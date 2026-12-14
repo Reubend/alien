@@ -1757,7 +1757,10 @@ def xa_air_opt_r5_post_mod_data(fns, mod_data):
         dead_m,
         mod_data
     )
-    return xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(f2, None), mod_data)
+    return xa_air_opt_r18_post_r10_len_data(
+        xa_air_opt_r10_post_mod_fns(xa_air_opt_r17_ret_param_fns(f2), None),
+        mod_data
+    )
 
 # Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 def xa_air_opt_r5_post_mod(fns):
@@ -4192,39 +4195,45 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                         sins = al_vec_ref(iv, si)
                         anm = xa_air_r4_one_dst(ains)
                         sx32_m = xa_air_r13sg_sx32_blks(blks, 0, nb, vt, {})
+                        wg_df = xa_air_r13sg_wg_direct_p(blks, b, tb, fb, pc)
+                        sink_s_2 = (None if (al_truthy(wg_df) and (not al_equal(uc_m.get(anm), 1))) else nth(12, hit))
                         direct_f = (
-                            (
+                            wg_df
+                            if al_truthy(wg_df)
+                            else (
                                 (
                                     (
                                         (
                                             (
                                                 (
-                                                    lambda vlm:
-                                                        (
-                                                            lambda cmpm:
-                                                                (
-                                                                    lambda nno:
-                                                                        (lambda nnb: (al_bool((not (nnb is None))) and al_bool((vnm in nnb))))(nno.get(b))
-                                                                )(nth(2, xa_air_r13nn_rpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, {}, {}, {}, None)))
-                                                        )(xa_air_r13nn_cmp_blks(blks, 0, nb, {}))
-                                                )(xa_air_r13nn_vlen_blks(blks, 0, nb, vt, {}))
-                                                if (sk <= 16)
+                                                    (
+                                                        lambda vlm:
+                                                            (
+                                                                lambda cmpm:
+                                                                    (
+                                                                        lambda nno:
+                                                                            (lambda nnb: (al_bool((not (nnb is None))) and al_bool((vnm in nnb))))(nno.get(b))
+                                                                    )(nth(2, xa_air_r13nn_rpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, {}, {}, {}, None)))
+                                                            )(xa_air_r13nn_cmp_blks(blks, 0, nb, {}))
+                                                    )(xa_air_r13nn_vlen_blks(blks, 0, nb, vt, {}))
+                                                    if (sk <= 16)
+                                                    else None
+                                                )
+                                                if (sk >= 1)
                                                 else None
                                             )
-                                            if (sk >= 1)
+                                            if (kv <= 1048576)
                                             else None
                                         )
-                                        if (kv <= 1048576)
+                                        if (kv >= 1)
                                         else None
                                     )
-                                    if (kv >= 1)
+                                    if al_equal(uc_m.get(anm), 1)
                                     else None
                                 )
-                                if al_equal(uc_m.get(anm), 1)
+                                if (vnm in sx32_m)
                                 else None
                             )
-                            if (vnm in sx32_m)
-                            else None
                         )
                         src0 = xa_air_inst_src(cins)
                         tk0 = {}
@@ -4293,12 +4302,12 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                         tk2 = map_put(tk1, cnm, True)
                         ccn = xa_air_opt_loop_fresh_blk("_r13sg_cc_", "", 0, vt, tk2)
                         tk3 = map_put(tk2, ccn, True)
-                        scn = (xa_air_opt_loop_fresh_blk("_r13sg_sc_", "", 0, vt, tk3) if al_truthy(sink_s) else None)
+                        scn = (xa_air_opt_loop_fresh_blk("_r13sg_sc_", "", 0, vt, tk3) if al_truthy(sink_s_2) else None)
                         tas = xa_air_term_args(tm)
                         rt = nth(1, tas)
                         rf = nth(2, tas)
                         nc = xa_air_mk_inst(xa_air_inst_dsts(cins), "l.ult", [[sym("var"), vnm], lim_op], None, src0, None)
-                        niv = xa_air_r13sg_rw_iv(iv, 0, al_len(iv), ci, ai, si, sink_s, nc, None)
+                        niv = xa_air_r13sg_rw_iv(iv, 0, al_len(iv), ci, ai, si, sink_s_2, nc, None)
                         ntm = (
                             tm
                             if al_truthy(direct_f)
@@ -4340,7 +4349,7 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                                         None
                                     )
                                 ]
-                                if al_truthy(sink_s)
+                                if al_truthy(sink_s_2)
                                 else [
                                     ains,
                                     xa_air_mk_inst(
@@ -4366,10 +4375,14 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                                 ["cold"]
                             )
                         )
-                        ed0 = map_put({}, b, nblk)
+                        ed0 = (
+                            xa_air_r13sg_sink_a_fb(map_put({}, b, nblk), blks, fb, ains)
+                            if (al_truthy(direct_f) and (not al_equal(uc_m.get(anm), 1)))
+                            else map_put({}, b, nblk)
+                        )
                         ed1 = (
                             ed0
-                            if (not al_truthy(sink_s))
+                            if (not al_truthy(sink_s_2))
                             else (
                                 lambda tblk:
                                     (

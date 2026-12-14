@@ -925,7 +925,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_air_m4b_main_export_p(cmod0b);
     }
   );
-  const auto tramp_ir = al_if((al_truthy(compact_p) && (!al_truthy(uses_jit_p))), [&]() { return xa_air_m4b_trampoline_ir_mask(xa_air_m4b_tramp_mask_from_kept(cli_main_p, rt_kept, u_refs, bclo_refs0)); }, [&]() { return xa_air_m4b_trampoline_ir_opts(cli_main_p); });
+  const auto tramp_ir = al_if((al_truthy(compact_p) && (!al_truthy(uses_jit_p))), [&]() { return xa_air_m4b_trampoline_ir_mask((xa_air_m4b_tramp_mask_from_kept(cli_main_p, rt_kept, u_refs, bclo_refs0) | (al_truthy(xa_cmod_o2_p(cmod0b)) ? int64_t{8192} : int64_t{0}))); }, [&]() { return xa_air_m4b_trampoline_ir_opts(cli_main_p); });
   const auto sst1a = xa_stream_add_ir(
     tramp_ir,
     int64_t{4194304},
@@ -1780,7 +1780,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto bclos = al_if(al_truthy(jit0), [&]() { return nullptr; }, [&]() { return al_reverse(al_tail(b3)); });
   const auto jit_f = al_or(jit0, [&]() -> AlVal { return xa_air_m4b_any_full_runtime_ref_p(bclos); });
   const auto cpos0 = al_head(csst);
-  const auto cpad = xa_align32_pad(cpos0);
+  const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align32_pad(cpos0); }, [&]() { return int64_t{0}; });
   const auto cpos = al_fx_add(cpos0, cpad);
   const auto cacc = xa_push_nops(cpad, al_nth(int64_t{2}, csst));
   const auto packed = xa_par_pack_cacc(cacc, int64_t{0}, nullptr, nullptr);
@@ -2528,7 +2528,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto bclo_refs = al_nth(int64_t{2}, s2);
       const auto jit_syms = al_nth(int64_t{3}, s2);
       const auto pos0 = al_head(sst2);
-      const auto pad0 = xa_align32_pad(pos0);
+      const auto pad0 = al_if(al_truthy(xa_cmod_o2_p(cmod0d)), [&]() { return xa_align32_pad(pos0); }, [&]() { return int64_t{0}; });
       const auto pos0a = al_fx_add(pos0, pad0);
       const auto acc0a = xa_push_nops(pad0, al_nth(int64_t{2}, sst2));
       const auto fpr = xa_par_merge_chunks_opts(
@@ -3626,7 +3626,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         const auto bclo_refs = al_nth(int64_t{2}, s2);
         const auto jit_syms = al_nth(int64_t{3}, s2);
         const auto pos0 = al_head(sst2);
-        const auto pad0 = xa_align32_pad(pos0);
+        const auto pad0 = al_if(al_truthy(xa_cmod_o2_p(cmod0d)), [&]() { return xa_align32_pad(pos0); }, [&]() { return int64_t{0}; });
         const auto pos0a = al_fx_add(pos0, pad0);
         const auto acc0a = xa_push_nops(pad0, al_nth(int64_t{2}, sst2));
         const auto fpr = xa_par_merge_chunks_opts(
@@ -4153,7 +4153,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     true
   );
   const auto cli_main_p = xa_air_m4b_main_export_p(cmod0b);
-  const auto tramp_ir = xa_air_m4b_trampoline_ir_mask(xa_air_m4b_tramp_mask_from_kept(cli_main_p, al_nth(int64_t{4}, raw), u_refs, bclo_refs0));
+  const auto tramp_ir = xa_air_m4b_trampoline_ir_mask((xa_air_m4b_tramp_mask_from_kept(cli_main_p, al_nth(int64_t{4}, raw), u_refs, bclo_refs0) | (al_truthy(o2) ? int64_t{8192} : int64_t{0})));
   const auto stub_ir = xa_air_m4b_nonjit_stubs_ir(al_nth(int64_t{4}, raw));
   const auto sst1a = xa_stream_add_ir(tramp_ir, int64_t{4194304}, xa_stream_new(xa_elf_code_off(), nullptr));
   const auto sst1 = al_if(al_is_null(stub_ir), [&]() { return sst1a; }, [&]() { return xa_stream_add_ir(stub_ir, int64_t{4194304}, sst1a); });

@@ -929,20 +929,27 @@ func xaAirM4bTrampMaskFromKept(_ cliMainP: Any?, _ rtKept: Any?, _ uRefs: Any?, 
             return m8
         }
     }())
-    if ((xaSbHasP("rt_soft_f64_floor", rtKept)) != nil ||
-        (xaSbHasP("rt_soft_f64_ceil", rtKept)) != nil ||
-        (xaSbHasP("rt_soft_f64_trunc", rtKept)) != nil ||
-        (xaSbHasP("rt_soft_f64_round", rtKept)) != nil ||
-        (xaSbHasP("rt_b_f64_floor", rtKept)) != nil ||
-        (xaSbHasP("rt_b_f64_ceil", rtKept)) != nil ||
-        (xaSbHasP("rt_b_f64_trunc", rtKept)) != nil ||
-        (xaAirRtInListP("rt_soft_f64_floor", uRefs)) != nil ||
-        (xaAirRtInListP("rt_soft_f64_ceil", uRefs)) != nil ||
-        (xaAirRtInListP("rt_soft_f64_trunc", uRefs)) != nil ||
-        (xaAirRtInListP("rt_has_sse41", uRefs)) != nil) {
-        return m9 | 4096
+    let m10 = ({
+        if ((xaSbHasP("rt_soft_f64_floor", rtKept)) != nil ||
+            (xaSbHasP("rt_soft_f64_ceil", rtKept)) != nil ||
+            (xaSbHasP("rt_soft_f64_trunc", rtKept)) != nil ||
+            (xaSbHasP("rt_soft_f64_round", rtKept)) != nil ||
+            (xaSbHasP("rt_b_f64_floor", rtKept)) != nil ||
+            (xaSbHasP("rt_b_f64_ceil", rtKept)) != nil ||
+            (xaSbHasP("rt_b_f64_trunc", rtKept)) != nil ||
+            (xaAirRtInListP("rt_soft_f64_floor", uRefs)) != nil ||
+            (xaAirRtInListP("rt_soft_f64_ceil", uRefs)) != nil ||
+            (xaAirRtInListP("rt_soft_f64_trunc", uRefs)) != nil ||
+            (xaAirRtInListP("rt_has_sse41", uRefs)) != nil) {
+            return m9 | 4096
+        } else {
+            return m9
+        }
+    }())
+    if (xaAirRtInListP("rt_has_avx512vl_dq", uRefs)) != nil {
+        return m10 | 8192
     } else {
-        return m9
+        return m10
     }
 }
 
@@ -2918,7 +2925,7 @@ func xaAirM4bParFusedChunk(_ task: Any?) -> Any? {
         let bclos = (jit0 != nil ? nil : reverse(b3.1))
         let jitF = (jit0 != nil || xaAirM4bAnyFullRuntimeRefP(bclos) != nil)
         let cpos0 = csst.0
-        let cpad = xaAlign32Pad(cpos0)
+        let cpad = (xaCmodO2P(mf) != nil ? xaAlign32Pad(cpos0) : 0)
         let cpos = cpos0 + cpad
         let cacc = xaPushNops(cpad, nth(2, csst))
         let packed = xaParPackCacc(cacc, 0, nil, nil)

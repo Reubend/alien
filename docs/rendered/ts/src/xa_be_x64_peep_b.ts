@@ -5380,12 +5380,14 @@ export function xaBeX64ChkAvx2IntOk(op: unknown, ins: unknown): unknown {
                       case 250n:
                       case 251n:
                       case 252n:
+                      case 264n:
                       {
                         return xaBeX64ChkRegP(nth(3n, ins));
                       }
                       case 253n:
                       case 254n:
                       case 255n:
+                      case 265n:
                       {
                         return (
                           numberp(nth(3n, ins)) &&

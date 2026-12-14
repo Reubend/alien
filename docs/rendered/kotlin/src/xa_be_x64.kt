@@ -539,6 +539,7 @@ fun xaBeX64RtNogcP(rtName: String): Boolean {
                 }
                 120L -> {
                     return (rtName == "rt_x64_detect_avx2_fma" ||
+                        rtName == "rt_x64_detect_avx512vl_dq" ||
                         rtName == "rt_x64_detect_sse41" ||
                         rtName == "rt_x64_detect_sha_ni")
                 }
@@ -1264,6 +1265,7 @@ fun xaBeX64RtFixedArity2(rtName: Any?): Any? {
         }
         120L -> {
             if (rtName == "rt_x64_detect_avx2_fma" ||
+                rtName == "rt_x64_detect_avx512vl_dq" ||
                 rtName == "rt_x64_detect_sse41" ||
                 rtName == "rt_x64_detect_sha_ni") {
                 return 0L
@@ -4820,6 +4822,9 @@ private fun xaBeX64FpxFeature(label: Any?): Any? {
         }
         label == "rt_has_sse41" -> {
             return "sse41"
+        }
+        label == "rt_has_avx512vl_dq" -> {
+            return "avx512vl-dq"
         }
         else -> {
             return null

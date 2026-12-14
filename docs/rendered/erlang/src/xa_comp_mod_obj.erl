@@ -1880,7 +1880,9 @@ xa_obj_x64_tramps_shaken(TcR15P, AndroidP, Win64P, FfiP, UsesJitP, GcRtP, Bmi2P,
         true -> xa_rt_crc32c_hw_onto(T2);
         false -> T2
     end,
-    T2c0 = case (al_truthy(UsesJitP) orelse al_truthy(xa_sb_has_p("rt_x64_detect_avx2_fma", RefM))) of
+    T2c0 = case (al_truthy(UsesJitP) orelse
+        al_truthy(xa_sb_has_p("rt_x64_detect_avx2_fma", RefM)) orelse
+        al_truthy(xa_sb_has_p("rt_x64_detect_avx512vl_dq", RefM))) of
         true -> xa_rt_x64_detect_avx2_onto(T2b);
         false -> T2b
     end,

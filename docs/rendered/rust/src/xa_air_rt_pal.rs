@@ -114,6 +114,7 @@ pub fn xa_air_rt_pal_data() -> Val {
         vec![sym("data"), "rt_d_pal_no_fma3", "string", "ALIEN_FORCE_NO_FMA3"],
         vec![sym("data"), "rt_d_pal_no_sse42", "string", "ALIEN_NO_SSE42"],
         vec![sym("data"), "rt_d_pal_no_sse41", "string", "ALIEN_NO_SSE41"],
+        vec![sym("data"), "rt_d_pal_no_avx512", "string", "ALIEN_NO_AVX512"],
         vec![sym("data"), "rt_d_pal_no_sha_ni", "string", "ALIEN_NO_SHA_NI"],
         vec![sym("data"), "rt_d_ffi_generic_err", "string", "Alien runtime error"],
         vec![sym("data"), "rt_d_ffi_null_ptr", "string", "FFI: null pointer\n"],
@@ -397,7 +398,51 @@ fn xa_air_rt_pal_core_open_flags() -> Val {
                         vec![
                             sym("if"),
                             vec![sym("and"), vec![sym("=="), sym("no_avx"), 0], vec![sym("=="), sym("no_fma"), 0]],
-                            vec![sym("call-void"), "rt_x64_detect_avx2_fma"]
+                            vec![
+                                sym("progn"),
+                                vec![sym("call-void"), "rt_x64_detect_avx2_fma"],
+                                vec![
+                                    sym("let"),
+                                    vec![
+                                        vec![
+                                            sym("p_no_512"),
+                                            sym("i64"),
+                                            vec![
+                                                sym("call-ext-raw"),
+                                                "getenv",
+                                                0,
+                                                vec![sym("+"), vec![sym("val->i64"), vec![sym("data"), "rt_d_pal_no_avx512"]], 14]
+                                            ]
+                                        ]
+                                    ],
+                                    vec![
+                                        sym("if"),
+                                        vec![
+                                            sym("or"),
+                                            vec![sym("=="), sym("p_no_512"), 0],
+                                            vec![
+                                                sym("!="),
+                                                vec![
+                                                    sym("zext"),
+                                                    sym("i64"),
+                                                    vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), sym("p_no_512")], 0]
+                                                ],
+                                                49
+                                            ],
+                                            vec![
+                                                sym("!="),
+                                                vec![
+                                                    sym("zext"),
+                                                    sym("i64"),
+                                                    vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), sym("p_no_512")], 1]
+                                                ],
+                                                0
+                                            ]
+                                        ],
+                                        vec![sym("call-void"), "rt_x64_detect_avx512vl_dq"]
+                                    ]
+                                ]
+                            ]
                         ],
                         vec![
                             sym("let"),
@@ -627,7 +672,51 @@ fn xa_air_rt_pal_core_open_flags() -> Val {
                         vec![
                             sym("if"),
                             vec![sym("and"), vec![sym("=="), sym("no_avx"), 0], vec![sym("=="), sym("no_fma"), 0]],
-                            vec![sym("call-void"), "rt_x64_detect_avx2_fma"]
+                            vec![
+                                sym("progn"),
+                                vec![sym("call-void"), "rt_x64_detect_avx2_fma"],
+                                vec![
+                                    sym("let"),
+                                    vec![
+                                        vec![
+                                            sym("p_no_512"),
+                                            sym("i64"),
+                                            vec![
+                                                sym("call-ext-raw"),
+                                                "getenv",
+                                                0,
+                                                vec![sym("+"), vec![sym("val->i64"), vec![sym("data"), "rt_d_pal_no_avx512"]], 14]
+                                            ]
+                                        ]
+                                    ],
+                                    vec![
+                                        sym("if"),
+                                        vec![
+                                            sym("or"),
+                                            vec![sym("=="), sym("p_no_512"), 0],
+                                            vec![
+                                                sym("!="),
+                                                vec![
+                                                    sym("zext"),
+                                                    sym("i64"),
+                                                    vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), sym("p_no_512")], 0]
+                                                ],
+                                                49
+                                            ],
+                                            vec![
+                                                sym("!="),
+                                                vec![
+                                                    sym("zext"),
+                                                    sym("i64"),
+                                                    vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), sym("p_no_512")], 1]
+                                                ],
+                                                0
+                                            ]
+                                        ],
+                                        vec![sym("call-void"), "rt_x64_detect_avx512vl_dq"]
+                                    ]
+                                ]
+                            ]
                         ],
                         vec![
                             sym("let"),

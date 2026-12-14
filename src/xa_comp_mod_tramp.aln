@@ -178,7 +178,7 @@
     (mov-ri 6 1)
     (call "rt_intern_buf")
     (mov-ripr "rt_val_t" 0)))
-         (a0b (if sse41-p (xa-asm a0 (call "m4b_detect_sse41")) a0))
+         (a0b (xa-rt-detect-calls-onto sse41-p a0))
          (a1 (if dd-p (xa-asm a0b (call "m4b_parse_cli_dashdash")) a0b)))
     (xa-asm a1 (call "xa_init_program") (call "rt_freeze_const_globals")
     (mov-rrip 0 "rt_opt_sbworker")
@@ -264,7 +264,7 @@
 ;; Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
 (def xa-air-m4b-tramp-cli-helpers-ir-opts (dd-p sse41-p acc)
   (let* ((a0 (xa-air-m4b-tramp-cli-helpers-ir-a acc))
-         (a (xa-air-m4b-tramp-cli-helpers-ir-b (if sse41-p (xa-rt-detect-sse41-onto a0) a0))))
+         (a (xa-air-m4b-tramp-cli-helpers-ir-b (xa-rt-detect-defs-onto sse41-p a0))))
     (if dd-p (xa-air-m4b-tramp-cli-helpers-ir-c a) a)))
 
 ;; Emit M4b low-level startup/CLI helpers (`m4b_detect_cpu_features`, `m4b_cstr_eq/len`, `m4b_write_u64`, `m4b_print_gc_stats`, `--` parser).
@@ -2317,7 +2317,7 @@
          (dd-p (not (fx= (fxand mask 128) 0)))
          (sblj-p (not (fx= (fxand mask 256) 0)))
          (crc-p (not (fx= (fxand mask 512) 0)))
-         (catch-p (not (fx= (fxand mask 1024) 0))) (wr-p (not (fx= (fxand mask 2048) 0))) (sse41-p (not (fx= (fxand mask 4096) 0)))
+         (catch-p (not (fx= (fxand mask 1024) 0))) (wr-p (not (fx= (fxand mask 2048) 0))) (sse41-p (fxor (if (not (fx= (fxand mask 4096) 0)) 1 0) (if (not (fx= (fxand mask 8192) 0)) 2 0)))
          (a0 (xa-air-m4b-tramp-start-prefix-ir-opts dd-p sse41-p nil))
          (a1 (xa-asm a0 (jcc "e" (if cli-main-p ".Lm4b_exit0" ".Lm4b_nocli"))))
          (a2 (xa-air-m4b-tramp-start-custom-ir a1))

@@ -725,6 +725,7 @@ template <typename V = AlVal>
     (al_equal(lbl, "rt_has_avx2_fma") ||
       al_equal(lbl, "rt_has_f16c") ||
       al_equal(lbl, "rt_has_sse41") ||
+      al_equal(lbl, "rt_has_avx512vl_dq") ||
       al_equal(lbl, "rt_has_fsgsbase") ||
       al_equal(lbl, "rt_hash_seed") ||
       al_truthy(xav_str_starts_with_p(lbl, "xpc_"))));
@@ -1355,12 +1356,12 @@ template <typename V = AlVal>
     const auto alen = xav_list_len(ins);
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{263}) ||
+      (op > int64_t{265}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..263: ", al_str(op));
+      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..265: ", al_str(op));
     } else {
       const auto xar_case_k = op;
       if (al_is_int(xar_case_k)) {
@@ -1470,6 +1471,7 @@ template <typename V = AlVal>
           case int64_t{250}:
           case int64_t{251}:
           case int64_t{252}:
+          case int64_t{264}:
           {
             if ((alen == int64_t{4}) &&
               al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
@@ -1707,6 +1709,7 @@ template <typename V = AlVal>
           case int64_t{254}:
           case int64_t{255}:
           case int64_t{262}:
+          case int64_t{265}:
           {
             if ((alen == int64_t{4}) &&
               al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
@@ -2044,7 +2047,7 @@ template <typename V = AlVal>
   }
 }
 
-/// True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
+/// True when `insts` contains any FMA3/F16C/SSE4.1/AVX-512VL+DQ opcode (`215`, `216`, `225`, `226`, `262`, `264`, `265`) requiring CPU feature guard proof.
 // local
 [[nodiscard]] bool xav_amir_has_fpx_op_p(std::vector<AlVal> insts) {
   if (al_list_empty(insts)) {
@@ -2055,7 +2058,9 @@ template <typename V = AlVal>
       (op == int64_t{216}) ||
       (op == int64_t{225}) ||
       (op == int64_t{226}) ||
-      (op == int64_t{262}));
+      (op == int64_t{262}) ||
+      (op == int64_t{264}) ||
+      (op == int64_t{265}));
   }())) {
     return true;
   } else {
@@ -2063,17 +2068,17 @@ template <typename V = AlVal>
   }
 }
 
-/// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
+/// Read GPR `r`'s 3-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`, `4` `rt_has_avx512vl_dq`) from packed mask `rm`.
 // local
 [[nodiscard]] int64_t xav_fpx_rm_get(int64_t rm, int64_t r) {
-  return (al_shr(rm, al_shl(r, int64_t{1})) & int64_t{3});
+  return (al_shr(rm, al_fx_mul(r, int64_t{3})) & int64_t{7});
 }
 
-/// Set GPR `r`'s 2-bit feature-flag tag in packed mask `rm` to `v` (`0..2`).
+/// Set GPR `r`'s 3-bit feature-flag tag in packed mask `rm` to `v` (`0..4`).
 // local
 [[nodiscard]] int64_t xav_fpx_rm_set(int64_t rm, int64_t r, int64_t v) {
-  const auto sh = al_shl(r, int64_t{1});
-  return ((rm & (al_shl(int64_t{3}, sh) ^ int64_t{4294967295LL})) | al_shl(v, sh));
+  const auto sh = al_fx_mul(r, int64_t{3});
+  return ((rm & (al_shl(int64_t{7}, sh) ^ int64_t{281474976710655LL})) | al_shl(v, sh));
 }
 
 /// Clear every GPR in `wmask` from packed 32-bit feature-flag register map `rm`.
@@ -2240,8 +2245,22 @@ template <typename V = AlVal>
     case int64_t{224}:
     case int64_t{225}:
     case int64_t{226}:
+    case int64_t{249}:
+    case int64_t{250}:
+    case int64_t{251}:
+    case int64_t{252}:
+    case int64_t{253}:
+    case int64_t{254}:
+    case int64_t{255}:
+    case int64_t{256}:
+    case int64_t{257}:
+    case int64_t{258}:
+    case int64_t{259}:
+    case int64_t{260}:
     case int64_t{262}:
     case int64_t{263}:
+    case int64_t{264}:
+    case int64_t{265}:
     {
       return true;
     }
@@ -2277,6 +2296,8 @@ template <typename V = AlVal>
             return int64_t{2};
           } else if (al_equal(lbl, "rt_has_sse41")) {
             return int64_t{3};
+          } else if (al_equal(lbl, "rt_has_avx512vl_dq")) {
+            return int64_t{4};
           } else {
             return int64_t{0};
           }
@@ -2518,7 +2539,7 @@ template <typename V = AlVal>
   }
 }
 
-/// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
+/// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), `262` (SSE4.1), and `264/265` (AVX-512VL+DQ) instruction is dominated by its flag guard.
 // local
 [[nodiscard]] std::optional<std::string> xav_amir_fpx_check_sites(std::vector<AlVal> iv, std::vector<AlVal> states, int64_t i, int64_t n, std::string fn_name) {
   if (i >= n) {
@@ -2532,6 +2553,8 @@ template <typename V = AlVal>
         return int64_t{2};
       } else if (op == int64_t{262}) {
         return int64_t{4};
+      } else if ((op == int64_t{264}) || (op == int64_t{265})) {
+        return int64_t{8};
       } else {
         return int64_t{0};
       }
@@ -2549,8 +2572,10 @@ template <typename V = AlVal>
             return "rt_has_avx2_fma";
           } else if (need == int64_t{2}) {
             return "rt_has_f16c";
-          } else {
+          } else if (need == int64_t{4}) {
             return "rt_has_sse41";
+          } else {
+            return "rt_has_avx512vl_dq";
           }
         }(), " guard or byte-grounded CPU feature evidence");
       }
@@ -3503,7 +3528,7 @@ template <typename V = AlVal>
     }();
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{263}) ||
+      (op > int64_t{265}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||

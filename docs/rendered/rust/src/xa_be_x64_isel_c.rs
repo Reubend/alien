@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 46 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -16,6 +16,7 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
+fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
@@ -2067,6 +2068,429 @@ pub fn xa_be_x64_lower_call_op(ins: Val, ctx: Val, st: Val, opstr: Val, args: Va
         )
     } else {
         panic!("{}", concat("Unsupported AIR-L instruction in xa_be_x64: ", opstr));
+    }
+}
+
+/// Count 64-bit integer multiply nodes in Mode-4 prep DAG `tdag` (`0..n-1`).
+pub fn xa_be_x64_lf_prep_mul_cnt(tdag: Val, i: i64, n: i64, acc: i64) -> i64 {
+    if (i >= n) {
+        acc
+    } else {
+        let nd = al_vec_ref(tdag, i);
+        xa_be_x64_lf_prep_mul_cnt(tdag, al_wrap((i + 1)), n, if (al_eq(head(nd), sym("bin")) && al_eq(nth(1, nd), sym("mul"))) {
+            al_wrap((acc + 1))
+        } else {
+            acc
+        })
+    }
+}
+
+/// Prepend 4 forward scalar lanes loading `[base + u-idx + disp + 8*j]` followed by `lane0` onto reversed `acc`.
+// local
+fn xa_be_x64_lf_sc32_lanes(dst: Val, base: Val, u_idx: Val, disp: Val, lane0: Val, j: i64, acc: Val) -> Val {
+    if (j >= 4) {
+        acc
+    } else {
+        xa_be_x64_lf_sc32_lanes(dst, base, u_idx, disp, lane0, al_wrap((j + 1)), xa_rev_prepend(lane0, cons(vec![187, dst, base, u_idx, (disp + al_wrap((8 * j)))], acc)))
+    }
+}
+
+/// Build a 4x-unrolled scalar untagged byte-index IV loop for Mode-4 serial-mul folds whose prep DAG has <= 2 muls.
+/// Runs at the exact serial fold latency floor without 256-bit cross-domain extract or per-lane `sar` overhead.
+pub fn xa_be_x64_lf_build_sc32(lh: Val, lf: Val, u_idx: Val, exit_live: Val, orig_rev: Val, cmod: Val) -> Val {
+    let kind = nth(0, lf);
+    let cnt = nth(1, lf);
+    let lim = nth(2, lf);
+    let idx_r = nth(3, lf);
+    let step = nth(4, lf);
+    let base = nth(5, lf);
+    let disp = nth(6, lf);
+    let dst = nth(15, lf);
+    let lane0 = nth(16, lf);
+    let jlr_p = al_eq(kind, sym("jl-r"));
+    let al = xa_be_x64_avx_alloc_lbls((if al_truthy(&(jlr_p)) { 3 } else { 1 }), cmod, None);
+    let ls = head(al);
+    let cm1 = tail(al);
+    let l_lp = nth(0, ls);
+    let l_orig = (if al_truthy(&(jlr_p)) { nth(1, ls) } else { None });
+    let l_done = (if al_truthy(&(jlr_p)) { nth(2, ls) } else { None });
+    let p0 = vec![vec![0, lh]];
+    let p1 = if al_truthy(&(jlr_p)) {
+        cons(vec![5, "o", l_orig], cons(vec![11, u_idx, step], cons(vec![1, u_idx, lim], p0)))
+    } else {
+        p0
+    };
+    let p2 = if (step == 256) {
+        cons(vec![36, u_idx, 3], cons(vec![1, u_idx, cnt], p1))
+    } else {
+        cons(vec![1, u_idx, cnt], p1)
+    };
+    let b0 = cons(vec![0, l_lp], cons(vec![191], p2));
+    let b1 = xa_be_x64_lf_sc32_lanes(dst, base, u_idx, disp, lane0, 0, b0);
+    let b2 = cons(
+        vec![5, "l", l_lp],
+        cons(
+            (if al_truthy(&(jlr_p)) { vec![22, cnt, lim] } else { vec![10, cnt, lim] }),
+            cons(vec![11, cnt, step], cons(vec![11, u_idx, 32], b1))
+        )
+    );
+    let e1 = if ((idx_r >= 0) && (step == 256) && (!((exit_live & al_wrap((1 << (idx_r & 63)))) == 0))) {
+        cons(vec![36, idx_r, 3], cons(vec![1, idx_r, cnt], b2))
+    } else {
+        b2
+    };
+    if (!al_truthy(&(jlr_p))) {
+        cons(reverse(e1), cm1)
+    } else {
+        let sc = cons(
+            vec![0, l_orig],
+            xa_append_fast(xa_be_x64_avx_retarget_sc(orig_rev, l_orig), vec![vec![0, l_done]])
+        );
+        cons(xa_rev_prepend(cons(vec![7, l_done], e1), sc), cm1)
+    }
+}
+
+/// Collect extra invariant operands and mask flags (`oy` for `not`, `zy` for `neg`) needed by Mode-5 `fops`.
+/// Returns `(list extra-invs need-oy need-zy)` or nil if any op in `fops` is unsupported by 256-bit AVX-512VL+DQ.
+// local
+fn xa_be_x64_st_512_scan_fops(fops: Val, ex: Val, oy: Val, zy: Val) -> Val {
+    if fops.is_none() {
+        vec![reverse(ex), oy, zy]
+    } else {
+        let f = head(fops);
+        let op = nth(0, f);
+        let arg = nth(1, f);
+        if al_eq(op, sym("not")) {
+            xa_be_x64_st_512_scan_fops(tail(fops), ex, true, zy)
+        } else if al_eq(op, sym("neg")) {
+            xa_be_x64_st_512_scan_fops(tail(fops), ex, oy, true)
+        } else if (al_eq(op, sym("shl")) || al_eq(op, sym("shr")) || al_eq(op, sym("ror"))) {
+            if (numberp(arg) && (!f64p(arg)) && (arg >= 0) && (arg <= 63)) {
+                xa_be_x64_st_512_scan_fops(tail(fops), ex, oy, zy)
+            } else {
+                None
+            }
+        } else if (al_eq(op, sym("add")) ||
+            al_eq(op, sym("sub")) ||
+            al_eq(op, sym("xor")) ||
+            al_eq(op, sym("and")) ||
+            al_eq(op, sym("or")) ||
+            al_eq(op, sym("mul"))) {
+            if al_eq(arg, sym("k")) {
+                xa_be_x64_st_512_scan_fops(tail(fops), ex, oy, zy)
+            } else if (pairp(arg) && (al_eq(head(arg), sym("reg")) || al_eq(head(arg), sym("imm")))) {
+                xa_be_x64_st_512_scan_fops(tail(fops), (if al_truthy(&(member(arg, ex))) { ex } else { cons(arg, ex) }), oy, zy)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Emit a single 256-bit AVX-512VL+DQ binary op (`add/sub/xor/and/or` or `mul` via `op 264 vpmullq`).
+// local
+fn xa_be_x64_st_512_bin(op: Val, d: Val, s1: Val, s2: Val) -> Val {
+    if al_eq(op, sym("mul")) {
+        vec![264, d, s1, s2]
+    } else {
+        xa_be_x64_avx_v256_bin(op, d, s1, s2)
+    }
+}
+
+/// Decrement remaining use count of `cid` in Mode-5 AVX-512VL+DQ DAG emission, returning `(cons rem1 free1)`.
+// local
+fn xa_be_x64_st_512_dec(cid: Val, keep_y: Val, tdag: Val, rem: Val, loc: Val, free: Val) -> Val {
+    let r1 = al_wrap((al_vec_ref(rem, cid) - 1));
+    let rem1 = i64_vec_set(rem, cid, r1);
+    let tag = head(al_vec_ref(tdag, cid));
+    if ((!(al_eq(tag, sym("inv")))) &&
+        (!(al_eq(tag, sym("iv")))) &&
+        (!(al_eq(tag, sym("acc")))) &&
+        (r1 == 0) &&
+        (!(al_vec_ref(loc, cid) == keep_y))) {
+        cons(rem1, cons(al_vec_ref(loc, cid), free))
+    } else {
+        cons(rem1, free)
+    }
+}
+
+/// True when DAG node `cid` is a non-pinned temp whose last remaining use is the current op.
+// local
+fn xa_be_x64_st_512_dies_p(cid: Val, tdag: Val, rem: Val) -> Val {
+    let tag = head(al_vec_ref(tdag, cid));
+    (
+        (!(al_eq(tag, sym("inv")))) &&
+        ((!(al_eq(tag, sym("iv")))) && ((!(al_eq(tag, sym("acc")))) && (al_vec_ref(rem, cid) == 1)))
+    )
+}
+
+/// Emit 256-bit AVX-512VL+DQ prep DAG nodes `i..n-1` (`vpmullq` for `mul`, `vprolq` for `ror`), or nil on exhaustion.
+// local
+fn xa_be_x64_st_512_dag(i: i64, n: i64, tdag: Val, rem: Val, loc: Val, inv_ys: Val, oy: i64, zy: i64, free: Val, acc: Val) -> Val {
+    if (i >= n) {
+        vec![loc, free, acc]
+    } else {
+        let nd = al_vec_ref(tdag, i);
+        let tag = head(nd);
+        if al_eq(tag, sym("inv")) {
+            xa_be_x64_st_512_dag(al_wrap((i + 1)), n, tdag, rem, i64_vec_set(loc, i, al_vec_ref(inv_ys, nth(1, nd))), inv_ys, oy, zy, free, acc)
+        } else if al_eq(tag, sym("un")) {
+            let op = nth(1, nd);
+            let a = nth(2, nd);
+            let ra = al_vec_ref(loc, a);
+            let ru = xa_be_x64_st_512_dies_p(a, tdag, rem);
+            if ((!al_truthy(&(ru))) && free.is_none()) {
+                None
+            } else {
+                let d = (if al_truthy(&(ru)) { ra } else { head(free) });
+                let f1 = (if al_truthy(&(ru)) { free } else { tail(free) });
+                let ins = (if al_eq(op, sym("not")) { vec![113, d, ra, oy] } else { vec![249, d, zy, ra] });
+                let dr = xa_be_x64_st_512_dec(a, d, tdag, rem, loc, f1);
+                xa_be_x64_st_512_dag(al_wrap((i + 1)), n, tdag, head(dr), i64_vec_set(loc, i, d), inv_ys, oy, zy, tail(dr), cons(ins, acc))
+            }
+        } else if al_eq(tag, sym("sh")) {
+            let op = nth(1, nd);
+            let a = nth(2, nd);
+            let k = nth(3, nd);
+            let ra = al_vec_ref(loc, a);
+            let ru = xa_be_x64_st_512_dies_p(a, tdag, rem);
+            if ((k < 0) || (k > 63) || ((!al_truthy(&(ru))) && free.is_none())) {
+                None
+            } else {
+                let d = (if al_truthy(&(ru)) { ra } else { head(free) });
+                let f1 = (if al_truthy(&(ru)) { free } else { tail(free) });
+                let a1 = (if (al_eq(op, sym("ror")) && (k == 0)) { (if (d == ra) { acc } else { cons(vec![174, d, ra, ra], acc) }) } else { (if al_eq(op, sym("ror")) { cons(vec![265, d, ra, al_wrap((64 - k))], acc) } else { (if al_eq(op, sym("shr")) { cons(vec![253, d, ra, k], acc) } else { cons(vec![254, d, ra, k], acc) }) }) });
+                let dr = xa_be_x64_st_512_dec(a, d, tdag, rem, loc, f1);
+                xa_be_x64_st_512_dag(al_wrap((i + 1)), n, tdag, head(dr), i64_vec_set(loc, i, d), inv_ys, oy, zy, tail(dr), a1)
+            }
+        } else if al_eq(tag, sym("bin")) {
+            let op = nth(1, nd);
+            let a = nth(2, nd);
+            let b = nth(3, nd);
+            let ra = al_vec_ref(loc, a);
+            let rb = al_vec_ref(loc, b);
+            let ra_ok = xa_be_x64_st_512_dies_p(a, tdag, rem);
+            let rb_ok = (if (!al_truthy(&(ra_ok))) { xa_be_x64_st_512_dies_p(b, tdag, rem) } else { None });
+            let ru = (if al_truthy(&(ra_ok)) { ra_ok } else { rb_ok });
+            if ((!al_truthy(&(ru))) && free.is_none()) {
+                None
+            } else {
+                let d = (if al_truthy(&(ra_ok)) { ra } else { (if al_truthy(&(rb_ok)) { rb } else { head(free) }) });
+                let f1 = (if al_truthy(&(ru)) { free } else { tail(free) });
+                let a1 = cons(xa_be_x64_st_512_bin(op, d, ra, rb), acc);
+                let d1 = xa_be_x64_st_512_dec(a, d, tdag, rem, loc, f1);
+                let d2 = xa_be_x64_st_512_dec(b, d, tdag, head(d1), loc, tail(d1));
+                xa_be_x64_st_512_dag(al_wrap((i + 1)), n, tdag, head(d2), i64_vec_set(loc, i, d), inv_ys, oy, zy, tail(d2), a1)
+            }
+        } else {
+            None
+        }
+    }
+}
+
+/// Emit 256-bit AVX-512VL+DQ fold ops `fops` updating 4-lane accumulator `ymm-v` from `res-y`, onto reversed `acc`.
+// local
+fn xa_be_x64_st_512_fops(fops: Val, ymm_v: i64, res_y: i64, oy: i64, zy: i64, fm: Val, acc: Val) -> Val {
+    if fops.is_none() {
+        acc
+    } else {
+        let f = head(fops);
+        let op = nth(0, f);
+        let arg = nth(1, f);
+        let a1 = (if al_eq(op, sym("not")) { cons(vec![113, ymm_v, ymm_v, oy], acc) } else { (if al_eq(op, sym("neg")) { cons(vec![249, ymm_v, zy, ymm_v], acc) } else { (if al_eq(op, sym("shl")) { cons(vec![254, ymm_v, ymm_v, arg], acc) } else { (if al_eq(op, sym("shr")) { cons(vec![253, ymm_v, ymm_v, arg], acc) } else { (if al_eq(op, sym("ror")) { (if (arg == 0) { acc } else { cons(vec![265, ymm_v, ymm_v, al_wrap((64 - arg))], acc) }) } else { (if al_eq(arg, sym("k")) { cons(xa_be_x64_st_512_bin(op, ymm_v, ymm_v, res_y), acc) } else { cons(xa_be_x64_st_512_bin(op, ymm_v, ymm_v, fm.get(arg)), acc) }) }) }) }) }) });
+        xa_be_x64_st_512_fops(tail(fops), ymm_v, res_y, oy, zy, fm, a1)
+    }
+}
+
+/// Assign sequential YMM registers starting at `y` to `ex` invariants, returning `(list fm-map emit-acc next-y)`.
+// local
+fn xa_be_x64_st_512_bcast_ex(ex: Val, y: i64, tmp: Val, fm: Val, acc: Val) -> Val {
+    if ex.is_none() {
+        vec![fm, acc, y]
+    } else {
+        let ic = head(ex);
+        let a1 = if al_eq(head(ic), sym("reg")) {
+            cons(vec![256, y, y], cons(vec![259, y, tail(ic)], acc))
+        } else {
+            cons(vec![256, y, y], cons(vec![259, y, tmp], cons(vec![4, tmp, tail(ic)], acc)))
+        };
+        xa_be_x64_st_512_bcast_ex(tail(ex), al_wrap((y + 1)), tmp, map_put(fm, ic, y), a1)
+    }
+}
+
+/// Emit `ns` 32-byte stripes of pure 256-bit AVX-512VL+DQ prep + fold onto reversed `acc`.
+// local
+fn xa_be_x64_st_512_stripes(base: Val, u_idx: Val, disp: Val, ns: i64, dag_rev: Val, ymm_v: i64, res_y: i64, oy: i64, zy: i64, fm: Val, fops: Val, acc: Val) -> Val {
+    let a0 = xa_append_fast(dag_rev, cons(vec![210, 0, base, u_idx, disp, 0, 3], acc));
+    let a1 = xa_be_x64_st_512_fops(fops, ymm_v, res_y, oy, zy, fm, a0);
+    if (ns <= 1) {
+        a1
+    } else {
+        xa_be_x64_st_512_stripes(base, u_idx, (disp + 32), al_wrap((ns - 1)), dag_rev, ymm_v, res_y, oy, zy, fm, fops, a1)
+    }
+}
+
+/// Wrap an AVX2 Mode-5H result `pp` with an outer `rt_has_avx512vl_dq`-guarded pure 256-bit EVEX 4-lane stripe arm
+/// using `op 264` (`vpmullq`) and `op 265` (`vprolq`), keeping `pp` intact as the AVX2/scalar fallback.
+pub fn xa_be_x64_st_try_avx512(lh: Val, st: Val, exit_live: Val, pp: Val, g_tmp: Val, u_idx: Val, tdag: Val, invs: Val, rtid: Val, u1: Val, need_oy0: Val, need_zy0: Val, fops: Val) -> Val {
+    let sf = xa_be_x64_st_512_scan_fops(fops, None, need_oy0, need_zy0);
+    if (sf.is_none() || pp.is_none()) {
+        pp
+    } else {
+        let ex = nth(0, sf);
+        let need_oy = nth(1, sf);
+        let need_zy = nth(2, sf);
+        let kind = nth(0, st);
+        let cnt = nth(1, st);
+        let lim = nth(2, st);
+        let idx_r = nth(3, st);
+        let copy_r = nth(4, st);
+        let step = nth(5, st);
+        let tgd = nth(6, st);
+        let ns = nth(7, st);
+        let base = nth(8, st);
+        let disp = nth(9, st);
+        let vs = nth(10, st);
+        let lim_r = (if al_eq(kind, sym("jl-r")) { lim } else { (if al_eq(kind, sym("jl-m")) { tail(lim) } else { -1 }) });
+        let ninv = xa_list_len(invs);
+        let nex = xa_list_len(ex);
+        let y_ex = al_wrap((2 + ninv));
+        let y_oy = al_wrap((y_ex + nex));
+        let oy = (if al_truthy(&(need_oy)) { y_oy } else { -1 });
+        let y_zy = (if al_truthy(&(need_oy)) { al_wrap((y_oy + 1)) } else { y_oy });
+        let zy = (if al_truthy(&(need_zy)) { y_zy } else { -1 });
+        let ymm_v = (if al_truthy(&(need_zy)) { al_wrap((y_zy + 1)) } else { y_zy });
+        if ((ymm_v > 13) ||
+            (!(al_truthy(&(xa_be_x64_i32_fits((disp + al_wrap((32 * al_wrap((ns - 1))))))))))) {
+            pp
+        } else {
+            let inv_ys = xa_air_list_to_vec(xa_be_x64_st_512_seq(2, ninv, None));
+            let fys = tail(xa_be_x64_avx_free_list(al_wrap((ymm_v + 1)), None));
+            let loc0 = i64_vec_set(vec![-1; (tdag.len()) as usize], 0, 0);
+            let dr = xa_be_x64_st_512_dag(1, tdag.len(), tdag, u1, loc0, inv_ys, oy, zy, fys, None);
+            if dr.is_none() {
+                pp
+            } else {
+                let res_y = al_vec_ref(nth(0, dr), rtid);
+                let dag_rev = nth(2, dr);
+                let al = xa_be_x64_avx_alloc_lbls(3, tail(pp), None);
+                let ls = head(al);
+                let cm1 = tail(al);
+                let l_512 = nth(0, ls);
+                let l_avx2 = nth(1, ls);
+                let l_done = nth(2, ls);
+                let a0 = vec![vec![0, lh]];
+                let a1 = (if al_eq(kind, sym("jl-m")) { cons(
+                    vec![5, "o", l_avx2],
+                    cons(
+                        vec![11, g_tmp, step],
+                        cons(vec![5, "ge", l_avx2], cons(vec![22, cnt, g_tmp], cons(vec![2, g_tmp, 5, head(lim)], a0)))
+                    )
+                ) } else { (if al_eq(kind, sym("jl-r")) { cons(
+                    vec![5, "o", l_avx2],
+                    cons(
+                        vec![11, g_tmp, step],
+                        cons(vec![1, g_tmp, lim], cons(vec![5, "ge", l_avx2], cons(vec![22, cnt, lim], a0)))
+                    )
+                ) } else { cons(vec![5, "ge", l_avx2], cons(vec![10, cnt, lim], a0)) }) });
+                let a2 = cons(
+                    vec![5, "l", l_avx2],
+                    cons(
+                        vec![10, g_tmp, al_wrap((4 * step))],
+                        cons(
+                            vec![5, "o", l_avx2],
+                            cons(
+                                vec![24, g_tmp, cnt],
+                                cons(
+                                    (if al_eq(kind, sym("jl-m")) { vec![2, g_tmp, 5, head(lim)] } else { (if al_eq(kind, sym("jl-r")) { vec![1, g_tmp, lim] } else { vec![4, g_tmp, lim] }) }),
+                                    a1
+                                )
+                            )
+                        )
+                    )
+                );
+                let p0 = cons(
+                    vec![5, "e", l_avx2],
+                    cons(vec![28, g_tmp, g_tmp], cons(vec![16, g_tmp, "rt_has_avx512vl_dq"], a2))
+                );
+                let p1 = xa_be_x64_avx_emit_consts(invs, 0, inv_ys, HashMap::new(), u_idx, p0);
+                let exr = xa_be_x64_st_512_bcast_ex(ex, y_ex, u_idx, HashMap::new(), p1);
+                let fm = nth(0, exr);
+                let p2 = xa_be_x64_avx_emit_v256_masks(
+                    vec![None, None, oy, zy, None, None, None, None, None, None],
+                    nth(1, exr)
+                );
+                let p3 = cons(
+                    vec![257, ymm_v, ymm_v, 0, 1],
+                    cons(
+                        vec![252, 0, 0, 1],
+                        cons(
+                            vec![259, 1, nth(3, vs)],
+                            cons(
+                                vec![259, 0, nth(2, vs)],
+                                cons(
+                                    vec![252, ymm_v, ymm_v, 0],
+                                    cons(vec![259, 0, nth(1, vs)], cons(vec![259, ymm_v, nth(0, vs)], p2))
+                                )
+                            )
+                        )
+                    )
+                );
+                let p4 = (if al_eq(kind, sym("jl-m")) { cons(vec![2, lim_r, 5, head(lim)], p3) } else { p3 });
+                let p5 = if al_truthy(&(tgd)) {
+                    cons(vec![36, u_idx, 3], cons(vec![1, u_idx, cnt], p4))
+                } else {
+                    cons(vec![1, u_idx, cnt], p4)
+                };
+                let b0 = cons(vec![0, l_512], cons(vec![191], p5));
+                let b1 = xa_be_x64_st_512_stripes(base, u_idx, disp, ns, dag_rev, ymm_v, res_y, oy, zy, fm, fops, b0);
+                let b2 = cons(
+                    vec![5, "l", l_512],
+                    cons(
+                        (if al_eq(kind, sym("jl-i")) { vec![10, cnt, lim] } else { vec![22, cnt, lim_r] }),
+                        cons(vec![11, cnt, step], cons(vec![11, u_idx, al_wrap((32 * ns))], b1))
+                    )
+                );
+                let e0 = cons(
+                    vec![260, nth(3, vs), 1],
+                    cons(
+                        vec![255, 1, 0, 238],
+                        cons(
+                            vec![260, nth(2, vs), 0],
+                            cons(
+                                vec![260, nth(1, vs), 1],
+                                cons(vec![255, 1, ymm_v, 238], cons(vec![260, nth(0, vs), ymm_v], cons(vec![258, 0, ymm_v, 1], b2)))
+                            )
+                        )
+                    )
+                );
+                let e1 = cons(vec![105], e0);
+                let e2 = if ((copy_r >= 0) && (!((exit_live & al_wrap((1 << (copy_r & 63)))) == 0))) {
+                    cons(vec![1, copy_r, cnt], e1)
+                } else {
+                    e1
+                };
+                let e3 = if ((idx_r >= 0) && (!((exit_live & al_wrap((1 << (idx_r & 63)))) == 0))) {
+                    cons(vec![36, idx_r, 3], cons(vec![1, idx_r, cnt], e2))
+                } else {
+                    e2
+                };
+                let fb = cons(vec![0, l_avx2], xa_append_fast(tail(head(pp)), vec![vec![0, l_done]]));
+                cons(xa_rev_prepend(cons(vec![7, l_done], e3), fb), cm1)
+            }
+        }
+    }
+}
+
+/// Build sequential integer list `[start, start + cnt)` in forward order.
+// local
+fn xa_be_x64_st_512_seq(start: i64, cnt: i64, acc: Val) -> Val {
+    if (cnt <= 0) {
+        reverse(acc)
+    } else {
+        xa_be_x64_st_512_seq(al_wrap((start + 1)), al_wrap((cnt - 1)), cons(start, acc))
     }
 }
 

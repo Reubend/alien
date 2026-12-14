@@ -1029,8 +1029,11 @@ def xa_be_x64_emit_cpu_has(d0_xloc, args, fr, st):
         else ""
     )
     dg = xa_be_x64_op_gpr_id(d0_xloc)
-    if (al_equal(raw, "avx2-fma") or al_equal(raw, "f16c") or al_equal(raw, "sse41")):
-        label = ("rt_has_f16c" if al_equal(raw, "f16c") else ("rt_has_sse41" if al_equal(raw, "sse41") else "rt_has_avx2_fma"))
+    if (al_equal(raw, "avx2-fma") or
+        al_equal(raw, "f16c") or
+        al_equal(raw, "sse41") or
+        al_equal(raw, "avx512vl-dq")):
+        label = ("rt_has_f16c" if al_equal(raw, "f16c") else ("rt_has_sse41" if al_equal(raw, "sse41") else ("rt_has_avx512vl_dq" if al_equal(raw, "avx512vl-dq") else "rt_has_avx2_fma")))
         if (dg >= 0):
             return xa_be_x64_emit([16, dg, label], st)
         else:

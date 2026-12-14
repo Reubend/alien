@@ -1244,3 +1244,202 @@
       (t (error (cat "Unsupported AIR-L instruction in xa_be_x64: " opstr)))))
 )
 
+;;; ============================================================================
+;;; 9. Mode-4 Scalar Byte-IV Unroller & Mode-5 AVX-512VL+DQ 4-Lane Stripe Builder
+;;; ============================================================================
+
+;; Count 64-bit integer multiply nodes in Mode-4 prep DAG `tdag` (`0..n-1`).
+(def xa-be-x64-lf-prep-mul-cnt (tdag (i i64) (n i64) (acc i64)) -> i64
+  (if (fx>= i n) acc
+    (let ((nd (vec-ref tdag i)))
+      (xa-be-x64-lf-prep-mul-cnt tdag (fx+ i 1) n
+        (if (and (eq (car nd) 'bin) (eq (nth 1 nd) 'mul)) (fx+ acc 1) acc)))))
+
+;; Prepend 4 forward scalar lanes loading `[base + u-idx + disp + 8*j]` followed by `lane0` onto reversed `acc`.
+(def- xa-be-x64-lf-sc32-lanes (dst base u-idx disp lane0 (j i64) acc)
+  (if (fx>= j 4) acc
+    (xa-be-x64-lf-sc32-lanes dst base u-idx disp lane0 (fx+ j 1)
+      (xa-rev-prepend lane0 (cons (list 187 dst base u-idx (+ disp (fx* 8 j))) acc)))))
+
+;; Build a 4x-unrolled scalar untagged byte-index IV loop for Mode-4 serial-mul folds whose prep DAG has <= 2 muls.
+;; Runs at the exact serial fold latency floor without 256-bit cross-domain extract or per-lane `sar` overhead.
+(def xa-be-x64-lf-build-sc32 (lh lf u-idx exit-live orig-rev cmod)
+  (let* ((kind (nth 0 lf)) (cnt (nth 1 lf)) (lim (nth 2 lf)) (idx-r (nth 3 lf)) (step (nth 4 lf))
+         (base (nth 5 lf)) (disp (nth 6 lf)) (dst (nth 15 lf)) (lane0 (nth 16 lf))
+         (jlr-p (eq kind 'jl-r))
+         (al (xa-be-x64-avx-alloc-lbls (if jlr-p 3 1) cmod nil)) (ls (car al)) (cm1 (cdr al))
+         (l-lp (nth 0 ls)) (l-orig (if jlr-p (nth 1 ls) nil)) (l-done (if jlr-p (nth 2 ls) nil))
+         (p0 (list (list 0 lh)))
+         (p1 (if jlr-p (cons (list 5 "o" l-orig) (cons (list 11 u-idx step) (cons (list 1 u-idx lim) p0))) p0))
+         (p2 (if (fx= step 256) (cons (list 36 u-idx 3) (cons (list 1 u-idx cnt) p1)) (cons (list 1 u-idx cnt) p1)))
+         (b0 (cons (list 0 l-lp) (cons '(191) p2)))
+         (b1 (xa-be-x64-lf-sc32-lanes dst base u-idx disp lane0 0 b0))
+         (b2 (cons (list 5 "l" l-lp) (cons (if jlr-p (list 22 cnt lim) (list 10 cnt lim))
+               (cons (list 11 cnt step) (cons (list 11 u-idx 32) b1)))))
+         (e1 (if (and (fx>= idx-r 0) (fx= step 256) (not (fx= (fxand exit-live (fxshl 1 idx-r)) 0)))
+               (cons (list 36 idx-r 3) (cons (list 1 idx-r cnt) b2)) b2)))
+    (if (not jlr-p)
+      (cons (reverse e1) cm1)
+      (let ((sc (cons (list 0 l-orig) (xa-append-fast (xa-be-x64-avx-retarget-sc orig-rev l-orig) (list (list 0 l-done))))))
+        (cons (xa-rev-prepend (cons (list 7 l-done) e1) sc) cm1)))))
+
+;; Collect extra invariant operands and mask flags (`oy` for `not`, `zy` for `neg`) needed by Mode-5 `fops`.
+;; Returns `(list extra-invs need-oy need-zy)` or nil if any op in `fops` is unsupported by 256-bit AVX-512VL+DQ.
+(def- xa-be-x64-st-512-scan-fops (fops ex oy zy)
+  (if (null fops) (list (reverse ex) oy zy)
+    (let* ((f (car fops)) (op (nth 0 f)) (arg (nth 1 f)))
+      (cond
+        ((eq op 'not) (xa-be-x64-st-512-scan-fops (cdr fops) ex t zy))
+        ((eq op 'neg) (xa-be-x64-st-512-scan-fops (cdr fops) ex oy t))
+        ((or (eq op 'shl) (eq op 'shr) (eq op 'ror))
+         (if (and (numberp arg) (not (f64p arg)) (fx>= arg 0) (fx<= arg 63))
+           (xa-be-x64-st-512-scan-fops (cdr fops) ex oy zy) nil))
+        ((or (eq op 'add) (eq op 'sub) (eq op 'xor) (eq op 'and) (eq op 'or) (eq op 'mul))
+         (cond
+           ((eq arg 'k) (xa-be-x64-st-512-scan-fops (cdr fops) ex oy zy))
+           ((and (pairp arg) (or (eq (car arg) 'reg) (eq (car arg) 'imm)))
+            (xa-be-x64-st-512-scan-fops (cdr fops) (if (member arg ex) ex (cons arg ex)) oy zy))
+           (t nil)))
+        (t nil)))))
+
+;; Emit a single 256-bit AVX-512VL+DQ binary op (`add/sub/xor/and/or` or `mul` via `op 264 vpmullq`).
+(def- xa-be-x64-st-512-bin (op d s1 s2)
+  (if (eq op 'mul) (list 264 d s1 s2) (xa-be-x64-avx-v256-bin op d s1 s2)))
+
+;; Decrement remaining use count of `cid` in Mode-5 AVX-512VL+DQ DAG emission, returning `(cons rem1 free1)`.
+(def- xa-be-x64-st-512-dec (cid keep-y tdag rem loc free)
+  (let* ((r1 (fx- (i64-vec-ref rem cid) 1)) (rem1 (i64-vec-set rem cid r1))
+         (tag (car (vec-ref tdag cid))))
+    (if (and (not (eq tag 'inv)) (not (eq tag 'iv)) (not (eq tag 'acc))
+             (fx= r1 0) (not (fx= (i64-vec-ref loc cid) keep-y)))
+      (cons rem1 (cons (i64-vec-ref loc cid) free))
+      (cons rem1 free))))
+
+;; True when DAG node `cid` is a non-pinned temp whose last remaining use is the current op.
+(def- xa-be-x64-st-512-dies-p (cid tdag rem)
+  (let ((tag (car (vec-ref tdag cid))))
+    (and (not (eq tag 'inv)) (not (eq tag 'iv)) (not (eq tag 'acc)) (fx= (i64-vec-ref rem cid) 1))))
+
+;; Emit 256-bit AVX-512VL+DQ prep DAG nodes `i..n-1` (`vpmullq` for `mul`, `vprolq` for `ror`), or nil on exhaustion.
+(def- xa-be-x64-st-512-dag ((i i64) (n i64) tdag rem loc inv-ys (oy i64) (zy i64) free acc)
+  (if (fx>= i n) (list loc free acc)
+    (let* ((nd (vec-ref tdag i)) (tag (car nd)))
+      (cond
+        ((eq tag 'inv) (xa-be-x64-st-512-dag (fx+ i 1) n tdag rem (i64-vec-set loc i (vec-ref inv-ys (nth 1 nd))) inv-ys oy zy free acc))
+        ((eq tag 'un)
+         (let* ((op (nth 1 nd)) (a (nth 2 nd)) (ra (i64-vec-ref loc a)) (ru (xa-be-x64-st-512-dies-p a tdag rem)))
+           (if (and (not ru) (null free)) nil
+             (let* ((d (if ru ra (car free))) (f1 (if ru free (cdr free)))
+                    (ins (if (eq op 'not) (list 113 d ra oy) (list 249 d zy ra)))
+                    (dr (xa-be-x64-st-512-dec a d tdag rem loc f1)))
+               (xa-be-x64-st-512-dag (fx+ i 1) n tdag (car dr) (i64-vec-set loc i d) inv-ys oy zy (cdr dr) (cons ins acc))))))
+        ((eq tag 'sh)
+         (let* ((op (nth 1 nd)) (a (nth 2 nd)) (k (nth 3 nd)) (ra (i64-vec-ref loc a)) (ru (xa-be-x64-st-512-dies-p a tdag rem)))
+           (if (or (fx< k 0) (fx> k 63) (and (not ru) (null free))) nil
+             (let* ((d (if ru ra (car free))) (f1 (if ru free (cdr free)))
+                    (a1 (cond ((and (eq op 'ror) (fx= k 0)) (if (fx= d ra) acc (cons (list 174 d ra ra) acc)))
+                              ((eq op 'ror) (cons (list 265 d ra (fx- 64 k)) acc))
+                              ((eq op 'shr) (cons (list 253 d ra k) acc))
+                              (t (cons (list 254 d ra k) acc))))
+                    (dr (xa-be-x64-st-512-dec a d tdag rem loc f1)))
+               (xa-be-x64-st-512-dag (fx+ i 1) n tdag (car dr) (i64-vec-set loc i d) inv-ys oy zy (cdr dr) a1)))))
+        ((eq tag 'bin)
+         (let* ((op (nth 1 nd)) (a (nth 2 nd)) (b (nth 3 nd)) (ra (i64-vec-ref loc a)) (rb (i64-vec-ref loc b))
+                (ra-ok (xa-be-x64-st-512-dies-p a tdag rem)) (rb-ok (and (not ra-ok) (xa-be-x64-st-512-dies-p b tdag rem)))
+                (ru (or ra-ok rb-ok)))
+           (if (and (not ru) (null free)) nil
+             (let* ((d (cond (ra-ok ra) (rb-ok rb) (t (car free)))) (f1 (if ru free (cdr free)))
+                    (a1 (cons (xa-be-x64-st-512-bin op d ra rb) acc))
+                    (d1 (xa-be-x64-st-512-dec a d tdag rem loc f1))
+                    (d2 (xa-be-x64-st-512-dec b d tdag (car d1) loc (cdr d1))))
+               (xa-be-x64-st-512-dag (fx+ i 1) n tdag (car d2) (i64-vec-set loc i d) inv-ys oy zy (cdr d2) a1)))))
+        (t nil)))))
+
+;; Emit 256-bit AVX-512VL+DQ fold ops `fops` updating 4-lane accumulator `ymm-v` from `res-y`, onto reversed `acc`.
+(def- xa-be-x64-st-512-fops (fops (ymm-v i64) (res-y i64) (oy i64) (zy i64) fm acc)
+  (if (null fops) acc
+    (let* ((f (car fops)) (op (nth 0 f)) (arg (nth 1 f))
+           (a1 (cond
+                 ((eq op 'not) (cons (list 113 ymm-v ymm-v oy) acc))
+                 ((eq op 'neg) (cons (list 249 ymm-v zy ymm-v) acc))
+                 ((eq op 'shl) (cons (list 254 ymm-v ymm-v arg) acc))
+                 ((eq op 'shr) (cons (list 253 ymm-v ymm-v arg) acc))
+                 ((eq op 'ror) (if (fx= arg 0) acc (cons (list 265 ymm-v ymm-v (fx- 64 arg)) acc)))
+                 ((eq arg 'k) (cons (xa-be-x64-st-512-bin op ymm-v ymm-v res-y) acc))
+                 (t (cons (xa-be-x64-st-512-bin op ymm-v ymm-v (get fm arg)) acc)))))
+      (xa-be-x64-st-512-fops (cdr fops) ymm-v res-y oy zy fm a1))))
+
+;; Assign sequential YMM registers starting at `y` to `ex` invariants, returning `(list fm-map emit-acc next-y)`.
+(def- xa-be-x64-st-512-bcast-ex (ex (y i64) tmp fm acc)
+  (if (null ex) (list fm acc y)
+    (let* ((ic (car ex))
+           (a1 (if (eq (car ic) 'reg)
+                 (cons (list 256 y y) (cons (list 259 y (cdr ic)) acc))
+                 (cons (list 256 y y) (cons (list 259 y tmp) (cons (list 4 tmp (cdr ic)) acc))))))
+      (xa-be-x64-st-512-bcast-ex (cdr ex) (fx+ y 1) tmp (put fm ic y) a1))))
+
+;; Emit `ns` 32-byte stripes of pure 256-bit AVX-512VL+DQ prep + fold onto reversed `acc`.
+(def- xa-be-x64-st-512-stripes (base u-idx disp (ns i64) dag-rev (ymm-v i64) (res-y i64) (oy i64) (zy i64) fm fops acc)
+  (let* ((a0 (xa-append-fast dag-rev (cons (list 210 0 base u-idx disp 0 3) acc)))
+         (a1 (xa-be-x64-st-512-fops fops ymm-v res-y oy zy fm a0)))
+    (if (fx<= ns 1) a1
+      (xa-be-x64-st-512-stripes base u-idx (+ disp 32) (fx- ns 1) dag-rev ymm-v res-y oy zy fm fops a1))))
+
+;; Wrap an AVX2 Mode-5H result `pp` with an outer `rt_has_avx512vl_dq`-guarded pure 256-bit EVEX 4-lane stripe arm
+;; using `op 264` (`vpmullq`) and `op 265` (`vprolq`), keeping `pp` intact as the AVX2/scalar fallback.
+(def xa-be-x64-st-try-avx512 (lh st exit-live pp g-tmp u-idx tdag invs rtid u1 need-oy0 need-zy0 fops)
+  (let ((sf (xa-be-x64-st-512-scan-fops fops nil need-oy0 need-zy0)))
+    (if (or (null sf) (null pp)) pp
+      (let* ((ex (nth 0 sf)) (need-oy (nth 1 sf)) (need-zy (nth 2 sf))
+             (kind (nth 0 st)) (cnt (nth 1 st)) (lim (nth 2 st)) (idx-r (nth 3 st)) (copy-r (nth 4 st))
+             (step (nth 5 st)) (tgd (nth 6 st)) (ns (nth 7 st)) (base (nth 8 st)) (disp (nth 9 st)) (vs (nth 10 st))
+             (lim-r (cond ((eq kind 'jl-r) lim) ((eq kind 'jl-m) (cdr lim)) (t -1)))
+             (ninv (xa-list-len invs)) (nex (xa-list-len ex))
+             (y-ex (fx+ 2 ninv)) (y-oy (fx+ y-ex nex))
+             (oy (if need-oy y-oy -1)) (y-zy (if need-oy (fx+ y-oy 1) y-oy))
+             (zy (if need-zy y-zy -1)) (ymm-v (if need-zy (fx+ y-zy 1) y-zy)))
+        (if (or (fx> ymm-v 13) (not (xa-be-x64-i32-fits (+ disp (fx* 32 (fx- ns 1)))))) pp
+          (let* ((inv-ys (xa-air-list-to-vec (xa-be-x64-st-512-seq 2 ninv nil)))
+                 (fys (cdr (xa-be-x64-avx-free-list (fx+ ymm-v 1) nil)))
+                 (loc0 (i64-vec-set (i64-vec-make (vec-len tdag) -1) 0 0))
+                 (dr (xa-be-x64-st-512-dag 1 (vec-len tdag) tdag u1 loc0 inv-ys oy zy fys nil)))
+            (if (null dr) pp
+              (let* ((res-y (i64-vec-ref (nth 0 dr) rtid)) (dag-rev (nth 2 dr))
+                     (al (xa-be-x64-avx-alloc-lbls 3 (cdr pp) nil)) (ls (car al)) (cm1 (cdr al))
+                     (l-512 (nth 0 ls)) (l-avx2 (nth 1 ls)) (l-done (nth 2 ls))
+                     (a0 (list (list 0 lh)))
+                     (a1 (cond ((eq kind 'jl-m) (cons (list 5 "o" l-avx2) (cons (list 11 g-tmp step)
+                                 (cons (list 5 "ge" l-avx2) (cons (list 22 cnt g-tmp) (cons (list 2 g-tmp 5 (car lim)) a0))))))
+                               ((eq kind 'jl-r) (cons (list 5 "o" l-avx2) (cons (list 11 g-tmp step) (cons (list 1 g-tmp lim)
+                                 (cons (list 5 "ge" l-avx2) (cons (list 22 cnt lim) a0))))))
+                               (t (cons (list 5 "ge" l-avx2) (cons (list 10 cnt lim) a0)))))
+                     (a2 (cons (list 5 "l" l-avx2) (cons (list 10 g-tmp (fx* 4 step)) (cons (list 5 "o" l-avx2)
+                           (cons (list 24 g-tmp cnt) (cons (cond ((eq kind 'jl-m) (list 2 g-tmp 5 (car lim)))
+                                                                 ((eq kind 'jl-r) (list 1 g-tmp lim)) (t (list 4 g-tmp lim))) a1))))))
+                     (p0 (cons (list 5 "e" l-avx2) (cons (list 28 g-tmp g-tmp) (cons (list 16 g-tmp "rt_has_avx512vl_dq") a2))))
+                     (p1 (xa-be-x64-avx-emit-consts invs 0 inv-ys (map) u-idx p0))
+                     (exr (xa-be-x64-st-512-bcast-ex ex y-ex u-idx (map) p1))
+                     (fm (nth 0 exr))
+                     (p2 (xa-be-x64-avx-emit-v256-masks (vec nil nil oy zy nil nil nil nil nil nil) (nth 1 exr)))
+                     (p3 (cons (list 257 ymm-v ymm-v 0 1) (cons (list 252 0 0 1) (cons (list 259 1 (nth 3 vs))
+                           (cons (list 259 0 (nth 2 vs)) (cons (list 252 ymm-v ymm-v 0)
+                             (cons (list 259 0 (nth 1 vs)) (cons (list 259 ymm-v (nth 0 vs)) p2))))))))
+                     (p4 (if (eq kind 'jl-m) (cons (list 2 lim-r 5 (car lim)) p3) p3))
+                     (p5 (if tgd (cons (list 36 u-idx 3) (cons (list 1 u-idx cnt) p4)) (cons (list 1 u-idx cnt) p4)))
+                     (b0 (cons (list 0 l-512) (cons '(191) p5)))
+                     (b1 (xa-be-x64-st-512-stripes base u-idx disp ns dag-rev ymm-v res-y oy zy fm fops b0))
+                     (b2 (cons (list 5 "l" l-512) (cons (if (eq kind 'jl-i) (list 10 cnt lim) (list 22 cnt lim-r))
+                           (cons (list 11 cnt step) (cons (list 11 u-idx (fx* 32 ns)) b1)))))
+                     (e0 (cons (list 260 (nth 3 vs) 1) (cons (list 255 1 0 238) (cons (list 260 (nth 2 vs) 0)
+                           (cons (list 260 (nth 1 vs) 1) (cons (list 255 1 ymm-v 238)
+                             (cons (list 260 (nth 0 vs) ymm-v) (cons (list 258 0 ymm-v 1) b2))))))))
+                     (e1 (cons '(105) e0))
+                     (e2 (if (and (fx>= copy-r 0) (not (fx= (fxand exit-live (fxshl 1 copy-r)) 0))) (cons (list 1 copy-r cnt) e1) e1))
+                     (e3 (if (and (fx>= idx-r 0) (not (fx= (fxand exit-live (fxshl 1 idx-r)) 0))) (cons (list 36 idx-r 3) (cons (list 1 idx-r cnt) e2)) e2))
+                     (fb (cons (list 0 l-avx2) (xa-append-fast (cdr (car pp)) (list (list 0 l-done))))))
+                (cons (xa-rev-prepend (cons (list 7 l-done) e3) fb) cm1)))))))))
+
+;; Build sequential integer list `[start, start + cnt)` in forward order.
+(def- xa-be-x64-st-512-seq ((start i64) (cnt i64) acc)
+  (if (fx<= cnt 0) (reverse acc) (xa-be-x64-st-512-seq (fx+ start 1) (fx- cnt 1) (cons start acc))))
+

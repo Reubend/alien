@@ -2592,7 +2592,8 @@ function xcbSimdOpErr(op, ins) {
         (op === 253n) ||
         (op === 254n) ||
         (op === 255n) ||
-        (op === 262n)) ? (
+        (op === 262n) ||
+        (op === 265n)) ? (
         (al === 4n)
           ? (
             al_truthy(xavRegOkP(r2))
@@ -2661,7 +2662,7 @@ function xcbSimdVex256P(op, ins) {
           ((x) => {
             return al_bool((x === op));
           }),
-          [133n, 164n, 165n, 166n, 167n, 173n, 214n, 253n, 254n, 255n, 256n]
+          [133n, 164n, 165n, 166n, 167n, 173n, 214n, 253n, 254n, 255n, 256n, 265n]
         )
       )
       : null
@@ -2697,7 +2698,12 @@ function xcbSimdRead(st, op, ins) {
     (op === 226n) ||
     (op === 256n))) {
     return [xcbReg(st, al_wrap((16n + x2)))];
-  } else if (((op === 164n) || (op === 214n) || (op === 253n) || (op === 254n) || (op === 255n))) {
+  } else if (((op === 164n) ||
+    (op === 214n) ||
+    (op === 253n) ||
+    (op === 254n) ||
+    (op === 255n) ||
+    (op === 265n))) {
     return [xcbYmm(st, x2)];
   } else if ((op === 220n)) {
     return [xcbReg(st, d)];
@@ -2880,7 +2886,8 @@ function xcbSimdThreeP(op) {
       250n,
       251n,
       252n,
-      257n
+      257n,
+      264n
     ]
   );
 }
@@ -2949,7 +2956,8 @@ function xcbSimdOpP(op) {
           256n,
           258n,
           259n,
-          260n
+          260n,
+          265n
         ]
       )
     )

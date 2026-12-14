@@ -167,6 +167,7 @@ private fun xavAmirRripRawLblP(lbl: Any?, codeLbls: XaiStrSet): Boolean {
         (lbl == "rt_has_avx2_fma" ||
             lbl == "rt_has_f16c" ||
             lbl == "rt_has_sse41" ||
+            lbl == "rt_has_avx512vl_dq" ||
             lbl == "rt_has_fsgsbase" ||
             lbl == "rt_hash_seed" ||
             (xavStrStartsWithP(lbl, "xpc_")) != null))
@@ -732,8 +733,8 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
     } else {
         val op = ins.first
         val alen = xavListLen(ins)
-        if (!numberp(op) || op < 0L || op > 263L || op == 146L || op == 147L || op == 149L || op == 182L) {
-            return fnName + "@" + idx.toString() + ": MIR opcode out of range 0..263: " + op.toString()
+        if (!numberp(op) || op < 0L || op > 265L || op == 146L || op == 147L || op == 149L || op == 182L) {
+            return fnName + "@" + idx.toString() + ": MIR opcode out of range 0..265: " + op.toString()
         } else {
             when (op) {
                 0L, 5L, 6L, 7L, 8L, 9L, 15L, 16L, 17L, 47L, 180L -> {
@@ -782,7 +783,7 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
                 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L -> {
                     return xavCheckFpxInst(ins, fnName, idx, op, alen)
                 }
-                172L, 174L, 175L, 176L, 212L, 213L, 249L, 250L, 251L, 252L -> {
+                172L, 174L, 175L, 176L, 212L, 213L, 249L, 250L, 251L, 252L, 264L -> {
                     if (alen == 4L &&
                         xavRegOkP(xavI1(ins)) != null &&
                         xavRegOkP(xavI2(ins)) != null &&
@@ -968,7 +969,7 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
                         return fnName + "@" + idx.toString() + ": invalid SSE/SHA-NI reg-reg operand in op " + op.toString()
                     }
                 }
-                155L, 157L, 239L, 253L, 254L, 255L, 262L -> {
+                155L, 157L, 239L, 253L, 254L, 255L, 262L, 265L -> {
                     if (alen == 4L &&
                         xavRegOkP(xavI1(ins)) != null &&
                         xavRegOkP(xavI2(ins)) != null &&
@@ -1290,7 +1291,7 @@ fun <V> xavAmirCheckBoundsLoop(insts: List<Any?>, idx: Long, fnName: String, loc
     }
 }
 
-// True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
+// True when `insts` contains any FMA3/F16C/SSE4.1/AVX-512VL+DQ opcode (`215`, `216`, `225`, `226`, `262`, `264`, `265`) requiring CPU feature guard proof.
 private fun xavAmirHasFpxOpP(insts: List<Any?>): Boolean {
     when {
         insts == null -> {
@@ -1298,7 +1299,7 @@ private fun xavAmirHasFpxOpP(insts: List<Any?>): Boolean {
         }
         run {
             val op = insts.first.first
-            (op == 215L || op == 216L || op == 225L || op == 226L || op == 262L)
+            (op == 215L || op == 216L || op == 225L || op == 226L || op == 262L || op == 264L || op == 265L)
         } -> {
             return true
         }
@@ -1308,15 +1309,15 @@ private fun xavAmirHasFpxOpP(insts: List<Any?>): Boolean {
     }
 }
 
-// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
+// Read GPR `r`'s 3-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`, `4` `rt_has_avx512vl_dq`) from packed mask `rm`.
 private fun xavFpxRmGet(rm: Long, r: Long): Long {
-    return (rm shr (r shl 1L)) and 3L
+    return (rm shr (r * 3L)) and 7L
 }
 
-// Set GPR `r`'s 2-bit feature-flag tag in packed mask `rm` to `v` (`0..2`).
+// Set GPR `r`'s 3-bit feature-flag tag in packed mask `rm` to `v` (`0..4`).
 private fun xavFpxRmSet(rm: Long, r: Long, v: Long): Long {
-    val sh = r shl 1L
-    return (rm and ((3L shl sh) xor 4294967295L)) or (v shl sh)
+    val sh = r * 3L
+    return (rm and ((7L shl sh) xor 281474976710655L)) or (v shl sh)
 }
 
 // Clear every GPR in `wmask` from packed 32-bit feature-flag register map `rm`.
@@ -1390,7 +1391,7 @@ private fun xavFpxKeepFlagsP(op: Long): Boolean {
 // True when MIR opcode `op` writes no stack memory (safe to preserve `[rbp+disp]` spill-slot facts).
 private fun xavFpxKeepSmP(op: Long): Boolean {
     when (op) {
-        0L, 1L, 2L, 4L, 5L, 6L, 7L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 76L, 79L, 80L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 97L, 140L, 141L, 163L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L, 263L -> {
+        0L, 1L, 2L, 4L, 5L, 6L, 7L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 76L, 79L, 80L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 97L, 140L, 141L, 163L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L, 262L, 263L, 264L, 265L -> {
             return true
         }
         else -> {
@@ -1423,6 +1424,9 @@ private fun xavAmirFpxStep(st: List<Any?>, ins: List<Any?>): List<Any?> {
                     }
                     lbl == "rt_has_sse41" -> {
                         3L
+                    }
+                    lbl == "rt_has_avx512vl_dq" -> {
+                        4L
                     }
                     else -> {
                         0L
@@ -1612,7 +1616,7 @@ private fun xavAmirFpxWl(wl: List<Any?>, iv: List<Any?>, n: Long, l2i: Map<Any?,
     }
 }
 
-// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
+// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), `262` (SSE4.1), and `264/265` (AVX-512VL+DQ) instruction is dominated by its flag guard.
 private fun xavAmirFpxCheckSites(iv: List<Any?>, states: List<Any?>, i: Long, n: Long, fnName: String): String? {
     if (i >= n) {
         return null
@@ -1628,6 +1632,9 @@ private fun xavAmirFpxCheckSites(iv: List<Any?>, states: List<Any?>, i: Long, n:
                 }
                 op == 262L -> {
                     4L
+                }
+                (op == 264L || op == 265L) -> {
+                    8L
                 }
                 else -> {
                     0L
@@ -1650,8 +1657,11 @@ private fun xavAmirFpxCheckSites(iv: List<Any?>, states: List<Any?>, i: Long, n:
                         need == 2L -> {
                             "rt_has_f16c"
                         }
-                        else -> {
+                        need == 4L -> {
                             "rt_has_sse41"
+                        }
+                        else -> {
+                            "rt_has_avx512vl_dq"
                         }
                     }
                 } + " guard or byte-grounded CPU feature evidence"
@@ -2485,7 +2495,7 @@ private fun xavAmirNhrScanInsts(insts: List<Any?>, idx: Long, blkStart: Long, im
                     blkStart
                 }
             }
-            if (!numberp(op) || op < 0L || op > 263L || op == 146L || op == 147L || op == 149L || op == 182L) {
+            if (!numberp(op) || op < 0L || op > 265L || op == 146L || op == 147L || op == 149L || op == 182L) {
                 return Pair(null, 0L)
             } else {
                 val (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)

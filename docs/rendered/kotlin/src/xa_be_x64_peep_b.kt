@@ -5568,10 +5568,10 @@ fun xaBeX64ChkAvx2IntOk(op: Any?, ins: Any?): Any? {
         (xaBeX64ChkRegP(nth(2L, ins))) != null &&
         (run {
             when (op) {
-                249L, 250L, 251L, 252L -> {
+                249L, 250L, 251L, 252L, 264L -> {
                     xaBeX64ChkRegP(nth(3L, ins))
                 }
-                253L, 254L, 255L -> {
+                253L, 254L, 255L, 265L -> {
                     (numberp(nth(3L, ins)) && !(f64p(nth(3L, ins))) && nth(3L, ins) >= 0L && nth(3L, ins) <= 255L)
                 }
                 257L -> {

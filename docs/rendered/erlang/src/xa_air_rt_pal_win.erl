@@ -91,7 +91,44 @@ xa_air_rt_pal_win_core() ->
                     [store, i64, ['i64->ptr', ['sym-addr', "rt_has_sse42"]], 0, 2],
                     ['if', ['!=', no_avx, 0], [store, i64, ['i64->ptr', ['sym-addr', "rt_has_sse42"]], 0, 8]]
                 ],
-                ['if', ['and', ['==', no_avx, 0], ['==', no_fma, 0]], ['call-void', "rt_x64_detect_avx2_fma"]],
+                [
+                    'if',
+                    ['and', ['==', no_avx, 0], ['==', no_fma, 0]],
+                    [
+                        progn,
+                        ['call-void', "rt_x64_detect_avx2_fma"],
+                        [
+                            'let',
+                            [
+                                [
+                                    n_512,
+                                    i64,
+                                    [
+                                        zext,
+                                        i64,
+                                        [
+                                            trunc,
+                                            i32,
+                                            [
+                                                'call-ext-raw',
+                                                "GetEnvironmentVariableA",
+                                                0,
+                                                ['+', ['val->i64', [data, "rt_d_pal_no_avx512"]], 14],
+                                                ['ptr->i64', buf],
+                                                4
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ],
+                            [
+                                'if',
+                                ['not', ['and', ['==', n_512, 1], ['==', [zext, i64, [load, i8, buf, 0]], 49]]],
+                                ['call-void', "rt_x64_detect_avx512vl_dq"]
+                            ]
+                        ]
+                    ]
+                ],
                 [
                     'let',
                     [

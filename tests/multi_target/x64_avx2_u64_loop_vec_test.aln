@@ -309,8 +309,8 @@
              (ok-m1 (any-fn-matches-p fns '("add    $0xc0," "vpsrlq" "vpor" "vzeroupper") '("vmovdqu")))
              (ok-m2 (any-fn-matches-p fns '(",4)," "vpmuludq" "vpbroadcastq" "vzeroupper") '("vmovdqu")))
              (ok-m3 (any-fn-matches-p fns '("vinserti128" "vpaddq" "vzeroupper") '("add    $0xc0," ",4)," "vmovdqu")))
-             (ok-m4 (any-fn-matches-p fns '("vmovdqu" "vpmuludq" "vextracti128" "vzeroupper") '("ror    $0x21")))
-             (ok-m5h (any-fn-matches-p fns '("vmovdqu" "vpmuludq" "vextracti128" "ror    $0x21" "vzeroupper") '()))
+             (ok-m4 (any-fn-matches-p fns '("0xe(" "0x16(" "0x1e(" "0x26(" "add    $0x20,") '("vmovdqu")))
+             (ok-m5h (any-fn-matches-p fns '("vpmullq" "vprolq" "vmovdqu" "vpmuludq" "vextracti128" "ror    $0x21" "vzeroupper") '()))
              (ok-m5p (any-fn-matches-p fns '("vmovdqu" "vinserti128" "vpaddq" "vextracti128" "vzeroupper") '("vpmuludq"))))
         (fx+ (ck ok-avx "x86-64 --out-obj emits first-class 256-bit AVX2 ymm opcodes + vzeroupper (zero legacy pmuludq/pshufb)"
                  (if ok-avx "" "missing expected 256-bit AVX2 ymm instructions or found legacy SSE"))
@@ -741,31 +741,32 @@
          (r1 (if (fx= (at c1 0) 0) (run-cmd (list b1)) (cons nil "no b1")))
          (r2 (if (fx= (at c2 0) 0) (run-cmd (list b2)) (cons nil "no b2")))
          (r2n (if (fx= (at c2 0) 0) (run-cmd (list "env" "ALIEN_NO_AVX2=1" b2)) (cons nil "no b2")))
+         (r2n5 (if (fx= (at c2 0) 0) (run-cmd (list "env" "ALIEN_NO_AVX512=1" b2)) (cons nil "no b2")))
          (od (sh/which "objdump"))
          (fns (if (and (fx= (at c2 0) 0) (stringp od) (fx> (len od) 0)) (split-objdump-fns (at (sh/exec-cmd (list od "-d" b2) "") 1)) nil))
          (m4p (fn-chunk fns "mm-fold")) (m4j (fn-chunk fns "mm-mul-jli")) (pd (fn-chunk fns "pair-dyn"))
          (h64 (fn-chunk fns "mm-c776")) (p2 (fn-chunk fns "st-pipe")) (xr (fn-chunk fns "xr-stripes"))
-         (ok-m4p (and (s/contains m4p "vmovdqu 0xe(") (s/contains m4p "vmovdqu 0x2e(") (s/contains m4p "vmovdqu 0x4e(")
-                      (s/contains m4p "add    $0x200,") (s/contains m4p "sub    $0x100,") (s/contains m4p "vzeroupper")))
-         (ok-m4j (and (s/contains m4j "vmovdqu 0xe(") (s/contains m4j "vmovdqu 0x2e(") (s/contains m4j "vmovdqu 0x4e(")
-                      (s/contains m4j "sub    $0x100,") (s/contains m4j "vzeroupper")))
+         (ok-m4p (and (s/contains m4p "0xe(") (s/contains m4p "0x16(") (s/contains m4p "0x1e(") (s/contains m4p "0x26(")
+                      (s/contains m4p "add    $0x20,") (not (s/contains m4p "vmovdqu"))))
+         (ok-m4j (and (s/contains m4j "0xe(") (s/contains m4j "0x16(") (s/contains m4j "0x1e(") (s/contains m4j "0x26(")
+                      (s/contains m4j "add    $0x20,") (not (s/contains m4j "vmovdqu"))))
          (ok-pd (and (s/contains pd "add    $0xc0,") (s/contains pd "sub    $0xc0,") (s/contains pd "jo     ")
                      (s/contains pd "vpsrlq") (s/contains pd "vpor") (s/contains pd "vzeroupper") (not (s/contains pd "vmovdqu")) t))
          (ok-h64 (and (s/contains h64 "vmovdqu 0xe(") (s/contains h64 "vmovdqu 0x4e(")))
-         (ok-p2 (and (s/contains p2 "vmovdqu 0xe(") (s/contains p2 "vmovdqu 0x2e(") (s/contains p2 "vmovdqu 0x4e(")))
-         (ok-xr (s/contains xr "vmovdqu 0x4e("))
+         (ok-p2 (and (s/contains p2 "vpmullq") (s/contains p2 "vprolq") (s/contains p2 "vmovdqu 0xe(") (s/contains p2 "vmovdqu 0x2e(") (s/contains p2 "vmovdqu 0x4e(")))
+         (ok-xr (and (s/contains xr "vpmullq") (s/contains xr "vprolq") (s/contains xr "vmovdqu 0x4e(")))
          (esc-mov (sh/exec-cmd (list comp "--call" "xa-be-x64-lr-fn-ok" "--args" "(((1 9 5)) -80 -1000000000 t)") ""))
          (esc-st (sh/exec-cmd (list comp "--call" "xa-be-x64-lr-fn-ok" "--args" "(((3 5 -24 5)) -80 -1000000000 t)") ""))
          (esc-ok (sh/exec-cmd (list comp "--call" "xa-be-x64-lr-fn-ok" "--args" "(((2 0 5 -88) (3 5 -96 1)) -80 -1000000000 t)") "")))
-    (fx+ (ck (and (car r1) (equal (cdr r1) gold) (car r2) (equal (cdr r2) gold) (car r2n) (equal (cdr r2n) gold))
-             "x86-64 pipelined Mode 4/5H + Mode 1 jl-r + raw-spill pins: -O2 AVX2 == -O2 ALIEN_NO_AVX2=1 == -O1 == pinned golden"
+    (fx+ (ck (and (car r1) (equal (cdr r1) gold) (car r2) (equal (cdr r2) gold) (car r2n) (equal (cdr r2n) gold) (car r2n5) (equal (cdr r2n5) gold))
+             "x86-64 pipelined Mode 4/5H + AVX-512VL+DQ + Mode 1 jl-r + raw-spill pins: -O2 AVX512 == NO_AVX512 == NO_AVX2 == -O1 == pinned golden"
              (cat (cdr r1) (cat " / " (cdr r2))))
          (fx+ (if (null fns) (progn (print "[SKIP] pipelined pin disassembly: objdump not found") 0)
                 (fx+ (ck (and ok-h64 ok-p2 ok-xr)
-                         "x86-64 pipelined pins fired: Mode 4 64 B hybrid (jl-i), Mode 5H ns=2 ping-pong, raw-spill dead-slot proof"
+                         "x86-64 pipelined pins fired: Mode 4 64 B hybrid (jl-i), Mode 5 AVX-512VL+DQ (vpmullq/vprolq) + Mode 5H ns=2 fallback, raw-spill dead-slot proof"
                          (cat (if ok-h64 "h64=OK " "h64=MISS ") (cat (if ok-p2 "p2=OK " "p2=MISS ") (if ok-xr "raw=OK" "raw=MISS"))))
                      (ck (and ok-m4p ok-m4j ok-pd)
-                         "x86-64 pure-AVX2 Mode 4 pipe64 (jl-r + jl-i) and Mode 1 dynamic jl-r (8s+16v) disassembly pins fired"
+                         "x86-64 Mode 4 scalar byte-IV sc32 (jl-r + jl-i, <=2 prep muls) and Mode 1 dynamic jl-r (8s+16v) disassembly pins fired"
                          (cat (if ok-m4p "m4p=OK " "m4p=MISS ") (cat (if ok-m4j "m4j=OK " "m4j=MISS ") (if ok-pd "pd=OK" "pd=MISS"))))))
               (ck (and (fx= (at esc-mov 0) 0) (equal (s/trim (at esc-mov 1)) "(t)")
                        (fx= (at esc-st 0) 0) (equal (s/trim (at esc-st 1)) "(t)")
@@ -825,14 +826,14 @@
          (r-bi (sh/exec-cmd (list comp "--call" "xa-be-x64-lf-analyze" "--args" (cat "(" (cat body-nop (cat " " (cat pre-bad-idx " 0 1 1)"))))) ""))
          (r-bc (sh/exec-cmd (list comp "--call" "xa-be-x64-lf-analyze" "--args" (cat "(" (cat body-nop (cat " " (cat pre-bad-cnt " 0 1 1)"))))) ""))
          (src (join-path dir "rot_m4.aln")) (b1 (join-path dir "rm4_o1")) (b2 (join-path dir "rm4_o2"))
-         (gold "(7014851248569247264 18247993894763439778 15178525279636745714)")
+         (gold "(4294909044573914348 16569155831500524356 16346018942434128403)")
          (w (write-file src
               (cat "(def- mk-buf ((i i64) (n i64) (acc (list str))) -> str\n"
                    "  (if (fx>= i n) (apply cat (reverse acc)) (mk-buf (fx+ i 1) n (cons (bytes-byte (fxand (fx+ (fx* i 131) 17) 255)) acc))))\n"
                    "(def- mm-rot ((s str) (i i64) (lim i64) (h int)) -> int\n"
                    "  (if (fx>= i lim) h\n"
-                   "    (let* ((m 14313749767032793493) (k0 (u64* (bytes-u64-at s i) m)) (k1 (u64* (u64-xor k0 (u64-shr k0 47)) m)))\n"
-                   "      (mm-rot s (fx+ i 8) lim (u64* (u64-xor h k1) m)))))\n"
+                   "    (let* ((m 14313749767032793493) (k0 (u64* (bytes-u64-at s i) m)) (k1 (u64* (u64-xor k0 (u64-shr k0 47)) m)) (k2 (u64* (u64+ k1 1) m)))\n"
+                   "      (mm-rot s (fx+ i 8) lim (u64* (u64-xor h k2) m)))))\n"
                    "(def- sw ((big str) (n i64) (nmax i64) (acc int)) -> int\n"
                    "  (if (fx> n nmax) acc\n"
                    "    (let* ((b (sub big 0 n)) (h1 (mm-rot b 0 n (u64 16909060)))\n"

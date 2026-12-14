@@ -8460,7 +8460,7 @@ function xavAirNegGroup51(): readonly unknown[] {
       0n,
       true,
       [0n, "xfn_avx2_6"],
-      [264n, 0n, 1n],
+      [266n, 0n, 1n],
       [21n]
     ),
     xavAmirNeg(
@@ -8470,6 +8470,15 @@ function xavAirNegGroup51(): readonly unknown[] {
       true,
       [0n, "xfn_rnd_imm"],
       [262n, 0n, 1n, 256n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-vprolq-imm256",
+      "xfn_vprol_imm",
+      0n,
+      true,
+      [0n, "xfn_vprol_imm"],
+      [265n, 0n, 1n, 256n],
       [21n]
     ),
     xavAmirNeg(

@@ -4341,7 +4341,9 @@ function xaBeX64OvfSlotSafeP(op, ins) {
     (op === 208n) ||
     (op === 209n) ||
     ((op >= 212n) && (op <= 226n)) ||
-    (op === 262n))) {
+    (op === 262n) ||
+    (op === 264n) ||
+    (op === 265n))) {
     return true;
   } else if (((op === 79n) || (op === 81n) || (op === 92n) || (op === 95n) || (op === 97n) || (op === 114n))) {
     return al_bool((!(nth(2n, ins) === 5n)));
@@ -4529,7 +4531,9 @@ function xaBeX64TcOvfBadRbpOpP(op, ins) {
     ((op >= 212n) && (op <= 226n)) ||
     (op === 243n) ||
     (op === 244n) ||
-    (op === 262n)) ? true : (((op === 18n) ||
+    (op === 262n) ||
+    (op === 264n) ||
+    (op === 265n)) ? true : (((op === 18n) ||
     (op === 19n) ||
     (op === 57n) ||
     (op === 58n) ||

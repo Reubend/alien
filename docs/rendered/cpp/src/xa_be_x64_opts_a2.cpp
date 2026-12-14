@@ -3250,6 +3250,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           case int64_t{225}:
           case int64_t{226}:
           case int64_t{262}:
+          case int64_t{264}:
+          case int64_t{265}:
           {
             return true;
           }
@@ -3814,10 +3816,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_head(rot),
         hdrs,
         [&]() -> AlVal {
-          if (al_is_pair(xs) &&
-            (al_head(al_head(xs)) == int64_t{0}) &&
-            al_is_str(al_nth(int64_t{1}, al_head(xs))) &&
-            al_string_eq_at(al_nth(int64_t{1}, al_head(xs)), int64_t{0}, "rt_")) {
+          if ((!al_truthy(has51_p)) ||
+            (al_is_pair(xs) &&
+              (al_head(al_head(xs)) == int64_t{0}) &&
+              al_is_str(al_nth(int64_t{1}, al_head(xs))) &&
+              al_string_eq_at(al_nth(int64_t{1}, al_head(xs)), int64_t{0}, "rt_"))) {
             return al_put(AlMap{}, al_sym("no-align"), true);
           } else {
             return AlMap{};
@@ -4001,6 +4004,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{225}:
       case int64_t{226}:
       case int64_t{262}:
+      case int64_t{264}:
+      case int64_t{265}:
       {
         return int64_t{0};
       }
@@ -8849,6 +8854,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           case int64_t{257}:
           case int64_t{258}:
           case int64_t{262}:
+          case int64_t{264}:
+          case int64_t{265}:
           {
             return nullptr;
           }

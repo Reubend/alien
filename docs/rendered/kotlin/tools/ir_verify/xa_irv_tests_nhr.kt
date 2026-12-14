@@ -5034,6 +5034,35 @@ private fun xavPolNegBsxFpxCases(): List<Any?> {
                 )
             ),
             "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ),
+        listOf(
+            "fpx-neg-unguarded-avx512-vpmullq",
+            null,
+            xavPolDump(
+                "xfn_fpx_n12",
+                0L,
+                listOf(listOf(0L, "xfn_fpx_n12"), listOf(264L, 0L, 1L, 2L), listOf(4L, 0L, 7L), listOf(21L))
+            ),
+            "xfn_fpx_n12@1: numeric SIMD opcode 264 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
+        ),
+        listOf(
+            "fpx-neg-wrong-flag-avx2-for-avx512-vprolq",
+            null,
+            xavPolDump(
+                "xfn_fpx_n13",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_fpx_n13"),
+                    listOf(16L, 1L, "rt_has_avx2_fma"),
+                    listOf(28L, 1L, 1L),
+                    listOf(5L, "e", 9210L),
+                    listOf(265L, 0L, 1L, 31L),
+                    listOf(0L, 9210L),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_fpx_n13@4: numeric SIMD opcode 265 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
         )
     )
 }
@@ -5227,6 +5256,25 @@ private fun xavPolPosBsxFpxCases(): List<Any?> {
                     listOf(9L, "rt_b_cons"),
                     listOf(1L, 4L, 5L),
                     listOf(19L, 5L),
+                    listOf(21L)
+                )
+            )
+        ),
+        listOf(
+            "fpx-pos-avx512-vpmullq-vprolq-guarded-je",
+            null,
+            xavPolDump(
+                "xfn_fpx_p5",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_fpx_p5"),
+                    listOf(16L, 1L, "rt_has_avx512vl_dq"),
+                    listOf(28L, 1L, 1L),
+                    listOf(5L, "e", 9106L),
+                    listOf(264L, 0L, 1L, 2L),
+                    listOf(265L, 0L, 0L, 31L),
+                    listOf(0L, 9106L),
+                    listOf(4L, 0L, 7L),
                     listOf(21L)
                 )
             )

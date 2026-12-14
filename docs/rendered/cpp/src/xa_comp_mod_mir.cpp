@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 176 fns, 0 structs | 9 effectful]
+// [Alien pure view (cpp) | 179 fns, 0 structs | 9 effectful]
 
 #include <any>
 #include <cstddef>
@@ -522,6 +522,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_lean_str_ops(auto ops, auto refs);
 [[nodiscard]] AlVal xa_air_par_rt_lower_compile_loop_fpre(auto rforms, auto target_s, auto sigs, auto bclo_tbl, auto fn_lbl_map, auto data_map, auto mod, auto sst, auto sdefs, auto target, auto bacc, auto tmpl, auto fpre);
 [[nodiscard]] AlVal xa_air_m4b_rt_data_fpx_flags(auto acc);
+[[nodiscard]] AlVal xa_rt_detect_sse41_onto(auto acc);
 [[nodiscard]] AlVal xa_asm_lbl(auto nm, auto acc);
 
 /// Compile each AIR-L function through the x86-64 backend as the shipped build does (peephole, normalize), returning
@@ -832,7 +833,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto csst = al_nth(int64_t{1}, res);
   const auto sdefs = al_nth(int64_t{2}, res);
   const auto cpos0 = al_head(csst);
-  const auto cpad = xa_align32_pad(cpos0);
+  const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align32_pad(cpos0); }, [&]() { return int64_t{0}; });
   const auto cpos = al_fx_add(cpos0, cpad);
   const auto cacc = xa_push_nops(cpad, al_nth(int64_t{2}, csst));
   const auto packed = xa_par_pack_cacc(cacc, int64_t{0}, nullptr, nullptr);
@@ -1785,7 +1786,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto bclos = al_if(al_truthy(has_bc), [&]() { return al_tail(bc); }, [&]() { return nullptr; });
   const auto pad = [&]() -> AlVal {
     if (kind == int64_t{65}) {
-      return xa_align32_pad(pos);
+      if (al_truthy(xa_cmod_o2_p(mod))) {
+        return xa_align32_pad(pos);
+      } else {
+        return (al_fx_sub(int64_t{16}, (pos & int64_t{15})) & int64_t{15});
+      }
     } else if (kind == int64_t{85}) {
       return int64_t{0};
     } else {
@@ -1891,7 +1896,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     const auto mf = al_nth(int64_t{0}, r);
     const auto pos1 = al_nth(int64_t{1}, r);
-    const auto cpad = xa_align32_pad(pos1);
+    const auto cpad = al_if(al_truthy(xa_cmod_o2_p(cmodp)), [&]() { return xa_align32_pad(pos1); }, [&]() { return (al_fx_sub(int64_t{16}, (pos1 & int64_t{15})) & int64_t{15}); });
     const auto pos2 = al_fx_add(pos1, cpad);
     const auto acc2 = xa_push_nops(cpad, al_nth(int64_t{2}, r));
     const auto csyms = xa_cmod_xcmsymord(mf);
@@ -2073,7 +2078,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto bclos = al_if(al_truthy(has_bc), [&]() { return al_tail(bc); }, [&]() { return nullptr; });
   const auto pad = [&]() -> AlVal {
     if (kind == int64_t{65}) {
-      return xa_align32_pad(pos);
+      if (al_truthy(xa_cmod_o2_p(mod))) {
+        return xa_align32_pad(pos);
+      } else {
+        return (al_fx_sub(int64_t{16}, (pos & int64_t{15})) & int64_t{15});
+      }
     } else if (kind == int64_t{85}) {
       return int64_t{0};
     } else {
@@ -4049,24 +4058,25 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   [[maybe_unused]] const auto _x_th_38 = xa_rt_data_packed_cstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", _x_th_37);
   [[maybe_unused]] const auto _x_th_39 = xa_rt_data_packed_cstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", _x_th_38);
   [[maybe_unused]] const auto _x_th_40 = xa_rt_data_packed_cstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", _x_th_39);
-  [[maybe_unused]] const auto _x_th_41 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", _x_th_40);
-  [[maybe_unused]] const auto _x_th_42 = xa_air_m4b_data_tstr(
+  [[maybe_unused]] const auto _x_th_41 = xa_rt_data_packed_cstr("m4b_env_no_avx512", "ALIEN_NO_AVX512=1", _x_th_40);
+  [[maybe_unused]] const auto _x_th_42 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", _x_th_41);
+  [[maybe_unused]] const auto _x_th_43 = xa_air_m4b_data_tstr(
     "m4b_msg_sb_try",
     "xa-try is not available inside a sandbox",
-    _x_th_41
+    _x_th_42
   );
-  [[maybe_unused]] const auto _x_th_43 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", _x_th_42);
-  [[maybe_unused]] const auto _x_th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", _x_th_43);
-  [[maybe_unused]] const auto _x_th_45 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", _x_th_44);
-  [[maybe_unused]] const auto _x_th_46 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", _x_th_45);
-  [[maybe_unused]] const auto _x_th_47 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", _x_th_46);
-  [[maybe_unused]] const auto _x_th_48 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", _x_th_47);
-  [[maybe_unused]] const auto _x_th_49 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", _x_th_48);
-  [[maybe_unused]] const auto _x_th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", _x_th_49);
-  [[maybe_unused]] const auto _x_th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", _x_th_50);
-  [[maybe_unused]] const auto _x_th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", _x_th_51);
-  [[maybe_unused]] const auto _x_th_53 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", _x_th_52);
-  return xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", _x_th_53);
+  [[maybe_unused]] const auto _x_th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", _x_th_43);
+  [[maybe_unused]] const auto _x_th_45 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", _x_th_44);
+  [[maybe_unused]] const auto _x_th_46 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", _x_th_45);
+  [[maybe_unused]] const auto _x_th_47 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", _x_th_46);
+  [[maybe_unused]] const auto _x_th_48 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", _x_th_47);
+  [[maybe_unused]] const auto _x_th_49 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", _x_th_48);
+  [[maybe_unused]] const auto _x_th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", _x_th_49);
+  [[maybe_unused]] const auto _x_th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", _x_th_50);
+  [[maybe_unused]] const auto _x_th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", _x_th_51);
+  [[maybe_unused]] const auto _x_th_53 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", _x_th_52);
+  [[maybe_unused]] const auto _x_th_54 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", _x_th_53);
+  return xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", _x_th_54);
 }
 
 /// Reserve adjacent, independently addressable, file-backed feature flag words.
@@ -4075,7 +4085,93 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   [[maybe_unused]] const auto _x_th_1 = acc;
   [[maybe_unused]] const auto _x_th_2 = xa_rt_data_q("rt_has_avx2_fma", int64_t{0}, _x_th_1);
   [[maybe_unused]] const auto _x_th_3 = xa_rt_data_q("rt_has_f16c", int64_t{0}, _x_th_2);
-  return xa_rt_data_q("rt_has_sse41", int64_t{0}, _x_th_3);
+  [[maybe_unused]] const auto _x_th_4 = xa_rt_data_q("rt_has_sse41", int64_t{0}, _x_th_3);
+  return xa_rt_data_q("rt_has_avx512vl_dq", int64_t{0}, _x_th_4);
+}
+
+/// Emit `m4b_detect_avx512vl_dq()`: sets `rt_has_avx512vl_dq` to 1 when `rt_has_avx2_fma != 0`, OSXSAVE+XGETBV(0)
+/// enables XMM/YMM/opmask/ZMM state (`0xE6`), CPUID.7.0:EBX has AVX512F+DQ+VL, and `ALIEN_NO_AVX512=1` is absent.
+[[nodiscard]] AlVal xa_rt_detect_avx512_onto(auto acc) {
+  return xa_asm(
+    acc,
+    label("m4b_detect_avx512vl_dq"),
+    mov_rrip(int64_t{0}, "rt_has_avx2_fma"),
+    cmp_ri(int64_t{0}, int64_t{0}),
+    jcc_s("e", ".Lm4b_a512_dn"),
+    push(int64_t{3}),
+    xor_rr(int64_t{1}, int64_t{1}),
+    xgetbv(),
+    and_ri(int64_t{0}, int64_t{230}),
+    cmp_ri(int64_t{0}, int64_t{230}),
+    jcc_s("ne", ".Lm4b_a512_pop"),
+    mov_ri(int64_t{0}, int64_t{7}),
+    xor_rr(int64_t{1}, int64_t{1}),
+    cpuid(),
+    shr_ri(int64_t{3}, int64_t{16}),
+    and_ri(int64_t{3}, int64_t{32771}),
+    cmp_ri(int64_t{3}, int64_t{32771}),
+    jcc_s("ne", ".Lm4b_a512_pop"),
+    pop(int64_t{3}),
+    mov_rrip(int64_t{8}, "rt_cli_envp"),
+    cmp_ri(int64_t{8}, int64_t{0}),
+    jcc_s("e", ".Lm4b_a512_ok"),
+    label(".Lm4b_a512_lp"),
+    mov_rm(int64_t{7}, int64_t{8}, int64_t{0}),
+    cmp_ri(int64_t{7}, int64_t{0}),
+    jcc_s("e", ".Lm4b_a512_ok"),
+    add_ri(int64_t{8}, int64_t{8}),
+    lea_rip(int64_t{6}, "m4b_env_no_avx512"),
+    call("m4b_cstr_eq"),
+    cmp_ri(int64_t{0}, int64_t{0}),
+    jcc_s("e", ".Lm4b_a512_lp"),
+    ret(),
+    label(".Lm4b_a512_pop"),
+    pop(int64_t{3}),
+    ret(),
+    label(".Lm4b_a512_ok"),
+    mov_ri(int64_t{0}, int64_t{1}),
+    mov_ripr("rt_has_avx512vl_dq", int64_t{0}),
+    label(".Lm4b_a512_dn"),
+    ret()
+  );
+}
+
+/// Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+[[nodiscard]] AlVal xa_rt_detect_calls_onto(auto det_m, auto acc) {
+  const auto m = [&]() -> AlVal {
+    if (al_eq(det_m, true)) {
+      return int64_t{3};
+    } else if (al_is_int(det_m)) {
+      return det_m;
+    } else {
+      return int64_t{0};
+    }
+  }();
+  const auto a1 = al_if((!((m & int64_t{1}) == int64_t{0})), [&]() { return xa_asm(acc, call("m4b_detect_sse41")); }, [&]() { return acc; });
+  if (!((m & int64_t{2}) == int64_t{0})) {
+    return xa_asm(a1, call("m4b_detect_avx512vl_dq"));
+  } else {
+    return a1;
+  }
+}
+
+/// Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+[[nodiscard]] AlVal xa_rt_detect_defs_onto(auto det_m, auto acc) {
+  const auto m = [&]() -> AlVal {
+    if (al_eq(det_m, true)) {
+      return int64_t{3};
+    } else if (al_is_int(det_m)) {
+      return det_m;
+    } else {
+      return int64_t{0};
+    }
+  }();
+  const auto a1 = al_if((!((m & int64_t{1}) == int64_t{0})), [&]() { return xa_rt_detect_sse41_onto(acc); }, [&]() { return acc; });
+  if (!((m & int64_t{2}) == int64_t{0})) {
+    return xa_rt_detect_avx512_onto(a1);
+  } else {
+    return a1;
+  }
 }
 
 /// Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
@@ -5666,7 +5762,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return nullptr;
     } else {
       const auto op = al_head(ins);
-      if (((op >= int64_t{46}) && (op <= int64_t{49})) || (op == int64_t{191})) {
+      if (((op >= int64_t{46}) && (op <= int64_t{49})) ||
+        ((op == int64_t{191}) && (!al_is_null(al_tail(ins))))) {
         return nullptr;
       } else {
         return xa_m4b_user_ir_safe_p(al_tail(insts));
@@ -6043,10 +6140,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto m8 = al_if(al_is_int(xa_lbl_get_val("rt_sb_longjmp", tbl)), [&]() { return (m7 | int64_t{256}); }, [&]() { return m7; });
   const auto m9 = al_if(al_is_int(xa_lbl_get_val("rt_crc32c_hw", tbl)), [&]() { return (m8 | int64_t{512}); }, [&]() { return m8; });
   const auto m10 = al_if(al_is_int(xa_lbl_get_val("rt_x64_wr_slow", tbl)), [&]() { return (m9 | int64_t{2048}); }, [&]() { return m9; });
-  if (al_is_int(xa_lbl_get_val("m4b_detect_sse41", tbl))) {
-    return (m10 | int64_t{4096});
+  const auto m11 = al_if(al_is_int(xa_lbl_get_val("m4b_detect_sse41", tbl)), [&]() { return (m10 | int64_t{4096}); }, [&]() { return m10; });
+  if (al_is_int(xa_lbl_get_val("m4b_detect_avx512vl_dq", tbl))) {
+    return (m11 | int64_t{8192});
   } else {
-    return m10;
+    return m11;
   }
 }
 

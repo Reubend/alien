@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 155 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3160,14 +3160,57 @@ def xa_be_x64_pp_try_mov_st_cmp(ins, r1, lt_m, no_mv_ret_p):
             else:
                 return None
 
-# Rules (25), (26), (27), (28), & (29) helper:
+# Rule (30) helper: same-address 32-bit store-to-load forwarding `(43 b i s [d]); (42|120 dst b i [d])` ->
+# `(43 b i s [d]); (56 dst s) | (145 32 dst s)` (and constant-offset `(136 b d s); (135|261 dst b d)`),
+# eliminating 5-cycle Zen 4 STLF stalls (including post-`dup-back-edges` header reloads) with bit-exact 32-bit ext!
+# local
+def xa_be_x64_pp_try_st32_fwd(ins, op: int, r1, lt_m, no_mv_ret_p):
+    if (not pairp(r1)):
+        return None
+    else:
+        nx = head(r1)
+        nop = head(nx)
+        if (al_num_eq(op, 43) and
+            (al_num_eq(nop, 42) or al_num_eq(nop, 120)) and
+            al_num_eq(nth(2, nx), nth(1, ins)) and
+            al_num_eq(nth(3, nx), nth(2, ins)) and
+            al_equal(xa_idx_disp(nx), xa_idx_disp(ins)) and
+            (not al_num_eq(nth(1, nx), 4)) and
+            (not al_num_eq(nth(1, nx), 5))):
+            fwd = (
+                [56, nth(1, nx), nth(3, ins)]
+                if (al_num_eq(nop, 42) or
+                    al_truthy(xa_be_x64_pp_hi32_dead_wl(nth(1, nx), tail(r1), None, {}, lt_m, no_mv_ret_p, 128)))
+                else [145, 32, nth(1, nx), nth(3, ins)]
+            )
+            return cons([fwd, ins], tail(r1))
+        elif (al_num_eq(op, 136) and
+            (al_num_eq(nop, 135) or al_num_eq(nop, 261)) and
+            al_num_eq(nth(2, nx), nth(1, ins)) and
+            al_equal(nth(3, nx), nth(2, ins)) and
+            (not al_num_eq(nth(1, nx), 4)) and
+            (not al_num_eq(nth(1, nx), 5))):
+            fwd = (
+                [56, nth(1, nx), nth(3, ins)]
+                if (al_num_eq(nop, 135) or
+                    al_truthy(xa_be_x64_pp_hi32_dead_wl(nth(1, nx), tail(r1), None, {}, lt_m, no_mv_ret_p, 128)))
+                else [145, 32, nth(1, nx), nth(3, ins)]
+            )
+            return cons([fwd, ins], tail(r1))
+        else:
+            return None
+
+# Rules (25), (26), (27), (28), (29), & (30) helper:
 #   (25) Fold self-compare dead branch `(22 r r) (5|6 cc L)`.
 #   (26) Invert loop-backedge branch `(5|6 cc L_out) (7|8 L_back)` to favor inner backward loop edge.
 #   (27) Fold `(4 d k1); cmp(10|22|28 a b); (4 t k2); (76 cc d t)` where `{k1,k2}=={0,1}`, `cmp` does not touch `d`,
 #        and `t` & flags are dead after `cmovcc` -> `cmp; (140 cc' d); (141 d)` (`setcc` + `movzx`, freeing `t`!).
+#   (30) Same-address 32-bit store-to-load forwarding across `(43)->(42|120)` and `(136)->(135|261)`.
 # local
 def xa_be_x64_pp_try_r25_26(ins, op: int, r1, lt_m, lpos_m, cur_i: int, no_mv_ret_p):
-    if (al_num_eq(op, 1) and pairp(r1) and al_num_eq(head(head(r1)), 31)):
+    if (al_num_eq(op, 43) or al_num_eq(op, 136)):
+        return xa_be_x64_pp_try_st32_fwd(ins, op, r1, lt_m, no_mv_ret_p)
+    elif (al_num_eq(op, 1) and pairp(r1) and al_num_eq(head(head(r1)), 31)):
         return xa_be_x64_pp_try_bt_mask(ins, r1, lt_m, no_mv_ret_p)
     elif (al_num_eq(op, 1) and
         pairp(r1) and
@@ -4060,7 +4103,8 @@ def xa_be_x64_pp_r2_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: int)
                 al_num_eq(r, 9) or
                 al_num_eq(r, 10) or
                 al_num_eq(r, 11) or
-                (al_truthy(single_ret_p) and (al_num_eq(r, 1) or al_num_eq(r, 8)))):
+                (al_truthy(single_ret_p) and
+                    (al_num_eq(r, 1) or al_num_eq(r, 8) or (al_eq(single_ret_p, sym("sr1")) and al_num_eq(r, 2))))):
                 if (wl is None):
                     return True
                 else:
@@ -5194,6 +5238,8 @@ def xa_be_x64_pp_hi32_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: in
                 return True
             else:
                 return xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif (al_num_eq(op, 19) and (not al_num_eq(nth(1, ins), r))):
+            return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         elif (al_num_eq(op, 31) and
             al_num_eq(nth(1, ins), r) and
             (nth(2, ins) >= 0) and
@@ -5217,6 +5263,14 @@ def xa_be_x64_pp_hi32_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: in
                     )
             )(head(tail(xs))))):
             return xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif ((al_num_eq(op, 32) or al_num_eq(op, 33)) and
+            al_num_eq(nth(1, ins), r) and
+            (nth(2, ins) >= 0) and
+            (nth(2, ins) <= 2147483647) and
+            al_truthy(xa_be_x64_pp_r2_flags_dead_p(tail(xs), 16))):
+            return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif (al_num_eq(op, 263) and al_num_eq(nth(2, ins), r) and (not al_num_eq(nth(1, ins), r))):
+            return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         elif ((al_num_eq(op, 43) and
                 al_num_eq(nth(3, ins), r) and
                 (not al_num_eq(nth(1, ins), r)) and
@@ -5307,7 +5361,8 @@ def xa_be_x64_pp_hi32_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: in
                 al_num_eq(r, 9) or
                 al_num_eq(r, 10) or
                 al_num_eq(r, 11) or
-                (al_truthy(single_ret_p) and (al_num_eq(r, 1) or al_num_eq(r, 8)))):
+                (al_truthy(single_ret_p) and
+                    (al_num_eq(r, 1) or al_num_eq(r, 8) or (al_eq(single_ret_p, sym("sr1")) and al_num_eq(r, 2))))):
                 if (wl is None):
                     return True
                 else:

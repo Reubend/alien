@@ -1015,7 +1015,7 @@ fun xaBeX64EmitCpuHas(d0Xloc: Any?, args: Any?, fr: Any?, st: Any?): Any? {
     val raw = if (a0 != null && stringp(xaAirVOpArg1(a0))) stringDowncase(xaAirVOpArg1(a0)) else ""
     val dg = xaBeX64OpGprId(d0Xloc)
     when {
-        (raw == "avx2-fma" || raw == "f16c" || raw == "sse41") -> {
+        (raw == "avx2-fma" || raw == "f16c" || raw == "sse41" || raw == "avx512vl-dq") -> {
             val label = run {
                 when {
                     raw == "f16c" -> {
@@ -1023,6 +1023,9 @@ fun xaBeX64EmitCpuHas(d0Xloc: Any?, args: Any?, fr: Any?, st: Any?): Any? {
                     }
                     raw == "sse41" -> {
                         "rt_has_sse41"
+                    }
+                    raw == "avx512vl-dq" -> {
+                        "rt_has_avx512vl_dq"
                     }
                     else -> {
                         "rt_has_avx2_fma"

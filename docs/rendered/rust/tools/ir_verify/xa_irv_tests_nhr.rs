@@ -4775,6 +4775,35 @@ fn xav_pol_neg_bsx_fpx_cases() -> Vec<Val> {
                 ]
             ),
             "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        vec![
+            "fpx-neg-unguarded-avx512-vpmullq",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_n12",
+                0,
+                vec![vec![0, "xfn_fpx_n12"], vec![264, 0, 1, 2], vec![4, 0, 7], vec![21]]
+            ),
+            "xfn_fpx_n12@1: numeric SIMD opcode 264 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
+        ],
+        vec![
+            "fpx-neg-wrong-flag-avx2-for-avx512-vprolq",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_n13",
+                0,
+                vec![
+                    vec![0, "xfn_fpx_n13"],
+                    vec![16, 1, "rt_has_avx2_fma"],
+                    vec![28, 1, 1],
+                    vec![5, "e", 9210],
+                    vec![265, 0, 1, 31],
+                    vec![0, 9210],
+                    vec![4, 0, 7],
+                    vec![21]
+                ]
+            ),
+            "xfn_fpx_n13@4: numeric SIMD opcode 265 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
         ]
     ]
 }
@@ -4963,6 +4992,25 @@ fn xav_pol_pos_bsx_fpx_cases() -> Vec<Val> {
                     vec![9, "rt_b_cons"],
                     vec![1, 4, 5],
                     vec![19, 5],
+                    vec![21]
+                ]
+            )
+        ],
+        vec![
+            "fpx-pos-avx512-vpmullq-vprolq-guarded-je",
+            None,
+            xav_pol_dump(
+                "xfn_fpx_p5",
+                0,
+                vec![
+                    vec![0, "xfn_fpx_p5"],
+                    vec![16, 1, "rt_has_avx512vl_dq"],
+                    vec![28, 1, 1],
+                    vec![5, "e", 9106],
+                    vec![264, 0, 1, 2],
+                    vec![265, 0, 0, 31],
+                    vec![0, 9106],
+                    vec![4, 0, 7],
                     vec![21]
                 ]
             )

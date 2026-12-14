@@ -215,7 +215,7 @@ export function xaAirM4bTrampStartPrefixIrBOpts(ddP: unknown, sse41P: unknown, a
     call("rt_intern_buf"),
     movRipr("rt_val_t", 0n)
   );
-  const a0b = (al_truthy(sse41P) ? xaAsm(a0, call("m4b_detect_sse41")) : a0);
+  const a0b = xaRtDetectCallsOnto(sse41P, a0);
   const a1 = (al_truthy(ddP) ? xaAsm(a0b, call("m4b_parse_cli_dashdash")) : a0b);
   return xaAsm(
     a1,
@@ -315,7 +315,7 @@ export function xaAirM4bTrampStartExitIr(acc: unknown): unknown {
 /** Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live). */
 export function xaAirM4bTrampCliHelpersIrOpts(ddP: unknown, sse41P: unknown, acc: unknown): unknown {
   const a0 = xaAirM4bTrampCliHelpersIrA(acc);
-  const a = xaAirM4bTrampCliHelpersIrB((al_truthy(sse41P) ? xaRtDetectSse41Onto(a0) : a0));
+  const a = xaAirM4bTrampCliHelpersIrB(xaRtDetectDefsOnto(sse41P, a0));
   if (al_truthy(ddP)) {
     return xaAirM4bTrampCliHelpersIrC(a);
   } else {
@@ -2621,7 +2621,7 @@ export function xaAirM4bTrampolineIrMask(mask: unknown): unknown {
   const crcP = al_bool((!((mask & 512n) === 0n)));
   const catchP = al_bool((!((mask & 1024n) === 0n)));
   const wrP = al_bool((!((mask & 2048n) === 0n)));
-  const sse41P = al_bool((!((mask & 4096n) === 0n)));
+  const sse41P = (((!((mask & 4096n) === 0n)) ? 1n : 0n) | ((!((mask & 8192n) === 0n)) ? 2n : 0n));
   const a0 = xaAirM4bTrampStartPrefixIrOpts(ddP, sse41P, null);
   const a1 = xaAsm(a0, jcc("e", (al_truthy(cliMainP) ? ".Lm4b_exit0" : ".Lm4b_nocli")));
   const a2 = xaAirM4bTrampStartCustomIr(a1);

@@ -224,7 +224,7 @@ private func xaAirM4bStage2RtPrepTbl(_ uRefs: Any?, _ cmod0b: Any?, _ usesJitP: 
     let rtFnLblMap = nth(3, raw)
     let rtKept = (usesJitP != nil ? nil : nth(4, raw))
     let cliMainP = (!(usesJitP != nil) && xaAirM4bMainExportP(cmod0b) != nil)
-    let trampIr = ((compactP != nil && !(usesJitP != nil)) ? xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, rtKept, uRefs, bcloRefs0)) : xaAirM4bTrampolineIrOpts(cliMainP))
+    let trampIr = ((compactP != nil && !(usesJitP != nil)) ? xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, rtKept, uRefs, bcloRefs0) | ((xaCmodO2P(cmod0b) != nil ? 8192 : 0))) : xaAirM4bTrampolineIrOpts(cliMainP))
     let sst1a = xaStreamAddIr(
         trampIr,
         4194304,
@@ -948,7 +948,7 @@ func xaAirM4bParFusedHfuncChunk(_ task: Any?) -> Any? {
     let bclos = (jit0 != nil ? nil : reverse(b3.1))
     let jitF = (jit0 != nil || xaAirM4bAnyFullRuntimeRefP(bclos) != nil)
     let cpos0 = csst.0
-    let cpad = xaAlign32Pad(cpos0)
+    let cpad = (xaCmodO2P(mf) != nil ? xaAlign32Pad(cpos0) : 0)
     let cpos = cpos0 + cpad
     let cacc = xaPushNops(cpad, nth(2, csst))
     let packed = xaParPackCacc(cacc, 0, nil, nil)
@@ -1494,7 +1494,7 @@ func xaAirM4bFinishHmodPar(_ cmod0: Any?, _ topFn: Any?, _ prof: Any?, _ hfuncs:
             let bcloRefs = nth(2, s2)
             let jitSyms = nth(3, s2)
             let pos0 = sst2.0
-            let pad0 = xaAlign32Pad(pos0)
+            let pad0 = (xaCmodO2P(cmod0d) != nil ? xaAlign32Pad(pos0) : 0)
             let pos0a = pos0 + pad0
             let acc0a = xaPushNops(pad0, nth(2, sst2))
             let fpr = xaParMergeChunksOpts(
@@ -2261,7 +2261,7 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
                 let bcloRefs = nth(2, s2)
                 let jitSyms = nth(3, s2)
                 let pos0 = sst2.0
-                let pad0 = xaAlign32Pad(pos0)
+                let pad0 = (xaCmodO2P(cmod0d) != nil ? xaAlign32Pad(pos0) : 0)
                 let pos0a = pos0 + pad0
                 let acc0a = xaPushNops(pad0, nth(2, sst2))
                 let fpr = xaParMergeChunksOpts(
@@ -2561,7 +2561,7 @@ func xaDumpAirM4bImageTo(_ forms: Any?, _ elfPath: Any?, _ dumpPath: Any?, _ o2:
     let qRoots = xaAirM4bModInitRoots(lfuncs, modData)
     let raw = xaAirM4bSelectRtRawPrep(uRefs, cmod0b, nil, bcloRefs0, qRoots, bcloTbl, index, nil, true)
     let cliMainP = xaAirM4bMainExportP(cmod0b)
-    let trampIr = xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, nth(4, raw), uRefs, bcloRefs0))
+    let trampIr = xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, nth(4, raw), uRefs, bcloRefs0) | ((o2 != nil ? 8192 : 0)))
     let stubIr = xaAirM4bNonjitStubsIr(nth(4, raw))
     let sst1a = xaStreamAddIr(trampIr, 4194304, xaStreamNew(xaElfCodeOff(), nil))
     let sst1 = (stubIr == nil ? sst1a : xaStreamAddIr(stubIr, 4194304, sst1a))

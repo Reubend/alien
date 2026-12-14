@@ -1241,7 +1241,14 @@
                     (9 "xfn_wrs_fp_lau") (4 1 7) (3 0 -64 1) (1 4 5) (19 5) (4 0 7) (21)))
                 (list "xfn_wrs_fp_lau" 0 80 t
                   '((0 "xfn_wrs_fp_lau") (1 0 4) (4 10 4096) (7 "rt_x64_wr_slow")))))
-        "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"))))
+        "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow")
+      (list "fpx-neg-unguarded-avx512-vpmullq" nil
+        (xav-pol-dump "xfn_fpx_n12" 0 '((0 "xfn_fpx_n12") (264 0 1 2) (4 0 7) (21)))
+        "xfn_fpx_n12@1: numeric SIMD opcode 264 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence")
+      (list "fpx-neg-wrong-flag-avx2-for-avx512-vprolq" nil
+        (xav-pol-dump "xfn_fpx_n13" 0
+          '((0 "xfn_fpx_n13") (16 1 "rt_has_avx2_fma") (28 1 1) (5 "e" 9210) (265 0 1 31) (0 9210) (4 0 7) (21)))
+        "xfn_fpx_n13@4: numeric SIMD opcode 265 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"))))
 
 ;; Positive regressions for bsf/bsr+cmove call-clobber hygiene and MIR-level FMA3/F16C (215/216/225/226) guards.
 (def- xav-pol-pos-bsx-fpx-cases () -> list
@@ -1281,7 +1288,10 @@
       (list "wrslow-pos-framed-preserves-gc-tagged" t
         (xav-pol-dump "xfn_wrs_p2" 1
           '((0 "xfn_wrs_p2") (18 5) (1 5 4) (20 1) (12 4 8) (4 0 7) (4 10 4096) (9 "rt_x64_wr_slow")
-            (3 5 -16 0) (4 7 7) (4 6 7) (9 "rt_b_cons") (1 4 5) (19 5) (21)))))))
+            (3 5 -16 0) (4 7 7) (4 6 7) (9 "rt_b_cons") (1 4 5) (19 5) (21))))
+      (list "fpx-pos-avx512-vpmullq-vprolq-guarded-je" nil
+        (xav-pol-dump "xfn_fpx_p5" 0
+          '((0 "xfn_fpx_p5") (16 1 "rt_has_avx512vl_dq") (28 1 1) (5 "e" 9106) (264 0 1 2) (265 0 0 31) (0 9106) (4 0 7) (21)))))))
 
 ;; Positive twins: a mir-nhr function compares its saved, fully written r12 in every cmp/test form, a GC function's
 ;; nursery compares keep the fast path, a trap while rbp still names the caller's frame (after `push rbp`) or after the

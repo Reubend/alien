@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3431,14 +3431,60 @@ fn xa_be_x64_pp_try_mov_st_cmp(ins: Val, r1: Val, lt_m: Val, no_mv_ret_p: Val) -
     }
 }
 
-/// Rules (25), (26), (27), (28), & (29) helper:
+/// Rule (30) helper: same-address 32-bit store-to-load forwarding `(43 b i s [d]); (42|120 dst b i [d])` ->
+/// `(43 b i s [d]); (56 dst s) | (145 32 dst s)` (and constant-offset `(136 b d s); (135|261 dst b d)`),
+/// eliminating 5-cycle Zen 4 STLF stalls (including post-`dup-back-edges` header reloads) with bit-exact 32-bit ext!
+// local
+fn xa_be_x64_pp_try_st32_fwd(ins: Val, op: i64, r1: Val, lt_m: Val, no_mv_ret_p: Val) -> Val {
+    if (!pairp(r1)) {
+        None
+    } else {
+        let nx = head(r1);
+        let nop = head(nx);
+        if ((op == 43) &&
+            ((nop == 42) || (nop == 120)) &&
+            (nth(2, nx) == nth(1, ins)) &&
+            (nth(3, nx) == nth(2, ins)) &&
+            (xa_idx_disp(nx) == xa_idx_disp(ins)) &&
+            (!(nth(1, nx) == 4)) &&
+            (!(nth(1, nx) == 5))) {
+            let fwd = if ((nop == 42) ||
+                    al_truthy(&(xa_be_x64_pp_hi32_dead_wl(nth(1, nx), tail(r1), None, HashMap::new(), lt_m, no_mv_ret_p, 128)))) {
+                vec![56, nth(1, nx), nth(3, ins)]
+            } else {
+                vec![145, 32, nth(1, nx), nth(3, ins)]
+            };
+            cons(vec![fwd, ins], tail(r1))
+        } else if ((op == 136) &&
+            ((nop == 135) || (nop == 261)) &&
+            (nth(2, nx) == nth(1, ins)) &&
+            (nth(3, nx) == nth(2, ins)) &&
+            (!(nth(1, nx) == 4)) &&
+            (!(nth(1, nx) == 5))) {
+            let fwd = if ((nop == 135) ||
+                    al_truthy(&(xa_be_x64_pp_hi32_dead_wl(nth(1, nx), tail(r1), None, HashMap::new(), lt_m, no_mv_ret_p, 128)))) {
+                vec![56, nth(1, nx), nth(3, ins)]
+            } else {
+                vec![145, 32, nth(1, nx), nth(3, ins)]
+            };
+            cons(vec![fwd, ins], tail(r1))
+        } else {
+            None
+        }
+    }
+}
+
+/// Rules (25), (26), (27), (28), (29), & (30) helper:
 ///   (25) Fold self-compare dead branch `(22 r r) (5|6 cc L)`.
 ///   (26) Invert loop-backedge branch `(5|6 cc L_out) (7|8 L_back)` to favor inner backward loop edge.
 ///   (27) Fold `(4 d k1); cmp(10|22|28 a b); (4 t k2); (76 cc d t)` where `{k1,k2}=={0,1}`, `cmp` does not touch `d`,
 ///        and `t` & flags are dead after `cmovcc` -> `cmp; (140 cc' d); (141 d)` (`setcc` + `movzx`, freeing `t`!).
+///   (30) Same-address 32-bit store-to-load forwarding across `(43)->(42|120)` and `(136)->(135|261)`.
 // local
 fn xa_be_x64_pp_try_r25_26(ins: Val, op: i64, r1: Val, lt_m: Val, lpos_m: Val, cur_i: i64, no_mv_ret_p: Val) -> Val {
-    if ((op == 1) && pairp(r1) && (head(head(r1)) == 31)) {
+    if ((op == 43) || (op == 136)) {
+        xa_be_x64_pp_try_st32_fwd(ins, op, r1, lt_m, no_mv_ret_p)
+    } else if ((op == 1) && pairp(r1) && (head(head(r1)) == 31)) {
         xa_be_x64_pp_try_bt_mask(ins, r1, lt_m, no_mv_ret_p)
     } else if ((op == 1) &&
         pairp(r1) &&
@@ -4267,7 +4313,8 @@ fn xa_be_x64_pp_r2_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, singl
                 (r == 9) ||
                 (r == 10) ||
                 (r == 11) ||
-                (al_truthy(&(single_ret_p)) && ((r == 1) || (r == 8)))) {
+                (al_truthy(&(single_ret_p)) &&
+                    ((r == 1) || (r == 8) || (al_eq(single_ret_p, sym("sr1")) && (r == 2))))) {
                 if wl.is_none() {
                     true
                 } else {
@@ -5497,6 +5544,8 @@ fn xa_be_x64_pp_hi32_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, sin
             } else {
                 xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
             }
+        } else if ((op == 19) && (!(nth(1, ins) == r))) {
+            xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         } else if ((op == 31) && (nth(1, ins) == r) && (nth(2, ins) >= 0) && (nth(2, ins) <= 2147483647)) {
             if wl.is_none() {
                 true
@@ -5515,6 +5564,14 @@ fn xa_be_x64_pp_hi32_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, sin
                 )
             }))) {
             xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        } else if (((op == 32) || (op == 33)) &&
+            (nth(1, ins) == r) &&
+            (nth(2, ins) >= 0) &&
+            (nth(2, ins) <= 2147483647) &&
+            al_truthy(&(xa_be_x64_pp_r2_flags_dead_p(tail(xs), 16)))) {
+            xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        } else if ((op == 263) && (nth(2, ins) == r) && (!(nth(1, ins) == r))) {
+            xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         } else if (((op == 43) && (nth(3, ins) == r) && (!(nth(1, ins) == r)) && (!(nth(2, ins) == r))) ||
             ((op == 136) && (nth(3, ins) == r) && (!(nth(1, ins) == r)))) {
             xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
@@ -5601,7 +5658,8 @@ fn xa_be_x64_pp_hi32_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, sin
                 (r == 9) ||
                 (r == 10) ||
                 (r == 11) ||
-                (al_truthy(&(single_ret_p)) && ((r == 1) || (r == 8)))) {
+                (al_truthy(&(single_ret_p)) &&
+                    ((r == 1) || (r == 8) || (al_eq(single_ret_p, sym("sr1")) && (r == 2))))) {
                 if wl.is_none() {
                     true
                 } else {

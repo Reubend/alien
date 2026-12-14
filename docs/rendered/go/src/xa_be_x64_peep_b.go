@@ -5896,9 +5896,9 @@ func xaBeX64ChkAvx2IntOk(op any, ins any) any {
 									return func() any {
 										__xar_case_k := op
 										switch __xar_case_k {
-										case 249, 250, 251, 252:
+										case 249, 250, 251, 252, 264:
 											return xaBeX64ChkRegP(nth(3, ins))
-										case 253, 254, 255:
+										case 253, 254, 255, 265:
 											return (numberp(nth(3, ins)) && (!(f64p(nth(3, ins)))) && (nth(3, ins) >= 0) && (nth(3, ins) <= 255))
 										case 257:
 											return alAnd(

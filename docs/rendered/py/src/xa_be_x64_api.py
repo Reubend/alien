@@ -2130,20 +2130,30 @@ def xa_be_x64_emit_fn_body_sv_td(air_l_fn, ra_res, loc_map, vmap, fr, fn_lbl_map
             (stringp(fn_lbl) and (al_len(fn_lbl) >= 3) and al_truthy(string_eq_at(fn_lbl, 0, "rt_"))))
         else (
             lambda no_eh_dbg:
-                xa_be_x64_pp_r2_pass_ex4(
-                    ir_clean0,
-                    (
+                (
+                    lambda rets:
                         (
-                            xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv")
-                            if (xa_list_len(xa_air_fn_rets(air_l_fn)) <= 1)
-                            else None
-                        )
-                        if (not al_truthy(mv_ret_p))
-                        else None
-                    ),
-                    (no_eh_dbg if (not al_truthy(has_sw)) else None),
-                    no_eh_dbg
-                )
+                            lambda sr0:
+                                (
+                                    lambda sr:
+                                        xa_be_x64_pp_r2_pass_ex4(ir_clean0, sr, (no_eh_dbg if (not al_truthy(has_sw)) else None), no_eh_dbg)
+                                )((
+                                        sym("sr1")
+                                        if (al_truthy(sr0) and
+                                            ((rets is None) or
+                                                ((not al_equal(str(head(rets)), "i128")) and (not al_equal(str(head(rets)), "u128")))))
+                                        else sr0
+                                    ))
+                        )((
+                                (
+                                    xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv")
+                                    if (xa_list_len(rets) <= 1)
+                                    else None
+                                )
+                                if (not al_truthy(mv_ret_p))
+                                else None
+                            ))
+                )(xa_air_fn_rets(air_l_fn))
         )((
                 al_bool((dbg_m is None)) and
                 al_bool((not al_truthy(xa_be_x64_fn_has_handler_p(blks, 0, xa_air_v_nblks(blks)))))

@@ -140,7 +140,47 @@ function xaAirRtPalWinCore() {
         [
           sym("if"),
           [sym("and"), [sym("=="), sym("no_avx"), 0n], [sym("=="), sym("no_fma"), 0n]],
-          [sym("call-void"), "rt_x64_detect_avx2_fma"]
+          [
+            sym("progn"),
+            [sym("call-void"), "rt_x64_detect_avx2_fma"],
+            [
+              sym("let"),
+              [
+                [
+                  sym("n_512"),
+                  sym("i64"),
+                  [
+                    sym("zext"),
+                    sym("i64"),
+                    [
+                      sym("trunc"),
+                      sym("i32"),
+                      [
+                        sym("call-ext-raw"),
+                        "GetEnvironmentVariableA",
+                        0n,
+                        [sym("+"), [sym("val->i64"), [sym("data"), "rt_d_pal_no_avx512"]], 14n],
+                        [sym("ptr->i64"), sym("buf")],
+                        4n
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                sym("if"),
+                [
+                  sym("not"),
+                  [
+                    sym("and"),
+                    [sym("=="), sym("n_512"), 1n],
+                    [sym("=="), [sym("zext"), sym("i64"), [sym("load"), sym("i8"), sym("buf"), 0n]], 49n]
+                  ]
+                ],
+                [sym("call-void"), "rt_x64_detect_avx512vl_dq"]
+              ]
+            ]
+          ]
         ],
         [
           sym("let"),

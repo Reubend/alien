@@ -8544,7 +8544,7 @@ fn xav_air_neg_group_51() -> Vec<Val> {
             0,
             true,
             vec![0, "xfn_avx2_6"],
-            vec![264, 0, 1],
+            vec![266, 0, 1],
             vec![21]
         ),
         xav_amir_neg(
@@ -8554,6 +8554,15 @@ fn xav_air_neg_group_51() -> Vec<Val> {
             true,
             vec![0, "xfn_rnd_imm"],
             vec![262, 0, 1, 256],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-vprolq-imm256",
+            "xfn_vprol_imm",
+            0,
+            true,
+            vec![0, "xfn_vprol_imm"],
+            vec![265, 0, 1, 256],
             vec![21]
         ),
         xav_amir_neg(

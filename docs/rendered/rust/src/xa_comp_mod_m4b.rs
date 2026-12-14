@@ -971,20 +971,25 @@ pub fn xa_air_m4b_tramp_mask_from_kept(cli_main_p: Val, rt_kept: Val, u_refs: Va
     } else {
         m8
     };
-    if (al_truthy(&(xa_sb_has_p("rt_soft_f64_floor", rt_kept))) ||
-        al_truthy(&(xa_sb_has_p("rt_soft_f64_ceil", rt_kept))) ||
-        al_truthy(&(xa_sb_has_p("rt_soft_f64_trunc", rt_kept))) ||
-        al_truthy(&(xa_sb_has_p("rt_soft_f64_round", rt_kept))) ||
-        al_truthy(&(xa_sb_has_p("rt_b_f64_floor", rt_kept))) ||
-        al_truthy(&(xa_sb_has_p("rt_b_f64_ceil", rt_kept))) ||
-        al_truthy(&(xa_sb_has_p("rt_b_f64_trunc", rt_kept))) ||
-        al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs))) ||
-        al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs))) ||
-        al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs))) ||
-        al_truthy(&(xa_air_rt_in_list_p("rt_has_sse41", u_refs)))) {
+    let m10 = if (al_truthy(&(xa_sb_has_p("rt_soft_f64_floor", rt_kept))) ||
+            al_truthy(&(xa_sb_has_p("rt_soft_f64_ceil", rt_kept))) ||
+            al_truthy(&(xa_sb_has_p("rt_soft_f64_trunc", rt_kept))) ||
+            al_truthy(&(xa_sb_has_p("rt_soft_f64_round", rt_kept))) ||
+            al_truthy(&(xa_sb_has_p("rt_b_f64_floor", rt_kept))) ||
+            al_truthy(&(xa_sb_has_p("rt_b_f64_ceil", rt_kept))) ||
+            al_truthy(&(xa_sb_has_p("rt_b_f64_trunc", rt_kept))) ||
+            al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs))) ||
+            al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs))) ||
+            al_truthy(&(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs))) ||
+            al_truthy(&(xa_air_rt_in_list_p("rt_has_sse41", u_refs)))) {
         (m9 | 4096)
     } else {
         m9
+    };
+    if al_truthy(&(xa_air_rt_in_list_p("rt_has_avx512vl_dq", u_refs))) {
+        (m10 | 8192)
+    } else {
+        m10
     }
 }
 
@@ -2865,7 +2870,7 @@ pub fn xa_air_m4b_par_fused_chunk(task: Val) -> Val {
         let bclos = (if al_truthy(&(jit0)) { None } else { reverse(tail(b3)) });
         let jit_f = (if al_truthy(&(jit0)) { jit0 } else { xa_air_m4b_any_full_runtime_ref_p(bclos) });
         let cpos0 = head(csst);
-        let cpad = xa_align32_pad(cpos0);
+        let cpad = (if al_truthy(&(xa_cmod_o2_p(mf))) { xa_align32_pad(cpos0) } else { 0 });
         let cpos = al_wrap((cpos0 + cpad));
         let cacc = xa_push_nops(cpad, nth(2, csst));
         let packed = xa_par_pack_cacc(cacc, 0, None, None);

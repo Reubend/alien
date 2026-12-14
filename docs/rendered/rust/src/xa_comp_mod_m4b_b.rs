@@ -255,7 +255,7 @@ fn xa_air_m4b_stage2_rt_prep_tbl(u_refs: Val, cmod0b: Val, uses_jit_p: Val, bclo
     let rt_kept = (if al_truthy(&(uses_jit_p)) { None } else { nth(4, raw) });
     let cli_main_p = (if (!al_truthy(&(uses_jit_p))) { xa_air_m4b_main_export_p(cmod0b) } else { None });
     let tramp_ir = if (al_truthy(&(compact_p)) && (!al_truthy(&(uses_jit_p)))) {
-        xa_air_m4b_trampoline_ir_mask(xa_air_m4b_tramp_mask_from_kept(cli_main_p, rt_kept, u_refs, bclo_refs0))
+        xa_air_m4b_trampoline_ir_mask((xa_air_m4b_tramp_mask_from_kept(cli_main_p, rt_kept, u_refs, bclo_refs0) | (if al_truthy(&(xa_cmod_o2_p(cmod0b))) { 8192 } else { 0 })))
     } else {
         xa_air_m4b_trampoline_ir_opts(cli_main_p)
     };
@@ -1018,7 +1018,7 @@ pub fn xa_air_m4b_par_fused_hfunc_chunk(task: Val) -> Val {
     let bclos = (if al_truthy(&(jit0)) { None } else { reverse(tail(b3)) });
     let jit_f = (if al_truthy(&(jit0)) { jit0 } else { xa_air_m4b_any_full_runtime_ref_p(bclos) });
     let cpos0 = head(csst);
-    let cpad = xa_align32_pad(cpos0);
+    let cpad = (if al_truthy(&(xa_cmod_o2_p(mf))) { xa_align32_pad(cpos0) } else { 0 });
     let cpos = al_wrap((cpos0 + cpad));
     let cacc = xa_push_nops(cpad, nth(2, csst));
     let packed = xa_par_pack_cacc(cacc, 0, None, None);
@@ -1650,7 +1650,7 @@ pub fn xa_air_m4b_finish_hmod_par(cmod0: Val, top_fn: Val, prof: Val, hfuncs: Va
             let bclo_refs = nth(2, s2);
             let jit_syms = nth(3, s2);
             let pos0 = head(sst2);
-            let pad0 = xa_align32_pad(pos0);
+            let pad0 = (if al_truthy(&(xa_cmod_o2_p(cmod0d))) { xa_align32_pad(pos0) } else { 0 });
             let pos0a = al_wrap((pos0 + pad0));
             let acc0a = xa_push_nops(pad0, nth(2, sst2));
             let fpr = xa_par_merge_chunks_opts(
@@ -2507,7 +2507,7 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
                 let bclo_refs = nth(2, s2);
                 let jit_syms = nth(3, s2);
                 let pos0 = head(sst2);
-                let pad0 = xa_align32_pad(pos0);
+                let pad0 = (if al_truthy(&(xa_cmod_o2_p(cmod0d))) { xa_align32_pad(pos0) } else { 0 });
                 let pos0a = al_wrap((pos0 + pad0));
                 let acc0a = xa_push_nops(pad0, nth(2, sst2));
                 let fpr = xa_par_merge_chunks_opts(
@@ -2850,7 +2850,7 @@ pub fn xa_dump_air_m4b_image_to(forms: Val, elf_path: Val, dump_path: Val, o2: V
     let q_roots = xa_air_m4b_mod_init_roots(lfuncs, mod_data);
     let raw = xa_air_m4b_select_rt_raw_prep(u_refs, cmod0b, None, bclo_refs0, q_roots, bclo_tbl, index, None, true);
     let cli_main_p = xa_air_m4b_main_export_p(cmod0b);
-    let tramp_ir = xa_air_m4b_trampoline_ir_mask(xa_air_m4b_tramp_mask_from_kept(cli_main_p, nth(4, raw), u_refs, bclo_refs0));
+    let tramp_ir = xa_air_m4b_trampoline_ir_mask((xa_air_m4b_tramp_mask_from_kept(cli_main_p, nth(4, raw), u_refs, bclo_refs0) | (if al_truthy(&(o2)) { 8192 } else { 0 })));
     let stub_ir = xa_air_m4b_nonjit_stubs_ir(nth(4, raw));
     let sst1a = xa_stream_add_ir(tramp_ir, 4194304, xa_stream_new(xa_elf_code_off(), None));
     let sst1 = (if stub_ir.is_none() { sst1a } else { xa_stream_add_ir(stub_ir, 4194304, sst1a) });

@@ -180,7 +180,7 @@ fun xaAirM4bTrampStartPrefixIrBOpts(ddP: Any?, sse41P: Any?, acc: Any?): Any? {
         call("rt_intern_buf"),
         movRipr("rt_val_t", 0L)
     )
-    val a0b = if (sse41P != null) xaAsm(a0, call("m4b_detect_sse41")) else a0
+    val a0b = xaRtDetectCallsOnto(sse41P, a0)
     val a1 = if (ddP != null) xaAsm(a0b, call("m4b_parse_cli_dashdash")) else a0b
     return xaAsm(
         a1,
@@ -280,7 +280,7 @@ fun xaAirM4bTrampStartExitIr(acc: Any?): Any? {
 // Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
 fun xaAirM4bTrampCliHelpersIrOpts(ddP: Any?, sse41P: Any?, acc: Any?): Any? {
     val a0 = xaAirM4bTrampCliHelpersIrA(acc)
-    val a = xaAirM4bTrampCliHelpersIrB(if (sse41P != null) xaRtDetectSse41Onto(a0) else a0)
+    val a = xaAirM4bTrampCliHelpersIrB(xaRtDetectDefsOnto(sse41P, a0))
     if (ddP != null) {
         return xaAirM4bTrampCliHelpersIrC(a)
     } else {
@@ -2607,7 +2607,7 @@ fun xaAirM4bTrampolineIrMask(mask: Any?): Any? {
     val crcP = !((mask and 512L) == 0L)
     val catchP = !((mask and 1024L) == 0L)
     val wrP = !((mask and 2048L) == 0L)
-    val sse41P = !((mask and 4096L) == 0L)
+    val sse41P = (if (!((mask and 4096L) == 0L)) 1L else 0L) or (if (!((mask and 8192L) == 0L)) 2L else 0L)
     val a0 = xaAirM4bTrampStartPrefixIrOpts(ddP, sse41P, null)
     val a1 = xaAsm(a0, jcc("e", if (cliMainP != null) ".Lm4b_exit0" else ".Lm4b_nocli"))
     val a2 = xaAirM4bTrampStartCustomIr(a1)

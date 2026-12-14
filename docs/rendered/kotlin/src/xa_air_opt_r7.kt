@@ -3083,8 +3083,14 @@ private fun xaAirR17sfKillSt(ents: Any?, bstr: String, o: Long, sz: Long, cur: L
         val ei = nth(1L, e)
         val ed = nth(2L, e)
         val disj = (eb == bstr &&
-            ((o >= 0L && o <= ed && (ed - o) >= sz && xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4L)) ||
-                (sz == 4L && xaAirR17spStrideDisjP(ei, ed, o, defM, blks, nb))))
+            (run {
+                if (ei == null) {
+                    (o >= 0L && ed >= 0L && if (o <= ed) (ed - o) >= sz else (o - ed) >= 4L)
+                } else {
+                    ((o >= 0L && o <= ed && (ed - o) >= sz && xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4L)) ||
+                        (sz == 4L && xaAirR17spStrideDisjP(ei, ed, o, defM, blks, nb)))
+                }
+            }) != null)
         return xaAirR17sfKillSt(
             ents.second,
             bstr,
@@ -3102,7 +3108,7 @@ private fun xaAirR17sfKillSt(ents: Any?, bstr: String, o: Long, sz: Long, cur: L
     }
 }
 
-private fun xaAirR17sfFind(ents: Any?, base: String, idx: String, d: Long): Any? {
+private fun xaAirR17sfFind(ents: Any?, base: String, idx: Any?, d: Long): Any? {
     when {
         ents == null -> {
             return null
@@ -3118,7 +3124,7 @@ private fun xaAirR17sfFind(ents: Any?, base: String, idx: String, d: Long): Any?
 
 // Keep `(base, idx, d)` entries disjoint from `(l.storex i32 base2 idx2 4 d2 _)`:
 // identical `base` & `idx` with `|d2 - d| >= 4` (overflow-safe ordered subtraction on non-negative fixnums!) cannot overlap.
-private fun xaAirR17sfKillStx(ents: Any?, bstr: String, istr: String, d2: Long, acc: Any?): Any? {
+private fun xaAirR17sfKillStx(ents: Any?, bstr: String, istr: String, d2: Long, cur: Long, vt: Any?, nnM: Any?, defM: Any?, idom: Any?, blks: List<Any?>, nb: Long, acc: Any?): Any? {
     if (ents == null) {
         return reverse(acc)
     } else {
@@ -3127,11 +3133,31 @@ private fun xaAirR17sfKillStx(ents: Any?, bstr: String, istr: String, d2: Long, 
         val ei = nth(1L, e)
         val ed = nth(2L, e)
         val disj = (eb == bstr &&
-            ei == istr &&
-            d2 >= 0L &&
-            ed >= 0L &&
-            if (d2 <= ed) (ed - d2) >= 4L else (d2 - ed) >= 4L)
-        return xaAirR17sfKillStx(ents.second, bstr, istr, d2, if (disj != null) Pair(e, acc) else acc)
+            (run {
+                if (ei == null) {
+                    ((ed >= 0L &&
+                            ed <= d2 &&
+                            (d2 - ed) >= 4L &&
+                            xaAirR17sfNnAtP(istr, cur, vt, nnM, defM, idom, nb, 4L)) ||
+                        xaAirR17spStrideDisjP(istr, d2, ed, defM, blks, nb))
+                } else {
+                    (ei == istr && d2 >= 0L && ed >= 0L && if (d2 <= ed) (ed - d2) >= 4L else (d2 - ed) >= 4L)
+                }
+            }) != null)
+        return xaAirR17sfKillStx(
+            ents.second,
+            bstr,
+            istr,
+            d2,
+            cur,
+            vt,
+            nnM,
+            defM,
+            idom,
+            blks,
+            nb,
+            if (disj != null) Pair(e, acc) else acc
+        )
     }
 }
 
@@ -3150,7 +3176,11 @@ private fun xaAirR17sfFwdIv(iv: List<Any?>, i: Long, n: Long, cur: Long, vt: Any
                 xaAirVOpTag(nth(0L, `as`)) == "imm-type" &&
                 (xaAirVOpArg1(nth(0L, `as`))).toString() == "i32" &&
                 xaAirVOpTag(nth(1L, `as`)) == "var" &&
-                xaAirVOpTag(nth(2L, `as`)) == "var" &&
+                (xaAirVOpTag(nth(2L, `as`)) == "var" ||
+                    (xaAirVOpTag(nth(2L, `as`)) == "imm-i" &&
+                        (xaAirS3FixnumP(xaAirVOpArg1(nth(2L, `as`)))) != null &&
+                        xaAirVOpArg1(nth(2L, `as`)) >= 0L &&
+                        xaAirVOpArg1(nth(2L, `as`)) <= 16777216L)) &&
                 xaAirVOpTag(nth(3L, `as`)) == "imm-i" &&
                 xaAirVOpArg1(nth(3L, `as`)) == 4L &&
                 xaAirVOpTag(nth(4L, `as`)) == "imm-i" &&
@@ -3159,8 +3189,9 @@ private fun xaAirR17sfFwdIv(iv: List<Any?>, i: Long, n: Long, cur: Long, vt: Any
                 pairp(xaAirInstDsts(ins)) &&
                 xaAirInstDsts(ins).second == null) -> {
                 val base = xaAirVOpArg1(nth(1L, `as`))
-                val idx = xaAirVOpArg1(nth(2L, `as`))
-                val d = xaAirVOpArg1(nth(4L, `as`))
+                val isC = xaAirVOpTag(nth(2L, `as`)) == "imm-i"
+                val idx = if (isC != null) null else xaAirVOpArg1(nth(2L, `as`))
+                val d = if (isC != null) xaAirVOpArg1(nth(4L, `as`)) + (4L * xaAirVOpArg1(nth(2L, `as`))) else xaAirVOpArg1(nth(4L, `as`))
                 val dnm = xaAirVDstName(xaAirInstDsts(ins).first)
                 val hit = xaAirR17sfFind(ents, base, idx, d)
                 if (hit != null) {
@@ -3181,6 +3212,20 @@ private fun xaAirR17sfFwdIv(iv: List<Any?>, i: Long, n: Long, cur: Long, vt: Any
                         true
                     )
                 } else {
+                    val nins = run {
+                        if (isC != null) {
+                            xaAirMkInst(
+                                xaAirInstDsts(ins),
+                                "l.load",
+                                listOf(listOf("imm-type", "i32"), nth(1L, `as`), listOf("imm-i", d)),
+                                null,
+                                xaAirInstSrc(ins),
+                                null
+                            )
+                        } else {
+                            ins
+                        }
+                    }
                     return xaAirR17sfFwdIv(
                         iv,
                         i + 1L,
@@ -3194,8 +3239,8 @@ private fun xaAirR17sfFwdIv(iv: List<Any?>, i: Long, n: Long, cur: Long, vt: Any
                         nb,
                         Pair(listOf(base, idx, d, listOf("var", dnm)), ents),
                         subM,
-                        Pair(ins, acc),
-                        chg
+                        Pair(nins, acc),
+                        (chg != null || isC != null)
                     )
                 }
             }
@@ -3233,7 +3278,7 @@ private fun xaAirR17sfFwdIv(iv: List<Any?>, i: Long, n: Long, cur: Long, vt: Any
                         idom,
                         blks,
                         nb,
-                        Pair(listOf(base, idx, d, vop), xaAirR17sfKillStx(ents, base, idx, d, null)),
+                        Pair(listOf(base, idx, d, vop), xaAirR17sfKillStx(ents, base, idx, d, cur, vt, nnM, defM, idom, blks, nb, null)),
                         subM,
                         Pair(ins, acc),
                         chg
@@ -3249,6 +3294,19 @@ private fun xaAirR17sfFwdIv(iv: List<Any?>, i: Long, n: Long, cur: Long, vt: Any
                 xaAirVOpTag(nth(2L, `as`)) == "imm-i" &&
                 (xaAirS3FixnumP(xaAirVOpArg1(nth(2L, `as`)))) != null) -> {
                 val sz = xaAirR2mTySz(xaAirVOpArg1(nth(0L, `as`)))
+                val bstr = xaAirVOpArg1(nth(1L, `as`))
+                val off = xaAirVOpArg1(nth(2L, `as`))
+                val e1 = if (sz > 0L) xaAirR17sfKillSt(ents, bstr, off, sz, cur, vt, nnM, defM, idom, blks, nb, null) else null
+                val e2 = run {
+                    if ((xaAirVOpArg1(nth(0L, `as`))).toString() == "i32" &&
+                        off >= 0L &&
+                        xaAirVOpTag(nth(3L, `as`)) == "var" &&
+                        (xaAirVOpType(nth(3L, `as`), vt)).toString() == "i32") {
+                        Pair(listOf(bstr, null, off, nth(3L, `as`)), e1)
+                    } else {
+                        e1
+                    }
+                }
                 return xaAirR17sfFwdIv(
                     iv,
                     i + 1L,
@@ -3260,26 +3318,7 @@ private fun xaAirR17sfFwdIv(iv: List<Any?>, i: Long, n: Long, cur: Long, vt: Any
                     idom,
                     blks,
                     nb,
-                    run {
-                        if (sz > 0L) {
-                            xaAirR17sfKillSt(
-                                ents,
-                                xaAirVOpArg1(nth(1L, `as`)),
-                                xaAirVOpArg1(nth(2L, `as`)),
-                                sz,
-                                cur,
-                                vt,
-                                nnM,
-                                defM,
-                                idom,
-                                blks,
-                                nb,
-                                null
-                            )
-                        } else {
-                            null
-                        }
-                    },
+                    e2,
                     subM,
                     Pair(ins, acc),
                     chg
@@ -3377,7 +3416,7 @@ private fun xaAirR17sfInter2(e1: Any?, e2: Any?, acc: Any?): Any? {
     }
 }
 
-private fun xaAirR17sfMergePreds(ps: Any?, outM: Any?, cur: Any?): Any? {
+private fun xaAirR17sfMergePreds(ps: Any?, blks: List<Any?>, bnm: String, bps: Any?, outM: Any?, cur: Any?): Any? {
     when {
         ps == null -> {
             return cur
@@ -3386,18 +3425,17 @@ private fun xaAirR17sfMergePreds(ps: Any?, outM: Any?, cur: Any?): Any? {
             return null
         }
         else -> {
-            val pe = outM[ps.first]
+            val pe = xaAirR17sfPredEnts(ps.first, blks, bnm, bps, outM)
             if (pe == null) {
                 return null
             } else {
-                return xaAirR17sfMergePreds(ps.second, outM, xaAirR17sfInter2(cur, pe, null))
+                return xaAirR17sfMergePreds(ps.second, blks, bnm, bps, outM, xaAirR17sfInter2(cur, pe, null))
             }
         }
     }
 }
 
-// Extend R17-2 `l.storex`/`l.loadx` forwarding across RPO dominator/join paths (exact predecessor intersection):
-// eliminates redundant self-stores across guarded diamonds (e.g. `els_1_lf0 -> lb_47/ptw_st -> lb_42`!).
+// Extend R17-2 `l.storex`/`l.loadx` forwarding across RPO dominator/join paths (exact phi-translated pred intersection).
 private fun xaAirR17sfBlksRpo(rpo: Any?, blks: List<Any?>, predsM: Any?, vt: Any?, nnM: Any?, defM: Any?, idom: Any?, nb: Long, outM: Any?, subM: Any?, edits: Any?, chg: Any?): Any? {
     if (rpo == null) {
         return listOf(xaAirR2ApplyEdits(blks, 0L, nb, edits, null), subM, chg)
@@ -3405,15 +3443,19 @@ private fun xaAirR17sfBlksRpo(rpo: Any?, blks: List<Any?>, predsM: Any?, vt: Any
         val b = rpo.first
         val blk = blks[b.toInt()]
         val iv = xaAirBlkInsts(blk)
+        val bnm = xaAirBlkName(blk).toString()
+        val bps = xaAirBlkParams(blk)
         val ps = predsM[b]
         val inEnts = run {
-            if (!((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != null) &&
+            if (b > 0L &&
+                !((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != null) &&
                 pairp(ps) &&
                 outM.containsKey(ps.first)) {
+                val e0 = xaAirR17sfPredEnts(ps.first, blks, bnm, bps, outM)
                 if (ps.second == null) {
-                    outM[ps.first]
+                    e0
                 } else {
-                    xaAirR17sfMergePreds(ps.second, outM, outM[ps.first])
+                    xaAirR17sfMergePreds(ps.second, blks, bnm, bps, outM, e0)
                 }
             } else {
                 null
@@ -3658,7 +3700,7 @@ private fun xaAirR17spInboundsAtP(fn: Any?, blks: List<Any?>, base: String, off:
 }
 
 // Pure non-memory allowlist for `F` blocks (forbids calls, allocs, barriers, unknown side effects).
-private fun xaAirR17spPureOpP(op: String): Boolean {
+fun xaAirR17spPureOpP(op: String): Boolean {
     return (op == "l.val.bits" ||
         op == "l.fix.word" ||
         op == "l.bitcast" ||
@@ -3721,7 +3763,7 @@ private fun xaAirR17spShlK(v: String, defM: Any?, blks: List<Any?>, nb: Long): L
     }
 }
 
-private fun xaAirR17spFindPidx(ps: Any?, v: String, k: Long): Long {
+fun xaAirR17spFindPidx(ps: Any?, v: String, k: Long): Long {
     when {
         ps == null -> {
             return -1L
@@ -3823,7 +3865,7 @@ private fun xaAirR17spParamShlK(blks: List<Any?>, b: Long, nb: Long, v: String, 
 }
 
 // Check if `idx` has a power-of-2 byte stride `4 << k` (`1 <= k <= 4`) proving `[xoff+4*idx, +4)` cannot overlap `[off, +4)`.
-private fun xaAirR17spStrideDisjP(idx: String, xoff: Long, off: Long, defM: Any?, blks: List<Any?>, nb: Long): Boolean {
+fun xaAirR17spStrideDisjP(idx: String, xoff: Long, off: Long, defM: Any?, blks: List<Any?>, nb: Long): Boolean {
     val k = xaAirR17spShlK(idx, defM, blks, nb)
     return (k >= 1L &&
         k <= 4L &&
@@ -6846,6 +6888,37 @@ private fun xaAirR17MapFns(fns: Any?, acc: Any?): Any? {
 }
 
 fun xaAirOptR17PostModFn(fn: Any?): Any? {
-    return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR18RangeFoldFn(xaAirOptR17StorexFwdFn(xaAirOptR20DupDispFn(xaAirOptR18AlgSelFn(xaAirOptR17PromEntryLoopFn(xaAirOptR18RangeFoldFn(fn)))))))))
+    return xaAirOptR19SimdEarlyExitFn(
+        xaAirOptR19SentinelBceFn(
+            xaAirOptR17HotLayoutFn(
+                xaAirOptR17StlfSinkFn(
+                    xaAirOptR18RangeFoldFn(
+                        xaAirOptR17StorexFwdFn(
+                            xaAirOptR20DupDispFn(
+                                xaAirOptR18AlgSelFn(
+                                    xaAirOptR17PromEntryLoopFn(
+                                        xaAirOptR17InvBparamFn(
+                                            xaAirOptR18RangeFoldFn(
+                                                run {
+                                                    val u0 = xaAirOptR17UnrollConstFn(fn)
+                                                    val u1 = if (u0 == fn) fn else xaAirR2jLoop(u0, 16L)
+                                                    val u2 = xaAirOptR17UntagSelectFn(u1)
+                                                    if (u2 == fn) {
+                                                        fn
+                                                    } else {
+                                                        xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)))
+                                                    }
+                                                }
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
 }
 

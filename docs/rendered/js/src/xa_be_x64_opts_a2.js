@@ -2223,6 +2223,8 @@ function xaBeX64LeaCse(xs, ref, lm, acc) {
         case 225n:
         case 226n:
         case 262n:
+        case 264n:
+        case 265n:
         {
           return true;
         }
@@ -2680,10 +2682,11 @@ function xaBeX64LoopLayout(xs, ref, coldFirst, has51P, jm0) {
     al_truthy(noHdr)
       ? rot
       : xaBeX64DupBackEdges(head(rot), hdrs, (
-        (pairp(xs) &&
-          (head(head(xs)) === 0n) &&
-          stringp(nth(1n, head(xs))) &&
-          al_truthy(stringEqAt(nth(1n, head(xs)), 0n, "rt_")))
+        ((!al_truthy(has51P)) ||
+          (pairp(xs) &&
+            (head(head(xs)) === 0n) &&
+            stringp(nth(1n, head(xs))) &&
+            al_truthy(stringEqAt(nth(1n, head(xs)), 0n, "rt_"))))
           ? mapPut(new Map(), sym("no-align"), true)
           : new Map()
       ), coldFirst, null, null, tail(rot))
@@ -2859,6 +2862,8 @@ function xaBeX64FcsWriteCsMask(ins) {
     case 225n:
     case 226n:
     case 262n:
+    case 264n:
+    case 265n:
     {
       return 0n;
     }
@@ -6823,6 +6828,8 @@ function xaBeX64LrFnOk(xs, gcLo, safeMin, slotOk) {
         case 257n:
         case 258n:
         case 262n:
+        case 264n:
+        case 265n:
         {
           return null;
         }

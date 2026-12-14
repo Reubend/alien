@@ -3732,19 +3732,31 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       const auto no_eh_dbg = (al_is_null(dbg_m) &&
         (!(al_truthy(xa_be_x64_fn_has_handler_p(blks, int64_t{0}, xa_air_v_nblks(blks))))));
+      const auto rets = xa_air_fn_rets(air_l_fn);
+      const auto sr0 = al_and(
+        (!al_truthy(mv_ret_p)),
+        [&]() -> AlVal {
+          return al_and(
+            (xa_list_len(rets) <= int64_t{1}),
+            [&]() -> AlVal {
+              return xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv");
+            }
+          );
+        }
+      );
+      const auto sr = [&]() -> AlVal {
+        if (al_truthy(sr0) &&
+          (al_is_null(rets) ||
+            ((!(al_equal(al_str(al_head(rets)), "i128"))) &&
+              (!(al_equal(al_str(al_head(rets)), "u128")))))) {
+          return al_sym("sr1");
+        } else {
+          return sr0;
+        }
+      }();
       return xa_be_x64_pp_r2_pass_ex4(
         ir_clean0,
-        al_and(
-          (!al_truthy(mv_ret_p)),
-          [&]() -> AlVal {
-            return al_and(
-              (xa_list_len(xa_air_fn_rets(air_l_fn)) <= int64_t{1}),
-              [&]() -> AlVal {
-                return xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv");
-              }
-            );
-          }
-        ),
+        sr,
         al_and((!al_truthy(has_sw)), [&]() -> AlVal { return no_eh_dbg; }),
         no_eh_dbg
       );

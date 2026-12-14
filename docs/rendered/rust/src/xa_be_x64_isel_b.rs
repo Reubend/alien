@@ -1038,8 +1038,8 @@ pub fn xa_be_x64_emit_cpu_has(d0_xloc: Val, args: Val, fr: Val, st: Val) -> Val 
         ""
     };
     let dg = xa_be_x64_op_gpr_id(d0_xloc);
-    if ((raw == "avx2-fma") || (raw == "f16c") || (raw == "sse41")) {
-        let label = (if (raw == "f16c") { "rt_has_f16c" } else { (if (raw == "sse41") { "rt_has_sse41" } else { "rt_has_avx2_fma" }) });
+    if ((raw == "avx2-fma") || (raw == "f16c") || (raw == "sse41") || (raw == "avx512vl-dq")) {
+        let label = (if (raw == "f16c") { "rt_has_f16c" } else { (if (raw == "sse41") { "rt_has_sse41" } else { (if (raw == "avx512vl-dq") { "rt_has_avx512vl_dq" } else { "rt_has_avx2_fma" }) }) });
         if (dg >= 0) {
             xa_be_x64_emit(vec![16, dg, label], st)
         } else {

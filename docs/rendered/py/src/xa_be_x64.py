@@ -635,7 +635,10 @@ def xa_be_x64_rt_nogc_p(rt_name: str) -> bool:
         elif al_equal(__xar_case_k, 120):
             return (
                 al_equal(rt_name, "rt_x64_detect_avx2_fma") or
-                (al_equal(rt_name, "rt_x64_detect_sse41") or al_equal(rt_name, "rt_x64_detect_sha_ni"))
+                (
+                    al_equal(rt_name, "rt_x64_detect_avx512vl_dq") or
+                    (al_equal(rt_name, "rt_x64_detect_sse41") or al_equal(rt_name, "rt_x64_detect_sha_ni"))
+                )
             )
         else:
             return None
@@ -1168,6 +1171,7 @@ def xa_be_x64_rt_fixed_arity_2(rt_name):
             return -1
     elif al_equal(__xar_case_k, 120):
         if (al_equal(rt_name, "rt_x64_detect_avx2_fma") or
+            al_equal(rt_name, "rt_x64_detect_avx512vl_dq") or
             al_equal(rt_name, "rt_x64_detect_sse41") or
             al_equal(rt_name, "rt_x64_detect_sha_ni")):
             return 0
@@ -4068,6 +4072,8 @@ def xa_be_x64_fpx_feature(label):
         return "f16c"
     elif al_equal(label, "rt_has_sse41"):
         return "sse41"
+    elif al_equal(label, "rt_has_avx512vl_dq"):
+        return "avx512vl-dq"
     else:
         return None
 

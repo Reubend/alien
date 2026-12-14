@@ -3771,7 +3771,12 @@ func xaBeX64LowerBlksLoop(ord any, airFn any, ctx any, st any) any {
 			},
 		)
 		stAl := func() any {
-			if alTruthy(lhAlignP) {
+			if (alTruthy(lhAlignP) &&
+				(alTruthy(xaCmodO2P(nth(2, st))) ||
+					alTruthy(func() any {
+						nm := alStr(xaAirFnName(airFn))
+						return alAnd((alLen(nm) >= 3), func() any { return stringEqAt(nm, 0, "rt_") })
+					}()))) {
 				return xaBeX64Emit(
 					[]any{func() any { if alTruthy(xaAirVHasAttrP(battrs, "lv-bce-fh")) { return 191 }; return 51 }()},
 					st,
@@ -4140,8 +4145,8 @@ func xaBeX64ChkOneInst(ins any, idx any, errs any) any {
 		op := alHead(ins)
 		if (!numberp(op)) {
 			return alCons(alCat("non-integer opcode at #", alStr(idx)), errs)
-		} else if ((op < 0) || (op > 263) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
-			return alCons(alCat("opcode out of range 0..263 at #", alStr(idx)), errs)
+		} else if ((op < 0) || (op > 265) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
+			return alCons(alCat("opcode out of range 0..265 at #", alStr(idx)), errs)
 		} else if (op == 191) {
 			if ((alTail(ins) == nil) ||
 				((alTail(alTail(ins)) == nil) &&
@@ -4506,7 +4511,7 @@ func xaBeX64ChkOneInstExt(ins any, op any, idx any, errs any) any {
 		} else {
 			return alCons(alCat("invalid 3-reg AVX operand at #", alStr(idx)), errs)
 		}
-	case 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260:
+	case 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 264, 265:
 		if alTruthy(xaBeX64ChkAvx2IntOk(op, ins)) {
 			return errs
 		} else {

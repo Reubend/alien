@@ -690,8 +690,8 @@
                 ""))
          (dg (xa-be-x64-op-gpr-id d0-xloc)))
     (cond
-      ((or (equal raw "avx2-fma") (equal raw "f16c") (equal raw "sse41"))
-       (let ((label (cond ((equal raw "f16c") "rt_has_f16c") ((equal raw "sse41") "rt_has_sse41") (t "rt_has_avx2_fma"))))
+      ((or (equal raw "avx2-fma") (equal raw "f16c") (equal raw "sse41") (equal raw "avx512vl-dq"))
+       (let ((label (cond ((equal raw "f16c") "rt_has_f16c") ((equal raw "sse41") "rt_has_sse41") ((equal raw "avx512vl-dq") "rt_has_avx512vl_dq") (t "rt_has_avx2_fma"))))
          (if (fx>= dg 0)
            (xa-be-x64-emit (list 16 dg label) st)
            (->> st (xa-be-x64-emit (list 16 11 label)) (xa-be-x64-store-gpr d0-xloc 11)))))

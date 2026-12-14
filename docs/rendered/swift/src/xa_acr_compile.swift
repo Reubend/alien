@@ -3066,7 +3066,14 @@ private func xaAcrX64ShaniTrampIr(_ t2: Any?, _ rtMod: Any?, _ optFns: Any?, _ u
         xaAirRtShakeScanModFns(optFns, xaAirRtShakeScanModFns(userLfuncs, nil))
     )
     let t2b = ((xaAirRtInListP("rt_crc32c_hw", refs)) != nil ? xaRtCrc32cHwOnto(t2) : t2)
-    let t2c0 = ((xaAirRtInListP("rt_x64_detect_avx2_fma", refs)) != nil ? xaRtX64DetectAvx2Onto(t2b) : t2b)
+    let t2c0 = ({
+        if ((xaAirRtInListP("rt_x64_detect_avx2_fma", refs)) != nil ||
+            (xaAirRtInListP("rt_x64_detect_avx512vl_dq", refs)) != nil) {
+            return xaRtX64DetectAvx2Onto(t2b)
+        } else {
+            return t2b
+        }
+    }())
     let t2c = ({
         if ((xaAirRtInListP("rt_x64_detect_sse41", refs)) != nil ||
             (xaAirRtInListP("rt_x64_detect_sha_ni", refs)) != nil) {

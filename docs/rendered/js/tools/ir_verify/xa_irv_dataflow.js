@@ -1991,6 +1991,7 @@ function xavInstRwMasks(ins) {
     case 255n:
     case 256n:
     case 258n:
+    case 265n:
     {
       return [0n, 0n, xavBitm(xavI2(ins)), xavBitm(xavI1(ins))];
     }
@@ -2033,6 +2034,7 @@ function xavInstRwMasks(ins) {
     case 251n:
     case 252n:
     case 257n:
+    case 264n:
     {
       return [0n, 0n, (xavBitm(xavI2(ins)) | xavBitm(xavI3(ins))), xavBitm(xavI1(ins))];
     }
@@ -3283,6 +3285,8 @@ function xavGprWriteSuperset(ins) {
     case 259n:
     case 262n:
     case 263n:
+    case 264n:
+    case 265n:
     {
       return 0n;
     }
@@ -3687,6 +3691,8 @@ function xavSlotEqPureOpP(op) {
     case 260n:
     case 261n:
     case 262n:
+    case 264n:
+    case 265n:
     {
       return true;
     }

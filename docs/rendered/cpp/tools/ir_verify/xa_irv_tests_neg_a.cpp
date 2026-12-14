@@ -9999,7 +9999,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{0},
       true,
       al_list(int64_t{0}, "xfn_avx2_6"),
-      al_list(int64_t{264}, int64_t{0}, int64_t{1}),
+      al_list(int64_t{266}, int64_t{0}, int64_t{1}),
       al_list(int64_t{21})
     ),
     xav_amir_neg(
@@ -10009,6 +10009,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
       true,
       al_list(int64_t{0}, "xfn_rnd_imm"),
       al_list(int64_t{262}, int64_t{0}, int64_t{1}, int64_t{256}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-vprolq-imm256",
+      "xfn_vprol_imm",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_vprol_imm"),
+      al_list(int64_t{265}, int64_t{0}, int64_t{1}, int64_t{256}),
       al_list(int64_t{21})
     ),
     xav_amir_neg(

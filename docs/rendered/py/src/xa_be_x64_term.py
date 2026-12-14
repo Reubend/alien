@@ -3286,7 +3286,12 @@ def xa_be_x64_lower_blks_loop(ord, air_fn, ctx, st):
         )
         st_al = (
             xa_be_x64_emit([(191 if al_truthy(xa_air_v_has_attr_p(battrs, "lv-bce-fh")) else 51)], st)
-            if al_truthy(lh_align_p)
+            if (al_truthy(lh_align_p) and
+                (al_truthy(xa_cmod_o2_p(nth(2, st))) or
+                    al_truthy((
+                        lambda nm:
+                            (string_eq_at(nm, 0, "rt_") if (al_len(nm) >= 3) else None)
+                    )(str(xa_air_fn_name(air_fn))))))
             else st
         )
         st0a = xa_be_x64_emit([0, blbl], st_al)
@@ -3582,12 +3587,12 @@ def xa_be_x64_chk_one_inst(ins, idx, errs):
         if (not numberp(op)):
             return cons(("non-integer opcode at #" + str(idx)), errs)
         elif ((op < 0) or
-            (op > 263) or
+            (op > 265) or
             al_num_eq(op, 146) or
             al_num_eq(op, 147) or
             al_num_eq(op, 149) or
             al_num_eq(op, 182)):
-            return cons(("opcode out of range 0..263 at #" + str(idx)), errs)
+            return cons(("opcode out of range 0..265 at #" + str(idx)), errs)
         elif al_num_eq(op, 191):
             if ((tail(ins) is None) or
                 ((tail(tail(ins)) is None) and
@@ -3919,7 +3924,7 @@ def xa_be_x64_chk_one_inst_ext(ins, op, idx, errs):
             return errs
         else:
             return cons(("invalid 3-reg AVX operand at #" + str(idx)), errs)
-    elif al_equal(__xar_case_k, 249) or al_equal(__xar_case_k, 250) or al_equal(__xar_case_k, 251) or al_equal(__xar_case_k, 252) or al_equal(__xar_case_k, 253) or al_equal(__xar_case_k, 254) or al_equal(__xar_case_k, 255) or al_equal(__xar_case_k, 256) or al_equal(__xar_case_k, 257) or al_equal(__xar_case_k, 258) or al_equal(__xar_case_k, 259) or al_equal(__xar_case_k, 260):
+    elif al_equal(__xar_case_k, 249) or al_equal(__xar_case_k, 250) or al_equal(__xar_case_k, 251) or al_equal(__xar_case_k, 252) or al_equal(__xar_case_k, 253) or al_equal(__xar_case_k, 254) or al_equal(__xar_case_k, 255) or al_equal(__xar_case_k, 256) or al_equal(__xar_case_k, 257) or al_equal(__xar_case_k, 258) or al_equal(__xar_case_k, 259) or al_equal(__xar_case_k, 260) or al_equal(__xar_case_k, 264) or al_equal(__xar_case_k, 265):
         if al_truthy(xa_be_x64_chk_avx2_int_ok(op, ins)):
             return errs
         else:

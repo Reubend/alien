@@ -4286,6 +4286,31 @@ xav_pol_neg_bsx_fpx_cases() ->
                 ]
             ),
             "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        [
+            "fpx-neg-unguarded-avx512-vpmullq",
+            nil,
+            xav_pol_dump("xfn_fpx_n12", 0, [[0, "xfn_fpx_n12"], [264, 0, 1, 2], [4, 0, 7], [21]]),
+            "xfn_fpx_n12@1: numeric SIMD opcode 264 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
+        ],
+        [
+            "fpx-neg-wrong-flag-avx2-for-avx512-vprolq",
+            nil,
+            xav_pol_dump(
+                "xfn_fpx_n13",
+                0,
+                [
+                    [0, "xfn_fpx_n13"],
+                    [16, 1, "rt_has_avx2_fma"],
+                    [28, 1, 1],
+                    [5, "e", 9210],
+                    [265, 0, 1, 31],
+                    [0, 9210],
+                    [4, 0, 7],
+                    [21]
+                ]
+            ),
+            "xfn_fpx_n13@4: numeric SIMD opcode 265 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
         ]
     ].
 
@@ -4474,6 +4499,25 @@ xav_pol_pos_bsx_fpx_cases() ->
                     [9, "rt_b_cons"],
                     [1, 4, 5],
                     [19, 5],
+                    [21]
+                ]
+            )
+        ],
+        [
+            "fpx-pos-avx512-vpmullq-vprolq-guarded-je",
+            nil,
+            xav_pol_dump(
+                "xfn_fpx_p5",
+                0,
+                [
+                    [0, "xfn_fpx_p5"],
+                    [16, 1, "rt_has_avx512vl_dq"],
+                    [28, 1, 1],
+                    [5, "e", 9106],
+                    [264, 0, 1, 2],
+                    [265, 0, 0, 31],
+                    [0, 9106],
+                    [4, 0, 7],
                     [21]
                 ]
             )

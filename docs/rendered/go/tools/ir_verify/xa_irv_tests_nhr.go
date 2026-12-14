@@ -5084,6 +5084,35 @@ func xavPolNegBsxFpxCases() []any {
 			),
 			"xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow",
 		},
+		[]any{
+			"fpx-neg-unguarded-avx512-vpmullq",
+			nil,
+			xavPolDump(
+				"xfn_fpx_n12",
+				0,
+				[]any{[]any{0, "xfn_fpx_n12"}, []any{264, 0, 1, 2}, []any{4, 0, 7}, []any{21}},
+			),
+			"xfn_fpx_n12@1: numeric SIMD opcode 264 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence",
+		},
+		[]any{
+			"fpx-neg-wrong-flag-avx2-for-avx512-vprolq",
+			nil,
+			xavPolDump(
+				"xfn_fpx_n13",
+				0,
+				[]any{
+					[]any{0, "xfn_fpx_n13"},
+					[]any{16, 1, "rt_has_avx2_fma"},
+					[]any{28, 1, 1},
+					[]any{5, "e", 9210},
+					[]any{265, 0, 1, 31},
+					[]any{0, 9210},
+					[]any{4, 0, 7},
+					[]any{21},
+				},
+			),
+			"xfn_fpx_n13@4: numeric SIMD opcode 265 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence",
+		},
 	}
 }
 
@@ -5271,6 +5300,25 @@ func xavPolPosBsxFpxCases() []any {
 					[]any{9, "rt_b_cons"},
 					[]any{1, 4, 5},
 					[]any{19, 5},
+					[]any{21},
+				},
+			),
+		},
+		[]any{
+			"fpx-pos-avx512-vpmullq-vprolq-guarded-je",
+			nil,
+			xavPolDump(
+				"xfn_fpx_p5",
+				0,
+				[]any{
+					[]any{0, "xfn_fpx_p5"},
+					[]any{16, 1, "rt_has_avx512vl_dq"},
+					[]any{28, 1, 1},
+					[]any{5, "e", 9106},
+					[]any{264, 0, 1, 2},
+					[]any{265, 0, 0, 31},
+					[]any{0, 9106},
+					[]any{4, 0, 7},
 					[]any{21},
 				},
 			),

@@ -303,8 +303,8 @@
        (115 (or (equal rt-name "rt_slice_chk") (equal rt-name "rt_str_range_eq")
                 (equal rt-name "rt_sha256_blocks_shani") (equal rt-name "rt_sha1_blocks_shani")))
        (118 (or (equal rt-name "rt_val_to_i64") (equal rt-name "rt_val_to_raw_i64")))
-       (120 (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")
-                (equal rt-name "rt_x64_detect_sha_ni")))
+       (120 (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_avx512vl_dq")
+                (equal rt-name "rt_x64_detect_sse41") (equal rt-name "rt_x64_detect_sha_ni")))
        (else nil)))))
 
 ;; `rt_b_*` arity-lookup helper for the low char buckets 'a'..'i' (handles 'a','b','c','e','f','g','h','i').
@@ -564,8 +564,8 @@
            ((or (equal rt-name "rt_val_to_i64") (equal rt-name "rt_val_to_raw_i64")) 1)
            ((or (equal rt-name "rt_vref_f64s") (equal rt-name "rt_vref_i64s")) 2)
            (t -1)))
-    (120 (if (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_sse41")
-                 (equal rt-name "rt_x64_detect_sha_ni")) 0 -1))
+    (120 (if (or (equal rt-name "rt_x64_detect_avx2_fma") (equal rt-name "rt_x64_detect_avx512vl_dq")
+                 (equal rt-name "rt_x64_detect_sse41") (equal rt-name "rt_x64_detect_sha_ni")) 0 -1))
     (else -1)))
 
 ;; Build the runtime ABI descriptor (name, arity, variadic-p, gc-p, clobbers, kind)
@@ -2587,7 +2587,7 @@
 ;; Map the only two reserved feature words to their cached-flag selectors.
 (def- xa-be-x64-fpx-feature (label)
   (cond ((equal label "rt_has_avx2_fma") "avx2-fma") ((equal label "rt_has_f16c") "f16c")
-        ((equal label "rt_has_sse41") "sse41") (t nil)))
+        ((equal label "rt_has_sse41") "sse41") ((equal label "rt_has_avx512vl_dq") "avx512vl-dq") (t nil)))
 
 ;; Recover the SSA name of an operand, without mistaking a symbolic immediate for a use.
 (def xa-be-x64-fpx-var (op)

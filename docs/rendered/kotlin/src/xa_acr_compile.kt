@@ -3839,7 +3839,14 @@ private fun xaAcrX64ShaniTrampIr(t2: Any?, rtMod: Any?, optFns: Any?, userLfuncs
         xaAirRtShakeScanModFns(optFns, xaAirRtShakeScanModFns(userLfuncs, null))
     )
     val t2b = if ((xaAirRtInListP("rt_crc32c_hw", refs)) != null) xaRtCrc32cHwOnto(t2) else t2
-    val t2c0 = if ((xaAirRtInListP("rt_x64_detect_avx2_fma", refs)) != null) xaRtX64DetectAvx2Onto(t2b) else t2b
+    val t2c0 = run {
+        if ((xaAirRtInListP("rt_x64_detect_avx2_fma", refs)) != null ||
+            (xaAirRtInListP("rt_x64_detect_avx512vl_dq", refs)) != null) {
+            xaRtX64DetectAvx2Onto(t2b)
+        } else {
+            t2b
+        }
+    }
     val t2c = run {
         if ((xaAirRtInListP("rt_x64_detect_sse41", refs)) != null ||
             (xaAirRtInListP("rt_x64_detect_sha_ni", refs)) != null) {

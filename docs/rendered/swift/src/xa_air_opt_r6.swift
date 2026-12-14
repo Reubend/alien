@@ -1620,7 +1620,7 @@ func xaAirOptR5PostModData(_ fns: Any?, _ modData: Any?) -> Any? {
         deadM,
         modData
     )
-    return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, nil), modData)
+    return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(xaAirOptR17RetParamFns(f2), nil), modData)
 }
 
 /// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -4504,19 +4504,22 @@ private func xaAirR13sgRounds(_ fn: Any?, _ rem: Int64, _ hoistM: Any?) -> Any? 
                         let sins = iv[Int(si)]
                         let anm = xaAirR4OneDst(ains)
                         let sx32M = xaAirR13sgSx32Blks(blks, 0, nb, vt, [:])
-                        let directF = ((sx32M.index(forKey: vnm) != nil) &&
-                            ucM[anm] == 1 &&
-                            kv >= 1 &&
-                            kv <= 1048576 &&
-                            sk >= 1 &&
-                            sk <= 16 &&
-                            ({
-                                let vlm = xaAirR13nnVlenBlks(blks, 0, nb, vt, [:])
-                                let cmpm = xaAirR13nnCmpBlks(blks, 0, nb, [:])
-                                let nno = nth(2, xaAirR13nnRpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, [:], [:], [:], nil))
-                                let nnb = nno[b]
-                                return (nnb != nil && (nnb.index(forKey: vnm) != nil))
-                            }()))
+                        let wgDf = xaAirR13sgWgDirectP(blks, b, tb, fb, pc)
+                        let sinkS_2 = ((wgDf != nil && !(ucM[anm] == 1)) ? nil : nth(12, hit))
+                        let directF = (wgDf != nil ||
+                            ((sx32M.index(forKey: vnm) != nil) &&
+                                ucM[anm] == 1 &&
+                                kv >= 1 &&
+                                kv <= 1048576 &&
+                                sk >= 1 &&
+                                sk <= 16 &&
+                                ({
+                                    let vlm = xaAirR13nnVlenBlks(blks, 0, nb, vt, [:])
+                                    let cmpm = xaAirR13nnCmpBlks(blks, 0, nb, [:])
+                                    let nno = nth(2, xaAirR13nnRpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, [:], [:], [:], nil))
+                                    let nnb = nno[b]
+                                    return (nnb != nil && (nnb.index(forKey: vnm) != nil))
+                                }())))
                         let src0 = xaAirInstSrc(cins)
                         let tk0 = [:]
                         let hr = ({
@@ -4553,12 +4556,12 @@ private func xaAirR13sgRounds(_ fn: Any?, _ rem: Int64, _ hoistM: Any?) -> Any? 
                         let tk2 = tk1.merging([cnm: true]) { _, new in new }
                         let ccn = xaAirOptLoopFreshBlk("_r13sg_cc_", "", 0, vt, tk2)
                         let tk3 = tk2.merging([ccn: true]) { _, new in new }
-                        let scn = (sinkS != nil ? xaAirOptLoopFreshBlk("_r13sg_sc_", "", 0, vt, tk3) : nil)
+                        let scn = (sinkS_2 != nil ? xaAirOptLoopFreshBlk("_r13sg_sc_", "", 0, vt, tk3) : nil)
                         let tas = xaAirTermArgs(tm)
                         let rt = nth(1, tas)
                         let rf = nth(2, tas)
                         let nc = xaAirMkInst(xaAirInstDsts(cins), "l.ult", [["var", vnm], limOp], nil, src0, nil)
-                        let niv = xaAirR13sgRwIv(iv, 0, Int64(iv.count), ci, ai, si, sinkS, nc, nil)
+                        let niv = xaAirR13sgRwIv(iv, 0, Int64(iv.count), ci, ai, si, sinkS_2, nc, nil)
                         let ntm = ({
                             if directF != nil {
                                 return tm
@@ -4575,7 +4578,7 @@ private func xaAirR13sgRounds(_ fn: Any?, _ rem: Int64, _ hoistM: Any?) -> Any? 
                         let cbIs = ({
                             if directF != nil {
                                 return nil
-                            } else if sinkS != nil {
+                            } else if sinkS_2 != nil {
                                 return [
                                     xaAirMkInst(
                                         [[scn, "i64"]],
@@ -4613,9 +4616,9 @@ private func xaAirR13sgRounds(_ fn: Any?, _ rem: Int64, _ hoistM: Any?) -> Any? 
                                 )
                             }
                         }())
-                        let ed0 = [:].merging([b: nblk]) { _, new in new }
+                        let ed0 = ((directF != nil && !(ucM[anm] == 1)) ? xaAirR13sgSinkAFb([:].merging([b: nblk]) { _, new in new }, blks, fb, ains) : [:].merging([b: nblk]) { _, new in new })
                         let ed1 = ({
-                            if !(sinkS != nil) {
+                            if !(sinkS_2 != nil) {
                                 return ed0
                             } else {
                                 let tblk = blks[Int(tb)]

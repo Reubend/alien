@@ -685,6 +685,7 @@ func xaBeX64RtNogcP(rtName string) bool {
 			return (alEqual(rtName, "rt_val_to_i64") || alEqual(rtName, "rt_val_to_raw_i64"))
 		case 120:
 			return (alEqual(rtName, "rt_x64_detect_avx2_fma") ||
+				alEqual(rtName, "rt_x64_detect_avx512vl_dq") ||
 				alEqual(rtName, "rt_x64_detect_sse41") ||
 				alEqual(rtName, "rt_x64_detect_sha_ni"))
 		default:
@@ -1260,6 +1261,7 @@ func xaBeX64RtFixedArity2(rtName any) any {
 		}
 	case 120:
 		if (alEqual(rtName, "rt_x64_detect_avx2_fma") ||
+			alEqual(rtName, "rt_x64_detect_avx512vl_dq") ||
 			alEqual(rtName, "rt_x64_detect_sse41") ||
 			alEqual(rtName, "rt_x64_detect_sha_ni")) {
 			return 0
@@ -4657,6 +4659,8 @@ func xaBeX64FpxFeature(label any) any {
 		return "f16c"
 	} else if alEqual(label, "rt_has_sse41") {
 		return "sse41"
+	} else if alEqual(label, "rt_has_avx512vl_dq") {
+		return "avx512vl-dq"
 	} else {
 		return nil
 	}

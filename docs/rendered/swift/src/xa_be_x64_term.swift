@@ -3260,7 +3260,18 @@ func xaBeX64LowerBlksLoop(_ ord: Any?, _ airFn: Any?, _ ctx: Any?, _ st: Any?) -
                 !(bid == 0) &&
                 pairp(battrs) &&
                 (xaAirVHasAttrP(battrs, "loop-header")) != nil))
-        let stAl = (lhAlignP != nil ? xaBeX64Emit([((xaAirVHasAttrP(battrs, "lv-bce-fh")) != nil ? 191 : 51)], st) : st)
+        let stAl = ({
+            if (lhAlignP != nil &&
+                ((xaCmodO2P(nth(2, st))) != nil ||
+                    ({
+                        let nm = String(xaAirFnName(airFn))
+                        return (Int64(nm.count) >= 3 && (stringEqAt(nm, 0, "rt_")) != nil)
+                    }()) != nil)) {
+                return xaBeX64Emit([((xaAirVHasAttrP(battrs, "lv-bce-fh")) != nil ? 191 : 51)], st)
+            } else {
+                return st
+            }
+        }())
         let st0a = xaBeX64Emit([0, blbl], stAl)
         let jbl = ((Int64(ctx.count) > 12 && ctx[12] != nil) ? ctx[12][bid] : nil)
         let st0 = (jbl == nil ? st0a : xaBeX64Emit([0, jbl], st0a))
@@ -3559,8 +3570,8 @@ func xaBeX64ChkOneInst(_ ins: Any?, _ idx: Any?, _ errs: Any?) -> Any? {
         let op = ins.0
         if !numberp(op) {
             return ("non-integer opcode at #" + String(idx), errs)
-        } else if (op < 0 || op > 263 || op == 146 || op == 147 || op == 149 || op == 182) {
-            return ("opcode out of range 0..263 at #" + String(idx), errs)
+        } else if (op < 0 || op > 265 || op == 146 || op == 147 || op == 149 || op == 182) {
+            return ("opcode out of range 0..265 at #" + String(idx), errs)
         } else if op == 191 {
             if (ins.1 == nil ||
                 (ins.1.1 == nil &&
@@ -3917,7 +3928,7 @@ func xaBeX64ChkOneInstExt(_ ins: Any?, _ op: Any?, _ idx: Any?, _ errs: Any?) ->
         } else {
             return ("invalid 3-reg AVX operand at #" + String(idx), errs)
         }
-    case 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260:
+    case 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 264, 265:
         if (xaBeX64ChkAvx2IntOk(op, ins)) != nil {
             return errs
         } else {

@@ -56,7 +56,12 @@ function al_div(a, b) { // integers (BigInt): floored division (rounds toward -i
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
-/** Map a known fixed call arity `k` (0..5) to the SysV GPR argument mask plus `r10`, `rsp`, `rbp`, `r12`, `r13`. */
+/**
+ * src/xa_be_x64_opts_a.aln -- x86-64 AIR-L Backend Kit: Backend Optimizations Part A (section 8b: liveness rewriter, br-clean, stub/ddb, dead-slot-stores, lcse, loop rotation)
+ * Shard of the x86-64 AIR-L backend kit (src/xa_be_x64.aln holds the module overview and shard list);
+ * pure Stage-0, xa-be-x64- namespace.
+ * Map a known fixed call arity `k` (0..5) to the SysV GPR argument mask plus `r10`, `rsp`, `rbp`, `r12`, `r13`.
+ */
 function xaBeX64LvArityUseMask(k) {
   switch (k) {
     case 0n:
@@ -553,6 +558,8 @@ function xaBeX64LvStep(ins, live, lblToBid, liveInM, callArityM, retMask) {
     case 225n:
     case 226n:
     case 262n:
+    case 264n:
+    case 265n:
     {
       return live;
     }
@@ -675,6 +682,8 @@ function xaBeX64LvBodyUd(revBody, u, k, callArityM) {
       case 225n:
       case 226n:
       case 262n:
+      case 264n:
+      case 265n:
       {
         return xaBeX64LvBodyUd(rem, u, k, callArityM);
       }
@@ -6536,6 +6545,8 @@ function xaBeX64AvxRetargetY(prepRev, resY, dstY) {
         case 253n:
         case 254n:
         case 255n:
+        case 264n:
+        case 265n:
         {
           return true;
         }
@@ -6642,17 +6653,39 @@ function xaBeX64LfBuild(lh, lf, entryLive, exitLive, origRev, cmod) {
           )
           : null
       );
-      const p64Ok = (
+      const sc32Ok = (
         (h64 === null)
           ? (
             al_truthy(idxOk)
               ? (
-                (n2 <= 11n)
+                pairp(lane0)
                   ? (
-                    al_truthy(xaBeX64I32Fits((disp + 64n)))
+                    al_truthy(xaBeX64LfHasMulP(fold))
+                      ? ((xaBeX64LfPrepMulCnt(tdag, 0n, nt, 0n) <= 2n) ? xaBeX64I32Fits((disp + 24n)) : null)
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+      const sc32 = (al_truthy(sc32Ok) ? xaBeX64LfBuildSc32(lh, lf, uIdx, exitLive, origRev, cmod) : null);
+      const p64Ok = (
+        (h64 === null)
+          ? (
+            (sc32 === null)
+              ? (
+                al_truthy(idxOk)
+                  ? (
+                    (n2 <= 11n)
                       ? (
-                        al_truthy(xaBeX64I32Fits((2n * step)))
-                          ? (al_eq(kind, sym("jl-r")) ? true : xaBeX64I32Fits((lim + al_wrap((2n * step)))))
+                        al_truthy(xaBeX64I32Fits((disp + 64n)))
+                          ? (
+                            al_truthy(xaBeX64I32Fits((2n * step)))
+                              ? (al_eq(kind, sym("jl-r")) ? true : xaBeX64I32Fits((lim + al_wrap((2n * step)))))
+                              : null
+                          )
                           : null
                       )
                       : null
@@ -6670,6 +6703,8 @@ function xaBeX64LfBuild(lh, lf, entryLive, exitLive, origRev, cmod) {
       );
       if ((!(h64 === null))) {
         return h64;
+      } else if ((!(sc32 === null))) {
+        return sc32;
       } else if ((!(p64 === null))) {
         return p64;
       } else {
@@ -7036,10 +7071,29 @@ function xaBeX64StBuild(lh, st, entryLive, exitLive, origRev, cmod) {
           )
           : null
       );
-      const pp = (
+      const pp0 = (
         al_truthy(pipeOk)
           ? xaBeX64StBuildPipe(lh, st, exitLive, origRev, cmod, gTmp, uIdx, kTmp, (al_eq(kind, sym("jl-r")) ? nth(2n, vCs) : -1n), pins, n2, tdag, invs, rtid, u1, nth(4n, mode))
           : null
+      );
+      const pp = (
+        ((!al_truthy(pureP)) && (!(pp0 === null)))
+          ? xaBeX64StTryAvx512(
+            lh,
+            st,
+            exitLive,
+            pp0,
+            gTmp,
+            uIdx,
+            tdag,
+            invs,
+            rtid,
+            u1,
+            nth(2n, i0),
+            nth(3n, i0),
+            nth(4n, mode)
+          )
+          : pp0
       );
       if ((!(pp === null))) {
         return pp;

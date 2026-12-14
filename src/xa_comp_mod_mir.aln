@@ -151,7 +151,7 @@
          (csst (nth 1 res))
          (sdefs (nth 2 res))
          (cpos0 (car csst))
-         (cpad (xa-align32-pad cpos0))
+         (cpad (if (xa-cmod-o2-p mf) (xa-align32-pad cpos0) 0))
          (cpos (fx+ cpos0 cpad))
          (cacc (xa-push-nops cpad (nth 2 csst)))
          (packed (xa-par-pack-cacc cacc 0 nil nil)))
@@ -582,7 +582,7 @@
          (has-bc (and (fx< i1 end) (fx= (char-code-at s i1) 37)))
          (bc (if has-bc (xa-air-m4b-tmpl-bclos lut s i1 end dict nil) nil))
          (i2 (if has-bc (car bc) i1)) (bclos (if has-bc (cdr bc) nil))
-         (pad (cond ((fx= kind 65) (xa-align32-pad pos)) ((fx= kind 85) 0) (t (xa-air-m4b-tmpl-corrupt))))
+         (pad (cond ((fx= kind 65) (if (xa-cmod-o2-p mod) (xa-align32-pad pos) (fxand (fx- 16 (fxand pos 15)) 15))) ((fx= kind 85) 0) (t (xa-air-m4b-tmpl-corrupt))))
          (pos1 (fx+ pos pad)) (acc1 (if (fx= pad 0) acc (xa-push-nops-raw pad acc)))
          (df (xa-comp-tmpl-defs-direct lut s i2 end dict labels vbase pos1 gtbl))
          (i3 (car df)) (has-dt (and (fx< i3 end) (fx= (char-code-at s i3) 46)))
@@ -616,7 +616,7 @@
                 vbase pos acc gtbl collect-bc-p nil tmpl))
            (mf (nth 0 r))
            (pos1 (nth 1 r))
-           (cpad (xa-align32-pad pos1))
+           (cpad (if (xa-cmod-o2-p cmodp) (xa-align32-pad pos1) (fxand (fx- 16 (fxand pos1 15)) 15)))
            (pos2 (fx+ pos1 cpad))
            (acc2 (xa-push-nops cpad (nth 2 r)))
            (csyms (xa-cmod-xcmsymord mf)) (cstrs (xa-cmod-xcmstrord mf)) (cbigs (xa-cmod-xcmbigord mf)))
@@ -692,7 +692,7 @@
          (bc (if has-bc (xa-air-m4b-tmpl-bclos lut s i1 end dict nil) nil))
          (i2 (if has-bc (car bc) i1))
          (bclos (if has-bc (cdr bc) nil))
-         (pad (cond ((fx= kind 65) (xa-align32-pad pos)) ((fx= kind 85) 0) (t (xa-air-m4b-tmpl-corrupt))))
+         (pad (cond ((fx= kind 65) (if (xa-cmod-o2-p mod) (xa-align32-pad pos) (fxand (fx- 16 (fxand pos 15)) 15))) ((fx= kind 85) 0) (t (xa-air-m4b-tmpl-corrupt))))
          (pos1 (fx+ pos pad))
          (acc1 (if (fx= pad 0) acc (xa-push-nops-raw pad acc)))
          (df (xa-comp-tmpl-defs lut s i2 end dict labels pos1 sdefs))
@@ -1422,6 +1422,7 @@
     (xa-rt-data-packed-cstr "m4b_env_force_no_f16c" "ALIEN_FORCE_NO_F16C=1")
     (xa-rt-data-packed-cstr "m4b_env_no_avx2" "ALIEN_NO_AVX2=1")
     (xa-rt-data-packed-cstr "m4b_env_no_sse41" "ALIEN_NO_SSE41=1")
+    (xa-rt-data-packed-cstr "m4b_env_no_avx512" "ALIEN_NO_AVX512=1")
     (xa-air-m4b-data-tstr "m4b_msg_bad_try" "xa-try expects a 0-arg function\n")
     (xa-air-m4b-data-tstr "m4b_msg_sb_try" "xa-try is not available inside a sandbox")
     (xa-air-m4b-data-tstr "m4b_msg_bad_ret" "return-val outside catch-return\n")
@@ -1439,7 +1440,50 @@
 
 ;; Reserve adjacent, independently addressable, file-backed feature flag words.
 (def- xa-air-m4b-rt-data-fpx-flags (acc)
-  (->> acc (xa-rt-data-q "rt_has_avx2_fma" 0) (xa-rt-data-q "rt_has_f16c" 0) (xa-rt-data-q "rt_has_sse41" 0)))
+  (->> acc (xa-rt-data-q "rt_has_avx2_fma" 0) (xa-rt-data-q "rt_has_f16c" 0)
+       (xa-rt-data-q "rt_has_sse41" 0) (xa-rt-data-q "rt_has_avx512vl_dq" 0)))
+
+;; Emit `m4b_detect_avx512vl_dq()`: sets `rt_has_avx512vl_dq` to 1 when `rt_has_avx2_fma != 0`, OSXSAVE+XGETBV(0)
+;; enables XMM/YMM/opmask/ZMM state (`0xE6`), CPUID.7.0:EBX has AVX512F+DQ+VL, and `ALIEN_NO_AVX512=1` is absent.
+(def xa-rt-detect-avx512-onto (acc)
+  (xa-asm acc
+    (label "m4b_detect_avx512vl_dq")
+    (mov-rrip 0 "rt_has_avx2_fma")
+    (cmp-ri 0 0) (jcc-s "e" ".Lm4b_a512_dn")
+    (push 3)
+    (xor-rr 1 1) (xgetbv)
+    (and-ri 0 230) (cmp-ri 0 230) (jcc-s "ne" ".Lm4b_a512_pop")
+    (mov-ri 0 7) (xor-rr 1 1) (cpuid)
+    (shr-ri 3 16) (and-ri 3 32771) (cmp-ri 3 32771) (jcc-s "ne" ".Lm4b_a512_pop")
+    (pop 3)
+    (mov-rrip 8 "rt_cli_envp")
+    (cmp-ri 8 0) (jcc-s "e" ".Lm4b_a512_ok")
+    (label ".Lm4b_a512_lp")
+    (mov-rm 7 8 0)
+    (cmp-ri 7 0) (jcc-s "e" ".Lm4b_a512_ok")
+    (add-ri 8 8)
+    (lea-rip 6 "m4b_env_no_avx512")
+    (call "m4b_cstr_eq")
+    (cmp-ri 0 0) (jcc-s "e" ".Lm4b_a512_lp")
+    (ret)
+    (label ".Lm4b_a512_pop")
+    (pop 3) (ret)
+    (label ".Lm4b_a512_ok")
+    (mov-ri 0 1) (mov-ripr "rt_has_avx512vl_dq" 0)
+    (label ".Lm4b_a512_dn")
+    (ret)))
+
+;; Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+(def xa-rt-detect-calls-onto (det-m acc)
+  (let* ((m (if (eq det-m t) 3 (if (numberp det-m) det-m 0)))
+         (a1 (if (not (fx= (fxand m 1) 0)) (xa-asm acc (call "m4b_detect_sse41")) acc)))
+    (if (not (fx= (fxand m 2) 0)) (xa-asm a1 (call "m4b_detect_avx512vl_dq")) a1)))
+
+;; Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+(def xa-rt-detect-defs-onto (det-m acc)
+  (let* ((m (if (eq det-m t) 3 (if (numberp det-m) det-m 0)))
+         (a1 (if (not (fx= (fxand m 1) 0)) (xa-rt-detect-sse41-onto acc) acc)))
+    (if (not (fx= (fxand m 2) 0)) (xa-rt-detect-avx512-onto a1) a1)))
 
 ;; Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
 ;; `ALIEN_NO_SSE41=1` is absent from `rt_cli_envp`, else leaves 0 (SSE2 fallback). Preserves rbx.
@@ -2226,7 +2270,7 @@
        (if (not (and (pairp ins) (numberp (car ins))))
          nil
          (let ((op (car ins)))
-           (if (or (and (fx>= op 46) (fx<= op 49)) (fx= op 191))
+           (if (or (and (fx>= op 46) (fx<= op 49)) (and (fx= op 191) (not (null (cdr ins)))))
              nil
              (xa-m4b-user-ir-safe-p (cdr insts)))))))))
 
@@ -2399,8 +2443,9 @@
          (m7 (if (numberp (xa-lbl-get-val "m4b_parse_cli_dashdash" tbl)) (fxor m6 128) m6))
          (m8 (if (numberp (xa-lbl-get-val "rt_sb_longjmp" tbl)) (fxor m7 256) m7))
          (m9 (if (numberp (xa-lbl-get-val "rt_crc32c_hw" tbl)) (fxor m8 512) m8))
-         (m10 (if (numberp (xa-lbl-get-val "rt_x64_wr_slow" tbl)) (fxor m9 2048) m9)))
-    (if (numberp (xa-lbl-get-val "m4b_detect_sse41" tbl)) (fxor m10 4096) m10)))
+         (m10 (if (numberp (xa-lbl-get-val "rt_x64_wr_slow" tbl)) (fxor m9 2048) m9))
+         (m11 (if (numberp (xa-lbl-get-val "m4b_detect_sse41" tbl)) (fxor m10 4096) m10)))
+    (if (numberp (xa-lbl-get-val "m4b_detect_avx512vl_dq" tbl)) (fxor m11 8192) m11)))
 
 ;; Regenerate the contiguous trampoline + non-JIT stub prefix from `(xa-elf-code-off)` using the trusted generators
 ;; and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.

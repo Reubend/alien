@@ -104,7 +104,8 @@
     ((106 111 121 126 127 134) (fx+ 4 (xa-mem-tail-len (nth 2 ins) (nth 3 ins))))
     ((107 122 128) (fx+ 4 (xa-mem-tail-len (nth 1 ins) (nth 2 ins))))
     ((108 109 110 113 123 124 125 129 130 131 132 133 161 162) 5)
-    ((112 253 254 255 257 258) 6)
+    ((112 253 254 255 257 258 264) 6)
+    (265 7)
     (120 (fx+ 2 (xa-idx-disp-tail-len (nth 2 ins) (xa-idx-disp ins))))
     (140 (if (fx>= (nth 2 ins) 4) 4 3))
     (141 (if (fx>= (nth 1 ins) 4) 4 3))
@@ -452,7 +453,7 @@
   (let ((op (car ins)))
     (cond ((fx< op 80) (xa-enc-inst-raw-low ins vaddr lbls acc))
           ((fx< op 130) (xa-enc-inst-raw-mid ins vaddr lbls acc))
-          ((and (fx>= op 249) (fx<= op 260)) (xa-enc-avx2-int-raw op ins acc))
+          ((or (and (fx>= op 249) (fx<= op 260)) (fx= op 264) (fx= op 265)) (xa-enc-avx2-int-raw op ins acc))
           (t (xa-enc-inst-raw-high ins vaddr lbls acc)))))
 
 ;; Validate a 1-bit AVX2 128-bit lane selector immediate (0 or 1).
@@ -491,17 +492,22 @@
          (cons (xa-pk6 196 b1 b2 57 mrm ib) acc)))
       (259 (xa-enc-vex-rrr-pp-raw 1 1 1 0 110 d 0 s acc))
       (260 (xa-enc-vex-rrr-pp-raw 1 1 1 0 126 s 0 d acc))
+      (264 (let* ((s2 (xa-chk-reg16 (nth 3 ins) "vpmullq"))
+                  (b1 (fxor 82 (fxor (fxshl (fx- 1 (xa-reg-hi d)) 7) (fxshl (fx- 1 (xa-reg-hi s2)) 5)))))
+             (cons (xa-pk6 98 b1 (fxor 133 (fxshl (fx- 15 s) 3)) 40 64 (xa-modrm 3 (xa-reg-lo d) (xa-reg-lo s2))) acc)))
+      (265 (let ((ib (xa-chk-u8 (nth 3 ins) "vprolq")) (b1 (fxor 209 (fxshl (fx- 1 (xa-reg-hi s)) 5))))
+             (cons (xa-pk1 ib) (cons (xa-pk6 98 b1 (fxor 133 (fxshl (fx- 15 d) 3)) 40 114 (xa-modrm 3 1 (xa-reg-lo s))) acc))))
       (else (xa-x64-mir-unknown-err op)))))
 
-;; Render first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 in Intel-syntax GAS (same bounds as encoder).
+;; Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
 (def xa-gas-avx2-int (op ins)
   (let ((d (xa-chk-reg16 (nth 1 ins) "avx2-int")) (s (xa-chk-reg16 (nth 2 ins) "avx2-int")))
     (case op
-      ((249 250 251 252)
-       (xa-gas-yyy (case op (249 "  vpsubq ") (250 "  vpand ") (251 "  vpmuludq ") (else "  vpunpcklqdq "))
+      ((249 250 251 252 264)
+       (xa-gas-yyy (case op (249 "  vpsubq ") (250 "  vpand ") (251 "  vpmuludq ") (264 "  vpmullq ") (else "  vpunpcklqdq "))
          d s (xa-chk-reg16 (nth 3 ins) "avx2-int")))
-      ((253 254 255)
-       (xa-cat5 (case op (253 "  vpsrlq ") (254 "  vpsllq ") (else "  vpshufd "))
+      ((253 254 255 265)
+       (xa-cat5 (case op (253 "  vpsrlq ") (254 "  vpsllq ") (265 "  vprolq ") (else "  vpshufd "))
          (xa-ymm-name d) ", " (xa-ymm-name s) (xa-cat3 ", " (str (xa-chk-u8 (nth 3 ins) "avx2-int")) "\n")))
       (256 (xa-cat5 "  vpbroadcastq " (xa-ymm-name d) ", " (xa-xmm-name s) "\n"))
       (257

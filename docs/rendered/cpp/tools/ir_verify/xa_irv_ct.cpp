@@ -3767,7 +3767,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
           (op == int64_t{253}) ||
           (op == int64_t{254}) ||
           (op == int64_t{255}) ||
-          (op == int64_t{262})) {
+          (op == int64_t{262}) ||
+          (op == int64_t{265})) {
           return al_and(
             (al == int64_t{4}),
             [&]() -> AlVal {
@@ -3842,7 +3843,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
           int64_t{253},
           int64_t{254},
           int64_t{255},
-          int64_t{256}
+          int64_t{256},
+          int64_t{265}
         )
       ))));
 }
@@ -3879,7 +3881,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
     (op == int64_t{214}) ||
     (op == int64_t{253}) ||
     (op == int64_t{254}) ||
-    (op == int64_t{255})) {
+    (op == int64_t{255}) ||
+    (op == int64_t{265})) {
     return std::vector<AlVal>{xcb_ymm(st, x2)};
   } else if (op == int64_t{220}) {
     return std::vector<AlVal>{xcb_reg(st, d)};
@@ -4102,7 +4105,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
       int64_t{250},
       int64_t{251},
       int64_t{252},
-      int64_t{257}
+      int64_t{257},
+      int64_t{264}
     )
   ));
 }
@@ -4168,7 +4172,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
         int64_t{256},
         int64_t{258},
         int64_t{259},
-        int64_t{260}
+        int64_t{260},
+        int64_t{265}
       )
     )));
 }

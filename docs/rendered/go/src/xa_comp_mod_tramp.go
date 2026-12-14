@@ -303,7 +303,7 @@ func xaAirM4bTrampStartPrefixIrBOpts(ddP any, sse41P any, acc any) any {
 		call("rt_intern_buf"),
 		movRipr("rt_val_t", 0),
 	)
-	a0b := func() any { if alTruthy(sse41P) { return xaAsm(a0, call("m4b_detect_sse41")) }; return a0 }()
+	a0b := xaRtDetectCallsOnto(sse41P, a0)
 	a1 := func() any { if alTruthy(ddP) { return xaAsm(a0b, call("m4b_parse_cli_dashdash")) }; return a0b }()
 	return xaAsm(
 		a1,
@@ -403,7 +403,7 @@ func xaAirM4bTrampStartExitIr(acc any) any {
 // Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
 func xaAirM4bTrampCliHelpersIrOpts(ddP any, sse41P any, acc any) any {
 	a0 := xaAirM4bTrampCliHelpersIrA(acc)
-	a := xaAirM4bTrampCliHelpersIrB(func() any { if alTruthy(sse41P) { return xaRtDetectSse41Onto(a0) }; return a0 }())
+	a := xaAirM4bTrampCliHelpersIrB(xaRtDetectDefsOnto(sse41P, a0))
 	if alTruthy(ddP) {
 		return xaAirM4bTrampCliHelpersIrC(a)
 	} else {
@@ -2712,7 +2712,7 @@ func xaAirM4bTrampolineIrMask(mask any) any {
 	crcP := (!((mask & 512) == 0))
 	catchP := (!((mask & 1024) == 0))
 	wrP := (!((mask & 2048) == 0))
-	sse41P := (!((mask & 4096) == 0))
+	sse41P := (func() any { if (!((mask & 4096) == 0)) { return 1 }; return 0 }() | func() any { if (!((mask & 8192) == 0)) { return 2 }; return 0 }())
 	a0 := xaAirM4bTrampStartPrefixIrOpts(ddP, sse41P, nil)
 	a1 := xaAsm(
 		a0,

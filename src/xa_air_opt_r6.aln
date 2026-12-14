@@ -881,7 +881,7 @@
          (dead-m (xa-air-r7m-dead-ptw-map-data fns0 ptw-m mod-data))
          (f1a (if (fx= (map-len lp-m) 0) fns0 (xa-air-r6m-rounds-data fns0 ptw-m lp-m dead-m dref 4))) (ptw-1 (if (eq f1a fns0) ptw-m (xa-air-r3-ptw-twins-map f1a)))
          (f1 (xa-air-opt-r16-inl-leaf-pwf-fns f1a ptw-1)) (f2 (xa-air-opt-r18-prop-arg-len-fns-data f1 (if (eq f1 f1a) ptw-1 (xa-air-r3-ptw-twins-map f1)) lp-m dead-m mod-data)))
-    (xa-air-opt-r18-post-r10-len-data (xa-air-opt-r10-post-mod-fns f2 nil) mod-data)))
+    (xa-air-opt-r18-post-r10-len-data (xa-air-opt-r10-post-mod-fns (xa-air-opt-r17-ret-param-fns f2) nil) mod-data)))
 
 ;; Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 (def xa-air-opt-r5-post-mod (fns)
@@ -2267,13 +2267,13 @@
                        (cins (vec-ref iv ci)) (ains (vec-ref iv ai)) (sins (vec-ref iv si))
                        (anm (xa-air-r4-one-dst ains))
                        (sx32-m (xa-air-r13sg-sx32-blks blks 0 nb vt (map)))
-                       (direct-f (and (has sx32-m vnm) (equal (get uc-m anm) 1)
-                                      (fx>= kv 1) (fx<= kv 1048576) (fx>= sk 1) (fx<= sk 16)
-                                      (let* ((vlm (xa-air-r13nn-vlen-blks blks 0 nb vt (map)))
-                                             (cmpm (xa-air-r13nn-cmp-blks blks 0 nb (map)))
-                                             (nno (nth 2 (xa-air-r13nn-rpo rpo blks vt idom pc it cmpm vlm (map) (map) (map) nil)))
-                                             (nnb (get nno b)))
-                                        (and (not (null nnb)) (has nnb vnm)))))
+                       (wg-df (xa-air-r13sg-wg-direct-p blks b tb fb pc))
+                       (sink-s (if (and wg-df (not (equal (get uc-m anm) 1))) nil (nth 12 hit)))
+                       (direct-f (or wg-df
+                                     (and (has sx32-m vnm) (equal (get uc-m anm) 1) (fx>= kv 1) (fx<= kv 1048576) (fx>= sk 1) (fx<= sk 16)
+                                          (let* ((vlm (xa-air-r13nn-vlen-blks blks 0 nb vt (map))) (cmpm (xa-air-r13nn-cmp-blks blks 0 nb (map)))
+                                                 (nno (nth 2 (xa-air-r13nn-rpo rpo blks vt idom pc it cmpm vlm (map) (map) (map) nil)))
+                                                 (nnb (get nno b))) (and (not (null nnb)) (has nnb vnm))))))
                        (src0 (xa-air-inst-src cins))
                        (tk0 (map))
                        (hr (if (not (null lim-op0))
@@ -2314,7 +2314,7 @@
                        (cblk (if direct-f nil
                                (xa-air-mk-blk nb cnm nil (xa-air-list-to-vec cb-is)
                                  (xa-air-mk-term "br" (list (list 'var ccn) rT rF) src0 nil) (list "cold"))))
-                       (ed0 (put (map) b nblk))
+                       (ed0 (if (and direct-f (not (equal (get uc-m anm) 1))) (xa-air-r13sg-sink-a-fb (put (map) b nblk) blks fb ains) (put (map) b nblk)))
                        (ed1 (if (not sink-s) ed0
                               (let* ((tblk (vec-ref blks tb)) (tiv (xa-air-blk-insts tblk))
                                      (ntiv (xa-air-list-to-vec (cons sins (reverse (xa-air-opt-gvn-prefix tiv 0 (vec-len tiv) nil))))))

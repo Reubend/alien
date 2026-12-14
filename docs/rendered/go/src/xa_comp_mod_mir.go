@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 176 fns, 0 structs | 9 effectful]
+// [Alien pure view (go) | 179 fns, 0 structs | 9 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -439,7 +439,7 @@ func xaAirParCompileChunk(task any) any {
 	csst := nth(1, res)
 	sdefs := nth(2, res)
 	cpos0 := alHead(csst)
-	cpad := xaAlign32Pad(cpos0)
+	cpad := func() any { if alTruthy(xaCmodO2P(mf)) { return xaAlign32Pad(cpos0) }; return 0 }()
 	cpos := alWrap((cpos0 + cpad))
 	cacc := xaPushNops(cpad, nth(2, csst))
 	packed := xaParPackCacc(cacc, 0, nil, nil)
@@ -1236,7 +1236,11 @@ func xaCompTmplLinkDirect(index any, start any, curId any, mod any, vbase any, p
 	bclos := func() any { if alTruthy(hasBc) { return alTail(bc) }; return nil }()
 	pad := func() any {
 		if (kind == 65) {
-			return xaAlign32Pad(pos)
+			if alTruthy(xaCmodO2P(mod)) {
+				return xaAlign32Pad(pos)
+			} else {
+				return (alWrap((16 - (pos & 15))) & 15)
+			}
 		} else if (kind == 85) {
 			return 0
 		} else {
@@ -1342,7 +1346,7 @@ func xaCompRtStreamBuckets(bmap any, k any, nworkers any, id0 any, cmodp any, cm
 		)
 		mf := nth(0, r)
 		pos1 := nth(1, r)
-		cpad := xaAlign32Pad(pos1)
+		cpad := func() any { if alTruthy(xaCmodO2P(cmodp)) { return xaAlign32Pad(pos1) }; return (alWrap((16 - (pos1 & 15))) & 15) }()
 		pos2 := alWrap((pos1 + cpad))
 		acc2 := xaPushNops(cpad, nth(2, r))
 		csyms := xaCmodXcmsymord(mf)
@@ -1499,7 +1503,11 @@ func xaCompTmplLinkFast(index any, start any, curId any, mod any, pos any, acc a
 	bclos := func() any { if alTruthy(hasBc) { return alTail(bc) }; return nil }()
 	pad := func() any {
 		if (kind == 65) {
-			return xaAlign32Pad(pos)
+			if alTruthy(xaCmodO2P(mod)) {
+				return xaAlign32Pad(pos)
+			} else {
+				return (alWrap((16 - (pos & 15))) & 15)
+			}
 		} else if (kind == 85) {
 			return 0
 		} else {
@@ -3082,20 +3090,21 @@ func xaAirM4bRtDataCstrs(acc any) any {
 	__th_38 := xaRtDataPackedCstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", __th_37)
 	__th_39 := xaRtDataPackedCstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", __th_38)
 	__th_40 := xaRtDataPackedCstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", __th_39)
-	__th_41 := xaAirM4bDataTstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_40)
-	__th_42 := xaAirM4bDataTstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_41)
-	__th_43 := xaAirM4bDataTstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_42)
-	__th_44 := xaAirM4bDataTstr("m4b_msg_bad_call", "Unknown exported function\n", __th_43)
-	__th_45 := xaAirM4bDataTstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_44)
-	__th_46 := xaAirM4bDataTstr("m4b_msg_nl", "\n", __th_45)
-	__th_47 := xaAirM4bDataTstr("m4b_msg_dot", ".", __th_46)
-	__th_48 := xaAirM4bDataTstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_47)
-	__th_49 := xaAirM4bDataTstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_48)
-	__th_50 := xaAirM4bDataTstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_49)
-	__th_51 := xaAirM4bDataTstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_50)
-	__th_52 := xaAirM4bDataTstr("m4b_msg_gc_minor", " MINOR=", __th_51)
-	__th_53 := xaAirM4bDataTstr("m4b_msg_gc_major", " MAJOR=", __th_52)
-	return xaAirM4bDataTstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_53)
+	__th_41 := xaRtDataPackedCstr("m4b_env_no_avx512", "ALIEN_NO_AVX512=1", __th_40)
+	__th_42 := xaAirM4bDataTstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_41)
+	__th_43 := xaAirM4bDataTstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_42)
+	__th_44 := xaAirM4bDataTstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_43)
+	__th_45 := xaAirM4bDataTstr("m4b_msg_bad_call", "Unknown exported function\n", __th_44)
+	__th_46 := xaAirM4bDataTstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_45)
+	__th_47 := xaAirM4bDataTstr("m4b_msg_nl", "\n", __th_46)
+	__th_48 := xaAirM4bDataTstr("m4b_msg_dot", ".", __th_47)
+	__th_49 := xaAirM4bDataTstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_48)
+	__th_50 := xaAirM4bDataTstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_49)
+	__th_51 := xaAirM4bDataTstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_50)
+	__th_52 := xaAirM4bDataTstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_51)
+	__th_53 := xaAirM4bDataTstr("m4b_msg_gc_minor", " MINOR=", __th_52)
+	__th_54 := xaAirM4bDataTstr("m4b_msg_gc_major", " MAJOR=", __th_53)
+	return xaAirM4bDataTstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_54)
 }
 
 // Reserve adjacent, independently addressable, file-backed feature flag words.
@@ -3104,7 +3113,77 @@ func xaAirM4bRtDataFpxFlags(acc any) any {
 	__th_1 := acc
 	__th_2 := xaRtDataQ("rt_has_avx2_fma", 0, __th_1)
 	__th_3 := xaRtDataQ("rt_has_f16c", 0, __th_2)
-	return xaRtDataQ("rt_has_sse41", 0, __th_3)
+	__th_4 := xaRtDataQ("rt_has_sse41", 0, __th_3)
+	return xaRtDataQ("rt_has_avx512vl_dq", 0, __th_4)
+}
+
+// Emit `m4b_detect_avx512vl_dq()`: sets `rt_has_avx512vl_dq` to 1 when `rt_has_avx2_fma != 0`, OSXSAVE+XGETBV(0)
+// enables XMM/YMM/opmask/ZMM state (`0xE6`), CPUID.7.0:EBX has AVX512F+DQ+VL, and `ALIEN_NO_AVX512=1` is absent.
+func xaRtDetectAvx512Onto(acc any) any {
+	return xaAsm(
+		acc,
+		label("m4b_detect_avx512vl_dq"),
+		movRrip(0, "rt_has_avx2_fma"),
+		cmpRi(0, 0),
+		jccS("e", ".Lm4b_a512_dn"),
+		push(3),
+		xorRr(1, 1),
+		xgetbv(),
+		andRi(0, 230),
+		cmpRi(0, 230),
+		jccS("ne", ".Lm4b_a512_pop"),
+		movRi(0, 7),
+		xorRr(1, 1),
+		cpuid(),
+		shrRi(3, 16),
+		andRi(3, 32771),
+		cmpRi(3, 32771),
+		jccS("ne", ".Lm4b_a512_pop"),
+		pop(3),
+		movRrip(8, "rt_cli_envp"),
+		cmpRi(8, 0),
+		jccS("e", ".Lm4b_a512_ok"),
+		label(".Lm4b_a512_lp"),
+		movRm(7, 8, 0),
+		cmpRi(7, 0),
+		jccS("e", ".Lm4b_a512_ok"),
+		addRi(8, 8),
+		leaRip(6, "m4b_env_no_avx512"),
+		call("m4b_cstr_eq"),
+		cmpRi(0, 0),
+		jccS("e", ".Lm4b_a512_lp"),
+		ret(),
+		label(".Lm4b_a512_pop"),
+		pop(3),
+		ret(),
+		label(".Lm4b_a512_ok"),
+		movRi(0, 1),
+		movRipr("rt_has_avx512vl_dq", 0),
+		label(".Lm4b_a512_dn"),
+		ret(),
+	)
+}
+
+// Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+func xaRtDetectCallsOnto(detM any, acc any) any {
+	m := func() any { if alEq(detM, true) { return 3 }; return func() any { if numberp(detM) { return detM }; return 0 }() }()
+	a1 := func() any { if (!((m & 1) == 0)) { return xaAsm(acc, call("m4b_detect_sse41")) }; return acc }()
+	if (!((m & 2) == 0)) {
+		return xaAsm(a1, call("m4b_detect_avx512vl_dq"))
+	} else {
+		return a1
+	}
+}
+
+// Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+func xaRtDetectDefsOnto(detM any, acc any) any {
+	m := func() any { if alEq(detM, true) { return 3 }; return func() any { if numberp(detM) { return detM }; return 0 }() }()
+	a1 := func() any { if (!((m & 1) == 0)) { return xaRtDetectSse41Onto(acc) }; return acc }()
+	if (!((m & 2) == 0)) {
+		return xaRtDetectAvx512Onto(a1)
+	} else {
+		return a1
+	}
 }
 
 // Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
@@ -4487,7 +4566,7 @@ func xaM4bUserIrSafeP(insts any) any {
 			return nil
 		} else {
 			op := alHead(ins)
-			if (((op >= 46) && (op <= 49)) || (op == 191)) {
+			if (((op >= 46) && (op <= 49)) || ((op == 191) && (!(alTail(ins) == nil)))) {
 				return nil
 			} else {
 				return xaM4bUserIrSafeP(alTail(insts))
@@ -4808,10 +4887,11 @@ func xaM4bPinTrampMask(cliMainP any, tbl any) any {
 	m8 := func() any { if numberp(xaLblGetVal("rt_sb_longjmp", tbl)) { return (m7 | 256) }; return m7 }()
 	m9 := func() any { if numberp(xaLblGetVal("rt_crc32c_hw", tbl)) { return (m8 | 512) }; return m8 }()
 	m10 := func() any { if numberp(xaLblGetVal("rt_x64_wr_slow", tbl)) { return (m9 | 2048) }; return m9 }()
-	if numberp(xaLblGetVal("m4b_detect_sse41", tbl)) {
-		return (m10 | 4096)
+	m11 := func() any { if numberp(xaLblGetVal("m4b_detect_sse41", tbl)) { return (m10 | 4096) }; return m10 }()
+	if numberp(xaLblGetVal("m4b_detect_avx512vl_dq", tbl)) {
+		return (m11 | 8192)
 	} else {
-		return m10
+		return m11
 	}
 }
 

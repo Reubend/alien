@@ -8101,7 +8101,7 @@ private func xavAirNegGroup51() -> [Any] {
             0,
             true,
             [0, "xfn_avx2_6"],
-            [264, 0, 1],
+            [266, 0, 1],
             [21]
         ),
         xavAmirNeg(
@@ -8111,6 +8111,15 @@ private func xavAirNegGroup51() -> [Any] {
             true,
             [0, "xfn_rnd_imm"],
             [262, 0, 1, 256],
+            [21]
+        ),
+        xavAmirNeg(
+            "air-mir-neg-vprolq-imm256",
+            "xfn_vprol_imm",
+            0,
+            true,
+            [0, "xfn_vprol_imm"],
+            [265, 0, 1, 256],
             [21]
         ),
         xavAmirNeg(

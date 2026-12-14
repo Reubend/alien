@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 176 fns, 0 structs | 9 effectful]
+# [Alien pure view (python) | 179 fns, 0 structs | 9 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -253,7 +253,7 @@ def xa_air_par_compile_chunk(task):
     csst = nth(1, res)
     sdefs = nth(2, res)
     cpos0 = head(csst)
-    cpad = xa_align32_pad(cpos0)
+    cpad = (xa_align32_pad(cpos0) if al_truthy(xa_cmod_o2_p(mf)) else 0)
     cpos = al_wrap((cpos0 + cpad))
     cacc = xa_push_nops(cpad, nth(2, csst))
     packed = xa_par_pack_cacc(cacc, 0, None, None)
@@ -820,7 +820,7 @@ def xa_comp_tmpl_link_direct(index, start, cur_id, mod, vbase, pos, acc, gtbl):
     bc = (xa_air_m4b_tmpl_bclos(lut, s, i1, end, dict_2, None) if al_truthy(has_bc) else None)
     i2 = (head(bc) if al_truthy(has_bc) else i1)
     bclos = (tail(bc) if al_truthy(has_bc) else None)
-    pad = (xa_align32_pad(pos) if al_num_eq(kind, 65) else (0 if al_num_eq(kind, 85) else xa_air_m4b_tmpl_corrupt()))
+    pad = ((xa_align32_pad(pos) if al_truthy(xa_cmod_o2_p(mod)) else (al_wrap((16 - (pos & 15))) & 15)) if al_num_eq(kind, 65) else (0 if al_num_eq(kind, 85) else xa_air_m4b_tmpl_corrupt()))
     pos1 = al_wrap((pos + pad))
     acc1 = (acc if al_num_eq(pad, 0) else xa_push_nops_raw(pad, acc))
     df = xa_comp_tmpl_defs_direct(lut, s, i2, end, dict_2, labels, vbase, pos1, gtbl)
@@ -884,7 +884,7 @@ def xa_comp_rt_stream_buckets(bmap, k, nworkers, id0, cmodp, cmod_empty, tmpl, v
         r = xa_comp_rt_stream_chunk_loop(st, base_id, xa_air_m4b_cmod_set_id(cmod_empty, base_id), vbase, pos, acc, gtbl, collect_bc_p, None, tmpl)
         mf = nth(0, r)
         pos1 = nth(1, r)
-        cpad = xa_align32_pad(pos1)
+        cpad = (xa_align32_pad(pos1) if al_truthy(xa_cmod_o2_p(cmodp)) else (al_wrap((16 - (pos1 & 15))) & 15))
         pos2 = al_wrap((pos1 + cpad))
         acc2 = xa_push_nops(cpad, nth(2, r))
         csyms = xa_cmod_xcmsymord(mf)
@@ -960,7 +960,7 @@ def xa_comp_tmpl_link_fast(index, start, cur_id, mod, pos, acc, sdefs):
     bc = (xa_air_m4b_tmpl_bclos(lut, s, i1, end, dict_2, None) if al_truthy(has_bc) else None)
     i2 = (head(bc) if al_truthy(has_bc) else i1)
     bclos = (tail(bc) if al_truthy(has_bc) else None)
-    pad = (xa_align32_pad(pos) if al_num_eq(kind, 65) else (0 if al_num_eq(kind, 85) else xa_air_m4b_tmpl_corrupt()))
+    pad = ((xa_align32_pad(pos) if al_truthy(xa_cmod_o2_p(mod)) else (al_wrap((16 - (pos & 15))) & 15)) if al_num_eq(kind, 65) else (0 if al_num_eq(kind, 85) else xa_air_m4b_tmpl_corrupt()))
     pos1 = al_wrap((pos + pad))
     acc1 = (acc if al_num_eq(pad, 0) else xa_push_nops_raw(pad, acc))
     df = xa_comp_tmpl_defs(lut, s, i2, end, dict_2, labels, pos1, sdefs)
@@ -2142,20 +2142,21 @@ def xa_air_m4b_rt_data_cstrs(acc):
     __th_38 = xa_rt_data_packed_cstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", __th_37)
     __th_39 = xa_rt_data_packed_cstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", __th_38)
     __th_40 = xa_rt_data_packed_cstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", __th_39)
-    __th_41 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_40)
-    __th_42 = xa_air_m4b_data_tstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_41)
-    __th_43 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_42)
-    __th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", __th_43)
-    __th_45 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_44)
-    __th_46 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", __th_45)
-    __th_47 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", __th_46)
-    __th_48 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_47)
-    __th_49 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_48)
-    __th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_49)
-    __th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_50)
-    __th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", __th_51)
-    __th_53 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", __th_52)
-    return xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_53)
+    __th_41 = xa_rt_data_packed_cstr("m4b_env_no_avx512", "ALIEN_NO_AVX512=1", __th_40)
+    __th_42 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_41)
+    __th_43 = xa_air_m4b_data_tstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_42)
+    __th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_43)
+    __th_45 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", __th_44)
+    __th_46 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_45)
+    __th_47 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", __th_46)
+    __th_48 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", __th_47)
+    __th_49 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_48)
+    __th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_49)
+    __th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_50)
+    __th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_51)
+    __th_53 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", __th_52)
+    __th_54 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", __th_53)
+    return xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_54)
 
 # Reserve adjacent, independently addressable, file-backed feature flag words.
 # local
@@ -2163,7 +2164,72 @@ def xa_air_m4b_rt_data_fpx_flags(acc):
     __th_1 = acc
     __th_2 = xa_rt_data_q("rt_has_avx2_fma", 0, __th_1)
     __th_3 = xa_rt_data_q("rt_has_f16c", 0, __th_2)
-    return xa_rt_data_q("rt_has_sse41", 0, __th_3)
+    __th_4 = xa_rt_data_q("rt_has_sse41", 0, __th_3)
+    return xa_rt_data_q("rt_has_avx512vl_dq", 0, __th_4)
+
+# Emit `m4b_detect_avx512vl_dq()`: sets `rt_has_avx512vl_dq` to 1 when `rt_has_avx2_fma != 0`, OSXSAVE+XGETBV(0)
+# enables XMM/YMM/opmask/ZMM state (`0xE6`), CPUID.7.0:EBX has AVX512F+DQ+VL, and `ALIEN_NO_AVX512=1` is absent.
+def xa_rt_detect_avx512_onto(acc):
+    return xa_asm(
+        acc,
+        label("m4b_detect_avx512vl_dq"),
+        mov_rrip(0, "rt_has_avx2_fma"),
+        cmp_ri(0, 0),
+        jcc_s("e", ".Lm4b_a512_dn"),
+        push(3),
+        xor_rr(1, 1),
+        xgetbv(),
+        and_ri(0, 230),
+        cmp_ri(0, 230),
+        jcc_s("ne", ".Lm4b_a512_pop"),
+        mov_ri(0, 7),
+        xor_rr(1, 1),
+        cpuid(),
+        shr_ri(3, 16),
+        and_ri(3, 32771),
+        cmp_ri(3, 32771),
+        jcc_s("ne", ".Lm4b_a512_pop"),
+        pop(3),
+        mov_rrip(8, "rt_cli_envp"),
+        cmp_ri(8, 0),
+        jcc_s("e", ".Lm4b_a512_ok"),
+        label(".Lm4b_a512_lp"),
+        mov_rm(7, 8, 0),
+        cmp_ri(7, 0),
+        jcc_s("e", ".Lm4b_a512_ok"),
+        add_ri(8, 8),
+        lea_rip(6, "m4b_env_no_avx512"),
+        call("m4b_cstr_eq"),
+        cmp_ri(0, 0),
+        jcc_s("e", ".Lm4b_a512_lp"),
+        ret(),
+        label(".Lm4b_a512_pop"),
+        pop(3),
+        ret(),
+        label(".Lm4b_a512_ok"),
+        mov_ri(0, 1),
+        mov_ripr("rt_has_avx512vl_dq", 0),
+        label(".Lm4b_a512_dn"),
+        ret()
+    )
+
+# Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+def xa_rt_detect_calls_onto(det_m, acc):
+    m = (3 if al_eq(det_m, True) else (det_m if numberp(det_m) else 0))
+    a1 = (xa_asm(acc, call("m4b_detect_sse41")) if (not al_num_eq((m & 1), 0)) else acc)
+    if (not al_num_eq((m & 2), 0)):
+        return xa_asm(a1, call("m4b_detect_avx512vl_dq"))
+    else:
+        return a1
+
+# Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+def xa_rt_detect_defs_onto(det_m, acc):
+    m = (3 if al_eq(det_m, True) else (det_m if numberp(det_m) else 0))
+    a1 = (xa_rt_detect_sse41_onto(acc) if (not al_num_eq((m & 1), 0)) else acc)
+    if (not al_num_eq((m & 2), 0)):
+        return xa_rt_detect_avx512_onto(a1)
+    else:
+        return a1
 
 # Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
 # `ALIEN_NO_SSE41=1` is absent from `rt_cli_envp`, else leaves 0 (SSE2 fallback). Preserves rbx.
@@ -3221,7 +3287,7 @@ def xa_m4b_user_ir_safe_p(insts):
             return None
         else:
             op = head(ins)
-            if (((op >= 46) and (op <= 49)) or al_num_eq(op, 191)):
+            if (((op >= 46) and (op <= 49)) or (al_num_eq(op, 191) and (not (tail(ins) is None)))):
                 return None
             else:
                 return xa_m4b_user_ir_safe_p(tail(insts))
@@ -3410,10 +3476,11 @@ def xa_m4b_pin_tramp_mask(cli_main_p, tbl):
     m8 = ((m7 | 256) if numberp(xa_lbl_get_val("rt_sb_longjmp", tbl)) else m7)
     m9 = ((m8 | 512) if numberp(xa_lbl_get_val("rt_crc32c_hw", tbl)) else m8)
     m10 = ((m9 | 2048) if numberp(xa_lbl_get_val("rt_x64_wr_slow", tbl)) else m9)
-    if numberp(xa_lbl_get_val("m4b_detect_sse41", tbl)):
-        return (m10 | 4096)
+    m11 = ((m10 | 4096) if numberp(xa_lbl_get_val("m4b_detect_sse41", tbl)) else m10)
+    if numberp(xa_lbl_get_val("m4b_detect_avx512vl_dq", tbl)):
+        return (m11 | 8192)
     else:
-        return m10
+        return m11
 
 # Regenerate the contiguous trampoline + non-JIT stub prefix from `(xa-elf-code-off)` using the trusted generators
 # and resolve against `tbl`, returning `((tramp-len tramp-sha256 stub-vas) . ref-m)`.

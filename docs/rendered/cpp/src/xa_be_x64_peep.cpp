@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6259,14 +6259,80 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Rules (25), (26), (27), (28), & (29) helper:
+/// Rule (30) helper: same-address 32-bit store-to-load forwarding `(43 b i s [d]); (42|120 dst b i [d])` ->
+/// `(43 b i s [d]); (56 dst s) | (145 32 dst s)` (and constant-offset `(136 b d s); (135|261 dst b d)`),
+/// eliminating 5-cycle Zen 4 STLF stalls (including post-`dup-back-edges` header reloads) with bit-exact 32-bit ext!
+// local
+[[nodiscard]] AlVal xa_be_x64_pp_try_st32_fwd(auto ins, int64_t op, auto r1, auto lt_m, auto no_mv_ret_p) {
+  if (!al_is_pair(r1)) {
+    return nullptr;
+  } else {
+    const auto nx = al_head(r1);
+    const auto nop = al_head(nx);
+    if ((op == int64_t{43}) &&
+      ((nop == int64_t{42}) || (nop == int64_t{120})) &&
+      (al_nth(int64_t{2}, nx) == al_nth(int64_t{1}, ins)) &&
+      (al_nth(int64_t{3}, nx) == al_nth(int64_t{2}, ins)) &&
+      al_equal(xa_idx_disp(nx), xa_idx_disp(ins)) &&
+      (!(al_nth(int64_t{1}, nx) == int64_t{4})) &&
+      (!(al_nth(int64_t{1}, nx) == int64_t{5}))) {
+      const auto fwd = [&]() -> AlVal {
+        if ((nop == int64_t{42}) ||
+          al_truthy(xa_be_x64_pp_hi32_dead_wl(
+            al_nth(int64_t{1}, nx),
+            al_tail(r1),
+            nullptr,
+            AlMap{},
+            lt_m,
+            no_mv_ret_p,
+            int64_t{128}
+          ))) {
+          return al_list(int64_t{56}, al_nth(int64_t{1}, nx), al_nth(int64_t{3}, ins));
+        } else {
+          return al_list(int64_t{145}, int64_t{32}, al_nth(int64_t{1}, nx), al_nth(int64_t{3}, ins));
+        }
+      }();
+      return al_cons(al_list(fwd, ins), al_tail(r1));
+    } else if ((op == int64_t{136}) &&
+      ((nop == int64_t{135}) || (nop == int64_t{261})) &&
+      (al_nth(int64_t{2}, nx) == al_nth(int64_t{1}, ins)) &&
+      al_equal(al_nth(int64_t{3}, nx), al_nth(int64_t{2}, ins)) &&
+      (!(al_nth(int64_t{1}, nx) == int64_t{4})) &&
+      (!(al_nth(int64_t{1}, nx) == int64_t{5}))) {
+      const auto fwd = [&]() -> AlVal {
+        if ((nop == int64_t{135}) ||
+          al_truthy(xa_be_x64_pp_hi32_dead_wl(
+            al_nth(int64_t{1}, nx),
+            al_tail(r1),
+            nullptr,
+            AlMap{},
+            lt_m,
+            no_mv_ret_p,
+            int64_t{128}
+          ))) {
+          return al_list(int64_t{56}, al_nth(int64_t{1}, nx), al_nth(int64_t{3}, ins));
+        } else {
+          return al_list(int64_t{145}, int64_t{32}, al_nth(int64_t{1}, nx), al_nth(int64_t{3}, ins));
+        }
+      }();
+      return al_cons(al_list(fwd, ins), al_tail(r1));
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Rules (25), (26), (27), (28), (29), & (30) helper:
 ///   (25) Fold self-compare dead branch `(22 r r) (5|6 cc L)`.
 ///   (26) Invert loop-backedge branch `(5|6 cc L_out) (7|8 L_back)` to favor inner backward loop edge.
 ///   (27) Fold `(4 d k1); cmp(10|22|28 a b); (4 t k2); (76 cc d t)` where `{k1,k2}=={0,1}`, `cmp` does not touch `d`,
 ///        and `t` & flags are dead after `cmovcc` -> `cmp; (140 cc' d); (141 d)` (`setcc` + `movzx`, freeing `t`!).
+///   (30) Same-address 32-bit store-to-load forwarding across `(43)->(42|120)` and `(136)->(135|261)`.
 // local
 [[nodiscard]] AlVal xa_be_x64_pp_try_r25_26(auto ins, int64_t op, auto r1, auto lt_m, auto lpos_m, int64_t cur_i, auto no_mv_ret_p) {
-  if ((op == int64_t{1}) && al_is_pair(r1) && (al_head(al_head(r1)) == int64_t{31})) {
+  if ((op == int64_t{43}) || (op == int64_t{136})) {
+    return xa_be_x64_pp_try_st32_fwd(ins, op, r1, lt_m, no_mv_ret_p);
+  } else if ((op == int64_t{1}) && al_is_pair(r1) && (al_head(al_head(r1)) == int64_t{31})) {
     return xa_be_x64_pp_try_bt_mask(ins, r1, lt_m, no_mv_ret_p);
   } else if ((op == int64_t{1}) &&
     al_is_pair(r1) &&
@@ -7205,7 +7271,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
         (r == int64_t{9}) ||
         (r == int64_t{10}) ||
         (r == int64_t{11}) ||
-        (al_truthy(single_ret_p) && ((r == int64_t{1}) || (r == int64_t{8})))) {
+        (al_truthy(single_ret_p) &&
+          ((r == int64_t{1}) ||
+            (r == int64_t{8}) ||
+            (al_eq(single_ret_p, al_sym("sr1")) && (r == int64_t{2}))))) {
         if (al_is_null(wl)) {
           return true;
         } else {
@@ -8841,6 +8910,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_fx_sub(fuel, int64_t{1})
         );
       }
+    } else if ((op == int64_t{19}) && (!(al_nth(int64_t{1}, ins) == r))) {
+      return xa_be_x64_pp_hi32_dead_wl(
+        r,
+        al_tail(xs),
+        wl,
+        seen,
+        lt_m,
+        single_ret_p,
+        al_fx_sub(fuel, int64_t{1})
+      );
     } else if ((op == int64_t{31}) &&
       (al_nth(int64_t{1}, ins) == r) &&
       (al_nth(int64_t{2}, ins) >= int64_t{0}) &&
@@ -8872,6 +8951,32 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_be_x64_pp_hi32_dead_wl(
         r,
         al_tail(al_tail(xs)),
+        wl,
+        seen,
+        lt_m,
+        single_ret_p,
+        al_fx_sub(fuel, int64_t{1})
+      );
+    } else if (((op == int64_t{32}) || (op == int64_t{33})) &&
+      (al_nth(int64_t{1}, ins) == r) &&
+      (al_nth(int64_t{2}, ins) >= int64_t{0}) &&
+      (al_nth(int64_t{2}, ins) <= int64_t{2147483647}) &&
+      al_truthy(xa_be_x64_pp_r2_flags_dead_p(al_tail(xs), int64_t{16}))) {
+      return xa_be_x64_pp_hi32_dead_wl(
+        r,
+        al_tail(xs),
+        wl,
+        seen,
+        lt_m,
+        single_ret_p,
+        al_fx_sub(fuel, int64_t{1})
+      );
+    } else if ((op == int64_t{263}) &&
+      (al_nth(int64_t{2}, ins) == r) &&
+      (!(al_nth(int64_t{1}, ins) == r))) {
+      return xa_be_x64_pp_hi32_dead_wl(
+        r,
+        al_tail(xs),
         wl,
         seen,
         lt_m,
@@ -9055,7 +9160,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
         (r == int64_t{9}) ||
         (r == int64_t{10}) ||
         (r == int64_t{11}) ||
-        (al_truthy(single_ret_p) && ((r == int64_t{1}) || (r == int64_t{8})))) {
+        (al_truthy(single_ret_p) &&
+          ((r == int64_t{1}) ||
+            (r == int64_t{8}) ||
+            (al_eq(single_ret_p, al_sym("sr1")) && (r == int64_t{2}))))) {
         if (al_is_null(wl)) {
           return true;
         } else {

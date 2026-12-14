@@ -1792,7 +1792,7 @@ fun xaAirOptR5PostModData(fns: Any?, modData: Any?): Any? {
         deadM,
         modData
     )
-    return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, null), modData)
+    return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(xaAirOptR17RetParamFns(f2), null), modData)
 }
 
 // Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -4838,22 +4838,25 @@ private fun xaAirR13sgRounds(fn: Any?, rem: Long, hoistM: Any?): Any? {
                         val sins = iv[si.toInt()]
                         val anm = xaAirR4OneDst(ains)
                         val sx32M = xaAirR13sgSx32Blks(blks, 0L, nb, vt, emptyMap())
-                        val directF = (sx32M.containsKey(vnm) &&
-                            ucM[anm] == 1L &&
-                            kv >= 1L &&
-                            kv <= 1048576L &&
-                            sk >= 1L &&
-                            sk <= 16L &&
-                            run {
-                                val vlm = xaAirR13nnVlenBlks(blks, 0L, nb, vt, emptyMap())
-                                val cmpm = xaAirR13nnCmpBlks(blks, 0L, nb, emptyMap())
-                                val nno = nth(
-                                    2L,
-                                    xaAirR13nnRpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, emptyMap(), emptyMap(), emptyMap(), null)
-                                )
-                                val nnb = nno[b]
-                                (nnb != null && nnb.containsKey(vnm))
-                            })
+                        val wgDf = xaAirR13sgWgDirectP(blks, b, tb, fb, pc)
+                        val sinkS_2 = if (wgDf != null && !(ucM[anm] == 1L)) null else nth(12L, hit)
+                        val directF = (wgDf != null ||
+                            (sx32M.containsKey(vnm) &&
+                                ucM[anm] == 1L &&
+                                kv >= 1L &&
+                                kv <= 1048576L &&
+                                sk >= 1L &&
+                                sk <= 16L &&
+                                run {
+                                    val vlm = xaAirR13nnVlenBlks(blks, 0L, nb, vt, emptyMap())
+                                    val cmpm = xaAirR13nnCmpBlks(blks, 0L, nb, emptyMap())
+                                    val nno = nth(
+                                        2L,
+                                        xaAirR13nnRpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, emptyMap(), emptyMap(), emptyMap(), null)
+                                    )
+                                    val nnb = nno[b]
+                                    (nnb != null && nnb.containsKey(vnm))
+                                }))
                         val src0 = xaAirInstSrc(cins)
                         val tk0 = emptyMap()
                         val hr = run {
@@ -4925,12 +4928,12 @@ private fun xaAirR13sgRounds(fn: Any?, rem: Long, hoistM: Any?): Any? {
                         val tk2 = (tk1 + (cnm to true))
                         val ccn = xaAirOptLoopFreshBlk("_r13sg_cc_", "", 0L, vt, tk2)
                         val tk3 = (tk2 + (ccn to true))
-                        val scn = if (sinkS != null) xaAirOptLoopFreshBlk("_r13sg_sc_", "", 0L, vt, tk3) else null
+                        val scn = if (sinkS_2 != null) xaAirOptLoopFreshBlk("_r13sg_sc_", "", 0L, vt, tk3) else null
                         val tas = xaAirTermArgs(tm)
                         val rt = nth(1L, tas)
                         val rf = nth(2L, tas)
                         val nc = xaAirMkInst(xaAirInstDsts(cins), "l.ult", listOf(listOf("var", vnm), limOp), null, src0, null)
-                        val niv = xaAirR13sgRwIv(iv, 0L, iv.size, ci, ai, si, sinkS, nc, null)
+                        val niv = xaAirR13sgRwIv(iv, 0L, iv.size, ci, ai, si, sinkS_2, nc, null)
                         val ntm = run {
                             if (directF != null) {
                                 tm
@@ -4947,7 +4950,7 @@ private fun xaAirR13sgRounds(fn: Any?, rem: Long, hoistM: Any?): Any? {
                         val cbIs = run {
                             if (directF != null) {
                                 null
-                            } else if (sinkS != null) {
+                            } else if (sinkS_2 != null) {
                                 listOf(
                                     xaAirMkInst(
                                         listOf(listOf(scn, "i64")),
@@ -5002,9 +5005,9 @@ private fun xaAirR13sgRounds(fn: Any?, rem: Long, hoistM: Any?): Any? {
                                 )
                             }
                         }
-                        val ed0 = (emptyMap() + (b to nblk))
+                        val ed0 = if (directF != null && !(ucM[anm] == 1L)) xaAirR13sgSinkAFb((emptyMap() + (b to nblk)), blks, fb, ains) else (emptyMap() + (b to nblk))
                         val ed1 = run {
-                            if (!(sinkS != null)) {
+                            if (!(sinkS_2 != null)) {
                                 ed0
                             } else {
                                 val tblk = blks[tb.toInt()]

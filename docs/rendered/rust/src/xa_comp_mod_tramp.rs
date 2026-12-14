@@ -194,7 +194,7 @@ pub fn xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p: Val, sse41_p: Val, acc: Val
         call("rt_intern_buf"),
         mov_ripr("rt_val_t", 0)
     );
-    let a0b = (if al_truthy(&(sse41_p)) { xa_asm(a0, call("m4b_detect_sse41")) } else { a0 });
+    let a0b = xa_rt_detect_calls_onto(sse41_p, a0);
     let a1 = (if al_truthy(&(dd_p)) { xa_asm(a0b, call("m4b_parse_cli_dashdash")) } else { a0b });
     xa_asm(
         a1,
@@ -294,7 +294,7 @@ pub fn xa_air_m4b_tramp_start_exit_ir(acc: Val) -> Val {
 /// Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
 pub fn xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p: Val, sse41_p: Val, acc: Val) -> Val {
     let a0 = xa_air_m4b_tramp_cli_helpers_ir_a(acc);
-    let a = xa_air_m4b_tramp_cli_helpers_ir_b((if al_truthy(&(sse41_p)) { xa_rt_detect_sse41_onto(a0) } else { a0 }));
+    let a = xa_air_m4b_tramp_cli_helpers_ir_b(xa_rt_detect_defs_onto(sse41_p, a0));
     if al_truthy(&(dd_p)) {
         xa_air_m4b_tramp_cli_helpers_ir_c(a)
     } else {
@@ -2585,7 +2585,7 @@ pub fn xa_air_m4b_trampoline_ir_mask(mask: Val) -> Val {
     let crc_p = (!((mask & 512) == 0));
     let catch_p = (!((mask & 1024) == 0));
     let wr_p = (!((mask & 2048) == 0));
-    let sse41_p = (!((mask & 4096) == 0));
+    let sse41_p = ((if (!((mask & 4096) == 0)) { 1 } else { 0 }) | (if (!((mask & 8192) == 0)) { 2 } else { 0 }));
     let a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, sse41_p, None);
     let a1 = xa_asm(a0, jcc("e", (if al_truthy(&(cli_main_p)) { ".Lm4b_exit0" } else { ".Lm4b_nocli" })));
     let a2 = xa_air_m4b_tramp_start_custom_ir(a1);

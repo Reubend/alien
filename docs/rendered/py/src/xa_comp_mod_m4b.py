@@ -877,20 +877,25 @@ def xa_air_m4b_tramp_mask_from_kept(cli_main_p, rt_kept, u_refs, bclo_refs0):
             al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs)))
         else m8
     )
-    if (al_truthy(xa_sb_has_p("rt_soft_f64_floor", rt_kept)) or
-        al_truthy(xa_sb_has_p("rt_soft_f64_ceil", rt_kept)) or
-        al_truthy(xa_sb_has_p("rt_soft_f64_trunc", rt_kept)) or
-        al_truthy(xa_sb_has_p("rt_soft_f64_round", rt_kept)) or
-        al_truthy(xa_sb_has_p("rt_b_f64_floor", rt_kept)) or
-        al_truthy(xa_sb_has_p("rt_b_f64_ceil", rt_kept)) or
-        al_truthy(xa_sb_has_p("rt_b_f64_trunc", rt_kept)) or
-        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs)) or
-        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs)) or
-        al_truthy(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs)) or
-        al_truthy(xa_air_rt_in_list_p("rt_has_sse41", u_refs))):
-        return (m9 | 4096)
+    m10 = (
+        (m9 | 4096)
+        if (al_truthy(xa_sb_has_p("rt_soft_f64_floor", rt_kept)) or
+            al_truthy(xa_sb_has_p("rt_soft_f64_ceil", rt_kept)) or
+            al_truthy(xa_sb_has_p("rt_soft_f64_trunc", rt_kept)) or
+            al_truthy(xa_sb_has_p("rt_soft_f64_round", rt_kept)) or
+            al_truthy(xa_sb_has_p("rt_b_f64_floor", rt_kept)) or
+            al_truthy(xa_sb_has_p("rt_b_f64_ceil", rt_kept)) or
+            al_truthy(xa_sb_has_p("rt_b_f64_trunc", rt_kept)) or
+            al_truthy(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs)) or
+            al_truthy(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs)) or
+            al_truthy(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs)) or
+            al_truthy(xa_air_rt_in_list_p("rt_has_sse41", u_refs)))
+        else m9
+    )
+    if al_truthy(xa_air_rt_in_list_p("rt_has_avx512vl_dq", u_refs)):
+        return (m10 | 8192)
     else:
-        return m9
+        return m10
 
 # Prove the startup lookup for export name `nm` succeeds using the exact export rules of `xa-build-user-data`.
 def xa_air_m4b_export_p(cmod, nm):
@@ -2566,7 +2571,7 @@ def xa_air_m4b_par_fused_chunk(task):
         bclos = (None if al_truthy(jit0) else reverse(tail(b3)))
         jit_f = (jit0 if al_truthy(jit0) else xa_air_m4b_any_full_runtime_ref_p(bclos))
         cpos0 = head(csst)
-        cpad = xa_align32_pad(cpos0)
+        cpad = (xa_align32_pad(cpos0) if al_truthy(xa_cmod_o2_p(mf)) else 0)
         cpos = al_wrap((cpos0 + cpad))
         cacc = xa_push_nops(cpad, nth(2, csst))
         packed = xa_par_pack_cacc(cacc, 0, None, None)

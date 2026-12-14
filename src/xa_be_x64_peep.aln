@@ -1883,13 +1883,38 @@
                    (cons (list nci st) rest))
                  nil))))))))
 
-;; Rules (25), (26), (27), (28), & (29) helper:
+;; Rule (30) helper: same-address 32-bit store-to-load forwarding `(43 b i s [d]); (42|120 dst b i [d])` ->
+;; `(43 b i s [d]); (56 dst s) | (145 32 dst s)` (and constant-offset `(136 b d s); (135|261 dst b d)`),
+;; eliminating 5-cycle Zen 4 STLF stalls (including post-`dup-back-edges` header reloads) with bit-exact 32-bit ext!
+(def- xa-be-x64-pp-try-st32-fwd (ins (op i64) r1 lt-m no-mv-ret-p)
+  (if (not (pairp r1)) nil
+    (let* ((nx (car r1)) (nop (car nx)))
+      (cond
+        ((and (fx= op 43) (or (fx= nop 42) (fx= nop 120))
+              (fx= (nth 2 nx) (nth 1 ins)) (fx= (nth 3 nx) (nth 2 ins))
+              (equal (xa-idx-disp nx) (xa-idx-disp ins))
+              (not (fx= (nth 1 nx) 4)) (not (fx= (nth 1 nx) 5)))
+         (let ((fwd (if (or (fx= nop 42) (xa-be-x64-pp-hi32-dead-wl (nth 1 nx) (cdr r1) nil (map) lt-m no-mv-ret-p 128))
+                      (list 56 (nth 1 nx) (nth 3 ins)) (list 145 32 (nth 1 nx) (nth 3 ins)))))
+           (cons (list fwd ins) (cdr r1))))
+        ((and (fx= op 136) (or (fx= nop 135) (fx= nop 261))
+              (fx= (nth 2 nx) (nth 1 ins)) (equal (nth 3 nx) (nth 2 ins))
+              (not (fx= (nth 1 nx) 4)) (not (fx= (nth 1 nx) 5)))
+         (let ((fwd (if (or (fx= nop 135) (xa-be-x64-pp-hi32-dead-wl (nth 1 nx) (cdr r1) nil (map) lt-m no-mv-ret-p 128))
+                      (list 56 (nth 1 nx) (nth 3 ins)) (list 145 32 (nth 1 nx) (nth 3 ins)))))
+           (cons (list fwd ins) (cdr r1))))
+        (t nil)))))
+
+;; Rules (25), (26), (27), (28), (29), & (30) helper:
 ;;   (25) Fold self-compare dead branch `(22 r r) (5|6 cc L)`.
 ;;   (26) Invert loop-backedge branch `(5|6 cc L_out) (7|8 L_back)` to favor inner backward loop edge.
 ;;   (27) Fold `(4 d k1); cmp(10|22|28 a b); (4 t k2); (76 cc d t)` where `{k1,k2}=={0,1}`, `cmp` does not touch `d`,
 ;;        and `t` & flags are dead after `cmovcc` -> `cmp; (140 cc' d); (141 d)` (`setcc` + `movzx`, freeing `t`!).
+;;   (30) Same-address 32-bit store-to-load forwarding across `(43)->(42|120)` and `(136)->(135|261)`.
 (def- xa-be-x64-pp-try-r25-26 (ins (op i64) r1 lt-m lpos-m (cur-i i64) no-mv-ret-p)
   (cond
+    ((or (fx= op 43) (fx= op 136))
+     (xa-be-x64-pp-try-st32-fwd ins op r1 lt-m no-mv-ret-p))
     ((and (fx= op 1) (pairp r1) (fx= (car (car r1)) 31))
      (xa-be-x64-pp-try-bt-mask ins r1 lt-m no-mv-ret-p))
     ((and (fx= op 1) (pairp r1)
@@ -2191,9 +2216,9 @@
          ((or (fx= op 50) (fx= op 51) (fx= op 191))
           (xa-be-x64-pp-r2-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ((fx= op 21)
-          ;; `r9/r10/r11/rdi/rsi` are never return registers on x86-64; for `sv-nomv` single-return fns, `rcx/r8` are also dead (`rdx` kept conservatively live for i128/2-word ABI).
+          ;; `r9/r10/r11/rdi/rsi` are never return regs; `sv-nomv` single-ret also frees `rcx/r8`, and `'sr1` (non-i128) frees `rdx`.
           (if (or (fx= r 6) (fx= r 7) (fx= r 9) (fx= r 10) (fx= r 11)
-                  (and single-ret-p (or (fx= r 1) (fx= r 8))))
+                  (and single-ret-p (or (fx= r 1) (fx= r 8) (and (eq single-ret-p 'sr1) (fx= r 2)))))
             (if (null wl) t (xa-be-x64-pp-r2-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))) nil))
          ((and (or (fx= op 5) (fx= op 6)) (fx< (xa-list-len wl) 24))
           (let ((lbl (nth 2 ins)))
@@ -2819,6 +2844,8 @@
               (and (fx= op 19) (fx= (nth 1 ins) r) (not (fx= r 4)))
               (and (or (fx= op 27) (fx= op 163)) (fx= (nth 1 ins) r) (fx= (nth 2 ins) r)))
           (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))))
+         ((and (fx= op 19) (not (fx= (nth 1 ins) r)))
+          (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ;; `and r, mask` (`0 <= mask <= 2^31-1`) zeroes bits 63..31 -> identical 64-bit value AND RFLAGS!
          ((and (fx= op 31) (fx= (nth 1 ins) r) (fx>= (nth 2 ins) 0) (fx<= (nth 2 ins) 2147483647))
           (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))))
@@ -2828,6 +2855,14 @@
                  (and (fx= (car nx) 31) (fx= (nth 1 nx) (nth 1 ins))
                       (fx>= (nth 2 nx) 0) (fx<= (nth 2 nx) 2147483647))))
           (xa-be-x64-pp-hi32-dead-wl r (cddr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
+         ;; `or`/`xor r, imm` (`0 <= imm <= 2^31-1`) preserves exact low-32-bit identity when RFLAGS are dead after!
+         ((and (or (fx= op 32) (fx= op 33)) (fx= (nth 1 ins) r)
+               (fx>= (nth 2 ins) 0) (fx<= (nth 2 ins) 2147483647)
+               (xa-be-x64-pp-r2-flags-dead-p (cdr xs) 16))
+          (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
+         ;; `bt base, r` (`base != r`) reads only `r & 63` (bits 5..0, identical for zext32 vs sext32!).
+         ((and (fx= op 263) (fx= (nth 2 ins) r) (not (fx= (nth 1 ins) r)))
+          (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ;; 32-bit stores `(43 base idx r [D])` (`base != r && idx != r`) or `(136 base off r)` (`base != r`) read ONLY `r32`!
          ((or (and (fx= op 43) (fx= (nth 3 ins) r) (not (fx= (nth 1 ins) r)) (not (fx= (nth 2 ins) r)))
               (and (fx= op 136) (fx= (nth 3 ins) r) (not (fx= (nth 1 ins) r))))
@@ -2874,7 +2909,7 @@
           (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
          ((fx= op 21)
           (if (or (fx= r 6) (fx= r 7) (fx= r 9) (fx= r 10) (fx= r 11)
-                  (and single-ret-p (or (fx= r 1) (fx= r 8))))
+                  (and single-ret-p (or (fx= r 1) (fx= r 8) (and (eq single-ret-p 'sr1) (fx= r 2)))))
             (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))) nil))
          ((and (or (fx= op 5) (fx= op 6)) (fx< (xa-list-len wl) 10))
           (let ((lbl (nth 2 ins)))

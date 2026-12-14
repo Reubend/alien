@@ -3451,7 +3451,12 @@ pub fn xa_be_x64_lower_blks_loop(ord: Val, air_fn: Val, ctx: Val, st: Val) -> Va
                 None
             }
         };
-        let st_al = if al_truthy(&(lh_align_p)) {
+        let st_al = if (al_truthy(&(lh_align_p)) &&
+                (al_truthy(&(xa_cmod_o2_p(nth(2, st)))) ||
+                    al_truthy(&({
+                        let nm = xa_air_fn_name(air_fn).to_string();
+                        (if (nm.len() >= 3) { string_eq_at(nm, 0, "rt_") } else { None })
+                    })))) {
             xa_be_x64_emit(
                 vec![(if al_truthy(&(xa_air_v_has_attr_p(battrs, "lv-bce-fh"))) { 191 } else { 51 })],
                 st
@@ -3774,8 +3779,8 @@ pub fn xa_be_x64_chk_one_inst(ins: Val, idx: Val, errs: Val) -> Val {
         let op = head(ins);
         if (!numberp(op)) {
             cons(concat("non-integer opcode at #", idx.to_string()), errs)
-        } else if ((op < 0) || (op > 263) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
-            cons(concat("opcode out of range 0..263 at #", idx.to_string()), errs)
+        } else if ((op < 0) || (op > 265) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
+            cons(concat("opcode out of range 0..265 at #", idx.to_string()), errs)
         } else if (op == 191) {
             if (tail(ins).is_none() ||
                 (tail(tail(ins)).is_none() &&
@@ -4170,7 +4175,7 @@ pub fn xa_be_x64_chk_one_inst_ext(ins: Val, op: Val, idx: Val, errs: Val) -> Val
                 cons(concat("invalid 3-reg AVX operand at #", idx.to_string()), errs)
             }
         }
-        249 | 250 | 251 | 252 | 253 | 254 | 255 | 256 | 257 | 258 | 259 | 260 => {
+        249 | 250 | 251 | 252 | 253 | 254 | 255 | 256 | 257 | 258 | 259 | 260 | 264 | 265 => {
             if al_truthy(&(xa_be_x64_chk_avx2_int_ok(op, ins))) {
                 errs
             } else {

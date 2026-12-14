@@ -110,6 +110,7 @@
     (xa-sb-put "xa_init_program" (list "xa_init_program" nil 0))
     (xa-sb-put "rt_sha256_blocks_shani" (list "rt_sha256_blocks_shani" nil 3))
     (xa-sb-put "rt_crc32c_hw" (list "rt_crc32c_hw" nil 3)) (xa-sb-put "rt_x64_detect_avx2_fma" (list "rt_x64_detect_avx2_fma" nil 0))
+    (xa-sb-put "rt_x64_detect_avx512vl_dq" (list "rt_x64_detect_avx512vl_dq" nil 0))
     (xa-sb-put "rt_x64_detect_sse41" (list "rt_x64_detect_sse41" nil 0))
     (xa-sb-put "rt_x64_detect_sha_ni" (list "rt_x64_detect_sha_ni" nil 0))
     (xa-sb-put "rt_aead_hw_probe" (list "rt_aead_hw_probe" nil 1))

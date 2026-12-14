@@ -4600,6 +4600,31 @@ function xavPolNegBsxFpxCases() {
         ]
       ),
       "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+    ],
+    [
+      "fpx-neg-unguarded-avx512-vpmullq",
+      null,
+      xavPolDump("xfn_fpx_n12", 0n, [[0n, "xfn_fpx_n12"], [264n, 0n, 1n, 2n], [4n, 0n, 7n], [21n]]),
+      "xfn_fpx_n12@1: numeric SIMD opcode 264 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
+    ],
+    [
+      "fpx-neg-wrong-flag-avx2-for-avx512-vprolq",
+      null,
+      xavPolDump(
+        "xfn_fpx_n13",
+        0n,
+        [
+          [0n, "xfn_fpx_n13"],
+          [16n, 1n, "rt_has_avx2_fma"],
+          [28n, 1n, 1n],
+          [5n, "e", 9210n],
+          [265n, 0n, 1n, 31n],
+          [0n, 9210n],
+          [4n, 0n, 7n],
+          [21n]
+        ]
+      ),
+      "xfn_fpx_n13@4: numeric SIMD opcode 265 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
     ]
   ];
 }
@@ -4789,6 +4814,25 @@ function xavPolPosBsxFpxCases() {
           [9n, "rt_b_cons"],
           [1n, 4n, 5n],
           [19n, 5n],
+          [21n]
+        ]
+      )
+    ],
+    [
+      "fpx-pos-avx512-vpmullq-vprolq-guarded-je",
+      null,
+      xavPolDump(
+        "xfn_fpx_p5",
+        0n,
+        [
+          [0n, "xfn_fpx_p5"],
+          [16n, 1n, "rt_has_avx512vl_dq"],
+          [28n, 1n, 1n],
+          [5n, "e", 9106n],
+          [264n, 0n, 1n, 2n],
+          [265n, 0n, 0n, 31n],
+          [0n, 9106n],
+          [4n, 0n, 7n],
           [21n]
         ]
       )

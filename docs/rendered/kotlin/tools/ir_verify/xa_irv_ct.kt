@@ -3033,7 +3033,8 @@ fun xcbSimdOpErr(op: Long, ins: List<Any?>): String? {
                     op == 253L ||
                     op == 254L ||
                     op == 255L ||
-                    op == 262L) -> {
+                    op == 262L ||
+                    op == 265L) -> {
                     (al == 4L && xavRegOkP(r2) != null && fixnump(r3) != null && r3 >= 0L && r3 <= 255L)
                 }
                 (op == 110L || op == 125L) -> {
@@ -3076,7 +3077,7 @@ fun xcbSimdVex256P(op: Long, ins: List<Any?>): Boolean {
         (xcbSimdThreeP(op) ||
             (xavListAnyP(
                 { x: Long -> x == op },
-                listOf(133L, 164L, 165L, 166L, 167L, 173L, 214L, 253L, 254L, 255L, 256L)
+                listOf(133L, 164L, 165L, 166L, 167L, 173L, 214L, 253L, 254L, 255L, 256L, 265L)
             )) != null))
 }
 
@@ -3116,7 +3117,7 @@ fun xcbSimdRead(st: Any?, op: Long, ins: List<Any?>): List<Any?> {
             op == 256L) -> {
             return listOf(xcbReg(st, 16L + x2))
         }
-        (op == 164L || op == 214L || op == 253L || op == 254L || op == 255L) -> {
+        (op == 164L || op == 214L || op == 253L || op == 254L || op == 255L || op == 265L) -> {
             return listOf(xcbYmm(st, x2))
         }
         op == 220L -> {
@@ -3236,7 +3237,7 @@ fun xcbSimdThreeP(op: Long): Boolean {
         { x: Long -> x == op },
         listOf(
             108L, 109L, 110L, 113L, 123L, 124L, 125L, 129L, 130L, 131L, 161L, 162L,
-            172L, 174L, 175L, 176L, 212L, 213L, 249L, 250L, 251L, 252L, 257L
+            172L, 174L, 175L, 176L, 212L, 213L, 249L, 250L, 251L, 252L, 257L, 264L
         )
     )
 }
@@ -3252,7 +3253,7 @@ fun xcbSimdOpP(op: Long): Boolean {
                 154L, 155L, 156L, 157L, 158L, 159L, 160L, 164L, 165L, 166L, 168L, 173L,
                 179L, 181L, 192L, 193L, 195L, 199L, 204L, 205L, 206L, 217L, 218L, 219L,
                 220L, 221L, 222L, 224L, 239L, 240L, 241L, 242L, 253L, 254L, 255L, 256L,
-                258L, 259L, 260L
+                258L, 259L, 260L, 265L
             )
         )) != null)
 }

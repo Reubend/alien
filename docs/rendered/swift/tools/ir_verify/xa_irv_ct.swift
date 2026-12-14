@@ -2302,7 +2302,8 @@ func xcbSimdOpErr(_ op: Int64, _ ins: [Any]) -> String? {
                 op == 253 ||
                 op == 254 ||
                 op == 255 ||
-                op == 262) {
+                op == 262 ||
+                op == 265) {
                 return (al == 4 && xavRegOkP(r2) != nil && fixnump(r3) != nil && r3 >= 0 && r3 <= 255)
             } else if (op == 110 || op == 125) {
                 return ((al == 4 || (al == 5 && nth(4, ins) == 0)) && xavRegOkP(r2) != nil && xavRegOkP(r3) != nil)
@@ -2339,7 +2340,7 @@ func xcbSimdVex256P(_ op: Int64, _ ins: [Any]) -> Bool {
         (xcbSimdThreeP(op) ||
             (xavListAnyP(
                 { (x: Int64) -> Bool in x == op },
-                [133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256]
+                [133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256, 265]
             )) != nil))
 }
 
@@ -2371,7 +2372,7 @@ func xcbSimdRead(_ st: Any?, _ op: Int64, _ ins: [Any]) -> [Any] {
         op == 226 ||
         op == 256) {
         return [xcbReg(st, 16 + x2)]
-    } else if (op == 164 || op == 214 || op == 253 || op == 254 || op == 255) {
+    } else if (op == 164 || op == 214 || op == 253 || op == 254 || op == 255 || op == 265) {
         return [xcbYmm(st, x2)]
     } else if op == 220 {
         return [xcbReg(st, d)]
@@ -2534,7 +2535,8 @@ func xcbSimdThreeP(_ op: Int64) -> Bool {
             250,
             251,
             252,
-            257
+            257,
+            264
         ]
     )
 }
@@ -2598,7 +2600,8 @@ func xcbSimdOpP(_ op: Int64) -> Bool {
                 256,
                 258,
                 259,
-                260
+                260,
+                265
             ]
         )) != nil)
 }

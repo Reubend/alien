@@ -253,8 +253,12 @@ def xav_amir_rrip_raw_lbl_p(lbl, code_lbls: XaiStrSet) -> bool:
                         if al_equal(lbl, "rt_has_sse41")
                         else (
                             True
-                            if al_equal(lbl, "rt_has_fsgsbase")
-                            else (True if al_equal(lbl, "rt_hash_seed") else xav_str_starts_with_p(lbl, "xpc_"))
+                            if al_equal(lbl, "rt_has_avx512vl_dq")
+                            else (
+                                True
+                                if al_equal(lbl, "rt_has_fsgsbase")
+                                else (True if al_equal(lbl, "rt_hash_seed") else xav_str_starts_with_p(lbl, "xpc_"))
+                            )
                         )
                     )
                 )
@@ -933,12 +937,12 @@ def xav_amir_check_inst_bounds[V](ins, fn_name: str, idx: int, local_lbls: dict[
         alen = xav_list_len(ins)
         if ((not numberp(op)) or
             (op < 0) or
-            (op > 263) or
+            (op > 265) or
             al_num_eq(op, 146) or
             al_num_eq(op, 147) or
             al_num_eq(op, 149) or
             al_num_eq(op, 182)):
-            return (fn_name + "@" + str(idx) + ": MIR opcode out of range 0..263: " + str(op))
+            return (fn_name + "@" + str(idx) + ": MIR opcode out of range 0..265: " + str(op))
         else:
             __xar_case_k = op
             if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 9) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16) or al_equal(__xar_case_k, 17) or al_equal(__xar_case_k, 47) or al_equal(__xar_case_k, 180):
@@ -976,7 +980,7 @@ def xav_amir_check_inst_bounds[V](ins, fn_name: str, idx: int, local_lbls: dict[
                 return xav_check_fpx_inst(ins, fn_name, idx, op, alen)
             elif al_equal(__xar_case_k, 217) or al_equal(__xar_case_k, 218) or al_equal(__xar_case_k, 219) or al_equal(__xar_case_k, 220) or al_equal(__xar_case_k, 221) or al_equal(__xar_case_k, 222) or al_equal(__xar_case_k, 223) or al_equal(__xar_case_k, 224):
                 return xav_check_fpx_inst(ins, fn_name, idx, op, alen)
-            elif al_equal(__xar_case_k, 172) or al_equal(__xar_case_k, 174) or al_equal(__xar_case_k, 175) or al_equal(__xar_case_k, 176) or al_equal(__xar_case_k, 212) or al_equal(__xar_case_k, 213) or al_equal(__xar_case_k, 249) or al_equal(__xar_case_k, 250) or al_equal(__xar_case_k, 251) or al_equal(__xar_case_k, 252):
+            elif al_equal(__xar_case_k, 172) or al_equal(__xar_case_k, 174) or al_equal(__xar_case_k, 175) or al_equal(__xar_case_k, 176) or al_equal(__xar_case_k, 212) or al_equal(__xar_case_k, 213) or al_equal(__xar_case_k, 249) or al_equal(__xar_case_k, 250) or al_equal(__xar_case_k, 251) or al_equal(__xar_case_k, 252) or al_equal(__xar_case_k, 264):
                 if (al_num_eq(alen, 4) and
                     al_truthy(xav_reg_ok_p(xav_i1(ins))) and
                     al_truthy(xav_reg_ok_p(xav_i2(ins))) and
@@ -1118,7 +1122,7 @@ def xav_amir_check_inst_bounds[V](ins, fn_name: str, idx: int, local_lbls: dict[
                     return None
                 else:
                     return (fn_name + "@" + str(idx) + ": invalid SSE/SHA-NI reg-reg operand in op " + str(op))
-            elif al_equal(__xar_case_k, 155) or al_equal(__xar_case_k, 157) or al_equal(__xar_case_k, 239) or al_equal(__xar_case_k, 253) or al_equal(__xar_case_k, 254) or al_equal(__xar_case_k, 255) or al_equal(__xar_case_k, 262):
+            elif al_equal(__xar_case_k, 155) or al_equal(__xar_case_k, 157) or al_equal(__xar_case_k, 239) or al_equal(__xar_case_k, 253) or al_equal(__xar_case_k, 254) or al_equal(__xar_case_k, 255) or al_equal(__xar_case_k, 262) or al_equal(__xar_case_k, 265):
                 if (al_num_eq(alen, 4) and
                     al_truthy(xav_reg_ok_p(xav_i1(ins))) and
                     al_truthy(xav_reg_ok_p(xav_i2(ins))) and
@@ -1345,7 +1349,7 @@ def xav_amir_check_bounds_loop[V](insts: list[Any], idx: int, fn_name: str, loca
         else:
             return xav_amir_check_bounds_loop(tail(insts), al_wrap((idx + 1)), fn_name, local_lbls, fn_entries, code_lbls, strict_p, bopts)
 
-# True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
+# True when `insts` contains any FMA3/F16C/SSE4.1/AVX-512VL+DQ opcode (`215`, `216`, `225`, `226`, `262`, `264`, `265`) requiring CPU feature guard proof.
 # local
 def xav_amir_has_fpx_op_p(insts: list[Any]) -> bool:
     if (insts is None):
@@ -1356,7 +1360,13 @@ def xav_amir_has_fpx_op_p(insts: list[Any]) -> bool:
                 al_bool(al_num_eq(op, 215)) or
                 (
                     al_bool(al_num_eq(op, 216)) or
-                    (al_bool(al_num_eq(op, 225)) or (al_bool(al_num_eq(op, 226)) or al_bool(al_num_eq(op, 262))))
+                    (
+                        al_bool(al_num_eq(op, 225)) or
+                        (
+                            al_bool(al_num_eq(op, 226)) or
+                            (al_bool(al_num_eq(op, 262)) or (al_bool(al_num_eq(op, 264)) or al_bool(al_num_eq(op, 265))))
+                        )
+                    )
                 )
             )
     )(head(head(insts)))):
@@ -1364,16 +1374,16 @@ def xav_amir_has_fpx_op_p(insts: list[Any]) -> bool:
     else:
         return xav_amir_has_fpx_op_p(tail(insts))
 
-# Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
+# Read GPR `r`'s 3-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`, `4` `rt_has_avx512vl_dq`) from packed mask `rm`.
 # local
 def xav_fpx_rm_get(rm: int, r: int) -> int:
-    return ((rm >> (al_wrap((r << 1)) & 63)) & 3)
+    return ((rm >> (al_wrap((r * 3)) & 63)) & 7)
 
-# Set GPR `r`'s 2-bit feature-flag tag in packed mask `rm` to `v` (`0..2`).
+# Set GPR `r`'s 3-bit feature-flag tag in packed mask `rm` to `v` (`0..4`).
 # local
 def xav_fpx_rm_set(rm: int, r: int, v: int) -> int:
-    sh = al_wrap((r << 1))
-    return ((rm & (al_wrap((3 << (sh & 63))) ^ 4294967295)) | al_wrap((v << (sh & 63))))
+    sh = al_wrap((r * 3))
+    return ((rm & (al_wrap((7 << (sh & 63))) ^ 281474976710655)) | al_wrap((v << (sh & 63))))
 
 # Clear every GPR in `wmask` from packed 32-bit feature-flag register map `rm`.
 # local
@@ -1432,7 +1442,7 @@ def xav_fpx_keep_flags_p(op: int) -> bool:
 # local
 def xav_fpx_keep_sm_p(op: int) -> bool:
     __xar_case_k = op
-    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 1) or al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 4) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 14) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16) or al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25) or al_equal(__xar_case_k, 26) or al_equal(__xar_case_k, 27) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 29) or al_equal(__xar_case_k, 30) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 34) or al_equal(__xar_case_k, 35) or al_equal(__xar_case_k, 36) or al_equal(__xar_case_k, 76) or al_equal(__xar_case_k, 79) or al_equal(__xar_case_k, 80) or al_equal(__xar_case_k, 82) or al_equal(__xar_case_k, 83) or al_equal(__xar_case_k, 85) or al_equal(__xar_case_k, 86) or al_equal(__xar_case_k, 87) or al_equal(__xar_case_k, 88) or al_equal(__xar_case_k, 89) or al_equal(__xar_case_k, 90) or al_equal(__xar_case_k, 91) or al_equal(__xar_case_k, 92) or al_equal(__xar_case_k, 93) or al_equal(__xar_case_k, 94) or al_equal(__xar_case_k, 95) or al_equal(__xar_case_k, 97) or al_equal(__xar_case_k, 140) or al_equal(__xar_case_k, 141) or al_equal(__xar_case_k, 163) or al_equal(__xar_case_k, 215) or al_equal(__xar_case_k, 216) or al_equal(__xar_case_k, 217) or al_equal(__xar_case_k, 218) or al_equal(__xar_case_k, 219) or al_equal(__xar_case_k, 220) or al_equal(__xar_case_k, 221) or al_equal(__xar_case_k, 222) or al_equal(__xar_case_k, 223) or al_equal(__xar_case_k, 224) or al_equal(__xar_case_k, 225) or al_equal(__xar_case_k, 226) or al_equal(__xar_case_k, 262) or al_equal(__xar_case_k, 263):
+    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 1) or al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 4) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 14) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16) or al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25) or al_equal(__xar_case_k, 26) or al_equal(__xar_case_k, 27) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 29) or al_equal(__xar_case_k, 30) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 34) or al_equal(__xar_case_k, 35) or al_equal(__xar_case_k, 36) or al_equal(__xar_case_k, 76) or al_equal(__xar_case_k, 79) or al_equal(__xar_case_k, 80) or al_equal(__xar_case_k, 82) or al_equal(__xar_case_k, 83) or al_equal(__xar_case_k, 85) or al_equal(__xar_case_k, 86) or al_equal(__xar_case_k, 87) or al_equal(__xar_case_k, 88) or al_equal(__xar_case_k, 89) or al_equal(__xar_case_k, 90) or al_equal(__xar_case_k, 91) or al_equal(__xar_case_k, 92) or al_equal(__xar_case_k, 93) or al_equal(__xar_case_k, 94) or al_equal(__xar_case_k, 95) or al_equal(__xar_case_k, 97) or al_equal(__xar_case_k, 140) or al_equal(__xar_case_k, 141) or al_equal(__xar_case_k, 163) or al_equal(__xar_case_k, 215) or al_equal(__xar_case_k, 216) or al_equal(__xar_case_k, 217) or al_equal(__xar_case_k, 218) or al_equal(__xar_case_k, 219) or al_equal(__xar_case_k, 220) or al_equal(__xar_case_k, 221) or al_equal(__xar_case_k, 222) or al_equal(__xar_case_k, 223) or al_equal(__xar_case_k, 224) or al_equal(__xar_case_k, 225) or al_equal(__xar_case_k, 226) or al_equal(__xar_case_k, 249) or al_equal(__xar_case_k, 250) or al_equal(__xar_case_k, 251) or al_equal(__xar_case_k, 252) or al_equal(__xar_case_k, 253) or al_equal(__xar_case_k, 254) or al_equal(__xar_case_k, 255) or al_equal(__xar_case_k, 256) or al_equal(__xar_case_k, 257) or al_equal(__xar_case_k, 258) or al_equal(__xar_case_k, 259) or al_equal(__xar_case_k, 260) or al_equal(__xar_case_k, 262) or al_equal(__xar_case_k, 263) or al_equal(__xar_case_k, 264) or al_equal(__xar_case_k, 265):
         return True
     else:
         return None
@@ -1451,7 +1461,7 @@ def xav_amir_fpx_step(st: list[Any], ins: list[Any]) -> list[Any]:
     elif al_equal(__xar_case_k, 16):
         d = xav_i1(ins)
         lbl = xav_i2(ins)
-        fid = (1 if al_equal(lbl, "rt_has_avx2_fma") else (2 if al_equal(lbl, "rt_has_f16c") else (3 if al_equal(lbl, "rt_has_sse41") else 0)))
+        fid = (1 if al_equal(lbl, "rt_has_avx2_fma") else (2 if al_equal(lbl, "rt_has_f16c") else (3 if al_equal(lbl, "rt_has_sse41") else (4 if al_equal(lbl, "rt_has_avx512vl_dq") else 0))))
         sm1 = ({} if (al_num_eq(d, 4) or al_num_eq(d, 5)) else sm)
         return [gm, xav_fpx_rm_set(rm, d, fid), sm1, cc]
     elif al_equal(__xar_case_k, 1):
@@ -1609,14 +1619,14 @@ def xav_amir_fpx_wl(wl: list[Any], iv: list[Any], n: int, l2i: dict[Any, Any], j
             r = xav_amir_fpx_prop(al_wrap((i + 1)), st1, states, rem)
             return xav_amir_fpx_wl(tail(r), iv, n, l2i, jt_idxs, head(r))
 
-# Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
+# Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), `262` (SSE4.1), and `264/265` (AVX-512VL+DQ) instruction is dominated by its flag guard.
 # local
 def xav_amir_fpx_check_sites(iv: list[Any], states: list[Any], i: int, n: int, fn_name: str) -> str | None:
     if (i >= n):
         return None
     else:
         op = head(al_at(iv, i))
-        need = (1 if (al_num_eq(op, 215) or al_num_eq(op, 216)) else (2 if (al_num_eq(op, 225) or al_num_eq(op, 226)) else (4 if al_num_eq(op, 262) else 0)))
+        need = (1 if (al_num_eq(op, 215) or al_num_eq(op, 216)) else (2 if (al_num_eq(op, 225) or al_num_eq(op, 226)) else (4 if al_num_eq(op, 262) else (8 if (al_num_eq(op, 264) or al_num_eq(op, 265)) else 0))))
         if al_num_eq(need, 0):
             return xav_amir_fpx_check_sites(iv, states, al_wrap((i + 1)), n, fn_name)
         else:
@@ -1625,7 +1635,7 @@ def xav_amir_fpx_check_sites(iv: list[Any], states: list[Any], i: int, n: int, f
             if (not al_num_eq((gm & need), 0)):
                 return xav_amir_fpx_check_sites(iv, states, al_wrap((i + 1)), n, fn_name)
             else:
-                return (fn_name + "@" + str(i) + ": numeric SIMD opcode " + str(op) + " requires proven " + ("rt_has_avx2_fma" if al_num_eq(need, 1) else ("rt_has_f16c" if al_num_eq(need, 2) else "rt_has_sse41")) + " guard or byte-grounded CPU feature evidence")
+                return (fn_name + "@" + str(i) + ": numeric SIMD opcode " + str(op) + " requires proven " + ("rt_has_avx2_fma" if al_num_eq(need, 1) else ("rt_has_f16c" if al_num_eq(need, 2) else ("rt_has_sse41" if al_num_eq(need, 4) else "rt_has_avx512vl_dq"))) + " guard or byte-grounded CPU feature evidence")
 
 # Fill vector `v` from list `xs` starting at index `i`.
 # local
@@ -2439,7 +2449,7 @@ def xav_amir_nhr_scan_insts(insts: list[Any], idx: int, blk_start: int, imap, l2
         )
         if ((not numberp(op)) or
             (op < 0) or
-            (op > 263) or
+            (op > 265) or
             al_num_eq(op, 146) or
             al_num_eq(op, 147) or
             al_num_eq(op, 149) or

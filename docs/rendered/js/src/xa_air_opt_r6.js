@@ -1943,7 +1943,7 @@ function xaAirOptR5PostModData(fns, modData) {
     deadM,
     modData
   );
-  return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, null), modData);
+  return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(xaAirOptR17RetParamFns(f2), null), modData);
 }
 
 /** Legacy 1-arg wrapper forwarding `nil` `mod-data`. */
@@ -4791,28 +4791,35 @@ function xaAirR13sgRounds(fn, rem, hoistM) {
             const sins = al_vec_ref(iv, si);
             const anm = xaAirR4OneDst(ains);
             const sx32M = xaAirR13sgSx32Blks(blks, 0n, nb, vt, new Map());
+            const wgDf = xaAirR13sgWgDirectP(blks, b, tb, fb, pc);
+            const sinkS_2 = ((al_truthy(wgDf) && (!(al_equal((ucM.get(anm) ?? null), 1n)))) ? null : nth(12n, hit));
             const directF = (
-              sx32M.has(vnm)
-                ? (
-                  al_equal((ucM.get(anm) ?? null), 1n)
+              al_truthy(wgDf)
+                ? wgDf
+                : (
+                  sx32M.has(vnm)
                     ? (
-                      (kv >= 1n)
+                      al_equal((ucM.get(anm) ?? null), 1n)
                         ? (
-                          (kv <= 1048576n)
+                          (kv >= 1n)
                             ? (
-                              (sk >= 1n)
+                              (kv <= 1048576n)
                                 ? (
-                                  (sk <= 16n)
-                                    ? (() => {
-                                      const vlm = xaAirR13nnVlenBlks(blks, 0n, nb, vt, new Map());
-                                      const cmpm = xaAirR13nnCmpBlks(blks, 0n, nb, new Map());
-                                      const nno = nth(
-                                        2n,
-                                        xaAirR13nnRpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, new Map(), new Map(), new Map(), null)
-                                      );
-                                      const nnb = (nno.get(b) ?? null);
-                                      return (al_bool((!(nnb === null))) && al_bool(nnb.has(vnm)));
-                                    })()
+                                  (sk >= 1n)
+                                    ? (
+                                      (sk <= 16n)
+                                        ? (() => {
+                                          const vlm = xaAirR13nnVlenBlks(blks, 0n, nb, vt, new Map());
+                                          const cmpm = xaAirR13nnCmpBlks(blks, 0n, nb, new Map());
+                                          const nno = nth(
+                                            2n,
+                                            xaAirR13nnRpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, new Map(), new Map(), new Map(), null)
+                                          );
+                                          const nnb = (nno.get(b) ?? null);
+                                          return (al_bool((!(nnb === null))) && al_bool(nnb.has(vnm)));
+                                        })()
+                                        : null
+                                    )
                                     : null
                                 )
                                 : null
@@ -4823,7 +4830,6 @@ function xaAirR13sgRounds(fn, rem, hoistM) {
                     )
                     : null
                 )
-                : null
             );
             const src0 = xaAirInstSrc(cins);
             const tk0 = new Map();
@@ -4868,12 +4874,12 @@ function xaAirR13sgRounds(fn, rem, hoistM) {
             const tk2 = mapPut(tk1, cnm, true);
             const ccn = xaAirOptLoopFreshBlk("_r13sg_cc_", "", 0n, vt, tk2);
             const tk3 = mapPut(tk2, ccn, true);
-            const scn = (al_truthy(sinkS) ? xaAirOptLoopFreshBlk("_r13sg_sc_", "", 0n, vt, tk3) : null);
+            const scn = (al_truthy(sinkS_2) ? xaAirOptLoopFreshBlk("_r13sg_sc_", "", 0n, vt, tk3) : null);
             const tas = xaAirTermArgs(tm);
             const rt = nth(1n, tas);
             const rf = nth(2n, tas);
             const nc = xaAirMkInst(xaAirInstDsts(cins), "l.ult", [[sym("var"), vnm], limOp], null, src0, null);
-            const niv = xaAirR13sgRwIv(iv, 0n, al_len(iv), ci, ai, si, sinkS, nc, null);
+            const niv = xaAirR13sgRwIv(iv, 0n, al_len(iv), ci, ai, si, sinkS_2, nc, null);
             const ntm = (
               al_truthy(directF)
                 ? tm
@@ -4889,7 +4895,7 @@ function xaAirR13sgRounds(fn, rem, hoistM) {
               al_truthy(directF)
                 ? null
                 : (
-                  al_truthy(sinkS)
+                  al_truthy(sinkS_2)
                     ? [
                       xaAirMkInst(
                         [[scn, "i64"]],
@@ -4927,9 +4933,13 @@ function xaAirR13sgRounds(fn, rem, hoistM) {
                   ["cold"]
                 )
             );
-            const ed0 = mapPut(new Map(), b, nblk);
+            const ed0 = (
+              (al_truthy(directF) && (!(al_equal((ucM.get(anm) ?? null), 1n))))
+                ? xaAirR13sgSinkAFb(mapPut(new Map(), b, nblk), blks, fb, ains)
+                : mapPut(new Map(), b, nblk)
+            );
             const ed1 = (
-              (!al_truthy(sinkS))
+              (!al_truthy(sinkS_2))
                 ? ed0
                 : (() => {
                   const tblk = al_vec_ref(blks, tb);

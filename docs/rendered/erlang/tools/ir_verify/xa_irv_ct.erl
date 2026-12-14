@@ -2894,7 +2894,8 @@ xcb_simd_op_err(Op, Ins) ->
                                 (Op =:= 253) orelse
                                 (Op =:= 254) orelse
                                 (Op =:= 255) orelse
-                                (Op =:= 262)) of
+                                (Op =:= 262) orelse
+                                (Op =:= 265)) of
                                 true -> case (Al =:= 4) of
                                     true ->
                                         case al_truthy(xav_reg_ok_p(R2)) of
@@ -2955,7 +2956,10 @@ xcb_simd_vex256_p(Op, Ins) ->
             case xcb_simd_three_p(Op) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                 _ ->
-                    xav_list_any_p(fun(X) -> (X =:= Op) end, [133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256])
+                    xav_list_any_p(
+                        fun(X) -> (X =:= Op) end,
+                        [133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256, 265]
+                    )
             end;
         false -> nil
     end.
@@ -2994,7 +2998,12 @@ xcb_simd_read(St, Op, Ins) ->
                                 (Op =:= 226) orelse
                                 (Op =:= 256)) of
                                 true -> [xcb_reg(St, al_wrap((16 + X2)))];
-                                false -> case ((Op =:= 164) orelse (Op =:= 214) orelse (Op =:= 253) orelse (Op =:= 254) orelse (Op =:= 255)) of
+                                false -> case ((Op =:= 164) orelse
+                                    (Op =:= 214) orelse
+                                    (Op =:= 253) orelse
+                                    (Op =:= 254) orelse
+                                    (Op =:= 255) orelse
+                                    (Op =:= 265)) of
                                     true -> [xcb_ymm(St, X2)];
                                     false -> case (Op =:= 220) of
                                         true -> [xcb_reg(St, D)];
@@ -3183,7 +3192,8 @@ xcb_simd_three_p(Op) ->
             250,
             251,
             252,
-            257
+            257,
+            264
         ]
     ).
 
@@ -3251,7 +3261,8 @@ xcb_simd_op_p(Op) ->
                             256,
                             258,
                             259,
-                            260
+                            260,
+                            265
                         ]
                     )
             end

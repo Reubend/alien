@@ -992,20 +992,25 @@ export function xaAirM4bTrampMaskFromKept(cliMainP: unknown, rtKept: unknown, uR
       ? (m8 | 2048n)
       : m8
   );
-  if ((al_truthy(xaSbHasP("rt_soft_f64_floor", rtKept)) ||
-    al_truthy(xaSbHasP("rt_soft_f64_ceil", rtKept)) ||
-    al_truthy(xaSbHasP("rt_soft_f64_trunc", rtKept)) ||
-    al_truthy(xaSbHasP("rt_soft_f64_round", rtKept)) ||
-    al_truthy(xaSbHasP("rt_b_f64_floor", rtKept)) ||
-    al_truthy(xaSbHasP("rt_b_f64_ceil", rtKept)) ||
-    al_truthy(xaSbHasP("rt_b_f64_trunc", rtKept)) ||
-    al_truthy(xaAirRtInListP("rt_soft_f64_floor", uRefs)) ||
-    al_truthy(xaAirRtInListP("rt_soft_f64_ceil", uRefs)) ||
-    al_truthy(xaAirRtInListP("rt_soft_f64_trunc", uRefs)) ||
-    al_truthy(xaAirRtInListP("rt_has_sse41", uRefs)))) {
-    return (m9 | 4096n);
+  const m10 = (
+    (al_truthy(xaSbHasP("rt_soft_f64_floor", rtKept)) ||
+      al_truthy(xaSbHasP("rt_soft_f64_ceil", rtKept)) ||
+      al_truthy(xaSbHasP("rt_soft_f64_trunc", rtKept)) ||
+      al_truthy(xaSbHasP("rt_soft_f64_round", rtKept)) ||
+      al_truthy(xaSbHasP("rt_b_f64_floor", rtKept)) ||
+      al_truthy(xaSbHasP("rt_b_f64_ceil", rtKept)) ||
+      al_truthy(xaSbHasP("rt_b_f64_trunc", rtKept)) ||
+      al_truthy(xaAirRtInListP("rt_soft_f64_floor", uRefs)) ||
+      al_truthy(xaAirRtInListP("rt_soft_f64_ceil", uRefs)) ||
+      al_truthy(xaAirRtInListP("rt_soft_f64_trunc", uRefs)) ||
+      al_truthy(xaAirRtInListP("rt_has_sse41", uRefs)))
+      ? (m9 | 4096n)
+      : m9
+  );
+  if (al_truthy(xaAirRtInListP("rt_has_avx512vl_dq", uRefs))) {
+    return (m10 | 8192n);
   } else {
-    return m9;
+    return m10;
   }
 }
 
@@ -2855,7 +2860,7 @@ export function xaAirM4bParFusedChunk(task: unknown): unknown {
     const bclos = (al_truthy(jit0) ? null : reverse(tail(b3)));
     const jitF = (al_truthy(jit0) ? jit0 : xaAirM4bAnyFullRuntimeRefP(bclos));
     const cpos0 = head(csst);
-    const cpad = xaAlign32Pad(cpos0);
+    const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign32Pad(cpos0) : 0n);
     const cpos = al_wrap((cpos0 + cpad));
     const cacc = xaPushNops(cpad, nth(2n, csst));
     const packed = xaParPackCacc(cacc, 0n, null, null);

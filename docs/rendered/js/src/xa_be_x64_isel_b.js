@@ -1061,8 +1061,11 @@ function xaBeX64EmitCpuHas(d0Xloc, args, fr, st) {
   const a0 = (pairp(args) ? head(args) : null);
   const raw = (((!(a0 === null)) && stringp(xaAirVOpArg1(a0))) ? stringDowncase(xaAirVOpArg1(a0)) : "");
   const dg = xaBeX64OpGprId(d0Xloc);
-  if ((al_equal(raw, "avx2-fma") || al_equal(raw, "f16c") || al_equal(raw, "sse41"))) {
-    const label = (al_equal(raw, "f16c") ? "rt_has_f16c" : (al_equal(raw, "sse41") ? "rt_has_sse41" : "rt_has_avx2_fma"));
+  if ((al_equal(raw, "avx2-fma") ||
+    al_equal(raw, "f16c") ||
+    al_equal(raw, "sse41") ||
+    al_equal(raw, "avx512vl-dq"))) {
+    const label = (al_equal(raw, "f16c") ? "rt_has_f16c" : (al_equal(raw, "sse41") ? "rt_has_sse41" : (al_equal(raw, "avx512vl-dq") ? "rt_has_avx512vl_dq" : "rt_has_avx2_fma")));
     if ((dg >= 0n)) {
       return xaBeX64Emit([16n, dg, label], st);
     } else {

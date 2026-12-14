@@ -162,6 +162,9 @@ func alPut(m any, k, v any) any {
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
+// src/xa_be_x64_opts_a.aln -- x86-64 AIR-L Backend Kit: Backend Optimizations Part A (section 8b: liveness rewriter, br-clean, stub/ddb, dead-slot-stores, lcse, loop rotation)
+// Shard of the x86-64 AIR-L backend kit (src/xa_be_x64.aln holds the module overview and shard list);
+// pure Stage-0, xa-be-x64- namespace.
 // Map a known fixed call arity `k` (0..5) to the SysV GPR argument mask plus `r10`, `rsp`, `rbp`, `r12`, `r13`.
 func xaBeX64LvArityUseMask(k any) any {
 	__xar_case_k := k
@@ -387,7 +390,7 @@ func xaBeX64LvStep(ins any, live any, lblToBid any, liveInM any, callArityM any,
 		return (live | alWrap(alShl(1, nth(2, ins))))
 	case 96, 98, 107, 115, 122, 128, 151:
 		return (live | alWrap(alShl(1, alHead(alTail(ins)))))
-	case 82, 83, 85, 86, 87, 88, 89, 90, 94, 99, 100, 101, 102, 105, 108, 109, 110, 112, 113, 116, 117, 118, 119, 123, 124, 125, 129, 130, 131, 133, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262:
+	case 82, 83, 85, 86, 87, 88, 89, 90, 94, 99, 100, 101, 102, 105, 108, 109, 110, 112, 113, 116, 117, 118, 119, 123, 124, 125, 129, 130, 131, 133, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262, 264, 265:
 		return live
 	default:
 		return 131071
@@ -407,7 +410,7 @@ func xaBeX64LvBodyUd(revBody any, u any, k any, callArityM any) any {
 		switch __xar_case_k {
 		case 5, 6:
 			return alCons((u | alWrap(alShl(k, 17))), revBody)
-		case 0, 51, 191, 75, 186, 150, 82, 83, 85, 86, 87, 88, 89, 90, 94, 99, 100, 101, 102, 105, 108, 109, 110, 112, 113, 116, 117, 118, 119, 123, 124, 125, 129, 130, 131, 133, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262:
+		case 0, 51, 191, 75, 186, 150, 82, 83, 85, 86, 87, 88, 89, 90, 94, 99, 100, 101, 102, 105, 108, 109, 110, 112, 113, 116, 117, 118, 119, 123, 124, 125, 129, 130, 131, 133, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262, 264, 265:
 			return xaBeX64LvBodyUd(rem, u, k, callArityM)
 		case 9:
 			tgt := alHead(alTail(ins))
@@ -5979,7 +5982,7 @@ func xaBeX64AvxRetargetY(prepRev any, resY any, dstY any) any {
 		alTruthy(func() any {
 			__xar_case_k := alHead(alHead(prepRev))
 			switch __xar_case_k {
-			case 113, 172, 174, 249, 250, 251, 252, 253, 254, 255:
+			case 113, 172, 174, 249, 250, 251, 252, 253, 254, 255, 264, 265:
 				return true
 			default:
 				return nil
@@ -6092,25 +6095,57 @@ func xaBeX64LfBuild(lh any, lf any, entryLive any, exitLive any, origRev any, cm
 					return nil
 				}
 			}()
-			p64Ok := alAnd(
+			sc32Ok := alAnd(
 				(h64 == nil),
 				func() any {
 					return alAnd(
 						idxOk,
 						func() any {
 							return alAnd(
-								(n2 <= 11),
+								pairp(lane0),
 								func() any {
 									return alAnd(
-										xaBeX64I32Fits((disp + 64)),
+										xaBeX64LfHasMulP(fold),
 										func() any {
 											return alAnd(
-												xaBeX64I32Fits((2 * step)),
+												(xaBeX64LfPrepMulCnt(tdag, 0, nt, 0) <= 2),
 												func() any {
-													return alOr(
-														alEq(kind, alSym("jl-r")),
+													return xaBeX64I32Fits((disp + 24))
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+			sc32 := func() any { if alTruthy(sc32Ok) { return xaBeX64LfBuildSc32(lh, lf, uIdx, exitLive, origRev, cmod) }; return nil }()
+			p64Ok := alAnd(
+				(h64 == nil),
+				func() any {
+					return alAnd(
+						(sc32 == nil),
+						func() any {
+							return alAnd(
+								idxOk,
+								func() any {
+									return alAnd(
+										(n2 <= 11),
+										func() any {
+											return alAnd(
+												xaBeX64I32Fits((disp + 64)),
+												func() any {
+													return alAnd(
+														xaBeX64I32Fits((2 * step)),
 														func() any {
-															return xaBeX64I32Fits((lim + alWrap((2 * step))))
+															return alOr(
+																alEq(kind, alSym("jl-r")),
+																func() any {
+																	return xaBeX64I32Fits((lim + alWrap((2 * step))))
+																},
+															)
 														},
 													)
 												},
@@ -6126,6 +6161,8 @@ func xaBeX64LfBuild(lh any, lf any, entryLive any, exitLive any, origRev any, cm
 			p64 := func() any { if alTruthy(p64Ok) { return xaBeX64LfBuildPipe64(lh, lf, uIdx, pins, n2, tdag, u1, origRev, cmod) }; return nil }()
 			if (!(h64 == nil)) {
 				return h64
+			} else if (!(sc32 == nil)) {
+				return sc32
 			} else if (!(p64 == nil)) {
 				return p64
 			} else {
@@ -6551,7 +6588,7 @@ func xaBeX64StBuild(lh any, st any, entryLive any, exitLive any, origRev any, cm
 					)
 				},
 			)
-			pp := func() any {
+			pp0 := func() any {
 				if alTruthy(pipeOk) {
 					return xaBeX64StBuildPipe(
 						lh,
@@ -6573,6 +6610,27 @@ func xaBeX64StBuild(lh any, st any, entryLive any, exitLive any, origRev any, cm
 					)
 				} else {
 					return nil
+				}
+			}()
+			pp := func() any {
+				if ((!alTruthy(pureP)) && (!(pp0 == nil))) {
+					return xaBeX64StTryAvx512(
+						lh,
+						st,
+						exitLive,
+						pp0,
+						gTmp,
+						uIdx,
+						tdag,
+						invs,
+						rtid,
+						u1,
+						nth(2, i0),
+						nth(3, i0),
+						nth(4, mode),
+					)
+				} else {
+					return pp0
 				}
 			}()
 			if (!(pp == nil)) {

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 156 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3912,15 +3912,63 @@ function xaBeX64PpTryMovStCmp(ins: unknown, r1: unknown, ltM: unknown, noMvRetP:
 }
 
 /**
- * Rules (25), (26), (27), (28), & (29) helper:
+ * Rule (30) helper: same-address 32-bit store-to-load forwarding `(43 b i s [d]); (42|120 dst b i [d])` ->
+ * `(43 b i s [d]); (56 dst s) | (145 32 dst s)` (and constant-offset `(136 b d s); (135|261 dst b d)`),
+ * eliminating 5-cycle Zen 4 STLF stalls (including post-`dup-back-edges` header reloads) with bit-exact 32-bit ext!
+ */
+// local
+function xaBeX64PpTrySt32Fwd(ins: unknown, op: bigint, r1: unknown, ltM: unknown, noMvRetP: unknown): unknown {
+  if ((!pairp(r1))) {
+    return null;
+  } else {
+    const nx = head(r1);
+    const nop = head(nx);
+    if (((op === 43n) &&
+      ((nop === 42n) || (nop === 120n)) &&
+      (nth(2n, nx) === nth(1n, ins)) &&
+      (nth(3n, nx) === nth(2n, ins)) &&
+      al_equal(xaIdxDisp(nx), xaIdxDisp(ins)) &&
+      (!(nth(1n, nx) === 4n)) &&
+      (!(nth(1n, nx) === 5n)))) {
+      const fwd = (
+        ((nop === 42n) ||
+          al_truthy(xaBeX64PpHi32DeadWl(nth(1n, nx), tail(r1), null, new Map(), ltM, noMvRetP, 128n)))
+          ? [56n, nth(1n, nx), nth(3n, ins)]
+          : [145n, 32n, nth(1n, nx), nth(3n, ins)]
+      );
+      return cons([fwd, ins], tail(r1));
+    } else if (((op === 136n) &&
+      ((nop === 135n) || (nop === 261n)) &&
+      (nth(2n, nx) === nth(1n, ins)) &&
+      al_equal(nth(3n, nx), nth(2n, ins)) &&
+      (!(nth(1n, nx) === 4n)) &&
+      (!(nth(1n, nx) === 5n)))) {
+      const fwd = (
+        ((nop === 135n) ||
+          al_truthy(xaBeX64PpHi32DeadWl(nth(1n, nx), tail(r1), null, new Map(), ltM, noMvRetP, 128n)))
+          ? [56n, nth(1n, nx), nth(3n, ins)]
+          : [145n, 32n, nth(1n, nx), nth(3n, ins)]
+      );
+      return cons([fwd, ins], tail(r1));
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Rules (25), (26), (27), (28), (29), & (30) helper:
  *   (25) Fold self-compare dead branch `(22 r r) (5|6 cc L)`.
  *   (26) Invert loop-backedge branch `(5|6 cc L_out) (7|8 L_back)` to favor inner backward loop edge.
  *   (27) Fold `(4 d k1); cmp(10|22|28 a b); (4 t k2); (76 cc d t)` where `{k1,k2}=={0,1}`, `cmp` does not touch `d`,
  *        and `t` & flags are dead after `cmovcc` -> `cmp; (140 cc' d); (141 d)` (`setcc` + `movzx`, freeing `t`!).
+ *   (30) Same-address 32-bit store-to-load forwarding across `(43)->(42|120)` and `(136)->(135|261)`.
  */
 // local
 function xaBeX64PpTryR2526(ins: unknown, op: bigint, r1: unknown, ltM: unknown, lposM: unknown, curI: bigint, noMvRetP: unknown): unknown {
-  if (((op === 1n) && pairp(r1) && (head(head(r1)) === 31n))) {
+  if (((op === 43n) || (op === 136n))) {
+    return xaBeX64PpTrySt32Fwd(ins, op, r1, ltM, noMvRetP);
+  } else if (((op === 1n) && pairp(r1) && (head(head(r1)) === 31n))) {
     return xaBeX64PpTryBtMask(ins, r1, ltM, noMvRetP);
   } else if (((op === 1n) &&
     pairp(r1) &&
@@ -4791,7 +4839,8 @@ function xaBeX64PpR2DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown, l
         (r === 9n) ||
         (r === 10n) ||
         (r === 11n) ||
-        (al_truthy(singleRetP) && ((r === 1n) || (r === 8n))))) {
+        (al_truthy(singleRetP) &&
+          ((r === 1n) || (r === 8n) || (al_eq(singleRetP, sym("sr1")) && (r === 2n)))))) {
         if ((wl === null)) {
           return true;
         } else {
@@ -6040,6 +6089,8 @@ function xaBeX64PpHi32DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown,
       } else {
         return xaBeX64PpHi32DeadWl(r, head(wl), tail(wl), seen, ltM, singleRetP, al_wrap((fuel - 1n)));
       }
+    } else if (((op === 19n) && (!(nth(1n, ins) === r)))) {
+      return xaBeX64PpHi32DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
     } else if (((op === 31n) && (nth(1n, ins) === r) && (nth(2n, ins) >= 0n) && (nth(2n, ins) <= 2147483647n))) {
       if ((wl === null)) {
         return true;
@@ -6061,6 +6112,14 @@ function xaBeX64PpHi32DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown,
         );
       })()))) {
       return xaBeX64PpHi32DeadWl(r, tail(tail(xs)), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
+    } else if ((((op === 32n) || (op === 33n)) &&
+      (nth(1n, ins) === r) &&
+      (nth(2n, ins) >= 0n) &&
+      (nth(2n, ins) <= 2147483647n) &&
+      al_truthy(xaBeX64PpR2FlagsDeadP(tail(xs), 16n)))) {
+      return xaBeX64PpHi32DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
+    } else if (((op === 263n) && (nth(2n, ins) === r) && (!(nth(1n, ins) === r)))) {
+      return xaBeX64PpHi32DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
     } else if ((((op === 43n) && (nth(3n, ins) === r) && (!(nth(1n, ins) === r)) && (!(nth(2n, ins) === r))) ||
       ((op === 136n) && (nth(3n, ins) === r) && (!(nth(1n, ins) === r))))) {
       return xaBeX64PpHi32DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
@@ -6143,7 +6202,8 @@ function xaBeX64PpHi32DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown,
         (r === 9n) ||
         (r === 10n) ||
         (r === 11n) ||
-        (al_truthy(singleRetP) && ((r === 1n) || (r === 8n))))) {
+        (al_truthy(singleRetP) &&
+          ((r === 1n) || (r === 8n) || (al_eq(singleRetP, sym("sr1")) && (r === 2n)))))) {
         if ((wl === null)) {
           return true;
         } else {

@@ -3504,7 +3504,12 @@ export function xaBeX64LowerBlksLoop(ord: unknown, airFn: unknown, ctx: unknown,
         )
     );
     const stAl = (
-      al_truthy(lhAlignP)
+      (al_truthy(lhAlignP) &&
+        (al_truthy(xaCmodO2P(nth(2n, st))) ||
+          al_truthy((() => {
+            const nm = al_str(xaAirFnName(airFn));
+            return ((al_len(nm) >= 3n) ? stringEqAt(nm, 0n, "rt_") : null);
+          })())))
         ? xaBeX64Emit([(al_truthy(xaAirVHasAttrP(battrs, "lv-bce-fh")) ? 191n : 51n)], st)
         : st
     );
@@ -3815,8 +3820,8 @@ export function xaBeX64ChkOneInst(ins: unknown, idx: unknown, errs: unknown): un
     const op = head(ins);
     if ((!numberp(op))) {
       return cons(("non-integer opcode at #" + al_str(idx)), errs);
-    } else if (((op < 0n) || (op > 263n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
-      return cons(("opcode out of range 0..263 at #" + al_str(idx)), errs);
+    } else if (((op < 0n) || (op > 265n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
+      return cons(("opcode out of range 0..265 at #" + al_str(idx)), errs);
     } else if ((op === 191n)) {
       if (((tail(ins) === null) ||
         ((tail(tail(ins)) === null) &&
@@ -4423,6 +4428,8 @@ export function xaBeX64ChkOneInstExt(ins: unknown, op: unknown, idx: unknown, er
     case 258n:
     case 259n:
     case 260n:
+    case 264n:
+    case 265n:
     {
       if (al_truthy(xaBeX64ChkAvx2IntOk(op, ins))) {
         return errs;

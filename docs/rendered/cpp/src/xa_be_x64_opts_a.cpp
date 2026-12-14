@@ -482,6 +482,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_x64_avx_emit_aff_ops(auto tmp, auto op, auto rs, auto acc);
 [[nodiscard]] AlVal xa_be_x64_avx_emit_guard_k(auto kind, auto cnt, auto vstep, auto lim, auto tmp, auto skip_lbl, auto acc);
 
+/// src/xa_be_x64_opts_a.aln -- x86-64 AIR-L Backend Kit: Backend Optimizations Part A (section 8b: liveness rewriter, br-clean, stub/ddb, dead-slot-stores, lcse, loop rotation)
+/// Shard of the x86-64 AIR-L backend kit (src/xa_be_x64.aln holds the module overview and shard list);
+/// pure Stage-0, xa-be-x64- namespace.
 /// Map a known fixed call arity `k` (0..5) to the SysV GPR argument mask plus `r10`, `rsp`, `rbp`, `r12`, `r13`.
 [[nodiscard]] AlVal xa_be_x64_lv_arity_use_mask(auto k) {
   const auto xar_case_k = k;
@@ -992,6 +995,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{225}:
       case int64_t{226}:
       case int64_t{262}:
+      case int64_t{264}:
+      case int64_t{265}:
       {
         return live;
       }
@@ -1113,6 +1118,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         case int64_t{225}:
         case int64_t{226}:
         case int64_t{262}:
+        case int64_t{264}:
+        case int64_t{265}:
         {
           return xa_be_x64_lv_body_ud(rem, u, k, call_arity_m);
         }
@@ -8977,6 +8984,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           case int64_t{253}:
           case int64_t{254}:
           case int64_t{255}:
+          case int64_t{264}:
+          case int64_t{265}:
           {
             return true;
           }
@@ -9127,25 +9136,57 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return nullptr;
         }
       }();
-      const auto p64_ok = al_and(
+      const auto sc32_ok = al_and(
         al_is_null(h64),
         [&]() -> AlVal {
           return al_and(
             idx_ok,
             [&]() -> AlVal {
               return al_and(
-                (n2 <= int64_t{11}),
+                al_is_pair(lane0),
                 [&]() -> AlVal {
                   return al_and(
-                    xa_be_x64_i32_fits((disp + int64_t{64})),
+                    xa_be_x64_lf_has_mul_p(fold),
                     [&]() -> AlVal {
                       return al_and(
-                        xa_be_x64_i32_fits((int64_t{2} * step)),
+                        (xa_be_x64_lf_prep_mul_cnt(tdag, int64_t{0}, nt, int64_t{0}) <= int64_t{2}),
                         [&]() -> AlVal {
-                          return al_or(
-                            al_eq(kind, al_sym("jl-r")),
+                          return xa_be_x64_i32_fits((disp + int64_t{24}));
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+      const auto sc32 = al_if(al_truthy(sc32_ok), [&]() { return xa_be_x64_lf_build_sc32(lh, lf, u_idx, exit_live, orig_rev, cmod); }, [&]() { return nullptr; });
+      const auto p64_ok = al_and(
+        al_is_null(h64),
+        [&]() -> AlVal {
+          return al_and(
+            al_is_null(sc32),
+            [&]() -> AlVal {
+              return al_and(
+                idx_ok,
+                [&]() -> AlVal {
+                  return al_and(
+                    (n2 <= int64_t{11}),
+                    [&]() -> AlVal {
+                      return al_and(
+                        xa_be_x64_i32_fits((disp + int64_t{64})),
+                        [&]() -> AlVal {
+                          return al_and(
+                            xa_be_x64_i32_fits((int64_t{2} * step)),
                             [&]() -> AlVal {
-                              return xa_be_x64_i32_fits((lim + al_fx_mul(int64_t{2}, step)));
+                              return al_or(
+                                al_eq(kind, al_sym("jl-r")),
+                                [&]() -> AlVal {
+                                  return xa_be_x64_i32_fits((lim + al_fx_mul(int64_t{2}, step)));
+                                }
+                              );
                             }
                           );
                         }
@@ -9161,6 +9202,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto p64 = al_if(al_truthy(p64_ok), [&]() { return xa_be_x64_lf_build_pipe64(lh, lf, u_idx, pins, n2, tdag, u1, orig_rev, cmod); }, [&]() { return nullptr; });
       if (!al_is_null(h64)) {
         return h64;
+      } else if (!al_is_null(sc32)) {
+        return sc32;
       } else if (!al_is_null(p64)) {
         return p64;
       } else {
@@ -9726,7 +9769,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           );
         }
       );
-      const auto pp = [&]() -> AlVal {
+      const auto pp0 = [&]() -> AlVal {
         if (al_truthy(pipe_ok)) {
           return xa_be_x64_st_build_pipe(
             lh,
@@ -9748,6 +9791,27 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           );
         } else {
           return nullptr;
+        }
+      }();
+      const auto pp = [&]() -> AlVal {
+        if ((!al_truthy(pure_p)) && (!al_is_null(pp0))) {
+          return xa_be_x64_st_try_avx512(
+            lh,
+            st,
+            exit_live,
+            pp0,
+            g_tmp,
+            u_idx,
+            tdag,
+            invs,
+            rtid,
+            u1,
+            al_nth(int64_t{2}, i0),
+            al_nth(int64_t{3}, i0),
+            al_nth(int64_t{4}, mode)
+          );
+        } else {
+          return pp0;
         }
       }();
       if (!al_is_null(pp)) {

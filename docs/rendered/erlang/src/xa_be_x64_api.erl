@@ -2630,17 +2630,25 @@ end, al_nth(1, ColdFirst), true);
         false ->
             NoEhDbg = ((DbgM =:= nil orelse DbgM =:= []) andalso
                 (not al_truthy(xa_be_x64_fn_has_handler_p(Blks, 0, xa_air_v_nblks(Blks))))),
+            Rets = xa_air_fn_rets(AirLFn),
+            Sr0 = case (not al_truthy(MvRetP)) of
+                true ->
+                    case (xa_list_len(Rets) =< 1) of
+                        true ->
+                            xa_air_v_has_attr_p(xa_air_fn_attrs(AirLFn), "sv-nomv");
+                        false -> nil
+                    end;
+                false -> nil
+            end,
+            Sr = case (al_truthy(Sr0) andalso
+                ((Rets =:= nil orelse Rets =:= []) orelse
+                    ((not (al_str(al_car(Rets)) =:= "i128")) andalso (not (al_str(al_car(Rets)) =:= "u128"))))) of
+                true -> sr1;
+                false -> Sr0
+            end,
             xa_be_x64_pp_r2_pass_ex4(
                 IrClean0,
-                case (not al_truthy(MvRetP)) of
-                    true ->
-                        case (xa_list_len(xa_air_fn_rets(AirLFn)) =< 1) of
-                            true ->
-                                xa_air_v_has_attr_p(xa_air_fn_attrs(AirLFn), "sv-nomv");
-                            false -> nil
-                        end;
-                    false -> nil
-                end,
+                Sr,
                 case (not al_truthy(HasSw)) of true -> NoEhDbg; false -> nil end,
                 NoEhDbg
             )

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5138,14 +5138,64 @@ func xaBeX64PpTryMovStCmp(ins any, r1 any, ltM any, noMvRetP any) any {
 	}
 }
 
-// Rules (25), (26), (27), (28), & (29) helper:
+// Rule (30) helper: same-address 32-bit store-to-load forwarding `(43 b i s [d]); (42|120 dst b i [d])` ->
+// `(43 b i s [d]); (56 dst s) | (145 32 dst s)` (and constant-offset `(136 b d s); (135|261 dst b d)`),
+// eliminating 5-cycle Zen 4 STLF stalls (including post-`dup-back-edges` header reloads) with bit-exact 32-bit ext!
+// local
+func xaBeX64PpTrySt32Fwd(ins any, op int64, r1 any, ltM any, noMvRetP any) any {
+	if (!pairp(r1)) {
+		return nil
+	} else {
+		nx := alHead(r1)
+		nop := alHead(nx)
+		if ((op == 43) &&
+			((nop == 42) || (nop == 120)) &&
+			(nth(2, nx) == nth(1, ins)) &&
+			(nth(3, nx) == nth(2, ins)) &&
+			alEqual(xaIdxDisp(nx), xaIdxDisp(ins)) &&
+			(!(nth(1, nx) == 4)) &&
+			(!(nth(1, nx) == 5))) {
+			fwd := func() any {
+				if ((nop == 42) ||
+					alTruthy(xaBeX64PpHi32DeadWl(nth(1, nx), alTail(r1), nil, map[any]any{}, ltM, noMvRetP, 128))) {
+					return []any{56, nth(1, nx), nth(3, ins)}
+				} else {
+					return []any{145, 32, nth(1, nx), nth(3, ins)}
+				}
+			}()
+			return alCons([]any{fwd, ins}, alTail(r1))
+		} else if ((op == 136) &&
+			((nop == 135) || (nop == 261)) &&
+			(nth(2, nx) == nth(1, ins)) &&
+			alEqual(nth(3, nx), nth(2, ins)) &&
+			(!(nth(1, nx) == 4)) &&
+			(!(nth(1, nx) == 5))) {
+			fwd := func() any {
+				if ((nop == 135) ||
+					alTruthy(xaBeX64PpHi32DeadWl(nth(1, nx), alTail(r1), nil, map[any]any{}, ltM, noMvRetP, 128))) {
+					return []any{56, nth(1, nx), nth(3, ins)}
+				} else {
+					return []any{145, 32, nth(1, nx), nth(3, ins)}
+				}
+			}()
+			return alCons([]any{fwd, ins}, alTail(r1))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Rules (25), (26), (27), (28), (29), & (30) helper:
 //   (25) Fold self-compare dead branch `(22 r r) (5|6 cc L)`.
 //   (26) Invert loop-backedge branch `(5|6 cc L_out) (7|8 L_back)` to favor inner backward loop edge.
 //   (27) Fold `(4 d k1); cmp(10|22|28 a b); (4 t k2); (76 cc d t)` where `{k1,k2}=={0,1}`, `cmp` does not touch `d`,
 //        and `t` & flags are dead after `cmovcc` -> `cmp; (140 cc' d); (141 d)` (`setcc` + `movzx`, freeing `t`!).
+//   (30) Same-address 32-bit store-to-load forwarding across `(43)->(42|120)` and `(136)->(135|261)`.
 // local
 func xaBeX64PpTryR2526(ins any, op int64, r1 any, ltM any, lposM any, curI int64, noMvRetP any) any {
-	if ((op == 1) && pairp(r1) && (alHead(alHead(r1)) == 31)) {
+	if ((op == 43) || (op == 136)) {
+		return xaBeX64PpTrySt32Fwd(ins, op, r1, ltM, noMvRetP)
+	} else if ((op == 1) && pairp(r1) && (alHead(alHead(r1)) == 31)) {
 		return xaBeX64PpTryBtMask(ins, r1, ltM, noMvRetP)
 	} else if ((op == 1) &&
 		pairp(r1) &&
@@ -5915,7 +5965,7 @@ func xaBeX64PpR2DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP an
 				(r == 9) ||
 				(r == 10) ||
 				(r == 11) ||
-				(alTruthy(singleRetP) && ((r == 1) || (r == 8)))) {
+				(alTruthy(singleRetP) && ((r == 1) || (r == 8) || (alEq(singleRetP, alSym("sr1")) && (r == 2))))) {
 				if (wl == nil) {
 					return true
 				} else {
@@ -7205,6 +7255,8 @@ func xaBeX64PpHi32DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP 
 			} else {
 				return xaBeX64PpHi32DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, alWrap((fuel - 1)))
 			}
+		} else if ((op == 19) && (!(nth(1, ins) == r))) {
+			return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
 		} else if ((op == 31) && (nth(1, ins) == r) && (nth(2, ins) >= 0) && (nth(2, ins) <= 2147483647)) {
 			if (wl == nil) {
 				return true
@@ -7223,6 +7275,14 @@ func xaBeX64PpHi32DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP 
 					(nth(2, nx) <= 2147483647))
 			}())) {
 			return xaBeX64PpHi32DeadWl(r, alTail(alTail(xs)), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
+		} else if (((op == 32) || (op == 33)) &&
+			(nth(1, ins) == r) &&
+			(nth(2, ins) >= 0) &&
+			(nth(2, ins) <= 2147483647) &&
+			alTruthy(xaBeX64PpR2FlagsDeadP(alTail(xs), 16))) {
+			return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
+		} else if ((op == 263) && (nth(2, ins) == r) && (!(nth(1, ins) == r))) {
+			return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
 		} else if (((op == 43) && (nth(3, ins) == r) && (!(nth(1, ins) == r)) && (!(nth(2, ins) == r))) ||
 			((op == 136) && (nth(3, ins) == r) && (!(nth(1, ins) == r)))) {
 			return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
@@ -7330,7 +7390,7 @@ func xaBeX64PpHi32DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP 
 				(r == 9) ||
 				(r == 10) ||
 				(r == 11) ||
-				(alTruthy(singleRetP) && ((r == 1) || (r == 8)))) {
+				(alTruthy(singleRetP) && ((r == 1) || (r == 8) || (alEq(singleRetP, alSym("sr1")) && (r == 2))))) {
 				if (wl == nil) {
 					return true
 				} else {

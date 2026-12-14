@@ -251,13 +251,17 @@ xav_amir_rrip_raw_lbl_p(Lbl, CodeLbls) ->
                                     case (Lbl =:= "rt_has_sse41") of
                                         AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                         _ ->
-                                            case (Lbl =:= "rt_has_fsgsbase") of
+                                            case (Lbl =:= "rt_has_avx512vl_dq") of
                                                 AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                                 _ ->
-                                                    case (Lbl =:= "rt_hash_seed") of
+                                                    case (Lbl =:= "rt_has_fsgsbase") of
                                                         AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
                                                         _ ->
-                                                            xav_str_starts_with_p(Lbl, "xpc_")
+                                                            case (Lbl =:= "rt_hash_seed") of
+                                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                                _ ->
+                                                                    xav_str_starts_with_p(Lbl, "xpc_")
+                                                            end
                                                     end
                                             end
                                     end
@@ -890,12 +894,12 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
             Alen = xav_list_len(Ins),
             case ((not is_number(Op)) orelse
                 (Op < 0) orelse
-                (Op > 263) orelse
+                (Op > 265) orelse
                 (Op =:= 146) orelse
                 (Op =:= 147) orelse
                 (Op =:= 149) orelse
                 (Op =:= 182)) of
-                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": MIR opcode out of range 0..263: " ++ al_str(Op));
+                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": MIR opcode out of range 0..265: " ++ al_str(Op));
                 false ->
                     case Op of
                         AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 9; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 17; AlCase_1 =:= 47; AlCase_1 =:= 180 -> xav_amir_check_inst_labels(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, StrictP, Op, Alen);
@@ -927,7 +931,7 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
                         end;
                         AlCase_4 when AlCase_4 =:= 215; AlCase_4 =:= 216; AlCase_4 =:= 225; AlCase_4 =:= 226 -> xav_check_fpx_inst(Ins, FnName, Idx, Op, Alen);
                         AlCase_5 when AlCase_5 =:= 217; AlCase_5 =:= 218; AlCase_5 =:= 219; AlCase_5 =:= 220; AlCase_5 =:= 221; AlCase_5 =:= 222; AlCase_5 =:= 223; AlCase_5 =:= 224 -> xav_check_fpx_inst(Ins, FnName, Idx, Op, Alen);
-                        AlCase_6 when AlCase_6 =:= 172; AlCase_6 =:= 174; AlCase_6 =:= 175; AlCase_6 =:= 176; AlCase_6 =:= 212; AlCase_6 =:= 213; AlCase_6 =:= 249; AlCase_6 =:= 250; AlCase_6 =:= 251; AlCase_6 =:= 252 -> case ((Alen =:= 4) andalso
+                        AlCase_6 when AlCase_6 =:= 172; AlCase_6 =:= 174; AlCase_6 =:= 175; AlCase_6 =:= 176; AlCase_6 =:= 212; AlCase_6 =:= 213; AlCase_6 =:= 249; AlCase_6 =:= 250; AlCase_6 =:= 251; AlCase_6 =:= 252; AlCase_6 =:= 264 -> case ((Alen =:= 4) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i3(Ins)))) of
@@ -1062,7 +1066,7 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
                             true -> nil;
                             false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid SSE/SHA-NI reg-reg operand in op " ++ al_str(Op))
                         end;
-                        AlCase_13 when AlCase_13 =:= 155; AlCase_13 =:= 157; AlCase_13 =:= 239; AlCase_13 =:= 253; AlCase_13 =:= 254; AlCase_13 =:= 255; AlCase_13 =:= 262 -> case ((Alen =:= 4) andalso
+                        AlCase_13 when AlCase_13 =:= 155; AlCase_13 =:= 157; AlCase_13 =:= 239; AlCase_13 =:= 253; AlCase_13 =:= 254; AlCase_13 =:= 255; AlCase_13 =:= 262; AlCase_13 =:= 265 -> case ((Alen =:= 4) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
                             al_truthy(xav_reg_ok_p(xav_i2(Ins))) andalso
                             al_truthy(fixnump(xav_i3(Ins))) andalso
@@ -1317,7 +1321,7 @@ xav_amir_check_bounds_loop(Insts, Idx, FnName, LocalLbls, FnEntries, CodeLbls, S
             end
     end.
 
-%% True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
+%% True when `insts` contains any FMA3/F16C/SSE4.1/AVX-512VL+DQ opcode (`215`, `216`, `225`, `226`, `262`, `264`, `265`) requiring CPU feature guard proof.
 % local
 % -spec xav_amir_has_fpx_op_p(list()) -> boolean().
 xav_amir_has_fpx_op_p(Insts) ->
@@ -1325,25 +1329,31 @@ xav_amir_has_fpx_op_p(Insts) ->
         true -> nil;
         false -> case al_truthy(begin
             Op = al_car(al_car(Insts)),
-            ((Op =:= 215) orelse (Op =:= 216) orelse (Op =:= 225) orelse (Op =:= 226) orelse (Op =:= 262))
+            ((Op =:= 215) orelse
+                (Op =:= 216) orelse
+                (Op =:= 225) orelse
+                (Op =:= 226) orelse
+                (Op =:= 262) orelse
+                (Op =:= 264) orelse
+                (Op =:= 265))
         end) of
             true -> true;
             false -> xav_amir_has_fpx_op_p(al_cdr(Insts))
         end
     end.
 
-%% Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
+%% Read GPR `r`'s 3-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`, `4` `rt_has_avx512vl_dq`) from packed mask `rm`.
 % local
 % -spec xav_fpx_rm_get(integer(), integer()) -> integer().
 xav_fpx_rm_get(Rm, R) ->
-    ((Rm bsr (al_wrap((R bsl 1)) band 63)) band 3).
+    ((Rm bsr (al_wrap((R * 3)) band 63)) band 7).
 
-%% Set GPR `r`'s 2-bit feature-flag tag in packed mask `rm` to `v` (`0..2`).
+%% Set GPR `r`'s 3-bit feature-flag tag in packed mask `rm` to `v` (`0..4`).
 % local
 % -spec xav_fpx_rm_set(integer(), integer(), integer()) -> integer().
 xav_fpx_rm_set(Rm, R, V) ->
-    Sh = al_wrap((R bsl 1)),
-    ((Rm band (al_wrap((3 bsl (Sh band 63))) bxor 4294967295)) bor al_wrap((V bsl (Sh band 63)))).
+    Sh = al_wrap((R * 3)),
+    ((Rm band (al_wrap((7 bsl (Sh band 63))) bxor 281474976710655)) bor al_wrap((V bsl (Sh band 63)))).
 
 %% Clear every GPR in `wmask` from packed 32-bit feature-flag register map `rm`.
 % local
@@ -1430,7 +1440,7 @@ xav_fpx_keep_flags_p(Op) ->
 % -spec xav_fpx_keep_sm_p(integer()) -> boolean().
 xav_fpx_keep_sm_p(Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 76; AlCase_1 =:= 79; AlCase_1 =:= 80; AlCase_1 =:= 82; AlCase_1 =:= 83; AlCase_1 =:= 85; AlCase_1 =:= 86; AlCase_1 =:= 87; AlCase_1 =:= 88; AlCase_1 =:= 89; AlCase_1 =:= 90; AlCase_1 =:= 91; AlCase_1 =:= 92; AlCase_1 =:= 93; AlCase_1 =:= 94; AlCase_1 =:= 95; AlCase_1 =:= 97; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 163; AlCase_1 =:= 215; AlCase_1 =:= 216; AlCase_1 =:= 217; AlCase_1 =:= 218; AlCase_1 =:= 219; AlCase_1 =:= 220; AlCase_1 =:= 221; AlCase_1 =:= 222; AlCase_1 =:= 223; AlCase_1 =:= 224; AlCase_1 =:= 225; AlCase_1 =:= 226; AlCase_1 =:= 262; AlCase_1 =:= 263 -> true;
+        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 76; AlCase_1 =:= 79; AlCase_1 =:= 80; AlCase_1 =:= 82; AlCase_1 =:= 83; AlCase_1 =:= 85; AlCase_1 =:= 86; AlCase_1 =:= 87; AlCase_1 =:= 88; AlCase_1 =:= 89; AlCase_1 =:= 90; AlCase_1 =:= 91; AlCase_1 =:= 92; AlCase_1 =:= 93; AlCase_1 =:= 94; AlCase_1 =:= 95; AlCase_1 =:= 97; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 163; AlCase_1 =:= 215; AlCase_1 =:= 216; AlCase_1 =:= 217; AlCase_1 =:= 218; AlCase_1 =:= 219; AlCase_1 =:= 220; AlCase_1 =:= 221; AlCase_1 =:= 222; AlCase_1 =:= 223; AlCase_1 =:= 224; AlCase_1 =:= 225; AlCase_1 =:= 226; AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 253; AlCase_1 =:= 254; AlCase_1 =:= 255; AlCase_1 =:= 256; AlCase_1 =:= 257; AlCase_1 =:= 258; AlCase_1 =:= 259; AlCase_1 =:= 260; AlCase_1 =:= 262; AlCase_1 =:= 263; AlCase_1 =:= 264; AlCase_1 =:= 265 -> true;
         _ -> nil
     end.
 
@@ -1453,7 +1463,10 @@ xav_amir_fpx_step(St, Ins) ->
                 true -> 2;
                 false -> case (Lbl =:= "rt_has_sse41") of
                     true -> 3;
-                    false -> 0
+                    false -> case (Lbl =:= "rt_has_avx512vl_dq") of
+                        true -> 4;
+                        false -> 0
+                    end
                 end
             end
         end,
@@ -1714,7 +1727,7 @@ xav_amir_fpx_wl(Wl, Iv, N, L2i, JtIdxs, States) ->
             end
     end.
 
-%% Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
+%% Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), `262` (SSE4.1), and `264/265` (AVX-512VL+DQ) instruction is dominated by its flag guard.
 % local
 % -spec xav_amir_fpx_check_sites(list(), list(), integer(), integer(), string()) -> string() | nil.
 xav_amir_fpx_check_sites(Iv, States, I, N, FnName) ->
@@ -1728,7 +1741,10 @@ xav_amir_fpx_check_sites(Iv, States, I, N, FnName) ->
                     true -> 2;
                     false -> case (Op =:= 262) of
                         true -> 4;
-                        false -> 0
+                        false -> case ((Op =:= 264) orelse (Op =:= 265)) of
+                            true -> 8;
+                            false -> 0
+                        end
                     end
                 end
             end,
@@ -1747,7 +1763,10 @@ xav_amir_fpx_check_sites(Iv, States, I, N, FnName) ->
     true -> "rt_has_avx2_fma";
     false -> case (Need =:= 2) of
         true -> "rt_has_f16c";
-        false -> "rt_has_sse41"
+        false -> case (Need =:= 4) of
+            true -> "rt_has_sse41";
+            false -> "rt_has_avx512vl_dq"
+        end
     end
 end ++ " guard or byte-grounded CPU feature evidence")
                     end
@@ -2580,7 +2599,7 @@ xav_amir_nhr_scan_insts(Insts, Idx, BlkStart, Imap, L2b, StrictNoalloc, AllowR12
             end,
             case ((not is_number(Op)) orelse
                 (Op < 0) orelse
-                (Op > 263) orelse
+                (Op > 265) orelse
                 (Op =:= 146) orelse
                 (Op =:= 147) orelse
                 (Op =:= 149) orelse

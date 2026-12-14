@@ -349,7 +349,59 @@ template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
             sexp(al_sym("=="), al_sym("no_avx"), int64_t{0}),
             sexp(al_sym("=="), al_sym("no_fma"), int64_t{0})
           ),
-          sexp(al_sym("call-void"), "rt_x64_detect_avx2_fma")
+          sexp(
+            al_sym("progn"),
+            sexp(al_sym("call-void"), "rt_x64_detect_avx2_fma"),
+            sexp(
+              al_sym("let"),
+              sexp(
+                sexp(
+                  al_sym("n_512"),
+                  al_sym("i64"),
+                  sexp(
+                    al_sym("zext"),
+                    al_sym("i64"),
+                    sexp(
+                      al_sym("trunc"),
+                      al_sym("i32"),
+                      sexp(
+                        al_sym("call-ext-raw"),
+                        "GetEnvironmentVariableA",
+                        int64_t{0},
+                        sexp(
+                          al_sym("+"),
+                          sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_pal_no_avx512")),
+                          int64_t{14}
+                        ),
+                        sexp(al_sym("ptr->i64"), al_sym("buf")),
+                        int64_t{4}
+                      )
+                    )
+                  )
+                )
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(
+                  al_sym("not"),
+                  sexp(
+                    al_sym("and"),
+                    sexp(al_sym("=="), al_sym("n_512"), int64_t{1}),
+                    sexp(
+                      al_sym("=="),
+                      sexp(
+                        al_sym("zext"),
+                        al_sym("i64"),
+                        sexp(al_sym("load"), al_sym("i8"), al_sym("buf"), int64_t{0})
+                      ),
+                      int64_t{49}
+                    )
+                  )
+                ),
+                sexp(al_sym("call-void"), "rt_x64_detect_avx512vl_dq")
+              )
+            )
+          )
         ),
         sexp(
           al_sym("let"),

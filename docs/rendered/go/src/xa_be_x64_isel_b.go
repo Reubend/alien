@@ -1207,12 +1207,17 @@ func xaBeX64EmitCpuHas(d0Xloc any, args any, fr any, st any) any {
 	a0 := func() any { if pairp(args) { return alHead(args) }; return nil }()
 	raw := func() any { if ((!(a0 == nil)) && stringp(xaAirVOpArg1(a0))) { return stringDowncase(xaAirVOpArg1(a0)) }; return "" }()
 	dg := xaBeX64OpGprId(d0Xloc)
-	if (alEqual(raw, "avx2-fma") || alEqual(raw, "f16c") || alEqual(raw, "sse41")) {
+	if (alEqual(raw, "avx2-fma") ||
+		alEqual(raw, "f16c") ||
+		alEqual(raw, "sse41") ||
+		alEqual(raw, "avx512vl-dq")) {
 		label := func() any {
 			if alEqual(raw, "f16c") {
 				return "rt_has_f16c"
 			} else if alEqual(raw, "sse41") {
 				return "rt_has_sse41"
+			} else if alEqual(raw, "avx512vl-dq") {
+				return "rt_has_avx512vl_dq"
 			} else {
 				return "rt_has_avx2_fma"
 			}

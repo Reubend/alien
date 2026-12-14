@@ -178,10 +178,7 @@ xa_air_m4b_tramp_start_prefix_ir_b_opts(DdP, Sse41P, Acc) ->
         call("rt_intern_buf"),
         mov_ripr("rt_val_t", 0)
     ),
-    A0b = case al_truthy(Sse41P) of
-        true -> xa_asm(A0, call("m4b_detect_sse41"));
-        false -> A0
-    end,
+    A0b = xa_rt_detect_calls_onto(Sse41P, A0),
     A1 = case al_truthy(DdP) of
         true -> xa_asm(A0b, call("m4b_parse_cli_dashdash"));
         false -> A0b
@@ -279,12 +276,7 @@ xa_air_m4b_tramp_start_exit_ir(Acc) ->
 %% Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
 xa_air_m4b_tramp_cli_helpers_ir_opts(DdP, Sse41P, Acc) ->
     A0 = xa_air_m4b_tramp_cli_helpers_ir_a(Acc),
-    A = xa_air_m4b_tramp_cli_helpers_ir_b(
-        case al_truthy(Sse41P) of
-            true -> xa_rt_detect_sse41_onto(A0);
-            false -> A0
-        end
-    ),
+    A = xa_air_m4b_tramp_cli_helpers_ir_b(xa_rt_detect_defs_onto(Sse41P, A0)),
     case al_truthy(DdP) of
         true -> xa_air_m4b_tramp_cli_helpers_ir_c(A);
         false -> A
@@ -2547,7 +2539,13 @@ xa_air_m4b_trampoline_ir_mask(Mask) ->
     CrcP = (not ((Mask band 512) =:= 0)),
     CatchP = (not ((Mask band 1024) =:= 0)),
     WrP = (not ((Mask band 2048) =:= 0)),
-    Sse41P = (not ((Mask band 4096) =:= 0)),
+    Sse41P = (case (not ((Mask band 4096) =:= 0)) of
+    true -> 1;
+    false -> 0
+end bor case (not ((Mask band 8192) =:= 0)) of
+    true -> 2;
+    false -> 0
+end),
     A0 = xa_air_m4b_tramp_start_prefix_ir_opts(DdP, Sse41P, nil),
     A1 = xa_asm(
         A0,

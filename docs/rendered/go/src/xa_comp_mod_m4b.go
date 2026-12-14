@@ -1240,20 +1240,27 @@ func xaAirM4bTrampMaskFromKept(cliMainP any, rtKept any, uRefs any, bcloRefs0 an
 			return m8
 		}
 	}()
-	if (alTruthy(xaSbHasP("rt_soft_f64_floor", rtKept)) ||
-		alTruthy(xaSbHasP("rt_soft_f64_ceil", rtKept)) ||
-		alTruthy(xaSbHasP("rt_soft_f64_trunc", rtKept)) ||
-		alTruthy(xaSbHasP("rt_soft_f64_round", rtKept)) ||
-		alTruthy(xaSbHasP("rt_b_f64_floor", rtKept)) ||
-		alTruthy(xaSbHasP("rt_b_f64_ceil", rtKept)) ||
-		alTruthy(xaSbHasP("rt_b_f64_trunc", rtKept)) ||
-		alTruthy(xaAirRtInListP("rt_soft_f64_floor", uRefs)) ||
-		alTruthy(xaAirRtInListP("rt_soft_f64_ceil", uRefs)) ||
-		alTruthy(xaAirRtInListP("rt_soft_f64_trunc", uRefs)) ||
-		alTruthy(xaAirRtInListP("rt_has_sse41", uRefs))) {
-		return (m9 | 4096)
+	m10 := func() any {
+		if (alTruthy(xaSbHasP("rt_soft_f64_floor", rtKept)) ||
+			alTruthy(xaSbHasP("rt_soft_f64_ceil", rtKept)) ||
+			alTruthy(xaSbHasP("rt_soft_f64_trunc", rtKept)) ||
+			alTruthy(xaSbHasP("rt_soft_f64_round", rtKept)) ||
+			alTruthy(xaSbHasP("rt_b_f64_floor", rtKept)) ||
+			alTruthy(xaSbHasP("rt_b_f64_ceil", rtKept)) ||
+			alTruthy(xaSbHasP("rt_b_f64_trunc", rtKept)) ||
+			alTruthy(xaAirRtInListP("rt_soft_f64_floor", uRefs)) ||
+			alTruthy(xaAirRtInListP("rt_soft_f64_ceil", uRefs)) ||
+			alTruthy(xaAirRtInListP("rt_soft_f64_trunc", uRefs)) ||
+			alTruthy(xaAirRtInListP("rt_has_sse41", uRefs))) {
+			return (m9 | 4096)
+		} else {
+			return m9
+		}
+	}()
+	if alTruthy(xaAirRtInListP("rt_has_avx512vl_dq", uRefs)) {
+		return (m10 | 8192)
 	} else {
-		return m9
+		return m10
 	}
 }
 
@@ -3453,7 +3460,7 @@ func xaAirM4bParFusedChunk(task any) any {
 		bclos := func() any { if alTruthy(jit0) { return nil }; return reverse(alTail(b3)) }()
 		jitF := alOr(jit0, func() any { return xaAirM4bAnyFullRuntimeRefP(bclos) })
 		cpos0 := alHead(csst)
-		cpad := xaAlign32Pad(cpos0)
+		cpad := func() any { if alTruthy(xaCmodO2P(mf)) { return xaAlign32Pad(cpos0) }; return 0 }()
 		cpos := alWrap((cpos0 + cpad))
 		cacc := xaPushNops(cpad, nth(2, csst))
 		packed := xaParPackCacc(cacc, 0, nil, nil)

@@ -1064,7 +1064,7 @@ xa_air_m4b_tramp_mask_from_kept(CliMainP, RtKept, URefs, BcloRefs0) ->
         true -> (M8 bor 2048);
         false -> M8
     end,
-    case (al_truthy(xa_sb_has_p("rt_soft_f64_floor", RtKept)) orelse
+    M10 = case (al_truthy(xa_sb_has_p("rt_soft_f64_floor", RtKept)) orelse
         al_truthy(xa_sb_has_p("rt_soft_f64_ceil", RtKept)) orelse
         al_truthy(xa_sb_has_p("rt_soft_f64_trunc", RtKept)) orelse
         al_truthy(xa_sb_has_p("rt_soft_f64_round", RtKept)) orelse
@@ -1077,6 +1077,10 @@ xa_air_m4b_tramp_mask_from_kept(CliMainP, RtKept, URefs, BcloRefs0) ->
         al_truthy(xa_air_rt_in_list_p("rt_has_sse41", URefs))) of
         true -> (M9 bor 4096);
         false -> M9
+    end,
+    case al_truthy(xa_air_rt_in_list_p("rt_has_avx512vl_dq", URefs)) of
+        true -> (M10 bor 8192);
+        false -> M10
     end.
 
 %% Prove the startup lookup for export name `nm` succeeds using the exact export rules of `xa-build-user-data`.
@@ -3486,7 +3490,10 @@ xa_air_m4b_par_fused_chunk(Task) ->
                     xa_air_m4b_any_full_runtime_ref_p(Bclos)
             end,
             Cpos0 = al_car(Csst),
-            Cpad = xa_align32_pad(Cpos0),
+            Cpad = case al_truthy(xa_cmod_o2_p(Mf)) of
+                true -> xa_align32_pad(Cpos0);
+                false -> 0
+            end,
             Cpos = al_wrap((Cpos0 + Cpad)),
             Cacc = xa_push_nops(Cpad, al_nth(2, Csst)),
             Packed = xa_par_pack_cacc(Cacc, 0, nil, nil),

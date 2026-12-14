@@ -1990,7 +1990,10 @@ xa_air_opt_r5_post_mod_data(Fns, ModData) ->
         DeadM,
         ModData
     ),
-    xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(F2, nil), ModData).
+    xa_air_opt_r18_post_r10_len_data(
+        xa_air_opt_r10_post_mod_fns(xa_air_opt_r17_ret_param_fns(F2), nil),
+        ModData
+    ).
 
 %% Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 xa_air_opt_r5_post_mod(Fns) ->
@@ -5310,24 +5313,34 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                             Sins = al_at(Iv, Si),
                                             Anm = xa_air_r4_one_dst(Ains),
                                             Sx32M = xa_air_r13sg_sx32_blks(Blks, 0, Nb, Vt, #{}),
-                                            DirectF = case maps:is_key(Vnm, Sx32M) of
-                                                true ->
-                                                    case (maps:get(Anm, UcM, nil) =:= 1) of
+                                            WgDf = xa_air_r13sg_wg_direct_p(Blks, B, Tb, Fb, Pc),
+                                            SinkS_1 = case (al_truthy(WgDf) andalso (not (maps:get(Anm, UcM, nil) =:= 1))) of
+                                                true -> nil;
+                                                false -> al_nth(12, Hit)
+                                            end,
+                                            DirectF = case WgDf of
+                                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                                _ ->
+                                                    case maps:is_key(Vnm, Sx32M) of
                                                         true ->
-                                                            case (Kv >= 1) of
+                                                            case (maps:get(Anm, UcM, nil) =:= 1) of
                                                                 true ->
-                                                                    case (Kv =< 1048576) of
+                                                                    case (Kv >= 1) of
                                                                         true ->
-                                                                            case (Sk >= 1) of
+                                                                            case (Kv =< 1048576) of
                                                                                 true ->
-                                                                                    case (Sk =< 16) of
+                                                                                    case (Sk >= 1) of
                                                                                         true ->
-                                                                                            begin
-                                                                                                Vlm = xa_air_r13nn_vlen_blks(Blks, 0, Nb, Vt, #{}),
-                                                                                                Cmpm = xa_air_r13nn_cmp_blks(Blks, 0, Nb, #{}),
-                                                                                                Nno = al_nth(2, xa_air_r13nn_rpo(Rpo, Blks, Vt, Idom, Pc, It, Cmpm, Vlm, #{}, #{}, #{}, nil)),
-                                                                                                Nnb = maps:get(B, Nno, nil),
-                                                                                                ((not (Nnb =:= nil orelse Nnb =:= [])) andalso maps:is_key(Vnm, Nnb))
+                                                                                            case (Sk =< 16) of
+                                                                                                true ->
+                                                                                                    begin
+                                                                                                        Vlm = xa_air_r13nn_vlen_blks(Blks, 0, Nb, Vt, #{}),
+                                                                                                        Cmpm = xa_air_r13nn_cmp_blks(Blks, 0, Nb, #{}),
+                                                                                                        Nno = al_nth(2, xa_air_r13nn_rpo(Rpo, Blks, Vt, Idom, Pc, It, Cmpm, Vlm, #{}, #{}, #{}, nil)),
+                                                                                                        Nnb = maps:get(B, Nno, nil),
+                                                                                                        ((not (Nnb =:= nil orelse Nnb =:= [])) andalso maps:is_key(Vnm, Nnb))
+                                                                                                    end;
+                                                                                                false -> nil
                                                                                             end;
                                                                                         false -> nil
                                                                                     end;
@@ -5338,8 +5351,7 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                                                 false -> nil
                                                             end;
                                                         false -> nil
-                                                    end;
-                                                false -> nil
+                                                    end
                                             end,
                                             Src0 = xa_air_inst_src(Cins),
                                             Tk0 = #{},
@@ -5375,7 +5387,7 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                             Tk2 = al_put(Tk1, Cnm, true),
                                             Ccn = xa_air_opt_loop_fresh_blk("_r13sg_cc_", "", 0, Vt, Tk2),
                                             Tk3 = al_put(Tk2, Ccn, true),
-                                            Scn = case al_truthy(SinkS) of
+                                            Scn = case al_truthy(SinkS_1) of
                                                 true -> xa_air_opt_loop_fresh_blk("_r13sg_sc_", "", 0, Vt, Tk3);
                                                 false -> nil
                                             end,
@@ -5383,7 +5395,7 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                             Rt = al_nth(1, Tas),
                                             Rf = al_nth(2, Tas),
                                             Nc = xa_air_mk_inst(xa_air_inst_dsts(Cins), "l.ult", [[var, Vnm], LimOp], nil, Src0, nil),
-                                            Niv = xa_air_r13sg_rw_iv(Iv, 0, al_len(Iv), Ci, Ai, Si, SinkS, Nc, nil),
+                                            Niv = xa_air_r13sg_rw_iv(Iv, 0, al_len(Iv), Ci, Ai, Si, SinkS_1, Nc, nil),
                                             Ntm = case al_truthy(DirectF) of
                                                 true -> Tm;
                                                 false ->
@@ -5398,7 +5410,7 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                             CbIs = case al_truthy(DirectF) of
                                                 true -> nil;
                                                 false ->
-                                                    case al_truthy(SinkS) of
+                                                    case al_truthy(SinkS_1) of
                                                         true ->
                                                             [
                                                                 xa_air_mk_inst(
@@ -5438,8 +5450,11 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                                         ["cold"]
                                                     )
                                             end,
-                                            Ed0 = al_put(#{}, B, Nblk),
-                                            Ed1 = case (not al_truthy(SinkS)) of
+                                            Ed0 = case (al_truthy(DirectF) andalso (not (maps:get(Anm, UcM, nil) =:= 1))) of
+                                                true -> xa_air_r13sg_sink_a_fb(al_put(#{}, B, Nblk), Blks, Fb, Ains);
+                                                false -> al_put(#{}, B, Nblk)
+                                            end,
+                                            Ed1 = case (not al_truthy(SinkS_1)) of
                                                 true -> Ed0;
                                                 false ->
                                                     Tblk = al_at(Blks, Tb),

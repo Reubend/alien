@@ -283,7 +283,7 @@ function xaAirM4bStage2RtPrepTbl(uRefs, cmod0b, usesJitP, bcloRefs0, hasQuosP, j
   const cliMainP = ((!al_truthy(usesJitP)) ? xaAirM4bMainExportP(cmod0b) : null);
   const trampIr = (
     (al_truthy(compactP) && (!al_truthy(usesJitP)))
-      ? xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, rtKept, uRefs, bcloRefs0))
+      ? xaAirM4bTrampolineIrMask((xaAirM4bTrampMaskFromKept(cliMainP, rtKept, uRefs, bcloRefs0) | (al_truthy(xaCmodO2P(cmod0b)) ? 8192n : 0n)))
       : xaAirM4bTrampolineIrOpts(cliMainP)
   );
   const sst1a = xaStreamAddIr(
@@ -1043,7 +1043,7 @@ function xaAirM4bParFusedHfuncChunk(task) {
   const bclos = (al_truthy(jit0) ? null : reverse(tail(b3)));
   const jitF = (al_truthy(jit0) ? jit0 : xaAirM4bAnyFullRuntimeRefP(bclos));
   const cpos0 = head(csst);
-  const cpad = xaAlign32Pad(cpos0);
+  const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign32Pad(cpos0) : 0n);
   const cpos = al_wrap((cpos0 + cpad));
   const cacc = xaPushNops(cpad, nth(2n, csst));
   const packed = xaParPackCacc(cacc, 0n, null, null);
@@ -1599,7 +1599,7 @@ function xaAirM4bFinishHmodPar(cmod0, topFn, prof, hfuncs, modData, chk) {
       const bcloRefs = nth(2n, s2);
       const jitSyms = nth(3n, s2);
       const pos0 = head(sst2);
-      const pad0 = xaAlign32Pad(pos0);
+      const pad0 = (al_truthy(xaCmodO2P(cmod0d)) ? xaAlign32Pad(pos0) : 0n);
       const pos0a = al_wrap((pos0 + pad0));
       const acc0a = xaPushNops(pad0, nth(2n, sst2));
       const fpr = xaParMergeChunksOpts(
@@ -2411,7 +2411,7 @@ function xaCompileAirM4bCmodElfPlan(cmod0, prof, chk) {
         const bcloRefs = nth(2n, s2);
         const jitSyms = nth(3n, s2);
         const pos0 = head(sst2);
-        const pad0 = xaAlign32Pad(pos0);
+        const pad0 = (al_truthy(xaCmodO2P(cmod0d)) ? xaAlign32Pad(pos0) : 0n);
         const pos0a = al_wrap((pos0 + pad0));
         const acc0a = xaPushNops(pad0, nth(2n, sst2));
         const fpr = xaParMergeChunksOpts(
@@ -2733,7 +2733,7 @@ function xaDumpAirM4bImageTo(forms, elfPath, dumpPath, o2) {
   const qRoots = xaAirM4bModInitRoots(lfuncs, modData);
   const raw = xaAirM4bSelectRtRawPrep(uRefs, cmod0b, null, bcloRefs0, qRoots, bcloTbl, index, null, true);
   const cliMainP = xaAirM4bMainExportP(cmod0b);
-  const trampIr = xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, nth(4n, raw), uRefs, bcloRefs0));
+  const trampIr = xaAirM4bTrampolineIrMask((xaAirM4bTrampMaskFromKept(cliMainP, nth(4n, raw), uRefs, bcloRefs0) | (al_truthy(o2) ? 8192n : 0n)));
   const stubIr = xaAirM4bNonjitStubsIr(nth(4n, raw));
   const sst1a = xaStreamAddIr(trampIr, 4194304n, xaStreamNew(xaElfCodeOff(), null));
   const sst1 = ((stubIr === null) ? sst1a : xaStreamAddIr(stubIr, 4194304n, sst1a));

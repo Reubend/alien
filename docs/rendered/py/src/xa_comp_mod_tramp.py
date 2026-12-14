@@ -205,7 +205,7 @@ def xa_air_m4b_tramp_start_prefix_ir_b_opts(dd_p, sse41_p, acc):
         call("rt_intern_buf"),
         mov_ripr("rt_val_t", 0)
     )
-    a0b = (xa_asm(a0, call("m4b_detect_sse41")) if al_truthy(sse41_p) else a0)
+    a0b = xa_rt_detect_calls_onto(sse41_p, a0)
     a1 = (xa_asm(a0b, call("m4b_parse_cli_dashdash")) if al_truthy(dd_p) else a0b)
     return xa_asm(
         a1,
@@ -300,7 +300,7 @@ def xa_air_m4b_tramp_start_exit_ir(acc):
 # Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
 def xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, sse41_p, acc):
     a0 = xa_air_m4b_tramp_cli_helpers_ir_a(acc)
-    a = xa_air_m4b_tramp_cli_helpers_ir_b((xa_rt_detect_sse41_onto(a0) if al_truthy(sse41_p) else a0))
+    a = xa_air_m4b_tramp_cli_helpers_ir_b(xa_rt_detect_defs_onto(sse41_p, a0))
     if al_truthy(dd_p):
         return xa_air_m4b_tramp_cli_helpers_ir_c(a)
     else:
@@ -2533,7 +2533,7 @@ def xa_air_m4b_trampoline_ir_mask(mask):
     crc_p = al_bool((not al_num_eq((mask & 512), 0)))
     catch_p = al_bool((not al_num_eq((mask & 1024), 0)))
     wr_p = al_bool((not al_num_eq((mask & 2048), 0)))
-    sse41_p = al_bool((not al_num_eq((mask & 4096), 0)))
+    sse41_p = ((1 if (not al_num_eq((mask & 4096), 0)) else 0) | (2 if (not al_num_eq((mask & 8192), 0)) else 0))
     a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, sse41_p, None)
     a1 = xa_asm(a0, jcc("e", (".Lm4b_exit0" if al_truthy(cli_main_p) else ".Lm4b_nocli")))
     a2 = xa_air_m4b_tramp_start_custom_ir(a1)

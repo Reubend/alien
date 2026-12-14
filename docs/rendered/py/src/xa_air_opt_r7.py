@@ -2891,21 +2891,33 @@ def xa_air_r17sf_kill_st(ents, bstr: str, o: int, sz: int, cur: int, vt, nn_m, d
         ei = nth(1, e)
         ed = nth(2, e)
         disj = (
-            al_or(
+            (
                 (
                     (
-                        (
-                            xa_air_r17sf_nn_at_p(ei, cur, vt, nn_m, def_m, idom, nb, 4)
-                            if (al_wrap((ed - o)) >= sz)
-                            else None
-                        )
-                        if (o <= ed)
+                        (al_bool((al_wrap((ed - o)) >= sz)) if (o <= ed) else al_bool((al_wrap((o - ed)) >= 4)))
+                        if (ed >= 0)
                         else None
                     )
                     if (o >= 0)
                     else None
-                ),
-                lambda: (xa_air_r17sp_stride_disj_p(ei, ed, o, def_m, blks, nb) if al_num_eq(sz, 4) else None)
+                )
+                if (ei is None)
+                else al_or(
+                    (
+                        (
+                            (
+                                xa_air_r17sf_nn_at_p(ei, cur, vt, nn_m, def_m, idom, nb, 4)
+                                if (al_wrap((ed - o)) >= sz)
+                                else None
+                            )
+                            if (o <= ed)
+                            else None
+                        )
+                        if (o >= 0)
+                        else None
+                    ),
+                    lambda: (xa_air_r17sp_stride_disj_p(ei, ed, o, def_m, blks, nb) if al_num_eq(sz, 4) else None)
+                )
             )
             if al_equal(eb, bstr)
             else None
@@ -2913,7 +2925,7 @@ def xa_air_r17sf_kill_st(ents, bstr: str, o: int, sz: int, cur: int, vt, nn_m, d
         return xa_air_r17sf_kill_st(tail(ents), bstr, o, sz, cur, vt, nn_m, def_m, idom, blks, nb, (cons(e, acc) if al_truthy(disj) else acc))
 
 # local
-def xa_air_r17sf_find(ents, base: str, idx: str, d: int):
+def xa_air_r17sf_find(ents, base: str, idx, d: int):
     if (ents is None):
         return None
     elif (al_equal(nth(0, head(ents)), base) and
@@ -2926,7 +2938,7 @@ def xa_air_r17sf_find(ents, base: str, idx: str, d: int):
 # Keep `(base, idx, d)` entries disjoint from `(l.storex i32 base2 idx2 4 d2 _)`:
 # identical `base` & `idx` with `|d2 - d| >= 4` (overflow-safe ordered subtraction on non-negative fixnums!) cannot overlap.
 # local
-def xa_air_r17sf_kill_stx(ents, bstr: str, istr: str, d2: int, acc):
+def xa_air_r17sf_kill_stx(ents, bstr: str, istr: str, d2: int, cur: int, vt, nn_m, def_m, idom, blks: list[Any], nb: int, acc):
     if (ents is None):
         return reverse(acc)
     else:
@@ -2936,22 +2948,41 @@ def xa_air_r17sf_kill_stx(ents, bstr: str, istr: str, d2: int, acc):
         ed = nth(2, e)
         disj = (
             (
-                (
+                al_or(
                     (
-                        (al_bool((al_wrap((ed - d2)) >= 4)) if (d2 <= ed) else al_bool((al_wrap((d2 - ed)) >= 4)))
+                        (
+                            (
+                                xa_air_r17sf_nn_at_p(istr, cur, vt, nn_m, def_m, idom, nb, 4)
+                                if (al_wrap((d2 - ed)) >= 4)
+                                else None
+                            )
+                            if (ed <= d2)
+                            else None
+                        )
                         if (ed >= 0)
                         else None
+                    ),
+                    lambda: xa_air_r17sp_stride_disj_p(istr, d2, ed, def_m, blks, nb)
+                )
+                if (ei is None)
+                else (
+                    (
+                        (
+                            (al_bool((al_wrap((ed - d2)) >= 4)) if (d2 <= ed) else al_bool((al_wrap((d2 - ed)) >= 4)))
+                            if (ed >= 0)
+                            else None
+                        )
+                        if (d2 >= 0)
+                        else None
                     )
-                    if (d2 >= 0)
+                    if al_equal(ei, istr)
                     else None
                 )
-                if al_equal(ei, istr)
-                else None
             )
             if al_equal(eb, bstr)
             else None
         )
-        return xa_air_r17sf_kill_stx(tail(ents), bstr, istr, d2, (cons(e, acc) if al_truthy(disj) else acc))
+        return xa_air_r17sf_kill_stx(tail(ents), bstr, istr, d2, cur, vt, nn_m, def_m, idom, blks, nb, (cons(e, acc) if al_truthy(disj) else acc))
 
 # local
 def xa_air_r17sf_fwd_iv(iv: list[Any], i: int, n: int, cur: int, vt, nn_m, def_m, idom, blks: list[Any], nb: int, ents, sub_m, acc, chg):
@@ -2968,7 +2999,11 @@ def xa_air_r17sf_fwd_iv(iv: list[Any], i: int, n: int, cur: int, vt, nn_m, def_m
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-type")) and
             al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i32") and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
-            al_eq(xa_air_v_op_tag(nth(2, as_)), sym("var")) and
+            (al_eq(xa_air_v_op_tag(nth(2, as_)), sym("var")) or
+                (al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) and
+                    al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(2, as_)))) and
+                    (xa_air_v_op_arg1(nth(2, as_)) >= 0) and
+                    (xa_air_v_op_arg1(nth(2, as_)) <= 16777216))) and
             al_eq(xa_air_v_op_tag(nth(3, as_)), sym("imm-i")) and
             al_equal(xa_air_v_op_arg1(nth(3, as_)), 4) and
             al_eq(xa_air_v_op_tag(nth(4, as_)), sym("imm-i")) and
@@ -2977,14 +3012,31 @@ def xa_air_r17sf_fwd_iv(iv: list[Any], i: int, n: int, cur: int, vt, nn_m, def_m
             pairp(xa_air_inst_dsts(ins)) and
             (tail(xa_air_inst_dsts(ins)) is None)):
             base = xa_air_v_op_arg1(nth(1, as_))
-            idx = xa_air_v_op_arg1(nth(2, as_))
-            d = xa_air_v_op_arg1(nth(4, as_))
+            is_c = al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i"))
+            idx = (None if al_truthy(is_c) else xa_air_v_op_arg1(nth(2, as_)))
+            d = (
+                al_wrap((xa_air_v_op_arg1(nth(4, as_)) + al_wrap((4 * xa_air_v_op_arg1(nth(2, as_))))))
+                if al_truthy(is_c)
+                else xa_air_v_op_arg1(nth(4, as_))
+            )
             dnm = xa_air_v_dst_name(head(xa_air_inst_dsts(ins)))
             hit = xa_air_r17sf_find(ents, base, idx, d)
             if (not (hit is None)):
                 return xa_air_r17sf_fwd_iv(iv, al_wrap((i + 1)), n, cur, vt, nn_m, def_m, idom, blks, nb, ents, map_put(sub_m, dnm, nth(3, hit)), acc, True)
             else:
-                return xa_air_r17sf_fwd_iv(iv, al_wrap((i + 1)), n, cur, vt, nn_m, def_m, idom, blks, nb, cons([base, idx, d, [sym("var"), dnm]], ents), sub_m, cons(ins, acc), chg)
+                nins = (
+                    xa_air_mk_inst(
+                        xa_air_inst_dsts(ins),
+                        "l.load",
+                        [[sym("imm-type"), "i32"], nth(1, as_), [sym("imm-i"), d]],
+                        None,
+                        xa_air_inst_src(ins),
+                        None
+                    )
+                    if al_truthy(is_c)
+                    else ins
+                )
+                return xa_air_r17sf_fwd_iv(iv, al_wrap((i + 1)), n, cur, vt, nn_m, def_m, idom, blks, nb, cons([base, idx, d, [sym("var"), dnm]], ents), sub_m, cons(nins, acc), (chg if al_truthy(chg) else is_c))
         elif (al_equal(op, "l.storex") and
             al_num_eq(xa_list_len(as_), 6) and
             (xa_air_inst_attrs(ins) is None) and
@@ -3008,7 +3060,10 @@ def xa_air_r17sf_fwd_iv(iv: list[Any], i: int, n: int, cur: int, vt, nn_m, def_m
             if ((not (hit is None)) and al_equal(nth(3, hit), vop)):
                 return xa_air_r17sf_fwd_iv(iv, al_wrap((i + 1)), n, cur, vt, nn_m, def_m, idom, blks, nb, ents, sub_m, acc, True)
             else:
-                return xa_air_r17sf_fwd_iv(iv, al_wrap((i + 1)), n, cur, vt, nn_m, def_m, idom, blks, nb, cons([base, idx, d, vop], xa_air_r17sf_kill_stx(ents, base, idx, d, None)), sub_m, cons(ins, acc), chg)
+                return xa_air_r17sf_fwd_iv(iv, al_wrap((i + 1)), n, cur, vt, nn_m, def_m, idom, blks, nb, cons(
+                    [base, idx, d, vop],
+                    xa_air_r17sf_kill_stx(ents, base, idx, d, cur, vt, nn_m, def_m, idom, blks, nb, None)
+                ), sub_m, cons(ins, acc), chg)
         elif (al_equal(op, "l.store") and
             al_num_eq(xa_list_len(as_), 4) and
             (xa_air_inst_attrs(ins) is None) and
@@ -3018,11 +3073,22 @@ def xa_air_r17sf_fwd_iv(iv: list[Any], i: int, n: int, cur: int, vt, nn_m, def_m
             al_eq(xa_air_v_op_tag(nth(2, as_)), sym("imm-i")) and
             al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(2, as_))))):
             sz = xa_air_r2m_ty_sz(xa_air_v_op_arg1(nth(0, as_)))
-            return xa_air_r17sf_fwd_iv(iv, al_wrap((i + 1)), n, cur, vt, nn_m, def_m, idom, blks, nb, (
-                xa_air_r17sf_kill_st(ents, xa_air_v_op_arg1(nth(1, as_)), xa_air_v_op_arg1(nth(2, as_)), sz, cur, vt, nn_m, def_m, idom, blks, nb, None)
+            bstr = xa_air_v_op_arg1(nth(1, as_))
+            off = xa_air_v_op_arg1(nth(2, as_))
+            e1 = (
+                xa_air_r17sf_kill_st(ents, bstr, off, sz, cur, vt, nn_m, def_m, idom, blks, nb, None)
                 if (sz > 0)
                 else None
-            ), sub_m, cons(ins, acc), chg)
+            )
+            e2 = (
+                cons([bstr, None, off, nth(3, as_)], e1)
+                if (al_equal(str(xa_air_v_op_arg1(nth(0, as_))), "i32") and
+                    (off >= 0) and
+                    al_eq(xa_air_v_op_tag(nth(3, as_)), sym("var")) and
+                    al_equal(str(xa_air_v_op_type(nth(3, as_), vt)), "i32"))
+                else e1
+            )
+            return xa_air_r17sf_fwd_iv(iv, al_wrap((i + 1)), n, cur, vt, nn_m, def_m, idom, blks, nb, e2, sub_m, cons(ins, acc), chg)
         elif (al_equal(op, "l.load") or
             al_equal(op, "l.val.bits") or
             al_equal(op, "l.fix.word") or
@@ -3071,20 +3137,19 @@ def xa_air_r17sf_inter2(e1, e2, acc):
         return xa_air_r17sf_inter2(tail(e1), e2, (cons(head(e1), acc) if al_truthy(xa_air_r17sf_in_ents(head(e1), e2)) else acc))
 
 # local
-def xa_air_r17sf_merge_preds(ps, out_m, cur):
+def xa_air_r17sf_merge_preds(ps, blks: list[Any], bnm: str, bps, out_m, cur):
     if (ps is None):
         return cur
     elif (not (head(ps) in out_m)):
         return None
     else:
-        pe = out_m.get(head(ps))
+        pe = xa_air_r17sf_pred_ents(head(ps), blks, bnm, bps, out_m)
         if (pe is None):
             return None
         else:
-            return xa_air_r17sf_merge_preds(tail(ps), out_m, xa_air_r17sf_inter2(cur, pe, None))
+            return xa_air_r17sf_merge_preds(tail(ps), blks, bnm, bps, out_m, xa_air_r17sf_inter2(cur, pe, None))
 
-# Extend R17-2 `l.storex`/`l.loadx` forwarding across RPO dominator/join paths (exact predecessor intersection):
-# eliminates redundant self-stores across guarded diamonds (e.g. `els_1_lf0 -> lb_47/ptw_st -> lb_42`!).
+# Extend R17-2 `l.storex`/`l.loadx` forwarding across RPO dominator/join paths (exact phi-translated pred intersection).
 # local
 def xa_air_r17sf_blks_rpo(rpo, blks: list[Any], preds_m, vt, nn_m, def_m, idom, nb: int, out_m, sub_m, edits, chg):
     if (rpo is None):
@@ -3093,14 +3158,16 @@ def xa_air_r17sf_blks_rpo(rpo, blks: list[Any], preds_m, vt, nn_m, def_m, idom, 
         b = head(rpo)
         blk = al_vec_ref(blks, b)
         iv = xa_air_blk_insts(blk)
+        bnm = str(xa_air_blk_name(blk))
+        bps = xa_air_blk_params(blk)
         ps = preds_m.get(b)
         in_ents = (
             (
-                out_m.get(head(ps))
-                if (tail(ps) is None)
-                else xa_air_r17sf_merge_preds(tail(ps), out_m, out_m.get(head(ps)))
-            )
-            if ((not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))) and
+                lambda e0:
+                    (e0 if (tail(ps) is None) else xa_air_r17sf_merge_preds(tail(ps), blks, bnm, bps, out_m, e0))
+            )(xa_air_r17sf_pred_ents(head(ps), blks, bnm, bps, out_m))
+            if ((b > 0) and
+                (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))) and
                 pairp(ps) and
                 (head(ps) in out_m))
             else None
@@ -3271,7 +3338,6 @@ def xa_air_r17sp_inbounds_at_p(fn, blks: list[Any], base: str, off: int, hbid: i
     return xa_air_r17sp_range_ok_p(off, 4, xa_air_r17sp_end_b(xa_air_r17sp_var_len(fn, blks, base, hbid, vt, def_m, idom, nb)))
 
 # Pure non-memory allowlist for `F` blocks (forbids calls, allocs, barriers, unknown side effects).
-# local
 def xa_air_r17sp_pure_op_p(op: str) -> bool:
     return (
         al_equal(op, "l.val.bits") or
@@ -3409,7 +3475,6 @@ def xa_air_r17sp_shl_k(v: str, def_m, blks: list[Any], nb: int) -> int:
     else:
         return xa_air_r17sp_param_shl_k(blks, 0, nb, v, def_m)
 
-# local
 def xa_air_r17sp_find_pidx(ps, v: str, k: int) -> int:
     if (ps is None):
         return -1
@@ -3484,7 +3549,6 @@ def xa_air_r17sp_param_shl_k(blks: list[Any], b: int, nb: int, v: str, def_m) ->
                 return 0
 
 # Check if `idx` has a power-of-2 byte stride `4 << k` (`1 <= k <= 4`) proving `[xoff+4*idx, +4)` cannot overlap `[off, +4)`.
-# local
 def xa_air_r17sp_stride_disj_p(idx: str, xoff: int, off: int, def_m, blks: list[Any], nb: int) -> bool:
     k = xa_air_r17sp_shl_k(idx, def_m, blks, nb)
     return (
@@ -5880,5 +5944,28 @@ def xa_air_r17_map_fns(fns, acc):
         return xa_air_r17_map_fns(tail(fns), cons(xa_air_opt_r17_post_mod_fn(head(fns)), acc))
 
 def xa_air_opt_r17_post_mod_fn(fn):
-    return xa_air_opt_r19_simd_early_exit_fn(xa_air_opt_r19_sentinel_bce_fn(xa_air_opt_r17_hot_layout_fn(xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r20_dup_disp_fn(xa_air_opt_r18_alg_sel_fn(xa_air_opt_r17_prom_entry_loop_fn(xa_air_opt_r18_range_fold_fn(fn)))))))))
+    return xa_air_opt_r19_simd_early_exit_fn(
+        xa_air_opt_r19_sentinel_bce_fn(
+            xa_air_opt_r17_hot_layout_fn(xa_air_opt_r17_stlf_sink_fn(
+                xa_air_opt_r18_range_fold_fn(xa_air_opt_r17_storex_fwd_fn(xa_air_opt_r20_dup_disp_fn(
+                    xa_air_opt_r18_alg_sel_fn(xa_air_opt_r17_prom_entry_loop_fn(xa_air_opt_r17_inv_bparam_fn(
+                        xa_air_opt_r18_range_fold_fn((
+                            lambda u0:
+                                (
+                                    lambda u1:
+                                        (
+                                            lambda u2:
+                                                (
+                                                    fn
+                                                    if al_eq(u2, fn)
+                                                    else xa_air_opt_l_cfg_dce(xa_air_opt_r5_stride_bce_fn(xa_air_opt_r6_vec_len_opt_fn(u2)))
+                                                )
+                                        )(xa_air_opt_r17_untag_select_fn(u1))
+                                )((fn if al_eq(u0, fn) else xa_air_r2j_loop(u0, 16)))
+                        )(xa_air_opt_r17_unroll_const_fn(fn)))
+                    )))
+                )))
+            ))
+        )
+    )
 

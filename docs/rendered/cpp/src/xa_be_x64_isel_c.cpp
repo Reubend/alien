@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 33 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 46 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -166,6 +166,8 @@ struct AlPair {
   operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
 };
 
+using AlMap = std::unordered_map<AlVal, AlVal>;
+
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
@@ -250,6 +252,12 @@ template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) 
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) + AlVal(b); }
+}
+template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) - AlVal(b); }
 }
 template <typename A, typename B> inline auto al_fx_mul(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
@@ -362,6 +370,13 @@ template <typename T> inline int64_t al_int(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_int(*x) : 0;
   else { (void)x; return 0; }
 }
+template <typename T> inline double al_f64(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_arithmetic_v<D> && !std::is_same_v<D, bool>) return static_cast<double>(x);
+  else if constexpr (std::is_same_v<D, AlVal>) return static_cast<double>(x);
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_f64(*x) : 0.0;
+  else { (void)x; return 0.0; }
+}
 template <typename T> inline std::string al_str(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_same_v<D, std::string>) return x;
@@ -399,6 +414,26 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
   } else { return al_at(c, static_cast<int64_t>(I)); }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
+template <typename C, typename I> inline auto al_vec_ref(const C& c, const I& i) { return al_at(c, i); }
+inline std::vector<int64_t> al_i64_vec_make(int64_t n, int64_t v) { return std::vector<int64_t>(static_cast<std::size_t>(n > 0 ? n : 0), v); }
+template <typename C, typename I, typename V> inline C al_vec_set(C c, const I& idx, const V& v) {
+  if constexpr (requires { c.size(); c[std::size_t{0}]; typename C::value_type; }) {
+    using E = typename C::value_type;
+    const int64_t k = al_int(idx);
+    if (k >= 0 && k < static_cast<int64_t>(c.size())) {
+      if constexpr (std::is_integral_v<E> && !std::is_same_v<E, bool>) c[static_cast<std::size_t>(k)] = static_cast<E>(al_int(v));
+      else if constexpr (std::is_floating_point_v<E>) c[static_cast<std::size_t>(k)] = static_cast<E>(al_f64(v));
+      else c[static_cast<std::size_t>(k)] = static_cast<E>(v);
+    }
+  } else { (void)idx; (void)v; }
+  return c;
+}
+template <typename X, typename C> inline bool al_member(const X& x, const C& xs) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    for (const auto& e : xs) { if (al_equal(x, e)) return true; }
+    return false;
+  } else { (void)x; (void)xs; return false; }
+}
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
   if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
@@ -429,6 +464,24 @@ template <typename M, typename K> inline auto al_get(const M& m, const K& k) {
     return AlVal{};
   } else { (void)m; (void)k; return AlVal{}; }
 }
+template <typename M, typename K, typename V> inline auto al_put(const M& m, const K& k, const V& v) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    DM r = m; r[static_cast<typename DM::key_type>(k)] = static_cast<typename DM::mapped_type>(v); return r;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_put(*mp, k, v);
+    return AlMap{{AlVal(k), AlVal(v)}};
+  } else if constexpr (requires { m.size(); m[std::size_t{0}]; typename DM::value_type; } && !std::is_same_v<DM, std::string>) {
+    DM r = m; const int64_t idx = al_int(k);
+    if (idx >= 0 && idx < static_cast<int64_t>(r.size())) r[static_cast<std::size_t>(idx)] = static_cast<typename DM::value_type>(v);
+    return r;
+  } else { (void)m; (void)k; (void)v; return AlMap{}; }
+}
+template <typename C> inline auto al_reverse(const C& xs) {
+  using D = std::decay_t<C>;
+  if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
+  else return AlVal(xs);
+}
 inline std::string al_format_sexp(const AlVal&) { return {}; }
 inline std::string al_string_downcase(std::string s) {
   for (char& c : s) { if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32); }
@@ -454,6 +507,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_be_x64_lower_inst_op_ll(auto ins, auto ipos, auto air_fn, auto ctx, auto st, auto opstr, auto c0, auto c2, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, auto has_d0, auto d0, auto d0_ty, auto d0_xloc);
 [[nodiscard]] AlVal xa_be_x64_lower_inst_op_v(auto ins, auto ipos, auto air_fn, auto ctx, auto st, auto opstr, auto c0, auto c2, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, auto has_d0, auto d0, auto d0_ty, auto d0_xloc);
 [[nodiscard]] AlVal xa_be_x64_lower_inst_op_h(auto ins, auto ipos, auto air_fn, auto ctx, auto st, auto opstr, auto c0, auto c2, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, auto has_d0, auto d0, auto d0_ty, auto d0_xloc);
+[[nodiscard]] AlVal xa_be_x64_st_512_seq(int64_t start, int64_t cnt, auto acc);
 
 /// Whether an AIR type is a vector wider than 16 bytes (a 256-bit AVX value).
 [[nodiscard]] AlVal xa_be_x64_wide_ty_p(auto ty) {
@@ -3216,6 +3270,534 @@ inline std::string al_string_downcase(std::string s) {
     );
   } else {
     throw std::runtime_error(al_str(al_cat("Unsupported AIR-L instruction in xa_be_x64: ", opstr)));
+  }
+}
+
+/// Count 64-bit integer multiply nodes in Mode-4 prep DAG `tdag` (`0..n-1`).
+[[nodiscard]] int64_t xa_be_x64_lf_prep_mul_cnt(auto tdag, int64_t i, int64_t n, int64_t acc) {
+  if (i >= n) {
+    return acc;
+  } else {
+    const auto nd = al_vec_ref(tdag, i);
+    return xa_be_x64_lf_prep_mul_cnt(
+      tdag,
+      al_fx_add(i, int64_t{1}),
+      n,
+      al_if((al_eq(al_head(nd), al_sym("bin")) && al_eq(al_nth(int64_t{1}, nd), al_sym("mul"))), [&]() { return al_fx_add(acc, int64_t{1}); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Prepend 4 forward scalar lanes loading `[base + u-idx + disp + 8*j]` followed by `lane0` onto reversed `acc`.
+// local
+[[nodiscard]] AlVal xa_be_x64_lf_sc32_lanes(auto dst, auto base, auto u_idx, auto disp, auto lane0, int64_t j, auto acc) {
+  if (j >= int64_t{4}) {
+    return acc;
+  } else {
+    return xa_be_x64_lf_sc32_lanes(
+      dst,
+      base,
+      u_idx,
+      disp,
+      lane0,
+      al_fx_add(j, int64_t{1}),
+      xa_rev_prepend(
+        lane0,
+        al_cons(al_list(int64_t{187}, dst, base, u_idx, (disp + al_fx_mul(int64_t{8}, j))), acc)
+      )
+    );
+  }
+}
+
+/// Build a 4x-unrolled scalar untagged byte-index IV loop for Mode-4 serial-mul folds whose prep DAG has <= 2 muls.
+/// Runs at the exact serial fold latency floor without 256-bit cross-domain extract or per-lane `sar` overhead.
+[[nodiscard]] AlVal xa_be_x64_lf_build_sc32(auto lh, auto lf, auto u_idx, auto exit_live, auto orig_rev, auto cmod) {
+  const auto kind = al_nth(int64_t{0}, lf);
+  const auto cnt = al_nth(int64_t{1}, lf);
+  const auto lim = al_nth(int64_t{2}, lf);
+  const auto idx_r = al_nth(int64_t{3}, lf);
+  const auto step = al_nth(int64_t{4}, lf);
+  const auto base = al_nth(int64_t{5}, lf);
+  const auto disp = al_nth(int64_t{6}, lf);
+  const auto dst = al_nth(int64_t{15}, lf);
+  const auto lane0 = al_nth(int64_t{16}, lf);
+  const auto jlr_p = al_eq(kind, al_sym("jl-r"));
+  const auto al = xa_be_x64_avx_alloc_lbls((al_truthy(jlr_p) ? int64_t{3} : int64_t{1}), cmod, nullptr);
+  const auto ls = al_head(al);
+  const auto cm1 = al_tail(al);
+  const auto l_lp = al_nth(int64_t{0}, ls);
+  const auto l_orig = al_if(al_truthy(jlr_p), [&]() { return al_nth(int64_t{1}, ls); }, [&]() { return nullptr; });
+  const auto l_done = al_if(al_truthy(jlr_p), [&]() { return al_nth(int64_t{2}, ls); }, [&]() { return nullptr; });
+  const auto p0 = al_list(al_list(int64_t{0}, lh));
+  const auto p1 = al_if(al_truthy(jlr_p), [&]() { return al_cons(al_list(int64_t{5}, "o", l_orig), al_cons(al_list(int64_t{11}, u_idx, step), al_cons(al_list(int64_t{1}, u_idx, lim), p0))); }, [&]() { return p0; });
+  const auto p2 = al_if((step == int64_t{256}), [&]() { return al_cons(al_list(int64_t{36}, u_idx, int64_t{3}), al_cons(al_list(int64_t{1}, u_idx, cnt), p1)); }, [&]() { return al_cons(al_list(int64_t{1}, u_idx, cnt), p1); });
+  const auto b0 = al_cons(al_list(int64_t{0}, l_lp), al_cons(sexp(int64_t{191}), p2));
+  const auto b1 = xa_be_x64_lf_sc32_lanes(dst, base, u_idx, disp, lane0, int64_t{0}, b0);
+  const auto b2 = al_cons(al_list(int64_t{5}, "l", l_lp), al_cons(al_if(al_truthy(jlr_p), [&]() { return al_list(int64_t{22}, cnt, lim); }, [&]() { return al_list(int64_t{10}, cnt, lim); }), al_cons(al_list(int64_t{11}, cnt, step), al_cons(al_list(int64_t{11}, u_idx, int64_t{32}), b1))));
+  const auto e1 = [&]() -> AlVal {
+    if ((idx_r >= int64_t{0}) &&
+      (step == int64_t{256}) &&
+      (!((exit_live & al_shl(int64_t{1}, idx_r)) == int64_t{0}))) {
+      return al_cons(al_list(int64_t{36}, idx_r, int64_t{3}), al_cons(al_list(int64_t{1}, idx_r, cnt), b2));
+    } else {
+      return b2;
+    }
+  }();
+  if (!al_truthy(jlr_p)) {
+    return al_cons(al_reverse(e1), cm1);
+  } else {
+    const auto sc = al_cons(al_list(int64_t{0}, l_orig), xa_append_fast(
+      xa_be_x64_avx_retarget_sc(orig_rev, l_orig),
+      al_list(al_list(int64_t{0}, l_done))
+    ));
+    return al_cons(xa_rev_prepend(al_cons(al_list(int64_t{7}, l_done), e1), sc), cm1);
+  }
+}
+
+/// Collect extra invariant operands and mask flags (`oy` for `not`, `zy` for `neg`) needed by Mode-5 `fops`.
+/// Returns `(list extra-invs need-oy need-zy)` or nil if any op in `fops` is unsupported by 256-bit AVX-512VL+DQ.
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_scan_fops(auto fops, auto ex, auto oy, auto zy) {
+  if (al_is_null(fops)) {
+    return al_list(al_reverse(ex), oy, zy);
+  } else {
+    const auto f = al_head(fops);
+    const auto op = al_nth(int64_t{0}, f);
+    const auto arg = al_nth(int64_t{1}, f);
+    if (al_eq(op, al_sym("not"))) {
+      return xa_be_x64_st_512_scan_fops(al_tail(fops), ex, true, zy);
+    } else if (al_eq(op, al_sym("neg"))) {
+      return xa_be_x64_st_512_scan_fops(al_tail(fops), ex, oy, true);
+    } else if (al_eq(op, al_sym("shl")) || al_eq(op, al_sym("shr")) || al_eq(op, al_sym("ror"))) {
+      if (al_is_int(arg) && (!al_is_f64(arg)) && (arg >= int64_t{0}) && (arg <= int64_t{63})) {
+        return xa_be_x64_st_512_scan_fops(al_tail(fops), ex, oy, zy);
+      } else {
+        return nullptr;
+      }
+    } else if (al_eq(op, al_sym("add")) ||
+      al_eq(op, al_sym("sub")) ||
+      al_eq(op, al_sym("xor")) ||
+      al_eq(op, al_sym("and")) ||
+      al_eq(op, al_sym("or")) ||
+      al_eq(op, al_sym("mul"))) {
+      if (al_eq(arg, al_sym("k"))) {
+        return xa_be_x64_st_512_scan_fops(al_tail(fops), ex, oy, zy);
+      } else if (al_is_pair(arg) &&
+        (al_eq(al_head(arg), al_sym("reg")) || al_eq(al_head(arg), al_sym("imm")))) {
+        return xa_be_x64_st_512_scan_fops(
+          al_tail(fops),
+          al_if(al_truthy(al_member(arg, ex)), [&]() { return ex; }, [&]() { return al_cons(arg, ex); }),
+          oy,
+          zy
+        );
+      } else {
+        return nullptr;
+      }
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Emit a single 256-bit AVX-512VL+DQ binary op (`add/sub/xor/and/or` or `mul` via `op 264 vpmullq`).
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_bin(auto op, auto d, auto s1, auto s2) {
+  if (al_eq(op, al_sym("mul"))) {
+    return al_list(int64_t{264}, d, s1, s2);
+  } else {
+    return xa_be_x64_avx_v256_bin(op, d, s1, s2);
+  }
+}
+
+/// Decrement remaining use count of `cid` in Mode-5 AVX-512VL+DQ DAG emission, returning `(cons rem1 free1)`.
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_dec(auto cid, auto keep_y, auto tdag, auto rem, auto loc, auto free) {
+  const auto r1 = al_fx_sub(al_vec_ref(rem, cid), int64_t{1});
+  const auto rem1 = al_vec_set(rem, cid, r1);
+  const auto tag = al_head(al_vec_ref(tdag, cid));
+  if ((!(al_eq(tag, al_sym("inv")))) &&
+    (!(al_eq(tag, al_sym("iv")))) &&
+    (!(al_eq(tag, al_sym("acc")))) &&
+    (r1 == int64_t{0}) &&
+    (!(al_vec_ref(loc, cid) == keep_y))) {
+    return al_cons(rem1, al_cons(al_vec_ref(loc, cid), free));
+  } else {
+    return al_cons(rem1, free);
+  }
+}
+
+/// True when DAG node `cid` is a non-pinned temp whose last remaining use is the current op.
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_dies_p(auto cid, auto tdag, auto rem) {
+  const auto tag = al_head(al_vec_ref(tdag, cid));
+  return ((!(al_eq(tag, al_sym("inv")))) &&
+    (!(al_eq(tag, al_sym("iv")))) &&
+    (!(al_eq(tag, al_sym("acc")))) &&
+    (al_vec_ref(rem, cid) == int64_t{1}));
+}
+
+/// Emit 256-bit AVX-512VL+DQ prep DAG nodes `i..n-1` (`vpmullq` for `mul`, `vprolq` for `ror`), or nil on exhaustion.
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_dag(int64_t i, int64_t n, auto tdag, auto rem, auto loc, auto inv_ys, int64_t oy, int64_t zy, auto free, auto acc) {
+  if (i >= n) {
+    return al_list(loc, free, acc);
+  } else {
+    const auto nd = al_vec_ref(tdag, i);
+    const auto tag = al_head(nd);
+    if (al_eq(tag, al_sym("inv"))) {
+      return xa_be_x64_st_512_dag(
+        al_fx_add(i, int64_t{1}),
+        n,
+        tdag,
+        rem,
+        al_vec_set(loc, i, al_vec_ref(inv_ys, al_nth(int64_t{1}, nd))),
+        inv_ys,
+        oy,
+        zy,
+        free,
+        acc
+      );
+    } else if (al_eq(tag, al_sym("un"))) {
+      const auto op = al_nth(int64_t{1}, nd);
+      const auto a = al_nth(int64_t{2}, nd);
+      const auto ra = al_vec_ref(loc, a);
+      const auto ru = xa_be_x64_st_512_dies_p(a, tdag, rem);
+      if ((!al_truthy(ru)) && al_is_null(free)) {
+        return nullptr;
+      } else {
+        const auto d = al_if(al_truthy(ru), [&]() { return ra; }, [&]() { return al_head(free); });
+        const auto f1 = al_if(al_truthy(ru), [&]() { return free; }, [&]() { return al_tail(free); });
+        const auto ins = al_if(al_eq(op, al_sym("not")), [&]() { return al_list(int64_t{113}, d, ra, oy); }, [&]() { return al_list(int64_t{249}, d, zy, ra); });
+        const auto dr = xa_be_x64_st_512_dec(a, d, tdag, rem, loc, f1);
+        return xa_be_x64_st_512_dag(
+          al_fx_add(i, int64_t{1}),
+          n,
+          tdag,
+          al_head(dr),
+          al_vec_set(loc, i, d),
+          inv_ys,
+          oy,
+          zy,
+          al_tail(dr),
+          al_cons(ins, acc)
+        );
+      }
+    } else if (al_eq(tag, al_sym("sh"))) {
+      const auto op = al_nth(int64_t{1}, nd);
+      const auto a = al_nth(int64_t{2}, nd);
+      const auto k = al_nth(int64_t{3}, nd);
+      const auto ra = al_vec_ref(loc, a);
+      const auto ru = xa_be_x64_st_512_dies_p(a, tdag, rem);
+      if ((k < int64_t{0}) || (k > int64_t{63}) || ((!al_truthy(ru)) && al_is_null(free))) {
+        return nullptr;
+      } else {
+        const auto d = al_if(al_truthy(ru), [&]() { return ra; }, [&]() { return al_head(free); });
+        const auto f1 = al_if(al_truthy(ru), [&]() { return free; }, [&]() { return al_tail(free); });
+        const auto a1 = [&]() -> AlVal {
+          if (al_eq(op, al_sym("ror")) && (k == int64_t{0})) {
+            if (d == ra) {
+              return acc;
+            } else {
+              return al_cons(al_list(int64_t{174}, d, ra, ra), acc);
+            }
+          } else if (al_eq(op, al_sym("ror"))) {
+            return al_cons(al_list(int64_t{265}, d, ra, al_fx_sub(int64_t{64}, k)), acc);
+          } else if (al_eq(op, al_sym("shr"))) {
+            return al_cons(al_list(int64_t{253}, d, ra, k), acc);
+          } else {
+            return al_cons(al_list(int64_t{254}, d, ra, k), acc);
+          }
+        }();
+        const auto dr = xa_be_x64_st_512_dec(a, d, tdag, rem, loc, f1);
+        return xa_be_x64_st_512_dag(
+          al_fx_add(i, int64_t{1}),
+          n,
+          tdag,
+          al_head(dr),
+          al_vec_set(loc, i, d),
+          inv_ys,
+          oy,
+          zy,
+          al_tail(dr),
+          a1
+        );
+      }
+    } else if (al_eq(tag, al_sym("bin"))) {
+      const auto op = al_nth(int64_t{1}, nd);
+      const auto a = al_nth(int64_t{2}, nd);
+      const auto b = al_nth(int64_t{3}, nd);
+      const auto ra = al_vec_ref(loc, a);
+      const auto rb = al_vec_ref(loc, b);
+      const auto ra_ok = xa_be_x64_st_512_dies_p(a, tdag, rem);
+      const auto rb_ok = al_and(
+        (!al_truthy(ra_ok)),
+        [&]() -> AlVal {
+          return xa_be_x64_st_512_dies_p(b, tdag, rem);
+        }
+      );
+      const auto ru = al_or(ra_ok, [&]() -> AlVal { return rb_ok; });
+      if ((!al_truthy(ru)) && al_is_null(free)) {
+        return nullptr;
+      } else {
+        const auto d = [&]() -> AlVal {
+          if (al_truthy(ra_ok)) {
+            return ra;
+          } else if (al_truthy(rb_ok)) {
+            return rb;
+          } else {
+            return al_head(free);
+          }
+        }();
+        const auto f1 = al_if(al_truthy(ru), [&]() { return free; }, [&]() { return al_tail(free); });
+        const auto a1 = al_cons(xa_be_x64_st_512_bin(op, d, ra, rb), acc);
+        const auto d1 = xa_be_x64_st_512_dec(a, d, tdag, rem, loc, f1);
+        const auto d2 = xa_be_x64_st_512_dec(b, d, tdag, al_head(d1), loc, al_tail(d1));
+        return xa_be_x64_st_512_dag(
+          al_fx_add(i, int64_t{1}),
+          n,
+          tdag,
+          al_head(d2),
+          al_vec_set(loc, i, d),
+          inv_ys,
+          oy,
+          zy,
+          al_tail(d2),
+          a1
+        );
+      }
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Emit 256-bit AVX-512VL+DQ fold ops `fops` updating 4-lane accumulator `ymm-v` from `res-y`, onto reversed `acc`.
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_fops(auto fops, int64_t ymm_v, int64_t res_y, int64_t oy, int64_t zy, auto fm, auto acc) {
+  if (al_is_null(fops)) {
+    return acc;
+  } else {
+    const auto f = al_head(fops);
+    const auto op = al_nth(int64_t{0}, f);
+    const auto arg = al_nth(int64_t{1}, f);
+    const auto a1 = [&]() -> AlVal {
+      if (al_eq(op, al_sym("not"))) {
+        return al_cons(al_list(int64_t{113}, ymm_v, ymm_v, oy), acc);
+      } else if (al_eq(op, al_sym("neg"))) {
+        return al_cons(al_list(int64_t{249}, ymm_v, zy, ymm_v), acc);
+      } else if (al_eq(op, al_sym("shl"))) {
+        return al_cons(al_list(int64_t{254}, ymm_v, ymm_v, arg), acc);
+      } else if (al_eq(op, al_sym("shr"))) {
+        return al_cons(al_list(int64_t{253}, ymm_v, ymm_v, arg), acc);
+      } else if (al_eq(op, al_sym("ror"))) {
+        if (arg == int64_t{0}) {
+          return acc;
+        } else {
+          return al_cons(al_list(int64_t{265}, ymm_v, ymm_v, al_fx_sub(int64_t{64}, arg)), acc);
+        }
+      } else if (al_eq(arg, al_sym("k"))) {
+        return al_cons(xa_be_x64_st_512_bin(op, ymm_v, ymm_v, res_y), acc);
+      } else {
+        return al_cons(xa_be_x64_st_512_bin(op, ymm_v, ymm_v, al_get(fm, arg)), acc);
+      }
+    }();
+    return xa_be_x64_st_512_fops(al_tail(fops), ymm_v, res_y, oy, zy, fm, a1);
+  }
+}
+
+/// Assign sequential YMM registers starting at `y` to `ex` invariants, returning `(list fm-map emit-acc next-y)`.
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_bcast_ex(auto ex, int64_t y, auto tmp, auto fm, auto acc) {
+  if (al_is_null(ex)) {
+    return al_list(fm, acc, y);
+  } else {
+    const auto ic = al_head(ex);
+    const auto a1 = al_if(al_eq(al_head(ic), al_sym("reg")), [&]() { return al_cons(al_list(int64_t{256}, y, y), al_cons(al_list(int64_t{259}, y, al_tail(ic)), acc)); }, [&]() { return al_cons(al_list(int64_t{256}, y, y), al_cons(al_list(int64_t{259}, y, tmp), al_cons(al_list(int64_t{4}, tmp, al_tail(ic)), acc))); });
+    return xa_be_x64_st_512_bcast_ex(
+      al_tail(ex),
+      al_fx_add(y, int64_t{1}),
+      tmp,
+      al_put(fm, ic, y),
+      a1
+    );
+  }
+}
+
+/// Emit `ns` 32-byte stripes of pure 256-bit AVX-512VL+DQ prep + fold onto reversed `acc`.
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_stripes(auto base, auto u_idx, auto disp, int64_t ns, auto dag_rev, int64_t ymm_v, int64_t res_y, int64_t oy, int64_t zy, auto fm, auto fops, auto acc) {
+  const auto a0 = xa_append_fast(
+    dag_rev,
+    al_cons(al_list(int64_t{210}, int64_t{0}, base, u_idx, disp, int64_t{0}, int64_t{3}), acc)
+  );
+  const auto a1 = xa_be_x64_st_512_fops(fops, ymm_v, res_y, oy, zy, fm, a0);
+  if (ns <= int64_t{1}) {
+    return a1;
+  } else {
+    return xa_be_x64_st_512_stripes(
+      base,
+      u_idx,
+      (disp + int64_t{32}),
+      al_fx_sub(ns, int64_t{1}),
+      dag_rev,
+      ymm_v,
+      res_y,
+      oy,
+      zy,
+      fm,
+      fops,
+      a1
+    );
+  }
+}
+
+/// Wrap an AVX2 Mode-5H result `pp` with an outer `rt_has_avx512vl_dq`-guarded pure 256-bit EVEX 4-lane stripe arm
+/// using `op 264` (`vpmullq`) and `op 265` (`vprolq`), keeping `pp` intact as the AVX2/scalar fallback.
+[[nodiscard]] AlVal xa_be_x64_st_try_avx512(auto lh, auto st, auto exit_live, auto pp, auto g_tmp, auto u_idx, auto tdag, auto invs, auto rtid, auto u1, auto need_oy0, auto need_zy0, auto fops) {
+  const auto sf = xa_be_x64_st_512_scan_fops(fops, nullptr, need_oy0, need_zy0);
+  if (al_is_null(sf) || al_is_null(pp)) {
+    return pp;
+  } else {
+    const auto ex = al_nth(int64_t{0}, sf);
+    const auto need_oy = al_nth(int64_t{1}, sf);
+    const auto need_zy = al_nth(int64_t{2}, sf);
+    const auto kind = al_nth(int64_t{0}, st);
+    const auto cnt = al_nth(int64_t{1}, st);
+    const auto lim = al_nth(int64_t{2}, st);
+    const auto idx_r = al_nth(int64_t{3}, st);
+    const auto copy_r = al_nth(int64_t{4}, st);
+    const auto step = al_nth(int64_t{5}, st);
+    const auto tgd = al_nth(int64_t{6}, st);
+    const auto ns = al_nth(int64_t{7}, st);
+    const auto base = al_nth(int64_t{8}, st);
+    const auto disp = al_nth(int64_t{9}, st);
+    const auto vs = al_nth(int64_t{10}, st);
+    const auto lim_r = [&]() -> AlVal {
+      if (al_eq(kind, al_sym("jl-r"))) {
+        return lim;
+      } else if (al_eq(kind, al_sym("jl-m"))) {
+        return al_tail(lim);
+      } else {
+        return int64_t{-1};
+      }
+    }();
+    const auto ninv = xa_list_len(invs);
+    const auto nex = xa_list_len(ex);
+    const auto y_ex = al_fx_add(int64_t{2}, ninv);
+    const auto y_oy = al_fx_add(y_ex, nex);
+    const auto oy = al_if(al_truthy(need_oy), [&]() { return y_oy; }, [&]() { return int64_t{-1}; });
+    const auto y_zy = al_if(al_truthy(need_oy), [&]() { return al_fx_add(y_oy, int64_t{1}); }, [&]() { return y_oy; });
+    const auto zy = al_if(al_truthy(need_zy), [&]() { return y_zy; }, [&]() { return int64_t{-1}; });
+    const auto ymm_v = al_if(al_truthy(need_zy), [&]() { return al_fx_add(y_zy, int64_t{1}); }, [&]() { return y_zy; });
+    if ((ymm_v > int64_t{13}) ||
+      (!(al_truthy(xa_be_x64_i32_fits((disp + al_fx_mul(int64_t{32}, al_fx_sub(ns, int64_t{1})))))))) {
+      return pp;
+    } else {
+      const auto inv_ys = xa_air_list_to_vec(xa_be_x64_st_512_seq(int64_t{2}, ninv, nullptr));
+      const auto fys = al_tail(xa_be_x64_avx_free_list(al_fx_add(ymm_v, int64_t{1}), nullptr));
+      const auto loc0 = al_vec_set(al_i64_vec_make(al_len(tdag), int64_t{-1}), int64_t{0}, int64_t{0});
+      const auto dr = xa_be_x64_st_512_dag(
+        int64_t{1},
+        al_len(tdag),
+        tdag,
+        u1,
+        loc0,
+        inv_ys,
+        oy,
+        zy,
+        fys,
+        nullptr
+      );
+      if (al_is_null(dr)) {
+        return pp;
+      } else {
+        const auto res_y = al_vec_ref(al_nth(int64_t{0}, dr), rtid);
+        const auto dag_rev = al_nth(int64_t{2}, dr);
+        const auto al = xa_be_x64_avx_alloc_lbls(int64_t{3}, al_tail(pp), nullptr);
+        const auto ls = al_head(al);
+        const auto cm1 = al_tail(al);
+        const auto l_512 = al_nth(int64_t{0}, ls);
+        const auto l_avx2 = al_nth(int64_t{1}, ls);
+        const auto l_done = al_nth(int64_t{2}, ls);
+        const auto a0 = al_list(al_list(int64_t{0}, lh));
+        const auto a1 = [&]() -> AlVal {
+          if (al_eq(kind, al_sym("jl-m"))) {
+            return al_cons(al_list(int64_t{5}, "o", l_avx2), al_cons(al_list(int64_t{11}, g_tmp, step), al_cons(al_list(int64_t{5}, "ge", l_avx2), al_cons(al_list(int64_t{22}, cnt, g_tmp), al_cons(al_list(int64_t{2}, g_tmp, int64_t{5}, al_head(lim)), a0)))));
+          } else if (al_eq(kind, al_sym("jl-r"))) {
+            return al_cons(al_list(int64_t{5}, "o", l_avx2), al_cons(al_list(int64_t{11}, g_tmp, step), al_cons(al_list(int64_t{1}, g_tmp, lim), al_cons(al_list(int64_t{5}, "ge", l_avx2), al_cons(al_list(int64_t{22}, cnt, lim), a0)))));
+          } else {
+            return al_cons(al_list(int64_t{5}, "ge", l_avx2), al_cons(al_list(int64_t{10}, cnt, lim), a0));
+          }
+        }();
+        const auto a2 = al_cons(al_list(int64_t{5}, "l", l_avx2), al_cons(al_list(int64_t{10}, g_tmp, al_fx_mul(int64_t{4}, step)), al_cons(al_list(int64_t{5}, "o", l_avx2), al_cons(al_list(int64_t{24}, g_tmp, cnt), al_cons([&]() -> AlVal {
+          if (al_eq(kind, al_sym("jl-m"))) {
+            return al_list(int64_t{2}, g_tmp, int64_t{5}, al_head(lim));
+          } else if (al_eq(kind, al_sym("jl-r"))) {
+            return al_list(int64_t{1}, g_tmp, lim);
+          } else {
+            return al_list(int64_t{4}, g_tmp, lim);
+          }
+        }(), a1)))));
+        const auto p0 = al_cons(al_list(int64_t{5}, "e", l_avx2), al_cons(al_list(int64_t{28}, g_tmp, g_tmp), al_cons(al_list(int64_t{16}, g_tmp, "rt_has_avx512vl_dq"), a2)));
+        const auto p1 = xa_be_x64_avx_emit_consts(invs, int64_t{0}, inv_ys, AlMap{}, u_idx, p0);
+        const auto exr = xa_be_x64_st_512_bcast_ex(ex, y_ex, u_idx, AlMap{}, p1);
+        const auto fm = al_nth(int64_t{0}, exr);
+        const auto p2 = xa_be_x64_avx_emit_v256_masks(
+          std::vector<AlVal>{
+            nullptr,
+            nullptr,
+            oy,
+            zy,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+            nullptr,
+          },
+          al_nth(int64_t{1}, exr)
+        );
+        const auto p3 = al_cons(al_list(int64_t{257}, ymm_v, ymm_v, int64_t{0}, int64_t{1}), al_cons(al_list(int64_t{252}, int64_t{0}, int64_t{0}, int64_t{1}), al_cons(al_list(int64_t{259}, int64_t{1}, al_nth(int64_t{3}, vs)), al_cons(al_list(int64_t{259}, int64_t{0}, al_nth(int64_t{2}, vs)), al_cons(al_list(int64_t{252}, ymm_v, ymm_v, int64_t{0}), al_cons(al_list(int64_t{259}, int64_t{0}, al_nth(int64_t{1}, vs)), al_cons(al_list(int64_t{259}, ymm_v, al_nth(int64_t{0}, vs)), p2)))))));
+        const auto p4 = al_if(al_eq(kind, al_sym("jl-m")), [&]() { return al_cons(al_list(int64_t{2}, lim_r, int64_t{5}, al_head(lim)), p3); }, [&]() { return p3; });
+        const auto p5 = al_if(al_truthy(tgd), [&]() { return al_cons(al_list(int64_t{36}, u_idx, int64_t{3}), al_cons(al_list(int64_t{1}, u_idx, cnt), p4)); }, [&]() { return al_cons(al_list(int64_t{1}, u_idx, cnt), p4); });
+        const auto b0 = al_cons(al_list(int64_t{0}, l_512), al_cons(sexp(int64_t{191}), p5));
+        const auto b1 = xa_be_x64_st_512_stripes(
+          base,
+          u_idx,
+          disp,
+          ns,
+          dag_rev,
+          ymm_v,
+          res_y,
+          oy,
+          zy,
+          fm,
+          fops,
+          b0
+        );
+        const auto b2 = al_cons(al_list(int64_t{5}, "l", l_512), al_cons(al_if(al_eq(kind, al_sym("jl-i")), [&]() { return al_list(int64_t{10}, cnt, lim); }, [&]() { return al_list(int64_t{22}, cnt, lim_r); }), al_cons(al_list(int64_t{11}, cnt, step), al_cons(al_list(int64_t{11}, u_idx, al_fx_mul(int64_t{32}, ns)), b1))));
+        const auto e0 = al_cons(al_list(int64_t{260}, al_nth(int64_t{3}, vs), int64_t{1}), al_cons(al_list(int64_t{255}, int64_t{1}, int64_t{0}, int64_t{238}), al_cons(al_list(int64_t{260}, al_nth(int64_t{2}, vs), int64_t{0}), al_cons(al_list(int64_t{260}, al_nth(int64_t{1}, vs), int64_t{1}), al_cons(al_list(int64_t{255}, int64_t{1}, ymm_v, int64_t{238}), al_cons(al_list(int64_t{260}, al_nth(int64_t{0}, vs), ymm_v), al_cons(al_list(int64_t{258}, int64_t{0}, ymm_v, int64_t{1}), b2)))))));
+        const auto e1 = al_cons(sexp(int64_t{105}), e0);
+        const auto e2 = al_if(((copy_r >= int64_t{0}) && (!((exit_live & al_shl(int64_t{1}, copy_r)) == int64_t{0}))), [&]() { return al_cons(al_list(int64_t{1}, copy_r, cnt), e1); }, [&]() { return e1; });
+        const auto e3 = al_if(((idx_r >= int64_t{0}) && (!((exit_live & al_shl(int64_t{1}, idx_r)) == int64_t{0}))), [&]() { return al_cons(al_list(int64_t{36}, idx_r, int64_t{3}), al_cons(al_list(int64_t{1}, idx_r, cnt), e2)); }, [&]() { return e2; });
+        const auto fb = al_cons(al_list(int64_t{0}, l_avx2), xa_append_fast(al_tail(al_head(pp)), al_list(al_list(int64_t{0}, l_done))));
+        return al_cons(xa_rev_prepend(al_cons(al_list(int64_t{7}, l_done), e3), fb), cm1);
+      }
+    }
+  }
+}
+
+/// Build sequential integer list `[start, start + cnt)` in forward order.
+// local
+[[nodiscard]] AlVal xa_be_x64_st_512_seq(int64_t start, int64_t cnt, auto acc) {
+  if (cnt <= int64_t{0}) {
+    return al_reverse(acc);
+  } else {
+    return xa_be_x64_st_512_seq(
+      al_fx_add(start, int64_t{1}),
+      al_fx_sub(cnt, int64_t{1}),
+      al_cons(start, acc)
+    );
   }
 }
 

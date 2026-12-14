@@ -1,0 +1,15 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Regression for C1: storex-fwd must drop stale phi-translated facts across loop backedges when a target param is rebound.
+(def- sfx-fill ((v !i32-vec) (i i64) (n i64)) -> !i32-vec
+  (if (fx>= i n) v (sfx-fill (i32-vec-set v i (fx+ i 1)) (fx+ i 1) n)))
+(def- sfx-loop ((v !i32-vec) (i i64) (n i64) (w i64) (s i64)) -> i64
+  (if (fx>= i n) s
+    (let ((t (i32-vec-ref v i)))
+      (sfx-loop (i32-vec-set v i w) (fx+ i 1) n w (fx+ s t)))))
+(def- sfx ((v !i32-vec) (start i64) (n i64)) -> i64
+  (let ((w (i32-vec-ref v 15)))
+    (sfx-loop (i32-vec-set v start w) start n w 0)))
+(def main ()
+  (list (sfx (sfx-fill (i32-vec-make 16 0) 0 16) 0 5)
+        (sfx (sfx-fill (i32-vec-make 16 0) 0 16) 0 12)
+        (sfx (sfx-fill (i32-vec-make 16 0) 0 16) 3 15)))

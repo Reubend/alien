@@ -19,6 +19,9 @@ fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); l
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
+/// src/xa_be_x64_opts_a.aln -- x86-64 AIR-L Backend Kit: Backend Optimizations Part A (section 8b: liveness rewriter, br-clean, stub/ddb, dead-slot-stores, lcse, loop rotation)
+/// Shard of the x86-64 AIR-L backend kit (src/xa_be_x64.aln holds the module overview and shard list);
+/// pure Stage-0, xa-be-x64- namespace.
 /// Map a known fixed call arity `k` (0..5) to the SysV GPR argument mask plus `r10`, `rsp`, `rbp`, `r12`, `r13`.
 pub fn xa_be_x64_lv_arity_use_mask(k: Val) -> Val {
     match k {
@@ -284,7 +287,7 @@ pub fn xa_be_x64_lv_step(ins: Val, live: Val, lbl_to_bid: Val, live_in_m: Val, c
         96 | 98 | 107 | 115 | 122 | 128 | 151 => {
             (live | al_wrap((1 << (head(tail(ins)) & 63))))
         }
-        82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 94 | 99 | 100 | 101 | 102 | 105 | 108 | 109 | 110 | 112 | 113 | 116 | 117 | 118 | 119 | 123 | 124 | 125 | 129 | 130 | 131 | 133 | 152 | 153 | 154 | 155 | 156 | 157 | 158 | 159 | 160 | 161 | 162 | 164 | 165 | 166 | 167 | 168 | 169 | 170 | 172 | 173 | 174 | 175 | 176 | 179 | 180 | 181 | 184 | 185 | 192 | 193 | 194 | 195 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 212 | 213 | 214 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 262 => {
+        82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 94 | 99 | 100 | 101 | 102 | 105 | 108 | 109 | 110 | 112 | 113 | 116 | 117 | 118 | 119 | 123 | 124 | 125 | 129 | 130 | 131 | 133 | 152 | 153 | 154 | 155 | 156 | 157 | 158 | 159 | 160 | 161 | 162 | 164 | 165 | 166 | 167 | 168 | 169 | 170 | 172 | 173 | 174 | 175 | 176 | 179 | 180 | 181 | 184 | 185 | 192 | 193 | 194 | 195 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 212 | 213 | 214 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 262 | 264 | 265 => {
             live
         }
         _ => {
@@ -306,7 +309,7 @@ pub fn xa_be_x64_lv_body_ud(rev_body: Val, u: Val, k: Val, call_arity_m: Val) ->
             5 | 6 => {
                 cons((u | al_wrap((k << 17))), rev_body)
             }
-            0 | 51 | 191 | 75 | 186 | 150 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 94 | 99 | 100 | 101 | 102 | 105 | 108 | 109 | 110 | 112 | 113 | 116 | 117 | 118 | 119 | 123 | 124 | 125 | 129 | 130 | 131 | 133 | 152 | 153 | 154 | 155 | 156 | 157 | 158 | 159 | 160 | 161 | 162 | 164 | 165 | 166 | 167 | 168 | 169 | 170 | 172 | 173 | 174 | 175 | 176 | 179 | 180 | 181 | 184 | 185 | 192 | 193 | 194 | 195 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 212 | 213 | 214 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 262 => {
+            0 | 51 | 191 | 75 | 186 | 150 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 94 | 99 | 100 | 101 | 102 | 105 | 108 | 109 | 110 | 112 | 113 | 116 | 117 | 118 | 119 | 123 | 124 | 125 | 129 | 130 | 131 | 133 | 152 | 153 | 154 | 155 | 156 | 157 | 158 | 159 | 160 | 161 | 162 | 164 | 165 | 166 | 167 | 168 | 169 | 170 | 172 | 173 | 174 | 175 | 176 | 179 | 180 | 181 | 184 | 185 | 192 | 193 | 194 | 195 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 212 | 213 | 214 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 262 | 264 | 265 => {
                 xa_be_x64_lv_body_ud(rem, u, k, call_arity_m)
             }
             9 => {
@@ -5228,7 +5231,7 @@ pub fn xa_be_x64_avx_retarget_y(prep_rev: Val, res_y: Val, dst_y: Val) -> Val {
         (nth(1, head(prep_rev)) == res_y) &&
         al_truthy(&({
             match head(head(prep_rev)) {
-                113 | 172 | 174 | 249 | 250 | 251 | 252 | 253 | 254 | 255 => {
+                113 | 172 | 174 | 249 | 250 | 251 | 252 | 253 | 254 | 255 | 264 | 265 => {
                     true
                 }
                 _ => {
@@ -5341,12 +5344,42 @@ fn xa_be_x64_lf_build(lh: Val, lf: Val, entry_live: Val, exit_live: Val, orig_re
             } else {
                 None
             };
-            let p64_ok = if h64.is_none() {
+            let sc32_ok = if h64.is_none() {
                 if al_truthy(&(idx_ok)) {
-                    if (n2 <= 11) {
-                        if al_truthy(&(xa_be_x64_i32_fits((disp + 64)))) {
-                            if al_truthy(&(xa_be_x64_i32_fits((2 * step)))) {
-                                (if al_eq(kind, sym("jl-r")) { true } else { xa_be_x64_i32_fits((lim + al_wrap((2 * step)))) })
+                    if pairp(lane0) {
+                        if al_truthy(&(xa_be_x64_lf_has_mul_p(fold))) {
+                            if (xa_be_x64_lf_prep_mul_cnt(tdag, 0, nt, 0) <= 2) {
+                                xa_be_x64_i32_fits((disp + 24))
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+            let sc32 = if al_truthy(&(sc32_ok)) {
+                xa_be_x64_lf_build_sc32(lh, lf, u_idx, exit_live, orig_rev, cmod)
+            } else {
+                None
+            };
+            let p64_ok = if h64.is_none() {
+                if sc32.is_none() {
+                    if al_truthy(&(idx_ok)) {
+                        if (n2 <= 11) {
+                            if al_truthy(&(xa_be_x64_i32_fits((disp + 64)))) {
+                                if al_truthy(&(xa_be_x64_i32_fits((2 * step)))) {
+                                    (if al_eq(kind, sym("jl-r")) { true } else { xa_be_x64_i32_fits((lim + al_wrap((2 * step)))) })
+                                } else {
+                                    None
+                                }
                             } else {
                                 None
                             }
@@ -5369,6 +5402,8 @@ fn xa_be_x64_lf_build(lh: Val, lf: Val, entry_live: Val, exit_live: Val, orig_re
             };
             if (!h64.is_none()) {
                 h64
+            } else if (!sc32.is_none()) {
+                sc32
             } else if (!p64.is_none()) {
                 p64
             } else {
@@ -5738,10 +5773,29 @@ fn xa_be_x64_st_build(lh: Val, st: Val, entry_live: Val, exit_live: Val, orig_re
             } else {
                 None
             };
-            let pp = if al_truthy(&(pipe_ok)) {
+            let pp0 = if al_truthy(&(pipe_ok)) {
                 xa_be_x64_st_build_pipe(lh, st, exit_live, orig_rev, cmod, g_tmp, u_idx, k_tmp, (if al_eq(kind, sym("jl-r")) { nth(2, v_cs) } else { -1 }), pins, n2, tdag, invs, rtid, u1, nth(4, mode))
             } else {
                 None
+            };
+            let pp = if ((!al_truthy(&(pure_p))) && (!pp0.is_none())) {
+                xa_be_x64_st_try_avx512(
+                    lh,
+                    st,
+                    exit_live,
+                    pp0,
+                    g_tmp,
+                    u_idx,
+                    tdag,
+                    invs,
+                    rtid,
+                    u1,
+                    nth(2, i0),
+                    nth(3, i0),
+                    nth(4, mode)
+                )
+            } else {
+                pp0
             };
             if (!pp.is_none()) {
                 pp

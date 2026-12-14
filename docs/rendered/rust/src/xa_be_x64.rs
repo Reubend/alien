@@ -677,7 +677,10 @@ pub fn xa_be_x64_rt_nogc_p(rt_name: String) -> bool {
             120 => {
                 (
                     (rt_name == "rt_x64_detect_avx2_fma") ||
-                    ((rt_name == "rt_x64_detect_sse41") || (rt_name == "rt_x64_detect_sha_ni"))
+                    (
+                        (rt_name == "rt_x64_detect_avx512vl_dq") ||
+                        ((rt_name == "rt_x64_detect_sse41") || (rt_name == "rt_x64_detect_sha_ni"))
+                    )
                 )
             }
             _ => {
@@ -1279,6 +1282,7 @@ pub fn xa_be_x64_rt_fixed_arity_2(rt_name: Val) -> Val {
         }
         120 => {
             if ((rt_name == "rt_x64_detect_avx2_fma") ||
+                (rt_name == "rt_x64_detect_avx512vl_dq") ||
                 (rt_name == "rt_x64_detect_sse41") ||
                 (rt_name == "rt_x64_detect_sha_ni")) {
                 0
@@ -4560,6 +4564,8 @@ fn xa_be_x64_fpx_feature(label: Val) -> Val {
         "f16c"
     } else if (label == "rt_has_sse41") {
         "sse41"
+    } else if (label == "rt_has_avx512vl_dq") {
+        "avx512vl-dq"
     } else {
         None
     }

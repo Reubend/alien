@@ -1,0 +1,11 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Regression for C2: R17-7 untag-select must not drop 64-bit wraparound of (l.shl x 6) for unbounded x.
+(def- hide (x) (car (list x)))
+(def- us-gt ((x i64)) -> i64 (if (fx> (fx* x 64) 80) 1 0))
+(def- us-sar ((x i64)) -> i64 (fxshr (fx+ (fx* x 64) 8) 3))
+(def- us-sel ((x i64)) -> i64 (let* ((y (fx* x 64)) (z (if (fx> y 80) 40 y))) (fxshr z 3)))
+(def- us-run ((xs (list i64)) (acc (list any))) -> (list any)
+  (if (null xs) (reverse acc)
+    (us-run (cdr xs) (cons (list (us-gt (car xs)) (us-sar (car xs)) (us-sel (car xs))) acc))))
+(def main ()
+  (us-run (hide (list 1 2 -3 18014398509481983 18014398509481984 36028797018963968 72057594037927936 -36028797018963968)) nil))

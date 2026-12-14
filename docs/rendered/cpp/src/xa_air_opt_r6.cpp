@@ -2824,7 +2824,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
     dead_m,
     mod_data
   );
-  return xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(f2, nullptr), mod_data);
+  return xa_air_opt_r18_post_r10_len_data(
+    xa_air_opt_r10_post_mod_fns(xa_air_opt_r17_ret_param_fns(f2), nullptr),
+    mod_data
+  );
 }
 
 /// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -6757,44 +6760,51 @@ template <typename C> inline auto al_reverse(const C& xs) {
             const auto sins = al_vec_ref(iv, si);
             const auto anm = xa_air_r4_one_dst(ains);
             const auto sx32_m = xa_air_r13sg_sx32_blks(blks, int64_t{0}, nb, vt, AlMap{});
-            const auto direct_f = al_and(
-              al_has(sx32_m, vnm),
+            const auto wg_df = xa_air_r13sg_wg_direct_p(blks, b, tb, fb, pc);
+            const auto sink_s_2 = al_if((al_truthy(wg_df) && (!(al_equal(al_get(uc_m, anm), int64_t{1})))), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{12}, hit); });
+            const auto direct_f = al_or(
+              wg_df,
               [&]() -> AlVal {
                 return al_and(
-                  al_equal(al_get(uc_m, anm), int64_t{1}),
+                  al_has(sx32_m, vnm),
                   [&]() -> AlVal {
                     return al_and(
-                      (kv >= int64_t{1}),
+                      al_equal(al_get(uc_m, anm), int64_t{1}),
                       [&]() -> AlVal {
                         return al_and(
-                          (kv <= int64_t{1048576}),
+                          (kv >= int64_t{1}),
                           [&]() -> AlVal {
                             return al_and(
-                              (sk >= int64_t{1}),
+                              (kv <= int64_t{1048576}),
                               [&]() -> AlVal {
                                 return al_and(
-                                  (sk <= int64_t{16}),
+                                  (sk >= int64_t{1}),
                                   [&]() -> AlVal {
-                                    return [&]() -> AlVal {
-                                      const auto vlm = xa_air_r13nn_vlen_blks(blks, int64_t{0}, nb, vt, AlMap{});
-                                      const auto cmpm = xa_air_r13nn_cmp_blks(blks, int64_t{0}, nb, AlMap{});
-                                      const auto nno = al_nth(int64_t{2}, xa_air_r13nn_rpo(
-                                        rpo,
-                                        blks,
-                                        vt,
-                                        idom,
-                                        pc,
-                                        it,
-                                        cmpm,
-                                        vlm,
-                                        AlMap{},
-                                        AlMap{},
-                                        AlMap{},
-                                        nullptr
-                                      ));
-                                      const auto nnb = al_get(nno, b);
-                                      return ((!al_is_null(nnb)) && al_has(nnb, vnm));
-                                    }();
+                                    return al_and(
+                                      (sk <= int64_t{16}),
+                                      [&]() -> AlVal {
+                                        return [&]() -> AlVal {
+                                          const auto vlm = xa_air_r13nn_vlen_blks(blks, int64_t{0}, nb, vt, AlMap{});
+                                          const auto cmpm = xa_air_r13nn_cmp_blks(blks, int64_t{0}, nb, AlMap{});
+                                          const auto nno = al_nth(int64_t{2}, xa_air_r13nn_rpo(
+                                            rpo,
+                                            blks,
+                                            vt,
+                                            idom,
+                                            pc,
+                                            it,
+                                            cmpm,
+                                            vlm,
+                                            AlMap{},
+                                            AlMap{},
+                                            AlMap{},
+                                            nullptr
+                                          ));
+                                          const auto nnb = al_get(nno, b);
+                                          return ((!al_is_null(nnb)) && al_has(nnb, vnm));
+                                        }();
+                                      }
+                                    );
                                   }
                                 );
                               }
@@ -6882,7 +6892,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             const auto tk2 = al_put(tk1, cnm, true);
             const auto ccn = xa_air_opt_loop_fresh_blk("_r13sg_cc_", "", int64_t{0}, vt, tk2);
             const auto tk3 = al_put(tk2, ccn, true);
-            const auto scn = al_if(al_truthy(sink_s), [&]() { return xa_air_opt_loop_fresh_blk("_r13sg_sc_", "", int64_t{0}, vt, tk3); }, [&]() { return nullptr; });
+            const auto scn = al_if(al_truthy(sink_s_2), [&]() { return xa_air_opt_loop_fresh_blk("_r13sg_sc_", "", int64_t{0}, vt, tk3); }, [&]() { return nullptr; });
             const auto tas = xa_air_term_args(tm);
             const auto rt = al_nth(int64_t{1}, tas);
             const auto rf = al_nth(int64_t{2}, tas);
@@ -6894,7 +6904,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
               src0,
               nullptr
             );
-            const auto niv = xa_air_r13sg_rw_iv(iv, int64_t{0}, al_len(iv), ci, ai, si, sink_s, nc, nullptr);
+            const auto niv = xa_air_r13sg_rw_iv(iv, int64_t{0}, al_len(iv), ci, ai, si, sink_s_2, nc, nullptr);
             const auto ntm = [&]() -> AlVal {
               if (al_truthy(direct_f)) {
                 return tm;
@@ -6918,7 +6928,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
             const auto cb_is = [&]() -> AlVal {
               if (al_truthy(direct_f)) {
                 return nullptr;
-              } else if (al_truthy(sink_s)) {
+              } else if (al_truthy(sink_s_2)) {
                 return al_list(
                   xa_air_mk_inst(
                     al_list(al_list(scn, "i64")),
@@ -6973,9 +6983,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
                 );
               }
             }();
-            const auto ed0 = al_put(AlMap{}, b, nblk);
+            const auto ed0 = al_if((al_truthy(direct_f) && (!(al_equal(al_get(uc_m, anm), int64_t{1})))), [&]() { return xa_air_r13sg_sink_a_fb(al_put(AlMap{}, b, nblk), blks, fb, ains); }, [&]() { return al_put(AlMap{}, b, nblk); });
             const auto ed1 = [&]() -> AlVal {
-              if (!al_truthy(sink_s)) {
+              if (!al_truthy(sink_s_2)) {
                 return ed0;
               } else {
                 const auto tblk = al_vec_ref(blks, tb);

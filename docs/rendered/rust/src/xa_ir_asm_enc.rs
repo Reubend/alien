@@ -287,8 +287,11 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
         108 | 109 | 110 | 113 | 123 | 124 | 125 | 129 | 130 | 131 | 132 | 133 | 161 | 162 => {
             5
         }
-        112 | 253 | 254 | 255 | 257 | 258 => {
+        112 | 253 | 254 | 255 | 257 | 258 | 264 => {
             6
+        }
+        265 => {
+            7
         }
         120 => {
             al_wrap((2 + xa_idx_disp_tail_len(nth(2, ins), xa_idx_disp(ins))))
@@ -1422,7 +1425,7 @@ pub fn xa_enc_inst_raw(ins: Val, vaddr: Val, lbls: Val, acc: Val) -> Val {
         xa_enc_inst_raw_low(ins, vaddr, lbls, acc)
     } else if (op < 130) {
         xa_enc_inst_raw_mid(ins, vaddr, lbls, acc)
-    } else if ((op >= 249) && (op <= 260)) {
+    } else if (((op >= 249) && (op <= 260)) || (op == 264) || (op == 265)) {
         xa_enc_avx2_int_raw(op, ins, acc)
     } else {
         xa_enc_inst_raw_high(ins, vaddr, lbls, acc)
@@ -1500,18 +1503,44 @@ pub fn xa_enc_avx2_int_raw(op: Val, ins: Val, acc: Val) -> Val {
         260 => {
             xa_enc_vex_rrr_pp_raw(1, 1, 1, 0, 126, s, 0, d, acc)
         }
+        264 => {
+            let s2 = xa_chk_reg16(nth(3, ins), "vpmullq");
+            let b1 = (82 | (al_wrap((al_wrap((1 - xa_reg_hi(d))) << 7)) | al_wrap((al_wrap((1 - xa_reg_hi(s2))) << 5))));
+            cons(
+                xa_pk6(
+                    98,
+                    b1,
+                    (133 | al_wrap((al_wrap((15 - s)) << 3))),
+                    40,
+                    64,
+                    xa_modrm(3, xa_reg_lo(d), xa_reg_lo(s2))
+                ),
+                acc
+            )
+        }
+        265 => {
+            let ib = xa_chk_u8(nth(3, ins), "vprolq");
+            let b1 = (209 | al_wrap((al_wrap((1 - xa_reg_hi(s))) << 5)));
+            cons(
+                xa_pk1(ib),
+                cons(
+                    xa_pk6(98, b1, (133 | al_wrap((al_wrap((15 - d)) << 3))), 40, 114, xa_modrm(3, 1, xa_reg_lo(s))),
+                    acc
+                )
+            )
+        }
         _ => {
             xa_x64_mir_unknown_err(op)
         }
     }
 }
 
-/// Render first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 in Intel-syntax GAS (same bounds as encoder).
+/// Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
 pub fn xa_gas_avx2_int(op: Val, ins: Val) -> Val {
     let d = xa_chk_reg16(nth(1, ins), "avx2-int");
     let s = xa_chk_reg16(nth(2, ins), "avx2-int");
     match op {
-        249 | 250 | 251 | 252 => {
+        249 | 250 | 251 | 252 | 264 => {
             xa_gas_yyy(
                 {
                     match op {
@@ -1524,6 +1553,9 @@ pub fn xa_gas_avx2_int(op: Val, ins: Val) -> Val {
                         251 => {
                             "  vpmuludq "
                         }
+                        264 => {
+                            "  vpmullq "
+                        }
                         _ => {
                             "  vpunpcklqdq "
                         }
@@ -1534,7 +1566,7 @@ pub fn xa_gas_avx2_int(op: Val, ins: Val) -> Val {
                 xa_chk_reg16(nth(3, ins), "avx2-int")
             )
         }
-        253 | 254 | 255 => {
+        253 | 254 | 255 | 265 => {
             xa_cat5(
                 {
                     match op {
@@ -1543,6 +1575,9 @@ pub fn xa_gas_avx2_int(op: Val, ins: Val) -> Val {
                         }
                         254 => {
                             "  vpsllq "
+                        }
+                        265 => {
+                            "  vprolq "
                         }
                         _ => {
                             "  vpshufd "

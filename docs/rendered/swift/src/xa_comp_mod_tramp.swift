@@ -180,7 +180,7 @@ func xaAirM4bTrampStartPrefixIrBOpts(_ ddP: Any?, _ sse41P: Any?, _ acc: Any?) -
         call("rt_intern_buf"),
         movRipr("rt_val_t", 0)
     )
-    let a0b = (sse41P != nil ? xaAsm(a0, call("m4b_detect_sse41")) : a0)
+    let a0b = xaRtDetectCallsOnto(sse41P, a0)
     let a1 = (ddP != nil ? xaAsm(a0b, call("m4b_parse_cli_dashdash")) : a0b)
     return xaAsm(
         a1,
@@ -280,7 +280,7 @@ func xaAirM4bTrampStartExitIr(_ acc: Any?) -> Any? {
 /// Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
 func xaAirM4bTrampCliHelpersIrOpts(_ ddP: Any?, _ sse41P: Any?, _ acc: Any?) -> Any? {
     let a0 = xaAirM4bTrampCliHelpersIrA(acc)
-    let a = xaAirM4bTrampCliHelpersIrB((sse41P != nil ? xaRtDetectSse41Onto(a0) : a0))
+    let a = xaAirM4bTrampCliHelpersIrB(xaRtDetectDefsOnto(sse41P, a0))
     if ddP != nil {
         return xaAirM4bTrampCliHelpersIrC(a)
     } else {
@@ -2587,7 +2587,7 @@ func xaAirM4bTrampolineIrMask(_ mask: Any?) -> Any? {
     let crcP = !((mask & 512) == 0)
     let catchP = !((mask & 1024) == 0)
     let wrP = !((mask & 2048) == 0)
-    let sse41P = !((mask & 4096) == 0)
+    let sse41P = ((!((mask & 4096) == 0) ? 1 : 0)) | ((!((mask & 8192) == 0) ? 2 : 0))
     let a0 = xaAirM4bTrampStartPrefixIrOpts(ddP, sse41P, nil)
     let a1 = xaAsm(a0, jcc("e", (cliMainP != nil ? ".Lm4b_exit0" : ".Lm4b_nocli")))
     let a2 = xaAirM4bTrampStartCustomIr(a1)

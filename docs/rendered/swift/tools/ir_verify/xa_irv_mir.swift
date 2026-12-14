@@ -156,6 +156,7 @@ private func xavAmirRripRawLblP(_ lbl: Any?, _ codeLbls: XaiStrSet) -> Bool {
         (lbl == "rt_has_avx2_fma" ||
             lbl == "rt_has_f16c" ||
             lbl == "rt_has_sse41" ||
+            lbl == "rt_has_avx512vl_dq" ||
             lbl == "rt_has_fsgsbase" ||
             lbl == "rt_hash_seed" ||
             (xavStrStartsWithP(lbl, "xpc_")) != nil))
@@ -658,8 +659,8 @@ func xavAmirCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ lo
     } else {
         let op = ins.0
         let alen = xavListLen(ins)
-        if (!numberp(op) || op < 0 || op > 263 || op == 146 || op == 147 || op == 149 || op == 182) {
-            return fnName + "@" + String(idx) + ": MIR opcode out of range 0..263: " + String(op)
+        if (!numberp(op) || op < 0 || op > 265 || op == 146 || op == 147 || op == 149 || op == 182) {
+            return fnName + "@" + String(idx) + ": MIR opcode out of range 0..265: " + String(op)
         } else {
             switch op {
             case 0, 5, 6, 7, 8, 9, 15, 16, 17, 47, 180:
@@ -697,7 +698,7 @@ func xavAmirCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ lo
                 return xavCheckFpxInst(ins, fnName, idx, op, alen)
             case 217, 218, 219, 220, 221, 222, 223, 224:
                 return xavCheckFpxInst(ins, fnName, idx, op, alen)
-            case 172, 174, 175, 176, 212, 213, 249, 250, 251, 252:
+            case 172, 174, 175, 176, 212, 213, 249, 250, 251, 252, 264:
                 if (alen == 4 &&
                     xavRegOkP(xavI1(ins)) != nil &&
                     xavRegOkP(xavI2(ins)) != nil &&
@@ -848,7 +849,7 @@ func xavAmirCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ lo
                 } else {
                     return fnName + "@" + String(idx) + ": invalid SSE/SHA-NI reg-reg operand in op " + String(op)
                 }
-            case 155, 157, 239, 253, 254, 255, 262:
+            case 155, 157, 239, 253, 254, 255, 262, 265:
                 if (alen == 4 &&
                     xavRegOkP(xavI1(ins)) != nil &&
                     xavRegOkP(xavI2(ins)) != nil &&
@@ -1085,13 +1086,13 @@ func xavAmirCheckBoundsLoop<V>(_ insts: [Any], _ idx: Int64, _ fnName: String, _
     }
 }
 
-/// True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
+/// True when `insts` contains any FMA3/F16C/SSE4.1/AVX-512VL+DQ opcode (`215`, `216`, `225`, `226`, `262`, `264`, `265`) requiring CPU feature guard proof.
 private func xavAmirHasFpxOpP(_ insts: [Any]) -> Bool {
     if insts == nil {
         return nil
     } else if ({
         let op = insts.0.0
-        return (op == 215 || op == 216 || op == 225 || op == 226 || op == 262)
+        return (op == 215 || op == 216 || op == 225 || op == 226 || op == 262 || op == 264 || op == 265)
     }()) {
         return true
     } else {
@@ -1099,15 +1100,15 @@ private func xavAmirHasFpxOpP(_ insts: [Any]) -> Bool {
     }
 }
 
-/// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
+/// Read GPR `r`'s 3-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`, `4` `rt_has_avx512vl_dq`) from packed mask `rm`.
 private func xavFpxRmGet(_ rm: Int64, _ r: Int64) -> Int64 {
-    return (rm >> (r << 1)) & 3
+    return (rm >> (r * 3)) & 7
 }
 
-/// Set GPR `r`'s 2-bit feature-flag tag in packed mask `rm` to `v` (`0..2`).
+/// Set GPR `r`'s 3-bit feature-flag tag in packed mask `rm` to `v` (`0..4`).
 private func xavFpxRmSet(_ rm: Int64, _ r: Int64, _ v: Int64) -> Int64 {
-    let sh = r << 1
-    return (rm & ((3 << sh) ^ 4294967295)) | (v << sh)
+    let sh = r * 3
+    return (rm & ((7 << sh) ^ 281474976710655)) | (v << sh)
 }
 
 /// Clear every GPR in `wmask` from packed 32-bit feature-flag register map `rm`.
@@ -1177,7 +1178,7 @@ private func xavFpxKeepFlagsP(_ op: Int64) -> Bool {
 /// True when MIR opcode `op` writes no stack memory (safe to preserve `[rbp+disp]` spill-slot facts).
 private func xavFpxKeepSmP(_ op: Int64) -> Bool {
     switch op {
-    case 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 76, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 140, 141, 163, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262, 263:
+    case 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 76, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 140, 141, 163, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 262, 263, 264, 265:
         return true
     default:
         return nil
@@ -1204,6 +1205,8 @@ private func xavAmirFpxStep(_ st: [Any], _ ins: [Any]) -> [Any] {
                 return 2
             } else if lbl == "rt_has_sse41" {
                 return 3
+            } else if lbl == "rt_has_avx512vl_dq" {
+                return 4
             } else {
                 return 0
             }
@@ -1372,7 +1375,7 @@ private func xavAmirFpxWl(_ wl: [Any], _ iv: [Any], _ n: Int64, _ l2i: [AnyHasha
     }
 }
 
-/// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
+/// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), `262` (SSE4.1), and `264/265` (AVX-512VL+DQ) instruction is dominated by its flag guard.
 private func xavAmirFpxCheckSites(_ iv: [Any], _ states: [Any], _ i: Int64, _ n: Int64, _ fnName: String) -> String? {
     if i >= n {
         return nil
@@ -1385,6 +1388,8 @@ private func xavAmirFpxCheckSites(_ iv: [Any], _ states: [Any], _ i: Int64, _ n:
                 return 2
             } else if op == 262 {
                 return 4
+            } else if (op == 264 || op == 265) {
+                return 8
             } else {
                 return 0
             }
@@ -1402,8 +1407,10 @@ private func xavAmirFpxCheckSites(_ iv: [Any], _ states: [Any], _ i: Int64, _ n:
                         return "rt_has_avx2_fma"
                     } else if need == 2 {
                         return "rt_has_f16c"
-                    } else {
+                    } else if need == 4 {
                         return "rt_has_sse41"
+                    } else {
+                        return "rt_has_avx512vl_dq"
                     }
                 }()) + " guard or byte-grounded CPU feature evidence"
             }
@@ -2143,7 +2150,7 @@ private func xavAmirNhrScanInsts(_ insts: [Any], _ idx: Int64, _ blkStart: Int64
         let ins = insts.0
         let op = ins.0
         let nextBs = ((numberp(op) && (op == 0 || op == 5 || op == 6 || op == 7 || op == 8 || op == 21 || op == 60)) ? idx + 1 : blkStart)
-        if (!numberp(op) || op < 0 || op > 263 || op == 146 || op == 147 || op == 149 || op == 182) {
+        if (!numberp(op) || op < 0 || op > 265 || op == 146 || op == 147 || op == 149 || op == 182) {
             return (nil, 0)
         } else {
             let (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)

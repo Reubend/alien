@@ -2823,8 +2823,14 @@ private func xaAirR17sfKillSt(_ ents: Any?, _ bstr: String, _ o: Int64, _ sz: In
         let ei = nth(1, e)
         let ed = nth(2, e)
         let disj = (eb == bstr &&
-            ((o >= 0 && o <= ed && (ed - o) >= sz && xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4)) ||
-                (sz == 4 && xaAirR17spStrideDisjP(ei, ed, o, defM, blks, nb))))
+            ({
+                if ei == nil {
+                    return (o >= 0 && ed >= 0 && (o <= ed ? (ed - o) >= sz : (o - ed) >= 4))
+                } else {
+                    return ((o >= 0 && o <= ed && (ed - o) >= sz && xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4)) ||
+                        (sz == 4 && xaAirR17spStrideDisjP(ei, ed, o, defM, blks, nb)))
+                }
+            }()) != nil)
         return xaAirR17sfKillSt(
             ents.1,
             bstr,
@@ -2842,7 +2848,7 @@ private func xaAirR17sfKillSt(_ ents: Any?, _ bstr: String, _ o: Int64, _ sz: In
     }
 }
 
-private func xaAirR17sfFind(_ ents: Any?, _ base: String, _ idx: String, _ d: Int64) -> Any? {
+private func xaAirR17sfFind(_ ents: Any?, _ base: String, _ idx: Any?, _ d: Int64) -> Any? {
     if ents == nil {
         return nil
     } else if (nth(0, ents.0) == base && nth(1, ents.0) == idx && nth(2, ents.0) == d) {
@@ -2854,7 +2860,7 @@ private func xaAirR17sfFind(_ ents: Any?, _ base: String, _ idx: String, _ d: In
 
 /// Keep `(base, idx, d)` entries disjoint from `(l.storex i32 base2 idx2 4 d2 _)`:
 /// identical `base` & `idx` with `|d2 - d| >= 4` (overflow-safe ordered subtraction on non-negative fixnums!) cannot overlap.
-private func xaAirR17sfKillStx(_ ents: Any?, _ bstr: String, _ istr: String, _ d2: Int64, _ acc: Any?) -> Any? {
+private func xaAirR17sfKillStx(_ ents: Any?, _ bstr: String, _ istr: String, _ d2: Int64, _ cur: Int64, _ vt: Any?, _ nnM: Any?, _ defM: Any?, _ idom: Any?, _ blks: [Any], _ nb: Int64, _ acc: Any?) -> Any? {
     if ents == nil {
         return reverse(acc)
     } else {
@@ -2862,8 +2868,32 @@ private func xaAirR17sfKillStx(_ ents: Any?, _ bstr: String, _ istr: String, _ d
         let eb = nth(0, e)
         let ei = nth(1, e)
         let ed = nth(2, e)
-        let disj = (eb == bstr && ei == istr && d2 >= 0 && ed >= 0 && (d2 <= ed ? (ed - d2) >= 4 : (d2 - ed) >= 4))
-        return xaAirR17sfKillStx(ents.1, bstr, istr, d2, (disj != nil ? (e, acc) : acc))
+        let disj = (eb == bstr &&
+            ({
+                if ei == nil {
+                    return ((ed >= 0 &&
+                            ed <= d2 &&
+                            (d2 - ed) >= 4 &&
+                            xaAirR17sfNnAtP(istr, cur, vt, nnM, defM, idom, nb, 4)) ||
+                        xaAirR17spStrideDisjP(istr, d2, ed, defM, blks, nb))
+                } else {
+                    return (ei == istr && d2 >= 0 && ed >= 0 && (d2 <= ed ? (ed - d2) >= 4 : (d2 - ed) >= 4))
+                }
+            }()) != nil)
+        return xaAirR17sfKillStx(
+            ents.1,
+            bstr,
+            istr,
+            d2,
+            cur,
+            vt,
+            nnM,
+            defM,
+            idom,
+            blks,
+            nb,
+            (disj != nil ? (e, acc) : acc)
+        )
     }
 }
 
@@ -2881,7 +2911,11 @@ private func xaAirR17sfFwdIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ cur: Int64, 
             xaAirVOpTag(nth(0, `as`)) == "imm-type" &&
             String(xaAirVOpArg1(nth(0, `as`))) == "i32" &&
             xaAirVOpTag(nth(1, `as`)) == "var" &&
-            xaAirVOpTag(nth(2, `as`)) == "var" &&
+            (xaAirVOpTag(nth(2, `as`)) == "var" ||
+                (xaAirVOpTag(nth(2, `as`)) == "imm-i" &&
+                    (xaAirS3FixnumP(xaAirVOpArg1(nth(2, `as`)))) != nil &&
+                    xaAirVOpArg1(nth(2, `as`)) >= 0 &&
+                    xaAirVOpArg1(nth(2, `as`)) <= 16777216)) &&
             xaAirVOpTag(nth(3, `as`)) == "imm-i" &&
             xaAirVOpArg1(nth(3, `as`)) == 4 &&
             xaAirVOpTag(nth(4, `as`)) == "imm-i" &&
@@ -2890,8 +2924,9 @@ private func xaAirR17sfFwdIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ cur: Int64, 
             pairp(xaAirInstDsts(ins)) &&
             xaAirInstDsts(ins).1 == nil) {
             let base = xaAirVOpArg1(nth(1, `as`))
-            let idx = xaAirVOpArg1(nth(2, `as`))
-            let d = xaAirVOpArg1(nth(4, `as`))
+            let isC = xaAirVOpTag(nth(2, `as`)) == "imm-i"
+            let idx = (isC != nil ? nil : xaAirVOpArg1(nth(2, `as`)))
+            let d = (isC != nil ? xaAirVOpArg1(nth(4, `as`)) + (4 * xaAirVOpArg1(nth(2, `as`))) : xaAirVOpArg1(nth(4, `as`)))
             let dnm = xaAirVDstName(xaAirInstDsts(ins).0)
             let hit = xaAirR17sfFind(ents, base, idx, d)
             if hit != nil {
@@ -2912,6 +2947,20 @@ private func xaAirR17sfFwdIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ cur: Int64, 
                     true
                 )
             } else {
+                let nins = ({
+                    if isC != nil {
+                        return xaAirMkInst(
+                            xaAirInstDsts(ins),
+                            "l.load",
+                            [["imm-type", "i32"], nth(1, `as`), ["imm-i", d]],
+                            nil,
+                            xaAirInstSrc(ins),
+                            nil
+                        )
+                    } else {
+                        return ins
+                    }
+                }())
                 return xaAirR17sfFwdIv(
                     iv,
                     i + 1,
@@ -2925,8 +2974,8 @@ private func xaAirR17sfFwdIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ cur: Int64, 
                     nb,
                     ([base, idx, d, ["var", dnm]], ents),
                     subM,
-                    (ins, acc),
-                    chg
+                    (nins, acc),
+                    (chg != nil || isC != nil)
                 )
             }
         } else if (op == "l.storex" &&
@@ -2963,7 +3012,7 @@ private func xaAirR17sfFwdIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ cur: Int64, 
                     idom,
                     blks,
                     nb,
-                    ([base, idx, d, vop], xaAirR17sfKillStx(ents, base, idx, d, nil)),
+                    ([base, idx, d, vop], xaAirR17sfKillStx(ents, base, idx, d, cur, vt, nnM, defM, idom, blks, nb, nil)),
                     subM,
                     (ins, acc),
                     chg
@@ -2978,41 +3027,20 @@ private func xaAirR17sfFwdIv(_ iv: [Any], _ i: Int64, _ n: Int64, _ cur: Int64, 
             xaAirVOpTag(nth(2, `as`)) == "imm-i" &&
             (xaAirS3FixnumP(xaAirVOpArg1(nth(2, `as`)))) != nil) {
             let sz = xaAirR2mTySz(xaAirVOpArg1(nth(0, `as`)))
-            return xaAirR17sfFwdIv(
-                iv,
-                i + 1,
-                n,
-                cur,
-                vt,
-                nnM,
-                defM,
-                idom,
-                blks,
-                nb,
-                ({
-                    if sz > 0 {
-                        return xaAirR17sfKillSt(
-                            ents,
-                            xaAirVOpArg1(nth(1, `as`)),
-                            xaAirVOpArg1(nth(2, `as`)),
-                            sz,
-                            cur,
-                            vt,
-                            nnM,
-                            defM,
-                            idom,
-                            blks,
-                            nb,
-                            nil
-                        )
-                    } else {
-                        return nil
-                    }
-                }()),
-                subM,
-                (ins, acc),
-                chg
-            )
+            let bstr = xaAirVOpArg1(nth(1, `as`))
+            let off = xaAirVOpArg1(nth(2, `as`))
+            let e1 = (sz > 0 ? xaAirR17sfKillSt(ents, bstr, off, sz, cur, vt, nnM, defM, idom, blks, nb, nil) : nil)
+            let e2 = ({
+                if (String(xaAirVOpArg1(nth(0, `as`))) == "i32" &&
+                    off >= 0 &&
+                    xaAirVOpTag(nth(3, `as`)) == "var" &&
+                    String(xaAirVOpType(nth(3, `as`), vt)) == "i32") {
+                    return ([bstr, nil, off, nth(3, `as`)], e1)
+                } else {
+                    return e1
+                }
+            }())
+            return xaAirR17sfFwdIv(iv, i + 1, n, cur, vt, nnM, defM, idom, blks, nb, e2, subM, (ins, acc), chg)
         } else if (op == "l.load" ||
             op == "l.val.bits" ||
             op == "l.fix.word" ||
@@ -3065,23 +3093,22 @@ private func xaAirR17sfInter2(_ e1: Any?, _ e2: Any?, _ acc: Any?) -> Any? {
     }
 }
 
-private func xaAirR17sfMergePreds(_ ps: Any?, _ outM: Any?, _ cur: Any?) -> Any? {
+private func xaAirR17sfMergePreds(_ ps: Any?, _ blks: [Any], _ bnm: String, _ bps: Any?, _ outM: Any?, _ cur: Any?) -> Any? {
     if ps == nil {
         return cur
     } else if !(outM.index(forKey: ps.0) != nil) {
         return nil
     } else {
-        let pe = outM[ps.0]
+        let pe = xaAirR17sfPredEnts(ps.0, blks, bnm, bps, outM)
         if pe == nil {
             return nil
         } else {
-            return xaAirR17sfMergePreds(ps.1, outM, xaAirR17sfInter2(cur, pe, nil))
+            return xaAirR17sfMergePreds(ps.1, blks, bnm, bps, outM, xaAirR17sfInter2(cur, pe, nil))
         }
     }
 }
 
-/// Extend R17-2 `l.storex`/`l.loadx` forwarding across RPO dominator/join paths (exact predecessor intersection):
-/// eliminates redundant self-stores across guarded diamonds (e.g. `els_1_lf0 -> lb_47/ptw_st -> lb_42`!).
+/// Extend R17-2 `l.storex`/`l.loadx` forwarding across RPO dominator/join paths (exact phi-translated pred intersection).
 private func xaAirR17sfBlksRpo(_ rpo: Any?, _ blks: [Any], _ predsM: Any?, _ vt: Any?, _ nnM: Any?, _ defM: Any?, _ idom: Any?, _ nb: Int64, _ outM: Any?, _ subM: Any?, _ edits: Any?, _ chg: Any?) -> Any? {
     if rpo == nil {
         return [xaAirR2ApplyEdits(blks, 0, nb, edits, nil), subM, chg]
@@ -3089,15 +3116,19 @@ private func xaAirR17sfBlksRpo(_ rpo: Any?, _ blks: [Any], _ predsM: Any?, _ vt:
         let b = rpo.0
         let blk = blks[Int(b)]
         let iv = xaAirBlkInsts(blk)
+        let bnm = String(xaAirBlkName(blk))
+        let bps = xaAirBlkParams(blk)
         let ps = predsM[b]
         let inEnts = ({
-            if (!((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil) &&
+            if (b > 0 &&
+                !((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil) &&
                 pairp(ps) &&
                 (outM.index(forKey: ps.0) != nil)) {
+                let e0 = xaAirR17sfPredEnts(ps.0, blks, bnm, bps, outM)
                 if ps.1 == nil {
-                    return outM[ps.0]
+                    return e0
                 } else {
-                    return xaAirR17sfMergePreds(ps.1, outM, outM[ps.0])
+                    return xaAirR17sfMergePreds(ps.1, blks, bnm, bps, outM, e0)
                 }
             } else {
                 return nil
@@ -3291,7 +3322,7 @@ private func xaAirR17spInboundsAtP(_ fn: Any?, _ blks: [Any], _ base: String, _ 
 }
 
 /// Pure non-memory allowlist for `F` blocks (forbids calls, allocs, barriers, unknown side effects).
-private func xaAirR17spPureOpP(_ op: String) -> Bool {
+func xaAirR17spPureOpP(_ op: String) -> Bool {
     return (op == "l.val.bits" ||
         op == "l.fix.word" ||
         op == "l.bitcast" ||
@@ -3354,7 +3385,7 @@ private func xaAirR17spShlK(_ v: String, _ defM: Any?, _ blks: [Any], _ nb: Int6
     }
 }
 
-private func xaAirR17spFindPidx(_ ps: Any?, _ v: String, _ k: Int64) -> Int64 {
+func xaAirR17spFindPidx(_ ps: Any?, _ v: String, _ k: Int64) -> Int64 {
     if ps == nil {
         return -1
     } else if xaAirVParamName(ps.0) == v {
@@ -3440,7 +3471,7 @@ private func xaAirR17spParamShlK(_ blks: [Any], _ b: Int64, _ nb: Int64, _ v: St
 }
 
 /// Check if `idx` has a power-of-2 byte stride `4 << k` (`1 <= k <= 4`) proving `[xoff+4*idx, +4)` cannot overlap `[off, +4)`.
-private func xaAirR17spStrideDisjP(_ idx: String, _ xoff: Int64, _ off: Int64, _ defM: Any?, _ blks: [Any], _ nb: Int64) -> Bool {
+func xaAirR17spStrideDisjP(_ idx: String, _ xoff: Int64, _ off: Int64, _ defM: Any?, _ blks: [Any], _ nb: Int64) -> Bool {
     let k = xaAirR17spShlK(idx, defM, blks, nb)
     return (k >= 1 &&
         k <= 4 &&
@@ -6229,6 +6260,37 @@ private func xaAirR17MapFns(_ fns: Any?, _ acc: Any?) -> Any? {
 }
 
 func xaAirOptR17PostModFn(_ fn: Any?) -> Any? {
-    return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR18RangeFoldFn(xaAirOptR17StorexFwdFn(xaAirOptR20DupDispFn(xaAirOptR18AlgSelFn(xaAirOptR17PromEntryLoopFn(xaAirOptR18RangeFoldFn(fn)))))))))
+    return xaAirOptR19SimdEarlyExitFn(
+        xaAirOptR19SentinelBceFn(
+            xaAirOptR17HotLayoutFn(
+                xaAirOptR17StlfSinkFn(
+                    xaAirOptR18RangeFoldFn(
+                        xaAirOptR17StorexFwdFn(
+                            xaAirOptR20DupDispFn(
+                                xaAirOptR18AlgSelFn(
+                                    xaAirOptR17PromEntryLoopFn(
+                                        xaAirOptR17InvBparamFn(
+                                            xaAirOptR18RangeFoldFn(
+                                                ({
+                                                    let u0 = xaAirOptR17UnrollConstFn(fn)
+                                                    let u1 = (u0 == fn ? fn : xaAirR2jLoop(u0, 16))
+                                                    let u2 = xaAirOptR17UntagSelectFn(u1)
+                                                    if u2 == fn {
+                                                        return fn
+                                                    } else {
+                                                        return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)))
+                                                    }
+                                                }())
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
 }
 

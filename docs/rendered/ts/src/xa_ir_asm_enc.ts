@@ -495,8 +495,13 @@ export function xaInstSize(ins: unknown, pos: unknown): unknown {
     case 255n:
     case 257n:
     case 258n:
+    case 264n:
     {
       return 6n;
+    }
+    case 265n:
+    {
+      return 7n;
     }
     case 120n:
     {
@@ -2068,7 +2073,7 @@ export function xaEncInstRaw(ins: unknown, vaddr: unknown, lbls: unknown, acc: u
     return xaEncInstRawLow(ins, vaddr, lbls, acc);
   } else if ((op < 130n)) {
     return xaEncInstRawMid(ins, vaddr, lbls, acc);
-  } else if (((op >= 249n) && (op <= 260n))) {
+  } else if ((((op >= 249n) && (op <= 260n)) || (op === 264n) || (op === 265n))) {
     return xaEncAvx2IntRaw(op, ins, acc);
   } else {
     return xaEncInstRawHigh(ins, vaddr, lbls, acc);
@@ -2162,6 +2167,34 @@ export function xaEncAvx2IntRaw(op: unknown, ins: unknown, acc: unknown): unknow
     {
       return xaEncVexRrrPpRaw(1n, 1n, 1n, 0n, 126n, s, 0n, d, acc);
     }
+    case 264n:
+    {
+      const s2 = xaChkReg16(nth(3n, ins), "vpmullq");
+      const b1 = (82n | (al_wrap((al_wrap((1n - xaRegHi(d))) << 7n)) | al_wrap((al_wrap((1n - xaRegHi(s2))) << 5n))));
+      return cons(
+        xaPk6(
+          98n,
+          b1,
+          (133n | al_wrap((al_wrap((15n - s)) << 3n))),
+          40n,
+          64n,
+          xaModrm(3n, xaRegLo(d), xaRegLo(s2))
+        ),
+        acc
+      );
+    }
+    case 265n:
+    {
+      const ib = xaChkU8(nth(3n, ins), "vprolq");
+      const b1 = (209n | al_wrap((al_wrap((1n - xaRegHi(s))) << 5n)));
+      return cons(
+        xaPk1(ib),
+        cons(
+          xaPk6(98n, b1, (133n | al_wrap((al_wrap((15n - d)) << 3n))), 40n, 114n, xaModrm(3n, 1n, xaRegLo(s))),
+          acc
+        )
+      );
+    }
     default:
     {
       return xaX64MirUnknownErr(op);
@@ -2169,7 +2202,7 @@ export function xaEncAvx2IntRaw(op: unknown, ins: unknown, acc: unknown): unknow
   }
 }
 
-/** Render first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 in Intel-syntax GAS (same bounds as encoder). */
+/** Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS. */
 export function xaGasAvx2Int(op: unknown, ins: unknown): unknown {
   const d = xaChkReg16(nth(1n, ins), "avx2-int");
   const s = xaChkReg16(nth(2n, ins), "avx2-int");
@@ -2178,6 +2211,7 @@ export function xaGasAvx2Int(op: unknown, ins: unknown): unknown {
     case 250n:
     case 251n:
     case 252n:
+    case 264n:
     {
       return xaGasYyy(
         (() => {
@@ -2194,6 +2228,10 @@ export function xaGasAvx2Int(op: unknown, ins: unknown): unknown {
             {
               return "  vpmuludq ";
             }
+            case 264n:
+            {
+              return "  vpmullq ";
+            }
             default:
             {
               return "  vpunpcklqdq ";
@@ -2208,6 +2246,7 @@ export function xaGasAvx2Int(op: unknown, ins: unknown): unknown {
     case 253n:
     case 254n:
     case 255n:
+    case 265n:
     {
       return xaCat5(
         (() => {
@@ -2219,6 +2258,10 @@ export function xaGasAvx2Int(op: unknown, ins: unknown): unknown {
             case 254n:
             {
               return "  vpsllq ";
+            }
+            case 265n:
+            {
+              return "  vprolq ";
             }
             default:
             {

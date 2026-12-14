@@ -1808,20 +1808,27 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return m8;
     }
   }();
-  if (al_truthy(xa_sb_has_p("rt_soft_f64_floor", rt_kept)) ||
-    al_truthy(xa_sb_has_p("rt_soft_f64_ceil", rt_kept)) ||
-    al_truthy(xa_sb_has_p("rt_soft_f64_trunc", rt_kept)) ||
-    al_truthy(xa_sb_has_p("rt_soft_f64_round", rt_kept)) ||
-    al_truthy(xa_sb_has_p("rt_b_f64_floor", rt_kept)) ||
-    al_truthy(xa_sb_has_p("rt_b_f64_ceil", rt_kept)) ||
-    al_truthy(xa_sb_has_p("rt_b_f64_trunc", rt_kept)) ||
-    al_truthy(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs)) ||
-    al_truthy(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs)) ||
-    al_truthy(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs)) ||
-    al_truthy(xa_air_rt_in_list_p("rt_has_sse41", u_refs))) {
-    return (m9 | int64_t{4096});
+  const auto m10 = [&]() -> AlVal {
+    if (al_truthy(xa_sb_has_p("rt_soft_f64_floor", rt_kept)) ||
+      al_truthy(xa_sb_has_p("rt_soft_f64_ceil", rt_kept)) ||
+      al_truthy(xa_sb_has_p("rt_soft_f64_trunc", rt_kept)) ||
+      al_truthy(xa_sb_has_p("rt_soft_f64_round", rt_kept)) ||
+      al_truthy(xa_sb_has_p("rt_b_f64_floor", rt_kept)) ||
+      al_truthy(xa_sb_has_p("rt_b_f64_ceil", rt_kept)) ||
+      al_truthy(xa_sb_has_p("rt_b_f64_trunc", rt_kept)) ||
+      al_truthy(xa_air_rt_in_list_p("rt_soft_f64_floor", u_refs)) ||
+      al_truthy(xa_air_rt_in_list_p("rt_soft_f64_ceil", u_refs)) ||
+      al_truthy(xa_air_rt_in_list_p("rt_soft_f64_trunc", u_refs)) ||
+      al_truthy(xa_air_rt_in_list_p("rt_has_sse41", u_refs))) {
+      return (m9 | int64_t{4096});
+    } else {
+      return m9;
+    }
+  }();
+  if (al_truthy(xa_air_rt_in_list_p("rt_has_avx512vl_dq", u_refs))) {
+    return (m10 | int64_t{8192});
   } else {
-    return m9;
+    return m10;
   }
 }
 
@@ -4260,7 +4267,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto bclos = al_if(al_truthy(jit0), [&]() { return nullptr; }, [&]() { return al_reverse(al_tail(b3)); });
     const auto jit_f = al_or(jit0, [&]() -> AlVal { return xa_air_m4b_any_full_runtime_ref_p(bclos); });
     const auto cpos0 = al_head(csst);
-    const auto cpad = xa_align32_pad(cpos0);
+    const auto cpad = al_if(al_truthy(xa_cmod_o2_p(mf)), [&]() { return xa_align32_pad(cpos0); }, [&]() { return int64_t{0}; });
     const auto cpos = al_fx_add(cpos0, cpad);
     const auto cacc = xa_push_nops(cpad, al_nth(int64_t{2}, csst));
     const auto packed = xa_par_pack_cacc(cacc, int64_t{0}, nullptr, nullptr);

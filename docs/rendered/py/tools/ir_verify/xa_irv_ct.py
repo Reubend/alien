@@ -2136,7 +2136,8 @@ def xcb_simd_op_err(op: int, ins: list[Any]) -> str | None:
             al_num_eq(op, 253) or
             al_num_eq(op, 254) or
             al_num_eq(op, 255) or
-            al_num_eq(op, 262)) else ((
+            al_num_eq(op, 262) or
+            al_num_eq(op, 265)) else ((
             (xav_reg_ok_p(r3) if al_truthy(xav_reg_ok_p(r2)) else None)
             if (al_num_eq(al, 4) or (al_num_eq(al, 5) and al_equal(nth(4, ins), 0)))
             else None
@@ -2190,7 +2191,7 @@ def xcb_simd_vex256_p(op: int, ins: list[Any]) -> bool:
             xcb_simd_three_p(op),
             lambda: xav_list_any_p(
                 (lambda x: al_bool(al_num_eq(x, op))),
-                [133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256]
+                [133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256, 265]
             )
         )
         if (not al_truthy(xcb_simd_vex128_p(op, ins)))
@@ -2229,7 +2230,8 @@ def xcb_simd_read(st, op: int, ins: list[Any]) -> list[Any]:
         al_num_eq(op, 214) or
         al_num_eq(op, 253) or
         al_num_eq(op, 254) or
-        al_num_eq(op, 255)):
+        al_num_eq(op, 255) or
+        al_num_eq(op, 265)):
         return [xcb_ymm(st, x2)]
     elif al_num_eq(op, 220):
         return [xcb_reg(st, d)]
@@ -2385,7 +2387,8 @@ def xcb_simd_three_p(op: int) -> bool:
             250,
             251,
             252,
-            257
+            257,
+            264
         ]
     )
 
@@ -2450,7 +2453,8 @@ def xcb_simd_op_p(op: int) -> bool:
                     256,
                     258,
                     259,
-                    260
+                    260,
+                    265
                 ]
             )
         )

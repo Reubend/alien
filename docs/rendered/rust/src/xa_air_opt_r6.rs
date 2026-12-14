@@ -1991,7 +1991,10 @@ pub fn xa_air_opt_r5_post_mod_data(fns: Val, mod_data: Val) -> Val {
         dead_m,
         mod_data
     );
-    xa_air_opt_r18_post_r10_len_data(xa_air_opt_r10_post_mod_fns(f2, None), mod_data)
+    xa_air_opt_r18_post_r10_len_data(
+        xa_air_opt_r10_post_mod_fns(xa_air_opt_r17_ret_param_fns(f2), None),
+        mod_data
+    )
 }
 
 /// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -4836,21 +4839,29 @@ fn xa_air_r13sg_rounds(fn_: Val, rem: i64, hoist_m: Val) -> Val {
                         let sins = al_vec_ref(iv, si);
                         let anm = xa_air_r4_one_dst(ains);
                         let sx32_m = xa_air_r13sg_sx32_blks(blks, 0, nb, vt, HashMap::new());
-                        let direct_f = if sx32_m.contains_key(vnm) {
-                            if (uc_m.get(anm) == 1) {
-                                if (kv >= 1) {
-                                    if (kv <= 1048576) {
-                                        if (sk >= 1) {
-                                            if (sk <= 16) {
-                                                {
-                                                    let vlm = xa_air_r13nn_vlen_blks(blks, 0, nb, vt, HashMap::new());
-                                                    let cmpm = xa_air_r13nn_cmp_blks(blks, 0, nb, HashMap::new());
-                                                    let nno = nth(
-                                                        2,
-                                                        xa_air_r13nn_rpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, HashMap::new(), HashMap::new(), HashMap::new(), None)
-                                                    );
-                                                    let nnb = nno.get(b);
-                                                    ((!nnb.is_none()) && nnb.contains_key(vnm))
+                        let wg_df = xa_air_r13sg_wg_direct_p(blks, b, tb, fb, pc);
+                        let sink_s_2 = (if (al_truthy(&(wg_df)) && (!(uc_m.get(anm) == 1))) { None } else { nth(12, hit) });
+                        let direct_f = if al_truthy(&(wg_df)) {
+                            wg_df
+                        } else {
+                            if sx32_m.contains_key(vnm) {
+                                if (uc_m.get(anm) == 1) {
+                                    if (kv >= 1) {
+                                        if (kv <= 1048576) {
+                                            if (sk >= 1) {
+                                                if (sk <= 16) {
+                                                    {
+                                                        let vlm = xa_air_r13nn_vlen_blks(blks, 0, nb, vt, HashMap::new());
+                                                        let cmpm = xa_air_r13nn_cmp_blks(blks, 0, nb, HashMap::new());
+                                                        let nno = nth(
+                                                            2,
+                                                            xa_air_r13nn_rpo(rpo, blks, vt, idom, pc, it, cmpm, vlm, HashMap::new(), HashMap::new(), HashMap::new(), None)
+                                                        );
+                                                        let nnb = nno.get(b);
+                                                        ((!nnb.is_none()) && nnb.contains_key(vnm))
+                                                    }
+                                                } else {
+                                                    None
                                                 }
                                             } else {
                                                 None
@@ -4867,8 +4878,6 @@ fn xa_air_r13sg_rounds(fn_: Val, rem: i64, hoist_m: Val) -> Val {
                             } else {
                                 None
                             }
-                        } else {
-                            None
                         };
                         let src0 = xa_air_inst_src(cins);
                         let tk0 = HashMap::new();
@@ -4934,7 +4943,7 @@ fn xa_air_r13sg_rounds(fn_: Val, rem: i64, hoist_m: Val) -> Val {
                         let tk2 = map_put(tk1, cnm, true);
                         let ccn = xa_air_opt_loop_fresh_blk("_r13sg_cc_", "", 0, vt, tk2);
                         let tk3 = map_put(tk2, ccn, true);
-                        let scn = if al_truthy(&(sink_s)) {
+                        let scn = if al_truthy(&(sink_s_2)) {
                             xa_air_opt_loop_fresh_blk("_r13sg_sc_", "", 0, vt, tk3)
                         } else {
                             None
@@ -4950,7 +4959,7 @@ fn xa_air_r13sg_rounds(fn_: Val, rem: i64, hoist_m: Val) -> Val {
                             src0,
                             None
                         );
-                        let niv = xa_air_r13sg_rw_iv(iv, 0, iv.len(), ci, ai, si, sink_s, nc, None);
+                        let niv = xa_air_r13sg_rw_iv(iv, 0, iv.len(), ci, ai, si, sink_s_2, nc, None);
                         let ntm = if al_truthy(&(direct_f)) {
                             tm
                         } else {
@@ -4965,7 +4974,7 @@ fn xa_air_r13sg_rounds(fn_: Val, rem: i64, hoist_m: Val) -> Val {
                         let cb_is = if al_truthy(&(direct_f)) {
                             None
                         } else {
-                            if al_truthy(&(sink_s)) {
+                            if al_truthy(&(sink_s_2)) {
                                 vec![
                                     xa_air_mk_inst(
                                         vec![vec![scn, "i64"]],
@@ -5018,8 +5027,12 @@ fn xa_air_r13sg_rounds(fn_: Val, rem: i64, hoist_m: Val) -> Val {
                                 vec!["cold"]
                             )
                         };
-                        let ed0 = map_put(HashMap::new(), b, nblk);
-                        let ed1 = if (!al_truthy(&(sink_s))) {
+                        let ed0 = if (al_truthy(&(direct_f)) && (!(uc_m.get(anm) == 1))) {
+                            xa_air_r13sg_sink_a_fb(map_put(HashMap::new(), b, nblk), blks, fb, ains)
+                        } else {
+                            map_put(HashMap::new(), b, nblk)
+                        };
+                        let ed1 = if (!al_truthy(&(sink_s_2))) {
                             ed0
                         } else {
                             {

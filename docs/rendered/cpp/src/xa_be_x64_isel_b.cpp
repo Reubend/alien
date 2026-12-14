@@ -1689,12 +1689,17 @@ inline std::string al_string_downcase(std::string s) {
   const auto a0 = al_if(al_is_pair(args), [&]() { return al_head(args); }, [&]() { return nullptr; });
   const auto raw = al_if(((!al_is_null(a0)) && al_is_str(xa_air_v_op_arg1(a0))), [&]() { return al_string_downcase(xa_air_v_op_arg1(a0)); }, [&]() { return ""; });
   const auto dg = xa_be_x64_op_gpr_id(d0_xloc);
-  if (al_equal(raw, "avx2-fma") || al_equal(raw, "f16c") || al_equal(raw, "sse41")) {
+  if (al_equal(raw, "avx2-fma") ||
+    al_equal(raw, "f16c") ||
+    al_equal(raw, "sse41") ||
+    al_equal(raw, "avx512vl-dq")) {
     const auto label = [&]() -> AlVal {
       if (al_equal(raw, "f16c")) {
         return "rt_has_f16c";
       } else if (al_equal(raw, "sse41")) {
         return "rt_has_sse41";
+      } else if (al_equal(raw, "avx512vl-dq")) {
+        return "rt_has_avx512vl_dq";
       } else {
         return "rt_has_avx2_fma";
       }

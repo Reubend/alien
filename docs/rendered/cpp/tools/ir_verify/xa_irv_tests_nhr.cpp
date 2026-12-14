@@ -5747,6 +5747,40 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ),
       "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
     ),
+    al_list(
+      "fpx-neg-unguarded-avx512-vpmullq",
+      nullptr,
+      xav_pol_dump(
+        "xfn_fpx_n12",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_fpx_n12"),
+          sexp(int64_t{264}, int64_t{0}, int64_t{1}, int64_t{2}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_fpx_n12@1: numeric SIMD opcode 264 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
+    ),
+    al_list(
+      "fpx-neg-wrong-flag-avx2-for-avx512-vprolq",
+      nullptr,
+      xav_pol_dump(
+        "xfn_fpx_n13",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_fpx_n13"),
+          sexp(int64_t{16}, int64_t{1}, "rt_has_avx2_fma"),
+          sexp(int64_t{28}, int64_t{1}, int64_t{1}),
+          sexp(int64_t{5}, "e", int64_t{9210}),
+          sexp(int64_t{265}, int64_t{0}, int64_t{1}, int64_t{31}),
+          sexp(int64_t{0}, int64_t{9210}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_fpx_n13@4: numeric SIMD opcode 265 requires proven rt_has_avx512vl_dq guard or byte-grounded CPU feature evidence"
+    ),
   };
 }
 
@@ -5944,6 +5978,25 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{9}, "rt_b_cons"),
           sexp(int64_t{1}, int64_t{4}, int64_t{5}),
           sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
+    al_list(
+      "fpx-pos-avx512-vpmullq-vprolq-guarded-je",
+      nullptr,
+      xav_pol_dump(
+        "xfn_fpx_p5",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_fpx_p5"),
+          sexp(int64_t{16}, int64_t{1}, "rt_has_avx512vl_dq"),
+          sexp(int64_t{28}, int64_t{1}, int64_t{1}),
+          sexp(int64_t{5}, "e", int64_t{9106}),
+          sexp(int64_t{264}, int64_t{0}, int64_t{1}, int64_t{2}),
+          sexp(int64_t{265}, int64_t{0}, int64_t{0}, int64_t{31}),
+          sexp(int64_t{0}, int64_t{9106}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
           sexp(int64_t{21})
         )
       )

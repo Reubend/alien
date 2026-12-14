@@ -1175,6 +1175,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
         case int64_t{120}:
         {
           return (al_equal(rt_name, "rt_x64_detect_avx2_fma") ||
+            al_equal(rt_name, "rt_x64_detect_avx512vl_dq") ||
             al_equal(rt_name, "rt_x64_detect_sse41") ||
             al_equal(rt_name, "rt_x64_detect_sha_ni"));
         }
@@ -1826,6 +1827,7 @@ template <typename Tk = AlVal, typename Tv = AlVal>
       case int64_t{120}:
       {
         if (al_equal(rt_name, "rt_x64_detect_avx2_fma") ||
+          al_equal(rt_name, "rt_x64_detect_avx512vl_dq") ||
           al_equal(rt_name, "rt_x64_detect_sse41") ||
           al_equal(rt_name, "rt_x64_detect_sha_ni")) {
           return int64_t{0};
@@ -5750,6 +5752,8 @@ template <typename A = AlVal>
     return "f16c";
   } else if (al_equal(label, "rt_has_sse41")) {
     return "sse41";
+  } else if (al_equal(label, "rt_has_avx512vl_dq")) {
+    return "avx512vl-dq";
   } else {
     return nullptr;
   }

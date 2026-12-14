@@ -1214,12 +1214,18 @@ xa_be_x64_emit_cpu_has(D0Xloc, Args, Fr, St) ->
         false -> ""
     end,
     Dg = xa_be_x64_op_gpr_id(D0Xloc),
-    case ((Raw =:= "avx2-fma") orelse (Raw =:= "f16c") orelse (Raw =:= "sse41")) of
+    case ((Raw =:= "avx2-fma") orelse
+        (Raw =:= "f16c") orelse
+        (Raw =:= "sse41") orelse
+        (Raw =:= "avx512vl-dq")) of
         true -> Label = case (Raw =:= "f16c") of
             true -> "rt_has_f16c";
             false -> case (Raw =:= "sse41") of
                 true -> "rt_has_sse41";
-                false -> "rt_has_avx2_fma"
+                false -> case (Raw =:= "avx512vl-dq") of
+                    true -> "rt_has_avx512vl_dq";
+                    false -> "rt_has_avx2_fma"
+                end
             end
         end,
         case (Dg >= 0) of

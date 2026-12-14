@@ -2587,14 +2587,19 @@ fun xaBeX64EmitFnBodySvTd(airLFn: Any?, raRes: Any?, locMap: Any?, vmap: Any?, f
             irClean0
         } else {
             val noEhDbg = (dbgM == null && !((xaBeX64FnHasHandlerP(blks, 0L, xaAirVNblks(blks))) != null))
-            xaBeX64PpR2PassEx4(
-                irClean0,
-                (!(mvRetP != null) &&
-                    xaListLen(xaAirFnRets(airLFn)) <= 1L &&
-                    (xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")) != null),
-                (!(hasSw != null) && noEhDbg != null),
-                noEhDbg
-            )
+            val rets = xaAirFnRets(airLFn)
+            val sr0 = (!(mvRetP != null) &&
+                xaListLen(rets) <= 1L &&
+                (xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")) != null)
+            val sr = run {
+                if (sr0 != null &&
+                    (rets == null || (!(rets.first.toString() == "i128") && !(rets.first.toString() == "u128")))) {
+                    "sr1"
+                } else {
+                    sr0
+                }
+            }
+            xaBeX64PpR2PassEx4(irClean0, sr, (!(hasSw != null) && noEhDbg != null), noEhDbg)
         }
     }
     return xaDwsX64FinishFn(

@@ -315,7 +315,13 @@ xa_air_m4b_stage2_rt_prep_tbl(URefs, Cmod0b, UsesJitP, BcloRefs0, HasQuosP, JitN
     end,
     CliMainP = case (not al_truthy(UsesJitP)) of true -> xa_air_m4b_main_export_p(Cmod0b); false -> nil end,
     TrampIr = case (al_truthy(CompactP) andalso (not al_truthy(UsesJitP))) of
-        true -> xa_air_m4b_trampoline_ir_mask(xa_air_m4b_tramp_mask_from_kept(CliMainP, RtKept, URefs, BcloRefs0));
+        true ->
+            xa_air_m4b_trampoline_ir_mask(
+                (xa_air_m4b_tramp_mask_from_kept(CliMainP, RtKept, URefs, BcloRefs0) bor case al_truthy(xa_cmod_o2_p(Cmod0b)) of
+                    true -> 8192;
+                    false -> 0
+                end)
+            );
         false -> xa_air_m4b_trampoline_ir_opts(CliMainP)
     end,
     Sst1a = xa_stream_add_ir(
@@ -1138,7 +1144,10 @@ xa_air_m4b_par_fused_hfunc_chunk(Task) ->
             xa_air_m4b_any_full_runtime_ref_p(Bclos)
     end,
     Cpos0 = al_car(Csst),
-    Cpad = xa_align32_pad(Cpos0),
+    Cpad = case al_truthy(xa_cmod_o2_p(Mf)) of
+        true -> xa_align32_pad(Cpos0);
+        false -> 0
+    end,
     Cpos = al_wrap((Cpos0 + Cpad)),
     Cacc = xa_push_nops(Cpad, al_nth(2, Csst)),
     Packed = xa_par_pack_cacc(Cacc, 0, nil, nil),
@@ -1861,7 +1870,10 @@ xa_air_m4b_finish_hmod_par(Cmod0, TopFn, Prof, Hfuncs, ModData, Chk) ->
                     BcloRefs = al_nth(2, S2),
                     JitSyms = al_nth(3, S2),
                     Pos0 = al_car(Sst2),
-                    Pad0 = xa_align32_pad(Pos0),
+                    Pad0 = case al_truthy(xa_cmod_o2_p(Cmod0d)) of
+                        true -> xa_align32_pad(Pos0);
+                        false -> 0
+                    end,
                     Pos0a = al_wrap((Pos0 + Pad0)),
                     Acc0a = xa_push_nops(Pad0, al_nth(2, Sst2)),
                     Fpr = xa_par_merge_chunks_opts(
@@ -2841,7 +2853,10 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
                         BcloRefs = al_nth(2, S2),
                         JitSyms = al_nth(3, S2),
                         Pos0 = al_car(Sst2),
-                        Pad0 = xa_align32_pad(Pos0),
+                        Pad0 = case al_truthy(xa_cmod_o2_p(Cmod0d)) of
+                            true -> xa_align32_pad(Pos0);
+                            false -> 0
+                        end,
                         Pos0a = al_wrap((Pos0 + Pad0)),
                         Acc0a = xa_push_nops(Pad0, al_nth(2, Sst2)),
                         Fpr = xa_par_merge_chunks_opts(
@@ -3217,7 +3232,12 @@ xa_dump_air_m4b_image_to(Forms, ElfPath, DumpPath, O2) ->
     QRoots = xa_air_m4b_mod_init_roots(Lfuncs, ModData),
     Raw = xa_air_m4b_select_rt_raw_prep(URefs, Cmod0b, nil, BcloRefs0, QRoots, BcloTbl, Index, nil, true),
     CliMainP = xa_air_m4b_main_export_p(Cmod0b),
-    TrampIr = xa_air_m4b_trampoline_ir_mask(xa_air_m4b_tramp_mask_from_kept(CliMainP, al_nth(4, Raw), URefs, BcloRefs0)),
+    TrampIr = xa_air_m4b_trampoline_ir_mask(
+        (xa_air_m4b_tramp_mask_from_kept(CliMainP, al_nth(4, Raw), URefs, BcloRefs0) bor case al_truthy(O2) of
+            true -> 8192;
+            false -> 0
+        end)
+    ),
     StubIr = xa_air_m4b_nonjit_stubs_ir(al_nth(4, Raw)),
     Sst1a = xa_stream_add_ir(TrampIr, 4194304, xa_stream_new(xa_elf_code_off(), nil)),
     Sst1 = case (StubIr =:= nil orelse StubIr =:= []) of

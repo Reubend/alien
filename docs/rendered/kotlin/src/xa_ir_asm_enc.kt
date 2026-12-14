@@ -276,8 +276,11 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
         108L, 109L, 110L, 113L, 123L, 124L, 125L, 129L, 130L, 131L, 132L, 133L, 161L, 162L -> {
             return 5L
         }
-        112L, 253L, 254L, 255L, 257L, 258L -> {
+        112L, 253L, 254L, 255L, 257L, 258L, 264L -> {
             return 6L
+        }
+        265L -> {
+            return 7L
         }
         120L -> {
             return 2L + xaIdxDispTailLen(nth(2L, ins), xaIdxDisp(ins))
@@ -1535,7 +1538,7 @@ fun xaEncInstRaw(ins: Any?, vaddr: Any?, lbls: Any?, acc: Any?): Any? {
         op < 130L -> {
             return xaEncInstRawMid(ins, vaddr, lbls, acc)
         }
-        (op >= 249L && op <= 260L) -> {
+        ((op >= 249L && op <= 260L) || op == 264L || op == 265L) -> {
             return xaEncAvx2IntRaw(op, ins, acc)
         }
         else -> {
@@ -1623,18 +1626,28 @@ fun xaEncAvx2IntRaw(op: Any?, ins: Any?, acc: Any?): Any? {
         260L -> {
             return xaEncVexRrrPpRaw(1L, 1L, 1L, 0L, 126L, s, 0L, d, acc)
         }
+        264L -> {
+            val s2 = xaChkReg16(nth(3L, ins), "vpmullq")
+            val b1 = 82L or (((1L - xaRegHi(d)) shl 7L) or ((1L - xaRegHi(s2)) shl 5L))
+            return Pair(xaPk6(98L, b1, 133L or ((15L - s) shl 3L), 40L, 64L, xaModrm(3L, xaRegLo(d), xaRegLo(s2))), acc)
+        }
+        265L -> {
+            val ib = xaChkU8(nth(3L, ins), "vprolq")
+            val b1 = 209L or ((1L - xaRegHi(s)) shl 5L)
+            return Pair(xaPk1(ib), Pair(xaPk6(98L, b1, 133L or ((15L - d) shl 3L), 40L, 114L, xaModrm(3L, 1L, xaRegLo(s))), acc))
+        }
         else -> {
             return xaX64MirUnknownErr(op)
         }
     }
 }
 
-// Render first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 in Intel-syntax GAS (same bounds as encoder).
+// Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
 fun xaGasAvx2Int(op: Any?, ins: Any?): Any? {
     val d = xaChkReg16(nth(1L, ins), "avx2-int")
     val s = xaChkReg16(nth(2L, ins), "avx2-int")
     when (op) {
-        249L, 250L, 251L, 252L -> {
+        249L, 250L, 251L, 252L, 264L -> {
             return xaGasYyy(
                 run {
                     when (op) {
@@ -1647,6 +1660,9 @@ fun xaGasAvx2Int(op: Any?, ins: Any?): Any? {
                         251L -> {
                             "  vpmuludq "
                         }
+                        264L -> {
+                            "  vpmullq "
+                        }
                         else -> {
                             "  vpunpcklqdq "
                         }
@@ -1657,7 +1673,7 @@ fun xaGasAvx2Int(op: Any?, ins: Any?): Any? {
                 xaChkReg16(nth(3L, ins), "avx2-int")
             )
         }
-        253L, 254L, 255L -> {
+        253L, 254L, 255L, 265L -> {
             return xaCat5(
                 run {
                     when (op) {
@@ -1666,6 +1682,9 @@ fun xaGasAvx2Int(op: Any?, ins: Any?): Any? {
                         }
                         254L -> {
                             "  vpsllq "
+                        }
+                        265L -> {
+                            "  vprolq "
                         }
                         else -> {
                             "  vpshufd "

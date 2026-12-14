@@ -2826,7 +2826,8 @@ func xcbSimdOpErr(op int64, ins []any) *string {
 					(op == 253) ||
 					(op == 254) ||
 					(op == 255) ||
-					(op == 262)) {
+					(op == 262) ||
+					(op == 265)) {
 					return alAnd(
 						(al == 4),
 						func() any {
@@ -2887,7 +2888,7 @@ func xcbSimdVex256P(op int64, ins []any) bool {
 				func(x int64) bool {
 					return (x == op)
 				},
-				[]any{133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256},
+				[]any{133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256, 265},
 			))))
 }
 
@@ -2919,7 +2920,7 @@ func xcbSimdRead(st any, op int64, ins []any) []any {
 		(op == 226) ||
 		(op == 256)) {
 		return []any{xcbReg(st, alWrap((16 + x2)))}
-	} else if ((op == 164) || (op == 214) || (op == 253) || (op == 254) || (op == 255)) {
+	} else if ((op == 164) || (op == 214) || (op == 253) || (op == 254) || (op == 255) || (op == 265)) {
 		return []any{xcbYmm(st, x2)}
 	} else if (op == 220) {
 		return []any{xcbReg(st, d)}
@@ -3097,6 +3098,7 @@ func xcbSimdThreeP(op int64) bool {
 			251,
 			252,
 			257,
+			264,
 		},
 	)
 }
@@ -3163,6 +3165,7 @@ func xcbSimdOpP(op int64) bool {
 				258,
 				259,
 				260,
+				265,
 			},
 		)))
 }

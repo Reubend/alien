@@ -227,6 +227,7 @@ func xaAirRtPalData() any {
 		[]any{alSym("data"), "rt_d_pal_no_fma3", "string", "ALIEN_FORCE_NO_FMA3"},
 		[]any{alSym("data"), "rt_d_pal_no_sse42", "string", "ALIEN_NO_SSE42"},
 		[]any{alSym("data"), "rt_d_pal_no_sse41", "string", "ALIEN_NO_SSE41"},
+		[]any{alSym("data"), "rt_d_pal_no_avx512", "string", "ALIEN_NO_AVX512"},
 		[]any{alSym("data"), "rt_d_pal_no_sha_ni", "string", "ALIEN_NO_SHA_NI"},
 		[]any{alSym("data"), "rt_d_ffi_generic_err", "string", "Alien runtime error"},
 		[]any{alSym("data"), "rt_d_ffi_null_ptr", "string", "FFI: null pointer\n"},
@@ -538,7 +539,51 @@ func xaAirRtPalCoreOpenFlags() any {
 								[]any{alSym("=="), alSym("no_avx"), 0},
 								[]any{alSym("=="), alSym("no_fma"), 0},
 							},
-							[]any{alSym("call-void"), "rt_x64_detect_avx2_fma"},
+							[]any{
+								alSym("progn"),
+								[]any{alSym("call-void"), "rt_x64_detect_avx2_fma"},
+								[]any{
+									alSym("let"),
+									[]any{
+										[]any{
+											alSym("p_no_512"),
+											alSym("i64"),
+											[]any{
+												alSym("call-ext-raw"),
+												"getenv",
+												0,
+												[]any{alSym("+"), []any{alSym("val->i64"), []any{alSym("data"), "rt_d_pal_no_avx512"}}, 14},
+											},
+										},
+									},
+									[]any{
+										alSym("if"),
+										[]any{
+											alSym("or"),
+											[]any{alSym("=="), alSym("p_no_512"), 0},
+											[]any{
+												alSym("!="),
+												[]any{
+													alSym("zext"),
+													alSym("i64"),
+													[]any{alSym("load"), alSym("i8"), []any{alSym("i64->ptr"), alSym("p_no_512")}, 0},
+												},
+												49,
+											},
+											[]any{
+												alSym("!="),
+												[]any{
+													alSym("zext"),
+													alSym("i64"),
+													[]any{alSym("load"), alSym("i8"), []any{alSym("i64->ptr"), alSym("p_no_512")}, 1},
+												},
+												0,
+											},
+										},
+										[]any{alSym("call-void"), "rt_x64_detect_avx512vl_dq"},
+									},
+								},
+							},
 						},
 						[]any{
 							alSym("let"),
@@ -790,7 +835,51 @@ func xaAirRtPalCoreOpenFlags() any {
 								[]any{alSym("=="), alSym("no_avx"), 0},
 								[]any{alSym("=="), alSym("no_fma"), 0},
 							},
-							[]any{alSym("call-void"), "rt_x64_detect_avx2_fma"},
+							[]any{
+								alSym("progn"),
+								[]any{alSym("call-void"), "rt_x64_detect_avx2_fma"},
+								[]any{
+									alSym("let"),
+									[]any{
+										[]any{
+											alSym("p_no_512"),
+											alSym("i64"),
+											[]any{
+												alSym("call-ext-raw"),
+												"getenv",
+												0,
+												[]any{alSym("+"), []any{alSym("val->i64"), []any{alSym("data"), "rt_d_pal_no_avx512"}}, 14},
+											},
+										},
+									},
+									[]any{
+										alSym("if"),
+										[]any{
+											alSym("or"),
+											[]any{alSym("=="), alSym("p_no_512"), 0},
+											[]any{
+												alSym("!="),
+												[]any{
+													alSym("zext"),
+													alSym("i64"),
+													[]any{alSym("load"), alSym("i8"), []any{alSym("i64->ptr"), alSym("p_no_512")}, 0},
+												},
+												49,
+											},
+											[]any{
+												alSym("!="),
+												[]any{
+													alSym("zext"),
+													alSym("i64"),
+													[]any{alSym("load"), alSym("i8"), []any{alSym("i64->ptr"), alSym("p_no_512")}, 1},
+												},
+												0,
+											},
+										},
+										[]any{alSym("call-void"), "rt_x64_detect_avx512vl_dq"},
+									},
+								},
+							},
 						},
 						[]any{
 							alSym("let"),

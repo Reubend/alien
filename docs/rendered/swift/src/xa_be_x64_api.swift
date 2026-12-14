@@ -2295,14 +2295,12 @@ func xaBeX64EmitFnBodySvTd(_ airLFn: Any?, _ raRes: Any?, _ locMap: Any?, _ vmap
             return irClean0
         } else {
             let noEhDbg = (dbgM == nil && !((xaBeX64FnHasHandlerP(blks, 0, xaAirVNblks(blks))) != nil))
-            return xaBeX64PpR2PassEx4(
-                irClean0,
-                (!(mvRetP != nil) &&
-                    xaListLen(xaAirFnRets(airLFn)) <= 1 &&
-                    (xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")) != nil),
-                (!(hasSw != nil) && noEhDbg != nil),
-                noEhDbg
-            )
+            let rets = xaAirFnRets(airLFn)
+            let sr0 = (!(mvRetP != nil) &&
+                xaListLen(rets) <= 1 &&
+                (xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")) != nil)
+            let sr = ((sr0 != nil && (rets == nil || (!(String(rets.0) == "i128") && !(String(rets.0) == "u128")))) ? "sr1" : sr0)
+            return xaBeX64PpR2PassEx4(irClean0, sr, (!(hasSw != nil) && noEhDbg != nil), noEhDbg)
         }
     }())
     return xaDwsX64FinishFn(

@@ -230,7 +230,7 @@ private fun xaAirM4bStage2RtPrepTbl(uRefs: Any?, cmod0b: Any?, usesJitP: Any?, b
     val rtFnLblMap = nth(3L, raw)
     val rtKept = if (usesJitP != null) null else nth(4L, raw)
     val cliMainP = (!(usesJitP != null) && xaAirM4bMainExportP(cmod0b) != null)
-    val trampIr = if (compactP != null && !(usesJitP != null)) xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, rtKept, uRefs, bcloRefs0)) else xaAirM4bTrampolineIrOpts(cliMainP)
+    val trampIr = if (compactP != null && !(usesJitP != null)) xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, rtKept, uRefs, bcloRefs0) or (if (xaCmodO2P(cmod0b) != null) 8192L else 0L)) else xaAirM4bTrampolineIrOpts(cliMainP)
     val sst1a = xaStreamAddIr(
         trampIr,
         4194304L,
@@ -1007,7 +1007,7 @@ fun xaAirM4bParFusedHfuncChunk(task: Any?): Any? {
     val bclos = if (jit0 != null) null else reverse(b3.second)
     val jitF = (jit0 != null || xaAirM4bAnyFullRuntimeRefP(bclos) != null)
     val cpos0 = csst.first
-    val cpad = xaAlign32Pad(cpos0)
+    val cpad = if (xaCmodO2P(mf) != null) xaAlign32Pad(cpos0) else 0L
     val cpos = cpos0 + cpad
     val cacc = xaPushNops(cpad, nth(2L, csst))
     val packed = xaParPackCacc(cacc, 0L, null, null)
@@ -1630,7 +1630,7 @@ fun xaAirM4bFinishHmodPar(cmod0: Any?, topFn: Any?, prof: Any?, hfuncs: Any?, mo
             val bcloRefs = nth(2L, s2)
             val jitSyms = nth(3L, s2)
             val pos0 = sst2.first
-            val pad0 = xaAlign32Pad(pos0)
+            val pad0 = if (xaCmodO2P(cmod0d) != null) xaAlign32Pad(pos0) else 0L
             val pos0a = pos0 + pad0
             val acc0a = xaPushNops(pad0, nth(2L, sst2))
             val fpr = xaParMergeChunksOpts(
@@ -2477,7 +2477,7 @@ fun xaCompileAirM4bCmodElfPlan(cmod0: Any?, prof: Any?, chk: Any?): Any? {
                     val bcloRefs = nth(2L, s2)
                     val jitSyms = nth(3L, s2)
                     val pos0 = sst2.first
-                    val pad0 = xaAlign32Pad(pos0)
+                    val pad0 = if (xaCmodO2P(cmod0d) != null) xaAlign32Pad(pos0) else 0L
                     val pos0a = pos0 + pad0
                     val acc0a = xaPushNops(pad0, nth(2L, sst2))
                     val fpr = xaParMergeChunksOpts(
@@ -2814,7 +2814,7 @@ fun xaDumpAirM4bImageTo(forms: Any?, elfPath: Any?, dumpPath: Any?, o2: Any?): A
     val qRoots = xaAirM4bModInitRoots(lfuncs, modData)
     val raw = xaAirM4bSelectRtRawPrep(uRefs, cmod0b, null, bcloRefs0, qRoots, bcloTbl, index, null, true)
     val cliMainP = xaAirM4bMainExportP(cmod0b)
-    val trampIr = xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, nth(4L, raw), uRefs, bcloRefs0))
+    val trampIr = xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, nth(4L, raw), uRefs, bcloRefs0) or (if (o2 != null) 8192L else 0L))
     val stubIr = xaAirM4bNonjitStubsIr(nth(4L, raw))
     val sst1a = xaStreamAddIr(trampIr, 4194304L, xaStreamNew(xaElfCodeOff(), null))
     val sst1 = if (stubIr == null) sst1a else xaStreamAddIr(stubIr, 4194304L, sst1a)

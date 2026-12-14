@@ -2420,7 +2420,8 @@ pub fn xcb_simd_op_err(op: i64, ins: Vec<Val>) -> Option<String> {
             (op == 253) ||
             (op == 254) ||
             (op == 255) ||
-            (op == 262)) { if (al == 4) {
+            (op == 262) ||
+            (op == 265)) { if (al == 4) {
             if al_truthy(&(xav_reg_ok_p(r2))) {
                 (if al_truthy(&(fixnump(r3))) { ((r3 >= 0) && (r3 <= 255)) } else { None })
             } else {
@@ -2488,7 +2489,7 @@ pub fn xcb_simd_vex256_p(op: i64, ins: Vec<Val>) -> bool {
                 (|x: i64| -> bool {
                     (x == op)
                 }),
-                vec![133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256]
+                vec![133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256, 265]
             )
         )
     } else {
@@ -2524,7 +2525,7 @@ pub fn xcb_simd_read(st: Val, op: i64, ins: Vec<Val>) -> Vec<Val> {
         (op == 226) ||
         (op == 256)) {
         vec![xcb_reg(st, al_wrap((16 + x2)))]
-    } else if ((op == 164) || (op == 214) || (op == 253) || (op == 254) || (op == 255)) {
+    } else if ((op == 164) || (op == 214) || (op == 253) || (op == 254) || (op == 255) || (op == 265)) {
         vec![xcb_ymm(st, x2)]
     } else if (op == 220) {
         vec![xcb_reg(st, d)]
@@ -2703,7 +2704,8 @@ pub fn xcb_simd_three_p(op: i64) -> bool {
             250,
             251,
             252,
-            257
+            257,
+            264
         ]
     )
 }
@@ -2771,7 +2773,8 @@ pub fn xcb_simd_op_p(op: i64) -> bool {
                     256,
                     258,
                     259,
-                    260
+                    260,
+                    265
                 ]
             )
         )

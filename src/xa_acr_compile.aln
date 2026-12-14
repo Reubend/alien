@@ -1601,7 +1601,9 @@
                  (xa-air-rt-shake-scan-mod-fns opt-fns
                    (xa-air-rt-shake-scan-mod-fns user-lfuncs nil))))
          (t2b (if (not (null (xa-air-rt-in-list-p "rt_crc32c_hw" refs))) (xa-rt-crc32c-hw-onto t2) t2))
-         (t2c0 (if (not (null (xa-air-rt-in-list-p "rt_x64_detect_avx2_fma" refs))) (xa-rt-x64-detect-avx2-onto t2b) t2b))
+         (t2c0 (if (or (not (null (xa-air-rt-in-list-p "rt_x64_detect_avx2_fma" refs)))
+                       (not (null (xa-air-rt-in-list-p "rt_x64_detect_avx512vl_dq" refs))))
+                 (xa-rt-x64-detect-avx2-onto t2b) t2b))
          (t2c (if (or (not (null (xa-air-rt-in-list-p "rt_x64_detect_sse41" refs)))
                       (not (null (xa-air-rt-in-list-p "rt_x64_detect_sha_ni" refs))))
                 (xa-rt-x64-detect-sse41-onto t2c0) t2c0)))

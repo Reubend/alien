@@ -163,7 +163,8 @@ end + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
         AlCase_27 when AlCase_27 =:= 106; AlCase_27 =:= 111; AlCase_27 =:= 121; AlCase_27 =:= 126; AlCase_27 =:= 127; AlCase_27 =:= 134 -> al_wrap((4 + xa_mem_tail_len(al_nth(2, Ins), al_nth(3, Ins))));
         AlCase_28 when AlCase_28 =:= 107; AlCase_28 =:= 122; AlCase_28 =:= 128 -> al_wrap((4 + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
         AlCase_29 when AlCase_29 =:= 108; AlCase_29 =:= 109; AlCase_29 =:= 110; AlCase_29 =:= 113; AlCase_29 =:= 123; AlCase_29 =:= 124; AlCase_29 =:= 125; AlCase_29 =:= 129; AlCase_29 =:= 130; AlCase_29 =:= 131; AlCase_29 =:= 132; AlCase_29 =:= 133; AlCase_29 =:= 161; AlCase_29 =:= 162 -> 5;
-        AlCase_30 when AlCase_30 =:= 112; AlCase_30 =:= 253; AlCase_30 =:= 254; AlCase_30 =:= 255; AlCase_30 =:= 257; AlCase_30 =:= 258 -> 6;
+        AlCase_30 when AlCase_30 =:= 112; AlCase_30 =:= 253; AlCase_30 =:= 254; AlCase_30 =:= 255; AlCase_30 =:= 257; AlCase_30 =:= 258; AlCase_30 =:= 264 -> 6;
+        265 -> 7;
         120 -> al_wrap((2 + xa_idx_disp_tail_len(al_nth(2, Ins), xa_idx_disp(Ins))));
         140 -> case (al_nth(2, Ins) >= 4) of
             true -> 4;
@@ -901,7 +902,7 @@ xa_enc_inst_raw(Ins, Vaddr, Lbls, Acc) ->
         true -> xa_enc_inst_raw_low(Ins, Vaddr, Lbls, Acc);
         false -> case (Op < 130) of
             true -> xa_enc_inst_raw_mid(Ins, Vaddr, Lbls, Acc);
-            false -> case ((Op >= 249) andalso (Op =< 260)) of
+            false -> case (((Op >= 249) andalso (Op =< 260)) orelse (Op =:= 264) orelse (Op =:= 265)) of
                 true -> xa_enc_avx2_int_raw(Op, Ins, Acc);
                 false -> xa_enc_inst_raw_high(Ins, Vaddr, Lbls, Acc)
             end
@@ -967,29 +968,51 @@ xa_enc_avx2_int_raw(Op, Ins, Acc) ->
         al_cons(xa_pk6(196, B1_3, B2_3, 57, Mrm_3, Ib_3), Acc);
         259 -> xa_enc_vex_rrr_pp_raw(1, 1, 1, 0, 110, D, 0, S, Acc);
         260 -> xa_enc_vex_rrr_pp_raw(1, 1, 1, 0, 126, S, 0, D, Acc);
+        264 -> S2_1 = xa_chk_reg16(al_nth(3, Ins), "vpmullq"),
+        B1_4 = (82 bor (al_wrap((al_wrap((1 - xa_reg_hi(D))) bsl 7)) bor al_wrap((al_wrap((1 - xa_reg_hi(S2_1))) bsl 5)))),
+        al_cons(xa_pk6(
+    98,
+    B1_4,
+    (133 bor al_wrap((al_wrap((15 - S)) bsl 3))),
+    40,
+    64,
+    xa_modrm(3, xa_reg_lo(D), xa_reg_lo(S2_1))
+), Acc);
+        265 -> Ib_4 = xa_chk_u8(al_nth(3, Ins), "vprolq"),
+        B1_5 = (209 bor al_wrap((al_wrap((1 - xa_reg_hi(S))) bsl 5))),
+        [xa_pk1(Ib_4) | al_cons(xa_pk6(
+    98,
+    B1_5,
+    (133 bor al_wrap((al_wrap((15 - D)) bsl 3))),
+    40,
+    114,
+    xa_modrm(3, 1, xa_reg_lo(S))
+), Acc)];
         _ -> xa_x64_mir_unknown_err(Op)
     end.
 
-%% Render first-class 256-bit AVX2 integer and VEX.128 vmovq opcodes 249..260 in Intel-syntax GAS (same bounds as encoder).
+%% Render first-class 256-bit AVX2/AVX-512VL+DQ integer & VEX.128 vmovq opcodes 249..260, 264..265 in Intel-syntax GAS.
 xa_gas_avx2_int(Op, Ins) ->
     D = xa_chk_reg16(al_nth(1, Ins), "avx2-int"),
     S = xa_chk_reg16(al_nth(2, Ins), "avx2-int"),
     case Op of
-        AlCase_1 when AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252 -> xa_gas_yyy(
+        AlCase_1 when AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 264 -> xa_gas_yyy(
             case Op of
                 249 -> "  vpsubq ";
                 250 -> "  vpand ";
                 251 -> "  vpmuludq ";
+                264 -> "  vpmullq ";
                 _ -> "  vpunpcklqdq "
             end,
             D,
             S,
             xa_chk_reg16(al_nth(3, Ins), "avx2-int")
         );
-        AlCase_2 when AlCase_2 =:= 253; AlCase_2 =:= 254; AlCase_2 =:= 255 -> xa_cat5(
+        AlCase_2 when AlCase_2 =:= 253; AlCase_2 =:= 254; AlCase_2 =:= 255; AlCase_2 =:= 265 -> xa_cat5(
             case Op of
                 253 -> "  vpsrlq ";
                 254 -> "  vpsllq ";
+                265 -> "  vprolq ";
                 _ -> "  vpshufd "
             end,
             xa_ymm_name(D),

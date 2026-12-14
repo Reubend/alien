@@ -623,6 +623,10 @@ function xaOpIdV2(op) {
     return 259n;
   } else if (al_equal(op, "vmovq-rx")) {
     return 260n;
+  } else if (al_equal(op, "vpmullq-yyy")) {
+    return 264n;
+  } else if (al_equal(op, "vprolq-yyi")) {
+    return 265n;
   } else {
     return xaOpIdBad(op);
   }
@@ -1383,12 +1387,11 @@ function xaRtCrc32cDetectOnto(acc) {
 }
 
 /**
- * Emit `rt_x64_detect_avx2_fma()`: probe CPUID + OSXSAVE + XGETBV(0) + F16C + AVX2 for C-hosted `--out-obj`/`--lib`
- * binaries that skip static-ELF `m4b_detect_cpu_features`, storing 1 into `rt_has_f16c` and `rt_has_avx2_fma` when
- * active. Preserves rbx.
+ * Emit `rt_x64_detect_avx2_fma()` and `rt_x64_detect_avx512vl_dq()`: probe CPUID + OSXSAVE + XGETBV(0) + F16C + AVX2
+ * and AVX-512F+DQ+VL for C-hosted `--out-obj`/`--lib`/ACR/Win64 binaries. Preserves rbx, rsi, rdi (SysV & Win64 safe).
  */
 function xaRtX64DetectAvx2Onto(acc) {
-  return xaAsm(acc, label("rt_x64_detect_avx2_fma"), push(3n), movRi(0n, 0n), cpuid(), movRr(8n, 0n), cmpRi(8n, 1n), jcc("b", ".Lrt_det_avx2_done"), movRi(0n, 1n), cpuid(), movRr(9n, 1n), movRr(10n, 9n), andRi(10n, 939524096n), cmpRi(10n, 939524096n), jcc("ne", ".Lrt_det_chk_avx2"), xorRr(1n, 1n), xgetbv(), andRi(0n, 6n), cmpRi(0n, 6n), jcc("ne", ".Lrt_det_avx2_done"), movRi(0n, 1n), movRipr("rt_has_f16c", 0n), label(".Lrt_det_chk_avx2"), cmpRi(8n, 7n), jcc("b", ".Lrt_det_avx2_done"), movRr(10n, 9n), andRi(10n, 402657280n), cmpRi(10n, 402657280n), jcc("ne", ".Lrt_det_avx2_done"), xorRr(1n, 1n), xgetbv(), andRi(0n, 6n), cmpRi(0n, 6n), jcc("ne", ".Lrt_det_avx2_done"), movRi(0n, 7n), xorRr(1n, 1n), cpuid(), testRi(3n, 32n), jcc("e", ".Lrt_det_avx2_done"), movRi(0n, 1n), movRipr("rt_has_avx2_fma", 0n), label(".Lrt_det_avx2_done"), pop(3n), ret());
+  return xaAsm(acc, label("rt_x64_detect_avx2_fma"), push(3n), xorRr(0n, 0n), movRipr("rt_has_avx512vl_dq", 0n), cpuid(), movRr(8n, 0n), cmpRi(8n, 1n), jcc("b", ".Lrt_det_avx2_done"), movRi(0n, 1n), cpuid(), movRr(9n, 1n), movRr(10n, 9n), andRi(10n, 939524096n), cmpRi(10n, 939524096n), jcc("ne", ".Lrt_det_chk_avx2"), xorRr(1n, 1n), xgetbv(), andRi(0n, 6n), cmpRi(0n, 6n), jcc("ne", ".Lrt_det_avx2_done"), movRi(0n, 1n), movRipr("rt_has_f16c", 0n), label(".Lrt_det_chk_avx2"), cmpRi(8n, 7n), jcc("b", ".Lrt_det_avx2_done"), movRr(10n, 9n), andRi(10n, 402657280n), cmpRi(10n, 402657280n), jcc("ne", ".Lrt_det_avx2_done"), xorRr(1n, 1n), xgetbv(), andRi(0n, 6n), cmpRi(0n, 6n), jcc("ne", ".Lrt_det_avx2_done"), movRi(0n, 7n), xorRr(1n, 1n), cpuid(), testRi(3n, 32n), jcc("e", ".Lrt_det_avx2_done"), movRi(0n, 1n), movRipr("rt_has_avx2_fma", 0n), label(".Lrt_det_avx2_done"), pop(3n), ret(), label("rt_x64_detect_avx512vl_dq"), push(3n), movRrip(0n, "rt_has_avx2_fma"), cmpRi(0n, 0n), jcc("e", ".Lrt_det_a512_done"), movRi(0n, 7n), xorRr(1n, 1n), cpuid(), shrRi(3n, 16n), andRi(3n, 32771n), cmpRi(3n, 32771n), jcc("ne", ".Lrt_det_a512_done"), xorRr(1n, 1n), xgetbv(), andRi(0n, 230n), cmpRi(0n, 230n), jcc("ne", ".Lrt_det_a512_done"), movRi(0n, 1n), movRipr("rt_has_avx512vl_dq", 0n), label(".Lrt_det_a512_done"), pop(3n), ret());
 }
 
 /** Compare two equal-length strings right-to-left so label suffixes (e.g. .L123) diverge immediately. */
@@ -2879,6 +2882,8 @@ function xaPeepOpModifiesRegP(ins, reg) {
     case 258n:
     case 259n:
     case 262n:
+    case 264n:
+    case 265n:
     {
       return null;
     }
@@ -4369,6 +4374,8 @@ function xaGcdRegpos(op) {
     case 257n:
     case 258n:
     case 262n:
+    case 264n:
+    case 265n:
     {
       return null;
     }
@@ -6474,7 +6481,7 @@ function xaGasInst(ins) {
     return xaGasInstLow(op, ins);
   } else if ((op < 120n)) {
     return xaGasInstMid(op, ins);
-  } else if (((op >= 249n) && (op <= 260n))) {
+  } else if ((((op >= 249n) && (op <= 260n)) || (op === 264n) || (op === 265n))) {
     return xaGasAvx2Int(op, ins);
   } else {
     return xaGasInstHigh(op, ins);

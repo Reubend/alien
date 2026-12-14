@@ -3170,7 +3170,10 @@ fun xavX64LowerEdgeNonEdges(): List<Any?> {
 
 // RW data words the lowering reads RIP-relative (CPU feature flags): data references, never code-item edges.
 fun xavX64LowerEdgeDataSyms(): List<Any?> {
-    return listOf("rt_has_fsgsbase", "rt_has_avx2_fma", "rt_has_f16c", "rt_has_sse41", "rt_hash_seed")
+    return listOf(
+        "rt_has_fsgsbase", "rt_has_avx2_fma", "rt_has_f16c", "rt_has_sse41",
+        "rt_has_avx512vl_dq", "rt_hash_seed"
+    )
 }
 
 // True for a well-formed edge `(KIND CALLEE)` of the lowering edge table.

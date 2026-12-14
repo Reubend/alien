@@ -2558,7 +2558,7 @@
          (um5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
                                  "(((135 0 7 11) (145 16 0 0) (21)) t)") ""))
          (um6 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
-                                 "(((136 7 11 9) (135 0 7 11) (145 32 0 0) (21)) t)") ""))
+                                 "(((136 7 11 9) (11 6 1) (135 0 7 11) (145 32 0 0) (21)) t)") ""))
          (uv1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((261) 0 nil)") ""))
          (uv2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((261 16 0 0) 0 nil)") ""))
          (uv3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((261 0 16 0) 0 nil)") ""))
@@ -2579,7 +2579,7 @@
                   (fx= (at um3 0) 0) (equal (s/trim (at um3 1)) "((135 8 7 11) (145 32 0 8) (23 0 8) (21))")
                   (fx= (at um4 0) 0) (equal (s/trim (at um4 1)) "((135 5 7 11) (145 32 5 5) (21))")
                   (fx= (at um5 0) 0) (equal (s/trim (at um5 1)) "((135 0 7 11) (145 16 0 0) (21))")
-                  (fx= (at um6 0) 0) (equal (s/trim (at um6 1)) "((136 7 11 9) (135 0 7 11) (145 32 0 0) (21))")
+                  (fx= (at um6 0) 0) (equal (s/trim (at um6 1)) "((136 7 11 9) (11 6 1) (135 0 7 11) (145 32 0 0) (21))")
                   (fx= (at uv1 0) 0) (s/contains (at uv1 1) "invalid movsxd-rm32")
                   (fx= (at uv2 0) 0) (s/contains (at uv2 1) "invalid movsxd-rm32")
                   (fx= (at uv3 0) 0) (s/contains (at uv3 1) "invalid movsxd-rm32")
@@ -3000,7 +3000,7 @@
                                  "(((1 8 6) (43 7 15 6 51) (10 8 -1) (140 \"ne\" 6) (141 6) (4 8 0) (21)) t)") ""))
          (ubv1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((263 16 0) 0 nil)") ""))
          (ubv2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((263 0 16) 0 nil)") ""))
-         (ubv3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((264 0 1) 0 nil)") ""))
+         (ubv3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((266 0 1) 0 nil)") ""))
          ;; Direct `bt-rr` (op 263) encoder REX/ModRM packed 4B words (`48 0F A3 C1` & `4D 0F A3 D1`), leaf flags-def, Rule 26, and `'leaf-cfg` Win64/forbid tests!
          (uenc1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-enc-inst-raw" "--args" "((263 1 0) 0 nil nil)") ""))
          (uenc2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-enc-inst-raw" "--args" "((263 9 10) 0 nil nil)") ""))
@@ -3052,7 +3052,7 @@
                   (fx= (at ub5 0) 0) (not (s/contains (at ub5 1) "(1 8 6)")) (s/contains (at ub5 1) "(10 6 -1)")
                   (fx= (at ubv1 0) 0) (s/contains (at ubv1 1) "invalid reg")
                   (fx= (at ubv2 0) 0) (s/contains (at ubv2 1) "invalid reg")
-                  (fx= (at ubv3 0) 0) (s/contains (at ubv3 1) "0..263")
+                  (fx= (at ubv3 0) 0) (s/contains (at ubv3 1) "0..265")
                   (fx= (at uenc1 0) 0) (equal (s/trim (at uenc1 1)) "(288230379400400712)")
                   (fx= (at uenc2 0) 0) (equal (s/trim (at uenc2 1)) "(288230379668836173)")
                   (fx= (at ufdef 0) 0) (equal (s/trim (at ufdef 1)) "(\"cf\" \"of\" \"sf\" \"af\" \"pf\")")
@@ -4069,7 +4069,7 @@
                   (s/contains (at urc2 1) "(= (r val) (call (sym wr__pwf) st) (facts (len-is 128) (kind i32-vec)))")
                   ;; R19-3 sentinel-BCE positives + 3x negatives (incl. `P`-local def in `E`!)
                   (s/contains (at usb1 1) "(block _r19sb_hf_") (s/contains (at usb1 1) "(= (_r19sb_hu_")
-                  (s/contains (at usb1 1) "(l.ult l_0 (i 114))") (s/contains (at usb1 1) "(br c1 ex (els_1 s0))")
+                  (s/contains (at usb1 1) "(l.ult l_0 (i 114))") (s/contains (at usb1 1) "(br c1 ex slow)")
                   (s/contains (at usb2 1) "(block _r19sb_chk_") (s/contains (at usb2 1) "(jump hdr vs)")
                   (s/contains (at usb2 1) "(l.eq x (i -8))")
                   (not (s/contains (at usb3 1) "_r19sb_"))
@@ -4491,6 +4491,78 @@
                              " ext=" (r20-air-norm uext) " ext2=" (r20-air-norm uext2) " d2m=" (r20-air-norm ud2m)
                              " uap=" (at uap 1) " uac=" (at uac 1))) 1))))
 
+;; Regression tests for R17 Phase 2 passes: unroll-const (incl. L2 body-cnm neg), untag-select, ret-param (incl. TCO-mutated block-0 neg),
+;; inv-bparam (incl. TCO-swapped container neg), stlf-sink + MIR Rule 30 st32-fwd, and op 264/265 checks.
+(def- run-r17-phase2-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((prog (cat
+                 "(def- fill4 ((v !i32-vec) (base i64) (i i64) (seed i64)) -> !i32-vec\n"
+                 "  (if (fx>= i 4) v (fill4 (i32-vec-set v (fx+ base i) (fx+ seed (fx* i 3))) base (fx+ i 1) seed)))\n"
+                 "(def- leaf-mut ((st !i32-vec) (idx i64) (val i64)) -> !i32-vec\n"
+                 "  (i32-vec-set st (fx+ 56 (fxshl idx 3)) val))\n"
+                 "(def- list-len-tco ((xs (list i64)) (acc i64)) -> i64\n"
+                 "  (if (null xs) acc (list-len-tco (cdr xs) (fx+ acc 1))))\n"
+                 "(def- swap-loop ((a i32-vec) (b i32-vec) (n i64)) -> i64\n"
+                 "  (if (fx<= n 0) (i32-vec-ref a 0) (swap-loop b a (fx- n 1))))\n"
+                 "(def- sched-mini ((st !i32-vec) (cur i64) (steps i64)) -> !i32-vec\n"
+                 "  (if (fx<= steps 0) st\n"
+                 "    (let* ((tb (fx+ 8 (fxshl cur 3))) (bits (i32-vec-ref st (fx+ tb 3))))\n"
+                 "      (if (fx= (fxand bits 7) 3)\n"
+                 "        (sched-mini (i32-vec-set (i32-vec-set (leaf-mut (fill4 st (fx+ 56 (fxshl (fxand steps 3) 3)) 0 steps) (fxand steps 3) (fx+ steps 10)) (fx+ tb 3) (fxor bits 2)) 2 cur) (fxand (fx+ cur 1) 3) (fx- steps 1))\n"
+                 "        (sched-mini (i32-vec-set (i32-vec-set st (fx+ tb 3) 3) 2 cur) (fxand (fx+ cur 1) 3) (fx- steps 1))))))\n"
+                 "(def xa-cli-main () -> i64 !io\n"
+                 "  (let* ((st (sched-mini (i32-vec-make 128 0) 0 16))\n"
+                 "         (ln (list-len-tco (list 1 2 3 4 5 6 7 8 9 10) 0))\n"
+                 "         (va (i32-vec-set (i32-vec-make 4 0) 0 11))\n"
+                 "         (vb (i32-vec-set (i32-vec-make 4 0) 0 22))\n"
+                 "         (sw1 (swap-loop va vb 3))\n"
+                 "         (va2 (i32-vec-set (i32-vec-make 4 0) 0 11))\n"
+                 "         (vb2 (i32-vec-set (i32-vec-make 4 0) 0 22))\n"
+                 "         (sw2 (swap-loop va2 vb2 4))\n"
+                 "         (sum (fx+ (i32-vec-ref st 2) (fx+ (i32-vec-ref st 56) (fx+ (i32-vec-ref st 59) (i32-vec-ref st 11))))))\n"
+                 "    (print (cat (str sum) \",\" (str ln) \",\" (str sw1) \",\" (str sw2))) 0))\n"))
+         (src (cat work "/r17p2.aln")) (b1 (cat work "/r17p2_o1")) (b2 (cat work "/r17p2_o2"))
+         (_ (write-file src prog))
+         (c1 (sh/exec-cmd (list "build/alien" "-O1" "--file" src "--out-elf" b1) ""))
+         (c2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" src "--out-elf" b2) ""))
+         (x1 (if (fx= (at c1 0) 0) (sh/exec-cmd (list b1) "") c1))
+         (x2 (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2) "") c2))
+         (xg (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2 "--gc-size" "65536") "") c2))
+         (out2 (s/trim (at x2 1)))
+         ;; Direct MIR Rule 30 (`st32-fwd`) positive & negative checks (`(43)->(42|120)`, `(136)->(135|261)`):
+         (us1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                 "(((43 3 12 0 55) (42 0 3 12 55) (21)) t)") ""))
+         (us2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                 "(((136 7 11 9) (135 0 7 11) (21)) t)") ""))
+         (us3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                 "(((43 3 12 0 55) (120 0 3 12 55) (263 15 0) (4 0 0) (21)) t)") ""))
+         (us3n (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((43 3 12 0 55) (120 0 3 12 55) (263 15 0) (21)) t)") ""))
+         (usn (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                 "(((43 3 12 0 55) (42 0 3 12 59) (21)) t)") ""))
+         ;; Direct AIR negative check pinning L2 (R17-6 unroller must NOT unroll when loop body uses header compare `c`):
+         (ir-l2 "(air-module m (func f ((acc0 i64)) -> (i64) (attrs (effects div) loop-opt) (block b0 ((acc0 i64)) (jump h (i 0) acc0)) (block h ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i (i 3))) (br c body ex)) (block body () (= (s i64) (l.select c (i 7) (i 9))) (= (acc1 i64) (l.add acc s)) (= (i1 i64) (l.add i (i 1))) (jump h i1 acc1)) (block ex () (ret acc))))")
+         (ul2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-l2 "\")")) ""))
+         ;; Direct MIR op 264/265 verifier checks (valid + malformed rejections):
+         (ue1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((264 0 1 2) 0 nil)") ""))
+         (ue2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((264 0 1) 0 nil)") ""))
+         (ue3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((265 0 1 31) 0 nil)") ""))
+         (ue4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((265 0 1 256) 0 nil)") ""))
+         (ok (and (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
+                  (equal (at x1 1) (at x2 1)) (equal (at x2 1) (at xg 1)) (s/contains out2 ",10,22,11")
+                  (fx= (at us1 0) 0) (s/contains (at us1 1) "(56 0 0)") (not (s/contains (at us1 1) "(42 "))
+                  (fx= (at us2 0) 0) (s/contains (at us2 1) "(56 0 9)") (not (s/contains (at us2 1) "(135 "))
+                  (fx= (at us3 0) 0) (s/contains (at us3 1) "(56 0 0)") (not (s/contains (at us3 1) "(120 "))
+                  (fx= (at us3n 0) 0) (s/contains (at us3n 1) "(145 32 0 0)") (not (s/contains (at us3n 1) "(120 "))
+                  (fx= (at usn 0) 0) (s/contains (at usn 1) "(42 0 3 12 59)")
+                  (fx= (at ul2 0) 0) (not (s/contains (at ul2 1) "_cu0_")) (s/contains (at ul2 1) "(l.select c ") (r19-air-verify-ok ul2)
+                  (fx= (at ue1 0) 0) (equal (s/trim (at ue1 1)) "nil")
+                  (fx= (at ue2 0) 0) (not (equal (s/trim (at ue2 1)) "nil"))
+                  (fx= (at ue3 0) 0) (equal (s/trim (at ue3 1)) "nil")
+                  (fx= (at ue4 0) 0) (not (equal (s/trim (at ue4 1)) "nil")))))
+    (if ok
+      (progn (print (cat "[PASS] R17 Phase 2 soundness: unroll-const(pos+body-cnm-neg)+untag-select+ret-param(pos+tco-neg)+inv-bparam(pos+swap-neg)+stlf-sink+rule30(3x-pos+neg)+evex264/265 (" out2 ")")) 0)
+      (progn (print-err (cat "[FAIL] R17 Phase 2 soundness: o1=" (at x1 1) " o2=" out2 " us1=" (at us1 1) " ul2=" (at ul2 1) " ue2=" (at ue2 1) " ue4=" (at ue4 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -4541,7 +4613,8 @@
          (raw29 (run-awfy-r20-soundness-tests work))
          (raw30 (run-awfy-r21-soundness-tests work))
          (raw31 (run-awfy-r20-redteam-tests))
+         (raw32 (run-r17-phase2-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 raw31))))))))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 raw32)))))))))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

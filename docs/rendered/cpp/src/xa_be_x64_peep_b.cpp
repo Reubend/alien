@@ -7432,12 +7432,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                         case int64_t{250}:
                         case int64_t{251}:
                         case int64_t{252}:
+                        case int64_t{264}:
                         {
                           return xa_be_x64_chk_reg_p(al_nth(int64_t{3}, ins));
                         }
                         case int64_t{253}:
                         case int64_t{254}:
                         case int64_t{255}:
+                        case int64_t{265}:
                         {
                           return (al_is_int(al_nth(int64_t{3}, ins)) &&
                             (!(al_is_f64(al_nth(int64_t{3}, ins)))) &&

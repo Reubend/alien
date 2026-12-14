@@ -2874,7 +2874,14 @@ def xav_x64_lower_edge_non_edges() -> list[Any]:
 
 # RW data words the lowering reads RIP-relative (CPU feature flags): data references, never code-item edges.
 def xav_x64_lower_edge_data_syms() -> list[Any]:
-    return ["rt_has_fsgsbase", "rt_has_avx2_fma", "rt_has_f16c", "rt_has_sse41", "rt_hash_seed"]
+    return [
+        "rt_has_fsgsbase",
+        "rt_has_avx2_fma",
+        "rt_has_f16c",
+        "rt_has_sse41",
+        "rt_has_avx512vl_dq",
+        "rt_hash_seed"
+    ]
 
 # True for a well-formed edge `(KIND CALLEE)` of the lowering edge table.
 # local

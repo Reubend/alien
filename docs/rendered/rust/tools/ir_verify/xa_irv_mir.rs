@@ -238,10 +238,14 @@ fn xav_amir_rrip_raw_lbl_p(lbl: Val, code_lbls: XaiStrSet) -> bool {
                     if (lbl == "rt_has_sse41") {
                         true
                     } else {
-                        if (lbl == "rt_has_fsgsbase") {
+                        if (lbl == "rt_has_avx512vl_dq") {
                             true
                         } else {
-                            (if (lbl == "rt_hash_seed") { true } else { xav_str_starts_with_p(lbl, "xpc_") })
+                            if (lbl == "rt_has_fsgsbase") {
+                                true
+                            } else {
+                                (if (lbl == "rt_hash_seed") { true } else { xav_str_starts_with_p(lbl, "xpc_") })
+                            }
                         }
                     }
                 }
@@ -987,12 +991,12 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
         let alen = xav_list_len(ins);
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 263) ||
+            (op > 265) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||
             (op == 182)) {
-            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..263: ", op.to_string())
+            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..265: ", op.to_string())
         } else {
             match op {
                 0 | 5 | 6 | 7 | 8 | 9 | 15 | 16 | 17 | 47 | 180 => {
@@ -1041,7 +1045,7 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
                 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 => {
                     xav_check_fpx_inst(ins, fn_name, idx, op, alen)
                 }
-                172 | 174 | 175 | 176 | 212 | 213 | 249 | 250 | 251 | 252 => {
+                172 | 174 | 175 | 176 | 212 | 213 | 249 | 250 | 251 | 252 | 264 => {
                     if ((alen == 4) &&
                         al_truthy(&(xav_reg_ok_p(xav_i1(ins)))) &&
                         al_truthy(&(xav_reg_ok_p(xav_i2(ins)))) &&
@@ -1213,7 +1217,7 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
                         concat(fn_name, "@", idx.to_string(), ": invalid SSE/SHA-NI reg-reg operand in op ", op.to_string())
                     }
                 }
-                155 | 157 | 239 | 253 | 254 | 255 | 262 => {
+                155 | 157 | 239 | 253 | 254 | 255 | 262 | 265 => {
                     if ((alen == 4) &&
                         al_truthy(&(xav_reg_ok_p(xav_i1(ins)))) &&
                         al_truthy(&(xav_reg_ok_p(xav_i2(ins)))) &&
@@ -1493,14 +1497,17 @@ pub fn xav_amir_check_bounds_loop<V>(insts: Vec<Val>, idx: i64, fn_name: String,
     }
 }
 
-/// True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
+/// True when `insts` contains any FMA3/F16C/SSE4.1/AVX-512VL+DQ opcode (`215`, `216`, `225`, `226`, `262`, `264`, `265`) requiring CPU feature guard proof.
 // local
 fn xav_amir_has_fpx_op_p(insts: Vec<Val>) -> bool {
     if insts.is_none() {
         None
     } else if al_truthy(&({
         let op = head(head(insts));
-        ((op == 215) || ((op == 216) || ((op == 225) || ((op == 226) || (op == 262)))))
+        (
+            (op == 215) ||
+            ((op == 216) || ((op == 225) || ((op == 226) || ((op == 262) || ((op == 264) || (op == 265))))))
+        )
     })) {
         true
     } else {
@@ -1508,17 +1515,17 @@ fn xav_amir_has_fpx_op_p(insts: Vec<Val>) -> bool {
     }
 }
 
-/// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
+/// Read GPR `r`'s 3-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`, `4` `rt_has_avx512vl_dq`) from packed mask `rm`.
 // local
 fn xav_fpx_rm_get(rm: i64, r: i64) -> i64 {
-    ((rm >> (al_wrap((r << 1)) & 63)) & 3)
+    ((rm >> (al_wrap((r * 3)) & 63)) & 7)
 }
 
-/// Set GPR `r`'s 2-bit feature-flag tag in packed mask `rm` to `v` (`0..2`).
+/// Set GPR `r`'s 3-bit feature-flag tag in packed mask `rm` to `v` (`0..4`).
 // local
 fn xav_fpx_rm_set(rm: i64, r: i64, v: i64) -> i64 {
-    let sh = al_wrap((r << 1));
-    ((rm & (al_wrap((3 << (sh & 63))) ^ 4294967295)) | al_wrap((v << (sh & 63))))
+    let sh = al_wrap((r * 3));
+    ((rm & (al_wrap((7 << (sh & 63))) ^ 281474976710655)) | al_wrap((v << (sh & 63))))
 }
 
 /// Clear every GPR in `wmask` from packed 32-bit feature-flag register map `rm`.
@@ -1590,7 +1597,7 @@ fn xav_fpx_keep_flags_p(op: i64) -> bool {
 // local
 fn xav_fpx_keep_sm_p(op: i64) -> bool {
     match op {
-        0 | 1 | 2 | 4 | 5 | 6 | 7 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 76 | 79 | 80 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 140 | 141 | 163 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 262 | 263 => {
+        0 | 1 | 2 | 4 | 5 | 6 | 7 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 76 | 79 | 80 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 140 | 141 | 163 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 249 | 250 | 251 | 252 | 253 | 254 | 255 | 256 | 257 | 258 | 259 | 260 | 262 | 263 | 264 | 265 => {
             true
         }
         _ => {
@@ -1614,7 +1621,7 @@ fn xav_amir_fpx_step(st: Vec<Val>, ins: Vec<Val>) -> Vec<Val> {
         16 => {
             let d = xav_i1(ins);
             let lbl = xav_i2(ins);
-            let fid = (if (lbl == "rt_has_avx2_fma") { 1 } else { (if (lbl == "rt_has_f16c") { 2 } else { (if (lbl == "rt_has_sse41") { 3 } else { 0 }) }) });
+            let fid = (if (lbl == "rt_has_avx2_fma") { 1 } else { (if (lbl == "rt_has_f16c") { 2 } else { (if (lbl == "rt_has_sse41") { 3 } else { (if (lbl == "rt_has_avx512vl_dq") { 4 } else { 0 }) }) }) });
             let sm1 = (if ((d == 4) || (d == 5)) { HashMap::new() } else { sm });
             vec![gm, xav_fpx_rm_set(rm, d, fid), sm1, cc]
         }
@@ -1805,14 +1812,14 @@ fn xav_amir_fpx_wl(wl: Vec<Val>, iv: Vec<Val>, n: i64, l2i: HashMap<Val, Val>, j
     }
 }
 
-/// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
+/// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), `262` (SSE4.1), and `264/265` (AVX-512VL+DQ) instruction is dominated by its flag guard.
 // local
 fn xav_amir_fpx_check_sites(iv: Vec<Val>, states: Vec<Val>, i: i64, n: i64, fn_name: String) -> Option<String> {
     if (i >= n) {
         None
     } else {
         let op = head(al_at(iv, i));
-        let need = (if ((op == 215) || (op == 216)) { 1 } else { (if ((op == 225) || (op == 226)) { 2 } else { (if (op == 262) { 4 } else { 0 }) }) });
+        let need = (if ((op == 215) || (op == 216)) { 1 } else { (if ((op == 225) || (op == 226)) { 2 } else { (if (op == 262) { 4 } else { (if ((op == 264) || (op == 265)) { 8 } else { 0 }) }) }) });
         if (need == 0) {
             xav_amir_fpx_check_sites(iv, states, al_wrap((i + 1)), n, fn_name)
         } else {
@@ -1821,7 +1828,7 @@ fn xav_amir_fpx_check_sites(iv: Vec<Val>, states: Vec<Val>, i: i64, n: i64, fn_n
             if (!((gm & need) == 0)) {
                 xav_amir_fpx_check_sites(iv, states, al_wrap((i + 1)), n, fn_name)
             } else {
-                concat(fn_name, "@", i.to_string(), ": numeric SIMD opcode ", op.to_string(), " requires proven ", (if (need == 1) { "rt_has_avx2_fma" } else { (if (need == 2) { "rt_has_f16c" } else { "rt_has_sse41" }) }), " guard or byte-grounded CPU feature evidence")
+                concat(fn_name, "@", i.to_string(), ": numeric SIMD opcode ", op.to_string(), " requires proven ", (if (need == 1) { "rt_has_avx2_fma" } else { (if (need == 2) { "rt_has_f16c" } else { (if (need == 4) { "rt_has_sse41" } else { "rt_has_avx512vl_dq" }) }) }), " guard or byte-grounded CPU feature evidence")
             }
         }
     }
@@ -2692,7 +2699,7 @@ fn xav_amir_nhr_scan_insts(insts: Vec<Val>, idx: i64, blk_start: i64, imap: Val,
         };
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 263) ||
+            (op > 265) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||

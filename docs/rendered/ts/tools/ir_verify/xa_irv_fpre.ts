@@ -505,6 +505,7 @@ function xavFpCheckGroundedDobjs(dobjs: readonly unknown[], m: ReadonlyMap<unkno
   const f16 = (m.get("rt_has_f16c") ?? null);
   const sha = (m.get("rt_has_sha_ni") ?? null);
   const s41 = (m.get("rt_has_sse41") ?? null);
+  const a512 = (m.get("rt_has_avx512vl_dq") ?? null);
   const rs = (m.get("rt_static_roots_start") ?? null);
   const re = (m.get("rt_static_roots_end") ?? null);
   if ((!al_truthy(pr[0]))) {
@@ -526,11 +527,22 @@ function xavFpCheckGroundedDobjs(dobjs: readonly unknown[], m: ReadonlyMap<unkno
       (head(s41) === gF16) ||
       (head(s41) === gSha)))) {
     return "data-objs invalid rt_has_sse41 guard flag entry";
+  } else if (((!(a512 === null)) &&
+    ((!(tail(a512) === 8n)) ||
+      (!((head(a512) & 7n) === 0n)) ||
+      (head(a512) < dv) ||
+      (al_wrap((head(a512) + 8n)) > fbEnd) ||
+      (head(a512) === gFma) ||
+      (head(a512) === gF16) ||
+      (head(a512) === gSha) ||
+      ((!(s41 === null)) && (head(a512) === head(s41)))))) {
+    return "data-objs invalid rt_has_avx512vl_dq guard flag entry";
   } else if ((pairp(rs) &&
     pairp(re) &&
     (((gFma >= head(rs)) && (gFma < head(re))) ||
       ((gF16 >= head(rs)) && (gF16 < head(re))) ||
-      ((!(s41 === null)) && (head(s41) >= head(rs)) && (head(s41) < head(re)))))) {
+      ((!(s41 === null)) && (head(s41) >= head(rs)) && (head(s41) < head(re))) ||
+      ((!(a512 === null)) && (head(a512) >= head(rs)) && (head(a512) < head(re)))))) {
     return "guard flag lies inside GC static root range";
   } else {
     return xavFpCheckMidAndSuffix(pr[1], xavListLen(pr[1]), xavListLen(wantSuf), al_wrap((dv + rtdsz)), rtBssBase, wantSuf);
@@ -551,14 +563,15 @@ function xavFpInDataObjsP(ranges: readonly unknown[], va: bigint): boolean {
 
 /** Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`. */
 // local
-function xavFpScanSLoop(elf: string, doff: bigint, dv: bigint, j: bigint, end: bigint, iv: readonly unknown[], niv: bigint, vbase: bigint, textEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, acc: readonly unknown[]): readonly unknown[] {
+function xavFpScanSLoop(elf: string, doff: bigint, dv: bigint, j: bigint, end: bigint, iv: readonly unknown[], niv: bigint, vbase: bigint, textEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, g512: bigint, acc: readonly unknown[]): readonly unknown[] {
   if ((j >= end)) {
     return ["", reverse(acc)];
   } else {
     const w = xavFpU64(elf, al_wrap((doff + j)));
     if ((al_truthy(xavFpInFlagP(w, gFma)) ||
       al_truthy(xavFpInFlagP(w, gF16)) ||
-      ((gS41 > 0n) && al_truthy(xavFpInFlagP(w, gS41))))) {
+      ((gS41 > 0n) && al_truthy(xavFpInFlagP(w, gS41))) ||
+      ((g512 > 0n) && al_truthy(xavFpInFlagP(w, g512))))) {
       return [("data word at " + al_str(al_wrap((dv + j))) + " names a guard flag address"), null];
     } else if (((w >= vbase) && (w < al_wrap((vbase + 192n))))) {
       return [("data word at " + al_str(al_wrap((dv + j))) + " points into ELF header prefix"), null];
@@ -567,10 +580,10 @@ function xavFpScanSLoop(elf: string, doff: bigint, dv: bigint, j: bigint, end: b
       if ((it === null)) {
         return [("data word at " + al_str(al_wrap((dv + j))) + " points into an alignment gap"), null];
       } else {
-        return xavFpScanSLoop(elf, doff, dv, al_wrap((j + 8n)), end, iv, niv, vbase, textEnd, gFma, gF16, gS41, cons([al_wrap((dv + j)), al_at(it, 0n), w], acc));
+        return xavFpScanSLoop(elf, doff, dv, al_wrap((j + 8n)), end, iv, niv, vbase, textEnd, gFma, gF16, gS41, g512, cons([al_wrap((dv + j)), al_at(it, 0n), w], acc));
       }
     } else {
-      return xavFpScanSLoop(elf, doff, dv, al_wrap((j + 8n)), end, iv, niv, vbase, textEnd, gFma, gF16, gS41, acc);
+      return xavFpScanSLoop(elf, doff, dv, al_wrap((j + 8n)), end, iv, niv, vbase, textEnd, gFma, gF16, gS41, g512, acc);
     }
   }
 }
@@ -602,7 +615,7 @@ function xavFpUserInstsSafeP(insts: readonly unknown[]): boolean {
       return null;
     } else {
       const op = head(ins);
-      if ((((op >= 46n) && (op <= 49n)) || (op === 191n))) {
+      if ((((op >= 46n) && (op <= 49n)) || ((op === 191n) && (!(tail(ins) === null))))) {
         return null;
       } else {
         return xavFpUserInstsSafeP(tail(insts));
@@ -1079,7 +1092,7 @@ function xavFpDecEvex(s: string, p0: bigint, p: bigint, end: bigint, pc: bigint)
       const pImm = al_at(mr, 0n);
       const hasImm = ((mapSel === 3n) ? true : ((mapSel === 1n) ? xavFpVexM1Imm8P(op) : null));
       const pEnd = (((pImm >= 0n) && al_truthy(hasImm)) ? al_wrap((pImm + 1n)) : pImm);
-      const fpx = (((mapSel === 2n) && al_truthy(xavFpFma3OpP(op))) ? sym("fma") : ((((mapSel === 2n) && (op === 19n)) || ((mapSel === 3n) && (op === 29n))) ? sym("f16c") : null));
+      const fpx = sym("avx512");
       const wrP = (
         al_bool((mapSel === 1n)) &&
         (
@@ -2051,184 +2064,187 @@ function xavFpKnownStubP(nm: string): boolean {
         (
           al_equal(nm, "m4b_detect_sse41") ||
           (
-            al_equal(nm, "m4b_cstr_eq") ||
+            al_equal(nm, "m4b_detect_avx512vl_dq") ||
             (
-              al_equal(nm, "m4b_cstr_len") ||
+              al_equal(nm, "m4b_cstr_eq") ||
               (
-                al_equal(nm, "m4b_write_u64") ||
+                al_equal(nm, "m4b_cstr_len") ||
                 (
-                  al_equal(nm, "m4b_print_gc_stats") ||
+                  al_equal(nm, "m4b_write_u64") ||
                   (
-                    al_equal(nm, "m4b_parse_cli_dashdash") ||
+                    al_equal(nm, "m4b_print_gc_stats") ||
                     (
-                      al_equal(nm, "m4b_run_cli_call") ||
+                      al_equal(nm, "m4b_parse_cli_dashdash") ||
                       (
-                        al_equal(nm, "rt_gc_entry") ||
+                        al_equal(nm, "m4b_run_cli_call") ||
                         (
-                          al_equal(nm, "rt_call_clo") ||
+                          al_equal(nm, "rt_gc_entry") ||
                           (
-                            al_equal(nm, "rt_tail_guard") ||
+                            al_equal(nm, "rt_call_clo") ||
                             (
-                              al_equal(nm, "rt_tail_guard_ret") ||
+                              al_equal(nm, "rt_tail_guard") ||
                               (
-                                al_equal(nm, "rt_tail_guard_chk") ||
+                                al_equal(nm, "rt_tail_guard_ret") ||
                                 (
-                                  al_equal(nm, "rt_x64_wr_slow") ||
+                                  al_equal(nm, "rt_tail_guard_chk") ||
                                   (
-                                    al_equal(nm, "rt_call_clo_vec") ||
+                                    al_equal(nm, "rt_x64_wr_slow") ||
                                     (
-                                      al_equal(nm, "rt_catch_barrier") ||
+                                      al_equal(nm, "rt_call_clo_vec") ||
                                       (
-                                        al_equal(nm, "rt_bad_ret") ||
+                                        al_equal(nm, "rt_catch_barrier") ||
                                         (
-                                          al_equal(nm, "rt_unwind_return") ||
+                                          al_equal(nm, "rt_bad_ret") ||
                                           (
-                                            al_equal(nm, "rt_b_xa_try") ||
+                                            al_equal(nm, "rt_unwind_return") ||
                                             (
-                                              al_equal(nm, "rt_try_catch") ||
+                                              al_equal(nm, "rt_b_xa_try") ||
                                               (
-                                                al_equal(nm, "rt_m4b_ur_arena_r15") ||
+                                                al_equal(nm, "rt_try_catch") ||
                                                 (
-                                                  al_equal(nm, "rt_clone_thread") ||
+                                                  al_equal(nm, "rt_m4b_ur_arena_r15") ||
                                                   (
-                                                    al_equal(nm, "rt_sb_longjmp") ||
+                                                    al_equal(nm, "rt_clone_thread") ||
                                                     (
-                                                      al_equal(nm, "rt_jit_invoke_tramp") ||
+                                                      al_equal(nm, "rt_sb_longjmp") ||
                                                       (
-                                                        al_equal(nm, "rt_sb_catch") ||
+                                                        al_equal(nm, "rt_jit_invoke_tramp") ||
                                                         (
-                                                          al_equal(nm, "rt_crc32c_hw") ||
+                                                          al_equal(nm, "rt_sb_catch") ||
                                                           (
-                                                            al_equal(nm, "rt_sandbox_worker_main") ||
+                                                            al_equal(nm, "rt_crc32c_hw") ||
                                                             (
-                                                              al_equal(nm, "rt_w2s_jit_cli_exec") ||
+                                                              al_equal(nm, "rt_sandbox_worker_main") ||
                                                               (
-                                                                al_equal(nm, "rt_w2s_jit_cli_cleanup") ||
+                                                                al_equal(nm, "rt_w2s_jit_cli_exec") ||
                                                                 (
-                                                                  al_equal(nm, "rt_b_xa_jit_call") ||
+                                                                  al_equal(nm, "rt_w2s_jit_cli_cleanup") ||
                                                                   (
-                                                                    al_equal(nm, "xa_init_program") ||
+                                                                    al_equal(nm, "rt_b_xa_jit_call") ||
                                                                     (
-                                                                      al_equal(nm, "rt_w2s_unwind_try_jit") ||
+                                                                      al_equal(nm, "xa_init_program") ||
                                                                       (
-                                                                        al_equal(nm, "rt_thr_pthread_start") ||
+                                                                        al_equal(nm, "rt_w2s_unwind_try_jit") ||
                                                                         (
-                                                                          al_equal(nm, "rt_sha256_blocks_shani") ||
+                                                                          al_equal(nm, "rt_thr_pthread_start") ||
                                                                           (
-                                                                            al_equal(nm, "rt_sha1_blocks_shani") ||
+                                                                            al_equal(nm, "rt_sha256_blocks_shani") ||
                                                                             (
-                                                                              al_equal(nm, "rt_aead_hw_probe") ||
+                                                                              al_equal(nm, "rt_sha1_blocks_shani") ||
                                                                               (
-                                                                                al_equal(nm, "rt_aead_aes128_ecb_hw") ||
+                                                                                al_equal(nm, "rt_aead_hw_probe") ||
                                                                                 (
-                                                                                  al_equal(nm, "rt_aead_aes_ecb_hw") ||
+                                                                                  al_equal(nm, "rt_aead_aes128_ecb_hw") ||
                                                                                   (
-                                                                                    al_equal(nm, "rt_aead_aes128_cbcmac_hw") ||
+                                                                                    al_equal(nm, "rt_aead_aes_ecb_hw") ||
                                                                                     (
-                                                                                      al_equal(nm, "rt_aead_aes128_ctr_hw") ||
+                                                                                      al_equal(nm, "rt_aead_aes128_cbcmac_hw") ||
                                                                                       (
-                                                                                        al_equal(nm, "rt_aead_aes128_gcm_hw") ||
+                                                                                        al_equal(nm, "rt_aead_aes128_ctr_hw") ||
                                                                                         (
-                                                                                          al_equal(nm, "rt_aead_aes256_gcm_hw") ||
+                                                                                          al_equal(nm, "rt_aead_aes128_gcm_hw") ||
                                                                                           (
-                                                                                            al_equal(nm, "rt_adler32_hw") ||
+                                                                                            al_equal(nm, "rt_aead_aes256_gcm_hw") ||
                                                                                             (
-                                                                                              al_equal(nm, "rt_aead_aes256_gcm_siv_hw") ||
+                                                                                              al_equal(nm, "rt_adler32_hw") ||
                                                                                               (
-                                                                                                al_equal(nm, "rt_argon2_fill_block_avx512") ||
+                                                                                                al_equal(nm, "rt_aead_aes256_gcm_siv_hw") ||
                                                                                                 (
-                                                                                                  al_equal(nm, "rt_argon2_fill_block_avx2") ||
+                                                                                                  al_equal(nm, "rt_argon2_fill_block_avx512") ||
                                                                                                   (
-                                                                                                    al_equal(nm, "rt_cg3_probe") ||
+                                                                                                    al_equal(nm, "rt_argon2_fill_block_avx2") ||
                                                                                                     (
-                                                                                                      al_equal(nm, "rt_crc32_ieee_hw") ||
+                                                                                                      al_equal(nm, "rt_cg3_probe") ||
                                                                                                       (
-                                                                                                        al_equal(nm, "rt_media_hw_probe") ||
+                                                                                                        al_equal(nm, "rt_crc32_ieee_hw") ||
                                                                                                         (
-                                                                                                          al_equal(nm, "rt_aead_chacha20_avx2") ||
+                                                                                                          al_equal(nm, "rt_media_hw_probe") ||
                                                                                                           (
-                                                                                                            al_equal(nm, "rt_aead_chacha20_avx512") ||
+                                                                                                            al_equal(nm, "rt_aead_chacha20_avx2") ||
                                                                                                             (
-                                                                                                              al_equal(nm, "rt_aead_poly1305_x64") ||
+                                                                                                              al_equal(nm, "rt_aead_chacha20_avx512") ||
                                                                                                               (
-                                                                                                                al_equal(nm, "rt_sha512_hw_probe") ||
+                                                                                                                al_equal(nm, "rt_aead_poly1305_x64") ||
                                                                                                                 (
-                                                                                                                  al_equal(nm, "rt_sha512_blocks_hw") ||
+                                                                                                                  al_equal(nm, "rt_sha512_hw_probe") ||
                                                                                                                   (
-                                                                                                                    al_equal(nm, "rt_sha512_blocks_avx512") ||
+                                                                                                                    al_equal(nm, "rt_sha512_blocks_hw") ||
                                                                                                                     (
-                                                                                                                      al_equal(nm, "rt_pqc_hw_probe") ||
+                                                                                                                      al_equal(nm, "rt_sha512_blocks_avx512") ||
                                                                                                                       (
-                                                                                                                        al_equal(nm, "rt_keccak1x_hw") ||
+                                                                                                                        al_equal(nm, "rt_pqc_hw_probe") ||
                                                                                                                         (
-                                                                                                                          al_equal(nm, "rt_keccak1x_avx512") ||
+                                                                                                                          al_equal(nm, "rt_keccak1x_hw") ||
                                                                                                                           (
-                                                                                                                            al_equal(nm, "rt_keccak1x_absorb_avx512") ||
+                                                                                                                            al_equal(nm, "rt_keccak1x_avx512") ||
                                                                                                                             (
-                                                                                                                              al_equal(nm, "rt_keccak4x_hw") ||
+                                                                                                                              al_equal(nm, "rt_keccak1x_absorb_avx512") ||
                                                                                                                               (
-                                                                                                                                al_equal(nm, "rt_ntt_avx2") ||
+                                                                                                                                al_equal(nm, "rt_keccak4x_hw") ||
                                                                                                                                 (
-                                                                                                                                  al_equal(nm, "rt_pqmul_avx2") ||
+                                                                                                                                  al_equal(nm, "rt_ntt_avx2") ||
                                                                                                                                   (
-                                                                                                                                    al_equal(nm, "rt_ecc_hw_probe") ||
+                                                                                                                                    al_equal(nm, "rt_pqmul_avx2") ||
                                                                                                                                     (
-                                                                                                                                      al_equal(nm, "rt_fe25519_mul_hw") ||
+                                                                                                                                      al_equal(nm, "rt_ecc_hw_probe") ||
                                                                                                                                       (
-                                                                                                                                        al_equal(nm, "rt_fe25519_sq_hw") ||
+                                                                                                                                        al_equal(nm, "rt_fe25519_mul_hw") ||
                                                                                                                                         (
-                                                                                                                                          al_equal(nm, "rt_p256_mont_mul_hw") ||
+                                                                                                                                          al_equal(nm, "rt_fe25519_sq_hw") ||
                                                                                                                                           (
-                                                                                                                                            al_equal(nm, "rt_p256_mont_sq_hw") ||
+                                                                                                                                            al_equal(nm, "rt_p256_mont_mul_hw") ||
                                                                                                                                             (
-                                                                                                                                              al_equal(nm, "rt_fe25519_add_hw") ||
+                                                                                                                                              al_equal(nm, "rt_p256_mont_sq_hw") ||
                                                                                                                                               (
-                                                                                                                                                al_equal(nm, "rt_fe25519_sub_hw") ||
+                                                                                                                                                al_equal(nm, "rt_fe25519_add_hw") ||
                                                                                                                                                 (
-                                                                                                                                                  al_equal(nm, "rt_p256_add_hw") ||
+                                                                                                                                                  al_equal(nm, "rt_fe25519_sub_hw") ||
                                                                                                                                                   (
-                                                                                                                                                    al_equal(nm, "rt_p256_sub_hw") ||
+                                                                                                                                                    al_equal(nm, "rt_p256_add_hw") ||
                                                                                                                                                     (
-                                                                                                                                                      al_equal(nm, "rt_p256_dbl_hw") ||
+                                                                                                                                                      al_equal(nm, "rt_p256_sub_hw") ||
                                                                                                                                                       (
-                                                                                                                                                        al_equal(nm, "rt_p256_madd_hw") ||
+                                                                                                                                                        al_equal(nm, "rt_p256_dbl_hw") ||
                                                                                                                                                         (
-                                                                                                                                                          al_equal(nm, "rt_fe25519_ed_dbl_hw") ||
+                                                                                                                                                          al_equal(nm, "rt_p256_madd_hw") ||
                                                                                                                                                           (
-                                                                                                                                                            al_equal(nm, "rt_fe25519_ed_add_hw") ||
+                                                                                                                                                            al_equal(nm, "rt_fe25519_ed_dbl_hw") ||
                                                                                                                                                             (
-                                                                                                                                                              al_equal(nm, "rt_ecc_lookup_hw") ||
+                                                                                                                                                              al_equal(nm, "rt_fe25519_ed_add_hw") ||
                                                                                                                                                               (
-                                                                                                                                                                al_equal(nm, "rt_p384_mont_mul_hw") ||
+                                                                                                                                                                al_equal(nm, "rt_ecc_lookup_hw") ||
                                                                                                                                                                 (
-                                                                                                                                                                  al_equal(nm, "rt_p384_mont_sq_hw") ||
+                                                                                                                                                                  al_equal(nm, "rt_p384_mont_mul_hw") ||
                                                                                                                                                                   (
-                                                                                                                                                                    al_equal(nm, "rt_p384_add_hw") ||
+                                                                                                                                                                    al_equal(nm, "rt_p384_mont_sq_hw") ||
                                                                                                                                                                     (
-                                                                                                                                                                      al_equal(nm, "rt_p384_sub_hw") ||
+                                                                                                                                                                      al_equal(nm, "rt_p384_add_hw") ||
                                                                                                                                                                       (
-                                                                                                                                                                        al_equal(nm, "rt_p384_lookup_hw") ||
+                                                                                                                                                                        al_equal(nm, "rt_p384_sub_hw") ||
                                                                                                                                                                         (
-                                                                                                                                                                          al_equal(nm, "rt_modexp_hw_probe") ||
+                                                                                                                                                                          al_equal(nm, "rt_p384_lookup_hw") ||
                                                                                                                                                                           (
-                                                                                                                                                                            al_equal(nm, "rt_mont_mul_hw") ||
+                                                                                                                                                                            al_equal(nm, "rt_modexp_hw_probe") ||
                                                                                                                                                                             (
-                                                                                                                                                                              al_equal(nm, "rt_mont_sqr_hw") ||
+                                                                                                                                                                              al_equal(nm, "rt_mont_mul_hw") ||
                                                                                                                                                                               (
-                                                                                                                                                                                al_equal(nm, "rt_mont_gather_hw") ||
+                                                                                                                                                                                al_equal(nm, "rt_mont_sqr_hw") ||
                                                                                                                                                                                 (
-                                                                                                                                                                                  al_equal(nm, "rt_mont_rmodn_hw") ||
+                                                                                                                                                                                  al_equal(nm, "rt_mont_gather_hw") ||
                                                                                                                                                                                   (
-                                                                                                                                                                                    al_equal(nm, "rt_ffi_bmi2_probe") ||
+                                                                                                                                                                                    al_equal(nm, "rt_mont_rmodn_hw") ||
                                                                                                                                                                                     (
-                                                                                                                                                                                      al_equal(nm, "rt_ffi_leb128_dec_bmi2") ||
+                                                                                                                                                                                      al_equal(nm, "rt_ffi_bmi2_probe") ||
                                                                                                                                                                                       (
-                                                                                                                                                                                        al_equal(nm, "rt_ffi_leb128_enc_bmi2") ||
+                                                                                                                                                                                        al_equal(nm, "rt_ffi_leb128_dec_bmi2") ||
                                                                                                                                                                                         (
-                                                                                                                                                                                          al_equal(nm, "rt_bytes_notstr") ||
+                                                                                                                                                                                          al_equal(nm, "rt_ffi_leb128_enc_bmi2") ||
                                                                                                                                                                                           (
-                                                                                                                                                                                            al_equal(nm, "rt_f64_xmm0_to_int") ||
-                                                                                                                                                                                            (al_bool((al_len(nm) >= 12n)) && al_equal(al_sub(nm, 0n, 12n), "rt_err_i64_r"))
+                                                                                                                                                                                            al_equal(nm, "rt_bytes_notstr") ||
+                                                                                                                                                                                            (
+                                                                                                                                                                                              al_equal(nm, "rt_f64_xmm0_to_int") ||
+                                                                                                                                                                                              (al_bool((al_len(nm) >= 12n)) && al_equal(al_sub(nm, 0n, 12n), "rt_err_i64_r"))
+                                                                                                                                                                                            )
                                                                                                                                                                                           )
                                                                                                                                                                                         )
                                                                                                                                                                                       )
@@ -2444,14 +2460,15 @@ function xavFpParseItems(xs: readonly unknown[], elf: string, vbase: bigint, tex
  * and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
  */
 // local
-function xavFpCheckImms(imms: readonly unknown[], nm: string, pc: bigint, iv: readonly unknown[], niv: bigint, detSt: bigint, detEn: bigint, vbase: bigint, textEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, cedges: readonly unknown[]): [string, readonly unknown[]] {
+function xavFpCheckImms(imms: readonly unknown[], nm: string, pc: bigint, iv: readonly unknown[], niv: bigint, detSt: bigint, detEn: bigint, vbase: bigint, textEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, g512: bigint, cedges: readonly unknown[]): [string, readonly unknown[]] {
   if ((imms === null)) {
     return cons("", cedges);
   } else {
     const v = head(imms);
     if ((al_truthy(xavFpInFlagP(v, gFma)) ||
       al_truthy(xavFpInFlagP(v, gF16)) ||
-      ((gS41 > 0n) && al_truthy(xavFpInFlagP(v, gS41))))) {
+      ((gS41 > 0n) && al_truthy(xavFpInFlagP(v, gS41))) ||
+      ((g512 > 0n) && al_truthy(xavFpInFlagP(v, g512))))) {
       return cons((nm + "@" + al_str(pc) + ": immediate operand lies in guard flag word [G, G+8)"), null);
     } else if (((v >= al_wrap((vbase + 192n))) && (v < al_wrap((vbase + textEnd))))) {
       const tit = xavFpFindItem(iv, 0n, niv, v);
@@ -2460,10 +2477,10 @@ function xavFpCheckImms(imms: readonly unknown[], nm: string, pc: bigint, iv: re
       } else if (((v > detSt) && (v < detEn))) {
         return cons((nm + "@" + al_str(pc) + ": immediate code address targets interior of detector"), null);
       } else {
-        return xavFpCheckImms(tail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cons([sym("imm-addr"), al_at(tit, 0n), pc], cedges));
+        return xavFpCheckImms(tail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, g512, cons([sym("imm-addr"), al_at(tit, 0n), pc], cedges));
       }
     } else {
-      return xavFpCheckImms(tail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cedges);
+      return xavFpCheckImms(tail(imms), nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, g512, cedges);
     }
   }
 }
@@ -2474,7 +2491,7 @@ function xavFpCheckImms(imms: readonly unknown[], nm: string, pc: bigint, iv: re
  * Returns `#(err m-edges closure-edges interior-entries)`.
  */
 // local
-function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown, unknown>, i: bigint, n: bigint, it: readonly unknown[], iv: readonly unknown[], niv: bigint, detSt: bigint, detEn: bigint, sseSt: bigint, vbase: bigint, textEnd: bigint, dv: bigint, rwEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, dranges: readonly unknown[], edges: readonly unknown[], cedges: readonly unknown[], entries: readonly unknown[]): readonly unknown[] {
+function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown, unknown>, i: bigint, n: bigint, it: readonly unknown[], iv: readonly unknown[], niv: bigint, detSt: bigint, detEn: bigint, sseSt: bigint, vbase: bigint, textEnd: bigint, dv: bigint, rwEnd: bigint, gFma: bigint, gF16: bigint, gS41: bigint, g512: bigint, dranges: readonly unknown[], edges: readonly unknown[], cedges: readonly unknown[], entries: readonly unknown[]): readonly unknown[] {
   if ((i >= n)) {
     return ["", reverse(edges), reverse(cedges), entries];
   } else {
@@ -2491,12 +2508,13 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
     const ien = al_at(it, 3n);
     const detP = al_bool((ist === detSt));
     const s41DetP = (al_eq(al_at(it, 1n), sym("stub")) && al_equal(nm, "m4b_detect_sse41"));
-    const ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, cedges);
+    const a512DetP = (al_eq(al_at(it, 1n), sym("stub")) && al_equal(nm, "m4b_detect_avx512vl_dq"));
+    const ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, gS41, g512, cedges);
     if ((!(al_equal(ir[0], "")))) {
       return [ir[0], null, null, null];
     } else if ((al_eq(al_at(it, 1n), sym("stub")) &&
       (!(fpx === null)) &&
-      (!(al_eq(fpx, sym("avx2")) && al_truthy(xavFpHwAvx2StubP(nm)))))) {
+      (!((al_eq(fpx, sym("avx2")) || al_eq(fpx, sym("avx512"))) && al_truthy(xavFpHwAvx2StubP(nm)))))) {
       return [("stub " + nm + " contains forbidden FMA/F16C instruction"), null, null, null];
     } else if (((!(rk === null)) &&
       (al_truthy(xavFpOverlapFlagP(ra, 8n, gFma)) || al_truthy(xavFpOverlapFlagP(ra, 8n, gF16))) &&
@@ -2516,6 +2534,19 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
       (al_eq(rk, sym("lea")) ||
         ((!al_truthy(s41DetP)) && al_eq(rk, sym("write"))) ||
         ((!al_truthy(s41DetP)) &&
+          (!(al_eq(rk, sym("load")) || al_eq(rk, sym("cmp0")) || al_eq(rk, sym("test")))))))) {
+      return [
+        (nm + "@" + al_str(pc) + ": forbidden RIP-relative access to guard flag (" + al_str(rk) + ")"),
+        null,
+        null,
+        null
+      ];
+    } else if (((!(rk === null)) &&
+      (g512 > 0n) &&
+      al_truthy(xavFpOverlapFlagP(ra, 8n, g512)) &&
+      (al_eq(rk, sym("lea")) ||
+        ((!al_truthy(a512DetP)) && al_eq(rk, sym("write"))) ||
+        ((!al_truthy(a512DetP)) &&
           (!(al_eq(rk, sym("load")) || al_eq(rk, sym("cmp0")) || al_eq(rk, sym("test")))))))) {
       return [
         (nm + "@" + al_str(pc) + ": forbidden RIP-relative access to guard flag (" + al_str(rk) + ")"),
@@ -2556,9 +2587,9 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
         } else if ((al_eq(kd, sym("call")) && (!(tgt === ist)) && (!(al_eq(al_at(it, 1n), sym("stub")))))) {
           return [(nm + "@" + al_str(pc) + ": call targets nonzero interior offset of self"), null, null, null];
         } else if (al_eq(kd, sym("call"))) {
-          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, cons([sym("call"), nm, pc], edges), ir[1], entries);
+          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, g512, dranges, cons([sym("call"), nm, pc], edges), ir[1], entries);
         } else {
-          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, edges, ir[1], entries);
+          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, g512, dranges, edges, ir[1], entries);
         }
       } else {
         const tit = xavFpFindItem(iv, 0n, niv, tgt);
@@ -2576,7 +2607,7 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
         } else {
           const ek = (al_eq(kd, sym("call")) ? sym("call") : (al_eq(kd, sym("jmp")) ? sym("tail") : sym("cjmp")));
           const en1 = ((tgt === al_at(tit, 2n)) ? entries : cons(cons(al_at(tit, 0n), tgt), entries));
-          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, cons([ek, al_at(tit, 0n), pc], edges), ir[1], en1);
+          return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, g512, dranges, cons([ek, al_at(tit, 0n), pc], edges), ir[1], en1);
         }
       }
     } else if (((!(rk === null)) && (ra >= al_wrap((vbase + 192n))) && (ra < al_wrap((vbase + textEnd))))) {
@@ -2591,10 +2622,10 @@ function xavFpCheckItemInsts(insts: readonly unknown[], o2i: ReadonlyMap<unknown
             ? entries
             : cons(cons(al_at(tit, 0n), ra), entries)
         );
-        return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, e1, ir[1], en1);
+        return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, g512, dranges, e1, ir[1], en1);
       }
     } else {
-      return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, edges, ir[1], entries);
+      return xavFpCheckItemInsts(insts, o2i, al_wrap((i + 1n)), n, it, iv, niv, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, g512, dranges, edges, ir[1], entries);
     }
   }
 }
@@ -2664,7 +2695,7 @@ function xavFpCallOkMap(iv: readonly unknown[], i: bigint, n: bigint, m: Readonl
  * direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
  */
 // local
-function xavFpStepState(st: readonly unknown[], ins: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, callOkM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
+function xavFpStepState(st: readonly unknown[], ins: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, g512: bigint, callOkM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   const gm = al_at(st, 0n);
   const rm = al_at(st, 1n);
   const sm = al_at(st, 2n);
@@ -2679,7 +2710,7 @@ function xavFpStepState(st: readonly unknown[], ins: readonly unknown[], gFma: b
     } else if (al_eq(tag, sym("load-flag"))) {
       const r = nth(1n, rop);
       const addr = nth(2n, rop);
-      const fid = ((addr === gFma) ? 1n : ((addr === gF16) ? 2n : (((gS41 > 0n) && (addr === gS41)) ? 3n : 0n)));
+      const fid = ((addr === gFma) ? 1n : ((addr === gF16) ? 2n : (((gS41 > 0n) && (addr === gS41)) ? 3n : (((g512 > 0n) && (addr === g512)) ? 4n : 0n))));
       const sm1 = (((r === 5n) || (r === 4n)) ? new Map() : sm);
       return [gm, ((fid > 0n) ? mapPut(rm, r, fid) : mapDel(rm, r)), sm1, cc];
     } else if (al_eq(tag, sym("mov-rr"))) {
@@ -2707,7 +2738,7 @@ function xavFpStepState(st: readonly unknown[], ins: readonly unknown[], gFma: b
         gm,
         rm,
         sm,
-        ((nth(1n, rop) === gFma) ? 1n : ((nth(1n, rop) === gF16) ? 2n : (((gS41 > 0n) && (nth(1n, rop) === gS41)) ? 3n : 0n)))
+        ((nth(1n, rop) === gFma) ? 1n : ((nth(1n, rop) === gF16) ? 2n : (((gS41 > 0n) && (nth(1n, rop) === gS41)) ? 3n : (((g512 > 0n) && (nth(1n, rop) === g512)) ? 4n : 0n))))
       ];
     } else if (al_eq(tag, sym("kill-r"))) {
       const r = nth(1n, rop);
@@ -2763,7 +2794,7 @@ function xavFpPropEdge(dst: bigint, st: readonly unknown[], states: readonly unk
 
 /** Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC. */
 // local
-function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigint, o2i: ReadonlyMap<unknown, unknown>, states: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, callOkM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
+function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigint, o2i: ReadonlyMap<unknown, unknown>, states: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, g512: bigint, callOkM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   if ((wl === null)) {
     return states;
   } else {
@@ -2774,7 +2805,7 @@ function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigi
     const kd = al_at(ins, 2n);
     const tgt = al_at(ins, 3n);
     const cc = al_at(ins, 4n);
-    const st1 = xavFpStepState(st, ins, gFma, gF16, gS41, callOkM);
+    const st1 = xavFpStepState(st, ins, gFma, gF16, gS41, g512, callOkM);
     const fall = (
       (al_eq(kd, sym("jmp")) ||
         al_eq(kd, sym("ret")) ||
@@ -2785,7 +2816,7 @@ function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigi
     );
     const ti = ((al_eq(kd, sym("jmp")) || al_eq(kd, sym("jcc"))) ? al_map_get_or(o2i, tgt, -1n) : -1n);
     const ccF = al_at(st, 3n);
-    const gbit = ((ccF > 0n) ? al_wrap((1n << (al_wrap((ccF - 1n)) & 63n))) : 0n);
+    const gbit = ((ccF === 4n) ? 9n : ((ccF > 0n) ? al_wrap((1n << (al_wrap((ccF - 1n)) & 63n))) : 0n));
     const stT = (
       (al_eq(kd, sym("jcc")) && (cc === 5n) && (gbit > 0n))
         ? [(al_at(st1, 0n) | gbit), al_at(st1, 1n), al_at(st1, 2n), 0n]
@@ -2798,7 +2829,7 @@ function xavFpGuardWl(wl: readonly unknown[], insts: readonly unknown[], n: bigi
     );
     const r1 = ((fall >= 0n) ? xavFpPropEdge(fall, stF, states, rem) : cons(states, rem));
     const r2 = ((ti >= 0n) ? xavFpPropEdge(ti, stT, r1[0], r1[1]) : r1);
-    return xavFpGuardWl(r2[1], insts, n, o2i, r2[0], gFma, gF16, gS41, callOkM);
+    return xavFpGuardWl(r2[1], insts, n, o2i, r2[0], gFma, gF16, gS41, g512, callOkM);
   }
 }
 
@@ -2824,7 +2855,7 @@ function xavFpSeedEntries(nm: string, pcs: readonly unknown[], o2i: ReadonlyMap<
 
 /** Scan one item's decoded instructions with computed guard states: unreachable code is UNGUARDED (`gm = 0`). */
 // local
-function xavFpCheckItemFpx(insts: readonly unknown[], states: readonly unknown[], i: bigint, n: bigint, nm: string, uFma: boolean): readonly unknown[] {
+function xavFpCheckItemFpx(insts: readonly unknown[], states: readonly unknown[], i: bigint, n: bigint, nm: string, uFma: boolean, hwStub: boolean): readonly unknown[] {
   if ((i >= n)) {
     return ["", uFma];
   } else {
@@ -2839,10 +2870,15 @@ function xavFpCheckItemFpx(insts: readonly unknown[], states: readonly unknown[]
         (nm + "@" + al_str(al_at(ins, 0n)) + ": unguarded SSE4.1 roundsd instruction (never excused by fpre)"),
         null
       ];
+    } else if ((al_eq(fpx, sym("avx512")) && (!al_truthy(hwStub)) && ((gm & 8n) === 0n))) {
+      return [
+        (nm + "@" + al_str(al_at(ins, 0n)) + ": unguarded AVX-512 EVEX instruction (never excused by fpre)"),
+        null
+      ];
     } else if (((al_eq(fpx, sym("fma")) || al_eq(fpx, sym("avx2"))) && ((gm & 1n) === 0n))) {
-      return xavFpCheckItemFpx(insts, states, al_wrap((i + 1n)), n, nm, true);
+      return xavFpCheckItemFpx(insts, states, al_wrap((i + 1n)), n, nm, true, hwStub);
     } else {
-      return xavFpCheckItemFpx(insts, states, al_wrap((i + 1n)), n, nm, uFma);
+      return xavFpCheckItemFpx(insts, states, al_wrap((i + 1n)), n, nm, uFma, hwStub);
     }
   }
 }
@@ -3485,7 +3521,7 @@ function xavFpCheckCodePtrArith(nm: string, kdItem: unknown, insts: readonly unk
 
 /** Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables. */
 // local
-function xavFpDecodeAll(iv: readonly unknown[], i: bigint, n: bigint, elf: string, vbase: bigint, textEnd: bigint, dv: bigint, rwEnd: bigint, detSt: bigint, detEn: bigint, sseSt: bigint, gFma: bigint, gF16: bigint, gS41: bigint, dranges: readonly unknown[], airM: ReadonlyMap<unknown, unknown>, ulbl: ReadonlyMap<unknown, unknown>, iset: ReadonlyMap<unknown, unknown>, instsV: readonly unknown[], o2iV: readonly unknown[], edgesV: readonly unknown[], cedgesV: readonly unknown[], entM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
+function xavFpDecodeAll(iv: readonly unknown[], i: bigint, n: bigint, elf: string, vbase: bigint, textEnd: bigint, dv: bigint, rwEnd: bigint, detSt: bigint, detEn: bigint, sseSt: bigint, gFma: bigint, gF16: bigint, gS41: bigint, g512: bigint, dranges: readonly unknown[], airM: ReadonlyMap<unknown, unknown>, ulbl: ReadonlyMap<unknown, unknown>, iset: ReadonlyMap<unknown, unknown>, instsV: readonly unknown[], o2iV: readonly unknown[], edgesV: readonly unknown[], cedgesV: readonly unknown[], entM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   if ((i >= n)) {
     return ["", instsV, o2iV, edgesV, cedgesV, entM];
   } else {
@@ -3501,7 +3537,7 @@ function xavFpDecodeAll(iv: readonly unknown[], i: bigint, n: bigint, elf: strin
     } else {
       const insV = al_at(dr, 1n);
       const o2i = al_at(dr, 2n);
-      const cr = xavFpCheckItemInsts(insV, o2i, 0n, al_len(insV), it, iv, n, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, null, null, null);
+      const cr = xavFpCheckItemInsts(insV, o2i, 0n, al_len(insV), it, iv, n, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, g512, dranges, null, null, null);
       if ((!(al_equal(al_at(cr, 0n), "")))) {
         return [al_at(cr, 0n), instsV, o2iV, edgesV, cedgesV, entM];
       } else {
@@ -3521,7 +3557,7 @@ function xavFpDecodeAll(iv: readonly unknown[], i: bigint, n: bigint, elf: strin
         } else if ((!(al_equal(t2e, "")))) {
           return [t2e, instsV, o2iV, edgesV, cedgesV, entM];
         } else {
-          return xavFpDecodeAll(iv, al_wrap((i + 1n)), n, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, sseSt, gFma, gF16, gS41, dranges, airM, ulbl, iset, vecSet(instsV, i, insV), vecSet(o2iV, i, o2i), vecSet(edgesV, i, edges), vecSet(cedgesV, i, cedges), xavFpAddEntries(al_at(cr, 3n), entM));
+          return xavFpDecodeAll(iv, al_wrap((i + 1n)), n, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, sseSt, gFma, gF16, gS41, g512, dranges, airM, ulbl, iset, vecSet(instsV, i, insV), vecSet(o2iV, i, o2i), vecSet(edgesV, i, edges), vecSet(cedgesV, i, cedges), xavFpAddEntries(al_at(cr, 3n), entM));
         }
       }
     }
@@ -3550,7 +3586,7 @@ function xavFpSEntries(scanS: readonly unknown[], iv: readonly unknown[], niv: b
 
 /** Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry). */
 // local
-function xavFpRunGuards(iv: readonly unknown[], i: bigint, n: bigint, instsV: readonly unknown[], o2iV: readonly unknown[], entM: ReadonlyMap<unknown, unknown>, gFma: bigint, gF16: bigint, gS41: bigint, callOkM: ReadonlyMap<unknown, unknown>, statesV: readonly unknown[], p0: ReadonlyMap<unknown, unknown>): readonly unknown[] {
+function xavFpRunGuards(iv: readonly unknown[], i: bigint, n: bigint, instsV: readonly unknown[], o2iV: readonly unknown[], entM: ReadonlyMap<unknown, unknown>, gFma: bigint, gF16: bigint, gS41: bigint, g512: bigint, callOkM: ReadonlyMap<unknown, unknown>, statesV: readonly unknown[], p0: ReadonlyMap<unknown, unknown>): readonly unknown[] {
   if ((i >= n)) {
     return ["", statesV, p0];
   } else {
@@ -3565,13 +3601,13 @@ function xavFpRunGuards(iv: readonly unknown[], i: bigint, n: bigint, instsV: re
     if ((!(al_equal(al_at(r1, 0n), "")))) {
       return [al_at(r1, 0n), statesV, p0];
     } else {
-      const sts1 = xavFpGuardWl(al_at(r1, 2n), insV, ni, o2i, al_at(r1, 1n), gFma, gF16, gS41, callOkM);
-      const fr = xavFpCheckItemFpx(insV, sts1, 0n, ni, nm, null);
+      const sts1 = xavFpGuardWl(al_at(r1, 2n), insV, ni, o2i, al_at(r1, 1n), gFma, gF16, gS41, g512, callOkM);
       const hwAvx2 = (al_eq(al_at(it, 1n), sym("stub")) ? xavFpHwAvx2StubP(nm) : null);
+      const fr = xavFpCheckItemFpx(insV, sts1, 0n, ni, nm, null, hwAvx2);
       if ((!(al_equal(al_at(fr, 0n), "")))) {
         return [al_at(fr, 0n), statesV, p0];
       } else {
-        return xavFpRunGuards(iv, al_wrap((i + 1n)), n, instsV, o2iV, entM, gFma, gF16, gS41, callOkM, vecSet(statesV, i, sts1), ((al_truthy(al_at(fr, 1n)) && (!al_truthy(hwAvx2))) ? mapPut(p0, nm, true) : p0));
+        return xavFpRunGuards(iv, al_wrap((i + 1n)), n, instsV, o2iV, entM, gFma, gF16, gS41, g512, callOkM, vecSet(statesV, i, sts1), ((al_truthy(al_at(fr, 1n)) && (!al_truthy(hwAvx2))) ? mapPut(p0, nm, true) : p0));
       }
     }
   }
@@ -3807,7 +3843,8 @@ function xavFpreVerifyImageBody(elf: string, form0: unknown, comp: string, td: s
         return gerr;
       } else {
         const s41O = ((al_at(do_, 1n)).get("rt_has_sse41") ?? null);
-        return xavFpreVerifyImageTail(elf, form0, iv, niv, vbase, textEnd, dataOff, dv, dataFilesz, rwEnd, detIt, gFma, gF16, (pairp(s41O) ? head(s41O) : 0n), sseSt, al_at(do_, 2n), drefsCl, rootsCl, nth(4n, g), nth(5n, g), xavFpPutList(nth(6n, g), new Map()));
+        const a512O = ((al_at(do_, 1n)).get("rt_has_avx512vl_dq") ?? null);
+        return xavFpreVerifyImageTail(elf, form0, iv, niv, vbase, textEnd, dataOff, dv, dataFilesz, rwEnd, detIt, gFma, gF16, (pairp(s41O) ? head(s41O) : 0n), (pairp(a512O) ? head(a512O) : 0n), sseSt, al_at(do_, 2n), drefsCl, rootsCl, nth(4n, g), nth(5n, g), xavFpPutList(nth(6n, g), new Map()));
       }
     }
   }
@@ -3815,8 +3852,8 @@ function xavFpreVerifyImageBody(elf: string, form0: unknown, comp: string, td: s
 
 /** Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d). */
 // local
-function xavFpreVerifyImageTail(elf: string, form0: unknown, iv: readonly unknown[], niv: bigint, vbase: bigint, textEnd: bigint, dataOff: bigint, dv: bigint, dataFilesz: bigint, rwEnd: bigint, detIt: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, sseSt: bigint, dranges: readonly unknown[], drefsCl: unknown, rootsCl: unknown, coreR: readonly unknown[], errR: readonly unknown[], fpreM: ReadonlyMap<unknown, unknown>): string {
-  const sr = xavFpScanSLoop(elf, dataOff, dv, 0n, (dataFilesz & -8n), iv, niv, vbase, textEnd, gFma, gF16, gS41, null);
+function xavFpreVerifyImageTail(elf: string, form0: unknown, iv: readonly unknown[], niv: bigint, vbase: bigint, textEnd: bigint, dataOff: bigint, dv: bigint, dataFilesz: bigint, rwEnd: bigint, detIt: readonly unknown[], gFma: bigint, gF16: bigint, gS41: bigint, g512: bigint, sseSt: bigint, dranges: readonly unknown[], drefsCl: unknown, rootsCl: unknown, coreR: readonly unknown[], errR: readonly unknown[], fpreM: ReadonlyMap<unknown, unknown>): string {
+  const sr = xavFpScanSLoop(elf, dataOff, dv, 0n, (dataFilesz & -8n), iv, niv, vbase, textEnd, gFma, gF16, gS41, g512, null);
   if ((!(al_equal(al_at(sr, 0n), "")))) {
     return al_at(sr, 0n);
   } else {
@@ -3834,7 +3871,7 @@ function xavFpreVerifyImageTail(elf: string, form0: unknown, iv: readonly unknow
         const airM = ((pairp(airL) && pairp(tail(airL))) ? xavFpIndexAirFns(tail(tail(airL)), new Map()) : new Map());
         const ulbl = xavFpUserLblMap(iv, 0n, niv, new Map());
         const iset = xavFpItemNameSet(iv, 0n, niv, new Map());
-        const da = xavFpDecodeAll(iv, 0n, niv, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, sseSt, gFma, gF16, gS41, dranges, airM, ulbl, iset, new Array(al_idx(niv)).fill([]), new Array(al_idx(niv)).fill(new Map()), new Array(al_idx(niv)).fill(null), new Array(al_idx(niv)).fill(null), al_at(se, 1n));
+        const da = xavFpDecodeAll(iv, 0n, niv, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, sseSt, gFma, gF16, gS41, g512, dranges, airM, ulbl, iset, new Array(al_idx(niv)).fill([]), new Array(al_idx(niv)).fill(new Map()), new Array(al_idx(niv)).fill(null), new Array(al_idx(niv)).fill(null), al_at(se, 1n));
         if ((!(al_equal(al_at(da, 0n), "")))) {
           return al_at(da, 0n);
         } else {
@@ -3848,7 +3885,7 @@ function xavFpreVerifyImageTail(elf: string, form0: unknown, iv: readonly unknow
             return re;
           } else {
             const callOkM = xavFpCallOkMap(iv, 0n, niv, new Map());
-            const gr = xavFpRunGuards(iv, 0n, niv, al_at(da, 1n), al_at(da, 2n), al_at(da, 5n), gFma, gF16, gS41, callOkM, new Array(al_idx(niv)).fill([]), new Map());
+            const gr = xavFpRunGuards(iv, 0n, niv, al_at(da, 1n), al_at(da, 2n), al_at(da, 5n), gFma, gF16, gS41, g512, callOkM, new Array(al_idx(niv)).fill([]), new Map());
             if ((!(al_equal(al_at(gr, 0n), "")))) {
               return al_at(gr, 0n);
             } else {
@@ -3921,6 +3958,7 @@ function xavFpUEval(nm: string, kd: unknown, raw: string): [string, boolean] {
   const gFma = 4198464n;
   const gF16 = 4198472n;
   const gS41 = 4198480n;
+  const g512 = 4198488n;
   const detSt = 4194560n;
   const detEn = 4195087n;
   const sseSt = 4195100n;
@@ -3936,7 +3974,8 @@ function xavFpUEval(nm: string, kd: unknown, raw: string): [string, boolean] {
   const dranges = [
     cons(gFma, al_wrap((gFma + 8n))),
     cons(gF16, al_wrap((gF16 + 8n))),
-    cons(gS41, al_wrap((gS41 + 8n)))
+    cons(gS41, al_wrap((gS41 + 8n))),
+    cons(g512, al_wrap((g512 + 8n)))
   ];
   const dr = xavFpDecodeItemLoop(elf, 1024n, al_wrap((1024n + al_len(raw))), vbase, 0n, new Map(), null);
   if ((!(al_equal(al_at(dr, 0n), "")))) {
@@ -3944,7 +3983,7 @@ function xavFpUEval(nm: string, kd: unknown, raw: string): [string, boolean] {
   } else {
     const insV = al_at(dr, 1n);
     const o2i = al_at(dr, 2n);
-    const cr = xavFpCheckItemInsts(insV, o2i, 0n, al_len(insV), it, iv, 3n, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, dranges, null, null, null);
+    const cr = xavFpCheckItemInsts(insV, o2i, 0n, al_len(insV), it, iv, 3n, detSt, detEn, sseSt, vbase, textEnd, dv, rwEnd, gFma, gF16, gS41, g512, dranges, null, null, null);
     if ((!(al_equal(al_at(cr, 0n), "")))) {
       return cons(al_at(cr, 0n), null);
     } else {
@@ -3953,7 +3992,7 @@ function xavFpUEval(nm: string, kd: unknown, raw: string): [string, boolean] {
         return cons(cpe, null);
       } else {
         const callOkM = xavFpCallOkMap(iv, 0n, 3n, new Map());
-        const gr = xavFpRunGuards([it], 0n, 1n, [insV], [o2i], new Map(), gFma, gF16, gS41, callOkM, [[]], new Map());
+        const gr = xavFpRunGuards([it], 0n, 1n, [insV], [o2i], new Map(), gFma, gF16, gS41, g512, callOkM, [[]], new Map());
         if ((!(al_equal(al_at(gr, 0n), "")))) {
           return cons(al_at(gr, 0n), null);
         } else {
@@ -4015,10 +4054,13 @@ export function xavFpreDecoderUnitTests(): string {
   const gFma = 4198464n;
   const gF16 = 4198472n;
   const gS41 = 4198480n;
+  const g512 = 4198488n;
   const detSt = 4194560n;
   const tgt = 4196352n;
   const fmaRet = xavFpUBytes([196n, 226n, 241n, 184n, 194n, 195n], null);
   const s41Ret = xavFpUBytes([102n, 15n, 58n, 11n, 192n, 9n, 195n], null);
+  const vpmullqRet = xavFpUBytes([98n, 242n, 245n, 40n, 64n, 194n, 195n], null);
+  const vprolqRet = xavFpUBytes([98n, 241n, 253n, 40n, 114n, 201n, 7n, 195n], null);
   const tailR11 = (xavFpUBytes([77n, 133n, 219n, 117n, 1n, 195n], null) + fmaRet);
   const tailRbx = (xavFpUBytes([72n, 133n, 219n, 117n, 1n, 195n], null) + fmaRet);
   const cPtra = (xavFpUBytes([72n, 141n, 5n], null) + xavFpURel32(al_wrap((st + 7n)), tgt) + xavFpUBytes([72n, 131n, 192n, 40n, 255n, 224n], null));
@@ -4034,6 +4076,8 @@ export function xavFpreDecoderUnitTests(): string {
   const cHb2 = (xavFpUBytes([72n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), gFma) + xavFpUBytes([128n, 199n, 1n], null) + tailRbx);
   const cS41Ok = (xavFpUBytes([76n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), gS41) + xavFpUBytes([77n, 133n, 219n, 117n, 1n, 195n], null) + s41Ret);
   const cS41Bad = (xavFpUBytes([76n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), gF16) + xavFpUBytes([77n, 133n, 219n, 117n, 1n, 195n], null) + s41Ret);
+  const c512Ok = (xavFpUBytes([76n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), g512) + xavFpUBytes([77n, 133n, 219n, 117n, 1n, 195n, 98n, 242n, 245n, 40n, 64n, 194n], null) + vprolqRet);
+  const c512Bad = (xavFpUBytes([76n, 139n, 29n], null) + xavFpURel32(al_wrap((st + 7n)), gFma) + xavFpUBytes([77n, 133n, 219n, 117n, 1n, 195n], null) + vpmullqRet);
   const cases = [
     ["ptrarith", "xa_init_program", sym("stub"), cPtra, "code-pointer arithmetic"],
     ["detarith", "xa_init_program", sym("stub"), cDeta, "code-pointer arithmetic"],
@@ -4049,6 +4093,17 @@ export function xavFpreDecoderUnitTests(): string {
     ["sse41-roundsd-unguarded", "xfn_u", sym("user"), s41Ret, "unguarded SSE4.1 roundsd instruction"],
     ["sse41-roundsd-wrong-flag", "xfn_u", sym("user"), cS41Bad, "unguarded SSE4.1 roundsd instruction"],
     ["sse41-roundsd-guarded", "xfn_u", sym("user"), cS41Ok, "GUARDED"],
+    [
+      "avx512-stub",
+      "xa_init_program",
+      sym("stub"),
+      vpmullqRet,
+      "contains forbidden FMA/F16C instruction"
+    ],
+    ["avx512-vpmullq-unguarded", "xfn_u", sym("user"), vpmullqRet, "unguarded AVX-512 EVEX instruction"],
+    ["avx512-vprolq-unguarded", "xfn_u", sym("user"), vprolqRet, "unguarded AVX-512 EVEX instruction"],
+    ["avx512-vpmullq-wrong-flag", "xfn_u", sym("user"), c512Bad, "unguarded AVX-512 EVEX instruction"],
+    ["avx512-vpmullq-vprolq-guarded", "xfn_u", sym("user"), c512Ok, "GUARDED"],
     [
       "avx2-vpaddq-unguarded",
       "xfn_u",

@@ -2422,17 +2422,26 @@ pub fn xa_be_x64_emit_fn_body_sv_td(air_l_fn: Val, ra_res: Val, loc_map: Val, vm
                 dbg_m.is_none() &&
                 (!(al_truthy(&(xa_be_x64_fn_has_handler_p(blks, 0, xa_air_v_nblks(blks))))))
             );
-            xa_be_x64_pp_r2_pass_ex4(
-                ir_clean0,
-                if (!al_truthy(&(mv_ret_p))) {
-                    if (xa_list_len(xa_air_fn_rets(air_l_fn)) <= 1) {
-                        xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv")
-                    } else {
-                        None
-                    }
+            let rets = xa_air_fn_rets(air_l_fn);
+            let sr0 = if (!al_truthy(&(mv_ret_p))) {
+                if (xa_list_len(rets) <= 1) {
+                    xa_air_v_has_attr_p(xa_air_fn_attrs(air_l_fn), "sv-nomv")
                 } else {
                     None
-                },
+                }
+            } else {
+                None
+            };
+            let sr = if (al_truthy(&(sr0)) &&
+                    (rets.is_none() ||
+                        ((!(head(rets).to_string() == "i128")) && (!(head(rets).to_string() == "u128"))))) {
+                sym("sr1")
+            } else {
+                sr0
+            };
+            xa_be_x64_pp_r2_pass_ex4(
+                ir_clean0,
+                sr,
                 (if (!al_truthy(&(has_sw))) { no_eh_dbg } else { None }),
                 no_eh_dbg
             )

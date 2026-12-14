@@ -1008,20 +1008,27 @@ fun xaAirM4bTrampMaskFromKept(cliMainP: Any?, rtKept: Any?, uRefs: Any?, bcloRef
             m8
         }
     }
-    if ((xaSbHasP("rt_soft_f64_floor", rtKept)) != null ||
-        (xaSbHasP("rt_soft_f64_ceil", rtKept)) != null ||
-        (xaSbHasP("rt_soft_f64_trunc", rtKept)) != null ||
-        (xaSbHasP("rt_soft_f64_round", rtKept)) != null ||
-        (xaSbHasP("rt_b_f64_floor", rtKept)) != null ||
-        (xaSbHasP("rt_b_f64_ceil", rtKept)) != null ||
-        (xaSbHasP("rt_b_f64_trunc", rtKept)) != null ||
-        (xaAirRtInListP("rt_soft_f64_floor", uRefs)) != null ||
-        (xaAirRtInListP("rt_soft_f64_ceil", uRefs)) != null ||
-        (xaAirRtInListP("rt_soft_f64_trunc", uRefs)) != null ||
-        (xaAirRtInListP("rt_has_sse41", uRefs)) != null) {
-        return m9 or 4096L
+    val m10 = run {
+        if ((xaSbHasP("rt_soft_f64_floor", rtKept)) != null ||
+            (xaSbHasP("rt_soft_f64_ceil", rtKept)) != null ||
+            (xaSbHasP("rt_soft_f64_trunc", rtKept)) != null ||
+            (xaSbHasP("rt_soft_f64_round", rtKept)) != null ||
+            (xaSbHasP("rt_b_f64_floor", rtKept)) != null ||
+            (xaSbHasP("rt_b_f64_ceil", rtKept)) != null ||
+            (xaSbHasP("rt_b_f64_trunc", rtKept)) != null ||
+            (xaAirRtInListP("rt_soft_f64_floor", uRefs)) != null ||
+            (xaAirRtInListP("rt_soft_f64_ceil", uRefs)) != null ||
+            (xaAirRtInListP("rt_soft_f64_trunc", uRefs)) != null ||
+            (xaAirRtInListP("rt_has_sse41", uRefs)) != null) {
+            m9 or 4096L
+        } else {
+            m9
+        }
+    }
+    if ((xaAirRtInListP("rt_has_avx512vl_dq", uRefs)) != null) {
+        return m10 or 8192L
     } else {
-        return m9
+        return m10
     }
 }
 
@@ -3099,7 +3106,7 @@ fun xaAirM4bParFusedChunk(task: Any?): Any? {
         val bclos = if (jit0 != null) null else reverse(b3.second)
         val jitF = (jit0 != null || xaAirM4bAnyFullRuntimeRefP(bclos) != null)
         val cpos0 = csst.first
-        val cpad = xaAlign32Pad(cpos0)
+        val cpad = if (xaCmodO2P(mf) != null) xaAlign32Pad(cpos0) else 0L
         val cpos = cpos0 + cpad
         val cacc = xaPushNops(cpad, nth(2L, csst))
         val packed = xaParPackCacc(cacc, 0L, null, null)

@@ -477,6 +477,7 @@ xa_be_x64_rt_nogc_p(RtName) ->
                                 (RtName =:= "rt_sha1_blocks_shani"));
                             118 -> ((RtName =:= "rt_val_to_i64") orelse (RtName =:= "rt_val_to_raw_i64"));
                             120 -> ((RtName =:= "rt_x64_detect_avx2_fma") orelse
+                                (RtName =:= "rt_x64_detect_avx512vl_dq") orelse
                                 (RtName =:= "rt_x64_detect_sse41") orelse
                                 (RtName =:= "rt_x64_detect_sha_ni"));
                             _ -> nil
@@ -1033,6 +1034,7 @@ xa_be_x64_rt_fixed_arity_2(RtName) ->
             end
         end;
         120 -> case ((RtName =:= "rt_x64_detect_avx2_fma") orelse
+            (RtName =:= "rt_x64_detect_avx512vl_dq") orelse
             (RtName =:= "rt_x64_detect_sse41") orelse
             (RtName =:= "rt_x64_detect_sha_ni")) of
             true -> 0;
@@ -4607,7 +4609,10 @@ xa_be_x64_fpx_feature(Label) ->
             true -> "f16c";
             false -> case (Label =:= "rt_has_sse41") of
                 true -> "sse41";
-                false -> nil
+                false -> case (Label =:= "rt_has_avx512vl_dq") of
+                    true -> "avx512vl-dq";
+                    false -> nil
+                end
             end
         end
     end.

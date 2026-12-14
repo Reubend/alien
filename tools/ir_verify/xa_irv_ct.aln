@@ -1382,7 +1382,7 @@
                      (and (fx= al 5) (xav-reg-ok-p r2) (xav-reg-ok-p r3)
                           (fixnump (nth 4 ins)) (or (fx= (nth 4 ins) 0) (fx= (nth 4 ins) 1))))
                     ((or (fx= op 112) (fx= op 155) (fx= op 157) (fx= op 221) (fx= op 223) (fx= op 239)
-                         (fx= op 253) (fx= op 254) (fx= op 255) (fx= op 262))
+                         (fx= op 253) (fx= op 254) (fx= op 255) (fx= op 262) (fx= op 265))
                      (and (fx= al 4) (xav-reg-ok-p r2) (fixnump r3) (fx>= r3 0) (fx<= r3 255)))
                     ((or (fx= op 110) (fx= op 125))
                      (and (or (fx= al 4) (and (fx= al 5) (equal (nth 4 ins) 0))) (xav-reg-ok-p r2) (xav-reg-ok-p r3)))
@@ -1401,7 +1401,7 @@
   (and (not (xcb-simd-vex128-p op ins))
        (or (xcb-simd-three-p op)
            (xav-list-any-p (lambda ((x i64)) -> bool (fx= x op))
-                           (list 133 164 165 166 167 173 214 253 254 255 256)))))
+                           (list 133 164 165 166 167 173 214 253 254 255 256 265)))))
 
 ;; Read source abstract values of one validated x86-64 SIMD register op (reading full ymm for 256-bit VEX sources).
 (def xcb-simd-read (st (op i64) (ins list)) -> list
@@ -1419,7 +1419,7 @@
       ((fx= op 94) (list (xcb-reg st (fx+ 16 x2)) (xcb-reg st d)))
       ((or (fx= op 152) (fx= op 133) (fx= op 165) (fx= op 166) (fx= op 167) (fx= op 173) (fx= op 225) (fx= op 226) (fx= op 256))
        (list (xcb-reg st (fx+ 16 x2))))
-      ((or (fx= op 164) (fx= op 214) (fx= op 253) (fx= op 254) (fx= op 255)) (list (xcb-ymm st x2)))
+      ((or (fx= op 164) (fx= op 214) (fx= op 253) (fx= op 254) (fx= op 255) (fx= op 265)) (list (xcb-ymm st x2)))
       ((fx= op 220) (list (xcb-reg st d)))
       ((fx= op 257) (list (xcb-ymm st x2) (xcb-reg st (fx+ 16 (nth 3 ins)))))
       ((xcb-fma-p op)
@@ -1480,13 +1480,13 @@
 
 ;; Three-operand AVX forms (dst, src1, src2).
 (def xcb-simd-three-p ((op i64)) -> bool
-  (xav-list-any-p (lambda ((x i64)) -> bool (fx= x op)) (list 108 109 110 113 123 124 125 129 130 131 161 162 172 174 175 176 212 213 249 250 251 252 257)))
+  (xav-list-any-p (lambda ((x i64)) -> bool (fx= x op)) (list 108 109 110 113 123 124 125 129 130 131 161 162 172 174 175 176 212 213 249 250 251 252 257 264)))
 
 ;; Modeled SIMD register opcodes.
 (def xcb-simd-op-p ((op i64)) -> bool
   (or (xcb-simd-float-p op) (xcb-simd-three-p op)
       (xav-list-any-p (lambda ((x i64)) -> bool (fx= x op))
-                      (list 79 80 82 83 84 85 94 101 102 112 132 133 152 153 154 155 156 157 158 159 160 164 165 166 168 173 179 181 192 193 195 199 204 205 206 217 218 219 220 221 222 224 239 240 241 242 253 254 255 256 258 259 260))))
+                      (list 79 80 82 83 84 85 94 101 102 112 132 133 152 153 154 155 156 157 158 159 160 164 165 166 168 173 179 181 192 193 195 199 204 205 206 217 218 219 220 221 222 224 239 240 241 242 253 254 255 256 258 259 260 265))))
 
 ;;; ---------------------------------------------------------------------------
 ;;; Calls, control transfers and the per-instruction dispatcher

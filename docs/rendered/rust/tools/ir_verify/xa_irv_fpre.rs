@@ -467,6 +467,7 @@ fn xav_fp_check_grounded_dobjs(dobjs: Vec<Val>, m: HashMap<Val, Val>, dv: i64, f
     let f16 = m.get("rt_has_f16c");
     let sha = m.get("rt_has_sha_ni");
     let s41 = m.get("rt_has_sse41");
+    let a512 = m.get("rt_has_avx512vl_dq");
     let rs = m.get("rt_static_roots_start");
     let re = m.get("rt_static_roots_end");
     if (!al_truthy(&(head(pr)))) {
@@ -488,11 +489,22 @@ fn xav_fp_check_grounded_dobjs(dobjs: Vec<Val>, m: HashMap<Val, Val>, dv: i64, f
             (head(s41) == g_f16) ||
             (head(s41) == g_sha))) {
         "data-objs invalid rt_has_sse41 guard flag entry"
+    } else if ((!a512.is_none()) &&
+        ((!(tail(a512) == 8)) ||
+            (!((head(a512) & 7) == 0)) ||
+            (head(a512) < dv) ||
+            (al_wrap((head(a512) + 8)) > fb_end) ||
+            (head(a512) == g_fma) ||
+            (head(a512) == g_f16) ||
+            (head(a512) == g_sha) ||
+            ((!s41.is_none()) && (head(a512) == head(s41))))) {
+        "data-objs invalid rt_has_avx512vl_dq guard flag entry"
     } else if (pairp(rs) &&
         pairp(re) &&
         (((g_fma >= head(rs)) && (g_fma < head(re))) ||
             ((g_f16 >= head(rs)) && (g_f16 < head(re))) ||
-            ((!s41.is_none()) && (head(s41) >= head(rs)) && (head(s41) < head(re))))) {
+            ((!s41.is_none()) && (head(s41) >= head(rs)) && (head(s41) < head(re))) ||
+            ((!a512.is_none()) && (head(a512) >= head(rs)) && (head(a512) < head(re))))) {
         "guard flag lies inside GC static root range"
     } else {
         xav_fp_check_mid_and_suffix(tail(pr), xav_list_len(tail(pr)), xav_list_len(want_suf), al_wrap((dv + rtdsz)), rt_bss_base, want_suf)
@@ -513,14 +525,15 @@ fn xav_fp_in_data_objs_p(ranges: Vec<Val>, va: i64) -> bool {
 
 /// Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`.
 // local
-fn xav_fp_scan_s_loop(elf: String, doff: i64, dv: i64, j: i64, end: i64, iv: Vec<Val>, niv: i64, vbase: i64, text_end: i64, g_fma: i64, g_f16: i64, g_s41: i64, acc: Vec<Val>) -> Vec<Val> {
+fn xav_fp_scan_s_loop(elf: String, doff: i64, dv: i64, j: i64, end: i64, iv: Vec<Val>, niv: i64, vbase: i64, text_end: i64, g_fma: i64, g_f16: i64, g_s41: i64, g_512: i64, acc: Vec<Val>) -> Vec<Val> {
     if (j >= end) {
         vec!["", reverse(acc)]
     } else {
         let w = xav_fp_u64(elf, al_wrap((doff + j)));
         if (al_truthy(&(xav_fp_in_flag_p(w, g_fma))) ||
             al_truthy(&(xav_fp_in_flag_p(w, g_f16))) ||
-            ((g_s41 > 0) && al_truthy(&(xav_fp_in_flag_p(w, g_s41))))) {
+            ((g_s41 > 0) && al_truthy(&(xav_fp_in_flag_p(w, g_s41)))) ||
+            ((g_512 > 0) && al_truthy(&(xav_fp_in_flag_p(w, g_512))))) {
             vec![concat("data word at ", (al_wrap((dv + j))).to_string(), " names a guard flag address"), None]
         } else if ((w >= vbase) && (w < al_wrap((vbase + 192)))) {
             vec![
@@ -535,10 +548,10 @@ fn xav_fp_scan_s_loop(elf: String, doff: i64, dv: i64, j: i64, end: i64, iv: Vec
                     None
                 ]
             } else {
-                xav_fp_scan_s_loop(elf, doff, dv, al_wrap((j + 8)), end, iv, niv, vbase, text_end, g_fma, g_f16, g_s41, cons(vec![al_wrap((dv + j)), al_at(it, 0), w], acc))
+                xav_fp_scan_s_loop(elf, doff, dv, al_wrap((j + 8)), end, iv, niv, vbase, text_end, g_fma, g_f16, g_s41, g_512, cons(vec![al_wrap((dv + j)), al_at(it, 0), w], acc))
             }
         } else {
-            xav_fp_scan_s_loop(elf, doff, dv, al_wrap((j + 8)), end, iv, niv, vbase, text_end, g_fma, g_f16, g_s41, acc)
+            xav_fp_scan_s_loop(elf, doff, dv, al_wrap((j + 8)), end, iv, niv, vbase, text_end, g_fma, g_f16, g_s41, g_512, acc)
         }
     }
 }
@@ -570,7 +583,7 @@ fn xav_fp_user_insts_safe_p(insts: Vec<Val>) -> bool {
             None
         } else {
             let op = head(ins);
-            if (((op >= 46) && (op <= 49)) || (op == 191)) {
+            if (((op >= 46) && (op <= 49)) || ((op == 191) && (!tail(ins).is_none()))) {
                 None
             } else {
                 xav_fp_user_insts_safe_p(tail(insts))
@@ -1045,7 +1058,7 @@ fn xav_fp_dec_evex(s: String, p0: i64, p: i64, end: i64, pc: i64) -> Vec<Val> {
                 (if (map_sel == 1) { xav_fp_vex_m1_imm8_p(op) } else { None })
             };
             let p_end = (if ((p_imm >= 0) && al_truthy(&(has_imm))) { al_wrap((p_imm + 1)) } else { p_imm });
-            let fpx = (if ((map_sel == 2) && al_truthy(&(xav_fp_fma3_op_p(op)))) { sym("fma") } else { (if (((map_sel == 2) && (op == 19)) || ((map_sel == 3) && (op == 29))) { sym("f16c") } else { None }) });
+            let fpx = sym("avx512");
             let wr_p = ((map_sel == 1) && ((op == 17) || ((op == 127) || ((op == 41) || (op == 214)))));
             let rip_p = al_at(mr, 4);
             let rip_a = if al_truthy(&(rip_p)) {
@@ -1987,186 +2000,189 @@ fn xav_fp_known_stub_p(nm: String) -> bool {
                 (
                     (nm == "m4b_detect_sse41") ||
                     (
-                        (nm == "m4b_cstr_eq") ||
+                        (nm == "m4b_detect_avx512vl_dq") ||
                         (
-                            (nm == "m4b_cstr_len") ||
+                            (nm == "m4b_cstr_eq") ||
                             (
-                                (nm == "m4b_write_u64") ||
+                                (nm == "m4b_cstr_len") ||
                                 (
-                                    (nm == "m4b_print_gc_stats") ||
+                                    (nm == "m4b_write_u64") ||
                                     (
-                                        (nm == "m4b_parse_cli_dashdash") ||
+                                        (nm == "m4b_print_gc_stats") ||
                                         (
-                                            (nm == "m4b_run_cli_call") ||
+                                            (nm == "m4b_parse_cli_dashdash") ||
                                             (
-                                                (nm == "rt_gc_entry") ||
+                                                (nm == "m4b_run_cli_call") ||
                                                 (
-                                                    (nm == "rt_call_clo") ||
+                                                    (nm == "rt_gc_entry") ||
                                                     (
-                                                        (nm == "rt_tail_guard") ||
+                                                        (nm == "rt_call_clo") ||
                                                         (
-                                                            (nm == "rt_tail_guard_ret") ||
+                                                            (nm == "rt_tail_guard") ||
                                                             (
-                                                                (nm == "rt_tail_guard_chk") ||
+                                                                (nm == "rt_tail_guard_ret") ||
                                                                 (
-                                                                    (nm == "rt_x64_wr_slow") ||
+                                                                    (nm == "rt_tail_guard_chk") ||
                                                                     (
-                                                                        (nm == "rt_call_clo_vec") ||
+                                                                        (nm == "rt_x64_wr_slow") ||
                                                                         (
-                                                                            (nm == "rt_catch_barrier") ||
+                                                                            (nm == "rt_call_clo_vec") ||
                                                                             (
-                                                                                (nm == "rt_bad_ret") ||
+                                                                                (nm == "rt_catch_barrier") ||
                                                                                 (
-                                                                                    (nm == "rt_unwind_return") ||
+                                                                                    (nm == "rt_bad_ret") ||
                                                                                     (
-                                                                                        (nm == "rt_b_xa_try") ||
+                                                                                        (nm == "rt_unwind_return") ||
                                                                                         (
-                                                                                            (nm == "rt_try_catch") ||
+                                                                                            (nm == "rt_b_xa_try") ||
                                                                                             (
-                                                                                                (nm == "rt_m4b_ur_arena_r15") ||
+                                                                                                (nm == "rt_try_catch") ||
                                                                                                 (
-                                                                                                    (nm == "rt_clone_thread") ||
+                                                                                                    (nm == "rt_m4b_ur_arena_r15") ||
                                                                                                     (
-                                                                                                        (nm == "rt_sb_longjmp") ||
+                                                                                                        (nm == "rt_clone_thread") ||
                                                                                                         (
-                                                                                                            (nm == "rt_jit_invoke_tramp") ||
+                                                                                                            (nm == "rt_sb_longjmp") ||
                                                                                                             (
-                                                                                                                (nm == "rt_sb_catch") ||
+                                                                                                                (nm == "rt_jit_invoke_tramp") ||
                                                                                                                 (
-                                                                                                                    (nm == "rt_crc32c_hw") ||
+                                                                                                                    (nm == "rt_sb_catch") ||
                                                                                                                     (
-                                                                                                                        (nm == "rt_sandbox_worker_main") ||
+                                                                                                                        (nm == "rt_crc32c_hw") ||
                                                                                                                         (
-                                                                                                                            (nm == "rt_w2s_jit_cli_exec") ||
+                                                                                                                            (nm == "rt_sandbox_worker_main") ||
                                                                                                                             (
-                                                                                                                                (nm == "rt_w2s_jit_cli_cleanup") ||
+                                                                                                                                (nm == "rt_w2s_jit_cli_exec") ||
                                                                                                                                 (
-                                                                                                                                    (nm == "rt_b_xa_jit_call") ||
+                                                                                                                                    (nm == "rt_w2s_jit_cli_cleanup") ||
                                                                                                                                     (
-                                                                                                                                        (nm == "xa_init_program") ||
+                                                                                                                                        (nm == "rt_b_xa_jit_call") ||
                                                                                                                                         (
-                                                                                                                                            (nm == "rt_w2s_unwind_try_jit") ||
+                                                                                                                                            (nm == "xa_init_program") ||
                                                                                                                                             (
-                                                                                                                                                (nm == "rt_thr_pthread_start") ||
+                                                                                                                                                (nm == "rt_w2s_unwind_try_jit") ||
                                                                                                                                                 (
-                                                                                                                                                    (nm == "rt_sha256_blocks_shani") ||
+                                                                                                                                                    (nm == "rt_thr_pthread_start") ||
                                                                                                                                                     (
-                                                                                                                                                        (nm == "rt_sha1_blocks_shani") ||
+                                                                                                                                                        (nm == "rt_sha256_blocks_shani") ||
                                                                                                                                                         (
-                                                                                                                                                            (nm == "rt_aead_hw_probe") ||
+                                                                                                                                                            (nm == "rt_sha1_blocks_shani") ||
                                                                                                                                                             (
-                                                                                                                                                                (nm == "rt_aead_aes128_ecb_hw") ||
+                                                                                                                                                                (nm == "rt_aead_hw_probe") ||
                                                                                                                                                                 (
-                                                                                                                                                                    (nm == "rt_aead_aes_ecb_hw") ||
+                                                                                                                                                                    (nm == "rt_aead_aes128_ecb_hw") ||
                                                                                                                                                                     (
-                                                                                                                                                                        (nm == "rt_aead_aes128_cbcmac_hw") ||
+                                                                                                                                                                        (nm == "rt_aead_aes_ecb_hw") ||
                                                                                                                                                                         (
-                                                                                                                                                                            (nm == "rt_aead_aes128_ctr_hw") ||
+                                                                                                                                                                            (nm == "rt_aead_aes128_cbcmac_hw") ||
                                                                                                                                                                             (
-                                                                                                                                                                                (nm == "rt_aead_aes128_gcm_hw") ||
+                                                                                                                                                                                (nm == "rt_aead_aes128_ctr_hw") ||
                                                                                                                                                                                 (
-                                                                                                                                                                                    (nm == "rt_aead_aes256_gcm_hw") ||
+                                                                                                                                                                                    (nm == "rt_aead_aes128_gcm_hw") ||
                                                                                                                                                                                     (
-                                                                                                                                                                                        (nm == "rt_adler32_hw") ||
+                                                                                                                                                                                        (nm == "rt_aead_aes256_gcm_hw") ||
                                                                                                                                                                                         (
-                                                                                                                                                                                            (nm == "rt_aead_aes256_gcm_siv_hw") ||
+                                                                                                                                                                                            (nm == "rt_adler32_hw") ||
                                                                                                                                                                                             (
-                                                                                                                                                                                                (nm == "rt_argon2_fill_block_avx512") ||
+                                                                                                                                                                                                (nm == "rt_aead_aes256_gcm_siv_hw") ||
                                                                                                                                                                                                 (
-                                                                                                                                                                                                    (nm == "rt_argon2_fill_block_avx2") ||
+                                                                                                                                                                                                    (nm == "rt_argon2_fill_block_avx512") ||
                                                                                                                                                                                                     (
-                                                                                                                                                                                                        (nm == "rt_cg3_probe") ||
+                                                                                                                                                                                                        (nm == "rt_argon2_fill_block_avx2") ||
                                                                                                                                                                                                         (
-                                                                                                                                                                                                            (nm == "rt_crc32_ieee_hw") ||
+                                                                                                                                                                                                            (nm == "rt_cg3_probe") ||
                                                                                                                                                                                                             (
-                                                                                                                                                                                                                (nm == "rt_media_hw_probe") ||
+                                                                                                                                                                                                                (nm == "rt_crc32_ieee_hw") ||
                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                    (nm == "rt_aead_chacha20_avx2") ||
+                                                                                                                                                                                                                    (nm == "rt_media_hw_probe") ||
                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                        (nm == "rt_aead_chacha20_avx512") ||
+                                                                                                                                                                                                                        (nm == "rt_aead_chacha20_avx2") ||
                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                            (nm == "rt_aead_poly1305_x64") ||
+                                                                                                                                                                                                                            (nm == "rt_aead_chacha20_avx512") ||
                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                (nm == "rt_sha512_hw_probe") ||
+                                                                                                                                                                                                                                (nm == "rt_aead_poly1305_x64") ||
                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                    (nm == "rt_sha512_blocks_hw") ||
+                                                                                                                                                                                                                                    (nm == "rt_sha512_hw_probe") ||
                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                        (nm == "rt_sha512_blocks_avx512") ||
+                                                                                                                                                                                                                                        (nm == "rt_sha512_blocks_hw") ||
                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                            (nm == "rt_pqc_hw_probe") ||
+                                                                                                                                                                                                                                            (nm == "rt_sha512_blocks_avx512") ||
                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                (nm == "rt_keccak1x_hw") ||
+                                                                                                                                                                                                                                                (nm == "rt_pqc_hw_probe") ||
                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                    (nm == "rt_keccak1x_avx512") ||
+                                                                                                                                                                                                                                                    (nm == "rt_keccak1x_hw") ||
                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                        (nm == "rt_keccak1x_absorb_avx512") ||
+                                                                                                                                                                                                                                                        (nm == "rt_keccak1x_avx512") ||
                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                            (nm == "rt_keccak4x_hw") ||
+                                                                                                                                                                                                                                                            (nm == "rt_keccak1x_absorb_avx512") ||
                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                (nm == "rt_ntt_avx2") ||
+                                                                                                                                                                                                                                                                (nm == "rt_keccak4x_hw") ||
                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                    (nm == "rt_pqmul_avx2") ||
+                                                                                                                                                                                                                                                                    (nm == "rt_ntt_avx2") ||
                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                        (nm == "rt_ecc_hw_probe") ||
+                                                                                                                                                                                                                                                                        (nm == "rt_pqmul_avx2") ||
                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                            (nm == "rt_fe25519_mul_hw") ||
+                                                                                                                                                                                                                                                                            (nm == "rt_ecc_hw_probe") ||
                                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                                (nm == "rt_fe25519_sq_hw") ||
+                                                                                                                                                                                                                                                                                (nm == "rt_fe25519_mul_hw") ||
                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                    (nm == "rt_p256_mont_mul_hw") ||
+                                                                                                                                                                                                                                                                                    (nm == "rt_fe25519_sq_hw") ||
                                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                                        (nm == "rt_p256_mont_sq_hw") ||
+                                                                                                                                                                                                                                                                                        (nm == "rt_p256_mont_mul_hw") ||
                                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                                            (nm == "rt_fe25519_add_hw") ||
+                                                                                                                                                                                                                                                                                            (nm == "rt_p256_mont_sq_hw") ||
                                                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                                                (nm == "rt_fe25519_sub_hw") ||
+                                                                                                                                                                                                                                                                                                (nm == "rt_fe25519_add_hw") ||
                                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                                    (nm == "rt_p256_add_hw") ||
+                                                                                                                                                                                                                                                                                                    (nm == "rt_fe25519_sub_hw") ||
                                                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                                                        (nm == "rt_p256_sub_hw") ||
+                                                                                                                                                                                                                                                                                                        (nm == "rt_p256_add_hw") ||
                                                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                                                            (nm == "rt_p256_dbl_hw") ||
+                                                                                                                                                                                                                                                                                                            (nm == "rt_p256_sub_hw") ||
                                                                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                                                                (nm == "rt_p256_madd_hw") ||
+                                                                                                                                                                                                                                                                                                                (nm == "rt_p256_dbl_hw") ||
                                                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                                                    (nm == "rt_fe25519_ed_dbl_hw") ||
+                                                                                                                                                                                                                                                                                                                    (nm == "rt_p256_madd_hw") ||
                                                                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                                                                        (nm == "rt_fe25519_ed_add_hw") ||
+                                                                                                                                                                                                                                                                                                                        (nm == "rt_fe25519_ed_dbl_hw") ||
                                                                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                                                                            (nm == "rt_ecc_lookup_hw") ||
+                                                                                                                                                                                                                                                                                                                            (nm == "rt_fe25519_ed_add_hw") ||
                                                                                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                                                                                (nm == "rt_p384_mont_mul_hw") ||
+                                                                                                                                                                                                                                                                                                                                (nm == "rt_ecc_lookup_hw") ||
                                                                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                                                                    (nm == "rt_p384_mont_sq_hw") ||
+                                                                                                                                                                                                                                                                                                                                    (nm == "rt_p384_mont_mul_hw") ||
                                                                                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                                                                                        (nm == "rt_p384_add_hw") ||
+                                                                                                                                                                                                                                                                                                                                        (nm == "rt_p384_mont_sq_hw") ||
                                                                                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                                                                                            (nm == "rt_p384_sub_hw") ||
+                                                                                                                                                                                                                                                                                                                                            (nm == "rt_p384_add_hw") ||
                                                                                                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                                                                                                (nm == "rt_p384_lookup_hw") ||
+                                                                                                                                                                                                                                                                                                                                                (nm == "rt_p384_sub_hw") ||
                                                                                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                                                                                    (nm == "rt_modexp_hw_probe") ||
+                                                                                                                                                                                                                                                                                                                                                    (nm == "rt_p384_lookup_hw") ||
                                                                                                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                                                                                                        (nm == "rt_mont_mul_hw") ||
+                                                                                                                                                                                                                                                                                                                                                        (nm == "rt_modexp_hw_probe") ||
                                                                                                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                                                                                                            (nm == "rt_mont_sqr_hw") ||
+                                                                                                                                                                                                                                                                                                                                                            (nm == "rt_mont_mul_hw") ||
                                                                                                                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                                                                                                                (nm == "rt_mont_gather_hw") ||
+                                                                                                                                                                                                                                                                                                                                                                (nm == "rt_mont_sqr_hw") ||
                                                                                                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                                                                                                    (nm == "rt_mont_rmodn_hw") ||
+                                                                                                                                                                                                                                                                                                                                                                    (nm == "rt_mont_gather_hw") ||
                                                                                                                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                                                                                                                        (nm == "rt_ffi_bmi2_probe") ||
+                                                                                                                                                                                                                                                                                                                                                                        (nm == "rt_mont_rmodn_hw") ||
                                                                                                                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                                                                                                                            (nm == "rt_ffi_leb128_dec_bmi2") ||
+                                                                                                                                                                                                                                                                                                                                                                            (nm == "rt_ffi_bmi2_probe") ||
                                                                                                                                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                                                                                                                                (nm == "rt_ffi_leb128_enc_bmi2") ||
+                                                                                                                                                                                                                                                                                                                                                                                (nm == "rt_ffi_leb128_dec_bmi2") ||
                                                                                                                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                                                                                                                    (nm == "rt_bytes_notstr") ||
+                                                                                                                                                                                                                                                                                                                                                                                    (nm == "rt_ffi_leb128_enc_bmi2") ||
                                                                                                                                                                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                                                                                                                                                                        (nm == "rt_f64_xmm0_to_int") ||
+                                                                                                                                                                                                                                                                                                                                                                                        (nm == "rt_bytes_notstr") ||
                                                                                                                                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                                                                                                                                            (nm.len() >= 12) &&
-                                                                                                                                                                                                                                                                                                                                                                                            ((&nm[0..12] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_err_i64_r")
+                                                                                                                                                                                                                                                                                                                                                                                            (nm == "rt_f64_xmm0_to_int") ||
+                                                                                                                                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                                                                                                                                (nm.len() >= 12) &&
+                                                                                                                                                                                                                                                                                                                                                                                                ((&nm[0..12] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_err_i64_r")
+                                                                                                                                                                                                                                                                                                                                                                                            )
                                                                                                                                                                                                                                                                                                                                                                                         )
                                                                                                                                                                                                                                                                                                                                                                                     )
                                                                                                                                                                                                                                                                                                                                                                                 )
@@ -2378,14 +2394,15 @@ fn xav_fp_parse_items(xs: Vec<Val>, elf: String, vbase: i64, text_end: i64, prev
 /// Inspect immediate operands of one instruction: reject flag-word/detector-interior/gap immediates,
 /// and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
 // local
-fn xav_fp_check_imms(imms: Vec<Val>, nm: String, pc: i64, iv: Vec<Val>, niv: i64, det_st: i64, det_en: i64, vbase: i64, text_end: i64, g_fma: i64, g_f16: i64, g_s41: i64, cedges: Vec<Val>) -> (String, Vec<Val>) {
+fn xav_fp_check_imms(imms: Vec<Val>, nm: String, pc: i64, iv: Vec<Val>, niv: i64, det_st: i64, det_en: i64, vbase: i64, text_end: i64, g_fma: i64, g_f16: i64, g_s41: i64, g_512: i64, cedges: Vec<Val>) -> (String, Vec<Val>) {
     if imms.is_none() {
         cons("", cedges)
     } else {
         let v = head(imms);
         if (al_truthy(&(xav_fp_in_flag_p(v, g_fma))) ||
             al_truthy(&(xav_fp_in_flag_p(v, g_f16))) ||
-            ((g_s41 > 0) && al_truthy(&(xav_fp_in_flag_p(v, g_s41))))) {
+            ((g_s41 > 0) && al_truthy(&(xav_fp_in_flag_p(v, g_s41)))) ||
+            ((g_512 > 0) && al_truthy(&(xav_fp_in_flag_p(v, g_512))))) {
             cons(concat(nm, "@", pc.to_string(), ": immediate operand lies in guard flag word [G, G+8)"), None)
         } else if ((v >= al_wrap((vbase + 192))) && (v < al_wrap((vbase + text_end)))) {
             let tit = xav_fp_find_item(iv, 0, niv, v);
@@ -2394,10 +2411,10 @@ fn xav_fp_check_imms(imms: Vec<Val>, nm: String, pc: i64, iv: Vec<Val>, niv: i64
             } else if ((v > det_st) && (v < det_en)) {
                 cons(concat(nm, "@", pc.to_string(), ": immediate code address targets interior of detector"), None)
             } else {
-                xav_fp_check_imms(tail(imms), nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, cons(vec![sym("imm-addr"), al_at(tit, 0), pc], cedges))
+                xav_fp_check_imms(tail(imms), nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, g_512, cons(vec![sym("imm-addr"), al_at(tit, 0), pc], cedges))
             }
         } else {
-            xav_fp_check_imms(tail(imms), nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, cedges)
+            xav_fp_check_imms(tail(imms), nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, g_512, cedges)
         }
     }
 }
@@ -2406,7 +2423,7 @@ fn xav_fp_check_imms(imms: Vec<Val>, nm: String, pc: i64, iv: Vec<Val>, niv: i64
 /// detector offset-0 rule (by canonical address `det-st`), mid-instruction targets, `M(f)` edges, and closure edges.
 /// Returns `#(err m-edges closure-edges interior-entries)`.
 // local
-fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i64, it: Vec<Val>, iv: Vec<Val>, niv: i64, det_st: i64, det_en: i64, sse_st: i64, vbase: i64, text_end: i64, dv: i64, rw_end: i64, g_fma: i64, g_f16: i64, g_s41: i64, dranges: Vec<Val>, edges: Vec<Val>, cedges: Vec<Val>, entries: Vec<Val>) -> Vec<Val> {
+fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i64, it: Vec<Val>, iv: Vec<Val>, niv: i64, det_st: i64, det_en: i64, sse_st: i64, vbase: i64, text_end: i64, dv: i64, rw_end: i64, g_fma: i64, g_f16: i64, g_s41: i64, g_512: i64, dranges: Vec<Val>, edges: Vec<Val>, cedges: Vec<Val>, entries: Vec<Val>) -> Vec<Val> {
     if (i >= n) {
         vec!["", reverse(edges), reverse(cedges), entries]
     } else {
@@ -2423,12 +2440,14 @@ fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i
         let ien = al_at(it, 3);
         let det_p = (ist == det_st);
         let s41_det_p = (al_eq(al_at(it, 1), sym("stub")) && (nm == "m4b_detect_sse41"));
-        let ir = xav_fp_check_imms(imms, nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, cedges);
+        let a512_det_p = (al_eq(al_at(it, 1), sym("stub")) && (nm == "m4b_detect_avx512vl_dq"));
+        let ir = xav_fp_check_imms(imms, nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, g_s41, g_512, cedges);
         if (!(head(ir) == "")) {
             vec![head(ir), None, None, None]
         } else if (al_eq(al_at(it, 1), sym("stub")) &&
             (!fpx.is_none()) &&
-            (!(al_eq(fpx, sym("avx2")) && al_truthy(&(xav_fp_hw_avx2_stub_p(nm)))))) {
+            (!((al_eq(fpx, sym("avx2")) || al_eq(fpx, sym("avx512"))) &&
+                al_truthy(&(xav_fp_hw_avx2_stub_p(nm)))))) {
             vec![concat("stub ", nm, " contains forbidden FMA/F16C instruction"), None, None, None]
         } else if ((!rk.is_none()) &&
             (al_truthy(&(xav_fp_overlap_flag_p(ra, 8, g_fma))) ||
@@ -2449,6 +2468,19 @@ fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i
             (al_eq(rk, sym("lea")) ||
                 ((!al_truthy(&(s41_det_p))) && al_eq(rk, sym("write"))) ||
                 ((!al_truthy(&(s41_det_p))) &&
+                    (!(al_eq(rk, sym("load")) || al_eq(rk, sym("cmp0")) || al_eq(rk, sym("test"))))))) {
+            vec![
+                concat(nm, "@", pc.to_string(), ": forbidden RIP-relative access to guard flag (", rk.to_string(), ")"),
+                None,
+                None,
+                None
+            ]
+        } else if ((!rk.is_none()) &&
+            (g_512 > 0) &&
+            al_truthy(&(xav_fp_overlap_flag_p(ra, 8, g_512))) &&
+            (al_eq(rk, sym("lea")) ||
+                ((!al_truthy(&(a512_det_p))) && al_eq(rk, sym("write"))) ||
+                ((!al_truthy(&(a512_det_p))) &&
                     (!(al_eq(rk, sym("load")) || al_eq(rk, sym("cmp0")) || al_eq(rk, sym("test"))))))) {
             vec![
                 concat(nm, "@", pc.to_string(), ": forbidden RIP-relative access to guard flag (", rk.to_string(), ")"),
@@ -2499,9 +2531,9 @@ fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i
                         None
                     ]
                 } else if al_eq(kd, sym("call")) {
-                    xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, cons(vec![sym("call"), nm, pc], edges), tail(ir), entries)
+                    xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, g_512, dranges, cons(vec![sym("call"), nm, pc], edges), tail(ir), entries)
                 } else {
-                    xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, edges, tail(ir), entries)
+                    xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, g_512, dranges, edges, tail(ir), entries)
                 }
             } else {
                 let tit = xav_fp_find_item(iv, 0, niv, tgt);
@@ -2524,7 +2556,7 @@ fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i
                 } else {
                     let ek = (if al_eq(kd, sym("call")) { sym("call") } else { (if al_eq(kd, sym("jmp")) { sym("tail") } else { sym("cjmp") }) });
                     let en1 = (if (tgt == al_at(tit, 2)) { entries } else { cons(cons(al_at(tit, 0), tgt), entries) });
-                    xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, cons(vec![ek, al_at(tit, 0), pc], edges), tail(ir), en1)
+                    xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, g_512, dranges, cons(vec![ek, al_at(tit, 0), pc], edges), tail(ir), en1)
                 }
             }
         } else if ((!rk.is_none()) && (ra >= al_wrap((vbase + 192))) && (ra < al_wrap((vbase + text_end)))) {
@@ -2544,10 +2576,10 @@ fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i
                 } else {
                     cons(cons(al_at(tit, 0), ra), entries)
                 };
-                xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, e1, tail(ir), en1)
+                xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, g_512, dranges, e1, tail(ir), en1)
             }
         } else {
-            xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, edges, tail(ir), entries)
+            xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, g_512, dranges, edges, tail(ir), entries)
         }
     }
 }
@@ -2615,7 +2647,7 @@ fn xav_fp_call_ok_map(iv: Vec<Val>, i: i64, n: i64, m: HashMap<Val, Val>) -> Has
 /// Any unrecognized/untracked instruction, `rbp`/`rsp` write, `pop`, `push`, or indirect/unknown call kills ALL spill slots;
 /// direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
 // local
-fn xav_fp_step_state(st: Vec<Val>, ins: Vec<Val>, g_fma: i64, g_f16: i64, g_s41: i64, call_ok_m: HashMap<Val, Val>) -> Vec<Val> {
+fn xav_fp_step_state(st: Vec<Val>, ins: Vec<Val>, g_fma: i64, g_f16: i64, g_s41: i64, g_512: i64, call_ok_m: HashMap<Val, Val>) -> Vec<Val> {
     let gm = al_at(st, 0);
     let rm = al_at(st, 1);
     let sm = al_at(st, 2);
@@ -2630,7 +2662,7 @@ fn xav_fp_step_state(st: Vec<Val>, ins: Vec<Val>, g_fma: i64, g_f16: i64, g_s41:
         } else if al_eq(tag, sym("load-flag")) {
             let r = nth(1, rop);
             let addr = nth(2, rop);
-            let fid = (if (addr == g_fma) { 1 } else { (if (addr == g_f16) { 2 } else { (if ((g_s41 > 0) && (addr == g_s41)) { 3 } else { 0 }) }) });
+            let fid = (if (addr == g_fma) { 1 } else { (if (addr == g_f16) { 2 } else { (if ((g_s41 > 0) && (addr == g_s41)) { 3 } else { (if ((g_512 > 0) && (addr == g_512)) { 4 } else { 0 }) }) }) });
             let sm1 = (if ((r == 5) || (r == 4)) { HashMap::new() } else { sm });
             vec![gm, (if (fid > 0) { map_put(rm, r, fid) } else { map_del(rm, r) }), sm1, cc]
         } else if al_eq(tag, sym("mov-rr")) {
@@ -2658,7 +2690,7 @@ fn xav_fp_step_state(st: Vec<Val>, ins: Vec<Val>, g_fma: i64, g_f16: i64, g_s41:
                 gm,
                 rm,
                 sm,
-                (if (nth(1, rop) == g_fma) { 1 } else { (if (nth(1, rop) == g_f16) { 2 } else { (if ((g_s41 > 0) && (nth(1, rop) == g_s41)) { 3 } else { 0 }) }) })
+                (if (nth(1, rop) == g_fma) { 1 } else { (if (nth(1, rop) == g_f16) { 2 } else { (if ((g_s41 > 0) && (nth(1, rop) == g_s41)) { 3 } else { (if ((g_512 > 0) && (nth(1, rop) == g_512)) { 4 } else { 0 }) }) }) })
             ]
         } else if al_eq(tag, sym("kill-r")) {
             let r = nth(1, rop);
@@ -2714,7 +2746,7 @@ fn xav_fp_prop_edge(dst: i64, st: Vec<Val>, states: Vec<Val>, wl: Vec<Val>) -> (
 
 /// Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC.
 // local
-fn xav_fp_guard_wl(wl: Vec<Val>, insts: Vec<Val>, n: i64, o2i: HashMap<Val, Val>, states: Vec<Val>, g_fma: i64, g_f16: i64, g_s41: i64, call_ok_m: HashMap<Val, Val>) -> Vec<Val> {
+fn xav_fp_guard_wl(wl: Vec<Val>, insts: Vec<Val>, n: i64, o2i: HashMap<Val, Val>, states: Vec<Val>, g_fma: i64, g_f16: i64, g_s41: i64, g_512: i64, call_ok_m: HashMap<Val, Val>) -> Vec<Val> {
     if wl.is_none() {
         states
     } else {
@@ -2725,7 +2757,7 @@ fn xav_fp_guard_wl(wl: Vec<Val>, insts: Vec<Val>, n: i64, o2i: HashMap<Val, Val>
         let kd = al_at(ins, 2);
         let tgt = al_at(ins, 3);
         let cc = al_at(ins, 4);
-        let st1 = xav_fp_step_state(st, ins, g_fma, g_f16, g_s41, call_ok_m);
+        let st1 = xav_fp_step_state(st, ins, g_fma, g_f16, g_s41, g_512, call_ok_m);
         let fall = if (al_eq(kd, sym("jmp")) ||
                 al_eq(kd, sym("ret")) ||
                 al_eq(kd, sym("trap")) ||
@@ -2740,7 +2772,7 @@ fn xav_fp_guard_wl(wl: Vec<Val>, insts: Vec<Val>, n: i64, o2i: HashMap<Val, Val>
             -1
         };
         let cc_f = al_at(st, 3);
-        let gbit = (if (cc_f > 0) { al_wrap((1 << (al_wrap((cc_f - 1)) & 63))) } else { 0 });
+        let gbit = (if (cc_f == 4) { 9 } else { (if (cc_f > 0) { al_wrap((1 << (al_wrap((cc_f - 1)) & 63))) } else { 0 }) });
         let st_t = if (al_eq(kd, sym("jcc")) && (cc == 5) && (gbit > 0)) {
             vec![(al_at(st1, 0) | gbit), al_at(st1, 1), al_at(st1, 2), 0]
         } else {
@@ -2753,7 +2785,7 @@ fn xav_fp_guard_wl(wl: Vec<Val>, insts: Vec<Val>, n: i64, o2i: HashMap<Val, Val>
         };
         let r1 = (if (fall >= 0) { xav_fp_prop_edge(fall, st_f, states, rem) } else { cons(states, rem) });
         let r2 = (if (ti >= 0) { xav_fp_prop_edge(ti, st_t, head(r1), tail(r1)) } else { r1 });
-        xav_fp_guard_wl(tail(r2), insts, n, o2i, head(r2), g_fma, g_f16, g_s41, call_ok_m)
+        xav_fp_guard_wl(tail(r2), insts, n, o2i, head(r2), g_fma, g_f16, g_s41, g_512, call_ok_m)
     }
 }
 
@@ -2779,7 +2811,7 @@ fn xav_fp_seed_entries(nm: String, pcs: Vec<Val>, o2i: HashMap<Val, Val>, states
 
 /// Scan one item's decoded instructions with computed guard states: unreachable code is UNGUARDED (`gm = 0`).
 // local
-fn xav_fp_check_item_fpx(insts: Vec<Val>, states: Vec<Val>, i: i64, n: i64, nm: String, u_fma: bool) -> Vec<Val> {
+fn xav_fp_check_item_fpx(insts: Vec<Val>, states: Vec<Val>, i: i64, n: i64, nm: String, u_fma: bool, hw_stub: bool) -> Vec<Val> {
     if (i >= n) {
         vec!["", u_fma]
     } else {
@@ -2797,10 +2829,15 @@ fn xav_fp_check_item_fpx(insts: Vec<Val>, states: Vec<Val>, i: i64, n: i64, nm: 
                 concat(nm, "@", (al_at(ins, 0)).to_string(), ": unguarded SSE4.1 roundsd instruction (never excused by fpre)"),
                 None
             ]
+        } else if (al_eq(fpx, sym("avx512")) && (!al_truthy(&(hw_stub))) && ((gm & 8) == 0)) {
+            vec![
+                concat(nm, "@", (al_at(ins, 0)).to_string(), ": unguarded AVX-512 EVEX instruction (never excused by fpre)"),
+                None
+            ]
         } else if ((al_eq(fpx, sym("fma")) || al_eq(fpx, sym("avx2"))) && ((gm & 1) == 0)) {
-            xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, true)
+            xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, true, hw_stub)
         } else {
-            xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, u_fma)
+            xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, u_fma, hw_stub)
         }
     }
 }
@@ -3461,7 +3498,7 @@ fn xav_fp_check_code_ptr_arith(nm: String, kd_item: Val, insts: Vec<Val>, o2i: H
 
 /// Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables.
 // local
-fn xav_fp_decode_all(iv: Vec<Val>, i: i64, n: i64, elf: String, vbase: i64, text_end: i64, dv: i64, rw_end: i64, det_st: i64, det_en: i64, sse_st: i64, g_fma: i64, g_f16: i64, g_s41: i64, dranges: Vec<Val>, air_m: HashMap<Val, Val>, ulbl: HashMap<Val, Val>, iset: HashMap<Val, Val>, insts_v: Vec<Val>, o2i_v: Vec<Val>, edges_v: Vec<Val>, cedges_v: Vec<Val>, ent_m: HashMap<Val, Val>) -> Vec<Val> {
+fn xav_fp_decode_all(iv: Vec<Val>, i: i64, n: i64, elf: String, vbase: i64, text_end: i64, dv: i64, rw_end: i64, det_st: i64, det_en: i64, sse_st: i64, g_fma: i64, g_f16: i64, g_s41: i64, g_512: i64, dranges: Vec<Val>, air_m: HashMap<Val, Val>, ulbl: HashMap<Val, Val>, iset: HashMap<Val, Val>, insts_v: Vec<Val>, o2i_v: Vec<Val>, edges_v: Vec<Val>, cedges_v: Vec<Val>, ent_m: HashMap<Val, Val>) -> Vec<Val> {
     if (i >= n) {
         vec!["", insts_v, o2i_v, edges_v, cedges_v, ent_m]
     } else {
@@ -3477,7 +3514,7 @@ fn xav_fp_decode_all(iv: Vec<Val>, i: i64, n: i64, elf: String, vbase: i64, text
         } else {
             let ins_v = al_at(dr, 1);
             let o2i = al_at(dr, 2);
-            let cr = xav_fp_check_item_insts(ins_v, o2i, 0, ins_v.len(), it, iv, n, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, None, None, None);
+            let cr = xav_fp_check_item_insts(ins_v, o2i, 0, ins_v.len(), it, iv, n, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, g_512, dranges, None, None, None);
             if (!(al_at(cr, 0) == "")) {
                 vec![al_at(cr, 0), insts_v, o2i_v, edges_v, cedges_v, ent_m]
             } else {
@@ -3497,7 +3534,7 @@ fn xav_fp_decode_all(iv: Vec<Val>, i: i64, n: i64, elf: String, vbase: i64, text
                 } else if (!(t2e == "")) {
                     vec![t2e, insts_v, o2i_v, edges_v, cedges_v, ent_m]
                 } else {
-                    xav_fp_decode_all(iv, al_wrap((i + 1)), n, elf, vbase, text_end, dv, rw_end, det_st, det_en, sse_st, g_fma, g_f16, g_s41, dranges, air_m, ulbl, iset, vec_set(insts_v, i, ins_v), vec_set(o2i_v, i, o2i), vec_set(edges_v, i, edges), vec_set(cedges_v, i, cedges), xav_fp_add_entries(al_at(cr, 3), ent_m))
+                    xav_fp_decode_all(iv, al_wrap((i + 1)), n, elf, vbase, text_end, dv, rw_end, det_st, det_en, sse_st, g_fma, g_f16, g_s41, g_512, dranges, air_m, ulbl, iset, vec_set(insts_v, i, ins_v), vec_set(o2i_v, i, o2i), vec_set(edges_v, i, edges), vec_set(cedges_v, i, cedges), xav_fp_add_entries(al_at(cr, 3), ent_m))
                 }
             }
         }
@@ -3526,7 +3563,7 @@ fn xav_fp_s_entries(scan_s: Vec<Val>, iv: Vec<Val>, niv: i64, det_st: i64, det_e
 
 /// Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry).
 // local
-fn xav_fp_run_guards(iv: Vec<Val>, i: i64, n: i64, insts_v: Vec<Val>, o2i_v: Vec<Val>, ent_m: HashMap<Val, Val>, g_fma: i64, g_f16: i64, g_s41: i64, call_ok_m: HashMap<Val, Val>, states_v: Vec<Val>, p0: HashMap<Val, Val>) -> Vec<Val> {
+fn xav_fp_run_guards(iv: Vec<Val>, i: i64, n: i64, insts_v: Vec<Val>, o2i_v: Vec<Val>, ent_m: HashMap<Val, Val>, g_fma: i64, g_f16: i64, g_s41: i64, g_512: i64, call_ok_m: HashMap<Val, Val>, states_v: Vec<Val>, p0: HashMap<Val, Val>) -> Vec<Val> {
     if (i >= n) {
         vec!["", states_v, p0]
     } else {
@@ -3545,13 +3582,13 @@ fn xav_fp_run_guards(iv: Vec<Val>, i: i64, n: i64, insts_v: Vec<Val>, o2i_v: Vec
         if (!(al_at(r1, 0) == "")) {
             vec![al_at(r1, 0), states_v, p0]
         } else {
-            let sts1 = xav_fp_guard_wl(al_at(r1, 2), ins_v, ni, o2i, al_at(r1, 1), g_fma, g_f16, g_s41, call_ok_m);
-            let fr = xav_fp_check_item_fpx(ins_v, sts1, 0, ni, nm, None);
+            let sts1 = xav_fp_guard_wl(al_at(r1, 2), ins_v, ni, o2i, al_at(r1, 1), g_fma, g_f16, g_s41, g_512, call_ok_m);
             let hw_avx2 = (if al_eq(al_at(it, 1), sym("stub")) { xav_fp_hw_avx2_stub_p(nm) } else { None });
+            let fr = xav_fp_check_item_fpx(ins_v, sts1, 0, ni, nm, None, hw_avx2);
             if (!(al_at(fr, 0) == "")) {
                 vec![al_at(fr, 0), states_v, p0]
             } else {
-                xav_fp_run_guards(iv, al_wrap((i + 1)), n, insts_v, o2i_v, ent_m, g_fma, g_f16, g_s41, call_ok_m, vec_set(states_v, i, sts1), if (al_truthy(&(al_at(fr, 1))) && (!al_truthy(&(hw_avx2)))) {
+                xav_fp_run_guards(iv, al_wrap((i + 1)), n, insts_v, o2i_v, ent_m, g_fma, g_f16, g_s41, g_512, call_ok_m, vec_set(states_v, i, sts1), if (al_truthy(&(al_at(fr, 1))) && (!al_truthy(&(hw_avx2)))) {
                     map_put(p0, nm, true)
                 } else {
                     p0
@@ -3797,7 +3834,8 @@ fn xav_fpre_verify_image_body(elf: String, form0: Val, comp: String, td: String,
                 gerr
             } else {
                 let s41_o = (al_at(do_, 1)).get("rt_has_sse41");
-                xav_fpre_verify_image_tail(elf, form0, iv, niv, vbase, text_end, data_off, dv, data_filesz, rw_end, det_it, g_fma, g_f16, (if pairp(s41_o) { head(s41_o) } else { 0 }), sse_st, al_at(do_, 2), drefs_cl, roots_cl, nth(4, g), nth(5, g), xav_fp_put_list(nth(6, g), HashMap::new()))
+                let a512_o = (al_at(do_, 1)).get("rt_has_avx512vl_dq");
+                xav_fpre_verify_image_tail(elf, form0, iv, niv, vbase, text_end, data_off, dv, data_filesz, rw_end, det_it, g_fma, g_f16, (if pairp(s41_o) { head(s41_o) } else { 0 }), (if pairp(a512_o) { head(a512_o) } else { 0 }), sse_st, al_at(do_, 2), drefs_cl, roots_cl, nth(4, g), nth(5, g), xav_fp_put_list(nth(6, g), HashMap::new()))
             }
         }
     }
@@ -3805,8 +3843,8 @@ fn xav_fpre_verify_image_body(elf: String, form0: Val, comp: String, td: String,
 
 /// Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d).
 // local
-fn xav_fpre_verify_image_tail(elf: String, form0: Val, iv: Vec<Val>, niv: i64, vbase: i64, text_end: i64, data_off: i64, dv: i64, data_filesz: i64, rw_end: i64, det_it: Vec<Val>, g_fma: i64, g_f16: i64, g_s41: i64, sse_st: i64, dranges: Vec<Val>, drefs_cl: Val, roots_cl: Val, core_r: Vec<Val>, err_r: Vec<Val>, fpre_m: HashMap<Val, Val>) -> String {
-    let sr = xav_fp_scan_s_loop(elf, data_off, dv, 0, (data_filesz & -8), iv, niv, vbase, text_end, g_fma, g_f16, g_s41, None);
+fn xav_fpre_verify_image_tail(elf: String, form0: Val, iv: Vec<Val>, niv: i64, vbase: i64, text_end: i64, data_off: i64, dv: i64, data_filesz: i64, rw_end: i64, det_it: Vec<Val>, g_fma: i64, g_f16: i64, g_s41: i64, g_512: i64, sse_st: i64, dranges: Vec<Val>, drefs_cl: Val, roots_cl: Val, core_r: Vec<Val>, err_r: Vec<Val>, fpre_m: HashMap<Val, Val>) -> String {
+    let sr = xav_fp_scan_s_loop(elf, data_off, dv, 0, (data_filesz & -8), iv, niv, vbase, text_end, g_fma, g_f16, g_s41, g_512, None);
     if (!(al_at(sr, 0) == "")) {
         al_at(sr, 0)
     } else {
@@ -3828,7 +3866,7 @@ fn xav_fpre_verify_image_tail(elf: String, form0: Val, iv: Vec<Val>, niv: i64, v
                 };
                 let ulbl = xav_fp_user_lbl_map(iv, 0, niv, HashMap::new());
                 let iset = xav_fp_item_name_set(iv, 0, niv, HashMap::new());
-                let da = xav_fp_decode_all(iv, 0, niv, elf, vbase, text_end, dv, rw_end, det_st, det_en, sse_st, g_fma, g_f16, g_s41, dranges, air_m, ulbl, iset, vec![vec![]; (niv) as usize], vec![HashMap::new(); (niv) as usize], vec![None; (niv) as usize], vec![None; (niv) as usize], al_at(se, 1));
+                let da = xav_fp_decode_all(iv, 0, niv, elf, vbase, text_end, dv, rw_end, det_st, det_en, sse_st, g_fma, g_f16, g_s41, g_512, dranges, air_m, ulbl, iset, vec![vec![]; (niv) as usize], vec![HashMap::new(); (niv) as usize], vec![None; (niv) as usize], vec![None; (niv) as usize], al_at(se, 1));
                 if (!(al_at(da, 0) == "")) {
                     al_at(da, 0)
                 } else {
@@ -3842,7 +3880,7 @@ fn xav_fpre_verify_image_tail(elf: String, form0: Val, iv: Vec<Val>, niv: i64, v
                         re
                     } else {
                         let call_ok_m = xav_fp_call_ok_map(iv, 0, niv, HashMap::new());
-                        let gr = xav_fp_run_guards(iv, 0, niv, al_at(da, 1), al_at(da, 2), al_at(da, 5), g_fma, g_f16, g_s41, call_ok_m, vec![vec![]; (niv) as usize], HashMap::new());
+                        let gr = xav_fp_run_guards(iv, 0, niv, al_at(da, 1), al_at(da, 2), al_at(da, 5), g_fma, g_f16, g_s41, g_512, call_ok_m, vec![vec![]; (niv) as usize], HashMap::new());
                         if (!(al_at(gr, 0) == "")) {
                             al_at(gr, 0)
                         } else {
@@ -3913,6 +3951,7 @@ fn xav_fp_u_eval(nm: String, kd: Val, raw: String) -> (String, bool) {
     let g_fma = 4198464;
     let g_f16 = 4198472;
     let g_s41 = 4198480;
+    let g_512 = 4198488;
     let det_st = 4194560;
     let det_en = 4195087;
     let sse_st = 4195100;
@@ -3928,7 +3967,8 @@ fn xav_fp_u_eval(nm: String, kd: Val, raw: String) -> (String, bool) {
     let dranges = vec![
         cons(g_fma, al_wrap((g_fma + 8))),
         cons(g_f16, al_wrap((g_f16 + 8))),
-        cons(g_s41, al_wrap((g_s41 + 8)))
+        cons(g_s41, al_wrap((g_s41 + 8))),
+        cons(g_512, al_wrap((g_512 + 8)))
     ];
     let dr = xav_fp_decode_item_loop(elf, 1024, al_wrap((1024 + raw.len())), vbase, 0, HashMap::new(), None);
     if (!(al_at(dr, 0) == "")) {
@@ -3936,7 +3976,7 @@ fn xav_fp_u_eval(nm: String, kd: Val, raw: String) -> (String, bool) {
     } else {
         let ins_v = al_at(dr, 1);
         let o2i = al_at(dr, 2);
-        let cr = xav_fp_check_item_insts(ins_v, o2i, 0, ins_v.len(), it, iv, 3, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, dranges, None, None, None);
+        let cr = xav_fp_check_item_insts(ins_v, o2i, 0, ins_v.len(), it, iv, 3, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, g_s41, g_512, dranges, None, None, None);
         if (!(al_at(cr, 0) == "")) {
             cons(al_at(cr, 0), None)
         } else {
@@ -3945,7 +3985,7 @@ fn xav_fp_u_eval(nm: String, kd: Val, raw: String) -> (String, bool) {
                 cons(cpe, None)
             } else {
                 let call_ok_m = xav_fp_call_ok_map(iv, 0, 3, HashMap::new());
-                let gr = xav_fp_run_guards(vec![it], 0, 1, vec![ins_v], vec![o2i], HashMap::new(), g_fma, g_f16, g_s41, call_ok_m, vec![vec![]], HashMap::new());
+                let gr = xav_fp_run_guards(vec![it], 0, 1, vec![ins_v], vec![o2i], HashMap::new(), g_fma, g_f16, g_s41, g_512, call_ok_m, vec![vec![]], HashMap::new());
                 if (!(al_at(gr, 0) == "")) {
                     cons(al_at(gr, 0), None)
                 } else {
@@ -4007,10 +4047,13 @@ pub fn xav_fpre_decoder_unit_tests() -> String {
     let g_fma = 4198464;
     let g_f16 = 4198472;
     let g_s41 = 4198480;
+    let g_512 = 4198488;
     let det_st = 4194560;
     let tgt = 4196352;
     let fma_ret = xav_fp_u_bytes(vec![196, 226, 241, 184, 194, 195], None);
     let s41_ret = xav_fp_u_bytes(vec![102, 15, 58, 11, 192, 9, 195], None);
+    let vpmullq_ret = xav_fp_u_bytes(vec![98, 242, 245, 40, 64, 194, 195], None);
+    let vprolq_ret = xav_fp_u_bytes(vec![98, 241, 253, 40, 114, 201, 7, 195], None);
     let tail_r11 = concat(xav_fp_u_bytes(vec![77, 133, 219, 117, 1, 195], None), fma_ret);
     let tail_rbx = concat(xav_fp_u_bytes(vec![72, 133, 219, 117, 1, 195], None), fma_ret);
     let c_ptra = concat(xav_fp_u_bytes(vec![72, 141, 5], None), xav_fp_u_rel32(al_wrap((st + 7)), tgt), xav_fp_u_bytes(vec![72, 131, 192, 40, 255, 224], None));
@@ -4026,6 +4069,8 @@ pub fn xav_fpre_decoder_unit_tests() -> String {
     let c_hb2 = concat(xav_fp_u_bytes(vec![72, 139, 29], None), xav_fp_u_rel32(al_wrap((st + 7)), g_fma), xav_fp_u_bytes(vec![128, 199, 1], None), tail_rbx);
     let c_s41_ok = concat(xav_fp_u_bytes(vec![76, 139, 29], None), xav_fp_u_rel32(al_wrap((st + 7)), g_s41), xav_fp_u_bytes(vec![77, 133, 219, 117, 1, 195], None), s41_ret);
     let c_s41_bad = concat(xav_fp_u_bytes(vec![76, 139, 29], None), xav_fp_u_rel32(al_wrap((st + 7)), g_f16), xav_fp_u_bytes(vec![77, 133, 219, 117, 1, 195], None), s41_ret);
+    let c_512_ok = concat(xav_fp_u_bytes(vec![76, 139, 29], None), xav_fp_u_rel32(al_wrap((st + 7)), g_512), xav_fp_u_bytes(vec![77, 133, 219, 117, 1, 195, 98, 242, 245, 40, 64, 194], None), vprolq_ret);
+    let c_512_bad = concat(xav_fp_u_bytes(vec![76, 139, 29], None), xav_fp_u_rel32(al_wrap((st + 7)), g_fma), xav_fp_u_bytes(vec![77, 133, 219, 117, 1, 195], None), vpmullq_ret);
     let cases = vec![
         vec!["ptrarith", "xa_init_program", sym("stub"), c_ptra, "code-pointer arithmetic"],
         vec!["detarith", "xa_init_program", sym("stub"), c_deta, "code-pointer arithmetic"],
@@ -4059,6 +4104,35 @@ pub fn xav_fpre_decoder_unit_tests() -> String {
             "unguarded SSE4.1 roundsd instruction"
         ],
         vec!["sse41-roundsd-guarded", "xfn_u", sym("user"), c_s41_ok, "GUARDED"],
+        vec![
+            "avx512-stub",
+            "xa_init_program",
+            sym("stub"),
+            vpmullq_ret,
+            "contains forbidden FMA/F16C instruction"
+        ],
+        vec![
+            "avx512-vpmullq-unguarded",
+            "xfn_u",
+            sym("user"),
+            vpmullq_ret,
+            "unguarded AVX-512 EVEX instruction"
+        ],
+        vec![
+            "avx512-vprolq-unguarded",
+            "xfn_u",
+            sym("user"),
+            vprolq_ret,
+            "unguarded AVX-512 EVEX instruction"
+        ],
+        vec![
+            "avx512-vpmullq-wrong-flag",
+            "xfn_u",
+            sym("user"),
+            c_512_bad,
+            "unguarded AVX-512 EVEX instruction"
+        ],
+        vec!["avx512-vpmullq-vprolq-guarded", "xfn_u", sym("user"), c_512_ok, "GUARDED"],
         vec![
             "avx2-vpaddq-unguarded",
             "xfn_u",

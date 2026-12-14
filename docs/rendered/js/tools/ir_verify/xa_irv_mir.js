@@ -314,9 +314,13 @@ function xavAmirRripRawLblP(lbl, codeLbls) {
                     al_equal(lbl, "rt_has_sse41")
                       ? true
                       : (
-                        al_equal(lbl, "rt_has_fsgsbase")
+                        al_equal(lbl, "rt_has_avx512vl_dq")
                           ? true
-                          : (al_equal(lbl, "rt_hash_seed") ? true : xavStrStartsWithP(lbl, "xpc_"))
+                          : (
+                            al_equal(lbl, "rt_has_fsgsbase")
+                              ? true
+                              : (al_equal(lbl, "rt_hash_seed") ? true : xavStrStartsWithP(lbl, "xpc_"))
+                          )
                       )
                   )
               )
@@ -1186,12 +1190,12 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
     const alen = xavListLen(ins);
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 263n) ||
+      (op > 265n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||
       (op === 182n))) {
-      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..263: " + al_str(op));
+      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..265: " + al_str(op));
     } else {
       switch (op) {
         case 0n:
@@ -1285,6 +1289,7 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
         case 250n:
         case 251n:
         case 252n:
+        case 264n:
         {
           if (((alen === 4n) &&
             al_truthy(xavRegOkP(xavI1(ins))) &&
@@ -1514,6 +1519,7 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
         case 254n:
         case 255n:
         case 262n:
+        case 265n:
         {
           if (((alen === 4n) &&
             al_truthy(xavRegOkP(xavI1(ins))) &&
@@ -1816,7 +1822,7 @@ function xavAmirCheckBoundsLoop(insts, idx, fnName, localLbls, fnEntries, codeLb
   }
 }
 
-/** True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof. */
+/** True when `insts` contains any FMA3/F16C/SSE4.1/AVX-512VL+DQ opcode (`215`, `216`, `225`, `226`, `262`, `264`, `265`) requiring CPU feature guard proof. */
 // local
 /** @param {readonly unknown[]} insts @returns {boolean} */
 function xavAmirHasFpxOpP(insts) {
@@ -1828,7 +1834,13 @@ function xavAmirHasFpxOpP(insts) {
       al_bool((op === 215n)) ||
       (
         al_bool((op === 216n)) ||
-        (al_bool((op === 225n)) || (al_bool((op === 226n)) || al_bool((op === 262n))))
+        (
+          al_bool((op === 225n)) ||
+          (
+            al_bool((op === 226n)) ||
+            (al_bool((op === 262n)) || (al_bool((op === 264n)) || al_bool((op === 265n))))
+          )
+        )
       )
     );
   })())) {
@@ -1838,19 +1850,19 @@ function xavAmirHasFpxOpP(insts) {
   }
 }
 
-/** Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`. */
+/** Read GPR `r`'s 3-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`, `4` `rt_has_avx512vl_dq`) from packed mask `rm`. */
 // local
 /** @param {bigint} rm @param {bigint} r @returns {bigint} */
 function xavFpxRmGet(rm, r) {
-  return ((rm >> (al_wrap((r << 1n)) & 63n)) & 3n);
+  return ((rm >> (al_wrap((r * 3n)) & 63n)) & 7n);
 }
 
-/** Set GPR `r`'s 2-bit feature-flag tag in packed mask `rm` to `v` (`0..2`). */
+/** Set GPR `r`'s 3-bit feature-flag tag in packed mask `rm` to `v` (`0..4`). */
 // local
 /** @param {bigint} rm @param {bigint} r @param {bigint} v @returns {bigint} */
 function xavFpxRmSet(rm, r, v) {
-  const sh = al_wrap((r << 1n));
-  return ((rm & (al_wrap((3n << (sh & 63n))) ^ 4294967295n)) | al_wrap((v << (sh & 63n))));
+  const sh = al_wrap((r * 3n));
+  return ((rm & (al_wrap((7n << (sh & 63n))) ^ 281474976710655n)) | al_wrap((v << (sh & 63n))));
 }
 
 /** Clear every GPR in `wmask` from packed 32-bit feature-flag register map `rm`. */
@@ -2007,8 +2019,22 @@ function xavFpxKeepSmP(op) {
     case 224n:
     case 225n:
     case 226n:
+    case 249n:
+    case 250n:
+    case 251n:
+    case 252n:
+    case 253n:
+    case 254n:
+    case 255n:
+    case 256n:
+    case 257n:
+    case 258n:
+    case 259n:
+    case 260n:
     case 262n:
     case 263n:
+    case 264n:
+    case 265n:
     {
       return true;
     }
@@ -2037,7 +2063,7 @@ function xavAmirFpxStep(st, ins) {
     {
       const d = xavI1(ins);
       const lbl = xavI2(ins);
-      const fid = (al_equal(lbl, "rt_has_avx2_fma") ? 1n : (al_equal(lbl, "rt_has_f16c") ? 2n : (al_equal(lbl, "rt_has_sse41") ? 3n : 0n)));
+      const fid = (al_equal(lbl, "rt_has_avx2_fma") ? 1n : (al_equal(lbl, "rt_has_f16c") ? 2n : (al_equal(lbl, "rt_has_sse41") ? 3n : (al_equal(lbl, "rt_has_avx512vl_dq") ? 4n : 0n))));
       const sm1 = (((d === 4n) || (d === 5n)) ? new Map() : sm);
       return [gm, xavFpxRmSet(rm, d, fid), sm1, cc];
     }
@@ -2239,7 +2265,7 @@ function xavAmirFpxWl(wl, iv, n, l2i, jtIdxs, states) {
   }
 }
 
-/** Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard. */
+/** Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), `262` (SSE4.1), and `264/265` (AVX-512VL+DQ) instruction is dominated by its flag guard. */
 // local
 /** @param {readonly unknown[]} iv @param {readonly unknown[]} states @param {bigint} i @param {bigint} n @param {string} fnName @returns {(string | null)} */
 function xavAmirFpxCheckSites(iv, states, i, n, fnName) {
@@ -2247,7 +2273,7 @@ function xavAmirFpxCheckSites(iv, states, i, n, fnName) {
     return null;
   } else {
     const op = head(al_at(iv, i));
-    const need = (((op === 215n) || (op === 216n)) ? 1n : (((op === 225n) || (op === 226n)) ? 2n : ((op === 262n) ? 4n : 0n)));
+    const need = (((op === 215n) || (op === 216n)) ? 1n : (((op === 225n) || (op === 226n)) ? 2n : ((op === 262n) ? 4n : (((op === 264n) || (op === 265n)) ? 8n : 0n))));
     if ((need === 0n)) {
       return xavAmirFpxCheckSites(iv, states, al_wrap((i + 1n)), n, fnName);
     } else {
@@ -2256,7 +2282,7 @@ function xavAmirFpxCheckSites(iv, states, i, n, fnName) {
       if ((!((gm & need) === 0n))) {
         return xavAmirFpxCheckSites(iv, states, al_wrap((i + 1n)), n, fnName);
       } else {
-        return (fnName + "@" + al_str(i) + ": numeric SIMD opcode " + al_str(op) + " requires proven " + ((need === 1n) ? "rt_has_avx2_fma" : ((need === 2n) ? "rt_has_f16c" : "rt_has_sse41")) + " guard or byte-grounded CPU feature evidence");
+        return (fnName + "@" + al_str(i) + ": numeric SIMD opcode " + al_str(op) + " requires proven " + ((need === 1n) ? "rt_has_avx2_fma" : ((need === 2n) ? "rt_has_f16c" : ((need === 4n) ? "rt_has_sse41" : "rt_has_avx512vl_dq"))) + " guard or byte-grounded CPU feature evidence");
       }
     }
   }
@@ -3339,7 +3365,7 @@ function xavAmirNhrScanInsts(insts, idx, blkStart, imap, l2b, strictNoalloc, all
     );
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 263n) ||
+      (op > 265n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||

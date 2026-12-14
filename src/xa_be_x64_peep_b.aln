@@ -2668,8 +2668,8 @@
        (xa-be-x64-chk-reg-p (nth 1 ins))
        (xa-be-x64-chk-reg-p (nth 2 ins))
        (case op
-         ((249 250 251 252) (xa-be-x64-chk-reg-p (nth 3 ins)))
-         ((253 254 255) (and (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (>= (nth 3 ins) 0) (<= (nth 3 ins) 255)))
+         ((249 250 251 252 264) (xa-be-x64-chk-reg-p (nth 3 ins)))
+         ((253 254 255 265) (and (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (>= (nth 3 ins) 0) (<= (nth 3 ins) 255)))
          (257 (and (xa-be-x64-chk-reg-p (nth 3 ins)) (numberp (nth 4 ins)) (not (f64p (nth 4 ins))) (or (fx= (nth 4 ins) 0) (fx= (nth 4 ins) 1))))
          (258 (and (numberp (nth 3 ins)) (not (f64p (nth 3 ins))) (or (fx= (nth 3 ins) 0) (fx= (nth 3 ins) 1))))
          (else t))))

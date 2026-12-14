@@ -2710,20 +2710,20 @@ export function xaBeX64EmitFnBodySvTd(airLFn: unknown, raRes: unknown, locMap: u
           al_bool((dbgM === null)) &&
           al_bool((!(al_truthy(xaBeX64FnHasHandlerP(blks, 0n, xaAirVNblks(blks))))))
         );
-        return xaBeX64PpR2PassEx4(
-          irClean0,
-          (
-            (!al_truthy(mvRetP))
-              ? (
-                (xaListLen(xaAirFnRets(airLFn)) <= 1n)
-                  ? xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv")
-                  : null
-              )
-              : null
-          ),
-          ((!al_truthy(hasSw)) ? noEhDbg : null),
-          noEhDbg
+        const rets = xaAirFnRets(airLFn);
+        const sr0 = (
+          (!al_truthy(mvRetP))
+            ? ((xaListLen(rets) <= 1n) ? xaAirVHasAttrP(xaAirFnAttrs(airLFn), "sv-nomv") : null)
+            : null
         );
+        const sr = (
+          (al_truthy(sr0) &&
+            ((rets === null) ||
+              ((!(al_equal(al_str(head(rets)), "i128"))) && (!(al_equal(al_str(head(rets)), "u128"))))))
+            ? sym("sr1")
+            : sr0
+        );
+        return xaBeX64PpR2PassEx4(irClean0, sr, ((!al_truthy(hasSw)) ? noEhDbg : null), noEhDbg);
       })()
   );
   return xaDwsX64FinishFn(

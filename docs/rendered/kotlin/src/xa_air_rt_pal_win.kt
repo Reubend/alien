@@ -136,7 +136,47 @@ private fun xaAirRtPalWinCore(): Any? {
                 listOf(
                     "if",
                     listOf("and", listOf("==", "no_avx", 0L), listOf("==", "no_fma", 0L)),
-                    listOf("call-void", "rt_x64_detect_avx2_fma")
+                    listOf(
+                        "progn",
+                        listOf("call-void", "rt_x64_detect_avx2_fma"),
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf(
+                                    "n_512",
+                                    "i64",
+                                    listOf(
+                                        "zext",
+                                        "i64",
+                                        listOf(
+                                            "trunc",
+                                            "i32",
+                                            listOf(
+                                                "call-ext-raw",
+                                                "GetEnvironmentVariableA",
+                                                0L,
+                                                listOf("+", listOf("val->i64", listOf("data", "rt_d_pal_no_avx512")), 14L),
+                                                listOf("ptr->i64", "buf"),
+                                                4L
+                                            )
+                                        )
+                                    )
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "not",
+                                    listOf(
+                                        "and",
+                                        listOf("==", "n_512", 1L),
+                                        listOf("==", listOf("zext", "i64", listOf("load", "i8", "buf", 0L)), 49L)
+                                    )
+                                ),
+                                listOf("call-void", "rt_x64_detect_avx512vl_dq")
+                            )
+                        )
+                    )
                 ),
                 listOf(
                     "let",

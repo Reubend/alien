@@ -4679,7 +4679,9 @@ xa_be_x64_ovf_slot_safe_p(Op, Ins) ->
                 (Op =:= 208) orelse
                 (Op =:= 209) orelse
                 ((Op >= 212) andalso (Op =< 226)) orelse
-                (Op =:= 262)) of
+                (Op =:= 262) orelse
+                (Op =:= 264) orelse
+                (Op =:= 265)) of
                 true -> true;
                 false -> case ((Op =:= 79) orelse
                     (Op =:= 81) orelse
@@ -4916,7 +4918,9 @@ xa_be_x64_tc_ovf_bad_rbp_op_p(Op, Ins) ->
                         ((Op >= 212) andalso (Op =< 226)) orelse
                         (Op =:= 243) orelse
                         (Op =:= 244) orelse
-                        (Op =:= 262)) of
+                        (Op =:= 262) orelse
+                        (Op =:= 264) orelse
+                        (Op =:= 265)) of
                         true -> true;
                         false -> case ((Op =:= 18) orelse
                             (Op =:= 19) orelse

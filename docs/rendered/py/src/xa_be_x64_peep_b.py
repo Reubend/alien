@@ -4577,13 +4577,13 @@ def xa_be_x64_chk_avx2_int_ok(op, ins):
         (
             (
                 (
-                    (lambda __xar_k: (xa_be_x64_chk_reg_p(nth(3, ins)) if al_equal(__xar_k, 249) or al_equal(__xar_k, 250) or al_equal(__xar_k, 251) or al_equal(__xar_k, 252) else ((
+                    (lambda __xar_k: (xa_be_x64_chk_reg_p(nth(3, ins)) if al_equal(__xar_k, 249) or al_equal(__xar_k, 250) or al_equal(__xar_k, 251) or al_equal(__xar_k, 252) or al_equal(__xar_k, 264) else ((
                         numberp(nth(3, ins)) and
                         (
                             al_bool((not f64p(nth(3, ins)))) and
                             (al_bool((nth(3, ins) >= 0)) and al_bool((nth(3, ins) <= 255)))
                         )
-                    ) if al_equal(__xar_k, 253) or al_equal(__xar_k, 254) or al_equal(__xar_k, 255) else ((
+                    ) if al_equal(__xar_k, 253) or al_equal(__xar_k, 254) or al_equal(__xar_k, 255) or al_equal(__xar_k, 265) else ((
                         (
                             numberp(nth(4, ins)) and
                             (

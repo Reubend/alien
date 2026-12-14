@@ -315,7 +315,7 @@
          (rt-bss-base (fx- rw-end rt-bss-sz))
          (want-suf (xav-fp-build-rt-bss-objs rt-bss-lbls rt-bss-base rt-bss-sz nil))
          (fma (get m "rt_has_avx2_fma")) (f16 (get m "rt_has_f16c")) (sha (get m "rt_has_sha_ni"))
-         (s41 (get m "rt_has_sse41"))
+         (s41 (get m "rt_has_sse41")) (a512 (get m "rt_has_avx512vl_dq"))
          (rs (get m "rt_static_roots_start")) (re (get m "rt_static_roots_end")))
     (cond
       ((not (car pr)) "data-objs runtime file-backed prefix does not match rebuilt runtime data layout")
@@ -331,10 +331,17 @@
                 (fx< (car s41) dv) (fx> (fx+ (car s41) 8) fb-end)
                 (fx= (car s41) g-fma) (fx= (car s41) g-f16) (fx= (car s41) g-sha)))
        "data-objs invalid rt_has_sse41 guard flag entry")
+      ((and (not (null a512))
+            (or (not (fx= (cdr a512) 8)) (not (fx= (fxand (car a512) 7) 0))
+                (fx< (car a512) dv) (fx> (fx+ (car a512) 8) fb-end)
+                (fx= (car a512) g-fma) (fx= (car a512) g-f16) (fx= (car a512) g-sha)
+                (and (not (null s41)) (fx= (car a512) (car s41)))))
+       "data-objs invalid rt_has_avx512vl_dq guard flag entry")
       ((and (pairp rs) (pairp re)
             (or (and (fx>= g-fma (car rs)) (fx< g-fma (car re)))
                 (and (fx>= g-f16 (car rs)) (fx< g-f16 (car re)))
-                (and (not (null s41)) (fx>= (car s41) (car rs)) (fx< (car s41) (car re)))))
+                (and (not (null s41)) (fx>= (car s41) (car rs)) (fx< (car s41) (car re)))
+                (and (not (null a512)) (fx>= (car a512) (car rs)) (fx< (car a512) (car re)))))
        "guard flag lies inside GC static root range")
       (t (xav-fp-check-mid-and-suffix (cdr pr) (xav-list-len (cdr pr)) (xav-list-len want-suf)
            (fx+ dv rtdsz) rt-bss-base want-suf)))))
@@ -348,12 +355,14 @@
 
 ;; Scan every 8-aligned word of `[data-off, data-off + (data-filesz & ~7))`, returning `#(err scan-list)`.
 (def- xav-fp-scan-s-loop ((elf str) (doff i64) (dv i64) (j i64) (end i64) (iv vec) (niv i64)
-                           (vbase i64) (text-end i64) (g-fma i64) (g-f16 i64) (g-s41 i64) (acc list)) -> vec
+                           (vbase i64) (text-end i64) (g-fma i64) (g-f16 i64) (g-s41 i64) (g-512 i64) (acc list)) -> vec
   (if (fx>= j end)
     (vec "" (reverse acc))
     (let ((w (xav-fp-u64 elf (fx+ doff j))))
       (cond
-        ((or (xav-fp-in-flag-p w g-fma) (xav-fp-in-flag-p w g-f16) (and (fx> g-s41 0) (xav-fp-in-flag-p w g-s41)))
+        ((or (xav-fp-in-flag-p w g-fma) (xav-fp-in-flag-p w g-f16)
+             (and (fx> g-s41 0) (xav-fp-in-flag-p w g-s41))
+             (and (fx> g-512 0) (xav-fp-in-flag-p w g-512)))
          (vec (cat "data word at " (str (fx+ dv j)) " names a guard flag address") nil))
         ((and (>= w vbase) (< w (fx+ vbase 192)))
          (vec (cat "data word at " (str (fx+ dv j)) " points into ELF header prefix") nil))
@@ -361,9 +370,9 @@
          (let ((it (xav-fp-find-item iv 0 niv w)))
            (if (null it)
              (vec (cat "data word at " (str (fx+ dv j)) " points into an alignment gap") nil)
-             (xav-fp-scan-s-loop elf doff dv (fx+ j 8) end iv niv vbase text-end g-fma g-f16 g-s41
+             (xav-fp-scan-s-loop elf doff dv (fx+ j 8) end iv niv vbase text-end g-fma g-f16 g-s41 g-512
                (cons (list (fx+ dv j) (at it 0) w) acc)))))
-        (t (xav-fp-scan-s-loop elf doff dv (fx+ j 8) end iv niv vbase text-end g-fma g-f16 g-s41 acc))))))
+        (t (xav-fp-scan-s-loop elf doff dv (fx+ j 8) end iv niv vbase text-end g-fma g-f16 g-s41 g-512 acc))))))
 
 ;; Build `(name va)` label pairs from all items in `iv` and all `(sym base size)` entries in `dobjs`.
 (def- xav-fp-collect-lbl-pairs ((iv vec) (i i64) (n i64) (dobjs list) (acc list)) -> list
@@ -386,7 +395,7 @@
        (if (not (and (pairp ins) (fixnump (car ins))))
          nil
          (let ((op (car ins)))
-           (if (or (and (fx>= op 46) (fx<= op 49)) (fx= op 191))
+           (if (or (and (fx>= op 46) (fx<= op 49)) (and (fx= op 191) (not (null (cdr ins)))))
              nil
              (xav-fp-user-insts-safe-p (cdr insts)))))))))
 
@@ -678,10 +687,7 @@
                (p-imm (at mr 0))
                (has-imm (or (fx= map-sel 3) (and (fx= map-sel 1) (xav-fp-vex-m1-imm8-p op))))
                (p-end (if (and (fx>= p-imm 0) has-imm) (fx+ p-imm 1) p-imm))
-               (fpx (cond
-                      ((and (fx= map-sel 2) (xav-fp-fma3-op-p op)) 'fma)
-                      ((or (and (fx= map-sel 2) (fx= op 19)) (and (fx= map-sel 3) (fx= op 29))) 'f16c)
-                      (t nil)))
+               (fpx 'avx512)
                (wr-p (and (fx= map-sel 1) (or (fx= op 17) (fx= op 127) (fx= op 41) (fx= op 214))))
                (rip-p (at mr 4))
                (rip-a (if rip-p (fx+ (fx+ pc (fx- p-end p0)) (at mr 5)) 0))
@@ -981,7 +987,7 @@
 
 ;; Trusted stub names allowed in `(stub NAME tramp ...)` records (all compiler trampolines + HW crypto/PQC/ECC/FFI leaves).
 (def- xav-fp-known-stub-p ((nm str)) -> bool
-  (or (equal nm "_start") (equal nm "m4b_detect_cpu_features") (equal nm "m4b_detect_sse42") (equal nm "m4b_detect_sse41")
+  (or (equal nm "_start") (equal nm "m4b_detect_cpu_features") (equal nm "m4b_detect_sse42") (equal nm "m4b_detect_sse41") (equal nm "m4b_detect_avx512vl_dq")
       (equal nm "m4b_cstr_eq") (equal nm "m4b_cstr_len") (equal nm "m4b_write_u64")
       (equal nm "m4b_print_gc_stats") (equal nm "m4b_parse_cli_dashdash") (equal nm "m4b_run_cli_call")
       (equal nm "rt_gc_entry") (equal nm "rt_call_clo") (equal nm "rt_tail_guard")
@@ -1070,12 +1076,14 @@
 ;; Inspect immediate operands of one instruction: reject flag-word/detector-interior/gap immediates,
 ;; and emit `(imm-addr callee pc)` into `cedges` for any immediate falling in `[vbase+192, vbase+text_end)`.
 (def- xav-fp-check-imms ((imms list) (nm str) (pc i64) (iv vec) (niv i64) (det-st i64) (det-en i64)
-                          (vbase i64) (text-end i64) (g-fma i64) (g-f16 i64) (g-s41 i64) (cedges list)) -> (pair str list)
+                          (vbase i64) (text-end i64) (g-fma i64) (g-f16 i64) (g-s41 i64) (g-512 i64) (cedges list)) -> (pair str list)
   (if (null imms)
     (cons "" cedges)
     (let ((v (car imms)))
       (cond
-        ((or (xav-fp-in-flag-p v g-fma) (xav-fp-in-flag-p v g-f16) (and (fx> g-s41 0) (xav-fp-in-flag-p v g-s41)))
+        ((or (xav-fp-in-flag-p v g-fma) (xav-fp-in-flag-p v g-f16)
+             (and (fx> g-s41 0) (xav-fp-in-flag-p v g-s41))
+             (and (fx> g-512 0) (xav-fp-in-flag-p v g-512)))
          (cons (cat nm "@" (str pc) ": immediate operand lies in guard flag word [G, G+8)") nil))
         ((and (>= v (fx+ vbase 192)) (< v (fx+ vbase text-end)))
          (let ((tit (xav-fp-find-item iv 0 niv v)))
@@ -1083,16 +1091,16 @@
              ((null tit) (cons (cat nm "@" (str pc) ": immediate code address points into alignment gap") nil))
              ((and (fx> v det-st) (fx< v det-en))
               (cons (cat nm "@" (str pc) ": immediate code address targets interior of detector") nil))
-             (t (xav-fp-check-imms (cdr imms) nm pc iv niv det-st det-en vbase text-end g-fma g-f16 g-s41
+             (t (xav-fp-check-imms (cdr imms) nm pc iv niv det-st det-en vbase text-end g-fma g-f16 g-s41 g-512
                   (cons (list 'imm-addr (at tit 0) pc) cedges))))))
-        (t (xav-fp-check-imms (cdr imms) nm pc iv niv det-st det-en vbase text-end g-fma g-f16 g-s41 cedges))))))
+        (t (xav-fp-check-imms (cdr imms) nm pc iv niv det-st det-en vbase text-end g-fma g-f16 g-s41 g-512 cedges))))))
 
 ;; Inspect all decoded instructions of one item: check immediates, exclusive flag writes/lea, RW data-objs,
 ;; detector offset-0 rule (by canonical address `det-st`), mid-instruction targets, `M(f)` edges, and closure edges.
 ;; Returns `#(err m-edges closure-edges interior-entries)`.
 (def- xav-fp-check-item-insts ((insts vec) (o2i map) (i i64) (n i64) (it vec) (iv vec) (niv i64)
                                 (det-st i64) (det-en i64) (sse-st i64) (vbase i64) (text-end i64) (dv i64)
-                                (rw-end i64) (g-fma i64) (g-f16 i64) (g-s41 i64) (dranges list) (edges list) (cedges list) (entries list)) -> vec
+                                (rw-end i64) (g-fma i64) (g-f16 i64) (g-s41 i64) (g-512 i64) (dranges list) (edges list) (cedges list) (entries list)) -> vec
   (if (fx>= i n)
     (vec "" (reverse edges) (reverse cedges) entries)
     (let* ((ins (at insts i)) (pc (at ins 0)) (kd (at ins 2)) (tgt (at ins 3))
@@ -1100,10 +1108,12 @@
            (nm (at it 0)) (ist (at it 2)) (ien (at it 3))
            (det-p (fx= ist det-st))
            (s41-det-p (and (eq (at it 1) 'stub) (equal nm "m4b_detect_sse41")))
-           (ir (xav-fp-check-imms imms nm pc iv niv det-st det-en vbase text-end g-fma g-f16 g-s41 cedges)))
+           (a512-det-p (and (eq (at it 1) 'stub) (equal nm "m4b_detect_avx512vl_dq")))
+           (ir (xav-fp-check-imms imms nm pc iv niv det-st det-en vbase text-end g-fma g-f16 g-s41 g-512 cedges)))
       (cond
         ((not (equal (car ir) "")) (vec (car ir) nil nil nil))
-        ((and (eq (at it 1) 'stub) (not (null fpx)) (not (and (eq fpx 'avx2) (xav-fp-hw-avx2-stub-p nm))))
+        ((and (eq (at it 1) 'stub) (not (null fpx))
+              (not (and (or (eq fpx 'avx2) (eq fpx 'avx512)) (xav-fp-hw-avx2-stub-p nm))))
          (vec (cat "stub " nm " contains forbidden FMA/F16C instruction") nil nil nil))
         ((and (not (null rk)) (or (xav-fp-overlap-flag-p ra 8 g-fma) (xav-fp-overlap-flag-p ra 8 g-f16))
               (or (eq rk 'lea) (and (not det-p) (eq rk 'write))
@@ -1112,6 +1122,10 @@
         ((and (not (null rk)) (fx> g-s41 0) (xav-fp-overlap-flag-p ra 8 g-s41)
               (or (eq rk 'lea) (and (not s41-det-p) (eq rk 'write))
                   (and (not s41-det-p) (not (or (eq rk 'load) (eq rk 'cmp0) (eq rk 'test))))))
+         (vec (cat nm "@" (str pc) ": forbidden RIP-relative access to guard flag (" (str rk) ")") nil nil nil))
+        ((and (not (null rk)) (fx> g-512 0) (xav-fp-overlap-flag-p ra 8 g-512)
+              (or (eq rk 'lea) (and (not a512-det-p) (eq rk 'write))
+                  (and (not a512-det-p) (not (or (eq rk 'load) (eq rk 'cmp0) (eq rk 'test))))))
          (vec (cat nm "@" (str pc) ": forbidden RIP-relative access to guard flag (" (str rk) ")") nil nil nil))
         ((and (not (null rk)) (fx>= ra dv) (fx< ra rw-end) (not (xav-fp-in-data-objs-p dranges ra)))
          (vec (cat nm "@" (str pc) ": RIP-relative RW reference outside data-objs: " (str ra)) nil nil nil))
@@ -1130,9 +1144,9 @@
               ((and (eq kd 'call) (not (fx= tgt ist)) (not (eq (at it 1) 'stub)))
                (vec (cat nm "@" (str pc) ": call targets nonzero interior offset of self") nil nil nil))
               ((eq kd 'call)
-               (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 dranges
+               (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 g-512 dranges
                  (cons (list 'call nm pc) edges) (cdr ir) entries))
-              (t (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 dranges
+              (t (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 g-512 dranges
                    edges (cdr ir) entries))))
            (t
             (let ((tit (xav-fp-find-item iv 0 niv tgt)))
@@ -1144,7 +1158,7 @@
                  (vec (cat nm "@" (str pc) ": inter-item transfer targets interior offset of " (at tit 0)) nil nil nil))
                 (t (let ((ek (cond ((eq kd 'call) 'call) ((eq kd 'jmp) 'tail) (t 'cjmp)))
                          (en1 (if (fx= tgt (at tit 2)) entries (cons (cons (at tit 0) tgt) entries))))
-                     (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 dranges
+                     (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 g-512 dranges
                        (cons (list ek (at tit 0) pc) edges) (cdr ir) en1))))))))
         ((and (not (null rk)) (fx>= ra (fx+ vbase 192)) (fx< ra (fx+ vbase text-end)))
          (let ((tit (xav-fp-find-item iv 0 niv ra)))
@@ -1154,9 +1168,9 @@
                    (en1 (if (or (fx= ra (at tit 2))
                                 (and (fx= ist sse-st) (or (fx= ra (fx+ sse-st 379)) (fx= ra (fx+ sse-st 394)))))
                           entries (cons (cons (at tit 0) ra) entries))))
-               (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 dranges
+               (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 g-512 dranges
                  e1 (cdr ir) en1)))))
-        (t (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 dranges
+        (t (xav-fp-check-item-insts insts o2i (fx+ i 1) n it iv niv det-st det-en sse-st vbase text-end dv rw-end g-fma g-f16 g-s41 g-512 dranges
              edges (cdr ir) entries))))))
 
 ;;; ---------------------------------------------------------------------------
@@ -1200,7 +1214,7 @@
 ;; Strict allowlist step of abstract state `st = #(gmask regs slots cc-flag)` across one decoded instruction `ins`.
 ;; Any unrecognized/untracked instruction, `rbp`/`rsp` write, `pop`, `push`, or indirect/unknown call kills ALL spill slots;
 ;; direct `call rel32` to a verified item in `call-ok-m` wipes registers/`cc` while preserving `rbp`-negative spill slots.
-(def- xav-fp-step-state ((st vec) (ins vec) (g-fma i64) (g-f16 i64) (g-s41 i64) (call-ok-m map)) -> vec
+(def- xav-fp-step-state ((st vec) (ins vec) (g-fma i64) (g-f16 i64) (g-s41 i64) (g-512 i64) (call-ok-m map)) -> vec
   (let* ((gm (at st 0)) (rm (at st 1)) (sm (at st 2)) (cc (at st 3))
          (rop (at ins 9)))
     (if (not (pairp rop))
@@ -1210,7 +1224,9 @@
           ((eq tag 'nop) st)
           ((eq tag 'load-flag)
            (let* ((r (nth 1 rop)) (addr (nth 2 rop))
-                  (fid (cond ((fx= addr g-fma) 1) ((fx= addr g-f16) 2) ((and (fx> g-s41 0) (fx= addr g-s41)) 3) (t 0)))
+                  (fid (cond ((fx= addr g-fma) 1) ((fx= addr g-f16) 2)
+                             ((and (fx> g-s41 0) (fx= addr g-s41)) 3)
+                             ((and (fx> g-512 0) (fx= addr g-512)) 4) (t 0)))
                   (sm1 (if (or (fx= r 5) (fx= r 4)) (map) sm)))
              (vec gm (if (fx> fid 0) (put rm r fid) (del rm r)) sm1 cc)))
           ((eq tag 'mov-rr)
@@ -1229,7 +1245,8 @@
            (vec gm rm sm (get-or rm (nth 1 rop) 0)))
           ((eq tag 'cmp-m0)
            (vec gm rm sm (cond ((fx= (nth 1 rop) g-fma) 1) ((fx= (nth 1 rop) g-f16) 2)
-                               ((and (fx> g-s41 0) (fx= (nth 1 rop) g-s41)) 3) (t 0))))
+                               ((and (fx> g-s41 0) (fx= (nth 1 rop) g-s41)) 3)
+                               ((and (fx> g-512 0) (fx= (nth 1 rop) g-512)) 4) (t 0))))
           ((eq tag 'kill-r)
            (let* ((r (nth 1 rop)) (keep-f (nth 2 rop))
                   (sm1 (if (or (fx= r 5) (fx= r 4)) (map) sm)))
@@ -1264,23 +1281,23 @@
           (if (equal joined cur) (cons states wl) (cons (vec-set states dst joined) (cons dst wl))))))))
 
 ;; Fixed-point forward must-analysis over one item's decoded instructions, computing guarded flag masks per PC.
-(def- xav-fp-guard-wl ((wl list) (insts vec) (n i64) (o2i map) (states vec) (g-fma i64) (g-f16 i64) (g-s41 i64) (call-ok-m map)) -> vec
+(def- xav-fp-guard-wl ((wl list) (insts vec) (n i64) (o2i map) (states vec) (g-fma i64) (g-f16 i64) (g-s41 i64) (g-512 i64) (call-ok-m map)) -> vec
   (if (null wl)
     states
     (let* ((i (car wl)) (rem (cdr wl)) (st (at states i)) (ins (at insts i))
            (kd (at ins 2)) (tgt (at ins 3)) (cc (at ins 4))
-           (st1 (xav-fp-step-state st ins g-fma g-f16 g-s41 call-ok-m))
+           (st1 (xav-fp-step-state st ins g-fma g-f16 g-s41 g-512 call-ok-m))
            (fall (if (or (eq kd 'jmp) (eq kd 'ret) (eq kd 'trap) (eq kd 'ijmp)) -1 (fx+ i 1)))
            (ti (if (or (eq kd 'jmp) (eq kd 'jcc)) (get-or o2i tgt -1) -1))
            (cc-f (at st 3))
-           (gbit (if (fx> cc-f 0) (fxshl 1 (fx- cc-f 1)) 0))
+           (gbit (cond ((fx= cc-f 4) 9) ((fx> cc-f 0) (fxshl 1 (fx- cc-f 1))) (t 0)))
            (st-t (if (and (eq kd 'jcc) (fx= cc 5) (fx> gbit 0))
                    (vec (fxor (at st1 0) gbit) (at st1 1) (at st1 2) 0) st1))
            (st-f (if (and (eq kd 'jcc) (fx= cc 4) (fx> gbit 0))
                    (vec (fxor (at st1 0) gbit) (at st1 1) (at st1 2) 0) st1))
            (r1 (if (fx>= fall 0) (xav-fp-prop-edge fall st-f states rem) (cons states rem)))
            (r2 (if (fx>= ti 0) (xav-fp-prop-edge ti st-t (car r1) (cdr r1)) r1)))
-      (xav-fp-guard-wl (cdr r2) insts n o2i (car r2) g-fma g-f16 g-s41 call-ok-m))))
+      (xav-fp-guard-wl (cdr r2) insts n o2i (car r2) g-fma g-f16 g-s41 g-512 call-ok-m))))
 
 ;; Seed guard dataflow from every interior entry PC of this item, rejecting any mid-instruction entry PC.
 (def- xav-fp-seed-entries ((nm str) (pcs list) (o2i map) (states vec) (wl list)) -> vec
@@ -1293,7 +1310,7 @@
           (xav-fp-seed-entries nm (cdr pcs) o2i (car r) (cdr r)))))))
 
 ;; Scan one item's decoded instructions with computed guard states: unreachable code is UNGUARDED (`gm = 0`).
-(def- xav-fp-check-item-fpx ((insts vec) (states vec) (i i64) (n i64) (nm str) (u-fma bool)) -> vec
+(def- xav-fp-check-item-fpx ((insts vec) (states vec) (i i64) (n i64) (nm str) (u-fma bool) (hw-stub bool)) -> vec
   (if (fx>= i n)
     (vec "" u-fma)
     (let* ((ins (at insts i)) (fpx (at ins 8)) (st (at states i))
@@ -1303,9 +1320,11 @@
          (vec (cat nm "@" (str (at ins 0)) ": unguarded F16C instruction (never excused by fpre)") nil))
         ((and (eq fpx 'sse41) (fx= (fxand gm 4) 0))
          (vec (cat nm "@" (str (at ins 0)) ": unguarded SSE4.1 roundsd instruction (never excused by fpre)") nil))
+        ((and (eq fpx 'avx512) (not hw-stub) (fx= (fxand gm 8) 0))
+         (vec (cat nm "@" (str (at ins 0)) ": unguarded AVX-512 EVEX instruction (never excused by fpre)") nil))
         ((and (or (eq fpx 'fma) (eq fpx 'avx2)) (fx= (fxand gm 1) 0))
-         (xav-fp-check-item-fpx insts states (fx+ i 1) n nm t))
-        (t (xav-fp-check-item-fpx insts states (fx+ i 1) n nm u-fma))))))
+         (xav-fp-check-item-fpx insts states (fx+ i 1) n nm t hw-stub))
+        (t (xav-fp-check-item-fpx insts states (fx+ i 1) n nm u-fma hw-stub))))))
 
 ;; Check whether an item has any unguarded edge into `pprime` (unreachable PCs are treated as UNGUARDED `gm = 0`).
 (def- xav-fp-has-unguarded-to-pp ((edges list) (o2i map) (states vec) (pp map)) -> bool
@@ -1658,7 +1677,7 @@
 
 ;; Decode every tiled item, enforce exclusive writes/immediates/edges/code-ptr-arith/T1/T2/T3, and collect per-item decode tables.
 (def- xav-fp-decode-all ((iv vec) (i i64) (n i64) (elf str) (vbase i64) (text-end i64) (dv i64) (rw-end i64)
-                          (det-st i64) (det-en i64) (sse-st i64) (g-fma i64) (g-f16 i64) (g-s41 i64) (dranges list)
+                          (det-st i64) (det-en i64) (sse-st i64) (g-fma i64) (g-f16 i64) (g-s41 i64) (g-512 i64) (dranges list)
                           (air-m map) (ulbl map) (iset map) (insts-v vec) (o2i-v vec)
                           (edges-v vec) (cedges-v vec) (ent-m map)) -> vec
   (if (fx>= i n)
@@ -1670,7 +1689,7 @@
         (vec (at dr 0) insts-v o2i-v edges-v cedges-v ent-m)
         (let* ((ins-v (at dr 1)) (o2i (at dr 2))
                (cr (xav-fp-check-item-insts ins-v o2i 0 (vec-len ins-v) it iv n det-st det-en sse-st
-                     vbase text-end dv rw-end g-fma g-f16 g-s41 dranges nil nil nil)))
+                     vbase text-end dv rw-end g-fma g-f16 g-s41 g-512 dranges nil nil nil)))
           (if (not (equal (at cr 0) ""))
             (vec (at cr 0) insts-v o2i-v edges-v cedges-v ent-m)
             (let* ((edges (at cr 1))
@@ -1692,7 +1711,7 @@
               (cond
                 ((not (equal t1e "")) (vec t1e insts-v o2i-v edges-v cedges-v ent-m))
                 ((not (equal t2e "")) (vec t2e insts-v o2i-v edges-v cedges-v ent-m))
-                (t (xav-fp-decode-all iv (fx+ i 1) n elf vbase text-end dv rw-end det-st det-en sse-st g-fma g-f16 g-s41
+                (t (xav-fp-decode-all iv (fx+ i 1) n elf vbase text-end dv rw-end det-st det-en sse-st g-fma g-f16 g-s41 g-512
                      dranges air-m ulbl iset (vec-set insts-v i ins-v) (vec-set o2i-v i o2i)
                      (vec-set edges-v i edges) (vec-set cedges-v i cedges)
                      (xav-fp-add-entries (at cr 3) ent-m)))))))))))
@@ -1711,7 +1730,7 @@
 
 ;; Run per-item guard dataflow and seed `P0` with items holding unguarded FMA (failing immediately on unguarded F16C/SSE4.1 or mid-inst entry).
 (def- xav-fp-run-guards ((iv vec) (i i64) (n i64) (insts-v vec) (o2i-v vec) (ent-m map)
-                          (g-fma i64) (g-f16 i64) (g-s41 i64) (call-ok-m map) (states-v vec) (p0 map)) -> vec
+                          (g-fma i64) (g-f16 i64) (g-s41 i64) (g-512 i64) (call-ok-m map) (states-v vec) (p0 map)) -> vec
   (if (fx>= i n)
     (vec "" states-v p0)
     (let* ((it (at iv i)) (nm (at it 0)) (ins-v (at insts-v i)) (o2i (at o2i-v i))
@@ -1721,12 +1740,12 @@
            (r1 (xav-fp-seed-entries nm (get-or ent-m nm nil) o2i (car r0) (cdr r0))))
       (if (not (equal (at r1 0) ""))
         (vec (at r1 0) states-v p0)
-        (let* ((sts1 (xav-fp-guard-wl (at r1 2) ins-v ni o2i (at r1 1) g-fma g-f16 g-s41 call-ok-m))
-               (fr (xav-fp-check-item-fpx ins-v sts1 0 ni nm nil))
-               (hw-avx2 (and (eq (at it 1) 'stub) (xav-fp-hw-avx2-stub-p nm))))
+        (let* ((sts1 (xav-fp-guard-wl (at r1 2) ins-v ni o2i (at r1 1) g-fma g-f16 g-s41 g-512 call-ok-m))
+               (hw-avx2 (and (eq (at it 1) 'stub) (xav-fp-hw-avx2-stub-p nm)))
+               (fr (xav-fp-check-item-fpx ins-v sts1 0 ni nm nil hw-avx2)))
           (if (not (equal (at fr 0) ""))
             (vec (at fr 0) states-v p0)
-            (xav-fp-run-guards iv (fx+ i 1) n insts-v o2i-v ent-m g-fma g-f16 g-s41 call-ok-m (vec-set states-v i sts1)
+            (xav-fp-run-guards iv (fx+ i 1) n insts-v o2i-v ent-m g-fma g-f16 g-s41 g-512 call-ok-m (vec-set states-v i sts1)
               (if (and (at fr 1) (not hw-avx2)) (put p0 nm t) p0))))))))
 
 ;; Collect all root names from `(roots (core ...) (err ...) (static ...))` into a map.
@@ -1877,17 +1896,19 @@
                           g-fma g-f16 g-sha dobjs-cl (at do 1) (at do 2) g)))
              (if (not (equal gerr ""))
                gerr
-               (let ((s41-o (get (at do 1) "rt_has_sse41")))
+               (let ((s41-o (get (at do 1) "rt_has_sse41"))
+                     (a512-o (get (at do 1) "rt_has_avx512vl_dq")))
                  (xav-fpre-verify-image-tail elf form0 iv niv vbase text-end data-off dv data-filesz rw-end
-                   det-it g-fma g-f16 (if (pairp s41-o) (car s41-o) 0) sse-st (at do 2) drefs-cl roots-cl
+                   det-it g-fma g-f16 (if (pairp s41-o) (car s41-o) 0) (if (pairp a512-o) (car a512-o) 0)
+                   sse-st (at do 2) drefs-cl roots-cl
                    (nth 4 g) (nth 5 g) (xav-fp-put-list (nth 6 g) (map))))))))))))
 
 ;; Final stage of linked-image verification: `drefs = S`, full item decode/T1-T3, roots, guard dataflow, and rules (a)-(d).
 (def- xav-fpre-verify-image-tail ((elf str) form0 (iv vec) (niv i64) (vbase i64) (text-end i64) (data-off i64)
                                    (dv i64) (data-filesz i64) (rw-end i64) (det-it vec) (g-fma i64) (g-f16 i64)
-                                   (g-s41 i64) (sse-st i64) (dranges list) drefs-cl roots-cl
+                                   (g-s41 i64) (g-512 i64) (sse-st i64) (dranges list) drefs-cl roots-cl
                                    (core-r list) (err-r list) (fpre-m map)) -> str
-  (let ((sr (xav-fp-scan-s-loop elf data-off dv 0 (fxand data-filesz -8) iv niv vbase text-end g-fma g-f16 g-s41 nil)))
+  (let ((sr (xav-fp-scan-s-loop elf data-off dv 0 (fxand data-filesz -8) iv niv vbase text-end g-fma g-f16 g-s41 g-512 nil)))
     (if (not (equal (at sr 0) ""))
       (at sr 0)
       (let ((scan-s (at sr 1)))
@@ -1902,7 +1923,7 @@
                               (xav-fp-index-air-fns (cdr (cdr air-l)) (map)) (map)))
                      (ulbl (xav-fp-user-lbl-map iv 0 niv (map)))
                      (iset (xav-fp-item-name-set iv 0 niv (map)))
-                     (da (xav-fp-decode-all iv 0 niv elf vbase text-end dv rw-end det-st det-en sse-st g-fma g-f16 g-s41
+                     (da (xav-fp-decode-all iv 0 niv elf vbase text-end dv rw-end det-st det-en sse-st g-fma g-f16 g-s41 g-512
                            dranges air-m ulbl iset (vec-make niv (vec)) (vec-make niv (map))
                            (vec-make niv nil) (vec-make niv nil) (at se 1))))
                 (if (not (equal (at da 0) ""))
@@ -1913,7 +1934,7 @@
                     (if (not (equal re ""))
                       re
                       (let* ((call-ok-m (xav-fp-call-ok-map iv 0 niv (map)))
-                             (gr (xav-fp-run-guards iv 0 niv (at da 1) (at da 2) (at da 5) g-fma g-f16 g-s41 call-ok-m
+                             (gr (xav-fp-run-guards iv 0 niv (at da 1) (at da 2) (at da 5) g-fma g-f16 g-s41 g-512 call-ok-m
                                    (vec-make niv (vec)) (map))))
                         (if (not (equal (at gr 0) ""))
                           (at gr 0)
@@ -1950,27 +1971,28 @@
 ;; (unmasked by rt-template or stub byte pins). Returns `(err . unguarded-fma-p)`.
 (def- xav-fp-u-eval ((nm str) (kd any) (raw str)) -> (pair str bool)
   (let* ((vbase 4194304) (text-end 4096) (dv 4198400) (rw-end 4202496)
-         (g-fma 4198464) (g-f16 4198472) (g-s41 4198480) (det-st 4194560) (det-en 4195087) (sse-st 4195100)
+         (g-fma 4198464) (g-f16 4198472) (g-s41 4198480) (g-512 4198488) (det-st 4194560) (det-en 4195087) (sse-st 4195100)
          (st 4195328) (en (fx+ st (len raw)))
          (elf (cat (xav-fp-u-rep 0 1024 nil) raw))
          (it (vec nm kd st en nil "" nil))
          (iv (vec (vec "m4b_detect_cpu_features" 'stub det-st det-en nil "" nil)
                   it
                   (vec "xfn_target" 'user 4196352 4196416 "target" "" nil)))
-         (dranges (list (cons g-fma (fx+ g-fma 8)) (cons g-f16 (fx+ g-f16 8)) (cons g-s41 (fx+ g-s41 8))))
+         (dranges (list (cons g-fma (fx+ g-fma 8)) (cons g-f16 (fx+ g-f16 8))
+                        (cons g-s41 (fx+ g-s41 8)) (cons g-512 (fx+ g-512 8))))
          (dr (xav-fp-decode-item-loop elf 1024 (fx+ 1024 (len raw)) vbase 0 (map) nil)))
     (if (not (equal (at dr 0) ""))
       (cons (at dr 0) nil)
       (let* ((ins-v (at dr 1)) (o2i (at dr 2))
              (cr (xav-fp-check-item-insts ins-v o2i 0 (vec-len ins-v) it iv 3 det-st det-en sse-st
-                   vbase text-end dv rw-end g-fma g-f16 g-s41 dranges nil nil nil)))
+                   vbase text-end dv rw-end g-fma g-f16 g-s41 g-512 dranges nil nil nil)))
         (if (not (equal (at cr 0) ""))
           (cons (at cr 0) nil)
           (let ((cpe (xav-fp-check-code-ptr-arith nm kd ins-v o2i vbase text-end)))
             (if (not (equal cpe ""))
               (cons cpe nil)
               (let* ((call-ok-m (xav-fp-call-ok-map iv 0 3 (map)))
-                     (gr (xav-fp-run-guards (vec it) 0 1 (vec ins-v) (vec o2i) (map) g-fma g-f16 g-s41 call-ok-m (vec (vec)) (map))))
+                     (gr (xav-fp-run-guards (vec it) 0 1 (vec ins-v) (vec o2i) (map) g-fma g-f16 g-s41 g-512 call-ok-m (vec (vec)) (map))))
                 (if (not (equal (at gr 0) ""))
                   (cons (at gr 0) nil)
                   (cons "" (has (at gr 2) nm)))))))))))
@@ -2008,9 +2030,11 @@
 
 ;; Run all direct decoder, code-pointer, and guard-dataflow unit tests; return "" on PASS.
 (def xav-fpre-decoder-unit-tests () -> str
-  (let* ((st 4195328) (g-fma 4198464) (g-f16 4198472) (g-s41 4198480) (det-st 4194560) (tgt 4196352)
+  (let* ((st 4195328) (g-fma 4198464) (g-f16 4198472) (g-s41 4198480) (g-512 4198488) (det-st 4194560) (tgt 4196352)
          (fma-ret (xav-fp-u-bytes '(196 226 241 184 194 195) nil))
          (s41-ret (xav-fp-u-bytes '(102 15 58 11 192 9 195) nil))
+         (vpmullq-ret (xav-fp-u-bytes '(98 242 245 40 64 194 195) nil))
+         (vprolq-ret (xav-fp-u-bytes '(98 241 253 40 114 201 7 195) nil))
          (tail-r11 (cat (xav-fp-u-bytes '(77 133 219 117 1 195) nil) fma-ret))
          (tail-rbx (cat (xav-fp-u-bytes '(72 133 219 117 1 195) nil) fma-ret))
          (c-ptra (cat (xav-fp-u-bytes '(72 141 5) nil) (xav-fp-u-rel32 (fx+ st 7) tgt) (xav-fp-u-bytes '(72 131 192 40 255 224) nil)))
@@ -2029,6 +2053,10 @@
                         (xav-fp-u-bytes '(77 133 219 117 1 195) nil) s41-ret))
          (c-s41-bad (cat (xav-fp-u-bytes '(76 139 29) nil) (xav-fp-u-rel32 (fx+ st 7) g-f16)
                          (xav-fp-u-bytes '(77 133 219 117 1 195) nil) s41-ret))
+         (c-512-ok (cat (xav-fp-u-bytes '(76 139 29) nil) (xav-fp-u-rel32 (fx+ st 7) g-512)
+                        (xav-fp-u-bytes '(77 133 219 117 1 195 98 242 245 40 64 194) nil) vprolq-ret))
+         (c-512-bad (cat (xav-fp-u-bytes '(76 139 29) nil) (xav-fp-u-rel32 (fx+ st 7) g-fma)
+                         (xav-fp-u-bytes '(77 133 219 117 1 195) nil) vpmullq-ret))
          (cases (list (list "ptrarith" "xa_init_program" 'stub c-ptra "code-pointer arithmetic")
                       (list "detarith" "xa_init_program" 'stub c-deta "code-pointer arithmetic")
                       (list "stk" "xa_init_program" 'stub c-stk "code-pointer")
@@ -2043,6 +2071,11 @@
                       (list "sse41-roundsd-unguarded" "xfn_u" 'user s41-ret "unguarded SSE4.1 roundsd instruction")
                       (list "sse41-roundsd-wrong-flag" "xfn_u" 'user c-s41-bad "unguarded SSE4.1 roundsd instruction")
                       (list "sse41-roundsd-guarded" "xfn_u" 'user c-s41-ok "GUARDED")
+                      (list "avx512-stub" "xa_init_program" 'stub vpmullq-ret "contains forbidden FMA/F16C instruction")
+                      (list "avx512-vpmullq-unguarded" "xfn_u" 'user vpmullq-ret "unguarded AVX-512 EVEX instruction")
+                      (list "avx512-vprolq-unguarded" "xfn_u" 'user vprolq-ret "unguarded AVX-512 EVEX instruction")
+                      (list "avx512-vpmullq-wrong-flag" "xfn_u" 'user c-512-bad "unguarded AVX-512 EVEX instruction")
+                      (list "avx512-vpmullq-vprolq-guarded" "xfn_u" 'user c-512-ok "GUARDED")
                       (list "avx2-vpaddq-unguarded" "xfn_u" 'user (xav-fp-u-bytes '(197 245 212 194 195) nil) "UNGUARDED")
                       (list "avx2-vpxor-unguarded" "xfn_u" 'user (xav-fp-u-bytes '(196 225 117 239 194 195) nil) "UNGUARDED")
                       (list "avx2-vmovdqu-unguarded" "xfn_u" 'user (xav-fp-u-bytes '(196 225 126 111 193 195) nil) "UNGUARDED")

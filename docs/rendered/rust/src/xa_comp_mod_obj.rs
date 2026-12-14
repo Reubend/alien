@@ -1690,7 +1690,9 @@ fn xa_obj_x64_tramps_shaken(tc_r15_p: Val, android_p: Val, win64_p: Val, ffi_p: 
     } else {
         t2
     };
-    let t2c0 = if (al_truthy(&(uses_jit_p)) || al_truthy(&(xa_sb_has_p("rt_x64_detect_avx2_fma", ref_m)))) {
+    let t2c0 = if (al_truthy(&(uses_jit_p)) ||
+            al_truthy(&(xa_sb_has_p("rt_x64_detect_avx2_fma", ref_m))) ||
+            al_truthy(&(xa_sb_has_p("rt_x64_detect_avx512vl_dq", ref_m)))) {
         xa_rt_x64_detect_avx2_onto(t2b)
     } else {
         t2b

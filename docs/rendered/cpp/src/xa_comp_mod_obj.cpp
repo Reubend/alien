@@ -2617,7 +2617,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }();
   const auto t2 = xa_air_m4b_tramp_par_sb_ir_shaken(t1, tc_r15_p, android_p, clone_p, sblj_p, uses_jit_p);
   const auto t2b = al_if((al_truthy(uses_jit_p) || al_truthy(xa_sb_has_p("rt_crc32c_hw", ref_m))), [&]() { return xa_rt_crc32c_hw_onto(t2); }, [&]() { return t2; });
-  const auto t2c0 = al_if((al_truthy(uses_jit_p) || al_truthy(xa_sb_has_p("rt_x64_detect_avx2_fma", ref_m))), [&]() { return xa_rt_x64_detect_avx2_onto(t2b); }, [&]() { return t2b; });
+  const auto t2c0 = [&]() -> AlVal {
+    if (al_truthy(uses_jit_p) ||
+      al_truthy(xa_sb_has_p("rt_x64_detect_avx2_fma", ref_m)) ||
+      al_truthy(xa_sb_has_p("rt_x64_detect_avx512vl_dq", ref_m))) {
+      return xa_rt_x64_detect_avx2_onto(t2b);
+    } else {
+      return t2b;
+    }
+  }();
   const auto t2c = [&]() -> AlVal {
     if (al_truthy(uses_jit_p) ||
       al_truthy(xa_sb_has_p("rt_x64_detect_sse41", ref_m)) ||

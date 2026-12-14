@@ -5977,8 +5977,8 @@ xa_be_x64_chk_avx2_int_ok(Op, Ins) ->
                             case al_truthy(xa_be_x64_chk_reg_p(al_nth(2, Ins))) of
                                 true ->
                                     case Op of
-                                        AlCase_2 when AlCase_2 =:= 249; AlCase_2 =:= 250; AlCase_2 =:= 251; AlCase_2 =:= 252 -> xa_be_x64_chk_reg_p(al_nth(3, Ins));
-                                        AlCase_3 when AlCase_3 =:= 253; AlCase_3 =:= 254; AlCase_3 =:= 255 -> (is_number(al_nth(3, Ins)) andalso
+                                        AlCase_2 when AlCase_2 =:= 249; AlCase_2 =:= 250; AlCase_2 =:= 251; AlCase_2 =:= 252; AlCase_2 =:= 264 -> xa_be_x64_chk_reg_p(al_nth(3, Ins));
+                                        AlCase_3 when AlCase_3 =:= 253; AlCase_3 =:= 254; AlCase_3 =:= 255; AlCase_3 =:= 265 -> (is_number(al_nth(3, Ins)) andalso
                                             (not is_float(al_nth(3, Ins))) andalso
                                             (al_nth(3, Ins) >= 0) andalso
                                             (al_nth(3, Ins) =< 255));

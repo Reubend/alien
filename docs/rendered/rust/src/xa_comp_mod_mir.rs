@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 176 fns, 0 structs | 9 effectful]
+// [Alien pure view (rust) | 179 fns, 0 structs | 9 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -246,7 +246,7 @@ pub fn xa_air_par_compile_chunk(task: Val) -> Val {
     let csst = nth(1, res);
     let sdefs = nth(2, res);
     let cpos0 = head(csst);
-    let cpad = xa_align32_pad(cpos0);
+    let cpad = (if al_truthy(&(xa_cmod_o2_p(mf))) { xa_align32_pad(cpos0) } else { 0 });
     let cpos = al_wrap((cpos0 + cpad));
     let cacc = xa_push_nops(cpad, nth(2, csst));
     let packed = xa_par_pack_cacc(cacc, 0, None, None);
@@ -919,7 +919,11 @@ fn xa_comp_tmpl_link_direct(index: Val, start: Val, cur_id: Val, mod_: Val, vbas
     let bc = (if al_truthy(&(has_bc)) { xa_air_m4b_tmpl_bclos(lut, s, i1, end, dict_2, None) } else { None });
     let i2 = (if al_truthy(&(has_bc)) { head(bc) } else { i1 });
     let bclos = (if al_truthy(&(has_bc)) { tail(bc) } else { None });
-    let pad = (if (kind == 65) { xa_align32_pad(pos) } else { (if (kind == 85) { 0 } else { xa_air_m4b_tmpl_corrupt() }) });
+    let pad = (if (kind == 65) { if al_truthy(&(xa_cmod_o2_p(mod_))) {
+        xa_align32_pad(pos)
+    } else {
+        (al_wrap((16 - (pos & 15))) & 15)
+    } } else { (if (kind == 85) { 0 } else { xa_air_m4b_tmpl_corrupt() }) });
     let pos1 = al_wrap((pos + pad));
     let acc1 = (if (pad == 0) { acc } else { xa_push_nops_raw(pad, acc) });
     let df = xa_comp_tmpl_defs_direct(lut, s, i2, end, dict_2, labels, vbase, pos1, gtbl);
@@ -1001,7 +1005,11 @@ fn xa_comp_rt_stream_buckets(bmap: Val, k: Val, nworkers: Val, id0: Val, cmodp: 
         let r = xa_comp_rt_stream_chunk_loop(st, base_id, xa_air_m4b_cmod_set_id(cmod_empty, base_id), vbase, pos, acc, gtbl, collect_bc_p, None, tmpl);
         let mf = nth(0, r);
         let pos1 = nth(1, r);
-        let cpad = xa_align32_pad(pos1);
+        let cpad = if al_truthy(&(xa_cmod_o2_p(cmodp))) {
+            xa_align32_pad(pos1)
+        } else {
+            (al_wrap((16 - (pos1 & 15))) & 15)
+        };
         let pos2 = al_wrap((pos1 + cpad));
         let acc2 = xa_push_nops(cpad, nth(2, r));
         let csyms = xa_cmod_xcmsymord(mf);
@@ -1108,7 +1116,11 @@ pub fn xa_comp_tmpl_link_fast(index: Val, start: Val, cur_id: Val, mod_: Val, po
     let bc = (if al_truthy(&(has_bc)) { xa_air_m4b_tmpl_bclos(lut, s, i1, end, dict_2, None) } else { None });
     let i2 = (if al_truthy(&(has_bc)) { head(bc) } else { i1 });
     let bclos = (if al_truthy(&(has_bc)) { tail(bc) } else { None });
-    let pad = (if (kind == 65) { xa_align32_pad(pos) } else { (if (kind == 85) { 0 } else { xa_air_m4b_tmpl_corrupt() }) });
+    let pad = (if (kind == 65) { if al_truthy(&(xa_cmod_o2_p(mod_))) {
+        xa_align32_pad(pos)
+    } else {
+        (al_wrap((16 - (pos & 15))) & 15)
+    } } else { (if (kind == 85) { 0 } else { xa_air_m4b_tmpl_corrupt() }) });
     let pos1 = al_wrap((pos + pad));
     let acc1 = (if (pad == 0) { acc } else { xa_push_nops_raw(pad, acc) });
     let df = xa_comp_tmpl_defs(lut, s, i2, end, dict_2, labels, pos1, sdefs);
@@ -2426,20 +2438,21 @@ pub fn xa_air_m4b_rt_data_cstrs(acc: Val) -> Val {
     let __th_38 = xa_rt_data_packed_cstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", __th_37);
     let __th_39 = xa_rt_data_packed_cstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", __th_38);
     let __th_40 = xa_rt_data_packed_cstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", __th_39);
-    let __th_41 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_40);
-    let __th_42 = xa_air_m4b_data_tstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_41);
-    let __th_43 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_42);
-    let __th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", __th_43);
-    let __th_45 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_44);
-    let __th_46 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", __th_45);
-    let __th_47 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", __th_46);
-    let __th_48 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_47);
-    let __th_49 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_48);
-    let __th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_49);
-    let __th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_50);
-    let __th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", __th_51);
-    let __th_53 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", __th_52);
-    xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_53)
+    let __th_41 = xa_rt_data_packed_cstr("m4b_env_no_avx512", "ALIEN_NO_AVX512=1", __th_40);
+    let __th_42 = xa_air_m4b_data_tstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_41);
+    let __th_43 = xa_air_m4b_data_tstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_42);
+    let __th_44 = xa_air_m4b_data_tstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_43);
+    let __th_45 = xa_air_m4b_data_tstr("m4b_msg_bad_call", "Unknown exported function\n", __th_44);
+    let __th_46 = xa_air_m4b_data_tstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_45);
+    let __th_47 = xa_air_m4b_data_tstr("m4b_msg_nl", "\n", __th_46);
+    let __th_48 = xa_air_m4b_data_tstr("m4b_msg_dot", ".", __th_47);
+    let __th_49 = xa_air_m4b_data_tstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_48);
+    let __th_50 = xa_air_m4b_data_tstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_49);
+    let __th_51 = xa_air_m4b_data_tstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_50);
+    let __th_52 = xa_air_m4b_data_tstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_51);
+    let __th_53 = xa_air_m4b_data_tstr("m4b_msg_gc_minor", " MINOR=", __th_52);
+    let __th_54 = xa_air_m4b_data_tstr("m4b_msg_gc_major", " MAJOR=", __th_53);
+    xa_air_m4b_data_tstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_54)
 }
 
 /// Reserve adjacent, independently addressable, file-backed feature flag words.
@@ -2448,7 +2461,77 @@ fn xa_air_m4b_rt_data_fpx_flags(acc: Val) -> Val {
     let __th_1 = acc;
     let __th_2 = xa_rt_data_q("rt_has_avx2_fma", 0, __th_1);
     let __th_3 = xa_rt_data_q("rt_has_f16c", 0, __th_2);
-    xa_rt_data_q("rt_has_sse41", 0, __th_3)
+    let __th_4 = xa_rt_data_q("rt_has_sse41", 0, __th_3);
+    xa_rt_data_q("rt_has_avx512vl_dq", 0, __th_4)
+}
+
+/// Emit `m4b_detect_avx512vl_dq()`: sets `rt_has_avx512vl_dq` to 1 when `rt_has_avx2_fma != 0`, OSXSAVE+XGETBV(0)
+/// enables XMM/YMM/opmask/ZMM state (`0xE6`), CPUID.7.0:EBX has AVX512F+DQ+VL, and `ALIEN_NO_AVX512=1` is absent.
+pub fn xa_rt_detect_avx512_onto(acc: Val) -> Val {
+    xa_asm(
+        acc,
+        label("m4b_detect_avx512vl_dq"),
+        mov_rrip(0, "rt_has_avx2_fma"),
+        cmp_ri(0, 0),
+        jcc_s("e", ".Lm4b_a512_dn"),
+        push(3),
+        xor_rr(1, 1),
+        xgetbv(),
+        and_ri(0, 230),
+        cmp_ri(0, 230),
+        jcc_s("ne", ".Lm4b_a512_pop"),
+        mov_ri(0, 7),
+        xor_rr(1, 1),
+        cpuid(),
+        shr_ri(3, 16),
+        and_ri(3, 32771),
+        cmp_ri(3, 32771),
+        jcc_s("ne", ".Lm4b_a512_pop"),
+        pop(3),
+        mov_rrip(8, "rt_cli_envp"),
+        cmp_ri(8, 0),
+        jcc_s("e", ".Lm4b_a512_ok"),
+        label(".Lm4b_a512_lp"),
+        mov_rm(7, 8, 0),
+        cmp_ri(7, 0),
+        jcc_s("e", ".Lm4b_a512_ok"),
+        add_ri(8, 8),
+        lea_rip(6, "m4b_env_no_avx512"),
+        call("m4b_cstr_eq"),
+        cmp_ri(0, 0),
+        jcc_s("e", ".Lm4b_a512_lp"),
+        ret(),
+        label(".Lm4b_a512_pop"),
+        pop(3),
+        ret(),
+        label(".Lm4b_a512_ok"),
+        mov_ri(0, 1),
+        mov_ripr("rt_has_avx512vl_dq", 0),
+        label(".Lm4b_a512_dn"),
+        ret()
+    )
+}
+
+/// Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+pub fn xa_rt_detect_calls_onto(det_m: Val, acc: Val) -> Val {
+    let m = (if al_eq(det_m, true) { 3 } else { (if numberp(det_m) { det_m } else { 0 }) });
+    let a1 = (if (!((m & 1) == 0)) { xa_asm(acc, call("m4b_detect_sse41")) } else { acc });
+    if (!((m & 2) == 0)) {
+        xa_asm(a1, call("m4b_detect_avx512vl_dq"))
+    } else {
+        a1
+    }
+}
+
+/// Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
+pub fn xa_rt_detect_defs_onto(det_m: Val, acc: Val) -> Val {
+    let m = (if al_eq(det_m, true) { 3 } else { (if numberp(det_m) { det_m } else { 0 }) });
+    let a1 = (if (!((m & 1) == 0)) { xa_rt_detect_sse41_onto(acc) } else { acc });
+    if (!((m & 2) == 0)) {
+        xa_rt_detect_avx512_onto(a1)
+    } else {
+        a1
+    }
 }
 
 /// Emit `m4b_detect_sse41()`: sets `rt_has_sse41` to 1 when CPUID.1:ECX bit 19 (SSE4.1) is set and
@@ -3634,7 +3717,7 @@ fn xa_m4b_user_ir_safe_p(insts: Val) -> Val {
             None
         } else {
             let op = head(ins);
-            if (((op >= 46) && (op <= 49)) || (op == 191)) {
+            if (((op >= 46) && (op <= 49)) || ((op == 191) && (!tail(ins).is_none()))) {
                 None
             } else {
                 xa_m4b_user_ir_safe_p(tail(insts))
@@ -3860,10 +3943,11 @@ fn xa_m4b_pin_tramp_mask(cli_main_p: Val, tbl: Val) -> Val {
     let m8 = (if numberp(xa_lbl_get_val("rt_sb_longjmp", tbl)) { (m7 | 256) } else { m7 });
     let m9 = (if numberp(xa_lbl_get_val("rt_crc32c_hw", tbl)) { (m8 | 512) } else { m8 });
     let m10 = (if numberp(xa_lbl_get_val("rt_x64_wr_slow", tbl)) { (m9 | 2048) } else { m9 });
-    if numberp(xa_lbl_get_val("m4b_detect_sse41", tbl)) {
-        (m10 | 4096)
+    let m11 = (if numberp(xa_lbl_get_val("m4b_detect_sse41", tbl)) { (m10 | 4096) } else { m10 });
+    if numberp(xa_lbl_get_val("m4b_detect_avx512vl_dq", tbl)) {
+        (m11 | 8192)
     } else {
-        m10
+        m11
     }
 }
 

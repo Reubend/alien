@@ -5065,10 +5065,10 @@ pub fn xa_be_x64_chk_avx2_int_ok(op: Val, ins: Val) -> Val {
                 if al_truthy(&(xa_be_x64_chk_reg_p(nth(2, ins)))) {
                     {
                         match op {
-                            249 | 250 | 251 | 252 => {
+                            249 | 250 | 251 | 252 | 264 => {
                                 xa_be_x64_chk_reg_p(nth(3, ins))
                             }
-                            253 | 254 | 255 => {
+                            253 | 254 | 255 | 265 => {
                                 (
                                     numberp(nth(3, ins)) &&
                                     ((!(f64p(nth(3, ins)))) && ((nth(3, ins) >= 0) && (nth(3, ins) <= 255)))

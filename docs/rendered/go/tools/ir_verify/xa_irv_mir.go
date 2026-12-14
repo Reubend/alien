@@ -371,6 +371,7 @@ func xavAmirRripRawLblP(lbl any, codeLbls XaiStrSet) bool {
 		(alEqual(lbl, "rt_has_avx2_fma") ||
 			alEqual(lbl, "rt_has_f16c") ||
 			alEqual(lbl, "rt_has_sse41") ||
+			alEqual(lbl, "rt_has_avx512vl_dq") ||
 			alEqual(lbl, "rt_has_fsgsbase") ||
 			alEqual(lbl, "rt_hash_seed") ||
 			alTruthy(xavStrStartsWithP(lbl, "xpc_"))))
@@ -946,12 +947,12 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 		alen := xavListLen(ins)
 		if ((!numberp(op)) ||
 			(op < 0) ||
-			(op > 263) ||
+			(op > 265) ||
 			(op == 146) ||
 			(op == 147) ||
 			(op == 149) ||
 			(op == 182)) {
-			return alCat(fnName, "@", alStr(idx), ": MIR opcode out of range 0..263: ", alStr(op))
+			return alCat(fnName, "@", alStr(idx), ": MIR opcode out of range 0..265: ", alStr(op))
 		} else {
 			__xar_case_k := op
 			switch __xar_case_k {
@@ -990,7 +991,7 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 				return xavCheckFpxInst(ins, fnName, idx, op, alen)
 			case 217, 218, 219, 220, 221, 222, 223, 224:
 				return xavCheckFpxInst(ins, fnName, idx, op, alen)
-			case 172, 174, 175, 176, 212, 213, 249, 250, 251, 252:
+			case 172, 174, 175, 176, 212, 213, 249, 250, 251, 252, 264:
 				if ((alen == 4) &&
 					alTruthy(xavRegOkP(xavI1(ins))) &&
 					alTruthy(xavRegOkP(xavI2(ins))) &&
@@ -1141,7 +1142,7 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 				} else {
 					return alCat(fnName, "@", alStr(idx), ": invalid SSE/SHA-NI reg-reg operand in op ", alStr(op))
 				}
-			case 155, 157, 239, 253, 254, 255, 262:
+			case 155, 157, 239, 253, 254, 255, 262, 265:
 				if ((alen == 4) &&
 					alTruthy(xavRegOkP(xavI1(ins))) &&
 					alTruthy(xavRegOkP(xavI2(ins))) &&
@@ -1401,14 +1402,20 @@ func xavAmirCheckBoundsLoop[V any](insts []any, idx int64, fnName string, localL
 	}
 }
 
-// True when `insts` contains any FMA3/F16C/SSE4.1 opcode (`215`, `216`, `225`, `226`, `262`) requiring CPU feature guard proof.
+// True when `insts` contains any FMA3/F16C/SSE4.1/AVX-512VL+DQ opcode (`215`, `216`, `225`, `226`, `262`, `264`, `265`) requiring CPU feature guard proof.
 // local
 func xavAmirHasFpxOpP(insts []any) bool {
 	if (insts == nil) {
 		return nil
 	} else if alTruthy(func() any {
 		op := alHead(alHead(insts))
-		return ((op == 215) || (op == 216) || (op == 225) || (op == 226) || (op == 262))
+		return ((op == 215) ||
+			(op == 216) ||
+			(op == 225) ||
+			(op == 226) ||
+			(op == 262) ||
+			(op == 264) ||
+			(op == 265))
 	}()) {
 		return true
 	} else {
@@ -1416,17 +1423,17 @@ func xavAmirHasFpxOpP(insts []any) bool {
 	}
 }
 
-// Read GPR `r`'s 2-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`) from packed mask `rm`.
+// Read GPR `r`'s 3-bit feature-flag tag (`0` none, `1` `rt_has_avx2_fma`, `2` `rt_has_f16c`, `3` `rt_has_sse41`, `4` `rt_has_avx512vl_dq`) from packed mask `rm`.
 // local
 func xavFpxRmGet(rm int64, r int64) int64 {
-	return (alShr(rm, alWrap(alShl(r, 1))) & 3)
+	return (alShr(rm, alWrap((r * 3))) & 7)
 }
 
-// Set GPR `r`'s 2-bit feature-flag tag in packed mask `rm` to `v` (`0..2`).
+// Set GPR `r`'s 3-bit feature-flag tag in packed mask `rm` to `v` (`0..4`).
 // local
 func xavFpxRmSet(rm int64, r int64, v int64) int64 {
-	sh := alWrap(alShl(r, 1))
-	return ((rm & (alWrap(alShl(3, sh)) ^ 4294967295)) | alWrap(alShl(v, sh)))
+	sh := alWrap((r * 3))
+	return ((rm & (alWrap(alShl(7, sh)) ^ 281474976710655)) | alWrap(alShl(v, sh)))
 }
 
 // Clear every GPR in `wmask` from packed 32-bit feature-flag register map `rm`.
@@ -1509,7 +1516,7 @@ func xavFpxKeepFlagsP(op int64) bool {
 func xavFpxKeepSmP(op int64) bool {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 76, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 140, 141, 163, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262, 263:
+	case 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 76, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 140, 141, 163, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 262, 263, 264, 265:
 		return true
 	default:
 		return nil
@@ -1538,6 +1545,8 @@ func xavAmirFpxStep(st []any, ins []any) []any {
 				return 2
 			} else if alEqual(lbl, "rt_has_sse41") {
 				return 3
+			} else if alEqual(lbl, "rt_has_avx512vl_dq") {
+				return 4
 			} else {
 				return 0
 			}
@@ -1732,7 +1741,7 @@ func xavAmirFpxWl(wl []any, iv []any, n int64, l2i map[any]any, jtIdxs []any, st
 	}
 }
 
-// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), and `262` (SSE4.1) instruction is dominated by its flag guard.
+// Scan `iv[i..n)` verifying that every `215/216` (FMA3), `225/226` (F16C), `262` (SSE4.1), and `264/265` (AVX-512VL+DQ) instruction is dominated by its flag guard.
 // local
 func xavAmirFpxCheckSites(iv []any, states []any, i int64, n int64, fnName string) *string {
 	if (i >= n) {
@@ -1746,6 +1755,8 @@ func xavAmirFpxCheckSites(iv []any, states []any, i int64, n int64, fnName strin
 				return 2
 			} else if (op == 262) {
 				return 4
+			} else if ((op == 264) || (op == 265)) {
+				return 8
 			} else {
 				return 0
 			}
@@ -1763,8 +1774,10 @@ func xavAmirFpxCheckSites(iv []any, states []any, i int64, n int64, fnName strin
 						return "rt_has_avx2_fma"
 					} else if (need == 2) {
 						return "rt_has_f16c"
-					} else {
+					} else if (need == 4) {
 						return "rt_has_sse41"
+					} else {
+						return "rt_has_avx512vl_dq"
 					}
 				}(), " guard or byte-grounded CPU feature evidence")
 			}
@@ -2537,7 +2550,7 @@ func xavAmirNhrScanInsts(insts []any, idx int64, blkStart int64, imap any, l2b X
 		}()
 		if ((!numberp(op)) ||
 			(op < 0) ||
-			(op > 263) ||
+			(op > 265) ||
 			(op == 146) ||
 			(op == 147) ||
 			(op == 149) ||

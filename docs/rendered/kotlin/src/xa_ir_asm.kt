@@ -756,6 +756,12 @@ fun xaOpIdV2(op: String): Long {
         op == "vmovq-rx" -> {
             return 260L
         }
+        op == "vpmullq-yyy" -> {
+            return 264L
+        }
+        op == "vprolq-yyi" -> {
+            return 265L
+        }
         else -> {
             return xaOpIdBad(op)
         }
@@ -1734,15 +1740,15 @@ fun xaRtCrc32cDetectOnto(acc: Any?): Any? {
     )
 }
 
-// Emit `rt_x64_detect_avx2_fma()`: probe CPUID + OSXSAVE + XGETBV(0) + F16C + AVX2 for C-hosted `--out-obj`/`--lib`
-// binaries that skip static-ELF `m4b_detect_cpu_features`, storing 1 into `rt_has_f16c` and `rt_has_avx2_fma` when
-// active. Preserves rbx.
+// Emit `rt_x64_detect_avx2_fma()` and `rt_x64_detect_avx512vl_dq()`: probe CPUID + OSXSAVE + XGETBV(0) + F16C + AVX2
+// and AVX-512F+DQ+VL for C-hosted `--out-obj`/`--lib`/ACR/Win64 binaries. Preserves rbx, rsi, rdi (SysV & Win64 safe).
 fun xaRtX64DetectAvx2Onto(acc: Any?): Any? {
     return xaAsm(
         acc,
         label("rt_x64_detect_avx2_fma"),
         push(3L),
-        movRi(0L, 0L),
+        xorRr(0L, 0L),
+        movRipr("rt_has_avx512vl_dq", 0L),
         cpuid(),
         movRr(8L, 0L),
         cmpRi(8L, 1L),
@@ -1781,6 +1787,28 @@ fun xaRtX64DetectAvx2Onto(acc: Any?): Any? {
         movRi(0L, 1L),
         movRipr("rt_has_avx2_fma", 0L),
         label(".Lrt_det_avx2_done"),
+        pop(3L),
+        ret(),
+        label("rt_x64_detect_avx512vl_dq"),
+        push(3L),
+        movRrip(0L, "rt_has_avx2_fma"),
+        cmpRi(0L, 0L),
+        jcc("e", ".Lrt_det_a512_done"),
+        movRi(0L, 7L),
+        xorRr(1L, 1L),
+        cpuid(),
+        shrRi(3L, 16L),
+        andRi(3L, 32771L),
+        cmpRi(3L, 32771L),
+        jcc("ne", ".Lrt_det_a512_done"),
+        xorRr(1L, 1L),
+        xgetbv(),
+        andRi(0L, 230L),
+        cmpRi(0L, 230L),
+        jcc("ne", ".Lrt_det_a512_done"),
+        movRi(0L, 1L),
+        movRipr("rt_has_avx512vl_dq", 0L),
+        label(".Lrt_det_a512_done"),
         pop(3L),
         ret()
     )
@@ -3042,7 +3070,7 @@ fun xaPeepO2FoldLea(prev: Any?, ins: Any?, op2: Any?, acc: Any?, rem: Any?): Any
 fun xaPeepOpModifiesRegP(ins: Any?, reg: Any?): Any? {
     val op = ins.first
     when (op) {
-        3L, 10L, 13L, 17L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 188L, 190L, 248L, 71L, 75L, 136L, 142L, 144L, 150L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 178L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 262L -> {
+        3L, 10L, 13L, 17L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 188L, 190L, 248L, 71L, 75L, 136L, 142L, 144L, 150L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 178L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 262L, 264L, 265L -> {
             return null
         }
         1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 183L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 177L, 260L, 261L -> {
@@ -4104,7 +4132,7 @@ fun xaGcdRegpos(op: Any?): Any? {
         76L, 145L -> {
             return listOf(2L, 3L)
         }
-        81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 239L, 240L, 241L, 242L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 262L -> {
+        81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 239L, 240L, 241L, 242L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 262L, 264L, 265L -> {
             return null
         }
         else -> {
@@ -6130,7 +6158,7 @@ fun xaGasInst(ins: Any?): Any? {
         op < 120L -> {
             return xaGasInstMid(op, ins)
         }
-        (op >= 249L && op <= 260L) -> {
+        ((op >= 249L && op <= 260L) || op == 264L || op == 265L) -> {
             return xaGasAvx2Int(op, ins)
         }
         else -> {

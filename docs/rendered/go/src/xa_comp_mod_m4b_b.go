@@ -414,7 +414,7 @@ func xaAirM4bStage2RtPrepTbl(uRefs any, cmod0b any, usesJitP any, bcloRefs0 any,
 	rtFnLblMap := nth(3, raw)
 	rtKept := func() any { if alTruthy(usesJitP) { return nil }; return nth(4, raw) }()
 	cliMainP := alAnd((!alTruthy(usesJitP)), func() any { return xaAirM4bMainExportP(cmod0b) })
-	trampIr := func() any { if (alTruthy(compactP) && (!alTruthy(usesJitP))) { return xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, rtKept, uRefs, bcloRefs0)) }; return xaAirM4bTrampolineIrOpts(cliMainP) }()
+	trampIr := func() any { if (alTruthy(compactP) && (!alTruthy(usesJitP))) { return xaAirM4bTrampolineIrMask((xaAirM4bTrampMaskFromKept(cliMainP, rtKept, uRefs, bcloRefs0) | func() any { if alTruthy(xaCmodO2P(cmod0b)) { return 8192 }; return 0 }())) }; return xaAirM4bTrampolineIrOpts(cliMainP) }()
 	sst1a := xaStreamAddIr(
 		trampIr,
 		4194304,
@@ -1189,7 +1189,7 @@ func xaAirM4bParFusedHfuncChunk(task any) any {
 	bclos := func() any { if alTruthy(jit0) { return nil }; return reverse(alTail(b3)) }()
 	jitF := alOr(jit0, func() any { return xaAirM4bAnyFullRuntimeRefP(bclos) })
 	cpos0 := alHead(csst)
-	cpad := xaAlign32Pad(cpos0)
+	cpad := func() any { if alTruthy(xaCmodO2P(mf)) { return xaAlign32Pad(cpos0) }; return 0 }()
 	cpos := alWrap((cpos0 + cpad))
 	cacc := xaPushNops(cpad, nth(2, csst))
 	packed := xaParPackCacc(cacc, 0, nil, nil)
@@ -1831,7 +1831,7 @@ func xaAirM4bFinishHmodPar(cmod0 any, topFn any, prof any, hfuncs any, modData a
 			bcloRefs := nth(2, s2)
 			jitSyms := nth(3, s2)
 			pos0 := alHead(sst2)
-			pad0 := xaAlign32Pad(pos0)
+			pad0 := func() any { if alTruthy(xaCmodO2P(cmod0d)) { return xaAlign32Pad(pos0) }; return 0 }()
 			pos0a := alWrap((pos0 + pad0))
 			acc0a := xaPushNops(pad0, nth(2, sst2))
 			fpr := xaParMergeChunksOpts(
@@ -2731,7 +2731,7 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 				bcloRefs := nth(2, s2)
 				jitSyms := nth(3, s2)
 				pos0 := alHead(sst2)
-				pad0 := xaAlign32Pad(pos0)
+				pad0 := func() any { if alTruthy(xaCmodO2P(cmod0d)) { return xaAlign32Pad(pos0) }; return 0 }()
 				pos0a := alWrap((pos0 + pad0))
 				acc0a := xaPushNops(pad0, nth(2, sst2))
 				fpr := xaParMergeChunksOpts(
@@ -3064,7 +3064,7 @@ func xaDumpAirM4bImageTo(forms any, elfPath any, dumpPath any, o2 any) any {
 	qRoots := xaAirM4bModInitRoots(lfuncs, modData)
 	raw := xaAirM4bSelectRtRawPrep(uRefs, cmod0b, nil, bcloRefs0, qRoots, bcloTbl, index, nil, true)
 	cliMainP := xaAirM4bMainExportP(cmod0b)
-	trampIr := xaAirM4bTrampolineIrMask(xaAirM4bTrampMaskFromKept(cliMainP, nth(4, raw), uRefs, bcloRefs0))
+	trampIr := xaAirM4bTrampolineIrMask((xaAirM4bTrampMaskFromKept(cliMainP, nth(4, raw), uRefs, bcloRefs0) | func() any { if alTruthy(o2) { return 8192 }; return 0 }()))
 	stubIr := xaAirM4bNonjitStubsIr(nth(4, raw))
 	sst1a := xaStreamAddIr(trampIr, 4194304, xaStreamNew(xaElfCodeOff(), nil))
 	sst1 := func() any { if (stubIr == nil) { return sst1a }; return xaStreamAddIr(stubIr, 4194304, sst1a) }()

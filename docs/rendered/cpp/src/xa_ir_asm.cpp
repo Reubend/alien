@@ -1092,6 +1092,10 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
     return int64_t{259};
   } else if (al_equal(op, "vmovq-rx")) {
     return int64_t{260};
+  } else if (al_equal(op, "vpmullq-yyy")) {
+    return int64_t{264};
+  } else if (al_equal(op, "vprolq-yyi")) {
+    return int64_t{265};
   } else {
     return xa_op_id_bad(op);
   }
@@ -2052,15 +2056,15 @@ template <typename A = AlVal>
   );
 }
 
-/// Emit `rt_x64_detect_avx2_fma()`: probe CPUID + OSXSAVE + XGETBV(0) + F16C + AVX2 for C-hosted `--out-obj`/`--lib`
-/// binaries that skip static-ELF `m4b_detect_cpu_features`, storing 1 into `rt_has_f16c` and `rt_has_avx2_fma` when
-/// active. Preserves rbx.
+/// Emit `rt_x64_detect_avx2_fma()` and `rt_x64_detect_avx512vl_dq()`: probe CPUID + OSXSAVE + XGETBV(0) + F16C + AVX2
+/// and AVX-512F+DQ+VL for C-hosted `--out-obj`/`--lib`/ACR/Win64 binaries. Preserves rbx, rsi, rdi (SysV & Win64 safe).
 [[nodiscard]] AlVal xa_rt_x64_detect_avx2_onto(auto acc) {
   return xa_asm(
     acc,
     label("rt_x64_detect_avx2_fma"),
     push(int64_t{3}),
-    mov_ri(int64_t{0}, int64_t{0}),
+    xor_rr(int64_t{0}, int64_t{0}),
+    mov_ripr("rt_has_avx512vl_dq", int64_t{0}),
     cpuid(),
     mov_rr(int64_t{8}, int64_t{0}),
     cmp_ri(int64_t{8}, int64_t{1}),
@@ -2099,6 +2103,28 @@ template <typename A = AlVal>
     mov_ri(int64_t{0}, int64_t{1}),
     mov_ripr("rt_has_avx2_fma", int64_t{0}),
     label(".Lrt_det_avx2_done"),
+    pop(int64_t{3}),
+    ret(),
+    label("rt_x64_detect_avx512vl_dq"),
+    push(int64_t{3}),
+    mov_rrip(int64_t{0}, "rt_has_avx2_fma"),
+    cmp_ri(int64_t{0}, int64_t{0}),
+    jcc("e", ".Lrt_det_a512_done"),
+    mov_ri(int64_t{0}, int64_t{7}),
+    xor_rr(int64_t{1}, int64_t{1}),
+    cpuid(),
+    shr_ri(int64_t{3}, int64_t{16}),
+    and_ri(int64_t{3}, int64_t{32771}),
+    cmp_ri(int64_t{3}, int64_t{32771}),
+    jcc("ne", ".Lrt_det_a512_done"),
+    xor_rr(int64_t{1}, int64_t{1}),
+    xgetbv(),
+    and_ri(int64_t{0}, int64_t{230}),
+    cmp_ri(int64_t{0}, int64_t{230}),
+    jcc("ne", ".Lrt_det_a512_done"),
+    mov_ri(int64_t{0}, int64_t{1}),
+    mov_ripr("rt_has_avx512vl_dq", int64_t{0}),
+    label(".Lrt_det_a512_done"),
     pop(int64_t{3}),
     ret()
   );
@@ -3592,6 +3618,8 @@ template <typename A = AlVal>
       case int64_t{258}:
       case int64_t{259}:
       case int64_t{262}:
+      case int64_t{264}:
+      case int64_t{265}:
       {
         return nullptr;
       }
@@ -5183,6 +5211,8 @@ template <typename A = AlVal>
       case int64_t{257}:
       case int64_t{258}:
       case int64_t{262}:
+      case int64_t{264}:
+      case int64_t{265}:
       {
         return nullptr;
       }
@@ -8161,7 +8191,9 @@ template <typename A = AlVal>
     return xa_gas_inst_low(op, ins);
   } else if (op < int64_t{120}) {
     return xa_gas_inst_mid(op, ins);
-  } else if ((op >= int64_t{249}) && (op <= int64_t{260})) {
+  } else if (((op >= int64_t{249}) && (op <= int64_t{260})) ||
+    (op == int64_t{264}) ||
+    (op == int64_t{265})) {
     return xa_gas_avx2_int(op, ins);
   } else {
     return xa_gas_inst_high(op, ins);

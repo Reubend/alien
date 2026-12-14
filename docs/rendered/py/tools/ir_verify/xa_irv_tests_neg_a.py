@@ -8365,7 +8365,7 @@ def xav_air_neg_group_51() -> list[Any]:
             0,
             True,
             [0, "xfn_avx2_6"],
-            [264, 0, 1],
+            [266, 0, 1],
             [21]
         ),
         xav_amir_neg(
@@ -8375,6 +8375,15 @@ def xav_air_neg_group_51() -> list[Any]:
             True,
             [0, "xfn_rnd_imm"],
             [262, 0, 1, 256],
+            [21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-vprolq-imm256",
+            "xfn_vprol_imm",
+            0,
+            True,
+            [0, "xfn_vprol_imm"],
+            [265, 0, 1, 256],
             [21]
         ),
         xav_amir_neg(

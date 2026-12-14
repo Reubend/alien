@@ -2,6 +2,9 @@
 -module(alien_mod).
 -export([xa_be_x64_lv_arity_use_mask/1, xa_be_x64_lv_call_use_mask/2, xa_be_x64_lv_get/2, xa_be_x64_lv_step/6, xa_be_x64_lv_body_ud/4, xa_be_x64_lv_split/10, xa_be_x64_lv_prep_blks/5, xa_be_x64_lv_solve/2, xa_be_x64_lv_dead_def_p/2, xa_be_x64_lv_retarget_prod/4, xa_be_x64_lv_retarget_rmw/3, xa_be_x64_lv_prod_use_mask/1, xa_be_x64_lv_fold_lea_mem/4, xa_be_x64_lv_lea_dies_p/3, xa_be_x64_lv_transp_touches_p/2, xa_be_x64_lv_cmov_transp_p/1, xa_be_x64_lv_find_cmov_post/4, xa_be_x64_lv_find_cmov_pre/5, xa_be_x64_lv_prepend_rewritten/8, xa_be_x64_lv_sc_rw_mask/2, xa_be_x64_lv_pick_free_sc/3, xa_be_x64_lv_sc_find/6, xa_be_x64_lv_try_mov_next/11, xa_be_x64_lv_try_mov_next2/12, xa_be_x64_lv_straight_rw_mask/1, xa_be_x64_lv_tgt_in/3, xa_be_x64_lv_tgt_fl_dead_p/3, xa_be_x64_lv_rewrite_blk/11, xa_be_x64_lv_rw_setcc/9, xa_be_x64_lv_rw_mov/11, xa_be_x64_lv_rw_mov_subst/5, xa_be_x64_liveness_opt_r3/6, xa_be_x64_liveness_opt_r2/5, xa_be_x64_liveness_opt_ex/4, xa_be_x64_liveness_opt/1, xa_be_x64_stub_scan/5, xa_be_x64_post_peep_raw_opts/3, xa_be_x64_post_peep_raw/1, xa_be_x64_compact_raw_frame/5, xa_be_x64_xs_class/1, xa_be_x64_xs_scalar_ir_p/2, xa_be_x64_xs_ud/1, xa_be_x64_xs_live_before/2, xa_be_x64_xs_dst/1, xa_be_x64_xs_pure_def_p/1, xa_be_x64_xs_retarget/2, xa_be_x64_xs_pair_rw/3, xa_be_x64_xs_bwd_pair/5, xa_be_x64_xs_bwd/4, xa_be_x64_xs_kill_reg/3, xa_be_x64_xs_kill_eq/3, xa_be_x64_xs_kill_slot/4, xa_be_x64_xs_slot_get/2, xa_be_x64_xs_eq_p/3, xa_be_x64_lv_fold_const_swap/10, xa_be_x64_lv_rw_lea/11, xa_be_x64_xs_frame_write/1, xa_be_x64_xs_fwd_step/4, xa_be_x64_xs_fwd/5, xa_be_x64_xs_peep/4, xa_be_x64_avx_free_list/2, xa_be_x64_avx_emit_consts/6, xa_be_x64_avx_emit_v256_masks/2, xa_be_x64_avx_emit_v256_loop/12, xa_be_x64_avx_interleave/4, xa_be_x64_avx_retarget_sc/2, xa_be_x64_avx_alloc_lbls/3, xa_be_x64_avx_exit_live/7, xa_be_x64_avx_retarget_y/3, xa_be_x64_avx2_vec_wrap/3]).
 
+%% src/xa_be_x64_opts_a.aln -- x86-64 AIR-L Backend Kit: Backend Optimizations Part A (section 8b: liveness rewriter, br-clean, stub/ddb, dead-slot-stores, lcse, loop rotation)
+%% Shard of the x86-64 AIR-L backend kit (src/xa_be_x64.aln holds the module overview and shard list);
+%% pure Stage-0, xa-be-x64- namespace.
 %% Map a known fixed call arity `k` (0..5) to the SysV GPR argument mask plus `r10`, `rsp`, `rbp`, `r12`, `r13`.
 xa_be_x64_lv_arity_use_mask(K) ->
     case K of
@@ -170,7 +173,7 @@ xa_be_x64_lv_step(Ins, Live, LblToBid, LiveInM, CallArityM, RetMask) ->
         91 -> (Live band 65535);
         AlCase_25 when AlCase_25 =:= 81; AlCase_25 =:= 95; AlCase_25 =:= 97; AlCase_25 =:= 106; AlCase_25 =:= 111; AlCase_25 =:= 114; AlCase_25 =:= 121; AlCase_25 =:= 126; AlCase_25 =:= 127; AlCase_25 =:= 134; AlCase_25 =:= 171 -> (Live bor al_wrap((1 bsl (al_nth(2, Ins) band 63))));
         AlCase_26 when AlCase_26 =:= 96; AlCase_26 =:= 98; AlCase_26 =:= 107; AlCase_26 =:= 115; AlCase_26 =:= 122; AlCase_26 =:= 128; AlCase_26 =:= 151 -> (Live bor al_wrap((1 bsl (al_car(al_cdr(Ins)) band 63))));
-        AlCase_27 when AlCase_27 =:= 82; AlCase_27 =:= 83; AlCase_27 =:= 85; AlCase_27 =:= 86; AlCase_27 =:= 87; AlCase_27 =:= 88; AlCase_27 =:= 89; AlCase_27 =:= 90; AlCase_27 =:= 94; AlCase_27 =:= 99; AlCase_27 =:= 100; AlCase_27 =:= 101; AlCase_27 =:= 102; AlCase_27 =:= 105; AlCase_27 =:= 108; AlCase_27 =:= 109; AlCase_27 =:= 110; AlCase_27 =:= 112; AlCase_27 =:= 113; AlCase_27 =:= 116; AlCase_27 =:= 117; AlCase_27 =:= 118; AlCase_27 =:= 119; AlCase_27 =:= 123; AlCase_27 =:= 124; AlCase_27 =:= 125; AlCase_27 =:= 129; AlCase_27 =:= 130; AlCase_27 =:= 131; AlCase_27 =:= 133; AlCase_27 =:= 152; AlCase_27 =:= 153; AlCase_27 =:= 154; AlCase_27 =:= 155; AlCase_27 =:= 156; AlCase_27 =:= 157; AlCase_27 =:= 158; AlCase_27 =:= 159; AlCase_27 =:= 160; AlCase_27 =:= 161; AlCase_27 =:= 162; AlCase_27 =:= 164; AlCase_27 =:= 165; AlCase_27 =:= 166; AlCase_27 =:= 167; AlCase_27 =:= 168; AlCase_27 =:= 169; AlCase_27 =:= 170; AlCase_27 =:= 172; AlCase_27 =:= 173; AlCase_27 =:= 174; AlCase_27 =:= 175; AlCase_27 =:= 176; AlCase_27 =:= 179; AlCase_27 =:= 180; AlCase_27 =:= 181; AlCase_27 =:= 184; AlCase_27 =:= 185; AlCase_27 =:= 192; AlCase_27 =:= 193; AlCase_27 =:= 194; AlCase_27 =:= 195; AlCase_27 =:= 198; AlCase_27 =:= 199; AlCase_27 =:= 200; AlCase_27 =:= 201; AlCase_27 =:= 202; AlCase_27 =:= 203; AlCase_27 =:= 204; AlCase_27 =:= 205; AlCase_27 =:= 206; AlCase_27 =:= 208; AlCase_27 =:= 209; AlCase_27 =:= 212; AlCase_27 =:= 213; AlCase_27 =:= 214; AlCase_27 =:= 215; AlCase_27 =:= 216; AlCase_27 =:= 217; AlCase_27 =:= 218; AlCase_27 =:= 219; AlCase_27 =:= 220; AlCase_27 =:= 221; AlCase_27 =:= 222; AlCase_27 =:= 223; AlCase_27 =:= 224; AlCase_27 =:= 225; AlCase_27 =:= 226; AlCase_27 =:= 262 -> Live;
+        AlCase_27 when AlCase_27 =:= 82; AlCase_27 =:= 83; AlCase_27 =:= 85; AlCase_27 =:= 86; AlCase_27 =:= 87; AlCase_27 =:= 88; AlCase_27 =:= 89; AlCase_27 =:= 90; AlCase_27 =:= 94; AlCase_27 =:= 99; AlCase_27 =:= 100; AlCase_27 =:= 101; AlCase_27 =:= 102; AlCase_27 =:= 105; AlCase_27 =:= 108; AlCase_27 =:= 109; AlCase_27 =:= 110; AlCase_27 =:= 112; AlCase_27 =:= 113; AlCase_27 =:= 116; AlCase_27 =:= 117; AlCase_27 =:= 118; AlCase_27 =:= 119; AlCase_27 =:= 123; AlCase_27 =:= 124; AlCase_27 =:= 125; AlCase_27 =:= 129; AlCase_27 =:= 130; AlCase_27 =:= 131; AlCase_27 =:= 133; AlCase_27 =:= 152; AlCase_27 =:= 153; AlCase_27 =:= 154; AlCase_27 =:= 155; AlCase_27 =:= 156; AlCase_27 =:= 157; AlCase_27 =:= 158; AlCase_27 =:= 159; AlCase_27 =:= 160; AlCase_27 =:= 161; AlCase_27 =:= 162; AlCase_27 =:= 164; AlCase_27 =:= 165; AlCase_27 =:= 166; AlCase_27 =:= 167; AlCase_27 =:= 168; AlCase_27 =:= 169; AlCase_27 =:= 170; AlCase_27 =:= 172; AlCase_27 =:= 173; AlCase_27 =:= 174; AlCase_27 =:= 175; AlCase_27 =:= 176; AlCase_27 =:= 179; AlCase_27 =:= 180; AlCase_27 =:= 181; AlCase_27 =:= 184; AlCase_27 =:= 185; AlCase_27 =:= 192; AlCase_27 =:= 193; AlCase_27 =:= 194; AlCase_27 =:= 195; AlCase_27 =:= 198; AlCase_27 =:= 199; AlCase_27 =:= 200; AlCase_27 =:= 201; AlCase_27 =:= 202; AlCase_27 =:= 203; AlCase_27 =:= 204; AlCase_27 =:= 205; AlCase_27 =:= 206; AlCase_27 =:= 208; AlCase_27 =:= 209; AlCase_27 =:= 212; AlCase_27 =:= 213; AlCase_27 =:= 214; AlCase_27 =:= 215; AlCase_27 =:= 216; AlCase_27 =:= 217; AlCase_27 =:= 218; AlCase_27 =:= 219; AlCase_27 =:= 220; AlCase_27 =:= 221; AlCase_27 =:= 222; AlCase_27 =:= 223; AlCase_27 =:= 224; AlCase_27 =:= 225; AlCase_27 =:= 226; AlCase_27 =:= 262; AlCase_27 =:= 264; AlCase_27 =:= 265 -> Live;
         _ -> 131071
     end.
 
@@ -185,7 +188,7 @@ xa_be_x64_lv_body_ud(RevBody, U, K, CallArityM) ->
             Rem = al_cdr(RevBody),
             case Op of
                 AlCase_1 when AlCase_1 =:= 5; AlCase_1 =:= 6 -> al_cons((U bor al_wrap((K bsl 17))), RevBody);
-                AlCase_2 when AlCase_2 =:= 0; AlCase_2 =:= 51; AlCase_2 =:= 191; AlCase_2 =:= 75; AlCase_2 =:= 186; AlCase_2 =:= 150; AlCase_2 =:= 82; AlCase_2 =:= 83; AlCase_2 =:= 85; AlCase_2 =:= 86; AlCase_2 =:= 87; AlCase_2 =:= 88; AlCase_2 =:= 89; AlCase_2 =:= 90; AlCase_2 =:= 94; AlCase_2 =:= 99; AlCase_2 =:= 100; AlCase_2 =:= 101; AlCase_2 =:= 102; AlCase_2 =:= 105; AlCase_2 =:= 108; AlCase_2 =:= 109; AlCase_2 =:= 110; AlCase_2 =:= 112; AlCase_2 =:= 113; AlCase_2 =:= 116; AlCase_2 =:= 117; AlCase_2 =:= 118; AlCase_2 =:= 119; AlCase_2 =:= 123; AlCase_2 =:= 124; AlCase_2 =:= 125; AlCase_2 =:= 129; AlCase_2 =:= 130; AlCase_2 =:= 131; AlCase_2 =:= 133; AlCase_2 =:= 152; AlCase_2 =:= 153; AlCase_2 =:= 154; AlCase_2 =:= 155; AlCase_2 =:= 156; AlCase_2 =:= 157; AlCase_2 =:= 158; AlCase_2 =:= 159; AlCase_2 =:= 160; AlCase_2 =:= 161; AlCase_2 =:= 162; AlCase_2 =:= 164; AlCase_2 =:= 165; AlCase_2 =:= 166; AlCase_2 =:= 167; AlCase_2 =:= 168; AlCase_2 =:= 169; AlCase_2 =:= 170; AlCase_2 =:= 172; AlCase_2 =:= 173; AlCase_2 =:= 174; AlCase_2 =:= 175; AlCase_2 =:= 176; AlCase_2 =:= 179; AlCase_2 =:= 180; AlCase_2 =:= 181; AlCase_2 =:= 184; AlCase_2 =:= 185; AlCase_2 =:= 192; AlCase_2 =:= 193; AlCase_2 =:= 194; AlCase_2 =:= 195; AlCase_2 =:= 198; AlCase_2 =:= 199; AlCase_2 =:= 200; AlCase_2 =:= 201; AlCase_2 =:= 202; AlCase_2 =:= 203; AlCase_2 =:= 204; AlCase_2 =:= 205; AlCase_2 =:= 206; AlCase_2 =:= 208; AlCase_2 =:= 209; AlCase_2 =:= 212; AlCase_2 =:= 213; AlCase_2 =:= 214; AlCase_2 =:= 215; AlCase_2 =:= 216; AlCase_2 =:= 217; AlCase_2 =:= 218; AlCase_2 =:= 219; AlCase_2 =:= 220; AlCase_2 =:= 221; AlCase_2 =:= 222; AlCase_2 =:= 223; AlCase_2 =:= 224; AlCase_2 =:= 225; AlCase_2 =:= 226; AlCase_2 =:= 262 -> xa_be_x64_lv_body_ud(Rem, U, K, CallArityM);
+                AlCase_2 when AlCase_2 =:= 0; AlCase_2 =:= 51; AlCase_2 =:= 191; AlCase_2 =:= 75; AlCase_2 =:= 186; AlCase_2 =:= 150; AlCase_2 =:= 82; AlCase_2 =:= 83; AlCase_2 =:= 85; AlCase_2 =:= 86; AlCase_2 =:= 87; AlCase_2 =:= 88; AlCase_2 =:= 89; AlCase_2 =:= 90; AlCase_2 =:= 94; AlCase_2 =:= 99; AlCase_2 =:= 100; AlCase_2 =:= 101; AlCase_2 =:= 102; AlCase_2 =:= 105; AlCase_2 =:= 108; AlCase_2 =:= 109; AlCase_2 =:= 110; AlCase_2 =:= 112; AlCase_2 =:= 113; AlCase_2 =:= 116; AlCase_2 =:= 117; AlCase_2 =:= 118; AlCase_2 =:= 119; AlCase_2 =:= 123; AlCase_2 =:= 124; AlCase_2 =:= 125; AlCase_2 =:= 129; AlCase_2 =:= 130; AlCase_2 =:= 131; AlCase_2 =:= 133; AlCase_2 =:= 152; AlCase_2 =:= 153; AlCase_2 =:= 154; AlCase_2 =:= 155; AlCase_2 =:= 156; AlCase_2 =:= 157; AlCase_2 =:= 158; AlCase_2 =:= 159; AlCase_2 =:= 160; AlCase_2 =:= 161; AlCase_2 =:= 162; AlCase_2 =:= 164; AlCase_2 =:= 165; AlCase_2 =:= 166; AlCase_2 =:= 167; AlCase_2 =:= 168; AlCase_2 =:= 169; AlCase_2 =:= 170; AlCase_2 =:= 172; AlCase_2 =:= 173; AlCase_2 =:= 174; AlCase_2 =:= 175; AlCase_2 =:= 176; AlCase_2 =:= 179; AlCase_2 =:= 180; AlCase_2 =:= 181; AlCase_2 =:= 184; AlCase_2 =:= 185; AlCase_2 =:= 192; AlCase_2 =:= 193; AlCase_2 =:= 194; AlCase_2 =:= 195; AlCase_2 =:= 198; AlCase_2 =:= 199; AlCase_2 =:= 200; AlCase_2 =:= 201; AlCase_2 =:= 202; AlCase_2 =:= 203; AlCase_2 =:= 204; AlCase_2 =:= 205; AlCase_2 =:= 206; AlCase_2 =:= 208; AlCase_2 =:= 209; AlCase_2 =:= 212; AlCase_2 =:= 213; AlCase_2 =:= 214; AlCase_2 =:= 215; AlCase_2 =:= 216; AlCase_2 =:= 217; AlCase_2 =:= 218; AlCase_2 =:= 219; AlCase_2 =:= 220; AlCase_2 =:= 221; AlCase_2 =:= 222; AlCase_2 =:= 223; AlCase_2 =:= 224; AlCase_2 =:= 225; AlCase_2 =:= 226; AlCase_2 =:= 262; AlCase_2 =:= 264; AlCase_2 =:= 265 -> xa_be_x64_lv_body_ud(Rem, U, K, CallArityM);
                 9 -> Tgt = al_car(al_cdr(Ins)),
                 case (Tgt =:= "rt_tail_guard_chk") of
                     true -> xa_be_x64_lv_body_ud(Rem, 65535, (K bor 65536), CallArityM);
@@ -5817,7 +5820,7 @@ xa_be_x64_avx_retarget_y(PrepRev, ResY, DstY) ->
         false -> case ((is_list(PrepRev) andalso PrepRev =/= []) andalso
             (al_nth(1, al_car(PrepRev)) =:= ResY) andalso
             al_truthy(case al_car(al_car(PrepRev)) of
-                AlCase_1 when AlCase_1 =:= 113; AlCase_1 =:= 172; AlCase_1 =:= 174; AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 253; AlCase_1 =:= 254; AlCase_1 =:= 255 -> true;
+                AlCase_1 when AlCase_1 =:= 113; AlCase_1 =:= 172; AlCase_1 =:= 174; AlCase_1 =:= 249; AlCase_1 =:= 250; AlCase_1 =:= 251; AlCase_1 =:= 252; AlCase_1 =:= 253; AlCase_1 =:= 254; AlCase_1 =:= 255; AlCase_1 =:= 264; AlCase_1 =:= 265 -> true;
                 _ -> nil
             end)) of
             true -> al_cons([al_car(al_car(PrepRev)) | al_cons(DstY, al_cdr(al_cdr(al_car(PrepRev))))], al_cdr(PrepRev));
@@ -5943,20 +5946,49 @@ end)))))))),
                             );
                         false -> nil
                     end,
-                    P64Ok = case (H64 =:= nil orelse H64 =:= []) of
+                    Sc32Ok = case (H64 =:= nil orelse H64 =:= []) of
                         true ->
                             case al_truthy(IdxOk) of
                                 true ->
-                                    case (N2 =< 11) of
+                                    case (is_list(Lane0) andalso Lane0 =/= []) of
                                         true ->
-                                            case al_truthy(xa_be_x64_i32_fits((Disp + 64))) of
+                                            case al_truthy(xa_be_x64_lf_has_mul_p(Fold)) of
                                                 true ->
-                                                    case al_truthy(xa_be_x64_i32_fits((2 * Step))) of
+                                                    case (xa_be_x64_lf_prep_mul_cnt(Tdag, 0, Nt, 0) =< 2) of
                                                         true ->
-                                                            case (Kind =:= 'jl-r') of
-                                                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                                                                _ ->
-                                                                    xa_be_x64_i32_fits((Lim + al_wrap((2 * Step))))
+                                                            xa_be_x64_i32_fits((Disp + 24));
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
+                    Sc32 = case al_truthy(Sc32Ok) of
+                        true -> xa_be_x64_lf_build_sc32(Lh, Lf, UIdx, ExitLive, OrigRev, Cmod);
+                        false -> nil
+                    end,
+                    P64Ok = case (H64 =:= nil orelse H64 =:= []) of
+                        true ->
+                            case (Sc32 =:= nil orelse Sc32 =:= []) of
+                                true ->
+                                    case al_truthy(IdxOk) of
+                                        true ->
+                                            case (N2 =< 11) of
+                                                true ->
+                                                    case al_truthy(xa_be_x64_i32_fits((Disp + 64))) of
+                                                        true ->
+                                                            case al_truthy(xa_be_x64_i32_fits((2 * Step))) of
+                                                                true ->
+                                                                    case (Kind =:= 'jl-r') of
+                                                                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                                                        _ ->
+                                                                            xa_be_x64_i32_fits((Lim + al_wrap((2 * Step))))
+                                                                    end;
+                                                                false -> nil
                                                             end;
                                                         false -> nil
                                                     end;
@@ -5974,72 +6006,75 @@ end)))))))),
                     end,
                     case (not (H64 =:= nil orelse H64 =:= [])) of
                         true -> H64;
-                        false -> case (not (P64 =:= nil orelse P64 =:= [])) of
-                            true -> P64;
-                            false -> Fys = al_cdr(xa_be_x64_avx_free_list(N2, nil)),
-                            Loc0 = i64_vec_set(al_vec(lists:duplicate(Nt, -1)), 0, 0),
-                            Dr = xa_be_x64_avx_emit_v256_loop(
-                                1,
-                                Nt,
-                                Tdag,
-                                nil,
-                                U1,
-                                al_vec(lists:duplicate(1, 0)),
-                                Loc0,
-                                Pins,
-                                nil,
-                                nil,
-                                Fys,
-                                nil
-                            ),
-                            case ((Dr =:= nil orelse Dr =:= []) orelse
-                                al_null(al_nth(3, Dr)) orelse
-                                al_null(al_cdr(al_nth(3, Dr)))) of
-                                true -> nil;
-                                false ->
-                                    ResY = al_at(al_nth(0, Dr), KTid),
-                                    TY = al_car(al_nth(3, Dr)),
-                                    HiY = al_car(al_cdr(al_nth(3, Dr))),
-                                    Al = xa_be_x64_avx_alloc_lbls(3, Cmod, nil),
-                                    Ls = al_car(Al),
-                                    Cm1 = al_cdr(Al),
-                                    LVec = al_nth(0, Ls),
-                                    LSc = al_nth(1, Ls),
-                                    LDone = al_nth(2, Ls),
-                                    P0 = [[5, "ge", LSc] | [case (Kind =:= 'jl-r') of
+                        false -> case (not (Sc32 =:= nil orelse Sc32 =:= [])) of
+                            true -> Sc32;
+                            false -> case (not (P64 =:= nil orelse P64 =:= [])) of
+                                true -> P64;
+                                false -> Fys = al_cdr(xa_be_x64_avx_free_list(N2, nil)),
+                                Loc0 = i64_vec_set(al_vec(lists:duplicate(Nt, -1)), 0, 0),
+                                Dr = xa_be_x64_avx_emit_v256_loop(
+                                    1,
+                                    Nt,
+                                    Tdag,
+                                    nil,
+                                    U1,
+                                    al_vec(lists:duplicate(1, 0)),
+                                    Loc0,
+                                    Pins,
+                                    nil,
+                                    nil,
+                                    Fys,
+                                    nil
+                                ),
+                                case ((Dr =:= nil orelse Dr =:= []) orelse
+                                    al_null(al_nth(3, Dr)) orelse
+                                    al_null(al_cdr(al_nth(3, Dr)))) of
+                                    true -> nil;
+                                    false ->
+                                        ResY = al_at(al_nth(0, Dr), KTid),
+                                        TY = al_car(al_nth(3, Dr)),
+                                        HiY = al_car(al_cdr(al_nth(3, Dr))),
+                                        Al = xa_be_x64_avx_alloc_lbls(3, Cmod, nil),
+                                        Ls = al_car(Al),
+                                        Cm1 = al_cdr(Al),
+                                        LVec = al_nth(0, Ls),
+                                        LSc = al_nth(1, Ls),
+                                        LDone = al_nth(2, Ls),
+                                        P0 = [[5, "ge", LSc] | [case (Kind =:= 'jl-r') of
     true -> [22, Cnt, Lim];
     false -> [10, Cnt, Lim]
 end | [[0, Lh]]]],
-                                    P1 = case (Kind =:= 'jl-r') of
-                                        true -> [[5, "o", LSc] | [[11, UIdx, Step] | al_cons([1, UIdx, Lim], P0)]];
-                                        false -> P0
-                                    end,
-                                    P2 = [[5, "l", LSc] | [[10, UIdx, al_wrap((4 * Step))] | [[5, "o", LSc] | [[24, UIdx, Cnt] | al_cons(case (Kind =:= 'jl-r') of
+                                        P1 = case (Kind =:= 'jl-r') of
+                                            true -> [[5, "o", LSc] | [[11, UIdx, Step] | al_cons([1, UIdx, Lim], P0)]];
+                                            false -> P0
+                                        end,
+                                        P2 = [[5, "l", LSc] | [[10, UIdx, al_wrap((4 * Step))] | [[5, "o", LSc] | [[24, UIdx, Cnt] | al_cons(case (Kind =:= 'jl-r') of
     true -> [1, UIdx, Lim];
     false -> [4, UIdx, Lim]
 end, P1)]]]],
-                                    P3 = [[5, "e", LSc] | [[28, UIdx, UIdx] | al_cons([16, UIdx, "rt_has_avx2_fma"], P2)]],
-                                    P4 = xa_be_x64_avx_emit_v256_masks(
-                                        Pins,
-                                        xa_be_x64_avx_emit_consts(InvConsts, 0, al_at(Pins, 0), al_at(Pins, 1), UIdx, P3)
-                                    ),
-                                    P5 = case (Step =:= 256) of
-                                        true -> [[36, UIdx, 3] | al_cons([1, UIdx, Cnt], P4)];
-                                        false -> al_cons([1, UIdx, Cnt], P4)
-                                    end,
-                                    B1 = xa_append_fast(al_nth(4, Dr), [[210, 0, Base, UIdx, Disp, 0, 3] | [[0, LVec] | al_cons([191], P5)]]),
-                                    B5 = xa_be_x64_lf_emit_fold4(ResY, HiY, TY, KOut, Fold, B1),
-                                    B6 = [[5, "l", LVec] | [case (Kind =:= 'jl-r') of
+                                        P3 = [[5, "e", LSc] | [[28, UIdx, UIdx] | al_cons([16, UIdx, "rt_has_avx2_fma"], P2)]],
+                                        P4 = xa_be_x64_avx_emit_v256_masks(
+                                            Pins,
+                                            xa_be_x64_avx_emit_consts(InvConsts, 0, al_at(Pins, 0), al_at(Pins, 1), UIdx, P3)
+                                        ),
+                                        P5 = case (Step =:= 256) of
+                                            true -> [[36, UIdx, 3] | al_cons([1, UIdx, Cnt], P4)];
+                                            false -> al_cons([1, UIdx, Cnt], P4)
+                                        end,
+                                        B1 = xa_append_fast(al_nth(4, Dr), [[210, 0, Base, UIdx, Disp, 0, 3] | [[0, LVec] | al_cons([191], P5)]]),
+                                        B5 = xa_be_x64_lf_emit_fold4(ResY, HiY, TY, KOut, Fold, B1),
+                                        B6 = [[5, "l", LVec] | [case (Kind =:= 'jl-r') of
     true -> [22, Cnt, Lim];
     false -> [10, Cnt, Lim]
 end | [[11, Cnt, Step] | al_cons([11, UIdx, 32], B5)]]],
-                                    E0 = al_cons([105], B6),
-                                    E1 = case ((IdxR >= 0) andalso (not ((ExitLive band al_wrap((1 bsl (IdxR band 63)))) =:= 0))) of
-                                        true -> [[36, IdxR, 3] | al_cons([1, IdxR, Cnt], E0)];
-                                        false -> E0
-                                    end,
-                                    Sc = al_cons([0, LSc], xa_append_fast(xa_be_x64_avx_retarget_sc(OrigRev, LSc), [[0, LDone]])),
-                                    al_cons(xa_rev_prepend(al_cons([7, LDone], E1), Sc), Cm1)
+                                        E0 = al_cons([105], B6),
+                                        E1 = case ((IdxR >= 0) andalso (not ((ExitLive band al_wrap((1 bsl (IdxR band 63)))) =:= 0))) of
+                                            true -> [[36, IdxR, 3] | al_cons([1, IdxR, Cnt], E0)];
+                                            false -> E0
+                                        end,
+                                        Sc = al_cons([0, LSc], xa_append_fast(xa_be_x64_avx_retarget_sc(OrigRev, LSc), [[0, LDone]])),
+                                        al_cons(xa_rev_prepend(al_cons([7, LDone], E1), Sc), Cm1)
+                                end
                             end
                         end
                     end
@@ -6469,7 +6504,7 @@ end))))),
                             end;
                         false -> nil
                     end,
-                    Pp = case al_truthy(PipeOk) of
+                    Pp0 = case al_truthy(PipeOk) of
                         true ->
                             xa_be_x64_st_build_pipe(
                                 Lh,
@@ -6493,6 +6528,25 @@ end))))),
                                 al_nth(4, Mode)
                             );
                         false -> nil
+                    end,
+                    Pp = case ((not al_truthy(PureP)) andalso (not (Pp0 =:= nil orelse Pp0 =:= []))) of
+                        true ->
+                            xa_be_x64_st_try_avx512(
+                                Lh,
+                                St,
+                                ExitLive,
+                                Pp0,
+                                GTmp,
+                                UIdx,
+                                Tdag,
+                                Invs,
+                                Rtid,
+                                U1,
+                                al_nth(2, I0),
+                                al_nth(3, I0),
+                                al_nth(4, Mode)
+                            );
+                        false -> Pp0
                     end,
                     case (not (Pp =:= nil orelse Pp =:= [])) of
                         true -> Pp;

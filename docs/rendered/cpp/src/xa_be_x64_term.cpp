@@ -489,6 +489,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
+inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string& pat) {
+  if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
+  return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
+}
 
 [[nodiscard]] AlVal xa_be_x64_emit_switch_jtbl_tmp(auto src_bid, auto op_scrut, auto scrut_val_p, auto mn, auto span, auto def_bref, auto def_entry, auto def_target, auto direct_def_p, auto jtbl_lbl, auto tramps, auto next_bid, auto air_fn, auto ctx, auto st3);
 [[nodiscard]] AlVal xa_be_x64_switch_masked_p(auto air_fn, auto bid, auto nm, auto span);
@@ -4806,7 +4810,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     );
     const auto st_al = [&]() -> AlVal {
-      if (al_truthy(lh_align_p)) {
+      if (al_truthy(lh_align_p) &&
+        (al_truthy(xa_cmod_o2_p(al_nth(int64_t{2}, st))) ||
+          al_truthy([&]() -> AlVal {
+            const auto nm = al_str(xa_air_fn_name(air_fn));
+            return ((al_len(nm) >= int64_t{3}) && al_string_eq_at(nm, int64_t{0}, "rt_"));
+          }()))) {
         return xa_be_x64_emit(
           al_list((al_truthy(xa_air_v_has_attr_p(battrs, "lv-bce-fh")) ? int64_t{191} : int64_t{51})),
           st
@@ -5194,12 +5203,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (!al_is_int(op)) {
       return al_cons(al_cat("non-integer opcode at #", al_str(idx)), errs);
     } else if ((op < int64_t{0}) ||
-      (op > int64_t{263}) ||
+      (op > int64_t{265}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cons(al_cat("opcode out of range 0..263 at #", al_str(idx)), errs);
+      return al_cons(al_cat("opcode out of range 0..265 at #", al_str(idx)), errs);
     } else if (op == int64_t{191}) {
       if (al_is_null(al_tail(ins)) ||
         (al_is_null(al_tail(al_tail(ins))) &&
@@ -5839,6 +5848,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{258}:
       case int64_t{259}:
       case int64_t{260}:
+      case int64_t{264}:
+      case int64_t{265}:
       {
         if (al_truthy(xa_be_x64_chk_avx2_int_ok(op, ins))) {
           return errs;

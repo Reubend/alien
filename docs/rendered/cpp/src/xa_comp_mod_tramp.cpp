@@ -582,7 +582,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     call("rt_intern_buf"),
     mov_ripr("rt_val_t", int64_t{0})
   );
-  const auto a0b = al_if(al_truthy(sse41_p), [&]() { return xa_asm(a0, call("m4b_detect_sse41")); }, [&]() { return a0; });
+  const auto a0b = xa_rt_detect_calls_onto(sse41_p, a0);
   const auto a1 = al_if(al_truthy(dd_p), [&]() { return xa_asm(a0b, call("m4b_parse_cli_dashdash")); }, [&]() { return a0b; });
   return xa_asm(
     a1,
@@ -682,7 +682,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit M4b low-level startup/CLI helpers with optional `m4b_parse_cli_dashdash` (only needed when `cli-args` is live).
 [[nodiscard]] AlVal xa_air_m4b_tramp_cli_helpers_ir_opts(auto dd_p, auto sse41_p, auto acc) {
   const auto a0 = xa_air_m4b_tramp_cli_helpers_ir_a(acc);
-  const auto a = xa_air_m4b_tramp_cli_helpers_ir_b(al_if(al_truthy(sse41_p), [&]() { return xa_rt_detect_sse41_onto(a0); }, [&]() { return a0; }));
+  const auto a = xa_air_m4b_tramp_cli_helpers_ir_b(xa_rt_detect_defs_onto(sse41_p, a0));
   if (al_truthy(dd_p)) {
     return xa_air_m4b_tramp_cli_helpers_ir_c(a);
   } else {
@@ -3021,7 +3021,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto crc_p = (!((mask & int64_t{512}) == int64_t{0}));
   const auto catch_p = (!((mask & int64_t{1024}) == int64_t{0}));
   const auto wr_p = (!((mask & int64_t{2048}) == int64_t{0}));
-  const auto sse41_p = (!((mask & int64_t{4096}) == int64_t{0}));
+  const auto sse41_p = (((!((mask & int64_t{4096}) == int64_t{0})) ? int64_t{1} : int64_t{0}) | ((!((mask & int64_t{8192}) == int64_t{0})) ? int64_t{2} : int64_t{0}));
   const auto a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, sse41_p, nullptr);
   const auto a1 = xa_asm(a0, jcc("e", (al_truthy(cli_main_p) ? ".Lm4b_exit0" : ".Lm4b_nocli")));
   const auto a2 = xa_air_m4b_tramp_start_custom_ir(a1);

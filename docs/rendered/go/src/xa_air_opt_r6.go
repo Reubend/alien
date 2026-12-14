@@ -2184,7 +2184,7 @@ func xaAirOptR5PostModData(fns any, modData any) any {
 		deadM,
 		modData,
 	)
-	return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(f2, nil), modData)
+	return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(xaAirOptR17RetParamFns(f2), nil), modData)
 }
 
 // Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -5426,47 +5426,54 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 						sins := alVecRef(iv, si)
 						anm := xaAirR4OneDst(ains)
 						sx32M := xaAirR13sgSx32Blks(blks, 0, nb, vt, map[any]any{})
-						directF := alAnd(
-							alHas(sx32M, vnm),
+						wgDf := xaAirR13sgWgDirectP(blks, b, tb, fb, pc)
+						sinkS_2 := func() any { if (alTruthy(wgDf) && (!(alEqual(alGet(ucM, anm), 1)))) { return nil }; return nth(12, hit) }()
+						directF := alOr(
+							wgDf,
 							func() any {
 								return alAnd(
-									alEqual(alGet(ucM, anm), 1),
+									alHas(sx32M, vnm),
 									func() any {
 										return alAnd(
-											(kv >= 1),
+											alEqual(alGet(ucM, anm), 1),
 											func() any {
 												return alAnd(
-													(kv <= 1048576),
+													(kv >= 1),
 													func() any {
 														return alAnd(
-															(sk >= 1),
+															(kv <= 1048576),
 															func() any {
 																return alAnd(
-																	(sk <= 16),
+																	(sk >= 1),
 																	func() any {
-																		return func() any {
-																			vlm := xaAirR13nnVlenBlks(blks, 0, nb, vt, map[any]any{})
-																			cmpm := xaAirR13nnCmpBlks(blks, 0, nb, map[any]any{})
-																			nno := nth(
-																				2,
-																				xaAirR13nnRpo(
-																					rpo,
-																					blks,
-																					vt,
-																					idom,
-																					pc,
-																					it,
-																					cmpm,
-																					vlm,
-																					map[any]any{},
-																					map[any]any{},
-																					map[any]any{},
-																					nil,
-																				),
-																			)
-																			nnb := alGet(nno, b)
-																			return ((!(nnb == nil)) && alHas(nnb, vnm))
-																		}()
+																		return alAnd(
+																			(sk <= 16),
+																			func() any {
+																				return func() any {
+																					vlm := xaAirR13nnVlenBlks(blks, 0, nb, vt, map[any]any{})
+																					cmpm := xaAirR13nnCmpBlks(blks, 0, nb, map[any]any{})
+																					nno := nth(
+																						2,
+																						xaAirR13nnRpo(
+																							rpo,
+																							blks,
+																							vt,
+																							idom,
+																							pc,
+																							it,
+																							cmpm,
+																							vlm,
+																							map[any]any{},
+																							map[any]any{},
+																							map[any]any{},
+																							nil,
+																						),
+																					)
+																					nnb := alGet(nno, b)
+																					return ((!(nnb == nil)) && alHas(nnb, vnm))
+																				}()
+																			},
+																		)
 																	},
 																)
 															},
@@ -5550,7 +5557,7 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 						tk2 := alPut(tk1, cnm, true)
 						ccn := xaAirOptLoopFreshBlk("_r13sg_cc_", "", 0, vt, tk2)
 						tk3 := alPut(tk2, ccn, true)
-						scn := func() any { if alTruthy(sinkS) { return xaAirOptLoopFreshBlk("_r13sg_sc_", "", 0, vt, tk3) }; return nil }()
+						scn := func() any { if alTruthy(sinkS_2) { return xaAirOptLoopFreshBlk("_r13sg_sc_", "", 0, vt, tk3) }; return nil }()
 						tas := xaAirTermArgs(tm)
 						rt := nth(1, tas)
 						rf := nth(2, tas)
@@ -5562,7 +5569,7 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 							src0,
 							nil,
 						)
-						niv := xaAirR13sgRwIv(iv, 0, alLen(iv), ci, ai, si, sinkS, nc, nil)
+						niv := xaAirR13sgRwIv(iv, 0, alLen(iv), ci, ai, si, sinkS_2, nc, nil)
 						ntm := func() any {
 							if alTruthy(directF) {
 								return tm
@@ -5579,7 +5586,7 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 						cbIs := func() any {
 							if alTruthy(directF) {
 								return nil
-							} else if alTruthy(sinkS) {
+							} else if alTruthy(sinkS_2) {
 								return []any{
 									xaAirMkInst(
 										[]any{[]any{scn, "i64"}},
@@ -5634,9 +5641,9 @@ func xaAirR13sgRounds(fn any, rem int64, hoistM any) any {
 								)
 							}
 						}()
-						ed0 := alPut(map[any]any{}, b, nblk)
+						ed0 := func() any { if (alTruthy(directF) && (!(alEqual(alGet(ucM, anm), 1)))) { return xaAirR13sgSinkAFb(alPut(map[any]any{}, b, nblk), blks, fb, ains) }; return alPut(map[any]any{}, b, nblk) }()
 						ed1 := func() any {
-							if (!alTruthy(sinkS)) {
+							if (!alTruthy(sinkS_2)) {
 								return ed0
 							} else {
 								tblk := alVecRef(blks, tb)

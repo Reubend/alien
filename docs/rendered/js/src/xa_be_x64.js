@@ -797,7 +797,10 @@ function xaBeX64RtNogcP(rtName) {
       {
         return (
           al_equal(rtName, "rt_x64_detect_avx2_fma") ||
-          (al_equal(rtName, "rt_x64_detect_sse41") || al_equal(rtName, "rt_x64_detect_sha_ni"))
+          (
+            al_equal(rtName, "rt_x64_detect_avx512vl_dq") ||
+            (al_equal(rtName, "rt_x64_detect_sse41") || al_equal(rtName, "rt_x64_detect_sha_ni"))
+          )
         );
       }
       default:
@@ -1443,6 +1446,7 @@ function xaBeX64RtFixedArity2(rtName) {
     case 120n:
     {
       if ((al_equal(rtName, "rt_x64_detect_avx2_fma") ||
+        al_equal(rtName, "rt_x64_detect_avx512vl_dq") ||
         al_equal(rtName, "rt_x64_detect_sse41") ||
         al_equal(rtName, "rt_x64_detect_sha_ni"))) {
         return 0n;
@@ -4809,6 +4813,8 @@ function xaBeX64FpxFeature(label) {
     return "f16c";
   } else if (al_equal(label, "rt_has_sse41")) {
     return "sse41";
+  } else if (al_equal(label, "rt_has_avx512vl_dq")) {
+    return "avx512vl-dq";
   } else {
     return null;
   }

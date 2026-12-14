@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 176 fns, 0 structs | 9 effectful]
+// [Alien pure view (js) | 179 fns, 0 structs | 9 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -297,7 +297,7 @@ function xaAirParCompileChunk(task) {
   const csst = nth(1n, res);
   const sdefs = nth(2n, res);
   const cpos0 = head(csst);
-  const cpad = xaAlign32Pad(cpos0);
+  const cpad = (al_truthy(xaCmodO2P(mf)) ? xaAlign32Pad(cpos0) : 0n);
   const cpos = al_wrap((cpos0 + cpad));
   const cacc = xaPushNops(cpad, nth(2n, csst));
   const packed = xaParPackCacc(cacc, 0n, null, null);
@@ -966,7 +966,7 @@ function xaCompTmplLinkDirect(index, start, curId, mod, vbase, pos, acc, gtbl) {
   const bc = (al_truthy(hasBc) ? xaAirM4bTmplBclos(lut, s, i1, end, dict_2, null) : null);
   const i2 = (al_truthy(hasBc) ? head(bc) : i1);
   const bclos = (al_truthy(hasBc) ? tail(bc) : null);
-  const pad = ((kind === 65n) ? xaAlign32Pad(pos) : ((kind === 85n) ? 0n : xaAirM4bTmplCorrupt()));
+  const pad = ((kind === 65n) ? (al_truthy(xaCmodO2P(mod)) ? xaAlign32Pad(pos) : (al_wrap((16n - (pos & 15n))) & 15n)) : ((kind === 85n) ? 0n : xaAirM4bTmplCorrupt()));
   const pos1 = al_wrap((pos + pad));
   const acc1 = ((pad === 0n) ? acc : xaPushNopsRaw(pad, acc));
   const df = xaCompTmplDefsDirect(lut, s, i2, end, dict_2, labels, vbase, pos1, gtbl);
@@ -1036,7 +1036,7 @@ function xaCompRtStreamBuckets(bmap, k, nworkers, id0, cmodp, cmodEmpty, tmpl, v
     const r = xaCompRtStreamChunkLoop(st, baseId, xaAirM4bCmodSetId(cmodEmpty, baseId), vbase, pos, acc, gtbl, collectBcP, null, tmpl);
     const mf = nth(0n, r);
     const pos1 = nth(1n, r);
-    const cpad = xaAlign32Pad(pos1);
+    const cpad = (al_truthy(xaCmodO2P(cmodp)) ? xaAlign32Pad(pos1) : (al_wrap((16n - (pos1 & 15n))) & 15n));
     const pos2 = al_wrap((pos1 + cpad));
     const acc2 = xaPushNops(cpad, nth(2n, r));
     const csyms = xaCmodXcmsymord(mf);
@@ -1143,7 +1143,7 @@ function xaCompTmplLinkFast(index, start, curId, mod, pos, acc, sdefs) {
   const bc = (al_truthy(hasBc) ? xaAirM4bTmplBclos(lut, s, i1, end, dict_2, null) : null);
   const i2 = (al_truthy(hasBc) ? head(bc) : i1);
   const bclos = (al_truthy(hasBc) ? tail(bc) : null);
-  const pad = ((kind === 65n) ? xaAlign32Pad(pos) : ((kind === 85n) ? 0n : xaAirM4bTmplCorrupt()));
+  const pad = ((kind === 65n) ? (al_truthy(xaCmodO2P(mod)) ? xaAlign32Pad(pos) : (al_wrap((16n - (pos & 15n))) & 15n)) : ((kind === 85n) ? 0n : xaAirM4bTmplCorrupt()));
   const pos1 = al_wrap((pos + pad));
   const acc1 = ((pad === 0n) ? acc : xaPushNopsRaw(pad, acc));
   const df = xaCompTmplDefs(lut, s, i2, end, dict_2, labels, pos1, sdefs);
@@ -2415,20 +2415,21 @@ function xaAirM4bRtDataCstrs(acc) {
   const __th_38 = xaRtDataPackedCstr("m4b_env_force_no_f16c", "ALIEN_FORCE_NO_F16C=1", __th_37);
   const __th_39 = xaRtDataPackedCstr("m4b_env_no_avx2", "ALIEN_NO_AVX2=1", __th_38);
   const __th_40 = xaRtDataPackedCstr("m4b_env_no_sse41", "ALIEN_NO_SSE41=1", __th_39);
-  const __th_41 = xaAirM4bDataTstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_40);
-  const __th_42 = xaAirM4bDataTstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_41);
-  const __th_43 = xaAirM4bDataTstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_42);
-  const __th_44 = xaAirM4bDataTstr("m4b_msg_bad_call", "Unknown exported function\n", __th_43);
-  const __th_45 = xaAirM4bDataTstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_44);
-  const __th_46 = xaAirM4bDataTstr("m4b_msg_nl", "\n", __th_45);
-  const __th_47 = xaAirM4bDataTstr("m4b_msg_dot", ".", __th_46);
-  const __th_48 = xaAirM4bDataTstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_47);
-  const __th_49 = xaAirM4bDataTstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_48);
-  const __th_50 = xaAirM4bDataTstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_49);
-  const __th_51 = xaAirM4bDataTstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_50);
-  const __th_52 = xaAirM4bDataTstr("m4b_msg_gc_minor", " MINOR=", __th_51);
-  const __th_53 = xaAirM4bDataTstr("m4b_msg_gc_major", " MAJOR=", __th_52);
-  return xaAirM4bDataTstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_53);
+  const __th_41 = xaRtDataPackedCstr("m4b_env_no_avx512", "ALIEN_NO_AVX512=1", __th_40);
+  const __th_42 = xaAirM4bDataTstr("m4b_msg_bad_try", "xa-try expects a 0-arg function\n", __th_41);
+  const __th_43 = xaAirM4bDataTstr("m4b_msg_sb_try", "xa-try is not available inside a sandbox", __th_42);
+  const __th_44 = xaAirM4bDataTstr("m4b_msg_bad_ret", "return-val outside catch-return\n", __th_43);
+  const __th_45 = xaAirM4bDataTstr("m4b_msg_bad_call", "Unknown exported function\n", __th_44);
+  const __th_46 = xaAirM4bDataTstr("m4b_msg_bad_cli", "Invalid CLI option\n", __th_45);
+  const __th_47 = xaAirM4bDataTstr("m4b_msg_nl", "\n", __th_46);
+  const __th_48 = xaAirM4bDataTstr("m4b_msg_dot", ".", __th_47);
+  const __th_49 = xaAirM4bDataTstr("m4b_msg_bench_pfx", "BENCH_MS=", __th_48);
+  const __th_50 = xaAirM4bDataTstr("m4b_msg_gc_pfx", "GC_COLLECTIONS=", __th_49);
+  const __th_51 = xaAirM4bDataTstr("m4b_msg_gc_peak", " PEAK_LIVE=", __th_50);
+  const __th_52 = xaAirM4bDataTstr("m4b_msg_gc_alloc", " ALLOC_BYTES=", __th_51);
+  const __th_53 = xaAirM4bDataTstr("m4b_msg_gc_minor", " MINOR=", __th_52);
+  const __th_54 = xaAirM4bDataTstr("m4b_msg_gc_major", " MAJOR=", __th_53);
+  return xaAirM4bDataTstr("m4b_msg_gc_wswept", " WEAK_SWEPT=", __th_54);
 }
 
 /** Reserve adjacent, independently addressable, file-backed feature flag words. */
@@ -2437,7 +2438,79 @@ function xaAirM4bRtDataFpxFlags(acc) {
   const __th_1 = acc;
   const __th_2 = xaRtDataQ("rt_has_avx2_fma", 0n, __th_1);
   const __th_3 = xaRtDataQ("rt_has_f16c", 0n, __th_2);
-  return xaRtDataQ("rt_has_sse41", 0n, __th_3);
+  const __th_4 = xaRtDataQ("rt_has_sse41", 0n, __th_3);
+  return xaRtDataQ("rt_has_avx512vl_dq", 0n, __th_4);
+}
+
+/**
+ * Emit `m4b_detect_avx512vl_dq()`: sets `rt_has_avx512vl_dq` to 1 when `rt_has_avx2_fma != 0`, OSXSAVE+XGETBV(0)
+ * enables XMM/YMM/opmask/ZMM state (`0xE6`), CPUID.7.0:EBX has AVX512F+DQ+VL, and `ALIEN_NO_AVX512=1` is absent.
+ */
+function xaRtDetectAvx512Onto(acc) {
+  return xaAsm(
+    acc,
+    label("m4b_detect_avx512vl_dq"),
+    movRrip(0n, "rt_has_avx2_fma"),
+    cmpRi(0n, 0n),
+    jccS("e", ".Lm4b_a512_dn"),
+    push(3n),
+    xorRr(1n, 1n),
+    xgetbv(),
+    andRi(0n, 230n),
+    cmpRi(0n, 230n),
+    jccS("ne", ".Lm4b_a512_pop"),
+    movRi(0n, 7n),
+    xorRr(1n, 1n),
+    cpuid(),
+    shrRi(3n, 16n),
+    andRi(3n, 32771n),
+    cmpRi(3n, 32771n),
+    jccS("ne", ".Lm4b_a512_pop"),
+    pop(3n),
+    movRrip(8n, "rt_cli_envp"),
+    cmpRi(8n, 0n),
+    jccS("e", ".Lm4b_a512_ok"),
+    label(".Lm4b_a512_lp"),
+    movRm(7n, 8n, 0n),
+    cmpRi(7n, 0n),
+    jccS("e", ".Lm4b_a512_ok"),
+    addRi(8n, 8n),
+    leaRip(6n, "m4b_env_no_avx512"),
+    call("m4b_cstr_eq"),
+    cmpRi(0n, 0n),
+    jccS("e", ".Lm4b_a512_lp"),
+    ret(),
+    label(".Lm4b_a512_pop"),
+    pop(3n),
+    ret(),
+    label(".Lm4b_a512_ok"),
+    movRi(0n, 1n),
+    movRipr("rt_has_avx512vl_dq", 0n),
+    label(".Lm4b_a512_dn"),
+    ret()
+  );
+}
+
+/** Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3). */
+function xaRtDetectCallsOnto(detM, acc) {
+  const m = (al_eq(detM, true) ? 3n : (numberp(detM) ? detM : 0n));
+  const a1 = ((!((m & 1n) === 0n)) ? xaAsm(acc, call("m4b_detect_sse41")) : acc);
+  if ((!((m & 2n) === 0n))) {
+    return xaAsm(a1, call("m4b_detect_avx512vl_dq"));
+  } else {
+    return a1;
+  }
+}
+
+/** Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3). */
+function xaRtDetectDefsOnto(detM, acc) {
+  const m = (al_eq(detM, true) ? 3n : (numberp(detM) ? detM : 0n));
+  const a1 = ((!((m & 1n) === 0n)) ? xaRtDetectSse41Onto(acc) : acc);
+  if ((!((m & 2n) === 0n))) {
+    return xaRtDetectAvx512Onto(a1);
+  } else {
+    return a1;
+  }
 }
 
 /**
@@ -3645,7 +3718,7 @@ function xaM4bUserIrSafeP(insts) {
       return null;
     } else {
       const op = head(ins);
-      if ((((op >= 46n) && (op <= 49n)) || (op === 191n))) {
+      if ((((op >= 46n) && (op <= 49n)) || ((op === 191n) && (!(tail(ins) === null))))) {
         return null;
       } else {
         return xaM4bUserIrSafeP(tail(insts));
@@ -3871,10 +3944,11 @@ function xaM4bPinTrampMask(cliMainP, tbl) {
   const m8 = (numberp(xaLblGetVal("rt_sb_longjmp", tbl)) ? (m7 | 256n) : m7);
   const m9 = (numberp(xaLblGetVal("rt_crc32c_hw", tbl)) ? (m8 | 512n) : m8);
   const m10 = (numberp(xaLblGetVal("rt_x64_wr_slow", tbl)) ? (m9 | 2048n) : m9);
-  if (numberp(xaLblGetVal("m4b_detect_sse41", tbl))) {
-    return (m10 | 4096n);
+  const m11 = (numberp(xaLblGetVal("m4b_detect_sse41", tbl)) ? (m10 | 4096n) : m10);
+  if (numberp(xaLblGetVal("m4b_detect_avx512vl_dq", tbl))) {
+    return (m11 | 8192n);
   } else {
-    return m10;
+    return m11;
   }
 }
 

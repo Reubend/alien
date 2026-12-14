@@ -3660,7 +3660,18 @@ fun xaBeX64LowerBlksLoop(ord: Any?, airFn: Any?, ctx: Any?, st: Any?): Any? {
                 !(bid == 0L) &&
                 pairp(battrs) &&
                 (xaAirVHasAttrP(battrs, "loop-header")) != null))
-        val stAl = if (lhAlignP != null) xaBeX64Emit(listOf(if ((xaAirVHasAttrP(battrs, "lv-bce-fh")) != null) 191L else 51L), st) else st
+        val stAl = run {
+            if (lhAlignP != null &&
+                ((xaCmodO2P(nth(2L, st))) != null ||
+                    (run {
+                        val nm = xaAirFnName(airFn).toString()
+                        (nm.length >= 3L && (stringEqAt(nm, 0L, "rt_")) != null)
+                    }) != null)) {
+                xaBeX64Emit(listOf(if ((xaAirVHasAttrP(battrs, "lv-bce-fh")) != null) 191L else 51L), st)
+            } else {
+                st
+            }
+        }
         val st0a = xaBeX64Emit(listOf(0L, blbl), stAl)
         val jbl = if (ctx.size > 12L && ctx[12] != null) ctx[12][bid] else null
         val st0 = if (jbl == null) st0a else xaBeX64Emit(listOf(0L, jbl), st0a)
@@ -3975,8 +3986,8 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
             !numberp(op) -> {
                 return Pair("non-integer opcode at #" + idx.toString(), errs)
             }
-            (op < 0L || op > 263L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
-                return Pair("opcode out of range 0..263 at #" + idx.toString(), errs)
+            (op < 0L || op > 265L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
+                return Pair("opcode out of range 0..265 at #" + idx.toString(), errs)
             }
             op == 191L -> {
                 if (ins.second == null ||
@@ -4403,7 +4414,7 @@ fun xaBeX64ChkOneInstExt(ins: Any?, op: Any?, idx: Any?, errs: Any?): Any? {
                 return Pair("invalid 3-reg AVX operand at #" + idx.toString(), errs)
             }
         }
-        249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L -> {
+        249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 260L, 264L, 265L -> {
             if ((xaBeX64ChkAvx2IntOk(op, ins)) != null) {
                 return errs
             } else {

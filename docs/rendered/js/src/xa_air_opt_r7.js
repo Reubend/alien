@@ -3200,17 +3200,29 @@ function xaAirR17sfKillSt(ents, bstr, o, sz, cur, vt, nnM, defM, idom, blks, nb,
     const ed = nth(2n, e);
     const disj = (
       al_equal(eb, bstr)
-        ? al_or(
-          (
-            (o >= 0n)
-              ? (
-                (o <= ed)
-                  ? ((al_wrap((ed - o)) >= sz) ? xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4n) : null)
+        ? (
+          (ei === null)
+            ? (
+              (o >= 0n)
+                ? (
+                  (ed >= 0n)
+                    ? ((o <= ed) ? al_bool((al_wrap((ed - o)) >= sz)) : al_bool((al_wrap((o - ed)) >= 4n)))
+                    : null
+                )
+                : null
+            )
+            : al_or(
+              (
+                (o >= 0n)
+                  ? (
+                    (o <= ed)
+                      ? ((al_wrap((ed - o)) >= sz) ? xaAirR17sfNnAtP(ei, cur, vt, nnM, defM, idom, nb, 4n) : null)
+                      : null
+                  )
                   : null
-              )
-              : null
-          ),
-          () => ((sz === 4n) ? xaAirR17spStrideDisjP(ei, ed, o, defM, blks, nb) : null)
+              ),
+              () => ((sz === 4n) ? xaAirR17spStrideDisjP(ei, ed, o, defM, blks, nb) : null)
+            )
         )
         : null
     );
@@ -3219,7 +3231,7 @@ function xaAirR17sfKillSt(ents, bstr, o, sz, cur, vt, nnM, defM, idom, blks, nb,
 }
 
 // local
-/** @param {string} base @param {string} idx @param {bigint} d */
+/** @param {string} base @param {bigint} d */
 function xaAirR17sfFind(ents, base, idx, d) {
   if ((ents === null)) {
     return null;
@@ -3237,8 +3249,8 @@ function xaAirR17sfFind(ents, base, idx, d) {
  * identical `base` & `idx` with `|d2 - d| >= 4` (overflow-safe ordered subtraction on non-negative fixnums!) cannot overlap.
  */
 // local
-/** @param {string} bstr @param {string} istr @param {bigint} d2 */
-function xaAirR17sfKillStx(ents, bstr, istr, d2, acc) {
+/** @param {string} bstr @param {string} istr @param {bigint} d2 @param {bigint} cur @param {readonly unknown[]} blks @param {bigint} nb */
+function xaAirR17sfKillStx(ents, bstr, istr, d2, cur, vt, nnM, defM, idom, blks, nb, acc) {
   if ((ents === null)) {
     return reverse(acc);
   } else {
@@ -3249,21 +3261,36 @@ function xaAirR17sfKillStx(ents, bstr, istr, d2, acc) {
     const disj = (
       al_equal(eb, bstr)
         ? (
-          al_equal(ei, istr)
-            ? (
-              (d2 >= 0n)
+          (ei === null)
+            ? al_or(
+              (
+                (ed >= 0n)
+                  ? (
+                    (ed <= d2)
+                      ? ((al_wrap((d2 - ed)) >= 4n) ? xaAirR17sfNnAtP(istr, cur, vt, nnM, defM, idom, nb, 4n) : null)
+                      : null
+                  )
+                  : null
+              ),
+              () => xaAirR17spStrideDisjP(istr, d2, ed, defM, blks, nb)
+            )
+            : (
+              al_equal(ei, istr)
                 ? (
-                  (ed >= 0n)
-                    ? ((d2 <= ed) ? al_bool((al_wrap((ed - d2)) >= 4n)) : al_bool((al_wrap((d2 - ed)) >= 4n)))
+                  (d2 >= 0n)
+                    ? (
+                      (ed >= 0n)
+                        ? ((d2 <= ed) ? al_bool((al_wrap((ed - d2)) >= 4n)) : al_bool((al_wrap((d2 - ed)) >= 4n)))
+                        : null
+                    )
                     : null
                 )
                 : null
             )
-            : null
         )
         : null
     );
-    return xaAirR17sfKillStx(tail(ents), bstr, istr, d2, (al_truthy(disj) ? cons(e, acc) : acc));
+    return xaAirR17sfKillStx(tail(ents), bstr, istr, d2, cur, vt, nnM, defM, idom, blks, nb, (al_truthy(disj) ? cons(e, acc) : acc));
   }
 }
 
@@ -3283,7 +3310,11 @@ function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, blks, nb, ents, sub
       al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-type")) &&
       al_equal(al_str(xaAirVOpArg1(nth(0n, as))), "i32") &&
       al_eq(xaAirVOpTag(nth(1n, as)), sym("var")) &&
-      al_eq(xaAirVOpTag(nth(2n, as)), sym("var")) &&
+      (al_eq(xaAirVOpTag(nth(2n, as)), sym("var")) ||
+        (al_eq(xaAirVOpTag(nth(2n, as)), sym("imm-i")) &&
+          al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(2n, as)))) &&
+          (xaAirVOpArg1(nth(2n, as)) >= 0n) &&
+          (xaAirVOpArg1(nth(2n, as)) <= 16777216n))) &&
       al_eq(xaAirVOpTag(nth(3n, as)), sym("imm-i")) &&
       al_equal(xaAirVOpArg1(nth(3n, as)), 4n) &&
       al_eq(xaAirVOpTag(nth(4n, as)), sym("imm-i")) &&
@@ -3292,14 +3323,31 @@ function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, blks, nb, ents, sub
       pairp(xaAirInstDsts(ins)) &&
       (tail(xaAirInstDsts(ins)) === null))) {
       const base = xaAirVOpArg1(nth(1n, as));
-      const idx = xaAirVOpArg1(nth(2n, as));
-      const d = xaAirVOpArg1(nth(4n, as));
+      const isC = al_eq(xaAirVOpTag(nth(2n, as)), sym("imm-i"));
+      const idx = (al_truthy(isC) ? null : xaAirVOpArg1(nth(2n, as)));
+      const d = (
+        al_truthy(isC)
+          ? al_wrap((xaAirVOpArg1(nth(4n, as)) + al_wrap((4n * xaAirVOpArg1(nth(2n, as))))))
+          : xaAirVOpArg1(nth(4n, as))
+      );
       const dnm = xaAirVDstName(head(xaAirInstDsts(ins)));
       const hit = xaAirR17sfFind(ents, base, idx, d);
       if ((!(hit === null))) {
         return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, ents, mapPut(subM, dnm, nth(3n, hit)), acc, true);
       } else {
-        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, cons([base, idx, d, [sym("var"), dnm]], ents), subM, cons(ins, acc), chg);
+        const nins = (
+          al_truthy(isC)
+            ? xaAirMkInst(
+              xaAirInstDsts(ins),
+              "l.load",
+              [[sym("imm-type"), "i32"], nth(1n, as), [sym("imm-i"), d]],
+              null,
+              xaAirInstSrc(ins),
+              null
+            )
+            : ins
+        );
+        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, cons([base, idx, d, [sym("var"), dnm]], ents), subM, cons(nins, acc), (al_truthy(chg) ? chg : isC));
       }
     } else if ((al_equal(op, "l.storex") &&
       (xaListLen(as) === 6n) &&
@@ -3324,7 +3372,10 @@ function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, blks, nb, ents, sub
       if (((!(hit === null)) && al_equal(nth(3n, hit), vop))) {
         return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, ents, subM, acc, true);
       } else {
-        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, cons([base, idx, d, vop], xaAirR17sfKillStx(ents, base, idx, d, null)), subM, cons(ins, acc), chg);
+        return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, cons(
+          [base, idx, d, vop],
+          xaAirR17sfKillStx(ents, base, idx, d, cur, vt, nnM, defM, idom, blks, nb, null)
+        ), subM, cons(ins, acc), chg);
       }
     } else if ((al_equal(op, "l.store") &&
       (xaListLen(as) === 4n) &&
@@ -3335,11 +3386,22 @@ function xaAirR17sfFwdIv(iv, i, n, cur, vt, nnM, defM, idom, blks, nb, ents, sub
       al_eq(xaAirVOpTag(nth(2n, as)), sym("imm-i")) &&
       al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(2n, as)))))) {
       const sz = xaAirR2mTySz(xaAirVOpArg1(nth(0n, as)));
-      return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, (
+      const bstr = xaAirVOpArg1(nth(1n, as));
+      const off = xaAirVOpArg1(nth(2n, as));
+      const e1 = (
         (sz > 0n)
-          ? xaAirR17sfKillSt(ents, xaAirVOpArg1(nth(1n, as)), xaAirVOpArg1(nth(2n, as)), sz, cur, vt, nnM, defM, idom, blks, nb, null)
+          ? xaAirR17sfKillSt(ents, bstr, off, sz, cur, vt, nnM, defM, idom, blks, nb, null)
           : null
-      ), subM, cons(ins, acc), chg);
+      );
+      const e2 = (
+        (al_equal(al_str(xaAirVOpArg1(nth(0n, as))), "i32") &&
+          (off >= 0n) &&
+          al_eq(xaAirVOpTag(nth(3n, as)), sym("var")) &&
+          al_equal(al_str(xaAirVOpType(nth(3n, as), vt)), "i32"))
+          ? cons([bstr, null, off, nth(3n, as)], e1)
+          : e1
+      );
+      return xaAirR17sfFwdIv(iv, al_wrap((i + 1n)), n, cur, vt, nnM, defM, idom, blks, nb, e2, subM, cons(ins, acc), chg);
     } else if ((al_equal(op, "l.load") ||
       al_equal(op, "l.val.bits") ||
       al_equal(op, "l.fix.word") ||
@@ -3398,25 +3460,23 @@ function xaAirR17sfInter2(e1, e2, acc) {
 }
 
 // local
-function xaAirR17sfMergePreds(ps, outM, cur) {
+/** @param {readonly unknown[]} blks @param {string} bnm */
+function xaAirR17sfMergePreds(ps, blks, bnm, bps, outM, cur) {
   if ((ps === null)) {
     return cur;
   } else if ((!outM.has(head(ps)))) {
     return null;
   } else {
-    const pe = (outM.get(head(ps)) ?? null);
+    const pe = xaAirR17sfPredEnts(head(ps), blks, bnm, bps, outM);
     if ((pe === null)) {
       return null;
     } else {
-      return xaAirR17sfMergePreds(tail(ps), outM, xaAirR17sfInter2(cur, pe, null));
+      return xaAirR17sfMergePreds(tail(ps), blks, bnm, bps, outM, xaAirR17sfInter2(cur, pe, null));
     }
   }
 }
 
-/**
- * Extend R17-2 `l.storex`/`l.loadx` forwarding across RPO dominator/join paths (exact predecessor intersection):
- * eliminates redundant self-stores across guarded diamonds (e.g. `els_1_lf0 -> lb_47/ptw_st -> lb_42`!).
- */
+/** Extend R17-2 `l.storex`/`l.loadx` forwarding across RPO dominator/join paths (exact phi-translated pred intersection). */
 // local
 /** @param {readonly unknown[]} blks @param {bigint} nb */
 function xaAirR17sfBlksRpo(rpo, blks, predsM, vt, nnM, defM, idom, nb, outM, subM, edits, chg) {
@@ -3426,16 +3486,22 @@ function xaAirR17sfBlksRpo(rpo, blks, predsM, vt, nnM, defM, idom, nb, outM, sub
     const b = head(rpo);
     const blk = al_vec_ref(blks, b);
     const iv = xaAirBlkInsts(blk);
+    const bnm = al_str(xaAirBlkName(blk));
+    const bps = xaAirBlkParams(blk);
     const ps = (predsM.get(b) ?? null);
     const inEnts = (
-      ((!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))) &&
+      ((b > 0n) &&
+        (!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))) &&
         pairp(ps) &&
         outM.has(head(ps)))
-        ? (
-          (tail(ps) === null)
-            ? (outM.get(head(ps)) ?? null)
-            : xaAirR17sfMergePreds(tail(ps), outM, (outM.get(head(ps)) ?? null))
-        )
+        ? (() => {
+          const e0 = xaAirR17sfPredEnts(head(ps), blks, bnm, bps, outM);
+          if ((tail(ps) === null)) {
+            return e0;
+          } else {
+            return xaAirR17sfMergePreds(tail(ps), blks, bnm, bps, outM, e0);
+          }
+        })()
         : null
     );
     const r = xaAirR17sfFwdIv(iv, 0n, al_len(iv), b, vt, nnM, defM, idom, blks, nb, inEnts, new Map(), null, null);
@@ -3630,7 +3696,6 @@ function xaAirR17spInboundsAtP(fn, blks, base, off, hbid, vt, defM, idom, nb) {
 }
 
 /** Pure non-memory allowlist for `F` blocks (forbids calls, allocs, barriers, unknown side effects). */
-// local
 /** @param {string} op @returns {boolean} */
 function xaAirR17spPureOpP(op) {
   return (
@@ -3775,7 +3840,6 @@ function xaAirR17spShlK(v, defM, blks, nb) {
   }
 }
 
-// local
 /** @param {string} v @param {bigint} k @returns {bigint} */
 function xaAirR17spFindPidx(ps, v, k) {
   if ((ps === null)) {
@@ -3869,7 +3933,6 @@ function xaAirR17spParamShlK(blks, b, nb, v, defM) {
 }
 
 /** Check if `idx` has a power-of-2 byte stride `4 << k` (`1 <= k <= 4`) proving `[xoff+4*idx, +4)` cannot overlap `[off, +4)`. */
-// local
 /** @param {string} idx @param {bigint} xoff @param {bigint} off @param {readonly unknown[]} blks @param {bigint} nb @returns {boolean} */
 function xaAirR17spStrideDisjP(idx, xoff, off, defM, blks, nb) {
   const k = xaAirR17spShlK(idx, defM, blks, nb);
@@ -6504,6 +6567,25 @@ function xaAirR17MapFns(fns, acc) {
 }
 
 function xaAirOptR17PostModFn(fn) {
-  return xaAirOptR19SimdEarlyExitFn(xaAirOptR19SentinelBceFn(xaAirOptR17HotLayoutFn(xaAirOptR18RangeFoldFn(xaAirOptR17StorexFwdFn(xaAirOptR20DupDispFn(xaAirOptR18AlgSelFn(xaAirOptR17PromEntryLoopFn(xaAirOptR18RangeFoldFn(fn)))))))));
+  return xaAirOptR19SimdEarlyExitFn(
+    xaAirOptR19SentinelBceFn(
+      xaAirOptR17HotLayoutFn(xaAirOptR17StlfSinkFn(
+        xaAirOptR18RangeFoldFn(xaAirOptR17StorexFwdFn(xaAirOptR20DupDispFn(
+          xaAirOptR18AlgSelFn(xaAirOptR17PromEntryLoopFn(xaAirOptR17InvBparamFn(
+            xaAirOptR18RangeFoldFn((() => {
+              const u0 = xaAirOptR17UnrollConstFn(fn);
+              const u1 = (al_eq(u0, fn) ? fn : xaAirR2jLoop(u0, 16n));
+              const u2 = xaAirOptR17UntagSelectFn(u1);
+              if (al_eq(u2, fn)) {
+                return fn;
+              } else {
+                return xaAirOptLCfgDce(xaAirOptR5StrideBceFn(xaAirOptR6VecLenOptFn(u2)));
+              }
+            })())
+          )))
+        )))
+      ))
+    )
+  );
 }
 

@@ -3876,7 +3876,14 @@ func xaAcrX64ShaniTrampIr(t2 any, rtMod any, optFns any, userLfuncs any) any {
 		xaAirRtShakeScanModFns(optFns, xaAirRtShakeScanModFns(userLfuncs, nil)),
 	)
 	t2b := func() any { if (!(xaAirRtInListP("rt_crc32c_hw", refs) == nil)) { return xaRtCrc32cHwOnto(t2) }; return t2 }()
-	t2c0 := func() any { if (!(xaAirRtInListP("rt_x64_detect_avx2_fma", refs) == nil)) { return xaRtX64DetectAvx2Onto(t2b) }; return t2b }()
+	t2c0 := func() any {
+		if ((!(xaAirRtInListP("rt_x64_detect_avx2_fma", refs) == nil)) ||
+			(!(xaAirRtInListP("rt_x64_detect_avx512vl_dq", refs) == nil))) {
+			return xaRtX64DetectAvx2Onto(t2b)
+		} else {
+			return t2b
+		}
+	}()
 	t2c := func() any {
 		if ((!(xaAirRtInListP("rt_x64_detect_sse41", refs) == nil)) ||
 			(!(xaAirRtInListP("rt_x64_detect_sha_ni", refs) == nil))) {
