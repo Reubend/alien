@@ -2708,7 +2708,7 @@
         ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
         ((and (or (fx= op 3) (fx= op 142)) (fx= (nth 1 x) 5))
          (let ((d (nth 2 x)))
-           (cond ((fx= d off) t) ((and (fx>= d (fx- off 7)) (fx<= d (fx+ off 7))) nil)
+           (cond ((fx= d off) t) ((or (fx= d -8) (and (fx>= d (fx- off 7)) (fx<= d (fx+ off 7)))) nil)
                  (t (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1))))))
         ((or (fx= op 2) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261))
          (let ((rd (nth 1 x)) (b (nth 2 x)) (d (nth 3 x)))
