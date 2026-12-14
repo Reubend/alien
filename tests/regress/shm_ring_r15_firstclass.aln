@@ -32,18 +32,18 @@
 (def- busy-until (target-ns) !io
   (if (fx>= (sys-time-ns) target-ns) t (busy-until target-ns)))
 
-;; Polls req_seq on fd until it reaches 1 or deadline-ns passes.
-(def- wait-req1 (fd deadline-ns) (!io !fs-ro)
+;; Polls req_seq on fd until it reaches want or deadline-ns passes.
+(def- wait-req (fd want deadline-ns) (!io !fs-ro)
   (let ((w (fd-pread fd 4 32)))
     (cond
-      ((and (stringp w) (fx= (len w) 4) (fx= (bytes-u32-at w 0) 1)) t)
+      ((and (stringp w) (fx= (len w) 4) (fx= (bytes-u32-at w 0) want)) t)
       ((fx>= (sys-time-ns) deadline-ns) nil)
-      (t (wait-req1 fd deadline-ns)))))
+      (t (wait-req fd want deadline-ns)))))
 
 ;; Publishes a late reply ("OK 3 LATE\n", resp_seq=1) 2.5 ms after req_seq=1 (past 1 ms timeout, before 4 ms spin cap).
 (def- late-responder (p parent) (!io !fs !fs-ro !actors)
   (let* ((fd (fd-open p 2 384))
-         (saw (wait-req1 fd (fx+ (sys-time-ns) 2000000000))))
+         (saw (wait-req fd 1 (fx+ (sys-time-ns) 2000000000))))
     (if saw
       (progn
         (busy-until (fx+ (sys-time-ns) 2500000))
@@ -53,20 +53,46 @@
     (fd-close fd)
     (send parent (list 'late-done saw))))
 
-;; Publishes a fast reply ("OK 5 FAST\n", resp_seq=1) as soon as req_seq=1 lands (verifies on-time accept).
-(def- fast-responder (p parent) (!io !fs !fs-ro !actors)
+;; Publishes a fast reply (reply, resp_seq=want) as soon as req_seq=want lands.
+(def- fast-responder (p want reply parent) (!io !fs !fs-ro !actors)
   (let* ((fd (fd-open p 2 384))
-         (saw (wait-req1 fd (fx+ (sys-time-ns) 2000000000))))
+         (saw (wait-req fd want (fx+ (sys-time-ns) 2000000000))))
     (if saw
       (progn
-        (fd-pwrite fd "OK 5 FAST\n" 32768)
-        (fd-pwrite fd (bytes-u32 10) 48)
-        (fd-pwrite fd (bytes-u32 1) 44)))
+        (fd-pwrite fd reply 32768)
+        (fd-pwrite fd (bytes-u32 (len reply)) 48)
+        (fd-pwrite fd (bytes-u32 want) 44)))
     (fd-close fd)
     (send parent (list 'fast-done saw))))
 
+;; Verifies client preemption past deadline_ns after a valid reply is already published neither drops
+;; the reply nor poisons the handle (a subsequent RPC on the same handle still succeeds).
+(def- check-preempt-accept (att cal clo) (!io !fs !fs-ro !net !exec !try !dyn !actors)
+  (let* ((p (put-ring "pre" (ring-image 2 0 0 0)))
+         (h (funcall att p))
+         (sh-cmd (cat "p='" p "'; i=0; "
+                      "while [ $i -lt 4000 ]; do "
+                      "b=$(dd if=\"$p\" bs=1 skip=32 count=1 2>/dev/null | od -An -tu1 | tr -d ' \\n'); "
+                      "[ \"$b\" = 1 ] && break; i=$((i+1)); done; "
+                      "kill -STOP $PPID; sleep 0.005; "
+                      "printf 'OK 4 PREM\\n' | dd of=\"$p\" bs=1 seek=32768 conv=notrunc 2>/dev/null; "
+                      "printf '\\012\\000\\000\\000' | dd of=\"$p\" bs=1 seek=48 conv=notrunc 2>/dev/null; "
+                      "printf '\\001\\000\\000\\000' | dd of=\"$p\" bs=1 seek=44 conv=notrunc 2>/dev/null; "
+                      "sleep 0.08; kill -CONT $PPID"))
+         (ph (proc-spawn (list "/bin/sh" "-c" sh-cmd)))
+         (r1 (funcall cal h "V1 6 PREM" 50))
+         (_pw (proc-wait ph))
+         (me (self))
+         (_sp (spawn fast-responder (list p 2 "OK 4 NEXT\n" me)))
+         (r2 (funcall cal h "V1 7 NEXT" 2000))
+         (m2 (recv))
+         (cl (funcall clo h))
+         (_u (xa-try (lambda () (sys-unlink p)))))
+    (list (and (numberp h) (fx> h 0)) (equal r1 "OK 4 PREM\n")
+          (equal r2 "OK 4 NEXT\n") (equal m2 (list 'fast-done t)) (eq cl t))))
+
 ;; Runs every check and returns their verdicts.
-(def main () (!io !fs !fs-ro !net !try !dyn !actors)
+(def main () (!io !fs !fs-ro !net !exec !try !dyn !actors)
   (let* ((att shm-ring-attach)
          (cal shm-ring-call)
          (clo shm-ring-close)
@@ -105,10 +131,11 @@
          ;; On-time reply regression: peer publishes immediately within a 2000 ms timeout; call must accept.
          (p-ok (put-ring "ok2" (ring-image 2 0 0 0)))
          (h-ok (funcall att p-ok))
-         (_sp2 (spawn fast-responder (list p-ok me)))
+         (_sp2 (spawn fast-responder (list p-ok 1 "OK 5 FAST\n" me)))
          (r-ok (funcall cal h-ok "V1 5 FAST" 2000))
          (fast-msg (recv))
          (c-ok (funcall clo h-ok))
+         (pre-ok (check-preempt-accept att cal clo))
          (a-v1 (funcall att p-v1))
          (a-cl (funcall att p-cl))
          (a-busy (funcall att p-busy))
@@ -129,4 +156,5 @@
           (and (numberp h-dl) (fx> h-dl 0)) (null r-dl1) (fx< dt-dl1 200)
           (equal late-msg (list 'late-done t)) (fx= dl-rs 1) (null r-dl2) (eq c-dl t)
           (and (numberp h-ok) (fx> h-ok 0)) (equal r-ok "OK 5 FAST\n")
-          (equal fast-msg (list 'fast-done t)) (eq c-ok t))))
+          (equal fast-msg (list 'fast-done t)) (eq c-ok t)
+          (equal pre-ok (list t t t t t)))))

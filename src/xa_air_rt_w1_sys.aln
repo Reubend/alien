@@ -1272,7 +1272,7 @@
                  (fd i64 0))
             (if (!= sfile_cstr 0)
               (progn
-                (set! fd (sys openat -100 sfile_cstr 0 0))
+                (set! fd (sys openat -100 sfile_cstr 524288 0))
                 (if (< fd 0)
                   (progn (call-void "rt_w1s_io_err") (ret)))))
             (let* ((line_buf i64 (call "rt_w1s_mmap_anon" 65536 0))
@@ -1938,7 +1938,7 @@
                       (set! bad 1)))
                   (set! vi (+ vi 1)))
                 (if (!= bad 0) (call-void "rt_err_type"))))))
-        (let ((fd i64 (if (!= path 0) (sys openat -100 path 577 (if is_elf 493 420)) 1)))
+        (let ((fd i64 (if (!= path 0) (sys openat -100 path 524865 (if is_elf 493 420)) 1)))
           (if (< fd 0) (call-void "rt_fatal_str" (data "rt_d_w1s_io")))
           (if (!= outelf_cstr 0)
             (call-void "rt_write_cstr" fd res)
