@@ -193,7 +193,7 @@
     (next-stream-id i64)
     (streams (map i64 H2Stream))
     (hpack-dec H2DynTable)
-    (rx-buf str)
+    (rx-st huff/H2RxBuf)
     (tx-buf str)
     (cont-stream-id i64)
     (cont-end-stream bool)
@@ -982,7 +982,7 @@
             (H2-DEFAULT-WINDOW-SIZE) (H2-DEFAULT-WINDOW-SIZE)
             100 (H2-MAX-FRAME-SIZE) 1 (map)
             (os-net-h2-hpack-dyn-new (H2-DEFAULT-HEADER-TABLE-SIZE))
-            "" flight 0 nil "" 0 0 now-ms 0 now-ms 0 nil nil 2147483647 0
+            (huff/h2-rx-empty) flight 0 nil "" 0 0 now-ms 0 now-ms 0 nil nil 2147483647 0
             (H2-CONN-WINDOW-TARGET) 0 nil nil 0)))))
 
   ;; Look up stream state by stream-id, or nil if absent.
@@ -1956,18 +1956,21 @@
     (if (fx= (len dacc) 0) c
       (h2conn-with-streams c (flush-data-acc-loop (h2conn-streams c) (map-keys dacc) dacc))))
 
+  ;; Materialize currently buffered unconsumed RX bytes of c as a contiguous string.
+  (def h2conn-rx-buf ((c H2Conn)) -> str (huff/h2-rx-flatten (h2conn-rx-st c)))
+
   ;; Loop decoding and dispatching all complete frames in buf starting at off, coalescing DATA chunks in O(N).
   (def- feed-frames-loop ((c H2Conn) (buf str) (off i64) (now-ms i64)
                           (dacc (map i64 (pair i64 (list str))))) -> H2FeedResult
     (let ((dl (os-net-h2-check-deadline c now-ms)))
       (if (not (h2feedresult-ok dl))
-        (make-h2feedresult (h2conn-with-rx-buf (flush-data-acc (h2feedresult-conn dl) dacc) "")
+        (make-h2feedresult (h2conn-with-rx-st (flush-data-acc (h2feedresult-conn dl) dacc) (huff/h2-rx-empty))
                            nil (h2feedresult-err-code dl) (h2feedresult-goaway-sent dl))
         (match (os-net-h2-decode-frame buf off (H2-MAX-FRAME-SIZE))
           ((H2FrameNeedMore)
            (let ((rem (if (fx= off 0) buf (sub buf off (len buf)))))
-             (make-h2feedresult (h2conn-with-rx-buf (flush-data-acc c dacc) rem) t 0 nil)))
-          ((H2FrameErr e) (conn-fail-goaway (h2conn-with-rx-buf (flush-data-acc c dacc) "") e))
+             (make-h2feedresult (h2conn-with-rx-st (flush-data-acc c dacc) (huff/h2-rx-from-rem rem)) t 0 nil)))
+          ((H2FrameErr e) (conn-fail-goaway (h2conn-with-rx-st (flush-data-acc c dacc) (huff/h2-rx-empty)) e))
           ((H2FrameOk fr next-off)
            (let* ((is-data (and (fx= (h2frame-ftype fr) (H2-FRAME-DATA))
                                 (h2conn-peer-preface-seen c) (fx= (h2conn-cont-stream-id c) 0)))
@@ -1975,13 +1978,16 @@
                         (cons (dispatch-frame c fr now-ms) dacc)))
                   (step (car sr)) (dacc2 (cdr sr)))
              (if (not (h2feedresult-ok step))
-               (make-h2feedresult (h2conn-with-rx-buf (flush-data-acc (h2feedresult-conn step) dacc2) "")
+               (make-h2feedresult (h2conn-with-rx-st (flush-data-acc (h2feedresult-conn step) dacc2) (huff/h2-rx-empty))
                                   nil (h2feedresult-err-code step) (h2feedresult-goaway-sent step))
                (feed-frames-loop (h2feedresult-conn step) buf next-off now-ms dacc2))))))))
 
-  ;; Feed received raw bytes into the sans-I/O HTTP/2 client connection state machine; fail closed once fatal-closed.
+  ;; Feed received raw bytes into the sans-I/O HTTP/2 client connection state machine in O(N) total time.
   (def os-net-h2-feed ((c H2Conn) (chunk str) (now-ms i64)) -> H2FeedResult
     (if (h2conn-fatal-closed c)
-      (make-h2feedresult (h2conn-with-rx-buf c "") nil (h2conn-goaway-err c) t)
-      (let ((buf (if (fx= (len (h2conn-rx-buf c)) 0) chunk (cat (h2conn-rx-buf c) chunk))))
-        (feed-frames-loop (h2conn-with-rx-buf c "") buf 0 now-ms (map))))))
+      (make-h2feedresult (h2conn-with-rx-st c (huff/h2-rx-empty)) nil (h2conn-goaway-err c) t)
+      (let ((rb1 (huff/h2-rx-push (h2conn-rx-st c) chunk)))
+        (if (not (huff/h2-rx-ready-p rb1))
+          (let ((dl (os-net-h2-check-deadline (h2conn-with-rx-st c rb1) now-ms)))
+            (if (h2feedresult-ok dl) dl (make-h2feedresult (h2conn-with-rx-st (h2feedresult-conn dl) (huff/h2-rx-empty)) nil (h2feedresult-err-code dl) (h2feedresult-goaway-sent dl))))
+          (feed-frames-loop (h2conn-with-rx-st c (huff/h2-rx-empty)) (huff/h2-rx-flatten rb1) 0 now-ms (map)))))))

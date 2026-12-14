@@ -775,23 +775,35 @@
               (dec-rle-str bs (cdr pr) end (fx- runs 1) (fx+ em rlen) n
                 (fill-str acc rlen (car pr))))))))))
 
-  ;; Decode EncRle stream body for any supported dtype.
+  ;; Decode EncRle stream body for any supported dtype, validating run/byte length before allocating output vectors.
   (def- decode-rle ((dtype i64) (bs str) (base i64) (end i64) (n i64) (bm (? i64-vec)))
                    -> (res/Result NimbleStreamData s/DwErr)
     (match (read-u32 bs base end)
       ((res/Err e) (res/Err e))
       ((res/Ok runs)
-       (if (fx> runs n)
-         (res/Err (s/DwErrCorrupt "nimble: rle run count exceeds element count"))
-         (let ((p (fx+ base 4)))
-           (cond
-             ((fx= dtype (DTYPE-I32)) (res/result-map (dec-rle-i32 bs p end runs 0 n (i32-vec-make n 0)) (lambda ((v i32-vec)) -> NimbleStreamData (NsI32 v bm))))
-             ((fx= dtype (DTYPE-I64)) (res/result-map (dec-rle-i64 bs p end runs 0 n (i64-vec-make n 0)) (lambda ((v i64-vec)) -> NimbleStreamData (NsI64 v bm))))
-             ((fx= dtype (DTYPE-F32)) (res/result-map (dec-rle-f32 bs p end runs 0 n (f32-vec-make n 0.0)) (lambda ((v f32-vec)) -> NimbleStreamData (NsF32 v bm))))
-             ((fx= dtype (DTYPE-F64)) (res/result-map (dec-rle-f64 bs p end runs 0 n (f64-vec-make n 0.0)) (lambda ((v f64-vec)) -> NimbleStreamData (NsF64 v bm))))
-             ((fx= dtype (DTYPE-STR)) (res/result-map (dec-rle-str bs p end runs 0 n (pvec-empty)) (lambda ((v (pvec str))) -> NimbleStreamData (NsStr v bm))))
-             ((fx= dtype (DTYPE-BOOL)) (res/result-map (dec-rle-bool bs p end runs 0 n (u8-vec-make n 0)) (lambda ((v u8-vec)) -> NimbleStreamData (NsBool v bm))))
-             (t (res/Err (s/DwErrCorrupt "nimble: unknown dtype in rle")))))))))
+       (let* ((p (fx+ base 4))
+              (rem (fx- end p))
+              (step (cond
+                      ((or (fx= dtype (DTYPE-I32)) (fx= dtype (DTYPE-F32))) 8)
+                      ((or (fx= dtype (DTYPE-I64)) (fx= dtype (DTYPE-F64))) 12)
+                      ((fx= dtype (DTYPE-BOOL)) 5)
+                      ((fx= dtype (DTYPE-STR)) 8)
+                      (t 0))))
+         (cond
+           ((fx= step 0) (res/Err (s/DwErrCorrupt "nimble: unknown dtype in rle")))
+           ((fx> runs n) (res/Err (s/DwErrCorrupt "nimble: rle run count exceeds element count")))
+           ((and (fx> n 0) (fx= runs 0))
+            (res/Err (s/DwErrCorrupt "nimble: rle non-empty stream has zero runs")))
+           ((and (not (fx= dtype (DTYPE-STR))) (not (fx= rem (fx* runs step))))
+            (res/Err (s/DwErrCorrupt "nimble: rle byte length mismatch")))
+           ((and (fx= dtype (DTYPE-STR)) (fx< rem (fx* runs 8)))
+            (res/Err (s/DwErrCorrupt "nimble: truncated rle str stream")))
+           ((fx= dtype (DTYPE-I32)) (res/result-map (dec-rle-i32 bs p end runs 0 n (i32-vec-make n 0)) (lambda ((v i32-vec)) -> NimbleStreamData (NsI32 v bm))))
+           ((fx= dtype (DTYPE-I64)) (res/result-map (dec-rle-i64 bs p end runs 0 n (i64-vec-make n 0)) (lambda ((v i64-vec)) -> NimbleStreamData (NsI64 v bm))))
+           ((fx= dtype (DTYPE-F32)) (res/result-map (dec-rle-f32 bs p end runs 0 n (f32-vec-make n 0.0)) (lambda ((v f32-vec)) -> NimbleStreamData (NsF32 v bm))))
+           ((fx= dtype (DTYPE-F64)) (res/result-map (dec-rle-f64 bs p end runs 0 n (f64-vec-make n 0.0)) (lambda ((v f64-vec)) -> NimbleStreamData (NsF64 v bm))))
+           ((fx= dtype (DTYPE-STR)) (res/result-map (dec-rle-str bs p end runs 0 n (pvec-empty)) (lambda ((v (pvec str))) -> NimbleStreamData (NsStr v bm))))
+           (t (res/result-map (dec-rle-bool bs p end runs 0 n (u8-vec-make n 0)) (lambda ((v u8-vec)) -> NimbleStreamData (NsBool v bm)))))))))
 
   ;; Decode raw u32 indices for EncDict when idx_bit_width == 0.
   (def- dec-u32-idxs-lp ((bs str) (pos i64) (i i64) (n i64) (dst !i64-vec)) -> i64-vec
@@ -918,19 +930,23 @@
           (res/Err (s/DwErrCorrupt "nimble: i32 value out of signed 32-bit range"))
           (narrow-i64->i32 src (fx+ i 1) n (i32-vec-set dst i v))))))
 
-  ;; Decode EncDelta stream body for i32 or i64.
+  ;; Decode EncDelta stream body for i32 or i64, checking >= 1 varint byte per element before allocating.
   (def- decode-delta ((dtype i64) (bs str) (base i64) (end i64) (n i64) (bm (? i64-vec)))
                      -> (res/Result NimbleStreamData s/DwErr)
-    (if (and (not (fx= dtype (DTYPE-I32))) (not (fx= dtype (DTYPE-I64))))
-      (res/Err (s/DwErrCorrupt "nimble: EncDelta only valid for i32/i64"))
-      (let ((lim (DELTA-LIM)))
-        (match (dec-delta-lp bs base end 0 n 0 lim (fx- 0 lim) (i64-vec-make n 0))
-          ((res/Err e) (res/Err e))
-          ((res/Ok vs)
-           (if (fx= dtype (DTYPE-I64))
-             (res/Ok (NsI64 vs bm))
-             (res/result-map (narrow-i64->i32 vs 0 n (i32-vec-make n 0))
-               (lambda ((v i32-vec)) -> NimbleStreamData (NsI32 v bm)))))))))
+    (cond
+      ((and (not (fx= dtype (DTYPE-I32))) (not (fx= dtype (DTYPE-I64))))
+       (res/Err (s/DwErrCorrupt "nimble: EncDelta only valid for i32/i64")))
+      ((fx< (fx- end base) n)
+       (res/Err (s/DwErrCorrupt "nimble: truncated delta stream")))
+      (t
+       (let ((lim (DELTA-LIM)))
+         (match (dec-delta-lp bs base end 0 n 0 lim (fx- 0 lim) (i64-vec-make n 0))
+           ((res/Err e) (res/Err e))
+           ((res/Ok vs)
+            (if (fx= dtype (DTYPE-I64))
+              (res/Ok (NsI64 vs bm))
+              (res/result-map (narrow-i64->i32 vs 0 n (i32-vec-make n 0))
+                (lambda ((v i32-vec)) -> NimbleStreamData (NsI32 v bm))))))))))
 
   ;; Decode EncBitPack stream body for i32 or i64.
   (def- decode-bitpack ((dtype i64) (bs str) (base i64) (end i64) (n i64) (bm (? i64-vec)))

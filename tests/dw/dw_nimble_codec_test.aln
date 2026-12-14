@@ -506,11 +506,47 @@
          (bs (strbuf-to-str s10)))
     (u8-vec-copy-str (u8-vec-make (len bs) 0) 0 bs)))
 
-;; Regression tests for H1: reject multi-stream RLE memory bombs before allocation while allowing 1-stream projection.
+;; Build a minimal 1-stream ALNNMB1 pre-alloc bomb stripe claiming ecnt i64 elements with payload pay.
+(def- mk-prealloc-bomb-buf ((etag i64) (ecnt i64) (pay str)) -> u8-vec
+  (let* ((plen (len pay))
+         (dir-off (fx+ 24 plen))
+         ((s0 !strbuf) (strbuf-new (fx+ dir-off 32)))
+         ((s1 !strbuf) (strbuf-push-str! s0 (nb/NIMBLE-MAGIC)))
+         ((s2 !strbuf) (strbuf-push-u32! s1 1))
+         ((s3 !strbuf) (strbuf-push-u32! s2 ecnt))
+         ((s4 !strbuf) (strbuf-push-u32! s3 dir-off))
+         ((s5 !strbuf) (strbuf-push-u32! s4 0))
+         ((s6 !strbuf) (strbuf-push-str! s5 pay))
+         ((s7 !strbuf) (strbuf-push-byte! s6 (nb/DTYPE-I64)))
+         ((s8 !strbuf) (strbuf-push-byte! s7 etag))
+         ((s9 !strbuf) (strbuf-push-byte! s8 (nb/COMP-TAG-NONE)))
+         ((s10 !strbuf) (strbuf-push-byte! s9 0))
+         ((s11 !strbuf) (strbuf-push-u32! s10 0))
+         ((s12 !strbuf) (strbuf-push-u32! s11 ecnt))
+         ((s13 !strbuf) (strbuf-push-u32! s12 24))
+         ((s14 !strbuf) (strbuf-push-u32! s13 plen))
+         ((s15 !strbuf) (strbuf-push-u32! s14 plen))
+         ((s16 !strbuf) (strbuf-push-u32! s15 0))
+         ((s17 !strbuf) (strbuf-push-u32! s16 0))
+         (bs (strbuf-to-str s17)))
+    (u8-vec-copy-str (u8-vec-make (len bs) 0) 0 bs)))
+
+;; Repeatedly decode a corrupt stripe k times verifying immediate O(1) rejection without pre-allocating 8 MiB/call.
+(def- repeat-expect-err ((buf u8-vec) (k i64) (label str)) -> bool
+  (if (fx<= k 0)
+    t
+    (progn
+      (assert-err (nb/dw-nimble-decode-stripe buf) label)
+      (repeat-expect-err buf (fx- k 1) label))))
+
+;; Regression tests for H1: reject multi-stream RLE memory bombs & single-stream Delta/RLE pre-alloc bombs before allocation.
 (def- test-memory-bomb-r3 () -> bool
   (let* ((ecnt 1048576)
          (b128 (mk-rle-bomb-buf 128 ecnt))
          (b4096 (mk-rle-bomb-buf 4096 ecnt))
+         (b-delta0 (mk-prealloc-bomb-buf (nb/ENC-TAG-DELTA) ecnt ""))
+         (b-rle0 (mk-prealloc-bomb-buf (nb/ENC-TAG-RLE) ecnt (bytes-u32 0)))
+         (b-rle-short (mk-prealloc-bomb-buf (nb/ENC-TAG-RLE) ecnt (cat (bytes-u32 1) (bytes-u32 10))))
          (p5 (pvec-push (pvec-push (pvec-push (pvec-push (pvec-push (pvec-empty) 0) 1) 2) 3) 4))
          (p5-dup (pvec-push (pvec-push (pvec-push (pvec-push (pvec-push (pvec-empty) 0) 0) 0) 0) 0))
          (p1 (pvec-push (pvec-empty) 0)))
@@ -518,6 +554,9 @@
     (assert-err (nb/dw-nimble-decode-stripe b4096) "r3: 4096-stream RLE bomb (>32 GiB) rejected")
     (assert-err (nb/dw-nimble-decode-projected b128 p5) "r3: 5-stream projected bomb (40 MiB) rejected")
     (assert-err (nb/dw-nimble-decode-projected b128 p5-dup) "r3: duplicate-index bomb (40 MiB) rejected")
+    (repeat-expect-err b-delta0 200 "r3: 0-byte EncDelta 1M pre-alloc bomb rejected before vec-make")
+    (repeat-expect-err b-rle0 200 "r3: 0-run EncRle 1M pre-alloc bomb rejected before vec-make")
+    (repeat-expect-err b-rle-short 200 "r3: truncated EncRle 1M pre-alloc bomb rejected before vec-make")
     (let ((st (unwrap-ok (nb/dw-nimble-decode-projected b128 p1) "r3: 1-stream projection (8 MiB) ok")))
       (assert-true (fx= (pvec-len (nb/nimblestripe-streams st)) 1) "r3: projected 1 stream")
       (match (nb/nimblestream-payload (pvec-ref (nb/nimblestripe-streams st) 0))

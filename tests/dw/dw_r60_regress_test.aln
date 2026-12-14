@@ -23,6 +23,7 @@
 (import dw.aql_exec_cd :as cd)
 (import dw.aql_exec_ext :as ext)
 (import dw.aql_exec_fused_join :as fj)
+(import dw.aql_exec_util :as au)
 (import dw.aql_exec_fast :as fast)
 (import dw.plan :as pl)
 (import dw.aql :as aql)
@@ -1364,8 +1365,47 @@
          (ok-vp (and (match (av/dw-vec-eval-plan cfg tabs pl-p) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))
                      (match (re/dw-ref-eval-plan cfg tabs pl-p) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))))
          (ok-vf (and (match (av/dw-vec-eval-plan cfg tabs pl-f) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))
-                     (match (re/dw-ref-eval-plan cfg tabs pl-f) ((res/Ok rs) (fx= (len rs) 1)) (_ nil)))))
-    (chk "dw-61bit-and-deep-plan-regressions" (and ok-vw ok-p2 ok-scan ok-cte ok-u ok-vp ok-vf))))
+                     (match (re/dw-ref-eval-plan cfg tabs pl-f) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))))
+         (p-case (pl/PredCmp (pl/CmpEq) (mk-deep-case-expr 4000 (pl/ExprLit (s/DwValI64 0))) (pl/ExprLit (s/DwValI64 7))))
+         (ok-case (and (not (null (au/dw-extract-side-pred p-case 0 2 0)))
+                       (not (null (au/dw-extract-side-pred p-case 0 2 1)))
+                       (not (null (au/dw-subst-1row-pred p-case 0 (pvec-push (pvec-empty) (s/DwValI64 7)))))
+                       (fx= (u8-vec-ref (au/dw-mark-pred-cols p-case 2 (u8-vec-make 2 0)) 0) 1)
+                       (not (null (au/dw-map-pred-cols p-case (lambda ((ci i64)) -> i64 (fx+ ci 1)))))
+                       (au/dw-plan-uses-table-p pl-f "t")
+                       (fx= (au/dw-plan-col-count tabs pl-f) 1)))
+         (w-rows (mk-win-part-rows 0 6000 nil))
+         (w-sp (pl/make-dwwinspec (pl/WinRowNumber) -1 (pvec-push (pvec-empty) 0) (pvec-empty) -1 0 0 (s/DwValNull) "rn"))
+         (ok-win (match (re/dw-exec-window-rows w-rows (pvec-push (pvec-empty) w-sp))
+                   ((res/Ok out) (check-win-part-rows out 0 6000))
+                   ((res/Err _) nil))))
+    (chk "dw-61bit-and-deep-plan-regressions" (and ok-vw ok-p2 ok-scan ok-cte ok-u ok-vp ok-vf ok-case ok-win))))
+
+;; Build a right-skewed ExprCase chain of depth d referencing column 0.
+(def- mk-deep-case-expr ((d i64) (acc pl/DwExpr)) -> pl/DwExpr
+  (if (fx<= d 0) acc
+    (mk-deep-case-expr (fx- d 1)
+      (pl/ExprCase (pl/PredCmp (pl/CmpEq) (pl/ExprCol 0) (pl/ExprLit (s/DwValI64 d)))
+                   (pl/ExprLit (s/DwValI64 d)) acc))))
+
+;; Build n single-row window input rows (id, val) = (i, i * 10).
+(def- mk-win-part-rows ((i i64) (n i64) (acc (list (pvec s/DwVal)))) -> (list (pvec s/DwVal))
+  (if (fx>= i n) (reverse acc)
+    (mk-win-part-rows (fx+ i 1) n
+      (cons (pvec-push (pvec-push (pvec-empty) (s/DwValI64 i)) (s/DwValI64 (fx* i 10))) acc))))
+
+;; Verify every row in window output has exact ascending partition key i and ROW_NUMBER == 1.
+(def- check-win-part-rows ((rs (list (pvec s/DwVal))) (i i64) (n i64)) -> bool
+  (cond
+    ((null rs) (fx= i n))
+    ((fx>= i n) nil)
+    (t
+     (let ((r (car rs)))
+       (if (and (fx= (pvec-len r) 3)
+                (s/dw-val-eq (pvec-ref r 0) (s/DwValI64 i))
+                (s/dw-val-eq (pvec-ref r 2) (s/DwValI64 1)))
+         (check-win-part-rows (cdr rs) (fx+ i 1) n)
+         nil)))))
 
 ;; Run all 13 adversarial regression suites inside a TMPDIR-aware temp warehouse cleaned up on exit.
 (def main () -> i64 (!io !fs !fs-ro !actors !try !exec)

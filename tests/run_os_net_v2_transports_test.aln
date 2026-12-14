@@ -1168,7 +1168,28 @@
               ((res/Ok st) (fx= (len (wsc/wsdecodestep-events st)) 3000))
               ((res/Err _) nil)))
         (ck "NET-APPEND-CHUNK-4000: 4000-chunk FIFO append runs in O(1) stack"
-            (and (fx= (length chunks-4k) 4001) (equal (car (reverse chunks-4k)) "z")))))))
+            (and (fx= (length chunks-4k) 4001) (equal (car (reverse chunks-4k)) "z")))
+        (ck "ALNR-DRIBBLE-64K: 65520B ALNR frame dribbled in 4B chunks decodes in O(N) with exact partial buf"
+            (let* ((pay (rep-str "A" 65520))
+                   (wire (res/ok-val (alc/os-net-alnr-encode (alc/ALNR-KIND-REQ) 77 pay)))
+                   (half (feed-alnr-sliced (alc/os-net-alnr-decoder-new) wire 0 25 1 0))
+                   (full (feed-alnr-sliced (cdr half) wire 25 (len wire) 4 (car half))))
+              (and (fx= (car half) 0)
+                   (fx= (len (alc/alnrdecoder-buf (cdr half))) 25)
+                   (fx= (car full) 1)
+                   (fx= (len (alc/alnrdecoder-buf (cdr full))) 0))))))))
+
+;; Feed raw ALNR frame bytes in step-byte slices and return (decoded-count . final-decoder), or (-1 . dec) on error.
+(def- feed-alnr-sliced ((dec alc/AlnrDecoder) (raw str) (i i64) (n i64) (step i64) (got i64))
+  -> (pair i64 alc/AlnrDecoder)
+  (if (fx>= i n)
+    (cons got dec)
+    (let ((end (let ((e (fx+ i step))) (if (fx> e n) n e))))
+      (match (alc/os-net-alnr-decoder-feed dec (sub raw i end))
+        ((res/Err _) (cons -1 dec))
+        ((res/Ok st)
+         (feed-alnr-sliced (alc/alnrdecodestep-decoder st) raw end n step
+                           (fx+ got (len (alc/alnrdecodestep-frames st)))))))))
 
 ;; Entrypoint running all Wave 2 adversarial test sections.
 (def xa-cli-main () -> i64 (!io !actors !fs-ro !try)

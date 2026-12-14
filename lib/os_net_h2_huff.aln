@@ -3,7 +3,37 @@
           val-smuggle-and-bits name-check-and-bits
           push-huff-loop! huff-encode-req-fast huff-decode-block-fast
           has-ctl-smuggle-loop pseudo-bad-p
-          h2-chunk-acc-push h2-chunk-acc-join)
+          h2-chunk-acc-push h2-chunk-acc-join
+          H2RxBuf h2-rx-empty h2-rx-push h2-rx-ready-p h2-rx-flatten h2-rx-from-rem)
+
+  ;; Chunked incremental HTTP/2 RX buffer with need-bytes gating (eliminates O(N^2) prefix copying).
+  (struct H2RxBuf (chunks (list str)) (total i64) (need i64))
+
+  ;; Return an empty H2RxBuf awaiting at least the 9-byte HTTP/2 frame header.
+  (def h2-rx-empty () -> H2RxBuf (make-h2rxbuf nil 0 9))
+
+  ;; Append chunk to H2RxBuf in O(1) without copying buffered bytes.
+  (def h2-rx-push ((rb H2RxBuf) (chunk str)) -> H2RxBuf
+    (let ((n (len chunk)))
+      (if (fx= n 0) rb
+        (make-h2rxbuf (cons chunk (h2rxbuf-chunks rb)) (fx+ (h2rxbuf-total rb) n) (h2rxbuf-need rb)))))
+
+  ;; True iff rb holds at least need bytes to decode the next HTTP/2 frame header or payload.
+  (def h2-rx-ready-p ((rb H2RxBuf)) -> bool (fx>= (h2rxbuf-total rb) (h2rxbuf-need rb)))
+
+  ;; Materialize all buffered chunks of rb into a single byte string in O(N) (zero-copy on 0/1 chunk).
+  (def h2-rx-flatten ((rb H2RxBuf)) -> str
+    (h2-chunk-acc-join "" (h2rxbuf-total rb) (h2rxbuf-chunks rb)))
+
+  ;; Build an H2RxBuf from an unconsumed frame tail, computing the exact next need-bytes threshold.
+  (def h2-rx-from-rem ((rem str)) -> H2RxBuf
+    (let ((n (len rem)))
+      (cond
+        ((fx= n 0) (make-h2rxbuf nil 0 9))
+        ((fx< n 9) (make-h2rxbuf (list rem) n 9))
+        (t
+         (let ((flen (fxor (fxshl (byte rem 0) 16) (fxor (fxshl (byte rem 1) 8) (byte rem 2)))))
+           (make-h2rxbuf (list rem) n (fx+ 9 flen)))))))
 
   ;; Append chunk to per-stream (total-bytes . rev-chunks) map entry in O(1) without string copying.
   (def h2-chunk-acc-push ((acc (map i64 (pair i64 (list str)))) (sid i64)

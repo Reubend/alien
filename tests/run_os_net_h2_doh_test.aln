@@ -1323,8 +1323,42 @@
                        (fx= (h2/h2feedresult-err-code fr-cl) (h2/H2-ERR-PROTOCOL-ERROR))
                        (not (h2/h2feedresult-ok fr-host))
                        (fx= (h2/h2feedresult-err-code fr-host) (h2/H2-ERR-PROTOCOL-ERROR)))
-                  "H2 response trailers reject content-length and host with PROTOCOL_ERROR (RFC 9110 6.5.1)" ok)))
+                  "H2 response trailers reject content-length and host with PROTOCOL_ERROR (RFC 9110 6.5.1)" ok))
+         ;; 1-byte dribbled 16 KiB DATA frame decodes in O(N) with exact partial h2conn-rx-buf and body parity.
+         (big-body (mk-bytes-b 16384 (strbuf-new 16384)))
+         (big-data (h2/os-net-h2-encode-data sid1 big-body t))
+         (fr-pre (h2/os-net-h2-feed c1 (cat srv-set resp-hdr) 1010))
+         (fr-mid (feed-h2-sliced (h2/h2feedresult-conn fr-pre) big-data 0 15 1 1010))
+         (fr-end (feed-h2-sliced (h2/h2feedresult-conn fr-mid) big-data 15 (len big-data) 1 1010))
+         (st-end (h2/os-net-h2-get-stream (h2/h2feedresult-conn fr-end) sid1))
+         ;; Open CONTINUATION block deadline still fires even when incoming bytes do not finish a frame header.
+         (hdr-open (h2/os-net-h2-encode-headers sid1 (bytes-byte 136) nil nil))
+         (fr-co0 (h2/os-net-h2-feed c1 (cat srv-set hdr-open) 1010))
+         (fr-co-dl (h2/os-net-h2-feed (h2/h2feedresult-conn fr-co0) "x" 7000))
+         (ok (chk (and (h2/h2feedresult-ok fr-mid)
+                       (fx= (len (h2/h2conn-rx-buf (h2/h2feedresult-conn fr-mid))) 15)
+                       (h2/h2feedresult-ok fr-end)
+                       (fx= (len (h2/h2conn-rx-buf (h2/h2feedresult-conn fr-end))) 0)
+                       (not (null st-end))
+                       (equal (h2/h2stream-resp-body st-end) big-body)
+                       (not (h2/h2feedresult-ok fr-co-dl))
+                       (fx= (h2/h2feedresult-err-code fr-co-dl) (h2/H2-ERR-PROTOCOL-ERROR)))
+                  "H2 1-byte dribbled 16 KiB frame decodes in O(N) and enforces CONTINUATION deadline on partial rx" ok)))
     ok))
+
+;; Feed raw HTTP/2 wire bytes in step-byte slices at timestamp now-ms, returning the last H2FeedResult.
+(def- feed-h2-sliced ((c h2/H2Conn) (raw str) (i i64) (n i64) (step i64) (now-ms i64)) -> h2/H2FeedResult
+  (if (fx>= i n)
+    (h2/make-h2feedresult c t 0 nil)
+    (let* ((end (let ((e (fx+ i step))) (if (fx> e n) n e)))
+           (fr (h2/os-net-h2-feed c (sub raw i end) now-ms)))
+      (if (or (not (h2/h2feedresult-ok fr)) (fx>= end n))
+        fr
+        (feed-h2-sliced (h2/h2feedresult-conn fr) raw end n step now-ms)))))
+
+;; Build a string of n repeated ASCII 'B' bytes in O(N).
+(def- mk-bytes-b ((n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (mk-bytes-b (fx- n 1) (strbuf-push-byte! sb 66))))
 
 ;; Entry point for Wave anet-v3-4 HTTP/2 + DoH/DoT + T2-Native-TLS test suite.
 (def xa-cli-main () -> i64 (!io !fs-ro !exec)
