@@ -945,8 +945,9 @@
 (def xa-air-opt-r16-avx2-divsqrt-fn (fn)
   (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks)) (at (xa-air-fn-attrs fn)))
     (if (or (not (xa-air-opt-loop-enabled-p fn)) (not (fx= nb 3))
-            (xa-air-v-has-attr-p at "opt-size") (xa-air-v-has-attr-p at "wproof-body")
-            (xa-air-v-has-attr-p at "ffi-export") (xa-air-opt-lv-avx2-p fn)) fn
+            (xa-air-v-has-attr-p at "no-loop-vec") (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wproof-body") (xa-air-v-has-attr-p at "ffi-export")
+            (xa-air-opt-lv-avx2-p fn)) fn
       (let* ((b0 (vec-ref blks 0)) (b1 (vec-ref blks 1)) (b2 (vec-ref blks 2))
              (t0 (xa-air-blk-term b0)) (t1 (xa-air-blk-term b1)) (t2 (xa-air-blk-term b2)))
         (if (not (and (not (null t0)) (equal (str (xa-air-term-op t0)) "br") (fx= (xa-list-len (xa-air-term-args t0)) 3)
@@ -1003,12 +1004,13 @@
                 (xa-air-opt-lv-avx2-eff (xa-air-opt-rebuild-fn fn (vec b-sel b-hs2 b-e1 b-b2 b-ha4 b-ea4 b-ba4)))))))))))
 
 (def xa-air-opt-r16-f64-divsqrt-slp-fn (fn)
-  (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size")
-          (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "wproof-body")) fn
-    (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks))
-           (r (xa-air-r16ds-blks blks 0 nb (xa-air-fn-valtbl fn) (map) nil nil)))
-      (if (not (cdr r)) fn
-        (xa-air-opt-r16-avx2-divsqrt-fn (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (car r))))))))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "no-loop-vec")
+            (xa-air-v-has-attr-p at "opt-size") (xa-air-v-has-attr-p at "wproof-body")) fn
+      (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks))
+             (r (xa-air-r16ds-blks blks 0 nb (xa-air-fn-valtbl fn) (map) nil nil)))
+        (if (not (cdr r)) fn
+          (xa-air-opt-r16-avx2-divsqrt-fn (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (car r)))))))))
 
 (def- xa-air-r16-ref-nm (ref)
   (if (eq (xa-air-v-op-tag ref) 'blk-ref) (str (xa-air-v-op-arg1 ref)) ""))
@@ -1387,7 +1389,8 @@
   (if (null rpo) (list (xa-air-r2-apply-edits blks 0 nb edits nil) sub-m chg)
     (let* ((b (car rpo)) (blk (vec-ref blks b)) (iv (xa-air-blk-insts blk))
            (ps (get preds-m b))
-           (in-ents (if (and (pairp ps) (has out-m (car ps)))
+           (in-ents (if (and (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
+                             (pairp ps) (has out-m (car ps)))
                       (if (null (cdr ps)) (get out-m (car ps))
                         (xa-air-r17sf-merge-preds (cdr ps) out-m (get out-m (car ps))))
                       nil))
@@ -1981,12 +1984,27 @@
   (if (null ps) (reverse acc)
     (xa-air-r17sp-param-vars (cdr ps) (cons (list 'var (xa-air-v-param-name (car ps))) acc))))
 
-;; Freshly rename block 0 params for the new entry preheader so SSA names stay unique across `_r17pre_` and `h0`.
-(def- xa-air-r17sp-pre-params (ps vt taken pacc aacc)
-  (if (null ps) (list (reverse pacc) (reverse aacc) taken)
-    (let* ((p (car ps)) (nm (xa-air-opt-loop-fresh-blk "_r17ep_" "" (xa-list-len pacc) vt taken))
+;; Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
+(def- xa-air-r17sp-pre-facts (ps sm acc)
+  (if (null ps) (reverse acc)
+    (let* ((p (car ps))
+           (np (if (and (fx>= (xa-list-len p) 3) (pairp (nth 2 p)))
+                 (list (nth 0 p) (nth 1 p) (xa-air-r16a4-ren-facts (nth 2 p) sm nil))
+                 p)))
+      (xa-air-r17sp-pre-facts (cdr ps) sm (cons np acc)))))
+
+;; Pass 1 of entry preheader param renaming: allocate fresh names and build old -> new `sm` map.
+(def- xa-air-r17sp-pre-params-go (ps vt taken sm pacc aacc)
+  (if (null ps) (list (xa-air-r17sp-pre-facts (reverse pacc) sm nil) (reverse aacc) taken)
+    (let* ((p (car ps)) (old (xa-air-v-param-name p))
+           (nm (xa-air-opt-loop-fresh-blk "_r17ep_" "" (xa-list-len pacc) vt taken))
            (np (if (fx>= (xa-list-len p) 3) (list nm (nth 1 p) (nth 2 p)) (list nm (nth 1 p)))))
-      (xa-air-r17sp-pre-params (cdr ps) vt (put taken nm t) (cons np pacc) (cons (list 'var nm) aacc)))))
+      (xa-air-r17sp-pre-params-go (cdr ps) vt (put taken nm t) (put sm old (list 'var nm))
+        (cons np pacc) (cons (list 'var nm) aacc)))))
+
+;; Freshly rename block 0 params and their `len-of`/`len-lin` facts for the new entry preheader `_r17pre_`.
+(def- xa-air-r17sp-pre-params (ps vt taken pacc aacc)
+  (xa-air-r17sp-pre-params-go ps vt taken (map) pacc aacc))
 
 (def- xa-air-r17sp-find-pre-base (orig-ps pre-ps (base str)) -> str
   (cond
@@ -2025,7 +2043,7 @@
                        (hblk (vec-ref blks hbid))
                        (hnm (str (xa-air-blk-name hblk)))
                        (bpidx (xa-air-r17sp-find-pidx (xa-air-blk-params hblk) base 0))
-                       (pnr (xa-air-r17sp-pnames (map-keys fset) vt (map) (map)))
+                       (pnr (xa-air-r17sp-pnames (map-keys fset) vt (map) bi))
                        (pnm-m (car pnr))
                        (tk0 (cdr pnr))
                        (rr (xa-air-r17sp-rw-blks blks 0 nb bi fset hnm base bpidx off pnm-m vt tk0 (map) nil nil))

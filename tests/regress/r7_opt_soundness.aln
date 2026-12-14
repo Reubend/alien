@@ -1,0 +1,172 @@
+;; regress: modes=o1,o2,gc64k,noa64
+;; Regression suite for xa_air_opt_r7.aln soundness fixes:
+;;   1. R16-3 / R16-3B f64 div/sqrt SLP and AVX2 dual-dispatch honor `no-loop-vec` (including `--wasm-no-simd`).
+;;   2. R17-2 `l.storex`/`l.loadx` forwarding never propagates stale entries across `(attrs handler)` catch edges.
+;;   3. R17-1 entry preheader param renaming rewrites `len-of`/`len-lin` peer facts instead of leaving dangling refs.
+;;   4. R17-1 multi-round fresh block allocation seeds `taken` with `blkidx` so distinct loops never collide on `_r17rl_*`.
+
+;; Return the requested build binary path from repo root or a nested working directory.
+(def- tool-bin ((name str)) -> str !fs-ro
+  (let ((p (cat "build/" name)))
+    (if (sys-stat p) p (cat "../" p))))
+
+;; Trim a trailing newline from `s` if present.
+(def- r7-trim-nl ((s str)) -> str
+  (let ((n (len s)))
+    (if (and (fx> n 0) (equal (sub s (fx- n 1) n) "\n"))
+      (sub s 0 (fx- n 1))
+      s)))
+
+;; True when `needle` occurs inside `haystack`.
+(def- r7-has ((haystack str) (needle str)) -> bool
+  (fx>= (string-find haystack needle 0) 0))
+
+;; Invoke an AIR-L compiler entrypoint with one string argument and return `(rc stdout)`.
+(def- r7-call-compiler ((comp str) (fn-name str) (ir str)) -> (list any) !exec
+  (let ((r (sys-exec (list comp "--call" fn-name "--args" (cat "(\"" ir "\")")) "")))
+    (list (car r) (r7-trim-nl (nth 1 r)))))
+
+;; Verify a printed AIR-L string returned by `r7-call-compiler` via `xa-air-verify-str`.
+(def- r7-verify-out ((comp str) (quoted-ir str)) -> bool !exec
+  (let ((r (sys-exec (list comp "--call" "xa-air-verify-str" "--args" (cat "(" quoted-ir ")")) "")))
+    (and (fx= (car r) 0) (equal (r7-trim-nl (nth 1 r)) "(t nil)"))))
+
+;; Check 1: R16-3 and R16-3B skip `no-loop-vec` functions while still optimizing functions without it.
+(def- check-r16-no-loop-vec ((comp str)) -> bool !exec
+  (let* ((body (cat "(block entry ((b val) (i i64) (n i64) (dt f64)) (= (c b1) (l.ge i n)) (br c thn els)) "
+                    "(block thn () (ret b)) "
+                    "(block els () "
+                    "(= (x1 f64) (l.load (type f64) b (i 11))) (= (s1 f64) (l.fsqrt x1)) "
+                    "(= (p1 f64) (l.fmul x1 s1)) (= (m1 f64) (l.fdiv dt p1)) "
+                    "(= (x2 f64) (l.load (type f64) b (i 19))) (= (s2 f64) (l.fsqrt x2)) "
+                    "(= (p2 f64) (l.fmul x2 s2)) (= (m2 f64) (l.fdiv dt p2)) "
+                    "(= (x3 f64) (l.load (type f64) b (i 27))) (= (s3 f64) (l.fsqrt x3)) "
+                    "(= (p3 f64) (l.fmul x3 s3)) (= (m3 f64) (l.fdiv dt p3)) "
+                    "(= (x4 f64) (l.load (type f64) b (i 35))) (= (s4 f64) (l.fsqrt x4)) "
+                    "(= (p4 f64) (l.fmul x4 s4)) (= (m4 f64) (l.fdiv dt p4)) "
+                    "(= (u1 f64) (l.fadd m1 m2)) (= (u2 f64) (l.fadd m3 m4)) (= (u3 f64) (l.fadd u1 u2)) "
+                    "(l.store (type f64) b (i 43) u3) (= (i1 i64) (l.add i (i 1))) (jump entry b i1 n dt))))"))
+         (ir-nv (cat "(air-module m (func f_nv ((b val) (i i64) (n i64) (dt f64)) -> (val) "
+                     "(attrs (effects read write div) loop-opt no-loop-vec) " body))
+         (ir-ok (cat "(air-module m (func f_ok ((b val) (i i64) (n i64) (dt f64)) -> (val) "
+                     "(attrs (effects read write div) loop-opt) " body))
+         (r-nv (r7-call-compiler comp "xa-air-opt-r16-f64-divsqrt-slp-text" ir-nv))
+         (r-ok (r7-call-compiler comp "xa-air-opt-r16-f64-divsqrt-slp-text" ir-ok))
+         (s-nv (nth 1 r-nv))
+         (s-ok (nth 1 r-ok)))
+    (and (fx= (car r-nv) 0)
+         (not (r7-has s-nv "v.pack"))
+         (not (r7-has s-nv "v.sqrt"))
+         (not (r7-has s-nv "lv-avx2"))
+         (not (r7-has s-nv "v.zeroupper"))
+         (r7-verify-out comp s-nv)
+         (fx= (car r-ok) 0)
+         (r7-has s-ok "v.pack")
+         (r7-has s-ok "lv-avx2")
+         (r7-verify-out comp s-ok))))
+
+;; Check 2: `--target wasm32 --wasm-no-simd -O2` compiles a multi-sqrt function cleanly without SIMD ops.
+(def- check-wasm-no-simd-sqrt ((alien str) (comp str) (dir str)) -> bool (!exec !fs-ro !fs-rw)
+  (let* ((src (cat dir "/pair_sqrt.aln"))
+         (out (cat dir "/pair_sqrt.wasm"))
+         (code (cat "(def pair-sqrt ((n i64) (a f64) (b f64) (acc f64)) -> f64\n"
+                    "  (if (<= n 0) acc\n"
+                    "    (pair-sqrt (- n 1) (f64+ a 1.0) (f64+ b 1.0)\n"
+                    "      (f64+ acc (f64+ (f64sqrt a) (f64sqrt b))))))\n"
+                    "(def main () -> i64\n"
+                    "  (if (f64> (pair-sqrt 16 4.0 9.0 0.0) 0.0) 0 1))\n"))
+         (_w (write-file src code))
+         (r (sys-exec (list alien "--compiler" comp "--no-macro-cache" "-O2" "--target" "wasm32"
+                            "--wasm-no-simd" "--file" src "--out-obj" out) "")))
+    (and (fx= (car r) 0) (not (null (sys-stat out))))))
+
+;; Check 3: R17-2 `storex-fwd` must not forward a pre-throw store into a `(attrs handler)` block.
+(def- check-r17-storex-handler ((comp str)) -> bool !exec
+  (let* ((ir (cat "(air-module m (func f_hnd ((v val) (idx i64) (x1 i32) (x2 i32)) -> (i32) "
+                  "(attrs (effects read write alloc move hp trap div) loop-opt) "
+                  "(block b0 ((v val) (idx i64) (x1 i32) (x2 i32)) "
+                  "(h.catch.enter (blk b_hnd)) (l.storex (type i32) v idx (i 4) (i 11) x1) (jump b1)) "
+                  "(block b1 () (l.storex (type i32) v idx (i 4) (i 11) x2) "
+                  "(= (z val) (call.rt (sym rt_err) v)) (h.catch.exit) (ret x2)) "
+                  "(block b_hnd ((ex val)) (attrs handler) "
+                  "(= (r i32) (l.loadx (type i32) v idx (i 4) (i 11))) (ret r))))"))
+         (r (r7-call-compiler comp "xa-air-opt-r17-post-mod-text" ir))
+         (out (nth 1 r)))
+    (and (fx= (car r) 0)
+         (r7-has out "(l.loadx (type i32) v idx (i 4) (i 11))")
+         (not (r7-has out "(ret x1)"))
+         (r7-verify-out comp out))))
+
+;; Check 4: R17-1 entry preheader param renaming updates `len-of` and `len-lin` peer refs in any order.
+(def- check-r17-pre-param-facts ((comp str)) -> bool !exec
+  (let* ((ir-of (cat "(air-module m (func f_lenof ((n i64 ((len-of v))) "
+                     "(v val ((kind i32-vec) (len-is 16))) (i i64)) -> (i32) "
+                     "(attrs (effects read write div) loop-opt) "
+                     "(block b0 ((n i64 ((len-of v))) (v val ((kind i32-vec) (len-is 16))) (i i64)) "
+                     "(= (c b1) (l.lt i n)) (br c b_body b_exit)) "
+                     "(block b_body () (= (cur i32) (l.load (type i32) v (i 11))) "
+                     "(= (nxt i32) (l.add cur (i 1))) (l.store (type i32) v (i 11) nxt) "
+                     "(= (ni i64) (l.add i (i 1))) (jump b0 n v ni)) "
+                     "(block b_exit () (= (r i32) (l.load (type i32) v (i 11))) (ret r))))"))
+         (ir-ll (cat "(air-module m (func f_lenlin ((m i64 ((len-lin 1 (1 v)))) "
+                     "(v val ((kind i32-vec) (len-is 16))) (i i64)) -> (i32) "
+                     "(attrs (effects read write div) loop-opt) "
+                     "(block b0 ((m i64 ((len-lin 1 (1 v)))) (v val ((kind i32-vec) (len-is 16))) (i i64)) "
+                     "(= (c b1) (l.lt i m)) (br c b_body b_exit)) "
+                     "(block b_body () (= (cur i32) (l.load (type i32) v (i 11))) "
+                     "(= (nxt i32) (l.add cur (i 1))) (l.store (type i32) v (i 11) nxt) "
+                     "(= (ni i64) (l.add i (i 1))) (jump b0 m v ni)) "
+                     "(block b_exit () (= (r i32) (l.load (type i32) v (i 11))) (ret r))))"))
+         (r-of (r7-call-compiler comp "xa-air-opt-r17-post-mod-text" ir-of))
+         (r-ll (r7-call-compiler comp "xa-air-opt-r17-post-mod-text" ir-ll))
+         (o-of (nth 1 r-of))
+         (o-ll (nth 1 r-ll)))
+    (and (fx= (car r-of) 0)
+         (r7-has o-of "_r17pre_0")
+         (r7-has o-of "(len-of _r17ep_1)")
+         (r7-verify-out comp o-of)
+         (fx= (car r-ll) 0)
+         (r7-has o-ll "_r17pre_0")
+         (r7-has o-ll "(len-lin 1 (1 _r17ep_1))"))))
+
+;; Check 5: R17-1 multi-round promotion keeps distinct reload blocks for two independent loops from block 0.
+(def- check-r17-multi-round-blocks ((comp str)) -> bool !exec
+  (let* ((ir (cat "(air-module m (func f_dup ((v1 val ((kind i32-vec) (len-is 16))) "
+                  "(v2 val ((kind i32-vec) (len-is 16))) (c0 b1) (n i64) (i i64)) -> (i32) "
+                  "(attrs (effects read write div) loop-opt) "
+                  "(block pre ((v1 val ((kind i32-vec) (len-is 16))) "
+                  "(v2 val ((kind i32-vec) (len-is 16))) (c0 b1) (n i64) (i i64)) "
+                  "(br c0 (hdr1 i) (hdr2 i))) "
+                  "(block hdr1 ((iv1 i64)) (attrs loop-header) (= (c1 b1) (l.lt iv1 n)) (br c1 body1 exit1)) "
+                  "(block body1 () (= (a i32) (l.load (type i32) v1 (i 11))) "
+                  "(= (a1 i32) (l.add a (i 1))) (l.store (type i32) v1 (i 11) a1) "
+                  "(= (ni1 i64) (l.add iv1 (i 1))) (jump hdr1 ni1)) "
+                  "(block exit1 () (= (r1 i32) (l.load (type i32) v1 (i 11))) (ret r1)) "
+                  "(block hdr2 ((iv2 i64)) (attrs loop-header) (= (c2 b1) (l.lt iv2 n)) (br c2 body2 exit2)) "
+                  "(block body2 () (= (b i32) (l.load (type i32) v2 (i 11))) "
+                  "(= (b1 i32) (l.add b (i 2))) (l.store (type i32) v2 (i 11) b1) "
+                  "(= (ni2 i64) (l.add iv2 (i 1))) (jump hdr2 ni2)) "
+                  "(block exit2 () (= (r2 i32) (l.load (type i32) v2 (i 11))) (ret r2))))"))
+         (r (r7-call-compiler comp "xa-air-opt-r17-post-mod-text" ir))
+         (out (nth 1 r)))
+    (and (fx= (car r) 0)
+         (r7-has out "(block hdr1")
+         (r7-has out "(block hdr2")
+         (not (r7-has out "(br c0 _r17rl_0 _r17rl_0)"))
+         (r7-verify-out comp out))))
+
+;; Run all 5 r7 soundness checks inside a clean scratch directory and return their verdicts.
+(def main () -> (list bool) (!exec !fs-ro !fs-rw)
+  (let* ((alien (tool-bin "alien"))
+         (comp (tool-bin "alien-compiler"))
+         (mk (sys-exec (list "mktemp" "-d" "/tmp/alien-r7-snd.XXXXXXXX") "")))
+    (if (not (fx= (car mk) 0))
+      (error "mktemp failed")
+      (let* ((dir (r7-trim-nl (nth 1 mk)))
+             (c1 (check-r16-no-loop-vec comp))
+             (c2 (check-wasm-no-simd-sqrt alien comp dir))
+             (c3 (check-r17-storex-handler comp))
+             (c4 (check-r17-pre-param-facts comp))
+             (c5 (check-r17-multi-round-blocks comp))
+             (_rm (sys-exec (list "/bin/rm" "-rf" "--" dir) "")))
+        (list c1 c2 c3 c4 c5)))))
