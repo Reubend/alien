@@ -106,7 +106,19 @@
       (guarded ":has everywhere" 60000 (lambda () -> bool (not (is-err? (css/css-query-all d "*:has(* *) :has(+ li ~ li) b:not(:has(*))")))))
       (guarded "sibling chains" 60000 (lambda () -> bool (not (is-err? (css/css-query-all d "li ~ li ~ li ~ li ~ li ~ li + li")))))
       (guarded "unterminated string" 60000 (lambda () -> bool (is-err? (css/css-query-all d (cat "[x='" (rep "a" 100000))))))
-      (guarded "escape soup" 60000 (lambda () -> bool (fx>= (length (match (css/css-query-all d (cat "#" (rep "\\31 " 1000))) ((res/Ok xs) xs) ((res/Err _) nil))) 0))))))
+      (guarded "escape soup" 60000 (lambda () -> bool (fx>= (length (match (css/css-query-all d (cat "#" (rep "\\31 " 1000))) ((res/Ok xs) xs) ((res/Err _) nil))) 0)))
+      (guarded "KMP O(N+M) long [attr*=...] CI/CS non-match and match" 1000
+        (lambda () -> bool
+          (let* ((a10k (rep "a" 10000))
+                 (a20k (rep "a" 20000))
+                 (doc2 (match (h/html-parse (cat "<div x='" a20k "' y='" a10k "B" "'></div><svg><rect type='" a10k "B'></rect></svg>"))
+                         ((res/Ok dd) dd) ((res/Err e) (error e))))
+                 (m-ci-no (match (css/css-query-all doc2 (cat "[x*='" a10k "b' i]")) ((res/Ok xs) (length xs)) (_ -1)))
+                 (m-cs-no (match (css/css-query-all doc2 (cat "[x*='" a10k "b']")) ((res/Ok xs) (length xs)) (_ -1)))
+                 (m-ci-ok (match (css/css-query-all doc2 (cat "[y*='" a10k "b' i]")) ((res/Ok xs) (length xs)) (_ -1)))
+                 (m-cs-ok (match (css/css-query-all doc2 (cat "[y*='" a10k "B']")) ((res/Ok xs) (length xs)) (_ -1)))
+                 (m-svg-cs (match (css/css-query-all doc2 (cat "[type*='" a10k "b']")) ((res/Ok xs) (length xs)) (_ -1))))
+            (and (fx= m-ci-no 0) (fx= m-cs-no 0) (fx= m-ci-ok 1) (fx= m-cs-ok 1) (fx= m-svg-cs 0))))))))
 
 ;; Oversized output and input are rejected with Err before or while allocating, never by a raise.
 (def- t-size-limits () -> bool (!io !try)

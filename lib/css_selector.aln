@@ -24,7 +24,7 @@
     (BAny)
     (BId (name str) (lc str) (bits i64))
     (BClass (name str) (lc str) (bits i64))
-    (BAttr (name str) (op i64) (val str) (val-lc str) (ci i64))
+    (BAttr (name str) (op i64) (val str) (val-lc str) (ci i64) (lps (? i32-vec)) (lps-lc (? i32-vec)))
     (BPseudo (kind i64))
     (BNth (kind i64) (a i64) (b i64) (of (list BC)))
     (BNot (sels (list BC)))
@@ -142,6 +142,40 @@
   (def- token-end ((x str) (i i64) (b i64)) -> i64
     (if (or (fx>= i b) (ws? (byte x i))) i (token-end x (fx+ i 1) b)))
 
+  ;; Builds the KMP failure table lps[0..m) for needle w in O(m) time and O(1) stack.
+  (def- kmp-build-loop ((w str) (m i64) (i i64) (j i64) (lps !i32-vec)) -> i32-vec
+    (cond
+      ((fx>= i m) (let ((done lps)) done))
+      ((fx= (byte w i) (byte w j))
+       (kmp-build-loop w m (fx+ i 1) (fx+ j 1) (i32-vec-set lps i (fx+ j 1))))
+      ((fx> j 0) (kmp-build-loop w m i (i32-vec-ref lps (fx- j 1)) lps))
+      (t (kmp-build-loop w m (fx+ i 1) 0 lps))))
+
+  ;; Precomputes KMP failure table for long attribute substring needles (>= 16 bytes) in O(m) time.
+  (def- kmp-build ((w str)) -> i32-vec
+    (let ((m (len w)))
+      (if (fx<= m 1) (i32-vec-make m 0) (kmp-build-loop w m 1 0 (i32-vec-make m 0)))))
+
+  ;; O(n + m) case-sensitive KMP substring search of w[0..lw) in x[i..b).
+  (def- kmp-cs-loop ((x str) (i i64) (b i64) (w str) (lw i64) (lps i32-vec) (j i64)) -> bool
+    (cond
+      ((fx= j lw) t)
+      ((fx>= i b) nil)
+      ((fx= (byte x i) (byte w j)) (kmp-cs-loop x (fx+ i 1) b w lw lps (fx+ j 1)))
+      ((fx> j 0) (kmp-cs-loop x i b w lw lps (i32-vec-ref lps (fx- j 1))))
+      (t (kmp-cs-loop x (fx+ i 1) b w lw lps 0))))
+
+  ;; O(n + m) ASCII case-insensitive KMP substring search of pre-lowercased w-lc[0..lw) in x[i..b).
+  (def- kmp-ci-loop ((x str) (i i64) (b i64) (w-lc str) (lw i64) (lps i32-vec) (j i64)) -> bool
+    (cond
+      ((fx= j lw) t)
+      ((fx>= i b) nil)
+      (t (let* ((bx (byte x i)) (lx (if (and (fx>= bx 65) (fx<= bx 90)) (fx+ bx 32) bx)))
+           (cond
+             ((fx= lx (byte w-lc j)) (kmp-ci-loop x (fx+ i 1) b w-lc lw lps (fx+ j 1)))
+             ((fx> j 0) (kmp-ci-loop x i b w-lc lw lps (i32-vec-ref lps (fx- j 1))))
+             (t (kmp-ci-loop x (fx+ i 1) b w-lc lw lps 0)))))))
+
   ;; True when w (length lw > 0, first byte w0) occurs in x[a..b), strictly bounded by lim = b - lw.
   (def- contains-cs? ((x str) (a i64) (lim i64) (w str) (lw i64) (w0 i64)) -> bool
     (if (fx> a lim) nil
@@ -181,24 +215,35 @@
     `(let ((vs--w (at ,m ,r))) (if (fx< vs--w 0) (ctx-s ,cx) (let ((vs--s (fx- (fxshr vs--w 28) 1))) (if (fx< vs--s 0) (ctx-s ,cx) (pvec-ref (ctx-strs ,cx) vs--s))))))
 
   ;; Evaluates an attribute selector on e (Selectors 4 section 6) with zero heap string allocations.
-  (def- attr-match? ((cx Ctx) (e i64) (nm str) (op i64) (v str) (vl str) (ci i64)) -> bool
+  (def- attr-match? ((cx Ctx) (e i64) (nm str) (op i64) (v str) (vl str) (ci i64)
+                     (lps (? i32-vec)) (lps-lc (? i32-vec))) -> bool
     (let ((r (attr-rec cx e nm)))
       (and (fx>= r 0)
-           (or (fx= op 0)
-               (let* ((m (ctx-m cx)) (x (val-src cx m r)) (vw (at m (fx+ r 2))) (a (fxand vw 268435455)) (b (fxshr vw 28))
-                      (ci? (or (fx= ci 1) (and (fx= ci 2) (fx= (d/nd-ns m e) 0))))
-                      (lw (len v)))
-                 (case op
-                   ((1) (range-eq? x a b v vl ci?))
-                   ((2) (and (fx> lw 0) (has-token? x a b v vl ci?)))
-                   ((3) (or (range-eq? x a b v vl ci?)
-                            (and (fx> (fx- b a) lw) (fx= (byte x (fx+ a lw)) 45) (prefix-eq? x a v vl lw ci?))))
-                   ((4) (and (fx> lw 0) (fx<= (fx+ a lw) b) (prefix-eq? x a v vl lw ci?)))
-                   ((5) (and (fx> lw 0) (fx<= (fx+ a lw) b) (prefix-eq? x (fx- b lw) v vl lw ci?)))
-                   (else (and (fx> lw 0) (fx<= (fx+ a lw) b)
-                              (let ((lim (fx- b lw)))
-                                (if ci? (contains-ci? x a lim vl lw (byte vl 0))
-                                  (contains-cs? x a lim v lw (byte v 0))))))))))))
+        (or (fx= op 0)
+          (let* ((m (ctx-m cx))
+                 (x (val-src cx m r))
+                 (vw (at m (fx+ r 2)))
+                 (a (fxand vw 268435455))
+                 (b (fxshr vw 28))
+                 (ci? (or (fx= ci 1) (and (fx= ci 2) (fx= (d/nd-ns m e) 0))))
+                 (lw (len v)))
+            (case op
+              ((1) (range-eq? x a b v vl ci?))
+              ((2) (and (fx> lw 0) (has-token? x a b v vl ci?)))
+              ((3) (or (range-eq? x a b v vl ci?)
+                       (and (fx> (fx- b a) lw) (fx= (byte x (fx+ a lw)) 45) (prefix-eq? x a v vl lw ci?))))
+              ((4) (and (fx> lw 0) (fx<= (fx+ a lw) b) (prefix-eq? x a v vl lw ci?)))
+              ((5) (and (fx> lw 0) (fx<= (fx+ a lw) b) (prefix-eq? x (fx- b lw) v vl lw ci?)))
+              (else
+                (and (fx> lw 0)
+                  (fx<= (fx+ a lw) b)
+                  (cond
+                    (ci?
+                     (if (not (null lps-lc))
+                       (kmp-ci-loop x a b vl lw lps-lc 0)
+                       (contains-ci? x a (fx- b lw) vl lw (byte vl 0))))
+                    ((not (null lps)) (kmp-cs-loop x a b v lw lps 0))
+                    (t (contains-cs? x a (fx- b lw) v lw (byte v 0))))))))))))
 
   ;; Specialized 3-word attribute scanner for `"class"` (direct byte checks avoid string-eq-at & rt_b_bytes_u32_at).
   (def- attr-scan-class ((m i64-vec) (s str) (strs (pvec str)) (r i64) (cnt i64)) -> i64
@@ -321,7 +366,7 @@
       ((BAny) t)
       ((BClass nm lc _) (class-match? cx e nm lc))
       ((BId nm lc _) (id-match? cx e nm lc))
-      ((BAttr nm op v vl ci) (attr-match? cx e nm op v vl ci))
+      ((BAttr nm op v vl ci lps lps-lc) (attr-match? cx e nm op v vl ci lps lps-lc))
       ((BPseudo k) (pseudo? cx m e k))
       ((BNth k a b _)
        (let* ((p (d/nd-get m e parent)) (esib (d/nd-get m e esib)) (cnt (if (fx>= p 0) (d/nd-get m p nelem) 1)))
@@ -782,8 +827,12 @@
     (cond
       ((and (fx= op 2) (equal nm "class") (not (fx= flag 1)) (not (fx= (h/htmldoc-quirks doc) 1)) (token-value? v))
        (BClass v v (cp/css-class-bits v)))
-      (t (let ((ci (cond ((fx= flag 1) 1) ((fx= flag 2) 0) ((ci-attr? nm) 2) (t 0))))
-           (BAttr nm op v (if (fx> ci 0) (bytes-ascii-downcase v) v) ci)))))
+      (t (let* ((ci (cond ((fx= flag 1) 1) ((fx= flag 2) 0) ((ci-attr? nm) 2) (t 0)))
+                (vl (if (fx> ci 0) (bytes-ascii-downcase v) v))
+                (long-sub (and (fx= op 6) (fx>= (len v) 16)))
+                (lps (if (and long-sub (not (fx= ci 1))) (kmp-build v) nil))
+                (lps-lc (if (and long-sub (fx> ci 0)) (kmp-build vl) nil)))
+           (BAttr nm op v vl ci lps lps-lc)))))
 
   ;; Cost tier of a bound simple selector so compounds evaluate cheapest tests first.
   (def- simple-tier ((x BS)) -> i64
@@ -794,7 +843,7 @@
       ((BNth _ _ _ of) (if (null of) 2 4))
       ((BId _ _ _) 3)
       ((BClass _ _ _) 3)
-      ((BAttr _ _ _ _ _) 3)
+      ((BAttr _ _ _ _ _ _ _) 3)
       (_ 4)))
 
   ;; Prepends elements of xs in reverse order onto tail in O(n) time and O(1) stack.

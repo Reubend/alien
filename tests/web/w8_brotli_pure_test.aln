@@ -477,7 +477,8 @@
         (short8 (hx "8b028068656c6c6f2103"))
         (q4-multi (hx "1b4f0500444fd695f4144cea3766369ac9749272acac158d7ecb0d34781e51dc2522e7980f1c1d51"))
         (big80k (hx "5bff3f815f1e8c9b37703a1e8c0154bd09002416358fac9ebd07"))
-        (compressed-huge-mlen (hx "f2ffff1f00549050601000")))
+        (compressed-huge-mlen (hx "f2ffff1f00549050601000"))
+        (lit-batch-16m-bomb (hx "f2ffff1f00549050e01ac0ffff3f00")))
     (and (chk "dist=15 below 16B blit threshold"
               (equal (br/brotli-decompress-limits d d15 256 16777216) (br/BrotliOk (rep-str "ABCDEFGHIJKLMNO" 4))))
          (chk "dist=16 exact 16B blit threshold (4x)"
@@ -509,6 +510,9 @@
               (equal (br/brotli-decompress-limits d big80k 65535 16777216) (br/BrotliOutputLimit)))
          (chk "11B compressed huge-mlen (16 MiB) stream reaches meta-block decode and fails closed without 16 MiB alloc"
               (equal (br/brotli-decompress-limits d compressed-huge-mlen 16777216 16777216)
+                     (br/BrotliCorrupt "huff-eof")))
+         (chk "15B truncated emit-literals 16 MiB ins-len bomb fails closed without 16 MiB pre-allocation"
+              (equal (br/brotli-decompress-limits d lit-batch-16m-bomb 16777216 16777216)
                      (br/BrotliCorrupt "huff-eof")))
          (chk "br-charge-aux and br-charge-work reject 61-bit wraparound and negative costs"
               (let ((st (bh/br-bits-new "abc" 1000 100))

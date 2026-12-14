@@ -702,10 +702,41 @@
     (if content (po/parse-content-value s 0 (len s) 0 lim) (po/parse-value s 0 (len s) 0 lim))
     (match o ((po/PErr e) e) (_ "OK"))))
 
+;; Appends n dummy dictionary keys `/k0 0 ...` to sb for /Prev trailer-merge scaling tests.
+(def- push-trailer-keys ((sb !strbuf) (i i64) (n i64)) -> !strbuf
+  (if (fx>= i n) sb
+    (push-trailer-keys (strbuf-push-str! (strbuf-push-i64! (strbuf-push-str! sb "/k") i) " 0 ") (fx+ i 1) n)))
+
+;; Builds a valid PDF with nprev classic /Prev xref sections where the newest trailer holds nkeys entries.
+(def- prev-chain-loop ((sb !strbuf) (prev-off i64) (i i64) (nprev i64) (nkeys i64)) -> str
+  (if (fx>= i nprev)
+    (let* ((off (strbuf-len sb))
+           ((sb !strbuf) (strbuf-push-str! sb "xref\n0 0\ntrailer << /Size 3 /Root 1 0 R /Marker 2 /Prev "))
+           ((sb !strbuf) (strbuf-push-i64! sb prev-off))
+           ((sb !strbuf) (strbuf-push-str! sb " "))
+           ((sb !strbuf) (push-trailer-keys sb 0 nkeys))
+           ((sb !strbuf) (strbuf-push-str! sb ">>\nstartxref\n"))
+           ((sb !strbuf) (strbuf-push-i64! sb off))
+           ((sb !strbuf) (strbuf-push-str! sb "\n%%EOF\n")))
+      (strbuf-to-str sb))
+    (let* ((off (strbuf-len sb))
+           ((sb !strbuf) (strbuf-push-str! sb "xref\n0 0\ntrailer << /Size 3 /Prev "))
+           ((sb !strbuf) (strbuf-push-i64! sb prev-off))
+           ((sb !strbuf) (strbuf-push-str! sb " >>\n")))
+      (prev-chain-loop sb off (fx+ i 1) nprev nkeys))))
+
+;; Constructs a 500-link /Prev PDF with a 2000-key newest trailer to guard O(N) trailer merging and first-key-wins order.
+(def- prev-trailer-bomb () -> str
+  (let* (((sb !strbuf) (strbuf-push-str! (strbuf-new 65536) "%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n"))
+         (off0 (strbuf-len sb))
+         ((sb !strbuf) (strbuf-push-str! sb "xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \ntrailer << /Size 3 /Root 1 0 R /Marker 1 /OldOnly 7 >>\n")))
+    (prev-chain-loop sb off0 0 500 2000)))
+
 ;; Verifies ISO 32000-1 7.8.2: parse-content-value rejects indirect references R inside nested arrays and dicts,
-;; while parse-value still accepts them in object streams.
+;; while parse-value still accepts them in object streams, and /Prev trailer chains merge linearly with first-key-wins.
 (def- content-ref-cases ((b i64)) -> (list bool) (!io !try)
-  (let ((lim (po/default-limits)))
+  (let ((lim (po/default-limits))
+        (prev-pdf (prev-trailer-bomb)))
     (list (check "content array indirect ref rejected" "pdf: unexpected keyword in array: R"
                  (lambda () -> str (obj-outcome "[1 0 R]" t lim)) b)
           (check "content nested array indirect ref rejected" "pdf: unexpected keyword in array: R"
@@ -718,6 +749,13 @@
                  (lambda () -> str (obj-outcome "[1 0 R]" nil lim)) b)
           (check "object dict indirect ref still accepted" "OK"
                  (lambda () -> str (obj-outcome "<< /A 1 0 R >>" nil lim)) b)
+          (check "500-link /Prev chain x 2000-key trailer merges in O(N) with first-key-wins" "OK"
+                 (lambda () -> str
+                   (match (rd/open prev-pdf)
+                     ((r/Err e) e)
+                     ((r/Ok doc)
+                      (let ((tr (rd/doc-trailer doc)))
+                        (if (and (fx= (po/dict-int tr "Marker" -1) 2) (fx= (po/dict-int tr "OldOnly" -1) 7)) "OK" "BAD_MERGE"))))) b)
           (check "wrap-lines NaN width wraps tightly instead of 1e15" "OK"
                  (lambda () -> str
                    (let ((tb (pw/font-width-table 0 (pw/new-writer))))
