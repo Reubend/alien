@@ -675,6 +675,12 @@
             (or (not (f64= (f64-vec-ref kf 0) 0.0)) (f64> (f64-vec-ref kf 1) 0.0)))))
     (and ok-s1 ok-s2)))
 
+;; Verifies kkt-ldl-solve-in rejects fixnum-overflowing sbase without OOB.
+(def- ldl-sbase-overflow-sealed? () -> bool
+  (let* (((p !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 4 0) 0 0) 1 1) 2 2) 3 3))
+         (out (la/kkt-ldl-solve-in (f64-vec-make 16 1.0) p (f64-vec-make 8 1.0) 1152921504606846974 4)))
+    (and (fx= (f64-vec-len out) 8) (f64= (f64-vec-ref out 0) 1.0))))
+
 ;; Strict zero-capability corpus: any raise or missing marker is a failure.
 (def main () -> str
   (match (c/nlp-options 1.0e-8 40)
@@ -683,6 +689,7 @@
      (let ((lim (c/nlp-default-limits)))
        (if (and (cert-and-fd-regressions? lim) (qp-deep-stack-ok?) (qp-extreme-scale-ok?)
              (ldl-and-ipm-deep-stack-ok?) (qp-sqp-fastpath-ok? lim) (qp-sqp-audit-seals? lim)
-             (ipm-kkt-audit-seals? lim) (ipm-kkt-extra-seals? lim) (ipm-kkt-eq1-seals? lim))
+             (ipm-kkt-audit-seals? lim) (ipm-kkt-extra-seals? lim) (ipm-kkt-eq1-seals? lim)
+             (ldl-sbase-overflow-sealed?))
          (fuzz 0 5381 lim o)
          "FAIL cert-and-fd-regressions")))))

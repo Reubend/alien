@@ -720,12 +720,44 @@
            (sb-loop ids eo fb ob iend m1 3 (fx- start 1) (fx- i 1) j1 rl corr))
          (sb-loop ids eo fb ob iend mk 0 0 i j 0 0)))))
 
-  ;; Shifts runs of a against b, then runs of b against a, inside region rg.
+  ;; Counts zero entries in mk[i..end) to verify balanced unmarked runs before boundary shifting.
+  (def- count-zeros ((mk &u8-vec) (i i64) (end i64) (acc i64)) -> i64
+    (if (fx>= i end) acc
+      (count-zeros mk (fx+ i 1) end (if (fx= (u8-vec-ref mk i) 0) (fx+ acc 1) acc))))
+
+  ;; Verifies every token id in ids[i..n) lies in [0, k).
+  (def- ids-in-range? ((ids i32-vec) (i i64) (n i64) (k i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((let ((v (i32-vec-ref ids i))) (or (fx< v 0) (fx>= v k))) nil)
+      (t (ids-in-range? ids (fx+ i 1) n k))))
+
+  ;; Validates (ids, na, nb) layout and distinct-token cap before allocating or indexing.
+  (def- valid-marks-args? ((ids i32-vec) (na i64) (nb i64)) -> bool
+    (and (fx>= na 0) (fx>= nb 0) (fx<= na 16777215) (fx<= nb (fx- 16777215 na))
+         (let ((n (fx+ na nb)))
+           (and (fx> (i32-vec-len ids) n)
+                (let ((k (i32-vec-ref ids n)))
+                  (and (fx>= k 0) (fx<= k n) (ids-in-range? ids 0 n k)))))))
+
+  ;; Shifts runs of a against b, then runs of b against a, inside region rg (no-op on invalid/unbalanced bounds).
   (def shift-all ((ids i32-vec) (na i64) (rg DBox) (mk !u8-vec)) -> !u8-vec
     (let* ((p0 (dbox-x0 rg))
+           (e0 (dbox-x1 rg))
            (p1 (dbox-y0 rg))
-           ((m1 !u8-vec) (sb-loop ids p0 (fx+ 1 p0) (fx+ (fx+ na 3) p1) (fx- (dbox-x1 rg) p0) mk 0 0 0 0 0 0)))
-      (sb-loop ids (fx+ na p1) (fx+ (fx+ na 3) p1) (fx+ 1 p0) (fx- (dbox-y1 rg) p1) m1 0 0 0 0 0 0)))
+           (e1 (dbox-y1 rg))
+           (ml (u8-vec-len mk)))
+      (if (and (fx>= na 0) (fx<= na 16777215) (fx>= p0 0) (fx<= p0 e0) (fx<= e0 na)
+               (fx>= p1 0) (fx<= p1 e1) (fx<= e1 (fx- 16777215 na))
+               (fx<= (fx+ na e1) (i32-vec-len ids))
+               (fx<= (fx+ (fx+ na e1) 5) ml)
+               (fx= (u8-vec-ref mk p0) 0) (fx= (u8-vec-ref mk (fx+ 1 e0)) 0)
+               (fx= (u8-vec-ref mk (fx+ (fx+ na 2) p1)) 0) (fx= (u8-vec-ref mk (fx+ (fx+ na 3) e1)) 0)
+               (fx= (count-zeros mk (fx+ 1 p0) (fx+ 1 e0) 0)
+                    (count-zeros mk (fx+ (fx+ na 3) p1) (fx+ (fx+ na 3) e1) 0)))
+        (let (((m1 !u8-vec) (sb-loop ids p0 (fx+ 1 p0) (fx+ (fx+ na 3) p1) (fx- e0 p0) mk 0 0 0 0 0 0)))
+          (sb-loop ids (fx+ na p1) (fx+ (fx+ na 3) p1) (fx+ 1 p0) (fx- e1 p1) m1 0 0 0 0 0 0))
+        mk)))
 
   ;; ---------------------------------------------------------------------------
   ;; Search pipelines: exact Myers, patience, and GNU diff compatibility
@@ -733,11 +765,13 @@
 
   ;; Myers marks for the interned tokens: unmatched tokens are marked first and Myers runs on the remainder.
   (def myers-marks ((maxd i64) (maxw i64) (ids i32-vec) (na i64) (nb i64)) -> !u8-vec
-    (let* ((n (fx+ na nb))
-           (k (i32-vec-ref ids n))
-           ((cnt !i32-vec) (count-ids ids na 0 n (i32-vec-make (fx+ (fx* 2 k) 2) 0))))
-      (split-kept-a maxd maxw ids cnt na nb 0 0 (i32-vec-make n 0) (i32-vec-make n 0)
-                    (u8-vec-make (fx+ n 5) 0))))
+    (if (not (valid-marks-args? ids na nb))
+      (mm-fail (u8-vec-make 5 0) 1)
+      (let* ((n (fx+ na nb))
+             (k (i32-vec-ref ids n))
+             ((cnt !i32-vec) (count-ids ids na 0 n (i32-vec-make (fx+ (fx* 2 k) 2) 0))))
+        (split-kept-a maxd maxw ids cnt na nb 0 0 (i32-vec-make n 0) (i32-vec-make n 0)
+                      (u8-vec-make (fx+ n 5) 0)))))
 
   ;; True when a[x] equals b[y].
   (def- tok-eq ((ids i32-vec) (na i64) (x i64) (y i64)) -> bool
@@ -896,13 +930,15 @@
 
   ;; Patience marks: anchors first, then box-local unmatched stripping and exact Myers on remaining boxes.
   (def patience-marks ((maxd i64) (maxw i64) (ids i32-vec) (na i64) (nb i64)) -> !u8-vec
-    (let ((n (fx+ na nb)))
-      (match (pat-run ids na (list (make-dbox 0 na 0 nb)) nil 0 maxw)
-        ((res/Err _e) (mm-fail (u8-vec-make (fx+ n 5) 0) 1))
-        ((res/Ok boxes)
-         (let ((k (i32-vec-ref ids n)))
-           (pat-pack maxd maxw ids na nb boxes 1 0 0 0 0 0 (i32-vec-make (fx+ (fx* 2 k) 2) 0)
-                     (i32-vec-make n 0) (i32-vec-make n 0) 0 0 0 0 nil (u8-vec-make (fx+ n 5) 0)))))))
+    (if (not (valid-marks-args? ids na nb))
+      (mm-fail (u8-vec-make 5 0) 1)
+      (let ((n (fx+ na nb)))
+        (match (pat-run ids na (list (make-dbox 0 na 0 nb)) nil 0 maxw)
+          ((res/Err _e) (mm-fail (u8-vec-make (fx+ n 5) 0) 1))
+          ((res/Ok boxes)
+           (let ((k (i32-vec-ref ids n)))
+             (pat-pack maxd maxw ids na nb boxes 1 0 0 0 0 0 (i32-vec-make (fx+ (fx* 2 k) 2) 0)
+                       (i32-vec-make n 0) (i32-vec-make n 0) 0 0 0 0 nil (u8-vec-make (fx+ n 5) 0))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; GNU diff compatibility (used by diff-lines-gnu-with and merge3)
@@ -925,15 +961,18 @@
         (let ((l (vec-ref v (fx- (len v) 1))))
           (and (fx> (len l) 0) (fx= (byte l (fx- (len l) 1)) 10)))))
 
-  ;; Middle region left by GNU find_identical_ends with h horizon lines.
+  ;; Middle region left by GNU find_identical_ends with h horizon lines (full region on short ids).
   (def gnu-region ((a (vec str)) (b (vec str)) (ids i32-vec) (h i64)) -> DBox
-    (let* ((na (len a))
-           (nb (len b))
-           (pe (imax 0 (fx- (common-prefix ids na nb 0) h)))
-           (cap (fx- (imin (bytes-range a 0 na 0) (bytes-range b 0 nb 0)) (bytes-range a 0 pe 0)))
-           (s (if (eq (ends-nl a) (ends-nl b)) (common-suffix a ids na nb 0 0 cap) 0))
-           (ss (imax 0 (fx- s h))))
-      (make-dbox pe (fx- na ss) pe (fx- nb ss))))
+    (let ((na (len a))
+          (nb (len b))
+          (hc (imax 0 h)))
+      (if (or (fx> na 16777215) (fx> nb (fx- 16777215 na)) (fx< (i32-vec-len ids) (fx+ na nb)))
+        (make-dbox 0 na 0 nb)
+        (let* ((pe (imax 0 (fx- (common-prefix ids na nb 0) hc)))
+               (cap (fx- (imin (bytes-range a 0 na 0) (bytes-range b 0 nb 0)) (bytes-range a 0 pe 0)))
+               (s (if (eq (ends-nl a) (ends-nl b)) (common-suffix a ids na nb 0 0 cap) 0))
+               (ss (imax 0 (fx- s hc))))
+          (make-dbox pe (fx- na ss) pe (fx- nb ss))))))
 
   ;; Counts ids[i..e) into slot parity side of cnt.
   (def- count-span ((ids i32-vec) (side i64) (i i64) (e i64) (cnt !i32-vec)) -> !i32-vec
@@ -1044,24 +1083,28 @@
   (def- copy-at ((xi i32-vec) (i i64) (dst i64) (out !i32-vec)) -> !i32-vec
     (if (fx>= i (len xi)) out (copy-at xi (fx+ i 1) dst (i32-vec-set out (fx+ dst i) (i32-vec-ref xi i)))))
 
-  ;; GNU diff marks inside region rg.
+  ;; GNU diff marks inside region rg (fails closed on invalid ids or forged DBox).
   (def gnu-marks ((maxd i64) (maxw i64) (ids i32-vec) (na i64) (nb i64) (rg DBox)) -> !u8-vec
-    (let* ((n (fx+ na nb))
-           (p0 (dbox-x0 rg))
-           (e0 (dbox-x1 rg))
-           (p1 (dbox-y0 rg))
-           (e1 (dbox-y1 rg))
-           (cnt (count-span ids 0 p0 e0 (count-span ids 1 (fx+ na p1) (fx+ na e1)
-                                                    (i32-vec-make (fx+ (fx* 2 (i32-vec-ref ids n)) 2) 0))))
-           (da (dcl-side (dcl-init ids cnt 1 p0 e0 (many (fx- e0 p0)) nil) nil))
-           (db (dcl-side (dcl-init ids cnt 0 (fx+ na p1) (fx+ na e1) (many (fx- e1 p1)) nil) nil))
-           (xi (i32-vec-from-list (kept-idx da p0 nil)))
-           (yi (i32-vec-from-list (kept-idx db p1 nil)))
-           (cn (len xi))
-           (cm (len yi))
-           ((mk !u8-vec) (mark-codes db (fx+ (fx+ na 3) p1) (mark-codes da (fx+ 1 p0) (u8-vec-make (fx+ n 5) 0))))
-           (bo (band-words cn cm))
-           (xyv (ids-at-off ids na yi 0 cn (ids-at-off ids 0 xi 0 0 (i32-vec-make (fx+ cn cm) 0))))
-           (xyi (copy-at yi 0 cn (copy-at xi 0 0 (i32-vec-make (fx+ cn cm) 0))))
-           ((stk !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 320 0) 0 0) 1 cn) 2 0) 3 cm) 4 -1)))
-      (mm-run xyv xyi (i32-vec-make 0 0) cn cm (fx+ na 3) bo maxd maxw stk 5 (i32-vec-make (fx+ (fx* 2 bo) 4) 0) mk 0))))
+    (let ((p0 (dbox-x0 rg))
+          (e0 (dbox-x1 rg))
+          (p1 (dbox-y0 rg))
+          (e1 (dbox-y1 rg)))
+      (if (not (and (valid-marks-args? ids na nb)
+                    (fx>= p0 0) (fx<= p0 e0) (fx<= e0 na)
+                    (fx>= p1 0) (fx<= p1 e1) (fx<= e1 nb)))
+        (mm-fail (u8-vec-make 5 0) 1)
+        (let* ((n (fx+ na nb))
+               (cnt (count-span ids 0 p0 e0 (count-span ids 1 (fx+ na p1) (fx+ na e1)
+                                                        (i32-vec-make (fx+ (fx* 2 (i32-vec-ref ids n)) 2) 0))))
+               (da (dcl-side (dcl-init ids cnt 1 p0 e0 (many (fx- e0 p0)) nil) nil))
+               (db (dcl-side (dcl-init ids cnt 0 (fx+ na p1) (fx+ na e1) (many (fx- e1 p1)) nil) nil))
+               (xi (i32-vec-from-list (kept-idx da p0 nil)))
+               (yi (i32-vec-from-list (kept-idx db p1 nil)))
+               (cn (len xi))
+               (cm (len yi))
+               ((mk !u8-vec) (mark-codes db (fx+ (fx+ na 3) p1) (mark-codes da (fx+ 1 p0) (u8-vec-make (fx+ n 5) 0))))
+               (bo (band-words cn cm))
+               (xyv (ids-at-off ids na yi 0 cn (ids-at-off ids 0 xi 0 0 (i32-vec-make (fx+ cn cm) 0))))
+               (xyi (copy-at yi 0 cn (copy-at xi 0 0 (i32-vec-make (fx+ cn cm) 0))))
+               ((stk !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 320 0) 0 0) 1 cn) 2 0) 3 cm) 4 -1)))
+          (mm-run xyv xyi (i32-vec-make 0 0) cn cm (fx+ na 3) bo maxd maxw stk 5 (i32-vec-make (fx+ (fx* 2 bo) 4) 0) mk 0))))))

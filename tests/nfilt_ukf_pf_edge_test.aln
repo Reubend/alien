@@ -802,6 +802,18 @@
     (and (check ok-loewner "Loewner fast path returned an unreadable (non-SPD) frame")
          (check ok-comb "nfilt-state5-comb-from-p25 accepted an exactly indefinite covariance or a QR stage name leaked")
          (check ok-zero "zero-probability Markov transitions broke nfilt-imm-run / nfilt-imm-step parity"))))
+;; Verifies a forged NfiltBudget tuple with oversized cells/order cannot trigger OOM or vector-cap traps.
+(def- forged-budget-sealed-test () -> bool
+  (match (g/nfilt-state (f64-vec-make 1 0.0) (f64-vec-make 1 1.0) (g/nfilt-default-limits))
+    ((r/Err _) nil)
+    ((r/Ok st)
+     (let ((huge (vec 10000000000000000 100000000 1 1)))
+       (and (check (r/err-p (g/nfilt-mix-state (vec st) (f64-vec-make 1 1.0) 33554433 huge))
+              "forged NfiltBudget accepted d > vec-cap")
+            (check (r/err-p (g/nfilt-mix-state (vec st) (f64-vec-make 1 1.0) 10000000 huge))
+              "forged NfiltBudget accepted OOM d")
+            (check (null (g/nfilt-mix3-raw st st st 0.5 0.25 0.25 10000000 huge))
+              "forged NfiltBudget accepted in nfilt-mix3-raw"))))))
 ;; Emits a marker only after all error and positive-control cases succeed.
 (def main () -> str
   (let* ((a (fixture)) (n (fuzz 0 a)) (s (stress a)) (c (sparse-control a)) (o (offset-control a)) (im (imm-recovery a)))
@@ -810,5 +822,6 @@
              (pf-batch-fallback-and-bm-edge-test) (seal-lazy-ekf-and-srukf-ws-test) (spd5-consistency-test)
              (dual-cov-consistent?) (mix3-and-sym5-edge-test) (swing153-deep-opt-edge-test)
              (swing153-review-regress-test) (swing182-ukf-imm-fastpath-test)
-             (swing182-review-regress-test) (swing197-imm-ukf-regress-test) (swing197-review-regress-test))
+             (swing182-review-regress-test) (swing197-imm-ukf-regress-test) (swing197-review-regress-test)
+             (forged-budget-sealed-test))
       (cat "NFILT_EDGE_OK trials=" (str n) " raises=0 invalid_ok=0 PF_N=50000 ALL_TESTS_PASSED") "failed")))

@@ -267,27 +267,38 @@
   (def bset-all () -> !i32-vec
     (i32-vec-make 8 -1))
 
-  ;; True iff byte b (0..255) is present in 8-word set bs.
+  ;; True iff byte b (0..255) is present in 8-word set bs (nil on short bs or out-of-range b).
   (def bset-has? ((bs i32-vec) (b i64)) -> bool
-    (not (fx= (fxand (i32-vec-ref bs (fxshr b 5)) (fxshl 1 (fxand b 31))) 0)))
+    (and (fx>= b 0) (fx<= b 255) (fx>= (i32-vec-len bs) 8)
+         (not (fx= (fxand (i32-vec-ref bs (fxshr b 5)) (fxshl 1 (fxand b 31))) 0))))
 
-  ;; Returns a copy/updated byte set with byte b set (preserving sign-extended i32 range on bit 31).
+  ;; Returns a copy/updated byte set with byte b set (unchanged on short bs or out-of-range b).
   (def bset-add ((bs i32-vec) (b i64)) -> i32-vec
-    (let* ((w (fxshr b 5))
-           (bit (fxand b 31))
-           (mask (if (fx= bit 31) -2147483648 (fxshl 1 bit)))
-           (old (i32-vec-ref bs w)))
-      (i32-vec-set bs w (fxor old mask))))
+    (if (or (fx< b 0) (fx> b 255) (fx< (i32-vec-len bs) 8))
+      bs
+      (let* ((w (fxshr b 5))
+             (bit (fxand b 31))
+             (mask (if (fx= bit 31) -2147483648 (fxshl 1 bit)))
+             (old (i32-vec-ref bs w)))
+        (i32-vec-set bs w (fxor old mask)))))
 
-  ;; Singleton 256-bit byte set containing only byte b.
+  ;; Singleton 256-bit byte set containing only byte b (empty on out-of-range b).
   (def bset-single ((b i64)) -> i32-vec
     (bset-add (bset-empty) b))
 
-  ;; Adds every byte in inclusive range [lo, hi] to bs.
-  (def bset-add-range ((bs i32-vec) (lo i64) (hi i64)) -> i32-vec
+  ;; Inner range loop adding valid bytes [lo, hi] (0 <= lo, hi <= 255) into a validated 8-word bs.
+  (def- bset-add-range-go ((bs i32-vec) (lo i64) (hi i64)) -> i32-vec
     (if (fx> lo hi)
       bs
-      (bset-add-range (bset-add bs lo) (fx+ lo 1) hi)))
+      (bset-add-range-go (bset-add bs lo) (fx+ lo 1) hi)))
+
+  ;; Adds every byte in inclusive range [lo, hi] clipped to [0, 255] to bs (unchanged on short bs).
+  (def bset-add-range ((bs i32-vec) (lo i64) (hi i64)) -> i32-vec
+    (let ((c-lo (if (fx< lo 0) 0 lo))
+          (c-hi (if (fx> hi 255) 255 hi)))
+      (if (or (fx< (i32-vec-len bs) 8) (fx> c-lo c-hi))
+        bs
+        (bset-add-range-go bs c-lo c-hi))))
 
   ;; Copies 8 words of src into fresh unique dst, bitwise-complementing each word.
   (def- bset-neg-loop ((src i32-vec) (dst !i32-vec) (w i64)) -> i32-vec
@@ -295,9 +306,9 @@
       dst
       (bset-neg-loop src (i32-vec-set dst w (fxxor (i32-vec-ref src w) -1)) (fx+ w 1))))
 
-  ;; Complement of 256-bit byte set bs over bytes 0..255.
+  ;; Complement of 256-bit byte set bs over bytes 0..255 (full set on short bs).
   (def bset-negate ((bs i32-vec)) -> i32-vec
-    (bset-neg-loop bs (i32-vec-make 8 0) 0))
+    (if (fx< (i32-vec-len bs) 8) (bset-all) (bset-neg-loop bs (i32-vec-make 8 0) 0)))
 
   ;; Bitwise ORs 8 words of a and b into fresh unique dst from index w.
   (def- bset-union-loop ((a i32-vec) (b i32-vec) (dst !i32-vec) (w i64)) -> i32-vec
@@ -305,9 +316,11 @@
       dst
       (bset-union-loop a b (i32-vec-set dst w (fxor (i32-vec-ref a w) (i32-vec-ref b w))) (fx+ w 1))))
 
-  ;; Union of two 256-bit byte sets.
+  ;; Union of two 256-bit byte sets (empty set if either input is short).
   (def bset-union ((a i32-vec) (b i32-vec)) -> i32-vec
-    (bset-union-loop a b (i32-vec-make 8 0) 0))
+    (if (or (fx< (i32-vec-len a) 8) (fx< (i32-vec-len b) 8))
+      (bset-empty)
+      (bset-union-loop a b (i32-vec-make 8 0) 0)))
 
   ;; True iff every word in bs[w..7] is zero.
   (def- bset-empty-loop ((bs i32-vec) (w i64)) -> bool
@@ -316,9 +329,9 @@
       ((not (fx= (i32-vec-ref bs w) 0)) nil)
       (t (bset-empty-loop bs (fx+ w 1)))))
 
-  ;; True iff bs contains zero bytes.
+  ;; True iff bs contains zero bytes (true on short bs).
   (def bset-empty? ((bs i32-vec)) -> bool
-    (bset-empty-loop bs 0))
+    (if (fx< (i32-vec-len bs) 8) t (bset-empty-loop bs 0)))
 
   ;; True iff every word in bs[w..7] is -1 (all 32 bits set).
   (def- bset-all-loop ((bs i32-vec) (w i64)) -> bool
@@ -327,9 +340,9 @@
       ((not (fx= (i32-vec-ref bs w) -1)) nil)
       (t (bset-all-loop bs (fx+ w 1)))))
 
-  ;; True iff bs contains all 256 bytes.
+  ;; True iff bs contains all 256 bytes (nil on short bs).
   (def bset-all? ((bs i32-vec)) -> bool
-    (bset-all-loop bs 0))
+    (if (fx< (i32-vec-len bs) 8) nil (bset-all-loop bs 0)))
 
   ;; True iff a and b share no set bits across words w..7.
   (def- bset-disjoint-loop ((a i32-vec) (b i32-vec) (w i64)) -> bool
@@ -338,9 +351,9 @@
       ((not (fx= (fxand (i32-vec-ref a w) (i32-vec-ref b w)) 0)) nil)
       (t (bset-disjoint-loop a b (fx+ w 1)))))
 
-  ;; True iff byte sets a and b have empty intersection.
+  ;; True iff byte sets a and b have empty intersection (true if either input is short).
   (def bset-disjoint? ((a i32-vec) (b i32-vec)) -> bool
-    (bset-disjoint-loop a b 0))
+    (if (or (fx< (i32-vec-len a) 8) (fx< (i32-vec-len b) 8)) t (bset-disjoint-loop a b 0)))
 
   ;; Scans bytes 0..255 to determine if bs contains exactly one byte, returning it or -1.
   (def- bset-single-loop ((bs i32-vec) (b i64) (found i64)) -> i64
@@ -352,7 +365,7 @@
 
   ;; Returns the sole byte 0..255 if bs is a singleton set, else -1.
   (def bset-singleton-byte ((bs i32-vec)) -> i64
-    (bset-single-loop bs 0 -1))
+    (if (fx< (i32-vec-len bs) 8) -1 (bset-single-loop bs 0 -1)))
 
   ;; Packs the 8 32-bit words of bs into a 32-byte canonical deduplication key string.
   (def- bset-key-loop ((bs i32-vec) (w i64) (sb !strbuf)) -> str
@@ -360,9 +373,9 @@
       (strbuf-to-str sb)
       (bset-key-loop bs (fx+ w 1) (strbuf-push-u32! sb (fxand (i32-vec-ref bs w) 4294967295)))))
 
-  ;; Canonical 32-byte key representing the exact 256-bit contents of bs.
+  ;; Canonical 32-byte key representing the exact 256-bit contents of bs (zero key on short bs).
   (def bset-key ((bs i32-vec)) -> str
-    (bset-key-loop bs 0 (strbuf-new 32)))
+    (bset-key-loop (if (fx< (i32-vec-len bs) 8) (bset-empty) bs) 0 (strbuf-new 32)))
 
   ;; Advances b past a contiguous run of set bytes in bs.
   (def- bset-run-end ((bs i32-vec) (b i64)) -> i64

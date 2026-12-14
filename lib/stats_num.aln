@@ -4,9 +4,11 @@
   (export finite? finite-vector? finite-result abs min-f max-f square matrix-shape? fresh-f64 max-abs unit-scale
     pow2-exp scale2)
 
-  ;; Starts an affine f64 buffer with one native zero-fill allocation.
+  ;; Starts an affine f64 buffer with one native zero-fill allocation (empty on invalid size).
   (def fresh-f64 ((size i64)) -> !f64-vec
-    (f64-vec-make size 0.0))
+    (if (or (fx<= size 0) (fx> size 33554432))
+      (f64-vec-make 0 0.0)
+      (f64-vec-make size 0.0)))
 
   ;; Rejects IEEE infinities and NaN without boxing or comparison against a rounded literal.
   (def finite? ((x f64)) -> bool

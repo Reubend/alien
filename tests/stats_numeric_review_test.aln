@@ -165,6 +165,13 @@
          (med-ok (within (s/median (alternating (n/fresh-f64 500) 0 42.0)) 42.0 1e-12)))
     (and lp-ok med-ok)))
 
+;; Verifies fresh-f64 returns an empty vector on negative or oversized requests instead of trapping.
+(def- review-fresh-f64-bounds () -> bool
+  (and (fx= (f64-vec-len (n/fresh-f64 -1)) 0)
+       (fx= (f64-vec-len (n/fresh-f64 0)) 0)
+       (fx= (f64-vec-len (n/fresh-f64 100000000)) 0)
+       (fx= (f64-vec-len (n/fresh-f64 4)) 4)))
+
 ;; Runs each independently reproducible numerical regression within the package matrix.
 (def main () -> str
   (cond ((not (review-student-tail)) (error "Student-t small tail cancellation"))
@@ -179,4 +186,5 @@
     ((not (review-kmeans-early)) (error "k-means stable-label early exit"))
     ((not (review-poisson-binomial-large)) (error "Poisson/Binomial large-scale cancellation"))
     ((not (review-lp-select-deep-stack)) (error "LP/select O(1) Wasm32 stack regression"))
+    ((not (review-fresh-f64-bounds)) (error "fresh-f64 invalid size guard"))
     (t "ALL_TESTS_PASSED")))

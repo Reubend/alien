@@ -366,6 +366,16 @@
           (and (= (f64->bits (f64-vec-ref (mpc/mpcsolution-u0 sol) 0)) 0)
                (= (f64->bits (f64-vec-ref (mpc/mpcsolution-x-seq sol) 0)) 0))))))))
 
+;; Verifies hessenberg-abc dimension checks and overflow-free oflg guard in ctrl-bode-hess-lu-piv.
+(def- hess-abc-and-oflg-seals? () -> bool
+  (let* ((ez (f64-vec-make 0 0.0))
+         (h0 (cn/hessenberg-abc ez ez ez 4 1 1))
+         (ws (cn/ctrl-bode-hess-lu-piv (f64-vec-make 16 0.0) 2 4 1152921504606846974 1e-12)))
+    (and (fx= (f64-vec-len (at h0 0)) 0)
+         (fx= (f64-vec-len (at h0 1)) 0)
+         (fx= (f64-vec-len (at h0 2)) 0)
+         (fx= (f64-vec-len ws) 16))))
+
 ;; Entrypoint executing fixed hostile edge checks and 50,000 randomized trials with zero raises.
 (def main () -> str
   (let* ((l (ss/ctrl-default-limits))
@@ -391,7 +401,8 @@
             ((r/Ok mp-inf)
              (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l)
                            (bode-equil-stack-check l) (chol-1e308-spd-check) (bode-mdb-xnorm-regress l)
-                           (forged-mpc-rejected? l mp-ok) (mpc-unconstrained-zero-sign-ok? l)))
+                           (forged-mpc-rejected? l mp-ok) (mpc-unconstrained-zero-sign-ok? l)
+                           (hess-abc-and-oflg-seals?)))
                "CONTROL_EDGE_FAILED fixed checks"
                (let ((k (campaign l ss-ok mp-ok mp-inf 48271 0)))
                  (if (fx= k 50000)

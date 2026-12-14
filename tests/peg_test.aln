@@ -7,6 +7,10 @@
 
 (import result :as r)
 (import peg :as peg)
+(import peg_syntax :as psyn)
+(import peg_vm :as pvm)
+(import peg_opt :as popt)
+(import peg_fast :as pfast)
 (import json :as j)
 
 ;; ---------------------------------------------------------------------------
@@ -967,6 +971,34 @@
          (_ nil))))
 
 ;; Main entrypoint verifying every suite and pinning a deterministic golden digest across all modes & targets.
+;; Verifies hostile bset, forged PegGrammar, and forged FastPlan calls fail closed without OOB or OOM.
+(def- test-hostile-boundary-seals () -> bool
+  (let* ((short (i32-vec-make 0 0))
+         (neg1 (psyn/bset-single -1))
+         (hi256 (psyn/bset-single 256))
+         (rng (psyn/bset-add-range (psyn/bset-empty) -10 300))
+         (fg (pvm/make-peggrammar short short (u8-vec-make 0 0) (vec) (vec) (vec "a" "b")
+               short short (make-map) (vec) 99 (psyn/default-peg-limits) 'all nil))
+         (fp-bad (popt/make-fastplan (i32-vec-make 10 0) (u8-vec-make 0 0) short (vec) (vec) short 0 nil))
+         (opt-bad (pfast/optimize-fastplan fp-bad))
+         (vm-bad (pfast/run-fast-vm fp-bad "abc" 0 5 (psyn/default-peg-limits)))
+         (ast-bad (pfast/build-ast-flat (vec) "abc" short 10 100 10 100 'leaf nil)))
+    (and (not (psyn/bset-has? short 65))
+         (not (psyn/bset-has? neg1 255))
+         (psyn/bset-empty? neg1)
+         (psyn/bset-empty? hi256)
+         (psyn/bset-all? rng)
+         (psyn/bset-empty? short)
+         (not (psyn/bset-all? short))
+         (psyn/bset-disjoint? short short)
+         (fx= (psyn/bset-singleton-byte short) -1)
+         (fx= (len (psyn/bset-key short)) 32)
+         (equal (peg/peg-grammar-start fg) "")
+         (null (peg/peg-grammar-lr-rules fg))
+         (fx= (i32-vec-len (popt/fastplan-code opt-bad)) 10)
+         (fx< (pfast/fastout-end-pos vm-bad) 0)
+         (r/err-p ast-bad))))
+
 (def main () -> str
   (let* ((r-self (test-self-hosting))
          (r-lr (test-left-recursion))
@@ -980,6 +1012,7 @@
          (ok-fp (test-fastplan-regressions))
          (ok-aud (test-fastplan-audit-regressions))
          (ok-rr (test-fastplan-review-regressions))
+         (ok-hb (test-hostile-boundary-seals))
          (dig (mix-digest (mix-digest (cdr r-self) (cdr r-lr)) (mix-digest (cdr r-json) (cdr r-deep)))))
     (cond
       ((not (car r-self)) "FAIL: self-hosting")
@@ -994,4 +1027,5 @@
       ((not ok-fp) "FAIL: fastplan-regressions")
       ((not ok-aud) "FAIL: fastplan-audit-regressions")
       ((not ok-rr) "FAIL: fastplan-review-regressions")
+      ((not ok-hb) "FAIL: hostile-boundary-seals")
       (t (cat "ALL_TESTS_PASSED digest=" (str dig))))))
