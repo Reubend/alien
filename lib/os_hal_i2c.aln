@@ -744,6 +744,16 @@
            (t (ht/drv-finish st (core/hal-err (err-tag op ph idx) "ERR_DEV_FAULT" c)))))
         (_ (ht/drv-finish st (core/hal-err (err-tag op ph idx) "ERR_STATE" ph))))))
 
+  ;; O(1) entry guard validating I2C DrvState words and TX buffer bounds against forged states.
+  (def- i2c-ws-ok-p ((st ht/DrvState) (ws (vec i64)) (op i64)) -> bool
+    (let ((ph (ht/drvstate-phase st)) (k (at ws 1)) (w (at ws 2)) (wlen (at ws 4))
+          (rlen (at ws 5)) (idx (at ws 8)) (ridx (at ws 10)) (blen (len (ht/drvstate-bytes st))))
+      (and (or (fx= k (I2C-KIND-DW)) (fx= k (I2C-KIND-BCM2835))) (fx>= w 0) (fx<= w 5)
+           (or (fx= op 1)
+               (and (fx>= wlen 0) (fx<= wlen (I2C-MAX-XFER)) (fx>= rlen 0) (fx<= rlen (I2C-MAX-XFER))
+                    (fx>= idx 0) (fx>= ridx 0)
+                    (or (fx= op 3) (fx>= ph 35) (and (fx<= wlen blen) (or (not (fx= ph 11)) (fx>= idx wlen) (fx< idx blen)))))))))
+
   ;; Total I2C control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def i2c-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ws (ht/drvstate-words st)))
@@ -759,6 +769,7 @@
                                                   ((fx= cid 3) "ERR_STATE")
                                                   (t "ERR_ARG"))
                                             0))))
+            ((not (i2c-ws-ok-p st ws op)) (ht/drv-finish st (core/hal-err 3 "ERR_STATE" op)))
             ((fx= op 1) (step-init st ws ev))
             ((or (fx= op 2) (fx= op 3) (fx= op 4))
              (if (fx= k (I2C-KIND-DW)) (step-dw st ws ev) (step-bcm st ws ev)))

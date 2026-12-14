@@ -566,8 +566,11 @@
         (q8-quants s (fx+ i 4) (fx+ k 1) id (cons (bytes-byte (fxand q 255)) acc)))))
 
   ;; quantize_row_q8_0_ref: d = amax / 127, id = 1 / d (0 when d is 0), q = roundf(x * id), d stored as F16.
+  ;; Returns "" when off/nb are out of range for s.
   (def q8-0-quantize-row ((s str) (off i64) (nb i64)) -> str
-    (q8-blocks s off nb nil))
+    (if (or (fx< off 0) (fx<= nb 0) (fx> off (len s)) (fx> nb (fx/ (fx- (len s) off) 128)))
+      ""
+      (q8-blocks s off nb nil)))
 
   ;; Block loop of q8-0-quantize-row.
   (def- q8-blocks ((s str) (off i64) (nb i64) (acc (list str))) -> str
@@ -589,8 +592,11 @@
           (t (q8-scales-loop q (fx+ i 34) n))))
 
   ;; Quantize a whole [k, rows] F32 matrix (k a multiple of 32) to layout-0 Q8_0 blocks, row by row.
+  ;; Returns "" when k/rows are invalid or exceed s byte length.
   (def q8-0-quantize ((s str) (k i64) (rows i64)) -> str
-    (q8-rows s k 0 rows nil))
+    (if (or (fx<= k 0) (not (fx= (fxand k 31) 0)) (fx<= rows 0) (fx> rows (fx/ (len s) (fx* 4 k))))
+      ""
+      (q8-rows s k 0 rows nil)))
 
   ;; Row loop of q8-0-quantize.
   (def- q8-rows ((s str) (k i64) (r i64) (rows i64) (acc (list str))) -> str

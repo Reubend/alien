@@ -524,6 +524,14 @@
   (let ((valid (fx/valid-packages)))
     (append (fx/full-fixtures valid) (append (fx/case-fixtures cases) (random-plan-fixtures valid valid n 362436069 nil)))))
 
+;; Verify check-plan-ops rejects truncated buffers cleanly without OOB panics.
+(def- check-plan-ops-short-guards () -> i64 !io
+  (let ((ok (and (not (ac/v-ok-p (poc/check-plan-ops "" "" "" "")))
+                 (not (ac/v-ok-p (poc/check-plan-ops (ad/zeros 1152) (ad/zeros 16) (ad/zeros 16) (ad/zeros 8)))))))
+    (if ok
+      (progn (print "[PASS] plan-ops short-buffer guards: truncated inputs fail closed") 0)
+      (progn (print-err "[FAIL] plan-ops short-buffer guards") 1))))
+
 ;; Entry: --emit DIR writes the plan fixtures for tests/run_sanitizers_test.aln; otherwise run the full plan suite.
 (def xa-cli-main () -> i64 (!io !exec !fs !fs-ro)
   (let* ((args (cdr (sys-argv)))
@@ -546,7 +554,8 @@
           (progn (print-err (cat "[FAIL] plan fixtures: " (cat (str bad) " expectation(s) failed, so the verdicts were not confirmed"))) 1)))
       (let* ((_i (print (cat "[INFO] " (cat (str (len (fx/valid-packages))) (cat " valid packages, " (cat (str (len cases)) (cat " targeted plan cases, "
                                      (cat (str nrand) " random plan mutants"))))))))
-             (expect-fails (fx+ (fx/check-valid "plan" (fx/valid-packages) 0) (fx/check-cases "plan" cases)))
+             (expect-fails (fx+ (fx/check-valid "plan" (fx/valid-packages) 0)
+                                (fx+ (fx/check-cases "plan" cases) (check-plan-ops-short-guards))))
              (_e (if (fx= expect-fails 0) (print "[PASS] plan expectations: every valid package accepted, every plan case gives its written rule (Alien checker)") nil))
              (hosted (inputs-of "format-hosted"))
              (bin-dir (cat dir "/bins"))

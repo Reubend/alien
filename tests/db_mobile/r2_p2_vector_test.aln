@@ -1046,10 +1046,16 @@
                   ((res/Ok x) x) ((res/Err _) (error "ef4097"))))
          (h-ef (match (vsv/vseg-search vw-ef (u8-vec-make 2050 0) 0 (f32-vec-make 1 1.0) 1 4097 nil nil)
                  ((res/Ok x) x) ((res/Err _) nil)))
-         (ok-ef4097 (and (fx= (len h-ef) 1) (fx= (car (car h-ef)) 1) (f64= (cdr (car h-ef)) 0.0))))
+         (ok-ef4097 (and (fx= (len h-ef) 1) (fx= (car (car h-ef)) 1) (f64= (cdr (car h-ef)) 0.0)))
+         ;; 7i. Out-of-bounds dim on exported vec-scalar-dist and vseg-scalar-dist returns 0.0 without OOB panic.
+         (fv2 (f32-vec-make 2 1.0))
+         (ok-dist-oob (and (f64= (vc/vec-scalar-dist (vc/MetricL2) 100 fv2 fv2) 0.0)
+                           (f64= (vc/vec-scalar-dist (vc/MetricIP) -1 fv2 fv2) 0.0)
+                           (f64= (vsv/vseg-scalar-dist 0 100 fv2 fv2) 0.0)
+                           (f64= (vsv/vseg-scalar-dist 2 -1 fv2 fv2) 0.0))))
     (cond ((not ok-leaves) 1) ((not ok-nt-cert) 2) ((not ok-nt-p21a) 3)
           ((not ok-cos-p21b) 4) ((not ok-tie10) 5) ((not ok-tie80) 6) ((not ok-no) 7)
-          ((not ok-l2-ip) 8) ((not ok-ef4097) 9) (t 0))))
+          ((not ok-l2-ip) 8) ((not ok-ef4097) 9) ((not ok-dist-oob) 10) (t 0))))
 
 ;; Entry point returning 0 on PASS, non-zero on failure.
 (def main () -> i64

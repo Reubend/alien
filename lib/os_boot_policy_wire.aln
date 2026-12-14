@@ -1215,23 +1215,28 @@
                       (corrupt "AOSD1 ceiling rows invalid or trailing bytes")
                     (res/Ok (make-aosdcert sw sh (car (car (res/ok-val rr))) (cdr (car (res/ok-val rr))))))))))))))
 
-  ;; TCB resident reserve bytes (exact Desktop Shell Section 4.1 formula).
+  ;; TCB resident reserve bytes (exact Desktop Shell Section 4.1 formula); returns -1 on out-of-range inputs.
   (def bpk-aosd1-tcb-reserve ((sw i64) (sh i64) (plat UiPlatSpec)) -> i64
-    (let* ((fb (fx* 4 (fx* sw sh))) (tiles (fx* (fx/ (fx+ sw 63) 64) (fx/ (fx+ sh 63) 64)))
-           (d0 (fx+ (fx/ (fx+ (fx* (uiplatspec-max-refresh-hz plat) 100) 999) 1000) 2))
-           (ring (if (fx> d0 32) d0 32))
-           (sum (fx+ (fx* 2 fb) (fx+ (fx* 4 (fx* sw 40))
-                                     (fx+ 161480704 (fx+ (fx+ (fx* ring (fx* tiles 128)) 1048576)
-                                                         (fx* (uiplatspec-takeover-credits plat) fb))))))
-           (r (fx+ sum 16777216)))
-      (if (fx> r 268435456) r 268435456)))
+    (let ((hz (uiplatspec-max-refresh-hz plat)) (k (uiplatspec-takeover-credits plat)))
+      (if (not (and (in-p sw 1 65535) (in-p sh 1 65535) (in-p hz 1 1000) (in-p k 0 16)))
+        -1
+        (let* ((fb (fx* 4 (fx* sw sh))) (tiles (fx* (fx/ (fx+ sw 63) 64) (fx/ (fx+ sh 63) 64)))
+               (d0 (fx+ (fx/ (fx+ (fx* hz 100) 999) 1000) 2))
+               (ring (if (fx> d0 32) d0 32))
+               (sum (fx+ (fx* 2 fb) (fx+ (fx* 4 (fx* sw 40))
+                                         (fx+ 161480704 (fx+ (fx+ (fx* ring (fx* tiles 128)) 1048576)
+                                                             (fx* k fb))))))
+               (r (fx+ sum 16777216)))
+          (if (fx> r 268435456) r 268435456)))))
 
-  ;; True when plat is valid for AOSD1 and static_bytes + tcb_reserve <= resident_max.
+  ;; True when plat & cert dimensions are valid for AOSD1 and static_bytes + tcb_reserve <= resident_max (overflow-safe).
   (def bpk-aosd1-budget-ok-p ((cert AosdCert) (plat UiPlatSpec)) -> bool
-    (let ((tr (uiplatspec-tier plat)) (k (uiplatspec-takeover-credits plat)) (rm (uiplatspec-resident-max plat)))
-      (and (in-p (uiplatspec-max-refresh-hz plat) 1 1000)
+    (let* ((tr (uiplatspec-tier plat)) (k (uiplatspec-takeover-credits plat)) (rm (uiplatspec-resident-max plat))
+           (sw (aosdcert-screen-w cert)) (sh (aosdcert-screen-h cert)) (sb (aosdcert-static-bytes cert))
+           (resv (bpk-aosd1-tcb-reserve sw sh plat)))
+      (and (in-p sw 1024 3840) (in-p sh 768 2160) (in-p (uiplatspec-max-refresh-hz plat) 1 1000)
            (if (fx= tr 0) (and (fx= k 0) (fx= rm 2147483648)) (and (fx= tr 1) (in-p k 1 2) (in-p rm 1 4503599627370495)))
-           (fx<= (fx+ (aosdcert-static-bytes cert) (bpk-aosd1-tcb-reserve (aosdcert-screen-w cert) (aosdcert-screen-h cert) plat)) rm))))
+           (fx>= sb 0) (fx>= resv 0) (fx<= resv rm) (fx<= sb (fx- rm resv)))))
 
   ;; Look up UiCertRow for dom_id d in cert, or nil.
   (def bpk-aosd1-row-of ((cert AosdCert) (d i64)) -> (? UiCertRow) (ui-row-find (aosdcert-rows cert) d))

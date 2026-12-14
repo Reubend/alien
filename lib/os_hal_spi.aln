@@ -778,6 +778,16 @@
            ((fx< ph 10) (ht/drv-finish st (core/hal-err 1 "ERR_STATE" ph)))
            (t (enter-cleanup ws (xfer-err-tag dw-nat ph idx) 3 bs)))))))
 
+  ;; O(1) entry guard validating SPI DrvState words and TX buffer bounds against forged states.
+  (def- spi-ws-ok-p ((st ht/DrvState) (ws (vec i64)) (op i64)) -> bool
+    (let* ((ph (ht/drvstate-phase st)) (k (at ws 1)) (w (at ws 2)) (m (at ws 3)) (cs (at ws 4))
+           (idx (unpack-idx (at ws 18))) (tlen (at ws 19)) (blen (len (ht/drvstate-bytes st))))
+      (and (fx>= k 1) (fx<= k 3) (fx>= w 0) (fx<= w 5) (fx>= m 0) (fx<= m 3) (fx>= cs 0) (fx<= cs 3)
+           (or (not (has-gcs-p ws)) (and (fx>= (at ws 10) 0) (fx<= (at ws 10) 5)))
+           (or (not (fx= op 3))
+               (and (fx>= tlen 1) (fx<= tlen (SPI-MAX-XFER)) (fx>= idx 0)
+                    (or (fx>= ph 18) (and (fx<= tlen blen) (or (not (fx= ph 11)) (fx< idx blen)))))))))
+
   ;; Total SPI control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def spi-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ws (ht/drvstate-words st)))
@@ -793,6 +803,7 @@
                                                   ((fx= cid 3) "ERR_STATE")
                                                   (t "ERR_ARG"))
                                             0))))
+            ((not (spi-ws-ok-p st ws op)) (ht/drv-finish st (core/hal-err 3 "ERR_STATE" op)))
             ((fx= op 1) (step-init st ws ev))
             ((fx= op 2) (step-cs st ws ev))
             ((fx= op 3) (step-xfer st ws ev))

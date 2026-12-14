@@ -1169,7 +1169,13 @@
                                       (match (ht/dev-outcome-value out-ok) ((ht/DvBytes b) (equal b rsp-ok)) (_ nil))))
       (ck "rot-tpm-quarantine-indet" (fx= (ht/dev-outcome-tag out-q) 3))
       (ck "rot-tpm-begin-refuses-revoked-session" (match out-rev ((res/Err code) (equal code "ERR_REVOKED")) (_ nil)))
-      (ck "rot-tpm-drive-refuses-revoked-session" (and (fx= (ht/dev-outcome-tag drv-rev) 3) (equal (ht/dev-outcome-token drv-rev) "ERR_REVOKED"))))))
+      (ck "rot-tpm-drive-refuses-revoked-session" (and (fx= (ht/dev-outcome-tag drv-rev) 3) (equal (ht/dev-outcome-token drv-rev) "ERR_REVOKED")))
+      (ck "tpm-forged-short-drvstate-fails-closed-no-oob"
+          (let ((bad (ht/make-drvstate 1 (vec) "")))
+            (and (ht/drvstep-done (tpm/tpm-crb-probe-step bad (ht/EvStart)))
+                 (ht/drvstep-done (tpm/tpm-tis-step bad (ht/EvStart)))
+                 (ht/drvstep-done (tpm/tpm-tis-drain-step bad (ht/EvStart)))
+                 (ht/drvstep-done (tpm/tpm-crb-step bad (ht/EvStart)))))))))
 
 ;; Deterministic fuzz loop across OTP counters/slots, TIS burstCount, and Stage-1 plans with full page map.
 (def- fuzz-loop ((seed i64) (i i64) (n i64) (pg (map i64 str))) -> bool

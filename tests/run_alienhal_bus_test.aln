@@ -1549,13 +1549,29 @@
                    (not (dma/dma-cfg-ok-p cfg-fb))
                    (not (dma/dma-cfg-ok-p cfg-ff)))))))
 
+;; Regression: forged DrvState entry guards across DMA, I2C, SPI, UART, and GPIO (zero div0/OOB/shift-UB).
+(def- test-forged-bus-drvstates () -> (list (pair str bool))
+  (let ((r-dma-wd (dma/dma-step (ht/make-drvstate 1 (vec 1 0 0 64 4096 8192 64 1 10 100 0 0 0 0 0 0 0) "") (ht/EvRead 1 0 0)))
+        (r-dma-ch (dma/dma-step (ht/make-drvstate 1 (vec 1 0 99 64 4096 8192 64 1 10 100 0 4 0 0 0 0 0) "") (ht/EvRead 1 0 0)))
+        (r-i2c (i2c/i2c-step (ht/make-drvstate 11 (vec 2 1 0 16 10 0 10 100 0 0 0 50000 0 100 8) "") (ht/EvRead 11 2 0)))
+        (r-spi (spi/spi-step (ht/make-drvstate 11 (vec 3 1 0 0 0 2 10 100 8 0 0 0 0 0 0 0 1000000 0 0 10 0 0) "") (ht/EvRead 11 2 0)))
+        (r-uart (uart/uart-step (ht/make-drvstate 10 (vec 2 1 0 4 0 0 10 100 0) "") (ht/EvRead 10 0 0)))
+        (r-gpio (gpio/gpio-step (ht/make-drvstate 0 (vec 2 1 0 99 0 0) "") (ht/EvStart))))
+    (list (ck "forged DMA/I2C/SPI/UART/GPIO DrvStates fail closed with ERR_STATE (no div0/OOB/shift-UB)"
+              (and (ht/drvstep-done r-dma-wd) (err-p (ht/drvstep-out r-dma-wd) 3 "ERR_STATE")
+                   (ht/drvstep-done r-dma-ch) (err-p (ht/drvstep-out r-dma-ch) 3 "ERR_STATE")
+                   (ht/drvstep-done r-i2c) (err-p (ht/drvstep-out r-i2c) 3 "ERR_STATE")
+                   (ht/drvstep-done r-spi) (err-p (ht/drvstep-out r-spi) 3 "ERR_STATE")
+                   (ht/drvstep-done r-uart) (err-p (ht/drvstep-out r-uart) 3 "ERR_STATE")
+                   (ht/drvstep-done r-gpio) (err-p (ht/drvstep-out r-gpio) 3 "ERR_STATE"))))))
+
 ;; Run all bus and read-only raw-flash sections and exit non-zero on any failure.
 (def xa-cli-main () -> i64 !io
   (let* ((s1 (section "UART (PL011, 16550 w1/w4)" (append (test-uart) (test-uart-extra))))
          (s2 (section "GPIO (PL061, BCM2835)" (test-gpio)))
          (s3 (section "SPI (PL022+GPIO CS, DW, BCM2835)" (append (test-spi) (append (test-spi-extra) (test-spi-r5)))))
          (s4 (section "I2C (DesignWare, BCM2835 BSC)" (append (test-i2c) (append (test-i2c-extra) (test-i2c-r5)))))
-         (s5 (section "DMA (ARM PL080 PrimeCell DMAC)" (append (test-dma) (append (test-dma-extra) (append (test-dma-r5) (test-dma-scale))))))
+         (s5 (section "DMA (ARM PL080 PrimeCell DMAC)" (append (test-dma) (append (test-dma-extra) (append (test-dma-r5) (append (test-dma-scale) (test-forged-bus-drvstates)))))))
          (s6 (section "SPI-NOR (read-only v1)" (append (test-spinor) (test-spinor-extra))))
          (s7 (section "SPI-NAND (read-only v1)" (append (test-spinand) (append (test-spinand-extra) (append (test-flash-r5) (test-flash-r6))))))
          (s8 (section "MMIO contract & fault-cut probes" (test-mmio-probes)))

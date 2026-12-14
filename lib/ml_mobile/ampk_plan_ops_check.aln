@@ -326,22 +326,24 @@
                (make-opdesc (if fused (append base (list (make-slotspec (op-v pl o 2) 1 1 0 -1 tmax tmax 0 0)
                                                          (make-slotspec (op-v pl o 3) 1 1 0 -1 tmax tmax 0 0))) base) 0)))))
         ((fx= op 20)
-         (let ((sc (fx* (fx/ heads kvh) (fx+ 264 (fx* 4 hd)))))
-           (cond
-             ((or (not (fx= fl 0)) (not (ints-zero-from pl o 2)) (not (f32-pos-p f0)) (not (fx= f1 0))) nil)
-             ((fx= i1 0)
-              (if (or (not (fx= n 2)) (fx>= i0 (ad/meta32 p 36)))
-                nil
-                (make-opdesc (list (make-slotspec (op-v pl o 0) 1 0 1 -1 1 pm (fx* 4 (fx* heads hd)) 0)
-                                   (make-slotspec (op-v pl o 1) 2 0 1 0 1 pm (fx* 4 (fx* heads hd)) 0)) sc)))
-             ((fx= i1 1)
-              (if (or (not (fx= n 4)) (not (fx= i0 0)) (fx< tsrc 1))
-                nil
-                (make-opdesc (list (make-slotspec (op-v pl o 0) 1 0 1 -1 tsrc tsrc (fx* 4 (fx* heads hd)) 0)
-                                   (make-slotspec (op-v pl o 1) 1 0 1 -1 tsrc tsrc (fx* 4 (fx* kvh hd)) 0)
-                                   (make-slotspec (op-v pl o 2) 1 0 1 -1 tsrc tsrc (fx* 4 (fx* kvh hd)) 0)
-                                   (make-slotspec (op-v pl o 3) 2 0 1 -1 tsrc tsrc (fx* 4 (fx* heads hd)) 0)) sc)))
-             (t nil))))
+         (if (fx<= kvh 0)
+           nil
+           (let ((sc (fx* (fx/ heads kvh) (fx+ 264 (fx* 4 hd)))))
+             (cond
+               ((or (not (fx= fl 0)) (not (ints-zero-from pl o 2)) (not (f32-pos-p f0)) (not (fx= f1 0))) nil)
+               ((fx= i1 0)
+                (if (or (not (fx= n 2)) (fx>= i0 (ad/meta32 p 36)))
+                  nil
+                  (make-opdesc (list (make-slotspec (op-v pl o 0) 1 0 1 -1 1 pm (fx* 4 (fx* heads hd)) 0)
+                                     (make-slotspec (op-v pl o 1) 2 0 1 0 1 pm (fx* 4 (fx* heads hd)) 0)) sc)))
+               ((fx= i1 1)
+                (if (or (not (fx= n 4)) (not (fx= i0 0)) (fx< tsrc 1))
+                  nil
+                  (make-opdesc (list (make-slotspec (op-v pl o 0) 1 0 1 -1 tsrc tsrc (fx* 4 (fx* heads hd)) 0)
+                                     (make-slotspec (op-v pl o 1) 1 0 1 -1 tsrc tsrc (fx* 4 (fx* kvh hd)) 0)
+                                     (make-slotspec (op-v pl o 2) 1 0 1 -1 tsrc tsrc (fx* 4 (fx* kvh hd)) 0)
+                                     (make-slotspec (op-v pl o 3) 2 0 1 -1 tsrc tsrc (fx* 4 (fx* heads hd)) 0)) sc)))
+               (t nil)))))
         ((fx= op 21)
          (if (or (not (fx= fl 0)) (not (fx= n 2)) (not (ints-zero-from pl o 0)) (not (fx= f0 0)) (not (fx= f1 0))
                  (not (view-tensor-p pl (voff v0 (op-v pl o 1)))))
@@ -357,7 +359,7 @@
         ((fx= op 22)
          (if (and (fx= fl 0) (fx= n 0) (ints-zero-from pl o 0) (fx= f0 0) (fx= f1 0)) (make-opdesc nil 0) nil))
         ((fx= op 28)
-         (if (or (not (fx= fl 0)) (not (fx= n 2)) (not (ints-zero-from pl o 1)) (not (f32-pos-p f0)) (not (fx= f1 0))
+         (if (or (fx<= kvh 0) (not (fx= fl 0)) (not (fx= n 2)) (not (ints-zero-from pl o 1)) (not (f32-pos-p f0)) (not (fx= f1 0))
                  (fx>= i0 (ad/meta32 p 36)) (fx< tsrc 1))
            nil
            (make-opdesc (list (make-slotspec (op-v pl o 0) 1 0 1 -1 1 pm (fx* 4 (fx* heads hd)) 0)
@@ -483,18 +485,20 @@
              (make-opdesc (list (make-slotspec (op-v pl o 0) 1 0 4 -1 1 1 pix 3)
                                 (make-slotspec (op-v pl o 1) 2 0 1 -1 1 1 (fx* 4 pix) 0)) 0))))
         ((fx= op 31)
-         (let* ((bias (not (fx= (fxand fl 4) 0))) (side (fx/ im ps)) (grid (fx* side side)))
-           (if (or (not (fx= (fxand fl -5) 0)) (not (fx= n (if bias 4 3))) (not (ints-zero-from pl o 1))
-                   (not (fx= f0 0)) (not (fx= f1 0)) (fx< im ps) (fx< i0 1) (fx> i0 grid)
-                   (and (not (fx= i0 tsrc)) (not (fx= (fx+ i0 1) tsrc)))
-                   (not (f32-mat-ten-p pl v0 (op-v pl o 1) ts (fx* 3 (fx* ps ps)) emb t))
-                   (and bias (not (f32-vec-ten-p pl v0 (op-v pl o 3) ts emb))))
-             nil
-             (let ((base (list (make-slotspec (op-v pl o 0) 1 0 1 -1 1 1 (fx* 4 (fx* 3 (fx* im im))) 0)
-                               (make-slotspec (op-v pl o 1) 1 1 0 -1 emb emb 0 0)
-                               (make-slotspec (op-v pl o 2) 2 0 1 -1 i0 i0 (fx* 4 emb) 0))))
-               (make-opdesc (if bias (append base (list (make-slotspec (op-v pl o 3) 1 1 0 -1 1 1 0 0))) base)
-                            (fx* 12 (fx* ps ps)))))))
+         (if (fx<= ps 0)
+           nil
+           (let* ((bias (not (fx= (fxand fl 4) 0))) (side (fx/ im ps)) (grid (fx* side side)))
+             (if (or (not (fx= (fxand fl -5) 0)) (not (fx= n (if bias 4 3))) (not (ints-zero-from pl o 1))
+                     (not (fx= f0 0)) (not (fx= f1 0)) (fx< im ps) (fx< i0 1) (fx> i0 grid)
+                     (and (not (fx= i0 tsrc)) (not (fx= (fx+ i0 1) tsrc)))
+                     (not (f32-mat-ten-p pl v0 (op-v pl o 1) ts (fx* 3 (fx* ps ps)) emb t))
+                     (and bias (not (f32-vec-ten-p pl v0 (op-v pl o 3) ts emb))))
+               nil
+               (let ((base (list (make-slotspec (op-v pl o 0) 1 0 1 -1 1 1 (fx* 4 (fx* 3 (fx* im im))) 0)
+                                 (make-slotspec (op-v pl o 1) 1 1 0 -1 emb emb 0 0)
+                                 (make-slotspec (op-v pl o 2) 2 0 1 -1 i0 i0 (fx* 4 emb) 0))))
+                 (make-opdesc (if bias (append base (list (make-slotspec (op-v pl o 3) 1 1 0 -1 1 1 0 0))) base)
+                              (fx* 12 (fx* ps ps))))))))
         ((fx= op 32)
          (if (or (not (fx= fl 0)) (not (fx= n 3)) (not (ints-zero-from pl o 1)) (not (fx= f0 0)) (not (fx= f1 0))
                  (fx< i0 1) (not (fx= (fx+ i0 1) tsrc)) (not (f32-vec-ten-p pl v0 (op-v pl o 1) ts emb)))
@@ -1126,14 +1130,15 @@
   (def- init-bufs ((i i64) (nb i64) (acc (pvec BufSt))) -> (pvec BufSt)
     (if (fx>= i nb) acc (init-bufs (fx+ i 1) nb (pvec-push acc (make-bufst -1 -1 0 0 0 0 0 nil 0 nil 0 nil)))))
 
-  ;; Populate role ids on buffer entries from role table j .. nr - 1.
+  ;; Populate role ids on buffer entries from role table j .. nr - 1 (ignores out-of-range buffer ids).
   (def- bind-roles ((j i64) (nr i64) (nb i64) (mp str) (bufs (pvec BufSt))) -> (pvec BufSt)
     (if (fx>= j nr)
       bufs
-      (let* ((r (fx+ 16 (fx+ (fx* 32 nb) (fx* 8 j)))) (role (ad/u16 mp r)) (b (ad/u32 mp (fx+ r 4)))
-             (bs (pvec-ref bufs b)))
-        (bind-roles (fx+ j 1) nr nb mp
-                    (pvec-set bufs b (make-bufst -1 -1 0 0 0 0 0 nil 0 nil role nil))))))
+      (let* ((r (fx+ 16 (fx+ (fx* 32 nb) (fx* 8 j)))) (role (ad/u16 mp r)) (b (ad/u32 mp (fx+ r 4))))
+        (if (fx>= b nb)
+          (bind-roles (fx+ j 1) nr nb mp bufs)
+          (bind-roles (fx+ j 1) nr nb mp
+                      (pvec-set bufs b (make-bufst -1 -1 0 0 0 0 0 nil 0 nil role nil)))))))
 
   ;; Tight buffers and static region check (Section 7.3 step 6).
   (def- check-tight-memplan ((b i64) (nb i64) (mp str) (bufs (pvec BufSt)) (max-end i64) (spans (list Span))) -> ac/Verdict
@@ -1168,11 +1173,17 @@
 
   ;; Full op-signature, predicate 3 to 7 and Section 7.3 step 6 validation after predicates 1 and 2 pass.
   (def check-plan-ops ((p str) (ts str) (pl str) (mp str)) -> ac/Verdict
-    (let ((rv (check-regions p)))
-      (if (not (ac/v-ok-p rv))
-        rv
-        (let* ((np (ad/u32 pl 0)) (nv (ad/u32 pl 8)) (nb (ad/u16 mp 8)) (nr (ad/u16 mp 10))
-               (v0 (fx+ 16 (fx* 16 np))) (o0 (fx+ v0 (fx* 32 nv))) (per (per-thread-scratch p))
-               (bufs0 (bind-roles 0 nr nb mp (init-bufs 0 nb (pvec-empty))))
-               (pr (walk-programs 0 np pl o0 v0 nv mp ts p per bufs0 nb)))
-          (if (not (ac/v-ok-p (car pr))) (car pr) (check-tight-memplan 0 nb mp (cdr pr) 0 nil)))))))
+    (if (or (fx< (len p) 1152) (fx< (len ts) 16) (fx< (len pl) 16) (fx< (len mp) 16))
+      (ac/v-bad 130 0)
+      (let ((rv (check-regions p)))
+        (if (not (ac/v-ok-p rv))
+          rv
+          (let* ((np (ad/u32 pl 0)) (no (ad/u32 pl 4)) (nv (ad/u32 pl 8)) (nb (ad/u16 mp 8)) (nr (ad/u16 mp 10))
+                 (v0 (fx+ 16 (fx* 16 np))) (o0 (fx+ v0 (fx* 32 nv)))
+                 (pl-need (fx+ o0 (fx* 64 no))) (mp-need (fx+ 16 (fx+ (fx* 32 nb) (fx* 8 nr)))))
+            (if (or (fx> np 4) (fx> pl-need (len pl)) (fx> mp-need (len mp)))
+              (ac/v-bad 130 0)
+              (let* ((per (per-thread-scratch p))
+                     (bufs0 (bind-roles 0 nr nb mp (init-bufs 0 nb (pvec-empty))))
+                     (pr (walk-programs 0 np pl o0 v0 nv mp ts p per bufs0 nb)))
+                (if (not (ac/v-ok-p (car pr))) (car pr) (check-tight-memplan 0 nb mp (cdr pr) 0 nil))))))))))

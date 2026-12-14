@@ -349,10 +349,12 @@
   ;; Single deterministic scalar reporting kernel (section 8.3):
   ;; L2: sum((a[i]-b[i])^2); IP: -dot(a,b); Cosine: 1.0 - dot(a,b) over pre-normalized canonical lanes.
   (def vec-scalar-dist ((metric VecMetric) (dim i64) (a f32-vec) (b f32-vec)) -> f64
-    (match metric
-      ((MetricL2) (l2-loop a b 0 dim 0.0))
-      ((MetricIP) (canon-zero (f64- 0.0 (dot-loop a b 0 dim 0.0))))
-      ((MetricCosine) (canon-zero (f64- 1.0 (dot-loop a b 0 dim 0.0))))))
+    (if (or (fx< dim 0) (fx> dim (f32-vec-len a)) (fx> dim (f32-vec-len b)))
+      0.0
+      (match metric
+        ((MetricL2) (l2-loop a b 0 dim 0.0))
+        ((MetricIP) (canon-zero (f64- 0.0 (dot-loop a b 0 dim 0.0))))
+        ((MetricCosine) (canon-zero (f64- 1.0 (dot-loop a b 0 dim 0.0)))))))
 
   ;; Zero-copy L2 squared distance between query `q` and HNSW slab row starting at `base` (4x unrolled, exact order).
   (def- l2-slab-loop ((q f32-vec) (slab f32-vec) (base i64) (i i64) (dim i64) (acc f64)) -> f64
