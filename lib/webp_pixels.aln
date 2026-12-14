@@ -1037,6 +1037,46 @@
           (i32-vec-set (i32-vec-set v1 3 (fxand rw 2147483647)) 4 (fxshr rw 31)))
         v1)))
 
+  ;; True iff packed Huffman table tab contains any LZ77 backref length symbol in [256, 280).
+  (def- gtab-has-br? ((tab i32-vec) (i i64) (len-t i64)) -> bool
+    (if (fx>= i len-t)
+      nil
+      (let ((e (i32-vec-ref tab i)))
+        (if (and (fx> (fxand e 15) 0) (fx>= (fxshr e 4) 256) (fx< (fxshr e 4) 280))
+          t
+          (gtab-has-br? tab (fx+ i 1) len-t)))))
+
+  ;; Walks parsed prefix groups to derive minimum bits per non-backref pixel and per backref match.
+  (def- groups-min-bits ((gs (vec FlatGroup)) (i i64) (cache i64) (mpx i64) (abr bool) (mbr i64))
+                        -> (values i64 bool i64)
+    (if (fx>= i (vec-len gs))
+      (values mpx abr mbr)
+      (let* ((grp (vec-ref gs i))
+             (go (flatgroup-g-one grp))
+             (gb (if (fx>= go 0) 0 1))
+             (only-br (and (fx>= go 256) (fx< go 280)))
+             (has-br (if (fx>= go 0) only-br (gtab-has-br? (flatgroup-g-tab grp) 0 (i32-vec-len (flatgroup-g-tab grp)))))
+             (lit-b (fx+ gb (fx+ (if (fx>= (flatgroup-r-one grp) 0) 0 1)
+                                 (fx+ (if (fx>= (flatgroup-b-one grp) 0) 0 1)
+                                      (if (fx>= (flatgroup-a-one grp) 0) 0 1)))))
+             (px-b (if (fx> cache 0) gb lit-b))
+             (mpx1 (if (and (not only-br) (fx< px-b mpx)) px-b mpx))
+             (abr1 (or abr has-br))
+             (mbr1 (if (and has-br (fx< gb mbr)) gb mbr)))
+        (groups-min-bits gs (fx+ i 1) cache mpx1 abr1 mbr1))))
+
+  ;; True iff rem-bits trailing bitstream bits can mathematically decode n pixels under parsed groups gs.
+  (def- vp8l-min-bits-ok? ((gs (vec FlatGroup)) (n i64) (cache i64) (rem-bits i64)) -> bool
+    (if (or (fx< n 4096) (fx>= rem-bits n))
+      t
+      (bind ((mpx i64) (abr bool) (mbr i64)) (groups-min-bits gs 0 cache 99 nil 99)
+        (cond
+          ((fx= mpx 99) nil)
+          ((fx= mpx 0) t)
+          ((not abr) (fx>= rem-bits (fx* n mpx)))
+          ((fx= mbr 0) (fx>= rem-bits mpx))
+          (t (fx>= rem-bits (fx+ mpx (fx* (fxshr (fx+ (fx- n 1) 4095) 12) mbr))))))))
+
   ;; Unified Phase 1 validation & group parsing; budgeted=nil emits 3-slot trailer, budgeted=t emits 5-slot trailer.
   (def- with-meta-core ((in h/BitInput) (p i64) (w i64) (height i64) (shift i64) (meta i32-vec)
                         (count i64) (cache i64) (limit i64) (max-groups i64)
@@ -1059,15 +1099,19 @@
               (let* ((gr (car grw))
                      (rw2 (cdr grw))
                      (n (fx* w height))
-                     (tbase (fx+ n cache-size))
-                     (safe-end (fx- (h/bitinput-end in) 128))
-                     (m (make-model in (h/bitinput-data in) safe-end w n tbase shift (ceil-shift w shift)
-                                    meta (groupsres-groups gr) cache (distance-map) (groupsres-rem gr)))
-                     ((o0 !i32-vec) (dispatch-tile m (groupsres-next gr) 0 0 0
-                                                   (i32-vec-make (fx+ tbase (if budgeted 5 3)) 0))))
-                (if budgeted
-                  (i32-vec-set (i32-vec-set o0 (fx+ tbase 3) (fxand rw2 2147483647)) (fx+ tbase 4) (fxshr rw2 31))
-                  o0)))))))))
+                     (gs (groupsres-groups gr))
+                     (gnext (groupsres-next gr)))
+                (if (not (vp8l-min-bits-ok? gs n cache (h/span-bits in gnext)))
+                  (err-trailer-core budgeted -7 (groupsres-rem gr) rw2)
+                  (let* ((tbase (fx+ n cache-size))
+                         (safe-end (fx- (h/bitinput-end in) 128))
+                         (m (make-model in (h/bitinput-data in) safe-end w n tbase shift (ceil-shift w shift)
+                                        meta gs cache (distance-map) (groupsres-rem gr)))
+                         ((o0 !i32-vec) (dispatch-tile m gnext 0 0 0
+                                                       (i32-vec-make (fx+ tbase (if budgeted 5 3)) 0))))
+                    (if budgeted
+                      (i32-vec-set (i32-vec-set o0 (fx+ tbase 3) (fxand rw2 2147483647)) (fx+ tbase 4) (fxshr rw2 31))
+                      o0)))))))))))
 
   ;; Unified optional entropy sub-image decoder before reading prefix groups.
   (def- decode-model-core ((in h/BitInput) (p i64) (w i64) (height i64) (main bool) (cache i64)
@@ -1481,24 +1525,27 @@
                                 ((res/Err e) (err-u8-sentinel (err-msg-code e)))
                                 ((res/Ok grw)
                                  (let* ((gr (car grw))
-                                        (dmap (distance-map))
                                         (gs (groupsres-groups gr))
-                                        (all-vt (build-all-vtabs gs meta dmap count mlen))
-                                        (voff (fx+ (fx+ 128 (fxshl count 3)) (fxshl mlen 2)))
-                                        (tbase (fx+ n cache-size))
-                                        (st-off (fxshl tbase 2))
-                                        (stride (ceil-shift w bits))
-                                        (m (make-model in (h/bitinput-data in) (fx- end 128) w n tbase bits
-                                                       stride meta gs cache dmap (groupsres-rem gr)))
-                                        ((b0 !u8-vec) (u8-vec-make (fx+ st-off 80) 0))
-                                        ((b1 !u8-vec) (put-i64-u8! b0 (fx+ st-off 32) n))
-                                        ((b2 !u8-vec) (put-i64-u8! b1 (fx+ st-off 40) cache))
-                                        ((b3 !u8-vec) (put-i64-u8! b2 (fx+ st-off 48) w))
-                                        ((b4 !u8-vec) (put-i64-u8! b3 (fx+ st-off 56) bits))
-                                        ((b5 !u8-vec) (put-i64-u8! b4 (fx+ st-off 64) stride))
-                                        ((bf !u8-vec) (dispatch-tile-u8 m all-vt voff send st-off (groupsres-next gr) 0 0 0 b5))
-                                        (st (get-i64-u8 bf (fx+ st-off 72))))
-                                   (cond
-                                     ((fx= st 0) (err-u8-sentinel 0))
-                                     ((fx< st 0) (err-u8-sentinel st))
-                                     (t bf)))))))))))))))))))))
+                                        (gnext (groupsres-next gr)))
+                                   (if (not (vp8l-min-bits-ok? gs n cache (h/span-bits in gnext)))
+                                     (err-u8-sentinel -7)
+                                     (let* ((dmap (distance-map))
+                                            (all-vt (build-all-vtabs gs meta dmap count mlen))
+                                            (voff (fx+ (fx+ 128 (fxshl count 3)) (fxshl mlen 2)))
+                                            (tbase (fx+ n cache-size))
+                                            (st-off (fxshl tbase 2))
+                                            (stride (ceil-shift w bits))
+                                            (m (make-model in (h/bitinput-data in) (fx- end 128) w n tbase bits
+                                                           stride meta gs cache dmap (groupsres-rem gr)))
+                                            ((b0 !u8-vec) (u8-vec-make (fx+ st-off 80) 0))
+                                            ((b1 !u8-vec) (put-i64-u8! b0 (fx+ st-off 32) n))
+                                            ((b2 !u8-vec) (put-i64-u8! b1 (fx+ st-off 40) cache))
+                                            ((b3 !u8-vec) (put-i64-u8! b2 (fx+ st-off 48) w))
+                                            ((b4 !u8-vec) (put-i64-u8! b3 (fx+ st-off 56) bits))
+                                            ((b5 !u8-vec) (put-i64-u8! b4 (fx+ st-off 64) stride))
+                                            ((bf !u8-vec) (dispatch-tile-u8 m all-vt voff send st-off gnext 0 0 0 b5))
+                                            (st (get-i64-u8 bf (fx+ st-off 72))))
+                                       (cond
+                                         ((fx= st 0) (err-u8-sentinel 0))
+                                         ((fx< st 0) (err-u8-sentinel st))
+                                         (t bf)))))))))))))))))))))))

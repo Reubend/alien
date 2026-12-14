@@ -715,12 +715,32 @@
                 ((res/Err _) nil)
                 ((res/Ok f) (match (ttf/ttf-glyph-path f 1 0.0 0.0 16.0) ((res/Ok _) t) ((res/Err _) nil)))))))))))
 
+;; Regression: a 16-byte simple glyph claiming 65,535 points over 2 flag bytes must reject before allocating
+;; the 64 KiB/256 KiB flags u8-vec (each 2 flag bytes can repeat at most 256 points per OpenType glyf spec).
+(def- test-ttf-flag-prealloc-bomb () -> bool (!io !try)
+  (let* ((bad-g (cat (strbuf-to-str (push-be16s (strbuf-new 16) (list 1 0 0 0 0 65534 0)))
+                     (bytes-byte 1) (bytes-byte 1)))
+         (loca (strbuf-to-str (push-be16s (strbuf-new 8) (list 0 0 8))))
+         (maxp (strbuf-to-str (push-be16 (push-be32 (strbuf-new 8) 65536) 2)))
+         (hmtx (strbuf-to-str (push-be16s (strbuf-new 8) (list 500 0 500 0))))
+         (f-bomb (build-sfnt (list (cons "cmap" (valid-cmap)) (cons "glyf" bad-g) (cons "head" (valid-head 0))
+                                   (cons "hhea" (valid-hhea 2)) (cons "hmtx" hmtx) (cons "loca" loca) (cons "maxp" maxp)))))
+    (no-raise! "ttf 16B glyph claiming 65535 pts rejects before flag alloc"
+      (lambda () -> bool
+        (match (ttf/ttf-parse f-bomb)
+          ((res/Err _) nil)
+          ((res/Ok f)
+           (match (ttf/ttf-glyph-path f 1 0.0 0.0 16.0)
+             ((res/Err m) (equal m "ttf: truncated simple glyph flags"))
+             ((res/Ok _) nil))))))))
+
 ;; Default test entry point: crafted hostile cases + adversarial review regressions + 4,000 mutants.
 (def main () -> str (!io !try)
   (let* ((_ (assert! (test-crafted-hostile) "crafted hostile cases"))
          (_r (assert! (test-review-regressions) "adversarial review regressions"))
          (_o (assert! (test-overflow-and-finite-regressions) "overflow and finite regressions"))
          (_s (assert! (test-svg-deep-o1-stack) "svg deep O(1)-stack regression"))
+         (_t (assert! (test-ttf-flag-prealloc-bomb) "ttf flag prealloc bomb regression"))
          (msg (run-fuzz-count 2000)))
     (cat msg " ALL_TESTS_PASSED")))
 

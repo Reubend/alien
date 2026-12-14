@@ -114,6 +114,9 @@
          (bad-md5 (cat "fLaC" (fm/streaminfo-block (fm/make-streaminfo 16 4096 0 0 44100 1 16 4096 (fill-bytes 16 7)) t) const16)))
     (list
       (make-case "huge-total" nil (mono-stream 68719476735 (list const16)))
+      (make-case "truncated-8ch-65535-open-frame" nil
+        (cat "fLaC" (fm/streaminfo-block (fm/make-streaminfo 65535 65535 0 0 44100 8 16 0 (fill-bytes 16 0)) t)
+             (hdr nil 7 0 7 4 0 (bytes-of (list 255 254))) (bytes-of (list 0 0))))
       (make-case "frame-bs-65536" nil (stream 16 65535 44100 1 16 0 (list (frame (hdr nil 7 9 0 4 0 (bytes-of (list 255 255))) (bits (list (cons 0 8) (cons 1 16)))))))
       (make-case "bs-over-streaminfo-max" nil (stream 16 1024 44100 1 16 4096 (list const16)))
       (make-case "lpc-order-32-bs-16" nil (stream 16 16 44100 1 16 16 (list (frame (hdr nil 7 9 0 4 0 (bytes-of (list 0 15))) (bits (list (cons 126 8)))))))

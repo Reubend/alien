@@ -1147,12 +1147,13 @@
            ((o1 !u8-vec) (u8-vec-png-unfilter-row 13 0 o0 288 "01234567" 8 (u8-vec-make 16384 0) 0 0)))
       (fx= (u8-vec-ref o1 320) 1)))
 
-  ;; Pre-validates zlib header, RFC 1951 max DEFLATE expansion (<= 1032x payload), and stored block-0 bounds before allocating.
+  ;; Pre-validates zlib header, RFC 1951 max DEFLATE expansion (<= 1032x payload), and block-0 bounds before allocating.
   (def- r5-precheck-ok? ((src str) (st i64) (en i64) (expected i64)) -> bool
     (let* ((slen (fx- en st))
            (cmf (byte src st))
            (flg (byte src (fx+ st 1)))
            (b2 (byte src (fx+ st 2)))
+           (b3 (byte src (fx+ st 3)))
            (ty0 (fxand (fxshr b2 1) 3)))
       (and (fx>= slen 14)
            (fx= (fxand cmf 15) 8)
@@ -1161,22 +1162,29 @@
            (not (fx= (fxand flg 32) 32))
            (not (fx= ty0 3))
            (fx<= expected (fx* 1032 (fx- slen 6)))
-           (if (fx= ty0 0)
-             (let* ((bfin (fxand b2 1))
-                    (blen (fxor (byte src (fx+ st 3)) (fxshl (byte src (fx+ st 4)) 8)))
-                    (bnlen (fxor (byte src (fx+ st 5)) (fxshl (byte src (fx+ st 6)) 8))))
-               (and (fx= blen (fxxor bnlen 65535))
-                    (fx<= (fx+ (fx+ st 7) blen) (fx- en 4))
-                    (or (fx= bfin 0) (and (fx= blen expected) (fx= (fx+ (fx+ st 11) blen) en)))))
-             t))))
+           (cond
+             ((fx= ty0 0)
+              (let* ((bfin (fxand b2 1))
+                     (blen (fxor b3 (fxshl (byte src (fx+ st 4)) 8)))
+                     (bnlen (fxor (byte src (fx+ st 5)) (fxshl (byte src (fx+ st 6)) 8))))
+                (and (fx= blen (fxxor bnlen 65535))
+                     (fx<= (fx+ (fx+ st 7) blen) (fx- en 4))
+                     (or (fx= bfin 0) (and (fx= blen expected) (fx= (fx+ (fx+ st 11) blen) en))))))
+             ((fx= ty0 1)
+              (not (and (fx= (fxand b2 1) 1) (fx= (fxand (fxshr b2 3) 31) 0) (fx= (fxand b3 3) 0))))
+             (t
+              (and (fx<= (fxand (fxshr b2 3) 31) 29) (fx<= (fxand b3 31) 29)))))))
 
   ;; Attempts fast R5 direct-to-u8-vec zlib inflate over src[start..end) when expected >= 288.
-  ;; Skips multi-MB speculative output allocation on Huffman-first streams when HW flt=13 is absent or precheck fails.
+  ;; Skips multi-MB speculative output allocation on Huffman-first streams when HW flt=13 is absent, precheck fails,
+  ;; or a >1 MiB target claims >16x compression (delegating high-ratio inputs to growing-strbuf deflate fallback).
   (def- zlib-inflate-u8-r5 ((src str) (start i64) (end i64) (expected i64)) -> R5InfRes
     (if (or (fx< expected 288) (fx< (fx- end start) 14) (not (r5-precheck-ok? src start end expected)))
       (R5InfFallback)
       (let ((ty0 (fxand (fxshr (byte src (fx+ start 2)) 1) 3)))
-        (if (and (not (fx= ty0 0)) (not (r5-hw-inflate-ok?)))
+        (if (and (not (fx= ty0 0))
+                 (or (not (r5-hw-inflate-ok?))
+                     (and (fx> expected 1048576) (fx< (fx- end start) (fxshr expected 4)))))
           (R5InfFallback)
           (r5-block src end (fx+ start 2) 0 0 (u8-vec-make (fx+ expected 40) 0) (u8-vec-make 16384 0)
                     (i32-vec-make 4096 0) 0 expected)))))
@@ -1206,7 +1214,15 @@
 
   ;; Streaming window context immutable fields (keeps loop argument count compact and spill-free).
   ;; win-cap is 131072 for small pal8 (fits 2 MiB L3-hot soft nursery alongside dst) or 262144 for large RGB/RGBA.
-  (struct StreamSpec (src str) (end i64) (expected i64) (h i64) (rb i64) (bpp i64) (ptab u8-vec) (win-cap i64))
+  (struct StreamSpec (src str) (end i64) (expected i64) (h i64) (rb i64) (bpp i64) (ptab u8-vec) (win-cap i64) (out-bytes i64))
+
+  ;; Lazily allocates the final pixel buffer once at least one valid scanline is ready to unfilter.
+  (def- ensure-stream-dst ((win &u8-vec) (rpos i64) (dst !u8-vec) (out-bytes i64) (nr i64)) -> !u8-vec
+    (cond
+      ((fx> (u8-vec-len dst) 0) dst)
+      ((fx<= nr 0) dst)
+      ((fx> (u8-vec-ref win rpos) 4) dst)
+      (t (u8-vec-make out-bytes 0))))
 
   ;; Active DEFLATE Huffman block state for streaming inflate+unfilter (tab is reused in place; cd enables zero-hb-build >10b dist!).
   (struct StreamHuff (lv i64-vec) (nlen i64) (ndist i64) (fin bool) (lt i64-vec) (dt i64-vec) (cd i64-vec))
@@ -1352,9 +1368,11 @@
                         (rp1 (fx+ rpos (fx* nr rstep)))
                         (rem (fx- ol1 rp1))
                         (keep (if (fx< ol1 32768) ol1 32768))
-                        ((d1 !u8-vec) (stream-unfilt-rows w1 rpos dst y y1 rb (streamspec-bpp sp) (streamspec-ptab sp))))
+                        ((d0 !u8-vec) (ensure-stream-dst w1 rpos dst (streamspec-out-bytes sp) nr))
+                        ((d1 !u8-vec) (if (and (fx> nr 0) (fx= (u8-vec-len d0) 0)) d0
+                                        (stream-unfilt-rows w1 rpos d0 y y1 rb (streamspec-bpp sp) (streamspec-ptab sp)))))
                    (cond
-                     ((or (fx= (u8-vec-len d1) 0) (fx> rem keep))
+                     ((or (and (fx> nr 0) (fx= (u8-vec-len d1) 0)) (fx> rem keep))
                       (R5InfFallback))
                      ((fx< ol1 (fx- wcap 544))
                       (stream-block sp p1 b1 c1 w1 d1 tab tbuf ol1 ol1 rp1 y1 tot1 ad1 t sh))
@@ -1392,8 +1410,10 @@
                                    (nr (if (fx< av rh) av rh))
                                    (y1 (fx+ y nr)) (rp1 (fx+ rpos (fx* nr rstep)))
                                    (rem (fx- olen rp1)) (keep (if (fx< olen 32768) olen 32768))
-                                   ((d1 !u8-vec) (stream-unfilt-rows win rpos dst y y1 rb (streamspec-bpp sp) (streamspec-ptab sp))))
-                              (if (or (fx= (u8-vec-len d1) 0) (fx> rem keep) (fx> (fx+ keep ln) wcap))
+                                   ((d0 !u8-vec) (ensure-stream-dst win rpos dst (streamspec-out-bytes sp) nr))
+                                   ((d1 !u8-vec) (if (and (fx> nr 0) (fx= (u8-vec-len d0) 0)) d0
+                                                   (stream-unfilt-rows win rpos d0 y y1 rb (streamspec-bpp sp) (streamspec-ptab sp)))))
+                              (if (or (and (fx> nr 0) (fx= (u8-vec-len d1) 0)) (fx> rem keep) (fx> (fx+ keep ln) wcap))
                                 (R5InfFallback)
                                 (let* (((w1 !u8-vec) (if (fx> keep 0) (u8-vec-copy win 0 win (fx- olen keep) keep) win))
                                        ((w2 !u8-vec) (if (fx= ln 0) w1 (u8-vec-copy-str w1 keep (sub src d (fx+ d ln))))))
@@ -1456,7 +1476,9 @@
                    (want-bytes (fx* rem-h rstep)))
               (if (not (fx= (fx- olen rpos) want-bytes))
                 (R5InfFallback)
-                (let (((d1 !u8-vec) (stream-unfilt-rows win rpos dst y h rb (streamspec-bpp sp) (streamspec-ptab sp))))
+                (let* (((d0 !u8-vec) (ensure-stream-dst win rpos dst (streamspec-out-bytes sp) rem-h))
+                       ((d1 !u8-vec) (if (and (fx> rem-h 0) (fx= (u8-vec-len d0) 0)) d0
+                                       (stream-unfilt-rows win rpos d0 y h rb (streamspec-bpp sp) (streamspec-ptab sp)))))
                   (if (fx= (u8-vec-len d1) 0) (R5InfFallback) (R5InfOk (freeze-u8 d1)))))))))))
 
   ;; Internal 256 KiB streaming zlib inflate + direct unfilter (or pal8 RGB24 expansion when ptab len == 1024).
@@ -1487,15 +1509,15 @@
                        (let ((ty0 (fxand (fxshr (byte s0 (fx+ st0 2)) 1) 3)))
                          (if (and (not (fx= ty0 0)) (fx> out-bytes 4194304) (not (r5-hw-inflate-ok?)))
                            (res/Err "")
-                           (let* (;; Allocate dst BEFORE multi-IDAT join-slices so any nursery GC runs with 0 live IDAT copy!
-                                  ((dst0 !u8-vec) (u8-vec-make out-bytes 0))
+                           (let* (;; Allocate final pixel buffer lazily on first valid scanline flush so corrupt streams allocate 0 B!
+                                  ((dst0 !u8-vec) (u8-vec-make 0 0))
                                   (s1 (if (and fast-hdr (not (fx= ne 1)))
                                         (join-slices (strbuf-new tot-idat) src slices)
                                         s0))
                                   (st (if (fx= ne 1) (car fsl) 0))
                                   (en (if (fx= ne 1) (cdr fsl) (len s1)))
                                   (wcap (if (and (fx= (u8-vec-len ptab) 1024) (fx<= rstep 4096)) 131072 262144))
-                                  (sp (make-streamspec s1 en expected h rb bpp ptab wcap))
+                                  (sp (make-streamspec s1 en expected h rb bpp ptab wcap out-bytes))
                                   (emp (i64-vec-make 0 0))
                                   (init-sh (make-streamhuff emp 0 0 nil emp emp emp))
                                   ((win0 !u8-vec) (u8-vec-make (fx+ wcap 40) 0))

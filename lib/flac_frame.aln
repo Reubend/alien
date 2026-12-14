@@ -830,10 +830,16 @@
       (run-frames (make-dctx s (lz-table) channels first 0) recs out n)))
 
   ;; Decodes one open frame fr (end -1) with leading-zero table lz: its bs * channels lanes plus one extra lane
-  ;; holding the offset just past its CRC-16, which the caller verifies.
+  ;; holding the offset just past its CRC-16, which the caller verifies. Rejects truncated frames before allocating.
   (def- decode-open ((s str) (fr FrameRec) (channels i64) (lz u8-vec)) -> Dres
-    (let ((n (fx+ (fx* (framerec-bs fr) channels) 1)))
-      (run-frames (make-dctx s lz channels (framerec-sample fr) 0) (list fr) (i64-vec-make n 0) n)))
+    (let* ((b (fx+ 8 (framerec-bps fr)))
+           (min-sub (if (fx< b 19) b 19))
+           (min-end (fx+ (fx+ (framerec-offset fr) (framerec-hlen fr))
+                         (fx+ (fxshr (fx+ (fx* channels min-sub) 7) 3) 2))))
+      (if (fx> min-end (len s))
+        (DErr "flac: truncated frame")
+        (let ((n (fx+ (fx* (framerec-bs fr) channels) 1)))
+          (run-frames (make-dctx s lz channels (framerec-sample fr) 0) (list fr) (i64-vec-make n 0) n)))))
 
   ;; Next step of scan-seq: decodes the frame at off with its end unknown, verifies the CRC-16 where its
   ;; subframes end and continues from there; max-frames bounds the samples per channel (and so the work), and a frame
