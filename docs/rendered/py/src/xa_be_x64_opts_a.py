@@ -78,6 +78,7 @@ def xa_be_x64_lv_call_use_mask(tgt, call_arity_m):
     elif (stringp(tgt) and (al_len(tgt) >= 4) and al_truthy(string_eq_at(tgt, 0, "rt_"))):
         if (al_equal(tgt, "rt_prim_oob") or
             al_equal(tgt, "rt_prim_oob_val") or
+            al_equal(tgt, "rt_div_zero") or
             al_equal(tgt, "rt_gc_oom") or
             al_equal(tgt, "rt_sandbox_fuel_err") or
             al_equal(tgt, "rt_sb_stack_err") or

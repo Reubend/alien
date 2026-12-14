@@ -198,6 +198,7 @@ func xaBeX64LvCallUseMask(tgt any, callArityM any) any {
 	} else if (stringp(tgt) && (alLen(tgt) >= 4) && alTruthy(stringEqAt(tgt, 0, "rt_"))) {
 		if (alEqual(tgt, "rt_prim_oob") ||
 			alEqual(tgt, "rt_prim_oob_val") ||
+			alEqual(tgt, "rt_div_zero") ||
 			alEqual(tgt, "rt_gc_oom") ||
 			alEqual(tgt, "rt_sandbox_fuel_err") ||
 			alEqual(tgt, "rt_sb_stack_err") ||

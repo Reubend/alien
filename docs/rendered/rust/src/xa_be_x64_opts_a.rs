@@ -61,6 +61,7 @@ pub fn xa_be_x64_lv_call_use_mask(tgt: Val, call_arity_m: Val) -> Val {
     } else if (stringp(tgt) && (tgt.len() >= 4) && al_truthy(&(string_eq_at(tgt, 0, "rt_")))) {
         if ((tgt == "rt_prim_oob") ||
             (tgt == "rt_prim_oob_val") ||
+            (tgt == "rt_div_zero") ||
             (tgt == "rt_gc_oom") ||
             (tgt == "rt_sandbox_fuel_err") ||
             (tgt == "rt_sb_stack_err") ||

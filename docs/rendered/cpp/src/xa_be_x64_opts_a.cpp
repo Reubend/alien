@@ -533,6 +533,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else if (al_is_str(tgt) && (al_len(tgt) >= int64_t{4}) && al_string_eq_at(tgt, int64_t{0}, "rt_")) {
     if (al_equal(tgt, "rt_prim_oob") ||
       al_equal(tgt, "rt_prim_oob_val") ||
+      al_equal(tgt, "rt_div_zero") ||
       al_equal(tgt, "rt_gc_oom") ||
       al_equal(tgt, "rt_sandbox_fuel_err") ||
       al_equal(tgt, "rt_sb_stack_err") ||

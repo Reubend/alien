@@ -20,7 +20,7 @@
       ((not (null arity)) (xa-be-x64-lv-arity-use-mask arity))
       ((and (stringp tgt) (fx>= (len tgt) 4) (string-eq-at tgt 0 "rt_"))
        (cond
-         ((or (equal tgt "rt_prim_oob") (equal tgt "rt_prim_oob_val")
+         ((or (equal tgt "rt_prim_oob") (equal tgt "rt_prim_oob_val") (equal tgt "rt_div_zero")
               (equal tgt "rt_gc_oom") (equal tgt "rt_sandbox_fuel_err")
               (equal tgt "rt_sb_stack_err") (equal tgt "rt_err_catch_depth"))
           13360)

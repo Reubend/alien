@@ -32,6 +32,7 @@ xa_be_x64_lv_call_use_mask(Tgt, CallArityM) ->
                 false -> case (is_list(Tgt) andalso (al_len(Tgt) >= 4) andalso al_truthy(string_eq_at(Tgt, 0, "rt_"))) of
                     true -> case ((Tgt =:= "rt_prim_oob") orelse
                         (Tgt =:= "rt_prim_oob_val") orelse
+                        (Tgt =:= "rt_div_zero") orelse
                         (Tgt =:= "rt_gc_oom") orelse
                         (Tgt =:= "rt_sandbox_fuel_err") orelse
                         (Tgt =:= "rt_sb_stack_err") orelse

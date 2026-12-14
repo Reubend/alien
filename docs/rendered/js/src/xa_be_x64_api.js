@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 170 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3169,8 +3169,8 @@ function xaBeX64EmitFnBody(airLFn, raRes, locMap, vmap, fr, fnLblMap, dataMap, f
 }
 
 // local
-/** @param {bigint} st */
-function xaBeX64PpHbmPro(xs, st, refM, pfx, sm, cm) {
+/** @param {bigint} st @param {bigint} pwM */
+function xaBeX64PpHbmPro(xs, st, refM, pfx, sm, cm, pwM) {
   if ((xs === null)) {
     return null;
   } else {
@@ -3179,7 +3179,7 @@ function xaBeX64PpHbmPro(xs, st, refM, pfx, sm, cm) {
     if ((st === 0n)) {
       if ((op === 18n)) {
         if (((nth(1n, ins) === 5n) && pairp(tail(xs)) && al_equal(head(tail(xs)), [1n, 5n, 4n]))) {
-          return xaBeX64PpHbmPro(tail(tail(xs)), 1n, refM, cons([1n, 5n, 4n], cons(ins, pfx)), sm, cm);
+          return xaBeX64PpHbmPro(tail(tail(xs)), 1n, refM, cons([1n, 5n, 4n], cons(ins, pfx)), sm, cm, pwM);
         } else {
           return null;
         }
@@ -3189,7 +3189,7 @@ function xaBeX64PpHbmPro(xs, st, refM, pfx, sm, cm) {
         (op === 70n) ||
         (op === 22n) ||
         (((op === 5n) || (op === 6n)) && (!(al_truthy(xaBeX64PeepLocalLblP(nth(2n, ins)))))))) {
-        return xaBeX64PpHbmPro(tail(xs), 0n, refM, cons(ins, pfx), sm, cm);
+        return xaBeX64PpHbmPro(tail(xs), 0n, refM, cons(ins, pfx), sm, cm, pwM);
       } else {
         return null;
       }
@@ -3203,7 +3203,7 @@ function xaBeX64PpHbmPro(xs, st, refM, pfx, sm, cm) {
             );
           })())) ||
         ((op === 12n) && (nth(1n, ins) === 4n)))) {
-        return xaBeX64PpHbmPro(tail(xs), 1n, refM, cons(ins, pfx), sm, cm);
+        return xaBeX64PpHbmPro(tail(xs), 1n, refM, cons(ins, pfx), sm, cm, pwM);
       } else if (((op === 3n) &&
         (nth(1n, ins) === 5n) &&
         (nth(2n, ins) < 0n) &&
@@ -3212,7 +3212,7 @@ function xaBeX64PpHbmPro(xs, st, refM, pfx, sm, cm) {
           (nth(3n, ins) === 13n) ||
           (nth(3n, ins) === 14n) ||
           (nth(3n, ins) === 15n)))) {
-        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), mapPut(sm, nth(3n, ins), nth(2n, ins)), cm);
+        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), mapPut(sm, nth(3n, ins), nth(2n, ins)), cm, pwM);
       } else {
         return null;
       }
@@ -3225,29 +3225,41 @@ function xaBeX64PpHbmPro(xs, st, refM, pfx, sm, cm) {
           (nth(3n, ins) === 13n) ||
           (nth(3n, ins) === 14n) ||
           (nth(3n, ins) === 15n)))) {
-        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), mapPut(sm, nth(3n, ins), nth(2n, ins)), cm);
-      } else if (((op === 51n) ||
-        (op === 191n) ||
-        ((op === 0n) && (!(refM.has(nth(1n, ins))))) ||
-        ((op === 1n) &&
-          (!(sm.has(nth(1n, ins)))) &&
-          (!(cm.has(nth(1n, ins)))) &&
-          (!(nth(1n, ins) === 0n)) &&
-          (!(nth(1n, ins) === 4n)) &&
-          (!(nth(1n, ins) === 5n))))) {
-        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), sm, cm);
-      } else if (((op === 4n) &&
-        (sm.has(nth(1n, ins)) || (nth(1n, ins) === 0n)) &&
+        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), mapPut(sm, nth(3n, ins), nth(2n, ins)), cm, pwM);
+      } else if (((op === 51n) || (op === 191n) || ((op === 0n) && (!(refM.has(nth(1n, ins))))))) {
+        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), sm, cm, pwM);
+      } else if (((op === 1n) &&
+        (!(sm.has(nth(1n, ins)))) &&
         (!(cm.has(nth(1n, ins)))) &&
+        (!(nth(1n, ins) === 4n)) &&
+        (!(nth(1n, ins) === 5n)))) {
+        return xaBeX64PpHbmPro(tail(xs), 2n, refM, cons(ins, pfx), sm, cm, (pwM | al_wrap((1n << (nth(1n, ins) & 63n)))));
+      } else if (((op === 4n) &&
+        al_truthy((() => {
+          const r = nth(1n, ins);
+          return (
+            (
+              al_bool(sm.has(r)) ||
+              (
+                al_bool((r === 0n)) ||
+                (
+                  al_bool((r === 1n)) ||
+                  (al_bool((r === 2n)) || (al_bool((r === 8n)) || (al_bool((r === 9n)) || al_bool((r === 10n)))))
+                )
+              )
+            ) &&
+            (al_bool((!cm.has(r))) && al_bool(((pwM & al_wrap((1n << (r & 63n)))) === 0n)))
+          );
+        })()) &&
         numberp(nth(2n, ins)) &&
         (!(al_equal(nth(2n, ins), 0n))) &&
         al_truthy(xaBeX64I32Fits(nth(2n, ins))))) {
-        return xaBeX64PpHbmPro(tail(xs), 3n, refM, cons(ins, pfx), sm, mapPut(cm, nth(1n, ins), nth(2n, ins)));
+        return xaBeX64PpHbmPro(tail(xs), 3n, refM, cons(ins, pfx), sm, mapPut(cm, nth(1n, ins), nth(2n, ins)), pwM);
       } else {
-        return [pfx, sm, xs, cm];
+        return [pfx, sm, xs, cm, pwM];
       }
     } else {
-      return [pfx, sm, xs, cm];
+      return [pfx, sm, xs, cm, pwM];
     }
   }
 }
@@ -3499,8 +3511,19 @@ function xaBeX64PpHbmScan(xs, sm, cm, lblToBid, liveInM, retMask, um, bcm, rc, k
       al_truthy(xaBeX64PpHbmEpiP(r1, sm, 0n)))) {
       const smask = al_wrap((1n << (nth(2n, ins) & 63n)));
       return xaBeX64PpHbmScan(xaBeX64PpHbmSkipEpi(r1), sm, cm, lblToBid, liveInM, retMask, (um | smask), (bcm | smask), rc, km);
-    } else if (((op === 8n) || (op === 21n) || ((op === 9n) && (!(al_truthy(xaBeX64PpHbmTrapTailP(ins, r1))))))) {
-      return xaBeX64PpHbmScan(r1, sm, cm, lblToBid, liveInM, retMask, um, (bcm | 1n), rc, km);
+    } else if (((op === 8n) ||
+      ((op === 7n) && (!(al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins)))))) ||
+      (((op === 5n) || (op === 6n)) &&
+        (!(al_truthy(xaBeX64PeepLocalLblP(nth(2n, ins))))) &&
+        (!(al_truthy(xaBeX64PpHbmTrapSymP(nth(2n, ins)))))) ||
+      (((op === 71n) || (op === 150n)) &&
+        numberp(nth(1n, ins)) &&
+        ((nth(1n, ins) === 208n) || (nth(1n, ins) === 70016n) || (nth(1n, ins) === 70024n))) ||
+      ((op === 9n) && (!(al_truthy(xaBeX64PpHbmTrapTailP(ins, r1))))))) {
+      const rm = (1991n | ((op === 71n) ? al_wrap((1n << (nth(2n, ins) & 63n))) : 0n));
+      return xaBeX64PpHbmScan(r1, sm, cm, lblToBid, liveInM, retMask, (um | rm), (bcm | rm), rc, km);
+    } else if ((op === 21n)) {
+      return xaBeX64PpHbmScan(r1, sm, cm, lblToBid, liveInM, retMask, (um | 1n), (bcm | 1n), rc, km);
     } else if (((op === 0n) ||
       (op === 5n) ||
       (op === 6n) ||
@@ -3523,7 +3546,7 @@ function xaBeX64PpHbmScan(xs, sm, cm, lblToBid, liveInM, retMask, um, bcm, rc, k
         return null;
       } else {
         const um1 = (um | gm);
-        const cr = xaBeX64PpHbmChkCm([3n, 14n, 15n, 12n, 13n, 0n], ins, r1, gm, cm, lblToBid, liveInM, retMask, bcm, rc);
+        const cr = xaBeX64PpHbmChkCm([3n, 14n, 15n, 12n, 13n, 0n, 1n, 2n, 8n, 9n, 10n], ins, r1, gm, cm, lblToBid, liveInM, retMask, bcm, rc);
         const km1 = (
           ((op === 4n) &&
             numberp(nth(2n, ins)) &&
@@ -3975,23 +3998,25 @@ function xaBeX64CrfSelfNogcOkP(ir, saves, usedCs, hasTrapJmp) {
   );
 }
 
-/** Run final x86-64 MIR polish passes (`hoist-bt-mask` -> `demote-movsxd-rx32` -> `thread-cmp-jmp` -> `align-back-loops`). */
+/** Run final x86-64 MIR polish passes (`inv-br` -> `hoist-bt-mask` -> `demote-movsxd-rx32` -> `thread-cmp-jmp` -> `align-back-loops`). */
 function xaBeX64PpHoistBtMask(ir, noMvRetP) {
-  return xaBeX64PpAlignBackLoops(xaBeX64PpThreadCmpJmp(xaBeX64PpDemoteMovsxdRx32((
-    (!al_truthy(xaBeX64PpHbmHasBtP(ir)))
-      ? ir
+  const ir0 = xaBeX64PpInvBrRw(ir, null);
+  const hbm = (
+    (!al_truthy(xaBeX64PpHbmHasBtP(ir0)))
+      ? cons(ir0, null)
       : (() => {
-        const refM = xaBeX64CollectRefLbls(ir, new Map());
-        const pro = xaBeX64PpHbmPro(ir, 0n, refM, null, new Map(), new Map());
+        const refM = xaBeX64CollectRefLbls(ir0, new Map());
+        const pro = xaBeX64PpHbmPro(ir0, 0n, refM, null, new Map(), new Map(), 0n);
         if ((pro === null)) {
-          return ir;
+          return cons(ir0, null);
         } else {
           const pfx = nth(0n, pro);
           const sm = nth(1n, pro);
           const rest = nth(2n, pro);
           const cm = nth(3n, pro);
+          const pwM = nth(4n, pro);
           const sp = xaBeX64LvSplit(
-            ir,
+            ir0,
             refM,
             null,
             0n,
@@ -4004,15 +4029,16 @@ function xaBeX64PpHoistBtMask(ir, noMvRetP) {
           );
           const blksRaw = nth(0n, sp);
           const lblToBid = nth(1n, sp);
-          const retMask = (al_truthy(nth(2n, sp)) ? 61759n : 61497n);
+          const retMask = (al_truthy(nth(2n, sp)) ? 61759n : (al_eq(noMvRetP, sym("sr1")) ? 61497n : 61501n));
+          const retBlk = (al_truthy(nth(2n, sp)) ? 263n : (al_eq(noMvRetP, sym("sr1")) ? 0n : 4n));
           const blks = ((blksRaw === null) ? null : xaBeX64LvPrepBlks(blksRaw, lblToBid, null, retMask, null));
           const liveInM = ((blks === null) ? null : xaBeX64LvSolve(blks, al_len(blks)));
           if ((liveInM === null)) {
-            return ir;
+            return cons(ir0, null);
           } else {
-            const sc = xaBeX64PpHbmScan(rest, sm, cm, lblToBid, liveInM, retMask, 0n, (al_truthy(noMvRetP) ? 0n : 1n), 0n, new Map());
+            const sc = xaBeX64PpHbmScan(rest, sm, cm, lblToBid, liveInM, retMask, (pwM | retBlk), retBlk, 0n, new Map());
             if (((sc === null) || (al_len(nth(1n, sc)) === 0n))) {
-              return ir;
+              return cons(ir0, [lblToBid, liveInM, retMask, -1n]);
             } else {
               const bk = xaBeX64PpHbmBestK(mapKeys(nth(1n, sc)), nth(1n, sc), null, 0n);
               const kv = ((bk === null) ? null : head(bk));
@@ -4020,24 +4046,28 @@ function xaBeX64PpHoistBtMask(ir, noMvRetP) {
               const fr = ((kv === null) ? -1n : xaBeX64PpHbmPickReg([14n, 15n, 3n, 12n, 13n], sm, nth(0n, sc)));
               const cr = (
                 ((fr < 0n) && (!(kv === null)) && (bc >= 5n) && (al_wrap((2n * bc)) > nth(3n, sc)))
-                  ? xaBeX64PpHbmPickCm([3n, 14n, 15n, 12n, 13n, 0n], cm, nth(2n, sc))
+                  ? xaBeX64PpHbmPickCm([3n, 14n, 15n, 12n, 13n, 0n, 1n, 2n, 8n, 9n, 10n], cm, nth(2n, sc))
                   : -1n
               );
               const kreg = ((fr >= 0n) ? fr : cr);
               const cval = (((fr < 0n) && (cr >= 0n)) ? (cm.get(cr) ?? null) : null);
               if ((kreg < 0n)) {
-                return ir;
+                return cons(ir0, [lblToBid, liveInM, retMask, -1n]);
               } else {
-                return xaRevPrepend(
-                  xaBeX64PpHbmReplaceInit(pfx, kreg, kv, cval),
-                  xaBeX64PpHbmRw(rest, kreg, kv, cval, lblToBid, liveInM, retMask, null)
+                return cons(
+                  xaRevPrepend(
+                    xaBeX64PpHbmReplaceInit(pfx, kreg, kv, cval),
+                    xaBeX64PpHbmRw(rest, kreg, kv, cval, lblToBid, liveInM, retMask, null)
+                  ),
+                  [lblToBid, liveInM, retMask, kreg]
                 );
               }
             }
           }
         }
       })()
-  ), noMvRetP)));
+  );
+  return xaBeX64PpAlignBackLoops(xaBeX64PpThreadCmpJmp(xaBeX64PpDemoteMovsxdRx32Ex(head(hbm), noMvRetP, tail(hbm))));
 }
 
 // local
@@ -4462,6 +4492,25 @@ function xaBeX64PpCpRwWin(b, a, xs, k, acc, chg) {
       (!(nth(1n, ins) === b)) &&
       ((op === 4n) || (!(nth(2n, ins) === b))))) {
       return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons(ins, acc), chg);
+    } else if (((op === 43n) && (!(nth(1n, ins) === b)) && (!(nth(2n, ins) === b)))) {
+      if ((nth(3n, ins) === b)) {
+        return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons(
+          (
+            (xaListLen(ins) === 5n)
+              ? [43n, nth(1n, ins), nth(2n, ins), a, nth(4n, ins)]
+              : [43n, nth(1n, ins), nth(2n, ins), a]
+          ),
+          acc
+        ), true);
+      } else {
+        return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons(ins, acc), chg);
+      }
+    } else if (((op === 136n) && (!(nth(1n, ins) === b)))) {
+      if ((nth(3n, ins) === b)) {
+        return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons([136n, nth(1n, ins), nth(2n, ins), a], acc), true);
+      } else {
+        return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons(ins, acc), chg);
+      }
     } else {
       return cons(chg, xaRevPrepend(acc, xs));
     }
@@ -4515,7 +4564,7 @@ function xaBeX64PpInvBrRw(xs, acc) {
 }
 
 // local
-function xaBeX64PpDm120Rw(xs, ltM, refM, noMvRetP, acc) {
+function xaBeX64PpDm120Rw(xs, ltM, refM, noMvRetP, lvCtx, acc) {
   if ((xs === null)) {
     return reverse(acc);
   } else {
@@ -4523,7 +4572,7 @@ function xaBeX64PpDm120Rw(xs, ltM, refM, noMvRetP, acc) {
     const r1 = tail(xs);
     const incHit = xaBeX64PpI32IncTry(xs, ltM, refM, noMvRetP);
     if ((!(incHit === null))) {
-      return xaBeX64PpDm120Rw(tail(incHit), ltM, refM, noMvRetP, xaRevPrepend(head(incHit), acc));
+      return xaBeX64PpDm120Rw(tail(incHit), ltM, refM, noMvRetP, lvCtx, xaRevPrepend(head(incHit), acc));
     } else if (((head(ins) === 145n) &&
       (nth(1n, ins) === 32n) &&
       (nth(2n, ins) === nth(3n, ins)) &&
@@ -4531,7 +4580,7 @@ function xaBeX64PpDm120Rw(xs, ltM, refM, noMvRetP, acc) {
       pairp(tail(r1)) &&
       ((head(head(r1)) === 43n) || (head(head(r1)) === 136n)) &&
       al_equal(head(tail(r1)), ins))) {
-      return xaBeX64PpDm120Rw(tail(tail(r1)), ltM, refM, noMvRetP, cons(head(r1), cons(ins, acc)));
+      return xaBeX64PpDm120Rw(tail(tail(r1)), ltM, refM, noMvRetP, lvCtx, cons(head(r1), cons(ins, acc)));
     } else if (((head(ins) === 135n) &&
       pairp(r1) &&
       pairp(tail(r1)) &&
@@ -4581,7 +4630,7 @@ function xaBeX64PpDm120Rw(xs, ltM, refM, noMvRetP, acc) {
             : null
         );
       })()))) {
-      return xaBeX64PpDm120Rw(tail(r1), ltM, refM, noMvRetP, cons(ins, acc));
+      return xaBeX64PpDm120Rw(tail(r1), ltM, refM, noMvRetP, lvCtx, cons(ins, acc));
     } else if (((head(ins) === 1n) &&
       pairp(r1) &&
       (!(nth(1n, ins) === nth(2n, ins))) &&
@@ -4593,20 +4642,43 @@ function xaBeX64PpDm120Rw(xs, ltM, refM, noMvRetP, acc) {
       const a = nth(2n, ins);
       const cw = xaBeX64PpCpRwWin(b, a, r1, 4n, null, null);
       const nr1 = (al_truthy(head(cw)) ? tail(cw) : r1);
-      const deadB = (al_truthy(head(cw)) ? xaBeX64PpR2DeadSrP(b, nr1, ltM, noMvRetP, 96n) : null);
-      return xaBeX64PpDm120Rw(nr1, ltM, refM, noMvRetP, (al_truthy(deadB) ? acc : cons(ins, acc)));
+      const deadB = (
+        al_truthy(head(cw))
+          ? al_or(
+            xaBeX64PpR2DeadSrP(b, nr1, ltM, noMvRetP, 96n),
+            () => (
+              (!(lvCtx === null))
+                ? (
+                  (!(b === nth(3n, lvCtx)))
+                    ? (
+                      (!(b === 11n))
+                        ? xaBeX64PpHbmRegDeadP(b, nr1, nth(0n, lvCtx), nth(1n, lvCtx), nth(2n, lvCtx))
+                        : null
+                    )
+                    : null
+                )
+                : null
+            )
+          )
+          : null
+      );
+      return xaBeX64PpDm120Rw(nr1, ltM, refM, noMvRetP, lvCtx, (al_truthy(deadB) ? acc : cons(ins, acc)));
     } else if (((head(ins) === 120n) && al_truthy(xaBeX64PpDm120OkP(nth(1n, ins), r1, ltM, noMvRetP)))) {
-      return xaBeX64PpDm120Rw(r1, ltM, refM, noMvRetP, cons([42n, nth(1n, ins), nth(2n, ins), nth(3n, ins), xaIdxDisp(ins)], acc));
+      return xaBeX64PpDm120Rw(r1, ltM, refM, noMvRetP, lvCtx, cons([42n, nth(1n, ins), nth(2n, ins), nth(3n, ins), xaIdxDisp(ins)], acc));
     } else {
-      return xaBeX64PpDm120Rw(r1, ltM, refM, noMvRetP, cons(ins, acc));
+      return xaBeX64PpDm120Rw(r1, ltM, refM, noMvRetP, lvCtx, cons(ins, acc));
     }
   }
 }
 
-function xaBeX64PpDemoteMovsxdRx32(ir, noMvRetP) {
-  const ir0 = xaBeX64PpInvBrRw(ir, null);
+// local
+function xaBeX64PpDemoteMovsxdRx32Ex(ir0, noMvRetP, lvCtx) {
   const ltM = xaBeX64PpDm120LblMap(ir0, new Map());
-  return xaBeX64PpDm120Rw(ir0, ltM, xaBeX64CollectRefLbls(ir0, new Map()), noMvRetP, null);
+  return xaBeX64PpDm120Rw(ir0, ltM, xaBeX64CollectRefLbls(ir0, new Map()), noMvRetP, lvCtx, null);
+}
+
+function xaBeX64PpDemoteMovsxdRx32(ir, noMvRetP) {
+  return xaBeX64PpDemoteMovsxdRx32Ex(xaBeX64PpInvBrRw(ir, null), noMvRetP, null);
 }
 
 /**
@@ -4683,7 +4755,7 @@ function xaBeX64PpAblScan(xs, idx, posM, backM) {
     const op = head(ins);
     if (((op === 0n) && al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins))))) {
       return xaBeX64PpAblScan(tail(xs), al_wrap((idx + 1n)), mapPut(posM, nth(1n, ins), idx), backM);
-    } else if (((op === 5n) && posM.has(nth(2n, ins)))) {
+    } else if ((((op === 5n) || (op === 6n)) && posM.has(nth(2n, ins)))) {
       return xaBeX64PpAblScan(tail(xs), al_wrap((idx + 1n)), posM, mapPut(backM, nth(2n, ins), true));
     } else {
       return xaBeX64PpAblScan(tail(xs), al_wrap((idx + 1n)), posM, backM);
@@ -4692,19 +4764,55 @@ function xaBeX64PpAblScan(xs, idx, posM, backM) {
 }
 
 // local
-/** @param {bigint} prevOp */
-function xaBeX64PpAblRw(xs, backM, prevOp, acc) {
+function xaBeX64PpAblWidenRev(xs, acc) {
   if ((xs === null)) {
-    return reverse(acc);
+    return acc;
   } else {
     const ins = head(xs);
     const op = head(ins);
+    return xaBeX64PpAblWidenRev(tail(xs), cons(
+      ((op === 6n) ? [5n, nth(1n, ins), nth(2n, ins)] : ((op === 8n) ? [7n, nth(1n, ins)] : ins)),
+      acc
+    ));
+  }
+}
+
+// local
+/** @param {bigint} prevOp @param {bigint} chg @param {bigint} hasS */
+function xaBeX64PpAblRw(xs, backM, prevOp, chg, hasS, acc) {
+  if ((xs === null)) {
+    if ((chg === 0n)) {
+      return null;
+    } else if ((hasS === 0n)) {
+      return reverse(acc);
+    } else {
+      return xaBeX64PpAblWidenRev(acc, null);
+    }
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    const hs1 = (((op === 6n) || (op === 8n)) ? 1n : hasS);
     if (((op === 0n) &&
       backM.has(nth(1n, ins)) &&
       ((prevOp === 7n) || (prevOp === 8n) || (prevOp === 21n) || (prevOp === 60n)))) {
-      return xaBeX64PpAblRw(tail(xs), backM, 0n, cons(ins, cons([51n], acc)));
+      const aln = (al_truthy(xaBeX64PpTightLoopP(nth(1n, ins), tail(xs), 42n)) ? [191n] : [51n]);
+      return xaBeX64PpAblRw(tail(xs), backM, 0n, 1n, hs1, cons(ins, cons(aln, acc)));
+    } else if (((op === 0n) &&
+      backM.has(nth(1n, ins)) &&
+      (prevOp === 51n) &&
+      pairp(acc) &&
+      pairp(tail(acc)) &&
+      al_truthy((() => {
+        const pop = head(head(tail(acc)));
+        return (
+          al_bool((pop === 7n)) ||
+          (al_bool((pop === 8n)) || (al_bool((pop === 21n)) || al_bool((pop === 60n))))
+        );
+      })()) &&
+      al_truthy(xaBeX64PpTightLoopP(nth(1n, ins), tail(xs), 42n)))) {
+      return xaBeX64PpAblRw(tail(xs), backM, 0n, 1n, hs1, cons(ins, cons([191n], tail(acc))));
     } else {
-      return xaBeX64PpAblRw(tail(xs), backM, op, cons(ins, acc));
+      return xaBeX64PpAblRw(tail(xs), backM, op, chg, hs1, cons(ins, acc));
     }
   }
 }
@@ -4714,7 +4822,12 @@ function xaBeX64PpAlignBackLoops(ir) {
   if ((al_len(bm) === 0n)) {
     return ir;
   } else {
-    return xaBeX64PpAblRw(ir, bm, -1n, null);
+    const r = xaBeX64PpAblRw(ir, bm, -1n, 0n, 0n, null);
+    if ((r === null)) {
+      return ir;
+    } else {
+      return r;
+    }
   }
 }
 

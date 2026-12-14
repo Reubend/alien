@@ -107,6 +107,7 @@ function xaBeX64LvCallUseMask(tgt, callArityM) {
   } else if ((stringp(tgt) && (al_len(tgt) >= 4n) && al_truthy(stringEqAt(tgt, 0n, "rt_")))) {
     if ((al_equal(tgt, "rt_prim_oob") ||
       al_equal(tgt, "rt_prim_oob_val") ||
+      al_equal(tgt, "rt_div_zero") ||
       al_equal(tgt, "rt_gc_oom") ||
       al_equal(tgt, "rt_sandbox_fuel_err") ||
       al_equal(tgt, "rt_sb_stack_err") ||

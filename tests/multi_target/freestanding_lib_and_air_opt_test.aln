@@ -3321,14 +3321,14 @@
          ;; Negative R18-4B: multi-`cm` instruction `(22 3 14)` MUST mark BOTH `r3` and `r14` in `bcm`!
          (hbm7-in "((0 \"xfn_h7\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (4 14 1) (22 3 14) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21))")
          (uhbm1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args"
-                                   "(((0 \"xfn_h1\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (136 0 19 3) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21)) t)") ""))
+                                   "(((0 \"xfn_h1\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (136 0 19 3) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21)) sr1)") ""))
          (uhbm2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args"
-                                   "(((0 \"xfn_h2\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (145 32 0 3) (4 14 9) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (136 0 19 3) (43 0 6 3 63) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21)) t)") ""))
-         (uhbm3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm3-in " t)")) ""))
-         (uhbm4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm4-in " t)")) ""))
-         (uhbm5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm5-in " t)")) ""))
-         (uhbm6 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm6-in " t)")) ""))
-         (uhbm7 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm7-in " t)")) ""))
+                                   "(((0 \"xfn_h2\") (70 11 504) (22 4 11) (5 \"be\" \"rt_sb_stack_err\") (18 5) (1 5 4) (20 0) (12 4 32) (3 5 -16 3) (3 5 -24 14) (4 3 -1) (145 32 0 3) (4 14 9) (0 \".L1\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L2\") (4 2 0) (136 0 19 3) (43 0 6 3 63) (0 \".L2\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L3\") (4 2 0) (0 \".L3\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L4\") (4 2 0) (0 \".L4\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L5\") (4 2 0) (0 \".L5\") (4 2 795741901218843403) (263 2 1) (5 \"b\" \".L6\") (4 2 0) (0 \".L6\") (2 3 5 -16) (2 14 5 -24) (1 4 5) (19 5) (21)) sr1)") ""))
+         (uhbm3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm3-in " sr1)")) ""))
+         (uhbm4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm4-in " sr1)")) ""))
+         (uhbm5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm5-in " sr1)")) ""))
+         (uhbm6 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm6-in " sr1)")) ""))
+         (uhbm7 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hbm7-in " sr1)")) ""))
          (uf51a (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
                                    "(((10 0 1) (5 \"b\" \".Lt\") (51) (0 \".L2\") (4 0 7) (21) (0 \".Lt\") (4 0 9) (21)) t)") ""))
          (uf51b (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
@@ -4255,7 +4255,7 @@
          ;; --- Direct exact-equality x86-64 MIR unit tests ---
          ;; Note: `(263 base idx)` encodes Intel `bt reg_base, reg_idx` (`r0` = 64-bit mask base, `r7` = bit index mod 64).
          (abl-p1-in   "((0 \"xfn_a1\") (7 \".Le\") (0 \".Lb\") (11 1 1) (10 1 100) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
-         (abl-p1-want "((0 \"xfn_a1\") (7 \".Le\") (51) (0 \".Lb\") (11 1 1) (10 1 100) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
+         (abl-p1-want "((0 \"xfn_a1\") (7 \".Le\") (191) (0 \".Lb\") (11 1 1) (10 1 100) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
          (abl-n2-in   "((0 \"xfn_a2\") (11 1 1) (0 \".Lb\") (11 1 1) (10 1 100) (5 \"l\" \".Lb\") (21))")
          (abl-n3-in   "((0 \"xfn_a3\") (5 \"l\" \".Lb\") (7 \".Le\") (0 \".Lb\") (11 1 1) (0 \".Le\") (21))")
          (dm-p1-in   "((0 \"xfn_d1\") (120 7 2 6 55) (263 0 7) (5 \"ae\" \".L1\") (10 7 3) (5 \"e\" \".L2\") (4 0 1) (21) (0 \".L1\") (4 0 2) (21) (0 \".L2\") (4 0 3) (21))")
@@ -4490,9 +4490,9 @@
          (abl-pause "((0 \"xfn_ap\") (75) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (21))")
          (abl-callr "((0 \"xfn_ac\") (59 0) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (21))")
          (abl-jmpr-in "((0 \"xfn_aj\") (60 0) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (21))")
-         (abl-jmpr-want "((0 \"xfn_aj\") (60 0) (51) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (21))")
+         (abl-jmpr-want "((0 \"xfn_aj\") (60 0) (191) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (21))")
          (abl-jmps-in "((0 \"xfn_as\") (8 \".Le\") (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
-         (abl-jmps-want "((0 \"xfn_as\") (8 \".Le\") (51) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
+         (abl-jmps-want "((0 \"xfn_as\") (7 \".Le\") (191) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
          (uap (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" abl-pause ")")) ""))
          (uac (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" abl-callr ")")) ""))
          (uaj (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" abl-jmpr-in ")")) ""))
@@ -4823,6 +4823,230 @@
                              " w32=" (str w32-ok) " a64=" (str a64-ok))) 1))))
 
 
+;; AWFY R23 soundness tests:
+;;   (1) R23-1 `xa-be-x64-pp-align-back-loops`: `align32` `(191)` on tight call-free `op 6` (`jcc-s`) loops +
+;;       `(7) (51) (0 L)` -> `(7) (191) (0 L)` upgrade, vs `(51)` on call-containing loops and unchanged fallthrough `(51)`;
+;;   (2) R23-2 `xa-be-x64-pp-hoist-bt-mask`: call-free caller-saved `rcx` hoisting (both free `fr` + `dm120` cascade and
+;;       entry `(1 0 7)` + `cm` `rcx` constant remat), plus 4 adversarial negatives (returning call, external `op 7`,
+;;       local catch write `(71 208 11)`, multi-value return) + `cp-rw-win` across `op 43`/`op 136` (pos + `base==b` neg);
+;;   (3) R23-3 `xa-be-x64-lv-call-use-mask`: 0-arg traps `rt_err_i32_rng`, `rt_err_u8_rng`, `rt_div_zero` return `13360`;
+;;   (4) Multi-target E2E (`x86-64 -O1 == -O2 --verify-ir == -O2 -g == Wasm32 == AArch64 == golden`) with `xa-try` traps.
+(def- run-awfy-r23-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* (;; --- R23-1: align-back-loops (tight op 6, (51)->(191) upgrade, call-loop stays (51), fallthrough (51) unchanged) ---
+         (a1-in   "((0 \"xfn_r23a1\") (7 \".Le\") (0 \".Lb\") (11 1 1) (10 1 10) (6 \"l\" \".Lb\") (0 \".Le\") (21))")
+         (a1-want "((0 \"xfn_r23a1\") (7 \".Le\") (191) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
+         (a2-in   "((0 \"xfn_r23a2\") (7 \".Le\") (51) (0 \".Lb\") (11 1 1) (10 1 10) (6 \"l\" \".Lb\") (0 \".Le\") (21))")
+         (a2-want "((0 \"xfn_r23a2\") (7 \".Le\") (191) (0 \".Lb\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
+         (a3-in   "((0 \"xfn_r23a3\") (7 \".Le\") (0 \".Lb\") (9 \"xfn_h\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
+         (a3-want "((0 \"xfn_r23a3\") (7 \".Le\") (51) (0 \".Lb\") (9 \"xfn_h\") (11 1 1) (10 1 10) (5 \"l\" \".Lb\") (0 \".Le\") (21))")
+         (a4-in   "((0 \"xfn_r23a4\") (11 1 1) (51) (0 \".Lb\") (11 1 1) (10 1 10) (6 \"l\" \".Lb\") (21))")
+         ;; Audit R1 regression (GPT-5.6 Sol + Neon): enclosing short op 6 (`jcc-s`) and op 8 (`jmp-s`) at rel8=123
+         ;; spanning newly inserted `(191)` AND upgraded `(51)->(191)` MUST widen to op 5 / op 7 so assembly succeeds!
+         (pad28 "(11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1) (11 1 1)")
+         (a5-in (cat "((0 \"xfn_r23a5\") (18 3) (6 \"e\" \".Lfar\") (7 \".Lb\") (0 \".Lb\") " pad28 " (10 1 10) (6 \"l\" \".Lb\") (0 \".Lfar\") (19 3) (21))"))
+         (a6-in (cat "((0 \"xfn_r23a6\") (18 3) (8 \".Lfar\") (7 \".Lb\") (51) (0 \".Lb\") " pad28 " (10 1 10) (6 \"l\" \".Lb\") (0 \".Lfar\") (19 3) (21))"))
+         ;; --- R23-2: hoist-bt-mask caller-saved cm (entry (1 0 7) + cm rcx remat + dm120 cascade, plus 4 negatives) ---
+         (kv "795738025335197963")
+         (hb-fr-in (cat "((0 \"xfn_hbfr\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (1 0 7) (4 1 -1) (145 32 2 1) (0 \".L0\") (11 3 1) "
+                        "(120 7 0 6 55) (4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(120 7 0 6 59) (4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(120 7 0 6 63) (4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(120 7 0 6 67) (4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(120 7 0 6 71) (4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(1 0 3) (2 3 5 -16) (1 4 5) (19 5) (21))"))
+         (hb-cm-in (cat "((0 \"xfn_hbcm\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (1 0 7) (4 1 -1) (145 32 2 1) "
+                        "(0 \".L0\") (11 3 1) (11 2 1) (11 9 1) (11 10 1) "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(1 0 3) (2 3 5 -16) (1 4 5) (19 5) (21))"))
+         ;; Neg A: returning op 9 call blocks caller-saved rcx cm (all cs regs busy, cm[1]=-1 -> MUST NOT hoist!)
+         (hb-n1-in (cat "((0 \"xfn_hbn1\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (1 0 7) (4 1 -1) (145 32 2 1) (0 \".L0\") (11 3 1) (9 \"xfn_callee\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(1 0 3) (2 3 5 -16) (1 4 5) (19 5) (21))"))
+         ;; Neg B: external op 7 tailcall blocks caller-saved hoisting!
+         (hb-n2-in (cat "((0 \"xfn_hbn2\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (1 0 7) (4 1 -1) (145 32 2 1) (0 \".L0\") (11 3 1) "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(2 3 5 -16) (1 4 5) (19 5) (7 \"xfn_ext\"))"))
+         ;; Neg C: local catch write `(71 208 11)` blocks caller-saved hoisting (`longjmp` clobbers caller-saved regs!)
+         (hb-n3-in (cat "((0 \"xfn_hbn3\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (1 0 7) (4 1 -1) (145 32 2 1) (71 208 11) (0 \".L0\") (11 3 1) "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(1 0 3) (2 3 5 -16) (1 4 5) (19 5) (21))"))
+         ;; Neg D: multi-value return (`no-mv-ret-p = nil`) blocks rcx/rdx/r8 cm!
+         (hb-n4-in (cat "((0 \"xfn_hbn4\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (1 0 7) (4 1 -1) (145 32 2 1) (0 \".L0\") (11 3 1) "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(2 3 5 -16) (1 4 5) (19 5) (21))"))
+         ;; Audit R1 regressions (Neon HIGH #1/#2 + Opus Low #4):
+         ;;   Neg E: `i128`/`u128` return (`no-mv-ret-p = t`) MUST NOT clobber `%rdx` in `hoist-bt-mask` `cm`!
+         (hb-n5-in (cat "((0 \"xfn_hbn5\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (1 0 7) (4 2 -1) (0 \".L0\") (11 3 1) "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(1 0 3) (2 3 5 -16) (1 4 5) (19 5) (21))"))
+         ;;   Neg F: `i128`/`u128` return (`no-mv-ret-p = t`) MUST NOT delete `(1 2 7)` in `dm120-rw` via `lv-ctx`!
+         (hb-n6-in (cat "((0 \"xfn_hbn6\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (0 \".L0\") (11 3 1) "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") (1 2 7) (10 2 -1) (1 0 3) (2 3 5 -16) (1 4 5) (19 5) (21))"))
+         ;;   Neg G: TC multi-value op `(71 224 10)` with `'sr1` MUST block caller-saved `rcx`!
+         (hb-n7-in (cat "((0 \"xfn_hbn7\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (1 0 7) (4 1 -1) (0 \".L0\") (11 3 1) (4 10 2) (71 224 10) "
+                        "(4 9 " kv ") (263 9 7) (5 \"ae\" \".L0\") "
+                        "(4 9 " kv ") (263 9 7) (5 \"ae\" \".L0\") "
+                        "(4 9 " kv ") (263 9 7) (5 \"ae\" \".L0\") "
+                        "(4 9 " kv ") (263 9 7) (5 \"ae\" \".L0\") "
+                        "(4 9 " kv ") (263 9 7) (5 \"ae\" \".L0\") "
+                        "(1 0 3) (2 3 5 -16) (1 4 5) (19 5) (21))"))
+         ;;   Neg H: `(71 208 3)` reading callee-saved `%rbx` MUST record bit 3 in `um`/`bcm` so `%rbx` is NOT clobbered!
+         (hb-n8-in (cat "((0 \"xfn_hbn8\") (18 5) (1 5 4) (20 0) (12 4 16) (3 5 -16 3) (4 3 -1) (0 \".L0\") (71 208 3) "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(4 8 " kv ") (263 8 7) (5 \"ae\" \".L0\") "
+                        "(1 0 7) (2 3 5 -16) (1 4 5) (19 5) (21))"))
+         ;; cp-rw-win across op 43 & op 136 (pos + base==b neg)
+         (cp43-p-in   "((0 \"xfn_cp43p\") (1 10 8) (43 0 6 8 51) (136 7 11 10) (10 10 -1) (140 \"ne\" 8) (141 8) (4 0 1) (21))")
+         (cp43-p-want "((0 \"xfn_cp43p\") (43 0 6 8 51) (136 7 11 8) (10 8 -1) (140 \"ne\" 8) (141 8) (4 0 1) (21))")
+         (cp43-n-in   "((0 \"xfn_cp43n\") (1 10 8) (43 10 6 8 51) (10 10 -1) (140 \"ne\" 8) (141 8) (4 0 1) (21))")
+         (ua1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" a1-in ")")) ""))
+         (ua2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" a2-in ")")) ""))
+         (ua3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" a3-in ")")) ""))
+         (ua4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" a4-in ")")) ""))
+         (ua5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" a5-in ")")) ""))
+         (ua6 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-align-back-loops" "--args" (cat "(" a6-in ")")) ""))
+         ;; Verify widened `ua5` and `ua6` actually assemble cleanly through `xa-stream-add-fn-ir`!
+         (uasm5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-stream-add-fn-ir" "--args" (cat "(" (s/trim (at ua5 1)) " 0 (0 nil nil))")) ""))
+         (uasm6 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-stream-add-fn-ir" "--args" (cat "(" (s/trim (at ua6 1)) " 0 (0 nil nil))")) ""))
+         (uhf (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-fr-in " sr1)")) ""))
+         (uhc (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-cm-in " sr1)")) ""))
+         (uhn1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-n1-in " sr1)")) ""))
+         (uhn2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-n2-in " sr1)")) ""))
+         (uhn3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-n3-in " sr1)")) ""))
+         (uhn4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-n4-in " nil)")) ""))
+         (uhn5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-n5-in " t)")) ""))
+         (uhn6 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-n6-in " t)")) ""))
+         (uhn7 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-n7-in " sr1)")) ""))
+         (uhn8 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-hoist-bt-mask" "--args" (cat "(" hb-n8-in " sr1)")) ""))
+         (uc43p (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp43-p-in " sr1)")) ""))
+         (uc43n (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp43-n-in " sr1)")) ""))
+         ;; R23-3: 0-arg fatal traps (`rt_err_i32_rng`/`rt_err_u8_rng` keep tighter 12336; `rt_div_zero` gets 13360)
+         (um1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"rt_err_i32_rng\" nil)") ""))
+         (um2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"rt_err_u8_rng\" nil)") ""))
+         (um3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"rt_div_zero\" nil)") ""))
+         ;; Multi-target E2E (`x64 -O1 == -O2 --verify-ir == -O2 -g == Wasm32 == AArch64 == golden`) + `xa-try` traps
+         (f-aln (cat work "/r23_e2e.aln")) (f-try (cat work "/r23_try.aln"))
+         (f-o1  (cat work "/r23_o1")) (f-o2 (cat work "/r23_o2")) (f-o2g (cat work "/r23_o2g"))
+         (f-to1 (cat work "/r23_to1")) (f-to2 (cat work "/r23_to2"))
+         (f-w32 (cat work "/r23.wasm")) (f-wjs (cat work "/r23_wasi.mjs")) (f-a64 (cat work "/r23_a64"))
+         (golden-r23 "10,14")
+         (golden-try "TRAP,TRAP")
+         (src (cat
+           "(def- mklist ((n i64) acc) (if (fx<= n 0) acc (mklist (fx- n 1) (cons n acc))))\n"
+           "(def- shorter (x y) (cond ((null y) 0) ((null x) 1) (t (shorter (cdr x) (cdr y)))))\n"
+           "(def- disp-loop ((v !i32-vec) (i i64) (acc i64)) -> i64\n"
+           "  (if (fx>= i 16) acc\n"
+           "    (let* ((k (fxand i 7)) (s (i32-vec-ref v k))\n"
+           "           (add (cond ((or (fx= s 0) (fx= s 1) (fx= s 3)) (if (fx= s 0) 1 (if (fx= s 1) 2 4))) (t 0))))\n"
+           "      (disp-loop v (fx+ i 1) (fx+ acc add)))))\n"
+           "(def xa-cli-main () -> i64 (!io)\n"
+           "  (let* ((a (mklist 4 nil)) (b (mklist 6 nil))\n"
+           "         (p (fx+ (fx* (shorter a b) 10) (shorter b a)))\n"
+           "         ((v !i32-vec) (i32-vec-make 8 0))\n"
+           "         ((v1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set v 1 1) 2 2) 3 3) 4 4) 5 5) 6 6) 7 7))\n"
+           "         (q (disp-loop v1 0 0)))\n"
+           "    (print (cat (str p) \",\" (str q))) 0))\n"))
+         (src-try (cat
+           "(def- bad-inc ((v i32-vec)) -> i64 (let ((v1 (i32-vec-set v 0 (fx+ (i32-vec-ref v 0) 1)))) (i32-vec-ref v1 0)))\n"
+           "(def- bad-div ((x i64)) -> i64 (fx/ 7 x))\n"
+           "(def xa-cli-main () -> i64 (!io !try)\n"
+           "  (let* ((v (i32-vec-make 2 2147483647))\n"
+           "         (t1 (xa-try (lambda () (bad-inc v))))\n"
+           "         (t2 (xa-try (lambda () (bad-div 0)))))\n"
+           "    (print (cat (if (vec-ref t1 0) \"TRAP\" \"OK\") \",\" (if (vec-ref t2 0) \"TRAP\" \"OK\"))) 0))\n"))
+         (_ (write-file f-aln src)) (_ (write-file f-try src-try))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (rg (sh/exec-cmd (list "build/alien" "-O2" "-g" "--verify-ir" "--file" f-aln "--out-elf" f-o2g) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") (list 1 "" "")))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") (list 1 "" "")))
+         (xg (if (fx= (at rg 0) 0) (sh/exec-cmd (list f-o2g) "") (list 1 "" "")))
+         (rt1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-try "--out-elf" f-to1) ""))
+         (rt2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-try "--out-elf" f-to2) ""))
+         (xt1 (if (fx= (at rt1 0) 0) (sh/exec-cmd (list f-to1) "") (list 1 "" "")))
+         (xt2 (if (fx= (at rt2 0) 0) (sh/exec-cmd (list f-to2) "") (list 1 "" "")))
+         (rw32 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-aln "--out-obj" f-w32) ""))
+         (node-p (sh/which "node"))
+         (w32-ran (and (fx= (at rw32 0) 0) (not (null node-p))))
+         (_ (if (null node-p) (print "[SKIP] AWFY R23 Wasm32 execution: node not found") nil))
+         (_ (write-file f-wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                   "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                   "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                   "process.exit(w.start(instance));\n")))
+         (xw32 (if w32-ran (sh/exec-cmd (list node-p f-wjs f-w32) "") (list 0 "" "")))
+         (w32-ok (and (fx= (at rw32 0) 0) (or (not w32-ran) (and (fx= (at xw32 0) 0) (equal (s/trim (at xw32 1)) golden-r23)))))
+         (ra64 (sh/exec-cmd (list "build/alien" "--target" "aarch64-linux" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-a64) ""))
+         (qemu-p (sh/which "qemu-aarch64"))
+         (a64-ran (and (fx= (at ra64 0) 0) (not (null qemu-p))))
+         (_ (if (null qemu-p) (print "[SKIP] AWFY R23 AArch64 execution: qemu-aarch64 not found") nil))
+         (xa64 (if a64-ran (sh/exec-cmd (list qemu-p f-a64) "") (list 0 "" "")))
+         (a64-ok (and (fx= (at ra64 0) 0) (or (not a64-ran) (and (fx= (at xa64 0) 0) (equal (s/trim (at xa64 1)) golden-r23)))))
+         (shf (s/trim (at uhf 1))) (shc (s/trim (at uhc 1)))
+         (sh5 (s/trim (at uhn5 1))) (sh6 (s/trim (at uhn6 1))) (sh7 (s/trim (at uhn7 1))) (sh8 (s/trim (at uhn8 1)))
+         (ok (and (fx= (at ua1 0) 0) (equal (s/trim (at ua1 1)) a1-want)
+                  (fx= (at ua2 0) 0) (equal (s/trim (at ua2 1)) a2-want)
+                  (fx= (at ua3 0) 0) (equal (s/trim (at ua3 1)) a3-want)
+                  (fx= (at ua4 0) 0) (equal (s/trim (at ua4 1)) a4-in)
+                  (fx= (at ua5 0) 0) (s/contains (at ua5 1) "(191)") (not (s/contains (at ua5 1) "(6 "))
+                  (fx= (at ua6 0) 0) (s/contains (at ua6 1) "(191)") (not (s/contains (at ua6 1) "(8 ")) (not (s/contains (at ua6 1) "(6 "))
+                  (fx= (at uasm5 0) 0) (fx= (at uasm6 0) 0)
+                  (fx= (at uhf 0) 0) (s/contains shf (cat "(4 1 " kv ")")) (s/contains shf "(263 1 7)")
+                  (s/contains shf "(42 7 0 6 55)") (not (s/contains shf "(120 "))
+                  (fx= (at uhc 0) 0) (s/contains shc (cat "(4 1 " kv ")")) (s/contains shc "(4 2 -1)")
+                  (s/contains shc "(263 1 7)") (not (s/contains shc "(4 8 "))
+                  (fx= (at uhn1 0) 0) (not (s/contains (at uhn1 1) "(263 1 "))
+                  (fx= (at uhn2 0) 0) (not (s/contains (at uhn2 1) "(263 1 "))
+                  (fx= (at uhn3 0) 0) (not (s/contains (at uhn3 1) "(263 1 "))
+                  (fx= (at uhn4 0) 0) (not (s/contains (at uhn4 1) "(263 1 ")) (not (s/contains (at uhn4 1) "(263 2 "))
+                  (fx= (at uhn5 0) 0) (s/contains sh5 "(4 2 -1)") (not (s/contains sh5 (cat "(4 2 " kv ")")))
+                  (fx= (at uhn6 0) 0) (s/contains sh6 "(1 2 7)")
+                  (fx= (at uhn7 0) 0) (s/contains sh7 "(4 1 -1)") (not (s/contains sh7 (cat "(4 1 " kv ")")))
+                  (fx= (at uhn8 0) 0) (s/contains sh8 "(4 3 -1)") (not (s/contains sh8 (cat "(4 3 " kv ")")))
+                  (fx= (at uc43p 0) 0) (equal (s/trim (at uc43p 1)) cp43-p-want)
+                  (fx= (at uc43n 0) 0) (equal (s/trim (at uc43n 1)) cp43-n-in)
+                  (fx= (at um1 0) 0) (equal (s/trim (at um1 1)) "12336")
+                  (fx= (at um2 0) 0) (equal (s/trim (at um2 1)) "12336")
+                  (fx= (at um3 0) 0) (equal (s/trim (at um3 1)) "13360")
+                  (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at rg 0) 0)
+                  (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
+                  (equal (s/trim (at x1 1)) golden-r23) (equal (s/trim (at x2 1)) golden-r23) (equal (s/trim (at xg 1)) golden-r23)
+                  (fx= (at rt1 0) 0) (fx= (at rt2 0) 0) (fx= (at xt1 0) 0) (fx= (at xt2 0) 0)
+                  (equal (s/trim (at xt1 1)) golden-try) (equal (s/trim (at xt2 1)) golden-try)
+                  w32-ok a64-ok))
+         (tgt-tag (cat "+x64+dbg" (if w32-ran "+w32-exec" "+w32-build-only") (if a64-ran "+a64-exec" "+a64-build-only"))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R23 soundness: align32-tight(op6/8-widen+asm+51-upg+2x-neg)+hbm-callfree-cs(fr-dm120+cm-remat+8x-neg)+cp43/136+lv-trap0+golden-e2e" tgt-tag)) 0)
+      (progn (print-err (cat "[FAIL] AWFY R23 soundness: a1=" (at ua1 1) " a2=" (at ua2 1) " asm5=" (str (at uasm5 0)) " asm6=" (str (at uasm6 0)) " hf=" shf " hc=" shc
+                             " n5=" sh5 " n6=" sh6 " n7=" sh7 " n8=" sh8
+                             " c43p=" (at uc43p 1) " um=" (at um1 1) "/" (at um2 1) "/" (at um3 1)
+                             " x1=" (at x1 1) " x2=" (at x2 1) " xt2=" (at xt2 1))) 1))))
+
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -4875,7 +5099,8 @@
          (raw31 (run-awfy-r20-redteam-tests))
          (raw32 (run-r17-phase2-soundness-tests work))
          (raw33 (run-awfy-r22-soundness-tests work))
+         (raw34 (run-awfy-r23-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 raw33))))))))))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 raw34)))))))))))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

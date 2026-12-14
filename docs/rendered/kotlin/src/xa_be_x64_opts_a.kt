@@ -48,6 +48,7 @@ fun xaBeX64LvCallUseMask(tgt: Any?, callArityM: Any?): Any? {
             when {
                 (tgt == "rt_prim_oob" ||
                     tgt == "rt_prim_oob_val" ||
+                    tgt == "rt_div_zero" ||
                     tgt == "rt_gc_oom" ||
                     tgt == "rt_sandbox_fuel_err" ||
                     tgt == "rt_sb_stack_err" ||
