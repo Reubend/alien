@@ -616,6 +616,72 @@
                 (r/err-p (sk/bloom-count-range bad5 0 600)) (r/err-p (sk/bloom-merge bad5 b5)))
       "hostile constructors, CMS w=511/512 and INT32_MAX transitions, and Bloom high-bit/corrupt-tail parity")))
 
+;; Regression checks for Bloom k=7 >=65536 i64-vec path, HLL 16x biased-CLZ round-trip, and CMS 32x boundaries.
+(def- bloom-i64-and-unroll-checks () -> bool
+  (let* ((seed 18446744073709551615)
+         (b0 (ok (sk/bloom-new 30003 0.01 seed)))
+         (w (at b0 1))
+         (k-big (seq-i64-vec (i64-vec-make 65539 0) -100 0 65539))
+         (k-ext (put (put (put k-big 0 -9223372036854775808) 65537 9223372036854775807) 65538 -1))
+         (k-p1 (seq-i64-vec (i64-vec-make 32768 0) -100 0 32768))
+         (k-p2 (seq-i64-vec (i64-vec-make 32771 0) 32668 0 32771))
+         (b-fast (ok (sk/bloom-add-batch b0 k-big)))
+         (b-ref (ok (sk/bloom-merge (ok (sk/bloom-add-batch b0 k-p1)) (ok (sk/bloom-add-batch b0 k-p2)))))
+         (b-inc (ok (sk/bloom-add-batch (ok (sk/bloom-add b0 -77777)) k-ext)))
+         (bad-last (put b0 (fx+ 4 w) 4294967296))
+         (bad-neg (put b0 6 -1))
+         (d14 (ok (sk/hll-add-range (empty-dense-hll 14 77) -10 17)))
+         (d14-16 (ok (sk/hll-add-range d14 100 16)))
+         (d14-33 (ok (sk/hll-add-range d14 100 33)))
+         (d14-ref (hll-ref-range d14 100 133))
+         (d14-s64 (ok (sk/hll-add-range (ok (sk/hll-new 14 seed)) -6500 13000)))
+         (d14-s64-17 (ok (sk/hll-add-range d14-s64 7000 17)))
+         (c3 (ok (sk/cms-new 0.01 0.05 seed)))
+         (c3-64 (ok (sk/cms-add-range c3 -20 64)))
+         (c3-65 (ok (sk/cms-add-range c3 -20 65))))
+    (check (and (fx> w 8192) (fx= (fxand w 1) 1)
+                (equal (ok (sk/bloom-serialize b-fast)) (ok (sk/bloom-serialize b-ref)))
+                (ok (sk/bloom-contains? b-inc -77777))
+                (ok (sk/bloom-contains? b-inc -9223372036854775808))
+                (ok (sk/bloom-contains? b-inc 9223372036854775807))
+                (ok (sk/bloom-contains? b-inc -1))
+                (fx= (ok (sk/bloom-count-range b-fast -100 65539)) 65539)
+                (r/err-p (sk/bloom-add-batch bad-last k-big))
+                (r/err-p (sk/bloom-add-batch bad-neg k-big))
+                (equal (ok (sk/hll-serialize d14-16)) (ok (sk/hll-serialize (hll-ref-range d14 100 116))))
+                (equal (ok (sk/hll-serialize d14-33)) (ok (sk/hll-serialize d14-ref)))
+                (equal (ok (sk/hll-serialize d14-s64-17)) (ok (sk/hll-serialize (hll-ref-range d14-s64 7000 7017))))
+                (fx= (ok (sk/cms-sum-range c3-64 -25 64)) (cms-ref-sum c3-64 -25 39 0))
+                (fx= (ok (sk/cms-sum-range c3-65 -25 65)) (cms-ref-sum c3-65 -25 40 0)))
+      "Bloom >=65536 i64-vec path, HLL 16x biased-CLZ round-trip, and CMS 32x boundaries")))
+
+;; Construct an empty dense HLL++ state at precision p with both 32-bit seed limbs via hll-deserialize.
+(def- empty-dense-hll2 ((p i64) (sl i64) (sh i64)) -> i64-vec
+  (let ((m (fxshl 1 p)))
+    (ok (sk/hll-deserialize
+          (cat "HLL1" (bytes-byte p) (bytes-byte 1) (bytes-u32 sl) (bytes-u32 sh) (bytes-u32 m)
+               (zero-bytes m (strbuf-new m)))))))
+
+;; HLL u8 kernels above their dispatch thresholds (p=14 16x range and 4x batch, general p, pigeon) must equal the
+;; boxed-key slow path, including crafted keys and seeds whose post-index suffix is 0 (rank 65-p), 1 or the top bit.
+(def- hll-kernel-exact-checks () -> bool
+  (let* ((d14 (empty-dense-hll 14 77)) (d12 (empty-dense-hll 12 77))
+         (k14 (put (put (put (seq-i64-vec (i64-vec-make 4103 0) -2000 0 4103) 0 -1259133690865857666)
+                        4101 -4201846330289736316) 4102 -2275270873238072552))
+         (k12 (put (put (put (seq-i64-vec (i64-vec-make 1031 0) -2000 0 1031) 0 8083116407515233104)
+                        1029 7988552143962677383) 1030 7724707212575318638))
+         (f14 (ok (sk/hll-add-batch d14 k14))) (f12 (ok (sk/hll-add-batch d12 k12)))
+         (dr (empty-dense-hll2 14 1913835359 1012526541)) (zr (ok (sk/hll-new 14 1373431900900109128)))
+         (fr (ok (sk/hll-add-range dr 700 4113))) (fz (ok (sk/hll-add-range zr 700 12305))))
+    (check (and (equal f14 (ok (sk/hll-add-batch d14 (i64-to-box-vec k14 (vec-make 4103 0) 0 4103))))
+                (equal f12 (ok (sk/hll-add-batch d12 (i64-to-box-vec k12 (vec-make 1031 0) 0 1031))))
+                (fx= (at f14 12350) 51) (fx= (at f12 3006) 53)
+                (equal fr (ok (sk/hll-add-batch dr (range-box-vec 700 0 4113 (vec-make 4113 0)))))
+                (equal fz (ok (sk/hll-add-batch zr (range-box-vec 700 0 12305 (vec-make 12305 0)))))
+                (fx= (at fr 326) 51) (fx= (at fz 105) 51) (fx= (at fz 2) -1)
+                (equal (ok (sk/hll-add-range d12 -3 1041)) (ok (sk/hll-add-batch d12 (range-box-vec -3 0 1041 (vec-make 1041 0))))))
+      "HLL u8 kernels match the boxed slow path, including rank 65-p suffixes")))
+
 ;; Exactly one marker is returned only after every zero-capability assertion succeeds.
 (def main () -> str
   (if (and (hash-checks) (hll-checks) (cms-checks) (bloom-checks) (batch-checks) (td-checks) (rv-checks)
@@ -624,5 +690,6 @@
            (td-streaming-accuracy-checks) (td-singleton-cdf-checks) (packed-boundaries)
            (hll-high-precision-checks) (batch-query-checks) (cms-sum-range-overflow-checks)
            (hll-fast-path-checks) (cms-fast-path-checks) (bloom-fast-path-checks) (hll-dup-batch-size-checks)
-           (adversarial-fast-checks))
+           (adversarial-fast-checks) (bloom-i64-and-unroll-checks)
+           (hll-kernel-exact-checks))
     "ALL_TESTS_PASSED" "sketch suite failed"))

@@ -1111,6 +1111,9 @@
           ((and (i64-vecp raw-keys) (fx<= (i64-vec-len raw-keys) 16777216))
            (let ((kn (i64-vec-len raw-keys)))
              (cond
+               ((and (fx= k 7) (fx>= kn 65536) (fx> w 8192))
+                (let ((out (sf/bloom-add7-i64-fast raw raw-keys kn w sl sh)))
+                  (if (fx= (at out 0) 0) (res/Err "bloom: invalid state or key vector") (res/Ok out))))
                ((fx>= kn 512)
                 (let* ((wb (fxshl w 2))
                        ((u !u8-vec) (sf/bloom-to-u8 (u8-vec-make (fx+ wb 1) 0) raw w)))
