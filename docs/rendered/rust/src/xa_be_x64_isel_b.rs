@@ -1396,55 +1396,48 @@ pub fn xa_be_x64_vec_info(vty: Val) -> Val {
 }
 
 /// Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
-/// displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+/// displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
 pub fn xa_be_x64_emit_v_load(d0_xloc: Val, d0_ty: Val, rem: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
     let vi = xa_be_x64_vec_info(d0_ty);
     let tb = nth(3, vi);
     let dx = xa_be_x64_op_xmm_id(d0_xloc);
     let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
-    let areg = xa_be_x64_pick_gpr_temp(None);
     let tmp0 = xa_be_x64_fr_tmp0(fr);
-    let tmp1 = xa_be_x64_fr_tmp1(fr);
     let d = xa_be_x64_v_ext_disp(tail(tail(rem)));
-    let s0 = (if (dx < 0) { xa_be_x64_emit(vec![98, 5, tmp0, tx], st) } else { st });
+    let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, st) } else { st });
     let s1 = {
         let __th_1 = s0;
-        let __th_2 = xa_be_x64_emit(vec![3, 5, tmp1, areg], __th_1);
-        let __th_3 = xa_be_x64_emit_addr_add(areg, nth(0, rem), nth(1, rem), loc_map, vmap, fr, data_map, __th_2);
-        let __th_4 = xa_be_x64_emit(
-            (if (tb <= 4) { vec![114, tx, areg, d] } else { (if (tb <= 8) { vec![95, tx, areg, d] } else { vec![97, tx, areg, d] }) }),
-            __th_3
+        let __th_2 = xa_be_x64_emit_addr_add(11, nth(0, rem), nth(1, rem), loc_map, vmap, fr, data_map, __th_1);
+        let __th_3 = xa_be_x64_emit(
+            (if (tb <= 4) { vec![114, tx, 11, d] } else { (if (tb <= 8) { vec![95, tx, 11, d] } else { vec![97, tx, 11, d] }) }),
+            __th_2
         );
-        let __th_5 = xa_be_x64_emit(vec![2, areg, 5, tmp1], __th_4);
-        xa_be_x64_store_xmm(d0_xloc, tx, fr, __th_5)
+        xa_be_x64_store_xmm(d0_xloc, tx, fr, __th_3)
     };
     if (dx < 0) {
-        xa_be_x64_emit(vec![97, tx, 5, tmp0], s1)
+        xa_be_x64_emit_xmm_tmp_rest_op(fr, 97, tx, tmp0, s1)
     } else {
         s1
     }
 }
 
 /// Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+/// Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
 pub fn xa_be_x64_emit_v_store(vty: Val, rem: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
     let vi = xa_be_x64_vec_info(vty);
     let tb = nth(3, vi);
     let tx = xa_be_x64_pick_xmm_temp(fr, None);
-    let areg = xa_be_x64_pick_gpr_temp(None);
     let tmp0 = xa_be_x64_fr_tmp0(fr);
-    let tmp1 = xa_be_x64_fr_tmp1(fr);
     let d = xa_be_x64_v_ext_disp(tail(tail(tail(rem))));
     let __th_1 = st;
-    let __th_2 = xa_be_x64_emit(vec![98, 5, tmp0, tx], __th_1);
-    let __th_3 = xa_be_x64_emit(vec![3, 5, tmp1, areg], __th_2);
-    let __th_4 = xa_be_x64_emit_addr_add(areg, nth(0, rem), nth(1, rem), loc_map, vmap, fr, data_map, __th_3);
-    let __th_5 = xa_be_x64_load_op_xmm(nth(2, rem), tx, loc_map, vmap, fr, data_map, __th_4);
-    let __th_6 = xa_be_x64_emit(
-        (if (tb <= 4) { vec![115, areg, d, tx] } else { (if (tb <= 8) { vec![96, areg, d, tx] } else { vec![98, areg, d, tx] }) }),
-        __th_5
+    let __th_2 = xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, __th_1);
+    let __th_3 = xa_be_x64_load_op_xmm(nth(2, rem), tx, loc_map, vmap, fr, data_map, __th_2);
+    let __th_4 = xa_be_x64_emit_addr_add(11, nth(0, rem), nth(1, rem), loc_map, vmap, fr, data_map, __th_3);
+    let __th_5 = xa_be_x64_emit(
+        (if (tb <= 4) { vec![115, 11, d, tx] } else { (if (tb <= 8) { vec![96, 11, d, tx] } else { vec![98, 11, d, tx] }) }),
+        __th_4
     );
-    let __th_7 = xa_be_x64_emit(vec![2, areg, 5, tmp1], __th_6);
-    xa_be_x64_emit(vec![97, tx, 5, tmp0], __th_7)
+    xa_be_x64_emit_xmm_tmp_rest_op(fr, 97, tx, tmp0, __th_5)
 }
 
 /// Precompute the 64-bit replicated lane pattern for a compile-time integer v.broadcast constant (i8/i16/i32/i64).

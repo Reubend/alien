@@ -3015,6 +3015,14 @@ func xaBeA64ColdStubCselSelftest() any {
 		[]any{[]any{alSym("movn"), 5, 42, 0}, []any{alSym("csel"), 4, 4, 5, "gt"}, []any{alSym("ret")}},
 		[]any{48, 16, 0},
 	)
+	mDup := xaBeA64EvMono(
+		[]any{o41, []any{8, 0, nil, 1}, o41, []any{4, 0, nil}, o42},
+		posCs,
+		alSym("pro"),
+		nil,
+		map[any]any{},
+		nil,
+	)
 	return (alEqual(alAt(fin, 10), o80) &&
 		alEqual(alAt(fin, 13), o80) &&
 		alEqual(alAt(fin, 14), []any{4, 1, true}) &&
@@ -3030,7 +3038,12 @@ func xaBeA64ColdStubCselSelftest() any {
 		alEqual(alHead(nth(3, fImm4)), []any{alSym("csneg"), 4, 4, 4, "eq"}) &&
 		pairp(fInv3) &&
 		alEqual(nth(1, fInv3), []any{alSym("movz"), 4, 42, 0}) &&
-		alEqual(nth(2, fInv3), []any{alSym("csinv"), 4, 4, 4, "gt"}))
+		alEqual(nth(2, fInv3), []any{alSym("csinv"), 4, 4, 4, "gt"}) &&
+		alEqual(nth(0, mDup), o41) &&
+		alEqual(nth(1, mDup), []any{8, 0, nil, 1}) &&
+		alEqual(nth(2, mDup), []any{-1, -1, nil, 0}) &&
+		alEqual(nth(3, mDup), []any{-1, -1, nil, 0}) &&
+		alEqual(nth(4, mDup), o42))
 }
 
 // Seed parcopy simulator state `(cons regs mem)`: register location `"xN"`/`"dN"` or `(raw-slot k)` (via frame `fr`)

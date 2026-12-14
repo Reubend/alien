@@ -1423,61 +1423,50 @@ def xa_be_x64_vec_info(vty):
         return ["f64", 2, 8, 16]
 
 # Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
-# displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+# displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
 def xa_be_x64_emit_v_load(d0_xloc, d0_ty, rem, loc_map, vmap, fr, data_map, st):
     vi = xa_be_x64_vec_info(d0_ty)
     tb = nth(3, vi)
     dx = xa_be_x64_op_xmm_id(d0_xloc)
     tx = (dx if (dx >= 0) else xa_be_x64_pick_xmm_temp(fr, None))
-    areg = xa_be_x64_pick_gpr_temp(None)
     tmp0 = xa_be_x64_fr_tmp0(fr)
-    tmp1 = xa_be_x64_fr_tmp1(fr)
     d = xa_be_x64_v_ext_disp(tail(tail(rem)))
-    s0 = (xa_be_x64_emit([98, 5, tmp0, tx], st) if (dx < 0) else st)
+    s0 = (xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, st) if (dx < 0) else st)
     s1 = (
         lambda __th_1:
             (
                 lambda __th_2:
                     (
                         lambda __th_3:
-                            (
-                                lambda __th_4:
-                                    (
-                                        lambda __th_5:
-                                            xa_be_x64_store_xmm(d0_xloc, tx, fr, __th_5)
-                                    )(xa_be_x64_emit([2, areg, 5, tmp1], __th_4))
-                            )(xa_be_x64_emit(
-                                    ([114, tx, areg, d] if (tb <= 4) else ([95, tx, areg, d] if (tb <= 8) else [97, tx, areg, d])),
-                                    __th_3
-                                ))
-                    )(xa_be_x64_emit_addr_add(areg, nth(0, rem), nth(1, rem), loc_map, vmap, fr, data_map, __th_2))
-            )(xa_be_x64_emit([3, 5, tmp1, areg], __th_1))
+                            xa_be_x64_store_xmm(d0_xloc, tx, fr, __th_3)
+                    )(xa_be_x64_emit(
+                            ([114, tx, 11, d] if (tb <= 4) else ([95, tx, 11, d] if (tb <= 8) else [97, tx, 11, d])),
+                            __th_2
+                        ))
+            )(xa_be_x64_emit_addr_add(11, nth(0, rem), nth(1, rem), loc_map, vmap, fr, data_map, __th_1))
     )(s0)
     if (dx < 0):
-        return xa_be_x64_emit([97, tx, 5, tmp0], s1)
+        return xa_be_x64_emit_xmm_tmp_rest_op(fr, 97, tx, tmp0, s1)
     else:
         return s1
 
 # Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+# Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
 def xa_be_x64_emit_v_store(vty, rem, loc_map, vmap, fr, data_map, st):
     vi = xa_be_x64_vec_info(vty)
     tb = nth(3, vi)
     tx = xa_be_x64_pick_xmm_temp(fr, None)
-    areg = xa_be_x64_pick_gpr_temp(None)
     tmp0 = xa_be_x64_fr_tmp0(fr)
-    tmp1 = xa_be_x64_fr_tmp1(fr)
     d = xa_be_x64_v_ext_disp(tail(tail(tail(rem))))
     __th_1 = st
-    __th_2 = xa_be_x64_emit([98, 5, tmp0, tx], __th_1)
-    __th_3 = xa_be_x64_emit([3, 5, tmp1, areg], __th_2)
-    __th_4 = xa_be_x64_emit_addr_add(areg, nth(0, rem), nth(1, rem), loc_map, vmap, fr, data_map, __th_3)
-    __th_5 = xa_be_x64_load_op_xmm(nth(2, rem), tx, loc_map, vmap, fr, data_map, __th_4)
-    __th_6 = xa_be_x64_emit(
-        ([115, areg, d, tx] if (tb <= 4) else ([96, areg, d, tx] if (tb <= 8) else [98, areg, d, tx])),
-        __th_5
+    __th_2 = xa_be_x64_emit_xmm_tmp_save_op(fr, 98, tmp0, tx, __th_1)
+    __th_3 = xa_be_x64_load_op_xmm(nth(2, rem), tx, loc_map, vmap, fr, data_map, __th_2)
+    __th_4 = xa_be_x64_emit_addr_add(11, nth(0, rem), nth(1, rem), loc_map, vmap, fr, data_map, __th_3)
+    __th_5 = xa_be_x64_emit(
+        ([115, 11, d, tx] if (tb <= 4) else ([96, 11, d, tx] if (tb <= 8) else [98, 11, d, tx])),
+        __th_4
     )
-    __th_7 = xa_be_x64_emit([2, areg, 5, tmp1], __th_6)
-    return xa_be_x64_emit([97, tx, 5, tmp0], __th_7)
+    return xa_be_x64_emit_xmm_tmp_rest_op(fr, 97, tx, tmp0, __th_5)
 
 # Precompute the 64-bit replicated lane pattern for a compile-time integer v.broadcast constant (i8/i16/i32/i64).
 # Returns a signed two's-complement i64 suitable for opcode 4 (mov-ri / movabs), or nil for non-integer lanes.

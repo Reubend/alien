@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 216 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 218 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2064,6 +2064,7 @@ def xa_air_opt_r16_avx2_divsqrt_fn(fn):
     at = xa_air_fn_attrs(fn)
     if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
         (not al_num_eq(nb, 3)) or
+        al_truthy(xa_air_v_has_attr_p(at, "no-loop-vec")) or
         al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
         al_truthy(xa_air_v_has_attr_p(at, "wproof-body")) or
         al_truthy(xa_air_v_has_attr_p(at, "ffi-export")) or
@@ -2226,9 +2227,11 @@ def xa_air_opt_r16_avx2_divsqrt_fn(fn):
                 return xa_air_opt_lv_avx2_eff(xa_air_opt_rebuild_fn(fn, [b_sel, b_hs2, b_e1, b_b2, b_ha4, b_ea4, b_ba4]))
 
 def xa_air_opt_r16_f64_divsqrt_slp_fn(fn):
+    at = xa_air_fn_attrs(fn)
     if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size")) or
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "wproof-body"))):
+        al_truthy(xa_air_v_has_attr_p(at, "no-loop-vec")) or
+        al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(at, "wproof-body"))):
         return fn
     else:
         blks = xa_air_fn_blocks(fn)
@@ -3097,7 +3100,9 @@ def xa_air_r17sf_blks_rpo(rpo, blks: list[Any], preds_m, vt, nn_m, def_m, idom, 
                 if (tail(ps) is None)
                 else xa_air_r17sf_merge_preds(tail(ps), out_m, out_m.get(head(ps)))
             )
-            if (pairp(ps) and (head(ps) in out_m))
+            if ((not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))) and
+                pairp(ps) and
+                (head(ps) in out_m))
             else None
         )
         r = xa_air_r17sf_fwd_iv(iv, 0, al_len(iv), b, vt, nn_m, def_m, idom, blks, nb, in_ents, {}, None, None)
@@ -4295,16 +4300,36 @@ def xa_air_r17sp_param_vars(ps, acc):
     else:
         return xa_air_r17sp_param_vars(tail(ps), cons([sym("var"), xa_air_v_param_name(head(ps))], acc))
 
-# Freshly rename block 0 params for the new entry preheader so SSA names stay unique across `_r17pre_` and `h0`.
+# Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 # local
-def xa_air_r17sp_pre_params(ps, vt, taken, pacc, aacc):
+def xa_air_r17sp_pre_facts(ps, sm, acc):
     if (ps is None):
-        return [reverse(pacc), reverse(aacc), taken]
+        return reverse(acc)
     else:
         p = head(ps)
+        np = (
+            [nth(0, p), nth(1, p), xa_air_r16a4_ren_facts(nth(2, p), sm, None)]
+            if ((xa_list_len(p) >= 3) and pairp(nth(2, p)))
+            else p
+        )
+        return xa_air_r17sp_pre_facts(tail(ps), sm, cons(np, acc))
+
+# Pass 1 of entry preheader param renaming: allocate fresh names and build old -> new `sm` map.
+# local
+def xa_air_r17sp_pre_params_go(ps, vt, taken, sm, pacc, aacc):
+    if (ps is None):
+        return [xa_air_r17sp_pre_facts(reverse(pacc), sm, None), reverse(aacc), taken]
+    else:
+        p = head(ps)
+        old = xa_air_v_param_name(p)
         nm = xa_air_opt_loop_fresh_blk("_r17ep_", "", xa_list_len(pacc), vt, taken)
         np = ([nm, nth(1, p), nth(2, p)] if (xa_list_len(p) >= 3) else [nm, nth(1, p)])
-        return xa_air_r17sp_pre_params(tail(ps), vt, map_put(taken, nm, True), cons(np, pacc), cons([sym("var"), nm], aacc))
+        return xa_air_r17sp_pre_params_go(tail(ps), vt, map_put(taken, nm, True), map_put(sm, old, [sym("var"), nm]), cons(np, pacc), cons([sym("var"), nm], aacc))
+
+# Freshly rename block 0 params and their `len-of`/`len-lin` facts for the new entry preheader `_r17pre_`.
+# local
+def xa_air_r17sp_pre_params(ps, vt, taken, pacc, aacc):
+    return xa_air_r17sp_pre_params_go(ps, vt, taken, {}, pacc, aacc)
 
 # local
 def xa_air_r17sp_find_pre_base(orig_ps, pre_ps, base: str) -> str:

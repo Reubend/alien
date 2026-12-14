@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 216 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 218 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2275,6 +2275,7 @@ function xaAirOptR16Avx2DivsqrtFn(fn) {
   const at = xaAirFnAttrs(fn);
   if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
     (!(nb === 3n)) ||
+    al_truthy(xaAirVHasAttrP(at, "no-loop-vec")) ||
     al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
     al_truthy(xaAirVHasAttrP(at, "wproof-body")) ||
     al_truthy(xaAirVHasAttrP(at, "ffi-export")) ||
@@ -2441,9 +2442,11 @@ function xaAirOptR16Avx2DivsqrtFn(fn) {
 }
 
 function xaAirOptR16F64DivsqrtSlpFn(fn) {
+  const at = xaAirFnAttrs(fn);
   if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
-    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) ||
-    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "wproof-body")))) {
+    al_truthy(xaAirVHasAttrP(at, "no-loop-vec")) ||
+    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(at, "wproof-body")))) {
     return fn;
   } else {
     const blks = xaAirFnBlocks(fn);
@@ -3425,7 +3428,9 @@ function xaAirR17sfBlksRpo(rpo, blks, predsM, vt, nnM, defM, idom, nb, outM, sub
     const iv = xaAirBlkInsts(blk);
     const ps = (predsM.get(b) ?? null);
     const inEnts = (
-      (pairp(ps) && outM.has(head(ps)))
+      ((!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))) &&
+        pairp(ps) &&
+        outM.has(head(ps)))
         ? (
           (tail(ps) === null)
             ? (outM.get(head(ps)) ?? null)
@@ -4788,17 +4793,40 @@ function xaAirR17spParamVars(ps, acc) {
   }
 }
 
-/** Freshly rename block 0 params for the new entry preheader so SSA names stay unique across `_r17pre_` and `h0`. */
+/** Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent. */
 // local
-function xaAirR17spPreParams(ps, vt, taken, pacc, aacc) {
+function xaAirR17spPreFacts(ps, sm, acc) {
   if ((ps === null)) {
-    return [reverse(pacc), reverse(aacc), taken];
+    return reverse(acc);
   } else {
     const p = head(ps);
+    const np = (
+      ((xaListLen(p) >= 3n) && pairp(nth(2n, p)))
+        ? [nth(0n, p), nth(1n, p), xaAirR16a4RenFacts(nth(2n, p), sm, null)]
+        : p
+    );
+    return xaAirR17spPreFacts(tail(ps), sm, cons(np, acc));
+  }
+}
+
+/** Pass 1 of entry preheader param renaming: allocate fresh names and build old -> new `sm` map. */
+// local
+function xaAirR17spPreParamsGo(ps, vt, taken, sm, pacc, aacc) {
+  if ((ps === null)) {
+    return [xaAirR17spPreFacts(reverse(pacc), sm, null), reverse(aacc), taken];
+  } else {
+    const p = head(ps);
+    const old = xaAirVParamName(p);
     const nm = xaAirOptLoopFreshBlk("_r17ep_", "", xaListLen(pacc), vt, taken);
     const np = ((xaListLen(p) >= 3n) ? [nm, nth(1n, p), nth(2n, p)] : [nm, nth(1n, p)]);
-    return xaAirR17spPreParams(tail(ps), vt, mapPut(taken, nm, true), cons(np, pacc), cons([sym("var"), nm], aacc));
+    return xaAirR17spPreParamsGo(tail(ps), vt, mapPut(taken, nm, true), mapPut(sm, old, [sym("var"), nm]), cons(np, pacc), cons([sym("var"), nm], aacc));
   }
+}
+
+/** Freshly rename block 0 params and their `len-of`/`len-lin` facts for the new entry preheader `_r17pre_`. */
+// local
+function xaAirR17spPreParams(ps, vt, taken, pacc, aacc) {
+  return xaAirR17spPreParamsGo(ps, vt, taken, new Map(), pacc, aacc);
 }
 
 // local

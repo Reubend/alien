@@ -1210,7 +1210,7 @@ pub fn xa_be_x64_dead_slot_stores(ir: Val, fr: Val, safe_slot_min: Val, has_fp_g
     let gc_floor = if al_truthy(&(xa_be_x64_fr_counted_p(fr))) {
         al_wrap((-8 - al_wrap((8 * xa_be_x64_fr_n_tot(fr)))))
     } else {
-        -8
+        al_wrap((-8 - al_wrap((8 * xa_list_len(xa_be_x64_fr_saved_raw_offs(fr))))))
     };
     if (al_truthy(&(has_fp_get_p)) ||
         al_truthy(&(xa_be_x64_fr_frameless_p(fr))) ||

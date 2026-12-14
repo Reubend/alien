@@ -3251,6 +3251,56 @@ def xa_be_x64_dss_nhr_selftest():
         -1000000000,
         None
     )
+    dss_ufr = [
+        sym("x64-frame"),
+        None,
+        None,
+        0,
+        0,
+        0,
+        0,
+        ["rbx", "r14", "r15"],
+        [cons("rbx", -16), cons("r14", -24), cons("r15", -32)],
+        {},
+        -48,
+        -64,
+        -80,
+        -96,
+        96,
+        104,
+        {},
+        None,
+        {},
+        None,
+        0,
+        0,
+        {},
+        0,
+        8,
+        {},
+        None,
+        0,
+        True
+    ]
+    dss_trap = xa_be_x64_dead_slot_stores(
+        [
+            [0, "f_dss_trap"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 0],
+            [12, 4, 96],
+            [3, 5, -16, 3],
+            [3, 5, -24, 14],
+            [3, 5, -32, 15],
+            [3, 5, -40, 1],
+            [70, 3, 528],
+            [9, "rt_err_type"],
+            [75]
+        ],
+        dss_ufr,
+        -1000000000,
+        None
+    )
     if (al_equal(xa_be_x64_st_dss_nhr_kept(1515870806), [True, True, None]) and
         al_equal(xa_be_x64_st_dss_nhr_kept(1515870800), [True, None, None]) and
         al_equal(xa_be_x64_st_dss_nhr_kept(1515870726), [None, True, None]) and
@@ -3262,7 +3312,11 @@ def xa_be_x64_dss_nhr_selftest():
         al_truthy(xa_be_x64_ir_has_exact_op_p(dss_catch_str, [3, 5, -56, 3])) and
         al_truthy(xa_be_x64_ir_has_exact_op_p(dss_catch_int, [3, 5, -56, 3])) and
         (not al_truthy(xa_be_x64_ir_has_exact_op_p(dss_cfg_dead, [3, 5, -56, 3]))) and
-        al_truthy(xa_be_x64_ir_has_exact_op_p(dss_cfg_dead, [3, 5, -56, 1]))):
+        al_truthy(xa_be_x64_ir_has_exact_op_p(dss_cfg_dead, [3, 5, -56, 1])) and
+        al_truthy(xa_be_x64_ir_has_exact_op_p(dss_trap, [3, 5, -16, 3])) and
+        al_truthy(xa_be_x64_ir_has_exact_op_p(dss_trap, [3, 5, -24, 14])) and
+        al_truthy(xa_be_x64_ir_has_exact_op_p(dss_trap, [3, 5, -32, 15])) and
+        (not al_truthy(xa_be_x64_ir_has_exact_op_p(dss_trap, [3, 5, -40, 1])))):
         return True
     else:
         raise RuntimeError("x64 selftest: dead-slot-store / emergency-scratch liveness regression failed")

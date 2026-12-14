@@ -3486,7 +3486,20 @@ xa_be_a64_ev_mono(Os, Pos, Cur, Hc, Closed, Acc) ->
     case (Os =:= nil orelse Os =:= []) of
         true -> lists:reverse(Acc);
         false -> case al_truthy(xa_be_a64_ev_dup_p(al_car(Os))) of
-            true -> xa_be_a64_ev_mono(al_cdr(Os), Pos, Cur, Hc, Closed, al_cons(al_car(Os), Acc));
+            true -> xa_be_a64_ev_mono(
+                al_cdr(Os),
+                Pos,
+                case (is_tuple(Cur) andalso element(1, Cur) =:= al_vec) of
+                    true -> al_vec([-1, -1, nil, 0]);
+                    false -> Cur
+                end,
+                Hc,
+                case ((is_tuple(Cur) andalso element(1, Cur) =:= al_vec) andalso al_truthy(al_at(Cur, 2))) of
+                    true -> al_put(Closed, xa_be_a64_ev_key(Cur, Pos), true);
+                    false -> Closed
+                end,
+                al_cons(al_car(Os), Acc)
+            );
             false -> O = al_car(Os),
             Ok = case (not (is_tuple(O) andalso element(1, O) =:= al_vec)) of
                 true -> (not (is_tuple(Cur) andalso element(1, Cur) =:= al_vec));
@@ -3499,7 +3512,10 @@ xa_be_a64_ev_mono(Os, Pos, Cur, Hc, Closed, Acc) ->
                         false -> case (not (is_tuple(Hc) andalso element(1, Hc) =:= al_vec)) of
                             true -> (not maps:is_key(al_at(O, 0), Closed));
                             false -> case (al_at(O, 0) =:= al_at(Hc, 0)) of
-                                true -> (al_at(O, 1) >= al_at(Hc, 1));
+                                true -> case (Cur =:= Hc) of
+                                    true -> (al_at(O, 1) >= al_at(Hc, 1));
+                                    false -> (al_at(O, 1) > al_at(Hc, 1))
+                                end;
                                 false -> (not maps:is_key(al_at(O, 0), Closed))
                             end
                         end

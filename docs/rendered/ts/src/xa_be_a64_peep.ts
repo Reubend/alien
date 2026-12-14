@@ -3738,13 +3738,21 @@ export function xaBeA64EvMono(os: unknown, pos: unknown, cur: unknown, hc: unkno
   if ((os === null)) {
     return reverse(acc);
   } else if (al_truthy(xaBeA64EvDupP(head(os)))) {
-    return xaBeA64EvMono(tail(os), pos, cur, hc, closed, cons(head(os), acc));
+    return xaBeA64EvMono(tail(os), pos, (vecp(cur) ? [-1n, -1n, null, 0n] : cur), hc, (
+      (vecp(cur) && al_truthy(al_at(cur, 2n)))
+        ? mapPut(closed, xaBeA64EvKey(cur, pos), true)
+        : closed
+    ), cons(head(os), acc));
   } else {
     const o = head(os);
     const ok = ((!vecp(o)) ? al_bool((!vecp(cur))) : (al_truthy(al_at(o, 2n)) ? (
       al_bool((al_at(o, 0n) < 0n)) ||
       (al_equal(o, cur) || al_bool((!(closed.has(xaBeA64EvKey(o, pos))))))
-    ) : ((vecp(cur) && al_truthy(al_at(cur, 2n))) ? null : ((!vecp(hc)) ? al_bool((!(closed.has(al_at(o, 0n))))) : ((al_at(o, 0n) === al_at(hc, 0n)) ? al_bool((al_at(o, 1n) >= al_at(hc, 1n))) : al_bool((!(closed.has(al_at(o, 0n))))))))));
+    ) : ((vecp(cur) && al_truthy(al_at(cur, 2n))) ? null : ((!vecp(hc)) ? al_bool((!(closed.has(al_at(o, 0n))))) : ((al_at(o, 0n) === al_at(hc, 0n)) ? (
+      al_equal(cur, hc)
+        ? al_bool((al_at(o, 1n) >= al_at(hc, 1n)))
+        : al_bool((al_at(o, 1n) > al_at(hc, 1n)))
+    ) : al_bool((!(closed.has(al_at(o, 0n))))))))));
     const o1 = (al_truthy(ok) ? o : cur);
     const c1 = (
       (al_truthy(ok) && vecp(cur) && al_truthy(al_at(cur, 2n)) && (!(al_equal(o, cur))))

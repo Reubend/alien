@@ -1031,7 +1031,7 @@ def xa_be_x64_dead_slot_stores(ir, fr, safe_slot_min, has_fp_get_p):
     gc_floor = (
         al_wrap((-8 - al_wrap((8 * xa_be_x64_fr_n_tot(fr)))))
         if al_truthy(xa_be_x64_fr_counted_p(fr))
-        else -8
+        else al_wrap((-8 - al_wrap((8 * xa_list_len(xa_be_x64_fr_saved_raw_offs(fr))))))
     )
     if (al_truthy(has_fp_get_p) or
         al_truthy(xa_be_x64_fr_frameless_p(fr)) or

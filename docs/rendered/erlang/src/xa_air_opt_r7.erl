@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 216 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 218 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_v_check_pack/9, xa_air_opt_r16_fixword_i32_p/3, xa_air_opt_r16_fixword_tag0_p/1, xa_air_opt_r16_inl_leaf_pwf_fns/2, xa_air_opt_r16_avx2_divsqrt_fn/1, xa_air_opt_r16_f64_divsqrt_slp_fn/1, xa_air_opt_r16_f64_divsqrt_slp_text/1, xa_air_opt_r17_hot_layout_fn/1, xa_air_r17sf_edge_ult_lim/9, xa_air_r17sf_dom_ub/5, xa_air_opt_r17_storex_fwd_fn/1, xa_air_opt_r17_prom_entry_loop_fn/1, xa_air_r18lp_hdr_safe_p_ex/5, xa_air_r18lp_hdr_safe_p/4, xa_air_r18lp_collect/5, xa_air_opt_r18_prop_arg_len_fns_data/5, xa_air_opt_r18_post_r10_len_data/2, xa_air_opt_r18_range_fold_fn/1, xa_air_opt_r18_alg_sel_fn/1, xa_air_opt_r18_prop_len_text/1, xa_air_opt_r17_post_mod_text/1, xa_air_opt_r17_post_mod_fn/1]).
 
@@ -2401,6 +2401,7 @@ xa_air_opt_r16_avx2_divsqrt_fn(Fn) ->
     At = xa_air_fn_attrs(Fn),
     case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
         (not (Nb =:= 3)) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "no-loop-vec")) orelse
         al_truthy(xa_air_v_has_attr_p(At, "opt-size")) orelse
         al_truthy(xa_air_v_has_attr_p(At, "wproof-body")) orelse
         al_truthy(xa_air_v_has_attr_p(At, "ffi-export")) orelse
@@ -2588,9 +2589,11 @@ xa_air_opt_r16_avx2_divsqrt_fn(Fn) ->
     end.
 
 xa_air_opt_r16_f64_divsqrt_slp_fn(Fn) ->
+    At = xa_air_fn_attrs(Fn),
     case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "opt-size")) orelse
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "wproof-body"))) of
+        al_truthy(xa_air_v_has_attr_p(At, "no-loop-vec")) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "opt-size")) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "wproof-body"))) of
         true -> Fn;
         false ->
             Blks = xa_air_fn_blocks(Fn),
@@ -3824,7 +3827,9 @@ xa_air_r17sf_blks_rpo(Rpo, Blks, PredsM, Vt, NnM, DefM, Idom, Nb, OutM, SubM, Ed
             Blk = al_at(Blks, B),
             Iv = xa_air_blk_insts(Blk),
             Ps = maps:get(B, PredsM, nil),
-            InEnts = case ((is_list(Ps) andalso Ps =/= []) andalso maps:is_key(al_car(Ps), OutM)) of
+            InEnts = case ((not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Blk), "handler"))) andalso
+                (is_list(Ps) andalso Ps =/= []) andalso
+                maps:is_key(al_car(Ps), OutM)) of
                 true ->
                     case al_null(al_cdr(Ps)) of
                         true -> maps:get(al_car(Ps), OutM, nil);
@@ -5587,26 +5592,47 @@ xa_air_r17sp_param_vars(Ps, Acc) ->
         false -> xa_air_r17sp_param_vars(al_cdr(Ps), al_cons([var, xa_air_v_param_name(al_car(Ps))], Acc))
     end.
 
-%% Freshly rename block 0 params for the new entry preheader so SSA names stay unique across `_r17pre_` and `h0`.
+%% Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 % local
-xa_air_r17sp_pre_params(Ps, Vt, Taken, Pacc, Aacc) ->
+xa_air_r17sp_pre_facts(Ps, Sm, Acc) ->
     case (Ps =:= nil orelse Ps =:= []) of
-        true -> [lists:reverse(Pacc), lists:reverse(Aacc), Taken];
+        true -> lists:reverse(Acc);
         false ->
             P = al_car(Ps),
+            Np = case ((xa_list_len(P) >= 3) andalso al_pairp(al_nth(2, P))) of
+                true -> [al_nth(0, P), al_nth(1, P), xa_air_r16a4_ren_facts(al_nth(2, P), Sm, nil)];
+                false -> P
+            end,
+            xa_air_r17sp_pre_facts(al_cdr(Ps), Sm, al_cons(Np, Acc))
+    end.
+
+%% Pass 1 of entry preheader param renaming: allocate fresh names and build old -> new `sm` map.
+% local
+xa_air_r17sp_pre_params_go(Ps, Vt, Taken, Sm, Pacc, Aacc) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> [xa_air_r17sp_pre_facts(lists:reverse(Pacc), Sm, nil), lists:reverse(Aacc), Taken];
+        false ->
+            P = al_car(Ps),
+            Old = xa_air_v_param_name(P),
             Nm = xa_air_opt_loop_fresh_blk("_r17ep_", "", xa_list_len(Pacc), Vt, Taken),
             Np = case (xa_list_len(P) >= 3) of
                 true -> [Nm, al_nth(1, P), al_nth(2, P)];
                 false -> [Nm, al_nth(1, P)]
             end,
-            xa_air_r17sp_pre_params(
+            xa_air_r17sp_pre_params_go(
                 al_cdr(Ps),
                 Vt,
                 al_put(Taken, Nm, true),
+                al_put(Sm, Old, [var, Nm]),
                 al_cons(Np, Pacc),
                 al_cons([var, Nm], Aacc)
             )
     end.
+
+%% Freshly rename block 0 params and their `len-of`/`len-lin` facts for the new entry preheader `_r17pre_`.
+% local
+xa_air_r17sp_pre_params(Ps, Vt, Taken, Pacc, Aacc) ->
+    xa_air_r17sp_pre_params_go(Ps, Vt, Taken, #{}, Pacc, Aacc).
 
 % local
 % -spec xa_air_r17sp_find_pre_base(any(), any(), string()) -> string().

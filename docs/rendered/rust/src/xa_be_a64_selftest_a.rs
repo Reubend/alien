@@ -2797,6 +2797,14 @@ pub fn xa_be_a64_cold_stub_csel_selftest() -> Val {
         vec![vec![sym("movn"), 5, 42, 0], vec![sym("csel"), 4, 4, 5, "gt"], vec![sym("ret")]],
         vec![48, 16, 0]
     );
+    let m_dup = xa_be_a64_ev_mono(
+        vec![o41, vec![8, 0, None, 1], o41, vec![4, 0, None], o42],
+        pos_cs,
+        sym("pro"),
+        None,
+        HashMap::new(),
+        None
+    );
     (
         (al_at(fin, 10) == o80) &&
         (
@@ -2827,7 +2835,19 @@ pub fn xa_be_a64_cold_stub_csel_selftest() -> Val {
                                                             pairp(f_inv3) &&
                                                             (
                                                                 (nth(1, f_inv3) == vec![sym("movz"), 4, 42, 0]) &&
-                                                                (nth(2, f_inv3) == vec![sym("csinv"), 4, 4, 4, "gt"])
+                                                                (
+                                                                    (nth(2, f_inv3) == vec![sym("csinv"), 4, 4, 4, "gt"]) &&
+                                                                    (
+                                                                        (nth(0, m_dup) == o41) &&
+                                                                        (
+                                                                            (nth(1, m_dup) == vec![8, 0, None, 1]) &&
+                                                                            (
+                                                                                (nth(2, m_dup) == vec![-1, -1, None, 0]) &&
+                                                                                ((nth(3, m_dup) == vec![-1, -1, None, 0]) && (nth(4, m_dup) == o42))
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
                                                             )
                                                         )
                                                     )

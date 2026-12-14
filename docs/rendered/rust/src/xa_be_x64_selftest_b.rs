@@ -2876,6 +2876,56 @@ pub fn xa_be_x64_dss_nhr_selftest() -> Val {
         -1000000000,
         None
     );
+    let dss_ufr = vec![
+        sym("x64-frame"),
+        None,
+        None,
+        0,
+        0,
+        0,
+        0,
+        vec!["rbx", "r14", "r15"],
+        vec![cons("rbx", -16), cons("r14", -24), cons("r15", -32)],
+        HashMap::new(),
+        -48,
+        -64,
+        -80,
+        -96,
+        96,
+        104,
+        HashMap::new(),
+        None,
+        HashMap::new(),
+        None,
+        0,
+        0,
+        HashMap::new(),
+        0,
+        8,
+        HashMap::new(),
+        None,
+        0,
+        true
+    ];
+    let dss_trap = xa_be_x64_dead_slot_stores(
+        vec![
+            vec![0, "f_dss_trap"],
+            vec![18, 5],
+            vec![1, 5, 4],
+            vec![20, 0],
+            vec![12, 4, 96],
+            vec![3, 5, -16, 3],
+            vec![3, 5, -24, 14],
+            vec![3, 5, -32, 15],
+            vec![3, 5, -40, 1],
+            vec![70, 3, 528],
+            vec![9, "rt_err_type"],
+            vec![75]
+        ],
+        dss_ufr,
+        -1000000000,
+        None
+    );
     if ((xa_be_x64_st_dss_nhr_kept(1515870806) == vec![true, true, None]) &&
         (xa_be_x64_st_dss_nhr_kept(1515870800) == vec![true, None, None]) &&
         (xa_be_x64_st_dss_nhr_kept(1515870726) == vec![None, true, None]) &&
@@ -2887,7 +2937,11 @@ pub fn xa_be_x64_dss_nhr_selftest() -> Val {
         al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_catch_str, vec![3, 5, -56, 3]))) &&
         al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_catch_int, vec![3, 5, -56, 3]))) &&
         (!(al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_cfg_dead, vec![3, 5, -56, 3]))))) &&
-        al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_cfg_dead, vec![3, 5, -56, 1])))) {
+        al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_cfg_dead, vec![3, 5, -56, 1]))) &&
+        al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_trap, vec![3, 5, -16, 3]))) &&
+        al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_trap, vec![3, 5, -24, 14]))) &&
+        al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_trap, vec![3, 5, -32, 15]))) &&
+        (!(al_truthy(&(xa_be_x64_ir_has_exact_op_p(dss_trap, vec![3, 5, -40, 1])))))) {
         true
     } else {
         panic!("{}", "x64 selftest: dead-slot-store / emergency-scratch liveness regression failed");

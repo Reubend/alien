@@ -2117,6 +2117,14 @@ fun xaBeA64ColdStubCselSelftest(): Any? {
         listOf(listOf("movn", 5L, 42L, 0L), listOf("csel", 4L, 4L, 5L, "gt"), listOf("ret")),
         listOf(48L, 16L, 0L)
     )
+    val mDup = xaBeA64EvMono(
+        listOf(o41, listOf(8L, 0L, null, 1L), o41, listOf(4L, 0L, null), o42),
+        posCs,
+        "pro",
+        null,
+        emptyMap(),
+        null
+    )
     return (fin[10] == o80 &&
         fin[13] == o80 &&
         fin[14] == listOf(4L, 1L, true) &&
@@ -2132,7 +2140,12 @@ fun xaBeA64ColdStubCselSelftest(): Any? {
         (nth(3L, fImm4)).first == listOf("csneg", 4L, 4L, 4L, "eq") &&
         pairp(fInv3) &&
         nth(1L, fInv3) == listOf("movz", 4L, 42L, 0L) &&
-        nth(2L, fInv3) == listOf("csinv", 4L, 4L, 4L, "gt"))
+        nth(2L, fInv3) == listOf("csinv", 4L, 4L, 4L, "gt") &&
+        nth(0L, mDup) == o41 &&
+        nth(1L, mDup) == listOf(8L, 0L, null, 1L) &&
+        nth(2L, mDup) == listOf(-1L, -1L, null, 0L) &&
+        nth(3L, mDup) == listOf(-1L, -1L, null, 0L) &&
+        nth(4L, mDup) == o42)
 }
 
 // Seed parcopy simulator state `(cons regs mem)`: register location `"xN"`/`"dN"` or `(raw-slot k)` (via frame `fr`)

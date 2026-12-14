@@ -2488,6 +2488,14 @@ xa_be_a64_cold_stub_csel_selftest() ->
         [[movn, 5, 42, 0], [csel, 4, 4, 5, "gt"], [ret]],
         [48, 16, 0]
     ),
+    MDup = xa_be_a64_ev_mono(
+        [O41, al_vec([8, 0, nil, 1]), O41, al_vec([4, 0, nil]), O42],
+        PosCs,
+        pro,
+        nil,
+        #{},
+        nil
+    ),
     ((al_at(Fin, 10) =:= O80) andalso
         (al_at(Fin, 13) =:= O80) andalso
         (al_at(Fin, 14) =:= al_vec([4, 1, true])) andalso
@@ -2503,7 +2511,12 @@ xa_be_a64_cold_stub_csel_selftest() ->
         (al_car(al_nth(3, FImm4)) =:= [csneg, 4, 4, 4, "eq"]) andalso
         (is_list(FInv3) andalso FInv3 =/= []) andalso
         (al_nth(1, FInv3) =:= [movz, 4, 42, 0]) andalso
-        (al_nth(2, FInv3) =:= [csinv, 4, 4, 4, "gt"])).
+        (al_nth(2, FInv3) =:= [csinv, 4, 4, 4, "gt"]) andalso
+        (al_nth(0, MDup) =:= O41) andalso
+        (al_nth(1, MDup) =:= al_vec([8, 0, nil, 1])) andalso
+        (al_nth(2, MDup) =:= al_vec([-1, -1, nil, 0])) andalso
+        (al_nth(3, MDup) =:= al_vec([-1, -1, nil, 0])) andalso
+        (al_nth(4, MDup) =:= O42)).
 
 %% Seed parcopy simulator state `(cons regs mem)`: register location `"xN"`/`"dN"` or `(raw-slot k)` (via frame `fr`)
 %% initially holds the location itself as a unique token.

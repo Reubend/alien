@@ -4310,7 +4310,6 @@ def xa_be_x64_fpx_scratch(ins, ds, ptr, raw, ret, nm):
     return append(
         [
             xa_air_mk_inst([[ptr, "ptr"]], "l.alloca", [[sym("imm-i"), size]], None, None, None),
-            xa_air_mk_inst([[raw, "i64"]], "l.ptr.to.i64", [p], None, None, None),
             xa_air_mk_inst(None, "v.store", [mt, p, [sym("imm-i"), 0], head(args)], None, None, None)
         ],
         (
@@ -4324,6 +4323,7 @@ def xa_be_x64_fpx_scratch(ins, ds, ptr, raw, ret, nm):
             else None
         ),
         [
+            xa_air_mk_inst([[raw, "i64"]], "l.ptr.to.i64", [p], None, None, None),
             xa_air_mk_inst(
                 [[head(ret), "i64"]],
                 "call.rt",

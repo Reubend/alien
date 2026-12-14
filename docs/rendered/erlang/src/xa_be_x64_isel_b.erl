@@ -1662,7 +1662,7 @@ xa_be_x64_vec_info(Vty) ->
     end.
 
 %% Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
-%% displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+%% displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
 xa_be_x64_emit_v_load(D0Xloc, D0Ty, Rem, LocMap, Vmap, Fr, DataMap, St) ->
     Vi = xa_be_x64_vec_info(D0Ty),
     Tb = al_nth(3, Vi),
@@ -1671,62 +1671,55 @@ xa_be_x64_emit_v_load(D0Xloc, D0Ty, Rem, LocMap, Vmap, Fr, DataMap, St) ->
         true -> Dx;
         false -> xa_be_x64_pick_xmm_temp(Fr, nil)
     end,
-    Areg = xa_be_x64_pick_gpr_temp(nil),
     Tmp0 = xa_be_x64_fr_tmp0(Fr),
-    Tmp1 = xa_be_x64_fr_tmp1(Fr),
     D = xa_be_x64_v_ext_disp(al_cdr(al_cdr(Rem))),
     S0 = case (Dx < 0) of
-        true -> xa_be_x64_emit([98, 5, Tmp0, Tx], St);
+        true -> xa_be_x64_emit_xmm_tmp_save_op(Fr, 98, Tmp0, Tx, St);
         false -> St
     end,
     S1 = begin
         _Th1 = S0,
-        _Th2 = xa_be_x64_emit([3, 5, Tmp1, Areg], _Th1),
-        _Th3 = xa_be_x64_emit_addr_add(Areg, al_nth(0, Rem), al_nth(1, Rem), LocMap, Vmap, Fr, DataMap, _Th2),
-        _Th4 = xa_be_x64_emit(
+        _Th2 = xa_be_x64_emit_addr_add(11, al_nth(0, Rem), al_nth(1, Rem), LocMap, Vmap, Fr, DataMap, _Th1),
+        _Th3 = xa_be_x64_emit(
             case (Tb =< 4) of
-                true -> [114, Tx, Areg, D];
+                true -> [114, Tx, 11, D];
                 false -> case (Tb =< 8) of
-                    true -> [95, Tx, Areg, D];
-                    false -> [97, Tx, Areg, D]
+                    true -> [95, Tx, 11, D];
+                    false -> [97, Tx, 11, D]
                 end
             end,
-            _Th3
+            _Th2
         ),
-        _Th5 = xa_be_x64_emit([2, Areg, 5, Tmp1], _Th4),
-        xa_be_x64_store_xmm(D0Xloc, Tx, Fr, _Th5)
+        xa_be_x64_store_xmm(D0Xloc, Tx, Fr, _Th3)
     end,
     case (Dx < 0) of
-        true -> xa_be_x64_emit([97, Tx, 5, Tmp0], S1);
+        true -> xa_be_x64_emit_xmm_tmp_rest_op(Fr, 97, Tx, Tmp0, S1);
         false -> S1
     end.
 
 %% Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+%% Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
 xa_be_x64_emit_v_store(Vty, Rem, LocMap, Vmap, Fr, DataMap, St) ->
     Vi = xa_be_x64_vec_info(Vty),
     Tb = al_nth(3, Vi),
     Tx = xa_be_x64_pick_xmm_temp(Fr, nil),
-    Areg = xa_be_x64_pick_gpr_temp(nil),
     Tmp0 = xa_be_x64_fr_tmp0(Fr),
-    Tmp1 = xa_be_x64_fr_tmp1(Fr),
     D = xa_be_x64_v_ext_disp(al_cdr(al_cdr(al_cdr(Rem)))),
     _Th1 = St,
-    _Th2 = xa_be_x64_emit([98, 5, Tmp0, Tx], _Th1),
-    _Th3 = xa_be_x64_emit([3, 5, Tmp1, Areg], _Th2),
-    _Th4 = xa_be_x64_emit_addr_add(Areg, al_nth(0, Rem), al_nth(1, Rem), LocMap, Vmap, Fr, DataMap, _Th3),
-    _Th5 = xa_be_x64_load_op_xmm(al_nth(2, Rem), Tx, LocMap, Vmap, Fr, DataMap, _Th4),
-    _Th6 = xa_be_x64_emit(
+    _Th2 = xa_be_x64_emit_xmm_tmp_save_op(Fr, 98, Tmp0, Tx, _Th1),
+    _Th3 = xa_be_x64_load_op_xmm(al_nth(2, Rem), Tx, LocMap, Vmap, Fr, DataMap, _Th2),
+    _Th4 = xa_be_x64_emit_addr_add(11, al_nth(0, Rem), al_nth(1, Rem), LocMap, Vmap, Fr, DataMap, _Th3),
+    _Th5 = xa_be_x64_emit(
         case (Tb =< 4) of
-            true -> [115, Areg, D, Tx];
+            true -> [115, 11, D, Tx];
             false -> case (Tb =< 8) of
-                true -> [96, Areg, D, Tx];
-                false -> [98, Areg, D, Tx]
+                true -> [96, 11, D, Tx];
+                false -> [98, 11, D, Tx]
             end
         end,
-        _Th5
+        _Th4
     ),
-    _Th7 = xa_be_x64_emit([2, Areg, 5, Tmp1], _Th6),
-    xa_be_x64_emit([97, Tx, 5, Tmp0], _Th7).
+    xa_be_x64_emit_xmm_tmp_rest_op(Fr, 97, Tx, Tmp0, _Th5).
 
 %% Precompute the 64-bit replicated lane pattern for a compile-time integer v.broadcast constant (i8/i16/i32/i64).
 %% Returns a signed two's-complement i64 suitable for opcode 4 (mov-ri / movabs), or nil for non-integer lanes.

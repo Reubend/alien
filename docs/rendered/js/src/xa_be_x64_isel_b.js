@@ -1412,56 +1412,51 @@ function xaBeX64VecInfo(vty) {
 
 /**
  * Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
- * displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+ * displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
  */
 function xaBeX64EmitVLoad(d0Xloc, d0Ty, rem, locMap, vmap, fr, dataMap, st) {
   const vi = xaBeX64VecInfo(d0Ty);
   const tb = nth(3n, vi);
   const dx = xaBeX64OpXmmId(d0Xloc);
   const tx = ((dx >= 0n) ? dx : xaBeX64PickXmmTemp(fr, null));
-  const areg = xaBeX64PickGprTemp(null);
   const tmp0 = xaBeX64FrTmp0(fr);
-  const tmp1 = xaBeX64FrTmp1(fr);
   const d = xaBeX64VExtDisp(tail(tail(rem)));
-  const s0 = ((dx < 0n) ? xaBeX64Emit([98n, 5n, tmp0, tx], st) : st);
+  const s0 = ((dx < 0n) ? xaBeX64EmitXmmTmpSaveOp(fr, 98n, tmp0, tx, st) : st);
   const s1 = (() => {
     const __th_1 = s0;
-    const __th_2 = xaBeX64Emit([3n, 5n, tmp1, areg], __th_1);
-    const __th_3 = xaBeX64EmitAddrAdd(areg, nth(0n, rem), nth(1n, rem), locMap, vmap, fr, dataMap, __th_2);
-    const __th_4 = xaBeX64Emit(
-      ((tb <= 4n) ? [114n, tx, areg, d] : ((tb <= 8n) ? [95n, tx, areg, d] : [97n, tx, areg, d])),
-      __th_3
+    const __th_2 = xaBeX64EmitAddrAdd(11n, nth(0n, rem), nth(1n, rem), locMap, vmap, fr, dataMap, __th_1);
+    const __th_3 = xaBeX64Emit(
+      ((tb <= 4n) ? [114n, tx, 11n, d] : ((tb <= 8n) ? [95n, tx, 11n, d] : [97n, tx, 11n, d])),
+      __th_2
     );
-    const __th_5 = xaBeX64Emit([2n, areg, 5n, tmp1], __th_4);
-    return xaBeX64StoreXmm(d0Xloc, tx, fr, __th_5);
+    return xaBeX64StoreXmm(d0Xloc, tx, fr, __th_3);
   })();
   if ((dx < 0n)) {
-    return xaBeX64Emit([97n, tx, 5n, tmp0], s1);
+    return xaBeX64EmitXmmTmpRestOp(fr, 97n, tx, tmp0, s1);
   } else {
     return s1;
   }
 }
 
-/** Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement). */
+/**
+ * Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+ * Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
+ */
 function xaBeX64EmitVStore(vty, rem, locMap, vmap, fr, dataMap, st) {
   const vi = xaBeX64VecInfo(vty);
   const tb = nth(3n, vi);
   const tx = xaBeX64PickXmmTemp(fr, null);
-  const areg = xaBeX64PickGprTemp(null);
   const tmp0 = xaBeX64FrTmp0(fr);
-  const tmp1 = xaBeX64FrTmp1(fr);
   const d = xaBeX64VExtDisp(tail(tail(tail(rem))));
   const __th_1 = st;
-  const __th_2 = xaBeX64Emit([98n, 5n, tmp0, tx], __th_1);
-  const __th_3 = xaBeX64Emit([3n, 5n, tmp1, areg], __th_2);
-  const __th_4 = xaBeX64EmitAddrAdd(areg, nth(0n, rem), nth(1n, rem), locMap, vmap, fr, dataMap, __th_3);
-  const __th_5 = xaBeX64LoadOpXmm(nth(2n, rem), tx, locMap, vmap, fr, dataMap, __th_4);
-  const __th_6 = xaBeX64Emit(
-    ((tb <= 4n) ? [115n, areg, d, tx] : ((tb <= 8n) ? [96n, areg, d, tx] : [98n, areg, d, tx])),
-    __th_5
+  const __th_2 = xaBeX64EmitXmmTmpSaveOp(fr, 98n, tmp0, tx, __th_1);
+  const __th_3 = xaBeX64LoadOpXmm(nth(2n, rem), tx, locMap, vmap, fr, dataMap, __th_2);
+  const __th_4 = xaBeX64EmitAddrAdd(11n, nth(0n, rem), nth(1n, rem), locMap, vmap, fr, dataMap, __th_3);
+  const __th_5 = xaBeX64Emit(
+    ((tb <= 4n) ? [115n, 11n, d, tx] : ((tb <= 8n) ? [96n, 11n, d, tx] : [98n, 11n, d, tx])),
+    __th_4
   );
-  const __th_7 = xaBeX64Emit([2n, areg, 5n, tmp1], __th_6);
-  return xaBeX64Emit([97n, tx, 5n, tmp0], __th_7);
+  return xaBeX64EmitXmmTmpRestOp(fr, 97n, tx, tmp0, __th_5);
 }
 
 /**

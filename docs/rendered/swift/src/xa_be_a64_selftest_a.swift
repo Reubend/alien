@@ -2049,6 +2049,7 @@ func xaBeA64ColdStubCselSelftest() -> Any? {
         [["movn", 5, 42, 0], ["csel", 4, 4, 5, "gt"], ["ret"]],
         [48, 16, 0]
     )
+    let mDup = xaBeA64EvMono([o41, [8, 0, nil, 1], o41, [4, 0, nil], o42], posCs, "pro", nil, [:], nil)
     return (fin[10] == o80 &&
         fin[13] == o80 &&
         fin[14] == [4, 1, true] &&
@@ -2064,7 +2065,12 @@ func xaBeA64ColdStubCselSelftest() -> Any? {
         (nth(3, fImm4)).0 == ["csneg", 4, 4, 4, "eq"] &&
         pairp(fInv3) &&
         nth(1, fInv3) == ["movz", 4, 42, 0] &&
-        nth(2, fInv3) == ["csinv", 4, 4, 4, "gt"])
+        nth(2, fInv3) == ["csinv", 4, 4, 4, "gt"] &&
+        nth(0, mDup) == o41 &&
+        nth(1, mDup) == [8, 0, nil, 1] &&
+        nth(2, mDup) == [-1, -1, nil, 0] &&
+        nth(3, mDup) == [-1, -1, nil, 0] &&
+        nth(4, mDup) == o42)
 }
 
 /// Seed parcopy simulator state `(cons regs mem)`: register location `"xN"`/`"dN"` or `(raw-slot k)` (via frame `fr`)

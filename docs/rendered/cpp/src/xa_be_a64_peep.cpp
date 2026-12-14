@@ -4736,7 +4736,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_is_null(os)) {
     return al_reverse(acc);
   } else if (al_truthy(xa_be_a64_ev_dup_p(al_head(os)))) {
-    return xa_be_a64_ev_mono(al_tail(os), pos, cur, hc, closed, al_cons(al_head(os), acc));
+    return xa_be_a64_ev_mono(
+      al_tail(os),
+      pos,
+      al_if(al_is_vec(cur), [&]() { return std::vector<AlVal>{int64_t{-1}, int64_t{-1}, nullptr, int64_t{0}}; }, [&]() { return cur; }),
+      hc,
+      al_if((al_is_vec(cur) && al_truthy(al_at_c<2>(cur))), [&]() { return al_put(closed, xa_be_a64_ev_key(cur, pos), true); }, [&]() { return closed; }),
+      al_cons(al_head(os), acc)
+    );
   } else {
     const auto o = al_head(os);
     const auto ok = [&]() -> AlVal {
@@ -4751,7 +4758,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       } else if (!al_is_vec(hc)) {
         return (!(al_has(closed, al_at_c<0>(o))));
       } else if (al_at_c<0>(o) == al_at_c<0>(hc)) {
-        return (al_at_c<1>(o) >= al_at_c<1>(hc));
+        if (al_equal(cur, hc)) {
+          return (al_at_c<1>(o) >= al_at_c<1>(hc));
+        } else {
+          return (al_at_c<1>(o) > al_at_c<1>(hc));
+        }
       } else {
         return (!(al_has(closed, al_at_c<0>(o))));
       }

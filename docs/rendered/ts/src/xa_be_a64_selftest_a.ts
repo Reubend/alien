@@ -2817,6 +2817,14 @@ export function xaBeA64ColdStubCselSelftest(): unknown {
     [[sym("movn"), 5n, 42n, 0n], [sym("csel"), 4n, 4n, 5n, "gt"], [sym("ret")]],
     [48n, 16n, 0n]
   );
+  const mDup = xaBeA64EvMono(
+    [o41, [8n, 0n, null, 1n], o41, [4n, 0n, null], o42],
+    posCs,
+    sym("pro"),
+    null,
+    new Map(),
+    null
+  );
   return (
     al_equal(al_at(fin, 10n), o80) &&
     (
@@ -2847,7 +2855,19 @@ export function xaBeA64ColdStubCselSelftest(): unknown {
                               pairp(fInv3) &&
                               (
                                 al_equal(nth(1n, fInv3), [sym("movz"), 4n, 42n, 0n]) &&
-                                al_equal(nth(2n, fInv3), [sym("csinv"), 4n, 4n, 4n, "gt"])
+                                (
+                                  al_equal(nth(2n, fInv3), [sym("csinv"), 4n, 4n, 4n, "gt"]) &&
+                                  (
+                                    al_equal(nth(0n, mDup), o41) &&
+                                    (
+                                      al_equal(nth(1n, mDup), [8n, 0n, null, 1n]) &&
+                                      (
+                                        al_equal(nth(2n, mDup), [-1n, -1n, null, 0n]) &&
+                                        (al_equal(nth(3n, mDup), [-1n, -1n, null, 0n]) && al_equal(nth(4n, mDup), o42))
+                                      )
+                                    )
+                                  )
+                                )
                               )
                             )
                           )

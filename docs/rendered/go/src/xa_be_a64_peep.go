@@ -3843,7 +3843,14 @@ func xaBeA64EvMono(os any, pos any, cur any, hc any, closed any, acc any) any {
 	if (os == nil) {
 		return reverse(acc)
 	} else if alTruthy(xaBeA64EvDupP(alHead(os))) {
-		return xaBeA64EvMono(alTail(os), pos, cur, hc, closed, alCons(alHead(os), acc))
+		return xaBeA64EvMono(
+			alTail(os),
+			pos,
+			func() any { if vecp(cur) { return []any{-1, -1, nil, 0} }; return cur }(),
+			hc,
+			func() any { if (vecp(cur) && alTruthy(alAt(cur, 2))) { return alPut(closed, xaBeA64EvKey(cur, pos), true) }; return closed }(),
+			alCons(alHead(os), acc),
+		)
 	} else {
 		o := alHead(os)
 		ok := func() any {
@@ -3856,7 +3863,11 @@ func xaBeA64EvMono(os any, pos any, cur any, hc any, closed any, acc any) any {
 			} else if (!vecp(hc)) {
 				return (!(alHas(closed, alAt(o, 0))))
 			} else if (alAt(o, 0) == alAt(hc, 0)) {
-				return (alAt(o, 1) >= alAt(hc, 1))
+				if alEqual(cur, hc) {
+					return (alAt(o, 1) >= alAt(hc, 1))
+				} else {
+					return (alAt(o, 1) > alAt(hc, 1))
+				}
 			} else {
 				return (!(alHas(closed, alAt(o, 0))))
 			}

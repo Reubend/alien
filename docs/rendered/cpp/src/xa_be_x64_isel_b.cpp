@@ -2211,66 +2211,61 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
-/// displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+/// displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
 [[nodiscard]] AlVal xa_be_x64_emit_v_load(auto d0_xloc, auto d0_ty, auto rem, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
   const auto vi = xa_be_x64_vec_info(d0_ty);
   const auto tb = al_nth(int64_t{3}, vi);
   const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
   const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
-  const auto areg = xa_be_x64_pick_gpr_temp(nullptr);
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
-  const auto tmp1 = xa_be_x64_fr_tmp1(fr);
   const auto d = xa_be_x64_v_ext_disp(al_tail(al_tail(rem)));
-  const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit(al_list(int64_t{98}, int64_t{5}, tmp0, tx), st); }, [&]() { return st; });
+  const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save_op(fr, int64_t{98}, tmp0, tx, st); }, [&]() { return st; });
   const auto s1 = [&]() -> AlVal {
     [[maybe_unused]] const auto _x_th_1 = s0;
-    [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{3}, int64_t{5}, tmp1, areg), _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit_addr_add(
-      areg,
+    [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit_addr_add(
+      int64_t{11},
       al_nth(int64_t{0}, rem),
       al_nth(int64_t{1}, rem),
       loc_map,
       vmap,
       fr,
       data_map,
-      _x_th_2
+      _x_th_1
     );
-    [[maybe_unused]] const auto _x_th_4 = xa_be_x64_emit(
+    [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(
       [&]() -> AlVal {
         if (tb <= int64_t{4}) {
-          return al_list(int64_t{114}, tx, areg, d);
+          return al_list(int64_t{114}, tx, int64_t{11}, d);
         } else if (tb <= int64_t{8}) {
-          return al_list(int64_t{95}, tx, areg, d);
+          return al_list(int64_t{95}, tx, int64_t{11}, d);
         } else {
-          return al_list(int64_t{97}, tx, areg, d);
+          return al_list(int64_t{97}, tx, int64_t{11}, d);
         }
       }(),
-      _x_th_3
+      _x_th_2
     );
-    [[maybe_unused]] const auto _x_th_5 = xa_be_x64_emit(al_list(int64_t{2}, areg, int64_t{5}, tmp1), _x_th_4);
-    return xa_be_x64_store_xmm(d0_xloc, tx, fr, _x_th_5);
+    return xa_be_x64_store_xmm(d0_xloc, tx, fr, _x_th_3);
   }();
   if (dx < int64_t{0}) {
-    return xa_be_x64_emit(al_list(int64_t{97}, tx, int64_t{5}, tmp0), s1);
+    return xa_be_x64_emit_xmm_tmp_rest_op(fr, int64_t{97}, tx, tmp0, s1);
   } else {
     return s1;
   }
 }
 
 /// Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+/// Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
 [[nodiscard]] AlVal xa_be_x64_emit_v_store(auto vty, auto rem, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
   const auto vi = xa_be_x64_vec_info(vty);
   const auto tb = al_nth(int64_t{3}, vi);
   const auto tx = xa_be_x64_pick_xmm_temp(fr, nullptr);
-  const auto areg = xa_be_x64_pick_gpr_temp(nullptr);
   const auto tmp0 = xa_be_x64_fr_tmp0(fr);
-  const auto tmp1 = xa_be_x64_fr_tmp1(fr);
   const auto d = xa_be_x64_v_ext_disp(al_tail(al_tail(al_tail(rem))));
   [[maybe_unused]] const auto _x_th_1 = st;
-  [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{98}, int64_t{5}, tmp0, tx), _x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{3}, int64_t{5}, tmp1, areg), _x_th_2);
+  [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit_xmm_tmp_save_op(fr, int64_t{98}, tmp0, tx, _x_th_1);
+  [[maybe_unused]] const auto _x_th_3 = xa_be_x64_load_op_xmm(al_nth(int64_t{2}, rem), tx, loc_map, vmap, fr, data_map, _x_th_2);
   [[maybe_unused]] const auto _x_th_4 = xa_be_x64_emit_addr_add(
-    areg,
+    int64_t{11},
     al_nth(int64_t{0}, rem),
     al_nth(int64_t{1}, rem),
     loc_map,
@@ -2279,21 +2274,19 @@ inline std::string al_string_downcase(std::string s) {
     data_map,
     _x_th_3
   );
-  [[maybe_unused]] const auto _x_th_5 = xa_be_x64_load_op_xmm(al_nth(int64_t{2}, rem), tx, loc_map, vmap, fr, data_map, _x_th_4);
-  [[maybe_unused]] const auto _x_th_6 = xa_be_x64_emit(
+  [[maybe_unused]] const auto _x_th_5 = xa_be_x64_emit(
     [&]() -> AlVal {
       if (tb <= int64_t{4}) {
-        return al_list(int64_t{115}, areg, d, tx);
+        return al_list(int64_t{115}, int64_t{11}, d, tx);
       } else if (tb <= int64_t{8}) {
-        return al_list(int64_t{96}, areg, d, tx);
+        return al_list(int64_t{96}, int64_t{11}, d, tx);
       } else {
-        return al_list(int64_t{98}, areg, d, tx);
+        return al_list(int64_t{98}, int64_t{11}, d, tx);
       }
     }(),
-    _x_th_5
+    _x_th_4
   );
-  [[maybe_unused]] const auto _x_th_7 = xa_be_x64_emit(al_list(int64_t{2}, areg, int64_t{5}, tmp1), _x_th_6);
-  return xa_be_x64_emit(al_list(int64_t{97}, tx, int64_t{5}, tmp0), _x_th_7);
+  return xa_be_x64_emit_xmm_tmp_rest_op(fr, int64_t{97}, tx, tmp0, _x_th_5);
 }
 
 /// Precompute the 64-bit replicated lane pattern for a compile-time integer v.broadcast constant (i8/i16/i32/i64).

@@ -3836,6 +3836,60 @@ template <typename C> inline auto al_reverse(const C& xs) {
     int64_t{-1000000000},
     nullptr
   );
+  const auto dss_ufr = std::vector<AlVal>{
+    al_sym("x64-frame"),
+    nullptr,
+    nullptr,
+    int64_t{0},
+    int64_t{0},
+    int64_t{0},
+    int64_t{0},
+    sexp("rbx", "r14", "r15"),
+    sexp(
+      al_cons("rbx", int64_t{-16}),
+      al_cons("r14", int64_t{-24}),
+      al_cons("r15", int64_t{-32})
+    ),
+    AlMap{},
+    int64_t{-48},
+    int64_t{-64},
+    int64_t{-80},
+    int64_t{-96},
+    int64_t{96},
+    int64_t{104},
+    AlMap{},
+    nullptr,
+    AlMap{},
+    nullptr,
+    int64_t{0},
+    int64_t{0},
+    AlMap{},
+    int64_t{0},
+    int64_t{8},
+    AlMap{},
+    nullptr,
+    int64_t{0},
+    true,
+  };
+  const auto dss_trap = xa_be_x64_dead_slot_stores(
+    al_list(
+      al_list(int64_t{0}, "f_dss_trap"),
+      al_list(int64_t{18}, int64_t{5}),
+      al_list(int64_t{1}, int64_t{5}, int64_t{4}),
+      al_list(int64_t{20}, int64_t{0}),
+      al_list(int64_t{12}, int64_t{4}, int64_t{96}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{3}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{14}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-32}, int64_t{15}),
+      al_list(int64_t{3}, int64_t{5}, int64_t{-40}, int64_t{1}),
+      al_list(int64_t{70}, int64_t{3}, int64_t{528}),
+      al_list(int64_t{9}, "rt_err_type"),
+      al_list(int64_t{75})
+    ),
+    dss_ufr,
+    int64_t{-1000000000},
+    nullptr
+  );
   if (al_equal(xa_be_x64_st_dss_nhr_kept(int64_t{1515870806}), al_list(true, true, nullptr)) &&
     al_equal(xa_be_x64_st_dss_nhr_kept(int64_t{1515870800}), al_list(true, nullptr, nullptr)) &&
     al_equal(xa_be_x64_st_dss_nhr_kept(int64_t{1515870726}), al_list(nullptr, true, nullptr)) &&
@@ -3865,7 +3919,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_truthy(xa_be_x64_ir_has_exact_op_p(
       dss_cfg_dead,
       al_list(int64_t{3}, int64_t{5}, int64_t{-56}, int64_t{1})
-    ))) {
+    )) &&
+    al_truthy(xa_be_x64_ir_has_exact_op_p(
+      dss_trap,
+      al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{3})
+    )) &&
+    al_truthy(xa_be_x64_ir_has_exact_op_p(
+      dss_trap,
+      al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{14})
+    )) &&
+    al_truthy(xa_be_x64_ir_has_exact_op_p(
+      dss_trap,
+      al_list(int64_t{3}, int64_t{5}, int64_t{-32}, int64_t{15})
+    )) &&
+    (!(al_truthy(xa_be_x64_ir_has_exact_op_p(
+      dss_trap,
+      al_list(int64_t{3}, int64_t{5}, int64_t{-40}, int64_t{1})
+    ))))) {
     return true;
   } else {
     throw std::runtime_error(al_str("x64 selftest: dead-slot-store / emergency-scratch liveness regression failed"));

@@ -1470,7 +1470,7 @@ func xaBeX64DssCfg(ir any, gcFloor any, safeSlotMin any, usedM any, pinM any) an
 // Eliminate dead stores to non-GC raw/scratch stack slots (`off < gc-floor`, `off >= safe-slot-min`):
 // globally unread slots + cross-block backward liveness DSE (fallback: intra-block when > 58 spill slots or catch/addr label).
 func xaBeX64DeadSlotStores(ir any, fr any, safeSlotMin any, hasFpGetP any) any {
-	gcFloor := func() any { if alTruthy(xaBeX64FrCountedP(fr)) { return alWrap((-8 - alWrap((8 * xaBeX64FrNTot(fr))))) }; return -8 }()
+	gcFloor := func() any { if alTruthy(xaBeX64FrCountedP(fr)) { return alWrap((-8 - alWrap((8 * xaBeX64FrNTot(fr))))) }; return alWrap((-8 - alWrap((8 * xaListLen(xaBeX64FrSavedRawOffs(fr)))))) }()
 	if (alTruthy(hasFpGetP) ||
 		alTruthy(xaBeX64FrFramelessP(fr)) ||
 		(safeSlotMin >= gcFloor) ||

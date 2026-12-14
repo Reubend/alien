@@ -1315,7 +1315,7 @@ private fun xaBeX64DssCfg(ir: Any?, gcFloor: Any?, safeSlotMin: Any?, usedM: Any
 // Eliminate dead stores to non-GC raw/scratch stack slots (`off < gc-floor`, `off >= safe-slot-min`):
 // globally unread slots + cross-block backward liveness DSE (fallback: intra-block when > 58 spill slots or catch/addr label).
 fun xaBeX64DeadSlotStores(ir: Any?, fr: Any?, safeSlotMin: Any?, hasFpGetP: Any?): Any? {
-    val gcFloor = if (xaBeX64FrCountedP(fr) != null) -8L - (8L * xaBeX64FrNTot(fr)) else -8L
+    val gcFloor = if (xaBeX64FrCountedP(fr) != null) -8L - (8L * xaBeX64FrNTot(fr)) else -8L - (8L * xaListLen(xaBeX64FrSavedRawOffs(fr)))
     if (hasFpGetP != null ||
         xaBeX64FrFramelessP(fr) != null ||
         safeSlotMin >= gcFloor ||

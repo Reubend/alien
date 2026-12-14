@@ -1320,71 +1320,64 @@ func xaBeX64VecInfo(_ vty: Any?) -> Any? {
 }
 
 /// Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
-/// displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+/// displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
 func xaBeX64EmitVLoad(_ d0Xloc: Any?, _ d0Ty: Any?, _ rem: Any?, _ locMap: Any?, _ vmap: Any?, _ fr: Any?, _ dataMap: Any?, _ st: Any?) -> Any? {
     let vi = xaBeX64VecInfo(d0Ty)
     let tb = nth(3, vi)
     let dx = xaBeX64OpXmmId(d0Xloc)
     let tx = (dx >= 0 ? dx : xaBeX64PickXmmTemp(fr, nil))
-    let areg = xaBeX64PickGprTemp(nil)
     let tmp0 = xaBeX64FrTmp0(fr)
-    let tmp1 = xaBeX64FrTmp1(fr)
     let d = xaBeX64VExtDisp(rem.1.1)
-    let s0 = (dx < 0 ? xaBeX64Emit([98, 5, tmp0, tx], st) : st)
+    let s0 = (dx < 0 ? xaBeX64EmitXmmTmpSaveOp(fr, 98, tmp0, tx, st) : st)
     let s1 = ({
         let __th_1 = s0
-        let __th_2 = xaBeX64Emit([3, 5, tmp1, areg], __th_1)
-        let __th_3 = xaBeX64EmitAddrAdd(areg, nth(0, rem), nth(1, rem), locMap, vmap, fr, dataMap, __th_2)
-        let __th_4 = xaBeX64Emit(
+        let __th_2 = xaBeX64EmitAddrAdd(11, nth(0, rem), nth(1, rem), locMap, vmap, fr, dataMap, __th_1)
+        let __th_3 = xaBeX64Emit(
             ({
                 if tb <= 4 {
-                    return [114, tx, areg, d]
+                    return [114, tx, 11, d]
                 } else if tb <= 8 {
-                    return [95, tx, areg, d]
+                    return [95, tx, 11, d]
                 } else {
-                    return [97, tx, areg, d]
+                    return [97, tx, 11, d]
                 }
             }()),
-            __th_3
+            __th_2
         )
-        let __th_5 = xaBeX64Emit([2, areg, 5, tmp1], __th_4)
-        return xaBeX64StoreXmm(d0Xloc, tx, fr, __th_5)
+        return xaBeX64StoreXmm(d0Xloc, tx, fr, __th_3)
     }())
     if dx < 0 {
-        return xaBeX64Emit([97, tx, 5, tmp0], s1)
+        return xaBeX64EmitXmmTmpRestOp(fr, 97, tx, tmp0, s1)
     } else {
         return s1
     }
 }
 
 /// Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+/// Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
 func xaBeX64EmitVStore(_ vty: Any?, _ rem: Any?, _ locMap: Any?, _ vmap: Any?, _ fr: Any?, _ dataMap: Any?, _ st: Any?) -> Any? {
     let vi = xaBeX64VecInfo(vty)
     let tb = nth(3, vi)
     let tx = xaBeX64PickXmmTemp(fr, nil)
-    let areg = xaBeX64PickGprTemp(nil)
     let tmp0 = xaBeX64FrTmp0(fr)
-    let tmp1 = xaBeX64FrTmp1(fr)
     let d = xaBeX64VExtDisp(rem.1.1.1)
     let __th_1 = st
-    let __th_2 = xaBeX64Emit([98, 5, tmp0, tx], __th_1)
-    let __th_3 = xaBeX64Emit([3, 5, tmp1, areg], __th_2)
-    let __th_4 = xaBeX64EmitAddrAdd(areg, nth(0, rem), nth(1, rem), locMap, vmap, fr, dataMap, __th_3)
-    let __th_5 = xaBeX64LoadOpXmm(nth(2, rem), tx, locMap, vmap, fr, dataMap, __th_4)
-    let __th_6 = xaBeX64Emit(
+    let __th_2 = xaBeX64EmitXmmTmpSaveOp(fr, 98, tmp0, tx, __th_1)
+    let __th_3 = xaBeX64LoadOpXmm(nth(2, rem), tx, locMap, vmap, fr, dataMap, __th_2)
+    let __th_4 = xaBeX64EmitAddrAdd(11, nth(0, rem), nth(1, rem), locMap, vmap, fr, dataMap, __th_3)
+    let __th_5 = xaBeX64Emit(
         ({
             if tb <= 4 {
-                return [115, areg, d, tx]
+                return [115, 11, d, tx]
             } else if tb <= 8 {
-                return [96, areg, d, tx]
+                return [96, 11, d, tx]
             } else {
-                return [98, areg, d, tx]
+                return [98, 11, d, tx]
             }
         }()),
-        __th_5
+        __th_4
     )
-    let __th_7 = xaBeX64Emit([2, areg, 5, tmp1], __th_6)
-    return xaBeX64Emit([97, tx, 5, tmp0], __th_7)
+    return xaBeX64EmitXmmTmpRestOp(fr, 97, tx, tmp0, __th_5)
 }
 
 /// Precompute the 64-bit replicated lane pattern for a compile-time integer v.broadcast constant (i8/i16/i32/i64).

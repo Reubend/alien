@@ -4124,6 +4124,20 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     ),
     sexp(int64_t{48}, int64_t{16}, int64_t{0})
   );
+  const auto m_dup = xa_be_a64_ev_mono(
+    al_list(
+      o41,
+      std::vector<AlVal>{int64_t{8}, int64_t{0}, nullptr, int64_t{1}},
+      o41,
+      std::vector<AlVal>{int64_t{4}, int64_t{0}, nullptr},
+      o42
+    ),
+    pos_cs,
+    al_sym("pro"),
+    nullptr,
+    AlMap{},
+    nullptr
+  );
   return (al_equal(al_at_c<10>(fin), o80) &&
     al_equal(al_at_c<13>(fin), o80) &&
     al_equal(al_at_c<14>(fin), std::vector<AlVal>{int64_t{4}, int64_t{1}, true}) &&
@@ -4139,7 +4153,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_equal(al_head(al_nth(int64_t{3}, f_imm4)), sexp(al_sym("csneg"), int64_t{4}, int64_t{4}, int64_t{4}, "eq")) &&
     al_is_pair(f_inv3) &&
     al_equal(al_nth(int64_t{1}, f_inv3), sexp(al_sym("movz"), int64_t{4}, int64_t{42}, int64_t{0})) &&
-    al_equal(al_nth(int64_t{2}, f_inv3), sexp(al_sym("csinv"), int64_t{4}, int64_t{4}, int64_t{4}, "gt")));
+    al_equal(al_nth(int64_t{2}, f_inv3), sexp(al_sym("csinv"), int64_t{4}, int64_t{4}, int64_t{4}, "gt")) &&
+    al_equal(al_nth(int64_t{0}, m_dup), o41) &&
+    al_equal(al_nth(int64_t{1}, m_dup), std::vector<AlVal>{int64_t{8}, int64_t{0}, nullptr, int64_t{1}}) &&
+    al_equal(al_nth(int64_t{2}, m_dup), std::vector<AlVal>{int64_t{-1}, int64_t{-1}, nullptr, int64_t{0}}) &&
+    al_equal(al_nth(int64_t{3}, m_dup), std::vector<AlVal>{int64_t{-1}, int64_t{-1}, nullptr, int64_t{0}}) &&
+    al_equal(al_nth(int64_t{4}, m_dup), o42));
 }
 
 /// Seed parcopy simulator state `(cons regs mem)`: register location `"xN"`/`"dN"` or `(raw-slot k)` (via frame `fr`)

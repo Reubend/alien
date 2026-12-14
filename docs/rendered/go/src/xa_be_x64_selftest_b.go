@@ -3214,6 +3214,56 @@ func xaBeX64DssNhrSelftest() any {
 		-1000000000,
 		nil,
 	)
+	dssUfr := []any{
+		alSym("x64-frame"),
+		nil,
+		nil,
+		0,
+		0,
+		0,
+		0,
+		[]any{"rbx", "r14", "r15"},
+		[]any{alCons("rbx", -16), alCons("r14", -24), alCons("r15", -32)},
+		map[any]any{},
+		-48,
+		-64,
+		-80,
+		-96,
+		96,
+		104,
+		map[any]any{},
+		nil,
+		map[any]any{},
+		nil,
+		0,
+		0,
+		map[any]any{},
+		0,
+		8,
+		map[any]any{},
+		nil,
+		0,
+		true,
+	}
+	dssTrap := xaBeX64DeadSlotStores(
+		[]any{
+			[]any{0, "f_dss_trap"},
+			[]any{18, 5},
+			[]any{1, 5, 4},
+			[]any{20, 0},
+			[]any{12, 4, 96},
+			[]any{3, 5, -16, 3},
+			[]any{3, 5, -24, 14},
+			[]any{3, 5, -32, 15},
+			[]any{3, 5, -40, 1},
+			[]any{70, 3, 528},
+			[]any{9, "rt_err_type"},
+			[]any{75},
+		},
+		dssUfr,
+		-1000000000,
+		nil,
+	)
 	if (alEqual(xaBeX64StDssNhrKept(1515870806), []any{true, true, nil}) &&
 		alEqual(xaBeX64StDssNhrKept(1515870800), []any{true, nil, nil}) &&
 		alEqual(xaBeX64StDssNhrKept(1515870726), []any{nil, true, nil}) &&
@@ -3225,7 +3275,11 @@ func xaBeX64DssNhrSelftest() any {
 		alTruthy(xaBeX64IrHasExactOpP(dssCatchStr, []any{3, 5, -56, 3})) &&
 		alTruthy(xaBeX64IrHasExactOpP(dssCatchInt, []any{3, 5, -56, 3})) &&
 		(!(alTruthy(xaBeX64IrHasExactOpP(dssCfgDead, []any{3, 5, -56, 3})))) &&
-		alTruthy(xaBeX64IrHasExactOpP(dssCfgDead, []any{3, 5, -56, 1}))) {
+		alTruthy(xaBeX64IrHasExactOpP(dssCfgDead, []any{3, 5, -56, 1})) &&
+		alTruthy(xaBeX64IrHasExactOpP(dssTrap, []any{3, 5, -16, 3})) &&
+		alTruthy(xaBeX64IrHasExactOpP(dssTrap, []any{3, 5, -24, 14})) &&
+		alTruthy(xaBeX64IrHasExactOpP(dssTrap, []any{3, 5, -32, 15})) &&
+		(!(alTruthy(xaBeX64IrHasExactOpP(dssTrap, []any{3, 5, -40, 1}))))) {
 		return true
 	} else {
 		panic("x64 selftest: dead-slot-store / emergency-scratch liveness regression failed")

@@ -1391,7 +1391,7 @@ xa_be_x64_dss_cfg(Ir, GcFloor, SafeSlotMin, UsedM, PinM) ->
 xa_be_x64_dead_slot_stores(Ir, Fr, SafeSlotMin, HasFpGetP) ->
     GcFloor = case al_truthy(xa_be_x64_fr_counted_p(Fr)) of
         true -> al_wrap((-8 - al_wrap((8 * xa_be_x64_fr_n_tot(Fr)))));
-        false -> -8
+        false -> al_wrap((-8 - al_wrap((8 * xa_list_len(xa_be_x64_fr_saved_raw_offs(Fr))))))
     end,
     case (al_truthy(HasFpGetP) orelse
         al_truthy(xa_be_x64_fr_frameless_p(Fr)) orelse

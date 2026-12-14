@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 216 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 218 fns, 0 structs | 0 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -2362,6 +2362,7 @@ pub fn xa_air_opt_r16_avx2_divsqrt_fn(fn_: Val) -> Val {
     let at = xa_air_fn_attrs(fn_);
     if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
         (!(nb == 3)) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "no-loop-vec"))) ||
         al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))) ||
         al_truthy(&(xa_air_v_has_attr_p(at, "wproof-body"))) ||
         al_truthy(&(xa_air_v_has_attr_p(at, "ffi-export"))) ||
@@ -2537,9 +2538,11 @@ pub fn xa_air_opt_r16_avx2_divsqrt_fn(fn_: Val) -> Val {
 }
 
 pub fn xa_air_opt_r16_f64_divsqrt_slp_fn(fn_: Val) -> Val {
+    let at = xa_air_fn_attrs(fn_);
     if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
-        al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "opt-size"))) ||
-        al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "wproof-body")))) {
+        al_truthy(&(xa_air_v_has_attr_p(at, "no-loop-vec"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "wproof-body")))) {
         fn_
     } else {
         let blks = xa_air_fn_blocks(fn_);
@@ -3499,7 +3502,9 @@ fn xa_air_r17sf_blks_rpo(rpo: Val, blks: Vec<Val>, preds_m: Val, vt: Val, nn_m: 
         let blk = al_vec_ref(blks, b);
         let iv = xa_air_blk_insts(blk);
         let ps = preds_m.get(b);
-        let in_ents = if (pairp(ps) && out_m.contains_key(head(ps))) {
+        let in_ents = if ((!(al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))))) &&
+                pairp(ps) &&
+                out_m.contains_key(head(ps))) {
             if tail(ps).is_none() {
                 out_m.get(head(ps))
             } else {
@@ -4832,17 +4837,40 @@ fn xa_air_r17sp_param_vars(ps: Val, acc: Val) -> Val {
     }
 }
 
-/// Freshly rename block 0 params for the new entry preheader so SSA names stay unique across `_r17pre_` and `h0`.
+/// Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 // local
-fn xa_air_r17sp_pre_params(ps: Val, vt: Val, taken: Val, pacc: Val, aacc: Val) -> Val {
+fn xa_air_r17sp_pre_facts(ps: Val, sm: Val, acc: Val) -> Val {
     if ps.is_none() {
-        vec![reverse(pacc), reverse(aacc), taken]
+        reverse(acc)
     } else {
         let p = head(ps);
+        let np = if ((xa_list_len(p) >= 3) && pairp(nth(2, p))) {
+            vec![nth(0, p), nth(1, p), xa_air_r16a4_ren_facts(nth(2, p), sm, None)]
+        } else {
+            p
+        };
+        xa_air_r17sp_pre_facts(tail(ps), sm, cons(np, acc))
+    }
+}
+
+/// Pass 1 of entry preheader param renaming: allocate fresh names and build old -> new `sm` map.
+// local
+fn xa_air_r17sp_pre_params_go(ps: Val, vt: Val, taken: Val, sm: Val, pacc: Val, aacc: Val) -> Val {
+    if ps.is_none() {
+        vec![xa_air_r17sp_pre_facts(reverse(pacc), sm, None), reverse(aacc), taken]
+    } else {
+        let p = head(ps);
+        let old = xa_air_v_param_name(p);
         let nm = xa_air_opt_loop_fresh_blk("_r17ep_", "", xa_list_len(pacc), vt, taken);
         let np = (if (xa_list_len(p) >= 3) { vec![nm, nth(1, p), nth(2, p)] } else { vec![nm, nth(1, p)] });
-        xa_air_r17sp_pre_params(tail(ps), vt, map_put(taken, nm, true), cons(np, pacc), cons(vec![sym("var"), nm], aacc))
+        xa_air_r17sp_pre_params_go(tail(ps), vt, map_put(taken, nm, true), map_put(sm, old, vec![sym("var"), nm]), cons(np, pacc), cons(vec![sym("var"), nm], aacc))
     }
+}
+
+/// Freshly rename block 0 params and their `len-of`/`len-lin` facts for the new entry preheader `_r17pre_`.
+// local
+fn xa_air_r17sp_pre_params(ps: Val, vt: Val, taken: Val, pacc: Val, aacc: Val) -> Val {
+    xa_air_r17sp_pre_params_go(ps, vt, taken, HashMap::new(), pacc, aacc)
 }
 
 // local

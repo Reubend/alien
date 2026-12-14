@@ -2963,7 +2963,14 @@ func xaBeA64EvMono(_ os: Any?, _ pos: Any?, _ cur: Any?, _ hc: Any?, _ closed: A
     if os == nil {
         return reverse(acc)
     } else if xaBeA64EvDupP(os.0) != nil {
-        return xaBeA64EvMono(os.1, pos, cur, hc, closed, (os.0, acc))
+        return xaBeA64EvMono(
+            os.1,
+            pos,
+            (vecp(cur) ? [-1, -1, nil, 0] : cur),
+            hc,
+            ((vecp(cur) && cur[2] != nil) ? closed.merging([xaBeA64EvKey(cur, pos): true]) { _, new in new } : closed),
+            (os.0, acc)
+        )
     } else {
         let o = os.0
         let ok = ({
@@ -2976,7 +2983,11 @@ func xaBeA64EvMono(_ os: Any?, _ pos: Any?, _ cur: Any?, _ hc: Any?, _ closed: A
             } else if !vecp(hc) {
                 return !(closed.index(forKey: o[0]) != nil)
             } else if o[0] == hc[0] {
-                return o[1] >= hc[1]
+                if cur == hc {
+                    return o[1] >= hc[1]
+                } else {
+                    return o[1] > hc[1]
+                }
             } else {
                 return !(closed.index(forKey: o[0]) != nil)
             }

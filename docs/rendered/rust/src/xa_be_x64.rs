@@ -4833,7 +4833,6 @@ pub fn xa_be_x64_fpx_scratch(ins: Val, ds: Val, ptr: Val, raw: Val, ret: Val, nm
     append(
         vec![
             xa_air_mk_inst(vec![vec![ptr, "ptr"]], "l.alloca", vec![vec![sym("imm-i"), size]], None, None, None),
-            xa_air_mk_inst(vec![vec![raw, "i64"]], "l.ptr.to.i64", vec![p], None, None, None),
             xa_air_mk_inst(None, "v.store", vec![mt, p, vec![sym("imm-i"), 0], head(args)], None, None, None)
         ],
         if al_truthy(&(w)) {
@@ -4847,6 +4846,7 @@ pub fn xa_be_x64_fpx_scratch(ins: Val, ds: Val, ptr: Val, raw: Val, ret: Val, nm
             None
         },
         vec![
+            xa_air_mk_inst(vec![vec![raw, "i64"]], "l.ptr.to.i64", vec![p], None, None, None),
             xa_air_mk_inst(
                 vec![vec![head(ret), "i64"]],
                 "call.rt",

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 216 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 218 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2480,6 +2480,7 @@ func xaAirOptR16Avx2DivsqrtFn(fn any) any {
 	at := xaAirFnAttrs(fn)
 	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
 		(!(nb == 3)) ||
+		alTruthy(xaAirVHasAttrP(at, "no-loop-vec")) ||
 		alTruthy(xaAirVHasAttrP(at, "opt-size")) ||
 		alTruthy(xaAirVHasAttrP(at, "wproof-body")) ||
 		alTruthy(xaAirVHasAttrP(at, "ffi-export")) ||
@@ -2677,9 +2678,11 @@ func xaAirOptR16Avx2DivsqrtFn(fn any) any {
 }
 
 func xaAirOptR16F64DivsqrtSlpFn(fn any) any {
+	at := xaAirFnAttrs(fn)
 	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
-		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) ||
-		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "wproof-body"))) {
+		alTruthy(xaAirVHasAttrP(at, "no-loop-vec")) ||
+		alTruthy(xaAirVHasAttrP(at, "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(at, "wproof-body"))) {
 		return fn
 	} else {
 		blks := xaAirFnBlocks(fn)
@@ -3834,7 +3837,19 @@ func xaAirR17sfBlksRpo(rpo any, blks []any, predsM any, vt any, nnM any, defM an
 		blk := alVecRef(blks, b)
 		iv := xaAirBlkInsts(blk)
 		ps := alGet(predsM, b)
-		inEnts := func() any { if (pairp(ps) && alHas(outM, alHead(ps))) { return func() any { if (alTail(ps) == nil) { return alGet(outM, alHead(ps)) }; return xaAirR17sfMergePreds(alTail(ps), outM, alGet(outM, alHead(ps))) }() }; return nil }()
+		inEnts := func() any {
+			if ((!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))) &&
+				pairp(ps) &&
+				alHas(outM, alHead(ps))) {
+				if (alTail(ps) == nil) {
+					return alGet(outM, alHead(ps))
+				} else {
+					return xaAirR17sfMergePreds(alTail(ps), outM, alGet(outM, alHead(ps)))
+				}
+			} else {
+				return nil
+			}
+		}()
 		r := xaAirR17sfFwdIv(
 			iv,
 			0,
@@ -5559,23 +5574,43 @@ func xaAirR17spParamVars(ps any, acc any) any {
 	}
 }
 
-// Freshly rename block 0 params for the new entry preheader so SSA names stay unique across `_r17pre_` and `h0`.
+// Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 // local
-func xaAirR17spPreParams(ps any, vt any, taken any, pacc any, aacc any) any {
+func xaAirR17spPreFacts(ps any, sm any, acc any) any {
 	if (ps == nil) {
-		return []any{reverse(pacc), reverse(aacc), taken}
+		return reverse(acc)
 	} else {
 		p := alHead(ps)
+		np := func() any { if ((xaListLen(p) >= 3) && pairp(nth(2, p))) { return []any{nth(0, p), nth(1, p), xaAirR16a4RenFacts(nth(2, p), sm, nil)} }; return p }()
+		return xaAirR17spPreFacts(alTail(ps), sm, alCons(np, acc))
+	}
+}
+
+// Pass 1 of entry preheader param renaming: allocate fresh names and build old -> new `sm` map.
+// local
+func xaAirR17spPreParamsGo(ps any, vt any, taken any, sm any, pacc any, aacc any) any {
+	if (ps == nil) {
+		return []any{xaAirR17spPreFacts(reverse(pacc), sm, nil), reverse(aacc), taken}
+	} else {
+		p := alHead(ps)
+		old := xaAirVParamName(p)
 		nm := xaAirOptLoopFreshBlk("_r17ep_", "", xaListLen(pacc), vt, taken)
 		np := func() any { if (xaListLen(p) >= 3) { return []any{nm, nth(1, p), nth(2, p)} }; return []any{nm, nth(1, p)} }()
-		return xaAirR17spPreParams(
+		return xaAirR17spPreParamsGo(
 			alTail(ps),
 			vt,
 			alPut(taken, nm, true),
+			alPut(sm, old, []any{alSym("var"), nm}),
 			alCons(np, pacc),
 			alCons([]any{alSym("var"), nm}, aacc),
 		)
 	}
+}
+
+// Freshly rename block 0 params and their `len-of`/`len-lin` facts for the new entry preheader `_r17pre_`.
+// local
+func xaAirR17spPreParams(ps any, vt any, taken any, pacc any, aacc any) any {
+	return xaAirR17spPreParamsGo(ps, vt, taken, map[any]any{}, pacc, aacc)
 }
 
 // local

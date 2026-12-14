@@ -2710,6 +2710,14 @@ def xa_be_a64_cold_stub_csel_selftest():
         [[sym("movn"), 5, 42, 0], [sym("csel"), 4, 4, 5, "gt"], [sym("ret")]],
         [48, 16, 0]
     )
+    m_dup = xa_be_a64_ev_mono(
+        [o41, [8, 0, None, 1], o41, [4, 0, None], o42],
+        pos_cs,
+        sym("pro"),
+        None,
+        {},
+        None
+    )
     return (
         al_equal(al_at(fin, 10), o80) and
         (
@@ -2740,7 +2748,19 @@ def xa_be_a64_cold_stub_csel_selftest():
                                                             pairp(f_inv3) and
                                                             (
                                                                 al_equal(nth(1, f_inv3), [sym("movz"), 4, 42, 0]) and
-                                                                al_equal(nth(2, f_inv3), [sym("csinv"), 4, 4, 4, "gt"])
+                                                                (
+                                                                    al_equal(nth(2, f_inv3), [sym("csinv"), 4, 4, 4, "gt"]) and
+                                                                    (
+                                                                        al_equal(nth(0, m_dup), o41) and
+                                                                        (
+                                                                            al_equal(nth(1, m_dup), [8, 0, None, 1]) and
+                                                                            (
+                                                                                al_equal(nth(2, m_dup), [-1, -1, None, 0]) and
+                                                                                (al_equal(nth(3, m_dup), [-1, -1, None, 0]) and al_equal(nth(4, m_dup), o42))
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
                                                             )
                                                         )
                                                     )

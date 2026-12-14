@@ -2349,7 +2349,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Eliminate dead stores to non-GC raw/scratch stack slots (`off < gc-floor`, `off >= safe-slot-min`):
 /// globally unread slots + cross-block backward liveness DSE (fallback: intra-block when > 58 spill slots or catch/addr label).
 [[nodiscard]] AlVal xa_be_x64_dead_slot_stores(auto ir, auto fr, auto safe_slot_min, auto has_fp_get_p) {
-  const auto gc_floor = al_if(al_truthy(xa_be_x64_fr_counted_p(fr)), [&]() { return al_fx_sub(int64_t{-8}, al_fx_mul(int64_t{8}, xa_be_x64_fr_n_tot(fr))); }, [&]() { return int64_t{-8}; });
+  const auto gc_floor = al_if(al_truthy(xa_be_x64_fr_counted_p(fr)), [&]() { return al_fx_sub(int64_t{-8}, al_fx_mul(int64_t{8}, xa_be_x64_fr_n_tot(fr))); }, [&]() { return al_fx_sub(int64_t{-8}, al_fx_mul(int64_t{8}, xa_list_len(xa_be_x64_fr_saved_raw_offs(fr)))); });
   if (al_truthy(has_fp_get_p) ||
     al_truthy(xa_be_x64_fr_frameless_p(fr)) ||
     (safe_slot_min >= gc_floor) ||

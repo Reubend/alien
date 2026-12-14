@@ -2823,6 +2823,56 @@ func xaBeX64DssNhrSelftest() -> Any? {
         -1000000000,
         nil
     )
+    let dssUfr = [
+        "x64-frame",
+        nil,
+        nil,
+        0,
+        0,
+        0,
+        0,
+        ["rbx", "r14", "r15"],
+        [("rbx", -16), ("r14", -24), ("r15", -32)],
+        [:],
+        -48,
+        -64,
+        -80,
+        -96,
+        96,
+        104,
+        [:],
+        nil,
+        [:],
+        nil,
+        0,
+        0,
+        [:],
+        0,
+        8,
+        [:],
+        nil,
+        0,
+        true
+    ]
+    let dssTrap = xaBeX64DeadSlotStores(
+        [
+            [0, "f_dss_trap"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 0],
+            [12, 4, 96],
+            [3, 5, -16, 3],
+            [3, 5, -24, 14],
+            [3, 5, -32, 15],
+            [3, 5, -40, 1],
+            [70, 3, 528],
+            [9, "rt_err_type"],
+            [75]
+        ],
+        dssUfr,
+        -1000000000,
+        nil
+    )
     if (xaBeX64StDssNhrKept(1515870806) == [true, true, nil] &&
         xaBeX64StDssNhrKept(1515870800) == [true, nil, nil] &&
         xaBeX64StDssNhrKept(1515870726) == [nil, true, nil] &&
@@ -2834,7 +2884,11 @@ func xaBeX64DssNhrSelftest() -> Any? {
         (xaBeX64IrHasExactOpP(dssCatchStr, [3, 5, -56, 3])) != nil &&
         (xaBeX64IrHasExactOpP(dssCatchInt, [3, 5, -56, 3])) != nil &&
         !((xaBeX64IrHasExactOpP(dssCfgDead, [3, 5, -56, 3])) != nil) &&
-        (xaBeX64IrHasExactOpP(dssCfgDead, [3, 5, -56, 1])) != nil) {
+        (xaBeX64IrHasExactOpP(dssCfgDead, [3, 5, -56, 1])) != nil &&
+        (xaBeX64IrHasExactOpP(dssTrap, [3, 5, -16, 3])) != nil &&
+        (xaBeX64IrHasExactOpP(dssTrap, [3, 5, -24, 14])) != nil &&
+        (xaBeX64IrHasExactOpP(dssTrap, [3, 5, -32, 15])) != nil &&
+        !((xaBeX64IrHasExactOpP(dssTrap, [3, 5, -40, 1])) != nil)) {
         return true
     } else {
         fatalError("x64 selftest: dead-slot-store / emergency-scratch liveness regression failed")

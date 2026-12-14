@@ -3289,10 +3289,14 @@ pub fn xa_be_a64_ev_mono(os: Val, pos: Val, cur: Val, hc: Val, closed: Val, acc:
     if os.is_none() {
         reverse(acc)
     } else if al_truthy(&(xa_be_a64_ev_dup_p(head(os)))) {
-        xa_be_a64_ev_mono(tail(os), pos, cur, hc, closed, cons(head(os), acc))
+        xa_be_a64_ev_mono(tail(os), pos, (if vecp(cur) { vec![-1, -1, None, 0] } else { cur }), hc, if (vecp(cur) && al_truthy(&(al_at(cur, 2)))) {
+            map_put(closed, xa_be_a64_ev_key(cur, pos), true)
+        } else {
+            closed
+        }, cons(head(os), acc))
     } else {
         let o = head(os);
-        let ok = (if (!vecp(o)) { (!vecp(cur)) } else { (if al_truthy(&(al_at(o, 2))) { ((al_at(o, 0) < 0) || ((o == cur) || (!(closed.contains_key(xa_be_a64_ev_key(o, pos)))))) } else { (if (vecp(cur) && al_truthy(&(al_at(cur, 2)))) { None } else { (if (!vecp(hc)) { (!(closed.contains_key(al_at(o, 0)))) } else { (if (al_at(o, 0) == al_at(hc, 0)) { (al_at(o, 1) >= al_at(hc, 1)) } else { (!(closed.contains_key(al_at(o, 0)))) }) }) }) }) });
+        let ok = (if (!vecp(o)) { (!vecp(cur)) } else { (if al_truthy(&(al_at(o, 2))) { ((al_at(o, 0) < 0) || ((o == cur) || (!(closed.contains_key(xa_be_a64_ev_key(o, pos)))))) } else { (if (vecp(cur) && al_truthy(&(al_at(cur, 2)))) { None } else { (if (!vecp(hc)) { (!(closed.contains_key(al_at(o, 0)))) } else { (if (al_at(o, 0) == al_at(hc, 0)) { (if (cur == hc) { (al_at(o, 1) >= al_at(hc, 1)) } else { (al_at(o, 1) > al_at(hc, 1)) }) } else { (!(closed.contains_key(al_at(o, 0)))) }) }) }) }) });
         let o1 = (if al_truthy(&(ok)) { o } else { cur });
         let c1 = if (al_truthy(&(ok)) && vecp(cur) && al_truthy(&(al_at(cur, 2))) && (!(o == cur))) {
             map_put(closed, xa_be_a64_ev_key(cur, pos), true)

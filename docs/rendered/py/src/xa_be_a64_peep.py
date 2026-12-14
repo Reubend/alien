@@ -2837,13 +2837,21 @@ def xa_be_a64_ev_mono(os, pos, cur, hc, closed, acc):
     if (os is None):
         return reverse(acc)
     elif al_truthy(xa_be_a64_ev_dup_p(head(os))):
-        return xa_be_a64_ev_mono(tail(os), pos, cur, hc, closed, cons(head(os), acc))
+        return xa_be_a64_ev_mono(tail(os), pos, ([-1, -1, None, 0] if vecp(cur) else cur), hc, (
+            map_put(closed, xa_be_a64_ev_key(cur, pos), True)
+            if (vecp(cur) and al_truthy(al_at(cur, 2)))
+            else closed
+        ), cons(head(os), acc))
     else:
         o = head(os)
         ok = (al_bool((not vecp(cur))) if (not vecp(o)) else ((
             al_bool((al_at(o, 0) < 0)) or
             (al_equal(o, cur) or al_bool((not (xa_be_a64_ev_key(o, pos) in closed))))
-        ) if al_truthy(al_at(o, 2)) else (None if (vecp(cur) and al_truthy(al_at(cur, 2))) else (al_bool((not (al_at(o, 0) in closed))) if (not vecp(hc)) else (al_bool((al_at(o, 1) >= al_at(hc, 1))) if al_num_eq(al_at(o, 0), al_at(hc, 0)) else al_bool((not (al_at(o, 0) in closed))))))))
+        ) if al_truthy(al_at(o, 2)) else (None if (vecp(cur) and al_truthy(al_at(cur, 2))) else (al_bool((not (al_at(o, 0) in closed))) if (not vecp(hc)) else ((
+            al_bool((al_at(o, 1) >= al_at(hc, 1)))
+            if al_equal(cur, hc)
+            else al_bool((al_at(o, 1) > al_at(hc, 1)))
+        ) if al_num_eq(al_at(o, 0), al_at(hc, 0)) else al_bool((not (al_at(o, 0) in closed))))))))
         o1 = (o if al_truthy(ok) else cur)
         c1 = (
             map_put(closed, xa_be_a64_ev_key(cur, pos), True)

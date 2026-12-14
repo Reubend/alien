@@ -1417,7 +1417,11 @@ function xaBeX64DssCfg(ir, gcFloor, safeSlotMin, usedM, pinM) {
  * globally unread slots + cross-block backward liveness DSE (fallback: intra-block when > 58 spill slots or catch/addr label).
  */
 function xaBeX64DeadSlotStores(ir, fr, safeSlotMin, hasFpGetP) {
-  const gcFloor = (al_truthy(xaBeX64FrCountedP(fr)) ? al_wrap((-8n - al_wrap((8n * xaBeX64FrNTot(fr))))) : -8n);
+  const gcFloor = (
+    al_truthy(xaBeX64FrCountedP(fr))
+      ? al_wrap((-8n - al_wrap((8n * xaBeX64FrNTot(fr)))))
+      : al_wrap((-8n - al_wrap((8n * xaListLen(xaBeX64FrSavedRawOffs(fr))))))
+  );
   if ((al_truthy(hasFpGetP) ||
     al_truthy(xaBeX64FrFramelessP(fr)) ||
     (safeSlotMin >= gcFloor) ||

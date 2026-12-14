@@ -4986,7 +4986,6 @@ func xaBeX64FpxScratch(ins any, ds any, ptr any, raw any, ret any, nm any) any {
 				nil,
 				nil,
 			),
-			xaAirMkInst([]any{[]any{raw, "i64"}}, "l.ptr.to.i64", []any{p}, nil, nil, nil),
 			xaAirMkInst(nil, "v.store", []any{mt, p, []any{alSym("imm-i"), 0}, alHead(args)}, nil, nil, nil),
 		},
 		func() any {
@@ -5022,6 +5021,7 @@ func xaBeX64FpxScratch(ins any, ds any, ptr any, raw any, ret any, nm any) any {
 			}
 		}(),
 		[]any{
+			xaAirMkInst([]any{[]any{raw, "i64"}}, "l.ptr.to.i64", []any{p}, nil, nil, nil),
 			xaAirMkInst(
 				[]any{[]any{alHead(ret), "i64"}},
 				"call.rt",

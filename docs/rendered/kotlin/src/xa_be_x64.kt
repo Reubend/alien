@@ -5155,7 +5155,6 @@ fun xaBeX64FpxScratch(ins: Any?, ds: Any?, ptr: Any?, raw: Any?, ret: Any?, nm: 
                 null,
                 null
             ),
-            xaAirMkInst(listOf(listOf(raw, "i64")), "l.ptr.to.i64", listOf(p), null, null, null),
             xaAirMkInst(null, "v.store", listOf(mt, p, listOf("imm-i", 0L), args.first), null, null, null)
         ),
         run {
@@ -5191,6 +5190,7 @@ fun xaBeX64FpxScratch(ins: Any?, ds: Any?, ptr: Any?, raw: Any?, ret: Any?, nm: 
             }
         },
         listOf(
+            xaAirMkInst(listOf(listOf(raw, "i64")), "l.ptr.to.i64", listOf(p), null, null, null),
             xaAirMkInst(
                 listOf(listOf(ret.first, "i64")),
                 "call.rt",

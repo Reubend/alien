@@ -2933,6 +2933,56 @@ export function xaBeX64DssNhrSelftest(): unknown {
     -1000000000n,
     null
   );
+  const dssUfr = [
+    sym("x64-frame"),
+    null,
+    null,
+    0n,
+    0n,
+    0n,
+    0n,
+    ["rbx", "r14", "r15"],
+    [cons("rbx", -16n), cons("r14", -24n), cons("r15", -32n)],
+    new Map(),
+    -48n,
+    -64n,
+    -80n,
+    -96n,
+    96n,
+    104n,
+    new Map(),
+    null,
+    new Map(),
+    null,
+    0n,
+    0n,
+    new Map(),
+    0n,
+    8n,
+    new Map(),
+    null,
+    0n,
+    true
+  ];
+  const dssTrap = xaBeX64DeadSlotStores(
+    [
+      [0n, "f_dss_trap"],
+      [18n, 5n],
+      [1n, 5n, 4n],
+      [20n, 0n],
+      [12n, 4n, 96n],
+      [3n, 5n, -16n, 3n],
+      [3n, 5n, -24n, 14n],
+      [3n, 5n, -32n, 15n],
+      [3n, 5n, -40n, 1n],
+      [70n, 3n, 528n],
+      [9n, "rt_err_type"],
+      [75n]
+    ],
+    dssUfr,
+    -1000000000n,
+    null
+  );
   if ((al_equal(xaBeX64StDssNhrKept(1515870806n), [true, true, null]) &&
     al_equal(xaBeX64StDssNhrKept(1515870800n), [true, null, null]) &&
     al_equal(xaBeX64StDssNhrKept(1515870726n), [null, true, null]) &&
@@ -2944,7 +2994,11 @@ export function xaBeX64DssNhrSelftest(): unknown {
     al_truthy(xaBeX64IrHasExactOpP(dssCatchStr, [3n, 5n, -56n, 3n])) &&
     al_truthy(xaBeX64IrHasExactOpP(dssCatchInt, [3n, 5n, -56n, 3n])) &&
     (!(al_truthy(xaBeX64IrHasExactOpP(dssCfgDead, [3n, 5n, -56n, 3n])))) &&
-    al_truthy(xaBeX64IrHasExactOpP(dssCfgDead, [3n, 5n, -56n, 1n])))) {
+    al_truthy(xaBeX64IrHasExactOpP(dssCfgDead, [3n, 5n, -56n, 1n])) &&
+    al_truthy(xaBeX64IrHasExactOpP(dssTrap, [3n, 5n, -16n, 3n])) &&
+    al_truthy(xaBeX64IrHasExactOpP(dssTrap, [3n, 5n, -24n, 14n])) &&
+    al_truthy(xaBeX64IrHasExactOpP(dssTrap, [3n, 5n, -32n, 15n])) &&
+    (!(al_truthy(xaBeX64IrHasExactOpP(dssTrap, [3n, 5n, -40n, 1n])))))) {
     return true;
   } else {
     throw new Error("x64 selftest: dead-slot-store / emergency-scratch liveness regression failed");

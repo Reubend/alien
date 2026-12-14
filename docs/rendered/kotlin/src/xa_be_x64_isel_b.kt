@@ -1430,79 +1430,72 @@ fun xaBeX64VecInfo(vty: Any?): Any? {
 }
 
 // Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
-// displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+// displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
 fun xaBeX64EmitVLoad(d0Xloc: Any?, d0Ty: Any?, rem: Any?, locMap: Any?, vmap: Any?, fr: Any?, dataMap: Any?, st: Any?): Any? {
     val vi = xaBeX64VecInfo(d0Ty)
     val tb = nth(3L, vi)
     val dx = xaBeX64OpXmmId(d0Xloc)
     val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
-    val areg = xaBeX64PickGprTemp(null)
     val tmp0 = xaBeX64FrTmp0(fr)
-    val tmp1 = xaBeX64FrTmp1(fr)
     val d = xaBeX64VExtDisp(rem.second.second)
-    val s0 = if (dx < 0L) xaBeX64Emit(listOf(98L, 5L, tmp0, tx), st) else st
+    val s0 = if (dx < 0L) xaBeX64EmitXmmTmpSaveOp(fr, 98L, tmp0, tx, st) else st
     val s1 = run {
         val __th_1 = s0
-        val __th_2 = xaBeX64Emit(listOf(3L, 5L, tmp1, areg), __th_1)
-        val __th_3 = xaBeX64EmitAddrAdd(areg, nth(0L, rem), nth(1L, rem), locMap, vmap, fr, dataMap, __th_2)
-        val __th_4 = xaBeX64Emit(
+        val __th_2 = xaBeX64EmitAddrAdd(11L, nth(0L, rem), nth(1L, rem), locMap, vmap, fr, dataMap, __th_1)
+        val __th_3 = xaBeX64Emit(
             run {
                 when {
                     tb <= 4L -> {
-                        listOf(114L, tx, areg, d)
+                        listOf(114L, tx, 11L, d)
                     }
                     tb <= 8L -> {
-                        listOf(95L, tx, areg, d)
+                        listOf(95L, tx, 11L, d)
                     }
                     else -> {
-                        listOf(97L, tx, areg, d)
+                        listOf(97L, tx, 11L, d)
                     }
                 }
             },
-            __th_3
+            __th_2
         )
-        val __th_5 = xaBeX64Emit(listOf(2L, areg, 5L, tmp1), __th_4)
-        xaBeX64StoreXmm(d0Xloc, tx, fr, __th_5)
+        xaBeX64StoreXmm(d0Xloc, tx, fr, __th_3)
     }
     if (dx < 0L) {
-        return xaBeX64Emit(listOf(97L, tx, 5L, tmp0), s1)
+        return xaBeX64EmitXmmTmpRestOp(fr, 97L, tx, tmp0, s1)
     } else {
         return s1
     }
 }
 
 // Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+// Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
 fun xaBeX64EmitVStore(vty: Any?, rem: Any?, locMap: Any?, vmap: Any?, fr: Any?, dataMap: Any?, st: Any?): Any? {
     val vi = xaBeX64VecInfo(vty)
     val tb = nth(3L, vi)
     val tx = xaBeX64PickXmmTemp(fr, null)
-    val areg = xaBeX64PickGprTemp(null)
     val tmp0 = xaBeX64FrTmp0(fr)
-    val tmp1 = xaBeX64FrTmp1(fr)
     val d = xaBeX64VExtDisp(rem.second.second.second)
     val __th_1 = st
-    val __th_2 = xaBeX64Emit(listOf(98L, 5L, tmp0, tx), __th_1)
-    val __th_3 = xaBeX64Emit(listOf(3L, 5L, tmp1, areg), __th_2)
-    val __th_4 = xaBeX64EmitAddrAdd(areg, nth(0L, rem), nth(1L, rem), locMap, vmap, fr, dataMap, __th_3)
-    val __th_5 = xaBeX64LoadOpXmm(nth(2L, rem), tx, locMap, vmap, fr, dataMap, __th_4)
-    val __th_6 = xaBeX64Emit(
+    val __th_2 = xaBeX64EmitXmmTmpSaveOp(fr, 98L, tmp0, tx, __th_1)
+    val __th_3 = xaBeX64LoadOpXmm(nth(2L, rem), tx, locMap, vmap, fr, dataMap, __th_2)
+    val __th_4 = xaBeX64EmitAddrAdd(11L, nth(0L, rem), nth(1L, rem), locMap, vmap, fr, dataMap, __th_3)
+    val __th_5 = xaBeX64Emit(
         run {
             when {
                 tb <= 4L -> {
-                    listOf(115L, areg, d, tx)
+                    listOf(115L, 11L, d, tx)
                 }
                 tb <= 8L -> {
-                    listOf(96L, areg, d, tx)
+                    listOf(96L, 11L, d, tx)
                 }
                 else -> {
-                    listOf(98L, areg, d, tx)
+                    listOf(98L, 11L, d, tx)
                 }
             }
         },
-        __th_5
+        __th_4
     )
-    val __th_7 = xaBeX64Emit(listOf(2L, areg, 5L, tmp1), __th_6)
-    return xaBeX64Emit(listOf(97L, tx, 5L, tmp0), __th_7)
+    return xaBeX64EmitXmmTmpRestOp(fr, 97L, tx, tmp0, __th_5)
 }
 
 // Precompute the 64-bit replicated lane pattern for a compile-time integer v.broadcast constant (i8/i16/i32/i64).

@@ -4944,7 +4944,6 @@ xa_be_x64_fpx_scratch(Ins, Ds, Ptr, Raw, Ret, Nm) ->
     append(
         [
             xa_air_mk_inst([[Ptr, "ptr"]], "l.alloca", [['imm-i', Size]], nil, nil, nil),
-            xa_air_mk_inst([[Raw, "i64"]], "l.ptr.to.i64", [P], nil, nil, nil),
             xa_air_mk_inst(nil, "v.store", [Mt, P, ['imm-i', 0], al_car(Args)], nil, nil, nil)
         ],
         case al_truthy(W) of
@@ -4956,6 +4955,7 @@ xa_be_x64_fpx_scratch(Ins, Ds, Ptr, Raw, Ret, Nm) ->
             false -> nil
         end,
         [
+            xa_air_mk_inst([[Raw, "i64"]], "l.ptr.to.i64", [P], nil, nil, nil),
             xa_air_mk_inst(
                 [[al_car(Ret), "i64"]],
                 "call.rt",

@@ -3004,6 +3004,56 @@ fun xaBeX64DssNhrSelftest(): Any? {
         -1000000000L,
         null
     )
+    val dssUfr = listOf(
+        "x64-frame",
+        null,
+        null,
+        0L,
+        0L,
+        0L,
+        0L,
+        listOf("rbx", "r14", "r15"),
+        listOf(Pair("rbx", -16L), Pair("r14", -24L), Pair("r15", -32L)),
+        emptyMap(),
+        -48L,
+        -64L,
+        -80L,
+        -96L,
+        96L,
+        104L,
+        emptyMap(),
+        null,
+        emptyMap(),
+        null,
+        0L,
+        0L,
+        emptyMap(),
+        0L,
+        8L,
+        emptyMap(),
+        null,
+        0L,
+        true
+    )
+    val dssTrap = xaBeX64DeadSlotStores(
+        listOf(
+            listOf(0L, "f_dss_trap"),
+            listOf(18L, 5L),
+            listOf(1L, 5L, 4L),
+            listOf(20L, 0L),
+            listOf(12L, 4L, 96L),
+            listOf(3L, 5L, -16L, 3L),
+            listOf(3L, 5L, -24L, 14L),
+            listOf(3L, 5L, -32L, 15L),
+            listOf(3L, 5L, -40L, 1L),
+            listOf(70L, 3L, 528L),
+            listOf(9L, "rt_err_type"),
+            listOf(75L)
+        ),
+        dssUfr,
+        -1000000000L,
+        null
+    )
     if (xaBeX64StDssNhrKept(1515870806L) == listOf(true, true, null) &&
         xaBeX64StDssNhrKept(1515870800L) == listOf(true, null, null) &&
         xaBeX64StDssNhrKept(1515870726L) == listOf(null, true, null) &&
@@ -3015,7 +3065,11 @@ fun xaBeX64DssNhrSelftest(): Any? {
         (xaBeX64IrHasExactOpP(dssCatchStr, listOf(3L, 5L, -56L, 3L))) != null &&
         (xaBeX64IrHasExactOpP(dssCatchInt, listOf(3L, 5L, -56L, 3L))) != null &&
         !((xaBeX64IrHasExactOpP(dssCfgDead, listOf(3L, 5L, -56L, 3L))) != null) &&
-        (xaBeX64IrHasExactOpP(dssCfgDead, listOf(3L, 5L, -56L, 1L))) != null) {
+        (xaBeX64IrHasExactOpP(dssCfgDead, listOf(3L, 5L, -56L, 1L))) != null &&
+        (xaBeX64IrHasExactOpP(dssTrap, listOf(3L, 5L, -16L, 3L))) != null &&
+        (xaBeX64IrHasExactOpP(dssTrap, listOf(3L, 5L, -24L, 14L))) != null &&
+        (xaBeX64IrHasExactOpP(dssTrap, listOf(3L, 5L, -32L, 15L))) != null &&
+        !((xaBeX64IrHasExactOpP(dssTrap, listOf(3L, 5L, -40L, 1L))) != null)) {
         return true
     } else {
         error("x64 selftest: dead-slot-store / emergency-scratch liveness regression failed")

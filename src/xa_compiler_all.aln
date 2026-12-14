@@ -217972,11 +217972,11 @@ pH U2 ^ !pH0 xA8w
          (mt (list 'imm-type stype)))
     (append
       (list (xa-air-mk-inst (list (list ptr "ptr")) "l.alloca" (list (list 'imm-i size)) nil nil nil)
-            (xa-air-mk-inst (list (list raw "i64")) "l.ptr.to.i64" (list p) nil nil nil)
             (xa-air-mk-inst nil "v.store" (list mt p '(imm-i 0) (car args)) nil nil nil))
       (if w nil (list (xa-air-mk-inst nil "v.store" (list mt p '(imm-i 16) (nth 1 args)) nil nil nil)))
       (if f (list (xa-air-mk-inst nil "v.store" (list mt p '(imm-i 32) (nth 2 args)) nil nil nil)) nil)
-      (list (xa-air-mk-inst (list (list (car ret) "i64")) "call.rt"
+      (list (xa-air-mk-inst (list (list raw "i64")) "l.ptr.to.i64" (list p) nil nil nil)
+            (xa-air-mk-inst (list (list (car ret) "i64")) "call.rt"
               (cons (list 'imm-sym nm) (if w (list r (nth 1 args)) (list r))) nil (xa-air-inst-src ins) '(("nogc" t)))
             (xa-air-mk-inst (list (list (cdr ret) "ptr")) "l.i64.to.ptr" (list (list 'var (car ret))) nil nil nil)
             (xa-air-mk-inst ds "v.load" (list (list 'imm-type ty) (list 'var (cdr ret)) '(imm-i 0)) nil nil nil)))))
@@ -222178,48 +222178,41 @@ pH U2 ^ !pH0 xA8w
     (list "f64" 2 8 16)))
 
 ;; Lower 128-bit (or sub-128-bit 4B/8B) vector memory loads into an XMM register or SIMD spill slot (a folded
-;; displacement, xa-be-x64-vsib-fold-fn, rides on the final load).
+;; displacement, xa-be-x64-vsib-fold-fn, rides on the final load). Uses reserved scratch r11 so no live GPR is spilled.
 (def xa-be-x64-emit-v-load (d0-xloc d0-ty rem loc-map vmap fr data-map st)
   (let* ((vi (xa-be-x64-vec-info d0-ty))
          (tb (nth 3 vi))
          (dx (xa-be-x64-op-xmm-id d0-xloc))
          (tx (if (fx>= dx 0) dx (xa-be-x64-pick-xmm-temp fr nil)))
-         (areg (xa-be-x64-pick-gpr-temp nil))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
-         (tmp1 (xa-be-x64-fr-tmp1 fr))
          (d (xa-be-x64-v-ext-disp (cdr (cdr rem))))
-         (s0 (if (fx< dx 0) (xa-be-x64-emit (list 98 5 tmp0 tx) st) st))
+         (s0 (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-save-op fr 98 tmp0 tx st) st))
          (s1 (->> s0
-               (xa-be-x64-emit (list 3 5 tmp1 areg))
-               (xa-be-x64-emit-addr-add areg (nth 0 rem) (nth 1 rem) loc-map vmap fr data-map)
+               (xa-be-x64-emit-addr-add 11 (nth 0 rem) (nth 1 rem) loc-map vmap fr data-map)
                (xa-be-x64-emit (cond
-                                 ((fx<= tb 4) (list 114 tx areg d))
-                                 ((fx<= tb 8) (list 95 tx areg d))
-                                 (t (list 97 tx areg d))))
-               (xa-be-x64-emit (list 2 areg 5 tmp1))
+                                 ((fx<= tb 4) (list 114 tx 11 d))
+                                 ((fx<= tb 8) (list 95 tx 11 d))
+                                 (t (list 97 tx 11 d))))
                (xa-be-x64-store-xmm d0-xloc tx fr))))
-    (if (fx< dx 0) (xa-be-x64-emit (list 97 tx 5 tmp0) s1) s1)))
+    (if (fx< dx 0) (xa-be-x64-emit-xmm-tmp-rest-op fr 97 tx tmp0 s1) s1)))
 
 ;; Lower 128-bit (or sub-128-bit 4B/8B) vector memory stores from an XMM operand (with any folded displacement).
+;; Loads the value into `tx` before computing the address into reserved scratch `r11` so no live GPR is spilled.
 (def xa-be-x64-emit-v-store (vty rem loc-map vmap fr data-map st)
   (let* ((vi (xa-be-x64-vec-info vty))
          (tb (nth 3 vi))
          (tx (xa-be-x64-pick-xmm-temp fr nil))
-         (areg (xa-be-x64-pick-gpr-temp nil))
          (tmp0 (xa-be-x64-fr-tmp0 fr))
-         (tmp1 (xa-be-x64-fr-tmp1 fr))
          (d (xa-be-x64-v-ext-disp (cdr (cdr (cdr rem))))))
     (->> st
-      (xa-be-x64-emit (list 98 5 tmp0 tx))
-      (xa-be-x64-emit (list 3 5 tmp1 areg))
-      (xa-be-x64-emit-addr-add areg (nth 0 rem) (nth 1 rem) loc-map vmap fr data-map)
+      (xa-be-x64-emit-xmm-tmp-save-op fr 98 tmp0 tx)
       (xa-be-x64-load-op-xmm (nth 2 rem) tx loc-map vmap fr data-map)
+      (xa-be-x64-emit-addr-add 11 (nth 0 rem) (nth 1 rem) loc-map vmap fr data-map)
       (xa-be-x64-emit (cond
-                        ((fx<= tb 4) (list 115 areg d tx))
-                        ((fx<= tb 8) (list 96 areg d tx))
-                        (t (list 98 areg d tx))))
-      (xa-be-x64-emit (list 2 areg 5 tmp1))
-      (xa-be-x64-emit (list 97 tx 5 tmp0)))))
+                        ((fx<= tb 4) (list 115 11 d tx))
+                        ((fx<= tb 8) (list 96 11 d tx))
+                        (t (list 98 11 d tx))))
+      (xa-be-x64-emit-xmm-tmp-rest-op fr 97 tx tmp0))))
 
 ;; Precompute the 64-bit replicated lane pattern for a compile-time integer v.broadcast constant (i8/i16/i32/i64).
 ;; Returns a signed two's-complement i64 suitable for opcode 4 (mov-ri / movabs), or nil for non-integer lanes.
@@ -237057,7 +237050,7 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-x64-dead-slot-stores (ir fr safe-slot-min has-fp-get-p)
   (let ((gc-floor (if (xa-be-x64-fr-counted-p fr)
                     (fx- -8 (fx* 8 (xa-be-x64-fr-n-tot fr)))
-                    -8)))
+                    (fx- -8 (fx* 8 (xa-list-len (xa-be-x64-fr-saved-raw-offs fr)))))))
     (if (or has-fp-get-p (xa-be-x64-fr-frameless-p fr)
             (fx>= safe-slot-min gc-floor)
             (fx>= (fx- 0 (xa-be-x64-fr-tot-bytes fr)) gc-floor))
@@ -251845,7 +251838,15 @@ pH U2 ^ !pH0 xA8w
          (dss-cfg-dead (xa-be-x64-dead-slot-stores
                          (list (list 0 "f_dss_cfg_dead") (list 3 5 -56 3) (list 7 ".Lb1")
                                (list 0 ".Lb1") (list 3 5 -56 1) (list 2 0 5 -56) (list 21))
-                         dss-fr -1000000000 nil)))
+                         dss-fr -1000000000 nil))
+         (dss-ufr (vec 'x64-frame nil nil 0 0 0 0 '("rbx" "r14" "r15")
+                    '(("rbx" . -16) ("r14" . -24) ("r15" . -32)) (map)
+                    -48 -64 -80 -96 96 104 (map) nil (map) nil 0 0 (map) 0 8 (map) nil 0 t))
+         (dss-trap (xa-be-x64-dead-slot-stores
+                     (list (list 0 "f_dss_trap") (list 18 5) (list 1 5 4) (list 20 0) (list 12 4 96)
+                           (list 3 5 -16 3) (list 3 5 -24 14) (list 3 5 -32 15) (list 3 5 -40 1)
+                           (list 70 3 528) (list 9 "rt_err_type") (list 75))
+                     dss-ufr -1000000000 nil)))
     (if (and (equal (xa-be-x64-st-dss-nhr-kept 1515870806) (list t t nil))
              (equal (xa-be-x64-st-dss-nhr-kept 1515870800) (list t nil nil))
              (equal (xa-be-x64-st-dss-nhr-kept 1515870726) (list nil t nil))
@@ -251857,7 +251858,11 @@ pH U2 ^ !pH0 xA8w
              (xa-be-x64-ir-has-exact-op-p dss-catch-str (list 3 5 -56 3))
              (xa-be-x64-ir-has-exact-op-p dss-catch-int (list 3 5 -56 3))
              (not (xa-be-x64-ir-has-exact-op-p dss-cfg-dead (list 3 5 -56 3)))
-             (xa-be-x64-ir-has-exact-op-p dss-cfg-dead (list 3 5 -56 1)))
+             (xa-be-x64-ir-has-exact-op-p dss-cfg-dead (list 3 5 -56 1))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -16 3))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -24 14))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -32 15))
+             (not (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -40 1))))
       t
       (error "x64 selftest: dead-slot-store / emergency-scratch liveness regression failed"))))
 
@@ -308165,8 +308170,10 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-a64-ev-mono (os pos cur hc closed acc)
   (cond
     ((null os) (reverse acc))
-    ;; a duplicate range keeps its owner and leaves the tiling state alone
-    ((xa-be-a64-ev-dup-p (car os)) (xa-be-a64-ev-mono (cdr os) pos cur hc closed (cons (car os) acc)))
+    ;; a duplicate range keeps its owner and closes the open run so later code never splits a hot/cold range across it
+    ((xa-be-a64-ev-dup-p (car os))
+     (xa-be-a64-ev-mono (cdr os) pos (if (vecp cur) (vec -1 -1 nil 0) cur) hc
+       (if (and (vecp cur) (at cur 2)) (put closed (xa-be-a64-ev-key cur pos) t) closed) (cons (car os) acc)))
     (t
     (let* ((o (car os))
            (ok (cond
@@ -308174,7 +308181,7 @@ pH U2 ^ !pH0 xA8w
                  ((at o 2) (or (fx< (at o 0) 0) (equal o cur) (not (has closed (xa-be-a64-ev-key o pos)))))
                  ((and (vecp cur) (at cur 2)) nil)
                  ((not (vecp hc)) (not (has closed (at o 0))))
-                 ((fx= (at o 0) (at hc 0)) (fx>= (at o 1) (at hc 1)))
+                 ((fx= (at o 0) (at hc 0)) (if (equal cur hc) (fx>= (at o 1) (at hc 1)) (fx> (at o 1) (at hc 1))))
                  (t (not (has closed (at o 0))))))
            (o1 (if ok o cur))
            (c1 (if (and ok (vecp cur) (at cur 2) (not (equal o cur))) (put closed (xa-be-a64-ev-key cur pos) t) closed))
@@ -321595,7 +321602,9 @@ pH U2 ^ !pH0 xA8w
          ;; 3/4-insn csel-op folding: neg-r+cmp+csel -> csneg, movz+movn+cmp+csel -> csneg, movz+movn+csel -> csinv.
          (f-neg (xa-be-a64-peep-fold-csel-fuse3 '(neg-r 6 1) '((cmp-i 5 0) (csel 5 1 6 "eq") (ret)) '(64 0 0)))
          (f-imm4 (xa-be-a64-peep-fold-csel-fuse3 '(movz 4 56 0) '((movn 5 55 0) (cmp-r 0 1) (csel 4 4 5 "eq") (ret)) '(48 48 16 0)))
-         (f-inv3 (xa-be-a64-peep-fold-csel-fuse3 '(movz 4 42 0) '((movn 5 42 0) (csel 4 4 5 "gt") (ret)) '(48 16 0))))
+         (f-inv3 (xa-be-a64-peep-fold-csel-fuse3 '(movz 4 42 0) '((movn 5 42 0) (csel 4 4 5 "gt") (ret)) '(48 16 0)))
+         ;; Interleaved (dup 1) range in a shrink-wrapped prefix must close the open hot run (never re-emit 4,1).
+         (m-dup (xa-be-a64-ev-mono (list o41 (vec 8 0 nil 1) o41 (vec 4 0 nil) o42) pos-cs 'pro nil (map) nil)))
     (and (equal (at fin 10) o80)
          (equal (at fin 13) o80)
          (equal (at fin 14) (vec 4 1 t))
@@ -321605,7 +321614,12 @@ pH U2 ^ !pH0 xA8w
          (pairp f-neg) (equal (nth 1 f-neg) '(cmp-i 5 0)) (equal (nth 2 f-neg) '(csneg 5 1 1 "eq"))
          (pairp f-imm4) (equal (nth 1 f-imm4) '(movz 4 56 0)) (equal (nth 2 f-imm4) '(cmp-r 0 1))
          (equal (car (nth 3 f-imm4)) '(csneg 4 4 4 "eq"))
-         (pairp f-inv3) (equal (nth 1 f-inv3) '(movz 4 42 0)) (equal (nth 2 f-inv3) '(csinv 4 4 4 "gt")))))
+         (pairp f-inv3) (equal (nth 1 f-inv3) '(movz 4 42 0)) (equal (nth 2 f-inv3) '(csinv 4 4 4 "gt"))
+         (equal (nth 0 m-dup) o41)
+         (equal (nth 1 m-dup) (vec 8 0 nil 1))
+         (equal (nth 2 m-dup) (vec -1 -1 nil 0))
+         (equal (nth 3 m-dup) (vec -1 -1 nil 0))
+         (equal (nth 4 m-dup) o42))))
 
 ;; Seed parcopy simulator state `(cons regs mem)`: register location `"xN"`/`"dN"` or `(raw-slot k)` (via frame `fr`)
 ;; initially holds the location itself as a unique token.
@@ -427009,8 +427023,9 @@ pH U2 ^ !pH0 xA8w
 (def xa-air-opt-r16-avx2-divsqrt-fn (fn)
   (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks)) (at (xa-air-fn-attrs fn)))
     (if (or (not (xa-air-opt-loop-enabled-p fn)) (not (fx= nb 3))
-            (xa-air-v-has-attr-p at "opt-size") (xa-air-v-has-attr-p at "wproof-body")
-            (xa-air-v-has-attr-p at "ffi-export") (xa-air-opt-lv-avx2-p fn)) fn
+            (xa-air-v-has-attr-p at "no-loop-vec") (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wproof-body") (xa-air-v-has-attr-p at "ffi-export")
+            (xa-air-opt-lv-avx2-p fn)) fn
       (let* ((b0 (vec-ref blks 0)) (b1 (vec-ref blks 1)) (b2 (vec-ref blks 2))
              (t0 (xa-air-blk-term b0)) (t1 (xa-air-blk-term b1)) (t2 (xa-air-blk-term b2)))
         (if (not (and (not (null t0)) (equal (str (xa-air-term-op t0)) "br") (fx= (xa-list-len (xa-air-term-args t0)) 3)
@@ -427067,12 +427082,13 @@ pH U2 ^ !pH0 xA8w
                 (xa-air-opt-lv-avx2-eff (xa-air-opt-rebuild-fn fn (vec b-sel b-hs2 b-e1 b-b2 b-ha4 b-ea4 b-ba4)))))))))))
 
 (def xa-air-opt-r16-f64-divsqrt-slp-fn (fn)
-  (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size")
-          (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "wproof-body")) fn
-    (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks))
-           (r (xa-air-r16ds-blks blks 0 nb (xa-air-fn-valtbl fn) (map) nil nil)))
-      (if (not (cdr r)) fn
-        (xa-air-opt-r16-avx2-divsqrt-fn (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (car r))))))))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "no-loop-vec")
+            (xa-air-v-has-attr-p at "opt-size") (xa-air-v-has-attr-p at "wproof-body")) fn
+      (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks))
+             (r (xa-air-r16ds-blks blks 0 nb (xa-air-fn-valtbl fn) (map) nil nil)))
+        (if (not (cdr r)) fn
+          (xa-air-opt-r16-avx2-divsqrt-fn (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (car r)))))))))
 
 (def- xa-air-r16-ref-nm (ref)
   (if (eq (xa-air-v-op-tag ref) 'blk-ref) (str (xa-air-v-op-arg1 ref)) ""))
@@ -427547,7 +427563,8 @@ pH U2 ^ !pH0 xA8w
   (if (null rpo) (list (xa-air-r2-apply-edits blks 0 nb edits nil) sub-m chg)
     (let* ((b (car rpo)) (blk (vec-ref blks b)) (iv (xa-air-blk-insts blk))
            (ps (get preds-m b))
-           (in-ents (if (and (pairp ps) (has out-m (car ps)))
+           (in-ents (if (and (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
+                             (pairp ps) (has out-m (car ps)))
                       (if (null (cdr ps)) (get out-m (car ps))
                         (xa-air-r17sf-merge-preds (cdr ps) out-m (get out-m (car ps))))
                       nil))
@@ -428149,12 +428166,27 @@ pH U2 ^ !pH0 xA8w
   (if (null ps) (reverse acc)
     (xa-air-r17sp-param-vars (cdr ps) (cons (list 'var (xa-air-v-param-name (car ps))) acc))))
 
-;; Freshly rename block 0 params for the new entry preheader so SSA names stay unique across `_r17pre_` and `h0`.
-(def- xa-air-r17sp-pre-params (ps vt taken pacc aacc)
-  (if (null ps) (list (reverse pacc) (reverse aacc) taken)
-    (let* ((p (car ps)) (nm (xa-air-opt-loop-fresh-blk "_r17ep_" "" (xa-list-len pacc) vt taken))
+;; Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
+(def- xa-air-r17sp-pre-facts (ps sm acc)
+  (if (null ps) (reverse acc)
+    (let* ((p (car ps))
+           (np (if (and (fx>= (xa-list-len p) 3) (pairp (nth 2 p)))
+                 (list (nth 0 p) (nth 1 p) (xa-air-r16a4-ren-facts (nth 2 p) sm nil))
+                 p)))
+      (xa-air-r17sp-pre-facts (cdr ps) sm (cons np acc)))))
+
+;; Pass 1 of entry preheader param renaming: allocate fresh names and build old -> new `sm` map.
+(def- xa-air-r17sp-pre-params-go (ps vt taken sm pacc aacc)
+  (if (null ps) (list (xa-air-r17sp-pre-facts (reverse pacc) sm nil) (reverse aacc) taken)
+    (let* ((p (car ps)) (old (xa-air-v-param-name p))
+           (nm (xa-air-opt-loop-fresh-blk "_r17ep_" "" (xa-list-len pacc) vt taken))
            (np (if (fx>= (xa-list-len p) 3) (list nm (nth 1 p) (nth 2 p)) (list nm (nth 1 p)))))
-      (xa-air-r17sp-pre-params (cdr ps) vt (put taken nm t) (cons np pacc) (cons (list 'var nm) aacc)))))
+      (xa-air-r17sp-pre-params-go (cdr ps) vt (put taken nm t) (put sm old (list 'var nm))
+        (cons np pacc) (cons (list 'var nm) aacc)))))
+
+;; Freshly rename block 0 params and their `len-of`/`len-lin` facts for the new entry preheader `_r17pre_`.
+(def- xa-air-r17sp-pre-params (ps vt taken pacc aacc)
+  (xa-air-r17sp-pre-params-go ps vt taken (map) pacc aacc))
 
 (def- xa-air-r17sp-find-pre-base (orig-ps pre-ps (base str)) -> str
   (cond

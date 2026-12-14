@@ -6118,14 +6118,6 @@ template <typename A = AlVal>
       nullptr
     ),
     xa_air_mk_inst(
-      al_list(al_list(raw, "i64")),
-      "l.ptr.to.i64",
-      al_list(p),
-      nullptr,
-      nullptr,
-      nullptr
-    ),
-    xa_air_mk_inst(
       nullptr,
       "v.store",
       al_list(mt, p, sexp(al_sym("imm-i"), int64_t{0}), al_head(args)),
@@ -6164,6 +6156,14 @@ template <typename A = AlVal>
       return nullptr;
     }
   }()), al_list(
+    xa_air_mk_inst(
+      al_list(al_list(raw, "i64")),
+      "l.ptr.to.i64",
+      al_list(p),
+      nullptr,
+      nullptr,
+      nullptr
+    ),
     xa_air_mk_inst(
       al_list(al_list(al_head(ret), "i64")),
       "call.rt",

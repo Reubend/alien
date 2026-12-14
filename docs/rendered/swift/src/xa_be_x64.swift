@@ -4504,12 +4504,12 @@ func xaBeX64FpxScratch(_ ins: Any?, _ ds: Any?, _ ptr: Any?, _ raw: Any?, _ ret:
     return append(
         [
             xaAirMkInst([[ptr, "ptr"]], "l.alloca", [["imm-i", size]], nil, nil, nil),
-            xaAirMkInst([[raw, "i64"]], "l.ptr.to.i64", [p], nil, nil, nil),
             xaAirMkInst(nil, "v.store", [mt, p, ["imm-i", 0], args.0], nil, nil, nil)
         ],
         (w != nil ? nil : [xaAirMkInst(nil, "v.store", [mt, p, ["imm-i", 16], nth(1, args)], nil, nil, nil)]),
         (f != nil ? [xaAirMkInst(nil, "v.store", [mt, p, ["imm-i", 32], nth(2, args)], nil, nil, nil)] : nil),
         [
+            xaAirMkInst([[raw, "i64"]], "l.ptr.to.i64", [p], nil, nil, nil),
             xaAirMkInst(
                 [[ret.0, "i64"]],
                 "call.rt",

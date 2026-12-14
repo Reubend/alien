@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 216 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 218 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3185,6 +3185,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto at = xa_air_fn_attrs(fn);
   if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
     (!(nb == int64_t{3})) ||
+    al_truthy(xa_air_v_has_attr_p(at, "no-loop-vec")) ||
     al_truthy(xa_air_v_has_attr_p(at, "opt-size")) ||
     al_truthy(xa_air_v_has_attr_p(at, "wproof-body")) ||
     al_truthy(xa_air_v_has_attr_p(at, "ffi-export")) ||
@@ -3405,9 +3406,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_air_opt_r16_f64_divsqrt_slp_fn(auto fn) {
+  const auto at = xa_air_fn_attrs(fn);
   if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
-    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size")) ||
-    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "wproof-body"))) {
+    al_truthy(xa_air_v_has_attr_p(at, "no-loop-vec")) ||
+    al_truthy(xa_air_v_has_attr_p(at, "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(at, "wproof-body"))) {
     return fn;
   } else {
     const auto blks = xa_air_fn_blocks(fn);
@@ -4608,7 +4611,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto iv = xa_air_blk_insts(blk);
     const auto ps = al_get(preds_m, b);
     const auto in_ents = [&]() -> AlVal {
-      if (al_is_pair(ps) && al_has(out_m, al_head(ps))) {
+      if ((!(al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")))) &&
+        al_is_pair(ps) &&
+        al_has(out_m, al_head(ps))) {
         if (al_is_null(al_tail(ps))) {
           return al_get(out_m, al_head(ps));
         } else {
@@ -6553,23 +6558,53 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Freshly rename block 0 params for the new entry preheader so SSA names stay unique across `_r17pre_` and `h0`.
+/// Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 // local
-[[nodiscard]] AlVal xa_air_r17sp_pre_params(auto ps, auto vt, auto taken, auto pacc, auto aacc) {
+[[nodiscard]] AlVal xa_air_r17sp_pre_facts(auto ps, auto sm, auto acc) {
   if (al_is_null(ps)) {
-    return al_list(al_reverse(pacc), al_reverse(aacc), taken);
+    return al_reverse(acc);
   } else {
     const auto p = al_head(ps);
+    const auto np = [&]() -> AlVal {
+      if ((xa_list_len(p) >= int64_t{3}) && al_is_pair(al_nth(int64_t{2}, p))) {
+        return al_list(
+          al_nth(int64_t{0}, p),
+          al_nth(int64_t{1}, p),
+          xa_air_r16a4_ren_facts(al_nth(int64_t{2}, p), sm, nullptr)
+        );
+      } else {
+        return p;
+      }
+    }();
+    return xa_air_r17sp_pre_facts(al_tail(ps), sm, al_cons(np, acc));
+  }
+}
+
+/// Pass 1 of entry preheader param renaming: allocate fresh names and build old -> new `sm` map.
+// local
+[[nodiscard]] AlVal xa_air_r17sp_pre_params_go(auto ps, auto vt, auto taken, auto sm, auto pacc, auto aacc) {
+  if (al_is_null(ps)) {
+    return al_list(xa_air_r17sp_pre_facts(al_reverse(pacc), sm, nullptr), al_reverse(aacc), taken);
+  } else {
+    const auto p = al_head(ps);
+    const auto old = xa_air_v_param_name(p);
     const auto nm = xa_air_opt_loop_fresh_blk("_r17ep_", "", xa_list_len(pacc), vt, taken);
     const auto np = al_if((xa_list_len(p) >= int64_t{3}), [&]() { return al_list(nm, al_nth(int64_t{1}, p), al_nth(int64_t{2}, p)); }, [&]() { return al_list(nm, al_nth(int64_t{1}, p)); });
-    return xa_air_r17sp_pre_params(
+    return xa_air_r17sp_pre_params_go(
       al_tail(ps),
       vt,
       al_put(taken, nm, true),
+      al_put(sm, old, al_list(al_sym("var"), nm)),
       al_cons(np, pacc),
       al_cons(al_list(al_sym("var"), nm), aacc)
     );
   }
+}
+
+/// Freshly rename block 0 params and their `len-of`/`len-lin` facts for the new entry preheader `_r17pre_`.
+// local
+[[nodiscard]] AlVal xa_air_r17sp_pre_params(auto ps, auto vt, auto taken, auto pacc, auto aacc) {
+  return xa_air_r17sp_pre_params_go(ps, vt, taken, AlMap{}, pacc, aacc);
 }
 
 // local

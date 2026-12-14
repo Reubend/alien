@@ -3516,7 +3516,14 @@ fun xaBeA64EvMono(os: Any?, pos: Any?, cur: Any?, hc: Any?, closed: Any?, acc: A
             return reverse(acc)
         }
         xaBeA64EvDupP(os.first) != null -> {
-            return xaBeA64EvMono(os.second, pos, cur, hc, closed, Pair(os.first, acc))
+            return xaBeA64EvMono(
+                os.second,
+                pos,
+                if (vecp(cur)) listOf(-1L, -1L, null, 0L) else cur,
+                hc,
+                if (vecp(cur) && cur[2] != null) (closed + (xaBeA64EvKey(cur, pos) to true)) else closed,
+                Pair(os.first, acc)
+            )
         }
         else -> {
             val o = os.first
@@ -3535,7 +3542,11 @@ fun xaBeA64EvMono(os: Any?, pos: Any?, cur: Any?, hc: Any?, closed: Any?, acc: A
                         !closed.containsKey(o[0])
                     }
                     o[0] == hc[0] -> {
-                        o[1] >= hc[1]
+                        if (cur == hc) {
+                            o[1] >= hc[1]
+                        } else {
+                            o[1] > hc[1]
+                        }
                     }
                     else -> {
                         !closed.containsKey(o[0])

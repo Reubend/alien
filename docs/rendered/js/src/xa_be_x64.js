@@ -5079,7 +5079,6 @@ function xaBeX64FpxScratch(ins, ds, ptr, raw, ret, nm) {
   return append(
     [
       xaAirMkInst([[ptr, "ptr"]], "l.alloca", [[sym("imm-i"), size]], null, null, null),
-      xaAirMkInst([[raw, "i64"]], "l.ptr.to.i64", [p], null, null, null),
       xaAirMkInst(null, "v.store", [mt, p, [sym("imm-i"), 0n], head(args)], null, null, null)
     ],
     (
@@ -5093,6 +5092,7 @@ function xaBeX64FpxScratch(ins, ds, ptr, raw, ret, nm) {
         : null
     ),
     [
+      xaAirMkInst([[raw, "i64"]], "l.ptr.to.i64", [p], null, null, null),
       xaAirMkInst(
         [[head(ret), "i64"]],
         "call.rt",

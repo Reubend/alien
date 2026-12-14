@@ -3082,6 +3082,56 @@ xa_be_x64_dss_nhr_selftest() ->
         -1000000000,
         nil
     ),
+    DssUfr = al_vec([
+        'x64-frame',
+        nil,
+        nil,
+        0,
+        0,
+        0,
+        0,
+        ["rbx", "r14", "r15"],
+        [["rbx" | -16], ["r14" | -24], ["r15" | -32]],
+        #{},
+        -48,
+        -64,
+        -80,
+        -96,
+        96,
+        104,
+        #{},
+        nil,
+        #{},
+        nil,
+        0,
+        0,
+        #{},
+        0,
+        8,
+        #{},
+        nil,
+        0,
+        true
+    ]),
+    DssTrap = xa_be_x64_dead_slot_stores(
+        [
+            [0, "f_dss_trap"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 0],
+            [12, 4, 96],
+            [3, 5, -16, 3],
+            [3, 5, -24, 14],
+            [3, 5, -32, 15],
+            [3, 5, -40, 1],
+            [70, 3, 528],
+            [9, "rt_err_type"],
+            [75]
+        ],
+        DssUfr,
+        -1000000000,
+        nil
+    ),
     case ((xa_be_x64_st_dss_nhr_kept(1515870806) =:= [true, true, nil]) andalso
         (xa_be_x64_st_dss_nhr_kept(1515870800) =:= [true, nil, nil]) andalso
         (xa_be_x64_st_dss_nhr_kept(1515870726) =:= [nil, true, nil]) andalso
@@ -3093,7 +3143,11 @@ xa_be_x64_dss_nhr_selftest() ->
         al_truthy(xa_be_x64_ir_has_exact_op_p(DssCatchStr, [3, 5, -56, 3])) andalso
         al_truthy(xa_be_x64_ir_has_exact_op_p(DssCatchInt, [3, 5, -56, 3])) andalso
         (not al_truthy(xa_be_x64_ir_has_exact_op_p(DssCfgDead, [3, 5, -56, 3]))) andalso
-        al_truthy(xa_be_x64_ir_has_exact_op_p(DssCfgDead, [3, 5, -56, 1]))) of
+        al_truthy(xa_be_x64_ir_has_exact_op_p(DssCfgDead, [3, 5, -56, 1])) andalso
+        al_truthy(xa_be_x64_ir_has_exact_op_p(DssTrap, [3, 5, -16, 3])) andalso
+        al_truthy(xa_be_x64_ir_has_exact_op_p(DssTrap, [3, 5, -24, 14])) andalso
+        al_truthy(xa_be_x64_ir_has_exact_op_p(DssTrap, [3, 5, -32, 15])) andalso
+        (not al_truthy(xa_be_x64_ir_has_exact_op_p(DssTrap, [3, 5, -40, 1])))) of
         true -> true;
         false -> error("x64 selftest: dead-slot-store / emergency-scratch liveness regression failed")
     end.
