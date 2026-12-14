@@ -278,6 +278,40 @@
     (let ((st0 (xa-sb-get-val " ?st0" subst)))
       (and (not (null st0)) (xa-gtyp-any-nt-subst-p ts st0 subst)))))
 
+;; True under `--strict-types` when type `r` carries a typed `(pid M)`, nominal newtype, or function type that
+;; container/control-flow lookups must preserve instead of erasing to gradual `any`.
+(def xa-gtyp-strict-keep-val-p (r subst)
+  (and (xa-gtyp-subst-strict-p subst)
+    (or (xa-gtyp-type-has-typed-pid-p r subst)
+        (xa-gtyp-strict-any-nt-p (list r) subst)
+        (xa-gtyp-type-has-fn-p r subst))))
+
+;; True under `--strict-types` when any type in `ts` carries a typed `(pid M)`, nominal newtype, or function type.
+(def xa-gtyp-strict-any-keep-p (ts subst)
+  (and (xa-gtyp-subst-strict-p subst)
+    (or (xa-gtyp-any-typed-pid-p ts subst)
+        (xa-gtyp-strict-any-nt-p ts subst)
+        (xa-gtyp-any-fn-p ts subst))))
+
+;; Extracts `(keys . vals)` from a list of pair types `("g" "pair" (K V))`, returning nil if any element is not a 2-slot pair.
+(def xa-gtyp-pair-list-kvs (xs subst ks vs)
+  (if (null xs)
+    (cons (reverse ks) (reverse vs))
+    (let ((d (xa-gtyp-deref (car xs) subst)))
+      (if (and (pairp d) (equal (car d) "g") (equal (nth 1 d) "pair") (equal (xa-list-len (nth 2 d)) 2))
+        (xa-gtyp-pair-list-kvs (cdr xs) subst (cons (nth 0 (nth 2 d)) ks) (cons (nth 1 (nth 2 d)) vs))
+        nil))))
+
+;; Under `--strict-types`, types `(map-from-pairs xs)` on a heterogeneous pair list `("h" "list" lits)` by closing
+;; the key and value unions into `(map K V)` instead of erasing to untyped `map`; returns nil when elements are not pairs.
+(def xa-gtyp-map-from-pairs-hlist (lits state dyn)
+  (let ((kvs (xa-gtyp-pair-list-kvs lits (car dyn) nil nil)))
+    (if (null kvs)
+      nil
+      (let* ((kr (xa-gtyp-close-or-join (car kvs) state dyn))
+             (vr (xa-gtyp-close-or-join (cdr kvs) state (cdr kr))))
+        (cons (list "g" "map" (list (car kr) (car vr))) (cdr vr))))))
+
 ;; Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
 (def xa-gtyp-join-strs-strict (d1 d2 subst)
   (let ((jr (xa-gtyp-join-strs d1 d2)))
@@ -956,9 +990,10 @@
         (cons nil (cdr jr))
         (xa-gtyp-append-join-strict (cdr xs) (car jr) (cdr jr))))))
 
-;; Collects element types from `append` operands that are typed lists `("g" "list" (E))`, proper `("g" "pair" ...)`
-;; spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`, returning `(elems . t)` when any element carries
-;; a typed `(pid M)` or rigid `("tp" ...)`, else `nil`.
+;; Collects element types from `append` operands that are typed lists `("g" "list" (E))`, heterogeneous list literals
+;; `("h" "list" lits)`, proper `("g" "pair" ...)` spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`,
+;; returning `(elems . t)` when any element carries a typed `(pid M)`, rigid `("tp" ...)`, nominal newtype, or function
+;; type under `--strict-types`, else `nil`.
 (def xa-gtyp-append-strict-elems (xs subst acc has-strict)
   (if (null xs)
     (if has-strict (cons (reverse acc) t) nil)
@@ -971,7 +1006,11 @@
         ((and (pairp d) (equal (car d) "g") (equal (nth 1 d) "list") (equal (xa-list-len (nth 2 d)) 1))
          (let ((el (car (nth 2 d))))
            (xa-gtyp-append-strict-elems (cdr xs) subst (cons el acc)
-             (or has-strict (xa-gtyp-type-has-typed-pid-p el subst) (xa-gtyp-type-has-tp-p el subst)))))
+             (or has-strict (xa-gtyp-strict-keep-val-p el subst) (xa-gtyp-type-has-tp-p el subst)))))
+        ((and (pairp d) (equal (car d) "h") (equal (nth 1 d) "list") (pairp (xa-nth-safe 2 d)))
+         (let ((lits (xa-nth-safe 2 d)))
+           (xa-gtyp-append-strict-elems (cdr xs) subst (xa-rev-prepend lits acc)
+             (or has-strict (xa-gtyp-strict-any-keep-p lits subst) (xa-gtyp-any-tp-p lits subst)))))
         ((and (pairp d) (equal (car d) "g") (equal (nth 1 d) "pair") (equal (xa-list-len (nth 2 d)) 2))
          (let* ((sp (xa-gtyp-pair-spine d subst nil))
                 (es (car sp))
@@ -980,12 +1019,14 @@
                        ((equal tl "nil") es)
                        ((and (pairp tl) (equal (car tl) "g") (equal (nth 1 tl) "list") (equal (xa-list-len (nth 2 tl)) 1))
                         (cons (car (nth 2 tl)) es))
+                       ((and (pairp tl) (equal (car tl) "h") (equal (nth 1 tl) "list") (pairp (xa-nth-safe 2 tl)))
+                        (xa-append-fast (xa-nth-safe 2 tl) es))
                        ((equal (xa-gtyp-tp-ref-kind tl) "pair") (cons (xa-gtyp-tp-elem tl "#e") es))
                        (t nil))))
            (if (null all)
              nil
              (xa-gtyp-append-strict-elems (cdr xs) subst (xa-rev-prepend all acc)
-               (or has-strict (xa-gtyp-any-typed-pid-p all subst) (xa-gtyp-any-tp-p all subst))))))
+               (or has-strict (xa-gtyp-strict-any-keep-p all subst) (xa-gtyp-any-tp-p all subst))))))
         (t nil)))))
 
 ;; Splits a non-empty list into `(init-list . last-elem)` tail-recursively.
@@ -1699,6 +1740,7 @@
             (cons (xa-gtyp-mk-opt el) dyn1)
             nil))
          ((or (xa-gtyp-type-has-typed-pid-p el sub)
+              (xa-gtyp-strict-keep-val-p el sub)
               (and (vec-ref state 10) (xa-gtyp-type-has-tp-p el sub)))
           (cons (list "g" "list" (list el)) dyn1))
          (t nil))))))
@@ -1715,15 +1757,16 @@
       (let ((_k (xa-gtyp-neg-kept-chk hn (list t0 tdef) nil state sub))) (cons nil dyn1)))))
 
 ;; Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-;; typed `(pid M)` (directly or nested), returns `(tuple sym (or R str))` so `(at r 1)` cannot erase the protocol.
+;; typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
+;; `(at r 1)` cannot erase the result type to gradual `any`.
 (def xa-gtyp-xatry-ret (ft state subst)
   (let ((d (xa-gtyp-deref ft subst)))
-    (if (and (vec-ref state 10) (pairp d) (equal (car d) "fn") (xa-gtyp-type-has-typed-pid-p (nth 2 d) subst))
+    (if (and (vec-ref state 10) (pairp d) (equal (car d) "fn") (xa-gtyp-strict-keep-val-p (nth 2 d) subst))
       (list "g" "tuple" (list "sym" (xa-gtyp-mk-or (list (xa-gtyp-resolve-eval (nth 2 d) subst nil) "str"))))
       "vec")))
 
 ;; Continuation handler for `xa-gtyp-cont-at` kind-12 frames (`xa-try`, `catch-return`, `return-val`): runs
-;; `xa-gtyp-chk-any-args` and preserves typed-pid results of `xa-try` under `--strict-types`.
+;; `xa-gtyp-chk-any-args` and preserves strict results of `xa-try` under `--strict-types`.
 (def xa-gtyp-cont-at-12 (val fr rem state dyn)
   (let* ((dyn1 (xa-gtyp-chk-any-args (vec-ref fr 3) (list val) state dyn))
          (rt (if (equal (vec-ref fr 3) "xa-try") (xa-gtyp-xatry-ret val state (car dyn1)) (vec-ref fr 1))))
@@ -1741,13 +1784,16 @@
     (vec-ref state 10) (null (xa-gtyp-eff-claim-neg-p base subst))))
 
 ;; Common type of all field types when they are equal, closing heterogeneous closed records carrying typed `(pid M)`
-;; protocols to `(or ...)` so widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
+;; protocols (or nominal newtypes, function types, or rigid type parameters under `--strict-types`) to `(or ...)` so
+;; widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
 (def xa-gtrec-common-type-close (fields subst)
   (let ((ct (xa-gtrec-common-type-loop (cdr fields) subst (xa-gtyp-resolve-eval (nth 2 (car fields)) subst nil))))
     (if (not (null ct))
       ct
       (let ((ftys (xa-gtrec-field-types fields nil)))
-        (if (xa-gtyp-any-typed-pid-p ftys subst) (xa-gtyp-mk-or (xa-gtyp-resolve-list ftys subst nil)) nil)))))
+        (if (or (xa-gtyp-any-typed-pid-p ftys subst) (xa-gtyp-strict-any-keep-p ftys subst))
+          (xa-gtyp-mk-or (xa-gtyp-resolve-list ftys subst nil))
+          nil)))))
 
 ;; Worker of `xa-gtrec-common-type-close` checking whether every remaining field resolves to `acc`.
 (def xa-gtrec-common-type-loop (fields subst acc)

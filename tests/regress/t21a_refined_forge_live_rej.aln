@@ -2087,21 +2087,20 @@
           "(def main () -> i64 (f (map (quote :d) (mk (quote __struct_so)))))\n")
         (cat "pattern so cannot be decided against (or (tuple sym userid str) struct:so): (tuple sym userid str)" pt)))))
 
-;; The R218 `--strict-types` cases: an `any` value (here a heterogeneous map read, which no annotation names) never
-;; passes a variant or type pattern of a nominal with a declared field under `--strict-types`, in default mode it still
-;; casts gradually.
+;; The R218 `--strict-types` cases: a heterogeneous map read carrying a newtype keeps its closed union under
+;; `--strict-types` (never erasing to `any`) and refuses both variant and type patterns against the forging vector member.
 (def- tf-r218-strict-cases () -> (list (list str))
   (let ((src (cat "(newtype UserId i64)\n(newtype OrderId i64)\n(data DO (MkO (o OrderId)) (EO))\n"
                "(def- take-ord ((o OrderId)) -> i64 (orderid-val o))\n"
                "(def- get-o ((d DO)) -> i64 (match d ((MkO o) (take-ord o)) ((EO) 0)))\n(def- mk-k () -> sym (quote :d))\n"))
         (body "(let ((m (map (mk-k) (vec tag (make-userid 42)) (quote :x) \"hi\"))) (match (get m (quote :d)) ")
         (main "(def main () -> i64 (f (vec-ref (MkO (make-orderid 1)) 0)))\n")
-        (hint "any passes the same runtime test (an any value may be a vector forging its header"))
+        (hint "vec (heterogeneous) passes the same runtime test"))
     (list
       (list "r218_st_any_variant" (cat src "(def- f ((tag i64)) -> i64 " body "((MkO o) (take-ord o)) ((: w vec) 0) (_ 1))))\n" main)
-        (cat "pattern (mko o) cannot be decided against any: " hint))
+        (cat "pattern (mko o) cannot be decided against (or str vec (heterogeneous)): " hint))
       (list "r218_st_any_typat" (cat src "(def- f ((tag i64)) -> i64 " body "((: d DO) (get-o d)) (_ 1))))\n" main)
-        (cat "type pattern do cannot be decided against any: " hint)))))
+        (cat "type pattern do cannot be decided against (or str vec (heterogeneous)): " hint)))))
 
 ;; The `(tag source printed)` programs the R218 seal keeps accepting: a catch-all binder over a genuine ADT matched by a
 ;; typed match that decides it, a nested struct pattern over a genuine struct or a tuple whose slots fill its fields,

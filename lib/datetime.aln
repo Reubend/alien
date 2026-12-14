@@ -1150,7 +1150,7 @@
     (if (digit? (peek s i)) (nat-loop s i 0 limit) (make-scannat -1 i)))
 
   ;; Caps the symmetric duration magnitude and cron step inputs at signed 64-bit whole seconds.
-  (def- (max-whole n) () -> n 9223372036854775807)
+  (def- max-whole () -> int 9223372036854775807)
 
   ;; Splits a bounded duration magnitude into normalized days and residual seconds.
   (def- (duration-value a) ((sgn i64) (raw a) (nanos i64)) -> (res/Result (Duration i64) str)

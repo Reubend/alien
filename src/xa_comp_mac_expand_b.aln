@@ -1280,7 +1280,7 @@
     ((null e) (xa-fev-tchk-co "nil" fn-map req kstk))
     ((eq e t) (xa-fev-tchk-co "bool" fn-map req kstk))
     ((f64p e) (xa-fev-tchk-co "f64" fn-map req kstk))
-    ((numberp e) (xa-fev-tchk-co (let ((d (xa-typ-int-lit-type e))) (cond ((equal d 1) "i64") ((equal d 0) "any") (t "int"))) fn-map req kstk))
+    ((numberp e) (xa-fev-tchk-co (let ((d (xa-typ-int-lit-type e))) (cond ((equal d 1) "i64") ((or (equal d 0) (equal d "i64b")) "any") (t "int"))) fn-map req kstk))
     ((stringp e) (xa-fev-tchk-co "str" fn-map req kstk))
     ((symbolp e) (xa-fev-tchk-co (let ((v (get tenv e))) (if (null v) "any" v)) fn-map req kstk))
     (t
@@ -1292,7 +1292,7 @@
               (cond
                 ((and (pairp req) (eq (car req) 'list-of) (fx> (xa-fev-val-ty-fuel q req 65536) 0)) req)
                 ((null q) "nil") ((eq q t) "bool") ((symbolp q) "sym") ((stringp q) "str") ((f64p q) "f64")
-                ((numberp q) (let ((d (xa-typ-int-lit-type q))) (cond ((equal d 1) "i64") ((equal d 0) "any") (t "int"))))
+                ((numberp q) (let ((d (xa-typ-int-lit-type q))) (cond ((equal d 1) "i64") ((or (equal d 0) (equal d "i64b")) "any") (t "int"))))
                 ((pairp q) "list") (t "any"))
               fn-map req kstk)))
          ((eq hd 'lambda)

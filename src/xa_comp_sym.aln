@@ -692,23 +692,25 @@
 ;;; ============================================================================
 
 ;; Exact-integer and numeric widening lattice shared by unification, container element positions and branch
-;; joins: `i64 <: int <: num` and `f64 <: num` hold one way only, so narrowing (`int -> i64`, `num -> int`,
-;; `num -> f64`) stays statically rejected and only a predicate refinement recovers the narrower type.
+;; joins: `i64 <: int <: num` and `f64 <: num` hold one way only, while signed 62..64-bit integer literals
+;; (`"i64b"`) widen to `i64`, `int`, and `num` without matching non-numeric types or nominal newtypes.
 (def xa-gtyp-num-widen-ok-p (t1 t2)
   (cond
-    ((equal t2 "num") (xa-str-in t1 "i64" "int" "f64" "num"))
-    ((equal t2 "int") (xa-str-in t1 "i64" "int"))
+    ((equal t2 "num") (xa-str-in t1 "i64" "i64b" "int" "f64" "num"))
+    ((equal t2 "int") (xa-str-in t1 "i64" "i64b" "int"))
+    ((equal t2 "i64") (equal t1 "i64b"))
     (t nil)))
 
-;; Tests whether a normalized base name is one of the four numeric scalars.
+;; Tests whether a normalized base name is one of the numeric scalars (including signed 64-bit literals `"i64b"`).
 (def xa-gtyp-num-base-p (s)
-  (xa-str-in s "i64" "int" "f64" "num"))
+  (xa-str-in s "i64" "i64b" "int" "f64" "num"))
 
-;; Least upper bound of two numeric scalar bases, or `nil` when the pair has no `int`/`num` member (keeping the
-;; legacy `i64` vs `f64` join, which widens to gradual `any` rather than collapsing to `num`).
+;; Least upper bound of two numeric scalar bases, or `nil` when the pair has no exact-integer/num join (keeping
+;; the legacy `i64` vs `f64` join, while joining `"i64"` and `"i64b"` to `"i64"`).
 (def xa-gtyp-num-join-base (s1 s2)
   (cond
     ((null (and (xa-gtyp-num-base-p s1) (xa-gtyp-num-base-p s2))) nil)
+    ((and (xa-str-in s1 "i64" "i64b") (xa-str-in s2 "i64" "i64b")) "i64")
     ((and (null (xa-str-in s1 "int" "num")) (null (xa-str-in s2 "int" "num"))) nil)
-    ((and (xa-str-in s1 "i64" "int") (xa-str-in s2 "i64" "int")) "int")
+    ((and (xa-str-in s1 "i64" "i64b" "int") (xa-str-in s2 "i64" "i64b" "int")) "int")
     (t "num")))

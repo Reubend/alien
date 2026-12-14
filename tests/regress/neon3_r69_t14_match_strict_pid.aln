@@ -14,7 +14,7 @@
     "(data (Opt a) (MySome (v a)) (MyNone))\n(def (sneak a) ((x a)) -> i64 !actors (match x ((MySome p) (progn (send p \"hi\") 0)) (_ 0)))\n(def main () -> i64 0)\n"
     ;; 3. union of differently typed pid ADTs yields opaque <#mf:...>
     "(data (Opt a) (MySome (v a)) (MyNone))\n(def bad ((x (or (Opt (pid i64)) (Opt (pid str))))) -> i64 !actors (match x ((MySome p) (progn (send p \"hi\") 0)) (_ 0)))\n(def main () -> i64 0)\n"
-    ;; 4. locally shadowed ADT accessor on pid-carrying ADT yields opaque <#mf:...>
+    ;; 4. locally shadowed ADT accessor on pid-carrying ADT still resolves the generated accessor's exact (pid i64) field type
     "(data (Opt a) (MySome (v a)) (MyNone))\n(def bad ((o (Opt (pid i64)))) -> i64 !actors (let ((mysome-v 1)) (match o ((MySome p) (progn (send p \"hi\") 0)) (_ 0))))\n(def main () -> i64 0)\n"
     ;; 5. concrete (Opt (pid i64)) match binder rejects mismatched str send
     "(data (Opt a) (MySome (v a)) (MyNone))\n(def bad ((o (Opt (pid i64)))) -> i64 !actors (match o ((MySome p) (progn (send p \"hi\") 0)) (_ 0)))\n(def main () -> i64 0)\n"

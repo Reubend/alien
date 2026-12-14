@@ -1196,6 +1196,9 @@
   (cond
     ((equal t1 t2) (xa-gtyp-unify-loop-n rem subst n))
     ((xa-gtyp-num-widen-ok-p t1 t2) (xa-gtyp-unify-loop-n rem subst n))
+    ((and (equal t1 "i64b") (null (xa-gtyp-subst-strict-p subst))
+          (null (xa-nt-code-p t2)) (null (xa-gtyp-eff-cast-bad-p t2 subst)))
+     (xa-gtyp-unify-loop-n rem subst n))
     ((xa-sym-widen-ok-p t1 t2) (xa-gtyp-unify-loop-n rem subst n))
     ((and (equal t1 "vec") (xa-typ-is-struct-p t2) (xa-gtyp-nom-claim-p t2 subst)) (cons nil subst))
     ((and (equal t2 "vec") (xa-typ-is-struct-p t1) (xa-gtyp-nom-negclaim-p t1 subst)) (cons nil subst))
