@@ -8,9 +8,10 @@
   (import parquet_delta :as d)
   (import parquet_pages :as p)
   (import parquet_bytes :as by)
-  (export Vals Ints Floats Bytes Dict Prep prep-page prep-present prep-aux prep-end validate-page
-          decode-dict fill-ints fill-floats fill-index byte-segs float-nans nan-map f64-at f32-at
-          count-present vals-count dict-nan-map)
+  (export Vals Ints Floats Bytes Dict Prep prep-page prep-present prep-aux prep-end
+          validate-page decode-dict fill-ints fill-floats fill-index byte-segs
+          float-nans nan-map f64-at f32-at count-present vals-count dict-nan-map
+          dense32-from-u8 canon-f64-from-u8 all-dense-plain? concat-plain-8)
 
   ;; Decoded values by level entry. Ints hold BOOLEAN (0/1), INT32 and INT64 (full 64-bit lanes); Floats hold FLOAT
   ;; and DOUBLE widened to f64 with canonical NaNs, plus (entry . exact bits) for every non-canonical NaN; Bytes are
@@ -121,6 +122,32 @@
         ((and (fx= enc 9) (fx> tw 0) (not (fx= ty 3)))
          (if (fx= (fx* k tw) room) (r/Ok (make-prep pg k none -1)) (r/Err "parquet: wrong BYTE_STREAM_SPLIT size")))
         (t (r/Err (cat "parquet: unsupported encoding " (str enc) " for physical type " (str ty)))))))
+
+  ;; Sign-extends an unboxed little-endian INT32 from a u8-vec into the public i64 lanes.
+  (defmacro u8-int32-at (b q)
+    `(fx- (fxxor (u8-vec-u32-at ,b ,q) 2147483648) 2147483648))
+
+  ;; Scalar tail for widening dense INT32 values directly from a u8-vec.
+  (def- dense32-u8-tail ((b u8-vec) (out !i64-vec) (k i64) (cnt i64)) -> !i64-vec
+    (if (fx>= k cnt) out
+      (dense32-u8-tail b (i64-vec-set out k (u8-int32-at b (fxshl k 2))) (fx+ k 1) cnt)))
+
+  ;; 8x-unrolled dense INT32 widening directly from u8-vec (#505 loop-BCE on out; zero intermediate str copy).
+  (def- dense32-u8-loop ((b u8-vec) (out !i64-vec) (k i64) (cnt8 i64) (cnt i64)) -> !i64-vec
+    (if (fx>= k cnt8) (dense32-u8-tail b out k cnt)
+      (let* ((p (fxshl k 2))
+             ((v0 !i64-vec) (i64-vec-set out k (u8-int32-at b p)))
+             ((v1 !i64-vec) (i64-vec-set v0 (fx+ k 1) (u8-int32-at b (fx+ p 4))))
+             ((v2 !i64-vec) (i64-vec-set v1 (fx+ k 2) (u8-int32-at b (fx+ p 8))))
+             ((v3 !i64-vec) (i64-vec-set v2 (fx+ k 3) (u8-int32-at b (fx+ p 12))))
+             ((v4 !i64-vec) (i64-vec-set v3 (fx+ k 4) (u8-int32-at b (fx+ p 16))))
+             ((v5 !i64-vec) (i64-vec-set v4 (fx+ k 5) (u8-int32-at b (fx+ p 20))))
+             ((v6 !i64-vec) (i64-vec-set v5 (fx+ k 6) (u8-int32-at b (fx+ p 24)))))
+        (dense32-u8-loop b (i64-vec-set v6 (fx+ k 7) (u8-int32-at b (fx+ p 28))) (fx+ k 8) cnt8 cnt))))
+
+  ;; Widens n little-endian INT32 values directly from u8-vec b[0..4*n) into a fresh i64-vec.
+  (def dense32-from-u8 ((b u8-vec) (n i64)) -> i64-vec
+    (dense32-u8-loop b (i64-vec-make n 0) 0 (fx- n 7) n))
 
   ;; Sign-extends an unboxed little-endian INT32 into the public i64 lanes.
   (defmacro int32-at (s q)
@@ -498,13 +525,43 @@
           ((r/Ok g) (byte-segs (cdr ps) ty wd dict defs mx room
                                (if (member enc (list 2 7 8 9)) (fx+ used (len (by/seg-data g))) used) (cons g out)))))))
 
-  ;; Dense PLAIN integers of a dictionary page.
+  ;; Scans dense little-endian DOUBLEs directly inside u8-vec b[0..8*n) for non-canonical NaN payloads.
+  (def- u8-double-nans ((b u8-vec) (i i64) (n i64) (out (list (pair i64 int)))) -> (list (pair i64 int))
+    (if (fx>= i n) out
+      (let* ((q (fxshl i 3)) (hi (u8-vec-u32-at b (fx+ q 4))))
+        (if (not (fx= (fxand hi 2146435072) 2146435072))
+          (u8-double-nans b (fx+ i 1) n out)
+          (let ((x (odd-nan (u8-vec-u32-at b q) hi 8)))
+            (u8-double-nans b (fx+ i 1) n (if (< x 0) out (cons (cons i x) out))))))))
+
+  ;; True when every validated page in ps is dense PLAIN (encoding 0, zero nulls).
+  (def all-dense-plain? ((ps (list Prep))) -> bool
+    (or (null ps)
+        (let* ((pr (car ps)) (pg (prep-page pr)))
+          (and (fx= (p/page-enc pg) 0) (fx= (prep-present pr) (p/page-n pg)) (all-dense-plain? (cdr ps))))))
+
+  ;; Appends dense PLAIN 8-byte page payloads into !strbuf via AVX2 strbuf-push-slice! (zero zero-fill).
+  (def- concat-plain-8-lp ((ps (list Prep)) (sb !strbuf)) -> str
+    (if (null ps) (strbuf-to-str sb)
+      (let* ((pg (prep-page (car ps))) (q (p/page-val-start pg)) (nb (fxshl (p/page-n pg) 3)))
+        (concat-plain-8-lp (cdr ps) (strbuf-push-slice! sb (p/page-buf pg) q (fx+ q nb))))))
+
+  ;; Concatenates multi-page dense PLAIN 8-byte values into one contiguous buffer for bulk bytes-to-{i64,f64}-vec.
+  (def concat-plain-8 ((ps (list Prep)) (n i64)) -> str
+    (concat-plain-8-lp ps (strbuf-new (fxshl n 3))))
+
+  ;; Canonicalizes NaN lanes of fv and collects non-canonical NaN bit payloads straight from u8-vec b (zero re-decode).
+  (def canon-f64-from-u8 ((b u8-vec) (fv f64-vec) (n i64) (tab f64-vec)) -> Vals
+    (Floats (canon-f64-copy fv 0 n (f64-vec-ref tab 2048) (f64-vec-make n 0.0))
+            (nan-map (u8-double-nans b 0 n nil) (map))))
+
+  ;; Dense PLAIN integers of a dictionary page (uses bulk bytes-to-i64-vec below the 64 MiB builtin cap).
   (def- dict-ints ((s str) (q i64) (ty i64) (n i64)) -> i64-vec
     (let ((none (i64-vec-make 0 0)))
       (case ty
         ((0) (bools s q 0 none 0 t (i64-vec-make n 0) 0 n))
         ((1) (dense32 s q (i64-vec-make n 0) 0 n))
-        (else (dense64 s q (i64-vec-make n 0) 0 n)))))
+        (else (if (fx<= n 8388608) (bytes-to-i64-vec s q n) (dense64 s q (i64-vec-make n 0) 0 n))))))
 
   ;; Indexes recorded non-canonical NaNs by entry.
   (def nan-map ((xs (list (pair i64 int))) (m (map i64 int))) -> (map i64 int)
@@ -520,8 +577,9 @@
            ((r/Err x) (r/Err x)) ((r/Ok g) (r/Ok (Bytes (vec g))))))
         ((fx> (if (fx= ty 0) (fxshr (fx+ n 7) 3) (fx* n tw)) (fx- e q)) (r/Err "parquet: truncated dictionary page"))
         ((or (fx= ty 4) (fx= ty 5))
-         (let* ((fv (if (fx= ty 4) (singles s q tab none 0 t (f64-vec-make n 0.0) 0 n)
-                      (dense-double s q (f64-vec-make n 0.0) 0 n)))
+         (let* ((fv (cond ((fx= ty 4) (singles s q tab none 0 t (f64-vec-make n 0.0) 0 n))
+                          ((fx<= n 8388608) (bytes-to-f64-vec s q n))
+                          (t (dense-double s q (f64-vec-make n 0.0) 0 n))))
                 (sum (f64-vec-sum fv)))
            (if (f64= sum sum)
              (r/Ok (Floats fv (map)))

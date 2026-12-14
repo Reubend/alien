@@ -228,6 +228,100 @@
                  (_ nil))))
     (and d-ok p-ok w-ok)))
 
+;; Builds a deterministic list of n strings of varied lengths 0..17 to exercise 4x-unrolled plain-offsets-dense32.
+(def- mk-strs ((i i64) (n i64) (acc (list str))) -> (list str)
+  (if (fx>= i n) (reverse acc)
+    (let ((k (fxmod i 5)))
+      (mk-strs (fx+ i 1) n (cons (case k ((0) "") ((1) "a") ((2) "xy") ((3) (cat "row-" (str i))) (else (cat "long-val-" (str i)))) acc)))))
+
+;; Verifies compact Vals (I32s, Bytes32, Dict32, IntsPages/FloatsPages), Snappy direct-to-u8 numeric fast path,
+;; hybrid-into-i32 12-bit unpack + OOB rejection, and optimized writer stats/BigInt-i32 rejection.
+(def- compact-and-fast-ok? () -> bool
+  (let* ((i32s (i64-vec-from-list (list -2147483648 -1 0 1 42 2147483647 -999 777 123456)))
+         (i64s (i64-vec-from-list (list -9000000000000000 0 1 2 3 4 5 6 9000000000000000)))
+         (f64s (f64-vec-from-list (list -0.0 0.0 -3.5 1.25 99.5 -100.25 42.0 0.5 7.75)))
+         (strs (mk-strs 0 9 nil))
+         (cols (list (pw/int32-column "j" i32s nil) (pw/int64-column "i" i64s nil)
+                     (pw/double-column "d" f64s nil) (pw/string-column "s" strs nil)))
+         (chk-codec
+          (lambda ((codec i64)) -> bool
+            (match (pw/write cols codec 5)
+              ((r/Ok raw)
+               (match (pq/open raw)
+                 ((r/Ok f)
+                  (match (pq/read-parallel f nil nil (pq/default-limits))
+                    ((r/Ok bs)
+                     (and (fx= (len bs) 2)
+                          (let ((b0 (car bs)) (b1 (car (cdr bs))))
+                            (and (= (pq/column-int (at (pq/batch-columns b0) 0) 0) -2147483648)
+                                 (= (pq/column-int (at (pq/batch-columns b1) 0) 0) 2147483647)
+                                 (= (pq/column-int (at (pq/batch-columns b0) 1) 0) -9000000000000000)
+                                 (= (pq/column-int (at (pq/batch-columns b1) 1) 3) 9000000000000000)
+                                 (f64= (pq/column-float (at (pq/batch-columns b0) 2) 3) 1.25)
+                                 (equal (pq/column-bytes (at (pq/batch-columns b0) 3) 0) "")
+                                 (equal (pq/column-bytes (at (pq/batch-columns b0) 3) 3) "row-3")
+                                 (equal (pq/column-bytes (at (pq/batch-columns b1) 3) 3) "row-8")))))
+                    (_ nil)))
+                 (_ nil)))
+              (_ nil))))
+         ;; 12-bit hybrid-into (4-lane unpack-w12): valid + OOB rejection sentinel.
+         (hvec (i64-vec-set (i64-vec-set (i64-vec-make 16 123) 0 4092) 15 4091))
+         (henc (pb/hybrid-encode hvec 12))
+         (ho1 (pb/hybrid-into henc 0 (len henc) 12 4092 16 (i64-vec-make 16 0) 0))
+         (ho2 (pb/hybrid-into henc 0 (len henc) 12 4091 16 (i64-vec-make 16 0) 0))
+         ;; Snappy DOUBLE chunk containing a NaN must decode cleanly with exact NaN bits via try-fast-snappy-step.
+         (f-nan (f64-vec-set (f64-vec-make 8 1.5) 3 (f64/ 0.0 0.0)))
+         (nan-ok (match (pw/write (list (pw/double-column "dn" f-nan nil)) 1 8)
+                   ((r/Ok raw)
+                    (match (pq/open raw)
+                      ((r/Ok f)
+                       (match (pq/read f)
+                         ((r/Ok bs)
+                          (let ((c (at (pq/batch-columns (car bs)) 0)))
+                            (and (f64= (pq/column-float c 0) 1.5)
+                                 (not (f64= (pq/column-float c 3) (pq/column-float c 3)))
+                                 (= (pq/column-float-bits c 3) 9221120237041090560))))
+                         (_ nil)))
+                      (_ nil)))
+                   (_ nil)))
+         ;; Out-of-range BigInt in Int32s column must be rejected cleanly by int32s-ok-dense?.
+         (bad32 (pw/write (list (pw/int32-column "bad" (i64-vec-from-list (list 0 2147483648)) nil)) 0 2)))
+    (and (funcall chk-codec 0)
+         (funcall chk-codec 1)
+         (funcall chk-codec 5)
+         (funcall chk-codec 7)
+         (fx= (i64-vec-ref ho1 0) 4092)
+         (fx= (i64-vec-ref ho1 15) 4091)
+         (fx< (i64-vec-ref ho2 0) 0)
+         nan-ok
+         (r/err-p bad32))))
+
+;; Decodes lowercase hex into bytes (fixture builder for hand-checked files).
+(def- unhex ((h str) (i i64) (sb !strbuf)) -> str
+  (if (fx>= i (len h)) (strbuf-to-str sb)
+    (let ((d (lambda ((c i64)) -> i64 (if (fx< c 58) (fx- c 48) (fx- c 87)))))
+      (unhex h (fx+ i 2) (strbuf-push-byte! sb (fx+ (fx* 16 (funcall d (byte h i))) (funcall d (byte h (fx+ i 1)))))))))
+
+;; A required BYTE_ARRAY dictionary column ["x" "yz" "x"] whose index page declares bit width 32 (legal per Parquet
+;; spec) must decode cleanly through the direct dictionary index path, and hybrid-into must accept bit width 32.
+(def- dict-bw32-ok? () -> bool
+  (let* ((f32 (unhex (cat "504152311504151615164c150415000000010000007802000000797a1500154415442c15061510150615060000200300000000"
+                          "010000000000000000000000000000000000000000000000000000001502192c4806736368656d61150200150c2500180173001606"
+                          "191c191c26081c150c1925001019180173150016061696011696012638260800001600160600280c707167656e2072657669657700"
+                          "4e00000050415231") 0 (strbuf-new 165)))
+         (h32 (pb/hybrid-encode (i64-vec-set (i64-vec-make 9 1) 8 7) 32))
+         (o32 (pb/hybrid-into h32 0 (len h32) 32 7 9 (i64-vec-make 9 0) 0)))
+    (and (fx= (len f32) 165)
+         (fx= (i64-vec-ref o32 0) 1) (fx= (i64-vec-ref o32 8) 7)
+         (match (pq/open f32)
+           ((r/Ok f)
+            (match (pq/read f)
+              ((r/Ok bs) (let ((c (at (pq/batch-columns (car bs)) 0)))
+                           (and (fx= (pq/column-count c) 3) (equal (pq/column-bytes c 0) "x")
+                                (equal (pq/column-bytes c 1) "yz") (equal (pq/column-bytes c 2) "x"))))
+              (_ nil)))
+           (_ nil)))))
+
 ;; Runs every check; fixture files are read with the fs-ro capability only.
 (def main () -> str !fs-ro
   (let* ((flat (read-file "tests/data/parquet/flat_plain_v1.parquet"))
@@ -254,4 +348,6 @@
       ((not (writer-ok?)) "FAIL: writer round trip")
       ((not (float-rounding-ok?)) "FAIL: writer FLOAT rounding")
       ((not (wasm-stack-ok?)) "FAIL: Wasm32 O(1) stack delta/pages")
+      ((not (compact-and-fast-ok?)) "FAIL: Snappy u8 fast path, unpack-w12, NaN DOUBLE, writer")
+      ((not (dict-bw32-ok?)) "FAIL: dictionary index pages with bit width 32")
       (t "ALL_TESTS_PASSED"))))

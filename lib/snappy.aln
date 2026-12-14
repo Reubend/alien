@@ -5,7 +5,7 @@
 (module snappy
   (import result :as r)
   (import columnar_wire :as w)
-  (export decompress decompress-limit decompress-range compress)
+  (export decompress decompress-limit decompress-range decompress-to-u8 decompress-to-u8-cap compress)
 
   ;; Loads up to four little-endian length or offset bytes whose extent was checked.
   (def- little ((s str) (p i64) (n i64) (i i64) (a i64)) -> i64
@@ -30,72 +30,280 @@
             (values (fx+ p 1) (fx+ 4 (fxand (fxshr tag 2) 7)) (fx+ d (fxshl (fxand tag 224) 3)))
             (values (fx+ p width) (fx+ 1 (fxshr tag 2)) d))))))
 
-  ;; Purely parses a 1-4 byte literal extension or 5-byte copy tag, returning (values kind next-p arg1 arg2):
-  ;; kind -1 = invalid, 0 = literal s[arg1..arg1+arg2), 1 = backref (dist=arg1, len=arg2).
-  (def- parse-slow-tag ((s str) (p i64) (end i64) (o i64) (n i64) (tag i64)) -> (values i64 i64 i64 i64)
-    (if (fx= (fxand tag 3) 0)
-      (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
-        (if (or (fx< at 0) (fx> k (fx- end at)) (fx> k (fx- n o))) (values -1 0 0 0)
-          (values 0 (fx+ at k) at k)))
-      (bind ((next i64) (k i64) (d i64)) (copy-tag s (fx+ p 1) end tag)
-        (if (or (fx< next 0) (fx= d 0) (fx> d o) (fx> k (fx- n o))) (values -1 0 0 0)
-          (values 1 next d k)))))
+  ;; Copies one 4-byte word within an affine !u8-vec (reads before consuming out so uniqueness checks stay exact).
+  (defmacro u8-copy4 (out dst src)
+    `(let ((w# (u8-vec-u32-at ,out ,src)))
+       (u8-vec-set-u32 ,out ,dst w#)))
 
-  ;; Compact interior decoder: one u32 load fetches tag plus offset or 1..2 inline literal bytes while keeping
-  ;; the loop frame small and spill-free; strictly self-tail-recursive for O(1) stack on Wasm32 --wasm-no-tail-call.
-  (def- replay ((s str) (p i64) (end i64) (lim4 i64) (out !strbuf) (o i64) (n i64)) -> !strbuf
-    (if (fx> p lim4) (replay-tail s p end out o n)
-      (let* ((w (bytes-u32-at s p)) (tag (fxand w 255)) (kind (fxand tag 3)))
+  ;; Copies exact k bytes from s[at..at+k) into out[o..o+k) using bulk u8-vec-copy-str for k >= 64, else 16B/4B/1B words.
+  (def- copy-lit-slow ((s str) (at i64) (out !u8-vec) (o i64) (k i64)) -> !u8-vec
+    (cond
+      ((fx>= k 64) (u8-vec-copy-str out o (sub s at (fx+ at k))))
+      ((fx>= k 16)
+       (let* (((o1 !u8-vec) (u8-vec-set-u32 out o (bytes-u32-at s at)))
+              ((o2 !u8-vec) (u8-vec-set-u32 o1 (fx+ o 4) (bytes-u32-at s (fx+ at 4))))
+              ((o3 !u8-vec) (u8-vec-set-u32 o2 (fx+ o 8) (bytes-u32-at s (fx+ at 8))))
+              ((o4 !u8-vec) (u8-vec-set-u32 o3 (fx+ o 12) (bytes-u32-at s (fx+ at 12)))))
+         (copy-lit-slow s (fx+ at 16) o4 (fx+ o 16) (fx- k 16))))
+      ((fx>= k 4)
+       (copy-lit-slow s (fx+ at 4) (u8-vec-set-u32 out o (bytes-u32-at s at)) (fx+ o 4) (fx- k 4)))
+      ((fx> k 0)
+       (copy-lit-slow s (fx+ at 1) (u8-vec-set out o (byte s at)) (fx+ o 1) (fx- k 1)))
+      (t out)))
+
+  ;; Copies exact k bytes forward from out[o-d..] into out[o..o+k) for d >= 4 (overlap-safe, zero slop).
+  (def- copy-match-u32 ((out !u8-vec) (src i64) (o i64) (k i64)) -> !u8-vec
+    (cond
+      ((fx>= k 16)
+       (let* (((o1 !u8-vec) (u8-copy4 out o src))
+              ((o2 !u8-vec) (u8-copy4 o1 (fx+ o 4) (fx+ src 4)))
+              ((o3 !u8-vec) (u8-copy4 o2 (fx+ o 8) (fx+ src 8)))
+              ((o4 !u8-vec) (u8-copy4 o3 (fx+ o 12) (fx+ src 12))))
+         (copy-match-u32 o4 (fx+ src 16) (fx+ o 16) (fx- k 16))))
+      ((fx>= k 4)
+       (copy-match-u32 (u8-copy4 out o src) (fx+ src 4) (fx+ o 4) (fx- k 4)))
+      ((fx> k 0)
+       (let ((b (u8-vec-ref out src)))
+         (copy-match-u32 (u8-vec-set out o b) (fx+ src 1) (fx+ o 1) (fx- k 1))))
+      (t out)))
+
+  ;; Fills exact k bytes with repeated 32-bit pattern w (for d=2 and d=4 RLE backrefs, zero loads, zero slop).
+  (def- fill-u32-pat ((out !u8-vec) (o i64) (k i64) (w i64)) -> !u8-vec
+    (cond
+      ((fx>= k 16)
+       (let* (((o1 !u8-vec) (u8-vec-set-u32 out o w))
+              ((o2 !u8-vec) (u8-vec-set-u32 o1 (fx+ o 4) w))
+              ((o3 !u8-vec) (u8-vec-set-u32 o2 (fx+ o 8) w))
+              ((o4 !u8-vec) (u8-vec-set-u32 o3 (fx+ o 12) w)))
+         (fill-u32-pat o4 (fx+ o 16) (fx- k 16) w)))
+      ((fx>= k 4) (fill-u32-pat (u8-vec-set-u32 out o w) (fx+ o 4) (fx- k 4) w))
+      ((fx> k 0) (fill-u32-pat (u8-vec-set out o (fxand w 255)) (fx+ o 1) (fx- k 1) (fxshr w 8)))
+      (t out)))
+
+  ;; Fills exact k bytes with an 8-byte pattern (w0, w1) for d=8 constant int64 runs (16B/iter, zero loads, zero STLF).
+  (def- fill-u32-2 ((out !u8-vec) (o i64) (k i64) (w0 i64) (w1 i64)) -> !u8-vec
+    (cond
+      ((fx>= k 16)
+       (let* (((o1 !u8-vec) (u8-vec-set-u32 out o w0))
+              ((o2 !u8-vec) (u8-vec-set-u32 o1 (fx+ o 4) w1))
+              ((o3 !u8-vec) (u8-vec-set-u32 o2 (fx+ o 8) w0))
+              ((o4 !u8-vec) (u8-vec-set-u32 o3 (fx+ o 12) w1)))
+         (fill-u32-2 o4 (fx+ o 16) (fx- k 16) w0 w1)))
+      ((fx>= k 8)
+       (let* (((o1 !u8-vec) (u8-vec-set-u32 out o w0))
+              ((o2 !u8-vec) (u8-vec-set-u32 o1 (fx+ o 4) w1)))
+         (fill-u32-2 o2 (fx+ o 8) (fx- k 8) w0 w1)))
+      ((fx>= k 4) (fill-u32-pat (u8-vec-set-u32 out o w0) (fx+ o 4) (fx- k 4) w1))
+      ((fx> k 0) (fill-u32-pat out o k w0))
+      (t out)))
+
+  ;; Fills exact k bytes with a 3-byte repeating pattern (w0, w1, w2 = 12 bytes/iter, zero loads, zero alloc).
+  (def- fill-u32-3 ((out !u8-vec) (o i64) (k i64) (w0 i64) (w1 i64) (w2 i64)) -> !u8-vec
+    (cond
+      ((fx>= k 12)
+       (let* (((o1 !u8-vec) (u8-vec-set-u32 out o w0))
+              ((o2 !u8-vec) (u8-vec-set-u32 o1 (fx+ o 4) w1))
+              ((o3 !u8-vec) (u8-vec-set-u32 o2 (fx+ o 8) w2)))
+         (fill-u32-3 o3 (fx+ o 12) (fx- k 12) w0 w1 w2)))
+      ((fx>= k 4) (fill-u32-3 (u8-vec-set-u32 out o w0) (fx+ o 4) (fx- k 4) w1 w2 w0))
+      ((fx> k 0) (fill-u32-pat out o k w0))
+      (t out)))
+
+  ;; Exact byte-by-byte forward overlap copy for tiny short tails.
+  (def- copy-match-byte ((out !u8-vec) (src i64) (o i64) (k i64)) -> !u8-vec
+    (if (fx<= k 0) out
+      (let ((b (u8-vec-ref out src)))
+        (copy-match-byte (u8-vec-set out o b) (fx+ src 1) (fx+ o 1) (fx- k 1)))))
+
+  ;; Out-of-line exact match copy specialized for every distance class (AVX2 fill for d=1, zero-load pattern loops for
+  ;; d=2/3/4/8, native u8-vec-copy-str-2d for d=5..7 with k >= 16, and 16B word copy for d >= 9).
+  (def- copy-match-slow ((out !u8-vec) (o i64) (d i64) (k i64)) -> !u8-vec
+    (cond
+      ((fx= d 1) (let ((b (u8-vec-ref out (fx- o 1)))) (u8-vec-fill out o k b)))
+      ((fx= d 2) (let ((u (u8-vec-u16-at out (fx- o 2))))
+                   (fill-u32-pat out o k (fxor u (fxshl u 16)))))
+      ((fx= d 3)
+       (let* ((b0 (u8-vec-ref out (fx- o 3))) (b1 (u8-vec-ref out (fx- o 2))) (b2 (u8-vec-ref out (fx- o 1)))
+              (w0 (fxor b0 (fxor (fxshl b1 8) (fxor (fxshl b2 16) (fxshl b0 24)))))
+              (w1 (fxor b1 (fxor (fxshl b2 8) (fxor (fxshl b0 16) (fxshl b1 24)))))
+              (w2 (fxor b2 (fxor (fxshl b0 8) (fxor (fxshl b1 16) (fxshl b2 24))))))
+         (fill-u32-3 out o k w0 w1 w2)))
+      ((fx= d 4) (let ((w (u8-vec-u32-at out (fx- o 4)))) (fill-u32-pat out o k w)))
+      ((fx= d 8) (let ((w0 (u8-vec-u32-at out (fx- o 8))) (w1 (u8-vec-u32-at out (fx- o 4))))
+                   (fill-u32-2 out o k w0 w1)))
+      ((fx= d 6)
+       (let* ((u0 (u8-vec-u16-at out (fx- o 6))) (u1 (u8-vec-u16-at out (fx- o 4))) (u2 (u8-vec-u16-at out (fx- o 2))))
+         (fill-u32-3 out o k (fxor u0 (fxshl u1 16)) (fxor u2 (fxshl u0 16)) (fxor u1 (fxshl u2 16)))))
+      ((and (fx<= d 7) (fx> k d))
+       ;; Seed one period d via byte copy so distance doubles to 2*d >= 10, eliminating 4-byte STLF stalls in copy-match-u32.
+       (let (((o1 !u8-vec) (copy-match-byte out (fx- o d) o d)))
+         (copy-match-u32 o1 (fx- o d) (fx+ o d) (fx- k d))))
+      (t (copy-match-u32 out (fx- o d) o k))))
+
+  ;; Copies 16 literal bytes from s[at..at+16) into out[o..o+16) via 4 unaligned u32 words.
+  (defmacro lit-copy16 (s at out o)
+    `(let* (((c1# !u8-vec) (u8-vec-set-u32 ,out ,o (bytes-u32-at ,s ,at)))
+            ((c2# !u8-vec) (u8-vec-set-u32 c1# (fx+ ,o 4) (bytes-u32-at ,s (fx+ ,at 4))))
+            ((c3# !u8-vec) (u8-vec-set-u32 c2# (fx+ ,o 8) (bytes-u32-at ,s (fx+ ,at 8)))))
+       (u8-vec-set-u32 c3# (fx+ ,o 12) (bytes-u32-at ,s (fx+ ,at 12)))))
+
+  ;; Copies 16 non-overlapping match bytes (d >= 8) from out[src..src+16) into out[o..o+16).
+  (defmacro mat-copy16 (out o src)
+    `(let* (((m1# !u8-vec) (u8-copy4 ,out ,o ,src))
+            ((m2# !u8-vec) (u8-copy4 m1# (fx+ ,o 4) (fx+ ,src 4)))
+            ((m3# !u8-vec) (u8-copy4 m2# (fx+ ,o 8) (fx+ ,src 8))))
+       (u8-copy4 m3# (fx+ ,o 12) (fx+ ,src 12))))
+
+  ;; Stores resume state (p, o) into the 16-byte scratch trailer out[n..n+14) so replay-fast stays 100% leaf/call-free.
+  (defmacro pause-out (out n p o)
+    `(u8-vec-set-u56 (u8-vec-set-u56 ,out ,n ,p) (fx+ ,n 7) ,o))
+
+  ;; 100% leaf zero-call zero-alloc fast loop over !u8-vec (length >= n + 16, 6 register args): separates copy2/lit/copy1
+  ;; with zero bitmask spills, reuses (fxshr w 8) for k <= 3 literals, shares 16B copy arms for k <= 32 (compact Wasm32
+  ;; size + eliminates 89% of driver bounces), and inlines zero-STLF d=4..7 copy1 matches.
+  (def- replay-fast ((s str) (p i64) (limp i64) (out !u8-vec) (o i64) (limo i64)) -> !u8-vec
+    (if (or (fx> p limp) (fx> o limo))
+      (pause-out out (fx+ limo 32) p o)
+      (let* ((w (bytes-u32-at s p))
+             (tag (fxand w 255))
+             (kind (fxand tag 3)))
         (cond
-          ((and (fx= kind 0) (fx< tag 240))
-           (let ((at (fx+ p 1)) (k (fx+ (fxshr tag 2) 1)))
-             (if (or (fx> k (fx- end at)) (fx> k (fx- n o))) (strbuf-new 0)
-               (let (((o2 !strbuf)
-                      (cond ((fx= k 1) (strbuf-push-byte! out (fxand (fxshr w 8) 255)))
-                            ((fx= k 2) (strbuf-push-u16! out (fxand (fxshr w 8) 65535)))
-                            (t (strbuf-push-slice! out s at (fx+ at k))))))
-                 (replay s (fx+ at k) end lim4 o2 (fx+ o k) n)))))
-          ((fx= kind 1)
-           (let ((k (fx+ 4 (fxand (fxshr tag 2) 7)))
-                 (d (fxor (fxshl (fxand tag 224) 3) (fxand (fxshr w 8) 255))))
-             (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (strbuf-new 0)
-               (replay s (fx+ p 2) end lim4 (strbuf-push-backref! out d k) (fx+ o k) n))))
           ((fx= kind 2)
-           (let ((k (fx+ 1 (fxshr tag 2))) (d (fxand (fxshr w 8) 65535)))
-             (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (strbuf-new 0)
-               (replay s (fx+ p 3) end lim4 (strbuf-push-backref! out d k) (fx+ o k) n))))
-          (t
-           (bind ((sk i64) (np i64) (a1 i64) (a2 i64)) (parse-slow-tag s p end o n tag)
+           (let* ((k (fx+ (fxshr tag 2) 1))
+                  (d (fxand (fxshr w 8) 65535))
+                  (src (fx- o d)))
              (cond
-               ((fx< sk 0) (strbuf-new 0))
-               ((fx= sk 0) (replay s np end lim4 (strbuf-push-slice! out s a1 np) (fx+ o a2) n))
-               (t (replay s np end lim4 (strbuf-push-backref! out a1 a2) (fx+ o a2) n)))))))))
+               ((or (fx= d 0) (fx< src 0))
+                (pause-out out (fx+ limo 32) p (fx+ limo 33)))
+               ((and (fx>= d 8) (fx<= k 32))
+                (if (fx<= k 8)
+                  (let* (((o1 !u8-vec) (u8-copy4 out o src))
+                         ((o2 !u8-vec) (u8-copy4 o1 (fx+ o 4) (fx+ src 4))))
+                    (replay-fast s (fx+ p 3) limp o2 (fx+ o k) limo))
+                  (let (((o1 !u8-vec) (mat-copy16 out o src)))
+                    (if (fx<= k 16)
+                      (replay-fast s (fx+ p 3) limp o1 (fx+ o k) limo)
+                      (replay-fast s (fx+ p 3) limp (mat-copy16 o1 (fx+ o 16) (fx+ src 16)) (fx+ o k) limo)))))
+               (t (pause-out out (fx+ limo 32) p o)))))
+          ((fx= kind 0)
+           (if (fx< tag 128)
+             (let ((at (fx+ p 1)) (k (fx+ (fxshr tag 2) 1)))
+               (cond
+                 ((fx<= k 3)
+                  (replay-fast s (fx+ at k) limp (u8-vec-set-u32 out o (fxshr w 8)) (fx+ o k) limo))
+                 ((fx<= k 8)
+                  (let* (((o1 !u8-vec) (u8-vec-set-u32 out o (bytes-u32-at s at)))
+                         ((o2 !u8-vec) (u8-vec-set-u32 o1 (fx+ o 4) (bytes-u32-at s (fx+ at 4)))))
+                    (replay-fast s (fx+ at k) limp o2 (fx+ o k) limo)))
+                 (t
+                  (let (((o1 !u8-vec) (lit-copy16 s at out o)))
+                    (if (fx<= k 16)
+                      (replay-fast s (fx+ at k) limp o1 (fx+ o k) limo)
+                      (replay-fast s (fx+ at k) limp (lit-copy16 s (fx+ at 16) o1 (fx+ o 16)) (fx+ o k) limo))))))
+             (pause-out out (fx+ limo 32) p o)))
+          ((fx= kind 1)
+           (let* ((k (fx+ 4 (fxand (fxshr tag 2) 7)))
+                  (d (fxor (fxshl (fxand tag 224) 3) (fxand (fxshr w 8) 255)))
+                  (src (fx- o d)))
+             (cond
+               ((or (fx= d 0) (fx< src 0))
+                (pause-out out (fx+ limo 32) p (fx+ limo 33)))
+               ((fx>= d 8)
+                (if (fx<= k 8)
+                  (let* (((o1 !u8-vec) (u8-copy4 out o src))
+                         ((o2 !u8-vec) (u8-copy4 o1 (fx+ o 4) (fx+ src 4))))
+                    (replay-fast s (fx+ p 2) limp o2 (fx+ o k) limo))
+                  (let* (((o1 !u8-vec) (u8-copy4 out o src))
+                         ((o2 !u8-vec) (u8-copy4 o1 (fx+ o 4) (fx+ src 4)))
+                         ((o3 !u8-vec) (u8-copy4 o2 (fx+ o 8) (fx+ src 8))))
+                    (replay-fast s (fx+ p 2) limp o3 (fx+ o k) limo))))
+               ((fx>= d 4)
+                (let* ((v0 (u8-vec-u32-at out src))
+                       (vp (u8-vec-u32-at out (fx- o 4)))
+                       (sh (fxshl (fx- d 4) 3)) (rsh (fx- 32 sh))
+                       (v1 (fxand (fxor (fxshr vp rsh) (fxshl v0 sh)) 4294967295))
+                       ((o1 !u8-vec) (u8-vec-set-u32 out o v0))
+                       ((o2 !u8-vec) (u8-vec-set-u32 o1 (fx+ o 4) v1))
+                       ((o3 !u8-vec) (if (fx<= k 8) o2
+                                       (u8-vec-set-u32 o2 (fx+ o 8)
+                                                       (fxand (fxor (fxshr v0 rsh) (fxshl v1 sh)) 4294967295)))))
+                  (replay-fast s (fx+ p 2) limp o3 (fx+ o k) limo)))
+               (t (pause-out out (fx+ limo 32) p o)))))
+          (t (pause-out out (fx+ limo 32) p o))))))
 
-  ;; Tail decoder for the final 0..3 input bytes, preserving exact bounds checks and O(1) Wasm32 stack.
-  (def- replay-tail ((s str) (p i64) (end i64) (out !strbuf) (o i64) (n i64)) -> !strbuf
-    (if (fx= p end) (if (fx= o n) out (strbuf-new 0))
+  ;; True when the tag at s[p] is handled faster directly by replay-u8's slow/bulk arm without bouncing via replay-fast.
+  (def- slow-tag? ((s str) (p i64) (limp i64)) -> bool
+    (if (fx> p limp) nil
+      (let* ((tag (byte s p)) (kind (fxand tag 3)))
+        (or (fx= kind 3) (and (fx= kind 0) (fx>= tag 128)) (and (fx= kind 2) (fx>= tag 128))))))
+
+  ;; Outer self-tail driver coordinating zero-call replay-fast with bulk/slow tags and tail window (O(1) Wasm32 stack).
+  ;; Keeps fast=nil across consecutive long literals, long copies, or copy-4 tags to avoid pause-out ping-pong.
+  (def- replay-u8 ((s str) (p i64) (end i64) (out !u8-vec) (o i64) (n i64) (fast bool)) -> !u8-vec
+    (let ((limp (fx- end 33))
+          (limo (fx- n 32)))
+      (cond
+        ((or (fx> p limp) (fx> o limo)) (replay-u8-tail s p end out o n))
+        (fast
+         (let* (((out1 !u8-vec) (replay-fast s p limp out o limo))
+                (p1 (u8-vec-u56-at out1 n))
+                (o1 (u8-vec-u56-at out1 (fx+ n 7))))
+           (cond
+             ((fx> o1 n) (u8-vec-make 0 0))
+             ((or (fx> p1 limp) (fx> o1 limo)) (replay-u8-tail s p1 end out1 o1 n))
+             (t (replay-u8 s p1 end out1 o1 n nil)))))
+        (t
+         (let* ((tag (byte s p)) (kind (fxand tag 3)))
+           (cond
+             ((fx= kind 0)
+              (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
+                (if (or (fx< at 0) (fx> k (fx- end at)) (fx> k (fx- n o))) (u8-vec-make 0 0)
+                  (let ((np (fx+ at k)))
+                    (replay-u8 s np end (copy-lit-slow s at out o k) (fx+ o k) n (not (slow-tag? s np limp)))))))
+             ((fx= kind 1)
+              (let ((k (fx+ 4 (fxand (fxshr tag 2) 7)))
+                    (d (fxor (fxshl (fxand tag 224) 3) (byte s (fx+ p 1)))))
+                (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (u8-vec-make 0 0)
+                  (let ((np (fx+ p 2)))
+                    (replay-u8 s np end (copy-match-slow out o d k) (fx+ o k) n (not (slow-tag? s np limp)))))))
+             ((fx= kind 2)
+              (let ((k (fx+ 1 (fxshr tag 2))) (d (bytes-u16-at s (fx+ p 1))))
+                (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (u8-vec-make 0 0)
+                  (let ((np (fx+ p 3)))
+                    (replay-u8 s np end (copy-match-slow out o d k) (fx+ o k) n (not (slow-tag? s np limp)))))))
+             (t
+              (let ((k (fx+ 1 (fxshr tag 2))) (d (bytes-u32-at s (fx+ p 1))))
+                (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (u8-vec-make 0 0)
+                  (let ((np (fx+ p 5)))
+                    (replay-u8 s np end (if (and (fx>= d 8) (fx<= k 16))
+                                          (mat-copy16 out o (fx- o d))
+                                          (copy-match-slow out o d k))
+                               (fx+ o k) n (not (slow-tag? s np limp)))))))))))))
+
+  ;; Exact tail decoder for the final input or output window (zero slop writes, O(1) Wasm32 stack).
+  (def- replay-u8-tail ((s str) (p i64) (end i64) (out !u8-vec) (o i64) (n i64)) -> !u8-vec
+    (if (fx= p end) (if (fx= o n) out (u8-vec-make 0 0))
       (let* ((tag (byte s p)) (kind (fxand tag 3)))
         (cond
-          ((and (fx= kind 0) (fx< tag 240))
-           (let ((at (fx+ p 1)) (k (fx+ (fxshr tag 2) 1)))
-             (if (or (fx> k (fx- end at)) (fx> k (fx- n o))) (strbuf-new 0)
-               (replay-tail s (fx+ at k) end (strbuf-push-slice! out s at (fx+ at k)) (fx+ o k) n))))
+          ((fx= kind 0)
+           (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
+             (if (or (fx< at 0) (fx> k (fx- end at)) (fx> k (fx- n o))) (u8-vec-make 0 0)
+               (replay-u8-tail s (fx+ at k) end (copy-lit-slow s at out o k) (fx+ o k) n))))
           ((fx= kind 1)
-           (if (fx< (fx- end p) 2) (strbuf-new 0)
+           (if (fx< (fx- end p) 2) (u8-vec-make 0 0)
              (let ((k (fx+ 4 (fxand (fxshr tag 2) 7))) (d (fxor (fxshl (fxand tag 224) 3) (byte s (fx+ p 1)))))
-               (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (strbuf-new 0)
-                 (replay-tail s (fx+ p 2) end (strbuf-push-backref! out d k) (fx+ o k) n)))))
+               (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (u8-vec-make 0 0)
+                 (replay-u8-tail s (fx+ p 2) end (copy-match-slow out o d k) (fx+ o k) n)))))
           ((fx= kind 2)
-           (if (fx< (fx- end p) 3) (strbuf-new 0)
+           (if (fx< (fx- end p) 3) (u8-vec-make 0 0)
              (let ((k (fx+ 1 (fxshr tag 2))) (d (bytes-u16-at s (fx+ p 1))))
-               (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (strbuf-new 0)
-                 (replay-tail s (fx+ p 3) end (strbuf-push-backref! out d k) (fx+ o k) n)))))
+               (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (u8-vec-make 0 0)
+                 (replay-u8-tail s (fx+ p 3) end (copy-match-slow out o d k) (fx+ o k) n)))))
           (t
-           (bind ((sk i64) (np i64) (a1 i64) (a2 i64)) (parse-slow-tag s p end o n tag)
-             (cond
-               ((fx< sk 0) (strbuf-new 0))
-               ((fx= sk 0) (replay-tail s np end (strbuf-push-slice! out s a1 np) (fx+ o a2) n))
-               (t (replay-tail s np end (strbuf-push-backref! out a1 a2) (fx+ o a2) n)))))))))
+           (if (fx< (fx- end p) 5) (u8-vec-make 0 0)
+             (let ((k (fx+ 1 (fxshr tag 2))) (d (bytes-u32-at s (fx+ p 1))))
+               (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) (u8-vec-make 0 0)
+                 (replay-u8-tail s (fx+ p 5) end (copy-match-slow out o d k) (fx+ o k) n)))))))))
 
   ;; Re-walks a block that replay rejected to name the first violation. Returns the tag count, or a negative code:
   ;; -1 invalid literal, -2 invalid copy, -3 short output, -4 trailing bytes.
@@ -116,8 +324,58 @@
       ((-3) "snappy: output shorter than declared") ((-4) "snappy: trailing bytes after declared output")
       (else "snappy: corrupt block")))
 
+  ;; Zero-copy !strbuf decoder used by decompress-range for incompressible/literal-heavy (end - p >= n), tiny (<= 256 B),
+  ;; or giant (>= 16 MiB) blocks to avoid u8-vec zero-fill and 2x peak RSS; strictly self-tail-recursive (O(1) Wasm32).
+  (def- replay-sb ((s str) (p i64) (end i64) (out !strbuf) (o i64) (n i64)) -> str
+    (if (fx= p end) (if (fx= o n) (strbuf-to-str out) "")
+      (let* ((tag (byte s p)) (kind (fxand tag 3)))
+        (cond
+          ((fx= kind 0)
+           (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
+             (if (or (fx< at 0) (fx> k (fx- end at)) (fx> k (fx- n o))) ""
+               (replay-sb s (fx+ at k) end (strbuf-push-slice! out s at (fx+ at k)) (fx+ o k) n))))
+          ((fx= kind 1)
+           (if (fx< (fx- end p) 2) ""
+             (let ((k (fx+ 4 (fxand (fxshr tag 2) 7))) (d (fxor (fxshl (fxand tag 224) 3) (byte s (fx+ p 1)))))
+               (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) ""
+                 (replay-sb s (fx+ p 2) end (strbuf-push-backref! out d k) (fx+ o k) n)))))
+          ((fx= kind 2)
+           (if (fx< (fx- end p) 3) ""
+             (let ((k (fx+ 1 (fxshr tag 2))) (d (bytes-u16-at s (fx+ p 1))))
+               (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) ""
+                 (replay-sb s (fx+ p 3) end (strbuf-push-backref! out d k) (fx+ o k) n)))))
+          (t
+           (if (fx< (fx- end p) 5) ""
+             (let ((k (fx+ 1 (fxshr tag 2))) (d (bytes-u32-at s (fx+ p 1))))
+               (if (or (fx= d 0) (fx> d o) (fx> k (fx- n o))) ""
+                 (replay-sb s (fx+ p 5) end (strbuf-push-backref! out d k) (fx+ o k) n)))))))))
+
+  ;; Decodes raw Snappy block s[start, end) of exact declared size want into a fresh affine !u8-vec of length cap + 16
+  ;; (requiring cap >= want; decoded payload in [0..want)), letting multi-page callers append later pages in place via
+  ;; u8-vec-copy without reallocating page 0. Returns empty !u8-vec on any mismatch or malformed input.
+  (def decompress-to-u8-cap ((s str) (start i64) (end i64) (want i64) (cap i64)) -> !u8-vec
+    (if (not (and (w/fits? start 0 end) (fx<= end (len s)) (fx>= want 0) (fx>= cap want) (fx<= cap (w/string-limit))))
+      (u8-vec-make 0 0)
+      (bind ((p i64) (n i64)) (w/read-u32-var s start end)
+        (cond
+          ((or (fx< p 0) (not (fx= n want))) (u8-vec-make 0 0))
+          ((fx= n 0) (if (fx= p end) (u8-vec-make (fx+ cap 16) 0) (u8-vec-make 0 0)))
+          ((or (fx= p end) (fx> n (fx* 32 (fx- end p)))) (u8-vec-make 0 0))
+          (t
+           (let ((tag (byte s p)) ((out !u8-vec) (u8-vec-make (fx+ cap 16) 0)))
+             (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
+               (if (and (fx= (fxand tag 3) 0) (fx>= at 0) (fx= k n) (fx= k (fx- end at)))
+                 (copy-lit-slow s at out 0 n)
+                 (replay-u8 s p end out 0 n (not (slow-tag? s p (fx- end 33))))))))))))
+
+  ;; Decodes raw Snappy block s[start, end) of exact declared size want into a fresh u8-vec (length want + 16).
+  (def decompress-to-u8 ((s str) (start i64) (end i64) (want i64)) -> u8-vec
+    (let (((v !u8-vec) (decompress-to-u8-cap s start end want want))) v))
+
   ;; Decodes the raw block in s[start, end). Rejects impossible expansion and the caller's cap before allocating;
-  ;; a single literal covering the block is returned as a substring without a copy loop.
+  ;; a single literal covering the block is returned as a substring, literal-heavy, extreme-RLE (>8:1), tiny (<=256 B),
+  ;; or giant (>=16 MiB) blocks use zero-copy strbuf (matching base speed and peak RSS), and compressible blocks use
+  ;; the leaf !u8-vec fast decoder.
   (def decompress-range ((s str) (start i64) (end i64) (cap i64)) -> (r/Result str str)
     (if (not (and (w/fits? start 0 end) (fx<= end (len s)))) (r/Err "snappy: invalid input extent")
       (bind ((p i64) (n i64)) (w/read-u32-var s start end)
@@ -130,10 +388,16 @@
           (t
            (let ((tag (byte s p)))
              (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)
-               (if (and (fx= (fxand tag 3) 0) (fx>= at 0) (fx= k n) (fx= k (fx- end at)))
-                 (r/Ok (sub s at end))
-                 (let ((out (strbuf-to-str (replay s p end (fx- end 4) (strbuf-new n) 0 n))))
-                   (if (fx= (len out) n) (r/Ok out) (r/Err (code-error (check s p end 0 n 0)))))))))))))
+               (cond
+                 ((and (fx= (fxand tag 3) 0) (fx>= at 0) (fx= k n) (fx= k (fx- end at)))
+                  (r/Ok (sub s at end)))
+                 ((or (fx>= (fx- end p) n) (fx> n (fx* 8 (fx- end p))) (fx<= n 256) (fx>= n 16777216))
+                  (let ((out (replay-sb s p end (strbuf-new n) 0 n)))
+                    (if (fx= (len out) n) (r/Ok out) (r/Err (code-error (check s p end 0 n 0))))))
+                 (t
+                  (let ((out (replay-u8 s p end (u8-vec-make (fx+ n 16) 0) 0 n (not (slow-tag? s p (fx- end 33))))))
+                    (if (fx= (len out) (fx+ n 16)) (r/Ok (bytes-from-tvec out 0 n))
+                      (r/Err (code-error (check s p end 0 n 0))))))))))))))
 
   ;; Decodes a whole string under a caller-supplied output cap.
   (def decompress-limit ((s str) (cap i64)) -> (r/Result str str) (decompress-range s 0 (len s) cap))

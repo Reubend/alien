@@ -107,10 +107,22 @@
       ((Fixed _w x) (at x i))
       (_ "")))
 
+  ;; 4x-unrolled dense PLAIN INT32 writer into !strbuf (zero per-row validity check).
+  (def- write-i32s-dense ((xs i64-vec) (i i64) (stop4 i64) (stop i64) (b !strbuf)) -> !strbuf
+    (cond
+      ((fx< i stop4)
+       (let* (((b1 !strbuf) (strbuf-push-u32! b (i64-vec-ref xs i)))
+              ((b2 !strbuf) (strbuf-push-u32! b1 (i64-vec-ref xs (fx+ i 1))))
+              ((b3 !strbuf) (strbuf-push-u32! b2 (i64-vec-ref xs (fx+ i 2)))))
+         (write-i32s-dense xs (fx+ i 4) stop4 stop (strbuf-push-u32! b3 (i64-vec-ref xs (fx+ i 3))))))
+      ((fx< i stop) (write-i32s-dense xs (fx+ i 1) stop4 stop (strbuf-push-u32! b (i64-vec-ref xs i))))
+      (t b)))
+
   ;; Appends PLAIN INT32 values for rows [i, stop) directly into !strbuf (zero per-row string allocation).
   (def- write-i32s ((xs i64-vec) (v (? (vec bool))) (i i64) (stop i64) (b !strbuf)) -> !strbuf
-    (cond ((fx>= i stop) b)
-          ((valid? v i) (write-i32s xs v (fx+ i 1) stop (strbuf-push-u32! b (i64-vec-ref xs i))))
+    (cond ((null v) (write-i32s-dense xs i (fx- stop 3) stop b))
+          ((fx>= i stop) b)
+          ((at v i) (write-i32s xs v (fx+ i 1) stop (strbuf-push-u32! b (i64-vec-ref xs i))))
           (t (write-i32s xs v (fx+ i 1) stop b))))
 
   ;; Appends PLAIN INT64 values for rows [i, stop) directly into !strbuf.
@@ -135,10 +147,17 @@
              (write-f64s xs v (fx+ i 1) stop (if (f64= x x) (strbuf-push-f64! b x) (strbuf-push-u64! b 9221120237041090560)))))
           (t (write-f64s xs v (fx+ i 1) stop b))))
 
+  ;; Tight dense PLAIN BYTE_ARRAY writer into !strbuf (zero per-row validity check).
+  (def- write-strs-dense ((xs (vec str)) (i i64) (stop i64) (b !strbuf)) -> !strbuf
+    (if (fx>= i stop) b
+      (let ((s (at xs i)))
+        (write-strs-dense xs (fx+ i 1) stop (strbuf-push-str! (strbuf-push-u32! b (len s)) s)))))
+
   ;; Appends PLAIN BYTE_ARRAY values (u32 length + bytes) for rows [i, stop) directly into !strbuf.
   (def- write-strs ((xs (vec str)) (v (? (vec bool))) (i i64) (stop i64) (b !strbuf)) -> !strbuf
-    (cond ((fx>= i stop) b)
-          ((valid? v i)
+    (cond ((null v) (write-strs-dense xs i stop b))
+          ((fx>= i stop) b)
+          ((at v i)
            (let ((s (at xs i)))
              (write-strs xs v (fx+ i 1) stop (strbuf-push-str! (strbuf-push-u32! b (len s)) s))))
           (t (write-strs xs v (fx+ i 1) stop b))))
@@ -184,22 +203,137 @@
       ((Strings x _u) (bytes-less? (at x a) (at x c) 0))
       ((Fixed _w x) (bytes-less? (at x a) (at x c) 0))))
 
-  ;; Unsigned lexicographic byte comparison.
+  ;; Unsigned lexicographic byte comparison with 1-byte fast short-circuit.
   (def- bytes-less? ((a str) (c str) (i i64)) -> bool
     (cond ((fx= i (len a)) (fx< i (len c))) ((fx= i (len c)) nil)
           ((fx< (byte a i) (byte c i)) t) ((fx> (byte a i) (byte c i)) nil)
           (t (bytes-less? a c (fx+ i 1)))))
 
-  ;; True when row i is a NaN float, which statistics skip.
-  (def- nan-row? ((d ColData) (i i64)) -> bool
-    (match d ((Floats x) (not (f64= (f64-vec-ref x i) (f64-vec-ref x i))))
-      ((Doubles x) (not (f64= (f64-vec-ref x i) (f64-vec-ref x i)))) (_ nil)))
+  ;; Fast unsigned string comparison: avoids loop entry when first bytes differ.
+  (def- str-less? ((a str) (c str)) -> bool
+    (let ((la (len a)) (lc (len c)))
+      (cond ((fx= la 0) (fx> lc 0))
+            ((fx= lc 0) nil)
+            (t (let ((ba (byte a 0)) (bc (byte c 0)))
+                 (cond ((fx< ba bc) t) ((fx> ba bc) nil) (t (bytes-less? a c 1))))))))
 
-  ;; Finds the indices of the minimum and maximum present values in [i, stop), or (-1 . -1).
-  (def- min-max ((d ColData) (v (? (vec bool))) (i i64) (stop i64) (lo i64) (hi i64)) -> (pair i64 i64)
-    (cond ((fx= i stop) (cons lo hi))
-          ((or (not (valid? v i)) (nan-row? d i)) (min-max d v (fx+ i 1) stop lo hi))
-          (t (min-max d v (fx+ i 1) stop (if (or (fx< lo 0) (less? d i lo)) i lo) (if (or (fx< hi 0) (less? d hi i)) i hi)))))
+  ;; Monomorphic dense INT64/INT32 min/max scan holding current bounds in registers (zero ADT dispatch or reload).
+  (def- min-max-i64-dense ((xs i64-vec) (i i64) (stop i64) (lo i64) (lo-v int) (hi i64) (hi-v int)) -> (pair i64 i64)
+    (if (fx>= i stop) (cons lo hi)
+      (let ((x (i64-vec-ref xs i)))
+        (cond
+          ((< x lo-v) (min-max-i64-dense xs (fx+ i 1) stop i x hi hi-v))
+          ((> x hi-v) (min-max-i64-dense xs (fx+ i 1) stop lo lo-v i x))
+          (t (min-max-i64-dense xs (fx+ i 1) stop lo lo-v hi hi-v))))))
+
+  ;; Monomorphic dense NaN-free DOUBLE min/max scan in unboxed XMM registers (zero NaN checks).
+  (def- min-max-f64-nf ((xs f64-vec) (i i64) (stop i64) (lo i64) (lo-v f64) (hi i64) (hi-v f64)) -> (pair i64 i64)
+    (if (fx>= i stop) (cons lo hi)
+      (let ((x (f64-vec-ref xs i)))
+        (cond
+          ((f64< x lo-v) (min-max-f64-nf xs (fx+ i 1) stop i x hi hi-v))
+          ((f64< hi-v x) (min-max-f64-nf xs (fx+ i 1) stop lo lo-v i x))
+          (t (min-max-f64-nf xs (fx+ i 1) stop lo lo-v hi hi-v))))))
+
+  ;; Monomorphic dense float min/max scan skipping NaNs while keeping current bounds in XMM registers.
+  (def- min-max-f64-dense ((xs f64-vec) (i i64) (stop i64) (lo i64) (lo-v f64) (hi i64) (hi-v f64)) -> (pair i64 i64)
+    (if (fx>= i stop) (cons lo hi)
+      (let ((x (f64-vec-ref xs i)))
+        (cond
+          ((not (f64= x x)) (min-max-f64-dense xs (fx+ i 1) stop lo lo-v hi hi-v))
+          ((fx< lo 0) (min-max-f64-dense xs (fx+ i 1) stop i x i x))
+          ((f64< x lo-v) (min-max-f64-dense xs (fx+ i 1) stop i x hi hi-v))
+          ((f64< hi-v x) (min-max-f64-dense xs (fx+ i 1) stop lo lo-v i x))
+          (t (min-max-f64-dense xs (fx+ i 1) stop lo lo-v hi hi-v))))))
+
+  ;; Monomorphic dense string/fixed min/max scan holding bound strings in registers.
+  (def- min-max-str-dense ((xs (vec str)) (i i64) (stop i64) (lo i64) (lo-s str) (hi i64) (hi-s str)) -> (pair i64 i64)
+    (if (fx>= i stop) (cons lo hi)
+      (let ((s (at xs i)))
+        (cond
+          ((str-less? s lo-s) (min-max-str-dense xs (fx+ i 1) stop i s hi hi-s))
+          ((str-less? hi-s s) (min-max-str-dense xs (fx+ i 1) stop lo lo-s i s))
+          (t (min-max-str-dense xs (fx+ i 1) stop lo lo-s hi hi-s))))))
+
+  ;; Monomorphic dense boolean min/max scan with O(1) early exit once both false and true appear.
+  (def- min-max-bool-dense ((xs (vec bool)) (i i64) (stop i64) (lo i64) (hi i64)) -> (pair i64 i64)
+    (cond
+      ((or (fx>= i stop) (and (fx>= lo 0) (fx>= hi 0)))
+       (cons (if (fx>= lo 0) lo hi) (if (fx>= hi 0) hi lo)))
+      ((at xs i) (min-max-bool-dense xs (fx+ i 1) stop lo (if (fx< hi 0) i hi)))
+      (t (min-max-bool-dense xs (fx+ i 1) stop (if (fx< lo 0) i lo) hi))))
+
+  ;; Monomorphic nullable integer min/max scan over valid rows in [i, stop) (zero ADT dispatch per row).
+  (def- min-max-i64-opt ((xs i64-vec) (v (vec bool)) (i i64) (stop i64) (lo i64) (lo-v int) (hi i64) (hi-v int))
+    -> (pair i64 i64)
+    (cond
+      ((fx>= i stop) (cons lo hi))
+      ((not (at v i)) (min-max-i64-opt xs v (fx+ i 1) stop lo lo-v hi hi-v))
+      (t (let ((x (i64-vec-ref xs i)))
+           (cond
+             ((fx< lo 0) (min-max-i64-opt xs v (fx+ i 1) stop i x i x))
+             ((< x lo-v) (min-max-i64-opt xs v (fx+ i 1) stop i x hi hi-v))
+             ((< hi-v x) (min-max-i64-opt xs v (fx+ i 1) stop lo lo-v i x))
+             (t (min-max-i64-opt xs v (fx+ i 1) stop lo lo-v hi hi-v)))))))
+
+  ;; Monomorphic nullable float min/max scan skipping nulls and NaNs with bounds in XMM registers.
+  (def- min-max-f64-opt ((xs f64-vec) (v (vec bool)) (i i64) (stop i64) (lo i64) (lo-v f64) (hi i64) (hi-v f64))
+    -> (pair i64 i64)
+    (cond
+      ((fx>= i stop) (cons lo hi))
+      ((not (at v i)) (min-max-f64-opt xs v (fx+ i 1) stop lo lo-v hi hi-v))
+      (t (let ((x (f64-vec-ref xs i)))
+           (cond
+             ((not (f64= x x)) (min-max-f64-opt xs v (fx+ i 1) stop lo lo-v hi hi-v))
+             ((fx< lo 0) (min-max-f64-opt xs v (fx+ i 1) stop i x i x))
+             ((f64< x lo-v) (min-max-f64-opt xs v (fx+ i 1) stop i x hi hi-v))
+             ((f64< hi-v x) (min-max-f64-opt xs v (fx+ i 1) stop lo lo-v i x))
+             (t (min-max-f64-opt xs v (fx+ i 1) stop lo lo-v hi hi-v)))))))
+
+  ;; Monomorphic nullable string/fixed min/max scan holding current bound strings in registers.
+  (def- min-max-str-opt ((xs (vec str)) (v (vec bool)) (i i64) (stop i64) (lo i64) (lo-s str) (hi i64) (hi-s str))
+    -> (pair i64 i64)
+    (cond
+      ((fx>= i stop) (cons lo hi))
+      ((not (at v i)) (min-max-str-opt xs v (fx+ i 1) stop lo lo-s hi hi-s))
+      (t (let ((s (at xs i)))
+           (cond
+             ((fx< lo 0) (min-max-str-opt xs v (fx+ i 1) stop i s i s))
+             ((str-less? s lo-s) (min-max-str-opt xs v (fx+ i 1) stop i s hi hi-s))
+             ((str-less? hi-s s) (min-max-str-opt xs v (fx+ i 1) stop lo lo-s i s))
+             (t (min-max-str-opt xs v (fx+ i 1) stop lo lo-s hi hi-s)))))))
+
+  ;; Monomorphic nullable boolean min/max scan with O(1) early exit once both false and true appear.
+  (def- min-max-bool-opt ((xs (vec bool)) (v (vec bool)) (i i64) (stop i64) (lo i64) (hi i64)) -> (pair i64 i64)
+    (cond
+      ((or (fx>= i stop) (and (fx>= lo 0) (fx>= hi 0)))
+       (cons (if (fx>= lo 0) lo hi) (if (fx>= hi 0) hi lo)))
+      ((not (at v i)) (min-max-bool-opt xs v (fx+ i 1) stop lo hi))
+      ((at xs i) (min-max-bool-opt xs v (fx+ i 1) stop lo (if (fx< hi 0) i hi)))
+      (t (min-max-bool-opt xs v (fx+ i 1) stop (if (fx< lo 0) i lo) hi))))
+
+  ;; Finds the indices of the minimum and maximum present values in [lo, hi), or (-1 . -1).
+  (def- min-max ((d ColData) (v (? (vec bool))) (nf bool) (lo i64) (hi i64)) -> (pair i64 i64)
+    (cond
+      ((fx>= lo hi) (cons -1 -1))
+      ((not (null v))
+       (match d
+         ((Int32s xs) (min-max-i64-opt xs v lo hi -1 0 -1 0))
+         ((Int64s xs) (min-max-i64-opt xs v lo hi -1 0 -1 0))
+         ((Doubles xs) (min-max-f64-opt xs v lo hi -1 0.0 -1 0.0))
+         ((Floats xs) (min-max-f64-opt xs v lo hi -1 0.0 -1 0.0))
+         ((Strings xs _u) (min-max-str-opt xs v lo hi -1 "" -1 ""))
+         ((Fixed _w xs) (min-max-str-opt xs v lo hi -1 "" -1 ""))
+         ((Bools xs) (min-max-bool-opt xs v lo hi -1 -1))))
+      (t (match d
+           ((Int32s xs) (let ((x0 (i64-vec-ref xs lo))) (min-max-i64-dense xs (fx+ lo 1) hi lo x0 lo x0)))
+           ((Int64s xs) (let ((x0 (i64-vec-ref xs lo))) (min-max-i64-dense xs (fx+ lo 1) hi lo x0 lo x0)))
+           ((Doubles xs) (if nf (let ((x0 (f64-vec-ref xs lo))) (min-max-f64-nf xs (fx+ lo 1) hi lo x0 lo x0))
+                           (min-max-f64-dense xs lo hi -1 0.0 -1 0.0)))
+           ((Floats xs) (min-max-f64-dense xs lo hi -1 0.0 -1 0.0))
+           ((Strings xs _u) (let ((s0 (at xs lo))) (min-max-str-dense xs (fx+ lo 1) hi lo s0 lo s0)))
+           ((Fixed _w xs) (let ((s0 (at xs lo))) (min-max-str-dense xs (fx+ lo 1) hi lo s0 lo s0)))
+           ((Bools xs) (min-max-bool-dense xs lo hi -1 -1))))))
 
   ;; PLAIN statistics bytes of a single row (booleans as one byte, byte arrays without length prefix). A zero float
   ;; bound is written as -0.0 for a minimum and +0.0 for a maximum (after FLOAT rounding), as the Parquet
@@ -226,6 +360,12 @@
   ;; Builds a Thrift struct from (id . value) pairs.
   (def- fields ((xs (list (pair i64 tc/Compact))) (acc (map i64 tc/Compact))) -> tc/Compact
     (if (null xs) (tc/Fields acc) (fields (cdr xs) (put acc (car (car xs)) (cdr (car xs))))))
+
+  ;; Tight dense PLAIN byte-array size sum (zero ADT dispatch or validity check).
+  (def- values-size-strs-dense ((xs (vec str)) (i i64) (stop i64) (acc i64)) -> i64
+    (cond ((fx> acc (w/string-limit)) acc)
+          ((fx>= i stop) acc)
+          (t (values-size-strs-dense xs (fx+ i 1) stop (fx+ acc (fx+ 4 (len (at xs i))))))))
 
   ;; PLAIN size of present rows in [i, stop), stopping early once it passes the string limit.
   (def- values-size ((d ColData) (v (? (vec bool))) (i i64) (stop i64) (k i64) (acc i64)) -> i64
@@ -259,8 +399,8 @@
                   (match d
                     ((Bools _x) (fxshr (fx+ cnt 7) 3)) ((Int32s _x) (fxshl cnt 2)) ((Floats _x) (fxshl cnt 2))
                     ((Int64s _x) (fxshl cnt 3)) ((Doubles _x) (fxshl cnt 3))
-                    ((Fixed wd _x) (if (and (fx> cnt 0) (fx> wd (fx/ (w/string-limit) cnt))) (fx+ (w/string-limit) 1) (fx* cnt wd)))
-                    (_ (values-size d v lo hi 0 0)))
+                    ((Strings xs _u) (values-size-strs-dense xs lo hi 0))
+                    ((Fixed wd _x) (if (and (fx> cnt 0) (fx> wd (fx/ (w/string-limit) cnt))) (fx+ (w/string-limit) 1) (fx* cnt wd))))
                   (values-size d v lo hi 0 0)))
            (tot (fx+ llen vsz)))
       (cond
@@ -274,8 +414,8 @@
              (r/Ok (strbuf-to-str (write-plain d v lo hi b1))))))))
 
   ;; Column chunk statistics for rows [lo, hi).
-  (def- chunk-stats ((c WColumn) (lo i64) (hi i64) (tab f64-vec)) -> tc/Compact
-    (let* ((d (wcolumn-data c)) (mm (min-max d (wcolumn-valid c) lo hi -1 -1))
+  (def- chunk-stats ((c WColumn) (nf bool) (lo i64) (hi i64) (tab f64-vec)) -> tc/Compact
+    (let* ((d (wcolumn-data c)) (mm (min-max d (wcolumn-valid c) nf lo hi))
            (nc (list (cons 3 (i64f (null-count (wcolumn-valid c) lo hi 0))))))
       (fields (if (fx< (car mm) 0) nc
                 (cons (cons 6 (tc/Binary (stat-bytes d (car mm) tab t))) (cons (cons 5 (tc/Binary (stat-bytes d (cdr mm) tab nil))) nc)))
@@ -298,17 +438,17 @@
       ((7) (lz4/block-compress body))
       (else (r/Ok body))))
 
-  ;; One encoded column chunk: its bytes, ColumnChunk metadata and uncompressed size (header plus page body).
-  (struct Encoded (bytes str) (meta tc/Compact) (raw i64))
+  ;; One encoded column chunk: its separate header + payload bytes (avoiding an intermediate cat copy), metadata, and raw size.
+  (struct Encoded (hdr str) (body str) (meta tc/Compact) (raw i64))
 
   ;; Encodes one column chunk at file offset off.
   (def- chunk ((c WColumn) (nf bool) (lo i64) (hi i64) (codec i64) (off i64) (tab f64-vec)) -> (r/Result Encoded str)
     (match (page-body c nf lo hi tab)
       ((r/Err e) (r/Err e))
-      ((r/Ok body) (chunk-of-body c lo hi codec off tab body))))
+      ((r/Ok body) (chunk-of-body c nf lo hi codec off tab body))))
 
-  ;; Compresses a page body and wraps it in its page header and ColumnChunk metadata.
-  (def- chunk-of-body ((c WColumn) (lo i64) (hi i64) (codec i64) (off i64) (tab f64-vec) (body str)) -> (r/Result Encoded str)
+  ;; Compresses a page body and wraps it in its page header and ColumnChunk metadata without copying body via cat.
+  (def- chunk-of-body ((c WColumn) (nf bool) (lo i64) (hi i64) (codec i64) (off i64) (tab f64-vec) (body str)) -> (r/Result Encoded str)
     (let ((packed (pack body codec)))
       (match packed
         ((r/Err e) (r/Err e))
@@ -318,16 +458,17 @@
            (match ph
              ((r/Err e) (r/Err e))
              ((r/Ok h)
-              (if (fx> (fx+ (len h) (len z)) (w/string-limit)) (r/Err (w/string-limit-error))
-                (let* ((bytes (cat h z)) (d (wcolumn-data c))
-                       (meta (fields (list (cons 1 (i32f (physical d)))
-                                           (cons 2 (tc/Seq 9 5 (list (i32f 0) (i32f 3))))
-                                           (cons 3 (tc/Seq 9 8 (list (tc/Binary (wcolumn-name c)))))
-                                           (cons 4 (i32f codec)) (cons 5 (i64f (fx- hi lo)))
-                                           (cons 6 (i64f (fx+ (len h) (len body)))) (cons 7 (i64f (len bytes)))
-                                           (cons 9 (i64f off)) (cons 12 (chunk-stats c lo hi tab)))
-                                     (map))))
-                  (r/Ok (make-encoded bytes (fields (list (cons 2 (i64f off)) (cons 3 meta)) (map)) (fx+ (len h) (len body)))))))))))))
+              (let ((csize (fx+ (len h) (len z))))
+                (if (fx> csize (w/string-limit)) (r/Err (w/string-limit-error))
+                  (let* ((d (wcolumn-data c))
+                         (meta (fields (list (cons 1 (i32f (physical d)))
+                                             (cons 2 (tc/Seq 9 5 (list (i32f 0) (i32f 3))))
+                                             (cons 3 (tc/Seq 9 8 (list (tc/Binary (wcolumn-name c)))))
+                                             (cons 4 (i32f codec)) (cons 5 (i64f (fx- hi lo)))
+                                             (cons 6 (i64f (fx+ (len h) (len body)))) (cons 7 (i64f csize))
+                                             (cons 9 (i64f off)) (cons 12 (chunk-stats c nf lo hi tab)))
+                                       (map))))
+                    (r/Ok (make-encoded h z (fields (list (cons 2 (i64f off)) (cons 3 meta)) (map)) (fx+ (len h) (len body))))))))))))))
 
   ;; The chunks of one row group: their bytes and metadata in order and their total uncompressed size.
   (struct GroupOut (parts (list str)) (metas (list tc/Compact)) (raw i64))
@@ -338,8 +479,10 @@
     (if (null cs) (r/Ok (make-groupout (reverse parts) (reverse metas) raw))
       (match (chunk (car cs) (car nfs) lo hi codec off tab)
         ((r/Err e) (r/Err e))
-        ((r/Ok x) (group-chunks (cdr cs) (cdr nfs) lo hi codec (fx+ off (len (encoded-bytes x))) tab
-                                (cons (encoded-bytes x) parts) (cons (encoded-meta x) metas) (fx+ raw (encoded-raw x)))))))
+        ((r/Ok x)
+         (let* ((h (encoded-hdr x)) (z (encoded-body x)) (sz (fx+ (len h) (len z))))
+           (group-chunks (cdr cs) (cdr nfs) lo hi codec (fx+ off sz) tab
+                         (cons z (cons h parts)) (cons (encoded-meta x) metas) (fx+ raw (encoded-raw x))))))))
 
   ;; Sums the byte lengths of a list of strings.
   (def- total-len ((xs (list str)) (acc i64)) -> i64 (if (null xs) acc (total-len (cdr xs) (fx+ acc (len (car xs))))))
@@ -382,11 +525,19 @@
   (def- widths-ok? ((xs (vec str)) (v (? (vec bool))) (wd i64) (i i64)) -> bool
     (or (fx= i (len xs)) (and (or (not (valid? v i)) (fx= (len (at xs i)) wd)) (widths-ok? xs v wd (fx+ i 1)))))
 
+  ;; Fast dense INT32 range check (every signed 32-bit int is a 61-bit fixnum, so any BigInt is out of range).
+  (def- int32s-ok-dense? ((xs i64-vec) (i i64) (n i64)) -> bool
+    (if (fx>= i n) t
+      (let ((x (i64-vec-ref xs i)))
+        (and (fixnump x) (fx>= x -2147483648) (fx<= x 2147483647) (int32s-ok-dense? xs (fx+ i 1) n)))))
+
   ;; Every present INT32 value fits in 32 bits (placeholders at null rows are ignored).
   (def- int32s-ok? ((xs i64-vec) (v (? (vec bool))) (i i64)) -> bool
-    (or (fx= i (len xs))
-        (and (or (not (valid? v i)) (and (>= (i64-vec-ref xs i) -2147483648) (<= (i64-vec-ref xs i) 2147483647)))
-             (int32s-ok? xs v (fx+ i 1)))))
+    (cond ((null v) (int32s-ok-dense? xs i (len xs)))
+          ((fx= i (len xs)) t)
+          ((not (at v i)) (int32s-ok? xs v (fx+ i 1)))
+          (t (let ((x (i64-vec-ref xs i)))
+               (and (fixnump x) (fx>= x -2147483648) (fx<= x 2147483647) (int32s-ok? xs v (fx+ i 1)))))))
 
   ;; Writes a file: codec 0 (UNCOMPRESSED), 1 (SNAPPY), 5 (LZ4, Hadoop framing) or 7 (LZ4_RAW), at most per rows per
   ;; row group (per > 0).

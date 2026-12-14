@@ -258,31 +258,32 @@
                  ((v2 !i64-vec) (i64-vec-set v1 (fx+ o 2) (i64-vec-ref dv c))))
             (fused-w16-i64 s q0 dv (i64-vec-set v2 (fx+ o 3) (i64-vec-ref dv d)) base (fx+ g 1) ng mx))))))
 
-  ;; Specialized 12-bit fused dictionary gather for integers: g counts 8-value groups 0..ng with constant shifts
-  ;; 12/24/36, branchless mx check, and single induction variable triggering #505 multi-affine loop-BCE on out.
+  ;; Specialized 8-lane sequential-4 12-bit fused dictionary gather for integers: processes w0 (lanes 0..3) then w4
+  ;; (lanes 4..7) sequentially so only 4 lanes are live at once while keeping half the loop iterations and #505 BCE.
   (def- fused-w12-i64 ((s str) (q0 i64) (dv i64-vec) (out !i64-vec) (base i64) (g i64) (ng i64) (mx i64)) -> !i64-vec
     (if (fx>= g ng) out
       (let* ((q (fx+ q0 (fx* g 12)))
              (w0 (bytes-u56-at s q))
-             (w4 (bytes-u56-at s (fx+ q 6)))
              (a (fxand w0 4095)) (b (fxand (fxshr w0 12) 4095))
-             (c (fxand (fxshr w0 24) 4095)) (d (fxand (fxshr w0 36) 4095))
-             (e (fxand w4 4095)) (f (fxand (fxshr w4 12) 4095))
-             (g1 (fxand (fxshr w4 24) 4095)) (h (fxand (fxshr w4 36) 4095)))
-        (if (fx< (fxor (fx- mx a) (fxor (fx- mx b) (fxor (fx- mx c) (fxor (fx- mx d)
-                   (fxor (fx- mx e) (fxor (fx- mx f) (fxor (fx- mx g1) (fx- mx h)))))))) 0)
+             (c (fxand (fxshr w0 24) 4095)) (d (fxand (fxshr w0 36) 4095)))
+        (if (fx< (fxor (fxor (fx- mx a) (fx- mx b)) (fxor (fx- mx c) (fx- mx d))) 0)
           (i64-vec-make 0 0)
           (let* ((o (fx+ base (fxshl g 3)))
                  ((v0 !i64-vec) (i64-vec-set out o (i64-vec-ref dv a)))
                  ((v1 !i64-vec) (i64-vec-set v0 (fx+ o 1) (i64-vec-ref dv b)))
                  ((v2 !i64-vec) (i64-vec-set v1 (fx+ o 2) (i64-vec-ref dv c)))
                  ((v3 !i64-vec) (i64-vec-set v2 (fx+ o 3) (i64-vec-ref dv d)))
-                 ((v4 !i64-vec) (i64-vec-set v3 (fx+ o 4) (i64-vec-ref dv e)))
-                 ((v5 !i64-vec) (i64-vec-set v4 (fx+ o 5) (i64-vec-ref dv f)))
-                 ((v6 !i64-vec) (i64-vec-set v5 (fx+ o 6) (i64-vec-ref dv g1))))
-            (fused-w12-i64 s q0 dv (i64-vec-set v6 (fx+ o 7) (i64-vec-ref dv h)) base (fx+ g 1) ng mx))))))
+                 (w4 (bytes-u56-at s (fx+ q 6)))
+                 (e (fxand w4 4095)) (f (fxand (fxshr w4 12) 4095))
+                 (g1 (fxand (fxshr w4 24) 4095)) (h (fxand (fxshr w4 36) 4095)))
+            (if (fx< (fxor (fxor (fx- mx e) (fx- mx f)) (fxor (fx- mx g1) (fx- mx h))) 0)
+              (i64-vec-make 0 0)
+              (let* (((v4 !i64-vec) (i64-vec-set v3 (fx+ o 4) (i64-vec-ref dv e)))
+                     ((v5 !i64-vec) (i64-vec-set v4 (fx+ o 5) (i64-vec-ref dv f)))
+                     ((v6 !i64-vec) (i64-vec-set v5 (fx+ o 6) (i64-vec-ref dv g1))))
+                (fused-w12-i64 s q0 dv (i64-vec-set v6 (fx+ o 7) (i64-vec-ref dv h)) base (fx+ g 1) ng mx))))))))
 
-  ;; Dispatches a 12-bit integer dictionary run through fused-w12-i64 plus scalar tail.
+  ;; Dispatches a 12-bit integer dictionary run through 8-lane sequential-4 fused-w12-i64 plus scalar tail.
   (def- fused-w12-i64-run ((s str) (q i64) (mx i64) (dv i64-vec) (i i64) (hi i64) (out !i64-vec)) -> !i64-vec
     (let* ((totg (fxshr (fx- hi i) 3))
            (ng
@@ -405,30 +406,31 @@
                  ((v2 !f64-vec) (put v1 (fx+ o 2) (f64-vec-ref dv c))))
             (fused-w16-f64 s q0 dv (put v2 (fx+ o 3) (f64-vec-ref dv d)) base (fx+ g 1) ng mx))))))
 
-  ;; Specialized 12-bit fused dictionary gather for floats with single induction variable (#505 loop-BCE on out).
+  ;; Specialized 8-lane sequential-4 12-bit fused dictionary gather for floats (4 lanes live at once, half iterations).
   (def- fused-w12-f64 ((s str) (q0 i64) (dv f64-vec) (out !f64-vec) (base i64) (g i64) (ng i64) (mx i64)) -> !f64-vec
     (if (fx>= g ng) out
       (let* ((q (fx+ q0 (fx* g 12)))
              (w0 (bytes-u56-at s q))
-             (w4 (bytes-u56-at s (fx+ q 6)))
              (a (fxand w0 4095)) (b (fxand (fxshr w0 12) 4095))
-             (c (fxand (fxshr w0 24) 4095)) (d (fxand (fxshr w0 36) 4095))
-             (e (fxand w4 4095)) (f (fxand (fxshr w4 12) 4095))
-             (g1 (fxand (fxshr w4 24) 4095)) (h (fxand (fxshr w4 36) 4095)))
-        (if (fx< (fxor (fx- mx a) (fxor (fx- mx b) (fxor (fx- mx c) (fxor (fx- mx d)
-                   (fxor (fx- mx e) (fxor (fx- mx f) (fxor (fx- mx g1) (fx- mx h)))))))) 0)
+             (c (fxand (fxshr w0 24) 4095)) (d (fxand (fxshr w0 36) 4095)))
+        (if (fx< (fxor (fxor (fx- mx a) (fx- mx b)) (fxor (fx- mx c) (fx- mx d))) 0)
           (f64-vec-make 0 0.0)
           (let* ((o (fx+ base (fxshl g 3)))
                  ((v0 !f64-vec) (put out o (f64-vec-ref dv a)))
                  ((v1 !f64-vec) (put v0 (fx+ o 1) (f64-vec-ref dv b)))
                  ((v2 !f64-vec) (put v1 (fx+ o 2) (f64-vec-ref dv c)))
                  ((v3 !f64-vec) (put v2 (fx+ o 3) (f64-vec-ref dv d)))
-                 ((v4 !f64-vec) (put v3 (fx+ o 4) (f64-vec-ref dv e)))
-                 ((v5 !f64-vec) (put v4 (fx+ o 5) (f64-vec-ref dv f)))
-                 ((v6 !f64-vec) (put v5 (fx+ o 6) (f64-vec-ref dv g1))))
-            (fused-w12-f64 s q0 dv (put v6 (fx+ o 7) (f64-vec-ref dv h)) base (fx+ g 1) ng mx))))))
+                 (w4 (bytes-u56-at s (fx+ q 6)))
+                 (e (fxand w4 4095)) (f (fxand (fxshr w4 12) 4095))
+                 (g1 (fxand (fxshr w4 24) 4095)) (h (fxand (fxshr w4 36) 4095)))
+            (if (fx< (fxor (fxor (fx- mx e) (fx- mx f)) (fxor (fx- mx g1) (fx- mx h))) 0)
+              (f64-vec-make 0 0.0)
+              (let* (((v4 !f64-vec) (put v3 (fx+ o 4) (f64-vec-ref dv e)))
+                     ((v5 !f64-vec) (put v4 (fx+ o 5) (f64-vec-ref dv f)))
+                     ((v6 !f64-vec) (put v5 (fx+ o 6) (f64-vec-ref dv g1))))
+                (fused-w12-f64 s q0 dv (put v6 (fx+ o 7) (f64-vec-ref dv h)) base (fx+ g 1) ng mx))))))))
 
-  ;; Dispatches a 12-bit float dictionary run through fused-w12-f64 plus scalar tail.
+  ;; Dispatches a 12-bit float dictionary run through 8-lane sequential-4 fused-w12-f64 plus scalar tail.
   (def- fused-w12-f64-run ((s str) (q i64) (mx i64) (dv f64-vec) (i i64) (hi i64) (out !f64-vec)) -> !f64-vec
     (let* ((totg (fxshr (fx- hi i) 3))
            (ng
@@ -504,19 +506,19 @@
     (let ((ty (m/leaf-type leaf)) (mx (m/leaf-def leaf)) (n (p/scan-entries sc)) (wd (m/leaf-width leaf)))
       (cond
         ((or (fx= ty 0) (fx= ty 1) (fx= ty 2))
-         (if (and (fx= ty 2) (fx= (len defs) 0) (pairp pr) (null (cdr pr))
-                  (fx= (p/page-enc (v/prep-page (car pr))) 0) (fx= (p/page-base (v/prep-page (car pr))) 0)
-                  (fx= (v/prep-present (car pr)) n))
-           (let ((pg (v/prep-page (car pr))))
-             (r/Ok (make-built (v/Ints (bytes-to-i64-vec (p/page-buf pg) (p/page-val-start pg) n)) 0)))
-           (r/Ok (make-built (v/Ints (v/fill-ints pr ty (match dv ((v/Ints a) a) (_ (i64-vec-make 0 0))) defs mx (i64-vec-make n 0)))
-                             0))))
+         (cond
+           ((and (fx= ty 2) (fx= (len defs) 0) (pairp pr) (fx<= n 8388608) (v/all-dense-plain? pr))
+            (if (null (cdr pr))
+              (let ((pg (v/prep-page (car pr))))
+                (r/Ok (make-built (v/Ints (bytes-to-i64-vec (p/page-buf pg) (p/page-val-start pg) n)) 0)))
+              (r/Ok (make-built (v/Ints (bytes-to-i64-vec (v/concat-plain-8 pr n) 0 n)) 0))))
+           (t (r/Ok (make-built (v/Ints (v/fill-ints pr ty (match dv ((v/Ints a) a) (_ (i64-vec-make 0 0))) defs mx (i64-vec-make n 0)))
+                                0)))))
         ((or (fx= ty 4) (fx= ty 5))
-         (if (and (fx= ty 5) (fx= (len defs) 0) (pairp pr) (null (cdr pr))
-                  (fx= (p/page-enc (v/prep-page (car pr))) 0) (fx= (p/page-base (v/prep-page (car pr))) 0)
-                  (fx= (v/prep-present (car pr)) n))
-           (let* ((pg (v/prep-page (car pr)))
-                  (fv (bytes-to-f64-vec (p/page-buf pg) (p/page-val-start pg) n))
+         (if (and (fx= ty 5) (fx= (len defs) 0) (pairp pr) (fx<= n 8388608) (v/all-dense-plain? pr))
+           (let* ((fv (if (null (cdr pr))
+                        (let ((pg (v/prep-page (car pr)))) (bytes-to-f64-vec (p/page-buf pg) (p/page-val-start pg) n))
+                        (bytes-to-f64-vec (v/concat-plain-8 pr n) 0 n)))
                   (sum (f64-vec-sum fv)))
              (if (f64= sum sum)
                (r/Ok (make-built (v/Floats fv (map)) 0))
@@ -603,24 +605,47 @@
                ((r/Ok ix) (r/Ok (make-built (v/Dict ix dv) 0)))))
             (t nil))))))
 
+  ;; Fast path for required Snappy PLAIN INT32/INT64/DOUBLE chunks (single- or multi-page, with or without NaNs):
+  ;; decompresses directly into one contiguous u8-vec (zero str copy, zero double-decode on fallback) and produces one
+  ;; contiguous Ints/Floats vector so sequential access and AlienDW importers stay on their fastest paths.
+  (def- try-fast-snappy-step ((s str) (c m/Chunk) (g i64) (rows i64) (bg p/Budget) (tab f64-vec)) -> (? Step)
+    (let* ((leaf (m/chunk-leaf c)) (ty (m/leaf-type leaf)))
+      (if (not (and (fx= (m/chunk-codec c) 1) (fx= (m/leaf-def leaf) 0) (fx= (m/leaf-rep leaf) 0)
+                    (or (fx= ty 1) (fx= ty 2) (fx= ty 5))))
+        nil
+        (let* ((tw (if (fx= ty 1) 4 8))
+               (sp (p/try-snappy-plain-chunk s c bg tw)))
+          (if (null sp) nil
+            (let* ((buf (p/snappyplain-buf sp)) (n (p/snappyplain-entries sp)) (empty (i64-vec-make 0 0))
+                   (vals (cond
+                           ((fx= ty 2) (v/Ints (bytes-to-i64-vec buf 0 n)))
+                           ((fx= ty 1) (v/Ints (v/dense32-from-u8 buf n)))
+                           (t (let* ((fv (bytes-to-f64-vec buf 0 n)) (sum (f64-vec-sum fv)))
+                                (if (f64= sum sum) (v/Floats fv (map))
+                                  (v/canon-f64-from-u8 buf fv n tab)))))))
+              (make-step (make-column leaf g n empty empty vals (m/chunk-stats c) rows tab)
+                         (p/snappyplain-budget sp))))))))
+
   ;; Decodes one local column chunk: pages are framed and checked first, then the chunk's materialized storage is
   ;; charged against the budget before any vector is allocated, and copied byte arrays are charged as they are built.
   (def- decode-step ((s str) (c m/Chunk) (g i64) (rows i64) (bg p/Budget) (tab f64-vec)) -> (r/Result Step str)
-    (let ((leaf (m/chunk-leaf c)))
-      (ok-let ((sc (p/scan-chunk s c bg))
-               (bg1 (p/charge (p/scan-budget sc) (chunk-cost sc leaf)))
-               (defs (chunk-defs sc (m/leaf-def leaf)))
-               (reps (chunk-reps sc (m/leaf-rep leaf) rows))
-               (dv (chunk-dict sc leaf tab)))
-        (let ((fast (fast-dict-built sc leaf dv defs)))
-          (if (not (null fast))
-            (ok-let ((bt fast) (bg2 (p/charge bg1 (built-used bt))))
-              (r/Ok (make-step (make-column leaf g (p/scan-entries sc) defs reps (built-vals bt) (m/chunk-stats c) rows tab) bg2)))
-            (ok-let ((pr (prep-all (p/scan-pages sc) (m/leaf-type leaf) (m/leaf-width leaf) defs (m/leaf-def leaf)
-                                   (if (null dv) 0 (v/vals-count dv)) nil))
-                     (bt (chunk-values sc pr leaf dv defs tab (p/budget-raw bg1)))
-                     (bg2 (p/charge bg1 (built-used bt))))
-              (r/Ok (make-step (make-column leaf g (p/scan-entries sc) defs reps (built-vals bt) (m/chunk-stats c) rows tab) bg2))))))))
+    (let ((fast-sn (try-fast-snappy-step s c g rows bg tab)))
+      (if (not (null fast-sn)) (r/Ok fast-sn)
+        (let ((leaf (m/chunk-leaf c)))
+          (ok-let ((sc (p/scan-chunk s c bg))
+                   (bg1 (p/charge (p/scan-budget sc) (chunk-cost sc leaf)))
+                   (defs (chunk-defs sc (m/leaf-def leaf)))
+                   (reps (chunk-reps sc (m/leaf-rep leaf) rows))
+                   (dv (chunk-dict sc leaf tab)))
+            (let ((fast (fast-dict-built sc leaf dv defs)))
+              (if (not (null fast))
+                (ok-let ((bt fast) (bg2 (p/charge bg1 (built-used bt))))
+                  (r/Ok (make-step (make-column leaf g (p/scan-entries sc) defs reps (built-vals bt) (m/chunk-stats c) rows tab) bg2)))
+                (ok-let ((pr (prep-all (p/scan-pages sc) (m/leaf-type leaf) (m/leaf-width leaf) defs (m/leaf-def leaf)
+                                       (if (null dv) 0 (v/vals-count dv)) nil))
+                         (bt (chunk-values sc pr leaf dv defs tab (p/budget-raw bg1)))
+                         (bg2 (p/charge bg1 (built-used bt))))
+                  (r/Ok (make-step (make-column leaf g (p/scan-entries sc) defs reps (built-vals bt) (m/chunk-stats c) rows tab) bg2))))))))))
 
   ;; Decodes one local column chunk under the read budget, returning the column and the remaining budget.
   (def decode-chunk ((s str) (c m/Chunk) (g i64) (rows i64) (bg p/Budget) (tab f64-vec))
@@ -740,18 +765,6 @@
   (def- entries-total ((ts (list Task)) (acc int)) -> int
     (if (null ts) acc (entries-total (cdr ts) (+ acc (m/chunk-count (task-chunk (car ts)))))))
 
-  ;; Regroups parallel results into batches in task order, returning the first error.
-  (def- regroup ((f m/File) (rs (list (r/Result (pair Column p/Budget) str))) (cur i64) (cols (list Column))
-                 (out (list Batch))) -> (r/Result (list Batch) str)
-    (cond
-      ((null rs) (r/Ok (reverse (if (fx< cur 0) out (cons (make-batch cur (group-rows f cur) (apply vec (reverse cols))) out)))))
-      (t (match (car rs)
-           ((r/Err e) (r/Err e))
-           ((r/Ok x) (let ((g (column-group (car x))))
-                       (if (or (fx= g cur) (fx< cur 0)) (regroup f (cdr rs) g (cons (car x) cols) out)
-                         (regroup f (cdr rs) g (list (car x))
-                                  (cons (make-batch cur (group-rows f cur) (apply vec (reverse cols))) out)))))))))
-
   ;; Like read-limited, but decodes the selected chunks with pmap-vec under per-task slices of the limits. A slice can
   ;; run out on a file the whole limits admit (pages or byte arrays skewed toward one chunk); any such budget error
   ;; falls back to read-limited, so read-parallel accepts exactly the files read-limited accepts.
@@ -765,9 +778,9 @@
                ((r/Err e) (if (w/budget-error? e) (read-limited f paths groups lim) (r/Err e)))
                ((r/Ok bs) (r/Ok bs))))))))
 
-  ;; Worker result for read-parallel: carries the decoded column, remaining budget, and per-segment borrow mask so
-  ;; uncompressed byte-array chunks decode in parallel without copying the whole file string back across worker heaps.
-  (struct ParCol (col Column) (bgt p/Budget) (mask (vec bool)))
+  ;; Slim worker payload for read-parallel: omits leaf, stats, pow2 (16 KiB) and Budget which the caller already owns,
+  ;; and carries per-segment borrow mask so uncompressed byte-array chunks never copy the whole file string back.
+  (struct ParCol (count i64) (defs (? i64-vec)) (reps (? i64-vec)) (values v/Vals) (mask (vec bool)))
 
   ;; Strips references to the whole file string s from borrowed segments before returning from a pmap-vec worker.
   (def- detach-segs-loop ((gs (vec by/Seg)) (s str) (i i64) (n i64) (sg (!vec by/Seg)) (mk (!vec bool)))
@@ -796,59 +809,92 @@
     (let ((n (len gs)))
       (if (fx= n 0) gs (reattach-segs-loop gs mk s 0 n (vec-make n (at gs 0))))))
 
-  ;; Detaches any file-string borrows inside a worker's decoded Column so pmap-vec never copies the file string back.
-  (def- detach-col ((col Column) (bgt p/Budget) (s str)) -> ParCol
-    (match (column-values col)
-      ((v/Bytes gs)
-       (let ((p (detach-segs gs s)))
-         (make-parcol (column-with-values col (v/Bytes (car p))) bgt (cdr p))))
-      ((v/Dict ix dv)
-       (match dv
-         ((v/Bytes gs)
-          (let ((p (detach-segs gs s)))
-            (make-parcol (column-with-values col (v/Dict ix (v/Bytes (car p)))) bgt (cdr p))))
-         (_ (make-parcol col bgt (vec)))))
-      (_ (make-parcol col bgt (vec)))))
+  ;; Detaches file-string borrows and strips caller-known metadata (leaf/stats/pow2) before returning from pmap-vec.
+  (def- detach-col ((col Column) (s str)) -> ParCol
+    (let* ((d (column-defs col)) (rp (column-reps col)) (vs (column-values col))
+           (do (if (fx= (len d) 0) nil d)) (ro (if (fx= (len rp) 0) nil rp)) (cnt (column-count col)))
+      (match vs
+        ((v/Bytes gs)
+         (let ((p (detach-segs gs s)))
+           (make-parcol cnt do ro (v/Bytes (car p)) (cdr p))))
+        ((v/Dict ix dv)
+         (match dv
+           ((v/Bytes gs)
+            (let ((p (detach-segs gs s)))
+              (make-parcol cnt do ro (v/Dict ix (v/Bytes (car p))) (cdr p))))
+           (_ (make-parcol cnt do ro vs (vec)))))
+        (_ (make-parcol cnt do ro vs (vec))))))
 
-  ;; Reattaches the file string s on the calling thread after pmap-vec returns.
-  (def- reattach-col ((pc ParCol) (s str)) -> (pair Column p/Budget)
-    (let ((mk (parcol-mask pc)) (col (parcol-col pc)) (bgt (parcol-bgt pc)))
-      (if (fx= (len mk) 0) (cons col bgt)
-        (match (column-values col)
-          ((v/Bytes gs) (cons (column-with-values col (v/Bytes (reattach-segs gs mk s))) bgt))
-          ((v/Dict ix dv)
-           (match dv
-             ((v/Bytes gs) (cons (column-with-values col (v/Dict ix (v/Bytes (reattach-segs gs mk s)))) bgt))
-             (_ (cons col bgt))))
-          (_ (cons col bgt))))))
+  ;; Reconstructs the full Column on the calling thread, restoring caller-owned metadata and borrowed file segments.
+  (def- reattach-col ((pc ParCol) (t1 Task) (s str) (tab f64-vec) (empty i64-vec)) -> Column
+    (let* ((mk (parcol-mask pc)) (vs0 (parcol-values pc)) (ch (task-chunk t1))
+           (d (parcol-defs pc)) (rp (parcol-reps pc))
+           (vs (if (fx= (len mk) 0) vs0
+                 (match vs0
+                   ((v/Bytes gs) (v/Bytes (reattach-segs gs mk s)))
+                   ((v/Dict ix dv)
+                    (match dv
+                      ((v/Bytes gs) (v/Dict ix (v/Bytes (reattach-segs gs mk s))))
+                      (_ vs0)))
+                   (_ vs0)))))
+      (make-column (m/chunk-leaf ch) (task-group t1) (parcol-count pc)
+                   (if (null d) empty d) (if (null rp) empty rp) vs
+                   (m/chunk-stats ch) (task-rows t1) tab)))
 
   ;; Fills affine index vector out[i..m) with i.
-  (def- fill-indices ((i i64) (m i64) (out (!vec i64))) -> (vec i64)
+  (def- fill-indices ((i i64) (m i64) (out (!vec i64))) -> (!vec i64)
     (if (fx>= i m) out (fill-indices (fx+ i 1) m (vec-set out i i))))
 
-  ;; Runs all tasks on the worker pool (including uncompressed byte-array chunks via borrow detach/reattach) and
-  ;; regroups the columns into batches.
+  ;; Shifts smaller-weight task indices right during LPT insertion sort (for n <= 128).
+  (def- lpt-shift ((tasks (vec Task)) (ord (!vec i64)) (j i64) (idx i64) (w i64)) -> (!vec i64)
+    (if (fx< j 0) (vec-set ord 0 idx)
+      (let ((cur (vec-ref ord j)))
+        (if (fx< (m/chunk-raw-size (task-chunk (at tasks cur))) w)
+          (lpt-shift tasks (vec-set ord (fx+ j 1) cur) (fx- j 1) idx w)
+          (vec-set ord (fx+ j 1) idx)))))
+
+  ;; Sorts task indices [0..n) by descending declared uncompressed chunk size (Longest Processing Time First) so
+  ;; heavy byte-array chunks run first and small columns fill the 8-core tail without stragglers.
+  (def- lpt-sort ((tasks (vec Task)) (ord (!vec i64)) (i i64) (n i64)) -> (vec i64)
+    (if (fx>= i n) (let (((done (vec i64)) ord)) done)
+      (let* ((idx (vec-ref ord i)) (w (m/chunk-raw-size (task-chunk (at tasks idx)))))
+        (lpt-sort tasks (lpt-shift tasks ord (fx- i 1) idx w) (fx+ i 1) n))))
+
+  ;; Maps LPT-ordered pmap-vec results back into original task order [0..n).
+  (def- unpermute ((rs (vec (r/Result ParCol str))) (ord (vec i64)) (j i64) (n i64)
+                   (out (!vec (r/Result ParCol str)))) -> (vec (r/Result ParCol str))
+    (if (fx>= j n) (let (((done (vec (r/Result ParCol str))) out)) done)
+      (unpermute rs ord (fx+ j 1) n (vec-set out (at ord j) (at rs j)))))
+
+  ;; Regroups unpermuted parallel results directly into batches in original task order, returning the first error.
+  (def- regroup-par ((f m/File) (tasks (vec Task)) (rs (vec (r/Result ParCol str))) (s str) (tab f64-vec) (empty i64-vec)
+                     (i i64) (n i64) (cur i64) (cols (list Column)) (out (list Batch))) -> (r/Result (list Batch) str)
+    (if (fx>= i n)
+      (r/Ok (reverse (if (fx< cur 0) out (cons (make-batch cur (group-rows f cur) (apply vec (reverse cols))) out))))
+      (match (at rs i)
+        ((r/Err e) (r/Err e))
+        ((r/Ok pc)
+         (let* ((t1 (at tasks i)) (col (reattach-col pc t1 s tab empty)) (g (task-group t1)))
+           (if (or (fx= g cur) (fx< cur 0))
+             (regroup-par f tasks rs s tab empty (fx+ i 1) n g (cons col cols) out)
+             (regroup-par f tasks rs s tab empty (fx+ i 1) n g (list col)
+                          (cons (make-batch cur (group-rows f cur) (apply vec (reverse cols))) out))))))))
+
+  ;; Runs all tasks on the worker pool in LPT descending-size order with slim ParCol payloads and regroups results
+  ;; back into exact original (row-group, schema) batch order.
   (def- parallel-batches ((f m/File) (tasks (vec Task)) (n i64)) -> (r/Result (list Batch) str)
     (let* ((s (m/file-bytes f)) (tab (m/file-pow2 f)) (m (if (fx< n 4) 4 n))
+           ((init (!vec i64)) (fill-indices 0 m (vec-make m 0)))
+           (ord (if (and (fx> n 1) (fx<= n 128)) (lpt-sort tasks init 1 n) (let (((done (vec i64)) init)) done)))
            (rs (pmap-vec (lambda ((k i64)) -> (r/Result ParCol str)
                            (if (fx>= k n) (r/Err "")
                              (let ((t1 (at tasks k)))
-                               (match (decode-chunk s (task-chunk t1) (task-group t1) (task-rows t1) (task-budget t1) tab)
+                               (match (decode-step s (task-chunk t1) (task-group t1) (task-rows t1) (task-budget t1) tab)
                                  ((r/Err e) (r/Err e))
-                                 ((r/Ok x) (r/Ok (detach-col (car x) (cdr x) s)))))))
-                         (fill-indices 0 m (vec-make m 0)))))
-      (regroup f (reattach-results rs s (fx- n 1) nil) -1 nil nil)))
-
-  ;; Lists the parallel results in task order, reattaching any borrowed file-string segments in O(pages) time.
-  (def- reattach-results ((rs (vec (r/Result ParCol str))) (s str) (i i64)
-                          (out (list (r/Result (pair Column p/Budget) str))))
-    -> (list (r/Result (pair Column p/Budget) str))
-    (if (fx< i 0) out
-      (reattach-results rs s (fx- i 1)
-                        (cons (match (at rs i)
-                                ((r/Err e) (r/Err e))
-                                ((r/Ok pc) (r/Ok (reattach-col pc s))))
-                              out))))
+                                 ((r/Ok st) (r/Ok (detach-col (step-column st) s)))))))
+                         ord))
+           (ordered (if (and (fx> n 1) (fx<= n 128)) (unpermute rs ord 0 n (vec-make n (r/Err ""))) rs)))
+      (regroup-par f tasks ordered s tab (i64-vec-make 0 0) 0 n -1 nil nil)))
 
   ;; Batches with no columns, one per selected group.
   (def- map-empty ((f m/File) (gs (list i64)) (out (list Batch))) -> (list Batch)

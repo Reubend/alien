@@ -16,6 +16,7 @@
           page-def-kind page-def-start page-def-end page-val-start page-val-end
           DictPage dictpage-buf dictpage-start dictpage-end dictpage-count dictpage-enc
           Scan scan-pages scan-dict scan-budget scan-entries
+          SnappyPlain snappyplain-buf snappyplain-entries snappyplain-budget try-snappy-plain-chunk
           scan-chunk fill-levels levels-scan-ok? codec-name)
 
   ;; Sequential Result binder: binds each (var expr) to the Ok payload and returns the first Err unchanged.
@@ -259,4 +260,81 @@
     (if (null ps) out
       (let (((v !i64-vec) (page-levels (car ps) rep mx out)))
         (if (and (fx> (page-n (car ps)) 0) (fx< (i64-vec-ref v (page-base (car ps))) 0)) v
-          (fill-levels (cdr ps) rep mx v))))))
+          (fill-levels (cdr ps) rep mx v)))))
+
+  ;; One validated Snappy-compressed PLAIN page span for contiguous direct-to-u8-vec decompression.
+  (struct SnappySpan (q i64) (e i64) (raw i64) (boff i64))
+
+  ;; Result of directly decompressing a required Snappy PLAIN numeric chunk into one contiguous u8-vec.
+  (struct SnappyPlain (buf u8-vec) (entries i64) (budget Budget))
+
+  ;; Validates one V1 or V2 required PLAIN Snappy data page header (tw = 4 or 8); returns positive value count or -1.
+  (def- sp-page-n ((s str) (q i64) (e i64) (raw i64) (kind i64) (h tc/Compact) (tw i64)) -> i64
+    (let ((sub-h (specific h kind)))
+      (cond
+        ((not (and (or (fx= kind 0) (fx= kind 3)) (match sub-h ((tc/Fields _m) t) (_ nil)) (crc? s q e h))) -1)
+        ((fx= kind 0)
+         (let ((n (m/i32-field sub-h 1)) (enc (m/i32-field sub-h 2)))
+           (if (and (fx> n 0) (fx= enc 0) (fx= raw (fx* n tw))) n -1)))
+        (t
+         (let ((n (m/i32-field sub-h 1)) (nulls (m/i32-field sub-h 2)) (rows (m/i32-field sub-h 3))
+               (enc (m/i32-field sub-h 4)) (dl (m/i32-field sub-h 5)) (rl (m/i32-field sub-h 6))
+               (co (match (tc/field sub-h 7) ((tc/Missing) 1) ((tc/Flag z) (if z 1 0)) (_ -1))))
+           (if (and (fx> n 0) (fx= nulls 0) (fx>= rows 0) (fx<= rows n) (fx= enc 0)
+                    (fx= dl 0) (fx= rl 0) (fx= co 1) (fx= raw (fx* n tw)))
+             n -1))))))
+
+  ;; Validated Snappy header scan summary.
+  (struct SpHdrs (pages i64) (need i64) (spans (list SnappySpan)))
+
+  ;; Pre-scans all page headers of a required Snappy PLAIN numeric chunk without decompressing, enforcing exact budget.
+  (def- scan-sp-headers ((s str) (p i64) (end i64) (cnt i64) (tw i64) (pmax i64) (rmax i64)
+                         (entries i64) (pages i64) (raw-tot i64) (acc (list SnappySpan))) -> (? SpHdrs)
+    (cond
+      ((or (fx= p end) (and (fx= entries cnt) (pairp acc)))
+       (let ((need (fx+ raw-tot (fx* 8 cnt))))
+         (if (and (fx= entries cnt) (pairp acc) (fx<= need rmax))
+           (make-sphdrs pages need (reverse acc)) nil)))
+      ((or (fx> entries cnt) (fx>= pages pmax)) nil)
+      (t
+       (match (tc/decode-prefix s p end 65536)
+         ((r/Err _e) nil)
+         ((r/Ok hd)
+          (let* ((q (car hd)) (h (cdr hd)) (kind (m/i32-field h 1)) (raw (m/i32-field h 2))
+                 (size (m/i32-field h 3)) (e (fx+ q size)))
+            (if (or (fx< raw 0) (fx< size 0) (fx> e end) (fx> raw (w/string-limit))) nil
+              (let ((n (sp-page-n s q e raw kind h tw)))
+                (if (or (fx< n 0) (fx> (fx+ raw-tot raw) rmax)) nil
+                  (scan-sp-headers s e end cnt tw pmax rmax (fx+ entries n) (fx+ pages 1) (fx+ raw-tot raw)
+                                   (cons (make-snappyspan q e raw raw-tot) acc)))))))))))
+
+  ;; Decompresses multi-page Snappy spans into one contiguous !u8-vec using hardware AVX2 u8-vec-copy; empty on error.
+  (def- inflate-sp-contig ((s str) (xs (list SnappySpan)) (buf !u8-vec)) -> !u8-vec
+    (if (null xs) buf
+      (let* ((sp (car xs)) (raw (snappyspan-raw sp))
+             (pg (snappy/decompress-to-u8 s (snappyspan-q sp) (snappyspan-e sp) raw)))
+        (if (fx= (len pg) 0) (u8-vec-make 0 0)
+          (inflate-sp-contig s (cdr xs) (u8-vec-copy buf (snappyspan-boff sp) pg 0 raw))))))
+
+  ;; Fast path for required Snappy PLAIN numeric chunks (tw = 4 INT32, 8 INT64/DOUBLE): decodes page 0 directly into
+  ;; a chunk-sized u8-vec (zero page-0 copy or duplicate sbin), copies any remaining pages in via AVX2 u8-vec-copy,
+  ;; and charges the exact same budget as scan-chunk + chunk-cost.
+  (def try-snappy-plain-chunk ((s str) (c m/Chunk) (bg Budget) (tw i64)) -> (? SnappyPlain)
+    (let* ((leaf (m/chunk-leaf c)) (cnt (m/chunk-count c)))
+      (if (not (and (fx= (m/chunk-codec c) 1) (fx= (m/leaf-def leaf) 0) (fx= (m/leaf-rep leaf) 0)
+                    (fx> cnt 0) (fx<= cnt 8388608) (fx<= cnt (budget-values bg))))
+        nil
+        (let ((res (scan-sp-headers s (m/chunk-start c) (m/chunk-end c) cnt tw (budget-pages bg) (budget-raw bg) 0 0 0 nil)))
+          (if (null res) nil
+            (let* ((spans (sphdrs-spans res))
+                   (sp0 (car spans))
+                   (tot (fx* cnt tw))
+                   ((b0 !u8-vec) (snappy/decompress-to-u8-cap s (snappyspan-q sp0) (snappyspan-e sp0) (snappyspan-raw sp0) tot))
+                   (buf (cond ((fx= (len b0) 0) b0)
+                              ((null (cdr spans)) b0)
+                              (t (inflate-sp-contig s (cdr spans) b0)))))
+              (if (fx= (len buf) 0) nil
+                (make-snappyplain buf cnt
+                                  (make-budget (fx- (budget-raw bg) (sphdrs-need res))
+                                               (fx- (budget-pages bg) (sphdrs-pages res))
+                                               (fx- (budget-values bg) cnt)))))))))))

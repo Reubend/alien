@@ -100,6 +100,40 @@
          (dec? ext-wire ext-want)
          (dec? copy4-wire copy4-want))))
 
+;; Verifies decompress-to-u8 matches expected bytes and rejects mismatched/corrupt blocks, plus d=4..7 overlap matches
+;; across k=4..11 and k=17..32 literals/copies inside replay-fast (padded past the 32-byte tail window), and alternating
+;; fast/slow tags (O(1) stack on Wasm32 --wasm-no-tail-call).
+(def- u8-and-overlap-ok? () -> bool
+  (let* ((pad (rep-buf "Z" 40 (strbuf-new 40)))
+         (pad-tag (cat (bs (list 156)) pad))
+         (d4 (cat (w/uvar 88) (bs (list 12)) "ABCD" (bs (list 29 4)) (bs (list 29 4)) (bs (list 29 4)) (bs (list 29 4)) pad-tag))
+         (d5 (cat (w/uvar 85) (bs (list 16)) "ABCDE" (bs (list 29 5)) (bs (list 29 5)) (bs (list 29 5)) (bs (list 13 5)) pad-tag))
+         (d6 (cat (w/uvar 88) (bs (list 20)) "ABCDEF" (bs (list 29 6)) (bs (list 29 6)) (bs (list 29 6)) (bs (list 21 6)) pad-tag))
+         (d7 (cat (w/uvar 89) (bs (list 24)) "ABCDEFG" (bs (list 29 7)) (bs (list 29 7)) (bs (list 29 7)) (bs (list 21 7)) pad-tag))
+         ;; 32-byte literal + 24-byte copy-2 inside replay-fast (k = 17..32 path).
+         (blk32 (cat "0123456789abcdefghijklmnopqrstuv" "0123456789abcdefghijklmn" pad))
+         (w32 (cat (w/uvar 96) (bs (list 124)) "0123456789abcdefghijklmnopqrstuv" (bs (list 94 32 0)) pad-tag))
+         ;; Alternating fast (k=4 lit) + slow (k=64 ext lit) tags: 1,500 pairs -> 3,000 driver bounces (O(1) stack!).
+         (lit64 (rep-buf "q" 64 (strbuf-new 64)))
+         (alt-unit (cat (bs (list 12)) "ABCD" (bs (list 240 63)) lit64))
+         (alt-want (rep-buf (cat "ABCD" lit64) 1500 (strbuf-new 102000)))
+         (alt-wire (cat (w/uvar (fx* 1500 68)) (rep-buf alt-unit 1500 (strbuf-new 108000))))
+         (u8-ok (lambda ((wire str) (want str)) -> bool
+                  (let ((v (s/decompress-to-u8 wire 0 (len wire) (len want))))
+                    (and (fx= (len v) (fx+ (len want) 16)) (equal (bytes-from-tvec v 0 (len want)) want))))))
+    (and (dec? d4 (cat (rep-buf "ABCD" 12 (strbuf-new 48)) pad))
+         (dec? d5 (cat (rep-buf "ABCDE" 9 (strbuf-new 45)) pad))
+         (dec? d6 (cat (rep-buf "ABCDEF" 8 (strbuf-new 48)) pad))
+         (dec? d7 (cat (rep-buf "ABCDEFG" 7 (strbuf-new 49)) pad))
+         (dec? w32 blk32)
+         (dec? alt-wire alt-want)
+         (funcall u8-ok w32 blk32)
+         (funcall u8-ok d5 (cat (rep-buf "ABCDE" 9 (strbuf-new 45)) pad))
+         (funcall u8-ok (cat (bs (list 5 16)) "hello") "hello")
+         (fx= (len (s/decompress-to-u8 w32 0 (len w32) 95)) 0)
+         (fx= (len (s/decompress-to-u8 (cat (bs (list 10 0)) "a" (bs (list 1 0))) 0 5 10)) 0)
+         (fx= (len (s/decompress-to-u8 "abc" 2 1 0)) 0))))
+
 ;; Runs every check; fixture files are read with the fs-ro capability only.
 (def main () -> str !fs-ro
   (cond
@@ -110,5 +144,6 @@
      "FAIL: encoder round trips")
     ((not (match (s/compress (rep "abcdefgh" 5000 "")) ((r/Ok z) (fx< (len z) 2000)) (_ nil))) "FAIL: encoder finds matches")
     ((not (wasm-stack-ok?)) "FAIL: Wasm32 --wasm-no-tail-call O(1)-stack regression")
+    ((not (u8-and-overlap-ok?)) "FAIL: decompress-to-u8 and d=4..7/k=17..32 overlap paths")
     ((not (rejects?)) "FAIL: malformed block rejection")
     (t "ALL_TESTS_PASSED")))
