@@ -74,10 +74,12 @@
 
 ;; Classify a call for transitive GC analysis. Only explicit, audited runtime
 ;; entries qualify; an instruction-level `nogc` hint is not a transitive proof.
+;; Tail calls carrying `(attr ret-guard ...)` lower through `rt_tail_guard`, so
+;; they are excluded to stay aligned with MIR verification.
 (def- xa-be-x64-nogc-call-deps (op args attrs deps)
   (let ((callee (xa-air-v-callee-name args)))
     (cond
-      ((or (null callee) (xa-air-v-has-attr-p attrs "safepoint")) nil)
+      ((or (null callee) (xa-air-v-has-attr-p attrs "safepoint") (xa-air-v-has-attr-p attrs "ret-guard")) nil)
       ((xa-air-v-call-op-p op) (cons callee (if (eq deps t) nil deps)))
       ;; Arena exit/unwind can evacuate values even though these low-level
       ;; entry points appear in the call-site whitelist.
@@ -190,12 +192,13 @@
          (and (not (null ng)) (not (null (cdr ng)))
               (fx= (fxand (cdr (xa-air-v-attr-eff-mask attrs 0 nil)) 28) 0)))))
 
-;; Classify a call for transitive no-heap-regs analysis (strictly stronger than `nogc`: rejects heap-reg RT helpers
-;; and variadic staging calls so `r12`/`r13` can be unlocked as callee-saved GPRs in uncounted frames).
+;; Classify a call for transitive no-heap-regs analysis (strictly stronger than `nogc`: rejects heap-reg RT helpers,
+;; variadic staging calls, and `ret-guard` tail calls lowered through `rt_tail_guard`, so `r12`/`r13` can be
+;; unlocked as callee-saved GPRs in uncounted frames).
 (def- xa-be-x64-nhr-call-deps (op args attrs deps leaf-m)
   (let ((callee (xa-air-v-callee-name args)))
     (cond
-      ((or (null callee) (xa-air-v-has-attr-p attrs "safepoint")) nil)
+      ((or (null callee) (xa-air-v-has-attr-p attrs "safepoint") (xa-air-v-has-attr-p attrs "ret-guard")) nil)
       ((xa-air-v-call-op-p op) (cons callee (if (eq deps t) nil deps)))
       ((xa-be-x64-rt-nhr-p callee) deps)
       ((xa-be-x64-leaf-call-p op callee attrs leaf-m) (cons callee (if (eq deps t) nil deps)))

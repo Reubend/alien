@@ -1,0 +1,40 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Regression test: generic tail calls carrying `(attr ret-guard ...)` lower through `rt_tail_guard`, so x86-64
+;; transitive `nogc` / `no-heap-regs` analysis must exclude them and never borrow `r12`/`r13` in callers.
+
+;; Unchecked generic cast whose union branch forces a dynamic return guard in callers.
+(def- (narrow a b) ((v a)) -> b
+  (let ((y (if (eq 0 1) 0 v))) y))
+
+;; Exported generic wrapper tail-calling `narrow` with a `str` return guard (`rt_tail_guard`).
+(def (as-str a) ((v a)) -> str
+  (narrow v))
+
+;; High-register-pressure caller holding 6 live i64 values across two `as-str` calls.
+(def busy ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64) (v any)) -> i64
+  (let* ((a1 (fx+ a 1))
+         (b1 (fx+ b 2))
+         (c1 (fx+ c 3))
+         (d1 (fx+ d 4))
+         (e1 (fx+ e 5))
+         (s1 (as-str v))
+         (n1 (len s1))
+         (s2 (as-str v))
+         (n2 (len s2)))
+    (fx+ n1 (fx+ n2 (fx+ a1 (fx+ b1 (fx+ c1 (fx+ d1 (fx+ e1 f)))))))))
+
+;; Local caller keeping live unboxed i64 values and a list across `as-str` before allocating.
+(def- mix ((a i64) (b i64) (c i64) (p list) (v any)) -> list
+  (let* ((a1 (fx+ a 1))
+         (b1 (fx+ b 2))
+         (c1 (fx+ c 3))
+         (s (as-str v))
+         (tot (fx+ (len s) (fx+ a1 (fx+ b1 c1)))))
+    (cons tot p)))
+
+;; Exercises happy-path calls and caught `rt_tail_guard` type-error unwinds.
+(def main () !try
+  (let* ((b (busy 1 2 3 4 5 6 "hello"))
+         (m (mix 10 20 30 (list 7) "world"))
+         (bad (xa-try (lambda () (busy 1 2 3 4 5 6 99)))))
+    (list b m (at bad 0))))

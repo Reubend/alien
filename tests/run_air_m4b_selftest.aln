@@ -3416,8 +3416,22 @@ send_wire_file \"done.bin\" 0
            (r (check-arena-grow-fn ctx label cmd-prefix (nth 0 sp) (nth 1 sp) (nth 2 sp))))
       (if (car r) (check-arena-grow-specs ctx label cmd-prefix (cdr specs)) r))))
 
-;; Runs the GC64K arena-growth probes, the default-heap main and the finite-RLIMIT_AS fallback (no reservation, so
-;; the same scope collects) for one architecture's command prefix.
+;; Runs the soft-nursery repeated with-arena evacuation probe on default 32 MiB nursery: growth from the 1 MiB soft
+;; prefix must restore the soft limit on outermost exit so outer allocations still collect (>0 GCs).
+(def- check-arena-grow-soft (ctx label cmd-prefix) !exec
+  (let* ((r (run-with-opt-timeout ctx "60" (append cmd-prefix (list "--gc-stats" "--call" "grow-soft-evac"))))
+         (out (s/rstrip-nl (at r 1)))
+         (gc (gc-collections-of (at r 2))))
+    (cond
+      ((or (not (fx= (at r 0) 0)) (not (equal out "200")) (fx< gc 0))
+       (cons nil (cat "FAIL: arena growth " label " grow-soft-evac expected '200' (rc=" (str (at r 0))
+                      " gc=" (str gc) "), got '" out "': " (at r 2))))
+      ((not (fx> gc 0))
+       (cons nil (cat "FAIL: arena growth " label " grow-soft-evac leaked soft nursery limit (0 GCs)")))
+      (t (cons t nil)))))
+
+;; Runs the GC64K arena-growth probes, the default-heap main, the soft-nursery repeated evac check and the finite-RLIMIT_AS
+;; fallback (no reservation, so the same scope collects) for one architecture's command prefix.
 (def- check-arena-grow-arch (ctx label cmd-prefix) !exec
   (let ((r1 (check-arena-grow-specs ctx label cmd-prefix
               (list (list "grow-keep" "24503500" 'zero)
@@ -3429,9 +3443,12 @@ send_wire_file \"done.bin\" 0
     (if (not (car r1))
       r1
       (let* ((rm (run-with-opt-timeout ctx "60" (append cmd-prefix (list "--call" "main"))))
-             (om (s/rstrip-nl (at rm 1))))
-        (if (or (not (fx= (at rm 0) 0)) (not (equal om "(24503500 2 800020000 40504501 40504501 32004204)")))
-          (cons nil (cat "FAIL: arena growth " label " main (default heap) got: " om " " (at rm 2)))
+             (om (s/rstrip-nl (at rm 1)))
+             (rs (if (and (fx= (at rm 0) 0) (equal om "(24503500 2 800020000 40504501 40504501 32004204)"))
+                   (check-arena-grow-soft ctx label cmd-prefix)
+                   (cons nil (cat "FAIL: arena growth " label " main (default heap) got: " om " " (at rm 2))))))
+        (if (not (car rs))
+          rs
           (let* ((rl-ok (sh/exec-cmd (append (list "/bin/sh" "-c" "ulimit -v 8000000 && exec \"$@\"" "sh")
                                              (append cmd-prefix
                                                      (list "--gc-size" "65536" "--gc-stats" "--call" "grow-keep")))
@@ -3497,6 +3514,13 @@ send_wire_file \"done.bin\" 0
     (let* ((big (mklist 8000 nil))
            (sq (pmap (lambda (x) (* x x)) (list 1 2 3 4 5 6 7 8))))
       (fx+ (sum-list big 0) (sum-list sq 0)))))
+(def- soft-evac-loop ((k i64) (acc i64)) -> i64
+  (if (fx<= k 0) acc
+    (let* ((junk (mklist 2000 nil))
+           (p (with-arena (let ((xs (mklist 3000 nil))) (cons (car xs) (car junk))))))
+      (soft-evac-loop (fx- k 1) (fx+ acc (car p))))))
+(def grow-soft-evac ()
+  (soft-evac-loop 200 0))
 (def main ()
   (!actors)
   (list (grow-keep) (grow-nested) (grow-exhaust) (grow-escape) (grow-unwind) (grow-pmap)))
