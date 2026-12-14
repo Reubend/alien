@@ -94,31 +94,53 @@
           ((fx< cmp 0) (idx-bsearch raw oid20 prefix (fx+ mid 1) hi))
           (t (idx-bsearch raw oid20 prefix lo mid))))))
 
+  ;; Validate internal offsets and counts of a GitIdx against its raw bytes so forged structs fail closed.
+  (def- idx-valid? ((idx GitIdx)) -> bool
+    (let* ((raw (gitidx-raw idx))
+           (n (len raw))
+           (cnt (gitidx-count idx))
+           (lcnt (gitidx-large-count idx))
+           (oo (gitidx-oid-off idx))
+           (co (gitidx-crc-off idx))
+           (o32 (gitidx-off32-off idx))
+           (o64 (gitidx-off64-off idx)))
+      (and (fx>= n 1072) (fx>= cnt 0) (fx>= lcnt 0)
+           (fx<= cnt (fx/ (fx- n 1072) 28))
+           (fx>= oo 1032) (fx<= oo n) (fx<= (fx* cnt 20) (fx- n oo))
+           (fx>= co 1032) (fx<= co n) (fx<= (fxshl cnt 2) (fx- n co))
+           (fx>= o32 1032) (fx<= o32 n) (fx<= (fxshl cnt 2) (fx- n o32))
+           (fx>= o64 1032) (fx<= o64 n) (fx<= lcnt (fxshr (fx- n o64) 3)))))
+
   ;; Find the 0-based table index of raw 20-byte oid20 inside idx using its fanout table.
   (def idx-find-index ((idx GitIdx) (oid20 str)) -> (res/Result (res/Option i64) str)
-    (if (not (fx= (len oid20) 20))
-      (res/Err "git: oid must be 20 raw bytes")
-      (let* ((raw (gitidx-raw idx))
-             (b0 (byte oid20 0))
-             (lo (if (fx= b0 0) 0 (obj/be32-at raw (fx+ 8 (fxshl (fx- b0 1) 2)))))
-             (hi (obj/be32-at raw (fx+ 8 (fxshl b0 2)))))
-        (res/Ok (idx-bsearch raw oid20 (bytes-u32be-at oid20 0) lo hi)))))
+    (cond
+      ((not (fx= (len oid20) 20)) (res/Err "git: oid must be 20 raw bytes"))
+      ((not (idx-valid? idx)) (res/Err "git: invalid idx structure"))
+      (t (let* ((raw (gitidx-raw idx))
+                (cnt (gitidx-count idx))
+                (b0 (byte oid20 0))
+                (lo (if (fx= b0 0) 0 (obj/be32-at raw (fx+ 8 (fxshl (fx- b0 1) 2)))))
+                (hi (obj/be32-at raw (fx+ 8 (fxshl b0 2)))))
+           (if (or (fx< lo 0) (fx< hi lo) (fx> hi cnt))
+             (res/Err "git: invalid idx fanout range")
+             (res/Ok (idx-bsearch raw oid20 (bytes-u32be-at oid20 0) lo hi)))))))
 
   ;; Decode the packfile byte offset for 0-based entry i of idx, resolving 64-bit large offsets safely.
   (def idx-offset-at ((idx GitIdx) (i i64)) -> (res/Result i64 str)
-    (if (or (fx< i 0) (fx>= i (gitidx-count idx)))
-      (res/Err "git: idx entry index out of range")
-      (let* ((raw (gitidx-raw idx))
-             (v (obj/be32-at raw (fx+ (gitidx-off32-off idx) (fxshl i 2)))))
-        (if (fx< v 2147483648)
-          (res/Ok v)
-          (let ((lidx (fxand v 2147483647)))
-            (if (fx>= lidx (gitidx-large-count idx))
-              (res/Err "git: idx 64-bit offset index out of range")
-              (let ((off64 (obj/be64-at raw (fx+ (gitidx-off64-off idx) (fxshl lidx 3)))))
-                (if (fx< off64 0)
-                  (res/Err "git: idx 64-bit offset overflow")
-                  (res/Ok off64)))))))))
+    (cond
+      ((not (idx-valid? idx)) (res/Err "git: invalid idx structure"))
+      ((or (fx< i 0) (fx>= i (gitidx-count idx))) (res/Err "git: idx entry index out of range"))
+      (t (let* ((raw (gitidx-raw idx))
+                (v (obj/be32-at raw (fx+ (gitidx-off32-off idx) (fxshl i 2)))))
+           (if (fx< v 2147483648)
+             (res/Ok v)
+             (let ((lidx (fxand v 2147483647)))
+               (if (fx>= lidx (gitidx-large-count idx))
+                 (res/Err "git: idx 64-bit offset index out of range")
+                 (let ((off64 (obj/be64-at raw (fx+ (gitidx-off64-off idx) (fxshl lidx 3)))))
+                   (if (fx< off64 0)
+                     (res/Err "git: idx 64-bit offset overflow")
+                     (res/Ok off64))))))))))
 
   ;; Look up raw 20-byte oid20 in idx and return its byte offset inside the companion packfile.
   (def idx-find-offset ((idx GitIdx) (oid20 str)) -> (res/Result (res/Option i64) str)
@@ -134,16 +156,18 @@
 
   ;; Return the raw 20-byte OID at 0-based entry i of idx.
   (def idx-oid-at ((idx GitIdx) (i i64)) -> (res/Result str str)
-    (if (or (fx< i 0) (fx>= i (gitidx-count idx)))
-      (res/Err "git: idx entry index out of range")
-      (let ((p (fx+ (gitidx-oid-off idx) (fx* i 20))))
-        (res/Ok (sub (gitidx-raw idx) p (fx+ p 20))))))
+    (cond
+      ((not (idx-valid? idx)) (res/Err "git: invalid idx structure"))
+      ((or (fx< i 0) (fx>= i (gitidx-count idx))) (res/Err "git: idx entry index out of range"))
+      (t (let ((p (fx+ (gitidx-oid-off idx) (fx* i 20))))
+           (res/Ok (sub (gitidx-raw idx) p (fx+ p 20)))))))
 
   ;; Return the unsigned 32-bit CRC32 at 0-based entry i of idx.
   (def idx-crc-at ((idx GitIdx) (i i64)) -> (res/Result i64 str)
-    (if (or (fx< i 0) (fx>= i (gitidx-count idx)))
-      (res/Err "git: idx entry index out of range")
-      (res/Ok (obj/be32-at (gitidx-raw idx) (fx+ (gitidx-crc-off idx) (fxshl i 2))))))
+    (cond
+      ((not (idx-valid? idx)) (res/Err "git: invalid idx structure"))
+      ((or (fx< i 0) (fx>= i (gitidx-count idx))) (res/Err "git: idx entry index out of range"))
+      (t (res/Ok (obj/be32-at (gitidx-raw idx) (fx+ (gitidx-crc-off idx) (fxshl i 2)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Git Delta Instruction Engine
@@ -520,7 +544,7 @@
   ;; Apply a delta payload onto a resolved base tuple (base-obj, state, cache), enforcing depth, object-size, and inflated-byte caps.
   (def- (apply-pack-delta s)
     ((bres (tuple obj/GitObject s GitPackCache)) (payload str) (expected-oid (? str))
-     (cl obj/GitLimits) (depth i64) (ckey i64))
+     (cl obj/GitLimits) (depth i64) (ckey i64) (mat-total i64))
     -> (res/Result (tuple obj/GitObject s GitPackCache) str)
     (let* ((base-o (at bres 0))
            (st1 (at bres 1))
@@ -540,23 +564,33 @@
          (match (delta-peek-dst-size payload)
            ((res/Err m) (res/Err m))
            ((res/Ok dst-sz)
-            (if (fx> dst-sz max-obj)
-              (res/Err "git: delta target exceeds max-object-bytes")
-              (match (apply-delta (obj/gitobject-data base-o) payload max-obj)
-                ((res/Err m) (res/Err m))
-                ((res/Ok built)
-                 (let* ((bm0 (gitpackcache-last-max-obj c1))
-                        (bm1 (if (fx> plen bm0) plen bm0))
-                        (my-max (if (fx> (len built) bm1) (len built) bm1)))
-                   (match (finish-pack-obj (obj/gitobject-kind base-o) built expected-oid cl depth)
+            (let* ((src-sz (obj/gitobject-size base-o))
+                   (base-plus (fx+ src-sz plen))
+                   (amp (if (fx> dst-sz base-plus) (fx- dst-sz base-plus) 0))
+                   (mat-cap (let ((m2 (fxshl max-dec 1))) (if (fx> max-obj m2) max-obj m2))))
+              (cond
+                ((fx> dst-sz max-obj) (res/Err "git: delta target exceeds max-object-bytes"))
+                ((fx> amp (fx- max-dec cb1)) (res/Err "git: delta chain exceeds max-decompressed-bytes"))
+                ((and (fx>= dst-sz 1048576) (fx> dst-sz (fx- mat-cap mat-total)))
+                 (res/Err "git: delta chain exceeds max-decompressed-bytes"))
+                (t (match (apply-delta (obj/gitobject-data base-o) payload max-obj)
                      ((res/Err m) (res/Err m))
-                     ((res/Ok final-o)
-                      (res/Ok (vec final-o st1 (pack-cache-put-depth c1 ckey final-o my-depth my-cost my-max)))))))))))))))
+                     ((res/Ok built)
+                      (let* ((blen (len built))
+                             (bm0 (gitpackcache-last-max-obj c1))
+                             (bm1 (if (fx> plen bm0) plen bm0))
+                             (my-max (if (fx> blen bm1) blen bm1))
+                             (c2 (gitpackcache-with-chain-bytes c1 (fx+ cb1 amp))))
+                        (match (finish-pack-obj (obj/gitobject-kind base-o) built expected-oid cl depth)
+                          ((res/Err m) (res/Err m))
+                          ((res/Ok final-o)
+                           (res/Ok (vec final-o st1 (pack-cache-put-depth c2 ckey final-o my-depth
+                                                                          (fx+ my-cost amp) my-max)))))))))))))))))
 
   ;; Inflate a delta entry payload lazily after its base is resolved and apply it onto bres.
   (def- (inflate-and-apply-delta s)
     ((pack-raw str) (hdr PackEntryHdr) (bres (tuple obj/GitObject s GitPackCache))
-     (expected-oid (? str)) (cl obj/GitLimits) (depth i64) (ckey i64))
+     (expected-oid (? str)) (cl obj/GitLimits) (depth i64) (ckey i64) (mat-total i64))
     -> (res/Result (tuple obj/GitObject s GitPackCache) str)
     (let* ((esz (packentryhdr-size hdr))
            (c1 (at bres 2))
@@ -572,23 +606,32 @@
          (match (inflate-entry pack-raw (packentryhdr-data-pos hdr) esz esz (gitpackcache-zctx c1))
            ((res/Err m) (res/Err m))
            ((res/Ok span)
-            (apply-pack-delta bres (car span) expected-oid cl depth ckey)))))))
+            (apply-pack-delta bres (car span) expected-oid cl depth ckey mat-total)))))))
 
   ;; Pending delta entry pushed onto the explicit O(1)-stack resolution chain.
   (struct PackDeltaFrame (hdr PackEntryHdr) (expected-oid (? str)) (depth i64) (ckey i64))
 
-  ;; Apply pending delta frames bottom-up onto resolved base bres in O(1) stack.
-  (def- (unwind-delta-frames s)
-    ((pack-raw str) (frames (list PackDeltaFrame)) (bres (tuple obj/GitObject s GitPackCache)) (cl obj/GitLimits))
+  ;; Apply pending delta frames bottom-up onto resolved base bres in O(1) stack, tracking materialized bytes.
+  (def- (unwind-delta-frames-acc s)
+    ((pack-raw str) (frames (list PackDeltaFrame)) (bres (tuple obj/GitObject s GitPackCache))
+     (cl obj/GitLimits) (mat-total i64))
     -> (res/Result (tuple obj/GitObject s GitPackCache) str)
     (if (null frames)
       (res/Ok bres)
       (let ((fr (car frames)))
         (match (inflate-and-apply-delta pack-raw (packdeltaframe-hdr fr) bres
                                         (packdeltaframe-expected-oid fr) cl
-                                        (packdeltaframe-depth fr) (packdeltaframe-ckey fr))
+                                        (packdeltaframe-depth fr) (packdeltaframe-ckey fr) mat-total)
           ((res/Err m) (res/Err m))
-          ((res/Ok next-bres) (unwind-delta-frames pack-raw (cdr frames) next-bres cl))))))
+          ((res/Ok next-bres)
+           (unwind-delta-frames-acc pack-raw (cdr frames) next-bres cl
+                                    (fx+ mat-total (obj/gitobject-size (at next-bres 0)))))))))
+
+  ;; Entry wrapper applying pending delta frames bottom-up onto resolved base bres in O(1) stack.
+  (def- (unwind-delta-frames s)
+    ((pack-raw str) (frames (list PackDeltaFrame)) (bres (tuple obj/GitObject s GitPackCache)) (cl obj/GitLimits))
+    -> (res/Result (tuple obj/GitObject s GitPackCache) str)
+    (unwind-delta-frames-acc pack-raw frames bres cl (obj/gitobject-size (at bres 0))))
 
   ;; Strictly self-tail-recursive pack entry decoder: resolves OFS_DELTA and local-idx REF_DELTA chains in O(1) stack.
   (def- (pack-read-at-loop s !e)

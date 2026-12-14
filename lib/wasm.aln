@@ -1595,6 +1595,17 @@
           (bind ((off i64) (_hi i64)) (cexpr-eval (wasmmodule-bytes m) (wdata-offset d) (wcomp-gslot c) gvt vals nil)
             (init-datas m c gvt vals (init-mem mem off (wasmmodule-bytes m) (wdata-start d) (wdata-len d)) msz (fx+ i 1)))))))
 
+  ;; True when every active element segment fits in its target table's declared minimum size (checked before allocation).
+  (def- elems-fit ((m WasmModule) (c WComp) (gvt i64-vec) (vals (map i64 i64)) (i i64)) -> bool
+    (if (fx>= i (len (wasmmodule-elems m)))
+      t
+      (let ((el (at (wasmmodule-elems m) i)))
+        (if (not (fx= (welem-mode el) 0))
+          (elems-fit m c gvt vals (fx+ i 1))
+          (let ((tlen (wlimits-min (at (wasmmodule-tables m) (welem-table el)))))
+            (bind ((off i64) (_hi i64)) (cexpr-eval (wasmmodule-bytes m) (welem-offset el) (wcomp-gslot c) gvt vals nil)
+              (and (fx>= off 0) (fx<= (fx+ off (welem-count el)) tlen) (elems-fit m c gvt vals (fx+ i 1)))))))))
+
   ;; True when every active data segment fits in a memory of msz bytes.
   (def- datas-fit ((m WasmModule) (c WComp) (gvt i64-vec) (vals (map i64 i64)) (msz i64) (i i64)) -> bool
     (if (fx>= i (len (wasmmodule-datas m)))
@@ -1603,7 +1614,7 @@
         (if (not (fx= (wdata-mode d) 0))
           (datas-fit m c gvt vals msz (fx+ i 1))
           (bind ((off i64) (_hi i64)) (cexpr-eval (wasmmodule-bytes m) (wdata-offset d) (wcomp-gslot c) gvt vals nil)
-            (and (fx<= (fx+ off (wdata-len d)) msz) (datas-fit m c gvt vals msz (fx+ i 1))))))))
+            (and (fx>= off 0) (fx<= (fx+ off (wdata-len d)) msz) (datas-fit m c gvt vals msz (fx+ i 1))))))))
 
   ;; Instantiates a module (validating it first when needed): links host imports by "module.field", builds
   ;; globals, tables and memory, applies segments and runs the start function.
@@ -1641,21 +1652,23 @@
                   (maxs0 (wasmconfig-max-slots cfg))
                   (maxs (if (fx> maxs0 33554425) 33554425 maxs0))
                   (msz (if (fx> nmem 0) (fxshl pages 16) -1)))
-             (bind ((tabs (vec i64-vec)) (terr str)) (init-tables m c gvt vals)
-               (cond
-                 ((fx> (len terr) 0) (r/Err terr))
-                 ((not (datas-fit m c gvt vals (if (fx< msz 0) 0 msz) 0)) (r/Err "wasm: trap: out of bounds memory access"))
-                 (t
-                  (let* (((mem0 !i32-vec) (i32-vec-make (fxshl pages 14) 0))
-                         (mem (init-datas m c gvt vals mem0 msz 0))
-                         (px (make-px m c (wcomp-code c) (apply vec hl) tabs maxp (wasmconfig-max-depth cfg) maxs
-                               (if (wcomp-needs-fp c) (pow2-table) (f64-vec-make 0 0.0)) (len (wasmmodule-datas m)) ng))
-                         (inst (make-wasminstance px gstate mem msz)))
-                    (if (fx< (wasmmodule-start m) 0)
-                      (r/Ok inst)
-                      (match (invoke-func inst (wasmmodule-start m) nil (wasmconfig-fuel cfg))
-                        ((r/Ok out) (r/Ok (wasmoutcome-inst out)))
-                        ((r/Err e) (r/Err e))))))))))))))
+             (cond
+               ((not (elems-fit m c gvt vals 0)) (r/Err "wasm: trap: out of bounds table access"))
+               ((not (datas-fit m c gvt vals (if (fx< msz 0) 0 msz) 0)) (r/Err "wasm: trap: out of bounds memory access"))
+               (t
+                (bind ((tabs (vec i64-vec)) (terr str)) (init-tables m c gvt vals)
+                  (if (fx> (len terr) 0)
+                    (r/Err terr)
+                    (let* (((mem0 !i32-vec) (i32-vec-make (fxshl pages 14) 0))
+                           (mem (init-datas m c gvt vals mem0 msz 0))
+                           (px (make-px m c (wcomp-code c) (apply vec hl) tabs maxp (wasmconfig-max-depth cfg) maxs
+                                 (if (wcomp-needs-fp c) (pow2-table) (f64-vec-make 0 0.0)) (len (wasmmodule-datas m)) ng))
+                           (inst (make-wasminstance px gstate mem msz)))
+                      (if (fx< (wasmmodule-start m) 0)
+                        (r/Ok inst)
+                        (match (invoke-func inst (wasmmodule-start m) nil (wasmconfig-fuel cfg))
+                          ((r/Ok out) (r/Ok (wasmoutcome-inst out)))
+                          ((r/Err e) (r/Err e)))))))))))))))
 
   ;; Elements i.. of a vector as a list.
   (def- vec-to-list ((v (vec WImport)) (i i64) (acc (list WImport))) -> (list WImport)

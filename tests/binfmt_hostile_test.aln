@@ -627,6 +627,20 @@
                  (match (w/read-cstr-at cs 0 (len cs) 1152921504606846975) ((r/Ok pr) (and (equal (car pr) "abc") (fx= (cdr pr) 4))) (_ nil))
                  (match (w/strpool-read-cstr sp0 cs 0 (len cs) 0 1152921504606846975) ((r/Ok pr) (equal (car pr) "abc")) (_ nil))
                  (r/err-p (w/read-cstr cs 0 (len cs) 0 -1)))))
+        cap-ms)
+      (must-ok-fast "forged DwarfLineTable and ElfAddrIndex fail closed"
+        (lambda () -> bool
+          (let* ((rg (dw/make-dwarflinerange 0 10 "a.c" 1 0 t))
+                 (dw-empty (dw/make-dwarflinetable (vec) (vec rg) (vec) 1))
+                 (dw-odd (dw/make-dwarflinetable (vec) (vec rg) (vec 0 99 99) 1))
+                 (dw-big (dw/make-dwarflinetable (vec) (vec rg) (vec 0 99 99 99 99 99) 1))
+                 (es (elf/make-elfsym 0 0 "f" 18 1 2 0 1 nil 4096 16))
+                 (ef-bad (elf/make-elfaddrindex (vec es) (vec))))
+            (and (r/none-p (dw/dwarf-line-lookup dw-empty 5))
+                 (r/none-p (dw/dwarf-line-lookup dw-odd 5))
+                 (r/none-p (dw/dwarf-line-lookup dw-big 5))
+                 (r/none-p (dw/dwarf-addr2line dw-empty 5))
+                 (r/none-p (elf/elf-addr-index-lookup ef-bad 4100)))))
         cap-ms))))
 
 ;; Entry point: runs all crafted hostile checks, H1-H5/M3 bomb regressions, and default-limit mutation fuzzing.

@@ -18,7 +18,8 @@
 
 (module flac_frame
   (export FrameRec make-framerec framerec-offset framerec-hlen framerec-end framerec-bs framerec-assign
-          framerec-bps framerec-sample parse-header scan-frames scan-frames-bounded scan-seq Dres DOk DErr decode-run lz-table)
+          framerec-bps framerec-sample parse-header scan-frames scan-frames-bounded scan-seq
+          frames-walk-ok? Dres DOk DErr decode-run lz-table)
 
   (import result :as res)
   (import flac_crc :as fc)
@@ -143,10 +144,18 @@
                ((fx> (framerec-bs h) (scan-max-block sc)) (res/Err "flac: frame block size exceeds STREAMINFO maximum"))
                (t (res/Ok (make-framerec c (framerec-hlen h) -1 (framerec-bs h) (framerec-assign h) (framerec-bps h) sample))))))))
 
-  ;; Closes the current frame h at end e and checks the fixed-strategy and minimum block size rules.
+  ;; RFC 9639 minimum byte length of a frame (header + shortest valid subframes + 2-byte CRC-16).
+  (def- min-frame-bytes ((hlen i64) (channels i64) (bps i64)) -> i64
+    (let* ((b (fx+ 8 bps))
+           (min-sub (if (fx< b 19) b 19)))
+      (fx+ hlen (fx+ (fxshr (fx+ (fx* channels min-sub) 7) 3) 2))))
+
+  ;; Closes the current frame h at end e and checks minimum payload length, fixed-strategy and block size rules.
   (def- close-frame ((sc Scan) (h FrameRec) (e i64) (first-bs i64) (strat i64) (last bool)) -> (res/Result FrameRec str)
     (let ((bs (framerec-bs h)))
       (cond
+        ((fx< (fx- e (framerec-offset h)) (min-frame-bytes (framerec-hlen h) (scan-channels sc) (framerec-bps h)))
+         (res/Err "flac: truncated frame"))
         ((and (not last) (fx< bs (scan-min-block sc))) (res/Err "flac: frame block size below STREAMINFO minimum"))
         ((and (fx= strat 0) (not last) (not (fx= bs first-bs))) (res/Err "flac: fixed block size changed"))
         ((and (fx= strat 0) last (fx> bs first-bs)) (res/Err "flac: last fixed-size frame is larger than the block size"))
@@ -191,7 +200,9 @@
               ((res/Err e) (res/Err e))
               ((res/Ok f) (res/Ok (reverse (cons f acc)))))))
         (let ((cc (fc/crc16-update tb crc s (fx- s0 2) (fx- c 2))))
-          (if (and (fx= (byte s (fx+ c 1)) (fxor 248 strat)) (fx= cc (bytes-u16be-at s (fx- c 2))))
+          (if (and (fx= (byte s (fx+ c 1)) (fxor 248 strat))
+                   (fx>= (fx- c (framerec-offset h)) (min-frame-bytes (framerec-hlen h) (scan-channels sc) (framerec-bps h)))
+                   (fx= cc (bytes-u16be-at s (fx- c 2))))
             (match (candidate sc c strat (fx+ idx 1) (fx+ (framerec-sample h) (framerec-bs h)))
               ((res/Ok h2)
                (match (close-frame sc h c first-bs strat nil)
@@ -823,23 +834,63 @@
           (DErr (flac-err-msg (i64-vec-ref o1 0)))
           (run-frames dc0 (cdr recs) o1 out-len)))))
 
+  ;; Zero-allocation structural check of every closed frame in recs before allocating large sample buffers.
+  (def- walk-recs-loop ((s str) (recs (list FrameRec)) (channels i64) (lz u8-vec)) -> bool
+    (cond
+      ((null recs) t)
+      (t (let* ((fr (car recs))
+                (fe (framerec-end fr)))
+           (if (or (fx< fe 2) (fx> fe (len s))
+                   (not (fx= (walk-end s fr channels lz (fx* 8 (fx- fe 2))) fe)))
+             nil
+             (walk-recs-loop s (cdr recs) channels lz))))))
+
+  ;; True when every frame in recs has structurally valid subframes ending at its CRC-16 (zero sample allocation).
+  (def frames-walk-ok? ((s str) (recs (list FrameRec)) (channels i64)) -> bool
+    (if (or (fx< channels 1) (fx> channels 8))
+      nil
+      (walk-recs-loop s recs channels (lz-table))))
+
+  ;; Validates FrameRec bounds against s, channels, first and out-len so forged FrameRecs fail closed.
+  (def- recs-valid? ((s str) (recs (list FrameRec)) (channels i64) (first i64) (out-len i64)) -> bool
+    (if (null recs)
+      t
+      (let* ((fr (car recs))
+             (off (framerec-offset fr))
+             (hl (framerec-hlen fr))
+             (fe (framerec-end fr))
+             (bs (framerec-bs fr))
+             (bps (framerec-bps fr))
+             (smp (framerec-sample fr))
+             (slen (len s)))
+        (if (or (fx< off 0) (fx< hl 6) (fx> off slen) (fx> hl (fx- slen off))
+                (fx<= bs 0) (fx> bs 65535) (fx< bps 4) (fx> bps 32)
+                (and (fx>= fe 0) (or (fx< fe (fx+ (fx+ off hl) 2)) (fx> fe slen)))
+                (fx< smp first) (fx> (fx- smp first) (fx/ out-len channels))
+                (fx> bs (fx- (fx/ out-len channels) (fx- smp first)))
+                (and (fx< fe 0) (fx<= out-len 0)))
+          nil
+          (recs-valid? s (cdr recs) channels first out-len)))))
+
   ;; Decodes the frames recs of s into out (zero-initialized, channels lanes per sample, the first frame's
   ;; first sample at lane 0 when first is its sample number).
   (def decode-run ((s str) (recs (list FrameRec)) (channels i64) (first i64) (out !i64-vec)) -> Dres
     (let ((n (len out)))
-      (run-frames (make-dctx s (lz-table) channels first 0) recs out n)))
+      (if (or (fx< channels 1) (fx> channels 8) (not (recs-valid? s recs channels first n)))
+        (DErr "flac: invalid frame record bounds")
+        (run-frames (make-dctx s (lz-table) channels first 0) recs out n))))
 
   ;; Decodes one open frame fr (end -1) with leading-zero table lz: its bs * channels lanes plus one extra lane
-  ;; holding the offset just past its CRC-16, which the caller verifies. Rejects truncated frames before allocating.
+  ;; holding the offset just past its CRC-16, which the caller verifies. Rejects truncated or structurally invalid
+  ;; open frames before allocating the sample buffer.
   (def- decode-open ((s str) (fr FrameRec) (channels i64) (lz u8-vec)) -> Dres
-    (let* ((b (fx+ 8 (framerec-bps fr)))
-           (min-sub (if (fx< b 19) b 19))
-           (min-end (fx+ (fx+ (framerec-offset fr) (framerec-hlen fr))
-                         (fx+ (fxshr (fx+ (fx* channels min-sub) 7) 3) 2))))
-      (if (fx> min-end (len s))
-        (DErr "flac: truncated frame")
-        (let ((n (fx+ (fx* (framerec-bs fr) channels) 1)))
-          (run-frames (make-dctx s lz channels (framerec-sample fr) 0) (list fr) (i64-vec-make n 0) n)))))
+    (let* ((min-end (fx+ (framerec-offset fr) (min-frame-bytes (framerec-hlen fr) channels (framerec-bps fr))))
+           (n (fx+ (fx* (framerec-bs fr) channels) 1)))
+      (cond
+        ((fx> min-end (len s)) (DErr "flac: truncated frame"))
+        ((and (fx> n 4096) (fx< (walk-end s fr channels lz (fx* 8 (fx- (len s) 2))) 0))
+         (DErr "flac: malformed subframe"))
+        (t (run-frames (make-dctx s lz channels (framerec-sample fr) 0) (list fr) (i64-vec-make n 0) n)))))
 
   ;; Next step of scan-seq: decodes the frame at off with its end unknown, verifies the CRC-16 where its
   ;; subframes end and continues from there; max-frames bounds the samples per channel (and so the work), and a frame

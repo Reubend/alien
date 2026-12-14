@@ -131,14 +131,20 @@
   (def wal-overlay ((s str) (info WalInfo) (npages i64) (main-pages i64)) -> WalMap
     (let* ((ps (walinfo-page-size info))
            (n (walinfo-committed-frames info))
-           (top (max-page s ps 0 n npages 0))
-           (cap (if (fx> main-pages (fx+ (fx* 4 n) 64)) main-pages (fx+ (fx* 4 n) 64)))
-           (dense
-             (cond
-               ((fx<= top cap) top)
-               ((fx< main-pages top) main-pages)
-               (t top)))
-           (fr (dense-loop s ps 0 n npages dense (i64-vec-make (fx+ dense 1) -1))))
-      (if (fx<= top dense) (make-walmap fr (map) (i64-vec-make 0 0))
-        (let ((sp (sparse-loop s ps 0 n npages dense (map) (i64-vec-make n -1) 0)))
-          (make-walmap fr (walmap-xmap sp) (walmap-xoffs sp)))))))
+           (slen (len s)))
+      (if (or (not (walinfo-valid info)) (fx< ps 512) (fx> ps 65536) (not (fx= (fxand ps (fx- ps 1)) 0))
+              (fx<= n 0) (fx<= npages 0) (fx< slen 32) (fx> n (fx/ (fx- slen 32) (fx+ ps 24))))
+        (empty-wal-map)
+        (let* ((mp (cond ((fx< main-pages 0) 0) ((fx> main-pages 4194304) 4194304) (t main-pages)))
+               (top (max-page s ps 0 n npages 0))
+               (cap0 (fx+ (fx* 4 n) 64))
+               (cap (if (fx> mp cap0) mp cap0))
+               (dense
+                 (cond
+                   ((fx<= top cap) top)
+                   ((fx< mp top) mp)
+                   (t top)))
+               (fr (dense-loop s ps 0 n npages dense (i64-vec-make (fx+ dense 1) -1))))
+          (if (fx<= top dense) (make-walmap fr (map) (i64-vec-make 0 0))
+            (let ((sp (sparse-loop s ps 0 n npages dense (map) (i64-vec-make n -1) 0)))
+              (make-walmap fr (walmap-xmap sp) (walmap-xoffs sp)))))))))

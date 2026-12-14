@@ -72,17 +72,17 @@
              (nc (fxand (fxxor (fxshl c 8) (i64-vec-ref tb idx)) (U32-MASK))))
         (crc32-loop tb s (fx+ i 1) n nc))))
 
-  ;; Compute Ogg CRC-32 over slice `[from, to)` of `s` (returns 0 on out-of-range bounds).
+  ;; Compute Ogg CRC-32 over slice `[from, to)` of `s` (returns 0 on out-of-range bounds or short table).
   (def ogg-crc32 ((tb i64-vec) (s str) (from i64) (to i64)) -> i64
     (let ((n (len s)))
-      (if (or (fx< from 0) (fx> to n) (fx>= from to))
+      (if (or (fx< (i64-vec-len tb) 256) (fx< from 0) (fx> to n) (fx>= from to))
         0
         (crc32-loop tb s from to 0))))
 
   ;; Compute Ogg page CRC-32 over `s[base .. base + page-len)`, treating checksum bytes `[base+22 .. base+26)` as 0.
   (def ogg-crc32-page ((tb i64-vec) (s str) (base i64) (page-len i64)) -> i64
     (let ((n (len s)))
-      (if (or (fx< base 0) (fx< page-len 27) (fx> page-len (fx- n base)))
+      (if (or (fx< (i64-vec-len tb) 256) (fx< base 0) (fx< page-len 27) (fx> page-len (fx- n base)))
         0
         (let* ((c1 (crc32-loop tb s base (fx+ base 22) 0))
                (c2 (crc32-loop tb "\x00\x00\x00\x00" 0 4 c1)))
@@ -451,6 +451,7 @@
            (blen (total-body pkts 0))
            (plen (fx+ (fx+ 27 nsegs) blen)))
       (cond
+        ((fx< (i64-vec-len tb) 256) (res/Err "opus_ogg: invalid CRC-32 table"))
         ((fx> nsegs 255) (res/Err "opus_ogg: page exceeds 255 segments"))
         ((fx> plen (OGG-MAX-PAGE-BYTES)) (res/Err "opus_ogg: page exceeds 65307 bytes"))
         (t

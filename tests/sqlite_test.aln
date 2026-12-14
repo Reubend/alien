@@ -24,6 +24,7 @@
 (import sqlite_ddl :as ddl)
 (import sqlite_schema :as sc)
 (import sqlite_wal :as wl)
+(import sqlite_btree :as bt)
 (import sqlite_num :as nm)
 
 ;; ---------------------------------------------------------------------------
@@ -973,12 +974,30 @@
                 (null (sv/decode-fields d rec1 2 fxmax))
                 (null (sv/cursor-of d (sv/raw-shape) rec1 -1 3 nil))))))
 
+;; Verifies forged SQLite structs and invalid geometry inputs fail closed without div0 or OOB traps.
+(def- test-forged-struct-guards () -> bool
+  (let* ((bad-pg (h/make-pager "" "" (i64-vec-make 0 0) 0 4 1 1 0 1 (f64-vec-make 0 0.0)
+                               (h/default-limits) (map) (i64-vec-make 0 0)))
+         (bad-wi (wl/make-walinfo t 4096 0 0 0 nil 1 1 1 1))
+         (wm1 (wl/wal-overlay "" bad-wi 1 1))
+         (wm2 (wl/wal-overlay "" bad-wi 1 -5))
+         (f0 (h/f64-from-bits (f64-vec-make 0 0.0) 1072693248 0)))
+    (check "forged sqlite_hdr/sqlite_btree/sqlite_wal guards fail closed"
+           (and (fx= (bt/local-size 100 4 t) 0)
+                (fx= (h/lock-page-of 0) 0)
+                (f64= f0 1.0)
+                (fx= (len (wl/walmap-frames wm1)) 0)
+                (fx= (len (wl/walmap-frames wm2)) 0)
+                (res/err-p (bt/count-btree bad-pg 1 nil))
+                (res/err-p (bt/table-lookup bad-pg 1 (sv/raw-shape) 1))
+                (res/err-p (bt/fold-btree bad-pg 1 nil (sv/raw-shape) -1 0 (lambda ((a i64) (_r sv/SqliteRow)) -> i64 a)))))))
+
 ;; Runs every group; prints nothing (the result marker is the return value).
 (def main ((fx str) (wdb str) (wal str) (u16 str) (rg str)) -> str
   (if (and (test-varints) (test-reals) (test-utf16) (test-records) (test-header fx) (test-affinity) (test-ddl) (test-fixture fx)
            (test-wal wdb wal) (test-utf16-db u16) (test-hostile fx) (test-sparse-wal wdb) (test-wal-frame-limit wdb wal)
            (test-review-tables fx rg) (test-overflow-chain rg) (test-hostile-schemas fx) (test-r58-generated-type fx)
            (test-leaf-5k-stack fx) (test-bounds-wrap-guards) (test-eof-overlong-varint)
-        (test-record-near-end-of-buf))
+           (test-record-near-end-of-buf) (test-forged-struct-guards))
     "ALL_TESTS_PASSED sqlite"
     "FAIL sqlite"))

@@ -196,19 +196,23 @@
   ;; four waves of threads runs each let the sequential MD5 of one wave overlap the decoding of the next.
   (def- decode-frames ((s str) (recs (list ff/FrameRec)) (ch i64) (total i64) (threads i64) (md5 bool) (bits i64))
       -> (pair ff/Dres str)
-    (let ((nb (fxshr (fx+ bits 7) 3)) (bytes (if (pairp recs) (fx- (ff/framerec-end (last-rec recs)) (ff/framerec-offset (car recs))) 0)))
+    (let* ((nb (fxshr (fx+ bits 7) 3))
+           (lanes (fx* total ch))
+           (bytes (if (pairp recs) (fx- (ff/framerec-end (last-rec recs)) (ff/framerec-offset (car recs))) 0)))
       (cond
+        ((and (fx> lanes 65536) (fx> (fx* lanes nb) (fxshl bytes 4)) (not (ff/frames-walk-ok? s recs ch)))
+         (cons (ff/DErr "flac: malformed subframe") ""))
         ((or (fx<= threads 1) (fx< (len recs) (fx* 2 threads)))
-         (let ((r (ff/decode-run s recs ch 0 (i64-vec-make (fx* total ch) 0))))
-           (cons r (match r ((ff/DOk v) (if md5 (pcm/md5-samples v (fx* total ch) bits) "")) ((ff/DErr _) "")))))
+         (let ((r (ff/decode-run s recs ch 0 (i64-vec-make lanes 0))))
+           (cons r (match r ((ff/DOk v) (if md5 (pcm/md5-samples v lanes bits) "")) ((ff/DErr _) "")))))
         ((and md5 (fx>= (len recs) (fx* 8 threads)))
          (let* ((runs (split-runs recs (fx+ (fx/ bytes (fx* 4 threads)) 1) nil 0 nil))
-                (j (waves s ch nb (group-runs runs threads nil 0 nil) (vec) (fc/md5-new) (i64-vec-make (fx* total ch) 0) 0)))
+                (j (waves s ch nb (group-runs runs threads nil 0 nil) (vec) (fc/md5-new) (i64-vec-make lanes 0) 0)))
            (cons (car j) (fc/md5-final (cdr j)))))
         (t
          (let* ((runs (split-runs recs (fx+ (fx/ bytes threads) 1) nil 0 nil))
                 (parts (pmap-vec (lambda ((r (list ff/FrameRec))) -> ff/Dres (decode-one s ch r)) (apply vec runs)))
-                (j (join-runs parts 0 (i64-vec-make (fx* total ch) 0) 0 (fc/md5-new) md5 nb)))
+                (j (join-runs parts 0 (i64-vec-make lanes 0) 0 (fc/md5-new) md5 nb)))
            (cons (car j) (if md5 (fc/md5-final (cdr j)) "")))))))
 
   ;; The channel mask: the WAVEFORMATEXTENSIBLE_CHANNEL_MASK comment, else the default for 3..8 channels, else 0.
