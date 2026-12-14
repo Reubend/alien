@@ -615,7 +615,7 @@ end)
 %% Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
 % -spec raft_client_append(raftnodestate(), raftcommand()) -> raftnodestate().
 raft_client_append(St, Cmd) ->
-    case (raftnodestate_last_index(St) >= 1152921504606846974) of
+    case (raftnodestate_last_index(St) >= 1152921504606846973) of
         true -> St;
         false ->
             Idx = al_wrap((raftnodestate_last_index(St) + 1)),
@@ -1525,12 +1525,15 @@ maybe_win(Rt) ->
         al_truthy(raft_majority(count_votes_voters(Vs, raftnodert_votes(Rt), 0), al_len(Vs)))) of
         true ->
             St1 = become_leader_voters(St, Vs),
-            NoopEntry = maps:get(raftnodestate_last_index(St1), raftnodestate_log(St1), nil),
+            NoopEntries = case (raftnodestate_last_index(St1) > raftnodestate_last_index(St)) of
+                true -> [maps:get(raftnodestate_last_index(St1), raftnodestate_log(St1), nil)];
+                false -> nil
+            end,
             Rt1 = set_st(
                 Rt,
                 [raftnodert_with_st(St1), raftnodert_with_leader_hint(raftnodestate_id(St)), raftnodert_with_leader_idle(0), raftnodert_with_acked(#{})]
             ),
-            Pr = persist_append(Rt1, [NoopEntry]),
+            Pr = persist_append(Rt1, NoopEntries),
             case (not al_truthy(al_cdr(Pr))) of
                 true -> raftnodert_with_store_seq(Rt, raftnodert_store_seq(al_car(Pr)));
                 false ->
@@ -1904,6 +1907,7 @@ handle_config_write(Rt, ReplyTo, Ref, Cmd) ->
     Nid = acr_raft_store:parse_node_id(al_at(Cmd, 1)),
     Vs = raftnodert_voters(Rt),
     case ((raftnodert_config_index(Rt) > raftnodestate_commit_index(St)) orelse
+        (raftnodestate_last_index(St) >= 1152921504606846973) orelse
         (Nid < 0) orelse
         ((Tag =:= 'cfg-add') andalso al_truthy(acr_raft_store:voters_has(Vs, Nid))) orelse
         ((Tag =:= 'cfg-rem') andalso
@@ -1963,24 +1967,28 @@ node_handle_client(Rt, ReplyTo, Ref, Req) ->
                 {clientwrite, Cmd} -> case (not al_truthy(raft_read_ready(St))) of
                     true -> (ReplyTo ! {raftreply, Ref, {resnotready}}),
                     Rt;
-                    false -> case al_truthy(config_cmd_p(Cmd)) of
-                        true -> handle_config_write(Rt, ReplyTo, Ref, Cmd);
-                        false -> St1 = raft_client_append(St, Cmd),
-                        Idx = raftnodestate_last_index(St1),
-                        Entry = maps:get(Idx, raftnodestate_log(St1), nil),
-                        Pw = make_raftpendwrite(raftnodestate_term(St1), ReplyTo, Ref),
-                        Pr = persist_append(
-                            raftnodert_with_pend_w(raftnodert_with_st(Rt, St1), al_put(raftnodert_pend_w(Rt), Idx, Pw)),
-                            [Entry]
-                        ),
-                        case (not al_truthy(al_cdr(Pr))) of
-                            true ->
-                                (ReplyTo ! {raftreply, Ref, {resbool, nil}}),
-                                raftnodert_with_store_seq(Rt, raftnodert_store_seq(al_car(Pr)));
-                            false ->
-                                Rt1 = al_car(Pr),
-                                broadcast_append(Rt1, true),
-                                Rt1
+                    false -> case (raftnodestate_last_index(St) >= 1152921504606846973) of
+                        true -> (ReplyTo ! {raftreply, Ref, {resbool, nil}}),
+                        Rt;
+                        false -> case al_truthy(config_cmd_p(Cmd)) of
+                            true -> handle_config_write(Rt, ReplyTo, Ref, Cmd);
+                            false -> St1 = raft_client_append(St, Cmd),
+                            Idx = raftnodestate_last_index(St1),
+                            Entry = maps:get(Idx, raftnodestate_log(St1), nil),
+                            Pw = make_raftpendwrite(raftnodestate_term(St1), ReplyTo, Ref),
+                            Pr = persist_append(
+                                raftnodert_with_pend_w(raftnodert_with_st(Rt, St1), al_put(raftnodert_pend_w(Rt), Idx, Pw)),
+                                [Entry]
+                            ),
+                            case (not al_truthy(al_cdr(Pr))) of
+                                true ->
+                                    (ReplyTo ! {raftreply, Ref, {resbool, nil}}),
+                                    raftnodert_with_store_seq(Rt, raftnodert_store_seq(al_car(Pr)));
+                                false ->
+                                    Rt1 = al_car(Pr),
+                                    broadcast_append(Rt1, true),
+                                    Rt1
+                            end
                         end
                     end
                 end;

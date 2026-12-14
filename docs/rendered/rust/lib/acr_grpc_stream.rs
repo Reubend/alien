@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 120 fns, 21 structs | 70 effectful]
+// [Alien pure view (rust) | 121 fns, 21 structs | 70 effectful]
 // effects: spawn=4
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1802,60 +1802,75 @@ pub mod acr_grpc_stream {
         }
     }
 
-    /// Adjust every active stream send window by delta, reporting whether any exceeds 2^31 - 1 (RFC 9113 Section 6.9.2).
+    /// Maximum send window across active (non-done) client streams (or -2^32 when none are active).
     // local
-    fn gc_adjust_wins(ss: HashMap<i64, GcStream>, ks: Vec<i64>, delta: i64, over: bool) -> (HashMap<i64, GcStream>, bool) {
+    fn gc_max_win(ss: HashMap<i64, GcStream>, ks: Vec<i64>, best: i64) -> i64 {
         if ks.is_none() {
-            cons(ss, over)
+            best
         } else {
-            let sid = head(ks);
-            let s = ss.get(sid);
+            let s = ss.get(head(ks));
             if al_truthy(&(gcstream_done(s))) {
-                gc_adjust_wins(ss, tail(ks), delta, over)
+                gc_max_win(ss, tail(ks), best)
             } else {
-                let nw = al_wrap((gcstream_send_win(s) + delta));
-                gc_adjust_wins(map_put(ss, sid, gcstream_with_send_win(s, nw)), tail(ks), delta, (if al_truthy(&(over)) { over } else { (nw > 2147483647) }))
+                let w = gcstream_send_win(s);
+                gc_max_win(ss, tail(ks), (if (w > best) { w } else { best }))
             }
         }
     }
 
-    /// Apply and validate peer SETTINGS entries from off (RFC 9113 Section 6.5.2), returning (cons err-code st).
+    /// Adjust every active stream send window by delta in one linear pass (overflow already checked against peak).
     // local
-    fn gc_settings_loop(st: GcConn, p: String, off: i64) -> (i64, GcConn) {
-        if (off >= p.len()) {
-            cons(0, st)
+    fn gc_adjust_wins(ss: HashMap<i64, GcStream>, ks: Vec<i64>, delta: i64) -> HashMap<i64, GcStream> {
+        if ks.is_none() {
+            ss
         } else {
-            let id = gc::rd_u16(p, off);
-            let v = gc::rd_u32(p, al_wrap((off + 2)));
-            let next = al_wrap((off + 6));
-            if (id == 1) {
-                gc_settings_loop(gcconn_with_enc(st, h2::acr_h2_hpack_set_proto_max(gcconn_enc(st), v)), p, next)
-            } else if ((id == 2) && (!(v == 0))) {
-                cons(1, st)
-            } else if (id == 3) {
-                gc_settings_loop(gcconn_with_peer_max_streams(st, v), p, next)
-            } else if (id == 4) {
-                if (v > 2147483647) {
-                    cons(3, st)
-                } else {
-                    let delta = al_wrap((v - gcconn_peer_init_win(st)));
-                    let ss = gcconn_streams(st);
-                    let adj = gc_adjust_wins(ss, map_keys(ss), delta, None);
-                    if al_truthy(&(tail(adj))) {
-                        cons(3, st)
-                    } else {
-                        gc_settings_loop(gcconn_with_peer_init_win(gcconn_with_streams(st, head(adj)), v), p, next)
-                    }
-                }
-            } else if (id == 5) {
-                if ((v < 16384) || (v > 16777215)) {
-                    cons(1, st)
-                } else {
-                    gc_settings_loop(gcconn_with_peer_max_frame(st, v), p, next)
-                }
+            let sid = head(ks);
+            let s = ss.get(sid);
+            if al_truthy(&(gcstream_done(s))) {
+                gc_adjust_wins(ss, tail(ks), delta)
             } else {
-                gc_settings_loop(st, p, next)
+                gc_adjust_wins(map_put(ss, sid, gcstream_with_send_win(s, al_wrap((gcstream_send_win(s) + delta)))), tail(ks), delta)
             }
+        }
+    }
+
+    /// Apply and validate peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning (cons err-code st).
+    // local
+    fn gc_settings_loop(st: GcConn, p: String, _off: i64) -> (i64, GcConn) {
+        let ss = gcconn_streams(st);
+        let old_iw = gcconn_peer_init_win(st);
+        let mw = if al_truthy(&(gc::grpc_settings_has_iws_p(p, 0, p.len()))) {
+            gc_max_win(ss, map_keys(ss), -4294967296)
+        } else {
+            -4294967296
+        };
+        let res = gc::grpc_parse_settings(p, old_iw, mw, gcconn_peer_max_frame(st), gcconn_peer_max_streams(st), true);
+        let err = gc::grpcsettings_err(res);
+        if (!(err == 0)) {
+            cons(err, st)
+        } else {
+            let enc0 = gcconn_enc(st);
+            let enc1 = if al_truthy(&(gc::grpcsettings_has_ht(res))) {
+                h2::acr_h2_hpack_set_proto_max(
+                    h2::acr_h2_hpack_set_proto_max(enc0, gc::grpcsettings_min_ht(res)),
+                    gc::grpcsettings_ht(res)
+                )
+            } else {
+                enc0
+            };
+            let iw = gc::grpcsettings_iw(res);
+            let delta = al_wrap((iw - old_iw));
+            let ss1 = (if (delta == 0) { ss } else { gc_adjust_wins(ss, map_keys(ss), delta) });
+            cons(
+                0,
+                gcconn_with_peer_max_streams(
+                    gcconn_with_peer_max_frame(
+                        gcconn_with_peer_init_win(gcconn_with_streams(gcconn_with_enc(st, enc1), ss1), iw),
+                        gc::grpcsettings_mf(res)
+                    ),
+                    gc::grpcsettings_ms(res)
+                )
+            )
         }
     }
 

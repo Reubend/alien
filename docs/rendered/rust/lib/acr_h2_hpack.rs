@@ -46,9 +46,11 @@ pub mod acr_h2_hpack {
         HpackStrErr(String),
     }
 
-    /// RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
+    /// RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest).
     pub struct HpackCtx {
-        pub entries: Vec<(String, String)>,
+        pub table: HashMap<i64, (String, String)>,
+        pub tail: i64,
+        pub head: i64,
         pub size: i64,
         pub max_size: i64,
         pub proto_max_size: i64,
@@ -57,8 +59,8 @@ pub mod acr_h2_hpack {
         pub static_names: HashMap<String, i64>,
     }
 
-    pub fn make_hpackctx(entries: Vec<(String, String)>, size: i64, max_size: i64, proto_max_size: i64, huff: H2HuffTable, pending_upd: i64, static_names: HashMap<String, i64>) -> HpackCtx {
-        HpackCtx { entries, size, max_size, proto_max_size, huff, pending_upd, static_names }
+    pub fn make_hpackctx(table: HashMap<i64, (String, String)>, tail: i64, head: i64, size: i64, max_size: i64, proto_max_size: i64, huff: H2HuffTable, pending_upd: i64, static_names: HashMap<String, i64>) -> HpackCtx {
+        HpackCtx { table, tail, head, size, max_size, proto_max_size, huff, pending_upd, static_names }
     }
 
     /// Internal result of decoding an HPACK header block (mirrors HpackDecodeRes).
@@ -1008,43 +1010,66 @@ pub mod acr_h2_hpack {
         al_wrap((al_wrap((name.len() + val.len())) + 32))
     }
 
-    /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
-    pub fn acr_h2_hpack_new(max_table_size: i64) -> HpackCtx {
-        let msz = (if (max_table_size < 0) { 0 } else { max_table_size });
-        make_hpackctx(None, 0, msz, msz, build_huff_table(), -1, hpack_index_names(61, HashMap::new()))
-    }
-
-    /// Drop the oldest (last) entry from a non-empty dynamic table entry list.
+    /// Collect dynamic table entries from seq up to head - 1 into newest-first list acc.
     // local
-    fn drop_last_entry(xs: Vec<(String, String)>, acc: Vec<(String, String)>) -> (Vec<(String, String)>, (String, String)) {
-        if tail(xs).is_none() {
-            cons(reverse(acc), head(xs))
+    fn hpack_entries_loop(tbl: HashMap<i64, (String, String)>, seq: i64, head_2: i64, acc: Vec<(String, String)>) -> Vec<(String, String)> {
+        if (seq >= head_2) {
+            acc
         } else {
-            drop_last_entry(tail(xs), cons(head(xs), acc))
+            hpack_entries_loop(tbl, al_wrap((seq + 1)), head_2, cons(tbl.get(seq), acc))
         }
     }
 
-    /// Evict oldest entries until dynamic table size fits within target-max.
+    /// Return dynamic table entries in newest-first RFC 7541 order.
+    pub fn hpackctx_entries(ctx: HpackCtx) -> Vec<(String, String)> {
+        hpack_entries_loop(hpackctx_table(ctx), hpackctx_tail(ctx), hpackctx_head(ctx), None)
+    }
+
+    /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
+    pub fn acr_h2_hpack_new(max_table_size: i64) -> HpackCtx {
+        let msz = (if (max_table_size < 0) { 0 } else { max_table_size });
+        make_hpackctx(
+            HashMap::new(),
+            0,
+            0,
+            0,
+            msz,
+            msz,
+            build_huff_table(),
+            -1,
+            hpack_index_names(61, HashMap::new())
+        )
+    }
+
+    /// Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+    /// emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
     // local
-    fn hpack_evict(entries: Vec<(String, String)>, sz: i64, target_max: i64) -> (Vec<(String, String)>, i64) {
-        if ((sz <= target_max) || entries.is_none()) {
-            cons(entries, sz)
+    fn hpack_evict(tbl: HashMap<i64, (String, String)>, tail_2: i64, head_2: i64, sz: i64, target_max: i64) -> (HashMap<i64, (String, String)>, i64, i64, i64) {
+        if ((target_max <= 0) || (tail_2 >= head_2)) {
+            (HashMap::new(), 0, 0, 0)
+        } else if (sz <= target_max) {
+            (tbl, tail_2, head_2, sz)
         } else {
-            let dropped = drop_last_entry(entries, None);
-            let rest = head(dropped);
-            let last_e = tail(dropped);
-            let esz = hpack_entry_size(head(last_e), tail(last_e));
-            hpack_evict(rest, al_wrap((sz - esz)), target_max)
+            let old = tbl.get(tail_2);
+            let esz = hpack_entry_size(head(old), tail(old));
+            let ntail = al_wrap((tail_2 + 1));
+            if (ntail >= head_2) {
+                (HashMap::new(), 0, 0, 0)
+            } else {
+                hpack_evict(map_del(tbl, tail_2), ntail, head_2, al_wrap((sz - esz)), target_max)
+            }
         }
     }
 
     /// Update the HPACK context's active max dynamic table size (clamped >= 0), evicting entries as needed.
     pub fn acr_h2_hpack_set_max_size(ctx: HpackCtx, new_max: i64) -> HpackCtx {
         let nm = (if (new_max < 0) { 0 } else { new_max });
-        let ev = hpack_evict(hpackctx_entries(ctx), hpackctx_size(ctx), nm);
+        let (tbl, tail_2, head_2, sz): (HashMap<i64, (String, String)>, i64, i64, i64) = hpack_evict(hpackctx_table(ctx), hpackctx_tail(ctx), hpackctx_head(ctx), hpackctx_size(ctx), nm);
         make_hpackctx(
-            head(ev),
-            tail(ev),
+            tbl,
+            tail_2,
+            head_2,
+            sz,
             nm,
             hpackctx_proto_max_size(ctx),
             hpackctx_huff(ctx),
@@ -1059,12 +1084,22 @@ pub mod acr_h2_hpack {
         let pm = (if (proto_max < 0) { 0 } else { proto_max });
         let old_max = hpackctx_max_size(ctx);
         let eff_max = fx_min(old_max, pm);
-        let ev = hpack_evict(hpackctx_entries(ctx), hpackctx_size(ctx), eff_max);
         let pend = (if (eff_max == old_max) { hpackctx_pending_upd(ctx) } else { eff_max });
-        make_hpackctx(head(ev), tail(ev), eff_max, pm, hpackctx_huff(ctx), pend, hpackctx_static_names(ctx))
+        let (tbl, tail_2, head_2, sz): (HashMap<i64, (String, String)>, i64, i64, i64) = hpack_evict(hpackctx_table(ctx), hpackctx_tail(ctx), hpackctx_head(ctx), hpackctx_size(ctx), eff_max);
+        make_hpackctx(
+            tbl,
+            tail_2,
+            head_2,
+            sz,
+            eff_max,
+            pm,
+            hpackctx_huff(ctx),
+            pend,
+            hpackctx_static_names(ctx)
+        )
     }
 
-    /// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
+    /// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1).
     // local
     fn hpack_insert(ctx: HpackCtx, name: String, val: String) -> HpackCtx {
         let esz = hpack_entry_size(name, val);
@@ -1072,12 +1107,24 @@ pub mod acr_h2_hpack {
         let pmsz = hpackctx_proto_max_size(ctx);
         let ht = hpackctx_huff(ctx);
         if (esz > msz) {
-            make_hpackctx(None, 0, msz, pmsz, ht, hpackctx_pending_upd(ctx), hpackctx_static_names(ctx))
-        } else {
-            let ev = hpack_evict(hpackctx_entries(ctx), hpackctx_size(ctx), al_wrap((msz - esz)));
             make_hpackctx(
-                cons(cons(name, val), head(ev)),
-                al_wrap((tail(ev) + esz)),
+                HashMap::new(),
+                0,
+                0,
+                0,
+                msz,
+                pmsz,
+                ht,
+                hpackctx_pending_upd(ctx),
+                hpackctx_static_names(ctx)
+            )
+        } else {
+            let (tbl, tail_2, head_2, sz): (HashMap<i64, (String, String)>, i64, i64, i64) = hpack_evict(hpackctx_table(ctx), hpackctx_tail(ctx), hpackctx_head(ctx), hpackctx_size(ctx), al_wrap((msz - esz)));
+            make_hpackctx(
+                map_put(tbl, head_2, cons(name, val)),
+                tail_2,
+                al_wrap((head_2 + 1)),
+                al_wrap((sz + esz)),
                 msz,
                 pmsz,
                 ht,
@@ -1087,19 +1134,7 @@ pub mod acr_h2_hpack {
         }
     }
 
-    /// Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range.
-    // local
-    fn list_nth_entry(xs: Vec<(String, String)>, k: i64) -> Option<(String, String)> {
-        if xs.is_none() {
-            None
-        } else if (k == 0) {
-            head(xs)
-        } else {
-            list_nth_entry(tail(xs), al_wrap((k - 1)))
-        }
-    }
-
-    /// Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables.
+    /// Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1).
     // local
     fn hpack_table_get(ctx: HpackCtx, idx: i64) -> Option<(String, String)> {
         if (idx <= 0) {
@@ -1107,7 +1142,14 @@ pub mod acr_h2_hpack {
         } else if (idx <= 61) {
             al_at(hpack_static_entries(), idx)
         } else {
-            list_nth_entry(hpackctx_entries(ctx), al_wrap((idx - 62)))
+            let rel = al_wrap((idx - 62));
+            let head_2 = hpackctx_head(ctx);
+            let tail_2 = hpackctx_tail(ctx);
+            if (rel >= al_wrap((head_2 - tail_2))) {
+                None
+            } else {
+                hpackctx_table(ctx).get(al_wrap((al_wrap((head_2 - 1)) - rel)))
+            }
         }
     }
 
@@ -1128,21 +1170,21 @@ pub mod acr_h2_hpack {
         }
     }
 
-    /// Search dynamic table entries starting at index idx for exact or name-only match.
+    /// Search dynamic table entries from seq down to tail (newest first) for exact or name-only match.
     // local
-    fn hpack_find_dynamic(xs: Vec<(String, String)>, name: String, val: String, idx: i64, name_idx: i64) -> (i64, bool) {
-        if xs.is_none() {
+    fn hpack_find_dynamic(tbl: HashMap<i64, (String, String)>, seq: i64, tail_2: i64, name: String, val: String, idx: i64, name_idx: i64) -> (i64, bool) {
+        if (seq < tail_2) {
             cons(name_idx, None)
         } else {
-            let e = head(xs);
+            let e = tbl.get(seq);
             if (head(e) == name) {
                 if (tail(e) == val) {
                     cons(idx, true)
                 } else {
-                    hpack_find_dynamic(tail(xs), name, val, al_wrap((idx + 1)), (if (name_idx == 0) { idx } else { name_idx }))
+                    hpack_find_dynamic(tbl, al_wrap((seq - 1)), tail_2, name, val, al_wrap((idx + 1)), (if (name_idx == 0) { idx } else { name_idx }))
                 }
             } else {
-                hpack_find_dynamic(tail(xs), name, val, al_wrap((idx + 1)), name_idx)
+                hpack_find_dynamic(tbl, al_wrap((seq - 1)), tail_2, name, val, al_wrap((idx + 1)), name_idx)
             }
         }
     }
@@ -1155,7 +1197,7 @@ pub mod acr_h2_hpack {
         if (exact > 0) {
             cons(exact, true)
         } else {
-            hpack_find_dynamic(hpackctx_entries(ctx), name, val, 62, first)
+            hpack_find_dynamic(hpackctx_table(ctx), al_wrap((hpackctx_head(ctx) - 1)), hpackctx_tail(ctx), name, val, 62, first)
         }
     }
 
@@ -1206,7 +1248,9 @@ pub mod acr_h2_hpack {
             hpack_encode_loop(ctx, headers, use_huffman, None)
         } else {
             let ctx1 = make_hpackctx(
-                hpackctx_entries(ctx),
+                hpackctx_table(ctx),
+                hpackctx_tail(ctx),
+                hpackctx_head(ctx),
                 hpackctx_size(ctx),
                 hpackctx_max_size(ctx),
                 hpackctx_proto_max_size(ctx),

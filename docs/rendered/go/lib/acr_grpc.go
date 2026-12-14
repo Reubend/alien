@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 231 fns, 26 structs | 134 effectful]
+// [Alien pure view (go) | 232 fns, 26 structs | 134 effectful]
 // effects: spawn=9
 package acr_grpc
 
@@ -2929,59 +2929,62 @@ func gsOnData(st GsConn, frame h2.H2frame, atNs int64) *GsConn {
 	}
 }
 
-// Add delta to every stream send window, reporting whether any exceeds 2^31 - 1.
+// Maximum send window across active server streams (or -2^32 when none are open).
 // local
-func gsAdjustWins(ss map[int64]GsStream, ks []int64, delta int64, over bool) struct{ Head map[int64]GsStream; Tail bool } {
+func gsMaxWin(ss map[int64]GsStream, ks []int64, best int64) int64 {
 	if (ks == nil) {
-		return struct{ Head map[int64]GsStream; Tail bool }{Head: ss, Tail: over}
+		return best
 	} else {
-		s := ss[alHead(ks)]
-		nw := alWrap((gsstreamSendWin(s) + delta))
-		return gsAdjustWins(
-			alPut(ss, alHead(ks), gsstreamWithSendWin(s, nw)),
-			alTail(ks),
-			delta,
-			alOr(over, func() any { return (nw > 2147483647) }),
-		)
+		w := gsstreamSendWin(ss[alHead(ks)])
+		return gsMaxWin(ss, alTail(ks), func() any { if (w > best) { return w }; return best }())
 	}
 }
 
-// Apply SETTINGS entries from off (RFC 9113 Section 6.5.2), returning the first error code or 0.
+// Add delta to every stream send window in one linear pass (overflow already checked against peak).
+// local
+func gsAdjustWins(ss map[int64]GsStream, ks []int64, delta int64) map[int64]GsStream {
+	if (ks == nil) {
+		return ss
+	} else {
+		s := ss[alHead(ks)]
+		nw := alWrap((gsstreamSendWin(s) + delta))
+		return gsAdjustWins(alPut(ss, alHead(ks), gsstreamWithSendWin(s, nw)), alTail(ks), delta)
+	}
+}
+
+// Apply peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning the first error code or 0.
 // local
 // !caps: !e
-func gsSettingsLoop(st GsConn, p string, off int64) GsSet {
-	if (off >= alLen(p)) {
-		return makeGsset(0, st)
+func gsSettingsLoop(st GsConn, p string, _off int64) GsSet {
+	ss := gsconnStreams(st)
+	oldIw := gsconnPeerInitWin(st)
+	mw := func() any { if alTruthy(gc.grpcSettingsHasIwsP(p, 0, alLen(p))) { return gsMaxWin(ss, mapKeys(ss), -4294967296) }; return -4294967296 }()
+	res := gc.grpcParseSettings(p, oldIw, mw, gsconnPeerMaxFrame(st), 0, nil)
+	err := gc.grpcsettingsErr(res)
+	if (!(err == 0)) {
+		return makeGsset(err, st)
 	} else {
-		id := gc.rdU16(p, off)
-		v := gc.rdU32(p, alWrap((off + 2)))
-		next := alWrap((off + 6))
-		if (id == 1) {
-			return gsSettingsLoop(gsconnWithEnc(st, h2.acrH2HpackSetProtoMax(gsconnEnc(st), v)), p, next)
-		} else if ((id == 2) && (v > 1)) {
-			return makeGsset(1, st)
-		} else if (id == 4) {
-			if (v > 2147483647) {
-				return makeGsset(3, st)
+		enc0 := gsconnEnc(st)
+		enc1 := func() any {
+			if alTruthy(gc.grpcsettingsHasHt(res)) {
+				return h2.acrH2HpackSetProtoMax(
+					h2.acrH2HpackSetProtoMax(enc0, gc.grpcsettingsMinHt(res)),
+					gc.grpcsettingsHt(res),
+				)
 			} else {
-				delta := alWrap((v - gsconnPeerInitWin(st)))
-				ss := gsconnStreams(st)
-				adj := gsAdjustWins(ss, mapKeys(ss), delta, nil)
-				if alTruthy(alTail(adj)) {
-					return makeGsset(3, st)
-				} else {
-					return gsSettingsLoop(gsconnWithPeerInitWin(gsconnWithStreams(st, alHead(adj)), v), p, next)
-				}
+				return enc0
 			}
-		} else if (id == 5) {
-			if ((v < 16384) || (v > 16777215)) {
-				return makeGsset(1, st)
-			} else {
-				return gsSettingsLoop(gsconnWithPeerMaxFrame(st, v), p, next)
-			}
-		} else {
-			return gsSettingsLoop(st, p, next)
-		}
+		}()
+		iw := gc.grpcsettingsIw(res)
+		delta := alWrap((iw - oldIw))
+		ss1 := func() any { if (delta == 0) { return ss }; return gsAdjustWins(ss, mapKeys(ss), delta) }()
+		return makeGsset(
+			0,
+			gsconnWithPeerMaxFrame(
+				gsconnWithPeerInitWin(gsconnWithStreams(gsconnWithEnc(st, enc1), ss1), iw),
+				gc.grpcsettingsMf(res),
+			),
+		)
 	}
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 120 fns, 21 structs | 70 effectful]
+// [Alien pure view (js) | 121 fns, 21 structs | 70 effectful]
 // effects: spawn=4
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1974,62 +1974,88 @@ function acr_grpc_stream__gcOnData(st, frame) {
   }
 }
 
-/** Adjust every active stream send window by delta, reporting whether any exceeds 2^31 - 1 (RFC 9113 Section 6.9.2). */
+/** Maximum send window across active (non-done) client streams (or -2^32 when none are active). */
 // local
-/** @param {ReadonlyMap<bigint, AcrGrpcStream__GcStream>} ss @param {readonly bigint[]} ks @param {bigint} delta @param {boolean} over @returns {[ReadonlyMap<bigint, AcrGrpcStream__GcStream>, boolean]} */
-function acr_grpc_stream__gcAdjustWins(ss, ks, delta, over) {
+/** @param {ReadonlyMap<bigint, AcrGrpcStream__GcStream>} ss @param {readonly bigint[]} ks @param {bigint} best @returns {bigint} */
+function acr_grpc_stream__gcMaxWin(ss, ks, best) {
   if ((ks === null)) {
-    return cons(ss, over);
+    return best;
   } else {
-    const sid = head(ks);
-    const s = (ss.get(sid) ?? null);
+    const s = (ss.get(head(ks)) ?? null);
     if (al_truthy(acr_grpc_stream__gcstreamDone(s))) {
-      return acr_grpc_stream__gcAdjustWins(ss, tail(ks), delta, over);
+      return acr_grpc_stream__gcMaxWin(ss, tail(ks), best);
     } else {
-      const nw = al_wrap((acr_grpc_stream__gcstreamSendWin(s) + delta));
-      return acr_grpc_stream__gcAdjustWins(mapPut(ss, sid, acr_grpc_stream__gcstreamWithSendWin(s, nw)), tail(ks), delta, (al_truthy(over) ? over : al_bool((nw > 2147483647n))));
+      const w = acr_grpc_stream__gcstreamSendWin(s);
+      return acr_grpc_stream__gcMaxWin(ss, tail(ks), ((w > best) ? w : best));
     }
   }
 }
 
-/** Apply and validate peer SETTINGS entries from off (RFC 9113 Section 6.5.2), returning (cons err-code st). */
+/** Adjust every active stream send window by delta in one linear pass (overflow already checked against peak). */
 // local
-/** @param {AcrGrpcStream__GcConn} st @param {string} p @param {bigint} off @returns {[bigint, AcrGrpcStream__GcConn]} */
-function acr_grpc_stream__gcSettingsLoop(st, p, off) {
-  if ((off >= al_len(p))) {
-    return cons(0n, st);
+/** @param {ReadonlyMap<bigint, AcrGrpcStream__GcStream>} ss @param {readonly bigint[]} ks @param {bigint} delta @returns {ReadonlyMap<bigint, AcrGrpcStream__GcStream>} */
+function acr_grpc_stream__gcAdjustWins(ss, ks, delta) {
+  if ((ks === null)) {
+    return ss;
   } else {
-    const id = gc.rdU16(p, off);
-    const v = gc.rdU32(p, al_wrap((off + 2n)));
-    const next = al_wrap((off + 6n));
-    if ((id === 1n)) {
-      return acr_grpc_stream__gcSettingsLoop(acr_grpc_stream__gcconnWithEnc(st, h2.acrH2HpackSetProtoMax(acr_grpc_stream__gcconnEnc(st), v)), p, next);
-    } else if (((id === 2n) && (!(v === 0n)))) {
-      return cons(1n, st);
-    } else if ((id === 3n)) {
-      return acr_grpc_stream__gcSettingsLoop(acr_grpc_stream__gcconnWithPeerMaxStreams(st, v), p, next);
-    } else if ((id === 4n)) {
-      if ((v > 2147483647n)) {
-        return cons(3n, st);
-      } else {
-        const delta = al_wrap((v - acr_grpc_stream__gcconnPeerInitWin(st)));
-        const ss = acr_grpc_stream__gcconnStreams(st);
-        const adj = acr_grpc_stream__gcAdjustWins(ss, mapKeys(ss), delta, null);
-        if (al_truthy(tail(adj))) {
-          return cons(3n, st);
-        } else {
-          return acr_grpc_stream__gcSettingsLoop(acr_grpc_stream__gcconnWithPeerInitWin(acr_grpc_stream__gcconnWithStreams(st, head(adj)), v), p, next);
-        }
-      }
-    } else if ((id === 5n)) {
-      if (((v < 16384n) || (v > 16777215n))) {
-        return cons(1n, st);
-      } else {
-        return acr_grpc_stream__gcSettingsLoop(acr_grpc_stream__gcconnWithPeerMaxFrame(st, v), p, next);
-      }
+    const sid = head(ks);
+    const s = (ss.get(sid) ?? null);
+    if (al_truthy(acr_grpc_stream__gcstreamDone(s))) {
+      return acr_grpc_stream__gcAdjustWins(ss, tail(ks), delta);
     } else {
-      return acr_grpc_stream__gcSettingsLoop(st, p, next);
+      return acr_grpc_stream__gcAdjustWins(mapPut(ss, sid, acr_grpc_stream__gcstreamWithSendWin(s, al_wrap((acr_grpc_stream__gcstreamSendWin(s) + delta)))), tail(ks), delta);
     }
+  }
+}
+
+/** Apply and validate peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning (cons err-code st). */
+// local
+/** @param {AcrGrpcStream__GcConn} st @param {string} p @param {bigint} _off @returns {[bigint, AcrGrpcStream__GcConn]} */
+function acr_grpc_stream__gcSettingsLoop(st, p, _off) {
+  const ss = acr_grpc_stream__gcconnStreams(st);
+  const oldIw = acr_grpc_stream__gcconnPeerInitWin(st);
+  const mw = (
+    al_truthy(gc.grpcSettingsHasIwsP(p, 0n, al_len(p)))
+      ? acr_grpc_stream__gcMaxWin(ss, mapKeys(ss), -4294967296n)
+      : -4294967296n
+  );
+  const res = gc.grpcParseSettings(
+    p,
+    oldIw,
+    mw,
+    acr_grpc_stream__gcconnPeerMaxFrame(st),
+    acr_grpc_stream__gcconnPeerMaxStreams(st),
+    true
+  );
+  const err = gc.grpcsettingsErr(res);
+  if ((!(err === 0n))) {
+    return cons(err, st);
+  } else {
+    const enc0 = acr_grpc_stream__gcconnEnc(st);
+    const enc1 = (
+      al_truthy(gc.grpcsettingsHasHt(res))
+        ? h2.acrH2HpackSetProtoMax(
+          h2.acrH2HpackSetProtoMax(enc0, gc.grpcsettingsMinHt(res)),
+          gc.grpcsettingsHt(res)
+        )
+        : enc0
+    );
+    const iw = gc.grpcsettingsIw(res);
+    const delta = al_wrap((iw - oldIw));
+    const ss1 = ((delta === 0n) ? ss : acr_grpc_stream__gcAdjustWins(ss, mapKeys(ss), delta));
+    return cons(
+      0n,
+      acr_grpc_stream__gcconnWithPeerMaxStreams(
+        acr_grpc_stream__gcconnWithPeerMaxFrame(
+          acr_grpc_stream__gcconnWithPeerInitWin(
+            acr_grpc_stream__gcconnWithStreams(acr_grpc_stream__gcconnWithEnc(st, enc1), ss1),
+            iw
+          ),
+          gc.grpcsettingsMf(res)
+        ),
+        gc.grpcsettingsMs(res)
+      )
+    );
   }
 }
 

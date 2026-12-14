@@ -1645,8 +1645,7 @@ def xa_air_rt_w2p_pool_part_06():
                             [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_opt_sbworker"]], 0],
                             0
                         ],
-                        [sym("!="), [sym("call"), "rt_w1s_rlim_inf", 9], 0],
-                        [sym("!="), [sym("call"), "rt_w1s_rlim_inf", 2], 0]
+                        [sym("!="), [sym("call"), "rt_w1s_rlim_ge2", -1], 0]
                     ],
                     [sym("ret"), sym("wsz"), 16418]
                 ],

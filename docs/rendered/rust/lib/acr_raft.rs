@@ -633,7 +633,7 @@ pub mod acr_raft {
 
     /// Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
     pub fn raft_client_append(st: RaftNodeState, cmd: RaftCommand) -> RaftNodeState {
-        if (raftnodestate_last_index(st) >= 1152921504606846974) {
+        if (raftnodestate_last_index(st) >= 1152921504606846973) {
             st
         } else {
             let idx = al_wrap((raftnodestate_last_index(st) + 1));
@@ -1555,9 +1555,13 @@ pub mod acr_raft {
         if (al_eq(raftnodestate_role(st), sym("candidate")) &&
             al_truthy(&(raft_majority(count_votes_voters(vs, raftnodert_votes(rt), 0), vs.len())))) {
             let st1 = become_leader_voters(st, vs);
-            let noop_entry = raftnodestate_log(st1).get(raftnodestate_last_index(st1));
+            let noop_entries = if (raftnodestate_last_index(st1) > raftnodestate_last_index(st)) {
+                vec![raftnodestate_log(st1).get(raftnodestate_last_index(st1))]
+            } else {
+                None
+            };
             let rt1 = set_st(rt, raftnodert_with_st(st1), raftnodert_with_leader_hint(raftnodestate_id(st)), raftnodert_with_leader_idle(0), raftnodert_with_acked(Map::new()));
-            let pr = persist_append(rt1, vec![noop_entry]);
+            let pr = persist_append(rt1, noop_entries);
             if (!al_truthy(&(tail(pr)))) {
                 raftnodert_with_store_seq(rt, raftnodert_store_seq(head(pr)))
             } else {
@@ -1925,6 +1929,7 @@ pub mod acr_raft {
         let nid = rs::parse_node_id(al_at(cmd, 1));
         let vs = raftnodert_voters(rt);
         if ((raftnodert_config_index(rt) > raftnodestate_commit_index(st)) ||
+            (raftnodestate_last_index(st) >= 1152921504606846973) ||
             (nid < 0) ||
             (al_eq(tag, sym("cfg-add")) && al_truthy(&(rs::voters_has(vs, nid)))) ||
             (al_eq(tag, sym("cfg-rem")) && ((!(al_truthy(&(rs::voters_has(vs, nid))))) || (vs.len() <= 1)))) {
@@ -1979,6 +1984,9 @@ pub mod acr_raft {
                 acr_raft::RaftClientReq::ClientWrite(cmd) => {
                     if (!al_truthy(&(raft_read_ready(st)))) {
                         send(reply_to, acr_raft::RaftReplyControl::RaftReply(ref_, acr_raft::RaftResult::ResNotReady));
+                        rt
+                    } else if (raftnodestate_last_index(st) >= 1152921504606846973) {
+                        send(reply_to, acr_raft::RaftReplyControl::RaftReply(ref_, acr_raft::RaftResult::ResBool(None)));
                         rt
                     } else if al_truthy(&(config_cmd_p(cmd))) {
                         handle_config_write(rt, reply_to, ref_, cmd)

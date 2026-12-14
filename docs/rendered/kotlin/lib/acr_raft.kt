@@ -540,7 +540,7 @@ object AcrRaft {
 
     // Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
     fun raftClientAppend(st: RaftNodeState, cmd: RaftCommand): RaftNodeState {
-        if (st.lastIndex >= 1152921504606846974L) {
+        if (st.lastIndex >= 1152921504606846973L) {
             return st
         } else {
             val idx = st.lastIndex + 1L
@@ -1320,7 +1320,7 @@ object AcrRaft {
         val vs = rt.voters
         if (st.role == "candidate" && raftMajority(countVotesVoters(vs, rt.votes, 0L), vs.size)) {
             val st1 = becomeLeaderVoters(st, vs)
-            val noopEntry = st1.log[st1.lastIndex]
+            val noopEntries = if (st1.lastIndex > st.lastIndex) listOf(st1.log[st1.lastIndex]) else null
             val rt1 = setSt(
                 rt,
                 raftnodertWithSt(st1),
@@ -1328,7 +1328,7 @@ object AcrRaft {
                 raftnodertWithLeaderIdle(0L),
                 raftnodertWithAcked(emptyMap())
             )
-            val pr = persistAppend(rt1, listOf(noopEntry))
+            val pr = persistAppend(rt1, noopEntries)
             if (!(pr.second != null)) {
                 return rt.copy(storeSeq = pr.first.storeSeq)
             } else {
@@ -1698,6 +1698,7 @@ object AcrRaft {
         val vs = rt.voters
         when {
             (rt.configIndex > st.commitIndex ||
+                st.lastIndex >= 1152921504606846973L ||
                 nid < 0L ||
                 (tag == "cfg-add" && (Rs.votersHas(vs, nid)) != null) ||
                 (tag == "cfg-rem" && (!((Rs.votersHas(vs, nid)) != null) || vs.size <= 1L))) -> {
@@ -1749,6 +1750,10 @@ object AcrRaft {
                     when {
                         !raftReadReady(st) -> {
                             send(replyTo, RaftReplyControl.Raftreply(ref, RaftResult.Resnotready))
+                            return rt
+                        }
+                        st.lastIndex >= 1152921504606846973L -> {
+                            send(replyTo, RaftReplyControl.Raftreply(ref, RaftResult.Resbool(null)))
                             return rt
                         }
                         configCmdP(cmd) -> {

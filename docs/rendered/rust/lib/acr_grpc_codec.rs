@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 79 fns, 2 structs | 0 effectful]
+// [Alien pure view (rust) | 82 fns, 3 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -19,7 +19,7 @@ fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 pub mod acr_grpc_codec {
-    // export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok
+    // export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok, grpcsettings, grpcsettings-err, grpcsettings-has-ht, grpcsettings-ht, grpcsettings-min-ht, grpcsettings-iw, grpcsettings-mf, grpcsettings-ms, grpc-settings-has-iws-p, grpc-parse-settings
 
     use acr_h2 as h2;
 
@@ -1140,6 +1140,75 @@ pub mod acr_grpc_codec {
         } else {
             None
         }
+    }
+
+    /// Summary of one validated RFC 9113 SETTINGS frame applied in O(K + M) instead of O(K * M).
+    pub struct GrpcSettings {
+        pub err: i64,
+        pub has_ht: bool,
+        pub ht: i64,
+        pub min_ht: i64,
+        pub iw: i64,
+        pub mf: i64,
+        pub ms: i64,
+    }
+
+    pub fn make_grpcsettings(err: i64, has_ht: bool, ht: i64, min_ht: i64, iw: i64, mf: i64, ms: i64) -> GrpcSettings {
+        GrpcSettings { err, has_ht, ht, min_ht, iw, mf, ms }
+    }
+
+    /// Return t iff SETTINGS payload p[off..n) contains any SETTINGS_INITIAL_WINDOW_SIZE (id 4) entry.
+    pub fn grpc_settings_has_iws_p(p: String, off: i64, n: i64) -> bool {
+        if (off >= n) {
+            None
+        } else if (rd_u16(p, off) == 4) {
+            true
+        } else {
+            grpc_settings_has_iws_p(p, al_wrap((off + 6)), n)
+        }
+    }
+
+    /// Single-pass RFC 9113 Section 6.5.2/6.5.3 SETTINGS validator checking in-order window overflow
+    /// against max-win and tracking min HEADER_TABLE_SIZE so callers adjust streams and HPACK once.
+    // local
+    fn parse_settings_go(p: String, off: i64, n: i64, old_iw: i64, max_win: i64, from_server: bool, has_ht: bool, ht: i64, min_ht: i64, iw: i64, mf: i64, ms: i64) -> GrpcSettings {
+        if (off >= n) {
+            make_grpcsettings(0, has_ht, ht, min_ht, iw, mf, ms)
+        } else {
+            let id = rd_u16(p, off);
+            let v = rd_u32(p, al_wrap((off + 2)));
+            let next = al_wrap((off + 6));
+            if (id == 1) {
+                parse_settings_go(p, next, n, old_iw, max_win, from_server, true, v, (if al_truthy(&(has_ht)) { imin(min_ht, v) } else { v }), iw, mf, ms)
+            } else if (id == 2) {
+                if al_truthy(&((if al_truthy(&(from_server)) { (!(v == 0)) } else { (v > 1) }))) {
+                    make_grpcsettings(1, None, 0, 0, iw, mf, ms)
+                } else {
+                    parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, iw, mf, ms)
+                }
+            } else if (id == 3) {
+                parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, iw, mf, v)
+            } else if (id == 4) {
+                if ((v > 2147483647) || (al_wrap((max_win + al_wrap((v - old_iw)))) > 2147483647)) {
+                    make_grpcsettings(3, None, 0, 0, iw, mf, ms)
+                } else {
+                    parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, v, mf, ms)
+                }
+            } else if (id == 5) {
+                if ((v < 16384) || (v > 16777215)) {
+                    make_grpcsettings(1, None, 0, 0, iw, mf, ms)
+                } else {
+                    parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, iw, v, ms)
+                }
+            } else {
+                parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, iw, mf, ms)
+            }
+        }
+    }
+
+    /// Validate SETTINGS payload p in O(K), checking intermediate INITIAL_WINDOW_SIZE overflow against max-win.
+    pub fn grpc_parse_settings(p: String, old_iw: i64, max_win: i64, old_mf: i64, old_ms: i64, from_server: bool) -> GrpcSettings {
+        parse_settings_go(p, 0, p.len(), old_iw, max_win, from_server, None, 0, 0, old_iw, old_mf, old_ms)
     }
 
 }

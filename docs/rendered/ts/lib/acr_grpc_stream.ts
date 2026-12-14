@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 120 fns, 21 structs | 70 effectful]
+// [Alien pure view (ts) | 121 fns, 21 structs | 70 effectful]
 // effects: spawn=4
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1748,60 +1748,75 @@ export namespace acr_grpc_stream {
     }
   }
 
-  /** Adjust every active stream send window by delta, reporting whether any exceeds 2^31 - 1 (RFC 9113 Section 6.9.2). */
+  /** Maximum send window across active (non-done) client streams (or -2^32 when none are active). */
   // local
-  function gcAdjustWins(ss: ReadonlyMap<bigint, GcStream>, ks: readonly bigint[], delta: bigint, over: boolean): [ReadonlyMap<bigint, GcStream>, boolean] {
+  function gcMaxWin(ss: ReadonlyMap<bigint, GcStream>, ks: readonly bigint[], best: bigint): bigint {
     if ((ks === null)) {
-      return cons(ss, over);
+      return best;
     } else {
-      const sid = head(ks);
-      const s = (ss.get(sid) ?? null);
+      const s = (ss.get(head(ks)) ?? null);
       if (al_truthy(gcstreamDone(s))) {
-        return gcAdjustWins(ss, tail(ks), delta, over);
+        return gcMaxWin(ss, tail(ks), best);
       } else {
-        const nw = al_wrap((gcstreamSendWin(s) + delta));
-        return gcAdjustWins(mapPut(ss, sid, gcstreamWithSendWin(s, nw)), tail(ks), delta, (al_truthy(over) ? over : al_bool((nw > 2147483647n))));
+        const w = gcstreamSendWin(s);
+        return gcMaxWin(ss, tail(ks), ((w > best) ? w : best));
       }
     }
   }
 
-  /** Apply and validate peer SETTINGS entries from off (RFC 9113 Section 6.5.2), returning (cons err-code st). */
+  /** Adjust every active stream send window by delta in one linear pass (overflow already checked against peak). */
   // local
-  function gcSettingsLoop(st: GcConn, p: string, off: bigint): [bigint, GcConn] {
-    if ((off >= al_len(p))) {
-      return cons(0n, st);
+  function gcAdjustWins(ss: ReadonlyMap<bigint, GcStream>, ks: readonly bigint[], delta: bigint): ReadonlyMap<bigint, GcStream> {
+    if ((ks === null)) {
+      return ss;
     } else {
-      const id = gc.rdU16(p, off);
-      const v = gc.rdU32(p, al_wrap((off + 2n)));
-      const next = al_wrap((off + 6n));
-      if ((id === 1n)) {
-        return gcSettingsLoop(gcconnWithEnc(st, h2.acrH2HpackSetProtoMax(gcconnEnc(st), v)), p, next);
-      } else if (((id === 2n) && (!(v === 0n)))) {
-        return cons(1n, st);
-      } else if ((id === 3n)) {
-        return gcSettingsLoop(gcconnWithPeerMaxStreams(st, v), p, next);
-      } else if ((id === 4n)) {
-        if ((v > 2147483647n)) {
-          return cons(3n, st);
-        } else {
-          const delta = al_wrap((v - gcconnPeerInitWin(st)));
-          const ss = gcconnStreams(st);
-          const adj = gcAdjustWins(ss, mapKeys(ss), delta, null);
-          if (al_truthy(adj[1])) {
-            return cons(3n, st);
-          } else {
-            return gcSettingsLoop(gcconnWithPeerInitWin(gcconnWithStreams(st, adj[0]), v), p, next);
-          }
-        }
-      } else if ((id === 5n)) {
-        if (((v < 16384n) || (v > 16777215n))) {
-          return cons(1n, st);
-        } else {
-          return gcSettingsLoop(gcconnWithPeerMaxFrame(st, v), p, next);
-        }
+      const sid = head(ks);
+      const s = (ss.get(sid) ?? null);
+      if (al_truthy(gcstreamDone(s))) {
+        return gcAdjustWins(ss, tail(ks), delta);
       } else {
-        return gcSettingsLoop(st, p, next);
+        return gcAdjustWins(mapPut(ss, sid, gcstreamWithSendWin(s, al_wrap((gcstreamSendWin(s) + delta)))), tail(ks), delta);
       }
+    }
+  }
+
+  /** Apply and validate peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning (cons err-code st). */
+  // local
+  function gcSettingsLoop(st: GcConn, p: string, _off: bigint): [bigint, GcConn] {
+    const ss = gcconnStreams(st);
+    const oldIw = gcconnPeerInitWin(st);
+    const mw = (
+      al_truthy(gc.grpcSettingsHasIwsP(p, 0n, al_len(p)))
+        ? gcMaxWin(ss, mapKeys(ss), -4294967296n)
+        : -4294967296n
+    );
+    const res = gc.grpcParseSettings(p, oldIw, mw, gcconnPeerMaxFrame(st), gcconnPeerMaxStreams(st), true);
+    const err = gc.grpcsettingsErr(res);
+    if ((!(err === 0n))) {
+      return cons(err, st);
+    } else {
+      const enc0 = gcconnEnc(st);
+      const enc1 = (
+        al_truthy(gc.grpcsettingsHasHt(res))
+          ? h2.acrH2HpackSetProtoMax(
+            h2.acrH2HpackSetProtoMax(enc0, gc.grpcsettingsMinHt(res)),
+            gc.grpcsettingsHt(res)
+          )
+          : enc0
+      );
+      const iw = gc.grpcsettingsIw(res);
+      const delta = al_wrap((iw - oldIw));
+      const ss1 = ((delta === 0n) ? ss : gcAdjustWins(ss, mapKeys(ss), delta));
+      return cons(
+        0n,
+        gcconnWithPeerMaxStreams(
+          gcconnWithPeerMaxFrame(
+            gcconnWithPeerInitWin(gcconnWithStreams(gcconnWithEnc(st, enc1), ss1), iw),
+            gc.grpcsettingsMf(res)
+          ),
+          gc.grpcsettingsMs(res)
+        )
+      );
     }
   }
 

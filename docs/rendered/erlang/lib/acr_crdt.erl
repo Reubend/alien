@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 107 fns, 7 structs | 0 effectful]
+% [Alien pure view (erlang) | 107 fns, 8 structs | 0 effectful]
 -module(acr_crdt).
 -export([crdt_fx_cap/0, crdt_mv_max_entries/0, gcounter_new/0, gcounter_inc/3, gcounter_value/1, gcounter_merge/2, pncounter_new/0, pncounter_inc/3, pncounter_dec/3, pncounter_value/1, pncounter_merge/2, lww_new/3, lww_merge/2, lww_set/4, lww_get/1, lww_ts/1, lww_replica/1, orset_new/0, orset_add/3, orset_remove/2, orset_contains/2, orset_elements/1, orset_merge/2, mvreg_new/0, mvreg_set/3, mvreg_get/1, mvreg_merge/2, gcounter_encode/1, gcounter_decode/1, pncounter_encode/1, pncounter_decode/1, lww_encode/1, lww_decode/1, orset_encode/1, orset_decode/1, mvreg_encode/1, mvreg_decode/1, crdt_tag_rank/1, crdt_same_variant/2, crdt_merge/2, crdt_encode/1, crdt_decode/1]).
 
@@ -19,6 +19,9 @@
 
 %% Multi-value register holding all mutually concurrent (vector-clock, value) entries.
 -record(mvregister, {entries}).
+
+%% Precomputed canonical key and positive vector-clock summary for one MVEntry during normalization.
+-record(mvprep, {key, entry, vc, pairs, cnt, sum, pk, pv}).
 
 %% Tagged CRDT envelope for uniform wire transport and SWIM anti-entropy gossip.
 %% -type crdtval() :: {crdtgcounter, gcounter()} | {crdtpncounter, pncounter()} | {crdtlww, lwwregister()} | {crdtorset, orset()} | {crdtmvreg, mvregister()}.
@@ -114,6 +117,12 @@ crdt_fx_cap() ->
 % -spec crdt_mv_max_entries() -> integer().
 crdt_mv_max_entries() ->
     1024.
+
+%% Maximum total vector-clock components across all entries of one wire MV-Register (bounds O(N^2 * K) DoS).
+% local
+% -spec crdt_mv_max_vc_entries() -> integer().
+crdt_mv_max_vc_entries() ->
+    65536.
 
 %% Saturating addition of two non-negative fixnums, clamped at crdt-fx-cap instead of wrapping negative.
 % local
@@ -478,30 +487,6 @@ orset_merge(A, B) ->
 mvreg_new() ->
     make_mvregister(nil).
 
-%% Return t iff every key in ks has a[k] <= b[k].
-% local
-% -spec vc_leq_keys(list(string()), #{string() => integer()}, #{string() => integer()}) -> boolean().
-vc_leq_keys(Ks, A, B) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> true;
-        false -> case (al_map_get_or(A, al_car(Ks), 0) > al_map_get_or(B, al_car(Ks), 0)) of
-            true -> nil;
-            false -> vc_leq_keys(al_cdr(Ks), A, B)
-        end
-    end.
-
-%% Return t iff vector clock a is causally less-than-or-equal to b.
-% local
-% -spec vc_leq(#{string() => integer()}, #{string() => integer()}) -> boolean().
-vc_leq(A, B) ->
-    vc_leq_keys(maps:keys(A), A, B).
-
-%% Return t iff vector clock a is strictly dominated by b (a <= b and not b <= a).
-% local
-% -spec vc_lt(#{string() => integer()}, #{string() => integer()}) -> boolean().
-vc_lt(A, B) ->
-    case al_truthy(vc_leq(A, B)) of true -> (not al_truthy(vc_leq(B, A))); false -> nil end.
-
 %% Compute the pointwise maximum vector clock across all entries in xs.
 % local
 % -spec vc_lub_entries(list(mventry()), #{string() => integer()}) -> #{string() => integer()}.
@@ -536,60 +521,142 @@ mv_extract_vals(Xs, Acc) ->
 mvreg_get(Reg) ->
     sort_strings(mv_extract_vals(mvregister_entries(Reg), nil)).
 
-%% Build a canonical string representation of a vector clock for deterministic ordering.
+make_mvprep(Key, Entry, Vc, Pairs, Cnt, Sum, Pk, Pv) -> #mvprep{key = Key, entry = Entry, vc = Vc, pairs = Pairs, cnt = Cnt, sum = Sum, pk = Pk, pv = Pv}.
+mvprep_p(X) -> is_record(X, mvprep).
+mvprep_key(#mvprep{key = Val}) -> Val.
+mvprep_with_key(Rec, Val) -> Rec#mvprep{key = Val}.
+mvprep_entry(#mvprep{entry = Val}) -> Val.
+mvprep_with_entry(Rec, Val) -> Rec#mvprep{entry = Val}.
+mvprep_vc(#mvprep{vc = Val}) -> Val.
+mvprep_with_vc(Rec, Val) -> Rec#mvprep{vc = Val}.
+mvprep_pairs(#mvprep{pairs = Val}) -> Val.
+mvprep_with_pairs(Rec, Val) -> Rec#mvprep{pairs = Val}.
+mvprep_cnt(#mvprep{cnt = Val}) -> Val.
+mvprep_with_cnt(Rec, Val) -> Rec#mvprep{cnt = Val}.
+mvprep_sum(#mvprep{sum = Val}) -> Val.
+mvprep_with_sum(Rec, Val) -> Rec#mvprep{sum = Val}.
+mvprep_pk(#mvprep{pk = Val}) -> Val.
+mvprep_with_pk(Rec, Val) -> Rec#mvprep{pk = Val}.
+mvprep_pv(#mvprep{pv = Val}) -> Val.
+mvprep_with_pv(Rec, Val) -> Rec#mvprep{pv = Val}.
+
+%% Single-pass scan over sorted vector-clock keys building the canonical key string, positive (k . v) pairs,
+%% positive count, saturating sum, and peak component (pk, pv) for O(1) non-domination rejection.
 % local
-% -spec vc_canon_loop(list(string()), #{string() => integer()}, list(string())) -> string().
-vc_canon_loop(Ks, Vc, Acc) ->
+% -spec prep_vc_loop(list(string()), #{string() => integer()}, list(string()), list({string(), integer()}), integer(), integer(), string(), integer()) -> {string(), list({string(), integer()}), integer(), integer(), string(), integer()}.
+prep_vc_loop(Ks, Vc, Chunks, Pairs, Cnt, Sum, Pk, Pv) ->
     case (Ks =:= nil orelse Ks =:= []) of
-        true -> join_chunks(Acc, "");
+        true -> {values, join_chunks(Chunks, ""), Pairs, Cnt, Sum, Pk, Pv};
         false ->
             K = al_car(Ks),
             V = al_map_get_or(Vc, K, 0),
             Chunk = (al_str(al_len(K)) ++ ":" ++ K ++ "=" ++ al_str(V) ++ ";"),
-            vc_canon_loop(al_cdr(Ks), Vc, al_cons(Chunk, Acc))
+            case (V > 0) of
+                true ->
+                    Better = (V > Pv),
+                    prep_vc_loop(
+                        al_cdr(Ks),
+                        Vc,
+                        al_cons(Chunk, Chunks),
+                        al_cons(al_cons(K, V), Pairs),
+                        al_wrap((Cnt + 1)),
+                        sat_add(Sum, V),
+                        case al_truthy(Better) of
+                            true -> K;
+                            false -> Pk
+                        end,
+                        case al_truthy(Better) of
+                            true -> V;
+                            false -> Pv
+                        end
+                    );
+                false -> prep_vc_loop(al_cdr(Ks), Vc, al_cons(Chunk, Chunks), Pairs, Cnt, Sum, Pk, Pv)
+            end
     end.
 
-%% Canonical string key for an MVEntry so merged entry lists have deterministic order.
+%% Precompute canonical key and vector-clock summary for one MVEntry once before sorting and filtering.
 % local
-% -spec mventry_key(mventry()) -> string().
-mventry_key(E) ->
+% -spec prep_mventry(mventry()) -> mvprep().
+prep_mventry(E) ->
     Vc = mventry_vc(E),
-    Cks = vc_canon_loop(sort_strings(maps:keys(Vc)), Vc, nil),
     V = mventry_val(E),
-    (al_str(al_len(Cks)) ++ ":" ++ Cks ++ al_str(al_len(V)) ++ ":" ++ V).
+    {values, Cks, Pairs, Cnt, Sum, Pk, Pv} = prep_vc_loop(sort_strings(maps:keys(Vc)), Vc, nil, nil, 0, 0, "", 0),
+    make_mvprep(
+        (al_str(al_len(Cks)) ++ ":" ++ Cks ++ al_str(al_len(V)) ++ ":" ++ V),
+        E,
+        Vc,
+        Pairs,
+        Cnt,
+        Sum,
+        Pk,
+        Pv
+    ).
 
-%% Strict total order on MVEntry via canonical key.
+%% Return t iff every positive (k . v) pair in ps has v <= b[k] (zero map-keys allocation).
 % local
-% -spec mventry_lt(mventry(), mventry()) -> boolean().
-mventry_lt(A, B) ->
-    str_lt(mventry_key(A), mventry_key(B)).
-
-%% Return t iff entry e is strictly dominated by any entry in all.
-% local
-% -spec mventry_dominated(mventry(), list(mventry())) -> boolean().
-mventry_dominated(E, All) ->
-    case (All =:= nil orelse All =:= []) of
-        true -> nil;
-        false -> case al_truthy(vc_lt(mventry_vc(E), mventry_vc(al_car(All)))) of
-            true -> true;
-            false -> mventry_dominated(E, al_cdr(All))
+% -spec prep_vc_leq(list({string(), integer()}), #{string() => integer()}) -> boolean().
+prep_vc_leq(Ps, B) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> true;
+        false -> case (al_cdr(al_car(Ps)) > al_map_get_or(B, al_car(al_car(Ps)), 0)) of
+            true -> nil;
+            false -> prep_vc_leq(al_cdr(Ps), B)
         end
     end.
 
-%% Filter entries xs, keeping only those not strictly dominated by any entry in all.
+%% Return t iff prepared entry a is strictly causally dominated by prepared entry b.
 % local
-% -spec filter_maximal(list(mventry()), list(mventry()), list(mventry())) -> list(mventry()).
-filter_maximal(Xs, All, Acc) ->
+% -spec prep_vc_lt(mvprep(), mvprep()) -> boolean().
+prep_vc_lt(A, B) ->
+    Sa = mvprep_sum(A),
+    Sb = mvprep_sum(B),
+    Pv = mvprep_pv(A),
+    case (mvprep_cnt(A) > mvprep_cnt(B)) of
+        true -> nil;
+        false -> case (Sa > Sb) of
+            true -> nil;
+            false -> case ((Sa =:= Sb) andalso (Sb < crdt_fx_cap())) of
+                true -> nil;
+                false -> case ((Pv > 0) andalso (Pv > al_map_get_or(mvprep_vc(B), mvprep_pk(A), 0))) of
+                    true -> nil;
+                    false -> case (not al_truthy(prep_vc_leq(mvprep_pairs(A), mvprep_vc(B)))) of
+                        true -> nil;
+                        false -> case (Sa < Sb) of
+                            true -> true;
+                            false -> (not al_truthy(prep_vc_leq(mvprep_pairs(B), mvprep_vc(A))))
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
+%% Return t iff prepared entry p is strictly dominated by any entry in all.
+% local
+% -spec prep_dominated(mvprep(), list(mvprep())) -> boolean().
+prep_dominated(P, All) ->
+    case (All =:= nil orelse All =:= []) of
+        true -> nil;
+        false -> case al_truthy(prep_vc_lt(P, al_car(All))) of
+            true -> true;
+            false -> prep_dominated(P, al_cdr(All))
+        end
+    end.
+
+%% Filter prepared entries xs, keeping only entries not strictly dominated by any entry in all.
+% local
+% -spec filter_maximal_prep(list(mvprep()), list(mvprep()), list(mventry())) -> list(mventry()).
+filter_maximal_prep(Xs, All, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> Acc;
         false ->
-            E = al_car(Xs),
-            filter_maximal(
+            P = al_car(Xs),
+            filter_maximal_prep(
                 al_cdr(Xs),
                 All,
-                case al_truthy(mventry_dominated(E, All)) of
+                case al_truthy(prep_dominated(P, All)) of
                     true -> Acc;
-                    false -> al_cons(E, Acc)
+                    false -> al_cons(mvprep_entry(P), Acc)
                 end
             )
     end.
@@ -603,86 +670,99 @@ rev_append_mv(Xs, Tail) ->
         false -> rev_append_mv(al_cdr(Xs), al_cons(al_car(Xs), Tail))
     end.
 
+%% Reverse-append MVPrep list onto tail.
+% local
+% -spec rev_append_prep(list(mvprep()), list(mvprep())) -> list(mvprep()).
+rev_append_prep(Xs, Tail) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> Tail;
+        false -> rev_append_prep(al_cdr(Xs), al_cons(al_car(Xs), Tail))
+    end.
+
 %% Append two MVEntry lists in O(1) stack via two tail-recursive reverse-appends.
 % local
 % -spec append_mventries(list(mventry()), list(mventry())) -> list(mventry()).
 append_mventries(A, B) ->
     rev_append_mv(rev_append_mv(A, nil), B).
 
-%% Merge two ascending MVEntry lists.
+%% Merge two ascending MVPrep lists using precomputed canonical keys (zero key recomputation).
 % local
-% -spec merge_mv_lists(list(mventry()), list(mventry()), list(mventry())) -> list(mventry()).
-merge_mv_lists(A, B, Acc) ->
+% -spec merge_prep_lists(list(mvprep()), list(mvprep()), list(mvprep())) -> list(mvprep()).
+merge_prep_lists(A, B, Acc) ->
     case (A =:= nil orelse A =:= []) of
-        true -> rev_append_mv(Acc, B);
+        true -> rev_append_prep(Acc, B);
         false -> case (B =:= nil orelse B =:= []) of
-            true -> rev_append_mv(Acc, A);
-            false -> case al_truthy(mventry_lt(al_car(B), al_car(A))) of
-                true -> merge_mv_lists(A, al_cdr(B), al_cons(al_car(B), Acc));
-                false -> merge_mv_lists(al_cdr(A), B, al_cons(al_car(A), Acc))
+            true -> rev_append_prep(Acc, A);
+            false -> case al_truthy(str_lt(mvprep_key(al_car(B)), mvprep_key(al_car(A)))) of
+                true -> merge_prep_lists(A, al_cdr(B), al_cons(al_car(B), Acc));
+                false -> merge_prep_lists(al_cdr(A), B, al_cons(al_car(A), Acc))
             end
         end
     end.
 
-%% Wrap each MVEntry in a singleton run for bottom-up merge sort.
+%% Wrap each prepared MVEntry in a singleton run for bottom-up merge sort.
 % local
-% -spec msort_mv_init(list(mventry()), list(list(mventry()))) -> list(list(mventry())).
-msort_mv_init(Xs, Acc) ->
+% -spec msort_prep_init(list(mventry()), list(list(mvprep()))) -> list(list(mvprep())).
+msort_prep_init(Xs, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true -> Acc;
-        false -> msort_mv_init(al_cdr(Xs), al_cons([al_car(Xs)], Acc))
+        false -> msort_prep_init(al_cdr(Xs), al_cons([prep_mventry(al_car(Xs))], Acc))
     end.
 
-%% Perform one pairwise merge pass over sorted MVEntry runs.
+%% Perform one pairwise merge pass over sorted MVPrep runs.
 % local
-% -spec msort_mv_pass(list(list(mventry())), list(list(mventry()))) -> list(list(mventry())).
-msort_mv_pass(Runs, Acc) ->
+% -spec msort_prep_pass(list(list(mvprep())), list(list(mvprep()))) -> list(list(mvprep())).
+msort_prep_pass(Runs, Acc) ->
     case (Runs =:= nil orelse Runs =:= []) of
         true -> Acc;
         false -> case al_null(al_cdr(Runs)) of
             true -> al_cons(al_car(Runs), Acc);
-            false -> msort_mv_pass(
+            false -> msort_prep_pass(
                 al_cdr(al_cdr(Runs)),
-                al_cons(merge_mv_lists(al_car(Runs), al_car(al_cdr(Runs)), nil), Acc)
+                al_cons(merge_prep_lists(al_car(Runs), al_car(al_cdr(Runs)), nil), Acc)
             )
         end
     end.
 
-%% Repeatedly merge MVEntry runs until one sorted list remains.
+%% Repeatedly merge MVPrep runs until one sorted list remains.
 % local
-% -spec msort_mv_all(list(list(mventry()))) -> list(mventry()).
-msort_mv_all(Runs) ->
+% -spec msort_prep_all(list(list(mvprep()))) -> list(mvprep()).
+msort_prep_all(Runs) ->
     case (Runs =:= nil orelse Runs =:= []) of
         true -> nil;
         false -> case al_null(al_cdr(Runs)) of
             true -> al_car(Runs);
-            false -> msort_mv_all(msort_mv_pass(Runs, nil))
+            false -> msort_prep_all(msort_prep_pass(Runs, nil))
         end
     end.
 
-%% Deduplicate adjacent equal entries in a sorted MVEntry list.
+%% Deduplicate adjacent equal precomputed keys in a sorted MVPrep list.
 % local
-% -spec dedup_sorted_mv(list(mventry()), string() | nil, list(mventry())) -> list(mventry()).
-dedup_sorted_mv(Xs, PrevKey, Acc) ->
+% -spec dedup_sorted_prep(list(mvprep()), string() | nil, list(mvprep())) -> list(mvprep()).
+dedup_sorted_prep(Xs, PrevKey, Acc) ->
     case (Xs =:= nil orelse Xs =:= []) of
-        true -> rev_append_mv(Acc, nil);
+        true -> rev_append_prep(Acc, nil);
         false ->
-            E = al_car(Xs),
-            K = mventry_key(E),
+            P = al_car(Xs),
+            K = mvprep_key(P),
             case ((not (PrevKey =:= nil orelse PrevKey =:= [])) andalso (K =:= PrevKey)) of
-                true -> dedup_sorted_mv(al_cdr(Xs), PrevKey, Acc);
-                false -> dedup_sorted_mv(al_cdr(Xs), K, al_cons(E, Acc))
+                true -> dedup_sorted_prep(al_cdr(Xs), PrevKey, Acc);
+                false -> dedup_sorted_prep(al_cdr(Xs), K, al_cons(P, Acc))
             end
     end.
 
-%% Canonical MV entry set: sort, deduplicate first, then keep only undominated entries in sorted order.
+%% Canonical MV entry set: precompute keys/summaries once, sort, deduplicate, and keep maximal entries.
 % local
 % -spec mv_normalize(list(mventry())) -> list(mventry()).
 mv_normalize(Xs) ->
-    Sorted = msort_mv_all(msort_mv_init(Xs, nil)),
-    Uniq = dedup_sorted_mv(Sorted, nil, nil),
-    Maxed = filter_maximal(Uniq, Uniq, nil),
-    rev_append_mv(Maxed, nil).
+    case ((Xs =:= nil orelse Xs =:= []) orelse al_null(al_cdr(Xs))) of
+        true -> Xs;
+        false ->
+            Sorted = msort_prep_all(msort_prep_init(Xs, nil)),
+            Uniq = dedup_sorted_prep(Sorted, nil, nil),
+            Maxed = filter_maximal_prep(Uniq, Uniq, nil),
+            rev_append_mv(Maxed, nil)
+    end.
 
 %% Semilattice join of two MV-Registers: maximal undominated (vc, val) entries, sorted and deduplicated.
 % -spec mvreg_merge(mvregister(), mvregister()) -> mvregister().
@@ -1136,33 +1216,39 @@ mvreg_encode(Mv) ->
     Chunks = enc_mv_entries_loop(Xs, [enc_i64(al_len(Xs)), "MV1;"]),
     join_chunks(Chunks, "").
 
-%% Decode rem MVEntry items (each with a non-empty positive vector clock) starting at pos.
+%% Decode rem MVEntry items (each with a non-empty positive vector clock) under total vc-budget starting at pos.
 % local
-% -spec dec_mv_entries_loop(string(), integer(), integer(), list(mventry())) -> {list(mventry()), integer()} | nil.
-dec_mv_entries_loop(S, Pos, Rem, Acc) ->
+% -spec dec_mv_entries_loop(string(), integer(), integer(), integer(), list(mventry())) -> {list(mventry()), integer()} | nil.
+dec_mv_entries_loop(S, Pos, Rem, VcBudget, Acc) ->
     case (Rem =:= 0) of
         true -> al_cons(Acc, Pos);
         false ->
-            Vcr = dec_i64_map(S, Pos),
-            case ((Vcr =:= nil orelse Vcr =:= []) orelse al_null(maps:keys(al_car(Vcr)))) of
+            Cr = dec_count(S, Pos),
+            case ((Cr =:= nil orelse Cr =:= []) orelse (al_car(Cr) =< 0) orelse (al_car(Cr) > VcBudget)) of
                 true -> nil;
                 false ->
-                    Vr = dec_str(S, al_cdr(Vcr)),
-                    case (Vr =:= nil orelse Vr =:= []) of
+                    Vcr = dec_i64_map_loop(S, al_cdr(Cr), al_car(Cr), nil, #{}),
+                    case (Vcr =:= nil orelse Vcr =:= []) of
                         true -> nil;
                         false ->
-                            dec_mv_entries_loop(
-                                S,
-                                al_cdr(Vr),
-                                al_wrap((Rem - 1)),
-                                al_cons(make_mventry(al_car(Vcr), al_car(Vr)), Acc)
-                            )
+                            Vr = dec_str(S, al_cdr(Vcr)),
+                            case (Vr =:= nil orelse Vr =:= []) of
+                                true -> nil;
+                                false ->
+                                    dec_mv_entries_loop(
+                                        S,
+                                        al_cdr(Vr),
+                                        al_wrap((Rem - 1)),
+                                        al_wrap((VcBudget - al_car(Cr))),
+                                        al_cons(make_mventry(al_car(Vcr), al_car(Vr)), Acc)
+                                    )
+                            end
                     end
             end
     end.
 
-%% Decode an MVRegister (at most crdt-mv-max-entries entries), normalizing to the canonical maximal
-%% antichain so decoded states merge associatively and idempotently; nil on malformed input.
+%% Decode an MVRegister (at most crdt-mv-max-entries entries and crdt-mv-max-vc-entries total VC components),
+%% normalizing to the canonical maximal antichain so decoded states merge associatively and idempotently.
 % -spec mvreg_decode(string()) -> mvregister() | nil.
 mvreg_decode(S) ->
     case (not al_truthy(has_magic(S, "MV1;"))) of
@@ -1172,7 +1258,7 @@ mvreg_decode(S) ->
             case ((Cr =:= nil orelse Cr =:= []) orelse (al_car(Cr) > crdt_mv_max_entries())) of
                 true -> nil;
                 false ->
-                    Er = dec_mv_entries_loop(S, al_cdr(Cr), al_car(Cr), nil),
+                    Er = dec_mv_entries_loop(S, al_cdr(Cr), al_car(Cr), crdt_mv_max_vc_entries(), nil),
                     case ((not (Er =:= nil orelse Er =:= [])) andalso (al_cdr(Er) =:= al_len(S))) of
                         true -> make_mvregister(mv_normalize(al_car(Er)));
                         false -> nil

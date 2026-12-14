@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 120 fns, 21 structs | 70 effectful]
+% [Alien pure view (erlang) | 121 fns, 21 structs | 70 effectful]
 % effects: spawn=4
 -module(acr_grpc_stream).
 -export([grpc_status_name_impl/1, grpc_code_impl/1, gs_decode_frame_impl/1, gs_write_loop_impl/4, tls_opts_ok_impl/3, gs_hs_ms_impl/2, grpc_msgs_bytes/2, mq_empty/0, mq_empty_p/1, mq_push_one/2, mq_push_list/2, mq_pop/1, mq_peek/1, mq_to_list/1, mq_pressure_bytes/1, mq_max_queued_msgs/0, grpc_max_conn_buf/0, grpc_in_buffered/2, grpc_buf_sub/2, grpc_input_empty/0, grpc_input_pending_p/1, grpc_feed_frames/4, grpc_h2_tls_transport/1, grpc_tls_link/1, grpc_h2_start_tls/4, grpc_h2_connect_tls/4, grpc_h2_tls_rekey/2, grpc_call_raw_impl/5, grpc_connect_impl/2, grpc_connect_tls_impl/4, grpc_call_stream_impl/6, grpc_call_impl/6, grpc_rekey_impl/2, grpc_close_impl/1, grpc_stream_connect_opts/4, grpc_stream_connect/2, grpc_stream_connect_tls_opts/6, grpc_stream_connect_tls/4, grpc_open_bidi/5, grpc_open_client_stream/5, grpc_client_send/2, grpc_client_close_send/1, grpc_client_recv_timeout/2, grpc_client_recv/1, grpc_client_cancel/1, grpc_client_finish/1, grpc_stream_rekey/2, grpc_stream_close/1, gs_tls_accept_loop/5, gs_tcp_accept_loop/2]).
@@ -1878,67 +1878,93 @@ gc_on_data(St, Frame) ->
         end
     end.
 
-%% Adjust every active stream send window by delta, reporting whether any exceeds 2^31 - 1 (RFC 9113 Section 6.9.2).
+%% Maximum send window across active (non-done) client streams (or -2^32 when none are active).
 % local
-% -spec gc_adjust_wins(#{integer() => gcstream()}, list(integer()), integer(), boolean()) -> {#{integer() => gcstream()}, boolean()}.
-gc_adjust_wins(Ss, Ks, Delta, Over) ->
+% -spec gc_max_win(#{integer() => gcstream()}, list(integer()), integer()) -> integer().
+gc_max_win(Ss, Ks, Best) ->
     case (Ks =:= nil orelse Ks =:= []) of
-        true -> al_cons(Ss, Over);
+        true -> Best;
         false ->
-            Sid = al_car(Ks),
-            S = maps:get(Sid, Ss, nil),
+            S = maps:get(al_car(Ks), Ss, nil),
             case al_truthy(gcstream_done(S)) of
-                true -> gc_adjust_wins(Ss, al_cdr(Ks), Delta, Over);
+                true -> gc_max_win(Ss, al_cdr(Ks), Best);
                 false ->
-                    Nw = al_wrap((gcstream_send_win(S) + Delta)),
-                    gc_adjust_wins(
-                        al_put(Ss, Sid, gcstream_with_send_win(S, Nw)),
+                    W = gcstream_send_win(S),
+                    gc_max_win(
+                        Ss,
                         al_cdr(Ks),
-                        Delta,
-                        case Over of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (Nw > 2147483647) end
+                        case (W > Best) of
+                            true -> W;
+                            false -> Best
+                        end
                     )
             end
     end.
 
-%% Apply and validate peer SETTINGS entries from off (RFC 9113 Section 6.5.2), returning (cons err-code st).
+%% Adjust every active stream send window by delta in one linear pass (overflow already checked against peak).
+% local
+% -spec gc_adjust_wins(#{integer() => gcstream()}, list(integer()), integer()) -> #{integer() => gcstream()}.
+gc_adjust_wins(Ss, Ks, Delta) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> Ss;
+        false ->
+            Sid = al_car(Ks),
+            S = maps:get(Sid, Ss, nil),
+            case al_truthy(gcstream_done(S)) of
+                true -> gc_adjust_wins(Ss, al_cdr(Ks), Delta);
+                false ->
+                    gc_adjust_wins(
+                        al_put(Ss, Sid, gcstream_with_send_win(S, al_wrap((gcstream_send_win(S) + Delta)))),
+                        al_cdr(Ks),
+                        Delta
+                    )
+            end
+    end.
+
+%% Apply and validate peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning (cons err-code st).
 % local
 % -spec gc_settings_loop(gcconn(), string(), integer()) -> {integer(), gcconn()}.
-gc_settings_loop(St, P, Off) ->
-    case (Off >= al_len(P)) of
-        true -> al_cons(0, St);
+gc_settings_loop(St, P, _Off) ->
+    Ss = gcconn_streams(St),
+    OldIw = gcconn_peer_init_win(St),
+    Mw = case al_truthy(acr_grpc_codec:grpc_settings_has_iws_p(P, 0, al_len(P))) of
+        true -> gc_max_win(Ss, maps:keys(Ss), -4294967296);
+        false -> -4294967296
+    end,
+    Res = acr_grpc_codec:grpc_parse_settings(
+        P,
+        OldIw,
+        Mw,
+        gcconn_peer_max_frame(St),
+        gcconn_peer_max_streams(St),
+        true
+    ),
+    Err = acr_grpc_codec:grpcsettings_err(Res),
+    case (not (Err =:= 0)) of
+        true -> al_cons(Err, St);
         false ->
-            Id = acr_grpc_codec:rd_u16(P, Off),
-            V = acr_grpc_codec:rd_u32(P, al_wrap((Off + 2))),
-            Next = al_wrap((Off + 6)),
-            case (Id =:= 1) of
-                true -> gc_settings_loop(gcconn_with_enc(St, acr_h2:acr_h2_hpack_set_proto_max(gcconn_enc(St), V)), P, Next);
-                false -> case ((Id =:= 2) andalso (not (V =:= 0))) of
-                    true -> al_cons(1, St);
-                    false -> case (Id =:= 3) of
-                        true -> gc_settings_loop(gcconn_with_peer_max_streams(St, V), P, Next);
-                        false -> case (Id =:= 4) of
-                            true -> case (V > 2147483647) of
-                                true -> al_cons(3, St);
-                                false ->
-                                    Delta = al_wrap((V - gcconn_peer_init_win(St))),
-                                    Ss = gcconn_streams(St),
-                                    Adj = gc_adjust_wins(Ss, maps:keys(Ss), Delta, nil),
-                                    case al_truthy(al_cdr(Adj)) of
-                                        true -> al_cons(3, St);
-                                        false -> gc_settings_loop(gcconn_with_peer_init_win(gcconn_with_streams(St, al_car(Adj)), V), P, Next)
-                                    end
-                            end;
-                            false -> case (Id =:= 5) of
-                                true -> case ((V < 16384) orelse (V > 16777215)) of
-                                    true -> al_cons(1, St);
-                                    false -> gc_settings_loop(gcconn_with_peer_max_frame(St, V), P, Next)
-                                end;
-                                false -> gc_settings_loop(St, P, Next)
-                            end
-                        end
-                    end
-                end
-            end
+            Enc0 = gcconn_enc(St),
+            Enc1 = case al_truthy(acr_grpc_codec:grpcsettings_has_ht(Res)) of
+                true ->
+                    acr_h2:acr_h2_hpack_set_proto_max(
+                        acr_h2:acr_h2_hpack_set_proto_max(Enc0, acr_grpc_codec:grpcsettings_min_ht(Res)),
+                        acr_grpc_codec:grpcsettings_ht(Res)
+                    );
+                false -> Enc0
+            end,
+            Iw = acr_grpc_codec:grpcsettings_iw(Res),
+            Delta = al_wrap((Iw - OldIw)),
+            Ss1 = case (Delta =:= 0) of
+                true -> Ss;
+                false -> gc_adjust_wins(Ss, maps:keys(Ss), Delta)
+            end,
+            al_cons(0, gcconn_with_peer_max_streams(
+    gcconn_with_peer_max_frame(
+        gcconn_with_peer_init_win(gcconn_with_streams(gcconn_with_enc(St, Enc1), Ss1), Iw),
+        acr_grpc_codec:grpcsettings_mf(Res)
+    ),
+    acr_grpc_codec:grpcsettings_ms(Res)
+))
     end.
 
 %% Handle WINDOW_UPDATE enforcing RFC 9113 Section 6.9.1 zero-increment and 2^31 - 1 overflow rules.

@@ -7322,37 +7322,7 @@ def xa_air_rt_w1s_gc_arena_routines_b_part_17():
             [sym("i64")],
             [sym("attrs"), sym("noguard")],
             [sym("if"), [sym(">"), [sym("call"), "rt_w1s_max_heap_cap"], 0], [sym("ret"), 0]],
-            [
-                sym("let*"),
-                [
-                    [sym("rl"), sym("ptr"), [sym("alloca"), 16]],
-                    [
-                        sym("as_inf"),
-                        sym("i64"),
-                        [
-                            sym("if"),
-                            [sym("=="), [sym("sys"), sym("prlimit64"), 0, 9, 0, [sym("ptr->i64"), sym("rl")]], 0],
-                            [sym("if"), [sym("=="), [sym("load"), sym("i64"), sym("rl"), 0], -1], 1, 0],
-                            0
-                        ]
-                    ],
-                    [
-                        sym("da_inf"),
-                        sym("i64"),
-                        [
-                            sym("if"),
-                            [
-                                sym("and"),
-                                [sym("!="), sym("as_inf"), 0],
-                                [sym("=="), [sym("sys"), sym("prlimit64"), 0, 2, 0, [sym("ptr->i64"), sym("rl")]], 0]
-                            ],
-                            [sym("if"), [sym("=="), [sym("load"), sym("i64"), sym("rl"), 0], -1], 1, 0],
-                            0
-                        ]
-                    ]
-                ],
-                [sym("if"), [sym("=="), sym("da_inf"), 0], [sym("ret"), 0]]
-            ],
+            [sym("if"), [sym("=="), [sym("call"), "rt_w1s_rlim_ge2", -1], 0], [sym("ret"), 0]],
             [
                 sym("let"),
                 [[sym("ev"), sym("i64"), [sym("call"), "rt_w1s_env_old_va_cap"]]],

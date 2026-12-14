@@ -1615,8 +1615,7 @@ private fun xaAirRtW2pPoolPart06(): Any? {
                             listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_opt_sbworker")), 0L),
                             0L
                         ),
-                        listOf("!=", listOf("call", "rt_w1s_rlim_inf", 9L), 0L),
-                        listOf("!=", listOf("call", "rt_w1s_rlim_inf", 2L), 0L)
+                        listOf("!=", listOf("call", "rt_w1s_rlim_ge2", -1L), 0L)
                     ),
                     listOf("ret", "wsz", 16418L)
                 ),

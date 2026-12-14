@@ -7487,37 +7487,7 @@ function xaAirRtW1sGcArenaRoutinesBPart17() {
       [sym("i64")],
       [sym("attrs"), sym("noguard")],
       [sym("if"), [sym(">"), [sym("call"), "rt_w1s_max_heap_cap"], 0n], [sym("ret"), 0n]],
-      [
-        sym("let*"),
-        [
-          [sym("rl"), sym("ptr"), [sym("alloca"), 16n]],
-          [
-            sym("as_inf"),
-            sym("i64"),
-            [
-              sym("if"),
-              [sym("=="), [sym("sys"), sym("prlimit64"), 0n, 9n, 0n, [sym("ptr->i64"), sym("rl")]], 0n],
-              [sym("if"), [sym("=="), [sym("load"), sym("i64"), sym("rl"), 0n], -1n], 1n, 0n],
-              0n
-            ]
-          ],
-          [
-            sym("da_inf"),
-            sym("i64"),
-            [
-              sym("if"),
-              [
-                sym("and"),
-                [sym("!="), sym("as_inf"), 0n],
-                [sym("=="), [sym("sys"), sym("prlimit64"), 0n, 2n, 0n, [sym("ptr->i64"), sym("rl")]], 0n]
-              ],
-              [sym("if"), [sym("=="), [sym("load"), sym("i64"), sym("rl"), 0n], -1n], 1n, 0n],
-              0n
-            ]
-          ]
-        ],
-        [sym("if"), [sym("=="), sym("da_inf"), 0n], [sym("ret"), 0n]]
-      ],
+      [sym("if"), [sym("=="), [sym("call"), "rt_w1s_rlim_ge2", -1n], 0n], [sym("ret"), 0n]],
       [
         sym("let"),
         [[sym("ev"), sym("i64"), [sym("call"), "rt_w1s_env_old_va_cap"]]],

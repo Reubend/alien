@@ -766,6 +766,29 @@ xa_air_rt_w1s_gc_arena_routines_part_02() ->
         ],
         [
             routine,
+            "rt_w1s_rlim_ge2",
+            [[need, i64]],
+            '->',
+            [i64],
+            [attrs, noguard],
+            [
+                'let',
+                [[rl, ptr, [alloca, 16]], [res, i64, 9]],
+                [
+                    while,
+                    ['!=', res, 0],
+                    [
+                        'if',
+                        ['or', ['!=', [sys, prlimit64, 0, res, 0, ['ptr->i64', rl]], 0], ['u<', [load, i64, rl, 0], need]],
+                        [ret, 0]
+                    ],
+                    ['set!', res, ['if', ['==', res, 9], 2, 0]]
+                ],
+                [ret, 1]
+            ]
+        ],
+        [
+            routine,
             "rt_w1s_thp_hint",
             [[base, i64], [sz, i64], [skip, i64]],
             '->',
@@ -826,35 +849,11 @@ xa_air_rt_w1s_gc_arena_routines_part_02() ->
                     ['==', [load, i64, ['i64->ptr', ['sym-addr', "rt_opt_sbworker"]], 0], 0]
                 ],
                 [
-                    'let*',
-                    [
-                        [rsz, i64, [shl, sz, 2]],
-                        [need, i64, [shl, rsz, 4]],
-                        [rl, ptr, [alloca, 16]],
-                        [
-                            as_ok,
-                            i64,
-                            [
-                                'if',
-                                ['==', [sys, prlimit64, 0, 9, 0, ['ptr->i64', rl]], 0],
-                                ['if', ['u>=', [load, i64, rl, 0], need], 1, 0],
-                                0
-                            ]
-                        ],
-                        [
-                            da_ok,
-                            i64,
-                            [
-                                'if',
-                                ['and', ['!=', as_ok, 0], ['==', [sys, prlimit64, 0, 2, 0, ['ptr->i64', rl]], 0]],
-                                ['if', ['u>=', [load, i64, rl, 0], need], 1, 0],
-                                0
-                            ]
-                        ]
-                    ],
+                    'let',
+                    [[rsz, i64, [shl, sz, 2]]],
                     [
                         'if',
-                        ['!=', da_ok, 0],
+                        ['!=', [call, "rt_w1s_rlim_ge2", [shl, rsz, 4]], 0],
                         [
                             'let',
                             [[m, i64, [sys, mmap, 0, rsz, 3, 16418, -1, 0]]],
@@ -997,26 +996,33 @@ xa_air_rt_w1s_gc_arena_routines_part_03() ->
         ],
         [
             routine,
+            "rt_w1s_clamp_cap",
+            [[sz, i64]],
+            '->',
+            [i64],
+            [attrs, noguard],
+            [
+                'let',
+                [[mcap, i64, [call, "rt_w1s_max_heap_cap"]]],
+                [ret, ['if', ['and', ['>', mcap, 0], ['u<', mcap, sz]], mcap, sz]]
+            ]
+        ],
+        [
+            routine,
             "rt_w1s_nursery_soft_end",
             [[ns, i64], [ne, i64]],
             '->',
             [i64],
             [attrs, noguard],
+            ['if', ['==', ['tc-load', sandbox], 2], [ret, ne]],
             [
                 'let*',
                 [
-                    [mcap, i64, [call, "rt_w1s_max_heap_cap"]],
                     [rb, i64, ['load-acq', i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_base"]], 0]],
-                    [nsz, i64, ['tc-load', 'nursery-size']],
-                    [eff, i64, ['if', ['and', ['>', mcap, 0], ['u<', mcap, nsz]], mcap, nsz]]
+                    [cur, i64, ['-', ne, ns]],
+                    [lim, i64, ['if', ['and', ['!=', rb, 0], ['==', ns, rb]], ['tc-load', 'nursery-size'], cur]]
                 ],
-                ['if', ['==', ['tc-load', sandbox], 2], [ret, ne]],
-                [
-                    'if',
-                    ['or', ['==', rb, 0], ['!=', ns, rb]],
-                    [ret, ['if', ['and', ['>', mcap, 0], ['u>', ['-', ne, ns], mcap]], ['+', ns, mcap], ne]]
-                ],
-                ['let', [[se, i64, ['+', ns, eff]]], [ret, ['if', ['u<', se, ne], se, ne]]]
+                [ret, ['+', ns, [call, "rt_w1s_clamp_cap", ['if', ['u<', lim, cur], lim, cur]]]]
             ]
         ],
         [
@@ -3871,10 +3877,13 @@ xa_air_rt_w1s_nursery_routines() ->
             [attrs, noguard],
             [
                 'let',
-                [[mcap, i64, [call, "rt_w1s_max_heap_cap"]]],
-                ['if', ['and', ['>', mcap, 0], ['u<', mcap, nsz]], [ret, mcap]]
+                [[eff, i64, [call, "rt_w1s_clamp_cap", nsz]]],
+                [
+                    'if',
+                    ['or', ['u<', eff, nsz], ['u<', nsz, 1048576], ['!=', [call, "rt_w1s_compile_run_p"], 0]],
+                    [ret, eff]
+                ]
             ],
-            ['if', ['or', ['u<', nsz, 1048576], ['!=', [call, "rt_w1s_compile_run_p"], 0]], [ret, nsz]],
             [ret, 1048576]
         ],
         [
@@ -3888,9 +3897,7 @@ xa_air_rt_w1s_nursery_routines() ->
                 'let*',
                 [
                     [rb, i64, ['load-acq', i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_base"]], 0]],
-                    [mcap, i64, [call, "rt_w1s_max_heap_cap"]],
-                    [nsz0, i64, ['tc-load', 'nursery-size']],
-                    [nsz, i64, ['if', ['and', ['>', mcap, 0], ['u<', mcap, nsz0]], mcap, nsz0]],
+                    [nsz, i64, [call, "rt_w1s_clamp_cap", ['tc-load', 'nursery-size']]],
                     [cur, i64, ['-', ne, ns]]
                 ],
                 [
@@ -3911,7 +3918,7 @@ xa_air_rt_w1s_nursery_routines() ->
                             [
                                 'if',
                                 ['u>=', ['*', work, 6], cur],
-                                ['if', ['u>=', ['tc-load', 'gc-bytes-live'], cur], nsz, [shl, cur, 1]],
+                                ['if', ['u>=', surv, [shr, s0, 1]], nsz, [shl, cur, 1]],
                                 [
                                     'if',
                                     ['and', ['u>=', [shl, work, 4], cur], ['u>=', ['tc-load', 'gc-bytes-live'], cur]],
@@ -3954,9 +3961,7 @@ xa_air_rt_w1s_nursery_routines() ->
                 [
                     [ns, i64, ['tc-load', 'nursery-start']],
                     [ne, i64, ['tc-load', 'nursery-end']],
-                    [mcap, i64, [call, "rt_w1s_max_heap_cap"]],
-                    [nsz0, i64, ['tc-load', 'nursery-size']],
-                    [nsz, i64, ['if', ['and', ['>', mcap, 0], ['u<', mcap, nsz0]], mcap, nsz0]],
+                    [nsz, i64, [call, "rt_w1s_clamp_cap", ['tc-load', 'nursery-size']]],
                     [full, i64, ['+', ns, nsz]],
                     [rb, i64, ['load-acq', i64, ['i64->ptr', ['sym-addr', "rt_nur_rsv_base"]], 0]],
                     [tgt, i64, ['-', ne, ns]]

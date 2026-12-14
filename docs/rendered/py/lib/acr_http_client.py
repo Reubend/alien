@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 35 fns, 2 structs | 20 effectful]
+# [Alien pure view (python) | 36 fns, 2 structs | 20 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -119,6 +119,21 @@ def acr_http_client__format_http_request_wire[K, U](host: str, port: int, method
     parts = (cons(req_body, cons("\r\n", h4)) if (al_len(req_body) > 0) else cons("\r\n", h4))
     return bytes_concat(reverse(parts))
 
+# Validates response Transfer-Encoding and Content-Length framing headers per RFC 9110 Section 8.6
+# and RFC 9112 Sections 6.1/6.3, including for bodyless responses (101, 204, 304, HEAD, CONNECT 2xx).
+# local
+def acr_http_client__resp_framing_ok_p(status: int, upgrade: bool, has_te: bool, te: str, has_cl: bool, cl: int) -> bool:
+    if ((al_truthy(upgrade) or al_num_eq(status, 204)) and (al_truthy(has_te) or al_truthy(has_cl))):
+        return None
+    elif (al_truthy(has_te) and al_truthy(has_cl)):
+        return None
+    elif (al_truthy(has_te) and (not al_equal(http_ascii_lower(http_trim_ows(te)), "chunked"))):
+        return None
+    elif (al_truthy(has_cl) and (cl < 0)):
+        return None
+    else:
+        return True
+
 # read-http-response-cap with the default 16 MiB response body bound.
 # !caps: !io
 def acr_http_client__read_http_response_loop(fd: int, buf: str, method: str, timeout_ms: int, rem_1xx: int) -> tuple[AcrHttpClient__HttpClientResp | None, bool]:
@@ -156,6 +171,8 @@ def acr_http_client__read_http_response_cap(fd: int, buf: str, method: str, time
             te0 = (headers.get("transfer-encoding") if al_truthy(has_te) else "")
             te = (te0 if stringp(te0) else "")
             has_cl = al_bool(("content-length" in headers))
+            cl0 = (headers.get("content-length") if al_truthy(has_cl) else "")
+            cl = (http_parse_nonneg_int(cl0) if (al_truthy(has_cl) and stringp(cl0)) else -1)
             is_interim = (
                 al_bool((status >= 100)) and
                 (al_bool((status < 200)) and al_bool((not al_num_eq(status, 101))))
@@ -179,8 +196,7 @@ def acr_http_client__read_http_response_cap(fd: int, buf: str, method: str, time
                     return cons(None, None)
                 else:
                     return acr_http_client__read_http_response_cap(fd, rest0, method, timeout_ms, al_wrap((rem_1xx - 1)), max_body)
-            elif ((al_num_eq(status, 101) or al_num_eq(status, 204)) and
-                (al_truthy(has_te) or al_truthy(has_cl))):
+            elif (not al_truthy(acr_http_client__resp_framing_ok_p(status, upgrade, has_te, te, has_cl, cl))):
                 return cons(None, None)
             elif al_truthy(no_body):
                 return cons(
@@ -193,18 +209,10 @@ def acr_http_client__read_http_response_cap(fd: int, buf: str, method: str, time
                     },
                     None
                 )
-            elif (al_truthy(has_te) and al_truthy(has_cl)):
-                return cons(None, None)
             else:
-                cl0 = (headers.get("content-length") if al_truthy(has_cl) else "")
-                cl = (http_parse_nonneg_int(cl0) if (al_truthy(has_cl) and stringp(cl0)) else -1)
-                br = ((
-                    http_read_chunked(fd, rest0, max_body, timeout_ms)
-                    if al_equal(http_ascii_lower(http_trim_ows(te)), "chunked")
-                    else [sym("err"), "unsupported transfer encoding", ""]
-                ) if al_truthy(has_te) else ((
+                br = (http_read_chunked(fd, rest0, max_body, timeout_ms) if al_truthy(has_te) else ((
                     http_read_exact_body(fd, rest0, cl, timeout_ms)
-                    if ((cl >= 0) and (cl <= max_body))
+                    if (cl <= max_body)
                     else [sym("err"), "invalid content length", ""]
                 ) if al_truthy(has_cl) else (read_until_eof_loop(fd, max_body, timeout_ms, al_len(rest0), [rest0]) if (al_len(rest0) > 0) else read_until_eof_loop(fd, max_body, timeout_ms, 0, None))))
                 if (not al_eq(al_at(br, 0), sym("ok"))):
@@ -304,6 +312,8 @@ def acr_http_client__tls_read_http_response_cap(conn: tls.Tlsconnection, buf: st
             te0 = (headers.get("transfer-encoding") if al_truthy(has_te) else "")
             te = (te0 if stringp(te0) else "")
             has_cl = al_bool(("content-length" in headers))
+            cl0 = (headers.get("content-length") if al_truthy(has_cl) else "")
+            cl = (http_parse_nonneg_int(cl0) if (al_truthy(has_cl) and stringp(cl0)) else -1)
             is_interim = (
                 al_bool((status >= 100)) and
                 (al_bool((status < 200)) and al_bool((not al_num_eq(status, 101))))
@@ -327,8 +337,7 @@ def acr_http_client__tls_read_http_response_cap(conn: tls.Tlsconnection, buf: st
                     return [sym("err"), None, "", c1]
                 else:
                     return acr_http_client__tls_read_http_response_cap(c1, rest0, method, timeout_ms, al_wrap((rem_1xx - 1)), max_body)
-            elif ((al_num_eq(status, 101) or al_num_eq(status, 204)) and
-                (al_truthy(has_te) or al_truthy(has_cl))):
+            elif (not al_truthy(acr_http_client__resp_framing_ok_p(status, upgrade, has_te, te, has_cl, cl))):
                 return [sym("err"), None, "", c1]
             elif al_truthy(no_body):
                 return [
@@ -343,36 +352,29 @@ def acr_http_client__tls_read_http_response_cap(conn: tls.Tlsconnection, buf: st
                     rest0,
                     c1
                 ]
-            elif (al_truthy(has_te) and al_truthy(has_cl)):
-                return [sym("err"), None, "", c1]
             elif al_truthy(has_te):
-                if (not al_equal(http_ascii_lower(http_trim_ows(te)), "chunked")):
-                    return [sym("err"), None, "", c1]
+                __xar_m_2 = tls_read_chunked_loop(c1, rest0, max_body, timeout_ms, 0, None)
+                if False:
+                    return [sym("err"), None, "", c2]
+                elif False:
+                    return [sym("err"), None, "", c2]
+                elif False:
+                    return [
+                        sym("ok"),
+                        {
+                            sym(":status"): status,
+                            sym(":reason"): reason,
+                            sym(":version"): version,
+                            sym(":headers"): headers,
+                            sym(":body"): body
+                        },
+                        rest1,
+                        c2
+                    ]
                 else:
-                    __xar_m_2 = tls_read_chunked_loop(c1, rest0, max_body, timeout_ms, 0, None)
-                    if False:
-                        return [sym("err"), None, "", c2]
-                    elif False:
-                        return [sym("err"), None, "", c2]
-                    elif False:
-                        return [
-                            sym("ok"),
-                            {
-                                sym(":status"): status,
-                                sym(":reason"): reason,
-                                sym(":version"): version,
-                                sym(":headers"): headers,
-                                sym(":body"): body
-                            },
-                            rest1,
-                            c2
-                        ]
-                    else:
-                        return None
+                    return None
             elif al_truthy(has_cl):
-                cl0 = headers.get("content-length")
-                cl = (http_parse_nonneg_int(cl0) if stringp(cl0) else -1)
-                if ((cl < 0) or (cl > max_body)):
+                if (cl > max_body):
                     return [sym("err"), None, "", c1]
                 else:
                     __xar_m_2 = tls_read_exact_body(c1, rest0, cl, timeout_ms)
@@ -475,48 +477,36 @@ def acr_http_client__ipv4_octets_p(ip: str, i: int, n: int, parts: int) -> bool:
 def acr_http_client__http_ipv4_literal_p(ip: str) -> bool:
     return (acr_http_client__ipv4_octets_p(ip, 0, al_len(ip), 0) if (al_len(ip) <= 15) else None)
 
-# True when every byte of s[i, hi) is an ASCII letter, digit or '.', plus '-'/'_' (reg-name) or ':' (v6).
+# True when every byte of s[i, hi) is an ASCII letter, digit, '.', '-', or '_' (reg-name host byte).
 # local
-def acr_http_client__host_chars_p(s: str, i: int, hi: int, v6: bool) -> bool:
+def acr_http_client__host_chars_p(s: str, i: int, hi: int) -> bool:
     if (i >= hi):
         return True
     else:
         c = al_at(s, i)
         return (
-            acr_http_client__host_chars_p(s, al_wrap((i + 1)), hi, v6)
-            if al_truthy((
-                True
-                if ((c >= 48) and (c <= 57))
-                else (
-                    True
-                    if ((c >= 97) and (c <= 122))
-                    else (
-                        True
-                        if ((c >= 65) and (c <= 90))
-                        else (
-                            True
-                            if al_num_eq(c, 46)
-                            else (
-                                al_bool(al_num_eq(c, 58))
-                                if al_truthy(v6)
-                                else (al_bool(al_num_eq(c, 45)) or al_bool(al_num_eq(c, 95)))
-                            )
-                        )
-                    )
-                )
-            ))
+            acr_http_client__host_chars_p(s, al_wrap((i + 1)), hi)
+            if (((c >= 48) and (c <= 57)) or
+                ((c >= 97) and (c <= 122)) or
+                ((c >= 65) and (c <= 90)) or
+                al_num_eq(c, 46) or
+                al_num_eq(c, 45) or
+                al_num_eq(c, 95))
             else None
         )
 
 # Split a "host[:port]" or "[v6][:port]" authority into (host . port) with brackets stripped and port 0 when
-# absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad port, or over 262 bytes).
+# absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad IPv6/port, or over 262 bytes).
 def acr_http_client__http_authority_split(a: str) -> tuple[str, int]:
     n = al_len(a)
     if (al_num_eq(n, 0) or (n > 262)):
         return cons("", 0)
     elif al_num_eq(al_at(a, 0), 91):
         rb = bytes_find_byte(a, 0, 93)
-        if (not ((rb > 1) and al_truthy(acr_http_client__host_chars_p(a, 1, rb, True)))):
+        lit = (al_sub(a, 0, al_wrap((rb + 1))) if (rb > 1) else "")
+        if (not ((rb > 1) and
+            (bytes_find_byte(lit, 1, 58) >= 0) and
+            al_truthy(tls.acr_tls_hostname_match(lit, [lit], "", True)))):
             return cons("", 0)
         elif al_num_eq(al_wrap((rb + 1)), n):
             return cons(al_sub(a, 1, rb), 0)
@@ -528,9 +518,9 @@ def acr_http_client__http_authority_split(a: str) -> tuple[str, int]:
     else:
         c = bytes_find_byte(a, 0, 58)
         if (c < 0):
-            return cons((a if al_truthy(acr_http_client__host_chars_p(a, 0, n, None)) else ""), 0)
+            return cons((a if al_truthy(acr_http_client__host_chars_p(a, 0, n)) else ""), 0)
         elif ((c > 0) and
-            al_truthy(acr_http_client__host_chars_p(a, 0, c, None)) and
+            al_truthy(acr_http_client__host_chars_p(a, 0, c)) and
             al_truthy(acr_http_client__dec_ok_p(a, al_wrap((c + 1)), n, 1, 65535))):
             return cons(al_sub(a, 0, c), acr_http_client__dec_val(a, al_wrap((c + 1)), n, 0))
         else:
@@ -730,21 +720,14 @@ def acr_http_client__resp_ex_body(s: Dlsrc, rest: str, method: str, dl: int, max
     te = (te0 if stringp(te0) else "")
     cl0 = (hm.get("content-length") if al_truthy(has_cl) else "")
     cl = (http_parse_nonneg_int(cl0) if stringp(cl0) else -1)
+    connect_2xx = (al_equal(method, "CONNECT") and (al_bool((status >= 200)) and al_bool((status < 300))))
     no_body = (
-        al_equal(method, "HEAD") or
-        (
-            al_bool(al_num_eq(status, 204)) or
-            (
-                al_bool(al_num_eq(status, 304)) or
-                (al_equal(method, "CONNECT") and (al_bool((status >= 200)) and al_bool((status < 300))))
-            )
-        )
+        True
+        if al_equal(method, "HEAD")
+        else (True if al_num_eq(status, 204) else (True if al_num_eq(status, 304) else connect_2xx))
     )
-    br = (make_dlres(sym("bad"), "framing header in 204 response", "", s) if (al_num_eq(status, 204) and (al_truthy(has_te) or al_truthy(has_cl))) else (make_dlres(sym("ok"), "", rest, s) if al_truthy(no_body) else (make_dlres(sym("bad"), "transfer-encoding with content-length", "", s) if (al_truthy(has_te) and al_truthy(has_cl)) else ((
-        read_chunked_loop_dl(s, rest, max_body, dl, 0, None)
-        if al_equal(http_ascii_lower(http_trim_ows(te)), "chunked")
-        else make_dlres(sym("bad"), "unsupported transfer encoding", "", s)
-    ) if al_truthy(has_te) else (make_dlres(sym("bad"), "invalid content length", "", s) if (al_truthy(has_cl) and (cl < 0)) else (make_dlres(sym("too-large"), "body too large", "", s) if (al_truthy(has_cl) and (cl > max_body)) else (read_exact_loop_dl(s, rest, cl, dl) if al_truthy(has_cl) else read_until_eof_dl(s, (None if al_equal(rest, "") else [rest]), al_len(rest), max_body, dl))))))))
+    br = (make_dlres(sym("bad"), "framing header in bodyless response", "", s) if ((al_num_eq(status, 204) or al_truthy(connect_2xx)) and
+        (al_truthy(has_te) or al_truthy(has_cl))) else (make_dlres(sym("bad"), "transfer-encoding with content-length", "", s) if (al_truthy(has_te) and al_truthy(has_cl)) else (make_dlres(sym("bad"), "unsupported transfer encoding", "", s) if (al_truthy(has_te) and (not al_equal(http_ascii_lower(http_trim_ows(te)), "chunked"))) else (make_dlres(sym("bad"), "invalid content length", "", s) if (al_truthy(has_cl) and (cl < 0)) else (make_dlres(sym("ok"), "", rest, s) if al_truthy(no_body) else (read_chunked_loop_dl(s, rest, max_body, dl, 0, None) if al_truthy(has_te) else (make_dlres(sym("too-large"), "body too large", "", s) if (al_truthy(has_cl) and (cl > max_body)) else (read_exact_loop_dl(s, rest, cl, dl) if al_truthy(has_cl) else read_until_eof_dl(s, (None if al_equal(rest, "") else [rest]), al_len(rest), max_body, dl)))))))))
     if (not al_eq(dlres_tag(br), sym("ok"))):
         return acr_http_client__ex_fail(br, None, sym("body-too-large"))
     else:
@@ -832,11 +815,11 @@ def acr_http_client__pool_expire_idle(idle: AcrHttpClient__HttpPoolIdle, keys: l
 # Reports write completion separately so stale-cache failures are not counted as hits.
 # !caps: !io
 def acr_http_client__pool_exchange(fd: int, wire: str, method: str, timeout_ms: int) -> tuple[AcrHttpClient__HttpClientResp | None, bool, bool]:
-    __xar_t18_tmp317 = net.acr_tcp_write_opt(fd, wire, timeout_ms)
-    if (__xar_t18_tmp317 is None):
+    __xar_t18_tmp320 = net.acr_tcp_write_opt(fd, wire, timeout_ms)
+    if (__xar_t18_tmp320 is None):
         return [None, None, None]
     else:
-        nw = __xar_t18_tmp317
+        nw = __xar_t18_tmp320
         if al_num_eq(nw, al_len(wire)):
             result = acr_http_client__read_http_response_loop(fd, "", method, timeout_ms, 16)
             return [head(result), tail(result), True]

@@ -2679,6 +2679,10 @@ al_str(X) when is_atom(X) -> atom_to_list(X);
 al_str(X) when is_list(X) -> X;
 al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
 
+al_f64_trunc(X) when X == 0.0 -> X;
+al_f64_trunc(X) when X < 0.0 -> math:ceil(X);
+al_f64_trunc(X) -> math:floor(X).
+
 al_pairp([_ | _]) -> true;
 al_pairp(_) -> false.
 

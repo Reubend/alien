@@ -308,13 +308,13 @@ fun xaireCallRt(rname: String, vals: XaaeAnyList, st: XaaeState): Any? {
                                             f64sqrt(fa)
                                         }
                                         "rt_b_f64_floor" -> {
-                                            f64Floor(fa)
+                                            kotlin.math.floor(fa)
                                         }
                                         "rt_b_f64_ceil" -> {
-                                            f64Ceil(fa)
+                                            kotlin.math.ceil(fa)
                                         }
                                         else -> {
-                                            f64Trunc(fa)
+                                            kotlin.math.truncate(fa)
                                         }
                                     }
                                 }
@@ -1816,13 +1816,13 @@ fun xaireEvalLFloat(op: String, args: XaaeAnyList, d0ty: Any?): Any? {
                         val r = run {
                             when (op) {
                                 "l.ffloor" -> {
-                                    f64Floor(a)
+                                    kotlin.math.floor(a)
                                 }
                                 "l.fceil" -> {
-                                    f64Ceil(a)
+                                    kotlin.math.ceil(a)
                                 }
                                 else -> {
-                                    f64Trunc(a)
+                                    kotlin.math.truncate(a)
                                 }
                             }
                         }

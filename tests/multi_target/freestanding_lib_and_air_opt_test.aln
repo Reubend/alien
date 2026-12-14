@@ -3417,6 +3417,114 @@
                              " ulp1=" (at ulp1 1) " ulp7=" (at ulp7 1) " uas1=" (at uas1 1)
                              " urf5=" (at urf5 1) " ujn2=" (at ujn2 1) " uhbm6=" (at uhbm6 1) " uhbm7=" (at uhbm7 1))) 1))))
 
+;; Parse non-negative decimal integer after `key` in `text`, or -1 if absent.
+(def- parse-gc-stat ((text str) (key str)) -> i64
+  (let ((p (string-find text key 0)))
+    (if (fx< p 0) -1 (parse-gc-stat-dig text (fx+ p (len key)) (len text) 0 nil))))
+
+;; Accumulate decimal digits starting at `i` in `text`.
+(def- parse-gc-stat-dig ((text str) (i i64) (n i64) (acc i64) (seen bool)) -> i64
+  (if (or (fx>= i n) (fx< (byte text i) 48) (fx> (byte text i) 57))
+    (if seen acc -1)
+    (parse-gc-stat-dig text (fx+ i 1) n (fx+ (fx* acc 10) (fx- (byte text i) 48)) t)))
+
+;; Regression test for soft-nursery growth (rt_w1s_nursery_next_end) and RLIMIT_AS reservation headroom:
+;; (1) sustained ~34% survival (61 MiB alloc / 21 MiB live) jumps to full 32 MiB nursery (MINOR <= 4, MAJOR == 0)
+;;     both unconstrained and under 8 GiB RLIMIT_AS, plus -O1 == -O2 --verify-ir == GC64K == AArch64 parity;
+;; (2) a top-level 1.5 MiB nursery lift followed by sustained promotion still jumps to 32 MiB (MINOR <= 4);
+;; (3) a one-off 200 KiB live input + 6x 8 MiB transient frames stays compact (MINOR >= 5, PEAK_LIVE < 2 MiB);
+;; (4) the same frames after reading a 600 KiB input file (pretenured into the old gen) stay compact too (MINOR >= 5).
+(def- run-soft-nursery-growth-regress-tests ((work string)) -> i64 (!io !fs !exec)
+  (let* ((f-sust (cat work "/nursery_sust.aln"))
+         (f-cut (cat work "/nursery_cut.aln"))
+         (f-med (cat work "/nursery_med.aln"))
+         (f-mi (cat work "/nursery_medin.aln")) (f-in (cat work "/nursery_in600k.bin")) (b-mi2 (cat work "/nursery_medin_o2"))
+         (b-s1 (cat work "/nursery_sust_o1")) (b-s2 (cat work "/nursery_sust_o2")) (b-sa (cat work "/nursery_sust_a64"))
+         (b-c2 (cat work "/nursery_cut_o2")) (b-m2 (cat work "/nursery_med_o2"))
+         (sust-body (cat
+                      "(def- mk-sust ((i i64) (n i64) (acc list)) -> list\n"
+                      "  (if (fx>= i n) acc\n"
+                      "    (let ((tmp (u8-vec-make 512 (fxand i 255)))\n"
+                      "          (keep (u8-vec-make 240 (fxand (fx+ i 1) 255))))\n"
+                      "      (mk-sust (fx+ i 1) n (cons (if (fx>= (u8-vec-ref tmp 0) 0) keep keep) acc)))))\n"
+                      "(def- sum-sust ((xs list) (acc i64)) -> i64\n"
+                      "  (if (null xs) acc (sum-sust (cdr xs) (fx+ acc (u8-vec-ref (car xs) 0)))))\n"
+                      "(def xa-cli-main () -> i64 !io\n"
+                      "  (progn (print (str (sum-sust (mk-sust 0 80000 nil) 0))) 0))\n"))
+         (cut-src (cat "(def- mk-sust ((i i64) (n i64) (acc list)) -> list\n"
+                       "  (if (fx>= i n) acc\n"
+                       "    (let ((tmp (u8-vec-make 512 (fxand i 255)))\n"
+                       "          (keep (u8-vec-make 240 (fxand (fx+ i 1) 255))))\n"
+                       "      (mk-sust (fx+ i 1) n (cons (if (fx>= (u8-vec-ref tmp 0) 0) keep keep) acc)))))\n"
+                       "(def- sum-sust ((xs list) (acc i64)) -> i64\n"
+                       "  (if (null xs) acc (sum-sust (cdr xs) (fx+ acc (u8-vec-ref (car xs) 0)))))\n"
+                       "(u8-vec-make 1572864 7)\n"
+                       "(def xa-cli-main () -> i64 !io\n"
+                       "  (progn (print (str (sum-sust (mk-sust 0 80000 nil) 0))) 0))\n"))
+         (med-src (cat "(def- frames ((raw u8-vec) (k i64) (acc i64)) -> i64\n"
+                       "  (if (fx<= k 0) acc\n"
+                       "    (let ((f (u8-vec-make 8388608 (fxand k 255))))\n"
+                       "      (frames raw (fx- k 1) (fx+ acc (fx+ (u8-vec-ref raw 0) (u8-vec-ref f 0)))))))\n"
+                       "(def xa-cli-main () -> i64 !io\n"
+                       "  (let ((raw (u8-vec-make 204800 3)))\n"
+                       "    (progn (print (str (frames raw 6 0))) 0)))\n"))
+         (mi-src (cat "(def- frames ((raw u8-vec) (inp str) (k i64) (acc i64)) -> i64\n"
+                      "  (if (fx<= k 0) acc\n"
+                      "    (let ((f (u8-vec-make 8388608 (fxand k 255))))\n"
+                      "      (frames raw inp (fx- k 1) (fx+ acc (fx+ (fxand (byte inp 0) 0) (fx+ (u8-vec-ref raw 0) (u8-vec-ref f 0))))))))\n"
+                      "(def xa-cli-main () -> i64 (!io !fs-ro)\n"
+                      "  (let ((inp (read-file \"" f-in "\")) (raw (u8-vec-make 204800 3)))\n"
+                      "    (progn (print (str (frames raw inp 6 0))) 0)))\n"))
+         (_ (write-file f-sust sust-body)) (_ (write-file f-cut cut-src)) (_ (write-file f-med med-src))
+         (_ (write-file f-in (s/repeat "0123456789abcdef" 38400))) (_ (write-file f-mi mi-src))
+         (cs1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-sust "--out-elf" b-s1) ""))
+         (cs2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-sust "--out-elf" b-s2) ""))
+         (csa (sh/exec-cmd (list "build/alien" "-O2" "--target" "aarch64-linux" "--file" f-sust "--out-elf" b-sa) ""))
+         (cc2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-cut "--out-elf" b-c2) ""))
+         (cm2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-med "--out-elf" b-m2) ""))
+         (cmi2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-mi "--out-elf" b-mi2) ""))
+         (xs1 (if (fx= (at cs1 0) 0) (sh/exec-cmd (list "env" "ALIEN_GC_STATS=1" b-s1) "") cs1))
+         (xs2 (if (fx= (at cs2 0) 0) (sh/exec-cmd (list "env" "ALIEN_GC_STATS=1" b-s2) "") cs2))
+         (xs-as (if (fx= (at cs2 0) 0)
+                  (sh/exec-cmd (list "/bin/sh" "-c" "ulimit -v 8388608 && ALIEN_GC_STATS=1 exec \"$1\"" "_" b-s2) "")
+                  cs2))
+         (xs-64k (if (fx= (at cs2 0) 0) (sh/exec-cmd (list b-s2 "--gc-size" "65536") "") cs2))
+         (xc2 (if (fx= (at cc2 0) 0) (sh/exec-cmd (list "env" "ALIEN_GC_STATS=1" b-c2) "") cc2))
+         (xm2 (if (fx= (at cm2 0) 0) (sh/exec-cmd (list "env" "ALIEN_GC_STATS=1" b-m2) "") cm2))
+         (xmi2 (if (fx= (at cmi2 0) 0) (sh/exec-cmd (list "env" "ALIEN_GC_STATS=1" b-mi2) "") cmi2))
+         (qa64 (sh/which "qemu-aarch64")) (a64-ran (not (null qa64)))
+         (_ (if (not a64-ran) (print "[SKIP] soft-nursery growth AArch64 run: qemu-aarch64 not found") nil))
+         (xsa (if (and a64-ran (fx= (at csa 0) 0)) (sh/exec-cmd (list qa64 b-sa) "") (list 0 "" "")))
+         (m-s2 (parse-gc-stat (at xs2 2) "MINOR=")) (j-s2 (parse-gc-stat (at xs2 2) "MAJOR="))
+         (m-as (parse-gc-stat (at xs-as 2) "MINOR=")) (j-as (parse-gc-stat (at xs-as 2) "MAJOR="))
+         (m-c2 (parse-gc-stat (at xc2 2) "MINOR=")) (j-c2 (parse-gc-stat (at xc2 2) "MAJOR="))
+         (m-m2 (parse-gc-stat (at xm2 2) "MINOR=")) (p-m2 (parse-gc-stat (at xm2 2) "PEAK_LIVE="))
+         (m-mi2 (parse-gc-stat (at xmi2 2) "MINOR="))
+         (want-s (s/trim (at xs2 1)))
+         (a64-ok (if a64-ran (and (fx= (at xsa 0) 0) (equal (s/trim (at xsa 1)) want-s)) t))
+         (ok (and (fx= (at cs1 0) 0) (fx= (at cs2 0) 0) (fx= (at csa 0) 0) (fx= (at cc2 0) 0) (fx= (at cm2 0) 0)
+                  (fx= (at xs1 0) 0) (fx= (at xs2 0) 0) (fx= (at xs-as 0) 0) (fx= (at xs-64k 0) 0)
+                  (fx= (at xc2 0) 0) (fx= (at xm2 0) 0)
+                  (equal (s/trim (at xs1 1)) want-s) (equal (s/trim (at xs-as 1)) want-s)
+                  (equal (s/trim (at xs-64k 1)) want-s) (equal want-s "10191936")
+                  (equal (s/trim (at xc2 1)) "10191936") (equal (s/trim (at xm2 1)) "39") a64-ok
+                  (fx> m-s2 0) (fx<= m-s2 4) (fx= j-s2 0)
+                  (fx> m-as 0) (fx<= m-as 4) (fx= j-as 0)
+                  (fx> m-c2 0) (fx<= m-c2 4) (fx= j-c2 0)
+                  (fx>= m-m2 5) (fx> p-m2 0) (fx< p-m2 2000000)
+                  (fx= (at cmi2 0) 0) (fx= (at xmi2 0) 0) (equal (s/trim (at xmi2 1)) "39") (fx>= m-mi2 5))))
+    (if ok
+      (progn
+        (print (cat "[PASS] soft-nursery growth & RLIMIT_AS regression: sust MINOR=" (str m-s2) " 8GiB-AS MINOR="
+                    (str m-as) " cut-seg MINOR=" (str m-c2) " media-burst MINOR=" (str m-m2)
+                    " PEAK_LIVE=" (str p-m2) (if a64-ran " (+a64)" " (+a64-build-only)")))
+        0)
+      (progn
+        (print-err (cat "[FAIL] soft-nursery growth regression: s2=(" (str m-s2) "," (str j-s2) "," want-s
+                        ") as=(" (str m-as) "," (str j-as) ") cut=(" (str m-c2) "," (str j-c2) "," (s/trim (at xc2 1))
+                        ") med=(" (str m-m2) "," (str p-m2) "," (s/trim (at xm2 1)) ")"))
+        1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -3461,7 +3569,8 @@
          (raw25 (run-awfy-r17-soundness-tests work))
          (raw26 (run-awfy-r16-redteam-tests work))
          (raw27 (run-awfy-r18-soundness-tests work))
+         (rsng (run-soft-nursery-growth-regress-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 raw27))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 rsng)))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

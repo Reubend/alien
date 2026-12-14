@@ -24,9 +24,11 @@ object AcrH2Hpack {
         data class Hpackstrerr(val detail: String) : HpackStrRes
     }
 
-    // RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
+    // RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest).
     data class HpackCtx(
-        val entries: List<Pair<String, String>>,
+        val table: Map<Long, Pair<String, String>>,
+        val tail: Long,
+        val head: Long,
         val size: Long,
         val maxSize: Long,
         val protoMaxSize: Long,
@@ -989,39 +991,54 @@ object AcrH2Hpack {
         return (name.length + `val`.length) + 32L
     }
 
-    // Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
-    fun acrH2HpackNew(maxTableSize: Long): HpackCtx {
-        val msz = if (maxTableSize < 0L) 0L else maxTableSize
-        return HpackCtx(null, 0L, msz, msz, buildHuffTable(), -1L, hpackIndexNames(61L, emptyMap()))
-    }
-
-    // Drop the oldest (last) entry from a non-empty dynamic table entry list.
-    private fun dropLastEntry(xs: List<Pair<String, String>>, acc: List<Pair<String, String>>): Pair<List<Pair<String, String>>, Pair<String, String>> {
-        if (xs.second == null) {
-            return Pair(reverse(acc), xs.first)
+    // Collect dynamic table entries from seq up to head - 1 into newest-first list acc.
+    private fun hpackEntriesLoop(tbl: Map<Long, Pair<String, String>>, seq: Long, head: Long, acc: List<Pair<String, String>>): List<Pair<String, String>> {
+        if (seq >= head) {
+            return acc
         } else {
-            return dropLastEntry(xs.second, Pair(xs.first, acc))
+            return hpackEntriesLoop(tbl, seq + 1L, head, Pair(tbl[seq], acc))
         }
     }
 
-    // Evict oldest entries until dynamic table size fits within target-max.
-    private fun hpackEvict(entries: List<Pair<String, String>>, sz: Long, targetMax: Long): Pair<List<Pair<String, String>>, Long> {
-        if (sz <= targetMax || entries == null) {
-            return Pair(entries, sz)
-        } else {
-            val dropped = dropLastEntry(entries, null)
-            val rest = dropped.first
-            val lastE = dropped.second
-            val esz = hpackEntrySize(lastE.first, lastE.second)
-            return hpackEvict(rest, sz - esz, targetMax)
+    // Return dynamic table entries in newest-first RFC 7541 order.
+    fun hpackctxEntries(ctx: HpackCtx): List<Pair<String, String>> {
+        return hpackEntriesLoop(ctx.table, ctx.tail, ctx.head, null)
+    }
+
+    // Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
+    fun acrH2HpackNew(maxTableSize: Long): HpackCtx {
+        val msz = if (maxTableSize < 0L) 0L else maxTableSize
+        return HpackCtx(emptyMap(), 0L, 0L, 0L, msz, msz, buildHuffTable(), -1L, hpackIndexNames(61L, emptyMap()))
+    }
+
+    // Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+    // emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
+    private fun hpackEvict(tbl: Map<Long, Pair<String, String>>, tail: Long, head: Long, sz: Long, targetMax: Long): List<Any?> /* (Map<Long, Pair<String, String>>, Long, Long, Long) */ {
+        when {
+            (targetMax <= 0L || tail >= head) -> {
+                return listOf(emptyMap(), 0L, 0L, 0L)
+            }
+            sz <= targetMax -> {
+                return listOf(tbl, tail, head, sz)
+            }
+            else -> {
+                val old = tbl[tail]
+                val esz = hpackEntrySize(old.first, old.second)
+                val ntail = tail + 1L
+                if (ntail >= head) {
+                    return listOf(emptyMap(), 0L, 0L, 0L)
+                } else {
+                    return hpackEvict((tbl - tail), ntail, head, sz - esz, targetMax)
+                }
+            }
         }
     }
 
     // Update the HPACK context's active max dynamic table size (clamped >= 0), evicting entries as needed.
     fun acrH2HpackSetMaxSize(ctx: HpackCtx, newMax: Long): HpackCtx {
         val nm = if (newMax < 0L) 0L else newMax
-        val ev = hpackEvict(ctx.entries, ctx.size, nm)
-        return HpackCtx(ev.first, ev.second, nm, ctx.protoMaxSize, ctx.huff, ctx.pendingUpd, ctx.staticNames)
+        val (tbl, tail, head, sz) = hpackEvict(ctx.table, ctx.tail, ctx.head, ctx.size, nm)
+        return HpackCtx(tbl, tail, head, sz, nm, ctx.protoMaxSize, ctx.huff, ctx.pendingUpd, ctx.staticNames)
     }
 
     // Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
@@ -1030,41 +1047,26 @@ object AcrH2Hpack {
         val pm = if (protoMax < 0L) 0L else protoMax
         val oldMax = ctx.maxSize
         val effMax = fxMin(oldMax, pm)
-        val ev = hpackEvict(ctx.entries, ctx.size, effMax)
         val pend = if (effMax == oldMax) ctx.pendingUpd else effMax
-        return HpackCtx(ev.first, ev.second, effMax, pm, ctx.huff, pend, ctx.staticNames)
+        val (tbl, tail, head, sz) = hpackEvict(ctx.table, ctx.tail, ctx.head, ctx.size, effMax)
+        return HpackCtx(tbl, tail, head, sz, effMax, pm, ctx.huff, pend, ctx.staticNames)
     }
 
-    // Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
+    // Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1).
     private fun hpackInsert(ctx: HpackCtx, name: String, `val`: String): HpackCtx {
         val esz = hpackEntrySize(name, `val`)
         val msz = ctx.maxSize
         val pmsz = ctx.protoMaxSize
         val ht = ctx.huff
         if (esz > msz) {
-            return HpackCtx(null, 0L, msz, pmsz, ht, ctx.pendingUpd, ctx.staticNames)
+            return HpackCtx(emptyMap(), 0L, 0L, 0L, msz, pmsz, ht, ctx.pendingUpd, ctx.staticNames)
         } else {
-            val ev = hpackEvict(ctx.entries, ctx.size, msz - esz)
-            return HpackCtx(Pair(Pair(name, `val`), ev.first), ev.second + esz, msz, pmsz, ht, ctx.pendingUpd, ctx.staticNames)
+            val (tbl, tail, head, sz) = hpackEvict(ctx.table, ctx.tail, ctx.head, ctx.size, msz - esz)
+            return HpackCtx((tbl + (head to Pair(name, `val`))), tail, head + 1L, sz + esz, msz, pmsz, ht, ctx.pendingUpd, ctx.staticNames)
         }
     }
 
-    // Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range.
-    private fun listNthEntry(xs: List<Pair<String, String>>, k: Long): Pair<String, String>? {
-        when {
-            xs == null -> {
-                return null
-            }
-            k == 0L -> {
-                return xs.first
-            }
-            else -> {
-                return listNthEntry(xs.second, k - 1L)
-            }
-        }
-    }
-
-    // Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables.
+    // Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1).
     private fun hpackTableGet(ctx: HpackCtx, idx: Long): Pair<String, String>? {
         when {
             idx <= 0L -> {
@@ -1074,7 +1076,14 @@ object AcrH2Hpack {
                 return hpackStaticEntries()[idx.toInt()]
             }
             else -> {
-                return listNthEntry(ctx.entries, idx - 62L)
+                val rel = idx - 62L
+                val head = ctx.head
+                val tail = ctx.tail
+                if (rel >= (head - tail)) {
+                    return null
+                } else {
+                    return ctx.table[(head - 1L) - rel]
+                }
             }
         }
     }
@@ -1099,20 +1108,28 @@ object AcrH2Hpack {
         }
     }
 
-    // Search dynamic table entries starting at index idx for exact or name-only match.
-    private fun hpackFindDynamic(xs: List<Pair<String, String>>, name: String, `val`: String, idx: Long, nameIdx: Long): Pair<Long, Boolean> {
-        if (xs == null) {
+    // Search dynamic table entries from seq down to tail (newest first) for exact or name-only match.
+    private fun hpackFindDynamic(tbl: Map<Long, Pair<String, String>>, seq: Long, tail: Long, name: String, `val`: String, idx: Long, nameIdx: Long): Pair<Long, Boolean> {
+        if (seq < tail) {
             return Pair(nameIdx, null)
         } else {
-            val e = xs.first
+            val e = tbl[seq]
             if (e.first == name) {
                 if (e.second == `val`) {
                     return Pair(idx, true)
                 } else {
-                    return hpackFindDynamic(xs.second, name, `val`, idx + 1L, if (nameIdx == 0L) idx else nameIdx)
+                    return hpackFindDynamic(
+                        tbl,
+                        seq - 1L,
+                        tail,
+                        name,
+                        `val`,
+                        idx + 1L,
+                        if (nameIdx == 0L) idx else nameIdx
+                    )
                 }
             } else {
-                return hpackFindDynamic(xs.second, name, `val`, idx + 1L, nameIdx)
+                return hpackFindDynamic(tbl, seq - 1L, tail, name, `val`, idx + 1L, nameIdx)
             }
         }
     }
@@ -1124,7 +1141,7 @@ object AcrH2Hpack {
         if (exact > 0L) {
             return Pair(exact, true)
         } else {
-            return hpackFindDynamic(ctx.entries, name, `val`, 62L, first)
+            return hpackFindDynamic(ctx.table, ctx.head - 1L, ctx.tail, name, `val`, 62L, first)
         }
     }
 
@@ -1176,7 +1193,7 @@ object AcrH2Hpack {
         if (pend < 0L) {
             return hpackEncodeLoop(ctx, headers, useHuffman, null)
         } else {
-            val ctx1 = HpackCtx(ctx.entries, ctx.size, ctx.maxSize, ctx.protoMaxSize, ctx.huff, -1L, ctx.staticNames)
+            val ctx1 = HpackCtx(ctx.table, ctx.tail, ctx.head, ctx.size, ctx.maxSize, ctx.protoMaxSize, ctx.huff, -1L, ctx.staticNames)
             return hpackEncodeLoop(ctx1, headers, useHuffman, listOf(acrH2HpackIntEncode(pend, 32L, 5L)))
         }
     }

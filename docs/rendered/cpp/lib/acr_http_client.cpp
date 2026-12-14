@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 35 fns, 2 structs | 20 effectful]
+// [Alien pure view (cpp) | 36 fns, 2 structs | 20 effectful]
 
 #include <any>
 #include <cstddef>
@@ -638,6 +638,23 @@ template <typename K = AlVal, typename U = AlVal>
   return al_bytes_concat(al_reverse(parts));
 }
 
+/// Validates response Transfer-Encoding and Content-Length framing headers per RFC 9110 Section 8.6
+/// and RFC 9112 Sections 6.1/6.3, including for bodyless responses (101, 204, 304, HEAD, CONNECT 2xx).
+// local
+[[nodiscard]] bool resp_framing_ok_p(int64_t status, bool upgrade, bool has_te, std::string te, bool has_cl, int64_t cl) {
+  if ((upgrade || (status == int64_t{204})) && (has_te || has_cl)) {
+    return false;
+  } else if (has_te && has_cl) {
+    return false;
+  } else if (has_te && (!(al_equal(http_ascii_lower(http_trim_ows(te)), "chunked")))) {
+    return false;
+  } else if (has_cl && (cl < int64_t{0})) {
+    return false;
+  } else {
+    return true;
+  }
+}
+
 /// read-http-response-cap with the default 16 MiB response body bound.
 // effects: !io
 [[nodiscard]] std::pair<std::optional<HttpClientResp>, bool> read_http_response_loop(int64_t fd, std::string buf, std::string method, int64_t timeout_ms, int64_t rem_1xx) {
@@ -672,6 +689,8 @@ template <typename K = AlVal, typename U = AlVal>
       const auto te0 = al_if(al_truthy(has_te), [&]() { return al_get(headers, "transfer-encoding"); }, [&]() { return ""; });
       const auto te = al_if(al_is_str(te0), [&]() { return te0; }, [&]() { return ""; });
       const auto has_cl = al_has(headers, "content-length");
+      const auto cl0 = al_if(al_truthy(has_cl), [&]() { return al_get(headers, "content-length"); }, [&]() { return ""; });
+      const auto cl = al_if((al_truthy(has_cl) && al_is_str(cl0)), [&]() { return http_parse_nonneg_int(cl0); }, [&]() { return int64_t{-1}; });
       const auto is_interim = ((status >= int64_t{100}) && (status < int64_t{200}) && (!(status == int64_t{101})));
       const auto upgrade = ((status == int64_t{101}) ||
         (al_equal(method, "CONNECT") && (status >= int64_t{200}) && (status < int64_t{300})));
@@ -696,8 +715,14 @@ template <typename K = AlVal, typename U = AlVal>
             max_body
           );
         }
-      } else if (((status == int64_t{101}) || (status == int64_t{204})) &&
-        (al_truthy(has_te) || al_truthy(has_cl))) {
+      } else if (!(resp_framing_ok_p(
+        status,
+        al_truthy(upgrade),
+        al_truthy(has_te),
+        te,
+        al_truthy(has_cl),
+        cl
+      ))) {
         return std::pair<std::optional<HttpClientResp>, bool>{nullptr, nullptr};
       } else if (al_truthy(no_body)) {
         return std::pair<std::optional<HttpClientResp>, bool>{AlMap{
@@ -707,20 +732,12 @@ template <typename K = AlVal, typename U = AlVal>
           {al_sym(":headers"), headers},
           {al_sym(":body"), ""},
         }, nullptr};
-      } else if (al_truthy(has_te) && al_truthy(has_cl)) {
-        return std::pair<std::optional<HttpClientResp>, bool>{nullptr, nullptr};
       } else {
-        const auto cl0 = al_if(al_truthy(has_cl), [&]() { return al_get(headers, "content-length"); }, [&]() { return ""; });
-        const auto cl = al_if((al_truthy(has_cl) && al_is_str(cl0)), [&]() { return http_parse_nonneg_int(cl0); }, [&]() { return int64_t{-1}; });
         const auto br = [&]() -> AlVal {
           if (al_truthy(has_te)) {
-            if (al_equal(http_ascii_lower(http_trim_ows(te)), "chunked")) {
-              return http_read_chunked(fd, rest0, max_body, timeout_ms);
-            } else {
-              return std::vector<AlVal>{al_sym("err"), "unsupported transfer encoding", ""};
-            }
+            return http_read_chunked(fd, rest0, max_body, timeout_ms);
           } else if (al_truthy(has_cl)) {
-            if ((cl >= int64_t{0}) && (cl <= max_body)) {
+            if (cl <= max_body) {
               return http_read_exact_body(fd, rest0, cl, timeout_ms);
             } else {
               return std::vector<AlVal>{al_sym("err"), "invalid content length", ""};
@@ -839,6 +856,8 @@ template <typename K, typename U>
       const auto te0 = al_if(al_truthy(has_te), [&]() { return al_get(headers, "transfer-encoding"); }, [&]() { return ""; });
       const auto te = al_if(al_is_str(te0), [&]() { return te0; }, [&]() { return ""; });
       const auto has_cl = al_has(headers, "content-length");
+      const auto cl0 = al_if(al_truthy(has_cl), [&]() { return al_get(headers, "content-length"); }, [&]() { return ""; });
+      const auto cl = al_if((al_truthy(has_cl) && al_is_str(cl0)), [&]() { return http_parse_nonneg_int(cl0); }, [&]() { return int64_t{-1}; });
       const auto is_interim = ((status >= int64_t{100}) && (status < int64_t{200}) && (!(status == int64_t{101})));
       const auto upgrade = ((status == int64_t{101}) ||
         (al_equal(method, "CONNECT") && (status >= int64_t{200}) && (status < int64_t{300})));
@@ -863,8 +882,14 @@ template <typename K, typename U>
             max_body
           );
         }
-      } else if (((status == int64_t{101}) || (status == int64_t{204})) &&
-        (al_truthy(has_te) || al_truthy(has_cl))) {
+      } else if (!(resp_framing_ok_p(
+        status,
+        al_truthy(upgrade),
+        al_truthy(has_te),
+        te,
+        al_truthy(has_cl),
+        cl
+      ))) {
         return std::make_tuple(al_sym("err"), std::nullopt, "", c1);
       } else if (al_truthy(no_body)) {
         return std::make_tuple(
@@ -879,39 +904,31 @@ template <typename K, typename U>
           rest0,
           c1
         );
-      } else if (al_truthy(has_te) && al_truthy(has_cl)) {
-        return std::make_tuple(al_sym("err"), std::nullopt, "", c1);
       } else if (al_truthy(has_te)) {
-        if (!(al_equal(http_ascii_lower(http_trim_ows(te)), "chunked"))) {
-          return std::make_tuple(al_sym("err"), std::nullopt, "", c1);
-        } else {
-          (void)(tls_read_chunked_loop(c1, rest0, max_body, timeout_ms, int64_t{0}, nullptr));
-          if (false) {
-            return std::make_tuple(al_sym("err"), std::nullopt, "", c2);
-          }
-          if (false) {
-            return std::make_tuple(al_sym("err"), std::nullopt, "", c2);
-          }
-          if (false) {
-            return std::make_tuple(
-              al_sym("ok"),
-              AlMap{
-                {al_sym(":status"), status},
-                {al_sym(":reason"), reason},
-                {al_sym(":version"), version},
-                {al_sym(":headers"), headers},
-                {al_sym(":body"), body},
-              },
-              rest1,
-              c2
-            );
-          }
-          return {};
+        (void)(tls_read_chunked_loop(c1, rest0, max_body, timeout_ms, int64_t{0}, nullptr));
+        if (false) {
+          return std::make_tuple(al_sym("err"), std::nullopt, "", c2);
         }
+        if (false) {
+          return std::make_tuple(al_sym("err"), std::nullopt, "", c2);
+        }
+        if (false) {
+          return std::make_tuple(
+            al_sym("ok"),
+            AlMap{
+              {al_sym(":status"), status},
+              {al_sym(":reason"), reason},
+              {al_sym(":version"), version},
+              {al_sym(":headers"), headers},
+              {al_sym(":body"), body},
+            },
+            rest1,
+            c2
+          );
+        }
+        return {};
       } else if (al_truthy(has_cl)) {
-        const auto cl0 = al_get(headers, "content-length");
-        const auto cl = al_if(al_is_str(cl0), [&]() { return http_parse_nonneg_int(cl0); }, [&]() { return int64_t{-1}; });
-        if ((cl < int64_t{0}) || (cl > max_body)) {
+        if (cl > max_body) {
           return std::make_tuple(al_sym("err"), std::nullopt, "", c1);
         } else {
           (void)(tls_read_exact_body(c1, rest0, cl, timeout_ms));
@@ -1017,9 +1034,9 @@ template <typename K, typename U>
   return ((al_len(ip) <= int64_t{15}) && ipv4_octets_p(ip, int64_t{0}, al_len(ip), int64_t{0}));
 }
 
-/// True when every byte of s[i, hi) is an ASCII letter, digit or '.', plus '-'/'_' (reg-name) or ':' (v6).
+/// True when every byte of s[i, hi) is an ASCII letter, digit, '.', '-', or '_' (reg-name host byte).
 // local
-[[nodiscard]] bool host_chars_p(std::string s, int64_t i, int64_t hi, bool v6) {
+[[nodiscard]] bool host_chars_p(std::string s, int64_t i, int64_t hi) {
   if (i >= hi) {
     return true;
   } else {
@@ -1028,20 +1045,24 @@ template <typename K, typename U>
         ((c >= int64_t{97}) && (c <= int64_t{122})) ||
         ((c >= int64_t{65}) && (c <= int64_t{90})) ||
         (c == int64_t{46}) ||
-        al_truthy((v6 ? (c == int64_t{58}) : ((c == int64_t{45}) || (c == int64_t{95}))))) &&
-      host_chars_p(s, al_fx_add(i, int64_t{1}), hi, v6));
+        (c == int64_t{45}) ||
+        (c == int64_t{95})) &&
+      host_chars_p(s, al_fx_add(i, int64_t{1}), hi));
   }
 }
 
 /// Split a "host[:port]" or "[v6][:port]" authority into (host . port) with brackets stripped and port 0 when
-/// absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad port, or over 262 bytes).
+/// absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad IPv6/port, or over 262 bytes).
 [[nodiscard]] std::pair<std::string, int64_t> http_authority_split(std::string a) {
   const auto n = al_len(a);
   if ((n == int64_t{0}) || (n > int64_t{262})) {
     return std::pair<std::string, int64_t>{"", int64_t{0}};
   } else if (al_at_c<0>(a) == int64_t{91}) {
     const auto rb = al_bytes_find_byte(a, int64_t{0}, int64_t{93});
-    if (!((rb > int64_t{1}) && host_chars_p(a, int64_t{1}, rb, true))) {
+    const auto lit = al_if((rb > int64_t{1}), [&]() { return al_sub(a, int64_t{0}, al_fx_add(rb, int64_t{1})); }, [&]() { return ""; });
+    if (!((rb > int64_t{1}) &&
+      (al_bytes_find_byte(lit, int64_t{1}, int64_t{58}) >= int64_t{0}) &&
+      al_truthy(tls::acr_tls_hostname_match(lit, al_list(lit), "", true)))) {
       return std::pair<std::string, int64_t>{"", int64_t{0}};
     } else if (al_fx_add(rb, int64_t{1}) == n) {
       return std::pair<std::string, int64_t>{al_sub(a, int64_t{1}, rb), int64_t{0}};
@@ -1054,9 +1075,9 @@ template <typename K, typename U>
   } else {
     const auto c = al_bytes_find_byte(a, int64_t{0}, int64_t{58});
     if (c < int64_t{0}) {
-      return std::pair<std::string, int64_t>{al_if(host_chars_p(a, int64_t{0}, n, false), [&]() { return a; }, [&]() { return ""; }), int64_t{0}};
+      return std::pair<std::string, int64_t>{al_if(host_chars_p(a, int64_t{0}, n), [&]() { return a; }, [&]() { return ""; }), int64_t{0}};
     } else if ((c > int64_t{0}) &&
-      host_chars_p(a, int64_t{0}, c, false) &&
+      host_chars_p(a, int64_t{0}, c) &&
       dec_ok_p(a, al_fx_add(c, int64_t{1}), n, int64_t{1}, int64_t{65535})) {
       return std::pair<std::string, int64_t>{al_sub(a, int64_t{0}, c), dec_val(a, al_fx_add(c, int64_t{1}), n, int64_t{0})};
     } else {
@@ -1306,25 +1327,32 @@ template <typename K = AlVal, typename U = AlVal>
   const auto te = al_if(al_is_str(te0), [&]() { return te0; }, [&]() { return ""; });
   const auto cl0 = al_if(al_truthy(has_cl), [&]() { return al_get(hm, "content-length"); }, [&]() { return ""; });
   const auto cl = al_if(al_is_str(cl0), [&]() { return http_parse_nonneg_int(cl0); }, [&]() { return int64_t{-1}; });
-  const auto no_body = (al_equal(method, "HEAD") ||
-    (status == int64_t{204}) ||
-    (status == int64_t{304}) ||
-    (al_equal(method, "CONNECT") && (status >= int64_t{200}) && (status < int64_t{300})));
+  const auto connect_2xx = (al_equal(method, "CONNECT") && (status >= int64_t{200}) && (status < int64_t{300}));
+  const auto no_body = al_or(
+    al_equal(method, "HEAD"),
+    [&]() -> AlVal {
+      return al_or(
+        (status == int64_t{204}),
+        [&]() -> AlVal {
+          return al_or((status == int64_t{304}), [&]() -> AlVal { return connect_2xx; });
+        }
+      );
+    }
+  );
   const auto br = [&]() -> AlVal {
-    if ((status == int64_t{204}) && (al_truthy(has_te) || al_truthy(has_cl))) {
-      return make_dlres(al_sym("bad"), "framing header in 204 response", "", s);
-    } else if (al_truthy(no_body)) {
-      return make_dlres(al_sym("ok"), "", rest, s);
+    if (((status == int64_t{204}) || al_truthy(connect_2xx)) &&
+      (al_truthy(has_te) || al_truthy(has_cl))) {
+      return make_dlres(al_sym("bad"), "framing header in bodyless response", "", s);
     } else if (al_truthy(has_te) && al_truthy(has_cl)) {
       return make_dlres(al_sym("bad"), "transfer-encoding with content-length", "", s);
-    } else if (al_truthy(has_te)) {
-      if (al_equal(http_ascii_lower(http_trim_ows(te)), "chunked")) {
-        return read_chunked_loop_dl(s, rest, max_body, dl, int64_t{0}, nullptr);
-      } else {
-        return make_dlres(al_sym("bad"), "unsupported transfer encoding", "", s);
-      }
+    } else if (al_truthy(has_te) && (!(al_equal(http_ascii_lower(http_trim_ows(te)), "chunked")))) {
+      return make_dlres(al_sym("bad"), "unsupported transfer encoding", "", s);
     } else if (al_truthy(has_cl) && (cl < int64_t{0})) {
       return make_dlres(al_sym("bad"), "invalid content length", "", s);
+    } else if (al_truthy(no_body)) {
+      return make_dlres(al_sym("ok"), "", rest, s);
+    } else if (al_truthy(has_te)) {
+      return read_chunked_loop_dl(s, rest, max_body, dl, int64_t{0}, nullptr);
     } else if (al_truthy(has_cl) && (cl > max_body)) {
       return make_dlres(al_sym("too-large"), "body too large", "", s);
     } else if (al_truthy(has_cl)) {
@@ -1458,11 +1486,11 @@ template <typename K = AlVal, typename U = AlVal>
 /// Reports write completion separately so stale-cache failures are not counted as hits.
 // effects: !io
 [[nodiscard]] std::tuple<std::optional<HttpClientResp>, bool, bool> pool_exchange(int64_t fd, std::string wire, std::string method, int64_t timeout_ms) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp317 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
-  if (al_is_null(_x_xar_t18_tmp317)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp320 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
+  if (al_is_null(_x_xar_t18_tmp320)) {
     return std::make_tuple(std::nullopt, false, false);
   } else {
-    const auto nw = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp317);
+    const auto nw = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp320);
     if (nw == al_len(wire)) {
       const auto result = read_http_response_loop(fd, "", method, timeout_ms, int64_t{16});
       return std::make_tuple(al_head(result), al_truthy(al_tail(result)), true);

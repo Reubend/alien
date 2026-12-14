@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 231 fns, 26 structs | 134 effectful]
+% [Alien pure view (erlang) | 232 fns, 26 structs | 134 effectful]
 % effects: spawn=9
 -module(acr_grpc).
 -export([grpc_ok/0, grpc_cancelled/0, grpc_unknown/0, grpc_invalid_argument/0, grpc_deadline_exceeded/0, grpc_not_found/0, grpc_already_exists/0, grpc_permission_denied/0, grpc_resource_exhausted/0, grpc_failed_precondition/0, grpc_aborted/0, grpc_out_of_range/0, grpc_unimplemented/0, grpc_internal/0, grpc_unavailable/0, grpc_data_loss/0, grpc_unauthenticated/0, grpc_status_name/1, grpc_code/1, grpctlskeyupdate/1, make_grpctlslink/5, grpctlslink_transport/1, grpctlslink_ctl/1, grpctlslink_cipher/1, grpctlslink_alpn/1, grpctlslink_peer_cert/1, grpcrecvmsg/1, grpcrecveof/0, grpcrecverr/2, grpcstreamconn_transport/1, grpcstreamconn_ctl/1, grpcstreamconn_authority/1, grpcstreamconn_cipher/1, grpcstreamconn_alpn/1, grpcstreamconn_peer_cert/1, grpcclientstream_sid/1, make_grpcresponse/5, grpcresponse_status/1, grpcresponse_message/1, grpcresponse_payload/1, grpcresponse_headers/1, grpcresponse_trailers/1, make_grpcstreamresponse/5, grpcstreamresponse_status/1, grpcstreamresponse_message/1, grpcstreamresponse_messages/1, grpcstreamresponse_headers/1, grpcstreamresponse_trailers/1, grpcclient_h2/1, grpcclient_transport/1, grpcclient_ctl/1, grpcclient_authority/1, grpcclient_cipher/1, grpcclient_alpn/1, grpcclient_peer_cert/1, grpc_pct_encode/1, grpc_pct_decode/1, grpc_base64_encode/1, grpc_base64_decode/1, grpc_binary_metadata_values/2, grpc_parse_timeout/1, grpc_format_timeout/1, grpc_http_status_to_code/1, grpc_reply_full/4, grpc_ok/1, grpc_error/2, grpc_status_ok/0, grpc_status_error/2, grpc_new_routes/0, make_grpcroutes/2, grpcroutes_unary/1, grpcroutes_stream/1, grpc_route_unary/4, grpc_route_stream/4, grpc_route_client_stream/4, grpc_route_bidi/4, grpc_with_interceptor/2, grpc_with_post_interceptor/2, grpc_default_server_opts/0, grpc_max_message/0, grpc_h2_tls_transport/1, grpc_h2_start_tls/4, grpc_h2_connect_tls/4, grpc_h2_tls_rekey/2, grpc_dispatch_unary/5, grpc_dispatch_stream/5, grpc_emit/2, grpc_stream_send/2, grpc_stream_recv_timeout/2, grpc_stream_recv/1, grpc_server_start_dispatch_opts/4, grpc_server_start_opts/3, grpc_server_start/2, grpc_server_start_dispatch_tls_opts/7, grpc_server_start_tls_opts/6, grpc_server_start_tls/5, grpc_server_port/1, grpc_server_stop/1, grpc_connect/2, grpc_connect_tls/4, grpc_call_raw/5, grpc_call_stream/6, grpc_call/6, grpc_rekey/2, grpc_close/1, grpc_stream_connect/2, grpc_stream_connect_opts/4, grpc_stream_connect_tls/4, grpc_stream_connect_tls_opts/6, grpc_open_bidi/5, grpc_open_client_stream/5, grpc_client_send/2, grpc_client_close_send/1, grpc_client_recv/1, grpc_client_recv_timeout/2, grpc_client_cancel/1, grpc_client_finish/1, grpc_stream_rekey/2, grpc_stream_close/1]).
@@ -2571,60 +2571,74 @@ gs_on_data(St, Frame, AtNs) ->
             end
     end.
 
-%% Add delta to every stream send window, reporting whether any exceeds 2^31 - 1.
+%% Maximum send window across active server streams (or -2^32 when none are open).
 % local
-% -spec gs_adjust_wins(#{integer() => gsstream()}, list(integer()), integer(), boolean()) -> {#{integer() => gsstream()}, boolean()}.
-gs_adjust_wins(Ss, Ks, Delta, Over) ->
+% -spec gs_max_win(#{integer() => gsstream()}, list(integer()), integer()) -> integer().
+gs_max_win(Ss, Ks, Best) ->
     case (Ks =:= nil orelse Ks =:= []) of
-        true -> al_cons(Ss, Over);
+        true -> Best;
         false ->
-            S = maps:get(al_car(Ks), Ss, nil),
-            Nw = al_wrap((gsstream_send_win(S) + Delta)),
-            gs_adjust_wins(
-                al_put(Ss, al_car(Ks), gsstream_with_send_win(S, Nw)),
+            W = gsstream_send_win(maps:get(al_car(Ks), Ss, nil)),
+            gs_max_win(
+                Ss,
                 al_cdr(Ks),
-                Delta,
-                case Over of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (Nw > 2147483647) end
+                case (W > Best) of
+                    true -> W;
+                    false -> Best
+                end
             )
     end.
 
-%% Apply SETTINGS entries from off (RFC 9113 Section 6.5.2), returning the first error code or 0.
+%% Add delta to every stream send window in one linear pass (overflow already checked against peak).
+% local
+% -spec gs_adjust_wins(#{integer() => gsstream()}, list(integer()), integer()) -> #{integer() => gsstream()}.
+gs_adjust_wins(Ss, Ks, Delta) ->
+    case (Ks =:= nil orelse Ks =:= []) of
+        true -> Ss;
+        false ->
+            S = maps:get(al_car(Ks), Ss, nil),
+            Nw = al_wrap((gsstream_send_win(S) + Delta)),
+            gs_adjust_wins(al_put(Ss, al_car(Ks), gsstream_with_send_win(S, Nw)), al_cdr(Ks), Delta)
+    end.
+
+%% Apply peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning the first error code or 0.
 % local
 % !caps: !e
 % -spec gs_settings_loop(gsconn(), string(), integer()) -> gsset().
-gs_settings_loop(St, P, Off) ->
-    case (Off >= al_len(P)) of
-        true -> make_gsset(0, St);
+gs_settings_loop(St, P, _Off) ->
+    Ss = gsconn_streams(St),
+    OldIw = gsconn_peer_init_win(St),
+    Mw = case al_truthy(acr_grpc_codec:grpc_settings_has_iws_p(P, 0, al_len(P))) of
+        true -> gs_max_win(Ss, maps:keys(Ss), -4294967296);
+        false -> -4294967296
+    end,
+    Res = acr_grpc_codec:grpc_parse_settings(P, OldIw, Mw, gsconn_peer_max_frame(St), 0, nil),
+    Err = acr_grpc_codec:grpcsettings_err(Res),
+    case (not (Err =:= 0)) of
+        true -> make_gsset(Err, St);
         false ->
-            Id = acr_grpc_codec:rd_u16(P, Off),
-            V = acr_grpc_codec:rd_u32(P, al_wrap((Off + 2))),
-            Next = al_wrap((Off + 6)),
-            case (Id =:= 1) of
-                true -> gs_settings_loop(gsconn_with_enc(St, acr_h2:acr_h2_hpack_set_proto_max(gsconn_enc(St), V)), P, Next);
-                false -> case ((Id =:= 2) andalso (V > 1)) of
-                    true -> make_gsset(1, St);
-                    false -> case (Id =:= 4) of
-                        true -> case (V > 2147483647) of
-                            true -> make_gsset(3, St);
-                            false ->
-                                Delta = al_wrap((V - gsconn_peer_init_win(St))),
-                                Ss = gsconn_streams(St),
-                                Adj = gs_adjust_wins(Ss, maps:keys(Ss), Delta, nil),
-                                case al_truthy(al_cdr(Adj)) of
-                                    true -> make_gsset(3, St);
-                                    false -> gs_settings_loop(gsconn_with_peer_init_win(gsconn_with_streams(St, al_car(Adj)), V), P, Next)
-                                end
-                        end;
-                        false -> case (Id =:= 5) of
-                            true -> case ((V < 16384) orelse (V > 16777215)) of
-                                true -> make_gsset(1, St);
-                                false -> gs_settings_loop(gsconn_with_peer_max_frame(St, V), P, Next)
-                            end;
-                            false -> gs_settings_loop(St, P, Next)
-                        end
-                    end
-                end
-            end
+            Enc0 = gsconn_enc(St),
+            Enc1 = case al_truthy(acr_grpc_codec:grpcsettings_has_ht(Res)) of
+                true ->
+                    acr_h2:acr_h2_hpack_set_proto_max(
+                        acr_h2:acr_h2_hpack_set_proto_max(Enc0, acr_grpc_codec:grpcsettings_min_ht(Res)),
+                        acr_grpc_codec:grpcsettings_ht(Res)
+                    );
+                false -> Enc0
+            end,
+            Iw = acr_grpc_codec:grpcsettings_iw(Res),
+            Delta = al_wrap((Iw - OldIw)),
+            Ss1 = case (Delta =:= 0) of
+                true -> Ss;
+                false -> gs_adjust_wins(Ss, maps:keys(Ss), Delta)
+            end,
+            make_gsset(
+                0,
+                gsconn_with_peer_max_frame(
+                    gsconn_with_peer_init_win(gsconn_with_streams(gsconn_with_enc(St, Enc1), Ss1), Iw),
+                    acr_grpc_codec:grpcsettings_mf(Res)
+                )
+            )
     end.
 
 %% True for a stream ID that is still idle: every even ID (the server never pushes) and every odd ID

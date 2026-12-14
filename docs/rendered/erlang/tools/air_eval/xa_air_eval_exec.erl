@@ -275,9 +275,9 @@ xaire_call_rt(Rname, Vals, St) ->
                     begin
                         R_1 = case Rname of
                             "rt_b_f64_sqrt" -> f64sqrt(fa);
-                            "rt_b_f64_floor" -> f64_floor(fa);
-                            "rt_b_f64_ceil" -> f64_ceil(fa);
-                            _ -> f64_trunc(fa)
+                            "rt_b_f64_floor" -> math:floor(fa);
+                            "rt_b_f64_ceil" -> math:ceil(fa);
+                            _ -> al_f64_trunc(fa)
                         end,
                         {values, true, [xaire_wrap_arena(R_1, astk)]}
                     end
@@ -1647,9 +1647,9 @@ xaire_eval_l_float(Op, Args, D0ty) ->
                 (a(xaire_req_f64(al_nth(0, Args), Op)))(),
                 begin
                     R_2 = case Op of
-                        "l.ffloor" -> f64_floor(a);
-                        "l.fceil" -> f64_ceil(a);
-                        _ -> f64_trunc(a)
+                        "l.ffloor" -> math:floor(a);
+                        "l.fceil" -> math:ceil(a);
+                        _ -> al_f64_trunc(a)
                     end,
                     {values, true, xaire_mk_f64(R_2)}
                 end
@@ -3918,6 +3918,10 @@ al_f64(S) when is_list(S) ->
         {F, _} when is_float(F) -> F;
         _ -> al_f64(al_int(S))
     end.
+
+al_f64_trunc(X) when X == 0.0 -> X;
+al_f64_trunc(X) when X < 0.0 -> math:ceil(X);
+al_f64_trunc(X) -> math:floor(X).
 
 al_sym(S) when is_list(S) -> list_to_atom(S);
 al_sym(A) when is_atom(A) -> A.

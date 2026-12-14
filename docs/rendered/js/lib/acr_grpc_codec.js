@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 79 fns, 2 structs | 0 effectful]
+// [Alien pure view (js) | 82 fns, 3 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -65,7 +65,7 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 
 // module acr_grpc_codec
 
-// export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok
+// export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok, grpcsettings, grpcsettings-err, grpcsettings-has-ht, grpcsettings-ht, grpcsettings-min-ht, grpcsettings-iw, grpcsettings-mf, grpcsettings-ms, grpc-settings-has-iws-p, grpc-parse-settings
 
 // import acr_h2 as h2
 
@@ -1296,5 +1296,78 @@ function acr_grpc_codec__grpcPathOk(path) {
       ? ((al_at(path, 0n) === 47n) ? acr_grpc_codec__pathOkLoop(path, 0n, al_len(path)) : null)
       : null
   );
+}
+
+/** Summary of one validated RFC 9113 SETTINGS frame applied in O(K + M) instead of O(K * M). */
+class AcrGrpcCodec__GrpcSettings {
+  constructor(err, hasHt, ht, minHt, iw, mf, ms) {
+    this.err = err;
+    this.hasHt = hasHt;
+    this.ht = ht;
+    this.minHt = minHt;
+    this.iw = iw;
+    this.mf = mf;
+    this.ms = ms;
+    Object.freeze(this);
+  }
+}
+
+/** Return t iff SETTINGS payload p[off..n) contains any SETTINGS_INITIAL_WINDOW_SIZE (id 4) entry. */
+/** @param {string} p @param {bigint} off @param {bigint} n @returns {boolean} */
+function acr_grpc_codec__grpcSettingsHasIwsP(p, off, n) {
+  if ((off >= n)) {
+    return null;
+  } else if ((acr_grpc_codec__rdU16(p, off) === 4n)) {
+    return true;
+  } else {
+    return acr_grpc_codec__grpcSettingsHasIwsP(p, al_wrap((off + 6n)), n);
+  }
+}
+
+/**
+ * Single-pass RFC 9113 Section 6.5.2/6.5.3 SETTINGS validator checking in-order window overflow
+ * against max-win and tracking min HEADER_TABLE_SIZE so callers adjust streams and HPACK once.
+ */
+// local
+/** @param {string} p @param {bigint} off @param {bigint} n @param {bigint} oldIw @param {bigint} maxWin @param {boolean} fromServer @param {boolean} hasHt @param {bigint} ht @param {bigint} minHt @param {bigint} iw @param {bigint} mf @param {bigint} ms @returns {AcrGrpcCodec__GrpcSettings} */
+function acr_grpc_codec__parseSettingsGo(p, off, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, mf, ms) {
+  if ((off >= n)) {
+    return acr_grpc_codec__makeGrpcsettings(0n, hasHt, ht, minHt, iw, mf, ms);
+  } else {
+    const id = acr_grpc_codec__rdU16(p, off);
+    const v = acr_grpc_codec__rdU32(p, al_wrap((off + 2n)));
+    const next = al_wrap((off + 6n));
+    if ((id === 1n)) {
+      return acr_grpc_codec__parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, true, v, (al_truthy(hasHt) ? acr_grpc_codec__imin(minHt, v) : v), iw, mf, ms);
+    } else if ((id === 2n)) {
+      if (al_truthy((al_truthy(fromServer) ? al_bool((!(v === 0n))) : al_bool((v > 1n))))) {
+        return acr_grpc_codec__makeGrpcsettings(1n, null, 0n, 0n, iw, mf, ms);
+      } else {
+        return acr_grpc_codec__parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, mf, ms);
+      }
+    } else if ((id === 3n)) {
+      return acr_grpc_codec__parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, mf, v);
+    } else if ((id === 4n)) {
+      if (((v > 2147483647n) || (al_wrap((maxWin + al_wrap((v - oldIw)))) > 2147483647n))) {
+        return acr_grpc_codec__makeGrpcsettings(3n, null, 0n, 0n, iw, mf, ms);
+      } else {
+        return acr_grpc_codec__parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, v, mf, ms);
+      }
+    } else if ((id === 5n)) {
+      if (((v < 16384n) || (v > 16777215n))) {
+        return acr_grpc_codec__makeGrpcsettings(1n, null, 0n, 0n, iw, mf, ms);
+      } else {
+        return acr_grpc_codec__parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, v, ms);
+      }
+    } else {
+      return acr_grpc_codec__parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, mf, ms);
+    }
+  }
+}
+
+/** Validate SETTINGS payload p in O(K), checking intermediate INITIAL_WINDOW_SIZE overflow against max-win. */
+/** @param {string} p @param {bigint} oldIw @param {bigint} maxWin @param {bigint} oldMf @param {bigint} oldMs @param {boolean} fromServer @returns {AcrGrpcCodec__GrpcSettings} */
+function acr_grpc_codec__grpcParseSettings(p, oldIw, maxWin, oldMf, oldMs, fromServer) {
+  return acr_grpc_codec__parseSettingsGo(p, 0n, al_len(p), oldIw, maxWin, fromServer, null, 0n, 0n, oldIw, oldMf, oldMs);
 }
 

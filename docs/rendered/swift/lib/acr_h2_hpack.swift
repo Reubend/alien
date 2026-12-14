@@ -24,9 +24,11 @@ enum AcrH2Hpack {
         case hpackstrerr(String)
     }
 
-    /// RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
+    /// RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest).
     struct HpackCtx {
-        let entries: [(String, String)]
+        let table: [Int64: (String, String)]
+        let tail: Int64
+        let head: Int64
         let size: Int64
         let maxSize: Int64
         let protoMaxSize: Int64
@@ -1113,39 +1115,50 @@ enum AcrH2Hpack {
         return (Int64(name.count) + Int64(val.count)) + 32
     }
 
-    /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
-    static func acrH2HpackNew(_ maxTableSize: Int64) -> HpackCtx {
-        let msz = (maxTableSize < 0 ? 0 : maxTableSize)
-        return HpackCtx(entries: nil, size: 0, maxSize: msz, protoMaxSize: msz, huff: buildHuffTable(), pendingUpd: -1, staticNames: hpackIndexNames(61, [:]))
-    }
-
-    /// Drop the oldest (last) entry from a non-empty dynamic table entry list.
-    private static func dropLastEntry(_ xs: [(String, String)], _ acc: [(String, String)]) -> ([(String, String)], (String, String)) {
-        if xs.1 == nil {
-            return (reverse(acc), xs.0)
+    /// Collect dynamic table entries from seq up to head - 1 into newest-first list acc.
+    private static func hpackEntriesLoop(_ tbl: [Int64: (String, String)], _ seq: Int64, _ head: Int64, _ acc: [(String, String)]) -> [(String, String)] {
+        if seq >= head {
+            return acc
         } else {
-            return dropLastEntry(xs.1, (xs.0, acc))
+            return hpackEntriesLoop(tbl, seq + 1, head, (tbl[seq], acc))
         }
     }
 
-    /// Evict oldest entries until dynamic table size fits within target-max.
-    private static func hpackEvict(_ entries: [(String, String)], _ sz: Int64, _ targetMax: Int64) -> ([(String, String)], Int64) {
-        if (sz <= targetMax || entries == nil) {
-            return (entries, sz)
+    /// Return dynamic table entries in newest-first RFC 7541 order.
+    static func hpackctxEntries(_ ctx: HpackCtx) -> [(String, String)] {
+        return hpackEntriesLoop(ctx.table, ctx.tail, ctx.head, nil)
+    }
+
+    /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
+    static func acrH2HpackNew(_ maxTableSize: Int64) -> HpackCtx {
+        let msz = (maxTableSize < 0 ? 0 : maxTableSize)
+        return HpackCtx(table: [:], tail: 0, head: 0, size: 0, maxSize: msz, protoMaxSize: msz, huff: buildHuffTable(), pendingUpd: -1, staticNames: hpackIndexNames(61, [:]))
+    }
+
+    /// Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+    /// emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
+    private static func hpackEvict(_ tbl: [Int64: (String, String)], _ tail: Int64, _ head: Int64, _ sz: Int64, _ targetMax: Int64) -> ([Int64: (String, String)], Int64, Int64, Int64) {
+        if (targetMax <= 0 || tail >= head) {
+            return ([:], 0, 0, 0)
+        } else if sz <= targetMax {
+            return (tbl, tail, head, sz)
         } else {
-            let dropped = dropLastEntry(entries, nil)
-            let rest = dropped.0
-            let lastE = dropped.1
-            let esz = hpackEntrySize(lastE.0, lastE.1)
-            return hpackEvict(rest, sz - esz, targetMax)
+            let old = tbl[tail]
+            let esz = hpackEntrySize(old.0, old.1)
+            let ntail = tail + 1
+            if ntail >= head {
+                return ([:], 0, 0, 0)
+            } else {
+                return hpackEvict(tbl.filter { $0.key != tail }, ntail, head, sz - esz, targetMax)
+            }
         }
     }
 
     /// Update the HPACK context's active max dynamic table size (clamped >= 0), evicting entries as needed.
     static func acrH2HpackSetMaxSize(_ ctx: HpackCtx, _ newMax: Int64) -> HpackCtx {
         let nm = (newMax < 0 ? 0 : newMax)
-        let ev = hpackEvict(ctx.entries, ctx.size, nm)
-        return HpackCtx(entries: ev.0, size: ev.1, maxSize: nm, protoMaxSize: ctx.protoMaxSize, huff: ctx.huff, pendingUpd: ctx.pendingUpd, staticNames: ctx.staticNames)
+        let (tbl, tail, head, sz) = hpackEvict(ctx.table, ctx.tail, ctx.head, ctx.size, nm)
+        return HpackCtx(table: tbl, tail: tail, head: head, size: sz, maxSize: nm, protoMaxSize: ctx.protoMaxSize, huff: ctx.huff, pendingUpd: ctx.pendingUpd, staticNames: ctx.staticNames)
     }
 
     /// Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
@@ -1154,44 +1167,40 @@ enum AcrH2Hpack {
         let pm = (protoMax < 0 ? 0 : protoMax)
         let oldMax = ctx.maxSize
         let effMax = fxMin(oldMax, pm)
-        let ev = hpackEvict(ctx.entries, ctx.size, effMax)
         let pend = (effMax == oldMax ? ctx.pendingUpd : effMax)
-        return HpackCtx(entries: ev.0, size: ev.1, maxSize: effMax, protoMaxSize: pm, huff: ctx.huff, pendingUpd: pend, staticNames: ctx.staticNames)
+        let (tbl, tail, head, sz) = hpackEvict(ctx.table, ctx.tail, ctx.head, ctx.size, effMax)
+        return HpackCtx(table: tbl, tail: tail, head: head, size: sz, maxSize: effMax, protoMaxSize: pm, huff: ctx.huff, pendingUpd: pend, staticNames: ctx.staticNames)
     }
 
-    /// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
+    /// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1).
     private static func hpackInsert(_ ctx: HpackCtx, _ name: String, _ val: String) -> HpackCtx {
         let esz = hpackEntrySize(name, val)
         let msz = ctx.maxSize
         let pmsz = ctx.protoMaxSize
         let ht = ctx.huff
         if esz > msz {
-            return HpackCtx(entries: nil, size: 0, maxSize: msz, protoMaxSize: pmsz, huff: ht, pendingUpd: ctx.pendingUpd, staticNames: ctx.staticNames)
+            return HpackCtx(table: [:], tail: 0, head: 0, size: 0, maxSize: msz, protoMaxSize: pmsz, huff: ht, pendingUpd: ctx.pendingUpd, staticNames: ctx.staticNames)
         } else {
-            let ev = hpackEvict(ctx.entries, ctx.size, msz - esz)
-            return HpackCtx(entries: ((name, val), ev.0), size: ev.1 + esz, maxSize: msz, protoMaxSize: pmsz, huff: ht, pendingUpd: ctx.pendingUpd, staticNames: ctx.staticNames)
+            let (tbl, tail, head, sz) = hpackEvict(ctx.table, ctx.tail, ctx.head, ctx.size, msz - esz)
+            return HpackCtx(table: tbl.merging([head: (name, val)]) { _, new in new }, tail: tail, head: head + 1, size: sz + esz, maxSize: msz, protoMaxSize: pmsz, huff: ht, pendingUpd: ctx.pendingUpd, staticNames: ctx.staticNames)
         }
     }
 
-    /// Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range.
-    private static func listNthEntry(_ xs: [(String, String)], _ k: Int64) -> (String, String)? {
-        if xs == nil {
-            return nil
-        } else if k == 0 {
-            return xs.0
-        } else {
-            return listNthEntry(xs.1, k - 1)
-        }
-    }
-
-    /// Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables.
+    /// Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1).
     private static func hpackTableGet(_ ctx: HpackCtx, _ idx: Int64) -> (String, String)? {
         if idx <= 0 {
             return nil
         } else if idx <= 61 {
             return hpackStaticEntries()[Int(idx)]
         } else {
-            return listNthEntry(ctx.entries, idx - 62)
+            let rel = idx - 62
+            let head = ctx.head
+            let tail = ctx.tail
+            if rel >= (head - tail) {
+                return nil
+            } else {
+                return ctx.table[(head - 1) - rel]
+            }
         }
     }
 
@@ -1211,20 +1220,20 @@ enum AcrH2Hpack {
         }
     }
 
-    /// Search dynamic table entries starting at index idx for exact or name-only match.
-    private static func hpackFindDynamic(_ xs: [(String, String)], _ name: String, _ val: String, _ idx: Int64, _ nameIdx: Int64) -> (Int64, Bool) {
-        if xs == nil {
+    /// Search dynamic table entries from seq down to tail (newest first) for exact or name-only match.
+    private static func hpackFindDynamic(_ tbl: [Int64: (String, String)], _ seq: Int64, _ tail: Int64, _ name: String, _ val: String, _ idx: Int64, _ nameIdx: Int64) -> (Int64, Bool) {
+        if seq < tail {
             return (nameIdx, nil)
         } else {
-            let e = xs.0
+            let e = tbl[seq]
             if e.0 == name {
                 if e.1 == val {
                     return (idx, true)
                 } else {
-                    return hpackFindDynamic(xs.1, name, val, idx + 1, (nameIdx == 0 ? idx : nameIdx))
+                    return hpackFindDynamic(tbl, seq - 1, tail, name, val, idx + 1, (nameIdx == 0 ? idx : nameIdx))
                 }
             } else {
-                return hpackFindDynamic(xs.1, name, val, idx + 1, nameIdx)
+                return hpackFindDynamic(tbl, seq - 1, tail, name, val, idx + 1, nameIdx)
             }
         }
     }
@@ -1236,7 +1245,7 @@ enum AcrH2Hpack {
         if exact > 0 {
             return (exact, true)
         } else {
-            return hpackFindDynamic(ctx.entries, name, val, 62, first)
+            return hpackFindDynamic(ctx.table, ctx.head - 1, ctx.tail, name, val, 62, first)
         }
     }
 
@@ -1284,7 +1293,7 @@ enum AcrH2Hpack {
         if pend < 0 {
             return hpackEncodeLoop(ctx, headers, useHuffman, nil)
         } else {
-            let ctx1 = HpackCtx(entries: ctx.entries, size: ctx.size, maxSize: ctx.maxSize, protoMaxSize: ctx.protoMaxSize, huff: ctx.huff, pendingUpd: -1, staticNames: ctx.staticNames)
+            let ctx1 = HpackCtx(table: ctx.table, tail: ctx.tail, head: ctx.head, size: ctx.size, maxSize: ctx.maxSize, protoMaxSize: ctx.protoMaxSize, huff: ctx.huff, pendingUpd: -1, staticNames: ctx.staticNames)
             return hpackEncodeLoop(ctx1, headers, useHuffman, [acrH2HpackIntEncode(pend, 32, 5)])
         }
     }

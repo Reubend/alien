@@ -786,7 +786,7 @@ def acr_raft__raft_handle_vote_reply(st: AcrRaft__RaftNodeState, reply_term: int
 
 # Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
 def acr_raft__raft_client_append(st: AcrRaft__RaftNodeState, cmd: AcrRaft__RaftCommand) -> AcrRaft__RaftNodeState:
-    if (acr_raft__raftnodestate_last_index(st) >= 1152921504606846974):
+    if (acr_raft__raftnodestate_last_index(st) >= 1152921504606846973):
         return st
     else:
         idx = al_wrap((acr_raft__raftnodestate_last_index(st) + 1))
@@ -1622,9 +1622,13 @@ def acr_raft__maybe_win(rt: AcrRaft__RaftNodeRt) -> AcrRaft__RaftNodeRt:
     if (al_eq(acr_raft__raftnodestate_role(st), sym("candidate")) and
         al_truthy(acr_raft__raft_majority(acr_raft__count_votes_voters(vs, acr_raft__raftnodert_votes(rt), 0), al_len(vs)))):
         st1 = acr_raft__become_leader_voters(st, vs)
-        noop_entry = acr_raft__raftnodestate_log(st1).get(acr_raft__raftnodestate_last_index(st1))
+        noop_entries = (
+            [acr_raft__raftnodestate_log(st1).get(acr_raft__raftnodestate_last_index(st1))]
+            if (acr_raft__raftnodestate_last_index(st1) > acr_raft__raftnodestate_last_index(st))
+            else None
+        )
         rt1 = acr_raft__set_st(rt, acr_raft__raftnodert_with_st(st1), acr_raft__raftnodert_with_leader_hint(acr_raft__raftnodestate_id(st)), acr_raft__raftnodert_with_leader_idle(0), acr_raft__raftnodert_with_acked({}))
-        pr = acr_raft__persist_append(rt1, [noop_entry])
+        pr = acr_raft__persist_append(rt1, noop_entries)
         if (not al_truthy(tail(pr))):
             return acr_raft__raftnodert_with_store_seq(rt, acr_raft__raftnodert_store_seq(head(pr)))
         else:
@@ -1957,6 +1961,7 @@ def acr_raft__handle_config_write(rt: AcrRaft__RaftNodeRt, reply_to: Pid[AcrRaft
     nid = rs.parse_node_id(al_at(cmd, 1))
     vs = acr_raft__raftnodert_voters(rt)
     if ((acr_raft__raftnodert_config_index(rt) > acr_raft__raftnodestate_commit_index(st)) or
+        (acr_raft__raftnodestate_last_index(st) >= 1152921504606846973) or
         (nid < 0) or
         (al_eq(tag, sym("cfg-add")) and al_truthy(rs.voters_has(vs, nid))) or
         (al_eq(tag, sym("cfg-rem")) and ((not al_truthy(rs.voters_has(vs, nid))) or (al_len(vs) <= 1)))):
@@ -2009,6 +2014,9 @@ def acr_raft__node_handle_client(rt: AcrRaft__RaftNodeRt, reply_to: Pid[AcrRaft_
             case AcrRaft__ClientWrite(cmd):
                 if (not al_truthy(acr_raft__raft_read_ready(st))):
                     send(reply_to, AcrRaft__RaftReply(ref, AcrRaft__ResNotReady()))
+                    return rt
+                elif (acr_raft__raftnodestate_last_index(st) >= 1152921504606846973):
+                    send(reply_to, AcrRaft__RaftReply(ref, AcrRaft__ResBool(None)))
                     return rt
                 elif al_truthy(acr_raft__config_cmd_p(cmd)):
                     return acr_raft__handle_config_write(rt, reply_to, ref, cmd)

@@ -2965,8 +2965,7 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
               ),
               int64_t{0}
             ),
-            sexp(al_sym("!="), sexp(al_sym("call"), "rt_w1s_rlim_inf", int64_t{9}), int64_t{0}),
-            sexp(al_sym("!="), sexp(al_sym("call"), "rt_w1s_rlim_inf", int64_t{2}), int64_t{0})
+            sexp(al_sym("!="), sexp(al_sym("call"), "rt_w1s_rlim_ge2", int64_t{-1}), int64_t{0})
           ),
           sexp(al_sym("ret"), al_sym("wsz"), int64_t{16418})
         ),

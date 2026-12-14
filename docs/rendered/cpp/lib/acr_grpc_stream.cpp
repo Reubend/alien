@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 120 fns, 21 structs | 70 effectful]
+// [Alien pure view (cpp) | 121 fns, 21 structs | 70 effectful]
 // effects: spawn=4
 
 #include <any>
@@ -2602,73 +2602,78 @@ struct GcPass;
   }
 }
 
-/// Adjust every active stream send window by delta, reporting whether any exceeds 2^31 - 1 (RFC 9113 Section 6.9.2).
+/// Maximum send window across active (non-done) client streams (or -2^32 when none are active).
 // local
-[[nodiscard]] std::pair<std::unordered_map<int64_t, GcStream>, bool> gc_adjust_wins(std::unordered_map<int64_t, GcStream> ss, std::vector<int64_t> ks, int64_t delta, bool over) {
+[[nodiscard]] int64_t gc_max_win(std::unordered_map<int64_t, GcStream> ss, std::vector<int64_t> ks, int64_t best) {
   if (al_list_empty(ks)) {
-    return std::pair<std::unordered_map<int64_t, GcStream>, bool>{ss, over};
+    return best;
   } else {
-    const auto sid = al_head(ks);
-    const auto s = al_get(ss, sid);
+    const auto s = al_get(ss, al_head(ks));
     if (al_truthy(s.done)) {
-      return gc_adjust_wins(ss, al_tail(ks), delta, over);
+      return gc_max_win(ss, al_tail(ks), best);
     } else {
-      const auto nw = al_fx_add(s.send_win, delta);
-      return gc_adjust_wins(
-        al_put(ss, sid, gcstream_with_send_win(s, nw)),
+      const auto w = s.send_win;
+      return gc_max_win(
+        ss,
         al_tail(ks),
-        delta,
-        (over || (nw > int64_t{2147483647}))
+        al_if((w > best), [&]() { return w; }, [&]() { return best; })
       );
     }
   }
 }
 
-/// Apply and validate peer SETTINGS entries from off (RFC 9113 Section 6.5.2), returning (cons err-code st).
+/// Adjust every active stream send window by delta in one linear pass (overflow already checked against peak).
 // local
-[[nodiscard]] std::pair<int64_t, GcConn> gc_settings_loop(GcConn st, std::string p, int64_t off) {
-  if (off >= al_len(p)) {
-    return std::pair<int64_t, GcConn>{int64_t{0}, st};
+[[nodiscard]] std::unordered_map<int64_t, GcStream> gc_adjust_wins(std::unordered_map<int64_t, GcStream> ss, std::vector<int64_t> ks, int64_t delta) {
+  if (al_list_empty(ks)) {
+    return ss;
   } else {
-    const auto id = gc::rd_u16(p, off);
-    const auto v = gc::rd_u32(p, al_fx_add(off, int64_t{2}));
-    const auto next = al_fx_add(off, int64_t{6});
-    if (id == int64_t{1}) {
-      return gc_settings_loop(
-        gcconn_with_enc(st, h2::acr_h2_hpack_set_proto_max(st.enc, v)),
-        p,
-        next
-      );
-    } else if ((id == int64_t{2}) && (!(v == int64_t{0}))) {
-      return std::pair<int64_t, GcConn>{int64_t{1}, st};
-    } else if (id == int64_t{3}) {
-      return gc_settings_loop(gcconn_with_peer_max_streams(st, v), p, next);
-    } else if (id == int64_t{4}) {
-      if (v > int64_t{2147483647}) {
-        return std::pair<int64_t, GcConn>{int64_t{3}, st};
-      } else {
-        const auto delta = al_fx_sub(v, st.peer_init_win);
-        const auto ss = st.streams;
-        const auto adj = gc_adjust_wins(ss, al_map_keys(ss), delta, false);
-        if (al_truthy(al_tail(adj))) {
-          return std::pair<int64_t, GcConn>{int64_t{3}, st};
-        } else {
-          return gc_settings_loop(
-            gcconn_with_peer_init_win(gcconn_with_streams(st, al_head(adj)), v),
-            p,
-            next
-          );
-        }
-      }
-    } else if (id == int64_t{5}) {
-      if ((v < int64_t{16384}) || (v > int64_t{16777215})) {
-        return std::pair<int64_t, GcConn>{int64_t{1}, st};
-      } else {
-        return gc_settings_loop(gcconn_with_peer_max_frame(st, v), p, next);
-      }
+    const auto sid = al_head(ks);
+    const auto s = al_get(ss, sid);
+    if (al_truthy(s.done)) {
+      return gc_adjust_wins(ss, al_tail(ks), delta);
     } else {
-      return gc_settings_loop(st, p, next);
+      return gc_adjust_wins(
+        al_put(ss, sid, gcstream_with_send_win(s, al_fx_add(s.send_win, delta))),
+        al_tail(ks),
+        delta
+      );
     }
+  }
+}
+
+/// Apply and validate peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning (cons err-code st).
+// local
+[[nodiscard]] std::pair<int64_t, GcConn> gc_settings_loop(GcConn st, std::string p, [[maybe_unused]] int64_t _off) {
+  const auto ss = st.streams;
+  const auto old_iw = st.peer_init_win;
+  const auto mw = al_if(al_truthy(gc::grpc_settings_has_iws_p(p, int64_t{0}, al_len(p))), [&]() { return gc_max_win(ss, al_map_keys(ss), int64_t{-4294967296LL}); }, [&]() { return int64_t{-4294967296LL}; });
+  const auto res = gc::grpc_parse_settings(p, old_iw, mw, st.peer_max_frame, st.peer_max_streams, true);
+  const auto err = gc::grpcsettings_err(res);
+  if (!(err == int64_t{0})) {
+    return std::pair<int64_t, GcConn>{err, st};
+  } else {
+    const auto enc0 = st.enc;
+    const auto enc1 = [&]() -> AlVal {
+      if (al_truthy(gc::grpcsettings_has_ht(res))) {
+        return h2::acr_h2_hpack_set_proto_max(
+          h2::acr_h2_hpack_set_proto_max(enc0, gc::grpcsettings_min_ht(res)),
+          gc::grpcsettings_ht(res)
+        );
+      } else {
+        return enc0;
+      }
+    }();
+    const auto iw = gc::grpcsettings_iw(res);
+    const auto delta = al_fx_sub(iw, old_iw);
+    const auto ss1 = al_if((delta == int64_t{0}), [&]() { return ss; }, [&]() { return gc_adjust_wins(ss, al_map_keys(ss), delta); });
+    return std::pair<int64_t, GcConn>{int64_t{0}, gcconn_with_peer_max_streams(
+      gcconn_with_peer_max_frame(
+        gcconn_with_peer_init_win(gcconn_with_streams(gcconn_with_enc(st, enc1), ss1), iw),
+        gc::grpcsettings_mf(res)
+      ),
+      gc::grpcsettings_ms(res)
+    )};
   }
 }
 

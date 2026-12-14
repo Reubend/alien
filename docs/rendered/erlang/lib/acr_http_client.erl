@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 35 fns, 2 structs | 20 effectful]
+% [Alien pure view (erlang) | 36 fns, 2 structs | 20 effectful]
 -module(acr_http_client).
 -export([format_http_request_wire/7, read_http_response_loop/5, read_http_response_cap/6, http_request_impl/7, tls_read_http_response_loop/5, tls_read_http_response_cap/6, http_ipv4_literal_p/1, http_authority_split/1, https_fetch_pinned_impl/8, tls_connect_safe/4, https_fetch_dial_impl/9, read_http_response_ex/6, tls_read_http_response_ex/6, pool_expire_entries/3, pool_idle_count/2, pool_expire_idle/4, pool_exchange/4, pool_pop_live/2, pool_headers_safe_p/2]).
 -export_type([httpclientresp/0, httppoolidle/0]).
@@ -101,6 +101,26 @@ end, H2)
     end,
     bytes_concat(lists:reverse(Parts)).
 
+%% Validates response Transfer-Encoding and Content-Length framing headers per RFC 9110 Section 8.6
+%% and RFC 9112 Sections 6.1/6.3, including for bodyless responses (101, 204, 304, HEAD, CONNECT 2xx).
+% local
+% -spec resp_framing_ok_p(integer(), boolean(), boolean(), string(), boolean(), integer()) -> boolean().
+resp_framing_ok_p(Status, Upgrade, HasTe, Te, HasCl, Cl) ->
+    case ((al_truthy(Upgrade) orelse (Status =:= 204)) andalso
+        (al_truthy(HasTe) orelse al_truthy(HasCl))) of
+        true -> nil;
+        false -> case (al_truthy(HasTe) andalso al_truthy(HasCl)) of
+            true -> nil;
+            false -> case (al_truthy(HasTe) andalso (not (http_ascii_lower(http_trim_ows(Te)) =:= "chunked"))) of
+                true -> nil;
+                false -> case (al_truthy(HasCl) andalso (Cl < 0)) of
+                    true -> nil;
+                    false -> true
+                end
+            end
+        end
+    end.
+
 %% read-http-response-cap with the default 16 MiB response body bound.
 % !caps: !io
 % -spec read_http_response_loop(integer(), string(), string(), integer(), integer()) -> {httpclientresp() | nil, boolean()}.
@@ -154,6 +174,14 @@ read_http_response_cap(Fd, Buf, Method, TimeoutMs, Rem1xx, MaxBody) ->
                         false -> ""
                     end,
                     HasCl = maps:is_key("content-length", Headers),
+                    Cl0 = case al_truthy(HasCl) of
+                        true -> maps:get("content-length", Headers, nil);
+                        false -> ""
+                    end,
+                    Cl = case (al_truthy(HasCl) andalso is_list(Cl0)) of
+                        true -> http_parse_nonneg_int(Cl0);
+                        false -> -1
+                    end,
                     IsInterim = ((Status >= 100) andalso (Status < 200) andalso (not (Status =:= 101))),
                     Upgrade = ((Status =:= 101) orelse
                         ((Method =:= "CONNECT") andalso (Status >= 200) andalso (Status < 300))),
@@ -169,40 +197,27 @@ read_http_response_cap(Fd, Buf, Method, TimeoutMs, Rem1xx, MaxBody) ->
                                 true -> [nil];
                                 false -> read_http_response_cap(Fd, Rest0, Method, TimeoutMs, al_wrap((Rem1xx - 1)), MaxBody)
                             end;
-                            false -> case (((Status =:= 101) orelse (Status =:= 204)) andalso (al_truthy(HasTe) orelse al_truthy(HasCl))) of
+                            false -> case (not al_truthy(resp_framing_ok_p(Status, Upgrade, HasTe, Te, HasCl, Cl))) of
                                 true -> [nil];
                                 false -> case al_truthy(NoBody) of
                                     true -> [#{':status' => Status, ':reason' => Reason, ':version' => Version, ':headers' => Headers, ':body' => ""}];
-                                    false -> case (al_truthy(HasTe) andalso al_truthy(HasCl)) of
-                                        true -> [nil];
-                                        false -> Cl0 = case al_truthy(HasCl) of
-                                            true -> maps:get("content-length", Headers, nil);
-                                            false -> ""
-                                        end,
-                                        Cl = case (al_truthy(HasCl) andalso is_list(Cl0)) of
-                                            true -> http_parse_nonneg_int(Cl0);
-                                            false -> -1
-                                        end,
-                                        Br = case al_truthy(HasTe) of
-                                            true -> case (http_ascii_lower(http_trim_ows(Te)) =:= "chunked") of
-                                                true -> http_read_chunked(Fd, Rest0, MaxBody, TimeoutMs);
-                                                false -> al_vec([err, "unsupported transfer encoding", ""])
+                                    false -> Br = case al_truthy(HasTe) of
+                                        true -> http_read_chunked(Fd, Rest0, MaxBody, TimeoutMs);
+                                        false -> case al_truthy(HasCl) of
+                                            true -> case (Cl =< MaxBody) of
+                                                true -> http_read_exact_body(Fd, Rest0, Cl, TimeoutMs);
+                                                false -> al_vec([err, "invalid content length", ""])
                                             end;
-                                            false -> case al_truthy(HasCl) of
-                                                true -> case ((Cl >= 0) andalso (Cl =< MaxBody)) of
-                                                    true -> http_read_exact_body(Fd, Rest0, Cl, TimeoutMs);
-                                                    false -> al_vec([err, "invalid content length", ""])
-                                                end;
-                                                false -> case (al_len(Rest0) > 0) of
-                                                    true -> read_until_eof_loop(Fd, MaxBody, TimeoutMs, al_len(Rest0), [Rest0]);
-                                                    false -> read_until_eof_loop(Fd, MaxBody, TimeoutMs, 0, nil)
-                                                end
+                                            false -> case (al_len(Rest0) > 0) of
+                                                true -> read_until_eof_loop(Fd, MaxBody, TimeoutMs, al_len(Rest0), [Rest0]);
+                                                false -> read_until_eof_loop(Fd, MaxBody, TimeoutMs, 0, nil)
                                             end
-                                        end,
-                                        case (not (al_at(Br, 0) =:= ok)) of
-                                            true -> [nil];
-                                            false ->
-                                                al_cons(#{':status' => Status, ':reason' => Reason, ':version' => Version, ':headers' => Headers, ':body' => al_at(Br, 1)}, case (al_truthy(HasTe) orelse al_truthy(HasCl)) of
+                                        end
+                                    end,
+                                    case (not (al_at(Br, 0) =:= ok)) of
+                                        true -> [nil];
+                                        false ->
+                                            al_cons(#{':status' => Status, ':reason' => Reason, ':version' => Version, ':headers' => Headers, ':body' => al_at(Br, 1)}, case (al_truthy(HasTe) orelse al_truthy(HasCl)) of
     true ->
         case (al_len(al_at(Br, 2)) =:= 0) of
             true ->
@@ -215,7 +230,6 @@ read_http_response_cap(Fd, Buf, Method, TimeoutMs, Rem1xx, MaxBody) ->
         end;
     false -> nil
 end)
-                                        end
                                     end
                                 end
                             end
@@ -318,6 +332,14 @@ tls_read_http_response_cap(Conn, Buf, Method, TimeoutMs, Rem1xx, MaxBody) ->
                     false -> ""
                 end,
                 HasCl = maps:is_key("content-length", Headers),
+                Cl0 = case al_truthy(HasCl) of
+                    true -> maps:get("content-length", Headers, nil);
+                    false -> ""
+                end,
+                Cl = case (al_truthy(HasCl) andalso is_list(Cl0)) of
+                    true -> http_parse_nonneg_int(Cl0);
+                    false -> -1
+                end,
                 IsInterim = ((Status >= 100) andalso (Status < 200) andalso (not (Status =:= 101))),
                 Upgrade = ((Status =:= 101) orelse
                     ((Method =:= "CONNECT") andalso (Status >= 200) andalso (Status < 300))),
@@ -333,7 +355,7 @@ tls_read_http_response_cap(Conn, Buf, Method, TimeoutMs, Rem1xx, MaxBody) ->
                             true -> al_vec([err, nil, "", c1]);
                             false -> tls_read_http_response_cap(c1, rest0, Method, TimeoutMs, al_wrap((Rem1xx - 1)), MaxBody)
                         end;
-                        false -> case (((Status =:= 101) orelse (Status =:= 204)) andalso (al_truthy(HasTe) orelse al_truthy(HasCl))) of
+                        false -> case (not al_truthy(resp_framing_ok_p(Status, Upgrade, HasTe, Te, HasCl, Cl))) of
                             true -> al_vec([err, nil, "", c1]);
                             false -> case al_truthy(NoBody) of
                                 true -> al_vec([
@@ -342,13 +364,23 @@ tls_read_http_response_cap(Conn, Buf, Method, TimeoutMs, Rem1xx, MaxBody) ->
                                     rest0,
                                     c1
                                 ]);
-                                false -> case (al_truthy(HasTe) andalso al_truthy(HasCl)) of
-                                    true -> al_vec([err, nil, "", c1]);
-                                    false -> case al_truthy(HasTe) of
-                                        true -> case (not (http_ascii_lower(http_trim_ows(Te)) =:= "chunked")) of
+                                false -> case al_truthy(HasTe) of
+                                    true -> case tls_read_chunked_loop(c1, rest0, MaxBody, TimeoutMs, 0, nil) of
+                                        _ -> al_vec([err, nil, "", c2]);
+                                        _ -> al_vec([err, nil, "", c2]);
+                                        _ -> al_vec([
+                                            ok,
+                                            #{':status' => Status, ':reason' => Reason, ':version' => Version, ':headers' => Headers, ':body' => body},
+                                            rest1,
+                                            c2
+                                        ]);
+                                        _ -> nil
+                                    end;
+                                    false -> case al_truthy(HasCl) of
+                                        true -> case (Cl > MaxBody) of
                                             true -> al_vec([err, nil, "", c1]);
                                             false ->
-                                                case tls_read_chunked_loop(c1, rest0, MaxBody, TimeoutMs, 0, nil) of
+                                                case tls_read_exact_body(c1, rest0, Cl, TimeoutMs) of
                                                     _ -> al_vec([err, nil, "", c2]);
                                                     _ -> al_vec([err, nil, "", c2]);
                                                     _ -> al_vec([
@@ -360,42 +392,20 @@ tls_read_http_response_cap(Conn, Buf, Method, TimeoutMs, Rem1xx, MaxBody) ->
                                                     _ -> nil
                                                 end
                                         end;
-                                        false -> case al_truthy(HasCl) of
-                                            true -> Cl0 = maps:get("content-length", Headers, nil),
-                                            Cl = case is_list(Cl0) of
-                                                true -> http_parse_nonneg_int(Cl0);
-                                                false -> -1
-                                            end,
-                                            case ((Cl < 0) orelse (Cl > MaxBody)) of
-                                                true -> al_vec([err, nil, "", c1]);
-                                                false ->
-                                                    case tls_read_exact_body(c1, rest0, Cl, TimeoutMs) of
-                                                        _ -> al_vec([err, nil, "", c2]);
-                                                        _ -> al_vec([err, nil, "", c2]);
-                                                        _ -> al_vec([
-                                                            ok,
-                                                            #{':status' => Status, ':reason' => Reason, ':version' => Version, ':headers' => Headers, ':body' => body},
-                                                            rest1,
-                                                            c2
-                                                        ]);
-                                                        _ -> nil
-                                                    end
-                                            end;
-                                            false -> Br = case (al_len(rest0) > 0) of
-                                                true -> tls_read_until_eof_loop(c1, MaxBody, TimeoutMs, al_len(rest0), [rest0]);
-                                                false -> tls_read_until_eof_loop(c1, MaxBody, TimeoutMs, 0, nil)
-                                            end,
-                                            case Br of
-                                                _ -> al_vec([err, nil, "", c2]);
-                                                _ -> al_vec([err, nil, "", c2]);
-                                                _ -> al_vec([
-                                                    ok,
-                                                    #{':status' => Status, ':reason' => Reason, ':version' => Version, ':headers' => Headers, ':body' => body},
-                                                    rest1,
-                                                    c2
-                                                ]);
-                                                _ -> nil
-                                            end
+                                        false -> Br = case (al_len(rest0) > 0) of
+                                            true -> tls_read_until_eof_loop(c1, MaxBody, TimeoutMs, al_len(rest0), [rest0]);
+                                            false -> tls_read_until_eof_loop(c1, MaxBody, TimeoutMs, 0, nil)
+                                        end,
+                                        case Br of
+                                            _ -> al_vec([err, nil, "", c2]);
+                                            _ -> al_vec([err, nil, "", c2]);
+                                            _ -> al_vec([
+                                                ok,
+                                                #{':status' => Status, ':reason' => Reason, ':version' => Version, ':headers' => Headers, ':body' => body},
+                                                rest1,
+                                                c2
+                                            ]);
+                                            _ -> nil
                                         end
                                     end
                                 end
@@ -467,10 +477,10 @@ ipv4_octets_p(Ip, I, N, Parts) ->
 http_ipv4_literal_p(Ip) ->
     case (al_len(Ip) =< 15) of true -> ipv4_octets_p(Ip, 0, al_len(Ip), 0); false -> nil end.
 
-%% True when every byte of s[i, hi) is an ASCII letter, digit or '.', plus '-'/'_' (reg-name) or ':' (v6).
+%% True when every byte of s[i, hi) is an ASCII letter, digit, '.', '-', or '_' (reg-name host byte).
 % local
-% -spec host_chars_p(string(), integer(), integer(), boolean()) -> boolean().
-host_chars_p(S, I, Hi, V6) ->
+% -spec host_chars_p(string(), integer(), integer()) -> boolean().
+host_chars_p(S, I, Hi) ->
     case (I >= Hi) of
         true -> true;
         false ->
@@ -479,18 +489,16 @@ host_chars_p(S, I, Hi, V6) ->
                 ((C >= 97) andalso (C =< 122)) orelse
                 ((C >= 65) andalso (C =< 90)) orelse
                 (C =:= 46) orelse
-                al_truthy(case al_truthy(V6) of
-                    true -> (C =:= 58);
-                    false -> ((C =:= 45) orelse (C =:= 95))
-                end)) of
+                (C =:= 45) orelse
+                (C =:= 95)) of
                 true ->
-                    host_chars_p(S, al_wrap((I + 1)), Hi, V6);
+                    host_chars_p(S, al_wrap((I + 1)), Hi);
                 false -> nil
             end
     end.
 
 %% Split a "host[:port]" or "[v6][:port]" authority into (host . port) with brackets stripped and port 0 when
-%% absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad port, or over 262 bytes).
+%% absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad IPv6/port, or over 262 bytes).
 % -spec http_authority_split(string()) -> {string(), integer()}.
 http_authority_split(A) ->
     N = al_len(A),
@@ -498,7 +506,13 @@ http_authority_split(A) ->
         true -> al_cons("", 0);
         false -> case (al_at(A, 0) =:= 91) of
             true -> Rb = bytes_find_byte(A, 0, 93),
-            case (not ((Rb > 1) andalso al_truthy(host_chars_p(A, 1, Rb, true)))) of
+            Lit = case (Rb > 1) of
+                true -> al_sub(A, 0, al_wrap((Rb + 1)));
+                false -> ""
+            end,
+            case (not ((Rb > 1) andalso
+                (bytes_find_byte(Lit, 1, 58) >= 0) andalso
+                al_truthy(acr_tls:acr_tls_hostname_match(Lit, [Lit], "", true)))) of
                 true -> al_cons("", 0);
                 false -> case (al_wrap((Rb + 1)) =:= N) of
                     true -> al_cons(al_sub(A, 1, Rb), 0);
@@ -511,12 +525,12 @@ http_authority_split(A) ->
             end;
             false -> C = bytes_find_byte(A, 0, 58),
             case (C < 0) of
-                true -> al_cons(case al_truthy(host_chars_p(A, 0, N, nil)) of
+                true -> al_cons(case al_truthy(host_chars_p(A, 0, N)) of
     true -> A;
     false -> ""
 end, 0);
                 false -> case ((C > 0) andalso
-                    al_truthy(host_chars_p(A, 0, C, nil)) andalso
+                    al_truthy(host_chars_p(A, 0, C)) andalso
                     al_truthy(dec_ok_p(A, al_wrap((C + 1)), N, 1, 65535))) of
                     true -> al_cons(al_sub(A, 0, C), dec_val(A, al_wrap((C + 1)), N, 0));
                     false -> al_cons("", 0)
@@ -804,37 +818,48 @@ resp_ex_body(S, Rest, Method, Dl, MaxBody, Ver, Status, Hm, Hl, Hb) ->
         true -> http_parse_nonneg_int(Cl0);
         false -> -1
     end,
-    NoBody = ((Method =:= "HEAD") orelse
-        (Status =:= 204) orelse
-        (Status =:= 304) orelse
-        ((Method =:= "CONNECT") andalso (Status >= 200) andalso (Status < 300))),
-    Br = case ((Status =:= 204) andalso (al_truthy(HasTe) orelse al_truthy(HasCl))) of
-        true -> make_dlres(bad, "framing header in 204 response", "", S);
-        false -> case al_truthy(NoBody) of
-            true -> make_dlres(ok, "", Rest, S);
-            false -> case (al_truthy(HasTe) andalso al_truthy(HasCl)) of
-                true -> make_dlres(bad, "transfer-encoding with content-length", "", S);
-                false -> case al_truthy(HasTe) of
-                    true -> case (http_ascii_lower(http_trim_ows(Te)) =:= "chunked") of
-                        true -> read_chunked_loop_dl(S, Rest, MaxBody, Dl, 0, nil);
-                        false -> make_dlres(bad, "unsupported transfer encoding", "", S)
-                    end;
-                    false -> case (al_truthy(HasCl) andalso (Cl < 0)) of
-                        true -> make_dlres(bad, "invalid content length", "", S);
-                        false -> case (al_truthy(HasCl) andalso (Cl > MaxBody)) of
-                            true -> make_dlres('too-large', "body too large", "", S);
-                            false -> case al_truthy(HasCl) of
-                                true -> read_exact_loop_dl(S, Rest, Cl, Dl);
-                                false -> read_until_eof_dl(
-                                    S,
-                                    case (Rest =:= "") of
-                                        true -> nil;
-                                        false -> [Rest]
-                                    end,
-                                    al_len(Rest),
-                                    MaxBody,
-                                    Dl
-                                )
+    Connect2xx = ((Method =:= "CONNECT") andalso (Status >= 200) andalso (Status < 300)),
+    NoBody = case (Method =:= "HEAD") of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case (Status =:= 204) of
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                _ ->
+                    case (Status =:= 304) of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            Connect2xx
+                    end
+            end
+    end,
+    Br = case (((Status =:= 204) orelse al_truthy(Connect2xx)) andalso
+        (al_truthy(HasTe) orelse al_truthy(HasCl))) of
+        true -> make_dlres(bad, "framing header in bodyless response", "", S);
+        false -> case (al_truthy(HasTe) andalso al_truthy(HasCl)) of
+            true -> make_dlres(bad, "transfer-encoding with content-length", "", S);
+            false -> case (al_truthy(HasTe) andalso (not (http_ascii_lower(http_trim_ows(Te)) =:= "chunked"))) of
+                true -> make_dlres(bad, "unsupported transfer encoding", "", S);
+                false -> case (al_truthy(HasCl) andalso (Cl < 0)) of
+                    true -> make_dlres(bad, "invalid content length", "", S);
+                    false -> case al_truthy(NoBody) of
+                        true -> make_dlres(ok, "", Rest, S);
+                        false -> case al_truthy(HasTe) of
+                            true -> read_chunked_loop_dl(S, Rest, MaxBody, Dl, 0, nil);
+                            false -> case (al_truthy(HasCl) andalso (Cl > MaxBody)) of
+                                true -> make_dlres('too-large', "body too large", "", S);
+                                false -> case al_truthy(HasCl) of
+                                    true -> read_exact_loop_dl(S, Rest, Cl, Dl);
+                                    false -> read_until_eof_dl(
+                                        S,
+                                        case (Rest =:= "") of
+                                            true -> nil;
+                                            false -> [Rest]
+                                        end,
+                                        al_len(Rest),
+                                        MaxBody,
+                                        Dl
+                                    )
+                                end
                             end
                         end
                     end
@@ -946,11 +971,11 @@ pool_expire_idle(Idle, Keys, NowNs, Stop) ->
 % !caps: !io
 % -spec pool_exchange(integer(), string(), string(), integer()) -> {httpclientresp() | nil, boolean(), boolean()}.
 pool_exchange(Fd, Wire, Method, TimeoutMs) ->
-    _XarT18Tmp317 = acr_net:acr_tcp_write_opt(Fd, Wire, TimeoutMs),
-    case (_XarT18Tmp317 =:= nil orelse _XarT18Tmp317 =:= false) of
+    _XarT18Tmp320 = acr_net:acr_tcp_write_opt(Fd, Wire, TimeoutMs),
+    case (_XarT18Tmp320 =:= nil orelse _XarT18Tmp320 =:= false) of
         true -> al_vec([nil, nil, nil]);
         false ->
-            Nw = _XarT18Tmp317,
+            Nw = _XarT18Tmp320,
             case (Nw =:= al_len(Wire)) of
                 true ->
                     Result = read_http_response_loop(Fd, "", Method, TimeoutMs, 16),

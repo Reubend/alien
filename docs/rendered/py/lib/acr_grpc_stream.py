@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 120 fns, 21 structs | 70 effectful]
+# [Alien pure view (python) | 121 fns, 21 structs | 70 effectful]
 # effects: spawn=4
 from __future__ import annotations
 from dataclasses import dataclass
@@ -1721,56 +1721,79 @@ def acr_grpc_stream__gc_on_data(st: AcrGrpcStream__GcConn, frame: h2.H2frame) ->
                     else:
                         return st1
 
-# Adjust every active stream send window by delta, reporting whether any exceeds 2^31 - 1 (RFC 9113 Section 6.9.2).
+# Maximum send window across active (non-done) client streams (or -2^32 when none are active).
 # local
-def acr_grpc_stream__gc_adjust_wins(ss: dict[int, AcrGrpcStream__GcStream], ks: list[int], delta: int, over: bool) -> tuple[dict[int, AcrGrpcStream__GcStream], bool]:
+def acr_grpc_stream__gc_max_win(ss: dict[int, AcrGrpcStream__GcStream], ks: list[int], best: int) -> int:
     if (ks is None):
-        return cons(ss, over)
+        return best
+    else:
+        s = ss.get(head(ks))
+        if al_truthy(acr_grpc_stream__gcstream_done(s)):
+            return acr_grpc_stream__gc_max_win(ss, tail(ks), best)
+        else:
+            w = acr_grpc_stream__gcstream_send_win(s)
+            return acr_grpc_stream__gc_max_win(ss, tail(ks), (w if (w > best) else best))
+
+# Adjust every active stream send window by delta in one linear pass (overflow already checked against peak).
+# local
+def acr_grpc_stream__gc_adjust_wins(ss: dict[int, AcrGrpcStream__GcStream], ks: list[int], delta: int) -> dict[int, AcrGrpcStream__GcStream]:
+    if (ks is None):
+        return ss
     else:
         sid = head(ks)
         s = ss.get(sid)
         if al_truthy(acr_grpc_stream__gcstream_done(s)):
-            return acr_grpc_stream__gc_adjust_wins(ss, tail(ks), delta, over)
+            return acr_grpc_stream__gc_adjust_wins(ss, tail(ks), delta)
         else:
-            nw = al_wrap((acr_grpc_stream__gcstream_send_win(s) + delta))
-            return acr_grpc_stream__gc_adjust_wins(map_put(ss, sid, acr_grpc_stream__gcstream_with_send_win(s, nw)), tail(ks), delta, (over if al_truthy(over) else al_bool((nw > 2147483647))))
+            return acr_grpc_stream__gc_adjust_wins(map_put(ss, sid, acr_grpc_stream__gcstream_with_send_win(s, al_wrap((acr_grpc_stream__gcstream_send_win(s) + delta)))), tail(ks), delta)
 
-# Apply and validate peer SETTINGS entries from off (RFC 9113 Section 6.5.2), returning (cons err-code st).
+# Apply and validate peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning (cons err-code st).
 # local
-def acr_grpc_stream__gc_settings_loop(st: AcrGrpcStream__GcConn, p: str, off: int) -> tuple[int, AcrGrpcStream__GcConn]:
-    if (off >= al_len(p)):
-        return cons(0, st)
+def acr_grpc_stream__gc_settings_loop(st: AcrGrpcStream__GcConn, p: str, _off: int) -> tuple[int, AcrGrpcStream__GcConn]:
+    ss = acr_grpc_stream__gcconn_streams(st)
+    old_iw = acr_grpc_stream__gcconn_peer_init_win(st)
+    mw = (
+        acr_grpc_stream__gc_max_win(ss, map_keys(ss), -4294967296)
+        if al_truthy(gc.grpc_settings_has_iws_p(p, 0, al_len(p)))
+        else -4294967296
+    )
+    res = gc.grpc_parse_settings(
+        p,
+        old_iw,
+        mw,
+        acr_grpc_stream__gcconn_peer_max_frame(st),
+        acr_grpc_stream__gcconn_peer_max_streams(st),
+        True
+    )
+    err = gc.grpcsettings_err(res)
+    if (not al_num_eq(err, 0)):
+        return cons(err, st)
     else:
-        id = gc.rd_u16(p, off)
-        v = gc.rd_u32(p, al_wrap((off + 2)))
-        next = al_wrap((off + 6))
-        if al_num_eq(id, 1):
-            return acr_grpc_stream__gc_settings_loop(acr_grpc_stream__gcconn_with_enc(
-                st,
-                h2.acr_h2_hpack_set_proto_max(acr_grpc_stream__gcconn_enc(st), v)
-            ), p, next)
-        elif (al_num_eq(id, 2) and (not al_num_eq(v, 0))):
-            return cons(1, st)
-        elif al_num_eq(id, 3):
-            return acr_grpc_stream__gc_settings_loop(acr_grpc_stream__gcconn_with_peer_max_streams(st, v), p, next)
-        elif al_num_eq(id, 4):
-            if (v > 2147483647):
-                return cons(3, st)
-            else:
-                delta = al_wrap((v - acr_grpc_stream__gcconn_peer_init_win(st)))
-                ss = acr_grpc_stream__gcconn_streams(st)
-                adj = acr_grpc_stream__gc_adjust_wins(ss, map_keys(ss), delta, None)
-                if al_truthy(tail(adj)):
-                    return cons(3, st)
-                else:
-                    return acr_grpc_stream__gc_settings_loop(acr_grpc_stream__gcconn_with_peer_init_win(acr_grpc_stream__gcconn_with_streams(st, head(adj)), v), p, next)
-        elif al_num_eq(id, 5):
-            if ((v < 16384) or (v > 16777215)):
-                return cons(1, st)
-            else:
-                return acr_grpc_stream__gc_settings_loop(acr_grpc_stream__gcconn_with_peer_max_frame(st, v), p, next)
-        else:
-            return acr_grpc_stream__gc_settings_loop(st, p, next)
+        enc0 = acr_grpc_stream__gcconn_enc(st)
+        enc1 = (
+            h2.acr_h2_hpack_set_proto_max(
+                h2.acr_h2_hpack_set_proto_max(enc0, gc.grpcsettings_min_ht(res)),
+                gc.grpcsettings_ht(res)
+            )
+            if al_truthy(gc.grpcsettings_has_ht(res))
+            else enc0
+        )
+        iw = gc.grpcsettings_iw(res)
+        delta = al_wrap((iw - old_iw))
+        ss1 = (ss if al_num_eq(delta, 0) else acr_grpc_stream__gc_adjust_wins(ss, map_keys(ss), delta))
+        return cons(
+            0,
+            acr_grpc_stream__gcconn_with_peer_max_streams(
+                acr_grpc_stream__gcconn_with_peer_max_frame(
+                    acr_grpc_stream__gcconn_with_peer_init_win(
+                        acr_grpc_stream__gcconn_with_streams(acr_grpc_stream__gcconn_with_enc(st, enc1), ss1),
+                        iw
+                    ),
+                    gc.grpcsettings_mf(res)
+                ),
+                gc.grpcsettings_ms(res)
+            )
+        )
 
 # Handle WINDOW_UPDATE enforcing RFC 9113 Section 6.9.1 zero-increment and 2^31 - 1 overflow rules.
 # local

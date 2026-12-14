@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 231 fns, 26 structs | 134 effectful]
+// [Alien pure view (cpp) | 232 fns, 26 structs | 134 effectful]
 // effects: spawn=9
 
 #include <any>
@@ -3300,67 +3300,70 @@ struct GsMgr;
   }
 }
 
-/// Add delta to every stream send window, reporting whether any exceeds 2^31 - 1.
+/// Maximum send window across active server streams (or -2^32 when none are open).
 // local
-[[nodiscard]] std::pair<std::unordered_map<int64_t, GsStream>, bool> gs_adjust_wins(std::unordered_map<int64_t, GsStream> ss, std::vector<int64_t> ks, int64_t delta, bool over) {
+[[nodiscard]] int64_t gs_max_win(std::unordered_map<int64_t, GsStream> ss, std::vector<int64_t> ks, int64_t best) {
   if (al_list_empty(ks)) {
-    return std::pair<std::unordered_map<int64_t, GsStream>, bool>{ss, over};
+    return best;
+  } else {
+    const auto w = (al_get(ss, al_head(ks))).send_win;
+    return gs_max_win(
+      ss,
+      al_tail(ks),
+      al_if((w > best), [&]() { return w; }, [&]() { return best; })
+    );
+  }
+}
+
+/// Add delta to every stream send window in one linear pass (overflow already checked against peak).
+// local
+[[nodiscard]] std::unordered_map<int64_t, GsStream> gs_adjust_wins(std::unordered_map<int64_t, GsStream> ss, std::vector<int64_t> ks, int64_t delta) {
+  if (al_list_empty(ks)) {
+    return ss;
   } else {
     const auto s = al_get(ss, al_head(ks));
     const auto nw = al_fx_add(s.send_win, delta);
     return gs_adjust_wins(
       al_put(ss, al_head(ks), gsstream_with_send_win(s, nw)),
       al_tail(ks),
-      delta,
-      (over || (nw > int64_t{2147483647}))
+      delta
     );
   }
 }
 
-/// Apply SETTINGS entries from off (RFC 9113 Section 6.5.2), returning the first error code or 0.
+/// Apply peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning the first error code or 0.
 // local
 // effects: !e
-[[nodiscard]] GsSet gs_settings_loop(GsConn st, std::string p, int64_t off) {
-  if (off >= al_len(p)) {
-    return make_gsset(int64_t{0}, st);
+[[nodiscard]] GsSet gs_settings_loop(GsConn st, std::string p, [[maybe_unused]] int64_t _off) {
+  const auto ss = st.streams;
+  const auto old_iw = st.peer_init_win;
+  const auto mw = al_if(al_truthy(gc::grpc_settings_has_iws_p(p, int64_t{0}, al_len(p))), [&]() { return gs_max_win(ss, al_map_keys(ss), int64_t{-4294967296LL}); }, [&]() { return int64_t{-4294967296LL}; });
+  const auto res = gc::grpc_parse_settings(p, old_iw, mw, st.peer_max_frame, int64_t{0}, nullptr);
+  const auto err = gc::grpcsettings_err(res);
+  if (!(err == int64_t{0})) {
+    return make_gsset(err, st);
   } else {
-    const auto id = gc::rd_u16(p, off);
-    const auto v = gc::rd_u32(p, al_fx_add(off, int64_t{2}));
-    const auto next = al_fx_add(off, int64_t{6});
-    if (id == int64_t{1}) {
-      return gs_settings_loop(
-        gsconn_with_enc(st, h2::acr_h2_hpack_set_proto_max(st.enc, v)),
-        p,
-        next
-      );
-    } else if ((id == int64_t{2}) && (v > int64_t{1})) {
-      return make_gsset(int64_t{1}, st);
-    } else if (id == int64_t{4}) {
-      if (v > int64_t{2147483647}) {
-        return make_gsset(int64_t{3}, st);
+    const auto enc0 = st.enc;
+    const auto enc1 = [&]() -> AlVal {
+      if (al_truthy(gc::grpcsettings_has_ht(res))) {
+        return h2::acr_h2_hpack_set_proto_max(
+          h2::acr_h2_hpack_set_proto_max(enc0, gc::grpcsettings_min_ht(res)),
+          gc::grpcsettings_ht(res)
+        );
       } else {
-        const auto delta = al_fx_sub(v, st.peer_init_win);
-        const auto ss = st.streams;
-        const auto adj = gs_adjust_wins(ss, al_map_keys(ss), delta, false);
-        if (al_truthy(al_tail(adj))) {
-          return make_gsset(int64_t{3}, st);
-        } else {
-          return gs_settings_loop(
-            gsconn_with_peer_init_win(gsconn_with_streams(st, al_head(adj)), v),
-            p,
-            next
-          );
-        }
+        return enc0;
       }
-    } else if (id == int64_t{5}) {
-      if ((v < int64_t{16384}) || (v > int64_t{16777215})) {
-        return make_gsset(int64_t{1}, st);
-      } else {
-        return gs_settings_loop(gsconn_with_peer_max_frame(st, v), p, next);
-      }
-    } else {
-      return gs_settings_loop(st, p, next);
-    }
+    }();
+    const auto iw = gc::grpcsettings_iw(res);
+    const auto delta = al_fx_sub(iw, old_iw);
+    const auto ss1 = al_if((delta == int64_t{0}), [&]() { return ss; }, [&]() { return gs_adjust_wins(ss, al_map_keys(ss), delta); });
+    return make_gsset(
+      int64_t{0},
+      gsconn_with_peer_max_frame(
+        gsconn_with_peer_init_win(gsconn_with_streams(gsconn_with_enc(st, enc1), ss1), iw),
+        gc::grpcsettings_mf(res)
+      )
+    );
   }
 }
 

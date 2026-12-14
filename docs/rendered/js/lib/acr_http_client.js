@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 35 fns, 2 structs | 20 effectful]
+// [Alien pure view (js) | 36 fns, 2 structs | 20 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m, k, v) { const out = new Map(m); out.set(k, v); return out; }
@@ -142,6 +142,26 @@ function acr_http_client__formatHttpRequestWire(host, port, method, reqPath, hea
   return bytesConcat(reverse(parts));
 }
 
+/**
+ * Validates response Transfer-Encoding and Content-Length framing headers per RFC 9110 Section 8.6
+ * and RFC 9112 Sections 6.1/6.3, including for bodyless responses (101, 204, 304, HEAD, CONNECT 2xx).
+ */
+// local
+/** @param {bigint} status @param {boolean} upgrade @param {boolean} hasTe @param {string} te @param {boolean} hasCl @param {bigint} cl @returns {boolean} */
+function acr_http_client__respFramingOkP(status, upgrade, hasTe, te, hasCl, cl) {
+  if (((al_truthy(upgrade) || (status === 204n)) && (al_truthy(hasTe) || al_truthy(hasCl)))) {
+    return null;
+  } else if ((al_truthy(hasTe) && al_truthy(hasCl))) {
+    return null;
+  } else if ((al_truthy(hasTe) && (!(al_equal(httpAsciiLower(httpTrimOws(te)), "chunked"))))) {
+    return null;
+  } else if ((al_truthy(hasCl) && (cl < 0n))) {
+    return null;
+  } else {
+    return true;
+  }
+}
+
 /** read-http-response-cap with the default 16 MiB response body bound. */
 /** @param {bigint} fd @param {string} buf @param {string} method @param {bigint} timeoutMs @param {bigint} rem1xx @caps !io @returns {[(AcrHttpClient__HttpClientResp | null), boolean]} */
 function acr_http_client__readHttpResponseLoop(fd, buf, method, timeoutMs, rem1xx) {
@@ -182,6 +202,8 @@ function acr_http_client__readHttpResponseCap(fd, buf, method, timeoutMs, rem1xx
       const te0 = (al_truthy(hasTe) ? (headers.get("transfer-encoding") ?? null) : "");
       const te = (stringp(te0) ? te0 : "");
       const hasCl = al_bool(headers.has("content-length"));
+      const cl0 = (al_truthy(hasCl) ? (headers.get("content-length") ?? null) : "");
+      const cl = ((al_truthy(hasCl) && stringp(cl0)) ? httpParseNonnegInt(cl0) : -1n);
       const isInterim = (al_bool((status >= 100n)) && (al_bool((status < 200n)) && al_bool((!(status === 101n)))));
       const upgrade = (
         al_bool((status === 101n)) ||
@@ -200,7 +222,7 @@ function acr_http_client__readHttpResponseCap(fd, buf, method, timeoutMs, rem1xx
         } else {
           return acr_http_client__readHttpResponseCap(fd, rest0, method, timeoutMs, al_wrap((rem1xx - 1n)), maxBody);
         }
-      } else if ((((status === 101n) || (status === 204n)) && (al_truthy(hasTe) || al_truthy(hasCl)))) {
+      } else if ((!(al_truthy(acr_http_client__respFramingOkP(status, upgrade, hasTe, te, hasCl, cl))))) {
         return cons(null, null);
       } else if (al_truthy(noBody)) {
         return cons(
@@ -213,17 +235,9 @@ function acr_http_client__readHttpResponseCap(fd, buf, method, timeoutMs, rem1xx
           ]),
           null
         );
-      } else if ((al_truthy(hasTe) && al_truthy(hasCl))) {
-        return cons(null, null);
       } else {
-        const cl0 = (al_truthy(hasCl) ? (headers.get("content-length") ?? null) : "");
-        const cl = ((al_truthy(hasCl) && stringp(cl0)) ? httpParseNonnegInt(cl0) : -1n);
-        const br = (al_truthy(hasTe) ? (
-          al_equal(httpAsciiLower(httpTrimOws(te)), "chunked")
-            ? httpReadChunked(fd, rest0, maxBody, timeoutMs)
-            : [sym("err"), "unsupported transfer encoding", ""]
-        ) : (al_truthy(hasCl) ? (
-          ((cl >= 0n) && (cl <= maxBody))
+        const br = (al_truthy(hasTe) ? httpReadChunked(fd, rest0, maxBody, timeoutMs) : (al_truthy(hasCl) ? (
+          (cl <= maxBody)
             ? httpReadExactBody(fd, rest0, cl, timeoutMs)
             : [sym("err"), "invalid content length", ""]
         ) : ((al_len(rest0) > 0n) ? readUntilEofLoop(fd, maxBody, timeoutMs, al_len(rest0), [rest0]) : readUntilEofLoop(fd, maxBody, timeoutMs, 0n, null))));
@@ -339,6 +353,8 @@ function acr_http_client__tlsReadHttpResponseCap(conn, buf, method, timeoutMs, r
       const te0 = (al_truthy(hasTe) ? (headers.get("transfer-encoding") ?? null) : "");
       const te = (stringp(te0) ? te0 : "");
       const hasCl = al_bool(headers.has("content-length"));
+      const cl0 = (al_truthy(hasCl) ? (headers.get("content-length") ?? null) : "");
+      const cl = ((al_truthy(hasCl) && stringp(cl0)) ? httpParseNonnegInt(cl0) : -1n);
       const isInterim = (al_bool((status >= 100n)) && (al_bool((status < 200n)) && al_bool((!(status === 101n)))));
       const upgrade = (
         al_bool((status === 101n)) ||
@@ -357,7 +373,7 @@ function acr_http_client__tlsReadHttpResponseCap(conn, buf, method, timeoutMs, r
         } else {
           return acr_http_client__tlsReadHttpResponseCap(c1, rest0, method, timeoutMs, al_wrap((rem1xx - 1n)), maxBody);
         }
-      } else if ((((status === 101n) || (status === 204n)) && (al_truthy(hasTe) || al_truthy(hasCl)))) {
+      } else if ((!(al_truthy(acr_http_client__respFramingOkP(status, upgrade, hasTe, te, hasCl, cl))))) {
         return [sym("err"), null, "", c1];
       } else if (al_truthy(noBody)) {
         return [
@@ -372,39 +388,31 @@ function acr_http_client__tlsReadHttpResponseCap(conn, buf, method, timeoutMs, r
           rest0,
           c1
         ];
-      } else if ((al_truthy(hasTe) && al_truthy(hasCl))) {
-        return [sym("err"), null, "", c1];
       } else if (al_truthy(hasTe)) {
-        if ((!(al_equal(httpAsciiLower(httpTrimOws(te)), "chunked")))) {
-          return [sym("err"), null, "", c1];
-        } else {
-          const __xar_m_2 = tlsReadChunkedLoop(c1, rest0, maxBody, timeoutMs, 0n, null);
-          if (false) {
-            return [sym("err"), null, "", c2];
-          }
-          if (false) {
-            return [sym("err"), null, "", c2];
-          }
-          if (false) {
-            return [
-              sym("ok"),
-              new Map([
-                [sym(":status"), status],
-                [sym(":reason"), reason],
-                [sym(":version"), version],
-                [sym(":headers"), headers],
-                [sym(":body"), body]
-              ]),
-              rest1,
-              c2
-            ];
-          }
-          return null;
+        const __xar_m_2 = tlsReadChunkedLoop(c1, rest0, maxBody, timeoutMs, 0n, null);
+        if (false) {
+          return [sym("err"), null, "", c2];
         }
+        if (false) {
+          return [sym("err"), null, "", c2];
+        }
+        if (false) {
+          return [
+            sym("ok"),
+            new Map([
+              [sym(":status"), status],
+              [sym(":reason"), reason],
+              [sym(":version"), version],
+              [sym(":headers"), headers],
+              [sym(":body"), body]
+            ]),
+            rest1,
+            c2
+          ];
+        }
+        return null;
       } else if (al_truthy(hasCl)) {
-        const cl0 = (headers.get("content-length") ?? null);
-        const cl = (stringp(cl0) ? httpParseNonnegInt(cl0) : -1n);
-        if (((cl < 0n) || (cl > maxBody))) {
+        if ((cl > maxBody)) {
           return [sym("err"), null, "", c1];
         } else {
           const __xar_m_2 = tlsReadExactBody(c1, rest0, cl, timeoutMs);
@@ -525,33 +533,22 @@ function acr_http_client__httpIpv4LiteralP(ip) {
   return ((al_len(ip) <= 15n) ? acr_http_client__ipv4OctetsP(ip, 0n, al_len(ip), 0n) : null);
 }
 
-/** True when every byte of s[i, hi) is an ASCII letter, digit or '.', plus '-'/'_' (reg-name) or ':' (v6). */
+/** True when every byte of s[i, hi) is an ASCII letter, digit, '.', '-', or '_' (reg-name host byte). */
 // local
-/** @param {string} s @param {bigint} i @param {bigint} hi @param {boolean} v6 @returns {boolean} */
-function acr_http_client__hostCharsP(s, i, hi, v6) {
+/** @param {string} s @param {bigint} i @param {bigint} hi @returns {boolean} */
+function acr_http_client__hostCharsP(s, i, hi) {
   if ((i >= hi)) {
     return true;
   } else {
     const c = al_at(s, i);
     return (
-      al_truthy((
-        ((c >= 48n) && (c <= 57n))
-          ? true
-          : (
-            ((c >= 97n) && (c <= 122n))
-              ? true
-              : (
-                ((c >= 65n) && (c <= 90n))
-                  ? true
-                  : (
-                    (c === 46n)
-                      ? true
-                      : (al_truthy(v6) ? al_bool((c === 58n)) : (al_bool((c === 45n)) || al_bool((c === 95n))))
-                  )
-              )
-          )
-      ))
-        ? acr_http_client__hostCharsP(s, al_wrap((i + 1n)), hi, v6)
+      (((c >= 48n) && (c <= 57n)) ||
+        ((c >= 97n) && (c <= 122n)) ||
+        ((c >= 65n) && (c <= 90n)) ||
+        (c === 46n) ||
+        (c === 45n) ||
+        (c === 95n))
+        ? acr_http_client__hostCharsP(s, al_wrap((i + 1n)), hi)
         : null
     );
   }
@@ -559,7 +556,7 @@ function acr_http_client__hostCharsP(s, i, hi, v6) {
 
 /**
  * Split a "host[:port]" or "[v6][:port]" authority into (host . port) with brackets stripped and port 0 when
- * absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad port, or over 262 bytes).
+ * absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad IPv6/port, or over 262 bytes).
  */
 /** @param {string} a @returns {[string, bigint]} */
 function acr_http_client__httpAuthoritySplit(a) {
@@ -568,7 +565,10 @@ function acr_http_client__httpAuthoritySplit(a) {
     return cons("", 0n);
   } else if ((al_at(a, 0n) === 91n)) {
     const rb = bytesFindByte(a, 0n, 93n);
-    if ((!((rb > 1n) && al_truthy(acr_http_client__hostCharsP(a, 1n, rb, true))))) {
+    const lit = ((rb > 1n) ? al_sub(a, 0n, al_wrap((rb + 1n))) : "");
+    if ((!((rb > 1n) &&
+      (bytesFindByte(lit, 1n, 58n) >= 0n) &&
+      al_truthy(tls.acrTlsHostnameMatch(lit, [lit], "", true))))) {
       return cons("", 0n);
     } else if ((al_wrap((rb + 1n)) === n)) {
       return cons(al_sub(a, 1n, rb), 0n);
@@ -581,9 +581,9 @@ function acr_http_client__httpAuthoritySplit(a) {
   } else {
     const c = bytesFindByte(a, 0n, 58n);
     if ((c < 0n)) {
-      return cons((al_truthy(acr_http_client__hostCharsP(a, 0n, n, null)) ? a : ""), 0n);
+      return cons((al_truthy(acr_http_client__hostCharsP(a, 0n, n)) ? a : ""), 0n);
     } else if (((c > 0n) &&
-      al_truthy(acr_http_client__hostCharsP(a, 0n, c, null)) &&
+      al_truthy(acr_http_client__hostCharsP(a, 0n, c)) &&
       al_truthy(acr_http_client__decOkP(a, al_wrap((c + 1n)), n, 1n, 65535n)))) {
       return cons(al_sub(a, 0n, c), acr_http_client__decVal(a, al_wrap((c + 1n)), n, 0n));
     } else {
@@ -828,21 +828,13 @@ function acr_http_client__respExBody(s, rest, method, dl, maxBody, ver, status, 
   const te = (stringp(te0) ? te0 : "");
   const cl0 = (al_truthy(hasCl) ? (hm.get("content-length") ?? null) : "");
   const cl = (stringp(cl0) ? httpParseNonnegInt(cl0) : -1n);
+  const connect2xx = (al_equal(method, "CONNECT") && (al_bool((status >= 200n)) && al_bool((status < 300n))));
   const noBody = (
-    al_equal(method, "HEAD") ||
-    (
-      al_bool((status === 204n)) ||
-      (
-        al_bool((status === 304n)) ||
-        (al_equal(method, "CONNECT") && (al_bool((status >= 200n)) && al_bool((status < 300n))))
-      )
-    )
+    al_equal(method, "HEAD")
+      ? true
+      : ((status === 204n) ? true : ((status === 304n) ? true : connect2xx))
   );
-  const br = (((status === 204n) && (al_truthy(hasTe) || al_truthy(hasCl))) ? makeDlres(sym("bad"), "framing header in 204 response", "", s) : (al_truthy(noBody) ? makeDlres(sym("ok"), "", rest, s) : ((al_truthy(hasTe) && al_truthy(hasCl)) ? makeDlres(sym("bad"), "transfer-encoding with content-length", "", s) : (al_truthy(hasTe) ? (
-    al_equal(httpAsciiLower(httpTrimOws(te)), "chunked")
-      ? readChunkedLoopDl(s, rest, maxBody, dl, 0n, null)
-      : makeDlres(sym("bad"), "unsupported transfer encoding", "", s)
-  ) : ((al_truthy(hasCl) && (cl < 0n)) ? makeDlres(sym("bad"), "invalid content length", "", s) : ((al_truthy(hasCl) && (cl > maxBody)) ? makeDlres(sym("too-large"), "body too large", "", s) : (al_truthy(hasCl) ? readExactLoopDl(s, rest, cl, dl) : readUntilEofDl(s, (al_equal(rest, "") ? null : [rest]), al_len(rest), maxBody, dl))))))));
+  const br = ((((status === 204n) || al_truthy(connect2xx)) && (al_truthy(hasTe) || al_truthy(hasCl))) ? makeDlres(sym("bad"), "framing header in bodyless response", "", s) : ((al_truthy(hasTe) && al_truthy(hasCl)) ? makeDlres(sym("bad"), "transfer-encoding with content-length", "", s) : ((al_truthy(hasTe) && (!(al_equal(httpAsciiLower(httpTrimOws(te)), "chunked")))) ? makeDlres(sym("bad"), "unsupported transfer encoding", "", s) : ((al_truthy(hasCl) && (cl < 0n)) ? makeDlres(sym("bad"), "invalid content length", "", s) : (al_truthy(noBody) ? makeDlres(sym("ok"), "", rest, s) : (al_truthy(hasTe) ? readChunkedLoopDl(s, rest, maxBody, dl, 0n, null) : ((al_truthy(hasCl) && (cl > maxBody)) ? makeDlres(sym("too-large"), "body too large", "", s) : (al_truthy(hasCl) ? readExactLoopDl(s, rest, cl, dl) : readUntilEofDl(s, (al_equal(rest, "") ? null : [rest]), al_len(rest), maxBody, dl)))))))));
   if ((!(al_eq(dlresTag(br), sym("ok"))))) {
     return acr_http_client__exFail(br, null, sym("body-too-large"));
   } else {
@@ -948,11 +940,11 @@ function acr_http_client__poolExpireIdle(idle, keys, nowNs, stop) {
 /** Reports write completion separately so stale-cache failures are not counted as hits. */
 /** @param {bigint} fd @param {string} wire @param {string} method @param {bigint} timeoutMs @caps !io @returns {[(AcrHttpClient__HttpClientResp | null), boolean, boolean]} */
 function acr_http_client__poolExchange(fd, wire, method, timeoutMs) {
-  const __xar_t18_tmp317 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
-  if ((__xar_t18_tmp317 === null)) {
+  const __xar_t18_tmp320 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
+  if ((__xar_t18_tmp320 === null)) {
     return [null, null, null];
   } else {
-    const nw = __xar_t18_tmp317;
+    const nw = __xar_t18_tmp320;
     if ((nw === al_len(wire))) {
       const result = acr_http_client__readHttpResponseLoop(fd, "", method, timeoutMs, 16n);
       return [head(result), tail(result), true];

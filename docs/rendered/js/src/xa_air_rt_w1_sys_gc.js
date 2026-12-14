@@ -1149,6 +1149,33 @@ function xaAirRtW1sGcArenaRoutinesPart02() {
     ],
     [
       sym("routine"),
+      "rt_w1s_rlim_ge2",
+      [[sym("need"), sym("i64")]],
+      sym("->"),
+      [sym("i64")],
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("let"),
+        [[sym("rl"), sym("ptr"), [sym("alloca"), 16n]], [sym("res"), sym("i64"), 9n]],
+        [
+          sym("while"),
+          [sym("!="), sym("res"), 0n],
+          [
+            sym("if"),
+            [
+              sym("or"),
+              [sym("!="), [sym("sys"), sym("prlimit64"), 0n, sym("res"), 0n, [sym("ptr->i64"), sym("rl")]], 0n],
+              [sym("u<"), [sym("load"), sym("i64"), sym("rl"), 0n], sym("need")]
+            ],
+            [sym("ret"), 0n]
+          ],
+          [sym("set!"), sym("res"), [sym("if"), [sym("=="), sym("res"), 9n], 2n, 0n]]
+        ],
+        [sym("ret"), 1n]
+      ]
+    ],
+    [
+      sym("routine"),
       "rt_w1s_thp_hint",
       [[sym("base"), sym("i64")], [sym("sz"), sym("i64")], [sym("skip"), sym("i64")]],
       sym("->"),
@@ -1228,39 +1255,11 @@ function xaAirRtW1sGcArenaRoutinesPart02() {
           ]
         ],
         [
-          sym("let*"),
-          [
-            [sym("rsz"), sym("i64"), [sym("shl"), sym("sz"), 2n]],
-            [sym("need"), sym("i64"), [sym("shl"), sym("rsz"), 4n]],
-            [sym("rl"), sym("ptr"), [sym("alloca"), 16n]],
-            [
-              sym("as_ok"),
-              sym("i64"),
-              [
-                sym("if"),
-                [sym("=="), [sym("sys"), sym("prlimit64"), 0n, 9n, 0n, [sym("ptr->i64"), sym("rl")]], 0n],
-                [sym("if"), [sym("u>="), [sym("load"), sym("i64"), sym("rl"), 0n], sym("need")], 1n, 0n],
-                0n
-              ]
-            ],
-            [
-              sym("da_ok"),
-              sym("i64"),
-              [
-                sym("if"),
-                [
-                  sym("and"),
-                  [sym("!="), sym("as_ok"), 0n],
-                  [sym("=="), [sym("sys"), sym("prlimit64"), 0n, 2n, 0n, [sym("ptr->i64"), sym("rl")]], 0n]
-                ],
-                [sym("if"), [sym("u>="), [sym("load"), sym("i64"), sym("rl"), 0n], sym("need")], 1n, 0n],
-                0n
-              ]
-            ]
-          ],
+          sym("let"),
+          [[sym("rsz"), sym("i64"), [sym("shl"), sym("sz"), 2n]]],
           [
             sym("if"),
-            [sym("!="), sym("da_ok"), 0n],
+            [sym("!="), [sym("call"), "rt_w1s_rlim_ge2", [sym("shl"), sym("rsz"), 4n]], 0n],
             [
               sym("let"),
               [[sym("m"), sym("i64"), [sym("sys"), sym("mmap"), 0n, sym("rsz"), 3n, 16418n, -1n, 0n]]],
@@ -1477,54 +1476,64 @@ function xaAirRtW1sGcArenaRoutinesPart03() {
     ],
     [
       sym("routine"),
+      "rt_w1s_clamp_cap",
+      [[sym("sz"), sym("i64")]],
+      sym("->"),
+      [sym("i64")],
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("let"),
+        [[sym("mcap"), sym("i64"), [sym("call"), "rt_w1s_max_heap_cap"]]],
+        [
+          sym("ret"),
+          [
+            sym("if"),
+            [sym("and"), [sym(">"), sym("mcap"), 0n], [sym("u<"), sym("mcap"), sym("sz")]],
+            sym("mcap"),
+            sym("sz")
+          ]
+        ]
+      ]
+    ],
+    [
+      sym("routine"),
       "rt_w1s_nursery_soft_end",
       [[sym("ns"), sym("i64")], [sym("ne"), sym("i64")]],
       sym("->"),
       [sym("i64")],
       [sym("attrs"), sym("noguard")],
+      [sym("if"), [sym("=="), [sym("tc-load"), sym("sandbox")], 2n], [sym("ret"), sym("ne")]],
       [
         sym("let*"),
         [
-          [sym("mcap"), sym("i64"), [sym("call"), "rt_w1s_max_heap_cap"]],
           [
             sym("rb"),
             sym("i64"),
             [sym("load-acq"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_nur_rsv_base"]], 0n]
           ],
-          [sym("nsz"), sym("i64"), [sym("tc-load"), sym("nursery-size")]],
+          [sym("cur"), sym("i64"), [sym("-"), sym("ne"), sym("ns")]],
           [
-            sym("eff"),
+            sym("lim"),
             sym("i64"),
             [
               sym("if"),
-              [sym("and"), [sym(">"), sym("mcap"), 0n], [sym("u<"), sym("mcap"), sym("nsz")]],
-              sym("mcap"),
-              sym("nsz")
+              [sym("and"), [sym("!="), sym("rb"), 0n], [sym("=="), sym("ns"), sym("rb")]],
+              [sym("tc-load"), sym("nursery-size")],
+              sym("cur")
             ]
           ]
         ],
-        [sym("if"), [sym("=="), [sym("tc-load"), sym("sandbox")], 2n], [sym("ret"), sym("ne")]],
         [
-          sym("if"),
-          [sym("or"), [sym("=="), sym("rb"), 0n], [sym("!="), sym("ns"), sym("rb")]],
+          sym("ret"),
           [
-            sym("ret"),
+            sym("+"),
+            sym("ns"),
             [
-              sym("if"),
-              [
-                sym("and"),
-                [sym(">"), sym("mcap"), 0n],
-                [sym("u>"), [sym("-"), sym("ne"), sym("ns")], sym("mcap")]
-              ],
-              [sym("+"), sym("ns"), sym("mcap")],
-              sym("ne")
+              sym("call"),
+              "rt_w1s_clamp_cap",
+              [sym("if"), [sym("u<"), sym("lim"), sym("cur")], sym("lim"), sym("cur")]
             ]
           ]
-        ],
-        [
-          sym("let"),
-          [[sym("se"), sym("i64"), [sym("+"), sym("ns"), sym("eff")]]],
-          [sym("ret"), [sym("if"), [sym("u<"), sym("se"), sym("ne")], sym("se"), sym("ne")]]
         ]
       ]
     ],
@@ -5988,21 +5997,17 @@ function xaAirRtW1sNurseryRoutines() {
       [sym("attrs"), sym("noguard")],
       [
         sym("let"),
-        [[sym("mcap"), sym("i64"), [sym("call"), "rt_w1s_max_heap_cap"]]],
+        [[sym("eff"), sym("i64"), [sym("call"), "rt_w1s_clamp_cap", sym("nsz")]]],
         [
           sym("if"),
-          [sym("and"), [sym(">"), sym("mcap"), 0n], [sym("u<"), sym("mcap"), sym("nsz")]],
-          [sym("ret"), sym("mcap")]
+          [
+            sym("or"),
+            [sym("u<"), sym("eff"), sym("nsz")],
+            [sym("u<"), sym("nsz"), 1048576n],
+            [sym("!="), [sym("call"), "rt_w1s_compile_run_p"], 0n]
+          ],
+          [sym("ret"), sym("eff")]
         ]
-      ],
-      [
-        sym("if"),
-        [
-          sym("or"),
-          [sym("u<"), sym("nsz"), 1048576n],
-          [sym("!="), [sym("call"), "rt_w1s_compile_run_p"], 0n]
-        ],
-        [sym("ret"), sym("nsz")]
       ],
       [sym("ret"), 1048576n]
     ],
@@ -6021,18 +6026,7 @@ function xaAirRtW1sNurseryRoutines() {
             sym("i64"),
             [sym("load-acq"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_nur_rsv_base"]], 0n]
           ],
-          [sym("mcap"), sym("i64"), [sym("call"), "rt_w1s_max_heap_cap"]],
-          [sym("nsz0"), sym("i64"), [sym("tc-load"), sym("nursery-size")]],
-          [
-            sym("nsz"),
-            sym("i64"),
-            [
-              sym("if"),
-              [sym("and"), [sym(">"), sym("mcap"), 0n], [sym("u<"), sym("mcap"), sym("nsz0")]],
-              sym("mcap"),
-              sym("nsz0")
-            ]
-          ],
+          [sym("nsz"), sym("i64"), [sym("call"), "rt_w1s_clamp_cap", [sym("tc-load"), sym("nursery-size")]]],
           [sym("cur"), sym("i64"), [sym("-"), sym("ne"), sym("ns")]]
         ],
         [
@@ -6078,7 +6072,7 @@ function xaAirRtW1sNurseryRoutines() {
                 [sym("u>="), [sym("*"), sym("work"), 6n], sym("cur")],
                 [
                   sym("if"),
-                  [sym("u>="), [sym("tc-load"), sym("gc-bytes-live")], sym("cur")],
+                  [sym("u>="), sym("surv"), [sym("shr"), sym("s0"), 1n]],
                   sym("nsz"),
                   [sym("shl"), sym("cur"), 1n]
                 ],
@@ -6137,18 +6131,7 @@ function xaAirRtW1sNurseryRoutines() {
         [
           [sym("ns"), sym("i64"), [sym("tc-load"), sym("nursery-start")]],
           [sym("ne"), sym("i64"), [sym("tc-load"), sym("nursery-end")]],
-          [sym("mcap"), sym("i64"), [sym("call"), "rt_w1s_max_heap_cap"]],
-          [sym("nsz0"), sym("i64"), [sym("tc-load"), sym("nursery-size")]],
-          [
-            sym("nsz"),
-            sym("i64"),
-            [
-              sym("if"),
-              [sym("and"), [sym(">"), sym("mcap"), 0n], [sym("u<"), sym("mcap"), sym("nsz0")]],
-              sym("mcap"),
-              sym("nsz0")
-            ]
-          ],
+          [sym("nsz"), sym("i64"), [sym("call"), "rt_w1s_clamp_cap", [sym("tc-load"), sym("nursery-size")]]],
           [sym("full"), sym("i64"), [sym("+"), sym("ns"), sym("nsz")]],
           [
             sym("rb"),

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 107 fns, 7 structs | 0 effectful]
+// [Alien pure view (cpp) | 107 fns, 8 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -195,6 +195,7 @@ template <typename T> inline bool al_list_empty(const T& x) {
                      requires { typename D::value_type; x.empty(); std::declval<D&>().push_back(std::declval<typename D::value_type>()); }) return x.empty();
   else return al_is_null(x);
 }
+template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename R, typename T> inline R al_narrow(T&& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_same_v<D, R>) return static_cast<T&&>(x);
@@ -544,6 +545,22 @@ struct CrdtMVReg {
 
 using CrdtVal = std::variant<CrdtGCounter, CrdtPNCounter, CrdtLWW, CrdtORSet, CrdtMVReg>;
 
+/// Precomputed canonical key and positive vector-clock summary for one MVEntry during normalization.
+struct MVPrep {
+  std::string key;
+  MVEntry entry;
+  std::unordered_map<std::string, int64_t> vc;
+  std::vector<std::pair<std::string, int64_t>> pairs;
+  int64_t cnt;
+  int64_t sum;
+  std::string pk;
+  int64_t pv;
+};
+
+[[nodiscard]] inline MVPrep make_mvprep(std::string key, MVEntry entry, std::unordered_map<std::string, int64_t> vc, std::vector<std::pair<std::string, int64_t>> pairs, int64_t cnt, int64_t sum, std::string pk, int64_t pv) {
+  return MVPrep{std::move(key), std::move(entry), std::move(vc), std::move(pairs), std::move(cnt), std::move(sum), std::move(pk), std::move(pv)};
+}
+
 /// Compare two strings bytewise starting at index i; returns t iff a < b.
 // local
 [[nodiscard]] bool str_lt_at(std::string a, std::string b, int64_t i, int64_t la, int64_t lb) {
@@ -590,6 +607,12 @@ using CrdtVal = std::variant<CrdtGCounter, CrdtPNCounter, CrdtLWW, CrdtORSet, Cr
 /// Maximum number of concurrent MV-Register entries admitted from the wire (bounds quadratic merge work).
 [[nodiscard]] int64_t crdt_mv_max_entries() {
   return int64_t{1024};
+}
+
+/// Maximum total vector-clock components across all entries of one wire MV-Register (bounds O(N^2 * K) DoS).
+// local
+[[nodiscard]] int64_t crdt_mv_max_vc_entries() {
+  return int64_t{65536};
 }
 
 /// Saturating addition of two non-negative fixnums, clamped at crdt-fx-cap instead of wrapping negative.
@@ -958,30 +981,6 @@ using CrdtVal = std::variant<CrdtGCounter, CrdtPNCounter, CrdtLWW, CrdtORSet, Cr
   return make_mvregister(nullptr);
 }
 
-/// Return t iff every key in ks has a[k] <= b[k].
-// local
-[[nodiscard]] bool vc_leq_keys(std::vector<std::string> ks, std::unordered_map<std::string, int64_t> a, std::unordered_map<std::string, int64_t> b) {
-  if (al_list_empty(ks)) {
-    return true;
-  } else if (al_map_get_or(a, al_head(ks), int64_t{0}) > al_map_get_or(b, al_head(ks), int64_t{0})) {
-    return false;
-  } else {
-    return vc_leq_keys(al_tail(ks), a, b);
-  }
-}
-
-/// Return t iff vector clock a is causally less-than-or-equal to b.
-// local
-[[nodiscard]] bool vc_leq(std::unordered_map<std::string, int64_t> a, std::unordered_map<std::string, int64_t> b) {
-  return vc_leq_keys(al_map_keys(a), a, b);
-}
-
-/// Return t iff vector clock a is strictly dominated by b (a <= b and not b <= a).
-// local
-[[nodiscard]] bool vc_lt(std::unordered_map<std::string, int64_t> a, std::unordered_map<std::string, int64_t> b) {
-  return (vc_leq(a, b) && (!(vc_leq(b, a))));
-}
-
 /// Compute the pointwise maximum vector clock across all entries in xs.
 // local
 [[nodiscard]] std::unordered_map<std::string, int64_t> vc_lub_entries(std::vector<MVEntry> xs, std::unordered_map<std::string, int64_t> acc) {
@@ -1019,57 +1018,119 @@ using CrdtVal = std::variant<CrdtGCounter, CrdtPNCounter, CrdtLWW, CrdtORSet, Cr
   return sort_strings(mv_extract_vals(reg.entries, {}));
 }
 
-/// Build a canonical string representation of a vector clock for deterministic ordering.
+/// Single-pass scan over sorted vector-clock keys building the canonical key string, positive (k . v) pairs,
+/// positive count, saturating sum, and peak component (pk, pv) for O(1) non-domination rejection.
 // local
-[[nodiscard]] std::string vc_canon_loop(std::vector<std::string> ks, std::unordered_map<std::string, int64_t> vc, std::vector<std::string> acc) {
+[[nodiscard]] std::tuple<std::string, std::vector<std::pair<std::string, int64_t>>, int64_t, int64_t, std::string, int64_t> prep_vc_loop(std::vector<std::string> ks, std::unordered_map<std::string, int64_t> vc, std::vector<std::string> chunks, std::vector<std::pair<std::string, int64_t>> pairs, int64_t cnt, int64_t sum, std::string pk, int64_t pv) {
   if (al_list_empty(ks)) {
-    return join_chunks(acc, "");
+    return std::make_tuple(join_chunks(chunks, ""), pairs, cnt, sum, pk, pv);
   } else {
     const auto k = al_head(ks);
     const auto v = al_map_get_or(vc, k, int64_t{0});
     const auto chunk = al_cat(al_str(al_len(k)), ":", k, "=", al_str(v), ";");
-    return vc_canon_loop(al_tail(ks), vc, al_cons(chunk, acc));
+    if (v > int64_t{0}) {
+      const auto better = (v > pv);
+      return prep_vc_loop(
+        al_tail(ks),
+        vc,
+        al_cons(chunk, chunks),
+        al_cons(al_cons(k, v), pairs),
+        al_fx_add(cnt, int64_t{1}),
+        sat_add(sum, v),
+        (al_truthy(better) ? al_str(k) : al_str(pk)),
+        al_if(al_truthy(better), [&]() { return v; }, [&]() { return pv; })
+      );
+    } else {
+      return prep_vc_loop(al_tail(ks), vc, al_cons(chunk, chunks), pairs, cnt, sum, pk, pv);
+    }
   }
 }
 
-/// Canonical string key for an MVEntry so merged entry lists have deterministic order.
+/// Precompute canonical key and vector-clock summary for one MVEntry once before sorting and filtering.
 // local
-[[nodiscard]] std::string mventry_key(MVEntry e) {
+[[nodiscard]] MVPrep prep_mventry(MVEntry e) {
   const auto vc = e.vc;
-  const auto cks = vc_canon_loop(sort_strings(al_map_keys(vc)), vc, {});
   const auto v = e.val;
-  return al_cat(al_str(al_len(cks)), ":", cks, al_str(al_len(v)), ":", v);
+  const auto [cks, pairs, cnt, sum, pk, pv] = prep_vc_loop(
+    sort_strings(al_map_keys(vc)),
+    vc,
+    {},
+    {},
+    int64_t{0},
+    int64_t{0},
+    "",
+    int64_t{0}
+  );
+  return make_mvprep(
+    al_cat(al_str(al_len(cks)), ":", cks, al_str(al_len(v)), ":", v),
+    e,
+    vc,
+    pairs,
+    cnt,
+    sum,
+    pk,
+    pv
+  );
 }
 
-/// Strict total order on MVEntry via canonical key.
+/// Return t iff every positive (k . v) pair in ps has v <= b[k] (zero map-keys allocation).
 // local
-[[nodiscard]] bool mventry_lt(MVEntry a, MVEntry b) {
-  return str_lt(mventry_key(a), mventry_key(b));
-}
-
-/// Return t iff entry e is strictly dominated by any entry in all.
-// local
-[[nodiscard]] bool mventry_dominated(MVEntry e, std::vector<MVEntry> all) {
-  if (al_list_empty(all)) {
+[[nodiscard]] bool prep_vc_leq(std::vector<std::pair<std::string, int64_t>> ps, std::unordered_map<std::string, int64_t> b) {
+  if (al_list_empty(ps)) {
+    return true;
+  } else if (al_tail(al_head(ps)) > al_map_get_or(b, al_head(al_head(ps)), int64_t{0})) {
     return false;
-  } else if (vc_lt(e.vc, al_head(all).vc)) {
+  } else {
+    return prep_vc_leq(al_tail(ps), b);
+  }
+}
+
+/// Return t iff prepared entry a is strictly causally dominated by prepared entry b.
+// local
+[[nodiscard]] bool prep_vc_lt(MVPrep a, MVPrep b) {
+  const auto sa = a.sum;
+  const auto sb = b.sum;
+  const auto pv = a.pv;
+  if (a.cnt > b.cnt) {
+    return false;
+  } else if (sa > sb) {
+    return false;
+  } else if ((sa == sb) && (sb < crdt_fx_cap())) {
+    return false;
+  } else if ((pv > int64_t{0}) && (pv > al_map_get_or(b.vc, a.pk, int64_t{0}))) {
+    return false;
+  } else if (!(prep_vc_leq(a.pairs, b.vc))) {
+    return false;
+  } else if (sa < sb) {
     return true;
   } else {
-    return mventry_dominated(e, al_tail(all));
+    return (!(prep_vc_leq(b.pairs, a.vc)));
   }
 }
 
-/// Filter entries xs, keeping only those not strictly dominated by any entry in all.
+/// Return t iff prepared entry p is strictly dominated by any entry in all.
 // local
-[[nodiscard]] std::vector<MVEntry> filter_maximal(std::vector<MVEntry> xs, std::vector<MVEntry> all, std::vector<MVEntry> acc) {
+[[nodiscard]] bool prep_dominated(MVPrep p, std::vector<MVPrep> all) {
+  if (al_list_empty(all)) {
+    return false;
+  } else if (prep_vc_lt(p, al_head(all))) {
+    return true;
+  } else {
+    return prep_dominated(p, al_tail(all));
+  }
+}
+
+/// Filter prepared entries xs, keeping only entries not strictly dominated by any entry in all.
+// local
+[[nodiscard]] std::vector<MVEntry> filter_maximal_prep(std::vector<MVPrep> xs, std::vector<MVPrep> all, std::vector<MVEntry> acc) {
   if (al_list_empty(xs)) {
     return acc;
   } else {
-    const auto e = al_head(xs);
-    return filter_maximal(
+    const auto p = al_head(xs);
+    return filter_maximal_prep(
       al_tail(xs),
       all,
-      al_if(mventry_dominated(e, all), [&]() { return acc; }, [&]() { return al_cons(e, acc); })
+      al_if(prep_dominated(p, all), [&]() { return acc; }, [&]() { return al_cons(p.entry, acc); })
     );
   }
 }
@@ -1084,86 +1145,100 @@ using CrdtVal = std::variant<CrdtGCounter, CrdtPNCounter, CrdtLWW, CrdtORSet, Cr
   }
 }
 
+/// Reverse-append MVPrep list onto tail.
+// local
+[[nodiscard]] std::vector<MVPrep> rev_append_prep(std::vector<MVPrep> xs, std::vector<MVPrep> tail) {
+  if (al_list_empty(xs)) {
+    return tail;
+  } else {
+    return rev_append_prep(al_tail(xs), al_cons(al_head(xs), tail));
+  }
+}
+
 /// Append two MVEntry lists in O(1) stack via two tail-recursive reverse-appends.
 // local
 [[nodiscard]] std::vector<MVEntry> append_mventries(std::vector<MVEntry> a, std::vector<MVEntry> b) {
   return rev_append_mv(rev_append_mv(a, {}), b);
 }
 
-/// Merge two ascending MVEntry lists.
+/// Merge two ascending MVPrep lists using precomputed canonical keys (zero key recomputation).
 // local
-[[nodiscard]] std::vector<MVEntry> merge_mv_lists(std::vector<MVEntry> a, std::vector<MVEntry> b, std::vector<MVEntry> acc) {
+[[nodiscard]] std::vector<MVPrep> merge_prep_lists(std::vector<MVPrep> a, std::vector<MVPrep> b, std::vector<MVPrep> acc) {
   if (al_list_empty(a)) {
-    return rev_append_mv(acc, b);
+    return rev_append_prep(acc, b);
   } else if (al_list_empty(b)) {
-    return rev_append_mv(acc, a);
-  } else if (mventry_lt(al_head(b), al_head(a))) {
-    return merge_mv_lists(a, al_tail(b), al_cons(al_head(b), acc));
+    return rev_append_prep(acc, a);
+  } else if (str_lt(al_head(b).key, al_head(a).key)) {
+    return merge_prep_lists(a, al_tail(b), al_cons(al_head(b), acc));
   } else {
-    return merge_mv_lists(al_tail(a), b, al_cons(al_head(a), acc));
+    return merge_prep_lists(al_tail(a), b, al_cons(al_head(a), acc));
   }
 }
 
-/// Wrap each MVEntry in a singleton run for bottom-up merge sort.
+/// Wrap each prepared MVEntry in a singleton run for bottom-up merge sort.
 // local
-[[nodiscard]] std::vector<std::vector<MVEntry>> msort_mv_init(std::vector<MVEntry> xs, std::vector<std::vector<MVEntry>> acc) {
+[[nodiscard]] std::vector<std::vector<MVPrep>> msort_prep_init(std::vector<MVEntry> xs, std::vector<std::vector<MVPrep>> acc) {
   if (al_list_empty(xs)) {
     return acc;
   } else {
-    return msort_mv_init(al_tail(xs), al_cons(al_list(al_head(xs)), acc));
+    return msort_prep_init(al_tail(xs), al_cons(al_list(prep_mventry(al_head(xs))), acc));
   }
 }
 
-/// Perform one pairwise merge pass over sorted MVEntry runs.
+/// Perform one pairwise merge pass over sorted MVPrep runs.
 // local
-[[nodiscard]] std::vector<std::vector<MVEntry>> msort_mv_pass(std::vector<std::vector<MVEntry>> runs, std::vector<std::vector<MVEntry>> acc) {
+[[nodiscard]] std::vector<std::vector<MVPrep>> msort_prep_pass(std::vector<std::vector<MVPrep>> runs, std::vector<std::vector<MVPrep>> acc) {
   if (al_list_empty(runs)) {
     return acc;
   } else if (al_list_empty(al_tail(runs))) {
     return al_cons(al_head(runs), acc);
   } else {
-    return msort_mv_pass(
+    return msort_prep_pass(
       al_tail(al_tail(runs)),
-      al_cons(merge_mv_lists(al_head(runs), al_head(al_tail(runs)), {}), acc)
+      al_cons(merge_prep_lists(al_head(runs), al_head(al_tail(runs)), {}), acc)
     );
   }
 }
 
-/// Repeatedly merge MVEntry runs until one sorted list remains.
+/// Repeatedly merge MVPrep runs until one sorted list remains.
 // local
-[[nodiscard]] std::vector<MVEntry> msort_mv_all(std::vector<std::vector<MVEntry>> runs) {
+[[nodiscard]] std::vector<MVPrep> msort_prep_all(std::vector<std::vector<MVPrep>> runs) {
   if (al_list_empty(runs)) {
     return {};
   } else if (al_list_empty(al_tail(runs))) {
     return al_head(runs);
   } else {
-    return msort_mv_all(msort_mv_pass(runs, {}));
+    return msort_prep_all(msort_prep_pass(runs, {}));
   }
 }
 
-/// Deduplicate adjacent equal entries in a sorted MVEntry list.
+/// Deduplicate adjacent equal precomputed keys in a sorted MVPrep list.
 // local
-[[nodiscard]] std::vector<MVEntry> dedup_sorted_mv(std::vector<MVEntry> xs, std::optional<std::string> prev_key, std::vector<MVEntry> acc) {
+[[nodiscard]] std::vector<MVPrep> dedup_sorted_prep(std::vector<MVPrep> xs, std::optional<std::string> prev_key, std::vector<MVPrep> acc) {
   if (al_list_empty(xs)) {
-    return rev_append_mv(acc, {});
+    return rev_append_prep(acc, {});
   } else {
-    const auto e = al_head(xs);
-    const auto k = mventry_key(e);
+    const auto p = al_head(xs);
+    const auto k = p.key;
     if ((!al_is_null(prev_key)) && al_equal(k, prev_key)) {
-      return dedup_sorted_mv(al_tail(xs), prev_key, acc);
+      return dedup_sorted_prep(al_tail(xs), prev_key, acc);
     } else {
-      return dedup_sorted_mv(al_tail(xs), k, al_cons(e, acc));
+      return dedup_sorted_prep(al_tail(xs), k, al_cons(p, acc));
     }
   }
 }
 
-/// Canonical MV entry set: sort, deduplicate first, then keep only undominated entries in sorted order.
+/// Canonical MV entry set: precompute keys/summaries once, sort, deduplicate, and keep maximal entries.
 // local
 [[nodiscard]] std::vector<MVEntry> mv_normalize(std::vector<MVEntry> xs) {
-  const auto sorted = msort_mv_all(msort_mv_init(xs, {}));
-  const auto uniq = dedup_sorted_mv(sorted, std::nullopt, {});
-  const auto maxed = filter_maximal(uniq, uniq, {});
-  return rev_append_mv(maxed, {});
+  if (al_list_empty(xs) || al_list_empty(al_tail(xs))) {
+    return xs;
+  } else {
+    const auto sorted = msort_prep_all(msort_prep_init(xs, {}));
+    const auto uniq = dedup_sorted_prep(sorted, std::nullopt, {});
+    const auto maxed = filter_maximal_prep(uniq, uniq, {});
+    return rev_append_mv(maxed, {});
+  }
 }
 
 /// Semilattice join of two MV-Registers: maximal undominated (vc, val) entries, sorted and deduplicated.
@@ -1645,33 +1720,39 @@ using CrdtVal = std::variant<CrdtGCounter, CrdtPNCounter, CrdtLWW, CrdtORSet, Cr
   return join_chunks(chunks, "");
 }
 
-/// Decode rem MVEntry items (each with a non-empty positive vector clock) starting at pos.
+/// Decode rem MVEntry items (each with a non-empty positive vector clock) under total vc-budget starting at pos.
 // local
-[[nodiscard]] std::optional<std::pair<std::vector<MVEntry>, int64_t>> dec_mv_entries_loop(std::string s, int64_t pos, int64_t rem, std::vector<MVEntry> acc) {
+[[nodiscard]] std::optional<std::pair<std::vector<MVEntry>, int64_t>> dec_mv_entries_loop(std::string s, int64_t pos, int64_t rem, int64_t vc_budget, std::vector<MVEntry> acc) {
   if (rem == int64_t{0}) {
     return al_cons(acc, pos);
   } else {
-    const auto vcr = dec_i64_map(s, pos);
-    if (al_is_null(vcr) || al_list_empty(al_map_keys(al_head(vcr)))) {
+    const auto cr = dec_count(s, pos);
+    if (al_is_null(cr) || (al_head(cr) <= int64_t{0}) || (al_head(cr) > vc_budget)) {
       return std::nullopt;
     } else {
-      const auto vr = dec_str(s, al_tail(vcr));
-      if (al_is_null(vr)) {
+      const auto vcr = dec_i64_map_loop(s, al_tail(cr), al_head(cr), std::nullopt, {});
+      if (al_is_null(vcr)) {
         return std::nullopt;
       } else {
-        return dec_mv_entries_loop(
-          s,
-          al_tail(vr),
-          al_fx_sub(rem, int64_t{1}),
-          al_cons(make_mventry(al_head(vcr), al_head(vr)), acc)
-        );
+        const auto vr = dec_str(s, al_tail(vcr));
+        if (al_is_null(vr)) {
+          return std::nullopt;
+        } else {
+          return dec_mv_entries_loop(
+            s,
+            al_tail(vr),
+            al_fx_sub(rem, int64_t{1}),
+            al_fx_sub(vc_budget, al_head(cr)),
+            al_cons(make_mventry(al_head(vcr), al_head(vr)), acc)
+          );
+        }
       }
     }
   }
 }
 
-/// Decode an MVRegister (at most crdt-mv-max-entries entries), normalizing to the canonical maximal
-/// antichain so decoded states merge associatively and idempotently; nil on malformed input.
+/// Decode an MVRegister (at most crdt-mv-max-entries entries and crdt-mv-max-vc-entries total VC components),
+/// normalizing to the canonical maximal antichain so decoded states merge associatively and idempotently.
 [[nodiscard]] std::optional<MVRegister> mvreg_decode(std::string s) {
   if (!(has_magic(s, "MV1;"))) {
     return std::nullopt;
@@ -1680,7 +1761,7 @@ using CrdtVal = std::variant<CrdtGCounter, CrdtPNCounter, CrdtLWW, CrdtORSet, Cr
     if (al_is_null(cr) || (al_head(cr) > crdt_mv_max_entries())) {
       return std::nullopt;
     } else {
-      const auto er = dec_mv_entries_loop(s, al_tail(cr), al_head(cr), {});
+      const auto er = dec_mv_entries_loop(s, al_tail(cr), al_head(cr), crdt_mv_max_vc_entries(), {});
       if ((!al_is_null(er)) && (al_tail(er) == al_len(s))) {
         return make_mvregister(mv_normalize(al_head(er)));
       } else {

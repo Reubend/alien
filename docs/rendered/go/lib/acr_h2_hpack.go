@@ -132,6 +132,7 @@ func alCat(parts ...any) string { out := ""; for _, p := range parts { if s, ok 
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
+func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
 func alMapGetOr(m any, k any, d any) any {
 	mp, ok := m.(map[any]any)
 	if !ok {
@@ -150,6 +151,13 @@ func alPut(m any, k, v any) any {
 		return out
 	}
 	return m
+}
+func alDel(m any, k any) map[any]any {
+	mp, ok := m.(map[any]any)
+	if !ok { panic("map-del: expected map") }
+	out := make(map[any]any, len(mp))
+	for mk, mv := range mp { if mk != k { out[mk] = mv } }
+	return out
 }
 func alNarrow[T any](x any) T {
 	var zero T
@@ -172,11 +180,6 @@ func alNarrow[T any](x any) T {
 		if f, ok := x.(float64); ok { return any(&f).(T) }
 	}
 	return x.(T)
-}
-func alSliceHeadOpt[T any](xs []T) *T {
-	if len(xs) == 0 { return nil }
-	v := xs[0]
-	return &v
 }
 
 // module acr_h2_hpack
@@ -231,9 +234,11 @@ type HpackStrErr struct {
 
 func (HpackStrErr) isHpackStrRes() {}
 
-// RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
+// RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest).
 type HpackCtx struct {
-	Entries []struct{ Head string; Tail string }
+	Table map[int64]struct{ Head string; Tail string }
+	Tail int64
+	Head int64
 	Size int64
 	MaxSize int64
 	ProtoMaxSize int64
@@ -242,8 +247,8 @@ type HpackCtx struct {
 	StaticNames map[string]int64
 }
 
-func makeHpackctx(entries []struct{ Head string; Tail string }, size int64, maxSize int64, protoMaxSize int64, huff H2HuffTable, pendingUpd int64, staticNames map[string]int64) HpackCtx {
-	return HpackCtx{Entries: entries, Size: size, MaxSize: maxSize, ProtoMaxSize: protoMaxSize, Huff: huff, PendingUpd: pendingUpd, StaticNames: staticNames}
+func makeHpackctx(table map[int64]struct{ Head string; Tail string }, tail int64, head int64, size int64, maxSize int64, protoMaxSize int64, huff H2HuffTable, pendingUpd int64, staticNames map[string]int64) HpackCtx {
+	return HpackCtx{Table: table, Tail: tail, Head: head, Size: size, MaxSize: maxSize, ProtoMaxSize: protoMaxSize, Huff: huff, PendingUpd: pendingUpd, StaticNames: staticNames}
 }
 
 // Internal result of decoding an HPACK header block (mirrors HpackDecodeRes).
@@ -1434,43 +1439,66 @@ func hpackEntrySize(name string, val string) int64 {
 	return alWrap((alWrap((alLen(name) + alLen(val))) + 32))
 }
 
-// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
-func acrH2HpackNew(maxTableSize int64) HpackCtx {
-	msz := func() any { if (maxTableSize < 0) { return 0 }; return maxTableSize }()
-	return makeHpackctx(nil, 0, msz, msz, buildHuffTable(), -1, hpackIndexNames(61, map[any]any{}))
-}
-
-// Drop the oldest (last) entry from a non-empty dynamic table entry list.
+// Collect dynamic table entries from seq up to head - 1 into newest-first list acc.
 // local
-func dropLastEntry(xs []struct{ Head string; Tail string }, acc []struct{ Head string; Tail string }) struct{ Head []struct{ Head string; Tail string }; Tail struct{ Head string; Tail string } } {
-	if (alTail(xs) == nil) {
-		return struct{ Head []struct{ Head string; Tail string }; Tail struct{ Head string; Tail string } }{Head: reverse(acc), Tail: alHead(xs)}
+func hpackEntriesLoop(tbl map[int64]struct{ Head string; Tail string }, seq int64, head int64, acc []struct{ Head string; Tail string }) []struct{ Head string; Tail string } {
+	if (seq >= head) {
+		return acc
 	} else {
-		return dropLastEntry(alTail(xs), alCons(alHead(xs), acc))
+		return hpackEntriesLoop(tbl, alWrap((seq + 1)), head, alCons(tbl[seq], acc))
 	}
 }
 
-// Evict oldest entries until dynamic table size fits within target-max.
+// Return dynamic table entries in newest-first RFC 7541 order.
+func hpackctxEntries(ctx HpackCtx) []struct{ Head string; Tail string } {
+	return hpackEntriesLoop(hpackctxTable(ctx), hpackctxTail(ctx), hpackctxHead(ctx), nil)
+}
+
+// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
+func acrH2HpackNew(maxTableSize int64) HpackCtx {
+	msz := func() any { if (maxTableSize < 0) { return 0 }; return maxTableSize }()
+	return makeHpackctx(
+		map[any]any{},
+		0,
+		0,
+		0,
+		msz,
+		msz,
+		buildHuffTable(),
+		-1,
+		hpackIndexNames(61, map[any]any{}),
+	)
+}
+
+// Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+// emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
 // local
-func hpackEvict(entries []struct{ Head string; Tail string }, sz int64, targetMax int64) struct{ Head []struct{ Head string; Tail string }; Tail int64 } {
-	if ((sz <= targetMax) || (entries == nil)) {
-		return struct{ Head []struct{ Head string; Tail string }; Tail int64 }{Head: entries, Tail: sz}
+func hpackEvict(tbl map[int64]struct{ Head string; Tail string }, tail int64, head int64, sz int64, targetMax int64) (map[int64]struct{ Head string; Tail string }, int64, int64, int64) {
+	if ((targetMax <= 0) || (tail >= head)) {
+		return map[any]any{}, 0, 0, 0
+	} else if (sz <= targetMax) {
+		return tbl, tail, head, sz
 	} else {
-		dropped := dropLastEntry(entries, nil)
-		rest := alHead(dropped)
-		lastE := alTail(dropped)
-		esz := hpackEntrySize(alHead(lastE), alTail(lastE))
-		return hpackEvict(rest, alWrap((sz - esz)), targetMax)
+		old := tbl[tail]
+		esz := hpackEntrySize(alHead(old), alTail(old))
+		ntail := alWrap((tail + 1))
+		if (ntail >= head) {
+			return map[any]any{}, 0, 0, 0
+		} else {
+			return hpackEvict(alDel(tbl, tail), ntail, head, alWrap((sz - esz)), targetMax)
+		}
 	}
 }
 
 // Update the HPACK context's active max dynamic table size (clamped >= 0), evicting entries as needed.
 func acrH2HpackSetMaxSize(ctx HpackCtx, newMax int64) HpackCtx {
 	nm := func() any { if (newMax < 0) { return 0 }; return newMax }()
-	ev := hpackEvict(hpackctxEntries(ctx), hpackctxSize(ctx), nm)
+	tbl, tail, head, sz := hpackEvict(hpackctxTable(ctx), hpackctxTail(ctx), hpackctxHead(ctx), hpackctxSize(ctx), nm)
 	return makeHpackctx(
-		alHead(ev),
-		alTail(ev),
+		tbl,
+		tail,
+		head,
+		sz,
 		nm,
 		hpackctxProtoMaxSize(ctx),
 		hpackctxHuff(ctx),
@@ -1485,20 +1513,12 @@ func acrH2HpackSetProtoMax(ctx HpackCtx, protoMax int64) HpackCtx {
 	pm := func() any { if (protoMax < 0) { return 0 }; return protoMax }()
 	oldMax := hpackctxMaxSize(ctx)
 	effMax := fxMin(oldMax, pm)
-	ev := hpackEvict(hpackctxEntries(ctx), hpackctxSize(ctx), effMax)
 	pend := func() any { if (effMax == oldMax) { return hpackctxPendingUpd(ctx) }; return effMax }()
-	return makeHpackctx(
-		alHead(ev),
-		alTail(ev),
-		effMax,
-		pm,
-		hpackctxHuff(ctx),
-		pend,
-		hpackctxStaticNames(ctx),
-	)
+	tbl, tail, head, sz := hpackEvict(hpackctxTable(ctx), hpackctxTail(ctx), hpackctxHead(ctx), hpackctxSize(ctx), effMax)
+	return makeHpackctx(tbl, tail, head, sz, effMax, pm, hpackctxHuff(ctx), pend, hpackctxStaticNames(ctx))
 }
 
-// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
+// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1).
 // local
 func hpackInsert(ctx HpackCtx, name string, val string) HpackCtx {
 	esz := hpackEntrySize(name, val)
@@ -1506,12 +1526,30 @@ func hpackInsert(ctx HpackCtx, name string, val string) HpackCtx {
 	pmsz := hpackctxProtoMaxSize(ctx)
 	ht := hpackctxHuff(ctx)
 	if (esz > msz) {
-		return makeHpackctx(nil, 0, msz, pmsz, ht, hpackctxPendingUpd(ctx), hpackctxStaticNames(ctx))
-	} else {
-		ev := hpackEvict(hpackctxEntries(ctx), hpackctxSize(ctx), alWrap((msz - esz)))
 		return makeHpackctx(
-			alCons(alCons(name, val), alHead(ev)),
-			alWrap((alTail(ev) + esz)),
+			map[any]any{},
+			0,
+			0,
+			0,
+			msz,
+			pmsz,
+			ht,
+			hpackctxPendingUpd(ctx),
+			hpackctxStaticNames(ctx),
+		)
+	} else {
+		tbl, tail, head, sz := hpackEvict(
+	hpackctxTable(ctx),
+	hpackctxTail(ctx),
+	hpackctxHead(ctx),
+	hpackctxSize(ctx),
+	alWrap((msz - esz)),
+)
+		return makeHpackctx(
+			alPut(tbl, head, alCons(name, val)),
+			tail,
+			alWrap((head + 1)),
+			alWrap((sz + esz)),
 			msz,
 			pmsz,
 			ht,
@@ -1521,19 +1559,7 @@ func hpackInsert(ctx HpackCtx, name string, val string) HpackCtx {
 	}
 }
 
-// Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range.
-// local
-func listNthEntry(xs []struct{ Head string; Tail string }, k int64) *struct{ Head string; Tail string } {
-	if (xs == nil) {
-		return nil
-	} else if (k == 0) {
-		return alSliceHeadOpt(xs)
-	} else {
-		return listNthEntry(alTail(xs), alWrap((k - 1)))
-	}
-}
-
-// Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables.
+// Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1).
 // local
 func hpackTableGet(ctx HpackCtx, idx int64) *struct{ Head string; Tail string } {
 	if (idx <= 0) {
@@ -1541,7 +1567,14 @@ func hpackTableGet(ctx HpackCtx, idx int64) *struct{ Head string; Tail string } 
 	} else if (idx <= 61) {
 		return alNarrow[*struct{ Head string; Tail string }](alAt(hpackStaticEntries(), idx))
 	} else {
-		return listNthEntry(hpackctxEntries(ctx), alWrap((idx - 62)))
+		rel := alWrap((idx - 62))
+		head := hpackctxHead(ctx)
+		tail := hpackctxTail(ctx)
+		if (rel >= alWrap((head - tail))) {
+			return nil
+		} else {
+			return alNarrow[*struct{ Head string; Tail string }](alGet(hpackctxTable(ctx), alWrap((alWrap((head - 1)) - rel))))
+		}
 	}
 }
 
@@ -1562,19 +1595,21 @@ func hpackStaticExact(name string, val string, idx int64) int64 {
 	}
 }
 
-// Search dynamic table entries starting at index idx for exact or name-only match.
+// Search dynamic table entries from seq down to tail (newest first) for exact or name-only match.
 // local
-func hpackFindDynamic(xs []struct{ Head string; Tail string }, name string, val string, idx int64, nameIdx int64) struct{ Head int64; Tail bool } {
-	if (xs == nil) {
+func hpackFindDynamic(tbl map[int64]struct{ Head string; Tail string }, seq int64, tail int64, name string, val string, idx int64, nameIdx int64) struct{ Head int64; Tail bool } {
+	if (seq < tail) {
 		return struct{ Head int64; Tail bool }{Head: nameIdx, Tail: nil}
 	} else {
-		e := alHead(xs)
+		e := tbl[seq]
 		if alEqual(alHead(e), name) {
 			if alEqual(alTail(e), val) {
 				return struct{ Head int64; Tail bool }{Head: idx, Tail: true}
 			} else {
 				return hpackFindDynamic(
-					alTail(xs),
+					tbl,
+					alWrap((seq - 1)),
+					tail,
 					name,
 					val,
 					alWrap((idx + 1)),
@@ -1582,7 +1617,7 @@ func hpackFindDynamic(xs []struct{ Head string; Tail string }, name string, val 
 				)
 			}
 		} else {
-			return hpackFindDynamic(alTail(xs), name, val, alWrap((idx + 1)), nameIdx)
+			return hpackFindDynamic(tbl, alWrap((seq - 1)), tail, name, val, alWrap((idx + 1)), nameIdx)
 		}
 	}
 }
@@ -1595,7 +1630,15 @@ func hpackFind(ctx HpackCtx, name string, val string) struct{ Head int64; Tail b
 	if (exact > 0) {
 		return struct{ Head int64; Tail bool }{Head: exact, Tail: true}
 	} else {
-		return hpackFindDynamic(hpackctxEntries(ctx), name, val, 62, first)
+		return hpackFindDynamic(
+			hpackctxTable(ctx),
+			alWrap((hpackctxHead(ctx) - 1)),
+			hpackctxTail(ctx),
+			name,
+			val,
+			62,
+			first,
+		)
 	}
 }
 
@@ -1646,7 +1689,9 @@ func acrH2HpackEncode(ctx HpackCtx, headers []struct{ Head string; Tail string }
 		return hpackEncodeLoop(ctx, headers, useHuffman, nil)
 	} else {
 		ctx1 := makeHpackctx(
-			hpackctxEntries(ctx),
+			hpackctxTable(ctx),
+			hpackctxTail(ctx),
+			hpackctxHead(ctx),
 			hpackctxSize(ctx),
 			hpackctxMaxSize(ctx),
 			hpackctxProtoMaxSize(ctx),

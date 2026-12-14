@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 107 fns, 7 structs | 0 effectful]
+// [Alien pure view (ts) | 107 fns, 8 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -150,6 +150,12 @@ export namespace acr_crdt {
   /** Maximum number of concurrent MV-Register entries admitted from the wire (bounds quadratic merge work). */
   export function crdtMvMaxEntries(): bigint {
     return 1024n;
+  }
+
+  /** Maximum total vector-clock components across all entries of one wire MV-Register (bounds O(N^2 * K) DoS). */
+  // local
+  function crdtMvMaxVcEntries(): bigint {
+    return 65536n;
   }
 
   /** Saturating addition of two non-negative fixnums, clamped at crdt-fx-cap instead of wrapping negative. */
@@ -503,30 +509,6 @@ export namespace acr_crdt {
     return makeMvregister(null);
   }
 
-  /** Return t iff every key in ks has a[k] <= b[k]. */
-  // local
-  function vcLeqKeys(ks: readonly string[], a: ReadonlyMap<string, bigint>, b: ReadonlyMap<string, bigint>): boolean {
-    if ((ks === null)) {
-      return true;
-    } else if ((al_map_get_or(a, head(ks), 0n) > al_map_get_or(b, head(ks), 0n))) {
-      return null;
-    } else {
-      return vcLeqKeys(tail(ks), a, b);
-    }
-  }
-
-  /** Return t iff vector clock a is causally less-than-or-equal to b. */
-  // local
-  function vcLeq(a: ReadonlyMap<string, bigint>, b: ReadonlyMap<string, bigint>): boolean {
-    return vcLeqKeys(mapKeys(a), a, b);
-  }
-
-  /** Return t iff vector clock a is strictly dominated by b (a <= b and not b <= a). */
-  // local
-  function vcLt(a: ReadonlyMap<string, bigint>, b: ReadonlyMap<string, bigint>): boolean {
-    return (al_truthy(vcLeq(a, b)) ? al_bool((!(al_truthy(vcLeq(b, a))))) : null);
-  }
-
   /** Compute the pointwise maximum vector clock across all entries in xs. */
   // local
   function vcLubEntries(xs: readonly MVEntry[], acc: ReadonlyMap<string, bigint>): ReadonlyMap<string, bigint> {
@@ -566,54 +548,112 @@ export namespace acr_crdt {
     return sortStrings(mvExtractVals(mvregisterEntries(reg), null));
   }
 
-  /** Build a canonical string representation of a vector clock for deterministic ordering. */
+  /** Precomputed canonical key and positive vector-clock summary for one MVEntry during normalization. */
+  export interface MVPrep {
+    readonly key: string;
+    readonly entry: MVEntry;
+    readonly vc: ReadonlyMap<string, bigint>;
+    readonly pairs: readonly [string, bigint][];
+    readonly cnt: bigint;
+    readonly sum: bigint;
+    readonly pk: string;
+    readonly pv: bigint;
+  }
+
+  /**
+   * Single-pass scan over sorted vector-clock keys building the canonical key string, positive (k . v) pairs,
+   * positive count, saturating sum, and peak component (pk, pv) for O(1) non-domination rejection.
+   */
   // local
-  function vcCanonLoop(ks: readonly string[], vc: ReadonlyMap<string, bigint>, acc: readonly string[]): string {
+  function prepVcLoop(ks: readonly string[], vc: ReadonlyMap<string, bigint>, chunks: readonly string[], pairs: readonly [string, bigint][], cnt: bigint, sum_2: bigint, pk: string, pv: bigint): [string, readonly [string, bigint][], bigint, bigint, string, bigint] {
     if ((ks === null)) {
-      return joinChunks(acc, "");
+      return [joinChunks(chunks, ""), pairs, cnt, sum_2, pk, pv];
     } else {
       const k = head(ks);
       const v = al_map_get_or(vc, k, 0n);
       const chunk = (al_str(al_len(k)) + ":" + k + "=" + al_str(v) + ";");
-      return vcCanonLoop(tail(ks), vc, cons(chunk, acc));
+      if ((v > 0n)) {
+        const better = al_bool((v > pv));
+        return prepVcLoop(tail(ks), vc, cons(chunk, chunks), cons(cons(k, v), pairs), al_wrap((cnt + 1n)), satAdd(sum_2, v), (al_truthy(better) ? k : pk), (al_truthy(better) ? v : pv));
+      } else {
+        return prepVcLoop(tail(ks), vc, cons(chunk, chunks), pairs, cnt, sum_2, pk, pv);
+      }
     }
   }
 
-  /** Canonical string key for an MVEntry so merged entry lists have deterministic order. */
+  /** Precompute canonical key and vector-clock summary for one MVEntry once before sorting and filtering. */
   // local
-  function mventryKey(e: MVEntry): string {
+  function prepMventry(e: MVEntry): MVPrep {
     const vc = mventryVc(e);
-    const cks = vcCanonLoop(sortStrings(mapKeys(vc)), vc, null);
     const v = mventryVal(e);
-    return (al_str(al_len(cks)) + ":" + cks + al_str(al_len(v)) + ":" + v);
+    const [cks, pairs, cnt, sum_2, pk, pv]: [string, readonly [string, bigint][], bigint, bigint, string, bigint] = prepVcLoop(sortStrings(mapKeys(vc)), vc, null, null, 0n, 0n, "", 0n);
+    return makeMvprep(
+      (al_str(al_len(cks)) + ":" + cks + al_str(al_len(v)) + ":" + v),
+      e,
+      vc,
+      pairs,
+      cnt,
+      sum_2,
+      pk,
+      pv
+    );
   }
 
-  /** Strict total order on MVEntry via canonical key. */
+  /** Return t iff every positive (k . v) pair in ps has v <= b[k] (zero map-keys allocation). */
   // local
-  function mventryLt(a: MVEntry, b: MVEntry): boolean {
-    return strLt(mventryKey(a), mventryKey(b));
-  }
-
-  /** Return t iff entry e is strictly dominated by any entry in all. */
-  // local
-  function mventryDominated(e: MVEntry, all: readonly MVEntry[]): boolean {
-    if ((all === null)) {
+  function prepVcLeq(ps: readonly [string, bigint][], b: ReadonlyMap<string, bigint>): boolean {
+    if ((ps === null)) {
+      return true;
+    } else if ((head(ps)[1] > al_map_get_or(b, head(ps)[0], 0n))) {
       return null;
-    } else if (al_truthy(vcLt(mventryVc(e), mventryVc(head(all))))) {
+    } else {
+      return prepVcLeq(tail(ps), b);
+    }
+  }
+
+  /** Return t iff prepared entry a is strictly causally dominated by prepared entry b. */
+  // local
+  function prepVcLt(a: MVPrep, b: MVPrep): boolean {
+    const sa = mvprepSum(a);
+    const sb = mvprepSum(b);
+    const pv = mvprepPv(a);
+    if ((mvprepCnt(a) > mvprepCnt(b))) {
+      return null;
+    } else if ((sa > sb)) {
+      return null;
+    } else if (((sa === sb) && (sb < crdtFxCap()))) {
+      return null;
+    } else if (((pv > 0n) && (pv > al_map_get_or(mvprepVc(b), mvprepPk(a), 0n)))) {
+      return null;
+    } else if ((!(al_truthy(prepVcLeq(mvprepPairs(a), mvprepVc(b)))))) {
+      return null;
+    } else if ((sa < sb)) {
       return true;
     } else {
-      return mventryDominated(e, tail(all));
+      return al_bool((!(al_truthy(prepVcLeq(mvprepPairs(b), mvprepVc(a))))));
     }
   }
 
-  /** Filter entries xs, keeping only those not strictly dominated by any entry in all. */
+  /** Return t iff prepared entry p is strictly dominated by any entry in all. */
   // local
-  function filterMaximal(xs: readonly MVEntry[], all: readonly MVEntry[], acc: readonly MVEntry[]): readonly MVEntry[] {
+  function prepDominated(p: MVPrep, all: readonly MVPrep[]): boolean {
+    if ((all === null)) {
+      return null;
+    } else if (al_truthy(prepVcLt(p, head(all)))) {
+      return true;
+    } else {
+      return prepDominated(p, tail(all));
+    }
+  }
+
+  /** Filter prepared entries xs, keeping only entries not strictly dominated by any entry in all. */
+  // local
+  function filterMaximalPrep(xs: readonly MVPrep[], all: readonly MVPrep[], acc: readonly MVEntry[]): readonly MVEntry[] {
     if ((xs === null)) {
       return acc;
     } else {
-      const e = head(xs);
-      return filterMaximal(tail(xs), all, (al_truthy(mventryDominated(e, all)) ? acc : cons(e, acc)));
+      const p = head(xs);
+      return filterMaximalPrep(tail(xs), all, (al_truthy(prepDominated(p, all)) ? acc : cons(mvprepEntry(p), acc)));
     }
   }
 
@@ -627,83 +667,97 @@ export namespace acr_crdt {
     }
   }
 
+  /** Reverse-append MVPrep list onto tail. */
+  // local
+  function revAppendPrep(xs: readonly MVPrep[], tail_2: readonly MVPrep[]): readonly MVPrep[] {
+    if ((xs === null)) {
+      return tail_2;
+    } else {
+      return revAppendPrep(tail(xs), cons(head(xs), tail_2));
+    }
+  }
+
   /** Append two MVEntry lists in O(1) stack via two tail-recursive reverse-appends. */
   // local
   function appendMventries(a: readonly MVEntry[], b: readonly MVEntry[]): readonly MVEntry[] {
     return revAppendMv(revAppendMv(a, null), b);
   }
 
-  /** Merge two ascending MVEntry lists. */
+  /** Merge two ascending MVPrep lists using precomputed canonical keys (zero key recomputation). */
   // local
-  function mergeMvLists(a: readonly MVEntry[], b: readonly MVEntry[], acc: readonly MVEntry[]): readonly MVEntry[] {
+  function mergePrepLists(a: readonly MVPrep[], b: readonly MVPrep[], acc: readonly MVPrep[]): readonly MVPrep[] {
     if ((a === null)) {
-      return revAppendMv(acc, b);
+      return revAppendPrep(acc, b);
     } else if ((b === null)) {
-      return revAppendMv(acc, a);
-    } else if (al_truthy(mventryLt(head(b), head(a)))) {
-      return mergeMvLists(a, tail(b), cons(head(b), acc));
+      return revAppendPrep(acc, a);
+    } else if (al_truthy(strLt(mvprepKey(head(b)), mvprepKey(head(a))))) {
+      return mergePrepLists(a, tail(b), cons(head(b), acc));
     } else {
-      return mergeMvLists(tail(a), b, cons(head(a), acc));
+      return mergePrepLists(tail(a), b, cons(head(a), acc));
     }
   }
 
-  /** Wrap each MVEntry in a singleton run for bottom-up merge sort. */
+  /** Wrap each prepared MVEntry in a singleton run for bottom-up merge sort. */
   // local
-  function msortMvInit(xs: readonly MVEntry[], acc: readonly (readonly MVEntry[])[]): readonly (readonly MVEntry[])[] {
+  function msortPrepInit(xs: readonly MVEntry[], acc: readonly (readonly MVPrep[])[]): readonly (readonly MVPrep[])[] {
     if ((xs === null)) {
       return acc;
     } else {
-      return msortMvInit(tail(xs), cons([head(xs)], acc));
+      return msortPrepInit(tail(xs), cons([prepMventry(head(xs))], acc));
     }
   }
 
-  /** Perform one pairwise merge pass over sorted MVEntry runs. */
+  /** Perform one pairwise merge pass over sorted MVPrep runs. */
   // local
-  function msortMvPass(runs: readonly (readonly MVEntry[])[], acc: readonly (readonly MVEntry[])[]): readonly (readonly MVEntry[])[] {
+  function msortPrepPass(runs: readonly (readonly MVPrep[])[], acc: readonly (readonly MVPrep[])[]): readonly (readonly MVPrep[])[] {
     if ((runs === null)) {
       return acc;
     } else if ((tail(runs) === null)) {
       return cons(head(runs), acc);
     } else {
-      return msortMvPass(tail(tail(runs)), cons(mergeMvLists(head(runs), head(tail(runs)), null), acc));
+      return msortPrepPass(tail(tail(runs)), cons(mergePrepLists(head(runs), head(tail(runs)), null), acc));
     }
   }
 
-  /** Repeatedly merge MVEntry runs until one sorted list remains. */
+  /** Repeatedly merge MVPrep runs until one sorted list remains. */
   // local
-  function msortMvAll(runs: readonly (readonly MVEntry[])[]): readonly MVEntry[] {
+  function msortPrepAll(runs: readonly (readonly MVPrep[])[]): readonly MVPrep[] {
     if ((runs === null)) {
       return null;
     } else if ((tail(runs) === null)) {
       return head(runs);
     } else {
-      return msortMvAll(msortMvPass(runs, null));
+      return msortPrepAll(msortPrepPass(runs, null));
     }
   }
 
-  /** Deduplicate adjacent equal entries in a sorted MVEntry list. */
+  /** Deduplicate adjacent equal precomputed keys in a sorted MVPrep list. */
   // local
-  function dedupSortedMv(xs: readonly MVEntry[], prevKey: string | null, acc: readonly MVEntry[]): readonly MVEntry[] {
+  function dedupSortedPrep(xs: readonly MVPrep[], prevKey: string | null, acc: readonly MVPrep[]): readonly MVPrep[] {
     if ((xs === null)) {
-      return revAppendMv(acc, null);
+      return revAppendPrep(acc, null);
     } else {
-      const e = head(xs);
-      const k = mventryKey(e);
+      const p = head(xs);
+      const k = mvprepKey(p);
       if (((!(prevKey === null)) && al_equal(k, prevKey))) {
-        return dedupSortedMv(tail(xs), prevKey, acc);
+        return dedupSortedPrep(tail(xs), prevKey, acc);
       } else {
-        return dedupSortedMv(tail(xs), k, cons(e, acc));
+        return dedupSortedPrep(tail(xs), k, cons(p, acc));
       }
     }
   }
 
-  /** Canonical MV entry set: sort, deduplicate first, then keep only undominated entries in sorted order. */
+  /** Canonical MV entry set: precompute keys/summaries once, sort, deduplicate, and keep maximal entries. */
   // local
   function mvNormalize(xs: readonly MVEntry[]): readonly MVEntry[] {
-    const sorted = msortMvAll(msortMvInit(xs, null));
-    const uniq = dedupSortedMv(sorted, null, null);
-    const maxed = filterMaximal(uniq, uniq, null);
-    return revAppendMv(maxed, null);
+    if (((xs === null) || (tail(xs) === null))) {
+      return xs;
+    } else {
+      const sorted = msortPrepAll(msortPrepInit(xs, null));
+      const uniq = dedupSortedPrep(sorted, null, null);
+      const maxed = filterMaximalPrep(uniq, uniq, null);
+      return revAppendMv(maxed, null);
+    }
   }
 
   /** Semilattice join of two MV-Registers: maximal undominated (vc, val) entries, sorted and deduplicated. */
@@ -1148,29 +1202,34 @@ export namespace acr_crdt {
     return joinChunks(chunks, "");
   }
 
-  /** Decode rem MVEntry items (each with a non-empty positive vector clock) starting at pos. */
+  /** Decode rem MVEntry items (each with a non-empty positive vector clock) under total vc-budget starting at pos. */
   // local
-  function decMvEntriesLoop(s: string, pos: bigint, rem: bigint, acc: readonly MVEntry[]): [readonly MVEntry[], bigint] | null {
+  function decMvEntriesLoop(s: string, pos: bigint, rem: bigint, vcBudget: bigint, acc: readonly MVEntry[]): [readonly MVEntry[], bigint] | null {
     if ((rem === 0n)) {
       return cons(acc, pos);
     } else {
-      const vcr = decI64Map(s, pos);
-      if (((vcr === null) || (mapKeys(head(vcr)) === null))) {
+      const cr = decCount(s, pos);
+      if (((cr === null) || (head(cr) <= 0n) || (head(cr) > vcBudget))) {
         return null;
       } else {
-        const vr = decStr(s, tail(vcr));
-        if ((vr === null)) {
+        const vcr = decI64MapLoop(s, tail(cr), head(cr), null, new Map());
+        if ((vcr === null)) {
           return null;
         } else {
-          return decMvEntriesLoop(s, tail(vr), al_wrap((rem - 1n)), cons(makeMventry(head(vcr), head(vr)), acc));
+          const vr = decStr(s, tail(vcr));
+          if ((vr === null)) {
+            return null;
+          } else {
+            return decMvEntriesLoop(s, tail(vr), al_wrap((rem - 1n)), al_wrap((vcBudget - head(cr))), cons(makeMventry(head(vcr), head(vr)), acc));
+          }
         }
       }
     }
   }
 
   /**
-   * Decode an MVRegister (at most crdt-mv-max-entries entries), normalizing to the canonical maximal
-   * antichain so decoded states merge associatively and idempotently; nil on malformed input.
+   * Decode an MVRegister (at most crdt-mv-max-entries entries and crdt-mv-max-vc-entries total VC components),
+   * normalizing to the canonical maximal antichain so decoded states merge associatively and idempotently.
    */
   export function mvregDecode(s: string): MVRegister | null {
     if ((!(al_truthy(hasMagic(s, "MV1;"))))) {
@@ -1180,7 +1239,7 @@ export namespace acr_crdt {
       if (((cr === null) || (head(cr) > crdtMvMaxEntries()))) {
         return null;
       } else {
-        const er = decMvEntriesLoop(s, tail(cr), head(cr), null);
+        const er = decMvEntriesLoop(s, tail(cr), head(cr), crdtMvMaxVcEntries(), null);
         if (((!(er === null)) && (tail(er) === al_len(s)))) {
           return makeMvregister(mvNormalize(head(er)));
         } else {

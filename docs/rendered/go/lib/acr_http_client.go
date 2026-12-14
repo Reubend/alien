@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 35 fns, 2 structs | 20 effectful]
+// [Alien pure view (go) | 36 fns, 2 structs | 20 effectful]
 package acr_http_client
 
 // Alien semantics helpers used below
@@ -285,6 +285,23 @@ func formatHttpRequestWire[K any, U any](host string, port int64, method string,
 	return bytesConcat(reverse(parts))
 }
 
+// Validates response Transfer-Encoding and Content-Length framing headers per RFC 9110 Section 8.6
+// and RFC 9112 Sections 6.1/6.3, including for bodyless responses (101, 204, 304, HEAD, CONNECT 2xx).
+// local
+func respFramingOkP(status int64, upgrade bool, hasTe bool, te string, hasCl bool, cl int64) bool {
+	if ((alTruthy(upgrade) || (status == 204)) && (alTruthy(hasTe) || alTruthy(hasCl))) {
+		return nil
+	} else if (alTruthy(hasTe) && alTruthy(hasCl)) {
+		return nil
+	} else if (alTruthy(hasTe) && (!(alEqual(httpAsciiLower(httpTrimOws(te)), "chunked")))) {
+		return nil
+	} else if (alTruthy(hasCl) && (cl < 0)) {
+		return nil
+	} else {
+		return true
+	}
+}
+
 // read-http-response-cap with the default 16 MiB response body bound.
 // !caps: !io
 func readHttpResponseLoop(fd int64, buf string, method string, timeoutMs int64, rem1xx int64) struct{ Head *HttpClientResp; Tail bool } {
@@ -319,6 +336,8 @@ func readHttpResponseCap(fd int64, buf string, method string, timeoutMs int64, r
 			te0 := func() any { if alTruthy(hasTe) { return alGet(headers, "transfer-encoding") }; return "" }()
 			te := func() any { if stringp(te0) { return te0 }; return "" }()
 			hasCl := alHas(headers, "content-length")
+			cl0 := func() any { if alTruthy(hasCl) { return alGet(headers, "content-length") }; return "" }()
+			cl := func() any { if (alTruthy(hasCl) && stringp(cl0)) { return httpParseNonnegInt(cl0) }; return -1 }()
 			isInterim := ((status >= 100) && (status < 200) && (!(status == 101)))
 			upgrade := ((status == 101) || (alEqual(method, "CONNECT") && (status >= 200) && (status < 300)))
 			noBody := alOr(
@@ -335,7 +354,7 @@ func readHttpResponseCap(fd int64, buf string, method string, timeoutMs int64, r
 				} else {
 					return readHttpResponseCap(fd, rest0, method, timeoutMs, alWrap((rem1xx - 1)), maxBody)
 				}
-			} else if (((status == 101) || (status == 204)) && (alTruthy(hasTe) || alTruthy(hasCl))) {
+			} else if (!(alTruthy(respFramingOkP(status, upgrade, hasTe, te, hasCl, cl)))) {
 				return struct{ Head *HttpClientResp; Tail bool }{Head: nil, Tail: nil}
 			} else if alTruthy(noBody) {
 				return struct{ Head *HttpClientResp; Tail bool }{Head: map[any]any{
@@ -345,20 +364,12 @@ func readHttpResponseCap(fd int64, buf string, method string, timeoutMs int64, r
 					alSym(":headers"): headers,
 					alSym(":body"): "",
 				}, Tail: nil}
-			} else if (alTruthy(hasTe) && alTruthy(hasCl)) {
-				return struct{ Head *HttpClientResp; Tail bool }{Head: nil, Tail: nil}
 			} else {
-				cl0 := func() any { if alTruthy(hasCl) { return alGet(headers, "content-length") }; return "" }()
-				cl := func() any { if (alTruthy(hasCl) && stringp(cl0)) { return httpParseNonnegInt(cl0) }; return -1 }()
 				br := func() any {
 					if alTruthy(hasTe) {
-						if alEqual(httpAsciiLower(httpTrimOws(te)), "chunked") {
-							return httpReadChunked(fd, rest0, maxBody, timeoutMs)
-						} else {
-							return []any{alSym("err"), "unsupported transfer encoding", ""}
-						}
+						return httpReadChunked(fd, rest0, maxBody, timeoutMs)
 					} else if alTruthy(hasCl) {
-						if ((cl >= 0) && (cl <= maxBody)) {
+						if (cl <= maxBody) {
 							return httpReadExactBody(fd, rest0, cl, timeoutMs)
 						} else {
 							return []any{alSym("err"), "invalid content length", ""}
@@ -475,6 +486,8 @@ func tlsReadHttpResponseCap(conn tls.Tlsconnection, buf string, method string, t
 			te0 := func() any { if alTruthy(hasTe) { return alGet(headers, "transfer-encoding") }; return "" }()
 			te := func() any { if stringp(te0) { return te0 }; return "" }()
 			hasCl := alHas(headers, "content-length")
+			cl0 := func() any { if alTruthy(hasCl) { return alGet(headers, "content-length") }; return "" }()
+			cl := func() any { if (alTruthy(hasCl) && stringp(cl0)) { return httpParseNonnegInt(cl0) }; return -1 }()
 			isInterim := ((status >= 100) && (status < 200) && (!(status == 101)))
 			upgrade := ((status == 101) || (alEqual(method, "CONNECT") && (status >= 200) && (status < 300)))
 			noBody := alOr(
@@ -491,7 +504,7 @@ func tlsReadHttpResponseCap(conn tls.Tlsconnection, buf string, method string, t
 				} else {
 					return tlsReadHttpResponseCap(c1, rest0, method, timeoutMs, alWrap((rem1xx - 1)), maxBody)
 				}
-			} else if (((status == 101) || (status == 204)) && (alTruthy(hasTe) || alTruthy(hasCl))) {
+			} else if (!(alTruthy(respFramingOkP(status, upgrade, hasTe, te, hasCl, cl)))) {
 				return []any{alSym("err"), nil, "", c1}
 			} else if alTruthy(noBody) {
 				return []any{
@@ -506,39 +519,31 @@ func tlsReadHttpResponseCap(conn tls.Tlsconnection, buf string, method string, t
 					rest0,
 					c1,
 				}
-			} else if (alTruthy(hasTe) && alTruthy(hasCl)) {
-				return []any{alSym("err"), nil, "", c1}
 			} else if alTruthy(hasTe) {
-				if (!(alEqual(httpAsciiLower(httpTrimOws(te)), "chunked"))) {
-					return []any{alSym("err"), nil, "", c1}
-				} else {
-					_ = tlsReadChunkedLoop(c1, rest0, maxBody, timeoutMs, 0, nil)
-					if false {
-						return []any{alSym("err"), nil, "", c2}
-					}
-					if false {
-						return []any{alSym("err"), nil, "", c2}
-					}
-					if false {
-						return []any{
-							alSym("ok"),
-							map[any]any{
-								alSym(":status"): status,
-								alSym(":reason"): reason,
-								alSym(":version"): version,
-								alSym(":headers"): headers,
-								alSym(":body"): body,
-							},
-							rest1,
-							c2,
-						}
-					}
-					panic("non-exhaustive")
+				_ = tlsReadChunkedLoop(c1, rest0, maxBody, timeoutMs, 0, nil)
+				if false {
+					return []any{alSym("err"), nil, "", c2}
 				}
+				if false {
+					return []any{alSym("err"), nil, "", c2}
+				}
+				if false {
+					return []any{
+						alSym("ok"),
+						map[any]any{
+							alSym(":status"): status,
+							alSym(":reason"): reason,
+							alSym(":version"): version,
+							alSym(":headers"): headers,
+							alSym(":body"): body,
+						},
+						rest1,
+						c2,
+					}
+				}
+				panic("non-exhaustive")
 			} else if alTruthy(hasCl) {
-				cl0 := alGet(headers, "content-length")
-				cl := func() any { if stringp(cl0) { return httpParseNonnegInt(cl0) }; return -1 }()
-				if ((cl < 0) || (cl > maxBody)) {
+				if (cl > maxBody) {
 					return []any{alSym("err"), nil, "", c1}
 				} else {
 					_ = tlsReadExactBody(c1, rest0, cl, timeoutMs)
@@ -638,9 +643,9 @@ func httpIpv4LiteralP(ip string) bool {
 	return ((alLen(ip) <= 15) && alTruthy(ipv4OctetsP(ip, 0, alLen(ip), 0)))
 }
 
-// True when every byte of s[i, hi) is an ASCII letter, digit or '.', plus '-'/'_' (reg-name) or ':' (v6).
+// True when every byte of s[i, hi) is an ASCII letter, digit, '.', '-', or '_' (reg-name host byte).
 // local
-func hostCharsP(s string, i int64, hi int64, v6 bool) bool {
+func hostCharsP(s string, i int64, hi int64) bool {
 	if (i >= hi) {
 		return true
 	} else {
@@ -649,20 +654,24 @@ func hostCharsP(s string, i int64, hi int64, v6 bool) bool {
 				((c >= 97) && (c <= 122)) ||
 				((c >= 65) && (c <= 90)) ||
 				(c == 46) ||
-				alTruthy(func() any { if alTruthy(v6) { return (c == 58) }; return ((c == 45) || (c == 95)) }())) &&
-			alTruthy(hostCharsP(s, alWrap((i + 1)), hi, v6)))
+				(c == 45) ||
+				(c == 95)) &&
+			alTruthy(hostCharsP(s, alWrap((i + 1)), hi)))
 	}
 }
 
 // Split a "host[:port]" or "[v6][:port]" authority into (host . port) with brackets stripped and port 0 when
-// absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad port, or over 262 bytes).
+// absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad IPv6/port, or over 262 bytes).
 func httpAuthoritySplit(a string) struct{ Head string; Tail int64 } {
 	n := alLen(a)
 	if ((n == 0) || (n > 262)) {
 		return struct{ Head string; Tail int64 }{Head: "", Tail: 0}
 	} else if (alAt(a, 0) == 91) {
 		rb := bytesFindByte(a, 0, 93)
-		if (!((rb > 1) && alTruthy(hostCharsP(a, 1, rb, true)))) {
+		lit := func() any { if (rb > 1) { return alSub(a, 0, alWrap((rb + 1))) }; return "" }()
+		if (!((rb > 1) &&
+			(bytesFindByte(lit, 1, 58) >= 0) &&
+			alTruthy(tls.acrTlsHostnameMatch(lit, []any{lit}, "", true)))) {
 			return struct{ Head string; Tail int64 }{Head: "", Tail: 0}
 		} else if (alWrap((rb + 1)) == n) {
 			return struct{ Head string; Tail int64 }{Head: alSub(a, 1, rb), Tail: 0}
@@ -674,10 +683,8 @@ func httpAuthoritySplit(a string) struct{ Head string; Tail int64 } {
 	} else {
 		c := bytesFindByte(a, 0, 58)
 		if (c < 0) {
-			return struct{ Head string; Tail int64 }{Head: func() any { if alTruthy(hostCharsP(a, 0, n, nil)) { return a }; return "" }(), Tail: 0}
-		} else if ((c > 0) &&
-			alTruthy(hostCharsP(a, 0, c, nil)) &&
-			alTruthy(decOkP(a, alWrap((c + 1)), n, 1, 65535))) {
+			return struct{ Head string; Tail int64 }{Head: func() any { if alTruthy(hostCharsP(a, 0, n)) { return a }; return "" }(), Tail: 0}
+		} else if ((c > 0) && alTruthy(hostCharsP(a, 0, c)) && alTruthy(decOkP(a, alWrap((c + 1)), n, 1, 65535))) {
 			return struct{ Head string; Tail int64 }{Head: alSub(a, 0, c), Tail: decVal(a, alWrap((c + 1)), n, 0)}
 		} else {
 			return struct{ Head string; Tail int64 }{Head: "", Tail: 0}
@@ -931,25 +938,31 @@ func respExBody(s Dlsrc, rest string, method string, dl int64, maxBody int64, ve
 	te := func() any { if stringp(te0) { return te0 }; return "" }()
 	cl0 := func() any { if alTruthy(hasCl) { return alGet(hm, "content-length") }; return "" }()
 	cl := func() any { if stringp(cl0) { return httpParseNonnegInt(cl0) }; return -1 }()
-	noBody := (alEqual(method, "HEAD") ||
-		(status == 204) ||
-		(status == 304) ||
-		(alEqual(method, "CONNECT") && (status >= 200) && (status < 300)))
+	connect2xx := (alEqual(method, "CONNECT") && (status >= 200) && (status < 300))
+	noBody := alOr(
+		alEqual(method, "HEAD"),
+		func() any {
+			return alOr(
+				(status == 204),
+				func() any {
+					return alOr((status == 304), func() any { return connect2xx })
+				},
+			)
+		},
+	)
 	br := func() any {
-		if ((status == 204) && (alTruthy(hasTe) || alTruthy(hasCl))) {
-			return makeDlres(alSym("bad"), "framing header in 204 response", "", s)
-		} else if alTruthy(noBody) {
-			return makeDlres(alSym("ok"), "", rest, s)
+		if (((status == 204) || alTruthy(connect2xx)) && (alTruthy(hasTe) || alTruthy(hasCl))) {
+			return makeDlres(alSym("bad"), "framing header in bodyless response", "", s)
 		} else if (alTruthy(hasTe) && alTruthy(hasCl)) {
 			return makeDlres(alSym("bad"), "transfer-encoding with content-length", "", s)
-		} else if alTruthy(hasTe) {
-			if alEqual(httpAsciiLower(httpTrimOws(te)), "chunked") {
-				return readChunkedLoopDl(s, rest, maxBody, dl, 0, nil)
-			} else {
-				return makeDlres(alSym("bad"), "unsupported transfer encoding", "", s)
-			}
+		} else if (alTruthy(hasTe) && (!(alEqual(httpAsciiLower(httpTrimOws(te)), "chunked")))) {
+			return makeDlres(alSym("bad"), "unsupported transfer encoding", "", s)
 		} else if (alTruthy(hasCl) && (cl < 0)) {
 			return makeDlres(alSym("bad"), "invalid content length", "", s)
+		} else if alTruthy(noBody) {
+			return makeDlres(alSym("ok"), "", rest, s)
+		} else if alTruthy(hasTe) {
+			return readChunkedLoopDl(s, rest, maxBody, dl, 0, nil)
 		} else if (alTruthy(hasCl) && (cl > maxBody)) {
 			return makeDlres(alSym("too-large"), "body too large", "", s)
 		} else if alTruthy(hasCl) {
@@ -1078,11 +1091,11 @@ func poolExpireIdle(idle HttpPoolIdle, keys []string, nowNs int64, stop bool) Ht
 // Reports write completion separately so stale-cache failures are not counted as hits.
 // !caps: !io
 func poolExchange(fd int64, wire string, method string, timeoutMs int64) []any {
-	__xar_t18_tmp317 := net.acrTcpWriteOpt(fd, wire, timeoutMs)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp317) {
+	__xar_t18_tmp320 := net.acrTcpWriteOpt(fd, wire, timeoutMs)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp320) {
 		return []any{nil, nil, nil}
 	} else {
-		nw := __xar_t18_tmp317
+		nw := __xar_t18_tmp320
 		if (nw == alLen(wire)) {
 			result := readHttpResponseLoop(fd, "", method, timeoutMs, 16)
 			return []any{alHead(result), alTail(result), true}

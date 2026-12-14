@@ -9819,53 +9819,9 @@ func xaAirRtW1sGcArenaRoutinesBPart17() any {
 				[]any{alSym("ret"), 0},
 			},
 			[]any{
-				alSym("let*"),
-				[]any{
-					[]any{alSym("rl"), alSym("ptr"), []any{alSym("alloca"), 16}},
-					[]any{
-						alSym("as_inf"),
-						alSym("i64"),
-						[]any{
-							alSym("if"),
-							[]any{
-								alSym("=="),
-								[]any{alSym("sys"), alSym("prlimit64"), 0, 9, 0, []any{alSym("ptr->i64"), alSym("rl")}},
-								0,
-							},
-							[]any{
-								alSym("if"),
-								[]any{alSym("=="), []any{alSym("load"), alSym("i64"), alSym("rl"), 0}, -1},
-								1,
-								0,
-							},
-							0,
-						},
-					},
-					[]any{
-						alSym("da_inf"),
-						alSym("i64"),
-						[]any{
-							alSym("if"),
-							[]any{
-								alSym("and"),
-								[]any{alSym("!="), alSym("as_inf"), 0},
-								[]any{
-									alSym("=="),
-									[]any{alSym("sys"), alSym("prlimit64"), 0, 2, 0, []any{alSym("ptr->i64"), alSym("rl")}},
-									0,
-								},
-							},
-							[]any{
-								alSym("if"),
-								[]any{alSym("=="), []any{alSym("load"), alSym("i64"), alSym("rl"), 0}, -1},
-								1,
-								0,
-							},
-							0,
-						},
-					},
-				},
-				[]any{alSym("if"), []any{alSym("=="), alSym("da_inf"), 0}, []any{alSym("ret"), 0}},
+				alSym("if"),
+				[]any{alSym("=="), []any{alSym("call"), "rt_w1s_rlim_ge2", -1}, 0},
+				[]any{alSym("ret"), 0},
 			},
 			[]any{
 				alSym("let"),

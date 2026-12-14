@@ -365,14 +365,25 @@
             (store i64 (i64->ptr ent) 0 base_hp)
             (set! ent (+ ent 32))
             (set! i (+ i 1))))))
-    ;; 1 when this process's soft limit for resource res is unlimited (RLIM_INFINITY), else 0. Uses prlimit64, which
-    ;; every 64-bit Linux ABI provides (getrlimit is absent on newer asm-generic ports).
+    ;; 1 when this process's soft limit for resource res is unlimited (RLIM_INFINITY), else 0.
     (routine "rt_w1s_rlim_inf" ((res i64)) -> (i64)
       (attrs noguard)
       (let ((rl ptr (alloca 16)))
         (if (!= (sys prlimit64 0 res 0 (ptr->i64 rl)) 0)
           (ret 0))
         (ret (if (== (load i64 rl 0) -1) 1 0))))
+    ;; 1 when both RLIMIT_AS (9) and RLIMIT_DATA (2) soft limits are at least need (unsigned; -1 checks RLIM_INFINITY),
+    ;; else 0. Uses prlimit64, which every 64-bit Linux ABI provides (getrlimit is absent on newer asm-generic ports).
+    (routine "rt_w1s_rlim_ge2" ((need i64)) -> (i64)
+      (attrs noguard)
+      (let ((rl ptr (alloca 16))
+            (res i64 9))
+        (while (!= res 0)
+          (if (or (!= (sys prlimit64 0 res 0 (ptr->i64 rl)) 0)
+                  (u< (load i64 rl 0) need))
+            (ret 0))
+          (set! res (if (== res 9) 2 0)))
+        (ret 1)))
     ;; Ask for 2 MiB transparent huge pages (MADV_HUGEPAGE) on [base + skip, base + sz), so a heap region that is
     ;; filled front to back takes one fault per 2 MiB instead of 512. Linux kernels only (Apple, Windows and Wasm32
     ;; have none to request); never in a Tier-1 sandbox (sandbox == 2, so tight max-bytes sandboxes never inflate RSS
@@ -407,16 +418,8 @@
       (attrs noguard)
       (if (and (> sz 0) (u<= sz 1073741824)
                (== (load i64 (i64->ptr (sym-addr "rt_opt_sbworker")) 0) 0))
-        (let* ((rsz i64 (shl sz 2))
-               (need i64 (shl rsz 4))
-               (rl ptr (alloca 16))
-               (as_ok i64 (if (== (sys prlimit64 0 9 0 (ptr->i64 rl)) 0)
-                            (if (u>= (load i64 rl 0) need) 1 0)
-                            0))
-               (da_ok i64 (if (and (!= as_ok 0) (== (sys prlimit64 0 2 0 (ptr->i64 rl)) 0))
-                            (if (u>= (load i64 rl 0) need) 1 0)
-                            0)))
-          (if (!= da_ok 0)
+        (let ((rsz i64 (shl sz 2)))
+          (if (!= (call "rt_w1s_rlim_ge2" (shl rsz 4)) 0)
             (let ((m i64 (sys mmap 0 rsz 3 16418 -1 0)))
               (if (> m 0)
                 (progn
@@ -492,18 +495,21 @@
                     (let ((_pid i64 (call "rt_w1s_helper_spawn" 1 pf_lo pf_hi)))
                       (ret 1)))))))
           (ret 1))))
+    ;; Clamp byte size sz by any active hard old-gen heap cap (rt_w1s_max_heap_cap).
+    (routine "rt_w1s_clamp_cap" ((sz i64)) -> (i64)
+      (attrs noguard)
+      (let ((mcap i64 (call "rt_w1s_max_heap_cap")))
+        (ret (if (and (> mcap 0) (u< mcap sz)) mcap sz))))
     ;; Young-space end to install after collecting the nursery [ns, ne): base + nursery-size when ns is the base of the
     ;; with-arena reservation and no sandbox is active (everything in a grown part was just promoted), else ne. Sandbox
     ;; GCs keep ne: the sandbox exit restores the heap limit it saved at entry.
     (routine "rt_w1s_nursery_soft_end" ((ns i64) (ne i64)) -> (i64)
       (attrs noguard)
-      (let* ((mcap i64 (call "rt_w1s_max_heap_cap"))
-             (rb i64 (load-acq i64 (i64->ptr (sym-addr "rt_nur_rsv_base")) 0))
-             (nsz i64 (tc-load nursery-size))
-             (eff i64 (if (and (> mcap 0) (u< mcap nsz)) mcap nsz)))
-        (if (== (tc-load sandbox) 2) (ret ne))
-        (if (or (== rb 0) (!= ns rb)) (ret (if (and (> mcap 0) (u> (- ne ns) mcap)) (+ ns mcap) ne)))
-        (let ((se i64 (+ ns eff))) (ret (if (u< se ne) se ne)))))
+      (if (== (tc-load sandbox) 2) (ret ne))
+      (let* ((rb i64 (load-acq i64 (i64->ptr (sym-addr "rt_nur_rsv_base")) 0))
+             (cur i64 (- ne ns))
+             (lim i64 (if (and (!= rb 0) (== ns rb)) (tc-load nursery-size) cur)))
+        (ret (+ ns (call "rt_w1s_clamp_cap" (if (u< lim cur) lim cur))))))
     ;; Outermost with-arena exit (depth now 0): drop region growth once the bump pointer is back at or below the soft end,
     ;; so code after the scope does not inherit the grown nursery.
     (routine "rt_w1s_nursery_shrink" () -> ()
@@ -1871,23 +1877,25 @@
     ;; Startup only: it scans the command line.
     (routine "rt_w1s_nursery_soft0" ((nsz i64)) -> (i64)
       (attrs noguard)
-      (let ((mcap i64 (call "rt_w1s_max_heap_cap"))) (if (and (> mcap 0) (u< mcap nsz)) (ret mcap)))
-      (if (or (u< nsz 1048576) (!= (call "rt_w1s_compile_run_p") 0)) (ret nsz))
+      (let ((eff i64 (call "rt_w1s_clamp_cap" nsz)))
+        (if (or (u< eff nsz) (u< nsz 1048576) (!= (call "rt_w1s_compile_run_p") 0)) (ret eff)))
       (ret 1048576))
 
     ;; Young-space end after a minor collection of [ns, ne) that promoted surv bytes. A soft main nursery (the base of
     ;; the with-arena reservation, outside a sandbox, below nursery-size) grows from what the collection cost: work =
     ;; surv + stack bytes / 8 (a deep stack is rescanned by every collection). work >= 1/6 of the young space jumps to
-    ;; nursery-size once old-gen occupancy (gc-bytes-live) reaches cur, and otherwise doubles cur (so short bursty jobs
-    ;; do not fault a whole 32 MiB nursery on their first minor GC); work >= 1/16 doubles cur once gc-bytes-live >= cur;
-    ;; less keeps it. A first segment that rt_w2s_nursery_soft_init cut short at the huge-page boundary grows (keeping
-    ;; or doubling) only to the soft size, with 4 KiB pages past that boundary, so a small program never faults a 2 MiB
-    ;; page there. It never shrinks. Other young spaces keep rt_w1s_nursery_soft_end.
+    ;; nursery-size once this collection itself promoted half the soft base s0 (surv >= 512 KiB: sustained promotion
+    ;; gets there in 2-3 minor GCs; pretenured inputs, which no minor GC copies, never count), and otherwise doubles cur
+    ;; (so a short bursty job, such as one decode of a large input file, never faults a 32 MiB nursery on GC #1);
+    ;; work >= 1/16 doubles cur once gc-bytes-live >= cur; less keeps it. A first segment that rt_w2s_nursery_soft_init
+    ;; cut short at the huge-page boundary grows (keeping or doubling) only to the soft size, with 4 KiB pages past that
+    ;; boundary, so a small program never faults a 2 MiB page there. It never shrinks. Other young spaces keep
+    ;; rt_w1s_nursery_soft_end.
     (routine "rt_w1s_nursery_next_end" ((ns i64) (ne i64) (surv i64)) -> (i64)
       (attrs noguard)
       (let* ((rb i64 (load-acq i64 (i64->ptr (sym-addr "rt_nur_rsv_base")) 0))
-             (mcap i64 (call "rt_w1s_max_heap_cap")) (nsz0 i64 (tc-load nursery-size))
-             (nsz i64 (if (and (> mcap 0) (u< mcap nsz0)) mcap nsz0)) (cur i64 (- ne ns)))
+             (nsz i64 (call "rt_w1s_clamp_cap" (tc-load nursery-size)))
+             (cur i64 (- ne ns)))
         (if (or (== rb 0) (!= ns rb) (== (tc-load sandbox) 2) (u>= cur nsz))
           (tailcall "rt_w1s_nursery_soft_end" ns ne))
         (let* ((top i64 (load i64 (i64->ptr (sym-addr "rt_cli_argv")) 0))
@@ -1895,7 +1903,7 @@
                (s0 i64 (if (u< nsz 1048576) nsz 1048576))
                (work i64 (+ surv (if (u> top fp) (shr (- top fp) 3) 0)))
                (nxt i64 (if (u>= (* work 6) cur)
-                          (if (u>= (tc-load gc-bytes-live) cur) nsz (shl cur 1))
+                          (if (u>= surv (shr s0 1)) nsz (shl cur 1))
                           (if (and (u>= (shl work 4) cur) (u>= (tc-load gc-bytes-live) cur)) (shl cur 1) cur))))
           (if (u> nxt nsz)
             (set! nxt nsz))
@@ -1915,8 +1923,8 @@
       (attrs noguard)
       (let* ((ns i64 (tc-load nursery-start))
              (ne i64 (tc-load nursery-end))
-             (mcap i64 (call "rt_w1s_max_heap_cap")) (nsz0 i64 (tc-load nursery-size))
-             (nsz i64 (if (and (> mcap 0) (u< mcap nsz0)) mcap nsz0)) (full i64 (+ ns nsz))
+             (nsz i64 (call "rt_w1s_clamp_cap" (tc-load nursery-size)))
+             (full i64 (+ ns nsz))
              (rb i64 (load-acq i64 (i64->ptr (sym-addr "rt_nur_rsv_base")) 0))
              (tgt i64 (- ne ns)))
         (if (or (== rb 0) (!= ns rb) (== (tc-load sandbox) 2) (!= (hl-get) ne)

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 79 fns, 2 structs | 0 effectful]
+# [Alien pure view (python) | 82 fns, 3 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -35,7 +35,7 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 
 # module acr_grpc_codec
 
-# export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok
+# export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok, grpcsettings, grpcsettings-err, grpcsettings-has-ht, grpcsettings-ht, grpcsettings-min-ht, grpcsettings-iw, grpcsettings-mf, grpcsettings-ms, grpc-settings-has-iws-p, grpc-parse-settings
 
 import acr_h2 as h2
 
@@ -1012,4 +1012,60 @@ def acr_grpc_codec__grpc_path_ok(path: str) -> bool:
         if (al_len(path) > 0)
         else None
     )
+
+# Summary of one validated RFC 9113 SETTINGS frame applied in O(K + M) instead of O(K * M).
+@dataclass(frozen=True)
+class AcrGrpcCodec__GrpcSettings:
+    err: int
+    has_ht: bool
+    ht: int
+    min_ht: int
+    iw: int
+    mf: int
+    ms: int
+
+# Return t iff SETTINGS payload p[off..n) contains any SETTINGS_INITIAL_WINDOW_SIZE (id 4) entry.
+def acr_grpc_codec__grpc_settings_has_iws_p(p: str, off: int, n: int) -> bool:
+    if (off >= n):
+        return None
+    elif al_num_eq(acr_grpc_codec__rd_u16(p, off), 4):
+        return True
+    else:
+        return acr_grpc_codec__grpc_settings_has_iws_p(p, al_wrap((off + 6)), n)
+
+# Single-pass RFC 9113 Section 6.5.2/6.5.3 SETTINGS validator checking in-order window overflow
+# against max-win and tracking min HEADER_TABLE_SIZE so callers adjust streams and HPACK once.
+# local
+def acr_grpc_codec__parse_settings_go(p: str, off: int, n: int, old_iw: int, max_win: int, from_server: bool, has_ht: bool, ht: int, min_ht: int, iw: int, mf: int, ms: int) -> AcrGrpcCodec__GrpcSettings:
+    if (off >= n):
+        return acr_grpc_codec__make_grpcsettings(0, has_ht, ht, min_ht, iw, mf, ms)
+    else:
+        id = acr_grpc_codec__rd_u16(p, off)
+        v = acr_grpc_codec__rd_u32(p, al_wrap((off + 2)))
+        next = al_wrap((off + 6))
+        if al_num_eq(id, 1):
+            return acr_grpc_codec__parse_settings_go(p, next, n, old_iw, max_win, from_server, True, v, (acr_grpc_codec__imin(min_ht, v) if al_truthy(has_ht) else v), iw, mf, ms)
+        elif al_num_eq(id, 2):
+            if al_truthy((al_bool((not al_num_eq(v, 0))) if al_truthy(from_server) else al_bool((v > 1)))):
+                return acr_grpc_codec__make_grpcsettings(1, None, 0, 0, iw, mf, ms)
+            else:
+                return acr_grpc_codec__parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, iw, mf, ms)
+        elif al_num_eq(id, 3):
+            return acr_grpc_codec__parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, iw, mf, v)
+        elif al_num_eq(id, 4):
+            if ((v > 2147483647) or (al_wrap((max_win + al_wrap((v - old_iw)))) > 2147483647)):
+                return acr_grpc_codec__make_grpcsettings(3, None, 0, 0, iw, mf, ms)
+            else:
+                return acr_grpc_codec__parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, v, mf, ms)
+        elif al_num_eq(id, 5):
+            if ((v < 16384) or (v > 16777215)):
+                return acr_grpc_codec__make_grpcsettings(1, None, 0, 0, iw, mf, ms)
+            else:
+                return acr_grpc_codec__parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, iw, v, ms)
+        else:
+            return acr_grpc_codec__parse_settings_go(p, next, n, old_iw, max_win, from_server, has_ht, ht, min_ht, iw, mf, ms)
+
+# Validate SETTINGS payload p in O(K), checking intermediate INITIAL_WINDOW_SIZE overflow against max-win.
+def acr_grpc_codec__grpc_parse_settings(p: str, old_iw: int, max_win: int, old_mf: int, old_ms: int, from_server: bool) -> AcrGrpcCodec__GrpcSettings:
+    return acr_grpc_codec__parse_settings_go(p, 0, al_len(p), old_iw, max_win, from_server, None, 0, 0, old_iw, old_mf, old_ms)
 

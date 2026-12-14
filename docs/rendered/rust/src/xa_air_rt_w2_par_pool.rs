@@ -1906,8 +1906,7 @@ fn xa_air_rt_w2p_pool_part_06() -> Val {
                             vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_opt_sbworker"]], 0],
                             0
                         ],
-                        vec![sym("!="), vec![sym("call"), "rt_w1s_rlim_inf", 9], 0],
-                        vec![sym("!="), vec![sym("call"), "rt_w1s_rlim_inf", 2], 0]
+                        vec![sym("!="), vec![sym("call"), "rt_w1s_rlim_ge2", -1], 0]
                     ],
                     vec![sym("ret"), sym("wsz"), 16418]
                 ],

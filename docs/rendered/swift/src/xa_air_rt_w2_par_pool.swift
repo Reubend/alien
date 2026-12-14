@@ -1207,8 +1207,7 @@ private func xaAirRtW2pPoolPart06() -> Any? {
                     [
                         "and",
                         ["==", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_opt_sbworker"]], 0], 0],
-                        ["!=", ["call", "rt_w1s_rlim_inf", 9], 0],
-                        ["!=", ["call", "rt_w1s_rlim_inf", 2], 0]
+                        ["!=", ["call", "rt_w1s_rlim_ge2", -1], 0]
                     ],
                     ["ret", "wsz", 16418]
                 ],

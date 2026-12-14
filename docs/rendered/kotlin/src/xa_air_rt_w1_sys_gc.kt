@@ -1061,6 +1061,33 @@ private fun xaAirRtW1sGcArenaRoutinesPart02(): Any? {
         ),
         listOf(
             "routine",
+            "rt_w1s_rlim_ge2",
+            listOf(listOf("need", "i64")),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard"),
+            listOf(
+                "let",
+                listOf(listOf("rl", "ptr", listOf("alloca", 16L)), listOf("res", "i64", 9L)),
+                listOf(
+                    "while",
+                    listOf("!=", "res", 0L),
+                    listOf(
+                        "if",
+                        listOf(
+                            "or",
+                            listOf("!=", listOf("sys", "prlimit64", 0L, "res", 0L, listOf("ptr->i64", "rl")), 0L),
+                            listOf("u<", listOf("load", "i64", "rl", 0L), "need")
+                        ),
+                        listOf("ret", 0L)
+                    ),
+                    listOf("set!", "res", listOf("if", listOf("==", "res", 9L), 2L, 0L))
+                ),
+                listOf("ret", 1L)
+            )
+        ),
+        listOf(
+            "routine",
             "rt_w1s_thp_hint",
             listOf(listOf("base", "i64"), listOf("sz", "i64"), listOf("skip", "i64")),
             "->",
@@ -1134,39 +1161,11 @@ private fun xaAirRtW1sGcArenaRoutinesPart02(): Any? {
                     )
                 ),
                 listOf(
-                    "let*",
-                    listOf(
-                        listOf("rsz", "i64", listOf("shl", "sz", 2L)),
-                        listOf("need", "i64", listOf("shl", "rsz", 4L)),
-                        listOf("rl", "ptr", listOf("alloca", 16L)),
-                        listOf(
-                            "as_ok",
-                            "i64",
-                            listOf(
-                                "if",
-                                listOf("==", listOf("sys", "prlimit64", 0L, 9L, 0L, listOf("ptr->i64", "rl")), 0L),
-                                listOf("if", listOf("u>=", listOf("load", "i64", "rl", 0L), "need"), 1L, 0L),
-                                0L
-                            )
-                        ),
-                        listOf(
-                            "da_ok",
-                            "i64",
-                            listOf(
-                                "if",
-                                listOf(
-                                    "and",
-                                    listOf("!=", "as_ok", 0L),
-                                    listOf("==", listOf("sys", "prlimit64", 0L, 2L, 0L, listOf("ptr->i64", "rl")), 0L)
-                                ),
-                                listOf("if", listOf("u>=", listOf("load", "i64", "rl", 0L), "need"), 1L, 0L),
-                                0L
-                            )
-                        )
-                    ),
+                    "let",
+                    listOf(listOf("rsz", "i64", listOf("shl", "sz", 2L))),
                     listOf(
                         "if",
-                        listOf("!=", "da_ok", 0L),
+                        listOf("!=", listOf("call", "rt_w1s_rlim_ge2", listOf("shl", "rsz", 4L)), 0L),
                         listOf(
                             "let",
                             listOf(listOf("m", "i64", listOf("sys", "mmap", 0L, "rsz", 3L, 16418L, -1L, 0L))),
@@ -1361,45 +1360,55 @@ private fun xaAirRtW1sGcArenaRoutinesPart03(): Any? {
         ),
         listOf(
             "routine",
+            "rt_w1s_clamp_cap",
+            listOf(listOf("sz", "i64")),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard"),
+            listOf(
+                "let",
+                listOf(listOf("mcap", "i64", listOf("call", "rt_w1s_max_heap_cap"))),
+                listOf(
+                    "ret",
+                    listOf("if", listOf("and", listOf(">", "mcap", 0L), listOf("u<", "mcap", "sz")), "mcap", "sz")
+                )
+            )
+        ),
+        listOf(
+            "routine",
             "rt_w1s_nursery_soft_end",
             listOf(listOf("ns", "i64"), listOf("ne", "i64")),
             "->",
             listOf("i64"),
             listOf("attrs", "noguard"),
+            listOf("if", listOf("==", listOf("tc-load", "sandbox"), 2L), listOf("ret", "ne")),
             listOf(
                 "let*",
                 listOf(
-                    listOf("mcap", "i64", listOf("call", "rt_w1s_max_heap_cap")),
                     listOf(
                         "rb",
                         "i64",
                         listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_nur_rsv_base")), 0L)
                     ),
-                    listOf("nsz", "i64", listOf("tc-load", "nursery-size")),
+                    listOf("cur", "i64", listOf("-", "ne", "ns")),
                     listOf(
-                        "eff",
+                        "lim",
                         "i64",
-                        listOf("if", listOf("and", listOf(">", "mcap", 0L), listOf("u<", "mcap", "nsz")), "mcap", "nsz")
-                    )
-                ),
-                listOf("if", listOf("==", listOf("tc-load", "sandbox"), 2L), listOf("ret", "ne")),
-                listOf(
-                    "if",
-                    listOf("or", listOf("==", "rb", 0L), listOf("!=", "ns", "rb")),
-                    listOf(
-                        "ret",
                         listOf(
                             "if",
-                            listOf("and", listOf(">", "mcap", 0L), listOf("u>", listOf("-", "ne", "ns"), "mcap")),
-                            listOf("+", "ns", "mcap"),
-                            "ne"
+                            listOf("and", listOf("!=", "rb", 0L), listOf("==", "ns", "rb")),
+                            listOf("tc-load", "nursery-size"),
+                            "cur"
                         )
                     )
                 ),
                 listOf(
-                    "let",
-                    listOf(listOf("se", "i64", listOf("+", "ns", "eff"))),
-                    listOf("ret", listOf("if", listOf("u<", "se", "ne"), "se", "ne"))
+                    "ret",
+                    listOf(
+                        "+",
+                        "ns",
+                        listOf("call", "rt_w1s_clamp_cap", listOf("if", listOf("u<", "lim", "cur"), "lim", "cur"))
+                    )
                 )
             )
         ),
@@ -5495,21 +5504,17 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
             listOf("attrs", "noguard"),
             listOf(
                 "let",
-                listOf(listOf("mcap", "i64", listOf("call", "rt_w1s_max_heap_cap"))),
+                listOf(listOf("eff", "i64", listOf("call", "rt_w1s_clamp_cap", "nsz"))),
                 listOf(
                     "if",
-                    listOf("and", listOf(">", "mcap", 0L), listOf("u<", "mcap", "nsz")),
-                    listOf("ret", "mcap")
+                    listOf(
+                        "or",
+                        listOf("u<", "eff", "nsz"),
+                        listOf("u<", "nsz", 1048576L),
+                        listOf("!=", listOf("call", "rt_w1s_compile_run_p"), 0L)
+                    ),
+                    listOf("ret", "eff")
                 )
-            ),
-            listOf(
-                "if",
-                listOf(
-                    "or",
-                    listOf("u<", "nsz", 1048576L),
-                    listOf("!=", listOf("call", "rt_w1s_compile_run_p"), 0L)
-                ),
-                listOf("ret", "nsz")
             ),
             listOf("ret", 1048576L)
         ),
@@ -5528,18 +5533,7 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                         "i64",
                         listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_nur_rsv_base")), 0L)
                     ),
-                    listOf("mcap", "i64", listOf("call", "rt_w1s_max_heap_cap")),
-                    listOf("nsz0", "i64", listOf("tc-load", "nursery-size")),
-                    listOf(
-                        "nsz",
-                        "i64",
-                        listOf(
-                            "if",
-                            listOf("and", listOf(">", "mcap", 0L), listOf("u<", "mcap", "nsz0")),
-                            "mcap",
-                            "nsz0"
-                        )
-                    ),
+                    listOf("nsz", "i64", listOf("call", "rt_w1s_clamp_cap", listOf("tc-load", "nursery-size"))),
                     listOf("cur", "i64", listOf("-", "ne", "ns"))
                 ),
                 listOf(
@@ -5578,12 +5572,7 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                             listOf(
                                 "if",
                                 listOf("u>=", listOf("*", "work", 6L), "cur"),
-                                listOf(
-                                    "if",
-                                    listOf("u>=", listOf("tc-load", "gc-bytes-live"), "cur"),
-                                    "nsz",
-                                    listOf("shl", "cur", 1L)
-                                ),
+                                listOf("if", listOf("u>=", "surv", listOf("shr", "s0", 1L)), "nsz", listOf("shl", "cur", 1L)),
                                 listOf(
                                     "if",
                                     listOf(
@@ -5639,18 +5628,7 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                 listOf(
                     listOf("ns", "i64", listOf("tc-load", "nursery-start")),
                     listOf("ne", "i64", listOf("tc-load", "nursery-end")),
-                    listOf("mcap", "i64", listOf("call", "rt_w1s_max_heap_cap")),
-                    listOf("nsz0", "i64", listOf("tc-load", "nursery-size")),
-                    listOf(
-                        "nsz",
-                        "i64",
-                        listOf(
-                            "if",
-                            listOf("and", listOf(">", "mcap", 0L), listOf("u<", "mcap", "nsz0")),
-                            "mcap",
-                            "nsz0"
-                        )
-                    ),
+                    listOf("nsz", "i64", listOf("call", "rt_w1s_clamp_cap", listOf("tc-load", "nursery-size"))),
                     listOf("full", "i64", listOf("+", "ns", "nsz")),
                     listOf(
                         "rb",

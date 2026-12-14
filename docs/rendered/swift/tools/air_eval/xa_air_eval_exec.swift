@@ -264,11 +264,11 @@ func xaireCallRt(_ rname: String, _ vals: XaaeAnyList, _ st: XaaeState) -> Any? 
                                 case "rt_b_f64_sqrt":
                                     return f64sqrt(fa)
                                 case "rt_b_f64_floor":
-                                    return f64Floor(fa)
+                                    return fa.rounded(.down)
                                 case "rt_b_f64_ceil":
-                                    return f64Ceil(fa)
+                                    return fa.rounded(.up)
                                 default:
-                                    return f64Trunc(fa)
+                                    return fa.rounded(.towardZero)
                                 }
                             }())
                             return (true, [xaireWrapArena(r, astk)])
@@ -1507,11 +1507,11 @@ func xaireEvalLFloat(_ op: String, _ args: XaaeAnyList, _ d0ty: Any) -> Any? {
                     let r = ({
                         switch op {
                         case "l.ffloor":
-                            return f64Floor(a)
+                            return a.rounded(.down)
                         case "l.fceil":
-                            return f64Ceil(a)
+                            return a.rounded(.up)
                         default:
-                            return f64Trunc(a)
+                            return a.rounded(.towardZero)
                         }
                     }())
                     return (true, xaireMkF64(r))

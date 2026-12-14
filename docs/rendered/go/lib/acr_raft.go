@@ -1142,7 +1142,7 @@ func raftHandleVoteReply(st RaftNodeState, replyTerm int64, granted bool) struct
 
 // Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
 func raftClientAppend(st RaftNodeState, cmd RaftCommand) RaftNodeState {
-	if (raftnodestateLastIndex(st) >= 1152921504606846974) {
+	if (raftnodestateLastIndex(st) >= 1152921504606846973) {
 		return st
 	} else {
 		idx := alWrap((raftnodestateLastIndex(st) + 1))
@@ -2053,7 +2053,7 @@ func maybeWin(rt RaftNodeRt) RaftNodeRt {
 	if (alEq(raftnodestateRole(st), alSym("candidate")) &&
 		alTruthy(raftMajority(countVotesVoters(vs, raftnodertVotes(rt), 0), alLen(vs)))) {
 		st1 := becomeLeaderVoters(st, vs)
-		noopEntry := alGet(raftnodestateLog(st1), raftnodestateLastIndex(st1))
+		noopEntries := func() any { if (raftnodestateLastIndex(st1) > raftnodestateLastIndex(st)) { return []any{alGet(raftnodestateLog(st1), raftnodestateLastIndex(st1))} }; return nil }()
 		rt1 := setSt(
 			rt,
 			raftnodertWithSt(st1),
@@ -2061,7 +2061,7 @@ func maybeWin(rt RaftNodeRt) RaftNodeRt {
 			raftnodertWithLeaderIdle(0),
 			raftnodertWithAcked(map[any]any{}),
 		)
-		pr := persistAppend(rt1, []any{noopEntry})
+		pr := persistAppend(rt1, noopEntries)
 		if (!alTruthy(alTail(pr))) {
 			return raftnodertWithStoreSeq(rt, raftnodertStoreSeq(alHead(pr)))
 		} else {
@@ -2477,6 +2477,7 @@ func handleConfigWrite(rt RaftNodeRt, replyTo AlPid[RaftReplyMsg], ref int64, cm
 	nid := rs.parseNodeId(alAt(cmd, 1))
 	vs := raftnodertVoters(rt)
 	if ((raftnodertConfigIndex(rt) > raftnodestateCommitIndex(st)) ||
+		(raftnodestateLastIndex(st) >= 1152921504606846973) ||
 		(nid < 0) ||
 		(alEq(tag, alSym("cfg-add")) && alTruthy(rs.votersHas(vs, nid))) ||
 		(alEq(tag, alSym("cfg-rem")) && ((!(alTruthy(rs.votersHas(vs, nid)))) || (alLen(vs) <= 1)))) {
@@ -2536,6 +2537,9 @@ func nodeHandleClient(rt RaftNodeRt, replyTo AlPid[RaftReplyMsg], ref int64, req
 			_ = cmd
 			if (!alTruthy(raftReadReady(st))) {
 				send(replyTo, RaftReply{Ref: ref, Res: ResNotReady{}})
+				return rt
+			} else if (raftnodestateLastIndex(st) >= 1152921504606846973) {
+				send(replyTo, RaftReply{Ref: ref, Res: ResBool{Ok: nil}})
 				return rt
 			} else if alTruthy(configCmdP(cmd)) {
 				return handleConfigWrite(rt, replyTo, ref, cmd)

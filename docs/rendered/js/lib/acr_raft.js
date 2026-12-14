@@ -751,7 +751,7 @@ function acr_raft__raftHandleVoteReply(st, replyTerm, granted) {
 /** Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe). */
 /** @param {AcrRaft__RaftNodeState} st @param {AcrRaft__RaftCommand} cmd @returns {AcrRaft__RaftNodeState} */
 function acr_raft__raftClientAppend(st, cmd) {
-  if ((acr_raft__raftnodestateLastIndex(st) >= 1152921504606846974n)) {
+  if ((acr_raft__raftnodestateLastIndex(st) >= 1152921504606846973n)) {
     return st;
   } else {
     const idx = al_wrap((acr_raft__raftnodestateLastIndex(st) + 1n));
@@ -1714,9 +1714,13 @@ function acr_raft__maybeWin(rt) {
   if ((al_eq(acr_raft__raftnodestateRole(st), sym("candidate")) &&
     al_truthy(acr_raft__raftMajority(acr_raft__countVotesVoters(vs, acr_raft__raftnodertVotes(rt), 0n), al_len(vs))))) {
     const st1 = acr_raft__becomeLeaderVoters(st, vs);
-    const noopEntry = (acr_raft__raftnodestateLog(st1).get(acr_raft__raftnodestateLastIndex(st1)) ?? null);
+    const noopEntries = (
+      (acr_raft__raftnodestateLastIndex(st1) > acr_raft__raftnodestateLastIndex(st))
+        ? [(acr_raft__raftnodestateLog(st1).get(acr_raft__raftnodestateLastIndex(st1)) ?? null)]
+        : null
+    );
     const rt1 = acr_raft__setSt(rt, acr_raft__raftnodertWithSt(st1), acr_raft__raftnodertWithLeaderHint(acr_raft__raftnodestateId(st)), acr_raft__raftnodertWithLeaderIdle(0n), acr_raft__raftnodertWithAcked(new Map()));
-    const pr = acr_raft__persistAppend(rt1, [noopEntry]);
+    const pr = acr_raft__persistAppend(rt1, noopEntries);
     if ((!al_truthy(tail(pr)))) {
       return acr_raft__raftnodertWithStoreSeq(rt, acr_raft__raftnodertStoreSeq(head(pr)));
     } else {
@@ -2124,6 +2128,7 @@ function acr_raft__handleConfigWrite(rt, replyTo, ref, cmd) {
   const nid = rs.parseNodeId(al_at(cmd, 1n));
   const vs = acr_raft__raftnodertVoters(rt);
   if (((acr_raft__raftnodertConfigIndex(rt) > acr_raft__raftnodestateCommitIndex(st)) ||
+    (acr_raft__raftnodestateLastIndex(st) >= 1152921504606846973n) ||
     (nid < 0n) ||
     (al_eq(tag, sym("cfg-add")) && al_truthy(rs.votersHas(vs, nid))) ||
     (al_eq(tag, sym("cfg-rem")) && ((!(al_truthy(rs.votersHas(vs, nid)))) || (al_len(vs) <= 1n))))) {
@@ -2176,6 +2181,9 @@ function acr_raft__nodeHandleClient(rt, replyTo, ref, req) {
       const cmd = __xar_m.cmd;
       if ((!al_truthy(acr_raft__raftReadReady(st)))) {
         send(replyTo, AcrRaft__RaftReply(ref, AcrRaft__ResNotReady()));
+        return rt;
+      } else if ((acr_raft__raftnodestateLastIndex(st) >= 1152921504606846973n)) {
+        send(replyTo, AcrRaft__RaftReply(ref, AcrRaft__ResBool(null)));
         return rt;
       } else if (al_truthy(acr_raft__configCmdP(cmd))) {
         return acr_raft__handleConfigWrite(rt, replyTo, ref, cmd);

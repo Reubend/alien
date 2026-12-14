@@ -509,7 +509,7 @@ enum AcrRaft {
 
     /// Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
     static func raftClientAppend(_ st: RaftNodeState, _ cmd: RaftCommand) -> RaftNodeState {
-        if st.lastIndex >= 1152921504606846974 {
+        if st.lastIndex >= 1152921504606846973 {
             return st
         } else {
             let idx = st.lastIndex + 1
@@ -1219,7 +1219,7 @@ enum AcrRaft {
         let vs = rt.voters
         if (st.role == "candidate" && raftMajority(countVotesVoters(vs, rt.votes, 0), Int64(vs.count))) {
             let st1 = becomeLeaderVoters(st, vs)
-            let noopEntry = st1.log[st1.lastIndex]
+            let noopEntries = (st1.lastIndex > st.lastIndex ? [st1.log[st1.lastIndex]] : nil)
             let rt1 = setSt(
                 rt,
                 raftnodertWithSt(st1),
@@ -1227,7 +1227,7 @@ enum AcrRaft {
                 raftnodertWithLeaderIdle(0),
                 raftnodertWithAcked([:])
             )
-            let pr = persistAppend(rt1, [noopEntry])
+            let pr = persistAppend(rt1, noopEntries)
             if !(pr.1 != nil) {
                 return raftnodertWithStoreSeq(rt, pr.0.storeSeq)
             } else {
@@ -1549,6 +1549,7 @@ enum AcrRaft {
         let nid = Rs.parseNodeId(cmd[1])
         let vs = rt.voters
         if (rt.configIndex > st.commitIndex ||
+            st.lastIndex >= 1152921504606846973 ||
             nid < 0 ||
             (tag == "cfg-add" && (Rs.votersHas(vs, nid)) != nil) ||
             (tag == "cfg-rem" && (!((Rs.votersHas(vs, nid)) != nil) || Int64(vs.count) <= 1))) {
@@ -1596,6 +1597,9 @@ enum AcrRaft {
             case .clientwrite(let cmd):
                 if !raftReadReady(st) {
                     send(replyTo, RaftReplyControl.raftreply(ref, RaftResult.resnotready))
+                    return rt
+                } else if st.lastIndex >= 1152921504606846973 {
+                    send(replyTo, RaftReplyControl.raftreply(ref, RaftResult.resbool(nil)))
                     return rt
                 } else if configCmdP(cmd) {
                     return handleConfigWrite(rt, replyTo, ref, cmd)

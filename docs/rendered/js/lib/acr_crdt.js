@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 107 fns, 7 structs | 0 effectful]
+// [Alien pure view (js) | 107 fns, 8 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -179,6 +179,13 @@ function acr_crdt__crdtFxCap() {
 /** @returns {bigint} */
 function acr_crdt__crdtMvMaxEntries() {
   return 1024n;
+}
+
+/** Maximum total vector-clock components across all entries of one wire MV-Register (bounds O(N^2 * K) DoS). */
+// local
+/** @returns {bigint} */
+function acr_crdt__crdtMvMaxVcEntries() {
+  return 65536n;
 }
 
 /** Saturating addition of two non-negative fixnums, clamped at crdt-fx-cap instead of wrapping negative. */
@@ -586,33 +593,6 @@ function acr_crdt__mvregNew() {
   return acr_crdt__makeMvregister(null);
 }
 
-/** Return t iff every key in ks has a[k] <= b[k]. */
-// local
-/** @param {readonly string[]} ks @param {ReadonlyMap<string, bigint>} a @param {ReadonlyMap<string, bigint>} b @returns {boolean} */
-function acr_crdt__vcLeqKeys(ks, a, b) {
-  if ((ks === null)) {
-    return true;
-  } else if ((al_map_get_or(a, head(ks), 0n) > al_map_get_or(b, head(ks), 0n))) {
-    return null;
-  } else {
-    return acr_crdt__vcLeqKeys(tail(ks), a, b);
-  }
-}
-
-/** Return t iff vector clock a is causally less-than-or-equal to b. */
-// local
-/** @param {ReadonlyMap<string, bigint>} a @param {ReadonlyMap<string, bigint>} b @returns {boolean} */
-function acr_crdt__vcLeq(a, b) {
-  return acr_crdt__vcLeqKeys(mapKeys(a), a, b);
-}
-
-/** Return t iff vector clock a is strictly dominated by b (a <= b and not b <= a). */
-// local
-/** @param {ReadonlyMap<string, bigint>} a @param {ReadonlyMap<string, bigint>} b @returns {boolean} */
-function acr_crdt__vcLt(a, b) {
-  return (al_truthy(acr_crdt__vcLeq(a, b)) ? al_bool((!(al_truthy(acr_crdt__vcLeq(b, a))))) : null);
-}
-
 /** Compute the pointwise maximum vector clock across all entries in xs. */
 // local
 /** @param {readonly AcrCrdt__MVEntry[]} xs @param {ReadonlyMap<string, bigint>} acc @returns {ReadonlyMap<string, bigint>} */
@@ -656,59 +636,121 @@ function acr_crdt__mvregGet(reg) {
   return acr_crdt__sortStrings(acr_crdt__mvExtractVals(acr_crdt__mvregisterEntries(reg), null));
 }
 
-/** Build a canonical string representation of a vector clock for deterministic ordering. */
+/** Precomputed canonical key and positive vector-clock summary for one MVEntry during normalization. */
+class AcrCrdt__MVPrep {
+  constructor(key, entry, vc, pairs, cnt, sum, pk, pv) {
+    this.key = key;
+    this.entry = entry;
+    this.vc = vc;
+    this.pairs = pairs;
+    this.cnt = cnt;
+    this.sum = sum;
+    this.pk = pk;
+    this.pv = pv;
+    Object.freeze(this);
+  }
+}
+
+/**
+ * Single-pass scan over sorted vector-clock keys building the canonical key string, positive (k . v) pairs,
+ * positive count, saturating sum, and peak component (pk, pv) for O(1) non-domination rejection.
+ */
 // local
-/** @param {readonly string[]} ks @param {ReadonlyMap<string, bigint>} vc @param {readonly string[]} acc @returns {string} */
-function acr_crdt__vcCanonLoop(ks, vc, acc) {
+/** @param {readonly string[]} ks @param {ReadonlyMap<string, bigint>} vc @param {readonly string[]} chunks @param {readonly [string, bigint][]} pairs @param {bigint} cnt @param {bigint} sum_2 @param {string} pk @param {bigint} pv @returns {[string, readonly [string, bigint][], bigint, bigint, string, bigint]} */
+function acr_crdt__prepVcLoop(ks, vc, chunks, pairs, cnt, sum_2, pk, pv) {
   if ((ks === null)) {
-    return acr_crdt__joinChunks(acc, "");
+    return [acr_crdt__joinChunks(chunks, ""), pairs, cnt, sum_2, pk, pv];
   } else {
     const k = head(ks);
     const v = al_map_get_or(vc, k, 0n);
     const chunk = (al_str(al_len(k)) + ":" + k + "=" + al_str(v) + ";");
-    return acr_crdt__vcCanonLoop(tail(ks), vc, cons(chunk, acc));
+    if ((v > 0n)) {
+      const better = al_bool((v > pv));
+      return acr_crdt__prepVcLoop(tail(ks), vc, cons(chunk, chunks), cons(cons(k, v), pairs), al_wrap((cnt + 1n)), acr_crdt__satAdd(sum_2, v), (al_truthy(better) ? k : pk), (al_truthy(better) ? v : pv));
+    } else {
+      return acr_crdt__prepVcLoop(tail(ks), vc, cons(chunk, chunks), pairs, cnt, sum_2, pk, pv);
+    }
   }
 }
 
-/** Canonical string key for an MVEntry so merged entry lists have deterministic order. */
+/** Precompute canonical key and vector-clock summary for one MVEntry once before sorting and filtering. */
 // local
-/** @param {AcrCrdt__MVEntry} e @returns {string} */
-function acr_crdt__mventryKey(e) {
+/** @param {AcrCrdt__MVEntry} e @returns {AcrCrdt__MVPrep} */
+function acr_crdt__prepMventry(e) {
   const vc = acr_crdt__mventryVc(e);
-  const cks = acr_crdt__vcCanonLoop(acr_crdt__sortStrings(mapKeys(vc)), vc, null);
   const v = acr_crdt__mventryVal(e);
-  return (al_str(al_len(cks)) + ":" + cks + al_str(al_len(v)) + ":" + v);
+  const [cks, pairs, cnt, sum_2, pk, pv] = acr_crdt__prepVcLoop(acr_crdt__sortStrings(mapKeys(vc)), vc, null, null, 0n, 0n, "", 0n);
+  return acr_crdt__makeMvprep(
+    (al_str(al_len(cks)) + ":" + cks + al_str(al_len(v)) + ":" + v),
+    e,
+    vc,
+    pairs,
+    cnt,
+    sum_2,
+    pk,
+    pv
+  );
 }
 
-/** Strict total order on MVEntry via canonical key. */
+/** Return t iff every positive (k . v) pair in ps has v <= b[k] (zero map-keys allocation). */
 // local
-/** @param {AcrCrdt__MVEntry} a @param {AcrCrdt__MVEntry} b @returns {boolean} */
-function acr_crdt__mventryLt(a, b) {
-  return acr_crdt__strLt(acr_crdt__mventryKey(a), acr_crdt__mventryKey(b));
-}
-
-/** Return t iff entry e is strictly dominated by any entry in all. */
-// local
-/** @param {AcrCrdt__MVEntry} e @param {readonly AcrCrdt__MVEntry[]} all @returns {boolean} */
-function acr_crdt__mventryDominated(e, all) {
-  if ((all === null)) {
+/** @param {readonly [string, bigint][]} ps @param {ReadonlyMap<string, bigint>} b @returns {boolean} */
+function acr_crdt__prepVcLeq(ps, b) {
+  if ((ps === null)) {
+    return true;
+  } else if ((tail(head(ps)) > al_map_get_or(b, head(head(ps)), 0n))) {
     return null;
-  } else if (al_truthy(acr_crdt__vcLt(acr_crdt__mventryVc(e), acr_crdt__mventryVc(head(all))))) {
+  } else {
+    return acr_crdt__prepVcLeq(tail(ps), b);
+  }
+}
+
+/** Return t iff prepared entry a is strictly causally dominated by prepared entry b. */
+// local
+/** @param {AcrCrdt__MVPrep} a @param {AcrCrdt__MVPrep} b @returns {boolean} */
+function acr_crdt__prepVcLt(a, b) {
+  const sa = acr_crdt__mvprepSum(a);
+  const sb = acr_crdt__mvprepSum(b);
+  const pv = acr_crdt__mvprepPv(a);
+  if ((acr_crdt__mvprepCnt(a) > acr_crdt__mvprepCnt(b))) {
+    return null;
+  } else if ((sa > sb)) {
+    return null;
+  } else if (((sa === sb) && (sb < acr_crdt__crdtFxCap()))) {
+    return null;
+  } else if (((pv > 0n) && (pv > al_map_get_or(acr_crdt__mvprepVc(b), acr_crdt__mvprepPk(a), 0n)))) {
+    return null;
+  } else if ((!(al_truthy(acr_crdt__prepVcLeq(acr_crdt__mvprepPairs(a), acr_crdt__mvprepVc(b)))))) {
+    return null;
+  } else if ((sa < sb)) {
     return true;
   } else {
-    return acr_crdt__mventryDominated(e, tail(all));
+    return al_bool((!(al_truthy(acr_crdt__prepVcLeq(acr_crdt__mvprepPairs(b), acr_crdt__mvprepVc(a))))));
   }
 }
 
-/** Filter entries xs, keeping only those not strictly dominated by any entry in all. */
+/** Return t iff prepared entry p is strictly dominated by any entry in all. */
 // local
-/** @param {readonly AcrCrdt__MVEntry[]} xs @param {readonly AcrCrdt__MVEntry[]} all @param {readonly AcrCrdt__MVEntry[]} acc @returns {readonly AcrCrdt__MVEntry[]} */
-function acr_crdt__filterMaximal(xs, all, acc) {
+/** @param {AcrCrdt__MVPrep} p @param {readonly AcrCrdt__MVPrep[]} all @returns {boolean} */
+function acr_crdt__prepDominated(p, all) {
+  if ((all === null)) {
+    return null;
+  } else if (al_truthy(acr_crdt__prepVcLt(p, head(all)))) {
+    return true;
+  } else {
+    return acr_crdt__prepDominated(p, tail(all));
+  }
+}
+
+/** Filter prepared entries xs, keeping only entries not strictly dominated by any entry in all. */
+// local
+/** @param {readonly AcrCrdt__MVPrep[]} xs @param {readonly AcrCrdt__MVPrep[]} all @param {readonly AcrCrdt__MVEntry[]} acc @returns {readonly AcrCrdt__MVEntry[]} */
+function acr_crdt__filterMaximalPrep(xs, all, acc) {
   if ((xs === null)) {
     return acc;
   } else {
-    const e = head(xs);
-    return acr_crdt__filterMaximal(tail(xs), all, (al_truthy(acr_crdt__mventryDominated(e, all)) ? acc : cons(e, acc)));
+    const p = head(xs);
+    return acr_crdt__filterMaximalPrep(tail(xs), all, (al_truthy(acr_crdt__prepDominated(p, all)) ? acc : cons(acr_crdt__mvprepEntry(p), acc)));
   }
 }
 
@@ -723,6 +765,17 @@ function acr_crdt__revAppendMv(xs, tail_2) {
   }
 }
 
+/** Reverse-append MVPrep list onto tail. */
+// local
+/** @param {readonly AcrCrdt__MVPrep[]} xs @param {readonly AcrCrdt__MVPrep[]} tail_2 @returns {readonly AcrCrdt__MVPrep[]} */
+function acr_crdt__revAppendPrep(xs, tail_2) {
+  if ((xs === null)) {
+    return tail_2;
+  } else {
+    return acr_crdt__revAppendPrep(tail(xs), cons(head(xs), tail_2));
+  }
+}
+
 /** Append two MVEntry lists in O(1) stack via two tail-recursive reverse-appends. */
 // local
 /** @param {readonly AcrCrdt__MVEntry[]} a @param {readonly AcrCrdt__MVEntry[]} b @returns {readonly AcrCrdt__MVEntry[]} */
@@ -730,83 +783,87 @@ function acr_crdt__appendMventries(a, b) {
   return acr_crdt__revAppendMv(acr_crdt__revAppendMv(a, null), b);
 }
 
-/** Merge two ascending MVEntry lists. */
+/** Merge two ascending MVPrep lists using precomputed canonical keys (zero key recomputation). */
 // local
-/** @param {readonly AcrCrdt__MVEntry[]} a @param {readonly AcrCrdt__MVEntry[]} b @param {readonly AcrCrdt__MVEntry[]} acc @returns {readonly AcrCrdt__MVEntry[]} */
-function acr_crdt__mergeMvLists(a, b, acc) {
+/** @param {readonly AcrCrdt__MVPrep[]} a @param {readonly AcrCrdt__MVPrep[]} b @param {readonly AcrCrdt__MVPrep[]} acc @returns {readonly AcrCrdt__MVPrep[]} */
+function acr_crdt__mergePrepLists(a, b, acc) {
   if ((a === null)) {
-    return acr_crdt__revAppendMv(acc, b);
+    return acr_crdt__revAppendPrep(acc, b);
   } else if ((b === null)) {
-    return acr_crdt__revAppendMv(acc, a);
-  } else if (al_truthy(acr_crdt__mventryLt(head(b), head(a)))) {
-    return acr_crdt__mergeMvLists(a, tail(b), cons(head(b), acc));
+    return acr_crdt__revAppendPrep(acc, a);
+  } else if (al_truthy(acr_crdt__strLt(acr_crdt__mvprepKey(head(b)), acr_crdt__mvprepKey(head(a))))) {
+    return acr_crdt__mergePrepLists(a, tail(b), cons(head(b), acc));
   } else {
-    return acr_crdt__mergeMvLists(tail(a), b, cons(head(a), acc));
+    return acr_crdt__mergePrepLists(tail(a), b, cons(head(a), acc));
   }
 }
 
-/** Wrap each MVEntry in a singleton run for bottom-up merge sort. */
+/** Wrap each prepared MVEntry in a singleton run for bottom-up merge sort. */
 // local
-/** @param {readonly AcrCrdt__MVEntry[]} xs @param {readonly (readonly AcrCrdt__MVEntry[])[]} acc @returns {readonly (readonly AcrCrdt__MVEntry[])[]} */
-function acr_crdt__msortMvInit(xs, acc) {
+/** @param {readonly AcrCrdt__MVEntry[]} xs @param {readonly (readonly AcrCrdt__MVPrep[])[]} acc @returns {readonly (readonly AcrCrdt__MVPrep[])[]} */
+function acr_crdt__msortPrepInit(xs, acc) {
   if ((xs === null)) {
     return acc;
   } else {
-    return acr_crdt__msortMvInit(tail(xs), cons([head(xs)], acc));
+    return acr_crdt__msortPrepInit(tail(xs), cons([acr_crdt__prepMventry(head(xs))], acc));
   }
 }
 
-/** Perform one pairwise merge pass over sorted MVEntry runs. */
+/** Perform one pairwise merge pass over sorted MVPrep runs. */
 // local
-/** @param {readonly (readonly AcrCrdt__MVEntry[])[]} runs @param {readonly (readonly AcrCrdt__MVEntry[])[]} acc @returns {readonly (readonly AcrCrdt__MVEntry[])[]} */
-function acr_crdt__msortMvPass(runs, acc) {
+/** @param {readonly (readonly AcrCrdt__MVPrep[])[]} runs @param {readonly (readonly AcrCrdt__MVPrep[])[]} acc @returns {readonly (readonly AcrCrdt__MVPrep[])[]} */
+function acr_crdt__msortPrepPass(runs, acc) {
   if ((runs === null)) {
     return acc;
   } else if ((tail(runs) === null)) {
     return cons(head(runs), acc);
   } else {
-    return acr_crdt__msortMvPass(tail(tail(runs)), cons(acr_crdt__mergeMvLists(head(runs), head(tail(runs)), null), acc));
+    return acr_crdt__msortPrepPass(tail(tail(runs)), cons(acr_crdt__mergePrepLists(head(runs), head(tail(runs)), null), acc));
   }
 }
 
-/** Repeatedly merge MVEntry runs until one sorted list remains. */
+/** Repeatedly merge MVPrep runs until one sorted list remains. */
 // local
-/** @param {readonly (readonly AcrCrdt__MVEntry[])[]} runs @returns {readonly AcrCrdt__MVEntry[]} */
-function acr_crdt__msortMvAll(runs) {
+/** @param {readonly (readonly AcrCrdt__MVPrep[])[]} runs @returns {readonly AcrCrdt__MVPrep[]} */
+function acr_crdt__msortPrepAll(runs) {
   if ((runs === null)) {
     return null;
   } else if ((tail(runs) === null)) {
     return head(runs);
   } else {
-    return acr_crdt__msortMvAll(acr_crdt__msortMvPass(runs, null));
+    return acr_crdt__msortPrepAll(acr_crdt__msortPrepPass(runs, null));
   }
 }
 
-/** Deduplicate adjacent equal entries in a sorted MVEntry list. */
+/** Deduplicate adjacent equal precomputed keys in a sorted MVPrep list. */
 // local
-/** @param {readonly AcrCrdt__MVEntry[]} xs @param {(string | null)} prevKey @param {readonly AcrCrdt__MVEntry[]} acc @returns {readonly AcrCrdt__MVEntry[]} */
-function acr_crdt__dedupSortedMv(xs, prevKey, acc) {
+/** @param {readonly AcrCrdt__MVPrep[]} xs @param {(string | null)} prevKey @param {readonly AcrCrdt__MVPrep[]} acc @returns {readonly AcrCrdt__MVPrep[]} */
+function acr_crdt__dedupSortedPrep(xs, prevKey, acc) {
   if ((xs === null)) {
-    return acr_crdt__revAppendMv(acc, null);
+    return acr_crdt__revAppendPrep(acc, null);
   } else {
-    const e = head(xs);
-    const k = acr_crdt__mventryKey(e);
+    const p = head(xs);
+    const k = acr_crdt__mvprepKey(p);
     if (((!(prevKey === null)) && al_equal(k, prevKey))) {
-      return acr_crdt__dedupSortedMv(tail(xs), prevKey, acc);
+      return acr_crdt__dedupSortedPrep(tail(xs), prevKey, acc);
     } else {
-      return acr_crdt__dedupSortedMv(tail(xs), k, cons(e, acc));
+      return acr_crdt__dedupSortedPrep(tail(xs), k, cons(p, acc));
     }
   }
 }
 
-/** Canonical MV entry set: sort, deduplicate first, then keep only undominated entries in sorted order. */
+/** Canonical MV entry set: precompute keys/summaries once, sort, deduplicate, and keep maximal entries. */
 // local
 /** @param {readonly AcrCrdt__MVEntry[]} xs @returns {readonly AcrCrdt__MVEntry[]} */
 function acr_crdt__mvNormalize(xs) {
-  const sorted = acr_crdt__msortMvAll(acr_crdt__msortMvInit(xs, null));
-  const uniq = acr_crdt__dedupSortedMv(sorted, null, null);
-  const maxed = acr_crdt__filterMaximal(uniq, uniq, null);
-  return acr_crdt__revAppendMv(maxed, null);
+  if (((xs === null) || (tail(xs) === null))) {
+    return xs;
+  } else {
+    const sorted = acr_crdt__msortPrepAll(acr_crdt__msortPrepInit(xs, null));
+    const uniq = acr_crdt__dedupSortedPrep(sorted, null, null);
+    const maxed = acr_crdt__filterMaximalPrep(uniq, uniq, null);
+    return acr_crdt__revAppendMv(maxed, null);
+  }
 }
 
 /** Semilattice join of two MV-Registers: maximal undominated (vc, val) entries, sorted and deduplicated. */
@@ -1288,30 +1345,35 @@ function acr_crdt__mvregEncode(mv) {
   return acr_crdt__joinChunks(chunks, "");
 }
 
-/** Decode rem MVEntry items (each with a non-empty positive vector clock) starting at pos. */
+/** Decode rem MVEntry items (each with a non-empty positive vector clock) under total vc-budget starting at pos. */
 // local
-/** @param {string} s @param {bigint} pos @param {bigint} rem @param {readonly AcrCrdt__MVEntry[]} acc @returns {([readonly AcrCrdt__MVEntry[], bigint] | null)} */
-function acr_crdt__decMvEntriesLoop(s, pos, rem, acc) {
+/** @param {string} s @param {bigint} pos @param {bigint} rem @param {bigint} vcBudget @param {readonly AcrCrdt__MVEntry[]} acc @returns {([readonly AcrCrdt__MVEntry[], bigint] | null)} */
+function acr_crdt__decMvEntriesLoop(s, pos, rem, vcBudget, acc) {
   if ((rem === 0n)) {
     return cons(acc, pos);
   } else {
-    const vcr = acr_crdt__decI64Map(s, pos);
-    if (((vcr === null) || (mapKeys(head(vcr)) === null))) {
+    const cr = acr_crdt__decCount(s, pos);
+    if (((cr === null) || (head(cr) <= 0n) || (head(cr) > vcBudget))) {
       return null;
     } else {
-      const vr = acr_crdt__decStr(s, tail(vcr));
-      if ((vr === null)) {
+      const vcr = acr_crdt__decI64MapLoop(s, tail(cr), head(cr), null, new Map());
+      if ((vcr === null)) {
         return null;
       } else {
-        return acr_crdt__decMvEntriesLoop(s, tail(vr), al_wrap((rem - 1n)), cons(acr_crdt__makeMventry(head(vcr), head(vr)), acc));
+        const vr = acr_crdt__decStr(s, tail(vcr));
+        if ((vr === null)) {
+          return null;
+        } else {
+          return acr_crdt__decMvEntriesLoop(s, tail(vr), al_wrap((rem - 1n)), al_wrap((vcBudget - head(cr))), cons(acr_crdt__makeMventry(head(vcr), head(vr)), acc));
+        }
       }
     }
   }
 }
 
 /**
- * Decode an MVRegister (at most crdt-mv-max-entries entries), normalizing to the canonical maximal
- * antichain so decoded states merge associatively and idempotently; nil on malformed input.
+ * Decode an MVRegister (at most crdt-mv-max-entries entries and crdt-mv-max-vc-entries total VC components),
+ * normalizing to the canonical maximal antichain so decoded states merge associatively and idempotently.
  */
 /** @param {string} s @returns {(AcrCrdt__MVRegister | null)} */
 function acr_crdt__mvregDecode(s) {
@@ -1322,7 +1384,7 @@ function acr_crdt__mvregDecode(s) {
     if (((cr === null) || (head(cr) > acr_crdt__crdtMvMaxEntries()))) {
       return null;
     } else {
-      const er = acr_crdt__decMvEntriesLoop(s, tail(cr), head(cr), null);
+      const er = acr_crdt__decMvEntriesLoop(s, tail(cr), head(cr), acr_crdt__crdtMvMaxVcEntries(), null);
       if (((!(er === null)) && (tail(er) === al_len(s)))) {
         return acr_crdt__makeMvregister(acr_crdt__mvNormalize(head(er)));
       } else {

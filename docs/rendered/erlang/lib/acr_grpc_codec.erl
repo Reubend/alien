@@ -1,12 +1,15 @@
-% [Alien pure view (erlang) | 79 fns, 2 structs | 0 effectful]
+% [Alien pure view (erlang) | 82 fns, 3 structs | 0 effectful]
 -module(acr_grpc_codec).
--export([imin/2, ms_until/2, u32_be/1, u16_be/1, rd_u16/2, rd_u32/2, starts_with/2, ends_with/2, grpc_pct_encode/1, grpc_pct_decode/1, grpc_base64_encode/1, grpc_base64_decode/1, parse_digits/4, grpc_parse_timeout/1, grpc_format_timeout/1, grpc_http_status_to_code/1, md_to_wire/3, grpc_binary_metadata_values/2, md_decode/1, pairs_to_map/2, grpc_content_type_p/1, gs_flood_new/0, gs_flood_ctl/1, gs_flood_open/1, gs_flood_reset/1, gs_hdr_clen/1, make_gsreqhdrs_err/3, gs_parse_hdrs/5, gs_req_hdrs/1, gs_hpack_decode/7, strip_headers/2, strip_data/2, chunks_len/2, header_frames/7, status_pairs/3, resp_pairs/0, call_headers/2, parse_status/1, grpc_path_ok/1]).
+-export([imin/2, ms_until/2, u32_be/1, u16_be/1, rd_u16/2, rd_u32/2, starts_with/2, ends_with/2, grpc_pct_encode/1, grpc_pct_decode/1, grpc_base64_encode/1, grpc_base64_decode/1, parse_digits/4, grpc_parse_timeout/1, grpc_format_timeout/1, grpc_http_status_to_code/1, md_to_wire/3, grpc_binary_metadata_values/2, md_decode/1, pairs_to_map/2, grpc_content_type_p/1, gs_flood_new/0, gs_flood_ctl/1, gs_flood_open/1, gs_flood_reset/1, gs_hdr_clen/1, make_gsreqhdrs_err/3, gs_parse_hdrs/5, gs_req_hdrs/1, gs_hpack_decode/7, strip_headers/2, strip_data/2, chunks_len/2, header_frames/7, status_pairs/3, resp_pairs/0, call_headers/2, parse_status/1, grpc_path_ok/1, grpc_settings_has_iws_p/3, grpc_parse_settings/6]).
 
 %% Validated request header block: err is "" when well-formed.
 -record(gsreqhdrs, {err, pseudo, headers}).
 
 %% Per-connection HTTP/2 control-frame and rapid-reset flood counters (CVE-2019-9512/9515, CVE-2023-44487).
 -record(gsflood, {ctl_frames, opened, resets}).
+
+%% Summary of one validated RFC 9113 SETTINGS frame applied in O(K + M) instead of O(K * M).
+-record(grpcsettings, {err, has_ht, ht, min_ht, iw, mf, ms}).
 
 % module acr_grpc_codec
 
@@ -1191,6 +1194,96 @@ grpc_path_ok(Path) ->
             case (al_at(Path, 0) =:= 47) of true -> path_ok_loop(Path, 0, al_len(Path)); false -> nil end;
         false -> nil
     end.
+
+make_grpcsettings(Err, HasHt, Ht, MinHt, Iw, Mf, Ms) -> #grpcsettings{err = Err, has_ht = HasHt, ht = Ht, min_ht = MinHt, iw = Iw, mf = Mf, ms = Ms}.
+grpcsettings_p(X) -> is_record(X, grpcsettings).
+grpcsettings_err(#grpcsettings{err = Val}) -> Val.
+grpcsettings_with_err(Rec, Val) -> Rec#grpcsettings{err = Val}.
+grpcsettings_has_ht(#grpcsettings{has_ht = Val}) -> Val.
+grpcsettings_with_has_ht(Rec, Val) -> Rec#grpcsettings{has_ht = Val}.
+grpcsettings_ht(#grpcsettings{ht = Val}) -> Val.
+grpcsettings_with_ht(Rec, Val) -> Rec#grpcsettings{ht = Val}.
+grpcsettings_min_ht(#grpcsettings{min_ht = Val}) -> Val.
+grpcsettings_with_min_ht(Rec, Val) -> Rec#grpcsettings{min_ht = Val}.
+grpcsettings_iw(#grpcsettings{iw = Val}) -> Val.
+grpcsettings_with_iw(Rec, Val) -> Rec#grpcsettings{iw = Val}.
+grpcsettings_mf(#grpcsettings{mf = Val}) -> Val.
+grpcsettings_with_mf(Rec, Val) -> Rec#grpcsettings{mf = Val}.
+grpcsettings_ms(#grpcsettings{ms = Val}) -> Val.
+grpcsettings_with_ms(Rec, Val) -> Rec#grpcsettings{ms = Val}.
+
+%% Return t iff SETTINGS payload p[off..n) contains any SETTINGS_INITIAL_WINDOW_SIZE (id 4) entry.
+% -spec grpc_settings_has_iws_p(string(), integer(), integer()) -> boolean().
+grpc_settings_has_iws_p(P, Off, N) ->
+    case (Off >= N) of
+        true -> nil;
+        false -> case (rd_u16(P, Off) =:= 4) of
+            true -> true;
+            false -> grpc_settings_has_iws_p(P, al_wrap((Off + 6)), N)
+        end
+    end.
+
+%% Single-pass RFC 9113 Section 6.5.2/6.5.3 SETTINGS validator checking in-order window overflow
+%% against max-win and tracking min HEADER_TABLE_SIZE so callers adjust streams and HPACK once.
+% local
+% -spec parse_settings_go(string(), integer(), integer(), integer(), integer(), boolean(), boolean(), integer(), integer(), integer(), integer(), integer()) -> grpcsettings().
+parse_settings_go(P, Off, N, OldIw, MaxWin, FromServer, HasHt, Ht, MinHt, Iw, Mf, Ms) ->
+    case (Off >= N) of
+        true -> make_grpcsettings(0, HasHt, Ht, MinHt, Iw, Mf, Ms);
+        false ->
+            Id = rd_u16(P, Off),
+            V = rd_u32(P, al_wrap((Off + 2))),
+            Next = al_wrap((Off + 6)),
+            case (Id =:= 1) of
+                true -> parse_settings_go(
+                    P,
+                    Next,
+                    N,
+                    OldIw,
+                    MaxWin,
+                    FromServer,
+                    true,
+                    V,
+                    case al_truthy(HasHt) of
+                        true -> imin(MinHt, V);
+                        false -> V
+                    end,
+                    Iw,
+                    Mf,
+                    Ms
+                );
+                false -> case (Id =:= 2) of
+                    true -> case al_truthy(case al_truthy(FromServer) of
+                        true -> (not (V =:= 0));
+                        false -> (V > 1)
+                    end) of
+                        true -> make_grpcsettings(1, nil, 0, 0, Iw, Mf, Ms);
+                        false -> parse_settings_go(P, Next, N, OldIw, MaxWin, FromServer, HasHt, Ht, MinHt, Iw, Mf, Ms)
+                    end;
+                    false -> case (Id =:= 3) of
+                        true -> parse_settings_go(P, Next, N, OldIw, MaxWin, FromServer, HasHt, Ht, MinHt, Iw, Mf, V);
+                        false -> case (Id =:= 4) of
+                            true -> case ((V > 2147483647) orelse (al_wrap((MaxWin + al_wrap((V - OldIw)))) > 2147483647)) of
+                                true -> make_grpcsettings(3, nil, 0, 0, Iw, Mf, Ms);
+                                false -> parse_settings_go(P, Next, N, OldIw, MaxWin, FromServer, HasHt, Ht, MinHt, V, Mf, Ms)
+                            end;
+                            false -> case (Id =:= 5) of
+                                true -> case ((V < 16384) orelse (V > 16777215)) of
+                                    true -> make_grpcsettings(1, nil, 0, 0, Iw, Mf, Ms);
+                                    false -> parse_settings_go(P, Next, N, OldIw, MaxWin, FromServer, HasHt, Ht, MinHt, Iw, V, Ms)
+                                end;
+                                false -> parse_settings_go(P, Next, N, OldIw, MaxWin, FromServer, HasHt, Ht, MinHt, Iw, Mf, Ms)
+                            end
+                        end
+                    end
+                end
+            end
+    end.
+
+%% Validate SETTINGS payload p in O(K), checking intermediate INITIAL_WINDOW_SIZE overflow against max-win.
+% -spec grpc_parse_settings(string(), integer(), integer(), integer(), integer(), boolean()) -> grpcsettings().
+grpc_parse_settings(P, OldIw, MaxWin, OldMf, OldMs, FromServer) ->
+    parse_settings_go(P, 0, al_len(P), OldIw, MaxWin, FromServer, nil, 0, 0, OldIw, OldMf, OldMs).
 
 %% Alien semantics helpers
 

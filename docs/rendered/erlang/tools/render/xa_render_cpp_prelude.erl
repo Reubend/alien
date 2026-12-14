@@ -1165,6 +1165,10 @@ al_f64(S) when is_list(S) ->
         _ -> al_f64(al_int(S))
     end.
 
+al_f64_trunc(X) when X == 0.0 -> X;
+al_f64_trunc(X) when X < 0.0 -> math:ceil(X);
+al_f64_trunc(X) -> math:floor(X).
+
 al_sym(S) when is_list(S) -> list_to_atom(S);
 al_sym(A) when is_atom(A) -> A.
 

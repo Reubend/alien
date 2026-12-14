@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 231 fns, 26 structs | 134 effectful]
+// [Alien pure view (ts) | 232 fns, 26 structs | 134 effectful]
 // effects: spawn=9
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2449,54 +2449,64 @@ export namespace acr_grpc {
     }
   }
 
-  /** Add delta to every stream send window, reporting whether any exceeds 2^31 - 1. */
+  /** Maximum send window across active server streams (or -2^32 when none are open). */
   // local
-  function gsAdjustWins(ss: ReadonlyMap<bigint, GsStream>, ks: readonly bigint[], delta: bigint, over: boolean): [ReadonlyMap<bigint, GsStream>, boolean] {
+  function gsMaxWin(ss: ReadonlyMap<bigint, GsStream>, ks: readonly bigint[], best: bigint): bigint {
     if ((ks === null)) {
-      return cons(ss, over);
+      return best;
     } else {
-      const s = (ss.get(head(ks)) ?? null);
-      const nw = al_wrap((gsstreamSendWin(s) + delta));
-      return gsAdjustWins(mapPut(ss, head(ks), gsstreamWithSendWin(s, nw)), tail(ks), delta, (al_truthy(over) ? over : al_bool((nw > 2147483647n))));
+      const w = gsstreamSendWin((ss.get(head(ks)) ?? null));
+      return gsMaxWin(ss, tail(ks), ((w > best) ? w : best));
     }
   }
 
-  /** Apply SETTINGS entries from off (RFC 9113 Section 6.5.2), returning the first error code or 0. */
+  /** Add delta to every stream send window in one linear pass (overflow already checked against peak). */
+  // local
+  function gsAdjustWins(ss: ReadonlyMap<bigint, GsStream>, ks: readonly bigint[], delta: bigint): ReadonlyMap<bigint, GsStream> {
+    if ((ks === null)) {
+      return ss;
+    } else {
+      const s = (ss.get(head(ks)) ?? null);
+      const nw = al_wrap((gsstreamSendWin(s) + delta));
+      return gsAdjustWins(mapPut(ss, head(ks), gsstreamWithSendWin(s, nw)), tail(ks), delta);
+    }
+  }
+
+  /** Apply peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning the first error code or 0. */
   // local
   /** @caps !e */
-  function gsSettingsLoop(st: GsConn, p: string, off: bigint): GsSet {
-    if ((off >= al_len(p))) {
-      return makeGsset(0n, st);
+  function gsSettingsLoop(st: GsConn, p: string, _off: bigint): GsSet {
+    const ss = gsconnStreams(st);
+    const oldIw = gsconnPeerInitWin(st);
+    const mw = (
+      al_truthy(gc.grpcSettingsHasIwsP(p, 0n, al_len(p)))
+        ? gsMaxWin(ss, mapKeys(ss), -4294967296n)
+        : -4294967296n
+    );
+    const res = gc.grpcParseSettings(p, oldIw, mw, gsconnPeerMaxFrame(st), 0n, null);
+    const err = gc.grpcsettingsErr(res);
+    if ((!(err === 0n))) {
+      return makeGsset(err, st);
     } else {
-      const id = gc.rdU16(p, off);
-      const v = gc.rdU32(p, al_wrap((off + 2n)));
-      const next = al_wrap((off + 6n));
-      if ((id === 1n)) {
-        return gsSettingsLoop(gsconnWithEnc(st, h2.acrH2HpackSetProtoMax(gsconnEnc(st), v)), p, next);
-      } else if (((id === 2n) && (v > 1n))) {
-        return makeGsset(1n, st);
-      } else if ((id === 4n)) {
-        if ((v > 2147483647n)) {
-          return makeGsset(3n, st);
-        } else {
-          const delta = al_wrap((v - gsconnPeerInitWin(st)));
-          const ss = gsconnStreams(st);
-          const adj = gsAdjustWins(ss, mapKeys(ss), delta, null);
-          if (al_truthy(adj[1])) {
-            return makeGsset(3n, st);
-          } else {
-            return gsSettingsLoop(gsconnWithPeerInitWin(gsconnWithStreams(st, adj[0]), v), p, next);
-          }
-        }
-      } else if ((id === 5n)) {
-        if (((v < 16384n) || (v > 16777215n))) {
-          return makeGsset(1n, st);
-        } else {
-          return gsSettingsLoop(gsconnWithPeerMaxFrame(st, v), p, next);
-        }
-      } else {
-        return gsSettingsLoop(st, p, next);
-      }
+      const enc0 = gsconnEnc(st);
+      const enc1 = (
+        al_truthy(gc.grpcsettingsHasHt(res))
+          ? h2.acrH2HpackSetProtoMax(
+            h2.acrH2HpackSetProtoMax(enc0, gc.grpcsettingsMinHt(res)),
+            gc.grpcsettingsHt(res)
+          )
+          : enc0
+      );
+      const iw = gc.grpcsettingsIw(res);
+      const delta = al_wrap((iw - oldIw));
+      const ss1 = ((delta === 0n) ? ss : gsAdjustWins(ss, mapKeys(ss), delta));
+      return makeGsset(
+        0n,
+        gsconnWithPeerMaxFrame(
+          gsconnWithPeerInitWin(gsconnWithStreams(gsconnWithEnc(st, enc1), ss1), iw),
+          gc.grpcsettingsMf(res)
+        )
+      );
     }
   }
 

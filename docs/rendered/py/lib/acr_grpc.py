@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 231 fns, 26 structs | 134 effectful]
+# [Alien pure view (python) | 232 fns, 26 structs | 134 effectful]
 # effects: spawn=9
 from __future__ import annotations
 from dataclasses import dataclass
@@ -2171,48 +2171,63 @@ def acr_grpc__gs_on_data(st: AcrGrpc__GsConn, frame: h2.H2frame, at_ns: int) -> 
                     else:
                         return st1
 
-# Add delta to every stream send window, reporting whether any exceeds 2^31 - 1.
+# Maximum send window across active server streams (or -2^32 when none are open).
 # local
-def acr_grpc__gs_adjust_wins(ss: dict[int, AcrGrpc__GsStream], ks: list[int], delta: int, over: bool) -> tuple[dict[int, AcrGrpc__GsStream], bool]:
+def acr_grpc__gs_max_win(ss: dict[int, AcrGrpc__GsStream], ks: list[int], best: int) -> int:
     if (ks is None):
-        return cons(ss, over)
+        return best
+    else:
+        w = acr_grpc__gsstream_send_win(ss.get(head(ks)))
+        return acr_grpc__gs_max_win(ss, tail(ks), (w if (w > best) else best))
+
+# Add delta to every stream send window in one linear pass (overflow already checked against peak).
+# local
+def acr_grpc__gs_adjust_wins(ss: dict[int, AcrGrpc__GsStream], ks: list[int], delta: int) -> dict[int, AcrGrpc__GsStream]:
+    if (ks is None):
+        return ss
     else:
         s = ss.get(head(ks))
         nw = al_wrap((acr_grpc__gsstream_send_win(s) + delta))
-        return acr_grpc__gs_adjust_wins(map_put(ss, head(ks), acr_grpc__gsstream_with_send_win(s, nw)), tail(ks), delta, (over if al_truthy(over) else al_bool((nw > 2147483647))))
+        return acr_grpc__gs_adjust_wins(map_put(ss, head(ks), acr_grpc__gsstream_with_send_win(s, nw)), tail(ks), delta)
 
-# Apply SETTINGS entries from off (RFC 9113 Section 6.5.2), returning the first error code or 0.
+# Apply peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning the first error code or 0.
 # local
 # !caps: !e
-def acr_grpc__gs_settings_loop(st: AcrGrpc__GsConn, p: str, off: int) -> AcrGrpc__GsSet:
-    if (off >= al_len(p)):
-        return acr_grpc__make_gsset(0, st)
+def acr_grpc__gs_settings_loop(st: AcrGrpc__GsConn, p: str, _off: int) -> AcrGrpc__GsSet:
+    ss = acr_grpc__gsconn_streams(st)
+    old_iw = acr_grpc__gsconn_peer_init_win(st)
+    mw = (
+        acr_grpc__gs_max_win(ss, map_keys(ss), -4294967296)
+        if al_truthy(gc.grpc_settings_has_iws_p(p, 0, al_len(p)))
+        else -4294967296
+    )
+    res = gc.grpc_parse_settings(p, old_iw, mw, acr_grpc__gsconn_peer_max_frame(st), 0, None)
+    err = gc.grpcsettings_err(res)
+    if (not al_num_eq(err, 0)):
+        return acr_grpc__make_gsset(err, st)
     else:
-        id = gc.rd_u16(p, off)
-        v = gc.rd_u32(p, al_wrap((off + 2)))
-        next = al_wrap((off + 6))
-        if al_num_eq(id, 1):
-            return acr_grpc__gs_settings_loop(acr_grpc__gsconn_with_enc(st, h2.acr_h2_hpack_set_proto_max(acr_grpc__gsconn_enc(st), v)), p, next)
-        elif (al_num_eq(id, 2) and (v > 1)):
-            return acr_grpc__make_gsset(1, st)
-        elif al_num_eq(id, 4):
-            if (v > 2147483647):
-                return acr_grpc__make_gsset(3, st)
-            else:
-                delta = al_wrap((v - acr_grpc__gsconn_peer_init_win(st)))
-                ss = acr_grpc__gsconn_streams(st)
-                adj = acr_grpc__gs_adjust_wins(ss, map_keys(ss), delta, None)
-                if al_truthy(tail(adj)):
-                    return acr_grpc__make_gsset(3, st)
-                else:
-                    return acr_grpc__gs_settings_loop(acr_grpc__gsconn_with_peer_init_win(acr_grpc__gsconn_with_streams(st, head(adj)), v), p, next)
-        elif al_num_eq(id, 5):
-            if ((v < 16384) or (v > 16777215)):
-                return acr_grpc__make_gsset(1, st)
-            else:
-                return acr_grpc__gs_settings_loop(acr_grpc__gsconn_with_peer_max_frame(st, v), p, next)
-        else:
-            return acr_grpc__gs_settings_loop(st, p, next)
+        enc0 = acr_grpc__gsconn_enc(st)
+        enc1 = (
+            h2.acr_h2_hpack_set_proto_max(
+                h2.acr_h2_hpack_set_proto_max(enc0, gc.grpcsettings_min_ht(res)),
+                gc.grpcsettings_ht(res)
+            )
+            if al_truthy(gc.grpcsettings_has_ht(res))
+            else enc0
+        )
+        iw = gc.grpcsettings_iw(res)
+        delta = al_wrap((iw - old_iw))
+        ss1 = (ss if al_num_eq(delta, 0) else acr_grpc__gs_adjust_wins(ss, map_keys(ss), delta))
+        return acr_grpc__make_gsset(
+            0,
+            acr_grpc__gsconn_with_peer_max_frame(
+                acr_grpc__gsconn_with_peer_init_win(
+                    acr_grpc__gsconn_with_streams(acr_grpc__gsconn_with_enc(st, enc1), ss1),
+                    iw
+                ),
+                gc.grpcsettings_mf(res)
+            )
+        )
 
 # True for a stream ID that is still idle: every even ID (the server never pushes) and every odd ID
 # above the highest one the client opened (RFC 9113 Sections 5.1 and 5.1.1).

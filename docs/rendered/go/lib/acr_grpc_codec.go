@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 79 fns, 2 structs | 0 effectful]
+// [Alien pure view (go) | 82 fns, 3 structs | 0 effectful]
 package acr_grpc_codec
 
 // Alien semantics helpers used below
@@ -181,7 +181,7 @@ func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k
 
 // module acr_grpc_codec
 
-// export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok
+// export: imin, ms-until, u32-be, u16-be, rd-u16, rd-u32, starts-with, ends-with, grpc-pct-encode, grpc-pct-decode, grpc-base64-encode, grpc-base64-decode, grpc-binary-metadata-values, grpc-parse-timeout, grpc-format-timeout, grpc-http-status-to-code, parse-digits, md-to-wire, md-decode, pairs-to-map, grpc-content-type-p, gsreqhdrs, make-gsreqhdrs, gsreqhdrs-err, gsreqhdrs-pseudo, gsreqhdrs-headers, gsflood, gs-flood-new, gs-flood-ctl, gs-flood-open, gs-flood-reset, gs-parse-hdrs, gs-req-hdrs, gs-hdr-clen, gs-hpack-decode, strip-headers, strip-data, chunks-len, header-frames, status-pairs, resp-pairs, call-headers, parse-status, grpc-path-ok, grpcsettings, grpcsettings-err, grpcsettings-has-ht, grpcsettings-ht, grpcsettings-min-ht, grpcsettings-iw, grpcsettings-mf, grpcsettings-ms, grpc-settings-has-iws-p, grpc-parse-settings
 
 // import acr_h2 as h2
 
@@ -1277,5 +1277,87 @@ func pathOkLoop(s string, i int64, n int64) bool {
 // True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes.
 func grpcPathOk(path string) bool {
 	return ((alLen(path) > 0) && (alAt(path, 0) == 47) && alTruthy(pathOkLoop(path, 0, alLen(path))))
+}
+
+// Summary of one validated RFC 9113 SETTINGS frame applied in O(K + M) instead of O(K * M).
+type GrpcSettings struct {
+	Err int64
+	HasHt bool
+	Ht int64
+	MinHt int64
+	Iw int64
+	Mf int64
+	Ms int64
+}
+
+func makeGrpcsettings(err int64, hasHt bool, ht int64, minHt int64, iw int64, mf int64, ms int64) GrpcSettings {
+	return GrpcSettings{Err: err, HasHt: hasHt, Ht: ht, MinHt: minHt, Iw: iw, Mf: mf, Ms: ms}
+}
+
+// Return t iff SETTINGS payload p[off..n) contains any SETTINGS_INITIAL_WINDOW_SIZE (id 4) entry.
+func grpcSettingsHasIwsP(p string, off int64, n int64) bool {
+	if (off >= n) {
+		return nil
+	} else if (rdU16(p, off) == 4) {
+		return true
+	} else {
+		return grpcSettingsHasIwsP(p, alWrap((off + 6)), n)
+	}
+}
+
+// Single-pass RFC 9113 Section 6.5.2/6.5.3 SETTINGS validator checking in-order window overflow
+// against max-win and tracking min HEADER_TABLE_SIZE so callers adjust streams and HPACK once.
+// local
+func parseSettingsGo(p string, off int64, n int64, oldIw int64, maxWin int64, fromServer bool, hasHt bool, ht int64, minHt int64, iw int64, mf int64, ms int64) GrpcSettings {
+	if (off >= n) {
+		return makeGrpcsettings(0, hasHt, ht, minHt, iw, mf, ms)
+	} else {
+		id := rdU16(p, off)
+		v := rdU32(p, alWrap((off + 2)))
+		next := alWrap((off + 6))
+		if (id == 1) {
+			return parseSettingsGo(
+				p,
+				next,
+				n,
+				oldIw,
+				maxWin,
+				fromServer,
+				true,
+				v,
+				func() any { if alTruthy(hasHt) { return imin(minHt, v) }; return v }(),
+				iw,
+				mf,
+				ms,
+			)
+		} else if (id == 2) {
+			if alTruthy(func() any { if alTruthy(fromServer) { return (!(v == 0)) }; return (v > 1) }()) {
+				return makeGrpcsettings(1, nil, 0, 0, iw, mf, ms)
+			} else {
+				return parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, mf, ms)
+			}
+		} else if (id == 3) {
+			return parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, mf, v)
+		} else if (id == 4) {
+			if ((v > 2147483647) || (alWrap((maxWin + alWrap((v - oldIw)))) > 2147483647)) {
+				return makeGrpcsettings(3, nil, 0, 0, iw, mf, ms)
+			} else {
+				return parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, v, mf, ms)
+			}
+		} else if (id == 5) {
+			if ((v < 16384) || (v > 16777215)) {
+				return makeGrpcsettings(1, nil, 0, 0, iw, mf, ms)
+			} else {
+				return parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, v, ms)
+			}
+		} else {
+			return parseSettingsGo(p, next, n, oldIw, maxWin, fromServer, hasHt, ht, minHt, iw, mf, ms)
+		}
+	}
+}
+
+// Validate SETTINGS payload p in O(K), checking intermediate INITIAL_WINDOW_SIZE overflow against max-win.
+func grpcParseSettings(p string, oldIw int64, maxWin int64, oldMf int64, oldMs int64, fromServer bool) GrpcSettings {
+	return parseSettingsGo(p, 0, alLen(p), oldIw, maxWin, fromServer, nil, 0, 0, oldIw, oldMf, oldMs)
 }
 

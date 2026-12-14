@@ -1681,8 +1681,7 @@ function xaAirRtW2pPoolPart06(): unknown {
               [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_opt_sbworker"]], 0n],
               0n
             ],
-            [sym("!="), [sym("call"), "rt_w1s_rlim_inf", 9n], 0n],
-            [sym("!="), [sym("call"), "rt_w1s_rlim_inf", 2n], 0n]
+            [sym("!="), [sym("call"), "rt_w1s_rlim_ge2", -1n], 0n]
           ],
           [sym("ret"), sym("wsz"), 16418n]
         ],

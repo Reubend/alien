@@ -647,7 +647,7 @@ export namespace acr_raft {
 
   /** Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe). */
   export function raftClientAppend(st: RaftNodeState, cmd: RaftCommand): RaftNodeState {
-    if ((raftnodestateLastIndex(st) >= 1152921504606846974n)) {
+    if ((raftnodestateLastIndex(st) >= 1152921504606846973n)) {
       return st;
     } else {
       const idx = al_wrap((raftnodestateLastIndex(st) + 1n));
@@ -1533,9 +1533,13 @@ export namespace acr_raft {
     if ((al_eq(raftnodestateRole(st), sym("candidate")) &&
       al_truthy(raftMajority(countVotesVoters(vs, raftnodertVotes(rt), 0n), al_len(vs))))) {
       const st1 = becomeLeaderVoters(st, vs);
-      const noopEntry = (raftnodestateLog(st1).get(raftnodestateLastIndex(st1)) ?? null);
+      const noopEntries = (
+        (raftnodestateLastIndex(st1) > raftnodestateLastIndex(st))
+          ? [(raftnodestateLog(st1).get(raftnodestateLastIndex(st1)) ?? null)]
+          : null
+      );
       const rt1 = setSt(rt, raftnodertWithSt(st1), raftnodertWithLeaderHint(raftnodestateId(st)), raftnodertWithLeaderIdle(0n), raftnodertWithAcked(new Map()));
-      const pr = persistAppend(rt1, [noopEntry]);
+      const pr = persistAppend(rt1, noopEntries);
       if ((!al_truthy(pr[1]))) {
         return raftnodertWithStoreSeq(rt, raftnodertStoreSeq(pr[0]));
       } else {
@@ -1921,6 +1925,7 @@ export namespace acr_raft {
     const nid = rs.parseNodeId(al_at(cmd, 1n));
     const vs = raftnodertVoters(rt);
     if (((raftnodertConfigIndex(rt) > raftnodestateCommitIndex(st)) ||
+      (raftnodestateLastIndex(st) >= 1152921504606846973n) ||
       (nid < 0n) ||
       (al_eq(tag, sym("cfg-add")) && al_truthy(rs.votersHas(vs, nid))) ||
       (al_eq(tag, sym("cfg-rem")) && ((!(al_truthy(rs.votersHas(vs, nid)))) || (al_len(vs) <= 1n))))) {
@@ -1970,6 +1975,9 @@ export namespace acr_raft {
         const cmd = __xar_m.cmd;
         if ((!al_truthy(raftReadReady(st)))) {
           send(replyTo, RaftReply(ref, ResNotReady()));
+          return rt;
+        } else if ((raftnodestateLastIndex(st) >= 1152921504606846973n)) {
+          send(replyTo, RaftReply(ref, ResBool(null)));
           return rt;
         } else if (al_truthy(configCmdP(cmd))) {
           return handleConfigWrite(rt, replyTo, ref, cmd);

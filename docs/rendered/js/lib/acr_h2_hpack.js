@@ -87,10 +87,12 @@ function AcrH2Hpack__HpackStrOk(val, nextPos) { return { tag: "AcrH2Hpack__Hpack
 /** @param {string} detail @returns {AcrH2Hpack__HpackStrRes} */
 function AcrH2Hpack__HpackStrErr(detail) { return { tag: "AcrH2Hpack__HpackStrErr", detail }; }
 
-/** RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table. */
+/** RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest). */
 class AcrH2Hpack__HpackCtx {
-  constructor(entries, size, maxSize, protoMaxSize, huff, pendingUpd, staticNames) {
-    this.entries = entries;
+  constructor(table, tail, head, size, maxSize, protoMaxSize, huff, pendingUpd, staticNames) {
+    this.table = table;
+    this.tail = tail;
+    this.head = head;
     this.size = size;
     this.maxSize = maxSize;
     this.protoMaxSize = protoMaxSize;
@@ -1102,12 +1104,31 @@ function acr_h2_hpack__hpackEntrySize(name, val) {
   return al_wrap((al_wrap((al_len(name) + al_len(val))) + 32n));
 }
 
+/** Collect dynamic table entries from seq up to head - 1 into newest-first list acc. */
+// local
+/** @param {ReadonlyMap<bigint, [string, string]>} tbl @param {bigint} seq @param {bigint} head_2 @param {readonly [string, string][]} acc @returns {readonly [string, string][]} */
+function acr_h2_hpack__hpackEntriesLoop(tbl, seq, head_2, acc) {
+  if ((seq >= head_2)) {
+    return acc;
+  } else {
+    return acr_h2_hpack__hpackEntriesLoop(tbl, al_wrap((seq + 1n)), head_2, cons((tbl.get(seq) ?? null), acc));
+  }
+}
+
+/** Return dynamic table entries in newest-first RFC 7541 order. */
+/** @param {AcrH2Hpack__HpackCtx} ctx @returns {readonly [string, string][]} */
+function acr_h2_hpack__hpackctxEntries(ctx) {
+  return acr_h2_hpack__hpackEntriesLoop(acr_h2_hpack__hpackctxTable(ctx), acr_h2_hpack__hpackctxTail(ctx), acr_h2_hpack__hpackctxHead(ctx), null);
+}
+
 /** Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0). */
 /** @param {bigint} maxTableSize @returns {AcrH2Hpack__HpackCtx} */
 function acr_h2_hpack__acrH2HpackNew(maxTableSize) {
   const msz = ((maxTableSize < 0n) ? 0n : maxTableSize);
   return acr_h2_hpack__makeHpackctx(
-    null,
+    new Map(),
+    0n,
+    0n,
     0n,
     msz,
     msz,
@@ -1117,29 +1138,26 @@ function acr_h2_hpack__acrH2HpackNew(maxTableSize) {
   );
 }
 
-/** Drop the oldest (last) entry from a non-empty dynamic table entry list. */
+/**
+ * Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+ * emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
+ */
 // local
-/** @param {readonly [string, string][]} xs @param {readonly [string, string][]} acc @returns {[readonly [string, string][], [string, string]]} */
-function acr_h2_hpack__dropLastEntry(xs, acc) {
-  if ((tail(xs) === null)) {
-    return cons(reverse(acc), head(xs));
+/** @param {ReadonlyMap<bigint, [string, string]>} tbl @param {bigint} tail_2 @param {bigint} head_2 @param {bigint} sz @param {bigint} targetMax @returns {[ReadonlyMap<bigint, [string, string]>, bigint, bigint, bigint]} */
+function acr_h2_hpack__hpackEvict(tbl, tail_2, head_2, sz, targetMax) {
+  if (((targetMax <= 0n) || (tail_2 >= head_2))) {
+    return [new Map(), 0n, 0n, 0n];
+  } else if ((sz <= targetMax)) {
+    return [tbl, tail_2, head_2, sz];
   } else {
-    return acr_h2_hpack__dropLastEntry(tail(xs), cons(head(xs), acc));
-  }
-}
-
-/** Evict oldest entries until dynamic table size fits within target-max. */
-// local
-/** @param {readonly [string, string][]} entries @param {bigint} sz @param {bigint} targetMax @returns {[readonly [string, string][], bigint]} */
-function acr_h2_hpack__hpackEvict(entries, sz, targetMax) {
-  if (((sz <= targetMax) || (entries === null))) {
-    return cons(entries, sz);
-  } else {
-    const dropped = acr_h2_hpack__dropLastEntry(entries, null);
-    const rest = head(dropped);
-    const lastE = tail(dropped);
-    const esz = acr_h2_hpack__hpackEntrySize(head(lastE), tail(lastE));
-    return acr_h2_hpack__hpackEvict(rest, al_wrap((sz - esz)), targetMax);
+    const old = (tbl.get(tail_2) ?? null);
+    const esz = acr_h2_hpack__hpackEntrySize(head(old), tail(old));
+    const ntail = al_wrap((tail_2 + 1n));
+    if ((ntail >= head_2)) {
+      return [new Map(), 0n, 0n, 0n];
+    } else {
+      return acr_h2_hpack__hpackEvict(mapDel(tbl, tail_2), ntail, head_2, al_wrap((sz - esz)), targetMax);
+    }
   }
 }
 
@@ -1147,10 +1165,12 @@ function acr_h2_hpack__hpackEvict(entries, sz, targetMax) {
 /** @param {AcrH2Hpack__HpackCtx} ctx @param {bigint} newMax @returns {AcrH2Hpack__HpackCtx} */
 function acr_h2_hpack__acrH2HpackSetMaxSize(ctx, newMax) {
   const nm = ((newMax < 0n) ? 0n : newMax);
-  const ev = acr_h2_hpack__hpackEvict(acr_h2_hpack__hpackctxEntries(ctx), acr_h2_hpack__hpackctxSize(ctx), nm);
+  const [tbl, tail_2, head_2, sz] = acr_h2_hpack__hpackEvict(acr_h2_hpack__hpackctxTable(ctx), acr_h2_hpack__hpackctxTail(ctx), acr_h2_hpack__hpackctxHead(ctx), acr_h2_hpack__hpackctxSize(ctx), nm);
   return acr_h2_hpack__makeHpackctx(
-    head(ev),
-    tail(ev),
+    tbl,
+    tail_2,
+    head_2,
+    sz,
     nm,
     acr_h2_hpack__hpackctxProtoMaxSize(ctx),
     acr_h2_hpack__hpackctxHuff(ctx),
@@ -1168,11 +1188,13 @@ function acr_h2_hpack__acrH2HpackSetProtoMax(ctx, protoMax) {
   const pm = ((protoMax < 0n) ? 0n : protoMax);
   const oldMax = acr_h2_hpack__hpackctxMaxSize(ctx);
   const effMax = acr_h2_hpack__fxMin(oldMax, pm);
-  const ev = acr_h2_hpack__hpackEvict(acr_h2_hpack__hpackctxEntries(ctx), acr_h2_hpack__hpackctxSize(ctx), effMax);
   const pend = ((effMax === oldMax) ? acr_h2_hpack__hpackctxPendingUpd(ctx) : effMax);
+  const [tbl, tail_2, head_2, sz] = acr_h2_hpack__hpackEvict(acr_h2_hpack__hpackctxTable(ctx), acr_h2_hpack__hpackctxTail(ctx), acr_h2_hpack__hpackctxHead(ctx), acr_h2_hpack__hpackctxSize(ctx), effMax);
   return acr_h2_hpack__makeHpackctx(
-    head(ev),
-    tail(ev),
+    tbl,
+    tail_2,
+    head_2,
+    sz,
     effMax,
     pm,
     acr_h2_hpack__hpackctxHuff(ctx),
@@ -1181,7 +1203,7 @@ function acr_h2_hpack__acrH2HpackSetProtoMax(ctx, protoMax) {
   );
 }
 
-/** Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4. */
+/** Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1). */
 // local
 /** @param {AcrH2Hpack__HpackCtx} ctx @param {string} name @param {string} val @returns {AcrH2Hpack__HpackCtx} */
 function acr_h2_hpack__hpackInsert(ctx, name, val) {
@@ -1191,7 +1213,9 @@ function acr_h2_hpack__hpackInsert(ctx, name, val) {
   const ht = acr_h2_hpack__hpackctxHuff(ctx);
   if ((esz > msz)) {
     return acr_h2_hpack__makeHpackctx(
-      null,
+      new Map(),
+      0n,
+      0n,
       0n,
       msz,
       pmsz,
@@ -1200,10 +1224,12 @@ function acr_h2_hpack__hpackInsert(ctx, name, val) {
       acr_h2_hpack__hpackctxStaticNames(ctx)
     );
   } else {
-    const ev = acr_h2_hpack__hpackEvict(acr_h2_hpack__hpackctxEntries(ctx), acr_h2_hpack__hpackctxSize(ctx), al_wrap((msz - esz)));
+    const [tbl, tail_2, head_2, sz] = acr_h2_hpack__hpackEvict(acr_h2_hpack__hpackctxTable(ctx), acr_h2_hpack__hpackctxTail(ctx), acr_h2_hpack__hpackctxHead(ctx), acr_h2_hpack__hpackctxSize(ctx), al_wrap((msz - esz)));
     return acr_h2_hpack__makeHpackctx(
-      cons(cons(name, val), head(ev)),
-      al_wrap((tail(ev) + esz)),
+      mapPut(tbl, head_2, cons(name, val)),
+      tail_2,
+      al_wrap((head_2 + 1n)),
+      al_wrap((sz + esz)),
       msz,
       pmsz,
       ht,
@@ -1213,20 +1239,7 @@ function acr_h2_hpack__hpackInsert(ctx, name, val) {
   }
 }
 
-/** Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range. */
-// local
-/** @param {readonly [string, string][]} xs @param {bigint} k @returns {([string, string] | null)} */
-function acr_h2_hpack__listNthEntry(xs, k) {
-  if ((xs === null)) {
-    return null;
-  } else if ((k === 0n)) {
-    return head(xs);
-  } else {
-    return acr_h2_hpack__listNthEntry(tail(xs), al_wrap((k - 1n)));
-  }
-}
-
-/** Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables. */
+/** Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1). */
 // local
 /** @param {AcrH2Hpack__HpackCtx} ctx @param {bigint} idx @returns {([string, string] | null)} */
 function acr_h2_hpack__hpackTableGet(ctx, idx) {
@@ -1235,7 +1248,14 @@ function acr_h2_hpack__hpackTableGet(ctx, idx) {
   } else if ((idx <= 61n)) {
     return al_at(acr_h2_hpack__hpackStaticEntries(), idx);
   } else {
-    return acr_h2_hpack__listNthEntry(acr_h2_hpack__hpackctxEntries(ctx), al_wrap((idx - 62n)));
+    const rel = al_wrap((idx - 62n));
+    const head_2 = acr_h2_hpack__hpackctxHead(ctx);
+    const tail_2 = acr_h2_hpack__hpackctxTail(ctx);
+    if ((rel >= al_wrap((head_2 - tail_2)))) {
+      return null;
+    } else {
+      return (acr_h2_hpack__hpackctxTable(ctx).get(al_wrap((al_wrap((head_2 - 1n)) - rel))) ?? null);
+    }
   }
 }
 
@@ -1257,22 +1277,22 @@ function acr_h2_hpack__hpackStaticExact(name, val, idx) {
   }
 }
 
-/** Search dynamic table entries starting at index idx for exact or name-only match. */
+/** Search dynamic table entries from seq down to tail (newest first) for exact or name-only match. */
 // local
-/** @param {readonly [string, string][]} xs @param {string} name @param {string} val @param {bigint} idx @param {bigint} nameIdx @returns {[bigint, boolean]} */
-function acr_h2_hpack__hpackFindDynamic(xs, name, val, idx, nameIdx) {
-  if ((xs === null)) {
+/** @param {ReadonlyMap<bigint, [string, string]>} tbl @param {bigint} seq @param {bigint} tail_2 @param {string} name @param {string} val @param {bigint} idx @param {bigint} nameIdx @returns {[bigint, boolean]} */
+function acr_h2_hpack__hpackFindDynamic(tbl, seq, tail_2, name, val, idx, nameIdx) {
+  if ((seq < tail_2)) {
     return cons(nameIdx, null);
   } else {
-    const e = head(xs);
+    const e = (tbl.get(seq) ?? null);
     if (al_equal(head(e), name)) {
       if (al_equal(tail(e), val)) {
         return cons(idx, true);
       } else {
-        return acr_h2_hpack__hpackFindDynamic(tail(xs), name, val, al_wrap((idx + 1n)), ((nameIdx === 0n) ? idx : nameIdx));
+        return acr_h2_hpack__hpackFindDynamic(tbl, al_wrap((seq - 1n)), tail_2, name, val, al_wrap((idx + 1n)), ((nameIdx === 0n) ? idx : nameIdx));
       }
     } else {
-      return acr_h2_hpack__hpackFindDynamic(tail(xs), name, val, al_wrap((idx + 1n)), nameIdx);
+      return acr_h2_hpack__hpackFindDynamic(tbl, al_wrap((seq - 1n)), tail_2, name, val, al_wrap((idx + 1n)), nameIdx);
     }
   }
 }
@@ -1286,7 +1306,7 @@ function acr_h2_hpack__hpackFind(ctx, name, val) {
   if ((exact > 0n)) {
     return cons(exact, true);
   } else {
-    return acr_h2_hpack__hpackFindDynamic(acr_h2_hpack__hpackctxEntries(ctx), name, val, 62n, first);
+    return acr_h2_hpack__hpackFindDynamic(acr_h2_hpack__hpackctxTable(ctx), al_wrap((acr_h2_hpack__hpackctxHead(ctx) - 1n)), acr_h2_hpack__hpackctxTail(ctx), name, val, 62n, first);
   }
 }
 
@@ -1340,7 +1360,9 @@ function acr_h2_hpack__acrH2HpackEncode(ctx, headers, useHuffman) {
     return acr_h2_hpack__hpackEncodeLoop(ctx, headers, useHuffman, null);
   } else {
     const ctx1 = acr_h2_hpack__makeHpackctx(
-      acr_h2_hpack__hpackctxEntries(ctx),
+      acr_h2_hpack__hpackctxTable(ctx),
+      acr_h2_hpack__hpackctxTail(ctx),
+      acr_h2_hpack__hpackctxHead(ctx),
       acr_h2_hpack__hpackctxSize(ctx),
       acr_h2_hpack__hpackctxMaxSize(ctx),
       acr_h2_hpack__hpackctxProtoMaxSize(ctx),

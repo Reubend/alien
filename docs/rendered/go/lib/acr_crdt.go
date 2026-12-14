@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 107 fns, 7 structs | 0 effectful]
+// [Alien pure view (go) | 107 fns, 8 structs | 0 effectful]
 package acr_crdt
 
 // Alien semantics helpers used below
@@ -327,6 +327,12 @@ func crdtFxCap() int64 {
 // Maximum number of concurrent MV-Register entries admitted from the wire (bounds quadratic merge work).
 func crdtMvMaxEntries() int64 {
 	return 1024
+}
+
+// Maximum total vector-clock components across all entries of one wire MV-Register (bounds O(N^2 * K) DoS).
+// local
+func crdtMvMaxVcEntries() int64 {
+	return 65536
 }
 
 // Saturating addition of two non-negative fixnums, clamped at crdt-fx-cap instead of wrapping negative.
@@ -690,30 +696,6 @@ func mvregNew() MVRegister {
 	return makeMvregister(nil)
 }
 
-// Return t iff every key in ks has a[k] <= b[k].
-// local
-func vcLeqKeys(ks []string, a map[string]int64, b map[string]int64) bool {
-	if (ks == nil) {
-		return true
-	} else if (alMapGetOr(a, alHead(ks), 0) > alMapGetOr(b, alHead(ks), 0)) {
-		return nil
-	} else {
-		return vcLeqKeys(alTail(ks), a, b)
-	}
-}
-
-// Return t iff vector clock a is causally less-than-or-equal to b.
-// local
-func vcLeq(a map[string]int64, b map[string]int64) bool {
-	return vcLeqKeys(mapKeys(a), a, b)
-}
-
-// Return t iff vector clock a is strictly dominated by b (a <= b and not b <= a).
-// local
-func vcLt(a map[string]int64, b map[string]int64) bool {
-	return (alTruthy(vcLeq(a, b)) && (!(alTruthy(vcLeq(b, a)))))
-}
-
 // Compute the pointwise maximum vector clock across all entries in xs.
 // local
 func vcLubEntries(xs []MVEntry, acc map[string]int64) map[string]int64 {
@@ -751,57 +733,126 @@ func mvregGet(reg MVRegister) []string {
 	return sortStrings(mvExtractVals(mvregisterEntries(reg), nil))
 }
 
-// Build a canonical string representation of a vector clock for deterministic ordering.
+// Precomputed canonical key and positive vector-clock summary for one MVEntry during normalization.
+type MVPrep struct {
+	Key string
+	Entry MVEntry
+	Vc map[string]int64
+	Pairs []struct{ Head string; Tail int64 }
+	Cnt int64
+	Sum int64
+	Pk string
+	Pv int64
+}
+
+func makeMvprep(key string, entry MVEntry, vc map[string]int64, pairs []struct{ Head string; Tail int64 }, cnt int64, sum int64, pk string, pv int64) MVPrep {
+	return MVPrep{Key: key, Entry: entry, Vc: vc, Pairs: pairs, Cnt: cnt, Sum: sum, Pk: pk, Pv: pv}
+}
+
+// Single-pass scan over sorted vector-clock keys building the canonical key string, positive (k . v) pairs,
+// positive count, saturating sum, and peak component (pk, pv) for O(1) non-domination rejection.
 // local
-func vcCanonLoop(ks []string, vc map[string]int64, acc []string) string {
+func prepVcLoop(ks []string, vc map[string]int64, chunks []string, pairs []struct{ Head string; Tail int64 }, cnt int64, sum int64, pk string, pv int64) (string, []struct{ Head string; Tail int64 }, int64, int64, string, int64) {
 	if (ks == nil) {
-		return joinChunks(acc, "")
+		return joinChunks(chunks, ""), pairs, cnt, sum, pk, pv
 	} else {
 		k := alHead(ks)
 		v := alMapGetOr(vc, k, 0)
 		chunk := alCat(alStr(alLen(k)), ":", k, "=", alStr(v), ";")
-		return vcCanonLoop(alTail(ks), vc, alCons(chunk, acc))
+		if (v > 0) {
+			better := (v > pv)
+			return prepVcLoop(
+				alTail(ks),
+				vc,
+				alCons(chunk, chunks),
+				alCons(alCons(k, v), pairs),
+				alWrap((cnt + 1)),
+				satAdd(sum, v),
+				func() any { if alTruthy(better) { return k }; return pk }(),
+				func() any { if alTruthy(better) { return v }; return pv }(),
+			)
+		} else {
+			return prepVcLoop(alTail(ks), vc, alCons(chunk, chunks), pairs, cnt, sum, pk, pv)
+		}
 	}
 }
 
-// Canonical string key for an MVEntry so merged entry lists have deterministic order.
+// Precompute canonical key and vector-clock summary for one MVEntry once before sorting and filtering.
 // local
-func mventryKey(e MVEntry) string {
+func prepMventry(e MVEntry) MVPrep {
 	vc := mventryVc(e)
-	cks := vcCanonLoop(sortStrings(mapKeys(vc)), vc, nil)
 	v := mventryVal(e)
-	return alCat(alStr(alLen(cks)), ":", cks, alStr(alLen(v)), ":", v)
+	cks, pairs, cnt, sum, pk, pv := prepVcLoop(sortStrings(mapKeys(vc)), vc, nil, nil, 0, 0, "", 0)
+	return makeMvprep(
+		alCat(alStr(alLen(cks)), ":", cks, alStr(alLen(v)), ":", v),
+		e,
+		vc,
+		pairs,
+		cnt,
+		sum,
+		pk,
+		pv,
+	)
 }
 
-// Strict total order on MVEntry via canonical key.
+// Return t iff every positive (k . v) pair in ps has v <= b[k] (zero map-keys allocation).
 // local
-func mventryLt(a MVEntry, b MVEntry) bool {
-	return strLt(mventryKey(a), mventryKey(b))
-}
-
-// Return t iff entry e is strictly dominated by any entry in all.
-// local
-func mventryDominated(e MVEntry, all []MVEntry) bool {
-	if (all == nil) {
+func prepVcLeq(ps []struct{ Head string; Tail int64 }, b map[string]int64) bool {
+	if (ps == nil) {
+		return true
+	} else if (alTail(alHead(ps)) > alMapGetOr(b, alHead(alHead(ps)), 0)) {
 		return nil
-	} else if alTruthy(vcLt(mventryVc(e), mventryVc(alHead(all)))) {
+	} else {
+		return prepVcLeq(alTail(ps), b)
+	}
+}
+
+// Return t iff prepared entry a is strictly causally dominated by prepared entry b.
+// local
+func prepVcLt(a MVPrep, b MVPrep) bool {
+	sa := mvprepSum(a)
+	sb := mvprepSum(b)
+	pv := mvprepPv(a)
+	if (mvprepCnt(a) > mvprepCnt(b)) {
+		return nil
+	} else if (sa > sb) {
+		return nil
+	} else if ((sa == sb) && (sb < crdtFxCap())) {
+		return nil
+	} else if ((pv > 0) && (pv > alMapGetOr(mvprepVc(b), mvprepPk(a), 0))) {
+		return nil
+	} else if (!(alTruthy(prepVcLeq(mvprepPairs(a), mvprepVc(b))))) {
+		return nil
+	} else if (sa < sb) {
 		return true
 	} else {
-		return mventryDominated(e, alTail(all))
+		return (!(alTruthy(prepVcLeq(mvprepPairs(b), mvprepVc(a)))))
 	}
 }
 
-// Filter entries xs, keeping only those not strictly dominated by any entry in all.
+// Return t iff prepared entry p is strictly dominated by any entry in all.
 // local
-func filterMaximal(xs []MVEntry, all []MVEntry, acc []MVEntry) []MVEntry {
+func prepDominated(p MVPrep, all []MVPrep) bool {
+	if (all == nil) {
+		return nil
+	} else if alTruthy(prepVcLt(p, alHead(all))) {
+		return true
+	} else {
+		return prepDominated(p, alTail(all))
+	}
+}
+
+// Filter prepared entries xs, keeping only entries not strictly dominated by any entry in all.
+// local
+func filterMaximalPrep(xs []MVPrep, all []MVPrep, acc []MVEntry) []MVEntry {
 	if (xs == nil) {
 		return acc
 	} else {
-		e := alHead(xs)
-		return filterMaximal(
+		p := alHead(xs)
+		return filterMaximalPrep(
 			alTail(xs),
 			all,
-			func() any { if alTruthy(mventryDominated(e, all)) { return acc }; return alCons(e, acc) }(),
+			func() any { if alTruthy(prepDominated(p, all)) { return acc }; return alCons(mvprepEntry(p), acc) }(),
 		)
 	}
 }
@@ -816,86 +867,100 @@ func revAppendMv(xs []MVEntry, tail []MVEntry) []MVEntry {
 	}
 }
 
+// Reverse-append MVPrep list onto tail.
+// local
+func revAppendPrep(xs []MVPrep, tail []MVPrep) []MVPrep {
+	if (xs == nil) {
+		return tail
+	} else {
+		return revAppendPrep(alTail(xs), alCons(alHead(xs), tail))
+	}
+}
+
 // Append two MVEntry lists in O(1) stack via two tail-recursive reverse-appends.
 // local
 func appendMventries(a []MVEntry, b []MVEntry) []MVEntry {
 	return revAppendMv(revAppendMv(a, nil), b)
 }
 
-// Merge two ascending MVEntry lists.
+// Merge two ascending MVPrep lists using precomputed canonical keys (zero key recomputation).
 // local
-func mergeMvLists(a []MVEntry, b []MVEntry, acc []MVEntry) []MVEntry {
+func mergePrepLists(a []MVPrep, b []MVPrep, acc []MVPrep) []MVPrep {
 	if (a == nil) {
-		return revAppendMv(acc, b)
+		return revAppendPrep(acc, b)
 	} else if (b == nil) {
-		return revAppendMv(acc, a)
-	} else if alTruthy(mventryLt(alHead(b), alHead(a))) {
-		return mergeMvLists(a, alTail(b), alCons(alHead(b), acc))
+		return revAppendPrep(acc, a)
+	} else if alTruthy(strLt(mvprepKey(alHead(b)), mvprepKey(alHead(a)))) {
+		return mergePrepLists(a, alTail(b), alCons(alHead(b), acc))
 	} else {
-		return mergeMvLists(alTail(a), b, alCons(alHead(a), acc))
+		return mergePrepLists(alTail(a), b, alCons(alHead(a), acc))
 	}
 }
 
-// Wrap each MVEntry in a singleton run for bottom-up merge sort.
+// Wrap each prepared MVEntry in a singleton run for bottom-up merge sort.
 // local
-func msortMvInit(xs []MVEntry, acc [][]MVEntry) [][]MVEntry {
+func msortPrepInit(xs []MVEntry, acc [][]MVPrep) [][]MVPrep {
 	if (xs == nil) {
 		return acc
 	} else {
-		return msortMvInit(alTail(xs), alCons([]any{alHead(xs)}, acc))
+		return msortPrepInit(alTail(xs), alCons([]any{prepMventry(alHead(xs))}, acc))
 	}
 }
 
-// Perform one pairwise merge pass over sorted MVEntry runs.
+// Perform one pairwise merge pass over sorted MVPrep runs.
 // local
-func msortMvPass(runs [][]MVEntry, acc [][]MVEntry) [][]MVEntry {
+func msortPrepPass(runs [][]MVPrep, acc [][]MVPrep) [][]MVPrep {
 	if (runs == nil) {
 		return acc
 	} else if (alTail(runs) == nil) {
 		return alCons(alHead(runs), acc)
 	} else {
-		return msortMvPass(
+		return msortPrepPass(
 			alTail(alTail(runs)),
-			alCons(mergeMvLists(alHead(runs), alHead(alTail(runs)), nil), acc),
+			alCons(mergePrepLists(alHead(runs), alHead(alTail(runs)), nil), acc),
 		)
 	}
 }
 
-// Repeatedly merge MVEntry runs until one sorted list remains.
+// Repeatedly merge MVPrep runs until one sorted list remains.
 // local
-func msortMvAll(runs [][]MVEntry) []MVEntry {
+func msortPrepAll(runs [][]MVPrep) []MVPrep {
 	if (runs == nil) {
 		return nil
 	} else if (alTail(runs) == nil) {
 		return alHead(runs)
 	} else {
-		return msortMvAll(msortMvPass(runs, nil))
+		return msortPrepAll(msortPrepPass(runs, nil))
 	}
 }
 
-// Deduplicate adjacent equal entries in a sorted MVEntry list.
+// Deduplicate adjacent equal precomputed keys in a sorted MVPrep list.
 // local
-func dedupSortedMv(xs []MVEntry, prevKey *string, acc []MVEntry) []MVEntry {
+func dedupSortedPrep(xs []MVPrep, prevKey *string, acc []MVPrep) []MVPrep {
 	if (xs == nil) {
-		return revAppendMv(acc, nil)
+		return revAppendPrep(acc, nil)
 	} else {
-		e := alHead(xs)
-		k := mventryKey(e)
+		p := alHead(xs)
+		k := mvprepKey(p)
 		if ((!(prevKey == nil)) && alEqual(k, prevKey)) {
-			return dedupSortedMv(alTail(xs), prevKey, acc)
+			return dedupSortedPrep(alTail(xs), prevKey, acc)
 		} else {
-			return dedupSortedMv(alTail(xs), k, alCons(e, acc))
+			return dedupSortedPrep(alTail(xs), k, alCons(p, acc))
 		}
 	}
 }
 
-// Canonical MV entry set: sort, deduplicate first, then keep only undominated entries in sorted order.
+// Canonical MV entry set: precompute keys/summaries once, sort, deduplicate, and keep maximal entries.
 // local
 func mvNormalize(xs []MVEntry) []MVEntry {
-	sorted := msortMvAll(msortMvInit(xs, nil))
-	uniq := dedupSortedMv(sorted, nil, nil)
-	maxed := filterMaximal(uniq, uniq, nil)
-	return revAppendMv(maxed, nil)
+	if ((xs == nil) || (alTail(xs) == nil)) {
+		return xs
+	} else {
+		sorted := msortPrepAll(msortPrepInit(xs, nil))
+		uniq := dedupSortedPrep(sorted, nil, nil)
+		maxed := filterMaximalPrep(uniq, uniq, nil)
+		return revAppendMv(maxed, nil)
+	}
 }
 
 // Semilattice join of two MV-Registers: maximal undominated (vc, val) entries, sorted and deduplicated.
@@ -1350,33 +1415,39 @@ func mvregEncode(mv MVRegister) string {
 	return joinChunks(chunks, "")
 }
 
-// Decode rem MVEntry items (each with a non-empty positive vector clock) starting at pos.
+// Decode rem MVEntry items (each with a non-empty positive vector clock) under total vc-budget starting at pos.
 // local
-func decMvEntriesLoop(s string, pos int64, rem int64, acc []MVEntry) *struct{ Head []MVEntry; Tail int64 } {
+func decMvEntriesLoop(s string, pos int64, rem int64, vcBudget int64, acc []MVEntry) *struct{ Head []MVEntry; Tail int64 } {
 	if (rem == 0) {
 		return alCons(acc, pos)
 	} else {
-		vcr := decI64Map(s, pos)
-		if ((vcr == nil) || (mapKeys(alHead(vcr)) == nil)) {
+		cr := decCount(s, pos)
+		if ((cr == nil) || (alHead(cr) <= 0) || (alHead(cr) > vcBudget)) {
 			return nil
 		} else {
-			vr := decStr(s, alTail(vcr))
-			if (vr == nil) {
+			vcr := decI64MapLoop(s, alTail(cr), alHead(cr), nil, map[any]any{})
+			if (vcr == nil) {
 				return nil
 			} else {
-				return decMvEntriesLoop(
-					s,
-					alTail(vr),
-					alWrap((rem - 1)),
-					alCons(makeMventry(alHead(vcr), alHead(vr)), acc),
-				)
+				vr := decStr(s, alTail(vcr))
+				if (vr == nil) {
+					return nil
+				} else {
+					return decMvEntriesLoop(
+						s,
+						alTail(vr),
+						alWrap((rem - 1)),
+						alWrap((vcBudget - alHead(cr))),
+						alCons(makeMventry(alHead(vcr), alHead(vr)), acc),
+					)
+				}
 			}
 		}
 	}
 }
 
-// Decode an MVRegister (at most crdt-mv-max-entries entries), normalizing to the canonical maximal
-// antichain so decoded states merge associatively and idempotently; nil on malformed input.
+// Decode an MVRegister (at most crdt-mv-max-entries entries and crdt-mv-max-vc-entries total VC components),
+// normalizing to the canonical maximal antichain so decoded states merge associatively and idempotently.
 func mvregDecode(s string) *MVRegister {
 	if (!(alTruthy(hasMagic(s, "MV1;")))) {
 		return nil
@@ -1385,7 +1456,7 @@ func mvregDecode(s string) *MVRegister {
 		if ((cr == nil) || (alHead(cr) > crdtMvMaxEntries())) {
 			return nil
 		} else {
-			er := decMvEntriesLoop(s, alTail(cr), alHead(cr), nil)
+			er := decMvEntriesLoop(s, alTail(cr), alHead(cr), crdtMvMaxVcEntries(), nil)
 			if ((!(er == nil)) && (alTail(er) == alLen(s))) {
 				return makeMvregister(mvNormalize(alHead(er)))
 			} else {

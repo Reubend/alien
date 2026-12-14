@@ -1274,6 +1274,37 @@ fn xa_air_rt_w1s_gc_arena_routines_part_02() -> Val {
         ],
         vec![
             sym("routine"),
+            "rt_w1s_rlim_ge2",
+            vec![vec![sym("need"), sym("i64")]],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("let"),
+                vec![vec![sym("rl"), sym("ptr"), vec![sym("alloca"), 16]], vec![sym("res"), sym("i64"), 9]],
+                vec![
+                    sym("while"),
+                    vec![sym("!="), sym("res"), 0],
+                    vec![
+                        sym("if"),
+                        vec![
+                            sym("or"),
+                            vec![
+                                sym("!="),
+                                vec![sym("sys"), sym("prlimit64"), 0, sym("res"), 0, vec![sym("ptr->i64"), sym("rl")]],
+                                0
+                            ],
+                            vec![sym("u<"), vec![sym("load"), sym("i64"), sym("rl"), 0], sym("need")]
+                        ],
+                        vec![sym("ret"), 0]
+                    ],
+                    vec![sym("set!"), sym("res"), vec![sym("if"), vec![sym("=="), sym("res"), 9], 2, 0]]
+                ],
+                vec![sym("ret"), 1]
+            ]
+        ],
+        vec![
+            sym("routine"),
             "rt_w1s_thp_hint",
             vec![vec![sym("base"), sym("i64")], vec![sym("sz"), sym("i64")], vec![sym("skip"), sym("i64")]],
             sym("->"),
@@ -1365,39 +1396,11 @@ fn xa_air_rt_w1s_gc_arena_routines_part_02() -> Val {
                     ]
                 ],
                 vec![
-                    sym("let*"),
-                    vec![
-                        vec![sym("rsz"), sym("i64"), vec![sym("shl"), sym("sz"), 2]],
-                        vec![sym("need"), sym("i64"), vec![sym("shl"), sym("rsz"), 4]],
-                        vec![sym("rl"), sym("ptr"), vec![sym("alloca"), 16]],
-                        vec![
-                            sym("as_ok"),
-                            sym("i64"),
-                            vec![
-                                sym("if"),
-                                vec![sym("=="), vec![sym("sys"), sym("prlimit64"), 0, 9, 0, vec![sym("ptr->i64"), sym("rl")]], 0],
-                                vec![sym("if"), vec![sym("u>="), vec![sym("load"), sym("i64"), sym("rl"), 0], sym("need")], 1, 0],
-                                0
-                            ]
-                        ],
-                        vec![
-                            sym("da_ok"),
-                            sym("i64"),
-                            vec![
-                                sym("if"),
-                                vec![
-                                    sym("and"),
-                                    vec![sym("!="), sym("as_ok"), 0],
-                                    vec![sym("=="), vec![sym("sys"), sym("prlimit64"), 0, 2, 0, vec![sym("ptr->i64"), sym("rl")]], 0]
-                                ],
-                                vec![sym("if"), vec![sym("u>="), vec![sym("load"), sym("i64"), sym("rl"), 0], sym("need")], 1, 0],
-                                0
-                            ]
-                        ]
-                    ],
+                    sym("let"),
+                    vec![vec![sym("rsz"), sym("i64"), vec![sym("shl"), sym("sz"), 2]]],
                     vec![
                         sym("if"),
-                        vec![sym("!="), sym("da_ok"), 0],
+                        vec![sym("!="), vec![sym("call"), "rt_w1s_rlim_ge2", vec![sym("shl"), sym("rsz"), 4]], 0],
                         vec![
                             sym("let"),
                             vec![vec![sym("m"), sym("i64"), vec![sym("sys"), sym("mmap"), 0, sym("rsz"), 3, 16418, -1, 0]]],
@@ -1665,15 +1668,40 @@ fn xa_air_rt_w1s_gc_arena_routines_part_03() -> Val {
         ],
         vec![
             sym("routine"),
+            "rt_w1s_clamp_cap",
+            vec![vec![sym("sz"), sym("i64")]],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("let"),
+                vec![vec![sym("mcap"), sym("i64"), vec![sym("call"), "rt_w1s_max_heap_cap"]]],
+                vec![
+                    sym("ret"),
+                    vec![
+                        sym("if"),
+                        vec![sym("and"), vec![sym(">"), sym("mcap"), 0], vec![sym("u<"), sym("mcap"), sym("sz")]],
+                        sym("mcap"),
+                        sym("sz")
+                    ]
+                ]
+            ]
+        ],
+        vec![
+            sym("routine"),
             "rt_w1s_nursery_soft_end",
             vec![vec![sym("ns"), sym("i64")], vec![sym("ne"), sym("i64")]],
             sym("->"),
             vec![sym("i64")],
             vec![sym("attrs"), sym("noguard")],
             vec![
+                sym("if"),
+                vec![sym("=="), vec![sym("tc-load"), sym("sandbox")], 2],
+                vec![sym("ret"), sym("ne")]
+            ],
+            vec![
                 sym("let*"),
                 vec![
-                    vec![sym("mcap"), sym("i64"), vec![sym("call"), "rt_w1s_max_heap_cap"]],
                     vec![
                         sym("rb"),
                         sym("i64"),
@@ -1684,44 +1712,29 @@ fn xa_air_rt_w1s_gc_arena_routines_part_03() -> Val {
                             0
                         ]
                     ],
-                    vec![sym("nsz"), sym("i64"), vec![sym("tc-load"), sym("nursery-size")]],
+                    vec![sym("cur"), sym("i64"), vec![sym("-"), sym("ne"), sym("ns")]],
                     vec![
-                        sym("eff"),
+                        sym("lim"),
                         sym("i64"),
                         vec![
                             sym("if"),
-                            vec![sym("and"), vec![sym(">"), sym("mcap"), 0], vec![sym("u<"), sym("mcap"), sym("nsz")]],
-                            sym("mcap"),
-                            sym("nsz")
+                            vec![sym("and"), vec![sym("!="), sym("rb"), 0], vec![sym("=="), sym("ns"), sym("rb")]],
+                            vec![sym("tc-load"), sym("nursery-size")],
+                            sym("cur")
                         ]
                     ]
                 ],
                 vec![
-                    sym("if"),
-                    vec![sym("=="), vec![sym("tc-load"), sym("sandbox")], 2],
-                    vec![sym("ret"), sym("ne")]
-                ],
-                vec![
-                    sym("if"),
-                    vec![sym("or"), vec![sym("=="), sym("rb"), 0], vec![sym("!="), sym("ns"), sym("rb")]],
+                    sym("ret"),
                     vec![
-                        sym("ret"),
+                        sym("+"),
+                        sym("ns"),
                         vec![
-                            sym("if"),
-                            vec![
-                                sym("and"),
-                                vec![sym(">"), sym("mcap"), 0],
-                                vec![sym("u>"), vec![sym("-"), sym("ne"), sym("ns")], sym("mcap")]
-                            ],
-                            vec![sym("+"), sym("ns"), sym("mcap")],
-                            sym("ne")
+                            sym("call"),
+                            "rt_w1s_clamp_cap",
+                            vec![sym("if"), vec![sym("u<"), sym("lim"), sym("cur")], sym("lim"), sym("cur")]
                         ]
                     ]
-                ],
-                vec![
-                    sym("let"),
-                    vec![vec![sym("se"), sym("i64"), vec![sym("+"), sym("ns"), sym("eff")]]],
-                    vec![sym("ret"), vec![sym("if"), vec![sym("u<"), sym("se"), sym("ne")], sym("se"), sym("ne")]]
                 ]
             ]
         ],
@@ -6627,21 +6640,17 @@ pub fn xa_air_rt_w1s_nursery_routines() -> Val {
             vec![sym("attrs"), sym("noguard")],
             vec![
                 sym("let"),
-                vec![vec![sym("mcap"), sym("i64"), vec![sym("call"), "rt_w1s_max_heap_cap"]]],
+                vec![vec![sym("eff"), sym("i64"), vec![sym("call"), "rt_w1s_clamp_cap", sym("nsz")]]],
                 vec![
                     sym("if"),
-                    vec![sym("and"), vec![sym(">"), sym("mcap"), 0], vec![sym("u<"), sym("mcap"), sym("nsz")]],
-                    vec![sym("ret"), sym("mcap")]
+                    vec![
+                        sym("or"),
+                        vec![sym("u<"), sym("eff"), sym("nsz")],
+                        vec![sym("u<"), sym("nsz"), 1048576],
+                        vec![sym("!="), vec![sym("call"), "rt_w1s_compile_run_p"], 0]
+                    ],
+                    vec![sym("ret"), sym("eff")]
                 ]
-            ],
-            vec![
-                sym("if"),
-                vec![
-                    sym("or"),
-                    vec![sym("u<"), sym("nsz"), 1048576],
-                    vec![sym("!="), vec![sym("call"), "rt_w1s_compile_run_p"], 0]
-                ],
-                vec![sym("ret"), sym("nsz")]
             ],
             vec![sym("ret"), 1048576]
         ],
@@ -6665,17 +6674,10 @@ pub fn xa_air_rt_w1s_nursery_routines() -> Val {
                             0
                         ]
                     ],
-                    vec![sym("mcap"), sym("i64"), vec![sym("call"), "rt_w1s_max_heap_cap"]],
-                    vec![sym("nsz0"), sym("i64"), vec![sym("tc-load"), sym("nursery-size")]],
                     vec![
                         sym("nsz"),
                         sym("i64"),
-                        vec![
-                            sym("if"),
-                            vec![sym("and"), vec![sym(">"), sym("mcap"), 0], vec![sym("u<"), sym("mcap"), sym("nsz0")]],
-                            sym("mcap"),
-                            sym("nsz0")
-                        ]
+                        vec![sym("call"), "rt_w1s_clamp_cap", vec![sym("tc-load"), sym("nursery-size")]]
                     ],
                     vec![sym("cur"), sym("i64"), vec![sym("-"), sym("ne"), sym("ns")]]
                 ],
@@ -6726,7 +6728,7 @@ pub fn xa_air_rt_w1s_nursery_routines() -> Val {
                                 vec![sym("u>="), vec![sym("*"), sym("work"), 6], sym("cur")],
                                 vec![
                                     sym("if"),
-                                    vec![sym("u>="), vec![sym("tc-load"), sym("gc-bytes-live")], sym("cur")],
+                                    vec![sym("u>="), sym("surv"), vec![sym("shr"), sym("s0"), 1]],
                                     sym("nsz"),
                                     vec![sym("shl"), sym("cur"), 1]
                                 ],
@@ -6785,17 +6787,10 @@ pub fn xa_air_rt_w1s_nursery_routines() -> Val {
                 vec![
                     vec![sym("ns"), sym("i64"), vec![sym("tc-load"), sym("nursery-start")]],
                     vec![sym("ne"), sym("i64"), vec![sym("tc-load"), sym("nursery-end")]],
-                    vec![sym("mcap"), sym("i64"), vec![sym("call"), "rt_w1s_max_heap_cap"]],
-                    vec![sym("nsz0"), sym("i64"), vec![sym("tc-load"), sym("nursery-size")]],
                     vec![
                         sym("nsz"),
                         sym("i64"),
-                        vec![
-                            sym("if"),
-                            vec![sym("and"), vec![sym(">"), sym("mcap"), 0], vec![sym("u<"), sym("mcap"), sym("nsz0")]],
-                            sym("mcap"),
-                            sym("nsz0")
-                        ]
+                        vec![sym("call"), "rt_w1s_clamp_cap", vec![sym("tc-load"), sym("nursery-size")]]
                     ],
                     vec![sym("full"), sym("i64"), vec![sym("+"), sym("ns"), sym("nsz")]],
                     vec![

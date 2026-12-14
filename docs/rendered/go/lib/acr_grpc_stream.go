@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 120 fns, 21 structs | 70 effectful]
+// [Alien pure view (go) | 121 fns, 21 structs | 70 effectful]
 // effects: spawn=4
 package acr_grpc_stream
 
@@ -2167,65 +2167,74 @@ func gcOnData(st GcConn, frame h2.H2frame) *GcConn {
 	}
 }
 
-// Adjust every active stream send window by delta, reporting whether any exceeds 2^31 - 1 (RFC 9113 Section 6.9.2).
+// Maximum send window across active (non-done) client streams (or -2^32 when none are active).
 // local
-func gcAdjustWins(ss map[int64]GcStream, ks []int64, delta int64, over bool) struct{ Head map[int64]GcStream; Tail bool } {
+func gcMaxWin(ss map[int64]GcStream, ks []int64, best int64) int64 {
 	if (ks == nil) {
-		return struct{ Head map[int64]GcStream; Tail bool }{Head: ss, Tail: over}
+		return best
+	} else {
+		s := ss[alHead(ks)]
+		if alTruthy(gcstreamDone(s)) {
+			return gcMaxWin(ss, alTail(ks), best)
+		} else {
+			w := gcstreamSendWin(s)
+			return gcMaxWin(ss, alTail(ks), func() any { if (w > best) { return w }; return best }())
+		}
+	}
+}
+
+// Adjust every active stream send window by delta in one linear pass (overflow already checked against peak).
+// local
+func gcAdjustWins(ss map[int64]GcStream, ks []int64, delta int64) map[int64]GcStream {
+	if (ks == nil) {
+		return ss
 	} else {
 		sid := alHead(ks)
 		s := ss[sid]
 		if alTruthy(gcstreamDone(s)) {
-			return gcAdjustWins(ss, alTail(ks), delta, over)
+			return gcAdjustWins(ss, alTail(ks), delta)
 		} else {
-			nw := alWrap((gcstreamSendWin(s) + delta))
 			return gcAdjustWins(
-				alPut(ss, sid, gcstreamWithSendWin(s, nw)),
+				alPut(ss, sid, gcstreamWithSendWin(s, alWrap((gcstreamSendWin(s) + delta)))),
 				alTail(ks),
 				delta,
-				alOr(over, func() any { return (nw > 2147483647) }),
 			)
 		}
 	}
 }
 
-// Apply and validate peer SETTINGS entries from off (RFC 9113 Section 6.5.2), returning (cons err-code st).
+// Apply and validate peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning (cons err-code st).
 // local
-func gcSettingsLoop(st GcConn, p string, off int64) struct{ Head int64; Tail GcConn } {
-	if (off >= alLen(p)) {
-		return struct{ Head int64; Tail GcConn }{Head: 0, Tail: st}
+func gcSettingsLoop(st GcConn, p string, _off int64) struct{ Head int64; Tail GcConn } {
+	ss := gcconnStreams(st)
+	oldIw := gcconnPeerInitWin(st)
+	mw := func() any { if alTruthy(gc.grpcSettingsHasIwsP(p, 0, alLen(p))) { return gcMaxWin(ss, mapKeys(ss), -4294967296) }; return -4294967296 }()
+	res := gc.grpcParseSettings(p, oldIw, mw, gcconnPeerMaxFrame(st), gcconnPeerMaxStreams(st), true)
+	err := gc.grpcsettingsErr(res)
+	if (!(err == 0)) {
+		return struct{ Head int64; Tail GcConn }{Head: err, Tail: st}
 	} else {
-		id := gc.rdU16(p, off)
-		v := gc.rdU32(p, alWrap((off + 2)))
-		next := alWrap((off + 6))
-		if (id == 1) {
-			return gcSettingsLoop(gcconnWithEnc(st, h2.acrH2HpackSetProtoMax(gcconnEnc(st), v)), p, next)
-		} else if ((id == 2) && (!(v == 0))) {
-			return struct{ Head int64; Tail GcConn }{Head: 1, Tail: st}
-		} else if (id == 3) {
-			return gcSettingsLoop(gcconnWithPeerMaxStreams(st, v), p, next)
-		} else if (id == 4) {
-			if (v > 2147483647) {
-				return struct{ Head int64; Tail GcConn }{Head: 3, Tail: st}
+		enc0 := gcconnEnc(st)
+		enc1 := func() any {
+			if alTruthy(gc.grpcsettingsHasHt(res)) {
+				return h2.acrH2HpackSetProtoMax(
+					h2.acrH2HpackSetProtoMax(enc0, gc.grpcsettingsMinHt(res)),
+					gc.grpcsettingsHt(res),
+				)
 			} else {
-				delta := alWrap((v - gcconnPeerInitWin(st)))
-				ss := gcconnStreams(st)
-				adj := gcAdjustWins(ss, mapKeys(ss), delta, nil)
-				if alTruthy(alTail(adj)) {
-					return struct{ Head int64; Tail GcConn }{Head: 3, Tail: st}
-				} else {
-					return gcSettingsLoop(gcconnWithPeerInitWin(gcconnWithStreams(st, alHead(adj)), v), p, next)
-				}
+				return enc0
 			}
-		} else if (id == 5) {
-			if ((v < 16384) || (v > 16777215)) {
-				return struct{ Head int64; Tail GcConn }{Head: 1, Tail: st}
-			} else {
-				return gcSettingsLoop(gcconnWithPeerMaxFrame(st, v), p, next)
-			}
-		} else {
-			return gcSettingsLoop(st, p, next)
-		}
+		}()
+		iw := gc.grpcsettingsIw(res)
+		delta := alWrap((iw - oldIw))
+		ss1 := func() any { if (delta == 0) { return ss }; return gcAdjustWins(ss, mapKeys(ss), delta) }()
+		return struct{ Head int64; Tail GcConn }{Head: 0, Tail: gcconnWithPeerMaxStreams(
+			gcconnWithPeerMaxFrame(
+				gcconnWithPeerInitWin(gcconnWithStreams(gcconnWithEnc(st, enc1), ss1), iw),
+				gc.grpcsettingsMf(res),
+			),
+			gc.grpcsettingsMs(res),
+		)}
 	}
 }
 

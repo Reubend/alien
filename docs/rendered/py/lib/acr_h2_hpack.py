@@ -75,10 +75,12 @@ class AcrH2Hpack__HpackStrErr:
 
 AcrH2Hpack__HpackStrRes = AcrH2Hpack__HpackStrOk | AcrH2Hpack__HpackStrErr
 
-# RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
+# RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest).
 @dataclass(frozen=True)
 class AcrH2Hpack__HpackCtx:
-    entries: list[tuple[str, str]]
+    table: dict[int, tuple[str, str]]
+    tail: int
+    head: int
     size: int
     max_size: int
     proto_max_size: int
@@ -922,11 +924,25 @@ def acr_h2_hpack__hpack_index_names(idx: int, names: dict[str, int]) -> dict[str
 def acr_h2_hpack__hpack_entry_size(name: str, val: str) -> int:
     return al_wrap((al_wrap((al_len(name) + al_len(val))) + 32))
 
+# Collect dynamic table entries from seq up to head - 1 into newest-first list acc.
+# local
+def acr_h2_hpack__hpack_entries_loop(tbl: dict[int, tuple[str, str]], seq: int, head_2: int, acc: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    if (seq >= head_2):
+        return acc
+    else:
+        return acr_h2_hpack__hpack_entries_loop(tbl, al_wrap((seq + 1)), head_2, cons(tbl.get(seq), acc))
+
+# Return dynamic table entries in newest-first RFC 7541 order.
+def acr_h2_hpack__hpackctx_entries(ctx: AcrH2Hpack__HpackCtx) -> list[tuple[str, str]]:
+    return acr_h2_hpack__hpack_entries_loop(acr_h2_hpack__hpackctx_table(ctx), acr_h2_hpack__hpackctx_tail(ctx), acr_h2_hpack__hpackctx_head(ctx), None)
+
 # Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
 def acr_h2_hpack__acr_h2_hpack_new(max_table_size: int) -> AcrH2Hpack__HpackCtx:
     msz = (0 if (max_table_size < 0) else max_table_size)
     return acr_h2_hpack__make_hpackctx(
-        None,
+        {},
+        0,
+        0,
         0,
         msz,
         msz,
@@ -935,33 +951,32 @@ def acr_h2_hpack__acr_h2_hpack_new(max_table_size: int) -> AcrH2Hpack__HpackCtx:
         acr_h2_hpack__hpack_index_names(61, {})
     )
 
-# Drop the oldest (last) entry from a non-empty dynamic table entry list.
+# Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+# emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
 # local
-def acr_h2_hpack__drop_last_entry(xs: list[tuple[str, str]], acc: list[tuple[str, str]]) -> tuple[list[tuple[str, str]], tuple[str, str]]:
-    if (tail(xs) is None):
-        return cons(reverse(acc), head(xs))
+def acr_h2_hpack__hpack_evict(tbl: dict[int, tuple[str, str]], tail_2: int, head_2: int, sz: int, target_max: int) -> tuple[dict[int, tuple[str, str]], int, int, int]:
+    if ((target_max <= 0) or (tail_2 >= head_2)):
+        return ({}, 0, 0, 0)
+    elif (sz <= target_max):
+        return (tbl, tail_2, head_2, sz)
     else:
-        return acr_h2_hpack__drop_last_entry(tail(xs), cons(head(xs), acc))
-
-# Evict oldest entries until dynamic table size fits within target-max.
-# local
-def acr_h2_hpack__hpack_evict(entries: list[tuple[str, str]], sz: int, target_max: int) -> tuple[list[tuple[str, str]], int]:
-    if ((sz <= target_max) or (entries is None)):
-        return cons(entries, sz)
-    else:
-        dropped = acr_h2_hpack__drop_last_entry(entries, None)
-        rest = head(dropped)
-        last_e = tail(dropped)
-        esz = acr_h2_hpack__hpack_entry_size(head(last_e), tail(last_e))
-        return acr_h2_hpack__hpack_evict(rest, al_wrap((sz - esz)), target_max)
+        old = tbl.get(tail_2)
+        esz = acr_h2_hpack__hpack_entry_size(head(old), tail(old))
+        ntail = al_wrap((tail_2 + 1))
+        if (ntail >= head_2):
+            return ({}, 0, 0, 0)
+        else:
+            return acr_h2_hpack__hpack_evict(map_del(tbl, tail_2), ntail, head_2, al_wrap((sz - esz)), target_max)
 
 # Update the HPACK context's active max dynamic table size (clamped >= 0), evicting entries as needed.
 def acr_h2_hpack__acr_h2_hpack_set_max_size(ctx: AcrH2Hpack__HpackCtx, new_max: int) -> AcrH2Hpack__HpackCtx:
     nm = (0 if (new_max < 0) else new_max)
-    ev = acr_h2_hpack__hpack_evict(acr_h2_hpack__hpackctx_entries(ctx), acr_h2_hpack__hpackctx_size(ctx), nm)
+    tbl, tail_2, head_2, sz = acr_h2_hpack__hpack_evict(acr_h2_hpack__hpackctx_table(ctx), acr_h2_hpack__hpackctx_tail(ctx), acr_h2_hpack__hpackctx_head(ctx), acr_h2_hpack__hpackctx_size(ctx), nm)
     return acr_h2_hpack__make_hpackctx(
-        head(ev),
-        tail(ev),
+        tbl,
+        tail_2,
+        head_2,
+        sz,
         nm,
         acr_h2_hpack__hpackctx_proto_max_size(ctx),
         acr_h2_hpack__hpackctx_huff(ctx),
@@ -975,11 +990,13 @@ def acr_h2_hpack__acr_h2_hpack_set_proto_max(ctx: AcrH2Hpack__HpackCtx, proto_ma
     pm = (0 if (proto_max < 0) else proto_max)
     old_max = acr_h2_hpack__hpackctx_max_size(ctx)
     eff_max = acr_h2_hpack__fx_min(old_max, pm)
-    ev = acr_h2_hpack__hpack_evict(acr_h2_hpack__hpackctx_entries(ctx), acr_h2_hpack__hpackctx_size(ctx), eff_max)
     pend = (acr_h2_hpack__hpackctx_pending_upd(ctx) if al_num_eq(eff_max, old_max) else eff_max)
+    tbl, tail_2, head_2, sz = acr_h2_hpack__hpack_evict(acr_h2_hpack__hpackctx_table(ctx), acr_h2_hpack__hpackctx_tail(ctx), acr_h2_hpack__hpackctx_head(ctx), acr_h2_hpack__hpackctx_size(ctx), eff_max)
     return acr_h2_hpack__make_hpackctx(
-        head(ev),
-        tail(ev),
+        tbl,
+        tail_2,
+        head_2,
+        sz,
         eff_max,
         pm,
         acr_h2_hpack__hpackctx_huff(ctx),
@@ -987,7 +1004,7 @@ def acr_h2_hpack__acr_h2_hpack_set_proto_max(ctx: AcrH2Hpack__HpackCtx, proto_ma
         acr_h2_hpack__hpackctx_static_names(ctx)
     )
 
-# Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
+# Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1).
 # local
 def acr_h2_hpack__hpack_insert(ctx: AcrH2Hpack__HpackCtx, name: str, val: str) -> AcrH2Hpack__HpackCtx:
     esz = acr_h2_hpack__hpack_entry_size(name, val)
@@ -996,7 +1013,9 @@ def acr_h2_hpack__hpack_insert(ctx: AcrH2Hpack__HpackCtx, name: str, val: str) -
     ht = acr_h2_hpack__hpackctx_huff(ctx)
     if (esz > msz):
         return acr_h2_hpack__make_hpackctx(
-            None,
+            {},
+            0,
+            0,
             0,
             msz,
             pmsz,
@@ -1005,10 +1024,12 @@ def acr_h2_hpack__hpack_insert(ctx: AcrH2Hpack__HpackCtx, name: str, val: str) -
             acr_h2_hpack__hpackctx_static_names(ctx)
         )
     else:
-        ev = acr_h2_hpack__hpack_evict(acr_h2_hpack__hpackctx_entries(ctx), acr_h2_hpack__hpackctx_size(ctx), al_wrap((msz - esz)))
+        tbl, tail_2, head_2, sz = acr_h2_hpack__hpack_evict(acr_h2_hpack__hpackctx_table(ctx), acr_h2_hpack__hpackctx_tail(ctx), acr_h2_hpack__hpackctx_head(ctx), acr_h2_hpack__hpackctx_size(ctx), al_wrap((msz - esz)))
         return acr_h2_hpack__make_hpackctx(
-            cons(cons(name, val), head(ev)),
-            al_wrap((tail(ev) + esz)),
+            map_put(tbl, head_2, cons(name, val)),
+            tail_2,
+            al_wrap((head_2 + 1)),
+            al_wrap((sz + esz)),
             msz,
             pmsz,
             ht,
@@ -1016,17 +1037,7 @@ def acr_h2_hpack__hpack_insert(ctx: AcrH2Hpack__HpackCtx, name: str, val: str) -
             acr_h2_hpack__hpackctx_static_names(ctx)
         )
 
-# Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range.
-# local
-def acr_h2_hpack__list_nth_entry(xs: list[tuple[str, str]], k: int) -> tuple[str, str] | None:
-    if (xs is None):
-        return None
-    elif al_num_eq(k, 0):
-        return head(xs)
-    else:
-        return acr_h2_hpack__list_nth_entry(tail(xs), al_wrap((k - 1)))
-
-# Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables.
+# Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1).
 # local
 def acr_h2_hpack__hpack_table_get(ctx: AcrH2Hpack__HpackCtx, idx: int) -> tuple[str, str] | None:
     if (idx <= 0):
@@ -1034,7 +1045,13 @@ def acr_h2_hpack__hpack_table_get(ctx: AcrH2Hpack__HpackCtx, idx: int) -> tuple[
     elif (idx <= 61):
         return al_at(acr_h2_hpack__hpack_static_entries(), idx)
     else:
-        return acr_h2_hpack__list_nth_entry(acr_h2_hpack__hpackctx_entries(ctx), al_wrap((idx - 62)))
+        rel = al_wrap((idx - 62))
+        head_2 = acr_h2_hpack__hpackctx_head(ctx)
+        tail_2 = acr_h2_hpack__hpackctx_tail(ctx)
+        if (rel >= al_wrap((head_2 - tail_2))):
+            return None
+        else:
+            return acr_h2_hpack__hpackctx_table(ctx).get(al_wrap((al_wrap((head_2 - 1)) - rel)))
 
 # Check only the selected name's contiguous entries (at most seven, for :status).
 # local
@@ -1050,20 +1067,20 @@ def acr_h2_hpack__hpack_static_exact(name: str, val: str, idx: int) -> int:
         else:
             return acr_h2_hpack__hpack_static_exact(name, val, al_wrap((idx + 1)))
 
-# Search dynamic table entries starting at index idx for exact or name-only match.
+# Search dynamic table entries from seq down to tail (newest first) for exact or name-only match.
 # local
-def acr_h2_hpack__hpack_find_dynamic(xs: list[tuple[str, str]], name: str, val: str, idx: int, name_idx: int) -> tuple[int, bool]:
-    if (xs is None):
+def acr_h2_hpack__hpack_find_dynamic(tbl: dict[int, tuple[str, str]], seq: int, tail_2: int, name: str, val: str, idx: int, name_idx: int) -> tuple[int, bool]:
+    if (seq < tail_2):
         return cons(name_idx, None)
     else:
-        e = head(xs)
+        e = tbl.get(seq)
         if al_equal(head(e), name):
             if al_equal(tail(e), val):
                 return cons(idx, True)
             else:
-                return acr_h2_hpack__hpack_find_dynamic(tail(xs), name, val, al_wrap((idx + 1)), (idx if al_num_eq(name_idx, 0) else name_idx))
+                return acr_h2_hpack__hpack_find_dynamic(tbl, al_wrap((seq - 1)), tail_2, name, val, al_wrap((idx + 1)), (idx if al_num_eq(name_idx, 0) else name_idx))
         else:
-            return acr_h2_hpack__hpack_find_dynamic(tail(xs), name, val, al_wrap((idx + 1)), name_idx)
+            return acr_h2_hpack__hpack_find_dynamic(tbl, al_wrap((seq - 1)), tail_2, name, val, al_wrap((idx + 1)), name_idx)
 
 # Search static then dynamic table for (name . val), returning (cons index exact-match-p).
 # local
@@ -1073,7 +1090,7 @@ def acr_h2_hpack__hpack_find(ctx: AcrH2Hpack__HpackCtx, name: str, val: str) -> 
     if (exact > 0):
         return cons(exact, True)
     else:
-        return acr_h2_hpack__hpack_find_dynamic(acr_h2_hpack__hpackctx_entries(ctx), name, val, 62, first)
+        return acr_h2_hpack__hpack_find_dynamic(acr_h2_hpack__hpackctx_table(ctx), al_wrap((acr_h2_hpack__hpackctx_head(ctx) - 1)), acr_h2_hpack__hpackctx_tail(ctx), name, val, 62, first)
 
 # Add the HPACK literal's prefix and body to the reverse wire list without copying the body.
 # local
@@ -1117,7 +1134,9 @@ def acr_h2_hpack__acr_h2_hpack_encode(ctx: AcrH2Hpack__HpackCtx, headers: list[t
         return acr_h2_hpack__hpack_encode_loop(ctx, headers, use_huffman, None)
     else:
         ctx1 = acr_h2_hpack__make_hpackctx(
-            acr_h2_hpack__hpackctx_entries(ctx),
+            acr_h2_hpack__hpackctx_table(ctx),
+            acr_h2_hpack__hpackctx_tail(ctx),
+            acr_h2_hpack__hpackctx_head(ctx),
             acr_h2_hpack__hpackctx_size(ctx),
             acr_h2_hpack__hpackctx_max_size(ctx),
             acr_h2_hpack__hpackctx_proto_max_size(ctx),

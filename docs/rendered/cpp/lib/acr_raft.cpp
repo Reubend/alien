@@ -1388,7 +1388,7 @@ struct RaftRouterSt;
 
 /// Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
 [[nodiscard]] RaftNodeState raft_client_append(RaftNodeState st, RaftCommand cmd) {
-  if (st.last_index >= int64_t{1152921504606846974LL}) {
+  if (st.last_index >= int64_t{1152921504606846973LL}) {
     return st;
   } else {
     const auto idx = al_fx_add(st.last_index, int64_t{1});
@@ -2297,7 +2297,7 @@ struct RaftRouterSt;
   if (al_eq(st.role, al_sym("candidate")) &&
     raft_majority(count_votes_voters(vs, rt.votes, int64_t{0}), al_len(vs))) {
     const auto st1 = become_leader_voters(st, vs);
-    const auto noop_entry = al_get(st1.log, st1.last_index);
+    const auto noop_entries = al_if((st1.last_index > st.last_index), [&]() { return al_list(al_get(st1.log, st1.last_index)); }, [&]() { return nullptr; });
     const auto rt1 = set_st(
       rt,
       raftnodert_with_st(st1),
@@ -2305,7 +2305,7 @@ struct RaftRouterSt;
       raftnodert_with_leader_idle(int64_t{0}),
       raftnodert_with_acked(AlMap{})
     );
-    const auto pr = persist_append(rt1, std::vector<RaftLogEntry>{noop_entry});
+    const auto pr = persist_append(rt1, noop_entries);
     if (!al_truthy(al_tail(pr))) {
       return raftnodert_with_store_seq(rt, al_head(pr).store_seq);
     } else {
@@ -2691,6 +2691,7 @@ struct RaftRouterSt;
   const auto nid = rs::parse_node_id(al_at_c<1>(cmd));
   const auto vs = rt.voters;
   if ((rt.config_index > st.commit_index) ||
+    (st.last_index >= int64_t{1152921504606846973LL}) ||
     (nid < int64_t{0}) ||
     (al_eq(tag, al_sym("cfg-add")) && al_truthy(rs::voters_has(vs, nid))) ||
     (al_eq(tag, al_sym("cfg-rem")) &&
@@ -2753,6 +2754,9 @@ struct RaftRouterSt;
       const auto cmd = xar_v->cmd;
       if (!raft_read_ready(st)) {
         (void)(al_send(reply_to, RaftReply{ref, ResNotReady{}}));
+        return rt;
+      } else if (st.last_index >= int64_t{1152921504606846973LL}) {
+        (void)(al_send(reply_to, RaftReply{ref, ResBool{false}}));
         return rt;
       } else if (config_cmd_p(cmd)) {
         return handle_config_write(rt, reply_to, ref, cmd);

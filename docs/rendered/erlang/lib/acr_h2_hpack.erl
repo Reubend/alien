@@ -1,12 +1,12 @@
 % [Alien pure view (erlang) | 74 fns, 8 structs | 0 effectful]
 -module(acr_h2_hpack).
--export([acr_h2_preface/0, read_u24_be/2, read_u32_be/2, read_u31_be/2, parse_dec/1, fx_min/2, fx_max/2, acr_h2_encode_frame/4, validate_h2_frame/1, acr_h2_frame_settings/1, acr_h2_frame_settings_ack/0, acr_h2_frame_ping/2, acr_h2_frame_goaway/3, acr_h2_frame_rst_stream/2, acr_h2_frame_window_update/2, strip_data_padding/2, strip_headers_envelope/2, parse_settings_for_role/5, parse_settings_loop/4, acr_h2_hpack_int_encode/3, hpack_int_decode/3, acr_h2_huffman_encode/1, acr_h2_huffman_decode/1, acr_h2_hpack_new/1, acr_h2_hpack_set_max_size/2, acr_h2_hpack_set_proto_max/2, acr_h2_hpack_encode/3, acr_h2_max_header_list/0, hpack_decode_block/2, acr_h2_default_max_body/0, acr_h2_max_conn_buffer/0, acr_h2_max_pending_ctl/0, acr_h2_max_ctl_frames/0, acr_h2_reader_window/0]).
+-export([acr_h2_preface/0, read_u24_be/2, read_u32_be/2, read_u31_be/2, parse_dec/1, fx_min/2, fx_max/2, acr_h2_encode_frame/4, validate_h2_frame/1, acr_h2_frame_settings/1, acr_h2_frame_settings_ack/0, acr_h2_frame_ping/2, acr_h2_frame_goaway/3, acr_h2_frame_rst_stream/2, acr_h2_frame_window_update/2, strip_data_padding/2, strip_headers_envelope/2, parse_settings_for_role/5, parse_settings_loop/4, acr_h2_hpack_int_encode/3, hpack_int_decode/3, acr_h2_huffman_encode/1, acr_h2_huffman_decode/1, hpackctx_entries/1, acr_h2_hpack_new/1, acr_h2_hpack_set_max_size/2, acr_h2_hpack_set_proto_max/2, acr_h2_hpack_encode/3, acr_h2_max_header_list/0, hpack_decode_block/2, acr_h2_default_max_body/0, acr_h2_max_conn_buffer/0, acr_h2_max_pending_ctl/0, acr_h2_max_ctl_frames/0, acr_h2_reader_window/0]).
 
 %% Decoded RFC 9113 HTTP/2 frame header and payload bytes.
 -record(h2frame, {ftype, flags, stream_id, payload}).
 
-%% RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
--record(hpackctx, {entries, size, max_size, proto_max_size, huff, pending_upd, static_names}).
+%% RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest).
+-record(hpackctx, {table, tail, head, size, max_size, proto_max_size, huff, pending_upd, static_names}).
 
 %% Parsed SETTINGS frame values threaded across updates, tracking minimum HEADER_TABLE_SIZE and
 %% peak INITIAL_WINDOW_SIZE across duplicate entries in one frame (RFC 9113 Section 6.5.3).
@@ -40,10 +40,14 @@ h2frame_with_stream_id(Rec, Val) -> Rec#h2frame{stream_id = Val}.
 h2frame_payload(#h2frame{payload = Val}) -> Val.
 h2frame_with_payload(Rec, Val) -> Rec#h2frame{payload = Val}.
 
-make_hpackctx(Entries, Size, MaxSize, ProtoMaxSize, Huff, PendingUpd, StaticNames) -> #hpackctx{entries = Entries, size = Size, max_size = MaxSize, proto_max_size = ProtoMaxSize, huff = Huff, pending_upd = PendingUpd, static_names = StaticNames}.
+make_hpackctx(Table, Tail, Head, Size, MaxSize, ProtoMaxSize, Huff, PendingUpd, StaticNames) -> #hpackctx{table = Table, tail = Tail, head = Head, size = Size, max_size = MaxSize, proto_max_size = ProtoMaxSize, huff = Huff, pending_upd = PendingUpd, static_names = StaticNames}.
 hpackctx_p(X) -> is_record(X, hpackctx).
-hpackctx_entries(#hpackctx{entries = Val}) -> Val.
-hpackctx_with_entries(Rec, Val) -> Rec#hpackctx{entries = Val}.
+hpackctx_table(#hpackctx{table = Val}) -> Val.
+hpackctx_with_table(Rec, Val) -> Rec#hpackctx{table = Val}.
+hpackctx_tail(#hpackctx{tail = Val}) -> Val.
+hpackctx_with_tail(Rec, Val) -> Rec#hpackctx{tail = Val}.
+hpackctx_head(#hpackctx{head = Val}) -> Val.
+hpackctx_with_head(Rec, Val) -> Rec#hpackctx{head = Val}.
 hpackctx_size(#hpackctx{size = Val}) -> Val.
 hpackctx_with_size(Rec, Val) -> Rec#hpackctx{size = Val}.
 hpackctx_max_size(#hpackctx{max_size = Val}) -> Val.
@@ -1278,6 +1282,20 @@ hpack_index_names(Idx, Names) ->
 hpack_entry_size(Name, Val) ->
     al_wrap((al_wrap((al_len(Name) + al_len(Val))) + 32)).
 
+%% Collect dynamic table entries from seq up to head - 1 into newest-first list acc.
+% local
+% -spec hpack_entries_loop(#{integer() => {string(), string()}}, integer(), integer(), list({string(), string()})) -> list({string(), string()}).
+hpack_entries_loop(Tbl, Seq, Head, Acc) ->
+    case (Seq >= Head) of
+        true -> Acc;
+        false -> hpack_entries_loop(Tbl, al_wrap((Seq + 1)), Head, al_cons(maps:get(Seq, Tbl, nil), Acc))
+    end.
+
+%% Return dynamic table entries in newest-first RFC 7541 order.
+% -spec hpackctx_entries(hpackctx()) -> list({string(), string()}).
+hpackctx_entries(Ctx) ->
+    hpack_entries_loop(hpackctx_table(Ctx), hpackctx_tail(Ctx), hpackctx_head(Ctx), nil).
+
 %% Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
 % -spec acr_h2_hpack_new(integer()) -> hpackctx().
 acr_h2_hpack_new(MaxTableSize) ->
@@ -1285,29 +1303,25 @@ acr_h2_hpack_new(MaxTableSize) ->
         true -> 0;
         false -> MaxTableSize
     end,
-    make_hpackctx(nil, 0, Msz, Msz, build_huff_table(), -1, hpack_index_names(61, #{})).
+    make_hpackctx(#{}, 0, 0, 0, Msz, Msz, build_huff_table(), -1, hpack_index_names(61, #{})).
 
-%% Drop the oldest (last) entry from a non-empty dynamic table entry list.
+%% Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+%% emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
 % local
-% -spec drop_last_entry(list({string(), string()}), list({string(), string()})) -> {list({string(), string()}), {string(), string()}}.
-drop_last_entry(Xs, Acc) ->
-    case al_null(al_cdr(Xs)) of
-        true -> al_cons(lists:reverse(Acc), al_car(Xs));
-        false -> drop_last_entry(al_cdr(Xs), al_cons(al_car(Xs), Acc))
-    end.
-
-%% Evict oldest entries until dynamic table size fits within target-max.
-% local
-% -spec hpack_evict(list({string(), string()}), integer(), integer()) -> {list({string(), string()}), integer()}.
-hpack_evict(Entries, Sz, TargetMax) ->
-    case ((Sz =< TargetMax) orelse (Entries =:= nil orelse Entries =:= [])) of
-        true -> al_cons(Entries, Sz);
-        false ->
-            Dropped = drop_last_entry(Entries, nil),
-            Rest = al_car(Dropped),
-            LastE = al_cdr(Dropped),
-            Esz = hpack_entry_size(al_car(LastE), al_cdr(LastE)),
-            hpack_evict(Rest, al_wrap((Sz - Esz)), TargetMax)
+% -spec hpack_evict(#{integer() => {string(), string()}}, integer(), integer(), integer(), integer()) -> {#{integer() => {string(), string()}}, integer(), integer(), integer()}.
+hpack_evict(Tbl, Tail, Head, Sz, TargetMax) ->
+    case ((TargetMax =< 0) orelse (Tail >= Head)) of
+        true -> {values, #{}, 0, 0, 0};
+        false -> case (Sz =< TargetMax) of
+            true -> {values, Tbl, Tail, Head, Sz};
+            false -> Old = maps:get(Tail, Tbl, nil),
+            Esz = hpack_entry_size(al_car(Old), al_cdr(Old)),
+            Ntail = al_wrap((Tail + 1)),
+            case (Ntail >= Head) of
+                true -> {values, #{}, 0, 0, 0};
+                false -> hpack_evict(maps:remove(Tail, Tbl), Ntail, Head, al_wrap((Sz - Esz)), TargetMax)
+            end
+        end
     end.
 
 %% Update the HPACK context's active max dynamic table size (clamped >= 0), evicting entries as needed.
@@ -1317,10 +1331,12 @@ acr_h2_hpack_set_max_size(Ctx, NewMax) ->
         true -> 0;
         false -> NewMax
     end,
-    Ev = hpack_evict(hpackctx_entries(Ctx), hpackctx_size(Ctx), Nm),
+    {values, Tbl, Tail, Head, Sz} = hpack_evict(hpackctx_table(Ctx), hpackctx_tail(Ctx), hpackctx_head(Ctx), hpackctx_size(Ctx), Nm),
     make_hpackctx(
-        al_car(Ev),
-        al_cdr(Ev),
+        Tbl,
+        Tail,
+        Head,
+        Sz,
         Nm,
         hpackctx_proto_max_size(Ctx),
         hpackctx_huff(Ctx),
@@ -1338,22 +1354,14 @@ acr_h2_hpack_set_proto_max(Ctx, ProtoMax) ->
     end,
     OldMax = hpackctx_max_size(Ctx),
     EffMax = fx_min(OldMax, Pm),
-    Ev = hpack_evict(hpackctx_entries(Ctx), hpackctx_size(Ctx), EffMax),
     Pend = case (EffMax =:= OldMax) of
         true -> hpackctx_pending_upd(Ctx);
         false -> EffMax
     end,
-    make_hpackctx(
-        al_car(Ev),
-        al_cdr(Ev),
-        EffMax,
-        Pm,
-        hpackctx_huff(Ctx),
-        Pend,
-        hpackctx_static_names(Ctx)
-    ).
+    {values, Tbl, Tail, Head, Sz} = hpack_evict(hpackctx_table(Ctx), hpackctx_tail(Ctx), hpackctx_head(Ctx), hpackctx_size(Ctx), EffMax),
+    make_hpackctx(Tbl, Tail, Head, Sz, EffMax, Pm, hpackctx_huff(Ctx), Pend, hpackctx_static_names(Ctx)).
 
-%% Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
+%% Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1).
 % local
 % -spec hpack_insert(hpackctx(), string(), string()) -> hpackctx().
 hpack_insert(Ctx, Name, Val) ->
@@ -1362,12 +1370,20 @@ hpack_insert(Ctx, Name, Val) ->
     Pmsz = hpackctx_proto_max_size(Ctx),
     Ht = hpackctx_huff(Ctx),
     case (Esz > Msz) of
-        true -> make_hpackctx(nil, 0, Msz, Pmsz, Ht, hpackctx_pending_upd(Ctx), hpackctx_static_names(Ctx));
+        true -> make_hpackctx(#{}, 0, 0, 0, Msz, Pmsz, Ht, hpackctx_pending_upd(Ctx), hpackctx_static_names(Ctx));
         false ->
-            Ev = hpack_evict(hpackctx_entries(Ctx), hpackctx_size(Ctx), al_wrap((Msz - Esz))),
+            {values, Tbl, Tail, Head, Sz} = hpack_evict(
+                hpackctx_table(Ctx),
+                hpackctx_tail(Ctx),
+                hpackctx_head(Ctx),
+                hpackctx_size(Ctx),
+                al_wrap((Msz - Esz))
+            ),
             make_hpackctx(
-                al_cons(al_cons(Name, Val), al_car(Ev)),
-                al_wrap((al_cdr(Ev) + Esz)),
+                al_put(Tbl, Head, al_cons(Name, Val)),
+                Tail,
+                al_wrap((Head + 1)),
+                al_wrap((Sz + Esz)),
                 Msz,
                 Pmsz,
                 Ht,
@@ -1376,19 +1392,7 @@ hpack_insert(Ctx, Name, Val) ->
             )
     end.
 
-%% Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range.
-% local
-% -spec list_nth_entry(list({string(), string()}), integer()) -> {string(), string()} | nil.
-list_nth_entry(Xs, K) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (K =:= 0) of
-            true -> al_car(Xs);
-            false -> list_nth_entry(al_cdr(Xs), al_wrap((K - 1)))
-        end
-    end.
-
-%% Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables.
+%% Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1).
 % local
 % -spec hpack_table_get(hpackctx(), integer()) -> {string(), string()} | nil.
 hpack_table_get(Ctx, Idx) ->
@@ -1396,7 +1400,13 @@ hpack_table_get(Ctx, Idx) ->
         true -> nil;
         false -> case (Idx =< 61) of
             true -> al_at(hpack_static_entries(), Idx);
-            false -> list_nth_entry(hpackctx_entries(Ctx), al_wrap((Idx - 62)))
+            false -> Rel = al_wrap((Idx - 62)),
+            Head = hpackctx_head(Ctx),
+            Tail = hpackctx_tail(Ctx),
+            case (Rel >= al_wrap((Head - Tail))) of
+                true -> nil;
+                false -> maps:get(al_wrap((al_wrap((Head - 1)) - Rel)), hpackctx_table(Ctx), nil)
+            end
         end
     end.
 
@@ -1417,21 +1427,23 @@ hpack_static_exact(Name, Val, Idx) ->
             end
     end.
 
-%% Search dynamic table entries starting at index idx for exact or name-only match.
+%% Search dynamic table entries from seq down to tail (newest first) for exact or name-only match.
 % local
-% -spec hpack_find_dynamic(list({string(), string()}), string(), string(), integer(), integer()) -> {integer(), boolean()}.
-hpack_find_dynamic(Xs, Name, Val, Idx, NameIdx) ->
-    case (Xs =:= nil orelse Xs =:= []) of
+% -spec hpack_find_dynamic(#{integer() => {string(), string()}}, integer(), integer(), string(), string(), integer(), integer()) -> {integer(), boolean()}.
+hpack_find_dynamic(Tbl, Seq, Tail, Name, Val, Idx, NameIdx) ->
+    case (Seq < Tail) of
         true -> [NameIdx];
         false ->
-            E = al_car(Xs),
+            E = maps:get(Seq, Tbl, nil),
             case (al_car(E) =:= Name) of
                 true ->
                     case (al_cdr(E) =:= Val) of
                         true -> al_cons(Idx, true);
                         false ->
                             hpack_find_dynamic(
-                                al_cdr(Xs),
+                                Tbl,
+                                al_wrap((Seq - 1)),
+                                Tail,
                                 Name,
                                 Val,
                                 al_wrap((Idx + 1)),
@@ -1441,7 +1453,7 @@ hpack_find_dynamic(Xs, Name, Val, Idx, NameIdx) ->
                                 end
                             )
                     end;
-                false -> hpack_find_dynamic(al_cdr(Xs), Name, Val, al_wrap((Idx + 1)), NameIdx)
+                false -> hpack_find_dynamic(Tbl, al_wrap((Seq - 1)), Tail, Name, Val, al_wrap((Idx + 1)), NameIdx)
             end
     end.
 
@@ -1456,7 +1468,16 @@ hpack_find(Ctx, Name, Val) ->
     end,
     case (Exact > 0) of
         true -> al_cons(Exact, true);
-        false -> hpack_find_dynamic(hpackctx_entries(Ctx), Name, Val, 62, First)
+        false ->
+            hpack_find_dynamic(
+                hpackctx_table(Ctx),
+                al_wrap((hpackctx_head(Ctx) - 1)),
+                hpackctx_tail(Ctx),
+                Name,
+                Val,
+                62,
+                First
+            )
     end.
 
 %% Add the HPACK literal's prefix and body to the reverse wire list without copying the body.
@@ -1509,7 +1530,9 @@ acr_h2_hpack_encode(Ctx, Headers, UseHuffman) ->
         true -> hpack_encode_loop(Ctx, Headers, UseHuffman, nil);
         false ->
             Ctx1 = make_hpackctx(
-                hpackctx_entries(Ctx),
+                hpackctx_table(Ctx),
+                hpackctx_tail(Ctx),
+                hpackctx_head(Ctx),
                 hpackctx_size(Ctx),
                 hpackctx_max_size(Ctx),
                 hpackctx_proto_max_size(Ctx),
@@ -1778,8 +1801,4 @@ al_car(_) -> nil.
 
 al_cdr([_ | T]) -> T;
 al_cdr(_) -> nil.
-
-al_null(nil) -> true;
-al_null([]) -> true;
-al_null(_) -> false.
 

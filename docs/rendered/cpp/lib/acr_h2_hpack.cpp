@@ -205,6 +205,30 @@ template <typename T> inline bool al_list_empty(const T& x) {
   else return al_is_null(x);
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
+template <typename R, typename T> inline R al_narrow(T&& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_same_v<D, R>) return static_cast<T&&>(x);
+  else if constexpr (std::is_same_v<D, std::nullptr_t>) { (void)x; return R{}; }
+  else if constexpr (requires { typename R::value_type; std::declval<const R&>().has_value(); *std::declval<const R&>(); }) {
+    if constexpr (requires { x.is_null(); }) return x.is_null() ? R{} : R(al_narrow<typename R::value_type>(static_cast<T&&>(x)));
+    else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? R(al_narrow<typename R::value_type>(*x)) : R{};
+    else return R(al_narrow<typename R::value_type>(static_cast<T&&>(x)));
+  } else if constexpr (requires { x.template try_as<R>(); }) {
+    if (const auto* p = x.template try_as<R>()) return *p;
+    if constexpr (requires { R(static_cast<T&&>(x)); }) return R(static_cast<T&&>(x));
+    else return R{};
+  } else if constexpr (requires { R(static_cast<T&&>(x)); }) return R(static_cast<T&&>(x));
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_narrow<R>(*x) : R{};
+  else if constexpr (!std::is_pointer_v<D> && requires { static_cast<bool>(x); *x; }) return static_cast<bool>(x) ? al_narrow<R>(*x) : R{};
+  else if constexpr (!std::is_same_v<R, std::string> && !std::is_same_v<D, std::string> &&
+                     requires { typename R::value_type; std::declval<R&>().push_back(std::declval<typename R::value_type>()); } &&
+                     requires { x.begin(); x.end(); x.size(); }) {
+    R out;
+    if constexpr (requires { out.reserve(x.size()); }) out.reserve(x.size());
+    for (const auto& e : x) out.push_back(al_narrow<typename R::value_type>(e));
+    return out;
+  } else { (void)x; return R{}; }
+}
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
   using R2 = std::decay_t<std::invoke_result_t<F2>>;
@@ -411,6 +435,16 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
   (out.append(al_str(args)), ...);
   return out;
 }
+template <typename M, typename K> inline auto al_get(const M& m, const K& k) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    auto it = m.find(static_cast<typename DM::key_type>(k));
+    return it != m.end() ? it->second : typename DM::mapped_type{};
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_get(*mp, k);
+    return AlVal{};
+  } else { (void)m; (void)k; return AlVal{}; }
+}
 template <typename M, typename K, typename D> inline auto al_map_get_or(const M& m, const K& k, const D& d) {
   using DM = std::decay_t<M>;
   if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
@@ -433,6 +467,15 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
     if (idx >= 0 && idx < static_cast<int64_t>(r.size())) r[static_cast<std::size_t>(idx)] = static_cast<typename DM::value_type>(v);
     return r;
   } else { (void)m; (void)k; (void)v; return AlMap{}; }
+}
+template <typename M, typename K> inline auto al_del(const M& m, const K& k) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    DM r = m; r.erase(static_cast<typename DM::key_type>(k)); return r;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_del(*mp, k);
+    return AlMap{};
+  } else { (void)m; (void)k; return AlMap{}; }
 }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
@@ -528,9 +571,11 @@ struct HpackStrErr {
 
 using HpackStrRes = std::variant<HpackStrOk, HpackStrErr>;
 
-/// RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
+/// RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest).
 struct HpackCtx {
-  std::vector<std::pair<std::string, std::string>> entries;
+  std::unordered_map<int64_t, std::pair<std::string, std::string>> table;
+  int64_t tail;
+  int64_t head;
   int64_t size;
   int64_t max_size;
   int64_t proto_max_size;
@@ -539,8 +584,8 @@ struct HpackCtx {
   std::unordered_map<std::string, int64_t> static_names;
 };
 
-[[nodiscard]] inline HpackCtx make_hpackctx(std::vector<std::pair<std::string, std::string>> entries, int64_t size, int64_t max_size, int64_t proto_max_size, AlBox<H2HuffTable> huff, int64_t pending_upd, std::unordered_map<std::string, int64_t> static_names) {
-  return HpackCtx{std::move(entries), std::move(size), std::move(max_size), std::move(proto_max_size), std::move(huff), std::move(pending_upd), std::move(static_names)};
+[[nodiscard]] inline HpackCtx make_hpackctx(std::unordered_map<int64_t, std::pair<std::string, std::string>> table, int64_t tail, int64_t head, int64_t size, int64_t max_size, int64_t proto_max_size, AlBox<H2HuffTable> huff, int64_t pending_upd, std::unordered_map<std::string, int64_t> static_names) {
+  return HpackCtx{std::move(table), std::move(tail), std::move(head), std::move(size), std::move(max_size), std::move(proto_max_size), std::move(huff), std::move(pending_upd), std::move(static_names)};
 }
 
 /// Internal result of decoding an HPACK header block (mirrors HpackDecodeRes).
@@ -1828,11 +1873,33 @@ struct HuffTrieAcc;
   return al_fx_add(al_fx_add(al_len(name), al_len(val)), int64_t{32});
 }
 
+/// Collect dynamic table entries from seq up to head - 1 into newest-first list acc.
+// local
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> hpack_entries_loop(std::unordered_map<int64_t, std::pair<std::string, std::string>> tbl, int64_t seq, int64_t head, std::vector<std::pair<std::string, std::string>> acc) {
+  if (seq >= head) {
+    return acc;
+  } else {
+    return hpack_entries_loop(
+      tbl,
+      al_fx_add(seq, int64_t{1}),
+      head,
+      al_cons(al_get(tbl, seq), acc)
+    );
+  }
+}
+
+/// Return dynamic table entries in newest-first RFC 7541 order.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> hpackctx_entries(HpackCtx ctx) {
+  return hpack_entries_loop(ctx.table, ctx.tail, ctx.head, {});
+}
+
 /// Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
 [[nodiscard]] HpackCtx acr_h2_hpack_new(int64_t max_table_size) {
   const auto msz = ((max_table_size < int64_t{0}) ? int64_t{0} : max_table_size);
   return make_hpackctx(
-    nullptr,
+    AlMap{},
+    int64_t{0},
+    int64_t{0},
     int64_t{0},
     msz,
     msz,
@@ -1842,37 +1909,35 @@ struct HuffTrieAcc;
   );
 }
 
-/// Drop the oldest (last) entry from a non-empty dynamic table entry list.
+/// Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+/// emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
 // local
-[[nodiscard]] std::pair<std::vector<std::pair<std::string, std::string>>, std::pair<std::string, std::string>> drop_last_entry(std::vector<std::pair<std::string, std::string>> xs, std::vector<std::pair<std::string, std::string>> acc) {
-  if (al_list_empty(al_tail(xs))) {
-    return std::pair<std::vector<std::pair<std::string, std::string>>, std::pair<std::string, std::string>>{al_reverse(acc), al_head(xs)};
+[[nodiscard]] std::tuple<std::unordered_map<int64_t, std::pair<std::string, std::string>>, int64_t, int64_t, int64_t> hpack_evict(std::unordered_map<int64_t, std::pair<std::string, std::string>> tbl, int64_t tail, int64_t head, int64_t sz, int64_t target_max) {
+  if ((target_max <= int64_t{0}) || (tail >= head)) {
+    return std::make_tuple({}, int64_t{0}, int64_t{0}, int64_t{0});
+  } else if (sz <= target_max) {
+    return std::make_tuple(tbl, tail, head, sz);
   } else {
-    return drop_last_entry(al_tail(xs), al_cons(al_head(xs), acc));
-  }
-}
-
-/// Evict oldest entries until dynamic table size fits within target-max.
-// local
-[[nodiscard]] std::pair<std::vector<std::pair<std::string, std::string>>, int64_t> hpack_evict(std::vector<std::pair<std::string, std::string>> entries, int64_t sz, int64_t target_max) {
-  if ((sz <= target_max) || al_list_empty(entries)) {
-    return std::pair<std::vector<std::pair<std::string, std::string>>, int64_t>{entries, sz};
-  } else {
-    const auto dropped = drop_last_entry(entries, {});
-    const auto rest = al_head(dropped);
-    const auto last_e = al_tail(dropped);
-    const auto esz = hpack_entry_size(al_head(last_e), al_tail(last_e));
-    return hpack_evict(rest, al_fx_sub(sz, esz), target_max);
+    const auto old = al_get(tbl, tail);
+    const auto esz = hpack_entry_size(al_head(old), al_tail(old));
+    const auto ntail = al_fx_add(tail, int64_t{1});
+    if (ntail >= head) {
+      return std::make_tuple({}, int64_t{0}, int64_t{0}, int64_t{0});
+    } else {
+      return hpack_evict(al_del(tbl, tail), ntail, head, al_fx_sub(sz, esz), target_max);
+    }
   }
 }
 
 /// Update the HPACK context's active max dynamic table size (clamped >= 0), evicting entries as needed.
 [[nodiscard]] HpackCtx acr_h2_hpack_set_max_size(HpackCtx ctx, int64_t new_max) {
   const auto nm = ((new_max < int64_t{0}) ? int64_t{0} : new_max);
-  const auto ev = hpack_evict(ctx.entries, ctx.size, nm);
+  const auto [tbl, tail, head, sz] = hpack_evict(ctx.table, ctx.tail, ctx.head, ctx.size, nm);
   return make_hpackctx(
-    al_head(ev),
-    al_tail(ev),
+    tbl,
+    tail,
+    head,
+    sz,
     nm,
     ctx.proto_max_size,
     ctx.huff,
@@ -1887,12 +1952,12 @@ struct HuffTrieAcc;
   const auto pm = ((proto_max < int64_t{0}) ? int64_t{0} : proto_max);
   const auto old_max = ctx.max_size;
   const auto eff_max = fx_min(old_max, pm);
-  const auto ev = hpack_evict(ctx.entries, ctx.size, eff_max);
   const auto pend = al_if((eff_max == old_max), [&]() { return ctx.pending_upd; }, [&]() { return eff_max; });
-  return make_hpackctx(al_head(ev), al_tail(ev), eff_max, pm, ctx.huff, pend, ctx.static_names);
+  const auto [tbl, tail, head, sz] = hpack_evict(ctx.table, ctx.tail, ctx.head, ctx.size, eff_max);
+  return make_hpackctx(tbl, tail, head, sz, eff_max, pm, ctx.huff, pend, ctx.static_names);
 }
 
-/// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
+/// Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1).
 // local
 [[nodiscard]] HpackCtx hpack_insert(HpackCtx ctx, std::string name, std::string val) {
   const auto esz = hpack_entry_size(name, val);
@@ -1900,12 +1965,24 @@ struct HuffTrieAcc;
   const auto pmsz = ctx.proto_max_size;
   const auto ht = ctx.huff;
   if (esz > msz) {
-    return make_hpackctx(nullptr, int64_t{0}, msz, pmsz, ht, ctx.pending_upd, ctx.static_names);
-  } else {
-    const auto ev = hpack_evict(ctx.entries, ctx.size, al_fx_sub(msz, esz));
     return make_hpackctx(
-      al_cons(al_cons(name, val), al_head(ev)),
-      al_fx_add(al_tail(ev), esz),
+      AlMap{},
+      int64_t{0},
+      int64_t{0},
+      int64_t{0},
+      msz,
+      pmsz,
+      ht,
+      ctx.pending_upd,
+      ctx.static_names
+    );
+  } else {
+    const auto [tbl, tail, head, sz] = hpack_evict(ctx.table, ctx.tail, ctx.head, ctx.size, al_fx_sub(msz, esz));
+    return make_hpackctx(
+      al_put(tbl, head, al_cons(name, val)),
+      tail,
+      al_fx_add(head, int64_t{1}),
+      al_fx_add(sz, esz),
       msz,
       pmsz,
       ht,
@@ -1915,19 +1992,7 @@ struct HuffTrieAcc;
   }
 }
 
-/// Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range.
-// local
-[[nodiscard]] std::optional<std::pair<std::string, std::string>> list_nth_entry(std::vector<std::pair<std::string, std::string>> xs, int64_t k) {
-  if (al_list_empty(xs)) {
-    return std::nullopt;
-  } else if (k == int64_t{0}) {
-    return al_head(xs);
-  } else {
-    return list_nth_entry(al_tail(xs), al_fx_sub(k, int64_t{1}));
-  }
-}
-
-/// Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables.
+/// Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1).
 // local
 [[nodiscard]] std::optional<std::pair<std::string, std::string>> hpack_table_get(HpackCtx ctx, int64_t idx) {
   if (idx <= int64_t{0}) {
@@ -1935,7 +2000,14 @@ struct HuffTrieAcc;
   } else if (idx <= int64_t{61}) {
     return al_at(hpack_static_entries(), idx);
   } else {
-    return list_nth_entry(ctx.entries, al_fx_sub(idx, int64_t{62}));
+    const auto rel = al_fx_sub(idx, int64_t{62});
+    const auto head = ctx.head;
+    const auto tail = ctx.tail;
+    if (rel >= al_fx_sub(head, tail)) {
+      return std::nullopt;
+    } else {
+      return al_narrow<std::optional<std::pair<std::string, std::string>>>(al_get(ctx.table, al_fx_sub(al_fx_sub(head, int64_t{1}), rel)));
+    }
   }
 }
 
@@ -1956,19 +2028,21 @@ struct HuffTrieAcc;
   }
 }
 
-/// Search dynamic table entries starting at index idx for exact or name-only match.
+/// Search dynamic table entries from seq down to tail (newest first) for exact or name-only match.
 // local
-[[nodiscard]] std::pair<int64_t, bool> hpack_find_dynamic(std::vector<std::pair<std::string, std::string>> xs, std::string name, std::string val, int64_t idx, int64_t name_idx) {
-  if (al_list_empty(xs)) {
+[[nodiscard]] std::pair<int64_t, bool> hpack_find_dynamic(std::unordered_map<int64_t, std::pair<std::string, std::string>> tbl, int64_t seq, int64_t tail, std::string name, std::string val, int64_t idx, int64_t name_idx) {
+  if (seq < tail) {
     return std::pair<int64_t, bool>{name_idx, nullptr};
   } else {
-    const auto e = al_head(xs);
+    const auto e = al_get(tbl, seq);
     if (al_equal(al_head(e), name)) {
       if (al_equal(al_tail(e), val)) {
         return std::pair<int64_t, bool>{idx, true};
       } else {
         return hpack_find_dynamic(
-          al_tail(xs),
+          tbl,
+          al_fx_sub(seq, int64_t{1}),
+          tail,
           name,
           val,
           al_fx_add(idx, int64_t{1}),
@@ -1976,7 +2050,15 @@ struct HuffTrieAcc;
         );
       }
     } else {
-      return hpack_find_dynamic(al_tail(xs), name, val, al_fx_add(idx, int64_t{1}), name_idx);
+      return hpack_find_dynamic(
+        tbl,
+        al_fx_sub(seq, int64_t{1}),
+        tail,
+        name,
+        val,
+        al_fx_add(idx, int64_t{1}),
+        name_idx
+      );
     }
   }
 }
@@ -1989,7 +2071,15 @@ struct HuffTrieAcc;
   if (exact > int64_t{0}) {
     return std::pair<int64_t, bool>{exact, true};
   } else {
-    return hpack_find_dynamic(ctx.entries, name, val, int64_t{62}, first);
+    return hpack_find_dynamic(
+      ctx.table,
+      al_fx_sub(ctx.head, int64_t{1}),
+      ctx.tail,
+      name,
+      val,
+      int64_t{62},
+      first
+    );
   }
 }
 
@@ -2045,7 +2135,9 @@ struct HuffTrieAcc;
     return hpack_encode_loop(ctx, headers, use_huffman, {});
   } else {
     const auto ctx1 = make_hpackctx(
-      ctx.entries,
+      ctx.table,
+      ctx.tail,
+      ctx.head,
       ctx.size,
       ctx.max_size,
       ctx.proto_max_size,

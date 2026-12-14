@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 107 fns, 7 structs | 0 effectful]
+// [Alien pure view (rust) | 107 fns, 8 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -135,6 +135,12 @@ pub mod acr_crdt {
     /// Maximum number of concurrent MV-Register entries admitted from the wire (bounds quadratic merge work).
     pub fn crdt_mv_max_entries() -> i64 {
         1024
+    }
+
+    /// Maximum total vector-clock components across all entries of one wire MV-Register (bounds O(N^2 * K) DoS).
+    // local
+    fn crdt_mv_max_vc_entries() -> i64 {
+        65536
     }
 
     /// Saturating addition of two non-negative fixnums, clamped at crdt-fx-cap instead of wrapping negative.
@@ -490,30 +496,6 @@ pub mod acr_crdt {
         make_mvregister(None)
     }
 
-    /// Return t iff every key in ks has a[k] <= b[k].
-    // local
-    fn vc_leq_keys(ks: Vec<String>, a: HashMap<String, i64>, b: HashMap<String, i64>) -> bool {
-        if ks.is_none() {
-            true
-        } else if (al_map_get_or(a, head(ks), 0) > al_map_get_or(b, head(ks), 0)) {
-            None
-        } else {
-            vc_leq_keys(tail(ks), a, b)
-        }
-    }
-
-    /// Return t iff vector clock a is causally less-than-or-equal to b.
-    // local
-    fn vc_leq(a: HashMap<String, i64>, b: HashMap<String, i64>) -> bool {
-        vc_leq_keys(map_keys(a), a, b)
-    }
-
-    /// Return t iff vector clock a is strictly dominated by b (a <= b and not b <= a).
-    // local
-    fn vc_lt(a: HashMap<String, i64>, b: HashMap<String, i64>) -> bool {
-        (if al_truthy(&(vc_leq(a, b))) { (!(al_truthy(&(vc_leq(b, a))))) } else { None })
-    }
-
     /// Compute the pointwise maximum vector clock across all entries in xs.
     // local
     fn vc_lub_entries(xs: Vec<MVEntry>, acc: HashMap<String, i64>) -> HashMap<String, i64> {
@@ -551,54 +533,114 @@ pub mod acr_crdt {
         sort_strings(mv_extract_vals(mvregister_entries(reg), None))
     }
 
-    /// Build a canonical string representation of a vector clock for deterministic ordering.
+    /// Precomputed canonical key and positive vector-clock summary for one MVEntry during normalization.
+    pub struct MVPrep {
+        pub key: String,
+        pub entry: MVEntry,
+        pub vc: HashMap<String, i64>,
+        pub pairs: Vec<(String, i64)>,
+        pub cnt: i64,
+        pub sum: i64,
+        pub pk: String,
+        pub pv: i64,
+    }
+
+    pub fn make_mvprep(key: String, entry: MVEntry, vc: HashMap<String, i64>, pairs: Vec<(String, i64)>, cnt: i64, sum: i64, pk: String, pv: i64) -> MVPrep {
+        MVPrep { key, entry, vc, pairs, cnt, sum, pk, pv }
+    }
+
+    /// Single-pass scan over sorted vector-clock keys building the canonical key string, positive (k . v) pairs,
+    /// positive count, saturating sum, and peak component (pk, pv) for O(1) non-domination rejection.
     // local
-    fn vc_canon_loop(ks: Vec<String>, vc: HashMap<String, i64>, acc: Vec<String>) -> String {
+    fn prep_vc_loop(ks: Vec<String>, vc: HashMap<String, i64>, chunks: Vec<String>, pairs: Vec<(String, i64)>, cnt: i64, sum_2: i64, pk: String, pv: i64) -> (String, Vec<(String, i64)>, i64, i64, String, i64) {
         if ks.is_none() {
-            join_chunks(acc, "")
+            (join_chunks(chunks, ""), pairs, cnt, sum_2, pk, pv)
         } else {
             let k = head(ks);
             let v = al_map_get_or(vc, k, 0);
             let chunk = concat(k.len().to_string(), ":", k, "=", v.to_string(), ";");
-            vc_canon_loop(tail(ks), vc, cons(chunk, acc))
+            if (v > 0) {
+                let better = (v > pv);
+                prep_vc_loop(tail(ks), vc, cons(chunk, chunks), cons(cons(k, v), pairs), al_wrap((cnt + 1)), sat_add(sum_2, v), (if al_truthy(&(better)) { k } else { pk }), (if al_truthy(&(better)) { v } else { pv }))
+            } else {
+                prep_vc_loop(tail(ks), vc, cons(chunk, chunks), pairs, cnt, sum_2, pk, pv)
+            }
         }
     }
 
-    /// Canonical string key for an MVEntry so merged entry lists have deterministic order.
+    /// Precompute canonical key and vector-clock summary for one MVEntry once before sorting and filtering.
     // local
-    fn mventry_key(e: MVEntry) -> String {
+    fn prep_mventry(e: MVEntry) -> MVPrep {
         let vc = mventry_vc(e);
-        let cks = vc_canon_loop(sort_strings(map_keys(vc)), vc, None);
         let v = mventry_val(e);
-        concat(cks.len().to_string(), ":", cks, v.len().to_string(), ":", v)
+        let (cks, pairs, cnt, sum_2, pk, pv): (String, Vec<(String, i64)>, i64, i64, String, i64) = prep_vc_loop(sort_strings(map_keys(vc)), vc, None, None, 0, 0, "", 0);
+        make_mvprep(
+            concat(cks.len().to_string(), ":", cks, v.len().to_string(), ":", v),
+            e,
+            vc,
+            pairs,
+            cnt,
+            sum_2,
+            pk,
+            pv
+        )
     }
 
-    /// Strict total order on MVEntry via canonical key.
+    /// Return t iff every positive (k . v) pair in ps has v <= b[k] (zero map-keys allocation).
     // local
-    fn mventry_lt(a: MVEntry, b: MVEntry) -> bool {
-        str_lt(mventry_key(a), mventry_key(b))
-    }
-
-    /// Return t iff entry e is strictly dominated by any entry in all.
-    // local
-    fn mventry_dominated(e: MVEntry, all: Vec<MVEntry>) -> bool {
-        if all.is_none() {
+    fn prep_vc_leq(ps: Vec<(String, i64)>, b: HashMap<String, i64>) -> bool {
+        if ps.is_none() {
+            true
+        } else if (tail(head(ps)) > al_map_get_or(b, head(head(ps)), 0)) {
             None
-        } else if al_truthy(&(vc_lt(mventry_vc(e), mventry_vc(head(all))))) {
+        } else {
+            prep_vc_leq(tail(ps), b)
+        }
+    }
+
+    /// Return t iff prepared entry a is strictly causally dominated by prepared entry b.
+    // local
+    fn prep_vc_lt(a: MVPrep, b: MVPrep) -> bool {
+        let sa = mvprep_sum(a);
+        let sb = mvprep_sum(b);
+        let pv = mvprep_pv(a);
+        if (mvprep_cnt(a) > mvprep_cnt(b)) {
+            None
+        } else if (sa > sb) {
+            None
+        } else if ((sa == sb) && (sb < crdt_fx_cap())) {
+            None
+        } else if ((pv > 0) && (pv > al_map_get_or(mvprep_vc(b), mvprep_pk(a), 0))) {
+            None
+        } else if (!(al_truthy(&(prep_vc_leq(mvprep_pairs(a), mvprep_vc(b)))))) {
+            None
+        } else if (sa < sb) {
             true
         } else {
-            mventry_dominated(e, tail(all))
+            (!(al_truthy(&(prep_vc_leq(mvprep_pairs(b), mvprep_vc(a))))))
         }
     }
 
-    /// Filter entries xs, keeping only those not strictly dominated by any entry in all.
+    /// Return t iff prepared entry p is strictly dominated by any entry in all.
     // local
-    fn filter_maximal(xs: Vec<MVEntry>, all: Vec<MVEntry>, acc: Vec<MVEntry>) -> Vec<MVEntry> {
+    fn prep_dominated(p: MVPrep, all: Vec<MVPrep>) -> bool {
+        if all.is_none() {
+            None
+        } else if al_truthy(&(prep_vc_lt(p, head(all)))) {
+            true
+        } else {
+            prep_dominated(p, tail(all))
+        }
+    }
+
+    /// Filter prepared entries xs, keeping only entries not strictly dominated by any entry in all.
+    // local
+    fn filter_maximal_prep(xs: Vec<MVPrep>, all: Vec<MVPrep>, acc: Vec<MVEntry>) -> Vec<MVEntry> {
         if xs.is_none() {
             acc
         } else {
-            let e = head(xs);
-            filter_maximal(tail(xs), all, (if al_truthy(&(mventry_dominated(e, all))) { acc } else { cons(e, acc) }))
+            let p = head(xs);
+            filter_maximal_prep(tail(xs), all, (if al_truthy(&(prep_dominated(p, all))) { acc } else { cons(mvprep_entry(p), acc) }))
         }
     }
 
@@ -612,83 +654,97 @@ pub mod acr_crdt {
         }
     }
 
+    /// Reverse-append MVPrep list onto tail.
+    // local
+    fn rev_append_prep(xs: Vec<MVPrep>, tail_2: Vec<MVPrep>) -> Vec<MVPrep> {
+        if xs.is_none() {
+            tail_2
+        } else {
+            rev_append_prep(tail(xs), cons(head(xs), tail_2))
+        }
+    }
+
     /// Append two MVEntry lists in O(1) stack via two tail-recursive reverse-appends.
     // local
     fn append_mventries(a: Vec<MVEntry>, b: Vec<MVEntry>) -> Vec<MVEntry> {
         rev_append_mv(rev_append_mv(a, None), b)
     }
 
-    /// Merge two ascending MVEntry lists.
+    /// Merge two ascending MVPrep lists using precomputed canonical keys (zero key recomputation).
     // local
-    fn merge_mv_lists(a: Vec<MVEntry>, b: Vec<MVEntry>, acc: Vec<MVEntry>) -> Vec<MVEntry> {
+    fn merge_prep_lists(a: Vec<MVPrep>, b: Vec<MVPrep>, acc: Vec<MVPrep>) -> Vec<MVPrep> {
         if a.is_none() {
-            rev_append_mv(acc, b)
+            rev_append_prep(acc, b)
         } else if b.is_none() {
-            rev_append_mv(acc, a)
-        } else if al_truthy(&(mventry_lt(head(b), head(a)))) {
-            merge_mv_lists(a, tail(b), cons(head(b), acc))
+            rev_append_prep(acc, a)
+        } else if al_truthy(&(str_lt(mvprep_key(head(b)), mvprep_key(head(a))))) {
+            merge_prep_lists(a, tail(b), cons(head(b), acc))
         } else {
-            merge_mv_lists(tail(a), b, cons(head(a), acc))
+            merge_prep_lists(tail(a), b, cons(head(a), acc))
         }
     }
 
-    /// Wrap each MVEntry in a singleton run for bottom-up merge sort.
+    /// Wrap each prepared MVEntry in a singleton run for bottom-up merge sort.
     // local
-    fn msort_mv_init(xs: Vec<MVEntry>, acc: Vec<Vec<MVEntry>>) -> Vec<Vec<MVEntry>> {
+    fn msort_prep_init(xs: Vec<MVEntry>, acc: Vec<Vec<MVPrep>>) -> Vec<Vec<MVPrep>> {
         if xs.is_none() {
             acc
         } else {
-            msort_mv_init(tail(xs), cons(vec![head(xs)], acc))
+            msort_prep_init(tail(xs), cons(vec![prep_mventry(head(xs))], acc))
         }
     }
 
-    /// Perform one pairwise merge pass over sorted MVEntry runs.
+    /// Perform one pairwise merge pass over sorted MVPrep runs.
     // local
-    fn msort_mv_pass(runs: Vec<Vec<MVEntry>>, acc: Vec<Vec<MVEntry>>) -> Vec<Vec<MVEntry>> {
+    fn msort_prep_pass(runs: Vec<Vec<MVPrep>>, acc: Vec<Vec<MVPrep>>) -> Vec<Vec<MVPrep>> {
         if runs.is_none() {
             acc
         } else if tail(runs).is_none() {
             cons(head(runs), acc)
         } else {
-            msort_mv_pass(tail(tail(runs)), cons(merge_mv_lists(head(runs), head(tail(runs)), None), acc))
+            msort_prep_pass(tail(tail(runs)), cons(merge_prep_lists(head(runs), head(tail(runs)), None), acc))
         }
     }
 
-    /// Repeatedly merge MVEntry runs until one sorted list remains.
+    /// Repeatedly merge MVPrep runs until one sorted list remains.
     // local
-    fn msort_mv_all(runs: Vec<Vec<MVEntry>>) -> Vec<MVEntry> {
+    fn msort_prep_all(runs: Vec<Vec<MVPrep>>) -> Vec<MVPrep> {
         if runs.is_none() {
             None
         } else if tail(runs).is_none() {
             head(runs)
         } else {
-            msort_mv_all(msort_mv_pass(runs, None))
+            msort_prep_all(msort_prep_pass(runs, None))
         }
     }
 
-    /// Deduplicate adjacent equal entries in a sorted MVEntry list.
+    /// Deduplicate adjacent equal precomputed keys in a sorted MVPrep list.
     // local
-    fn dedup_sorted_mv(xs: Vec<MVEntry>, prev_key: Option<String>, acc: Vec<MVEntry>) -> Vec<MVEntry> {
+    fn dedup_sorted_prep(xs: Vec<MVPrep>, prev_key: Option<String>, acc: Vec<MVPrep>) -> Vec<MVPrep> {
         if xs.is_none() {
-            rev_append_mv(acc, None)
+            rev_append_prep(acc, None)
         } else {
-            let e = head(xs);
-            let k = mventry_key(e);
+            let p = head(xs);
+            let k = mvprep_key(p);
             if ((!prev_key.is_none()) && (k == prev_key)) {
-                dedup_sorted_mv(tail(xs), prev_key, acc)
+                dedup_sorted_prep(tail(xs), prev_key, acc)
             } else {
-                dedup_sorted_mv(tail(xs), k, cons(e, acc))
+                dedup_sorted_prep(tail(xs), k, cons(p, acc))
             }
         }
     }
 
-    /// Canonical MV entry set: sort, deduplicate first, then keep only undominated entries in sorted order.
+    /// Canonical MV entry set: precompute keys/summaries once, sort, deduplicate, and keep maximal entries.
     // local
     fn mv_normalize(xs: Vec<MVEntry>) -> Vec<MVEntry> {
-        let sorted = msort_mv_all(msort_mv_init(xs, None));
-        let uniq = dedup_sorted_mv(sorted, None, None);
-        let maxed = filter_maximal(uniq, uniq, None);
-        rev_append_mv(maxed, None)
+        if (xs.is_none() || tail(xs).is_none()) {
+            xs
+        } else {
+            let sorted = msort_prep_all(msort_prep_init(xs, None));
+            let uniq = dedup_sorted_prep(sorted, None, None);
+            let maxed = filter_maximal_prep(uniq, uniq, None);
+            rev_append_mv(maxed, None)
+        }
     }
 
     /// Semilattice join of two MV-Registers: maximal undominated (vc, val) entries, sorted and deduplicated.
@@ -1133,28 +1189,33 @@ pub mod acr_crdt {
         join_chunks(chunks, "")
     }
 
-    /// Decode rem MVEntry items (each with a non-empty positive vector clock) starting at pos.
+    /// Decode rem MVEntry items (each with a non-empty positive vector clock) under total vc-budget starting at pos.
     // local
-    fn dec_mv_entries_loop(s: String, pos: i64, rem: i64, acc: Vec<MVEntry>) -> Option<(Vec<MVEntry>, i64)> {
+    fn dec_mv_entries_loop(s: String, pos: i64, rem: i64, vc_budget: i64, acc: Vec<MVEntry>) -> Option<(Vec<MVEntry>, i64)> {
         if (rem == 0) {
             cons(acc, pos)
         } else {
-            let vcr = dec_i64_map(s, pos);
-            if (vcr.is_none() || map_keys(head(vcr)).is_none()) {
+            let cr = dec_count(s, pos);
+            if (cr.is_none() || (head(cr) <= 0) || (head(cr) > vc_budget)) {
                 None
             } else {
-                let vr = dec_str(s, tail(vcr));
-                if vr.is_none() {
+                let vcr = dec_i64_map_loop(s, tail(cr), head(cr), None, HashMap::new());
+                if vcr.is_none() {
                     None
                 } else {
-                    dec_mv_entries_loop(s, tail(vr), al_wrap((rem - 1)), cons(make_mventry(head(vcr), head(vr)), acc))
+                    let vr = dec_str(s, tail(vcr));
+                    if vr.is_none() {
+                        None
+                    } else {
+                        dec_mv_entries_loop(s, tail(vr), al_wrap((rem - 1)), al_wrap((vc_budget - head(cr))), cons(make_mventry(head(vcr), head(vr)), acc))
+                    }
                 }
             }
         }
     }
 
-    /// Decode an MVRegister (at most crdt-mv-max-entries entries), normalizing to the canonical maximal
-    /// antichain so decoded states merge associatively and idempotently; nil on malformed input.
+    /// Decode an MVRegister (at most crdt-mv-max-entries entries and crdt-mv-max-vc-entries total VC components),
+    /// normalizing to the canonical maximal antichain so decoded states merge associatively and idempotently.
     pub fn mvreg_decode(s: String) -> Option<MVRegister> {
         if (!(al_truthy(&(has_magic(s, "MV1;"))))) {
             None
@@ -1163,7 +1224,7 @@ pub mod acr_crdt {
             if (cr.is_none() || (head(cr) > crdt_mv_max_entries())) {
                 None
             } else {
-                let er = dec_mv_entries_loop(s, tail(cr), head(cr), None);
+                let er = dec_mv_entries_loop(s, tail(cr), head(cr), crdt_mv_max_vc_entries(), None);
                 if ((!er.is_none()) && (tail(er) == s.len())) {
                     make_mvregister(mv_normalize(head(er)))
                 } else {

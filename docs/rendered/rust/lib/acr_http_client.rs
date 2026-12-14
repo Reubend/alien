@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 35 fns, 2 structs | 20 effectful]
+// [Alien pure view (rust) | 36 fns, 2 structs | 20 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -106,6 +106,23 @@ pub mod acr_http_client {
         bytes_concat(reverse(parts))
     }
 
+    /// Validates response Transfer-Encoding and Content-Length framing headers per RFC 9110 Section 8.6
+    /// and RFC 9112 Sections 6.1/6.3, including for bodyless responses (101, 204, 304, HEAD, CONNECT 2xx).
+    // local
+    fn resp_framing_ok_p(status: i64, upgrade: bool, has_te: bool, te: String, has_cl: bool, cl: i64) -> bool {
+        if ((al_truthy(&(upgrade)) || (status == 204)) && (al_truthy(&(has_te)) || al_truthy(&(has_cl)))) {
+            None
+        } else if (al_truthy(&(has_te)) && al_truthy(&(has_cl))) {
+            None
+        } else if (al_truthy(&(has_te)) && (!(http_ascii_lower(http_trim_ows(te)) == "chunked"))) {
+            None
+        } else if (al_truthy(&(has_cl)) && (cl < 0)) {
+            None
+        } else {
+            true
+        }
+    }
+
     /// read-http-response-cap with the default 16 MiB response body bound.
     // !caps: !io
     pub fn read_http_response_loop(fd: i64, buf: String, method: String, timeout_ms: i64, rem_1xx: i64) -> (Option<HttpClientResp>, bool) {
@@ -148,6 +165,8 @@ pub mod acr_http_client {
                 let te0 = (if al_truthy(&(has_te)) { headers.get("transfer-encoding") } else { "" });
                 let te = (if stringp(te0) { te0 } else { "" });
                 let has_cl = headers.contains_key("content-length");
+                let cl0 = (if al_truthy(&(has_cl)) { headers.get("content-length") } else { "" });
+                let cl = (if (al_truthy(&(has_cl)) && stringp(cl0)) { http_parse_nonneg_int(cl0) } else { -1 });
                 let is_interim = ((status >= 100) && ((status < 200) && (!(status == 101))));
                 let upgrade = ((status == 101) || ((method == "CONNECT") && ((status >= 200) && (status < 300))));
                 let no_body = if al_truthy(&(upgrade)) {
@@ -163,7 +182,7 @@ pub mod acr_http_client {
                     } else {
                         read_http_response_cap(fd, rest0, method, timeout_ms, al_wrap((rem_1xx - 1)), max_body)
                     }
-                } else if (((status == 101) || (status == 204)) && (al_truthy(&(has_te)) || al_truthy(&(has_cl)))) {
+                } else if (!(al_truthy(&(resp_framing_ok_p(status, upgrade, has_te, te, has_cl, cl))))) {
                     cons(None, None)
                 } else if al_truthy(&(no_body)) {
                     cons(
@@ -176,16 +195,8 @@ pub mod acr_http_client {
                         ]),
                         None
                     )
-                } else if (al_truthy(&(has_te)) && al_truthy(&(has_cl))) {
-                    cons(None, None)
                 } else {
-                    let cl0 = (if al_truthy(&(has_cl)) { headers.get("content-length") } else { "" });
-                    let cl = (if (al_truthy(&(has_cl)) && stringp(cl0)) { http_parse_nonneg_int(cl0) } else { -1 });
-                    let br = (if al_truthy(&(has_te)) { if (http_ascii_lower(http_trim_ows(te)) == "chunked") {
-                        http_read_chunked(fd, rest0, max_body, timeout_ms)
-                    } else {
-                        vec![sym("err"), "unsupported transfer encoding", ""]
-                    } } else { (if al_truthy(&(has_cl)) { if ((cl >= 0) && (cl <= max_body)) {
+                    let br = (if al_truthy(&(has_te)) { http_read_chunked(fd, rest0, max_body, timeout_ms) } else { (if al_truthy(&(has_cl)) { if (cl <= max_body) {
                         http_read_exact_body(fd, rest0, cl, timeout_ms)
                     } else {
                         vec![sym("err"), "invalid content length", ""]
@@ -303,6 +314,8 @@ pub mod acr_http_client {
                 let te0 = (if al_truthy(&(has_te)) { headers.get("transfer-encoding") } else { "" });
                 let te = (if stringp(te0) { te0 } else { "" });
                 let has_cl = headers.contains_key("content-length");
+                let cl0 = (if al_truthy(&(has_cl)) { headers.get("content-length") } else { "" });
+                let cl = (if (al_truthy(&(has_cl)) && stringp(cl0)) { http_parse_nonneg_int(cl0) } else { -1 });
                 let is_interim = ((status >= 100) && ((status < 200) && (!(status == 101))));
                 let upgrade = ((status == 101) || ((method == "CONNECT") && ((status >= 200) && (status < 300))));
                 let no_body = if al_truthy(&(upgrade)) {
@@ -318,7 +331,7 @@ pub mod acr_http_client {
                     } else {
                         tls_read_http_response_cap(c1, rest0, method, timeout_ms, al_wrap((rem_1xx - 1)), max_body)
                     }
-                } else if (((status == 101) || (status == 204)) && (al_truthy(&(has_te)) || al_truthy(&(has_cl)))) {
+                } else if (!(al_truthy(&(resp_framing_ok_p(status, upgrade, has_te, te, has_cl, cl))))) {
                     vec![sym("err"), None, "", c1]
                 } else if al_truthy(&(no_body)) {
                     vec![
@@ -333,38 +346,30 @@ pub mod acr_http_client {
                         rest0,
                         c1
                     ]
-                } else if (al_truthy(&(has_te)) && al_truthy(&(has_cl))) {
-                    vec![sym("err"), None, "", c1]
                 } else if al_truthy(&(has_te)) {
-                    if (!(http_ascii_lower(http_trim_ows(te)) == "chunked")) {
-                        vec![sym("err"), None, "", c1]
+                    let __xar_m_2 = tls_read_chunked_loop(c1, rest0, max_body, timeout_ms, 0, None);
+                    if false {
+                        vec![sym("err"), None, "", c2]
+                    } else if false {
+                        vec![sym("err"), None, "", c2]
+                    } else if false {
+                        vec![
+                            sym("ok"),
+                            HashMap::from([
+                                (sym(":status"), status),
+                                (sym(":reason"), reason),
+                                (sym(":version"), version),
+                                (sym(":headers"), headers),
+                                (sym(":body"), body)
+                            ]),
+                            rest1,
+                            c2
+                        ]
                     } else {
-                        let __xar_m_2 = tls_read_chunked_loop(c1, rest0, max_body, timeout_ms, 0, None);
-                        if false {
-                            vec![sym("err"), None, "", c2]
-                        } else if false {
-                            vec![sym("err"), None, "", c2]
-                        } else if false {
-                            vec![
-                                sym("ok"),
-                                HashMap::from([
-                                    (sym(":status"), status),
-                                    (sym(":reason"), reason),
-                                    (sym(":version"), version),
-                                    (sym(":headers"), headers),
-                                    (sym(":body"), body)
-                                ]),
-                                rest1,
-                                c2
-                            ]
-                        } else {
-                            None
-                        }
+                        None
                     }
                 } else if al_truthy(&(has_cl)) {
-                    let cl0 = headers.get("content-length");
-                    let cl = (if stringp(cl0) { http_parse_nonneg_int(cl0) } else { -1 });
-                    if ((cl < 0) || (cl > max_body)) {
+                    if (cl > max_body) {
                         vec![sym("err"), None, "", c1]
                     } else {
                         let __xar_m_2 = tls_read_exact_body(c1, rest0, cl, timeout_ms);
@@ -476,31 +481,20 @@ pub mod acr_http_client {
         (if (ip.len() <= 15) { ipv4_octets_p(ip, 0, ip.len(), 0) } else { None })
     }
 
-    /// True when every byte of s[i, hi) is an ASCII letter, digit or '.', plus '-'/'_' (reg-name) or ':' (v6).
+    /// True when every byte of s[i, hi) is an ASCII letter, digit, '.', '-', or '_' (reg-name host byte).
     // local
-    fn host_chars_p(s: String, i: i64, hi: i64, v6: bool) -> bool {
+    fn host_chars_p(s: String, i: i64, hi: i64) -> bool {
         if (i >= hi) {
             true
         } else {
             let c = al_at(s, i);
-            if al_truthy(&(if ((c >= 48) && (c <= 57)) {
-                    true
-                } else {
-                    if ((c >= 97) && (c <= 122)) {
-                        true
-                    } else {
-                        if ((c >= 65) && (c <= 90)) {
-                            true
-                        } else {
-                            if (c == 46) {
-                                true
-                            } else {
-                                (if al_truthy(&(v6)) { (c == 58) } else { ((c == 45) || (c == 95)) })
-                            }
-                        }
-                    }
-                })) {
-                host_chars_p(s, al_wrap((i + 1)), hi, v6)
+            if (((c >= 48) && (c <= 57)) ||
+                    ((c >= 97) && (c <= 122)) ||
+                    ((c >= 65) && (c <= 90)) ||
+                    (c == 46) ||
+                    (c == 45) ||
+                    (c == 95)) {
+                host_chars_p(s, al_wrap((i + 1)), hi)
             } else {
                 None
             }
@@ -508,14 +502,21 @@ pub mod acr_http_client {
     }
 
     /// Split a "host[:port]" or "[v6][:port]" authority into (host . port) with brackets stripped and port 0 when
-    /// absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad port, or over 262 bytes).
+    /// absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad IPv6/port, or over 262 bytes).
     pub fn http_authority_split(a: String) -> (String, i64) {
         let n = a.len();
         if ((n == 0) || (n > 262)) {
             cons("", 0)
         } else if (al_at(a, 0) == 91) {
             let rb = bytes_find_byte(a, 0, 93);
-            if (!((rb > 1) && al_truthy(&(host_chars_p(a, 1, rb, true))))) {
+            let lit = if (rb > 1) {
+                (&a[0..al_wrap((rb + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+            } else {
+                ""
+            };
+            if (!((rb > 1) &&
+                (bytes_find_byte(lit, 1, 58) >= 0) &&
+                al_truthy(&(tls::acr_tls_hostname_match(lit, vec![lit], "", true))))) {
                 cons("", 0)
             } else if (al_wrap((rb + 1)) == n) {
                 cons((&a[1..rb] /* approximate: byte-string sub, panics off a UTF-8 boundary */), 0)
@@ -531,9 +532,9 @@ pub mod acr_http_client {
         } else {
             let c = bytes_find_byte(a, 0, 58);
             if (c < 0) {
-                cons((if al_truthy(&(host_chars_p(a, 0, n, None))) { a } else { "" }), 0)
+                cons((if al_truthy(&(host_chars_p(a, 0, n))) { a } else { "" }), 0)
             } else if ((c > 0) &&
-                al_truthy(&(host_chars_p(a, 0, c, None))) &&
+                al_truthy(&(host_chars_p(a, 0, c))) &&
                 al_truthy(&(dec_ok_p(a, al_wrap((c + 1)), n, 1, 65535)))) {
                 cons(
                     (&a[0..c] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
@@ -775,18 +776,14 @@ pub mod acr_http_client {
         let te = (if stringp(te0) { te0 } else { "" });
         let cl0 = (if al_truthy(&(has_cl)) { hm.get("content-length") } else { "" });
         let cl = (if stringp(cl0) { http_parse_nonneg_int(cl0) } else { -1 });
-        let no_body = (
-            (method == "HEAD") ||
-            (
-                (status == 204) ||
-                ((status == 304) || ((method == "CONNECT") && ((status >= 200) && (status < 300))))
-            )
-        );
-        let br = (if ((status == 204) && (al_truthy(&(has_te)) || al_truthy(&(has_cl)))) { make_dlres(sym("bad"), "framing header in 204 response", "", s) } else { (if al_truthy(&(no_body)) { make_dlres(sym("ok"), "", rest, s) } else { (if (al_truthy(&(has_te)) && al_truthy(&(has_cl))) { make_dlres(sym("bad"), "transfer-encoding with content-length", "", s) } else { (if al_truthy(&(has_te)) { if (http_ascii_lower(http_trim_ows(te)) == "chunked") {
-            read_chunked_loop_dl(s, rest, max_body, dl, 0, None)
+        let connect_2xx = ((method == "CONNECT") && ((status >= 200) && (status < 300)));
+        let no_body = if (method == "HEAD") {
+            true
         } else {
-            make_dlres(sym("bad"), "unsupported transfer encoding", "", s)
-        } } else { (if (al_truthy(&(has_cl)) && (cl < 0)) { make_dlres(sym("bad"), "invalid content length", "", s) } else { (if (al_truthy(&(has_cl)) && (cl > max_body)) { make_dlres(sym("too-large"), "body too large", "", s) } else { (if al_truthy(&(has_cl)) { read_exact_loop_dl(s, rest, cl, dl) } else { read_until_eof_dl(s, (if (rest == "") { None } else { vec![rest] }), rest.len(), max_body, dl) }) }) }) }) }) }) });
+            (if (status == 204) { true } else { (if (status == 304) { true } else { connect_2xx }) })
+        };
+        let br = (if (((status == 204) || al_truthy(&(connect_2xx))) &&
+            (al_truthy(&(has_te)) || al_truthy(&(has_cl)))) { make_dlres(sym("bad"), "framing header in bodyless response", "", s) } else { (if (al_truthy(&(has_te)) && al_truthy(&(has_cl))) { make_dlres(sym("bad"), "transfer-encoding with content-length", "", s) } else { (if (al_truthy(&(has_te)) && (!(http_ascii_lower(http_trim_ows(te)) == "chunked"))) { make_dlres(sym("bad"), "unsupported transfer encoding", "", s) } else { (if (al_truthy(&(has_cl)) && (cl < 0)) { make_dlres(sym("bad"), "invalid content length", "", s) } else { (if al_truthy(&(no_body)) { make_dlres(sym("ok"), "", rest, s) } else { (if al_truthy(&(has_te)) { read_chunked_loop_dl(s, rest, max_body, dl, 0, None) } else { (if (al_truthy(&(has_cl)) && (cl > max_body)) { make_dlres(sym("too-large"), "body too large", "", s) } else { (if al_truthy(&(has_cl)) { read_exact_loop_dl(s, rest, cl, dl) } else { read_until_eof_dl(s, (if (rest == "") { None } else { vec![rest] }), rest.len(), max_body, dl) }) }) }) }) }) }) }) });
         if (!(al_eq(dlres_tag(br), sym("ok")))) {
             ex_fail(br, None, sym("body-too-large"))
         } else {
@@ -891,11 +888,11 @@ pub mod acr_http_client {
     /// Reports write completion separately so stale-cache failures are not counted as hits.
     // !caps: !io
     pub fn pool_exchange(fd: i64, wire: String, method: String, timeout_ms: i64) -> (Option<HttpClientResp>, bool, bool) {
-        let __xar_t18_tmp317 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
-        if (__xar_t18_tmp317).is_none() {
+        let __xar_t18_tmp320 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
+        if (__xar_t18_tmp320).is_none() {
             vec![None, None, None]
         } else {
-            let nw = __xar_t18_tmp317;
+            let nw = __xar_t18_tmp320;
             if (nw == wire.len()) {
                 let result = read_http_response_loop(fd, "", method, timeout_ms, 16);
                 vec![head(result), tail(result), true]

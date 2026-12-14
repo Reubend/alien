@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 107 fns, 7 structs | 0 effectful]
+# [Alien pure view (python) | 107 fns, 8 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 # Alien semantics helpers used below
@@ -140,6 +140,11 @@ def acr_crdt__crdt_fx_cap() -> int:
 # Maximum number of concurrent MV-Register entries admitted from the wire (bounds quadratic merge work).
 def acr_crdt__crdt_mv_max_entries() -> int:
     return 1024
+
+# Maximum total vector-clock components across all entries of one wire MV-Register (bounds O(N^2 * K) DoS).
+# local
+def acr_crdt__crdt_mv_max_vc_entries() -> int:
+    return 65536
 
 # Saturating addition of two non-negative fixnums, clamped at crdt-fx-cap instead of wrapping negative.
 # local
@@ -444,30 +449,6 @@ def acr_crdt__orset_merge(a: AcrCrdt__ORSet, b: AcrCrdt__ORSet) -> AcrCrdt__ORSe
 def acr_crdt__mvreg_new() -> AcrCrdt__MVRegister:
     return acr_crdt__make_mvregister(None)
 
-# Return t iff every key in ks has a[k] <= b[k].
-# local
-def acr_crdt__vc_leq_keys(ks: list[str], a: dict[str, int], b: dict[str, int]) -> bool:
-    if (ks is None):
-        return True
-    elif (al_map_get_or(a, head(ks), 0) > al_map_get_or(b, head(ks), 0)):
-        return None
-    else:
-        return acr_crdt__vc_leq_keys(tail(ks), a, b)
-
-# Return t iff vector clock a is causally less-than-or-equal to b.
-# local
-def acr_crdt__vc_leq(a: dict[str, int], b: dict[str, int]) -> bool:
-    return acr_crdt__vc_leq_keys(map_keys(a), a, b)
-
-# Return t iff vector clock a is strictly dominated by b (a <= b and not b <= a).
-# local
-def acr_crdt__vc_lt(a: dict[str, int], b: dict[str, int]) -> bool:
-    return (
-        al_bool((not al_truthy(acr_crdt__vc_leq(b, a))))
-        if al_truthy(acr_crdt__vc_leq(a, b))
-        else None
-    )
-
 # Compute the pointwise maximum vector clock across all entries in xs.
 # local
 def acr_crdt__vc_lub_entries(xs: list[AcrCrdt__MVEntry], acc: dict[str, int]) -> dict[str, int]:
@@ -498,48 +479,100 @@ def acr_crdt__mv_extract_vals(xs: list[AcrCrdt__MVEntry], acc: list[str]) -> lis
 def acr_crdt__mvreg_get(reg: AcrCrdt__MVRegister) -> list[str]:
     return acr_crdt__sort_strings(acr_crdt__mv_extract_vals(acr_crdt__mvregister_entries(reg), None))
 
-# Build a canonical string representation of a vector clock for deterministic ordering.
+# Precomputed canonical key and positive vector-clock summary for one MVEntry during normalization.
+@dataclass(frozen=True)
+class AcrCrdt__MVPrep:
+    key: str
+    entry: AcrCrdt__MVEntry
+    vc: dict[str, int]
+    pairs: list[tuple[str, int]]
+    cnt: int
+    sum: int
+    pk: str
+    pv: int
+
+# Single-pass scan over sorted vector-clock keys building the canonical key string, positive (k . v) pairs,
+# positive count, saturating sum, and peak component (pk, pv) for O(1) non-domination rejection.
 # local
-def acr_crdt__vc_canon_loop(ks: list[str], vc: dict[str, int], acc: list[str]) -> str:
+def acr_crdt__prep_vc_loop(ks: list[str], vc: dict[str, int], chunks: list[str], pairs: list[tuple[str, int]], cnt: int, sum_2: int, pk: str, pv: int) -> tuple[str, list[tuple[str, int]], int, int, str, int]:
     if (ks is None):
-        return acr_crdt__join_chunks(acc, "")
+        return (acr_crdt__join_chunks(chunks, ""), pairs, cnt, sum_2, pk, pv)
     else:
         k = head(ks)
         v = al_map_get_or(vc, k, 0)
         chunk = (str(al_len(k)) + ":" + k + "=" + str(v) + ";")
-        return acr_crdt__vc_canon_loop(tail(ks), vc, cons(chunk, acc))
+        if (v > 0):
+            better = al_bool((v > pv))
+            return acr_crdt__prep_vc_loop(tail(ks), vc, cons(chunk, chunks), cons(cons(k, v), pairs), al_wrap((cnt + 1)), acr_crdt__sat_add(sum_2, v), (k if al_truthy(better) else pk), (v if al_truthy(better) else pv))
+        else:
+            return acr_crdt__prep_vc_loop(tail(ks), vc, cons(chunk, chunks), pairs, cnt, sum_2, pk, pv)
 
-# Canonical string key for an MVEntry so merged entry lists have deterministic order.
+# Precompute canonical key and vector-clock summary for one MVEntry once before sorting and filtering.
 # local
-def acr_crdt__mventry_key(e: AcrCrdt__MVEntry) -> str:
+def acr_crdt__prep_mventry(e: AcrCrdt__MVEntry) -> AcrCrdt__MVPrep:
     vc = acr_crdt__mventry_vc(e)
-    cks = acr_crdt__vc_canon_loop(acr_crdt__sort_strings(map_keys(vc)), vc, None)
     v = acr_crdt__mventry_val(e)
-    return (str(al_len(cks)) + ":" + cks + str(al_len(v)) + ":" + v)
+    cks, pairs, cnt, sum_2, pk, pv = acr_crdt__prep_vc_loop(acr_crdt__sort_strings(map_keys(vc)), vc, None, None, 0, 0, "", 0)
+    return acr_crdt__make_mvprep(
+        (str(al_len(cks)) + ":" + cks + str(al_len(v)) + ":" + v),
+        e,
+        vc,
+        pairs,
+        cnt,
+        sum_2,
+        pk,
+        pv
+    )
 
-# Strict total order on MVEntry via canonical key.
+# Return t iff every positive (k . v) pair in ps has v <= b[k] (zero map-keys allocation).
 # local
-def acr_crdt__mventry_lt(a: AcrCrdt__MVEntry, b: AcrCrdt__MVEntry) -> bool:
-    return acr_crdt__str_lt(acr_crdt__mventry_key(a), acr_crdt__mventry_key(b))
-
-# Return t iff entry e is strictly dominated by any entry in all.
-# local
-def acr_crdt__mventry_dominated(e: AcrCrdt__MVEntry, all: list[AcrCrdt__MVEntry]) -> bool:
-    if (all is None):
+def acr_crdt__prep_vc_leq(ps: list[tuple[str, int]], b: dict[str, int]) -> bool:
+    if (ps is None):
+        return True
+    elif (tail(head(ps)) > al_map_get_or(b, head(head(ps)), 0)):
         return None
-    elif al_truthy(acr_crdt__vc_lt(acr_crdt__mventry_vc(e), acr_crdt__mventry_vc(head(all)))):
+    else:
+        return acr_crdt__prep_vc_leq(tail(ps), b)
+
+# Return t iff prepared entry a is strictly causally dominated by prepared entry b.
+# local
+def acr_crdt__prep_vc_lt(a: AcrCrdt__MVPrep, b: AcrCrdt__MVPrep) -> bool:
+    sa = acr_crdt__mvprep_sum(a)
+    sb = acr_crdt__mvprep_sum(b)
+    pv = acr_crdt__mvprep_pv(a)
+    if (acr_crdt__mvprep_cnt(a) > acr_crdt__mvprep_cnt(b)):
+        return None
+    elif (sa > sb):
+        return None
+    elif (al_num_eq(sa, sb) and (sb < acr_crdt__crdt_fx_cap())):
+        return None
+    elif ((pv > 0) and (pv > al_map_get_or(acr_crdt__mvprep_vc(b), acr_crdt__mvprep_pk(a), 0))):
+        return None
+    elif (not al_truthy(acr_crdt__prep_vc_leq(acr_crdt__mvprep_pairs(a), acr_crdt__mvprep_vc(b)))):
+        return None
+    elif (sa < sb):
         return True
     else:
-        return acr_crdt__mventry_dominated(e, tail(all))
+        return al_bool((not al_truthy(acr_crdt__prep_vc_leq(acr_crdt__mvprep_pairs(b), acr_crdt__mvprep_vc(a)))))
 
-# Filter entries xs, keeping only those not strictly dominated by any entry in all.
+# Return t iff prepared entry p is strictly dominated by any entry in all.
 # local
-def acr_crdt__filter_maximal(xs: list[AcrCrdt__MVEntry], all: list[AcrCrdt__MVEntry], acc: list[AcrCrdt__MVEntry]) -> list[AcrCrdt__MVEntry]:
+def acr_crdt__prep_dominated(p: AcrCrdt__MVPrep, all: list[AcrCrdt__MVPrep]) -> bool:
+    if (all is None):
+        return None
+    elif al_truthy(acr_crdt__prep_vc_lt(p, head(all))):
+        return True
+    else:
+        return acr_crdt__prep_dominated(p, tail(all))
+
+# Filter prepared entries xs, keeping only entries not strictly dominated by any entry in all.
+# local
+def acr_crdt__filter_maximal_prep(xs: list[AcrCrdt__MVPrep], all: list[AcrCrdt__MVPrep], acc: list[AcrCrdt__MVEntry]) -> list[AcrCrdt__MVEntry]:
     if (xs is None):
         return acc
     else:
-        e = head(xs)
-        return acr_crdt__filter_maximal(tail(xs), all, (acc if al_truthy(acr_crdt__mventry_dominated(e, all)) else cons(e, acc)))
+        p = head(xs)
+        return acr_crdt__filter_maximal_prep(tail(xs), all, (acc if al_truthy(acr_crdt__prep_dominated(p, all)) else cons(acr_crdt__mvprep_entry(p), acc)))
 
 # Reverse-append MVEntry list onto tail.
 # local
@@ -549,71 +582,82 @@ def acr_crdt__rev_append_mv(xs: list[AcrCrdt__MVEntry], tail_2: list[AcrCrdt__MV
     else:
         return acr_crdt__rev_append_mv(tail(xs), cons(head(xs), tail_2))
 
+# Reverse-append MVPrep list onto tail.
+# local
+def acr_crdt__rev_append_prep(xs: list[AcrCrdt__MVPrep], tail_2: list[AcrCrdt__MVPrep]) -> list[AcrCrdt__MVPrep]:
+    if (xs is None):
+        return tail_2
+    else:
+        return acr_crdt__rev_append_prep(tail(xs), cons(head(xs), tail_2))
+
 # Append two MVEntry lists in O(1) stack via two tail-recursive reverse-appends.
 # local
 def acr_crdt__append_mventries(a: list[AcrCrdt__MVEntry], b: list[AcrCrdt__MVEntry]) -> list[AcrCrdt__MVEntry]:
     return acr_crdt__rev_append_mv(acr_crdt__rev_append_mv(a, None), b)
 
-# Merge two ascending MVEntry lists.
+# Merge two ascending MVPrep lists using precomputed canonical keys (zero key recomputation).
 # local
-def acr_crdt__merge_mv_lists(a: list[AcrCrdt__MVEntry], b: list[AcrCrdt__MVEntry], acc: list[AcrCrdt__MVEntry]) -> list[AcrCrdt__MVEntry]:
+def acr_crdt__merge_prep_lists(a: list[AcrCrdt__MVPrep], b: list[AcrCrdt__MVPrep], acc: list[AcrCrdt__MVPrep]) -> list[AcrCrdt__MVPrep]:
     if (a is None):
-        return acr_crdt__rev_append_mv(acc, b)
+        return acr_crdt__rev_append_prep(acc, b)
     elif (b is None):
-        return acr_crdt__rev_append_mv(acc, a)
-    elif al_truthy(acr_crdt__mventry_lt(head(b), head(a))):
-        return acr_crdt__merge_mv_lists(a, tail(b), cons(head(b), acc))
+        return acr_crdt__rev_append_prep(acc, a)
+    elif al_truthy(acr_crdt__str_lt(acr_crdt__mvprep_key(head(b)), acr_crdt__mvprep_key(head(a)))):
+        return acr_crdt__merge_prep_lists(a, tail(b), cons(head(b), acc))
     else:
-        return acr_crdt__merge_mv_lists(tail(a), b, cons(head(a), acc))
+        return acr_crdt__merge_prep_lists(tail(a), b, cons(head(a), acc))
 
-# Wrap each MVEntry in a singleton run for bottom-up merge sort.
+# Wrap each prepared MVEntry in a singleton run for bottom-up merge sort.
 # local
-def acr_crdt__msort_mv_init(xs: list[AcrCrdt__MVEntry], acc: list[list[AcrCrdt__MVEntry]]) -> list[list[AcrCrdt__MVEntry]]:
+def acr_crdt__msort_prep_init(xs: list[AcrCrdt__MVEntry], acc: list[list[AcrCrdt__MVPrep]]) -> list[list[AcrCrdt__MVPrep]]:
     if (xs is None):
         return acc
     else:
-        return acr_crdt__msort_mv_init(tail(xs), cons([head(xs)], acc))
+        return acr_crdt__msort_prep_init(tail(xs), cons([acr_crdt__prep_mventry(head(xs))], acc))
 
-# Perform one pairwise merge pass over sorted MVEntry runs.
+# Perform one pairwise merge pass over sorted MVPrep runs.
 # local
-def acr_crdt__msort_mv_pass(runs: list[list[AcrCrdt__MVEntry]], acc: list[list[AcrCrdt__MVEntry]]) -> list[list[AcrCrdt__MVEntry]]:
+def acr_crdt__msort_prep_pass(runs: list[list[AcrCrdt__MVPrep]], acc: list[list[AcrCrdt__MVPrep]]) -> list[list[AcrCrdt__MVPrep]]:
     if (runs is None):
         return acc
     elif (tail(runs) is None):
         return cons(head(runs), acc)
     else:
-        return acr_crdt__msort_mv_pass(tail(tail(runs)), cons(acr_crdt__merge_mv_lists(head(runs), head(tail(runs)), None), acc))
+        return acr_crdt__msort_prep_pass(tail(tail(runs)), cons(acr_crdt__merge_prep_lists(head(runs), head(tail(runs)), None), acc))
 
-# Repeatedly merge MVEntry runs until one sorted list remains.
+# Repeatedly merge MVPrep runs until one sorted list remains.
 # local
-def acr_crdt__msort_mv_all(runs: list[list[AcrCrdt__MVEntry]]) -> list[AcrCrdt__MVEntry]:
+def acr_crdt__msort_prep_all(runs: list[list[AcrCrdt__MVPrep]]) -> list[AcrCrdt__MVPrep]:
     if (runs is None):
         return None
     elif (tail(runs) is None):
         return head(runs)
     else:
-        return acr_crdt__msort_mv_all(acr_crdt__msort_mv_pass(runs, None))
+        return acr_crdt__msort_prep_all(acr_crdt__msort_prep_pass(runs, None))
 
-# Deduplicate adjacent equal entries in a sorted MVEntry list.
+# Deduplicate adjacent equal precomputed keys in a sorted MVPrep list.
 # local
-def acr_crdt__dedup_sorted_mv(xs: list[AcrCrdt__MVEntry], prev_key: str | None, acc: list[AcrCrdt__MVEntry]) -> list[AcrCrdt__MVEntry]:
+def acr_crdt__dedup_sorted_prep(xs: list[AcrCrdt__MVPrep], prev_key: str | None, acc: list[AcrCrdt__MVPrep]) -> list[AcrCrdt__MVPrep]:
     if (xs is None):
-        return acr_crdt__rev_append_mv(acc, None)
+        return acr_crdt__rev_append_prep(acc, None)
     else:
-        e = head(xs)
-        k = acr_crdt__mventry_key(e)
+        p = head(xs)
+        k = acr_crdt__mvprep_key(p)
         if ((not (prev_key is None)) and al_equal(k, prev_key)):
-            return acr_crdt__dedup_sorted_mv(tail(xs), prev_key, acc)
+            return acr_crdt__dedup_sorted_prep(tail(xs), prev_key, acc)
         else:
-            return acr_crdt__dedup_sorted_mv(tail(xs), k, cons(e, acc))
+            return acr_crdt__dedup_sorted_prep(tail(xs), k, cons(p, acc))
 
-# Canonical MV entry set: sort, deduplicate first, then keep only undominated entries in sorted order.
+# Canonical MV entry set: precompute keys/summaries once, sort, deduplicate, and keep maximal entries.
 # local
 def acr_crdt__mv_normalize(xs: list[AcrCrdt__MVEntry]) -> list[AcrCrdt__MVEntry]:
-    sorted = acr_crdt__msort_mv_all(acr_crdt__msort_mv_init(xs, None))
-    uniq = acr_crdt__dedup_sorted_mv(sorted, None, None)
-    maxed = acr_crdt__filter_maximal(uniq, uniq, None)
-    return acr_crdt__rev_append_mv(maxed, None)
+    if ((xs is None) or (tail(xs) is None)):
+        return xs
+    else:
+        sorted = acr_crdt__msort_prep_all(acr_crdt__msort_prep_init(xs, None))
+        uniq = acr_crdt__dedup_sorted_prep(sorted, None, None)
+        maxed = acr_crdt__filter_maximal_prep(uniq, uniq, None)
+        return acr_crdt__rev_append_mv(maxed, None)
 
 # Semilattice join of two MV-Registers: maximal undominated (vc, val) entries, sorted and deduplicated.
 def acr_crdt__mvreg_merge(a: AcrCrdt__MVRegister, b: AcrCrdt__MVRegister) -> AcrCrdt__MVRegister:
@@ -975,24 +1019,28 @@ def acr_crdt__mvreg_encode(mv: AcrCrdt__MVRegister) -> str:
     chunks = acr_crdt__enc_mv_entries_loop(xs, [acr_crdt__enc_i64(al_len(xs)), "MV1;"])
     return acr_crdt__join_chunks(chunks, "")
 
-# Decode rem MVEntry items (each with a non-empty positive vector clock) starting at pos.
+# Decode rem MVEntry items (each with a non-empty positive vector clock) under total vc-budget starting at pos.
 # local
-def acr_crdt__dec_mv_entries_loop(s: str, pos: int, rem: int, acc: list[AcrCrdt__MVEntry]) -> tuple[list[AcrCrdt__MVEntry], int] | None:
+def acr_crdt__dec_mv_entries_loop(s: str, pos: int, rem: int, vc_budget: int, acc: list[AcrCrdt__MVEntry]) -> tuple[list[AcrCrdt__MVEntry], int] | None:
     if al_num_eq(rem, 0):
         return cons(acc, pos)
     else:
-        vcr = acr_crdt__dec_i64_map(s, pos)
-        if ((vcr is None) or (map_keys(head(vcr)) is None)):
+        cr = acr_crdt__dec_count(s, pos)
+        if ((cr is None) or (head(cr) <= 0) or (head(cr) > vc_budget)):
             return None
         else:
-            vr = acr_crdt__dec_str(s, tail(vcr))
-            if (vr is None):
+            vcr = acr_crdt__dec_i64_map_loop(s, tail(cr), head(cr), None, {})
+            if (vcr is None):
                 return None
             else:
-                return acr_crdt__dec_mv_entries_loop(s, tail(vr), al_wrap((rem - 1)), cons(acr_crdt__make_mventry(head(vcr), head(vr)), acc))
+                vr = acr_crdt__dec_str(s, tail(vcr))
+                if (vr is None):
+                    return None
+                else:
+                    return acr_crdt__dec_mv_entries_loop(s, tail(vr), al_wrap((rem - 1)), al_wrap((vc_budget - head(cr))), cons(acr_crdt__make_mventry(head(vcr), head(vr)), acc))
 
-# Decode an MVRegister (at most crdt-mv-max-entries entries), normalizing to the canonical maximal
-# antichain so decoded states merge associatively and idempotently; nil on malformed input.
+# Decode an MVRegister (at most crdt-mv-max-entries entries and crdt-mv-max-vc-entries total VC components),
+# normalizing to the canonical maximal antichain so decoded states merge associatively and idempotently.
 def acr_crdt__mvreg_decode(s: str) -> AcrCrdt__MVRegister | None:
     if (not al_truthy(acr_crdt__has_magic(s, "MV1;"))):
         return None
@@ -1001,7 +1049,7 @@ def acr_crdt__mvreg_decode(s: str) -> AcrCrdt__MVRegister | None:
         if ((cr is None) or (head(cr) > acr_crdt__crdt_mv_max_entries())):
             return None
         else:
-            er = acr_crdt__dec_mv_entries_loop(s, tail(cr), head(cr), None)
+            er = acr_crdt__dec_mv_entries_loop(s, tail(cr), head(cr), acr_crdt__crdt_mv_max_vc_entries(), None)
             if ((not (er is None)) and al_num_eq(tail(er), al_len(s))):
                 return acr_crdt__make_mvregister(acr_crdt__mv_normalize(head(er)))
             else:
