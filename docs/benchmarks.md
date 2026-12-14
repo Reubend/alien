@@ -91,57 +91,57 @@ Steady-state runtime across all 7 languages on the Mini-Alien workloads. The tab
 </p>
 
 <!-- BENCH:STEADY_SUMMARY:START -->
-- **Compiled rivals (4.36M-node corpus):** Alien `-O2` beats `rustc -O` by **2.2x–5.4x** (**31.6 ms** vs 170.9 ms on `parallel-batch`), `gcc -O2` by **1.4x–2.3x**, and Go by **1.2x–2.9x**.
-- **Managed & dynamic rivals:** Beats Node.js by **2.3x–9.0x**, Erlang/BEAM by **7.8x–16.3x**, and Python by **16.9x–38.0x** across steady-state workloads.
-- **Cold compile speed:** Compiles **4.9x–40.5x faster** than C `-O2` / Rust `-O`, **1.1x faster** than Go (`-O1`), and **5.5x–15.3x faster** than Erlang `erlc`.
+- **Compiled rivals (4.53M-node corpus):** Alien `-O2` beats `rustc -O` by **2.2x–4.7x** (**34.6 ms** vs 163.3 ms on `parallel-batch`), `gcc -O2` by **1.4x–2.2x**, and Go by **1.3x–2.7x**.
+- **Managed & dynamic rivals:** Beats Node.js by **2.3x–10.8x**, Erlang/BEAM by **8.7x–16.9x**, and Python by **17.5x–36.3x** across steady-state workloads.
+- **Cold compile speed:** Compiles **6.1x–33.7x faster** than C `-O2` / Rust `-O` and **5.2x–12.9x faster** than Erlang `erlc`.
 <!-- BENCH:STEADY_SUMMARY:END -->
 
 <details>
 <summary>Full 7-language steady-state runtime table</summary>
 
 <!-- BENCH:STEADY_TABLE:START -->
-- **`parse-audit` (`4,364,133` nodes):**
-  - **Alien `-O2`:** **238.02 ms**
-  - **Alien `-O1`:** 485.71 ms
-  - **C `-O2`:** 337.88 ms
-  - **Go (`go1.27.3`):** 294.90 ms
-  - **Rust `-O`:** 675.71 ms
-  - **Node.js (v24):** 547.42 ms
-  - **Erlang (BEAM OTP 26):** 1,857.51 ms
-  - **Python (CPython 3.14):** 4,019.25 ms
-  - **C `-O0` / Rust `-O0`:** 810.0 / 2,779.1 ms
+- **`parse-audit` (`4,527,067` nodes):**
+  - **Alien `-O2`:** **240.26 ms**
+  - **Alien `-O1`:** 470.23 ms
+  - **C `-O2`:** 338.85 ms
+  - **Go (`go1.27.3`):** 319.57 ms
+  - **Rust `-O`:** 715.07 ms
+  - **Node.js (v24):** 562.43 ms
+  - **Erlang (BEAM OTP 26):** 2,081.75 ms
+  - **Python (CPython 3.14):** 4,202.25 ms
+  - **C `-O0` / Rust `-O0`:** 780.8 / 2,940.8 ms
 - **`eval-symbolic` (`50k` TCO + HAMT):**
-  - **Alien `-O2`:** **10.65 ms**
-  - **Alien `-O1`:** 11.46 ms
-  - **C `-O2`:** 16.81 ms
-  - **Go (`go1.27.3`):** 26.38 ms
-  - **Rust `-O`:** 23.46 ms
-  - **Node.js (v24):** 95.75 ms
-  - **Erlang (BEAM OTP 26):** 173.77 ms
-  - **Python (CPython 3.14):** 376.64 ms
-  - **C `-O0` / Rust `-O0`:** 28.7 / 84.3 ms
+  - **Alien `-O2`:** **10.31 ms**
+  - **Alien `-O1`:** 11.67 ms
+  - **C `-O2`:** 16.99 ms
+  - **Go (`go1.27.3`):** 26.43 ms
+  - **Rust `-O`:** 23.07 ms
+  - **Node.js (v24):** 111.47 ms
+  - **Erlang (BEAM OTP 26):** 174.30 ms
+  - **Python (CPython 3.14):** 373.85 ms
+  - **C `-O0` / Rust `-O0`:** 38.2 / 85.5 ms
 - **`parallel-batch` (`72` files, `6,126,716` nodes, 4c):**
-  - **Alien `-O2`:** **31.58 ms**
-  - **Alien `-O1`:** 39.77 ms
-  - **C `-O2`:** 73.73 ms
-  - **Go (`go1.27.3`):** 90.97 ms
-  - **Rust `-O`:** 170.90 ms
-  - **Node.js (v24):** 254.26 ms
-  - **Erlang (BEAM OTP 26):** 485.85 ms
-  - **Python (CPython 3.14):** 1,201.00 ms
-  - **C `-O0` / Rust `-O0`:** 233.7 / 591.3 ms
+  - **Alien `-O2`:** **34.62 ms**
+  - **Alien `-O1`:** 62.01 ms
+  - **C `-O2`:** 75.76 ms
+  - **Go (`go1.27.3`):** 92.13 ms
+  - **Rust `-O`:** 163.33 ms
+  - **Node.js (v24):** 256.88 ms
+  - **Erlang (BEAM OTP 26):** 487.93 ms
+  - **Python (CPython 3.14):** 1,183.90 ms
+  - **C `-O0` / Rust `-O0`:** 221.6 / 622.9 ms
 - **`live-codegen` (`20` fns x `50k`)<sup>1</sup>:**
-  - **Alien `-O1`:** **44.72 ms** *(1-shot 57.75)*
-  - **C `-O2`:** 709.89 ms
-  - **Go (`go1.27.3`):** 7,131.88 ms
-  - **Rust `-O`:** 3,390.41 ms
-  - **Node.js (v24):** 50.61 ms
-  - **Erlang (BEAM OTP 26):** 300.33 ms
-  - **Python (CPython 3.14):** 156.13 ms
-  - **C `-O0` / Rust `-O0`:** 707.6 / 3,359.2 ms
+  - **Alien `-O1`:** **49.57 ms** *(1-shot 60.80)*
+  - **C `-O2`:** 815.12 ms
+  - **Go (`go1.27.3`):** 8,063.01 ms
+  - **Rust `-O`:** 3,021.63 ms
+  - **Node.js (v24):** 56.76 ms
+  - **Erlang (BEAM OTP 26):** 334.70 ms
+  - **Python (CPython 3.14):** 164.32 ms
+  - **C `-O0` / Rust `-O0`:** 817.9 / 3,560.6 ms
 
 Verified bit-for-bit identical stdout across all 10 execution arms (7 languages):
-- `parse-audit`: `AUDIT defuns=30964 forms=31067 nodes=4364133 issues=70747`
+- `parse-audit`: `AUDIT defuns=32069 forms=32172 nodes=4527067 issues=75437`
 - `eval-symbolic`: `EVAL (420999161 1700250 (1500 31497000) 156500)`
 - `parallel-batch`: `PAR files=72 defuns=47828 forms=48888 nodes=6126716`
 - `live-codegen`: `CODEGEN n=20 checksum=13525010`
@@ -1416,64 +1416,64 @@ Erlang's `38 KB` `.beam` artifact is bytecode requiring the full BEAM VM rather 
 
 <!-- BENCH:CODE_TABLE:START -->
 - **Alien (`-O1`):**
-  - **Compile (med):** **63.05 ms**
-  - **Compile (min):** 62.30 ms
-  - **Binary / Bytecode:** **324.5 KB**
+  - **Compile (med):** **76.21 ms**
+  - **Compile (min):** 73.63 ms
+  - **Binary / Bytecode:** **325.1 KB**
   - **Deps / Runtime:** **static (0 libc)**
   - **Source LOC:** **1,334**
   - **Source Bytes:** **52.7 KB**
   - **Est. LLM Tokens:** **~13,184**
 - **Alien (`-O2`):**
-  - **Compile (med):** **175.88 ms**
-  - **Compile (min):** 175.07 ms
-  - **Binary / Bytecode:** **336.9 KB**
+  - **Compile (med):** **188.14 ms**
+  - **Compile (min):** 187.71 ms
+  - **Binary / Bytecode:** **341.5 KB**
   - **Deps / Runtime:** **static (0 libc)**
   - **Source LOC:** **1,334**
   - **Source Bytes:** **52.7 KB**
   - **Est. LLM Tokens:** **~13,184**
 - **Go (`go1.27.3`):**
-  - **Compile (med):** 67.43 ms
-  - **Compile (min):** 63.97 ms
+  - **Compile (med):** 68.00 ms
+  - **Compile (min):** 66.68 ms
   - **Binary / Bytecode:** 5.65 MB
   - **Deps / Runtime:** dynamic (1 libs)
   - **Source LOC:** 3,182
   - **Source Bytes:** 76.1 KB
   - **Est. LLM Tokens:** ~19,025
 - **Erlang (`erlc`, BEAM OTP 26):**
-  - **Compile (med):** 967.19 ms
-  - **Compile (min):** 940.78 ms
+  - **Compile (med):** 983.46 ms
+  - **Compile (min):** 967.52 ms
   - **Binary / Bytecode:** 38.0 KB (.beam)
   - **Deps / Runtime:** BEAM OTP 26 (VM required)
   - **Source LOC:** 1,642
   - **Source Bytes:** 65.3 KB
   - **Est. LLM Tokens:** ~16,336
 - **C11 (`gcc -O0`):**
-  - **Compile (med):** 178.78 ms
-  - **Compile (min):** 173.40 ms
-  - **Binary / Bytecode:** 71.9 KB
+  - **Compile (med):** 197.49 ms
+  - **Compile (min):** 193.59 ms
+  - **Binary / Bytecode:** 71.1 KB
   - **Deps / Runtime:** dynamic (1 libs)
   - **Source LOC:** 2,839
   - **Source Bytes:** 94.2 KB
   - **Est. LLM Tokens:** ~23,562
 - **C11 (`gcc -O2`):**
-  - **Compile (med):** 862.76 ms
-  - **Compile (min):** 837.53 ms
-  - **Binary / Bytecode:** 65.7 KB
+  - **Compile (med):** 1,149.68 ms
+  - **Compile (min):** 1,132.75 ms
+  - **Binary / Bytecode:** 68.9 KB
   - **Deps / Runtime:** dynamic (1 libs)
   - **Source LOC:** 2,839
   - **Source Bytes:** 94.2 KB
   - **Est. LLM Tokens:** ~23,562
 - **Rust (`rustc -O0`):**
-  - **Compile (med):** 594.44 ms
-  - **Compile (min):** 589.78 ms
+  - **Compile (med):** 577.98 ms
+  - **Compile (min):** 570.11 ms
   - **Binary / Bytecode:** 11.22 MB
   - **Deps / Runtime:** dynamic (2 libs)
   - **Source LOC:** 2,458
   - **Source Bytes:** 90.3 KB
   - **Est. LLM Tokens:** ~22,587
 - **Rust (`rustc -O`):**
-  - **Compile (med):** 2,556.47 ms
-  - **Compile (min):** 2,551.81 ms
+  - **Compile (med):** 2,568.97 ms
+  - **Compile (min):** 2,538.07 ms
   - **Binary / Bytecode:** 10.78 MB
   - **Deps / Runtime:** dynamic (2 libs)
   - **Source LOC:** 2,458
@@ -1529,8 +1529,8 @@ Measured across 5 interleaved rounds on a 192-vCPU AMD EPYC Genoa host (200-card
   - **C11 (`-O3`):** 42 ns (unsandboxed) | **Rust (`-O3`):** 33 ns (unsandboxed) | **Node.js (V8):** 297 ns | **Bun (JSC):** 480 ns
   - **Result:** **#1 vs VMs** (`AMLV1` **5.21x** V8 & **8.42x** JSC; `JBC` **4.24x** V8 & **6.86x** JSC; **3,000x** over `210 us` AST)
 - **Cold 720p First Frame** (`.amlb` v2 vs Legacy HTML5+CSS4):
-  - **AlienBrowser (`-O2`):** **191 us** (`35 us` parse, `27 us` layout, `98 us` paint) vs Legacy `323 us` (`125 us` parse, `19 us` layout, `81 us` paint); on Apple M4 Pro native ARM64 beats Apple `WKWebView` by **3.27x-3.34x** cold TTFR (`65.6-68.3 ms` vs `215.7-223.4 ms`) and **1.91x-2.13x** warm TTFR (`3.99-4.20 ms` vs `7.79-8.96 ms`, **72/72** paired wins)
-  - **Result:** **1.69x faster** cold frame & **3.57x faster** parse vs Legacy (after **4.14x** Legacy parse & **2.26x** Legacy E2E acceleration); **3.27x-3.34x** cold / **1.91x-2.13x** warm TTFR vs Apple WKWebView on M4 Pro
+  - **AlienBrowser (`-O2`):** **191 us** (`35 us` parse, `27 us` layout, `98 us` paint) vs Legacy `323 us` (`125 us` parse, `19 us` layout, `81 us` paint); on Apple M4 Pro native ARM64 beats Apple `WKWebView` by **21.1x-23.2x** cold TTFR and **1.80x-2.24x** warm TTFR (`4.55-5.14 ms` vs `8.60-10.53 ms`, **72/72** cold + **72/72** warm paired wins across all 6 V18 pages; earlier V16 3-page macOS 27.0 shootout: **3.27x-3.34x** cold `65.6-68.3 ms` vs `215.7-223.4 ms`, **1.91x-2.13x** warm `3.99-4.20 ms` vs `7.79-8.96 ms`, **72/72** paired wins)
+  - **Result:** **1.69x faster** cold frame & **3.57x faster** parse vs Legacy (after **4.14x** Legacy parse & **2.26x** Legacy E2E acceleration); **21.1x-23.2x** cold / **1.80x-2.24x** warm TTFR vs Apple `WKWebView` on M4 Pro (**0.369-0.930 ms** 720p render on physical Galaxy S23)
 - **Live Loopback QUIC HTTP/3 -> First Pixel** (`.amlb` v2 5.7 KB):
   - **AlienBrowser (`-O2`):** **3.27 ms** (`3,083 us` H3 + `191 us` frame = `3,274 us`)
   - **Result:** Full fresh Ed25519 QUIC/TLS 1.3 handshake + pinned key + 720p frame
@@ -1539,7 +1539,7 @@ Measured across 5 interleaved rounds on a 192-vCPU AMD EPYC Genoa host (200-card
 - **6 Stripped Zero-Import Wasm32 Profiles & Native Mobile AOT:**
   - **Wasm32 Sizes (`gzip -9 -n`, `0` imports each):** **851.9 KiB** (**`308.7 KiB`** gz9, `0` polymorphic runtime fns, `-73.7%` cold gz / `-73.6%` raw vs Full, `0/42` banned cold modules, 0 cold ImgDec/JS/media/persist/AI fetches) Lean Web (+**719.4 KiB** / `268.9 KiB` gz9 dedicated 64 MiB `alien_browser_imgdec.wasm` sandbox + **998.1 KiB** / `357.4 KiB` gz9 Lazy JS + **1.68 MiB** / `617.1 KiB` gz9 Lazy Media & Tools) / **3.15 MiB** (`1.15 MiB` gz9, 53 exports) Full / **515.0 KiB** (`197.8 KiB` gz9) Slim / **240.1 KiB** (`100.9 KiB` gz9) Core
   - **Native Mobile AOT (`--release --aot-only --a11y-strict`, `lint-a11y = 0`):** Direct iOS `arm64` Mach-O **37,454 B** (`14,390 B` gz9, **-19.4%** raw / **-21.9%** gz9 smaller than `46,464 B` / `18,417 B` gz9 Apple Clang `-O2`), Android `AArch64` ELF64 **43,320 B** (`14,913 B` gz9), Wasm32 AOT **14,386 B** (`6,306 B` gz9), `app.c` **179,571 B** (`17,750 B` gz9); portable bytecode `app.ambc` (`--release --a11y-strict`) **11,659 B** (`5,740 B` gz9)
-  - **Runtime:** `0` Wasm imports (`53` Full exports; `51 KiB` gz SIL OFL 1.1 TTFs; `8.5 ms` cold 3-TTF boot; `689.0 ms` hosted cold Wasm32 FCP in Apple M4 Pro `WKWebView`; iPhone 18 Pro iOS 27.0 & iPhone 15 Pro iOS 17.2 Simulator Mobile Safari `?v=17.0`: 0 cold JS & 0 cold media fetches across 12 total HTTP requests; `0.00 MB` soak drift, `54.00 MB` peak)
+  - **Runtime:** `0` Wasm imports (`53` Full exports; `51 KiB` gz SIL OFL 1.1 TTFs; `8.5 ms` cold 3-TTF boot; `689.0 ms` hosted cold Wasm32 FCP in Apple M4 Pro `WKWebView`; iPhone 17 Pro iOS 26.2 Simulator Mobile Safari `?v=18.0`: 0 cold ImgDec, JS, media, or AI fetches across 13 total HTTP requests; `0.00 MB` soak drift, `54.00 MB` peak)
 
 
 ## 9. Additional A/B Harnesses
