@@ -83,6 +83,16 @@
                     (cons "\r\n" h4))))
       (bytes-concat (reverse parts))))
 
+  ;; Validates response Transfer-Encoding and Content-Length framing headers per RFC 9110 Section 8.6
+  ;; and RFC 9112 Sections 6.1/6.3, including for bodyless responses (101, 204, 304, HEAD, CONNECT 2xx).
+  (def- resp-framing-ok-p ((status i64) (upgrade bool) (has-te bool) (te str) (has-cl bool) (cl i64)) -> bool
+    (cond
+      ((and (or upgrade (fx= status 204)) (or has-te has-cl)) nil)
+      ((and has-te has-cl) nil)
+      ((and has-te (not (equal (http-ascii-lower (http-trim-ows te)) "chunked"))) nil)
+      ((and has-cl (fx< cl 0)) nil)
+      (t t)))
+
   ;; read-http-response-cap with the default 16 MiB response body bound.
   (def read-http-response-loop ((fd i64) (buf str) (method str) (timeout-ms i64) (rem-1xx i64))
                                -> (pair (? HttpClientResp) bool) !io
@@ -116,6 +126,8 @@
                    (te0 (if has-te (get headers "transfer-encoding") ""))
                    (te (if (stringp te0) te0 ""))
                    (has-cl (has headers "content-length"))
+                   (cl0 (if has-cl (get headers "content-length") ""))
+                   (cl (if (and has-cl (stringp cl0)) (http-parse-nonneg-int cl0) -1))
                    (is-interim (and (fx>= status 100) (fx< status 200) (not (fx= status 101))))
                    (upgrade (or (fx= status 101)
                                 (and (equal method "CONNECT") (fx>= status 200) (fx< status 300))))
@@ -126,26 +138,20 @@
                  (if (or has-te has-cl (fx<= rem-1xx 0))
                    (cons nil nil)
                    (read-http-response-cap fd rest0 method timeout-ms (fx- rem-1xx 1) max-body)))
-                ((and (or (fx= status 101) (fx= status 204)) (or has-te has-cl)) (cons nil nil))
+                ((not (resp-framing-ok-p status upgrade has-te te has-cl cl)) (cons nil nil))
                 (no-body
                  ;; Never pool bodyless responses: a forbidden body may arrive after the headers.
                  (cons (map ':status status ':reason reason ':version version ':headers headers ':body "") nil))
-                ((and has-te has-cl) (cons nil nil))
                 (t
-                 (let* ((cl0 (if has-cl (get headers "content-length") ""))
-                        (cl (if (and has-cl (stringp cl0)) (http-parse-nonneg-int cl0) -1))
-                        (br (cond
-                              (has-te
-                               (if (equal (http-ascii-lower (http-trim-ows te)) "chunked")
-                                 (http-read-chunked fd rest0 max-body timeout-ms)
-                                 (vec 'err "unsupported transfer encoding" "")))
-                              (has-cl
-                               (if (and (fx>= cl 0) (fx<= cl max-body))
-                                 (http-read-exact-body fd rest0 cl timeout-ms)
-                                 (vec 'err "invalid content length" "")))
-                              ((fx> (len rest0) 0)
-                               (read-until-eof-loop fd max-body timeout-ms (len rest0) (list rest0)))
-                              (t (read-until-eof-loop fd max-body timeout-ms 0 nil)))))
+                 (let ((br (cond
+                             (has-te (http-read-chunked fd rest0 max-body timeout-ms))
+                             (has-cl
+                              (if (fx<= cl max-body)
+                                (http-read-exact-body fd rest0 cl timeout-ms)
+                                (vec 'err "invalid content length" "")))
+                             ((fx> (len rest0) 0)
+                              (read-until-eof-loop fd max-body timeout-ms (len rest0) (list rest0)))
+                             (t (read-until-eof-loop fd max-body timeout-ms 0 nil)))))
                    (if (not (eq (at br 0) 'ok))
                      (cons nil nil)
                      (cons (map ':status status ':reason reason ':version version
@@ -218,6 +224,8 @@
                   (te0 (if has-te (get headers "transfer-encoding") ""))
                   (te (if (stringp te0) te0 ""))
                   (has-cl (has headers "content-length"))
+                  (cl0 (if has-cl (get headers "content-length") ""))
+                  (cl (if (and has-cl (stringp cl0)) (http-parse-nonneg-int cl0) -1))
                   (is-interim (and (fx>= status 100) (fx< status 200) (not (fx= status 101))))
                   (upgrade (or (fx= status 101)
                                (and (equal method "CONNECT") (fx>= status 200) (fx< status 300))))
@@ -228,34 +236,29 @@
                 (if (or has-te has-cl (fx<= rem-1xx 0))
                   (vec 'err nil "" c1)
                   (tls-read-http-response-cap c1 rest0 method timeout-ms (fx- rem-1xx 1) max-body)))
-               ((and (or (fx= status 101) (fx= status 204)) (or has-te has-cl)) (vec 'err nil "" c1))
+               ((not (resp-framing-ok-p status upgrade has-te te has-cl cl)) (vec 'err nil "" c1))
                (no-body
                 (vec 'ok
                      (map ':status status ':reason reason ':version version ':headers headers ':body "")
                      rest0 c1))
-               ((and has-te has-cl) (vec 'err nil "" c1))
                (has-te
-                (if (not (equal (http-ascii-lower (http-trim-ows te)) "chunked"))
+                (match (tls-read-chunked-loop c1 rest0 max-body timeout-ms 0 nil)
+                  ((TlsBufErr c2 _) (vec 'err nil "" c2))
+                  ((TlsBufTooLarge c2 _) (vec 'err nil "" c2))
+                  ((TlsBufOk c2 body rest1)
+                   (vec 'ok
+                        (map ':status status ':reason reason ':version version ':headers headers ':body body)
+                        rest1 c2))))
+               (has-cl
+                (if (fx> cl max-body)
                   (vec 'err nil "" c1)
-                  (match (tls-read-chunked-loop c1 rest0 max-body timeout-ms 0 nil)
+                  (match (tls-read-exact-body c1 rest0 cl timeout-ms)
                     ((TlsBufErr c2 _) (vec 'err nil "" c2))
                     ((TlsBufTooLarge c2 _) (vec 'err nil "" c2))
                     ((TlsBufOk c2 body rest1)
                      (vec 'ok
                           (map ':status status ':reason reason ':version version ':headers headers ':body body)
                           rest1 c2)))))
-               (has-cl
-                (let* ((cl0 (get headers "content-length"))
-                       (cl (if (stringp cl0) (http-parse-nonneg-int cl0) -1)))
-                  (if (or (fx< cl 0) (fx> cl max-body))
-                    (vec 'err nil "" c1)
-                    (match (tls-read-exact-body c1 rest0 cl timeout-ms)
-                      ((TlsBufErr c2 _) (vec 'err nil "" c2))
-                      ((TlsBufTooLarge c2 _) (vec 'err nil "" c2))
-                      ((TlsBufOk c2 body rest1)
-                       (vec 'ok
-                            (map ':status status ':reason reason ':version version ':headers headers ':body body)
-                            rest1 c2))))))
                (t
                 (let ((br (if (fx> (len rest0) 0)
                             (tls-read-until-eof-loop c1 max-body timeout-ms (len rest0) (list rest0))
@@ -295,24 +298,27 @@
   (def http-ipv4-literal-p ((ip str)) -> bool
     (and (fx<= (len ip) 15) (ipv4-octets-p ip 0 (len ip) 0)))
 
-  ;; True when every byte of s[i, hi) is an ASCII letter, digit or '.', plus '-'/'_' (reg-name) or ':' (v6).
-  (def- host-chars-p ((s str) (i i64) (hi i64) (v6 bool)) -> bool
+  ;; True when every byte of s[i, hi) is an ASCII letter, digit, '.', '-', or '_' (reg-name host byte).
+  (def- host-chars-p ((s str) (i i64) (hi i64)) -> bool
     (if (fx>= i hi) t
       (let ((c (byte s i)))
         (and (or (and (fx>= c 48) (fx<= c 57)) (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 65) (fx<= c 90))
-                 (fx= c 46) (if v6 (fx= c 58) (or (fx= c 45) (fx= c 95))))
-             (host-chars-p s (fx+ i 1) hi v6)))))
+                 (fx= c 46) (fx= c 45) (fx= c 95))
+             (host-chars-p s (fx+ i 1) hi)))))
 
   ;; Split a "host[:port]" or "[v6][:port]" authority into (host . port) with brackets stripped and port 0 when
-  ;; absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad port, or over 262 bytes).
+  ;; absent; host is "" when the authority is invalid (CTL, space, userinfo, path, bad IPv6/port, or over 262 bytes).
   (def http-authority-split ((a str)) -> (pair str i64)
     (let ((n (len a)))
       (cond
         ((or (fx= n 0) (fx> n 262)) (cons "" 0))
         ((fx= (byte a 0) 91)
-         (let ((rb (bytes-find-byte a 0 93)))
+         (let* ((rb (bytes-find-byte a 0 93))
+                (lit (if (fx> rb 1) (sub a 0 (fx+ rb 1)) "")))
            (cond
-             ((not (and (fx> rb 1) (host-chars-p a 1 rb t))) (cons "" 0))
+             ((not (and (fx> rb 1) (fx>= (bytes-find-byte lit 1 58) 0)
+                        (tls/acr-tls-hostname-match lit (list lit) "" t)))
+              (cons "" 0))
              ((fx= (fx+ rb 1) n) (cons (sub a 1 rb) 0))
              ((and (fx= (byte a (fx+ rb 1)) 58) (dec-ok-p a (fx+ rb 2) n 1 65535))
               (cons (sub a 1 rb) (dec-val a (fx+ rb 2) n 0)))
@@ -320,8 +326,8 @@
         (t
          (let ((c (bytes-find-byte a 0 58)))
            (cond
-             ((fx< c 0) (cons (if (host-chars-p a 0 n nil) a "") 0))
-             ((and (fx> c 0) (host-chars-p a 0 c nil) (dec-ok-p a (fx+ c 1) n 1 65535))
+             ((fx< c 0) (cons (if (host-chars-p a 0 n) a "") 0))
+             ((and (fx> c 0) (host-chars-p a 0 c) (dec-ok-p a (fx+ c 1) n 1 65535))
               (cons (sub a 0 c) (dec-val a (fx+ c 1) n 0)))
              (t (cons "" 0))))))))
 
@@ -447,16 +453,17 @@
     (let* ((has-te (has hm "transfer-encoding")) (has-cl (has hm "content-length"))
            (te0 (if has-te (get hm "transfer-encoding") "")) (te (if (stringp te0) te0 ""))
            (cl0 (if has-cl (get hm "content-length") "")) (cl (if (stringp cl0) (http-parse-nonneg-int cl0) -1))
-           (no-body (or (equal method "HEAD") (fx= status 204) (fx= status 304)
-                        (and (equal method "CONNECT") (fx>= status 200) (fx< status 300))))
+           (connect-2xx (and (equal method "CONNECT") (fx>= status 200) (fx< status 300)))
+           (no-body (or (equal method "HEAD") (fx= status 204) (fx= status 304) connect-2xx))
            (br (cond
-                 ((and (fx= status 204) (or has-te has-cl))
-                  (make-dlres 'bad "framing header in 204 response" "" s))
-                 (no-body (make-dlres 'ok "" rest s))
+                 ((and (or (fx= status 204) connect-2xx) (or has-te has-cl))
+                  (make-dlres 'bad "framing header in bodyless response" "" s))
                  ((and has-te has-cl) (make-dlres 'bad "transfer-encoding with content-length" "" s))
-                 (has-te (if (equal (http-ascii-lower (http-trim-ows te)) "chunked") (read-chunked-loop-dl s rest max-body dl 0 nil)
-                           (make-dlres 'bad "unsupported transfer encoding" "" s)))
+                 ((and has-te (not (equal (http-ascii-lower (http-trim-ows te)) "chunked")))
+                  (make-dlres 'bad "unsupported transfer encoding" "" s))
                  ((and has-cl (fx< cl 0)) (make-dlres 'bad "invalid content length" "" s))
+                 (no-body (make-dlres 'ok "" rest s))
+                 (has-te (read-chunked-loop-dl s rest max-body dl 0 nil))
                  ((and has-cl (fx> cl max-body)) (make-dlres 'too-large "body too large" "" s))
                  (has-cl (read-exact-loop-dl s rest cl dl))
                  (t (read-until-eof-dl s (if (equal rest "") nil (list rest)) (len rest) max-body dl)))))

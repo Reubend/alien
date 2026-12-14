@@ -789,6 +789,28 @@
       (check "u60-replicate reads committed k3" (equal v3 "v3")))
     t))
 
+;; Regression: raft-client-append must enforce the same < 2^60 - 2 log-index ceiling as
+;; merge-contiguous, raft-install-snapshot, and raft-request-vote so leaders never append
+;; an unreplicatable entry at 2^60 - 2 (1152921504606846974).
+(def- test-raft-u60-append-cap-regress () -> bool !io
+  (let* ((max-idx 1152921504606846973)
+         (s0 (raft/raft-make-node 0 1 'leader 0 nil 0 0 0))
+         (ldr0 (car (raft/raft-install-snapshot s0 1 max-idx 1 (map))))
+         (ldr1 (raft/raft-client-append ldr0 (vec 'put "k" "v" "")))
+         (ldr2 (raft/raft-become-leader ldr0 3))
+         (s-prev (car (raft/raft-install-snapshot s0 1 (fx- max-idx 1) 1 (map))))
+         (ldr-ok (raft/raft-client-append s-prev (vec 'put "ok" "1" "")))
+         (f-ok (car (raft/raft-install-snapshot (raft/raft-make-node 1 1 'follower nil nil 0 0 0)
+                      1 (fx- max-idx 1) 1 (map))))
+         (e-ok (get (raft/raftnodestate-log ldr-ok) max-idx))
+         (ae-ok (if (null e-ok) (cons f-ok nil)
+                  (raft/raft-append-entries f-ok 1 (fx- max-idx 1) 1 (list e-ok) (fx- max-idx 1)))))
+    (check "client-append refuses index 2^60-2 at cap" (fx= (raft/raftnodestate-last-index ldr1) max-idx))
+    (check "become-leader refuses no-op past 2^60-3 cap" (fx= (raft/raftnodestate-last-index ldr2) max-idx))
+    (check "client-append still accepts final legal index 2^60-3"
+      (and (fx= (raft/raftnodestate-last-index ldr-ok) max-idx) (cdr ae-ok)))
+    t))
+
 ;; Entry point.
 (def xa-cli-main () -> i64 (!io !fs !exec !actors !try)
   (let* ((base (cat "/tmp/alien_w11e_raft_" (str (sys-time-ns))))
@@ -801,6 +823,7 @@
     (test-wal-meta-monotonicity-and-node-id base)
     (test-wal-u60-max-wrap-regress base)
     (test-raft-replicate-u60-wrap-regress base)
+    (test-raft-u60-append-cap-regress)
     (test-h1-durability-errors base)
     (test-h3-rollback-across-restart base)
     (test-m4-removed-server-no-disruption)
