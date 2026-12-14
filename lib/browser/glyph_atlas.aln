@@ -159,13 +159,18 @@
             (draw-str-pat8-sc2-loop! b4 (fx+ base 32) stride s2 ro pat8 txt (fx+ i 1) n))))))
 
   ;; Fast sc=2 opaque text blitter for substring range `[i0 .. i1)` when all chars lie inside clip & known opaque bg.
+  ;; Validates framebuffer, coordinates, substring range, and pattern table size once at entry.
   (def draw-text-pat8-sc2-range! ((buf !u8-vec) (w i64) (lut i64-vec) (pat8 (vec str))
                                   (txt str) (i0 i64) (i1 i64) (x i64) (y i64)) -> !u8-vec
-    (if (fx>= i0 i1)
-      buf
-      (let* ((stride (fxshl w 2))
-             (base (fxshl (fx+ (fx* y w) x) 2)))
-        (draw-str-pat8-sc2-loop! buf base stride (fxshl stride 1) (glyph3x5-ro-bytes) pat8 txt i0 i1))))
+    (let ((tlen (len txt)) (blen (u8-vec-len buf)))
+      (if (or (fx< i0 0) (fx>= i0 i1) (fx> i1 tlen) (fx<= w 0) (fx> w 16384)
+              (fx< x 0) (fx< y 0) (fx< (len pat8) 8)
+              (fx> (fx- i1 i0) 16384) (fx> (fx+ x (fx- (fxshl (fx- i1 i0) 3) 2)) w)
+              (fx> (fx+ y 10) (fx/ (fxshr blen 2) w)))
+        buf
+        (let* ((stride (fxshl w 2))
+               (base (fxshl (fx+ (fx* y w) x) 2)))
+          (draw-str-pat8-sc2-loop! buf base stride (fxshl stride 1) (glyph3x5-ro-bytes) pat8 txt i0 i1)))))
 
   ;; Fast sc=2 opaque text blitter when entire run lies strictly inside clip AND known opaque background rect.
   (def draw-text-pat8-sc2! ((buf !u8-vec) (w i64) (lut i64-vec) (pat8 (vec str))
@@ -247,13 +252,18 @@
              (if (fx= p4 0) b3 (let ((s (at pat64 (fx+ 64 p4)))) (u8-vec-copy-str-2d b3 y4 stride 2 s)))))))))
 
   ;; Fast 2-char-paired sc=2 opaque text blitter for `[i0 .. i1)` strictly inside clip & known solid opaque bg.
+  ;; Validates framebuffer, coordinates, substring range, and pattern table size once at entry.
   (def draw-text-pat64-sc2-range! ((buf !u8-vec) (w i64) (lut i64-vec) (pat64 (vec str))
                                    (txt str) (i0 i64) (i1 i64) (x i64) (y i64)) -> !u8-vec
-    (if (fx>= i0 i1)
-      buf
-      (let* ((stride (fxshl w 2))
-             (base (fxshl (fx+ (fx* y w) x) 2)))
-        (draw-str-pat64-sc2-loop! buf base stride (fxshl stride 1) (glyph3x5-ro-bytes) pat64 txt i0 i1))))
+    (let ((tlen (len txt)) (blen (u8-vec-len buf)))
+      (if (or (fx< i0 0) (fx>= i0 i1) (fx> i1 tlen) (fx<= w 0) (fx> w 16384)
+              (fx< x 0) (fx< y 0) (fx< (len pat64) 72)
+              (fx> (fx- i1 i0) 16384) (fx> (fx+ x (fx- (fxshl (fx- i1 i0) 3) 2)) w)
+              (fx> (fx+ y 10) (fx/ (fxshr blen 2) w)))
+        buf
+        (let* ((stride (fxshl w 2))
+               (base (fxshl (fx+ (fx* y w) x) 2)))
+          (draw-str-pat64-sc2-loop! buf base stride (fxshl stride 1) (glyph3x5-ro-bytes) pat64 txt i0 i1)))))
 
   ;; Fast 2-char-paired sc=2 opaque text blitter for the whole string (see `draw-text-pat64-sc2-range!`).
   (def draw-text-pat64-sc2! ((buf !u8-vec) (w i64) (lut i64-vec) (pat64 (vec str))
@@ -1050,22 +1060,31 @@
              (adv-u (ttf/glyphmetrics-advance-width gm)))
         (fx/ (fx+ (fx* adv-u (fxshl px 4)) (fxshr upem 1)) upem))))
 
-  ;; Alpha-blend all visible rows of a cached AtlasGlyph onto `!u8-vec` (dispatches to interior fast path when unclipped in X).
-  (def- blit-atlas-glyph! ((buf !u8-vec) (w i64) (cx0 i64) (cy0 i64) (cx1 i64) (cy1 i64)
-                           (gx i64) (gy i64) (ag AtlasGlyph) (sy i64)
-                           (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
-    (if (fx>= sy (atlasglyph-h ag))
+  ;; Row loop for `blit-atlas-glyph!` after entry validation of `ag`'s dimensions and alpha buffer.
+  (def- blit-atlas-rows! ((buf !u8-vec) (w i64) (cx0 i64) (cy0 i64) (cx1 i64) (cy1 i64)
+                          (gx i64) (gy i64) (alpha u8-vec) (gw i64) (gh i64) (sy i64)
+                          (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
+    (if (fx>= sy gh)
       buf
       (let* ((dy (fx+ gy sy))
-             (gw (atlasglyph-w ag))
              ((b1 !u8-vec)
                (cond
                  ((or (fx< dy cy0) (fx>= dy cy1)) buf)
                  ((and (fx>= gx cx0) (fx<= (fx+ gx gw) cx1))
                   (blit-atlas-row-interior! buf (fxshl (fx+ (fx* dy w) gx) 2)
-                    (atlasglyph-alpha ag) (fx* sy gw) 0 gw rr gg bb aa))
-                 (t (blit-atlas-row! buf w cx0 cx1 dy gx (atlasglyph-alpha ag) gw sy 0 rr gg bb aa)))))
-        (blit-atlas-glyph! b1 w cx0 cy0 cx1 cy1 gx gy ag (fx+ sy 1) rr gg bb aa))))
+                    alpha (fx* sy gw) 0 gw rr gg bb aa))
+                 (t (blit-atlas-row! buf w cx0 cx1 dy gx alpha gw sy 0 rr gg bb aa)))))
+        (blit-atlas-rows! b1 w cx0 cy0 cx1 cy1 gx gy alpha gw gh (fx+ sy 1) rr gg bb aa))))
+
+  ;; Alpha-blend all visible rows of a cached AtlasGlyph onto `!u8-vec` (rejects forged `AtlasGlyph` OOB once per glyph).
+  (def- blit-atlas-glyph! ((buf !u8-vec) (w i64) (cx0 i64) (cy0 i64) (cx1 i64) (cy1 i64)
+                           (gx i64) (gy i64) (ag AtlasGlyph) (sy i64)
+                           (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
+    (let ((gw (atlasglyph-w ag)) (gh (atlasglyph-h ag)) (alpha (atlasglyph-alpha ag)))
+      (if (or (fx<= gw 0) (fx<= gh 0) (fx> gw 256) (fx> gh 256)
+              (fx< sy 0) (fx> (fx* gw gh) (u8-vec-len alpha)))
+        buf
+        (blit-atlas-rows! buf w cx0 cy0 cx1 cy1 gx gy alpha gw gh sy rr gg bb aa))))
 
   ;; Draw UTF-8 text along baseline `(x-q4, y-q4)` using O(1) ASCII table + TrueType atlas + on-the-fly fallback.
   (def- atlas-draw-loop! ((buf !u8-vec) (w i64) (h i64) (clip r/ClipRect) (cx0 i64) (cy0 i64) (cx1 i64) (cy1 i64)

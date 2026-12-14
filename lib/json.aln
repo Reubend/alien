@@ -1651,31 +1651,36 @@
         (t shape))))
 
   ;; Checks that every key in kvec exists in map m and its value satisfies the aligned child shape in cvec.
-  (def- (shape-kids-match-p k v sh) ((m (map k v)) (kvec (vec k)) (cvec (vec sh)) (i i64) (n i64)) -> bool
+  (def- (shape-kids-match-p k v sh) ((m (map k v)) (kvec (vec k)) (cvec (vec sh)) (i i64) (n i64) (depth i64)) -> bool
     (if (fx>= i n)
       t
       (let ((rk (at kvec i)))
-        (if (and (has m rk) (shape-matches-p (get m rk) (at cvec i)))
-          (shape-kids-match-p m kvec cvec (fx+ i 1) n)
+        (if (and (has m rk) (shape-matches-p (get m rk) (at cvec i) depth))
+          (shape-kids-match-p m kvec cvec (fx+ i 1) n depth)
           nil))))
 
   ;; Checks that every element of array v satisfies element shape esh.
-  (def- (shape-vec-match-p a sh) ((v (JsonArr a)) (i i64) (n i64) (esh sh)) -> bool
+  (def- (shape-vec-match-p a sh) ((v (JsonArr a)) (i i64) (n i64) (esh sh) (depth i64)) -> bool
     (cond
       ((fx>= i n) t)
-      ((shape-matches-p (at v i) esh) (shape-vec-match-p v (fx+ i 1) n esh))
+      ((shape-matches-p (at v i) esh depth) (shape-vec-match-p v (fx+ i 1) n esh depth))
       (t nil)))
 
-  ;; Pre-validates raw against shape so write-val can never hit a code-4 shape mismatch or re-enable sibling speculation.
-  (def- (shape-matches-p a sh) ((raw a) (shape sh)) -> bool
+  ;; Pre-validates raw against shape (including forged shape bounds and depth) so write-val never OOBs or hits code-4.
+  (def- (shape-matches-p a sh) ((raw a) (shape sh) (depth i64)) -> bool
     (let ((sv (json-node shape))
           (val (json-node raw)))
       (cond
         ((eq sv 'off) t)
-        ((not (vecp sv)) nil)
+        ((or (fx> depth 128) (not (vecp sv)) (fx< (len sv) 2) (not (fixnump (at sv 0)))) nil)
         ((fx= (at sv 0) 0)
-         (if (and (mapp val) (fx= (len val) (at sv 2)))
-           (shape-kids-match-p val (at sv 3) (at sv 5) 0 (at sv 2))
+         (if (and (fx>= (len sv) 6) (mapp val) (fixnump (at sv 1)) (fixnump (at sv 2)))
+           (let ((cls (at sv 1)) (k (at sv 2)) (kv (at sv 3)) (pv (at sv 4)) (cv (at sv 5)))
+             (if (and (or (fx= cls 0) (fx= cls 1)) (fx= (len val) k)
+                      (vecp kv) (vecp pv) (vecp cv) (fx= (len kv) k) (fx= (len cv) k)
+                      (or (fx= cls 1) (fx= (len pv) k)))
+               (shape-kids-match-p val kv cv 0 k (fx+ depth 1))
+               nil))
            nil))
         ((fx= (at sv 0) 1)
          (if (not (vecp val))
@@ -1684,7 +1689,7 @@
              (cond
                ((eq e 'off) t)
                ((null e) nil)
-               (t (shape-vec-match-p val 0 (len val) (at sv 1)))))))
+               (t (shape-vec-match-p val 0 (len val) (at sv 1) (fx+ depth 1)))))))
         (t nil))))
 
   ;; Builds a reusable non-speculative object key-order shape hint for homogeneous JSONL streaming serialization.
@@ -1697,7 +1702,7 @@
     (let ((start (strbuf-len out)))
       (if (fx>= start (max-str-bytes))
         (fail-with out 3)
-        (let* ((use-shape (if (shape-matches-p val shape) shape (json-node 'off)))
+        (let* ((use-shape (if (shape-matches-p val shape 0) shape (json-node 'off)))
                ((o1 !strbuf) (write-val val 0 use-shape out))
                (n1 (strbuf-len o1)))
           (cond

@@ -66,9 +66,9 @@
         (t (fx- rad (isqrt (fx- (fx* rad rad) (fx* dy dy))))))))
 
   ;; Build a solid RGBA pixel span of length `npx` pixels in ONE exact-size allocation: 4 seed bytes, then a
-  ;; distance-4 overlapping back-reference copy repeats the pixel (no doubling intermediates).
+  ;; distance-4 overlapping back-reference copy repeats the pixel (no doubling intermediates; bounded <= 65536 px).
   (def make-solid-span ((npx i64) (rgba i64)) -> str
-    (if (fx<= npx 0)
+    (if (or (fx<= npx 0) (fx> npx 65536))
       ""
       (let* (((s0 !strbuf) (strbuf-new (fxshl npx 2)))
              ((s1 !strbuf) (strbuf-push-byte! s0 (fxand (fxshr rgba 24) 255)))
@@ -77,10 +77,10 @@
              ((s4 !strbuf) (strbuf-push-byte! s3 (fxand rgba 255))))
         (strbuf-to-str (strbuf-push-backref! s4 4 (fx- (fxshl npx 2) 4))))))
 
-  ;; Four back-to-back copies of scanline `row` in one exact-size allocation (contiguous 4-row burst source).
+  ;; Four back-to-back copies of scanline `row` in one exact-size allocation (contiguous 4-row burst source; <= 256 KiB).
   (def make-row4 ((row str)) -> str
     (let ((n (len row)))
-      (if (fx<= n 0)
+      (if (or (fx<= n 0) (fx> n 262144))
         ""
         (strbuf-to-str (strbuf-push-backref! (strbuf-push-str! (strbuf-new (fxshl n 2)) row) n (fx* n 3))))))
 
@@ -88,21 +88,29 @@
   ;; (reads purely from L1-resident 20 KiB s4 with zero framebuffer readback; 1 check per chunk).
   (def copy-contig-rows! ((buf !u8-vec) (off i64) (rem i64) (row-bytes i64)
                           (s4 str) (s1 str)) -> !u8-vec
-    (let ((r4 (fxshl row-bytes 2)))
-      (cond
-        ((or (fx<= rem 0) (fx<= row-bytes 0)) buf)
-        ((and (fx= (len s4) r4) (fx= (len s1) row-bytes))
-         (let* ((q (fxshr rem 2))
-                (tail (fxand rem 3))
-                ((b1 !u8-vec) (if (fx> q 0) (u8-vec-copy-str-2d buf off r4 q s4) buf)))
-           (if (fx> tail 0) (u8-vec-copy-str-2d b1 (fx+ off (fx* q r4)) row-bytes tail s1) b1)))
-        ((fx= (len s1) row-bytes)
-         (u8-vec-copy-str-2d buf off row-bytes rem s1))
-        (t buf))))
+    (let ((blen (u8-vec-len buf)))
+      (if (or (fx< off 0) (fx<= rem 0) (fx<= row-bytes 0) (fx> row-bytes 16777216)
+              (fx> off blen) (fx> rem (fx/ (fx- blen off) row-bytes)))
+        buf
+        (let ((r4 (fxshl row-bytes 2)))
+          (cond
+            ((and (fx= (len s4) r4) (fx= (len s1) row-bytes))
+             (let* ((q (fxshr rem 2))
+                    (tail (fxand rem 3))
+                    ((b1 !u8-vec) (if (fx> q 0) (u8-vec-copy-str-2d buf off r4 q s4) buf)))
+               (if (fx> tail 0) (u8-vec-copy-str-2d b1 (fx+ off (fx* q r4)) row-bytes tail s1) b1)))
+            ((fx= (len s1) row-bytes)
+             (u8-vec-copy-str-2d buf off row-bytes rem s1))
+            (t buf))))))
 
   ;; Single-call strided 2D row blit for clipped sub-rectangles & 256x256 dirty tiles (eliminates per-row call overhead).
   (def copy-strided-rows! ((buf !u8-vec) (off i64) (stride i64) (rem i64) (s1 str)) -> !u8-vec
-    (if (or (fx<= rem 0) (fx<= (len s1) 0)) buf (u8-vec-copy-str-2d buf off stride rem s1)))
+    (let ((s1len (len s1)) (blen (u8-vec-len buf)))
+      (if (or (fx< off 0) (fx<= rem 0) (fx<= s1len 0) (fx< stride s1len)
+              (fx> off blen) (fx> s1len (fx- blen off))
+              (and (fx> rem 1) (fx> (fx- rem 1) (fx/ (fx- (fx- blen off) s1len) stride))))
+        buf
+        (u8-vec-copy-str-2d buf off stride rem s1))))
 
   ;; Blit pure background rows [y0..y1) inside horizontal clip [cx0..cx1) with overflow-free bounds validation.
   (def blit-bg-rows! ((buf !u8-vec) (w i64) (cx0 i64) (cx1 i64) (y0 i64) (y1 i64)
@@ -284,7 +292,7 @@
                                (has-bdr bool) (bdr i64) (spans (list BandSpan)) (bg-sp0 str)) -> BandTemplate
     (let* ((rad (cond ((fx< rad0 0) 0) ((fx> rad0 15) 15) (t rad0)))
            (cw (fx- cx1 cx0)))
-      (if (or (fx<= cw 0) (fx<= w 0) (fx< cx0 0) (fx> cx1 w))
+      (if (or (fx<= cw 0) (fx<= w 0) (fx> w 16384) (fx< cx0 0) (fx> cx1 w))
         (make-bandtemplate cx0 cx1 w rad bg fill has-bdr bdr spans (vec) "" "" (u8-vec-make 0 0) (u8-vec-make 0 0))
         (let* ((max-card (let ((m (max-span-w spans cx0 cx1 0))) (if (fx> m 0) m 1)))
                (rb (fxshl cw 2))

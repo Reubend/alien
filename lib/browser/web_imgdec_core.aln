@@ -154,21 +154,25 @@
             (t (res/Err "ERR_DECODE: unsupported image format")))))))
 
   ;; Pack a BitmapAsset into `[w:u32-le][h:u32-le][rgba...]` binary bytes for zero-JSON Wasm32 transfer.
+  ;; Rejects forged/out-of-bounds dimensions or truncated RGBA buffers fail-closed with "".
   (def web-pack-bitmap-rgba ((bm pt/BitmapAsset)) -> str
     (let* ((bw (pt/bitmapasset-w bm))
            (bh (pt/bitmapasset-h bm))
-           (rgba (pt/bitmapasset-rgba bm))
-           (need (fxshl (fx* bw bh) 2))
-           ((s0 !strbuf) (strbuf-new 8))
-           ((s1 !strbuf) (strbuf-push-byte! s0 (fxand bw 255)))
-           ((s2 !strbuf) (strbuf-push-byte! s1 (fxand (fxshr bw 8) 255)))
-           ((s3 !strbuf) (strbuf-push-byte! s2 (fxand (fxshr bw 16) 255)))
-           ((s4 !strbuf) (strbuf-push-byte! s3 (fxand (fxshr bw 24) 255)))
-           ((s5 !strbuf) (strbuf-push-byte! s4 (fxand bh 255)))
-           ((s6 !strbuf) (strbuf-push-byte! s5 (fxand (fxshr bh 8) 255)))
-           ((s7 !strbuf) (strbuf-push-byte! s6 (fxand (fxshr bh 16) 255)))
-           ((s8 !strbuf) (strbuf-push-byte! s7 (fxand (fxshr bh 24) 255))))
-      (cat (strbuf-to-str s8) (bytes-from-tvec rgba 0 need))))
+           (rgba (pt/bitmapasset-rgba bm)))
+      (if (or (fx<= bw 0) (fx<= bh 0) (fx> bw 4096) (fx> bh 4096)
+              (fx< (u8-vec-len rgba) (fxshl (fx* bw bh) 2)))
+        ""
+        (let* ((need (fxshl (fx* bw bh) 2))
+               ((s0 !strbuf) (strbuf-new 8))
+               ((s1 !strbuf) (strbuf-push-byte! s0 (fxand bw 255)))
+               ((s2 !strbuf) (strbuf-push-byte! s1 (fxand (fxshr bw 8) 255)))
+               ((s3 !strbuf) (strbuf-push-byte! s2 (fxand (fxshr bw 16) 255)))
+               ((s4 !strbuf) (strbuf-push-byte! s3 (fxand (fxshr bw 24) 255)))
+               ((s5 !strbuf) (strbuf-push-byte! s4 (fxand bh 255)))
+               ((s6 !strbuf) (strbuf-push-byte! s5 (fxand (fxshr bh 8) 255)))
+               ((s7 !strbuf) (strbuf-push-byte! s6 (fxand (fxshr bh 16) 255)))
+               ((s8 !strbuf) (strbuf-push-byte! s7 (fxand (fxshr bh 24) 255))))
+          (cat (strbuf-to-str s8) (bytes-from-tvec rgba 0 need))))))
 
   (def web-decode-image-packed ((raw str) (max-dim i64) (lims lim/BrowserLimits)) -> (res/Result str str)
     (match (web-decode-image-entry raw max-dim lims)

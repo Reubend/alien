@@ -268,15 +268,20 @@
 (def- check-forged-varlist-bounds () -> i64 !io
   (let* ((bad (lv/make-varlist (i64-vec-make 0 0) (i64-vec-make 0 0) 10000000))
          (bad1 (lv/make-varlist (i64-vec-make 1 16) (i64-vec-make 2 16) 10000000))
+         (bad-ext (lv/make-varlist (i64-vec-make 1 -1152921504606846976) (i64-vec-make 2 -1152921504606846976) 1))
          (upd0 (lv/varlist-set-height bad 0 32))
          (upd1 (lv/varlist-set-height bad1 0 32))
-         (w0 (lv/varlist-window bad 0 1000 2)))
+         (upd-ext (lv/varlist-set-height bad-ext 0 1000))
+         (w0 (lv/varlist-window bad 0 1000 2))
+         (w-ext (lv/varlist-window bad-ext 0 1152921504606846975 2)))
     (need (= (lv/varlist-prefix bad 1) 0) "forged VarList prefix returns 0")
     (need (= (lv/varlist-total-height bad) 0) "forged VarList total-height returns 0")
     (need (= (lv/varlist-find-offset bad 50) 0) "forged VarList find-offset returns 0")
     (need (= (lv/varlist-count upd0) 10000000) "forged empty VarList set-height is no-op")
     (need (= (lv/varlist-count upd1) 1) "forged 1-elem VarList set-height clamps to backing len")
-    (need (= (lv/varlistwindow-end-idx w0) 0) "forged VarList window returns empty range")))
+    (need (= (lv/varlist-count upd-ext) 1) "forged extreme i64 VarList set-height stays in 61-bit fixnum")
+    (need (= (lv/varlistwindow-end-idx w0) 0) "forged VarList window returns empty range")
+    (need (= (lv/varlistwindow-status w-ext) 0) "forged extreme VarList window never BigInt-overflows")))
 
 (def xa-cli-main () -> i64 !io
   (let ((args (cdr (sys-argv))))

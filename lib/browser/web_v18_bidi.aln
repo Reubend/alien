@@ -200,19 +200,19 @@
        (make-bidistack (bidistack-entries st) (bidistack-scope-floor st) (fx- (bidistack-eov st) 1) 0))
       (t
        (let ((es (bidistack-entries st)))
-         (if (and (fx> (len es) (bidistack-scope-floor st)) (not (fx= (bidientry-kind (car es)) 2)))
+         (if (and (not (null es)) (fx> (len es) (bidistack-scope-floor st)) (not (fx= (bidientry-kind (car es)) 2)))
            (make-bidistack (cdr es) (bidistack-scope-floor st) 0 0)
            st)))))
 
   (def- pop-to-iso ((es (list BidiEntry)) (floor i64)) -> (list BidiEntry)
     (cond
-      ((fx<= (len es) floor) es)
+      ((or (null es) (fx<= (len es) floor)) es)
       ((fx= (bidientry-kind (car es)) 2) (cdr es))
       (t (pop-to-iso (cdr es) floor))))
 
   (def- has-iso-above? ((es (list BidiEntry)) (floor i64)) -> bool
     (cond
-      ((fx<= (len es) floor) nil)
+      ((or (null es) (fx<= (len es) floor)) nil)
       ((fx= (bidientry-kind (car es)) 2) t)
       (t (has-iso-above? (cdr es) floor))))
 
