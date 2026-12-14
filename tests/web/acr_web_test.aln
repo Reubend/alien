@@ -459,11 +459,31 @@
          (chk "datapool-clean-stop" stopped)
          (chk "h1-ka-cookie-memo-no-stale-leak" ka-ok))))
 
+;; Verify DataPool auto-PK insert into an unindexed table succeeds cleanly while an SI lease is pinned on the engine.
+(def- test-datapool-si-lease-insert () -> bool (!io !actors !try)
+  (let* ((sc (dt/make-tableschema 10 "SiU" 1 "id"
+               (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "t" 'text nil "")) nil 'off))
+         (eng0 (match (db/db-exec-txn (db/db-empty-engine "dpsi" 1000)
+                        (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                          (res/result-map (db/db-txn-create-table tx sc)
+                            (lambda ((t1 db/DbTxn)) -> (pair db/DbTxn bool) (cons t1 t)))))
+                 ((res/Ok out) (at out 0)) ((res/Err _) (db/db-empty-engine "bad" 1))))
+         (eng-si (car (db/db-begin-si eng0 1000 60000)))
+         (pool (wdata/data-pool-start eng-si 2))
+         (ins1 (wdata/data-pool-insert-auto pool 10 (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "si-ok")))))
+         (got1 (wdata/data-pool-get-row pool 10 1 t))
+         (stopped (wdata/data-pool-stop pool)))
+    (and (chk "datapool-si-lease-insert-auto-ok" (match ins1 ((res/Ok pk) (fx= pk 1)) (_ nil)))
+         (chk "datapool-si-lease-row-persisted"
+           (match got1 ((res/Ok r) (and (not (null r)) (fx= (dt/dbrow-pk r) 1))) (_ nil)))
+         (chk "datapool-si-lease-stop-ok" stopped))))
+
 (def main () -> i64 (!io !fs-ro !actors !try)
   (if (and (test-qpack-huff)
            (test-http1-live)
            (test-http1-ka-timeout)
            (test-data-pool-and-ka-memo)
+           (test-datapool-si-lease-insert)
            (test-tls-alpn-live)
            (test-alnr-live)
            (test-admission-lease-cdc))
