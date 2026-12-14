@@ -758,7 +758,7 @@
     (let ((w64 (equal tgt "x86-64-pc-windows-msvc")))
       (list (list "u64_hash_16" 1) (list "buf_diff_32" 1) (list "b1_call_tail" 1) (list "b1_word_hash" 1)
             (list "b1_bytes_eq" 1) (list "b1_countdown" 1) (list "b1_helper_t2" (if w64 0 2)) (list "b1_f64_helper" 1)
-            (list "b0_varint2" 1) (list "b0_gm_pct" 1) (list "b0_cmp_bool_eq" 1) (list "b0_ret_bool_and" 1)
+            (list "b0_varint2" 1) (list "b0_gm_pct" 1) (list "b0_gm_masked" 1) (list "b0_gm_chained" 1) (list "b0_cmp_bool_eq" 1) (list "b0_ret_bool_and" 1)
             (list "b0_bool_params_eq" 1) (list "b0_rw_u64be" 1) (list "b0_wr_i64_signed" 1)
             (list "b1_neg_rec" 0) (list "b1_neg_alloc" 0) (list "b1_neg_post_store" 0) (list "b0_neg_unbounded_wr" 0))))
 

@@ -4183,7 +4183,10 @@ def xa_air_opt_st_scan_iv_selftest():
                 ],
                 xa_air_opt_st_srng_binop_checks()
             ),
-            append(xa_air_opt_su_selftest(), append(xa_air_opt_kd_selftest(), xa_air_opt_r496_selftest()))
+            append(
+                xa_air_opt_su_selftest(),
+                append(xa_air_opt_kd_selftest(), append(xa_air_opt_kd_rem_selftest(), xa_air_opt_r496_selftest()))
+            )
         )
 
 # Verify `-O2` AIR-H inter-pass folding preserves `(kind u8-vec)` loop-header block params fed by `h.check` or `h.refine`.

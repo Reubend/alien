@@ -3250,7 +3250,7 @@ def xa_air_opt_kd_opnd(op, rng_m):
     else:
         return None
 
-# Fast scan checking whether any block in `blocks[b..nb)` contains an `i64` `l.sdiv` or `l.udiv`.
+# Fast scan checking whether any block in `blocks[b..nb)` contains an `l.sdiv`/`l.udiv`/`l.srem`/`l.urem`.
 # local
 def xa_air_opt_kd_has_div_insts(insts: list[Any], i: int, n: int):
     if (i >= n):
@@ -3258,7 +3258,10 @@ def xa_air_opt_kd_has_div_insts(insts: list[Any], i: int, n: int):
     else:
         ins = al_vec_ref(insts, i)
         op = str(xa_air_inst_op(ins))
-        if (al_equal(op, "l.sdiv") or al_equal(op, "l.udiv")):
+        if (al_equal(op, "l.sdiv") or
+            al_equal(op, "l.udiv") or
+            al_equal(op, "l.srem") or
+            al_equal(op, "l.urem")):
             return True
         else:
             return xa_air_opt_kd_has_div_insts(insts, al_wrap((i + 1)), n)
@@ -3596,10 +3599,23 @@ def xa_air_opt_kd_step_inst(ins, valtbl, st):
                 vbits_m,
                 map_put(div_m, dn, [a0, a1, tail(rb)]),
                 mul_m,
-                map_put(div_rw_m, dn, [opstr, True, u32_p])
+                map_put(div_rw_m, dn, xa_air_opt_kd_drw(opstr, u32_p, ra, rb, dn, valtbl))
             ]
         else:
             return st
+    elif (al_equal(dty, "i64") and
+        (al_equal(opstr, "l.srem") or al_equal(opstr, "l.urem")) and
+        pairp(args) and
+        pairp(tail(args)) and
+        al_equal(str(xa_air_v_op_type(nth(0, args), valtbl)), "i64")):
+        return xa_air_opt_kd_rem_st(
+            st,
+            dn,
+            opstr,
+            xa_air_opt_kd_opnd(nth(0, args), loc_rng),
+            xa_air_opt_kd_opnd(nth(1, args), loc_rng),
+            valtbl
+        )
     elif (al_equal(dty, "i64") or al_equal(dty, "val")):
         rem_r = (
             xa_air_opt_kd_rem_rng(nth(0, args), nth(1, args), mul_m, div_m)
@@ -3948,51 +3964,7 @@ def xa_air_opt_kd_rw_insts(insts: list[Any], i: int, n: int, rng_m, fold_m, div_
             xa_air_inst_src(ins),
             xa_air_inst_attrs(ins),
             al_eq(tv, sym("true"))
-        ) if (not (tv is None)) else ((
-            lambda attrs0:
-                (
-                    lambda u32_p:
-                        (
-                            lambda has_nz:
-                                (
-                                    lambda has_u32:
-                                        (
-                                            lambda need_chg:
-                                                (
-                                                    (
-                                                        lambda a1:
-                                                            (
-                                                                lambda a2:
-                                                                    xa_air_mk_inst(
-                                                                        dsts,
-                                                                        "l.udiv",
-                                                                        xa_air_inst_args(ins),
-                                                                        xa_air_inst_facts(ins),
-                                                                        xa_air_inst_src(ins),
-                                                                        a2
-                                                                    )
-                                                            )((
-                                                                    xa_air_opt_attrs_set(a1, "u32", True)
-                                                                    if (al_truthy(u32_p) and (not al_truthy(has_u32)))
-                                                                    else a1
-                                                                ))
-                                                    )((attrs0 if al_truthy(has_nz) else xa_air_opt_attrs_set(attrs0, "nz", True)))
-                                                    if al_truthy(need_chg)
-                                                    else None
-                                                )
-                                        )((
-                                                True
-                                                if al_equal(opstr, "l.sdiv")
-                                                else (
-                                                    True
-                                                    if (not al_truthy(has_nz))
-                                                    else (al_bool((not al_truthy(has_u32))) if al_truthy(u32_p) else None)
-                                                )
-                                            ))
-                                )(xa_air_opt_tags_has_p(attrs0, "u32"))
-                        )(xa_air_opt_tags_has_p(attrs0, "nz"))
-                )(nth(2, drw))
-        )(xa_air_inst_attrs(ins)) if (not (drw is None)) else (xa_air_mk_inst(
+        ) if (not (tv is None)) else (xa_air_opt_kd_div_rw(ins, opstr, drw) if (not (drw is None)) else (xa_air_mk_inst(
             dsts,
             "l.add",
             [[sym("imm-i"), head(rv)], [sym("imm-i"), 0]],
@@ -4005,7 +3977,7 @@ def xa_air_opt_kd_rw_insts(insts: list[Any], i: int, n: int, rng_m, fold_m, div_
             al_truthy(xa_air_l_fixnum_fits(head(rv))) and
             (al_truthy(xa_air_opt_kb_int_op_p(opstr)) or al_equal(opstr, "l.val.bits")) and
             (not al_truthy(xa_air_opt_kb_const_form_p(ins, head(rv))))) else None))))
-        return xa_air_opt_kd_rw_insts(insts, al_wrap((i + 1)), n, rng_m, fold_m, div_rw_m, cons((ins if (nins is None) else nins), acc), (chg if al_truthy(chg) else al_bool((not (nins is None)))))
+        return xa_air_opt_kd_rw_insts(insts, al_wrap((i + 1)), n, rng_m, fold_m, div_rw_m, (xa_append_fast(nins, acc) if pairp(nins) else cons((ins if (nins is None) else nins), acc)), (chg if al_truthy(chg) else al_bool((not (nins is None)))))
 
 # local
 def xa_air_opt_kd_rw_blks(rpo, blocks, live_m, rng_m, fold_m, div_rw_m, blks_m, folded):

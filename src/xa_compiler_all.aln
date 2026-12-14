@@ -167370,7 +167370,7 @@ pH U2 ^ !pH0 xA8w
                 "o2-interpass-fold-3hop-verified")
               (xa-air-opt-st-hcheck-bp-check))
             (xa-air-opt-st-srng-binop-checks))
-          (append (xa-air-opt-su-selftest) (append (xa-air-opt-kd-selftest) (xa-air-opt-r496-selftest))))))))
+          (append (xa-air-opt-su-selftest) (append (xa-air-opt-kd-selftest) (append (xa-air-opt-kd-rem-selftest) (xa-air-opt-r496-selftest)))))))))
 
 ;; Verify `-O2` AIR-H inter-pass folding preserves `(kind u8-vec)` loop-header block params fed by `h.check` or `h.refine`.
 (def- xa-air-opt-st-hcheck-bp-check ()
@@ -187493,13 +187493,13 @@ pH U2 ^ !pH0 xA8w
       ((eq tag 'imm-nil) (cons 7 7))
       (t nil))))
 
-;; Fast scan checking whether any block in `blocks[b..nb)` contains an `i64` `l.sdiv` or `l.udiv`.
+;; Fast scan checking whether any block in `blocks[b..nb)` contains an `l.sdiv`/`l.udiv`/`l.srem`/`l.urem`.
 (def- xa-air-opt-kd-has-div-insts ((insts vec) (i i64) (n i64))
   (if (fx>= i n)
     nil
     (let* ((ins (vec-ref insts i))
            (op (str (xa-air-inst-op ins))))
-      (if (or (equal op "l.sdiv") (equal op "l.udiv"))
+      (if (or (equal op "l.sdiv") (equal op "l.udiv") (equal op "l.srem") (equal op "l.urem"))
         t
         (xa-air-opt-kd-has-div-insts insts (fx+ i 1) n)))))
 
@@ -187746,8 +187746,11 @@ pH U2 ^ !pH0 xA8w
                   (nr1 (if (null qr) loc-rng (put loc-rng dn qr))))
              (vec nr0 nr1 fold-m cmp-m vbits-m
                (put div-m dn (list a0 a1 (cdr rb))) mul-m
-               (put div-rw-m dn (list opstr t u32-p))))
+               (put div-rw-m dn (xa-air-opt-kd-drw opstr u32-p ra rb dn valtbl))))
            st)))
+      ((and (equal dty "i64") (or (equal opstr "l.srem") (equal opstr "l.urem")) (pairp args) (pairp (cdr args))
+            (equal (str (xa-air-v-op-type (nth 0 args) valtbl)) "i64"))
+       (xa-air-opt-kd-rem-st st dn opstr (xa-air-opt-kd-opnd (nth 0 args) loc-rng) (xa-air-opt-kd-opnd (nth 1 args) loc-rng) valtbl))
       ((or (equal dty "i64") (equal dty "val"))
        (let* ((rem-r (if (and (equal opstr "l.sub") (pairp args) (pairp (cdr args)))
                        (xa-air-opt-kd-rem-rng (nth 0 args) (nth 1 args) mul-m div-m)
@@ -188037,17 +188040,7 @@ pH U2 ^ !pH0 xA8w
                ((null dn) nil)
                ((not (null tv))
                 (xa-air-opt-l-b1-fold-inst dsts (xa-air-inst-src ins) (xa-air-inst-attrs ins) (eq tv 'true)))
-               ((not (null drw))
-                (let* ((attrs0 (xa-air-inst-attrs ins))
-                       (u32-p (nth 2 drw))
-                       (has-nz (xa-air-opt-tags-has-p attrs0 "nz"))
-                       (has-u32 (xa-air-opt-tags-has-p attrs0 "u32"))
-                       (need-chg (or (equal opstr "l.sdiv") (not has-nz) (and u32-p (not has-u32)))))
-                  (if need-chg
-                    (let* ((a1 (if has-nz attrs0 (xa-air-opt-attrs-set attrs0 "nz" t)))
-                           (a2 (if (and u32-p (not has-u32)) (xa-air-opt-attrs-set a1 "u32" t) a1)))
-                      (xa-air-mk-inst dsts "l.udiv" (xa-air-inst-args ins) (xa-air-inst-facts ins) (xa-air-inst-src ins) a2))
-                    nil)))
+               ((not (null drw)) (xa-air-opt-kd-div-rw ins opstr drw))
                ((and (equal (str (xa-air-v-dst-type (car dsts))) "i64")
                      (pairp rv) (= (car rv) (cdr rv))
                      (xa-air-l-fixnum-fits (car rv))
@@ -188057,7 +188050,7 @@ pH U2 ^ !pH0 xA8w
                   (xa-air-inst-facts ins) (xa-air-inst-src ins) nil))
                (t nil))))
       (xa-air-opt-kd-rw-insts insts (fx+ i 1) n rng-m fold-m div-rw-m
-        (cons (if (null nins) ins nins) acc) (or chg (not (null nins)))))))
+        (if (pairp nins) (xa-append-fast nins acc) (cons (if (null nins) ins nins) acc)) (or chg (not (null nins)))))))
 
 (def- xa-air-opt-kd-rw-blks (rpo blocks live-m rng-m fold-m div-rw-m blks-m folded)
   (if (null rpo)
@@ -256193,49 +256186,82 @@ pH U2 ^ !pH0 xA8w
       (t nil))))
 
 ;; Verify exact Granlund-Montgomery constant-divisor unsigned remainder `x - q * d` (from `-O2` strength reduction of
-;; `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every 64-bit
-;; unsigned word x, returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
+;; `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every unsigned
+;; word x <= uhi(x) (this analysis's own bound, so bounded-dividend magics from `xa-air-opt-kd-div-rw` qualify),
+;; returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
 (def xa-be-leaf-iv-gm-rem (cfg oa ob va)
   (let* ((xk (if (and (pairp oa) (eq (car oa) 'var)) (xa-be-leaf-iv-ckey cfg (nth 1 oa)) nil))
          (qdi (if (and xk (pairp ob) (eq (car ob) 'var)) (xa-be-leaf-iv-def cfg (nth 1 ob)) nil))
-         (qdas (if (and qdi (equal (str (xa-air-inst-op qdi)) "l.mul")) (xa-air-inst-args qdi) nil))
-         (dw (if (and (pairp qdas) (pairp (cdr qdas)))
-               (cond ((xa-be-leaf-iv-immw (nth 1 qdas)) (cons (car qdas) (cdr (xa-be-leaf-iv-immw (nth 1 qdas)))))
-                     ((xa-be-leaf-iv-immw (car qdas)) (cons (nth 1 qdas) (cdr (xa-be-leaf-iv-immw (car qdas)))))
-                     (t nil))
-               nil))
+         (dw (xa-be-leaf-iv-gm-qd cfg qdi))
          (q (if (and dw (>= (cdr dw) 2) (pairp (car dw)) (eq (car (car dw)) 'var)) (nth 1 (car dw)) nil))
          (d (if q (cdr dw) nil)))
-    (if (and q (xa-be-leaf-iv-gm-q-ok-p cfg q xk d))
+    (if (and q (xa-be-leaf-iv-gm-q-ok-p cfg q xk d (if (vecp va) (xa-be-leaf-iv-uhi va) nil)))
       (xa-be-leaf-iv-norm (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) 0 (xa-be-leaf-iv-min (xa-be-leaf-iv-uhi va) (- d 1)) nil)
       nil)))
 
-;; True when SSA name q computes exact `floor(x / d)` for every u64 word x by either the simple `(umulh x m) >> sh`
-;; or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence.
-(def xa-be-leaf-iv-gm-q-ok-p (cfg q xk d)
+;; `(q-op . d)` when instruction `qdi` computes `q * d` (mod 2^64) for a constant d: `(l.mul q d)` (either order), or
+;; the strength-reduced `(l.add (l.shl q k) q)` (d = 2^k + 1, either add order) or `(l.sub (l.shl q k) q)` (d = 2^k - 1).
+;; Every matched product instruction must have one full-width `i64` destination (a narrow one would wrap).
+(def xa-be-leaf-iv-gm-qd (cfg qdi)
+  (let ((op (if qdi (str (xa-air-inst-op qdi)) ""))
+        (as (if qdi (xa-air-inst-args qdi) nil)))
+    (cond
+      ((not (and (pairp as) (pairp (cdr as)) (xa-be-leaf-iv-gm-i64-dst-p qdi))) nil)
+      ((equal op "l.mul")
+       (cond ((xa-be-leaf-iv-immw (nth 1 as)) (cons (car as) (cdr (xa-be-leaf-iv-immw (nth 1 as)))))
+             ((xa-be-leaf-iv-immw (car as)) (cons (nth 1 as) (cdr (xa-be-leaf-iv-immw (car as)))))
+             (t nil)))
+      ((equal op "l.sub") (xa-be-leaf-iv-gm-shq cfg (car as) (nth 1 as) t))
+      ((equal op "l.add")
+       (let ((r (xa-be-leaf-iv-gm-shq cfg (car as) (nth 1 as) nil)))
+         (if r r (xa-be-leaf-iv-gm-shq cfg (nth 1 as) (car as) nil))))
+      (t nil))))
+
+;; `(qop . 2^k -/+ 1)` when `sop` names `(l.shl q (imm k))` for the same SSA variable q as `qop` and 1 <= k <= 62.
+(def xa-be-leaf-iv-gm-shq (cfg sop qop sub-p)
+  (let* ((si (if (and (pairp sop) (eq (car sop) 'var)) (xa-be-leaf-iv-def cfg (nth 1 sop)) nil))
+         (sas (if (and si (equal (str (xa-air-inst-op si)) "l.shl") (xa-be-leaf-iv-gm-i64-dst-p si)) (xa-air-inst-args si) nil))
+         (k (if (and (pairp sas) (pairp (cdr sas))) (xa-be-leaf-iv-shcnt (nth 1 sas)) nil)))
+    (if (and k (>= k 1) (<= k 62) (pairp qop) (eq (car qop) 'var) (pairp (car sas)) (eq (car (car sas)) 'var)
+             (equal (nth 1 (car sas)) (nth 1 qop)))
+      (cons qop (if sub-p (- (xa-be-leaf-iv-pow2 k) 1) (+ (xa-be-leaf-iv-pow2 k) 1)))
+      nil)))
+
+;; True when instruction `i` has exactly one destination and its type is `i64`.
+(def xa-be-leaf-iv-gm-i64-dst-p (i)
+  (let ((ds (xa-air-inst-dsts i)))
+    (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64"))))
+
+;; True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
+;; `(umulh x m) >> sh` or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence, every step `i64`.
+(def xa-be-leaf-iv-gm-q-ok-p (cfg q xk d xhi)
   (let* ((qi (xa-be-leaf-iv-def cfg q))
          (qop (if qi (str (xa-air-inst-op qi)) ""))
          (qas (if qi (xa-air-inst-args qi) nil))
          (sh (if (and (equal qop "l.shr") (pairp qas) (pairp (cdr qas)) (pairp (car qas)) (eq (car (car qas)) 'var))
                (xa-be-leaf-iv-shcnt (nth 1 qas)) nil))
+         (sh-ok (or (null sh) (xa-be-leaf-iv-gm-i64-dst-p qi)))
          (src (if (not (null sh)) (nth 1 (car qas)) q))
          (shn (if (not (null sh)) sh 0))
          (m1 (xa-be-leaf-iv-gm-umulh cfg src xk))
          (m2 (if m1 nil (xa-be-leaf-iv-gm-addsh cfg src xk))))
     (cond
-      ((not (null m1)) (xa-be-leaf-iv-gm-ineq m1 (xa-be-leaf-iv-pow2 (fx+ 64 shn)) d))
-      ((not (null m2)) (xa-be-leaf-iv-gm-ineq (+ (xa-be-leaf-iv-p64) m2) (xa-be-leaf-iv-pow2 (fx+ 65 shn)) d))
+      ((not sh-ok) nil)
+      ((not (null m1)) (xa-be-leaf-iv-gm-ineq m1 (xa-be-leaf-iv-pow2 (fx+ 64 shn)) d xhi))
+      ((not (null m2)) (xa-be-leaf-iv-gm-ineq (+ (xa-be-leaf-iv-p64) m2) (xa-be-leaf-iv-pow2 (fx+ 65 shn)) d xhi))
       (t nil))))
 
-;; Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`.
-(def xa-be-leaf-iv-gm-ineq (m p d)
-  (let ((md (* m d)))
-    (and (>= md p) (< (+ (* (xa-be-leaf-iv-fdiv (xa-be-leaf-iv-umax) d) (- md p)) (* (- d 1) m)) p))))
+;; Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`
+;; with kmax = floor(min(xhi, 2^64 - 1) / d) for dividends x <= xhi (x = k*d + r, k <= kmax, r <= d - 1).
+(def xa-be-leaf-iv-gm-ineq (m p d xhi)
+  (let ((md (* m d))
+        (xm (if (and (numberp xhi) (>= xhi 0) (< xhi (xa-be-leaf-iv-umax))) xhi (xa-be-leaf-iv-umax))))
+    (and (>= md p) (< (+ (* (xa-be-leaf-iv-fdiv xm d) (- md p)) (* (- d 1) m)) p))))
 
 ;; Match `src = (l.umulh x (imm-i m))` (either operand order) for key xk, returning unsigned m or nil.
 (def xa-be-leaf-iv-gm-umulh (cfg src xk)
   (let* ((i (xa-be-leaf-iv-def cfg src))
-         (as (if (and i (equal (str (xa-air-inst-op i)) "l.umulh")) (xa-air-inst-args i) nil)))
+         (as (if (and i (equal (str (xa-air-inst-op i)) "l.umulh") (xa-be-leaf-iv-gm-i64-dst-p i)) (xa-air-inst-args i) nil)))
     (cond
       ((not (and (pairp as) (pairp (cdr as)))) nil)
       ((and (pairp (car as)) (eq (car (car as)) 'var) (equal (xa-be-leaf-iv-ckey cfg (nth 1 (car as))) xk) (xa-be-leaf-iv-immw (nth 1 as)))
@@ -256247,7 +256273,7 @@ pH U2 ^ !pH0 xA8w
 ;; Match `src = (l.add t1 (l.shr (l.sub x t1) (i 1)))` (either add order) where `t1 = (l.umulh x m)`, returning m or nil.
 (def xa-be-leaf-iv-gm-addsh (cfg src xk)
   (let* ((i (xa-be-leaf-iv-def cfg src))
-         (as (if (and i (equal (str (xa-air-inst-op i)) "l.add")) (xa-air-inst-args i) nil)))
+         (as (if (and i (equal (str (xa-air-inst-op i)) "l.add") (xa-be-leaf-iv-gm-i64-dst-p i)) (xa-air-inst-args i) nil)))
     (if (and (pairp as) (pairp (cdr as)) (pairp (car as)) (eq (car (car as)) 'var) (pairp (nth 1 as)) (eq (car (nth 1 as)) 'var))
       (let ((a (xa-be-leaf-iv-gm-addsh1 cfg (nth 1 (car as)) (nth 1 (nth 1 as)) xk)))
         (if a a (xa-be-leaf-iv-gm-addsh1 cfg (nth 1 (nth 1 as)) (nth 1 (car as)) xk)))
@@ -256255,12 +256281,12 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-leaf-iv-gm-addsh1 (cfg t1 t3 xk)
   (let* ((m (xa-be-leaf-iv-gm-umulh cfg t1 xk))
          (i3 (if m (xa-be-leaf-iv-def cfg t3) nil))
-         (a3 (if (and i3 (equal (str (xa-air-inst-op i3)) "l.shr")) (xa-air-inst-args i3) nil))
+         (a3 (if (and i3 (equal (str (xa-air-inst-op i3)) "l.shr") (xa-be-leaf-iv-gm-i64-dst-p i3)) (xa-air-inst-args i3) nil))
          (t2 (if (and (pairp a3) (pairp (cdr a3)) (pairp (car a3)) (eq (car (car a3)) 'var)
                       (equal (xa-be-leaf-iv-shcnt (nth 1 a3)) 1))
                (nth 1 (car a3)) nil))
          (i2 (if t2 (xa-be-leaf-iv-def cfg t2) nil))
-         (a2 (if (and i2 (equal (str (xa-air-inst-op i2)) "l.sub")) (xa-air-inst-args i2) nil)))
+         (a2 (if (and i2 (equal (str (xa-air-inst-op i2)) "l.sub") (xa-be-leaf-iv-gm-i64-dst-p i2)) (xa-air-inst-args i2) nil)))
     (if (and (pairp a2) (pairp (cdr a2)) (pairp (car a2)) (eq (car (car a2)) 'var)
              (equal (xa-be-leaf-iv-ckey cfg (nth 1 (car a2))) xk)
              (pairp (nth 1 a2)) (eq (car (nth 1 a2)) 'var) (equal (nth 1 (nth 1 a2)) t1))
@@ -270470,6 +270496,34 @@ pH U2 ^ !pH0 xA8w
        " (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub u qd))"
        " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))"))
 
+;; Fixture for R5u bounded-dividend GM remainder `x - umulh(x, m) * 100` with `x = u & mask` (mask nil: unmasked `u`),
+;; the fixup-free shape `xa-air-opt-kd-div-rw` emits when the dividend bound admits magic m.
+(def xa-be-leaf-fx-gmb (mask m)
+  (cat "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))"
+       " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))"
+       " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))"
+       " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))"
+       " (block lb2 ((u i64)) (= (um i64) " (if (null mask) "(l.add u (i 0))" (cat "(l.and u (i " (str mask) "))")) ")"
+       " (= (q i64) (l.umulh um (i " (str m) "))) (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub um qd))"
+       " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))"))
+
+;; Fixture for R5u chained bounded GM remainders `(x & 65535) % d1 % 100` where the inner `q * d1` is the
+;; strength-reduced `p1` form over `s1 = q1 << 8` with inner magic `m1` (d1 = 257: `(l.add s1 q1)`; d1 = 255:
+;; `(l.sub s1 q1)`), as `xa-air-opt-kd-div-rw` + SR emit.
+(def xa-be-leaf-fx-gmc (p1 m1)
+  (xa-be-leaf-fx-gmc-t p1 m1 "i64"))
+
+;; `xa-be-leaf-fx-gmc` with destination type `sty` for `s1 = q1 << 8` (a narrow type wraps the product).
+(def xa-be-leaf-fx-gmc-t (p1 m1 sty)
+  (cat "(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))"
+       " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))"
+       " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))"
+       " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))"
+       " (block lb2 ((u i64)) (= (um i64) (l.and u (i 65535))) (= (q1 i64) (l.umulh um (i " (str m1) ")))"
+       " (= (s1 " sty ") (l.shl q1 (i 8))) (= (p1 i64) " p1 ") (= (r1 i64) (l.sub um p1))"
+       " (= (q i64) (l.umulh r1 (i 184467440737095517))) (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub r1 qd))"
+       " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))"))
+
 ;; Fixture for R5u with variable-count `l.shl (i 1) k` bounded by `k <= lim`.
 (def xa-be-leaf-fx-vsh (lim)
   (cat "(air-module m (func f ((k val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))"
@@ -270573,6 +270627,39 @@ pH U2 ^ !pH0 xA8w
       (list "w4a2-r2z-eq-3-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-r2z "l.eq" 3) cp1 "i64") nil)
       (list "w4a2-r5u-gm-rem-100-tier1" (xa-be-leaf-st-sum u-gm) (list '("raw-u64-mod") '("i64") 0))
       (list "w4a2-r5u-gm-bad-magic-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-gm 5165088340638674452) cu1 "i64") nil)
+      (list "w4a2-r5u-gm-bounded-1023-tier1"
+            (xa-be-leaf-st-sum (xa-be-leaf-st-unify (xa-be-leaf-fx-gmb 1023 184467440737095517) cu1 "i64"))
+            (list '("raw-u64-mod") '("i64") 0))
+      (list "w4a2-r5u-gm-bounded-unmasked-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-gmb nil 184467440737095517) cu1 "i64") nil)
+      (list "w4a2-r5u-gm-chained-shl-add-tier1" (xa-be-leaf-st-sum (xa-be-leaf-st-unify (xa-be-leaf-fx-gmc "(l.add s1 q1)" 71777214294589696) cu1 "i64"))
+            (list '("raw-u64-mod") '("i64") 0))
+      (list "w4a2-r5u-gm-chained-shl-add-commuted-tier1"
+            (xa-be-leaf-st-sum (xa-be-leaf-st-unify (xa-be-leaf-fx-gmc "(l.add q1 s1)" 71777214294589696) cu1 "i64")) (list '("raw-u64-mod") '("i64") 0))
+      (list "w4a2-r5u-gm-chained-wrong-addend-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-gmc "(l.add s1 um)" 71777214294589696) cu1 "i64") nil)
+      (list "w4a2-r5u-gm-chained-sub-form-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-gmc "(l.sub s1 q1)" 71777214294589696) cu1 "i64") nil)
+      (list "w4a2-r5u-gm-chained-shl-sub-255-tier1"
+            (xa-be-leaf-st-sum (xa-be-leaf-st-unify (xa-be-leaf-fx-gmc "(l.sub s1 q1)" 72340172838076674) cu1 "i64"))
+            (list '("raw-u64-mod") '("i64") 0))
+      (list "w4a2-r5u-gm-narrow-quotient-shr-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-st-mut (xa-be-leaf-fx-gm 5165088340638674453) "(= (q i64) (l.shr t4" "(= (q i8) (l.shr t4")
+              cu1 "i64") nil)
+      (list "w4a2-r5u-gm-narrow-umulh-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-st-mut (xa-be-leaf-fx-gm 5165088340638674453) "(= (t1 i64) (l.umulh" "(= (t1 i8) (l.umulh")
+              cu1 "i64") nil)
+      (list "w4a2-r5u-gm-narrow-t2-sub-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-st-mut (xa-be-leaf-fx-gm 5165088340638674453) "(= (t2 i64) (l.sub" "(= (t2 i32) (l.sub") cu1 "i64") nil)
+      (list "w4a2-r5u-gm-narrow-t3-shr-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-st-mut (xa-be-leaf-fx-gm 5165088340638674453) "(= (t3 i64) (l.shr" "(= (t3 i32) (l.shr") cu1 "i64") nil)
+      (list "w4a2-r5u-gm-narrow-t4-add-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-st-mut (xa-be-leaf-fx-gm 5165088340638674453) "(= (t4 i64) (l.add" "(= (t4 i32) (l.add") cu1 "i64") nil)
+      (list "w4a2-r5u-gm-narrow-qd-mul-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-st-mut (xa-be-leaf-fx-gm 5165088340638674453) "(= (qd i64) (l.mul" "(= (qd i32) (l.mul") cu1 "i64") nil)
+      (list "w4a2-r5u-gm-chained-narrow-shl-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-fx-gmc-t "(l.add s1 q1)" 71777214294589696 "i8") cu1 "i64") nil)
+      (list "w4a2-r5u-gm-chained-sub-commuted-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-fx-gmc "(l.sub q1 s1)" 72340172838076674) cu1 "i64") nil)
+      (list "w4a2-r5u-gm-bounded-too-wide-declines"
+            (xa-be-leaf-st-unify (xa-be-leaf-fx-gmb 4611686018427387903 184467440737095517) cu1 "i64") nil)
       (list "w4a2-r5u-vsh-32-tier1" (xa-be-leaf-st-sum u-vsh) (list '("raw-i32") '("i64") 0))
       (list "w4a2-r5u-vsh-64-declines" (xa-be-leaf-st-unify (xa-be-leaf-fx-vsh 64) '(("k" . "i32")) "i64") nil)
       (list "w4a2-r7b-bool-join-ret-tier1" (and (pairp u-r7j) (not (xa-be-leaf-st-has-op-p (nth 1 u-r7j) "h.const" nil))) t)
@@ -417868,7 +417955,8 @@ pH U2 ^ !pH0 xA8w
 ;;; Split from xa_air_opt_loop.aln / xa_air_opt_r4.aln to respect the 3,000-LOC compiler module cap.
 ;;; Provides LSR cold-dominance, x86-64 caller-saved GPR clobber union, exact backward CFG liveness
 ;;; for invariant live-through GPR pressure (`xa-air-opt-loop-lsr-*`), and the PTW pass-order parity
-;;; debugging entry (`xa-air-opt-ptw-order-dump`).
+;;; debugging entry (`xa-air-opt-ptw-order-dump`), plus the range-proven remainder narrowing and bounded-dividend
+;;; division magic helpers of `xa-air-opt-kd-fn` (`xa-air-opt-kd-rem-st`, `xa-air-opt-kd-umagic`, `xa-air-opt-kd-div-rw`).
 
 ;; True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 (def xa-air-opt-loop-lsr-cold-dom-p ((b i64) (h i64) blocks idom (fuel i64))
@@ -419802,6 +419890,179 @@ pH U2 ^ !pH0 xA8w
     (if (null (car pr)) (cat "PARSE-ERR:" (str (cdr pr)))
       (let ((vr (xa-air-verify-mod (cdr pr))))
         (if (car vr) "OK" (cat "VERIFY-ERR:" (xa-air-drv-join-errs (nth 1 vr) "")))))))
+
+;; Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
+;; divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
+;; `_kdu_q_<dn>`, `_kdu_h_<dn>`, `_kdu_p_<dn>` already names a value in `valtbl` (distinct prefixes and the unique
+;; destination `dn` keep the temporaries of different rewrites apart).
+(def xa-air-opt-kd-drw (opstr u32-p ra rb dn valtbl)
+  (let ((sdn (str dn)))
+    (list opstr t u32-p (cdr ra) (if (= (car rb) (cdr rb)) (car rb) nil)
+      (and (not (null valtbl))
+           (not (or (has valtbl (cat "_kdu_q_" sdn)) (has valtbl (cat "_kdu_h_" sdn)) (has valtbl (cat "_kdu_p_" sdn))))))))
+
+;; Range-aware remainder step for `xa-air-opt-kd-step-inst` (state vec: rng loc fold cmp vbits div mul div-rw): a
+;; truncating `l.srem`/`l.urem` of a dividend in [0, a_hi] by a divisor in [b_lo >= 1, b_hi] equals the unsigned
+;; remainder and lies in [0, min(a_hi, b_hi - 1)], so record that interval (folding the floor sign fix) and mark the
+;; instruction for `xa-air-opt-kd-div-rw` (`xa-air-opt-kd-drw`).
+(def xa-air-opt-kd-rem-st (st dn opstr ra rb valtbl)
+  (if (and (pairp ra) (pairp rb) (>= (car ra) 0) (>= (car rb) 1))
+    (let* ((bm1 (- (cdr rb) 1))
+           (rr (cons 0 (if (< (cdr ra) bm1) (cdr ra) bm1))))
+      (vec (put (vec-ref st 0) dn rr) (put (vec-ref st 1) dn rr) (vec-ref st 2) (vec-ref st 3) (vec-ref st 4)
+        (vec-ref st 5) (vec-ref st 6) (put (vec-ref st 7) dn (xa-air-opt-kd-drw opstr nil ra rb dn valtbl))))
+    st))
+
+;; Smallest shift s in [s, 63] whose magic m = ceil(2^(64+s)/d) fits 64 bits and satisfies x' * (m*d - 2^(64+s)) <
+;; 2^(64+s) (`p` = 2^(64+s)) for x' = (floor(xmax/d) + 1)*d - 1 >= xmax, as `(s . m)`, else nil. Then floor(x*m / 2^(64+s))
+;; = floor(x/d) for every x in [0, x']: with x = q*d + r and e = m*d - 2^(64+s), x*m / 2^(64+s) = q + (r + x*e / 2^(64+s)) / d
+;; and r + x*e / 2^(64+s) < d. Using x' (not xmax) matches the leaf C-ABI check `xa-be-leaf-iv-gm-ineq` exactly.
+(def xa-air-opt-kd-umagic (d xmax (s i64) p)
+  (if (fx> s 63)
+    nil
+    (let* ((m (+ (/ p d) (if (= (mod p d) 0) 0 1)))
+           (e (- (* m d) p))
+           (xr (- (* (+ (/ xmax d) 1) d) 1)))
+      (cond
+        ((>= m 18446744073709551616) nil)
+        ((< (* xr e) p) (cons s m))
+        (t (xa-air-opt-kd-umagic d xmax (fx+ s 1) (* p 2)))))))
+
+;; Rewrite one range-proven division `ins` for `xa-air-opt-kd-rw-insts` from `drw` (`xa-air-opt-kd-drw`). A constant
+;; non-power-of-two divisor d >= 3 with a bounded magic and free temporary names becomes q = umulh(a, m) [>> s]
+;; (rem: a - q*d), returned as a reversed instruction list (no add/shift fixup and no sign fix: the dividend is proven
+;; in [0, a_hi]). Otherwise `l.udiv`/`l.urem` with `nz` (plus `u32` for 32-bit quotient operands), or nil if unchanged.
+(def xa-air-opt-kd-div-rw (ins opstr drw)
+  (let* ((dsts (xa-air-inst-dsts ins))
+         (args (xa-air-inst-args ins))
+         (src (xa-air-inst-src ins))
+         (attrs0 (xa-air-inst-attrs ins))
+         (rem-p (or (equal opstr "l.srem") (equal opstr "l.urem")))
+         (xmax (nth 3 drw))
+         (d (nth 4 drw))
+         (mg (if (and (nth 5 drw) (numberp d) (not (f64p d)) (>= d 3) (fx< (xa-air-opt-u64-pow2-exp d) 1)
+                      (numberp xmax) (not (f64p xmax)) (>= xmax d))
+               (xa-air-opt-kd-umagic d xmax 0 18446744073709551616)
+               nil)))
+    (cond
+      ;; Dividend bound below the divisor: quotient 0, remainder = dividend.
+      ((and (numberp d) (not (f64p d)) (>= d 1) (numberp xmax) (not (f64p xmax)) (>= xmax 0) (< xmax d))
+       (xa-air-mk-inst dsts "l.add" (list (if rem-p (nth 0 args) (list 'imm-i 0)) (list 'imm-i 0)) (xa-air-inst-facts ins) src nil))
+      ((not (null mg))
+       (let* ((dn (str (xa-air-v-dst-name (car dsts))))
+              (a0 (nth 0 args))
+              (s (car mg))
+              (fa (xa-air-opt-attrs-del (xa-air-opt-attrs-del attrs0 "nz") "u32"))
+              (qn (if rem-p (cat "_kdu_q_" dn) nil))
+              (q-dsts (if rem-p (list (list qn "i64")) dsts))
+              (hn (cat "_kdu_h_" dn))
+              (qi (if (fx= s 0)
+                    (list (xa-air-mk-inst q-dsts "l.umulh" (list a0 (list 'imm-i (xa-air-opt-i64-wrap (cdr mg))))
+                            (if rem-p nil (xa-air-inst-facts ins)) src (if rem-p nil fa)))
+                    (list (xa-air-mk-inst q-dsts "l.shr" (list (list 'var hn) (list 'imm-i s))
+                            (if rem-p nil (xa-air-inst-facts ins)) src (if rem-p nil fa))
+                          (xa-air-mk-inst (list (list hn "i64")) "l.umulh"
+                            (list a0 (list 'imm-i (xa-air-opt-i64-wrap (cdr mg)))) nil src nil)))))
+         (if (not rem-p)
+           qi
+           (let ((pn (cat "_kdu_p_" dn)))
+             (cons (xa-air-mk-inst dsts "l.sub" (list a0 (list 'var pn)) (xa-air-inst-facts ins) src fa)
+               (cons (xa-air-mk-inst (list (list pn "i64")) "l.mul" (list (list 'var qn) (list 'imm-i d)) nil src nil)
+                 qi))))))
+      (t
+       (let* ((u32-p (nth 2 drw))
+              (has-nz (xa-air-opt-tags-has-p attrs0 "nz"))
+              (has-u32 (xa-air-opt-tags-has-p attrs0 "u32")))
+         (if (or (equal opstr "l.sdiv") (equal opstr "l.srem") (not has-nz) (and u32-p (not has-u32)))
+           (let* ((a1 (if has-nz attrs0 (xa-air-opt-attrs-set attrs0 "nz" t)))
+                  (a2 (if (and u32-p (not has-u32)) (xa-air-opt-attrs-set a1 "u32" t) a1)))
+             (xa-air-mk-inst dsts (if rem-p "l.urem" "l.udiv") args (xa-air-inst-facts ins) src a2))
+           nil))))))
+
+;; Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed.
+(def- xa-air-opt-kd-rem-st-n (m f op) (if (null m) -1 (xa-air-opt-loop-st-n m f op)))
+
+;; True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs.
+(def- xa-air-opt-kd-umagic-ok (d xmax xs)
+  (let ((mg (xa-air-opt-kd-umagic d xmax 0 18446744073709551616)))
+    (and (not (null mg))
+         (xa-air-opt-kd-umagic-pts d (cdr mg) (xa-air-opt-kb-pow2 (fx+ 64 (car mg))) xs))))
+
+;; True when floor(x*m / p) = floor(x/d) for every x in xs.
+(def- xa-air-opt-kd-umagic-pts (d m p xs)
+  (or (null xs) (and (= (/ (* (car xs) m) p) (/ (car xs) d)) (xa-air-opt-kd-umagic-pts d m p (cdr xs)))))
+
+;; AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
+;; `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
+;; fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
+(def xa-air-opt-kd-rem-selftest ()
+  (let* ((src (cat "(air-module kr_st\n"
+                "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n"
+                "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n"
+                "      (= (o i64) (l.add r a)) (ret o)))\n"
+                "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n"
+                "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n"
+                "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n"
+                "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n"
+                "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n"
+                "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n"
+                "      (= (o i64) (l.add r q)) (ret o)))\n"
+                "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n"
+                "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n"))
+         (pr (xa-air-parse-str src)))
+    (if (xa-air-err-p pr)
+      (list (cat "kr-parse: " (str (cdr pr))))
+      (let* ((m0 (cdr pr))
+             (lo (xa-air-opt-l-mod m0))
+             (m (if (xa-air-err-p lo) nil (cdr lo)))
+             (v1 (if (null m) (list nil nil) (xa-air-verify-mod-opts m t))))
+        (xa-air-opt-licm-st-fails
+          (list
+            (xa-air-opt-licm-st-check (not (null (car v1))) "kr-out-verify")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_var" "l.urem") 1) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_var" "l.srem") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_var" "l.sar") 0))
+              "kr-rem-var-urem-floor-fix-folded")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.umulh") 1) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.srem") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.urem") 0)
+                   (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.mulh") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.sar") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.shr") 0))
+              "kr-rem-const-bounded-magic")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.umulh") 1) (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.sdiv") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.udiv") 0)
+                   (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.sub") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.add") 0))
+              "kr-div-wide-fixup-free-magic")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_signed" "l.umulh") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_signed" "l.urem") 0)) "kr-rem-unbounded-stays-signed")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_name_clash" "l.srem") 0) (fx>= (xa-air-opt-kd-rem-st-n m "kr_name_clash" "l.shr") 1)
+                   (not (null (xa-air-opt-kd-drw "l.srem" nil (cons 0 9) (cons 100 100) "r" (put (map) "_kdu_q_r" t))))
+                   (null (nth 5 (xa-air-opt-kd-drw "l.srem" nil (cons 0 9) (cons 100 100) "r" (put (map) "_kdu_q_r" t))))
+                   (nth 5 (xa-air-opt-kd-drw "l.srem" nil (cons 0 9) (cons 100 100) "r" (put (map) "x" t))))
+              "kr-temp-name-clash-falls-back")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.umulh") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.mulh") 0)
+                   (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.srem") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.sdiv") 0)
+                   (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.urem") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.udiv") 0))
+              "kr-dividend-below-divisor-folds")
+            (xa-air-opt-licm-st-check
+              (let ((w63 9223372036854775807))
+                (and (equal (car (xa-air-opt-kd-umagic 100 1023 0 18446744073709551616)) 0)
+                     (xa-air-opt-kd-umagic-ok 100 1023 '(0 99 100 101 1023))
+                     (xa-air-opt-kd-umagic-ok 7 1152921504606846975 '(0 6 7 8 1152921504606846975))
+                     (xa-air-opt-kd-umagic-ok 100 w63 (list 0 99 100 (- w63 1) w63))
+                     (null (xa-air-opt-kd-umagic (- w63 1) w63 0 18446744073709551616))
+                     (xa-air-opt-kd-umagic-ok 3 w63 (list 0 2 3 (- w63 1) w63))
+                     (>= (cdr (xa-air-opt-kd-umagic 100 w63 0 18446744073709551616)) 9223372036854775808)))
+              "kr-umagic-exact-at-bounds")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_negd" "l.umulh") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_negd" "l.urem") 0)) "kr-rem-neg-divisor-stays-signed"))
+          nil)))))
 
 ;;; xa_air_opt_r5.aln -- Post-MATURE AWFY R5 general-purpose AIR-L optimizations:
 ;;;   R5-1: Cross-block `trunc(sext(x32)) -> x32` & `l.loadx`/`l.storex` constant-offset folding

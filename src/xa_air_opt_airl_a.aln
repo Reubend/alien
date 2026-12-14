@@ -2910,7 +2910,7 @@
                 "o2-interpass-fold-3hop-verified")
               (xa-air-opt-st-hcheck-bp-check))
             (xa-air-opt-st-srng-binop-checks))
-          (append (xa-air-opt-su-selftest) (append (xa-air-opt-kd-selftest) (xa-air-opt-r496-selftest))))))))
+          (append (xa-air-opt-su-selftest) (append (xa-air-opt-kd-selftest) (append (xa-air-opt-kd-rem-selftest) (xa-air-opt-r496-selftest)))))))))
 
 ;; Verify `-O2` AIR-H inter-pass folding preserves `(kind u8-vec)` loop-header block params fed by `h.check` or `h.refine`.
 (def- xa-air-opt-st-hcheck-bp-check ()

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 243 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 246 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1986,25 +1986,13 @@ func xaBeLeafIvSelOpStep(st any, env any, cfg any, k any, fuel any) any {
 }
 
 // Verify exact Granlund-Montgomery constant-divisor unsigned remainder `x - q * d` (from `-O2` strength reduction of
-// `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every 64-bit
-// unsigned word x, returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
+// `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every unsigned
+// word x <= uhi(x) (this analysis's own bound, so bounded-dividend magics from `xa-air-opt-kd-div-rw` qualify),
+// returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
 func xaBeLeafIvGmRem(cfg any, oa any, ob any, va any) any {
 	xk := func() any { if (pairp(oa) && alEq(alHead(oa), alSym("var"))) { return xaBeLeafIvCkey(cfg, nth(1, oa)) }; return nil }()
 	qdi := func() any { if (alTruthy(xk) && pairp(ob) && alEq(alHead(ob), alSym("var"))) { return xaBeLeafIvDef(cfg, nth(1, ob)) }; return nil }()
-	qdas := func() any { if (alTruthy(qdi) && alEqual(alStr(xaAirInstOp(qdi)), "l.mul")) { return xaAirInstArgs(qdi) }; return nil }()
-	dw := func() any {
-		if (pairp(qdas) && pairp(alTail(qdas))) {
-			if alTruthy(xaBeLeafIvImmw(nth(1, qdas))) {
-				return alCons(alHead(qdas), alTail(xaBeLeafIvImmw(nth(1, qdas))))
-			} else if alTruthy(xaBeLeafIvImmw(alHead(qdas))) {
-				return alCons(nth(1, qdas), alTail(xaBeLeafIvImmw(alHead(qdas))))
-			} else {
-				return nil
-			}
-		} else {
-			return nil
-		}
-	}()
+	dw := xaBeLeafIvGmQd(cfg, qdi)
 	q := func() any {
 		if (alTruthy(dw) &&
 			(alTail(dw) >= 2) &&
@@ -2016,7 +2004,14 @@ func xaBeLeafIvGmRem(cfg any, oa any, ob any, va any) any {
 		}
 	}()
 	d := func() any { if alTruthy(q) { return alTail(dw) }; return nil }()
-	if (alTruthy(q) && alTruthy(xaBeLeafIvGmQOkP(cfg, q, xk, d))) {
+	if (alTruthy(q) &&
+		alTruthy(xaBeLeafIvGmQOkP(
+			cfg,
+			q,
+			xk,
+			d,
+			func() any { if vecp(va) { return xaBeLeafIvUhi(va) }; return nil }(),
+		))) {
 		return xaBeLeafIvNorm(
 			xaBeLeafIvSmin(),
 			xaBeLeafIvSmax(),
@@ -2029,9 +2024,64 @@ func xaBeLeafIvGmRem(cfg any, oa any, ob any, va any) any {
 	}
 }
 
-// True when SSA name q computes exact `floor(x / d)` for every u64 word x by either the simple `(umulh x m) >> sh`
-// or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence.
-func xaBeLeafIvGmQOkP(cfg any, q any, xk any, d any) any {
+// `(q-op . d)` when instruction `qdi` computes `q * d` (mod 2^64) for a constant d: `(l.mul q d)` (either order), or
+// the strength-reduced `(l.add (l.shl q k) q)` (d = 2^k + 1, either add order) or `(l.sub (l.shl q k) q)` (d = 2^k - 1).
+// Every matched product instruction must have one full-width `i64` destination (a narrow one would wrap).
+func xaBeLeafIvGmQd(cfg any, qdi any) any {
+	op := func() any { if alTruthy(qdi) { return alStr(xaAirInstOp(qdi)) }; return "" }()
+	as := func() any { if alTruthy(qdi) { return xaAirInstArgs(qdi) }; return nil }()
+	if (!(pairp(as) && pairp(alTail(as)) && alTruthy(xaBeLeafIvGmI64DstP(qdi)))) {
+		return nil
+	} else if alEqual(op, "l.mul") {
+		if alTruthy(xaBeLeafIvImmw(nth(1, as))) {
+			return alCons(alHead(as), alTail(xaBeLeafIvImmw(nth(1, as))))
+		} else if alTruthy(xaBeLeafIvImmw(alHead(as))) {
+			return alCons(nth(1, as), alTail(xaBeLeafIvImmw(alHead(as))))
+		} else {
+			return nil
+		}
+	} else if alEqual(op, "l.sub") {
+		return xaBeLeafIvGmShq(cfg, alHead(as), nth(1, as), true)
+	} else if alEqual(op, "l.add") {
+		r := xaBeLeafIvGmShq(cfg, alHead(as), nth(1, as), nil)
+		if alTruthy(r) {
+			return r
+		} else {
+			return xaBeLeafIvGmShq(cfg, nth(1, as), alHead(as), nil)
+		}
+	} else {
+		return nil
+	}
+}
+
+// `(qop . 2^k -/+ 1)` when `sop` names `(l.shl q (imm k))` for the same SSA variable q as `qop` and 1 <= k <= 62.
+func xaBeLeafIvGmShq(cfg any, sop any, qop any, subP any) any {
+	si := func() any { if (pairp(sop) && alEq(alHead(sop), alSym("var"))) { return xaBeLeafIvDef(cfg, nth(1, sop)) }; return nil }()
+	sas := func() any { if (alTruthy(si) && alEqual(alStr(xaAirInstOp(si)), "l.shl") && alTruthy(xaBeLeafIvGmI64DstP(si))) { return xaAirInstArgs(si) }; return nil }()
+	k := func() any { if (pairp(sas) && pairp(alTail(sas))) { return xaBeLeafIvShcnt(nth(1, sas)) }; return nil }()
+	if (alTruthy(k) &&
+		(k >= 1) &&
+		(k <= 62) &&
+		pairp(qop) &&
+		alEq(alHead(qop), alSym("var")) &&
+		pairp(alHead(sas)) &&
+		alEq(alHead(alHead(sas)), alSym("var")) &&
+		alEqual(nth(1, alHead(sas)), nth(1, qop))) {
+		return alCons(qop, func() any { if alTruthy(subP) { return (xaBeLeafIvPow2(k) - 1) }; return (xaBeLeafIvPow2(k) + 1) }())
+	} else {
+		return nil
+	}
+}
+
+// True when instruction `i` has exactly one destination and its type is `i64`.
+func xaBeLeafIvGmI64DstP(i any) any {
+	ds := xaAirInstDsts(i)
+	return (pairp(ds) && (alTail(ds) == nil) && alEqual(alStr(xaAirVDstType(alHead(ds))), "i64"))
+}
+
+// True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
+// `(umulh x m) >> sh` or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence, every step `i64`.
+func xaBeLeafIvGmQOkP(cfg any, q any, xk any, d any, xhi any) any {
 	qi := xaBeLeafIvDef(cfg, q)
 	qop := func() any { if alTruthy(qi) { return alStr(xaAirInstOp(qi)) }; return "" }()
 	qas := func() any { if alTruthy(qi) { return xaAirInstArgs(qi) }; return nil }()
@@ -2046,29 +2096,34 @@ func xaBeLeafIvGmQOkP(cfg any, q any, xk any, d any) any {
 			return nil
 		}
 	}()
+	shOk := alOr((sh == nil), func() any { return xaBeLeafIvGmI64DstP(qi) })
 	src := func() any { if (!(sh == nil)) { return nth(1, alHead(qas)) }; return q }()
 	shn := func() any { if (!(sh == nil)) { return sh }; return 0 }()
 	m1 := xaBeLeafIvGmUmulh(cfg, src, xk)
 	m2 := func() any { if alTruthy(m1) { return nil }; return xaBeLeafIvGmAddsh(cfg, src, xk) }()
-	if (!(m1 == nil)) {
-		return xaBeLeafIvGmIneq(m1, xaBeLeafIvPow2(alWrap((64 + shn))), d)
+	if (!alTruthy(shOk)) {
+		return nil
+	} else if (!(m1 == nil)) {
+		return xaBeLeafIvGmIneq(m1, xaBeLeafIvPow2(alWrap((64 + shn))), d, xhi)
 	} else if (!(m2 == nil)) {
-		return xaBeLeafIvGmIneq((xaBeLeafIvP64() + m2), xaBeLeafIvPow2(alWrap((65 + shn))), d)
+		return xaBeLeafIvGmIneq((xaBeLeafIvP64() + m2), xaBeLeafIvPow2(alWrap((65 + shn))), d, xhi)
 	} else {
 		return nil
 	}
 }
 
-// Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`.
-func xaBeLeafIvGmIneq(m any, p any, d any) any {
+// Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`
+// with kmax = floor(min(xhi, 2^64 - 1) / d) for dividends x <= xhi (x = k*d + r, k <= kmax, r <= d - 1).
+func xaBeLeafIvGmIneq(m any, p any, d any, xhi any) any {
 	md := (m * d)
-	return ((md >= p) && (((xaBeLeafIvFdiv(xaBeLeafIvUmax(), d) * (md - p)) + ((d - 1) * m)) < p))
+	xm := func() any { if (numberp(xhi) && (xhi >= 0) && (xhi < xaBeLeafIvUmax())) { return xhi }; return xaBeLeafIvUmax() }()
+	return ((md >= p) && (((xaBeLeafIvFdiv(xm, d) * (md - p)) + ((d - 1) * m)) < p))
 }
 
 // Match `src = (l.umulh x (imm-i m))` (either operand order) for key xk, returning unsigned m or nil.
 func xaBeLeafIvGmUmulh(cfg any, src any, xk any) any {
 	i := xaBeLeafIvDef(cfg, src)
-	as := func() any { if (alTruthy(i) && alEqual(alStr(xaAirInstOp(i)), "l.umulh")) { return xaAirInstArgs(i) }; return nil }()
+	as := func() any { if (alTruthy(i) && alEqual(alStr(xaAirInstOp(i)), "l.umulh") && alTruthy(xaBeLeafIvGmI64DstP(i))) { return xaAirInstArgs(i) }; return nil }()
 	if (!(pairp(as) && pairp(alTail(as)))) {
 		return nil
 	} else if (pairp(alHead(as)) &&
@@ -2089,7 +2144,7 @@ func xaBeLeafIvGmUmulh(cfg any, src any, xk any) any {
 // Match `src = (l.add t1 (l.shr (l.sub x t1) (i 1)))` (either add order) where `t1 = (l.umulh x m)`, returning m or nil.
 func xaBeLeafIvGmAddsh(cfg any, src any, xk any) any {
 	i := xaBeLeafIvDef(cfg, src)
-	as := func() any { if (alTruthy(i) && alEqual(alStr(xaAirInstOp(i)), "l.add")) { return xaAirInstArgs(i) }; return nil }()
+	as := func() any { if (alTruthy(i) && alEqual(alStr(xaAirInstOp(i)), "l.add") && alTruthy(xaBeLeafIvGmI64DstP(i))) { return xaAirInstArgs(i) }; return nil }()
 	if (pairp(as) &&
 		pairp(alTail(as)) &&
 		pairp(alHead(as)) &&
@@ -2110,7 +2165,7 @@ func xaBeLeafIvGmAddsh(cfg any, src any, xk any) any {
 func xaBeLeafIvGmAddsh1(cfg any, t1 any, t3 any, xk any) any {
 	m := xaBeLeafIvGmUmulh(cfg, t1, xk)
 	i3 := func() any { if alTruthy(m) { return xaBeLeafIvDef(cfg, t3) }; return nil }()
-	a3 := func() any { if (alTruthy(i3) && alEqual(alStr(xaAirInstOp(i3)), "l.shr")) { return xaAirInstArgs(i3) }; return nil }()
+	a3 := func() any { if (alTruthy(i3) && alEqual(alStr(xaAirInstOp(i3)), "l.shr") && alTruthy(xaBeLeafIvGmI64DstP(i3))) { return xaAirInstArgs(i3) }; return nil }()
 	t2 := func() any {
 		if (pairp(a3) &&
 			pairp(alTail(a3)) &&
@@ -2123,7 +2178,7 @@ func xaBeLeafIvGmAddsh1(cfg any, t1 any, t3 any, xk any) any {
 		}
 	}()
 	i2 := func() any { if alTruthy(t2) { return xaBeLeafIvDef(cfg, t2) }; return nil }()
-	a2 := func() any { if (alTruthy(i2) && alEqual(alStr(xaAirInstOp(i2)), "l.sub")) { return xaAirInstArgs(i2) }; return nil }()
+	a2 := func() any { if (alTruthy(i2) && alEqual(alStr(xaAirInstOp(i2)), "l.sub") && alTruthy(xaBeLeafIvGmI64DstP(i2))) { return xaAirInstArgs(i2) }; return nil }()
 	if (pairp(a2) &&
 		pairp(alTail(a2)) &&
 		pairp(alHead(a2)) &&

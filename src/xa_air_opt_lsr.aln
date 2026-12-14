@@ -3,7 +3,8 @@
 ;;; Split from xa_air_opt_loop.aln / xa_air_opt_r4.aln to respect the 3,000-LOC compiler module cap.
 ;;; Provides LSR cold-dominance, x86-64 caller-saved GPR clobber union, exact backward CFG liveness
 ;;; for invariant live-through GPR pressure (`xa-air-opt-loop-lsr-*`), and the PTW pass-order parity
-;;; debugging entry (`xa-air-opt-ptw-order-dump`).
+;;; debugging entry (`xa-air-opt-ptw-order-dump`), plus the range-proven remainder narrowing and bounded-dividend
+;;; division magic helpers of `xa-air-opt-kd-fn` (`xa-air-opt-kd-rem-st`, `xa-air-opt-kd-umagic`, `xa-air-opt-kd-div-rw`).
 
 ;; True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 (def xa-air-opt-loop-lsr-cold-dom-p ((b i64) (h i64) blocks idom (fuel i64))
@@ -1937,3 +1938,176 @@
     (if (null (car pr)) (cat "PARSE-ERR:" (str (cdr pr)))
       (let ((vr (xa-air-verify-mod (cdr pr))))
         (if (car vr) "OK" (cat "VERIFY-ERR:" (xa-air-drv-join-errs (nth 1 vr) "")))))))
+
+;; Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
+;; divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
+;; `_kdu_q_<dn>`, `_kdu_h_<dn>`, `_kdu_p_<dn>` already names a value in `valtbl` (distinct prefixes and the unique
+;; destination `dn` keep the temporaries of different rewrites apart).
+(def xa-air-opt-kd-drw (opstr u32-p ra rb dn valtbl)
+  (let ((sdn (str dn)))
+    (list opstr t u32-p (cdr ra) (if (= (car rb) (cdr rb)) (car rb) nil)
+      (and (not (null valtbl))
+           (not (or (has valtbl (cat "_kdu_q_" sdn)) (has valtbl (cat "_kdu_h_" sdn)) (has valtbl (cat "_kdu_p_" sdn))))))))
+
+;; Range-aware remainder step for `xa-air-opt-kd-step-inst` (state vec: rng loc fold cmp vbits div mul div-rw): a
+;; truncating `l.srem`/`l.urem` of a dividend in [0, a_hi] by a divisor in [b_lo >= 1, b_hi] equals the unsigned
+;; remainder and lies in [0, min(a_hi, b_hi - 1)], so record that interval (folding the floor sign fix) and mark the
+;; instruction for `xa-air-opt-kd-div-rw` (`xa-air-opt-kd-drw`).
+(def xa-air-opt-kd-rem-st (st dn opstr ra rb valtbl)
+  (if (and (pairp ra) (pairp rb) (>= (car ra) 0) (>= (car rb) 1))
+    (let* ((bm1 (- (cdr rb) 1))
+           (rr (cons 0 (if (< (cdr ra) bm1) (cdr ra) bm1))))
+      (vec (put (vec-ref st 0) dn rr) (put (vec-ref st 1) dn rr) (vec-ref st 2) (vec-ref st 3) (vec-ref st 4)
+        (vec-ref st 5) (vec-ref st 6) (put (vec-ref st 7) dn (xa-air-opt-kd-drw opstr nil ra rb dn valtbl))))
+    st))
+
+;; Smallest shift s in [s, 63] whose magic m = ceil(2^(64+s)/d) fits 64 bits and satisfies x' * (m*d - 2^(64+s)) <
+;; 2^(64+s) (`p` = 2^(64+s)) for x' = (floor(xmax/d) + 1)*d - 1 >= xmax, as `(s . m)`, else nil. Then floor(x*m / 2^(64+s))
+;; = floor(x/d) for every x in [0, x']: with x = q*d + r and e = m*d - 2^(64+s), x*m / 2^(64+s) = q + (r + x*e / 2^(64+s)) / d
+;; and r + x*e / 2^(64+s) < d. Using x' (not xmax) matches the leaf C-ABI check `xa-be-leaf-iv-gm-ineq` exactly.
+(def xa-air-opt-kd-umagic (d xmax (s i64) p)
+  (if (fx> s 63)
+    nil
+    (let* ((m (+ (/ p d) (if (= (mod p d) 0) 0 1)))
+           (e (- (* m d) p))
+           (xr (- (* (+ (/ xmax d) 1) d) 1)))
+      (cond
+        ((>= m 18446744073709551616) nil)
+        ((< (* xr e) p) (cons s m))
+        (t (xa-air-opt-kd-umagic d xmax (fx+ s 1) (* p 2)))))))
+
+;; Rewrite one range-proven division `ins` for `xa-air-opt-kd-rw-insts` from `drw` (`xa-air-opt-kd-drw`). A constant
+;; non-power-of-two divisor d >= 3 with a bounded magic and free temporary names becomes q = umulh(a, m) [>> s]
+;; (rem: a - q*d), returned as a reversed instruction list (no add/shift fixup and no sign fix: the dividend is proven
+;; in [0, a_hi]). Otherwise `l.udiv`/`l.urem` with `nz` (plus `u32` for 32-bit quotient operands), or nil if unchanged.
+(def xa-air-opt-kd-div-rw (ins opstr drw)
+  (let* ((dsts (xa-air-inst-dsts ins))
+         (args (xa-air-inst-args ins))
+         (src (xa-air-inst-src ins))
+         (attrs0 (xa-air-inst-attrs ins))
+         (rem-p (or (equal opstr "l.srem") (equal opstr "l.urem")))
+         (xmax (nth 3 drw))
+         (d (nth 4 drw))
+         (mg (if (and (nth 5 drw) (numberp d) (not (f64p d)) (>= d 3) (fx< (xa-air-opt-u64-pow2-exp d) 1)
+                      (numberp xmax) (not (f64p xmax)) (>= xmax d))
+               (xa-air-opt-kd-umagic d xmax 0 18446744073709551616)
+               nil)))
+    (cond
+      ;; Dividend bound below the divisor: quotient 0, remainder = dividend.
+      ((and (numberp d) (not (f64p d)) (>= d 1) (numberp xmax) (not (f64p xmax)) (>= xmax 0) (< xmax d))
+       (xa-air-mk-inst dsts "l.add" (list (if rem-p (nth 0 args) (list 'imm-i 0)) (list 'imm-i 0)) (xa-air-inst-facts ins) src nil))
+      ((not (null mg))
+       (let* ((dn (str (xa-air-v-dst-name (car dsts))))
+              (a0 (nth 0 args))
+              (s (car mg))
+              (fa (xa-air-opt-attrs-del (xa-air-opt-attrs-del attrs0 "nz") "u32"))
+              (qn (if rem-p (cat "_kdu_q_" dn) nil))
+              (q-dsts (if rem-p (list (list qn "i64")) dsts))
+              (hn (cat "_kdu_h_" dn))
+              (qi (if (fx= s 0)
+                    (list (xa-air-mk-inst q-dsts "l.umulh" (list a0 (list 'imm-i (xa-air-opt-i64-wrap (cdr mg))))
+                            (if rem-p nil (xa-air-inst-facts ins)) src (if rem-p nil fa)))
+                    (list (xa-air-mk-inst q-dsts "l.shr" (list (list 'var hn) (list 'imm-i s))
+                            (if rem-p nil (xa-air-inst-facts ins)) src (if rem-p nil fa))
+                          (xa-air-mk-inst (list (list hn "i64")) "l.umulh"
+                            (list a0 (list 'imm-i (xa-air-opt-i64-wrap (cdr mg)))) nil src nil)))))
+         (if (not rem-p)
+           qi
+           (let ((pn (cat "_kdu_p_" dn)))
+             (cons (xa-air-mk-inst dsts "l.sub" (list a0 (list 'var pn)) (xa-air-inst-facts ins) src fa)
+               (cons (xa-air-mk-inst (list (list pn "i64")) "l.mul" (list (list 'var qn) (list 'imm-i d)) nil src nil)
+                 qi))))))
+      (t
+       (let* ((u32-p (nth 2 drw))
+              (has-nz (xa-air-opt-tags-has-p attrs0 "nz"))
+              (has-u32 (xa-air-opt-tags-has-p attrs0 "u32")))
+         (if (or (equal opstr "l.sdiv") (equal opstr "l.srem") (not has-nz) (and u32-p (not has-u32)))
+           (let* ((a1 (if has-nz attrs0 (xa-air-opt-attrs-set attrs0 "nz" t)))
+                  (a2 (if (and u32-p (not has-u32)) (xa-air-opt-attrs-set a1 "u32" t) a1)))
+             (xa-air-mk-inst dsts (if rem-p "l.urem" "l.udiv") args (xa-air-inst-facts ins) src a2))
+           nil))))))
+
+;; Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed.
+(def- xa-air-opt-kd-rem-st-n (m f op) (if (null m) -1 (xa-air-opt-loop-st-n m f op)))
+
+;; True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs.
+(def- xa-air-opt-kd-umagic-ok (d xmax xs)
+  (let ((mg (xa-air-opt-kd-umagic d xmax 0 18446744073709551616)))
+    (and (not (null mg))
+         (xa-air-opt-kd-umagic-pts d (cdr mg) (xa-air-opt-kb-pow2 (fx+ 64 (car mg))) xs))))
+
+;; True when floor(x*m / p) = floor(x/d) for every x in xs.
+(def- xa-air-opt-kd-umagic-pts (d m p xs)
+  (or (null xs) (and (= (/ (* (car xs) m) p) (/ (car xs) d)) (xa-air-opt-kd-umagic-pts d m p (cdr xs)))))
+
+;; AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
+;; `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
+;; fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
+(def xa-air-opt-kd-rem-selftest ()
+  (let* ((src (cat "(air-module kr_st\n"
+                "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n"
+                "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n"
+                "      (= (o i64) (l.add r a)) (ret o)))\n"
+                "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n"
+                "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n"
+                "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n"
+                "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n"
+                "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n"
+                "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n"
+                "      (= (o i64) (l.add r q)) (ret o)))\n"
+                "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n"
+                "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n"
+                "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n"))
+         (pr (xa-air-parse-str src)))
+    (if (xa-air-err-p pr)
+      (list (cat "kr-parse: " (str (cdr pr))))
+      (let* ((m0 (cdr pr))
+             (lo (xa-air-opt-l-mod m0))
+             (m (if (xa-air-err-p lo) nil (cdr lo)))
+             (v1 (if (null m) (list nil nil) (xa-air-verify-mod-opts m t))))
+        (xa-air-opt-licm-st-fails
+          (list
+            (xa-air-opt-licm-st-check (not (null (car v1))) "kr-out-verify")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_var" "l.urem") 1) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_var" "l.srem") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_var" "l.sar") 0))
+              "kr-rem-var-urem-floor-fix-folded")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.umulh") 1) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.srem") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.urem") 0)
+                   (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.mulh") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.sar") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_const" "l.shr") 0))
+              "kr-rem-const-bounded-magic")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.umulh") 1) (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.sdiv") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.udiv") 0)
+                   (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.sub") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_div_wide" "l.add") 0))
+              "kr-div-wide-fixup-free-magic")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_signed" "l.umulh") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_signed" "l.urem") 0)) "kr-rem-unbounded-stays-signed")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_name_clash" "l.srem") 0) (fx>= (xa-air-opt-kd-rem-st-n m "kr_name_clash" "l.shr") 1)
+                   (not (null (xa-air-opt-kd-drw "l.srem" nil (cons 0 9) (cons 100 100) "r" (put (map) "_kdu_q_r" t))))
+                   (null (nth 5 (xa-air-opt-kd-drw "l.srem" nil (cons 0 9) (cons 100 100) "r" (put (map) "_kdu_q_r" t))))
+                   (nth 5 (xa-air-opt-kd-drw "l.srem" nil (cons 0 9) (cons 100 100) "r" (put (map) "x" t))))
+              "kr-temp-name-clash-falls-back")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.umulh") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.mulh") 0)
+                   (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.srem") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.sdiv") 0)
+                   (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.urem") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_small" "l.udiv") 0))
+              "kr-dividend-below-divisor-folds")
+            (xa-air-opt-licm-st-check
+              (let ((w63 9223372036854775807))
+                (and (equal (car (xa-air-opt-kd-umagic 100 1023 0 18446744073709551616)) 0)
+                     (xa-air-opt-kd-umagic-ok 100 1023 '(0 99 100 101 1023))
+                     (xa-air-opt-kd-umagic-ok 7 1152921504606846975 '(0 6 7 8 1152921504606846975))
+                     (xa-air-opt-kd-umagic-ok 100 w63 (list 0 99 100 (- w63 1) w63))
+                     (null (xa-air-opt-kd-umagic (- w63 1) w63 0 18446744073709551616))
+                     (xa-air-opt-kd-umagic-ok 3 w63 (list 0 2 3 (- w63 1) w63))
+                     (>= (cdr (xa-air-opt-kd-umagic 100 w63 0 18446744073709551616)) 9223372036854775808)))
+              "kr-umagic-exact-at-bounds")
+            (xa-air-opt-licm-st-check
+              (and (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_negd" "l.umulh") 0) (fx= (xa-air-opt-kd-rem-st-n m "kr_rem_negd" "l.urem") 0)) "kr-rem-neg-divisor-stays-signed"))
+          nil)))))

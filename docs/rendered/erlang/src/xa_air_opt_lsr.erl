@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 158 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 166 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1, xa_air_r5_has_lh_p/3, xa_air_r5ub_ops_has_var/2, xa_air_r5_has_lenload_p/3, xa_air_r5_scan_flags/4, xa_air_r19_nn_bparams/8, xa_air_opt_r3_drop_dup_bce_fn/1, xa_air_r19ll_rets_cover_p/6, xa_air_opt_r19_sentinel_bce_fn/1, xa_air_opt_r19_simd_early_exit_fn/1, xa_air_r20_add_nn_map/2, xa_air_r20_add_nn_inbounds_p/8, xa_air_opt_r20_dup_disp_fn/1, xa_air_r20_rf_edge_rm/8, xa_air_r19_inl_pwf_text/1, xa_air_r19_verify_text/1]).
+-export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1, xa_air_r5_has_lh_p/3, xa_air_r5ub_ops_has_var/2, xa_air_r5_has_lenload_p/3, xa_air_r5_scan_flags/4, xa_air_r19_nn_bparams/8, xa_air_opt_r3_drop_dup_bce_fn/1, xa_air_r19ll_rets_cover_p/6, xa_air_opt_r19_sentinel_bce_fn/1, xa_air_opt_r19_simd_early_exit_fn/1, xa_air_r20_add_nn_map/2, xa_air_r20_add_nn_inbounds_p/8, xa_air_opt_r20_dup_disp_fn/1, xa_air_r20_rf_edge_rm/8, xa_air_r19_inl_pwf_text/1, xa_air_r19_verify_text/1, xa_air_opt_kd_drw/6, xa_air_opt_kd_rem_st/6, xa_air_opt_kd_umagic/4, xa_air_opt_kd_div_rw/3, xa_air_opt_kd_rem_selftest/0]).
 
 %% True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 % -spec xa_air_opt_loop_lsr_cold_dom_p(integer(), integer(), any(), any(), integer()) -> any().
@@ -5013,11 +5013,405 @@ xa_air_r19_verify_text(Txt) ->
             end
     end.
 
+%% Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
+%% divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
+%% `_kdu_q_<dn>`, `_kdu_h_<dn>`, `_kdu_p_<dn>` already names a value in `valtbl` (distinct prefixes and the unique
+%% destination `dn` keep the temporaries of different rewrites apart).
+xa_air_opt_kd_drw(Opstr, U32P, Ra, Rb, Dn, Valtbl) ->
+    Sdn = al_str(Dn),
+    [
+        Opstr,
+        true,
+        U32P,
+        al_cdr(Ra),
+        case (al_car(Rb) == al_cdr(Rb)) of
+            true -> al_car(Rb);
+            false -> nil
+        end,
+        ((not (Valtbl =:= nil orelse Valtbl =:= [])) andalso
+            (not (maps:is_key(("_kdu_q_" ++ Sdn), Valtbl) orelse
+                maps:is_key(("_kdu_h_" ++ Sdn), Valtbl) orelse
+                maps:is_key(("_kdu_p_" ++ Sdn), Valtbl))))
+    ].
+
+%% Range-aware remainder step for `xa-air-opt-kd-step-inst` (state vec: rng loc fold cmp vbits div mul div-rw): a
+%% truncating `l.srem`/`l.urem` of a dividend in [0, a_hi] by a divisor in [b_lo >= 1, b_hi] equals the unsigned
+%% remainder and lies in [0, min(a_hi, b_hi - 1)], so record that interval (folding the floor sign fix) and mark the
+%% instruction for `xa-air-opt-kd-div-rw` (`xa-air-opt-kd-drw`).
+xa_air_opt_kd_rem_st(St, Dn, Opstr, Ra, Rb, Valtbl) ->
+    case ((is_list(Ra) andalso Ra =/= []) andalso
+        (is_list(Rb) andalso Rb =/= []) andalso
+        (al_car(Ra) >= 0) andalso
+        (al_car(Rb) >= 1)) of
+        true ->
+            Bm1 = (al_cdr(Rb) - 1),
+            Rr = al_cons(0, case (al_cdr(Ra) < Bm1) of
+    true -> al_cdr(Ra);
+    false -> Bm1
+end),
+            al_vec([
+                al_put(al_at(St, 0), Dn, Rr),
+                al_put(al_at(St, 1), Dn, Rr),
+                al_at(St, 2),
+                al_at(St, 3),
+                al_at(St, 4),
+                al_at(St, 5),
+                al_at(St, 6),
+                al_put(al_at(St, 7), Dn, xa_air_opt_kd_drw(Opstr, nil, Ra, Rb, Dn, Valtbl))
+            ]);
+        false -> St
+    end.
+
+%% Smallest shift s in [s, 63] whose magic m = ceil(2^(64+s)/d) fits 64 bits and satisfies x' * (m*d - 2^(64+s)) <
+%% 2^(64+s) (`p` = 2^(64+s)) for x' = (floor(xmax/d) + 1)*d - 1 >= xmax, as `(s . m)`, else nil. Then floor(x*m / 2^(64+s))
+%% = floor(x/d) for every x in [0, x']: with x = q*d + r and e = m*d - 2^(64+s), x*m / 2^(64+s) = q + (r + x*e / 2^(64+s)) / d
+%% and r + x*e / 2^(64+s) < d. Using x' (not xmax) matches the leaf C-ABI check `xa-be-leaf-iv-gm-ineq` exactly.
+% -spec xa_air_opt_kd_umagic(any(), any(), integer(), any()) -> any().
+xa_air_opt_kd_umagic(D, Xmax, S, P) ->
+    case (S > 63) of
+        true -> nil;
+        false ->
+            M = (al_div(P, D) + case (al_mod(P, D) == 0) of
+    true -> 0;
+    false -> 1
+end),
+            E = ((M * D) - P),
+            Xr = (((al_div(Xmax, D) + 1) * D) - 1),
+            case (M >= 18446744073709551616) of
+                true -> nil;
+                false -> case ((Xr * E) < P) of
+                    true -> al_cons(S, M);
+                    false -> xa_air_opt_kd_umagic(D, Xmax, al_wrap((S + 1)), (P * 2))
+                end
+            end
+    end.
+
+%% Rewrite one range-proven division `ins` for `xa-air-opt-kd-rw-insts` from `drw` (`xa-air-opt-kd-drw`). A constant
+%% non-power-of-two divisor d >= 3 with a bounded magic and free temporary names becomes q = umulh(a, m) [>> s]
+%% (rem: a - q*d), returned as a reversed instruction list (no add/shift fixup and no sign fix: the dividend is proven
+%% in [0, a_hi]). Otherwise `l.udiv`/`l.urem` with `nz` (plus `u32` for 32-bit quotient operands), or nil if unchanged.
+xa_air_opt_kd_div_rw(Ins, Opstr, Drw) ->
+    Dsts = xa_air_inst_dsts(Ins),
+    Args = xa_air_inst_args(Ins),
+    Src = xa_air_inst_src(Ins),
+    Attrs0 = xa_air_inst_attrs(Ins),
+    RemP = ((Opstr =:= "l.srem") orelse (Opstr =:= "l.urem")),
+    Xmax = al_nth(3, Drw),
+    D = al_nth(4, Drw),
+    Mg = case (al_truthy(al_nth(5, Drw)) andalso
+        is_number(D) andalso
+        (not is_float(D)) andalso
+        (D >= 3) andalso
+        (xa_air_opt_u64_pow2_exp(D) < 1) andalso
+        is_number(Xmax) andalso
+        (not is_float(Xmax)) andalso
+        (Xmax >= D)) of
+        true -> xa_air_opt_kd_umagic(D, Xmax, 0, 18446744073709551616);
+        false -> nil
+    end,
+    case (is_number(D) andalso
+        (not is_float(D)) andalso
+        (D >= 1) andalso
+        is_number(Xmax) andalso
+        (not is_float(Xmax)) andalso
+        (Xmax >= 0) andalso
+        (Xmax < D)) of
+        true -> xa_air_mk_inst(
+            Dsts,
+            "l.add",
+            [
+                case al_truthy(RemP) of
+                    true -> al_nth(0, Args);
+                    false -> ['imm-i', 0]
+                end,
+                ['imm-i', 0]
+            ],
+            xa_air_inst_facts(Ins),
+            Src,
+            nil
+        );
+        false -> case (not (Mg =:= nil orelse Mg =:= [])) of
+            true -> Dn = al_str(xa_air_v_dst_name(al_car(Dsts))),
+            A0 = al_nth(0, Args),
+            S = al_car(Mg),
+            Fa = xa_air_opt_attrs_del(xa_air_opt_attrs_del(Attrs0, "nz"), "u32"),
+            Qn = case al_truthy(RemP) of
+                true -> ("_kdu_q_" ++ Dn);
+                false -> nil
+            end,
+            QDsts = case al_truthy(RemP) of
+                true -> [[Qn, "i64"]];
+                false -> Dsts
+            end,
+            Hn = ("_kdu_h_" ++ Dn),
+            Qi = case (S =:= 0) of
+                true ->
+                    [
+                        xa_air_mk_inst(
+                            QDsts,
+                            "l.umulh",
+                            [A0, ['imm-i', xa_air_opt_i64_wrap(al_cdr(Mg))]],
+                            case al_truthy(RemP) of
+                                true -> nil;
+                                false -> xa_air_inst_facts(Ins)
+                            end,
+                            Src,
+                            case al_truthy(RemP) of
+                                true -> nil;
+                                false -> Fa
+                            end
+                        )
+                    ];
+                false ->
+                    [
+                        xa_air_mk_inst(
+                            QDsts,
+                            "l.shr",
+                            [[var, Hn], ['imm-i', S]],
+                            case al_truthy(RemP) of
+                                true -> nil;
+                                false -> xa_air_inst_facts(Ins)
+                            end,
+                            Src,
+                            case al_truthy(RemP) of
+                                true -> nil;
+                                false -> Fa
+                            end
+                        ),
+                        xa_air_mk_inst(
+                            [[Hn, "i64"]],
+                            "l.umulh",
+                            [A0, ['imm-i', xa_air_opt_i64_wrap(al_cdr(Mg))]],
+                            nil,
+                            Src,
+                            nil
+                        )
+                    ]
+            end,
+            case (not al_truthy(RemP)) of
+                true -> Qi;
+                false ->
+                    Pn = ("_kdu_p_" ++ Dn),
+                    [xa_air_mk_inst(Dsts, "l.sub", [A0, [var, Pn]], xa_air_inst_facts(Ins), Src, Fa) | al_cons(xa_air_mk_inst([[Pn, "i64"]], "l.mul", [[var, Qn], ['imm-i', D]], nil, Src, nil), Qi)]
+            end;
+            false -> U32P = al_nth(2, Drw),
+            HasNz = xa_air_opt_tags_has_p(Attrs0, "nz"),
+            HasU32 = xa_air_opt_tags_has_p(Attrs0, "u32"),
+            case ((Opstr =:= "l.sdiv") orelse
+                (Opstr =:= "l.srem") orelse
+                (not al_truthy(HasNz)) orelse
+                (al_truthy(U32P) andalso (not al_truthy(HasU32)))) of
+                true ->
+                    A1 = case al_truthy(HasNz) of
+                        true -> Attrs0;
+                        false -> xa_air_opt_attrs_set(Attrs0, "nz", true)
+                    end,
+                    A2 = case (al_truthy(U32P) andalso (not al_truthy(HasU32))) of
+                        true -> xa_air_opt_attrs_set(A1, "u32", true);
+                        false -> A1
+                    end,
+                    xa_air_mk_inst(
+                        Dsts,
+                        case al_truthy(RemP) of
+                            true -> "l.urem";
+                            false -> "l.udiv"
+                        end,
+                        Args,
+                        xa_air_inst_facts(Ins),
+                        Src,
+                        A2
+                    );
+                false -> nil
+            end
+        end
+    end.
+
+%% Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed.
+% local
+xa_air_opt_kd_rem_st_n(M, F, Op) ->
+    case (M =:= nil orelse M =:= []) of
+        true -> -1;
+        false -> xa_air_opt_loop_st_n(M, F, Op)
+    end.
+
+%% True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs.
+% local
+xa_air_opt_kd_umagic_ok(D, Xmax, Xs) ->
+    Mg = xa_air_opt_kd_umagic(D, Xmax, 0, 18446744073709551616),
+    case (not (Mg =:= nil orelse Mg =:= [])) of
+        true ->
+            xa_air_opt_kd_umagic_pts(D, al_cdr(Mg), xa_air_opt_kb_pow2(al_wrap((64 + al_car(Mg)))), Xs);
+        false -> nil
+    end.
+
+%% True when floor(x*m / p) = floor(x/d) for every x in xs.
+% local
+xa_air_opt_kd_umagic_pts(D, M, P, Xs) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case (al_div((al_car(Xs) * M), P) == al_div(al_car(Xs), D)) of
+                true ->
+                    xa_air_opt_kd_umagic_pts(D, M, P, al_cdr(Xs));
+                false -> nil
+            end
+    end.
+
+%% AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
+%% `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
+%% fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
+xa_air_opt_kd_rem_selftest() ->
+    Src = ("(air-module kr_st\n" ++ "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" ++ "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n" ++ "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n" ++ "      (= (o i64) (l.add r a)) (ret o)))\n" ++ "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" ++ "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n" ++ "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n" ++ "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" ++ "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n" ++ "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" ++ "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n" ++ "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" ++ "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n" ++ "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" ++ "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n" ++ "      (= (o i64) (l.add r q)) (ret o)))\n" ++ "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" ++ "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n" ++ "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n"),
+    Pr = xa_air_parse_str(Src),
+    case al_truthy(xa_air_err_p(Pr)) of
+        true -> [("kr-parse: " ++ al_str(al_cdr(Pr)))];
+        false ->
+            M0 = al_cdr(Pr),
+            Lo = xa_air_opt_l_mod(M0),
+            M = case al_truthy(xa_air_err_p(Lo)) of
+                true -> nil;
+                false -> al_cdr(Lo)
+            end,
+            V1 = case (M =:= nil orelse M =:= []) of
+                true -> [nil, nil];
+                false -> xa_air_verify_mod_opts(M, true)
+            end,
+            xa_air_opt_licm_st_fails(
+                [
+                    xa_air_opt_licm_st_check((not al_null(al_car(V1))), "kr-out-verify"),
+                    xa_air_opt_licm_st_check(
+                        ((xa_air_opt_kd_rem_st_n(M, "kr_rem_var", "l.urem") =:= 1) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_var", "l.srem") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_var", "l.sar") =:= 0)),
+                        "kr-rem-var-urem-floor-fix-folded"
+                    ),
+                    xa_air_opt_licm_st_check(
+                        ((xa_air_opt_kd_rem_st_n(M, "kr_rem_const", "l.umulh") =:= 1) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_const", "l.srem") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_const", "l.urem") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_const", "l.mulh") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_const", "l.sar") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_const", "l.shr") =:= 0)),
+                        "kr-rem-const-bounded-magic"
+                    ),
+                    xa_air_opt_licm_st_check(
+                        ((xa_air_opt_kd_rem_st_n(M, "kr_div_wide", "l.umulh") =:= 1) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_div_wide", "l.sdiv") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_div_wide", "l.udiv") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_div_wide", "l.sub") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_div_wide", "l.add") =:= 0)),
+                        "kr-div-wide-fixup-free-magic"
+                    ),
+                    xa_air_opt_licm_st_check(
+                        ((xa_air_opt_kd_rem_st_n(M, "kr_rem_signed", "l.umulh") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_signed", "l.urem") =:= 0)),
+                        "kr-rem-unbounded-stays-signed"
+                    ),
+                    xa_air_opt_licm_st_check(
+                        case (xa_air_opt_kd_rem_st_n(M, "kr_name_clash", "l.srem") =:= 0) of
+                            true ->
+                                case (xa_air_opt_kd_rem_st_n(M, "kr_name_clash", "l.shr") >= 1) of
+                                    true ->
+                                        case (not al_null(xa_air_opt_kd_drw(
+                                            "l.srem",
+                                            nil,
+                                            al_cons(0, 9),
+                                            al_cons(100, 100),
+                                            "r",
+                                            al_put(#{}, "_kdu_q_r", true)
+                                        ))) of
+                                            true ->
+                                                case al_null(al_nth(5, xa_air_opt_kd_drw(
+                                                    "l.srem",
+                                                    nil,
+                                                    al_cons(0, 9),
+                                                    al_cons(100, 100),
+                                                    "r",
+                                                    al_put(#{}, "_kdu_q_r", true)
+                                                ))) of
+                                                    true ->
+                                                        al_nth(5, xa_air_opt_kd_drw("l.srem", nil, al_cons(0, 9), al_cons(100, 100), "r", al_put(#{}, "x", true)));
+                                                    false -> nil
+                                                end;
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end,
+                        "kr-temp-name-clash-falls-back"
+                    ),
+                    xa_air_opt_licm_st_check(
+                        ((xa_air_opt_kd_rem_st_n(M, "kr_small", "l.umulh") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_small", "l.mulh") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_small", "l.srem") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_small", "l.sdiv") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_small", "l.urem") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_small", "l.udiv") =:= 0)),
+                        "kr-dividend-below-divisor-folds"
+                    ),
+                    xa_air_opt_licm_st_check(
+                        begin
+                            W63 = 9223372036854775807,
+                            case (al_car(xa_air_opt_kd_umagic(100, 1023, 0, 18446744073709551616)) =:= 0) of
+                                true ->
+                                    case al_truthy(xa_air_opt_kd_umagic_ok(100, 1023, [0, 99, 100, 101, 1023])) of
+                                        true ->
+                                            case al_truthy(xa_air_opt_kd_umagic_ok(7, 1152921504606846975, [0, 6, 7, 8, 1152921504606846975])) of
+                                                true ->
+                                                    case al_truthy(xa_air_opt_kd_umagic_ok(100, W63, [0, 99, 100, (W63 - 1), W63])) of
+                                                        true ->
+                                                            case al_null(xa_air_opt_kd_umagic((W63 - 1), W63, 0, 18446744073709551616)) of
+                                                                true ->
+                                                                    case al_truthy(xa_air_opt_kd_umagic_ok(3, W63, [0, 2, 3, (W63 - 1), W63])) of
+                                                                        true ->
+                                                                            (al_cdr(xa_air_opt_kd_umagic(100, W63, 0, 18446744073709551616)) >= 9223372036854775808);
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end
+                        end,
+                        "kr-umagic-exact-at-bounds"
+                    ),
+                    xa_air_opt_licm_st_check(
+                        ((xa_air_opt_kd_rem_st_n(M, "kr_rem_negd", "l.umulh") =:= 0) andalso
+                            (xa_air_opt_kd_rem_st_n(M, "kr_rem_negd", "l.urem") =:= 0)),
+                        "kr-rem-neg-divisor-stays-signed"
+                    )
+                ],
+                nil
+            )
+    end.
+
 %% Alien semantics helpers
 
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
+
+al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
+    Q = A div B,
+    case (A rem B =/= 0) andalso ((A < 0) =/= (B < 0)) of
+        true -> Q - 1;
+        false -> Q
+    end;
+al_div(A, B) when is_float(A), is_float(B) ->
+    A / B.
+
+al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
+    M = A rem B,
+    case (M =/= 0) andalso ((M < 0) =/= (B < 0)) of
+        true -> M + B;
+        false -> M
+    end.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).

@@ -7898,7 +7898,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         ),
         xa_air_opt_st_hcheck_bp_check()
       ), xa_air_opt_st_srng_binop_checks()),
-      al_append(xa_air_opt_su_selftest(), al_append(xa_air_opt_kd_selftest(), xa_air_opt_r496_selftest()))
+      al_append(xa_air_opt_su_selftest(), al_append(xa_air_opt_kd_selftest(), al_append(xa_air_opt_kd_rem_selftest(), xa_air_opt_r496_selftest())))
     );
   }
 }

@@ -119,6 +119,14 @@
       (cond ((<= pct 0) 0) ((>= pct 100) 1) ((< (u64-rem r 100) pct) 1) (t 0)))))
 (export-c "b0_gm_pct" b0-gm-pct ((cfg c-ptr) (r u64)) -> i64 :on-error -9)
 
+;; B0: bounded-dividend GM remainder (range-proven fixup-free magic) on a masked u64 dividend.
+(def b0-gm-masked ((x int) (y int)) -> int (u64-rem (u64-and (u64-xor x y) (u64 1023)) (u64 100)))
+(export-c "b0_gm_masked" b0-gm-masked ((x u64) (y u64)) -> i64)
+
+;; B0: chained bounded GM remainders; the inner `q * 257` is strength-reduced to `(q << 8) + q`.
+(def b0-gm-chained ((x int) (y int)) -> int (u64-rem (u64-rem (u64-and (u64-xor x y) (u64 65535)) (u64 257)) (u64 100)))
+(export-c "b0_gm_chained" b0-gm-chained ((x u64) (y u64)) -> i64)
+
 ;; B0: R7b + R11bj boolean canonicalization (no rt_val_t load).
 (def b0-cmp-bool-eq ((a int) (b int)) -> int (if (eq (not (= a 0)) (not (= b 0))) 1 0))
 (export-c "b0_cmp_bool_eq" b0-cmp-bool-eq ((a i64) (b i64)) -> i64)

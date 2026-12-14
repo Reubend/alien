@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 158 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 166 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -57,6 +57,8 @@ func alEqual(a, b any) bool { // structural equality
 		return alEq(a, b)
 	}
 }
+func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
+func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
@@ -170,6 +172,7 @@ func alPut(m any, k, v any) any {
 	return m
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
+func alBigInt(s string) any { panic("Alien integer literal " + s + " exceeds the Go view's 64-bit range") }
 
 // True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 func xaAirOptLoopLsrColdDomP(b int64, h int64, blocks any, idom any, fuel int64) any {
@@ -5074,6 +5077,381 @@ func xaAirR19VerifyText(txt string) string {
 		} else {
 			return alCat("VERIFY-ERR:", xaAirDrvJoinErrs(nth(1, vr), ""))
 		}
+	}
+}
+
+// Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
+// divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
+// `_kdu_q_<dn>`, `_kdu_h_<dn>`, `_kdu_p_<dn>` already names a value in `valtbl` (distinct prefixes and the unique
+// destination `dn` keep the temporaries of different rewrites apart).
+func xaAirOptKdDrw(opstr any, u32P any, ra any, rb any, dn any, valtbl any) any {
+	sdn := alStr(dn)
+	return []any{
+		opstr,
+		true,
+		u32P,
+		alTail(ra),
+		func() any { if (alHead(rb) == alTail(rb)) { return alHead(rb) }; return nil }(),
+		((!(valtbl == nil)) &&
+			(!(alHas(valtbl, alCat("_kdu_q_", sdn)) ||
+				alHas(valtbl, alCat("_kdu_h_", sdn)) ||
+				alHas(valtbl, alCat("_kdu_p_", sdn))))),
+	}
+}
+
+// Range-aware remainder step for `xa-air-opt-kd-step-inst` (state vec: rng loc fold cmp vbits div mul div-rw): a
+// truncating `l.srem`/`l.urem` of a dividend in [0, a_hi] by a divisor in [b_lo >= 1, b_hi] equals the unsigned
+// remainder and lies in [0, min(a_hi, b_hi - 1)], so record that interval (folding the floor sign fix) and mark the
+// instruction for `xa-air-opt-kd-div-rw` (`xa-air-opt-kd-drw`).
+func xaAirOptKdRemSt(st any, dn any, opstr any, ra any, rb any, valtbl any) any {
+	if (pairp(ra) && pairp(rb) && (alHead(ra) >= 0) && (alHead(rb) >= 1)) {
+		bm1 := (alTail(rb) - 1)
+		rr := alCons(0, func() any { if (alTail(ra) < bm1) { return alTail(ra) }; return bm1 }())
+		return []any{
+			alPut(alVecRef(st, 0), dn, rr),
+			alPut(alVecRef(st, 1), dn, rr),
+			alVecRef(st, 2),
+			alVecRef(st, 3),
+			alVecRef(st, 4),
+			alVecRef(st, 5),
+			alVecRef(st, 6),
+			alPut(alVecRef(st, 7), dn, xaAirOptKdDrw(opstr, nil, ra, rb, dn, valtbl)),
+		}
+	} else {
+		return st
+	}
+}
+
+// Smallest shift s in [s, 63] whose magic m = ceil(2^(64+s)/d) fits 64 bits and satisfies x' * (m*d - 2^(64+s)) <
+// 2^(64+s) (`p` = 2^(64+s)) for x' = (floor(xmax/d) + 1)*d - 1 >= xmax, as `(s . m)`, else nil. Then floor(x*m / 2^(64+s))
+// = floor(x/d) for every x in [0, x']: with x = q*d + r and e = m*d - 2^(64+s), x*m / 2^(64+s) = q + (r + x*e / 2^(64+s)) / d
+// and r + x*e / 2^(64+s) < d. Using x' (not xmax) matches the leaf C-ABI check `xa-be-leaf-iv-gm-ineq` exactly.
+func xaAirOptKdUmagic(d any, xmax any, s int64, p any) any {
+	if (s > 63) {
+		return nil
+	} else {
+		m := (alDiv(p, d) + func() any { if (alMod(p, d) == 0) { return 0 }; return 1 }())
+		e := ((m * d) - p)
+		xr := (((alDiv(xmax, d) + 1) * d) - 1)
+		if (m >= alBigInt("18446744073709551616")) {
+			return nil
+		} else if ((xr * e) < p) {
+			return alCons(s, m)
+		} else {
+			return xaAirOptKdUmagic(d, xmax, alWrap((s + 1)), (p * 2))
+		}
+	}
+}
+
+// Rewrite one range-proven division `ins` for `xa-air-opt-kd-rw-insts` from `drw` (`xa-air-opt-kd-drw`). A constant
+// non-power-of-two divisor d >= 3 with a bounded magic and free temporary names becomes q = umulh(a, m) [>> s]
+// (rem: a - q*d), returned as a reversed instruction list (no add/shift fixup and no sign fix: the dividend is proven
+// in [0, a_hi]). Otherwise `l.udiv`/`l.urem` with `nz` (plus `u32` for 32-bit quotient operands), or nil if unchanged.
+func xaAirOptKdDivRw(ins any, opstr any, drw any) any {
+	dsts := xaAirInstDsts(ins)
+	args := xaAirInstArgs(ins)
+	src := xaAirInstSrc(ins)
+	attrs0 := xaAirInstAttrs(ins)
+	remP := (alEqual(opstr, "l.srem") || alEqual(opstr, "l.urem"))
+	xmax := nth(3, drw)
+	d := nth(4, drw)
+	mg := func() any {
+		if (alTruthy(nth(5, drw)) &&
+			numberp(d) &&
+			(!f64p(d)) &&
+			(d >= 3) &&
+			(xaAirOptU64Pow2Exp(d) < 1) &&
+			numberp(xmax) &&
+			(!f64p(xmax)) &&
+			(xmax >= d)) {
+			return xaAirOptKdUmagic(d, xmax, 0, alBigInt("18446744073709551616"))
+		} else {
+			return nil
+		}
+	}()
+	if (numberp(d) &&
+		(!f64p(d)) &&
+		(d >= 1) &&
+		numberp(xmax) &&
+		(!f64p(xmax)) &&
+		(xmax >= 0) &&
+		(xmax < d)) {
+		return xaAirMkInst(
+			dsts,
+			"l.add",
+			[]any{
+				func() any { if alTruthy(remP) { return nth(0, args) }; return []any{alSym("imm-i"), 0} }(),
+				[]any{alSym("imm-i"), 0},
+			},
+			xaAirInstFacts(ins),
+			src,
+			nil,
+		)
+	} else if (!(mg == nil)) {
+		dn := alStr(xaAirVDstName(alHead(dsts)))
+		a0 := nth(0, args)
+		s := alHead(mg)
+		fa := xaAirOptAttrsDel(xaAirOptAttrsDel(attrs0, "nz"), "u32")
+		qn := func() any { if alTruthy(remP) { return alCat("_kdu_q_", dn) }; return nil }()
+		qDsts := func() any { if alTruthy(remP) { return []any{[]any{qn, "i64"}} }; return dsts }()
+		hn := alCat("_kdu_h_", dn)
+		qi := func() any {
+			if (s == 0) {
+				return []any{
+					xaAirMkInst(
+						qDsts,
+						"l.umulh",
+						[]any{a0, []any{alSym("imm-i"), xaAirOptI64Wrap(alTail(mg))}},
+						func() any { if alTruthy(remP) { return nil }; return xaAirInstFacts(ins) }(),
+						src,
+						func() any { if alTruthy(remP) { return nil }; return fa }(),
+					),
+				}
+			} else {
+				return []any{
+					xaAirMkInst(
+						qDsts,
+						"l.shr",
+						[]any{[]any{alSym("var"), hn}, []any{alSym("imm-i"), s}},
+						func() any { if alTruthy(remP) { return nil }; return xaAirInstFacts(ins) }(),
+						src,
+						func() any { if alTruthy(remP) { return nil }; return fa }(),
+					),
+					xaAirMkInst(
+						[]any{[]any{hn, "i64"}},
+						"l.umulh",
+						[]any{a0, []any{alSym("imm-i"), xaAirOptI64Wrap(alTail(mg))}},
+						nil,
+						src,
+						nil,
+					),
+				}
+			}
+		}()
+		if (!alTruthy(remP)) {
+			return qi
+		} else {
+			pn := alCat("_kdu_p_", dn)
+			return alCons(xaAirMkInst(dsts, "l.sub", []any{a0, []any{alSym("var"), pn}}, xaAirInstFacts(ins), src, fa), alCons(xaAirMkInst(
+				[]any{[]any{pn, "i64"}},
+				"l.mul",
+				[]any{[]any{alSym("var"), qn}, []any{alSym("imm-i"), d}},
+				nil,
+				src,
+				nil,
+			), qi))
+		}
+	} else {
+		u32P := nth(2, drw)
+		hasNz := xaAirOptTagsHasP(attrs0, "nz")
+		hasU32 := xaAirOptTagsHasP(attrs0, "u32")
+		if (alEqual(opstr, "l.sdiv") ||
+			alEqual(opstr, "l.srem") ||
+			(!alTruthy(hasNz)) ||
+			(alTruthy(u32P) && (!alTruthy(hasU32)))) {
+			a1 := func() any { if alTruthy(hasNz) { return attrs0 }; return xaAirOptAttrsSet(attrs0, "nz", true) }()
+			a2 := func() any { if (alTruthy(u32P) && (!alTruthy(hasU32))) { return xaAirOptAttrsSet(a1, "u32", true) }; return a1 }()
+			return xaAirMkInst(
+				dsts,
+				func() any { if alTruthy(remP) { return "l.urem" }; return "l.udiv" }(),
+				args,
+				xaAirInstFacts(ins),
+				src,
+				a2,
+			)
+		} else {
+			return nil
+		}
+	}
+}
+
+// Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed.
+// local
+func xaAirOptKdRemStN(m any, f any, op any) any {
+	if (m == nil) {
+		return -1
+	} else {
+		return xaAirOptLoopStN(m, f, op)
+	}
+}
+
+// True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs.
+// local
+func xaAirOptKdUmagicOk(d any, xmax any, xs any) any {
+	mg := xaAirOptKdUmagic(d, xmax, 0, alBigInt("18446744073709551616"))
+	return alAnd(
+		(!(mg == nil)),
+		func() any {
+			return xaAirOptKdUmagicPts(d, alTail(mg), xaAirOptKbPow2(alWrap((64 + alHead(mg)))), xs)
+		},
+	)
+}
+
+// True when floor(x*m / p) = floor(x/d) for every x in xs.
+// local
+func xaAirOptKdUmagicPts(d any, m any, p any, xs any) any {
+	return alOr(
+		(xs == nil),
+		func() any {
+			return alAnd(
+				(alDiv((alHead(xs) * m), p) == alDiv(alHead(xs), d)),
+				func() any {
+					return xaAirOptKdUmagicPts(d, m, p, alTail(xs))
+				},
+			)
+		},
+	)
+}
+
+// AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
+// `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
+// fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
+func xaAirOptKdRemSelftest() any {
+	src := alCat("(air-module kr_st\n", "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n", "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n", "      (= (o i64) (l.add r a)) (ret o)))\n", "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n", "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n", "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n", "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n", "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n", "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n", "      (= (o i64) (l.add r q)) (ret o)))\n", "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n", "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n")
+	pr := xaAirParseStr(src)
+	if alTruthy(xaAirErrP(pr)) {
+		return []any{alCat("kr-parse: ", alStr(alTail(pr)))}
+	} else {
+		m0 := alTail(pr)
+		lo := xaAirOptLMod(m0)
+		m := func() any { if alTruthy(xaAirErrP(lo)) { return nil }; return alTail(lo) }()
+		v1 := func() any { if (m == nil) { return []any{nil, nil} }; return xaAirVerifyModOpts(m, true) }()
+		return xaAirOptLicmStFails(
+			[]any{
+				xaAirOptLicmStCheck((!(alHead(v1) == nil)), "kr-out-verify"),
+				xaAirOptLicmStCheck(
+					((xaAirOptKdRemStN(m, "kr_rem_var", "l.urem") == 1) &&
+						(xaAirOptKdRemStN(m, "kr_rem_var", "l.srem") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_rem_var", "l.sar") == 0)),
+					"kr-rem-var-urem-floor-fix-folded",
+				),
+				xaAirOptLicmStCheck(
+					((xaAirOptKdRemStN(m, "kr_rem_const", "l.umulh") == 1) &&
+						(xaAirOptKdRemStN(m, "kr_rem_const", "l.srem") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_rem_const", "l.urem") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_rem_const", "l.mulh") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_rem_const", "l.sar") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_rem_const", "l.shr") == 0)),
+					"kr-rem-const-bounded-magic",
+				),
+				xaAirOptLicmStCheck(
+					((xaAirOptKdRemStN(m, "kr_div_wide", "l.umulh") == 1) &&
+						(xaAirOptKdRemStN(m, "kr_div_wide", "l.sdiv") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_div_wide", "l.udiv") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_div_wide", "l.sub") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_div_wide", "l.add") == 0)),
+					"kr-div-wide-fixup-free-magic",
+				),
+				xaAirOptLicmStCheck(
+					((xaAirOptKdRemStN(m, "kr_rem_signed", "l.umulh") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_rem_signed", "l.urem") == 0)),
+					"kr-rem-unbounded-stays-signed",
+				),
+				xaAirOptLicmStCheck(
+					alAnd(
+						(xaAirOptKdRemStN(m, "kr_name_clash", "l.srem") == 0),
+						func() any {
+							return alAnd(
+								(xaAirOptKdRemStN(m, "kr_name_clash", "l.shr") >= 1),
+								func() any {
+									return alAnd(
+										(!(xaAirOptKdDrw(
+											"l.srem",
+											nil,
+											alCons(0, 9),
+											alCons(100, 100),
+											"r",
+											alPut(map[any]any{}, "_kdu_q_r", true),
+										) == nil)),
+										func() any {
+											return alAnd(
+												(nth(
+													5,
+													xaAirOptKdDrw(
+														"l.srem",
+														nil,
+														alCons(0, 9),
+														alCons(100, 100),
+														"r",
+														alPut(map[any]any{}, "_kdu_q_r", true),
+													),
+												) == nil),
+												func() any {
+													return nth(
+														5,
+														xaAirOptKdDrw(
+															"l.srem",
+															nil,
+															alCons(0, 9),
+															alCons(100, 100),
+															"r",
+															alPut(map[any]any{}, "x", true),
+														),
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					),
+					"kr-temp-name-clash-falls-back",
+				),
+				xaAirOptLicmStCheck(
+					((xaAirOptKdRemStN(m, "kr_small", "l.umulh") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_small", "l.mulh") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_small", "l.srem") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_small", "l.sdiv") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_small", "l.urem") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_small", "l.udiv") == 0)),
+					"kr-dividend-below-divisor-folds",
+				),
+				xaAirOptLicmStCheck(
+					func() any {
+						w63 := 9223372036854775807
+						return alAnd(
+							alEqual(alHead(xaAirOptKdUmagic(100, 1023, 0, alBigInt("18446744073709551616"))), 0),
+							func() any {
+								return alAnd(
+									xaAirOptKdUmagicOk(100, 1023, []any{0, 99, 100, 101, 1023}),
+									func() any {
+										return alAnd(
+											xaAirOptKdUmagicOk(7, 1152921504606846975, []any{0, 6, 7, 8, 1152921504606846975}),
+											func() any {
+												return alAnd(
+													xaAirOptKdUmagicOk(100, w63, []any{0, 99, 100, (w63 - 1), w63}),
+													func() any {
+														return alAnd(
+															(xaAirOptKdUmagic((w63 - 1), w63, 0, alBigInt("18446744073709551616")) == nil),
+															func() any {
+																return alAnd(
+																	xaAirOptKdUmagicOk(3, w63, []any{0, 2, 3, (w63 - 1), w63}),
+																	func() any {
+																		return (alTail(xaAirOptKdUmagic(100, w63, 0, alBigInt("18446744073709551616"))) >= alBigInt("9223372036854775808"))
+																	},
+																)
+															},
+														)
+													},
+												)
+											},
+										)
+									},
+								)
+							},
+						)
+					}(),
+					"kr-umagic-exact-at-bounds",
+				),
+				xaAirOptLicmStCheck(
+					((xaAirOptKdRemStN(m, "kr_rem_negd", "l.umulh") == 0) &&
+						(xaAirOptKdRemStN(m, "kr_rem_negd", "l.urem") == 0)),
+					"kr-rem-neg-divisor-stays-signed",
+				),
+			},
+			nil,
+		)
 	}
 }
 

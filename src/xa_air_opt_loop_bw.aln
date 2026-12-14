@@ -2150,13 +2150,13 @@
       ((eq tag 'imm-nil) (cons 7 7))
       (t nil))))
 
-;; Fast scan checking whether any block in `blocks[b..nb)` contains an `i64` `l.sdiv` or `l.udiv`.
+;; Fast scan checking whether any block in `blocks[b..nb)` contains an `l.sdiv`/`l.udiv`/`l.srem`/`l.urem`.
 (def- xa-air-opt-kd-has-div-insts ((insts vec) (i i64) (n i64))
   (if (fx>= i n)
     nil
     (let* ((ins (vec-ref insts i))
            (op (str (xa-air-inst-op ins))))
-      (if (or (equal op "l.sdiv") (equal op "l.udiv"))
+      (if (or (equal op "l.sdiv") (equal op "l.udiv") (equal op "l.srem") (equal op "l.urem"))
         t
         (xa-air-opt-kd-has-div-insts insts (fx+ i 1) n)))))
 
@@ -2403,8 +2403,11 @@
                   (nr1 (if (null qr) loc-rng (put loc-rng dn qr))))
              (vec nr0 nr1 fold-m cmp-m vbits-m
                (put div-m dn (list a0 a1 (cdr rb))) mul-m
-               (put div-rw-m dn (list opstr t u32-p))))
+               (put div-rw-m dn (xa-air-opt-kd-drw opstr u32-p ra rb dn valtbl))))
            st)))
+      ((and (equal dty "i64") (or (equal opstr "l.srem") (equal opstr "l.urem")) (pairp args) (pairp (cdr args))
+            (equal (str (xa-air-v-op-type (nth 0 args) valtbl)) "i64"))
+       (xa-air-opt-kd-rem-st st dn opstr (xa-air-opt-kd-opnd (nth 0 args) loc-rng) (xa-air-opt-kd-opnd (nth 1 args) loc-rng) valtbl))
       ((or (equal dty "i64") (equal dty "val"))
        (let* ((rem-r (if (and (equal opstr "l.sub") (pairp args) (pairp (cdr args)))
                        (xa-air-opt-kd-rem-rng (nth 0 args) (nth 1 args) mul-m div-m)
@@ -2694,17 +2697,7 @@
                ((null dn) nil)
                ((not (null tv))
                 (xa-air-opt-l-b1-fold-inst dsts (xa-air-inst-src ins) (xa-air-inst-attrs ins) (eq tv 'true)))
-               ((not (null drw))
-                (let* ((attrs0 (xa-air-inst-attrs ins))
-                       (u32-p (nth 2 drw))
-                       (has-nz (xa-air-opt-tags-has-p attrs0 "nz"))
-                       (has-u32 (xa-air-opt-tags-has-p attrs0 "u32"))
-                       (need-chg (or (equal opstr "l.sdiv") (not has-nz) (and u32-p (not has-u32)))))
-                  (if need-chg
-                    (let* ((a1 (if has-nz attrs0 (xa-air-opt-attrs-set attrs0 "nz" t)))
-                           (a2 (if (and u32-p (not has-u32)) (xa-air-opt-attrs-set a1 "u32" t) a1)))
-                      (xa-air-mk-inst dsts "l.udiv" (xa-air-inst-args ins) (xa-air-inst-facts ins) (xa-air-inst-src ins) a2))
-                    nil)))
+               ((not (null drw)) (xa-air-opt-kd-div-rw ins opstr drw))
                ((and (equal (str (xa-air-v-dst-type (car dsts))) "i64")
                      (pairp rv) (= (car rv) (cdr rv))
                      (xa-air-l-fixnum-fits (car rv))
@@ -2714,7 +2707,7 @@
                   (xa-air-inst-facts ins) (xa-air-inst-src ins) nil))
                (t nil))))
       (xa-air-opt-kd-rw-insts insts (fx+ i 1) n rng-m fold-m div-rw-m
-        (cons (if (null nins) ins nins) acc) (or chg (not (null nins)))))))
+        (if (pairp nins) (xa-append-fast nins acc) (cons (if (null nins) ins nins) acc)) (or chg (not (null nins)))))))
 
 (def- xa-air-opt-kd-rw-blks (rpo blocks live-m rng-m fold-m div-rw-m blks-m folded)
   (if (null rpo)

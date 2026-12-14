@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 243 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 246 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1645,8 +1645,9 @@ export function xaBeLeafIvSelOpStep(st: unknown, env: unknown, cfg: unknown, k: 
 
 /**
  * Verify exact Granlund-Montgomery constant-divisor unsigned remainder `x - q * d` (from `-O2` strength reduction of
- * `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every 64-bit
- * unsigned word x, returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
+ * `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every unsigned
+ * word x <= uhi(x) (this analysis's own bound, so bounded-dividend magics from `xa-air-opt-kd-div-rw` qualify),
+ * returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
  */
 export function xaBeLeafIvGmRem(cfg: unknown, oa: unknown, ob: unknown, va: unknown): unknown {
   const xk = ((pairp(oa) && al_eq(head(oa), sym("var"))) ? xaBeLeafIvCkey(cfg, nth(1n, oa)) : null);
@@ -1655,19 +1656,15 @@ export function xaBeLeafIvGmRem(cfg: unknown, oa: unknown, ob: unknown, va: unkn
       ? xaBeLeafIvDef(cfg, nth(1n, ob))
       : null
   );
-  const qdas = ((al_truthy(qdi) && al_equal(al_str(xaAirInstOp(qdi)), "l.mul")) ? xaAirInstArgs(qdi) : null);
-  const dw = (
-    (pairp(qdas) && pairp(tail(qdas)))
-      ? (al_truthy(xaBeLeafIvImmw(nth(1n, qdas))) ? cons(head(qdas), tail(xaBeLeafIvImmw(nth(1n, qdas)))) : (al_truthy(xaBeLeafIvImmw(head(qdas))) ? cons(nth(1n, qdas), tail(xaBeLeafIvImmw(head(qdas)))) : null))
-      : null
-  );
+  const dw = xaBeLeafIvGmQd(cfg, qdi);
   const q = (
     (al_truthy(dw) && (tail(dw) >= 2n) && pairp(head(dw)) && al_eq(head(head(dw)), sym("var")))
       ? nth(1n, head(dw))
       : null
   );
   const d = (al_truthy(q) ? tail(dw) : null);
-  if ((al_truthy(q) && al_truthy(xaBeLeafIvGmQOkP(cfg, q, xk, d)))) {
+  if ((al_truthy(q) &&
+    al_truthy(xaBeLeafIvGmQOkP(cfg, q, xk, d, (vecp(va) ? xaBeLeafIvUhi(va) : null))))) {
     return xaBeLeafIvNorm(xaBeLeafIvSmin(), xaBeLeafIvSmax(), 0n, xaBeLeafIvMin(xaBeLeafIvUhi(va), (d - 1n)), null);
   } else {
     return null;
@@ -1675,10 +1672,76 @@ export function xaBeLeafIvGmRem(cfg: unknown, oa: unknown, ob: unknown, va: unkn
 }
 
 /**
- * True when SSA name q computes exact `floor(x / d)` for every u64 word x by either the simple `(umulh x m) >> sh`
- * or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence.
+ * `(q-op . d)` when instruction `qdi` computes `q * d` (mod 2^64) for a constant d: `(l.mul q d)` (either order), or
+ * the strength-reduced `(l.add (l.shl q k) q)` (d = 2^k + 1, either add order) or `(l.sub (l.shl q k) q)` (d = 2^k - 1).
+ * Every matched product instruction must have one full-width `i64` destination (a narrow one would wrap).
  */
-export function xaBeLeafIvGmQOkP(cfg: unknown, q: unknown, xk: unknown, d: unknown): unknown {
+export function xaBeLeafIvGmQd(cfg: unknown, qdi: unknown): unknown {
+  const op = (al_truthy(qdi) ? al_str(xaAirInstOp(qdi)) : "");
+  const as = (al_truthy(qdi) ? xaAirInstArgs(qdi) : null);
+  if ((!(pairp(as) && pairp(tail(as)) && al_truthy(xaBeLeafIvGmI64DstP(qdi))))) {
+    return null;
+  } else if (al_equal(op, "l.mul")) {
+    if (al_truthy(xaBeLeafIvImmw(nth(1n, as)))) {
+      return cons(head(as), tail(xaBeLeafIvImmw(nth(1n, as))));
+    } else if (al_truthy(xaBeLeafIvImmw(head(as)))) {
+      return cons(nth(1n, as), tail(xaBeLeafIvImmw(head(as))));
+    } else {
+      return null;
+    }
+  } else if (al_equal(op, "l.sub")) {
+    return xaBeLeafIvGmShq(cfg, head(as), nth(1n, as), true);
+  } else if (al_equal(op, "l.add")) {
+    const r = xaBeLeafIvGmShq(cfg, head(as), nth(1n, as), null);
+    if (al_truthy(r)) {
+      return r;
+    } else {
+      return xaBeLeafIvGmShq(cfg, nth(1n, as), head(as), null);
+    }
+  } else {
+    return null;
+  }
+}
+
+/** `(qop . 2^k -/+ 1)` when `sop` names `(l.shl q (imm k))` for the same SSA variable q as `qop` and 1 <= k <= 62. */
+export function xaBeLeafIvGmShq(cfg: unknown, sop: unknown, qop: unknown, subP: unknown): unknown {
+  const si = ((pairp(sop) && al_eq(head(sop), sym("var"))) ? xaBeLeafIvDef(cfg, nth(1n, sop)) : null);
+  const sas = (
+    (al_truthy(si) &&
+      al_equal(al_str(xaAirInstOp(si)), "l.shl") &&
+      al_truthy(xaBeLeafIvGmI64DstP(si)))
+      ? xaAirInstArgs(si)
+      : null
+  );
+  const k = ((pairp(sas) && pairp(tail(sas))) ? xaBeLeafIvShcnt(nth(1n, sas)) : null);
+  if ((al_truthy(k) &&
+    (k >= 1n) &&
+    (k <= 62n) &&
+    pairp(qop) &&
+    al_eq(head(qop), sym("var")) &&
+    pairp(head(sas)) &&
+    al_eq(head(head(sas)), sym("var")) &&
+    al_equal(nth(1n, head(sas)), nth(1n, qop)))) {
+    return cons(qop, (al_truthy(subP) ? (xaBeLeafIvPow2(k) - 1n) : (xaBeLeafIvPow2(k) + 1n)));
+  } else {
+    return null;
+  }
+}
+
+/** True when instruction `i` has exactly one destination and its type is `i64`. */
+export function xaBeLeafIvGmI64DstP(i: unknown): unknown {
+  const ds = xaAirInstDsts(i);
+  return (
+    pairp(ds) &&
+    (al_bool((tail(ds) === null)) && al_equal(al_str(xaAirVDstType(head(ds))), "i64"))
+  );
+}
+
+/**
+ * True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
+ * `(umulh x m) >> sh` or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence, every step `i64`.
+ */
+export function xaBeLeafIvGmQOkP(cfg: unknown, q: unknown, xk: unknown, d: unknown, xhi: unknown): unknown {
   const qi = xaBeLeafIvDef(cfg, q);
   const qop = (al_truthy(qi) ? al_str(xaAirInstOp(qi)) : "");
   const qas = (al_truthy(qi) ? xaAirInstArgs(qi) : null);
@@ -1691,32 +1754,42 @@ export function xaBeLeafIvGmQOkP(cfg: unknown, q: unknown, xk: unknown, d: unkno
       ? xaBeLeafIvShcnt(nth(1n, qas))
       : null
   );
+  const shOk = ((sh === null) ? true : xaBeLeafIvGmI64DstP(qi));
   const src = ((!(sh === null)) ? nth(1n, head(qas)) : q);
   const shn = ((!(sh === null)) ? sh : 0n);
   const m1 = xaBeLeafIvGmUmulh(cfg, src, xk);
   const m2 = (al_truthy(m1) ? null : xaBeLeafIvGmAddsh(cfg, src, xk));
-  if ((!(m1 === null))) {
-    return xaBeLeafIvGmIneq(m1, xaBeLeafIvPow2(al_wrap((64n + shn))), d);
+  if ((!al_truthy(shOk))) {
+    return null;
+  } else if ((!(m1 === null))) {
+    return xaBeLeafIvGmIneq(m1, xaBeLeafIvPow2(al_wrap((64n + shn))), d, xhi);
   } else if ((!(m2 === null))) {
-    return xaBeLeafIvGmIneq((xaBeLeafIvP64() + m2), xaBeLeafIvPow2(al_wrap((65n + shn))), d);
+    return xaBeLeafIvGmIneq((xaBeLeafIvP64() + m2), xaBeLeafIvPow2(al_wrap((65n + shn))), d, xhi);
   } else {
     return null;
   }
 }
 
-/** Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`. */
-export function xaBeLeafIvGmIneq(m: unknown, p: unknown, d: unknown): unknown {
+/**
+ * Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`
+ * with kmax = floor(min(xhi, 2^64 - 1) / d) for dividends x <= xhi (x = k*d + r, k <= kmax, r <= d - 1).
+ */
+export function xaBeLeafIvGmIneq(m: unknown, p: unknown, d: unknown, xhi: unknown): unknown {
   const md = (m * d);
-  return (
-    al_bool((md >= p)) &&
-    al_bool((((xaBeLeafIvFdiv(xaBeLeafIvUmax(), d) * (md - p)) + ((d - 1n) * m)) < p))
-  );
+  const xm = ((numberp(xhi) && (xhi >= 0n) && (xhi < xaBeLeafIvUmax())) ? xhi : xaBeLeafIvUmax());
+  return (al_bool((md >= p)) && al_bool((((xaBeLeafIvFdiv(xm, d) * (md - p)) + ((d - 1n) * m)) < p)));
 }
 
 /** Match `src = (l.umulh x (imm-i m))` (either operand order) for key xk, returning unsigned m or nil. */
 export function xaBeLeafIvGmUmulh(cfg: unknown, src: unknown, xk: unknown): unknown {
   const i = xaBeLeafIvDef(cfg, src);
-  const as = ((al_truthy(i) && al_equal(al_str(xaAirInstOp(i)), "l.umulh")) ? xaAirInstArgs(i) : null);
+  const as = (
+    (al_truthy(i) &&
+      al_equal(al_str(xaAirInstOp(i)), "l.umulh") &&
+      al_truthy(xaBeLeafIvGmI64DstP(i)))
+      ? xaAirInstArgs(i)
+      : null
+  );
   if ((!(pairp(as) && pairp(tail(as))))) {
     return null;
   } else if ((pairp(head(as)) &&
@@ -1737,7 +1810,11 @@ export function xaBeLeafIvGmUmulh(cfg: unknown, src: unknown, xk: unknown): unkn
 /** Match `src = (l.add t1 (l.shr (l.sub x t1) (i 1)))` (either add order) where `t1 = (l.umulh x m)`, returning m or nil. */
 export function xaBeLeafIvGmAddsh(cfg: unknown, src: unknown, xk: unknown): unknown {
   const i = xaBeLeafIvDef(cfg, src);
-  const as = ((al_truthy(i) && al_equal(al_str(xaAirInstOp(i)), "l.add")) ? xaAirInstArgs(i) : null);
+  const as = (
+    (al_truthy(i) && al_equal(al_str(xaAirInstOp(i)), "l.add") && al_truthy(xaBeLeafIvGmI64DstP(i)))
+      ? xaAirInstArgs(i)
+      : null
+  );
   if ((pairp(as) &&
     pairp(tail(as)) &&
     pairp(head(as)) &&
@@ -1758,7 +1835,13 @@ export function xaBeLeafIvGmAddsh(cfg: unknown, src: unknown, xk: unknown): unkn
 export function xaBeLeafIvGmAddsh1(cfg: unknown, t1: unknown, t3: unknown, xk: unknown): unknown {
   const m = xaBeLeafIvGmUmulh(cfg, t1, xk);
   const i3 = (al_truthy(m) ? xaBeLeafIvDef(cfg, t3) : null);
-  const a3 = ((al_truthy(i3) && al_equal(al_str(xaAirInstOp(i3)), "l.shr")) ? xaAirInstArgs(i3) : null);
+  const a3 = (
+    (al_truthy(i3) &&
+      al_equal(al_str(xaAirInstOp(i3)), "l.shr") &&
+      al_truthy(xaBeLeafIvGmI64DstP(i3)))
+      ? xaAirInstArgs(i3)
+      : null
+  );
   const t2 = (
     (pairp(a3) &&
       pairp(tail(a3)) &&
@@ -1769,7 +1852,13 @@ export function xaBeLeafIvGmAddsh1(cfg: unknown, t1: unknown, t3: unknown, xk: u
       : null
   );
   const i2 = (al_truthy(t2) ? xaBeLeafIvDef(cfg, t2) : null);
-  const a2 = ((al_truthy(i2) && al_equal(al_str(xaAirInstOp(i2)), "l.sub")) ? xaAirInstArgs(i2) : null);
+  const a2 = (
+    (al_truthy(i2) &&
+      al_equal(al_str(xaAirInstOp(i2)), "l.sub") &&
+      al_truthy(xaBeLeafIvGmI64DstP(i2)))
+      ? xaAirInstArgs(i2)
+      : null
+  );
   if ((pairp(a2) &&
     pairp(tail(a2)) &&
     pairp(head(a2)) &&

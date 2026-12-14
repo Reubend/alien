@@ -4174,7 +4174,7 @@ func xaAirOptKdOpnd(op any, rngM any) any {
 	}
 }
 
-// Fast scan checking whether any block in `blocks[b..nb)` contains an `i64` `l.sdiv` or `l.udiv`.
+// Fast scan checking whether any block in `blocks[b..nb)` contains an `l.sdiv`/`l.udiv`/`l.srem`/`l.urem`.
 // local
 func xaAirOptKdHasDivInsts(insts []any, i int64, n int64) any {
 	if (i >= n) {
@@ -4182,7 +4182,10 @@ func xaAirOptKdHasDivInsts(insts []any, i int64, n int64) any {
 	} else {
 		ins := alVecRef(insts, i)
 		op := alStr(xaAirInstOp(ins))
-		if (alEqual(op, "l.sdiv") || alEqual(op, "l.udiv")) {
+		if (alEqual(op, "l.sdiv") ||
+			alEqual(op, "l.udiv") ||
+			alEqual(op, "l.srem") ||
+			alEqual(op, "l.urem")) {
 			return true
 		} else {
 			return xaAirOptKdHasDivInsts(insts, alWrap((i + 1)), n)
@@ -4638,11 +4641,24 @@ func xaAirOptKdStepInst(ins any, valtbl any, st any) any {
 				vbitsM,
 				alPut(divM, dn, []any{a0, a1, alTail(rb)}),
 				mulM,
-				alPut(divRwM, dn, []any{opstr, true, u32P}),
+				alPut(divRwM, dn, xaAirOptKdDrw(opstr, u32P, ra, rb, dn, valtbl)),
 			}
 		} else {
 			return st
 		}
+	} else if (alEqual(dty, "i64") &&
+		(alEqual(opstr, "l.srem") || alEqual(opstr, "l.urem")) &&
+		pairp(args) &&
+		pairp(alTail(args)) &&
+		alEqual(alStr(xaAirVOpType(nth(0, args), valtbl)), "i64")) {
+		return xaAirOptKdRemSt(
+			st,
+			dn,
+			opstr,
+			xaAirOptKdOpnd(nth(0, args), locRng),
+			xaAirOptKdOpnd(nth(1, args), locRng),
+			valtbl,
+		)
 	} else if (alEqual(dty, "i64") || alEqual(dty, "val")) {
 		remR := func() any { if (alEqual(opstr, "l.sub") && pairp(args) && pairp(alTail(args))) { return xaAirOptKdRemRng(nth(0, args), nth(1, args), mulM, divM) }; return nil }()
 		rv := func() any {
@@ -5333,28 +5349,7 @@ func xaAirOptKdRwInsts(insts []any, i int64, n int64, rngM any, foldM any, divRw
 			} else if (!(tv == nil)) {
 				return xaAirOptLB1FoldInst(dsts, xaAirInstSrc(ins), xaAirInstAttrs(ins), alEq(tv, alSym("true")))
 			} else if (!(drw == nil)) {
-				attrs0 := xaAirInstAttrs(ins)
-				u32P := nth(2, drw)
-				hasNz := xaAirOptTagsHasP(attrs0, "nz")
-				hasU32 := xaAirOptTagsHasP(attrs0, "u32")
-				needChg := alOr(
-					alEqual(opstr, "l.sdiv"),
-					func() any {
-						return alOr(
-							(!alTruthy(hasNz)),
-							func() any {
-								return alAnd(u32P, func() any { return (!alTruthy(hasU32)) })
-							},
-						)
-					},
-				)
-				if alTruthy(needChg) {
-					a1 := func() any { if alTruthy(hasNz) { return attrs0 }; return xaAirOptAttrsSet(attrs0, "nz", true) }()
-					a2 := func() any { if (alTruthy(u32P) && (!alTruthy(hasU32))) { return xaAirOptAttrsSet(a1, "u32", true) }; return a1 }()
-					return xaAirMkInst(dsts, "l.udiv", xaAirInstArgs(ins), xaAirInstFacts(ins), xaAirInstSrc(ins), a2)
-				} else {
-					return nil
-				}
+				return xaAirOptKdDivRw(ins, opstr, drw)
 			} else if (alEqual(alStr(xaAirVDstType(alHead(dsts))), "i64") &&
 				pairp(rv) &&
 				(alHead(rv) == alTail(rv)) &&
@@ -5380,7 +5375,7 @@ func xaAirOptKdRwInsts(insts []any, i int64, n int64, rngM any, foldM any, divRw
 			rngM,
 			foldM,
 			divRwM,
-			alCons(func() any { if (nins == nil) { return ins }; return nins }(), acc),
+			func() any { if pairp(nins) { return xaAppendFast(nins, acc) }; return alCons(func() any { if (nins == nil) { return ins }; return nins }(), acc) }(),
 			alOr(chg, func() any { return (!(nins == nil)) }),
 		)
 	}

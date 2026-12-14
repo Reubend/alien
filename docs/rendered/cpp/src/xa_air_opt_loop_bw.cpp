@@ -5195,7 +5195,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Fast scan checking whether any block in `blocks[b..nb)` contains an `i64` `l.sdiv` or `l.udiv`.
+/// Fast scan checking whether any block in `blocks[b..nb)` contains an `l.sdiv`/`l.udiv`/`l.srem`/`l.urem`.
 // local
 [[nodiscard]] AlVal xa_air_opt_kd_has_div_insts(std::vector<AlVal> insts, int64_t i, int64_t n) {
   if (i >= n) {
@@ -5203,7 +5203,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     const auto ins = al_vec_ref(insts, i);
     const auto op = al_str(xa_air_inst_op(ins));
-    if (al_equal(op, "l.sdiv") || al_equal(op, "l.udiv")) {
+    if (al_equal(op, "l.sdiv") ||
+      al_equal(op, "l.udiv") ||
+      al_equal(op, "l.srem") ||
+      al_equal(op, "l.urem")) {
       return true;
     } else {
       return xa_air_opt_kd_has_div_insts(insts, al_fx_add(i, int64_t{1}), n);
@@ -5684,11 +5687,24 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         vbits_m,
         al_put(div_m, dn, al_list(a0, a1, al_tail(rb))),
         mul_m,
-        al_put(div_rw_m, dn, al_list(opstr, true, u32_p)),
+        al_put(div_rw_m, dn, xa_air_opt_kd_drw(opstr, u32_p, ra, rb, dn, valtbl)),
       };
     } else {
       return st;
     }
+  } else if (al_equal(dty, "i64") &&
+    (al_equal(opstr, "l.srem") || al_equal(opstr, "l.urem")) &&
+    al_is_pair(args) &&
+    al_is_pair(al_tail(args)) &&
+    al_equal(al_str(xa_air_v_op_type(al_nth(int64_t{0}, args), valtbl)), "i64")) {
+    return xa_air_opt_kd_rem_st(
+      st,
+      dn,
+      opstr,
+      xa_air_opt_kd_opnd(al_nth(int64_t{0}, args), loc_rng),
+      xa_air_opt_kd_opnd(al_nth(int64_t{1}, args), loc_rng),
+      valtbl
+    );
   } else if (al_equal(dty, "i64") || al_equal(dty, "val")) {
     const auto rem_r = al_if((al_equal(opstr, "l.sub") && al_is_pair(args) && al_is_pair(al_tail(args))), [&]() { return xa_air_opt_kd_rem_rng(al_nth(int64_t{0}, args), al_nth(int64_t{1}, args), mul_m, div_m); }, [&]() { return nullptr; });
     const auto rv = [&]() -> AlVal {
@@ -6423,35 +6439,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           al_eq(tv, al_sym("true"))
         );
       } else if (!al_is_null(drw)) {
-        const auto attrs0 = xa_air_inst_attrs(ins);
-        const auto u32_p = al_nth(int64_t{2}, drw);
-        const auto has_nz = xa_air_opt_tags_has_p(attrs0, "nz");
-        const auto has_u32 = xa_air_opt_tags_has_p(attrs0, "u32");
-        const auto need_chg = al_or(
-          al_equal(opstr, "l.sdiv"),
-          [&]() -> AlVal {
-            return al_or(
-              (!al_truthy(has_nz)),
-              [&]() -> AlVal {
-                return al_and(u32_p, [&]() -> AlVal { return (!al_truthy(has_u32)); });
-              }
-            );
-          }
-        );
-        if (al_truthy(need_chg)) {
-          const auto a1 = al_if(al_truthy(has_nz), [&]() { return attrs0; }, [&]() { return xa_air_opt_attrs_set(attrs0, "nz", true); });
-          const auto a2 = al_if((al_truthy(u32_p) && (!al_truthy(has_u32))), [&]() { return xa_air_opt_attrs_set(a1, "u32", true); }, [&]() { return a1; });
-          return xa_air_mk_inst(
-            dsts,
-            "l.udiv",
-            xa_air_inst_args(ins),
-            xa_air_inst_facts(ins),
-            xa_air_inst_src(ins),
-            a2
-          );
-        } else {
-          return nullptr;
-        }
+        return xa_air_opt_kd_div_rw(ins, opstr, drw);
       } else if (al_equal(al_str(xa_air_v_dst_type(al_head(dsts))), "i64") &&
         al_is_pair(rv) &&
         (al_head(rv) == al_tail(rv)) &&
@@ -6477,7 +6465,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       rng_m,
       fold_m,
       div_rw_m,
-      al_cons(al_if(al_is_null(nins), [&]() { return ins; }, [&]() { return nins; }), acc),
+      al_if(al_is_pair(nins), [&]() { return xa_append_fast(nins, acc); }, [&]() { return al_cons(al_if(al_is_null(nins), [&]() { return ins; }, [&]() { return nins; }), acc); }),
       al_or(chg, [&]() -> AlVal { return (!al_is_null(nins)); })
     );
   }

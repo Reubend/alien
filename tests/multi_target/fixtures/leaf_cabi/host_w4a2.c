@@ -43,6 +43,8 @@ D2(i64, b1_helper_t2, i64, i64)
 D3(double, b1_f64_helper, double, double, double)
 D4(i64, b0_varint2, void *, i64, void *, void *)
 D2(i64, b0_gm_pct, void *, u64)
+D2(i64, b0_gm_masked, u64, u64)
+D2(i64, b0_gm_chained, u64, u64)
 D2(i64, b0_cmp_bool_eq, i64, i64)
 D2(_Bool, b0_ret_bool_and, i64, i64)
 D2(i64, b0_bool_params_eq, u8, u8)
@@ -121,6 +123,13 @@ int main(void) {
   PAR_FAST(i64, b0_gm_pct, &pct, 36ULL); CHECK(b0_gm_pct(&pct, 36ULL) == 1);
   PAR_FAST(i64, b0_gm_pct, &pct, 37ULL); CHECK(b0_gm_pct(&pct, 37ULL) == 0);
   PAR_FAST(i64, b0_gm_pct, &pct, ~0ULL); CHECK(b0_gm_pct(&pct, ~0ULL) == 1); /* (~0ULL % 100) == 15 < 37 */
+
+  /* B0 bounded-dividend GM: every masked dividend (x ^ y low 16 bits == v) plus high-bit noise, fast == slow == C. */
+  for (u64 v = 0; v < 65536; v += 1) {
+    u64 x = v ^ (v << 17) ^ 0xA5A5000000000000ULL, y = (v * 0x9E3779B97F4A7C15ULL) & ~0xFFFFULL;
+    PAR_FAST(i64, b0_gm_masked, x, y); CHECK(b0_gm_masked(x, y) == (i64)(((x ^ y) & 1023ULL) % 100ULL));
+    PAR_FAST(i64, b0_gm_chained, x, y); CHECK(b0_gm_chained(x, y) == (i64)((((x ^ y) & 65535ULL) % 257ULL) % 100ULL));
+  }
 
   PAR_FAST(i64, b0_cmp_bool_eq, 0, 0); CHECK(b0_cmp_bool_eq(0, 0) == 1);
   PAR_FAST(i64, b0_cmp_bool_eq, 0, 5); CHECK(b0_cmp_bool_eq(0, 5) == 0);

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 243 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 246 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1396,8 +1396,9 @@ def xa_be_leaf_iv_sel_op_step(st, env, cfg, k, fuel):
         return None
 
 # Verify exact Granlund-Montgomery constant-divisor unsigned remainder `x - q * d` (from `-O2` strength reduction of
-# `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every 64-bit
-# unsigned word x, returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
+# `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every unsigned
+# word x <= uhi(x) (this analysis's own bound, so bounded-dividend magics from `xa-air-opt-kd-div-rw` qualify),
+# returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
 def xa_be_leaf_iv_gm_rem(cfg, oa, ob, va):
     xk = (xa_be_leaf_iv_ckey(cfg, nth(1, oa)) if (pairp(oa) and al_eq(head(oa), sym("var"))) else None)
     qdi = (
@@ -1405,30 +1406,79 @@ def xa_be_leaf_iv_gm_rem(cfg, oa, ob, va):
         if (al_truthy(xk) and pairp(ob) and al_eq(head(ob), sym("var")))
         else None
     )
-    qdas = (
-        xa_air_inst_args(qdi)
-        if (al_truthy(qdi) and al_equal(str(xa_air_inst_op(qdi)), "l.mul"))
-        else None
-    )
-    dw = (
-        (cons(head(qdas), tail(xa_be_leaf_iv_immw(nth(1, qdas)))) if al_truthy(xa_be_leaf_iv_immw(nth(1, qdas))) else (cons(nth(1, qdas), tail(xa_be_leaf_iv_immw(head(qdas)))) if al_truthy(xa_be_leaf_iv_immw(head(qdas))) else None))
-        if (pairp(qdas) and pairp(tail(qdas)))
-        else None
-    )
+    dw = xa_be_leaf_iv_gm_qd(cfg, qdi)
     q = (
         nth(1, head(dw))
         if (al_truthy(dw) and (tail(dw) >= 2) and pairp(head(dw)) and al_eq(head(head(dw)), sym("var")))
         else None
     )
     d = (tail(dw) if al_truthy(q) else None)
-    if (al_truthy(q) and al_truthy(xa_be_leaf_iv_gm_q_ok_p(cfg, q, xk, d))):
+    if (al_truthy(q) and
+        al_truthy(xa_be_leaf_iv_gm_q_ok_p(cfg, q, xk, d, (xa_be_leaf_iv_uhi(va) if vecp(va) else None)))):
         return xa_be_leaf_iv_norm(xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax(), 0, xa_be_leaf_iv_min(xa_be_leaf_iv_uhi(va), (d - 1)), None)
     else:
         return None
 
-# True when SSA name q computes exact `floor(x / d)` for every u64 word x by either the simple `(umulh x m) >> sh`
-# or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence.
-def xa_be_leaf_iv_gm_q_ok_p(cfg, q, xk, d):
+# `(q-op . d)` when instruction `qdi` computes `q * d` (mod 2^64) for a constant d: `(l.mul q d)` (either order), or
+# the strength-reduced `(l.add (l.shl q k) q)` (d = 2^k + 1, either add order) or `(l.sub (l.shl q k) q)` (d = 2^k - 1).
+# Every matched product instruction must have one full-width `i64` destination (a narrow one would wrap).
+def xa_be_leaf_iv_gm_qd(cfg, qdi):
+    op = (str(xa_air_inst_op(qdi)) if al_truthy(qdi) else "")
+    as_ = (xa_air_inst_args(qdi) if al_truthy(qdi) else None)
+    if (not (pairp(as_) and pairp(tail(as_)) and al_truthy(xa_be_leaf_iv_gm_i64_dst_p(qdi)))):
+        return None
+    elif al_equal(op, "l.mul"):
+        if al_truthy(xa_be_leaf_iv_immw(nth(1, as_))):
+            return cons(head(as_), tail(xa_be_leaf_iv_immw(nth(1, as_))))
+        elif al_truthy(xa_be_leaf_iv_immw(head(as_))):
+            return cons(nth(1, as_), tail(xa_be_leaf_iv_immw(head(as_))))
+        else:
+            return None
+    elif al_equal(op, "l.sub"):
+        return xa_be_leaf_iv_gm_shq(cfg, head(as_), nth(1, as_), True)
+    elif al_equal(op, "l.add"):
+        r = xa_be_leaf_iv_gm_shq(cfg, head(as_), nth(1, as_), None)
+        if al_truthy(r):
+            return r
+        else:
+            return xa_be_leaf_iv_gm_shq(cfg, nth(1, as_), head(as_), None)
+    else:
+        return None
+
+# `(qop . 2^k -/+ 1)` when `sop` names `(l.shl q (imm k))` for the same SSA variable q as `qop` and 1 <= k <= 62.
+def xa_be_leaf_iv_gm_shq(cfg, sop, qop, sub_p):
+    si = (xa_be_leaf_iv_def(cfg, nth(1, sop)) if (pairp(sop) and al_eq(head(sop), sym("var"))) else None)
+    sas = (
+        xa_air_inst_args(si)
+        if (al_truthy(si) and
+            al_equal(str(xa_air_inst_op(si)), "l.shl") and
+            al_truthy(xa_be_leaf_iv_gm_i64_dst_p(si)))
+        else None
+    )
+    k = (xa_be_leaf_iv_shcnt(nth(1, sas)) if (pairp(sas) and pairp(tail(sas))) else None)
+    if (al_truthy(k) and
+        (k >= 1) and
+        (k <= 62) and
+        pairp(qop) and
+        al_eq(head(qop), sym("var")) and
+        pairp(head(sas)) and
+        al_eq(head(head(sas)), sym("var")) and
+        al_equal(nth(1, head(sas)), nth(1, qop))):
+        return cons(qop, ((xa_be_leaf_iv_pow2(k) - 1) if al_truthy(sub_p) else (xa_be_leaf_iv_pow2(k) + 1)))
+    else:
+        return None
+
+# True when instruction `i` has exactly one destination and its type is `i64`.
+def xa_be_leaf_iv_gm_i64_dst_p(i):
+    ds = xa_air_inst_dsts(i)
+    return (
+        pairp(ds) and
+        (al_bool((tail(ds) is None)) and al_equal(str(xa_air_v_dst_type(head(ds))), "i64"))
+    )
+
+# True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
+# `(umulh x m) >> sh` or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence, every step `i64`.
+def xa_be_leaf_iv_gm_q_ok_p(cfg, q, xk, d, xhi):
     qi = xa_be_leaf_iv_def(cfg, q)
     qop = (str(xa_air_inst_op(qi)) if al_truthy(qi) else "")
     qas = (xa_air_inst_args(qi) if al_truthy(qi) else None)
@@ -1441,31 +1491,39 @@ def xa_be_leaf_iv_gm_q_ok_p(cfg, q, xk, d):
             al_eq(head(head(qas)), sym("var")))
         else None
     )
+    sh_ok = (True if (sh is None) else xa_be_leaf_iv_gm_i64_dst_p(qi))
     src = (nth(1, head(qas)) if (not (sh is None)) else q)
     shn = (sh if (not (sh is None)) else 0)
     m1 = xa_be_leaf_iv_gm_umulh(cfg, src, xk)
     m2 = (None if al_truthy(m1) else xa_be_leaf_iv_gm_addsh(cfg, src, xk))
-    if (not (m1 is None)):
-        return xa_be_leaf_iv_gm_ineq(m1, xa_be_leaf_iv_pow2(al_wrap((64 + shn))), d)
+    if (not al_truthy(sh_ok)):
+        return None
+    elif (not (m1 is None)):
+        return xa_be_leaf_iv_gm_ineq(m1, xa_be_leaf_iv_pow2(al_wrap((64 + shn))), d, xhi)
     elif (not (m2 is None)):
-        return xa_be_leaf_iv_gm_ineq((xa_be_leaf_iv_p64() + m2), xa_be_leaf_iv_pow2(al_wrap((65 + shn))), d)
+        return xa_be_leaf_iv_gm_ineq((xa_be_leaf_iv_p64() + m2), xa_be_leaf_iv_pow2(al_wrap((65 + shn))), d, xhi)
     else:
         return None
 
-# Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`.
-def xa_be_leaf_iv_gm_ineq(m, p, d):
+# Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`
+# with kmax = floor(min(xhi, 2^64 - 1) / d) for dividends x <= xhi (x = k*d + r, k <= kmax, r <= d - 1).
+def xa_be_leaf_iv_gm_ineq(m, p, d, xhi):
     md = (m * d)
-    return (
-        al_bool((md >= p)) and
-        al_bool((((xa_be_leaf_iv_fdiv(xa_be_leaf_iv_umax(), d) * (md - p)) + ((d - 1) * m)) < p))
+    xm = (
+        xhi
+        if (numberp(xhi) and (xhi >= 0) and (xhi < xa_be_leaf_iv_umax()))
+        else xa_be_leaf_iv_umax()
     )
+    return (al_bool((md >= p)) and al_bool((((xa_be_leaf_iv_fdiv(xm, d) * (md - p)) + ((d - 1) * m)) < p)))
 
 # Match `src = (l.umulh x (imm-i m))` (either operand order) for key xk, returning unsigned m or nil.
 def xa_be_leaf_iv_gm_umulh(cfg, src, xk):
     i = xa_be_leaf_iv_def(cfg, src)
     as_ = (
         xa_air_inst_args(i)
-        if (al_truthy(i) and al_equal(str(xa_air_inst_op(i)), "l.umulh"))
+        if (al_truthy(i) and
+            al_equal(str(xa_air_inst_op(i)), "l.umulh") and
+            al_truthy(xa_be_leaf_iv_gm_i64_dst_p(i)))
         else None
     )
     if (not (pairp(as_) and pairp(tail(as_)))):
@@ -1486,7 +1544,13 @@ def xa_be_leaf_iv_gm_umulh(cfg, src, xk):
 # Match `src = (l.add t1 (l.shr (l.sub x t1) (i 1)))` (either add order) where `t1 = (l.umulh x m)`, returning m or nil.
 def xa_be_leaf_iv_gm_addsh(cfg, src, xk):
     i = xa_be_leaf_iv_def(cfg, src)
-    as_ = (xa_air_inst_args(i) if (al_truthy(i) and al_equal(str(xa_air_inst_op(i)), "l.add")) else None)
+    as_ = (
+        xa_air_inst_args(i)
+        if (al_truthy(i) and
+            al_equal(str(xa_air_inst_op(i)), "l.add") and
+            al_truthy(xa_be_leaf_iv_gm_i64_dst_p(i)))
+        else None
+    )
     if (pairp(as_) and
         pairp(tail(as_)) and
         pairp(head(as_)) and
@@ -1506,7 +1570,9 @@ def xa_be_leaf_iv_gm_addsh1(cfg, t1, t3, xk):
     i3 = (xa_be_leaf_iv_def(cfg, t3) if al_truthy(m) else None)
     a3 = (
         xa_air_inst_args(i3)
-        if (al_truthy(i3) and al_equal(str(xa_air_inst_op(i3)), "l.shr"))
+        if (al_truthy(i3) and
+            al_equal(str(xa_air_inst_op(i3)), "l.shr") and
+            al_truthy(xa_be_leaf_iv_gm_i64_dst_p(i3)))
         else None
     )
     t2 = (
@@ -1521,7 +1587,9 @@ def xa_be_leaf_iv_gm_addsh1(cfg, t1, t3, xk):
     i2 = (xa_be_leaf_iv_def(cfg, t2) if al_truthy(t2) else None)
     a2 = (
         xa_air_inst_args(i2)
-        if (al_truthy(i2) and al_equal(str(xa_air_inst_op(i2)), "l.sub"))
+        if (al_truthy(i2) and
+            al_equal(str(xa_air_inst_op(i2)), "l.sub") and
+            al_truthy(xa_be_leaf_iv_gm_i64_dst_p(i2)))
         else None
     )
     if (pairp(a2) and

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 73 fns, 0 structs | 6 effectful]
+% [Alien pure view (erlang) | 76 fns, 0 structs | 6 effectful]
 -module(alien_mod).
--export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_stc_w4a3_cls_cases/0, xa_be_leaf_stc_stk_ok/7, xa_be_leaf_stc_w4a3_mir_cases/0, xa_be_leaf_stc_w4a3_r2_cases/0, xa_be_leaf_stc_w4a3_r3_asm_cases/0, xa_be_leaf_stc_w4a3_r3_mir_cases/0, xa_be_leaf_stc_w4a3_r4_asm_cases/0, xa_be_leaf_stc_w4c_air_cases/0, xa_be_leaf_stc_w4c_mir_cases/0, xa_be_leaf_stc_w4d_air_cases/0, xa_be_leaf_stc_w4d_iv_cases/0, xa_be_leaf_stc_w4d_r2_iv_cases/0, xa_be_leaf_stc_w4d_gm_mod/3, xa_be_leaf_stc_w4d_gm_1e9/2, xa_be_leaf_stc_w4d_gm_neg/1, xa_be_leaf_stc_w4d_r2_rw_cases/0, xa_be_leaf_stc_w4d_sel_rp_cases/0, xa_be_leaf_partc_selftest/0]).
+-export([xa_be_leaf_fx_f64wide/0, xa_be_leaf_stc_w64_mir/2, xa_be_leaf_stc_ffff/0, xa_be_leaf_stc_max_xmm/1, xa_be_leaf_stc_max/2, xa_be_leaf_stc_w64_tier/2, xa_be_leaf_stc_xmm_cases/0, xa_be_leaf_stc_recs/0, xa_be_leaf_stc_poke/3, xa_be_leaf_stc_meta_cases/0, xa_be_leaf_stc_a64_words/1, xa_be_leaf_stc_words_rev/2, xa_be_leaf_stc_bundle/1, xa_be_leaf_stc_macho_shape/1, xa_be_leaf_stc_macho_payload/0, xa_be_leaf_st_replay_file/4, xa_be_leaf_fx_f64addraw/0, xa_be_leaf_stc_addraw/0, xa_be_leaf_stc_replay_cases/0, xa_be_leaf_stc_hb/4, xa_be_leaf_stc_ir/3, xa_be_leaf_stc_hb_kind/1, xa_be_leaf_st_write_bundle/2, xa_be_leaf_fx_sdivu/1, xa_be_leaf_stc_t9_cases/0, xa_be_leaf_st_write_t9/2, xa_be_leaf_stc_t9_fast/3, xa_be_leaf_fx_u64inc/1, xa_be_leaf_stc_t15b_cases/0, xa_be_leaf_st_obj_cli_short_catch/0, xa_be_leaf_stc_mod_unify/4, xa_be_leaf_stc_fm/2, xa_be_leaf_stc_mod_splice/2, xa_be_leaf_fx_r2z/2, xa_be_leaf_fx_gm/1, xa_be_leaf_fx_gmb/2, xa_be_leaf_fx_gmc/2, xa_be_leaf_fx_gmc_t/3, xa_be_leaf_fx_vsh/1, xa_be_leaf_fx_r7b_join/0, xa_be_leaf_fx_r7b_eq/0, xa_be_leaf_fx_r11bj/0, xa_be_leaf_fx_r3w/4, xa_be_leaf_fx_r3w_u64be/0, xa_be_leaf_stc_w4a2_b0_cases/0, xa_be_leaf_fx_diamond_dag/2, xa_be_leaf_stc_w4a2_sp_cases/0, xa_be_leaf_fx_fixw/3, xa_be_leaf_fx_fixw_var/2, xa_be_leaf_stc_ret_imm/1, xa_be_leaf_stc_ret_imm_b/4, xa_be_leaf_fx_dead_calls/1, xa_be_leaf_fx_dead_calls_loop/3, xa_be_leaf_stc_w4a2_r2_cases/0, xa_be_leaf_st_write_fixw/2, xa_be_leaf_stc_fixw_fast/3, xa_be_leaf_st_write_fill/2, xa_be_leaf_stc_csh_cases/0, xa_be_leaf_stc_w4a3_cls_cases/0, xa_be_leaf_stc_stk_ok/7, xa_be_leaf_stc_w4a3_mir_cases/0, xa_be_leaf_stc_w4a3_r2_cases/0, xa_be_leaf_stc_w4a3_r3_asm_cases/0, xa_be_leaf_stc_w4a3_r3_mir_cases/0, xa_be_leaf_stc_w4a3_r4_asm_cases/0, xa_be_leaf_stc_w4c_air_cases/0, xa_be_leaf_stc_w4c_mir_cases/0, xa_be_leaf_stc_w4d_air_cases/0, xa_be_leaf_stc_w4d_iv_cases/0, xa_be_leaf_stc_w4d_r2_iv_cases/0, xa_be_leaf_stc_w4d_gm_mod/3, xa_be_leaf_stc_w4d_gm_1e9/2, xa_be_leaf_stc_w4d_gm_neg/1, xa_be_leaf_stc_w4d_r2_rw_cases/0, xa_be_leaf_stc_w4d_sel_rp_cases/0, xa_be_leaf_partc_selftest/0]).
 
 %% `-O2` AIR-L of the spilling four-argument `f64` kernel `f64-wide` (bench/leaf_cabi/frames.aln).
 xa_be_leaf_fx_f64wide() ->
@@ -876,6 +876,24 @@ xa_be_leaf_fx_r2z(Cmp, K) ->
 xa_be_leaf_fx_gm(M) ->
     ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))" ++ " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))" ++ " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" ++ " (block lb2 ((u i64)) (= (t1 i64) (l.umulh u (i " ++ al_str(M) ++ "))) (= (t2 i64) (l.sub u t1))" ++ " (= (t3 i64) (l.shr t2 (i 1))) (= (t4 i64) (l.add t1 t3)) (= (q i64) (l.shr t4 (i 6)))" ++ " (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub u qd))" ++ " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))").
 
+%% Fixture for R5u bounded-dividend GM remainder `x - umulh(x, m) * 100` with `x = u & mask` (mask nil: unmasked `u`),
+%% the fixup-free shape `xa-air-opt-kd-div-rw` emits when the dividend bound admits magic m.
+xa_be_leaf_fx_gmb(Mask, M) ->
+    ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))" ++ " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))" ++ " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" ++ " (block lb2 ((u i64)) (= (um i64) " ++ case (Mask =:= nil orelse Mask =:= []) of
+    true -> "(l.add u (i 0))";
+    false -> ("(l.and u (i " ++ al_str(Mask) ++ "))")
+end ++ ")" ++ " (= (q i64) (l.umulh um (i " ++ al_str(M) ++ "))) (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub um qd))" ++ " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))").
+
+%% Fixture for R5u chained bounded GM remainders `(x & 65535) % d1 % 100` where the inner `q * d1` is the
+%% strength-reduced `p1` form over `s1 = q1 << 8` with inner magic `m1` (d1 = 257: `(l.add s1 q1)`; d1 = 255:
+%% `(l.sub s1 q1)`), as `xa-air-opt-kd-div-rw` + SR emit.
+xa_be_leaf_fx_gmc(P1, M1) ->
+    xa_be_leaf_fx_gmc_t(P1, M1, "i64").
+
+%% `xa-be-leaf-fx-gmc` with destination type `sty` for `s1 = q1 << 8` (a narrow type wraps the product).
+xa_be_leaf_fx_gmc_t(P1, M1, Sty) ->
+    ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))" ++ " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))" ++ " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" ++ " (block lb2 ((u i64)) (= (um i64) (l.and u (i 65535))) (= (q1 i64) (l.umulh um (i " ++ al_str(M1) ++ ")))" ++ " (= (s1 " ++ Sty ++ ") (l.shl q1 (i 8))) (= (p1 i64) " ++ P1 ++ ") (= (r1 i64) (l.sub um p1))" ++ " (= (q i64) (l.umulh r1 (i 184467440737095517))) (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub r1 qd))" ++ " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))").
+
 %% Fixture for R5u with variable-count `l.shl (i 1) k` bounded by `k <= lim`.
 xa_be_leaf_fx_vsh(Lim) ->
     ("(air-module m (func f ((k val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" ++ " (block entry ((k val)) (= (w i64) (l.val.bits k)) (= (u i64) (l.sar w (i 3)))" ++ " (= (ok b1) (l.ule u (i " ++ al_str(Lim) ++ "))) (br ok go bad))" ++ " (block bad () (= (z val) (h.const (i 0))) (ret z))" ++ " (block go () (= (s i64) (l.shl (i 1) u)) (= (rv val) (call.rt (sym rt_w1d_u64_to_val) s)) (ret rv))))").
@@ -954,6 +972,118 @@ xa_be_leaf_stc_w4a2_b0_cases() ->
         [
             "w4a2-r5u-gm-bad-magic-declines",
             xa_be_leaf_st_unify(xa_be_leaf_fx_gm(5165088340638674452), Cu1, "i64"),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-bounded-1023-tier1",
+            xa_be_leaf_st_sum(xa_be_leaf_st_unify(xa_be_leaf_fx_gmb(1023, 184467440737095517), Cu1, "i64")),
+            [["raw-u64-mod"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r5u-gm-bounded-unmasked-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_gmb(nil, 184467440737095517), Cu1, "i64"),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-chained-shl-add-tier1",
+            xa_be_leaf_st_sum(xa_be_leaf_st_unify(xa_be_leaf_fx_gmc("(l.add s1 q1)", 71777214294589696), Cu1, "i64")),
+            [["raw-u64-mod"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r5u-gm-chained-shl-add-commuted-tier1",
+            xa_be_leaf_st_sum(xa_be_leaf_st_unify(xa_be_leaf_fx_gmc("(l.add q1 s1)", 71777214294589696), Cu1, "i64")),
+            [["raw-u64-mod"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r5u-gm-chained-wrong-addend-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_gmc("(l.add s1 um)", 71777214294589696), Cu1, "i64"),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-chained-sub-form-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_gmc("(l.sub s1 q1)", 71777214294589696), Cu1, "i64"),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-chained-shl-sub-255-tier1",
+            xa_be_leaf_st_sum(xa_be_leaf_st_unify(xa_be_leaf_fx_gmc("(l.sub s1 q1)", 72340172838076674), Cu1, "i64")),
+            [["raw-u64-mod"], ["i64"], 0]
+        ],
+        [
+            "w4a2-r5u-gm-narrow-quotient-shr-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_st_mut(
+                    xa_be_leaf_fx_gm(5165088340638674453),
+                    "(= (q i64) (l.shr t4",
+                    "(= (q i8) (l.shr t4"
+                ),
+                Cu1,
+                "i64"
+            ),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-narrow-umulh-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_st_mut(
+                    xa_be_leaf_fx_gm(5165088340638674453),
+                    "(= (t1 i64) (l.umulh",
+                    "(= (t1 i8) (l.umulh"
+                ),
+                Cu1,
+                "i64"
+            ),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-narrow-t2-sub-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_st_mut(xa_be_leaf_fx_gm(5165088340638674453), "(= (t2 i64) (l.sub", "(= (t2 i32) (l.sub"),
+                Cu1,
+                "i64"
+            ),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-narrow-t3-shr-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_st_mut(xa_be_leaf_fx_gm(5165088340638674453), "(= (t3 i64) (l.shr", "(= (t3 i32) (l.shr"),
+                Cu1,
+                "i64"
+            ),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-narrow-t4-add-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_st_mut(xa_be_leaf_fx_gm(5165088340638674453), "(= (t4 i64) (l.add", "(= (t4 i32) (l.add"),
+                Cu1,
+                "i64"
+            ),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-narrow-qd-mul-declines",
+            xa_be_leaf_st_unify(
+                xa_be_leaf_st_mut(xa_be_leaf_fx_gm(5165088340638674453), "(= (qd i64) (l.mul", "(= (qd i32) (l.mul"),
+                Cu1,
+                "i64"
+            ),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-chained-narrow-shl-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_gmc_t("(l.add s1 q1)", 71777214294589696, "i8"), Cu1, "i64"),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-chained-sub-commuted-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_gmc("(l.sub q1 s1)", 72340172838076674), Cu1, "i64"),
+            nil
+        ],
+        [
+            "w4a2-r5u-gm-bounded-too-wide-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_fx_gmb(4611686018427387903, 184467440737095517), Cu1, "i64"),
             nil
         ],
         ["w4a2-r5u-vsh-32-tier1", xa_be_leaf_st_sum(UVsh), [["raw-i32"], ["i64"], 0]],

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 158 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 166 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -231,6 +231,28 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   }
 }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
+template <typename A, typename B> inline auto al_div(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) {
+    return static_cast<double>(a) / static_cast<double>(b);
+  } else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
+    if (y == 0) throw std::runtime_error("division by zero");
+    if (x == (-9223372036854775807LL - 1) && y == -1) return static_cast<int64_t>(-9223372036854775807LL - 1);
+    const int64_t q = x / y, r = x % y;
+    return (r != 0 && ((x < 0) != (y < 0))) ? (q - 1) : q;
+  } else { (void)a; (void)b; return AlVal{}; }
+}
+template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
+    if (y == 0) throw std::runtime_error("modulo by zero");
+    if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
+    const int64_t m = x % y;
+    return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
+  } else { (void)a; (void)b; return AlVal{}; }
+}
 template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -348,6 +370,13 @@ template <typename T> inline bool al_is_int(const T& x) {
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) { (void)x; return true; }
   else if constexpr (requires { x.is_int(); }) return x.is_int();
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_int(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_f64(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_floating_point_v<D>) { (void)x; return true; }
+  else if constexpr (requires { x.is_f64(); }) return x.is_f64();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_f64(*x);
   else { (void)x; return false; }
 }
 template <typename T> inline int64_t al_int(const T& x) {
@@ -472,6 +501,7 @@ template <typename M> inline auto al_map_keys(const M& m) {
     return out;
   } else { (void)m; return std::vector<AlVal>{}; }
 }
+[[noreturn]] inline AlVal al_big_int(const char* s) { throw std::overflow_error(std::string("Alien integer literal ") + s + " exceeds the C++20 view's 64-bit range"); }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -500,6 +530,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_r19ve_match_body(auto fn, std::vector<AlVal> blks, int64_t nb, auto vt, auto bi, auto preds_m, auto def_m, auto inv_m, int64_t h_out, int64_t seed_b, int64_t in_pre, int64_t h_in, int64_t lim_ex_b, int64_t in_body, std::string xnm, auto x_val_p, std::string lim_v, int64_t iv_i, std::string iv_nm, int64_t iv0, int64_t iv_lim, auto h_inits, auto tnt_m);
 [[nodiscard]] AlVal xa_air_r19ve_drop_nth(auto xs, int64_t j, int64_t skip, auto acc);
 [[nodiscard]] AlVal xa_air_r19ve_forb_vars(std::vector<AlVal> blks, auto bs, auto m);
+[[nodiscard]] AlVal xa_air_opt_kd_umagic_pts(auto d, auto m, auto p, auto xs);
 
 /// True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
 [[nodiscard]] AlVal xa_air_opt_loop_lsr_cold_dom_p(int64_t b, int64_t h, auto blocks, auto idom, int64_t fuel) {
@@ -5906,6 +5937,416 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else {
       return al_cat("VERIFY-ERR:", xa_air_drv_join_errs(al_nth(int64_t{1}, vr), ""));
     }
+  }
+}
+
+/// Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
+/// divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
+/// `_kdu_q_<dn>`, `_kdu_h_<dn>`, `_kdu_p_<dn>` already names a value in `valtbl` (distinct prefixes and the unique
+/// destination `dn` keep the temporaries of different rewrites apart).
+[[nodiscard]] AlVal xa_air_opt_kd_drw(auto opstr, auto u32_p, auto ra, auto rb, auto dn, auto valtbl) {
+  const auto sdn = al_str(dn);
+  return al_list(
+    opstr,
+    true,
+    u32_p,
+    al_tail(ra),
+    al_if((al_head(rb) == al_tail(rb)), [&]() { return al_head(rb); }, [&]() { return nullptr; }),
+    ((!al_is_null(valtbl)) &&
+      (!(al_has(valtbl, al_cat("_kdu_q_", sdn)) ||
+        al_has(valtbl, al_cat("_kdu_h_", sdn)) ||
+        al_has(valtbl, al_cat("_kdu_p_", sdn)))))
+  );
+}
+
+/// Range-aware remainder step for `xa-air-opt-kd-step-inst` (state vec: rng loc fold cmp vbits div mul div-rw): a
+/// truncating `l.srem`/`l.urem` of a dividend in [0, a_hi] by a divisor in [b_lo >= 1, b_hi] equals the unsigned
+/// remainder and lies in [0, min(a_hi, b_hi - 1)], so record that interval (folding the floor sign fix) and mark the
+/// instruction for `xa-air-opt-kd-div-rw` (`xa-air-opt-kd-drw`).
+[[nodiscard]] AlVal xa_air_opt_kd_rem_st(auto st, auto dn, auto opstr, auto ra, auto rb, auto valtbl) {
+  if (al_is_pair(ra) &&
+    al_is_pair(rb) &&
+    (al_head(ra) >= int64_t{0}) &&
+    (al_head(rb) >= int64_t{1})) {
+    const auto bm1 = (al_tail(rb) - int64_t{1});
+    const auto rr = al_cons(int64_t{0}, al_if((al_tail(ra) < bm1), [&]() { return al_tail(ra); }, [&]() { return bm1; }));
+    return std::vector<AlVal>{
+      al_put(al_at_c<0>(st), dn, rr),
+      al_put(al_at_c<1>(st), dn, rr),
+      al_at_c<2>(st),
+      al_at_c<3>(st),
+      al_at_c<4>(st),
+      al_at_c<5>(st),
+      al_at_c<6>(st),
+      al_put(al_at_c<7>(st), dn, xa_air_opt_kd_drw(opstr, nullptr, ra, rb, dn, valtbl)),
+    };
+  } else {
+    return st;
+  }
+}
+
+/// Smallest shift s in [s, 63] whose magic m = ceil(2^(64+s)/d) fits 64 bits and satisfies x' * (m*d - 2^(64+s)) <
+/// 2^(64+s) (`p` = 2^(64+s)) for x' = (floor(xmax/d) + 1)*d - 1 >= xmax, as `(s . m)`, else nil. Then floor(x*m / 2^(64+s))
+/// = floor(x/d) for every x in [0, x']: with x = q*d + r and e = m*d - 2^(64+s), x*m / 2^(64+s) = q + (r + x*e / 2^(64+s)) / d
+/// and r + x*e / 2^(64+s) < d. Using x' (not xmax) matches the leaf C-ABI check `xa-be-leaf-iv-gm-ineq` exactly.
+[[nodiscard]] AlVal xa_air_opt_kd_umagic(auto d, auto xmax, int64_t s, auto p) {
+  if (s > int64_t{63}) {
+    return nullptr;
+  } else {
+    const auto m = (al_div(p, d) + ((al_mod(p, d) == int64_t{0}) ? int64_t{0} : int64_t{1}));
+    const auto e = ((m * d) - p);
+    const auto xr = (((al_div(xmax, d) + int64_t{1}) * d) - int64_t{1});
+    if (m >= al_big_int("18446744073709551616")) {
+      return nullptr;
+    } else if ((xr * e) < p) {
+      return al_cons(s, m);
+    } else {
+      return xa_air_opt_kd_umagic(d, xmax, al_fx_add(s, int64_t{1}), (p * int64_t{2}));
+    }
+  }
+}
+
+/// Rewrite one range-proven division `ins` for `xa-air-opt-kd-rw-insts` from `drw` (`xa-air-opt-kd-drw`). A constant
+/// non-power-of-two divisor d >= 3 with a bounded magic and free temporary names becomes q = umulh(a, m) [>> s]
+/// (rem: a - q*d), returned as a reversed instruction list (no add/shift fixup and no sign fix: the dividend is proven
+/// in [0, a_hi]). Otherwise `l.udiv`/`l.urem` with `nz` (plus `u32` for 32-bit quotient operands), or nil if unchanged.
+[[nodiscard]] AlVal xa_air_opt_kd_div_rw(auto ins, auto opstr, auto drw) {
+  const auto dsts = xa_air_inst_dsts(ins);
+  const auto args = xa_air_inst_args(ins);
+  const auto src = xa_air_inst_src(ins);
+  const auto attrs0 = xa_air_inst_attrs(ins);
+  const auto rem_p = (al_equal(opstr, "l.srem") || al_equal(opstr, "l.urem"));
+  const auto xmax = al_nth(int64_t{3}, drw);
+  const auto d = al_nth(int64_t{4}, drw);
+  const auto mg = [&]() -> AlVal {
+    if (al_truthy(al_nth(int64_t{5}, drw)) &&
+      al_is_int(d) &&
+      (!al_is_f64(d)) &&
+      (d >= int64_t{3}) &&
+      (xa_air_opt_u64_pow2_exp(d) < int64_t{1}) &&
+      al_is_int(xmax) &&
+      (!al_is_f64(xmax)) &&
+      (xmax >= d)) {
+      return xa_air_opt_kd_umagic(d, xmax, int64_t{0}, al_big_int("18446744073709551616"));
+    } else {
+      return nullptr;
+    }
+  }();
+  if (al_is_int(d) &&
+    (!al_is_f64(d)) &&
+    (d >= int64_t{1}) &&
+    al_is_int(xmax) &&
+    (!al_is_f64(xmax)) &&
+    (xmax >= int64_t{0}) &&
+    (xmax < d)) {
+    return xa_air_mk_inst(
+      dsts,
+      "l.add",
+      al_list(
+        al_if(al_truthy(rem_p), [&]() { return al_nth(int64_t{0}, args); }, [&]() { return al_list(al_sym("imm-i"), int64_t{0}); }),
+        al_list(al_sym("imm-i"), int64_t{0})
+      ),
+      xa_air_inst_facts(ins),
+      src,
+      nullptr
+    );
+  } else if (!al_is_null(mg)) {
+    const auto dn = al_str(xa_air_v_dst_name(al_head(dsts)));
+    const auto a0 = al_nth(int64_t{0}, args);
+    const auto s = al_head(mg);
+    const auto fa = xa_air_opt_attrs_del(xa_air_opt_attrs_del(attrs0, "nz"), "u32");
+    const auto qn = al_if(al_truthy(rem_p), [&]() { return al_cat("_kdu_q_", dn); }, [&]() { return nullptr; });
+    const auto q_dsts = al_if(al_truthy(rem_p), [&]() { return al_list(al_list(qn, "i64")); }, [&]() { return dsts; });
+    const auto hn = al_cat("_kdu_h_", dn);
+    const auto qi = [&]() -> AlVal {
+      if (s == int64_t{0}) {
+        return al_list(
+          xa_air_mk_inst(
+            q_dsts,
+            "l.umulh",
+            al_list(a0, al_list(al_sym("imm-i"), xa_air_opt_i64_wrap(al_tail(mg)))),
+            al_if(al_truthy(rem_p), [&]() { return nullptr; }, [&]() { return xa_air_inst_facts(ins); }),
+            src,
+            al_if(al_truthy(rem_p), [&]() { return nullptr; }, [&]() { return fa; })
+          )
+        );
+      } else {
+        return al_list(
+          xa_air_mk_inst(
+            q_dsts,
+            "l.shr",
+            al_list(al_list(al_sym("var"), hn), al_list(al_sym("imm-i"), s)),
+            al_if(al_truthy(rem_p), [&]() { return nullptr; }, [&]() { return xa_air_inst_facts(ins); }),
+            src,
+            al_if(al_truthy(rem_p), [&]() { return nullptr; }, [&]() { return fa; })
+          ),
+          xa_air_mk_inst(
+            al_list(al_list(hn, "i64")),
+            "l.umulh",
+            al_list(a0, al_list(al_sym("imm-i"), xa_air_opt_i64_wrap(al_tail(mg)))),
+            nullptr,
+            src,
+            nullptr
+          )
+        );
+      }
+    }();
+    if (!al_truthy(rem_p)) {
+      return qi;
+    } else {
+      const auto pn = al_cat("_kdu_p_", dn);
+      return al_cons(xa_air_mk_inst(
+        dsts,
+        "l.sub",
+        al_list(a0, al_list(al_sym("var"), pn)),
+        xa_air_inst_facts(ins),
+        src,
+        fa
+      ), al_cons(xa_air_mk_inst(
+        al_list(al_list(pn, "i64")),
+        "l.mul",
+        al_list(al_list(al_sym("var"), qn), al_list(al_sym("imm-i"), d)),
+        nullptr,
+        src,
+        nullptr
+      ), qi));
+    }
+  } else {
+    const auto u32_p = al_nth(int64_t{2}, drw);
+    const auto has_nz = xa_air_opt_tags_has_p(attrs0, "nz");
+    const auto has_u32 = xa_air_opt_tags_has_p(attrs0, "u32");
+    if (al_equal(opstr, "l.sdiv") ||
+      al_equal(opstr, "l.srem") ||
+      (!al_truthy(has_nz)) ||
+      (al_truthy(u32_p) && (!al_truthy(has_u32)))) {
+      const auto a1 = al_if(al_truthy(has_nz), [&]() { return attrs0; }, [&]() { return xa_air_opt_attrs_set(attrs0, "nz", true); });
+      const auto a2 = al_if((al_truthy(u32_p) && (!al_truthy(has_u32))), [&]() { return xa_air_opt_attrs_set(a1, "u32", true); }, [&]() { return a1; });
+      return xa_air_mk_inst(
+        dsts,
+        (al_truthy(rem_p) ? "l.urem" : "l.udiv"),
+        args,
+        xa_air_inst_facts(ins),
+        src,
+        a2
+      );
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed.
+// local
+[[nodiscard]] AlVal xa_air_opt_kd_rem_st_n(auto m, auto f, auto op) {
+  if (al_is_null(m)) {
+    return int64_t{-1};
+  } else {
+    return xa_air_opt_loop_st_n(m, f, op);
+  }
+}
+
+/// True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs.
+// local
+[[nodiscard]] AlVal xa_air_opt_kd_umagic_ok(auto d, auto xmax, auto xs) {
+  const auto mg = xa_air_opt_kd_umagic(d, xmax, int64_t{0}, al_big_int("18446744073709551616"));
+  return al_and(
+    (!al_is_null(mg)),
+    [&]() -> AlVal {
+      return xa_air_opt_kd_umagic_pts(
+        d,
+        al_tail(mg),
+        xa_air_opt_kb_pow2(al_fx_add(int64_t{64}, al_head(mg))),
+        xs
+      );
+    }
+  );
+}
+
+/// True when floor(x*m / p) = floor(x/d) for every x in xs.
+// local
+[[nodiscard]] AlVal xa_air_opt_kd_umagic_pts(auto d, auto m, auto p, auto xs) {
+  return al_or(
+    al_is_null(xs),
+    [&]() -> AlVal {
+      return al_and(
+        (al_div((al_head(xs) * m), p) == al_div(al_head(xs), d)),
+        [&]() -> AlVal {
+          return xa_air_opt_kd_umagic_pts(d, m, p, al_tail(xs));
+        }
+      );
+    }
+  );
+}
+
+/// AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
+/// `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
+/// fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
+[[nodiscard]] AlVal xa_air_opt_kd_rem_selftest() {
+  const auto src = al_cat("(air-module kr_st\n", "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n", "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n", "      (= (o i64) (l.add r a)) (ret o)))\n", "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n", "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n", "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n", "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n", "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n", "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n", "      (= (o i64) (l.add r q)) (ret o)))\n", "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n", "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n");
+  const auto pr = xa_air_parse_str(src);
+  if (al_truthy(xa_air_err_p(pr))) {
+    return al_list(al_cat("kr-parse: ", al_str(al_tail(pr))));
+  } else {
+    const auto m0 = al_tail(pr);
+    const auto lo = xa_air_opt_l_mod(m0);
+    const auto m = al_if(al_truthy(xa_air_err_p(lo)), [&]() { return nullptr; }, [&]() { return al_tail(lo); });
+    const auto v1 = al_if(al_is_null(m), [&]() { return al_list(nullptr, nullptr); }, [&]() { return xa_air_verify_mod_opts(m, true); });
+    return xa_air_opt_licm_st_fails(
+      al_list(
+        xa_air_opt_licm_st_check((!al_is_null(al_head(v1))), "kr-out-verify"),
+        xa_air_opt_licm_st_check(
+          ((xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.urem") == int64_t{1}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.srem") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.sar") == int64_t{0})),
+          "kr-rem-var-urem-floor-fix-folded"
+        ),
+        xa_air_opt_licm_st_check(
+          ((xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.umulh") == int64_t{1}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.srem") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.urem") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.mulh") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.sar") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.shr") == int64_t{0})),
+          "kr-rem-const-bounded-magic"
+        ),
+        xa_air_opt_licm_st_check(
+          ((xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.umulh") == int64_t{1}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.sdiv") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.udiv") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.sub") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.add") == int64_t{0})),
+          "kr-div-wide-fixup-free-magic"
+        ),
+        xa_air_opt_licm_st_check(
+          ((xa_air_opt_kd_rem_st_n(m, "kr_rem_signed", "l.umulh") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_signed", "l.urem") == int64_t{0})),
+          "kr-rem-unbounded-stays-signed"
+        ),
+        xa_air_opt_licm_st_check(
+          al_and(
+            (xa_air_opt_kd_rem_st_n(m, "kr_name_clash", "l.srem") == int64_t{0}),
+            [&]() -> AlVal {
+              return al_and(
+                (xa_air_opt_kd_rem_st_n(m, "kr_name_clash", "l.shr") >= int64_t{1}),
+                [&]() -> AlVal {
+                  return al_and(
+                    (!(al_is_null(xa_air_opt_kd_drw(
+                      "l.srem",
+                      nullptr,
+                      al_cons(int64_t{0}, int64_t{9}),
+                      al_cons(int64_t{100}, int64_t{100}),
+                      "r",
+                      al_put(AlMap{}, "_kdu_q_r", true)
+                    )))),
+                    [&]() -> AlVal {
+                      return al_and(
+                        al_is_null(al_nth(int64_t{5}, xa_air_opt_kd_drw(
+                          "l.srem",
+                          nullptr,
+                          al_cons(int64_t{0}, int64_t{9}),
+                          al_cons(int64_t{100}, int64_t{100}),
+                          "r",
+                          al_put(AlMap{}, "_kdu_q_r", true)
+                        ))),
+                        [&]() -> AlVal {
+                          return al_nth(int64_t{5}, xa_air_opt_kd_drw(
+                            "l.srem",
+                            nullptr,
+                            al_cons(int64_t{0}, int64_t{9}),
+                            al_cons(int64_t{100}, int64_t{100}),
+                            "r",
+                            al_put(AlMap{}, "x", true)
+                          ));
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          ),
+          "kr-temp-name-clash-falls-back"
+        ),
+        xa_air_opt_licm_st_check(
+          ((xa_air_opt_kd_rem_st_n(m, "kr_small", "l.umulh") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.mulh") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.srem") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.sdiv") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.urem") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.udiv") == int64_t{0})),
+          "kr-dividend-below-divisor-folds"
+        ),
+        xa_air_opt_licm_st_check(
+          [&]() -> AlVal {
+            const auto w63 = int64_t{9223372036854775807LL};
+            return al_and(
+              al_equal(al_head(xa_air_opt_kd_umagic(
+                int64_t{100},
+                int64_t{1023},
+                int64_t{0},
+                al_big_int("18446744073709551616")
+              )), int64_t{0}),
+              [&]() -> AlVal {
+                return al_and(
+                  xa_air_opt_kd_umagic_ok(
+                    int64_t{100},
+                    int64_t{1023},
+                    sexp(int64_t{0}, int64_t{99}, int64_t{100}, int64_t{101}, int64_t{1023})
+                  ),
+                  [&]() -> AlVal {
+                    return al_and(
+                      xa_air_opt_kd_umagic_ok(
+                        int64_t{7},
+                        int64_t{1152921504606846975LL},
+                        sexp(int64_t{0}, int64_t{6}, int64_t{7}, int64_t{8}, int64_t{1152921504606846975LL})
+                      ),
+                      [&]() -> AlVal {
+                        return al_and(
+                          xa_air_opt_kd_umagic_ok(
+                            int64_t{100},
+                            w63,
+                            al_list(int64_t{0}, int64_t{99}, int64_t{100}, (w63 - int64_t{1}), w63)
+                          ),
+                          [&]() -> AlVal {
+                            return al_and(
+                              al_is_null(xa_air_opt_kd_umagic(
+                                (w63 - int64_t{1}),
+                                w63,
+                                int64_t{0},
+                                al_big_int("18446744073709551616")
+                              )),
+                              [&]() -> AlVal {
+                                return al_and(
+                                  xa_air_opt_kd_umagic_ok(
+                                    int64_t{3},
+                                    w63,
+                                    al_list(int64_t{0}, int64_t{2}, int64_t{3}, (w63 - int64_t{1}), w63)
+                                  ),
+                                  [&]() -> AlVal {
+                                    return (al_tail(xa_air_opt_kd_umagic(int64_t{100}, w63, int64_t{0}, al_big_int("18446744073709551616"))) >= al_big_int("9223372036854775808"));
+                                  }
+                                );
+                              }
+                            );
+                          }
+                        );
+                      }
+                    );
+                  }
+                );
+              }
+            );
+          }(),
+          "kr-umagic-exact-at-bounds"
+        ),
+        xa_air_opt_licm_st_check(
+          ((xa_air_opt_kd_rem_st_n(m, "kr_rem_negd", "l.umulh") == int64_t{0}) &&
+            (xa_air_opt_kd_rem_st_n(m, "kr_rem_negd", "l.urem") == int64_t{0})),
+          "kr-rem-neg-divisor-stays-signed"
+        )
+      ),
+      nullptr
+    );
   }
 }
 

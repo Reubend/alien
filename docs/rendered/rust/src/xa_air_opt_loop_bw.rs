@@ -3611,7 +3611,7 @@ fn xa_air_opt_kd_opnd(op: Val, rng_m: Val) -> Val {
     }
 }
 
-/// Fast scan checking whether any block in `blocks[b..nb)` contains an `i64` `l.sdiv` or `l.udiv`.
+/// Fast scan checking whether any block in `blocks[b..nb)` contains an `l.sdiv`/`l.udiv`/`l.srem`/`l.urem`.
 // local
 fn xa_air_opt_kd_has_div_insts(insts: Vec<Val>, i: i64, n: i64) -> Val {
     if (i >= n) {
@@ -3619,7 +3619,7 @@ fn xa_air_opt_kd_has_div_insts(insts: Vec<Val>, i: i64, n: i64) -> Val {
     } else {
         let ins = al_vec_ref(insts, i);
         let op = xa_air_inst_op(ins).to_string();
-        if ((op == "l.sdiv") || (op == "l.udiv")) {
+        if ((op == "l.sdiv") || (op == "l.udiv") || (op == "l.srem") || (op == "l.urem")) {
             true
         } else {
             xa_air_opt_kd_has_div_insts(insts, al_wrap((i + 1)), n)
@@ -4007,11 +4007,24 @@ fn xa_air_opt_kd_step_inst(ins: Val, valtbl: Val, st: Val) -> Val {
                 vbits_m,
                 map_put(div_m, dn, vec![a0, a1, tail(rb)]),
                 mul_m,
-                map_put(div_rw_m, dn, vec![opstr, true, u32_p])
+                map_put(div_rw_m, dn, xa_air_opt_kd_drw(opstr, u32_p, ra, rb, dn, valtbl))
             ]
         } else {
             st
         }
+    } else if ((dty == "i64") &&
+        ((opstr == "l.srem") || (opstr == "l.urem")) &&
+        pairp(args) &&
+        pairp(tail(args)) &&
+        ((xa_air_v_op_type(nth(0, args), valtbl)).to_string() == "i64")) {
+        xa_air_opt_kd_rem_st(
+            st,
+            dn,
+            opstr,
+            xa_air_opt_kd_opnd(nth(0, args), loc_rng),
+            xa_air_opt_kd_opnd(nth(1, args), loc_rng),
+            valtbl
+        )
     } else if ((dty == "i64") || (dty == "val")) {
         let rem_r = if ((opstr == "l.sub") && pairp(args) && pairp(tail(args))) {
             xa_air_opt_kd_rem_rng(nth(0, args), nth(1, args), mul_m, div_m)
@@ -4438,39 +4451,7 @@ fn xa_air_opt_kd_rw_insts(insts: Vec<Val>, i: i64, n: i64, rng_m: Val, fold_m: V
             xa_air_inst_src(ins),
             xa_air_inst_attrs(ins),
             al_eq(tv, sym("true"))
-        ) } else { (if (!drw.is_none()) { {
-            let attrs0 = xa_air_inst_attrs(ins);
-            let u32_p = nth(2, drw);
-            let has_nz = xa_air_opt_tags_has_p(attrs0, "nz");
-            let has_u32 = xa_air_opt_tags_has_p(attrs0, "u32");
-            let need_chg = if (opstr == "l.sdiv") {
-                true
-            } else {
-                if (!al_truthy(&(has_nz))) {
-                    true
-                } else {
-                    (if al_truthy(&(u32_p)) { (!al_truthy(&(has_u32))) } else { None })
-                }
-            };
-            if al_truthy(&(need_chg)) {
-                let a1 = (if al_truthy(&(has_nz)) { attrs0 } else { xa_air_opt_attrs_set(attrs0, "nz", true) });
-                let a2 = if (al_truthy(&(u32_p)) && (!al_truthy(&(has_u32)))) {
-                    xa_air_opt_attrs_set(a1, "u32", true)
-                } else {
-                    a1
-                };
-                xa_air_mk_inst(
-                    dsts,
-                    "l.udiv",
-                    xa_air_inst_args(ins),
-                    xa_air_inst_facts(ins),
-                    xa_air_inst_src(ins),
-                    a2
-                )
-            } else {
-                None
-            }
-        } } else { (if ((xa_air_v_dst_type(head(dsts)).to_string() == "i64") &&
+        ) } else { (if (!drw.is_none()) { xa_air_opt_kd_div_rw(ins, opstr, drw) } else { (if ((xa_air_v_dst_type(head(dsts)).to_string() == "i64") &&
             pairp(rv) &&
             (head(rv) == tail(rv)) &&
             al_truthy(&(xa_air_l_fixnum_fits(head(rv)))) &&
@@ -4483,7 +4464,11 @@ fn xa_air_opt_kd_rw_insts(insts: Vec<Val>, i: i64, n: i64, rng_m: Val, fold_m: V
             xa_air_inst_src(ins),
             None
         ) } else { None }) }) }) });
-        xa_air_opt_kd_rw_insts(insts, al_wrap((i + 1)), n, rng_m, fold_m, div_rw_m, cons((if nins.is_none() { ins } else { nins }), acc), (if al_truthy(&(chg)) { chg } else { (!nins.is_none()) }))
+        xa_air_opt_kd_rw_insts(insts, al_wrap((i + 1)), n, rng_m, fold_m, div_rw_m, if pairp(nins) {
+            xa_append_fast(nins, acc)
+        } else {
+            cons((if nins.is_none() { ins } else { nins }), acc)
+        }, (if al_truthy(&(chg)) { chg } else { (!nins.is_none()) }))
     }
 }
 

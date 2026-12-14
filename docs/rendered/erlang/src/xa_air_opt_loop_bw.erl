@@ -4141,7 +4141,7 @@ xa_air_opt_kd_opnd(Op, RngM) ->
         end
     end.
 
-%% Fast scan checking whether any block in `blocks[b..nb)` contains an `i64` `l.sdiv` or `l.udiv`.
+%% Fast scan checking whether any block in `blocks[b..nb)` contains an `l.sdiv`/`l.udiv`/`l.srem`/`l.urem`.
 % local
 % -spec xa_air_opt_kd_has_div_insts(list(), integer(), integer()) -> any().
 xa_air_opt_kd_has_div_insts(Insts, I, N) ->
@@ -4150,7 +4150,7 @@ xa_air_opt_kd_has_div_insts(Insts, I, N) ->
         false ->
             Ins = al_at(Insts, I),
             Op = al_str(xa_air_inst_op(Ins)),
-            case ((Op =:= "l.sdiv") orelse (Op =:= "l.udiv")) of
+            case ((Op =:= "l.sdiv") orelse (Op =:= "l.udiv") orelse (Op =:= "l.srem") orelse (Op =:= "l.urem")) of
                 true -> true;
                 false -> xa_air_opt_kd_has_div_insts(Insts, al_wrap((I + 1)), N)
             end
@@ -4718,114 +4718,128 @@ xa_air_opt_kd_step_inst(Ins, Valtbl, St) ->
                             VbitsM,
                             al_put(DivM, Dn, [A0_1, A1_1, al_cdr(Rb_1)]),
                             MulM,
-                            al_put(DivRwM, Dn, [Opstr, true, U32P])
+                            al_put(DivRwM, Dn, xa_air_opt_kd_drw(Opstr, U32P, Ra_1, Rb_1, Dn, Valtbl))
                         ]);
                     false -> St
                 end;
-                false -> case ((Dty =:= "i64") orelse (Dty =:= "val")) of
-                    true -> RemR = case ((Opstr =:= "l.sub") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
-                        true -> xa_air_opt_kd_rem_rng(al_nth(0, Args), al_nth(1, Args), MulM, DivM);
-                        false -> nil
-                    end,
-                    Rv = case (not (RemR =:= nil orelse RemR =:= [])) of
-                        true -> RemR;
-                        false -> case ((is_list(Args) andalso Args =/= []) andalso
-                            al_pairp(al_cdr(Args)) andalso
-                            al_truthy(xa_air_opt_l_bin_op_p(Opstr))) of
-                            true -> xa_air_opt_kd_binop(Opstr, al_nth(0, Args), al_nth(1, Args), LocRng);
-                            false -> case ((Opstr =:= "l.val.bits") orelse (Opstr =:= "h.refine")) of
-                                true -> xa_air_opt_kd_opnd(al_car(Args), LocRng);
-                                false -> case (Opstr =:= "l.fix.word") of
-                                    true -> R0 = xa_air_opt_kd_opnd(al_car(Args), LocRng),
-                                    case (R0 =:= nil orelse R0 =:= []) of
-                                        true -> nil;
-                                        false -> case al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(Ins), "tag0")) of
-                                            true -> R0;
-                                            false -> case (al_car(R0) >= 0) of
-                                                true -> Lo = (al_car(R0) - 7),
-                                                xa_air_opt_kd_mk(
-                                                    case (Lo < 0) of
-                                                        true -> 0;
-                                                        false -> Lo
-                                                    end,
-                                                    al_cdr(R0)
-                                                );
-                                                false -> nil
-                                            end
-                                        end
-                                    end;
-                                    false -> case ((Opstr =:= "h.const") andalso
-                                        (is_list(Args) andalso Args =/= []) andalso
-                                        (xa_air_v_op_tag(al_car(Args)) =:= 'imm-i') andalso
-                                        al_truthy(xa_air_l_fixnum_fits(xa_air_v_op_arg1(al_car(Args))))) of
-                                        true -> W = (8 * xa_air_v_op_arg1(al_car(Args))),
-                                        al_cons(W, W);
-                                        false -> case ((Opstr =:= "l.zext") andalso
-                                            (is_list(Args) andalso Args =/= []) andalso
-                                            al_pairp(al_cdr(Args))) of
-                                            true -> W_1 = xa_air_opt_kb_width(xa_air_v_op_type(al_nth(1, Args), Valtbl)),
-                                            case (W_1 > 0) of
-                                                true -> xa_air_opt_kd_mk(0, (xa_air_opt_kb_pow2(W_1) - 1));
-                                                false -> nil
-                                            end;
-                                            false -> case ((Opstr =:= "l.select") andalso
-                                                (is_list(Args) andalso Args =/= []) andalso
-                                                al_pairp(al_cdr(Args)) andalso
-                                                al_pairp(al_cdr(al_cdr(Args)))) of
-                                                true -> Cv = case (xa_air_v_op_tag(al_car(Args)) =:= var) of
-                                                    true -> maps:get(xa_air_v_op_arg1(al_car(Args)), FoldM, nil);
+                false -> case ((Dty =:= "i64") andalso
+                    ((Opstr =:= "l.srem") orelse (Opstr =:= "l.urem")) andalso
+                    (is_list(Args) andalso Args =/= []) andalso
+                    al_pairp(al_cdr(Args)) andalso
+                    (al_str(xa_air_v_op_type(al_nth(0, Args), Valtbl)) =:= "i64")) of
+                    true -> xa_air_opt_kd_rem_st(
+                        St,
+                        Dn,
+                        Opstr,
+                        xa_air_opt_kd_opnd(al_nth(0, Args), LocRng),
+                        xa_air_opt_kd_opnd(al_nth(1, Args), LocRng),
+                        Valtbl
+                    );
+                    false -> case ((Dty =:= "i64") orelse (Dty =:= "val")) of
+                        true -> RemR = case ((Opstr =:= "l.sub") andalso (is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))) of
+                            true -> xa_air_opt_kd_rem_rng(al_nth(0, Args), al_nth(1, Args), MulM, DivM);
+                            false -> nil
+                        end,
+                        Rv = case (not (RemR =:= nil orelse RemR =:= [])) of
+                            true -> RemR;
+                            false -> case ((is_list(Args) andalso Args =/= []) andalso
+                                al_pairp(al_cdr(Args)) andalso
+                                al_truthy(xa_air_opt_l_bin_op_p(Opstr))) of
+                                true -> xa_air_opt_kd_binop(Opstr, al_nth(0, Args), al_nth(1, Args), LocRng);
+                                false -> case ((Opstr =:= "l.val.bits") orelse (Opstr =:= "h.refine")) of
+                                    true -> xa_air_opt_kd_opnd(al_car(Args), LocRng);
+                                    false -> case (Opstr =:= "l.fix.word") of
+                                        true -> R0 = xa_air_opt_kd_opnd(al_car(Args), LocRng),
+                                        case (R0 =:= nil orelse R0 =:= []) of
+                                            true -> nil;
+                                            false -> case al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(Ins), "tag0")) of
+                                                true -> R0;
+                                                false -> case (al_car(R0) >= 0) of
+                                                    true -> Lo = (al_car(R0) - 7),
+                                                    xa_air_opt_kd_mk(
+                                                        case (Lo < 0) of
+                                                            true -> 0;
+                                                            false -> Lo
+                                                        end,
+                                                        al_cdr(R0)
+                                                    );
                                                     false -> nil
-                                                end,
-                                                case (Cv =:= '$alien:sym:true') of
-                                                    true -> xa_air_opt_kd_opnd(al_nth(1, Args), LocRng);
-                                                    false -> case (Cv =:= '$alien:sym:false') of
-                                                        true -> xa_air_opt_kd_opnd(al_nth(2, Args), LocRng);
-                                                        false -> xa_air_opt_kd_join(
-                                                            xa_air_opt_kd_opnd(al_nth(1, Args), LocRng),
-                                                            xa_air_opt_kd_opnd(al_nth(2, Args), LocRng)
-                                                        )
-                                                    end
+                                                end
+                                            end
+                                        end;
+                                        false -> case ((Opstr =:= "h.const") andalso
+                                            (is_list(Args) andalso Args =/= []) andalso
+                                            (xa_air_v_op_tag(al_car(Args)) =:= 'imm-i') andalso
+                                            al_truthy(xa_air_l_fixnum_fits(xa_air_v_op_arg1(al_car(Args))))) of
+                                            true -> W = (8 * xa_air_v_op_arg1(al_car(Args))),
+                                            al_cons(W, W);
+                                            false -> case ((Opstr =:= "l.zext") andalso
+                                                (is_list(Args) andalso Args =/= []) andalso
+                                                al_pairp(al_cdr(Args))) of
+                                                true -> W_1 = xa_air_opt_kb_width(xa_air_v_op_type(al_nth(1, Args), Valtbl)),
+                                                case (W_1 > 0) of
+                                                    true -> xa_air_opt_kd_mk(0, (xa_air_opt_kb_pow2(W_1) - 1));
+                                                    false -> nil
                                                 end;
-                                                false -> nil
+                                                false -> case ((Opstr =:= "l.select") andalso
+                                                    (is_list(Args) andalso Args =/= []) andalso
+                                                    al_pairp(al_cdr(Args)) andalso
+                                                    al_pairp(al_cdr(al_cdr(Args)))) of
+                                                    true -> Cv = case (xa_air_v_op_tag(al_car(Args)) =:= var) of
+                                                        true -> maps:get(xa_air_v_op_arg1(al_car(Args)), FoldM, nil);
+                                                        false -> nil
+                                                    end,
+                                                    case (Cv =:= '$alien:sym:true') of
+                                                        true -> xa_air_opt_kd_opnd(al_nth(1, Args), LocRng);
+                                                        false -> case (Cv =:= '$alien:sym:false') of
+                                                            true -> xa_air_opt_kd_opnd(al_nth(2, Args), LocRng);
+                                                            false -> xa_air_opt_kd_join(
+                                                                xa_air_opt_kd_opnd(al_nth(1, Args), LocRng),
+                                                                xa_air_opt_kd_opnd(al_nth(2, Args), LocRng)
+                                                            )
+                                                        end
+                                                    end;
+                                                    false -> nil
+                                                end
                                             end
                                         end
                                     end
                                 end
                             end
-                        end
-                    end,
-                    Nvb = case ((Opstr =:= "l.val.bits") andalso
-                        (is_list(Args) andalso Args =/= []) andalso
-                        (xa_air_v_op_tag(al_car(Args)) =:= var)) of
-                        true -> xa_air_opt_kd_add_alias(VbitsM, Dn, xa_air_v_op_arg1(al_car(Args)));
-                        false -> case ((Opstr =:= "l.fix.word") andalso
-                            al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(Ins), "tag0")) andalso
+                        end,
+                        Nvb = case ((Opstr =:= "l.val.bits") andalso
                             (is_list(Args) andalso Args =/= []) andalso
                             (xa_air_v_op_tag(al_car(Args)) =:= var)) of
-                            true -> xa_air_opt_kd_add_alias(VbitsM, xa_air_v_op_arg1(al_car(Args)), Dn);
-                            false -> VbitsM
-                        end
-                    end,
-                    Nmul = case ((Opstr =:= "l.mul") andalso
-                        (is_list(Args) andalso Args =/= []) andalso
-                        al_pairp(al_cdr(Args)) andalso
-                        (((xa_air_v_op_tag(al_nth(0, Args)) =:= var) andalso
-                                maps:is_key(xa_air_v_op_arg1(al_nth(0, Args)), DivM)) orelse
-                            ((xa_air_v_op_tag(al_nth(1, Args)) =:= var) andalso
-                                maps:is_key(xa_air_v_op_arg1(al_nth(1, Args)), DivM)))) of
-                        true -> al_put(MulM, Dn, al_cons(al_nth(0, Args), al_nth(1, Args)));
-                        false -> MulM
-                    end,
-                    Nr0_1 = case (Rv =:= nil orelse Rv =:= []) of
-                        true -> RngM;
-                        false -> al_put(RngM, Dn, Rv)
-                    end,
-                    Nr1_1 = case (Rv =:= nil orelse Rv =:= []) of
-                        true -> LocRng;
-                        false -> al_put(LocRng, Dn, Rv)
-                    end,
-                    al_vec([Nr0_1, Nr1_1, FoldM, CmpM, Nvb, DivM, Nmul, DivRwM]);
-                    false -> St
+                            true -> xa_air_opt_kd_add_alias(VbitsM, Dn, xa_air_v_op_arg1(al_car(Args)));
+                            false -> case ((Opstr =:= "l.fix.word") andalso
+                                al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(Ins), "tag0")) andalso
+                                (is_list(Args) andalso Args =/= []) andalso
+                                (xa_air_v_op_tag(al_car(Args)) =:= var)) of
+                                true -> xa_air_opt_kd_add_alias(VbitsM, xa_air_v_op_arg1(al_car(Args)), Dn);
+                                false -> VbitsM
+                            end
+                        end,
+                        Nmul = case ((Opstr =:= "l.mul") andalso
+                            (is_list(Args) andalso Args =/= []) andalso
+                            al_pairp(al_cdr(Args)) andalso
+                            (((xa_air_v_op_tag(al_nth(0, Args)) =:= var) andalso
+                                    maps:is_key(xa_air_v_op_arg1(al_nth(0, Args)), DivM)) orelse
+                                ((xa_air_v_op_tag(al_nth(1, Args)) =:= var) andalso
+                                    maps:is_key(xa_air_v_op_arg1(al_nth(1, Args)), DivM)))) of
+                            true -> al_put(MulM, Dn, al_cons(al_nth(0, Args), al_nth(1, Args)));
+                            false -> MulM
+                        end,
+                        Nr0_1 = case (Rv =:= nil orelse Rv =:= []) of
+                            true -> RngM;
+                            false -> al_put(RngM, Dn, Rv)
+                        end,
+                        Nr1_1 = case (Rv =:= nil orelse Rv =:= []) of
+                            true -> LocRng;
+                            false -> al_put(LocRng, Dn, Rv)
+                        end,
+                        al_vec([Nr0_1, Nr1_1, FoldM, CmpM, Nvb, DivM, Nmul, DivRwM]);
+                        false -> St
+                    end
                 end
             end
         end
@@ -5513,39 +5527,7 @@ xa_air_opt_kd_rw_insts(Insts, I, N, RngM, FoldM, DivRwM, Acc, Chg) ->
                         (Tv =:= '$alien:sym:true')
                     );
                     false -> case (not (Drw =:= nil orelse Drw =:= [])) of
-                        true -> Attrs0 = xa_air_inst_attrs(Ins),
-                        U32P = al_nth(2, Drw),
-                        HasNz = xa_air_opt_tags_has_p(Attrs0, "nz"),
-                        HasU32 = xa_air_opt_tags_has_p(Attrs0, "u32"),
-                        NeedChg = case (Opstr =:= "l.sdiv") of
-                            AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                            _ ->
-                                case (not al_truthy(HasNz)) of
-                                    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                                    _ ->
-                                        case al_truthy(U32P) of true -> (not al_truthy(HasU32)); false -> nil end
-                                end
-                        end,
-                        case al_truthy(NeedChg) of
-                            true ->
-                                A1 = case al_truthy(HasNz) of
-                                    true -> Attrs0;
-                                    false -> xa_air_opt_attrs_set(Attrs0, "nz", true)
-                                end,
-                                A2 = case (al_truthy(U32P) andalso (not al_truthy(HasU32))) of
-                                    true -> xa_air_opt_attrs_set(A1, "u32", true);
-                                    false -> A1
-                                end,
-                                xa_air_mk_inst(
-                                    Dsts,
-                                    "l.udiv",
-                                    xa_air_inst_args(Ins),
-                                    xa_air_inst_facts(Ins),
-                                    xa_air_inst_src(Ins),
-                                    A2
-                                );
-                            false -> nil
-                        end;
+                        true -> xa_air_opt_kd_div_rw(Ins, Opstr, Drw);
                         false -> case ((al_str(xa_air_v_dst_type(al_car(Dsts))) =:= "i64") andalso
                             (is_list(Rv) andalso Rv =/= []) andalso
                             (al_car(Rv) == al_cdr(Rv)) andalso
@@ -5572,12 +5554,16 @@ xa_air_opt_kd_rw_insts(Insts, I, N, RngM, FoldM, DivRwM, Acc, Chg) ->
                 RngM,
                 FoldM,
                 DivRwM,
-                al_cons(case (Nins =:= nil orelse Nins =:= []) of
+                case (is_list(Nins) andalso Nins =/= []) of
+                    true -> xa_append_fast(Nins, Acc);
+                    false ->
+                        al_cons(case (Nins =:= nil orelse Nins =:= []) of
                     true -> Ins;
                     false -> Nins
-                end, Acc),
+                end, Acc)
+                end,
                 case Chg of
-                    AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                     _ ->
                         (not (Nins =:= nil orelse Nins =:= []))
                 end

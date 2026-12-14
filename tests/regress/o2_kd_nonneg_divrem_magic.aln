@@ -1,0 +1,73 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Regression pin for range-proven division narrowing (`xa-air-opt-kd-rem-st` / `xa-air-opt-kd-div-rw`,
+;; `src/xa_air_opt_lsr.aln`): a fixnum `fxmod`/`fx/` whose dividend is proven in [0, a_hi] and whose divisor
+;; is positive lowers to `l.urem`/`l.udiv`, and a constant non-power-of-two divisor to a fixup-free
+;; `umulh(a, m) >> s` whose magic is valid for the dividend bound. Pins exact floored results at the
+;; bound edges (0, d-1, d, 2^k-1, 2^60-1), variable divisors, and unchanged negative-dividend semantics.
+
+;; Mix one value into the running 59-bit checksum.
+(def kd-mix (acc v) (fxand (fx+ (fx* acc 1000003) v) 576460752303423487))
+
+;; Masked-dividend remainders and quotients by constant divisors (incl. a dividend bound below the divisor and a
+;; chained remainder whose bound comes from the inner remainder).
+(def kd-const-row (x acc)
+  (let* ((a (fxand x 1023)) (b (fxand x 1048575)) (c (fxand x 2147483647)) (e (fxand x 1152921504606846975))
+         (s1 (kd-mix acc (fxmod a 100)))
+         (s2 (kd-mix s1 (fx/ a 100)))
+         (s3 (kd-mix s2 (fxmod b 641)))
+         (s4 (kd-mix s3 (fx/ b 7)))
+         (s5 (kd-mix s4 (fxmod c 1000003)))
+         (s6 (kd-mix s5 (fx/ c 2147483647)))
+         (s7 (kd-mix s6 (fxmod e 3)))
+         (s8 (kd-mix s7 (fx/ e 7)))
+         (s9 (kd-mix s8 (fxmod e 576460752303423487)))
+         (s10 (kd-mix s9 (fx/ e 576460752303423489))))
+    (kd-mix (kd-mix (kd-mix (kd-mix s10 (fxmod e 1000000007)) (fxmod (fxand x 63) 100)) (fx/ (fxand x 63) 100)) (fxmod (fxmod (fxand x 65535) 257) 100))))
+
+;; Variable positive divisors and negative dividends (signed floored semantics must be unchanged).
+(def kd-var-row (x acc)
+  (let* ((a (fxand x 65535)) (d (fx+ 1 (fxand (fxshr x 5) 255))) (n (fx- (fxand x 1023) 600))
+         (s1 (kd-mix acc (fxmod a d)))
+         (s2 (kd-mix s1 (fx/ a d)))
+         (s3 (kd-mix s2 (fxmod n 7)))
+         (s4 (kd-mix s3 (fx/ n 7)))
+         (s5 (kd-mix s4 (fxmod n -7))))
+    (kd-mix s5 (fx/ a -100))))
+
+;; Wide u64 dividends in [0, 2^63 - 1]: magics >= 2^63 (negative imm-i) and shifts up to 62, rotate-xor folded.
+(def kd-u64-row ((x int) (acc int)) -> int
+  (let* ((a (u64-and x (u64 9223372036854775807)))
+         (v (u64-xor (u64-rem a (u64 9223372036854775806))
+              (u64-xor (u64-div a (u64 100)) (u64-xor (u64-rem a (u64 4611686018427387903)) (u64-div a (u64 7)))))))
+    (u64-xor v (u64-xor (u64-shl acc 7) (u64-shr acc 57)))))
+
+;; Pseudo-random driver over 60-bit dividends.
+(def kd-loop ((i i64) (n i64) (s i64) (acc i64)) -> i64
+  (if (fx>= i n)
+    acc
+    (let ((s2 (fxand (fx+ (fx* s 1103515245) 12345) 1152921504606846975)))
+      (kd-loop (fx+ i 1) n s2 (kd-var-row s2 (kd-const-row s2 acc))))))
+
+;; Edge-value driver.
+(def kd-edges ((xs list) (acc i64)) -> i64
+  (if (null xs) acc (kd-edges (cdr xs) (kd-var-row (car xs) (kd-const-row (car xs) acc)))))
+
+;; Wide u64 edge-value driver (u64 literals and u64-not).
+(def kd-u64-edges ((xs list) (acc int)) -> int
+  (if (null xs) acc (kd-u64-edges (cdr xs) (kd-u64-row (car xs) acc))))
+
+;; Entrypoint printing edge values and the deterministic checksum.
+(def main () -> i64 !io
+  (let* ((e (kd-edges (list 0 1 99 100 101 1023 1024 640 641 1048575 2147483646 2147483647 1000002 1000003
+                            576460752303423486 576460752303423487 576460752303423488 1152921504606846975) 0))
+         (r (kd-loop 0 3000 12345 0))
+         (w (kd-u64-edges (list (u64 0) (u64 99) (u64 100) (u64 9223372036854775805) (u64 9223372036854775806)
+                                (u64 9223372036854775807) (u64-not (u64 0)) (u64 4611686018427387902)
+                                (u64 4611686018427387903) (u64 4611686018427387904)) (u64 0))))
+    (progn
+      (print (cat (str (fxmod (fxand 1023 1023) 100)) "," (str (fx/ (fxand 1152921504606846975 1152921504606846975) 7))
+                  "," (str (fxmod (fxand 1152921504606846975 1152921504606846975) 576460752303423487))
+                  "," (str e) "," (str r) "," (str w)))
+      0)))
+
+(main)

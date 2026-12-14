@@ -3894,14 +3894,14 @@ private fun xaAirOptKdOpnd(op: Any?, rngM: Any?): Any? {
     }
 }
 
-// Fast scan checking whether any block in `blocks[b..nb)` contains an `i64` `l.sdiv` or `l.udiv`.
+// Fast scan checking whether any block in `blocks[b..nb)` contains an `l.sdiv`/`l.udiv`/`l.srem`/`l.urem`.
 private fun xaAirOptKdHasDivInsts(insts: List<Any?>, i: Long, n: Long): Any? {
     if (i >= n) {
         return null
     } else {
         val ins = insts[i.toInt()]
         val op = xaAirInstOp(ins).toString()
-        if (op == "l.sdiv" || op == "l.udiv") {
+        if (op == "l.sdiv" || op == "l.udiv" || op == "l.srem" || op == "l.urem") {
             return true
         } else {
             return xaAirOptKdHasDivInsts(insts, i + 1L, n)
@@ -4425,11 +4425,25 @@ private fun xaAirOptKdStepInst(ins: Any?, valtbl: Any?, st: Any?): Any? {
                     vbitsM,
                     (divM + (dn to listOf(a0, a1, rb.second))),
                     mulM,
-                    (divRwM + (dn to listOf(opstr, true, u32P)))
+                    (divRwM + (dn to xaAirOptKdDrw(opstr, u32P, ra, rb, dn, valtbl)))
                 )
             } else {
                 return st
             }
+        }
+        (dty == "i64" &&
+            (opstr == "l.srem" || opstr == "l.urem") &&
+            pairp(args) &&
+            pairp(args.second) &&
+            (xaAirVOpType(nth(0L, args), valtbl)).toString() == "i64") -> {
+            return xaAirOptKdRemSt(
+                st,
+                dn,
+                opstr,
+                xaAirOptKdOpnd(nth(0L, args), locRng),
+                xaAirOptKdOpnd(nth(1L, args), locRng),
+                valtbl
+            )
         }
         (dty == "i64" || dty == "val") -> {
             val remR = if (opstr == "l.sub" && pairp(args) && pairp(args.second)) xaAirOptKdRemRng(nth(0L, args), nth(1L, args), mulM, divM) else null
@@ -5113,18 +5127,7 @@ private fun xaAirOptKdRwInsts(insts: List<Any?>, i: Long, n: Long, rngM: Any?, f
                     xaAirOptLB1FoldInst(dsts, xaAirInstSrc(ins), xaAirInstAttrs(ins), tv == "true")
                 }
                 drw != null -> {
-                    val attrs0 = xaAirInstAttrs(ins)
-                    val u32P = nth(2L, drw)
-                    val hasNz = xaAirOptTagsHasP(attrs0, "nz")
-                    val hasU32 = xaAirOptTagsHasP(attrs0, "u32")
-                    val needChg = (opstr == "l.sdiv" || !(hasNz != null) || (u32P != null && !(hasU32 != null)))
-                    if (needChg != null) {
-                        val a1 = if (hasNz != null) attrs0 else xaAirOptAttrsSet(attrs0, "nz", true)
-                        val a2 = if (u32P != null && !(hasU32 != null)) xaAirOptAttrsSet(a1, "u32", true) else a1
-                        xaAirMkInst(dsts, "l.udiv", xaAirInstArgs(ins), xaAirInstFacts(ins), xaAirInstSrc(ins), a2)
-                    } else {
-                        null
-                    }
+                    xaAirOptKdDivRw(ins, opstr, drw)
                 }
                 (xaAirVDstType(dsts.first).toString() == "i64" &&
                     pairp(rv) &&
@@ -5153,7 +5156,7 @@ private fun xaAirOptKdRwInsts(insts: List<Any?>, i: Long, n: Long, rngM: Any?, f
             rngM,
             foldM,
             divRwM,
-            Pair(if (nins == null) ins else nins, acc),
+            if (pairp(nins)) xaAppendFast(nins, acc) else Pair(if (nins == null) ins else nins, acc),
             (chg != null || nins != null)
         )
     }

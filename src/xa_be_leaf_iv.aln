@@ -940,49 +940,82 @@
       (t nil))))
 
 ;; Verify exact Granlund-Montgomery constant-divisor unsigned remainder `x - q * d` (from `-O2` strength reduction of
-;; `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every 64-bit
-;; unsigned word x, returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
+;; `l.urem` by constant d >= 2): checks exact arbitrary-precision bounds proving `q == floor(x / d)` for every unsigned
+;; word x <= uhi(x) (this analysis's own bound, so bounded-dividend magics from `xa-air-opt-kd-div-rw` qualify),
+;; returning `U = [0, min(uhi(x), d - 1)]`, or nil when the shape or inequality does not hold.
 (def xa-be-leaf-iv-gm-rem (cfg oa ob va)
   (let* ((xk (if (and (pairp oa) (eq (car oa) 'var)) (xa-be-leaf-iv-ckey cfg (nth 1 oa)) nil))
          (qdi (if (and xk (pairp ob) (eq (car ob) 'var)) (xa-be-leaf-iv-def cfg (nth 1 ob)) nil))
-         (qdas (if (and qdi (equal (str (xa-air-inst-op qdi)) "l.mul")) (xa-air-inst-args qdi) nil))
-         (dw (if (and (pairp qdas) (pairp (cdr qdas)))
-               (cond ((xa-be-leaf-iv-immw (nth 1 qdas)) (cons (car qdas) (cdr (xa-be-leaf-iv-immw (nth 1 qdas)))))
-                     ((xa-be-leaf-iv-immw (car qdas)) (cons (nth 1 qdas) (cdr (xa-be-leaf-iv-immw (car qdas)))))
-                     (t nil))
-               nil))
+         (dw (xa-be-leaf-iv-gm-qd cfg qdi))
          (q (if (and dw (>= (cdr dw) 2) (pairp (car dw)) (eq (car (car dw)) 'var)) (nth 1 (car dw)) nil))
          (d (if q (cdr dw) nil)))
-    (if (and q (xa-be-leaf-iv-gm-q-ok-p cfg q xk d))
+    (if (and q (xa-be-leaf-iv-gm-q-ok-p cfg q xk d (if (vecp va) (xa-be-leaf-iv-uhi va) nil)))
       (xa-be-leaf-iv-norm (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) 0 (xa-be-leaf-iv-min (xa-be-leaf-iv-uhi va) (- d 1)) nil)
       nil)))
 
-;; True when SSA name q computes exact `floor(x / d)` for every u64 word x by either the simple `(umulh x m) >> sh`
-;; or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence.
-(def xa-be-leaf-iv-gm-q-ok-p (cfg q xk d)
+;; `(q-op . d)` when instruction `qdi` computes `q * d` (mod 2^64) for a constant d: `(l.mul q d)` (either order), or
+;; the strength-reduced `(l.add (l.shl q k) q)` (d = 2^k + 1, either add order) or `(l.sub (l.shl q k) q)` (d = 2^k - 1).
+;; Every matched product instruction must have one full-width `i64` destination (a narrow one would wrap).
+(def xa-be-leaf-iv-gm-qd (cfg qdi)
+  (let ((op (if qdi (str (xa-air-inst-op qdi)) ""))
+        (as (if qdi (xa-air-inst-args qdi) nil)))
+    (cond
+      ((not (and (pairp as) (pairp (cdr as)) (xa-be-leaf-iv-gm-i64-dst-p qdi))) nil)
+      ((equal op "l.mul")
+       (cond ((xa-be-leaf-iv-immw (nth 1 as)) (cons (car as) (cdr (xa-be-leaf-iv-immw (nth 1 as)))))
+             ((xa-be-leaf-iv-immw (car as)) (cons (nth 1 as) (cdr (xa-be-leaf-iv-immw (car as)))))
+             (t nil)))
+      ((equal op "l.sub") (xa-be-leaf-iv-gm-shq cfg (car as) (nth 1 as) t))
+      ((equal op "l.add")
+       (let ((r (xa-be-leaf-iv-gm-shq cfg (car as) (nth 1 as) nil)))
+         (if r r (xa-be-leaf-iv-gm-shq cfg (nth 1 as) (car as) nil))))
+      (t nil))))
+
+;; `(qop . 2^k -/+ 1)` when `sop` names `(l.shl q (imm k))` for the same SSA variable q as `qop` and 1 <= k <= 62.
+(def xa-be-leaf-iv-gm-shq (cfg sop qop sub-p)
+  (let* ((si (if (and (pairp sop) (eq (car sop) 'var)) (xa-be-leaf-iv-def cfg (nth 1 sop)) nil))
+         (sas (if (and si (equal (str (xa-air-inst-op si)) "l.shl") (xa-be-leaf-iv-gm-i64-dst-p si)) (xa-air-inst-args si) nil))
+         (k (if (and (pairp sas) (pairp (cdr sas))) (xa-be-leaf-iv-shcnt (nth 1 sas)) nil)))
+    (if (and k (>= k 1) (<= k 62) (pairp qop) (eq (car qop) 'var) (pairp (car sas)) (eq (car (car sas)) 'var)
+             (equal (nth 1 (car sas)) (nth 1 qop)))
+      (cons qop (if sub-p (- (xa-be-leaf-iv-pow2 k) 1) (+ (xa-be-leaf-iv-pow2 k) 1)))
+      nil)))
+
+;; True when instruction `i` has exactly one destination and its type is `i64`.
+(def xa-be-leaf-iv-gm-i64-dst-p (i)
+  (let ((ds (xa-air-inst-dsts i)))
+    (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-dst-type (car ds))) "i64"))))
+
+;; True when SSA name q computes exact `floor(x / d)` for every u64 word x <= xhi by either the simple
+;; `(umulh x m) >> sh` or add-shift `(t1 + ((x - t1) >> 1)) >> sh` Granlund-Montgomery sequence, every step `i64`.
+(def xa-be-leaf-iv-gm-q-ok-p (cfg q xk d xhi)
   (let* ((qi (xa-be-leaf-iv-def cfg q))
          (qop (if qi (str (xa-air-inst-op qi)) ""))
          (qas (if qi (xa-air-inst-args qi) nil))
          (sh (if (and (equal qop "l.shr") (pairp qas) (pairp (cdr qas)) (pairp (car qas)) (eq (car (car qas)) 'var))
                (xa-be-leaf-iv-shcnt (nth 1 qas)) nil))
+         (sh-ok (or (null sh) (xa-be-leaf-iv-gm-i64-dst-p qi)))
          (src (if (not (null sh)) (nth 1 (car qas)) q))
          (shn (if (not (null sh)) sh 0))
          (m1 (xa-be-leaf-iv-gm-umulh cfg src xk))
          (m2 (if m1 nil (xa-be-leaf-iv-gm-addsh cfg src xk))))
     (cond
-      ((not (null m1)) (xa-be-leaf-iv-gm-ineq m1 (xa-be-leaf-iv-pow2 (fx+ 64 shn)) d))
-      ((not (null m2)) (xa-be-leaf-iv-gm-ineq (+ (xa-be-leaf-iv-p64) m2) (xa-be-leaf-iv-pow2 (fx+ 65 shn)) d))
+      ((not sh-ok) nil)
+      ((not (null m1)) (xa-be-leaf-iv-gm-ineq m1 (xa-be-leaf-iv-pow2 (fx+ 64 shn)) d xhi))
+      ((not (null m2)) (xa-be-leaf-iv-gm-ineq (+ (xa-be-leaf-iv-p64) m2) (xa-be-leaf-iv-pow2 (fx+ 65 shn)) d xhi))
       (t nil))))
 
-;; Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`.
-(def xa-be-leaf-iv-gm-ineq (m p d)
-  (let ((md (* m d)))
-    (and (>= md p) (< (+ (* (xa-be-leaf-iv-fdiv (xa-be-leaf-iv-umax) d) (- md p)) (* (- d 1) m)) p))))
+;; Exact GM inequality for effective multiplier M and power P: `M * d >= P` and `kmax * (M * d - P) + (d - 1) * M < P`
+;; with kmax = floor(min(xhi, 2^64 - 1) / d) for dividends x <= xhi (x = k*d + r, k <= kmax, r <= d - 1).
+(def xa-be-leaf-iv-gm-ineq (m p d xhi)
+  (let ((md (* m d))
+        (xm (if (and (numberp xhi) (>= xhi 0) (< xhi (xa-be-leaf-iv-umax))) xhi (xa-be-leaf-iv-umax))))
+    (and (>= md p) (< (+ (* (xa-be-leaf-iv-fdiv xm d) (- md p)) (* (- d 1) m)) p))))
 
 ;; Match `src = (l.umulh x (imm-i m))` (either operand order) for key xk, returning unsigned m or nil.
 (def xa-be-leaf-iv-gm-umulh (cfg src xk)
   (let* ((i (xa-be-leaf-iv-def cfg src))
-         (as (if (and i (equal (str (xa-air-inst-op i)) "l.umulh")) (xa-air-inst-args i) nil)))
+         (as (if (and i (equal (str (xa-air-inst-op i)) "l.umulh") (xa-be-leaf-iv-gm-i64-dst-p i)) (xa-air-inst-args i) nil)))
     (cond
       ((not (and (pairp as) (pairp (cdr as)))) nil)
       ((and (pairp (car as)) (eq (car (car as)) 'var) (equal (xa-be-leaf-iv-ckey cfg (nth 1 (car as))) xk) (xa-be-leaf-iv-immw (nth 1 as)))
@@ -994,7 +1027,7 @@
 ;; Match `src = (l.add t1 (l.shr (l.sub x t1) (i 1)))` (either add order) where `t1 = (l.umulh x m)`, returning m or nil.
 (def xa-be-leaf-iv-gm-addsh (cfg src xk)
   (let* ((i (xa-be-leaf-iv-def cfg src))
-         (as (if (and i (equal (str (xa-air-inst-op i)) "l.add")) (xa-air-inst-args i) nil)))
+         (as (if (and i (equal (str (xa-air-inst-op i)) "l.add") (xa-be-leaf-iv-gm-i64-dst-p i)) (xa-air-inst-args i) nil)))
     (if (and (pairp as) (pairp (cdr as)) (pairp (car as)) (eq (car (car as)) 'var) (pairp (nth 1 as)) (eq (car (nth 1 as)) 'var))
       (let ((a (xa-be-leaf-iv-gm-addsh1 cfg (nth 1 (car as)) (nth 1 (nth 1 as)) xk)))
         (if a a (xa-be-leaf-iv-gm-addsh1 cfg (nth 1 (nth 1 as)) (nth 1 (car as)) xk)))
@@ -1002,12 +1035,12 @@
 (def xa-be-leaf-iv-gm-addsh1 (cfg t1 t3 xk)
   (let* ((m (xa-be-leaf-iv-gm-umulh cfg t1 xk))
          (i3 (if m (xa-be-leaf-iv-def cfg t3) nil))
-         (a3 (if (and i3 (equal (str (xa-air-inst-op i3)) "l.shr")) (xa-air-inst-args i3) nil))
+         (a3 (if (and i3 (equal (str (xa-air-inst-op i3)) "l.shr") (xa-be-leaf-iv-gm-i64-dst-p i3)) (xa-air-inst-args i3) nil))
          (t2 (if (and (pairp a3) (pairp (cdr a3)) (pairp (car a3)) (eq (car (car a3)) 'var)
                       (equal (xa-be-leaf-iv-shcnt (nth 1 a3)) 1))
                (nth 1 (car a3)) nil))
          (i2 (if t2 (xa-be-leaf-iv-def cfg t2) nil))
-         (a2 (if (and i2 (equal (str (xa-air-inst-op i2)) "l.sub")) (xa-air-inst-args i2) nil)))
+         (a2 (if (and i2 (equal (str (xa-air-inst-op i2)) "l.sub") (xa-be-leaf-iv-gm-i64-dst-p i2)) (xa-air-inst-args i2) nil)))
     (if (and (pairp a2) (pairp (cdr a2)) (pairp (car a2)) (eq (car (car a2)) 'var)
              (equal (xa-be-leaf-iv-ckey cfg (nth 1 (car a2))) xk)
              (pairp (nth 1 a2)) (eq (car (nth 1 a2)) 'var) (equal (nth 1 (nth 1 a2)) t1))

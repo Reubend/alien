@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 73 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 76 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -429,6 +429,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] AlVal xa_be_leaf_stc_macho_payload();
 [[nodiscard]] AlVal xa_be_leaf_stc_t9_fast(auto isa, auto c_sym, auto op);
 [[nodiscard]] AlVal xa_be_leaf_stc_fm(auto fs, auto m);
+[[nodiscard]] AlVal xa_be_leaf_fx_gmc_t(auto p1, auto m1, auto sty);
 [[nodiscard]] AlVal xa_be_leaf_stc_ret_imm_b(auto blks, auto b, auto nb, auto found);
 [[nodiscard]] AlVal xa_be_leaf_fx_dead_calls_loop(auto i, auto n, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_stc_fixw_fast(auto isa, auto c_sym, auto src);
@@ -1671,6 +1672,24 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   return al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))", " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))", " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))", " (block lb2 ((u i64)) (= (t1 i64) (l.umulh u (i ", al_str(m), "))) (= (t2 i64) (l.sub u t1))", " (= (t3 i64) (l.shr t2 (i 1))) (= (t4 i64) (l.add t1 t3)) (= (q i64) (l.shr t4 (i 6)))", " (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub u qd))", " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))");
 }
 
+/// Fixture for R5u bounded-dividend GM remainder `x - umulh(x, m) * 100` with `x = u & mask` (mask nil: unmasked `u`),
+/// the fixup-free shape `xa-air-opt-kd-div-rw` emits when the dividend bound admits magic m.
+[[nodiscard]] AlVal xa_be_leaf_fx_gmb(auto mask, auto m) {
+  return al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))", " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))", " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))", " (block lb2 ((u i64)) (= (um i64) ", al_if(al_is_null(mask), [&]() { return "(l.add u (i 0))"; }, [&]() { return al_cat("(l.and u (i ", al_str(mask), "))"); }), ")", " (= (q i64) (l.umulh um (i ", al_str(m), "))) (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub um qd))", " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))");
+}
+
+/// Fixture for R5u chained bounded GM remainders `(x & 65535) % d1 % 100` where the inner `q * d1` is the
+/// strength-reduced `p1` form over `s1 = q1 << 8` with inner magic `m1` (d1 = 257: `(l.add s1 q1)`; d1 = 255:
+/// `(l.sub s1 q1)`), as `xa-air-opt-kd-div-rw` + SR emit.
+[[nodiscard]] AlVal xa_be_leaf_fx_gmc(auto p1, auto m1) {
+  return xa_be_leaf_fx_gmc_t(p1, m1, "i64");
+}
+
+/// `xa-be-leaf-fx-gmc` with destination type `sty` for `s1 = q1 << 8` (a narrow type wraps the product).
+[[nodiscard]] AlVal xa_be_leaf_fx_gmc_t(auto p1, auto m1, auto sty) {
+  return al_cat("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))", " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))", " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))", " (block lb2 ((u i64)) (= (um i64) (l.and u (i 65535))) (= (q1 i64) (l.umulh um (i ", al_str(m1), ")))", " (= (s1 ", sty, ") (l.shl q1 (i 8))) (= (p1 i64) ", p1, ") (= (r1 i64) (l.sub um p1))", " (= (q i64) (l.umulh r1 (i 184467440737095517))) (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub r1 qd))", " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))");
+}
+
 /// Fixture for R5u with variable-count `l.shl (i 1) k` bounded by `k <= lim`.
 [[nodiscard]] AlVal xa_be_leaf_fx_vsh(auto lim) {
   return al_cat("(air-module m (func f ((k val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", " (block entry ((k val)) (= (w i64) (l.val.bits k)) (= (u i64) (l.sar w (i 3)))", " (= (ok b1) (l.ule u (i ", al_str(lim), "))) (br ok go bad))", " (block bad () (= (z val) (h.const (i 0))) (ret z))", " (block go () (= (s i64) (l.shl (i 1) u)) (= (rv val) (call.rt (sym rt_w1d_u64_to_val) s)) (ret rv))))");
@@ -1765,6 +1784,182 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     al_list(
       "w4a2-r5u-gm-bad-magic-declines",
       xa_be_leaf_st_unify(xa_be_leaf_fx_gm(int64_t{5165088340638674452LL}), cu1, "i64"),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-bounded-1023-tier1",
+      xa_be_leaf_st_sum(
+        xa_be_leaf_st_unify(
+          xa_be_leaf_fx_gmb(int64_t{1023}, int64_t{184467440737095517LL}),
+          cu1,
+          "i64"
+        )
+      ),
+      al_list(sexp("raw-u64-mod"), sexp("i64"), int64_t{0})
+    ),
+    al_list(
+      "w4a2-r5u-gm-bounded-unmasked-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_fx_gmb(nullptr, int64_t{184467440737095517LL}),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-chained-shl-add-tier1",
+      xa_be_leaf_st_sum(
+        xa_be_leaf_st_unify(
+          xa_be_leaf_fx_gmc("(l.add s1 q1)", int64_t{71777214294589696LL}),
+          cu1,
+          "i64"
+        )
+      ),
+      al_list(sexp("raw-u64-mod"), sexp("i64"), int64_t{0})
+    ),
+    al_list(
+      "w4a2-r5u-gm-chained-shl-add-commuted-tier1",
+      xa_be_leaf_st_sum(
+        xa_be_leaf_st_unify(
+          xa_be_leaf_fx_gmc("(l.add q1 s1)", int64_t{71777214294589696LL}),
+          cu1,
+          "i64"
+        )
+      ),
+      al_list(sexp("raw-u64-mod"), sexp("i64"), int64_t{0})
+    ),
+    al_list(
+      "w4a2-r5u-gm-chained-wrong-addend-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_fx_gmc("(l.add s1 um)", int64_t{71777214294589696LL}),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-chained-sub-form-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_fx_gmc("(l.sub s1 q1)", int64_t{71777214294589696LL}),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-chained-shl-sub-255-tier1",
+      xa_be_leaf_st_sum(
+        xa_be_leaf_st_unify(
+          xa_be_leaf_fx_gmc("(l.sub s1 q1)", int64_t{72340172838076674LL}),
+          cu1,
+          "i64"
+        )
+      ),
+      al_list(sexp("raw-u64-mod"), sexp("i64"), int64_t{0})
+    ),
+    al_list(
+      "w4a2-r5u-gm-narrow-quotient-shr-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_st_mut(
+          xa_be_leaf_fx_gm(int64_t{5165088340638674453LL}),
+          "(= (q i64) (l.shr t4",
+          "(= (q i8) (l.shr t4"
+        ),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-narrow-umulh-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_st_mut(
+          xa_be_leaf_fx_gm(int64_t{5165088340638674453LL}),
+          "(= (t1 i64) (l.umulh",
+          "(= (t1 i8) (l.umulh"
+        ),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-narrow-t2-sub-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_st_mut(
+          xa_be_leaf_fx_gm(int64_t{5165088340638674453LL}),
+          "(= (t2 i64) (l.sub",
+          "(= (t2 i32) (l.sub"
+        ),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-narrow-t3-shr-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_st_mut(
+          xa_be_leaf_fx_gm(int64_t{5165088340638674453LL}),
+          "(= (t3 i64) (l.shr",
+          "(= (t3 i32) (l.shr"
+        ),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-narrow-t4-add-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_st_mut(
+          xa_be_leaf_fx_gm(int64_t{5165088340638674453LL}),
+          "(= (t4 i64) (l.add",
+          "(= (t4 i32) (l.add"
+        ),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-narrow-qd-mul-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_st_mut(
+          xa_be_leaf_fx_gm(int64_t{5165088340638674453LL}),
+          "(= (qd i64) (l.mul",
+          "(= (qd i32) (l.mul"
+        ),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-chained-narrow-shl-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_fx_gmc_t("(l.add s1 q1)", int64_t{71777214294589696LL}, "i8"),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-chained-sub-commuted-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_fx_gmc("(l.sub q1 s1)", int64_t{72340172838076674LL}),
+        cu1,
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4a2-r5u-gm-bounded-too-wide-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_fx_gmb(int64_t{4611686018427387903LL}, int64_t{184467440737095517LL}),
+        cu1,
+        "i64"
+      ),
       nullptr
     ),
     al_list(

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 73 fns, 0 structs | 6 effectful]
+// [Alien pure view (js) | 76 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -898,6 +898,28 @@ function xaBeLeafFxGm(m) {
   return ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))" + " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))" + " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" + " (block lb2 ((u i64)) (= (t1 i64) (l.umulh u (i " + al_str(m) + "))) (= (t2 i64) (l.sub u t1))" + " (= (t3 i64) (l.shr t2 (i 1))) (= (t4 i64) (l.add t1 t3)) (= (q i64) (l.shr t4 (i 6)))" + " (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub u qd))" + " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))");
 }
 
+/**
+ * Fixture for R5u bounded-dividend GM remainder `x - umulh(x, m) * 100` with `x = u & mask` (mask nil: unmasked `u`),
+ * the fixup-free shape `xa-air-opt-kd-div-rw` emits when the dividend bound admits magic m.
+ */
+function xaBeLeafFxGmb(mask, m) {
+  return ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))" + " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))" + " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" + " (block lb2 ((u i64)) (= (um i64) " + ((mask === null) ? "(l.add u (i 0))" : ("(l.and u (i " + al_str(mask) + "))")) + ")" + " (= (q i64) (l.umulh um (i " + al_str(m) + "))) (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub um qd))" + " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))");
+}
+
+/**
+ * Fixture for R5u chained bounded GM remainders `(x & 65535) % d1 % 100` where the inner `q * d1` is the
+ * strength-reduced `p1` form over `s1 = q1 << 8` with inner magic `m1` (d1 = 257: `(l.add s1 q1)`; d1 = 255:
+ * `(l.sub s1 q1)`), as `xa-air-opt-kd-div-rw` + SR emit.
+ */
+function xaBeLeafFxGmc(p1, m1) {
+  return xaBeLeafFxGmcT(p1, m1, "i64");
+}
+
+/** `xa-be-leaf-fx-gmc` with destination type `sty` for `s1 = q1 << 8` (a narrow type wraps the product). */
+function xaBeLeafFxGmcT(p1, m1, sty) {
+  return ("(air-module m (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + " (block entry ((x val)) (= (w i64) (l.val.bits x)) (= (tg i64) (l.and w (i 7))) (= (c b1) (l.eq tg (i 0))) (br c lb0 lb1))" + " (block lb0 () (= (u0 i64) (l.sar w (i 3))) (jump lb2 u0))" + " (block lb1 () (attrs cold) (= (u1 i64) (call.rt (sym rt_w1d_val_to_low_u64) x)) (jump lb2 u1))" + " (block lb2 ((u i64)) (= (um i64) (l.and u (i 65535))) (= (q1 i64) (l.umulh um (i " + al_str(m1) + ")))" + " (= (s1 " + sty + ") (l.shl q1 (i 8))) (= (p1 i64) " + p1 + ") (= (r1 i64) (l.sub um p1))" + " (= (q i64) (l.umulh r1 (i 184467440737095517))) (= (qd i64) (l.mul q (i 100))) (= (rm i64) (l.sub r1 qd))" + " (= (rv val) (call.rt (sym rt_w1d_u64_to_val) rm)) (ret rv))))");
+}
+
 /** Fixture for R5u with variable-count `l.shl (i 1) k` bounded by `k <= lim`. */
 function xaBeLeafFxVsh(lim) {
   return ("(air-module m (func f ((k val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + " (block entry ((k val)) (= (w i64) (l.val.bits k)) (= (u i64) (l.sar w (i 3)))" + " (= (ok b1) (l.ule u (i " + al_str(lim) + "))) (br ok go bad))" + " (block bad () (= (z val) (h.const (i 0))) (ret z))" + " (block go () (= (s i64) (l.shl (i 1) u)) (= (rv val) (call.rt (sym rt_w1d_u64_to_val) s)) (ret rv))))");
@@ -974,6 +996,110 @@ function xaBeLeafStcW4a2B0Cases() {
     [
       "w4a2-r5u-gm-bad-magic-declines",
       xaBeLeafStUnify(xaBeLeafFxGm(5165088340638674452n), cu1, "i64"),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-bounded-1023-tier1",
+      xaBeLeafStSum(xaBeLeafStUnify(xaBeLeafFxGmb(1023n, 184467440737095517n), cu1, "i64")),
+      [["raw-u64-mod"], ["i64"], 0n]
+    ],
+    [
+      "w4a2-r5u-gm-bounded-unmasked-declines",
+      xaBeLeafStUnify(xaBeLeafFxGmb(null, 184467440737095517n), cu1, "i64"),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-chained-shl-add-tier1",
+      xaBeLeafStSum(xaBeLeafStUnify(xaBeLeafFxGmc("(l.add s1 q1)", 71777214294589696n), cu1, "i64")),
+      [["raw-u64-mod"], ["i64"], 0n]
+    ],
+    [
+      "w4a2-r5u-gm-chained-shl-add-commuted-tier1",
+      xaBeLeafStSum(xaBeLeafStUnify(xaBeLeafFxGmc("(l.add q1 s1)", 71777214294589696n), cu1, "i64")),
+      [["raw-u64-mod"], ["i64"], 0n]
+    ],
+    [
+      "w4a2-r5u-gm-chained-wrong-addend-declines",
+      xaBeLeafStUnify(xaBeLeafFxGmc("(l.add s1 um)", 71777214294589696n), cu1, "i64"),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-chained-sub-form-declines",
+      xaBeLeafStUnify(xaBeLeafFxGmc("(l.sub s1 q1)", 71777214294589696n), cu1, "i64"),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-chained-shl-sub-255-tier1",
+      xaBeLeafStSum(xaBeLeafStUnify(xaBeLeafFxGmc("(l.sub s1 q1)", 72340172838076674n), cu1, "i64")),
+      [["raw-u64-mod"], ["i64"], 0n]
+    ],
+    [
+      "w4a2-r5u-gm-narrow-quotient-shr-declines",
+      xaBeLeafStUnify(
+        xaBeLeafStMut(xaBeLeafFxGm(5165088340638674453n), "(= (q i64) (l.shr t4", "(= (q i8) (l.shr t4"),
+        cu1,
+        "i64"
+      ),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-narrow-umulh-declines",
+      xaBeLeafStUnify(
+        xaBeLeafStMut(xaBeLeafFxGm(5165088340638674453n), "(= (t1 i64) (l.umulh", "(= (t1 i8) (l.umulh"),
+        cu1,
+        "i64"
+      ),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-narrow-t2-sub-declines",
+      xaBeLeafStUnify(
+        xaBeLeafStMut(xaBeLeafFxGm(5165088340638674453n), "(= (t2 i64) (l.sub", "(= (t2 i32) (l.sub"),
+        cu1,
+        "i64"
+      ),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-narrow-t3-shr-declines",
+      xaBeLeafStUnify(
+        xaBeLeafStMut(xaBeLeafFxGm(5165088340638674453n), "(= (t3 i64) (l.shr", "(= (t3 i32) (l.shr"),
+        cu1,
+        "i64"
+      ),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-narrow-t4-add-declines",
+      xaBeLeafStUnify(
+        xaBeLeafStMut(xaBeLeafFxGm(5165088340638674453n), "(= (t4 i64) (l.add", "(= (t4 i32) (l.add"),
+        cu1,
+        "i64"
+      ),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-narrow-qd-mul-declines",
+      xaBeLeafStUnify(
+        xaBeLeafStMut(xaBeLeafFxGm(5165088340638674453n), "(= (qd i64) (l.mul", "(= (qd i32) (l.mul"),
+        cu1,
+        "i64"
+      ),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-chained-narrow-shl-declines",
+      xaBeLeafStUnify(xaBeLeafFxGmcT("(l.add s1 q1)", 71777214294589696n, "i8"), cu1, "i64"),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-chained-sub-commuted-declines",
+      xaBeLeafStUnify(xaBeLeafFxGmc("(l.sub q1 s1)", 72340172838076674n), cu1, "i64"),
+      null
+    ],
+    [
+      "w4a2-r5u-gm-bounded-too-wide-declines",
+      xaBeLeafStUnify(xaBeLeafFxGmb(4611686018427387903n, 184467440737095517n), cu1, "i64"),
       null
     ],
     ["w4a2-r5u-vsh-32-tier1", xaBeLeafStSum(uVsh), [["raw-i32"], ["i64"], 0n]],
