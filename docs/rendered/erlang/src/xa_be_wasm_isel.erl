@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 168 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 169 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_wasm_loc/2, xa_be_wasm_kconst_of/2, xa_be_wasm_lvt/2, xa_be_wasm_conv/3, xa_be_wasm_load_cell/2, xa_be_wasm_new_lbl/2, xa_be_wasm_emit_data/2, xa_be_wasm_static_f64_box/3, xa_be_wasm_str_const/3, xa_be_wasm_sym_const/3, xa_be_wasm_int_val/3, xa_be_wasm_tvec_const/4, xa_be_wasm_data_const/5, xa_be_wasm_op/6, xa_be_wasm_ops/5, xa_be_wasm_set/4, xa_be_wasm_wrap/2, xa_be_wasm_zmask/1, xa_be_wasm_mem_width/1, xa_be_wasm_chk_stub/1, xa_be_wasm_chk_addr/4, xa_be_wasm_chk_addr_b/4, xa_be_wasm_bias_p/1, xa_be_wasm_moff/1, xa_be_wasm_chk_limit/3, xa_be_wasm_oob_br/1, xa_be_wasm_chk_span/2, xa_be_wasm_chk_range/4, xa_be_wasm_addr/6, xa_be_wasm_vmem_addr/5, xa_be_wasm_addr_b/6, xa_be_wasm_addrx_b/8, xa_be_wasm_addrx/8, xa_be_wasm_load_ty/2, xa_be_wasm_load_ty_o/3, xa_be_wasm_store_ty/2, xa_be_wasm_store_ty_o/3, xa_be_wasm_mem_vt/1, xa_be_wasm_imm_type/1, xa_be_wasm_fn_info/2, xa_be_wasm_thunk_slot/2, xa_be_wasm_code_lbl_name/2, xa_be_wasm_spill/3, xa_be_wasm_reload/3, xa_be_wasm_reload_at/5, xa_be_wasm_any_local_val_p/2, xa_be_wasm_any_local_val_loop/2, xa_be_wasm_across/3, xa_be_wasm_unsynced/4, xa_be_wasm_ssync_drop/3, xa_be_wasm_stage/5, xa_be_wasm_argv32/2, xa_be_wasm_clear_stage/3, xa_be_wasm_recv/5, xa_be_wasm_recv_extra/5, xa_be_wasm_native_rets_p/3, xa_be_wasm_native_pops/3, xa_be_wasm_native_recv/3, xa_be_wasm_native_pad/4, xa_be_wasm_native_to_mv/3, xa_be_wasm_call_legacy/2, xa_be_wasm_info_rvts/1, xa_be_wasm_info_pvts/1, xa_be_wasm_tys_to_vts/2, xa_be_wasm_info_rvt/1, xa_be_wasm_info_nres/1, xa_be_wasm_variadic_p/2, xa_be_wasm_emit_call_core/5, xa_be_wasm_emit_call/6, xa_be_wasm_clo_callee/6, xa_be_wasm_clo_argv/3, xa_be_wasm_emit_call_clo/6, xa_be_wasm_emit_alloc/6, xa_be_wasm_emit_alloc_fill/6, xa_be_wasm_emit_clo_new/6, xa_be_wasm_clo_fill/5, xa_be_wasm_op2/5, xa_be_wasm_alu/6, xa_be_wasm_cmp_vt/2, xa_be_wasm_cmp/6, xa_be_wasm_shift/5, xa_be_wasm_mul_ovf/4, xa_be_wasm_ovf/5, xa_be_wasm_divrem/5, xa_be_wasm_divrem_fallback/5, xa_be_wasm_sdiv_m1_fix/2, xa_be_wasm_fbin/6, xa_be_wasm_fminmax/4, xa_be_wasm_fcmp/4, xa_be_wasm_opty/2, xa_be_wasm_move/4, xa_be_wasm_ld64_off_stub/1, xa_be_wasm_st64_off_stub/1, xa_be_wasm_emit_load/4, xa_be_wasm_emit_store/4, xa_be_wasm_emit_store_wb/4, xa_be_wasm_tc_addr/5, xa_be_wasm_emit_tc_load/4, xa_be_wasm_emit_tc_store/4, xa_be_wasm_emit_mem_bulk/5, xa_be_wasm_emit_atomic/5, xa_be_wasm_sys_routine_p/1, xa_be_wasm_sys_const/1, xa_be_wasm_unsup_sys_msg/2, xa_be_wasm_emit_sys/6, xa_be_wasm_take_pad/3, xa_be_wasm_scrub/3, xa_be_wasm_slot_ids/3, xa_be_wasm_scrub_loop/5, xa_be_wasm_emit_arena_exit/6, xa_be_wasm_scrub_keep_stage/3, xa_be_wasm_keep_range/3, xa_be_wasm_unstage/4, xa_be_wasm_emit_unary/5, xa_be_wasm_emit_rotr32/4, xa_be_wasm_emit_select/4, xa_be_wasm_emit_sym_addr/4, xa_be_wasm_emit_nullary_call/6, xa_be_wasm_lower_inst/6, xa_be_wasm_ffi_vt/1, xa_be_wasm_emit_call_ext/6, xa_be_wasm_ext_args/5, xa_be_wasm_host_enter/3, xa_be_wasm_wslot_id/2, xa_be_wasm_ld_k_body/5, xa_be_wasm_ld_o_body/4, xa_be_wasm_st_k_body/5, xa_be_wasm_st_o_body/4, xa_be_wasm_ldx_k_body/6, xa_be_wasm_stx_k_body/6, xa_be_wasm_ldx_o_body/5, xa_be_wasm_stx_o_body/5, xa_be_wasm_ldx_spec_stub/4, xa_be_wasm_ldx_gen_stub/3, xa_be_wasm_stx_spec_stub/4, xa_be_wasm_stx_gen_stub/3, xa_be_wasm_shl3_chk_body/1, xa_be_wasm_tag_chk_body/2, xa_be_wasm_vec_wr_body/1, xa_be_wasm_stub_peep_live/2, xa_be_wasm_stub_peep_map/1, xa_be_wasm_peep_stub_loads/3, xa_be_wasm_peep_push_drop/2, xa_be_wasm_peep_copy_fwd/2, xa_be_wasm_pcp_ext/3]).
 
@@ -2744,7 +2744,8 @@ xa_be_wasm_emit_call_ext(Ins, Bi, Ii, Fx, Mc, Acc) ->
                 _Th1 = al_car(R),
                 _Th2 = xa_be_wasm_host_enter(Fx, Mc, _Th1),
                 _Th3 = xa_obj_wasm_call(al_nth(0, Imp), _Th2),
-                xa_obj_wasm_call(xa_be_wasm_fidx("rt_wasm_host_return", Mc), _Th3)
+                _Th4 = xa_obj_wasm_call(xa_be_wasm_fidx("rt_wasm_host_return", Mc), _Th3),
+                xa_be_wasm_host_leave_tg(Fx, Mc, _Th4)
             end,
             Rvt = al_nth(2, Imp),
             Dsts = xa_air_inst_dsts(Ins),
@@ -2799,14 +2800,40 @@ xa_be_wasm_ext_args(Ops, Vts, Fx, Mc, Acc) ->
         )
     end.
 
+%% Restore caller's O(1) tail-guard globals saved in `tb`/`tc` across a host import call (stack effect 0->0).
+% local
+xa_be_wasm_host_leave_tg(Fx, Mc, Acc) ->
+    case al_truthy(xa_be_wasm_has_tg_p(Mc)) of
+        true ->
+            xa_be_wasm_asm(
+                Acc,
+                lget(maps:get("tb", Fx, nil)),
+                gset(xa_be_wasm_g_tg_ssp()),
+                lget(maps:get("tc", Fx, nil)),
+                gset(xa_be_wasm_g_tg_state())
+            );
+        false -> Acc
+    end.
+
 %% Push a host import record ({previous record, $fp, arena depth, FFI cleanup head, c-str scratch top, $act}) below
 %% $ssp, publish it as $imp_rec and clear the in-wasm flag for the host call; the call arguments stay on the operand
 %% stack. A record that would reach the 64 KiB red zone raises the recoverable Stack overflow error instead.
 %% rt_wasm_host_return pops the record once the import returns.
 xa_be_wasm_host_enter(Fx, Mc, Acc) ->
     Ta = maps:get("ta", Fx, nil),
+    A0 = case al_truthy(xa_be_wasm_has_tg_p(Mc)) of
+        true ->
+            xa_be_wasm_asm(
+                Acc,
+                gget(xa_be_wasm_g_tg_ssp()),
+                lset(maps:get("tb", Fx, nil)),
+                gget(xa_be_wasm_g_tg_state()),
+                lset(maps:get("tc", Fx, nil))
+            );
+        false -> Acc
+    end,
     xa_be_wasm_asm(
-        Acc,
+        A0,
         gget(xa_be_wasm_g_ssp()),
         i64(xa_be_wasm_host_rec_size()),
         op(125),

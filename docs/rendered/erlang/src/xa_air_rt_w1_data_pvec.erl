@@ -999,7 +999,7 @@ xa_air_rt_w1d_pvec_part_05() ->
                         ],
                         [
                             'if',
-                            ['and', ['!=', has_avx, 0], ['>=', m, 4]],
+                            ['>=', m, 4],
                             [
                                 'let',
                                 [
@@ -1082,37 +1082,7 @@ xa_air_rt_w1d_pvec_part_05() ->
                             ],
                             [
                                 'let',
-                                [
-                                    [x00, f64, [f, 0.0]],
-                                    [x01, f64, [f, 0.0]],
-                                    [x10, f64, [f, 0.0]],
-                                    [x11, f64, [f, 0.0]],
-                                    [x20, f64, [f, 0.0]],
-                                    [x21, f64, [f, 0.0]],
-                                    [x30, f64, [f, 0.0]],
-                                    [x31, f64, [f, 0.0]],
-                                    [lim8, i64, ['and', m, -8]]
-                                ],
-                                [
-                                    while,
-                                    ['<', k, lim8],
-                                    ['set!', x00, [fadd, x00, [load, f64, cur, 0]]],
-                                    ['set!', x01, [fadd, x01, [load, f64, cur, 8]]],
-                                    ['set!', x10, [fadd, x10, [load, f64, cur, 16]]],
-                                    ['set!', x11, [fadd, x11, [load, f64, cur, 24]]],
-                                    ['set!', x20, [fadd, x20, [load, f64, cur, 32]]],
-                                    ['set!', x21, [fadd, x21, [load, f64, cur, 40]]],
-                                    ['set!', x30, [fadd, x30, [load, f64, cur, 48]]],
-                                    ['set!', x31, [fadd, x31, [load, f64, cur, 56]]],
-                                    ['set!', cur, ['ptr+', cur, 64]],
-                                    ['set!', k, ['+', k, 8]]
-                                ],
-                                ['set!', x00, [fadd, x00, x10]],
-                                ['set!', x01, [fadd, x01, x11]],
-                                ['set!', x20, [fadd, x20, x30]],
-                                ['set!', x21, [fadd, x21, x31]],
-                                ['set!', x00, [fadd, x00, x20]],
-                                ['set!', x01, [fadd, x01, x21]],
+                                [[x00, f64, [f, 0.0]], [x01, f64, [f, 0.0]]],
                                 [
                                     while,
                                     ['<=', ['+', k, 2], m],
@@ -1183,7 +1153,7 @@ xa_air_rt_w1d_pvec_part_06() ->
                         ],
                         [
                             'if',
-                            ['and', ['!=', has_avx, 0], ['>=', m, 4]],
+                            ['>=', m, 4],
                             [
                                 'let',
                                 [
@@ -1269,38 +1239,7 @@ xa_air_rt_w1d_pvec_part_06() ->
                             ],
                             [
                                 'let',
-                                [
-                                    [x00, f64, [f, 0.0]],
-                                    [x01, f64, [f, 0.0]],
-                                    [x10, f64, [f, 0.0]],
-                                    [x11, f64, [f, 0.0]],
-                                    [x20, f64, [f, 0.0]],
-                                    [x21, f64, [f, 0.0]],
-                                    [x30, f64, [f, 0.0]],
-                                    [x31, f64, [f, 0.0]],
-                                    [lim8, i64, ['and', m, -8]]
-                                ],
-                                [
-                                    while,
-                                    ['<', k, lim8],
-                                    ['set!', x00, [fadd, x00, [fmul, [load, f64, ca, 0], [load, f64, cb, 0]]]],
-                                    ['set!', x01, [fadd, x01, [fmul, [load, f64, ca, 8], [load, f64, cb, 8]]]],
-                                    ['set!', x10, [fadd, x10, [fmul, [load, f64, ca, 16], [load, f64, cb, 16]]]],
-                                    ['set!', x11, [fadd, x11, [fmul, [load, f64, ca, 24], [load, f64, cb, 24]]]],
-                                    ['set!', x20, [fadd, x20, [fmul, [load, f64, ca, 32], [load, f64, cb, 32]]]],
-                                    ['set!', x21, [fadd, x21, [fmul, [load, f64, ca, 40], [load, f64, cb, 40]]]],
-                                    ['set!', x30, [fadd, x30, [fmul, [load, f64, ca, 48], [load, f64, cb, 48]]]],
-                                    ['set!', x31, [fadd, x31, [fmul, [load, f64, ca, 56], [load, f64, cb, 56]]]],
-                                    ['set!', ca, ['ptr+', ca, 64]],
-                                    ['set!', cb, ['ptr+', cb, 64]],
-                                    ['set!', k, ['+', k, 8]]
-                                ],
-                                ['set!', x00, [fadd, x00, x10]],
-                                ['set!', x01, [fadd, x01, x11]],
-                                ['set!', x20, [fadd, x20, x30]],
-                                ['set!', x21, [fadd, x21, x31]],
-                                ['set!', x00, [fadd, x00, x20]],
-                                ['set!', x01, [fadd, x01, x21]],
+                                [[x00, f64, [f, 0.0]], [x01, f64, [f, 0.0]]],
                                 [
                                     while,
                                     ['<=', ['+', k, 2], m],
@@ -1705,8 +1644,14 @@ xa_air_rt_w1d_pvec_part_08() ->
                 [
                     portable,
                     [
-                        'let',
-                        [[d, ptr, ['i64->ptr', dp]], [x, ptr, ['i64->ptr', px]], [y, ptr, ['i64->ptr', py]], [k, i64, nf]],
+                        'let*',
+                        [
+                            [d, ptr, ['i64->ptr', dp]],
+                            [x, ptr, ['i64->ptr', px]],
+                            [y, ptr, ['i64->ptr', py]],
+                            [tot, i64, ['+', [shl, nf, 2], nu]],
+                            [k, i64, [shr, tot, 2]]
+                        ],
                         [
                             while,
                             ['>', k, 0],
@@ -1719,7 +1664,7 @@ xa_air_rt_w1d_pvec_part_08() ->
                             ['set!', y, ['ptr+', y, 32]],
                             ['set!', k, ['-', k, 1]]
                         ],
-                        ['set!', k, nu],
+                        ['set!', k, ['and', tot, 3]],
                         [
                             while,
                             ['>', k, 0],

@@ -198,7 +198,15 @@ function xaBeWasmNfScanTerm(tm, fnRes, noTcP, mc, known, ab, ac, hb, hc, tc) {
           )
         )
       );
-      if ((!al_truthy(realTc))) {
+      if ((!(tg === null))) {
+        return [
+          true,
+          ((al_truthy(knownP) && (!al_truthy(rtLeaf))) ? cons(nm, ac) : ac),
+          true,
+          ((al_truthy(knownP) && (!al_truthy(rtLeaf))) ? cons(nm, hc) : hc),
+          tc
+        ];
+      } else if ((!al_truthy(realTc))) {
         const ac1 = ((al_truthy(knownP) && (!al_truthy(rtLeaf))) ? cons(nm, ac) : ac);
         const hc1 = ((al_truthy(knownP) && (!al_truthy(rtLeaf))) ? cons(nm, hc) : hc);
         return [(al_truthy(ab) ? ab : bad), ac1, (al_truthy(hb) ? hb : bad), hc1, tc];
@@ -728,7 +736,7 @@ function xaBeWasmRicall(ty, mc, acc) {
 
 /**
  * Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
- * match, else call + return.
+ * match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
  */
 function xaBeWasmEmitTailcall(tm, fx, mc, acc) {
   const args = xaAirTermArgs(tm);
@@ -742,7 +750,8 @@ function xaBeWasmEmitTailcall(tm, fx, mc, acc) {
   const res = (fx.get("res") ?? null);
   const same = al_equal(res, xaBeWasmInfoRvts(info));
   const tg = xaBeWasmRetguard(xaAirTermAttrs(tm));
-  if ((al_truthy(same) && (tg === null) && (!(al_truthy(xaBeWasmVariadicP(nm, mc)))))) {
+  const nonVar = al_bool((!(al_truthy(xaBeWasmVariadicP(nm, mc)))));
+  if ((al_truthy(same) && (tg === null) && al_truthy(nonVar))) {
     const r = xaBeWasmOps(tail(args), xaBeWasmInfoPvts(info), fx, mc, acc);
     if (al_truthy(xaBeWasmO(tail(r), "no-tail-call"))) {
       return cons(
@@ -757,6 +766,30 @@ function xaBeWasmEmitTailcall(tm, fx, mc, acc) {
     } else {
       return cons(xaObjWasmReturnCall(nth(0n, info), xaBeWasmEpi(fx, tail(r), head(r))), tail(r));
     }
+  } else if ((al_truthy(same) &&
+    (!(tg === null)) &&
+    al_truthy(nonVar) &&
+    (!(al_truthy(xaBeWasmO(mc, "no-tail-call")))) &&
+    al_equal(res, [126n]) &&
+    al_truthy(xaBeWasmHasTgP(mc)))) {
+    const a0 = xaBeWasmAsm(acc, gget(xaBeWasmGTgSsp()), xaBeWasmTgAfterSsp(fx), op(81n), if_(64n));
+    const r1 = xaBeWasmOps(tail(args), xaBeWasmInfoPvts(info), fx, mc, a0);
+    const a1 = (() => {
+      const __th_1 = head(r1);
+      const __th_2 = xaBeWasmEpi(fx, tail(r1), __th_1);
+      const __th_3 = xaBeWasmTgUpd(tg, __th_2);
+      const __th_4 = xaObjWasmReturnCall(nth(0n, info), __th_3);
+      return xaObjWasmEnd(__th_4);
+    })();
+    const r2 = xaBeWasmOps(tail(args), xaBeWasmInfoPvts(info), fx, tail(r1), a1);
+    const a2 = (() => {
+      const __th_1 = head(r2);
+      const __th_2 = xaBeWasmEpi(fx, tail(r2), __th_1);
+      const __th_3 = xaBeWasmTgOwnerEnter(tg, fx, __th_2);
+      const __th_4 = xaObjWasmCall(nth(0n, info), __th_3);
+      return xaBeWasmTgOwnerExit(fx, tail(r2), __th_4);
+    })();
+    return cons(a2, tail(r2));
   } else {
     const cr = xaBeWasmEmitCallCore(nm, tail(args), fx, mc, acc);
     return cons(
@@ -799,27 +832,59 @@ function xaBeWasmStageTail(args, j, fx, mc, acc) {
   }
 }
 
-/** Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return. */
+/** Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return. */
 function xaBeWasmEmitTailcallClo(tm, fx, mc, acc) {
   const args = xaAirTermArgs(tm);
   const cargs = tail(args);
   const tg = xaBeWasmRetguard(xaAirTermAttrs(tm));
   const argc = xaListLen(cargs);
-  const tailP = (
+  const canTc = (
     al_bool((!(al_truthy(xaBeWasmO(mc, "no-tail-call"))))) &&
-    (
-      al_bool((tg === null)) &&
-      (al_bool((argc <= 1024n)) && al_equal((fx.get("res") ?? null), [126n]))
-    )
+    (al_bool((argc <= 1024n)) && al_equal((fx.get("res") ?? null), [126n]))
   );
+  const tailP = (al_truthy(canTc) ? al_bool((tg === null)) : null);
+  const tgTc = (al_truthy(canTc) ? ((!(tg === null)) ? xaBeWasmHasTgP(mc) : null) : null);
   const r1 = (
-    al_truthy(tailP)
+    (al_truthy(tailP) || al_truthy(tgTc))
       ? xaBeWasmStageTail(cargs, 0n, fx, mc, acc)
       : xaBeWasmStage(cargs, 0n, fx, mc, acc)
   );
-  const r2 = xaBeWasmCloCallee(head(args), argc, tailP, fx, tail(r1), head(r1));
+  const r2 = xaBeWasmCloCallee(head(args), argc, (al_truthy(tailP) ? tailP : tgTc), fx, tail(r1), head(r1));
   if (al_truthy(tailP)) {
     return cons(xaBeWasmRicall(xaBeWasmCloType(), tail(r2), xaBeWasmEpi(fx, tail(r2), head(r2))), tail(r2));
+  } else if (al_truthy(tgTc)) {
+    const ta = (fx.get("ta") ?? null);
+    const ti2 = (fx.get("ti2") ?? null);
+    const cty = xaBeWasmCloType();
+    return cons(
+      xaBeWasmAsm(
+        head(r2),
+        lset(ti2),
+        op(26n),
+        op(26n),
+        op(26n),
+        xaBeWasmEpi(fx, tail(r2)),
+        gget(xaBeWasmGTgSsp()),
+        gget(xaBeWasmGSsp()),
+        op(81n),
+        if_(64n),
+        xaBeWasmTgUpd(tg),
+        lget(ta),
+        xaBeWasmAddr32("rt_wasm_tail_argv", 0n),
+        i32(argc),
+        lget(ti2),
+        xaObjWasmReturnCallIndirect(cty),
+        end(),
+        xaBeWasmTgOwnerEnter(tg, fx),
+        lget(ta),
+        xaBeWasmAddr32("rt_wasm_tail_argv", 0n),
+        i32(argc),
+        lget(ti2),
+        xaObjWasmCallIndirect(cty),
+        xaBeWasmTgOwnerExit(fx, tail(r2))
+      ),
+      tail(r2)
+    );
   } else {
     return cons(
       xaBeWasmGuardRet(tg, 126n, fx, tail(r2), xaObjWasmCallIndirect(xaBeWasmCloType(), head(r2))),
@@ -1448,7 +1513,8 @@ function xaBeWasmNlBlkCallsOkP(insts, i, n, okCallees) {
             (al_truthy(xaBeA64CspEvNoreturnP(nm)) ||
               ((al_len(nm) >= 8n) &&
                 al_equal(al_sub(nm, 0n, 8n), "rt_wasm_") &&
-                (!(al_equal(nm, "rt_wasm_retguard"))))))))) {
+                (!(al_equal(nm, "rt_wasm_retguard"))) &&
+                (!(al_equal(nm, "rt_wasm_retguard_state"))))))))) {
         return xaBeWasmNlBlkCallsOkP(insts, al_wrap((i + 1n)), n, okCallees);
       } else {
         return null;

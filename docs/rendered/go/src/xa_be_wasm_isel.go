@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 169 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2770,7 +2770,8 @@ func xaBeWasmEmitCallExt(ins any, bi any, ii any, fx any, mc any, acc any) any {
 			__th_1 := alHead(r)
 			__th_2 := xaBeWasmHostEnter(fx, mc, __th_1)
 			__th_3 := xaObjWasmCall(nth(0, imp), __th_2)
-			return xaObjWasmCall(xaBeWasmFidx("rt_wasm_host_return", mc), __th_3)
+			__th_4 := xaObjWasmCall(xaBeWasmFidx("rt_wasm_host_return", mc), __th_3)
+			return xaBeWasmHostLeaveTg(fx, mc, __th_4)
 		}()
 		rvt := nth(2, imp)
 		dsts := xaAirInstDsts(ins)
@@ -2821,14 +2822,43 @@ func xaBeWasmExtArgs(ops any, vts any, fx any, mc any, acc any) any {
 	}
 }
 
+// Restore caller's O(1) tail-guard globals saved in `tb`/`tc` across a host import call (stack effect 0->0).
+// local
+func xaBeWasmHostLeaveTg(fx any, mc any, acc any) any {
+	if alTruthy(xaBeWasmHasTgP(mc)) {
+		return xaBeWasmAsm(
+			acc,
+			lget(alGet(fx, "tb")),
+			gset(xaBeWasmGTgSsp()),
+			lget(alGet(fx, "tc")),
+			gset(xaBeWasmGTgState()),
+		)
+	} else {
+		return acc
+	}
+}
+
 // Push a host import record ({previous record, $fp, arena depth, FFI cleanup head, c-str scratch top, $act}) below
 // $ssp, publish it as $imp_rec and clear the in-wasm flag for the host call; the call arguments stay on the operand
 // stack. A record that would reach the 64 KiB red zone raises the recoverable Stack overflow error instead.
 // rt_wasm_host_return pops the record once the import returns.
 func xaBeWasmHostEnter(fx any, mc any, acc any) any {
 	ta := alGet(fx, "ta")
+	a0 := func() any {
+		if alTruthy(xaBeWasmHasTgP(mc)) {
+			return xaBeWasmAsm(
+				acc,
+				gget(xaBeWasmGTgSsp()),
+				lset(alGet(fx, "tb")),
+				gget(xaBeWasmGTgState()),
+				lset(alGet(fx, "tc")),
+			)
+		} else {
+			return acc
+		}
+	}()
 	return xaBeWasmAsm(
-		acc,
+		a0,
 		gget(xaBeWasmGSsp()),
 		i64(xaBeWasmHostRecSize()),
 		op(125),

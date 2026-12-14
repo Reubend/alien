@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 169 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2597,7 +2597,8 @@ pub fn xa_be_wasm_emit_call_ext(ins: Val, bi: Val, ii: Val, fx: Val, mc: Val, ac
             let __th_1 = head(r);
             let __th_2 = xa_be_wasm_host_enter(fx, mc, __th_1);
             let __th_3 = xa_obj_wasm_call(nth(0, imp), __th_2);
-            xa_obj_wasm_call(xa_be_wasm_fidx("rt_wasm_host_return", mc), __th_3)
+            let __th_4 = xa_obj_wasm_call(xa_be_wasm_fidx("rt_wasm_host_return", mc), __th_3);
+            xa_be_wasm_host_leave_tg(fx, mc, __th_4)
         };
         let rvt = nth(2, imp);
         let dsts = xa_air_inst_dsts(ins);
@@ -2616,14 +2617,41 @@ pub fn xa_be_wasm_ext_args(ops: Val, vts: Val, fx: Val, mc: Val, acc: Val) -> Va
     }
 }
 
+/// Restore caller's O(1) tail-guard globals saved in `tb`/`tc` across a host import call (stack effect 0->0).
+// local
+fn xa_be_wasm_host_leave_tg(fx: Val, mc: Val, acc: Val) -> Val {
+    if al_truthy(&(xa_be_wasm_has_tg_p(mc))) {
+        xa_be_wasm_asm(
+            acc,
+            lget(fx.get("tb")),
+            gset(xa_be_wasm_g_tg_ssp()),
+            lget(fx.get("tc")),
+            gset(xa_be_wasm_g_tg_state())
+        )
+    } else {
+        acc
+    }
+}
+
 /// Push a host import record ({previous record, $fp, arena depth, FFI cleanup head, c-str scratch top, $act}) below
 /// $ssp, publish it as $imp_rec and clear the in-wasm flag for the host call; the call arguments stay on the operand
 /// stack. A record that would reach the 64 KiB red zone raises the recoverable Stack overflow error instead.
 /// rt_wasm_host_return pops the record once the import returns.
 pub fn xa_be_wasm_host_enter(fx: Val, mc: Val, acc: Val) -> Val {
     let ta = fx.get("ta");
+    let a0 = if al_truthy(&(xa_be_wasm_has_tg_p(mc))) {
+        xa_be_wasm_asm(
+            acc,
+            gget(xa_be_wasm_g_tg_ssp()),
+            lset(fx.get("tb")),
+            gget(xa_be_wasm_g_tg_state()),
+            lset(fx.get("tc"))
+        )
+    } else {
+        acc
+    };
     xa_be_wasm_asm(
-        acc,
+        a0,
         gget(xa_be_wasm_g_ssp()),
         i64(xa_be_wasm_host_rec_size()),
         op(125),

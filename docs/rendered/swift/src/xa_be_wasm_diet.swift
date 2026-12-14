@@ -2773,7 +2773,7 @@ private func xaBeWasmDietKeyCmpAtomRoutine(_ caps: Any?) -> Any? {
     ]
 }
 
-/// Compact Wasm32 f32 dot/sum kernels without software FMA or dead AVX2 tiled branches.
+/// Compact Wasm32 f32 dot/sum kernels without software FMA, preserving exact 16-acc tiled reduction parity for m >= 8.
 /// Exact IEEE-754 parity: f32->f64(a)*f32->f64(b) has at most 48 significand bits (exact in f64), so fadd(fmul) == fma.
 private func xaBeWasmDietF32DotRoutines() -> Any? {
     return [
@@ -2791,6 +2791,162 @@ private func xaBeWasmDietF32DotRoutines() -> Any? {
                     ["pb", "ptr", ["i64->ptr", ["+", ["+", ["-", ["val->i64", "b"], 5], 16], ["shl", "start", 2]]]],
                     ["k", "i64", 0],
                     ["acc", "f64", ["f", 0.0]]
+                ],
+                [
+                    "if",
+                    [">=", "m", 8],
+                    [
+                        "let",
+                        [["ys", "ptr", ["alloca", 128]], ["lim16", "i64", ["and", "m", -16]], ["j", "i64", 0]],
+                        ["while", ["<", "j", 16], ["storex", "i64", "ys", "j", 8, 0, 0], ["set!", "j", ["+", "j", 1]]],
+                        [
+                            "while",
+                            ["<", "k", "lim16"],
+                            ["set!", "j", 0],
+                            [
+                                "if",
+                                ["!=", "dot", 0],
+                                [
+                                    "while",
+                                    ["<", "j", 16],
+                                    [
+                                        "storex",
+                                        "f64",
+                                        "ys",
+                                        "j",
+                                        8,
+                                        0,
+                                        [
+                                            "fadd",
+                                            [
+                                                "fmul",
+                                                ["f32->f64", ["loadx", "f32", "pa", "j", 4, 0]],
+                                                ["f32->f64", ["loadx", "f32", "pb", "j", 4, 0]]
+                                            ],
+                                            ["loadx", "f64", "ys", "j", 8, 0]
+                                        ]
+                                    ],
+                                    ["set!", "j", ["+", "j", 1]]
+                                ],
+                                [
+                                    "while",
+                                    ["<", "j", 16],
+                                    [
+                                        "storex",
+                                        "f64",
+                                        "ys",
+                                        "j",
+                                        8,
+                                        0,
+                                        ["fadd", ["loadx", "f64", "ys", "j", 8, 0], ["f32->f64", ["loadx", "f32", "pa", "j", 4, 0]]]
+                                    ],
+                                    ["set!", "j", ["+", "j", 1]]
+                                ]
+                            ],
+                            ["set!", "pa", ["ptr+", "pa", 64]],
+                            ["set!", "pb", ["ptr+", "pb", 64]],
+                            ["set!", "k", ["+", "k", 16]]
+                        ],
+                        [
+                            "let",
+                            [
+                                [
+                                    "y0",
+                                    "f64",
+                                    [
+                                        "fadd",
+                                        ["fadd", ["load", "f64", "ys", 0], ["load", "f64", "ys", 32]],
+                                        ["fadd", ["load", "f64", "ys", 64], ["load", "f64", "ys", 96]]
+                                    ]
+                                ],
+                                [
+                                    "y1",
+                                    "f64",
+                                    [
+                                        "fadd",
+                                        ["fadd", ["load", "f64", "ys", 8], ["load", "f64", "ys", 40]],
+                                        ["fadd", ["load", "f64", "ys", 72], ["load", "f64", "ys", 104]]
+                                    ]
+                                ],
+                                [
+                                    "y2",
+                                    "f64",
+                                    [
+                                        "fadd",
+                                        ["fadd", ["load", "f64", "ys", 16], ["load", "f64", "ys", 48]],
+                                        ["fadd", ["load", "f64", "ys", 80], ["load", "f64", "ys", 112]]
+                                    ]
+                                ],
+                                [
+                                    "y3",
+                                    "f64",
+                                    [
+                                        "fadd",
+                                        ["fadd", ["load", "f64", "ys", 24], ["load", "f64", "ys", 56]],
+                                        ["fadd", ["load", "f64", "ys", 88], ["load", "f64", "ys", 120]]
+                                    ]
+                                ]
+                            ],
+                            [
+                                "if",
+                                ["!=", "dot", 0],
+                                [
+                                    "while",
+                                    ["<=", ["+", "k", 4], "m"],
+                                    [
+                                        "set!",
+                                        "y0",
+                                        [
+                                            "fadd",
+                                            ["fmul", ["f32->f64", ["load", "f32", "pa", 0]], ["f32->f64", ["load", "f32", "pb", 0]]],
+                                            "y0"
+                                        ]
+                                    ],
+                                    [
+                                        "set!",
+                                        "y1",
+                                        [
+                                            "fadd",
+                                            ["fmul", ["f32->f64", ["load", "f32", "pa", 4]], ["f32->f64", ["load", "f32", "pb", 4]]],
+                                            "y1"
+                                        ]
+                                    ],
+                                    [
+                                        "set!",
+                                        "y2",
+                                        [
+                                            "fadd",
+                                            ["fmul", ["f32->f64", ["load", "f32", "pa", 8]], ["f32->f64", ["load", "f32", "pb", 8]]],
+                                            "y2"
+                                        ]
+                                    ],
+                                    [
+                                        "set!",
+                                        "y3",
+                                        [
+                                            "fadd",
+                                            ["fmul", ["f32->f64", ["load", "f32", "pa", 12]], ["f32->f64", ["load", "f32", "pb", 12]]],
+                                            "y3"
+                                        ]
+                                    ],
+                                    ["set!", "pa", ["ptr+", "pa", 16]],
+                                    ["set!", "pb", ["ptr+", "pb", 16]],
+                                    ["set!", "k", ["+", "k", 4]]
+                                ],
+                                [
+                                    "while",
+                                    ["<=", ["+", "k", 4], "m"],
+                                    ["set!", "y0", ["fadd", "y0", ["f32->f64", ["load", "f32", "pa", 0]]]],
+                                    ["set!", "y1", ["fadd", "y1", ["f32->f64", ["load", "f32", "pa", 4]]]],
+                                    ["set!", "y2", ["fadd", "y2", ["f32->f64", ["load", "f32", "pa", 8]]]],
+                                    ["set!", "y3", ["fadd", "y3", ["f32->f64", ["load", "f32", "pa", 12]]]],
+                                    ["set!", "pa", ["ptr+", "pa", 16]],
+                                    ["set!", "k", ["+", "k", 4]]
+                                ]
+                            ],
+                            ["set!", "acc", ["fadd", ["fadd", ["fadd", ["fadd", "acc", "y0"], "y1"], "y2"], "y3"]]
+                        ]
+                    ]
                 ],
                 [
                     "if",
@@ -6085,7 +6241,7 @@ private func xaBeWasmRootBlks(_ blks: Any?, _ bi: Any?, _ nb: Any?, _ dm: Any?, 
         let top = (tm == nil ? "" : String(xaAirTermOp(tm)))
         let targs = (tm == nil ? nil : xaAirTermArgs(tm))
         let a1 = xaBeWasmRootOps(targs, dm, nil, a0)
-        let rg = ((tm != nil && xaBeWasmRetguard(xaAirTermAttrs(tm)) != nil) ? ("rt_wasm_retguard", ("rt_err_i64_val", ("rt_err_type", a1))) : a1)
+        let rg = ((tm != nil && xaBeWasmRetguard(xaAirTermAttrs(tm)) != nil) ? ("rt_wasm_retguard", ("rt_wasm_retguard_state", ("rt_err_i64_val", ("rt_err_type", a1)))) : a1)
         let a2 = ({
             if (top == "tailcall" || top == "tailcall.u" || top == "tailcall.rt") {
                 let cn = xaAirVCalleeName(targs)

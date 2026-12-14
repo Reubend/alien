@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 168 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 169 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2498,7 +2498,10 @@ def xa_be_wasm_emit_call_ext(ins, bi, ii, fx, mc, acc):
                     lambda __th_2:
                         (
                             lambda __th_3:
-                                xa_obj_wasm_call(xa_be_wasm_fidx("rt_wasm_host_return", mc), __th_3)
+                                (
+                                    lambda __th_4:
+                                        xa_be_wasm_host_leave_tg(fx, mc, __th_4)
+                                )(xa_obj_wasm_call(xa_be_wasm_fidx("rt_wasm_host_return", mc), __th_3))
                         )(xa_obj_wasm_call(nth(0, imp), __th_2))
                 )(xa_be_wasm_host_enter(fx, mc, __th_1))
         )(head(r))
@@ -2515,14 +2518,39 @@ def xa_be_wasm_ext_args(ops, vts, fx, mc, acc):
         r = xa_be_wasm_op(head(ops), (126 if al_num_eq(head(vts), 127) else head(vts)), None, fx, mc, acc)
         return xa_be_wasm_ext_args(tail(ops), tail(vts), fx, tail(r), (cons(167, head(r)) if al_num_eq(head(vts), 127) else head(r)))
 
+# Restore caller's O(1) tail-guard globals saved in `tb`/`tc` across a host import call (stack effect 0->0).
+# local
+def xa_be_wasm_host_leave_tg(fx, mc, acc):
+    if al_truthy(xa_be_wasm_has_tg_p(mc)):
+        return xa_be_wasm_asm(
+            acc,
+            lget(fx.get("tb")),
+            gset(xa_be_wasm_g_tg_ssp()),
+            lget(fx.get("tc")),
+            gset(xa_be_wasm_g_tg_state())
+        )
+    else:
+        return acc
+
 # Push a host import record ({previous record, $fp, arena depth, FFI cleanup head, c-str scratch top, $act}) below
 # $ssp, publish it as $imp_rec and clear the in-wasm flag for the host call; the call arguments stay on the operand
 # stack. A record that would reach the 64 KiB red zone raises the recoverable Stack overflow error instead.
 # rt_wasm_host_return pops the record once the import returns.
 def xa_be_wasm_host_enter(fx, mc, acc):
     ta = fx.get("ta")
+    a0 = (
+        xa_be_wasm_asm(
+            acc,
+            gget(xa_be_wasm_g_tg_ssp()),
+            lset(fx.get("tb")),
+            gget(xa_be_wasm_g_tg_state()),
+            lset(fx.get("tc"))
+        )
+        if al_truthy(xa_be_wasm_has_tg_p(mc))
+        else acc
+    )
     return xa_be_wasm_asm(
-        acc,
+        a0,
         gget(xa_be_wasm_g_ssp()),
         i64(xa_be_wasm_host_rec_size()),
         op(125),

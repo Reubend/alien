@@ -302,7 +302,15 @@ func xaBeWasmNfScanTerm(tm any, fnRes any, noTcP any, mc any, known any, ab any,
 				(tg == nil) &&
 				alEqual(fnRes, xaBeWasmInfoRvts(info)) &&
 				(!(alTruthy(xaBeWasmVariadicP(nm, mc)))))
-			if (!alTruthy(realTc)) {
+			if (!(tg == nil)) {
+				return []any{
+					true,
+					func() any { if (alTruthy(knownP) && (!alTruthy(rtLeaf))) { return alCons(nm, ac) }; return ac }(),
+					true,
+					func() any { if (alTruthy(knownP) && (!alTruthy(rtLeaf))) { return alCons(nm, hc) }; return hc }(),
+					tc,
+				}
+			} else if (!alTruthy(realTc)) {
 				ac1 := func() any { if (alTruthy(knownP) && (!alTruthy(rtLeaf))) { return alCons(nm, ac) }; return ac }()
 				hc1 := func() any { if (alTruthy(knownP) && (!alTruthy(rtLeaf))) { return alCons(nm, hc) }; return hc }()
 				return []any{alOr(ab, func() any { return bad }), ac1, alOr(hb, func() any { return bad }), hc1, tc}
@@ -932,7 +940,7 @@ func xaBeWasmRicall(ty any, mc any, acc any) any {
 }
 
 // Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
-// match, else call + return.
+// match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
 func xaBeWasmEmitTailcall(tm any, fx any, mc any, acc any) any {
 	args := xaAirTermArgs(tm)
 	nm := xaAirVCalleeName(args)
@@ -941,7 +949,8 @@ func xaBeWasmEmitTailcall(tm any, fx any, mc any, acc any) any {
 	res := alGet(fx, "res")
 	same := alEqual(res, xaBeWasmInfoRvts(info))
 	tg := xaBeWasmRetguard(xaAirTermAttrs(tm))
-	if (alTruthy(same) && (tg == nil) && (!(alTruthy(xaBeWasmVariadicP(nm, mc))))) {
+	nonVar := (!(alTruthy(xaBeWasmVariadicP(nm, mc))))
+	if (alTruthy(same) && (tg == nil) && alTruthy(nonVar)) {
 		r := xaBeWasmOps(alTail(args), xaBeWasmInfoPvts(info), fx, mc, acc)
 		if alTruthy(xaBeWasmO(alTail(r), "no-tail-call")) {
 			return alCons(func() any {
@@ -953,6 +962,30 @@ func xaBeWasmEmitTailcall(tm any, fx any, mc any, acc any) any {
 		} else {
 			return alCons(xaObjWasmReturnCall(nth(0, info), xaBeWasmEpi(fx, alTail(r), alHead(r))), alTail(r))
 		}
+	} else if (alTruthy(same) &&
+		(!(tg == nil)) &&
+		alTruthy(nonVar) &&
+		(!(alTruthy(xaBeWasmO(mc, "no-tail-call")))) &&
+		alEqual(res, []any{126}) &&
+		alTruthy(xaBeWasmHasTgP(mc))) {
+		a0 := xaBeWasmAsm(acc, gget(xaBeWasmGTgSsp()), xaBeWasmTgAfterSsp(fx), op(81), if_(64))
+		r1 := xaBeWasmOps(alTail(args), xaBeWasmInfoPvts(info), fx, mc, a0)
+		a1 := func() any {
+			__th_1 := alHead(r1)
+			__th_2 := xaBeWasmEpi(fx, alTail(r1), __th_1)
+			__th_3 := xaBeWasmTgUpd(tg, __th_2)
+			__th_4 := xaObjWasmReturnCall(nth(0, info), __th_3)
+			return xaObjWasmEnd(__th_4)
+		}()
+		r2 := xaBeWasmOps(alTail(args), xaBeWasmInfoPvts(info), fx, alTail(r1), a1)
+		a2 := func() any {
+			__th_1 := alHead(r2)
+			__th_2 := xaBeWasmEpi(fx, alTail(r2), __th_1)
+			__th_3 := xaBeWasmTgOwnerEnter(tg, fx, __th_2)
+			__th_4 := xaObjWasmCall(nth(0, info), __th_3)
+			return xaBeWasmTgOwnerExit(fx, alTail(r2), __th_4)
+		}()
+		return alCons(a2, alTail(r2))
 	} else {
 		cr := xaBeWasmEmitCallCore(nm, alTail(args), fx, mc, acc)
 		return alCons(xaBeWasmGuardRet(tg, nth(2, cr), fx, nth(1, cr), xaBeWasmCallLegacy(info, nth(0, cr))), nth(1, cr))
@@ -998,20 +1031,63 @@ func xaBeWasmStageTail(args any, j any, fx any, mc any, acc any) any {
 	}
 }
 
-// Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return.
+// Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return.
 func xaBeWasmEmitTailcallClo(tm any, fx any, mc any, acc any) any {
 	args := xaAirTermArgs(tm)
 	cargs := alTail(args)
 	tg := xaBeWasmRetguard(xaAirTermAttrs(tm))
 	argc := xaListLen(cargs)
-	tailP := ((!(alTruthy(xaBeWasmO(mc, "no-tail-call")))) &&
-		(tg == nil) &&
+	canTc := ((!(alTruthy(xaBeWasmO(mc, "no-tail-call")))) &&
 		(argc <= 1024) &&
 		alEqual(alGet(fx, "res"), []any{126}))
-	r1 := func() any { if alTruthy(tailP) { return xaBeWasmStageTail(cargs, 0, fx, mc, acc) }; return xaBeWasmStage(cargs, 0, fx, mc, acc) }()
-	r2 := xaBeWasmCloCallee(alHead(args), argc, tailP, fx, alTail(r1), alHead(r1))
+	tailP := alAnd(canTc, func() any { return (tg == nil) })
+	tgTc := alAnd(
+		canTc,
+		func() any {
+			return alAnd((!(tg == nil)), func() any { return xaBeWasmHasTgP(mc) })
+		},
+	)
+	r1 := func() any { if (alTruthy(tailP) || alTruthy(tgTc)) { return xaBeWasmStageTail(cargs, 0, fx, mc, acc) }; return xaBeWasmStage(cargs, 0, fx, mc, acc) }()
+	r2 := xaBeWasmCloCallee(
+		alHead(args),
+		argc,
+		alOr(tailP, func() any { return tgTc }),
+		fx,
+		alTail(r1),
+		alHead(r1),
+	)
 	if alTruthy(tailP) {
 		return alCons(xaBeWasmRicall(xaBeWasmCloType(), alTail(r2), xaBeWasmEpi(fx, alTail(r2), alHead(r2))), alTail(r2))
+	} else if alTruthy(tgTc) {
+		ta := alGet(fx, "ta")
+		ti2 := alGet(fx, "ti2")
+		cty := xaBeWasmCloType()
+		return alCons(xaBeWasmAsm(
+			alHead(r2),
+			lset(ti2),
+			op(26),
+			op(26),
+			op(26),
+			xaBeWasmEpi(fx, alTail(r2)),
+			gget(xaBeWasmGTgSsp()),
+			gget(xaBeWasmGSsp()),
+			op(81),
+			if_(64),
+			xaBeWasmTgUpd(tg),
+			lget(ta),
+			xaBeWasmAddr32("rt_wasm_tail_argv", 0),
+			i32(argc),
+			lget(ti2),
+			xaObjWasmReturnCallIndirect(cty),
+			end(),
+			xaBeWasmTgOwnerEnter(tg, fx),
+			lget(ta),
+			xaBeWasmAddr32("rt_wasm_tail_argv", 0),
+			i32(argc),
+			lget(ti2),
+			xaObjWasmCallIndirect(cty),
+			xaBeWasmTgOwnerExit(fx, alTail(r2)),
+		), alTail(r2))
 	} else {
 		return alCons(xaBeWasmGuardRet(tg, 126, fx, alTail(r2), xaObjWasmCallIndirect(xaBeWasmCloType(), alHead(r2))), alTail(r2))
 	}
@@ -1699,7 +1775,8 @@ func xaBeWasmNlBlkCallsOkP(insts any, i any, n any, okCallees any) any {
 						(alTruthy(xaBeA64CspEvNoreturnP(nm)) ||
 							((alLen(nm) >= 8) &&
 								alEqual(alSub(nm, 0, 8), "rt_wasm_") &&
-								(!(alEqual(nm, "rt_wasm_retguard")))))))) {
+								(!(alEqual(nm, "rt_wasm_retguard"))) &&
+								(!(alEqual(nm, "rt_wasm_retguard_state")))))))) {
 				return xaBeWasmNlBlkCallsOkP(insts, alWrap((i + 1)), n, okCallees)
 			} else {
 				return nil

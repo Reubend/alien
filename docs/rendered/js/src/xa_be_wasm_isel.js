@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 169 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2542,7 +2542,8 @@ function xaBeWasmEmitCallExt(ins, bi, ii, fx, mc, acc) {
       const __th_1 = head(r);
       const __th_2 = xaBeWasmHostEnter(fx, mc, __th_1);
       const __th_3 = xaObjWasmCall(nth(0n, imp), __th_2);
-      return xaObjWasmCall(xaBeWasmFidx("rt_wasm_host_return", mc), __th_3);
+      const __th_4 = xaObjWasmCall(xaBeWasmFidx("rt_wasm_host_return", mc), __th_3);
+      return xaBeWasmHostLeaveTg(fx, mc, __th_4);
     })();
     const rvt = nth(2n, imp);
     const dsts = xaAirInstDsts(ins);
@@ -2561,6 +2562,22 @@ function xaBeWasmExtArgs(ops, vts, fx, mc, acc) {
   }
 }
 
+/** Restore caller's O(1) tail-guard globals saved in `tb`/`tc` across a host import call (stack effect 0->0). */
+// local
+function xaBeWasmHostLeaveTg(fx, mc, acc) {
+  if (al_truthy(xaBeWasmHasTgP(mc))) {
+    return xaBeWasmAsm(
+      acc,
+      lget((fx.get("tb") ?? null)),
+      gset(xaBeWasmGTgSsp()),
+      lget((fx.get("tc") ?? null)),
+      gset(xaBeWasmGTgState())
+    );
+  } else {
+    return acc;
+  }
+}
+
 /**
  * Push a host import record ({previous record, $fp, arena depth, FFI cleanup head, c-str scratch top, $act}) below
  * $ssp, publish it as $imp_rec and clear the in-wasm flag for the host call; the call arguments stay on the operand
@@ -2569,8 +2586,19 @@ function xaBeWasmExtArgs(ops, vts, fx, mc, acc) {
  */
 function xaBeWasmHostEnter(fx, mc, acc) {
   const ta = (fx.get("ta") ?? null);
+  const a0 = (
+    al_truthy(xaBeWasmHasTgP(mc))
+      ? xaBeWasmAsm(
+        acc,
+        gget(xaBeWasmGTgSsp()),
+        lset((fx.get("tb") ?? null)),
+        gget(xaBeWasmGTgState()),
+        lset((fx.get("tc") ?? null))
+      )
+      : acc
+  );
   return xaBeWasmAsm(
-    acc,
+    a0,
     gget(xaBeWasmGSsp()),
     i64(xaBeWasmHostRecSize()),
     op(125n),

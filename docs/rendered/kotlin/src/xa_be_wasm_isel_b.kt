@@ -123,13 +123,25 @@ fun xaBeWasmNfScanTerm(tm: Any?, fnRes: Any?, noTcP: Any?, mc: Any?, known: Any?
                     tg == null &&
                     fnRes == xaBeWasmInfoRvts(info) &&
                     !((xaBeWasmVariadicP(nm, mc)) != null))
-                if (!(realTc != null)) {
-                    val ac1 = if (knownP != null && !(rtLeaf != null)) Pair(nm, ac) else ac
-                    val hc1 = if (knownP != null && !(rtLeaf != null)) Pair(nm, hc) else hc
-                    return listOf((ab != null || bad != null), ac1, (hb != null || bad != null), hc1, tc)
-                } else {
-                    val tc1 = if (knownP != null && !(rtLeaf != null)) Pair(nm, tc) else tc
-                    return listOf((ab != null || bad != null), ac, (hb != null || bad != null), hc, tc1)
+                when {
+                    tg != null -> {
+                        return listOf(
+                            true,
+                            if (knownP != null && !(rtLeaf != null)) Pair(nm, ac) else ac,
+                            true,
+                            if (knownP != null && !(rtLeaf != null)) Pair(nm, hc) else hc,
+                            tc
+                        )
+                    }
+                    !(realTc != null) -> {
+                        val ac1 = if (knownP != null && !(rtLeaf != null)) Pair(nm, ac) else ac
+                        val hc1 = if (knownP != null && !(rtLeaf != null)) Pair(nm, hc) else hc
+                        return listOf((ab != null || bad != null), ac1, (hb != null || bad != null), hc1, tc)
+                    }
+                    else -> {
+                        val tc1 = if (knownP != null && !(rtLeaf != null)) Pair(nm, tc) else tc
+                        return listOf((ab != null || bad != null), ac, (hb != null || bad != null), hc, tc1)
+                    }
                 }
             }
             op == "tailcall.clo" -> {
@@ -734,7 +746,7 @@ fun xaBeWasmRicall(ty: Any?, mc: Any?, acc: Any?): Any? {
 }
 
 // Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
-// match, else call + return.
+// match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
 fun xaBeWasmEmitTailcall(tm: Any?, fx: Any?, mc: Any?, acc: Any?): Any? {
     val args = xaAirTermArgs(tm)
     val nm = xaAirVCalleeName(args)
@@ -743,21 +755,50 @@ fun xaBeWasmEmitTailcall(tm: Any?, fx: Any?, mc: Any?, acc: Any?): Any? {
     val res = fx["res"]
     val same = res == xaBeWasmInfoRvts(info)
     val tg = xaBeWasmRetguard(xaAirTermAttrs(tm))
-    if (same != null && tg == null && !((xaBeWasmVariadicP(nm, mc)) != null)) {
-        val r = xaBeWasmOps(args.second, xaBeWasmInfoPvts(info), fx, mc, acc)
-        if ((xaBeWasmO(r.second, "no-tail-call")) != null) {
-            return Pair(run {
-                val __th_1 = r.first
-                val __th_2 = xaObjWasmCall(nth(0L, info), __th_1)
-                val __th_3 = xaBeWasmEpi(fx, r.second, __th_2)
-                xaObjWasmReturn(__th_3)
-            }, r.second)
-        } else {
-            return Pair(xaObjWasmReturnCall(nth(0L, info), xaBeWasmEpi(fx, r.second, r.first)), r.second)
+    val nonVar = !((xaBeWasmVariadicP(nm, mc)) != null)
+    when {
+        (same != null && tg == null && nonVar != null) -> {
+            val r = xaBeWasmOps(args.second, xaBeWasmInfoPvts(info), fx, mc, acc)
+            if ((xaBeWasmO(r.second, "no-tail-call")) != null) {
+                return Pair(run {
+                    val __th_1 = r.first
+                    val __th_2 = xaObjWasmCall(nth(0L, info), __th_1)
+                    val __th_3 = xaBeWasmEpi(fx, r.second, __th_2)
+                    xaObjWasmReturn(__th_3)
+                }, r.second)
+            } else {
+                return Pair(xaObjWasmReturnCall(nth(0L, info), xaBeWasmEpi(fx, r.second, r.first)), r.second)
+            }
         }
-    } else {
-        val cr = xaBeWasmEmitCallCore(nm, args.second, fx, mc, acc)
-        return Pair(xaBeWasmGuardRet(tg, nth(2L, cr), fx, nth(1L, cr), xaBeWasmCallLegacy(info, nth(0L, cr))), nth(1L, cr))
+        (same != null &&
+            tg != null &&
+            nonVar != null &&
+            !((xaBeWasmO(mc, "no-tail-call")) != null) &&
+            res == listOf(126L) &&
+            xaBeWasmHasTgP(mc) != null) -> {
+            val a0 = xaBeWasmAsm(acc, gget(xaBeWasmGTgSsp()), xaBeWasmTgAfterSsp(fx), op(81L), `if`(64L))
+            val r1 = xaBeWasmOps(args.second, xaBeWasmInfoPvts(info), fx, mc, a0)
+            val a1 = run {
+                val __th_1 = r1.first
+                val __th_2 = xaBeWasmEpi(fx, r1.second, __th_1)
+                val __th_3 = xaBeWasmTgUpd(tg, __th_2)
+                val __th_4 = xaObjWasmReturnCall(nth(0L, info), __th_3)
+                xaObjWasmEnd(__th_4)
+            }
+            val r2 = xaBeWasmOps(args.second, xaBeWasmInfoPvts(info), fx, r1.second, a1)
+            val a2 = run {
+                val __th_1 = r2.first
+                val __th_2 = xaBeWasmEpi(fx, r2.second, __th_1)
+                val __th_3 = xaBeWasmTgOwnerEnter(tg, fx, __th_2)
+                val __th_4 = xaObjWasmCall(nth(0L, info), __th_3)
+                xaBeWasmTgOwnerExit(fx, r2.second, __th_4)
+            }
+            return Pair(a2, r2.second)
+        }
+        else -> {
+            val cr = xaBeWasmEmitCallCore(nm, args.second, fx, mc, acc)
+            return Pair(xaBeWasmGuardRet(tg, nth(2L, cr), fx, nth(1L, cr), xaBeWasmCallLegacy(info, nth(0L, cr))), nth(1L, cr))
+        }
     }
 }
 
@@ -794,22 +835,55 @@ fun xaBeWasmStageTail(args: Any?, j: Any?, fx: Any?, mc: Any?, acc: Any?): Any? 
     }
 }
 
-// Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return.
+// Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return.
 fun xaBeWasmEmitTailcallClo(tm: Any?, fx: Any?, mc: Any?, acc: Any?): Any? {
     val args = xaAirTermArgs(tm)
     val cargs = args.second
     val tg = xaBeWasmRetguard(xaAirTermAttrs(tm))
     val argc = xaListLen(cargs)
-    val tailP = (!((xaBeWasmO(mc, "no-tail-call")) != null) &&
-        tg == null &&
-        argc <= 1024L &&
-        fx["res"] == listOf(126L))
-    val r1 = if (tailP != null) xaBeWasmStageTail(cargs, 0L, fx, mc, acc) else xaBeWasmStage(cargs, 0L, fx, mc, acc)
-    val r2 = xaBeWasmCloCallee(args.first, argc, tailP, fx, r1.second, r1.first)
-    if (tailP != null) {
-        return Pair(xaBeWasmRicall(xaBeWasmCloType(), r2.second, xaBeWasmEpi(fx, r2.second, r2.first)), r2.second)
-    } else {
-        return Pair(xaBeWasmGuardRet(tg, 126L, fx, r2.second, xaObjWasmCallIndirect(xaBeWasmCloType(), r2.first)), r2.second)
+    val canTc = (!((xaBeWasmO(mc, "no-tail-call")) != null) && argc <= 1024L && fx["res"] == listOf(126L))
+    val tailP = (canTc != null && tg == null)
+    val tgTc = (canTc != null && tg != null && xaBeWasmHasTgP(mc) != null)
+    val r1 = if (tailP != null || tgTc != null) xaBeWasmStageTail(cargs, 0L, fx, mc, acc) else xaBeWasmStage(cargs, 0L, fx, mc, acc)
+    val r2 = xaBeWasmCloCallee(args.first, argc, (tailP != null || tgTc != null), fx, r1.second, r1.first)
+    when {
+        tailP != null -> {
+            return Pair(xaBeWasmRicall(xaBeWasmCloType(), r2.second, xaBeWasmEpi(fx, r2.second, r2.first)), r2.second)
+        }
+        tgTc != null -> {
+            val ta = fx["ta"]
+            val ti2 = fx["ti2"]
+            val cty = xaBeWasmCloType()
+            return Pair(xaBeWasmAsm(
+                r2.first,
+                lset(ti2),
+                op(26L),
+                op(26L),
+                op(26L),
+                xaBeWasmEpi(fx, r2.second),
+                gget(xaBeWasmGTgSsp()),
+                gget(xaBeWasmGSsp()),
+                op(81L),
+                `if`(64L),
+                xaBeWasmTgUpd(tg),
+                lget(ta),
+                xaBeWasmAddr32("rt_wasm_tail_argv", 0L),
+                i32(argc),
+                lget(ti2),
+                xaObjWasmReturnCallIndirect(cty),
+                end(),
+                xaBeWasmTgOwnerEnter(tg, fx),
+                lget(ta),
+                xaBeWasmAddr32("rt_wasm_tail_argv", 0L),
+                i32(argc),
+                lget(ti2),
+                xaObjWasmCallIndirect(cty),
+                xaBeWasmTgOwnerExit(fx, r2.second)
+            ), r2.second)
+        }
+        else -> {
+            return Pair(xaBeWasmGuardRet(tg, 126L, fx, r2.second, xaObjWasmCallIndirect(xaBeWasmCloType(), r2.first)), r2.second)
+        }
     }
 }
 
@@ -1436,7 +1510,10 @@ private fun xaBeWasmNlBlkCallsOkP(insts: Any?, i: Any?, n: Any?, okCallees: Any?
                 ((okCallees != null && okCallees[nm] != null) ||
                     (op == "call.rt" &&
                         (xaBeA64CspEvNoreturnP(nm) != null ||
-                            (nm.size >= 8L && sub(nm, 0L, 8L) == "rt_wasm_" && !(nm == "rt_wasm_retguard")))))) {
+                            (nm.size >= 8L &&
+                                sub(nm, 0L, 8L) == "rt_wasm_" &&
+                                !(nm == "rt_wasm_retguard") &&
+                                !(nm == "rt_wasm_retguard_state")))))) {
                 return xaBeWasmNlBlkCallsOkP(insts, i + 1L, n, okCallees)
             } else {
                 return null

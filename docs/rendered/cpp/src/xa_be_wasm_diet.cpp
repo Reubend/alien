@@ -6228,7 +6228,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Compact Wasm32 f32 dot/sum kernels without software FMA or dead AVX2 tiled branches.
+/// Compact Wasm32 f32 dot/sum kernels without software FMA, preserving exact 16-acc tiled reduction parity for m >= 8.
 /// Exact IEEE-754 parity: f32->f64(a)*f32->f64(b) has at most 48 significand bits (exact in f64), so fadd(fmul) == fma.
 // local
 [[nodiscard]] AlVal xa_be_wasm_diet_f32_dot_routines() {
@@ -6284,6 +6284,284 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           ),
           sexp(al_sym("k"), al_sym("i64"), int64_t{0}),
           sexp(al_sym("acc"), al_sym("f64"), sexp(al_sym("f"), 0.0))
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(al_sym(">="), al_sym("m"), int64_t{8}),
+          sexp(
+            al_sym("let"),
+            sexp(
+              sexp(al_sym("ys"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{128})),
+              sexp(al_sym("lim16"), al_sym("i64"), sexp(al_sym("and"), al_sym("m"), int64_t{-16})),
+              sexp(al_sym("j"), al_sym("i64"), int64_t{0})
+            ),
+            sexp(
+              al_sym("while"),
+              sexp(al_sym("<"), al_sym("j"), int64_t{16}),
+              sexp(
+                al_sym("storex"),
+                al_sym("i64"),
+                al_sym("ys"),
+                al_sym("j"),
+                int64_t{8},
+                int64_t{0},
+                int64_t{0}
+              ),
+              sexp(al_sym("set!"), al_sym("j"), sexp(al_sym("+"), al_sym("j"), int64_t{1}))
+            ),
+            sexp(
+              al_sym("while"),
+              sexp(al_sym("<"), al_sym("k"), al_sym("lim16")),
+              sexp(al_sym("set!"), al_sym("j"), int64_t{0}),
+              sexp(
+                al_sym("if"),
+                sexp(al_sym("!="), al_sym("dot"), int64_t{0}),
+                sexp(
+                  al_sym("while"),
+                  sexp(al_sym("<"), al_sym("j"), int64_t{16}),
+                  sexp(
+                    al_sym("storex"),
+                    al_sym("f64"),
+                    al_sym("ys"),
+                    al_sym("j"),
+                    int64_t{8},
+                    int64_t{0},
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(
+                        al_sym("fmul"),
+                        sexp(
+                          al_sym("f32->f64"),
+                          sexp(al_sym("loadx"), al_sym("f32"), al_sym("pa"), al_sym("j"), int64_t{4}, int64_t{0})
+                        ),
+                        sexp(
+                          al_sym("f32->f64"),
+                          sexp(al_sym("loadx"), al_sym("f32"), al_sym("pb"), al_sym("j"), int64_t{4}, int64_t{0})
+                        )
+                      ),
+                      sexp(al_sym("loadx"), al_sym("f64"), al_sym("ys"), al_sym("j"), int64_t{8}, int64_t{0})
+                    )
+                  ),
+                  sexp(al_sym("set!"), al_sym("j"), sexp(al_sym("+"), al_sym("j"), int64_t{1}))
+                ),
+                sexp(
+                  al_sym("while"),
+                  sexp(al_sym("<"), al_sym("j"), int64_t{16}),
+                  sexp(
+                    al_sym("storex"),
+                    al_sym("f64"),
+                    al_sym("ys"),
+                    al_sym("j"),
+                    int64_t{8},
+                    int64_t{0},
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("loadx"), al_sym("f64"), al_sym("ys"), al_sym("j"), int64_t{8}, int64_t{0}),
+                      sexp(
+                        al_sym("f32->f64"),
+                        sexp(al_sym("loadx"), al_sym("f32"), al_sym("pa"), al_sym("j"), int64_t{4}, int64_t{0})
+                      )
+                    )
+                  ),
+                  sexp(al_sym("set!"), al_sym("j"), sexp(al_sym("+"), al_sym("j"), int64_t{1}))
+                )
+              ),
+              sexp(al_sym("set!"), al_sym("pa"), sexp(al_sym("ptr+"), al_sym("pa"), int64_t{64})),
+              sexp(al_sym("set!"), al_sym("pb"), sexp(al_sym("ptr+"), al_sym("pb"), int64_t{64})),
+              sexp(al_sym("set!"), al_sym("k"), sexp(al_sym("+"), al_sym("k"), int64_t{16}))
+            ),
+            sexp(
+              al_sym("let"),
+              sexp(
+                sexp(
+                  al_sym("y0"),
+                  al_sym("f64"),
+                  sexp(
+                    al_sym("fadd"),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{0}),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{32})
+                    ),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{64}),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{96})
+                    )
+                  )
+                ),
+                sexp(
+                  al_sym("y1"),
+                  al_sym("f64"),
+                  sexp(
+                    al_sym("fadd"),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{8}),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{40})
+                    ),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{72}),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{104})
+                    )
+                  )
+                ),
+                sexp(
+                  al_sym("y2"),
+                  al_sym("f64"),
+                  sexp(
+                    al_sym("fadd"),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{16}),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{48})
+                    ),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{80}),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{112})
+                    )
+                  )
+                ),
+                sexp(
+                  al_sym("y3"),
+                  al_sym("f64"),
+                  sexp(
+                    al_sym("fadd"),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{24}),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{56})
+                    ),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{88}),
+                      sexp(al_sym("load"), al_sym("f64"), al_sym("ys"), int64_t{120})
+                    )
+                  )
+                )
+              ),
+              sexp(
+                al_sym("if"),
+                sexp(al_sym("!="), al_sym("dot"), int64_t{0}),
+                sexp(
+                  al_sym("while"),
+                  sexp(al_sym("<="), sexp(al_sym("+"), al_sym("k"), int64_t{4}), al_sym("m")),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("y0"),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(
+                        al_sym("fmul"),
+                        sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pa"), int64_t{0})),
+                        sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pb"), int64_t{0}))
+                      ),
+                      al_sym("y0")
+                    )
+                  ),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("y1"),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(
+                        al_sym("fmul"),
+                        sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pa"), int64_t{4})),
+                        sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pb"), int64_t{4}))
+                      ),
+                      al_sym("y1")
+                    )
+                  ),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("y2"),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(
+                        al_sym("fmul"),
+                        sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pa"), int64_t{8})),
+                        sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pb"), int64_t{8}))
+                      ),
+                      al_sym("y2")
+                    )
+                  ),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("y3"),
+                    sexp(
+                      al_sym("fadd"),
+                      sexp(
+                        al_sym("fmul"),
+                        sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pa"), int64_t{12})),
+                        sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pb"), int64_t{12}))
+                      ),
+                      al_sym("y3")
+                    )
+                  ),
+                  sexp(al_sym("set!"), al_sym("pa"), sexp(al_sym("ptr+"), al_sym("pa"), int64_t{16})),
+                  sexp(al_sym("set!"), al_sym("pb"), sexp(al_sym("ptr+"), al_sym("pb"), int64_t{16})),
+                  sexp(al_sym("set!"), al_sym("k"), sexp(al_sym("+"), al_sym("k"), int64_t{4}))
+                ),
+                sexp(
+                  al_sym("while"),
+                  sexp(al_sym("<="), sexp(al_sym("+"), al_sym("k"), int64_t{4}), al_sym("m")),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("y0"),
+                    sexp(
+                      al_sym("fadd"),
+                      al_sym("y0"),
+                      sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pa"), int64_t{0}))
+                    )
+                  ),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("y1"),
+                    sexp(
+                      al_sym("fadd"),
+                      al_sym("y1"),
+                      sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pa"), int64_t{4}))
+                    )
+                  ),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("y2"),
+                    sexp(
+                      al_sym("fadd"),
+                      al_sym("y2"),
+                      sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pa"), int64_t{8}))
+                    )
+                  ),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("y3"),
+                    sexp(
+                      al_sym("fadd"),
+                      al_sym("y3"),
+                      sexp(al_sym("f32->f64"), sexp(al_sym("load"), al_sym("f32"), al_sym("pa"), int64_t{12}))
+                    )
+                  ),
+                  sexp(al_sym("set!"), al_sym("pa"), sexp(al_sym("ptr+"), al_sym("pa"), int64_t{16})),
+                  sexp(al_sym("set!"), al_sym("k"), sexp(al_sym("+"), al_sym("k"), int64_t{4}))
+                )
+              ),
+              sexp(
+                al_sym("set!"),
+                al_sym("acc"),
+                sexp(
+                  al_sym("fadd"),
+                  sexp(
+                    al_sym("fadd"),
+                    sexp(al_sym("fadd"), sexp(al_sym("fadd"), al_sym("acc"), al_sym("y0")), al_sym("y1")),
+                    al_sym("y2")
+                  ),
+                  al_sym("y3")
+                )
+              )
+            )
+          )
         ),
         sexp(
           al_sym("if"),
@@ -12118,7 +12396,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto top = al_if(al_is_null(tm), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(tm)); });
     const auto targs = al_if(al_is_null(tm), [&]() { return nullptr; }, [&]() { return xa_air_term_args(tm); });
     const auto a1 = xa_be_wasm_root_ops(targs, dm, nullptr, a0);
-    const auto rg = al_if(((!al_is_null(tm)) && (!al_is_null(xa_be_wasm_retguard(xa_air_term_attrs(tm))))), [&]() { return al_cons("rt_wasm_retguard", al_cons("rt_err_i64_val", al_cons("rt_err_type", a1))); }, [&]() { return a1; });
+    const auto rg = al_if(((!al_is_null(tm)) && (!al_is_null(xa_be_wasm_retguard(xa_air_term_attrs(tm))))), [&]() { return al_cons("rt_wasm_retguard", al_cons("rt_wasm_retguard_state", al_cons("rt_err_i64_val", al_cons("rt_err_type", a1)))); }, [&]() { return a1; });
     const auto a2 = [&]() -> AlVal {
       if (al_equal(top, "tailcall") || al_equal(top, "tailcall.u") || al_equal(top, "tailcall.rt")) {
         const auto cn = xa_air_v_callee_name(targs);

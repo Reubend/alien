@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 224 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 233 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -229,6 +229,12 @@ template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
     return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
   } else { (void)a; (void)b; return AlVal{}; }
 }
+template <typename A, typename B> inline auto al_shl(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) << (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL));
+  } else { (void)a; (void)b; return AlVal{}; }
+}
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -349,6 +355,11 @@ template <typename T> inline bool al_is_f64(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_f64(*x);
   else { (void)x; return false; }
 }
+template <typename T> inline bool al_is_map(const T& x) {
+  if constexpr (requires { typename std::decay_t<T>::mapped_type; }) { (void)x; return true; }
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_map(*x);
+  else { (void)x; return false; }
+}
 template <typename T> inline int64_t al_int(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) return static_cast<int64_t>(x);
@@ -388,6 +399,11 @@ template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
   } else { (void)c; (void)raw; return AlVal{}; }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
+template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
+  if constexpr (requires { a.insert(a.end(), b.begin(), b.end()); }) a.insert(a.end(), b.begin(), b.end());
+  else { (void)b; }
+  return a;
+}
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
   if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
@@ -679,6 +695,22 @@ inline std::string al_string_downcase(std::string s) {
 /// Global index of the cached current shadow-frame root-slot base ($tsb, i32 linear address, mirrors $fp - 8*(N+1)).
 [[nodiscard]] AlVal xa_be_wasm_g_tsb() {
   return int64_t{26};
+}
+
+/// Global index of the active O(1) tail-guard owner's shadow stack pointer ($tg_ssp, i64, 0 = none).
+[[nodiscard]] AlVal xa_be_wasm_g_tg_ssp() {
+  return int64_t{28};
+}
+
+/// Global index of the active O(1) tail-guard accumulated state ($tg_state, i64: mask_B/has_fix/mask_A).
+[[nodiscard]] AlVal xa_be_wasm_g_tg_state() {
+  return int64_t{29};
+}
+
+/// True when the module links O(1) guarded tail-call support (`rt_wasm_retguard_state`).
+[[nodiscard]] AlVal xa_be_wasm_has_tg_p(auto mc) {
+  const auto fns = al_if(al_is_map(mc), [&]() { return al_get(mc, "fns"); }, [&]() { return nullptr; });
+  return (al_is_map(fns) && (!(al_is_null(al_get(fns, "rt_wasm_retguard_state")))));
 }
 
 /// Lowest shadow-stack address ordinary functions may allocate down to; the 64 KiB red zone below it is reserved for
@@ -1785,6 +1817,67 @@ inline std::string al_string_downcase(std::string s) {
         sexp(al_sym("call-void"), "rt_err_type"),
         sexp(al_sym("ret"), al_sym("v"))
       )
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_wasm_retguard_state",
+      sexp(sexp(al_sym("v"), al_sym("val")), sexp(al_sym("st"), al_sym("i64"))),
+      al_sym("->"),
+      sexp(al_sym("val")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("let"),
+        sexp(
+          sexp(al_sym("m"), al_sym("i64"), sexp(al_sym("and"), al_sym("st"), int64_t{16777212})),
+          sexp(al_sym("k"), al_sym("i64"), int64_t{0})
+        ),
+        sexp(
+          al_sym("while"),
+          sexp(al_sym("!="), al_sym("m"), int64_t{0}),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("!="), sexp(al_sym("and"), al_sym("m"), int64_t{1}), int64_t{0}),
+            sexp(
+              al_sym("set!"),
+              al_sym("v"),
+              sexp(al_sym("call"), "rt_wasm_retguard", al_sym("v"), al_sym("k"))
+            )
+          ),
+          sexp(al_sym("set!"), al_sym("m"), sexp(al_sym("shr"), al_sym("m"), int64_t{1})),
+          sexp(al_sym("set!"), al_sym("k"), sexp(al_sym("+"), al_sym("k"), int64_t{1}))
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(
+            al_sym("!="),
+            sexp(al_sym("and"), sexp(al_sym("shr"), al_sym("st"), int64_t{24}), int64_t{1}),
+            int64_t{0}
+          ),
+          sexp(
+            al_sym("set!"),
+            al_sym("v"),
+            sexp(al_sym("call"), "rt_wasm_retguard", al_sym("v"), int64_t{1})
+          )
+        ),
+        sexp(al_sym("set!"), al_sym("m"), sexp(al_sym("shr"), al_sym("st"), int64_t{25})),
+        sexp(al_sym("set!"), al_sym("k"), int64_t{0}),
+        sexp(
+          al_sym("while"),
+          sexp(al_sym("!="), al_sym("m"), int64_t{0}),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("!="), sexp(al_sym("and"), al_sym("m"), int64_t{1}), int64_t{0}),
+            sexp(
+              al_sym("set!"),
+              al_sym("v"),
+              sexp(al_sym("call"), "rt_wasm_retguard", al_sym("v"), al_sym("k"))
+            )
+          ),
+          sexp(al_sym("set!"), al_sym("m"), sexp(al_sym("shr"), al_sym("m"), int64_t{1})),
+          sexp(al_sym("set!"), al_sym("k"), sexp(al_sym("+"), al_sym("k"), int64_t{1}))
+        ),
+        sexp(al_sym("ret"), al_sym("v"))
+      )
     )
   );
 }
@@ -2046,6 +2139,7 @@ inline std::string al_string_downcase(std::string s) {
     ((al_len(nm) >= int64_t{8}) &&
       al_equal(al_sub(nm, int64_t{0}, int64_t{8}), "rt_wasm_") &&
       (!(al_equal(nm, "rt_wasm_retguard"))) &&
+      (!(al_equal(nm, "rt_wasm_retguard_state"))) &&
       (!(al_equal(nm, "rt_wasm_f64_from_num")))),
     [&]() -> AlVal {
       return al_or(al_equal(nm, "rt_rem_slot"), [&]() -> AlVal { return xa_be_a64_rt_nogc_p(nm); });
@@ -4626,6 +4720,110 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// Clear the O(1) tail-guard owner globals when `rt_wasm_retguard_state` is linked.
+// local
+[[nodiscard]] AlVal xa_be_wasm_clear_tg(auto mc, auto acc) {
+  if (al_truthy(xa_be_wasm_has_tg_p(mc))) {
+    return xa_be_wasm_asm(
+      acc,
+      i64(int64_t{0}),
+      gset(xa_be_wasm_g_tg_ssp()),
+      i64(int64_t{0}),
+      gset(xa_be_wasm_g_tg_state())
+    );
+  } else {
+    return acc;
+  }
+}
+
+/// Initial 49-bit O(1) tail-guard state for guard code `tg` (`0` = MV-only, `1` = fix, `2..23` = mask_B bit).
+[[nodiscard]] AlVal xa_be_wasm_tg_init(auto tg) {
+  if (tg == int64_t{0}) {
+    return int64_t{0};
+  } else if (tg == int64_t{1}) {
+    return int64_t{16777216};
+  } else {
+    return al_shl(int64_t{1}, tg);
+  }
+}
+
+/// Update `$g_tg_state` for an inner O(1) guarded tail call with code `tg` (matching `rt_tail_guard` semantics).
+[[nodiscard]] AlVal xa_be_wasm_tg_upd(auto tg, auto acc) {
+  const auto gs = xa_be_wasm_g_tg_state();
+  if (tg == int64_t{0}) {
+    return acc;
+  } else if (tg == int64_t{1}) {
+    return xa_be_wasm_asm(
+      acc,
+      gget(gs),
+      i64(int64_t{16777212}),
+      op(int64_t{131}),
+      i64(int64_t{25}),
+      op(int64_t{134}),
+      gget(gs),
+      i64(int64_t{-16777216}),
+      op(int64_t{131}),
+      op(int64_t{132}),
+      i64(int64_t{16777216}),
+      op(int64_t{132}),
+      gset(gs)
+    );
+  } else {
+    return xa_be_wasm_asm(acc, gget(gs), i64(al_shl(int64_t{1}, tg)), op(int64_t{132}), gset(gs));
+  }
+}
+
+/// Push the caller's `$ssp` value immediately after `xa-be-wasm-epi` runs, before tearing down the frame.
+[[nodiscard]] AlVal xa_be_wasm_tg_after_ssp(auto fx, auto acc) {
+  if (!(al_truthy(al_get(fx, "framed")))) {
+    return xa_obj_wasm_global_get(xa_be_wasm_g_ssp(), acc);
+  } else if (al_truthy(al_get(fx, "ssp-only"))) {
+    return xa_be_wasm_asm(
+      acc,
+      gget(xa_be_wasm_g_ssp()),
+      i64(al_if(al_truthy(al_get(fx, "ssp384")), [&]() { return int64_t{384}; }, [&]() { return al_get(fx, "nat"); })),
+      op(int64_t{124})
+    );
+  } else {
+    return xa_be_wasm_asm(acc, gget(xa_be_wasm_g_fp()), i64(int64_t{8}), op(int64_t{124}));
+  }
+}
+
+/// Save outer tail-guard globals in `tb`/`tc` and install this frame as owner at current `$ssp` (stack effect 0->0).
+[[nodiscard]] AlVal xa_be_wasm_tg_owner_enter(auto tg, auto fx, auto acc) {
+  return xa_be_wasm_asm(
+    acc,
+    gget(xa_be_wasm_g_tg_ssp()),
+    lset(al_get(fx, "tb")),
+    gget(xa_be_wasm_g_tg_state()),
+    lset(al_get(fx, "tc")),
+    gget(xa_be_wasm_g_ssp()),
+    gset(xa_be_wasm_g_tg_ssp()),
+    i64(xa_be_wasm_tg_init(tg)),
+    gset(xa_be_wasm_g_tg_state())
+  );
+}
+
+/// Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
+[[nodiscard]] AlVal xa_be_wasm_tg_owner_exit(auto fx, auto mc, auto acc) {
+  return xa_be_wasm_asm(
+    acc,
+    lset(al_get(fx, "ta")),
+    gget(xa_be_wasm_g_tg_state()),
+    lset(al_get(fx, "tprev")),
+    lget(al_get(fx, "tb")),
+    gset(xa_be_wasm_g_tg_ssp()),
+    lget(al_get(fx, "tc")),
+    gset(xa_be_wasm_g_tg_state()),
+    lget(al_get(fx, "ta")),
+    lget(al_get(fx, "tprev")),
+    call(al_nth(int64_t{0}, xa_be_wasm_fn_info("rt_wasm_retguard_state", mc))),
+    i32(int64_t{1}),
+    gset(xa_be_wasm_g_mvn()),
+    ret()
+  );
+}
+
 /// Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
 /// point saved on entry, releasing the arenas and FFI buffers the activation left behind.
 [[nodiscard]] AlVal xa_be_wasm_restore_state_body(auto mc) {
@@ -4640,7 +4838,12 @@ inline std::string al_string_downcase(std::string s) {
     xa_be_wasm_unwind_ffi_to(xa_obj_wasm_local_get(int64_t{3}, nullptr), mc),
     xa_be_wasm_set_cstr_top(xa_obj_wasm_local_get(int64_t{4}, nullptr), mc),
     lget(int64_t{5}),
-    gset(xa_be_wasm_g_imp_rec())
+    gset(xa_be_wasm_g_imp_rec()),
+    lget(int64_t{5}),
+    op(int64_t{80}),
+    if_(int64_t{64}),
+    xa_be_wasm_clear_tg(mc),
+    end()
   );
 }
 
@@ -4725,6 +4928,7 @@ inline std::string al_string_downcase(std::string s) {
     gset(xa_be_wasm_g_fp()),
     i32(int64_t{0}),
     gset(xa_be_wasm_g_tsb()),
+    xa_be_wasm_clear_tg(mc),
     xa_be_wasm_unwind_arena_to(zero, mc),
     xa_be_wasm_unwind_ffi_to(zero, mc),
     xa_be_wasm_set_cstr_top(zero, mc),
@@ -7317,7 +7521,7 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Global declarations (indices match xa-be-wasm-g-*).
 [[nodiscard]] AlVal xa_be_wasm_globals(auto memlim, auto ffi_base, auto ffi_limit, auto mc) {
-  return al_list(
+  const auto base = al_list(
     xa_be_wasm_g64(int64_t{0}),
     xa_be_wasm_g64(int64_t{0}),
     xa_be_wasm_g64(int64_t{0}),
@@ -7347,5 +7551,10 @@ inline std::string al_string_downcase(std::string s) {
     xa_be_wasm_g32(int64_t{0}),
     xa_be_wasm_g64(int64_t{0})
   );
+  if (al_truthy(xa_be_wasm_has_tg_p(mc))) {
+    return al_append(base, al_list(xa_be_wasm_g64(int64_t{0}), xa_be_wasm_g64(int64_t{0})));
+  } else {
+    return base;
+  }
 }
 

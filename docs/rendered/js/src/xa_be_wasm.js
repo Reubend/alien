@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 224 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 233 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -212,6 +212,22 @@ function xaBeWasmGLim(nb) {
 /** Global index of the cached current shadow-frame root-slot base ($tsb, i32 linear address, mirrors $fp - 8*(N+1)). */
 function xaBeWasmGTsb() {
   return 26n;
+}
+
+/** Global index of the active O(1) tail-guard owner's shadow stack pointer ($tg_ssp, i64, 0 = none). */
+function xaBeWasmGTgSsp() {
+  return 28n;
+}
+
+/** Global index of the active O(1) tail-guard accumulated state ($tg_state, i64: mask_B/has_fix/mask_A). */
+function xaBeWasmGTgState() {
+  return 29n;
+}
+
+/** True when the module links O(1) guarded tail-call support (`rt_wasm_retguard_state`). */
+function xaBeWasmHasTgP(mc) {
+  const fns = (mapp(mc) ? (mc.get("fns") ?? null) : null);
+  return (mapp(fns) && al_bool((!((fns.get("rt_wasm_retguard_state") ?? null) === null))));
 }
 
 /**
@@ -940,6 +956,48 @@ function xaBeWasmRtSysRoutines() {
         [sym("call-void"), "rt_err_type"],
         [sym("ret"), sym("v")]
       ]
+    ],
+    [
+      sym("routine"),
+      "rt_wasm_retguard_state",
+      [[sym("v"), sym("val")], [sym("st"), sym("i64")]],
+      sym("->"),
+      [sym("val")],
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("let"),
+        [[sym("m"), sym("i64"), [sym("and"), sym("st"), 16777212n]], [sym("k"), sym("i64"), 0n]],
+        [
+          sym("while"),
+          [sym("!="), sym("m"), 0n],
+          [
+            sym("if"),
+            [sym("!="), [sym("and"), sym("m"), 1n], 0n],
+            [sym("set!"), sym("v"), [sym("call"), "rt_wasm_retguard", sym("v"), sym("k")]]
+          ],
+          [sym("set!"), sym("m"), [sym("shr"), sym("m"), 1n]],
+          [sym("set!"), sym("k"), [sym("+"), sym("k"), 1n]]
+        ],
+        [
+          sym("if"),
+          [sym("!="), [sym("and"), [sym("shr"), sym("st"), 24n], 1n], 0n],
+          [sym("set!"), sym("v"), [sym("call"), "rt_wasm_retguard", sym("v"), 1n]]
+        ],
+        [sym("set!"), sym("m"), [sym("shr"), sym("st"), 25n]],
+        [sym("set!"), sym("k"), 0n],
+        [
+          sym("while"),
+          [sym("!="), sym("m"), 0n],
+          [
+            sym("if"),
+            [sym("!="), [sym("and"), sym("m"), 1n], 0n],
+            [sym("set!"), sym("v"), [sym("call"), "rt_wasm_retguard", sym("v"), sym("k")]]
+          ],
+          [sym("set!"), sym("m"), [sym("shr"), sym("m"), 1n]],
+          [sym("set!"), sym("k"), [sym("+"), sym("k"), 1n]]
+        ],
+        [sym("ret"), sym("v")]
+      ]
     ]
   ];
 }
@@ -1164,6 +1222,7 @@ function xaBeWasmRtNogcP(nm) {
     ((al_len(nm) >= 8n) &&
       al_equal(al_sub(nm, 0n, 8n), "rt_wasm_") &&
       (!(al_equal(nm, "rt_wasm_retguard"))) &&
+      (!(al_equal(nm, "rt_wasm_retguard_state"))) &&
       (!(al_equal(nm, "rt_wasm_f64_from_num"))))
       ? true
       : (al_equal(nm, "rt_rem_slot") ? true : xaBeA64RtNogcP(nm))
@@ -2545,12 +2604,66 @@ function xaBeWasmSetCstrTop(tgt, mc, acc) {
   }
 }
 
+/** Clear the O(1) tail-guard owner globals when `rt_wasm_retguard_state` is linked. */
+// local
+function xaBeWasmClearTg(mc, acc) {
+  if (al_truthy(xaBeWasmHasTgP(mc))) {
+    return xaBeWasmAsm(acc, i64(0n), gset(xaBeWasmGTgSsp()), i64(0n), gset(xaBeWasmGTgState()));
+  } else {
+    return acc;
+  }
+}
+
+/** Initial 49-bit O(1) tail-guard state for guard code `tg` (`0` = MV-only, `1` = fix, `2..23` = mask_B bit). */
+function xaBeWasmTgInit(tg) {
+  if ((tg === 0n)) {
+    return 0n;
+  } else if ((tg === 1n)) {
+    return 16777216n;
+  } else {
+    return al_wrap((1n << (tg & 63n)));
+  }
+}
+
+/** Update `$g_tg_state` for an inner O(1) guarded tail call with code `tg` (matching `rt_tail_guard` semantics). */
+function xaBeWasmTgUpd(tg, acc) {
+  const gs = xaBeWasmGTgState();
+  if ((tg === 0n)) {
+    return acc;
+  } else if ((tg === 1n)) {
+    return xaBeWasmAsm(acc, gget(gs), i64(16777212n), op(131n), i64(25n), op(134n), gget(gs), i64(-16777216n), op(131n), op(132n), i64(16777216n), op(132n), gset(gs));
+  } else {
+    return xaBeWasmAsm(acc, gget(gs), i64(al_wrap((1n << (tg & 63n)))), op(132n), gset(gs));
+  }
+}
+
+/** Push the caller's `$ssp` value immediately after `xa-be-wasm-epi` runs, before tearing down the frame. */
+function xaBeWasmTgAfterSsp(fx_2, acc) {
+  if ((!(al_truthy((fx_2.get("framed") ?? null))))) {
+    return xaObjWasmGlobalGet(xaBeWasmGSsp(), acc);
+  } else if (al_truthy((fx_2.get("ssp-only") ?? null))) {
+    return xaBeWasmAsm(acc, gget(xaBeWasmGSsp()), i64((al_truthy((fx_2.get("ssp384") ?? null)) ? 384n : (fx_2.get("nat") ?? null))), op(124n));
+  } else {
+    return xaBeWasmAsm(acc, gget(xaBeWasmGFp()), i64(8n), op(124n));
+  }
+}
+
+/** Save outer tail-guard globals in `tb`/`tc` and install this frame as owner at current `$ssp` (stack effect 0->0). */
+function xaBeWasmTgOwnerEnter(tg, fx_2, acc) {
+  return xaBeWasmAsm(acc, gget(xaBeWasmGTgSsp()), lset((fx_2.get("tb") ?? null)), gget(xaBeWasmGTgState()), lset((fx_2.get("tc") ?? null)), gget(xaBeWasmGSsp()), gset(xaBeWasmGTgSsp()), i64(xaBeWasmTgInit(tg)), gset(xaBeWasmGTgState()));
+}
+
+/** Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return. */
+function xaBeWasmTgOwnerExit(fx_2, mc, acc) {
+  return xaBeWasmAsm(acc, lset((fx_2.get("ta") ?? null)), gget(xaBeWasmGTgState()), lset((fx_2.get("tprev") ?? null)), lget((fx_2.get("tb") ?? null)), gset(xaBeWasmGTgSsp()), lget((fx_2.get("tc") ?? null)), gset(xaBeWasmGTgState()), lget((fx_2.get("ta") ?? null)), lget((fx_2.get("tprev") ?? null)), call(nth(0n, xaBeWasmFnInfo("rt_wasm_retguard_state", mc))), i32(1n), gset(xaBeWasmGMvn()), ret());
+}
+
 /**
  * Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
  * point saved on entry, releasing the arenas and FFI buffers the activation left behind.
  */
 function xaBeWasmRestoreStateBody(mc) {
-  return xaBeWasmAsm(null, lget(0n), gset(xaBeWasmGSsp()), lget(1n), gset(xaBeWasmGFp()), xaBeWasmSyncTsbFromFp(6n), xaBeWasmUnwindArenaTo(xaObjWasmLocalGet(2n, null), mc), xaBeWasmUnwindFfiTo(xaObjWasmLocalGet(3n, null), mc), xaBeWasmSetCstrTop(xaObjWasmLocalGet(4n, null), mc), lget(5n), gset(xaBeWasmGImpRec()));
+  return xaBeWasmAsm(null, lget(0n), gset(xaBeWasmGSsp()), lget(1n), gset(xaBeWasmGFp()), xaBeWasmSyncTsbFromFp(6n), xaBeWasmUnwindArenaTo(xaObjWasmLocalGet(2n, null), mc), xaBeWasmUnwindFfiTo(xaObjWasmLocalGet(3n, null), mc), xaBeWasmSetCstrTop(xaObjWasmLocalGet(4n, null), mc), lget(5n), gset(xaBeWasmGImpRec()), lget(5n), op(80n), if_(64n), xaBeWasmClearTg(mc), end());
 }
 
 /** Load the innermost host import record into local 0 and restore $ssp, $fp, $g_tsb, arena depth, FFI cleanup head, and c-str top. */
@@ -2593,7 +2706,7 @@ function xaBeWasmPoisonBusyHandles(mc, acc) {
  */
 function xaBeWasmResetStateBody(mc) {
   const zero = xaObjWasmI64Const(0n, null);
-  return xaBeWasmAsm(null, gget(xaBeWasmGImpRec()), op(80n), if_(64n), i64(xaBeWasmShadowHi(mc)), gset(xaBeWasmGSsp()), i64(0n), gset(xaBeWasmGFp()), i32(0n), gset(xaBeWasmGTsb()), xaBeWasmUnwindArenaTo(zero, mc), xaBeWasmUnwindFfiTo(zero, mc), xaBeWasmSetCstrTop(zero, mc), else_(), xaBeWasmRestoreImpRec(mc), end(), xaBeWasmPoisonBusyHandles(mc), i32(0n), gset(xaBeWasmGAct()));
+  return xaBeWasmAsm(null, gget(xaBeWasmGImpRec()), op(80n), if_(64n), i64(xaBeWasmShadowHi(mc)), gset(xaBeWasmGSsp()), i64(0n), gset(xaBeWasmGFp()), i32(0n), gset(xaBeWasmGTsb()), xaBeWasmClearTg(mc), xaBeWasmUnwindArenaTo(zero, mc), xaBeWasmUnwindFfiTo(zero, mc), xaBeWasmSetCstrTop(zero, mc), else_(), xaBeWasmRestoreImpRec(mc), end(), xaBeWasmPoisonBusyHandles(mc), i32(0n), gset(xaBeWasmGAct()));
 }
 
 /** Root a variadic tail handoff before calling code that can allocate or enter another closure. */
@@ -4253,7 +4366,7 @@ function xaBeWasmG32(v) {
 
 /** Global declarations (indices match xa-be-wasm-g-*). */
 function xaBeWasmGlobals(memlim, ffiBase, ffiLimit, mc) {
-  return [
+  const base = [
     xaBeWasmG64(0n),
     xaBeWasmG64(0n),
     xaBeWasmG64(0n),
@@ -4283,5 +4396,10 @@ function xaBeWasmGlobals(memlim, ffiBase, ffiLimit, mc) {
     xaBeWasmG32(0n),
     xaBeWasmG64(0n)
   ];
+  if (al_truthy(xaBeWasmHasTgP(mc))) {
+    return append(base, [xaBeWasmG64(0n), xaBeWasmG64(0n)]);
+  } else {
+    return base;
+  }
 }
 

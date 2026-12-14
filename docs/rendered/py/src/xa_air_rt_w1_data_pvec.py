@@ -1464,7 +1464,7 @@ def xa_air_rt_w1d_pvec_part_05():
                         ],
                         [
                             sym("if"),
-                            [sym("and"), [sym("!="), sym("has_avx"), 0], [sym(">="), sym("m"), 4]],
+                            [sym(">="), sym("m"), 4],
                             [
                                 sym("let"),
                                 [
@@ -1554,37 +1554,7 @@ def xa_air_rt_w1d_pvec_part_05():
                             ],
                             [
                                 sym("let"),
-                                [
-                                    [sym("x00"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x01"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x10"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x11"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x20"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x21"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x30"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x31"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("lim8"), sym("i64"), [sym("and"), sym("m"), -8]]
-                                ],
-                                [
-                                    sym("while"),
-                                    [sym("<"), sym("k"), sym("lim8")],
-                                    [sym("set!"), sym("x00"), [sym("fadd"), sym("x00"), [sym("load"), sym("f64"), sym("cur"), 0]]],
-                                    [sym("set!"), sym("x01"), [sym("fadd"), sym("x01"), [sym("load"), sym("f64"), sym("cur"), 8]]],
-                                    [sym("set!"), sym("x10"), [sym("fadd"), sym("x10"), [sym("load"), sym("f64"), sym("cur"), 16]]],
-                                    [sym("set!"), sym("x11"), [sym("fadd"), sym("x11"), [sym("load"), sym("f64"), sym("cur"), 24]]],
-                                    [sym("set!"), sym("x20"), [sym("fadd"), sym("x20"), [sym("load"), sym("f64"), sym("cur"), 32]]],
-                                    [sym("set!"), sym("x21"), [sym("fadd"), sym("x21"), [sym("load"), sym("f64"), sym("cur"), 40]]],
-                                    [sym("set!"), sym("x30"), [sym("fadd"), sym("x30"), [sym("load"), sym("f64"), sym("cur"), 48]]],
-                                    [sym("set!"), sym("x31"), [sym("fadd"), sym("x31"), [sym("load"), sym("f64"), sym("cur"), 56]]],
-                                    [sym("set!"), sym("cur"), [sym("ptr+"), sym("cur"), 64]],
-                                    [sym("set!"), sym("k"), [sym("+"), sym("k"), 8]]
-                                ],
-                                [sym("set!"), sym("x00"), [sym("fadd"), sym("x00"), sym("x10")]],
-                                [sym("set!"), sym("x01"), [sym("fadd"), sym("x01"), sym("x11")]],
-                                [sym("set!"), sym("x20"), [sym("fadd"), sym("x20"), sym("x30")]],
-                                [sym("set!"), sym("x21"), [sym("fadd"), sym("x21"), sym("x31")]],
-                                [sym("set!"), sym("x00"), [sym("fadd"), sym("x00"), sym("x20")]],
-                                [sym("set!"), sym("x01"), [sym("fadd"), sym("x01"), sym("x21")]],
+                                [[sym("x00"), sym("f64"), [sym("f"), 0.0]], [sym("x01"), sym("f64"), [sym("f"), 0.0]]],
                                 [
                                     sym("while"),
                                     [sym("<="), [sym("+"), sym("k"), 2], sym("m")],
@@ -1747,7 +1717,7 @@ def xa_air_rt_w1d_pvec_part_06():
                         ],
                         [
                             sym("if"),
-                            [sym("and"), [sym("!="), sym("has_avx"), 0], [sym(">="), sym("m"), 4]],
+                            [sym(">="), sym("m"), 4],
                             [
                                 sym("let"),
                                 [
@@ -2044,102 +2014,7 @@ def xa_air_rt_w1d_pvec_part_06():
                             ],
                             [
                                 sym("let"),
-                                [
-                                    [sym("x00"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x01"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x10"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x11"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x20"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x21"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x30"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("x31"), sym("f64"), [sym("f"), 0.0]],
-                                    [sym("lim8"), sym("i64"), [sym("and"), sym("m"), -8]]
-                                ],
-                                [
-                                    sym("while"),
-                                    [sym("<"), sym("k"), sym("lim8")],
-                                    [
-                                        sym("set!"),
-                                        sym("x00"),
-                                        [
-                                            sym("fadd"),
-                                            sym("x00"),
-                                            [sym("fmul"), [sym("load"), sym("f64"), sym("ca"), 0], [sym("load"), sym("f64"), sym("cb"), 0]]
-                                        ]
-                                    ],
-                                    [
-                                        sym("set!"),
-                                        sym("x01"),
-                                        [
-                                            sym("fadd"),
-                                            sym("x01"),
-                                            [sym("fmul"), [sym("load"), sym("f64"), sym("ca"), 8], [sym("load"), sym("f64"), sym("cb"), 8]]
-                                        ]
-                                    ],
-                                    [
-                                        sym("set!"),
-                                        sym("x10"),
-                                        [
-                                            sym("fadd"),
-                                            sym("x10"),
-                                            [sym("fmul"), [sym("load"), sym("f64"), sym("ca"), 16], [sym("load"), sym("f64"), sym("cb"), 16]]
-                                        ]
-                                    ],
-                                    [
-                                        sym("set!"),
-                                        sym("x11"),
-                                        [
-                                            sym("fadd"),
-                                            sym("x11"),
-                                            [sym("fmul"), [sym("load"), sym("f64"), sym("ca"), 24], [sym("load"), sym("f64"), sym("cb"), 24]]
-                                        ]
-                                    ],
-                                    [
-                                        sym("set!"),
-                                        sym("x20"),
-                                        [
-                                            sym("fadd"),
-                                            sym("x20"),
-                                            [sym("fmul"), [sym("load"), sym("f64"), sym("ca"), 32], [sym("load"), sym("f64"), sym("cb"), 32]]
-                                        ]
-                                    ],
-                                    [
-                                        sym("set!"),
-                                        sym("x21"),
-                                        [
-                                            sym("fadd"),
-                                            sym("x21"),
-                                            [sym("fmul"), [sym("load"), sym("f64"), sym("ca"), 40], [sym("load"), sym("f64"), sym("cb"), 40]]
-                                        ]
-                                    ],
-                                    [
-                                        sym("set!"),
-                                        sym("x30"),
-                                        [
-                                            sym("fadd"),
-                                            sym("x30"),
-                                            [sym("fmul"), [sym("load"), sym("f64"), sym("ca"), 48], [sym("load"), sym("f64"), sym("cb"), 48]]
-                                        ]
-                                    ],
-                                    [
-                                        sym("set!"),
-                                        sym("x31"),
-                                        [
-                                            sym("fadd"),
-                                            sym("x31"),
-                                            [sym("fmul"), [sym("load"), sym("f64"), sym("ca"), 56], [sym("load"), sym("f64"), sym("cb"), 56]]
-                                        ]
-                                    ],
-                                    [sym("set!"), sym("ca"), [sym("ptr+"), sym("ca"), 64]],
-                                    [sym("set!"), sym("cb"), [sym("ptr+"), sym("cb"), 64]],
-                                    [sym("set!"), sym("k"), [sym("+"), sym("k"), 8]]
-                                ],
-                                [sym("set!"), sym("x00"), [sym("fadd"), sym("x00"), sym("x10")]],
-                                [sym("set!"), sym("x01"), [sym("fadd"), sym("x01"), sym("x11")]],
-                                [sym("set!"), sym("x20"), [sym("fadd"), sym("x20"), sym("x30")]],
-                                [sym("set!"), sym("x21"), [sym("fadd"), sym("x21"), sym("x31")]],
-                                [sym("set!"), sym("x00"), [sym("fadd"), sym("x00"), sym("x20")]],
-                                [sym("set!"), sym("x01"), [sym("fadd"), sym("x01"), sym("x21")]],
+                                [[sym("x00"), sym("f64"), [sym("f"), 0.0]], [sym("x01"), sym("f64"), [sym("f"), 0.0]]],
                                 [
                                     sym("while"),
                                     [sym("<="), [sym("+"), sym("k"), 2], sym("m")],
@@ -2848,12 +2723,13 @@ def xa_air_rt_w1d_pvec_part_08():
                 [
                     sym("portable"),
                     [
-                        sym("let"),
+                        sym("let*"),
                         [
                             [sym("d"), sym("ptr"), [sym("i64->ptr"), sym("dp")]],
                             [sym("x"), sym("ptr"), [sym("i64->ptr"), sym("px")]],
                             [sym("y"), sym("ptr"), [sym("i64->ptr"), sym("py")]],
-                            [sym("k"), sym("i64"), sym("nf")]
+                            [sym("tot"), sym("i64"), [sym("+"), [sym("shl"), sym("nf"), 2], sym("nu")]],
+                            [sym("k"), sym("i64"), [sym("shr"), sym("tot"), 2]]
                         ],
                         [
                             sym("while"),
@@ -2911,7 +2787,7 @@ def xa_air_rt_w1d_pvec_part_08():
                             [sym("set!"), sym("y"), [sym("ptr+"), sym("y"), 32]],
                             [sym("set!"), sym("k"), [sym("-"), sym("k"), 1]]
                         ],
-                        [sym("set!"), sym("k"), sym("nu")],
+                        [sym("set!"), sym("k"), [sym("and"), sym("tot"), 3]],
                         [
                             sym("while"),
                             [sym(">"), sym("k"), 0],

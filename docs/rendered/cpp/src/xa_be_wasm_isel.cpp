@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 169 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -475,6 +475,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_be_wasm_unstage(auto dsts, auto j, auto fx, auto acc);
 [[nodiscard]] AlVal xa_be_wasm_emit_call_ext(auto ins, auto bi, auto ii, auto fx, auto mc, auto acc);
 [[nodiscard]] AlVal xa_be_wasm_ext_args(auto ops, auto vts, auto fx, auto mc, auto acc);
+[[nodiscard]] AlVal xa_be_wasm_host_leave_tg(auto fx, auto mc, auto acc);
 [[nodiscard]] AlVal xa_be_wasm_host_enter(auto fx, auto mc, auto acc);
 
 /// Local index of an SSA value in the current function (error when unknown).
@@ -3447,7 +3448,8 @@ inline std::string al_string_downcase(std::string s) {
       [[maybe_unused]] const auto _x_th_1 = al_head(r);
       [[maybe_unused]] const auto _x_th_2 = xa_be_wasm_host_enter(fx, mc, _x_th_1);
       [[maybe_unused]] const auto _x_th_3 = xa_obj_wasm_call(al_nth(int64_t{0}, imp), _x_th_2);
-      return xa_obj_wasm_call(xa_be_wasm_fidx("rt_wasm_host_return", mc), _x_th_3);
+      [[maybe_unused]] const auto _x_th_4 = xa_obj_wasm_call(xa_be_wasm_fidx("rt_wasm_host_return", mc), _x_th_3);
+      return xa_be_wasm_host_leave_tg(fx, mc, _x_th_4);
     }();
     const auto rvt = al_nth(int64_t{2}, imp);
     const auto dsts = xa_air_inst_dsts(ins);
@@ -3503,14 +3505,43 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// Restore caller's O(1) tail-guard globals saved in `tb`/`tc` across a host import call (stack effect 0->0).
+// local
+[[nodiscard]] AlVal xa_be_wasm_host_leave_tg(auto fx, auto mc, auto acc) {
+  if (al_truthy(xa_be_wasm_has_tg_p(mc))) {
+    return xa_be_wasm_asm(
+      acc,
+      lget(al_get(fx, "tb")),
+      gset(xa_be_wasm_g_tg_ssp()),
+      lget(al_get(fx, "tc")),
+      gset(xa_be_wasm_g_tg_state())
+    );
+  } else {
+    return acc;
+  }
+}
+
 /// Push a host import record ({previous record, $fp, arena depth, FFI cleanup head, c-str scratch top, $act}) below
 /// $ssp, publish it as $imp_rec and clear the in-wasm flag for the host call; the call arguments stay on the operand
 /// stack. A record that would reach the 64 KiB red zone raises the recoverable Stack overflow error instead.
 /// rt_wasm_host_return pops the record once the import returns.
 [[nodiscard]] AlVal xa_be_wasm_host_enter(auto fx, auto mc, auto acc) {
   const auto ta = al_get(fx, "ta");
+  const auto a0 = [&]() -> AlVal {
+    if (al_truthy(xa_be_wasm_has_tg_p(mc))) {
+      return xa_be_wasm_asm(
+        acc,
+        gget(xa_be_wasm_g_tg_ssp()),
+        lset(al_get(fx, "tb")),
+        gget(xa_be_wasm_g_tg_state()),
+        lset(al_get(fx, "tc"))
+      );
+    } else {
+      return acc;
+    }
+  }();
   return xa_be_wasm_asm(
-    acc,
+    a0,
     gget(xa_be_wasm_g_ssp()),
     i64(xa_be_wasm_host_rec_size()),
     op(int64_t{125}),

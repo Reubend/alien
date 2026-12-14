@@ -3525,7 +3525,7 @@ private fun xaBeWasmDietKeyCmpAtomRoutine(caps: Any?): Any? {
     )
 }
 
-// Compact Wasm32 f32 dot/sum kernels without software FMA or dead AVX2 tiled branches.
+// Compact Wasm32 f32 dot/sum kernels without software FMA, preserving exact 16-acc tiled reduction parity for m >= 8.
 // Exact IEEE-754 parity: f32->f64(a)*f32->f64(b) has at most 48 significand bits (exact in f64), so fadd(fmul) == fma.
 private fun xaBeWasmDietF32DotRoutines(): Any? {
     return listOf(
@@ -3572,6 +3572,195 @@ private fun xaBeWasmDietF32DotRoutines(): Any? {
                     ),
                     listOf("k", "i64", 0L),
                     listOf("acc", "f64", listOf("f", 0.0))
+                ),
+                listOf(
+                    "if",
+                    listOf(">=", "m", 8L),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf("ys", "ptr", listOf("alloca", 128L)),
+                            listOf("lim16", "i64", listOf("and", "m", -16L)),
+                            listOf("j", "i64", 0L)
+                        ),
+                        listOf(
+                            "while",
+                            listOf("<", "j", 16L),
+                            listOf("storex", "i64", "ys", "j", 8L, 0L, 0L),
+                            listOf("set!", "j", listOf("+", "j", 1L))
+                        ),
+                        listOf(
+                            "while",
+                            listOf("<", "k", "lim16"),
+                            listOf("set!", "j", 0L),
+                            listOf(
+                                "if",
+                                listOf("!=", "dot", 0L),
+                                listOf(
+                                    "while",
+                                    listOf("<", "j", 16L),
+                                    listOf(
+                                        "storex",
+                                        "f64",
+                                        "ys",
+                                        "j",
+                                        8L,
+                                        0L,
+                                        listOf(
+                                            "fadd",
+                                            listOf(
+                                                "fmul",
+                                                listOf("f32->f64", listOf("loadx", "f32", "pa", "j", 4L, 0L)),
+                                                listOf("f32->f64", listOf("loadx", "f32", "pb", "j", 4L, 0L))
+                                            ),
+                                            listOf("loadx", "f64", "ys", "j", 8L, 0L)
+                                        )
+                                    ),
+                                    listOf("set!", "j", listOf("+", "j", 1L))
+                                ),
+                                listOf(
+                                    "while",
+                                    listOf("<", "j", 16L),
+                                    listOf(
+                                        "storex",
+                                        "f64",
+                                        "ys",
+                                        "j",
+                                        8L,
+                                        0L,
+                                        listOf(
+                                            "fadd",
+                                            listOf("loadx", "f64", "ys", "j", 8L, 0L),
+                                            listOf("f32->f64", listOf("loadx", "f32", "pa", "j", 4L, 0L))
+                                        )
+                                    ),
+                                    listOf("set!", "j", listOf("+", "j", 1L))
+                                )
+                            ),
+                            listOf("set!", "pa", listOf("ptr+", "pa", 64L)),
+                            listOf("set!", "pb", listOf("ptr+", "pb", 64L)),
+                            listOf("set!", "k", listOf("+", "k", 16L))
+                        ),
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf(
+                                    "y0",
+                                    "f64",
+                                    listOf(
+                                        "fadd",
+                                        listOf("fadd", listOf("load", "f64", "ys", 0L), listOf("load", "f64", "ys", 32L)),
+                                        listOf("fadd", listOf("load", "f64", "ys", 64L), listOf("load", "f64", "ys", 96L))
+                                    )
+                                ),
+                                listOf(
+                                    "y1",
+                                    "f64",
+                                    listOf(
+                                        "fadd",
+                                        listOf("fadd", listOf("load", "f64", "ys", 8L), listOf("load", "f64", "ys", 40L)),
+                                        listOf("fadd", listOf("load", "f64", "ys", 72L), listOf("load", "f64", "ys", 104L))
+                                    )
+                                ),
+                                listOf(
+                                    "y2",
+                                    "f64",
+                                    listOf(
+                                        "fadd",
+                                        listOf("fadd", listOf("load", "f64", "ys", 16L), listOf("load", "f64", "ys", 48L)),
+                                        listOf("fadd", listOf("load", "f64", "ys", 80L), listOf("load", "f64", "ys", 112L))
+                                    )
+                                ),
+                                listOf(
+                                    "y3",
+                                    "f64",
+                                    listOf(
+                                        "fadd",
+                                        listOf("fadd", listOf("load", "f64", "ys", 24L), listOf("load", "f64", "ys", 56L)),
+                                        listOf("fadd", listOf("load", "f64", "ys", 88L), listOf("load", "f64", "ys", 120L))
+                                    )
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf("!=", "dot", 0L),
+                                listOf(
+                                    "while",
+                                    listOf("<=", listOf("+", "k", 4L), "m"),
+                                    listOf(
+                                        "set!",
+                                        "y0",
+                                        listOf(
+                                            "fadd",
+                                            listOf(
+                                                "fmul",
+                                                listOf("f32->f64", listOf("load", "f32", "pa", 0L)),
+                                                listOf("f32->f64", listOf("load", "f32", "pb", 0L))
+                                            ),
+                                            "y0"
+                                        )
+                                    ),
+                                    listOf(
+                                        "set!",
+                                        "y1",
+                                        listOf(
+                                            "fadd",
+                                            listOf(
+                                                "fmul",
+                                                listOf("f32->f64", listOf("load", "f32", "pa", 4L)),
+                                                listOf("f32->f64", listOf("load", "f32", "pb", 4L))
+                                            ),
+                                            "y1"
+                                        )
+                                    ),
+                                    listOf(
+                                        "set!",
+                                        "y2",
+                                        listOf(
+                                            "fadd",
+                                            listOf(
+                                                "fmul",
+                                                listOf("f32->f64", listOf("load", "f32", "pa", 8L)),
+                                                listOf("f32->f64", listOf("load", "f32", "pb", 8L))
+                                            ),
+                                            "y2"
+                                        )
+                                    ),
+                                    listOf(
+                                        "set!",
+                                        "y3",
+                                        listOf(
+                                            "fadd",
+                                            listOf(
+                                                "fmul",
+                                                listOf("f32->f64", listOf("load", "f32", "pa", 12L)),
+                                                listOf("f32->f64", listOf("load", "f32", "pb", 12L))
+                                            ),
+                                            "y3"
+                                        )
+                                    ),
+                                    listOf("set!", "pa", listOf("ptr+", "pa", 16L)),
+                                    listOf("set!", "pb", listOf("ptr+", "pb", 16L)),
+                                    listOf("set!", "k", listOf("+", "k", 4L))
+                                ),
+                                listOf(
+                                    "while",
+                                    listOf("<=", listOf("+", "k", 4L), "m"),
+                                    listOf("set!", "y0", listOf("fadd", "y0", listOf("f32->f64", listOf("load", "f32", "pa", 0L)))),
+                                    listOf("set!", "y1", listOf("fadd", "y1", listOf("f32->f64", listOf("load", "f32", "pa", 4L)))),
+                                    listOf("set!", "y2", listOf("fadd", "y2", listOf("f32->f64", listOf("load", "f32", "pa", 8L)))),
+                                    listOf("set!", "y3", listOf("fadd", "y3", listOf("f32->f64", listOf("load", "f32", "pa", 12L)))),
+                                    listOf("set!", "pa", listOf("ptr+", "pa", 16L)),
+                                    listOf("set!", "k", listOf("+", "k", 4L))
+                                )
+                            ),
+                            listOf(
+                                "set!",
+                                "acc",
+                                listOf("fadd", listOf("fadd", listOf("fadd", listOf("fadd", "acc", "y0"), "y1"), "y2"), "y3")
+                            )
+                        )
+                    )
                 ),
                 listOf(
                     "if",
@@ -7371,7 +7560,7 @@ private fun xaBeWasmRootBlks(blks: Any?, bi: Any?, nb: Any?, dm: Any?, acc: Any?
         val top = if (tm == null) "" else xaAirTermOp(tm).toString()
         val targs = if (tm == null) null else xaAirTermArgs(tm)
         val a1 = xaBeWasmRootOps(targs, dm, null, a0)
-        val rg = if (tm != null && xaBeWasmRetguard(xaAirTermAttrs(tm)) != null) Pair("rt_wasm_retguard", Pair("rt_err_i64_val", Pair("rt_err_type", a1))) else a1
+        val rg = if (tm != null && xaBeWasmRetguard(xaAirTermAttrs(tm)) != null) Pair("rt_wasm_retguard", Pair("rt_wasm_retguard_state", Pair("rt_err_i64_val", Pair("rt_err_type", a1)))) else a1
         val a2 = run {
             when {
                 (top == "tailcall" || top == "tailcall.u" || top == "tailcall.rt") -> {

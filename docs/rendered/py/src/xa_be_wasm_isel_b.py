@@ -188,7 +188,15 @@ def xa_be_wasm_nf_scan_term(tm, fn_res, no_tc_p, mc, known, ab, ac, hb, hc, tc):
                     )
                 )
             )
-            if (not al_truthy(real_tc)):
+            if (not (tg is None)):
+                return [
+                    True,
+                    (cons(nm, ac) if (al_truthy(known_p) and (not al_truthy(rt_leaf))) else ac),
+                    True,
+                    (cons(nm, hc) if (al_truthy(known_p) and (not al_truthy(rt_leaf))) else hc),
+                    tc
+                ]
+            elif (not al_truthy(real_tc)):
                 ac1 = (cons(nm, ac) if (al_truthy(known_p) and (not al_truthy(rt_leaf))) else ac)
                 hc1 = (cons(nm, hc) if (al_truthy(known_p) and (not al_truthy(rt_leaf))) else hc)
                 return [(ab if al_truthy(ab) else bad), ac1, (hb if al_truthy(hb) else bad), hc1, tc]
@@ -663,7 +671,7 @@ def xa_be_wasm_ricall(ty, mc, acc):
         return xa_obj_wasm_return_call_indirect(ty, acc)
 
 # Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
-# match, else call + return.
+# match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
 def xa_be_wasm_emit_tailcall(tm, fx, mc, acc):
     args = xa_air_term_args(tm)
     nm = xa_air_v_callee_name(args)
@@ -676,7 +684,8 @@ def xa_be_wasm_emit_tailcall(tm, fx, mc, acc):
     res = fx.get("res")
     same = al_equal(res, xa_be_wasm_info_rvts(info))
     tg = xa_be_wasm_retguard(xa_air_term_attrs(tm))
-    if (al_truthy(same) and (tg is None) and (not al_truthy(xa_be_wasm_variadic_p(nm, mc)))):
+    non_var = al_bool((not al_truthy(xa_be_wasm_variadic_p(nm, mc))))
+    if (al_truthy(same) and (tg is None) and al_truthy(non_var)):
         r = xa_be_wasm_ops(tail(args), xa_be_wasm_info_pvts(info), fx, mc, acc)
         if al_truthy(xa_be_wasm_o(tail(r), "no-tail-call")):
             return cons(
@@ -691,6 +700,39 @@ def xa_be_wasm_emit_tailcall(tm, fx, mc, acc):
             )
         else:
             return cons(xa_obj_wasm_return_call(nth(0, info), xa_be_wasm_epi(fx, tail(r), head(r))), tail(r))
+    elif (al_truthy(same) and
+        (not (tg is None)) and
+        al_truthy(non_var) and
+        (not al_truthy(xa_be_wasm_o(mc, "no-tail-call"))) and
+        al_equal(res, [126]) and
+        al_truthy(xa_be_wasm_has_tg_p(mc))):
+        a0 = xa_be_wasm_asm(acc, gget(xa_be_wasm_g_tg_ssp()), xa_be_wasm_tg_after_ssp(fx), op(81), if_(64))
+        r1 = xa_be_wasm_ops(tail(args), xa_be_wasm_info_pvts(info), fx, mc, a0)
+        a1 = (
+            lambda __th_1:
+                (
+                    lambda __th_2:
+                        (
+                            lambda __th_3:
+                                (lambda __th_4: xa_obj_wasm_end(__th_4))(xa_obj_wasm_return_call(nth(0, info), __th_3))
+                        )(xa_be_wasm_tg_upd(tg, __th_2))
+                )(xa_be_wasm_epi(fx, tail(r1), __th_1))
+        )(head(r1))
+        r2 = xa_be_wasm_ops(tail(args), xa_be_wasm_info_pvts(info), fx, tail(r1), a1)
+        a2 = (
+            lambda __th_1:
+                (
+                    lambda __th_2:
+                        (
+                            lambda __th_3:
+                                (
+                                    lambda __th_4:
+                                        xa_be_wasm_tg_owner_exit(fx, tail(r2), __th_4)
+                                )(xa_obj_wasm_call(nth(0, info), __th_3))
+                        )(xa_be_wasm_tg_owner_enter(tg, fx, __th_2))
+                )(xa_be_wasm_epi(fx, tail(r2), __th_1))
+        )(head(r2))
+        return cons(a2, tail(r2))
     else:
         cr = xa_be_wasm_emit_call_core(nm, tail(args), fx, mc, acc)
         return cons(
@@ -731,25 +773,67 @@ def xa_be_wasm_stage_tail(args, j, fx, mc, acc):
         r = xa_be_wasm_op(head(args), 126, None, fx, mc, a0)
         return xa_be_wasm_stage_tail(tail(args), al_wrap((j + 1)), fx, tail(r), xa_obj_wasm_mem(55, 3, 0, head(r)))
 
-# Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return.
+# Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return.
 def xa_be_wasm_emit_tailcall_clo(tm, fx, mc, acc):
     args = xa_air_term_args(tm)
     cargs = tail(args)
     tg = xa_be_wasm_retguard(xa_air_term_attrs(tm))
     argc = xa_list_len(cargs)
-    tail_p = (
+    can_tc = (
         al_bool((not al_truthy(xa_be_wasm_o(mc, "no-tail-call")))) and
-        (al_bool((tg is None)) and (al_bool((argc <= 1024)) and al_equal(fx.get("res"), [126])))
+        (al_bool((argc <= 1024)) and al_equal(fx.get("res"), [126]))
     )
+    tail_p = (al_bool((tg is None)) if al_truthy(can_tc) else None)
+    tg_tc = ((xa_be_wasm_has_tg_p(mc) if (not (tg is None)) else None) if al_truthy(can_tc) else None)
     r1 = (
         xa_be_wasm_stage_tail(cargs, 0, fx, mc, acc)
-        if al_truthy(tail_p)
+        if (al_truthy(tail_p) or al_truthy(tg_tc))
         else xa_be_wasm_stage(cargs, 0, fx, mc, acc)
     )
-    r2 = xa_be_wasm_clo_callee(head(args), argc, tail_p, fx, tail(r1), head(r1))
+    r2 = xa_be_wasm_clo_callee(
+        head(args),
+        argc,
+        (tail_p if al_truthy(tail_p) else tg_tc),
+        fx,
+        tail(r1),
+        head(r1)
+    )
     if al_truthy(tail_p):
         return cons(
             xa_be_wasm_ricall(xa_be_wasm_clo_type(), tail(r2), xa_be_wasm_epi(fx, tail(r2), head(r2))),
+            tail(r2)
+        )
+    elif al_truthy(tg_tc):
+        ta = fx.get("ta")
+        ti2 = fx.get("ti2")
+        cty = xa_be_wasm_clo_type()
+        return cons(
+            xa_be_wasm_asm(
+                head(r2),
+                lset(ti2),
+                op(26),
+                op(26),
+                op(26),
+                xa_be_wasm_epi(fx, tail(r2)),
+                gget(xa_be_wasm_g_tg_ssp()),
+                gget(xa_be_wasm_g_ssp()),
+                op(81),
+                if_(64),
+                xa_be_wasm_tg_upd(tg),
+                lget(ta),
+                xa_be_wasm_addr32("rt_wasm_tail_argv", 0),
+                i32(argc),
+                lget(ti2),
+                xa_obj_wasm_return_call_indirect(cty),
+                end(),
+                xa_be_wasm_tg_owner_enter(tg, fx),
+                lget(ta),
+                xa_be_wasm_addr32("rt_wasm_tail_argv", 0),
+                i32(argc),
+                lget(ti2),
+                xa_obj_wasm_call_indirect(cty),
+                xa_be_wasm_tg_owner_exit(fx, tail(r2))
+            ),
             tail(r2)
         )
     else:
@@ -1305,7 +1389,8 @@ def xa_be_wasm_nl_blk_calls_ok_p(insts, i, n, ok_callees):
                         (al_truthy(xa_be_a64_csp_ev_noreturn_p(nm)) or
                             ((al_len(nm) >= 8) and
                                 al_equal(al_sub(nm, 0, 8), "rt_wasm_") and
-                                (not al_equal(nm, "rt_wasm_retguard"))))))):
+                                (not al_equal(nm, "rt_wasm_retguard")) and
+                                (not al_equal(nm, "rt_wasm_retguard_state"))))))):
                 return xa_be_wasm_nl_blk_calls_ok_p(insts, al_wrap((i + 1)), n, ok_callees)
             else:
                 return None

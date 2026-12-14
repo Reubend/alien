@@ -667,7 +667,15 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
         al_is_null(tg) &&
         al_equal(fn_res, xa_be_wasm_info_rvts(info)) &&
         (!(al_truthy(xa_be_wasm_variadic_p(nm, mc)))));
-      if (!al_truthy(real_tc)) {
+      if (!al_is_null(tg)) {
+        return al_list(
+          true,
+          al_if((al_truthy(known_p) && (!al_truthy(rt_leaf))), [&]() { return al_cons(nm, ac); }, [&]() { return ac; }),
+          true,
+          al_if((al_truthy(known_p) && (!al_truthy(rt_leaf))), [&]() { return al_cons(nm, hc); }, [&]() { return hc; }),
+          tc
+        );
+      } else if (!al_truthy(real_tc)) {
         const auto ac1 = al_if((al_truthy(known_p) && (!al_truthy(rt_leaf))), [&]() { return al_cons(nm, ac); }, [&]() { return ac; });
         const auto hc1 = al_if((al_truthy(known_p) && (!al_truthy(rt_leaf))), [&]() { return al_cons(nm, hc); }, [&]() { return hc; });
         return al_list(
@@ -1393,7 +1401,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 }
 
 /// Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
-/// match, else call + return.
+/// match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
 [[nodiscard]] AlVal xa_be_wasm_emit_tailcall(auto tm, auto fx, auto mc, auto acc) {
   const auto args = xa_air_term_args(tm);
   const auto nm = xa_air_v_callee_name(args);
@@ -1408,7 +1416,8 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   const auto res = al_get(fx, "res");
   const auto same = al_equal(res, xa_be_wasm_info_rvts(info));
   const auto tg = xa_be_wasm_retguard(xa_air_term_attrs(tm));
-  if (al_truthy(same) && al_is_null(tg) && (!(al_truthy(xa_be_wasm_variadic_p(nm, mc))))) {
+  const auto non_var = (!(al_truthy(xa_be_wasm_variadic_p(nm, mc))));
+  if (al_truthy(same) && al_is_null(tg) && al_truthy(non_var)) {
     const auto r = xa_be_wasm_ops(al_tail(args), xa_be_wasm_info_pvts(info), fx, mc, acc);
     if (al_truthy(xa_be_wasm_o(al_tail(r), "no-tail-call"))) {
       return al_cons([&]() -> AlVal {
@@ -1423,6 +1432,36 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
         xa_be_wasm_epi(fx, al_tail(r), al_head(r))
       ), al_tail(r));
     }
+  } else if (al_truthy(same) &&
+    (!al_is_null(tg)) &&
+    al_truthy(non_var) &&
+    (!(al_truthy(xa_be_wasm_o(mc, "no-tail-call")))) &&
+    al_equal(res, al_list(int64_t{126})) &&
+    al_truthy(xa_be_wasm_has_tg_p(mc))) {
+    const auto a0 = xa_be_wasm_asm(
+      acc,
+      gget(xa_be_wasm_g_tg_ssp()),
+      xa_be_wasm_tg_after_ssp(fx),
+      op(int64_t{81}),
+      if_(int64_t{64})
+    );
+    const auto r1 = xa_be_wasm_ops(al_tail(args), xa_be_wasm_info_pvts(info), fx, mc, a0);
+    const auto a1 = [&]() -> AlVal {
+      [[maybe_unused]] const auto _x_th_1 = al_head(r1);
+      [[maybe_unused]] const auto _x_th_2 = xa_be_wasm_epi(fx, al_tail(r1), _x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = xa_be_wasm_tg_upd(tg, _x_th_2);
+      [[maybe_unused]] const auto _x_th_4 = xa_obj_wasm_return_call(al_nth(int64_t{0}, info), _x_th_3);
+      return xa_obj_wasm_end(_x_th_4);
+    }();
+    const auto r2 = xa_be_wasm_ops(al_tail(args), xa_be_wasm_info_pvts(info), fx, al_tail(r1), a1);
+    const auto a2 = [&]() -> AlVal {
+      [[maybe_unused]] const auto _x_th_1 = al_head(r2);
+      [[maybe_unused]] const auto _x_th_2 = xa_be_wasm_epi(fx, al_tail(r2), _x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = xa_be_wasm_tg_owner_enter(tg, fx, _x_th_2);
+      [[maybe_unused]] const auto _x_th_4 = xa_obj_wasm_call(al_nth(int64_t{0}, info), _x_th_3);
+      return xa_be_wasm_tg_owner_exit(fx, al_tail(r2), _x_th_4);
+    }();
+    return al_cons(a2, al_tail(r2));
   } else {
     const auto cr = xa_be_wasm_emit_call_core(nm, al_tail(args), fx, mc, acc);
     return al_cons(xa_be_wasm_guard_ret(
@@ -1482,23 +1521,66 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return.
+/// Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return.
 [[nodiscard]] AlVal xa_be_wasm_emit_tailcall_clo(auto tm, auto fx, auto mc, auto acc) {
   const auto args = xa_air_term_args(tm);
   const auto cargs = al_tail(args);
   const auto tg = xa_be_wasm_retguard(xa_air_term_attrs(tm));
   const auto argc = xa_list_len(cargs);
-  const auto tail_p = ((!(al_truthy(xa_be_wasm_o(mc, "no-tail-call")))) &&
-    al_is_null(tg) &&
+  const auto can_tc = ((!(al_truthy(xa_be_wasm_o(mc, "no-tail-call")))) &&
     (argc <= int64_t{1024}) &&
     al_equal(al_get(fx, "res"), al_list(int64_t{126})));
-  const auto r1 = al_if(al_truthy(tail_p), [&]() { return xa_be_wasm_stage_tail(cargs, int64_t{0}, fx, mc, acc); }, [&]() { return xa_be_wasm_stage(cargs, int64_t{0}, fx, mc, acc); });
-  const auto r2 = xa_be_wasm_clo_callee(al_head(args), argc, tail_p, fx, al_tail(r1), al_head(r1));
+  const auto tail_p = al_and(can_tc, [&]() -> AlVal { return al_is_null(tg); });
+  const auto tg_tc = al_and(
+    can_tc,
+    [&]() -> AlVal {
+      return al_and((!al_is_null(tg)), [&]() -> AlVal { return xa_be_wasm_has_tg_p(mc); });
+    }
+  );
+  const auto r1 = al_if((al_truthy(tail_p) || al_truthy(tg_tc)), [&]() { return xa_be_wasm_stage_tail(cargs, int64_t{0}, fx, mc, acc); }, [&]() { return xa_be_wasm_stage(cargs, int64_t{0}, fx, mc, acc); });
+  const auto r2 = xa_be_wasm_clo_callee(
+    al_head(args),
+    argc,
+    al_or(tail_p, [&]() -> AlVal { return tg_tc; }),
+    fx,
+    al_tail(r1),
+    al_head(r1)
+  );
   if (al_truthy(tail_p)) {
     return al_cons(xa_be_wasm_ricall(
       xa_be_wasm_clo_type(),
       al_tail(r2),
       xa_be_wasm_epi(fx, al_tail(r2), al_head(r2))
+    ), al_tail(r2));
+  } else if (al_truthy(tg_tc)) {
+    const auto ta = al_get(fx, "ta");
+    const auto ti2 = al_get(fx, "ti2");
+    const auto cty = xa_be_wasm_clo_type();
+    return al_cons(xa_be_wasm_asm(
+      al_head(r2),
+      lset(ti2),
+      op(int64_t{26}),
+      op(int64_t{26}),
+      op(int64_t{26}),
+      xa_be_wasm_epi(fx, al_tail(r2)),
+      gget(xa_be_wasm_g_tg_ssp()),
+      gget(xa_be_wasm_g_ssp()),
+      op(int64_t{81}),
+      if_(int64_t{64}),
+      xa_be_wasm_tg_upd(tg),
+      lget(ta),
+      xa_be_wasm_addr32("rt_wasm_tail_argv", int64_t{0}),
+      i32(argc),
+      lget(ti2),
+      xa_obj_wasm_return_call_indirect(cty),
+      end(),
+      xa_be_wasm_tg_owner_enter(tg, fx),
+      lget(ta),
+      xa_be_wasm_addr32("rt_wasm_tail_argv", int64_t{0}),
+      i32(argc),
+      lget(ti2),
+      xa_obj_wasm_call_indirect(cty),
+      xa_be_wasm_tg_owner_exit(fx, al_tail(r2))
     ), al_tail(r2));
   } else {
     return al_cons(xa_be_wasm_guard_ret(
@@ -2248,7 +2330,8 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
             (al_truthy(xa_be_a64_csp_ev_noreturn_p(nm)) ||
               ((al_len(nm) >= int64_t{8}) &&
                 al_equal(al_sub(nm, int64_t{0}, int64_t{8}), "rt_wasm_") &&
-                (!(al_equal(nm, "rt_wasm_retguard")))))))) {
+                (!(al_equal(nm, "rt_wasm_retguard"))) &&
+                (!(al_equal(nm, "rt_wasm_retguard_state")))))))) {
         return xa_be_wasm_nl_blk_calls_ok_p(insts, al_fx_add(i, int64_t{1}), n, ok_callees);
       } else {
         return nullptr;

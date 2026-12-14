@@ -1429,7 +1429,7 @@ private fun xaAirRtW1dPvecPart05(): Any? {
                         ),
                         listOf(
                             "if",
-                            listOf("and", listOf("!=", "has_avx", 0L), listOf(">=", "m", 4L)),
+                            listOf(">=", "m", 4L),
                             listOf(
                                 "let",
                                 listOf(
@@ -1519,37 +1519,7 @@ private fun xaAirRtW1dPvecPart05(): Any? {
                             ),
                             listOf(
                                 "let",
-                                listOf(
-                                    listOf("x00", "f64", listOf("f", 0.0)),
-                                    listOf("x01", "f64", listOf("f", 0.0)),
-                                    listOf("x10", "f64", listOf("f", 0.0)),
-                                    listOf("x11", "f64", listOf("f", 0.0)),
-                                    listOf("x20", "f64", listOf("f", 0.0)),
-                                    listOf("x21", "f64", listOf("f", 0.0)),
-                                    listOf("x30", "f64", listOf("f", 0.0)),
-                                    listOf("x31", "f64", listOf("f", 0.0)),
-                                    listOf("lim8", "i64", listOf("and", "m", -8L))
-                                ),
-                                listOf(
-                                    "while",
-                                    listOf("<", "k", "lim8"),
-                                    listOf("set!", "x00", listOf("fadd", "x00", listOf("load", "f64", "cur", 0L))),
-                                    listOf("set!", "x01", listOf("fadd", "x01", listOf("load", "f64", "cur", 8L))),
-                                    listOf("set!", "x10", listOf("fadd", "x10", listOf("load", "f64", "cur", 16L))),
-                                    listOf("set!", "x11", listOf("fadd", "x11", listOf("load", "f64", "cur", 24L))),
-                                    listOf("set!", "x20", listOf("fadd", "x20", listOf("load", "f64", "cur", 32L))),
-                                    listOf("set!", "x21", listOf("fadd", "x21", listOf("load", "f64", "cur", 40L))),
-                                    listOf("set!", "x30", listOf("fadd", "x30", listOf("load", "f64", "cur", 48L))),
-                                    listOf("set!", "x31", listOf("fadd", "x31", listOf("load", "f64", "cur", 56L))),
-                                    listOf("set!", "cur", listOf("ptr+", "cur", 64L)),
-                                    listOf("set!", "k", listOf("+", "k", 8L))
-                                ),
-                                listOf("set!", "x00", listOf("fadd", "x00", "x10")),
-                                listOf("set!", "x01", listOf("fadd", "x01", "x11")),
-                                listOf("set!", "x20", listOf("fadd", "x20", "x30")),
-                                listOf("set!", "x21", listOf("fadd", "x21", "x31")),
-                                listOf("set!", "x00", listOf("fadd", "x00", "x20")),
-                                listOf("set!", "x01", listOf("fadd", "x01", "x21")),
+                                listOf(listOf("x00", "f64", listOf("f", 0.0)), listOf("x01", "f64", listOf("f", 0.0))),
                                 listOf(
                                     "while",
                                     listOf("<=", listOf("+", "k", 2L), "m"),
@@ -1708,7 +1678,7 @@ private fun xaAirRtW1dPvecPart06(): Any? {
                         ),
                         listOf(
                             "if",
-                            listOf("and", listOf("!=", "has_avx", 0L), listOf(">=", "m", 4L)),
+                            listOf(">=", "m", 4L),
                             listOf(
                                 "let",
                                 listOf(
@@ -1905,102 +1875,7 @@ private fun xaAirRtW1dPvecPart06(): Any? {
                             ),
                             listOf(
                                 "let",
-                                listOf(
-                                    listOf("x00", "f64", listOf("f", 0.0)),
-                                    listOf("x01", "f64", listOf("f", 0.0)),
-                                    listOf("x10", "f64", listOf("f", 0.0)),
-                                    listOf("x11", "f64", listOf("f", 0.0)),
-                                    listOf("x20", "f64", listOf("f", 0.0)),
-                                    listOf("x21", "f64", listOf("f", 0.0)),
-                                    listOf("x30", "f64", listOf("f", 0.0)),
-                                    listOf("x31", "f64", listOf("f", 0.0)),
-                                    listOf("lim8", "i64", listOf("and", "m", -8L))
-                                ),
-                                listOf(
-                                    "while",
-                                    listOf("<", "k", "lim8"),
-                                    listOf(
-                                        "set!",
-                                        "x00",
-                                        listOf(
-                                            "fadd",
-                                            "x00",
-                                            listOf("fmul", listOf("load", "f64", "ca", 0L), listOf("load", "f64", "cb", 0L))
-                                        )
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "x01",
-                                        listOf(
-                                            "fadd",
-                                            "x01",
-                                            listOf("fmul", listOf("load", "f64", "ca", 8L), listOf("load", "f64", "cb", 8L))
-                                        )
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "x10",
-                                        listOf(
-                                            "fadd",
-                                            "x10",
-                                            listOf("fmul", listOf("load", "f64", "ca", 16L), listOf("load", "f64", "cb", 16L))
-                                        )
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "x11",
-                                        listOf(
-                                            "fadd",
-                                            "x11",
-                                            listOf("fmul", listOf("load", "f64", "ca", 24L), listOf("load", "f64", "cb", 24L))
-                                        )
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "x20",
-                                        listOf(
-                                            "fadd",
-                                            "x20",
-                                            listOf("fmul", listOf("load", "f64", "ca", 32L), listOf("load", "f64", "cb", 32L))
-                                        )
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "x21",
-                                        listOf(
-                                            "fadd",
-                                            "x21",
-                                            listOf("fmul", listOf("load", "f64", "ca", 40L), listOf("load", "f64", "cb", 40L))
-                                        )
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "x30",
-                                        listOf(
-                                            "fadd",
-                                            "x30",
-                                            listOf("fmul", listOf("load", "f64", "ca", 48L), listOf("load", "f64", "cb", 48L))
-                                        )
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "x31",
-                                        listOf(
-                                            "fadd",
-                                            "x31",
-                                            listOf("fmul", listOf("load", "f64", "ca", 56L), listOf("load", "f64", "cb", 56L))
-                                        )
-                                    ),
-                                    listOf("set!", "ca", listOf("ptr+", "ca", 64L)),
-                                    listOf("set!", "cb", listOf("ptr+", "cb", 64L)),
-                                    listOf("set!", "k", listOf("+", "k", 8L))
-                                ),
-                                listOf("set!", "x00", listOf("fadd", "x00", "x10")),
-                                listOf("set!", "x01", listOf("fadd", "x01", "x11")),
-                                listOf("set!", "x20", listOf("fadd", "x20", "x30")),
-                                listOf("set!", "x21", listOf("fadd", "x21", "x31")),
-                                listOf("set!", "x00", listOf("fadd", "x00", "x20")),
-                                listOf("set!", "x01", listOf("fadd", "x01", "x21")),
+                                listOf(listOf("x00", "f64", listOf("f", 0.0)), listOf("x01", "f64", listOf("f", 0.0))),
                                 listOf(
                                     "while",
                                     listOf("<=", listOf("+", "k", 2L), "m"),
@@ -2636,12 +2511,13 @@ private fun xaAirRtW1dPvecPart08(): Any? {
                 listOf(
                     "portable",
                     listOf(
-                        "let",
+                        "let*",
                         listOf(
                             listOf("d", "ptr", listOf("i64->ptr", "dp")),
                             listOf("x", "ptr", listOf("i64->ptr", "px")),
                             listOf("y", "ptr", listOf("i64->ptr", "py")),
-                            listOf("k", "i64", "nf")
+                            listOf("tot", "i64", listOf("+", listOf("shl", "nf", 2L), "nu")),
+                            listOf("k", "i64", listOf("shr", "tot", 2L))
                         ),
                         listOf(
                             "while",
@@ -2679,7 +2555,7 @@ private fun xaAirRtW1dPvecPart08(): Any? {
                             listOf("set!", "y", listOf("ptr+", "y", 32L)),
                             listOf("set!", "k", listOf("-", "k", 1L))
                         ),
-                        listOf("set!", "k", "nu"),
+                        listOf("set!", "k", listOf("and", "tot", 3L)),
                         listOf(
                             "while",
                             listOf(">", "k", 0L),

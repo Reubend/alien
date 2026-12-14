@@ -180,9 +180,22 @@ xa_be_wasm_nf_scan_term(Tm, FnRes, NoTcP, Mc, Known, Ab, Ac, Hb, Hc, Tc) ->
                     (Tg =:= nil orelse Tg =:= []) andalso
                     (FnRes =:= xa_be_wasm_info_rvts(Info)) andalso
                     (not al_truthy(xa_be_wasm_variadic_p(Nm, Mc)))),
-                case (not al_truthy(RealTc)) of
-                    true ->
-                        Ac1 = case (al_truthy(KnownP) andalso (not al_truthy(RtLeaf))) of
+                case (not (Tg =:= nil orelse Tg =:= [])) of
+                    true -> [
+                        true,
+                        case (al_truthy(KnownP) andalso (not al_truthy(RtLeaf))) of
+                            true -> al_cons(Nm, Ac);
+                            false -> Ac
+                        end,
+                        true,
+                        case (al_truthy(KnownP) andalso (not al_truthy(RtLeaf))) of
+                            true -> al_cons(Nm, Hc);
+                            false -> Hc
+                        end,
+                        Tc
+                    ];
+                    false -> case (not al_truthy(RealTc)) of
+                        true -> Ac1 = case (al_truthy(KnownP) andalso (not al_truthy(RtLeaf))) of
                             true -> al_cons(Nm, Ac);
                             false -> Ac
                         end,
@@ -197,8 +210,7 @@ xa_be_wasm_nf_scan_term(Tm, FnRes, NoTcP, Mc, Known, Ab, Ac, Hb, Hc, Tc) ->
                             Hc1,
                             Tc
                         ];
-                    false ->
-                        Tc1 = case (al_truthy(KnownP) andalso (not al_truthy(RtLeaf))) of
+                        false -> Tc1 = case (al_truthy(KnownP) andalso (not al_truthy(RtLeaf))) of
                             true -> al_cons(Nm, Tc);
                             false -> Tc
                         end,
@@ -209,6 +221,7 @@ xa_be_wasm_nf_scan_term(Tm, FnRes, NoTcP, Mc, Known, Ab, Ac, Hb, Hc, Tc) ->
                             Hc,
                             Tc1
                         ]
+                    end
                 end;
                 false -> case (Op =:= "tailcall.clo") of
                     true -> [true, Ac, true, Hc, Tc];
@@ -865,7 +878,7 @@ xa_be_wasm_ricall(Ty, Mc, Acc) ->
     end.
 
 %% Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
-%% match, else call + return.
+%% match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
 xa_be_wasm_emit_tailcall(Tm, Fx, Mc, Acc) ->
     Args = xa_air_term_args(Tm),
     Nm = xa_air_v_callee_name(Args),
@@ -877,23 +890,44 @@ xa_be_wasm_emit_tailcall(Tm, Fx, Mc, Acc) ->
     Res = maps:get("res", Fx, nil),
     Same = (Res =:= xa_be_wasm_info_rvts(Info)),
     Tg = xa_be_wasm_retguard(xa_air_term_attrs(Tm)),
-    case (al_truthy(Same) andalso
-        (Tg =:= nil orelse Tg =:= []) andalso
-        (not al_truthy(xa_be_wasm_variadic_p(Nm, Mc)))) of
-        true ->
-            R = xa_be_wasm_ops(al_cdr(Args), xa_be_wasm_info_pvts(Info), Fx, Mc, Acc),
-            case al_truthy(xa_be_wasm_o(al_cdr(R), "no-tail-call")) of
-                true ->
-                    al_cons(begin
+    NonVar = (not al_truthy(xa_be_wasm_variadic_p(Nm, Mc))),
+    case (al_truthy(Same) andalso (Tg =:= nil orelse Tg =:= []) andalso al_truthy(NonVar)) of
+        true -> R = xa_be_wasm_ops(al_cdr(Args), xa_be_wasm_info_pvts(Info), Fx, Mc, Acc),
+        case al_truthy(xa_be_wasm_o(al_cdr(R), "no-tail-call")) of
+            true ->
+                al_cons(begin
     _Th1 = al_car(R),
     _Th2 = xa_obj_wasm_call(al_nth(0, Info), _Th1),
     _Th3 = xa_be_wasm_epi(Fx, al_cdr(R), _Th2),
     xa_obj_wasm_return(_Th3)
 end, al_cdr(R));
-                false -> al_cons(xa_obj_wasm_return_call(al_nth(0, Info), xa_be_wasm_epi(Fx, al_cdr(R), al_car(R))), al_cdr(R))
-            end;
-        false ->
-            Cr = xa_be_wasm_emit_call_core(Nm, al_cdr(Args), Fx, Mc, Acc),
+            false -> al_cons(xa_obj_wasm_return_call(al_nth(0, Info), xa_be_wasm_epi(Fx, al_cdr(R), al_car(R))), al_cdr(R))
+        end;
+        false -> case (al_truthy(Same) andalso
+            (not (Tg =:= nil orelse Tg =:= [])) andalso
+            al_truthy(NonVar) andalso
+            (not al_truthy(xa_be_wasm_o(Mc, "no-tail-call"))) andalso
+            (Res =:= [126]) andalso
+            al_truthy(xa_be_wasm_has_tg_p(Mc))) of
+            true -> A0 = xa_be_wasm_asm(Acc, gget(xa_be_wasm_g_tg_ssp()), xa_be_wasm_tg_after_ssp(Fx), op(81), nil),
+            R1 = xa_be_wasm_ops(al_cdr(Args), xa_be_wasm_info_pvts(Info), Fx, Mc, A0),
+            A1 = begin
+                _Th1_1 = al_car(R1),
+                _Th2_1 = xa_be_wasm_epi(Fx, al_cdr(R1), _Th1_1),
+                _Th3_1 = xa_be_wasm_tg_upd(Tg, _Th2_1),
+                _Th4 = xa_obj_wasm_return_call(al_nth(0, Info), _Th3_1),
+                xa_obj_wasm_end(_Th4)
+            end,
+            R2 = xa_be_wasm_ops(al_cdr(Args), xa_be_wasm_info_pvts(Info), Fx, al_cdr(R1), A1),
+            A2 = begin
+                _Th1_2 = al_car(R2),
+                _Th2_2 = xa_be_wasm_epi(Fx, al_cdr(R2), _Th1_2),
+                _Th3_2 = xa_be_wasm_tg_owner_enter(Tg, Fx, _Th2_2),
+                _Th4_1 = xa_obj_wasm_call(al_nth(0, Info), _Th3_2),
+                xa_be_wasm_tg_owner_exit(Fx, al_cdr(R2), _Th4_1)
+            end,
+            al_cons(A2, al_cdr(R2));
+            false -> Cr = xa_be_wasm_emit_call_core(Nm, al_cdr(Args), Fx, Mc, Acc),
             al_cons(xa_be_wasm_guard_ret(
     Tg,
     al_nth(2, Cr),
@@ -901,6 +935,7 @@ end, al_cdr(R));
     al_nth(1, Cr),
     xa_be_wasm_call_legacy(Info, al_nth(0, Cr))
 ), al_nth(1, Cr))
+        end
     end.
 
 %% Apply an optional return guard to the call result on the stack, then return it.
@@ -946,31 +981,73 @@ xa_be_wasm_stage_tail(Args, J, Fx, Mc, Acc) ->
             )
     end.
 
-%% Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return.
+%% Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return.
 xa_be_wasm_emit_tailcall_clo(Tm, Fx, Mc, Acc) ->
     Args = xa_air_term_args(Tm),
     Cargs = al_cdr(Args),
     Tg = xa_be_wasm_retguard(xa_air_term_attrs(Tm)),
     Argc = xa_list_len(Cargs),
-    TailP = ((not al_truthy(xa_be_wasm_o(Mc, "no-tail-call"))) andalso
-        (Tg =:= nil orelse Tg =:= []) andalso
+    CanTc = ((not al_truthy(xa_be_wasm_o(Mc, "no-tail-call"))) andalso
         (Argc =< 1024) andalso
         (maps:get("res", Fx, nil) =:= [126])),
-    R1 = case al_truthy(TailP) of
+    TailP = case al_truthy(CanTc) of true -> (Tg =:= nil orelse Tg =:= []); false -> nil end,
+    TgTc = case al_truthy(CanTc) of
+        true ->
+            case (not (Tg =:= nil orelse Tg =:= [])) of true -> xa_be_wasm_has_tg_p(Mc); false -> nil end;
+        false -> nil
+    end,
+    R1 = case (al_truthy(TailP) orelse al_truthy(TgTc)) of
         true -> xa_be_wasm_stage_tail(Cargs, 0, Fx, Mc, Acc);
         false -> xa_be_wasm_stage(Cargs, 0, Fx, Mc, Acc)
     end,
-    R2 = xa_be_wasm_clo_callee(al_car(Args), Argc, TailP, Fx, al_cdr(R1), al_car(R1)),
+    R2 = xa_be_wasm_clo_callee(
+        al_car(Args),
+        Argc,
+        case TailP of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> TgTc end,
+        Fx,
+        al_cdr(R1),
+        al_car(R1)
+    ),
     case al_truthy(TailP) of
         true -> al_cons(xa_be_wasm_ricall(xa_be_wasm_clo_type(), al_cdr(R2), xa_be_wasm_epi(Fx, al_cdr(R2), al_car(R2))), al_cdr(R2));
-        false ->
-            al_cons(xa_be_wasm_guard_ret(
+        false -> case al_truthy(TgTc) of
+            true -> Ta = maps:get("ta", Fx, nil),
+            Ti2 = maps:get("ti2", Fx, nil),
+            Cty = xa_be_wasm_clo_type(),
+            al_cons(xa_be_wasm_asm(
+    al_car(R2),
+    lset(Ti2),
+    op(26),
+    op(26),
+    op(26),
+    xa_be_wasm_epi(Fx, al_cdr(R2)),
+    gget(xa_be_wasm_g_tg_ssp()),
+    gget(xa_be_wasm_g_ssp()),
+    op(81),
+    nil,
+    xa_be_wasm_tg_upd(Tg),
+    lget(Ta),
+    xa_be_wasm_addr32("rt_wasm_tail_argv", 0),
+    i32(Argc),
+    lget(Ti2),
+    xa_obj_wasm_return_call_indirect(Cty),
+    end_(),
+    xa_be_wasm_tg_owner_enter(Tg, Fx),
+    lget(Ta),
+    xa_be_wasm_addr32("rt_wasm_tail_argv", 0),
+    i32(Argc),
+    lget(Ti2),
+    xa_obj_wasm_call_indirect(Cty),
+    xa_be_wasm_tg_owner_exit(Fx, al_cdr(R2))
+), al_cdr(R2));
+            false -> al_cons(xa_be_wasm_guard_ret(
     Tg,
     126,
     Fx,
     al_cdr(R2),
     xa_obj_wasm_call_indirect(xa_be_wasm_clo_type(), al_car(R2))
 ), al_cdr(R2))
+        end
     end.
 
 %% Map a trap kind to its runtime error routine.
@@ -1693,7 +1770,8 @@ xa_be_wasm_nl_blk_calls_ok_p(Insts, I, N, OkCallees) ->
                                 (al_truthy(xa_be_a64_csp_ev_noreturn_p(Nm)) orelse
                                     ((al_len(Nm) >= 8) andalso
                                         (al_sub(Nm, 0, 8) =:= "rt_wasm_") andalso
-                                        (not (Nm =:= "rt_wasm_retguard"))))))) of
+                                        (not (Nm =:= "rt_wasm_retguard")) andalso
+                                        (not (Nm =:= "rt_wasm_retguard_state"))))))) of
                         true -> xa_be_wasm_nl_blk_calls_ok_p(Insts, al_wrap((I + 1)), N, OkCallees);
                         false -> nil
                     end

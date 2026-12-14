@@ -92487,7 +92487,7 @@
           (let ((cur ptr (i64->ptr (+ (+ (- (val->i64 v) 5) 16) (shl start 3))))
                 (k i64 0)
                 (res f64 (f 0.0)))
-            (if (and (!= has_avx 0) (>= m 4))
+            (if (>= m 4)
               (let ((y00 f64 (f 0.0)) (y01 f64 (f 0.0)) (y02 f64 (f 0.0)) (y03 f64 (f 0.0))
                     (y10 f64 (f 0.0)) (y11 f64 (f 0.0)) (y12 f64 (f 0.0)) (y13 f64 (f 0.0))
                     (y20 f64 (f 0.0)) (y21 f64 (f 0.0)) (y22 f64 (f 0.0)) (y23 f64 (f 0.0))
@@ -92540,28 +92540,7 @@
                     (set! k (+ k 2)))
                   (set! res (fadd x0 x1))
                   (if (< k m) (set! res (fadd res (load f64 cur 0))))))
-              (let ((x00 f64 (f 0.0)) (x01 f64 (f 0.0))
-                    (x10 f64 (f 0.0)) (x11 f64 (f 0.0))
-                    (x20 f64 (f 0.0)) (x21 f64 (f 0.0))
-                    (x30 f64 (f 0.0)) (x31 f64 (f 0.0))
-                    (lim8 i64 (and m -8)))
-                (while (< k lim8)
-                  (set! x00 (fadd x00 (load f64 cur 0)))
-                  (set! x01 (fadd x01 (load f64 cur 8)))
-                  (set! x10 (fadd x10 (load f64 cur 16)))
-                  (set! x11 (fadd x11 (load f64 cur 24)))
-                  (set! x20 (fadd x20 (load f64 cur 32)))
-                  (set! x21 (fadd x21 (load f64 cur 40)))
-                  (set! x30 (fadd x30 (load f64 cur 48)))
-                  (set! x31 (fadd x31 (load f64 cur 56)))
-                  (set! cur (ptr+ cur 64))
-                  (set! k (+ k 8)))
-                (set! x00 (fadd x00 x10))
-                (set! x01 (fadd x01 x11))
-                (set! x20 (fadd x20 x30))
-                (set! x21 (fadd x21 x31))
-                (set! x00 (fadd x00 x20))
-                (set! x01 (fadd x01 x21))
+              (let ((x00 f64 (f 0.0)) (x01 f64 (f 0.0)))
                 (while (<= (+ k 2) m)
                   (set! x00 (fadd x00 (load f64 cur 0)))
                   (set! x01 (fadd x01 (load f64 cur 8)))
@@ -92596,7 +92575,7 @@
                 (cb ptr (i64->ptr (+ (+ (- (val->i64 b) 5) 16) (shl start 3))))
                 (k i64 0)
                 (res f64 (f 0.0)))
-            (if (and (!= has_avx 0) (>= m 4))
+            (if (>= m 4)
               (let ((y00 f64 (f 0.0)) (y01 f64 (f 0.0)) (y02 f64 (f 0.0)) (y03 f64 (f 0.0))
                     (y10 f64 (f 0.0)) (y11 f64 (f 0.0)) (y12 f64 (f 0.0)) (y13 f64 (f 0.0))
                     (y20 f64 (f 0.0)) (y21 f64 (f 0.0)) (y22 f64 (f 0.0)) (y23 f64 (f 0.0))
@@ -92652,29 +92631,7 @@
                     (set! k (+ k 2)))
                   (set! res (fadd x0 x1))
                   (if (< k m) (set! res (fadd res (fmul (load f64 ca 0) (load f64 cb 0)))))))
-              (let ((x00 f64 (f 0.0)) (x01 f64 (f 0.0))
-                    (x10 f64 (f 0.0)) (x11 f64 (f 0.0))
-                    (x20 f64 (f 0.0)) (x21 f64 (f 0.0))
-                    (x30 f64 (f 0.0)) (x31 f64 (f 0.0))
-                    (lim8 i64 (and m -8)))
-                (while (< k lim8)
-                  (set! x00 (fadd x00 (fmul (load f64 ca 0) (load f64 cb 0))))
-                  (set! x01 (fadd x01 (fmul (load f64 ca 8) (load f64 cb 8))))
-                  (set! x10 (fadd x10 (fmul (load f64 ca 16) (load f64 cb 16))))
-                  (set! x11 (fadd x11 (fmul (load f64 ca 24) (load f64 cb 24))))
-                  (set! x20 (fadd x20 (fmul (load f64 ca 32) (load f64 cb 32))))
-                  (set! x21 (fadd x21 (fmul (load f64 ca 40) (load f64 cb 40))))
-                  (set! x30 (fadd x30 (fmul (load f64 ca 48) (load f64 cb 48))))
-                  (set! x31 (fadd x31 (fmul (load f64 ca 56) (load f64 cb 56))))
-                  (set! ca (ptr+ ca 64))
-                  (set! cb (ptr+ cb 64))
-                  (set! k (+ k 8)))
-                (set! x00 (fadd x00 x10))
-                (set! x01 (fadd x01 x11))
-                (set! x20 (fadd x20 x30))
-                (set! x21 (fadd x21 x31))
-                (set! x00 (fadd x00 x20))
-                (set! x01 (fadd x01 x21))
+              (let ((x00 f64 (f 0.0)) (x01 f64 (f 0.0)))
                 (while (<= (+ k 2) m)
                   (set! x00 (fadd x00 (fmul (load f64 ca 0) (load f64 cb 0))))
                   (set! x01 (fadd x01 (fmul (load f64 ca 8) (load f64 cb 8))))
@@ -92876,10 +92833,11 @@
           (if (> nf 0) (tailcall "rt_w1x_f64_axpy_avx" dp px py nf nu sc res))
           (tailcall "rt_w1x_f64_axpy_sse" dp px py nu sc res))
         (portable
-          (let ((d ptr (i64->ptr dp))
-                (x ptr (i64->ptr px))
-                (y ptr (i64->ptr py))
-                (k i64 nf))
+          (let* ((d ptr (i64->ptr dp))
+                 (x ptr (i64->ptr px))
+                 (y ptr (i64->ptr py))
+                 (tot i64 (+ (shl nf 2) nu))
+                 (k i64 (shr tot 2)))
             (while (> k 0)
               (store f64 d 0 (fma sc (load f64 x 0) (load f64 y 0)))
               (store f64 d 8 (fma sc (load f64 x 8) (load f64 y 8)))
@@ -92889,7 +92847,7 @@
               (set! x (ptr+ x 32))
               (set! y (ptr+ y 32))
               (set! k (- k 1)))
-            (set! k nu)
+            (set! k (and tot 3))
             (while (> k 0)
               (store f64 d 0 (fadd (fmul (load f64 x 0) sc) (load f64 y 0)))
               (set! d (ptr+ d 8))
@@ -299462,6 +299420,17 @@ pH U2 ^ !pH0 xA8w
 ;; Global index of the cached current shadow-frame root-slot base ($tsb, i32 linear address, mirrors $fp - 8*(N+1)).
 (def xa-be-wasm-g-tsb () 26)
 
+;; Global index of the active O(1) tail-guard owner's shadow stack pointer ($tg_ssp, i64, 0 = none).
+(def xa-be-wasm-g-tg-ssp () 28)
+
+;; Global index of the active O(1) tail-guard accumulated state ($tg_state, i64: mask_B/has_fix/mask_A).
+(def xa-be-wasm-g-tg-state () 29)
+
+;; True when the module links O(1) guarded tail-call support (`rt_wasm_retguard_state`).
+(def xa-be-wasm-has-tg-p (mc)
+  (let ((fns (if (mapp mc) (get mc "fns") nil)))
+    (and (mapp fns) (not (null (get fns "rt_wasm_retguard_state"))))))
+
 ;; Lowest shadow-stack address ordinary functions may allocate down to; the 64 KiB red zone below it is reserved for
 ;; noguard runtime routines (the fatal-error path) so reporting an overflow never needs more stack.
 (def xa-be-wasm-shadow-soft () (fx+ (xa-be-wasm-shadow-lo) 65536))
@@ -299794,6 +299763,23 @@ pH U2 ^ !pH0 xA8w
         (if (== code 21) (if (== kd 152) (ret v))) (if (== code 22) (if (== kd 64) (ret v))) (if (== code 23) (if (== kd 96) (ret v)))
         (call-void "rt_err_type")
         (ret v)))
+    ;; Evaluate accumulated O(1) tail-guard state (bits 2..23 = mask_B, bit 24 = has_fix, bits 25..48 = mask_A).
+    (routine "rt_wasm_retguard_state" ((v val) (st i64)) -> (val)
+      (attrs noguard)
+      (let ((m i64 (and st 16777212))
+            (k i64 0))
+        (while (!= m 0)
+          (if (!= (and m 1) 0) (set! v (call "rt_wasm_retguard" v k)))
+          (set! m (shr m 1))
+          (set! k (+ k 1)))
+        (if (!= (and (shr st 24) 1) 0) (set! v (call "rt_wasm_retguard" v 1)))
+        (set! m (shr st 25))
+        (set! k 0)
+        (while (!= m 0)
+          (if (!= (and m 1) 0) (set! v (call "rt_wasm_retguard" v k)))
+          (set! m (shr m 1))
+          (set! k (+ k 1)))
+        (ret v)))
    ))
 
 ;; Wasm replacements for portable runtime routines whose portable bodies need host libc or native stacks.
@@ -299913,6 +299899,7 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-wasm-rt-nogc-p (nm)
   (or (and (fx>= (len nm) 8) (equal (sub nm 0 8) "rt_wasm_")
            (not (equal nm "rt_wasm_retguard"))
+           (not (equal nm "rt_wasm_retguard_state"))
            (not (equal nm "rt_wasm_f64_from_num")))
       (equal nm "rt_rem_slot")
       (xa-be-a64-rt-nogc-p nm)))
@@ -300880,6 +300867,54 @@ pH U2 ^ !pH0 xA8w
   (if (get mc "mcu-nogc") acc
     (->> acc (xa-obj-wasm-i32-const (xa-be-wasm-tc-cstr-top)) (xa-be-wasm-acc-append tgt) (xa-obj-wasm-mem 55 3 0))))
 
+;; Clear the O(1) tail-guard owner globals when `rt_wasm_retguard_state` is linked.
+(def- xa-be-wasm-clear-tg (mc acc)
+  (if (xa-be-wasm-has-tg-p mc)
+    (xa-be-wasm-asm acc (i64 0) (gset (xa-be-wasm-g-tg-ssp)) (i64 0) (gset (xa-be-wasm-g-tg-state)))
+    acc))
+
+;; Initial 49-bit O(1) tail-guard state for guard code `tg` (`0` = MV-only, `1` = fix, `2..23` = mask_B bit).
+(def xa-be-wasm-tg-init (tg)
+  (cond ((fx= tg 0) 0) ((fx= tg 1) 16777216) (t (fxshl 1 tg))))
+
+;; Update `$g_tg_state` for an inner O(1) guarded tail call with code `tg` (matching `rt_tail_guard` semantics).
+(def xa-be-wasm-tg-upd (tg acc)
+  (let ((gs (xa-be-wasm-g-tg-state)))
+    (cond
+      ((fx= tg 0) acc)
+      ((fx= tg 1)
+       (xa-be-wasm-asm acc
+         (gget gs) (i64 16777212) (op 131) (i64 25) (op 134)
+         (gget gs) (i64 -16777216) (op 131) (op 132)
+         (i64 16777216) (op 132) (gset gs)))
+      (t (xa-be-wasm-asm acc (gget gs) (i64 (fxshl 1 tg)) (op 132) (gset gs))))))
+
+;; Push the caller's `$ssp` value immediately after `xa-be-wasm-epi` runs, before tearing down the frame.
+(def xa-be-wasm-tg-after-ssp (fx acc)
+  (cond
+    ((not (get fx "framed")) (xa-obj-wasm-global-get (xa-be-wasm-g-ssp) acc))
+    ((get fx "ssp-only")
+     (xa-be-wasm-asm acc (gget (xa-be-wasm-g-ssp)) (i64 (if (get fx "ssp384") 384 (get fx "nat"))) (op 124)))
+    (t (xa-be-wasm-asm acc (gget (xa-be-wasm-g-fp)) (i64 8) (op 124)))))
+
+;; Save outer tail-guard globals in `tb`/`tc` and install this frame as owner at current `$ssp` (stack effect 0->0).
+(def xa-be-wasm-tg-owner-enter (tg fx acc)
+  (xa-be-wasm-asm acc
+    (gget (xa-be-wasm-g-tg-ssp)) (lset (get fx "tb"))
+    (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tc"))
+    (gget (xa-be-wasm-g-ssp)) (gset (xa-be-wasm-g-tg-ssp))
+    (i64 (xa-be-wasm-tg-init tg)) (gset (xa-be-wasm-g-tg-state))))
+
+;; Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
+(def xa-be-wasm-tg-owner-exit (fx mc acc)
+  (xa-be-wasm-asm acc
+    (lset (get fx "ta")) (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tprev"))
+    (lget (get fx "tb")) (gset (xa-be-wasm-g-tg-ssp))
+    (lget (get fx "tc")) (gset (xa-be-wasm-g-tg-state))
+    (lget (get fx "ta")) (lget (get fx "tprev"))
+    (call (nth 0 (xa-be-wasm-fn-info "rt_wasm_retguard_state" mc)))
+    (i32 1) (gset (xa-be-wasm-g-mvn)) (ret)))
+
 ;; Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
 ;; point saved on entry, releasing the arenas and FFI buffers the activation left behind.
 (def xa-be-wasm-restore-state-body (mc)
@@ -300890,7 +300925,8 @@ pH U2 ^ !pH0 xA8w
     (xa-be-wasm-unwind-arena-to (xa-obj-wasm-local-get 2 nil) mc)
     (xa-be-wasm-unwind-ffi-to (xa-obj-wasm-local-get 3 nil) mc)
     (xa-be-wasm-set-cstr-top (xa-obj-wasm-local-get 4 nil) mc)
-    (lget 5) (gset (xa-be-wasm-g-imp-rec))))
+    (lget 5) (gset (xa-be-wasm-g-imp-rec))
+    (lget 5) (op 80) (if 64) (xa-be-wasm-clear-tg mc) (end)))
 
 ;; Load the innermost host import record into local 0 and restore $ssp, $fp, $g_tsb, arena depth, FFI cleanup head, and c-str top.
 (def xa-be-wasm-restore-imp-rec (mc acc)
@@ -300938,6 +300974,7 @@ pH U2 ^ !pH0 xA8w
       (i64 (xa-be-wasm-shadow-hi mc)) (gset (xa-be-wasm-g-ssp))
       (i64 0) (gset (xa-be-wasm-g-fp))
       (i32 0) (gset (xa-be-wasm-g-tsb))
+      (xa-be-wasm-clear-tg mc)
       (xa-be-wasm-unwind-arena-to zero mc)
       (xa-be-wasm-unwind-ffi-to zero mc)
       (xa-be-wasm-set-cstr-top zero mc)
@@ -302001,12 +302038,13 @@ pH U2 ^ !pH0 xA8w
 
 ;; Global declarations (indices match xa-be-wasm-g-*).
 (def xa-be-wasm-globals (memlim ffi-base ffi-limit mc)
-  (list (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 (xa-be-wasm-shadow-hi mc))
-        (xa-be-wasm-g64 0) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0)
-        (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 memlim) (xa-be-wasm-g32 0)
-        (xa-be-wasm-g64 ffi-base) (xa-be-wasm-g64 ffi-limit) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g32 0)
-        (xa-be-wasm-g64 0) (xa-be-wasm-g64 (- memlim 1)) (xa-be-wasm-g64 (- memlim 2)) (xa-be-wasm-g64 (- memlim 4))
-        (xa-be-wasm-g64 (- memlim 8)) (xa-be-wasm-g64 (- memlim 16)) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0)))
+  (let ((base (list (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 (xa-be-wasm-shadow-hi mc))
+                    (xa-be-wasm-g64 0) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0)
+                    (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 memlim) (xa-be-wasm-g32 0)
+                    (xa-be-wasm-g64 ffi-base) (xa-be-wasm-g64 ffi-limit) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g32 0)
+                    (xa-be-wasm-g64 0) (xa-be-wasm-g64 (- memlim 1)) (xa-be-wasm-g64 (- memlim 2)) (xa-be-wasm-g64 (- memlim 4))
+                    (xa-be-wasm-g64 (- memlim 8)) (xa-be-wasm-g64 (- memlim 16)) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0))))
+    (if (xa-be-wasm-has-tg-p mc) (append base (list (xa-be-wasm-g64 0) (xa-be-wasm-g64 0))) base)))
 
 ;;; src/xa_be_wasm_isel.aln -- wasm32 Backend Instruction Selection Part A (sections 4-5: operands and instruction
 ;;; lowering; sections 6-7 terminators, frames, CFG dispatcher, and per-function compilation live in src/xa_be_wasm_isel_b.aln)
@@ -303639,7 +303677,8 @@ pH U2 ^ !pH0 xA8w
              (a1 (->> (car r)
                    (xa-be-wasm-host-enter fx mc)
                    (xa-obj-wasm-call (nth 0 imp))
-                   (xa-obj-wasm-call (xa-be-wasm-fidx "rt_wasm_host_return" mc))))
+                   (xa-obj-wasm-call (xa-be-wasm-fidx "rt_wasm_host_return" mc))
+                   (xa-be-wasm-host-leave-tg fx mc)))
              (rvt (nth 2 imp))
              (dsts (xa-air-inst-dsts ins))
              (a2 (cond
@@ -303657,13 +303696,26 @@ pH U2 ^ !pH0 xA8w
     (t (let ((r (xa-be-wasm-op (car ops) (if (fx= (car vts) 127) 126 (car vts)) nil fx mc acc)))
          (xa-be-wasm-ext-args (cdr ops) (cdr vts) fx (cdr r) (if (fx= (car vts) 127) (cons 167 (car r)) (car r)))))))
 
+;; Restore caller's O(1) tail-guard globals saved in `tb`/`tc` across a host import call (stack effect 0->0).
+(def- xa-be-wasm-host-leave-tg (fx mc acc)
+  (if (xa-be-wasm-has-tg-p mc)
+    (xa-be-wasm-asm acc
+      (lget (get fx "tb")) (gset (xa-be-wasm-g-tg-ssp))
+      (lget (get fx "tc")) (gset (xa-be-wasm-g-tg-state)))
+    acc))
+
 ;; Push a host import record ({previous record, $fp, arena depth, FFI cleanup head, c-str scratch top, $act}) below
 ;; $ssp, publish it as $imp_rec and clear the in-wasm flag for the host call; the call arguments stay on the operand
 ;; stack. A record that would reach the 64 KiB red zone raises the recoverable Stack overflow error instead.
 ;; rt_wasm_host_return pops the record once the import returns.
 (def xa-be-wasm-host-enter (fx mc acc)
-  (let ((ta (get fx "ta")))
-    (xa-be-wasm-asm acc
+  (let* ((ta (get fx "ta"))
+         (a0 (if (xa-be-wasm-has-tg-p mc)
+               (xa-be-wasm-asm acc
+                 (gget (xa-be-wasm-g-tg-ssp)) (lset (get fx "tb"))
+                 (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tc")))
+               acc)))
+    (xa-be-wasm-asm a0
       (gget (xa-be-wasm-g-ssp)) (i64 (xa-be-wasm-host-rec-size)) (op 125) (ltee ta)
       (i64 (xa-be-wasm-shadow-soft-mc mc)) (op 83) (trap-if "rt_sb_stack_err" mc)
       (lget ta) (gset (xa-be-wasm-g-ssp))
@@ -304497,12 +304549,17 @@ pH U2 ^ !pH0 xA8w
                 (real-tc (and (not no-tc-p) (not (null info)) (null tg)
                               (equal fn-res (xa-be-wasm-info-rvts info))
                               (not (xa-be-wasm-variadic-p nm mc)))))
-           (if (not real-tc)
-             (let ((ac1 (if (and known-p (not rt-leaf)) (cons nm ac) ac))
-                   (hc1 (if (and known-p (not rt-leaf)) (cons nm hc) hc)))
-               (list (or ab bad) ac1 (or hb bad) hc1 tc))
-             (let ((tc1 (if (and known-p (not rt-leaf)) (cons nm tc) tc)))
-               (list (or ab bad) ac (or hb bad) hc tc1)))))
+           (cond
+             ((not (null tg))
+              (list t (if (and known-p (not rt-leaf)) (cons nm ac) ac) t
+                (if (and known-p (not rt-leaf)) (cons nm hc) hc) tc))
+             ((not real-tc)
+              (let ((ac1 (if (and known-p (not rt-leaf)) (cons nm ac) ac))
+                    (hc1 (if (and known-p (not rt-leaf)) (cons nm hc) hc)))
+                (list (or ab bad) ac1 (or hb bad) hc1 tc)))
+             (t
+              (let ((tc1 (if (and known-p (not rt-leaf)) (cons nm tc) tc)))
+                (list (or ab bad) ac (or hb bad) hc tc1))))))
         ((equal op "tailcall.clo") (list t ac t hc tc))
         (t (list ab ac hb hc tc))))))
 
@@ -304858,7 +304915,7 @@ pH U2 ^ !pH0 xA8w
     (xa-obj-wasm-return-call-indirect ty acc)))
 
 ;; Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
-;; match, else call + return.
+;; match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
 (def xa-be-wasm-emit-tailcall (tm fx mc acc)
   (let* ((args (xa-air-term-args tm))
          (nm (xa-air-v-callee-name args))
@@ -304866,15 +304923,28 @@ pH U2 ^ !pH0 xA8w
          (_ (if (null info) (error (cat "unsupported on wasm32: tail call to unknown function " (str nm))) t))
          (res (get fx "res"))
          (same (equal res (xa-be-wasm-info-rvts info)))
-         (tg (xa-be-wasm-retguard (xa-air-term-attrs tm))))
-    (if (and same (null tg) (not (xa-be-wasm-variadic-p nm mc)))
-      (let ((r (xa-be-wasm-ops (cdr args) (xa-be-wasm-info-pvts info) fx mc acc)))
-        (if (xa-be-wasm-o (cdr r) "no-tail-call")
-          (cons (->> (car r) (xa-obj-wasm-call (nth 0 info)) (xa-be-wasm-epi fx (cdr r)) (xa-obj-wasm-return)) (cdr r))
-          (cons (xa-obj-wasm-return-call (nth 0 info) (xa-be-wasm-epi fx (cdr r) (car r))) (cdr r))))
-      (let ((cr (xa-be-wasm-emit-call-core nm (cdr args) fx mc acc)))
-        (cons (xa-be-wasm-guard-ret tg (nth 2 cr) fx (nth 1 cr) (xa-be-wasm-call-legacy info (nth 0 cr)))
-              (nth 1 cr))))))
+         (tg (xa-be-wasm-retguard (xa-air-term-attrs tm)))
+         (non-var (not (xa-be-wasm-variadic-p nm mc))))
+    (cond
+      ((and same (null tg) non-var)
+       (let ((r (xa-be-wasm-ops (cdr args) (xa-be-wasm-info-pvts info) fx mc acc)))
+         (if (xa-be-wasm-o (cdr r) "no-tail-call")
+           (cons (->> (car r) (xa-obj-wasm-call (nth 0 info)) (xa-be-wasm-epi fx (cdr r)) (xa-obj-wasm-return)) (cdr r))
+           (cons (xa-obj-wasm-return-call (nth 0 info) (xa-be-wasm-epi fx (cdr r) (car r))) (cdr r)))))
+      ((and same (not (null tg)) non-var (not (xa-be-wasm-o mc "no-tail-call"))
+            (equal res (list 126)) (xa-be-wasm-has-tg-p mc))
+       (let* ((a0 (xa-be-wasm-asm acc (gget (xa-be-wasm-g-tg-ssp)) (xa-be-wasm-tg-after-ssp fx) (op 81) (if 64)))
+              (r1 (xa-be-wasm-ops (cdr args) (xa-be-wasm-info-pvts info) fx mc a0))
+              (a1 (->> (car r1) (xa-be-wasm-epi fx (cdr r1)) (xa-be-wasm-tg-upd tg)
+                    (xa-obj-wasm-return-call (nth 0 info)) (xa-obj-wasm-end)))
+              (r2 (xa-be-wasm-ops (cdr args) (xa-be-wasm-info-pvts info) fx (cdr r1) a1))
+              (a2 (->> (car r2) (xa-be-wasm-epi fx (cdr r2)) (xa-be-wasm-tg-owner-enter tg fx)
+                    (xa-obj-wasm-call (nth 0 info)) (xa-be-wasm-tg-owner-exit fx (cdr r2)))))
+         (cons a2 (cdr r2))))
+      (t
+       (let ((cr (xa-be-wasm-emit-call-core nm (cdr args) fx mc acc)))
+         (cons (xa-be-wasm-guard-ret tg (nth 2 cr) fx (nth 1 cr) (xa-be-wasm-call-legacy info (nth 0 cr)))
+               (nth 1 cr)))))))
 
 ;; Apply an optional return guard to the call result on the stack, then return it.
 (def xa-be-wasm-guard-ret (tg pvt fx mc acc)
@@ -304899,19 +304969,37 @@ pH U2 ^ !pH0 xA8w
            (r (xa-be-wasm-op (car args) 126 nil fx mc a0)))
       (xa-be-wasm-stage-tail (cdr args) (fx+ j 1) fx (cdr r) (xa-obj-wasm-mem 55 3 0 (car r))))))
 
-;; Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return.
+;; Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return.
 (def xa-be-wasm-emit-tailcall-clo (tm fx mc acc)
   (let* ((args (xa-air-term-args tm))
          (cargs (cdr args))
          (tg (xa-be-wasm-retguard (xa-air-term-attrs tm)))
          (argc (xa-list-len cargs))
-         (tail-p (and (not (xa-be-wasm-o mc "no-tail-call")) (null tg) (fx<= argc 1024) (equal (get fx "res") (list 126))))
-         (r1 (if tail-p (xa-be-wasm-stage-tail cargs 0 fx mc acc) (xa-be-wasm-stage cargs 0 fx mc acc)))
-         (r2 (xa-be-wasm-clo-callee (car args) argc tail-p fx (cdr r1) (car r1))))
-    (if tail-p
-      (cons (xa-be-wasm-ricall (xa-be-wasm-clo-type) (cdr r2) (xa-be-wasm-epi fx (cdr r2) (car r2))) (cdr r2))
-      (cons (xa-be-wasm-guard-ret tg 126 fx (cdr r2) (xa-obj-wasm-call-indirect (xa-be-wasm-clo-type) (car r2)))
-            (cdr r2)))))
+         (can-tc (and (not (xa-be-wasm-o mc "no-tail-call")) (fx<= argc 1024) (equal (get fx "res") (list 126))))
+         (tail-p (and can-tc (null tg)))
+         (tg-tc (and can-tc (not (null tg)) (xa-be-wasm-has-tg-p mc)))
+         (r1 (if (or tail-p tg-tc) (xa-be-wasm-stage-tail cargs 0 fx mc acc) (xa-be-wasm-stage cargs 0 fx mc acc)))
+         (r2 (xa-be-wasm-clo-callee (car args) argc (or tail-p tg-tc) fx (cdr r1) (car r1))))
+    (cond
+      (tail-p
+       (cons (xa-be-wasm-ricall (xa-be-wasm-clo-type) (cdr r2) (xa-be-wasm-epi fx (cdr r2) (car r2))) (cdr r2)))
+      (tg-tc
+       (let ((ta (get fx "ta")) (ti2 (get fx "ti2")) (cty (xa-be-wasm-clo-type)))
+         (cons (xa-be-wasm-asm (car r2)
+                 (lset ti2) (op 26) (op 26) (op 26)
+                 (xa-be-wasm-epi fx (cdr r2))
+                 (gget (xa-be-wasm-g-tg-ssp)) (gget (xa-be-wasm-g-ssp)) (op 81) (if 64)
+                 (xa-be-wasm-tg-upd tg)
+                 (lget ta) (xa-be-wasm-addr32 "rt_wasm_tail_argv" 0) (i32 argc) (lget ti2)
+                 (xa-obj-wasm-return-call-indirect cty) (end)
+                 (xa-be-wasm-tg-owner-enter tg fx)
+                 (lget ta) (xa-be-wasm-addr32 "rt_wasm_tail_argv" 0) (i32 argc) (lget ti2)
+                 (xa-obj-wasm-call-indirect cty)
+                 (xa-be-wasm-tg-owner-exit fx (cdr r2)))
+               (cdr r2))))
+      (t
+       (cons (xa-be-wasm-guard-ret tg 126 fx (cdr r2) (xa-obj-wasm-call-indirect (xa-be-wasm-clo-type) (car r2)))
+             (cdr r2))))))
 
 ;; Map a trap kind to its runtime error routine.
 (def xa-be-wasm-trap-fn (kind) (if (equal kind "user_str") "rt_wasm_error_str" (xa-be-a64-trap-label kind)))
@@ -305280,7 +305368,8 @@ pH U2 ^ !pH0 xA8w
                        (and (equal op "call.rt")
                             (or (xa-be-a64-csp-ev-noreturn-p nm)
                                 (and (fx>= (len nm) 8) (equal (sub nm 0 8) "rt_wasm_")
-                                     (not (equal nm "rt_wasm_retguard")))))))
+                                     (not (equal nm "rt_wasm_retguard"))
+                                     (not (equal nm "rt_wasm_retguard_state")))))))
             (xa-be-wasm-nl-blk-calls-ok-p insts (fx+ i 1) n ok-callees)
             nil))))))
 
@@ -313116,7 +313205,7 @@ pH U2 ^ !pH0 xA8w
                 (kb i64 (if (== tb 4) 0 (if (and (== tb 5) (== (and (load i64 (i64->ptr (- wb 5)) 0) 248) 176)) 1 2))))
            (ret (if (< ka kb) -1 (if (> ka kb) 1 0))))))))
 
-;; Compact Wasm32 f32 dot/sum kernels without software FMA or dead AVX2 tiled branches.
+;; Compact Wasm32 f32 dot/sum kernels without software FMA, preserving exact 16-acc tiled reduction parity for m >= 8.
 ;; Exact IEEE-754 parity: f32->f64(a)*f32->f64(b) has at most 48 significand bits (exact in f64), so fadd(fmul) == fma.
 (def- xa-be-wasm-diet-f32-dot-routines ()
   '(
@@ -313126,6 +313215,45 @@ pH U2 ^ !pH0 xA8w
             (pb ptr (i64->ptr (+ (+ (- (val->i64 b) 5) 16) (shl start 2))))
             (k i64 0)
             (acc f64 (f 0.0)))
+        (if (>= m 8)
+          (let ((ys ptr (alloca 128))
+                (lim16 i64 (and m -16))
+                (j i64 0))
+            (while (< j 16) (storex i64 ys j 8 0 0) (set! j (+ j 1)))
+            (while (< k lim16)
+              (set! j 0)
+              (if (!= dot 0)
+                (while (< j 16)
+                  (storex f64 ys j 8 0
+                    (fadd (fmul (f32->f64 (loadx f32 pa j 4 0)) (f32->f64 (loadx f32 pb j 4 0))) (loadx f64 ys j 8 0)))
+                  (set! j (+ j 1)))
+                (while (< j 16)
+                  (storex f64 ys j 8 0 (fadd (loadx f64 ys j 8 0) (f32->f64 (loadx f32 pa j 4 0))))
+                  (set! j (+ j 1))))
+              (set! pa (ptr+ pa 64))
+              (set! pb (ptr+ pb 64))
+              (set! k (+ k 16)))
+            (let ((y0 f64 (fadd (fadd (load f64 ys 0) (load f64 ys 32)) (fadd (load f64 ys 64) (load f64 ys 96))))
+                  (y1 f64 (fadd (fadd (load f64 ys 8) (load f64 ys 40)) (fadd (load f64 ys 72) (load f64 ys 104))))
+                  (y2 f64 (fadd (fadd (load f64 ys 16) (load f64 ys 48)) (fadd (load f64 ys 80) (load f64 ys 112))))
+                  (y3 f64 (fadd (fadd (load f64 ys 24) (load f64 ys 56)) (fadd (load f64 ys 88) (load f64 ys 120)))))
+              (if (!= dot 0)
+                (while (<= (+ k 4) m)
+                  (set! y0 (fadd (fmul (f32->f64 (load f32 pa 0)) (f32->f64 (load f32 pb 0))) y0))
+                  (set! y1 (fadd (fmul (f32->f64 (load f32 pa 4)) (f32->f64 (load f32 pb 4))) y1))
+                  (set! y2 (fadd (fmul (f32->f64 (load f32 pa 8)) (f32->f64 (load f32 pb 8))) y2))
+                  (set! y3 (fadd (fmul (f32->f64 (load f32 pa 12)) (f32->f64 (load f32 pb 12))) y3))
+                  (set! pa (ptr+ pa 16))
+                  (set! pb (ptr+ pb 16))
+                  (set! k (+ k 4)))
+                (while (<= (+ k 4) m)
+                  (set! y0 (fadd y0 (f32->f64 (load f32 pa 0))))
+                  (set! y1 (fadd y1 (f32->f64 (load f32 pa 4))))
+                  (set! y2 (fadd y2 (f32->f64 (load f32 pa 8))))
+                  (set! y3 (fadd y3 (f32->f64 (load f32 pa 12))))
+                  (set! pa (ptr+ pa 16))
+                  (set! k (+ k 4))))
+              (set! acc (fadd (fadd (fadd (fadd acc y0) y1) y2) y3)))))
         (if (!= dot 0)
           (while (< k m)
             (set! acc (fadd acc (fmul (f32->f64 (load f32 pa 0)) (f32->f64 (load f32 pb 0)))))
@@ -313982,7 +314110,7 @@ pH U2 ^ !pH0 xA8w
            (targs (if (null tm) nil (xa-air-term-args tm)))
            (a1 (xa-be-wasm-root-ops targs dm nil a0))
            (rg (if (and (not (null tm)) (not (null (xa-be-wasm-retguard (xa-air-term-attrs tm)))))
-                 (cons "rt_wasm_retguard" (cons "rt_err_i64_val" (cons "rt_err_type" a1))) a1))
+                 (cons "rt_wasm_retguard" (cons "rt_wasm_retguard_state" (cons "rt_err_i64_val" (cons "rt_err_type" a1)))) a1))
            (a2 (cond
                  ((or (equal top "tailcall") (equal top "tailcall.u") (equal top "tailcall.rt"))
                   (let ((cn (xa-air-v-callee-name targs)))

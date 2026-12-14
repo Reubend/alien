@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 224 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 233 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -174,6 +174,19 @@ def xa_be_wasm_g_lim(nb):
 # Global index of the cached current shadow-frame root-slot base ($tsb, i32 linear address, mirrors $fp - 8*(N+1)).
 def xa_be_wasm_g_tsb():
     return 26
+
+# Global index of the active O(1) tail-guard owner's shadow stack pointer ($tg_ssp, i64, 0 = none).
+def xa_be_wasm_g_tg_ssp():
+    return 28
+
+# Global index of the active O(1) tail-guard accumulated state ($tg_state, i64: mask_B/has_fix/mask_A).
+def xa_be_wasm_g_tg_state():
+    return 29
+
+# True when the module links O(1) guarded tail-call support (`rt_wasm_retguard_state`).
+def xa_be_wasm_has_tg_p(mc):
+    fns = (mc.get("fns") if mapp(mc) else None)
+    return (mapp(fns) and al_bool((not (fns.get("rt_wasm_retguard_state") is None))))
 
 # Lowest shadow-stack address ordinary functions may allocate down to; the 64 KiB red zone below it is reserved for
 # noguard runtime routines (the fatal-error path) so reporting an overflow never needs more stack.
@@ -839,6 +852,48 @@ def xa_be_wasm_rt_sys_routines():
                 [sym("call-void"), "rt_err_type"],
                 [sym("ret"), sym("v")]
             ]
+        ],
+        [
+            sym("routine"),
+            "rt_wasm_retguard_state",
+            [[sym("v"), sym("val")], [sym("st"), sym("i64")]],
+            sym("->"),
+            [sym("val")],
+            [sym("attrs"), sym("noguard")],
+            [
+                sym("let"),
+                [[sym("m"), sym("i64"), [sym("and"), sym("st"), 16777212]], [sym("k"), sym("i64"), 0]],
+                [
+                    sym("while"),
+                    [sym("!="), sym("m"), 0],
+                    [
+                        sym("if"),
+                        [sym("!="), [sym("and"), sym("m"), 1], 0],
+                        [sym("set!"), sym("v"), [sym("call"), "rt_wasm_retguard", sym("v"), sym("k")]]
+                    ],
+                    [sym("set!"), sym("m"), [sym("shr"), sym("m"), 1]],
+                    [sym("set!"), sym("k"), [sym("+"), sym("k"), 1]]
+                ],
+                [
+                    sym("if"),
+                    [sym("!="), [sym("and"), [sym("shr"), sym("st"), 24], 1], 0],
+                    [sym("set!"), sym("v"), [sym("call"), "rt_wasm_retguard", sym("v"), 1]]
+                ],
+                [sym("set!"), sym("m"), [sym("shr"), sym("st"), 25]],
+                [sym("set!"), sym("k"), 0],
+                [
+                    sym("while"),
+                    [sym("!="), sym("m"), 0],
+                    [
+                        sym("if"),
+                        [sym("!="), [sym("and"), sym("m"), 1], 0],
+                        [sym("set!"), sym("v"), [sym("call"), "rt_wasm_retguard", sym("v"), sym("k")]]
+                    ],
+                    [sym("set!"), sym("m"), [sym("shr"), sym("m"), 1]],
+                    [sym("set!"), sym("k"), [sym("+"), sym("k"), 1]]
+                ],
+                [sym("ret"), sym("v")]
+            ]
         ]
     ]
 
@@ -1049,6 +1104,7 @@ def xa_be_wasm_rt_nogc_p(nm):
         if ((al_len(nm) >= 8) and
             al_equal(al_sub(nm, 0, 8), "rt_wasm_") and
             (not al_equal(nm, "rt_wasm_retguard")) and
+            (not al_equal(nm, "rt_wasm_retguard_state")) and
             (not al_equal(nm, "rt_wasm_f64_from_num")))
         else (True if al_equal(nm, "rt_rem_slot") else xa_be_a64_rt_nogc_p(nm))
     )
@@ -2248,10 +2304,54 @@ def xa_be_wasm_set_cstr_top(tgt, mc, acc):
         __th_3 = xa_be_wasm_acc_append(tgt, __th_2)
         return xa_obj_wasm_mem(55, 3, 0, __th_3)
 
+# Clear the O(1) tail-guard owner globals when `rt_wasm_retguard_state` is linked.
+# local
+def xa_be_wasm_clear_tg(mc, acc):
+    if al_truthy(xa_be_wasm_has_tg_p(mc)):
+        return xa_be_wasm_asm(acc, i64(0), gset(xa_be_wasm_g_tg_ssp()), i64(0), gset(xa_be_wasm_g_tg_state()))
+    else:
+        return acc
+
+# Initial 49-bit O(1) tail-guard state for guard code `tg` (`0` = MV-only, `1` = fix, `2..23` = mask_B bit).
+def xa_be_wasm_tg_init(tg):
+    if al_num_eq(tg, 0):
+        return 0
+    elif al_num_eq(tg, 1):
+        return 16777216
+    else:
+        return al_wrap((1 << (tg & 63)))
+
+# Update `$g_tg_state` for an inner O(1) guarded tail call with code `tg` (matching `rt_tail_guard` semantics).
+def xa_be_wasm_tg_upd(tg, acc):
+    gs = xa_be_wasm_g_tg_state()
+    if al_num_eq(tg, 0):
+        return acc
+    elif al_num_eq(tg, 1):
+        return xa_be_wasm_asm(acc, gget(gs), i64(16777212), op(131), i64(25), op(134), gget(gs), i64(-16777216), op(131), op(132), i64(16777216), op(132), gset(gs))
+    else:
+        return xa_be_wasm_asm(acc, gget(gs), i64(al_wrap((1 << (tg & 63)))), op(132), gset(gs))
+
+# Push the caller's `$ssp` value immediately after `xa-be-wasm-epi` runs, before tearing down the frame.
+def xa_be_wasm_tg_after_ssp(fx, acc):
+    if (not al_truthy(fx.get("framed"))):
+        return xa_obj_wasm_global_get(xa_be_wasm_g_ssp(), acc)
+    elif al_truthy(fx.get("ssp-only")):
+        return xa_be_wasm_asm(acc, gget(xa_be_wasm_g_ssp()), i64((384 if al_truthy(fx.get("ssp384")) else fx.get("nat"))), op(124))
+    else:
+        return xa_be_wasm_asm(acc, gget(xa_be_wasm_g_fp()), i64(8), op(124))
+
+# Save outer tail-guard globals in `tb`/`tc` and install this frame as owner at current `$ssp` (stack effect 0->0).
+def xa_be_wasm_tg_owner_enter(tg, fx, acc):
+    return xa_be_wasm_asm(acc, gget(xa_be_wasm_g_tg_ssp()), lset(fx.get("tb")), gget(xa_be_wasm_g_tg_state()), lset(fx.get("tc")), gget(xa_be_wasm_g_ssp()), gset(xa_be_wasm_g_tg_ssp()), i64(xa_be_wasm_tg_init(tg)), gset(xa_be_wasm_g_tg_state()))
+
+# Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
+def xa_be_wasm_tg_owner_exit(fx, mc, acc):
+    return xa_be_wasm_asm(acc, lset(fx.get("ta")), gget(xa_be_wasm_g_tg_state()), lset(fx.get("tprev")), lget(fx.get("tb")), gset(xa_be_wasm_g_tg_ssp()), lget(fx.get("tc")), gset(xa_be_wasm_g_tg_state()), lget(fx.get("ta")), lget(fx.get("tprev")), call(nth(0, xa_be_wasm_fn_info("rt_wasm_retguard_state", mc))), i32(1), gset(xa_be_wasm_g_mvn()), ret())
+
 # Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
 # point saved on entry, releasing the arenas and FFI buffers the activation left behind.
 def xa_be_wasm_restore_state_body(mc):
-    return xa_be_wasm_asm(None, lget(0), gset(xa_be_wasm_g_ssp()), lget(1), gset(xa_be_wasm_g_fp()), xa_be_wasm_sync_tsb_from_fp(6), xa_be_wasm_unwind_arena_to(xa_obj_wasm_local_get(2, None), mc), xa_be_wasm_unwind_ffi_to(xa_obj_wasm_local_get(3, None), mc), xa_be_wasm_set_cstr_top(xa_obj_wasm_local_get(4, None), mc), lget(5), gset(xa_be_wasm_g_imp_rec()))
+    return xa_be_wasm_asm(None, lget(0), gset(xa_be_wasm_g_ssp()), lget(1), gset(xa_be_wasm_g_fp()), xa_be_wasm_sync_tsb_from_fp(6), xa_be_wasm_unwind_arena_to(xa_obj_wasm_local_get(2, None), mc), xa_be_wasm_unwind_ffi_to(xa_obj_wasm_local_get(3, None), mc), xa_be_wasm_set_cstr_top(xa_obj_wasm_local_get(4, None), mc), lget(5), gset(xa_be_wasm_g_imp_rec()), lget(5), op(80), if_(64), xa_be_wasm_clear_tg(mc), end())
 
 # Load the innermost host import record into local 0 and restore $ssp, $fp, $g_tsb, arena depth, FFI cleanup head, and c-str top.
 def xa_be_wasm_restore_imp_rec(mc, acc):
@@ -2285,7 +2385,7 @@ def xa_be_wasm_poison_busy_handles(mc, acc):
 # import record, whose caller may still be live. Poisons any busy R1 handles and clears the flag.
 def xa_be_wasm_reset_state_body(mc):
     zero = xa_obj_wasm_i64_const(0, None)
-    return xa_be_wasm_asm(None, gget(xa_be_wasm_g_imp_rec()), op(80), if_(64), i64(xa_be_wasm_shadow_hi(mc)), gset(xa_be_wasm_g_ssp()), i64(0), gset(xa_be_wasm_g_fp()), i32(0), gset(xa_be_wasm_g_tsb()), xa_be_wasm_unwind_arena_to(zero, mc), xa_be_wasm_unwind_ffi_to(zero, mc), xa_be_wasm_set_cstr_top(zero, mc), else_(), xa_be_wasm_restore_imp_rec(mc), end(), xa_be_wasm_poison_busy_handles(mc), i32(0), gset(xa_be_wasm_g_act()))
+    return xa_be_wasm_asm(None, gget(xa_be_wasm_g_imp_rec()), op(80), if_(64), i64(xa_be_wasm_shadow_hi(mc)), gset(xa_be_wasm_g_ssp()), i64(0), gset(xa_be_wasm_g_fp()), i32(0), gset(xa_be_wasm_g_tsb()), xa_be_wasm_clear_tg(mc), xa_be_wasm_unwind_arena_to(zero, mc), xa_be_wasm_unwind_ffi_to(zero, mc), xa_be_wasm_set_cstr_top(zero, mc), else_(), xa_be_wasm_restore_imp_rec(mc), end(), xa_be_wasm_poison_busy_handles(mc), i32(0), gset(xa_be_wasm_g_act()))
 
 # Root a variadic tail handoff before calling code that can allocate or enter another closure.
 def xa_be_wasm_thunk_var(info, rvt, mc, acc):
@@ -3876,7 +3976,7 @@ def xa_be_wasm_g32(v):
 
 # Global declarations (indices match xa-be-wasm-g-*).
 def xa_be_wasm_globals(memlim, ffi_base, ffi_limit, mc):
-    return [
+    base = [
         xa_be_wasm_g64(0),
         xa_be_wasm_g64(0),
         xa_be_wasm_g64(0),
@@ -3906,4 +4006,8 @@ def xa_be_wasm_globals(memlim, ffi_base, ffi_limit, mc):
         xa_be_wasm_g32(0),
         xa_be_wasm_g64(0)
     ]
+    if al_truthy(xa_be_wasm_has_tg_p(mc)):
+        return append(base, [xa_be_wasm_g64(0), xa_be_wasm_g64(0)])
+    else:
+        return base
 

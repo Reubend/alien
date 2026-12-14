@@ -3773,7 +3773,7 @@ function xaBeWasmDietKeyCmpAtomRoutine(caps) {
 }
 
 /**
- * Compact Wasm32 f32 dot/sum kernels without software FMA or dead AVX2 tiled branches.
+ * Compact Wasm32 f32 dot/sum kernels without software FMA, preserving exact 16-acc tiled reduction parity for m >= 8.
  * Exact IEEE-754 parity: f32->f64(a)*f32->f64(b) has at most 48 significand bits (exact in f64), so fadd(fmul) == fma.
  */
 // local
@@ -3822,6 +3822,215 @@ function xaBeWasmDietF32DotRoutines() {
           ],
           [sym("k"), sym("i64"), 0n],
           [sym("acc"), sym("f64"), [sym("f"), 0.0]]
+        ],
+        [
+          sym("if"),
+          [sym(">="), sym("m"), 8n],
+          [
+            sym("let"),
+            [
+              [sym("ys"), sym("ptr"), [sym("alloca"), 128n]],
+              [sym("lim16"), sym("i64"), [sym("and"), sym("m"), -16n]],
+              [sym("j"), sym("i64"), 0n]
+            ],
+            [
+              sym("while"),
+              [sym("<"), sym("j"), 16n],
+              [sym("storex"), sym("i64"), sym("ys"), sym("j"), 8n, 0n, 0n],
+              [sym("set!"), sym("j"), [sym("+"), sym("j"), 1n]]
+            ],
+            [
+              sym("while"),
+              [sym("<"), sym("k"), sym("lim16")],
+              [sym("set!"), sym("j"), 0n],
+              [
+                sym("if"),
+                [sym("!="), sym("dot"), 0n],
+                [
+                  sym("while"),
+                  [sym("<"), sym("j"), 16n],
+                  [
+                    sym("storex"),
+                    sym("f64"),
+                    sym("ys"),
+                    sym("j"),
+                    8n,
+                    0n,
+                    [
+                      sym("fadd"),
+                      [
+                        sym("fmul"),
+                        [sym("f32->f64"), [sym("loadx"), sym("f32"), sym("pa"), sym("j"), 4n, 0n]],
+                        [sym("f32->f64"), [sym("loadx"), sym("f32"), sym("pb"), sym("j"), 4n, 0n]]
+                      ],
+                      [sym("loadx"), sym("f64"), sym("ys"), sym("j"), 8n, 0n]
+                    ]
+                  ],
+                  [sym("set!"), sym("j"), [sym("+"), sym("j"), 1n]]
+                ],
+                [
+                  sym("while"),
+                  [sym("<"), sym("j"), 16n],
+                  [
+                    sym("storex"),
+                    sym("f64"),
+                    sym("ys"),
+                    sym("j"),
+                    8n,
+                    0n,
+                    [
+                      sym("fadd"),
+                      [sym("loadx"), sym("f64"), sym("ys"), sym("j"), 8n, 0n],
+                      [sym("f32->f64"), [sym("loadx"), sym("f32"), sym("pa"), sym("j"), 4n, 0n]]
+                    ]
+                  ],
+                  [sym("set!"), sym("j"), [sym("+"), sym("j"), 1n]]
+                ]
+              ],
+              [sym("set!"), sym("pa"), [sym("ptr+"), sym("pa"), 64n]],
+              [sym("set!"), sym("pb"), [sym("ptr+"), sym("pb"), 64n]],
+              [sym("set!"), sym("k"), [sym("+"), sym("k"), 16n]]
+            ],
+            [
+              sym("let"),
+              [
+                [
+                  sym("y0"),
+                  sym("f64"),
+                  [
+                    sym("fadd"),
+                    [sym("fadd"), [sym("load"), sym("f64"), sym("ys"), 0n], [sym("load"), sym("f64"), sym("ys"), 32n]],
+                    [sym("fadd"), [sym("load"), sym("f64"), sym("ys"), 64n], [sym("load"), sym("f64"), sym("ys"), 96n]]
+                  ]
+                ],
+                [
+                  sym("y1"),
+                  sym("f64"),
+                  [
+                    sym("fadd"),
+                    [sym("fadd"), [sym("load"), sym("f64"), sym("ys"), 8n], [sym("load"), sym("f64"), sym("ys"), 40n]],
+                    [sym("fadd"), [sym("load"), sym("f64"), sym("ys"), 72n], [sym("load"), sym("f64"), sym("ys"), 104n]]
+                  ]
+                ],
+                [
+                  sym("y2"),
+                  sym("f64"),
+                  [
+                    sym("fadd"),
+                    [sym("fadd"), [sym("load"), sym("f64"), sym("ys"), 16n], [sym("load"), sym("f64"), sym("ys"), 48n]],
+                    [sym("fadd"), [sym("load"), sym("f64"), sym("ys"), 80n], [sym("load"), sym("f64"), sym("ys"), 112n]]
+                  ]
+                ],
+                [
+                  sym("y3"),
+                  sym("f64"),
+                  [
+                    sym("fadd"),
+                    [sym("fadd"), [sym("load"), sym("f64"), sym("ys"), 24n], [sym("load"), sym("f64"), sym("ys"), 56n]],
+                    [sym("fadd"), [sym("load"), sym("f64"), sym("ys"), 88n], [sym("load"), sym("f64"), sym("ys"), 120n]]
+                  ]
+                ]
+              ],
+              [
+                sym("if"),
+                [sym("!="), sym("dot"), 0n],
+                [
+                  sym("while"),
+                  [sym("<="), [sym("+"), sym("k"), 4n], sym("m")],
+                  [
+                    sym("set!"),
+                    sym("y0"),
+                    [
+                      sym("fadd"),
+                      [
+                        sym("fmul"),
+                        [sym("f32->f64"), [sym("load"), sym("f32"), sym("pa"), 0n]],
+                        [sym("f32->f64"), [sym("load"), sym("f32"), sym("pb"), 0n]]
+                      ],
+                      sym("y0")
+                    ]
+                  ],
+                  [
+                    sym("set!"),
+                    sym("y1"),
+                    [
+                      sym("fadd"),
+                      [
+                        sym("fmul"),
+                        [sym("f32->f64"), [sym("load"), sym("f32"), sym("pa"), 4n]],
+                        [sym("f32->f64"), [sym("load"), sym("f32"), sym("pb"), 4n]]
+                      ],
+                      sym("y1")
+                    ]
+                  ],
+                  [
+                    sym("set!"),
+                    sym("y2"),
+                    [
+                      sym("fadd"),
+                      [
+                        sym("fmul"),
+                        [sym("f32->f64"), [sym("load"), sym("f32"), sym("pa"), 8n]],
+                        [sym("f32->f64"), [sym("load"), sym("f32"), sym("pb"), 8n]]
+                      ],
+                      sym("y2")
+                    ]
+                  ],
+                  [
+                    sym("set!"),
+                    sym("y3"),
+                    [
+                      sym("fadd"),
+                      [
+                        sym("fmul"),
+                        [sym("f32->f64"), [sym("load"), sym("f32"), sym("pa"), 12n]],
+                        [sym("f32->f64"), [sym("load"), sym("f32"), sym("pb"), 12n]]
+                      ],
+                      sym("y3")
+                    ]
+                  ],
+                  [sym("set!"), sym("pa"), [sym("ptr+"), sym("pa"), 16n]],
+                  [sym("set!"), sym("pb"), [sym("ptr+"), sym("pb"), 16n]],
+                  [sym("set!"), sym("k"), [sym("+"), sym("k"), 4n]]
+                ],
+                [
+                  sym("while"),
+                  [sym("<="), [sym("+"), sym("k"), 4n], sym("m")],
+                  [
+                    sym("set!"),
+                    sym("y0"),
+                    [sym("fadd"), sym("y0"), [sym("f32->f64"), [sym("load"), sym("f32"), sym("pa"), 0n]]]
+                  ],
+                  [
+                    sym("set!"),
+                    sym("y1"),
+                    [sym("fadd"), sym("y1"), [sym("f32->f64"), [sym("load"), sym("f32"), sym("pa"), 4n]]]
+                  ],
+                  [
+                    sym("set!"),
+                    sym("y2"),
+                    [sym("fadd"), sym("y2"), [sym("f32->f64"), [sym("load"), sym("f32"), sym("pa"), 8n]]]
+                  ],
+                  [
+                    sym("set!"),
+                    sym("y3"),
+                    [sym("fadd"), sym("y3"), [sym("f32->f64"), [sym("load"), sym("f32"), sym("pa"), 12n]]]
+                  ],
+                  [sym("set!"), sym("pa"), [sym("ptr+"), sym("pa"), 16n]],
+                  [sym("set!"), sym("k"), [sym("+"), sym("k"), 4n]]
+                ]
+              ],
+              [
+                sym("set!"),
+                sym("acc"),
+                [
+                  sym("fadd"),
+                  [sym("fadd"), [sym("fadd"), [sym("fadd"), sym("acc"), sym("y0")], sym("y1")], sym("y2")],
+                  sym("y3")
+                ]
+              ]
+            ]
+          ]
         ],
         [
           sym("if"),
@@ -7899,7 +8108,10 @@ function xaBeWasmRootBlks(blks, bi, nb, dm, acc) {
     const a1 = xaBeWasmRootOps(targs, dm, null, a0);
     const rg = (
       ((!(tm === null)) && (!(xaBeWasmRetguard(xaAirTermAttrs(tm)) === null)))
-        ? cons("rt_wasm_retguard", cons("rt_err_i64_val", cons("rt_err_type", a1)))
+        ? cons(
+          "rt_wasm_retguard",
+          cons("rt_wasm_retguard_state", cons("rt_err_i64_val", cons("rt_err_type", a1)))
+        )
         : a1
     );
     const a2 = ((al_equal(top, "tailcall") || al_equal(top, "tailcall.u") || al_equal(top, "tailcall.rt")) ? (() => {

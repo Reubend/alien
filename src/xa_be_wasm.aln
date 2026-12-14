@@ -120,6 +120,17 @@
 ;; Global index of the cached current shadow-frame root-slot base ($tsb, i32 linear address, mirrors $fp - 8*(N+1)).
 (def xa-be-wasm-g-tsb () 26)
 
+;; Global index of the active O(1) tail-guard owner's shadow stack pointer ($tg_ssp, i64, 0 = none).
+(def xa-be-wasm-g-tg-ssp () 28)
+
+;; Global index of the active O(1) tail-guard accumulated state ($tg_state, i64: mask_B/has_fix/mask_A).
+(def xa-be-wasm-g-tg-state () 29)
+
+;; True when the module links O(1) guarded tail-call support (`rt_wasm_retguard_state`).
+(def xa-be-wasm-has-tg-p (mc)
+  (let ((fns (if (mapp mc) (get mc "fns") nil)))
+    (and (mapp fns) (not (null (get fns "rt_wasm_retguard_state"))))))
+
 ;; Lowest shadow-stack address ordinary functions may allocate down to; the 64 KiB red zone below it is reserved for
 ;; noguard runtime routines (the fatal-error path) so reporting an overflow never needs more stack.
 (def xa-be-wasm-shadow-soft () (fx+ (xa-be-wasm-shadow-lo) 65536))
@@ -452,6 +463,23 @@
         (if (== code 21) (if (== kd 152) (ret v))) (if (== code 22) (if (== kd 64) (ret v))) (if (== code 23) (if (== kd 96) (ret v)))
         (call-void "rt_err_type")
         (ret v)))
+    ;; Evaluate accumulated O(1) tail-guard state (bits 2..23 = mask_B, bit 24 = has_fix, bits 25..48 = mask_A).
+    (routine "rt_wasm_retguard_state" ((v val) (st i64)) -> (val)
+      (attrs noguard)
+      (let ((m i64 (and st 16777212))
+            (k i64 0))
+        (while (!= m 0)
+          (if (!= (and m 1) 0) (set! v (call "rt_wasm_retguard" v k)))
+          (set! m (shr m 1))
+          (set! k (+ k 1)))
+        (if (!= (and (shr st 24) 1) 0) (set! v (call "rt_wasm_retguard" v 1)))
+        (set! m (shr st 25))
+        (set! k 0)
+        (while (!= m 0)
+          (if (!= (and m 1) 0) (set! v (call "rt_wasm_retguard" v k)))
+          (set! m (shr m 1))
+          (set! k (+ k 1)))
+        (ret v)))
    ))
 
 ;; Wasm replacements for portable runtime routines whose portable bodies need host libc or native stacks.
@@ -571,6 +599,7 @@
 (def xa-be-wasm-rt-nogc-p (nm)
   (or (and (fx>= (len nm) 8) (equal (sub nm 0 8) "rt_wasm_")
            (not (equal nm "rt_wasm_retguard"))
+           (not (equal nm "rt_wasm_retguard_state"))
            (not (equal nm "rt_wasm_f64_from_num")))
       (equal nm "rt_rem_slot")
       (xa-be-a64-rt-nogc-p nm)))
@@ -1538,6 +1567,54 @@
   (if (get mc "mcu-nogc") acc
     (->> acc (xa-obj-wasm-i32-const (xa-be-wasm-tc-cstr-top)) (xa-be-wasm-acc-append tgt) (xa-obj-wasm-mem 55 3 0))))
 
+;; Clear the O(1) tail-guard owner globals when `rt_wasm_retguard_state` is linked.
+(def- xa-be-wasm-clear-tg (mc acc)
+  (if (xa-be-wasm-has-tg-p mc)
+    (xa-be-wasm-asm acc (i64 0) (gset (xa-be-wasm-g-tg-ssp)) (i64 0) (gset (xa-be-wasm-g-tg-state)))
+    acc))
+
+;; Initial 49-bit O(1) tail-guard state for guard code `tg` (`0` = MV-only, `1` = fix, `2..23` = mask_B bit).
+(def xa-be-wasm-tg-init (tg)
+  (cond ((fx= tg 0) 0) ((fx= tg 1) 16777216) (t (fxshl 1 tg))))
+
+;; Update `$g_tg_state` for an inner O(1) guarded tail call with code `tg` (matching `rt_tail_guard` semantics).
+(def xa-be-wasm-tg-upd (tg acc)
+  (let ((gs (xa-be-wasm-g-tg-state)))
+    (cond
+      ((fx= tg 0) acc)
+      ((fx= tg 1)
+       (xa-be-wasm-asm acc
+         (gget gs) (i64 16777212) (op 131) (i64 25) (op 134)
+         (gget gs) (i64 -16777216) (op 131) (op 132)
+         (i64 16777216) (op 132) (gset gs)))
+      (t (xa-be-wasm-asm acc (gget gs) (i64 (fxshl 1 tg)) (op 132) (gset gs))))))
+
+;; Push the caller's `$ssp` value immediately after `xa-be-wasm-epi` runs, before tearing down the frame.
+(def xa-be-wasm-tg-after-ssp (fx acc)
+  (cond
+    ((not (get fx "framed")) (xa-obj-wasm-global-get (xa-be-wasm-g-ssp) acc))
+    ((get fx "ssp-only")
+     (xa-be-wasm-asm acc (gget (xa-be-wasm-g-ssp)) (i64 (if (get fx "ssp384") 384 (get fx "nat"))) (op 124)))
+    (t (xa-be-wasm-asm acc (gget (xa-be-wasm-g-fp)) (i64 8) (op 124)))))
+
+;; Save outer tail-guard globals in `tb`/`tc` and install this frame as owner at current `$ssp` (stack effect 0->0).
+(def xa-be-wasm-tg-owner-enter (tg fx acc)
+  (xa-be-wasm-asm acc
+    (gget (xa-be-wasm-g-tg-ssp)) (lset (get fx "tb"))
+    (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tc"))
+    (gget (xa-be-wasm-g-ssp)) (gset (xa-be-wasm-g-tg-ssp))
+    (i64 (xa-be-wasm-tg-init tg)) (gset (xa-be-wasm-g-tg-state))))
+
+;; Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
+(def xa-be-wasm-tg-owner-exit (fx mc acc)
+  (xa-be-wasm-asm acc
+    (lset (get fx "ta")) (gget (xa-be-wasm-g-tg-state)) (lset (get fx "tprev"))
+    (lget (get fx "tb")) (gset (xa-be-wasm-g-tg-ssp))
+    (lget (get fx "tc")) (gset (xa-be-wasm-g-tg-state))
+    (lget (get fx "ta")) (lget (get fx "tprev"))
+    (call (nth 0 (xa-be-wasm-fn-info "rt_wasm_retguard_state" mc)))
+    (i32 1) (gset (xa-be-wasm-g-mvn)) (ret)))
+
 ;; Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
 ;; point saved on entry, releasing the arenas and FFI buffers the activation left behind.
 (def xa-be-wasm-restore-state-body (mc)
@@ -1548,7 +1625,8 @@
     (xa-be-wasm-unwind-arena-to (xa-obj-wasm-local-get 2 nil) mc)
     (xa-be-wasm-unwind-ffi-to (xa-obj-wasm-local-get 3 nil) mc)
     (xa-be-wasm-set-cstr-top (xa-obj-wasm-local-get 4 nil) mc)
-    (lget 5) (gset (xa-be-wasm-g-imp-rec))))
+    (lget 5) (gset (xa-be-wasm-g-imp-rec))
+    (lget 5) (op 80) (if 64) (xa-be-wasm-clear-tg mc) (end)))
 
 ;; Load the innermost host import record into local 0 and restore $ssp, $fp, $g_tsb, arena depth, FFI cleanup head, and c-str top.
 (def xa-be-wasm-restore-imp-rec (mc acc)
@@ -1596,6 +1674,7 @@
       (i64 (xa-be-wasm-shadow-hi mc)) (gset (xa-be-wasm-g-ssp))
       (i64 0) (gset (xa-be-wasm-g-fp))
       (i32 0) (gset (xa-be-wasm-g-tsb))
+      (xa-be-wasm-clear-tg mc)
       (xa-be-wasm-unwind-arena-to zero mc)
       (xa-be-wasm-unwind-ffi-to zero mc)
       (xa-be-wasm-set-cstr-top zero mc)
@@ -2659,9 +2738,10 @@
 
 ;; Global declarations (indices match xa-be-wasm-g-*).
 (def xa-be-wasm-globals (memlim ffi-base ffi-limit mc)
-  (list (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 (xa-be-wasm-shadow-hi mc))
-        (xa-be-wasm-g64 0) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0)
-        (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 memlim) (xa-be-wasm-g32 0)
-        (xa-be-wasm-g64 ffi-base) (xa-be-wasm-g64 ffi-limit) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g32 0)
-        (xa-be-wasm-g64 0) (xa-be-wasm-g64 (- memlim 1)) (xa-be-wasm-g64 (- memlim 2)) (xa-be-wasm-g64 (- memlim 4))
-        (xa-be-wasm-g64 (- memlim 8)) (xa-be-wasm-g64 (- memlim 16)) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0)))
+  (let ((base (list (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 (xa-be-wasm-shadow-hi mc))
+                    (xa-be-wasm-g64 0) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0)
+                    (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 0) (xa-be-wasm-g64 memlim) (xa-be-wasm-g32 0)
+                    (xa-be-wasm-g64 ffi-base) (xa-be-wasm-g64 ffi-limit) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0) (xa-be-wasm-g32 0)
+                    (xa-be-wasm-g64 0) (xa-be-wasm-g64 (- memlim 1)) (xa-be-wasm-g64 (- memlim 2)) (xa-be-wasm-g64 (- memlim 4))
+                    (xa-be-wasm-g64 (- memlim 8)) (xa-be-wasm-g64 (- memlim 16)) (xa-be-wasm-g32 0) (xa-be-wasm-g64 0))))
+    (if (xa-be-wasm-has-tg-p mc) (append base (list (xa-be-wasm-g64 0) (xa-be-wasm-g64 0))) base)))

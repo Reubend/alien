@@ -113,7 +113,15 @@ func xaBeWasmNfScanTerm(_ tm: Any?, _ fnRes: Any?, _ noTcP: Any?, _ mc: Any?, _ 
                 tg == nil &&
                 fnRes == xaBeWasmInfoRvts(info) &&
                 !((xaBeWasmVariadicP(nm, mc)) != nil))
-            if !(realTc != nil) {
+            if tg != nil {
+                return [
+                    true,
+                    ((knownP != nil && !(rtLeaf != nil)) ? (nm, ac) : ac),
+                    true,
+                    ((knownP != nil && !(rtLeaf != nil)) ? (nm, hc) : hc),
+                    tc
+                ]
+            } else if !(realTc != nil) {
                 let ac1 = ((knownP != nil && !(rtLeaf != nil)) ? (nm, ac) : ac)
                 let hc1 = ((knownP != nil && !(rtLeaf != nil)) ? (nm, hc) : hc)
                 return [(ab != nil || bad != nil), ac1, (hb != nil || bad != nil), hc1, tc]
@@ -673,7 +681,7 @@ func xaBeWasmRicall(_ ty: Any?, _ mc: Any?, _ acc: Any?) -> Any? {
 }
 
 /// Lower tailcall / tailcall.u: wasm `return_call` (call + return under --wasm-no-tail-call) when result types
-/// match, else call + return.
+/// match, O(1) guarded tailcall when `tg` is set and tail calls are enabled, else call + return.
 func xaBeWasmEmitTailcall(_ tm: Any?, _ fx: Any?, _ mc: Any?, _ acc: Any?) -> Any? {
     let args = xaAirTermArgs(tm)
     let nm = xaAirVCalleeName(args)
@@ -682,7 +690,8 @@ func xaBeWasmEmitTailcall(_ tm: Any?, _ fx: Any?, _ mc: Any?, _ acc: Any?) -> An
     let res = fx["res"]
     let same = res == xaBeWasmInfoRvts(info)
     let tg = xaBeWasmRetguard(xaAirTermAttrs(tm))
-    if (same != nil && tg == nil && !((xaBeWasmVariadicP(nm, mc)) != nil)) {
+    let nonVar = !((xaBeWasmVariadicP(nm, mc)) != nil)
+    if (same != nil && tg == nil && nonVar != nil) {
         let r = xaBeWasmOps(args.1, xaBeWasmInfoPvts(info), fx, mc, acc)
         if (xaBeWasmO(r.1, "no-tail-call")) != nil {
             return (({
@@ -694,6 +703,30 @@ func xaBeWasmEmitTailcall(_ tm: Any?, _ fx: Any?, _ mc: Any?, _ acc: Any?) -> An
         } else {
             return (xaObjWasmReturnCall(nth(0, info), xaBeWasmEpi(fx, r.1, r.0)), r.1)
         }
+    } else if (same != nil &&
+        tg != nil &&
+        nonVar != nil &&
+        !((xaBeWasmO(mc, "no-tail-call")) != nil) &&
+        res == [126] &&
+        xaBeWasmHasTgP(mc) != nil) {
+        let a0 = xaBeWasmAsm(acc, gget(xaBeWasmGTgSsp()), xaBeWasmTgAfterSsp(fx), op(81), `if`(64))
+        let r1 = xaBeWasmOps(args.1, xaBeWasmInfoPvts(info), fx, mc, a0)
+        let a1 = ({
+            let __th_1 = r1.0
+            let __th_2 = xaBeWasmEpi(fx, r1.1, __th_1)
+            let __th_3 = xaBeWasmTgUpd(tg, __th_2)
+            let __th_4 = xaObjWasmReturnCall(nth(0, info), __th_3)
+            return xaObjWasmEnd(__th_4)
+        }())
+        let r2 = xaBeWasmOps(args.1, xaBeWasmInfoPvts(info), fx, r1.1, a1)
+        let a2 = ({
+            let __th_1 = r2.0
+            let __th_2 = xaBeWasmEpi(fx, r2.1, __th_1)
+            let __th_3 = xaBeWasmTgOwnerEnter(tg, fx, __th_2)
+            let __th_4 = xaObjWasmCall(nth(0, info), __th_3)
+            return xaBeWasmTgOwnerExit(fx, r2.1, __th_4)
+        }())
+        return (a2, r2.1)
     } else {
         let cr = xaBeWasmEmitCallCore(nm, args.1, fx, mc, acc)
         return (xaBeWasmGuardRet(tg, nth(2, cr), fx, nth(1, cr), xaBeWasmCallLegacy(info, nth(0, cr))), nth(1, cr))
@@ -733,17 +766,49 @@ func xaBeWasmStageTail(_ args: Any?, _ j: Any?, _ fx: Any?, _ mc: Any?, _ acc: A
     }
 }
 
-/// Lower tailcall.clo: true `return_call_indirect` through the uniform closure ABI, or guarded call + return.
+/// Lower tailcall.clo: true `return_call_indirect` (including O(1) guarded chains), or guarded call + return.
 func xaBeWasmEmitTailcallClo(_ tm: Any?, _ fx: Any?, _ mc: Any?, _ acc: Any?) -> Any? {
     let args = xaAirTermArgs(tm)
     let cargs = args.1
     let tg = xaBeWasmRetguard(xaAirTermAttrs(tm))
     let argc = xaListLen(cargs)
-    let tailP = (!((xaBeWasmO(mc, "no-tail-call")) != nil) && tg == nil && argc <= 1024 && fx["res"] == [126])
-    let r1 = (tailP != nil ? xaBeWasmStageTail(cargs, 0, fx, mc, acc) : xaBeWasmStage(cargs, 0, fx, mc, acc))
-    let r2 = xaBeWasmCloCallee(args.0, argc, tailP, fx, r1.1, r1.0)
+    let canTc = (!((xaBeWasmO(mc, "no-tail-call")) != nil) && argc <= 1024 && fx["res"] == [126])
+    let tailP = (canTc != nil && tg == nil)
+    let tgTc = (canTc != nil && tg != nil && xaBeWasmHasTgP(mc) != nil)
+    let r1 = ((tailP != nil || tgTc != nil) ? xaBeWasmStageTail(cargs, 0, fx, mc, acc) : xaBeWasmStage(cargs, 0, fx, mc, acc))
+    let r2 = xaBeWasmCloCallee(args.0, argc, (tailP != nil || tgTc != nil), fx, r1.1, r1.0)
     if tailP != nil {
         return (xaBeWasmRicall(xaBeWasmCloType(), r2.1, xaBeWasmEpi(fx, r2.1, r2.0)), r2.1)
+    } else if tgTc != nil {
+        let ta = fx["ta"]
+        let ti2 = fx["ti2"]
+        let cty = xaBeWasmCloType()
+        return (xaBeWasmAsm(
+            r2.0,
+            lset(ti2),
+            op(26),
+            op(26),
+            op(26),
+            xaBeWasmEpi(fx, r2.1),
+            gget(xaBeWasmGTgSsp()),
+            gget(xaBeWasmGSsp()),
+            op(81),
+            `if`(64),
+            xaBeWasmTgUpd(tg),
+            lget(ta),
+            xaBeWasmAddr32("rt_wasm_tail_argv", 0),
+            i32(argc),
+            lget(ti2),
+            xaObjWasmReturnCallIndirect(cty),
+            end(),
+            xaBeWasmTgOwnerEnter(tg, fx),
+            lget(ta),
+            xaBeWasmAddr32("rt_wasm_tail_argv", 0),
+            i32(argc),
+            lget(ti2),
+            xaObjWasmCallIndirect(cty),
+            xaBeWasmTgOwnerExit(fx, r2.1)
+        ), r2.1)
     } else {
         return (xaBeWasmGuardRet(tg, 126, fx, r2.1, xaObjWasmCallIndirect(xaBeWasmCloType(), r2.0)), r2.1)
     }
@@ -1325,7 +1390,10 @@ private func xaBeWasmNlBlkCallsOkP(_ insts: Any?, _ i: Any?, _ n: Any?, _ okCall
                 ((okCallees != nil && okCallees[nm] != nil) ||
                     (op == "call.rt" &&
                         (xaBeA64CspEvNoreturnP(nm) != nil ||
-                            (Int64(nm.count) >= 8 && sub(nm, 0, 8) == "rt_wasm_" && !(nm == "rt_wasm_retguard")))))) {
+                            (Int64(nm.count) >= 8 &&
+                                sub(nm, 0, 8) == "rt_wasm_" &&
+                                !(nm == "rt_wasm_retguard") &&
+                                !(nm == "rt_wasm_retguard_state")))))) {
                 return xaBeWasmNlBlkCallsOkP(insts, i + 1, n, okCallees)
             } else {
                 return nil

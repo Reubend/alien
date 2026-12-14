@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 224 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 233 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -60,6 +60,7 @@ func alEqual(a, b any) bool { // structural equality
 func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
+func alShl(a, b int64) int64 { return int64(uint64(a) << (uint(b) & 63)) }
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -310,6 +311,22 @@ func xaBeWasmGLim(nb any) any {
 // Global index of the cached current shadow-frame root-slot base ($tsb, i32 linear address, mirrors $fp - 8*(N+1)).
 func xaBeWasmGTsb() any {
 	return 26
+}
+
+// Global index of the active O(1) tail-guard owner's shadow stack pointer ($tg_ssp, i64, 0 = none).
+func xaBeWasmGTgSsp() any {
+	return 28
+}
+
+// Global index of the active O(1) tail-guard accumulated state ($tg_state, i64: mask_B/has_fix/mask_A).
+func xaBeWasmGTgState() any {
+	return 29
+}
+
+// True when the module links O(1) guarded tail-call support (`rt_wasm_retguard_state`).
+func xaBeWasmHasTgP(mc any) any {
+	fns := func() any { if mapp(mc) { return alGet(mc, "fns") }; return nil }()
+	return (mapp(fns) && (!(alGet(fns, "rt_wasm_retguard_state") == nil)))
 }
 
 // Lowest shadow-stack address ordinary functions may allocate down to; the 64 KiB red zone below it is reserved for
@@ -1198,6 +1215,59 @@ func xaBeWasmRtSysRoutines() any {
 				[]any{alSym("ret"), alSym("v")},
 			},
 		},
+		[]any{
+			alSym("routine"),
+			"rt_wasm_retguard_state",
+			[]any{[]any{alSym("v"), alSym("val")}, []any{alSym("st"), alSym("i64")}},
+			alSym("->"),
+			[]any{alSym("val")},
+			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{
+				alSym("let"),
+				[]any{
+					[]any{alSym("m"), alSym("i64"), []any{alSym("and"), alSym("st"), 16777212}},
+					[]any{alSym("k"), alSym("i64"), 0},
+				},
+				[]any{
+					alSym("while"),
+					[]any{alSym("!="), alSym("m"), 0},
+					[]any{
+						alSym("if"),
+						[]any{alSym("!="), []any{alSym("and"), alSym("m"), 1}, 0},
+						[]any{
+							alSym("set!"),
+							alSym("v"),
+							[]any{alSym("call"), "rt_wasm_retguard", alSym("v"), alSym("k")},
+						},
+					},
+					[]any{alSym("set!"), alSym("m"), []any{alSym("shr"), alSym("m"), 1}},
+					[]any{alSym("set!"), alSym("k"), []any{alSym("+"), alSym("k"), 1}},
+				},
+				[]any{
+					alSym("if"),
+					[]any{alSym("!="), []any{alSym("and"), []any{alSym("shr"), alSym("st"), 24}, 1}, 0},
+					[]any{alSym("set!"), alSym("v"), []any{alSym("call"), "rt_wasm_retguard", alSym("v"), 1}},
+				},
+				[]any{alSym("set!"), alSym("m"), []any{alSym("shr"), alSym("st"), 25}},
+				[]any{alSym("set!"), alSym("k"), 0},
+				[]any{
+					alSym("while"),
+					[]any{alSym("!="), alSym("m"), 0},
+					[]any{
+						alSym("if"),
+						[]any{alSym("!="), []any{alSym("and"), alSym("m"), 1}, 0},
+						[]any{
+							alSym("set!"),
+							alSym("v"),
+							[]any{alSym("call"), "rt_wasm_retguard", alSym("v"), alSym("k")},
+						},
+					},
+					[]any{alSym("set!"), alSym("m"), []any{alSym("shr"), alSym("m"), 1}},
+					[]any{alSym("set!"), alSym("k"), []any{alSym("+"), alSym("k"), 1}},
+				},
+				[]any{alSym("ret"), alSym("v")},
+			},
+		},
 	}
 }
 
@@ -1432,6 +1502,7 @@ func xaBeWasmRtNogcP(nm any) any {
 		((alLen(nm) >= 8) &&
 			alEqual(alSub(nm, 0, 8), "rt_wasm_") &&
 			(!(alEqual(nm, "rt_wasm_retguard"))) &&
+			(!(alEqual(nm, "rt_wasm_retguard_state"))) &&
 			(!(alEqual(nm, "rt_wasm_f64_from_num")))),
 		func() any {
 			return alOr(alEqual(nm, "rt_rem_slot"), func() any { return xaBeA64RtNogcP(nm) })
@@ -3448,6 +3519,104 @@ func xaBeWasmSetCstrTop(tgt any, mc any, acc any) any {
 	}
 }
 
+// Clear the O(1) tail-guard owner globals when `rt_wasm_retguard_state` is linked.
+// local
+func xaBeWasmClearTg(mc any, acc any) any {
+	if alTruthy(xaBeWasmHasTgP(mc)) {
+		return xaBeWasmAsm(acc, i64(0), gset(xaBeWasmGTgSsp()), i64(0), gset(xaBeWasmGTgState()))
+	} else {
+		return acc
+	}
+}
+
+// Initial 49-bit O(1) tail-guard state for guard code `tg` (`0` = MV-only, `1` = fix, `2..23` = mask_B bit).
+func xaBeWasmTgInit(tg any) any {
+	if (tg == 0) {
+		return 0
+	} else if (tg == 1) {
+		return 16777216
+	} else {
+		return alWrap(alShl(1, tg))
+	}
+}
+
+// Update `$g_tg_state` for an inner O(1) guarded tail call with code `tg` (matching `rt_tail_guard` semantics).
+func xaBeWasmTgUpd(tg any, acc any) any {
+	gs := xaBeWasmGTgState()
+	if (tg == 0) {
+		return acc
+	} else if (tg == 1) {
+		return xaBeWasmAsm(
+			acc,
+			gget(gs),
+			i64(16777212),
+			op(131),
+			i64(25),
+			op(134),
+			gget(gs),
+			i64(-16777216),
+			op(131),
+			op(132),
+			i64(16777216),
+			op(132),
+			gset(gs),
+		)
+	} else {
+		return xaBeWasmAsm(acc, gget(gs), i64(alWrap(alShl(1, tg))), op(132), gset(gs))
+	}
+}
+
+// Push the caller's `$ssp` value immediately after `xa-be-wasm-epi` runs, before tearing down the frame.
+func xaBeWasmTgAfterSsp(fx_2 any, acc any) any {
+	if (!(alTruthy(alGet(fx_2, "framed")))) {
+		return xaObjWasmGlobalGet(xaBeWasmGSsp(), acc)
+	} else if alTruthy(alGet(fx_2, "ssp-only")) {
+		return xaBeWasmAsm(
+			acc,
+			gget(xaBeWasmGSsp()),
+			i64(func() any { if alTruthy(alGet(fx_2, "ssp384")) { return 384 }; return alGet(fx_2, "nat") }()),
+			op(124),
+		)
+	} else {
+		return xaBeWasmAsm(acc, gget(xaBeWasmGFp()), i64(8), op(124))
+	}
+}
+
+// Save outer tail-guard globals in `tb`/`tc` and install this frame as owner at current `$ssp` (stack effect 0->0).
+func xaBeWasmTgOwnerEnter(tg any, fx_2 any, acc any) any {
+	return xaBeWasmAsm(
+		acc,
+		gget(xaBeWasmGTgSsp()),
+		lset(alGet(fx_2, "tb")),
+		gget(xaBeWasmGTgState()),
+		lset(alGet(fx_2, "tc")),
+		gget(xaBeWasmGSsp()),
+		gset(xaBeWasmGTgSsp()),
+		i64(xaBeWasmTgInit(tg)),
+		gset(xaBeWasmGTgState()),
+	)
+}
+
+// Restore outer tail-guard globals, validate the accumulated state on the call result, set `$mvn = 1`, and return.
+func xaBeWasmTgOwnerExit(fx_2 any, mc any, acc any) any {
+	return xaBeWasmAsm(
+		acc,
+		lset(alGet(fx_2, "ta")),
+		gget(xaBeWasmGTgState()),
+		lset(alGet(fx_2, "tprev")),
+		lget(alGet(fx_2, "tb")),
+		gset(xaBeWasmGTgSsp()),
+		lget(alGet(fx_2, "tc")),
+		gset(xaBeWasmGTgState()),
+		lget(alGet(fx_2, "ta")),
+		lget(alGet(fx_2, "tprev")),
+		call(nth(0, xaBeWasmFnInfo("rt_wasm_retguard_state", mc))),
+		i32(1),
+		gset(xaBeWasmGMvn()),
+		ret(),
+	)
+}
+
 // Body of rt_wasm_restore_state(ssp fp ad fc cs ir): reinstate the activation state an export-c wrapper or the entry
 // point saved on entry, releasing the arenas and FFI buffers the activation left behind.
 func xaBeWasmRestoreStateBody(mc any) any {
@@ -3463,6 +3632,11 @@ func xaBeWasmRestoreStateBody(mc any) any {
 		xaBeWasmSetCstrTop(xaObjWasmLocalGet(4, nil), mc),
 		lget(5),
 		gset(xaBeWasmGImpRec()),
+		lget(5),
+		op(80),
+		if_(64),
+		xaBeWasmClearTg(mc),
+		end(),
 	)
 }
 
@@ -3544,6 +3718,7 @@ func xaBeWasmResetStateBody(mc any) any {
 		gset(xaBeWasmGFp()),
 		i32(0),
 		gset(xaBeWasmGTsb()),
+		xaBeWasmClearTg(mc),
 		xaBeWasmUnwindArenaTo(zero, mc),
 		xaBeWasmUnwindFfiTo(zero, mc),
 		xaBeWasmSetCstrTop(zero, mc),
@@ -5672,7 +5847,7 @@ func xaBeWasmG32(v any) any {
 
 // Global declarations (indices match xa-be-wasm-g-*).
 func xaBeWasmGlobals(memlim any, ffiBase any, ffiLimit any, mc any) any {
-	return []any{
+	base := []any{
 		xaBeWasmG64(0),
 		xaBeWasmG64(0),
 		xaBeWasmG64(0),
@@ -5701,6 +5876,11 @@ func xaBeWasmGlobals(memlim any, ffiBase any, ffiLimit any, mc any) any {
 		xaBeWasmG64((memlim - 16)),
 		xaBeWasmG32(0),
 		xaBeWasmG64(0),
+	}
+	if alTruthy(xaBeWasmHasTgP(mc)) {
+		return append(base, []any{xaBeWasmG64(0), xaBeWasmG64(0)})
+	} else {
+		return base
 	}
 }
 

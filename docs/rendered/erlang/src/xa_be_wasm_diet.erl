@@ -2492,7 +2492,7 @@ xa_be_wasm_diet_key_cmp_atom_routine(Caps) ->
         end
     ].
 
-%% Compact Wasm32 f32 dot/sum kernels without software FMA or dead AVX2 tiled branches.
+%% Compact Wasm32 f32 dot/sum kernels without software FMA, preserving exact 16-acc tiled reduction parity for m >= 8.
 %% Exact IEEE-754 parity: f32->f64(a)*f32->f64(b) has at most 48 significand bits (exact in f64), so fadd(fmul) == fma.
 % local
 xa_be_wasm_diet_f32_dot_routines() ->
@@ -2511,6 +2511,130 @@ xa_be_wasm_diet_f32_dot_routines() ->
                     [pb, ptr, ['i64->ptr', ['+', ['+', ['-', ['val->i64', b], 5], 16], [shl, start, 2]]]],
                     [k, i64, 0],
                     [acc, f64, [f, 0.0]]
+                ],
+                [
+                    'if',
+                    ['>=', m, 8],
+                    [
+                        'let',
+                        [[ys, ptr, [alloca, 128]], [lim16, i64, ['and', m, -16]], [j, i64, 0]],
+                        [while, ['<', j, 16], [storex, i64, ys, j, 8, 0, 0], ['set!', j, ['+', j, 1]]],
+                        [
+                            while,
+                            ['<', k, lim16],
+                            ['set!', j, 0],
+                            [
+                                'if',
+                                ['!=', dot, 0],
+                                [
+                                    while,
+                                    ['<', j, 16],
+                                    [
+                                        storex,
+                                        f64,
+                                        ys,
+                                        j,
+                                        8,
+                                        0,
+                                        [
+                                            fadd,
+                                            [fmul, ['f32->f64', [loadx, f32, pa, j, 4, 0]], ['f32->f64', [loadx, f32, pb, j, 4, 0]]],
+                                            [loadx, f64, ys, j, 8, 0]
+                                        ]
+                                    ],
+                                    ['set!', j, ['+', j, 1]]
+                                ],
+                                [
+                                    while,
+                                    ['<', j, 16],
+                                    [
+                                        storex,
+                                        f64,
+                                        ys,
+                                        j,
+                                        8,
+                                        0,
+                                        [fadd, [loadx, f64, ys, j, 8, 0], ['f32->f64', [loadx, f32, pa, j, 4, 0]]]
+                                    ],
+                                    ['set!', j, ['+', j, 1]]
+                                ]
+                            ],
+                            ['set!', pa, ['ptr+', pa, 64]],
+                            ['set!', pb, ['ptr+', pb, 64]],
+                            ['set!', k, ['+', k, 16]]
+                        ],
+                        [
+                            'let',
+                            [
+                                [
+                                    y0,
+                                    f64,
+                                    [
+                                        fadd,
+                                        [fadd, [load, f64, ys, 0], [load, f64, ys, 32]],
+                                        [fadd, [load, f64, ys, 64], [load, f64, ys, 96]]
+                                    ]
+                                ],
+                                [
+                                    y1,
+                                    f64,
+                                    [
+                                        fadd,
+                                        [fadd, [load, f64, ys, 8], [load, f64, ys, 40]],
+                                        [fadd, [load, f64, ys, 72], [load, f64, ys, 104]]
+                                    ]
+                                ],
+                                [
+                                    y2,
+                                    f64,
+                                    [
+                                        fadd,
+                                        [fadd, [load, f64, ys, 16], [load, f64, ys, 48]],
+                                        [fadd, [load, f64, ys, 80], [load, f64, ys, 112]]
+                                    ]
+                                ],
+                                [
+                                    y3,
+                                    f64,
+                                    [
+                                        fadd,
+                                        [fadd, [load, f64, ys, 24], [load, f64, ys, 56]],
+                                        [fadd, [load, f64, ys, 88], [load, f64, ys, 120]]
+                                    ]
+                                ]
+                            ],
+                            [
+                                'if',
+                                ['!=', dot, 0],
+                                [
+                                    while,
+                                    ['<=', ['+', k, 4], m],
+                                    ['set!', y0, [fadd, [fmul, ['f32->f64', [load, f32, pa, 0]], ['f32->f64', [load, f32, pb, 0]]], y0]],
+                                    ['set!', y1, [fadd, [fmul, ['f32->f64', [load, f32, pa, 4]], ['f32->f64', [load, f32, pb, 4]]], y1]],
+                                    ['set!', y2, [fadd, [fmul, ['f32->f64', [load, f32, pa, 8]], ['f32->f64', [load, f32, pb, 8]]], y2]],
+                                    [
+                                        'set!',
+                                        y3,
+                                        [fadd, [fmul, ['f32->f64', [load, f32, pa, 12]], ['f32->f64', [load, f32, pb, 12]]], y3]
+                                    ],
+                                    ['set!', pa, ['ptr+', pa, 16]],
+                                    ['set!', pb, ['ptr+', pb, 16]],
+                                    ['set!', k, ['+', k, 4]]
+                                ],
+                                [
+                                    while,
+                                    ['<=', ['+', k, 4], m],
+                                    ['set!', y0, [fadd, y0, ['f32->f64', [load, f32, pa, 0]]]],
+                                    ['set!', y1, [fadd, y1, ['f32->f64', [load, f32, pa, 4]]]],
+                                    ['set!', y2, [fadd, y2, ['f32->f64', [load, f32, pa, 8]]]],
+                                    ['set!', y3, [fadd, y3, ['f32->f64', [load, f32, pa, 12]]]],
+                                    ['set!', pa, ['ptr+', pa, 16]],
+                                    ['set!', k, ['+', k, 4]]
+                                ]
+                            ],
+                            ['set!', acc, [fadd, [fadd, [fadd, [fadd, acc, y0], y1], y2], y3]]
+                        ]
+                    ]
                 ],
                 [
                     'if',
@@ -5357,7 +5481,7 @@ xa_be_wasm_root_blks(Blks, Bi, Nb, Dm, Acc) ->
             A1 = xa_be_wasm_root_ops(Targs, Dm, nil, A0),
             Rg = case ((not (Tm =:= nil orelse Tm =:= [])) andalso
                 (not al_null(xa_be_wasm_retguard(xa_air_term_attrs(Tm))))) of
-                true -> ["rt_wasm_retguard" | ["rt_err_i64_val" | al_cons("rt_err_type", A1)]];
+                true -> ["rt_wasm_retguard" | ["rt_wasm_retguard_state" | ["rt_err_i64_val" | al_cons("rt_err_type", A1)]]];
                 false -> A1
             end,
             A2 = case ((Top =:= "tailcall") orelse (Top =:= "tailcall.u") orelse (Top =:= "tailcall.rt")) of
