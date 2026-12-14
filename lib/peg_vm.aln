@@ -269,8 +269,8 @@
   (def- push-exprs ((xs (list syn/PegExpr)) (wl (list syn/PegExpr))) -> (list syn/PegExpr)
     (if (null xs) wl (push-exprs (cdr xs) (cons (car xs) wl))))
 
-  ;; Iteratively counts direct rule references across worklist wl (O(1) stack on Wasm32 --wasm-no-tail-call).
-  (def- count-refs-wl ((wl (list syn/PegExpr)) (rmap (map str i64)) (ind i32-vec)) -> i32-vec
+  ;; Iteratively counts direct rule references across worklist wl in-place (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- count-refs-wl ((wl (list syn/PegExpr)) (rmap (map str i64)) (ind !i32-vec)) -> !i32-vec
     (if (null wl)
       ind
       (let ((rest (cdr wl)))
@@ -289,15 +289,15 @@
           ((syn/PCap _ x) (count-refs-wl (cons x rest) rmap ind))
           (_ (count-refs-wl rest rmap ind))))))
 
-  ;; Accumulates reference counts across all rules in the grammar.
-  (def- compute-indeg ((rules (vec syn/PegRule)) (i i64) (n i64) (rmap (map str i64)) (ind i32-vec)) -> i32-vec
+  ;; Accumulates reference counts across all rules in the grammar in-place.
+  (def- compute-indeg ((rules (vec syn/PegRule)) (i i64) (n i64) (rmap (map str i64)) (ind !i32-vec)) -> i32-vec
     (if (fx>= i n) ind
       (compute-indeg rules (fx+ i 1) n rmap
         (count-refs-wl (list (syn/pegrule-expr (vec-ref rules i))) rmap ind))))
 
   ;; Marks pure leaf rules (no refs, no cuts) safe to inline at call sites (size <= 8 multi-use or <= 32 single-use).
   (def- compute-inlineable ((rules (vec syn/PegRule)) (lr i32-vec) (indeg i32-vec) (cap-mode sym) (opt bool)
-                            (i i64) (n i64) (out i32-vec)) -> i32-vec
+                            (i i64) (n i64) (out !i32-vec)) -> i32-vec
     (if (or (not opt) (eq cap-mode 'rules) (fx>= i n))
       out
       (let* ((e (syn/pegrule-expr (vec-ref rules i)))

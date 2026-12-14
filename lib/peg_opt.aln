@@ -313,8 +313,8 @@
       ((ORef idx) (not (fx= (i32-vec-ref nul idx) 0)))
       ((ODirectLr b _ _ _) (opt-nul? b nul))))
 
-  ;; Extracts 8-word FIRST set of rule idx from flat table fsets.
-  (def- rule-fset ((fsets i32-vec) (idx i64) (w i64) (dst i32-vec)) -> i32-vec
+  ;; Extracts 8-word FIRST set of rule idx from flat table fsets into unique dst.
+  (def- rule-fset ((fsets i32-vec) (idx i64) (w i64) (dst !i32-vec)) -> i32-vec
     (if (fx>= w 8) dst (rule-fset fsets idx (fx+ w 1) (i32-vec-set dst w (i32-vec-ref fsets (fx+ (fxshl idx 3) w))))))
 
   ;; Unions FIRST sets along a sequence until first non-nullable element.
@@ -339,7 +339,7 @@
       ((OCap _ x) (opt-first x nul fsets)) ((OWrap _ x) (opt-first x nul fsets))
       ((OSeq xs) (opt-seq-first xs nul fsets (syn/bset-empty)))
       ((OChoice xs) (opt-ch-first xs nul fsets (syn/bset-empty)))
-      ((ORef idx) (rule-fset fsets idx 0 (syn/bset-empty)))
+      ((ORef idx) (rule-fset fsets idx 0 (i32-vec-make 8 0)))
       ((ODirectLr b _ _ _) (opt-first b nul fsets))))
 
   ;; ---------------------------------------------------------------------------
@@ -874,26 +874,30 @@
            (let ((ws (car li)))
              (make-followinfo 1 (if (null ws) "" (syn/bset-key ws)) (cdr li))))))))
 
-  ;; Collects FollowInfo for every ORef inside a sequence xs in O(N) time without rebuilding continuations.
+  ;; Collects FollowInfo for every ORef inside a sequence xs in O(N) time in-place.
   (def- collect-follow-seq ((xs (list OptExpr)) (after-f FollowInfo) (nul i32-vec) (fsets i32-vec)
-                            (fvec (vec FollowInfo))) -> (vec FollowInfo)
+                            (fvec (!vec FollowInfo))) -> (!vec FollowInfo)
     (if (null xs) fvec
       (let* ((h (car xs)) (rest (cdr xs))
              (hf (follow-from-list rest after-f nul fsets))
-             (f1 (collect-follow-expr h hf nul fsets fvec)))
+             ((f1 (!vec FollowInfo)) (collect-follow-expr h hf nul fsets fvec)))
         (collect-follow-seq rest after-f nul fsets f1))))
 
-  ;; Collects FollowInfo for every ORef inside a choice list xs.
+  ;; Collects FollowInfo for every ORef inside a choice list xs in-place.
   (def- collect-follow-ch ((xs (list OptExpr)) (after-f FollowInfo) (nul i32-vec) (fsets i32-vec)
-                           (fvec (vec FollowInfo))) -> (vec FollowInfo)
+                           (fvec (!vec FollowInfo))) -> (!vec FollowInfo)
     (if (null xs) fvec
       (collect-follow-ch (cdr xs) after-f nul fsets (collect-follow-expr (car xs) after-f nul fsets fvec))))
 
-  ;; Walks expression e merging caller follow guards into fvec for every ORef encountered.
+  ;; Walks expression e merging caller follow guards into unique fvec in-place (slot nr records whether any entry changed).
   (def- collect-follow-expr ((e OptExpr) (after-f FollowInfo) (nul i32-vec) (fsets i32-vec)
-                             (fvec (vec FollowInfo))) -> (vec FollowInfo)
+                             (fvec (!vec FollowInfo))) -> (!vec FollowInfo)
     (match e
-      ((ORef idx) (vec-set fvec idx (merge-follow (vec-ref fvec idx) after-f)))
+      ((ORef idx)
+       (let* ((old (vec-ref fvec idx)) (m (merge-follow old after-f)))
+         (if (follow-eq? old m) fvec
+           (let ((fi (fx- (vec-len fvec) 1)))
+             (vec-set (vec-set fvec idx m) fi (make-followinfo 1 "" (syn/bset-empty)))))))
       ((OSeq xs) (collect-follow-seq xs after-f nul fsets fvec))
       ((OChoice xs) (collect-follow-ch xs after-f nul fsets fvec))
       ((OStar x)
@@ -909,17 +913,17 @@
       ((OWrap _ x) (collect-follow-expr x after-f nul fsets fvec))
       ((ODirectLr b s _ _)
        (let* ((sf (merge-follow (follow-from-list (list s) after-f nul fsets) after-f))
-              (f1 (collect-follow-expr b sf nul fsets fvec)))
+              ((f1 (!vec FollowInfo)) (collect-follow-expr b sf nul fsets fvec)))
          (collect-follow-expr s sf nul fsets f1)))
       ((ODelimFast _ _ _ _ sl) (collect-follow-expr sl (make-followinfo 2 "" (syn/bset-empty)) nul fsets fvec))
       (_ fvec)))
 
-  ;; One sweep over all rules updating follow-guard table fvec, returning (fvec . changed?).
+  ;; One sweep over all rules updating follow-guard table fvec in-place.
   (def- follow-sweep ((rules (vec OptExpr)) (i i64) (nr i64) (nul i32-vec) (fsets i32-vec)
-                      (fvec (vec FollowInfo))) -> (vec FollowInfo)
+                      (fvec (!vec FollowInfo))) -> (!vec FollowInfo)
     (if (fx>= i nr) fvec
-      (follow-sweep rules (fx+ i 1) nr nul fsets
-        (collect-follow-expr (vec-ref rules i) (vec-ref fvec i) nul fsets fvec))))
+      (let ((fi (vec-ref fvec i)))
+        (follow-sweep rules (fx+ i 1) nr nul fsets (collect-follow-expr (vec-ref rules i) fi nul fsets fvec)))))
 
   ;; True iff two FollowInfo records have identical kind, ws-key, and byte set.
   (def- follow-eq? ((a FollowInfo) (b FollowInfo)) -> bool
@@ -927,19 +931,16 @@
          (equal (followinfo-ws-key a) (followinfo-ws-key b))
          (equal (syn/bset-key (followinfo-bits a)) (syn/bset-key (followinfo-bits b)))))
 
-  ;; True iff two FollowInfo vectors match element-for-element.
-  (def- follows-eq? ((a (vec FollowInfo)) (b (vec FollowInfo)) (i i64) (nr i64)) -> bool
-    (cond ((fx>= i nr) t)
-          ((not (follow-eq? (vec-ref a i) (vec-ref b i))) nil)
-          (t (follows-eq? a b (fx+ i 1) nr))))
-
-  ;; Computes converged per-rule FollowInfo table, returning nil if fixed-point does not converge within limit.
+  ;; Computes converged per-rule FollowInfo table in-place (slot nr tracks convergence), returning nil if not converged.
   (def- compute-follows ((rules (vec OptExpr)) (nr i64) (nul i32-vec) (fsets i32-vec)
-                         (iters i64) (fvec (vec FollowInfo))) -> (? (vec FollowInfo))
+                         (iters i64) (fvec (!vec FollowInfo))) -> (? (vec FollowInfo))
     (if (fx>= iters (syn/min-i64 (fx+ nr 2) 64))
       nil
-      (let ((next (follow-sweep rules 0 nr nul fsets fvec)))
-        (if (follows-eq? fvec next 0 nr) next (compute-follows rules nr nul fsets (fx+ iters 1) next)))))
+      (let* (((f1 (!vec FollowInfo)) (vec-set fvec nr (make-followinfo 0 "" (syn/bset-empty))))
+             ((next (!vec FollowInfo)) (follow-sweep rules 0 nr nul fsets f1)))
+        (if (fx= (followinfo-kind (vec-ref next nr)) 0)
+          (let ((done next)) done)
+          (compute-follows rules nr nul fsets (fx+ iters 1) next)))))
 
   ;; True iff a loop/opt body is disjoint from caller-wide follow info (handles tail loops like DirectLr).
   (def- follow-disjoint? ((body OptExpr) (fi FollowInfo) (nul i32-vec) (fsets i32-vec)) -> bool
@@ -1928,7 +1929,7 @@
             (let* ((ind1 (compute-oindeg orules1 0 nr (i32-vec-make nr 0)))
                    (ainl (mark-acyclic-inline orules1 ind1 cinl cap-mode 0 nr (i32-vec-make nr 0)))
                    (orules2 (opt-all-rules orules1 ainl nul fsets 0 nr nil))
-                   (f0 (vec-make nr (make-followinfo 0 "" (syn/bset-empty))))
+                   ((f0 (!vec FollowInfo)) (vec-make (fx+ nr 1) (make-followinfo 0 "" (syn/bset-empty))))
                    (fvec (compute-follows orules2 nr nul fsets 0 f0)))
               (if (or (null fvec) (not (all-rules-memo-free? orules2 rlr fvec nul fsets 0 nr)))
                 nil

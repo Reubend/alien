@@ -417,10 +417,25 @@
             (fuzz-loop gs cgs ins copts popts (fx+ i 1) total (cdr mp)
               ok-comp (fx+ ok-parse (vec-ref tr 1)) raises mx)))))))
 
+;; Builds a chain grammar of n rules `R0 <- R1 / 'a' ... Rn-1 <- 'a'` to test O(R) in-place PEG analyses.
+(def- build-rule-chain ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let* (((s1 !strbuf) (strbuf-push-str! (strbuf-push-i64! (strbuf-push-str! sb "R") i) " <- "))
+           ((s2 !strbuf) (if (fx= (fx+ i 1) n)
+                           (strbuf-push-str! s1 "'a'\n")
+                           (strbuf-push-str! (strbuf-push-i64! (strbuf-push-str! s1 "R") (fx+ i 1)) " / 'a'\n"))))
+      (build-rule-chain (fx+ i 1) n s2))))
+
 ;; Main hostile & mutation-fuzzing gate entrypoint.
 (def main () -> str (!io !fs-ro !try)
   (let* ((nmut (parse-mutant-count))
          (ok-crafted (test-crafted-hostile))
+         (ok-500r (timed-safe-ok?
+                    (lambda () -> bool
+                      (match (peg/peg-compile (build-rule-chain 0 500 (strbuf-new 16384)))
+                        ((r/Ok g) (and (peg/peg-match? g "a") (not (peg/peg-match? g "b"))))
+                        (_ nil)))
+                    200))
          (gs (seed-grammars))
          (cgs (compile-seeds gs 0 (vec-len gs) nil))
          (ins (seed-inputs))
@@ -441,6 +456,7 @@
       " peak_rss_mib=" (str hwm-mib)))
     (cond
       ((not ok-crafted) "FAIL: crafted hostile cases")
+      ((not ok-500r) "FAIL: 500-rule PEG O(R) compilation regression")
       ((not (fx= raises 0)) (cat "FAIL: fuzz raises=" (str raises)))
       ((fx> max-ms 250) (cat "FAIL: fuzz slow mutant max_ms=" (str max-ms)))
       ((fx> hwm-mib 512) (cat "FAIL: fuzz peak RSS too high " (str hwm-mib) " MiB"))

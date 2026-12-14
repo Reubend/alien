@@ -289,25 +289,25 @@
       bs
       (bset-add-range (bset-add bs lo) (fx+ lo 1) hi)))
 
-  ;; Bitwise complements each of the 8 words of bs from index w.
-  (def- bset-neg-loop ((bs i32-vec) (w i64)) -> i32-vec
+  ;; Copies 8 words of src into fresh unique dst, bitwise-complementing each word.
+  (def- bset-neg-loop ((src i32-vec) (dst !i32-vec) (w i64)) -> i32-vec
     (if (fx>= w 8)
-      bs
-      (bset-neg-loop (i32-vec-set bs w (fxxor (i32-vec-ref bs w) -1)) (fx+ w 1))))
+      dst
+      (bset-neg-loop src (i32-vec-set dst w (fxxor (i32-vec-ref src w) -1)) (fx+ w 1))))
 
   ;; Complement of 256-bit byte set bs over bytes 0..255.
   (def bset-negate ((bs i32-vec)) -> i32-vec
-    (bset-neg-loop bs 0))
+    (bset-neg-loop bs (i32-vec-make 8 0) 0))
 
-  ;; Bitwise ORs 8 words of b into a from index w.
-  (def- bset-union-loop ((a i32-vec) (b i32-vec) (w i64)) -> i32-vec
+  ;; Bitwise ORs 8 words of a and b into fresh unique dst from index w.
+  (def- bset-union-loop ((a i32-vec) (b i32-vec) (dst !i32-vec) (w i64)) -> i32-vec
     (if (fx>= w 8)
-      a
-      (bset-union-loop (i32-vec-set a w (fxor (i32-vec-ref a w) (i32-vec-ref b w))) b (fx+ w 1))))
+      dst
+      (bset-union-loop a b (i32-vec-set dst w (fxor (i32-vec-ref a w) (i32-vec-ref b w))) (fx+ w 1))))
 
   ;; Union of two 256-bit byte sets.
   (def bset-union ((a i32-vec) (b i32-vec)) -> i32-vec
-    (bset-union-loop a b 0))
+    (bset-union-loop a b (i32-vec-make 8 0) 0))
 
   ;; True iff every word in bs[w..7] is zero.
   (def- bset-empty-loop ((bs i32-vec) (w i64)) -> bool
@@ -765,8 +765,8 @@
   (def expr-nullable? ((e PegExpr) (nul i32-vec) (rmap (map str i64))) -> bool
     (nullable-work nil nil e nil nul rmap))
 
-  ;; Extracts the 8-word FIRST set of rule idx from flat table fsets.
-  (def- rule-first-slice ((fsets i32-vec) (idx i64) (w i64) (dst i32-vec)) -> i32-vec
+  ;; Extracts the 8-word FIRST set of rule idx from flat table fsets into unique dst.
+  (def- rule-first-slice ((fsets i32-vec) (idx i64) (w i64) (dst !i32-vec)) -> i32-vec
     (if (fx>= w 8)
       dst
       (rule-first-slice fsets idx (fx+ w 1) (i32-vec-set dst w (i32-vec-ref fsets (fx+ (fxshl idx 3) w))))))
@@ -798,7 +798,7 @@
           ((PRef nm)
            (let ((idx (map-get-or rmap nm -1)))
              (first-work rest nul fsets rmap
-               (if (fx>= idx 0) (bset-union acc (rule-first-slice fsets idx 0 (bset-empty))) acc))))
+               (if (fx>= idx 0) (bset-union acc (rule-first-slice fsets idx 0 (i32-vec-make 8 0))) acc))))
           (_ (first-work rest nul fsets rmap acc))))))
 
   ;; Sound superset of bytes that can begin a non-empty match of expression e (O(1) stack).
@@ -932,24 +932,34 @@
         ((r/Err m) (r/Err m))
         ((r/Ok st) (check-all-rules rules (fx+ i 1) n rmap (car st) max-n (cdr st))))))
 
-  ;; One sweep of the monotone least-fixed-point nullability solver.
-  (def- nul-sweep ((rules (vec PegRule)) (i i64) (n i64) (rmap (map str i64))
-                   (nul i32-vec) (chg bool)) -> (values i32-vec bool)
-    (cond
-      ((fx>= i n) (values nul chg))
-      ((not (fx= (i32-vec-ref nul i) 0))
-       (nul-sweep rules (fx+ i 1) n rmap nul chg))
-      ((expr-nullable? (pegrule-expr (vec-ref rules i)) nul rmap)
-       (nul-sweep rules (fx+ i 1) n rmap (i32-vec-set nul i 1) t))
-      (t (nul-sweep rules (fx+ i 1) n rmap nul chg))))
+  ;; Copies src[i..n) into fresh unique dst in O(n).
+  (def- copy-i32-vec ((src i32-vec) (dst !i32-vec) (i i64) (n i64)) -> !i32-vec
+    (if (fx>= i n) dst (copy-i32-vec src (i32-vec-set dst i (i32-vec-ref src i)) (fx+ i 1) n)))
 
-  ;; Iterates nullability sweeps until convergence (at most n passes).
+  ;; Sets dst[idx] = 1 for every rule index in newly in-place.
+  (def- mark-nul-list ((newly (list i64)) (dst !i32-vec)) -> i32-vec
+    (if (null newly) dst (mark-nul-list (cdr newly) (i32-vec-set dst (car newly) 1))))
+
+  ;; One sweep of the monotone least-fixed-point nullability solver, collecting newly nullable rule indices.
+  (def- nul-sweep ((rules (vec PegRule)) (i i64) (n i64) (rmap (map str i64))
+                   (nul i32-vec) (newly (list i64))) -> (list i64)
+    (cond
+      ((fx>= i n) newly)
+      ((not (fx= (i32-vec-ref nul i) 0))
+       (nul-sweep rules (fx+ i 1) n rmap nul newly))
+      ((expr-nullable? (pegrule-expr (vec-ref rules i)) nul rmap)
+       (nul-sweep rules (fx+ i 1) n rmap nul (cons i newly)))
+      (t (nul-sweep rules (fx+ i 1) n rmap nul newly))))
+
+  ;; Iterates nullability sweeps until convergence (at most n passes, at most one copy per sweep).
   (def- compute-nullable ((rules (vec PegRule)) (n i64) (rmap (map str i64))
                           (nul i32-vec) (iters i64)) -> i32-vec
     (if (fx> iters n)
       nul
-      (bind ((nul2 i32-vec) (chg bool)) (nul-sweep rules 0 n rmap nul nil)
-        (if chg (compute-nullable rules n rmap nul2 (fx+ iters 1)) nul2))))
+      (let ((newly (nul-sweep rules 0 n rmap nul nil)))
+        (if (null newly)
+          nul
+          (compute-nullable rules n rmap (mark-nul-list newly (copy-i32-vec nul (i32-vec-make n 0) 0 n)) (fx+ iters 1))))))
 
   ;; Iterative O(1)-stack nullable-loop check over worklist wl.
   (def- check-loops-wl ((wl (list PegExpr)) (rname str) (nul i32-vec) (rmap (map str i64))) -> (? str)
@@ -1018,20 +1028,20 @@
       (let ((es (expr-left-calls (pegrule-expr (vec-ref rules i)) nul rmap include-la nil)))
         (build-left-adj rules (fx+ i 1) n nul rmap include-la (cons es acc)))))
 
-  ;; Pops Tarjan stack through root u, clearing onstk flags and returning (comp, rest-tstk, updated-onstk).
-  (def- tarjan-pop-comp ((u i64) (tstk (list i64)) (onstk i32-vec)
-                         (comp (list i64))) -> (values (list i64) (list i64) i32-vec)
+  ;; Pops Tarjan stack through root u, returning (comp, rest-tstk).
+  (def- tarjan-pop-comp ((u i64) (tstk (list i64)) (comp (list i64))) -> (values (list i64) (list i64))
     (if (null tstk)
-      (values comp nil onstk)
-      (let* ((w (car tstk))
-             (rest (cdr tstk))
-             (on2 (i32-vec-set onstk w 0))
-             (c2 (cons w comp)))
-        (if (fx= w u) (values c2 rest on2) (tarjan-pop-comp u rest on2 c2)))))
+      (values comp nil)
+      (let* ((w (car tstk)) (rest (cdr tstk)) (c2 (cons w comp)))
+        (if (fx= w u) (values c2 rest) (tarjan-pop-comp u rest c2)))))
 
-  ;; Iterative O(V+E) Tarjan SCC step with O(1) native stack, emitting SCCs in reverse topological order (sinks first).
+  ;; Clears onstk[w] = 0 in-place for every node w in popped SCC comp.
+  (def- clear-onstk! ((comp (list i64)) (onstk !i32-vec)) -> !i32-vec
+    (if (null comp) onstk (clear-onstk! (cdr comp) (i32-vec-set onstk (car comp) 0))))
+
+  ;; Iterative O(V+E) Tarjan SCC step with O(1) native stack and in-place unique arrays, emitting SCCs sinks first.
   (def- tarjan-dfs ((adj (vec (list i64))) (n i64) (next-root i64)
-                    (dfs (list (pair i64 (list i64)))) (disc i32-vec) (low i32-vec) (onstk i32-vec)
+                    (dfs (list (pair i64 (list i64)))) (disc !i32-vec) (low !i32-vec) (onstk !i32-vec)
                     (tstk (list i64)) (timer i64) (sccs (list (list i64)))) -> (list (list i64))
     (cond
       ((null dfs)
@@ -1054,14 +1064,15 @@
               (rest-dfs (cdr dfs)))
          (if (null nbrs)
            (let* ((lu (i32-vec-ref low u))
-                  (low2 (if (null rest-dfs)
-                          low
-                          (let* ((p (car (car rest-dfs)))
-                                 (lp (i32-vec-ref low p)))
-                            (if (fx< lu lp) (i32-vec-set low p lu) low)))))
-             (if (fx= lu (i32-vec-ref disc u))
-               (bind ((comp (list i64)) (tstk2 (list i64)) (on2 i32-vec)) (tarjan-pop-comp u tstk onstk nil)
-                 (tarjan-dfs adj n next-root rest-dfs disc low2 on2 tstk2 timer (cons comp sccs)))
+                  (du (i32-vec-ref disc u))
+                  ((low2 !i32-vec) (if (null rest-dfs)
+                                     low
+                                     (let* ((p (car (car rest-dfs)))
+                                            (lp (i32-vec-ref low p)))
+                                       (if (fx< lu lp) (i32-vec-set low p lu) low)))))
+             (if (fx= lu du)
+               (bind ((comp (list i64)) (tstk2 (list i64))) (tarjan-pop-comp u tstk nil)
+                 (tarjan-dfs adj n next-root rest-dfs disc low2 (clear-onstk! comp onstk) tstk2 timer (cons comp sccs)))
                (tarjan-dfs adj n next-root rest-dfs disc low2 onstk tstk timer sccs)))
            (let* ((v (car nbrs))
                   (dfs1 (cons (cons u (cdr nbrs)) rest-dfs))
@@ -1089,12 +1100,12 @@
   (def- list-has-i64? ((x i64) (xs (list i64))) -> bool
     (cond ((null xs) nil) ((fx= (car xs) x) t) (t (list-has-i64? x (cdr xs)))))
 
-  ;; Marks every rule index in comp with positive SCC ID sid in lr.
-  (def- mark-scc-nodes ((comp (list i64)) (sid i64) (lr i32-vec)) -> i32-vec
+  ;; Marks every rule index in comp with positive SCC ID sid in unique lr in-place.
+  (def- mark-scc-nodes ((comp (list i64)) (sid i64) (lr !i32-vec)) -> !i32-vec
     (if (null comp) lr (mark-scc-nodes (cdr comp) sid (i32-vec-set lr (car comp) sid))))
 
   ;; Assigns 0 to non-LR rules and a distinct positive SCC ID (1..K) to each direct or indirect LR cycle SCC.
-  (def- assign-lr-sccs ((sccs (list (list i64))) (adj (vec (list i64))) (sid i64) (lr i32-vec)) -> i32-vec
+  (def- assign-lr-sccs ((sccs (list (list i64))) (adj (vec (list i64))) (sid i64) (lr !i32-vec)) -> i32-vec
     (if (null sccs)
       lr
       (let* ((comp (car sccs))
@@ -1105,48 +1116,48 @@
           (assign-lr-sccs (cdr sccs) adj (fx+ sid 1) (mark-scc-nodes comp sid lr))
           (assign-lr-sccs (cdr sccs) adj sid lr)))))
 
-  ;; Copies 8-word set src into fsets[base..base+7].
-  (def- write-bset8 ((fsets i32-vec) (base i64) (src i32-vec) (w i64)) -> i32-vec
+  ;; Copies 8-word set src into unique fsets[base..base+7] in-place.
+  (def- write-bset8 ((fsets !i32-vec) (base i64) (src i32-vec) (w i64)) -> !i32-vec
     (if (fx>= w 8) fsets (write-bset8 (i32-vec-set fsets (fx+ base w) (i32-vec-ref src w)) base src (fx+ w 1))))
 
-  ;; ORs 8-word slice fsets[src-base..+7] into accumulator bset dst.
-  (def- bset-or-slice ((dst i32-vec) (fsets i32-vec) (src-base i64) (w i64)) -> i32-vec
+  ;; ORs 8-word slice fsets[src-base..+7] into unique accumulator bset dst in-place.
+  (def- bset-or-slice ((dst !i32-vec) (fsets &i32-vec) (src-base i64) (w i64)) -> !i32-vec
     (if (fx>= w 8)
       dst
       (bset-or-slice (i32-vec-set dst w (fxor (i32-vec-ref dst w) (i32-vec-ref fsets (fx+ src-base w))))
         fsets src-base (fx+ w 1))))
 
-  ;; Seeds fsets with each rule's direct non-recursive local FIRST bytes.
+  ;; Seeds unique fsets with each rule's direct non-recursive local FIRST bytes in O(V).
   (def- seed-local-first ((rules (vec PegRule)) (i i64) (n i64) (nul i32-vec) (rmap (map str i64))
-                          (empty-f i32-vec) (fsets i32-vec)) -> i32-vec
+                          (empty-f i32-vec) (fsets !i32-vec)) -> !i32-vec
     (if (fx>= i n)
       fsets
       (let ((lf (expr-first-set (pegrule-expr (vec-ref rules i)) nul empty-f rmap)))
         (seed-local-first rules (fx+ i 1) n nul rmap empty-f (write-bset8 fsets (fxshl i 3) lf 0)))))
 
-  ;; Unions fsets[v] over all neighbor indices v in nbrs into acc.
-  (def- union-nbr-first ((nbrs (list i64)) (fsets i32-vec) (acc i32-vec)) -> i32-vec
+  ;; Unions fsets[v] over all neighbor indices v in nbrs into unique acc.
+  (def- union-nbr-first ((nbrs (list i64)) (fsets &i32-vec) (acc !i32-vec)) -> !i32-vec
     (if (null nbrs) acc (union-nbr-first (cdr nbrs) fsets (bset-or-slice acc fsets (fxshl (car nbrs) 3) 0))))
 
-  ;; Unions fsets[u] and all outgoing neighbors' fsets over every rule u in SCC comp.
-  (def- union-scc-first ((comp (list i64)) (adj (vec (list i64))) (fsets i32-vec) (acc i32-vec)) -> i32-vec
+  ;; Unions fsets[u] and all outgoing neighbors' fsets over every rule u in SCC comp into unique acc.
+  (def- union-scc-first ((comp (list i64)) (adj (vec (list i64))) (fsets &i32-vec) (acc !i32-vec)) -> i32-vec
     (if (null comp)
       acc
       (let* ((u (car comp))
-             (a1 (bset-or-slice acc fsets (fxshl u 3) 0))
-             (a2 (union-nbr-first (vec-ref adj u) fsets a1)))
+             ((a1 !i32-vec) (bset-or-slice acc fsets (fxshl u 3) 0))
+             ((a2 !i32-vec) (union-nbr-first (vec-ref adj u) fsets a1)))
         (union-scc-first (cdr comp) adj fsets a2))))
 
-  ;; Writes unified 8-word set uni to every rule u in SCC comp.
-  (def- write-scc-first ((comp (list i64)) (uni i32-vec) (fsets i32-vec)) -> i32-vec
+  ;; Writes unified 8-word set uni to every rule u in SCC comp in-place.
+  (def- write-scc-first ((comp (list i64)) (uni i32-vec) (fsets !i32-vec)) -> !i32-vec
     (if (null comp) fsets (write-scc-first (cdr comp) uni (write-bset8 fsets (fxshl (car comp) 3) uni 0))))
 
-  ;; Propagates exact FIRST sets across all SCCs in reverse topological order in one O(V+E) pass (never truncates).
-  (def- propagate-first-sccs ((sccs (list (list i64))) (adj (vec (list i64))) (fsets i32-vec)) -> i32-vec
+  ;; Propagates exact FIRST sets across all SCCs in reverse topological order in one O(V+E) pass in-place.
+  (def- propagate-first-sccs ((sccs (list (list i64))) (adj (vec (list i64))) (fsets !i32-vec)) -> i32-vec
     (if (null sccs)
       fsets
       (let* ((comp (car sccs))
-             (uni (union-scc-first comp adj fsets (bset-empty))))
+             (uni (union-scc-first comp adj fsets (i32-vec-make 8 0))))
         (propagate-first-sccs (cdr sccs) adj (write-scc-first comp uni fsets)))))
 
   ;; Validates parsed or programmatic PegRules and runs nullability, loop, Tarjan LR-SCC, and exact 1-pass FIRST analyses.
@@ -1174,6 +1185,6 @@
                            (first-adj (build-left-adj rules 0 nr nul rmap nil nil))
                            (first-sccs (tarjan-sccs first-adj nr))
                            (empty-f (i32-vec-make (fxshl nr 3) 0))
-                           (f0 (seed-local-first rules 0 nr nul rmap empty-f empty-f))
+                           ((f0 !i32-vec) (seed-local-first rules 0 nr nul rmap empty-f (i32-vec-make (fxshl nr 3) 0)))
                            (fsets (propagate-first-sccs first-sccs first-adj f0)))
                       (r/Ok (make-validatedgrammar rules rmap sidx nul lr fsets has-cap))))))))))))))

@@ -445,30 +445,45 @@
             ((kw-at? s p n "xref") (classic-section d (fx+ p 4) done))
             (t (bind ((res (r/Result Section str)) (_w i64)) (stream-section d off) res)))))
 
-  ;; Merges a newer trailer over an older one (first-key-wins lookup keeps the newer value).
-  (def- merge-trailer ((newer po/Obj) (older po/Obj)) -> po/Obj
-    (match newer
-      ((po/PDict kv) (match older ((po/PDict kv2) (po/PDict (append kv kv2))) (_ newer)))
-      (_ older)))
+  ;; Prepends entries of xs in reverse order onto acc in O(|xs|) time without re-copying acc.
+  (def- rev-onto-kv ((xs (list (pair str po/Obj))) (acc (list (pair str po/Obj)))) -> (list (pair str po/Obj))
+    (if (null xs) acc (rev-onto-kv (cdr xs) (cons (car xs) acc))))
 
-  ;; Follows the /Prev chain newest first, merging entries and trailers; offsets already seen stop the chain, and so
-  ;; does cross-reference stream decoding past the total limit (used bytes so far, checked first so that the last
-  ;; section counts too; an error when strict).
-  (def- chain ((d Doc) (off i64) (seen (list i64)) (m (map i64 XRef)) (tr po/Obj) (k i64) (strict bool) (done (list i64))
-               (used i64)) -> (r/Result Doc str)
+  ;; Appends older trailer dictionary entries onto reversed accumulator tr-rev so newer keys precede older ones.
+  (def- push-trailer ((tr-rev (list (pair str po/Obj))) (has-tr bool) (older po/Obj))
+    -> (values (list (pair str po/Obj)) bool)
+    (match older
+      ((po/PDict kv2) (values (rev-onto-kv kv2 tr-rev) t))
+      (_ (values tr-rev has-tr))))
+
+  ;; Materializes reversed trailer accumulator into a single PDict (or PNull when no trailer dictionary was seen).
+  (def- finish-trailer ((tr-rev (list (pair str po/Obj))) (has-tr bool)) -> po/Obj
+    (if has-tr (po/PDict (reverse tr-rev)) (po/PNull)))
+
+  ;; Follows the /Prev chain newest first, merging entries and trailers in O(total-keys) time; offsets already seen
+  ;; stop the chain, and so does cross-reference stream decoding past the total limit (used bytes so far, checked
+  ;; first so that the last section counts too; an error when strict).
+  (def- chain ((d Doc) (off i64) (seen (list i64)) (m (map i64 XRef)) (tr-rev (list (pair str po/Obj))) (has-tr bool)
+               (k i64) (strict bool) (done (list i64)) (used i64)) -> (r/Result Doc str)
     (cond
       ((fx> used (po/limits-max-total (doc-limits d)))
-       (if strict (r/Err "pdf: decoded cross-reference streams exceed limit") (r/Ok (doc-with-trailer (doc-with-xref d m) tr))))
-      ((fx< off 0) (r/Ok (doc-with-trailer (doc-with-xref d m) tr)))
-      ((not (null (member off seen))) (if strict (r/Err "pdf: cyclic /Prev chain") (r/Ok (doc-with-trailer (doc-with-xref d m) tr))))
+       (if strict (r/Err "pdf: decoded cross-reference streams exceed limit")
+         (r/Ok (doc-with-trailer (doc-with-xref d m) (finish-trailer tr-rev has-tr)))))
+      ((fx< off 0) (r/Ok (doc-with-trailer (doc-with-xref d m) (finish-trailer tr-rev has-tr))))
+      ((not (null (member off seen)))
+       (if strict (r/Err "pdf: cyclic /Prev chain")
+         (r/Ok (doc-with-trailer (doc-with-xref d m) (finish-trailer tr-rev has-tr)))))
       ((fx> k 1024) (r/Err "pdf: too many cross-reference sections"))
       (t (match (section-at (doc-with-xref d m) off done)
-           ((r/Err e) (if (or strict (fx= k 0)) (r/Err e) (r/Ok (doc-with-trailer (doc-with-xref d m) tr))))
+           ((r/Err e) (if (or strict (fx= k 0)) (r/Err e)
+                        (r/Ok (doc-with-trailer (doc-with-xref d m) (finish-trailer tr-rev has-tr)))))
            ((r/Ok sec)
             (let ((m2 (fold-entries (map-keys (section-entries sec)) (section-entries sec) m (doc-limits d))))
               (if (fx> (len m2) (po/limits-max-xref (doc-limits d))) (r/Err "pdf: too many cross-reference entries")
-                (chain d (section-prev sec) (cons off seen) m2 (merge-trailer tr (section-trailer sec)) (fx+ k 1) strict
-                       (if (fx< (section-xstm sec) 0) done (cons (section-xstm sec) done)) (fx+ used (section-decoded sec))))))))))
+                (bind ((tr2 (list (pair str po/Obj))) (has2 bool)) (push-trailer tr-rev has-tr (section-trailer sec))
+                  (chain d (section-prev sec) (cons off seen) m2 tr2 has2 (fx+ k 1) strict
+                         (if (fx< (section-xstm sec) 0) done (cons (section-xstm sec) done))
+                         (fx+ used (section-decoded sec)))))))))))
 
   ;; Adds a section's entries to the merged map (older sections never override newer ones).
   (def- fold-entries ((ks (list i64)) (sec (map i64 XRef)) (m (map i64 XRef)) (lim po/Limits)) -> (map i64 XRef)
@@ -642,7 +657,7 @@
       (if (equal ver "") (r/Err "pdf: missing %PDF header")
         (let* ((d0 (make-doc s (map) (po/PNull) (map) lim ver nil (end-index s))) (sx (find-startxref s))
                (off (if (fx< sx 0) -1 (bind ((v i64) (_e i64)) (uint-tok s (fx+ sx 9) (len s)) v)))
-               (first (if (fx< off 0) (r/Err "pdf: startxref not found") (chain d0 off nil (map) (po/PNull) 0 (not repair?) nil 0)))
+               (first (if (fx< off 0) (r/Err "pdf: startxref not found") (chain d0 off nil (map) nil nil 0 (not repair?) nil 0)))
                (opened (match first
                          ((r/Ok d) (cond ((po/dict-has? (doc-trailer d) "Root") (r/Ok d)) (repair? (repair d0)) (t (r/Err "pdf: trailer has no /Root"))))
                          ((r/Err e) (if (or (not repair?) (equal e "pdf: too many cross-reference entries")) (r/Err e) (repair d0))))))
