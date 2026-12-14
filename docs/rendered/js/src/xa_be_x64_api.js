@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 158 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3842,7 +3842,144 @@ function xaBeX64PpDm120OkP(d, r1, ltM, noMvRetP) {
  * Demote `op 120` (`movsxd r64, dword [b+i*4+d]`) -> zero-extending `op 42` (`mov r32, dword [b+i*4+d]`)
  * whenever `d`'s upper 32 bits are provably unobservable (Patterns A/B/C), eliminating Zen 4's ~12-cycle
  * 32->64 sign-extending STLF replay stall with ZERO extra instructions!
+ * R21-2: Parallelize 32-bit in-place `+1` overflow checks & break serial copy chains:
+ *   (1) `(135 d b o) (145 32 d d) (11 d 1) (10 d 2147483647) (5 "g" L) (136 b o d)` with `d` & flags dead at `L` and
+ *       after `(136 b o d)` -> `(135 d b o) (10 d 2147483647) (5 "e" L) (11 d 1) (136 b o d)`: drops `movslq` AND
+ *       runs `add $1 -> store` in parallel with `cmp+je` (100% bit-exact: `i32(M)+1 > INT32_MAX <=> u32(M) == 0x7fffffff`!).
+ *   (2) `(1 b a) (1 c b)` -> `(1 b a) (1 c a)`, and `(1 b a) (10 b K)` -> `(1 b a) (10 a K)` (breaks serial chains!).
  */
+// local
+function xaBeX64PpI32IncTry(xs, ltM, noMvRetP) {
+  if (((xs === null) ||
+    (tail(xs) === null) ||
+    (tail(tail(xs)) === null) ||
+    (tail(tail(tail(xs))) === null) ||
+    (tail(tail(tail(tail(xs)))) === null) ||
+    (tail(tail(tail(tail(tail(xs))))) === null))) {
+    return null;
+  } else {
+    const i0 = head(xs);
+    const i1 = head(tail(xs));
+    const i2 = nth(2n, xs);
+    const i3 = nth(3n, xs);
+    const i4 = nth(4n, xs);
+    const i5 = nth(5n, xs);
+    const rest = tail(tail(tail(tail(tail(tail(xs))))));
+    if (((head(i0) === 135n) &&
+      al_truthy((() => {
+        const d = nth(1n, i0);
+        const b = nth(2n, i0);
+        const o = nth(3n, i0);
+        return (
+          (!(d === 4n))
+            ? (
+              (!(d === 5n))
+                ? (
+                  (!(d === b))
+                    ? (
+                      al_equal(i1, [145n, 32n, d, d])
+                        ? (
+                          al_equal(i2, [11n, d, 1n])
+                            ? (
+                              al_equal(i3, [10n, d, 2147483647n])
+                                ? (
+                                  (head(i4) === 5n)
+                                    ? (
+                                      al_equal(nth(1n, i4), "g")
+                                        ? (
+                                          al_equal(i5, [136n, b, o, d])
+                                            ? (() => {
+                                              const tl = (ltM.get(nth(2n, i4)) ?? null);
+                                              return (
+                                                (!(tl === null))
+                                                  ? (
+                                                    al_truthy(xaBeX64PpR2DeadSrP(d, tl, ltM, noMvRetP, 96n))
+                                                      ? (
+                                                        al_truthy(xaBeX64PpR2FlagsDeadLtP(tl, ltM, 16n))
+                                                          ? (
+                                                            al_truthy(xaBeX64PpR2DeadSrP(d, rest, ltM, noMvRetP, 96n))
+                                                              ? xaBeX64PpR2FlagsDeadLtP(rest, ltM, 16n)
+                                                              : null
+                                                          )
+                                                          : null
+                                                      )
+                                                      : null
+                                                  )
+                                                  : null
+                                              );
+                                            })()
+                                            : null
+                                        )
+                                        : null
+                                    )
+                                    : null
+                                )
+                                : null
+                            )
+                            : null
+                        )
+                        : null
+                    )
+                    : null
+                )
+                : null
+            )
+            : null
+        );
+      })()))) {
+      return cons([i0, i3, [5n, "e", nth(2n, i4)], i2, i5], rest);
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Forward copy `(1 b a)` through up to `k` straight-line instructions that do not modify `a` or `b`,
+ * replacing reads of `b` in `(1 c b)`, `(10 b K)`, `(28 b b)`, `(34|35|36)`-transparent ops with `a`;
+ * returns updated suffix `(cons chg new-r1)`. If `b` is dead in `new-r1`, the caller drops `(1 b a)`!
+ */
+// local
+/** @param {bigint} b @param {bigint} a @param {bigint} k */
+function xaBeX64PpCpRwWin(b, a, xs, k, acc, chg) {
+  if (((xs === null) || (k <= 0n))) {
+    return cons(chg, xaRevPrepend(acc, xs));
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    if (((op === 1n) &&
+      (nth(2n, ins) === b) &&
+      (!(nth(1n, ins) === a)) &&
+      (!(nth(1n, ins) === b)) &&
+      (!(nth(1n, ins) === 4n)) &&
+      (!(nth(1n, ins) === 5n)))) {
+      return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons([1n, nth(1n, ins), a], acc), true);
+    } else if (((op === 10n) && (nth(1n, ins) === b))) {
+      return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons([10n, a, nth(2n, ins)], acc), true);
+    } else if (((op === 28n) && (nth(1n, ins) === b) && (nth(2n, ins) === b))) {
+      return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons([28n, a, a], acc), true);
+    } else if ((((op === 34n) ||
+        (op === 35n) ||
+        (op === 36n) ||
+        (op === 11n) ||
+        (op === 12n) ||
+        (op === 31n) ||
+        (op === 32n) ||
+        (op === 33n)) &&
+      (!(nth(1n, ins) === a)) &&
+      (!(nth(1n, ins) === b)))) {
+      return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons(ins, acc), chg);
+    } else if ((((op === 1n) || (op === 4n) || (op === 14n)) &&
+      (!(nth(1n, ins) === a)) &&
+      (!(nth(1n, ins) === b)) &&
+      ((op === 4n) || (!(nth(2n, ins) === b))))) {
+      return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons(ins, acc), chg);
+    } else {
+      return cons(chg, xaRevPrepend(acc, xs));
+    }
+  }
+}
+
 // local
 function xaBeX64PpDm120Rw(xs, ltM, noMvRetP, acc) {
   if ((xs === null)) {
@@ -3850,12 +3987,27 @@ function xaBeX64PpDm120Rw(xs, ltM, noMvRetP, acc) {
   } else {
     const ins = head(xs);
     const r1 = tail(xs);
-    const nins = (
-      ((head(ins) === 120n) && al_truthy(xaBeX64PpDm120OkP(nth(1n, ins), r1, ltM, noMvRetP)))
-        ? [42n, nth(1n, ins), nth(2n, ins), nth(3n, ins), xaIdxDisp(ins)]
-        : ins
-    );
-    return xaBeX64PpDm120Rw(r1, ltM, noMvRetP, cons(nins, acc));
+    const incHit = xaBeX64PpI32IncTry(xs, ltM, noMvRetP);
+    if ((!(incHit === null))) {
+      return xaBeX64PpDm120Rw(tail(incHit), ltM, noMvRetP, xaRevPrepend(head(incHit), acc));
+    } else if (((head(ins) === 1n) &&
+      pairp(r1) &&
+      (!(nth(1n, ins) === nth(2n, ins))) &&
+      (!(nth(1n, ins) === 4n)) &&
+      (!(nth(2n, ins) === 4n)) &&
+      (!(nth(1n, ins) === 5n)) &&
+      (!(nth(2n, ins) === 5n)))) {
+      const b = nth(1n, ins);
+      const a = nth(2n, ins);
+      const cw = xaBeX64PpCpRwWin(b, a, r1, 4n, null, null);
+      const nr1 = (al_truthy(head(cw)) ? tail(cw) : r1);
+      const deadB = (al_truthy(head(cw)) ? xaBeX64PpR2DeadSrP(b, nr1, ltM, noMvRetP, 96n) : null);
+      return xaBeX64PpDm120Rw(nr1, ltM, noMvRetP, (al_truthy(deadB) ? acc : cons(ins, acc)));
+    } else if (((head(ins) === 120n) && al_truthy(xaBeX64PpDm120OkP(nth(1n, ins), r1, ltM, noMvRetP)))) {
+      return xaBeX64PpDm120Rw(r1, ltM, noMvRetP, cons([42n, nth(1n, ins), nth(2n, ins), nth(3n, ins), xaIdxDisp(ins)], acc));
+    } else {
+      return xaBeX64PpDm120Rw(r1, ltM, noMvRetP, cons(ins, acc));
+    }
   }
 }
 

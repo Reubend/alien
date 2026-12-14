@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 158 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3984,6 +3984,160 @@ func xaBeX64PpDm120OkP(d int64, r1 any, ltM any, noMvRetP any) bool {
 // Demote `op 120` (`movsxd r64, dword [b+i*4+d]`) -> zero-extending `op 42` (`mov r32, dword [b+i*4+d]`)
 // whenever `d`'s upper 32 bits are provably unobservable (Patterns A/B/C), eliminating Zen 4's ~12-cycle
 // 32->64 sign-extending STLF replay stall with ZERO extra instructions!
+// R21-2: Parallelize 32-bit in-place `+1` overflow checks & break serial copy chains:
+//   (1) `(135 d b o) (145 32 d d) (11 d 1) (10 d 2147483647) (5 "g" L) (136 b o d)` with `d` & flags dead at `L` and
+//       after `(136 b o d)` -> `(135 d b o) (10 d 2147483647) (5 "e" L) (11 d 1) (136 b o d)`: drops `movslq` AND
+//       runs `add $1 -> store` in parallel with `cmp+je` (100% bit-exact: `i32(M)+1 > INT32_MAX <=> u32(M) == 0x7fffffff`!).
+//   (2) `(1 b a) (1 c b)` -> `(1 b a) (1 c a)`, and `(1 b a) (10 b K)` -> `(1 b a) (10 a K)` (breaks serial chains!).
+// local
+func xaBeX64PpI32IncTry(xs any, ltM any, noMvRetP any) any {
+	if ((xs == nil) ||
+		(alTail(xs) == nil) ||
+		(alTail(alTail(xs)) == nil) ||
+		(alTail(alTail(alTail(xs))) == nil) ||
+		(alTail(alTail(alTail(alTail(xs)))) == nil) ||
+		(alTail(alTail(alTail(alTail(alTail(xs))))) == nil)) {
+		return nil
+	} else {
+		i0 := alHead(xs)
+		i1 := alHead(alTail(xs))
+		i2 := nth(2, xs)
+		i3 := nth(3, xs)
+		i4 := nth(4, xs)
+		i5 := nth(5, xs)
+		rest := alTail(alTail(alTail(alTail(alTail(alTail(xs))))))
+		if ((alHead(i0) == 135) &&
+			alTruthy(func() any {
+				d := nth(1, i0)
+				b := nth(2, i0)
+				o := nth(3, i0)
+				return alAnd(
+					(!(d == 4)),
+					func() any {
+						return alAnd(
+							(!(d == 5)),
+							func() any {
+								return alAnd(
+									(!(d == b)),
+									func() any {
+										return alAnd(
+											alEqual(i1, []any{145, 32, d, d}),
+											func() any {
+												return alAnd(
+													alEqual(i2, []any{11, d, 1}),
+													func() any {
+														return alAnd(
+															alEqual(i3, []any{10, d, 2147483647}),
+															func() any {
+																return alAnd(
+																	(alHead(i4) == 5),
+																	func() any {
+																		return alAnd(
+																			alEqual(nth(1, i4), "g"),
+																			func() any {
+																				return alAnd(
+																					alEqual(i5, []any{136, b, o, d}),
+																					func() any {
+																						return func() any {
+																							tl := alGet(ltM, nth(2, i4))
+																							return alAnd(
+																								(!(tl == nil)),
+																								func() any {
+																									return alAnd(
+																										xaBeX64PpR2DeadSrP(d, tl, ltM, noMvRetP, 96),
+																										func() any {
+																											return alAnd(
+																												xaBeX64PpR2FlagsDeadLtP(tl, ltM, 16),
+																												func() any {
+																													return alAnd(
+																														xaBeX64PpR2DeadSrP(d, rest, ltM, noMvRetP, 96),
+																														func() any {
+																															return xaBeX64PpR2FlagsDeadLtP(rest, ltM, 16)
+																														},
+																													)
+																												},
+																											)
+																										},
+																									)
+																								},
+																							)
+																						}()
+																					},
+																				)
+																			},
+																		)
+																	},
+																)
+															},
+														)
+													},
+												)
+											},
+										)
+									},
+								)
+							},
+						)
+					},
+				)
+			}())) {
+			return alCons([]any{i0, i3, []any{5, "e", nth(2, i4)}, i2, i5}, rest)
+		} else {
+			return nil
+		}
+	}
+}
+
+// Forward copy `(1 b a)` through up to `k` straight-line instructions that do not modify `a` or `b`,
+// replacing reads of `b` in `(1 c b)`, `(10 b K)`, `(28 b b)`, `(34|35|36)`-transparent ops with `a`;
+// returns updated suffix `(cons chg new-r1)`. If `b` is dead in `new-r1`, the caller drops `(1 b a)`!
+// local
+func xaBeX64PpCpRwWin(b int64, a int64, xs any, k int64, acc any, chg any) any {
+	if ((xs == nil) || (k <= 0)) {
+		return alCons(chg, xaRevPrepend(acc, xs))
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if ((op == 1) &&
+			(nth(2, ins) == b) &&
+			(!(nth(1, ins) == a)) &&
+			(!(nth(1, ins) == b)) &&
+			(!(nth(1, ins) == 4)) &&
+			(!(nth(1, ins) == 5))) {
+			return xaBeX64PpCpRwWin(b, a, alTail(xs), alWrap((k - 1)), alCons([]any{1, nth(1, ins), a}, acc), true)
+		} else if ((op == 10) && (nth(1, ins) == b)) {
+			return xaBeX64PpCpRwWin(
+				b,
+				a,
+				alTail(xs),
+				alWrap((k - 1)),
+				alCons([]any{10, a, nth(2, ins)}, acc),
+				true,
+			)
+		} else if ((op == 28) && (nth(1, ins) == b) && (nth(2, ins) == b)) {
+			return xaBeX64PpCpRwWin(b, a, alTail(xs), alWrap((k - 1)), alCons([]any{28, a, a}, acc), true)
+		} else if (((op == 34) ||
+				(op == 35) ||
+				(op == 36) ||
+				(op == 11) ||
+				(op == 12) ||
+				(op == 31) ||
+				(op == 32) ||
+				(op == 33)) &&
+			(!(nth(1, ins) == a)) &&
+			(!(nth(1, ins) == b))) {
+			return xaBeX64PpCpRwWin(b, a, alTail(xs), alWrap((k - 1)), alCons(ins, acc), chg)
+		} else if (((op == 1) || (op == 4) || (op == 14)) &&
+			(!(nth(1, ins) == a)) &&
+			(!(nth(1, ins) == b)) &&
+			((op == 4) || (!(nth(2, ins) == b)))) {
+			return xaBeX64PpCpRwWin(b, a, alTail(xs), alWrap((k - 1)), alCons(ins, acc), chg)
+		} else {
+			return alCons(chg, xaRevPrepend(acc, xs))
+		}
+	}
+}
+
 // local
 func xaBeX64PpDm120Rw(xs any, ltM any, noMvRetP any, acc any) any {
 	if (xs == nil) {
@@ -3991,8 +4145,37 @@ func xaBeX64PpDm120Rw(xs any, ltM any, noMvRetP any, acc any) any {
 	} else {
 		ins := alHead(xs)
 		r1 := alTail(xs)
-		nins := func() any { if ((alHead(ins) == 120) && alTruthy(xaBeX64PpDm120OkP(nth(1, ins), r1, ltM, noMvRetP))) { return []any{42, nth(1, ins), nth(2, ins), nth(3, ins), xaIdxDisp(ins)} }; return ins }()
-		return xaBeX64PpDm120Rw(r1, ltM, noMvRetP, alCons(nins, acc))
+		incHit := xaBeX64PpI32IncTry(xs, ltM, noMvRetP)
+		if (!(incHit == nil)) {
+			return xaBeX64PpDm120Rw(alTail(incHit), ltM, noMvRetP, xaRevPrepend(alHead(incHit), acc))
+		} else if ((alHead(ins) == 1) &&
+			pairp(r1) &&
+			(!(nth(1, ins) == nth(2, ins))) &&
+			(!(nth(1, ins) == 4)) &&
+			(!(nth(2, ins) == 4)) &&
+			(!(nth(1, ins) == 5)) &&
+			(!(nth(2, ins) == 5))) {
+			b := nth(1, ins)
+			a := nth(2, ins)
+			cw := xaBeX64PpCpRwWin(b, a, r1, 4, nil, nil)
+			nr1 := func() any { if alTruthy(alHead(cw)) { return alTail(cw) }; return r1 }()
+			deadB := alAnd(alHead(cw), func() any { return xaBeX64PpR2DeadSrP(b, nr1, ltM, noMvRetP, 96) })
+			return xaBeX64PpDm120Rw(
+				nr1,
+				ltM,
+				noMvRetP,
+				func() any { if alTruthy(deadB) { return acc }; return alCons(ins, acc) }(),
+			)
+		} else if ((alHead(ins) == 120) && alTruthy(xaBeX64PpDm120OkP(nth(1, ins), r1, ltM, noMvRetP))) {
+			return xaBeX64PpDm120Rw(
+				r1,
+				ltM,
+				noMvRetP,
+				alCons([]any{42, nth(1, ins), nth(2, ins), nth(3, ins), xaIdxDisp(ins)}, acc),
+			)
+		} else {
+			return xaBeX64PpDm120Rw(r1, ltM, noMvRetP, alCons(ins, acc))
+		}
 	}
 }
 

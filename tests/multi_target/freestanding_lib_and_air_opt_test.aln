@@ -4169,6 +4169,128 @@
       (progn (print-err (cat "[FAIL] AWFY R20 soundness: want=" want " x2=" (at x2 1) " w32=" (str w32-ok) " a64=" (str a64-ok)
                              " airv=" (str air-v-ok) " udup1=" (r20-air-norm udup1) " udm8=" (at udm8 1))) 1))))
 
+;; AWFY R21 soundness tests:
+;;   (1) R21-1 `xa-be-x64-pp-i32-inc-try`: exact-equality positive (`mov + movslq + add 1 + cmp INT32_MAX + jg + mov`
+;;       -> `mov + cmp INT32_MAX + je + add 1 + mov`) + 5 exact-equality negatives (`d` live at trap, `d` live after store,
+;;       flags live after store, `d == base`, and flags live at taken target `.Ltrp`!);
+;;   (2) R21-2 `xa-be-x64-pp-cp-rw-win`: exact-equality positives (chained `mov` + `cmp` across 2 non-clobbering ops
+;;       dropping dead copy; keeping live copy while breaking serial dependency) + 2 exact-equality negatives (`a` clobbered
+;;       mid-window stops forwarding; `b` overwritten mid-window stops forwarding);
+;;   (3) Multi-target E2E (`x86-64 -O1 == -O2 --verify-ir == Wasm32 == AArch64 == pinned golden-r21`) exercising
+;;       in-place `i32-vec` `+1` across `-1 -> 0`, `INT32_MIN -> INT32_MIN + 1`, `INT32_MAX - 1 -> INT32_MAX`, AND
+;;       differential `xa-try` overflow trap on `INT32_MAX + 1` proving the slot stays untouched (`INT32_MAX`) on trap!
+(def- run-awfy-r21-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-aln (cat work "/r21_e2e.aln"))
+         (f-o1  (cat work "/r21_e2e_o1")) (f-o2 (cat work "/r21_e2e_o2"))
+         (f-w32 (cat work "/r21_e2e.wasm")) (f-wjs (cat work "/r21_wasi.mjs")) (f-a64 (cat work "/r21_e2e_a64"))
+         (f-try (cat work "/r21_try.aln")) (f-to1 (cat work "/r21_try_o1")) (f-to2 (cat work "/r21_try_o2"))
+         ;; Independently computed golden oracle:
+         ;;   -1+1=0, INT32_MIN+1=-2147483647, (INT32_MAX-1)+1=2147483647, 42+100=142
+         (golden-r21 "0,-2147483647,2147483647,142")
+         (golden-try "TRAP|2147483647")
+         (src (cat
+           "(def- inc-slot ((v !i32-vec) (k i64)) -> !i32-vec\n"
+           "  (if (fx<= k 0) v\n"
+           "    (let ((x (i32-vec-ref v 0))) (inc-slot (i32-vec-set v 0 (fx+ x 1)) (fx- k 1)))))\n"
+           "(def- inc-all ((v !i32-vec)) -> !i32-vec\n"
+           "  (let* (((v1 !i32-vec) (i32-vec-set v 0 (fx+ (i32-vec-ref v 0) 1)))\n"
+           "         ((v2 !i32-vec) (i32-vec-set v1 1 (fx+ (i32-vec-ref v1 1) 1)))\n"
+           "         ((v3 !i32-vec) (i32-vec-set v2 2 (fx+ (i32-vec-ref v2 2) 1))))\n"
+           "    v3))\n"
+           "(def xa-cli-main () -> i64 (!io)\n"
+           "  (let* (((v0 !i32-vec) (i32-vec-make 4 0))\n"
+           "         ((v1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set v0 0 -1) 1 -2147483648) 2 2147483646))\n"
+           "         ((v2 !i32-vec) (inc-all v1))\n"
+           "         (a (i32-vec-ref v2 0)) (b (i32-vec-ref v2 1)) (c (i32-vec-ref v2 2))\n"
+           "         ((w0 !i32-vec) (i32-vec-set (i32-vec-make 2 0) 0 42))\n"
+           "         ((w1 !i32-vec) (inc-slot w0 100))\n"
+           "         (d (i32-vec-ref w1 0)))\n"
+           "    (print (cat (str a) \",\" (str b) \",\" (str c) \",\" (str d))) 0))\n"))
+         ;; `xa-try` overflow trap oracle: `i32-vec-set` on `INT32_MAX + 1` MUST trap BEFORE mutating slot 0!
+         (src-try (cat
+           "(def- bump ((v i32-vec)) -> i64\n"
+           "  (let* ((x (i32-vec-ref v 0)) (v1 (i32-vec-set v 0 (fx+ x 1)))) (i32-vec-ref v1 0)))\n"
+           "(def xa-cli-main () -> i64 (!io !try)\n"
+           "  (let* ((v (i32-vec-make 2 2147483647))\n"
+           "         (tr (xa-try (lambda () (bump v))))\n"
+           "         (tag (if (vec-ref tr 0) \"TRAP\" \"OK\"))\n"
+           "         (after (i32-vec-ref v 0)))\n"
+           "    (print (cat tag \"|\" (str after))) 0))\n"))
+         (_ (write-file f-aln src))
+         (_ (write-file f-try src-try))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") (list 1 "" "")))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") (list 1 "" "")))
+         (rt1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-try "--out-elf" f-to1) ""))
+         (rt2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-try "--out-elf" f-to2) ""))
+         (xt1 (if (fx= (at rt1 0) 0) (sh/exec-cmd (list f-to1) "") (list 1 "" "")))
+         (xt2 (if (fx= (at rt2 0) 0) (sh/exec-cmd (list f-to2) "") (list 1 "" "")))
+         (rw32 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-aln "--out-obj" f-w32) ""))
+         (node-p (sh/which "node"))
+         (w32-ran (and (fx= (at rw32 0) 0) (not (null node-p))))
+         (_ (if (null node-p) (print "[SKIP] AWFY R21 Wasm32 execution: node not found") nil))
+         (_ (write-file f-wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                   "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                   "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                   "process.exit(w.start(instance));\n")))
+         (xw32 (if w32-ran (sh/exec-cmd (list node-p f-wjs f-w32) "") (list 0 "" "")))
+         (w32-ok (and (fx= (at rw32 0) 0) (or (not w32-ran) (and (fx= (at xw32 0) 0) (equal (s/trim (at xw32 1)) golden-r21)))))
+         (ra64 (sh/exec-cmd (list "build/alien" "--target" "aarch64-linux" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-a64) ""))
+         (qemu-p (sh/which "qemu-aarch64"))
+         (a64-ran (and (fx= (at ra64 0) 0) (not (null qemu-p))))
+         (_ (if (null qemu-p) (print "[SKIP] AWFY R21 AArch64 execution: qemu-aarch64 not found") nil))
+         (xa64 (if a64-ran (sh/exec-cmd (list qemu-p f-a64) "") (list 0 "" "")))
+         (a64-ok (and (fx= (at ra64 0) 0) (or (not a64-ran) (and (fx= (at xa64 0) 0) (equal (s/trim (at xa64 1)) golden-r21)))))
+         ;; --- Direct exact-equality x86-64 MIR unit tests ---
+         (inc-p-in   "((0 \"xfn_ip\") (135 10 2 11) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 10) (4 0 1) (21) (0 \".Ltrp\") (9 \"rt_err_i32_rng\") (75))")
+         (inc-p-want "((0 \"xfn_ip\") (135 10 2 11) (10 10 2147483647) (5 \"e\" \".Ltrp\") (11 10 1) (136 2 11 10) (4 0 1) (21) (0 \".Ltrp\") (9 \"rt_err_i32_rng\") (75))")
+         ;; Negatives: (1) d live at .Ltrp, (2) d live after store, (3) flags live after store, (4) d == base,
+         ;; (5) flags live at taken target `.Ltrp` (`(5 "g" ".L2")` reads SF^OF/ZF -> MUST NOT change `jg` to `je`!).
+         (inc-n1-in  "((0 \"xfn_in1\") (135 10 2 11) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 10) (4 0 1) (21) (0 \".Ltrp\") (1 0 10) (21))")
+         (inc-n2-in  "((0 \"xfn_in2\") (135 10 2 11) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 10) (1 0 10) (21) (0 \".Ltrp\") (9 \"rt_err_i32_rng\") (75))")
+         (inc-n3-in  "((0 \"xfn_in3\") (135 10 2 11) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 10) (5 \"e\" \".Ltrp\") (4 0 1) (21) (0 \".Ltrp\") (9 \"rt_err_i32_rng\") (75))")
+         (inc-n4-in  "((0 \"xfn_in4\") (135 2 2 11) (145 32 2 2) (11 2 1) (10 2 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 2) (4 0 1) (21) (0 \".Ltrp\") (9 \"rt_err_i32_rng\") (75))")
+         (inc-n5-in  "((0 \"xfn_in5\") (135 10 2 11) (145 32 10 10) (11 10 1) (10 10 2147483647) (5 \"g\" \".Ltrp\") (136 2 11 10) (4 0 1) (21) (0 \".Ltrp\") (5 \"g\" \".L2\") (4 0 9) (21) (0 \".L2\") (4 0 8) (21))")
+         ;; Copy-chain window: (p1) drop dead copy across 2 non-clobbering ops, (p2) keep live copy while forwarding,
+         ;; (n1) `a` clobbered stops window, (n2) `b` clobbered stops window!
+         (cp-p1-in   "((0 \"xfn_cp1\") (1 8 7) (1 9 8) (34 9 3) (10 8 9) (5 \"ae\" \".L1\") (4 0 1) (21) (0 \".L1\") (4 0 2) (21))")
+         (cp-p1-want "((0 \"xfn_cp1\") (1 9 7) (34 9 3) (10 7 9) (5 \"ae\" \".L1\") (4 0 1) (21) (0 \".L1\") (4 0 2) (21))")
+         (cp-p2-in   "((0 \"xfn_cp2\") (1 8 7) (1 9 8) (34 9 3) (10 8 9) (5 \"ae\" \".L1\") (1 0 8) (21) (0 \".L1\") (4 0 2) (21))")
+         (cp-p2-want "((0 \"xfn_cp2\") (1 8 7) (1 9 7) (34 9 3) (10 7 9) (5 \"ae\" \".L1\") (1 0 8) (21) (0 \".L1\") (4 0 2) (21))")
+         (cp-n1-in   "((0 \"xfn_cn1\") (1 8 7) (11 7 1) (10 8 9) (5 \"ae\" \".L1\") (4 0 1) (21) (0 \".L1\") (4 0 2) (21))")
+         (cp-n2-in   "((0 \"xfn_cn2\") (1 8 7) (11 8 1) (10 8 9) (5 \"ae\" \".L1\") (4 0 1) (21) (0 \".L1\") (4 0 2) (21))")
+         (uip  (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" inc-p-in " t)")) ""))
+         (uin1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" inc-n1-in " t)")) ""))
+         (uin2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" inc-n2-in " t)")) ""))
+         (uin3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" inc-n3-in " t)")) ""))
+         (uin4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" inc-n4-in " t)")) ""))
+         (uin5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" inc-n5-in " t)")) ""))
+         (ucp1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp-p1-in " t)")) ""))
+         (ucp2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp-p2-in " t)")) ""))
+         (ucn1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp-n1-in " t)")) ""))
+         (ucn2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-demote-movsxd-rx32" "--args" (cat "(" cp-n2-in " t)")) ""))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (s/trim (at x1 1)) golden-r21) (equal (s/trim (at x2 1)) golden-r21)
+                  (fx= (at rt1 0) 0) (fx= (at rt2 0) 0) (fx= (at xt1 0) 0) (fx= (at xt2 0) 0)
+                  (equal (s/trim (at xt1 1)) golden-try) (equal (s/trim (at xt2 1)) golden-try)
+                  w32-ok a64-ok
+                  (fx= (at uip 0) 0)  (equal (s/trim (at uip 1)) inc-p-want)
+                  (fx= (at uin1 0) 0) (equal (s/trim (at uin1 1)) inc-n1-in)
+                  (fx= (at uin2 0) 0) (equal (s/trim (at uin2 1)) inc-n2-in)
+                  (fx= (at uin3 0) 0) (equal (s/trim (at uin3 1)) inc-n3-in)
+                  (fx= (at uin4 0) 0) (equal (s/trim (at uin4 1)) inc-n4-in)
+                  (fx= (at uin5 0) 0) (equal (s/trim (at uin5 1)) inc-n5-in)
+                  (fx= (at ucp1 0) 0) (equal (s/trim (at ucp1 1)) cp-p1-want)
+                  (fx= (at ucp2 0) 0) (equal (s/trim (at ucp2 1)) cp-p2-want)
+                  (fx= (at ucn1 0) 0) (equal (s/trim (at ucn1 1)) cp-n1-in)
+                  (fx= (at ucn2 0) 0) (equal (s/trim (at ucn2 1)) cp-n2-in)))
+         (tgt-tag (cat "+x64" (if w32-ran "+w32-exec" "+w32-build-only") (if a64-ran "+a64-exec" "+a64-build-only"))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R21 soundness: i32-inc-chk(exact+5x-neg+xa-try-trap)+cp-win(2x-pos+2x-neg)+golden-e2e" tgt-tag)) 0)
+      (progn (print-err (cat "[FAIL] AWFY R21 soundness: x1=" (at x1 1) " x2=" (at x2 1) " xt1=" (at xt1 1) " xt2=" (at xt2 1)
+                             " w32=" (str w32-ok) " a64=" (str a64-ok) " uip=" (at uip 1) " ucp1=" (at ucp1 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -4216,7 +4338,8 @@
          (rsng (run-soft-nursery-growth-regress-tests work))
          (raw28 (run-awfy-r19-soundness-tests work))
          (raw29 (run-awfy-r20-soundness-tests work))
+         (raw30 (run-awfy-r21-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ raw28 raw29)))))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ raw28 (fx+ raw29 raw30))))))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))
