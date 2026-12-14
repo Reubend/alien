@@ -98,9 +98,9 @@
        (let ((ms (xae-t12-singleton-members (xae-t12s-resolve-all args smap tpset nil) nil)))
          (if (null ms) nil (vec 'syms (xae-t12s-uniq ms nil)))))
       ((and (equal hd "vec") (fx= n 2))
-       (xae-t12s-vn-sty "vec" (xae-t12s-fmt (car args)) (cadr args) tpset (xae-t12s-ety-sty (car args) smap tpset)))
+       (xae-t12s-vn-sty "vec" (cons 'raw (car args)) (cadr args) tpset (xae-t12s-ety-sty (car args) smap tpset)))
       ((and (equal hd "vec") (fx= n 1))
-       (vec 'bare (cat "(vec " (xae-t12s-fmt (car args)) ")") "vec" (xae-t12s-ety-sty (car args) smap tpset)))
+       (vec 'bare (cons 'vec (car args)) "vec" (xae-t12s-ety-sty (car args) smap tpset)))
       ((and (xae-typed-vec-head-p hd) (fx= n 1)) (xae-t12s-vn-sty hd nil (car args) tpset nil))
       ((and (equal hd "pid") (fx= n 1)) (xae-t12s-wrap 'pid (xae-t12s-ety-sty (car args) smap tpset)))
       ((and (equal hd "list") (fx= n 1)) (xae-t12s-wrap 'lst (xae-t12s-ety-sty (car args) smap tpset)))
@@ -156,15 +156,43 @@
 (def xae-t12s-decl-sty (texpr smap tpset)
   (xae-t12s-ety-sty texpr smap tpset))
 
-;; Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
-(def- xae-t12s-fmt-parts (xs acc)
-  (if (not (pairp xs))
-    (reverse acc)
-    (xae-t12s-fmt-parts (cdr xs) (cons (xae-t12s-fmt (car xs)) acc))))
+;; Tail-recursively push reversed elements of XS onto STK with space separators for O(N) O(1)-stack formatting.
+(def- xae-t12s-fmt-push-rev (rxs stk)
+  (if (not (pairp rxs))
+    stk
+    (let* ((s1 (cons (cons 1 (car rxs)) stk))
+           (s2 (if (pairp (cdr rxs)) (cons (cons 0 " ") s1) s1)))
+      (xae-t12s-fmt-push-rev (cdr rxs) s2))))
+
+;; Iterative O(N) chunk builder for `xae-t12s-fmt`: work items are `(0 . literal-str)` or `(1 . type-expr)`.
+(def- xae-t12s-fmt-work (stk acc) -> str
+  (if (not (pairp stk))
+    (bytes-concat (reverse acc))
+    (let ((item (car stk))
+          (rem (cdr stk)))
+      (if (fx= (car item) 0)
+        (xae-t12s-fmt-work rem (cons (cdr item) acc))
+        (let ((t0 (cdr item)))
+          (cond
+            ((xae-t12-quote-type-p t0)
+             (xae-t12s-fmt-work rem (cons (string-downcase (xae-format-sexp (cadr t0))) (cons "'" acc))))
+            ((symbolp t0)
+             (let ((s (if (null t0) "nil" (let ((d (string-downcase (str t0)))) (if (equal d "!pure") "()" d)))))
+               (xae-t12s-fmt-work rem (cons s acc))))
+            ((not (and (pairp t0) (xae-case-proper-p t0)))
+             (xae-t12s-fmt-work rem (cons (string-downcase (xae-format-sexp t0)) acc)))
+            ((and (equal (xae-t12s-hd t0) "fn") (fx= (xae-proper-list-len-loop t0 0) 4) (xae-t12s-pure-eff-p (nth 3 t0)))
+             (xae-t12s-fmt-work
+               (xae-t12s-fmt-push-rev (list (nth 2 t0) (cadr t0) (car t0)) (cons (cons 0 ")") rem))
+               (cons "(" acc)))
+            (t
+             (xae-t12s-fmt-work
+               (xae-t12s-fmt-push-rev (reverse t0) (cons (cons 0 ")") rem))
+               (cons "(" acc)))))))))
 
 ;; Space-separated display of a list of type expressions.
 (def xae-t12s-fmt-list (xs (acc str)) -> str
-  (let ((joined (string-join (xae-t12s-fmt-parts xs nil) " ")))
+  (let ((joined (xae-t12s-fmt-work (xae-t12s-fmt-push-rev (reverse xs) nil) nil)))
     (cond
       ((equal acc "") joined)
       ((equal joined "") acc)
@@ -177,14 +205,18 @@
 ;; Compiler-style display of a type expression: lowercase names, `'s` singletons, `()` for a `!pure` effect
 ;; argument and no effect clause on a pure `fn` type, so diagnostics read like the compiler's.
 (def xae-t12s-fmt (t0) -> str
+  (xae-t12s-fmt-work (list (cons 1 t0)) nil))
+
+;; Lazily format a `'bare` display slot (string or deferred `(vec . elem-ast)`).
+(def- xae-t12s-bare-disp (d) -> str
+  (if (stringp d) d (cat "(vec " (xae-t12s-fmt (cdr d)) ")")))
+
+;; Lazily format a `'vn` element display slot (nil, string, or deferred `(raw . elem-ast)`).
+(def- xae-t12s-vn-edisp (d)
   (cond
-    ((xae-t12-quote-type-p t0) (cat "'" (string-downcase (xae-format-sexp (cadr t0)))))
-    ((symbolp t0)
-     (if (null t0) "nil" (let ((s (string-downcase (str t0)))) (if (equal s "!pure") "()" s))))
-    ((not (and (pairp t0) (xae-case-proper-p t0))) (string-downcase (xae-format-sexp t0)))
-    ((and (equal (xae-t12s-hd t0) "fn") (fx= (xae-proper-list-len-loop t0 0) 4) (xae-t12s-pure-eff-p (nth 3 t0)))
-     (cat "(" (xae-t12s-fmt-list (list (car t0) (cadr t0) (nth 2 t0)) "") ")"))
-    (t (cat "(" (xae-t12s-fmt-list t0 "") ")"))))
+    ((null d) nil)
+    ((stringp d) d)
+    (t (xae-t12s-fmt (cdr d)))))
 
 ;; Display of one length slot: a count, a rigid parameter name, or `_` for an unbound flexible one.
 (def xae-t12s-len-disp (l) -> str
@@ -195,9 +227,10 @@
 
 ;; Display of a length-indexed vector type with an explicit length slot.
 (def xae-t12s-vn-disp (s l) -> str
-  (if (null (at s 2))
-    (cat "(" (at s 1) " " (xae-t12s-len-disp l) ")")
-    (cat "(" (at s 1) " " (at s 2) " " (xae-t12s-len-disp l) ")")))
+  (let ((ed (xae-t12s-vn-edisp (at s 2))))
+    (if (null ed)
+      (cat "(" (at s 1) " " (xae-t12s-len-disp l) ")")
+      (cat "(" (at s 1) " " ed " " (xae-t12s-len-disp l) ")"))))
 
 ;; Display of a closed singleton member list: `'get` for one member, `(or 'get 'post)` for several.
 (def xae-t12s-syms-disp (ms) -> str
@@ -222,7 +255,7 @@
       ((eq tg 'sym) "sym")
       ((eq tg 'syms) (xae-t12s-syms-disp (at s 1)))
       ((eq tg 'vn) (xae-t12s-vn-disp s (at s 3)))
-      ((eq tg 'bare) (at s 1))
+      ((eq tg 'bare) (xae-t12s-bare-disp (at s 1)))
       ((eq tg 'pid) (cat "(pid " (xae-t12s-disp (at s 1)) ")"))
       ((eq tg 'lst) (cat "(list " (xae-t12s-disp (at s 1)) ")"))
       (t "any"))))
@@ -245,6 +278,9 @@
     (cond
       ((or (null ta) (null tb)) nil)
       ((equal a b) a)
+      ((and (eq ta 'bare) (eq tb 'bare) (equal (at a 2) (at b 2))
+            (equal (xae-t12s-bare-disp (at a 1)) (xae-t12s-bare-disp (at b 1))))
+       a)
       ((and (eq ta 'syms) (eq tb 'syms)) (vec 'syms (xae-t12s-uniq (append (at a 1) (at b 1)) nil)))
       ((and (eq ta 'syms) (eq tb 'sym)) b)
       ((and (eq ta 'sym) (eq tb 'syms)) a)
@@ -275,7 +311,7 @@
         (pl (at p 3)))
     (cond
       ((and (eq tg 'bare) (equal (at s 2) (at p 1)))
-       (values (cat "expected " (xae-t12s-vn-disp p (if (stringp pl) (get binds pl) pl)) ", got " (at s 1)) binds))
+       (values (cat "expected " (xae-t12s-vn-disp p (if (stringp pl) (get binds pl) pl)) ", got " (xae-t12s-bare-disp (at s 1))) binds))
       ((and (eq tg 'vn) (equal (at s 1) (at p 1)))
        (let ((cur (if (stringp pl) (get binds pl) pl))
              (sl (at s 3)))
@@ -296,7 +332,7 @@
       ((eq tr 'syms)
        (let ((bad (xae-t12s-sym-bad (at r 1) s))) (if (null bad) nil (cat "expected " (xae-t12s-disp r) ", got " bad))))
       ((not (eq tr 'vn)) nil)
-      ((and (eq ts 'bare) (equal (at s 2) (at r 1))) (cat "expected " (xae-t12s-disp r) ", got " (at s 1)))
+      ((and (eq ts 'bare) (equal (at s 2) (at r 1))) (cat "expected " (xae-t12s-disp r) ", got " (xae-t12s-bare-disp (at s 1))))
       ((and (eq ts 'vn) (equal (at s 1) (at r 1)) (not (equal (at s 3) (at r 3))))
        (cat "expected " (xae-t12s-disp r) ", got " (xae-t12s-disp s)))
       (t nil))))

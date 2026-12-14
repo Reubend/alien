@@ -607,37 +607,35 @@
      (let ((nm (xae-t12-singleton-name (car ms))))
        (if (null nm) nil (xae-t12-singleton-members (cdr ms) (cons nm acc)))))))
 
-;; Static type of one annotation for the T12 audits: a declared closed singleton union (`syms`), a nullable
-;; wrapper (`opt`), a container element (`cont`/`pair`), a declared struct/ADT (`nom`), or nil.
+;; Static type of an already-expanded annotation for the T12 audits in O(N) without re-expanding nested containers.
+(def- xae-t12-static-ty-exp (et noms)
+  (cond
+    ((xae-t12-quote-type-p et)
+     (let ((nm (xae-t12-singleton-name et))) (if (null nm) nil (cons 'syms (list nm)))))
+    ((and (pairp et) (symbolp (car et)) (not (null (car et))))
+     (let ((hd (string-downcase (str (car et)))))
+       (cond
+         ((equal hd "or")
+          (let ((ms (xae-t12-singleton-members (cdr et) nil)))
+            (if (null ms)
+              (let ((nm (xae-t12-union-nom (cdr et) noms))) (if (null nm) nil (cons 'nom nm)))
+              (cons 'syms ms))))
+         ((and (equal hd "?") (pairp (cdr et)) (null (cddr et)))
+          (let ((in (xae-t12-static-ty-exp (cadr et) noms))) (if (null in) nil (cons 'opt in))))
+         ((and (or (equal hd "list") (equal hd "vec") (equal hd "pvec")) (pairp (cdr et)))
+          (let ((el (xae-t12-static-ty-exp (cadr et) noms))) (if (null el) nil (cons 'cont el))))
+         ((and (equal hd "pair") (pairp (cdr et)) (pairp (cddr et)) (null (cdr (cddr et))))
+          (let ((a (xae-t12-static-ty-exp (cadr et) noms))
+                (b (xae-t12-static-ty-exp (nth 2 et) noms)))
+            (if (and (null a) (null b)) nil (cons 'pair (cons a b)))))
+         (t nil))))
+    ((and (symbolp et) (not (null et)) (has noms (string-downcase (str et))))
+     (cons 'nom (string-downcase (str et))))
+    (t nil)))
+
+;; Static type of one annotation for the T12 audits, expanding aliases once at entry.
 (def xae-t12-static-ty (texpr smap tpset noms)
-  (let ((et (xae-expand-type texpr smap tpset (map) (map))))
-    (cond
-      ((xae-t12-quote-type-p et)
-       (let ((nm (xae-t12-singleton-name et)))
-         (if (null nm) nil (cons 'syms (list nm)))))
-      ((and (pairp et) (symbolp (car et)) (not (null (car et))))
-       (let ((hd (string-downcase (str (car et)))))
-         (cond
-           ((equal hd "or")
-            (let ((ms (xae-t12-singleton-members (cdr et) nil)))
-              (if (null ms)
-                (let ((nm (xae-t12-union-nom (cdr et) noms)))
-                  (if (null nm) nil (cons 'nom nm)))
-                (cons 'syms ms))))
-           ((and (equal hd "?") (pairp (cdr et)) (null (cddr et)))
-            (let ((in (xae-t12-static-ty (cadr et) smap tpset noms)))
-              (if (null in) nil (cons 'opt in))))
-           ((and (or (equal hd "list") (equal hd "vec") (equal hd "pvec")) (pairp (cdr et)))
-            (let ((el (xae-t12-static-ty (cadr et) smap tpset noms)))
-              (if (null el) nil (cons 'cont el))))
-           ((and (equal hd "pair") (pairp (cdr et)) (pairp (cddr et)) (null (cdr (cddr et))))
-            (let ((a (xae-t12-static-ty (cadr et) smap tpset noms))
-                  (b (xae-t12-static-ty (nth 2 et) smap tpset noms)))
-              (if (and (null a) (null b)) nil (cons 'pair (cons a b)))))
-           (t nil))))
-      ((and (symbolp et) (not (null et)) (has noms (string-downcase (str et))))
-       (cons 'nom (string-downcase (str et))))
-      (t nil))))
+  (xae-t12-static-ty-exp (xae-expand-type texpr smap tpset (map) (map)) noms))
 
 ;; First declared struct or ADT member of a closed union, so narrowing a union away is not a back door into a
 ;; struct value: the store seal fires on `(or Pt1 Pt2)` exactly as it does on `Pt1`.
