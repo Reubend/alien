@@ -668,6 +668,26 @@
       (check "page-new near I61_MAX avoids 61-bit fixnum wrap"
         (fx= (core/page-total-pages (core/page-new nil 1 10 1152921504606846975 nil)) 115292150460684698)))))
 
+;; Append n numbered errors on field "email" to test O(N) grouping and insertion-order preservation.
+(def- add-num-errs ((ch (core/Changeset i64)) (i i64) (n i64)) -> (core/Changeset i64)
+  (if (fx>= i n) ch (add-num-errs (cs/cs-add-error ch "email" "bad" (cat "e" (str i))) (fx+ i 1) n)))
+
+;; Verify cs-errors->json stays O(N) and preserves insertion order, and redacted errors normalize secret sets once.
+(def- changeset-linear-tests () -> bool
+  (let* ((ch0 (add-num-errs (cs/cs-for-create 'user 0) 0 2000))
+         (js0 (cs/cs-errors->json ch0))
+         (ch1 (cs/cs-add-error (cs/cs-add-error (cs/cs-for-create 'user 0) "API-Key" "bad" "secret-val") "name" "bad" "short"))
+         (js1 (cs/cs-errors->json-redacted ch1 (list "password" "api_key" "token"))))
+    (and
+      (check "cs-errors->json 2000 errors starts with e0,e1" (contains? js0 "\"email\":[\"e0\",\"e1\""))
+      (check "cs-errors->json 2000 errors ends with e1998,e1999" (contains? js0 "\"e1998\",\"e1999\"]}"))
+      (check "cs-errors->json-redacted hides secret field and keeps public field"
+        (and (contains? js1 "\"_redacted\":[\"is invalid\"]")
+             (contains? js1 "\"name\":[\"short\"]")
+             (not (contains? js1 "secret-val"))
+             (not (contains? js1 "API-Key")))))))
+
 (def main () -> i64
   (if (and (params-tests) (header-method-tests) (view-tests) (session-tests) (route-tests) (redirect-accept-tests)
-        (flow-tests) (session-pipeline-tests) (rotation-tests) (rejection-tests) (bearer-tests) (sliding-tests)) 42 0))
+        (flow-tests) (session-pipeline-tests) (rotation-tests) (rejection-tests) (bearer-tests) (sliding-tests)
+        (changeset-linear-tests)) 42 0))

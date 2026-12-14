@@ -742,20 +742,26 @@
         (_ nil))
       (err-has? (y/yaml-parse "---\na: 1\n---\nb: 2\n") "multiple documents"))))
 
+;; Builds a depth-d shared binary YSeq DAG (2^d virtual leaves from d allocations) for O(1) identity equality checks.
+(def- mk-yaml-dag ((d i64) (v y/YVal)) -> y/YVal
+  (if (fx<= d 0) v (mk-yaml-dag (fx- d 1) (y/YSeq (list v v)))))
+
 ;; Runs every conformance group and returns ALL_TESTS_PASSED or the first failing section name.
 (def main () -> str
-  (cond
-    ((not (core-schema-tests)) "FAIL: core-schema")
-    ((not (block-collection-tests)) "FAIL: block-collections")
-    ((not (flow-and-json-compat-tests)) "FAIL: flow-and-json-compat")
-    ((not (scalar-styles-tests)) "FAIL: scalar-styles")
-    ((not (multidoc-tests)) "FAIL: multidoc")
-    ((not (anchor-alias-bomb-tests)) "FAIL: anchor-alias-bomb")
-    ((not (rejection-tests)) "FAIL: rejection")
-    ((not (opts-and-caps-tests)) "FAIL: opts-and-caps")
-    ((not (emit-quoting-tests)) "FAIL: emit-quoting")
-    ((not (json-bridge-tests)) "FAIL: json-bridge")
-    ((not (review-regression-tests)) "FAIL: review-regressions")
-    ((not (fast-path-regression-tests)) "FAIL: fast-path-regressions")
-    ((not (fast-path-review-tests)) "FAIL: fast-path-review")
-    (t "ALL_TESTS_PASSED")))
+  (let ((dag40 (mk-yaml-dag 40 (y/YInt 1))))
+    (cond
+      ((not (core-schema-tests)) "FAIL: core-schema")
+      ((not (block-collection-tests)) "FAIL: block-collections")
+      ((not (flow-and-json-compat-tests)) "FAIL: flow-and-json-compat")
+      ((not (scalar-styles-tests)) "FAIL: scalar-styles")
+      ((not (multidoc-tests)) "FAIL: multidoc")
+      ((not (anchor-alias-bomb-tests)) "FAIL: anchor-alias-bomb")
+      ((not (rejection-tests)) "FAIL: rejection")
+      ((not (opts-and-caps-tests)) "FAIL: opts-and-caps")
+      ((not (emit-quoting-tests)) "FAIL: emit-quoting")
+      ((not (json-bridge-tests)) "FAIL: json-bridge")
+      ((not (review-regression-tests)) "FAIL: review-regressions")
+      ((not (fast-path-regression-tests)) "FAIL: fast-path-regressions")
+      ((not (fast-path-review-tests)) "FAIL: fast-path-review")
+      ((not (and (y/yaml-equal? dag40 dag40) (not (y/yaml-equal? dag40 (mk-yaml-dag 40 (y/YInt 2)))))) "FAIL: dag-equal")
+      (t "ALL_TESTS_PASSED"))))

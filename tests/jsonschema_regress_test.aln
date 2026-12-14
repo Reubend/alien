@@ -8,6 +8,7 @@
 (import jsonpath :as jp)
 (import jsonpatch :as jpt)
 (import jsonschema :as js)
+(import jsonschema_dfa :as jdfa)
 (import jmespath :as jm)
 (import result :as res)
 
@@ -1024,8 +1025,22 @@
         (ck (match vr-sconst ((res/Err es) (and (pairp es) (equal (js/schemaerror-keyword (car es)) "maxSteps"))) (_ nil))
             "FPlan string const reports maxSteps in js-validate")))))
 
+;; Verifies pat-search-n rejects forged length n and forged Pat descriptors without OOB reads.
+(def case-dfa-forged-bounds () -> str
+  (let ((pat8 (match (jdfa/pattern-compile "^[a-z]{8}$" 65536) ((res/Ok pr) (car pr)) ((res/Err e) (error e)))))
+    (verdict "dfa-forged-bounds"
+      (->> nil
+        (ck (not (jdfa/pat-search-n pat8 "a" 8)) "pat-search-n rejects n > len(s)")
+        (ck (not (jdfa/pat-search-n pat8 "abcdefgh" -1)) "pat-search-n rejects negative n")
+        (ck (not (jdfa/pat-search (jdfa/PFSwar2 2 7 99 0 0 0 0) "ab")) "forged PFSwar2 fails closed")
+        (ck (not (jdfa/pat-search (jdfa/PFSwar3 14 99 0 0 0 0 0 0) "0123456789abcd")) "forged PFSwar3 fails closed")
+        (ck (not (jdfa/pat-search (jdfa/PFSwarN 7 (i64-vec-make 3 0) (i64-vec-make 3 0)) "0123456")) "forged PFSwarN fails closed")
+        (ck (not (jdfa/pat-search (jdfa/PClassRun 0 "" 0 -1 "") "ab")) "forged short PClassRun table fails closed")
+        (ck (not (jdfa/pat-search (jdfa/PFixed 4 0 "" "") "abcd")) "forged short PFixed table fails closed")
+        (ck (jdfa/pat-search-n pat8 "abcdefgh" 8) "valid pat-search-n still matches")))))
+
 ;; Runs every group.
 (def main () -> str
   (progn
-    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes) (case-disc-bailout-parity) (case-const-enum-unique-step-budget)
+    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes) (case-disc-bailout-parity) (case-const-enum-unique-step-budget) (case-dfa-forged-bounds)
     "ALL_TESTS_PASSED"))

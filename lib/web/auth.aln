@@ -324,15 +324,16 @@
         (cons b1 (cons (car q1) (cons new-key (cdr q1)))))))
 
   ;; Refill milli-tokens over elapsed-ms clamped to cap-m without integer multiplication overflow.
-  (def- refill-tokens-milli ((cur-m i64) (elapsed-ms i64) (refill-per-sec i64) (cap-m i64)) -> i64
-    (if (or (fx<= elapsed-ms 0) (fx>= cur-m cap-m))
-      (if (fx> cur-m cap-m) cap-m cur-m)
-      (let* ((need-m (fx- cap-m cur-m))
-             (max-elapsed (fx+ (fx/ need-m refill-per-sec) 1)))
-        (if (fx>= elapsed-ms max-elapsed)
-          cap-m
-          (let ((nxt (fx+ cur-m (fx* elapsed-ms refill-per-sec))))
-            (if (fx> nxt cap-m) cap-m nxt))))))
+  (def- refill-tokens-milli ((cur-m0 i64) (elapsed-ms i64) (refill-per-sec i64) (cap-m i64)) -> i64
+    (let ((cur-m (if (fx< cur-m0 0) 0 cur-m0)))
+      (if (or (fx<= elapsed-ms 0) (fx>= cur-m cap-m))
+        (if (fx> cur-m cap-m) cap-m cur-m)
+        (let* ((need-m (fx- cap-m cur-m))
+               (max-elapsed (fx+ (fx/ need-m refill-per-sec) 1)))
+          (if (fx>= elapsed-ms max-elapsed)
+            cap-m
+            (let ((nxt (fx+ cur-m (fx* elapsed-ms refill-per-sec))))
+              (if (fx> nxt cap-m) cap-m nxt)))))))
 
   ;; Elapsed milliseconds from prev-ms to now-ms: 0 on a backwards clock, saturating at the i64 maximum instead of
   ;; silently wrapping (and starving the bucket) when extreme timestamps would overflow the 61-bit subtraction.
@@ -343,44 +344,48 @@
       (t (fx- now-ms prev-ms))))
 
   ;; Pure functional token-bucket transition returning allowed flag, updated limiter, retry-after-ms, and remaining tokens.
-  ;; A cost above capacity is clamped to capacity + 1 before any milli-token multiplication, so an oversized cost is
-  ;; always denied with a sane retry-after instead of a silently wrapped 61-bit product.
+  ;; Fails closed on forged out-of-range RateLimitCfg fields (zero/negative refill, capacity, or max-keys) and clamps
+  ;; oversized costs to capacity + 1 before milli-token arithmetic so neither division by zero nor 61-bit wrap can occur.
   (def rate-limiter-check ((rl RateLimiter) (key str) (now-ms i64) (cost i64)) -> RateLimitRes
     (let* ((cfg (ratelimiter-cfg rl))
            (cap (ratelimitcfg-capacity cfg))
            (refill (ratelimitcfg-refill-per-sec cfg))
-           (max-keys (ratelimitcfg-max-keys cfg))
-           (cap-m (fx* cap 1000))
-           (buckets (ratelimiter-buckets rl))
-           (seq1 (fx+ (ratelimiter-seq rl) 1))
-           (existing (get buckets key))
-           (prev-ms (if (null existing) now-ms (ratebucket-last-ms existing)))
-           (eff-ms (if (fx< now-ms prev-ms) prev-ms now-ms))
-           (cur-m (if (null existing)
-                    cap-m
-                    (refill-tokens-milli
-                      (ratebucket-tokens-milli existing)
-                      (elapsed-ms-sat prev-ms now-ms)
-                      refill
-                      cap-m)))
-           (cost-eff (cond ((fx< cost 0) 0) ((fx> cost cap) (fx+ cap 1)) (t cost)))
-           (cost-m (if (fx> cost-eff cap) (fx+ cap-m 1) (fx* cost-eff 1000)))
-           (admitted (if (null existing)
-                       (fifo-admit buckets (ratelimiter-evict-front rl) (ratelimiter-evict-rear rl) max-keys key)
-                       (cons buckets (cons (ratelimiter-evict-front rl) (ratelimiter-evict-rear rl)))))
-           (base-buckets (car admitted))
-           (ev-front (car (cdr admitted)))
-           (ev-rear (cdr (cdr admitted))))
-      (if (fx>= cur-m cost-m)
-        (let* ((rem-m (fx- cur-m cost-m))
-               (nb (make-ratebucket rem-m eff-ms seq1))
-               (rl1 (make-ratelimiter cfg (put base-buckets key nb) seq1 ev-front ev-rear)))
-          (make-ratelimitres t rl1 0 (fx/ rem-m 1000)))
-        (let* ((deficit-m (if (fx> cost-eff cap) (fx- (fx* cost-eff 1000) cur-m) (fx- cost-m cur-m)))
-               (retry-ms (fx/ (fx+ deficit-m (fx- refill 1)) refill))
-               (nb (make-ratebucket cur-m eff-ms seq1))
-               (rl1 (make-ratelimiter cfg (put base-buckets key nb) seq1 ev-front ev-rear)))
-          (make-ratelimitres nil rl1 (if (fx< retry-ms 1) 1 retry-ms) (fx/ cur-m 1000))))))
+           (max-keys (ratelimitcfg-max-keys cfg)))
+      (if (or (fx<= cap 0) (fx> cap 1000000000)
+              (fx<= refill 0) (fx> refill 1000000000)
+              (fx<= max-keys 0) (fx> max-keys 65536))
+        (make-ratelimitres nil rl 1000 0)
+        (let* ((cap-m (fx* cap 1000))
+               (buckets (ratelimiter-buckets rl))
+               (seq1 (fx+ (ratelimiter-seq rl) 1))
+               (existing (get buckets key))
+               (prev-ms (if (null existing) now-ms (ratebucket-last-ms existing)))
+               (eff-ms (if (fx< now-ms prev-ms) prev-ms now-ms))
+               (cur-m (if (null existing)
+                        cap-m
+                        (refill-tokens-milli
+                          (ratebucket-tokens-milli existing)
+                          (elapsed-ms-sat prev-ms now-ms)
+                          refill
+                          cap-m)))
+               (cost-eff (cond ((fx< cost 0) 0) ((fx> cost cap) (fx+ cap 1)) (t cost)))
+               (cost-m (if (fx> cost-eff cap) (fx+ cap-m 1) (fx* cost-eff 1000)))
+               (admitted (if (null existing)
+                           (fifo-admit buckets (ratelimiter-evict-front rl) (ratelimiter-evict-rear rl) max-keys key)
+                           (cons buckets (cons (ratelimiter-evict-front rl) (ratelimiter-evict-rear rl)))))
+               (base-buckets (car admitted))
+               (ev-front (car (cdr admitted)))
+               (ev-rear (cdr (cdr admitted))))
+          (if (fx>= cur-m cost-m)
+            (let* ((rem-m (fx- cur-m cost-m))
+                   (nb (make-ratebucket rem-m eff-ms seq1))
+                   (rl1 (make-ratelimiter cfg (put base-buckets key nb) seq1 ev-front ev-rear)))
+              (make-ratelimitres t rl1 0 (fx/ rem-m 1000)))
+            (let* ((deficit-m (if (fx> cost-eff cap) (fx- (fx* cost-eff 1000) cur-m) (fx- cost-m cur-m)))
+                   (retry-ms (fx/ (fx+ deficit-m (fx- refill 1)) refill))
+                   (nb (make-ratebucket cur-m eff-ms seq1))
+                   (rl1 (make-ratelimiter cfg (put base-buckets key nb) seq1 ev-front ev-rear)))
+              (make-ratelimitres nil rl1 (if (fx< retry-ms 1) 1 retry-ms) (fx/ cur-m 1000))))))))
 
   ;; Convert retry-after-ms to an HTTP Retry-After whole-seconds header value (>= 1).
   (def- retry-after-secs ((ms i64)) -> str

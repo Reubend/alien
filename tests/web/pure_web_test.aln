@@ -26,6 +26,9 @@
 (import web.rpc_dsl :as rpc)
 (import web.live :as live)
 (import web.http_cond :as hc)
+(import web.sse :as sse)
+(import web.ws :as ws)
+(import web.cache_http :as ch)
 
 (rpc/defmsg DemoReq (id i64) (name str) (flag bool))
 
@@ -1168,6 +1171,45 @@
                    (res/err-p (decode-rpitem-chunks (list trail-k2)))
                    (res/err-p (packed->rpitem-chunks-json (list trail-k2))))))))
 
+;; Append k copies of byte b onto sb for fast bounded payload synthesis.
+(def- fill-b64 ((b i64) (i i64) (k i64) (sb !strbuf)) -> !strbuf
+  (if (fx>= i k) sb (fill-b64 b (fx+ i 1) k (strbuf-push-byte! sb b))))
+
+;; Append q copies of chunk plus r trailing bytes onto sb for 64 MiB boundary tests.
+(def- fill-c64 ((chunk str) (i i64) (q i64) (r i64) (sb !strbuf)) -> !strbuf
+  (if (fx>= i q)
+    (if (fx> r 0) (strbuf-push-slice! sb chunk 0 r) sb)
+    (fill-c64 chunk (fx+ i 1) q r (strbuf-push-str! sb chunk))))
+
+;; Synthesize an n-byte string filled with byte b using a single exact-sized strbuf.
+(def- mk-big-bytes ((b i64) (n i64)) -> str
+  (let* ((k (if (fx< n 4096) n 4096))
+         (chunk (strbuf-to-str (fill-b64 b 0 k (strbuf-new k)))))
+    (if (fx<= n 4096)
+      chunk
+      (strbuf-to-str (fill-c64 chunk 0 (fx/ n 4096) (fxmod n 4096) (strbuf-new n))))))
+
+;; Verify Result/Option web encoders reject >64 MiB frames cleanly instead of hitting the runtime string cap.
+(def- test-64mib-codec-bounds () -> bool
+  (let* ((s10m-nl (mk-big-bytes 10 10485760))
+         (s64m-a (mk-big-bytes 97 67108860))
+         (s34m-a (mk-big-bytes 97 34000000))
+         (st1 (match (ws/ws-fragment-step (ws/ws-fragment-new) (ws/make-wsframedata nil 1 t s34m-a) 100000000)
+                ((res/Ok st) st) ((res/Err _) (error "ws-frag1"))))
+         (ro-big (alnr/make-alnrreqopen 1 1 0 0 1 4096 nil s64m-a))
+         (rp-big (alnr/make-alnrrespok 1 4096 nil s64m-a)))
+    (and (chk "sse-event-10m-newlines-err" (res/err-p (sse/sse-event-bytes "" s10m-nl "")))
+         (chk "sse-comment-64m-err" (res/err-p (sse/sse-comment-bytes (mk-big-bytes 97 67108862))))
+         (chk "ws-masked-64m-err" (res/err-p (ws/ws-encode-masked-frame t 2 "1234" s64m-a)))
+         (chk "ws-frag-over-64m-1009"
+              (match (ws/ws-fragment-step st1 (ws/make-wsframedata t 0 t s34m-a) 100000000)
+                ((res/Err c) (fx= c 1009)) (_ nil)))
+         (chk "alnr-frame-64m-err"
+              (res/err-p (alnr/alnr-encode-frame (alnr/make-alnrframe 4 0 1 s64m-a) 67108864)))
+         (chk "alnr-req-open-64m-err" (res/err-p (alnr/alnr-encode-req-open ro-big nil)))
+         (chk "alnr-resp-ok-64m-err" (res/err-p (alnr/alnr-encode-resp-ok rp-big)))
+         (chk "cache-env-64m-nil" (null (ch/resp-envelope-encode (wt/resp-text 200 s64m-a)))))))
+
 ;; Run pure web primitives and immutable batch transaction regressions.
 (def main () -> i64
   (if (and (test-batch-overwrites nil)
@@ -1190,6 +1232,7 @@
            (test-middleware)
            (test-rpc-and-alnr)
            (test-alnr-and-cors-hardening)
-           (test-h2-hpack-frame-settings-hardening))
+           (test-h2-hpack-frame-settings-hardening)
+           (test-64mib-codec-bounds))
     42
     1))

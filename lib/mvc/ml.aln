@@ -429,19 +429,24 @@
   (def- prompt-safe-text ((s str)) -> str
     (prompt-safe-loop s 0 (len s) 0 nil))
 
-  ;; Build a context snippet from ONLY policy-admitted PURP-AI-ASSIST fields (names and values neutralized).
+  ;; Build a context snippet from ONLY policy-admitted PURP-AI-ASSIST fields in O(N) via a single bounded !strbuf.
   (def- build-field-context-loop ((pol pol/PrivacyPolicy) (viewer pol/ViewerAuth) (oid i64)
-                                  (cm i64) (row-map (map str str)) (fields (list str)) (acc str))
+                                  (cm i64) (row-map (map str str)) (fields (list str)) (sb !strbuf))
       -> (res/Result str str)
     (if (null fields)
-      (res/Ok acc)
+      (res/Ok (strbuf-to-str sb))
       (let ((f (car fields)))
         (if (not (pol/privacy-can-read-field pol f viewer oid (pol/PURP-AI-ASSIST) cm))
           (res/Err (cat "mvc-ai-prompt: field '" f "' is not allowed for PURP-AI-ASSIST"))
-          (let ((v (get-or row-map f "")))
-            (build-field-context-loop
-              pol viewer oid cm row-map (cdr fields)
-              (cat acc (if (fx= (len acc) 0) "" "\n") (prompt-safe-text f) ": " (prompt-safe-text v))))))))
+          (let* ((sf (prompt-safe-text f))
+                 (sv (prompt-safe-text (get-or row-map f "")))
+                 (sep (if (fx= (strbuf-len sb) 0) 0 1))
+                 (need (fx+ (strbuf-len sb) (fx+ sep (fx+ (len sf) (fx+ 2 (len sv)))))))
+            (if (fx> need 67108864)
+              (res/Err "mvc-ai-prompt: prompt context exceeds 64 MiB")
+              (let* (((sb1 !strbuf) (if (fx= sep 0) sb (strbuf-push-byte! sb 10)))
+                     ((sb2 !strbuf) (strbuf-push-str! (strbuf-push-str! (strbuf-push-str! sb1 sf) ": ") sv)))
+                (build-field-context-loop pol viewer oid cm row-map (cdr fields) sb2))))))))
 
   ;; Build a formatted Llama-3 or ChatML prompt from ONLY privacy-checked record fields.
   ;; Scope note: certifies record-field projection; free-text system/instruction strings are caller text.
@@ -460,12 +465,14 @@
         ((null allowed-fields) (res/Err "mvc-ai-prompt: allowed-fields must be non-empty"))
         (t
          (match (build-field-context-loop policy viewer meta-oid (pol/subjectmeta-consent-mask smeta)
-                                          row-map allowed-fields "")
+                                          row-map allowed-fields (strbuf-new 64))
            ((res/Err e) (res/Err e))
            ((res/Ok ctx-text)
-            (let ((msgs (list (oai/make-chatmessage "system" system-prompt)
-                              (oai/make-chatmessage "user" (cat user-instruction "\n\n" ctx-text)))))
-              (res/Ok (oai/format-chat-template template-style msgs)))))))))
+            (if (fx> (fx+ (len user-instruction) (fx+ 2 (len ctx-text))) 67108864)
+              (res/Err "mvc-ai-prompt: prompt context exceeds 64 MiB")
+              (let ((msgs (list (oai/make-chatmessage "system" system-prompt)
+                                (oai/make-chatmessage "user" (cat user-instruction "\n\n" ctx-text)))))
+                (res/Ok (oai/format-chat-template template-style msgs))))))))))
 
   ;; Stream generated token strings through ml.infer_openai UTF-8 stop-buffer -> OpenAI SSE chunks.
   ;; The first content chunk carries role "assistant" even when the stop buffer held every token until the flush, and a

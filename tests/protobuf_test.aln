@@ -1519,6 +1519,29 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
         (ck "pb-tape-decode bails with -99 on sub-mid >= 65535 instead of misdispatching to mid 0"
             (and (null tp) (fx= rc -99)))))))
 
+;; Checks forged PbFastPlan/maxd-cap and forged tape bounds in pb-tape-decode, pb-tape-emit, and pb-tape-find-field.
+(def- t-forged-tape-hardening ((tl Tally)) -> Tally
+  (let* ((pl-ok (pbf/make-pbfastplan (map "M" 0) (vec (i64-vec-make 4 0))))
+         (pl-bad (pbf/make-pbfastplan (map "M" 99) (vec)))
+         (w-oob (fxor 7 (fxor (fxshl 10 4) (fxor (fxshl 100 11) (fxshl 50 35)))))
+         (tv-loop (i64-vec-set (i64-vec-set (i64-vec-make 2 0) 0 9) 1 -2))
+         (tv-back (i64-vec-set (i64-vec-set (i64-vec-make 2 0) 0 0) 1 0))
+         (r-neg (bind ((tp (? pbf/PbTape)) (rc i64)) (pbf/pb-tape-decode pl-ok "M" "" -100 100) (and (null tp) (fx= rc -99))))
+         (r-big (bind ((tp (? pbf/PbTape)) (rc i64)) (pbf/pb-tape-decode pl-ok "M" "" 1000000000 100) (and (null tp) (fx= rc -99))))
+         (r-mid (bind ((tp (? pbf/PbTape)) (rc i64)) (pbf/pb-tape-decode pl-bad "M" "" 10 100) (and (null tp) (fx= rc -99))))
+         (e-tlen (strbuf-len (pbf/pb-tape-emit "" (i64-vec-make 1 1) 0 10 (strbuf-new 8))))
+         (e-slice (strbuf-len (pbf/pb-tape-emit "hi" (i64-vec-make 1 w-oob) 0 1 (strbuf-new 8))))
+         (e-cnt (strbuf-len (pbf/pb-tape-emit "" tv-loop 0 2 (strbuf-new 8)))))
+    (->> tl
+      (ck "pb-tape-decode rejects negative and huge maxd-cap cleanly" (and r-neg r-big))
+      (ck "pb-tape-decode rejects out-of-range forged mid cleanly" r-mid)
+      (ck "pb-tape-emit clears strbuf on OOB tlen, OOB slice, and negative packed cnt"
+          (and (fx= e-tlen 0) (fx= e-slice 0) (fx= e-cnt 0)))
+      (ck "pb-tape-find-field returns -1 on OOB tlen, negative packed cnt, and backward submessage jump"
+          (and (fx= (pbf/pb-tape-find-field (i64-vec-make 1 1) 0 10 1) -1)
+               (fx= (pbf/pb-tape-find-field tv-loop 0 2 1) -1)
+               (fx= (pbf/pb-tape-find-field tv-back 0 2 1) -1))))))
+
 ;; ---------------------------------------------------------------------------
 ;; Entry point
 ;; ---------------------------------------------------------------------------
@@ -1557,7 +1580,8 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
                        (t-wasm-o1-stack)
                        (t-trailing-unknown)
                        (t-wasm-o1-stack-maps-rsub)
-                       (t-pack-submid-bounds))))
+                       (t-pack-submid-bounds)
+                       (t-forged-tape-hardening))))
              (if (null (tally-fails tl))
                (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
                (error (cat "protobuf_test failed (" (str (length (tally-fails tl))) "/" (str (tally-n tl)) "):\n"
