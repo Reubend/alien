@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 70 fns, 0 structs | 32 effectful]
+// [Alien pure view (js) | 72 fns, 0 structs | 33 effectful]
 // effects: sys-exec=14
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3582,7 +3582,59 @@ function xarStAnnAllOk(src, forms, langs, needle) {
 /**
  * Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
  * in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
+ * Repeat a string chunk N times tail-recursively for wide-AST self-test fixtures.
  */
+// local
+/** @param {string} chunk @param {bigint} n @param {XarStrlist} acc @returns {string} */
+function xarStRepStr(chunk, n, acc) {
+  if ((n <= 0n)) {
+    return bytesConcat(acc);
+  } else {
+    return xarStRepStr(chunk, al_wrap((n - 1n)), cons(chunk, acc));
+  }
+}
+
+/** Verify Erlang renderer handles wide flat cond/and/or forms (2500 arms) in O(1) stack without overflow. */
+// local
+/** @caps !try @returns {boolean} */
+function xarStErlWideOk() {
+  const cs = ("(def wc (x) (cond " + xarStRepStr("((= x 1) 1) ", 2500n, null) + "(t 0)))\n");
+  const as = ("(def wa (x) (and " + xarStRepStr("x ", 2500n, null) + "))\n");
+  const os = ("(def wo (x) (or " + xarStRepStr("x ", 2500n, null) + "))\n");
+  const rc = xaTry(
+    (() => {
+      return xarStMRs(cs, tail(xarParseLisp(cs)), "erl", null);
+    })
+  );
+  const ra = xaTry(
+    (() => {
+      return xarStMRs(as, tail(xarParseLisp(as)), "erl", null);
+    })
+  );
+  const ro = xaTry(
+    (() => {
+      return xarStMRs(os, tail(xarParseLisp(os)), "erl", null);
+    })
+  );
+  return (
+    al_eq(al_at(rc, 0n), sym("ok"))
+      ? (
+        al_truthy(xarStrContainsP(al_at(rc, 1n), "wc(X) ->"))
+          ? (
+            al_eq(al_at(ra, 0n), sym("ok"))
+              ? (
+                al_truthy(xarStrContainsP(al_at(ra, 1n), "wa(X) ->"))
+                  ? (al_eq(al_at(ro, 0n), sym("ok")) ? xarStrContainsP(al_at(ro, 1n), "wo(X) ->") : null)
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /** @caps (!io !try) */
 function xarStRenderMalformed() {
   const langs = ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"];
@@ -3716,6 +3768,7 @@ function xarStRenderMalformed() {
   const swUOk = xarStrContainsP(xarStMRs(swUSrc, tail(xarParseLisp(swUSrc)), "swift", null), "typealias U = Any?");
   const recDotOk = xarStCleanErrAll("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
   const recFldOk = xarStCleanErrAll("(def f (x) (match x ((record (:a . 1)) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
+  const erlWideOk = xarStErlWideOk();
   const cmpOk = (
     al_eq(al_at(cr1, 0n), sym("ok"))
       ? (
@@ -3732,7 +3785,15 @@ function xarStRenderMalformed() {
                             al_truthy(annOk)
                               ? (
                                 al_truthy(vcOk)
-                                  ? (al_truthy(bdOk) ? (al_truthy(swUOk) ? (al_truthy(recDotOk) ? recFldOk : null) : null) : null)
+                                  ? (
+                                    al_truthy(bdOk)
+                                      ? (
+                                        al_truthy(swUOk)
+                                          ? (al_truthy(recDotOk) ? (al_truthy(recFldOk) ? erlWideOk : null) : null)
+                                          : null
+                                      )
+                                      : null
+                                  )
                                   : null
                               )
                               : null

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 70 fns, 0 structs | 32 effectful]
+// [Alien pure view (go) | 72 fns, 0 structs | 33 effectful]
 // effects: sys-exec=14
 package alien
 
@@ -3942,6 +3942,46 @@ func xarStAnnAllOk(src string, forms any, langs XarStrlist, needle string) bool 
 
 // Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 // in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
+// Repeat a string chunk N times tail-recursively for wide-AST self-test fixtures.
+// local
+func xarStRepStr(chunk string, n int64, acc XarStrlist) string {
+	if (n <= 0) {
+		return bytesConcat(acc)
+	} else {
+		return xarStRepStr(chunk, alWrap((n - 1)), alCons(chunk, acc))
+	}
+}
+
+// Verify Erlang renderer handles wide flat cond/and/or forms (2500 arms) in O(1) stack without overflow.
+// local
+// !caps: !try
+func xarStErlWideOk() bool {
+	cs := alCat("(def wc (x) (cond ", xarStRepStr("((= x 1) 1) ", 2500, nil), "(t 0)))\n")
+	as := alCat("(def wa (x) (and ", xarStRepStr("x ", 2500, nil), "))\n")
+	os := alCat("(def wo (x) (or ", xarStRepStr("x ", 2500, nil), "))\n")
+	rc := xaTry(
+		func() any {
+			return xarStMRs(cs, alTail(xarParseLisp(cs)), "erl", nil)
+		},
+	)
+	ra := xaTry(
+		func() any {
+			return xarStMRs(as, alTail(xarParseLisp(as)), "erl", nil)
+		},
+	)
+	ro := xaTry(
+		func() any {
+			return xarStMRs(os, alTail(xarParseLisp(os)), "erl", nil)
+		},
+	)
+	return (alEq(alAt(rc, 0), alSym("ok")) &&
+		alTruthy(xarStrContainsP(alAt(rc, 1), "wc(X) ->")) &&
+		alEq(alAt(ra, 0), alSym("ok")) &&
+		alTruthy(xarStrContainsP(alAt(ra, 1), "wa(X) ->")) &&
+		alEq(alAt(ro, 0), alSym("ok")) &&
+		alTruthy(xarStrContainsP(alAt(ro, 1), "wo(X) ->")))
+}
+
 // !caps: (!io !try)
 func xarStRenderMalformed() any {
 	langs := []any{"py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"}
@@ -4113,6 +4153,7 @@ func xarStRenderMalformed() any {
 		[]any{"py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"},
 		"Match error:",
 	)
+	erlWideOk := xarStErlWideOk()
 	cmpOk := alAnd(
 		alEq(alAt(cr1, 0), alSym("ok")),
 		func() any {
@@ -4140,7 +4181,12 @@ func xarStRenderMalformed() any {
 																	return alAnd(
 																		bdOk,
 																		func() any {
-																			return alAnd(swUOk, func() any { return alAnd(recDotOk, func() any { return recFldOk }) })
+																			return alAnd(
+																				swUOk,
+																				func() any {
+																					return alAnd(recDotOk, func() any { return alAnd(recFldOk, func() any { return erlWideOk }) })
+																				},
+																			)
 																		},
 																	)
 																},

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 139 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -85,6 +85,7 @@ func alAt(v any, i int64) any {
 		return nil
 	}
 }
+func alVecRef(v any, i int64) any { return alAt(v, i) }
 func alLen(v any) int64 {
 	switch x := v.(type) {
 	case string:
@@ -2479,9 +2480,25 @@ func xarErlRenderMvlet(vars any, prod any, body any, env any, stbl any, inSeq an
 }
 
 // if / cond (using case ... of true -> ...; false -> ... end so ANY expression is valid!)
+// Cap Erlang nested-case indentation at 200 levels (800 spaces, above all real files) to prevent O(N^2) space DoS.
+// local
+func xarErlIndent(lvl int64) string {
+	return xarIndent(func() any { if (lvl > 200) { return 200 }; return lvl }())
+}
+
+// Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+// local
+func xarErlRevAppend(revs XarStrlist, tail XarStrlist) XarStrlist {
+	if (revs == nil) {
+		return tail
+	} else {
+		return xarErlRevAppend(alTail(revs), alCons(alHead(revs), tail))
+	}
+}
+
 func xarErlFmtBranch(cpad any, head any, bstr any, blvl any) any {
 	if alTruthy(xarStrContainsP(bstr, "\n")) {
-		return alCat(cpad, head, " ->\n", xarIndent(blvl), bstr)
+		return alCat(cpad, head, " ->\n", xarErlIndent(blvl), bstr)
 	} else {
 		return alCat(cpad, head, " -> ", bstr)
 	}
@@ -2491,24 +2508,24 @@ func xarErlFmtBranch(cpad any, head any, bstr any, blvl any) any {
 func xarErlRenderIf(tst any, thn any, els any, env any, stbl any, lvl any) (any, any) {
 	cstr, u1 := xarErlCond(tst, env, stbl)
 	env1 := xarErlEnvWithUsed(env, u1)
-	clvl := alWrap((lvl + 1))
 	blvl := alWrap((lvl + 2))
-	pad := xarIndent(lvl)
-	cpad := xarIndent(alWrap((lvl + 1)))
+	pad := xarErlIndent(lvl)
+	cpad := xarErlIndent(alWrap((lvl + 1)))
 	tstr, u2 := xarErlExpr(thn, env1, stbl, true, blvl)
 	estr, u3 := xarErlExpr(els, xarErlEnvWithUsed(env1, u2), stbl, true, blvl)
 	return alCat("case ", xarIndentCont(cstr, pad), " of\n", xarErlFmtBranch(cpad, "true", tstr, blvl), ";\n", xarErlFmtBranch(cpad, "false", estr, blvl), "\n", pad, "end"), u3
 }
 
-// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
-func xarErlRenderCondLoop(clauses any, env any, stbl any, lvl any) (any, any) {
+// Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions.
+// local
+func xarErlCondTail(clauses any, env any, stbl any, lvl int64, pfxs XarStrlist, sfxs XarStrlist) (any, any) {
 	if (!pairp(clauses)) {
-		return "nil", xarErlEnvUsed(env)
+		return bytesConcat(xarErlRevAppend(pfxs, alCons("nil", sfxs))), xarErlEnvUsed(env)
 	} else {
 		cl := alHead(clauses)
 		rem := alTail(clauses)
 		if (!pairp(cl)) {
-			return xarErlRenderCondLoop(rem, env, stbl, lvl)
+			return xarErlCondTail(rem, env, stbl, lvl, pfxs, sfxs)
 		} else {
 			test := alHead(cl)
 			body := alTail(cl)
@@ -2516,70 +2533,169 @@ func xarErlRenderCondLoop(clauses any, env any, stbl any, lvl any) (any, any) {
 				(alEq(test, alSym("else")) && (alGet(xarErlEnvRmap(env), "else") == nil)) ||
 				(pairp(test) && alEq(alHead(test), alSym("quote")) && alEq(alHead(alTail(test)), true))) {
 				if (body == nil) {
-					return "true", xarErlEnvUsed(env)
+					return bytesConcat(xarErlRevAppend(pfxs, alCons("true", sfxs))), xarErlEnvUsed(env)
 				} else {
-					return xarErlRenderBody(body, env, stbl, true, lvl)
+					bstr, u1 := xarErlRenderBody(body, env, stbl, true, lvl)
+					return bytesConcat(xarErlRevAppend(pfxs, alCons(bstr, sfxs))), u1
 				}
 			} else if (body == nil) {
 				ts, u1 := xarErlExpr(test, env, stbl, nil, 0)
 				vnm, env1 := xarErlFreshTmp("AlCond", xarErlEnvWithUsed(env, u1))
-				restS, u2 := xarErlRenderCondLoop(rem, env1, stbl, alWrap((lvl + 1)))
-				pad := xarIndent(lvl)
-				cpad := xarIndent(alWrap((lvl + 1)))
-				return alCat("case ", ts, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ -> ", restS, "\n", pad, "end"), u2
+				pad := xarErlIndent(lvl)
+				cpad := xarErlIndent(alWrap((lvl + 1)))
+				return xarErlCondTail(
+					rem,
+					env1,
+					stbl,
+					alWrap((lvl + 1)),
+					alCons(alCat("case ", ts, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ -> "), pfxs),
+					alCons(alCat("\n", pad, "end"), sfxs),
+				)
 			} else {
 				cstr, u1 := xarErlCond(test, env, stbl)
 				env1 := xarErlEnvWithUsed(env, u1)
 				clvl := alWrap((lvl + 1))
-				pad := xarIndent(lvl)
-				cpad := xarIndent(alWrap((lvl + 1)))
+				pad := xarErlIndent(lvl)
+				cpad := xarErlIndent(alWrap((lvl + 1)))
 				bstr, u2 := xarErlRenderBody(body, env1, stbl, true, clvl)
-				restS, u3 := xarErlRenderCondLoop(rem, xarErlEnvWithUsed(env1, u2), stbl, clvl)
-				return alCat("case ", xarIndentCont(cstr, pad), " of\n", cpad, "true -> ", bstr, ";\n", cpad, "false -> ", restS, "\n", pad, "end"), u3
+				return xarErlCondTail(
+					rem,
+					xarErlEnvWithUsed(env1, u2),
+					stbl,
+					clvl,
+					alCons(alCat("case ", xarIndentCont(cstr, pad), " of\n", cpad, "true -> ", bstr, ";\n", cpad, "false -> "), pfxs),
+					alCons(alCat("\n", pad, "end"), sfxs),
+				)
 			}
 		}
 	}
 }
 
+// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
+func xarErlRenderCondLoop(clauses any, env any, stbl any, lvl any) any {
+	return xarErlCondTail(clauses, env, stbl, lvl, nil, nil)
+}
+
 // Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL.
 func xarErlFmtDelim(open string, close_2 string, items XarStrlist, lvl int64, limit int64) string {
-	return xarIndentCont(xarFmtDelim(open, close_2, items, "    ", nil, limit), xarIndent(lvl))
+	return xarIndentCont(xarFmtDelim(open, close_2, items, "    ", nil, limit), xarErlIndent(lvl))
+}
+
+// Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+// local
+func xarErlBoolTailStart(xs any, env any, idx int64, lastNb int64) int64 {
+	if (!pairp(xs)) {
+		return alWrap((lastNb + 1))
+	} else {
+		nxt := func() any { if alTruthy(xarErlStaticBoolP(alHead(xs), env)) { return lastNb }; return idx }()
+		return xarErlBoolTailStart(alTail(xs), env, alWrap((idx + 1)), nxt)
+	}
+}
+
+// Assemble outer multiline `and`/`or` frames in O(N) using prefix/reversed-suffix lists and one bytes-concat.
+// local
+func xarErlAndorMlFold(frames any, mid string, pfxs XarStrlist, revSfxs XarStrlist) string {
+	if (frames == nil) {
+		return bytesConcat(append(pfxs, alCons(mid, reverse(revSfxs))))
+	} else {
+		fr := alHead(frames)
+		kind := alVecRef(fr, 0)
+		a := alVecRef(fr, 1)
+		b := alVecRef(fr, 2)
+		pad := alVecRef(fr, 3)
+		cpad := alVecRef(fr, 4)
+		bpad := alVecRef(fr, 5)
+		if alEq(kind, alSym("and")) {
+			return xarErlAndorMlFold(
+				alTail(frames),
+				mid,
+				alCons(alCat("case ", xarIndentCont(a, pad), " of\n", cpad, "true ->\n", bpad), pfxs),
+				alCons(alCat(";\n", cpad, "false -> nil\n", pad, "end"), revSfxs),
+			)
+		} else {
+			return xarErlAndorMlFold(
+				alTail(frames),
+				mid,
+				alCons(alCat("case ", a, " of\n", cpad, b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, ";\n", cpad, "_ ->\n", bpad), pfxs),
+				alCons(alCat("\n", pad, "end"), revSfxs),
+			)
+		}
+	}
+}
+
+// Tail-recursively fold inner `and`/`or` frames inline while <= 96 chars with no newline, then switch to O(N) multiline assembly.
+// local
+func xarErlAndorFold(frames any, acc string) string {
+	if (frames == nil) {
+		return acc
+	} else {
+		fr := alHead(frames)
+		kind := alVecRef(fr, 0)
+		a := alVecRef(fr, 1)
+		b := alVecRef(fr, 2)
+		pad := alVecRef(fr, 3)
+		cpad := alVecRef(fr, 4)
+		bpad := alVecRef(fr, 5)
+		canInline := ((alLen(acc) <= 96) && (stringFind(acc, "\n", 0) < 0))
+		inline := func() any { if alTruthy(canInline) { return func() any { if alEq(kind, alSym("and")) { return alCat("case ", a, " of true -> ", acc, "; false -> nil end") }; return alCat("case ", a, " of ", b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, "; _ -> ", acc, " end") }() }; return "" }()
+		if (alTruthy(canInline) && (alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
+			return xarErlAndorFold(alTail(frames), inline)
+		} else {
+			pfx := func() any { if alEq(kind, alSym("and")) { return alCat("case ", xarIndentCont(a, pad), " of\n", cpad, "true ->\n", bpad) }; return alCat("case ", a, " of\n", cpad, b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, ";\n", cpad, "_ ->\n", bpad) }()
+			sfx := func() any { if alEq(kind, alSym("and")) { return alCat(";\n", cpad, "false -> nil\n", pad, "end") }; return alCat("\n", pad, "end") }()
+			return xarErlAndorMlFold(alTail(frames), acc, []any{pfx}, []any{sfx})
+		}
+	}
+}
+
+// Tail-recursively evaluate `and`/`or` operands left-to-right and collect wrapper frames.
+// local
+func xarErlAndorFwd(hn string, args any, env any, stbl any, lvl int64, idx int64, btStart int64, frames any) any {
+	pad := xarErlIndent(lvl)
+	cpad := xarErlIndent(alWrap((lvl + 1)))
+	bpad := xarErlIndent(alWrap((lvl + 2)))
+	if (!pairp(args)) {
+		return alValues(xarErlAndorFold(frames, func() any { if alEqual(hn, "and") { return "true" }; return "nil" }()), xarErlEnvUsed(env))
+	} else if (!pairp(alTail(args))) {
+		s, u1 := xarErlExpr(alHead(args), env, stbl, nil, lvl)
+		return alValues(xarErlAndorFold(frames, s), u1)
+	} else if (idx >= btStart) {
+		parts, u1 := xarErlExprList(args, env, stbl, nil)
+		op := func() any { if alEqual(hn, "and") { return "andalso" }; return "orelse" }()
+		s := xarIndentCont(xarFmtBinChain(parts, op, "    ", 96), pad)
+		return alValues(xarErlAndorFold(frames, s), u1)
+	} else if alEqual(hn, "and") {
+		cstr, u1 := xarErlCond(alHead(args), env, stbl)
+		return xarErlAndorFwd(
+			hn,
+			alTail(args),
+			xarErlEnvWithUsed(env, u1),
+			stbl,
+			alWrap((lvl + 2)),
+			alWrap((idx + 1)),
+			btStart,
+			alCons([]any{alSym("and"), cstr, "", pad, cpad, bpad}, frames),
+		)
+	} else {
+		fstr, u1 := xarErlExpr(alHead(args), env, stbl, nil, lvl)
+		vnm, env1 := xarErlFreshTmp("AlOr", xarErlEnvWithUsed(env, u1))
+		return xarErlAndorFwd(
+			hn,
+			alTail(args),
+			env1,
+			stbl,
+			alWrap((lvl + 2)),
+			alWrap((idx + 1)),
+			btStart,
+			alCons([]any{alSym("or"), fstr, vnm, pad, cpad, bpad}, frames),
+		)
+	}
 }
 
 // and / or in value position (preserves Alien deciding-operand semantics)
 func xarErlRenderAndor(hn any, args any, env any, stbl any, lvl any) any {
-	n := xarProperListLen(args)
-	pad := xarIndent(lvl)
-	cpad := xarIndent(alWrap((lvl + 1)))
-	bpad := xarIndent(alWrap((lvl + 2)))
-	if (!pairp(args)) {
-		return alValues(func() any { if alEqual(hn, "and") { return "true" }; return "nil" }(), xarErlEnvUsed(env))
-	} else if ((n == 1) || (!pairp(alTail(args)))) {
-		return xarErlExpr(alHead(args), env, stbl, nil, lvl)
-	} else if ((n >= 2) && alTruthy(xarErlAllStaticBoolP(args, env))) {
-		parts, u1 := xarErlExprList(args, env, stbl, nil)
-		op := func() any { if alEqual(hn, "and") { return "andalso" }; return "orelse" }()
-		return alValues(xarIndentCont(xarFmtBinChain(parts, op, "    ", 96), pad), u1)
-	} else if alEqual(hn, "and") {
-		cstr, u1 := xarErlCond(alHead(args), env, stbl)
-		rstr, u2 := xarErlRenderAndor(hn, alTail(args), xarErlEnvWithUsed(env, u1), stbl, alWrap((lvl + 2)))
-		inline := alCat("case ", cstr, " of true -> ", rstr, "; false -> nil end")
-		if ((alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
-			return alValues(inline, u2)
-		} else {
-			return alValues(alCat("case ", xarIndentCont(cstr, pad), " of\n", cpad, "true ->\n", bpad, rstr, ";\n", cpad, "false -> nil\n", pad, "end"), u2)
-		}
-	} else {
-		fstr, u1 := xarErlExpr(alHead(args), env, stbl, nil, lvl)
-		vnm, env1 := xarErlFreshTmp("AlOr", xarErlEnvWithUsed(env, u1))
-		rstr, u2 := xarErlRenderAndor(hn, alTail(args), env1, stbl, alWrap((lvl + 2)))
-		inline := alCat("case ", fstr, " of ", vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, "; _ -> ", rstr, " end")
-		if ((alLen(inline) <= 96) && (stringFind(inline, "\n", 0) < 0)) {
-			return alValues(inline, u2)
-		} else {
-			return alValues(alCat("case ", fstr, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ ->\n", bpad, rstr, "\n", pad, "end"), u2)
-		}
-	}
+	btStart := xarErlBoolTailStart(args, env, 0, -1)
+	return xarErlAndorFwd(hn, args, env, stbl, lvl, 0, btStart, nil)
 }
 
 // case (Alien multi-key equality dispatch)

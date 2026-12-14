@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 70 fns, 0 structs | 32 effectful]
+# [Alien pure view (python) | 72 fns, 0 structs | 33 effectful]
 # effects: sys-exec=14
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -3829,6 +3829,42 @@ def xar_st_ann_all_ok(src: str, forms, langs: XarStrlist, needle: str) -> bool:
 
 # Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 # in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
+# Repeat a string chunk N times tail-recursively for wide-AST self-test fixtures.
+# local
+def xar_st_rep_str(chunk: str, n: int, acc: XarStrlist) -> str:
+    if (n <= 0):
+        return bytes_concat(acc)
+    else:
+        return xar_st_rep_str(chunk, al_wrap((n - 1)), cons(chunk, acc))
+
+# Verify Erlang renderer handles wide flat cond/and/or forms (2500 arms) in O(1) stack without overflow.
+# local
+# !caps: !try
+def xar_st_erl_wide_ok() -> bool:
+    cs = ("(def wc (x) (cond " + xar_st_rep_str("((= x 1) 1) ", 2500, None) + "(t 0)))\n")
+    as_ = ("(def wa (x) (and " + xar_st_rep_str("x ", 2500, None) + "))\n")
+    os = ("(def wo (x) (or " + xar_st_rep_str("x ", 2500, None) + "))\n")
+    rc = xa_try((lambda : xar_st_m_rs(cs, tail(xar_parse_lisp(cs)), "erl", None)))
+    ra = xa_try((lambda : xar_st_m_rs(as_, tail(xar_parse_lisp(as_)), "erl", None)))
+    ro = xa_try((lambda : xar_st_m_rs(os, tail(xar_parse_lisp(os)), "erl", None)))
+    return (
+        (
+            (
+                (
+                    (xar_str_contains_p(al_at(ro, 1), "wo(X) ->") if al_eq(al_at(ro, 0), sym("ok")) else None)
+                    if al_truthy(xar_str_contains_p(al_at(ra, 1), "wa(X) ->"))
+                    else None
+                )
+                if al_eq(al_at(ra, 0), sym("ok"))
+                else None
+            )
+            if al_truthy(xar_str_contains_p(al_at(rc, 1), "wc(X) ->"))
+            else None
+        )
+        if al_eq(al_at(rc, 0), sym("ok"))
+        else None
+    )
+
 # !caps: (!io !try)
 def xar_st_render_malformed():
     langs = ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"]
@@ -3974,6 +4010,7 @@ def xar_st_render_malformed():
     )
     rec_dot_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:")
     rec_fld_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a . 1)) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:")
+    erl_wide_ok = xar_st_erl_wide_ok()
     cmp_ok = (
         (
             (
@@ -3983,7 +4020,11 @@ def xar_st_render_malformed():
                             (
                                 (
                                     (
-                                        ((rec_fld_ok if al_truthy(rec_dot_ok) else None) if al_truthy(sw_u_ok) else None)
+                                        (
+                                            ((erl_wide_ok if al_truthy(rec_fld_ok) else None) if al_truthy(rec_dot_ok) else None)
+                                            if al_truthy(sw_u_ok)
+                                            else None
+                                        )
                                         if al_truthy(bd_ok)
                                         else None
                                     )

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 139 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -420,6 +420,11 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
     if constexpr (I < std::tuple_size_v<D>) return std::get<I>(c);
     else return AlVal{};
   } else { return al_at(c, static_cast<int64_t>(I)); }
+}
+template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
+  if constexpr (requires { a.insert(a.end(), b.begin(), b.end()); }) a.insert(a.end(), b.begin(), b.end());
+  else { (void)b; }
+  return a;
 }
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
@@ -3048,9 +3053,25 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// if / cond (using case ... of true -> ...; false -> ... end so ANY expression is valid!)
+/// Cap Erlang nested-case indentation at 200 levels (800 spaces, above all real files) to prevent O(N^2) space DoS.
+// local
+[[nodiscard]] std::string xar_erl_indent(int64_t lvl) {
+  return xar_indent(((lvl > int64_t{200}) ? int64_t{200} : lvl));
+}
+
+/// Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+// local
+[[nodiscard]] XarStrlist xar_erl_rev_append(XarStrlist revs, XarStrlist tail) {
+  if (al_is_null(revs)) {
+    return tail;
+  } else {
+    return xar_erl_rev_append(al_tail(revs), al_cons(al_head(revs), tail));
+  }
+}
+
 [[nodiscard]] AlVal xar_erl_fmt_branch(auto cpad, auto head, auto bstr, auto blvl) {
   if (al_truthy(xar_str_contains_p(bstr, "\n"))) {
-    return al_cat(cpad, head, " ->\n", xar_indent(blvl), bstr);
+    return al_cat(cpad, head, " ->\n", xar_erl_indent(al_narrow<int64_t>(blvl)), bstr);
   } else {
     return al_cat(cpad, head, " -> ", bstr);
   }
@@ -3060,24 +3081,24 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_render_if(auto tst, auto thn, auto els, auto env, auto stbl, auto lvl) {
   const auto [cstr, u1] = xar_erl_cond(tst, env, stbl);
   const auto env1 = xar_erl_env_with_used(env, u1);
-  const auto clvl = al_fx_add(lvl, int64_t{1});
   const auto blvl = al_fx_add(lvl, int64_t{2});
-  const auto pad = xar_indent(lvl);
-  const auto cpad = xar_indent(al_fx_add(lvl, int64_t{1}));
+  const auto pad = xar_erl_indent(al_narrow<int64_t>(lvl));
+  const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
   const auto [tstr, u2] = xar_erl_expr(thn, env1, stbl, true, blvl);
   const auto [estr, u3] = xar_erl_expr(els, xar_erl_env_with_used(env1, u2), stbl, true, blvl);
   return std::make_tuple(al_cat("case ", xar_indent_cont(cstr, pad), " of\n", xar_erl_fmt_branch(cpad, "true", tstr, blvl), ";\n", xar_erl_fmt_branch(cpad, "false", estr, blvl), "\n", pad, "end"), u3);
 }
 
-/// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
-[[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_render_cond_loop(auto clauses, auto env, auto stbl, auto lvl) {
+/// Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_cond_tail(auto clauses, auto env, auto stbl, int64_t lvl, XarStrlist pfxs, XarStrlist sfxs) {
   if (!al_is_pair(clauses)) {
-    return std::make_tuple("nil", xar_erl_env_used(env));
+    return std::make_tuple(al_bytes_concat(xar_erl_rev_append(pfxs, al_cons("nil", sfxs))), xar_erl_env_used(env));
   } else {
     const auto cl = al_head(clauses);
     const auto rem = al_tail(clauses);
     if (!al_is_pair(cl)) {
-      return xar_erl_render_cond_loop(rem, env, stbl, lvl);
+      return xar_erl_cond_tail(rem, env, stbl, lvl, pfxs, sfxs);
     } else {
       const auto test = al_head(cl);
       const auto body = al_tail(cl);
@@ -3087,81 +3108,193 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           al_eq(al_head(test), al_sym("quote")) &&
           al_eq(al_head(al_tail(test)), true))) {
         if (al_is_null(body)) {
-          return std::make_tuple("true", xar_erl_env_used(env));
+          return std::make_tuple(al_bytes_concat(xar_erl_rev_append(pfxs, al_cons("true", sfxs))), xar_erl_env_used(env));
         } else {
-          return xar_erl_render_body(body, env, stbl, true, lvl);
+          const auto [bstr, u1] = xar_erl_render_body(body, env, stbl, true, lvl);
+          return std::make_tuple(al_bytes_concat(xar_erl_rev_append(pfxs, al_cons(bstr, sfxs))), u1);
         }
       } else if (al_is_null(body)) {
         const auto [ts, u1] = xar_erl_expr(test, env, stbl, nullptr, int64_t{0});
         const auto [vnm, env1] = xar_erl_fresh_tmp("AlCond", xar_erl_env_with_used(env, u1));
-        const auto [rest_s, u2] = xar_erl_render_cond_loop(rem, env1, stbl, al_fx_add(lvl, int64_t{1}));
-        const auto pad = xar_indent(lvl);
-        const auto cpad = xar_indent(al_fx_add(lvl, int64_t{1}));
-        return std::make_tuple(al_cat("case ", ts, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ -> ", rest_s, "\n", pad, "end"), u2);
+        const auto pad = xar_erl_indent(lvl);
+        const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
+        return xar_erl_cond_tail(
+          rem,
+          env1,
+          stbl,
+          al_fx_add(lvl, int64_t{1}),
+          al_cons(al_cat("case ", ts, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ -> "), pfxs),
+          al_cons(al_cat("\n", pad, "end"), sfxs)
+        );
       } else {
         const auto [cstr, u1] = xar_erl_cond(test, env, stbl);
         const auto env1 = xar_erl_env_with_used(env, u1);
         const auto clvl = al_fx_add(lvl, int64_t{1});
-        const auto pad = xar_indent(lvl);
-        const auto cpad = xar_indent(al_fx_add(lvl, int64_t{1}));
+        const auto pad = xar_erl_indent(lvl);
+        const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
         const auto [bstr, u2] = xar_erl_render_body(body, env1, stbl, true, clvl);
-        const auto [rest_s, u3] = xar_erl_render_cond_loop(rem, xar_erl_env_with_used(env1, u2), stbl, clvl);
-        return std::make_tuple(al_cat("case ", xar_indent_cont(cstr, pad), " of\n", cpad, "true -> ", bstr, ";\n", cpad, "false -> ", rest_s, "\n", pad, "end"), u3);
+        return xar_erl_cond_tail(
+          rem,
+          xar_erl_env_with_used(env1, u2),
+          stbl,
+          clvl,
+          al_cons(al_cat("case ", xar_indent_cont(cstr, pad), " of\n", cpad, "true -> ", bstr, ";\n", cpad, "false -> "), pfxs),
+          al_cons(al_cat("\n", pad, "end"), sfxs)
+        );
       }
     }
   }
+}
+
+/// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
+[[nodiscard]] AlVal xar_erl_render_cond_loop(auto clauses, auto env, auto stbl, auto lvl) {
+  return xar_erl_cond_tail(clauses, env, stbl, al_narrow<int64_t>(lvl), nullptr, nullptr);
 }
 
 /// Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL.
 [[nodiscard]] std::string xar_erl_fmt_delim(std::string open, std::string close, XarStrlist items, int64_t lvl, int64_t limit) {
   return xar_indent_cont(
     xar_fmt_delim(open, close, items, "    ", nullptr, limit),
-    xar_indent(lvl)
+    xar_erl_indent(lvl)
   );
 }
 
-/// and / or in value position (preserves Alien deciding-operand semantics)
-[[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_render_andor(auto hn, auto args, auto env, auto stbl, auto lvl) {
-  const auto n = xar_proper_list_len(args);
-  const auto pad = xar_indent(lvl);
-  const auto cpad = xar_indent(al_fx_add(lvl, int64_t{1}));
-  const auto bpad = xar_indent(al_fx_add(lvl, int64_t{2}));
+/// Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+// local
+[[nodiscard]] int64_t xar_erl_bool_tail_start(auto xs, auto env, int64_t idx, int64_t last_nb) {
+  if (!al_is_pair(xs)) {
+    return al_fx_add(last_nb, int64_t{1});
+  } else {
+    const auto nxt = (al_truthy(xar_erl_static_bool_p(al_head(xs), env)) ? last_nb : idx);
+    return xar_erl_bool_tail_start(al_tail(xs), env, al_fx_add(idx, int64_t{1}), nxt);
+  }
+}
+
+/// Assemble outer multiline `and`/`or` frames in O(N) using prefix/reversed-suffix lists and one bytes-concat.
+// local
+[[nodiscard]] std::string xar_erl_andor_ml_fold(auto frames, std::string mid, XarStrlist pfxs, XarStrlist rev_sfxs) {
+  if (al_is_null(frames)) {
+    return al_bytes_concat(al_append(pfxs, al_cons(mid, al_reverse(rev_sfxs))));
+  } else {
+    const auto fr = al_head(frames);
+    const auto kind = al_at_c<0>(fr);
+    const auto a = al_at_c<1>(fr);
+    const auto b = al_at_c<2>(fr);
+    const auto pad = al_at_c<3>(fr);
+    const auto cpad = al_at_c<4>(fr);
+    const auto bpad = al_at_c<5>(fr);
+    if (al_eq(kind, al_sym("and"))) {
+      return xar_erl_andor_ml_fold(
+        al_tail(frames),
+        mid,
+        al_cons(al_cat("case ", xar_indent_cont(a, pad), " of\n", cpad, "true ->\n", bpad), pfxs),
+        al_cons(al_cat(";\n", cpad, "false -> nil\n", pad, "end"), rev_sfxs)
+      );
+    } else {
+      return xar_erl_andor_ml_fold(
+        al_tail(frames),
+        mid,
+        al_cons(al_cat("case ", a, " of\n", cpad, b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, ";\n", cpad, "_ ->\n", bpad), pfxs),
+        al_cons(al_cat("\n", pad, "end"), rev_sfxs)
+      );
+    }
+  }
+}
+
+/// Tail-recursively fold inner `and`/`or` frames inline while <= 96 chars with no newline, then switch to O(N) multiline assembly.
+// local
+[[nodiscard]] std::string xar_erl_andor_fold(auto frames, std::string acc) {
+  if (al_is_null(frames)) {
+    return acc;
+  } else {
+    const auto fr = al_head(frames);
+    const auto kind = al_at_c<0>(fr);
+    const auto a = al_at_c<1>(fr);
+    const auto b = al_at_c<2>(fr);
+    const auto pad = al_at_c<3>(fr);
+    const auto cpad = al_at_c<4>(fr);
+    const auto bpad = al_at_c<5>(fr);
+    const auto can_inline = ((al_len(acc) <= int64_t{96}) && (al_string_find(acc, "\n", int64_t{0}) < int64_t{0}));
+    const auto inline_ = [&]() -> AlVal {
+      if (al_truthy(can_inline)) {
+        if (al_eq(kind, al_sym("and"))) {
+          return al_cat("case ", a, " of true -> ", acc, "; false -> nil end");
+        } else {
+          return al_cat("case ", a, " of ", b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, "; _ -> ", acc, " end");
+        }
+      } else {
+        return "";
+      }
+    }();
+    if (al_truthy(can_inline) &&
+      (al_len(inline_) <= int64_t{96}) &&
+      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
+      return xar_erl_andor_fold(al_tail(frames), inline_);
+    } else {
+      const auto pfx = al_if(al_eq(kind, al_sym("and")), [&]() { return al_cat("case ", xar_indent_cont(a, pad), " of\n", cpad, "true ->\n", bpad); }, [&]() { return al_cat("case ", a, " of\n", cpad, b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, ";\n", cpad, "_ ->\n", bpad); });
+      const auto sfx = al_if(al_eq(kind, al_sym("and")), [&]() { return al_cat(";\n", cpad, "false -> nil\n", pad, "end"); }, [&]() { return al_cat("\n", pad, "end"); });
+      return xar_erl_andor_ml_fold(al_tail(frames), acc, al_list(pfx), al_list(sfx));
+    }
+  }
+}
+
+/// Tail-recursively evaluate `and`/`or` operands left-to-right and collect wrapper frames.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_andor_fwd(std::string hn, auto args, auto env, auto stbl, int64_t lvl, int64_t idx, int64_t bt_start, auto frames) {
+  const auto pad = xar_erl_indent(lvl);
+  const auto cpad = xar_erl_indent(al_fx_add(lvl, int64_t{1}));
+  const auto bpad = xar_erl_indent(al_fx_add(lvl, int64_t{2}));
   if (!al_is_pair(args)) {
-    return std::make_tuple((al_equal(hn, "and") ? "true" : "nil"), xar_erl_env_used(env));
-  } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
-    return xar_erl_expr(al_head(args), env, stbl, nullptr, lvl);
-  } else if ((n >= int64_t{2}) && al_truthy(xar_erl_all_static_bool_p(args, env))) {
+    return std::make_tuple(xar_erl_andor_fold(frames, (al_equal(hn, "and") ? al_str("true") : al_str("nil"))), xar_erl_env_used(env));
+  } else if (!al_is_pair(al_tail(args))) {
+    const auto [s, u1] = xar_erl_expr(al_head(args), env, stbl, nullptr, lvl);
+    return std::make_tuple(xar_erl_andor_fold(frames, s), u1);
+  } else if (idx >= bt_start) {
     const auto [parts, u1] = xar_erl_expr_list(args, env, stbl, nullptr);
     const auto op = (al_equal(hn, "and") ? "andalso" : "orelse");
-    return std::make_tuple(xar_indent_cont(xar_fmt_bin_chain(parts, op, "    ", int64_t{96}), pad), u1);
+    const auto s = xar_indent_cont(xar_fmt_bin_chain(parts, op, "    ", int64_t{96}), pad);
+    return std::make_tuple(xar_erl_andor_fold(frames, s), u1);
   } else if (al_equal(hn, "and")) {
     const auto [cstr, u1] = xar_erl_cond(al_head(args), env, stbl);
-    const auto [rstr, u2] = xar_erl_render_andor(
+    return xar_erl_andor_fwd(
       hn,
       al_tail(args),
       xar_erl_env_with_used(env, u1),
       stbl,
-      al_fx_add(lvl, int64_t{2})
+      al_fx_add(lvl, int64_t{2}),
+      al_fx_add(idx, int64_t{1}),
+      bt_start,
+      al_cons(std::vector<AlVal>{al_sym("and"), cstr, "", pad, cpad, bpad}, frames)
     );
-    const auto inline_ = al_cat("case ", cstr, " of true -> ", rstr, "; false -> nil end");
-    if ((al_len(inline_) <= int64_t{96}) &&
-      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
-      return std::make_tuple(inline_, u2);
-    } else {
-      return std::make_tuple(al_cat("case ", xar_indent_cont(cstr, pad), " of\n", cpad, "true ->\n", bpad, rstr, ";\n", cpad, "false -> nil\n", pad, "end"), u2);
-    }
   } else {
     const auto [fstr, u1] = xar_erl_expr(al_head(args), env, stbl, nullptr, lvl);
     const auto [vnm, env1] = xar_erl_fresh_tmp("AlOr", xar_erl_env_with_used(env, u1));
-    const auto [rstr, u2] = xar_erl_render_andor(hn, al_tail(args), env1, stbl, al_fx_add(lvl, int64_t{2}));
-    const auto inline_ = al_cat("case ", fstr, " of ", vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, "; _ -> ", rstr, " end");
-    if ((al_len(inline_) <= int64_t{96}) &&
-      (al_string_find(inline_, "\n", int64_t{0}) < int64_t{0})) {
-      return std::make_tuple(inline_, u2);
-    } else {
-      return std::make_tuple(al_cat("case ", fstr, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ ->\n", bpad, rstr, "\n", pad, "end"), u2);
-    }
+    return xar_erl_andor_fwd(
+      hn,
+      al_tail(args),
+      env1,
+      stbl,
+      al_fx_add(lvl, int64_t{2}),
+      al_fx_add(idx, int64_t{1}),
+      bt_start,
+      al_cons(std::vector<AlVal>{al_sym("or"), fstr, vnm, pad, cpad, bpad}, frames)
+    );
   }
+}
+
+/// and / or in value position (preserves Alien deciding-operand semantics)
+[[nodiscard]] AlVal xar_erl_render_andor(auto hn, auto args, auto env, auto stbl, auto lvl) {
+  const auto bt_start = xar_erl_bool_tail_start(args, env, int64_t{0}, int64_t{-1});
+  return xar_erl_andor_fwd(
+    al_narrow<std::string>(hn),
+    args,
+    env,
+    stbl,
+    al_narrow<int64_t>(lvl),
+    int64_t{0},
+    bt_start,
+    nullptr
+  );
 }
 
 /// case (Alien multi-key equality dispatch)

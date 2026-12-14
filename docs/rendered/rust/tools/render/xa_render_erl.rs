@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 139 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 146 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2271,9 +2271,25 @@ pub fn xar_erl_render_mvlet(vars: Val, prod: Val, body: Val, env: Val, stbl: Val
 }
 
 /// if / cond (using case ... of true -> ...; false -> ... end so ANY expression is valid!)
+/// Cap Erlang nested-case indentation at 200 levels (800 spaces, above all real files) to prevent O(N^2) space DoS.
+// local
+fn xar_erl_indent(lvl: i64) -> String {
+    xar_indent((if (lvl > 200) { 200 } else { lvl }))
+}
+
+/// Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+// local
+fn xar_erl_rev_append(revs: XarStrlist, tail_2: XarStrlist) -> XarStrlist {
+    if revs.is_none() {
+        tail_2
+    } else {
+        xar_erl_rev_append(tail(revs), cons(head(revs), tail_2))
+    }
+}
+
 pub fn xar_erl_fmt_branch(cpad: Val, head_2: Val, bstr: Val, blvl: Val) -> Val {
     if al_truthy(&(xar_str_contains_p(bstr, "\n"))) {
-        concat(cpad, head_2, " ->\n", xar_indent(blvl), bstr)
+        concat(cpad, head_2, " ->\n", xar_erl_indent(blvl), bstr)
     } else {
         concat(cpad, head_2, " -> ", bstr)
     }
@@ -2283,24 +2299,24 @@ pub fn xar_erl_fmt_branch(cpad: Val, head_2: Val, bstr: Val, blvl: Val) -> Val {
 pub fn xar_erl_render_if(tst: Val, thn: Val, els: Val, env: Val, stbl: Val, lvl: Val) -> Val {
     let (cstr, u1) = xar_erl_cond(tst, env, stbl);
     let env1 = xar_erl_env_with_used(env, u1);
-    let clvl = al_wrap((lvl + 1));
     let blvl = al_wrap((lvl + 2));
-    let pad = xar_indent(lvl);
-    let cpad = xar_indent(al_wrap((lvl + 1)));
+    let pad = xar_erl_indent(lvl);
+    let cpad = xar_erl_indent(al_wrap((lvl + 1)));
     let (tstr, u2) = xar_erl_expr(thn, env1, stbl, true, blvl);
     let (estr, u3) = xar_erl_expr(els, xar_erl_env_with_used(env1, u2), stbl, true, blvl);
     (concat("case ", xar_indent_cont(cstr, pad), " of\n", xar_erl_fmt_branch(cpad, "true", tstr, blvl), ";\n", xar_erl_fmt_branch(cpad, "false", estr, blvl), "\n", pad, "end"), u3)
 }
 
-/// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
-pub fn xar_erl_render_cond_loop(clauses: Val, env: Val, stbl: Val, lvl: Val) -> Val {
+/// Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions.
+// local
+fn xar_erl_cond_tail(clauses: Val, env: Val, stbl: Val, lvl: i64, pfxs: XarStrlist, sfxs: XarStrlist) -> Val {
     if (!pairp(clauses)) {
-        ("nil", xar_erl_env_used(env))
+        (bytes_concat(xar_erl_rev_append(pfxs, cons("nil", sfxs))), xar_erl_env_used(env))
     } else {
         let cl = head(clauses);
         let rem = tail(clauses);
         if (!pairp(cl)) {
-            xar_erl_render_cond_loop(rem, env, stbl, lvl)
+            xar_erl_cond_tail(rem, env, stbl, lvl, pfxs, sfxs)
         } else {
             let test = head(cl);
             let body = tail(cl);
@@ -2308,70 +2324,152 @@ pub fn xar_erl_render_cond_loop(clauses: Val, env: Val, stbl: Val, lvl: Val) -> 
                 (al_eq(test, sym("else")) && xar_erl_env_rmap(env).get("else").is_none()) ||
                 (pairp(test) && al_eq(head(test), sym("quote")) && al_eq(head(tail(test)), true))) {
                 if body.is_none() {
-                    ("true", xar_erl_env_used(env))
+                    (bytes_concat(xar_erl_rev_append(pfxs, cons("true", sfxs))), xar_erl_env_used(env))
                 } else {
-                    xar_erl_render_body(body, env, stbl, true, lvl)
+                    let (bstr, u1) = xar_erl_render_body(body, env, stbl, true, lvl);
+                    (bytes_concat(xar_erl_rev_append(pfxs, cons(bstr, sfxs))), u1)
                 }
             } else if body.is_none() {
                 let (ts, u1) = xar_erl_expr(test, env, stbl, None, 0);
                 let (vnm, env1) = xar_erl_fresh_tmp("AlCond", xar_erl_env_with_used(env, u1));
-                let (rest_s, u2) = xar_erl_render_cond_loop(rem, env1, stbl, al_wrap((lvl + 1)));
-                let pad = xar_indent(lvl);
-                let cpad = xar_indent(al_wrap((lvl + 1)));
-                (concat("case ", ts, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ -> ", rest_s, "\n", pad, "end"), u2)
+                let pad = xar_erl_indent(lvl);
+                let cpad = xar_erl_indent(al_wrap((lvl + 1)));
+                xar_erl_cond_tail(rem, env1, stbl, al_wrap((lvl + 1)), cons(
+                    concat("case ", ts, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ -> "),
+                    pfxs
+                ), cons(concat("\n", pad, "end"), sfxs))
             } else {
                 let (cstr, u1) = xar_erl_cond(test, env, stbl);
                 let env1 = xar_erl_env_with_used(env, u1);
                 let clvl = al_wrap((lvl + 1));
-                let pad = xar_indent(lvl);
-                let cpad = xar_indent(al_wrap((lvl + 1)));
+                let pad = xar_erl_indent(lvl);
+                let cpad = xar_erl_indent(al_wrap((lvl + 1)));
                 let (bstr, u2) = xar_erl_render_body(body, env1, stbl, true, clvl);
-                let (rest_s, u3) = xar_erl_render_cond_loop(rem, xar_erl_env_with_used(env1, u2), stbl, clvl);
-                (concat("case ", xar_indent_cont(cstr, pad), " of\n", cpad, "true -> ", bstr, ";\n", cpad, "false -> ", rest_s, "\n", pad, "end"), u3)
+                xar_erl_cond_tail(rem, xar_erl_env_with_used(env1, u2), stbl, clvl, cons(
+                    concat("case ", xar_indent_cont(cstr, pad), " of\n", cpad, "true -> ", bstr, ";\n", cpad, "false -> "),
+                    pfxs
+                ), cons(concat("\n", pad, "end"), sfxs))
             }
         }
     }
 }
 
+/// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
+pub fn xar_erl_render_cond_loop(clauses: Val, env: Val, stbl: Val, lvl: Val) -> Val {
+    xar_erl_cond_tail(clauses, env, stbl, lvl, None, None)
+}
+
 /// Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL.
 pub fn xar_erl_fmt_delim(open: String, close: String, items: XarStrlist, lvl: i64, limit: i64) -> String {
-    xar_indent_cont(xar_fmt_delim(open, close, items, "    ", None, limit), xar_indent(lvl))
+    xar_indent_cont(xar_fmt_delim(open, close, items, "    ", None, limit), xar_erl_indent(lvl))
+}
+
+/// Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+// local
+fn xar_erl_bool_tail_start(xs: Val, env: Val, idx: i64, last_nb: i64) -> i64 {
+    if (!pairp(xs)) {
+        al_wrap((last_nb + 1))
+    } else {
+        let nxt = (if al_truthy(&(xar_erl_static_bool_p(head(xs), env))) { last_nb } else { idx });
+        xar_erl_bool_tail_start(tail(xs), env, al_wrap((idx + 1)), nxt)
+    }
+}
+
+/// Assemble outer multiline `and`/`or` frames in O(N) using prefix/reversed-suffix lists and one bytes-concat.
+// local
+fn xar_erl_andor_ml_fold(frames: Val, mid: String, pfxs: XarStrlist, rev_sfxs: XarStrlist) -> String {
+    if frames.is_none() {
+        bytes_concat(append(pfxs, cons(mid, reverse(rev_sfxs))))
+    } else {
+        let fr = head(frames);
+        let kind = fr[0];
+        let a = fr[1];
+        let b = fr[2];
+        let pad = fr[3];
+        let cpad = fr[4];
+        let bpad = fr[5];
+        if al_eq(kind, sym("and")) {
+            xar_erl_andor_ml_fold(tail(frames), mid, cons(concat("case ", xar_indent_cont(a, pad), " of\n", cpad, "true ->\n", bpad), pfxs), cons(concat(";\n", cpad, "false -> nil\n", pad, "end"), rev_sfxs))
+        } else {
+            xar_erl_andor_ml_fold(tail(frames), mid, cons(
+                concat("case ", a, " of\n", cpad, b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, ";\n", cpad, "_ ->\n", bpad),
+                pfxs
+            ), cons(concat("\n", pad, "end"), rev_sfxs))
+        }
+    }
+}
+
+/// Tail-recursively fold inner `and`/`or` frames inline while <= 96 chars with no newline, then switch to O(N) multiline assembly.
+// local
+fn xar_erl_andor_fold(frames: Val, acc: String) -> String {
+    if frames.is_none() {
+        acc
+    } else {
+        let fr = head(frames);
+        let kind = fr[0];
+        let a = fr[1];
+        let b = fr[2];
+        let pad = fr[3];
+        let cpad = fr[4];
+        let bpad = fr[5];
+        let can_inline = ((acc.len() <= 96) && (string_find(acc, "\n", 0) < 0));
+        let inline = if al_truthy(&(can_inline)) {
+            if al_eq(kind, sym("and")) {
+                concat("case ", a, " of true -> ", acc, "; false -> nil end")
+            } else {
+                concat("case ", a, " of ", b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, "; _ -> ", acc, " end")
+            }
+        } else {
+            ""
+        };
+        if (al_truthy(&(can_inline)) && (inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
+            xar_erl_andor_fold(tail(frames), inline)
+        } else {
+            let pfx = if al_eq(kind, sym("and")) {
+                concat("case ", xar_indent_cont(a, pad), " of\n", cpad, "true ->\n", bpad)
+            } else {
+                concat("case ", a, " of\n", cpad, b, " when ", b, " =/= nil, ", b, " =/= false -> ", b, ";\n", cpad, "_ ->\n", bpad)
+            };
+            let sfx = if al_eq(kind, sym("and")) {
+                concat(";\n", cpad, "false -> nil\n", pad, "end")
+            } else {
+                concat("\n", pad, "end")
+            };
+            xar_erl_andor_ml_fold(tail(frames), acc, vec![pfx], vec![sfx])
+        }
+    }
+}
+
+/// Tail-recursively evaluate `and`/`or` operands left-to-right and collect wrapper frames.
+// local
+fn xar_erl_andor_fwd(hn: String, args: Val, env: Val, stbl: Val, lvl: i64, idx: i64, bt_start: i64, frames: Val) -> Val {
+    let pad = xar_erl_indent(lvl);
+    let cpad = xar_erl_indent(al_wrap((lvl + 1)));
+    let bpad = xar_erl_indent(al_wrap((lvl + 2)));
+    if (!pairp(args)) {
+        (xar_erl_andor_fold(frames, (if (hn == "and") { "true" } else { "nil" })), xar_erl_env_used(env))
+    } else if (!pairp(tail(args))) {
+        let (s, u1) = xar_erl_expr(head(args), env, stbl, None, lvl);
+        (xar_erl_andor_fold(frames, s), u1)
+    } else if (idx >= bt_start) {
+        let (parts, u1) = xar_erl_expr_list(args, env, stbl, None);
+        let op = (if (hn == "and") { "andalso" } else { "orelse" });
+        let s = xar_indent_cont(xar_fmt_bin_chain(parts, op, "    ", 96), pad);
+        (xar_erl_andor_fold(frames, s), u1)
+    } else if (hn == "and") {
+        let (cstr, u1) = xar_erl_cond(head(args), env, stbl);
+        xar_erl_andor_fwd(hn, tail(args), xar_erl_env_with_used(env, u1), stbl, al_wrap((lvl + 2)), al_wrap((idx + 1)), bt_start, cons(vec![sym("and"), cstr, "", pad, cpad, bpad], frames))
+    } else {
+        let (fstr, u1) = xar_erl_expr(head(args), env, stbl, None, lvl);
+        let (vnm, env1) = xar_erl_fresh_tmp("AlOr", xar_erl_env_with_used(env, u1));
+        xar_erl_andor_fwd(hn, tail(args), env1, stbl, al_wrap((lvl + 2)), al_wrap((idx + 1)), bt_start, cons(vec![sym("or"), fstr, vnm, pad, cpad, bpad], frames))
+    }
 }
 
 /// and / or in value position (preserves Alien deciding-operand semantics)
 pub fn xar_erl_render_andor(hn: Val, args: Val, env: Val, stbl: Val, lvl: Val) -> Val {
-    let n = xar_proper_list_len(args);
-    let pad = xar_indent(lvl);
-    let cpad = xar_indent(al_wrap((lvl + 1)));
-    let bpad = xar_indent(al_wrap((lvl + 2)));
-    if (!pairp(args)) {
-        ((if (hn == "and") { "true" } else { "nil" }), xar_erl_env_used(env))
-    } else if ((n == 1) || (!pairp(tail(args)))) {
-        xar_erl_expr(head(args), env, stbl, None, lvl)
-    } else if ((n >= 2) && al_truthy(&(xar_erl_all_static_bool_p(args, env)))) {
-        let (parts, u1) = xar_erl_expr_list(args, env, stbl, None);
-        let op = (if (hn == "and") { "andalso" } else { "orelse" });
-        (xar_indent_cont(xar_fmt_bin_chain(parts, op, "    ", 96), pad), u1)
-    } else if (hn == "and") {
-        let (cstr, u1) = xar_erl_cond(head(args), env, stbl);
-        let (rstr, u2) = xar_erl_render_andor(hn, tail(args), xar_erl_env_with_used(env, u1), stbl, al_wrap((lvl + 2)));
-        let inline = concat("case ", cstr, " of true -> ", rstr, "; false -> nil end");
-        if ((inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
-            (inline, u2)
-        } else {
-            (concat("case ", xar_indent_cont(cstr, pad), " of\n", cpad, "true ->\n", bpad, rstr, ";\n", cpad, "false -> nil\n", pad, "end"), u2)
-        }
-    } else {
-        let (fstr, u1) = xar_erl_expr(head(args), env, stbl, None, lvl);
-        let (vnm, env1) = xar_erl_fresh_tmp("AlOr", xar_erl_env_with_used(env, u1));
-        let (rstr, u2) = xar_erl_render_andor(hn, tail(args), env1, stbl, al_wrap((lvl + 2)));
-        let inline = concat("case ", fstr, " of ", vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, "; _ -> ", rstr, " end");
-        if ((inline.len() <= 96) && (string_find(inline, "\n", 0) < 0)) {
-            (inline, u2)
-        } else {
-            (concat("case ", fstr, " of\n", cpad, vnm, " when ", vnm, " =/= nil, ", vnm, " =/= false -> ", vnm, ";\n", cpad, "_ ->\n", bpad, rstr, "\n", pad, "end"), u2)
-        }
-    }
+    let bt_start = xar_erl_bool_tail_start(args, env, 0, -1);
+    xar_erl_andor_fwd(hn, args, env, stbl, lvl, 0, bt_start, None)
 }
 
 /// case (Alien multi-key equality dispatch)

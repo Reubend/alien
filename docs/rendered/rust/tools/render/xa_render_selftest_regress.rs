@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 70 fns, 0 structs | 32 effectful]
+// [Alien pure view (rust) | 72 fns, 0 structs | 33 effectful]
 // effects: sys-exec=14
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3581,6 +3581,61 @@ fn xar_st_ann_all_ok(src: String, forms: Val, langs: XarStrlist, needle: String)
 
 /// Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 /// in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
+/// Repeat a string chunk N times tail-recursively for wide-AST self-test fixtures.
+// local
+fn xar_st_rep_str(chunk: String, n: i64, acc: XarStrlist) -> String {
+    if (n <= 0) {
+        bytes_concat(acc)
+    } else {
+        xar_st_rep_str(chunk, al_wrap((n - 1)), cons(chunk, acc))
+    }
+}
+
+/// Verify Erlang renderer handles wide flat cond/and/or forms (2500 arms) in O(1) stack without overflow.
+// local
+// !caps: !try
+fn xar_st_erl_wide_ok() -> bool {
+    let cs = concat("(def wc (x) (cond ", xar_st_rep_str("((= x 1) 1) ", 2500, None), "(t 0)))\n");
+    let as_ = concat("(def wa (x) (and ", xar_st_rep_str("x ", 2500, None), "))\n");
+    let os = concat("(def wo (x) (or ", xar_st_rep_str("x ", 2500, None), "))\n");
+    let rc = xa_try(
+        (|| {
+            xar_st_m_rs(cs, tail(xar_parse_lisp(cs)), "erl", None)
+        })
+    );
+    let ra = xa_try(
+        (|| {
+            xar_st_m_rs(as_, tail(xar_parse_lisp(as_)), "erl", None)
+        })
+    );
+    let ro = xa_try(
+        (|| {
+            xar_st_m_rs(os, tail(xar_parse_lisp(os)), "erl", None)
+        })
+    );
+    if al_eq(al_at(rc, 0), sym("ok")) {
+        if al_truthy(&(xar_str_contains_p(al_at(rc, 1), "wc(X) ->"))) {
+            if al_eq(al_at(ra, 0), sym("ok")) {
+                if al_truthy(&(xar_str_contains_p(al_at(ra, 1), "wa(X) ->"))) {
+                    if al_eq(al_at(ro, 0), sym("ok")) {
+                        xar_str_contains_p(al_at(ro, 1), "wo(X) ->")
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 // !caps: (!io !try)
 pub fn xar_st_render_malformed() -> Val {
     let langs = vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"];
@@ -3735,6 +3790,7 @@ pub fn xar_st_render_malformed() -> Val {
     );
     let rec_dot_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
     let rec_fld_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a . 1)) 3)))\n", vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
+    let erl_wide_ok = xar_st_erl_wide_ok();
     let cmp_ok = if al_eq(al_at(cr1, 0), sym("ok")) {
         if (head(al_at(cr1, 1)) == cf1) {
             if al_eq(al_at(cr2, 0), sym("ok")) {
@@ -3745,7 +3801,11 @@ pub fn xar_st_render_malformed() -> Val {
                                 if al_truthy(&(vc_ok)) {
                                     if al_truthy(&(bd_ok)) {
                                         if al_truthy(&(sw_u_ok)) {
-                                            (if al_truthy(&(rec_dot_ok)) { rec_fld_ok } else { None })
+                                            if al_truthy(&(rec_dot_ok)) {
+                                                (if al_truthy(&(rec_fld_ok)) { erl_wide_ok } else { None })
+                                            } else {
+                                                None
+                                            }
                                         } else {
                                             None
                                         }

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 70 fns, 0 structs | 32 effectful]
+// [Alien pure view (cpp) | 72 fns, 0 structs | 33 effectful]
 // effects: sys-exec=14
 
 #include <any>
@@ -4261,6 +4261,40 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 
 /// Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 /// in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
+/// Repeat a string chunk N times tail-recursively for wide-AST self-test fixtures.
+// local
+[[nodiscard]] std::string xar_st_rep_str(std::string chunk, int64_t n, XarStrlist acc) {
+  if (n <= int64_t{0}) {
+    return al_bytes_concat(acc);
+  } else {
+    return xar_st_rep_str(chunk, al_fx_sub(n, int64_t{1}), al_cons(chunk, acc));
+  }
+}
+
+/// Verify Erlang renderer handles wide flat cond/and/or forms (2500 arms) in O(1) stack without overflow.
+// local
+// effects: !try
+[[nodiscard]] bool xar_st_erl_wide_ok() {
+  const auto cs = al_cat("(def wc (x) (cond ", xar_st_rep_str("((= x 1) 1) ", int64_t{2500}, nullptr), "(t 0)))\n");
+  const auto as = al_cat("(def wa (x) (and ", xar_st_rep_str("x ", int64_t{2500}, nullptr), "))\n");
+  const auto os = al_cat("(def wo (x) (or ", xar_st_rep_str("x ", int64_t{2500}, nullptr), "))\n");
+  const auto rc = al_try([=]() -> AlVal {
+    return xar_st_m_rs(cs, al_tail(xar_parse_lisp(cs)), "erl", nullptr);
+  });
+  const auto ra = al_try([=]() -> AlVal {
+    return xar_st_m_rs(as, al_tail(xar_parse_lisp(as)), "erl", nullptr);
+  });
+  const auto ro = al_try([=]() -> AlVal {
+    return xar_st_m_rs(os, al_tail(xar_parse_lisp(os)), "erl", nullptr);
+  });
+  return (al_eq(al_at_c<0>(rc), al_sym("ok")) &&
+    al_truthy(xar_str_contains_p(al_at_c<1>(rc), "wc(X) ->")) &&
+    al_eq(al_at_c<0>(ra), al_sym("ok")) &&
+    al_truthy(xar_str_contains_p(al_at_c<1>(ra), "wa(X) ->")) &&
+    al_eq(al_at_c<0>(ro), al_sym("ok")) &&
+    al_truthy(xar_str_contains_p(al_at_c<1>(ro), "wo(X) ->")));
+}
+
 // effects: (!io !try)
 [[nodiscard]] AlVal xar_st_render_malformed() {
   const auto langs = al_list("py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact");
@@ -4453,6 +4487,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     al_list("py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"),
     "Match error:"
   );
+  const auto erl_wide_ok = xar_st_erl_wide_ok();
   const auto cmp_ok = al_and(
     al_eq(al_at_c<0>(cr1), al_sym("ok")),
     [&]() -> AlVal {
@@ -4483,7 +4518,12 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
                                       return al_and(
                                         sw_u_ok,
                                         [&]() -> AlVal {
-                                          return al_and(rec_dot_ok, [&]() -> AlVal { return rec_fld_ok; });
+                                          return al_and(
+                                            rec_dot_ok,
+                                            [&]() -> AlVal {
+                                              return al_and(rec_fld_ok, [&]() -> AlVal { return erl_wide_ok; });
+                                            }
+                                          );
                                         }
                                       );
                                     }

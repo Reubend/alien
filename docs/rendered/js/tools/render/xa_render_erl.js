@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 139 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 146 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -43,6 +43,11 @@ function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte cou
 function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
   if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
   return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
+}
+function al_vec_ref(v, i) { // negative i counts from the end; out of range is an error
+  const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
+  if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
+  return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 function al_map_get_or(m, k, d) { // preserves nil values when key is present
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
@@ -2328,10 +2333,30 @@ function xarErlRenderMvlet(vars, prod, body, env, stbl, inSeq, lvl) {
   }
 }
 
-/** if / cond (using case ... of true -> ...; false -> ... end so ANY expression is valid!) */
+/**
+ * if / cond (using case ... of true -> ...; false -> ... end so ANY expression is valid!)
+ * Cap Erlang nested-case indentation at 200 levels (800 spaces, above all real files) to prevent O(N^2) space DoS.
+ */
+// local
+/** @param {bigint} lvl @returns {string} */
+function xarErlIndent(lvl) {
+  return xarIndent(((lvl > 200n) ? 200n : lvl));
+}
+
+/** Tail-recursively prepend elements of REVS in reverse order onto TAIL. */
+// local
+/** @param {XarStrlist} revs @param {XarStrlist} tail_2 @returns {XarStrlist} */
+function xarErlRevAppend(revs, tail_2) {
+  if ((revs === null)) {
+    return tail_2;
+  } else {
+    return xarErlRevAppend(tail(revs), cons(head(revs), tail_2));
+  }
+}
+
 function xarErlFmtBranch(cpad, head_2, bstr, blvl) {
   if (al_truthy(xarStrContainsP(bstr, "\n"))) {
-    return (cpad + head_2 + " ->\n" + xarIndent(blvl) + bstr);
+    return (cpad + head_2 + " ->\n" + xarErlIndent(blvl) + bstr);
   } else {
     return (cpad + head_2 + " -> " + bstr);
   }
@@ -2341,24 +2366,25 @@ function xarErlFmtBranch(cpad, head_2, bstr, blvl) {
 function xarErlRenderIf(tst, thn, els, env, stbl, lvl) {
   const [cstr, u1] = xarErlCond(tst, env, stbl);
   const env1 = xarErlEnvWithUsed(env, u1);
-  const clvl = al_wrap((lvl + 1n));
   const blvl = al_wrap((lvl + 2n));
-  const pad = xarIndent(lvl);
-  const cpad = xarIndent(al_wrap((lvl + 1n)));
+  const pad = xarErlIndent(lvl);
+  const cpad = xarErlIndent(al_wrap((lvl + 1n)));
   const [tstr, u2] = xarErlExpr(thn, env1, stbl, true, blvl);
   const [estr, u3] = xarErlExpr(els, xarErlEnvWithUsed(env1, u2), stbl, true, blvl);
   return [("case " + xarIndentCont(cstr, pad) + " of\n" + xarErlFmtBranch(cpad, "true", tstr, blvl) + ";\n" + xarErlFmtBranch(cpad, "false", estr, blvl) + "\n" + pad + "end"), u3];
 }
 
-/** Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults. */
-function xarErlRenderCondLoop(clauses, env, stbl, lvl) {
+/** Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions. */
+// local
+/** @param {bigint} lvl @param {XarStrlist} pfxs @param {XarStrlist} sfxs */
+function xarErlCondTail(clauses, env, stbl, lvl, pfxs, sfxs) {
   if ((!pairp(clauses))) {
-    return ["nil", xarErlEnvUsed(env)];
+    return [bytesConcat(xarErlRevAppend(pfxs, cons("nil", sfxs))), xarErlEnvUsed(env)];
   } else {
     const cl = head(clauses);
     const rem = tail(clauses);
     if ((!pairp(cl))) {
-      return xarErlRenderCondLoop(rem, env, stbl, lvl);
+      return xarErlCondTail(rem, env, stbl, lvl, pfxs, sfxs);
     } else {
       const test = head(cl);
       const body = tail(cl);
@@ -2366,71 +2392,157 @@ function xarErlRenderCondLoop(clauses, env, stbl, lvl) {
         (al_eq(test, sym("else")) && ((xarErlEnvRmap(env).get("else") ?? null) === null)) ||
         (pairp(test) && al_eq(head(test), sym("quote")) && al_eq(head(tail(test)), true)))) {
         if ((body === null)) {
-          return ["true", xarErlEnvUsed(env)];
+          return [bytesConcat(xarErlRevAppend(pfxs, cons("true", sfxs))), xarErlEnvUsed(env)];
         } else {
-          return xarErlRenderBody(body, env, stbl, true, lvl);
+          const [bstr, u1] = xarErlRenderBody(body, env, stbl, true, lvl);
+          return [bytesConcat(xarErlRevAppend(pfxs, cons(bstr, sfxs))), u1];
         }
       } else if ((body === null)) {
         const [ts, u1] = xarErlExpr(test, env, stbl, null, 0n);
         const [vnm, env1] = xarErlFreshTmp("AlCond", xarErlEnvWithUsed(env, u1));
-        const [restS, u2] = xarErlRenderCondLoop(rem, env1, stbl, al_wrap((lvl + 1n)));
-        const pad = xarIndent(lvl);
-        const cpad = xarIndent(al_wrap((lvl + 1n)));
-        return [("case " + ts + " of\n" + cpad + vnm + " when " + vnm + " =/= nil, " + vnm + " =/= false -> " + vnm + ";\n" + cpad + "_ -> " + restS + "\n" + pad + "end"), u2];
+        const pad = xarErlIndent(lvl);
+        const cpad = xarErlIndent(al_wrap((lvl + 1n)));
+        return xarErlCondTail(rem, env1, stbl, al_wrap((lvl + 1n)), cons(
+          ("case " + ts + " of\n" + cpad + vnm + " when " + vnm + " =/= nil, " + vnm + " =/= false -> " + vnm + ";\n" + cpad + "_ -> "),
+          pfxs
+        ), cons(("\n" + pad + "end"), sfxs));
       } else {
         const [cstr, u1] = xarErlCond(test, env, stbl);
         const env1 = xarErlEnvWithUsed(env, u1);
         const clvl = al_wrap((lvl + 1n));
-        const pad = xarIndent(lvl);
-        const cpad = xarIndent(al_wrap((lvl + 1n)));
+        const pad = xarErlIndent(lvl);
+        const cpad = xarErlIndent(al_wrap((lvl + 1n)));
         const [bstr, u2] = xarErlRenderBody(body, env1, stbl, true, clvl);
-        const [restS, u3] = xarErlRenderCondLoop(rem, xarErlEnvWithUsed(env1, u2), stbl, clvl);
-        return [("case " + xarIndentCont(cstr, pad) + " of\n" + cpad + "true -> " + bstr + ";\n" + cpad + "false -> " + restS + "\n" + pad + "end"), u3];
+        return xarErlCondTail(rem, xarErlEnvWithUsed(env1, u2), stbl, clvl, cons(
+          ("case " + xarIndentCont(cstr, pad) + " of\n" + cpad + "true -> " + bstr + ";\n" + cpad + "false -> "),
+          pfxs
+        ), cons(("\n" + pad + "end"), sfxs));
       }
     }
   }
 }
 
+/** Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults. */
+function xarErlRenderCondLoop(clauses, env, stbl, lvl) {
+  return xarErlCondTail(clauses, env, stbl, lvl, null, null);
+}
+
 /** Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL. */
 /** @param {string} open @param {string} close @param {XarStrlist} items @param {bigint} lvl @param {bigint} limit @returns {string} */
 function xarErlFmtDelim(open, close, items, lvl, limit) {
-  return xarIndentCont(xarFmtDelim(open, close, items, "    ", null, limit), xarIndent(lvl));
+  return xarIndentCont(xarFmtDelim(open, close, items, "    ", null, limit), xarErlIndent(lvl));
+}
+
+/** Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive). */
+// local
+/** @param {bigint} idx @param {bigint} lastNb @returns {bigint} */
+function xarErlBoolTailStart(xs, env, idx, lastNb) {
+  if ((!pairp(xs))) {
+    return al_wrap((lastNb + 1n));
+  } else {
+    const nxt = (al_truthy(xarErlStaticBoolP(head(xs), env)) ? lastNb : idx);
+    return xarErlBoolTailStart(tail(xs), env, al_wrap((idx + 1n)), nxt);
+  }
+}
+
+/** Assemble outer multiline `and`/`or` frames in O(N) using prefix/reversed-suffix lists and one bytes-concat. */
+// local
+/** @param {string} mid @param {XarStrlist} pfxs @param {XarStrlist} revSfxs @returns {string} */
+function xarErlAndorMlFold(frames, mid, pfxs, revSfxs) {
+  if ((frames === null)) {
+    return bytesConcat(append(pfxs, cons(mid, reverse(revSfxs))));
+  } else {
+    const fr = head(frames);
+    const kind = al_vec_ref(fr, 0n);
+    const a = al_vec_ref(fr, 1n);
+    const b = al_vec_ref(fr, 2n);
+    const pad = al_vec_ref(fr, 3n);
+    const cpad = al_vec_ref(fr, 4n);
+    const bpad = al_vec_ref(fr, 5n);
+    if (al_eq(kind, sym("and"))) {
+      return xarErlAndorMlFold(tail(frames), mid, cons(("case " + xarIndentCont(a, pad) + " of\n" + cpad + "true ->\n" + bpad), pfxs), cons((";\n" + cpad + "false -> nil\n" + pad + "end"), revSfxs));
+    } else {
+      return xarErlAndorMlFold(tail(frames), mid, cons(
+        ("case " + a + " of\n" + cpad + b + " when " + b + " =/= nil, " + b + " =/= false -> " + b + ";\n" + cpad + "_ ->\n" + bpad),
+        pfxs
+      ), cons(("\n" + pad + "end"), revSfxs));
+    }
+  }
+}
+
+/** Tail-recursively fold inner `and`/`or` frames inline while <= 96 chars with no newline, then switch to O(N) multiline assembly. */
+// local
+/** @param {string} acc @returns {string} */
+function xarErlAndorFold(frames, acc) {
+  if ((frames === null)) {
+    return acc;
+  } else {
+    const fr = head(frames);
+    const kind = al_vec_ref(fr, 0n);
+    const a = al_vec_ref(fr, 1n);
+    const b = al_vec_ref(fr, 2n);
+    const pad = al_vec_ref(fr, 3n);
+    const cpad = al_vec_ref(fr, 4n);
+    const bpad = al_vec_ref(fr, 5n);
+    const canInline = (al_bool((al_len(acc) <= 96n)) && al_bool((stringFind(acc, "\n", 0n) < 0n)));
+    const inline = (
+      al_truthy(canInline)
+        ? (
+          al_eq(kind, sym("and"))
+            ? ("case " + a + " of true -> " + acc + "; false -> nil end")
+            : ("case " + a + " of " + b + " when " + b + " =/= nil, " + b + " =/= false -> " + b + "; _ -> " + acc + " end")
+        )
+        : ""
+    );
+    if ((al_truthy(canInline) && (al_len(inline) <= 96n) && (stringFind(inline, "\n", 0n) < 0n))) {
+      return xarErlAndorFold(tail(frames), inline);
+    } else {
+      const pfx = (
+        al_eq(kind, sym("and"))
+          ? ("case " + xarIndentCont(a, pad) + " of\n" + cpad + "true ->\n" + bpad)
+          : ("case " + a + " of\n" + cpad + b + " when " + b + " =/= nil, " + b + " =/= false -> " + b + ";\n" + cpad + "_ ->\n" + bpad)
+      );
+      const sfx = (
+        al_eq(kind, sym("and"))
+          ? (";\n" + cpad + "false -> nil\n" + pad + "end")
+          : ("\n" + pad + "end")
+      );
+      return xarErlAndorMlFold(tail(frames), acc, [pfx], [sfx]);
+    }
+  }
+}
+
+/** Tail-recursively evaluate `and`/`or` operands left-to-right and collect wrapper frames. */
+// local
+/** @param {string} hn @param {bigint} lvl @param {bigint} idx @param {bigint} btStart */
+function xarErlAndorFwd(hn, args, env, stbl, lvl, idx, btStart, frames) {
+  const pad = xarErlIndent(lvl);
+  const cpad = xarErlIndent(al_wrap((lvl + 1n)));
+  const bpad = xarErlIndent(al_wrap((lvl + 2n)));
+  if ((!pairp(args))) {
+    return [xarErlAndorFold(frames, (al_equal(hn, "and") ? "true" : "nil")), xarErlEnvUsed(env)];
+  } else if ((!pairp(tail(args)))) {
+    const [s, u1] = xarErlExpr(head(args), env, stbl, null, lvl);
+    return [xarErlAndorFold(frames, s), u1];
+  } else if ((idx >= btStart)) {
+    const [parts, u1] = xarErlExprList(args, env, stbl, null);
+    const op = (al_equal(hn, "and") ? "andalso" : "orelse");
+    const s = xarIndentCont(xarFmtBinChain(parts, op, "    ", 96n), pad);
+    return [xarErlAndorFold(frames, s), u1];
+  } else if (al_equal(hn, "and")) {
+    const [cstr, u1] = xarErlCond(head(args), env, stbl);
+    return xarErlAndorFwd(hn, tail(args), xarErlEnvWithUsed(env, u1), stbl, al_wrap((lvl + 2n)), al_wrap((idx + 1n)), btStart, cons([sym("and"), cstr, "", pad, cpad, bpad], frames));
+  } else {
+    const [fstr, u1] = xarErlExpr(head(args), env, stbl, null, lvl);
+    const [vnm, env1] = xarErlFreshTmp("AlOr", xarErlEnvWithUsed(env, u1));
+    return xarErlAndorFwd(hn, tail(args), env1, stbl, al_wrap((lvl + 2n)), al_wrap((idx + 1n)), btStart, cons([sym("or"), fstr, vnm, pad, cpad, bpad], frames));
+  }
 }
 
 /** and / or in value position (preserves Alien deciding-operand semantics) */
 function xarErlRenderAndor(hn, args, env, stbl, lvl) {
-  const n = xarProperListLen(args);
-  const pad = xarIndent(lvl);
-  const cpad = xarIndent(al_wrap((lvl + 1n)));
-  const bpad = xarIndent(al_wrap((lvl + 2n)));
-  if ((!pairp(args))) {
-    return [(al_equal(hn, "and") ? "true" : "nil"), xarErlEnvUsed(env)];
-  } else if (((n === 1n) || (!pairp(tail(args))))) {
-    return xarErlExpr(head(args), env, stbl, null, lvl);
-  } else if (((n >= 2n) && al_truthy(xarErlAllStaticBoolP(args, env)))) {
-    const [parts, u1] = xarErlExprList(args, env, stbl, null);
-    const op = (al_equal(hn, "and") ? "andalso" : "orelse");
-    return [xarIndentCont(xarFmtBinChain(parts, op, "    ", 96n), pad), u1];
-  } else if (al_equal(hn, "and")) {
-    const [cstr, u1] = xarErlCond(head(args), env, stbl);
-    const [rstr, u2] = xarErlRenderAndor(hn, tail(args), xarErlEnvWithUsed(env, u1), stbl, al_wrap((lvl + 2n)));
-    const inline = ("case " + cstr + " of true -> " + rstr + "; false -> nil end");
-    if (((al_len(inline) <= 96n) && (stringFind(inline, "\n", 0n) < 0n))) {
-      return [inline, u2];
-    } else {
-      return [("case " + xarIndentCont(cstr, pad) + " of\n" + cpad + "true ->\n" + bpad + rstr + ";\n" + cpad + "false -> nil\n" + pad + "end"), u2];
-    }
-  } else {
-    const [fstr, u1] = xarErlExpr(head(args), env, stbl, null, lvl);
-    const [vnm, env1] = xarErlFreshTmp("AlOr", xarErlEnvWithUsed(env, u1));
-    const [rstr, u2] = xarErlRenderAndor(hn, tail(args), env1, stbl, al_wrap((lvl + 2n)));
-    const inline = ("case " + fstr + " of " + vnm + " when " + vnm + " =/= nil, " + vnm + " =/= false -> " + vnm + "; _ -> " + rstr + " end");
-    if (((al_len(inline) <= 96n) && (stringFind(inline, "\n", 0n) < 0n))) {
-      return [inline, u2];
-    } else {
-      return [("case " + fstr + " of\n" + cpad + vnm + " when " + vnm + " =/= nil, " + vnm + " =/= false -> " + vnm + ";\n" + cpad + "_ ->\n" + bpad + rstr + "\n" + pad + "end"), u2];
-    }
-  }
+  const btStart = xarErlBoolTailStart(args, env, 0n, -1n);
+  return xarErlAndorFwd(hn, args, env, stbl, lvl, 0n, btStart, null);
 }
 
 /** case (Alien multi-key equality dispatch) */

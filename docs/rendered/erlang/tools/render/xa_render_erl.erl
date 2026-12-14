@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 139 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 146 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_erl_kw/0, xar_erl_bifs/0, xar_erl_helper_names/0, xar_erl_is_lower/1, xar_erl_is_upper/1, xar_erl_is_digit/1, xar_erl_low_cc/1, xar_erl_hex_esc/1, xar_erl_escape_quoted_loop/6, xar_erl_escape_str/1, xar_erl_escape_atom_q/1, xar_erl_bare_atom_chars_p/3, xar_erl_bare_atom_p/2, xar_fnv1a_loop/4, xar_hash_hex8/1, xar_utf8_safe_cut/2, xar_erl_atom_utf8_len/4, xar_erl_atom_utf8_cut/5, xar_erl_cap_atom/2, xar_erl_atom_lit/2, xar_erl_san_atom_loop/4, xar_erl_fix_atom_head/2, xar_erl_san_atom_base/2, xar_erl_mod_segs_loop/3, xar_erl_mod_atom/2, xar_erl_mangle_bases_and_map/4, xar_erl_mangle_assign2/8, xar_erl_mark_bifs/2, xar_erl_collect_all_udefs/2, xar_erl_build_mangle/2, xar_erl_atom_ident/2, xar_erl_var_loop/5, xar_erl_var_base/1, xar_erl_env_make/8, xar_erl_env_rmap/1, xar_erl_env_used/1, xar_erl_env_kw/1, xar_erl_env_curmod/1, xar_erl_env_aliases/1, xar_erl_env_unqual/1, xar_erl_env_funs/1, xar_erl_env_vars/1, xar_erl_env_with_used/2, xar_erl_env_with_mod/4, xar_erl_fresh_var_loop/3, xar_erl_alloc_var/2, xar_erl_fresh_tmp/2, xar_erl_find_char_loop/4, xar_erl_fix_float_str/1, xar_erl_f64_lit/1, xar_erl_num_lit/1, xar_erl_annotate_line/1, xar_erl_detect_single_mod_loop/2, xar_erl_single_mod/1, xar_erl_is_single_mod_p/2, xar_erl_flat_fn_name/4, xar_erl_count_params_loop/3, xar_fn_fixed_arity/3, xar_erl_bind_params_ex/8, xar_erl_render_type_list/5, xar_erl_resolve_type_atom/3, xar_erl_tvar_name/1, xar_erl_render_type/4, xar_erl_collect_funs_loop/9, xar_erl_add_seen_list/2, xar_erl_resolve_call_target/3, xar_erl_lookup_fun_entry/3, xar_erl_lookup_var_macro/3, xar_erl_pack_var_args/3, xar_erl_pack_rest_args/2, xar_erl_lookup_var_def/2, xar_erl_adt_tag/2, xar_erl_struct_rec_name/3, xar_erl_quote_list/3, xar_erl_render_quote/2, xar_erl_qq_list_has_splice_p/1, xar_erl_qq_plain_list/5, xar_erl_qq_splice_parts/5, xar_erl_render_qq_depth/4, xar_erl_render_qq/3, xar_erl_static_bool_p/2, xar_erl_all_static_bool_p/2, xar_erl_guard_args_safe_in_p/3, xar_erl_guard_safe_in_p/3, xar_erl_guard_safe_p/2, xar_erl_cond_list/4, xar_erl_cond/3, xar_erl_guard_expr_list/4, xar_erl_guard_expr/3, xar_erl_pat_expand_list/2, xar_erl_pat_expand_list_alts/4, xar_erl_expand_or_list/2, xar_erl_expand_or_pat/1, xar_erl_prepend_head/3, xar_erl_pat_list/6, xar_erl_pat_struct_fields/8, xar_erl_render_pat/5, xar_erl_expr_list/4, xar_erl_fold_bin/3, xar_erl_fold_cmp/3, xar_erl_infix_op/1, xar_erl_cmp_op/1, xar_erl_render_seq_items/5, xar_erl_render_body/5, xar_erl_let_prep/6, xar_erl_render_let/7, xar_erl_letstar_loop/5, xar_erl_render_letstar/6, xar_erl_bind_vars_loop/3, xar_erl_render_mvlet/7, xar_erl_fmt_branch/4, xar_erl_render_if/6, xar_erl_render_cond_loop/4, xar_erl_fmt_delim/5, xar_erl_render_andor/5, xar_erl_case_guard_list/4, xar_erl_render_case_clauses/6, xar_erl_render_case/5, xar_erl_pat_is_wild_p/4, xar_erl_render_match_alts/10, xar_erl_render_match_clauses/7, xar_erl_render_match_on_var/6, xar_erl_render_match/5, xar_erl_find_wild_clause/4, xar_erl_render_recv_alts/10, xar_erl_render_recv_clauses/7, xar_erl_render_recv_match/4, xar_erl_map_pairs/2, xar_erl_render_spawn/3, xar_erl_expr/5, xar_erl_call_expr/5, xar_erl_render_asserts/5]).
 
@@ -2437,9 +2437,29 @@ xar_erl_render_mvlet(Vars, Prod, Body, Env, Stbl, InSeq, Lvl) ->
     end.
 
 %% if / cond (using case ... of true -> ...; false -> ... end so ANY expression is valid!)
+%% Cap Erlang nested-case indentation at 200 levels (800 spaces, above all real files) to prevent O(N^2) space DoS.
+% local
+% -spec xar_erl_indent(integer()) -> string().
+xar_erl_indent(Lvl) ->
+    xar_indent(
+        case (Lvl > 200) of
+            true -> 200;
+            false -> Lvl
+        end
+    ).
+
+%% Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+% local
+% -spec xar_erl_rev_append(xar_strlist(), xar_strlist()) -> xar_strlist().
+xar_erl_rev_append(Revs, Tail) ->
+    case (Revs =:= nil orelse Revs =:= []) of
+        true -> Tail;
+        false -> xar_erl_rev_append(al_cdr(Revs), al_cons(al_car(Revs), Tail))
+    end.
+
 xar_erl_fmt_branch(Cpad, Head, Bstr, Blvl) ->
     case al_truthy(xar_str_contains_p(Bstr, "\n")) of
-        true -> (Cpad ++ Head ++ " ->\n" ++ xar_indent(Blvl) ++ Bstr);
+        true -> (Cpad ++ Head ++ " ->\n" ++ xar_erl_indent(Blvl) ++ Bstr);
         false -> (Cpad ++ Head ++ " -> " ++ Bstr)
     end.
 
@@ -2447,23 +2467,24 @@ xar_erl_fmt_branch(Cpad, Head, Bstr, Blvl) ->
 xar_erl_render_if(Tst, Thn, Els, Env, Stbl, Lvl) ->
     {values, Cstr, U1} = xar_erl_cond(Tst, Env, Stbl),
     Env1 = xar_erl_env_with_used(Env, U1),
-    Clvl = al_wrap((Lvl + 1)),
     Blvl = al_wrap((Lvl + 2)),
-    Pad = xar_indent(Lvl),
-    Cpad = xar_indent(al_wrap((Lvl + 1))),
+    Pad = xar_erl_indent(Lvl),
+    Cpad = xar_erl_indent(al_wrap((Lvl + 1))),
     {values, Tstr, U2} = xar_erl_expr(Thn, Env1, Stbl, true, Blvl),
     {values, Estr, U3} = xar_erl_expr(Els, xar_erl_env_with_used(Env1, U2), Stbl, true, Blvl),
     {values, ("case " ++ xar_indent_cont(Cstr, Pad) ++ " of\n" ++ xar_erl_fmt_branch(Cpad, "true", Tstr, Blvl) ++ ";\n" ++ xar_erl_fmt_branch(Cpad, "false", Estr, Blvl) ++ "\n" ++ Pad ++ "end"), U3}.
 
-%% Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
-xar_erl_render_cond_loop(Clauses, Env, Stbl, Lvl) ->
+%% Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions.
+% local
+% -spec xar_erl_cond_tail(any(), any(), any(), integer(), xar_strlist(), xar_strlist()) -> any().
+xar_erl_cond_tail(Clauses, Env, Stbl, Lvl, Pfxs, Sfxs) ->
     case (not (is_list(Clauses) andalso Clauses =/= [])) of
-        true -> {values, "nil", xar_erl_env_used(Env)};
+        true -> {values, bytes_concat(xar_erl_rev_append(Pfxs, al_cons("nil", Sfxs))), xar_erl_env_used(Env)};
         false ->
             Cl = al_car(Clauses),
             Rem = al_cdr(Clauses),
             case (not (is_list(Cl) andalso Cl =/= [])) of
-                true -> xar_erl_render_cond_loop(Rem, Env, Stbl, Lvl);
+                true -> xar_erl_cond_tail(Rem, Env, Stbl, Lvl, Pfxs, Sfxs);
                 false ->
                     Test = al_car(Cl),
                     Body = al_cdr(Cl),
@@ -2473,74 +2494,195 @@ xar_erl_render_cond_loop(Clauses, Env, Stbl, Lvl) ->
                             (al_car(Test) =:= quote) andalso
                             (al_car(al_cdr(Test)) =:= true))) of
                         true -> case (Body =:= nil orelse Body =:= []) of
-                            true -> {values, "true", xar_erl_env_used(Env)};
-                            false -> xar_erl_render_body(Body, Env, Stbl, true, Lvl)
+                            true -> {values, bytes_concat(xar_erl_rev_append(Pfxs, al_cons("true", Sfxs))), xar_erl_env_used(Env)};
+                            false ->
+                                {values, Bstr, U1} = xar_erl_render_body(Body, Env, Stbl, true, Lvl),
+                                {values, bytes_concat(xar_erl_rev_append(Pfxs, al_cons(Bstr, Sfxs))), U1}
                         end;
                         false -> case (Body =:= nil orelse Body =:= []) of
-                            true -> {values, Ts, U1} = xar_erl_expr(Test, Env, Stbl, nil, 0),
-                            {values, Vnm, Env1} = xar_erl_fresh_tmp("AlCond", xar_erl_env_with_used(Env, U1)),
-                            {values, RestS, U2} = xar_erl_render_cond_loop(Rem, Env1, Stbl, al_wrap((Lvl + 1))),
-                            Pad = xar_indent(Lvl),
-                            Cpad = xar_indent(al_wrap((Lvl + 1))),
-                            {values, ("case " ++ Ts ++ " of\n" ++ Cpad ++ Vnm ++ " when " ++ Vnm ++ " =/= nil, " ++ Vnm ++ " =/= false -> " ++ Vnm ++ ";\n" ++ Cpad ++ "_ -> " ++ RestS ++ "\n" ++ Pad ++ "end"), U2};
-                            false -> {values, Cstr, U1_1} = xar_erl_cond(Test, Env, Stbl),
-                            Env1_1 = xar_erl_env_with_used(Env, U1_1),
+                            true -> {values, Ts, U1_1} = xar_erl_expr(Test, Env, Stbl, nil, 0),
+                            {values, Vnm, Env1} = xar_erl_fresh_tmp("AlCond", xar_erl_env_with_used(Env, U1_1)),
+                            Pad = xar_erl_indent(Lvl),
+                            Cpad = xar_erl_indent(al_wrap((Lvl + 1))),
+                            xar_erl_cond_tail(
+                                Rem,
+                                Env1,
+                                Stbl,
+                                al_wrap((Lvl + 1)),
+                                al_cons(("case " ++ Ts ++ " of\n" ++ Cpad ++ Vnm ++ " when " ++ Vnm ++ " =/= nil, " ++ Vnm ++ " =/= false -> " ++ Vnm ++ ";\n" ++ Cpad ++ "_ -> "), Pfxs),
+                                al_cons(("\n" ++ Pad ++ "end"), Sfxs)
+                            );
+                            false -> {values, Cstr, U1_2} = xar_erl_cond(Test, Env, Stbl),
+                            Env1_1 = xar_erl_env_with_used(Env, U1_2),
                             Clvl = al_wrap((Lvl + 1)),
-                            Pad_1 = xar_indent(Lvl),
-                            Cpad_1 = xar_indent(al_wrap((Lvl + 1))),
-                            {values, Bstr, U2_1} = xar_erl_render_body(Body, Env1_1, Stbl, true, Clvl),
-                            {values, RestS_1, U3} = xar_erl_render_cond_loop(Rem, xar_erl_env_with_used(Env1_1, U2_1), Stbl, Clvl),
-                            {values, ("case " ++ xar_indent_cont(Cstr, Pad_1) ++ " of\n" ++ Cpad_1 ++ "true -> " ++ Bstr ++ ";\n" ++ Cpad_1 ++ "false -> " ++ RestS_1 ++ "\n" ++ Pad_1 ++ "end"), U3}
+                            Pad_1 = xar_erl_indent(Lvl),
+                            Cpad_1 = xar_erl_indent(al_wrap((Lvl + 1))),
+                            {values, Bstr_1, U2} = xar_erl_render_body(Body, Env1_1, Stbl, true, Clvl),
+                            xar_erl_cond_tail(
+                                Rem,
+                                xar_erl_env_with_used(Env1_1, U2),
+                                Stbl,
+                                Clvl,
+                                al_cons(("case " ++ xar_indent_cont(Cstr, Pad_1) ++ " of\n" ++ Cpad_1 ++ "true -> " ++ Bstr_1 ++ ";\n" ++ Cpad_1 ++ "false -> "), Pfxs),
+                                al_cons(("\n" ++ Pad_1 ++ "end"), Sfxs)
+                            )
                         end
                     end
             end
     end.
 
+%% Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
+xar_erl_render_cond_loop(Clauses, Env, Stbl, Lvl) ->
+    xar_erl_cond_tail(Clauses, Env, Stbl, Lvl, nil, nil).
+
 %% Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL.
 % -spec xar_erl_fmt_delim(string(), string(), xar_strlist(), integer(), integer()) -> string().
 xar_erl_fmt_delim(Open, Close, Items, Lvl, Limit) ->
-    xar_indent_cont(xar_fmt_delim(Open, Close, Items, "    ", nil, Limit), xar_indent(Lvl)).
+    xar_indent_cont(xar_fmt_delim(Open, Close, Items, "    ", nil, Limit), xar_erl_indent(Lvl)).
 
-%% and / or in value position (preserves Alien deciding-operand semantics)
-xar_erl_render_andor(Hn, Args, Env, Stbl, Lvl) ->
-    N = xar_proper_list_len(Args),
-    Pad = xar_indent(Lvl),
-    Cpad = xar_indent(al_wrap((Lvl + 1))),
-    Bpad = xar_indent(al_wrap((Lvl + 2))),
+%% Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+% local
+% -spec xar_erl_bool_tail_start(any(), any(), integer(), integer()) -> integer().
+xar_erl_bool_tail_start(Xs, Env, Idx, LastNb) ->
+    case (not (is_list(Xs) andalso Xs =/= [])) of
+        true -> al_wrap((LastNb + 1));
+        false ->
+            Nxt = case al_truthy(xar_erl_static_bool_p(al_car(Xs), Env)) of
+                true -> LastNb;
+                false -> Idx
+            end,
+            xar_erl_bool_tail_start(al_cdr(Xs), Env, al_wrap((Idx + 1)), Nxt)
+    end.
+
+%% Assemble outer multiline `and`/`or` frames in O(N) using prefix/reversed-suffix lists and one bytes-concat.
+% local
+% -spec xar_erl_andor_ml_fold(any(), string(), xar_strlist(), xar_strlist()) -> string().
+xar_erl_andor_ml_fold(Frames, Mid, Pfxs, RevSfxs) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true -> bytes_concat((Pfxs ++ al_cons(Mid, lists:reverse(RevSfxs))));
+        false ->
+            Fr = al_car(Frames),
+            Kind = al_at(Fr, 0),
+            A = al_at(Fr, 1),
+            B = al_at(Fr, 2),
+            Pad = al_at(Fr, 3),
+            Cpad = al_at(Fr, 4),
+            Bpad = al_at(Fr, 5),
+            case (Kind =:= 'and') of
+                true ->
+                    xar_erl_andor_ml_fold(
+                        al_cdr(Frames),
+                        Mid,
+                        al_cons(("case " ++ xar_indent_cont(A, Pad) ++ " of\n" ++ Cpad ++ "true ->\n" ++ Bpad), Pfxs),
+                        al_cons((";\n" ++ Cpad ++ "false -> nil\n" ++ Pad ++ "end"), RevSfxs)
+                    );
+                false ->
+                    xar_erl_andor_ml_fold(
+                        al_cdr(Frames),
+                        Mid,
+                        al_cons(("case " ++ A ++ " of\n" ++ Cpad ++ B ++ " when " ++ B ++ " =/= nil, " ++ B ++ " =/= false -> " ++ B ++ ";\n" ++ Cpad ++ "_ ->\n" ++ Bpad), Pfxs),
+                        al_cons(("\n" ++ Pad ++ "end"), RevSfxs)
+                    )
+            end
+    end.
+
+%% Tail-recursively fold inner `and`/`or` frames inline while <= 96 chars with no newline, then switch to O(N) multiline assembly.
+% local
+% -spec xar_erl_andor_fold(any(), string()) -> string().
+xar_erl_andor_fold(Frames, Acc) ->
+    case (Frames =:= nil orelse Frames =:= []) of
+        true -> Acc;
+        false ->
+            Fr = al_car(Frames),
+            Kind = al_at(Fr, 0),
+            A = al_at(Fr, 1),
+            B = al_at(Fr, 2),
+            Pad = al_at(Fr, 3),
+            Cpad = al_at(Fr, 4),
+            Bpad = al_at(Fr, 5),
+            CanInline = ((al_len(Acc) =< 96) andalso (string_find(Acc, "\n", 0) < 0)),
+            Inline = case al_truthy(CanInline) of
+                true ->
+                    case (Kind =:= 'and') of
+                        true -> ("case " ++ A ++ " of true -> " ++ Acc ++ "; false -> nil end");
+                        false -> ("case " ++ A ++ " of " ++ B ++ " when " ++ B ++ " =/= nil, " ++ B ++ " =/= false -> " ++ B ++ "; _ -> " ++ Acc ++ " end")
+                    end;
+                false -> ""
+            end,
+            case (al_truthy(CanInline) andalso (al_len(Inline) =< 96) andalso (string_find(Inline, "\n", 0) < 0)) of
+                true -> xar_erl_andor_fold(al_cdr(Frames), Inline);
+                false ->
+                    Pfx = case (Kind =:= 'and') of
+                        true -> ("case " ++ xar_indent_cont(A, Pad) ++ " of\n" ++ Cpad ++ "true ->\n" ++ Bpad);
+                        false -> ("case " ++ A ++ " of\n" ++ Cpad ++ B ++ " when " ++ B ++ " =/= nil, " ++ B ++ " =/= false -> " ++ B ++ ";\n" ++ Cpad ++ "_ ->\n" ++ Bpad)
+                    end,
+                    Sfx = case (Kind =:= 'and') of
+                        true -> (";\n" ++ Cpad ++ "false -> nil\n" ++ Pad ++ "end");
+                        false -> ("\n" ++ Pad ++ "end")
+                    end,
+                    xar_erl_andor_ml_fold(al_cdr(Frames), Acc, [Pfx], [Sfx])
+            end
+    end.
+
+%% Tail-recursively evaluate `and`/`or` operands left-to-right and collect wrapper frames.
+% local
+% -spec xar_erl_andor_fwd(string(), any(), any(), any(), integer(), integer(), integer(), any()) -> any().
+xar_erl_andor_fwd(Hn, Args, Env, Stbl, Lvl, Idx, BtStart, Frames) ->
+    Pad = xar_erl_indent(Lvl),
+    Cpad = xar_erl_indent(al_wrap((Lvl + 1))),
+    Bpad = xar_erl_indent(al_wrap((Lvl + 2))),
     case (not (is_list(Args) andalso Args =/= [])) of
-        true -> {values, case (Hn =:= "and") of
-    true -> "true";
-    false -> "nil"
-end, xar_erl_env_used(Env)};
-        false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
-            true -> xar_erl_expr(al_car(Args), Env, Stbl, nil, Lvl);
-            false -> case ((N >= 2) andalso al_truthy(xar_erl_all_static_bool_p(Args, Env))) of
-                true -> {values, Parts, U1} = xar_erl_expr_list(Args, Env, Stbl, nil),
+        true -> {values, xar_erl_andor_fold(
+    Frames,
+    case (Hn =:= "and") of
+        true -> "true";
+        false -> "nil"
+    end
+), xar_erl_env_used(Env)};
+        false -> case (not al_pairp(al_cdr(Args))) of
+            true -> {values, S, U1} = xar_erl_expr(al_car(Args), Env, Stbl, nil, Lvl),
+            {values, xar_erl_andor_fold(Frames, S), U1};
+            false -> case (Idx >= BtStart) of
+                true -> {values, Parts, U1_1} = xar_erl_expr_list(Args, Env, Stbl, nil),
                 Op = case (Hn =:= "and") of
                     true -> "andalso";
                     false -> "orelse"
                 end,
-                {values, xar_indent_cont(xar_fmt_bin_chain(Parts, Op, "    ", 96), Pad), U1};
+                S_1 = xar_indent_cont(xar_fmt_bin_chain(Parts, Op, "    ", 96), Pad),
+                {values, xar_erl_andor_fold(Frames, S_1), U1_1};
                 false -> case (Hn =:= "and") of
-                    true -> {values, Cstr, U1_1} = xar_erl_cond(al_car(Args), Env, Stbl),
-                    {values, Rstr, U2} = xar_erl_render_andor(Hn, al_cdr(Args), xar_erl_env_with_used(Env, U1_1), Stbl, al_wrap((Lvl + 2))),
-                    Inline = ("case " ++ Cstr ++ " of true -> " ++ Rstr ++ "; false -> nil end"),
-                    case ((al_len(Inline) =< 96) andalso (string_find(Inline, "\n", 0) < 0)) of
-                        true -> {values, Inline, U2};
-                        false -> {values, ("case " ++ xar_indent_cont(Cstr, Pad) ++ " of\n" ++ Cpad ++ "true ->\n" ++ Bpad ++ Rstr ++ ";\n" ++ Cpad ++ "false -> nil\n" ++ Pad ++ "end"), U2}
-                    end;
-                    false -> {values, Fstr, U1_2} = xar_erl_expr(al_car(Args), Env, Stbl, nil, Lvl),
-                    {values, Vnm, Env1} = xar_erl_fresh_tmp("AlOr", xar_erl_env_with_used(Env, U1_2)),
-                    {values, Rstr_1, U2_1} = xar_erl_render_andor(Hn, al_cdr(Args), Env1, Stbl, al_wrap((Lvl + 2))),
-                    Inline_1 = ("case " ++ Fstr ++ " of " ++ Vnm ++ " when " ++ Vnm ++ " =/= nil, " ++ Vnm ++ " =/= false -> " ++ Vnm ++ "; _ -> " ++ Rstr_1 ++ " end"),
-                    case ((al_len(Inline_1) =< 96) andalso (string_find(Inline_1, "\n", 0) < 0)) of
-                        true -> {values, Inline_1, U2_1};
-                        false -> {values, ("case " ++ Fstr ++ " of\n" ++ Cpad ++ Vnm ++ " when " ++ Vnm ++ " =/= nil, " ++ Vnm ++ " =/= false -> " ++ Vnm ++ ";\n" ++ Cpad ++ "_ ->\n" ++ Bpad ++ Rstr_1 ++ "\n" ++ Pad ++ "end"), U2_1}
-                    end
+                    true -> {values, Cstr, U1_2} = xar_erl_cond(al_car(Args), Env, Stbl),
+                    xar_erl_andor_fwd(
+                        Hn,
+                        al_cdr(Args),
+                        xar_erl_env_with_used(Env, U1_2),
+                        Stbl,
+                        al_wrap((Lvl + 2)),
+                        al_wrap((Idx + 1)),
+                        BtStart,
+                        al_cons(al_vec(['and', Cstr, "", Pad, Cpad, Bpad]), Frames)
+                    );
+                    false -> {values, Fstr, U1_3} = xar_erl_expr(al_car(Args), Env, Stbl, nil, Lvl),
+                    {values, Vnm, Env1} = xar_erl_fresh_tmp("AlOr", xar_erl_env_with_used(Env, U1_3)),
+                    xar_erl_andor_fwd(
+                        Hn,
+                        al_cdr(Args),
+                        Env1,
+                        Stbl,
+                        al_wrap((Lvl + 2)),
+                        al_wrap((Idx + 1)),
+                        BtStart,
+                        al_cons(al_vec(['or', Fstr, Vnm, Pad, Cpad, Bpad]), Frames)
+                    )
                 end
             end
         end
     end.
+
+%% and / or in value position (preserves Alien deciding-operand semantics)
+xar_erl_render_andor(Hn, Args, Env, Stbl, Lvl) ->
+    BtStart = xar_erl_bool_tail_start(Args, Env, 0, -1),
+    xar_erl_andor_fwd(Hn, Args, Env, Stbl, Lvl, 0, BtStart, nil).
 
 %% case (Alien multi-key equality dispatch)
 xar_erl_case_guard_list(Vnm, Keys, Kw, Acc) ->

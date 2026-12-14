@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 70 fns, 0 structs | 32 effectful]
+% [Alien pure view (erlang) | 72 fns, 0 structs | 33 effectful]
 % effects: sys-exec=14
 -module(alien_mod).
 -export([xar_st_wave2_typing/1, xar_st_sol_1_shebang_eof/1, xar_st_neon_n23_n24_n25/1, xar_st_t7_types_all_langs/1, xar_st_max_line_len_loop/4, xar_st_readable_multiline/1, xar_st_r17_improper_case_ok/2, xar_st_check_erl_str/2, xar_st_neon_r1_r9/1, xar_st_run_erl/5, xar_st_repeat_a/2, xar_st_neon_r10_r17/1, xar_st_neon_r1_r17/1, xar_st_repeat_byte/3, xar_st_neon_adv_h1_h6/1, xar_st_neon_adv_m1_l2/1, xar_st_neon_adv_extra/1, xar_st_neon_adv_12/1, xar_st_render_all7/2, xar_st_validate_all7/4, xar_st_w8_slash_adt_ok/1, xar_st_w8_slash_mod_ok/2, xar_st_w8_ctor_mangle/1, xar_st_w8_bug_render/1, xar_st_t9a_src/0, xar_st_t9a_rs_src/0, xar_st_t9a_rs_shim/0, xar_st_t9a_py_tail/0, xar_st_t9a_js_tail/0, xar_st_t9a_py_ok/1, xar_st_t9a_js_ok/1, xar_st_t9a_ts_ok/1, xar_st_t9a_rs_ok/1, xar_st_t9a_go_ok/1, xar_st_t9a_erl_ok/1, xar_st_t9a_cpp_extra_src/0, xar_st_t9a_cpp_ok/2, xar_st_t9a_cmp_ok/2, xar_st_t9a_types_all_langs/1, xar_st_cpp_check_one/3, xar_st_cpp/1, xar_st_t9a_fix_src/0, xar_st_t9a_fix_rs_src/0, xar_st_t9a_fix_or_src/0, xar_st_t9a_fix_py_tail/0, xar_st_t9a_fix_js_tail/0, xar_st_t9a_fix_py_ok/1, xar_st_t9a_fix_js_ok/1, xar_st_t9a_fix_ts_ok/1, xar_st_t9a_fix_rs_ok/2, xar_st_t9a_fix_go_ok/1, xar_st_t9a_fix_erl_ok/1, xar_st_t9a_fix_cpp_ok/1, xar_st_t9a_fixes/1, xar_st_cpp_nest_acc/2, xar_st_cpp_regress/1, xar_st_audit_len_nan/1, xar_st_render_esc_inject/1, xar_st_render_malformed/0, xar_st_t9b_src/0]).
@@ -3479,6 +3479,48 @@ xar_st_ann_all_ok(Src, Forms, Langs, Needle) ->
 
 %% Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 %% in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
+%% Repeat a string chunk N times tail-recursively for wide-AST self-test fixtures.
+% local
+% -spec xar_st_rep_str(string(), integer(), xar_strlist()) -> string().
+xar_st_rep_str(Chunk, N, Acc) ->
+    case (N =< 0) of
+        true -> bytes_concat(Acc);
+        false -> xar_st_rep_str(Chunk, al_wrap((N - 1)), al_cons(Chunk, Acc))
+    end.
+
+%% Verify Erlang renderer handles wide flat cond/and/or forms (2500 arms) in O(1) stack without overflow.
+% local
+% !caps: !try
+% -spec xar_st_erl_wide_ok() -> boolean().
+xar_st_erl_wide_ok() ->
+    Cs = ("(def wc (x) (cond " ++ xar_st_rep_str("((= x 1) 1) ", 2500, nil) ++ "(t 0)))\n"),
+    As = ("(def wa (x) (and " ++ xar_st_rep_str("x ", 2500, nil) ++ "))\n"),
+    Os = ("(def wo (x) (or " ++ xar_st_rep_str("x ", 2500, nil) ++ "))\n"),
+    Rc = al_try(fun() -> xar_st_m_rs(Cs, al_cdr(xar_parse_lisp(Cs)), "erl", nil) end),
+    Ra = al_try(fun() -> xar_st_m_rs(As, al_cdr(xar_parse_lisp(As)), "erl", nil) end),
+    Ro = al_try(fun() -> xar_st_m_rs(Os, al_cdr(xar_parse_lisp(Os)), "erl", nil) end),
+    case (al_at(Rc, 0) =:= ok) of
+        true ->
+            case al_truthy(xar_str_contains_p(al_at(Rc, 1), "wc(X) ->")) of
+                true ->
+                    case (al_at(Ra, 0) =:= ok) of
+                        true ->
+                            case al_truthy(xar_str_contains_p(al_at(Ra, 1), "wa(X) ->")) of
+                                true ->
+                                    case (al_at(Ro, 0) =:= ok) of
+                                        true ->
+                                            xar_str_contains_p(al_at(Ro, 1), "wo(X) ->");
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
 % !caps: (!io !try)
 xar_st_render_malformed() ->
     Langs = ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin", "compact"],
@@ -3630,6 +3672,7 @@ xar_st_render_malformed() ->
         ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"],
         "Match error:"
     ),
+    ErlWideOk = xar_st_erl_wide_ok(),
     CmpOk = case (al_at(Cr1, 0) =:= ok) of
         true ->
             case (al_car(al_at(Cr1, 1)) =:= Cf1) of
@@ -3650,7 +3693,11 @@ xar_st_render_malformed() ->
                                                                         true ->
                                                                             case al_truthy(SwUOk) of
                                                                                 true ->
-                                                                                    case al_truthy(RecDotOk) of true -> RecFldOk; false -> nil end;
+                                                                                    case al_truthy(RecDotOk) of
+                                                                                        true ->
+                                                                                            case al_truthy(RecFldOk) of true -> ErlWideOk; false -> nil end;
+                                                                                        false -> nil
+                                                                                    end;
                                                                                 false -> nil
                                                                             end;
                                                                         false -> nil
