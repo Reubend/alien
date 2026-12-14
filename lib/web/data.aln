@@ -1279,7 +1279,7 @@
           ((fx>= cur (dt/DB-I61-MAX))
            (writer-stage-group tx (cdr qs) seqs ok-cnt
              (cons (PGrpErr (poolqins-ref q) (poolqins-reply q) "data-pool: auto-pk sequence exhausted") acc)))
-          ((db/db-unindexed-table-p snap tid)
+          ((and (fx= (db/dbtxn-lease-id tx) 0) (db/db-unindexed-table-p snap tid))
            (let* ((run (take-same-tid qs tid nil 0))
                   (rows-b (at run 0)) (cnt-b (at run 1)) (rest (at run 2)))
              (match (db/db-txn-stage-unindexed-auto-puts tx tid cur rows-b)

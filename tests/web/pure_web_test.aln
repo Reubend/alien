@@ -881,7 +881,7 @@
                       #() (wt/ReqEmpty) "" "" 0 ""))
          (req-ct-dup (wt/make-webreq (wt/ProtoH1) "POST" "/posts" "" "127.0.0.1:8080"
                        (list (cons "content-type" "application/json")
-                             (cons "x-csrf-token" "a") (cons "x-csrf-token" "b"))
+                             (cons "x-csrf-token" "a") (cons "X-CSRF-Token" "b"))
                        #() (wt/ReqEmpty) "" "" 0 "")))
     (and (chk "mw-session-compact-roundtrip"
            (match opened
@@ -892,7 +892,9 @@
          (chk "mw-cookie-unique-dup-rejected" (res/err-p (mw/req-cookie-get-unique req-dup "sid")))
          (chk "mw-header-unique-and-form-ct"
            (and (match (mw/req-header-unique req-ct-ok "x-csrf-token") ((res/Ok v) (equal v "tok1")) (_ nil))
+                (match (mw/req-header-unique req-ct-ok "X-CSRF-Token") ((res/Ok v) (equal v "tok1")) (_ nil))
                 (res/err-p (mw/req-header-unique req-ct-dup "x-csrf-token"))
+                (res/err-p (mw/req-header-unique req-ct-dup "X-CSRF-Token"))
                 (mw/req-form-content-type-p req-ct-ok)
                 (not (mw/req-form-content-type-p req-ct-dup))))
          (chk "mw-origin-same-ok" (mw/req-origin-same-p req-ok "http://127.0.0.1:8080"))
@@ -1095,6 +1097,24 @@
            (and (res/err-p form-dup-err)
                 (match form-uniq-ok ((res/Ok m) (equal (get-or m "title" "") "ok")) (_ nil)))))))
 
+;; Build n ascending TxnPut delta ops for O(1)-stack Wasm32 replay verification.
+(def- mk-delta-put-ops ((tid i64) (i i64) (n i64) (acc (list db/TxnOp))) -> (list db/TxnOp)
+  (if (fx> i n) (reverse acc)
+    (mk-delta-put-ops tid (fx+ i 1) n
+      (cons (db/TxnPut tid i (dt/make-dbrow i (vec (dt/DbInt i) (dt/DbText "d")))) acc))))
+
+;; Verify db-apply-txn-ops / db-apply-delta-to-snap replay 3,000 ops in O(1) stack (Wasm32 compact no-tail-call safe).
+(def- test-db-apply-delta-o1-stack () -> bool
+  (let* ((sc (dt/make-tableschema 10 "O1" 1 "id"
+               (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "v" 'text nil "")) nil 'off))
+         (eng0 (match (db/db-exec-txn (db/db-empty-engine "o1" 10000)
+                        (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                          (res/result-map (db/db-txn-create-table tx sc)
+                            (lambda ((t1 db/DbTxn)) -> (pair db/DbTxn bool) (cons t1 t)))))
+                 ((res/Ok out) (at out 0)) ((res/Err _) (db/db-empty-engine "bad" 1))))
+         (snap1 (db/db-apply-delta-to-snap (db/dbengine-snap eng0) 2 10 (mk-delta-put-ops 10 1 3000 nil))))
+    (chk "db-apply-delta-3000-o1-stack" (and (not (null snap1)) (fx= (db/db-snap-count snap1 10) 3000)))))
+
 ;; Run pure web primitives and immutable batch transaction regressions.
 (def main () -> i64
   (if (and (test-batch-overwrites nil)
@@ -1112,6 +1132,7 @@
            (test-web-view-and-builder)
            (test-mw-session-form-entropy)
            (test-rowpack-and-json-stream)
+           (test-db-apply-delta-o1-stack)
            (test-middleware)
            (test-rpc-and-alnr)
            (test-alnr-and-cors-hardening)

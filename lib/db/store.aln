@@ -1392,14 +1392,16 @@
               (by-col (fk-ord-idx-by-col idxs fk-spec)))
          (if (not (null by-col)) by-col (fk-ord-idx-by-name idxs fk-spec))))))
 
-  ;; Replay a sequence of committed TxnOps onto staging transaction tx in order.
+  ;; Replay a sequence of committed TxnOps onto staging transaction tx in order (O(1) stack).
   (def db-apply-txn-ops ((tx DbTxn) (ops (list TxnOp))) -> (res/Result DbTxn dbt/DbErr)
     (if (null ops) (res/Ok tx)
       (let ((step (match (car ops)
                     ((TxnPut tid _ row) (db-txn-put tx tid row))
                     ((TxnDel tid pk) (db-txn-del tx tid pk))
                     ((TxnSchemaReg sc) (db-txn-create-table tx sc)))))
-        (res/result-and-then step (lambda ((t2 DbTxn)) -> (res/Result DbTxn dbt/DbErr) (db-apply-txn-ops t2 (cdr ops)))))))
+        (match step
+          ((res/Err e) (res/Err e))
+          ((res/Ok t2) (db-apply-txn-ops t2 (cdr ops)))))))
 
   ;; Advance cached Reader snapshot by one delta (txid, lsn, ops), returning nil when replay fails.
   (def db-apply-delta-to-snap ((cached DbSnap) (txid i64) (lsn i64) (ops (list TxnOp))) -> (? DbSnap)

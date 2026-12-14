@@ -942,9 +942,10 @@
           ((not (null found)) (res/Err (cat "duplicate header: " name)))
           (t (hdr-unique-loop (cdr hs) name nlen v))))))
 
-  ;; Extract a singleton header value (case-insensitive on lowercase name); returns Err if repeated.
+  ;; Extract a singleton header value (case-insensitive); returns Err if repeated.
   (def req-header-unique ((req wt/WebReq) (name str)) -> (res/Result (? str) str)
-    (hdr-unique-loop (wt/webreq-headers req) name (len name) nil))
+    (let ((lk (wt/ascii-lower name)))
+      (hdr-unique-loop (wt/webreq-headers req) lk (len lk) nil)))
 
   ;; True iff req carries a single Content-Type header matching application/x-www-form-urlencoded (with optional ; params).
   (def req-form-content-type-p ((req wt/WebReq)) -> bool
