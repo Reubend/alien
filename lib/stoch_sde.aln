@@ -195,8 +195,8 @@
   ;; ---------------------------------------------------------------------------
   ;; 256-Layer Exact 53-Bit Ziggurat Standard Normal Tables & Sampler
   ;; ---------------------------------------------------------------------------
-  ;; Compile-time 8,200-byte Doornik 256-layer Ziggurat table: ki[0..255] at 0..2048, +wi[0..255] at 2048..4096,
-  ;; -wi[0..255] at 4096..6144, and fi[0..256] at 6144..8200, so masked bytes-f64-at loads elide all bounds checks.
+  ;; Compile-time 10,248-byte Doornik 256-layer Ziggurat table: 512 interleaved 16-byte (ki[l&255], +-wi[l]) pairs at
+  ;; 0..8192 (1 single L1D cache line per draw!) and fi[0..256] at 8192..10248.
   (defmacro zig-tab ()
     (let* ((s (string-append
                 "hNkVeDtJD0A0rQmCtDsNQLH9eDgfmAtAWneUeNyPCkCsV0AB7ssJQJdEb5TgLglAFXyqvw+rCEA08ikFAzkIQIzO1vQt1AdAcwYJVpV5B0A0el/wKCcHQDLiCY1r2wZAw+WfvkCVBkDragB7zlMGQE0ehs9pFgZAANE6JIrcBUDcjXGLwKUFQB7kSqmxcQVARX46UhFABUBErOlTnxAFQAWJzQ0l4wRAKlprnXO3BEC+Q5x1Yo0EQBc6p0TOZARAlV5UFZg9BEDb5bmcpBcEQHX0YKrb8gNApgQXsyfPA0D6iK5wdawDQApBVpKzigNAQKgzetJpA0CjEq4FxEkDQKOkaF57KgNA7q5W0uwLA0D1eKmxDe4CQJfbljHU0AJAUgoqUze0AkB4DnfNLpgCQC5ZqPqyfAJA4Fh2x7xhAkAknKykRUcCQO/Tb3pHLQJAgswEnbwTAkAB2eLCn/oBQDmu5Pvr4QFAlKZxqZzJAUCOL393rbEBQKzrTlYamgFAYRLSdN+CAUDz7p07+WsBQDsuYEhkVQFAbQnEaR0/AUA1Xbub"
@@ -209,34 +209,19 @@
                 "tyTQP8/pQiJfVdA/K0OQjzuG0D/OQrKITbfQP7cJh1mV6NA/FyTPTxMa0T9e7jS7x0vRP99UVO2yfdE/R/DCOdWv0T8NgRj2LuLRP5XM93nAFNI/f94XH4pH0j8TsU1BjHrSP9I/lj7HrdI/XAchdzvh0j8m9lpN6RTTP5TR+SXRSNM/bhMIaPN80z+jQ/F8ULHTP9DSjtDo5dM/DXo10bwa1D/xJMPvzE/UP8hqrZ8ZhdQ/lpwQV6O61D+Dbb+OavDUP947U8JvJtU/8AA9cLNc1T+x7tYZNpPVPzXCdkP4ydU/utKAdPoA1j8H5Xs3PTjWP9TLJRrBb9Y/Et6IrYan1j+cTBKGjt/WPz1hqTvZF9c/3LHHaWdQ1z/aUpKvOYnXP58U9K9Qwtc/ANm4Ea371z/JDap/TzXYP6darKg4b9g/epHeP2mp2D8I8bn84ePYPwnLM5ujHtk/hJ/g265Z2T+5wBiEBJXZP9KTHl6l0Nk/MYRGOZIM2j9CwCDqy0jaP3PYpEpThdo/kVpfOinC2j9HhaGeTv/aP74xs2LEPNs/"
                 "EBMHeIt62z+GbXHWpLjbPwtqYXwR99s/qywdb9I13D+51wC76HTcPzqowHNVtNw/YFuutBn03D9yEAKhNjTdPyXeJmStdN0/olYLMn+13T/7OXZHrfbdP3ebX+o4ON4/uMNOaiN63j9GH70gbrzeP4WPfnEa/94/5HovyylC3z+8AKmnnYXfP5O9e4x3yd8/vcq4hdwG4D8jgovhMSngPyY/pq+8S+A/LTzwzH1u4D94XZkddpHgP6XZcI2mtOA/lkJBEBDY4D8JWTKis/vgPy4fMUiSH+E/kaleEK1D4T/POYYSBWjhP0U8m3CbjOE/BtE/V3Gx4T9emVT+h9bhPxaWkqng++E/5vcvqXwh4j9425BaXUfiP+EEBSmEbeI/Cc2TjvKT4j88ldcUqrriP+A76lWs4eI/4jhk/foI4z8pOnDJlzDjP91Q9YuEWOM/yQDaK8OA4z8CzWKmVanjP5cxrxA+0uM/dltYmX774z/XXzWKGSXkP202SUoRT+Q/BlDfX2h55D9sUtxyIaTkP7ROSU8/z+Q/W7Yg6MT65D/JbGVa"
                 "tSblPzqejfATU+U/go1MJuR/5T97XMisKa3lP1z/Sm/o2uU/VyaAmCQJ5j8KDFWY4jfmPxXjkionZ+Y/GztRXveW5j96WmOeWMfmP9966rpQ+OY/Am0/9OUp5z9G2HAHH1znP8WwoDwDj+c/SGicd5rC5z+74iBL7fbnP13PVg8FLOg/mrw3/Oth6D/w3rpIrZjoP5YK5k9V0Og/PHExvfEI6T80ehvCkULpP656YVdGfek/bgYkjSK56T/EH2XuO/bpP/uu9f2qNOo/zclQ1Yt06j/wJHrx/rXqP43obD8q+eo/+tw0gjo+6z879Y86ZYXrP2rc4U7rzus/0bru2Rwb7D9leKnOXmrsP9Atp6gzvew/vxmheEkU7T/TvFcGknDtP3TeBKdv0+0/U/An4BE/7j/sqGxbVLfuP1XweclqRO8/"))
-           (b64v (lambda (c)
-                   (cond ((and (fx>= c 65) (fx<= c 90)) (fx- c 65))
-                         ((and (fx>= c 97) (fx<= c 122)) (fx- c 71))
-                         ((and (fx>= c 48) (fx<= c 57)) (fx+ c 4))
-                         ((fx= c 43) 62) (t 63))))
+           (b64v (lambda (c) (cond ((and (fx>= c 65) (fx<= c 90)) (fx- c 65)) ((and (fx>= c 97) (fx<= c 122)) (fx- c 71)) ((and (fx>= c 48) (fx<= c 57)) (fx+ c 4)) ((fx= c 43) 62) (t 63))))
            (dec (lambda (self i n acc)
                   (if (fx>= i n) (bytes-concat (reverse acc))
-                    (let* ((a (b64v (byte s i))) (b (b64v (byte s (fx+ i 1))))
-                           (c (b64v (byte s (fx+ i 2)))) (d (b64v (byte s (fx+ i 3))))
-                           (w (fxor (fxshl a 18) (fxor (fxshl b 12) (fxor (fxshl c 6) d)))))
-                      (self self (fx+ i 4) n
-                            (cons (substring (bytes-u32 (fxor (fxshr w 16) (fxor (fxand w 65280) (fxshl (fxand w 255) 16)))) 0 3)
-                                  acc))))))
+                    (let* ((w (fxor (fxshl (b64v (byte s i)) 18) (fxor (fxshl (b64v (byte s (fx+ i 1))) 12) (fxor (fxshl (b64v (byte s (fx+ i 2))) 6) (b64v (byte s (fx+ i 3))))))))
+                      (self self (fx+ i 4) n (cons (substring (bytes-u32 (fxor (fxshr w 16) (fxor (fxand w 65280) (fxshl (fxand w 255) 16)))) 0 3) acc))))))
            (raw (dec dec 0 (len s) nil)) (r-cut 3.6541528853610092)
-           (pki (lambda (self i acc)
+           (pkw (lambda (self i neg acc)
                   (if (fx>= i 256) (bytes-concat (reverse acc))
-                    (let* ((xi (bytes-f64-at raw (fxshl i 3)))
-                           (xn (if (fx= i 0) r-cut (bytes-f64-at raw (fxshl (fx+ i 1) 3))))
-                           (rat (f64* (f64/ xn xi) 9007199254740992.0))
-                           (kv (if (and (f64> rat 0.0) (f64< rat 9007199254740992.0)) (f64->int rat) 0)))
-                      (self self (fx+ i 1) (cons (bytes-u64 kv) acc))))))
-           (pwi (lambda (self i neg acc)
-                  (if (fx>= i 256) (bytes-concat (reverse acc))
-                    (let* ((w (f64* (bytes-f64-at raw (fxshl i 3)) 1.1102230246251565e-16))
-                           (sw (if (fx= neg 0) w (f64- 0.0 w))))
-                      (self self (fx+ i 1) neg (cons (bytes-u64 (f64->bits sw)) acc)))))))
-      (bytes-concat (list (pki pki 0 nil) (pwi pwi 0 0 nil) (pwi pwi 0 1 nil)
-                          (substring raw 2056 4104) (bytes-u64 (f64->bits 1.0))))))
+                    (let* ((xi (bytes-f64-at raw (fxshl i 3))) (xn (if (fx= i 0) r-cut (bytes-f64-at raw (fxshl (fx+ i 1) 3))))
+                           (rat (f64* (f64/ xn xi) 9007199254740992.0)) (kv (if (and (f64> rat 0.0) (f64< rat 9007199254740992.0)) (f64->int rat) 0))
+                           (w (f64* xi 1.1102230246251565e-16)) (sw (if (fx= neg 0) w (f64- 0.0 w))))
+                      (self self (fx+ i 1) neg (cons (bytes-u64 (f64->bits sw)) (cons (bytes-u64 kv) acc))))))))
+      (bytes-concat (list (pkw pkw 0 0 nil) (pkw pkw 0 1 nil) (substring raw 2056 4104) (bytes-u64 (f64->bits 1.0))))))
   ;; Exact fixnum bits of a slow-path Ziggurat magnitude scaled by 2^-895 (0 when the pattern is not a fixnum).
   (def- zig-encode ((mag f64)) -> i64
     (let ((b (f64->bits (f64* mag 3.78576699573367908e-270)))) (if (fixnump b) (fx+ b 0) 0)))
@@ -255,26 +240,26 @@
            (tx (f64/ (f64- 0.0 (m/log u1)) 3.6541528853610092)) (ty (f64- 0.0 (m/log u2))))
       (if (or (f64ge? (f64* 2.0 ty) (f64* tx tx)) (fx>= tries 64))
         (zig-store-res! r2 neg (f64+ 3.6541528853610092 tx)) (zig-tail! r2 neg (fx+ tries 1)))))
-  ;; Full 1.5%-fallback Ziggurat retry loop using constant zig-tab; writes exact result into slots 10..11 of rng.
+  ;; Full 1.5%-fallback Ziggurat retry loop; writes exact result into slots 10..11 of rng.
   (def- zig-slow-loop! ((rng !i64-vec) (i i64) (neg i64) (u53 i64) (tries i64)) -> !i64-vec
     (if (fx= i 0) (zig-tail! rng neg 0)
-      (let* ((tab (zig-tab)) (i8 (fxand i 255)) (x (f64* (f64 u53) (bytes-f64-at tab (fxshl (fx+ 256 i8) 3))))
+      (let* ((tab (zig-tab)) (i8 (fxand i 255)) (x (f64* (f64 u53) (bytes-f64-at tab (fx+ (fxshl i8 4) 8))))
              ((r1 !i64-vec) (xoshiro-step! rng)) (u (stoch-xoshiro-u01 (i64-vec-ref r1 8)))
-             (y0 (bytes-f64-at tab (fxshl (fx+ 768 i8) 3)))
-             (y (f64+ y0 (f64* u (f64- (bytes-f64-at tab (fxshl (fx+ 769 i8) 3)) y0)))))
+             (fo (fx+ 8192 (fxshl i8 3))) (y0 (bytes-f64-at tab fo))
+             (y (f64+ y0 (f64* u (f64- (bytes-f64-at tab (fx+ fo 8)) y0)))))
         (if (or (f64< y (m/exp (f64* -0.5 (f64* x x)))) (fx>= tries 64)) (zig-store-res! r1 neg x)
           (let* (((r2 !i64-vec) (xoshiro-step! r1)) (nu53 (fx+ (i64-vec-ref r2 8) 0))
                  (nlo (fx+ (i64-vec-ref r2 9) 0)) (ni (fxand nlo 255)) (nneg (fxand (fxshr nlo 8) 1)))
-            (if (u64< nu53 (bytes-u64-at tab (fxshl ni 3)))
-              (zig-store-res! r2 nneg (f64* (f64 nu53) (bytes-f64-at tab (fxshl (fx+ 256 ni) 3))))
+            (if (u64< nu53 (bytes-u64-at tab (fxshl ni 4)))
+              (zig-store-res! r2 nneg (f64* (f64 nu53) (bytes-f64-at tab (fx+ (fxshl ni 4) 8))))
               (zig-slow-loop! r2 ni nneg nu53 (fx+ tries 1))))))))
   ;; Draws one exact N(0,1) variate into slots 10..11 via the 98.5% fast path or cold wedge/tail.
   (def- zig-next! ((rng !i64-vec)) -> !i64-vec
     (let* ((tab (zig-tab)) ((r1 !i64-vec) (xoshiro-step! rng))
            (u53 (fx+ (i64-vec-ref r1 8) 0)) (lo (fx+ (i64-vec-ref r1 9) 0))
            (i (fxand lo 255)) (neg (fxand (fxshr lo 8) 1)))
-      (if (u64< u53 (bytes-u64-at tab (fxshl i 3)))
-        (zig-store-res! r1 neg (f64* (f64 u53) (bytes-f64-at tab (fxshl (fx+ 256 i) 3))))
+      (if (u64< u53 (bytes-u64-at tab (fxshl i 4)))
+        (zig-store-res! r1 neg (f64* (f64 u53) (bytes-f64-at tab (fx+ (fxshl i 4) 8))))
         (zig-slow-loop! r1 i neg u53 0))))
   ;; ---------------------------------------------------------------------------
   ;; Public Immutable StochRng API
@@ -464,31 +449,59 @@
   (def- interp-q ((vlo f64) (vhi f64) (frac f64)) -> f64
     (cond ((or (f64= frac 0.0) (f64= vlo vhi)) vlo) ((f64= frac 1.0) vhi)
           (t (f64+ (f64* vlo (f64- 1.0 frac)) (f64* vhi frac)))))
-  ;; Computes exact (q05, q50, q95) on an owned buffer a[0..n) via Introselect; returns ok=nil when n >= 256 and any
-  ;; selected boundary equals 0.0 so the caller sorts a fresh original-order copy (preserving exact -0.0/+0.0 bits).
+  ;; Single linear pass over a[0..n) bracketing q05, q50, and q95 simultaneously into buf[0..3*cap).
+  (def- fr-bracket3! ((a &f64-vec) (i i64) (n i64) (l0 f64) (h0 f64) (l1 f64) (h1 f64) (l2 f64) (h2 f64)
+                      (c0 i64) (m0 i64) (c1 i64) (m1 i64) (c2 i64) (m2 i64) (cap i64) (buf !f64-vec)) -> (values i64 i64 i64 i64 i64 i64 f64-vec)
+    (if (fx>= i n) (values c0 m0 c1 m1 c2 m2 buf)
+      (let ((x (f64-vec-ref a i)))
+        (cond
+          ((f64< x l1)
+           (cond ((f64< x l0) (fr-bracket3! a (fx+ i 1) n l0 h0 l1 h1 l2 h2 (fx+ c0 1) m0 (fx+ c1 1) m1 (fx+ c2 1) m2 cap buf))
+                 ((f64> x h0) (fr-bracket3! a (fx+ i 1) n l0 h0 l1 h1 l2 h2 c0 m0 (fx+ c1 1) m1 (fx+ c2 1) m2 cap buf))
+                 ((fx< m0 cap) (fr-bracket3! a (fx+ i 1) n l0 h0 l1 h1 l2 h2 c0 (fx+ m0 1) (fx+ c1 1) m1 (fx+ c2 1) m2 cap (f64-vec-set buf m0 x)))
+                 (t (values -1 0 0 0 0 0 buf))))
+          ((f64> x h1)
+           (cond ((f64< x l2) (fr-bracket3! a (fx+ i 1) n l0 h0 l1 h1 l2 h2 c0 m0 c1 m1 (fx+ c2 1) m2 cap buf))
+                 ((f64> x h2) (fr-bracket3! a (fx+ i 1) n l0 h0 l1 h1 l2 h2 c0 m0 c1 m1 c2 m2 cap buf))
+                 ((fx< m2 cap) (fr-bracket3! a (fx+ i 1) n l0 h0 l1 h1 l2 h2 c0 m0 c1 m1 c2 (fx+ m2 1) cap (f64-vec-set buf (fx+ (fxshl cap 1) m2) x)))
+                 (t (values -1 0 0 0 0 0 buf))))
+          ((fx< m1 cap) (fr-bracket3! a (fx+ i 1) n l0 h0 l1 h1 l2 h2 c0 m0 c1 (fx+ m1 1) (fx+ c2 1) m2 cap (f64-vec-set buf (fx+ cap m1) x)))
+          (t (values -1 0 0 0 0 0 buf))))))
+  ;; Selects rank pair (lo, hi) from slice mid[off..off+m) via #877 introselect-bnd!.
+  (def- fr-finish ((mid &f64-vec) (off i64) (m i64) (lt i64) (lo i64) (hi i64)) -> (values f64 f64)
+    (let* ((k0 (fx- lo lt)) (k1 (fx- hi lt))
+           ((m1 !f64-vec) (introselect-bnd! (copy-row-slice mid off 0 m (f64-vec-make m 0.0)) 0 (fx- m 1) k0 48))
+           (vl (f64-vec-ref m1 k0)))
+      (values vl (if (fx= k1 k0) vl (slice-min m1 k1 (fx- m 1) (f64-vec-ref m1 k1))))))
+  ;; Fallback exact (q05, q50, q95) pair selection via #877 introselect-bnd! on a[0..n).
+  (def- quantiles3-intro ((a !f64-vec) (n i64) (lo05 i64) (hi05 i64) (lo50 i64) (hi50 i64) (lo95 i64) (hi95 i64)) -> (values f64 f64 f64 f64 f64 f64)
+    (let* (((a1 !f64-vec) (introselect-bnd! a 0 (fx- n 1) lo50 48)) (u50l (f64-vec-ref a1 lo50)) (u50h (if (fx= hi50 lo50) u50l (slice-min a1 hi50 (fx- n 1) (f64-vec-ref a1 hi50))))
+           ((a2 !f64-vec) (introselect-bnd! a1 0 lo50 lo05 48)) (u05l (f64-vec-ref a2 lo05)) (u05h (if (fx= hi05 lo05) u05l (slice-min a2 hi05 lo50 (f64-vec-ref a2 hi05))))
+           ((a3 !f64-vec) (introselect-bnd! a2 lo50 (fx- n 1) lo95 48)) (u95l (f64-vec-ref a3 lo95)) (u95h (if (fx= hi95 lo95) u95l (slice-min a3 hi95 (fx- n 1) (f64-vec-ref a3 hi95)))))
+      (values u05l u05h u50l u50h u95l u95h)))
+  ;; Computes exact (q05, q50, q95) on an owned buffer a[0..n) via 1-pass Floyd-Rivest + #877 Introselect.
   (def- quantiles3-owned ((a !f64-vec) (n i64)) -> (values bool f64 f64 f64)
     (if (fx< n 256)
-      (let ((s (sort-f64-owned a n)))
-        (values t (sorted-quantile s n 0.05) (sorted-quantile s n 0.5) (sorted-quantile s n 0.95)))
-      (let* ((fn1 (f64 (fx- n 1)))
-             (p05 (f64* 0.05 fn1)) (lo05 (stoch-narrow (f64->int p05))) (hi05 (if (fx< (fx+ lo05 1) n) (fx+ lo05 1) lo05))
+      (let ((s (sort-f64-owned a n))) (values t (sorted-quantile s n 0.05) (sorted-quantile s n 0.5) (sorted-quantile s n 0.95)))
+      (let* ((fn1 (f64 (fx- n 1))) (p05 (f64* 0.05 fn1)) (lo05 (stoch-narrow (f64->int p05))) (hi05 (if (fx< (fx+ lo05 1) n) (fx+ lo05 1) lo05))
              (p50 (f64* 0.5 fn1)) (lo50 (stoch-narrow (f64->int p50))) (hi50 (if (fx< (fx+ lo50 1) n) (fx+ lo50 1) lo50))
-             (p95 (f64* 0.95 fn1)) (lo95 (stoch-narrow (f64->int p95))) (hi95 (if (fx< (fx+ lo95 1) n) (fx+ lo95 1) lo95))
-             ((a1 !f64-vec) (introselect-bnd! a 0 (fx- n 1) lo50 48))
-             (v50l (f64-vec-ref a1 lo50))
-             (v50h (if (fx= hi50 lo50) v50l (slice-min a1 hi50 (fx- n 1) (f64-vec-ref a1 hi50))))
-             ((a2 !f64-vec) (introselect-bnd! a1 0 lo50 lo05 48))
-             (v05l (f64-vec-ref a2 lo05))
-             (v05h (if (fx= hi05 lo05) v05l (slice-min a2 hi05 lo50 (f64-vec-ref a2 hi05))))
-             ((a3 !f64-vec) (introselect-bnd! a2 lo50 (fx- n 1) lo95 48))
-             (v95l (f64-vec-ref a3 lo95))
-             (v95h (if (fx= hi95 lo95) v95l (slice-min a3 hi95 (fx- n 1) (f64-vec-ref a3 hi95)))))
-        (if (or (f64= v05l 0.0) (f64= v05h 0.0) (f64= v50l 0.0) (f64= v50h 0.0) (f64= v95l 0.0) (f64= v95h 0.0))
-          (values nil 0.0 0.0 0.0)
-          (values t
-                  (interp-q v05l v05h (f64- p05 (f64 lo05)))
-                  (interp-q v50l v50h (f64- p50 (f64 lo50)))
-                  (interp-q v95l v95h (f64- p95 (f64 lo95))))))))
+             (p95 (f64* 0.95 fn1)) (lo95 (stoch-narrow (f64->int p95))) (hi95 (if (fx< (fx+ lo95 1) n) (fx+ lo95 1) lo95)))
+        (bind (v05l v05h v50l v50h v95l v95h)
+          (if (fx>= n 4096)
+            (let* ((samp (fr-sample! a 0 (fxshr n 8) (f64-vec-make 256 0.0))) (cap (fx+ (fxshr n 2) 256))
+                   (l0 (f64-vec-ref samp 1)) (h0 (f64-vec-ref samp 31)) (l1 (f64-vec-ref samp 108))
+                   (h1 (f64-vec-ref samp 148)) (l2 (f64-vec-ref samp 224)) (h2 (f64-vec-ref samp 254)))
+              (if (and (f64< h0 l1) (f64< h1 l2))
+                (bind (c0 m0 c1 m1 c2 m2 buf) (fr-bracket3! a 0 n l0 h0 l1 h1 l2 h2 0 0 0 0 0 0 cap (f64-vec-make (fx* cap 3) 0.0))
+                  (if (and (fx>= c0 0) (fx<= c0 lo05) (fx< hi05 (fx+ c0 m0)) (fx<= c1 lo50) (fx< hi50 (fx+ c1 m1)) (fx<= c2 lo95) (fx< hi95 (fx+ c2 m2)))
+                    (bind (a05 b05) (fr-finish buf 0 m0 c0 lo05 hi05)
+                      (bind (a50 b50) (fr-finish buf cap m1 c1 lo50 hi50)
+                        (bind (a95 b95) (fr-finish buf (fxshl cap 1) m2 c2 lo95 hi95) (values a05 b05 a50 b50 a95 b95))))
+                    (quantiles3-intro a n lo05 hi05 lo50 hi50 lo95 hi95)))
+                (quantiles3-intro a n lo05 hi05 lo50 hi50 lo95 hi95)))
+            (quantiles3-intro a n lo05 hi05 lo50 hi50 lo95 hi95))
+          (if (or (f64= v05l 0.0) (f64= v05h 0.0) (f64= v50l 0.0) (f64= v50h 0.0) (f64= v95l 0.0) (f64= v95h 0.0)) (values nil 0.0 0.0 0.0)
+            (values t (interp-q v05l v05h (f64- p05 (f64 lo05))) (interp-q v50l v50h (f64- p50 (f64 lo50))) (interp-q v95l v95h (f64- p95 (f64 lo95)))))))))
   ;; Advances Hoare left cursor i while a[i] < pv (bounded in [lo, hi] since pv is median-of-3).
   (def- hoare-lo ((a &f64-vec) (i i64) (pv f64)) -> i64
     (if (f64< (f64-vec-ref a i) pv) (hoare-lo a (fx+ i 1) pv) i))
@@ -522,19 +535,32 @@
       (let ((vi (f64-vec-ref a i)))
         (cond ((f64< vi pv) (intro-part3-bnd! (f64-swap! a lt i) lo hi (fx+ lt 1) (fx+ i 1) gt k depth pv))
               ((f64> vi pv) (intro-part3-bnd! (f64-swap! a i gt) lo hi lt i (fx- gt 1) k depth pv)) (t (intro-part3-bnd! a lo hi lt (fx+ i 1) gt k depth pv))))))
-  ;; Computes exact median (q50) on an owned buffer a[0..n) via Introselect; returns ok=nil when n >= 256 and a
-  ;; selected boundary equals 0.0 so the caller sorts a fresh original-order copy (preserving exact -0.0/+0.0 bits).
+  ;; Draws 256 evenly-spaced samples from a[0..n) and sorts them for Floyd-Rivest bracketing (< 3 us).
+  (def- fr-sample! ((a &f64-vec) (i i64) (step i64) (out !f64-vec)) -> f64-vec
+    (if (fx>= i 256) (sort-f64-owned out 256)
+      (fr-sample! a (fx+ i 1) step (f64-vec-set out i (f64-vec-ref a (fx* i step))))))
+  ;; One linear pass over a[0..n) collecting pv-lo <= x <= pv-hi into mid[0..m) while counting x < pv-lo.
+  (def- fr-bracket! ((a &f64-vec) (i i64) (n i64) (pv-lo f64) (pv-hi f64) (lt i64) (m i64) (cap i64) (mid !f64-vec)) -> (values i64 i64 f64-vec)
+    (if (fx>= i n) (values lt m mid)
+      (let ((x (f64-vec-ref a i)))
+        (cond ((f64< x pv-lo) (fr-bracket! a (fx+ i 1) n pv-lo pv-hi (fx+ lt 1) m cap mid))
+              ((f64> x pv-hi) (fr-bracket! a (fx+ i 1) n pv-lo pv-hi lt m cap mid))
+              ((fx< m cap) (fr-bracket! a (fx+ i 1) n pv-lo pv-hi lt (fx+ m 1) cap (f64-vec-set mid m x)))
+              (t (values -1 0 mid))))))
+  ;; Computes exact median (q50) on an owned buffer a[0..n) via Floyd-Rivest + #877 Introselect; ok=nil on +-0.0 boundary.
   (def- median-owned ((a !f64-vec) (n i64)) -> (values bool f64)
-    (if (fx< n 256)
-      (values t (sorted-quantile (sort-f64-owned a n) n 0.5))
-      (let* ((p50 (f64* 0.5 (f64 (fx- n 1)))) (lo50 (stoch-narrow (f64->int p50)))
-             (hi50 (if (fx< (fx+ lo50 1) n) (fx+ lo50 1) lo50))
-             ((a1 !f64-vec) (introselect-bnd! a 0 (fx- n 1) lo50 48))
-             (v50l (f64-vec-ref a1 lo50))
-             (v50h (if (fx= hi50 lo50) v50l (slice-min a1 hi50 (fx- n 1) (f64-vec-ref a1 hi50)))))
-        (if (or (f64= v50l 0.0) (f64= v50h 0.0))
-          (values nil 0.0)
-          (values t (interp-q v50l v50h (f64- p50 (f64 lo50))))))))
+    (if (fx< n 256) (values t (sorted-quantile (sort-f64-owned a n) n 0.5))
+      (let* ((p50 (f64* 0.5 (f64 (fx- n 1)))) (lo50 (stoch-narrow (f64->int p50))) (hi50 (if (fx< (fx+ lo50 1) n) (fx+ lo50 1) lo50)))
+        (bind (v50l v50h)
+          (if (fx>= n 4096)
+            (let* ((samp (fr-sample! a 0 (fxshr n 8) (f64-vec-make 256 0.0))) (cap (fx+ (fxshr n 2) 256)))
+              (bind (lt m mid) (fr-bracket! a 0 n (f64-vec-ref samp 108) (f64-vec-ref samp 148) 0 0 cap (f64-vec-make cap 0.0))
+                (if (and (fx>= lt 0) (fx<= lt lo50) (fx< hi50 (fx+ lt m))) (fr-finish mid 0 m lt lo50 hi50)
+                  (let* (((a1 !f64-vec) (introselect-bnd! a 0 (fx- n 1) lo50 48)) (vl (f64-vec-ref a1 lo50)))
+                    (values vl (if (fx= hi50 lo50) vl (slice-min a1 hi50 (fx- n 1) (f64-vec-ref a1 hi50))))))))
+            (let* (((a1 !f64-vec) (introselect-bnd! a 0 (fx- n 1) lo50 48)) (vl (f64-vec-ref a1 lo50)))
+              (values vl (if (fx= hi50 lo50) vl (slice-min a1 hi50 (fx- n 1) (f64-vec-ref a1 hi50))))))
+          (if (or (f64= v50l 0.0) (f64= v50h 0.0)) (values nil 0.0) (values t (interp-q v50l v50h (f64- p50 (f64 lo50)))))))))
   ;; Computes exact linear-interpolated (q05, q50, q95) quantiles of a non-empty finite sample vector.
   (def stoch-quantiles ((xs f64-vec) (lim StochLimits)) -> (r/Result (tuple f64 f64 f64) str)
     (let ((n (f64-vec-len xs)))
@@ -795,14 +821,18 @@
   ;; Writes 4 correlated terminal coordinates into chunk output buffer out at offset off.
   (def- store4! ((out !f64-vec) (off i64) (x0 f64) (x1 f64) (x2 f64) (x3 f64)) -> !f64-vec
     (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out off x0) (fx+ off 1) x1) (fx+ off 2) x2) (fx+ off 3) x3))
-  ;; Reads parked 64-bit word j (two 32-bit limbs packed as 2^52 + limb in zb[st+2j..st+2j+2)) into canonical u64.
+  ;; Reads parked 64-bit word j from 5-f64 pack zb[st..st+5): w0..w3 hold 52-bit lows, w4 holds 4x12-bit highs (2^52+bits).
   (defmacro parked-u64 (zb st j)
-    `(u64-or (u64-shl (u64-and (f64->bits (f64-vec-ref ,zb (fx+ ,st (fxshl ,j 1)))) 4294967295) 32)
-             (u64-and (f64->bits (f64-vec-ref ,zb (fx+ ,st (fx+ (fxshl ,j 1) 1)))) 4294967295)))
-  ;; Unpacks all 4 parked 64-bit words from zb[st..st+8) into canonical u64 bindings u0..u3.
+    `(u64-or (u64-and (f64->bits (f64-vec-ref ,zb (fx+ ,st ,j))) 4503599627370495)
+             (u64-shl (u64-and (u64-shr (f64->bits (f64-vec-ref ,zb (fx+ ,st 4))) ,(fx* j 12)) 4095) 52)))
+  ;; Unpacks all 4 parked 64-bit words from 5 normal finite f64s zb[st..st+5) into canonical u64 bindings u0..u3.
   (defmacro unpark-state4 (zb st u0 u1 u2 u3 body)
-    `(let ((,u0 (parked-u64 ,zb ,st 0)) (,u1 (parked-u64 ,zb ,st 1))
-           (,u2 (parked-u64 ,zb ,st 2)) (,u3 (parked-u64 ,zb ,st 3)))
+    `(let* ((up-h# (f64->bits (f64-vec-ref ,zb (fx+ ,st 4))))
+            (up-m# 4503599627370495)
+            (,u0 (u64-or (u64-and (f64->bits (f64-vec-ref ,zb ,st)) up-m#) (u64-shl (u64-and up-h# 4095) 52)))
+            (,u1 (u64-or (u64-and (f64->bits (f64-vec-ref ,zb (fx+ ,st 1))) up-m#) (u64-shl (u64-and (u64-shr up-h# 12) 4095) 52)))
+            (,u2 (u64-or (u64-and (f64->bits (f64-vec-ref ,zb (fx+ ,st 2))) up-m#) (u64-shl (u64-and (u64-shr up-h# 24) 4095) 52)))
+            (,u3 (u64-or (u64-and (f64->bits (f64-vec-ref ,zb (fx+ ,st 3))) up-m#) (u64-shl (u64-and (u64-shr up-h# 36) 4095) 52))))
        ,body))
   ;; Splits 4 canonical u64 words into 4 60-bit fixnums (zlo0..zlo3) + 16-bit fixnum zhi16 (zero BigInt boxing).
   (defmacro zig-split-hi16 (s0 s1 s2 s3 body)
@@ -813,20 +843,23 @@
                      (fxor (fxshl (u64->fx (u64-shr ,s1 60)) 4)
                        (fxor (fxshl (u64->fx (u64-shr ,s2 60)) 8) (fxshl (u64->fx (u64-shr ,s3 60)) 12))))))
        ,body))
-  ;; Inline zero-box park of 4 canonical u64 words as 8 normal finite f64s (2^52 + 32-bit limb) at zb[st..st+8).
+  ;; Inline zero-box park of 4 canonical u64 words as 5 normal finite f64s (2^52 + 52-bit payload) at zb[st..st+5).
   (defmacro park-state4! (zb st s0 s1 s2 s3)
-    `(let* ((k# 4841369599423283200)
-            ((a# !f64-vec) (f64-vec-set (f64-vec-set ,zb ,st (bits->f64 (u64-or k# (u64-shr ,s0 32))))
-                                        (fx+ ,st 1) (bits->f64 (u64-or k# (u64-and ,s0 4294967295)))))
-            ((b# !f64-vec) (f64-vec-set (f64-vec-set a# (fx+ ,st 2) (bits->f64 (u64-or k# (u64-shr ,s1 32))))
-                                        (fx+ ,st 3) (bits->f64 (u64-or k# (u64-and ,s1 4294967295)))))
-            ((c# !f64-vec) (f64-vec-set (f64-vec-set b# (fx+ ,st 4) (bits->f64 (u64-or k# (u64-shr ,s2 32))))
-                                        (fx+ ,st 5) (bits->f64 (u64-or k# (u64-and ,s2 4294967295))))))
-       (f64-vec-set (f64-vec-set c# (fx+ ,st 6) (bits->f64 (u64-or k# (u64-shr ,s3 32))))
-                    (fx+ ,st 7) (bits->f64 (u64-or k# (u64-and ,s3 4294967295))))))
-  ;; Copies 8 parked state f64s from zb[src..src+8) to zb[dst..dst+8) in place.
-  (def- copy-park8! ((zb !f64-vec) (src i64) (dst i64) (k i64)) -> !f64-vec
-    (if (fx>= k 8) zb (copy-park8! (f64-vec-set zb (fx+ dst k) (f64-vec-ref zb (fx+ src k))) src dst (fx+ k 1))))
+    `(let* ((k# 4841369599423283200) (m# 4503599627370495)
+            (hi# (u64-or (u64-shr ,s0 52)
+                   (u64-or (u64-shl (u64-shr ,s1 52) 12)
+                     (u64-or (u64-shl (u64-shr ,s2 52) 24) (u64-shl (u64-shr ,s3 52) 36)))))
+            ((a# !f64-vec) (f64-vec-set (f64-vec-set ,zb ,st (bits->f64 (u64-or k# (u64-and ,s0 m#))))
+                                        (fx+ ,st 1) (bits->f64 (u64-or k# (u64-and ,s1 m#)))))
+            ((b# !f64-vec) (f64-vec-set (f64-vec-set a# (fx+ ,st 2) (bits->f64 (u64-or k# (u64-and ,s2 m#))))
+                                        (fx+ ,st 3) (bits->f64 (u64-or k# (u64-and ,s3 m#))))))
+       (f64-vec-set b# (fx+ ,st 4) (bits->f64 (u64-or k# hi#)))))
+  ;; Copies 5 parked state f64s from zb[src..src+5) to zb[dst..dst+5) straight-line (zero loop overhead).
+  (def- copy-park5! ((zb !f64-vec) (src i64) (dst i64)) -> !f64-vec
+    (let ((v0 (f64-vec-ref zb src)) (v1 (f64-vec-ref zb (fx+ src 1))) (v2 (f64-vec-ref zb (fx+ src 2)))
+          (v3 (f64-vec-ref zb (fx+ src 3))) (v4 (f64-vec-ref zb (fx+ src 4))))
+      (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set zb dst v0)
+        (fx+ dst 1) v1) (fx+ dst 2) v2) (fx+ dst 3) v3) (fx+ dst 4) v4)))
   ;; Exact m/exp fallback for the <0.02% undecided band of the degree-4 Ziggurat wedge Taylor squeeze.
   (def- zig-wedge-exp ((x f64) (y f64)) -> bool
     (f64< y (m/exp (f64* -0.5 (f64* x x)))))
@@ -859,88 +892,82 @@
   ;; Zero-alloc sound-squeeze Ziggurat wedge helper on zb[poff..poff+5); skips m/exp on >99.9% of wedges bit-identically.
   (def- zig-zb-wedge! ((zb !f64-vec) (slot i64) (poff i64) (zi i64) (neg i64) (u53 i64) (tries i64)) -> !f64-vec
     (if (fx= zi 0) (zig-zb-tail! zb slot poff neg 0)
-      (let* ((tab (zig-tab)) (z8 (fxand zi 255)) (wi (bytes-f64-at tab (fxshl (fx+ 256 z8) 3))) (x (f64* (f64 u53) wi)))
+      (let* ((tab (zig-tab)) (z8 (fxand zi 255)) (wi (bytes-f64-at tab (fx+ (fxshl z8 4) 8))) (x (f64* (f64 u53) wi)))
         (unpark-state4 zb poff s0 s1 s2 s3
           (xoshiro-out4 s1
-            (let* ((y0 (bytes-f64-at tab (fxshl (fx+ 768 z8) 3)))
-                   (y (f64+ y0 (f64* (f64* (f64 xu53) 1.1102230246251565e-16)
-                                     (f64- (bytes-f64-at tab (fxshl (fx+ 769 z8) 3)) y0)))))
+            (let* ((fo (fx+ 8192 (fxshl z8 3))) (y0 (bytes-f64-at tab fo))
+                   (y (f64+ y0 (f64* (f64* (f64 xu53) 1.1102230246251565e-16) (f64- (bytes-f64-at tab (fx+ fo 8)) y0)))))
               (xoshiro-step4 s0 s1 s2 s3
                 (let ((a0 xn0) (a1 xn1) (a2 xn2) (a3 xn3))
                   (if (or (zig-wedge-ok? x y y0 wi) (fx>= tries 64))
                     (f64-vec-set (park-state4! zb poff a0 a1 a2 a3) slot (if (fx= neg 0) x (f64- 0.0 x)))
                     (xoshiro-out4 a1
-                      (let ((ni (fxand xlo9 255)) (nneg (fxand (fxshr xlo9 8) 1)) (nu53 xu53))
+                      (let ((ni (fxand xlo9 255)) (nu53 xu53) (no (fxshl xlo9 4)))
                         (xoshiro-step4 a0 a1 a2 a3
                           (let (((zb2 !f64-vec) (park-state4! zb poff xn0 xn1 xn2 xn3)))
-                            (if (u64< nu53 (bytes-u64-at tab (fxshl ni 3)))
-                              (let ((mag (f64* (f64 nu53) (bytes-f64-at tab (fxshl (fx+ 256 ni) 3)))))
-                                (f64-vec-set zb2 slot (if (fx= nneg 0) mag (f64- 0.0 mag))))
-                              (zig-zb-wedge! zb2 slot poff ni nneg nu53 (fx+ tries 1))))))))))))))))
+                            (if (u64< nu53 (bytes-u64-at tab no))
+                              (f64-vec-set zb2 slot (f64* (f64 nu53) (bytes-f64-at tab (fx+ no 8))))
+                              (zig-zb-wedge! zb2 slot poff ni (fxand (fxshr xlo9 8) 1) nu53 (fx+ tries 1))))))))))))))))
   ;; Zero-alloc general single draw (98.5% fast or cold wedge) into zb[slot] (updates zb[poff..poff+5)).
   (def- zig-zb-any! ((zb !f64-vec) (slot i64) (poff i64)) -> !f64-vec
     (let ((tab (zig-tab)))
       (unpark-state4 zb poff s0 s1 s2 s3
         (xoshiro-out4 s1
-          (let ((ni (fxand xlo9 255)) (nu53 xu53) (lo9 xlo9))
+          (let ((ni (fxand xlo9 255)) (nu53 xu53) (no (fxshl xlo9 4)))
             (xoshiro-step4 s0 s1 s2 s3
               (let (((zb1 !f64-vec) (park-state4! zb poff xn0 xn1 xn2 xn3)))
-                (if (u64< nu53 (bytes-u64-at tab (fxshl ni 3)))
-                  (f64-vec-set zb1 slot (f64* (f64 nu53) (bytes-f64-at tab (fx+ 2048 (fxshl lo9 3)))))
-                  (zig-zb-wedge! zb1 slot poff ni (fxand (fxshr lo9 8) 1) nu53 0)))))))))
-  ;; 100%-leaf 2x-unrolled hi16 Ziggurat fill macro (<= 14 AIR-H blocks -> Pass-A u64 peeling + Loop BCE + wf).
-  ;; Passing hi16 as (hi16 int) with u64-and/u64-shr peels hi16 into an unboxed i64 loop param = 0 so simp-cfg folds it away!
-  ;; On pause/exit writes raw status into zb[poff+8]: >= end-c (done), >= 0 (slot-0 wedge at p), < 0 (slot-1 wedge at -p).
+                (if (u64< nu53 (bytes-u64-at tab no))
+                  (f64-vec-set zb1 slot (f64* (f64 nu53) (bytes-f64-at tab (fx+ no 8))))
+                  (zig-zb-wedge! zb1 slot poff ni (fxand (fxshr xlo9 8) 1) nu53 0)))))))))
+  ;; 100%-leaf single-latch 2x-unrolled hi16 Ziggurat fill with single 16B interleaved (ki, +-wi) cache-line table!
+  ;; Single back-edge keeps 100% #505 Loop-BCE + Pass-A u64 peeling (14 blocks <= 16); fxand shares o0 across ki & wi!
   (defmacro zig-hi16-body (self st end-c poff)
     `(if (fx>= i ,end-c)
        (f64-vec-set (park-state4! zb ,poff
-                      (u64-or s0 (u64-shl (u64-and hi16 15) 60))
-                      (u64-or s1 (u64-shl (u64-and (u64-shr hi16 4) 15) 60))
-                      (u64-or s2 (u64-shl (u64-and (u64-shr hi16 8) 15) 60))
-                      (u64-or s3 (u64-shl (u64-and (u64-shr hi16 12) 15) 60)))
-                    ,(fx+ poff 8) (f64 i))
+                      (u64-or s0 (u64-shl (u64-and hi16 15) 60)) (u64-or s1 (u64-shl (u64-and (u64-shr hi16 4) 15) 60))
+                      (u64-or s2 (u64-shl (u64-and (u64-shr hi16 8) 15) 60)) (u64-or s3 (u64-shl (u64-and (u64-shr hi16 12) 15) 60)))
+                    ,(fx+ poff 5) (bits->f64 (u64-or (u64 4841369599423283200) (u64 i))))
        (let* ((tab (zig-tab))
-              (zr0 (u64-or s0 (u64-shl (u64-and hi16 15) 60)))
-              (zr1 (u64-or s1 (u64-shl (u64-and (u64-shr hi16 4) 15) 60)))
-              (zr2 (u64-or s2 (u64-shl (u64-and (u64-shr hi16 8) 15) 60)))
-              (zr3 (u64-or s3 (u64-shl (u64-and (u64-shr hi16 12) 15) 60)))
-              (w0 (u64* (u64-rotl (u64* zr1 5) 7) 9)) (u0 (u64-shr w0 11)) (l0 (u64->fx (u64-and w0 511))))
-         (if (u64>= u0 (bytes-u64-at tab (fxshl (fxand l0 255) 3)))
-           (f64-vec-set (park-state4! zb ,poff zr0 zr1 zr2 zr3) ,(fx+ poff 8) (f64 i))
-           (let (((zb0 !f64-vec) (f64-vec-set zb i (f64* (f64 u0) (bytes-f64-at tab (fx+ 2048 (fxshl l0 3)))))))
+              (zr0 (u64-or s0 (u64-shl (u64-and hi16 15) 60))) (zr1 (u64-or s1 (u64-shl (u64-and (u64-shr hi16 4) 15) 60)))
+              (zr2 (u64-or s2 (u64-shl (u64-and (u64-shr hi16 8) 15) 60))) (zr3 (u64-or s3 (u64-shl (u64-and (u64-shr hi16 12) 15) 60)))
+              (w0 (u64* (u64-rotl (u64* zr1 5) 7) 9)) (u0 (u64-shr w0 11))
+              (o0 (fxshl (u64->fx (u64-and w0 511)) 4)))
+         (if (u64>= u0 (bytes-u64-at tab o0))
+           (f64-vec-set (park-state4! zb ,poff zr0 zr1 zr2 zr3) ,(fx+ poff 5)
+             (bits->f64 (u64-or (u64 4841369599423283200) (u64 i))))
+           (let (((zb0 !f64-vec) (f64-vec-set zb i (f64* (f64 u0) (bytes-f64-at tab (fx+ o0 8))))))
              (xoshiro-step4 zr0 zr1 zr2 zr3
                (let* ((a0 xn0) (a1 xn1) (a2 xn2) (a3 xn3)
-                      (w1 (u64* (u64-rotl (u64* a1 5) 7) 9)) (u1 (u64-shr w1 11)) (l1 (u64->fx (u64-and w1 511))))
-                 (if (u64>= u1 (bytes-u64-at tab (fxshl (fxand l1 255) 3)))
-                   (f64-vec-set (park-state4! zb0 ,poff a0 a1 a2 a3) ,(fx+ poff 8) (f64 (fx- 0 (fx+ i ,st))))
+                      (w1 (u64* (u64-rotl (u64* a1 5) 7) 9)) (u1 (u64-shr w1 11))
+                      (o1 (fxshl (u64->fx (u64-and w1 511)) 4)))
+                 (if (u64>= u1 (bytes-u64-at tab o1))
+                   (f64-vec-set (park-state4! zb0 ,poff a0 a1 a2 a3) ,(fx+ poff 5)
+                     (bits->f64 (u64-or (u64 4841369600497025024) (u64 (fx+ i ,st)))))
                    (xoshiro-step4 a0 a1 a2 a3
-                     (let (((zb1 !f64-vec) (f64-vec-set zb0 (fx+ i ,st)
-                                                        (f64* (f64 u1) (bytes-f64-at tab (fx+ 2048 (fxshl l1 3)))))))
+                     (let (((zb1 !f64-vec) (f64-vec-set zb0 (fx+ i ,st) (f64* (f64 u1) (bytes-f64-at tab (fx+ o1 8))))))
                        (,self zb1 (fx+ i ,(fx* 2 st)) xn0 xn1 xn2 xn3 (u64 0))))))))))))
   ;; Completes optional slot-1 partner draw in registers (98.5% fast) after slot-0 wedge resolution and resumes self.
   (defmacro zig-partner-go (self st poff pair0 p tab z2 s0 s1 s2 s3)
-    `(if (not ,pair0)
-       (zig-split-hi16 ,s0 ,s1 ,s2 ,s3 (,self ,z2 (fx+ ,p ,st) zlo0 zlo1 zlo2 zlo3 zhi16))
+    `(if (not ,pair0) (zig-split-hi16 ,s0 ,s1 ,s2 ,s3 (,self ,z2 (fx+ ,p ,st) zlo0 zlo1 zlo2 zlo3 zhi16))
        (xoshiro-out4 ,s1
-         (let ((pi# (fxand xlo9 255)) (pu# xu53) (pl# xlo9))
+         (let ((pi# (fxand xlo9 255)) (pu# xu53) (po# (fxshl xlo9 4)))
            (xoshiro-step4 ,s0 ,s1 ,s2 ,s3
-             (if (u64< pu# (bytes-u64-at ,tab (fxshl pi# 3)))
-               (let (((z3# !f64-vec) (f64-vec-set ,z2 (fx+ ,p ,st)
-                                       (f64* (f64 pu#) (bytes-f64-at ,tab (fx+ 2048 (fxshl pl# 3)))))))
+             (if (u64< pu# (bytes-u64-at ,tab po#))
+               (let (((z3# !f64-vec) (f64-vec-set ,z2 (fx+ ,p ,st) (f64* (f64 pu#) (bytes-f64-at ,tab (fx+ po# 8))))))
                  (zig-split-hi16 xn0 xn1 xn2 xn3 (,self z3# (fx+ ,p ,(fx* 2 st)) zlo0 zlo1 zlo2 zlo3 zhi16)))
-               (let (((z3# !f64-vec) (zig-zb-wedge! (park-state4! ,z2 ,poff xn0 xn1 xn2 xn3)
-                                       (fx+ ,p ,st) ,poff pi# (fxand (fxshr pl# 8) 1) pu# 0)))
+               (let (((z3# !f64-vec) (zig-zb-wedge! (park-state4! ,z2 ,poff xn0 xn1 xn2 xn3) (fx+ ,p ,st) ,poff pi# (fxand (fxshr xlo9 8) 1) pu# 0)))
                  (unpark-state4 z3# ,poff e0# e1# e2# e3#
                    (zig-split-hi16 e0# e1# e2# e3# (,self z3# (fx+ ,p ,(fx* 2 st)) zlo0 zlo1 zlo2 zlo3 zhi16))))))))))
-  ;; Inline register-only 1-try squeeze wedge + 98.5% fast retry + 98.5% fast partner draw (5-slot state unpark).
+  ;; Inline register-only 1-try squeeze wedge + 98.5% fast retry + 98.5% fast partner draw (5-f64 state, zero f64->int!).
   (defmacro zig-lane-body (self leaf st end-c poff)
     `(let* (((z1 !f64-vec) (,leaf zb i s0 s1 s2 s3 hi16))
-            (raw (stoch-narrow (f64->int (f64-vec-ref z1 ,(fx+ poff 8))))))
-       (if (fx>= raw ,end-c) z1
-         (let ((pair0 (fx>= raw 0)) (p (if (fx>= raw 0) raw (fx- 0 raw))) (tab (zig-tab)))
+            (raw (u64->fx (u64-and (f64->bits (f64-vec-ref z1 ,(fx+ poff 5))) 2147483647)))
+            (p (fxand raw 1073741823)))
+       (if (fx>= p ,end-c) z1
+         (let ((pair0 (fx= (fxand raw 1073741824) 0)) (tab (zig-tab)))
            (unpark-state4 z1 ,poff b0 b1 b2 b3
              (xoshiro-out4 b1
-               (let ((zi (fxand xlo9 255)) (neg (fxand (fxshr xlo9 8) 1)) (u53 xu53))
+               (let ((zi (fxand xlo9 255)) (neg (fxand (fxshr xlo9 8) 1)) (u53 xu53) (bo (fxshl xlo9 4)))
                  (xoshiro-step4 b0 b1 b2 b3
                    (let ((c0 xn0) (c1 xn1) (c2 xn2) (c3 xn3))
                      (if (fx= zi 0)
@@ -949,39 +976,35 @@
                          (unpark-state4 z3 ,poff e0 e1 e2 e3
                            (zig-split-hi16 e0 e1 e2 e3 (,self z3 (fx+ p (if pair0 ,(fx* 2 st) ,st)) zlo0 zlo1 zlo2 zlo3 zhi16))))
                        (xoshiro-out4 c1
-                         (let* ((wi (bytes-f64-at tab (fxshl (fx+ 256 zi) 3))) (x (f64* (f64 u53) wi))
-                                (y0 (bytes-f64-at tab (fxshl (fx+ 768 zi) 3)))
-                                (y (f64+ y0 (f64* (f64* (f64 xu53) 1.1102230246251565e-16)
-                                                  (f64- (bytes-f64-at tab (fxshl (fx+ 769 zi) 3)) y0)))))
+                         (let* ((wi (bytes-f64-at tab (fx+ bo 8))) (x (f64* (f64 u53) wi)) (fo (fx+ 8192 (fxshl zi 3))) (y0 (bytes-f64-at tab fo))
+                                (y (f64+ y0 (f64* (f64* (f64 xu53) 1.1102230246251565e-16) (f64- (bytes-f64-at tab (fx+ fo 8)) y0)))))
                            (xoshiro-step4 c0 c1 c2 c3
                              (let ((d0 xn0) (d1 xn1) (d2 xn2) (d3 xn3))
                                (if (zig-wedge-ok? x y y0 wi)
-                                 (zig-partner-go ,self ,st ,poff pair0 p tab (f64-vec-set z1 p (if (fx= neg 0) x (f64- 0.0 x))) d0 d1 d2 d3)
+                                 (zig-partner-go ,self ,st ,poff pair0 p tab (f64-vec-set z1 p x) d0 d1 d2 d3)
                                  (xoshiro-out4 d1
-                                   (let ((ni (fxand xlo9 255)) (nu53 xu53) (lo9 xlo9))
+                                   (let ((ni (fxand xlo9 255)) (nu53 xu53) (no (fxshl xlo9 4)))
                                      (xoshiro-step4 d0 d1 d2 d3
-                                       (if (u64< nu53 (bytes-u64-at tab (fxshl ni 3)))
+                                       (if (u64< nu53 (bytes-u64-at tab no))
                                          (zig-partner-go ,self ,st ,poff pair0 p tab
-                                           (f64-vec-set z1 p (f64* (f64 nu53) (bytes-f64-at tab (fx+ 2048 (fxshl lo9 3)))))
-                                           xn0 xn1 xn2 xn3)
-                                         (let* (((z2 !f64-vec) (zig-zb-wedge! (park-state4! z1 ,poff xn0 xn1 xn2 xn3)
-                                                                 p ,poff ni (fxand (fxshr lo9 8) 1) nu53 1))
+                                           (f64-vec-set z1 p (f64* (f64 nu53) (bytes-f64-at tab (fx+ no 8)))) xn0 xn1 xn2 xn3)
+                                         (let* (((z2 !f64-vec) (zig-zb-wedge! (park-state4! z1 ,poff xn0 xn1 xn2 xn3) p ,poff ni (fxand (fxshr xlo9 8) 1) nu53 1))
                                                 ((z3 !f64-vec) (if pair0 (zig-zb-any! z2 (fx+ p ,st) ,poff) z2)))
                                            (unpark-state4 z3 ,poff e0 e1 e2 e3
                                              (zig-split-hi16 e0 e1 e2 e3
                                                (,self z3 (fx+ p (if pair0 ,(fx* 2 st) ,st)) zlo0 zlo1 zlo2 zlo3 zhi16)))))))))))))))))))))))
-  ;; Conflict-free stride-132 100%-leaf Ziggurat fill up to 105600 (Pass-A + Loop BCE + wf, scratch at 106624).
+  ;; Conflict-free stride-132 100%-leaf Ziggurat fill up to 105600 (K=200 single-block sde4d, scratch at 106240).
   (def- zig-hi16-s132 ((zb !f64-vec) (i i64) (s0 int) (s1 int) (s2 int) (s3 int) (hi16 int)) -> !f64-vec
-    (zig-hi16-body zig-hi16-s132 132 105600 106624))
+    (zig-hi16-body zig-hi16-s132 132 105600 106240))
   ;; Complete stride-132 lane fill driver resuming zig-hi16-s132 across cold wedges (O(1) Wasm32 stack).
   (def- zig-lane-s132 ((zb !f64-vec) (i i64) (s0 i64) (s1 i64) (s2 i64) (s3 i64) (hi16 i64)) -> !f64-vec
-    (zig-lane-body zig-lane-s132 zig-hi16-s132 132 105600 106624))
-  ;; Conflict-free stride-68 100%-leaf Ziggurat fill up to 13600 (Pass-A + Loop BCE + wf, scratch at 14112).
+    (zig-lane-body zig-lane-s132 zig-hi16-s132 132 105600 106240))
+  ;; Conflict-free stride-68 100%-leaf Ziggurat fill for 64-lane K=200 OU blocks up to 13600 (scratch at 13920).
   (def- zig-hi16-s68 ((zb !f64-vec) (i i64) (s0 int) (s1 int) (s2 int) (s3 int) (hi16 int)) -> !f64-vec
-    (zig-hi16-body zig-hi16-s68 68 13600 14112))
+    (zig-hi16-body zig-hi16-s68 68 13600 13920))
   ;; Complete stride-68 lane fill driver resuming zig-hi16-s68 across cold wedges (O(1) Wasm32 stack).
   (def- zig-lane-s68 ((zb !f64-vec) (i i64) (s0 i64) (s1 i64) (s2 i64) (s3 i64) (hi16 i64)) -> !f64-vec
-    (zig-lane-body zig-lane-s68 zig-hi16-s68 68 13600 14112))
+    (zig-lane-body zig-lane-s68 zig-hi16-s68 68 13600 13920))
   ;; Stride-1 100%-leaf Ziggurat fill for zb[i..1024) (Pass-A + Loop BCE + wf, parks state at 1024..1028).
   (def- zig-hi16-1024 ((zb !f64-vec) (i i64) (s0 int) (s1 int) (s2 int) (s3 int) (hi16 int)) -> !f64-vec
     (zig-hi16-body zig-hi16-1024 1 1024 1024))
@@ -994,17 +1017,14 @@
       (unpark-state4 zb 1024 a0 a1 a2 a3 (zig-split-hi16 a0 a1 a2 a3 (zig-lane-1024 zb start zlo0 zlo1 zlo2 zlo3 zhi16)))
       (let (((z1 !f64-vec) (zig-zb-any! zb start 1024)))
         (unpark-state4 z1 1024 a0 a1 a2 a3 (zig-split-hi16 a0 a1 a2 a3 (zig-lane-1024 z1 (fx+ start 1) zlo0 zlo1 zlo2 zlo3 zhi16))))))
-  ;; Zero-alloc 128-lane conflict-free stride-132 Ziggurat batch fill for sde4d (nd = 4*nb always even).
+  ;; Zero-alloc 128-lane conflict-free stride-132 Ziggurat batch fill for sde4d (K=200 single block, zero park for steps<=200).
   (def- zig-fill-batch128 ((lane i64) (nd i64) (first bool) (park bool) (seed i64) (p0 i64) (zb !f64-vec)) -> !f64-vec
     (if (fx>= lane 128) zb
-      (let* ((i0 (fx+ (fx* (fx- 800 nd) 132) lane)) (poff (fx+ 105600 (fxshl lane 3)))
+      (let* ((i0 (fx+ (fx* (fx- 800 nd) 132) lane)) (poff (fx+ 105600 (fx* lane 5)))
              ((z1 !f64-vec)
-              (if first
-                (xoshiro-seed4 seed (fx+ p0 lane) s0 s1 s2 s3
-                  (zig-split-hi16 s0 s1 s2 s3 (zig-lane-s132 zb i0 zlo0 zlo1 zlo2 zlo3 zhi16)))
-                (unpark-state4 zb poff a0 a1 a2 a3
-                  (zig-split-hi16 a0 a1 a2 a3 (zig-lane-s132 zb i0 zlo0 zlo1 zlo2 zlo3 zhi16))))))
-        (zig-fill-batch128 (fx+ lane 1) nd first park seed p0 (if park (copy-park8! z1 106624 poff 0) z1)))))
+              (if first (xoshiro-seed4 seed (fx+ p0 lane) s0 s1 s2 s3 (zig-split-hi16 s0 s1 s2 s3 (zig-lane-s132 zb i0 zlo0 zlo1 zlo2 zlo3 zhi16)))
+                (unpark-state4 zb poff a0 a1 a2 a3 (zig-split-hi16 a0 a1 a2 a3 (zig-lane-s132 zb i0 zlo0 zlo1 zlo2 zlo3 zhi16))))))
+        (zig-fill-batch128 (fx+ lane 1) nd first park seed p0 (if park (copy-park5! z1 106240 poff) z1)))))
   ;; Zero-alloc 64-lane conflict-free stride-68 OU batch fill (K=200 blocks, handles even & odd nd <= 200).
   (def- zig-fill-batch64 ((lane i64) (nd i64) (first bool) (park bool) (seed i64) (p0 i64)
                           (hs &i64-vec) (check-hs bool) (zb !f64-vec)) -> !f64-vec
@@ -1012,22 +1032,16 @@
       ((fx>= lane 64) zb)
       ((and check-hs (not (fx= (i64-vec-ref hs lane) 0))) (zig-fill-batch64 (fx+ lane 1) nd first park seed p0 hs check-hs zb))
       (t
-       (let* ((i0 (fx+ (fx* (fx- 200 nd) 68) lane)) (poff (fx+ 13600 (fxshl lane 3)))
+       (let* ((i0 (fx+ (fx* (fx- 200 nd) 68) lane)) (poff (fx+ 13600 (fx* lane 5)))
               ((z1 !f64-vec)
                (if (fx= (fxand nd 1) 0)
-                 (if first
-                   (xoshiro-seed4 seed (fx+ p0 lane) s0 s1 s2 s3
-                     (zig-split-hi16 s0 s1 s2 s3 (zig-lane-s68 zb i0 zlo0 zlo1 zlo2 zlo3 zhi16)))
-                   (unpark-state4 zb poff a0 a1 a2 a3
-                     (zig-split-hi16 a0 a1 a2 a3 (zig-lane-s68 zb i0 zlo0 zlo1 zlo2 zlo3 zhi16))))
-                 (let* (((za !f64-vec)
-                         (if first (xoshiro-seed4 seed (fx+ p0 lane) s0 s1 s2 s3 (park-state4! zb 14112 s0 s1 s2 s3))
-                           (copy-park8! zb poff 14112 0)))
-                        ((zb1 !f64-vec) (zig-zb-any! za i0 14112)))
+                 (if first (xoshiro-seed4 seed (fx+ p0 lane) s0 s1 s2 s3 (zig-split-hi16 s0 s1 s2 s3 (zig-lane-s68 zb i0 zlo0 zlo1 zlo2 zlo3 zhi16)))
+                   (unpark-state4 zb poff a0 a1 a2 a3 (zig-split-hi16 a0 a1 a2 a3 (zig-lane-s68 zb i0 zlo0 zlo1 zlo2 zlo3 zhi16))))
+                 (let* (((za !f64-vec) (if first (xoshiro-seed4 seed (fx+ p0 lane) s0 s1 s2 s3 (park-state4! zb 13920 s0 s1 s2 s3)) (copy-park5! zb poff 13920)))
+                        ((zb1 !f64-vec) (zig-zb-any! za i0 13920)))
                    (if (fx<= nd 1) zb1
-                     (unpark-state4 zb1 14112 a0 a1 a2 a3
-                       (zig-split-hi16 a0 a1 a2 a3 (zig-lane-s68 zb1 (fx+ i0 68) zlo0 zlo1 zlo2 zlo3 zhi16))))))))
-         (zig-fill-batch64 (fx+ lane 1) nd first park seed p0 hs check-hs (if park (copy-park8! z1 14112 poff 0) z1))))))
+                     (unpark-state4 zb1 13920 a0 a1 a2 a3 (zig-split-hi16 a0 a1 a2 a3 (zig-lane-s68 zb1 (fx+ i0 68) zlo0 zlo1 zlo2 zlo3 zhi16))))))))
+         (zig-fill-batch64 (fx+ lane 1) nd first park seed p0 hs check-hs (if park (copy-park5! z1 13920 poff) z1))))))
   ;; One unboxed coordinate step, inlined: GBM (eff 0), OU (1) or CIR (2) under Euler (mcode 0), Milstein (1) or
   ;; derivative-free Milstein (2), with the coordinate's (p1, p2, sigma, diag-dt, 0.5*sig^2) read from cf[b..b+5).
   (defmacro coord-step (eff mcode x cf b dt sdt dw)
@@ -1113,40 +1127,29 @@
   (def- fill-i64! ((dst !i64-vec) (v i64) (i i64) (n i64)) -> !i64-vec
     (if (fx>= i n) dst (fill-i64! (i64-vec-set dst i v) v (fx+ i 1) n)))
   ;; 256-bit AVX2 (vec f64 4) SoA GBM Milstein step for coordinate 0 (dw0 = l00 * z0) over n paths.
-  (def- sde4d-avx-gbm0 ((dst !f64-vec) (x &f64-vec) (z &f64-vec) (o0 i64) (p1 f64) (dt f64)
-                        (sig f64) (hs2 f64) (vdt f64) (l00 f64) (i i64) (n i64)) -> !f64-vec
+  (def- sde4d-avx-gbm0 ((dst !f64-vec) (x &f64-vec) (z &f64-vec) (o0 i64) (p1 f64) (dt f64) (sig f64) (hs2 f64) (vdt f64) (l00 f64) (i i64) (n i64)) -> !f64-vec
     (if (fx>= i n) dst
       (let* ((xi (f64-vec-ref x i)) (dw (f64* l00 (f64-vec-ref z (fx+ o0 i))))
-             (nx (f64+ (f64+ (f64+ xi (f64* (f64* p1 xi) dt)) (f64* (f64* sig xi) dw))
-                       (f64* (f64* hs2 xi) (f64- (f64* dw dw) vdt)))))
+             (nx (f64+ (f64+ (f64+ xi (f64* (f64* p1 xi) dt)) (f64* (f64* sig xi) dw)) (f64* (f64* hs2 xi) (f64- (f64* dw dw) vdt)))))
         (sde4d-avx-gbm0 (f64-vec-set dst i nx) x z o0 p1 dt sig hs2 vdt l00 (fx+ i 1) n))))
   ;; 256-bit AVX2 (vec f64 4) SoA GBM Milstein step for coordinate 1 (dw1 = l10*z0 + l11*z1) over n paths.
-  (def- sde4d-avx-gbm1 ((dst !f64-vec) (x &f64-vec) (z &f64-vec) (o0 i64) (p1 f64) (dt f64)
-                        (sig f64) (hs2 f64) (vdt f64) (l10 f64) (l11 f64) (i i64) (n i64)) -> !f64-vec
+  (def- sde4d-avx-gbm1 ((dst !f64-vec) (x &f64-vec) (z &f64-vec) (o0 i64) (p1 f64) (dt f64) (sig f64) (hs2 f64) (vdt f64) (l10 f64) (l11 f64) (i i64) (n i64)) -> !f64-vec
     (if (fx>= i n) dst
-      (let* ((xi (f64-vec-ref x i)) (k (fx+ o0 i))
-             (dw (f64+ (f64* l10 (f64-vec-ref z k)) (f64* l11 (f64-vec-ref z (fx+ k 132)))))
-             (nx (f64+ (f64+ (f64+ xi (f64* (f64* p1 xi) dt)) (f64* (f64* sig xi) dw))
-                       (f64* (f64* hs2 xi) (f64- (f64* dw dw) vdt)))))
+      (let* ((xi (f64-vec-ref x i)) (k (fx+ o0 i)) (dw (f64+ (f64* l10 (f64-vec-ref z k)) (f64* l11 (f64-vec-ref z (fx+ k 132)))))
+             (nx (f64+ (f64+ (f64+ xi (f64* (f64* p1 xi) dt)) (f64* (f64* sig xi) dw)) (f64* (f64* hs2 xi) (f64- (f64* dw dw) vdt)))))
         (sde4d-avx-gbm1 (f64-vec-set dst i nx) x z o0 p1 dt sig hs2 vdt l10 l11 (fx+ i 1) n))))
   ;; 256-bit AVX2 (vec f64 4) SoA OU step for coordinate 2 (dw2 = (l20*z0 + l21*z1) + l22*z2) over n paths.
-  (def- sde4d-avx-ou2 ((dst !f64-vec) (x &f64-vec) (z &f64-vec) (o0 i64)
-                       (p1 f64) (p2 f64) (dt f64) (sig f64) (l20 f64) (l21 f64) (l22 f64) (i i64) (n i64)) -> !f64-vec
+  (def- sde4d-avx-ou2 ((dst !f64-vec) (x &f64-vec) (z &f64-vec) (o0 i64) (p1 f64) (p2 f64) (dt f64) (sig f64) (l20 f64) (l21 f64) (l22 f64) (i i64) (n i64)) -> !f64-vec
     (if (fx>= i n) dst
       (let* ((xi (f64-vec-ref x i)) (k (fx+ o0 i))
-             (dw (f64+ (f64+ (f64* l20 (f64-vec-ref z k)) (f64* l21 (f64-vec-ref z (fx+ k 132))))
-                       (f64* l22 (f64-vec-ref z (fx+ k 264)))))
+             (dw (f64+ (f64+ (f64* l20 (f64-vec-ref z k)) (f64* l21 (f64-vec-ref z (fx+ k 132)))) (f64* l22 (f64-vec-ref z (fx+ k 264)))))
              (nx (f64+ (f64+ xi (f64* (f64* p1 (f64- p2 xi)) dt)) (f64* sig dw))))
         (sde4d-avx-ou2 (f64-vec-set dst i nx) x z o0 p1 p2 dt sig l20 l21 l22 (fx+ i 1) n))))
   ;; 256-bit AVX2 (vec f64 4) SoA OU step for coordinate 3 (dw3 = ((l30*z0 + l31*z1) + l32*z2) + l33*z3) over n paths.
-  (def- sde4d-avx-ou3 ((dst !f64-vec) (x &f64-vec) (z &f64-vec) (o0 i64)
-                       (p1 f64) (p2 f64) (dt f64) (sig f64) (l30 f64) (l31 f64) (l32 f64) (l33 f64)
-                       (i i64) (n i64)) -> !f64-vec
+  (def- sde4d-avx-ou3 ((dst !f64-vec) (x &f64-vec) (z &f64-vec) (o0 i64) (p1 f64) (p2 f64) (dt f64) (sig f64) (l30 f64) (l31 f64) (l32 f64) (l33 f64) (i i64) (n i64)) -> !f64-vec
     (if (fx>= i n) dst
       (let* ((xi (f64-vec-ref x i)) (k (fx+ o0 i))
-             (dw (f64+ (f64+ (f64+ (f64* l30 (f64-vec-ref z k)) (f64* l31 (f64-vec-ref z (fx+ k 132))))
-                             (f64* l32 (f64-vec-ref z (fx+ k 264))))
-                       (f64* l33 (f64-vec-ref z (fx+ k 396)))))
+             (dw (f64+ (f64+ (f64+ (f64* l30 (f64-vec-ref z k)) (f64* l31 (f64-vec-ref z (fx+ k 132)))) (f64* l32 (f64-vec-ref z (fx+ k 264)))) (f64* l33 (f64-vec-ref z (fx+ k 396)))))
              (nx (f64+ (f64+ xi (f64* (f64* p1 (f64- p2 xi)) dt)) (f64* sig dw))))
         (sde4d-avx-ou3 (f64-vec-set dst i nx) x z o0 p1 p2 dt sig l30 l31 l32 l33 (fx+ i 1) n))))
   ;; Checks all 128 lanes of x0..x3 for finiteness (returns t iff all 512 terminal values are finite).
@@ -1162,7 +1165,7 @@
       (sde4d-scatter128! (store4! term (fx+ off (fxshl j 2)) (f64-vec-ref x0 j) (f64-vec-ref x1 j)
                                   (f64-vec-ref x2 j) (f64-vec-ref x3 j)) off x0 x1 x2 x3 (fx+ j 1))))
   ;; Self-tail-recursive 256-bit AVX2 128-path conflict-free (stride 132) 2-GBM+2-OU Milstein chunk driver:
-  ;; K=200 single-block zero-alloc hi16 fill + 32 ymm vectors/call, O(1) Wasm32 stack, fallback for <128 tail.
+  ;; K=200 single-block zero-alloc hi16 fill (106,250-f64 zb) + 32 ymm vectors/call, O(1) Wasm32 stack, fallback for <128 tail.
   (def- sde4d-avx-run ((sp ParamSpec) (cf f64-vec) (l f64-vec) (dt f64) (sdt f64) (steps i64)
                        (p i64) (end i64) (seed i64) (base i64) (k0 i64) (k i64) (nb i64) (zb !f64-vec)
                        (x0a !f64-vec) (x0b !f64-vec) (x1a !f64-vec) (x1b !f64-vec)
@@ -1180,14 +1183,10 @@
                           (fill-f64! x2a (f64-vec-ref x0v 2) 0 128) x2b (fill-f64! x3a (f64-vec-ref x0v 3) 0 128) x3b term fpts))))
       ((fx< k 200)
        (let* ((o0 (fx* k 528))
-              ((nx0 !f64-vec) (sde4d-avx-gbm0 x0b x0a zb o0 (f64-vec-ref cf 0) dt (f64-vec-ref cf 2)
-                                              (f64-vec-ref cf 4) (f64-vec-ref cf 3) (f64-vec-ref l 0) 0 128))
-              ((nx1 !f64-vec) (sde4d-avx-gbm1 x1b x1a zb o0 (f64-vec-ref cf 5) dt (f64-vec-ref cf 7)
-                                              (f64-vec-ref cf 9) (f64-vec-ref cf 8) (f64-vec-ref l 4) (f64-vec-ref l 5) 0 128))
-              ((nx2 !f64-vec) (sde4d-avx-ou2 x2b x2a zb o0 (f64-vec-ref cf 10) (f64-vec-ref cf 11) dt
-                                             (f64-vec-ref cf 12) (f64-vec-ref l 8) (f64-vec-ref l 9) (f64-vec-ref l 10) 0 128))
-              ((nx3 !f64-vec) (sde4d-avx-ou3 x3b x3a zb o0 (f64-vec-ref cf 15) (f64-vec-ref cf 16) dt
-                                             (f64-vec-ref cf 17) (f64-vec-ref l 12) (f64-vec-ref l 13) (f64-vec-ref l 14) (f64-vec-ref l 15) 0 128)))
+              ((nx0 !f64-vec) (sde4d-avx-gbm0 x0b x0a zb o0 (f64-vec-ref cf 0) dt (f64-vec-ref cf 2) (f64-vec-ref cf 4) (f64-vec-ref cf 3) (f64-vec-ref l 0) 0 128))
+              ((nx1 !f64-vec) (sde4d-avx-gbm1 x1b x1a zb o0 (f64-vec-ref cf 5) dt (f64-vec-ref cf 7) (f64-vec-ref cf 9) (f64-vec-ref cf 8) (f64-vec-ref l 4) (f64-vec-ref l 5) 0 128))
+              ((nx2 !f64-vec) (sde4d-avx-ou2 x2b x2a zb o0 (f64-vec-ref cf 10) (f64-vec-ref cf 11) dt (f64-vec-ref cf 12) (f64-vec-ref l 8) (f64-vec-ref l 9) (f64-vec-ref l 10) 0 128))
+              ((nx3 !f64-vec) (sde4d-avx-ou3 x3b x3a zb o0 (f64-vec-ref cf 15) (f64-vec-ref cf 16) dt (f64-vec-ref cf 17) (f64-vec-ref l 12) (f64-vec-ref l 13) (f64-vec-ref l 14) (f64-vec-ref l 15) 0 128)))
          (sde4d-avx-run sp cf l dt sdt steps p end seed base k0 (fx+ k 1) nb zb nx0 x0a nx1 x1a nx2 x2a nx3 x3a term fpts)))
       ((fx< (fx+ k0 nb) steps)
        (let* ((nk0 (fx+ k0 nb)) (rem (fx- steps nk0)) (nnb (if (fx<= rem 200) rem 200))
@@ -1266,7 +1265,7 @@
            (fast-mil (and (fx= mcode 1) (not has-b) (not (fx= (paramspec-kind sp-use) 2)))))
       (if (and fast-mil (fx= effs 80) (fx>= (fx- end p) 128))
         (sde4d-avx-run sp-use cf (paramspec-chol-dt sp-use) dt sdt steps p end seed base 0 -1 0
-                       (f64-vec-make 106634 0.0)
+                       (f64-vec-make 106250 0.0)
                        (f64-vec-make 128 0.0) (f64-vec-make 128 0.0) (f64-vec-make 128 0.0) (f64-vec-make 128 0.0)
                        (f64-vec-make 128 0.0) (f64-vec-make 128 0.0) (f64-vec-make 128 0.0) (f64-vec-make 128 0.0)
                        term fpts)
@@ -1299,9 +1298,9 @@
        (let* ((tab (zig-tab))
               ((r1 !i64-vec) (xoshiro-step! rng))
               (u53 (fx+ (i64-vec-ref r1 8) 0)) (lo (fx+ (i64-vec-ref r1 9) 0))
-              (zi (fxand lo 255)))
-         (if (u64< u53 (bytes-u64-at tab (fxshl zi 3)))
-           (let* ((z (f64* (f64 u53) (bytes-f64-at tab (fxshl (fx+ 256 (fxand lo 511)) 3))))
+              (zi (fxand lo 255)) (o9 (fxshl (fxand lo 511) 4)))
+         (if (u64< u53 (bytes-u64-at tab o9))
+           (let* ((z (f64* (f64 u53) (bytes-f64-at tab (fx+ o9 8))))
                   (nx (param-coord-step (paramspec-kind sp) ou0 x p1 p2 sig dt sdt vdt (f64* l00 z) mcode))
                   (nfpt (if (and has-b (f64< fpt 0.0) (if b-up (f64ge? nx bar) (f64le? nx bar)))
                           (f64* (f64 (fx+ k 1)) dt) fpt)))
@@ -1806,17 +1805,12 @@
                  (t (ou-path-blocks nleft nx theta mu dt ss bar b-up nil seed stream z1)))))))))
   ;; Lean leaf helper marking newly crossed or non-finite OU lanes in hs[0..63] (checks barrier first -> zero mispredicts).
   (def- ou64-mark-hits! ((hs !i64-vec) (xb &f64-vec) (bar f64) (b-up bool) (step i64) (alive i64) (j i64)) -> !i64-vec
-    (if (fx>= j 64)
-      (i64-vec-set hs 64 alive)
+    (if (fx>= j 64) (i64-vec-set hs 64 alive)
       (let ((v (f64-vec-ref xb j)))
         (cond
-          ((if b-up (f64< v bar) (f64> v bar))
-           (ou64-mark-hits! hs xb bar b-up step alive (fx+ j 1)))
-          ((not (fx= (i64-vec-ref hs j) 0))
-           (ou64-mark-hits! hs xb bar b-up step alive (fx+ j 1)))
-          (t
-           (let ((code (if (f64= (f64- v v) 0.0) step -2)))
-             (ou64-mark-hits! (i64-vec-set hs j code) xb bar b-up step (fx- alive 1) (fx+ j 1))))))))
+          ((if b-up (f64< v bar) (f64> v bar)) (ou64-mark-hits! hs xb bar b-up step alive (fx+ j 1)))
+          ((not (fx= (i64-vec-ref hs j) 0)) (ou64-mark-hits! hs xb bar b-up step alive (fx+ j 1)))
+          (t (ou64-mark-hits! (i64-vec-set hs j (if (f64= (f64- v v) 0.0) step -2)) xb bar b-up step (fx- alive 1) (fx+ j 1)))))))
   ;; Lean leaf helper resetting crossed/non-finite OU lanes in xb[0..63] to safe finite rst (checks barrier first).
   (def- ou64-reset-dead! ((xb !f64-vec) (bar f64) (b-up bool) (rst f64) (j i64)) -> !f64-vec
     (if (fx>= j 64) xb
@@ -1824,10 +1818,10 @@
         (ou64-reset-dead! (if (if b-up (f64< v bar) (f64> v bar)) xb (f64-vec-set xb j rst)) bar b-up rst (fx+ j 1)))))
   ;; Lean leaf helper verifying every non-hit lane in xa[0..63] is finite and no lane carries non-finite error code -2.
   (def- ou64-check-ok? ((hs &i64-vec) (xa &f64-vec) (j i64)) -> bool
-    (if (fx>= j 64) t
-      (let ((h (i64-vec-ref hs j)))
-        (and (not (fx= h -2)) (or (not (fx= h 0)) (stoch-finite? (f64-vec-ref xa j))) (ou64-check-ok? hs xa (fx+ j 1))))))
-  ;; Lean leaf helper committing 64 OU batch results into fpts[off..off+64) and returning updated hit count in hs[64].
+    (or (fx>= j 64)
+        (let ((h (i64-vec-ref hs j)))
+          (and (not (fx= h -2)) (or (not (fx= h 0)) (stoch-finite? (f64-vec-ref xa j))) (ou64-check-ok? hs xa (fx+ j 1))))))
+  ;; Lean leaf helper committing 64 OU batch results into fpts[off..off+64).
   (def- ou64-commit-fpts! ((fpts !f64-vec) (hs &i64-vec) (off i64) (dt f64) (j i64)) -> !f64-vec
     (if (fx>= j 64) fpts
       (let ((h (i64-vec-ref hs j)))
@@ -1841,20 +1835,17 @@
     (cond
       ((fx>= j 64) hs)
       ((not (fx= (i64-vec-ref hs j) 0)) (ou64-drain! hs zb xa dzb rem steps theta mu dt ss bar b-up seed p (fx+ j 1)))
-      (t (let* ((po (fx+ 13600 (fxshl j 3)))
+      (t (let* ((po (fx+ 13600 (fx* j 5)))
                 ((z1 !f64-vec) (ou-path-blocks rem (f64-vec-ref xa j) theta mu dt ss bar b-up nil seed (fx+ p j)
-                                 (park-state4! dzb 1024 (parked-u64 zb po 0) (parked-u64 zb po 1)
-                                               (parked-u64 zb po 2) (parked-u64 zb po 3))))
+                                 (park-state4! dzb 1024 (parked-u64 zb po 0) (parked-u64 zb po 1) (parked-u64 zb po 2) (parked-u64 zb po 3))))
                 (lc (stoch-narrow (f64->int (f64-vec-ref z1 1035))))
                 ((h1 !i64-vec) (if (fx= lc -1) hs (i64-vec-set hs j (if (fx= lc -2) -2 (fx- steps lc))))))
            (ou64-drain! h1 zb xa z1 rem steps theta mu dt ss bar b-up seed p (fx+ j 1))))))
-  ;; Self-tail-recursive 256-bit AVX2 64-path conflict-free (stride 68) barrier-stopping OU chunk driver:
-  ;; K=200 zero-alloc hi16 fill, SIMD maxpd/minpd fast-skip, leaf hit/commit helpers, scalar drain for <= 8 live lanes.
+  ;; Self-tail-recursive 256-bit AVX2 64-path conflict-free (stride 68) barrier-stopping OU chunk driver (K=200).
   (def- ou-fpt-chunk64 ((theta f64) (mu f64) (dt f64) (ss f64) (bar f64) (b-up bool) (fast-fin bool)
                         (rst f64) (steps i64) (p i64) (end i64) (seed i64) (base i64) (x0 f64)
                         (k0 i64) (k i64) (nb i64) (alive i64)
-                        (zb !f64-vec) (xa !f64-vec) (xb !f64-vec) (hs !i64-vec)
-                        (fpts !f64-vec) (hits i64)) -> ChunkOut
+                        (zb !f64-vec) (xa !f64-vec) (xb !f64-vec) (hs !i64-vec) (fpts !f64-vec) (hits i64)) -> ChunkOut
     (cond
       ((fx< k 0)
        (if (fx> (fx+ p 64) end)
@@ -1870,31 +1861,23 @@
                       (if b-up (f64< (ou32-max nx 0 64 -1.0e308) bar) (f64> (ou32-min nx 0 64 1.0e308) bar))
                       (ou64-safe-exact? nx bar b-up 0))))
          (if safe
-           (ou-fpt-chunk64 theta mu dt ss bar b-up fast-fin rst steps p end seed base x0
-                           k0 (fx+ k 1) nb alive zb nx xa hs fpts hits)
+           (ou-fpt-chunk64 theta mu dt ss bar b-up fast-fin rst steps p end seed base x0 k0 (fx+ k 1) nb alive zb nx xa hs fpts hits)
            (let* ((step (fx+ (fx+ k0 (fx- k (fx- 200 nb))) 1))
                   ((hs1 !i64-vec) (ou64-mark-hits! hs nx bar b-up step alive 0))
                   (nal (i64-vec-ref hs1 64))
                   ((nx1 !f64-vec) (ou64-reset-dead! nx bar b-up rst 0)))
-             (ou-fpt-chunk64 theta mu dt ss bar b-up fast-fin rst steps p end seed base x0
-                             k0 (fx+ k 1) nb nal zb nx1 xa hs1 fpts hits)))))
+             (ou-fpt-chunk64 theta mu dt ss bar b-up fast-fin rst steps p end seed base x0 k0 (fx+ k 1) nb nal zb nx1 xa hs1 fpts hits)))))
       ((and (fx> alive 8) (fx< (fx+ k0 nb) steps))
        (let* ((nk0 (fx+ k0 nb)) (rem (fx- steps nk0)) (nnb (if (fx<= rem 200) rem 200))
               ((zb1 !f64-vec) (zig-fill-batch64 0 nnb nil (fx> rem 200) seed p hs t zb)))
-         (ou-fpt-chunk64 theta mu dt ss bar b-up fast-fin rst steps p end seed base x0
-                         nk0 (fx- 200 nnb) nnb alive zb1 xa xb hs fpts hits)))
+         (ou-fpt-chunk64 theta mu dt ss bar b-up fast-fin rst steps p end seed base x0 nk0 (fx- 200 nnb) nnb alive zb1 xa xb hs fpts hits)))
       (t
        (let* ((drained (and (fx> alive 0) (fx< (fx+ k0 nb) steps)))
-              ((hs1 !i64-vec)
-               (if drained
-                 (ou64-drain! hs zb xa (f64-vec-make 1040 0.0) (fx- steps (fx+ k0 nb)) steps
-                              theta mu dt ss bar b-up seed p 0)
-                 hs)))
+              ((hs1 !i64-vec) (if drained (ou64-drain! hs zb xa (f64-vec-make 1040 0.0) (fx- steps (fx+ k0 nb)) steps theta mu dt ss bar b-up seed p 0) hs)))
          (if (ou64-check-ok? hs1 xa 0)
            (let* (((fpts1 !f64-vec) (ou64-commit-fpts! fpts hs1 (fx- p base) dt 0))
                   (dh (ou64-count-hits hs1 0 0)))
-             (ou-fpt-chunk64 theta mu dt ss bar b-up fast-fin rst steps (fx+ p 64) end seed base x0
-                             0 -1 0 0 zb xa xb hs1 fpts1 (fx+ hits dh)))
+             (ou-fpt-chunk64 theta mu dt ss bar b-up fast-fin rst steps (fx+ p 64) end seed base x0 0 -1 0 0 zb xa xb hs1 fpts1 (fx+ hits dh)))
            (make-chunkout nil "sde: non-finite OU first-passage state" (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 0))))))
   ;; Outer chunk driver for barrier-stopping OU first-passage Monte Carlo (reuses one 1040-lane zb per chunk).
   (def- ou-fpt-chunk ((theta f64) (mu f64) (dt f64) (ss f64) (bar f64) (b-up bool) (steps i64) (p i64) (end i64)
@@ -1920,39 +1903,54 @@
   (def- censored-mean ((fpts f64-vec) (t-max f64) (n i64)) -> f64
     (let ((sc (num/unit-scale (if (stoch-finite? t-max) t-max (fpt-max fpts 0 n 0.0)))))
       (f64/ (f64/ (censored-sum fpts t-max sc 0 n 0.0) (f64 n)) sc)))
-  ;; Single-pass scan for normal-scale horizons (sc == 1.0): packs hitting times into out[0..hits), sums into [hits..hits+1].
-  (def- scan-fpts-1pass ((fpts f64-vec) (t-max f64) (i i64) (n i64) (k i64) (sh f64) (scens f64) (out !f64-vec)) -> !f64-vec
-    (if (fx>= i n) (f64-vec-set (f64-vec-set out k sh) (fx+ k 1) scens)
-      (let ((v (f64-vec-ref fpts i)))
-        (if (f64ge? v 0.0) (scan-fpts-1pass fpts t-max (fx+ i 1) n (fx+ k 1) (f64+ sh v) (f64+ scens v) (f64-vec-set out k v))
-          (scan-fpts-1pass fpts t-max (fx+ i 1) n k sh (f64+ scens t-max) out)))))
   ;; Sum of squared deviations over compact hitting-time buffer hbuf[0..hits) when unit-scale is 1.0.
   (def- hits-sq-dev ((hbuf &f64-vec) (mu f64) (i i64) (hits i64) (acc f64)) -> f64
-    (if (fx>= i hits) acc
-      (let ((e (f64- (f64-vec-ref hbuf i) mu))) (hits-sq-dev hbuf mu (fx+ i 1) hits (f64+ acc (f64* e e))))))
+    (if (fx>= i hits) acc (let ((e (f64- (f64-vec-ref hbuf i) mu))) (hits-sq-dev hbuf mu (fx+ i 1) hits (f64+ acc (f64* e e))))))
+  ;; Sums total hits across parallel chunks without allocating a full n-element fpts gather vector.
+  (def- parts-hits ((parts (vec ChunkOut)) (c i64) (nc i64) (acc i64)) -> i64
+    (if (fx>= c nc) acc (parts-hits parts (fx+ c 1) nc (fx+ acc (chunkout-hits (at parts c))))))
+  ;; Scans one chunk fpts[0..m) into hbuf[h..) and parks (sh, sc) at hbuf[hits..hits+1] in exact left-to-right order.
+  (def- scan-fpts-chunk ((fpts &f64-vec) (t-max f64) (i i64) (m i64) (hits i64) (h i64) (sh f64) (sc f64) (hbuf !f64-vec)) -> !f64-vec
+    (if (fx>= i m) (f64-vec-set (f64-vec-set hbuf hits sh) (fx+ hits 1) sc)
+      (let ((v (f64-vec-ref fpts i)))
+        (if (f64ge? v 0.0) (scan-fpts-chunk fpts t-max (fx+ i 1) m hits (fx+ h 1) (f64+ sh v) (f64+ sc v) (f64-vec-set hbuf h v))
+          (scan-fpts-chunk fpts t-max (fx+ i 1) m hits h sh (f64+ sc t-max) hbuf)))))
+  ;; Scans all chunk fpts directly into hbuf[0..hits) (zero 524 KB gather alloc, bit-exact 1c == 8c).
+  (def- scan-parts-1pass ((parts (vec ChunkOut)) (c i64) (nc i64) (t-max f64) (hits i64) (h i64) (sh f64) (sc f64) (hbuf !f64-vec)) -> !f64-vec
+    (if (fx>= c nc) (f64-vec-set (f64-vec-set hbuf hits sh) (fx+ hits 1) sc)
+      (let* ((fb (chunkout-fpts (at parts c))) ((hb1 !f64-vec) (scan-fpts-chunk fb t-max 0 (f64-vec-len fb) hits h sh sc hbuf)))
+        (scan-parts-1pass parts (fx+ c 1) nc t-max hits (fx+ h (chunkout-hits (at parts c))) (f64-vec-ref hb1 hits) (f64-vec-ref hb1 (fx+ hits 1)) hb1))))
+  ;; Reduces unit-scale scanned hbuf[0..hits+2) into (ok, mfpt, vfpt, mcens, q50); ok=nil signals +-0.0 boundary sort fallback.
+  (def- reduce-ou-hbuf ((hbuf !f64-vec) (hits i64) (t-max f64) (n i64)) -> (values bool f64 f64 f64 f64)
+    (let* ((m (if (fx> hits 0) (f64/ (f64-vec-ref hbuf hits) (f64 hits)) 0.0))
+           (v (if (fx> hits 1) (f64/ (hits-sq-dev hbuf m 0 hits 0.0) (f64 (fx- hits 1))) 0.0))
+           (mc (f64/ (f64-vec-ref hbuf (fx+ hits 1)) (f64 n))))
+      (if (fx> hits 0) (bind (ok q) (median-owned hbuf hits) (values ok m v mc q)) (values t m v mc t-max))))
+  ;; Validates and packages OU first-passage statistics into a Result.
+  (def- pack-ou-stats ((n i64) (hits i64) (mfpt f64) (vfpt f64) (mcens f64) (q50 f64)) -> (r/Result FptStats str)
+    (let ((hprob (f64/ (f64 hits) (f64 n))))
+      (if (and (stoch-finite? hprob) (stoch-finite? mfpt) (stoch-finite? vfpt) (stoch-finite? mcens) (stoch-finite? q50))
+        (r/Ok (make-fptstats n hits hprob mfpt vfpt mcens q50)) (r/Err "sde: non-finite OU first-passage statistics"))))
+  ;; Reduces parallel OU chunks directly without allocating/copying a full length-n fpts vector on the common unit-scale path.
+  (def- finalize-ou-parts ((parts (vec ChunkOut)) (nc i64) (t-max f64) (n i64)) -> (r/Result FptStats str)
+    (let* ((hits (parts-hits parts 0 nc 0)) (sc (num/unit-scale t-max)))
+      (if (and (stoch-finite? t-max) (f64= sc 1.0))
+        (bind (ok m v mc q) (reduce-ou-hbuf (scan-parts-1pass parts 0 nc t-max hits 0 0.0 0.0 (f64-vec-make (fx+ hits 2) 0.0)) hits t-max n)
+          (if ok (pack-ou-stats n hits m v mc q)
+            (bind (fpts _h) (gather-fpts parts 0 nc 0 0 (f64-vec-make n -1.0))
+              (pack-ou-stats n hits m v mc (sorted-quantile (sort-f64-owned (collect-hits fpts 0 n 0 (f64-vec-make hits 0.0)) hits) hits 0.5)))))
+        (bind (fpts h2) (gather-fpts parts 0 nc 0 0 (f64-vec-make n -1.0)) (finalize-ou-fpt fpts h2 t-max n)))))
   ;; Reduces gathered OU first-passage times and hit count into a validated FptStats struct.
   (def- finalize-ou-fpt ((fpts f64-vec) (hits i64) (t-max f64) (n i64)) -> (r/Result FptStats str)
-    (let* ((hprob (f64/ (f64 hits) (f64 n))) (sc (num/unit-scale t-max)))
-      (bind (mfpt vfpt mcens q50)
-        (if (and (stoch-finite? t-max) (f64= sc 1.0))
-          (let* (((hbuf !f64-vec) (scan-fpts-1pass fpts t-max 0 n 0 0.0 0.0 (f64-vec-make (fx+ hits 2) 0.0)))
-                 (m (if (fx> hits 0) (f64/ (f64-vec-ref hbuf hits) (f64 hits)) 0.0))
-                 (v (if (fx> hits 1) (f64/ (hits-sq-dev hbuf m 0 hits 0.0) (f64 (fx- hits 1))) 0.0))
-                 (mc (f64/ (f64-vec-ref hbuf (fx+ hits 1)) (f64 n)))
-                 (q (if (fx> hits 0)
-                      (bind (ok m50) (median-owned hbuf hits)
-                        (if ok m50 (sorted-quantile (sort-f64-owned (collect-hits fpts 0 n 0 (f64-vec-make hits 0.0)) hits) hits 0.5)))
-                      t-max)))
-            (values m v mc q))
-          (let* ((fm (fpt-moments fpts n hits)) (mc (censored-mean fpts t-max n))
-                 (q (if (fx> hits 0)
-                      (bind (ok m50) (median-owned (collect-hits fpts 0 n 0 (f64-vec-make hits 0.0)) hits)
-                        (if ok m50 (sorted-quantile (sort-f64-owned (collect-hits fpts 0 n 0 (f64-vec-make hits 0.0)) hits) hits 0.5)))
-                      t-max)))
-            (values (car fm) (cdr fm) mc q)))
-        (if (and (stoch-finite? hprob) (stoch-finite? mfpt) (stoch-finite? vfpt) (stoch-finite? mcens) (stoch-finite? q50))
-          (r/Ok (make-fptstats n hits hprob mfpt vfpt mcens q50))
-          (r/Err "sde: non-finite OU first-passage statistics")))))
+    (if (and (stoch-finite? t-max) (f64= (num/unit-scale t-max) 1.0))
+      (bind (ok m v mc q) (reduce-ou-hbuf (scan-fpts-chunk fpts t-max 0 n hits 0 0.0 0.0 (f64-vec-make (fx+ hits 2) 0.0)) hits t-max n)
+        (pack-ou-stats n hits m v mc (if ok q (sorted-quantile (sort-f64-owned (collect-hits fpts 0 n 0 (f64-vec-make hits 0.0)) hits) hits 0.5))))
+      (let* ((fm (fpt-moments fpts n hits)) (mc (censored-mean fpts t-max n))
+             (q (if (fx> hits 0)
+                  (bind (ok m50) (median-owned (collect-hits fpts 0 n 0 (f64-vec-make hits 0.0)) hits)
+                    (if ok m50 (sorted-quantile (sort-f64-owned (collect-hits fpts 0 n 0 (f64-vec-make hits 0.0)) hits) hits 0.5)))
+                  t-max)))
+        (pack-ou-stats n hits (car fm) (cdr fm) mc q))))
   ;; Runs barrier-stopping Ornstein-Uhlenbeck first-passage Monte Carlo with bit-exact serial == 1c == 8c parity.
   (def stoch-ou-first-passage-par ((x0 f64) (theta f64) (mu f64) (sigma f64) (barrier f64) (barrier-up bool)
                                    (dt f64) (steps int) (n-paths int) (seed int) (threads int) (lim StochLimits))
@@ -1970,7 +1968,7 @@
       (t
        (let* ((n (stoch-narrow n-paths)) (st (stoch-narrow steps)) (sd (stoch-narrow seed))
               (th (stoch-narrow threads)) (sig-sdt (f64* sigma (f64sqrt dt))) (t-max (f64* (f64 st) dt))
-              (nc (if (and (fx> th 1) (fx>= n 2048)) (slice-count n (fxshl th 2)) (slice-count n th)))
+              (nc (if (and (fx> th 1) (fx>= n 2048)) (slice-count n (fxshl th 1)) (slice-count n th)))
               (hit0 (if barrier-up (not (f64< x0 barrier)) (not (f64> x0 barrier))))
               (cand (if barrier-up (f64- barrier (f64+ 1.0e6 (stoch-abs barrier))) (f64+ barrier (f64+ 1.0e6 (stoch-abs barrier)))))
               (rst (if (and (stoch-finite? cand) (if barrier-up (f64< cand barrier) (f64> cand barrier))) cand x0))
@@ -1983,7 +1981,7 @@
                             (hit0 (make-chunkout t "" (f64-vec-make 0 0.0) (f64-vec-make cnt 0.0) cnt))
                             ((fx>= cnt 64)
                              (ou-fpt-chunk64 theta mu dt sig-sdt barrier barrier-up fast-fin rst st lo hi sd lo x0
-                                             0 -1 0 0 (f64-vec-make 14122 0.0) (f64-vec-make 64 0.0)
+                                             0 -1 0 0 (f64-vec-make 13930 0.0) (f64-vec-make 64 0.0)
                                              (f64-vec-make 64 0.0) (i64-vec-make 65 0) (f64-vec-make cnt -1.0) 0))
                             (t (ou-fpt-chunk theta mu dt sig-sdt barrier barrier-up st lo hi sd lo x0
                                              (f64-vec-make 1040 0.0) (f64-vec-make cnt -1.0) 0)))))))
@@ -1993,7 +1991,7 @@
                                    (slice-ids (vec-make nc 0) 0 nc)))
                   (err (chunks-err parts 0 nc)))
              (if (fx> (len err) 0) (r/Err err)
-               (bind (fpts hits) (gather-fpts parts 0 nc 0 0 (f64-vec-make n -1.0)) (finalize-ou-fpt fpts hits t-max n))))
+               (finalize-ou-parts parts nc t-max n)))
            (let ((ch (funcall run-ou 0 n)))
              (if (not (chunkout-ok ch)) (r/Err (chunkout-err ch))
                (finalize-ou-fpt (chunkout-fpts ch) (chunkout-hits ch) t-max n)))))))))
