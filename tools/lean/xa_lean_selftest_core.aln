@@ -2536,26 +2536,35 @@
     (bytes-concat (reverse acc))
     (xal-st-wide-match-arms (fx+ i 1) n (cons (cat "(" (str i) " " (str i) ") ") acc))))
 
-;; Verify wide `match` extraction (1500 arms) runs in O(1) stack / O(N) time and gives distinct Merkle arm tags
-;; when only the final fallthrough arm differs.
+;; Build N small typed defs `(def g0 ((x i64)) -> i64 (fx+ x 0)) ...` for O(N) `tsigs`-cache regression testing.
+(def- xal-st-many-typed-defs ((i i64) (n i64) (acc (list str))) -> str
+  (if (fx>= i n)
+    (bytes-concat (reverse acc))
+    (xal-st-many-typed-defs (fx+ i 1) n (cons (cat "(def g" (str i) " ((x i64)) -> i64 (fx+ x " (str i) "))\n") acc))))
+
+;; Verify wide `match` extraction (1500 arms) and 600 typed defs run in O(N) time with distinct Merkle arm tags.
 (def xal-st-wide-match () !io
   (let* ((arms (xal-st-wide-match-arms 0 1500 nil))
          (s1 (cat "(def wm ((x i64)) -> i64 (match x " arms "(_ 0)))\n"))
          (s2 (cat "(def wm ((x i64)) -> i64 (match x " arms "(_ 1)))\n"))
+         (s3 (xal-st-many-typed-defs 0 600 nil))
          (p1 (xal-parse-lisp s1))
          (p2 (xal-parse-lisp s2))
+         (p3 (xal-parse-lisp s3))
          (ok
-           (if (and (car p1) (car p2))
+           (if (and (car p1) (car p2) (car p3))
              (bind (ok1 c1 _d1 _l1) (xal-translate-program-opts (cdr p1) "WideMatch1" t)
                (bind (ok2 c2 _d2 _l2) (xal-translate-program-opts (cdr p2) "WideMatch2" t)
-                 (let ((i1 (if ok1 (string-find c1 "match:" 0) -1))
-                       (i2 (if ok2 (string-find c2 "match:" 0) -1)))
-                   (and ok1 ok2 (fx>= i1 0) (fx>= i2 0)
-                        (not (equal (sub c1 i1 (fx+ i1 48)) (sub c2 i2 (fx+ i2 48))))))))
+                 (bind (ok3 c3 d3 _l3) (xal-translate-program-opts (cdr p3) "WideTyped" t)
+                   (let ((i1 (if ok1 (string-find c1 "match:" 0) -1))
+                         (i2 (if ok2 (string-find c2 "match:" 0) -1)))
+                     (and ok1 ok2 ok3 (fx= d3 600) (xal-str-contains-p c3 "def g599_typed")
+                          (fx>= i1 0) (fx>= i2 0)
+                          (not (equal (sub c1 i1 (fx+ i1 48)) (sub c2 i2 (fx+ i2 48)))))))))
              nil)))
     (xal-st-report "wide-match-linear-digest" ok
-      (if ok "1500-arm match extracted in O(N) with distinct Merkle fallthrough digests"
-        "wide match extraction failed or produced identical digests"))))
+      (if ok "1500-arm match and 600 typed defs extracted in O(N) with distinct Merkle fallthrough digests"
+        "wide match or 600-def typed extraction failed"))))
 
 ;; Write bounded batches so Lean starts and imports fewer times without serializing all kernel negatives.
 (def- xal-st-prep-neg-batches ((srcs (list str)) (tmp-dir str) (prefix str) (idx i64) (jobs (list (list str))) (keys (list any))) -> (pair list list) !fs

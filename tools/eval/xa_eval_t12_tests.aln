@@ -1089,4 +1089,11 @@
         "Forbidden internal compiler op in user code: __xae_b_eq" (xae-make-env))
       (xae-assert-err-msg "t21-forbid-op-in-type-veclit"
         "(type Bad (i64 x (equal #((__xa_contract_fail \"boom\")) #(1)))) 0"
-        "Forbidden internal compiler op in user code: __xa_contract_fail" (xae-make-env)))))
+        "Forbidden internal compiler op in user code: __xa_contract_fail" (xae-make-env))
+      (equal (xae-t12-mems-name (list "a" "b" "c") "") "'a | 'b | 'c")
+      (equal (xae-t12s-uniq (list "a" "b" "a" "c" "b") nil) (list "a" "b" "c"))
+      (xae-t12s-subset-p (list "a" "c") (list "c" "b" "a"))
+      (not (xae-t12s-subset-p (list "a" "d") (list "c" "b" "a")))
+      (equal (xae-t12-missing (list "a" "b" "c") (list "b") nil) (list "a" "c"))
+      (equal (xae-pt-dedup (list "str" 1 "str" "bool" 1) nil) (list "str" 1 "bool"))
+      (equal (xae-xat-unsanitize-loop (xae-xat-sanitize "m/foo-bar_z") 0 (len (xae-xat-sanitize "m/foo-bar_z")) "") "m/foo-bar_z"))))

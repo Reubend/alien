@@ -672,8 +672,8 @@
 ;; C++ name of a trait concept resolved in `env`, qualifying cross-namespace traits as `m::Ord`.
 (def xar-cpp-trait-name-in ((traw str) env stbl kw) -> str
   (let* ((tkey (xar-resolve-trait-key-env traw env stbl))
-         (tmod (xar-key-mod tkey))
-         (tbase (xar-key-base tkey))
+         (tmod (xar-trait-key-mod tkey stbl))
+         (tbase (xar-trait-key-base tkey stbl))
          (pbase (xar-pascal-ident (map-get-or stbl (cat "__trait_pascal_" tkey) tbase) kw))
          (cm (if (null env) nil (xar-env-curmod env))))
     (if (and (not (null tmod)) (not (equal cm tmod)))
@@ -740,8 +740,8 @@
 
 ;; Effective C++ namespace module for an impl written in `imod` for trait `tkey`: top-level caller
 ;; impls reopen the trait's module namespace so they share overload resolution with its own impls.
-(def xar-cpp-eff-impl-mod (imod (tkey str))
-  (let ((tmod (xar-key-mod tkey)))
+(def xar-cpp-eff-impl-mod (imod (tkey str) stbl)
+  (let ((tmod (xar-trait-key-mod tkey stbl)))
     (if (and (null imod) (not (null tmod))) tmod imod)))
 
 ;; True when an earlier impl record of trait `tkey` in the same effective C++ namespace (before
@@ -753,7 +753,7 @@
            (rf (xar-impl-rec-form rec))
            (rm (xar-impl-rec-mod rec))
            (renv (xar-impl-rec-env rec env))
-           (same-ns (equal (xar-cpp-eff-impl-mod rm tkey) (xar-cpp-eff-impl-mod target-mod tkey))))
+           (same-ns (equal (xar-cpp-eff-impl-mod rm tkey stbl) (xar-cpp-eff-impl-mod target-mod tkey stbl))))
       (cond
         ((and (equal rf target) (equal rm target-mod)) nil)
         ((and same-ns (xar-cpp-impl-has-sig-p (xar-impl-members rf) sig tkey renv stbl)) t)
@@ -840,7 +840,7 @@
 ;; a parameterized impl's own type variables ride along on every shape.
 (def xar-cpp-impl-member-for (f d (tkey str) env stbl)
   (let* ((cm (xar-env-curmod env))
-         (tmod (xar-key-mod tkey))
+         (tmod (xar-trait-key-mod tkey stbl))
          (cross-ns (and (not (null cm)) (not (null tmod)) (not (equal cm tmod))))
          (mraw (xar-impl-member-name d))
          (cs (xar-map-list (xar-impl-cons f) (lambda (c) (car c))))
@@ -981,7 +981,7 @@
     (let* ((kw (xar-env-kw env))
            (cm (xar-env-curmod env))
            (tkey (xar-resolve-trait-key-env traw env stbl))
-           (tmod (xar-key-mod tkey))
+           (tmod (xar-trait-key-mod tkey stbl))
            (cname (xar-cpp-trait-name-in traw env stbl kw))
            (wraps (if (null (xar-trait-form-of tkey stbl))
                     (xar-cpp-impl-bool-wraps f (xar-impl-members f) tkey env stbl nil)
@@ -1054,7 +1054,7 @@
 (def- xar-cpp-cs-outside-p (cs (cm str) env stbl) -> bool
   (cond
     ((null cs) nil)
-    ((not (equal (xar-key-mod (xar-resolve-trait-key-env (car cs) env stbl)) cm)) t)
+    ((not (equal (xar-trait-key-mod (xar-resolve-trait-key-env (car cs) env stbl) stbl) cm)) t)
     (t (xar-cpp-cs-outside-p (cdr cs) cm env stbl))))
 
 ;; Format the C++20 template header of a Wave-T9C constrained declaration, keeping declaration and

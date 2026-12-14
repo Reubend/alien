@@ -1283,22 +1283,28 @@
         (let ((path (xao-bfs-path u v adj)))
           (xao-expand-path path adj rawtbl depth nil))))))
 
-;; Locate a later proof step returning to an already-seen expression so redundant cycles can be cut.
-(def xao-find-loop-tail (target steps)
-  (cond
-    ((null steps) nil)
-    ((equal (nth 1 (car steps)) target) (cons t (cdr steps)))
-    (t (xao-find-loop-tail target (cdr steps)))))
+;; Record each step's destination expression mapped to its latest `(index . tail)` for O(K) cycle pruning.
+(def- xao-index-step-tails (steps (idx i64) acc)
+  (if (null steps)
+    acc
+    (let ((st (car steps)))
+      (xao-index-step-tails (cdr steps) (fx+ idx 1) (put acc (nth 1 st) (cons idx (cdr steps)))))))
 
-;; Excise redundant rewrite loops from a generated proof step chain.
-(def xao-prune-steps (steps acc)
+;; Single-pass O(K) loop excision jumping directly past the last step that returns to `src`.
+(def- xao-prune-steps-indexed (steps (idx i64) last-tail acc)
   (if (null steps)
     (reverse acc)
     (let* ((st (car steps))
-           (loop (xao-find-loop-tail (nth 0 st) steps)))
-      (if (not (null loop))
-        (xao-prune-steps (cdr loop) acc)
-        (xao-prune-steps (cdr steps) (cons st acc))))))
+           (hit (get-or last-tail (nth 0 st) nil)))
+      (if (and (not (null hit)) (fx>= (car hit) idx))
+        (xao-prune-steps-indexed (cdr hit) (fx+ (car hit) 1) last-tail acc)
+        (xao-prune-steps-indexed (cdr steps) (fx+ idx 1) last-tail (cons st acc))))))
+
+;; Excise redundant rewrite loops from a generated proof step chain in O(K) time.
+(def xao-prune-steps (steps acc)
+  (if (null steps)
+    (reverse acc)
+    (xao-prune-steps-indexed steps 0 (xao-index-step-tails steps 0 (map)) acc)))
 
 ;; Extract a pruned, shortest-path equational proof certificate between original and extracted e-nodes.
 (def xao-explain (src dst eg)

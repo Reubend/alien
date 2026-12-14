@@ -609,17 +609,40 @@
             (values (if chg (cons 'lambda (cons params (xao-append-fast rpre obody))) expr)
                     nil ok chg (if chg (vec 'opaque certs) nil))))))))
 
+;; True when list `xs` has strictly more than `lim` elements without computing its full length.
+(def- xao-list-len-gt-p (xs (lim i64)) -> bool
+  (cond
+    ((not (pairp xs)) nil)
+    ((fx<= lim 0) t)
+    (t (xao-list-len-gt-p (cdr xs) (fx- lim 1)))))
+
+;; True when any directed rule in `drs` has a root pattern matching `arity` arguments.
+(def- xao-dr-list-arity-p ((drs (list vec)) (arity i64)) -> bool
+  (cond
+    ((null drs) nil)
+    ((let ((pat (at (car drs) 2)))
+       (and (pairp pat) (eq (car pat) 'papp) (xao-list-len-eq (nth 2 pat) arity)))
+     t)
+    (t (xao-dr-list-arity-p (cdr drs) arity))))
+
+;; True when a call `(hd a1 ... aN)` can match any directed rule or root constant-fold pass at its own head.
+(def- xao-root-can-match-p (hd (arity i64) law-idx root-k) -> bool
+  (or (and (fx= arity 2) (or (xao-const-fold-op-p hd) (and (eq root-k 'i64) (or (eq hd '+) (eq hd '-) (eq hd '*)))))
+      (xao-dr-list-arity-p (get-or (at law-idx 1) hd nil) arity)))
+
 ;; xao-optimize-expr-rec-k-d arm for a regular call: classifies special descendants and relevant law ops, then
 ;; optimizes args and runs the e-graph on the rebuilt call (root-k applies to this root only).
 (def xao-opt-rec-app (hd expr laws max-iters node-cap impure-fns shadow int-vars has-setq epset root-k (depth i64))
   (let* ((law-idx (xao-ensure-law-index laws))
          (lit-rules (at law-idx 2))
          (rel-ops (at law-idx 3))
-         (cls (xao-classify-expr-loop (cdr expr) rel-ops shadow (has rel-ops hd))))
+         (cls (xao-classify-expr-loop (cdr expr) rel-ops shadow (has rel-ops hd)))
+         (wide-split (and (fx= cls 1) (null lit-rules) (xao-list-len-gt-p (cdr expr) 8)
+                          (not (xao-root-can-match-p hd (xao-proper-list-len (cdr expr)) law-idx root-k)))))
     (cond
       ((and (fx= cls 0) (null lit-rules))
        (values expr nil t nil nil))
-      ((fx= cls 2)
+      ((or (fx= cls 2) wide-split)
        (bind (oargs0 ok1 chg10 arg-certs0)
          (xao-opt-expr-list-d (cdr expr) laws max-iters node-cap impure-fns shadow int-vars has-setq epset depth nil nil t nil)
          (let* ((oargs (xao-keep-vec-tag hd (cdr expr) oargs0))
@@ -627,11 +650,13 @@
                 (arg-certs (if (eq oargs oargs0) arg-certs0 (cons nil (cdr arg-certs0))))
                 (rebuilt (if chg1 (cons hd oargs) expr))
                 (iv-outer (xao-drop-setq-iv-list oargs has-setq int-vars)))
-           (bind (opt2 steps2 ok2 chg2)
-             (xao-egraph-optimize-single-k-ctx rebuilt law-idx max-iters node-cap impure-fns shadow iv-outer root-k epset)
-             (let ((anyc (or chg1 chg2)))
-               (values opt2 steps2 (and ok1 ok2) anyc
-                       (if anyc (vec 'app hd (cdr expr) oargs arg-certs steps2) nil)))))))
+           (if wide-split
+             (values rebuilt nil ok1 chg1 (if chg1 (vec 'app hd (cdr expr) oargs arg-certs nil) nil))
+             (bind (opt2 steps2 ok2 chg2)
+               (xao-egraph-optimize-single-k-ctx rebuilt law-idx max-iters node-cap impure-fns shadow iv-outer root-k epset)
+               (let ((anyc (or chg1 chg2)))
+                 (values opt2 steps2 (and ok1 ok2) anyc
+                         (if anyc (vec 'app hd (cdr expr) oargs arg-certs steps2) nil))))))))
       (t
        (bind (opt1 steps1 ok1 chg1)
          (xao-egraph-optimize-single-k-ctx expr law-idx max-iters node-cap impure-fns shadow int-vars root-k epset)

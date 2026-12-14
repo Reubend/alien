@@ -1091,6 +1091,13 @@
                        acc)))
           (xal-collect-typed-callees-loop work1 cg nf tsigs visited1 acc1))))))
 
+;; Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments in O(N) time.
+(def- xal-fmt-try-unfolds-loop ((callees xal-StrList) acc) -> str
+  (if (null callees)
+    (bytes-concat (reverse acc))
+    (xal-fmt-try-unfolds-loop (cdr callees)
+      (cons (cat "(try unfold " (car callees) " at *); ") acc))))
+
 ;; Builds a chain of guarded per-callee `(try unfold <c> at *);` tactic fragments.
 ;; `unfold` in Lean 4 is strict and aborts when any listed identifier is absent from
 ;; the goal, so we must guard each callee individually (a helper called only inside
@@ -1098,8 +1105,7 @@
 (def- xal-fmt-try-unfolds ((callees xal-StrList) (acc str)) -> str
   (if (null callees)
     acc
-    (xal-fmt-try-unfolds (cdr callees)
-      (cat acc "(try unfold " (car callees) " at *); "))))
+    (cat acc (xal-fmt-try-unfolds-loop callees nil))))
 
 ;; Wave-T11 `i64 <: int` widening: reports whether any type in a list is the fix61-ranged `i64`/`fixnum`.
 (def xal-any-i64-type-p (tys)
@@ -1343,8 +1349,25 @@
 (def- xal-tsig-ret-exact-p (sig)
   (and (fx>= (len sig) 5) (not (null (at sig 4)))))
 
-;; Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
-(def xal-try-emit-typed-defun (d tsigs tenv cg nf is-rec in-mutual)
+;; Build the `(fn-vlens . fn-fix61)` incremental cache once from an existing `tsigs` map.
+(def- xal-tsigs-make-cache (tsigs)
+  (if (or (null tsigs) (fx= (len tsigs) 0))
+    (cons (map) (map))
+    (let ((ks (map-keys tsigs)))
+      (cons (xal-tsigs-ret-vlens-loop ks tsigs (map))
+            (xal-tsigs-fix61-fns-loop ks tsigs (map))))))
+
+;; Update the `(fn-vlens . fn-fix61)` cache in O(1) when one new typed signature is registered.
+(def- xal-tsigs-cache-add (cache nm sig)
+  (let* ((vl (at sig 3))
+         (vlens (if (null vl) (car cache) (put (car cache) nm (cons vl (at sig 2)))))
+         (fix61 (if (and (eq (at sig 0) 'int) (not (xal-tsig-ret-exact-p sig)))
+                  (put (cdr cache) nm t)
+                  (cdr cache))))
+    (cons vlens fix61)))
+
+;; Emits a native `<name>_typed` companion using pre-indexed `tcache = (fn-vlens . fn-fix61)` in O(1) per defun.
+(def- xal-try-emit-typed-defun-c (d tsigs tcache tenv cg nf is-rec in-mutual)
   (let* ((nm (at d 0))
          (lname (xal-lean-ident nm))
          (params (at d 1))
@@ -1384,13 +1407,11 @@
                      (rfacts (xal-t18-rec-param-facts params ptypes (xal-tenv-rmap tenv1) nil))
                      (param-vlens (xal-param-vlens-list ptypes nil))
                      (ret-vlen (xal-packed-vec-type-len ret-ty))
-                     (fn-vlens (if (null tsigs) (map) (xal-tsigs-ret-vlens-loop (map-keys tsigs) tsigs (map))))
-                     (fn-fix61 (if (or (null tsigs) (not (null allow-big)))
-                                 (map)
-                                 (xal-tsigs-fix61-fns-loop (map-keys tsigs) tsigs (map))))
+                     (fn-vlens (if (null tcache) (map) (car tcache)))
+                     (fn-fix61 (if (or (null tcache) (not (null allow-big))) (map) (cdr tcache)))
                      (vt0a (xal-vt-mark-vlen-params vfacts (xal-typed-bind-vars params pkinds ptypes (map) allow-big)))
-                     (vt0b (if (null (map-keys fn-vlens)) vt0a (put vt0a 14 fn-vlens)))
-                     (vt0 (if (null (map-keys fn-fix61)) vt0b (put vt0b 15 fn-fix61)))
+                     (vt0b (if (fx= (len fn-vlens) 0) vt0a (put vt0a 14 fn-vlens)))
+                     (vt0 (if (fx= (len fn-fix61) 0) vt0b (put vt0b 15 fn-fix61)))
                      (has-reqs (not (null reqs)))
                      (rr-res (if has-reqs
                                (xal-rec-req-binders reqs 0 vt0 tsigs tenv1 nil)
@@ -1454,15 +1475,19 @@
                               (vec nil fail-msg tsigs)
                               (vec t (cat tdef vlen-thm spec-thm inv-thm) tsigs-out))))))))))))))))
 
+;; Emits a native `<name>_typed` companion (and optional `<name>_spec` theorem); fails closed if a contracted fn cannot lower.
+(def xal-try-emit-typed-defun (d tsigs tenv cg nf is-rec in-mutual)
+  (xal-try-emit-typed-defun-c d tsigs (xal-tsigs-make-cache tsigs) tenv cg nf is-rec in-mutual))
+
 ;; Attaches (or clears) a declaration's generic type-parameter list in `tenv` so only in-scope type params skip guards.
 (def xal-tenv-with-tparams (tenv tps)
   (if (null tenv)
     nil
     (vec (at tenv 0) (at tenv 1) (at tenv 2) (at tenv 3) tps (xal-tenv-rmap tenv))))
 
-;; Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
-(def xal-emit-nonfuel-defun (d nf tsigs tenv cg)
-  (let ((tres (xal-try-emit-typed-defun d tsigs tenv cg nf nil nil)))
+;; Emits a non-recursive `AVal` function plus optional `_int`, `_typed`, and `_spec` companions using cached `tcache`.
+(def- xal-emit-nonfuel-defun-c (d nf tsigs tcache tenv cg)
+  (let ((tres (xal-try-emit-typed-defun-c d tsigs tcache tenv cg nf nil nil)))
     (if (null (at tres 0))
       tres
       (let* ((nm (at d 0))
@@ -1487,6 +1512,10 @@
                           (cat "def " lname "_int " ipstr " : Int :=\n  " ibstr "\n\n")))
                       "")))
         (vec t (cat head ihead (at tres 1)) (at tres 2))))))
+
+;; Emits a non-recursive `AVal` function (with AOT-faithful guards) plus optional `_int`, `_typed`, and `_spec` companions.
+(def xal-emit-nonfuel-defun (d nf tsigs tenv cg)
+  (xal-emit-nonfuel-defun-c d nf tsigs (xal-tsigs-make-cache tsigs) tenv cg))
 
 ;; Emits a fuel-indexed recursive `AVal` function matching `fuel` (`0 => AVal.nil | fuel + 1 => ...`) for a `mutual` block.
 (def xal-emit-mutual-defun (d nf tenv)
@@ -1528,10 +1557,10 @@
                 (cat "(fuel : Nat) " pstr))))
     (cat doc "def " lname " " sig " : AVal :=\n  " bstr "\n\n")))
 
-;; Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
-(def xal-emit-nonfuel-defun-arena (d nf tsigs tenv cg)
+;; Emit one non-fuel Lean definition inside a scratch arena using cached `tcache`.
+(def- xal-emit-nonfuel-defun-arena-c (d nf tsigs tcache tenv cg)
   (with-arena
-    (let ((res (xal-emit-nonfuel-defun d nf tsigs tenv cg)))
+    (let ((res (xal-emit-nonfuel-defun-c d nf tsigs tcache tenv cg)))
       (if (null (at res 0))
         (vec nil (at res 1) nil)
         (let* ((nm (at d 0))
@@ -1539,16 +1568,25 @@
                (sig (if (and (not (eq ts2 tsigs)) (has ts2 nm)) (cons nm (get ts2 nm)) nil)))
           (vec t (at res 1) sig))))))
 
-;; Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`.
-(def xal-emit-nonfuel-defuns-loop (defuns nf tsigs tenv cg acc)
+;; Emit one non-fuel Lean definition inside a scratch arena and return its Lean text plus any newly registered typed signature entry.
+(def xal-emit-nonfuel-defun-arena (d nf tsigs tenv cg)
+  (xal-emit-nonfuel-defun-arena-c d nf tsigs (xal-tsigs-make-cache tsigs) tenv cg))
+
+;; Thread `tcache` across non-fuel defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
+(def- xal-emit-nonfuel-defuns-loop-c (defuns nf tsigs tcache tenv cg acc)
   (if (null defuns)
     (vec t (bytes-concat (reverse acc)) tsigs)
-    (let ((res (xal-emit-nonfuel-defun-arena (car defuns) nf tsigs tenv cg)))
+    (let ((res (xal-emit-nonfuel-defun-arena-c (car defuns) nf tsigs tcache tenv cg)))
       (if (null (at res 0))
         (vec nil (at res 1) tsigs)
         (let* ((sig (at res 2))
-               (tsigs2 (if (null sig) tsigs (put tsigs (car sig) (cdr sig)))))
-          (xal-emit-nonfuel-defuns-loop (cdr defuns) nf tsigs2 tenv cg (cons (at res 1) acc)))))))
+               (tsigs2 (if (null sig) tsigs (put tsigs (car sig) (cdr sig))))
+               (tcache2 (if (null sig) tcache (xal-tsigs-cache-add tcache (car sig) (cdr sig)))))
+          (xal-emit-nonfuel-defuns-loop-c (cdr defuns) nf tsigs2 tcache2 tenv cg (cons (at res 1) acc)))))))
+
+;; Emits all acyclic non-fuel definitions in topological order while accumulating typed signatures in `tsigs`.
+(def xal-emit-nonfuel-defuns-loop (defuns nf tsigs tenv cg acc)
+  (xal-emit-nonfuel-defuns-loop-c defuns nf tsigs (xal-tsigs-make-cache tsigs) tenv cg acc))
 
 ;; Emits either a mutual-block (`kind=2`) or wrapper-block list of fuel-indexed `AVal` functions.
 (def xal-emit-defuns-loop (defuns kind nf tenv acc)
@@ -1560,29 +1598,38 @@
                  (else (xal-emit-wrapper-defun (car defuns) nf tenv))))))
       (xal-emit-defuns-loop (cdr defuns) kind nf tenv (cons s acc)))))
 
-;; Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
-(def xal-emit-rec-typed-arena (d cyc cg nf tsigs tenv)
+;; Attempt typed Lean emission for a recursive or mutual function inside a scratch arena using cached `tcache`.
+(def- xal-emit-rec-typed-arena-c (d cyc cg nf tsigs tcache tenv)
   (with-arena
     (let* ((nm (at d 0))
            (is-rec (has cyc nm))
            (in-mut (eq (get cyc nm) 'mutual))
-           (res (xal-try-emit-typed-defun d tsigs tenv cg nf is-rec in-mut)))
+           (res (xal-try-emit-typed-defun-c d tsigs tcache tenv cg nf is-rec in-mut)))
       (if (null (at res 0))
         (vec nil (at res 1) nil)
         (let* ((ts2 (at res 2))
                (sig (if (and (not (eq ts2 tsigs)) (has ts2 nm)) (cons nm (get ts2 nm)) nil)))
           (vec t (at res 1) sig))))))
 
-;; Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT).
-(def xal-emit-rec-typed-loop (defuns cyc cg nf tsigs tenv acc)
+;; Attempt typed Lean emission for a recursive or mutual function inside a scratch arena, returning its Lean text and newly registered signature if accepted.
+(def xal-emit-rec-typed-arena (d cyc cg nf tsigs tenv)
+  (xal-emit-rec-typed-arena-c d cyc cg nf tsigs (xal-tsigs-make-cache tsigs) tenv))
+
+;; Thread `tcache` across fuel-indexed defuns so `fn-vlens` and `fn-fix61` update in O(1) per defun.
+(def- xal-emit-rec-typed-loop-c (defuns cyc cg nf tsigs tcache tenv acc)
   (if (null defuns)
     (vec t (bytes-concat (reverse acc)) tsigs)
-    (let ((res (xal-emit-rec-typed-arena (car defuns) cyc cg nf tsigs tenv)))
+    (let ((res (xal-emit-rec-typed-arena-c (car defuns) cyc cg nf tsigs tcache tenv)))
       (if (null (at res 0))
         (vec nil (at res 1) tsigs)
         (let* ((sig (at res 2))
-               (tsigs2 (if (null sig) tsigs (put tsigs (car sig) (cdr sig)))))
-          (xal-emit-rec-typed-loop (cdr defuns) cyc cg nf tsigs2 tenv (cons (at res 1) acc)))))))
+               (tsigs2 (if (null sig) tsigs (put tsigs (car sig) (cdr sig))))
+               (tcache2 (if (null sig) tcache (xal-tsigs-cache-add tcache (car sig) (cdr sig)))))
+          (xal-emit-rec-typed-loop-c (cdr defuns) cyc cg nf tsigs2 tcache2 tenv (cons (at res 1) acc)))))))
+
+;; Attempts to emit native `_typed` companions and `_spec` theorems for fuel-indexed functions (via `decreases` or structural ADT).
+(def xal-emit-rec-typed-loop (defuns cyc cg nf tsigs tenv acc)
+  (xal-emit-rec-typed-loop-c defuns cyc cg nf tsigs (xal-tsigs-make-cache tsigs) tenv acc))
 
 ;; Law / verify-theorem emission
 ;; Checks whether both sides of a `law`/`verify-theorem` stay within pure-Int arithmetic to select `Int` vs `AVal` binders.

@@ -568,19 +568,34 @@
 (def xae-t12-mem-p ((s str) mems) -> bool
   (and (pairp mems) (or (equal (car mems) s) (xae-t12-mem-p s (cdr mems)))))
 
-;; Members of a closed union that no `case` arm key covers, in declaration order.
-(def xae-t12-missing (mems keys acc)
+;; Seed a string membership map from `keys` for O(N) missing-member scanning.
+(def- xae-t12-key-set (ks m)
+  (if (not (pairp ks)) m (xae-t12-key-set (cdr ks) (put m (car ks) t))))
+
+;; Map-backed O(N) loop collecting uncovered singleton union members in declaration order.
+(def- xae-t12-missing-set (mems kset acc)
   (cond
     ((not (pairp mems)) (reverse acc))
-    ((xae-t12-mem-p (car mems) keys) (xae-t12-missing (cdr mems) keys acc))
-    (t (xae-t12-missing (cdr mems) keys (cons (car mems) acc)))))
+    ((has kset (car mems)) (xae-t12-missing-set (cdr mems) kset acc))
+    (t (xae-t12-missing-set (cdr mems) kset (cons (car mems) acc)))))
+
+;; Members of a closed union that no `case` arm key covers, in declaration order.
+(def xae-t12-missing (mems keys acc)
+  (xae-t12-missing-set mems (xae-t12-key-set keys (map)) acc))
+
+;; Collect `'member` chunks in O(N) time for singleton union formatting.
+(def- xae-t12-mems-chunks (mems acc)
+  (if (not (pairp mems))
+    (reverse acc)
+    (xae-t12-mems-chunks (cdr mems) (cons (cat "'" (car mems)) acc))))
 
 ;; Renders a singleton member list as the `'get | 'post` spelling used in every T12 case diagnostic.
 (def xae-t12-mems-name (mems (acc str)) -> str
-  (if (not (pairp mems))
-    acc
-    (xae-t12-mems-name (cdr mems)
-      (if (equal acc "") (cat "'" (car mems)) (cat acc " | '" (car mems))))))
+  (let ((joined (string-join (xae-t12-mems-chunks mems nil) " | ")))
+    (cond
+      ((equal acc "") joined)
+      ((equal joined "") acc)
+      (t (cat acc " | " joined)))))
 
 ;; Collects the singleton member names of a closed union, or nil when any member is not a singleton (a mixed
 ;; union such as `(or 'ok str)` is deliberately not exhaustiveness-checked).

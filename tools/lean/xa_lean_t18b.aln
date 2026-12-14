@@ -81,12 +81,13 @@
     ((null (cdr eff)) (car eff))
     (t (cat "(" (xal-t18b-join-sp eff "") ")"))))
 
-;; Join a list of strings with single spaces.
+;; Join a list of strings with single spaces in O(N) time.
 (def- xal-t18b-join-sp (xs (acc str)) -> str
-  (cond
-    ((null xs) acc)
-    ((fx= (len acc) 0) (xal-t18b-join-sp (cdr xs) (car xs)))
-    (t (xal-t18b-join-sp (cdr xs) (cat acc " " (car xs))))))
+  (let ((joined (string-join xs " ")))
+    (cond
+      ((fx= (len acc) 0) joined)
+      ((fx= (len joined) 0) acc)
+      (t (cat acc " " joined)))))
 
 ;; Convert a normalized effect list back into an AST capability clause (nil for pure, symbol, or list).
 (def- xal-t18b-eff-to-ast (eff)

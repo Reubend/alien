@@ -848,10 +848,10 @@
                          " shape of its type variables at a constrained generic call")))
          (t (cons t sol)))))))
 
-;; Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
-(def- xal-t9c-inst-suffix ((cs (list any)) (sol (map str str)) (impls (map str bool)) (acc str)) -> xal-ResPair
+;; Checks every constrained type variable was solved to a type implementing all its traits, accumulating suffix chunks in O(N).
+(def- xal-t9c-inst-suffix-loop ((cs (list any)) (sol (map str str)) (impls (map str bool)) acc) -> xal-ResPair
   (if (null cs)
-    (cons t acc)
+    (cons t (bytes-concat (reverse acc)))
     (let* ((tv (string-downcase (str (car (car cs)))))
            (tr-list (cdr (car cs)))
            (ty (get-or sol tv nil)))
@@ -860,7 +860,12 @@
          (cons nil (cat "Trait error: unsolved type variable " tv " at a constrained generic call")))
         ((not (xal-t9c-has-all-impls-p tr-list ty impls))
          (cons nil (cat "Trait error: missing impl: " ty " does not implement trait " (car tr-list))))
-        (t (xal-t9c-inst-suffix (cdr cs) sol impls (cat acc "_" (xal-t9c-zenc ty))))))))
+        (t (xal-t9c-inst-suffix-loop (cdr cs) sol impls (cons (xal-t9c-zenc ty) (cons "_" acc))))))))
+
+;; Checks every constrained type variable was solved to a type implementing all its traits, building the name suffix.
+(def- xal-t9c-inst-suffix ((cs (list any)) (sol (map str str)) (impls (map str bool)) (acc str)) -> xal-ResPair
+  (xal-let-ok ((sfx (xal-t9c-inst-suffix-loop cs sol impls nil)))
+    (cons t (cat acc sfx))))
 
 ;; Verifies that each callee constraint solved in `'check` mode is satisfied by either the caller's trait bounds
 ;; (for a caller type variable) or declared impls (for a concrete type).

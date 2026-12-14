@@ -2062,19 +2062,23 @@
 (def- xal-t15c-hex (v) (sub "0123456789abcdef" v (fx+ v 1)))
 
 ;; Z-encode a lowercased name component exactly as the compiler's `xa-tr-zenc` (injective, never contains `_`).
-(def xal-t15c-zenc (s) (xal-t15c-zenc-loop s 0 (len s) ""))
+(def xal-t15c-zenc (s) (xal-t15c-zenc-loop s 0 (len s) 0 nil))
 
-;; Loop of xal-t15c-zenc.
-(def- xal-t15c-zenc-loop (s i n acc)
+;; Loop of xal-t15c-zenc using O(N) chunk accumulation and `bytes-concat`.
+(def- xal-t15c-zenc-loop (s i n seg acc)
   (if (fx>= i n)
-    acc
+    (if (and (null acc) (fx= seg 0))
+      s
+      (bytes-concat (reverse (if (fx< seg n) (cons (sub s seg n) acc) acc))))
     (let ((c (at s i)))
-      (xal-t15c-zenc-loop s (fx+ i 1) n
-        (cat acc
-             (cond
-               ((fx= c 122) "zz")
-               ((or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 48) (fx<= c 57))) (sub s i (fx+ i 1)))
-               (t (cat "z" (xal-t15c-hex (/ c 16)) (xal-t15c-hex (mod c 16))))))))))
+      (if (and (not (fx= c 122))
+               (or (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 48) (fx<= c 57))))
+        (xal-t15c-zenc-loop s (fx+ i 1) n seg acc)
+        (let* ((acc1 (if (fx> i seg) (cons (sub s seg i) acc) acc))
+               (esc (if (fx= c 122)
+                      "zz"
+                      (cat "z" (xal-t15c-hex (fxshr c 4)) (xal-t15c-hex (fxand c 15))))))
+          (xal-t15c-zenc-loop s (fx+ i 1) n (fx+ i 1) (cons esc acc1)))))))
 
 ;; Head name of a type application, or "".
 (def- xal-t15c-ty-head (ty)
@@ -2281,9 +2285,17 @@
 (def- xal-t15-lfield-loop (fs (k str))
   (cond ((null fs) nil) ((equal (at (car fs) 0) k) (car fs)) (t (xal-t15-lfield-loop (cdr fs) k))))
 
+;; Collect declared record field key names for O(N) comma joining.
+(def- xal-t15-lkeys-list (fs acc)
+  (if (null fs) (reverse acc) (xal-t15-lkeys-list (cdr fs) (cons (at (car fs) 0) acc))))
+
 ;; Declared keys, comma separated.
 (def- xal-t15-lkeys (fs (acc str)) -> str
-  (if (null fs) acc (xal-t15-lkeys (cdr fs) (if (equal acc "") (at (car fs) 0) (cat acc ", " (at (car fs) 0))))))
+  (let ((joined (string-join (xal-t15-lkeys-list fs nil) ", ")))
+    (cond
+      ((equal acc "") joined)
+      ((equal joined "") acc)
+      (t (cat acc ", " joined)))))
 
 ;; Check one record operation on a record-typed variable; nil when it is modelled, else the diagnostic.
 (def- xal-t15-lchk-op (op ri rest)

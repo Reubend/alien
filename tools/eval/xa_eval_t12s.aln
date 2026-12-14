@@ -31,19 +31,31 @@
 (def xae-t12s-wrap (tag inner)
   (if (null inner) nil (vec tag inner)))
 
-;; Drops repeated member names from a singleton member list, keeping first occurrences in order.
-(def xae-t12s-uniq (ms acc)
+;; Seed a string membership map from a list of lowercase member names for O(N) set queries.
+(def- xae-t12s-str-set (xs m)
+  (if (not (pairp xs)) m (xae-t12s-str-set (cdr xs) (put m (car xs) t))))
+
+;; Map-backed O(N) helper for `xae-t12s-uniq`.
+(def- xae-t12s-uniq-seen (ms seen acc)
   (cond
     ((not (pairp ms)) (reverse acc))
-    ((xae-t12-mem-p (car ms) acc) (xae-t12s-uniq (cdr ms) acc))
-    (t (xae-t12s-uniq (cdr ms) (cons (car ms) acc)))))
+    ((has seen (car ms)) (xae-t12s-uniq-seen (cdr ms) seen acc))
+    (t (xae-t12s-uniq-seen (cdr ms) (put seen (car ms) t) (cons (car ms) acc)))))
+
+;; Drops repeated member names from a singleton member list, keeping first occurrences in order.
+(def xae-t12s-uniq (ms acc)
+  (xae-t12s-uniq-seen ms (xae-t12s-str-set acc (map)) acc))
+
+;; Map-backed O(N) subset loop for `xae-t12s-subset-p`.
+(def- xae-t12s-subset-map-p (a bset) -> bool
+  (cond
+    ((not (pairp a)) t)
+    ((has bset (car a)) (xae-t12s-subset-map-p (cdr a) bset))
+    (t nil)))
 
 ;; True when every member of `a` is also a member of `b`.
 (def xae-t12s-subset-p (a b) -> bool
-  (cond
-    ((not (pairp a)) t)
-    ((xae-t12-mem-p (car a) b) (xae-t12s-subset-p (cdr a) b))
-    (t nil)))
+  (if (not (pairp a)) t (xae-t12s-subset-map-p a (xae-t12s-str-set b (map)))))
 
 ;; Length slot of a declared length-indexed type: an integer literal stays a count, a header parameter becomes its
 ;; lowercase name (a rigid length inside its own definition, a flexible one at a call site), anything else nil.
@@ -144,11 +156,19 @@
 (def xae-t12s-decl-sty (texpr smap tpset)
   (xae-t12s-ety-sty texpr smap tpset))
 
+;; Collect formatted type expressions in O(N) time for `xae-t12s-fmt-list`.
+(def- xae-t12s-fmt-parts (xs acc)
+  (if (not (pairp xs))
+    (reverse acc)
+    (xae-t12s-fmt-parts (cdr xs) (cons (xae-t12s-fmt (car xs)) acc))))
+
 ;; Space-separated display of a list of type expressions.
 (def xae-t12s-fmt-list (xs (acc str)) -> str
-  (if (not (pairp xs))
-    acc
-    (xae-t12s-fmt-list (cdr xs) (if (equal acc "") (xae-t12s-fmt (car xs)) (cat acc " " (xae-t12s-fmt (car xs)))))))
+  (let ((joined (string-join (xae-t12s-fmt-parts xs nil) " ")))
+    (cond
+      ((equal acc "") joined)
+      ((equal joined "") acc)
+      (t (cat acc " " joined)))))
 
 ;; True for an effect clause that constrains nothing (`!pure` or `()`), which the compiler's display omits.
 (def xae-t12s-pure-eff-p (x) -> bool
@@ -185,9 +205,15 @@
     (cat "'" (car ms))
     (cat "(or" (xae-t12s-syms-join ms "") ")")))
 
+;; Collect ` 'member` chunks in O(N) time for `xae-t12s-syms-join`.
+(def- xae-t12s-syms-parts (ms acc)
+  (if (not (pairp ms))
+    (reverse acc)
+    (xae-t12s-syms-parts (cdr ms) (cons (car ms) (cons " '" acc)))))
+
 ;; Appends ` 'member` for every singleton member.
 (def xae-t12s-syms-join (ms (acc str)) -> str
-  (if (not (pairp ms)) acc (xae-t12s-syms-join (cdr ms) (cat acc " '" (car ms)))))
+  (if (not (pairp ms)) acc (cat acc (bytes-concat (xae-t12s-syms-parts ms nil)))))
 
 ;; Compiler-style display of a static type record.
 (def xae-t12s-disp (s) -> str

@@ -1959,10 +1959,13 @@
       (cond
         ((and (pairp f) (symbolp (car f)) (equal (str (car f)) "import"))
          (xar-cpp-find-fwd-types rem (fx+ idx 1) last-ty all-tys defined (xar-cpp-env-apply-import env f stbl) stbl need-fwd))
-        ((and (null cm) (xar-impl-form-p f))
+        ((xar-impl-form-p f)
          (bind (traw ty) (xar-impl-hdr f)
            (let* ((tkey (xar-resolve-trait-key-env traw env stbl))
-                  (nf2 (if (not (null (xar-key-mod tkey)))
+                  (tmod (xar-trait-key-mod tkey stbl))
+                  (hoisted (or (and (null cm) (not (null tmod)))
+                               (and (equal cm tmod) (not (null (xar-trait-form-of tkey stbl))))))
+                  (nf2 (if hoisted
                          (let ((refs (xar-cpp-impl-ty-refs-loop (xar-impl-members f) all-tys
                                        (xar-cpp-collect-ty-refs ty all-tys (map)))))
                            (xar-cpp-mark-undef-refs (map-keys refs) (map) "" need-fwd))

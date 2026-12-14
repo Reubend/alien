@@ -1232,11 +1232,22 @@
 (def xae-pt-member-p (pt xs) -> bool
   (and (pairp xs) (or (equal pt (car xs)) (xae-pt-member-p pt (cdr xs)))))
 
-;; Deduplicates union member descriptors while preserving their declaration order.
-(def xae-pt-dedup (xs acc)
+;; Map-backed O(N) union descriptor deduplication preserving first-occurrence declaration order.
+(def- xae-pt-dedup-seen (xs seen acc)
   (if (null xs)
     (reverse acc)
-    (xae-pt-dedup (cdr xs) (if (xae-pt-member-p (car xs) acc) acc (cons (car xs) acc)))))
+    (let ((x (car xs)))
+      (if (has seen x)
+        (xae-pt-dedup-seen (cdr xs) seen acc)
+        (xae-pt-dedup-seen (cdr xs) (put seen x t) (cons x acc))))))
+
+;; Seed a deduplication map from an initial reversed accumulator list.
+(def- xae-pt-seed-seen (xs seen)
+  (if (null xs) seen (xae-pt-seed-seen (cdr xs) (put seen (car xs) t))))
+
+;; Deduplicates union member descriptors while preserving their declaration order.
+(def xae-pt-dedup (xs acc)
+  (xae-pt-dedup-seen xs (xae-pt-seed-seen acc (map)) acc))
 
 ;; Detects a union member that imposes no runtime check, which makes the whole union unchecked.
 (def xae-pts-any-trivial-p (pts) -> bool
@@ -1424,14 +1435,19 @@
   (and (pairp ms)
        (or (xae-type-ok-p (car ms) v smap) (xae-union-ok-p (cdr ms) v smap))))
 
+;; Collect rendered union member names in O(N) time for `xae-union-name`.
+(def- xae-union-name-parts (ms acc)
+  (if (null ms)
+    (reverse acc)
+    (xae-union-name-parts (cdr ms) (cons (xae-type-expected-name (car ms)) acc))))
+
 ;; Joins union member names with " | " so a failed union guard can name every accepted alternative.
 (def xae-union-name (ms (acc str)) -> str
-  (if (null ms)
-    acc
-    (xae-union-name (cdr ms)
-      (if (equal acc "")
-        (xae-type-expected-name (car ms))
-        (cat acc " | " (xae-type-expected-name (car ms)))))))
+  (let ((joined (string-join (xae-union-name-parts ms nil) " | ")))
+    (cond
+      ((equal acc "") joined)
+      ((equal joined "") acc)
+      (t (cat acc " | " joined)))))
 
 ;; Renders a normalized runtime descriptor as the readable type name used in union type-error diagnostics
 ;; ("i64 | str", "(? (i64 | str))"), falling back to the descriptor's own spelling for atomic types.
