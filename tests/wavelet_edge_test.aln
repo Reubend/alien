@@ -546,7 +546,16 @@
          (fx= (f64-vec-len (wf/wavelet-cwt-mag-loop s4 s4 (f64-vec-make 4 0.0) 0 10)) 4)
          (fx= (f64-vec-len (wf/wavelet-cwt-pow-loop s4 s4 (f64-vec-make 4 0.0) 0 10)) 4)
          (not (wf/wavelet-scales-pos-finite? s4 0 10))
-         (not (wf/wavelet-scales-bounded? s4 0 10)))))
+         (not (wf/wavelet-scales-bounded? s4 0 10))
+         (bind ((_s0 i64) (_st i64) (cnt i64) (_pk bool)) (wf/wavelet-morlet-worker-slice 0 0 10 0 4) (fx= cnt 0))
+         (bind ((_s0 i64) (_st i64) (cnt i64) (_pk bool)) (wf/wavelet-morlet-worker-slice -1 8 10 4 0) (fx= cnt 0))
+         (bind ((_s0 i64) (_st i64) (cnt i64) (_pk bool)) (wf/wavelet-morlet-worker-slice 4 4 10 4 4) (fx= cnt 0))
+         (bind ((_s0 i64) (_st i64) (cnt i64) (_pk bool)) (wf/wavelet-morlet-worker-slice 5 8 10 12 4) (fx>= cnt 0))
+         (bind ((_s0 i64) (_st i64) (cnt i64) (_pk bool)) (wf/wavelet-morlet-worker-slice 8 8 10 4 4) (fx= cnt 0))
+         (bind ((s0 i64) (st i64) (cnt i64) (pk bool)) (wf/wavelet-morlet-worker-slice 3 8 33 14 4)
+           (and (fx= s0 3) (fx= st 4) (fx= cnt 3) (not pk)))
+         (bind ((s0 i64) (st i64) (cnt i64) (pk bool)) (wf/wavelet-morlet-worker-slice 4 8 33 14 4)
+           (and (fx= s0 14) (fx= st 4) (fx= cnt 5) pk)))))
 
 ;; Full hostile + wide-int + 56,000-trial fuzz entry point (--strict-types --caps none).
 (def main () -> str
