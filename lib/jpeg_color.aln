@@ -6,7 +6,7 @@
 (module jpeg_color
   (export parse-exif-orientation YccTabs make-ycc-tabs pick-color-mode
           render-color-strip-window render-color-strip-u8 concat-str-strips concat-u8-strips
-          assemble-jpeg-image decode-420-r5-direct decode-420-scaled-r5-direct
+          assemble-jpeg-image decode-420-r5-direct decode-420-r5-direct-work decode-420-scaled-r5-direct
           prog-idct-r5-hw-ok? prog-ac-r5-scan prog-dc-r5-scan prog-dc-scatter-r5! prog-render-420-r5 prog-render-420-r5-into!)
 
   (import result :as res)
@@ -898,30 +898,38 @@
   (struct JdecR5Cfg (data str) (end i64) (w i64) (h i64) (pw i64) (cw i64) (ch i64)
                     (mc i64) (mrows i64) (st-off i64) (tab u8-vec))
 
-  ;; Checks whether EOI marker (0xFF 0xD9) sits cleanly at p (skipping 0xFF fill bytes).
-  (def- check-eoi-skip ((data str) (end i64) (q i64)) -> bool
+  ;; Returns bytes scanned through EOI (0xFF 0xD9) starting at q after the initial 0xFF, or -1 if not EOI.
+  (def- check-eoi-skip-cost ((data str) (end i64) (q i64) (p i64)) -> i64
     (cond
-      ((fx>= q end) nil)
-      ((fx= (byte data q) 255) (check-eoi-skip data end (fx+ q 1)))
-      (t (fx= (byte data q) 217))))
+      ((fx>= q end) -1)
+      ((fx= (byte data q) 255) (check-eoi-skip-cost data end (fx+ q 1) p))
+      ((fx= (byte data q) 217) (fx+ (fx- q p) 1))
+      (t -1)))
 
-  ;; Checks whether EOI marker (0xFF 0xD9) starts at byte offset p.
-  (def- check-eoi-at ((data str) (end i64) (p i64)) -> bool
-    (if (or (fx< p 0) (fx>= p end) (not (fx= (byte data p) 255)))
-      nil
-      (check-eoi-skip data end (fx+ p 1))))
+  ;; Checks whether EOI (0xFF 0xD9) sits cleanly at p-back or pos, returning bytes scanned from p-back through 0xD9 or -1.
+  (def- check-eoi-cost ((data str) (end i64) (p-back i64) (pos i64)) -> i64
+    (let ((c1 (if (or (fx< p-back 0) (fx>= p-back end) (not (fx= (byte data p-back) 255)))
+                -1
+                (check-eoi-skip-cost data end (fx+ p-back 1) p-back))))
+      (cond
+        ((fx>= c1 2) c1)
+        ((or (fx< pos 0) (fx>= pos end) (not (fx= (byte data pos) 255))) -1)
+        (t
+         (let ((c2 (check-eoi-skip-cost data end (fx+ pos 1) pos)))
+           (if (fx>= c2 2) (fx+ (if (fx>= pos p-back) (fx- pos p-back) 0) c2) -1))))))
 
   ;; Zero-alloc streaming MCU-row loop: reuses ONE 46 KiB cur-s + ONE 3.8 KiB prev-seam + ONE 3.8 KiB cpack across all rows.
   (def- jdec-420-r5-rows ((cfg JdecR5Cfg) (my i64) (pos i64) (bb i64) (bc i64)
                           (dc0 i64) (dc1 i64) (dc2 i64)
-                          (prev-seam !u8-vec) (cur-s !u8-vec) (cpack !u8-vec) (dst !u8-vec)) -> (res/Result u8-vec str)
+                          (prev-seam !u8-vec) (cur-s !u8-vec) (cpack !u8-vec) (dst !u8-vec)) -> (res/Result (pair u8-vec i64) str)
     (let ((mrows (jdecr5cfg-mrows cfg)))
       (if (fx>= my mrows)
         (let* ((data (jdecr5cfg-data cfg))
                (end (jdecr5cfg-end cfg))
-               (p-back (fx- pos (fxshr bc 3))))
-          (if (or (check-eoi-at data end p-back) (check-eoi-at data end pos))
-            (res/Ok (ops/freeze-u8-local dst))
+               (p-back (fx- pos (fxshr bc 3)))
+               (eoi-c (check-eoi-cost data end p-back pos)))
+          (if (fx>= eoi-c 2)
+            (res/Ok (cons (ops/freeze-u8-local dst) eoi-c))
             (res/Err "")))
         (let* ((st-off (jdecr5cfg-st-off cfg))
                (pw (jdecr5cfg-pw cfg))
@@ -965,11 +973,10 @@
       (let ((q (i64-vec-ref qt i)))
         (if (or (fx< q 1) (fx> q 32767)) nil (qtab-s16-ok? qt (fx+ i 1))))))
 
-  ;; Direct single-pass streaming Baseline 4:2:0 YCbCr->RGB24 decoder (zero intermediate full-frame planes).
-  ;; Returns (Ok rgb-u8-vec) on complete EOI-verified decode, or (Err "") to fall back to generic jpeg_scan.
-  (def decode-420-r5-direct ((data str) (pos i64) (end i64) (w i64) (h i64)
-                             (dc0 i64-vec) (ac0 i64-vec) (dc1 i64-vec) (ac1 i64-vec)
-                             (qy i64-vec) (qc i64-vec)) -> (res/Result u8-vec str)
+  ;; Direct single-pass streaming Baseline 4:2:0 YCbCr->RGB24 decoder returning (Ok (cons rgb eoi-cost)) for budget debit.
+  (def decode-420-r5-direct-work ((data str) (pos i64) (end i64) (w i64) (h i64)
+                                  (dc0 i64-vec) (ac0 i64-vec) (dc1 i64-vec) (ac1 i64-vec)
+                                  (qy i64-vec) (qc i64-vec)) -> (res/Result (pair u8-vec i64) str)
     (if (or (fx< w 32) (fx> w 65535) (fx< h 16) (fx> h 65535)
             (fx< pos 0) (fx< end pos) (fx> end (len data))
             (fx< (i64-vec-len dc0) 2336) (fx< (i64-vec-len ac0) 2336)
@@ -994,6 +1001,15 @@
                               (u8-vec-make (fxshl cw 2) 0)
                               (u8-vec-make 0 0)))))))
 
+  ;; Direct single-pass streaming Baseline 4:2:0 YCbCr->RGB24 decoder (zero intermediate full-frame planes).
+  ;; Returns (Ok rgb-u8-vec) on complete EOI-verified decode, or (Err "") to fall back to generic jpeg_scan.
+  (def decode-420-r5-direct ((data str) (pos i64) (end i64) (w i64) (h i64)
+                             (dc0 i64-vec) (ac0 i64-vec) (dc1 i64-vec) (ac1 i64-vec)
+                             (qy i64-vec) (qc i64-vec)) -> (res/Result u8-vec str)
+    (match (decode-420-r5-direct-work data pos end w h dc0 ac0 dc1 ac1 qy qc)
+      ((res/Err e) (res/Err e))
+      ((res/Ok pr) (res/Ok (car pr)))))
+
   ;; Renders rows r..rend-1 of one scaled 4:2:0 MCU strip (1:1 Y, Cb, Cr) straight to RGB24 via flt=9 bpp=3.
   (def- render-420-scaled-rows! ((dst !u8-vec) (cur-s &u8-vec) (cpack !u8-vec) (my i64) (r i64) (rend i64)
                                  (ms i64) (sw i64) (pw i64)) -> !u8-vec
@@ -1014,12 +1030,14 @@
   ;; Zero-alloc streaming scaled 4:2:0 MCU-row loop (mode 1=1/2, 2=1/4, 3=1/8; reuses ONE L1-hot strip).
   (def- jdec-420-scaled-r5-rows ((cfg JdecR5Cfg) (mode i64) (ms i64) (my i64)
                                  (pos i64) (bb i64) (bc i64) (dc0 i64) (dc1 i64) (dc2 i64)
-                                 (cur-s !u8-vec) (dst !u8-vec)) -> (res/Result u8-vec str)
+                                 (cur-s !u8-vec) (dst !u8-vec)) -> (res/Result (pair u8-vec i64) str)
     (let ((mrows (jdecr5cfg-mrows cfg)))
       (if (fx>= my mrows)
-        (let* ((data (jdecr5cfg-data cfg)) (end (jdecr5cfg-end cfg)) (p-back (fx- pos (fxshr bc 3))))
-          (if (or (check-eoi-at data end p-back) (check-eoi-at data end pos))
-            (res/Ok (ops/freeze-u8-local dst))
+        (let* ((data (jdecr5cfg-data cfg)) (end (jdecr5cfg-end cfg))
+               (p-back (fx- pos (fxshr bc 3)))
+               (eoi-c (check-eoi-cost data end p-back pos)))
+          (if (fx>= eoi-c 2)
+            (res/Ok (cons (ops/freeze-u8-local dst) eoi-c))
             (res/Err "")))
         (let* ((st-off (jdecr5cfg-st-off cfg)) (pw (jdecr5cfg-pw cfg))
                (sw (jdecr5cfg-w cfg)) (sh (jdecr5cfg-h cfg)) (mc (jdecr5cfg-mc cfg))
@@ -1048,10 +1066,10 @@
               (jdec-420-scaled-r5-rows cfg mode ms (fx+ my 1) pos1 bb1 bc1 dc01 dc11 dc21 s6 d1)))))))
 
   ;; Direct single-pass streaming scaled Baseline 4:2:0 YCbCr->RGB24 decoder (scale in {2, 4, 8}, zero full-frame planes).
-  ;; Returns (Ok rgb-u8-vec) on complete EOI-verified decode, or (Err "") to fall back to jpeg_thumb scalar path.
-  (def decode-420-scaled-r5-direct ((data str) (pos i64) (end i64) (w i64) (h i64) (scale i64)
+  ;; Enforces max-bytes before allocating and returns (Ok (cons rgb eoi-cost)), or (Err "") to fall back to scalar path.
+  (def decode-420-scaled-r5-direct ((data str) (pos i64) (end i64) (w i64) (h i64) (scale i64) (max-bytes i64)
                                     (dc0 i64-vec) (ac0 i64-vec) (dc1 i64-vec) (ac1 i64-vec)
-                                    (qy i64-vec) (qc i64-vec)) -> (res/Result u8-vec str)
+                                    (qy i64-vec) (qc i64-vec)) -> (res/Result (pair u8-vec i64) str)
     (let ((mode (cond ((fx= scale 2) 1) ((fx= scale 4) 2) ((fx= scale 8) 3) (t 0))))
       (if (or (fx= mode 0) (fx< w 16) (fx> w 65535) (fx< h 16) (fx> h 65535)
               (fx< pos 0) (fx< end pos) (fx> end (len data))
@@ -1065,10 +1083,11 @@
                (sw (fx/ (fx+ w (fx- scale 1)) scale))
                (sh (fx/ (fx+ h (fx- scale 1)) scale))
                (pw (fx* mc ms))
-               (st-off (fx* pw (fx* 3 ms))))
-          (if (or (fx< sw 1) (fx> sw pw) (fx< sh 1)
-                  (not (qtab-s16-ok? qy 0)) (not (qtab-s16-ok? qc 0))
-                  (fx> (fx* (fx* sw sh) 3) (ops/max-u8-vec-bytes)))
+               (st-off (fx* pw (fx* 3 ms)))
+               (out-b (fx* (fx* sw sh) 3))
+               (lim-b (imin max-bytes (ops/max-u8-vec-bytes))))
+          (if (or (fx< sw 1) (fx> sw pw) (fx< sh 1) (fx> out-b lim-b)
+                  (not (qtab-s16-ok? qy 0)) (not (qtab-s16-ok? qc 0)))
             (res/Err "")
             (let* ((tab (build-jdec-r5-tab dc0 ac0 dc1 ac1 qy qc))
                    (cfg (make-jdecr5cfg data end sw sh pw pw sh mc mrows st-off tab)))

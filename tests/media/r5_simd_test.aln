@@ -1447,14 +1447,67 @@
     (chk-canary p2 16448 16512 165 "w39a 2lit tail")
     (sha256 (cat (u8->str pm) (cat (u8->str pm-hi) (cat (u8->str p2) st))))))
 
-;; Verifies flt=16 scaled modes (0..3) reject mode=4, unaligned pw, short st_off, and nmcu > pw/ms cleanly.
+;; Helper: writes a little-endian u64 into affine u8-vec v at byte offset o.
+(def- put-u64-le! ((v !u8-vec) (o i64) (x i64)) -> !u8-vec
+  (u8-vec-set-u32 (u8-vec-set-u32 v o (fxand x 4294967295)) (fx+ o 4) (fxand (fxshr x 32) 4294967295)))
+
+;; Helper: builds a minimal valid 19456-byte R5 flt=16 table (all-zero Huffman codes -> DC=0/AC=EOB, q=16).
+(def- mk-flt16-mini-tab ((i i64) (dst !u8-vec)) -> !u8-vec
+  (if (fx>= i 1024)
+    (mk-flt16-mini-q 0 dst)
+    (let* (((d0 !u8-vec) (u8-vec-set-u32 dst (fxshl i 2) 1))
+           ((d1 !u8-vec) (u8-vec-set-u32 d0 (fx+ 4096 (fxshl i 2)) 1))
+           ((d2 !u8-vec) (u8-vec-set-u32 d1 (fx+ 8192 (fxshl i 2)) 1)))
+      (mk-flt16-mini-tab (fx+ i 1) (u8-vec-set-u32 d2 (fx+ 12288 (fxshl i 2)) 1)))))
+
+;; Helper: fills qy/qc combined entries (q=16, zz_off=2*i) for mk-flt16-mini-tab.
+(def- mk-flt16-mini-q ((i i64) (dst !u8-vec)) -> !u8-vec
+  (if (fx>= i 64)
+    dst
+    (let* ((w (fxor (fxshl 16 16) (fxshl i 1)))
+           ((d0 !u8-vec) (u8-vec-set-u32 dst (fx+ 16384 (fxshl i 2)) w)))
+      (mk-flt16-mini-q (fx+ i 1) (u8-vec-set-u32 d0 (fx+ 16640 (fxshl i 2)) w)))))
+
+;; Positive write-bounds canary test for flt=16 scaled modes 1 (1/2), 2 (1/4), 3 (1/8) with 256B gap + 64B tail canary.
+(def- test-flt16-scaled-canary ((mode i64) (tab u8-vec) (raw str)) -> i64
+  (let* ((ms (fxshr 16 mode))
+         (nmcu 3)
+         (pw (fx* nmcu ms))
+         (used (fx* pw (fx* 3 ms)))
+         (st-off (fx+ used 256))
+         (tot (fx+ st-off 128))
+         ((s0 !u8-vec) (u8-vec-make tot 165))
+         ((s1 !u8-vec) (put-u64-le! s0 st-off 0))
+         ((s2 !u8-vec) (put-u64-le! s1 (fx+ st-off 8) 0))
+         ((s3 !u8-vec) (put-u64-le! s2 (fx+ st-off 16) 0))
+         ((s4 !u8-vec) (put-u64-le! s3 (fx+ st-off 24) 0))
+         ((s5 !u8-vec) (put-u64-le! s4 (fx+ st-off 32) 0))
+         ((s6 !u8-vec) (put-u64-le! s5 (fx+ st-off 40) 0))
+         ((s7 !u8-vec) (put-u64-le! s6 (fx+ st-off 48) 0))
+         ((s8 !u8-vec) (put-u64-le! s7 (fx+ st-off 56) 0))
+         (out (u8-vec-png-unfilter-row 16 mode s8 pw raw (len raw) tab st-off nmcu))
+         (done (u8-vec-u32-at out (fx+ st-off 48)))
+         (stat (u8-vec-u32-at out (fx+ st-off 56))))
+    (chk-canary out used st-off 165 (cat "flt16 mode=" (cat (str mode) " gap canary")))
+    (chk-canary out (fx+ st-off 64) tot 165 (cat "flt16 mode=" (cat (str mode) " tail canary")))
+    (chk (or (fx= done 0) (and (fx= done nmcu) (fx= stat 0) (fx= (u8-vec-ref out 0) 128)
+                               (fx= (u8-vec-ref out (fx- used 1)) 128)))
+         (cat "flt16 mode=" (cat (str mode) " dc=128 exact"))))
+  0)
+
+;; Verifies flt=16 scaled modes (0..3) reject OOB cleanly AND preserve 256B gap + 64B tail canaries on modes 1..3.
 (def- test-flt16-scaled-oob () -> i64 (!try)
   (let ((tab (u8-vec-make 19456 0))
-        (raw "abcdefgh"))
+        (mtab (mk-flt16-mini-tab 0 (u8-vec-make 19456 0)))
+        (raw "abcdefgh")
+        (zraw (bytes-from-tvec (u8-vec-make 32 0) 0 32)))
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 4 (u8-vec-make 512 0) 16 raw 8 tab 384 1)) "flt16 mode=4 OOB")
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 1 (u8-vec-make 512 0) 12 raw 8 tab 288 1)) "flt16 mode=1 unaligned pw=12 OOB")
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 2 (u8-vec-make 256 0) 8 raw 8 tab 95 2)) "flt16 mode=2 short st_off=95 < 96 OOB")
-    (chk-err (lambda () (u8-vec-png-unfilter-row 16 3 (u8-vec-make 256 0) 4 raw 8 tab 24 3)) "flt16 mode=3 nmcu=3 > pw/2 OOB"))
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 3 (u8-vec-make 256 0) 4 raw 8 tab 24 3)) "flt16 mode=3 nmcu=3 > pw/2 OOB")
+    (test-flt16-scaled-canary 1 mtab zraw)
+    (test-flt16-scaled-canary 2 mtab zraw)
+    (test-flt16-scaled-canary 3 mtab zraw))
   0)
 
 ;; Entry point: runs all R5 suites + Wave 18 extended ops + Wave 39/40 NEON regressions + GC clone stress and returns hex digest.
