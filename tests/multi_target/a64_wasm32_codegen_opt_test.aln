@@ -8,6 +8,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -348,12 +349,13 @@
          (node (find-js-rt "NODE" "node"))
          (bun (find-js-rt "BUN" "bun"))
          (qemu (find-qemu))
+         (st-comp (tk/resolve-selftest-compiler))
          ;; 1. Compiler unit selftests for Track A & Track B positive + hostile-negative IR/bytecode cases
-         (ut (sh/exec-cmd (list comp "--call" "xa-be-a64-opt-trackb-selftest") ""))
+         (ut (sh/exec-cmd (list st-comp "--call" "xa-be-a64-opt-trackb-selftest") ""))
          (f-ut (ck (and (fx= (vec-ref ut 0) 0) (equal (s/trim (vec-ref ut 1)) "t"))
                    "xa-be-a64-opt-trackb-selftest (positive + hostile-negative IR)"
                    (cat (vec-ref ut 1) (vec-ref ut 2))))
-         (ux (sh/exec-cmd (list comp "--call" "xa-be-x64-lv-setcc-ztest-selftest") ""))
+         (ux (sh/exec-cmd (list st-comp "--call" "xa-be-x64-lv-setcc-ztest-selftest") ""))
          (f-ux (ck (and (fx= (vec-ref ux 0) 0) (equal (s/trim (vec-ref ux 1)) "t"))
                    "xa-be-x64-lv-setcc-ztest-selftest (setp+cmove & ztest live-flags)"
                    (cat (vec-ref ux 1) (vec-ref ux 2))))

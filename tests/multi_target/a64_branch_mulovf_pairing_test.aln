@@ -9,6 +9,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -192,6 +193,7 @@
   (let* ((_mk (sh/mkdir-p work))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
+         (st-comp (tk/resolve-selftest-compiler))
          (irv (env-or "IRV" "build/alien-ir-verify"))
          (qemu (sh/find-qemu-aarch64))
          (od (find-a64-objdump))
@@ -219,7 +221,7 @@
          (f5 (if (or (fx= (len od) 0) (null qemu))
                (progn (print "[SKIP] AArch64 disasm check: objdump or qemu binary missing") 0)
                (check-disasm od a2-bin)))
-         (st (sh/exec-cmd (list comp "--call" "xa-be-a64-opt-codegen-selftest") ""))
+         (st (sh/exec-cmd (list st-comp "--call" "xa-be-a64-opt-codegen-selftest") ""))
          (f6 (ck (and (fx= (vec-ref st 0) 0) (equal (s/trim (vec-ref st 1)) "t"))
                "xa-be-a64-opt-codegen-selftest" (cat (vec-ref st 1) (vec-ref st 2))))
          (tot (fx+ (fx+ (fx+ f0 f1) (fx+ f2 f3)) (fx+ f4 (fx+ f5 f6)))))

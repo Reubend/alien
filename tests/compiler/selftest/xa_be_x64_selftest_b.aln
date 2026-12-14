@@ -1,0 +1,860 @@
+;;; tests/compiler/selftest/xa_be_x64_selftest_b.aln -- x86-64 AIR-L Backend Kit: Built-In Self-Test Part B (Stage-0)
+;;; Loaded on demand into build/alien-compiler-selftest (never part of build/alien-compiler).
+
+;; Helper: true if any instruction in `ir` has opcode `op`.
+(def- xa-be-x64-st-has-op-p (ir op)
+  (cond
+    ((null ir) nil)
+    ((fx= (car (car ir)) op) t)
+    (t (xa-be-x64-st-has-op-p (cdr ir) op))))
+
+;; Unit tests (positive and negative) for generalized dead in-place `movs{b,w,l}q` before equal/narrower stores.
+(def xa-be-x64-peep-sext-selftest ()
+  (let* (;; Positive 1: movslq rdx across 3 independent straight-line insns before 32-bit store, rdx dead.
+         (p1 (xa-be-x64-liveness-opt
+               (list (list 135 2 0 0) (list 145 32 2 2)
+                     (list 14 6 1 -4) (list 148 11 0 6 1 0) (list 135 0 11 0)
+                     (list 136 7 0 2) (list 21))))
+         ;; Positive 2: movswq rdx before 16-bit store, rdx dead.
+         (p2 (xa-be-x64-liveness-opt
+               (list (list 143 2 0 0) (list 145 16 2 2) (list 144 7 0 2) (list 21))))
+         ;; Positive 3: movslq rdx before indexed 32-bit store, rdx dead.
+         (p3 (xa-be-x64-liveness-opt
+               (list (list 135 2 0 0) (list 145 32 2 2) (list 43 7 6 2) (list 21))))
+         ;; Negative 1: rdx live after 32-bit store.
+         (n1 (xa-be-x64-liveness-opt
+               (list (list 135 2 0 0) (list 145 32 2 2) (list 136 7 0 2) (list 23 0 2) (list 21))))
+         ;; Negative 2: rdx used as base address of store.
+         (n2 (xa-be-x64-liveness-opt
+               (list (list 135 2 0 0) (list 145 32 2 2) (list 136 2 0 2) (list 21))))
+         ;; Negative 3: movslq before 64-bit store.
+         (n3 (xa-be-x64-liveness-opt
+               (list (list 135 2 0 0) (list 145 32 2 2) (list 3 7 0 2) (list 21))))
+         ;; Negative 4: movswq before wider 32-bit store.
+         (n4 (xa-be-x64-liveness-opt
+               (list (list 143 2 0 0) (list 145 16 2 2) (list 136 7 0 2) (list 21))))
+         ;; Negative 5: rdx used as index register in indexed store.
+         (n5 (xa-be-x64-liveness-opt
+               (list (list 135 2 0 0) (list 145 32 2 2) (list 43 7 2 2) (list 21)))))
+    (if (and (not (xa-be-x64-st-has-op-p p1 145))
+             (not (xa-be-x64-st-has-op-p p2 145))
+             (not (xa-be-x64-st-has-op-p p3 145))
+             (xa-be-x64-st-has-op-p n1 145)
+             (xa-be-x64-st-has-op-p n2 145)
+             (xa-be-x64-st-has-op-p n3 145)
+             (xa-be-x64-st-has-op-p n4 145)
+             (xa-be-x64-st-has-op-p n5 145))
+      t
+      (error "x64 selftest: dead movs{b,w,l}q peephole regression"))))
+
+;; Unit tests (positive and negative) for non-zero guarded `bsf`/`bsr` `mov $imm, r11; cmove` elimination.
+(def xa-be-x64-peep-ctz-selftest ()
+  (let* (;; Positive 1: fall-through after `test rdx, rdx; je .Lz` collapses `mov $64, r11; bsf; cmove`.
+         (p1 (xa-be-x64-liveness-opt
+               (list (list 28 2 2) (list 5 "e" ".Lz")
+                     (list 4 11 64) (list 78 0 2) (list 76 "e" 0 11) (list 21)
+                     (list 0 ".Lz") (list 4 0 0) (list 21))))
+         ;; Positive 2: fall-through after `cmp rdx, 0; je .Lz` collapses `l.clz` `mov $127, r11; bsr; cmove`.
+         (p2 (xa-be-x64-liveness-opt
+               (list (list 10 2 0) (list 5 "e" ".Lz")
+                     (list 4 11 127) (list 139 0 2) (list 76 "e" 0 11) (list 33 0 63) (list 21)
+                     (list 0 ".Lz") (list 4 0 64) (list 21))))
+         ;; Positive 3: branch-target `.Lhit` reached solely from `test rcx, rcx; jne .Lhit` collapses.
+         (p3 (xa-be-x64-liveness-opt
+               (list (list 28 1 1) (list 5 "ne" ".Lhit") (list 4 0 0) (list 21)
+                     (list 0 ".Lhit") (list 4 11 64) (list 78 0 1) (list 76 "e" 0 11) (list 21))))
+         ;; Negative 1: `jne` on fall-through means `rdx == 0`, MUST keep `cmove`.
+         (n1 (xa-be-x64-liveness-opt
+               (list (list 28 2 2) (list 5 "ne" ".Lz")
+                     (list 4 11 64) (list 78 0 2) (list 76 "e" 0 11) (list 21)
+                     (list 0 ".Lz") (list 4 0 0) (list 21))))
+         ;; Negative 2: intervening referenced label before `mov $64, r11` MUST keep `cmove`.
+         (n2 (xa-be-x64-liveness-opt
+               (list (list 28 6 6) (list 5 "e" ".Lmid")
+                     (list 28 2 2) (list 5 "e" ".Lz")
+                     (list 0 ".Lmid") (list 4 11 64) (list 78 0 2) (list 76 "e" 0 11) (list 21)
+                     (list 0 ".Lz") (list 4 0 0) (list 21))))
+         ;; Negative 3: different register tested (`rsi`) than `bsf` source (`rdx`) MUST keep `cmove`.
+         (n3 (xa-be-x64-liveness-opt
+               (list (list 28 6 6) (list 5 "e" ".Lz")
+                     (list 4 11 64) (list 78 0 2) (list 76 "e" 0 11) (list 21)
+                     (list 0 ".Lz") (list 4 0 0) (list 21))))
+         ;; Negative 4: `r11` live after `cmove` MUST keep `mov $64, r11; cmove`.
+         (n4 (xa-be-x64-liveness-opt
+               (list (list 28 2 2) (list 5 "e" ".Lz")
+                     (list 4 11 64) (list 78 0 2) (list 76 "e" 0 11) (list 23 0 11) (list 21)
+                     (list 0 ".Lz") (list 4 0 0) (list 21))))
+         ;; Negative 5: `.Lhit` also reached by unconditional `jmp .Lhit` MUST keep `cmove`.
+         (n5 (xa-be-x64-liveness-opt
+               (list (list 28 1 1) (list 5 "ne" ".Lhit") (list 7 ".Lhit")
+                     (list 0 ".Lhit") (list 4 11 64) (list 78 0 1) (list 76 "e" 0 11) (list 21)))))
+    (if (and (not (xa-be-x64-st-has-op-p p1 76))
+             (not (xa-be-x64-st-has-op-p p2 76))
+             (not (xa-be-x64-st-has-op-p p3 76))
+             (xa-be-x64-st-has-op-p n1 76)
+             (xa-be-x64-st-has-op-p n2 76)
+             (xa-be-x64-st-has-op-p n3 76)
+             (xa-be-x64-st-has-op-p n4 76)
+             (xa-be-x64-st-has-op-p n5 76))
+      t
+      (error "x64 selftest: non-zero bsf/bsr cmove peephole regression"))))
+
+;; AIR-L module for the 64-bit rotate idiom selftests (shared shape on both backends): three rotates (or, xor, add
+;; combines, both half orders) and seven near misses (counts not summing to 64, a half with a second use, two
+;; sources, an arithmetic shift, 32-bit operands, and BigInt `imm-i` counts past the fixnum range in either half,
+;; Neon 98cef53d MEDIUM-1) that must keep their shifts.
+(def xa-be-x64-rot-selftest-src ()
+  "(air-module rot_mod
+     (func rot_p1 ((x i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64))
+         (= (a i64) (l.shl x (i 31)))
+         (= (b i64) (l.shr x (i 33)))
+         (= (d i64) (l.or a b))
+         (ret d)))
+     (func rot_p2 ((x i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64))
+         (= (b i64) (l.shr x (i 1)))
+         (= (a i64) (l.shl x (i 63)))
+         (= (d i64) (l.xor b a))
+         (ret d)))
+     (func rot_p3 ((x i64) (y i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64) (y i64))
+         (= (a i64) (l.shl x (i 7)))
+         (= (b i64) (l.shr x (i 57)))
+         (= (d i64) (l.add b a))
+         (= (e i64) (l.mul d y))
+         (ret e)))
+     (func rot_n1 ((x i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64))
+         (= (a i64) (l.shl x (i 31)))
+         (= (b i64) (l.shr x (i 32)))
+         (= (d i64) (l.or a b))
+         (ret d)))
+     (func rot_n2 ((x i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64))
+         (= (a i64) (l.shl x (i 31)))
+         (= (b i64) (l.shr x (i 33)))
+         (= (d i64) (l.or a b))
+         (= (e i64) (l.add d a))
+         (ret e)))
+     (func rot_n3 ((x i64) (y i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64) (y i64))
+         (= (a i64) (l.shl x (i 31)))
+         (= (b i64) (l.shr y (i 33)))
+         (= (d i64) (l.or a b))
+         (ret d)))
+     (func rot_n4 ((x i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64))
+         (= (a i64) (l.shl x (i 31)))
+         (= (b i64) (l.sar x (i 33)))
+         (= (d i64) (l.or a b))
+         (ret d)))
+     (func rot_n5 ((x i32)) -> (i32)
+       (attrs (effects) (caps))
+       (block entry ((x i32))
+         (= (a i32) (l.shl x (i 31)))
+         (= (b i32) (l.shr x (i 1)))
+         (= (d i32) (l.or a b))
+         (ret d)))
+     (func rot_n6 ((x i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64))
+         (= (a i64) (l.shl x (i 4611686018427387904)))
+         (= (b i64) (l.shr x (i 33)))
+         (= (d i64) (l.or a b))
+         (ret d)))
+     (func rot_n7 ((x i64)) -> (i64)
+       (attrs (effects) (caps))
+       (block entry ((x i64))
+         (= (a i64) (l.shl x (i 31)))
+         (= (b i64) (l.shr x (i -9223372036854775808)))
+         (= (d i64) (l.or a b))
+         (ret d))))")
+
+;; Counts of the 64-bit rotates `(183 r k)` in an x86-64 IR list, in order.
+(def- xa-be-x64-st-ror64-cnts (ir acc)
+  (cond
+    ((null ir) (reverse acc))
+    ((and (pairp (car ir)) (fx= (car (car ir)) 183)) (xa-be-x64-st-ror64-cnts (cdr ir) (cons (nth 2 (car ir)) acc)))
+    (t (xa-be-x64-st-ror64-cnts (cdr ir) acc))))
+
+;; The rotate idiom lowers to one `ror r64, 64-k` with no shift left over (full and fast RA), and every near miss
+;; keeps its shifts and gets no rotate. Op 183 sizes and encodes identically with the Win64 and tc-r15 (Android
+;; x86-64) object options, where op 182 is the 8-byte page-probe pseudo-op (Neon 98cef53d CRITICAL-1).
+(def xa-be-x64-rotate-selftest ()
+  (let* ((pr (xa-air-parse-str (xa-be-x64-rot-selftest-src)))
+         (full (if (car pr) (xa-be-x64-compile-mod (cdr pr) (map) (xa-cmod-new) nil) (xa-air-err "rot parse")))
+         (fast (if (car pr) (xa-be-x64-compile-mod (cdr pr) (map) (xa-cmod-new) t) (xa-air-err "rot parse")))
+         (fi (if (xa-air-err-p full) nil (nth 0 (cdr full))))
+         (ai (if (xa-air-err-p fast) nil (nth 0 (cdr fast))))
+         (r9 (list 183 9 33)))
+    (if (and (not (xa-air-err-p full)) (not (xa-air-err-p fast))
+             (equal (xa-be-x64-st-ror64-cnts (nth 0 fi) nil) (list 33))
+             (equal (xa-be-x64-st-ror64-cnts (nth 1 fi) nil) (list 1))
+             (equal (xa-be-x64-st-ror64-cnts (nth 2 fi) nil) (list 57))
+             (equal (xa-be-x64-st-ror64-cnts (nth 0 ai) nil) (list 33))
+             (equal (xa-be-x64-st-ror64-cnts (nth 2 ai) nil) (list 57))
+             (not (xa-be-x64-st-has-op-p (nth 0 fi) 34)) (not (xa-be-x64-st-has-op-p (nth 0 fi) 35))
+             (not (xa-be-x64-st-has-op-p (nth 1 fi) 34)) (not (xa-be-x64-st-has-op-p (nth 1 fi) 35))
+             (null (xa-be-x64-st-ror64-cnts (nth 3 fi) nil)) (xa-be-x64-st-has-op-p (nth 3 fi) 35)
+             (null (xa-be-x64-st-ror64-cnts (nth 4 fi) nil)) (xa-be-x64-st-has-op-p (nth 4 fi) 35)
+             (null (xa-be-x64-st-ror64-cnts (nth 5 fi) nil)) (xa-be-x64-st-has-op-p (nth 5 fi) 35)
+             (null (xa-be-x64-st-ror64-cnts (nth 6 fi) nil)) (xa-be-x64-st-has-op-p (nth 6 fi) 36)
+             (null (xa-be-x64-st-ror64-cnts (nth 7 fi) nil))
+             (null (xa-be-x64-st-ror64-cnts (nth 8 fi) nil)) (null (xa-be-x64-st-ror64-cnts (nth 9 fi) nil))
+             (null (xa-be-x64-st-ror64-cnts (nth 8 ai) nil)) (null (xa-be-x64-st-ror64-cnts (nth 9 ai) nil))
+             (fx= (xa-inst-size r9 0) 4) (fx= (xa-inst-size-opts r9 0 t) 4)
+             (equal (xa-enc-inst-raw-opts r9 0 (map) nil t t) (xa-enc-ror64-raw 9 33 nil))
+             (equal (xa-enc-inst-raw-opts r9 0 (map) nil nil t) (xa-enc-inst-raw r9 0 (map) nil)))
+      t
+      (error "x64 selftest: 64-bit rotate idiom (ror r64) regression"))))
+
+;; Helper: build a stub AIR-L instruction with op and optional symbolic callee arg.
+(def- xa-be-x64-st-nhr-ins (op callee)
+  (xa-air-mk-inst nil op (if (null callee) nil (list (list 'imm-sym callee))) nil nil nil))
+
+;; Helper: build a minimal one-block AIR-L function from an explicit instruction list.
+(def- xa-be-x64-st-nhr-fn (name insts)
+  (xa-air-mk-fn name nil nil nil nil
+    (list (xa-air-mk-blk nil nil nil insts (xa-air-mk-term 'ret nil nil nil) nil))
+    nil nil nil nil))
+
+;; Selftest: no-heap-regs GFP rejects hp/hl-reading RT helpers, l.arena.*, and transitive non-tail callers.
+(def xa-be-x64-nhr-harden-selftest ()
+  (let* ((fn-pure (xa-be-x64-st-nhr-fn "nhr_pure" nil))
+         (fn-okcall (xa-be-x64-st-nhr-fn "nhr_okcall" (list (xa-be-x64-st-nhr-ins 'call "nhr_pure"))))
+         (fn-sbuf (xa-be-x64-st-nhr-fn "nhr_sbuf" (list (xa-be-x64-st-nhr-ins 'call.rt "rt_w1d_strbuf_writable"))))
+         (fn-eq (xa-be-x64-st-nhr-fn "nhr_eq" (list (xa-be-x64-st-nhr-ins 'call.rt "rt_b_equal"))))
+         (fn-map (xa-be-x64-st-nhr-fn "nhr_map" (list (xa-be-x64-st-nhr-ins 'call.rt "rt_b_map_get"))))
+         (fn-ar (xa-be-x64-st-nhr-fn "nhr_ar" (list (xa-be-x64-st-nhr-ins 'l.arena.enter nil))))
+         (fn-badcall (xa-be-x64-st-nhr-fn "nhr_badcall" (list (xa-be-x64-st-nhr-ins 'call "nhr_eq"))))
+         ;; the raw-f64 reductions are non-collecting leaves; the in-place axpy may allocate a fresh vector
+         (fn-dot (xa-be-x64-st-nhr-fn "nhr_dot" (list (xa-be-x64-st-nhr-ins 'call.rt "rt_b_f64_vec_dot_u")
+                                                      (xa-be-x64-st-nhr-ins 'call.rt "rt_b_f64_vec_sum_u"))))
+         (fn-axpy (xa-be-x64-st-nhr-fn "nhr_axpy" (list (xa-be-x64-st-nhr-ins 'call.rt "rt_fbip_f64_vec_axpy_u"))))
+         (m (xa-be-x64-compute-nhr-fns (list fn-pure fn-okcall fn-sbuf fn-eq fn-map fn-ar fn-badcall fn-dot fn-axpy))))
+    (if (and m (has m "nhr_pure") (has m "nhr_okcall")
+             (not (has m "nhr_sbuf")) (not (has m "nhr_eq"))
+             (not (has m "nhr_map")) (not (has m "nhr_ar"))
+             (not (has m "nhr_badcall")) (has m "nhr_dot") (not (has m "nhr_axpy")))
+      t
+      (error "x64 selftest: no-heap-regs hardening regression"))))
+
+;; Shared AIR-L fixture exercising exact-width volatile load/store, hardware I/O fences, and legacy fences.
+(def xa-be-x64-mmio-selftest-src ()
+  "(air-module mmio_be_st
+     (func mmio_rw32 ((p ptr) (v i32)) -> (i64)
+       (attrs (effects read write sync) (caps))
+       (block entry ((p ptr) (v i32))
+         (l.store.vol (type i32) p (i 4) v)
+         (l.fence io-rel)
+         (= (r32 i32) (l.load.vol (type i32) p (i 0)))
+         (= (r64 i64) (l.zext (type i64) r32))
+         (l.fence (ord io-acq))
+         (ret r64)))
+     (func mmio_rw64 ((p ptr) (v0 i64) (v1 i64)) -> (i64)
+       (attrs (effects read write sync) (caps))
+       (block entry ((p ptr) (v0 i64) (v1 i64))
+         (l.store.vol (type i64) p (i 0) v0)
+         (l.store.vol (type i64) p (i 8) v1)
+         (l.fence (attr ordering \"io-seq\"))
+         (= (d0 i64) (l.load.vol (type i64) p (i 0)))
+         (= (d1 i64) (l.load.vol (type i64) p (i 0)))
+         (ret d1)))
+     (func mmio_pair64 ((p ptr)) -> (i64)
+       (attrs (effects read sync) (caps))
+       (block entry ((p ptr))
+         (= (a i64) (l.load.vol (type i64) p (i 0)))
+         (= (b i64) (l.load.vol (type i64) p (i 8)))
+         (= (s i64) (l.add a b))
+         (ret s)))
+     (func fence_legacy ((p ptr)) -> (i64)
+       (attrs (effects write sync) (caps))
+       (block entry ((p ptr))
+         (l.fence (ord sc))
+         (l.fence (ord acq))
+         (l.fence (ord rel))
+         (ret (i 0)))))")
+
+;; Count non-rbp x86-64 loads (`op 2`) or stores (`op 3`/`142`) in an IR list for MMIO preservation checks.
+(def- xa-be-x64-st-nonfp-mem-cnt (ir store-p n)
+  (if (null ir)
+    n
+    (let* ((ins (car ir)) (op (car ins))
+           (hit (if store-p
+                  (and (or (fx= op 3) (fx= op 142)) (not (fx= (nth 1 ins) 5)))
+                  (and (fx= op 2) (not (fx= (nth 2 ins) 5))))))
+      (xa-be-x64-st-nonfp-mem-cnt (cdr ir) store-p (if hit (fx+ n 1) n)))))
+
+;; Collect opcode-186 fence kinds in order from an x86-64 IR list.
+(def- xa-be-x64-st-fence-kinds (ir acc)
+  (cond
+    ((null ir) (reverse acc))
+    ((and (pairp (car ir)) (fx= (car (car ir)) 186))
+     (xa-be-x64-st-fence-kinds (cdr ir) (cons (nth 1 (car ir)) acc)))
+    (t (xa-be-x64-st-fence-kinds (cdr ir) acc))))
+
+;; Verify x86-64 lowering, peephole preservation, encoding, and sanity checks for volatile MMIO ops and op 186 fences.
+(def xa-be-x64-mmio-selftest ()
+  (let* ((pr (xa-air-parse-str (xa-be-x64-mmio-selftest-src)))
+         (full (if (car pr) (xa-be-x64-compile-mod (cdr pr) (map) (xa-cmod-new) nil) (xa-air-err "mmio parse")))
+         (fast (if (car pr) (xa-be-x64-compile-mod (cdr pr) (map) (xa-cmod-new) t) (xa-air-err "mmio parse")))
+         (fi (if (xa-air-err-p full) nil (nth 0 (cdr full))))
+         (ai (if (xa-air-err-p fast) nil (nth 0 (cdr fast))))
+         (rw32 (if (null fi) nil (nth 0 fi)))
+         (rw64 (if (null fi) nil (nth 1 fi)))
+         (rw64-p (if (null rw64) nil (xa-peephole-o2 rw64)))
+         (leg (if (null fi) nil (nth 3 fi))))
+    (if (and (not (xa-air-err-p full)) (not (xa-air-err-p fast))
+             (xa-be-x64-st-has-op-p rw32 136) (xa-be-x64-st-has-op-p rw32 135)
+             (not (xa-be-x64-st-has-op-p rw32 73))
+             (equal (xa-be-x64-st-fence-kinds rw32 nil) (list 1 0))
+             (equal (xa-be-x64-st-fence-kinds (nth 0 ai) nil) (list 1 0))
+             (equal (xa-be-x64-st-fence-kinds rw64 nil) (list 2))
+             (fx= (xa-be-x64-st-nonfp-mem-cnt rw64 t 0) 2)
+             (fx= (xa-be-x64-st-nonfp-mem-cnt rw64 nil 0) 2)
+             (fx= (xa-be-x64-st-nonfp-mem-cnt rw64-p nil 0) 2)
+             (xa-be-x64-st-has-op-p leg 73) (null (xa-be-x64-st-fence-kinds leg nil))
+             (fx= (xa-op-id "fence") 186)
+             (fx= (xa-inst-size '(186 0) 0) 3) (fx= (xa-inst-size-opts '(186 2) 0 t) 3)
+             (equal (xa-enc-inst-raw '(186 0) 0 (map) nil) (list (xa-pk3 15 174 232)))
+             (equal (xa-enc-inst-raw '(186 1) 0 (map) nil) (list (xa-pk3 15 174 248)))
+             (equal (xa-enc-inst-raw '(186 2) 0 (map) nil) (list (xa-pk3 15 174 240)))
+             (equal (xa-gas-inst '(186 0)) "  lfence\n")
+             (equal (xa-gas-inst '(186 1)) "  sfence\n")
+             (equal (xa-gas-inst '(186 2)) "  mfence\n")
+             (null (xa-be-x64-chk-one-inst '(186 0) 0 nil))
+             (null (xa-be-x64-chk-one-inst '(186 1) 0 nil))
+             (null (xa-be-x64-chk-one-inst '(186 2) 0 nil))
+             (not (null (xa-be-x64-chk-one-inst '(186 3) 0 nil)))
+             (null (xa-be-x64-chk-one-inst '(184 0 1) 0 nil))
+             (null (xa-be-x64-chk-one-inst '(185 8 1) 0 nil))
+             (fx= (xa-inst-size '(184 0 1) 0) 4) (fx= (xa-inst-size '(185 8 1) 0) 5))
+      t
+      (error "x64 selftest: MMIO volatile load/store and op 186 fence regression"))))
+
+;; Verify exact CFG-sound CRF `cs -> r11` demotion across positive (loop, disjoint r11, dead-before-call)
+;; and negative (live-across-call, live-on-entry, r11 overlap, dead-write clobber, same-ins, mov-ripr) shapes.
+(def xa-be-x64-crf-demote-selftest ()
+  (let* ((kept (list (cons -16 3)))
+         (p-loop '((0 "f1") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (1 3 7) (0 1) (23 0 3) (12 6 1) (28 6 6) (5 "g" 1)
+                   (14 11 7 8) (2 0 11 0) (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (p-call '((0 "f2") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (148 3 7 6 0 0) (3 3 8 0) (9 "xfn_cal")
+                   (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (n-call '((0 "f3") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (1 3 7) (9 "xfn_cal") (23 0 3)
+                   (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (n-ent  '((0 "f4") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (23 0 3) (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (n-ovl  '((0 "f5") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (1 3 7) (1 11 6) (23 0 3) (23 0 11)
+                   (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (n-dwcs '((0 "f6") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (1 11 6) (4 3 9) (1 0 11)
+                   (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (n-dw11 '((0 "f7") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (1 3 7) (4 11 9) (1 0 3)
+                   (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (n-both '((0 "f8") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (1 11 7) (1 3 11) (1 0 3)
+                   (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (n-ripr '((0 "f9") (18 5) (1 5 4) (20 0) (12 4 8) (3 5 -16 3)
+                   (1 3 7) (17 "xg" 3)
+                   (2 3 5 -16) (1 4 5) (19 5) (21)))
+         (r1 (xa-be-x64-crf-demote-loop p-loop kept (map) nil))
+         (r2 (xa-be-x64-crf-demote-loop p-call kept (map) nil)))
+    (if (and (null (cdr r1)) (equal (nth 6 (car r1)) '(1 11 7)) (equal (nth 8 (car r1)) '(23 0 11))
+             (null (cdr r2)) (equal (nth 6 (car r2)) '(148 11 7 6 0 0)) (equal (nth 7 (car r2)) '(3 11 8 0))
+             (equal (cdr (xa-be-x64-crf-demote-loop n-call kept (map) nil)) kept)
+             (equal (cdr (xa-be-x64-crf-demote-loop n-ent kept (map) nil)) kept)
+             (equal (cdr (xa-be-x64-crf-demote-loop n-ovl kept (map) nil)) kept)
+             (equal (cdr (xa-be-x64-crf-demote-loop n-dwcs kept (map) nil)) kept)
+             (equal (cdr (xa-be-x64-crf-demote-loop n-dw11 kept (map) nil)) kept)
+             (equal (cdr (xa-be-x64-crf-demote-loop n-both kept (map) nil)) kept)
+             (equal (cdr (xa-be-x64-crf-demote-loop n-ripr kept (map) nil)) kept))
+      t
+      (error "x64 selftest: CRF cs->r11 demotion regression"))))
+
+;; Fixture: a framed allocation-free leaf after the forward peephole folded its epilogue reloads of the never-written
+;; `r12`/`r13`, behind a prologue `push-i hdr`. It saves `rbx` (reloaded), `r12`, `r13` and a scratch `rbx` copy at
+;; `-56` (never read), then guard-traps to rt_err_i64_val.
+(def- xa-be-x64-st-dss-nhr-ir (hdr)
+  (list (list 0 "f_nhr") (list 18 5) (list 1 5 4) (list 20 hdr) (list 12 4 56)
+        (list 3 5 -16 3) (list 3 5 -40 12) (list 3 5 -48 13) (list 3 5 -56 3)
+        (list 13 6 7) (list 5 "ne" 1) (list 2 3 5 -16) (list 1 4 5) (list 19 5) (list 21)
+        (list 0 1) (list 1 7 6) (list 9 "rt_err_i64_val") (list 75)))
+
+;; Dead-slot-store elimination over xa-be-x64-st-dss-nhr-ir `hdr`: the kept-store flags of slots -40, -48 and -56.
+(def- xa-be-x64-st-dss-nhr-kept (hdr)
+  (let* ((ir (xa-be-x64-st-dss-nhr-ir hdr))
+         (out (xa-be-x64-dss-filter ir -8 -1000000000 (xa-be-x64-dss-scan ir (map)) nil)))
+    (list (xa-be-x64-ir-has-exact-op-p out (list 3 5 -40 12))
+          (xa-be-x64-ir-has-exact-op-p out (list 3 5 -48 13))
+          (xa-be-x64-ir-has-exact-op-p out (list 3 5 -56 3)))))
+
+;; Selftest: dead-slot-store elimination keeps the `r12`/`r13` save slots a no-heap-regs header declares (an error trap
+;; makes rt_restore_heap_regs reload them, so dropping a save leaves it loading stale stack bytes into r12/r13), drops
+;; them under a plain `push-i 0` header, drops dead local emergency scratch saves even with variadic GC-slot `lea` or
+;; another block's `movsd` scratch reuse, and still bails on `lea` into `[safe-slot-min, gc-floor)`.
+(def xa-be-x64-dss-nhr-selftest ()
+  (let* ((emg-ir (list (list 0 "f_emg") (list 18 5) (list 1 5 4) (list 20 2) (list 12 4 48)
+                       (list 3 5 -48 1) (list 1 1 7) (list 3 5 -40 1) (list 2 1 5 -48)
+                       (list 3 5 -48 1) (list 1 1 6) (list 3 5 -32 1) (list 2 1 5 -48)
+                       (list 14 6 5 -24) (list 4 7 1) (list 9 "rt_b_string_append")
+                       (list 0 9) (list 96 5 -48 0) (list 95 0 5 -48)
+                       (list 2 0 5 -40) (list 1 4 5) (list 19 5) (list 21)))
+         (emg-out (xa-be-x64-liveness-opt-r3 emg-ir nil nil nil -1000000000 nil))
+         (dss-gc-lea (xa-be-x64-dss-scan-ex
+                       (list (list 14 6 5 -24) (list 3 5 -48 1) (list 21)) -24 -1000000000 (map)))
+         (dss-raw-lea (xa-be-x64-dss-scan-ex
+                        (list (list 14 6 5 -48) (list 3 5 -48 1) (list 21)) -24 -1000000000 (map)))
+         (dss-fr (vec 'x64-frame t nil 4 0 5 0 nil nil (map)
+                   -80 -96 -112 -128 144 144 (map) nil (map) nil 0 0 (map) 0 0 (map) nil 0 t))
+         (dss-catch-str (xa-be-x64-dead-slot-stores
+                          (list (list 0 "f_dss_catch_s") (list 3 5 -56 3) (list 15 0 ".Lh")
+                                (list 9 "xfn_risky") (list 7 ".Lok")
+                                (list 0 ".Lok") (list 21) (list 0 ".Lh") (list 2 0 5 -56) (list 21))
+                          dss-fr -1000000000 nil))
+         (dss-catch-int (xa-be-x64-dead-slot-stores
+                          (list (list 0 "f_dss_catch_i") (list 3 5 -56 3) (list 15 0 7)
+                                (list 9 "xfn_risky") (list 7 8)
+                                (list 0 8) (list 21) (list 0 7) (list 2 0 5 -56) (list 21))
+                          dss-fr -1000000000 nil))
+         (dss-cfg-dead (xa-be-x64-dead-slot-stores
+                         (list (list 0 "f_dss_cfg_dead") (list 3 5 -56 3) (list 7 ".Lb1")
+                               (list 0 ".Lb1") (list 3 5 -56 1) (list 2 0 5 -56) (list 21))
+                         dss-fr -1000000000 nil))
+         (dss-ufr (vec 'x64-frame nil nil 0 0 0 0 '("rbx" "r14" "r15")
+                    '(("rbx" . -16) ("r14" . -24) ("r15" . -32)) (map)
+                    -48 -64 -80 -96 96 104 (map) nil (map) nil 0 0 (map) 0 8 (map) nil 0 t))
+         (dss-trap (xa-be-x64-dead-slot-stores
+                     (list (list 0 "f_dss_trap") (list 18 5) (list 1 5 4) (list 20 0) (list 12 4 96)
+                           (list 3 5 -16 3) (list 3 5 -24 14) (list 3 5 -32 15) (list 3 5 -40 1)
+                           (list 70 3 528) (list 9 "rt_err_type") (list 75))
+                     dss-ufr -1000000000 nil)))
+    (if (and (equal (xa-be-x64-st-dss-nhr-kept 1515870806) (list t t nil))
+             (equal (xa-be-x64-st-dss-nhr-kept 1515870800) (list t nil nil))
+             (equal (xa-be-x64-st-dss-nhr-kept 1515870726) (list nil t nil))
+             (equal (xa-be-x64-st-dss-nhr-kept 0) (list nil nil nil))
+             (not (xa-be-x64-ir-has-exact-op-p emg-out (list 3 5 -48 1)))
+             (not (xa-be-x64-ir-has-exact-op-p emg-out (list 2 1 5 -48)))
+             (not (eq dss-gc-lea 'bail))
+             (eq dss-raw-lea 'bail)
+             (xa-be-x64-ir-has-exact-op-p dss-catch-str (list 3 5 -56 3))
+             (xa-be-x64-ir-has-exact-op-p dss-catch-int (list 3 5 -56 3))
+             (not (xa-be-x64-ir-has-exact-op-p dss-cfg-dead (list 3 5 -56 3)))
+             (xa-be-x64-ir-has-exact-op-p dss-cfg-dead (list 3 5 -56 1))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -16 3))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -24 14))
+             (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -32 15))
+             (not (xa-be-x64-ir-has-exact-op-p dss-trap (list 3 5 -40 1))))
+      t
+      (error "x64 selftest: dead-slot-store / emergency-scratch liveness regression failed"))))
+
+;; Golden SIB vector move encodings `(ins . hex)` (xa-enc-vsib-raw): rbp / r13 bases at disp 0 keep a disp8 0, rsp /
+;; r12 bases and r12 / r13 indexes, REX.R/X/B and VEX ~R/~X/~B, disp8 and disp32, both SSE and both VEX.256 kinds.
+(def- xa-be-x64-st-vsib-golden ()
+  (list (cons '(210 0 0 1 0 0 0) "660f100408") (cons '(210 15 5 1 0 0 0) "66440f107c0d00")
+        (cons '(210 0 13 0 0 0 1) "f3410f6f440500") (cons '(210 8 13 12 -129 3 1) "f3470f6f84e57fffffff")
+        (cons '(211 4 0 7 127 3 0) "660f117cc47f") (cons '(211 12 13 15 128 0 3) "c4017e7fbc2c80000000")
+        (cons '(210 0 0 1 0 0 2) "c4e17d100408")))
+
+;; True when every golden case of `gs` passes the MIR checker and encodes to its bytes at its size-table length.
+(def- xa-be-x64-st-vsib-golden-ok (gs)
+  (cond
+    ((null gs) t)
+    ((let ((chs (xa-enc-inst-raw (car (car gs)) 0 (map) nil)))
+       (and (equal (xa-chunks-to-hex-safe (reverse chs)) (cdr (car gs)))
+            (fx= (xa-inst-size (car (car gs)) 0) (xa-enc-chunks-len chs 0))
+            (null (xa-be-x64-chk-one-inst (car (car gs)) 0 nil))))
+     (xa-be-x64-st-vsib-golden-ok (cdr gs)))
+    (t nil)))
+
+;; Size-table mismatches (from `bad`) over encodings n..16127 of the SIB vector move matrix: bases {rax, rbp, rsp, r8,
+;; r12, r13} x indexes {rax, rcx, rbp, r8, r12, r13} x xmm {0, 7, 8, 15} x scales {1, 8} x displacements {0, 8, 127,
+;; 128, -128, -129, 4096} x kinds 0..3 x load / store.
+(def- xa-be-x64-st-vsib-matrix (n bad)
+  (if (fx>= n 16128)
+    bad
+    (let* ((q1 (fx/ n 6)) (q2 (fx/ q1 6)) (q3 (fx/ q2 4)) (q4 (fx/ q3 2)) (q5 (fx/ q4 7))
+           (b (nth (fxmod n 6) '(0 5 4 8 12 13)))
+           (i (nth (fxmod q1 6) '(0 1 5 8 12 13)))
+           (x (nth (fxmod q2 4) '(0 7 8 15)))
+           (sc (fx* 3 (fxmod q3 2)))
+           (d (nth (fxmod q4 7) '(0 8 127 128 -128 -129 4096)))
+           (k (fxmod q5 4))
+           (ins (if (fx= (fx/ q5 4) 0) (list 210 x b i d sc k) (list 211 b i x d sc k))))
+      (xa-be-x64-st-vsib-matrix (fx+ n 1)
+        (if (fx= (xa-inst-size ins 0) (xa-enc-chunks-len (xa-enc-inst-raw ins 0 (map) nil) 0)) bad (fx+ bad 1))))))
+
+;; Vector address selection (xa-be-x64-v-mem-addr) over vregs b (r13), i (r12), sp (rsp) and a spilled s: `(base idx
+;; disp sc)` with the scratch-r11 load it emits, or nil when the address needs the slow path.
+(def- xa-be-x64-st-vsib-addr (ob oo ext)
+  (let* ((fr (vec 'x64-frame nil nil 0 0 0 0 nil nil (map) -16 -24 -32 -40 48 48 (map) nil (map) nil 0 0 (map) 0 0 (map)))
+         (vm (put (put (put (put (map) "s" 3) "sp" 2) "i" 1) "b" 0))
+         (lm (put (put (put (put (map) 3 (list 'gc-slot 2)) 2 "rsp") 1 "r12") 0 "r13"))
+         (ad (xa-be-x64-v-mem-addr ob oo ext lm vm fr (list nil nil (xa-cmod-new)))))
+    (if (null ad) nil (list (nth 0 ad) (nth 1 ad) (nth 2 ad) (nth 3 ad) (nth 0 (nth 4 ad))))))
+
+;; AIR fixture for the vector offset fold (xa-be-x64-vsib-fold-fn): o and p fold into their vector uses, q keeps a
+;; non-vector use and r is returned, so both stay.
+(def- xa-be-x64-st-vsib-fold-src ()
+  "(air-module vf
+     (func vf ((b val) (x i64) (y i64)) -> (i64)
+       (attrs (effects read write) (caps))
+       (block entry ((b val) (x i64) (y i64))
+         (= (o i64) (l.add x (i 24)))
+         (= (p i64) (l.sub x (i 8)))
+         (= (q i64) (l.add (i 16) y))
+         (= (r i64) (l.add y (i 8)))
+         (= (v (v f64 2)) (v.load (type (v f64 2)) b o))
+         (v.store (type (v f64 2)) b p v)
+         (= (w (v f64 2)) (v.load (type (v f64 2)) b q))
+         (= (z i64) (l.add r q))
+         (ret z))))")
+
+;; Selftest of the SIB vector moves 210 / 211: golden encodings, the size table over the whole encoding matrix, MIR
+;; checker rejections (rsp index, kind, scale), address selection (swap, spill, displacement limits) and the fold.
+(def xa-be-x64-vsib-selftest ()
+  (let* ((pr (xa-air-parse-str (xa-be-x64-st-vsib-fold-src)))
+         (fn0 (if (car pr) (car (xa-air-mod-funcs (cdr pr))) nil))
+         (fn1 (if (null fn0) nil (xa-be-x64-vsib-fold-fn fn0)))
+         (ins1 (if (null fn1) nil (xa-air-blk-insts (vec-ref (xa-air-fn-blocks fn1) 0))))
+         (vt1 (if (null fn1) nil (xa-air-fn-valtbl fn1))))
+    (if (and (xa-be-x64-st-vsib-golden-ok (xa-be-x64-st-vsib-golden))
+             (fx= (xa-be-x64-st-vsib-matrix 0 0) 0)
+             (not (null (xa-be-x64-chk-one-inst '(210 0 8 4 0 0 0) 0 nil)))
+             (not (null (xa-be-x64-chk-one-inst '(211 8 4 0 0 0 1) 0 nil)))
+             (not (null (xa-be-x64-chk-one-inst '(210 0 8 1 0 0 4) 0 nil)))
+             (not (null (xa-be-x64-chk-one-inst '(211 8 1 0 0 4 0) 0 nil)))
+             (equal (xa-be-x64-st-vsib-addr '(var "b") '(var "i") nil) '(13 12 0 0 nil))
+             (equal (xa-be-x64-st-vsib-addr '(var "b") '(var "i") '((imm-i -129))) '(13 12 -129 0 nil))
+             (equal (xa-be-x64-st-vsib-addr '(var "b") '(var "sp") nil) '(4 13 0 0 nil))
+             (equal (xa-be-x64-st-vsib-addr '(var "s") '(var "i") '((imm-i 8))) '(11 12 8 0 ((2 11 5 -32))))
+             (equal (xa-be-x64-st-vsib-addr '(var "b") '(imm-i 4096) nil) '(13 -1 4096 0 nil))
+             (null (xa-be-x64-st-vsib-addr '(var "b") '(imm-i 4294967296) nil))
+             (null (xa-be-x64-st-vsib-addr '(var "b") '(var "i") '((imm-i 2147483648))))
+             (null (xa-be-x64-st-vsib-addr '(var "s") '(var "s") nil))
+             (not (null ins1)) (fx= (vec-len ins1) 6)
+             (equal (cdr (xa-air-inst-args (vec-ref ins1 2))) '((var "b") (var "x") (imm-i 24)))
+             (equal (cdr (xa-air-inst-args (vec-ref ins1 3))) '((var "b") (var "x") (var "v") (imm-i -8)))
+             (equal (cdr (xa-air-inst-args (vec-ref ins1 4))) '((var "b") (var "q")))
+             (null (xa-air-v-val-entry "o" vt1)) (equal (nth 4 (xa-air-v-val-entry "z" vt1)) 5))
+      t
+      (error "x64 selftest: SIB vector move (210 / 211) encoding, selection or offset fold regression"))))
+
+;; AIR fixture of the 256-bit `f64` lowerings the dual-width loop vectorizer emits: loads, broadcasts of a parameter and
+;; of an immediate, `v.sub`, `v.div`, `v.sqrt`, `v.mul`, a store, `v.zeroupper`, and the `avx2-fma` CPU select.
+(def- xa-be-x64-st-avx2-src ()
+  "(air-module avx2_ops (attrs privileged)
+     (func t_v4 ((p ptr) (k f64)) -> (i64)
+       (attrs (effects read write sync) noguard)
+       (block b0 ((p ptr) (k f64))
+         (= (h b1) (l.cpu.has (sym avx2-fma)))
+         (= (a (vec f64 4)) (v.load (type (vec f64 4)) p (i 0)))
+         (= (b (vec f64 4)) (v.load (type (vec f64 4)) p (i 32)))
+         (= (c (vec f64 4)) (v.broadcast (type (vec f64 4)) k))
+         (= (d (vec f64 4)) (v.broadcast (type (vec f64 4)) (f 0.5)))
+         (= (e (vec f64 4)) (v.sub a b))
+         (= (f (vec f64 4)) (v.div e c))
+         (= (g (vec f64 4)) (v.sqrt f))
+         (= (q (vec f64 4)) (v.mul g d))
+         (v.store (type (vec f64 4)) p (i 64) q)
+         (v.zeroupper)
+         (= (r i64) (l.zext (type i64) h))
+         (ret r))))")
+
+;; True when some IR list of `irs` contains opcode `op`.
+(def- xa-be-x64-st-irs-op-p (irs (op i64))
+  (cond
+    ((null irs) nil)
+    ((xa-be-x64-ir-has-op-p (car irs) op) t)
+    (t (xa-be-x64-st-irs-op-p (cdr irs) op))))
+
+;; True when IR list `ir` loads the cached `rt_has_avx2_fma` flag into a GPR (`(16 r "rt_has_avx2_fma")`).
+(def- xa-be-x64-st-avx2-flag-p (ir)
+  (cond
+    ((null ir) nil)
+    ((and (pairp (car ir)) (fx= (car (car ir)) 16) (equal (nth 2 (car ir)) "rt_has_avx2_fma")) t)
+    (t (xa-be-x64-st-avx2-flag-p (cdr ir)))))
+
+;; Golden encodings `(ins . hex)` of the 256-bit `vsubpd` / `vdivpd` (VEX.256 66 0F 5C / 5E) and `vsqrtpd` (51) forms,
+;; low and high registers (VEX ~R / ~X / ~B), each equal to the GNU as encoding of the same instruction.
+(def- xa-be-x64-st-avx2-golden ()
+  (list (cons '(212 0 1 2) "c4e1755cc2") (cons '(212 8 9 10) "c441355cc2") (cons '(213 15 0 15) "c4417d5eff")
+        (cons '(213 3 12 4) "c4e11d5edc") (cons '(214 0 1) "c4e17d51c1") (cons '(214 12 9) "c4417d51e1")
+        (cons '(214 2 15) "c4c17d51d7")))
+
+;; The loop self-test fixtures of xa-air-opt-lv-st-ms-src after the loop pass (dual-width `f64` rewrites), or nil.
+(def- xa-be-x64-st-avx2-loop-mod ()
+  (let ((pr (xa-air-parse-str (cat "(air-module lv_st (attrs privileged)\n" (cat (xa-air-opt-lv-st-ms-src) ")\n")))))
+    (if (car pr) (xa-air-opt-loop-mod (cdr pr)) nil)))
+
+;; Address forms (xa-be-x64-v-mem-form) of `(bg og b-var otag oimm d0)` cases and their expected forms: every form, a
+;; spilled base and offset (the dual-width compile crash), an rsp pair, a non-variable spilled base and displacements
+;; outside the signed 32-bit range.
+(def- xa-be-x64-st-avx2-forms ()
+  (list (cons '(0 -1 t imm-i 8 0) 'imm) (cons '(-1 -1 t imm-i 8 0) 'imm-r11) (cons '(-1 -1 nil imm-i 8 0) nil)
+        (cons '(0 1 t var nil 0) 'sib) (cons '(0 4 t var nil 0) 'sib-swap) (cons '(4 4 t var nil 0) nil)
+        (cons '(-1 1 t var nil 0) 'b11) (cons '(-1 4 t var nil 0) 'b11-swap) (cons '(-1 1 nil var nil 0) nil)
+        (cons '(0 -1 t var nil 0) 'o11) (cons '(-1 -1 t var nil 0) nil) (cons '(0 1 t var nil 2147483648) nil)
+        (cons '(0 -1 t imm-i 2147483648 0) nil) (cons '(0 1 t imm-f nil 0) nil)))
+
+;; True when every case of `cs` (xa-be-x64-st-avx2-forms) gets its expected address form.
+(def- xa-be-x64-st-avx2-forms-ok (cs)
+  (cond
+    ((null cs) t)
+    ((let ((a (car (car cs))))
+       (eq (xa-be-x64-v-mem-form (nth 0 a) (nth 1 a) (nth 2 a) (nth 3 a) (nth 4 a) (nth 5 a)) (cdr (car cs))))
+     (xa-be-x64-st-avx2-forms-ok (cdr cs)))
+    (t nil)))
+
+;; AIR fixture for the synthetic-allocation checks of xa-be-x64-st-avx2-unlowered: a 256-bit load, `f64` broadcast, add
+;; and store, a 128-bit load and a 256-bit `i64` broadcast.
+(def- xa-be-x64-st-avx2-alloc-src ()
+  "(air-module avx2_alloc (attrs privileged)
+     (func t_al ((p ptr) (q ptr) (o i64) (k f64)) -> ()
+       (attrs (effects read write) noguard)
+       (block b0 ((p ptr) (q ptr) (o i64) (k f64))
+         (= (a (vec f64 4)) (v.load (type (vec f64 4)) p o))
+         (= (b (vec f64 4)) (v.broadcast (type (vec f64 4)) k))
+         (= (c (vec f64 4)) (v.add a b))
+         (v.store (type (vec f64 4)) q o c)
+         (= (h (vec f64 2)) (v.load (type (vec f64 2)) p o))
+         (= (n (vec f64 4)) (v.min a c))
+         (= (m (vec i64 4)) (v.broadcast (type (vec i64 4)) o))
+         (= (g (vec i8 32)) (v.broadcast (type (vec i8 32)) o))
+         (= (e (vec f32 8)) (v.broadcast (type (vec f32 8)) (f 1.5)))
+         (ret))))")
+
+;; Name -> vreg id map giving the names of `ns` the ids i, i + 1, ... in order.
+(def- xa-be-x64-st-avx2-vmap (ns (i i64) m)
+  (if (null ns) m (xa-be-x64-st-avx2-vmap (cdr ns) (fx+ i 1) (put m (car ns) i))))
+
+;; Location map (vreg id -> location) of the fixture's values p q o k a b c h n m g e (ids 0..11) from `locs`, nil
+;; entries left unallocated.
+(def- xa-be-x64-st-avx2-locs (locs (i i64) m)
+  (cond
+    ((null locs) m)
+    ((null (car locs)) (xa-be-x64-st-avx2-locs (cdr locs) (fx+ i 1) m))
+    (t (xa-be-x64-st-avx2-locs (cdr locs) (fx+ i 1) (put m i (car locs))))))
+
+;; Which fixture instructions (indexes 0..8) xa-be-x64-wide-inst-bad-p reports under the locations `locs`, as a list
+;; of booleans.
+(def- xa-be-x64-st-avx2-bad (insts valtbl vmap locs)
+  (xa-be-x64-st-avx2-bad-go insts valtbl vmap (xa-be-x64-st-avx2-locs locs 0 (map)) 8 nil))
+
+;; Reports of fixture instructions 0..k under the location map `lm`, consed onto `acc` in index order.
+(def- xa-be-x64-st-avx2-bad-go (insts valtbl vmap lm (k i64) acc)
+  (if (fx< k 0)
+    acc
+    (xa-be-x64-st-avx2-bad-go insts valtbl vmap lm (fx- k 1) (cons (xa-be-x64-wide-inst-bad-p (vec-ref insts k) valtbl vmap lm) acc))))
+
+;; Synthetic-allocation checks of the AVX2 dual-width fallback test (xa-be-x64-wide-inst-bad-p): with everything in
+;; registers only the 256-bit min (no dual-width arm emits one) and the `f32` splat of a literal are reported; a load
+;; whose base and offset both sit in stack slots is reported while one spilled address operand (loaded into r11) is
+;; not; an `i64` splat lowers from a register or a slot (through r11) but a `u8` splat only from a register; a spilled
+;; 256-bit result or operand and an unallocated stored value are reported; a 128-bit load never is. Returns the
+;; failure list.
+(def- xa-be-x64-st-avx2-unlowered ()
+  (let* ((pr (xa-air-parse-str (xa-be-x64-st-avx2-alloc-src)))
+         (fn (if (car pr) (car (xa-air-mod-funcs (cdr pr))) nil))
+         (insts (if (null fn) nil (xa-air-blk-insts (vec-ref (xa-air-fn-blocks fn) 0))))
+         (vt (if (null fn) nil (xa-air-fn-valtbl fn)))
+         (vm (xa-be-x64-st-avx2-vmap (list "p" "q" "o" "k" "a" "b" "c" "h" "n" "m" "g" "e") 0 (map)))
+         (rs (list "rdi" "rsi" "rdx" "xmm0" "xmm1" "xmm2" "xmm3" "xmm4" "xmm5" "xmm6" "xmm7" "xmm8"))
+         (sl0 (list 'raw-slot 0))
+         (sl1 (list 'raw-slot 1))
+         (sl2 (list 'raw-slot 2 'simd)))
+    (if (null insts)
+      (list 'avx2-alloc-parse)
+      (->> nil
+        (cons (if (xa-be-x64-st-avx2-forms-ok (xa-be-x64-st-avx2-forms)) nil (list 'avx2-mem-forms)))
+        (cons (if (equal (xa-be-x64-st-avx2-bad insts vt vm rs) (list nil nil nil nil nil t nil nil t)) nil (list 'avx2-alloc-regs)))
+        (cons (if (equal (xa-be-x64-st-avx2-bad insts vt vm
+                           (list sl0 "rsi" sl1 "xmm0" "xmm1" "xmm2" "xmm3" "xmm4" "xmm5" "xmm6" "xmm7" "xmm8"))
+                         (list t nil nil nil nil t nil t t))
+                nil
+                (list 'avx2-alloc-both-spilled)))
+        (cons (if (equal (xa-be-x64-st-avx2-bad insts vt vm
+                           (list sl0 "rsi" "rdx" "xmm0" "xmm1" "xmm2" "xmm3" "xmm4" "xmm5" "xmm6" "xmm7" "xmm8"))
+                         (list nil nil nil nil nil t nil nil t))
+                nil
+                (list 'avx2-alloc-base-spilled)))
+        (cons (if (equal (xa-be-x64-st-avx2-bad insts vt vm
+                           (list "rdi" "rsi" "rdx" "xmm0" sl2 "xmm2" nil "xmm4" "xmm5" "xmm6" "xmm7" "xmm8"))
+                         (list t nil t t nil t nil nil t))
+                nil
+                (list 'avx2-alloc-vector-spilled)))))))
+
+;; AVX2 dual-width regression checks (part of xa-be-x64-simd-selftest): golden 212 / 213 / 214 encodings, the checked
+;; 256-bit lowering of every op the vectorizer emits (the `avx2-fma` select as one flag load), the fallback test on
+;; synthetic allocations (xa-be-x64-st-avx2-unlowered), and a vectorized dual-width loop module that keeps its 256-bit
+;; arm under the full allocator and, under the fast allocator (no spill-free proof), compiles with every select sent to
+;; its 128-bit arm. Returns the failure list (nil when all pass).
+(def xa-be-x64-avx2-dual-selftest ()
+  (let* ((pr (xa-air-parse-str (xa-be-x64-st-avx2-src)))
+         (res (if (car pr) (xa-be-x64-compile-mod-full-opts (cdr pr) (map) (xa-cmod-new) nil t t t) (xa-air-err "parse")))
+         (ir (if (xa-air-err-p res) nil (nth 0 (nth 0 (cdr res)))))
+         (lm (xa-be-x64-st-avx2-loop-mod))
+         (full (if (null lm) (xa-air-err "loop") (xa-be-x64-compile-mod-full-opts lm (map) (xa-cmod-new) nil t t t)))
+         (fast (if (null lm) (xa-air-err "loop") (xa-be-x64-compile-mod-full-opts lm (map) (xa-cmod-new) t t t t)))
+         (firs (if (xa-air-err-p full) nil (nth 0 (cdr full))))
+         (sirs (if (xa-air-err-p fast) nil (nth 0 (cdr fast)))))
+    (->> (xa-be-x64-st-avx2-unlowered)
+      (cons (if (xa-be-x64-st-vsib-golden-ok (xa-be-x64-st-avx2-golden)) nil (list 'avx2-golden)))
+      (cons (if (xa-air-err-p res) (list 'avx2-ops (cdr res)) nil))
+      (cons (if (and (xa-be-x64-ir-has-op-p ir 212) (xa-be-x64-ir-has-op-p ir 213) (xa-be-x64-ir-has-op-p ir 214)
+                     (xa-be-x64-ir-has-op-p ir 165) (xa-be-x64-ir-has-op-p ir 109) (xa-be-x64-ir-has-op-p ir 105)
+                     (xa-be-x64-st-avx2-flag-p ir))
+              nil
+              (list 'avx2-lowering ir)))
+      (cons (if (xa-air-err-p full) (list 'avx2-loop-full (cdr full)) nil))
+      (cons (if (xa-air-err-p fast) (list 'avx2-loop-fast (cdr fast)) nil))
+      (cons (if (and (xa-be-x64-st-irs-op-p firs 105) (xa-be-x64-st-irs-op-p firs 108) (xa-be-x64-st-irs-op-p firs 109))
+              nil
+              (list 'avx2-loop-ymm)))
+      (cons (if (or (null sirs) (xa-be-x64-st-irs-op-p sirs 105) (xa-be-x64-st-irs-op-p sirs 108)
+                    (xa-be-x64-st-irs-op-p sirs 109) (xa-be-x64-st-irs-op-p sirs 212))
+              (list 'avx2-loop-fast-strip)
+              nil)))))
+
+;; Verify x86-64 `raw-mv` / multi-return liveness and callee-saved remapping invariants: with `mv-ret-p = t` and zero
+;; TC ops, `liveness-opt-r3` preserves `rdx`/`rcx`/`r8` defs before `ret` and `remap-callee-saved-ex` refuses to remap
+;; `rbx` onto a live `r8` return value (while `mv-ret-p = nil` drops/remaps them, keeping the check non-vacuous).
+(def xa-be-x64-raw-mv-peep-selftest ()
+  (let* ((lv-ir (list (list 0 "xfn_rmv_lv") (list 4 0 8) (list 4 2 16) (list 4 1 24) (list 4 8 32) (list 21)))
+         (lv-mv (xa-be-x64-liveness-opt-r3 lv-ir nil nil nil nil t))
+         (lv-sv (xa-be-x64-liveness-opt-r3 lv-ir nil nil nil nil nil))
+         (fr-cs (vec 'x64-frame nil nil 0 0 0 1 nil (list (cons "rbx" -16)) (map)
+                  -32 -48 -64 -80 96 96 (map) nil (map) nil 0 0 (map) 0 0 (map)))
+         (rcs-ir (list (list 0 "xfn_rmv_rcs")
+                       (list 18 5) (list 1 5 4) (list 20 0) (list 12 4 8)
+                       (list 3 5 -16 3)
+                       (list 4 8 7) (list 4 10 1) (list 4 9 2) (list 4 0 3) (list 4 1 4) (list 4 2 5)
+                       (list 1 3 7)
+                       (list 23 0 6) (list 23 0 7) (list 23 0 9) (list 23 0 10)
+                       (list 23 1 2) (list 23 0 1) (list 23 0 2)
+                       (list 1 2 3)
+                       (list 2 3 5 -16) (list 1 4 5) (list 19 5) (list 21)))
+         (rcs-mv (xa-be-x64-remap-callee-saved-ex rcs-ir fr-cs nil nil nil t))
+         (rcs-sv (xa-be-x64-remap-callee-saved-ex rcs-ir fr-cs nil nil nil nil))
+         (pp-k63 (xa-be-x64-post-peep-raw
+                   (list '(0 "xfn_pp_k63") '(4 0 9223372036854775808) '(28 0 0) '(5 "s" 1) '(4 0 222) '(21) '(0 1) '(4 0 111) '(21))))
+         (pp-k64 (xa-be-x64-post-peep-raw
+                   (list '(0 "xfn_pp_k64") '(4 0 18446744073709551616) '(28 0 0) '(5 "e" 1) '(4 0 222) '(21) '(0 1) '(4 0 111) '(21))))
+         (pp-pos (xa-be-x64-post-peep-raw
+                   (list '(0 "xfn_pp_pos") '(4 0 42) '(28 0 0) '(5 "s" 1) '(4 0 222) '(21) '(0 1) '(4 0 111) '(21))))
+         (ok (and (xa-be-x64-ir-has-exact-op-p lv-mv (list 4 2 16))
+                  (xa-be-x64-ir-has-exact-op-p lv-mv (list 4 1 24))
+                  (xa-be-x64-ir-has-exact-op-p lv-mv (list 4 8 32))
+                  (not (xa-be-x64-ir-has-exact-op-p lv-sv (list 4 8 32)))
+                  (xa-be-x64-ir-has-exact-op-p rcs-mv (list 3 5 -16 3))
+                  (not (xa-be-x64-ir-has-exact-op-p rcs-mv (list 1 8 7)))
+                  (not (xa-be-x64-ir-has-exact-op-p rcs-sv (list 3 5 -16 3)))
+                  (xa-be-x64-ir-has-exact-op-p rcs-sv (list 1 8 7))
+                  (xa-be-x64-ir-has-exact-op-p pp-k63 '(5 "s" 1))
+                  (xa-be-x64-ir-has-exact-op-p pp-k64 '(5 "e" 1))
+                  (not (xa-be-x64-ir-has-exact-op-p pp-pos '(5 "s" 1)))
+                  (eq (xa-be-x64-peep-static-jcc "e" '(test-rr 0 0) (list (cons 0 18446744073709551616))) 'taken)
+                  (= (xa-be-x64-rt-fixed-arity-1 "rt_b_sys_random_bytes") 1))))
+    (if ok t (error "x64 raw-mv peephole/RCS selftest failed"))))
+
+;; Verify `xa-be-x64-drop-noop-tmpsave` drops closed no-op scratch brackets for unwritten GPRs while keeping writes,
+;; post-bracket reads, upward-exposed block reads, below-gc-floor rbp escapes, and already-defined GPRs untouched.
+(def xa-be-x64-noop-tmpsave-selftest ()
+  (let* ((fr (vec 'x64-frame t nil 4 0 5 0 nil nil (put (put (map) 1 -48) 0 -56)
+               -80 -96 -112 -128 144 144 (map) nil (map) nil 0 0 (map) 0 0 (map) nil 0 t))
+         (ir-pos (list (list 0 "xfn_nts_pos") (list 14 2 5 -40) (list 3 5 -96 1) (list 148 0 2 11 0 11) (list 2 1 5 -96) (list 21)))
+         (out-pos (xa-be-x64-drop-noop-tmpsave ir-pos fr -1000000000 nil))
+         (ir-wr (list (list 0 "xfn_nts_wr") (list 3 5 -96 1) (list 4 1 7) (list 2 1 5 -96) (list 21)))
+         (out-wr (xa-be-x64-drop-noop-tmpsave ir-wr fr -1000000000 nil))
+         (ir-rd (list (list 0 "xfn_nts_rd") (list 3 5 -96 1) (list 148 0 2 11 0 11) (list 2 1 5 -96) (list 2 6 5 -96) (list 21)))
+         (out-rd (xa-be-x64-drop-noop-tmpsave ir-rd fr -1000000000 nil))
+         (ir-ue (list (list 0 "xfn_nts_ue") (list 3 5 -96 1) (list 148 0 2 11 0 11) (list 2 1 5 -96) (list 0 1) (list 2 6 5 -96) (list 21)))
+         (out-ue (xa-be-x64-drop-noop-tmpsave ir-ue fr -1000000000 nil))
+         (ir-esc (list (list 0 "xfn_nts_esc") (list 14 2 5 -96) (list 3 5 -96 1) (list 148 0 2 11 0 11) (list 2 1 5 -96) (list 21)))
+         (out-esc (xa-be-x64-drop-noop-tmpsave ir-esc fr -1000000000 nil))
+         (ir-def (list (list 0 "xfn_nts_def") (list 4 1 9) (list 3 5 -96 1) (list 148 0 2 11 0 11) (list 2 1 5 -96) (list 21)))
+         (out-def (xa-be-x64-drop-noop-tmpsave ir-def fr -1000000000 nil))
+         (ok (and (not (xa-be-x64-ir-has-exact-op-p out-pos (list 3 5 -96 1)))
+                  (not (xa-be-x64-ir-has-exact-op-p out-pos (list 2 1 5 -96)))
+                  (xa-be-x64-ir-has-exact-op-p out-pos (list 148 0 2 11 0 11))
+                  (xa-be-x64-ir-has-exact-op-p out-wr (list 3 5 -96 1))
+                  (xa-be-x64-ir-has-exact-op-p out-wr (list 2 1 5 -96))
+                  (xa-be-x64-ir-has-exact-op-p out-rd (list 3 5 -96 1))
+                  (xa-be-x64-ir-has-exact-op-p out-rd (list 2 1 5 -96))
+                  (xa-be-x64-ir-has-exact-op-p out-ue (list 3 5 -96 1))
+                  (xa-be-x64-ir-has-exact-op-p out-ue (list 2 1 5 -96))
+                  (xa-be-x64-ir-has-exact-op-p out-esc (list 3 5 -96 1))
+                  (xa-be-x64-ir-has-exact-op-p out-esc (list 2 1 5 -96))
+                  (xa-be-x64-ir-has-exact-op-p out-def (list 3 5 -96 1))
+                  (xa-be-x64-ir-has-exact-op-p out-def (list 2 1 5 -96)))))
+    (if (and ok (xa-be-x64-lv-setcc-ztest-selftest) (xa-be-x64-nosb2-imm-selftest)) t (error "x64 noop-tmpsave selftest failed"))))
+
+;; Verify `xa-be-x64-lv-rw-setcc` skips non-invertible parity `setp`+`cmove` without crashing and
+;; `xa-be-x64-lv-ztest-scan` preserves `test r, r; je L` when target `L` reads RFLAGS.
+(def xa-be-x64-lv-setcc-ztest-selftest ()
+  (let* ((ir-setp (list '(0 "xfn_setp_cmove") '(140 "p" 8) '(141 8) '(28 8 8) '(76 "e" 0 1) '(21)))
+         (out-setp (xa-be-x64-liveness-opt ir-setp))
+         (ir-zfl (list '(0 "xfn_ztest_fl") '(4 8 0) '(11 0 1) '(28 8 8) '(5 "e" 10)
+                   '(4 0 99) '(21) '(0 10) '(76 "e" 0 1) '(21)))
+         (out-zfl (xa-be-x64-liveness-opt ir-zfl))
+         (ir-zok (list '(0 "xfn_ztest_ok") '(4 8 0) '(11 0 1) '(28 8 8) '(5 "e" 10)
+                   '(4 0 99) '(21) '(0 10) '(4 0 7) '(21)))
+         (out-zok (xa-be-x64-liveness-opt ir-zok)))
+    (if (and (xa-be-x64-ir-has-exact-op-p out-setp '(140 "p" 8))
+             (xa-be-x64-ir-has-exact-op-p out-setp '(76 "e" 0 1))
+             (xa-be-x64-ir-has-exact-op-p out-zfl '(28 8 8))
+             (xa-be-x64-ir-has-exact-op-p out-zfl '(5 "e" 10))
+             (not (xa-be-x64-ir-has-exact-op-p out-zok '(28 8 8)))
+             (xa-be-x64-ir-has-exact-op-p out-zok '(7 10)))
+      t
+      (error "x64 lv setcc-parity / ztest live-flags selftest failed"))))
+
+;; Verify `xa-be-x64-avx-exit-live` steps to the exact first backedge in a multi-backedge block and fails closed on mismatch.
+(def xa-be-x64-avx-exit-live-selftest ()
+  (let* ((rev '((21) (5 "g" 9) (12 7 1) (4 6 0) (23 0 6) (5 "l" 9) (10 3 8000) (11 3 8)))
+         (l2b (put (map) 9 0))
+         (lim (i64-vec-make 1 1))
+         (el (xa-be-x64-avx-exit-live rev 5 1 '(5 "l" 9) l2b lim 1))
+         (mis (xa-be-x64-avx-exit-live rev 1 1 '(5 "l" 9) l2b lim 1))
+         (neg (xa-be-x64-avx-exit-live rev -1 1 '(5 "l" 9) l2b lim 1)))
+    (if (and (not (fx= (fxand el 64) 0)) (not (fx= (fxand el 128) 0)) (fx= mis -1) (fx= neg -1))
+      t
+      (error "x64 avx-exit-live selftest failed"))))
+
+;; Verify `xa-air-opt-no-sb2-mod` preserves instruction `facts`/`attrs` order on non-branch `l.eq sb 2` rewrites
+;; (passing `xa-air-verify-str` round-trip) and `xa-be-x64-imm-op-p` rejects out-of-range BigInt `imm-i` literals.
+(def xa-be-x64-nosb2-imm-selftest ()
+  (let* ((src (cat "(air-module m_nosb2_st\n"
+                   "  (func f ((a val) (b val)) -> (val)\n"
+                   "    (block entry ((a val) (b val))\n"
+                   "      (= (sb i64) (l.tc.load (type i64) (sym sandbox)))\n"
+                   "      (= (c b1) (l.eq sb (i 2)) (attr k0 \"fix\"))\n"
+                   "      (= (r val) (l.select c a b))\n"
+                   "      (ret r))))"))
+         (pr (xa-air-parse-str src))
+         (m1 (if (xa-air-err-p pr) nil (xa-air-opt-no-sb2-mod (cdr pr))))
+         (v1 (if (null m1) nil (xa-air-verify-mod-opts m1 nil)))
+         (v2 (if (null m1) nil (xa-air-verify-str (xa-air-print-mod m1))))
+         (ins0 (if (null m1) nil (vec-ref (xa-air-blk-insts (vec-ref (xa-air-fn-blocks (car (xa-air-mod-funcs m1))) 0)) 0)))
+         (ok-sb (and (not (null ins0)) (car v1) (car v2)
+                     (null (xa-air-inst-facts ins0))
+                     (xa-air-v-has-attr-p (xa-air-inst-attrs ins0) "k0")))
+         (ok-imm (and (xa-be-x64-imm-op-p (list 'imm-i 42) (map))
+                      (xa-be-x64-imm-op-p (list 'imm-bool t) (map))
+                      (xa-be-x64-imm-op-p (list 'imm-nil) (map))
+                      (not (xa-be-x64-imm-op-p (list 'imm-i 100000000000000000000) (map))))))
+    (if (and ok-sb ok-imm)
+      t
+      (error "x64 nosb2 facts/attrs or imm-op bigint selftest failed"))))

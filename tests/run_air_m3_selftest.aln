@@ -443,11 +443,11 @@
                      "run" nil)))))))))
 
 ;; Verify Audit 6b (H2): x64 backend selftest and large 2^59 fixnum shift parity.
-(def check-audit-h2 (w comp alien) (!io !fs !exec)
-  (let* ((be (sh/exec-cmd (list comp "--call" "xa-be-x64-selftest") ""))
+(def check-audit-h2 (w comp st-comp alien) (!io !fs !exec)
+  (let* ((be (sh/exec-cmd (list st-comp "--call" "xa-be-x64-selftest") ""))
          (be-rc (at be 0))
          (be-out (s/rstrip-nl (cat (at be 1) (at be 2))))
-         (ae (sh/exec-cmd (list comp "--call" "xa-be-x64-adj-evict-selftest") ""))
+         (ae (sh/exec-cmd (list st-comp "--call" "xa-be-x64-adj-evict-selftest") ""))
          (ae-out (s/rstrip-nl (cat (at ae 1) (at ae 2)))))
     (cond
       ((or (not (fx= be-rc 0)) (not (selftest-ok-out-p be-out)))
@@ -823,7 +823,11 @@
                                       "          (xa-be-x64-check-all-fns-ir (nth 0 (cdr rfull)) (xa-air-mod-funcs mod))"
                                       "          (xa-be-x64-check-all-fns-ir (nth 0 (cdr rfast)) (xa-air-mod-funcs mod)))))")
                                 "\n"))
-                     (_wd (write-file drv-aln (cat (read-file "src/xa_compiler_all.aln") drv-src "\n")))
+                     (_wd (write-file drv-aln
+                            (cat (read-file "src/xa_compiler_all.aln") "\n"
+                                 (read-file "tests/compiler/selftest/xa_be_x64_selftest_a.aln") "\n"
+                                 (read-file "tests/compiler/selftest/xa_be_x64_selftest_b.aln") "\n"
+                                 drv-src "\n")))
                      (cdrv (sh/exec-cmd (alien-compile-argv alien comp "-O1" nil drv-aln drv-bin) "")))
                 (if (not (fx= (at cdrv 0) 0))
                   (progn
@@ -1295,9 +1299,9 @@
           (list "sol1_air_eval_map_len" (list "map-count-dynamic" "Expected map")))))
 
 ;; Run Step 6 (all 21 counted audit and evaluator parity checks), returning final pass-cnt or -1.
-(def run-m3-phase6 (w comp alien eval-bin pass-cnt) (!io !fs !exec)
+(def run-m3-phase6 (w comp st-comp alien eval-bin pass-cnt) (!io !fs !exec)
   (if (and (check-audit-c2 w comp alien eval-bin)
-           (check-audit-h2 w comp alien)
+           (check-audit-h2 w comp st-comp alien)
            (check-audit-h3 w comp alien)
            (check-audit-h4-m2 w comp alien eval-bin)
            (check-audit-h5 w comp eval-bin)
@@ -1313,12 +1317,12 @@
     -1))
 
 ;; Execute the complete AIR M3 selftest suite inside work-dir w, returning process exit code 0 or 1.
-(def run-m3-in-dir (w comp alien eval-bin) (!io !fs !exec)
+(def run-m3-in-dir (w comp st-comp alien eval-bin) (!io !fs !exec)
   (if (or (s/contains w "\"") (s/contains w "\\"))
     (progn
       (print-err (cat "FAIL: temp dir '" w "' contains quote or backslash"))
       1)
-    (let* ((opt-res (sh/exec-cmd (list comp "--call" "xa-air-opt-selftest") ""))
+    (let* ((opt-res (sh/exec-cmd (list st-comp "--call" "xa-air-opt-selftest") ""))
            (opt-rc (at opt-res 0))
            (opt-out (s/rstrip-nl (cat (at opt-res 1) (at opt-res 2)))))
       (if (or (not (fx= opt-rc 0)) (not (selftest-ok-out-p opt-out)))
@@ -1331,7 +1335,7 @@
             (let ((p345 (run-m3-phase345 w comp alien p2)))
               (if (fx< p345 0)
                 1
-                (let ((p6 (run-m3-phase6 w comp alien eval-bin p345)))
+                (let ((p6 (run-m3-phase6 w comp st-comp alien eval-bin p345)))
                   (if (fx< p6 0)
                     1
                     (progn
@@ -1343,6 +1347,7 @@
 (def xa-cli-main () (!io !fs !exec !try !dyn)
   (let* ((args (cdr (sys-argv)))
          (comp (env-nonempty-or "COMPILER" "build/alien-compiler"))
+         (st-comp (tk/resolve-selftest-compiler))
          (alien (env-nonempty-or "ALIEN" "build/alien"))
          (eval-bin (env-nonempty-or "AIR_EVAL" "build/alien-air-eval"))
          (asm-chk (tk/check-assembled ".")))
@@ -1353,6 +1358,9 @@
       ((not (sh/exec-p comp))
        (print (cat "FAIL: missing " comp " (run make compiler)"))
        1)
+      ((not (sh/exec-p st-comp))
+       (print (cat "FAIL: missing " st-comp " (run make build/alien-compiler-selftest)"))
+       1)
       ((not (sh/exec-p alien))
        (print (cat "FAIL: missing " alien " (run make tools)"))
        1)
@@ -1361,4 +1369,4 @@
        1)
       (t
        (run-with-work-dir args "air-m3-selftest"
-         (lambda (w) (run-m3-in-dir w comp alien eval-bin)))))))
+         (lambda (w) (run-m3-in-dir w comp st-comp alien eval-bin)))))))

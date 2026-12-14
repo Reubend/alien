@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 174 fns, 0 structs | 90 effectful]
+% [Alien pure view (erlang) | 181 fns, 0 structs | 96 effectful]
 % effects: sys-exec=1, spawn=1
 -module(alien_mod).
 -export([xrt_as_cmd_res/1, xrt_write_stdout/1, xrt_write_stderr/1, xrt_combine_output/2, xrt_safe_home_p/1, xrt_augment_path/2, xrt_repo_root_p/1, xrt_walk_up_repo/2, xrt_which_in_dirs/2, xrt_which_in_path/2, xrt_self_exe/2, xrt_detect_repo_root/4, xrt_plain_reg_file_p/1, xrt_filter_dir_files/7, xrt_list_matching_files/5, xrt_build_config/1, xrt_cli_specs/0, xrt_usage_text/1, xrt_skip_zeros/3, xrt_validate_jobs/1, xrt_validate_gc_opt/2, xrt_check_raw_gc_eq/1, xrt_detect_jobs/0, xrt_cap16/1, xrt_cap64/1, xrt_valid_cmd_p/1, xrt_sys_tools/0, xrt_path_tools/0, xrt_required_bins/0, xrt_probe_path_tool/2, xrt_deps_sys_loop/1, xrt_deps_path_loop/2, xrt_deps_bins_loop/3, xrt_run_deps/2, xrt_new_state/1, xrt_emit_line/2, xrt_emit_output_lines/2, xrt_emit_output/2, xrt_captured_text/1, xrt_append_skiplines/3, xrt_symlink_p/1, xrt_save_log/3, xrt_record_step/6, xrt_emit_list/2, xrt_emit_fails/2, xrt_summary/1, xrt_dup_defs_allow/0, xrt_hws_byte_p/1, xrt_def_dash_byte_p/1, xrt_all_def_dash_p/3, xrt_def_keyword_p/1, xrt_name_delim_p/1, xrt_scan_kw_end/3, xrt_skip_hws/3, xrt_scan_name_end/3, xrt_extract_def_name/1, xrt_reader_delim_p/1, xrt_byte_at_p/4, xrt_lex_line_state/5, xrt_line_end_state/2, xrt_collect_def_names_lines/3, xrt_drop_shebang/1, xrt_collect_def_names_files/4, xrt_unterminated_msg/1, xrt_find_sorted_dups/5, xrt_dup_names_only/1, xrt_dup_defs_tools_loop/4, xrt_dup_defs_check/1, xrt_scan_vm_builtins_line/4, xrt_scan_vm_builtins_lines/2, xrt_lisp_comment_cut/5, xrt_extract_quoted_loop/5, xrt_parse_stage0_lists/6, xrt_filter_have/4, xrt_stage0_map_check/1, xrt_resolve_bin_in_path/2, xrt_stage0_vm_selftest/3, xrt_compiler_modules/0, xrt_write_stub_modules/2, xrt_files_eq_raw/2, xrt_assemble_make_checks/9, xrt_assemble_atomicity_check/3, xrt_aln_script/3, xrt_sh_script/2, xrt_exec_in_repo/4, xrt_verify_summary_selftest/3, xrt_run_verify_cmd/5, xrt_tcp_check/5, xrt_temp_cmd/5, xrt_run_remote_jit_elf/5, xrt_ex_remote_jit_cleanup/4, xrt_ex_remote_jit/4, xrt_ex_tcp_actors/4, xrt_mk_job/4, xrt_cmd_job/6, xrt_exec_job/1, xrt_exec_job_safe/1, xrt_run_serial_step/2, xrt_run_serial_list/2, xrt_all_cmd_jobs_p/1, xrt_jobs_to_sh_specs/2, xrt_record_sh_results/3, xrt_wave_worker_loop/1, xrt_index_jobs/3, xrt_spawn_workers/3, xrt_init_live/2, xrt_dispatch_init/4, xrt_fail_remaining/3, xrt_wave_coord_loop/5, xrt_drain_downs/1, xrt_record_actor_results/4, xrt_clamp_wave_jobs/1, xrt_run_wave_actors/3, xrt_run_wave/3, xrt_fmt_check_files/1, xrt_compression_jobs/1, xrt_mt_ml_jobs/1, xrt_wave1_jobs/2, xrt_wave2_jobs/6, xrt_do_linux_test_body/5, xrt_do_test_body/5, xrt_run_examples_work/4, xrt_do_examples_body/3, xrt_dec_num_str_p/1, xrt_lean_all_passed_line_p/1, xrt_any_lean_all_passed_p/1, xrt_lean_log_reusable_p/1, xrt_irv_log_reusable_p/1, xrt_ensure_deps/1, xrt_cmd_test/2, xrt_cmd_examples/2, xrt_cmd_verify/1, xrt_cmd_all/2, xrt_cmd_fuzz/2, xrt_has_exact_line_p/2, xrt_has_prefix_line_p/2, xrt_pass_dur_line_p/2, xrt_has_pass_dur_line_p/2, xrt_fail_pos_rc_line_p/2, xrt_has_fail_pos_rc_line_p/2, xrt_line_index/3, xrt_st_check/3, xrt_st_bad_cli_loop/3, xrt_cmd_summary_selftest/1, xa_cli_main/0]).
@@ -1607,7 +1607,7 @@ xrt_compiler_modules() ->
         "src/xa_air_fmt.aln",
         "src/xa_air_verify.aln",
         "src/xa_air_verify_term.aln",
-        "src/xa_air_selftest.aln",
+        "src/xa_air_verify_b.aln",
         "src/xa_air_lower.aln",
         "src/xa_air_lower_plan.aln",
         "src/xa_air_lower_expr.aln",
@@ -1682,7 +1682,6 @@ xrt_compiler_modules() ->
         "src/xa_air_opt_airl_c.aln",
         "src/xa_air_opt_airl_b.aln",
         "src/xa_air_opt_pwf.aln",
-        "src/xa_air_opt_selftest.aln",
         "src/xa_air_ra.aln",
         "src/xa_air_ra_live.aln",
         "src/xa_air_ra_alloc.aln",
@@ -1700,8 +1699,7 @@ xrt_compiler_modules() ->
         "src/xa_be_x64_opts_b.aln",
         "src/xa_be_x64_api.aln",
         "src/xa_be_x64_api_b.aln",
-        "src/xa_be_x64_selftest_a.aln",
-        "src/xa_be_x64_selftest_b.aln",
+        "src/xa_be_x64_tramp.aln",
         "src/xa_be_x64_leaf.aln",
         "src/xa_be_leaf_iv.aln",
         "src/xa_be_leaf_rw.aln",
@@ -1735,8 +1733,7 @@ xrt_compiler_modules() ->
         "src/xa_be_a64_prog_b.aln",
         "src/xa_be_a64_media_leaf.aln",
         "src/xa_be_a64_r5_leaf.aln",
-        "src/xa_be_a64_selftest_a.aln",
-        "src/xa_be_a64_selftest_b.aln",
+        "src/xa_be_a64_tramp.aln",
         "src/xa_be_wasm.aln",
         "src/xa_be_wasm_isel.aln",
         "src/xa_be_wasm_isel_b.aln",
@@ -4662,12 +4659,178 @@ xrt_do_linux_test_body(St, Cfg, Jobs, LeanLog, IrvLog) ->
             St2
     end.
 
+%% Ordered list of evicted compiler selftest modules matching Makefile COMPILER_SELFTEST_MODULES.
+% local
+xrt_compiler_selftest_modules() ->
+    [
+        "tests/compiler/selftest/xa_air_selftest.aln",
+        "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+        "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+        "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+        "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+        "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+        "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+    ].
+
+%% Concatenate `files` relative to `repo` with newline separators into one string.
+% local
+% !caps: !fs-ro
+xrt_concat_files_loop(Repo, Files, Acc) ->
+    case (Files =:= nil orelse Files =:= []) of
+        true ->
+            Joined = string_join(lists:reverse(Acc), "\n"),
+            N = al_len(Joined),
+            case ((N > 0) andalso (al_at(Joined, al_wrap((N - 1))) =:= 10)) of
+                true -> Joined;
+                false -> (Joined ++ "\n")
+            end;
+        false ->
+            xrt_concat_files_loop(
+                Repo,
+                al_cdr(Files),
+                al_cons(read_file(sh:path_join(Repo, al_car(Files))), Acc)
+            )
+    end.
+
+%% Return the mtime (seconds) of `path` via sys-stat, or -1 if absent/unreadable.
+% local
+% !caps: (!fs-ro !try)
+xrt_path_mtime(Path) ->
+    R = al_try(fun() -> sys_stat(Path) end),
+    St = case (al_at(R, 0) =:= ok) of
+        true -> al_at(R, 1);
+        false -> nil
+    end,
+    case (St =:= nil orelse St =:= []) of
+        true -> -1;
+        false -> al_nth(1, St)
+    end.
+
+%% True when every repo-relative path in `inputs` exists and has mtime strictly older than `bin-mt`.
+% local
+% !caps: (!fs-ro !try)
+xrt_inputs_older_p(Repo, Inputs, BinMt) ->
+    case (Inputs =:= nil orelse Inputs =:= []) of
+        true -> true;
+        false ->
+            Mt = xrt_path_mtime(sh:path_join(Repo, al_car(Inputs))),
+            case ((Mt < 0) orelse (Mt >= BinMt)) of
+                true -> nil;
+                false -> xrt_inputs_older_p(Repo, al_cdr(Inputs), BinMt)
+            end
+    end.
+
+%% True when `st-bin` exists, is executable, and is strictly newer than the compiler and all selftest sources.
+% local
+% !caps: (!fs-ro !try)
+xrt_selftest_fresh_p(Repo, StBin) ->
+    case (not (al_truthy(sh:file_p(StBin)) andalso al_truthy(sh:exec_p(StBin)))) of
+        true -> nil;
+        false ->
+            BinMt = xrt_path_mtime(StBin),
+            Inputs = ["build/alien-compiler" | al_cons("src/xa_compiler_all.aln", xrt_compiler_selftest_modules())],
+            case (BinMt > 0) of true -> xrt_inputs_older_p(Repo, Inputs, BinMt); false -> nil end
+    end.
+
+%% Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+% local
+% !caps: (!fs !try)
+xrt_rename_exact(Src, Dst) ->
+    R = al_try(fun() -> sys_rename(Src, Dst) end),
+    case (al_at(R, 0) =:= ok) of true -> al_at(R, 1); false -> nil end.
+
+%% Ensure build/alien-compiler-selftest exists and is fresh before compiler selftest waves (atomic Make-free build).
+% local
+% !caps: (!io !fs !exec !try)
+xrt_ensure_selftest_compiler(St, Cfg) ->
+    Repo = maps:get("repo", Cfg, nil),
+    StBin = sh:path_join(Repo, "build/alien-compiler-selftest"),
+    case al_truthy(xrt_selftest_fresh_p(Repo, StBin)) of
+        true -> St;
+        false ->
+            Bdir = sh:path_join(Repo, "build"),
+            AllSrc = sh:path_join(Repo, "build/xa_compiler_selftest_all.aln"),
+            TmpSrc = sh:mktemp_file(Bdir, ".st_all"),
+            TmpBin = sh:mktemp_file(Bdir, ".st_bin"),
+            Comp = sh:path_join(Repo, "build/alien-compiler"),
+            Files = al_cons("src/xa_compiler_all.aln", xrt_compiler_selftest_modules()),
+            case ((TmpSrc =:= nil orelse TmpSrc =:= []) orelse (TmpBin =:= nil orelse TmpBin =:= [])) of
+                true ->
+                    case (not (TmpSrc =:= nil orelse TmpSrc =:= [])) of
+                        true -> sh:rm_rf(TmpSrc);
+                        false -> nil
+                    end,
+                    case (not (TmpBin =:= nil orelse TmpBin =:= [])) of
+                        true -> sh:rm_rf(TmpBin);
+                        false -> nil
+                    end,
+                    xrt_record_step(
+                        St,
+                        "build alien-compiler-selftest",
+                        ("failed to create temp files under " ++ Bdir),
+                        1,
+                        "",
+                        ""
+                    );
+                false ->
+                    _ = write_file(TmpSrc, xrt_concat_files_loop(Repo, Files, nil)),
+                    Res = xrt_exec_in_repo(
+                        Repo,
+                        maps:get("need-cd", Cfg, nil),
+                        [al_cons("PATH", maps:get("script-path", Cfg, nil))],
+                        [Comp, "--call", "xa-compile-air-m4b-elf-packed", "--aln-file-arg", TmpSrc, "--out-elf", TmpBin]
+                    ),
+                    case (not (al_at(Res, 0) =:= 0)) of
+                        true ->
+                            sh:rm_rf(TmpSrc),
+                            sh:rm_rf(TmpBin),
+                            xrt_record_step(
+                                St,
+                                "build alien-compiler-selftest",
+                                ("failed to build " ++ StBin ++ "\n" ++ al_at(Res, 1) ++ al_at(Res, 2)),
+                                al_at(Res, 0),
+                                "",
+                                ""
+                            );
+                        false ->
+                            Cm = sh:exec_cmd(["chmod", "0755", TmpBin], ""),
+                            OkCm = (al_at(Cm, 0) =:= 0),
+                            OkS = case al_truthy(OkCm) of
+                                true -> xrt_rename_exact(TmpSrc, AllSrc);
+                                false -> nil
+                            end,
+                            OkB = case al_truthy(OkS) of
+                                true -> xrt_rename_exact(TmpBin, StBin);
+                                false -> nil
+                            end,
+                            case al_truthy(OkB) of
+                                true -> St;
+                                false ->
+                                    sh:rm_rf(TmpSrc),
+                                    sh:rm_rf(TmpBin),
+                                    xrt_record_step(
+                                        St,
+                                        "build alien-compiler-selftest",
+                                        ("failed to install " ++ StBin ++ " (exact rename refused or chmod failed)\n" ++ al_at(Cm, 1) ++ al_at(Cm, 2)),
+                                        1,
+                                        "",
+                                        ""
+                                    )
+                            end
+                    end
+            end
+    end.
+
 %% Use the native phase dispatcher on Darwin and retain the full Linux suite elsewhere.
 % !caps: (!io !fs !exec !actors !try)
 xrt_do_test_body(St, Cfg, Jobs, LeanLog, IrvLog) ->
+    St0 = case al_truthy(xrt_darwin_arm64_p()) of
+        true -> St;
+        false -> xrt_ensure_selftest_compiler(St, Cfg)
+    end,
     case al_truthy(xrt_darwin_arm64_p()) of
-        true -> xrt_darwin_test_body(St, Cfg, LeanLog, IrvLog);
-        false -> xrt_do_linux_test_body(St, Cfg, Jobs, LeanLog, IrvLog)
+        true -> xrt_darwin_test_body(St0, Cfg, LeanLog, IrvLog);
+        false -> xrt_do_linux_test_body(St0, Cfg, Jobs, LeanLog, IrvLog)
     end.
 
 %% Build and execute the six showcase jobs inside a caller-owned private run directory, parallelizing when jobs > 1.

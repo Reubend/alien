@@ -13,6 +13,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -554,8 +555,9 @@
            "peep-run-r6 still elides redundant ldur-q after 4-arg (v-eor b16 vd vn vm)" o2))))
 
 ;; Verify compiler-level ldp guards (xA==xBase, xA==xB, out-of-range >504) and exact +/-32 KiB tbz & +/-1 MiB cbz layout boundaries.
-(def- check-compiler-guards ((comp str)) -> i64 (!io !exec)
-  (let* ((r1 (sh/exec-cmd (list comp "--call" "xa-be-a64-selftest") ""))
+(def- check-compiler-guards ((comp str)) -> i64 (!io !fs-ro !exec)
+  (let* ((st-comp (tk/resolve-selftest-compiler))
+         (r1 (sh/exec-cmd (list st-comp "--call" "xa-be-a64-selftest") ""))
          (r2 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 0 0 0) (ldr-x 1 0 8) (ret)) nil)") ""))
          (r3 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 1 0 0) (ldr-x 1 0 8) (ret)) nil)") ""))
          (r4 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 1 0 504) (ldr-x 2 0 512) (ret)) nil)") ""))

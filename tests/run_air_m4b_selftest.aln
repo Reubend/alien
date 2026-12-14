@@ -273,19 +273,21 @@
 
 ;; Runs the compiler unit selftests xa-air-rt-m4b-selftest, xa-air-rt-selftest and xa-air-m4a-selftest (portable
 ;; runtime lowering and the privileged-runtime AIR verifier rules), checking each `(t "<name>" ...)` result and rc=0.
-(def- sec-1-unit-selftest (ctx pass) !exec
-  (sec-1-unit-loop ctx (list "xa-air-rt-m4b-selftest" "xa-air-rt-selftest" "xa-air-m4a-selftest") pass))
+(def- sec-1-unit-selftest (ctx pass) (!io !fs-ro !exec)
+  (let ((st-comp (tk/resolve-selftest-compiler)))
+    (sec-1-unit-loop ctx st-comp (list "xa-air-rt-m4b-selftest" "xa-air-rt-selftest" "xa-air-m4a-selftest") pass)))
 
 ;; Runs each named compiler unit selftest in turn, failing on the first non-`(t "<name>"` result.
-(def- sec-1-unit-loop (ctx names pass) !exec
+(def- sec-1-unit-loop (ctx st-comp names pass) !exec
   (if (null names)
     (cons t pass)
     (let* ((nm (car names))
-           (res (sh/exec-cmd (list (ctx-comp ctx) "--call" nm) ""))
+           (cbin (if (equal nm "xa-air-m4a-selftest") st-comp (ctx-comp ctx)))
+           (res (sh/exec-cmd (list cbin "--call" nm) ""))
            (rc (at res 0))
            (out (cat (at res 1) (at res 2))))
       (if (and (fx= rc 0) (s/starts-with out (cat "(t \"" nm "\"")))
-        (sec-1-unit-loop ctx (cdr names) (fx+ pass 1))
+        (sec-1-unit-loop ctx st-comp (cdr names) (fx+ pass 1))
         (cons nil (cat "FAIL: " nm " (rc=" (str rc) "): " out))))))
 
 ;; Tests that invalid non-list prefixes in long apply-append fail with rc=1 and the expected type message.

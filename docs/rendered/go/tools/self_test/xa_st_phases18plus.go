@@ -1,5 +1,5 @@
-// [Alien pure view (go) | 121 fns, 0 structs | 59 effectful]
-// effects: sys-exec=18, spawn=1
+// [Alien pure view (go) | 136 fns, 0 structs | 68 effectful]
+// effects: sys-exec=29, spawn=1
 package alien
 
 // Alien semantics helpers used below
@@ -5063,7 +5063,7 @@ func xatRgPrepareLoop(files any, dir any, qemu any, specsRev any, bkts any) (any
 }
 
 // Prepare Phase 23 corpus once: returns #(err msg) or #(ok case-specs units qemu).
-// !caps: (!fs !exec)
+// !caps: (!io !fs !exec !try)
 func xatRgPrepare(cfg any, td any) any {
 	dir := alGet(cfg, "regress-dir")
 	st := sysStat(dir)
@@ -5088,7 +5088,12 @@ func xatRgPrepare(cfg any, td any) any {
 	nil,
 	[]any{nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil},
 )
-			return []any{alSym("ok"), specs, units, qemu}
+			stErr := xatRgEnsureSelftest(cfg, alGet(cfg, "compiler"), specs, td)
+			if (!(alEqual(stErr, ""))) {
+				return []any{alSym("err"), stErr}
+			} else {
+				return []any{alSym("ok"), specs, units, qemu}
+			}
 		}
 	}
 }
@@ -5132,6 +5137,18 @@ func xatRgExecEval(evalBin any, name any, lp any, exp any, cerr any, sub any) an
 	}
 }
 
+// Prepend SELFTEST_COMPILER & ALIEN_COMPILER via env when Phase 23 recorded a resolved selftest compiler under td.
+// local
+// !caps: !fs
+func xatRgWrapStEnv(td any, comp any, argv any) any {
+	p := xatPathJoin(td, "selftest_compiler")
+	if alTruthy(xatStatExists(p)) {
+		return alCons("/usr/bin/env", alCons(alCat("SELFTEST_COMPILER=", readFile(p)), alCons(alCat("ALIEN_COMPILER=", comp), argv)))
+	} else {
+		return argv
+	}
+}
+
 // Execute the x86-64 -O1 unit (o1 + gc64k sharing ONE -O1 compile).
 // Returns (values pairs dm-healthy).
 // !caps: (!fs !net !exec)
@@ -5153,7 +5170,11 @@ func xatRgExecO1(dm any, comp any, td any, name any, lp any, exp any, cerr any, 
 						} else if (!alTruthy(ok1)) {
 							return alCat("regress ", name, " -O1 failed: ", xatTrunc(comb1, 240))
 						} else {
-							return xatRgExpectLine([]any{b1, "--call", "main"}, exp, alCat("regress ", name, " -O1"))
+							return xatRgExpectLine(
+								xatRgWrapStEnv(td, comp, []any{b1, "--call", "main"}),
+								exp,
+								alCat("regress ", name, " -O1"),
+							)
 						}
 					}(),
 				))
@@ -5173,7 +5194,7 @@ func xatRgExecO1(dm any, comp any, td any, name any, lp any, exp any, cerr any, 
 							return alCat("regress ", name, " GC64K failed: ", xatTrunc(comb1, 240))
 						} else {
 							return xatRgExpectLine(
-								[]any{b1, "--gc-size", "65536", "--call", "main"},
+								xatRgWrapStEnv(td, comp, []any{b1, "--gc-size", "65536", "--call", "main"}),
 								exp,
 								alCat("regress ", name, " GC64K"),
 							)
@@ -5204,7 +5225,11 @@ func xatRgExecO2(dm any, comp any, td any, name any, lp any, exp any, cerr any, 
 		} else if (!alTruthy(ok2)) {
 			return alCat("regress ", name, " -O2 failed: ", xatTrunc(comb2, 240))
 		} else {
-			return xatRgExpectLine([]any{b2, "--call", "main"}, exp, alCat("regress ", name, " -O2"))
+			return xatRgExpectLine(
+				xatRgWrapStEnv(td, comp, []any{b2, "--call", "main"}),
+				exp,
+				alCat("regress ", name, " -O2"),
+			)
 		}
 	}()
 	xatSafeUnlink(b2)
@@ -5619,6 +5644,276 @@ func xatRgAggregate(prep any, resMap any, td any, t0 any) any {
 			"Regress",
 			alCat(alStr(n), " tests/regress cases (-O1/-O2/GC64K/eval + a64/notc per header) OK"),
 		)
+	}
+}
+
+// Ordered list of evicted compiler selftest modules for Phase 23 regress tests.
+// local
+func xatRgSelftestModules() any {
+	return []any{
+		"tests/compiler/selftest/xa_air_selftest.aln",
+		"tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+		"tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+		"tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+		"tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+		"tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+		"tests/compiler/selftest/xa_be_a64_selftest_b.aln",
+	}
+}
+
+// Return the mtime (seconds) of path via guarded sys-stat, or -1 if absent/unreadable.
+// local
+// !caps: (!fs-ro !try)
+func xatRgPathMtime(path any) any {
+	r := xaTry(
+		func() any {
+			return sysStat(path)
+		},
+	)
+	st := func() any { if alEq(alAt(r, 0), alSym("ok")) { return alAt(r, 1) }; return nil }()
+	if (st == nil) {
+		return -1
+	} else {
+		return nth(1, st)
+	}
+}
+
+// True when every path in inputs exists and has mtime strictly older than bin-mt.
+// local
+// !caps: (!fs-ro !try)
+func xatRgInputsOlderP(inputs any, binMt any) any {
+	if (inputs == nil) {
+		return true
+	} else {
+		mt := xatRgPathMtime(alHead(inputs))
+		if ((mt < 0) || (mt >= binMt)) {
+			return nil
+		} else {
+			return xatRgInputsOlderP(alTail(inputs), binMt)
+		}
+	}
+}
+
+// Concatenate files with newline separators into one string.
+// local
+// !caps: !fs-ro
+func xatRgConcatFiles(files any, acc any) any {
+	if (files == nil) {
+		joined := stringJoin(reverse(acc), "\n")
+		n := alLen(joined)
+		if ((n > 0) && (alAt(joined, alWrap((n - 1))) == 10)) {
+			return joined
+		} else {
+			return alCat(joined, "\n")
+		}
+	} else {
+		return xatRgConcatFiles(alTail(files), alCons(readFile(alHead(files)), acc))
+	}
+}
+
+// True iff any prepared regression case's source references alien-compiler-selftest.
+// local
+// !caps: (!fs-ro !try)
+func xatRgSpecsNeedSelftestP(specs any) any {
+	if (specs == nil) {
+		return nil
+	} else {
+		lp := alAt(alHead(specs), 2)
+		r := xaTry(
+			func() any {
+				return readFile(lp)
+			},
+		)
+		if (alEq(alAt(r, 0), alSym("ok")) && alTruthy(xatContains(alAt(r, 1), "alien-compiler-selftest"))) {
+			return true
+		} else {
+			return xatRgSpecsNeedSelftestP(alTail(specs))
+		}
+	}
+}
+
+// Strip trailing '/' characters from path (preserving root "/").
+// local
+func xatRgRstripSlash(s any) any {
+	n := alLen(s)
+	if ((n > 1) && (alAt(s, alWrap((n - 1))) == 47)) {
+		return xatRgRstripSlash(alSub(s, 0, alWrap((n - 1))))
+	} else {
+		return s
+	}
+}
+
+// Derive the repository root from cfg's "dir" (defaulting to "." when dir is "src" or "src/").
+// local
+func xatRgRepoRoot(srcDir any) any {
+	clean := xatRgRstripSlash(srcDir)
+	i := xatLastSlash(clean, alWrap((alLen(clean) - 1)))
+	if (i < 0) {
+		return "."
+	} else if (i == 0) {
+		return "/"
+	} else {
+		return alSub(clean, 0, i)
+	}
+}
+
+// Find the last '/' index in s at or before i, or -1 if absent.
+// local
+func xatLastSlash(s any, i any) any {
+	if (i < 0) {
+		return -1
+	} else if (alAt(s, i) == 47) {
+		return i
+	} else {
+		return xatLastSlash(s, alWrap((i - 1)))
+	}
+}
+
+// Trim trailing CR/LF characters from s.
+// local
+func xatRgRstripNl(s any) any {
+	n := alLen(s)
+	if ((n > 0) && ((alAt(s, alWrap((n - 1))) == 10) || (alAt(s, alWrap((n - 1))) == 13))) {
+		return xatRgRstripNl(alSub(s, 0, alWrap((n - 1))))
+	} else {
+		return s
+	}
+}
+
+// Prefix every path in paths with repo root.
+// local
+func xatRgPrefixPaths(repo any, paths any) any {
+	if (paths == nil) {
+		return nil
+	} else {
+		return alCons(xatPathJoin(repo, alHead(paths)), xatRgPrefixPaths(repo, alTail(paths)))
+	}
+}
+
+// Create an exclusive temporary file under dir with prefix using mktemp, or "" on failure.
+// local
+// !caps: !exec
+func xatRgMktemp(dir any, pfx any) any {
+	r := sysExec([]any{"/bin/sh", "-c", "mktemp -- \"$1/$2.XXXXXX\"", "_", dir, pfx}, "")
+	if (alHead(r) == 0) {
+		return xatRgRstripNl(alHead(alTail(r)))
+	} else {
+		return ""
+	}
+}
+
+// Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+// local
+// !caps: (!fs !try)
+func xatRgRenameExact(src any, dst any) any {
+	r := xaTry(
+		func() any {
+			return sysRename(src, dst)
+		},
+	)
+	return alAnd(alEq(alAt(r, 0), alSym("ok")), func() any { return alAt(r, 1) })
+}
+
+// Atomic Make-free fallback build of build/alien-compiler-selftest for Phase 23.
+// local
+// !caps: (!io !fs !exec !try)
+func xatRgBuildSelftestDirect(repo any, comp any, bin any) any {
+	bdir := xatPathJoin(repo, "build")
+	allDst := xatPathJoin(repo, "build/xa_compiler_selftest_all.aln")
+	tmpSrc := xatRgMktemp(bdir, ".st_all")
+	tmpBin := xatRgMktemp(bdir, ".st_bin")
+	if (alEqual(tmpSrc, "") || alEqual(tmpBin, "")) {
+		if (!(alEqual(tmpSrc, ""))) {
+			sysExec([]any{"/bin/rm", "-f", "--", tmpSrc}, "")
+		}
+		if (!(alEqual(tmpBin, ""))) {
+			sysExec([]any{"/bin/rm", "-f", "--", tmpBin}, "")
+		}
+		return alCat("Regress: failed to create temp files under ", bdir)
+	} else {
+		files := xatRgPrefixPaths(repo, alCons("src/xa_compiler_all.aln", xatRgSelftestModules()))
+		_w := writeFile(tmpSrc, xatRgConcatFiles(files, nil))
+		res := sysExec(
+			[]any{
+				comp,
+				"--call",
+				"xa-compile-air-m4b-elf-packed",
+				"--aln-file-arg",
+				tmpSrc,
+				"--out-elf",
+				tmpBin,
+			},
+			"",
+		)
+		if (!(alHead(res) == 0)) {
+			sysExec([]any{"/bin/rm", "-f", "--", tmpSrc, tmpBin}, "")
+			return alCat("Regress: failed to build ", bin, ": ", alHead(alTail(res)), nth(2, res))
+		} else {
+			cm := sysExec([]any{"/bin/chmod", "0755", tmpBin}, "")
+			okCm := (alHead(cm) == 0)
+			okS := func() any { if alTruthy(okCm) { return xatRgRenameExact(tmpSrc, allDst) }; return nil }()
+			okB := func() any { if alTruthy(okS) { return xatRgRenameExact(tmpBin, bin) }; return nil }()
+			if alTruthy(okB) {
+				return ""
+			} else {
+				sysExec([]any{"/bin/rm", "-f", "--", tmpSrc, tmpBin}, "")
+				return alCat("Regress: failed to install ", bin, " (exact rename refused or chmod failed)")
+			}
+		}
+	}
+}
+
+// Ensure build/alien-compiler-selftest exists and is fresh on Linux when the selected corpus uses it, recording its
+// resolved path under td/selftest_compiler so out-of-checkout regress runs pass SELFTEST_COMPILER to child fixtures.
+// local
+// !caps: (!io !fs !exec !try)
+func xatRgEnsureSelftest(cfg any, comp any, specs any, td any) any {
+	os := alHead(alTail(sysExec([]any{"uname", "-s"}, "")))
+	envR := sysExec([]any{"printenv", "SELFTEST_COMPILER"}, "")
+	override := func() any { if (alHead(envR) == 0) { return xatRgRstripNl(alHead(alTail(envR))) }; return "" }()
+	if (stringFind(os, "Darwin", 0) >= 0) {
+		return ""
+	} else if (!alTruthy(xatRgSpecsNeedSelftestP(specs))) {
+		return ""
+	} else if (alLen(override) > 0) {
+		writeFile(xatPathJoin(td, "selftest_compiler"), override)
+		return ""
+	} else {
+		repo := xatRgRepoRoot(alGet(cfg, "dir"))
+		bin := xatPathJoin(repo, "build/alien-compiler-selftest")
+		stR := xaTry(
+			func() any {
+				return sysStat(bin)
+			},
+		)
+		st := func() any { if alEq(alAt(stR, 0), alSym("ok")) { return alAt(stR, 1) }; return nil }()
+		execP := ((!(st == nil)) && (!(alTruthy(nth(3, st)))) && (!((nth(2, st) & 73) == 0)))
+		binMt := func() any { if alTruthy(execP) { return nth(1, st) }; return -1 }()
+		inputs := alCons(comp, xatRgPrefixPaths(repo, alCons("src/xa_compiler_all.aln", xatRgSelftestModules())))
+		err := func() any {
+			if ((binMt > 0) && alTruthy(xatRgInputsOlderP(inputs, binMt))) {
+				return ""
+			} else {
+				mk := sysExec([]any{"/bin/sh", "-c", "command -v make"}, "")
+				mkBin := func() any { if (alHead(mk) == 0) { return xatRgRstripNl(alHead(alTail(mk))) }; return "" }()
+				if (alLen(mkBin) > 0) {
+					br := sysExec([]any{mkBin, "-C", repo, "-s", "build/alien-compiler-selftest"}, "")
+					if (alHead(br) == 0) {
+						return ""
+					} else {
+						return alCat("Regress: make -C ", repo, " -s build/alien-compiler-selftest failed: ", alHead(alTail(br)), nth(2, br))
+					}
+				} else {
+					return xatRgBuildSelftestDirect(repo, comp, bin)
+				}
+			}
+		}()
+		if alEqual(err, "") {
+			writeFile(xatPathJoin(td, "selftest_compiler"), bin)
+			return ""
+		} else {
+			return err
+		}
 	}
 }
 

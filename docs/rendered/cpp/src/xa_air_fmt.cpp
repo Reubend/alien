@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 228 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 208 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 
 #include <any>
@@ -523,14 +523,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_wproof_fmt_wits(auto ws, auto acc);
 [[nodiscard]] AlVal xa_air_wproof_fmt_body(auto x);
 [[nodiscard]] AlVal xa_air_wproof_fmt_entry(auto es, auto acc);
-[[nodiscard]] AlVal xa_air_wproof_st_sites(auto blocks, auto b, auto wits, auto acc);
-[[nodiscard]] AlVal xa_air_wproof_st_isites(auto insts, auto i, auto b, auto wits, auto acc);
-[[nodiscard]] AlVal xa_air_wproof_st_call_p(auto op, auto args);
-[[nodiscard]] AlVal xa_air_wproof_st_strip_blks(auto blocks, auto b, auto acc);
-[[nodiscard]] AlVal xa_air_wproof_st_first_call(auto ts);
-[[nodiscard]] AlVal xa_air_wproof_st_callee_twin();
-[[nodiscard]] AlVal xa_air_wproof_st_site_attrs(auto fn);
-[[nodiscard]] AlVal xa_air_wproof_st_relied(auto fns, auto tbl);
 [[nodiscard]] AlVal xa_air_r2u_base_free_p(int64_t j, int64_t lim, auto pfx, auto vkeys, auto bkeys, auto vt, auto bi);
 [[nodiscard]] AlVal xa_air_r2u_keep_blks(std::vector<AlVal> blocks, int64_t b, int64_t nb, int64_t pre_bid, auto npblk, auto drop_m, auto acc);
 [[nodiscard]] AlVal xa_air_r2m_merge_map(auto ks, auto src, auto dst);
@@ -1617,7 +1609,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(op, "l.sext") ||
     al_equal(op, "l.trunc") ||
     al_equal(op, "l.bitcast") ||
-    (al_equal(op, "v.broadcast") || al_equal(op, "v.pack") || al_equal(op, "v.packh")) ||
+    al_equal(op, "v.broadcast") ||
+    al_equal(op, "v.pack") ||
+    al_equal(op, "v.packh") ||
     al_equal(op, "v.movemask") ||
     al_equal(op, "v.widen") ||
     al_equal(op, "v.extract"));
@@ -3839,408 +3833,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// AIR-L caller text of the self-test: `len(a) = len(b) + 1` guarded by the value-word `l.eq` H2L emits (compare word
-/// `cmp`, success branch order `ord`), then `pre` instructions and the site `site` in block `ok`.
-[[nodiscard]] AlVal xa_air_wproof_st_src(auto cmp, auto ord, auto pre, auto site) {
-  return al_cat("(air-module st (attrs target-independent)\n  (func c ((a val) (b val) (d val)) -> (val)\n    (block entry ((a val) (b val) (d val))\n", al_cat("      (= (r0 val) (call.rt (sym rt_b_len) a))\n      (= (r1 val) (call.rt (sym rt_b_len) b))\n", al_cat("      (= (v2 val) (h.const (i 1)))\n      (= (s val) (call.rt (sym rt_add2) r1 v2))\n", al_cat("      (= (x0 i64) (l.val.bits r0))\n      (= (x1 i64) (l.val.bits ", al_cat(cmp, al_cat("))\n      (= (c0 b1) (l.eq x0 x1))\n      (br c0 ", al_cat(ord, al_cat("))\n    (block ok ()\n", al_cat(pre, al_cat(site, "\n    (block bad ()\n      (trap (sym type)))))\n"))))))))));
-}
-
-/// First function of parsed AIR text `src`, or nil.
-[[nodiscard]] AlVal xa_air_wproof_st_fn(auto src) {
-  const auto pr = xa_air_parse_str(src);
-  if (al_is_null(al_head(pr))) {
-    return nullptr;
-  } else {
-    return al_head(xa_air_mod_funcs(al_tail(pr)));
-  }
-}
-
-/// `fn` with the `wproof` clause `wits` attached to every worker call (instructions and terminators).
-[[nodiscard]] AlVal xa_air_wproof_st_attach(auto fn, auto wits) {
-  const auto blocks = xa_air_fn_blocks(fn);
-  const auto sm = xa_air_wproof_st_sites(blocks, int64_t{0}, wits, AlMap{});
-  return xa_air_wproof_retarget_fn(fn, sm);
-}
-
-/// Retarget map naming each worker call of blocks `b..` with itself as the target and the claimed `wits`.
-[[nodiscard]] AlVal xa_air_wproof_st_sites(auto blocks, auto b, auto wits, auto acc) {
-  if (b >= al_len(blocks)) {
-    return acc;
-  } else {
-    const auto blk = al_vec_ref(blocks, b);
-    const auto term = xa_air_blk_term(blk);
-    const auto a1 = [&]() -> AlVal {
-      if ((!al_is_null(term)) &&
-        al_truthy(xa_air_wproof_st_call_p(al_str(xa_air_term_op(term)), xa_air_term_args(term)))) {
-        return al_put(acc, xa_air_wproof_site_key(b, int64_t{-1}), al_list(xa_air_v_callee_name(xa_air_term_args(term)), wits));
-      } else {
-        return acc;
-      }
-    }();
-    return xa_air_wproof_st_sites(
-      blocks,
-      al_fx_add(b, int64_t{1}),
-      wits,
-      xa_air_wproof_st_isites(xa_air_blk_insts(blk), int64_t{0}, b, wits, a1)
-    );
-  }
-}
-
-/// Instruction part of xa-air-wproof-st-sites.
-[[nodiscard]] AlVal xa_air_wproof_st_isites(auto insts, auto i, auto b, auto wits, auto acc) {
-  if (i >= al_len(insts)) {
-    return acc;
-  } else {
-    const auto x = al_vec_ref(insts, i);
-    return xa_air_wproof_st_isites(
-      insts,
-      al_fx_add(i, int64_t{1}),
-      b,
-      wits,
-      al_if(al_truthy(xa_air_wproof_st_call_p(al_str(xa_air_inst_op(x)), xa_air_inst_args(x))), [&]() { return al_put(acc, xa_air_wproof_site_key(b, i), al_list(xa_air_v_callee_name(xa_air_inst_args(x)), wits)); }, [&]() { return acc; })
-    );
-  }
-}
-
-/// True for a self-test call whose callee has a worker prefix (fixtures only; production uses worker sets).
-[[nodiscard]] AlVal xa_air_wproof_st_call_p(auto op, auto args) {
-  return al_and(
-    (al_equal(op, "call") || al_equal(op, "tailcall")),
-    [&]() -> AlVal {
-      return al_and(
-        al_is_pair(args),
-        [&]() -> AlVal {
-          return xa_air_wproof_worker_sym_p(xa_air_v_callee_name(args));
-        }
-      );
-    }
-  );
-}
-
-/// `fn` with every `wproof` clause dropped (its `wproof-calls` attribute kept): a pass that lost the clauses.
-[[nodiscard]] AlVal xa_air_wproof_st_strip(auto fn) {
-  const auto blocks = xa_air_fn_blocks(fn);
-  return xa_air_mk_fn(
-    xa_air_fn_name(fn),
-    xa_air_fn_params(fn),
-    xa_air_fn_rets(fn),
-    xa_air_fn_effects(fn),
-    xa_air_fn_caps(fn),
-    xa_air_list_to_vec(xa_air_wproof_st_strip_blks(blocks, int64_t{0}, nullptr)),
-    xa_air_fn_valtbl(fn),
-    xa_air_fn_valord(fn),
-    xa_air_fn_blkidx(fn),
-    xa_air_fn_attrs(fn)
-  );
-}
-
-/// Blocks `b..` with clause-free terminators.
-[[nodiscard]] AlVal xa_air_wproof_st_strip_blks(auto blocks, auto b, auto acc) {
-  if (b >= al_len(blocks)) {
-    return al_reverse(acc);
-  } else {
-    const auto blk = al_vec_ref(blocks, b);
-    const auto term = xa_air_blk_term(blk);
-    return xa_air_wproof_st_strip_blks(
-      blocks,
-      al_fx_add(b, int64_t{1}),
-      al_cons(xa_air_mk_blk(
-        xa_air_blk_id(blk),
-        xa_air_blk_name(blk),
-        xa_air_blk_params(blk),
-        xa_air_blk_insts(blk),
-        [&]() -> AlVal {
-          if (al_is_null(term)) {
-            return term;
-          } else {
-            return xa_air_mk_term(
-              xa_air_term_op(term),
-              xa_air_term_args(term),
-              xa_air_term_src(term),
-              xa_air_wproof_drop_clause(xa_air_term_attrs(term), nullptr)
-            );
-          }
-        }(),
-        xa_air_blk_attrs(blk)
-      ), acc)
-    );
-  }
-}
-
-/// `fn` carrying the twin attribute with entry facts `efs` (in memory; no parser accepts it).
-[[nodiscard]] AlVal xa_air_wproof_st_twin(auto fn, auto efs) {
-  return xa_air_mk_fn(
-    xa_air_fn_name(fn),
-    xa_air_fn_params(fn),
-    xa_air_fn_rets(fn),
-    xa_air_fn_effects(fn),
-    xa_air_fn_caps(fn),
-    xa_air_fn_blocks(fn),
-    xa_air_fn_valtbl(fn),
-    xa_air_fn_valord(fn),
-    xa_air_fn_blkidx(fn),
-    al_cons(al_list("wproof-body", al_list("twin", al_cons("entry", efs))), xa_air_fn_attrs(fn))
-  );
-}
-
-/// Callee of the terminator call of `fn`'s block named `bname`, else of its first call instruction, else nil.
-[[nodiscard]] AlVal xa_air_wproof_st_callee(auto fn, auto bname) {
-  const auto b = al_get(xa_air_fn_blkidx(fn), bname);
-  const auto blk = al_if(al_is_null(b), [&]() { return nullptr; }, [&]() { return al_vec_ref(xa_air_fn_blocks(fn), b); });
-  if (al_is_null(blk)) {
-    return nullptr;
-  } else {
-    return xa_air_wproof_st_first_call(
-      al_cons(al_list(
-        xa_air_term_op(xa_air_blk_term(blk)),
-        xa_air_term_args(xa_air_blk_term(blk)),
-        nullptr
-      ), al_reverse(xa_air_wproof_triples_insts(xa_air_blk_insts(blk), int64_t{0}, nullptr)))
-    );
-  }
-}
-
-/// Callee of the first call triple of `ts`.
-[[nodiscard]] AlVal xa_air_wproof_st_first_call(auto ts) {
-  if (al_is_null(ts)) {
-    return nullptr;
-  } else if (al_truthy([&]() -> AlVal {
-    const auto o = al_str(al_head(al_head(ts)));
-    return (al_equal(o, "call") || al_equal(o, "tailcall"));
-  }())) {
-    return xa_air_v_callee_name(al_nth(int64_t{1}, al_head(ts)));
-  } else {
-    return xa_air_wproof_st_first_call(al_tail(ts));
-  }
-}
-
-/// True when AIR-L function `fn` (with `wits` attached unless `bare`) keeps its site in block `ok` on the worker when
-/// `keep`, or demotes it to `partner` otherwise, and the strict backstop agrees (no error exactly when kept).
-[[nodiscard]] AlVal xa_air_wproof_st_case_p(auto fn, auto wits, auto bare, auto keep, auto partner) {
-  if (al_is_null(fn)) {
-    return nullptr;
-  } else {
-    const auto f1 = al_if(al_truthy(bare), [&]() { return fn; }, [&]() { return xa_air_wproof_st_attach(fn, wits); });
-    const auto l = xa_air_wproof_l_check(f1);
-    const auto errs = xa_air_wproof_verify_mod(al_list(f1, xa_air_wproof_st_callee_twin()), nullptr);
-    const auto cn = xa_air_wproof_st_callee(l, "ok");
-    if (al_truthy(keep)) {
-      return al_and(xa_air_wproof_worker_sym_p(cn), [&]() -> AlVal { return al_is_null(errs); });
-    } else {
-      return (al_equal(cn, partner) &&
-        al_is_pair(errs) &&
-        al_is_null(xa_air_wproof_clause_of(xa_air_wproof_st_site_attrs(l))));
-    }
-  }
-}
-
-/// The self-test callee twin `__air_u_f` (entry fact `len(a) = 1 + len(b)`), so the backstop knows it is a worker.
-[[nodiscard]] AlVal xa_air_wproof_st_callee_twin() {
-  return xa_air_wproof_st_twin(
-    xa_air_wproof_st_fn("(air-module st (attrs target-independent)\n  (func __air_u_f ((a val) (b val) (d val)) -> (val)\n    (block entry ((a val) (b val) (d val))\n      (ret a))))\n"),
-    al_list(al_cons(int64_t{0}, al_cons(int64_t{1}, al_list(al_cons(int64_t{1}, int64_t{1})))))
-  );
-}
-
-/// Attributes of the site in block `ok` of `fn` (terminator first, else the first call instruction).
-[[nodiscard]] AlVal xa_air_wproof_st_site_attrs(auto fn) {
-  const auto b = al_get(xa_air_fn_blkidx(fn), "ok");
-  const auto term = al_if(al_is_null(b), [&]() { return nullptr; }, [&]() { return xa_air_blk_term(al_vec_ref(xa_air_fn_blocks(fn), b)); });
-  if (al_is_null(term)) {
-    return nullptr;
-  } else {
-    return xa_air_term_attrs(term);
-  }
-}
-
-/// Pillar C arithmetic bound pins: `x + (2^28 - 2)` and `(-200000000) + 3 * 100000000 + x` normalize, while a literal
-/// `2^28` and an accumulator `c0 + sc*k = 2^28 - 1` do not.
-[[nodiscard]] AlVal xa_air_wproof_st_bounds_p() {
-  const auto fn = xa_air_wproof_st_fn(al_cat("(air-module st (attrs target-independent)\n  (func h ((x val)) -> (val)\n    (block entry ((x val))\n", al_cat("      (= (n val) (call.rt (sym rt_b_len) x))\n      (= (k1 val) (h.const (i 268435454)))\n", al_cat("      (= (e1 val) (h.add n k1))\n      (= (m val) (h.const (i -200000000)))\n      (= (k3 val) (h.const (i 3)))\n", al_cat("      (= (h8 val) (h.const (i 100000000)))\n      (= (p val) (h.mul k3 h8))\n      (= (q val) (h.add m p))\n", al_cat("      (= (e2 val) (h.add q n))\n      (= (big val) (h.const (i 268435456)))\n      (= (e3 val) (h.add n big))\n", al_cat("      (= (one val) (h.const (i 1)))\n      (= (w val) (h.add e1 one))\n", "      (ret n))))\n")))))));
-  if (al_is_null(fn)) {
-    return nullptr;
-  } else {
-    const auto fi = xa_air_wproof_h_info(fn);
-    return (al_is_pair(xa_air_wproof_h_eval(fi, al_list(al_sym("var"), "e1"))) &&
-      al_is_pair(xa_air_wproof_h_eval(fi, al_list(al_sym("var"), "e2"))) &&
-      al_is_null(xa_air_wproof_h_eval(fi, al_list(al_sym("var"), "e3"))) &&
-      al_is_null(xa_air_wproof_h_eval(fi, al_list(al_sym("var"), "w"))) &&
-      al_equal(xa_air_wproof_lin_canon(
-        al_cons(int64_t{1}, al_list(al_cons("q", int64_t{2}), al_cons("p", int64_t{1}))),
-        xa_sb_put("q", int64_t{1}, xa_sb_put("p", int64_t{0}, AlMap{}))
-      ), al_cons(int64_t{1}, al_list(al_cons(int64_t{0}, int64_t{1}), al_cons(int64_t{1}, int64_t{2})))));
-  }
-}
-
-/// Self-test entry: certify the parsed AIR-H module `src`, then lower its first relied-upon base body after an extra
-/// function attribute changed its text; the gate must stop with `wproof: <fn> changed after certification`.
-[[nodiscard]] AlVal xa_air_wproof_st_changed(auto src) {
-  const auto pr = xa_air_parse_str(src);
-  const auto fns = al_if(al_is_null(al_head(pr)), [&]() { return nullptr; }, [&]() { return xa_air_mod_funcs(al_tail(pr)); });
-  const auto dk = al_if(al_is_null(fns), [&]() { return AlMap{}; }, [&]() { return xa_air_h2l_build_data_kinds(xa_air_mod_data(al_tail(pr)), AlMap{}); });
-  const auto wcr = xa_air_wproof_certify_fns(fns, dk);
-  const auto tbl = xa_air_wproof_tbl(al_tail(wcr));
-  const auto fn = xa_air_wproof_st_relied(al_head(wcr), tbl);
-  if (al_is_null(fn)) {
-    return "no certified body";
-  } else {
-    const auto m = xa_air_mk_fn(
-      xa_air_fn_name(fn),
-      xa_air_fn_params(fn),
-      xa_air_fn_rets(fn),
-      xa_air_fn_effects(fn),
-      xa_air_fn_caps(fn),
-      xa_air_fn_blocks(fn),
-      xa_air_fn_valtbl(fn),
-      xa_air_fn_valord(fn),
-      xa_air_fn_blkidx(fn),
-      al_cons("no-loop-vec", xa_air_fn_attrs(fn))
-    );
-    return xa_air_print_fn(xa_air_h2l_fn_with_data(m, al_tail(wcr)));
-  }
-}
-
-/// First function of `fns` whose table entry pins its text (a base or twin something relies on), else nil.
-[[nodiscard]] AlVal xa_air_wproof_st_relied(auto fns, auto tbl) {
-  if (al_is_null(fns) || al_is_null(tbl)) {
-    return nullptr;
-  } else if (al_truthy([&]() -> AlVal {
-    const auto e = xa_sb_get_val(xa_air_fn_name(al_head(fns)), tbl);
-    return ((!al_is_null(e)) && al_is_str(al_at_c<1>(e)));
-  }())) {
-    return al_head(fns);
-  } else {
-    return xa_air_wproof_st_relied(al_tail(fns), tbl);
-  }
-}
-
-/// Self-test entry over AIR-L text `src` (driven by tests/compiler/w13c_wproof_airl_test.aln): the first function,
-/// marked a twin with entry facts `efs` when given, gets the `wproof` clause `wits` on every worker call; then
-/// xa-air-wproof-l-check runs, and the backstop verifies the clause beside the second function marked a twin with
-/// entry facts `cefs`. Returns `(callee-of-block-ok backstop-error-count)`, or `("parse-error" -1)`.
-[[nodiscard]] AlVal xa_air_wproof_st_l(auto src, auto wits, auto efs, auto cefs) {
-  const auto pr = xa_air_parse_str(src);
-  const auto fs = al_if(al_is_null(al_head(pr)), [&]() { return nullptr; }, [&]() { return xa_air_mod_funcs(al_tail(pr)); });
-  if (al_is_null(fs)) {
-    return al_list("parse-error", int64_t{-1});
-  } else {
-    const auto f0 = al_if(al_is_null(efs), [&]() { return al_head(fs); }, [&]() { return xa_air_wproof_st_twin(al_head(fs), efs); });
-    const auto f1 = xa_air_wproof_st_attach(f0, wits);
-    const auto l = xa_air_wproof_l_check(f1);
-    const auto tw = al_if(al_is_pair(al_tail(fs)), [&]() { return al_list(xa_air_wproof_st_twin(al_nth(int64_t{1}, fs), cefs)); }, [&]() { return nullptr; });
-    return al_list(
-      xa_air_wproof_st_callee(l, "ok"),
-      xa_list_len(xa_air_wproof_verify_mod(al_cons(f1, tw), nullptr))
-    );
-  }
-}
-
-/// Peer-drop pin (Section 7.1): a block parameter `len-of` fact naming a value the function lacks is removed by
-/// xa-air-wproof-peer-drop while one naming a live value stays, and a function without such facts comes back `eq`.
-[[nodiscard]] AlVal xa_air_wproof_st_peer_drop_p() {
-  const auto fn = xa_air_wproof_st_fn(al_cat("(air-module st (attrs target-independent)\n  (func h ((a val)) -> (val)\n    (block entry ((a val))\n", "      (jump k a a))\n    (block k ((x val ((len-of zz))) (y val ((len-of a))))\n      (ret x))))\n"));
-  const auto d = al_if(al_is_null(fn), [&]() { return nullptr; }, [&]() { return xa_air_wproof_peer_drop(fn); });
-  const auto ps = al_if(al_is_null(d), [&]() { return nullptr; }, [&]() { return xa_air_blk_params(al_at_c<1>(xa_air_fn_blocks(d))); });
-  return (al_is_pair(ps) &&
-    al_is_null(xa_air_v_param_facts(al_nth(int64_t{0}, ps))) &&
-    al_equal(xa_air_v_param_facts(al_nth(int64_t{1}, ps)), al_list(al_list("len-of", "a"))) &&
-    al_eq(xa_air_wproof_peer_drop(d), d));
-}
-
-/// Self-test helper: verify AIR-L len/range IPA (call + tailcall), AIR-H plist IPA, x86-64 sv-nomv promotion,
-/// and KD constant seeding all propagate W13-C worker (`__air_u_*`) call sites into their checked fallback partners.
-[[nodiscard]] AlVal xa_air_wproof_ipa_st_p() {
-  const auto lr_src = al_cat("(air-module st_wp_lr\n", "  (func f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((w val (fix))) (ret w)))\n", "  (func __air_u_f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((w val (fix))) (ret w)))\n", "  (func main ((k val)) -> (val) (attrs entry)\n", "    (block entry ((k val)) (= (z val) (h.const (i 0)) (facts fix))\n", "      (= (o val) (h.const (i 1)) (facts fix)) (= (r0 val) (call (sym __air_u_f) z))\n", "      (= (r1 val) (call (sym f) o)) (ret r1))))");
-  const auto tc_src = al_cat("(air-module st_wp_tc\n", "  (func f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((w val (fix))) (ret w)))\n", "  (func __air_u_f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((w val (fix))) (ret w)))\n", "  (func main ((k val)) -> (val) (attrs entry)\n", "    (block entry ((k val)) (= (z val) (h.const (i 0)) (facts fix))\n", "      (= (o val) (h.const (i 2)) (facts fix)) (= (r1 val) (call (sym f) o))\n", "      (tailcall (sym __air_u_f) z))))");
-  const auto pl_src = al_cat("(air-module st_wp_pl\n", "  (func f ((x val)) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((x val)) (ret x)))\n", "  (func __air_u_f ((x val)) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((x val)) (ret x)))\n", "  (func main ((k val)) -> (val) (attrs entry)\n", "    (block entry ((k val)) (= (n val) (h.const (i 42)) (facts fix))\n", "      (= (e val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym __air_u_f) n))\n", "      (= (r1 val) (call (sym f) e)) (ret r1))))");
-  const auto sv_src = al_cat("(air-module st_wp_sv\n", "  (func f ((x val)) -> (val) (attrs (effects read write alloc))\n", "    (block entry ((x val)) (= (r val) (call.rt (sym rt_b_apply) x x)) (ret r)))\n", "  (func __air_u_f ((x val)) -> (val)\n", "    (block entry ((x val)) (ret x)))\n", "  (func caller ((x val)) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((x val)) (= (r val) (call (sym __air_u_f) x)) (ret r))))");
-  const auto kd_src = al_cat("(air-module st_wp_kd\n", "  (func f ((w val (fix))) -> (val) (block entry ((w val (fix))) (ret w)))\n", "  (func __air_u_f ((w val (fix))) -> (val) (block entry ((w val (fix))) (ret w)))\n", "  (func main ((k val)) -> (val) (attrs entry)\n", "    (block entry ((k val)) (= (a val) (h.const (i -5)) (facts fix))\n", "      (= (b val) (h.const (i 10)) (facts fix)) (= (r0 val) (call (sym __air_u_f) a))\n", "      (= (r1 val) (call (sym f) b)) (ret r1))))");
-  const auto lr_p = xa_air_parse_str(lr_src);
-  const auto tc_p = xa_air_parse_str(tc_src);
-  const auto pl_p = xa_air_parse_str(pl_src);
-  const auto sv_p = xa_air_parse_str(sv_src);
-  const auto kd_p = xa_air_parse_str(kd_src);
-  const auto lr_fns = al_if(al_truthy(xa_air_err_p(lr_p)), [&]() { return nullptr; }, [&]() { return xa_air_ipa_len_range_l_mod(xa_air_mod_funcs(al_tail(lr_p)), nullptr); });
-  const auto tc_fns = al_if(al_truthy(xa_air_err_p(tc_p)), [&]() { return nullptr; }, [&]() { return xa_air_ipa_len_range_l_mod(xa_air_mod_funcs(al_tail(tc_p)), nullptr); });
-  const auto pl_fns = al_if(al_truthy(xa_air_err_p(pl_p)), [&]() { return nullptr; }, [&]() { return xa_air_ipa_plist_mod(xa_air_mod_funcs(al_tail(pl_p)), AlMap{}); });
-  const auto sv_fns0 = al_if(al_truthy(xa_air_err_p(sv_p)), [&]() { return nullptr; }, [&]() { return xa_air_mod_funcs(al_tail(sv_p)); });
-  const auto sv_c0 = [&]() -> AlVal {
-    if (al_is_pair(sv_fns0) &&
-      al_is_pair(al_tail(sv_fns0)) &&
-      al_is_pair(al_tail(al_tail(sv_fns0)))) {
-      return al_nth(int64_t{2}, sv_fns0);
-    } else {
-      return nullptr;
-    }
-  }();
-  const auto sv_c1 = [&]() -> AlVal {
-    if (al_is_null(sv_c0)) {
-      return nullptr;
-    } else {
-      return xa_air_mk_fn(
-        xa_air_fn_name(sv_c0),
-        xa_air_fn_params(sv_c0),
-        xa_air_fn_rets(sv_c0),
-        xa_air_fn_effects(sv_c0),
-        xa_air_fn_caps(sv_c0),
-        xa_air_fn_blocks(sv_c0),
-        xa_air_fn_valtbl(sv_c0),
-        xa_air_fn_valord(sv_c0),
-        xa_air_fn_blkidx(sv_c0),
-        al_cons("sv-nomv-a64", xa_air_fn_attrs(sv_c0))
-      );
-    }
-  }();
-  const auto sv_fns = al_if(al_is_null(sv_c1), [&]() { return nullptr; }, [&]() { return xa_air_ipa_svnm_promote_x64(al_list(al_nth(int64_t{0}, sv_fns0), al_nth(int64_t{1}, sv_fns0), sv_c1)); });
-  const auto kd_sr = al_if(al_truthy(xa_air_err_p(kd_p)), [&]() { return nullptr; }, [&]() { return xa_air_opt_kd_collect_seeds(xa_air_mod_funcs(al_tail(kd_p)), nullptr); });
-  const auto lr_r = al_if(al_is_pair(lr_fns), [&]() { return xa_air_opt_kb_param_rng(xa_air_v_param_facts(al_head(xa_air_fn_params(al_head(lr_fns))))); }, [&]() { return nullptr; });
-  const auto tc_r = al_if(al_is_pair(tc_fns), [&]() { return xa_air_opt_kb_param_rng(xa_air_v_param_facts(al_head(xa_air_fn_params(al_head(tc_fns))))); }, [&]() { return nullptr; });
-  const auto pl_fs = al_if(al_is_pair(pl_fns), [&]() { return xa_air_v_param_facts(al_head(xa_air_fn_params(al_head(pl_fns)))); }, [&]() { return nullptr; });
-  const auto sv_ok = (al_is_pair(sv_fns) &&
-    al_is_pair(al_tail(al_tail(sv_fns))) &&
-    (!(al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(al_nth(int64_t{2}, sv_fns)), "sv-nomv")))));
-  const auto kd_tup = al_if(al_is_pair(kd_sr), [&]() { return al_get(al_tail(kd_sr), "f"); }, [&]() { return nullptr; });
-  const auto kd_ok = (al_is_pair(kd_tup) &&
-    al_is_pair(al_head(kd_tup)) &&
-    (al_head(al_head(kd_tup)) <= int64_t{-40}));
-  return al_and(
-    al_is_pair(lr_r),
-    [&]() -> AlVal {
-      return al_and(
-        (al_head(lr_r) <= int64_t{0}),
-        [&]() -> AlVal {
-          return al_and(
-            (al_tail(lr_r) >= int64_t{1}),
-            [&]() -> AlVal {
-              return al_and(
-                al_is_pair(tc_r),
-                [&]() -> AlVal {
-                  return al_and(
-                    (al_head(tc_r) <= int64_t{0}),
-                    [&]() -> AlVal {
-                      return al_and(
-                        (al_tail(tc_r) >= int64_t{2}),
-                        [&]() -> AlVal {
-                          return al_and(
-                            al_is_null(pl_fs),
-                            [&]() -> AlVal {
-                              return al_and(sv_ok, [&]() -> AlVal { return kd_ok; });
-                            }
-                          );
-                        }
-                      );
-                    }
-                  );
-                }
-              );
-            }
-          );
-        }
-      );
-    }
-  );
-}
-
 /// True when `pred` is a valid IEEE-754 floating-point comparison predicate for `l.fcmp`.
 [[nodiscard]] bool xa_air_v_fcmp_pred_ok_p(auto pred) {
   const auto p = al_string_downcase(al_str(pred));
@@ -4945,30 +4537,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_r2u_keep_blks(std::vector<AlVal> blocks, int64_t b, int64_t nb, int64_t pre_bid, auto npblk, auto drop_m, auto acc) {
   if (b >= nb) {
     return xa_air_list_to_vec(al_reverse(acc));
+  } else if (b == pre_bid) {
+    return xa_air_r2u_keep_blks(
+      blocks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      pre_bid,
+      npblk,
+      drop_m,
+      al_cons(npblk, acc)
+    );
+  } else if (al_has(drop_m, b)) {
+    return xa_air_r2u_keep_blks(blocks, al_fx_add(b, int64_t{1}), nb, pre_bid, npblk, drop_m, acc);
   } else {
-    if (b == pre_bid) {
-      return xa_air_r2u_keep_blks(
-        blocks,
-        al_fx_add(b, int64_t{1}),
-        nb,
-        pre_bid,
-        npblk,
-        drop_m,
-        al_cons(npblk, acc)
-      );
-    } else if (al_has(drop_m, b)) {
-      return xa_air_r2u_keep_blks(blocks, al_fx_add(b, int64_t{1}), nb, pre_bid, npblk, drop_m, acc);
-    } else {
-      return xa_air_r2u_keep_blks(
-        blocks,
-        al_fx_add(b, int64_t{1}),
-        nb,
-        pre_bid,
-        npblk,
-        drop_m,
-        al_cons(al_vec_ref(blocks, b), acc)
-      );
-    }
+    return xa_air_r2u_keep_blks(
+      blocks,
+      al_fx_add(b, int64_t{1}),
+      nb,
+      pre_bid,
+      npblk,
+      drop_m,
+      al_cons(al_vec_ref(blocks, b), acc)
+    );
   }
 }
 

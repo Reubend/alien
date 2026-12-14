@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 228 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 208 fns, 0 structs | 0 effectful]
 # effects: pmap=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1006,8 +1006,14 @@ def xa_air_parse_opt_width_op_p(op):
                 (
                     al_equal(op, "l.bitcast") or
                     (
-                        (al_equal(op, "v.broadcast") or (al_equal(op, "v.pack") or al_equal(op, "v.packh"))) or
-                        (al_equal(op, "v.movemask") or (al_equal(op, "v.widen") or al_equal(op, "v.extract")))
+                        al_equal(op, "v.broadcast") or
+                        (
+                            al_equal(op, "v.pack") or
+                            (
+                                al_equal(op, "v.packh") or
+                                (al_equal(op, "v.movemask") or (al_equal(op, "v.widen") or al_equal(op, "v.extract")))
+                            )
+                        )
                     )
                 )
             )
@@ -2661,373 +2667,6 @@ def xa_air_wproof_fmt_entry(es, acc):
     else:
         return xa_air_wproof_fmt_entry(tail(es), cons((" (" + (str(head(head(es))) + (" " + (xa_air_wproof_fmt_canon(tail(head(es))) + ")")))), acc))
 
-# AIR-L caller text of the self-test: `len(a) = len(b) + 1` guarded by the value-word `l.eq` H2L emits (compare word
-# `cmp`, success branch order `ord`), then `pre` instructions and the site `site` in block `ok`.
-def xa_air_wproof_st_src(cmp, ord, pre, site):
-    return ("(air-module st (attrs target-independent)\n  (func c ((a val) (b val) (d val)) -> (val)\n    (block entry ((a val) (b val) (d val))\n" + ("      (= (r0 val) (call.rt (sym rt_b_len) a))\n      (= (r1 val) (call.rt (sym rt_b_len) b))\n" + ("      (= (v2 val) (h.const (i 1)))\n      (= (s val) (call.rt (sym rt_add2) r1 v2))\n" + ("      (= (x0 i64) (l.val.bits r0))\n      (= (x1 i64) (l.val.bits " + (cmp + ("))\n      (= (c0 b1) (l.eq x0 x1))\n      (br c0 " + (ord + ("))\n    (block ok ()\n" + (pre + (site + "\n    (block bad ()\n      (trap (sym type)))))\n"))))))))))
-
-# First function of parsed AIR text `src`, or nil.
-def xa_air_wproof_st_fn(src):
-    pr = xa_air_parse_str(src)
-    if (head(pr) is None):
-        return None
-    else:
-        return head(xa_air_mod_funcs(tail(pr)))
-
-# `fn` with the `wproof` clause `wits` attached to every worker call (instructions and terminators).
-def xa_air_wproof_st_attach(fn, wits):
-    blocks = xa_air_fn_blocks(fn)
-    sm = xa_air_wproof_st_sites(blocks, 0, wits, {})
-    return xa_air_wproof_retarget_fn(fn, sm)
-
-# Retarget map naming each worker call of blocks `b..` with itself as the target and the claimed `wits`.
-def xa_air_wproof_st_sites(blocks, b, wits, acc):
-    if (b >= al_len(blocks)):
-        return acc
-    else:
-        blk = al_vec_ref(blocks, b)
-        term = xa_air_blk_term(blk)
-        a1 = (
-            map_put(acc, xa_air_wproof_site_key(b, -1), [xa_air_v_callee_name(xa_air_term_args(term)), wits])
-            if ((not (term is None)) and
-                al_truthy(xa_air_wproof_st_call_p(str(xa_air_term_op(term)), xa_air_term_args(term))))
-            else acc
-        )
-        return xa_air_wproof_st_sites(blocks, al_wrap((b + 1)), wits, xa_air_wproof_st_isites(xa_air_blk_insts(blk), 0, b, wits, a1))
-
-# Instruction part of xa-air-wproof-st-sites.
-def xa_air_wproof_st_isites(insts, i, b, wits, acc):
-    if (i >= al_len(insts)):
-        return acc
-    else:
-        x = al_vec_ref(insts, i)
-        return xa_air_wproof_st_isites(insts, al_wrap((i + 1)), b, wits, (
-            map_put(acc, xa_air_wproof_site_key(b, i), [xa_air_v_callee_name(xa_air_inst_args(x)), wits])
-            if al_truthy(xa_air_wproof_st_call_p(str(xa_air_inst_op(x)), xa_air_inst_args(x)))
-            else acc
-        ))
-
-# True for a self-test call whose callee has a worker prefix (fixtures only; production uses worker sets).
-def xa_air_wproof_st_call_p(op, args):
-    return (
-        (xa_air_wproof_worker_sym_p(xa_air_v_callee_name(args)) if pairp(args) else None)
-        if (al_equal(op, "call") or al_equal(op, "tailcall"))
-        else None
-    )
-
-# `fn` with every `wproof` clause dropped (its `wproof-calls` attribute kept): a pass that lost the clauses.
-def xa_air_wproof_st_strip(fn):
-    blocks = xa_air_fn_blocks(fn)
-    return xa_air_mk_fn(
-        xa_air_fn_name(fn),
-        xa_air_fn_params(fn),
-        xa_air_fn_rets(fn),
-        xa_air_fn_effects(fn),
-        xa_air_fn_caps(fn),
-        xa_air_list_to_vec(xa_air_wproof_st_strip_blks(blocks, 0, None)),
-        xa_air_fn_valtbl(fn),
-        xa_air_fn_valord(fn),
-        xa_air_fn_blkidx(fn),
-        xa_air_fn_attrs(fn)
-    )
-
-# Blocks `b..` with clause-free terminators.
-def xa_air_wproof_st_strip_blks(blocks, b, acc):
-    if (b >= al_len(blocks)):
-        return reverse(acc)
-    else:
-        blk = al_vec_ref(blocks, b)
-        term = xa_air_blk_term(blk)
-        return xa_air_wproof_st_strip_blks(blocks, al_wrap((b + 1)), cons(
-            xa_air_mk_blk(
-                xa_air_blk_id(blk),
-                xa_air_blk_name(blk),
-                xa_air_blk_params(blk),
-                xa_air_blk_insts(blk),
-                (
-                    term
-                    if (term is None)
-                    else xa_air_mk_term(
-                        xa_air_term_op(term),
-                        xa_air_term_args(term),
-                        xa_air_term_src(term),
-                        xa_air_wproof_drop_clause(xa_air_term_attrs(term), None)
-                    )
-                ),
-                xa_air_blk_attrs(blk)
-            ),
-            acc
-        ))
-
-# `fn` carrying the twin attribute with entry facts `efs` (in memory; no parser accepts it).
-def xa_air_wproof_st_twin(fn, efs):
-    return xa_air_mk_fn(
-        xa_air_fn_name(fn),
-        xa_air_fn_params(fn),
-        xa_air_fn_rets(fn),
-        xa_air_fn_effects(fn),
-        xa_air_fn_caps(fn),
-        xa_air_fn_blocks(fn),
-        xa_air_fn_valtbl(fn),
-        xa_air_fn_valord(fn),
-        xa_air_fn_blkidx(fn),
-        cons(["wproof-body", ["twin", cons("entry", efs)]], xa_air_fn_attrs(fn))
-    )
-
-# Callee of the terminator call of `fn`'s block named `bname`, else of its first call instruction, else nil.
-def xa_air_wproof_st_callee(fn, bname):
-    b = xa_air_fn_blkidx(fn).get(bname)
-    blk = (None if (b is None) else al_vec_ref(xa_air_fn_blocks(fn), b))
-    if (blk is None):
-        return None
-    else:
-        return xa_air_wproof_st_first_call(cons(
-            [xa_air_term_op(xa_air_blk_term(blk)), xa_air_term_args(xa_air_blk_term(blk)), None],
-            reverse(xa_air_wproof_triples_insts(xa_air_blk_insts(blk), 0, None))
-        ))
-
-# Callee of the first call triple of `ts`.
-def xa_air_wproof_st_first_call(ts):
-    if (ts is None):
-        return None
-    elif al_truthy((lambda o: (al_equal(o, "call") or al_equal(o, "tailcall")))(str(head(head(ts))))):
-        return xa_air_v_callee_name(nth(1, head(ts)))
-    else:
-        return xa_air_wproof_st_first_call(tail(ts))
-
-# True when AIR-L function `fn` (with `wits` attached unless `bare`) keeps its site in block `ok` on the worker when
-# `keep`, or demotes it to `partner` otherwise, and the strict backstop agrees (no error exactly when kept).
-def xa_air_wproof_st_case_p(fn, wits, bare, keep, partner):
-    if (fn is None):
-        return None
-    else:
-        f1 = (fn if al_truthy(bare) else xa_air_wproof_st_attach(fn, wits))
-        l = xa_air_wproof_l_check(f1)
-        errs = xa_air_wproof_verify_mod([f1, xa_air_wproof_st_callee_twin()], None)
-        cn = xa_air_wproof_st_callee(l, "ok")
-        if al_truthy(keep):
-            return (al_bool((errs is None)) if al_truthy(xa_air_wproof_worker_sym_p(cn)) else None)
-        else:
-            return (
-                al_equal(cn, partner) and
-                (pairp(errs) and al_bool((xa_air_wproof_clause_of(xa_air_wproof_st_site_attrs(l)) is None)))
-            )
-
-# The self-test callee twin `__air_u_f` (entry fact `len(a) = 1 + len(b)`), so the backstop knows it is a worker.
-def xa_air_wproof_st_callee_twin():
-    return xa_air_wproof_st_twin(xa_air_wproof_st_fn("(air-module st (attrs target-independent)\n  (func __air_u_f ((a val) (b val) (d val)) -> (val)\n    (block entry ((a val) (b val) (d val))\n      (ret a))))\n"), [cons(0, cons(1, [cons(1, 1)]))])
-
-# Attributes of the site in block `ok` of `fn` (terminator first, else the first call instruction).
-def xa_air_wproof_st_site_attrs(fn):
-    b = xa_air_fn_blkidx(fn).get("ok")
-    term = (None if (b is None) else xa_air_blk_term(al_vec_ref(xa_air_fn_blocks(fn), b)))
-    if (term is None):
-        return None
-    else:
-        return xa_air_term_attrs(term)
-
-# Pillar C arithmetic bound pins: `x + (2^28 - 2)` and `(-200000000) + 3 * 100000000 + x` normalize, while a literal
-# `2^28` and an accumulator `c0 + sc*k = 2^28 - 1` do not.
-def xa_air_wproof_st_bounds_p():
-    fn = xa_air_wproof_st_fn(("(air-module st (attrs target-independent)\n  (func h ((x val)) -> (val)\n    (block entry ((x val))\n" + ("      (= (n val) (call.rt (sym rt_b_len) x))\n      (= (k1 val) (h.const (i 268435454)))\n" + ("      (= (e1 val) (h.add n k1))\n      (= (m val) (h.const (i -200000000)))\n      (= (k3 val) (h.const (i 3)))\n" + ("      (= (h8 val) (h.const (i 100000000)))\n      (= (p val) (h.mul k3 h8))\n      (= (q val) (h.add m p))\n" + ("      (= (e2 val) (h.add q n))\n      (= (big val) (h.const (i 268435456)))\n      (= (e3 val) (h.add n big))\n" + ("      (= (one val) (h.const (i 1)))\n      (= (w val) (h.add e1 one))\n" + "      (ret n))))\n")))))))
-    if (fn is None):
-        return None
-    else:
-        fi = xa_air_wproof_h_info(fn)
-        return (
-            pairp(xa_air_wproof_h_eval(fi, [sym("var"), "e1"])) and
-            (
-                pairp(xa_air_wproof_h_eval(fi, [sym("var"), "e2"])) and
-                (
-                    al_bool((xa_air_wproof_h_eval(fi, [sym("var"), "e3"]) is None)) and
-                    (
-                        al_bool((xa_air_wproof_h_eval(fi, [sym("var"), "w"]) is None)) and
-                        al_equal(xa_air_wproof_lin_canon(
-                            cons(1, [cons("q", 2), cons("p", 1)]),
-                            xa_sb_put("q", 1, xa_sb_put("p", 0, {}))
-                        ), cons(1, [cons(0, 1), cons(1, 2)]))
-                    )
-                )
-            )
-        )
-
-# Self-test entry: certify the parsed AIR-H module `src`, then lower its first relied-upon base body after an extra
-# function attribute changed its text; the gate must stop with `wproof: <fn> changed after certification`.
-def xa_air_wproof_st_changed(src):
-    pr = xa_air_parse_str(src)
-    fns = (None if (head(pr) is None) else xa_air_mod_funcs(tail(pr)))
-    dk = ({} if (fns is None) else xa_air_h2l_build_data_kinds(xa_air_mod_data(tail(pr)), {}))
-    wcr = xa_air_wproof_certify_fns(fns, dk)
-    tbl = xa_air_wproof_tbl(tail(wcr))
-    fn = xa_air_wproof_st_relied(head(wcr), tbl)
-    if (fn is None):
-        return "no certified body"
-    else:
-        m = xa_air_mk_fn(
-            xa_air_fn_name(fn),
-            xa_air_fn_params(fn),
-            xa_air_fn_rets(fn),
-            xa_air_fn_effects(fn),
-            xa_air_fn_caps(fn),
-            xa_air_fn_blocks(fn),
-            xa_air_fn_valtbl(fn),
-            xa_air_fn_valord(fn),
-            xa_air_fn_blkidx(fn),
-            cons("no-loop-vec", xa_air_fn_attrs(fn))
-        )
-        return xa_air_print_fn(xa_air_h2l_fn_with_data(m, tail(wcr)))
-
-# First function of `fns` whose table entry pins its text (a base or twin something relies on), else nil.
-def xa_air_wproof_st_relied(fns, tbl):
-    if ((fns is None) or (tbl is None)):
-        return None
-    elif al_truthy((
-        lambda e:
-            (al_bool((not (e is None))) and stringp(e[1]))
-    )(xa_sb_get_val(xa_air_fn_name(head(fns)), tbl))):
-        return head(fns)
-    else:
-        return xa_air_wproof_st_relied(tail(fns), tbl)
-
-# Self-test entry over AIR-L text `src` (driven by tests/compiler/w13c_wproof_airl_test.aln): the first function,
-# marked a twin with entry facts `efs` when given, gets the `wproof` clause `wits` on every worker call; then
-# xa-air-wproof-l-check runs, and the backstop verifies the clause beside the second function marked a twin with
-# entry facts `cefs`. Returns `(callee-of-block-ok backstop-error-count)`, or `("parse-error" -1)`.
-def xa_air_wproof_st_l(src, wits, efs, cefs):
-    pr = xa_air_parse_str(src)
-    fs = (None if (head(pr) is None) else xa_air_mod_funcs(tail(pr)))
-    if (fs is None):
-        return ["parse-error", -1]
-    else:
-        f0 = (head(fs) if (efs is None) else xa_air_wproof_st_twin(head(fs), efs))
-        f1 = xa_air_wproof_st_attach(f0, wits)
-        l = xa_air_wproof_l_check(f1)
-        tw = ([xa_air_wproof_st_twin(nth(1, fs), cefs)] if pairp(tail(fs)) else None)
-        return [xa_air_wproof_st_callee(l, "ok"), xa_list_len(xa_air_wproof_verify_mod(cons(f1, tw), None))]
-
-# Peer-drop pin (Section 7.1): a block parameter `len-of` fact naming a value the function lacks is removed by
-# xa-air-wproof-peer-drop while one naming a live value stays, and a function without such facts comes back `eq`.
-def xa_air_wproof_st_peer_drop_p():
-    fn = xa_air_wproof_st_fn(("(air-module st (attrs target-independent)\n  (func h ((a val)) -> (val)\n    (block entry ((a val))\n" + "      (jump k a a))\n    (block k ((x val ((len-of zz))) (y val ((len-of a))))\n      (ret x))))\n"))
-    d = (None if (fn is None) else xa_air_wproof_peer_drop(fn))
-    ps = (None if (d is None) else xa_air_blk_params(xa_air_fn_blocks(d)[1]))
-    return (
-        pairp(ps) and
-        (
-            al_bool((xa_air_v_param_facts(nth(0, ps)) is None)) and
-            (
-                al_equal(xa_air_v_param_facts(nth(1, ps)), [["len-of", "a"]]) and
-                al_eq(xa_air_wproof_peer_drop(d), d)
-            )
-        )
-    )
-
-# Self-test helper: verify AIR-L len/range IPA (call + tailcall), AIR-H plist IPA, x86-64 sv-nomv promotion,
-# and KD constant seeding all propagate W13-C worker (`__air_u_*`) call sites into their checked fallback partners.
-def xa_air_wproof_ipa_st_p():
-    lr_src = ("(air-module st_wp_lr\n" + "  (func f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((w val (fix))) (ret w)))\n" + "  (func __air_u_f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((w val (fix))) (ret w)))\n" + "  (func main ((k val)) -> (val) (attrs entry)\n" + "    (block entry ((k val)) (= (z val) (h.const (i 0)) (facts fix))\n" + "      (= (o val) (h.const (i 1)) (facts fix)) (= (r0 val) (call (sym __air_u_f) z))\n" + "      (= (r1 val) (call (sym f) o)) (ret r1))))")
-    tc_src = ("(air-module st_wp_tc\n" + "  (func f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((w val (fix))) (ret w)))\n" + "  (func __air_u_f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((w val (fix))) (ret w)))\n" + "  (func main ((k val)) -> (val) (attrs entry)\n" + "    (block entry ((k val)) (= (z val) (h.const (i 0)) (facts fix))\n" + "      (= (o val) (h.const (i 2)) (facts fix)) (= (r1 val) (call (sym f) o))\n" + "      (tailcall (sym __air_u_f) z))))")
-    pl_src = ("(air-module st_wp_pl\n" + "  (func f ((x val)) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((x val)) (ret x)))\n" + "  (func __air_u_f ((x val)) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((x val)) (ret x)))\n" + "  (func main ((k val)) -> (val) (attrs entry)\n" + "    (block entry ((k val)) (= (n val) (h.const (i 42)) (facts fix))\n" + "      (= (e val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym __air_u_f) n))\n" + "      (= (r1 val) (call (sym f) e)) (ret r1))))")
-    sv_src = ("(air-module st_wp_sv\n" + "  (func f ((x val)) -> (val) (attrs (effects read write alloc))\n" + "    (block entry ((x val)) (= (r val) (call.rt (sym rt_b_apply) x x)) (ret r)))\n" + "  (func __air_u_f ((x val)) -> (val)\n" + "    (block entry ((x val)) (ret x)))\n" + "  (func caller ((x val)) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((x val)) (= (r val) (call (sym __air_u_f) x)) (ret r))))")
-    kd_src = ("(air-module st_wp_kd\n" + "  (func f ((w val (fix))) -> (val) (block entry ((w val (fix))) (ret w)))\n" + "  (func __air_u_f ((w val (fix))) -> (val) (block entry ((w val (fix))) (ret w)))\n" + "  (func main ((k val)) -> (val) (attrs entry)\n" + "    (block entry ((k val)) (= (a val) (h.const (i -5)) (facts fix))\n" + "      (= (b val) (h.const (i 10)) (facts fix)) (= (r0 val) (call (sym __air_u_f) a))\n" + "      (= (r1 val) (call (sym f) b)) (ret r1))))")
-    lr_p = xa_air_parse_str(lr_src)
-    tc_p = xa_air_parse_str(tc_src)
-    pl_p = xa_air_parse_str(pl_src)
-    sv_p = xa_air_parse_str(sv_src)
-    kd_p = xa_air_parse_str(kd_src)
-    lr_fns = (
-        None
-        if al_truthy(xa_air_err_p(lr_p))
-        else xa_air_ipa_len_range_l_mod(xa_air_mod_funcs(tail(lr_p)), None)
-    )
-    tc_fns = (
-        None
-        if al_truthy(xa_air_err_p(tc_p))
-        else xa_air_ipa_len_range_l_mod(xa_air_mod_funcs(tail(tc_p)), None)
-    )
-    pl_fns = (
-        None
-        if al_truthy(xa_air_err_p(pl_p))
-        else xa_air_ipa_plist_mod(xa_air_mod_funcs(tail(pl_p)), {})
-    )
-    sv_fns0 = (None if al_truthy(xa_air_err_p(sv_p)) else xa_air_mod_funcs(tail(sv_p)))
-    sv_c0 = (
-        nth(2, sv_fns0)
-        if (pairp(sv_fns0) and pairp(tail(sv_fns0)) and pairp(tail(tail(sv_fns0))))
-        else None
-    )
-    sv_c1 = (
-        None
-        if (sv_c0 is None)
-        else xa_air_mk_fn(
-            xa_air_fn_name(sv_c0),
-            xa_air_fn_params(sv_c0),
-            xa_air_fn_rets(sv_c0),
-            xa_air_fn_effects(sv_c0),
-            xa_air_fn_caps(sv_c0),
-            xa_air_fn_blocks(sv_c0),
-            xa_air_fn_valtbl(sv_c0),
-            xa_air_fn_valord(sv_c0),
-            xa_air_fn_blkidx(sv_c0),
-            cons("sv-nomv-a64", xa_air_fn_attrs(sv_c0))
-        )
-    )
-    sv_fns = (
-        None
-        if (sv_c1 is None)
-        else xa_air_ipa_svnm_promote_x64([nth(0, sv_fns0), nth(1, sv_fns0), sv_c1])
-    )
-    kd_sr = (
-        None
-        if al_truthy(xa_air_err_p(kd_p))
-        else xa_air_opt_kd_collect_seeds(xa_air_mod_funcs(tail(kd_p)), None)
-    )
-    lr_r = (
-        xa_air_opt_kb_param_rng(xa_air_v_param_facts(head(xa_air_fn_params(head(lr_fns)))))
-        if pairp(lr_fns)
-        else None
-    )
-    tc_r = (
-        xa_air_opt_kb_param_rng(xa_air_v_param_facts(head(xa_air_fn_params(head(tc_fns)))))
-        if pairp(tc_fns)
-        else None
-    )
-    pl_fs = (xa_air_v_param_facts(head(xa_air_fn_params(head(pl_fns)))) if pairp(pl_fns) else None)
-    sv_ok = (
-        pairp(sv_fns) and
-        (
-            pairp(tail(tail(sv_fns))) and
-            al_bool((not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(nth(2, sv_fns)), "sv-nomv"))))
-        )
-    )
-    kd_tup = (tail(kd_sr).get("f") if pairp(kd_sr) else None)
-    kd_ok = (pairp(kd_tup) and (pairp(head(kd_tup)) and al_bool((head(head(kd_tup)) <= -40))))
-    return (
-        (
-            (
-                (
-                    (
-                        (
-                            ((kd_ok if al_truthy(sv_ok) else None) if (pl_fs is None) else None)
-                            if (tail(tc_r) >= 2)
-                            else None
-                        )
-                        if (head(tc_r) <= 0)
-                        else None
-                    )
-                    if pairp(tc_r)
-                    else None
-                )
-                if (tail(lr_r) >= 1)
-                else None
-            )
-            if (head(lr_r) <= 0)
-            else None
-        )
-        if pairp(lr_r)
-        else None
-    )
-
 # True when `pred` is a valid IEEE-754 floating-point comparison predicate for `l.fcmp`.
 def xa_air_v_fcmp_pred_ok_p(pred) -> bool:
     p = string_downcase(str(pred))
@@ -3561,13 +3200,12 @@ def xa_air_r2u_emit(fn, blocks, hbid: int, pre_bid: int, lbids, lset, defset, tr
 def xa_air_r2u_keep_blks(blocks: list[Any], b: int, nb: int, pre_bid: int, npblk, drop_m, acc):
     if (b >= nb):
         return xa_air_list_to_vec(reverse(acc))
+    elif al_num_eq(b, pre_bid):
+        return xa_air_r2u_keep_blks(blocks, al_wrap((b + 1)), nb, pre_bid, npblk, drop_m, cons(npblk, acc))
+    elif (b in drop_m):
+        return xa_air_r2u_keep_blks(blocks, al_wrap((b + 1)), nb, pre_bid, npblk, drop_m, acc)
     else:
-        if al_num_eq(b, pre_bid):
-            return xa_air_r2u_keep_blks(blocks, al_wrap((b + 1)), nb, pre_bid, npblk, drop_m, cons(npblk, acc))
-        elif (b in drop_m):
-            return xa_air_r2u_keep_blks(blocks, al_wrap((b + 1)), nb, pre_bid, npblk, drop_m, acc)
-        else:
-            return xa_air_r2u_keep_blks(blocks, al_wrap((b + 1)), nb, pre_bid, npblk, drop_m, cons(al_vec_ref(blocks, b), acc))
+        return xa_air_r2u_keep_blks(blocks, al_wrap((b + 1)), nb, pre_bid, npblk, drop_m, cons(al_vec_ref(blocks, b), acc))
 
 # Constant-offset `v.load`/`v.store` & `l.load`/`l.store` forwarding + self-store DSE.
 # Caps store->load forwarding distance at `<= 160` insts on large blocks (`> 64` insts) to avoid extending live ranges across hundreds of FP ops and causing XMM stack spills.
@@ -4113,11 +3751,7 @@ def xa_air_r2rl_match_base(fn):
                         )
                     )
                 )
-                base_ref = (
-                    None
-                    if (not al_truthy(cond_ok))
-                    else (nth(1, tasc) if al_equal(cop, "l.eq") else nth(2, tasc))
-                )
+                base_ref = (None if (not al_truthy(cond_ok)) else (nth(1, tasc) if al_equal(cop, "l.eq") else nth(2, tasc)))
                 base_id = (
                     blkidx.get(xa_air_v_op_arg1(base_ref))
                     if ((not (base_ref is None)) and

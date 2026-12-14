@@ -1,5 +1,5 @@
-// [Alien pure view (rust) | 121 fns, 0 structs | 59 effectful]
-// effects: sys-exec=18, spawn=1
+// [Alien pure view (rust) | 136 fns, 0 structs | 68 effectful]
+// effects: sys-exec=29, spawn=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -4432,7 +4432,7 @@ pub fn xat_rg_prepare_loop(files: Val, dir: Val, qemu: Val, specs_rev: Val, bkts
 }
 
 /// Prepare Phase 23 corpus once: returns #(err msg) or #(ok case-specs units qemu).
-// !caps: (!fs !exec)
+// !caps: (!io !fs !exec !try)
 pub fn xat_rg_prepare(cfg: Val, td: Val) -> Val {
     let dir = cfg.get("regress-dir");
     let st = sys_stat(dir);
@@ -4451,7 +4451,12 @@ pub fn xat_rg_prepare(cfg: Val, td: Val) -> Val {
             vec![sym("err"), concat("Regress: 0 cases found in '", dir, "' (empty corpus is a failure)")]
         } else {
             let (specs, units) = xat_rg_prepare_loop(sorted, dir, qemu, None, vec![None, None, None, None, None, None, None, None, None, None, None, None, None, None]);
-            vec![sym("ok"), specs, units, qemu]
+            let st_err = xat_rg_ensure_selftest(cfg, cfg.get("compiler"), specs, td);
+            if (!(st_err == "")) {
+                vec![sym("err"), st_err]
+            } else {
+                vec![sym("ok"), specs, units, qemu]
+            }
         }
     }
 }
@@ -4478,6 +4483,21 @@ pub fn xat_rg_exec_eval(eval_bin: Val, name: Val, lp: Val, exp: Val, cerr: Val, 
     ]
 }
 
+/// Prepend SELFTEST_COMPILER & ALIEN_COMPILER via env when Phase 23 recorded a resolved selftest compiler under td.
+// local
+// !caps: !fs
+fn xat_rg_wrap_st_env(td: Val, comp: Val, argv: Val) -> Val {
+    let p = xat_path_join(td, "selftest_compiler");
+    if al_truthy(&(xat_stat_exists(p))) {
+        cons(
+            "/usr/bin/env",
+            cons(concat("SELFTEST_COMPILER=", read_file(p)), cons(concat("ALIEN_COMPILER=", comp), argv))
+        )
+    } else {
+        argv
+    }
+}
+
 /// Execute the x86-64 -O1 unit (o1 + gc64k sharing ONE -O1 compile).
 /// Returns (values pairs dm-healthy).
 // !caps: (!fs !net !exec)
@@ -4498,7 +4518,7 @@ pub fn xat_rg_exec_o1(dm: Val, comp: Val, td: Val, name: Val, lp: Val, exp: Val,
         let r_o1 = if al_truthy(&(m_o1)) {
             cons(
                 "o1",
-                xat_rg_note_line(name, "O1", (if al_truthy(&(cerr)) { xat_rg_check_cerr_res(ok1, comb1, sub, concat("regress ", name, " -O1")) } else { (if (!al_truthy(&(ok1))) { concat("regress ", name, " -O1 failed: ", xat_trunc(comb1, 240)) } else { xat_rg_expect_line(vec![b1, "--call", "main"], exp, concat("regress ", name, " -O1")) }) }))
+                xat_rg_note_line(name, "O1", (if al_truthy(&(cerr)) { xat_rg_check_cerr_res(ok1, comb1, sub, concat("regress ", name, " -O1")) } else { (if (!al_truthy(&(ok1))) { concat("regress ", name, " -O1 failed: ", xat_trunc(comb1, 240)) } else { xat_rg_expect_line(xat_rg_wrap_st_env(td, comp, vec![b1, "--call", "main"]), exp, concat("regress ", name, " -O1")) }) }))
             )
         } else {
             None
@@ -4506,7 +4526,7 @@ pub fn xat_rg_exec_o1(dm: Val, comp: Val, td: Val, name: Val, lp: Val, exp: Val,
         let r_gc = if al_truthy(&(m_gc)) {
             cons(
                 "gc64k",
-                xat_rg_note_line(name, "GC64K", (if al_truthy(&(cerr)) { xat_rg_check_cerr_res(ok1, comb1, sub, concat("regress ", name, " GC64K")) } else { (if (!al_truthy(&(ok1))) { concat("regress ", name, " GC64K failed: ", xat_trunc(comb1, 240)) } else { xat_rg_expect_line(vec![b1, "--gc-size", "65536", "--call", "main"], exp, concat("regress ", name, " GC64K")) }) }))
+                xat_rg_note_line(name, "GC64K", (if al_truthy(&(cerr)) { xat_rg_check_cerr_res(ok1, comb1, sub, concat("regress ", name, " GC64K")) } else { (if (!al_truthy(&(ok1))) { concat("regress ", name, " GC64K failed: ", xat_trunc(comb1, 240)) } else { xat_rg_expect_line(xat_rg_wrap_st_env(td, comp, vec![b1, "--gc-size", "65536", "--call", "main"]), exp, concat("regress ", name, " GC64K")) }) }))
             )
         } else {
             None
@@ -4532,7 +4552,7 @@ pub fn xat_rg_exec_o2(dm: Val, comp: Val, td: Val, name: Val, lp: Val, exp: Val,
 } else {
     (ok0, comb0)
 };
-    let e2 = (if al_truthy(&(cerr)) { xat_rg_check_cerr_res(ok2, comb2, sub, concat("regress ", name, " -O2")) } else { (if (!al_truthy(&(ok2))) { concat("regress ", name, " -O2 failed: ", xat_trunc(comb2, 240)) } else { xat_rg_expect_line(vec![b2, "--call", "main"], exp, concat("regress ", name, " -O2")) }) });
+    let e2 = (if al_truthy(&(cerr)) { xat_rg_check_cerr_res(ok2, comb2, sub, concat("regress ", name, " -O2")) } else { (if (!al_truthy(&(ok2))) { concat("regress ", name, " -O2 failed: ", xat_trunc(comb2, 240)) } else { xat_rg_expect_line(xat_rg_wrap_st_env(td, comp, vec![b2, "--call", "main"]), exp, concat("regress ", name, " -O2")) }) });
     xat_safe_unlink(b2);
     (vec![cons("o2", xat_rg_note_line(name, "O2", e2))], dmh)
 }
@@ -4900,6 +4920,277 @@ pub fn xat_rg_aggregate(prep: Val, res_map: Val, td: Val, t0: Val) -> Val {
             "Regress",
             concat(n.to_string(), " tests/regress cases (-O1/-O2/GC64K/eval + a64/notc per header) OK")
         )
+    }
+}
+
+/// Ordered list of evicted compiler selftest modules for Phase 23 regress tests.
+// local
+fn xat_rg_selftest_modules() -> Val {
+    vec![
+        "tests/compiler/selftest/xa_air_selftest.aln",
+        "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+        "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+        "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+        "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+        "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+        "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+    ]
+}
+
+/// Return the mtime (seconds) of path via guarded sys-stat, or -1 if absent/unreadable.
+// local
+// !caps: (!fs-ro !try)
+fn xat_rg_path_mtime(path: Val) -> Val {
+    let r = xa_try(
+        (|| {
+            sys_stat(path)
+        })
+    );
+    let st = (if al_eq(al_at(r, 0), sym("ok")) { al_at(r, 1) } else { None });
+    if st.is_none() {
+        -1
+    } else {
+        nth(1, st)
+    }
+}
+
+/// True when every path in inputs exists and has mtime strictly older than bin-mt.
+// local
+// !caps: (!fs-ro !try)
+fn xat_rg_inputs_older_p(inputs: Val, bin_mt: Val) -> Val {
+    if inputs.is_none() {
+        true
+    } else {
+        let mt = xat_rg_path_mtime(head(inputs));
+        if ((mt < 0) || (mt >= bin_mt)) {
+            None
+        } else {
+            xat_rg_inputs_older_p(tail(inputs), bin_mt)
+        }
+    }
+}
+
+/// Concatenate files with newline separators into one string.
+// local
+// !caps: !fs-ro
+fn xat_rg_concat_files(files: Val, acc: Val) -> Val {
+    if files.is_none() {
+        let joined = string_join(reverse(acc), "\n");
+        let n = joined.len();
+        if ((n > 0) && (al_at(joined, al_wrap((n - 1))) == 10)) {
+            joined
+        } else {
+            concat(joined, "\n")
+        }
+    } else {
+        xat_rg_concat_files(tail(files), cons(read_file(head(files)), acc))
+    }
+}
+
+/// True iff any prepared regression case's source references alien-compiler-selftest.
+// local
+// !caps: (!fs-ro !try)
+fn xat_rg_specs_need_selftest_p(specs: Val) -> Val {
+    if specs.is_none() {
+        None
+    } else {
+        let lp = al_at(head(specs), 2);
+        let r = xa_try(
+            (|| {
+                read_file(lp)
+            })
+        );
+        if (al_eq(al_at(r, 0), sym("ok")) &&
+            al_truthy(&(xat_contains(al_at(r, 1), "alien-compiler-selftest")))) {
+            true
+        } else {
+            xat_rg_specs_need_selftest_p(tail(specs))
+        }
+    }
+}
+
+/// Strip trailing '/' characters from path (preserving root "/").
+// local
+fn xat_rg_rstrip_slash(s: Val) -> Val {
+    let n = s.len();
+    if ((n > 1) && (al_at(s, al_wrap((n - 1))) == 47)) {
+        xat_rg_rstrip_slash((&s[0..al_wrap((n - 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */))
+    } else {
+        s
+    }
+}
+
+/// Derive the repository root from cfg's "dir" (defaulting to "." when dir is "src" or "src/").
+// local
+fn xat_rg_repo_root(src_dir: Val) -> Val {
+    let clean = xat_rg_rstrip_slash(src_dir);
+    let i = xat_last_slash(clean, al_wrap((clean.len() - 1)));
+    if (i < 0) {
+        "."
+    } else if (i == 0) {
+        "/"
+    } else {
+        (&clean[0..i] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+    }
+}
+
+/// Find the last '/' index in s at or before i, or -1 if absent.
+// local
+fn xat_last_slash(s: Val, i: Val) -> Val {
+    if (i < 0) {
+        -1
+    } else if (al_at(s, i) == 47) {
+        i
+    } else {
+        xat_last_slash(s, al_wrap((i - 1)))
+    }
+}
+
+/// Trim trailing CR/LF characters from s.
+// local
+fn xat_rg_rstrip_nl(s: Val) -> Val {
+    let n = s.len();
+    if ((n > 0) && ((al_at(s, al_wrap((n - 1))) == 10) || (al_at(s, al_wrap((n - 1))) == 13))) {
+        xat_rg_rstrip_nl((&s[0..al_wrap((n - 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */))
+    } else {
+        s
+    }
+}
+
+/// Prefix every path in paths with repo root.
+// local
+fn xat_rg_prefix_paths(repo: Val, paths: Val) -> Val {
+    if paths.is_none() {
+        None
+    } else {
+        cons(xat_path_join(repo, head(paths)), xat_rg_prefix_paths(repo, tail(paths)))
+    }
+}
+
+/// Create an exclusive temporary file under dir with prefix using mktemp, or "" on failure.
+// local
+// !caps: !exec
+fn xat_rg_mktemp(dir: Val, pfx: Val) -> Val {
+    let r = sys_exec(vec!["/bin/sh", "-c", "mktemp -- \"$1/$2.XXXXXX\"", "_", dir, pfx], "");
+    if (head(r) == 0) {
+        xat_rg_rstrip_nl(head(tail(r)))
+    } else {
+        ""
+    }
+}
+
+/// Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+// local
+// !caps: (!fs !try)
+fn xat_rg_rename_exact(src: Val, dst: Val) -> Val {
+    let r = xa_try(
+        (|| {
+            sys_rename(src, dst)
+        })
+    );
+    (if al_eq(al_at(r, 0), sym("ok")) { al_at(r, 1) } else { None })
+}
+
+/// Atomic Make-free fallback build of build/alien-compiler-selftest for Phase 23.
+// local
+// !caps: (!io !fs !exec !try)
+fn xat_rg_build_selftest_direct(repo: Val, comp: Val, bin: Val) -> Val {
+    let bdir = xat_path_join(repo, "build");
+    let all_dst = xat_path_join(repo, "build/xa_compiler_selftest_all.aln");
+    let tmp_src = xat_rg_mktemp(bdir, ".st_all");
+    let tmp_bin = xat_rg_mktemp(bdir, ".st_bin");
+    if ((tmp_src == "") || (tmp_bin == "")) {
+        if (!(tmp_src == "")) {
+            sys_exec(vec!["/bin/rm", "-f", "--", tmp_src], "");
+        }
+        if (!(tmp_bin == "")) {
+            sys_exec(vec!["/bin/rm", "-f", "--", tmp_bin], "");
+        }
+        concat("Regress: failed to create temp files under ", bdir)
+    } else {
+        let files = xat_rg_prefix_paths(repo, cons("src/xa_compiler_all.aln", xat_rg_selftest_modules()));
+        let _w = write_file(tmp_src, xat_rg_concat_files(files, None));
+        let res = sys_exec(
+            vec![
+                comp,
+                "--call",
+                "xa-compile-air-m4b-elf-packed",
+                "--aln-file-arg",
+                tmp_src,
+                "--out-elf",
+                tmp_bin
+            ],
+            ""
+        );
+        if (!(head(res) == 0)) {
+            sys_exec(vec!["/bin/rm", "-f", "--", tmp_src, tmp_bin], "");
+            concat("Regress: failed to build ", bin, ": ", head(tail(res)), nth(2, res))
+        } else {
+            let cm = sys_exec(vec!["/bin/chmod", "0755", tmp_bin], "");
+            let ok_cm = (head(cm) == 0);
+            let ok_s = (if al_truthy(&(ok_cm)) { xat_rg_rename_exact(tmp_src, all_dst) } else { None });
+            let ok_b = (if al_truthy(&(ok_s)) { xat_rg_rename_exact(tmp_bin, bin) } else { None });
+            if al_truthy(&(ok_b)) {
+                ""
+            } else {
+                sys_exec(vec!["/bin/rm", "-f", "--", tmp_src, tmp_bin], "");
+                concat("Regress: failed to install ", bin, " (exact rename refused or chmod failed)")
+            }
+        }
+    }
+}
+
+/// Ensure build/alien-compiler-selftest exists and is fresh on Linux when the selected corpus uses it, recording its
+/// resolved path under td/selftest_compiler so out-of-checkout regress runs pass SELFTEST_COMPILER to child fixtures.
+// local
+// !caps: (!io !fs !exec !try)
+fn xat_rg_ensure_selftest(cfg: Val, comp: Val, specs: Val, td: Val) -> Val {
+    let os = head(tail(sys_exec(vec!["uname", "-s"], "")));
+    let env_r = sys_exec(vec!["printenv", "SELFTEST_COMPILER"], "");
+    let override_ = (if (head(env_r) == 0) { xat_rg_rstrip_nl(head(tail(env_r))) } else { "" });
+    if (string_find(os, "Darwin", 0) >= 0) {
+        ""
+    } else if (!al_truthy(&(xat_rg_specs_need_selftest_p(specs)))) {
+        ""
+    } else if (override_.len() > 0) {
+        write_file(xat_path_join(td, "selftest_compiler"), override_);
+        ""
+    } else {
+        let repo = xat_rg_repo_root(cfg.get("dir"));
+        let bin = xat_path_join(repo, "build/alien-compiler-selftest");
+        let st_r = xa_try(
+            (|| {
+                sys_stat(bin)
+            })
+        );
+        let st = (if al_eq(al_at(st_r, 0), sym("ok")) { al_at(st_r, 1) } else { None });
+        let exec_p = ((!st.is_none()) && ((!(al_truthy(&(nth(3, st))))) && (!((nth(2, st) & 73) == 0))));
+        let bin_mt = (if al_truthy(&(exec_p)) { nth(1, st) } else { -1 });
+        let inputs = cons(comp, xat_rg_prefix_paths(repo, cons("src/xa_compiler_all.aln", xat_rg_selftest_modules())));
+        let err = if ((bin_mt > 0) && al_truthy(&(xat_rg_inputs_older_p(inputs, bin_mt)))) {
+            ""
+        } else {
+            {
+                let mk = sys_exec(vec!["/bin/sh", "-c", "command -v make"], "");
+                let mk_bin = (if (head(mk) == 0) { xat_rg_rstrip_nl(head(tail(mk))) } else { "" });
+                if (mk_bin.len() > 0) {
+                    let br = sys_exec(vec![mk_bin, "-C", repo, "-s", "build/alien-compiler-selftest"], "");
+                    if (head(br) == 0) {
+                        ""
+                    } else {
+                        concat("Regress: make -C ", repo, " -s build/alien-compiler-selftest failed: ", head(tail(br)), nth(2, br))
+                    }
+                } else {
+                    xat_rg_build_selftest_direct(repo, comp, bin)
+                }
+            }
+        };
+        if (err == "") {
+            write_file(xat_path_join(td, "selftest_compiler"), bin);
+            ""
+        } else {
+            err
+        }
     }
 }
 

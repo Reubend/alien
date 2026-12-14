@@ -1,0 +1,904 @@
+;;; src/xa_be_a64_tramp.aln -- AArch64 AIR-L Backend Kit: C-ABI / Darwin / Linux Lifecycle, Trampolines & Parallel Compile
+;;; Shard of the AArch64 AIR-L backend kit (src/xa_be_a64.aln holds the module overview and shard list);
+;;; pure Stage-0, xa-be-a64- namespace.
+
+;; Selftest helper: check whether an AArch64 IR list contains an instruction matching an exact tuple.
+(def xa-be-a64-ir-has-exact-op-p (ir pat)
+  (cond
+    ((null ir) nil)
+    ((equal (car ir) pat) t)
+    (t (xa-be-a64-ir-has-exact-op-p (cdr ir) pat))))
+
+
+;; Selftest helper: count occurrences of a given mnemonic in an AArch64 IR list.
+(def xa-be-a64-ir-count-op-loop (ir op acc)
+  (cond
+    ((null ir) acc)
+    ((and (pairp (car ir)) (eq (car (car ir)) op))
+     (xa-be-a64-ir-count-op-loop (cdr ir) op (fx+ acc 1)))
+    (t (xa-be-a64-ir-count-op-loop (cdr ir) op acc))))
+
+
+;; Concatenate a module's per-function IR lists.
+(def xa-be-a64-neon-cat-irs (irs acc)
+  (if (null irs) acc (xa-be-a64-neon-cat-irs (cdr irs) (xa-append-fast acc (car irs)))))
+
+
+;; Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC).
+(def xa-be-a64-emit-c-tramp-core (c-sym alien-fn params ret-ty lib-p tgt-desc)
+  (let ((lse-p (and (not (null tgt-desc)) (or (equal (xa-tgt-os tgt-desc) "darwin") (equal (xa-tgt-os tgt-desc) "ios-sim")))))
+    (xa-be-a64-emit-c-tramp-core-lse c-sym alien-fn params ret-ty lib-p tgt-desc lse-p)))
+
+;; Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle.
+(def xa-be-a64-emit-export-c-tramp-lbl-opts-lse-out (export-decl lib-pfx tgt-desc alien-fn-lbl lib-p lse-p out-p)
+  (let* ((c-sym (xa-ffi-exp-c-sym export-decl))
+         (alien-fn (if (stringp alien-fn-lbl) alien-fn-lbl (str (xa-ffi-exp-alien-fn export-decl))))
+         (params (xa-ffi-exp-params export-decl))
+         (ret-ty (xa-ffi-exp-ret export-decl))
+         (on-err (xa-ffi-exp-on-error export-decl)))
+    (xa-be-a64-emit-c-tramp-core-lse-err-opt c-sym alien-fn params ret-ty lib-p tgt-desc lse-p on-err out-p)))
+
+;; Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR function label, and LSE toggle.
+(def xa-be-a64-emit-export-c-tramp-lbl-opts-lse (export-decl lib-pfx tgt-desc alien-fn-lbl lib-p lse-p)
+  (xa-be-a64-emit-export-c-tramp-lbl-opts-lse-out export-decl lib-pfx tgt-desc alien-fn-lbl lib-p lse-p nil))
+
+;; Emit an AArch64 C-ABI export trampoline with explicit lib-p mode and resolved AIR function label.
+(def xa-be-a64-emit-export-c-tramp-lbl-opts (export-decl lib-pfx tgt-desc alien-fn-lbl lib-p)
+  (let ((lse-p (and (not (null tgt-desc)) (or (equal (xa-tgt-os tgt-desc) "darwin") (equal (xa-tgt-os tgt-desc) "ios-sim")))))
+    (xa-be-a64-emit-export-c-tramp-lbl-opts-lse export-decl lib-pfx tgt-desc alien-fn-lbl lib-p lse-p)))
+
+;; Emit an AArch64 C-ABI export trampoline targeting resolved AIR label alien-fn-lbl (defaults to --lib mode).
+(def xa-be-a64-emit-export-c-tramp-lbl (export-decl lib-pfx tgt-desc alien-fn-lbl)
+  (xa-be-a64-emit-export-c-tramp-lbl-opts export-decl lib-pfx tgt-desc alien-fn-lbl t))
+
+;; Tail-recursively emit AArch64 internal-linkage C-ABI trampolines for static ffi-callback descriptors.
+(def xa-be-a64-emit-callback-tramps-loop (cbs lib-p tgt-desc fn-lbl-map lse-p acc)
+  (if (null cbs)
+    (reverse acc)
+    (let* ((cb (car cbs))
+           (cb-lbl (nth 0 cb))
+           (afn (nth 1 cb))
+           (params (nth 2 cb))
+           (ret-ty (nth 3 cb))
+           (k (string-downcase (str afn)))
+           (hit (if (null fn-lbl-map) nil (xa-sb-get k fn-lbl-map)))
+           (flbl (if (null hit) (xa-be-a64-fn-lbl k fn-lbl-map) (car (cdr hit))))
+           (tir (xa-be-a64-emit-c-tramp-core-lse cb-lbl flbl params ret-ty lib-p tgt-desc lse-p)))
+      (xa-be-a64-emit-callback-tramps-loop (cdr cbs) lib-p tgt-desc fn-lbl-map lse-p (xa-rev-prepend tir acc)))))
+
+;; Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle.
+(def xa-be-a64-emit-callback-tramps-lse (cbs lib-p tgt-desc fn-lbl-map lse-p)
+  (xa-be-a64-emit-callback-tramps-loop cbs lib-p tgt-desc fn-lbl-map lse-p nil))
+
+;; Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors.
+(def xa-be-a64-emit-callback-tramps (cbs lib-p tgt-desc fn-lbl-map)
+  (let ((lse-p (and (not (null tgt-desc)) (or (equal (xa-tgt-os tgt-desc) "darwin") (equal (xa-tgt-os tgt-desc) "ios-sim")))))
+    (xa-be-a64-emit-callback-tramps-loop cbs lib-p tgt-desc fn-lbl-map lse-p nil)))
+
+;; Emit an AArch64 C-ABI export trampoline using the export-decl's alien-fn name directly.
+(def xa-be-a64-emit-export-c-tramp (export-decl lib-pfx tgt-desc)
+  (xa-be-a64-emit-export-c-tramp-lbl export-decl lib-pfx tgt-desc (str (xa-ffi-exp-alien-fn export-decl))))
+
+;; Emit the 5 core C-ABI library lifecycle wrapper symbols (plus 13 R2 ext-bytes wrappers when `eb-p`) plus rt_lib_run_init_on_tc.
+(def xa-be-a64-emit-lib-lifecycle-wrappers-opt (lib-pfx eb-p)
+  (let* ((pfx (if (stringp lib-pfx) lib-pfx ""))
+         (saved-regs (xa-append-fast (list (cons 29 32) (cons 30 40))
+                       (xa-be-a64-tramp-reg-pairs 19 28 48 nil)))
+         (frame-sz 128)
+         (a0 (list (list 'lbl "rt_lib_run_init_on_tc")))
+         (a1 (->> a0
+               (xa-be-a64-emit-add-off-onto 31 31 (fx- 0 frame-sz) 17)
+               (xa-be-a64-tramp-save-regs 'x saved-regs)
+               (cons (list 'mov-rr 28 0))
+               (xa-be-a64-emit-load-off-onto 'x 27 28 70016 17)
+               (xa-be-a64-emit-load-off-onto 'x 26 28 70024 17)
+               (cons (list 'movz 19 7 0))
+               (cons (list 'movz 20 7 0))
+               (cons (list 'movz 21 7 0))
+               (cons (list 'movz 22 7 0))
+               ;; Hard-terminated counted frame: x29 = sp + 16, [x29]=0, [x29-8]=0
+               (xa-be-a64-emit-add-off-onto 29 31 16 17)
+               (cons (list 'str-x 31 29 0))
+               (cons (list 'stur-x 31 29 -8))
+               (xa-be-a64-emit-store-off-onto 'x 29 28 344 17)
+               (cons (list 'add-i 16 31 0))
+               (xa-be-a64-emit-store-off-onto 'x 16 28 352 17)
+               (cons (list 'adr-lbl 16 ".Lrt_a64_init_catch"))
+               (xa-be-a64-emit-store-off-onto 'x 16 28 360 17)
+               (cons (list 'movz 16 3 0))
+               (xa-be-a64-emit-store-off-onto 'x 16 28 320 17)
+               (cons (list 'bl "rt_lib_init_globals_on_tc"))
+               (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
+               (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)
+               (cons (list 'movz 0 0 0))
+               (cons (list 'b ".Lrt_a64_init_done"))
+               (cons (list 'lbl ".Lrt_a64_init_catch"))
+               (cons (list 'movz 19 7 0))
+               (cons (list 'movz 20 7 0))
+               (cons (list 'movz 21 7 0))
+               (cons (list 'movz 22 7 0))
+               (xa-be-a64-emit-load-off-onto 'x 29 28 344 17)
+               (xa-be-a64-emit-load-off-onto 'x 16 28 352 17)
+               (cons (list 'add-i 31 16 0))
+               (cons (list 'bl "rt_ffi_set_last_err_val"))
+               (cons (list 'movz 0 0 0))
+               (cons (list 'bl "rt_ffi_cleanup_unwind"))
+               (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
+               (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)
+               (cons (list 'movn 0 0 0))
+               (cons (list 'lbl ".Lrt_a64_init_done"))
+               (xa-be-a64-tramp-load-regs 'x saved-regs)
+               (xa-be-a64-emit-add-off-onto 31 31 frame-sz 17)
+               (cons (list 'ret)))))
+    (xa-append-fast
+      (list
+        (list 'lbl (cat pfx "alien_abi_version"))
+        (list 'movz 0 1 0)
+        (list 'ret)
+        (list 'lbl (cat pfx "alien_lib_init"))
+        (list 'b "rt_lib_init")
+        (list 'lbl (cat pfx "alien_lib_thread_detach"))
+        (list 'b "rt_lib_thread_detach")
+        (list 'lbl (cat pfx "alien_lib_shutdown"))
+        (list 'b "rt_lib_shutdown")
+        (list 'lbl (cat pfx "alien_last_error"))
+        (list 'b "rt_lib_last_error"))
+      (xa-append-fast
+        (if eb-p
+          (list
+            (list 'lbl (cat pfx "alien_ext_bytes_registry_init"))       (list 'b "rt_lib_ext_bytes_registry_init")
+            (list 'lbl (cat pfx "alien_ext_bytes_bind_registry"))       (list 'b "rt_lib_ext_bytes_bind_registry")
+            (list 'lbl (cat pfx "alien_ext_bytes_disable_host_reg"))    (list 'b "rt_lib_ext_bytes_disable_host_reg")
+            (list 'lbl (cat pfx "alien_ext_bytes_set_va_cap"))          (list 'b "rt_lib_ext_bytes_set_va_cap")
+            (list 'lbl (cat pfx "alien_ext_bytes_va_reserve"))          (list 'b "rt_lib_ext_bytes_va_reserve")
+            (list 'lbl (cat pfx "alien_ext_bytes_va_release"))          (list 'b "rt_lib_ext_bytes_va_release")
+            (list 'lbl (cat pfx "alien_ext_bytes_va_quarantine_raw"))   (list 'b "rt_lib_ext_bytes_va_quarantine_raw")
+            (list 'lbl (cat pfx "alien_ext_bytes_register"))            (list 'b "rt_lib_ext_bytes_register")
+            (list 'lbl (cat pfx "alien_ext_bytes_pin"))                 (list 'b "rt_lib_ext_bytes_pin")
+            (list 'lbl (cat pfx "alien_ext_bytes_unpin"))               (list 'b "rt_lib_ext_bytes_unpin")
+            (list 'lbl (cat pfx "alien_ext_bytes_revoke"))              (list 'b "rt_lib_ext_bytes_revoke")
+            (list 'lbl (cat pfx "alien_ext_bytes_force_revoke_tag"))    (list 'b "rt_lib_ext_bytes_force_revoke_tag")
+            (list 'lbl (cat pfx "alien_ext_bytes_force_revoke_thread")) (list 'b "rt_lib_ext_bytes_force_revoke_thread"))
+          nil)
+        (reverse a1)))))
+
+;; Compatibility wrapper emitting all 18 AArch64 `--lib` lifecycle wrappers (5 core + 13 ext-bytes).
+(def xa-be-a64-emit-lib-lifecycle-wrappers (lib-pfx)
+  (xa-be-a64-emit-lib-lifecycle-wrappers-opt lib-pfx t))
+
+;; Emit the C-ABI `rt_thr_pthread_start(desc)` start routine for Linux --lib/.o runtime threads created with
+;; pthread_create: desc is the {entry, arg, tc, 0} block from rt_pal_spawn_thread. Saves x19..x30 and d8..d15, installs
+;; x28 = tc (TPIDR_EL0 stays glibc's thread pointer), loads hp/hl, defaults the stack guard, scrubs the root registers,
+;; runs entry(arg) with x29 = 0, restores, and returns NULL so the thread exits through glibc and stays joinable.
+(def xa-be-a64-emit-pthread-start-tramp ()
+  (let* ((gprs (xa-append-fast (list (cons 29 0) (cons 30 8)) (xa-be-a64-tramp-reg-pairs 19 28 16 nil)))
+         (fprs (xa-be-a64-tramp-reg-pairs 8 15 96 nil))
+         (a0 (list (list 'lbl "rt_thr_pthread_start")))
+         (a1 (->> a0
+               (xa-be-a64-emit-add-off-onto 31 31 -176 17)
+               (xa-be-a64-tramp-save-regs 'x gprs)
+               (xa-be-a64-tramp-save-regs 'd fprs)
+               (cons (list 'str-x 0 31 160))
+               (cons (list 'ldr-x 28 0 16))
+               (cons (list 'str-x 28 28 0))
+               (cons (list 'ldr-x 27 28 16))
+               (cons (list 'ldr-x 26 28 24))
+               (cons (list 'ldr-x 16 28 504))
+               (cons (list 'cmp-i 16 0))
+               (cons (list 'bcond "ne" ".La_thr_start_sg_ok"))
+               (cons (list 'sub-i12 16 31 64))
+               (cons (list 'str-x 16 28 504))
+               (cons (list 'lbl ".La_thr_start_sg_ok"))
+               (cons (list 'ldr-x 9 0 0))
+               (cons (list 'ldr-x 0 0 8))
+               (cons (list 'movz 29 0 0))
+               (cons (list 'movz 19 7 0))
+               (cons (list 'movz 20 7 0))
+               (cons (list 'movz 21 7 0))
+               (cons (list 'movz 22 7 0))
+               (cons (list 'blr 9))
+               (xa-be-a64-tramp-load-regs 'd fprs)
+               (xa-be-a64-tramp-load-regs 'x gprs)
+               (xa-be-a64-emit-add-off-onto 31 31 176 17)
+               (cons (list 'movz 0 0 0))
+               (cons (list 'ret)))))
+    (reverse a1)))
+
+;; Emit the Darwin standalone C-ABI `_main(argc, argv)` entrypoint using public libSystem APIs (zero `svc`, x18 preserved).
+(def xa-be-a64-emit-darwin-main-sized (entry-fn-lbl tgt-desc nursery-bytes)
+  (let* ((_chk (if (and (not (null tgt-desc)) (xa-tgt-darwin-p tgt-desc)) t
+                 (error "xa-be-a64-emit-darwin-main requires aarch64-apple-darwin target")))
+         (saved-regs (xa-append-fast (list (cons 29 32) (cons 30 40))
+                       (xa-be-a64-tramp-reg-pairs 19 28 48 nil)))
+         (frame-sz 128)
+         (fail-lbl ".Ldarwin_main_fail")
+         (done-lbl ".Ldarwin_main_done")
+         (a0 (list (list 'lbl "main")))
+         ;; Save x29, x30, x19..x28 (never x18)
+         (a1 (->> a0
+               (xa-be-a64-emit-add-off-onto 31 31 (fx- 0 frame-sz) 17)
+               (xa-be-a64-tramp-save-regs 'x saved-regs)
+               (cons (list 'mov-rr 19 0))   ;; x19 = argc
+               (cons (list 'mov-rr 20 1)))) ;; x20 = argv
+         ;; Initialize 64-bucket Darwin futex parking table
+         (a2 (->> a1
+               (cons (list 'bl "rt_pal_futex_table_init"))
+               (cons (list 'cmp-i 0 0))
+               (cons (list 'bcond "lt" fail-lbl))))
+         ;; Allocate 128 KiB TC via _mmap(0, 131072, PROT_RW=3, MAP_PRIVATE|MAP_ANON=0x1002, -1, 0)
+         (a3 (->> a2
+               (cons (list 'movz 0 0 0))
+               (xa-be-a64-emit-imm64-onto 1 131072)
+               (cons (list 'movz 2 3 0))
+               (cons (list 'movz 3 4098 0))
+               (cons (list 'movn 4 0 0))
+               (cons (list 'movz 5 0 0))
+               (cons (list 'bl "mmap"))
+               (cons (list 'cmn-i 0 1))
+               (cons (list 'bcond "eq" fail-lbl))
+               (cons (list 'mov-rr 28 0))
+               (cons (list 'str-x 28 28 0))))
+         ;; Compute thread stack limit via _pthread_get_stackaddr_np / _pthread_get_stacksize_np + 64 KiB
+         (a4 (->> a3
+               (cons (list 'bl "pthread_self"))
+               (cons (list 'mov-rr 21 0))
+               (cons (list 'mov-rr 0 21))
+               (cons (list 'bl "pthread_get_stackaddr_np"))
+               (cons (list 'mov-rr 22 0))
+               (cons (list 'mov-rr 0 21))
+               (cons (list 'bl "pthread_get_stacksize_np"))
+               (cons (list 'sub-r 22 22 0))
+               (xa-be-a64-emit-add-off-onto 22 22 65536 17)
+               (xa-be-a64-emit-store-off-onto 'x 22 28 504 17)))
+         ;; Initialize main TC nursery/args, build hard-terminated counted frame, run xa_init_program & freeze consts
+         (a5 (->> a4
+               (cons (list 'mov-rr 0 19))
+               (cons (list 'mov-rr 1 20))
+               (xa-be-a64-emit-imm64-onto 2 nursery-bytes)
+               (cons (list 'bl "rt_init_main_tc"))
+               (xa-be-a64-emit-load-off-onto 'x 27 28 70016 17)
+               (xa-be-a64-emit-load-off-onto 'x 26 28 70024 17)
+               (cons (list 'movz 19 7 0))
+               (cons (list 'movz 20 7 0))
+               (cons (list 'movz 21 7 0))
+               (cons (list 'movz 22 7 0))
+               ;; Hard-terminated counted frame: x29 = sp + 16, [x29]=0, [x29-8]=0
+               (xa-be-a64-emit-add-off-onto 29 31 16 17)
+               (cons (list 'str-x 31 29 0))
+               (cons (list 'stur-x 31 29 -8))
+               ;; Ignore SIGPIPE like the Linux _start (sys-exec stdin writes to an exited child return EPIPE)
+               (cons (list 'bl "rt_sigaction_ign_pipe"))
+               (cons (list 'bl "xa_init_program"))
+               (cons (list 'bl "rt_freeze_const_globals"))))
+         (a5b (if (and (stringp entry-fn-lbl) (fx> (len entry-fn-lbl) 0))
+                (cons (list 'bl entry-fn-lbl) a5)
+                (cons (list 'movz 0 0 0) a5)))
+         (a5c (->> a5b
+               ;; Unbox fixnum exit code if tag==0, else 0
+               (cons (list 'tst-bm 0 0 2))
+               (cons (list 'sbfm 16 0 3 63))
+               (cons (list 'movz 17 0 0))
+               (cons (list 'csel 0 16 17 "eq"))
+               (cons (list 'b done-lbl))))
+         ;; Failure exit returns 1 in w0; common epilogue restores x19..x30 and returns
+         (a6 (->> a5c
+               (cons (list 'lbl fail-lbl))
+               (cons (list 'movz 0 1 0))
+               (cons (list 'lbl done-lbl))
+               (xa-be-a64-tramp-load-regs 'x saved-regs)
+               (xa-be-a64-emit-add-off-onto 31 31 frame-sz 17)
+               (cons (list 'ret)))))
+    (reverse a6)))
+
+;; Preserve the default nursery size for callers that emit a Darwin entrypoint directly.
+(def xa-be-a64-emit-darwin-main (entry-fn-lbl tgt-desc)
+  (xa-be-a64-emit-darwin-main-sized entry-fn-lbl tgt-desc 4194304))
+
+;; Emit C-ABI main(argc, argv) wrapper for aarch64-linux --out-obj standalone (non---lib) executables.
+(def xa-be-a64-emit-linux-c-main (entry-fn-lbl nursery-bytes)
+  (let* ((saved-regs (xa-append-fast (list (cons 29 32) (cons 30 40))
+                       (xa-be-a64-tramp-reg-pairs 19 28 48 nil)))
+         (frame-sz 128)
+         (fail-lbl ".La64_cmain_fail")
+         (done-lbl ".La64_cmain_done")
+         (a0 (list (list 'lbl "main")))
+         (a1 (->> a0
+               (xa-be-a64-emit-add-off-onto 31 31 (fx- 0 frame-sz) 17)
+               (xa-be-a64-tramp-save-regs 'x saved-regs)
+               (cons (list 'mov-rr 19 0))
+               (cons (list 'mov-rr 20 1))
+               (cons (list 'mov-rr 0 2))
+               (cons (list 'bl "a64_detect_cpu_features"))
+               (xa-be-a64-emit-imm64-onto 0 131072)
+               (cons (list 'bl "rt_pal_mmap_anon_raw"))
+               (cons (list 'cmp-i 0 0))
+               (cons (list 'bcond "le" fail-lbl))
+               (cons (list 'mov-rr 28 0))
+               (cons (list 'str-x 28 28 0))
+               (cons (list 'bl "rt_pal_stack_limit_raw"))
+               (xa-be-a64-emit-store-off-onto 'x 0 28 504 17)
+               (cons (list 'mov-rr 0 19))
+               (cons (list 'mov-rr 1 20))
+               (xa-be-a64-emit-imm64-onto 2 nursery-bytes)
+               (cons (list 'bl "rt_init_main_tc"))
+               (xa-be-a64-emit-load-off-onto 'x 27 28 70016 17)
+               (xa-be-a64-emit-load-off-onto 'x 26 28 70024 17)
+               (cons (list 'movz 19 7 0))
+               (cons (list 'movz 20 7 0))
+               (cons (list 'movz 21 7 0))
+               (cons (list 'movz 22 7 0))
+               ;; Hard-terminated counted frame: x29 = sp + 16, [x29]=0, [x29-8]=0
+               (xa-be-a64-emit-add-off-onto 29 31 16 17)
+               (cons (list 'str-x 31 29 0))
+               (cons (list 'stur-x 31 29 -8))
+               (cons (list 'bl "xa_init_program"))
+               (cons (list 'bl "rt_freeze_const_globals"))))
+         (a2 (if (and (stringp entry-fn-lbl) (fx> (len entry-fn-lbl) 0))
+               (cons (list 'bl entry-fn-lbl) a1)
+               (cons (list 'movz 0 0 0) a1)))
+         (a3 (->> a2
+               (cons (list 'tst-bm 0 0 2))
+               (cons (list 'sbfm 16 0 3 63))
+               (cons (list 'movz 17 0 0))
+               (cons (list 'csel 0 16 17 "eq"))
+               (cons (list 'b done-lbl))
+               (cons (list 'lbl fail-lbl))
+               (cons (list 'movz 0 1 0))
+               (cons (list 'lbl done-lbl))
+               (xa-be-a64-tramp-load-regs 'x saved-regs)
+               (xa-be-a64-emit-add-off-onto 31 31 frame-sz 17)
+               (cons (list 'ret)))))
+    (reverse a3)))
+
+;;; ----------------------------------------------------------------------------
+;;; Media Checksum HW Leaves: PMULL IEEE CRC-32 + NEON Adler-32 (`a64-media-hw`)
+;;; ----------------------------------------------------------------------------
+
+;; Compile AIR-L functions on 8 `pmap-vec` workers when `nfuncs >= 32` (quote labels pre-registered), else sequentially.
+(def xa-be-a64-compile-mod-par (funcs fn-lbl-map data-map cmod0 fast-ra-p check-p)
+  (let* ((nfuncs (xa-list-len funcs)) (cmod (if (< nfuncs 32) cmod0 (xa-cmod-prereg-quote-dm data-map cmod0))))
+    (if (< nfuncs 32)
+      (xa-be-a64-compile-mod-loop-opts funcs fn-lbl-map data-map cmod fast-ra-p check-p nil)
+      (let* ((nworkers 8)
+             (q (/ nfuncs nworkers))
+             (r (mod nfuncs nworkers))
+             (id0 (xa-cmod-xcmid cmod))
+             (id-step 10000000)
+             (tasks (xa-be-a64-par-split-tasks funcs 0 nworkers q r id0 id-step cmod fn-lbl-map data-map fast-ra-p check-p nil))
+             (res-vec (pmap-vec xa-be-a64-par-compile-chunk tasks))
+             (new-id (+ id0 (* (+ nworkers 1) id-step))))
+        (xa-be-a64-par-merge-res res-vec 0 nworkers cmod new-id nil
+          (xa-cmod-xcmsyms cmod) (xa-cmod-xcmsymord cmod)
+          (xa-cmod-xcmstrs cmod) (xa-cmod-xcmstrord cmod)
+          (xa-cmod-xcmbigs cmod) (xa-cmod-xcmbigord cmod)
+          (xa-cmod-xcmquos cmod) (xa-cmod-xcmdata cmod))))))
+
+;; Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk using optional module `sv-m`.
+(def xa-be-a64-compile-fns-packed-loop-sv (funcs fn-lbl-map data-map cmod fast-ra-p check-p target sst sv-m)
+  (xa-be-a64-compile-fns-packed-loop-nhr funcs fn-lbl-map data-map cmod fast-ra-p check-p target sst sv-m nil))
+
+;; `xa-be-a64-compile-fns-packed-loop-sv` threading no-heap-regs facts `nhr` (see `xa-be-a64-nhr-resolve`).
+(def xa-be-a64-compile-fns-packed-loop-nhr (funcs fn-lbl-map data-map cmod fast-ra-p check-p target sst sv-m nhr)
+  (if (null funcs)
+    (xa-air-ok (list (xa-be-a64-stream-finish-chunk sst) cmod))
+    (let ((res (xa-be-a64-compile-fn-with-tgt-sv-nhr (car funcs) fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nhr)))
+      (if (xa-air-err-p res)
+        res
+        (let* ((payload (cdr res))
+               (cmod1 (nth 1 payload))
+               (fn-ir (xa-be-a64-qs-guard-fn-ir (nth 0 payload) cmod1 cmod))
+               (sst1 (xa-be-a64-stream-add-fn-ir fn-ir 0 sst)))
+          (xa-be-a64-compile-fns-packed-loop-nhr (cdr funcs) fn-lbl-map data-map cmod1 fast-ra-p check-p target sst1 sv-m
+            nhr))))))
+
+;; Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory.
+(def xa-be-a64-compile-fns-packed-loop (funcs fn-lbl-map data-map cmod fast-ra-p check-p target sst)
+  (xa-be-a64-compile-fns-packed-loop-sv funcs fn-lbl-map data-map cmod fast-ra-p check-p target sst nil))
+
+;; Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk.
+(def xa-be-a64-par-compile-packed-chunk (task)
+  (let* ((base-id (nth 0 task))
+         (chunk-funcs (nth 1 task))
+         (cmod (nth 2 task))
+         (fn-lbl-map (nth 3 task))
+         (data-map (nth 4 task))
+         (fast-ra-p (nth 5 task))
+         (check-p (nth 6 task))
+         (sv-m (if (fx> (xa-list-len task) 7) (nth 7 task) nil))
+         (nhr (if (fx> (xa-list-len task) 8) (nth 8 task) nil))
+         (m0 (xa-be-a64-cmod-chunk-init cmod base-id)))
+    (xa-be-a64-compile-fns-packed-loop-nhr chunk-funcs fn-lbl-map data-map m0 fast-ra-p check-p
+      (xa-air-ra-target-a64) (xa-be-a64-stream-new 0 nil) sv-m nhr)))
+
+;; Merge parallel-assembled packed code chunks and intern tables in deterministic worker order.
+(def xa-be-a64-par-merge-packed-res (res-vec idx nchunks cmod new-id chunks-rev syms symord strs strord bigs bigord quos data)
+  (if (fx>= idx nchunks)
+    (xa-air-ok
+      (list (reverse chunks-rev)
+            (xa-be-a64-cmod-merge-final cmod new-id syms symord strs strord bigs bigord quos data)))
+    (let ((cr (at res-vec idx)))
+      (if (xa-air-err-p cr)
+        cr
+        (let* ((pl (cdr cr))
+               (ch (nth 0 pl))
+               (cm (nth 1 pl))
+               (csymord (xa-cmod-xcmsymord cm))
+               (cstrord (xa-cmod-xcmstrord cm))
+               (cbigord (xa-cmod-xcmbigord cm))
+               (cquos (xa-cmod-xcmquos cm))
+               (cdata (xa-cmod-xcmdata cm)))
+          (xa-be-a64-par-merge-packed-res res-vec (fx+ idx 1) nchunks (xa-dws-merge-dbg-cm cmod cm) new-id
+            (cons ch chunks-rev)
+            (xa-be-a64-par-merge-intern csymord syms)
+            (xa-append-fast csymord symord)
+            (xa-be-a64-par-merge-intern cstrord strs)
+            (xa-append-fast cstrord strord)
+            (xa-be-a64-par-merge-intern cbigord bigs)
+            (xa-append-fast cbigord bigord)
+            (xa-append-fast cquos quos)
+            (xa-append-fast cdata data)))))))
+
+;; Compile and stream-assemble a module into packed code chunks using 8 parallel workers for `nfuncs >= 32`.
+(def xa-be-a64-compile-mod-packed-par (funcs fn-lbl-map data-map cmod fast-ra-p check-p)
+  (xa-be-a64-compile-mod-packed-par-nhr funcs fn-lbl-map data-map cmod fast-ra-p check-p nil))
+
+;; `xa-be-a64-compile-mod-packed-par` with no-heap-regs facts `nhr` (nil for runtime modules, a module map for user code).
+(def xa-be-a64-compile-mod-packed-par-nhr (funcs fn-lbl-map data-map cmod fast-ra-p check-p nhr)
+  (let ((nfuncs (xa-list-len funcs))
+        (sv-m (xa-be-a64-compute-sv-lbls funcs fn-lbl-map)))
+    (if (or (< nfuncs 32) (not (null (xa-cmod-sandbox-p cmod))))
+      (let ((r (xa-be-a64-compile-fns-packed-loop-nhr funcs fn-lbl-map data-map cmod fast-ra-p check-p
+                 (xa-air-ra-target-a64) (xa-be-a64-stream-new 0 nil) sv-m nhr)))
+        (if (xa-air-err-p r)
+          r
+          (xa-air-ok (list (list (nth 0 (cdr r))) (nth 1 (cdr r))))))
+      (let* ((nworkers 8)
+             (q (/ nfuncs nworkers))
+             (r (mod nfuncs nworkers))
+             (id0 (xa-cmod-xcmid cmod))
+             (id-step 10000000)
+             (tasks (xa-be-a64-par-tasks-add-nhr
+                      (xa-be-a64-par-split-tasks-sv funcs 0 nworkers q r id0 id-step cmod fn-lbl-map data-map fast-ra-p check-p sv-m nil)
+                      0 nworkers nhr))
+             (res-vec (pmap-vec xa-be-a64-par-compile-packed-chunk tasks))
+             (new-id (+ id0 (* (+ nworkers 1) id-step))))
+        (xa-be-a64-par-merge-packed-res res-vec 0 nworkers cmod new-id nil
+          (xa-cmod-xcmsyms cmod) (xa-cmod-xcmsymord cmod)
+          (xa-cmod-xcmstrs cmod) (xa-cmod-xcmstrord cmod)
+          (xa-cmod-xcmbigs cmod) (xa-cmod-xcmbigord cmod)
+          (xa-cmod-xcmquos cmod) (xa-cmod-xcmdata cmod))))))
+
+;; Analyze only the raw forms that can affect the single-value return summary. The lowered worker audit
+;; below makes this prediction safe even if a future Alien-S construct is not recognized here.
+(def- xa-be-a64-rt-sv-body (xs next deps fn-lbl-map)
+  (cond
+    ((null xs)
+     (if (null next) (cons t deps) (xa-be-a64-rt-sv-body (car next) (cdr next) deps fn-lbl-map)))
+    ((not (pairp (car xs))) (xa-be-a64-rt-sv-body (cdr xs) next deps fn-lbl-map))
+    (t
+     (let* ((f (car xs))
+            (op (car f)))
+       (case op
+         (ret (if (pairp (cddr f)) nil (xa-be-a64-rt-sv-body (cdr xs) next deps fn-lbl-map)))
+         (tailcall-clo nil)
+         (tailcall
+          (let ((nm (xa-air-rt-lbl-str (cadr f))))
+            (if (xa-air-rt-nogc-ext-p nm)
+              (if (xa-be-a64-peep-rt-sv-p nm) (xa-be-a64-rt-sv-body (cdr xs) next deps fn-lbl-map) nil)
+              (xa-be-a64-rt-sv-body (cdr xs) next (cons (xa-be-a64-fn-lbl nm fn-lbl-map) deps) fn-lbl-map))))
+         (impl (xa-be-a64-rt-sv-body (xa-air-rt-pick-impl (cdr f) "aarch64") (cons (cdr xs) next) deps fn-lbl-map))
+         (else (xa-be-a64-rt-sv-body f (cons (cdr xs) next) deps fn-lbl-map)))))))
+
+;; Seed the shared return map and tail dependencies with the original (not lowered) runtime form order.
+(def- xa-be-a64-rt-sv-init (rforms fn-lbl-map sv-m deps)
+  (if (null rforms)
+    (xa-be-a64-sv-fixpoint deps sv-m)
+    (let* ((hdr (xa-air-rt-parse-routine-hdr (car rforms)))
+           (nm (xa-be-a64-fn-lbl (car hdr) fn-lbl-map))
+           (r (xa-be-a64-rt-sv-body (nth 4 hdr) nil nil fn-lbl-map)))
+      (if (null r)
+        (xa-be-a64-rt-sv-init (cdr rforms) fn-lbl-map sv-m deps)
+        (xa-be-a64-rt-sv-init (cdr rforms) fn-lbl-map (put sv-m nm t)
+          (if (null (cdr r)) deps (cons (cons nm (cdr r)) deps)))))))
+
+;; Confirm global predictions against each lowered AIR-L function and the same tail dependency relation.
+(def- xa-be-a64-rt-sv-matches-p (fns fn-lbl-map sv-m)
+  (if (null fns)
+    t
+    (let* ((fn (car fns))
+           (blks (xa-air-fn-blocks fn))
+           (nm (xa-be-a64-fn-lbl (xa-air-fn-name fn) fn-lbl-map))
+           (r (xa-be-a64-sv-scan-blks blks 0 (xa-air-v-nblks blks) fn-lbl-map nil))
+           (ok (and (car r) (xa-be-a64-sv-deps-ok-p (cdr r) sv-m))))
+      (and (equal (not (null ok)) (has sv-m nm))
+           (xa-be-a64-rt-sv-matches-p (cdr fns) fn-lbl-map sv-m)))))
+
+;; Build round-robin balanced AArch64 runtime worker tasks from bucket map `bmap`.
+(def- xa-be-a64-rr-rt-tasks (bmap k nworkers id0 id-step cmod fn-lbl-map data-map fast-p shared acc)
+  (if (fx>= k nworkers)
+    (xa-air-list-to-vec (reverse acc))
+    (xa-be-a64-rr-rt-tasks bmap (fx+ k 1) nworkers id0 id-step cmod fn-lbl-map data-map fast-p shared
+      (cons (list (+ id0 (* (+ k 1) id-step)) (reverse (xa-sb-get-val k bmap))
+                  cmod fn-lbl-map data-map fast-p nil shared)
+            acc))))
+
+;; Lower and assemble one trusted runtime slice on the same worker, keeping AIR-L off the handoff path.
+(def- xa-be-a64-full-rt-chunk (task)
+  (let* ((rt-lbls (nth 3 task))
+         (shared (nth 7 task))
+         (fns (xa-air-rt-lower-routines (nth 1 task) "aarch64" (car shared)))
+         (sv-m (cdr shared))
+         (cm (xa-be-a64-cmod-chunk-init (nth 2 task) (car task))))
+    (if (xa-be-a64-rt-sv-matches-p fns rt-lbls sv-m)
+      (xa-be-a64-compile-fns-packed-loop-sv fns rt-lbls (nth 4 task) cm (nth 5 task) nil
+        (xa-air-ra-target-a64) (xa-be-a64-stream-new 0 nil) sv-m)
+      nil)))
+
+;; A prediction mismatch discards every packed worker result before linking.
+(def- xa-be-a64-full-rt-lowered-p (chunks i n)
+  (or (fx>= i n)
+      (and (not (null (at chunks i))) (xa-be-a64-full-rt-lowered-p chunks (fx+ i 1) n))))
+
+;; Partition runtime forms round-robin across workers, exchanging packed code instead of lowered AIR-L.
+(def xa-be-a64-compile-full-rt-packed (rforms sigs fn-lbl-map data-map cmod)
+  (let* ((n (xa-list-len rforms))
+         (nworkers (if (fx>= n 120) 8 4))
+         (id0 (xa-cmod-xcmid cmod))
+         (id-step 10000000)
+         (sv-m (xa-be-a64-rt-sv-init rforms fn-lbl-map (map) nil)))
+    (if (or (fx< n 48) (not (null (xa-cmod-sandbox-p cmod))))
+      (xa-be-a64-compile-mod-packed-par (xa-air-rt-lower-routines rforms "aarch64" sigs) fn-lbl-map data-map cmod nil nil)
+      (let* ((bmap (xa-air-rr-deal-loop rforms 0 nworkers (map)))
+             (tasks (xa-be-a64-rr-rt-tasks bmap 0 nworkers id0 id-step cmod fn-lbl-map data-map nil (cons sigs sv-m) nil))
+             (res-vec (pmap-vec xa-be-a64-full-rt-chunk tasks))
+             (new-id (fx+ id0 (fx* (fx+ nworkers 1) id-step))))
+        (if (xa-be-a64-full-rt-lowered-p res-vec 0 nworkers)
+          (xa-be-a64-par-merge-packed-res res-vec 0 nworkers cmod new-id nil
+            (xa-cmod-xcmsyms cmod) (xa-cmod-xcmsymord cmod)
+            (xa-cmod-xcmstrs cmod) (xa-cmod-xcmstrord cmod)
+            (xa-cmod-xcmbigs cmod) (xa-cmod-xcmbigord cmod)
+            (xa-cmod-xcmquos cmod) (xa-cmod-xcmdata cmod))
+          (xa-be-a64-compile-mod-packed-par (xa-air-rt-lower-routines rforms "aarch64" sigs) fn-lbl-map data-map cmod nil nil))))))
+
+;; Return true for known single-value Alien builtins guaranteed to return 1 value with `[x28+224] == 0`.
+(def xa-be-a64-ast-sv-builtin-p (bn)
+  (and (stringp bn) (fx>= (len bn) 1)
+       (or (equal bn "+") (equal bn "-") (equal bn "*") (equal bn "/") (equal bn "mod")
+           (equal bn "fx+") (equal bn "fx-") (equal bn "fx*") (equal bn "fx/") (equal bn "fxmod")
+           (equal bn "fxand") (equal bn "fxor") (equal bn "fxxor") (equal bn "fxshl") (equal bn "fxshr")
+           (equal bn "fx=") (equal bn "fx<") (equal bn "fx<=") (equal bn "fx>") (equal bn "fx>=")
+           (equal bn "=") (equal bn "<") (equal bn "<=") (equal bn ">") (equal bn ">=")
+           (equal bn "eq") (equal bn "equal") (equal bn "null") (equal bn "not")
+           (equal bn "pairp") (equal bn "symbolp") (equal bn "stringp") (equal bn "numberp")
+           (equal bn "f64p") (equal bn "vecp") (equal bn "mapp")
+           (equal bn "car") (equal bn "cdr") (equal bn "cadr") (equal bn "cddr") (equal bn "caar") (equal bn "cdar")
+           (equal bn "cons") (equal bn "list") (equal bn "vec") (equal bn "len") (equal bn "length") (equal bn "at")
+           (equal bn "put") (equal bn "get") (equal bn "get-or") (equal bn "has") (equal bn "del")
+           (equal bn "cat") (equal bn "sub") (equal bn "byte") (equal bn "char-code") (equal bn "char-code-at")
+           (equal bn "substring") (equal bn "reverse") (equal bn "string-append") (equal bn "string-downcase")
+           (equal bn "bytes-concat") (equal bn "bytes-skip-ws") (equal bn "bytes-scan-atom") (equal bn "bytes-find-byte")
+           (equal bn "bytes-find-html-special")
+           (equal bn "str-range-to-sym") (equal bn "str-range-to-str") (equal bn "slice")
+           (equal bn "vec-ref") (equal bn "vec-len") (equal bn "map") (equal bn "make-map")
+           (equal bn "map-get") (equal bn "map-put") (equal bn "map-get-or") (equal bn "map-has")
+           (equal bn "map-del") (equal bn "map-keys") (equal bn "map-len")
+           (equal bn "int") (equal bn "str") (equal bn "sym") (equal bn "format-sexp")
+           (equal bn "string-to-symbol") (equal bn "symbol-to-string")
+           (equal bn "string-to-number") (equal bn "number-to-string")
+           (equal bn "error") (equal bn "string-ref") (equal bn "append") (equal bn "assoc")
+           (equal bn "nth") (equal bn "elt") (equal bn "member"))))
+
+;; Push tail expression of every `cond` clause onto the AST single-value scan stack.
+(def xa-be-a64-ast-sv-push-cond (cls env stk)
+  (if (null cls)
+    stk
+    (let ((cl (car cls)))
+      (if (and (pairp cl) (xa-air-proper-list-p cl))
+        (let ((tl (if (pairp (cdr cl)) (car (reverse (cdr cl))) (car cl))))
+          (xa-be-a64-ast-sv-push-cond (cdr cls) env (cons (cons tl env) stk)))
+        (xa-be-a64-ast-sv-push-cond (cdr cls) env stk)))))
+
+;; Push tail expression of every `case` clause onto the AST single-value scan stack.
+(def xa-be-a64-ast-sv-push-case (cls env stk)
+  (if (null cls)
+    stk
+    (let ((cl (car cls)))
+      (if (and (pairp cl) (xa-air-proper-list-p cl) (pairp (cdr cl)))
+        (xa-be-a64-ast-sv-push-case (cdr cls) env (cons (cons (car (reverse (cdr cl))) env) stk))
+        (xa-be-a64-ast-sv-push-case (cdr cls) env stk)))))
+
+;; Push every expression in `es` onto the AST single-value scan stack (used for `or`, where any arm may return).
+(def xa-be-a64-ast-sv-push-all (es env stk)
+  (if (null es)
+    stk
+    (xa-be-a64-ast-sv-push-all (cdr es) env (cons (cons (car es) env) stk))))
+
+;; Iteratively scan tail AST expressions of one function to verify single-value return; returns `(cons ok-p dep-lbls)`.
+(def xa-be-a64-ast-sv-expr-loop (stk fn-sigs fn-lbl-map deps)
+  (if (null stk)
+    (cons t deps)
+    (let* ((it (car stk))
+           (rem (cdr stk))
+           (e (car it))
+           (env (cdr it)))
+      (cond
+        ((or (not (pairp e)) (not (xa-air-proper-list-p e)))
+         (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps))
+        ((not (symbolp (car e))) (cons nil nil))
+        (t
+         (let* ((hn0 (symbol-to-string (car e)))
+                (is-ali (xa-bi-alias-p hn0))
+                (hn (if is-ali (xa-bi-name hn0) hn0))
+                (args (cdr e)))
+           (cond
+             ((or (equal hn "quote") (equal hn "lambda") (equal hn "__xa_vec_lit")
+                  (equal hn "__xa_while") (equal hn "__xa_setq")
+                  (equal hn "__xa_raw_f64_struct") (equal hn "__xa_raw_f64_ref")
+                  (equal hn "__xa_raw_i64_struct") (equal hn "__xa_raw_i64_ref")
+                  (equal hn "__xa_plain_vec_p") (equal hn "__xa_raw_f64_struct_p")
+                  (equal hn "__xa_raw_i64_struct_p"))
+              (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps))
+             ((equal hn "values")
+              (if (fx= (xa-list-len args) 1)
+                (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps)
+                (cons nil nil)))
+             ((equal hn "__xa_uniq")
+              (xa-be-a64-ast-sv-expr-loop
+                (if (pairp (cdr args)) (cons (cons (nth 1 args) env) rem) rem)
+                fn-sigs fn-lbl-map deps))
+             ((or (equal hn "progn") (equal hn "with-arena") (equal hn "and"))
+              (xa-be-a64-ast-sv-expr-loop
+                (if (null args) rem (cons (cons (car (reverse args)) env) rem))
+                fn-sigs fn-lbl-map deps))
+             ((equal hn "or")
+              (xa-be-a64-ast-sv-expr-loop (xa-be-a64-ast-sv-push-all args env rem) fn-sigs fn-lbl-map deps))
+             ((equal hn "if")
+              (if (null (cdr args))
+                (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps)
+                (let* ((s1 (cons (cons (nth 1 args) env) rem))
+                       (s2 (if (pairp (cdr (cdr args))) (cons (cons (nth 2 args) env) s1) s1)))
+                  (xa-be-a64-ast-sv-expr-loop s2 fn-sigs fn-lbl-map deps))))
+             ((equal hn "cond")
+              (xa-be-a64-ast-sv-expr-loop (xa-be-a64-ast-sv-push-cond args env rem) fn-sigs fn-lbl-map deps))
+             ((equal hn "case")
+              (if (null args)
+                (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps)
+                (xa-be-a64-ast-sv-expr-loop (xa-be-a64-ast-sv-push-case (cdr args) env rem) fn-sigs fn-lbl-map deps)))
+             ((or (equal hn "let") (equal hn "let*"))
+              (if (or (null args) (not (xa-air-proper-list-p (car args))))
+                (cons nil nil)
+                (let ((nenv (xa-air-l-bind-let-names (car args) env))
+                      (bdy (cdr args)))
+                  (xa-be-a64-ast-sv-expr-loop
+                    (if (null bdy) rem (cons (cons (car (reverse bdy)) nenv) rem))
+                    fn-sigs fn-lbl-map deps))))
+             ((or (equal hn "mv-let") (equal hn "bind"))
+              (if (or (null args) (null (cdr args)) (not (xa-air-proper-list-p (car args))))
+                (cons nil nil)
+                (let ((nenv (xa-air-l-bind-sym-names (car args) env))
+                      (bdy (cdr (cdr args))))
+                  (xa-be-a64-ast-sv-expr-loop
+                    (if (null bdy) rem (cons (cons (car (reverse bdy)) nenv) rem))
+                    fn-sigs fn-lbl-map deps))))
+             ((equal hn "apply")
+              (if (and (pairp args) (symbolp (car args))
+                       (let* ((an0 (symbol-to-string (car args)))
+                              (a-ali (xa-bi-alias-p an0))
+                              (an (if a-ali (xa-bi-name an0) an0)))
+                         (and (or a-ali (not (xa-sb-has-p an0 env)))
+                              (or (equal an "+") (equal an "*") (equal an "list")
+                                  (equal an "vec") (equal an "append") (equal an "string-append")))))
+                (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps)
+                (cons nil nil)))
+             ((or (equal hn "catch-return") (equal hn "return-val") (equal hn "->>"))
+              (cons nil nil))
+             (is-ali
+              (if (xa-be-a64-ast-sv-builtin-p hn)
+                (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps)
+                (cons nil nil)))
+             ((xa-sb-has-p hn env) (cons nil nil))
+             ((xa-sb-has-p hn fn-sigs)
+              (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map
+                (cons (xa-be-a64-fn-lbl hn fn-lbl-map) deps)))
+             ((xa-be-a64-ast-sv-builtin-p hn)
+              (xa-be-a64-ast-sv-expr-loop rem fn-sigs fn-lbl-map deps))
+             (t (cons nil nil)))))))))
+
+;; Initial scan of parsed top-level AST defs for single-value return eligibility in the fused parallel pipeline.
+(def xa-be-a64-ast-sv-init (defs fn-sigs fn-lbl-map sv-m deps)
+  (if (null defs)
+    (cons sv-m deps)
+    (let* ((d (car defs))
+           (fname (nth 0 d))
+           (sig (xa-sb-get-val fname fn-sigs))
+           (body (nth 4 d))
+           (is-main (nth 5 d)))
+      (if (and (not is-main) (not (null sig)) (not (fx> (nth 1 sig) 1)) (pairp body))
+        (let* ((flbl (xa-be-a64-fn-lbl fname fn-lbl-map))
+               (env0 (xa-air-l-seed-param-names-set (nth 9 d) (map)))
+               (sr (xa-be-a64-ast-sv-expr-loop (list (cons (car (reverse body)) env0)) fn-sigs fn-lbl-map nil)))
+          (if (car sr)
+            (xa-be-a64-ast-sv-init (cdr defs) fn-sigs fn-lbl-map (put sv-m flbl t)
+              (if (null (cdr sr)) deps (cons (cons flbl (cdr sr)) deps)))
+            (xa-be-a64-ast-sv-init (cdr defs) fn-sigs fn-lbl-map sv-m deps)))
+        (xa-be-a64-ast-sv-init (cdr defs) fn-sigs fn-lbl-map sv-m deps)))))
+
+;; Compute the conservative set of top-level user function labels guaranteed to return with `[x28+224] == 0`
+;; for the fused parallel AArch64 pipeline (`>=64` defs).
+(def xa-be-a64-compute-ast-sv-lbls (defs fn-sigs fn-lbl-map)
+  (let ((ir (xa-be-a64-ast-sv-init defs fn-sigs fn-lbl-map (map) nil)))
+    (if (null (cdr ir))
+      (car ir)
+      (xa-be-a64-sv-fixpoint (cdr ir) (car ir)))))
+
+;; Partition top-level AST definitions into parallel tasks with disjoint label-id and data-id ranges
+;; for the fused AST -> AIR-H -> AIR-L -> AArch64 packed pipeline (`prof` and `sv-m` ride along).
+(def xa-be-a64-split-fused-chunks-loop (items k nworkers q r id0 cmodp fn-sigs fn-lbl-map0 top-fn prof sv-m acc)
+  (if (>= k nworkers)
+    (xa-air-list-to-vec (reverse acc))
+    (let* ((ck (+ q (if (< k r) 1 0)))
+           (pr (xa-be-a64-par-take-drop items ck nil))
+           (task (list k
+                       (+ id0 (* (+ k 1) 10000000))
+                       (* (+ k 1) 1000000)
+                       (car pr)
+                       cmodp
+                       fn-sigs
+                       fn-lbl-map0
+                       top-fn
+                       prof
+                       sv-m)))
+      (xa-be-a64-split-fused-chunks-loop (cdr pr) (+ k 1) nworkers q r id0 cmodp fn-sigs fn-lbl-map0 top-fn prof sv-m
+        (cons task acc)))))
+
+;; Deduplicate string runtime references incrementally into `(seen . acc)` while streaming fused chunks.
+(def xa-be-a64-dedup-refs-loop (xs seen acc)
+  (if (null xs)
+    (cons seen acc)
+    (let ((x (car xs)))
+      (if (and (stringp x) (not (has seen x)))
+        (xa-be-a64-dedup-refs-loop (cdr xs) (put seen x t) (cons x acc))
+        (xa-be-a64-dedup-refs-loop (cdr xs) seen acc)))))
+
+;; Run per-function AIR-H opt, H2L lowering, AIR-L opt, optional `--profile` fid tagging, incremental ref/bclo/JIT
+;; scanning, AArch64 codegen (with module `sv-m`), and streaming assembly in one fused pass.
+(def xa-be-a64-par-fused-chunk-loop (hfuncs data-kinds funs top-fn prof sv-m fn-lbl-map data-map bclo-tbl mod sst target
+                                     jit-p bclo-seen bclo-acc rt-seen rt-acc)
+  (if (null hfuncs)
+    (list mod sst jit-p bclo-seen bclo-acc rt-acc)
+    (let* ((afn1 (xa-air-opt-h-fn-dk (car hfuncs) data-kinds))
+           (afn2 (xa-air-h2l-fn-with-data afn1 data-kinds))
+           (afn3 (xa-air-opt-l-fn afn2))
+           (afn4 (if (null prof) afn3 (xa-air-attach-prof-fid-one afn3 funs top-fn)))
+           (blks (xa-air-fn-blocks afn4))
+           (nb (xa-air-v-nblks blks))
+           (fn-refs (if jit-p nil (xa-air-rt-shake-scan-blks blks 0 nb nil)))
+           (br (if jit-p
+                 (cons bclo-seen bclo-acc)
+                 (xa-air-rt-collect-blks-bclos blks 0 nb bclo-tbl bclo-seen bclo-acc)))
+           (nb-seen (car br))
+           (nb-acc (cdr br))
+           (jit1 (or jit-p
+                     (xa-air-rt-jit-fn-name-p (xa-air-fn-name afn4))
+                     (xa-air-m4b-any-full-runtime-ref-p fn-refs)
+                     (and (not (eq nb-acc bclo-acc)) (xa-air-m4b-any-full-runtime-ref-p nb-acc))))
+           (rr (if jit1
+                 (cons rt-seen rt-acc)
+                 (xa-be-a64-dedup-refs-loop fn-refs rt-seen rt-acc)))
+           (res (xa-be-a64-compile-fn-with-tgt-sv-nhr afn4 fn-lbl-map data-map mod nil nil target sv-m 'local)))
+      (if (xa-air-err-p res)
+        (error (cdr res))
+        (let* ((payload (cdr res))
+               (new-mod (nth 1 payload))
+               (fn-ir (xa-be-a64-qs-guard-fn-ir (nth 0 payload) new-mod mod))
+               (nsst (xa-be-a64-stream-add-fn-ir fn-ir 0 sst)))
+          (xa-be-a64-par-fused-chunk-loop (cdr hfuncs) data-kinds funs top-fn prof sv-m fn-lbl-map data-map bclo-tbl
+            (xa-be-a64-cmod-reset-code new-mod) nsst target
+            jit1 nb-seen nb-acc (car rr) (cdr rr)))))))
+
+;; Worker entry point for large programs (>=64 defs): lowers AST defs through AIR to a packed AArch64 chunk
+;; and streams runtime shaker references, builtin closure refs, and JIT usage flags incrementally.
+(def xa-be-a64-par-fused-chunk (task)
+  (let* ((k (nth 0 task))
+         (base-id (nth 1 task))
+         (base-did (nth 2 task))
+         (chunk-defs (nth 3 task))
+         (cmodp (nth 4 task))
+         (fn-sigs (nth 5 task))
+         (fn-lbl-map0 (nth 6 task))
+         (top-fn (nth 7 task))
+         (prof (nth 8 task))
+         (sv-m (if (fx> (xa-list-len task) 9) (nth 9 task) nil))
+         (st0 (xa-air-l-mk-st fn-sigs (map) nil base-did))
+         (st0a (xa-air-l-st-set-opts st0 t nil nil top-fn))
+         (lr (xa-air-l-lower-defs-loop chunk-defs st0a nil)))
+    (if (xa-air-err-p lr)
+      (error (cdr lr))
+      (let* ((hfuncs (car (cdr lr)))
+             (chunk-data (cdr (cdr lr)))
+             (data-map (xa-air-build-data-map-loop chunk-data (map)))
+             (data-kinds (xa-air-h2l-build-data-kinds chunk-data (map)))
+             (objpfx (cat "_c" (cat (str k) "_")))
+             (fn-lbl-map (xa-air-reg-lifted-lams-pfx-loop hfuncs fn-lbl-map0 objpfx 0))
+             (m0a (xa-be-a64-cmod-chunk-init cmodp base-id))
+             (m0 (xa-be-a64-cmod-set-data m0a
+                   (xa-air-emit-lam-clos-loop hfuncs fn-lbl-map top-fn fn-lbl-map0 (xa-cmod-xcmdata m0a))))
+             (bclo-tbl (xa-air-rt-bclo-table))
+             (target (xa-air-ra-target-a64))
+             (res (xa-be-a64-par-fused-chunk-loop hfuncs data-kinds (xa-cmod-xcmfuns m0) top-fn prof sv-m fn-lbl-map data-map bclo-tbl m0
+                    (xa-be-a64-stream-new 0 nil) target nil (map) nil (map) nil))
+             (mf (nth 0 res))
+             (csst (nth 1 res))
+             (jit0 (nth 2 res))
+             (bseen0 (nth 3 res))
+             (bacc0 (nth 4 res))
+             (rt-refs (nth 5 res))
+             (chunk (xa-be-a64-stream-finish-chunk csst))
+             (b1 (if jit0 (cons bseen0 bacc0) (xa-air-rt-scan-sexp-bclos chunk-data bclo-tbl bseen0 bacc0)))
+             (b2 (if jit0 b1 (xa-air-rt-scan-sexp-bclos (xa-cmod-xcmdata mf) bclo-tbl (car b1) (cdr b1))))
+             (b3 (if jit0 b2 (xa-air-rt-scan-sexp-bclos (xa-cmod-xcmquos mf) bclo-tbl (car b2) (cdr b2))))
+             (bclo-refs (if jit0 nil (reverse (cdr b3))))
+             (uses-jit-p (or jit0 (xa-air-m4b-any-full-runtime-ref-p bclo-refs)))
+             (u-refs (if uses-jit-p nil rt-refs)))
+        (xa-air-ok (list chunk mf u-refs bclo-refs uses-jit-p))))))
+
+;; Merge results of fused parallel workers (packed chunks, cmod interns, runtime refs, bclo refs, JIT flag).
+(def xa-be-a64-par-merge-fused-res (res-vec idx nchunks cmod new-id chunks-rev urefs-rev bclo-refs uses-jit-p syms symord strs strord bigs bigord quos data)
+  (if (fx>= idx nchunks)
+    (xa-air-ok
+      (list (reverse chunks-rev)
+            (xa-be-a64-cmod-merge-final cmod new-id syms symord strs strord bigs bigord quos data)
+            (reverse urefs-rev)
+            bclo-refs
+            uses-jit-p))
+    (let ((cr (at res-vec idx)))
+      (if (xa-air-err-p cr)
+        cr
+        (let* ((pl (cdr cr))
+               (ch (nth 0 pl))
+               (cm (nth 1 pl))
+               (curefs (nth 2 pl))
+               (cbclos (nth 3 pl))
+               (cjit (nth 4 pl))
+               (csymord (xa-cmod-xcmsymord cm))
+               (cstrord (xa-cmod-xcmstrord cm))
+               (cbigord (xa-cmod-xcmbigord cm))
+               (cquos (xa-cmod-xcmquos cm))
+               (cdata (xa-cmod-xcmdata cm)))
+          (xa-be-a64-par-merge-fused-res res-vec (fx+ idx 1) nchunks (xa-dws-merge-dbg-cm cmod cm) new-id
+            (cons ch chunks-rev)
+            (xa-rev-prepend curefs urefs-rev)
+            (xa-be-a64-merge-bclos bclo-refs cbclos)
+            (or uses-jit-p cjit)
+            (xa-be-a64-par-merge-intern csymord syms)
+            (xa-append-fast csymord symord)
+            (xa-be-a64-par-merge-intern cstrord strs)
+            (xa-append-fast cstrord strord)
+            (xa-be-a64-par-merge-intern cbigord bigs)
+            (xa-append-fast cbigord bigord)
+            (xa-append-fast cquos quos)
+            (xa-append-fast cdata data)))))))
+
+;; Verify and parallel-compile an AIR-L module to AArch64 IR lists with explicit privilege/check flags.
+(def xa-be-a64-compile-mod-par-opts (air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p verify-p check-p)
+  (let ((vres (if verify-p (xa-air-verify-mod-opts air-l-mod allow-priv-p) (list t nil))))
+    (if (null (nth 0 vres))
+      (xa-air-err (cat "AIR module verification failed: " (xa-be-a64-join-errs (nth 1 vres))))
+      (let ((dm (xa-be-a64-build-data-map-loop (xa-air-mod-data air-l-mod) (map))))
+        (xa-be-a64-compile-mod-par (xa-air-mod-funcs air-l-mod) fn-lbl-map dm cmod fast-ra-p check-p)))))
+
+;; Verify and sequentially compile an AIR-L module to AArch64 IR lists with explicit privilege/check flags.
+(def xa-be-a64-compile-mod-full-opts (air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p verify-p check-p)
+  (let ((vres (if verify-p (xa-air-verify-mod-opts air-l-mod allow-priv-p) (list t nil))))
+    (if (null (nth 0 vres))
+      (xa-air-err (cat "AIR module verification failed: " (xa-be-a64-join-errs (nth 1 vres))))
+      (let ((dm (xa-be-a64-build-data-map-loop (xa-air-mod-data air-l-mod) (map))))
+        (xa-be-a64-compile-mod-loop-opts (xa-air-mod-funcs air-l-mod) fn-lbl-map dm cmod fast-ra-p check-p nil)))))
+
+;; Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
+(def xa-be-a64-compile-mod-opts (air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p)
+  (xa-be-a64-compile-mod-full-opts air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p t t))
+
+;; Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists.
+(def xa-be-a64-compile-mod (air-l-mod fn-lbl-map cmod fast-ra-p)
+  (xa-be-a64-compile-mod-opts air-l-mod fn-lbl-map cmod fast-ra-p nil))

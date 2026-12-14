@@ -7,6 +7,7 @@
 (module testkit
   (import str :as s)
   (export check-assembled backend-entry compile-aln
+          resolve-selftest-compiler
           skip-scan skip-tools
           fail! finish! skip! skip-suite! fail-lines has-skip-suite has-output-line
           expect-eq expect-contains expect-rc)
@@ -631,4 +632,72 @@
                                "")
                              (if (and (stringp out) (fx> (len out) 0))
                                (cat " stdout=" (trunc-str out 120))
-                               ""))))))))
+                               "")))))))
+
+  ;; -------------------------------------------------------------------------
+  ;; On-Demand Selftest Compiler Resolution & Freshness Check
+  ;; -------------------------------------------------------------------------
+
+  ;; Ordered inputs whose mtime invalidates build/alien-compiler-selftest.
+  (def- selftest-inputs () -> StrList
+    (list "build/alien-compiler"
+          "src/xa_compiler_all.aln"
+          "tests/compiler/selftest/xa_air_selftest.aln"
+          "tests/compiler/selftest/xa_air_opt_selftest_a.aln"
+          "tests/compiler/selftest/xa_air_opt_selftest_b.aln"
+          "tests/compiler/selftest/xa_be_x64_selftest_a.aln"
+          "tests/compiler/selftest/xa_be_x64_selftest_b.aln"
+          "tests/compiler/selftest/xa_be_a64_selftest_a.aln"
+          "tests/compiler/selftest/xa_be_a64_selftest_b.aln"))
+
+  ;; Return the mtime (seconds) of path via sys-stat, or -1 if absent.
+  (def- path-mtime ((path str)) -> i64 !fs-ro
+    (let ((st (sys-stat path)))
+      (if (null st) -1 (nth 1 st))))
+
+  ;; Check via sys-stat that path is an executable non-directory entry.
+  (def- exec-file-p ((path str)) -> bool !fs-ro
+    (let ((st (sys-stat path)))
+      (and (not (null st))
+           (not (nth 3 st))
+           (not (fx= (fxand (nth 2 st) 73) 0)))))
+
+  ;; True when every path in inputs exists and has mtime strictly older than bin-mt.
+  (def- inputs-older-than-p ((inputs StrList) (bin-mt i64)) -> bool !fs-ro
+    (if (null inputs)
+      t
+      (let ((mt (path-mtime (car inputs))))
+        (if (or (fx< mt 0) (fx>= mt bin-mt))
+          nil
+          (inputs-older-than-p (cdr inputs) bin-mt)))))
+
+  ;; Resolve SELFTEST_COMPILER (default build/alien-compiler-selftest), rebuilding via make when absent or stale
+  ;; relative to build/alien-compiler, src/xa_compiler_all.aln, and tests/compiler/selftest/*.aln; fails closed with
+  ;; full stdout/stderr diagnostics on build failure.
+  (def resolve-selftest-compiler () -> str (!io !fs-ro !exec)
+    (let* ((env-r (sys-exec (list "printenv" "SELFTEST_COMPILER") ""))
+           (raw (if (fx= (car env-r) 0) (trim-str (cadr env-r)) "")))
+      (if (fx> (len raw) 0)
+        raw
+        (let* ((bin "build/alien-compiler-selftest")
+               (bin-mt (if (exec-file-p bin) (path-mtime bin) -1)))
+          (if (and (fx> bin-mt 0) (inputs-older-than-p (selftest-inputs) bin-mt))
+            bin
+            (let* ((mk-r (sys-exec (list "/bin/sh" "-c" "command -v make") ""))
+                   (mk-bin (if (fx= (car mk-r) 0) (trim-str (cadr mk-r)) "")))
+              (if (fx= (len mk-bin) 0)
+                (let ((msg "testkit/resolve-selftest-compiler: build/alien-compiler-selftest is missing or stale and make is not in PATH"))
+                  (print-err msg)
+                  (error msg))
+                (let ((br (sys-exec (list mk-bin "-s" bin) "")))
+                  (cond
+                    ((not (fx= (car br) 0))
+                     (let ((msg (cat "testkit/resolve-selftest-compiler: make -s " bin " failed (rc=" (str (car br)) ")\n"
+                                     (cadr br) (nth 2 br))))
+                       (print-err msg)
+                       (error msg)))
+                    ((not (exec-file-p bin))
+                     (let ((msg (cat "testkit/resolve-selftest-compiler: " bin " is not an executable file after make")))
+                       (print-err msg)
+                       (error msg)))
+                    (t bin)))))))))))

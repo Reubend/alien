@@ -3,7 +3,7 @@
 ;; same-file helpers and promotes 16 cross-shard private helpers to def); shard headers were added afterwards.
 (split-manifest
   (source "src/xa_be_a64.aln")
-  (default "src/xa_be_a64_selftest_b.aln")
+  (default "tests/compiler/selftest/xa_be_a64_selftest_b.aln")
   (rules
     (slice-until (top "xa-be-a64-emit-obj-bundle") "src/xa_be_a64.aln")
     (slice-until (top "xa-be-a64-peep-fpd-env") "src/xa_be_a64_asm_a.aln")
@@ -17,4 +17,4 @@
     (slice-until (top "xa-be-a64-compile-mod") "src/xa_be_a64_api_b.aln")
     (slice-until (top "xa-be-a64-tramp-sb-ir-p4") "src/xa_be_a64_prog_a.aln")
     (slice-until (top "xa-be-a64-emit-linux-c-main") "src/xa_be_a64_prog_b.aln")
-    (slice-until (top "xa-be-a64-pcmix-run") "src/xa_be_a64_selftest_a.aln")))
+    (slice-until (top "xa-be-a64-pcmix-run") "tests/compiler/selftest/xa_be_a64_selftest_a.aln")))

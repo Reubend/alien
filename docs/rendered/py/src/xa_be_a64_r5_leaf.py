@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 105 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 104 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1451,7 +1451,7 @@ def xa_r5a_jdec_huff(acc):
             )(cons([sym("cmp-i"), 25, 10], __th_1))
     )(a5)
     a6s = xa_r5a_jdec_slow(512, ".Lr5a_jacs", ".Lr5a_jda_sym", a6)
-    a6u = (
+    __th_1 = (
         lambda __th_1:
             (
                 lambda __th_2:
@@ -1512,36 +1512,35 @@ def xa_r5a_jdec_huff(acc):
                     )(cons([sym("ubfm"), 0, 0, 6, 31], __th_2))
             )(cons([sym("lbl"), ".Lr5a_jda_unf"], __th_1))
     )(a6s)
-    a7 = xa_r5a_jdec_refill(".Lr5a_ja2", a6u)
-    __th_1 = a7
-    __th_2 = cons([sym("cmp-r"), 9, 25], __th_1)
-    __th_3 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_2)
-    __th_4 = cons([sym("movz"), 1, 64, 0], __th_3)
-    __th_5 = cons([sym("sub-r"), 1, 1, 9], __th_4)
-    __th_6 = cons([sym("lsrv"), 0, 24, 1], __th_5)
-    __th_7 = cons([sym("cmp-i"), 24, 0], __th_6)
-    __th_8 = cons([sym("bcond"), "lt", ".Lr5a_jda_p"], __th_7)
-    __th_9 = cons(xa_r5a_r3(2854223872, 2, 31, 24), __th_8)
-    __th_10 = cons([sym("lsrv"), 2, 2, 1], __th_9)
-    __th_11 = cons([sym("sub-r"), 0, 31, 2], __th_10)
-    __th_12 = cons([sym("lbl"), ".Lr5a_jda_p"], __th_11)
-    __th_13 = cons([sym("lslv"), 24, 24, 9], __th_12)
-    __th_14 = cons([sym("sub-r"), 25, 25, 9], __th_13)
-    __th_15 = cons([sym("lbl"), ".Lr5a_jda_st"], __th_14)
-    __th_16 = cons([sym("ldr-rw"), 2, 15, 16, 1], __th_15)
-    __th_17 = cons([sym("ubfm"), 6, 2, 0, 15], __th_16)
-    __th_18 = cons([sym("sbfm"), 2, 2, 16, 31], __th_17)
-    __th_19 = cons([sym("mul"), 0, 0, 2], __th_18)
-    __th_20 = cons([sym("add-i"), 11, 0, 1024], __th_19)
-    __th_21 = cons([sym("cmp-i"), 11, 2047], __th_20)
-    __th_22 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_21)
-    __th_23 = cons([sym("add-i"), 11, 31, 256], __th_22)
-    __th_24 = cons([sym("add-r-lsl"), 11, 11, 6, 1], __th_23)
-    __th_25 = cons([sym("str-w"), 0, 11, 0], __th_24)
-    __th_26 = cons([sym("movz"), 17, 1, 0], __th_25)
-    __th_27 = cons([sym("add-i"), 16, 16, 1], __th_26)
-    __th_28 = cons([sym("b"), ".Lr5a_jda_lp"], __th_27)
-    return cons([sym("lbl"), ".Lr5a_jda_end"], __th_28)
+    __th_2 = xa_r5a_jdec_refill(".Lr5a_ja2", __th_1)
+    __th_3 = cons([sym("cmp-r"), 9, 25], __th_2)
+    __th_4 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_3)
+    __th_5 = cons([sym("movz"), 1, 64, 0], __th_4)
+    __th_6 = cons([sym("sub-r"), 1, 1, 9], __th_5)
+    __th_7 = cons([sym("lsrv"), 0, 24, 1], __th_6)
+    __th_8 = cons([sym("cmp-i"), 24, 0], __th_7)
+    __th_9 = cons([sym("bcond"), "lt", ".Lr5a_jda_p"], __th_8)
+    __th_10 = cons(xa_r5a_r3(2854223872, 2, 31, 24), __th_9)
+    __th_11 = cons([sym("lsrv"), 2, 2, 1], __th_10)
+    __th_12 = cons([sym("sub-r"), 0, 31, 2], __th_11)
+    __th_13 = cons([sym("lbl"), ".Lr5a_jda_p"], __th_12)
+    __th_14 = cons([sym("lslv"), 24, 24, 9], __th_13)
+    __th_15 = cons([sym("sub-r"), 25, 25, 9], __th_14)
+    __th_16 = cons([sym("lbl"), ".Lr5a_jda_st"], __th_15)
+    __th_17 = cons([sym("ldr-rw"), 2, 15, 16, 1], __th_16)
+    __th_18 = cons([sym("ubfm"), 6, 2, 0, 15], __th_17)
+    __th_19 = cons([sym("sbfm"), 2, 2, 16, 31], __th_18)
+    __th_20 = cons([sym("mul"), 0, 0, 2], __th_19)
+    __th_21 = cons([sym("add-i"), 11, 0, 1024], __th_20)
+    __th_22 = cons([sym("cmp-i"), 11, 2047], __th_21)
+    __th_23 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_22)
+    __th_24 = cons([sym("add-i"), 11, 31, 256], __th_23)
+    __th_25 = cons([sym("add-r-lsl"), 11, 11, 6, 1], __th_24)
+    __th_26 = cons([sym("str-w"), 0, 11, 0], __th_25)
+    __th_27 = cons([sym("movz"), 17, 1, 0], __th_26)
+    __th_28 = cons([sym("add-i"), 16, 16, 1], __th_27)
+    __th_29 = cons([sym("b"), ".Lr5a_jda_lp"], __th_28)
+    return cons([sym("lbl"), ".Lr5a_jda_end"], __th_29)
 
 # Emit AArch64 NEON `flt 15 bpp=2` (Baseline 4:2:0 JPEG MCU-row decoder: fused Huffman + DC-only + NEON 8x8 IDCT!).
 # Entry: x1=dp, x2=rp, x3=pp(tab 19456B), x4=st_off, x15=fbm>>12 (bits 4..27=pw, bits 28..51=nmcu).
@@ -2565,6 +2564,69 @@ def xa_r5a_jenc_huff(acc):
     )(a5)
     return xa_r5a_jenc_put64(".Lr5a_jeeb", a6)
 
+# Emit the AArch64 JPEG fast-encoder epilogue: MCU loop advance, bit-buffer byte drain, state storeback, and restore.
+# local
+def xa_r5a_jenc_row_epilogue(acc):
+    __th_1 = acc
+    __th_2 = cons([sym("lbl"), ".Lr5a_je_bdn"], __th_1)
+    __th_3 = cons([sym("ldr-x"), 5, 31, 1024], __th_2)
+    __th_4 = cons([sym("cbz"), 5, ".Lr5a_jem_nx"], __th_3)
+    __th_5 = cons([sym("ldr-x"), 7, 31, 1056], __th_4)
+    __th_6 = cons([sym("add-i"), 7, 7, 1], __th_5)
+    __th_7 = cons([sym("str-x"), 7, 31, 1056], __th_6)
+    __th_8 = cons([sym("cmp-i"), 7, 6], __th_7)
+    __th_9 = cons([sym("bcond"), "lo", ".Lr5a_jeb_lp"], __th_8)
+    __th_10 = cons([sym("lbl"), ".Lr5a_jem_nx"], __th_9)
+    __th_11 = cons([sym("add-i"), 26, 26, 1], __th_10)
+    __th_12 = cons([sym("b"), ".Lr5a_jem_lp"], __th_11)
+    __th_13 = cons([sym("lbl"), ".Lr5a_je_err"], __th_12)
+    __th_14 = cons([sym("movz"), 0, 2, 0], __th_13)
+    __th_15 = cons([sym("str-w"), 0, 19, 24], __th_14)
+    __th_16 = cons([sym("lbl"), ".Lr5a_je_dn"], __th_15)
+    __th_17 = cons([sym("cmp-i"), 25, 8], __th_16)
+    __th_18 = cons([sym("bcond"), "lo", ".Lr5a_je_st"], __th_17)
+    __th_19 = cons([sym("sub-i"), 25, 25, 8], __th_18)
+    __th_20 = cons([sym("lsrv"), 0, 24, 25], __th_19)
+    __th_21 = cons([sym("ubfm"), 0, 0, 0, 7], __th_20)
+    __th_22 = cons([sym("str-b"), 0, 22, 0], __th_21)
+    __th_23 = cons([sym("add-i"), 22, 22, 1], __th_22)
+    __th_24 = cons([sym("cmp-i"), 0, 255], __th_23)
+    __th_25 = cons([sym("bcond"), "ne", ".Lr5a_je_dn"], __th_24)
+    __th_26 = cons([sym("str-b"), 31, 22, 0], __th_25)
+    __th_27 = cons([sym("add-i"), 22, 22, 1], __th_26)
+    __th_28 = cons([sym("b"), ".Lr5a_je_dn"], __th_27)
+    __th_29 = cons([sym("lbl"), ".Lr5a_je_st"], __th_28)
+    __th_30 = cons([sym("movz"), 0, 1, 0], __th_29)
+    __th_31 = cons([sym("lslv"), 0, 0, 25], __th_30)
+    __th_32 = cons([sym("sub-i"), 0, 0, 1], __th_31)
+    __th_33 = cons([sym("and-r"), 24, 24, 0], __th_32)
+    __th_34 = cons([sym("sub-r"), 22, 22, 19], __th_33)
+    __th_35 = cons([sym("str-w"), 22, 19, 0], __th_34)
+    __th_36 = cons([sym("stur-x"), 24, 19, 12], __th_35)
+    __th_37 = cons([sym("str-w"), 25, 19, 20], __th_36)
+    __th_38 = cons([sym("ldr-x"), 0, 31, 1072], __th_37)
+    __th_39 = cons([sym("add-i"), 0, 0, 2048], __th_38)
+    __th_40 = cons([sym("str-w"), 0, 19, 28], __th_39)
+    __th_41 = cons([sym("ldr-x"), 0, 31, 1080], __th_40)
+    __th_42 = cons([sym("add-i"), 0, 0, 2048], __th_41)
+    __th_43 = cons([sym("str-w"), 0, 19, 32], __th_42)
+    __th_44 = cons([sym("ldr-x"), 0, 31, 1088], __th_43)
+    __th_45 = cons([sym("add-i"), 0, 0, 2048], __th_44)
+    __th_46 = cons([sym("str-w"), 0, 19, 36], __th_45)
+    __th_47 = cons([sym("str-w"), 26, 19, 56], __th_46)
+    __th_48 = cons([sym("ldr-x"), 19, 31, 1120], __th_47)
+    __th_49 = cons([sym("ldr-x"), 20, 31, 1128], __th_48)
+    __th_50 = cons([sym("ldr-x"), 21, 31, 1136], __th_49)
+    __th_51 = cons([sym("ldr-x"), 22, 31, 1144], __th_50)
+    __th_52 = cons([sym("ldr-x"), 23, 31, 1152], __th_51)
+    __th_53 = cons([sym("ldr-x"), 24, 31, 1160], __th_52)
+    __th_54 = cons([sym("ldr-x"), 25, 31, 1168], __th_53)
+    __th_55 = cons([sym("ldr-x"), 26, 31, 1176], __th_54)
+    __th_56 = cons([sym("ldr-x"), 27, 31, 1184], __th_55)
+    __th_57 = cons([sym("add-i"), 31, 31, 1216], __th_56)
+    __th_58 = cons([sym("movz"), 0, 1, 0], __th_57)
+    return cons([sym("b"), ".Lr5a_je_r"], __th_58)
+
 # Emit AArch64 NEON `flt 15 mode=0/1/11` fused JPEG fast encoder (RGB24->Y420 + NEON FDCT + Quant + Direct Huffman!).
 # Entry: x1=dp(out), x2=rp(raw), x3=pp(etab 18432B), x4=nmcu, x5=mode(0/1/11), x15=fbm>>12 (bits 4..27=stride).
 # local
@@ -2988,7 +3050,7 @@ def xa_r5a_jenc_row_onto(acc):
             )(cons([sym("movz"), 6, 0, 0], __th_1))
     )(a2)
     a4 = xa_r5a_fdct_pass_onto(a3, ".Lr5a_jfp2", 256, 0, True)
-    a5 = (
+    __th_1 = (
         lambda __th_1:
             (
                 lambda __th_2:
@@ -3121,66 +3183,8 @@ def xa_r5a_jenc_row_onto(acc):
                     )(cons([sym("mov-rr"), 10, 21], __th_2))
             )(cons([sym("ldr-x"), 0, 31, 1064], __th_1))
     )(a4)
-    a6 = xa_r5a_jenc_huff(a5)
-    __th_1 = a6
-    __th_2 = cons([sym("lbl"), ".Lr5a_je_bdn"], __th_1)
-    __th_3 = cons([sym("ldr-x"), 5, 31, 1024], __th_2)
-    __th_4 = cons([sym("cbz"), 5, ".Lr5a_jem_nx"], __th_3)
-    __th_5 = cons([sym("ldr-x"), 7, 31, 1056], __th_4)
-    __th_6 = cons([sym("add-i"), 7, 7, 1], __th_5)
-    __th_7 = cons([sym("str-x"), 7, 31, 1056], __th_6)
-    __th_8 = cons([sym("cmp-i"), 7, 6], __th_7)
-    __th_9 = cons([sym("bcond"), "lo", ".Lr5a_jeb_lp"], __th_8)
-    __th_10 = cons([sym("lbl"), ".Lr5a_jem_nx"], __th_9)
-    __th_11 = cons([sym("add-i"), 26, 26, 1], __th_10)
-    __th_12 = cons([sym("b"), ".Lr5a_jem_lp"], __th_11)
-    __th_13 = cons([sym("lbl"), ".Lr5a_je_err"], __th_12)
-    __th_14 = cons([sym("movz"), 0, 2, 0], __th_13)
-    __th_15 = cons([sym("str-w"), 0, 19, 24], __th_14)
-    __th_16 = cons([sym("lbl"), ".Lr5a_je_dn"], __th_15)
-    __th_17 = cons([sym("cmp-i"), 25, 8], __th_16)
-    __th_18 = cons([sym("bcond"), "lo", ".Lr5a_je_st"], __th_17)
-    __th_19 = cons([sym("sub-i"), 25, 25, 8], __th_18)
-    __th_20 = cons([sym("lsrv"), 0, 24, 25], __th_19)
-    __th_21 = cons([sym("ubfm"), 0, 0, 0, 7], __th_20)
-    __th_22 = cons([sym("str-b"), 0, 22, 0], __th_21)
-    __th_23 = cons([sym("add-i"), 22, 22, 1], __th_22)
-    __th_24 = cons([sym("cmp-i"), 0, 255], __th_23)
-    __th_25 = cons([sym("bcond"), "ne", ".Lr5a_je_dn"], __th_24)
-    __th_26 = cons([sym("str-b"), 31, 22, 0], __th_25)
-    __th_27 = cons([sym("add-i"), 22, 22, 1], __th_26)
-    __th_28 = cons([sym("b"), ".Lr5a_je_dn"], __th_27)
-    __th_29 = cons([sym("lbl"), ".Lr5a_je_st"], __th_28)
-    __th_30 = cons([sym("movz"), 0, 1, 0], __th_29)
-    __th_31 = cons([sym("lslv"), 0, 0, 25], __th_30)
-    __th_32 = cons([sym("sub-i"), 0, 0, 1], __th_31)
-    __th_33 = cons([sym("and-r"), 24, 24, 0], __th_32)
-    __th_34 = cons([sym("sub-r"), 22, 22, 19], __th_33)
-    __th_35 = cons([sym("str-w"), 22, 19, 0], __th_34)
-    __th_36 = cons([sym("stur-x"), 24, 19, 12], __th_35)
-    __th_37 = cons([sym("str-w"), 25, 19, 20], __th_36)
-    __th_38 = cons([sym("ldr-x"), 0, 31, 1072], __th_37)
-    __th_39 = cons([sym("add-i"), 0, 0, 2048], __th_38)
-    __th_40 = cons([sym("str-w"), 0, 19, 28], __th_39)
-    __th_41 = cons([sym("ldr-x"), 0, 31, 1080], __th_40)
-    __th_42 = cons([sym("add-i"), 0, 0, 2048], __th_41)
-    __th_43 = cons([sym("str-w"), 0, 19, 32], __th_42)
-    __th_44 = cons([sym("ldr-x"), 0, 31, 1088], __th_43)
-    __th_45 = cons([sym("add-i"), 0, 0, 2048], __th_44)
-    __th_46 = cons([sym("str-w"), 0, 19, 36], __th_45)
-    __th_47 = cons([sym("str-w"), 26, 19, 56], __th_46)
-    __th_48 = cons([sym("ldr-x"), 19, 31, 1120], __th_47)
-    __th_49 = cons([sym("ldr-x"), 20, 31, 1128], __th_48)
-    __th_50 = cons([sym("ldr-x"), 21, 31, 1136], __th_49)
-    __th_51 = cons([sym("ldr-x"), 22, 31, 1144], __th_50)
-    __th_52 = cons([sym("ldr-x"), 23, 31, 1152], __th_51)
-    __th_53 = cons([sym("ldr-x"), 24, 31, 1160], __th_52)
-    __th_54 = cons([sym("ldr-x"), 25, 31, 1168], __th_53)
-    __th_55 = cons([sym("ldr-x"), 26, 31, 1176], __th_54)
-    __th_56 = cons([sym("ldr-x"), 27, 31, 1184], __th_55)
-    __th_57 = cons([sym("add-i"), 31, 31, 1216], __th_56)
-    __th_58 = cons([sym("movz"), 0, 1, 0], __th_57)
-    return cons([sym("b"), ".Lr5a_je_r"], __th_58)
+    __th_2 = xa_r5a_jenc_huff(__th_1)
+    return xa_r5a_jenc_row_epilogue(__th_2)
 
 # NEON Up (16B/iter), bpp=1 tight loops, bpp in {2,3,4} Sub/Avg/FirstAvg/Paeth, plus flt 7/8/10/12/13/15 ARM64 kernels!
 # local
@@ -7951,376 +7955,6 @@ def xa_be_a64_pp_hoist_arg_base(ir, lbl_m, lin_m, call_use_m, single_ret_p, raw_
                 return ir
             else:
                 return xa_be_a64_ab_emit(v, 0, n, ipos, pins, km, nth(4, sc), None)
-
-# Unit selftest covering positive and hostile-negative IR cases for gap-1 pairing, CFG avail-CSE, FP reload forwarding,
-# the cset-gap fold (never drops a `cset` a `csel` still reads), `br` liveness (unknown jump-table successors), and
-# loop base hoisting (never across a cold call path that re-enters the loop through an unconditional `b`).
-def xa_be_a64_opt_trackb_selftest():
-    g1_ok = xa_be_a64_pair_gap1_store([[sym("stur-x"), 16, 0, 8], [sym("movz"), 16, 9, 0], [sym("stur-x"), 16, 0, 16], [sym("ret")]], True)
-    g1_live16 = xa_be_a64_pair_gap1_store([
-        [sym("stur-x"), 16, 0, 8],
-        [sym("movz"), 16, 9, 0],
-        [sym("stur-x"), 16, 0, 16],
-        [sym("add-r"), 0, 0, 16],
-        [sym("ret")]
-    ], True)
-    g1_live17 = xa_be_a64_pair_gap1_store([
-        [sym("stur-x"), 16, 0, 8],
-        [sym("movz"), 16, 9, 0],
-        [sym("stur-x"), 16, 0, 16],
-        [sym("add-r"), 0, 0, 17],
-        [sym("ret")]
-    ], None)
-    g1_tls = xa_be_a64_pair_gap1_store([[sym("str-x"), 16, 28, 216], [sym("ldr-x"), 16, 29, 0], [sym("str-x"), 16, 28, 224], [sym("ret")]], True)
-    g1_ldp = xa_be_a64_pair_gap1_store([
-        [sym("stur-x"), 24, 29, -72],
-        [sym("ldp-off"), 24, 25, 29, -14],
-        [sym("stur-x"), 23, 29, -80],
-        [sym("ret")]
-    ], True)
-    g1_ldp_haz = xa_be_a64_pair_gap1_store([
-        [sym("stur-x"), 24, 29, -72],
-        [sym("ldp-off"), 23, 25, 29, -14],
-        [sym("stur-x"), 23, 29, -80],
-        [sym("ret")]
-    ], True)
-    cse_diam = xa_be_a64_pp_val_cse([
-        [sym("lbl"), "f"],
-        [sym("add-i"), 8, 0, 11],
-        [sym("ldrsw-rx"), 3, 8, 1, 1],
-        [sym("cmp-r"), 2, 4],
-        [sym("bcond"), "hs", ".Lc"],
-        [sym("lbl"), ".Lj"],
-        [sym("add-i"), 8, 0, 11],
-        [sym("ldrsw-rx"), 5, 8, 2, 1],
-        [sym("mov-rr"), 0, 5],
-        [sym("ret")],
-        [sym("lbl"), ".Lc"],
-        [sym("add-r"), 2, 2, 4],
-        [sym("cmp-r"), 2, 4],
-        [sym("bcond"), "lo", ".Lj"],
-        [sym("brk"), 0]
-    ])
-    cse_x16_lbl = xa_be_a64_pp_val_cse([
-        [sym("lbl"), "f"],
-        [sym("add-i"), 16, 0, 11],
-        [sym("ldrsw-rx"), 3, 16, 1, 1],
-        [sym("cmp-r"), 2, 4],
-        [sym("bcond"), "hs", ".Lc"],
-        [sym("lbl"), ".Lj"],
-        [sym("add-i"), 16, 0, 11],
-        [sym("ldrsw-rx"), 5, 16, 2, 1],
-        [sym("mov-rr"), 0, 5],
-        [sym("ret")],
-        [sym("lbl"), ".Lc"],
-        [sym("add-r"), 2, 2, 4],
-        [sym("cmp-r"), 2, 4],
-        [sym("bcond"), "lo", ".Lj"],
-        [sym("brk"), 0]
-    ])
-    cse_loop = xa_be_a64_pp_val_cse([
-        [sym("lbl"), "f"],
-        [sym("sbfm"), 4, 3, 0, 31],
-        [sym("cmn-i"), 4, 1],
-        [sym("bcond"), "ne", ".Le"],
-        [sym("lbl"), ".Lh"],
-        [sym("sbfm"), 4, 3, 0, 31],
-        [sym("cmn-i"), 4, 1],
-        [sym("bcond"), "ne", ".Le"],
-        [sym("ldur-x"), 3, 0, 3],
-        [sym("b"), ".Lh"],
-        [sym("lbl"), ".Le"],
-        [sym("mov-rr"), 0, 4],
-        [sym("ret")]
-    ])
-    cse_bm = xa_be_a64_pp_val_cse([
-        [sym("lbl"), "f"],
-        [sym("orr-bm"), 4, 31, 61, 31],
-        [sym("and-r"), 5, 2, 4],
-        [sym("and-r"), 6, 3, 4],
-        [sym("add-r"), 0, 5, 6],
-        [sym("ret")]
-    ])
-    cse_br = xa_be_a64_pp_val_cse([
-        [sym("lbl"), "f"],
-        [sym("add-i"), 16, 0, 11],
-        [sym("br"), 1],
-        [sym("lbl"), ".Lj"],
-        [sym("add-i"), 16, 0, 11],
-        [sym("ret")]
-    ])
-    cse_adr = xa_be_a64_pp_val_cse([
-        [sym("lbl"), "f"],
-        [sym("adr-lbl"), 16, 10],
-        [sym("movz"), 19, 42, 0],
-        [sym("bl"), "rt_b_error"],
-        [sym("movz"), 19, 7, 0],
-        [sym("b"), 10],
-        [sym("lbl"), 10],
-        [sym("movz"), 19, 7, 0],
-        [sym("mov-rr"), 0, 19],
-        [sym("ret")]
-    ])
-    fp_ok = xa_be_a64_pp_fwd_fp_reloads([
-        [sym("lbl"), "f"],
-        [sym("stur-x"), 1, 29, -24],
-        [sym("cmp-i"), 2, 0],
-        [sym("bcond"), "eq", ".Le"],
-        [sym("ldur-x"), 1, 29, -24],
-        [sym("lbl"), ".Le"],
-        [sym("ret")]
-    ], -64)
-    fp_alloca = xa_be_a64_pp_fwd_fp_reloads([
-        [sym("lbl"), "f"],
-        [sym("stur-x"), 1, 29, -80],
-        [sym("str-x"), 2, 0, 0],
-        [sym("ldur-x"), 1, 29, -80],
-        [sym("ret")]
-    ], -64)
-    fp_call = xa_be_a64_pp_fwd_fp_reloads([
-        [sym("lbl"), "f"],
-        [sym("stur-x"), 1, 29, -24],
-        [sym("bl"), "rt_gc_run"],
-        [sym("ldur-x"), 1, 29, -24],
-        [sym("ret")]
-    ], -64)
-    fp_movk = xa_be_a64_pp_fwd_fp_reloads([
-        [sym("lbl"), "f"],
-        [sym("stur-x"), 1, 29, -24],
-        [sym("movk"), 1, 4660, 16],
-        [sym("ldur-x"), 1, 29, -24],
-        [sym("ret")]
-    ], -64)
-    fp_strrx = xa_be_a64_pp_fwd_fp_reloads([
-        [sym("lbl"), "f"],
-        [sym("stur-x"), 1, 29, -24],
-        [sym("str-rx"), 2, 29, 3, 0],
-        [sym("ldur-x"), 1, 29, -24],
-        [sym("ret")]
-    ], -64)
-    cse_unk = xa_be_a64_pp_val_cse([
-        [sym("lbl"), "f"],
-        [sym("movz"), 4, 7, 0],
-        [sym("unknown-a64-op"), 4, 5],
-        [sym("movz"), 4, 7, 0],
-        [sym("ret")]
-    ])
-    cg_ok = xa_be_a64_pp_try_cset_gap([sym("cset"), 2, "lt"], [[sym("movz"), 3, 5, 0], [sym("cmp-i"), 2, 0], [sym("csel"), 0, 4, 3, "ne"], [sym("ret")]], {}, {}, {}, None, True, None)
-    cg_reads_r = xa_be_a64_pp_try_cset_gap([sym("cset"), 2, "lt"], [[sym("movz"), 3, 5, 0], [sym("cmp-i"), 2, 0], [sym("csel"), 0, 2, 3, "ne"], [sym("ret")]], {}, {}, {}, None, True, None)
-    dead_br = xa_be_a64_pp_dead_after_p(
-        3,
-        [[sym("br"), 16], [sym("lbl"), 1], [sym("movz"), 3, 0, 0], [sym("ret")]],
-        {},
-        {},
-        None,
-        True,
-        True,
-        None,
-        16
-    )
-    hb_reent = xa_be_a64_lh_selftest_run([
-        [sym("lbl"), "f"],
-        [sym("ldur-x"), 5, 0, 3],
-        [sym("cmp-r"), 1, 2],
-        [sym("bcond"), "ge", 92],
-        [sym("lbl"), 91],
-        [sym("cmp-r"), 1, 5],
-        [sym("bcond"), "cs", 96],
-        [sym("add-i"), 16, 0, 11],
-        [sym("ldr-rx"), 6, 16, 1, 0],
-        [sym("tst-bm"), 6, 0, 2],
-        [sym("bcond"), "ne", 96],
-        [sym("lbl"), 97],
-        [sym("add-r"), 3, 3, 6],
-        [sym("add-i"), 1, 1, 8],
-        [sym("cmp-r"), 1, 2],
-        [sym("bcond"), "lt", 91],
-        [sym("b"), 92],
-        [sym("lbl"), 92],
-        [sym("mov-rr"), 0, 3],
-        [sym("ret")],
-        [sym("lbl"), 96],
-        [sym("stp-pre"), 29, 30, 31, -2],
-        [sym("mov-rr"), 29, 31],
-        [sym("bl"), "rt_b_at"],
-        [sym("mov-rr"), 6, 0],
-        [sym("ldp-post"), 29, 30, 31, 2],
-        [sym("b"), 97]
-    ])
-    hb_movk = xa_be_a64_lh_selftest_run([
-        [sym("lbl"), "f"],
-        [sym("cmp-r"), 2, 3],
-        [sym("bcond"), "ge", 92],
-        [sym("lbl"), 91],
-        [sym("add-i"), 16, 1, 11],
-        [sym("ldr-rx"), 6, 16, 2, 0],
-        [sym("add-r"), 4, 4, 6],
-        [sym("movk"), 1, 4660, 16],
-        [sym("add-i"), 2, 2, 8],
-        [sym("cmp-r"), 2, 3],
-        [sym("bcond"), "lt", 91],
-        [sym("b"), 92],
-        [sym("lbl"), 92],
-        [sym("mov-rr"), 0, 4],
-        [sym("ret")]
-    ])
-    hb_trap = xa_be_a64_lh_selftest_run([
-        [sym("lbl"), "f"],
-        [sym("ldur-x"), 5, 0, 3],
-        [sym("cmp-r"), 1, 2],
-        [sym("bcond"), "ge", 92],
-        [sym("lbl"), 91],
-        [sym("cmp-r"), 1, 5],
-        [sym("bcond"), "cs", 96],
-        [sym("add-i"), 16, 0, 11],
-        [sym("ldr-rx"), 6, 16, 1, 0],
-        [sym("add-r"), 3, 3, 6],
-        [sym("add-i"), 1, 1, 8],
-        [sym("cmp-r"), 1, 2],
-        [sym("bcond"), "lt", 91],
-        [sym("b"), 92],
-        [sym("lbl"), 92],
-        [sym("mov-rr"), 0, 3],
-        [sym("ret")],
-        [sym("lbl"), 96],
-        [sym("stp-pre"), 29, 30, 31, -2],
-        [sym("mov-rr"), 29, 31],
-        [sym("bl"), "rt_prim_oob"],
-        [sym("brk"), 0]
-    ])
-    return (
-        (
-            (
-                (
-                    (
-                        (
-                            (
-                                (
-                                    (
-                                        (
-                                            (
-                                                (
-                                                    (
-                                                        (
-                                                            (
-                                                                (
-                                                                    (
-                                                                        (
-                                                                            (
-                                                                                (
-                                                                                    (
-                                                                                        (
-                                                                                            (
-                                                                                                (xa_be_a64_wave2_selftest() if (not (hb_trap is None)) else None)
-                                                                                                if (hb_movk is None)
-                                                                                                else None
-                                                                                            )
-                                                                                            if (hb_reent is None)
-                                                                                            else None
-                                                                                        )
-                                                                                        if (dead_br is None)
-                                                                                        else None
-                                                                                    )
-                                                                                    if (cg_reads_r is None)
-                                                                                    else None
-                                                                                )
-                                                                                if (not (cg_ok is None))
-                                                                                else None
-                                                                            )
-                                                                            if al_num_eq(xa_list_len(cse_unk), 5)
-                                                                            else None
-                                                                        )
-                                                                        if al_num_eq(xa_list_len(fp_strrx), 5)
-                                                                        else None
-                                                                    )
-                                                                    if al_num_eq(xa_list_len(fp_movk), 5)
-                                                                    else None
-                                                                )
-                                                                if al_num_eq(xa_list_len(fp_call), 5)
-                                                                else None
-                                                            )
-                                                            if al_num_eq(xa_list_len(fp_alloca), 5)
-                                                            else None
-                                                        )
-                                                        if al_equal(fp_ok, [
-                                                            [sym("lbl"), "f"],
-                                                            [sym("stur-x"), 1, 29, -24],
-                                                            [sym("cmp-i"), 2, 0],
-                                                            [sym("bcond"), "eq", ".Le"],
-                                                            [sym("lbl"), ".Le"],
-                                                            [sym("ret")]
-                                                        ])
-                                                        else None
-                                                    )
-                                                    if al_num_eq(xa_list_len(cse_adr), 10)
-                                                    else None
-                                                )
-                                                if al_num_eq(xa_list_len(cse_br), 6)
-                                                else None
-                                            )
-                                            if al_equal(cse_bm, [
-                                                [sym("lbl"), "f"],
-                                                [sym("orr-bm"), 4, 31, 61, 31],
-                                                [sym("and-bm"), 5, 2, 61, 31],
-                                                [sym("and-bm"), 6, 3, 61, 31],
-                                                [sym("add-r"), 0, 5, 6],
-                                                [sym("ret")]
-                                            ])
-                                            else None
-                                        )
-                                        if al_num_eq(xa_list_len(cse_loop), 13)
-                                        else None
-                                    )
-                                    if al_num_eq(xa_list_len(cse_x16_lbl), 15)
-                                    else None
-                                )
-                                if al_num_eq(xa_list_len(cse_diam), 14)
-                                else None
-                            )
-                            if (g1_ldp_haz is None)
-                            else None
-                        )
-                        if al_equal(tail(g1_ldp), [[sym("stp-off"), 23, 24, 29, -10], [sym("ldp-off"), 24, 25, 29, -14]])
-                        else None
-                    )
-                    if (g1_tls is None)
-                    else None
-                )
-                if (g1_live17 is None)
-                else None
-            )
-            if (g1_live16 is None)
-            else None
-        )
-        if al_equal(tail(g1_ok), [[sym("movz"), 17, 9, 0], [sym("stp-off"), 16, 17, 0, 1]])
-        else None
-    )
-
-# Selftest helper: run `xa-be-a64-pp-hoist-base-off` on `ir` with fresh liveness, returning the rewrite or nil if unchanged.
-# local
-def xa_be_a64_lh_selftest_run(ir):
-    sp = xa_be_a64_peep_split_blks_ex(
-        ir,
-        0,
-        None,
-        None,
-        None,
-        0,
-        0,
-        477630463,
-        477626369,
-        None,
-        None,
-        None,
-        {},
-        None
-    )
-    lin = xa_be_a64_peep_live_solve(nth(0, sp), nth(1, sp), {}, 477626369, None, 8)
-    rw = xa_be_a64_pp_hoist_base_off(ir, nth(1, sp), lin, None, None, None)
-    if al_eq(rw, ir):
-        return None
-    else:
-        return rw
 
 # Fold paired `movz`/`movn` constants (`a`, `b` differing by `-a`, `~a`, or `a+1`) + `csel` into `csneg`/`csinv`/`csinc`, or nil.
 # local

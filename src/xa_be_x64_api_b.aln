@@ -2718,3 +2718,10 @@
        (let* ((b (nth 0 hit)) (g (nth 1 hit)) (l (nth 2 hit))
               (o1 (xa-be-x64-r3-ins-after (xa-be-x64-r3-drop-id ord0 g nil) b g nil)))
          (xa-be-x64-r3-ins-after (xa-be-x64-r3-drop-id o1 l nil) g l nil))))))
+
+;; Selftest helper: check whether an IR list contains any instruction with the given opcode number.
+(def xa-be-x64-ir-has-op-p (ir op)
+  (cond
+    ((null ir) nil)
+    ((and (pairp (car ir)) (fx= (car (car ir)) op)) t)
+    (t (xa-be-x64-ir-has-op-p (cdr ir) op))))

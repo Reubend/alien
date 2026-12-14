@@ -3,6 +3,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import testkit :as tk)
 
 ;; Pack two i32 or groups of smaller signed lanes into little-endian i64 words without fixnum truncation.
 (def- pack-word ((xs list) (base int) (count i64) (scale int) (word int)) -> int
@@ -128,9 +129,10 @@
       (progn (print (cat "[SKIP] " label ": qemu-aarch64 not found")) 0)
       (progn
         (write-file p (s/replace-all src "dot_check" "main"))
-        (let* ((cmd (if dp
-                      (list comp "--call" "xa-be-a64-air-elf-cli" "--" p elf "--a64-dotprod")
-                      (list comp "--call" "xa-be-a64-air-elf-cli" "--" p elf)))
+        (let* ((st-comp (tk/resolve-selftest-compiler))
+               (cmd (if dp
+                      (list st-comp "--call" "xa-be-a64-air-elf-cli" "--" p elf "--a64-dotprod")
+                      (list st-comp "--call" "xa-be-a64-air-elf-cli" "--" p elf)))
                (b (report (cat label " build") (sh/exec-cmd cmd "") 0)))
           (if (not (fx= b 0)) b
             (let* ((bs (read-file elf))

@@ -15,6 +15,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns a non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -90,11 +91,12 @@
   (let* ((args (cdr (sys-argv)))
          (work (if (pairp args) (car args) "build/r16_slp_multistore_test"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
+         (st-comp (tk/resolve-selftest-compiler))
          (alien (env-or "ALIEN" "build/alien"))
          (src "tests/regress/slp_multistore_bcast_bits.aln")
          (exp "tests/regress/slp_multistore_bcast_bits.expected")
          (_m (sh/mkdir-p work))
-         (fails (fx+ (check-call comp "xa-air-opt-selftest") (fx+ (check-ir alien src work) (check-acr alien src exp work)))))
+         (fails (fx+ (check-call st-comp "xa-air-opt-selftest") (fx+ (check-ir alien src work) (check-acr alien src exp work)))))
     (if (fx= fails 0)
       (progn (print "r16_slp_multistore_test: PASS") 0)
       (progn (print (cat "r16_slp_multistore_test: FAIL (" (cat (str fails) " check(s))"))) 1))))

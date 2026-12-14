@@ -1,0 +1,1622 @@
+;;; tests/compiler/selftest/xa_air_opt_selftest_b.aln -- AIR Optimizer built-in self-test suite, Part B (Stage-0)
+;;; Inline optimizer and wproof self-tests evicted from src/xa_air_{opt,opt_licm,opt_airl_a,opt_airl_c,fmt}, src/xa_comp_rec_ty.
+
+;;; ----------------------------------------------------------------------------
+;;; Self-test helpers (driven by xa-air-wproof-selftest in xa_air_opt_selftest.aln)
+;;; ----------------------------------------------------------------------------
+
+;; AIR-L caller text of the self-test: `len(a) = len(b) + 1` guarded by the value-word `l.eq` H2L emits (compare word
+;; `cmp`, success branch order `ord`), then `pre` instructions and the site `site` in block `ok`.
+(def xa-air-wproof-st-src (cmp ord pre site)
+  (cat "(air-module st (attrs target-independent)\n  (func c ((a val) (b val) (d val)) -> (val)\n    (block entry ((a val) (b val) (d val))\n"
+    (cat "      (= (r0 val) (call.rt (sym rt_b_len) a))\n      (= (r1 val) (call.rt (sym rt_b_len) b))\n"
+      (cat "      (= (v2 val) (h.const (i 1)))\n      (= (s val) (call.rt (sym rt_add2) r1 v2))\n"
+        (cat "      (= (x0 i64) (l.val.bits r0))\n      (= (x1 i64) (l.val.bits " (cat cmp (cat "))\n      (= (c0 b1) (l.eq x0 x1))\n      (br c0 "
+          (cat ord (cat "))\n    (block ok ()\n" (cat pre (cat site "\n    (block bad ()\n      (trap (sym type)))))\n")))))))))))
+
+;; First function of parsed AIR text `src`, or nil.
+(def xa-air-wproof-st-fn (src)
+  (let ((pr (xa-air-parse-str src)))
+    (if (null (car pr)) nil (car (xa-air-mod-funcs (cdr pr))))))
+
+;; `fn` with the `wproof` clause `wits` attached to every worker call (instructions and terminators).
+(def xa-air-wproof-st-attach (fn wits)
+  (let* ((blocks (xa-air-fn-blocks fn))
+         (sm (xa-air-wproof-st-sites blocks 0 wits (map))))
+    (xa-air-wproof-retarget-fn fn sm)))
+
+;; Retarget map naming each worker call of blocks `b..` with itself as the target and the claimed `wits`.
+(def xa-air-wproof-st-sites (blocks b wits acc)
+  (if (fx>= b (vec-len blocks))
+    acc
+    (let* ((blk (vec-ref blocks b))
+           (term (xa-air-blk-term blk))
+           (a1 (if (and (not (null term)) (xa-air-wproof-st-call-p (str (xa-air-term-op term)) (xa-air-term-args term)))
+                 (put acc (xa-air-wproof-site-key b -1) (list (xa-air-v-callee-name (xa-air-term-args term)) wits))
+                 acc)))
+      (xa-air-wproof-st-sites blocks (fx+ b 1) wits (xa-air-wproof-st-isites (xa-air-blk-insts blk) 0 b wits a1)))))
+
+;; Instruction part of xa-air-wproof-st-sites.
+(def xa-air-wproof-st-isites (insts i b wits acc)
+  (if (fx>= i (vec-len insts))
+    acc
+    (let ((x (vec-ref insts i)))
+      (xa-air-wproof-st-isites insts (fx+ i 1) b wits
+        (if (xa-air-wproof-st-call-p (str (xa-air-inst-op x)) (xa-air-inst-args x))
+          (put acc (xa-air-wproof-site-key b i) (list (xa-air-v-callee-name (xa-air-inst-args x)) wits))
+          acc)))))
+
+;; True for a self-test call whose callee has a worker prefix (fixtures only; production uses worker sets).
+(def xa-air-wproof-st-call-p (op args)
+  (and (or (equal op "call") (equal op "tailcall")) (pairp args) (xa-air-wproof-worker-sym-p (xa-air-v-callee-name args))))
+
+;; `fn` with every `wproof` clause dropped (its `wproof-calls` attribute kept): a pass that lost the clauses.
+(def xa-air-wproof-st-strip (fn)
+  (let ((blocks (xa-air-fn-blocks fn)))
+    (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn) (xa-air-fn-effects fn) (xa-air-fn-caps fn)
+      (xa-air-list-to-vec (xa-air-wproof-st-strip-blks blocks 0 nil)) (xa-air-fn-valtbl fn) (xa-air-fn-valord fn)
+      (xa-air-fn-blkidx fn) (xa-air-fn-attrs fn))))
+
+;; Blocks `b..` with clause-free terminators.
+(def xa-air-wproof-st-strip-blks (blocks b acc)
+  (if (fx>= b (vec-len blocks))
+    (reverse acc)
+    (let* ((blk (vec-ref blocks b))
+           (term (xa-air-blk-term blk)))
+      (xa-air-wproof-st-strip-blks blocks (fx+ b 1)
+        (cons (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk) (xa-air-blk-params blk) (xa-air-blk-insts blk)
+                (if (null term) term
+                  (xa-air-mk-term (xa-air-term-op term) (xa-air-term-args term) (xa-air-term-src term)
+                    (xa-air-wproof-drop-clause (xa-air-term-attrs term) nil)))
+                (xa-air-blk-attrs blk))
+          acc)))))
+
+;; `fn` carrying the twin attribute with entry facts `efs` (in memory; no parser accepts it).
+(def xa-air-wproof-st-twin (fn efs)
+  (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn) (xa-air-fn-effects fn) (xa-air-fn-caps fn)
+    (xa-air-fn-blocks fn) (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
+    (cons (list "wproof-body" (list "twin" (cons "entry" efs))) (xa-air-fn-attrs fn))))
+
+;; Callee of the terminator call of `fn`'s block named `bname`, else of its first call instruction, else nil.
+(def xa-air-wproof-st-callee (fn bname)
+  (let* ((b (get (xa-air-fn-blkidx fn) bname))
+         (blk (if (null b) nil (vec-ref (xa-air-fn-blocks fn) b))))
+    (if (null blk)
+      nil
+      (xa-air-wproof-st-first-call
+        (cons (list (xa-air-term-op (xa-air-blk-term blk)) (xa-air-term-args (xa-air-blk-term blk)) nil)
+          (reverse (xa-air-wproof-triples-insts (xa-air-blk-insts blk) 0 nil)))))))
+
+;; Callee of the first call triple of `ts`.
+(def xa-air-wproof-st-first-call (ts)
+  (cond
+    ((null ts) nil)
+    ((let ((o (str (car (car ts))))) (or (equal o "call") (equal o "tailcall"))) (xa-air-v-callee-name (nth 1 (car ts))))
+    (t (xa-air-wproof-st-first-call (cdr ts)))))
+
+;; True when AIR-L function `fn` (with `wits` attached unless `bare`) keeps its site in block `ok` on the worker when
+;; `keep`, or demotes it to `partner` otherwise, and the strict backstop agrees (no error exactly when kept).
+(def xa-air-wproof-st-case-p (fn wits bare keep partner)
+  (if (null fn)
+    nil
+    (let* ((f1 (if bare fn (xa-air-wproof-st-attach fn wits)))
+           (l (xa-air-wproof-l-check f1))
+           (errs (xa-air-wproof-verify-mod (list f1 (xa-air-wproof-st-callee-twin)) nil))
+           (cn (xa-air-wproof-st-callee l "ok")))
+      (if keep
+        (and (xa-air-wproof-worker-sym-p cn) (null errs))
+        (and (equal cn partner) (pairp errs) (null (xa-air-wproof-clause-of (xa-air-wproof-st-site-attrs l))))))))
+
+;; The self-test callee twin `__air_u_f` (entry fact `len(a) = 1 + len(b)`), so the backstop knows it is a worker.
+(def xa-air-wproof-st-callee-twin ()
+  (xa-air-wproof-st-twin
+    (xa-air-wproof-st-fn
+      "(air-module st (attrs target-independent)\n  (func __air_u_f ((a val) (b val) (d val)) -> (val)\n    (block entry ((a val) (b val) (d val))\n      (ret a))))\n")
+    (list (cons 0 (cons 1 (list (cons 1 1)))))))
+
+;; Attributes of the site in block `ok` of `fn` (terminator first, else the first call instruction).
+(def xa-air-wproof-st-site-attrs (fn)
+  (let* ((b (get (xa-air-fn-blkidx fn) "ok"))
+         (term (if (null b) nil (xa-air-blk-term (vec-ref (xa-air-fn-blocks fn) b)))))
+    (if (null term) nil (xa-air-term-attrs term))))
+
+;; Pillar C arithmetic bound pins: `x + (2^28 - 2)` and `(-200000000) + 3 * 100000000 + x` normalize, while a literal
+;; `2^28` and an accumulator `c0 + sc*k = 2^28 - 1` do not.
+(def xa-air-wproof-st-bounds-p ()
+  (let ((fn (xa-air-wproof-st-fn
+              (cat "(air-module st (attrs target-independent)\n  (func h ((x val)) -> (val)\n    (block entry ((x val))\n"
+                (cat "      (= (n val) (call.rt (sym rt_b_len) x))\n      (= (k1 val) (h.const (i 268435454)))\n"
+                  (cat "      (= (e1 val) (h.add n k1))\n      (= (m val) (h.const (i -200000000)))\n      (= (k3 val) (h.const (i 3)))\n"
+                    (cat "      (= (h8 val) (h.const (i 100000000)))\n      (= (p val) (h.mul k3 h8))\n      (= (q val) (h.add m p))\n"
+                      (cat "      (= (e2 val) (h.add q n))\n      (= (big val) (h.const (i 268435456)))\n      (= (e3 val) (h.add n big))\n"
+                        (cat "      (= (one val) (h.const (i 1)))\n      (= (w val) (h.add e1 one))\n"
+                          "      (ret n))))\n")))))))))
+    (if (null fn)
+      nil
+      (let ((fi (xa-air-wproof-h-info fn)))
+        (and (pairp (xa-air-wproof-h-eval fi (list 'var "e1"))) (pairp (xa-air-wproof-h-eval fi (list 'var "e2")))
+             (null (xa-air-wproof-h-eval fi (list 'var "e3"))) (null (xa-air-wproof-h-eval fi (list 'var "w")))
+             (equal (xa-air-wproof-lin-canon (cons 1 (list (cons "q" 2) (cons "p" 1))) (xa-sb-put "q" 1 (xa-sb-put "p" 0 (map))))
+                    (cons 1 (list (cons 0 1) (cons 1 2)))))))))
+
+;; Self-test entry: certify the parsed AIR-H module `src`, then lower its first relied-upon base body after an extra
+;; function attribute changed its text; the gate must stop with `wproof: <fn> changed after certification`.
+(def xa-air-wproof-st-changed (src)
+  (let* ((pr (xa-air-parse-str src))
+         (fns (if (null (car pr)) nil (xa-air-mod-funcs (cdr pr))))
+         (dk (if (null fns) (map) (xa-air-h2l-build-data-kinds (xa-air-mod-data (cdr pr)) (map))))
+         (wcr (xa-air-wproof-certify-fns fns dk))
+         (tbl (xa-air-wproof-tbl (cdr wcr)))
+         (fn (xa-air-wproof-st-relied (car wcr) tbl)))
+    (if (null fn)
+      "no certified body"
+      (let ((m (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn) (xa-air-fn-effects fn)
+                 (xa-air-fn-caps fn) (xa-air-fn-blocks fn) (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
+                 (cons "no-loop-vec" (xa-air-fn-attrs fn)))))
+        (xa-air-print-fn (xa-air-h2l-fn-with-data m (cdr wcr)))))))
+
+;; First function of `fns` whose table entry pins its text (a base or twin something relies on), else nil.
+(def xa-air-wproof-st-relied (fns tbl)
+  (cond
+    ((or (null fns) (null tbl)) nil)
+    ((let ((e (xa-sb-get-val (xa-air-fn-name (car fns)) tbl))) (and (not (null e)) (stringp (vec-ref e 1)))) (car fns))
+    (t (xa-air-wproof-st-relied (cdr fns) tbl))))
+
+;; Self-test entry over AIR-L text `src` (driven by tests/compiler/w13c_wproof_airl_test.aln): the first function,
+;; marked a twin with entry facts `efs` when given, gets the `wproof` clause `wits` on every worker call; then
+;; xa-air-wproof-l-check runs, and the backstop verifies the clause beside the second function marked a twin with
+;; entry facts `cefs`. Returns `(callee-of-block-ok backstop-error-count)`, or `("parse-error" -1)`.
+(def xa-air-wproof-st-l (src wits efs cefs)
+  (let* ((pr (xa-air-parse-str src))
+         (fs (if (null (car pr)) nil (xa-air-mod-funcs (cdr pr)))))
+    (if (null fs)
+      (list "parse-error" -1)
+      (let* ((f0 (if (null efs) (car fs) (xa-air-wproof-st-twin (car fs) efs)))
+             (f1 (xa-air-wproof-st-attach f0 wits))
+             (l (xa-air-wproof-l-check f1))
+             (tw (if (pairp (cdr fs)) (list (xa-air-wproof-st-twin (nth 1 fs) cefs)) nil)))
+        (list (xa-air-wproof-st-callee l "ok") (xa-list-len (xa-air-wproof-verify-mod (cons f1 tw) nil)))))))
+
+;; Peer-drop pin (Section 7.1): a block parameter `len-of` fact naming a value the function lacks is removed by
+;; xa-air-wproof-peer-drop while one naming a live value stays, and a function without such facts comes back `eq`.
+(def xa-air-wproof-st-peer-drop-p ()
+  (let* ((fn (xa-air-wproof-st-fn
+               (cat "(air-module st (attrs target-independent)\n  (func h ((a val)) -> (val)\n    (block entry ((a val))\n"
+                    "      (jump k a a))\n    (block k ((x val ((len-of zz))) (y val ((len-of a))))\n      (ret x))))\n")))
+         (d (if (null fn) nil (xa-air-wproof-peer-drop fn)))
+         (ps (if (null d) nil (xa-air-blk-params (vec-ref (xa-air-fn-blocks d) 1)))))
+    (and (pairp ps) (null (xa-air-v-param-facts (nth 0 ps))) (equal (xa-air-v-param-facts (nth 1 ps)) (list (list "len-of" "a")))
+         (eq (xa-air-wproof-peer-drop d) d))))
+
+;; Self-test helper: verify AIR-L len/range IPA (call + tailcall), AIR-H plist IPA, x86-64 sv-nomv promotion,
+;; and KD constant seeding all propagate W13-C worker (`__air_u_*`) call sites into their checked fallback partners.
+(def xa-air-wproof-ipa-st-p ()
+  (let* ((lr-src (cat "(air-module st_wp_lr\n"
+                      "  (func f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n"
+                      "    (block entry ((w val (fix))) (ret w)))\n"
+                      "  (func __air_u_f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n"
+                      "    (block entry ((w val (fix))) (ret w)))\n"
+                      "  (func main ((k val)) -> (val) (attrs entry)\n"
+                      "    (block entry ((k val)) (= (z val) (h.const (i 0)) (facts fix))\n"
+                      "      (= (o val) (h.const (i 1)) (facts fix)) (= (r0 val) (call (sym __air_u_f) z))\n"
+                      "      (= (r1 val) (call (sym f) o)) (ret r1))))"))
+         (tc-src (cat "(air-module st_wp_tc\n"
+                      "  (func f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n"
+                      "    (block entry ((w val (fix))) (ret w)))\n"
+                      "  (func __air_u_f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n"
+                      "    (block entry ((w val (fix))) (ret w)))\n"
+                      "  (func main ((k val)) -> (val) (attrs entry)\n"
+                      "    (block entry ((k val)) (= (z val) (h.const (i 0)) (facts fix))\n"
+                      "      (= (o val) (h.const (i 2)) (facts fix)) (= (r1 val) (call (sym f) o))\n"
+                      "      (tailcall (sym __air_u_f) z))))"))
+         (pl-src (cat "(air-module st_wp_pl\n"
+                      "  (func f ((x val)) -> (val) (attrs (ipa-owner main))\n"
+                      "    (block entry ((x val)) (ret x)))\n"
+                      "  (func __air_u_f ((x val)) -> (val) (attrs (ipa-owner main))\n"
+                      "    (block entry ((x val)) (ret x)))\n"
+                      "  (func main ((k val)) -> (val) (attrs entry)\n"
+                      "    (block entry ((k val)) (= (n val) (h.const (i 42)) (facts fix))\n"
+                      "      (= (e val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym __air_u_f) n))\n"
+                      "      (= (r1 val) (call (sym f) e)) (ret r1))))"))
+         (sv-src (cat "(air-module st_wp_sv\n"
+                      "  (func f ((x val)) -> (val) (attrs (effects read write alloc))\n"
+                      "    (block entry ((x val)) (= (r val) (call.rt (sym rt_b_apply) x x)) (ret r)))\n"
+                      "  (func __air_u_f ((x val)) -> (val)\n"
+                      "    (block entry ((x val)) (ret x)))\n"
+                      "  (func caller ((x val)) -> (val) (attrs (ipa-owner main))\n"
+                      "    (block entry ((x val)) (= (r val) (call (sym __air_u_f) x)) (ret r))))"))
+         (kd-src (cat "(air-module st_wp_kd\n"
+                      "  (func f ((w val (fix))) -> (val) (block entry ((w val (fix))) (ret w)))\n"
+                      "  (func __air_u_f ((w val (fix))) -> (val) (block entry ((w val (fix))) (ret w)))\n"
+                      "  (func main ((k val)) -> (val) (attrs entry)\n"
+                      "    (block entry ((k val)) (= (a val) (h.const (i -5)) (facts fix))\n"
+                      "      (= (b val) (h.const (i 10)) (facts fix)) (= (r0 val) (call (sym __air_u_f) a))\n"
+                      "      (= (r1 val) (call (sym f) b)) (ret r1))))"))
+         (lr-p (xa-air-parse-str lr-src))
+         (tc-p (xa-air-parse-str tc-src))
+         (pl-p (xa-air-parse-str pl-src))
+         (sv-p (xa-air-parse-str sv-src))
+         (kd-p (xa-air-parse-str kd-src))
+         (lr-fns (if (xa-air-err-p lr-p) nil (xa-air-ipa-len-range-l-mod (xa-air-mod-funcs (cdr lr-p)) nil)))
+         (tc-fns (if (xa-air-err-p tc-p) nil (xa-air-ipa-len-range-l-mod (xa-air-mod-funcs (cdr tc-p)) nil)))
+         (pl-fns (if (xa-air-err-p pl-p) nil (xa-air-ipa-plist-mod (xa-air-mod-funcs (cdr pl-p)) (map))))
+         (sv-fns0 (if (xa-air-err-p sv-p) nil (xa-air-mod-funcs (cdr sv-p))))
+         (sv-c0 (if (and (pairp sv-fns0) (pairp (cdr sv-fns0)) (pairp (cddr sv-fns0))) (nth 2 sv-fns0) nil))
+         (sv-c1 (if (null sv-c0) nil
+                  (xa-air-mk-fn (xa-air-fn-name sv-c0) (xa-air-fn-params sv-c0) (xa-air-fn-rets sv-c0)
+                    (xa-air-fn-effects sv-c0) (xa-air-fn-caps sv-c0) (xa-air-fn-blocks sv-c0)
+                    (xa-air-fn-valtbl sv-c0) (xa-air-fn-valord sv-c0) (xa-air-fn-blkidx sv-c0)
+                    (cons "sv-nomv-a64" (xa-air-fn-attrs sv-c0)))))
+         (sv-fns (if (null sv-c1) nil (xa-air-ipa-svnm-promote-x64 (list (nth 0 sv-fns0) (nth 1 sv-fns0) sv-c1))))
+         (kd-sr (if (xa-air-err-p kd-p) nil (xa-air-opt-kd-collect-seeds (xa-air-mod-funcs (cdr kd-p)) nil)))
+         (lr-r (if (pairp lr-fns) (xa-air-opt-kb-param-rng (xa-air-v-param-facts (car (xa-air-fn-params (car lr-fns))))) nil))
+         (tc-r (if (pairp tc-fns) (xa-air-opt-kb-param-rng (xa-air-v-param-facts (car (xa-air-fn-params (car tc-fns))))) nil))
+         (pl-fs (if (pairp pl-fns) (xa-air-v-param-facts (car (xa-air-fn-params (car pl-fns)))) nil))
+         (sv-ok (and (pairp sv-fns) (pairp (cddr sv-fns))
+                     (not (xa-air-v-has-attr-p (xa-air-fn-attrs (nth 2 sv-fns)) "sv-nomv"))))
+         (kd-tup (if (pairp kd-sr) (get (cdr kd-sr) "f") nil))
+         (kd-ok (and (pairp kd-tup) (pairp (car kd-tup)) (<= (car (car kd-tup)) -40))))
+    (and (pairp lr-r) (<= (car lr-r) 0) (>= (cdr lr-r) 1)
+         (pairp tc-r) (<= (car tc-r) 0) (>= (cdr tc-r) 2)
+         (null pl-fs)
+         sv-ok kd-ok)))
+
+
+;; True when an instruction vector defines `dn`.
+(def xa-air-opt-licm-st-insts-def-p (insts (i i64) (n i64) dn)
+  (cond
+    ((fx>= i n) nil)
+    ((xa-air-opt-licm-param-has-p (xa-air-inst-dsts (vec-ref insts i)) dn) t)
+    (t (xa-air-opt-licm-st-insts-def-p insts (fx+ i 1) n dn))))
+
+;; Name of the block defining SSA value `dn` (parameter or instruction) among blocks `b..nb-1`, or nil.
+(def xa-air-opt-licm-st-def-loop (blocks (b i64) (nb i64) dn)
+  (if (fx>= b nb)
+    nil
+    (let* ((blk (vec-ref blocks b))
+           (insts (xa-air-blk-insts blk)))
+      (if (or (xa-air-opt-licm-param-has-p (xa-air-blk-params blk) dn)
+              (xa-air-opt-licm-st-insts-def-p insts 0 (vec-len insts) dn))
+        (xa-air-blk-name blk)
+        (xa-air-opt-licm-st-def-loop blocks (fx+ b 1) nb dn)))))
+
+;; Name of the block defining SSA value `dn` in a function, or nil.
+(def xa-air-opt-licm-st-def-blk (fn dn)
+  (let ((blocks (xa-air-fn-blocks fn)))
+    (xa-air-opt-licm-st-def-loop blocks 0 (vec-len blocks) dn)))
+
+;; Positive fixtures: simple, entry-header, nested, constant-divisor, header-load and fixnum-bits hoisting.
+(def xa-air-opt-licm-st-pos-src ()
+  (cat
+    "  (func licm_simple ((n i64) (k i64)) -> (i64)\n"
+    "    (attrs (effects trap div))\n"
+    "    (block entry ((n i64) (k i64))\n"
+    "      (= (k3 i64) (l.mul k (i 3)))\n"
+    "      (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (kk i64) (l.mul k (i 7)))\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (t1 i64) (l.add kk k3))\n"
+    "      (= (q5 i64) (l.sdiv t1 (i 5)))\n"
+    "      (= (t2 i64) (l.add acc q5))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 t2)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func licm_entry ((i i64) (n i64) (a i64) (acc i64)) -> (i64)\n"
+    "    (attrs (effects div))\n"
+    "    (block entry ((i i64) (n i64) (a i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (a2 i64) (l.mul a a))\n"
+    "      (= (a3 i64) (l.add a2 (i 5)))\n"
+    "      (= (s i64) (l.add acc a3))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (entry i2 n a s)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func licm_nested ((n i64) (m i64) (k i64)) -> (i64)\n"
+    "    (attrs (effects div))\n"
+    "    (block entry ((n i64) (m i64) (k i64))\n"
+    "      (jump (oh (i 0) (i 0))))\n"
+    "    (block oh ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c opre done))\n"
+    "    (block opre ()\n"
+    "      (jump (ih (i 0) acc)))\n"
+    "    (block ih ((j i64) (acc2 i64)) (attrs loop-header)\n"
+    "      (= (c2 b1) (l.lt j m))\n"
+    "      (br c2 ibody olatch))\n"
+    "    (block ibody ()\n"
+    "      (= (kk i64) (l.mul k (i 9)))\n"
+    "      (= (ik i64) (l.mul i kk))\n"
+    "      (= (s i64) (l.add acc2 ik))\n"
+    "      (= (j2 i64) (l.add j (i 1)))\n"
+    "      (jump (ih j2 s)))\n"
+    "    (block olatch ()\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (oh i2 acc2)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func licm_load ((p ptr) (n i64)) -> (i64)\n"
+    "    (attrs (effects read div))\n"
+    "    (block entry ((p ptr) (n i64))\n"
+    "      (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (ln i64) (l.load (type i64) p (i 8)))\n"
+    "      (= (q ptr) (l.ptr.add p (i 16)))\n"
+    "      (= (c b1) (l.lt i ln))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (w i64) (l.load (type i64) q (i 0)))\n"
+    "      (= (s i64) (l.add acc w))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 s)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"))
+
+;; Negative fixtures: guarded/zero division, loads across a store or call, missing preheader, GC-moved pointer bits.
+(def xa-air-opt-licm-st-neg-src ()
+  (cat
+    "  (func helper ((x val)) -> (val) (attrs (effects alloc move hp) (caps))\n"
+    "    (block entry ((x val)) (= (c val) (h.cons x x)) (ret c)))\n"
+    "  (func licm_div ((n i64) (d i64)) -> (i64)\n"
+    "    (attrs (effects trap div))\n"
+    "    (block entry ((n i64) (d i64))\n"
+    "      (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c chk done))\n"
+    "    (block chk ()\n"
+    "      (= (nz b1) (l.ne d (i 0)))\n"
+    "      (br nz dv skip))\n"
+    "    (block dv ()\n"
+    "      (= (qd i64) (l.sdiv n d))\n"
+    "      (= (q0 i64) (l.sdiv n (i 0)))\n"
+    "      (= (s i64) (l.add qd q0))\n"
+    "      (jump (lt s)))\n"
+    "    (block skip ()\n"
+    "      (jump (lt acc)))\n"
+    "    (block lt ((a2 i64))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a2)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func licm_store ((p ptr) (n i64)) -> (i64)\n"
+    "    (attrs (effects read write div))\n"
+    "    (block entry ((p ptr) (n i64))\n"
+    "      (jump (hdr (i 0))))\n"
+    "    (block hdr ((i i64)) (attrs loop-header)\n"
+    "      (= (ln i64) (l.load (type i64) p (i 8)))\n"
+    "      (= (c b1) (l.lt i ln))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (l.store (type i64) p (i 8) i)\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2)))\n"
+    "    (block done ()\n"
+    "      (ret i)))\n"
+    "  (func licm_call ((x val) (fx val (fix)) (n i64)) -> (i64)\n"
+    "    (attrs (effects read alloc move hp trap div))\n"
+    "    (block entry ((x val) (fx val (fix)) (n i64))\n"
+    "      (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (ln i64) (l.load (type i64) x (i 7)))\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (xb i64) (l.val.bits x))\n"
+    "      (= (xm i64) (l.and xb (i 4095)))\n"
+    "      (= (fb i64) (l.val.bits fx))\n"
+    "      (= (fm i64) (l.sar fb (i 3)))\n"
+    "      (= (r val) (call helper x))\n"
+    "      (= (s1 i64) (l.add acc xm))\n"
+    "      (= (s2 i64) (l.add s1 fm))\n"
+    "      (= (s i64) (l.add s2 ln))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 s)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func licm_nopre ((n i64) (k i64) (f b1)) -> (i64)\n"
+    "    (attrs (effects div))\n"
+    "    (block entry ((n i64) (k i64) (f b1))\n"
+    "      (br f a b))\n"
+    "    (block a ()\n"
+    "      (jump (hdr (i 0))))\n"
+    "    (block b ()\n"
+    "      (jump (hdr (i 1))))\n"
+    "    (block hdr ((i i64)) (attrs loop-header)\n"
+    "      (= (kk i64) (l.mul k (i 7)))\n"
+    "      (= (i2 i64) (l.add i kk))\n"
+    "      (= (c b1) (l.lt i2 n))\n"
+    "      (br c (hdr i2) done))\n"
+    "    (block done ()\n"
+    "      (ret i)))\n"))
+
+;; Round-2 regression fixtures: narrow divisors that truncate to zero, a hoisted `len-of` fact whose referent is a
+;; free re-tag, and an all-immediate header load ahead of a variable header load.
+(def xa-air-opt-licm-st-r2-src ()
+  (cat
+    "  (func licm_divw ((x8 i8) (x16 i16) (x32 i32) (x64 i64) (n i64)) -> (i64)\n"
+    "    (attrs (effects trap div))\n"
+    "    (block entry ((x8 i8) (x16 i16) (x32 i32) (x64 i64) (n i64))\n"
+    "      (jump (hdr (i 0))))\n"
+    "    (block hdr ((i i64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (q8 i8) (l.sdiv x8 (i 256)))\n"
+    "      (= (q16 i16) (l.udiv x16 (i 65536)))\n"
+    "      (= (q32 i32) (l.srem x32 (i 4294967296)))\n"
+    "      (= (q8n i8) (l.urem x8 (i -256)))\n"
+    "      (= (q8ok i8) (l.sdiv x8 (i 3)))\n"
+    "      (= (q64ok i64) (l.sdiv x64 (i 4294967296)))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2)))\n"
+    "    (block done ()\n"
+    "      (ret i)))\n"
+    "  (func licm_lenof ((x val) (k i64) (n i64)) -> (i64)\n"
+    "    (attrs (effects div))\n"
+    "    (block entry ((x val) (k i64) (n i64))\n"
+    "      (jump (hdr (i 0))))\n"
+    "    (block hdr ((i i64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (xb i64) (l.val.bits x))\n"
+    "      (= (y i64) (l.and k (i 7)) (facts (len-of xb)))\n"
+    "      (= (i2 i64) (l.add i y))\n"
+    "      (jump (hdr i2)))\n"
+    "    (block done ()\n"
+    "      (ret i)))\n"
+    "  (func licm_ldimm ((p ptr) (n i64)) -> (i64)\n"
+    "    (attrs (effects read div))\n"
+    "    (block entry ((p ptr) (n i64))\n"
+    "      (jump (hdr (i 0))))\n"
+    "    (block hdr ((i i64)) (attrs loop-header)\n"
+    "      (= (g i64) (l.load (type i64) (data licm_d) (i 0)))\n"
+    "      (= (ln i64) (l.load (type i64) p (i 8)))\n"
+    "      (= (c b1) (l.lt i ln))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2)))\n"
+    "    (block done ()\n"
+    "      (ret i)))\n"))
+
+;; Round-3 fixtures: `f64` constants moved on their own (and kept in loops with calls), merged duplicates, length
+;; words of packed vectors and strings moved from body blocks (kept across hot calls and for non-length offsets), and
+;; a register-pressure-bound loop whose optional length load stays.
+(def xa-air-opt-licm-st-r3-src ()
+  (cat
+    "  (func licm_fc ((n i64) (x f64)) -> (f64)\n"
+    "    (attrs (effects div))\n"
+    "    (block entry ((n i64) (x f64))\n"
+    "      (jump (hdr (i 0) x)))\n"
+    "    (block hdr ((i i64) (acc f64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (k1 f64) (l.bitcast (type f64) (i 4609434218613702656)))\n"
+    "      (= (a1 f64) (l.fmul acc k1))\n"
+    "      (= (c2 b1) (l.lt i (i 7)))\n"
+    "      (br c2 two (lt a1)))\n"
+    "    (block two ()\n"
+    "      (= (k2 f64) (l.bitcast (type f64) (i 4609434218613702656)))\n"
+    "      (= (a2 f64) (l.fadd a1 k2))\n"
+    "      (jump (lt a2)))\n"
+    "    (block lt ((a3 f64))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a3)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func licm_fc_call ((n i64) (v val) (x f64)) -> (f64)\n"
+    "    (attrs (effects read alloc move hp trap div))\n"
+    "    (block entry ((n i64) (v val) (x f64))\n"
+    "      (jump (hdr (i 0) x)))\n"
+    "    (block hdr ((i i64) (acc f64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (kc f64) (l.bitcast (type f64) (i 4609434218613702656)))\n"
+    "      (= (a1 f64) (l.fmul acc kc))\n"
+    "      (= (r val) (call helper v))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a1)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func licm_len ((v val ((kind f64-vec))) (s val ((kind string))) (w val ((kind f64-vec))) (n i64)) -> (i64)\n"
+    "    (attrs (effects read div))\n"
+    "    (block entry ((v val ((kind f64-vec))) (s val ((kind string))) (w val ((kind f64-vec))) (n i64))\n"
+    "      (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (lv i64) (l.load (type i64) v (i 3)))\n"
+    "      (= (ls i64) (l.load (type i64) s (i 6)))\n"
+    "      (= (dw i64) (l.load (type i64) w (i 11)))\n"
+    "      (= (t1 i64) (l.add lv ls))\n"
+    "      (= (t2 i64) (l.add t1 dw))\n"
+    "      (= (a2 i64) (l.add acc t2))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a2)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func licm_len_call ((v val ((kind f64-vec))) (n i64)) -> (i64)\n"
+    "    (attrs (effects read alloc move hp trap div))\n"
+    "    (block entry ((v val ((kind f64-vec))) (n i64))\n"
+    "      (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (lc i64) (l.load (type i64) v (i 3)))\n"
+    "      (= (r val) (call helper v))\n"
+    "      (= (a2 i64) (l.add acc lc))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a2)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    (xa-air-opt-licm-st-press-src)))
+
+;; A loop carrying nine `i64` values next to an invariant vector: its optional length load would push the GP pressure
+;; past the cap (xa-air-opt-licm-gp-cap), so it stays in the body.
+(def xa-air-opt-licm-st-press-src ()
+  (cat
+    "  (func licm_press ((v val ((kind f64-vec))) (n i64)) -> (i64)\n"
+    "    (attrs (effects read div))\n"
+    "    (block entry ((v val ((kind f64-vec))) (n i64))\n"
+    "      (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4) (i 5) (i 6) (i 7) (i 8))))\n"
+    "    (block hdr ((i i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (j i64)) (attrs loop-header)\n"
+    "      (= (cc b1) (l.lt i n))\n"
+    "      (br cc body done))\n"
+    "    (block body ()\n"
+    "      (= (lp i64) (l.load (type i64) v (i 3)))\n"
+    "      (= (b2 i64) (l.add b lp))\n"
+    "      (= (c2 i64) (l.add c b))\n"
+    "      (= (d2 i64) (l.add d c))\n"
+    "      (= (e2 i64) (l.add e d))\n"
+    "      (= (f2 i64) (l.add f e))\n"
+    "      (= (g2 i64) (l.add g f))\n"
+    "      (= (h2 i64) (l.add h g))\n"
+    "      (= (j2 i64) (l.add j h))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 b2 c2 d2 e2 f2 g2 h2 j2)))\n"
+    "    (block done ()\n"
+    "      (ret j)))\n"))
+
+;; Round-3 checks over the transformed module `m`.
+(def xa-air-opt-licm-st-r3-checks (m)
+  (let ((fc (xa-air-opt-licm-st-find-fn m "licm_fc")))
+    (list
+      (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_fc" "k1" "entry") "licm-fconst-hoisted")
+      (xa-air-opt-licm-st-check (and (not (null fc)) (null (xa-air-opt-licm-st-def-blk fc "k2"))) "licm-fconst-merged")
+      (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_fc_call" "kc" "body") "licm-fconst-call-stays")
+      (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_len" "lv" "entry") "licm-vlen-late")
+      (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_len" "ls" "entry") "licm-slen-late")
+      (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_len" "dw" "body") "licm-vdata-stays")
+      (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_len" "t1" "entry") "licm-vlen-user")
+      (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_len_call" "lc" "body") "licm-vlen-hot-call")
+      (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_press" "lp" "body") "licm-budget-keeps"))))
+
+;; Round-4 fixtures (budget drops and `len-of` facts): a moved instruction whose only link to a length load the
+;; budget leaves in the loop is a `(len-of ..)` fact, once under register pressure and once in a loop over the size
+;; bound; and an `f64` constant whose merged duplicate a moved addition reads, under FP pressure.
+(def xa-air-opt-licm-st-r4-src ()
+  (cat
+    "  (func licm_press_lenof ((v val ((kind string))) (k i64) (n i64)) -> (i64)\n"
+    "    (attrs (effects read div))\n"
+    "    (block entry ((v val ((kind string))) (k i64) (n i64))\n"
+    "      (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4) (i 5) (i 6) (i 7) (i 8))))\n"
+    "    (block hdr ((i i64) (b i64) (c i64) (d i64) (e i64) (f i64) (g i64) (h i64) (j i64)) (attrs loop-header)\n"
+    "      (= (cc b1) (l.lt i n))\n"
+    "      (br cc body done))\n"
+    "    (block body ()\n"
+    "      (= (lp i64) (l.load (type i64) v (i 6)))\n"
+    "      (= (y i64) (l.add k (i 7)) (facts (len-of lp)))\n"
+    "      (= (b2 i64) (l.add b lp))\n"
+    "      (= (c2 i64) (l.add c y))\n"
+    "      (= (d2 i64) (l.add d c))\n"
+    "      (= (e2 i64) (l.add e d))\n"
+    "      (= (f2 i64) (l.add f e))\n"
+    "      (= (g2 i64) (l.add g f))\n"
+    "      (= (h2 i64) (l.add h g))\n"
+    "      (= (j2 i64) (l.add j h))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 b2 c2 d2 e2 f2 g2 h2 j2)))\n"
+    "    (block done ()\n"
+    "      (ret j)))\n"
+    "  (func licm_big_lenof ((v val ((kind f64-vec))) (k i64) (n i64)) -> (i64)\n"
+    "    (attrs (effects read div))\n"
+    "    (block entry ((v val ((kind f64-vec))) (k i64) (n i64))\n"
+    "      (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (cc b1) (l.lt i n))\n"
+    "      (br cc body done))\n"
+    "    (block body ()\n"
+    "      (= (lq i64) (l.load (type i64) v (i 3)))\n"
+    "      (= (yq i64) (l.add k (i 7)) (facts (len-of lq)))\n"
+    "      (= (a2 i64) (l.add acc yq))\n"
+    "      (jump (c0)))\n"
+    (xa-air-opt-licm-st-chain 0 65 "")
+    "    (block c65 ()\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a2)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    (xa-air-opt-licm-st-fdup-src)))
+
+;; Blocks `c<k>` .. `c<n-1>` of a straight chain, each jumping to the next (so `c<n>` closes it).
+(def xa-air-opt-licm-st-chain ((k i64) (n i64) acc)
+  (if (fx>= k n)
+    acc
+    (xa-air-opt-licm-st-chain (fx+ k 1) n
+      (cat acc "    (block c" (str k) " ()\n      (jump (c" (str (fx+ k 1)) ")))\n"))))
+
+;; Nine `f64` values carried around a loop that reads a constant twice: once by itself, once through an invariant
+;; addition; the merged constant is read by a moved instruction, so it is not an optional move.
+(def xa-air-opt-licm-st-fdup-src ()
+  (cat
+    "  (func licm_fdup ((x f64) (n i64)) -> (f64)\n"
+    "    (attrs (effects div))\n"
+    "    (block entry ((x f64) (n i64))\n"
+    "      (jump (hdr (i 0) x x x x x x x x x)))\n"
+    "    (block hdr ((i i64) (p0 f64) (p1 f64) (p2 f64) (p3 f64) (p4 f64) (p5 f64) (p6 f64) (p7 f64) (p8 f64))\n"
+    "      (attrs loop-header)\n"
+    "      (= (cc b1) (l.lt i n))\n"
+    "      (br cc body done))\n"
+    "    (block body ()\n"
+    "      (= (k1 f64) (l.bitcast (type f64) (i 4609434218613702656)))\n"
+    "      (= (q0 f64) (l.fmul p0 k1))\n"
+    "      (= (k2 f64) (l.bitcast (type f64) (i 4609434218613702656)))\n"
+    "      (= (fa f64) (l.fadd x k2))\n"
+    "      (= (q1 f64) (l.fadd p1 fa))\n"
+    "      (= (q2 f64) (l.fadd p2 p1))\n"
+    "      (= (q3 f64) (l.fadd p3 p2))\n"
+    "      (= (q4 f64) (l.fadd p4 p3))\n"
+    "      (= (q5 f64) (l.fadd p5 p4))\n"
+    "      (= (q6 f64) (l.fadd p6 p5))\n"
+    "      (= (q7 f64) (l.fadd p7 p6))\n"
+    "      (= (q8 f64) (l.fadd p8 p7))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 q0 q1 q2 q3 q4 q5 q6 q7 q8)))\n"
+    "    (block done ()\n"
+    "      (ret p8)))\n"
+    (xa-air-opt-licm-st-cstr-src)))
+
+;; Round-4 checks over the transformed module `m`.
+(def xa-air-opt-licm-st-r4-checks (m)
+  (list
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_press_lenof" "lp" "body") "licm-press-lenof-victim")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_press_lenof" "y" "body") "licm-press-lenof-fact")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_big_lenof" "lq" "body") "licm-big-lenof-stays")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_big_lenof" "yq" "body") "licm-big-lenof-fact")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_fdup" "fa" "entry") "licm-fdup-merged-need")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_cstr_ok" "b" "pre") "licm-cstr-ok-hoists")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_cstr_both" "b" "body") "licm-cstr-both-arms-stays")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_cstr_pre0" "b" "body") "licm-cstr-pre0-stays")))
+
+;; AIR-L GVN fixtures for arithmetic: a duplicate untag in one block, a dominating add reused by a later block, a
+;; duplicate kept across a call (raw bits die at a barrier), a pre-loop untag recomputed inside a loop and an untag a
+;; `cold` block recomputes rather than stretching the hot one across the hot path.
+(def xa-air-opt-licm-st-gvn-src ()
+  (cat
+    "(air-module licm_gvn_st (attrs privileged)\n"
+    "  (func helper ((x val)) -> (val) (attrs (effects alloc move hp) (caps))\n"
+    "    (block entry ((x val)) (= (c val) (h.cons x x)) (ret c)))\n"
+    "  (func g_dup ((x i64) (f b1)) -> (i64)\n"
+    "    (block entry ((x i64) (f b1))\n"
+    "      (= (s1 i64) (l.sar x (i 3)))\n"
+    "      (= (s2 i64) (l.sar x (i 3)))\n"
+    "      (= (a1 i64) (l.add x (i 8)))\n"
+    "      (= (m i64) (l.mul s1 s2))\n"
+    "      (br f yes no))\n"
+    "    (block yes ()\n"
+    "      (= (a2 i64) (l.add x (i 8)))\n"
+    "      (= (r1 i64) (l.add a2 m))\n"
+    "      (ret r1))\n"
+    "    (block no ()\n"
+    "      (= (r2 i64) (l.add a1 m))\n"
+    "      (ret r2)))\n"
+    "  (func g_call ((x i64) (v val)) -> (i64)\n"
+    "    (attrs (effects alloc move hp trap))\n"
+    "    (block entry ((x i64) (v val))\n"
+    "      (= (s1 i64) (l.shl x (i 3)))\n"
+    "      (= (r val) (call helper v))\n"
+    "      (= (s2 i64) (l.shl x (i 3)))\n"
+    "      (= (tt i64) (l.add s1 s2))\n"
+    "      (ret tt)))\n"
+    "  (func g_loop ((x i64) (n i64)) -> (i64)\n"
+    "    (attrs (effects div))\n"
+    "    (block entry ((x i64) (n i64))\n"
+    "      (= (s0 i64) (l.sar x (i 2)))\n"
+    "      (jump (hdr (i 0) s0)))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (s3 i64) (l.sar x (i 2)))\n"
+    "      (= (a2 i64) (l.xor acc s3))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a2)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func g_cold ((x i64) (f b1)) -> (i64)\n"
+    "    (block entry ((x i64) (f b1))\n"
+    "      (= (s1 i64) (l.sar x (i 3)))\n"
+    "      (= (n1 i64) (l.neg x))\n"
+    "      (= (f1 f64) (l.cvt.f64.i64 x))\n"
+    "      (br f hot slow))\n"
+    "    (block hot ()\n"
+    "      (= (h1 i64) (l.cvt.i64.f64 f1))\n"
+    "      (= (h2 i64) (l.add s1 n1))\n"
+    "      (= (h3 i64) (l.add h2 h1))\n"
+    "      (ret h3))\n"
+    "    (block slow () (attrs cold)\n"
+    "      (= (s2 i64) (l.sar x (i 3)))\n"
+    "      (= (n2 i64) (l.neg x))\n"
+    "      (= (f2 f64) (l.cvt.f64.i64 x))\n"
+    "      (= (k2 i64) (l.cvt.i64.f64 f2))\n"
+    "      (= (r1 i64) (l.add s2 n2))\n"
+    "      (= (r i64) (l.add r1 k2))\n"
+    "      (ret r))))\n"))
+
+;; Runs the GVN fixtures through the AIR-L pipeline: returns failing check names (nil on success).
+(def xa-air-opt-licm-gvn-selftest ()
+  (let* ((pr (xa-air-parse-str (xa-air-opt-licm-st-gvn-src)))
+         (lr (if (xa-air-err-p pr) pr (xa-air-opt-l-mod (cdr pr))))
+         (m (if (xa-air-err-p lr) nil (cdr lr)))
+         (v (if (null m) nil (car (xa-air-verify-mod-opts m t))))
+         (fd (if (null m) nil (xa-air-opt-licm-st-find-fn m "g_dup")))
+         (fc (if (null m) nil (xa-air-opt-licm-st-find-fn m "g_call")))
+         (fl (if (null m) nil (xa-air-opt-licm-st-find-fn m "g_loop")))
+         (fk (if (null m) nil (xa-air-opt-licm-st-find-fn m "g_cold"))))
+    (if (null m)
+      (list "gvn-arith-parse")
+      (xa-air-opt-licm-st-fails
+        (list
+          (xa-air-opt-licm-st-check (not (null v)) "gvn-arith-verify")
+          (xa-air-opt-licm-st-check (and (not (null fd)) (fx= (xa-air-opt-st-count-op fd "l.sar") 1)) "gvn-arith-same-blk")
+          (xa-air-opt-licm-st-check (and (not (null fd)) (null (xa-air-opt-licm-st-def-blk fd "a2"))) "gvn-arith-dom")
+          (xa-air-opt-licm-st-check (and (not (null fc)) (fx= (xa-air-opt-st-count-op fc "l.shl") 2)) "gvn-arith-barrier")
+          (xa-air-opt-licm-st-check (and (not (null fl)) (fx= (xa-air-opt-st-count-op fl "l.sar") 2)) "gvn-arith-loop-hdr")
+          (xa-air-opt-licm-st-check (and (not (null fk)) (fx= (xa-air-opt-st-count-op fk "l.sar") 2)) "gvn-arith-cold")
+          (xa-air-opt-licm-st-check (and (not (null fk)) (fx= (xa-air-opt-st-count-op fk "l.neg") 2)
+                                         (fx= (xa-air-opt-st-count-op fk "l.cvt.f64.i64") 2))
+            "gvn-arith-cold-1arg"))
+        nil))))
+
+;; Parses, hoists and verifies the privileged fixture module, returning `(fn-or-nil verify-ok)` lookups by name.
+(def xa-air-opt-licm-st-mod ()
+  (let* ((src (cat "(air-module licm_st (attrs privileged) (data licm_d string \"abcdefgh\")\n"
+                (cat (xa-air-opt-licm-st-pos-src)
+                  (cat (xa-air-opt-licm-st-neg-src)
+                    (cat (xa-air-opt-licm-st-r2-src)
+                      (cat (xa-air-opt-licm-st-r3-src) (cat (xa-air-opt-licm-st-r4-src) ")\n")))))))
+         (pr (xa-air-parse-str src)))
+    (if (xa-air-err-p pr)
+      nil
+      (let* ((m (xa-air-opt-licm-mod (cdr pr)))
+             (v0 (xa-air-verify-mod-opts (cdr pr) t))
+             (v1 (xa-air-verify-mod-opts m t)))
+        (list m (not (null (car v0))) (not (null (car v1))))))))
+
+;; True when SSA value `dn` of function `fname` is defined in a block named `bname` (nil `bname`: any block 0).
+(def xa-air-opt-licm-st-at-p (m fname dn bname)
+  (let ((fn (xa-air-opt-licm-st-find-fn m fname)))
+    (and (not (null fn))
+         (equal (xa-air-opt-licm-st-def-blk fn dn)
+                (if (null bname) (xa-air-blk-name (vec-ref (xa-air-fn-blocks fn) 0)) bname)))))
+
+;; Round-2 checks over the transformed module `m`: truncated-zero divisors stay, non-zero ones move, a `len-of`
+;; referent moves with its user, and an immediate header load stays ordered before the variable load it precedes.
+(def xa-air-opt-licm-st-r2-checks (m)
+  (list
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_divw" "q8" "body") "licm-div-i8-256")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_divw" "q16" "body") "licm-div-i16-65536")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_divw" "q32" "body") "licm-div-i32-2^32")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_divw" "q8n" "body") "licm-div-i8-neg256")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_divw" "q8ok" "entry") "licm-div-i8-3")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_divw" "q64ok" "entry") "licm-div-i64-2^32")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_lenof" "y" "entry") "licm-lenof-user")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_lenof" "xb" "entry") "licm-lenof-referent")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_ldimm" "g" "entry") "licm-ldimm-kept")
+    (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_ldimm" "ln" "entry") "licm-ldimm-next")))
+
+;; Runs the LICM self-test: positive hoists land in the expected preheaders, every negative stays put, and the
+;; transformed module passes the privileged AIR verifier. Returns nil on success or a list of failing check names.
+(def xa-air-opt-licm-selftest ()
+  (let ((r (xa-air-opt-licm-st-mod)))
+    (if (null r)
+      (list "licm-parse")
+      (let* ((m (nth 0 r))
+             (entry-fn (xa-air-opt-licm-st-find-fn m "licm_entry"))
+             (checks
+               (list
+                 (xa-air-opt-licm-st-check (nth 1 r) "licm-fixture-verify")
+                 (xa-air-opt-licm-st-check (nth 2 r) "licm-out-verify")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_simple" "kk" "entry") "licm-simple-kk")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_simple" "t1" "entry") "licm-simple-t1")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_simple" "q5" "entry") "licm-simple-div5")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_simple" "c" "hdr") "licm-simple-b1-stays")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_simple" "i2" "body") "licm-simple-iv-stays")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_entry" "a3" nil) "licm-entry-a3")
+                 (xa-air-opt-licm-st-check (and (not (null entry-fn))
+                                           (not (equal (xa-air-blk-name (vec-ref (xa-air-fn-blocks entry-fn) 0)) "entry")))
+                   "licm-entry-preheader")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_nested" "kk" "entry") "licm-nested-outer")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_nested" "ik" "opre") "licm-nested-inner")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_load" "ln" "entry") "licm-load-hdr")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_load" "q" "entry") "licm-ptr-add")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_load" "w" "body") "licm-load-body-stays")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_div" "qd" "dv") "licm-div-guarded")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_div" "q0" "dv") "licm-div-zero")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_store" "ln" "hdr") "licm-load-store")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_call" "ln" "hdr") "licm-load-call")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_call" "xm" "body") "licm-gc-ptr-bits")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_call" "fm" "entry") "licm-gc-fix-bits")
+                 (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "licm_nopre" "kk" "hdr") "licm-no-preheader"))))
+        (append (xa-air-opt-licm-st-fails
+                  (append checks
+                    (append (xa-air-opt-licm-st-r2-checks m)
+                      (append (xa-air-opt-licm-st-r3-checks m) (xa-air-opt-licm-st-r4-checks m))))
+                  nil)
+          (append (xa-air-opt-licm-gvn-selftest) (xa-air-opt-licm-sink-selftest)))))))
+
+
+;; Immutable-string `l.loadx` LICM fixtures: guarded non-entry preheader (moves), both-arms `br ok pre pre` (stays),
+;; and block-0 entry preheader guarded only by a backedge (stays).
+(def xa-air-opt-licm-st-cstr-src ()
+  (cat
+    "  (func licm_cstr_ok ((o i64) (m i64)) -> (i64) (attrs (effects read trap div) loop-opt)\n"
+    "    (block entry ((o i64) (m i64)) (= (ok b1) (l.ult o (i 8))) (br ok pre bail))\n"
+    "    (block pre () (= (s val) (h.const (data licm_d)) (facts (kind string)) (attr slen 8)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i m)) (br c body done))\n"
+    "    (block body () (= (b i8) (l.loadx (type i8) s o (i 1) (i 14))) (= (bi i64) (l.zext (type i64) b))\n"
+    "      (= (a2 i64) (l.add acc bi)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block bail () (ret (i -1))) (block done () (ret acc)))\n"
+    "  (func licm_cstr_both ((o i64) (m i64)) -> (i64) (attrs (effects read trap div) loop-opt)\n"
+    "    (block entry ((o i64) (m i64)) (= (ok b1) (l.ult o (i 8))) (br ok (pre (i 1)) (pre (i 2))))\n"
+    "    (block pre ((t0 i64)) (= (s val) (h.const (data licm_d)) (facts (kind string)) (attr slen 8)) (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i m)) (br c body done))\n"
+    "    (block body () (= (b i8) (l.loadx (type i8) s o (i 1) (i 14))) (= (bi i64) (l.zext (type i64) b))\n"
+    "      (= (a2 i64) (l.add acc bi)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func licm_cstr_pre0 ((o i64) (m i64) (k i64)) -> (i64) (attrs (effects read trap div) loop-opt)\n"
+    "    (block entry ((o i64) (m i64) (k i64)) (= (s val) (h.const (data licm_d)) (facts (kind string)) (attr slen 8))\n"
+    "      (jump (hdr (i 0) (i 0))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i m)) (br c body after))\n"
+    "    (block body () (= (b i8) (l.loadx (type i8) s o (i 1) (i 14))) (= (bi i64) (l.zext (type i64) b))\n"
+    "      (= (a2 i64) (l.add acc bi)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block after () (= (ok b1) (l.ult o (i 8))) (= (k2 i64) (l.sub k (i 1))) (br ok (entry o m k2) done))\n"
+    "    (block done () (ret acc)))\n"))
+
+;; Box-sinking fixtures: a loop box read only by an error trap, a do-while box read only after the loop, a box read only
+;; by a cold call, a box read only by an unboxing load (forwarded, then deleted), a loop memo box read only on a rare
+;; path (its common back edge then passes nil), and boxes that must stay: one read at a join every path reaches, one
+;; read inside a loop it dominates from outside, and one its own block reads.
+(def xa-air-opt-licm-st-sink-src ()
+  (cat "(air-module licm_sink_st\n" (xa-air-opt-licm-st-sink-src-a) (xa-air-opt-licm-st-sink-src-b)
+       (xa-air-opt-licm-st-sink-src-c) (xa-air-opt-licm-st-sink-src-d) ")\n"))
+
+;; First half of the box-sinking fixture functions (xa-air-opt-licm-st-sink-src): error trap, loop exit, cold call,
+;; forwarded unboxing read.
+(def xa-air-opt-licm-st-sink-src-a ()
+  (cat
+    "  (func sk_err ((n i64) (x f64)) -> (f64)\n"
+    "    (attrs (effects write alloc move hp trap div noreturn) loop-opt)\n"
+    "    (block entry ((n i64) (x f64))\n"
+    "      (jump (hdr (i 0) x)))\n"
+    "    (block hdr ((i i64) (acc f64))\n"
+    "      (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (a2 f64) (l.fadd acc acc))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) a2)\n"
+    "      (= (r val) (l.tag p (i 5)) (facts (kind f64)))\n"
+    "      (= (big b1) (l.fcmp (sym ogt) a2 x))\n"
+    "      (br big bad next))\n"
+    "    (block bad ()\n"
+    "      (trap (sym user) r))\n"
+    "    (block next ()\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a2)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func sk_exit ((n i64) (x f64)) -> (val)\n"
+    "    (attrs (effects write alloc move hp div) loop-opt)\n"
+    "    (block entry ((n i64) (x f64))\n"
+    "      (jump (body (i 0) x)))\n"
+    "    (block body ((i i64) (acc f64))\n"
+    "      (attrs loop-header)\n"
+    "      (= (a2 f64) (l.fadd acc x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) a2)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (= (c b1) (l.lt i2 n))\n"
+    "      (br c (body i2 a2) done))\n"
+    "    (block done ()\n"
+    "      (ret r)))\n"
+    "  (func sk_cold ((x f64) (f b1)) -> (val)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((x f64) (f b1))\n"
+    "      (= (y f64) (l.fmul x x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) y)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (br f hot cold))\n"
+    "    (block hot ()\n"
+    "      (= (z val) (h.const nil))\n"
+    "      (ret z))\n"
+    "    (block cold ()\n"
+    "      (attrs cold)\n"
+    "      (= (s val) (call.rt (sym rt_b_str) r))\n"
+    "      (ret s)))\n"
+    "  (func sk_fwd ((x f64) (f b1)) -> (f64)\n"
+    "    (attrs (effects read write alloc move hp) loop-opt)\n"
+    "    (block entry ((x f64) (f b1))\n"
+    "      (= (y f64) (l.fmul x x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) y)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (br f a b))\n"
+    "    (block a ()\n"
+    "      (jump (j x)))\n"
+    "    (block b ()\n"
+    "      (jump (j y)))\n"
+    "    (block j ((w f64))\n"
+    "      (= (u f64) (l.load (type f64) r (i 3)))\n"
+    "      (= (s f64) (l.fadd u w))\n"
+    "      (ret s)))\n"))
+
+;; Second half of the box-sinking fixture functions (xa-air-opt-licm-st-sink-src): a join every path reaches, an
+;; inner loop, a loop memo, a memo box still read after its join (it must stay), a box its own block reads.
+(def xa-air-opt-licm-st-sink-src-b ()
+  (cat
+    "  (func sk_join ((x f64) (f b1)) -> (val)\n"
+    "    (attrs (effects write alloc move hp) loop-opt)\n"
+    "    (block entry ((x f64) (f b1))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) x)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (br f a b))\n"
+    "    (block a ()\n"
+    "      (jump j))\n"
+    "    (block b ()\n"
+    "      (jump j))\n"
+    "    (block j ()\n"
+    "      (ret r)))\n"
+    "  (func sk_inner ((n i64) (x f64)) -> (val)\n"
+    "    (attrs (effects write alloc move hp div) loop-opt)\n"
+    "    (block entry ((n i64) (x f64))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) x)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (= (z val) (h.const nil))\n"
+    "      (jump (hdr (i 0) z)))\n"
+    "    (block hdr ((i i64) (acc val))\n"
+    "      (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body done))\n"
+    "    (block body ()\n"
+    "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n"
+    "      (l.store (type val) q (i 8) r)\n"
+    "      (l.store (type val) q (i 16) acc)\n"
+    "      (= (cell val) (l.tag q (i 1)))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 cell)))\n"
+    "    (block done ()\n"
+    "      (ret acc)))\n"
+    "  (func sk_memo ((n i64) (x f64)) -> (val)\n"
+    "    (attrs (effects write alloc move hp div) loop-opt)\n"
+    "    (block entry ((n i64) (x f64))\n"
+    "      (= (z val) (h.const nil))\n"
+    "      (jump (hdr (i 0) x z z)))\n"
+    "    (block hdr ((i i64) (acc f64) (log val) (m val))\n"
+    "      (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body ex))\n"
+    "    (block ex ()\n"
+    "      (= (w i64) (l.val.bits m))\n"
+    "      (= (e b1) (l.eq w (i 7)))\n"
+    "      (br e mk (out m)))\n"
+    "    (block mk ()\n"
+    "      (= (p0 ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p0 (i 8) acc)\n"
+    "      (= (r0 val) (l.tag p0 (i 5)))\n"
+    "      (jump (out r0)))\n"
+    "    (block out ((v val))\n"
+    "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n"
+    "      (l.store (type val) q (i 8) v)\n"
+    "      (l.store (type val) q (i 16) log)\n"
+    "      (= (cell val) (l.tag q (i 1)))\n"
+    "      (ret cell))\n"
+    "    (block body ()\n"
+    "      (= (a2 f64) (l.fadd acc x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) a2)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (= (k i64) (l.and i (i 1023)))\n"
+    "      (= (rare b1) (l.eq k (i 0)))\n"
+    "      (br rare keep skip))\n"
+    "    (block keep ()\n"
+    "      (= (q2 ptr) (l.alloc (i 24) (i 6152)))\n"
+    "      (l.store (type val) q2 (i 8) r)\n"
+    "      (l.store (type val) q2 (i 16) log)\n"
+    "      (= (cell2 val) (l.tag q2 (i 1)))\n"
+    "      (jump (hdr i2 a2 cell2 r)))\n"
+    "    (block skip ()\n"
+    "      (jump (hdr i2 a2 log r))))\n"
+    "  (func sk_live ((x f64) (c1 b1) (c2 b1)) -> (val)\n"
+    "    (attrs (effects write alloc move hp) loop-opt)\n"
+    "    (block entry ((x f64) (c1 b1) (c2 b1))\n"
+    "      (= (two f64) (l.bitcast (type f64) (i 4611686018427387904)))\n"
+    "      (= (z val) (h.const nil))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) x)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (br c1 (ja x r) (ja two z)))\n"
+    "    (block ja ((va f64) (ma val))\n"
+    "      (= (wa i64) (l.val.bits ma))\n"
+    "      (= (ea b1) (l.eq wa (i 7)))\n"
+    "      (br ea mka (oa ma)))\n"
+    "    (block mka ()\n"
+    "      (= (pa ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) pa (i 8) va)\n"
+    "      (= (ra val) (l.tag pa (i 5)))\n"
+    "      (jump (oa ra)))\n"
+    "    (block oa ((ba val))\n"
+    "      (br c2 (ob ba r) (ob ba z)))\n"
+    "    (block ob ((bb val) (mb val))\n"
+    "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n"
+    "      (l.store (type val) q (i 8) bb)\n"
+    "      (l.store (type val) q (i 16) mb)\n"
+    "      (= (cell val) (l.tag q (i 1)))\n"
+    "      (ret cell)))\n"
+    "  (func sk_same ((x f64) (f b1)) -> (val)\n"
+    "    (attrs (effects write alloc move hp) loop-opt)\n"
+    "    (block entry ((x f64) (f b1))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) x)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (br f (a r) (b r)))\n"
+    "    (block a ((ra val))\n"
+    "      (ret ra))\n"
+    "    (block b ((rb val))\n"
+    "      (ret rb)))\n"))
+
+;; Review fixtures of box sinking (part 1): a box whose only reader block is entered with raw pointer bits live (it must
+;; stay), the same with only the tag bits live (it moves), and a box whose pointer is stored to again (its unboxing
+;; read must stay).
+(def xa-air-opt-licm-st-sink-src-c ()
+  (cat
+    "  (func sk_gcbits ((x f64) (v val) (v2 val)) -> (val)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((x f64) (v val) (v2 val))\n"
+    "      (= (a2 f64) (l.fadd x x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) a2)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (= (w i64) (l.val.bits v))\n"
+    "      (= (c b1) (l.eq w (i 7)))\n"
+    "      (br c nul cmp))\n"
+    "    (block nul ()\n"
+    "      (= (z val) (h.const nil))\n"
+    "      (ret z))\n"
+    "    (block cmp ()\n"
+    "      (= (w2 i64) (l.val.bits v2))\n"
+    "      (= (e b1) (l.eq w w2))\n"
+    "      (br e same diff))\n"
+    "    (block same ()\n"
+    "      (ret r))\n"
+    "    (block diff ()\n"
+    "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n"
+    "      (l.store (type val) q (i 8) r)\n"
+    "      (l.store (type val) q (i 16) r)\n"
+    "      (= (cell val) (l.tag q (i 1)))\n"
+    "      (ret cell)))\n"
+    "  (func sk_gctag ((x f64) (v val)) -> (val)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((x f64) (v val))\n"
+    "      (= (a2 f64) (l.fadd x x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) a2)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (= (w i64) (l.val.bits v))\n"
+    "      (= (wt i64) (l.and w (i 7)))\n"
+    "      (= (c b1) (l.eq wt (i 7)))\n"
+    "      (br c nul cmp))\n"
+    "    (block nul ()\n"
+    "      (= (z val) (h.const nil))\n"
+    "      (ret z))\n"
+    "    (block cmp ()\n"
+    "      (= (e b1) (l.eq wt (i 1)))\n"
+    "      (br e same diff))\n"
+    "    (block same ()\n"
+    "      (ret r))\n"
+    "    (block diff ()\n"
+    "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n"
+    "      (l.store (type val) q (i 8) r)\n"
+    "      (l.store (type val) q (i 16) r)\n"
+    "      (= (cell val) (l.tag q (i 1)))\n"
+    "      (ret cell)))\n"
+    "  (func sk_fwdmut ((x f64) (y f64) (f b1)) -> (f64)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((x f64) (y f64) (f b1))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) x)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (l.store (type f64) p (i 8) y)\n"
+    "      (br f a b))\n"
+    "    (block a ()\n"
+    "      (jump j))\n"
+    "    (block b ()\n"
+    "      (jump j))\n"
+    "    (block j ()\n"
+    "      (= (u f64) (l.load (type f64) r (i 3)))\n"
+    "      (ret u)))\n"))
+
+;; Review fixtures of box sinking (part 2), memo loops whose edges must keep their box: one edge passes the memo back
+;; with a new raw value, one box has an alias (a second tag), and one memo parameter carries a fact.
+(def xa-air-opt-licm-st-sink-src-d ()
+  (cat
+    "  (func sk_memokeep ((n i64) (x f64)) -> (val)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((n i64) (x f64))\n"
+    "      (= (z val) (h.const nil))\n"
+    "      (jump (hdr (i 0) x z)))\n"
+    "    (block hdr ((i i64) (acc f64) (m val))\n"
+    "      (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body ex))\n"
+    "    (block ex ()\n"
+    "      (= (w i64) (l.val.bits m))\n"
+    "      (= (e b1) (l.eq w (i 7)))\n"
+    "      (br e mk (out m)))\n"
+    "    (block mk ()\n"
+    "      (= (p0 ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p0 (i 8) acc)\n"
+    "      (= (r0 val) (l.tag p0 (i 5)))\n"
+    "      (jump (out r0)))\n"
+    "    (block out ((v val))\n"
+    "      (ret v))\n"
+    "    (block body ()\n"
+    "      (= (a2 f64) (l.fadd acc x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) a2)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (= (first b1) (l.eq i (i 0)))\n"
+    "      (br first keep skip))\n"
+    "    (block keep ()\n"
+    "      (jump (hdr i2 a2 r)))\n"
+    "    (block skip ()\n"
+    "      (jump (hdr i2 a2 m))))\n"
+    "  (func sk_alias ((n i64) (x f64)) -> (val)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((n i64) (x f64))\n"
+    "      (= (z val) (h.const nil))\n"
+    "      (jump (hdr (i 0) x z z)))\n"
+    "    (block hdr ((i i64) (acc f64) (sv val) (m val))\n"
+    "      (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body ex))\n"
+    "    (block ex ()\n"
+    "      (= (w i64) (l.val.bits m))\n"
+    "      (= (e b1) (l.eq w (i 7)))\n"
+    "      (br e mk (out m)))\n"
+    "    (block mk ()\n"
+    "      (= (p0 ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p0 (i 8) acc)\n"
+    "      (= (r0 val) (l.tag p0 (i 5)))\n"
+    "      (jump (out r0)))\n"
+    "    (block out ((v val))\n"
+    "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n"
+    "      (l.store (type val) q (i 8) v)\n"
+    "      (l.store (type val) q (i 16) sv)\n"
+    "      (= (cell val) (l.tag q (i 1)))\n"
+    "      (ret cell))\n"
+    "    (block body ()\n"
+    "      (= (a2 f64) (l.fadd acc x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) a2)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (= (r2 val) (l.tag p (i 5)))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a2 r2 r))))\n"
+    "  (func sk_mfacts ((n i64) (x f64)) -> (val)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((n i64) (x f64))\n"
+    "      (= (p1 ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p1 (i 8) x)\n"
+    "      (= (b0 val) (l.tag p1 (i 5)))\n"
+    "      (jump (hdr (i 0) x b0)))\n"
+    "    (block hdr ((i i64) (acc f64) (m val ((kind f64))))\n"
+    "      (attrs loop-header)\n"
+    "      (= (c b1) (l.lt i n))\n"
+    "      (br c body ex))\n"
+    "    (block ex ()\n"
+    "      (= (w i64) (l.val.bits m))\n"
+    "      (= (e b1) (l.eq w (i 7)))\n"
+    "      (br e mk (out m)))\n"
+    "    (block mk ()\n"
+    "      (= (p0 ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p0 (i 8) acc)\n"
+    "      (= (r0 val) (l.tag p0 (i 5)))\n"
+    "      (jump (out r0)))\n"
+    "    (block out ((v val))\n"
+    "      (ret v))\n"
+    "    (block body ()\n"
+    "      (= (a2 f64) (l.fadd acc x))\n"
+    "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n"
+    "      (l.store (type f64) p (i 8) a2)\n"
+    "      (= (r val) (l.tag p (i 5)))\n"
+    "      (= (i2 i64) (l.add i (i 1)))\n"
+    "      (jump (hdr i2 a2 r))))\n"))
+
+;; Applies xa-air-opt-licm-sink-fn to every function of an AIR module.
+(def xa-air-opt-licm-st-sink-mod (m)
+  (xa-air-mk-mod (xa-air-mod-name m) (xa-air-mod-data m) (xa-air-opt-licm-st-sink-fns (xa-air-mod-funcs m) nil)
+    (xa-air-mod-attrs m)))
+
+;; xa-air-opt-licm-sink-fn over a function list.
+(def xa-air-opt-licm-st-sink-fns (fns acc)
+  (if (null fns) (reverse acc) (xa-air-opt-licm-st-sink-fns (cdr fns) (cons (xa-air-opt-licm-sink-fn (car fns)) acc))))
+
+;; True when function fname of module m exists and defines no value named dn.
+(def xa-air-opt-licm-st-no-def-p (m fname dn)
+  (let ((f (xa-air-opt-licm-st-find-fn m fname)))
+    (and (not (null f)) (null (xa-air-opt-licm-st-def-blk f dn)))))
+
+;; Box-sinking self-test: the fixture and its rewrite verify, each box lands where expected, the forwarded box is gone
+;; and the boxes that must stay keep their block. Returns the failing check names.
+(def xa-air-opt-licm-sink-selftest ()
+  (let* ((pr (xa-air-parse-str (xa-air-opt-licm-st-sink-src)))
+         (m0 (if (xa-air-err-p pr) nil (cdr pr)))
+         (m (if (null m0) nil (xa-air-opt-licm-st-sink-mod m0)))
+         (fw (if (null m) nil (xa-air-opt-licm-st-find-fn m "sk_fwd"))))
+    (if (null m)
+      (list "licm-sink-parse")
+      (xa-air-opt-licm-st-fails
+        (list
+          (xa-air-opt-licm-st-check (not (null (car (xa-air-verify-mod m0)))) "licm-sink-fixture-verify")
+          (xa-air-opt-licm-st-check (not (null (car (xa-air-verify-mod m)))) "licm-sink-out-verify")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_err" "r" "bad") "licm-sink-error-path")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_exit" "r" "done") "licm-sink-loop-exit")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_cold" "r" "cold") "licm-sink-cold-call")
+          (xa-air-opt-licm-st-check (and (not (null fw)) (fx= (xa-air-opt-st-count-op fw "l.alloc") 0)
+                                         (fx= (xa-air-opt-st-count-op fw "l.load") 0))
+            "licm-sink-unbox-forwarded")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_memo" "r" "keep") "licm-sink-memo-edge-nil")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-no-def-p m "sk_live" "kn_0") "licm-sink-memo-live-box-kept")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_join" "r" "entry") "licm-sink-join-stays")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_inner" "r" "entry") "licm-sink-inner-loop-stays")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_same" "r" "entry") "licm-sink-own-block-stays")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_gcbits" "r" "entry") "licm-sink-raw-bits-live-stays")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_gctag" "r" "cmp") "licm-sink-tag-bits-moves")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-at-p m "sk_fwdmut" "u" "j") "licm-sink-stored-again-no-fwd")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-no-def-p m "sk_memokeep" "kn_0") "licm-sink-memo-raw-changed-kept")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-no-def-p m "sk_alias" "kn_0") "licm-sink-memo-alias-kept")
+          (xa-air-opt-licm-st-check (xa-air-opt-licm-st-no-def-p m "sk_mfacts" "kn_0") "licm-sink-memo-fact-kept"))
+        nil))))
+
+
+;; Fixtures for l.i64.to.ptr CSE, GVN l.le threading, loop-IV Tarski interval prover, and 4x scan-loop unrolling.
+(def- xa-air-opt-st-scan-iv-src ()
+  (cat "(air-module st_scan_iv (attrs privileged)\n"
+       "  (func si_i2p_cse ((b i64)) -> (i64) (attrs (effects read write) noguard no-tc)\n"
+       "    (block entry ((b i64)) (= (p1 ptr) (l.i64.to.ptr b)) (l.store (type i64) p1 (i 0) (i 7))\n"
+       "      (= (p2 ptr) (l.i64.to.ptr b)) (= (v i64) (l.load (type i64) p2 (i 8))) (ret v)))\n"
+       "  (func si_i2p_sp ((b i64) (x val)) -> (i64) (attrs (effects read write alloc move hp trap div))\n"
+       "    (block entry ((b i64) (x val)) (= (p1 ptr) (l.i64.to.ptr b)) (= (v1 i64) (l.load (type i64) p1 (i 0)))\n"
+       "      (= (r val) (call.rt (sym rt_b_cons) x x)) (= (p2 ptr) (l.i64.to.ptr b))\n"
+       "      (= (v2 i64) (l.load (type i64) p2 (i 8))) (= (s i64) (l.add v1 v2)) (ret s)))\n"
+       "  (func si_iv_bce ((b i64) (n i64)) -> (i64) (attrs (effects read trap div noreturn) noguard no-tc)\n"
+       "    (block entry ((b i64) (n i64)) (= (p ptr) (l.i64.to.ptr b)) (= (bad b1) (l.lt n (i 4168)))\n"
+       "      (br bad er ok))\n"
+       "    (block er () (ret (i -1)))\n"
+       "    (block ok () (= (lm i64) (l.sub n (i 8))) (jump (lp (i 0) (i 0))))\n"
+       "    (block lp ((i i64) (acc i64)) (attrs loop-header) (= (oob b1) (l.ugt i lm)) (br oob trp rd))\n"
+       "    (block trp () (attrs cold) (trap (sym bounds)))\n"
+       "    (block rd () (= (w i64) (l.load (type i64) p i)) (= (a2 i64) (l.add acc w))\n"
+       "      (= (i2 i64) (l.add i (i 8))) (= (go b1) (l.le i2 (i 4088))) (br go (lp i2 a2) (dn a2)))\n"
+       "    (block dn ((res i64)) (ret res)))\n"
+       "  (func si_iv_neg_keep ((b i64) (n i64) (i0 i64)) -> (i64) (attrs (effects read trap div noreturn) noguard no-tc)\n"
+       "    (block entry ((b i64) (n i64) (i0 i64)) (= (p ptr) (l.i64.to.ptr b)) (= (bad b1) (l.lt n (i 4168)))\n"
+       "      (br bad er ok))\n"
+       "    (block er () (ret (i -1)))\n"
+       "    (block ok () (= (lm i64) (l.sub n (i 8))) (jump (lp i0 (i 0))))\n"
+       "    (block lp ((i i64) (acc i64)) (attrs loop-header) (= (oob b1) (l.ugt i lm)) (br oob trp rd))\n"
+       "    (block trp () (attrs cold) (trap (sym bounds)))\n"
+       "    (block rd () (= (w i64) (l.load (type i64) p i)) (= (a2 i64) (l.add acc w))\n"
+       "      (= (i2 i64) (l.add i (i 8))) (= (go b1) (l.le i2 (i 4088))) (br go (lp i2 a2) (dn a2)))\n"
+       "    (block dn ((res i64)) (ret res)))\n"
+       "  (func si_ctz_nn ((b i64)) -> (i64) (attrs (effects read div) noguard no-tc)\n"
+       "    (block entry ((b i64)) (= (p ptr) (l.i64.to.ptr b)) (jump (lp (i 0))))\n"
+       "    (block lp ((off i64)) (attrs loop-header) (= (w i64) (l.load (type i64) p off))\n"
+       "      (= (ne b1) (l.ne w (i -1))) (br ne hit nxt))\n"
+       "    (block hit () (= (sh i64) (l.shl off (i 3))) (= (nw i64) (l.xor w (i -1)))\n"
+       "      (= (tz i64) (l.ctz nw)) (= (r i64) (l.add sh tz)) (jump (chk r)))\n"
+       "    (block nxt () (= (o2 i64) (l.add off (i 8))) (= (go b1) (l.le o2 (i 1016))) (br go (lp o2) miss))\n"
+       "    (block miss () (ret (i -3)))\n"
+       "    (block chk ((v i64)) (= (neg b1) (l.lt v (i 0))) (br neg miss (ok v)))\n"
+       "    (block ok ((v2 i64)) (ret v2)))\n"
+       "  (func si_gvn_le_jt ((x i64) (y i64)) -> (i64) (attrs (effects) noguard no-tc)\n"
+       "    (block entry ((x i64) (y i64)) (= (c0 b1) (l.le x (i 4064))) (br c0 b1 jn))\n"
+       "    (block b1 () (= (c1 b1) (l.eq y (i 0))) (br c1 ret0 jn))\n"
+       "    (block ret0 () (ret (i 0)))\n"
+       "    (block jn () (= (c2 b1) (l.le x (i 4064))) (br c2 t2 f2))\n"
+       "    (block t2 () (ret (i 1)))\n"
+       "    (block f2 () (ret (i 2))))\n"
+       "  (func si_scan_u4 ((b i64)) -> (i64) (attrs (effects read div) noguard no-tc)\n"
+       "    (block entry ((b i64)) (= (p ptr) (l.i64.to.ptr b)) (jump (hdr (i 0))))\n"
+       "    (block hdr ((g i64)) (attrs loop-header) (= (c b1) (l.le g (i 4064))) (br c body (dn (i -1))))\n"
+       "    (block body () (= (w0 i64) (l.load (type i64) p g)) (= (g1 i64) (l.add g (i 8)))\n"
+       "      (= (w1 i64) (l.load (type i64) p g1)) (= (o0 i64) (l.or w0 w1))\n"
+       "      (= (z b1) (l.eq o0 (i 0))) (br z lat hit))\n"
+       "    (block lat () (= (g2 i64) (l.add g (i 32))) (jump (hdr g2)))\n"
+       "    (block hit () (= (r1 i64) (l.add g (i 1))) (jump (dn r1)))\n"
+       "    (block dn ((r i64)) (ret r)))\n"
+       "  (func si_scan_vol_keep ((b i64)) -> (i64) (attrs (effects read div) noguard no-tc)\n"
+       "    (block entry ((b i64)) (= (p ptr) (l.i64.to.ptr b)) (jump (hdr (i 0))))\n"
+       "    (block hdr ((g i64)) (attrs loop-header) (= (c b1) (l.le g (i 4064))) (br c body (dn (i -1))))\n"
+       "    (block body () (= (w0 i64) (l.load (type i64) p g) (attr volatile t))\n"
+       "      (= (z b1) (l.eq w0 (i 0))) (br z lat hit))\n"
+       "    (block lat () (= (g2 i64) (l.add g (i 32))) (jump (hdr g2)))\n"
+       "    (block hit () (= (r1 i64) (l.add g (i 1))) (jump (dn r1)))\n"
+       "    (block dn ((r i64)) (ret r)))\n"
+       "  (func si_irred_keep ((b i64) (n i64) (f i64)) -> (i64) (attrs (effects read trap div noreturn) noguard no-tc)\n"
+       "    (block entry ((b i64) (n i64) (f i64)) (= (p ptr) (l.i64.to.ptr b)) (= (bad b1) (l.lt n (i 100)))\n"
+       "      (br bad er ok))\n"
+       "    (block er () (ret (i -1)))\n"
+       "    (block ok () (= (lm i64) (l.sub n (i 8))) (jump (hdr (i 0))))\n"
+       "    (block hdr ((i i64)) (attrs loop-header) (= (oob b1) (l.ugt i lm)) (br oob trp disp))\n"
+       "    (block trp () (attrs cold) (trap (sym bounds)))\n"
+       "    (block disp () (= (cf b1) (l.eq f (i 0))) (br cf (ba i) (bb (i 200))))\n"
+       "    (block ba ((x i64)) (= (lt10 b1) (l.lt x (i 10))) (br lt10 (bb (i 500)) (hdr x)))\n"
+       "    (block bb ((y i64)) (= (gt300 b1) (l.gt y (i 300))) (br gt300 (ba y) (dn y)))\n"
+       "    (block dn ((r i64)) (ret r)))\n"
+       "  (func si_same_tgt_keep ((c i64)) -> (i64) (attrs (effects) noguard no-tc)\n"
+       "    (block entry ((c i64)) (= (b b1) (l.eq c (i 0))) (br b (jn (i 0)) (jn (i 100))))\n"
+       "    (block jn ((x i64)) (= (lt b1) (l.lt x (i 10))) (br lt t1 f1))\n"
+       "    (block t1 () (ret (i 1)))\n"
+       "    (block f1 () (ret (i 2))))\n"
+       "  (func si_gvn_attr_keep ((x i64)) -> (i64) (attrs (effects) noguard no-tc)\n"
+       "    (block entry ((x i64)) (= (c1 b1) (l.le x (i 10)) (attr ct secret))\n"
+       "      (= (c2 b1) (l.le x (i 10)) (attr ct secret)) (br c1 b1 b2))\n"
+       "    (block b1 () (br c2 t1 f1))\n"
+       "    (block b2 () (ret (i 0)))\n"
+       "    (block t1 () (ret (i 1)))\n"
+       "    (block f1 () (ret (i 2)))))\n"))
+
+;; Unit checks for signed 64-bit interval arithmetic overflow guards at +-2^62 and INT64_MIN/MAX.
+(def- xa-air-opt-st-srng-binop-checks ()
+  (let ((p62 4611686018427387904)
+        (n62 -4611686018427387904)
+        (imax 9223372036854775807)
+        (imin -9223372036854775808))
+    (list
+      (xa-air-opt-licm-st-check (equal (xa-air-opt-l-dp-srng-binop nil (cons 0 p62) (cons 0 (- p62 1))) (cons 0 imax)) "srng-add-2p62-ok")
+      (xa-air-opt-licm-st-check (null (xa-air-opt-l-dp-srng-binop nil (cons 0 p62) (cons 0 p62))) "srng-add-2p62-ovf")
+      (xa-air-opt-licm-st-check (equal (xa-air-opt-l-dp-srng-binop nil (cons n62 0) (cons n62 0)) (cons imin 0)) "srng-add-n2p62-ok")
+      (xa-air-opt-licm-st-check (null (xa-air-opt-l-dp-srng-binop nil (cons imin 0) (cons -1 0))) "srng-add-imin-ovf")
+      (xa-air-opt-licm-st-check (equal (xa-air-opt-l-dp-srng-binop t (cons -1 -1) (cons imin imin)) (cons imax imax)) "srng-sub-imin-ok")
+      (xa-air-opt-licm-st-check (null (xa-air-opt-l-dp-srng-binop t (cons 0 0) (cons imin imin))) "srng-sub-imin-ovf")
+      (xa-air-opt-licm-st-check (null (xa-air-opt-l-dp-srng-binop t (cons -2 0) (cons 0 imax))) "srng-sub-imax-ovf")
+      (xa-air-opt-licm-st-check (null (xa-air-opt-l-dp-srng-binop nil (cons 10 5) (cons 0 1))) "srng-inv-lo-hi-reject"))))
+
+;; Regression checks for l.i64.to.ptr CSE, GVN l.le threading, loop-IV BCE/ctz proofs, and 4x scan unrolling.
+(def xa-air-opt-st-scan-iv-selftest ()
+  (let ((pr (xa-air-parse-str (xa-air-opt-st-scan-iv-src))))
+    (if (xa-air-err-p pr)
+      (list (cat "scan-iv-parse: " (str (cdr pr))))
+      (let* ((m0 (cdr pr))
+             (v0 (xa-air-verify-mod-opts m0 t))
+             (lo (xa-air-opt-l-mod m0))
+             (m (if (xa-air-err-p lo) nil (cdr lo)))
+             (v1 (if (null m) (list nil nil) (xa-air-verify-mod-opts m t)))
+             (f-cse (if (null m) nil (xa-air-opt-st-find-fn m "si_i2p_cse")))
+             (f-sp (if (null m) nil (xa-air-opt-st-find-fn m "si_i2p_sp")))
+             (f-bce (if (null m) nil (xa-air-opt-st-find-fn m "si_iv_bce")))
+             (f-neg (if (null m) nil (xa-air-opt-st-find-fn m "si_iv_neg_keep")))
+             (f-ctz (if (null m) nil (xa-air-opt-st-find-fn m "si_ctz_nn")))
+             (f-gjt (if (null m) nil (xa-air-opt-st-find-fn m "si_gvn_le_jt")))
+             (f-u4 (if (null m) nil (xa-air-opt-st-find-fn m "si_scan_u4")))
+             (f-vol (if (null m) nil (xa-air-opt-st-find-fn m "si_scan_vol_keep")))
+             (f-irr (if (null m) nil (xa-air-opt-st-find-fn m "si_irred_keep")))
+             (f-same (if (null m) nil (xa-air-opt-st-find-fn m "si_same_tgt_keep")))
+             (f-attr (if (null m) nil (xa-air-opt-st-find-fn m "si_gvn_attr_keep"))))
+        (xa-air-opt-licm-st-fails
+          (append
+            (list
+              (xa-air-opt-licm-st-check (not (null (car v0))) "scan-iv-in-verify")
+              (xa-air-opt-licm-st-check (not (null (car v1))) "scan-iv-out-verify")
+              (xa-air-opt-licm-st-check (and f-cse (fx= (xa-air-opt-st-count-op f-cse "l.i64.to.ptr") 1)) "scan-iv-i2p-cse")
+              (xa-air-opt-licm-st-check (and f-sp (fx= (xa-air-opt-st-count-op f-sp "l.i64.to.ptr") 2)) "scan-iv-i2p-sp-kept")
+              (xa-air-opt-licm-st-check (and f-bce (fx= (xa-air-opt-st-count-op f-bce "l.ugt") 0)) "scan-iv-bce-folded")
+              (xa-air-opt-licm-st-check (and f-neg (fx= (xa-air-opt-st-count-op f-neg "l.ugt") 1)) "scan-iv-neg-kept")
+              (xa-air-opt-licm-st-check (and f-ctz (fx= (xa-air-opt-st-count-op f-ctz "l.lt") 0)) "scan-iv-ctz-nn-folded")
+              (xa-air-opt-licm-st-check (and f-gjt (fx= (xa-air-opt-st-count-op f-gjt "l.le") 1)) "scan-iv-gvn-le-jt")
+              (xa-air-opt-licm-st-check (and f-u4 (fx= (xa-air-opt-st-count-op f-u4 "l.load") 10)) "scan-iv-unroll4")
+              (xa-air-opt-licm-st-check (and f-vol (fx= (xa-air-opt-st-count-op f-vol "l.load") 1)) "scan-iv-vol-kept")
+              (xa-air-opt-licm-st-check (and f-irr (fx= (xa-air-opt-st-count-op f-irr "l.ugt") 1)) "scan-iv-irred-kept")
+              (xa-air-opt-licm-st-check (and f-same (fx= (xa-air-opt-st-count-op f-same "l.lt") 1)) "scan-iv-same-tgt-kept")
+              (xa-air-opt-licm-st-check (and f-attr (fx= (xa-air-opt-st-count-op f-attr "l.le") 2)) "scan-iv-gvn-attr-kept")
+              ;; x86-64 drop-dead-blks: strip unlabeled unreachable code after `ret` on both bitset and >65535 map paths,
+              ;; while preserving a jump-table/ref0-rooted block after a terminator.
+              (xa-air-opt-licm-st-check
+                (equal (xa-be-x64-drop-dead-blks
+                         (list '(0 "fn") '(5 "e" 10) '(4 0 1) '(21) '(4 0 99) '(21) '(0 10) '(4 0 2) '(21)) nil)
+                       (list '(0 "fn") '(5 "e" 10) '(4 0 1) '(21) '(0 10) '(4 0 2) '(21)))
+                "x64-ddb-unlabeled-bs")
+              (xa-air-opt-licm-st-check
+                (equal (xa-be-x64-drop-dead-blks
+                         (list '(0 "fn") '(5 "e" 100000) '(0 1) '(4 0 1) '(21) '(4 0 99) '(21) '(0 100000) '(4 0 2) '(21)) nil)
+                       (list '(0 "fn") '(5 "e" 100000) '(0 1) '(4 0 1) '(21) '(0 100000) '(4 0 2) '(21)))
+                "x64-ddb-unlabeled-map")
+              (xa-air-opt-licm-st-check
+                (equal (xa-be-x64-drop-dead-blks
+                         (list '(0 "fn") '(4 0 1) '(21) '(0 70000) '(4 0 7) '(21)) (put (map) 70000 t))
+                       (list '(0 "fn") '(4 0 1) '(21) '(0 70000) '(4 0 7) '(21)))
+                "x64-ddb-ref0-kept")
+              ;; -O2 inter-pass fold + single-pred block-param elimination collapses a 3-hop typed chain (c->m->l) to 0 calls & passes AIR verifier,
+              ;; while preserving unique params and h.case fan-in blocks soundly.
+              (xa-air-opt-licm-st-check
+                (let* ((p (xa-air-parse-str
+                            (cat "(air-module o2fold "
+                                 "(func l ((a val) (b val)) -> (val) (attrs (effects trap) loop-opt) "
+                                 "(block e ((a val) (b val)) (= (a1 val) (h.check (kind fix) a)) (= (b1 val) (h.check (kind fix) b)) (jump b0 a1 b1)) "
+                                 "(block b0 ((p0 val) (p1 val)) (= (r val) (h.fx.add p0 p1)) (ret r))) "
+                                 "(func m ((x val) (y val)) -> (val) (attrs (effects trap) loop-opt) "
+                                 "(block e ((x val) (y val)) (= (x1 val) (h.check (kind fix) x)) (= (y1 val) (h.check (kind fix) y)) (jump b0 x1 y1)) "
+                                 "(block b0 ((q0 val) (q1 val)) (= (r val) (call (sym l) q0 q1)) (ret r))) "
+                                 "(func c ((z val)) -> (val) (attrs (effects trap) loop-opt) "
+                                 "(block e ((z val)) (= (k val) (h.const (i 7))) (jump b1)) "
+                                 "(block b1 () (= (k2 val) (h.refine k (fact fix))) (= (z2 val) (h.refine z (fact fix))) (= (r val) (call (sym m) k2 z2)) (ret r))))")))
+                       (hm (if (null (car p)) nil (cdr p)))
+                       (fs (if (null hm) nil (xa-air-opt-h-inline-local-fns (xa-air-mod-funcs hm) (map))))
+                       (fc (if (null fs) nil (xa-air-opt-st-find-fn-loop fs "c")))
+                       (vr (if (null fs) nil (xa-air-verify-mod (xa-air-mk-mod "o2fold" nil fs nil)))))
+                  (and (not (null fc)) (not (null vr)) (car vr) (fx= (xa-air-opt-st-count-callee fc "m") 0) (fx= (xa-air-opt-st-count-callee fc "l") 0)))
+                "o2-interpass-fold-3hop-verified")
+              (xa-air-opt-st-hcheck-bp-check))
+            (xa-air-opt-st-srng-binop-checks))
+          (append (xa-air-opt-su-selftest) (append (xa-air-opt-kd-selftest) (append (xa-air-opt-kd-rem-selftest) (xa-air-opt-r496-selftest)))))))))
+
+;; Verify `-O2` AIR-H inter-pass folding preserves `(kind u8-vec)` loop-header block params fed by `h.check` or `h.refine`.
+(def- xa-air-opt-st-hcheck-bp-check ()
+  (xa-air-opt-licm-st-check
+    (let* ((p (xa-air-parse-str
+                (cat "(air-module o2hchk "
+                     "(func h ((x val)) -> (val) (attrs (effects trap) loop-opt) "
+                     "(block e ((x val)) (= (k1 val) (h.const (i 1))) (= (r val) (h.fx.add x k1)) (ret r))) "
+                     "(func lp ((w val) (a val) (i val)) -> (val) (attrs (effects read alloc move hp trap div noreturn) loop-opt) "
+                     "(block e ((w val) (a val) (i val)) (= (w1 val) (h.check (kind u8-vec) w)) "
+                     "(= (i1 val) (h.check (kind fix) i)) (= (ok b1) (h.is (kind u8-vec) a)) (br ok e2 bad)) "
+                     "(block bad () (trap (sym type))) "
+                     "(block e2 () (= (a1 val) (h.refine a (fact (kind u8-vec)))) (jump body_0 w1 a1 i1)) "
+                     "(block body_0 ((bp_w val ((kind u8-vec))) (bp_a val ((kind u8-vec))) (bp_i val (fix))) (attrs loop-header) "
+                     "(= (k8 val) (h.const (i 8))) (= (c b1) (h.fx.ge bp_i k8)) (br c done step)) "
+                     "(block done () (= (pr val) (h.cons bp_w bp_a)) (ret pr)) "
+                     "(block step () (= (ni val) (call (sym h) bp_i)) (jump body_0 bp_w bp_a ni))))")))
+           (hm (if (null (car p)) nil (cdr p)))
+           (fs (if (null hm) nil (xa-air-opt-h-inline-local-fns (xa-air-mod-funcs hm) (map))))
+           (fl (if (null fs) nil (xa-air-opt-st-find-fn-loop fs "lp")))
+           (bid (if (null fl) nil (get (xa-air-fn-blkidx fl) "body_0")))
+           (b0 (if (numberp bid) (vec-ref (xa-air-fn-blocks fl) bid) nil))
+           (vr (if (null fs) nil (xa-air-verify-mod (xa-air-mk-mod "o2hchk" nil fs nil)))))
+      (and (not (null b0)) (not (null vr)) (car vr) (fx= (xa-air-opt-st-count-callee fl "h") 0)
+           (fx= (xa-list-len (xa-air-blk-params b0)) 3)))
+    "o2-hcheck-hrefine-kind-bp-kept"))
+
+;; W13-C `wproof` revalidation regressions on in-memory AIR-L (clauses cannot be parsed): the certified site stays on
+;; its twin, and every weakening (another compared value, opposite polarity, another constant or peer, operand
+;; substitution, a kill or a hoist above the guard, a W3 clause outside a twin or with a wrong fact, a clause-less or
+;; address-taken worker) is demoted to the checked same-rep partner and rejected by the strict backstop; the AIR-L
+;; peer drop removes stale `len-of` facts. Returns the failing labels (nil when all pass).
+(def xa-air-wproof-selftest ()
+  (let* ((site "      (tailcall (sym __air_u_f) a b d))")
+         (w1 (list (list 0 "w12" (cons 1 (list (cons 1 1))))))
+         (w2 (list (list 0 "w12" (cons 2 (list (cons 1 1))))))
+         (tw (list (cons 0 (cons 1 (list (cons 1 1))))))
+         (f-ok (xa-air-wproof-st-fn (xa-air-wproof-st-src "s" "ok bad" "" site)))
+         (f3 (xa-air-wproof-st-fn (xa-air-wproof-st-src "r1" "ok bad" "" site)))
+         (w3 (list (list 0 "w3" (cons 1 (list (cons 1 1))))))
+         (cs (list
+               (cons "pos" (xa-air-wproof-st-case-p f-ok w1 nil t nil))
+               (cons "other-value" (xa-air-wproof-st-case-p (xa-air-wproof-st-fn (xa-air-wproof-st-src "r1" "ok bad" "" site)) w1 nil nil "f"))
+               (cons "polarity" (xa-air-wproof-st-case-p (xa-air-wproof-st-fn (xa-air-wproof-st-src "s" "bad ok" "" site)) w1 nil nil "f"))
+               (cons "constant" (xa-air-wproof-st-case-p f-ok w2 nil nil "f"))
+               (cons "substitution" (xa-air-wproof-st-case-p (xa-air-wproof-st-fn (xa-air-wproof-st-src "s" "ok bad" "" "      (tailcall (sym __air_u_f) b a d))")) w1 nil nil "f"))
+               (cons "kill" (xa-air-wproof-st-case-p (xa-air-wproof-st-fn (xa-air-wproof-st-src "s" "ok bad" "      (= (k val) (call (sym g) a))\n" site)) w1 nil nil "f"))
+               (cons "no-clause" (xa-air-wproof-st-case-p (xa-air-wproof-st-strip (xa-air-wproof-st-attach f-ok w1)) nil t nil "f"))
+               (cons "user-name" (let ((l (xa-air-wproof-l-check f-ok)))
+                                   (and (equal (xa-air-wproof-st-callee l "ok") "__air_u_f") (null (xa-air-wproof-verify-mod (list f-ok) nil)))))
+               (cons "w3-twin" (xa-air-wproof-st-case-p (xa-air-wproof-st-twin f3 tw) w3 nil t nil))
+               (cons "w3-checked" (xa-air-wproof-st-case-p f3 w3 nil nil "f"))
+               (cons "w3-constant" (xa-air-wproof-st-case-p (xa-air-wproof-st-twin f3 tw) w2 nil nil "f"))
+               (cons "w3-peer" (xa-air-wproof-st-case-p (xa-air-wproof-st-twin f3 (list (cons 0 (cons 1 (list (cons 2 1)))))) w3 nil nil "f"))
+               (cons "partners" (and (equal (xa-air-wproof-partner "__air_u_f") "f")
+                                     (equal (xa-air-wproof-partner "__air_lamu_f_f64") "__air_lam_f_f64")))
+               (cons "u2" (pairp (xa-air-wproof-verify-mod (list (xa-air-wproof-st-fn (xa-air-wproof-st-src "s" "ok bad"
+                                     "      (= (k val) (l.sym.addr (sym __air_u_f)))\n" "      (ret k))"))
+                                     (xa-air-wproof-st-callee-twin)) nil)))
+               (cons "cert-parse" (null (car (xa-air-parse-str (xa-air-wproof-st-src "s" "ok bad"
+                                             "      (= (k val) (h.const (i 0)) (facts (cert (len-lin 1))))\n" "      (ret k))")))))
+               (cons "bounds" (xa-air-wproof-st-bounds-p))
+               (cons "peer-drop" (xa-air-wproof-st-peer-drop-p))
+               (cons "ipa-partner" (xa-air-wproof-ipa-st-p)))))
+    (xa-air-wproof-st-fails cs nil)))
+
+;; Labels of the failing `(label . ok)` cases of `cs`.
+(def xa-air-wproof-st-fails (cs acc)
+  (cond
+    ((null cs) (reverse acc))
+    ((cdr (car cs)) (xa-air-wproof-st-fails (cdr cs) acc))
+    (t (xa-air-wproof-st-fails (cdr cs) (cons (car (car cs)) acc)))))
+
+
+;; Self-test Cycle 3 AIR-L straight-line/loop-splice guards: forged `(fix)` param facts and immediate-return identity calls stay sound.
+(def xa-air-opt-l-c3-selftest ()
+  (let* ((s1 (cat "(air-module c3_sl_fix\n"
+                  "  (func h_fix ((x val (fix))) -> (val) (attrs loop-opt)\n"
+                  "    (block e ((x val (fix))) (= (b i64) (l.val.bits x)) (= (r val) (l.fix.word b) (attr tag0 t)) (ret r)))\n"
+                  "  (func id_i ((x i64)) -> (i64) (attrs loop-opt)\n"
+                  "    (block e ((x i64)) (ret x)))\n"
+                  "  (func lp_fix ((x val (fix)) (n i64)) -> (val) (attrs (effects div) loop-opt)\n"
+                  "    (block e ((x val (fix)) (n i64)) (jump (h x n)))\n"
+                  "    (block h ((px val (fix)) (pn i64)) (attrs loop-header) (= (c b1) (l.le pn (i 0))) (br c d s))\n"
+                  "    (block s () (= (nn i64) (l.sub pn (i 1))) (jump (h px nn)))\n"
+                  "    (block d () (ret px)))\n"
+                  "  (func caller ((v val) (c b1) (y i64) (n i64)) -> (val) (attrs (effects trap div) loop-opt)\n"
+                  "    (block e ((v val) (c b1) (y i64) (n i64))\n"
+                  "      (= (a val) (call (sym h_fix) v))\n"
+                  "      (= (k i64) (call (sym id_i) (i 42)))\n"
+                  "      (= (z i64) (l.select c k y))\n"
+                  "      (= (b val) (call (sym lp_fix) a z))\n"
+                  "      (ret b))))\n"))
+         (p1 (xa-air-parse-str s1))
+         (fns1 (if (xa-air-err-p p1) nil (xa-air-opt-l-inline-straight-mod (xa-air-mod-funcs (cdr p1)))))
+         (fc (if (null fns1) nil (xa-air-opt-st-find-fn-loop fns1 "caller")))
+         (vr (if (null fns1) nil (xa-air-verify-mod (xa-air-mk-mod "c3_sl_fix" nil fns1 nil))))
+         (ok (and (not (null fc)) (not (null vr)) (not (null (car vr)))
+                  (fx= (xa-air-opt-st-count-callee fc "h_fix") 1)
+                  (fx= (xa-air-opt-st-count-callee fc "id_i") 1)
+                  (fx= (xa-air-opt-st-count-callee fc "lp_fix") 1))))
+    (append (xa-air-opt-licm-st-fails (list (xa-air-opt-licm-st-check ok "c3-sl-fix-imm-loop-guards")) nil) (xa-air-opt-r2-selftest))))
+
+
+;; Regression test for `xa-air-opt-br-select-fn` 1-const-diamond if-conversion, `(facts fix)` preservation,
+;; and SSA dominance preservation on same-target `(br c arm arm)` where `arm` defines a value used in `join`.
+(def xa-air-opt-st-r1-brs-check ()
+  (let* ((src (cat "(air-module r1_brs_st\n"
+                   "  (func f_brs ((b i64)) -> (val)\n"
+                   "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c thn els))\n"
+                   "    (block thn () (= (v1 val) (h.const (i 1000)) (facts fix)) (jump join v1))\n"
+                   "    (block els () (= (v2 val) (h.const (i 1800)) (facts fix)) (jump join v2))\n"
+                   "    (block join ((r val (fix))) (ret r)))\n"
+                   "  (func f_brs_dom ((b i64)) -> (val)\n"
+                   "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c arm arm))\n"
+                   "    (block arm () (= (x val) (h.const (i 1000)) (facts fix)) (jump join))\n"
+                   "    (block join () (ret x))))\n"))
+         (pr (xa-air-parse-str src))
+         (m0 (if (xa-air-err-p pr) nil (cdr pr)))
+         (fn0 (if (null m0) nil (xa-air-opt-st-find-fn m0 "f_brs")))
+         (fn1 (if (null fn0) nil (xa-air-opt-br-select-fn fn0)))
+         (fd0 (if (null m0) nil (xa-air-opt-st-find-fn m0 "f_brs_dom")))
+         (fd1 (if (null fd0) nil (xa-air-opt-br-select-fn fd0)))
+         (m1 (if (or (null fn1) (null fd1)) nil
+               (xa-air-mk-mod (xa-air-mod-name m0) (xa-air-mod-data m0) (list fn1 fd1) (xa-air-mod-attrs m0)))))
+    (xa-air-opt-st-check (and (not (null m1)) (car (xa-air-verify-mod-opts m1 t))
+                              (fx= (xa-air-opt-st-count-op fn1 "l.select") 1)
+                              (fx= (vec-len (xa-air-fn-blocks fn1)) 1)
+                              (fx= (xa-air-opt-st-count-op fd1 "h.const") 1))
+      "r1-brs-const-diamond-fix")))

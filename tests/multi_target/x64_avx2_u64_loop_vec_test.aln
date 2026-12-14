@@ -12,6 +12,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns non-empty environment variable value or fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -458,7 +459,7 @@
                                                                     (cat (str (at g-reg 0)) (cat "/" (str (at e-reg 0)))))))))))))))))))
 
 ;; Direct compiler IR unit tests for all 6 latch kinds (`js`/`jl-r`/`jl-m`/`jl-i`/`jg`/`jne1`), negative rejections, & `%r10` mask.
-(def- check-ir-units ((comp str)) -> i64 (!io !exec)
+(def- check-ir-units ((comp str)) -> i64 (!io !fs-ro !exec)
   (let* ((body "((11 2 7) (1 6 2) (35 6 13) (27 6 2) (27 0 6))")
          (rev-b "(27 0 6) (27 6 2) (35 6 13) (1 6 2) (11 2 7)")
          (m-js (sh/exec-cmd (list comp "--call" "xa-be-x64-avx-match-latch" "--args"
@@ -491,7 +492,8 @@
          (u-r10 (sh/exec-cmd (list comp "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"rt_err_i64_r10\" nil)") ""))
          (u-lam (sh/exec-cmd (list comp "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"xfn_lam_0\" nil)") ""))
          (u-tg (sh/exec-cmd (list comp "--call" "xa-be-x64-lv-call-use-mask" "--args" "(\"rt_tail_guard\" nil)") ""))
-         (el-st (sh/exec-cmd (list comp "--call" "xa-be-x64-avx-exit-live-selftest" "--args" "()") "")))
+         (st-comp (tk/resolve-selftest-compiler))
+         (el-st (sh/exec-cmd (list st-comp "--call" "xa-be-x64-avx-exit-live-selftest" "--args" "()") "")))
     (fx+ (ck (and (fx= (at m-js 0) 0) (s/starts-with (s/trim (at m-js 1)) "(js 3 8 nil "))
              "IR-unit: match-latch accepts js (add+js)" (at m-js 1))
          (fx+ (ck (and (fx= (at m-jlt 0) 0) (s/starts-with (s/trim (at m-jlt 1)) "(js 3 32 nil ")

@@ -1,5 +1,5 @@
-# [Alien pure view (python) | 121 fns, 0 structs | 59 effectful]
-# effects: sys-exec=18, spawn=1
+# [Alien pure view (python) | 136 fns, 0 structs | 68 effectful]
+# effects: sys-exec=29, spawn=1
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4174,7 +4174,7 @@ def xat_rg_prepare_loop(files, dir, qemu, specs_rev, bkts):
                 return xat_rg_prepare_loop(tail(files), dir, qemu, cons(spec, specs_rev), b5)
 
 # Prepare Phase 23 corpus once: returns #(err msg) or #(ok case-specs units qemu).
-# !caps: (!fs !exec)
+# !caps: (!io !fs !exec !try)
 def xat_rg_prepare(cfg, td):
     dir = cfg.get("regress-dir")
     st = sys_stat(dir)
@@ -4190,7 +4190,11 @@ def xat_rg_prepare(cfg, td):
             return [sym("err"), ("Regress: 0 cases found in '" + dir + "' (empty corpus is a failure)")]
         else:
             specs, units = xat_rg_prepare_loop(sorted, dir, qemu, None, [None, None, None, None, None, None, None, None, None, None, None, None, None, None])
-            return [sym("ok"), specs, units, qemu]
+            st_err = xat_rg_ensure_selftest(cfg, cfg.get("compiler"), specs, td)
+            if (not al_equal(st_err, "")):
+                return [sym("err"), st_err]
+            else:
+                return [sym("ok"), specs, units, qemu]
 
 # Verify that an expected-compile-error regression case actually failed compilation and emitted the required substring `sub`.
 def xat_rg_check_cerr_res(ok, comb, sub, label):
@@ -4210,6 +4214,19 @@ def xat_rg_exec_eval(eval_bin, name, lp, exp, cerr, sub):
             xat_rg_note_line(name, "eval", (("regress " + name + " eval: alien-eval binary '" + eval_bin + "' not found (part of the toolchain; cannot skip)") if (al_equal(eval_bin, "") or (xat_stat_exists(eval_bin) is None)) else (xat_rg_expect_eval_cerr([eval_bin, "--eval-file", lp, "--call", "main"], sub, ("regress " + name + " eval")) if al_truthy(cerr) else xat_rg_expect_line([eval_bin, "--eval-file", lp, "--call", "main"], exp, ("regress " + name + " eval")))))
         )
     ]
+
+# Prepend SELFTEST_COMPILER & ALIEN_COMPILER via env when Phase 23 recorded a resolved selftest compiler under td.
+# local
+# !caps: !fs
+def xat_rg_wrap_st_env(td, comp, argv):
+    p = xat_path_join(td, "selftest_compiler")
+    if al_truthy(xat_stat_exists(p)):
+        return cons(
+            "/usr/bin/env",
+            cons(("SELFTEST_COMPILER=" + read_file(p)), cons(("ALIEN_COMPILER=" + comp), argv))
+        )
+    else:
+        return argv
 
 # Execute the x86-64 -O1 unit (o1 + gc64k sharing ONE -O1 compile).
 # Returns (values pairs dm-healthy).
@@ -4231,7 +4248,7 @@ def xat_rg_exec_o1(dm, comp, td, name, lp, exp, cerr, sub, modes):
         r_o1 = (
             cons(
                 "o1",
-                xat_rg_note_line(name, "O1", (xat_rg_check_cerr_res(ok1, comb1, sub, ("regress " + name + " -O1")) if al_truthy(cerr) else (("regress " + name + " -O1 failed: " + xat_trunc(comb1, 240)) if (not al_truthy(ok1)) else xat_rg_expect_line([b1, "--call", "main"], exp, ("regress " + name + " -O1")))))
+                xat_rg_note_line(name, "O1", (xat_rg_check_cerr_res(ok1, comb1, sub, ("regress " + name + " -O1")) if al_truthy(cerr) else (("regress " + name + " -O1 failed: " + xat_trunc(comb1, 240)) if (not al_truthy(ok1)) else xat_rg_expect_line(xat_rg_wrap_st_env(td, comp, [b1, "--call", "main"]), exp, ("regress " + name + " -O1")))))
             )
             if al_truthy(m_o1)
             else None
@@ -4239,7 +4256,7 @@ def xat_rg_exec_o1(dm, comp, td, name, lp, exp, cerr, sub, modes):
         r_gc = (
             cons(
                 "gc64k",
-                xat_rg_note_line(name, "GC64K", (xat_rg_check_cerr_res(ok1, comb1, sub, ("regress " + name + " GC64K")) if al_truthy(cerr) else (("regress " + name + " GC64K failed: " + xat_trunc(comb1, 240)) if (not al_truthy(ok1)) else xat_rg_expect_line([b1, "--gc-size", "65536", "--call", "main"], exp, ("regress " + name + " GC64K")))))
+                xat_rg_note_line(name, "GC64K", (xat_rg_check_cerr_res(ok1, comb1, sub, ("regress " + name + " GC64K")) if al_truthy(cerr) else (("regress " + name + " GC64K failed: " + xat_trunc(comb1, 240)) if (not al_truthy(ok1)) else xat_rg_expect_line(xat_rg_wrap_st_env(td, comp, [b1, "--gc-size", "65536", "--call", "main"]), exp, ("regress " + name + " GC64K")))))
             )
             if al_truthy(m_gc)
             else None
@@ -4263,7 +4280,7 @@ def xat_rg_exec_o2(dm, comp, td, name, lp, exp, cerr, sub):
         (not al_truthy(xat_contains(comb0, sub))))
     else (ok0, comb0)
 )
-    e2 = (xat_rg_check_cerr_res(ok2, comb2, sub, ("regress " + name + " -O2")) if al_truthy(cerr) else (("regress " + name + " -O2 failed: " + xat_trunc(comb2, 240)) if (not al_truthy(ok2)) else xat_rg_expect_line([b2, "--call", "main"], exp, ("regress " + name + " -O2"))))
+    e2 = (xat_rg_check_cerr_res(ok2, comb2, sub, ("regress " + name + " -O2")) if al_truthy(cerr) else (("regress " + name + " -O2 failed: " + xat_trunc(comb2, 240)) if (not al_truthy(ok2)) else xat_rg_expect_line(xat_rg_wrap_st_env(td, comp, [b2, "--call", "main"]), exp, ("regress " + name + " -O2"))))
     xat_safe_unlink(b2)
     return ([cons("o2", xat_rg_note_line(name, "O2", e2))], dmh)
 
@@ -4575,6 +4592,227 @@ def xat_rg_aggregate(prep, res_map, td, t0):
             "Regress",
             (str(n) + " tests/regress cases (-O1/-O2/GC64K/eval + a64/notc per header) OK")
         )
+
+# Ordered list of evicted compiler selftest modules for Phase 23 regress tests.
+# local
+def xat_rg_selftest_modules():
+    return [
+        "tests/compiler/selftest/xa_air_selftest.aln",
+        "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+        "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+        "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+        "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+        "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+        "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+    ]
+
+# Return the mtime (seconds) of path via guarded sys-stat, or -1 if absent/unreadable.
+# local
+# !caps: (!fs-ro !try)
+def xat_rg_path_mtime(path):
+    r = xa_try((lambda : sys_stat(path)))
+    st = (al_at(r, 1) if al_eq(al_at(r, 0), sym("ok")) else None)
+    if (st is None):
+        return -1
+    else:
+        return nth(1, st)
+
+# True when every path in inputs exists and has mtime strictly older than bin-mt.
+# local
+# !caps: (!fs-ro !try)
+def xat_rg_inputs_older_p(inputs, bin_mt):
+    if (inputs is None):
+        return True
+    else:
+        mt = xat_rg_path_mtime(head(inputs))
+        if ((mt < 0) or (mt >= bin_mt)):
+            return None
+        else:
+            return xat_rg_inputs_older_p(tail(inputs), bin_mt)
+
+# Concatenate files with newline separators into one string.
+# local
+# !caps: !fs-ro
+def xat_rg_concat_files(files, acc):
+    if (files is None):
+        joined = string_join(reverse(acc), "\n")
+        n = al_len(joined)
+        if ((n > 0) and al_num_eq(al_at(joined, al_wrap((n - 1))), 10)):
+            return joined
+        else:
+            return (joined + "\n")
+    else:
+        return xat_rg_concat_files(tail(files), cons(read_file(head(files)), acc))
+
+# True iff any prepared regression case's source references alien-compiler-selftest.
+# local
+# !caps: (!fs-ro !try)
+def xat_rg_specs_need_selftest_p(specs):
+    if (specs is None):
+        return None
+    else:
+        lp = al_at(head(specs), 2)
+        r = xa_try((lambda : read_file(lp)))
+        if (al_eq(al_at(r, 0), sym("ok")) and
+            al_truthy(xat_contains(al_at(r, 1), "alien-compiler-selftest"))):
+            return True
+        else:
+            return xat_rg_specs_need_selftest_p(tail(specs))
+
+# Strip trailing '/' characters from path (preserving root "/").
+# local
+def xat_rg_rstrip_slash(s):
+    n = al_len(s)
+    if ((n > 1) and al_num_eq(al_at(s, al_wrap((n - 1))), 47)):
+        return xat_rg_rstrip_slash(al_sub(s, 0, al_wrap((n - 1))))
+    else:
+        return s
+
+# Derive the repository root from cfg's "dir" (defaulting to "." when dir is "src" or "src/").
+# local
+def xat_rg_repo_root(src_dir):
+    clean = xat_rg_rstrip_slash(src_dir)
+    i = xat_last_slash(clean, al_wrap((al_len(clean) - 1)))
+    if (i < 0):
+        return "."
+    elif al_num_eq(i, 0):
+        return "/"
+    else:
+        return al_sub(clean, 0, i)
+
+# Find the last '/' index in s at or before i, or -1 if absent.
+# local
+def xat_last_slash(s, i):
+    if (i < 0):
+        return -1
+    elif al_num_eq(al_at(s, i), 47):
+        return i
+    else:
+        return xat_last_slash(s, al_wrap((i - 1)))
+
+# Trim trailing CR/LF characters from s.
+# local
+def xat_rg_rstrip_nl(s):
+    n = al_len(s)
+    if ((n > 0) and
+        (al_num_eq(al_at(s, al_wrap((n - 1))), 10) or al_num_eq(al_at(s, al_wrap((n - 1))), 13))):
+        return xat_rg_rstrip_nl(al_sub(s, 0, al_wrap((n - 1))))
+    else:
+        return s
+
+# Prefix every path in paths with repo root.
+# local
+def xat_rg_prefix_paths(repo, paths):
+    if (paths is None):
+        return None
+    else:
+        return cons(xat_path_join(repo, head(paths)), xat_rg_prefix_paths(repo, tail(paths)))
+
+# Create an exclusive temporary file under dir with prefix using mktemp, or "" on failure.
+# local
+# !caps: !exec
+def xat_rg_mktemp(dir, pfx):
+    r = sys_exec(["/bin/sh", "-c", "mktemp -- \"$1/$2.XXXXXX\"", "_", dir, pfx], "")
+    if al_num_eq(head(r), 0):
+        return xat_rg_rstrip_nl(head(tail(r)))
+    else:
+        return ""
+
+# Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+# local
+# !caps: (!fs !try)
+def xat_rg_rename_exact(src, dst):
+    r = xa_try((lambda : sys_rename(src, dst)))
+    return (al_at(r, 1) if al_eq(al_at(r, 0), sym("ok")) else None)
+
+# Atomic Make-free fallback build of build/alien-compiler-selftest for Phase 23.
+# local
+# !caps: (!io !fs !exec !try)
+def xat_rg_build_selftest_direct(repo, comp, bin):
+    bdir = xat_path_join(repo, "build")
+    all_dst = xat_path_join(repo, "build/xa_compiler_selftest_all.aln")
+    tmp_src = xat_rg_mktemp(bdir, ".st_all")
+    tmp_bin = xat_rg_mktemp(bdir, ".st_bin")
+    if (al_equal(tmp_src, "") or al_equal(tmp_bin, "")):
+        if (not al_equal(tmp_src, "")):
+            sys_exec(["/bin/rm", "-f", "--", tmp_src], "")
+        if (not al_equal(tmp_bin, "")):
+            sys_exec(["/bin/rm", "-f", "--", tmp_bin], "")
+        return ("Regress: failed to create temp files under " + bdir)
+    else:
+        files = xat_rg_prefix_paths(repo, cons("src/xa_compiler_all.aln", xat_rg_selftest_modules()))
+        _w = write_file(tmp_src, xat_rg_concat_files(files, None))
+        res = sys_exec(
+            [comp, "--call", "xa-compile-air-m4b-elf-packed", "--aln-file-arg", tmp_src, "--out-elf", tmp_bin],
+            ""
+        )
+        if (not al_num_eq(head(res), 0)):
+            sys_exec(["/bin/rm", "-f", "--", tmp_src, tmp_bin], "")
+            return ("Regress: failed to build " + bin + ": " + head(tail(res)) + nth(2, res))
+        else:
+            cm = sys_exec(["/bin/chmod", "0755", tmp_bin], "")
+            ok_cm = al_bool(al_num_eq(head(cm), 0))
+            ok_s = (xat_rg_rename_exact(tmp_src, all_dst) if al_truthy(ok_cm) else None)
+            ok_b = (xat_rg_rename_exact(tmp_bin, bin) if al_truthy(ok_s) else None)
+            if al_truthy(ok_b):
+                return ""
+            else:
+                sys_exec(["/bin/rm", "-f", "--", tmp_src, tmp_bin], "")
+                return ("Regress: failed to install " + bin + " (exact rename refused or chmod failed)")
+
+# Ensure build/alien-compiler-selftest exists and is fresh on Linux when the selected corpus uses it, recording its
+# resolved path under td/selftest_compiler so out-of-checkout regress runs pass SELFTEST_COMPILER to child fixtures.
+# local
+# !caps: (!io !fs !exec !try)
+def xat_rg_ensure_selftest(cfg, comp, specs, td):
+    os = head(tail(sys_exec(["uname", "-s"], "")))
+    env_r = sys_exec(["printenv", "SELFTEST_COMPILER"], "")
+    override = (xat_rg_rstrip_nl(head(tail(env_r))) if al_num_eq(head(env_r), 0) else "")
+    if (string_find(os, "Darwin", 0) >= 0):
+        return ""
+    elif (not al_truthy(xat_rg_specs_need_selftest_p(specs))):
+        return ""
+    elif (al_len(override) > 0):
+        write_file(xat_path_join(td, "selftest_compiler"), override)
+        return ""
+    else:
+        repo = xat_rg_repo_root(cfg.get("dir"))
+        bin = xat_path_join(repo, "build/alien-compiler-selftest")
+        st_r = xa_try((lambda : sys_stat(bin)))
+        st = (al_at(st_r, 1) if al_eq(al_at(st_r, 0), sym("ok")) else None)
+        exec_p = (
+            al_bool((not (st is None))) and
+            (al_bool((not al_truthy(nth(3, st)))) and al_bool((not al_num_eq((nth(2, st) & 73), 0))))
+        )
+        bin_mt = (nth(1, st) if al_truthy(exec_p) else -1)
+        inputs = cons(comp, xat_rg_prefix_paths(repo, cons("src/xa_compiler_all.aln", xat_rg_selftest_modules())))
+        err = (
+            ""
+            if ((bin_mt > 0) and al_truthy(xat_rg_inputs_older_p(inputs, bin_mt)))
+            else (
+                lambda mk:
+                    (
+                        lambda mk_bin:
+                            (
+                                (
+                                    lambda br:
+                                        (
+                                            ""
+                                            if al_num_eq(head(br), 0)
+                                            else ("Regress: make -C " + repo + " -s build/alien-compiler-selftest failed: " + head(tail(br)) + nth(2, br))
+                                        )
+                                )(sys_exec([mk_bin, "-C", repo, "-s", "build/alien-compiler-selftest"], ""))
+                                if (al_len(mk_bin) > 0)
+                                else xat_rg_build_selftest_direct(repo, comp, bin)
+                            )
+                    )((xat_rg_rstrip_nl(head(tail(mk))) if al_num_eq(head(mk), 0) else ""))
+            )(sys_exec(["/bin/sh", "-c", "command -v make"], ""))
+        )
+        if al_equal(err, ""):
+            write_file(xat_path_join(td, "selftest_compiler"), bin)
+            return ""
+        else:
+            return err
 
 # Phase 23: run the `tests/regress/` corpus (sequentially or in parallel) across -O1, -O2, GC64K, eval and a64 modes.
 # !caps: (!io !fs !net !exec !actors !try)

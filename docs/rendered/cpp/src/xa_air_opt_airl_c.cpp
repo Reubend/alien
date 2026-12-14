@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 194 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 193 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -413,11 +413,6 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
 template <typename C, typename I> inline auto al_vec_ref(const C& c, const I& i) { return al_at(c, i); }
-template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
-  if constexpr (requires { a.insert(a.end(), b.begin(), b.end()); }) a.insert(a.end(), b.begin(), b.end());
-  else { (void)b; }
-  return a;
-}
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
   if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
@@ -5028,25 +5023,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return xa_air_opt_l_ifconv_iter(fn, int64_t{6});
   }
-}
-
-/// Self-test Cycle 3 AIR-L straight-line/loop-splice guards: forged `(fix)` param facts and immediate-return identity calls stay sound.
-[[nodiscard]] AlVal xa_air_opt_l_c3_selftest() {
-  const auto s1 = al_cat("(air-module c3_sl_fix\n", "  (func h_fix ((x val (fix))) -> (val) (attrs loop-opt)\n", "    (block e ((x val (fix))) (= (b i64) (l.val.bits x)) (= (r val) (l.fix.word b) (attr tag0 t)) (ret r)))\n", "  (func id_i ((x i64)) -> (i64) (attrs loop-opt)\n", "    (block e ((x i64)) (ret x)))\n", "  (func lp_fix ((x val (fix)) (n i64)) -> (val) (attrs (effects div) loop-opt)\n", "    (block e ((x val (fix)) (n i64)) (jump (h x n)))\n", "    (block h ((px val (fix)) (pn i64)) (attrs loop-header) (= (c b1) (l.le pn (i 0))) (br c d s))\n", "    (block s () (= (nn i64) (l.sub pn (i 1))) (jump (h px nn)))\n", "    (block d () (ret px)))\n", "  (func caller ((v val) (c b1) (y i64) (n i64)) -> (val) (attrs (effects trap div) loop-opt)\n", "    (block e ((v val) (c b1) (y i64) (n i64))\n", "      (= (a val) (call (sym h_fix) v))\n", "      (= (k i64) (call (sym id_i) (i 42)))\n", "      (= (z i64) (l.select c k y))\n", "      (= (b val) (call (sym lp_fix) a z))\n", "      (ret b))))\n");
-  const auto p1 = xa_air_parse_str(s1);
-  const auto fns1 = al_if(al_truthy(xa_air_err_p(p1)), [&]() { return nullptr; }, [&]() { return xa_air_opt_l_inline_straight_mod(xa_air_mod_funcs(al_tail(p1))); });
-  const auto fc = al_if(al_is_null(fns1), [&]() { return nullptr; }, [&]() { return xa_air_opt_st_find_fn_loop(fns1, "caller"); });
-  const auto vr = al_if(al_is_null(fns1), [&]() { return nullptr; }, [&]() { return xa_air_verify_mod(xa_air_mk_mod("c3_sl_fix", nullptr, fns1, nullptr)); });
-  const auto ok = ((!al_is_null(fc)) &&
-    (!al_is_null(vr)) &&
-    (!al_is_null(al_head(vr))) &&
-    (xa_air_opt_st_count_callee(fc, "h_fix") == int64_t{1}) &&
-    (xa_air_opt_st_count_callee(fc, "id_i") == int64_t{1}) &&
-    (xa_air_opt_st_count_callee(fc, "lp_fix") == int64_t{1}));
-  return al_append(xa_air_opt_licm_st_fails(
-    al_list(xa_air_opt_licm_st_check(ok, "c3-sl-fix-imm-loop-guards")),
-    nullptr
-  ), xa_air_opt_r2_selftest());
 }
 
 /// True when `v` is a non-negative 60-bit fixnum safe for `fxand`/`fxor` (bitwise OR) without sign/bignum overflow.

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 246 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2420,43 +2420,6 @@ function xaAirOptBrSelectFn(fn) {
   } else {
     return tail(xaAirOptBrSelectLoop(xaAirOptLFnCore(tail(r1)), 2n, null));
   }
-}
-
-/**
- * Regression test for `xa-air-opt-br-select-fn` 1-const-diamond if-conversion, `(facts fix)` preservation,
- * and SSA dominance preservation on same-target `(br c arm arm)` where `arm` defines a value used in `join`.
- */
-function xaAirOptStR1BrsCheck() {
-  const src = ("(air-module r1_brs_st\n" + "  (func f_brs ((b i64)) -> (val)\n" + "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c thn els))\n" + "    (block thn () (= (v1 val) (h.const (i 1000)) (facts fix)) (jump join v1))\n" + "    (block els () (= (v2 val) (h.const (i 1800)) (facts fix)) (jump join v2))\n" + "    (block join ((r val (fix))) (ret r)))\n" + "  (func f_brs_dom ((b i64)) -> (val)\n" + "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c arm arm))\n" + "    (block arm () (= (x val) (h.const (i 1000)) (facts fix)) (jump join))\n" + "    (block join () (ret x))))\n");
-  const pr = xaAirParseStr(src);
-  const m0 = (al_truthy(xaAirErrP(pr)) ? null : tail(pr));
-  const fn0 = ((m0 === null) ? null : xaAirOptStFindFn(m0, "f_brs"));
-  const fn1 = ((fn0 === null) ? null : xaAirOptBrSelectFn(fn0));
-  const fd0 = ((m0 === null) ? null : xaAirOptStFindFn(m0, "f_brs_dom"));
-  const fd1 = ((fd0 === null) ? null : xaAirOptBrSelectFn(fd0));
-  const m1 = (
-    ((fn1 === null) || (fd1 === null))
-      ? null
-      : xaAirMkMod(xaAirModName(m0), xaAirModData(m0), [fn1, fd1], xaAirModAttrs(m0))
-  );
-  return xaAirOptStCheck(
-    (
-      (!(m1 === null))
-        ? (
-          al_truthy(head(xaAirVerifyModOpts(m1, true)))
-            ? (
-              al_bool((xaAirOptStCountOp(fn1, "l.select") === 1n)) &&
-              (
-                al_bool((al_len(xaAirFnBlocks(fn1)) === 1n)) &&
-                al_bool((xaAirOptStCountOp(fd1, "h.const") === 1n))
-              )
-            )
-            : null
-        )
-        : null
-    ),
-    "r1-brs-const-diamond-fix"
-  );
 }
 
 /** Stage-0 predicate: true when `x` is a 61-bit signed fixnum safe for `fx*` operations. */

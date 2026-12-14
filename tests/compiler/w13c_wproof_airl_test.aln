@@ -29,6 +29,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns a non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -529,12 +530,13 @@
          (work (if (pairp args) (car args) "/tmp/w13c_wproof_airl_test"))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
+         (st-comp (tk/resolve-selftest-compiler))
          (rdir (env-or "REGRESS_DIR" "tests/regress"))
          (_m (sh/mkdir-p work))
          (f1 (check-fixtures alien rdir work (corpus) 0))
          (f1b (check-extra alien rdir work))
-         (f2 (check-selftests comp work))
-         (f3 (fx+ (check-h2l-all comp work (h2l-cases) 0) (check-stl-all comp (stl-cases) 0)))
+         (f2 (check-selftests st-comp work))
+         (f3 (fx+ (check-h2l-all comp work (h2l-cases) 0) (check-stl-all st-comp (stl-cases) 0)))
          (f3b (fx+ (check-shape alien comp rdir work) (check-facts-eval (env-or "AIR_EVAL" "build/alien-air-eval") work)))
          (f6 (fx+ (check-large alien rdir work 70) (fx+ (check-large alien rdir work 170) (check-acr alien comp rdir work))))
          (_i (measure alien work))

@@ -1,5 +1,5 @@
-// [Alien pure view (cpp) | 121 fns, 0 structs | 59 effectful]
-// effects: sys-exec=18, spawn=1
+// [Alien pure view (cpp) | 136 fns, 0 structs | 68 effectful]
+// effects: sys-exec=29, spawn=1
 
 #include <any>
 #include <cstddef>
@@ -486,6 +486,8 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
 [[nodiscard]] AlVal xat_p21_audit2_regressions_run(auto dm, auto cfg, auto td);
 [[nodiscard]] AlVal xat_str_lt(auto a, auto b);
 [[nodiscard]] AlVal xat_rg_has(auto modes, auto m);
+[[nodiscard]] AlVal xat_last_slash(auto s, auto i);
+[[nodiscard]] AlVal xat_rg_ensure_selftest(auto cfg, auto comp, auto specs, auto td);
 
 /// Phase 18A: verify generic `data`/`struct` parity and 5 static type-parameter/unification error rejections.
 // effects: (!io !fs !exec)
@@ -5644,8 +5646,8 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
 }
 
 /// Prepare Phase 23 corpus once: returns #(err msg) or #(ok case-specs units qemu).
-// effects: (!fs !exec)
-[[nodiscard]] AlVal xat_rg_prepare(auto cfg, [[maybe_unused]] auto td) {
+// effects: (!io !fs !exec !try)
+[[nodiscard]] AlVal xat_rg_prepare(auto cfg, auto td) {
   const auto dir = al_get(cfg, "regress-dir");
   const auto st = al_sys_stat(dir);
   if (al_is_null(st)) {
@@ -5690,7 +5692,12 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
           nullptr,
         }
       );
-      return std::vector<AlVal>{al_sym("ok"), specs, units, qemu};
+      const auto st_err = xat_rg_ensure_selftest(cfg, al_get(cfg, "compiler"), specs, td);
+      if (!(al_equal(st_err, ""))) {
+        return std::vector<AlVal>{al_sym("err"), st_err};
+      } else {
+        return std::vector<AlVal>{al_sym("ok"), specs, units, qemu};
+      }
     }
   }
 }
@@ -5734,6 +5741,18 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
   );
 }
 
+/// Prepend SELFTEST_COMPILER & ALIEN_COMPILER via env when Phase 23 recorded a resolved selftest compiler under td.
+// local
+// effects: !fs
+[[nodiscard]] AlVal xat_rg_wrap_st_env(auto td, auto comp, auto argv) {
+  const auto p = xat_path_join(td, "selftest_compiler");
+  if (al_truthy(xat_stat_exists(p))) {
+    return al_cons("/usr/bin/env", al_cons(al_cat("SELFTEST_COMPILER=", al_read_file(p)), al_cons(al_cat("ALIEN_COMPILER=", comp), argv)));
+  } else {
+    return argv;
+  }
+}
+
 /// Execute the x86-64 -O1 unit (o1 + gc64k sharing ONE -O1 compile).
 /// Returns (values pairs dm-healthy).
 // effects: (!fs !net !exec)
@@ -5765,7 +5784,7 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
               return al_cat("regress ", name, " -O1 failed: ", xat_trunc(comb1, int64_t{240}));
             } else {
               return xat_rg_expect_line(
-                al_list(b1, "--call", "main"),
+                xat_rg_wrap_st_env(td, comp, al_list(b1, "--call", "main")),
                 exp_,
                 al_cat("regress ", name, " -O1")
               );
@@ -5788,7 +5807,7 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
               return al_cat("regress ", name, " GC64K failed: ", xat_trunc(comb1, int64_t{240}));
             } else {
               return xat_rg_expect_line(
-                al_list(b1, "--gc-size", "65536", "--call", "main"),
+                xat_rg_wrap_st_env(td, comp, al_list(b1, "--gc-size", "65536", "--call", "main")),
                 exp_,
                 al_cat("regress ", name, " GC64K")
               );
@@ -5829,7 +5848,7 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
       return al_cat("regress ", name, " -O2 failed: ", xat_trunc(comb2, int64_t{240}));
     } else {
       return xat_rg_expect_line(
-        al_list(b2, "--call", "main"),
+        xat_rg_wrap_st_env(td, comp, al_list(b2, "--call", "main")),
         exp_,
         al_cat("regress ", name, " -O2")
       );
@@ -6321,6 +6340,270 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
       "Regress",
       al_cat(al_str(n), " tests/regress cases (-O1/-O2/GC64K/eval + a64/notc per header) OK")
     );
+  }
+}
+
+/// Ordered list of evicted compiler selftest modules for Phase 23 regress tests.
+// local
+[[nodiscard]] AlVal xat_rg_selftest_modules() {
+  return al_list(
+    "tests/compiler/selftest/xa_air_selftest.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+    "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+    "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+  );
+}
+
+/// Return the mtime (seconds) of path via guarded sys-stat, or -1 if absent/unreadable.
+// local
+// effects: (!fs-ro !try)
+[[nodiscard]] AlVal xat_rg_path_mtime(auto path) {
+  const auto r = al_try([=]() -> AlVal {
+    return al_sys_stat(path);
+  });
+  const auto st = al_if(al_eq(al_at_c<0>(r), al_sym("ok")), [&]() { return al_at_c<1>(r); }, [&]() { return nullptr; });
+  if (al_is_null(st)) {
+    return int64_t{-1};
+  } else {
+    return al_nth(int64_t{1}, st);
+  }
+}
+
+/// True when every path in inputs exists and has mtime strictly older than bin-mt.
+// local
+// effects: (!fs-ro !try)
+[[nodiscard]] AlVal xat_rg_inputs_older_p(auto inputs, auto bin_mt) {
+  if (al_is_null(inputs)) {
+    return true;
+  } else {
+    const auto mt = xat_rg_path_mtime(al_head(inputs));
+    if ((mt < int64_t{0}) || (mt >= bin_mt)) {
+      return nullptr;
+    } else {
+      return xat_rg_inputs_older_p(al_tail(inputs), bin_mt);
+    }
+  }
+}
+
+/// Concatenate files with newline separators into one string.
+// local
+// effects: !fs-ro
+[[nodiscard]] AlVal xat_rg_concat_files(auto files, auto acc) {
+  if (al_is_null(files)) {
+    const auto joined = al_string_join(al_reverse(acc), "\n");
+    const auto n = al_len(joined);
+    if ((n > int64_t{0}) && (al_at(joined, al_fx_sub(n, int64_t{1})) == int64_t{10})) {
+      return joined;
+    } else {
+      return al_cat(joined, "\n");
+    }
+  } else {
+    return xat_rg_concat_files(al_tail(files), al_cons(al_read_file(al_head(files)), acc));
+  }
+}
+
+/// True iff any prepared regression case's source references alien-compiler-selftest.
+// local
+// effects: (!fs-ro !try)
+[[nodiscard]] AlVal xat_rg_specs_need_selftest_p(auto specs) {
+  if (al_is_null(specs)) {
+    return nullptr;
+  } else {
+    const auto lp = al_at_c<2>(al_head(specs));
+    const auto r = al_try([=]() -> AlVal {
+      return al_read_file(lp);
+    });
+    if (al_eq(al_at_c<0>(r), al_sym("ok")) &&
+      al_truthy(xat_contains(al_at_c<1>(r), "alien-compiler-selftest"))) {
+      return true;
+    } else {
+      return xat_rg_specs_need_selftest_p(al_tail(specs));
+    }
+  }
+}
+
+/// Strip trailing '/' characters from path (preserving root "/").
+// local
+[[nodiscard]] AlVal xat_rg_rstrip_slash(auto s) {
+  const auto n = al_len(s);
+  if ((n > int64_t{1}) && (al_at(s, al_fx_sub(n, int64_t{1})) == int64_t{47})) {
+    return xat_rg_rstrip_slash(al_sub(s, int64_t{0}, al_fx_sub(n, int64_t{1})));
+  } else {
+    return s;
+  }
+}
+
+/// Derive the repository root from cfg's "dir" (defaulting to "." when dir is "src" or "src/").
+// local
+[[nodiscard]] AlVal xat_rg_repo_root(auto src_dir) {
+  const auto clean = xat_rg_rstrip_slash(src_dir);
+  const auto i = xat_last_slash(clean, al_fx_sub(al_len(clean), int64_t{1}));
+  if (i < int64_t{0}) {
+    return ".";
+  } else if (i == int64_t{0}) {
+    return "/";
+  } else {
+    return al_sub(clean, int64_t{0}, i);
+  }
+}
+
+/// Find the last '/' index in s at or before i, or -1 if absent.
+// local
+[[nodiscard]] AlVal xat_last_slash(auto s, auto i) {
+  if (i < int64_t{0}) {
+    return int64_t{-1};
+  } else if (al_at(s, i) == int64_t{47}) {
+    return i;
+  } else {
+    return xat_last_slash(s, al_fx_sub(i, int64_t{1}));
+  }
+}
+
+/// Trim trailing CR/LF characters from s.
+// local
+[[nodiscard]] AlVal xat_rg_rstrip_nl(auto s) {
+  const auto n = al_len(s);
+  if ((n > int64_t{0}) &&
+    ((al_at(s, al_fx_sub(n, int64_t{1})) == int64_t{10}) ||
+      (al_at(s, al_fx_sub(n, int64_t{1})) == int64_t{13}))) {
+    return xat_rg_rstrip_nl(al_sub(s, int64_t{0}, al_fx_sub(n, int64_t{1})));
+  } else {
+    return s;
+  }
+}
+
+/// Prefix every path in paths with repo root.
+// local
+[[nodiscard]] AlVal xat_rg_prefix_paths(auto repo, auto paths) {
+  if (al_is_null(paths)) {
+    return nullptr;
+  } else {
+    return al_cons(xat_path_join(repo, al_head(paths)), xat_rg_prefix_paths(repo, al_tail(paths)));
+  }
+}
+
+/// Create an exclusive temporary file under dir with prefix using mktemp, or "" on failure.
+// local
+// effects: !exec
+[[nodiscard]] AlVal xat_rg_mktemp(auto dir, auto pfx) {
+  const auto r = al_sys_exec(al_list("/bin/sh", "-c", "mktemp -- \"$1/$2.XXXXXX\"", "_", dir, pfx), "");
+  if (al_head(r) == int64_t{0}) {
+    return xat_rg_rstrip_nl(al_head(al_tail(r)));
+  } else {
+    return "";
+  }
+}
+
+/// Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+// local
+// effects: (!fs !try)
+[[nodiscard]] AlVal xat_rg_rename_exact(auto src, auto dst) {
+  const auto r = al_try([=]() -> AlVal {
+    return sys_rename(src, dst);
+  });
+  return al_and(al_eq(al_at_c<0>(r), al_sym("ok")), [&]() -> AlVal { return al_at_c<1>(r); });
+}
+
+/// Atomic Make-free fallback build of build/alien-compiler-selftest for Phase 23.
+// local
+// effects: (!io !fs !exec !try)
+[[nodiscard]] AlVal xat_rg_build_selftest_direct(auto repo, auto comp, auto bin) {
+  const auto bdir = xat_path_join(repo, "build");
+  const auto all_dst = xat_path_join(repo, "build/xa_compiler_selftest_all.aln");
+  const auto tmp_src = xat_rg_mktemp(bdir, ".st_all");
+  const auto tmp_bin = xat_rg_mktemp(bdir, ".st_bin");
+  if (al_equal(tmp_src, "") || al_equal(tmp_bin, "")) {
+    if (!(al_equal(tmp_src, ""))) {
+      (void)(al_sys_exec(al_list("/bin/rm", "-f", "--", tmp_src), ""));
+    }
+    if (!(al_equal(tmp_bin, ""))) {
+      (void)(al_sys_exec(al_list("/bin/rm", "-f", "--", tmp_bin), ""));
+    }
+    return al_cat("Regress: failed to create temp files under ", bdir);
+  } else {
+    const auto files = xat_rg_prefix_paths(repo, al_cons("src/xa_compiler_all.aln", xat_rg_selftest_modules()));
+    [[maybe_unused]] const auto _w = al_write_file(tmp_src, xat_rg_concat_files(files, nullptr));
+    const auto res = al_sys_exec(al_list(
+      comp,
+      "--call",
+      "xa-compile-air-m4b-elf-packed",
+      "--aln-file-arg",
+      tmp_src,
+      "--out-elf",
+      tmp_bin
+    ), "");
+    if (!(al_head(res) == int64_t{0})) {
+      (void)(al_sys_exec(al_list("/bin/rm", "-f", "--", tmp_src, tmp_bin), ""));
+      return al_cat("Regress: failed to build ", bin, ": ", al_head(al_tail(res)), al_nth(int64_t{2}, res));
+    } else {
+      const auto cm = al_sys_exec(al_list("/bin/chmod", "0755", tmp_bin), "");
+      const auto ok_cm = (al_head(cm) == int64_t{0});
+      const auto ok_s = al_if(al_truthy(ok_cm), [&]() { return xat_rg_rename_exact(tmp_src, all_dst); }, [&]() { return nullptr; });
+      const auto ok_b = al_if(al_truthy(ok_s), [&]() { return xat_rg_rename_exact(tmp_bin, bin); }, [&]() { return nullptr; });
+      if (al_truthy(ok_b)) {
+        return "";
+      } else {
+        (void)(al_sys_exec(al_list("/bin/rm", "-f", "--", tmp_src, tmp_bin), ""));
+        return al_cat("Regress: failed to install ", bin, " (exact rename refused or chmod failed)");
+      }
+    }
+  }
+}
+
+/// Ensure build/alien-compiler-selftest exists and is fresh on Linux when the selected corpus uses it, recording its
+/// resolved path under td/selftest_compiler so out-of-checkout regress runs pass SELFTEST_COMPILER to child fixtures.
+// local
+// effects: (!io !fs !exec !try)
+[[nodiscard]] AlVal xat_rg_ensure_selftest(auto cfg, auto comp, auto specs, auto td) {
+  const auto os = al_head(al_tail(al_sys_exec(al_list("uname", "-s"), "")));
+  const auto env_r = al_sys_exec(al_list("printenv", "SELFTEST_COMPILER"), "");
+  const auto override_ = al_if((al_head(env_r) == int64_t{0}), [&]() { return xat_rg_rstrip_nl(al_head(al_tail(env_r))); }, [&]() { return ""; });
+  if (al_string_find(os, "Darwin", int64_t{0}) >= int64_t{0}) {
+    return "";
+  } else if (!al_truthy(xat_rg_specs_need_selftest_p(specs))) {
+    return "";
+  } else if (al_len(override_) > int64_t{0}) {
+    (void)(al_write_file(xat_path_join(td, "selftest_compiler"), override_));
+    return "";
+  } else {
+    const auto repo = xat_rg_repo_root(al_get(cfg, "dir"));
+    const auto bin = xat_path_join(repo, "build/alien-compiler-selftest");
+    const auto st_r = al_try([=]() -> AlVal {
+      return al_sys_stat(bin);
+    });
+    const auto st = al_if(al_eq(al_at_c<0>(st_r), al_sym("ok")), [&]() { return al_at_c<1>(st_r); }, [&]() { return nullptr; });
+    const auto exec_p = ((!al_is_null(st)) &&
+      (!(al_truthy(al_nth(int64_t{3}, st)))) &&
+      (!((al_nth(int64_t{2}, st) & int64_t{73}) == int64_t{0})));
+    const auto bin_mt = al_if(al_truthy(exec_p), [&]() { return al_nth(int64_t{1}, st); }, [&]() { return int64_t{-1}; });
+    const auto inputs = al_cons(comp, xat_rg_prefix_paths(repo, al_cons("src/xa_compiler_all.aln", xat_rg_selftest_modules())));
+    const auto err = [&]() -> AlVal {
+      if ((bin_mt > int64_t{0}) && al_truthy(xat_rg_inputs_older_p(inputs, bin_mt))) {
+        return "";
+      } else {
+        const auto mk = al_sys_exec(al_list("/bin/sh", "-c", "command -v make"), "");
+        const auto mk_bin = al_if((al_head(mk) == int64_t{0}), [&]() { return xat_rg_rstrip_nl(al_head(al_tail(mk))); }, [&]() { return ""; });
+        if (al_len(mk_bin) > int64_t{0}) {
+          const auto br = al_sys_exec(al_list(mk_bin, "-C", repo, "-s", "build/alien-compiler-selftest"), "");
+          if (al_head(br) == int64_t{0}) {
+            return "";
+          } else {
+            return al_cat("Regress: make -C ", repo, " -s build/alien-compiler-selftest failed: ", al_head(al_tail(br)), al_nth(int64_t{2}, br));
+          }
+        } else {
+          return xat_rg_build_selftest_direct(repo, comp, bin);
+        }
+      }
+    }();
+    if (al_equal(err, "")) {
+      (void)(al_write_file(xat_path_join(td, "selftest_compiler"), bin));
+      return "";
+    } else {
+      return err;
+    }
   }
 }
 

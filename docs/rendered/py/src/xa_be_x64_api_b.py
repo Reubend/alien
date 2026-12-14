@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 227 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 228 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4241,4 +4241,13 @@ def xa_be_x64_r3_latch_fallthrough(ord, blks, air_fn):
         l = nth(2, hit)
         o1 = xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(ord0, g, None), b, g, None)
         return xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(o1, l, None), g, l, None)
+
+# Selftest helper: check whether an IR list contains any instruction with the given opcode number.
+def xa_be_x64_ir_has_op_p(ir, op):
+    if (ir is None):
+        return None
+    elif (pairp(head(ir)) and al_num_eq(head(head(ir)), op)):
+        return True
+    else:
+        return xa_be_x64_ir_has_op_p(tail(ir), op)
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 104 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1170,7 +1170,7 @@ function xaR5aJdecHuff(acc: unknown): unknown {
     return cons([sym("lbl"), ".Lr5a_jda_sl"], __th_20);
   })();
   const a6s = xaR5aJdecSlow(512n, ".Lr5a_jacs", ".Lr5a_jda_sym", a6);
-  const a6u = (() => {
+  const __th_1 = (() => {
     const __th_1 = a6s;
     const __th_2 = cons([sym("lbl"), ".Lr5a_jda_unf"], __th_1);
     const __th_3 = cons([sym("ubfm"), 0n, 0n, 6n, 31n], __th_2);
@@ -1193,36 +1193,35 @@ function xaR5aJdecHuff(acc: unknown): unknown {
     const __th_20 = cons([sym("cmp-i"), 16n, 64n], __th_19);
     return cons([sym("bcond"), "hs", ".Lr5a_jd_rb"], __th_20);
   })();
-  const a7 = xaR5aJdecRefill(".Lr5a_ja2", a6u);
-  const __th_1 = a7;
-  const __th_2 = cons([sym("cmp-r"), 9n, 25n], __th_1);
-  const __th_3 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_2);
-  const __th_4 = cons([sym("movz"), 1n, 64n, 0n], __th_3);
-  const __th_5 = cons([sym("sub-r"), 1n, 1n, 9n], __th_4);
-  const __th_6 = cons([sym("lsrv"), 0n, 24n, 1n], __th_5);
-  const __th_7 = cons([sym("cmp-i"), 24n, 0n], __th_6);
-  const __th_8 = cons([sym("bcond"), "lt", ".Lr5a_jda_p"], __th_7);
-  const __th_9 = cons(xaR5aR3(2854223872n, 2n, 31n, 24n), __th_8);
-  const __th_10 = cons([sym("lsrv"), 2n, 2n, 1n], __th_9);
-  const __th_11 = cons([sym("sub-r"), 0n, 31n, 2n], __th_10);
-  const __th_12 = cons([sym("lbl"), ".Lr5a_jda_p"], __th_11);
-  const __th_13 = cons([sym("lslv"), 24n, 24n, 9n], __th_12);
-  const __th_14 = cons([sym("sub-r"), 25n, 25n, 9n], __th_13);
-  const __th_15 = cons([sym("lbl"), ".Lr5a_jda_st"], __th_14);
-  const __th_16 = cons([sym("ldr-rw"), 2n, 15n, 16n, 1n], __th_15);
-  const __th_17 = cons([sym("ubfm"), 6n, 2n, 0n, 15n], __th_16);
-  const __th_18 = cons([sym("sbfm"), 2n, 2n, 16n, 31n], __th_17);
-  const __th_19 = cons([sym("mul"), 0n, 0n, 2n], __th_18);
-  const __th_20 = cons([sym("add-i"), 11n, 0n, 1024n], __th_19);
-  const __th_21 = cons([sym("cmp-i"), 11n, 2047n], __th_20);
-  const __th_22 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_21);
-  const __th_23 = cons([sym("add-i"), 11n, 31n, 256n], __th_22);
-  const __th_24 = cons([sym("add-r-lsl"), 11n, 11n, 6n, 1n], __th_23);
-  const __th_25 = cons([sym("str-w"), 0n, 11n, 0n], __th_24);
-  const __th_26 = cons([sym("movz"), 17n, 1n, 0n], __th_25);
-  const __th_27 = cons([sym("add-i"), 16n, 16n, 1n], __th_26);
-  const __th_28 = cons([sym("b"), ".Lr5a_jda_lp"], __th_27);
-  return cons([sym("lbl"), ".Lr5a_jda_end"], __th_28);
+  const __th_2 = xaR5aJdecRefill(".Lr5a_ja2", __th_1);
+  const __th_3 = cons([sym("cmp-r"), 9n, 25n], __th_2);
+  const __th_4 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_3);
+  const __th_5 = cons([sym("movz"), 1n, 64n, 0n], __th_4);
+  const __th_6 = cons([sym("sub-r"), 1n, 1n, 9n], __th_5);
+  const __th_7 = cons([sym("lsrv"), 0n, 24n, 1n], __th_6);
+  const __th_8 = cons([sym("cmp-i"), 24n, 0n], __th_7);
+  const __th_9 = cons([sym("bcond"), "lt", ".Lr5a_jda_p"], __th_8);
+  const __th_10 = cons(xaR5aR3(2854223872n, 2n, 31n, 24n), __th_9);
+  const __th_11 = cons([sym("lsrv"), 2n, 2n, 1n], __th_10);
+  const __th_12 = cons([sym("sub-r"), 0n, 31n, 2n], __th_11);
+  const __th_13 = cons([sym("lbl"), ".Lr5a_jda_p"], __th_12);
+  const __th_14 = cons([sym("lslv"), 24n, 24n, 9n], __th_13);
+  const __th_15 = cons([sym("sub-r"), 25n, 25n, 9n], __th_14);
+  const __th_16 = cons([sym("lbl"), ".Lr5a_jda_st"], __th_15);
+  const __th_17 = cons([sym("ldr-rw"), 2n, 15n, 16n, 1n], __th_16);
+  const __th_18 = cons([sym("ubfm"), 6n, 2n, 0n, 15n], __th_17);
+  const __th_19 = cons([sym("sbfm"), 2n, 2n, 16n, 31n], __th_18);
+  const __th_20 = cons([sym("mul"), 0n, 0n, 2n], __th_19);
+  const __th_21 = cons([sym("add-i"), 11n, 0n, 1024n], __th_20);
+  const __th_22 = cons([sym("cmp-i"), 11n, 2047n], __th_21);
+  const __th_23 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_22);
+  const __th_24 = cons([sym("add-i"), 11n, 31n, 256n], __th_23);
+  const __th_25 = cons([sym("add-r-lsl"), 11n, 11n, 6n, 1n], __th_24);
+  const __th_26 = cons([sym("str-w"), 0n, 11n, 0n], __th_25);
+  const __th_27 = cons([sym("movz"), 17n, 1n, 0n], __th_26);
+  const __th_28 = cons([sym("add-i"), 16n, 16n, 1n], __th_27);
+  const __th_29 = cons([sym("b"), ".Lr5a_jda_lp"], __th_28);
+  return cons([sym("lbl"), ".Lr5a_jda_end"], __th_29);
 }
 
 /**
@@ -1769,6 +1768,70 @@ function xaR5aJencHuff(acc: unknown): unknown {
   return xaR5aJencPut64(".Lr5a_jeeb", a6);
 }
 
+/** Emit the AArch64 JPEG fast-encoder epilogue: MCU loop advance, bit-buffer byte drain, state storeback, and restore. */
+// local
+function xaR5aJencRowEpilogue(acc: unknown): unknown {
+  const __th_1 = acc;
+  const __th_2 = cons([sym("lbl"), ".Lr5a_je_bdn"], __th_1);
+  const __th_3 = cons([sym("ldr-x"), 5n, 31n, 1024n], __th_2);
+  const __th_4 = cons([sym("cbz"), 5n, ".Lr5a_jem_nx"], __th_3);
+  const __th_5 = cons([sym("ldr-x"), 7n, 31n, 1056n], __th_4);
+  const __th_6 = cons([sym("add-i"), 7n, 7n, 1n], __th_5);
+  const __th_7 = cons([sym("str-x"), 7n, 31n, 1056n], __th_6);
+  const __th_8 = cons([sym("cmp-i"), 7n, 6n], __th_7);
+  const __th_9 = cons([sym("bcond"), "lo", ".Lr5a_jeb_lp"], __th_8);
+  const __th_10 = cons([sym("lbl"), ".Lr5a_jem_nx"], __th_9);
+  const __th_11 = cons([sym("add-i"), 26n, 26n, 1n], __th_10);
+  const __th_12 = cons([sym("b"), ".Lr5a_jem_lp"], __th_11);
+  const __th_13 = cons([sym("lbl"), ".Lr5a_je_err"], __th_12);
+  const __th_14 = cons([sym("movz"), 0n, 2n, 0n], __th_13);
+  const __th_15 = cons([sym("str-w"), 0n, 19n, 24n], __th_14);
+  const __th_16 = cons([sym("lbl"), ".Lr5a_je_dn"], __th_15);
+  const __th_17 = cons([sym("cmp-i"), 25n, 8n], __th_16);
+  const __th_18 = cons([sym("bcond"), "lo", ".Lr5a_je_st"], __th_17);
+  const __th_19 = cons([sym("sub-i"), 25n, 25n, 8n], __th_18);
+  const __th_20 = cons([sym("lsrv"), 0n, 24n, 25n], __th_19);
+  const __th_21 = cons([sym("ubfm"), 0n, 0n, 0n, 7n], __th_20);
+  const __th_22 = cons([sym("str-b"), 0n, 22n, 0n], __th_21);
+  const __th_23 = cons([sym("add-i"), 22n, 22n, 1n], __th_22);
+  const __th_24 = cons([sym("cmp-i"), 0n, 255n], __th_23);
+  const __th_25 = cons([sym("bcond"), "ne", ".Lr5a_je_dn"], __th_24);
+  const __th_26 = cons([sym("str-b"), 31n, 22n, 0n], __th_25);
+  const __th_27 = cons([sym("add-i"), 22n, 22n, 1n], __th_26);
+  const __th_28 = cons([sym("b"), ".Lr5a_je_dn"], __th_27);
+  const __th_29 = cons([sym("lbl"), ".Lr5a_je_st"], __th_28);
+  const __th_30 = cons([sym("movz"), 0n, 1n, 0n], __th_29);
+  const __th_31 = cons([sym("lslv"), 0n, 0n, 25n], __th_30);
+  const __th_32 = cons([sym("sub-i"), 0n, 0n, 1n], __th_31);
+  const __th_33 = cons([sym("and-r"), 24n, 24n, 0n], __th_32);
+  const __th_34 = cons([sym("sub-r"), 22n, 22n, 19n], __th_33);
+  const __th_35 = cons([sym("str-w"), 22n, 19n, 0n], __th_34);
+  const __th_36 = cons([sym("stur-x"), 24n, 19n, 12n], __th_35);
+  const __th_37 = cons([sym("str-w"), 25n, 19n, 20n], __th_36);
+  const __th_38 = cons([sym("ldr-x"), 0n, 31n, 1072n], __th_37);
+  const __th_39 = cons([sym("add-i"), 0n, 0n, 2048n], __th_38);
+  const __th_40 = cons([sym("str-w"), 0n, 19n, 28n], __th_39);
+  const __th_41 = cons([sym("ldr-x"), 0n, 31n, 1080n], __th_40);
+  const __th_42 = cons([sym("add-i"), 0n, 0n, 2048n], __th_41);
+  const __th_43 = cons([sym("str-w"), 0n, 19n, 32n], __th_42);
+  const __th_44 = cons([sym("ldr-x"), 0n, 31n, 1088n], __th_43);
+  const __th_45 = cons([sym("add-i"), 0n, 0n, 2048n], __th_44);
+  const __th_46 = cons([sym("str-w"), 0n, 19n, 36n], __th_45);
+  const __th_47 = cons([sym("str-w"), 26n, 19n, 56n], __th_46);
+  const __th_48 = cons([sym("ldr-x"), 19n, 31n, 1120n], __th_47);
+  const __th_49 = cons([sym("ldr-x"), 20n, 31n, 1128n], __th_48);
+  const __th_50 = cons([sym("ldr-x"), 21n, 31n, 1136n], __th_49);
+  const __th_51 = cons([sym("ldr-x"), 22n, 31n, 1144n], __th_50);
+  const __th_52 = cons([sym("ldr-x"), 23n, 31n, 1152n], __th_51);
+  const __th_53 = cons([sym("ldr-x"), 24n, 31n, 1160n], __th_52);
+  const __th_54 = cons([sym("ldr-x"), 25n, 31n, 1168n], __th_53);
+  const __th_55 = cons([sym("ldr-x"), 26n, 31n, 1176n], __th_54);
+  const __th_56 = cons([sym("ldr-x"), 27n, 31n, 1184n], __th_55);
+  const __th_57 = cons([sym("add-i"), 31n, 31n, 1216n], __th_56);
+  const __th_58 = cons([sym("movz"), 0n, 1n, 0n], __th_57);
+  return cons([sym("b"), ".Lr5a_je_r"], __th_58);
+}
+
 /**
  * Emit AArch64 NEON `flt 15 mode=0/1/11` fused JPEG fast encoder (RGB24->Y420 + NEON FDCT + Quant + Direct Huffman!).
  * Entry: x1=dp(out), x2=rp(raw), x3=pp(etab 18432B), x4=nmcu, x5=mode(0/1/11), x15=fbm>>12 (bits 4..27=stride).
@@ -1924,7 +1987,7 @@ function xaR5aJencRowOnto(acc: unknown): unknown {
     return cons([sym("bcond"), "lo", ".Lr5a_jftr"], __th_14);
   })();
   const a4 = xaR5aFdctPassOnto(a3, ".Lr5a_jfp2", 256n, 0n, true);
-  const a5 = (() => {
+  const __th_1 = (() => {
     const __th_1 = a4;
     const __th_2 = cons([sym("ldr-x"), 0n, 31n, 1064n], __th_1);
     const __th_3 = cons([sym("mov-rr"), 10n, 21n], __th_2);
@@ -1971,66 +2034,8 @@ function xaR5aJencRowOnto(acc: unknown): unknown {
     const __th_44 = cons([sym("cmp-i"), 6n, 64n], __th_43);
     return cons([sym("bcond"), "lo", ".Lr5a_jeq_lp"], __th_44);
   })();
-  const a6 = xaR5aJencHuff(a5);
-  const __th_1 = a6;
-  const __th_2 = cons([sym("lbl"), ".Lr5a_je_bdn"], __th_1);
-  const __th_3 = cons([sym("ldr-x"), 5n, 31n, 1024n], __th_2);
-  const __th_4 = cons([sym("cbz"), 5n, ".Lr5a_jem_nx"], __th_3);
-  const __th_5 = cons([sym("ldr-x"), 7n, 31n, 1056n], __th_4);
-  const __th_6 = cons([sym("add-i"), 7n, 7n, 1n], __th_5);
-  const __th_7 = cons([sym("str-x"), 7n, 31n, 1056n], __th_6);
-  const __th_8 = cons([sym("cmp-i"), 7n, 6n], __th_7);
-  const __th_9 = cons([sym("bcond"), "lo", ".Lr5a_jeb_lp"], __th_8);
-  const __th_10 = cons([sym("lbl"), ".Lr5a_jem_nx"], __th_9);
-  const __th_11 = cons([sym("add-i"), 26n, 26n, 1n], __th_10);
-  const __th_12 = cons([sym("b"), ".Lr5a_jem_lp"], __th_11);
-  const __th_13 = cons([sym("lbl"), ".Lr5a_je_err"], __th_12);
-  const __th_14 = cons([sym("movz"), 0n, 2n, 0n], __th_13);
-  const __th_15 = cons([sym("str-w"), 0n, 19n, 24n], __th_14);
-  const __th_16 = cons([sym("lbl"), ".Lr5a_je_dn"], __th_15);
-  const __th_17 = cons([sym("cmp-i"), 25n, 8n], __th_16);
-  const __th_18 = cons([sym("bcond"), "lo", ".Lr5a_je_st"], __th_17);
-  const __th_19 = cons([sym("sub-i"), 25n, 25n, 8n], __th_18);
-  const __th_20 = cons([sym("lsrv"), 0n, 24n, 25n], __th_19);
-  const __th_21 = cons([sym("ubfm"), 0n, 0n, 0n, 7n], __th_20);
-  const __th_22 = cons([sym("str-b"), 0n, 22n, 0n], __th_21);
-  const __th_23 = cons([sym("add-i"), 22n, 22n, 1n], __th_22);
-  const __th_24 = cons([sym("cmp-i"), 0n, 255n], __th_23);
-  const __th_25 = cons([sym("bcond"), "ne", ".Lr5a_je_dn"], __th_24);
-  const __th_26 = cons([sym("str-b"), 31n, 22n, 0n], __th_25);
-  const __th_27 = cons([sym("add-i"), 22n, 22n, 1n], __th_26);
-  const __th_28 = cons([sym("b"), ".Lr5a_je_dn"], __th_27);
-  const __th_29 = cons([sym("lbl"), ".Lr5a_je_st"], __th_28);
-  const __th_30 = cons([sym("movz"), 0n, 1n, 0n], __th_29);
-  const __th_31 = cons([sym("lslv"), 0n, 0n, 25n], __th_30);
-  const __th_32 = cons([sym("sub-i"), 0n, 0n, 1n], __th_31);
-  const __th_33 = cons([sym("and-r"), 24n, 24n, 0n], __th_32);
-  const __th_34 = cons([sym("sub-r"), 22n, 22n, 19n], __th_33);
-  const __th_35 = cons([sym("str-w"), 22n, 19n, 0n], __th_34);
-  const __th_36 = cons([sym("stur-x"), 24n, 19n, 12n], __th_35);
-  const __th_37 = cons([sym("str-w"), 25n, 19n, 20n], __th_36);
-  const __th_38 = cons([sym("ldr-x"), 0n, 31n, 1072n], __th_37);
-  const __th_39 = cons([sym("add-i"), 0n, 0n, 2048n], __th_38);
-  const __th_40 = cons([sym("str-w"), 0n, 19n, 28n], __th_39);
-  const __th_41 = cons([sym("ldr-x"), 0n, 31n, 1080n], __th_40);
-  const __th_42 = cons([sym("add-i"), 0n, 0n, 2048n], __th_41);
-  const __th_43 = cons([sym("str-w"), 0n, 19n, 32n], __th_42);
-  const __th_44 = cons([sym("ldr-x"), 0n, 31n, 1088n], __th_43);
-  const __th_45 = cons([sym("add-i"), 0n, 0n, 2048n], __th_44);
-  const __th_46 = cons([sym("str-w"), 0n, 19n, 36n], __th_45);
-  const __th_47 = cons([sym("str-w"), 26n, 19n, 56n], __th_46);
-  const __th_48 = cons([sym("ldr-x"), 19n, 31n, 1120n], __th_47);
-  const __th_49 = cons([sym("ldr-x"), 20n, 31n, 1128n], __th_48);
-  const __th_50 = cons([sym("ldr-x"), 21n, 31n, 1136n], __th_49);
-  const __th_51 = cons([sym("ldr-x"), 22n, 31n, 1144n], __th_50);
-  const __th_52 = cons([sym("ldr-x"), 23n, 31n, 1152n], __th_51);
-  const __th_53 = cons([sym("ldr-x"), 24n, 31n, 1160n], __th_52);
-  const __th_54 = cons([sym("ldr-x"), 25n, 31n, 1168n], __th_53);
-  const __th_55 = cons([sym("ldr-x"), 26n, 31n, 1176n], __th_54);
-  const __th_56 = cons([sym("ldr-x"), 27n, 31n, 1184n], __th_55);
-  const __th_57 = cons([sym("add-i"), 31n, 31n, 1216n], __th_56);
-  const __th_58 = cons([sym("movz"), 0n, 1n, 0n], __th_57);
-  return cons([sym("b"), ".Lr5a_je_r"], __th_58);
+  const __th_2 = xaR5aJencHuff(__th_1);
+  return xaR5aJencRowEpilogue(__th_2);
 }
 
 /** NEON Up (16B/iter), bpp=1 tight loops, bpp in {2,3,4} Sub/Avg/FirstAvg/Paeth, plus flt 7/8/10/12/13/15 ARM64 kernels! */
@@ -5816,387 +5821,6 @@ export function xaBeA64PpHoistArgBase(ir: unknown, lblM: unknown, linM: unknown,
         return xaBeA64AbEmit(v, 0n, n, ipos, pins, km, nth(4n, sc), null);
       }
     }
-  }
-}
-
-/**
- * Unit selftest covering positive and hostile-negative IR cases for gap-1 pairing, CFG avail-CSE, FP reload forwarding,
- * the cset-gap fold (never drops a `cset` a `csel` still reads), `br` liveness (unknown jump-table successors), and
- * loop base hoisting (never across a cold call path that re-enters the loop through an unconditional `b`).
- */
-export function xaBeA64OptTrackbSelftest(): unknown {
-  const g1Ok = xaBeA64PairGap1Store([
-    [sym("stur-x"), 16n, 0n, 8n],
-    [sym("movz"), 16n, 9n, 0n],
-    [sym("stur-x"), 16n, 0n, 16n],
-    [sym("ret")]
-  ], true);
-  const g1Live16 = xaBeA64PairGap1Store([
-    [sym("stur-x"), 16n, 0n, 8n],
-    [sym("movz"), 16n, 9n, 0n],
-    [sym("stur-x"), 16n, 0n, 16n],
-    [sym("add-r"), 0n, 0n, 16n],
-    [sym("ret")]
-  ], true);
-  const g1Live17 = xaBeA64PairGap1Store([
-    [sym("stur-x"), 16n, 0n, 8n],
-    [sym("movz"), 16n, 9n, 0n],
-    [sym("stur-x"), 16n, 0n, 16n],
-    [sym("add-r"), 0n, 0n, 17n],
-    [sym("ret")]
-  ], null);
-  const g1Tls = xaBeA64PairGap1Store([
-    [sym("str-x"), 16n, 28n, 216n],
-    [sym("ldr-x"), 16n, 29n, 0n],
-    [sym("str-x"), 16n, 28n, 224n],
-    [sym("ret")]
-  ], true);
-  const g1Ldp = xaBeA64PairGap1Store([
-    [sym("stur-x"), 24n, 29n, -72n],
-    [sym("ldp-off"), 24n, 25n, 29n, -14n],
-    [sym("stur-x"), 23n, 29n, -80n],
-    [sym("ret")]
-  ], true);
-  const g1LdpHaz = xaBeA64PairGap1Store([
-    [sym("stur-x"), 24n, 29n, -72n],
-    [sym("ldp-off"), 23n, 25n, 29n, -14n],
-    [sym("stur-x"), 23n, 29n, -80n],
-    [sym("ret")]
-  ], true);
-  const cseDiam = xaBeA64PpValCse([
-    [sym("lbl"), "f"],
-    [sym("add-i"), 8n, 0n, 11n],
-    [sym("ldrsw-rx"), 3n, 8n, 1n, 1n],
-    [sym("cmp-r"), 2n, 4n],
-    [sym("bcond"), "hs", ".Lc"],
-    [sym("lbl"), ".Lj"],
-    [sym("add-i"), 8n, 0n, 11n],
-    [sym("ldrsw-rx"), 5n, 8n, 2n, 1n],
-    [sym("mov-rr"), 0n, 5n],
-    [sym("ret")],
-    [sym("lbl"), ".Lc"],
-    [sym("add-r"), 2n, 2n, 4n],
-    [sym("cmp-r"), 2n, 4n],
-    [sym("bcond"), "lo", ".Lj"],
-    [sym("brk"), 0n]
-  ]);
-  const cseX16Lbl = xaBeA64PpValCse([
-    [sym("lbl"), "f"],
-    [sym("add-i"), 16n, 0n, 11n],
-    [sym("ldrsw-rx"), 3n, 16n, 1n, 1n],
-    [sym("cmp-r"), 2n, 4n],
-    [sym("bcond"), "hs", ".Lc"],
-    [sym("lbl"), ".Lj"],
-    [sym("add-i"), 16n, 0n, 11n],
-    [sym("ldrsw-rx"), 5n, 16n, 2n, 1n],
-    [sym("mov-rr"), 0n, 5n],
-    [sym("ret")],
-    [sym("lbl"), ".Lc"],
-    [sym("add-r"), 2n, 2n, 4n],
-    [sym("cmp-r"), 2n, 4n],
-    [sym("bcond"), "lo", ".Lj"],
-    [sym("brk"), 0n]
-  ]);
-  const cseLoop = xaBeA64PpValCse([
-    [sym("lbl"), "f"],
-    [sym("sbfm"), 4n, 3n, 0n, 31n],
-    [sym("cmn-i"), 4n, 1n],
-    [sym("bcond"), "ne", ".Le"],
-    [sym("lbl"), ".Lh"],
-    [sym("sbfm"), 4n, 3n, 0n, 31n],
-    [sym("cmn-i"), 4n, 1n],
-    [sym("bcond"), "ne", ".Le"],
-    [sym("ldur-x"), 3n, 0n, 3n],
-    [sym("b"), ".Lh"],
-    [sym("lbl"), ".Le"],
-    [sym("mov-rr"), 0n, 4n],
-    [sym("ret")]
-  ]);
-  const cseBm = xaBeA64PpValCse([
-    [sym("lbl"), "f"],
-    [sym("orr-bm"), 4n, 31n, 61n, 31n],
-    [sym("and-r"), 5n, 2n, 4n],
-    [sym("and-r"), 6n, 3n, 4n],
-    [sym("add-r"), 0n, 5n, 6n],
-    [sym("ret")]
-  ]);
-  const cseBr = xaBeA64PpValCse([
-    [sym("lbl"), "f"],
-    [sym("add-i"), 16n, 0n, 11n],
-    [sym("br"), 1n],
-    [sym("lbl"), ".Lj"],
-    [sym("add-i"), 16n, 0n, 11n],
-    [sym("ret")]
-  ]);
-  const cseAdr = xaBeA64PpValCse([
-    [sym("lbl"), "f"],
-    [sym("adr-lbl"), 16n, 10n],
-    [sym("movz"), 19n, 42n, 0n],
-    [sym("bl"), "rt_b_error"],
-    [sym("movz"), 19n, 7n, 0n],
-    [sym("b"), 10n],
-    [sym("lbl"), 10n],
-    [sym("movz"), 19n, 7n, 0n],
-    [sym("mov-rr"), 0n, 19n],
-    [sym("ret")]
-  ]);
-  const fpOk = xaBeA64PpFwdFpReloads([
-    [sym("lbl"), "f"],
-    [sym("stur-x"), 1n, 29n, -24n],
-    [sym("cmp-i"), 2n, 0n],
-    [sym("bcond"), "eq", ".Le"],
-    [sym("ldur-x"), 1n, 29n, -24n],
-    [sym("lbl"), ".Le"],
-    [sym("ret")]
-  ], -64n);
-  const fpAlloca = xaBeA64PpFwdFpReloads([
-    [sym("lbl"), "f"],
-    [sym("stur-x"), 1n, 29n, -80n],
-    [sym("str-x"), 2n, 0n, 0n],
-    [sym("ldur-x"), 1n, 29n, -80n],
-    [sym("ret")]
-  ], -64n);
-  const fpCall = xaBeA64PpFwdFpReloads([
-    [sym("lbl"), "f"],
-    [sym("stur-x"), 1n, 29n, -24n],
-    [sym("bl"), "rt_gc_run"],
-    [sym("ldur-x"), 1n, 29n, -24n],
-    [sym("ret")]
-  ], -64n);
-  const fpMovk = xaBeA64PpFwdFpReloads([
-    [sym("lbl"), "f"],
-    [sym("stur-x"), 1n, 29n, -24n],
-    [sym("movk"), 1n, 4660n, 16n],
-    [sym("ldur-x"), 1n, 29n, -24n],
-    [sym("ret")]
-  ], -64n);
-  const fpStrrx = xaBeA64PpFwdFpReloads([
-    [sym("lbl"), "f"],
-    [sym("stur-x"), 1n, 29n, -24n],
-    [sym("str-rx"), 2n, 29n, 3n, 0n],
-    [sym("ldur-x"), 1n, 29n, -24n],
-    [sym("ret")]
-  ], -64n);
-  const cseUnk = xaBeA64PpValCse([
-    [sym("lbl"), "f"],
-    [sym("movz"), 4n, 7n, 0n],
-    [sym("unknown-a64-op"), 4n, 5n],
-    [sym("movz"), 4n, 7n, 0n],
-    [sym("ret")]
-  ]);
-  const cgOk = xaBeA64PpTryCsetGap([sym("cset"), 2n, "lt"], [[sym("movz"), 3n, 5n, 0n], [sym("cmp-i"), 2n, 0n], [sym("csel"), 0n, 4n, 3n, "ne"], [sym("ret")]], new Map(), new Map(), new Map(), null, true, null);
-  const cgReadsR = xaBeA64PpTryCsetGap([sym("cset"), 2n, "lt"], [[sym("movz"), 3n, 5n, 0n], [sym("cmp-i"), 2n, 0n], [sym("csel"), 0n, 2n, 3n, "ne"], [sym("ret")]], new Map(), new Map(), new Map(), null, true, null);
-  const deadBr = xaBeA64PpDeadAfterP(
-    3n,
-    [[sym("br"), 16n], [sym("lbl"), 1n], [sym("movz"), 3n, 0n, 0n], [sym("ret")]],
-    new Map(),
-    new Map(),
-    null,
-    true,
-    true,
-    null,
-    16n
-  );
-  const hbReent = xaBeA64LhSelftestRun([
-    [sym("lbl"), "f"],
-    [sym("ldur-x"), 5n, 0n, 3n],
-    [sym("cmp-r"), 1n, 2n],
-    [sym("bcond"), "ge", 92n],
-    [sym("lbl"), 91n],
-    [sym("cmp-r"), 1n, 5n],
-    [sym("bcond"), "cs", 96n],
-    [sym("add-i"), 16n, 0n, 11n],
-    [sym("ldr-rx"), 6n, 16n, 1n, 0n],
-    [sym("tst-bm"), 6n, 0n, 2n],
-    [sym("bcond"), "ne", 96n],
-    [sym("lbl"), 97n],
-    [sym("add-r"), 3n, 3n, 6n],
-    [sym("add-i"), 1n, 1n, 8n],
-    [sym("cmp-r"), 1n, 2n],
-    [sym("bcond"), "lt", 91n],
-    [sym("b"), 92n],
-    [sym("lbl"), 92n],
-    [sym("mov-rr"), 0n, 3n],
-    [sym("ret")],
-    [sym("lbl"), 96n],
-    [sym("stp-pre"), 29n, 30n, 31n, -2n],
-    [sym("mov-rr"), 29n, 31n],
-    [sym("bl"), "rt_b_at"],
-    [sym("mov-rr"), 6n, 0n],
-    [sym("ldp-post"), 29n, 30n, 31n, 2n],
-    [sym("b"), 97n]
-  ]);
-  const hbMovk = xaBeA64LhSelftestRun([
-    [sym("lbl"), "f"],
-    [sym("cmp-r"), 2n, 3n],
-    [sym("bcond"), "ge", 92n],
-    [sym("lbl"), 91n],
-    [sym("add-i"), 16n, 1n, 11n],
-    [sym("ldr-rx"), 6n, 16n, 2n, 0n],
-    [sym("add-r"), 4n, 4n, 6n],
-    [sym("movk"), 1n, 4660n, 16n],
-    [sym("add-i"), 2n, 2n, 8n],
-    [sym("cmp-r"), 2n, 3n],
-    [sym("bcond"), "lt", 91n],
-    [sym("b"), 92n],
-    [sym("lbl"), 92n],
-    [sym("mov-rr"), 0n, 4n],
-    [sym("ret")]
-  ]);
-  const hbTrap = xaBeA64LhSelftestRun([
-    [sym("lbl"), "f"],
-    [sym("ldur-x"), 5n, 0n, 3n],
-    [sym("cmp-r"), 1n, 2n],
-    [sym("bcond"), "ge", 92n],
-    [sym("lbl"), 91n],
-    [sym("cmp-r"), 1n, 5n],
-    [sym("bcond"), "cs", 96n],
-    [sym("add-i"), 16n, 0n, 11n],
-    [sym("ldr-rx"), 6n, 16n, 1n, 0n],
-    [sym("add-r"), 3n, 3n, 6n],
-    [sym("add-i"), 1n, 1n, 8n],
-    [sym("cmp-r"), 1n, 2n],
-    [sym("bcond"), "lt", 91n],
-    [sym("b"), 92n],
-    [sym("lbl"), 92n],
-    [sym("mov-rr"), 0n, 3n],
-    [sym("ret")],
-    [sym("lbl"), 96n],
-    [sym("stp-pre"), 29n, 30n, 31n, -2n],
-    [sym("mov-rr"), 29n, 31n],
-    [sym("bl"), "rt_prim_oob"],
-    [sym("brk"), 0n]
-  ]);
-  return (
-    al_equal(tail(g1Ok), [[sym("movz"), 17n, 9n, 0n], [sym("stp-off"), 16n, 17n, 0n, 1n]])
-      ? (
-        (g1Live16 === null)
-          ? (
-            (g1Live17 === null)
-              ? (
-                (g1Tls === null)
-                  ? (
-                    al_equal(tail(g1Ldp), [[sym("stp-off"), 23n, 24n, 29n, -10n], [sym("ldp-off"), 24n, 25n, 29n, -14n]])
-                      ? (
-                        (g1LdpHaz === null)
-                          ? (
-                            (xaListLen(cseDiam) === 14n)
-                              ? (
-                                (xaListLen(cseX16Lbl) === 15n)
-                                  ? (
-                                    (xaListLen(cseLoop) === 13n)
-                                      ? (
-                                        al_equal(cseBm, [
-                                          [sym("lbl"), "f"],
-                                          [sym("orr-bm"), 4n, 31n, 61n, 31n],
-                                          [sym("and-bm"), 5n, 2n, 61n, 31n],
-                                          [sym("and-bm"), 6n, 3n, 61n, 31n],
-                                          [sym("add-r"), 0n, 5n, 6n],
-                                          [sym("ret")]
-                                        ])
-                                          ? (
-                                            (xaListLen(cseBr) === 6n)
-                                              ? (
-                                                (xaListLen(cseAdr) === 10n)
-                                                  ? (
-                                                    al_equal(fpOk, [
-                                                      [sym("lbl"), "f"],
-                                                      [sym("stur-x"), 1n, 29n, -24n],
-                                                      [sym("cmp-i"), 2n, 0n],
-                                                      [sym("bcond"), "eq", ".Le"],
-                                                      [sym("lbl"), ".Le"],
-                                                      [sym("ret")]
-                                                    ])
-                                                      ? (
-                                                        (xaListLen(fpAlloca) === 5n)
-                                                          ? (
-                                                            (xaListLen(fpCall) === 5n)
-                                                              ? (
-                                                                (xaListLen(fpMovk) === 5n)
-                                                                  ? (
-                                                                    (xaListLen(fpStrrx) === 5n)
-                                                                      ? (
-                                                                        (xaListLen(cseUnk) === 5n)
-                                                                          ? (
-                                                                            (!(cgOk === null))
-                                                                              ? (
-                                                                                (cgReadsR === null)
-                                                                                  ? (
-                                                                                    (deadBr === null)
-                                                                                      ? (
-                                                                                        (hbReent === null)
-                                                                                          ? ((hbMovk === null) ? ((!(hbTrap === null)) ? xaBeA64Wave2Selftest() : null) : null)
-                                                                                          : null
-                                                                                      )
-                                                                                      : null
-                                                                                  )
-                                                                                  : null
-                                                                              )
-                                                                              : null
-                                                                          )
-                                                                          : null
-                                                                      )
-                                                                      : null
-                                                                  )
-                                                                  : null
-                                                              )
-                                                              : null
-                                                          )
-                                                          : null
-                                                      )
-                                                      : null
-                                                  )
-                                                  : null
-                                              )
-                                              : null
-                                          )
-                                          : null
-                                      )
-                                      : null
-                                  )
-                                  : null
-                              )
-                              : null
-                          )
-                          : null
-                      )
-                      : null
-                  )
-                  : null
-              )
-              : null
-          )
-          : null
-      )
-      : null
-  );
-}
-
-/** Selftest helper: run `xa-be-a64-pp-hoist-base-off` on `ir` with fresh liveness, returning the rewrite or nil if unchanged. */
-// local
-function xaBeA64LhSelftestRun(ir: unknown): unknown {
-  const sp = xaBeA64PeepSplitBlksEx(
-    ir,
-    0n,
-    null,
-    null,
-    null,
-    0n,
-    0n,
-    477630463n,
-    477626369n,
-    null,
-    null,
-    null,
-    new Map(),
-    null
-  );
-  const lin = xaBeA64PeepLiveSolve(nth(0n, sp), nth(1n, sp), new Map(), 477626369n, null, 8n);
-  const rw = xaBeA64PpHoistBaseOff(ir, nth(1n, sp), lin, null, null, null);
-  if (al_eq(rw, ir)) {
-    return null;
-  } else {
-    return rw;
   }
 }
 

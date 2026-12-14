@@ -4,8 +4,8 @@
 ;;; Shards (concatenated in this order): xa_be_x64.aln (sections 0-4: pure helpers, runtime ABI,
 ;;; registers/frame, low-level emitter, MIR builder), xa_be_x64_isel_a.aln, xa_be_x64_isel_b.aln and xa_be_x64_isel_c.aln (5),
 ;;; xa_be_x64_term.aln (6-7), xa_be_x64_peep.aln, xa_be_x64_opts_a.aln and xa_be_x64_opts_b.aln (8a-8c),
-;;; xa_be_x64_api.aln and xa_be_x64_api_b.aln (8d + 8b-jit), xa_be_x64_selftest_a.aln and xa_be_x64_selftest_b.aln (9),
-;;; xa_be_x64_leaf.aln (9b).
+;;; xa_be_x64_api.aln and xa_be_x64_api_b.aln (8d + 8b-jit), xa_be_x64_tramp.aln (9: C-ABI/Win64/POSIX trampolines),
+;;; xa_be_x64_leaf.aln (9b); built-in selftests live in tests/compiler/selftest/xa_be_x64_selftest_{a,b}.aln.
 
 ;;; ============================================================================
 ;;; 0. Pure Stage-0 Helpers

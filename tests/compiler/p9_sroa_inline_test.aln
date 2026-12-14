@@ -22,6 +22,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns a non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -361,6 +362,7 @@
          (work (if (pairp args) (car args) "build/p9_sroa_inline_test"))
          (alien (env-or "ALIEN" "build/alien"))
          (comp (env-or "COMPILER" "build/alien-compiler"))
+         (st-comp (tk/resolve-selftest-compiler))
          (ev (env-or "EVAL" "build/alien-eval"))
          (irv (env-or "IRV" "build/alien-ir-verify"))
          (qemu (sh/find-qemu-aarch64))
@@ -372,7 +374,7 @@
          (_w1 (write-file src (cat defs (cat (esc-src) (prints-src)))))
          (_w2 (write-file asrc (cat defs (alloc-main-src))))
          (_w3 (write-file wsrc (cat defs (wasm-main-src))))
-         (st (sh/exec-cmd (list comp "--call" "xa-air-opt-selftest") ""))
+         (st (sh/exec-cmd (list st-comp "--call" "xa-air-opt-selftest") ""))
          (f0 (report (s/starts-with (at st 1) "(t ") "xa-air-opt-selftest (SROA fixtures)" (s/trunc (at st 1) 600 "...")))
          (fails (fx+ (fx+ f0 (check-runs alien ev qemu src work))
                      (fx+ (fx+ (check-alloc alien qemu asrc work) (check-ir alien irv comp src work))

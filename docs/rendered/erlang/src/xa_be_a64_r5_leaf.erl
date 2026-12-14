@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 105 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 104 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_a64_r5_media_leaf_ir/2, xa_be_a64_pair_gap1_store/2, xa_be_a64_pp_re_pair/3, xa_be_a64_pp_fold_shift_pub/8, xa_be_a64_pp_ext_rule/8, xa_be_a64_pp_try_cset_gap/8, xa_be_a64_pp_val_cse/1, xa_be_a64_pp_fwd_fp_reloads/2, xa_be_a64_lh_regoff_op_p/1, xa_be_a64_lh_regoff_st_p/1, xa_be_a64_lh_jmp_tgt/1, xa_be_a64_lh_live_at/3, xa_be_a64_lh_index_pub/5, xa_be_a64_lh_vec_tail/4, xa_be_a64_pp_hoist_base_off/6, xa_be_a64_ab_trap_p/1, xa_be_a64_pp_hoist_arg_base/6, xa_be_a64_opt_trackb_selftest/0, xa_be_a64_peep_fold_csel_fuse3/3]).
+-export([xa_a64_r5_media_leaf_ir/2, xa_be_a64_pair_gap1_store/2, xa_be_a64_pp_re_pair/3, xa_be_a64_pp_fold_shift_pub/8, xa_be_a64_pp_ext_rule/8, xa_be_a64_pp_try_cset_gap/8, xa_be_a64_pp_val_cse/1, xa_be_a64_pp_fwd_fp_reloads/2, xa_be_a64_lh_regoff_op_p/1, xa_be_a64_lh_regoff_st_p/1, xa_be_a64_lh_jmp_tgt/1, xa_be_a64_lh_live_at/3, xa_be_a64_lh_index_pub/5, xa_be_a64_lh_vec_tail/4, xa_be_a64_pp_hoist_base_off/6, xa_be_a64_ab_trap_p/1, xa_be_a64_pp_hoist_arg_base/6, xa_be_a64_peep_fold_csel_fuse3/3]).
 
 %% Encode a 3-register ARMv8 instruction word `(base | rm<<16 | rn<<5 | rd)` as `(raw-u32 w)`.
 % local
@@ -1101,7 +1101,7 @@ xa_r5a_jdec_huff(Acc) ->
         al_cons([lbl, ".Lr5a_jda_sl"], _Th20_1)
     end,
     A6s = xa_r5a_jdec_slow(512, ".Lr5a_jacs", ".Lr5a_jda_sym", A6),
-    A6u = begin
+    _Th1_6 = begin
         _Th1_5 = A6s,
         _Th2_5 = al_cons([lbl, ".Lr5a_jda_unf"], _Th1_5),
         _Th3_5 = al_cons([ubfm, 0, 0, 6, 31], _Th2_5),
@@ -1124,36 +1124,35 @@ xa_r5a_jdec_huff(Acc) ->
         _Th20_2 = al_cons(['cmp-i', 16, 64], _Th19_2),
         al_cons([bcond, "hs", ".Lr5a_jd_rb"], _Th20_2)
     end,
-    A7 = xa_r5a_jdec_refill(".Lr5a_ja2", A6u),
-    _Th1_6 = A7,
-    _Th2_6 = al_cons(['cmp-r', 9, 25], _Th1_6),
-    _Th3_6 = al_cons([bcond, "hi", ".Lr5a_jd_rb"], _Th2_6),
-    _Th4_6 = al_cons([movz, 1, 64, 0], _Th3_6),
-    _Th5_6 = al_cons(['sub-r', 1, 1, 9], _Th4_6),
-    _Th6_6 = al_cons([lsrv, 0, 24, 1], _Th5_6),
-    _Th7_6 = al_cons(['cmp-i', 24, 0], _Th6_6),
-    _Th8_5 = al_cons([bcond, "lt", ".Lr5a_jda_p"], _Th7_6),
-    _Th9_4 = al_cons(xa_r5a_r3(2854223872, 2, 31, 24), _Th8_5),
-    _Th10_4 = al_cons([lsrv, 2, 2, 1], _Th9_4),
-    _Th11_4 = al_cons(['sub-r', 0, 31, 2], _Th10_4),
-    _Th12_4 = al_cons([lbl, ".Lr5a_jda_p"], _Th11_4),
-    _Th13_4 = al_cons([lslv, 24, 24, 9], _Th12_4),
-    _Th14_4 = al_cons(['sub-r', 25, 25, 9], _Th13_4),
-    _Th15_4 = al_cons([lbl, ".Lr5a_jda_st"], _Th14_4),
-    _Th16_4 = al_cons(['ldr-rw', 2, 15, 16, 1], _Th15_4),
-    _Th17_4 = al_cons([ubfm, 6, 2, 0, 15], _Th16_4),
-    _Th18_3 = al_cons([sbfm, 2, 2, 16, 31], _Th17_4),
-    _Th19_3 = al_cons([mul, 0, 0, 2], _Th18_3),
-    _Th20_3 = al_cons(['add-i', 11, 0, 1024], _Th19_3),
-    _Th21_1 = al_cons(['cmp-i', 11, 2047], _Th20_3),
-    _Th22_1 = al_cons([bcond, "hi", ".Lr5a_jd_rb"], _Th21_1),
-    _Th23_1 = al_cons(['add-i', 11, 31, 256], _Th22_1),
-    _Th24_1 = al_cons(['add-r-lsl', 11, 11, 6, 1], _Th23_1),
-    _Th25_1 = al_cons(['str-w', 0, 11, 0], _Th24_1),
-    _Th26_1 = al_cons([movz, 17, 1, 0], _Th25_1),
-    _Th27_1 = al_cons(['add-i', 16, 16, 1], _Th26_1),
-    _Th28_1 = al_cons([b, ".Lr5a_jda_lp"], _Th27_1),
-    al_cons([lbl, ".Lr5a_jda_end"], _Th28_1).
+    _Th2_6 = xa_r5a_jdec_refill(".Lr5a_ja2", _Th1_6),
+    _Th3_6 = al_cons(['cmp-r', 9, 25], _Th2_6),
+    _Th4_6 = al_cons([bcond, "hi", ".Lr5a_jd_rb"], _Th3_6),
+    _Th5_6 = al_cons([movz, 1, 64, 0], _Th4_6),
+    _Th6_6 = al_cons(['sub-r', 1, 1, 9], _Th5_6),
+    _Th7_6 = al_cons([lsrv, 0, 24, 1], _Th6_6),
+    _Th8_5 = al_cons(['cmp-i', 24, 0], _Th7_6),
+    _Th9_4 = al_cons([bcond, "lt", ".Lr5a_jda_p"], _Th8_5),
+    _Th10_4 = al_cons(xa_r5a_r3(2854223872, 2, 31, 24), _Th9_4),
+    _Th11_4 = al_cons([lsrv, 2, 2, 1], _Th10_4),
+    _Th12_4 = al_cons(['sub-r', 0, 31, 2], _Th11_4),
+    _Th13_4 = al_cons([lbl, ".Lr5a_jda_p"], _Th12_4),
+    _Th14_4 = al_cons([lslv, 24, 24, 9], _Th13_4),
+    _Th15_4 = al_cons(['sub-r', 25, 25, 9], _Th14_4),
+    _Th16_4 = al_cons([lbl, ".Lr5a_jda_st"], _Th15_4),
+    _Th17_4 = al_cons(['ldr-rw', 2, 15, 16, 1], _Th16_4),
+    _Th18_3 = al_cons([ubfm, 6, 2, 0, 15], _Th17_4),
+    _Th19_3 = al_cons([sbfm, 2, 2, 16, 31], _Th18_3),
+    _Th20_3 = al_cons([mul, 0, 0, 2], _Th19_3),
+    _Th21_1 = al_cons(['add-i', 11, 0, 1024], _Th20_3),
+    _Th22_1 = al_cons(['cmp-i', 11, 2047], _Th21_1),
+    _Th23_1 = al_cons([bcond, "hi", ".Lr5a_jd_rb"], _Th22_1),
+    _Th24_1 = al_cons(['add-i', 11, 31, 256], _Th23_1),
+    _Th25_1 = al_cons(['add-r-lsl', 11, 11, 6, 1], _Th24_1),
+    _Th26_1 = al_cons(['str-w', 0, 11, 0], _Th25_1),
+    _Th27_1 = al_cons([movz, 17, 1, 0], _Th26_1),
+    _Th28_1 = al_cons(['add-i', 16, 16, 1], _Th27_1),
+    _Th29_1 = al_cons([b, ".Lr5a_jda_lp"], _Th28_1),
+    al_cons([lbl, ".Lr5a_jda_end"], _Th29_1).
 
 %% Emit AArch64 NEON `flt 15 bpp=2` (Baseline 4:2:0 JPEG MCU-row decoder: fused Huffman + DC-only + NEON 8x8 IDCT!).
 %% Entry: x1=dp, x2=rp, x3=pp(tab 19456B), x4=st_off, x15=fbm>>12 (bits 4..27=pw, bits 28..51=nmcu).
@@ -1705,6 +1704,69 @@ xa_r5a_jenc_huff(Acc) ->
     end,
     xa_r5a_jenc_put64(".Lr5a_jeeb", A6).
 
+%% Emit the AArch64 JPEG fast-encoder epilogue: MCU loop advance, bit-buffer byte drain, state storeback, and restore.
+% local
+xa_r5a_jenc_row_epilogue(Acc) ->
+    _Th1 = Acc,
+    _Th2 = al_cons([lbl, ".Lr5a_je_bdn"], _Th1),
+    _Th3 = al_cons(['ldr-x', 5, 31, 1024], _Th2),
+    _Th4 = al_cons([cbz, 5, ".Lr5a_jem_nx"], _Th3),
+    _Th5 = al_cons(['ldr-x', 7, 31, 1056], _Th4),
+    _Th6 = al_cons(['add-i', 7, 7, 1], _Th5),
+    _Th7 = al_cons(['str-x', 7, 31, 1056], _Th6),
+    _Th8 = al_cons(['cmp-i', 7, 6], _Th7),
+    _Th9 = al_cons([bcond, "lo", ".Lr5a_jeb_lp"], _Th8),
+    _Th10 = al_cons([lbl, ".Lr5a_jem_nx"], _Th9),
+    _Th11 = al_cons(['add-i', 26, 26, 1], _Th10),
+    _Th12 = al_cons([b, ".Lr5a_jem_lp"], _Th11),
+    _Th13 = al_cons([lbl, ".Lr5a_je_err"], _Th12),
+    _Th14 = al_cons([movz, 0, 2, 0], _Th13),
+    _Th15 = al_cons(['str-w', 0, 19, 24], _Th14),
+    _Th16 = al_cons([lbl, ".Lr5a_je_dn"], _Th15),
+    _Th17 = al_cons(['cmp-i', 25, 8], _Th16),
+    _Th18 = al_cons([bcond, "lo", ".Lr5a_je_st"], _Th17),
+    _Th19 = al_cons(['sub-i', 25, 25, 8], _Th18),
+    _Th20 = al_cons([lsrv, 0, 24, 25], _Th19),
+    _Th21 = al_cons([ubfm, 0, 0, 0, 7], _Th20),
+    _Th22 = al_cons(['str-b', 0, 22, 0], _Th21),
+    _Th23 = al_cons(['add-i', 22, 22, 1], _Th22),
+    _Th24 = al_cons(['cmp-i', 0, 255], _Th23),
+    _Th25 = al_cons([bcond, "ne", ".Lr5a_je_dn"], _Th24),
+    _Th26 = al_cons(['str-b', 31, 22, 0], _Th25),
+    _Th27 = al_cons(['add-i', 22, 22, 1], _Th26),
+    _Th28 = al_cons([b, ".Lr5a_je_dn"], _Th27),
+    _Th29 = al_cons([lbl, ".Lr5a_je_st"], _Th28),
+    _Th30 = al_cons([movz, 0, 1, 0], _Th29),
+    _Th31 = al_cons([lslv, 0, 0, 25], _Th30),
+    _Th32 = al_cons(['sub-i', 0, 0, 1], _Th31),
+    _Th33 = al_cons(['and-r', 24, 24, 0], _Th32),
+    _Th34 = al_cons(['sub-r', 22, 22, 19], _Th33),
+    _Th35 = al_cons(['str-w', 22, 19, 0], _Th34),
+    _Th36 = al_cons(['stur-x', 24, 19, 12], _Th35),
+    _Th37 = al_cons(['str-w', 25, 19, 20], _Th36),
+    _Th38 = al_cons(['ldr-x', 0, 31, 1072], _Th37),
+    _Th39 = al_cons(['add-i', 0, 0, 2048], _Th38),
+    _Th40 = al_cons(['str-w', 0, 19, 28], _Th39),
+    _Th41 = al_cons(['ldr-x', 0, 31, 1080], _Th40),
+    _Th42 = al_cons(['add-i', 0, 0, 2048], _Th41),
+    _Th43 = al_cons(['str-w', 0, 19, 32], _Th42),
+    _Th44 = al_cons(['ldr-x', 0, 31, 1088], _Th43),
+    _Th45 = al_cons(['add-i', 0, 0, 2048], _Th44),
+    _Th46 = al_cons(['str-w', 0, 19, 36], _Th45),
+    _Th47 = al_cons(['str-w', 26, 19, 56], _Th46),
+    _Th48 = al_cons(['ldr-x', 19, 31, 1120], _Th47),
+    _Th49 = al_cons(['ldr-x', 20, 31, 1128], _Th48),
+    _Th50 = al_cons(['ldr-x', 21, 31, 1136], _Th49),
+    _Th51 = al_cons(['ldr-x', 22, 31, 1144], _Th50),
+    _Th52 = al_cons(['ldr-x', 23, 31, 1152], _Th51),
+    _Th53 = al_cons(['ldr-x', 24, 31, 1160], _Th52),
+    _Th54 = al_cons(['ldr-x', 25, 31, 1168], _Th53),
+    _Th55 = al_cons(['ldr-x', 26, 31, 1176], _Th54),
+    _Th56 = al_cons(['ldr-x', 27, 31, 1184], _Th55),
+    _Th57 = al_cons(['add-i', 31, 31, 1216], _Th56),
+    _Th58 = al_cons([movz, 0, 1, 0], _Th57),
+    al_cons([b, ".Lr5a_je_r"], _Th58).
+
 %% Emit AArch64 NEON `flt 15 mode=0/1/11` fused JPEG fast encoder (RGB24->Y420 + NEON FDCT + Quant + Direct Huffman!).
 %% Entry: x1=dp(out), x2=rp(raw), x3=pp(etab 18432B), x4=nmcu, x5=mode(0/1/11), x15=fbm>>12 (bits 4..27=stride).
 % local
@@ -1858,7 +1920,7 @@ xa_r5a_jenc_row_onto(Acc) ->
         al_cons([bcond, "lo", ".Lr5a_jftr"], _Th14_2)
     end,
     A4 = xa_r5a_fdct_pass_onto(A3, ".Lr5a_jfp2", 256, 0, true),
-    A5 = begin
+    _Th1_4 = begin
         _Th1_3 = A4,
         _Th2_3 = al_cons(['ldr-x', 0, 31, 1064], _Th1_3),
         _Th3_3 = al_cons(['mov-rr', 10, 21], _Th2_3),
@@ -1905,66 +1967,8 @@ xa_r5a_jenc_row_onto(Acc) ->
         _Th44_2 = al_cons(['cmp-i', 6, 64], _Th43_2),
         al_cons([bcond, "lo", ".Lr5a_jeq_lp"], _Th44_2)
     end,
-    A6 = xa_r5a_jenc_huff(A5),
-    _Th1_4 = A6,
-    _Th2_4 = al_cons([lbl, ".Lr5a_je_bdn"], _Th1_4),
-    _Th3_4 = al_cons(['ldr-x', 5, 31, 1024], _Th2_4),
-    _Th4_4 = al_cons([cbz, 5, ".Lr5a_jem_nx"], _Th3_4),
-    _Th5_4 = al_cons(['ldr-x', 7, 31, 1056], _Th4_4),
-    _Th6_4 = al_cons(['add-i', 7, 7, 1], _Th5_4),
-    _Th7_4 = al_cons(['str-x', 7, 31, 1056], _Th6_4),
-    _Th8_4 = al_cons(['cmp-i', 7, 6], _Th7_4),
-    _Th9_4 = al_cons([bcond, "lo", ".Lr5a_jeb_lp"], _Th8_4),
-    _Th10_4 = al_cons([lbl, ".Lr5a_jem_nx"], _Th9_4),
-    _Th11_4 = al_cons(['add-i', 26, 26, 1], _Th10_4),
-    _Th12_4 = al_cons([b, ".Lr5a_jem_lp"], _Th11_4),
-    _Th13_4 = al_cons([lbl, ".Lr5a_je_err"], _Th12_4),
-    _Th14_4 = al_cons([movz, 0, 2, 0], _Th13_4),
-    _Th15_3 = al_cons(['str-w', 0, 19, 24], _Th14_4),
-    _Th16_3 = al_cons([lbl, ".Lr5a_je_dn"], _Th15_3),
-    _Th17_3 = al_cons(['cmp-i', 25, 8], _Th16_3),
-    _Th18_3 = al_cons([bcond, "lo", ".Lr5a_je_st"], _Th17_3),
-    _Th19_3 = al_cons(['sub-i', 25, 25, 8], _Th18_3),
-    _Th20_3 = al_cons([lsrv, 0, 24, 25], _Th19_3),
-    _Th21_3 = al_cons([ubfm, 0, 0, 0, 7], _Th20_3),
-    _Th22_3 = al_cons(['str-b', 0, 22, 0], _Th21_3),
-    _Th23_3 = al_cons(['add-i', 22, 22, 1], _Th22_3),
-    _Th24_3 = al_cons(['cmp-i', 0, 255], _Th23_3),
-    _Th25_3 = al_cons([bcond, "ne", ".Lr5a_je_dn"], _Th24_3),
-    _Th26_3 = al_cons(['str-b', 31, 22, 0], _Th25_3),
-    _Th27_3 = al_cons(['add-i', 22, 22, 1], _Th26_3),
-    _Th28_3 = al_cons([b, ".Lr5a_je_dn"], _Th27_3),
-    _Th29_3 = al_cons([lbl, ".Lr5a_je_st"], _Th28_3),
-    _Th30_3 = al_cons([movz, 0, 1, 0], _Th29_3),
-    _Th31_3 = al_cons([lslv, 0, 0, 25], _Th30_3),
-    _Th32_3 = al_cons(['sub-i', 0, 0, 1], _Th31_3),
-    _Th33_3 = al_cons(['and-r', 24, 24, 0], _Th32_3),
-    _Th34_3 = al_cons(['sub-r', 22, 22, 19], _Th33_3),
-    _Th35_3 = al_cons(['str-w', 22, 19, 0], _Th34_3),
-    _Th36_3 = al_cons(['stur-x', 24, 19, 12], _Th35_3),
-    _Th37_3 = al_cons(['str-w', 25, 19, 20], _Th36_3),
-    _Th38_3 = al_cons(['ldr-x', 0, 31, 1072], _Th37_3),
-    _Th39_3 = al_cons(['add-i', 0, 0, 2048], _Th38_3),
-    _Th40_3 = al_cons(['str-w', 0, 19, 28], _Th39_3),
-    _Th41_3 = al_cons(['ldr-x', 0, 31, 1080], _Th40_3),
-    _Th42_3 = al_cons(['add-i', 0, 0, 2048], _Th41_3),
-    _Th43_3 = al_cons(['str-w', 0, 19, 32], _Th42_3),
-    _Th44_3 = al_cons(['ldr-x', 0, 31, 1088], _Th43_3),
-    _Th45_1 = al_cons(['add-i', 0, 0, 2048], _Th44_3),
-    _Th46_1 = al_cons(['str-w', 0, 19, 36], _Th45_1),
-    _Th47_1 = al_cons(['str-w', 26, 19, 56], _Th46_1),
-    _Th48_1 = al_cons(['ldr-x', 19, 31, 1120], _Th47_1),
-    _Th49_1 = al_cons(['ldr-x', 20, 31, 1128], _Th48_1),
-    _Th50_1 = al_cons(['ldr-x', 21, 31, 1136], _Th49_1),
-    _Th51_1 = al_cons(['ldr-x', 22, 31, 1144], _Th50_1),
-    _Th52_1 = al_cons(['ldr-x', 23, 31, 1152], _Th51_1),
-    _Th53_1 = al_cons(['ldr-x', 24, 31, 1160], _Th52_1),
-    _Th54_1 = al_cons(['ldr-x', 25, 31, 1168], _Th53_1),
-    _Th55_1 = al_cons(['ldr-x', 26, 31, 1176], _Th54_1),
-    _Th56_1 = al_cons(['ldr-x', 27, 31, 1184], _Th55_1),
-    _Th57_1 = al_cons(['add-i', 31, 31, 1216], _Th56_1),
-    _Th58_1 = al_cons([movz, 0, 1, 0], _Th57_1),
-    al_cons([b, ".Lr5a_je_r"], _Th58_1).
+    _Th2_4 = xa_r5a_jenc_huff(_Th1_4),
+    xa_r5a_jenc_row_epilogue(_Th2_4).
 
 %% NEON Up (16B/iter), bpp=1 tight loops, bpp in {2,3,4} Sub/Avg/FirstAvg/Paeth, plus flt 7/8/10/12/13/15 ARM64 kernels!
 % local
@@ -5738,381 +5742,6 @@ xa_be_a64_pp_hoist_arg_base(Ir, LblM, LinM, CallUseM, SingleRetP, RawMvP) ->
                         false -> xa_be_a64_ab_emit(V, 0, N, Ipos, Pins, Km, al_nth(4, Sc), nil)
                     end
             end
-    end.
-
-%% Unit selftest covering positive and hostile-negative IR cases for gap-1 pairing, CFG avail-CSE, FP reload forwarding,
-%% the cset-gap fold (never drops a `cset` a `csel` still reads), `br` liveness (unknown jump-table successors), and
-%% loop base hoisting (never across a cold call path that re-enters the loop through an unconditional `b`).
-xa_be_a64_opt_trackb_selftest() ->
-    G1Ok = xa_be_a64_pair_gap1_store(
-        [['stur-x', 16, 0, 8], [movz, 16, 9, 0], ['stur-x', 16, 0, 16], [ret]],
-        true
-    ),
-    G1Live16 = xa_be_a64_pair_gap1_store(
-        [['stur-x', 16, 0, 8], [movz, 16, 9, 0], ['stur-x', 16, 0, 16], ['add-r', 0, 0, 16], [ret]],
-        true
-    ),
-    G1Live17 = xa_be_a64_pair_gap1_store(
-        [['stur-x', 16, 0, 8], [movz, 16, 9, 0], ['stur-x', 16, 0, 16], ['add-r', 0, 0, 17], [ret]],
-        nil
-    ),
-    G1Tls = xa_be_a64_pair_gap1_store(
-        [['str-x', 16, 28, 216], ['ldr-x', 16, 29, 0], ['str-x', 16, 28, 224], [ret]],
-        true
-    ),
-    G1Ldp = xa_be_a64_pair_gap1_store(
-        [['stur-x', 24, 29, -72], ['ldp-off', 24, 25, 29, -14], ['stur-x', 23, 29, -80], [ret]],
-        true
-    ),
-    G1LdpHaz = xa_be_a64_pair_gap1_store(
-        [['stur-x', 24, 29, -72], ['ldp-off', 23, 25, 29, -14], ['stur-x', 23, 29, -80], [ret]],
-        true
-    ),
-    CseDiam = xa_be_a64_pp_val_cse(
-        [
-            [lbl, "f"],
-            ['add-i', 8, 0, 11],
-            ['ldrsw-rx', 3, 8, 1, 1],
-            ['cmp-r', 2, 4],
-            [bcond, "hs", ".Lc"],
-            [lbl, ".Lj"],
-            ['add-i', 8, 0, 11],
-            ['ldrsw-rx', 5, 8, 2, 1],
-            ['mov-rr', 0, 5],
-            [ret],
-            [lbl, ".Lc"],
-            ['add-r', 2, 2, 4],
-            ['cmp-r', 2, 4],
-            [bcond, "lo", ".Lj"],
-            [brk, 0]
-        ]
-    ),
-    CseX16Lbl = xa_be_a64_pp_val_cse(
-        [
-            [lbl, "f"],
-            ['add-i', 16, 0, 11],
-            ['ldrsw-rx', 3, 16, 1, 1],
-            ['cmp-r', 2, 4],
-            [bcond, "hs", ".Lc"],
-            [lbl, ".Lj"],
-            ['add-i', 16, 0, 11],
-            ['ldrsw-rx', 5, 16, 2, 1],
-            ['mov-rr', 0, 5],
-            [ret],
-            [lbl, ".Lc"],
-            ['add-r', 2, 2, 4],
-            ['cmp-r', 2, 4],
-            [bcond, "lo", ".Lj"],
-            [brk, 0]
-        ]
-    ),
-    CseLoop = xa_be_a64_pp_val_cse(
-        [
-            [lbl, "f"],
-            [sbfm, 4, 3, 0, 31],
-            ['cmn-i', 4, 1],
-            [bcond, "ne", ".Le"],
-            [lbl, ".Lh"],
-            [sbfm, 4, 3, 0, 31],
-            ['cmn-i', 4, 1],
-            [bcond, "ne", ".Le"],
-            ['ldur-x', 3, 0, 3],
-            [b, ".Lh"],
-            [lbl, ".Le"],
-            ['mov-rr', 0, 4],
-            [ret]
-        ]
-    ),
-    CseBm = xa_be_a64_pp_val_cse(
-        [
-            [lbl, "f"],
-            ['orr-bm', 4, 31, 61, 31],
-            ['and-r', 5, 2, 4],
-            ['and-r', 6, 3, 4],
-            ['add-r', 0, 5, 6],
-            [ret]
-        ]
-    ),
-    CseBr = xa_be_a64_pp_val_cse([[lbl, "f"], ['add-i', 16, 0, 11], [br, 1], [lbl, ".Lj"], ['add-i', 16, 0, 11], [ret]]),
-    CseAdr = xa_be_a64_pp_val_cse(
-        [
-            [lbl, "f"],
-            ['adr-lbl', 16, 10],
-            [movz, 19, 42, 0],
-            [bl, "rt_b_error"],
-            [movz, 19, 7, 0],
-            [b, 10],
-            [lbl, 10],
-            [movz, 19, 7, 0],
-            ['mov-rr', 0, 19],
-            [ret]
-        ]
-    ),
-    FpOk = xa_be_a64_pp_fwd_fp_reloads(
-        [
-            [lbl, "f"],
-            ['stur-x', 1, 29, -24],
-            ['cmp-i', 2, 0],
-            [bcond, "eq", ".Le"],
-            ['ldur-x', 1, 29, -24],
-            [lbl, ".Le"],
-            [ret]
-        ],
-        -64
-    ),
-    FpAlloca = xa_be_a64_pp_fwd_fp_reloads(
-        [[lbl, "f"], ['stur-x', 1, 29, -80], ['str-x', 2, 0, 0], ['ldur-x', 1, 29, -80], [ret]],
-        -64
-    ),
-    FpCall = xa_be_a64_pp_fwd_fp_reloads(
-        [[lbl, "f"], ['stur-x', 1, 29, -24], [bl, "rt_gc_run"], ['ldur-x', 1, 29, -24], [ret]],
-        -64
-    ),
-    FpMovk = xa_be_a64_pp_fwd_fp_reloads(
-        [[lbl, "f"], ['stur-x', 1, 29, -24], [movk, 1, 4660, 16], ['ldur-x', 1, 29, -24], [ret]],
-        -64
-    ),
-    FpStrrx = xa_be_a64_pp_fwd_fp_reloads(
-        [[lbl, "f"], ['stur-x', 1, 29, -24], ['str-rx', 2, 29, 3, 0], ['ldur-x', 1, 29, -24], [ret]],
-        -64
-    ),
-    CseUnk = xa_be_a64_pp_val_cse([[lbl, "f"], [movz, 4, 7, 0], ['unknown-a64-op', 4, 5], [movz, 4, 7, 0], [ret]]),
-    CgOk = xa_be_a64_pp_try_cset_gap(
-        [cset, 2, "lt"],
-        [[movz, 3, 5, 0], ['cmp-i', 2, 0], [csel, 0, 4, 3, "ne"], [ret]],
-        #{},
-        #{},
-        #{},
-        nil,
-        true,
-        nil
-    ),
-    CgReadsR = xa_be_a64_pp_try_cset_gap(
-        [cset, 2, "lt"],
-        [[movz, 3, 5, 0], ['cmp-i', 2, 0], [csel, 0, 2, 3, "ne"], [ret]],
-        #{},
-        #{},
-        #{},
-        nil,
-        true,
-        nil
-    ),
-    DeadBr = xa_be_a64_pp_dead_after_p(
-        3,
-        [[br, 16], [lbl, 1], [movz, 3, 0, 0], [ret]],
-        #{},
-        #{},
-        nil,
-        true,
-        true,
-        nil,
-        16
-    ),
-    HbReent = xa_be_a64_lh_selftest_run(
-        [
-            [lbl, "f"],
-            ['ldur-x', 5, 0, 3],
-            ['cmp-r', 1, 2],
-            [bcond, "ge", 92],
-            [lbl, 91],
-            ['cmp-r', 1, 5],
-            [bcond, "cs", 96],
-            ['add-i', 16, 0, 11],
-            ['ldr-rx', 6, 16, 1, 0],
-            ['tst-bm', 6, 0, 2],
-            [bcond, "ne", 96],
-            [lbl, 97],
-            ['add-r', 3, 3, 6],
-            ['add-i', 1, 1, 8],
-            ['cmp-r', 1, 2],
-            [bcond, "lt", 91],
-            [b, 92],
-            [lbl, 92],
-            ['mov-rr', 0, 3],
-            [ret],
-            [lbl, 96],
-            ['stp-pre', 29, 30, 31, -2],
-            ['mov-rr', 29, 31],
-            [bl, "rt_b_at"],
-            ['mov-rr', 6, 0],
-            ['ldp-post', 29, 30, 31, 2],
-            [b, 97]
-        ]
-    ),
-    HbMovk = xa_be_a64_lh_selftest_run(
-        [
-            [lbl, "f"],
-            ['cmp-r', 2, 3],
-            [bcond, "ge", 92],
-            [lbl, 91],
-            ['add-i', 16, 1, 11],
-            ['ldr-rx', 6, 16, 2, 0],
-            ['add-r', 4, 4, 6],
-            [movk, 1, 4660, 16],
-            ['add-i', 2, 2, 8],
-            ['cmp-r', 2, 3],
-            [bcond, "lt", 91],
-            [b, 92],
-            [lbl, 92],
-            ['mov-rr', 0, 4],
-            [ret]
-        ]
-    ),
-    HbTrap = xa_be_a64_lh_selftest_run(
-        [
-            [lbl, "f"],
-            ['ldur-x', 5, 0, 3],
-            ['cmp-r', 1, 2],
-            [bcond, "ge", 92],
-            [lbl, 91],
-            ['cmp-r', 1, 5],
-            [bcond, "cs", 96],
-            ['add-i', 16, 0, 11],
-            ['ldr-rx', 6, 16, 1, 0],
-            ['add-r', 3, 3, 6],
-            ['add-i', 1, 1, 8],
-            ['cmp-r', 1, 2],
-            [bcond, "lt", 91],
-            [b, 92],
-            [lbl, 92],
-            ['mov-rr', 0, 3],
-            [ret],
-            [lbl, 96],
-            ['stp-pre', 29, 30, 31, -2],
-            ['mov-rr', 29, 31],
-            [bl, "rt_prim_oob"],
-            [brk, 0]
-        ]
-    ),
-    case (al_cdr(G1Ok) =:= [[movz, 17, 9, 0], ['stp-off', 16, 17, 0, 1]]) of
-        true ->
-            case (G1Live16 =:= nil orelse G1Live16 =:= []) of
-                true ->
-                    case (G1Live17 =:= nil orelse G1Live17 =:= []) of
-                        true ->
-                            case (G1Tls =:= nil orelse G1Tls =:= []) of
-                                true ->
-                                    case (al_cdr(G1Ldp) =:= [['stp-off', 23, 24, 29, -10], ['ldp-off', 24, 25, 29, -14]]) of
-                                        true ->
-                                            case (G1LdpHaz =:= nil orelse G1LdpHaz =:= []) of
-                                                true ->
-                                                    case (xa_list_len(CseDiam) =:= 14) of
-                                                        true ->
-                                                            case (xa_list_len(CseX16Lbl) =:= 15) of
-                                                                true ->
-                                                                    case (xa_list_len(CseLoop) =:= 13) of
-                                                                        true ->
-                                                                            case (CseBm =:= [
-                                                                                [lbl, "f"],
-                                                                                ['orr-bm', 4, 31, 61, 31],
-                                                                                ['and-bm', 5, 2, 61, 31],
-                                                                                ['and-bm', 6, 3, 61, 31],
-                                                                                ['add-r', 0, 5, 6],
-                                                                                [ret]
-                                                                            ]) of
-                                                                                true ->
-                                                                                    case (xa_list_len(CseBr) =:= 6) of
-                                                                                        true ->
-                                                                                            case (xa_list_len(CseAdr) =:= 10) of
-                                                                                                true ->
-                                                                                                    case (FpOk =:= [[lbl, "f"], ['stur-x', 1, 29, -24], ['cmp-i', 2, 0], [bcond, "eq", ".Le"], [lbl, ".Le"], [ret]]) of
-                                                                                                        true ->
-                                                                                                            case (xa_list_len(FpAlloca) =:= 5) of
-                                                                                                                true ->
-                                                                                                                    case (xa_list_len(FpCall) =:= 5) of
-                                                                                                                        true ->
-                                                                                                                            case (xa_list_len(FpMovk) =:= 5) of
-                                                                                                                                true ->
-                                                                                                                                    case (xa_list_len(FpStrrx) =:= 5) of
-                                                                                                                                        true ->
-                                                                                                                                            case (xa_list_len(CseUnk) =:= 5) of
-                                                                                                                                                true ->
-                                                                                                                                                    case (not (CgOk =:= nil orelse CgOk =:= [])) of
-                                                                                                                                                        true ->
-                                                                                                                                                            case (CgReadsR =:= nil orelse CgReadsR =:= []) of
-                                                                                                                                                                true ->
-                                                                                                                                                                    case (DeadBr =:= nil orelse DeadBr =:= []) of
-                                                                                                                                                                        true ->
-                                                                                                                                                                            case (HbReent =:= nil orelse HbReent =:= []) of
-                                                                                                                                                                                true ->
-                                                                                                                                                                                    case (HbMovk =:= nil orelse HbMovk =:= []) of
-                                                                                                                                                                                        true ->
-                                                                                                                                                                                            case (not (HbTrap =:= nil orelse HbTrap =:= [])) of
-                                                                                                                                                                                                true ->
-                                                                                                                                                                                                    xa_be_a64_wave2_selftest();
-                                                                                                                                                                                                false -> nil
-                                                                                                                                                                                            end;
-                                                                                                                                                                                        false -> nil
-                                                                                                                                                                                    end;
-                                                                                                                                                                                false -> nil
-                                                                                                                                                                            end;
-                                                                                                                                                                        false -> nil
-                                                                                                                                                                    end;
-                                                                                                                                                                false -> nil
-                                                                                                                                                            end;
-                                                                                                                                                        false -> nil
-                                                                                                                                                    end;
-                                                                                                                                                false -> nil
-                                                                                                                                            end;
-                                                                                                                                        false -> nil
-                                                                                                                                    end;
-                                                                                                                                false -> nil
-                                                                                                                            end;
-                                                                                                                        false -> nil
-                                                                                                                    end;
-                                                                                                                false -> nil
-                                                                                                            end;
-                                                                                                        false -> nil
-                                                                                                    end;
-                                                                                                false -> nil
-                                                                                            end;
-                                                                                        false -> nil
-                                                                                    end;
-                                                                                false -> nil
-                                                                            end;
-                                                                        false -> nil
-                                                                    end;
-                                                                false -> nil
-                                                            end;
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end;
-                        false -> nil
-                    end;
-                false -> nil
-            end;
-        false -> nil
-    end.
-
-%% Selftest helper: run `xa-be-a64-pp-hoist-base-off` on `ir` with fresh liveness, returning the rewrite or nil if unchanged.
-% local
-xa_be_a64_lh_selftest_run(Ir) ->
-    Sp = xa_be_a64_peep_split_blks_ex(
-        Ir,
-        0,
-        nil,
-        nil,
-        nil,
-        0,
-        0,
-        477630463,
-        477626369,
-        nil,
-        nil,
-        nil,
-        #{},
-        nil
-    ),
-    Lin = xa_be_a64_peep_live_solve(al_nth(0, Sp), al_nth(1, Sp), #{}, 477626369, nil, 8),
-    Rw = xa_be_a64_pp_hoist_base_off(Ir, al_nth(1, Sp), Lin, nil, nil, nil),
-    case (Rw =:= Ir) of
-        true -> nil;
-        false -> Rw
     end.
 
 %% Fold paired `movz`/`movn` constants (`a`, `b` differing by `-a`, `~a`, or `a+1`) + `csel` into `csneg`/`csinv`/`csinc`, or nil.

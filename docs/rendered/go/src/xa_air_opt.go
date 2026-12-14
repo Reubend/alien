@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 219 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 227 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4101,119 +4101,817 @@ func xaAirOptLicmCstrLoadxOkP(args any, cx any) any {
 	}
 }
 
-// Immutable-string `l.loadx` LICM fixtures: guarded non-entry preheader (moves), both-arms `br ok pre pre` (stays),
-// and block-0 entry preheader guarded only by a backedge (stays).
-func xaAirOptLicmStCstrSrc() any {
-	return alCat("  (func licm_cstr_ok ((o i64) (m i64)) -> (i64) (attrs (effects read trap div) loop-opt)\n", "    (block entry ((o i64) (m i64)) (= (ok b1) (l.ult o (i 8))) (br ok pre bail))\n", "    (block pre () (= (s val) (h.const (data licm_d)) (facts (kind string)) (attr slen 8)) (jump (hdr (i 0) (i 0))))\n", "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i m)) (br c body done))\n", "    (block body () (= (b i8) (l.loadx (type i8) s o (i 1) (i 14))) (= (bi i64) (l.zext (type i64) b))\n", "      (= (a2 i64) (l.add acc bi)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n", "    (block bail () (ret (i -1))) (block done () (ret acc)))\n", "  (func licm_cstr_both ((o i64) (m i64)) -> (i64) (attrs (effects read trap div) loop-opt)\n", "    (block entry ((o i64) (m i64)) (= (ok b1) (l.ult o (i 8))) (br ok (pre (i 1)) (pre (i 2))))\n", "    (block pre ((t0 i64)) (= (s val) (h.const (data licm_d)) (facts (kind string)) (attr slen 8)) (jump (hdr (i 0) (i 0))))\n", "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i m)) (br c body done))\n", "    (block body () (= (b i8) (l.loadx (type i8) s o (i 1) (i 14))) (= (bi i64) (l.zext (type i64) b))\n", "      (= (a2 i64) (l.add acc bi)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n", "    (block done () (ret acc)))\n", "  (func licm_cstr_pre0 ((o i64) (m i64) (k i64)) -> (i64) (attrs (effects read trap div) loop-opt)\n", "    (block entry ((o i64) (m i64) (k i64)) (= (s val) (h.const (data licm_d)) (facts (kind string)) (attr slen 8))\n", "      (jump (hdr (i 0) (i 0))))\n", "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i m)) (br c body after))\n", "    (block body () (= (b i8) (l.loadx (type i8) s o (i 1) (i 14))) (= (bi i64) (l.zext (type i64) b))\n", "      (= (a2 i64) (l.add acc bi)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n", "    (block after () (= (ok b1) (l.ult o (i 8))) (= (k2 i64) (l.sub k (i 1))) (br ok (entry o m k2) done))\n", "    (block done () (ret acc)))\n")
+// True when `v` has a `(kind strbuf)` fact in `valtbl`.
+// local
+func xaAirSbbStrbufP(v any, valtbl any) any {
+	return xaAirSbbHasKindP(xaAirVValFacts(v, valtbl), "strbuf")
 }
 
-// Box-sinking fixtures: a loop box read only by an error trap, a do-while box read only after the loop, a box read only
-// by a cold call, a box read only by an unboxing load (forwarded, then deleted), a loop memo box read only on a rare
-// path (its common back edge then passes nil), and boxes that must stay: one read at a join every path reaches, one
-// read inside a loop it dominates from outside, and one its own block reads.
-func xaAirOptLicmStSinkSrc() any {
-	return alCat("(air-module licm_sink_st\n", xaAirOptLicmStSinkSrcA(), xaAirOptLicmStSinkSrcB(), xaAirOptLicmStSinkSrcC(), xaAirOptLicmStSinkSrcD(), ")\n")
-}
-
-// First half of the box-sinking fixture functions (xa-air-opt-licm-st-sink-src): error trap, loop exit, cold call,
-// forwarded unboxing read.
-func xaAirOptLicmStSinkSrcA() any {
-	return alCat("  (func sk_err ((n i64) (x f64)) -> (f64)\n", "    (attrs (effects write alloc move hp trap div noreturn) loop-opt)\n", "    (block entry ((n i64) (x f64))\n", "      (jump (hdr (i 0) x)))\n", "    (block hdr ((i i64) (acc f64))\n", "      (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n", "      (br c body done))\n", "    (block body ()\n", "      (= (a2 f64) (l.fadd acc acc))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) a2)\n", "      (= (r val) (l.tag p (i 5)) (facts (kind f64)))\n", "      (= (big b1) (l.fcmp (sym ogt) a2 x))\n", "      (br big bad next))\n", "    (block bad ()\n", "      (trap (sym user) r))\n", "    (block next ()\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (jump (hdr i2 a2)))\n", "    (block done ()\n", "      (ret acc)))\n", "  (func sk_exit ((n i64) (x f64)) -> (val)\n", "    (attrs (effects write alloc move hp div) loop-opt)\n", "    (block entry ((n i64) (x f64))\n", "      (jump (body (i 0) x)))\n", "    (block body ((i i64) (acc f64))\n", "      (attrs loop-header)\n", "      (= (a2 f64) (l.fadd acc x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) a2)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (= (c b1) (l.lt i2 n))\n", "      (br c (body i2 a2) done))\n", "    (block done ()\n", "      (ret r)))\n", "  (func sk_cold ((x f64) (f b1)) -> (val)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((x f64) (f b1))\n", "      (= (y f64) (l.fmul x x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) y)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (br f hot cold))\n", "    (block hot ()\n", "      (= (z val) (h.const nil))\n", "      (ret z))\n", "    (block cold ()\n", "      (attrs cold)\n", "      (= (s val) (call.rt (sym rt_b_str) r))\n", "      (ret s)))\n", "  (func sk_fwd ((x f64) (f b1)) -> (f64)\n", "    (attrs (effects read write alloc move hp) loop-opt)\n", "    (block entry ((x f64) (f b1))\n", "      (= (y f64) (l.fmul x x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) y)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (br f a b))\n", "    (block a ()\n", "      (jump (j x)))\n", "    (block b ()\n", "      (jump (j y)))\n", "    (block j ((w f64))\n", "      (= (u f64) (l.load (type f64) r (i 3)))\n", "      (= (s f64) (l.fadd u w))\n", "      (ret s)))\n")
-}
-
-// Second half of the box-sinking fixture functions (xa-air-opt-licm-st-sink-src): a join every path reaches, an
-// inner loop, a loop memo, a memo box still read after its join (it must stay), a box its own block reads.
-func xaAirOptLicmStSinkSrcB() any {
-	return alCat("  (func sk_join ((x f64) (f b1)) -> (val)\n", "    (attrs (effects write alloc move hp) loop-opt)\n", "    (block entry ((x f64) (f b1))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) x)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (br f a b))\n", "    (block a ()\n", "      (jump j))\n", "    (block b ()\n", "      (jump j))\n", "    (block j ()\n", "      (ret r)))\n", "  (func sk_inner ((n i64) (x f64)) -> (val)\n", "    (attrs (effects write alloc move hp div) loop-opt)\n", "    (block entry ((n i64) (x f64))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) x)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (= (z val) (h.const nil))\n", "      (jump (hdr (i 0) z)))\n", "    (block hdr ((i i64) (acc val))\n", "      (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n", "      (br c body done))\n", "    (block body ()\n", "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n", "      (l.store (type val) q (i 8) r)\n", "      (l.store (type val) q (i 16) acc)\n", "      (= (cell val) (l.tag q (i 1)))\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (jump (hdr i2 cell)))\n", "    (block done ()\n", "      (ret acc)))\n", "  (func sk_memo ((n i64) (x f64)) -> (val)\n", "    (attrs (effects write alloc move hp div) loop-opt)\n", "    (block entry ((n i64) (x f64))\n", "      (= (z val) (h.const nil))\n", "      (jump (hdr (i 0) x z z)))\n", "    (block hdr ((i i64) (acc f64) (log val) (m val))\n", "      (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n", "      (br c body ex))\n", "    (block ex ()\n", "      (= (w i64) (l.val.bits m))\n", "      (= (e b1) (l.eq w (i 7)))\n", "      (br e mk (out m)))\n", "    (block mk ()\n", "      (= (p0 ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p0 (i 8) acc)\n", "      (= (r0 val) (l.tag p0 (i 5)))\n", "      (jump (out r0)))\n", "    (block out ((v val))\n", "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n", "      (l.store (type val) q (i 8) v)\n", "      (l.store (type val) q (i 16) log)\n", "      (= (cell val) (l.tag q (i 1)))\n", "      (ret cell))\n", "    (block body ()\n", "      (= (a2 f64) (l.fadd acc x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) a2)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (= (k i64) (l.and i (i 1023)))\n", "      (= (rare b1) (l.eq k (i 0)))\n", "      (br rare keep skip))\n", "    (block keep ()\n", "      (= (q2 ptr) (l.alloc (i 24) (i 6152)))\n", "      (l.store (type val) q2 (i 8) r)\n", "      (l.store (type val) q2 (i 16) log)\n", "      (= (cell2 val) (l.tag q2 (i 1)))\n", "      (jump (hdr i2 a2 cell2 r)))\n", "    (block skip ()\n", "      (jump (hdr i2 a2 log r))))\n", "  (func sk_live ((x f64) (c1 b1) (c2 b1)) -> (val)\n", "    (attrs (effects write alloc move hp) loop-opt)\n", "    (block entry ((x f64) (c1 b1) (c2 b1))\n", "      (= (two f64) (l.bitcast (type f64) (i 4611686018427387904)))\n", "      (= (z val) (h.const nil))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) x)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (br c1 (ja x r) (ja two z)))\n", "    (block ja ((va f64) (ma val))\n", "      (= (wa i64) (l.val.bits ma))\n", "      (= (ea b1) (l.eq wa (i 7)))\n", "      (br ea mka (oa ma)))\n", "    (block mka ()\n", "      (= (pa ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) pa (i 8) va)\n", "      (= (ra val) (l.tag pa (i 5)))\n", "      (jump (oa ra)))\n", "    (block oa ((ba val))\n", "      (br c2 (ob ba r) (ob ba z)))\n", "    (block ob ((bb val) (mb val))\n", "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n", "      (l.store (type val) q (i 8) bb)\n", "      (l.store (type val) q (i 16) mb)\n", "      (= (cell val) (l.tag q (i 1)))\n", "      (ret cell)))\n", "  (func sk_same ((x f64) (f b1)) -> (val)\n", "    (attrs (effects write alloc move hp) loop-opt)\n", "    (block entry ((x f64) (f b1))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) x)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (br f (a r) (b r)))\n", "    (block a ((ra val))\n", "      (ret ra))\n", "    (block b ((rb val))\n", "      (ret rb)))\n")
-}
-
-// Review fixtures of box sinking (part 1): a box whose only reader block is entered with raw pointer bits live (it must
-// stay), the same with only the tag bits live (it moves), and a box whose pointer is stored to again (its unboxing
-// read must stay).
-func xaAirOptLicmStSinkSrcC() any {
-	return alCat("  (func sk_gcbits ((x f64) (v val) (v2 val)) -> (val)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((x f64) (v val) (v2 val))\n", "      (= (a2 f64) (l.fadd x x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) a2)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (= (w i64) (l.val.bits v))\n", "      (= (c b1) (l.eq w (i 7)))\n", "      (br c nul cmp))\n", "    (block nul ()\n", "      (= (z val) (h.const nil))\n", "      (ret z))\n", "    (block cmp ()\n", "      (= (w2 i64) (l.val.bits v2))\n", "      (= (e b1) (l.eq w w2))\n", "      (br e same diff))\n", "    (block same ()\n", "      (ret r))\n", "    (block diff ()\n", "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n", "      (l.store (type val) q (i 8) r)\n", "      (l.store (type val) q (i 16) r)\n", "      (= (cell val) (l.tag q (i 1)))\n", "      (ret cell)))\n", "  (func sk_gctag ((x f64) (v val)) -> (val)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((x f64) (v val))\n", "      (= (a2 f64) (l.fadd x x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) a2)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (= (w i64) (l.val.bits v))\n", "      (= (wt i64) (l.and w (i 7)))\n", "      (= (c b1) (l.eq wt (i 7)))\n", "      (br c nul cmp))\n", "    (block nul ()\n", "      (= (z val) (h.const nil))\n", "      (ret z))\n", "    (block cmp ()\n", "      (= (e b1) (l.eq wt (i 1)))\n", "      (br e same diff))\n", "    (block same ()\n", "      (ret r))\n", "    (block diff ()\n", "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n", "      (l.store (type val) q (i 8) r)\n", "      (l.store (type val) q (i 16) r)\n", "      (= (cell val) (l.tag q (i 1)))\n", "      (ret cell)))\n", "  (func sk_fwdmut ((x f64) (y f64) (f b1)) -> (f64)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((x f64) (y f64) (f b1))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) x)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (l.store (type f64) p (i 8) y)\n", "      (br f a b))\n", "    (block a ()\n", "      (jump j))\n", "    (block b ()\n", "      (jump j))\n", "    (block j ()\n", "      (= (u f64) (l.load (type f64) r (i 3)))\n", "      (ret u)))\n")
-}
-
-// Review fixtures of box sinking (part 2), memo loops whose edges must keep their box: one edge passes the memo back
-// with a new raw value, one box has an alias (a second tag), and one memo parameter carries a fact.
-func xaAirOptLicmStSinkSrcD() any {
-	return alCat("  (func sk_memokeep ((n i64) (x f64)) -> (val)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((n i64) (x f64))\n", "      (= (z val) (h.const nil))\n", "      (jump (hdr (i 0) x z)))\n", "    (block hdr ((i i64) (acc f64) (m val))\n", "      (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n", "      (br c body ex))\n", "    (block ex ()\n", "      (= (w i64) (l.val.bits m))\n", "      (= (e b1) (l.eq w (i 7)))\n", "      (br e mk (out m)))\n", "    (block mk ()\n", "      (= (p0 ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p0 (i 8) acc)\n", "      (= (r0 val) (l.tag p0 (i 5)))\n", "      (jump (out r0)))\n", "    (block out ((v val))\n", "      (ret v))\n", "    (block body ()\n", "      (= (a2 f64) (l.fadd acc x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) a2)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (= (first b1) (l.eq i (i 0)))\n", "      (br first keep skip))\n", "    (block keep ()\n", "      (jump (hdr i2 a2 r)))\n", "    (block skip ()\n", "      (jump (hdr i2 a2 m))))\n", "  (func sk_alias ((n i64) (x f64)) -> (val)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((n i64) (x f64))\n", "      (= (z val) (h.const nil))\n", "      (jump (hdr (i 0) x z z)))\n", "    (block hdr ((i i64) (acc f64) (sv val) (m val))\n", "      (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n", "      (br c body ex))\n", "    (block ex ()\n", "      (= (w i64) (l.val.bits m))\n", "      (= (e b1) (l.eq w (i 7)))\n", "      (br e mk (out m)))\n", "    (block mk ()\n", "      (= (p0 ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p0 (i 8) acc)\n", "      (= (r0 val) (l.tag p0 (i 5)))\n", "      (jump (out r0)))\n", "    (block out ((v val))\n", "      (= (q ptr) (l.alloc (i 24) (i 6152)))\n", "      (l.store (type val) q (i 8) v)\n", "      (l.store (type val) q (i 16) sv)\n", "      (= (cell val) (l.tag q (i 1)))\n", "      (ret cell))\n", "    (block body ()\n", "      (= (a2 f64) (l.fadd acc x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) a2)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (= (r2 val) (l.tag p (i 5)))\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (jump (hdr i2 a2 r2 r))))\n", "  (func sk_mfacts ((n i64) (x f64)) -> (val)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((n i64) (x f64))\n", "      (= (p1 ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p1 (i 8) x)\n", "      (= (b0 val) (l.tag p1 (i 5)))\n", "      (jump (hdr (i 0) x b0)))\n", "    (block hdr ((i i64) (acc f64) (m val ((kind f64))))\n", "      (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n", "      (br c body ex))\n", "    (block ex ()\n", "      (= (w i64) (l.val.bits m))\n", "      (= (e b1) (l.eq w (i 7)))\n", "      (br e mk (out m)))\n", "    (block mk ()\n", "      (= (p0 ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p0 (i 8) acc)\n", "      (= (r0 val) (l.tag p0 (i 5)))\n", "      (jump (out r0)))\n", "    (block out ((v val))\n", "      (ret v))\n", "    (block body ()\n", "      (= (a2 f64) (l.fadd acc x))\n", "      (= (p ptr) (l.alloc (i 16) (i 4312)))\n", "      (l.store (type f64) p (i 8) a2)\n", "      (= (r val) (l.tag p (i 5)))\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (jump (hdr i2 a2 r))))\n")
-}
-
-// Applies xa-air-opt-licm-sink-fn to every function of an AIR module.
-func xaAirOptLicmStSinkMod(m any) any {
-	return xaAirMkMod(
-		xaAirModName(m),
-		xaAirModData(m),
-		xaAirOptLicmStSinkFns(xaAirModFuncs(m), nil),
-		xaAirModAttrs(m),
-	)
-}
-
-// xa-air-opt-licm-sink-fn over a function list.
-func xaAirOptLicmStSinkFns(fns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
+// local
+func xaAirSbbHasKindP(fs any, k any) any {
+	if (fs == nil) {
+		return nil
+	} else if (pairp(alHead(fs)) &&
+		alEqual(alStr(alHead(alHead(fs))), "kind") &&
+		pairp(alTail(alHead(fs))) &&
+		alEqual(alStr(nth(1, alHead(fs))), k)) {
+		return true
 	} else {
-		return xaAirOptLicmStSinkFns(alTail(fns), alCons(xaAirOptLicmSinkFn(alHead(fns)), acc))
+		return xaAirSbbHasKindP(alTail(fs), k)
 	}
 }
 
-// True when function fname of module m exists and defines no value named dn.
-func xaAirOptLicmStNoDefP(m any, fname any, dn any) any {
-	f := xaAirOptLicmStFindFn(m, fname)
-	return ((!(f == nil)) && (xaAirOptLicmStDefBlk(f, dn) == nil))
+// Parse cap-check block `cblk`: `(l.load i64 sb 3)`, `(l.load i64 sb 11)`, `(l.add ln A)`, `(l.ule nx cp)`, `(br ok F G)`.
+// Returns `(vec c-id sb ln cp A f-id g-nm nx ok)` or nil.
+// local
+func xaAirSbbMatchCap(cblk any, blkidx any, valtbl any, needSbP any) any {
+	insts := xaAirBlkInsts(cblk)
+	tm := xaAirBlkTerm(cblk)
+	if ((!(alLen(insts) == 4)) || (tm == nil) || (!(alEqual(alStr(xaAirTermOp(tm)), "br")))) {
+		return nil
+	} else {
+		i0 := alVecRef(insts, 0)
+		i1 := alVecRef(insts, 1)
+		i2 := alVecRef(insts, 2)
+		i3 := alVecRef(insts, 3)
+		a0 := xaAirInstArgs(i0)
+		a1 := xaAirInstArgs(i1)
+		a2 := xaAirInstArgs(i2)
+		a3 := xaAirInstArgs(i3)
+		d0 := xaAirInstDsts(i0)
+		d1 := xaAirInstDsts(i1)
+		d2 := xaAirInstDsts(i2)
+		d3 := xaAirInstDsts(i3)
+		tas := xaAirTermArgs(tm)
+		if (!(alEqual(alStr(xaAirInstOp(i0)), "l.load") &&
+			alEqual(alStr(xaAirInstOp(i1)), "l.load") &&
+			alEqual(alStr(xaAirInstOp(i2)), "l.add") &&
+			alEqual(alStr(xaAirInstOp(i3)), "l.ule") &&
+			pairp(d0) &&
+			pairp(d1) &&
+			pairp(d2) &&
+			pairp(d3) &&
+			(xaListLen(a0) == 3) &&
+			(xaListLen(a1) == 3) &&
+			(xaListLen(a2) == 2) &&
+			(xaListLen(a3) == 2) &&
+			alEq(xaAirVOpTag(nth(0, a0)), alSym("imm-type")) &&
+			alEqual(alStr(xaAirVOpArg1(nth(0, a0))), "i64") &&
+			alEq(xaAirVOpTag(nth(0, a1)), alSym("imm-type")) &&
+			alEqual(alStr(xaAirVOpArg1(nth(0, a1))), "i64") &&
+			alEq(xaAirVOpTag(nth(1, a0)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(2, a0)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(2, a0)), 3) &&
+			alEq(xaAirVOpTag(nth(1, a1)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(2, a1)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(2, a1)), 11) &&
+			alEqual(xaAirVOpArg1(nth(1, a0)), xaAirVOpArg1(nth(1, a1))) &&
+			((!alTruthy(needSbP)) || alTruthy(xaAirSbbStrbufP(xaAirVOpArg1(nth(1, a0)), valtbl))) &&
+			alEq(xaAirVOpTag(nth(0, a2)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(0, a2)), xaAirVDstName(alHead(d0))) &&
+			alEq(xaAirVOpTag(nth(1, a2)), alSym("imm-i")) &&
+			numberp(xaAirVOpArg1(nth(1, a2))) &&
+			alEq(xaAirVOpTag(nth(0, a3)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(0, a3)), xaAirVDstName(alHead(d2))) &&
+			alEq(xaAirVOpTag(nth(1, a3)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(1, a3)), xaAirVDstName(alHead(d1))) &&
+			(xaListLen(tas) == 3) &&
+			alEq(xaAirVOpTag(nth(0, tas)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(0, tas)), xaAirVDstName(alHead(d3))) &&
+			alEq(xaAirVOpTag(nth(1, tas)), alSym("blk-ref")) &&
+			(xaAirVOpArg2(nth(1, tas)) == nil) &&
+			alEq(xaAirVOpTag(nth(2, tas)), alSym("blk-ref")) &&
+			(xaAirVOpArg2(nth(2, tas)) == nil))) {
+			return nil
+		} else {
+			fid := alGet(blkidx, xaAirVOpArg1(nth(1, tas)))
+			a := xaAirVOpArg1(nth(1, a2))
+			if ((!(fid == nil)) && (a >= 1) && (a <= 8)) {
+				return []any{
+					xaAirBlkId(cblk),
+					xaAirVOpArg1(nth(1, a0)),
+					xaAirVDstName(alHead(d0)),
+					xaAirVDstName(alHead(d1)),
+					a,
+					fid,
+					xaAirVOpArg1(nth(2, tas)),
+					xaAirVDstName(alHead(d2)),
+					xaAirVDstName(alHead(d3)),
+				}
+			} else {
+				return nil
+			}
+		}
+	}
 }
 
-// Box-sinking self-test: the fixture and its rewrite verify, each box lands where expected, the forwarded box is gone
-// and the boxes that must stay keep their block. Returns the failing check names.
-func xaAirOptLicmSinkSelftest() any {
-	pr := xaAirParseStr(xaAirOptLicmStSinkSrc())
-	m0 := func() any { if alTruthy(xaAirErrP(pr)) { return nil }; return alTail(pr) }()
-	m := func() any { if (m0 == nil) { return nil }; return xaAirOptLicmStSinkMod(m0) }()
-	fw := func() any { if (m == nil) { return nil }; return xaAirOptLicmStFindFn(m, "sk_fwd") }()
-	if (m == nil) {
-		return []any{"licm-sink-parse"}
+// True when `v` has an immutable `(kind string)` fact in `valtbl` (cannot alias any mutable `!strbuf`).
+// local
+func xaAirSbbImmStrP(v any, valtbl any) any {
+	return xaAirOptLicmStrKindP(xaAirVValFacts(v, valtbl))
+}
+
+// True when instruction `ins` uses no variable in `forbid` (map `name -> t`).
+// local
+func xaAirSbbUsesNoneP(as any, forbid any) any {
+	if (as == nil) {
+		return true
+	} else if (alEq(xaAirVOpTag(alHead(as)), alSym("var")) && alHas(forbid, xaAirVOpArg1(alHead(as)))) {
+		return nil
 	} else {
-		return xaAirOptLicmStFails(
-			[]any{
-				xaAirOptLicmStCheck((!(alHead(xaAirVerifyMod(m0)) == nil)), "licm-sink-fixture-verify"),
-				xaAirOptLicmStCheck((!(alHead(xaAirVerifyMod(m)) == nil)), "licm-sink-out-verify"),
-				xaAirOptLicmStCheck(xaAirOptLicmStAtP(m, "sk_err", "r", "bad"), "licm-sink-error-path"),
-				xaAirOptLicmStCheck(xaAirOptLicmStAtP(m, "sk_exit", "r", "done"), "licm-sink-loop-exit"),
-				xaAirOptLicmStCheck(xaAirOptLicmStAtP(m, "sk_cold", "r", "cold"), "licm-sink-cold-call"),
-				xaAirOptLicmStCheck(
-					((!(fw == nil)) &&
-						(xaAirOptStCountOp(fw, "l.alloc") == 0) &&
-						(xaAirOptStCountOp(fw, "l.load") == 0)),
-					"licm-sink-unbox-forwarded",
-				),
-				xaAirOptLicmStCheck(xaAirOptLicmStAtP(m, "sk_memo", "r", "keep"), "licm-sink-memo-edge-nil"),
-				xaAirOptLicmStCheck(xaAirOptLicmStNoDefP(m, "sk_live", "kn_0"), "licm-sink-memo-live-box-kept"),
-				xaAirOptLicmStCheck(xaAirOptLicmStAtP(m, "sk_join", "r", "entry"), "licm-sink-join-stays"),
-				xaAirOptLicmStCheck(
-					xaAirOptLicmStAtP(m, "sk_inner", "r", "entry"),
-					"licm-sink-inner-loop-stays",
-				),
-				xaAirOptLicmStCheck(xaAirOptLicmStAtP(m, "sk_same", "r", "entry"), "licm-sink-own-block-stays"),
-				xaAirOptLicmStCheck(
-					xaAirOptLicmStAtP(m, "sk_gcbits", "r", "entry"),
-					"licm-sink-raw-bits-live-stays",
-				),
-				xaAirOptLicmStCheck(xaAirOptLicmStAtP(m, "sk_gctag", "r", "cmp"), "licm-sink-tag-bits-moves"),
-				xaAirOptLicmStCheck(
-					xaAirOptLicmStAtP(m, "sk_fwdmut", "u", "j"),
-					"licm-sink-stored-again-no-fwd",
-				),
-				xaAirOptLicmStCheck(
-					xaAirOptLicmStNoDefP(m, "sk_memokeep", "kn_0"),
-					"licm-sink-memo-raw-changed-kept",
-				),
-				xaAirOptLicmStCheck(xaAirOptLicmStNoDefP(m, "sk_alias", "kn_0"), "licm-sink-memo-alias-kept"),
-				xaAirOptLicmStCheck(xaAirOptLicmStNoDefP(m, "sk_mfacts", "kn_0"), "licm-sink-memo-fact-kept"),
-			},
+		return xaAirSbbUsesNoneP(alTail(as), forbid)
+	}
+}
+
+// Parse fast-store block `fblk` matching `cap`: pure prep insts (never reading `sb`, `cap`'s defs `{ln, cp, nx, ok}`,
+// or `extra-forb`) + `(l.storex T sb ln 1 19 val)` + `ln1 = (l.add ln W)` + `(l.store i64 sb 3 ln1)` + `(jump J sb [(i 1)])`.
+// local
+func xaAirSbbMatchFast(fblk any, cap_2 any, blkidx any, valtbl any, extraForb any) any {
+	sb := alVecRef(cap_2, 1)
+	ln := alVecRef(cap_2, 2)
+	f0 := func() any { if (extraForb == nil) { return map[any]any{} }; return extraForb }()
+	forb := alPut(alPut(alPut(alPut(alPut(f0, sb, true), ln, true), alVecRef(cap_2, 3), true), alVecRef(cap_2, 7), true), alVecRef(cap_2, 8), true)
+	insts := xaAirBlkInsts(fblk)
+	n := alLen(insts)
+	tm := xaAirBlkTerm(fblk)
+	if ((n < 3) || (tm == nil) || (!(alEqual(alStr(xaAirTermOp(tm)), "jump")))) {
+		return nil
+	} else {
+		sx := alVecRef(insts, alWrap((n - 3)))
+		ad := alVecRef(insts, alWrap((n - 2)))
+		st := alVecRef(insts, alWrap((n - 1)))
+		sxa := xaAirInstArgs(sx)
+		ada := xaAirInstArgs(ad)
+		sta := xaAirInstArgs(st)
+		add := xaAirInstDsts(ad)
+		tas := xaAirTermArgs(tm)
+		jref := func() any { if (pairp(tas) && (alTail(tas) == nil) && alEq(xaAirVOpTag(alHead(tas)), alSym("blk-ref"))) { return alHead(tas) }; return nil }()
+		jargs := func() any { if (jref == nil) { return nil }; return xaAirVOpArg2(jref) }()
+		jn := xaListLen(jargs)
+		if (!(alEqual(alStr(xaAirInstOp(sx)), "l.storex") &&
+			(xaListLen(sxa) == 6) &&
+			alEq(xaAirVOpTag(nth(1, sxa)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(1, sxa)), sb) &&
+			alEq(xaAirVOpTag(nth(2, sxa)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(2, sxa)), ln) &&
+			alEq(xaAirVOpTag(nth(3, sxa)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(3, sxa)), 1) &&
+			alEq(xaAirVOpTag(nth(4, sxa)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(4, sxa)), 19) &&
+			alTruthy(xaAirSbbUsesNoneP([]any{nth(5, sxa)}, forb)) &&
+			alEqual(alStr(xaAirInstOp(ad)), "l.add") &&
+			pairp(add) &&
+			(xaListLen(ada) == 2) &&
+			alEq(xaAirVOpTag(nth(0, ada)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(0, ada)), ln) &&
+			alEq(xaAirVOpTag(nth(1, ada)), alSym("imm-i")) &&
+			numberp(xaAirVOpArg1(nth(1, ada))) &&
+			alEqual(alStr(xaAirInstOp(st)), "l.store") &&
+			(xaListLen(sta) == 4) &&
+			alEq(xaAirVOpTag(nth(0, sta)), alSym("imm-type")) &&
+			alEqual(alStr(xaAirVOpArg1(nth(0, sta))), "i64") &&
+			alEq(xaAirVOpTag(nth(1, sta)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(1, sta)), sb) &&
+			alEq(xaAirVOpTag(nth(2, sta)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(2, sta)), 3) &&
+			alEq(xaAirVOpTag(nth(3, sta)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(3, sta)), xaAirVDstName(alHead(add))) &&
+			(!(jref == nil)) &&
+			((jn == 1) || (jn == 2)) &&
+			alEq(xaAirVOpTag(nth(0, jargs)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(nth(0, jargs)), sb) &&
+			((jn == 1) ||
+				(alEq(xaAirVOpTag(nth(1, jargs)), alSym("imm-i")) && alEqual(xaAirVOpArg1(nth(1, jargs)), 1))) &&
+			alTruthy(xaAirSbbPureSliceP(insts, 0, alWrap((n - 3)), forb, valtbl)))) {
+			return nil
+		} else {
+			jid := alGet(blkidx, xaAirVOpArg1(jref))
+			w := xaAirVOpArg1(nth(1, ada))
+			if ((!(jid == nil)) && (w >= 1) && (w <= 8)) {
+				return []any{
+					reverse(xaAirOptGvnPrefix(insts, 0, alWrap((n - 3)), nil)),
+					sx,
+					w,
+					jid,
+					(jn == 2),
+					tm,
+					xaAirVDstName(alHead(add)),
+				}
+			} else {
+				return nil
+			}
+		}
+	}
+}
+
+// True when every instruction in `insts[i..n)` is pure (or an `l.loadx` on an immutable `(kind string)` container
+// that can never alias a mutable `!strbuf`) and never references any variable in `forbid`.
+// local
+func xaAirSbbPureSliceP(insts []any, i int64, n int64, forbid any, valtbl any) any {
+	if (i >= n) {
+		return true
+	} else {
+		ins := alVecRef(insts, i)
+		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		okOp := func() any {
+			if (alEqual(op, "l.add") ||
+				alEqual(op, "l.sub") ||
+				alEqual(op, "l.mul") ||
+				alEqual(op, "l.and") ||
+				alEqual(op, "l.or") ||
+				alEqual(op, "l.xor") ||
+				alEqual(op, "l.shl") ||
+				alEqual(op, "l.shr") ||
+				alEqual(op, "l.sar") ||
+				alEqual(op, "l.zext") ||
+				alEqual(op, "l.sext") ||
+				alEqual(op, "l.trunc") ||
+				alEqual(op, "l.bswap") ||
+				alEqual(op, "l.val.bits") ||
+				alEqual(op, "l.fix.word") ||
+				alEqual(op, "h.const")) {
+				return true
+			} else if (alEqual(op, "l.loadx") &&
+				pairp(as) &&
+				pairp(alTail(as)) &&
+				alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+				(!(alTruthy(xaAirOptLicmTagP(xaAirInstAttrs(ins), "volatile")))) &&
+				alTruthy(xaAirSbbImmStrP(xaAirVOpArg1(nth(1, as)), valtbl))) {
+				return true
+			} else {
+				return nil
+			}
+		}()
+		if (alTruthy(okOp) && alTruthy(xaAirSbbUsesNoneP(as, forbid))) {
+			return xaAirSbbPureSliceP(insts, alWrap((i + 1)), n, forbid, valtbl)
+		} else {
+			return nil
+		}
+	}
+}
+
+// Check if join block `jblk` (entered with `(sb [1])`) runs only pure / immutable-string work and ends by branching/jumping
+// to the next cap-check block `c2-id` on `sb-p`. Returns `(list j-id sb-p body-insts c2-id pwf-eq-or-nil)` or nil.
+// local
+func xaAirSbbMatchJoin(jblk any, pwfP any, blkidx any, valtbl any, extraForb any) any {
+	ps := xaAirBlkParams(jblk)
+	insts := xaAirBlkInsts(jblk)
+	n := alLen(insts)
+	tm := xaAirBlkTerm(jblk)
+	if ((tm == nil) || (!(xaListLen(ps) == func() any { if alTruthy(pwfP) { return 2 }; return 1 }()))) {
+		return nil
+	} else {
+		sbP := xaAirVDstName(nth(0, ps))
+		pwfNm := func() any { if alTruthy(pwfP) { return xaAirVDstName(nth(1, ps)) }; return nil }()
+		f0 := func() any { if (extraForb == nil) { return map[any]any{} }; return extraForb }()
+		forb := func() any { if (pwfNm == nil) { return alPut(f0, sbP, true) }; return alPut(alPut(f0, sbP, true), pwfNm, true) }()
+		top := alStr(xaAirTermOp(tm))
+		tas := xaAirTermArgs(tm)
+		if (alTruthy(pwfP) &&
+			alEqual(top, "br") &&
+			(n >= 1) &&
+			(xaListLen(tas) == 3) &&
+			alEq(xaAirVOpTag(nth(0, tas)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(2, tas)), alSym("blk-ref")) &&
+			(xaAirVOpArg2(nth(2, tas)) == nil)) {
+			last := alVecRef(insts, alWrap((n - 1)))
+			la := xaAirInstArgs(last)
+			ld := xaAirInstDsts(last)
+			c2id := alGet(blkidx, xaAirVOpArg1(nth(2, tas)))
+			if ((!(c2id == nil)) &&
+				alEqual(alStr(xaAirInstOp(last)), "l.eq") &&
+				pairp(ld) &&
+				alEqual(xaAirVDstName(alHead(ld)), xaAirVOpArg1(nth(0, tas))) &&
+				(xaListLen(la) == 2) &&
+				alEq(xaAirVOpTag(nth(0, la)), alSym("var")) &&
+				alEqual(xaAirVOpArg1(nth(0, la)), pwfNm) &&
+				alEq(xaAirVOpTag(nth(1, la)), alSym("imm-i")) &&
+				alEqual(xaAirVOpArg1(nth(1, la)), 0) &&
+				alTruthy(xaAirSbbPureSliceP(insts, 0, alWrap((n - 1)), forb, valtbl))) {
+				return []any{
+					xaAirBlkId(jblk),
+					sbP,
+					reverse(xaAirOptGvnPrefix(insts, 0, alWrap((n - 1)), nil)),
+					c2id,
+					xaAirVDstName(alHead(ld)),
+					pwfNm,
+				}
+			} else {
+				return nil
+			}
+		} else if (alEqual(top, "jump") &&
+			(xaListLen(tas) == 1) &&
+			alEq(xaAirVOpTag(alHead(tas)), alSym("blk-ref")) &&
+			(xaAirVOpArg2(alHead(tas)) == nil) &&
+			alTruthy(xaAirSbbPureSliceP(insts, 0, n, forb, valtbl))) {
+			c2id := alGet(blkidx, xaAirVOpArg1(alHead(tas)))
+			if (c2id == nil) {
+				return nil
+			} else {
+				return []any{xaAirBlkId(jblk), sbP, reverse(xaAirOptGvnPrefix(insts, 0, n, nil)), c2id, nil, pwfNm}
+			}
+		} else {
+			return nil
+		}
+	}
+}
+
+// Collect a chain of `strbuf-push-*!` sites starting at `c0-id`: list of `(list cap-v fast-v join-or-nil)` (max 16).
+// local
+func xaAirSbbChain(cid any, expSb any, blocks any, blkidx any, predCnt any, valtbl any, cforb any, seen any, rem int64, acc any) any {
+	if ((rem <= 0) || alHas(seen, cid)) {
+		return reverse(acc)
+	} else {
+		cap_2 := xaAirSbbMatchCap(alVecRef(blocks, cid), blkidx, valtbl, (expSb == nil))
+		if ((cap_2 == nil) || ((!(expSb == nil)) && (!(alEqual(alVecRef(cap_2, 1), expSb))))) {
+			return reverse(acc)
+		} else {
+			fid := alVecRef(cap_2, 5)
+			cf1 := alPut(alPut(func() any { if (cforb == nil) { return map[any]any{} }; return cforb }(), alVecRef(cap_2, 7), true), alVecRef(cap_2, 8), true)
+			cf2 := func() any { if (expSb == nil) { return cf1 }; return alPut(alPut(cf1, alVecRef(cap_2, 2), true), alVecRef(cap_2, 3), true) }()
+			fst := func() any { if alEqual(alGet(predCnt, fid), 1) { return xaAirSbbMatchFast(alVecRef(blocks, fid), cap_2, blkidx, valtbl, cf2) }; return nil }()
+			if (fst == nil) {
+				return reverse(acc)
+			} else {
+				jid := alVecRef(fst, 3)
+				cf3 := alPut(cf2, alVecRef(fst, 6), true)
+				jn := func() any { if (rem > 1) { return xaAirSbbMatchJoin(alVecRef(blocks, jid), alVecRef(fst, 4), blkidx, valtbl, cf3) }; return nil }()
+				if (jn == nil) {
+					return reverse(alCons([]any{cap_2, fst, nil}, acc))
+				} else {
+					c2 := nth(3, jn)
+					if (xaAirSbbMatchCap(alVecRef(blocks, c2), blkidx, valtbl, nil) == nil) {
+						return reverse(alCons([]any{cap_2, fst, nil}, acc))
+					} else {
+						return xaAirSbbChain(
+							c2,
+							nth(1, jn),
+							blocks,
+							blkidx,
+							predCnt,
+							valtbl,
+							cf3,
+							alPut(seen, cid, true),
+							alWrap((rem - 1)),
+							alCons([]any{cap_2, fst, jn}, acc),
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Add all defs from instruction list `is` into set `m`.
+// local
+func xaAirSbbAddDefs(is any, m any) any {
+	if (is == nil) {
+		return m
+	} else {
+		ds := xaAirInstDsts(alHead(is))
+		return xaAirSbbAddDefs(
+			alTail(is),
+			func() any { if pairp(ds) { return alPut(m, xaAirVDstName(alHead(ds)), true) }; return m }(),
+		)
+	}
+}
+
+// Collect internal block IDs (`F_j`, intermediate `J_j`, and bypassed `C_{j+1}`/`G_{j+1}`/`pwf-cold` blocks strictly
+// before `J_k`) and internal defined SSA vars of chain `ch`.
+// local
+func xaAirSbbAddCold(blk any, blkidx any, bset any, depth int64) any {
+	if ((depth <= 0) || (blk == nil)) {
+		return bset
+	} else {
+		id := xaAirBlkId(blk)
+		if alHas(bset, id) {
+			return bset
+		} else {
+			b1 := alPut(bset, id, true)
+			tm := xaAirBlkTerm(blk)
+			op := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+			tas := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+			if ((alEqual(op, "jump") || alEqual(op, "br")) && pairp(tas)) {
+				return xaAirSbbAddColdRefs(tas, blkidx, b1, alWrap((depth - 1)))
+			} else {
+				return b1
+			}
+		}
+	}
+}
+
+// local
+func xaAirSbbAddColdRefs(tas any, blkidx any, bset any, depth int64) any {
+	if (tas == nil) {
+		return bset
+	} else {
+		a := alHead(tas)
+		tid := func() any { if alEq(xaAirVOpTag(a), alSym("blk-ref")) { return alGet(blkidx, xaAirVOpArg1(a)) }; return nil }()
+		return xaAirSbbAddColdRefs(
+			alTail(tas),
+			blkidx,
+			func() any { if ((tid == nil) || alHas(bset, tid)) { return bset }; return alPut(bset, tid, true) }(),
+			depth,
+		)
+	}
+}
+
+// local
+func xaAirSbbChainSets(ch any, blocks any, blkidx any, bset any, dset any, firstP any) any {
+	if (ch == nil) {
+		return alCons(bset, dset)
+	} else {
+		e := alHead(ch)
+		cap_2 := nth(0, e)
+		fst := nth(1, e)
+		jn := nth(2, e)
+		b1 := alPut(bset, alVecRef(cap_2, 5), true)
+		d0 := alPut(alPut(alPut(dset, alVecRef(fst, 6), true), alVecRef(cap_2, 7), true), alVecRef(cap_2, 8), true)
+		d0b := func() any { if alTruthy(firstP) { return d0 }; return alPut(alPut(d0, alVecRef(cap_2, 2), true), alVecRef(cap_2, 3), true) }()
+		d1 := xaAirSbbAddDefs(alVecRef(fst, 0), d0b)
+		if ((jn == nil) || (alTail(ch) == nil)) {
+			return xaAirSbbChainSets(alTail(ch), blocks, blkidx, b1, d1, nil)
+		} else {
+			jid := nth(0, jn)
+			jblk := alVecRef(blocks, jid)
+			jtm := xaAirBlkTerm(jblk)
+			jtas := func() any { if (jtm == nil) { return nil }; return xaAirTermArgs(jtm) }()
+			pwfId := func() any {
+				if (alEqual(alStr(xaAirTermOp(jtm)), "br") &&
+					(xaListLen(jtas) == 3) &&
+					alEq(xaAirVOpTag(nth(1, jtas)), alSym("blk-ref"))) {
+					return alGet(blkidx, xaAirVOpArg1(nth(1, jtas)))
+				} else {
+					return nil
+				}
+			}()
+			c2 := nth(0, alHead(alTail(ch)))
+			c2id := alVecRef(c2, 0)
+			g2id := alGet(blkidx, alVecRef(c2, 6))
+			b2 := alPut(alPut(b1, jid, true), c2id, true)
+			b3 := func() any { if (g2id == nil) { return b2 }; return alPut(b2, g2id, true) }()
+			b4 := func() any { if (pwfId == nil) { return b3 }; return xaAirSbbAddCold(alVecRef(blocks, pwfId), blkidx, b3, 2) }()
+			peq := nth(4, jn)
+			pnm := nth(5, jn)
+			d1b := alPut(d1, nth(1, jn), true)
+			d1c := func() any { if (pnm == nil) { return d1b }; return alPut(d1b, pnm, true) }()
+			d2 := xaAirSbbAddDefs(
+				nth(2, jn),
+				func() any { if (peq == nil) { return d1c }; return alPut(d1c, peq, true) }(),
+			)
+			return xaAirSbbChainSets(alTail(ch), blocks, blkidx, b4, d2, nil)
+		}
+	}
+}
+
+// Clone instruction list `is` with fresh `valtbl`-checked destination names and operand map `vm`; returns `(list rev-insts vm1 taken1)`.
+// local
+func xaAirSbbCloneInsts(is any, pfx any, vm any, valtbl any, taken any, acc any) any {
+	if (is == nil) {
+		return []any{acc, vm, taken}
+	} else {
+		ins := alHead(is)
+		ds := xaAirInstDsts(ins)
+		nargs := xaAirOptSubstOps(xaAirInstArgs(ins), vm, nil)
+		hasD := (pairp(ds) && (alTail(ds) == nil))
+		onm := func() any { if alTruthy(hasD) { return xaAirVDstName(alHead(ds)) }; return nil }()
+		nnm := func() any { if alTruthy(hasD) { return xaAirOptLoopFreshBlk(alCat(pfx, onm), "_", 0, valtbl, taken) }; return nil }()
+		tk1 := func() any { if alTruthy(hasD) { return alPut(taken, nnm, true) }; return taken }()
+		nds := func() any { if alTruthy(hasD) { return []any{[]any{nnm, xaAirVDstType(alHead(ds))}} }; return ds }()
+		nins := xaAirMkInst(
+			nds,
+			xaAirInstOp(ins),
+			nargs,
+			xaAirInstFacts(ins),
+			xaAirInstSrc(ins),
+			xaAirInstAttrs(ins),
+		)
+		return xaAirSbbCloneInsts(
+			alTail(is),
+			pfx,
+			func() any { if alTruthy(hasD) { return alPut(vm, onm, []any{alSym("var"), nnm}) }; return vm }(),
+			valtbl,
+			tk1,
+			alCons(nins, acc),
+		)
+	}
+}
+
+// Build fused block instructions for chain `ch` using base `(sb, ln)` and byte offset `off`; returns `(vec rev-insts off need last-term taken)`.
+// local
+func xaAirSbbBuildBody(ch any, sb any, ln any, off int64, need int64, pfx any, vm any, valtbl any, taken any, acc any) any {
+	e := alHead(ch)
+	cap_2 := nth(0, e)
+	fst := nth(1, e)
+	jn := nth(2, e)
+	cl1 := xaAirSbbCloneInsts(alVecRef(fst, 0), pfx, vm, valtbl, taken, acc)
+	vm1 := nth(1, cl1)
+	tk1 := nth(2, cl1)
+	sx := alVecRef(fst, 1)
+	sxa := xaAirInstArgs(sx)
+	vop := alHead(xaAirOptSubstOps([]any{nth(5, sxa)}, vm1, nil))
+	nsx := xaAirMkInst(
+		nil,
+		"l.storex",
+		[]any{
+			nth(0, sxa),
+			[]any{alSym("var"), sb},
+			[]any{alSym("var"), ln},
+			[]any{alSym("imm-i"), 1},
+			[]any{alSym("imm-i"), alWrap((19 + off))},
+			vop,
+		},
+		xaAirInstFacts(sx),
+		xaAirInstSrc(sx),
+		xaAirInstAttrs(sx),
+	)
+	a := alVecRef(cap_2, 4)
+	w := alVecRef(fst, 2)
+	need1 := func() any {
+		c := alWrap((off + a))
+		if (c > need) {
+			return c
+		} else {
+			return need
+		}
+	}()
+	off1 := alWrap((off + w))
+	acc1 := alCons(nsx, nth(0, cl1))
+	if (alTail(ch) == nil) {
+		lnEnd := xaAirOptLoopFreshBlk(alCat(pfx, "ln_end"), "_", 0, valtbl, tk1)
+		tk2 := alPut(tk1, lnEnd, true)
+		iad := xaAirMkInst(
+			[]any{[]any{lnEnd, "i64"}},
+			"l.add",
+			[]any{[]any{alSym("var"), ln}, []any{alSym("imm-i"), off1}},
+			nil,
+			nil,
 			nil,
 		)
+		ist := xaAirMkInst(
+			nil,
+			"l.store",
+			[]any{
+				[]any{alSym("imm-type"), "i64"},
+				[]any{alSym("var"), sb},
+				[]any{alSym("imm-i"), 3},
+				[]any{alSym("var"), lnEnd},
+			},
+			nil,
+			nil,
+			nil,
+		)
+		ltm := alVecRef(fst, 5)
+		jref := alHead(xaAirTermArgs(ltm))
+		njargs := xaAirOptSubstOps(xaAirVOpArg2(jref), vm1, nil)
+		ntm := xaAirMkTerm(
+			"jump",
+			[]any{[]any{alSym("blk-ref"), xaAirVOpArg1(jref), njargs}},
+			xaAirTermSrc(ltm),
+			xaAirTermAttrs(ltm),
+		)
+		return []any{alCons(ist, alCons(iad, acc1)), off1, need1, ntm, tk2}
+	} else {
+		vm2 := alPut(vm1, nth(1, jn), []any{alSym("var"), sb})
+		cl2 := xaAirSbbCloneInsts(nth(2, jn), pfx, vm2, valtbl, tk1, acc1)
+		return xaAirSbbBuildBody(
+			alTail(ch),
+			sb,
+			ln,
+			off1,
+			need1,
+			pfx,
+			nth(1, cl2),
+			valtbl,
+			nth(2, cl2),
+			nth(0, cl2),
+		)
+	}
+}
+
+// Walk blocks `b..nb-1`, fusing every qualifying `strbuf-push-*!` chain of length >= 2.
+// local
+func xaAirSbbScan(blocks []any, b int64, nb int64, blkidx any, predCnt any, valtbl any, taken any, skipM any, edits any, extra any, seq int64) any {
+	if (b >= nb) {
+		return []any{edits, reverse(extra)}
+	} else if alHas(skipM, b) {
+		return xaAirSbbScan(
+			blocks,
+			alWrap((b + 1)),
+			nb,
+			blkidx,
+			predCnt,
+			valtbl,
+			taken,
+			skipM,
+			edits,
+			extra,
+			seq,
+		)
+	} else {
+		ch := xaAirSbbChain(b, nil, blocks, blkidx, predCnt, valtbl, nil, map[any]any{}, 16, nil)
+		if (xaListLen(ch) < 2) {
+			return xaAirSbbScan(
+				blocks,
+				alWrap((b + 1)),
+				nb,
+				blkidx,
+				predCnt,
+				valtbl,
+				taken,
+				skipM,
+				edits,
+				extra,
+				seq,
+			)
+		} else {
+			lastJid := alVecRef(nth(1, alHead(reverse(ch))), 3)
+			sets := xaAirSbbChainSets(ch, blocks, blkidx, alPut(map[any]any{}, b, true), map[any]any{}, true)
+			bset := alDel(alHead(sets), lastJid)
+			if (!(alTruthy(xaAirSbbNoEscapeP(blocks, 0, nb, bset, alTail(sets))))) {
+				return xaAirSbbScan(
+					blocks,
+					alWrap((b + 1)),
+					nb,
+					blkidx,
+					predCnt,
+					valtbl,
+					taken,
+					skipM,
+					edits,
+					extra,
+					seq,
+				)
+			} else {
+				c0 := nth(0, alHead(ch))
+				sb := alVecRef(c0, 1)
+				ln := alVecRef(c0, 2)
+				cp := alVecRef(c0, 3)
+				cblk := alVecRef(blocks, b)
+				cinsts := xaAirBlkInsts(cblk)
+				pfx := alCat(xaAirOptLoopFreshBlk("sbb", "_", seq, valtbl, taken), "_")
+				bfNm := xaAirOptLoopFreshBlk("sbb_f", "", seq, blkidx, taken)
+				bsNm := xaAirOptLoopFreshBlk("sbb_s", "", seq, blkidx, alPut(taken, bfNm, true))
+				tk2 := alPut(alPut(taken, bfNm, true), bsNm, true)
+				bd := xaAirSbbBuildBody(ch, sb, ln, 0, 0, pfx, map[any]any{}, valtbl, tk2, nil)
+				need := alVecRef(bd, 2)
+				tk3 := alVecRef(bd, 4)
+				leNm := xaAirOptLoopFreshBlk(alCat(pfx, "le"), "_", 0, valtbl, tk3)
+				rmNm := xaAirOptLoopFreshBlk(alCat(pfx, "rm"), "_", 0, valtbl, alPut(tk3, leNm, true))
+				okNm := xaAirOptLoopFreshBlk(
+					alCat(pfx, "ok"),
+					"_",
+					0,
+					valtbl,
+					alPut(alPut(tk3, leNm, true), rmNm, true),
+				)
+				c1Nm := xaAirOptLoopFreshBlk(
+					"sbb_c",
+					"",
+					seq,
+					blkidx,
+					alPut(alPut(alPut(tk3, leNm, true), rmNm, true), okNm, true),
+				)
+				tk4 := alPut(alPut(alPut(alPut(tk3, leNm, true), rmNm, true), okNm, true), c1Nm, true)
+				ncInsts := xaAirListToVec(
+					[]any{
+						alVecRef(cinsts, 0),
+						alVecRef(cinsts, 1),
+						xaAirMkInst(
+							[]any{[]any{leNm, "b1"}},
+							"l.ule",
+							[]any{[]any{alSym("var"), ln}, []any{alSym("var"), cp}},
+							nil,
+							nil,
+							nil,
+						),
+					},
+				)
+				ncBlk := xaAirMkBlk(
+					b,
+					xaAirBlkName(cblk),
+					xaAirBlkParams(cblk),
+					ncInsts,
+					xaAirMkTerm(
+						"br",
+						[]any{
+							[]any{alSym("var"), leNm},
+							[]any{alSym("blk-ref"), c1Nm, nil},
+							[]any{alSym("blk-ref"), bsNm, nil},
+						},
+						nil,
+						nil,
+					),
+					xaAirBlkAttrs(cblk),
+				)
+				c1Blk := xaAirMkBlk(
+					-1,
+					c1Nm,
+					nil,
+					xaAirListToVec(
+						[]any{
+							xaAirMkInst(
+								[]any{[]any{rmNm, "i64"}},
+								"l.sub",
+								[]any{[]any{alSym("var"), cp}, []any{alSym("var"), ln}},
+								nil,
+								nil,
+								nil,
+							),
+							xaAirMkInst(
+								[]any{[]any{okNm, "b1"}},
+								"l.ule",
+								[]any{[]any{alSym("imm-i"), need}, []any{alSym("var"), rmNm}},
+								nil,
+								nil,
+								nil,
+							),
+						},
+					),
+					xaAirMkTerm(
+						"br",
+						[]any{
+							[]any{alSym("var"), okNm},
+							[]any{alSym("blk-ref"), bfNm, nil},
+							[]any{alSym("blk-ref"), bsNm, nil},
+						},
+						nil,
+						nil,
+					),
+					nil,
+				)
+				bfBlk := xaAirMkBlk(-1, bfNm, nil, xaAirListToVec(reverse(alVecRef(bd, 0))), alVecRef(bd, 3), nil)
+				bsBlk := xaAirMkBlk(
+					-1,
+					bsNm,
+					nil,
+					xaAirListToVec([]any{alVecRef(cinsts, 2), alVecRef(cinsts, 3)}),
+					xaAirBlkTerm(cblk),
+					[]any{"cold"},
+				)
+				skip1 := xaAirSbbMarkChain(ch, skipM)
+				return xaAirSbbScan(
+					blocks,
+					alWrap((b + 1)),
+					nb,
+					blkidx,
+					predCnt,
+					valtbl,
+					tk4,
+					skip1,
+					alPut(edits, b, ncBlk),
+					alCons(bsBlk, alCons(bfBlk, alCons(c1Blk, extra))),
+					alWrap((seq + 1)),
+				)
+			}
+		}
+	}
+}
+
+// local
+func xaAirSbbMarkChain(ch any, m any) any {
+	if (ch == nil) {
+		return m
+	} else {
+		return xaAirSbbMarkChain(alTail(ch), alPut(m, alVecRef(nth(0, alHead(ch)), 0), true))
+	}
+}
+
+// Public entry: Coalesce straight-line `strbuf-push-*!` chains on `-O2` functions.
+func xaAirOptSbBatchFn(fn any) any {
+	attrs := xaAirFnAttrs(fn)
+	blocks := xaAirFnBlocks(fn)
+	nb := alLen(blocks)
+	if ((nb < 6) ||
+		alTruthy(xaAirVHasAttrP(attrs, "opt-size")) ||
+		(!alTruthy(xaAirOptLoopEnabledP(fn)))) {
+		return xaAirOptSar3CancelFn(fn)
+	} else {
+		blkidx := xaAirFnBlkidx(fn)
+		valtbl := xaAirFnValtbl(fn)
+		predCnt := xaAirOptLDpPredCounts(blocks, 0, nb, blkidx, map[any]any{})
+		res := xaAirSbbScan(
+			blocks,
+			0,
+			nb,
+			blkidx,
+			predCnt,
+			valtbl,
+			map[any]any{},
+			map[any]any{},
+			map[any]any{},
+			nil,
+			0,
+		)
+		edits := nth(0, res)
+		extra := nth(1, res)
+		if (extra == nil) {
+			return xaAirOptSar3CancelFn(fn)
+		} else {
+			merged := xaAirOptHMergeBlks(blocks, 0, nb, edits, nil)
+			return xaAirOptSar3CancelFn(xaAirOptDceFn(xaAirOptRebuildFn(fn, xaAirOptLAppendBlks(merged, 0, nb, extra, nil))))
+		}
 	}
 }
 

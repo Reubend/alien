@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 227 fns, 0 structs | 4 effectful]
+// [Alien pure view (ts) | 228 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -5015,6 +5015,17 @@ function xaBeX64R3LatchFallthrough(ord: unknown, blks: unknown, airFn: unknown):
     const l = nth(2n, hit);
     const o1 = xaBeX64R3InsAfter(xaBeX64R3DropId(ord0, g, null), b, g, null);
     return xaBeX64R3InsAfter(xaBeX64R3DropId(o1, l, null), g, l, null);
+  }
+}
+
+/** Selftest helper: check whether an IR list contains any instruction with the given opcode number. */
+export function xaBeX64IrHasOpP(ir: unknown, op: unknown): unknown {
+  if ((ir === null)) {
+    return null;
+  } else if ((pairp(head(ir)) && (head(head(ir)) === op))) {
+    return true;
+  } else {
+    return xaBeX64IrHasOpP(tail(ir), op);
   }
 }
 

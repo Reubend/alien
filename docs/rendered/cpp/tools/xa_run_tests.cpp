@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 174 fns, 0 structs | 90 effectful]
+// [Alien pure view (cpp) | 181 fns, 0 structs | 96 effectful]
 // effects: sys-exec=1, spawn=1
 
 #include <any>
@@ -538,6 +538,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
 inline AlVal al_print_err(const AlVal&) { return nullptr; }
 inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return {}; }
 inline int64_t al_sys_time_ns() { return 0; }
+inline AlVal al_sys_stat(const std::string&) { return nullptr; }
 inline std::vector<std::string> al_sys_argv() { return {}; }
 inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 inline AlPid<> al_self() { return 0; }
@@ -2218,7 +2219,7 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "src/xa_air_fmt.aln",
     "src/xa_air_verify.aln",
     "src/xa_air_verify_term.aln",
-    "src/xa_air_selftest.aln",
+    "src/xa_air_verify_b.aln",
     "src/xa_air_lower.aln",
     "src/xa_air_lower_plan.aln",
     "src/xa_air_lower_expr.aln",
@@ -2293,7 +2294,6 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "src/xa_air_opt_airl_c.aln",
     "src/xa_air_opt_airl_b.aln",
     "src/xa_air_opt_pwf.aln",
-    "src/xa_air_opt_selftest.aln",
     "src/xa_air_ra.aln",
     "src/xa_air_ra_live.aln",
     "src/xa_air_ra_alloc.aln",
@@ -2311,8 +2311,7 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "src/xa_be_x64_opts_b.aln",
     "src/xa_be_x64_api.aln",
     "src/xa_be_x64_api_b.aln",
-    "src/xa_be_x64_selftest_a.aln",
-    "src/xa_be_x64_selftest_b.aln",
+    "src/xa_be_x64_tramp.aln",
     "src/xa_be_x64_leaf.aln",
     "src/xa_be_leaf_iv.aln",
     "src/xa_be_leaf_rw.aln",
@@ -2346,8 +2345,7 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "src/xa_be_a64_prog_b.aln",
     "src/xa_be_a64_media_leaf.aln",
     "src/xa_be_a64_r5_leaf.aln",
-    "src/xa_be_a64_selftest_a.aln",
-    "src/xa_be_a64_selftest_b.aln",
+    "src/xa_be_a64_tramp.aln",
     "src/xa_be_wasm.aln",
     "src/xa_be_wasm_isel.aln",
     "src/xa_be_wasm_isel_b.aln",
@@ -5552,18 +5550,194 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
   }
 }
 
+/// Ordered list of evicted compiler selftest modules matching Makefile COMPILER_SELFTEST_MODULES.
+// local
+[[nodiscard]] AlVal xrt_compiler_selftest_modules() {
+  return al_list(
+    "tests/compiler/selftest/xa_air_selftest.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+    "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+    "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+  );
+}
+
+/// Concatenate `files` relative to `repo` with newline separators into one string.
+// local
+// effects: !fs-ro
+[[nodiscard]] AlVal xrt_concat_files_loop(auto repo, auto files, auto acc) {
+  if (al_is_null(files)) {
+    const auto joined = al_string_join(al_reverse(acc), "\n");
+    const auto n = al_len(joined);
+    if ((n > int64_t{0}) && (al_at(joined, al_fx_sub(n, int64_t{1})) == int64_t{10})) {
+      return joined;
+    } else {
+      return al_cat(joined, "\n");
+    }
+  } else {
+    return xrt_concat_files_loop(
+      repo,
+      al_tail(files),
+      al_cons(al_read_file(sh::path_join(repo, al_head(files))), acc)
+    );
+  }
+}
+
+/// Return the mtime (seconds) of `path` via sys-stat, or -1 if absent/unreadable.
+// local
+// effects: (!fs-ro !try)
+[[nodiscard]] AlVal xrt_path_mtime(auto path) {
+  const auto r = al_try([=]() -> AlVal {
+    return al_sys_stat(path);
+  });
+  const auto st = al_if(al_eq(al_at_c<0>(r), al_sym("ok")), [&]() { return al_at_c<1>(r); }, [&]() { return nullptr; });
+  if (al_is_null(st)) {
+    return int64_t{-1};
+  } else {
+    return al_nth(int64_t{1}, st);
+  }
+}
+
+/// True when every repo-relative path in `inputs` exists and has mtime strictly older than `bin-mt`.
+// local
+// effects: (!fs-ro !try)
+[[nodiscard]] AlVal xrt_inputs_older_p(auto repo, auto inputs, auto bin_mt) {
+  if (al_is_null(inputs)) {
+    return true;
+  } else {
+    const auto mt = xrt_path_mtime(sh::path_join(repo, al_head(inputs)));
+    if ((mt < int64_t{0}) || (mt >= bin_mt)) {
+      return nullptr;
+    } else {
+      return xrt_inputs_older_p(repo, al_tail(inputs), bin_mt);
+    }
+  }
+}
+
+/// True when `st-bin` exists, is executable, and is strictly newer than the compiler and all selftest sources.
+// local
+// effects: (!fs-ro !try)
+[[nodiscard]] AlVal xrt_selftest_fresh_p(auto repo, auto st_bin) {
+  if (!(al_truthy(sh::file_p(st_bin)) && al_truthy(sh::exec_p(st_bin)))) {
+    return nullptr;
+  } else {
+    const auto bin_mt = xrt_path_mtime(st_bin);
+    const auto inputs = al_cons("build/alien-compiler", al_cons("src/xa_compiler_all.aln", xrt_compiler_selftest_modules()));
+    return al_and(
+      (bin_mt > int64_t{0}),
+      [&]() -> AlVal {
+        return xrt_inputs_older_p(repo, inputs, bin_mt);
+      }
+    );
+  }
+}
+
+/// Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+// local
+// effects: (!fs !try)
+[[nodiscard]] AlVal xrt_rename_exact(auto src, auto dst) {
+  const auto r = al_try([=]() -> AlVal {
+    return sys_rename(src, dst);
+  });
+  return al_and(al_eq(al_at_c<0>(r), al_sym("ok")), [&]() -> AlVal { return al_at_c<1>(r); });
+}
+
+/// Ensure build/alien-compiler-selftest exists and is fresh before compiler selftest waves (atomic Make-free build).
+// local
+// effects: (!io !fs !exec !try)
+[[nodiscard]] AlVal xrt_ensure_selftest_compiler(auto st, auto cfg) {
+  const auto repo = al_get(cfg, "repo");
+  const auto st_bin = sh::path_join(repo, "build/alien-compiler-selftest");
+  if (al_truthy(xrt_selftest_fresh_p(repo, st_bin))) {
+    return st;
+  } else {
+    const auto bdir = sh::path_join(repo, "build");
+    const auto all_src = sh::path_join(repo, "build/xa_compiler_selftest_all.aln");
+    const auto tmp_src = sh::mktemp_file(bdir, ".st_all");
+    const auto tmp_bin = sh::mktemp_file(bdir, ".st_bin");
+    const auto comp = sh::path_join(repo, "build/alien-compiler");
+    const auto files = al_cons("src/xa_compiler_all.aln", xrt_compiler_selftest_modules());
+    if (al_is_null(tmp_src) || al_is_null(tmp_bin)) {
+      if (!al_is_null(tmp_src)) {
+        (void)(sh::rm_rf(tmp_src));
+      }
+      if (!al_is_null(tmp_bin)) {
+        (void)(sh::rm_rf(tmp_bin));
+      }
+      return xrt_record_step(
+        al_narrow<XrtState>(st),
+        "build alien-compiler-selftest",
+        al_cat("failed to create temp files under ", bdir),
+        int64_t{1},
+        "",
+        ""
+      );
+    } else {
+      (void)(al_write_file(tmp_src, xrt_concat_files_loop(repo, files, nullptr)));
+      const auto res = xrt_exec_in_repo(
+        repo,
+        al_truthy(al_get(cfg, "need-cd")),
+        al_list(al_cons("PATH", al_get(cfg, "script-path"))),
+        XrtStrList{
+          comp,
+          "--call",
+          "xa-compile-air-m4b-elf-packed",
+          "--aln-file-arg",
+          tmp_src,
+          "--out-elf",
+          tmp_bin,
+        }
+      );
+      if (!(al_at_c<0>(res) == int64_t{0})) {
+        (void)(sh::rm_rf(tmp_src));
+        (void)(sh::rm_rf(tmp_bin));
+        return xrt_record_step(
+          al_narrow<XrtState>(st),
+          "build alien-compiler-selftest",
+          al_cat("failed to build ", st_bin, "\n", al_at_c<1>(res), al_at_c<2>(res)),
+          al_at_c<0>(res),
+          "",
+          ""
+        );
+      } else {
+        const auto cm = sh::exec_cmd(al_list("chmod", "0755", tmp_bin), "");
+        const auto ok_cm = (al_at_c<0>(cm) == int64_t{0});
+        const auto ok_s = al_if(al_truthy(ok_cm), [&]() { return xrt_rename_exact(tmp_src, all_src); }, [&]() { return nullptr; });
+        const auto ok_b = al_if(al_truthy(ok_s), [&]() { return xrt_rename_exact(tmp_bin, st_bin); }, [&]() { return nullptr; });
+        if (al_truthy(ok_b)) {
+          return st;
+        } else {
+          (void)(sh::rm_rf(tmp_src));
+          (void)(sh::rm_rf(tmp_bin));
+          return xrt_record_step(
+            al_narrow<XrtState>(st),
+            "build alien-compiler-selftest",
+            al_cat("failed to install ", st_bin, " (exact rename refused or chmod failed)\n", al_at_c<1>(cm), al_at_c<2>(cm)),
+            int64_t{1},
+            "",
+            ""
+          );
+        }
+      }
+    }
+  }
+}
+
 /// Use the native phase dispatcher on Darwin and retain the full Linux suite elsewhere.
 // effects: (!io !fs !exec !actors !try)
 [[nodiscard]] AlVal xrt_do_test_body(auto st, auto cfg, auto jobs, auto lean_log, auto irv_log) {
+  const auto st0 = al_if(xrt_darwin_arm64_p(), [&]() { return st; }, [&]() { return xrt_ensure_selftest_compiler(st, cfg); });
   if (xrt_darwin_arm64_p()) {
     return xrt_darwin_test_body(
-      al_narrow<XrtState>(st),
+      st0,
       cfg,
       al_narrow<std::string>(lean_log),
       al_narrow<std::string>(irv_log)
     );
   } else {
-    return xrt_do_linux_test_body(st, cfg, jobs, lean_log, irv_log);
+    return xrt_do_linux_test_body(st0, cfg, jobs, lean_log, irv_log);
   }
 }
 

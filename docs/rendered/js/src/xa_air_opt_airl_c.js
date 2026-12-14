@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 194 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 193 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3675,35 +3675,6 @@ function xaAirOptLIfconvFn(fn) {
   } else {
     return xaAirOptLIfconvIter(fn, 6n);
   }
-}
-
-/** Self-test Cycle 3 AIR-L straight-line/loop-splice guards: forged `(fix)` param facts and immediate-return identity calls stay sound. */
-function xaAirOptLC3Selftest() {
-  const s1 = ("(air-module c3_sl_fix\n" + "  (func h_fix ((x val (fix))) -> (val) (attrs loop-opt)\n" + "    (block e ((x val (fix))) (= (b i64) (l.val.bits x)) (= (r val) (l.fix.word b) (attr tag0 t)) (ret r)))\n" + "  (func id_i ((x i64)) -> (i64) (attrs loop-opt)\n" + "    (block e ((x i64)) (ret x)))\n" + "  (func lp_fix ((x val (fix)) (n i64)) -> (val) (attrs (effects div) loop-opt)\n" + "    (block e ((x val (fix)) (n i64)) (jump (h x n)))\n" + "    (block h ((px val (fix)) (pn i64)) (attrs loop-header) (= (c b1) (l.le pn (i 0))) (br c d s))\n" + "    (block s () (= (nn i64) (l.sub pn (i 1))) (jump (h px nn)))\n" + "    (block d () (ret px)))\n" + "  (func caller ((v val) (c b1) (y i64) (n i64)) -> (val) (attrs (effects trap div) loop-opt)\n" + "    (block e ((v val) (c b1) (y i64) (n i64))\n" + "      (= (a val) (call (sym h_fix) v))\n" + "      (= (k i64) (call (sym id_i) (i 42)))\n" + "      (= (z i64) (l.select c k y))\n" + "      (= (b val) (call (sym lp_fix) a z))\n" + "      (ret b))))\n");
-  const p1 = xaAirParseStr(s1);
-  const fns1 = (al_truthy(xaAirErrP(p1)) ? null : xaAirOptLInlineStraightMod(xaAirModFuncs(tail(p1))));
-  const fc = ((fns1 === null) ? null : xaAirOptStFindFnLoop(fns1, "caller"));
-  const vr = ((fns1 === null) ? null : xaAirVerifyMod(xaAirMkMod("c3_sl_fix", null, fns1, null)));
-  const ok = (
-    al_bool((!(fc === null))) &&
-    (
-      al_bool((!(vr === null))) &&
-      (
-        al_bool((!(head(vr) === null))) &&
-        (
-          al_bool((xaAirOptStCountCallee(fc, "h_fix") === 1n)) &&
-          (
-            al_bool((xaAirOptStCountCallee(fc, "id_i") === 1n)) &&
-            al_bool((xaAirOptStCountCallee(fc, "lp_fix") === 1n))
-          )
-        )
-      )
-    )
-  );
-  return append(
-    xaAirOptLicmStFails([xaAirOptLicmStCheck(ok, "c3-sl-fix-imm-loop-guards")], null),
-    xaAirOptR2Selftest()
-  );
 }
 
 /** True when `v` is a non-negative 60-bit fixnum safe for `fxand`/`fxor` (bitwise OR) without sign/bignum overflow. */

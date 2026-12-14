@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 227 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 228 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6735,6 +6735,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto l = al_nth(int64_t{2}, hit);
     const auto o1 = xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(ord0, g, nullptr), b, g, nullptr);
     return xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(o1, l, nullptr), g, l, nullptr);
+  }
+}
+
+/// Selftest helper: check whether an IR list contains any instruction with the given opcode number.
+[[nodiscard]] AlVal xa_be_x64_ir_has_op_p(auto ir, auto op) {
+  if (al_is_null(ir)) {
+    return nullptr;
+  } else if (al_is_pair(al_head(ir)) && (al_head(al_head(ir)) == op)) {
+    return true;
+  } else {
+    return xa_be_x64_ir_has_op_p(al_tail(ir), op);
   }
 }
 

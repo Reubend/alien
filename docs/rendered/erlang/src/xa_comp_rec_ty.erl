@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 247 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 246 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtrec_name_p/1, xa_gtrec_term_p/1, xa_gtrec_rigid/0, xa_gtrec_lit/0, xa_gtrec_shape_loop/2, xa_gtrec_req_tag/1, xa_gtrec_shape/2, xa_gtrec_field_types/2, xa_gtrec_mk/4, xa_gtrec_shape_fields/3, xa_gtrec_zip/3, xa_gtrec_view/1, xa_gtrec_row_name/1, xa_gtrec_merge_one/4, xa_gtrec_merge_fields/3, xa_gtrec_flat_loop/6, xa_gtrec_flat/2, xa_gtrec_f_fields/1, xa_gtrec_f_open/1, xa_gtrec_f_row/1, xa_gtrec_f_rigid_p/1, xa_gtrec_of_flat/1, xa_gtrec_resolved_fix/1, xa_gtrec_field/2, xa_gtrec_field_put/5, xa_gtrec_field_del/3, xa_gtrec_raw_row/3, xa_gtrec_raw_start/4, xa_gtrec_raw_cont/5, xa_gtrec_zip_types/3, xa_gtrec_from_code/1, xa_gtrec_cmp/6, xa_gtrec_all_opt_p/1, xa_gtrec_push_pairs/2, xa_gtrec_row_occurs_p/3, xa_gtrec_unify_rr/5, xa_gtrec_neg_claim_p/2, xa_gtrec_common_type/3, xa_gtrec_push_to_one/3, xa_gtrec_open_or_any_p/1, xa_gtrec_unify_rm/5, xa_gtrec_empty_builder_p/2, xa_gtrec_unify_mr/5, xa_gtrec_unify/5, xa_gtrec_claim_pairs/3, xa_gtrec_inv_eq_push/4, xa_gtrec_req_eq_p/2, xa_gtrec_cast_bad_loop/3, xa_gtrec_row_var_p/1, xa_gtrec_push_inside/3, xa_gtrec_cast_bad_p/2, xa_gtrec_top_rec_p/2, xa_gtrec_top_any_p/4, xa_gtrec_map_boundary_p/3, xa_gtrec_uncheck_actual_p/2, xa_gtrec_chk_binder_cast/4, xa_gtrec_join_closed/5, xa_gtrec_join_common/5, xa_gtrec_join_rr/4, xa_gtrec_join/4, xa_gtrec_op_name/1, xa_gtrec_op_arity/1, xa_gtrec_key_lit/2, xa_gtrec_empty_map_expr_p/1, xa_gtrec_op_site_p/6, xa_gtrec_err/2, xa_gtrec_no_key/3, xa_gtrec_read_type/1, xa_gtrec_join_all/4, xa_gtrec_key_union/2, xa_gtrec_lit_names/2, xa_gtrec_get_union/5, xa_gtrec_op_get/4, xa_gtrec_fits/3, xa_gtrec_op_get_or/5, xa_gtrec_bad_val/5, xa_gtrec_put_rigid_keys/5, xa_gtrec_widen_map/5, xa_gtrec_op_put/6, xa_gtrec_op_del/5, xa_gtrec_key_types/2, xa_gtrec_op_keys/2, xa_gtrec_merge_closed/4, xa_gtrec_opt_in_fields_p/2, xa_gtrec_op_merge/4, xa_gtrec_merge_widen/4, xa_gtrec_bind_widen/2, xa_gtrec_op/5, xa_gtrec_narrow_has/3, xa_gtrec_fmt_fields/3, xa_gtrec_fmt/2, xa_gtrec_why_pairs/3, xa_gtrec_why_missing/2, xa_gtrec_why_optreq/2, xa_gtrec_why_rr/3, xa_gtrec_why_neg_extra/2, xa_gtrec_why/3, xa_gtrec_raise_why/4, xa_gtrec_narrow_has_env/4, xa_air_ptw_pick_params/4, xa_air_ptw_vk/1, xa_air_ptw_vroot/1, xa_air_ptw_meet_val/2, xa_air_ptw_seed_est/3, xa_air_ptw_local_sites_ok_p/7, xa_air_ptw_wrap_checks/7, xa_air_ptw_ext_tc_set/4, xa_air_opt_br_select_fn/1, xa_air_opt_st_r1_brs_check/0, xa_air_s3_fixnum_p/1, xa_air_opt_unbox_sar_fn/1, xa_air_sbb_no_escape_p/5, xa_air_sbb_insts_uses_any_p/4, xa_air_opt_licm_cnt_opt_dconst/3, xa_air_opt_licm_drop_opt_dconst/4, xa_air_s3_try_op/5, xa_air_s3_emit_r/5, xa_air_s3_try_cmp/10, xa_air_bp_objlen_def_blk/5, xa_air_bp_apply_ins/2, xa_air_opt_bce_pair_fn/1, xa_air_r1_dom_p/4, xa_air_r1_scan_blks/7, xa_air_r1_prop_blks/6, xa_air_r1_collect_in/5, xa_air_r1_prop_bparams/5, xa_air_r1_ucnt_blks/5, xa_air_r1_shl3_var/3, xa_air_opt_r1_sar3_fn_ex/2, xa_air_opt_r1_sar3_fn/1]).
+-export([xa_gtrec_name_p/1, xa_gtrec_term_p/1, xa_gtrec_rigid/0, xa_gtrec_lit/0, xa_gtrec_shape_loop/2, xa_gtrec_req_tag/1, xa_gtrec_shape/2, xa_gtrec_field_types/2, xa_gtrec_mk/4, xa_gtrec_shape_fields/3, xa_gtrec_zip/3, xa_gtrec_view/1, xa_gtrec_row_name/1, xa_gtrec_merge_one/4, xa_gtrec_merge_fields/3, xa_gtrec_flat_loop/6, xa_gtrec_flat/2, xa_gtrec_f_fields/1, xa_gtrec_f_open/1, xa_gtrec_f_row/1, xa_gtrec_f_rigid_p/1, xa_gtrec_of_flat/1, xa_gtrec_resolved_fix/1, xa_gtrec_field/2, xa_gtrec_field_put/5, xa_gtrec_field_del/3, xa_gtrec_raw_row/3, xa_gtrec_raw_start/4, xa_gtrec_raw_cont/5, xa_gtrec_zip_types/3, xa_gtrec_from_code/1, xa_gtrec_cmp/6, xa_gtrec_all_opt_p/1, xa_gtrec_push_pairs/2, xa_gtrec_row_occurs_p/3, xa_gtrec_unify_rr/5, xa_gtrec_neg_claim_p/2, xa_gtrec_common_type/3, xa_gtrec_push_to_one/3, xa_gtrec_open_or_any_p/1, xa_gtrec_unify_rm/5, xa_gtrec_empty_builder_p/2, xa_gtrec_unify_mr/5, xa_gtrec_unify/5, xa_gtrec_claim_pairs/3, xa_gtrec_inv_eq_push/4, xa_gtrec_req_eq_p/2, xa_gtrec_cast_bad_loop/3, xa_gtrec_row_var_p/1, xa_gtrec_push_inside/3, xa_gtrec_cast_bad_p/2, xa_gtrec_top_rec_p/2, xa_gtrec_top_any_p/4, xa_gtrec_map_boundary_p/3, xa_gtrec_uncheck_actual_p/2, xa_gtrec_chk_binder_cast/4, xa_gtrec_join_closed/5, xa_gtrec_join_common/5, xa_gtrec_join_rr/4, xa_gtrec_join/4, xa_gtrec_op_name/1, xa_gtrec_op_arity/1, xa_gtrec_key_lit/2, xa_gtrec_empty_map_expr_p/1, xa_gtrec_op_site_p/6, xa_gtrec_err/2, xa_gtrec_no_key/3, xa_gtrec_read_type/1, xa_gtrec_join_all/4, xa_gtrec_key_union/2, xa_gtrec_lit_names/2, xa_gtrec_get_union/5, xa_gtrec_op_get/4, xa_gtrec_fits/3, xa_gtrec_op_get_or/5, xa_gtrec_bad_val/5, xa_gtrec_put_rigid_keys/5, xa_gtrec_widen_map/5, xa_gtrec_op_put/6, xa_gtrec_op_del/5, xa_gtrec_key_types/2, xa_gtrec_op_keys/2, xa_gtrec_merge_closed/4, xa_gtrec_opt_in_fields_p/2, xa_gtrec_op_merge/4, xa_gtrec_merge_widen/4, xa_gtrec_bind_widen/2, xa_gtrec_op/5, xa_gtrec_narrow_has/3, xa_gtrec_fmt_fields/3, xa_gtrec_fmt/2, xa_gtrec_why_pairs/3, xa_gtrec_why_missing/2, xa_gtrec_why_optreq/2, xa_gtrec_why_rr/3, xa_gtrec_why_neg_extra/2, xa_gtrec_why/3, xa_gtrec_raise_why/4, xa_gtrec_narrow_has_env/4, xa_air_ptw_pick_params/4, xa_air_ptw_vk/1, xa_air_ptw_vroot/1, xa_air_ptw_meet_val/2, xa_air_ptw_seed_est/3, xa_air_ptw_local_sites_ok_p/7, xa_air_ptw_wrap_checks/7, xa_air_ptw_ext_tc_set/4, xa_air_opt_br_select_fn/1, xa_air_s3_fixnum_p/1, xa_air_opt_unbox_sar_fn/1, xa_air_sbb_no_escape_p/5, xa_air_sbb_insts_uses_any_p/4, xa_air_opt_licm_cnt_opt_dconst/3, xa_air_opt_licm_drop_opt_dconst/4, xa_air_s3_try_op/5, xa_air_s3_emit_r/5, xa_air_s3_try_cmp/10, xa_air_bp_objlen_def_blk/5, xa_air_bp_apply_ins/2, xa_air_opt_bce_pair_fn/1, xa_air_r1_dom_p/4, xa_air_r1_scan_blks/7, xa_air_r1_prop_blks/6, xa_air_r1_collect_in/5, xa_air_r1_prop_bparams/5, xa_air_r1_ucnt_blks/5, xa_air_r1_shl3_var/3, xa_air_opt_r1_sar3_fn_ex/2, xa_air_opt_r1_sar3_fn/1]).
 
 %% True for a reserved record term name (`" rec:<shape>"`).
 xa_gtrec_name_p(Nm) ->
@@ -2665,50 +2665,6 @@ xa_air_opt_br_select_fn(Fn) ->
         true -> al_cdr(R1);
         false -> al_cdr(xa_air_opt_br_select_loop(xa_air_opt_l_fn_core(al_cdr(R1)), 2, nil))
     end.
-
-%% Regression test for `xa-air-opt-br-select-fn` 1-const-diamond if-conversion, `(facts fix)` preservation,
-%% and SSA dominance preservation on same-target `(br c arm arm)` where `arm` defines a value used in `join`.
-xa_air_opt_st_r1_brs_check() ->
-    Src = ("(air-module r1_brs_st\n" ++ "  (func f_brs ((b i64)) -> (val)\n" ++ "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c thn els))\n" ++ "    (block thn () (= (v1 val) (h.const (i 1000)) (facts fix)) (jump join v1))\n" ++ "    (block els () (= (v2 val) (h.const (i 1800)) (facts fix)) (jump join v2))\n" ++ "    (block join ((r val (fix))) (ret r)))\n" ++ "  (func f_brs_dom ((b i64)) -> (val)\n" ++ "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c arm arm))\n" ++ "    (block arm () (= (x val) (h.const (i 1000)) (facts fix)) (jump join))\n" ++ "    (block join () (ret x))))\n"),
-    Pr = xa_air_parse_str(Src),
-    M0 = case al_truthy(xa_air_err_p(Pr)) of
-        true -> nil;
-        false -> al_cdr(Pr)
-    end,
-    Fn0 = case (M0 =:= nil orelse M0 =:= []) of
-        true -> nil;
-        false -> xa_air_opt_st_find_fn(M0, "f_brs")
-    end,
-    Fn1 = case (Fn0 =:= nil orelse Fn0 =:= []) of
-        true -> nil;
-        false -> xa_air_opt_br_select_fn(Fn0)
-    end,
-    Fd0 = case (M0 =:= nil orelse M0 =:= []) of
-        true -> nil;
-        false -> xa_air_opt_st_find_fn(M0, "f_brs_dom")
-    end,
-    Fd1 = case (Fd0 =:= nil orelse Fd0 =:= []) of
-        true -> nil;
-        false -> xa_air_opt_br_select_fn(Fd0)
-    end,
-    M1 = case ((Fn1 =:= nil orelse Fn1 =:= []) orelse (Fd1 =:= nil orelse Fd1 =:= [])) of
-        true -> nil;
-        false -> xa_air_mk_mod(xa_air_mod_name(M0), xa_air_mod_data(M0), [Fn1, Fd1], xa_air_mod_attrs(M0))
-    end,
-    xa_air_opt_st_check(
-        case (not (M1 =:= nil orelse M1 =:= [])) of
-            true ->
-                case al_truthy(al_car(xa_air_verify_mod_opts(M1, true))) of
-                    true ->
-                        ((xa_air_opt_st_count_op(Fn1, "l.select") =:= 1) andalso
-                            (al_len(xa_air_fn_blocks(Fn1)) =:= 1) andalso
-                            (xa_air_opt_st_count_op(Fd1, "h.const") =:= 1));
-                    false -> nil
-                end;
-            false -> nil
-        end,
-        "r1-brs-const-diamond-fix"
-    ).
 
 %% Stage-0 predicate: true when `x` is a 61-bit signed fixnum safe for `fx*` operations.
 xa_air_s3_fixnum_p(X) ->

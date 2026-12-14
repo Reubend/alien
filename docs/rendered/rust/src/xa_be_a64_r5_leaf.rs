@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 105 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 104 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1125,7 +1125,7 @@ fn xa_r5a_jdec_huff(acc: Val) -> Val {
         cons(vec![sym("lbl"), ".Lr5a_jda_sl"], __th_20)
     };
     let a6s = xa_r5a_jdec_slow(512, ".Lr5a_jacs", ".Lr5a_jda_sym", a6);
-    let a6u = {
+    let __th_1 = {
         let __th_1 = a6s;
         let __th_2 = cons(vec![sym("lbl"), ".Lr5a_jda_unf"], __th_1);
         let __th_3 = cons(vec![sym("ubfm"), 0, 0, 6, 31], __th_2);
@@ -1148,36 +1148,35 @@ fn xa_r5a_jdec_huff(acc: Val) -> Val {
         let __th_20 = cons(vec![sym("cmp-i"), 16, 64], __th_19);
         cons(vec![sym("bcond"), "hs", ".Lr5a_jd_rb"], __th_20)
     };
-    let a7 = xa_r5a_jdec_refill(".Lr5a_ja2", a6u);
-    let __th_1 = a7;
-    let __th_2 = cons(vec![sym("cmp-r"), 9, 25], __th_1);
-    let __th_3 = cons(vec![sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_2);
-    let __th_4 = cons(vec![sym("movz"), 1, 64, 0], __th_3);
-    let __th_5 = cons(vec![sym("sub-r"), 1, 1, 9], __th_4);
-    let __th_6 = cons(vec![sym("lsrv"), 0, 24, 1], __th_5);
-    let __th_7 = cons(vec![sym("cmp-i"), 24, 0], __th_6);
-    let __th_8 = cons(vec![sym("bcond"), "lt", ".Lr5a_jda_p"], __th_7);
-    let __th_9 = cons(xa_r5a_r3(2854223872, 2, 31, 24), __th_8);
-    let __th_10 = cons(vec![sym("lsrv"), 2, 2, 1], __th_9);
-    let __th_11 = cons(vec![sym("sub-r"), 0, 31, 2], __th_10);
-    let __th_12 = cons(vec![sym("lbl"), ".Lr5a_jda_p"], __th_11);
-    let __th_13 = cons(vec![sym("lslv"), 24, 24, 9], __th_12);
-    let __th_14 = cons(vec![sym("sub-r"), 25, 25, 9], __th_13);
-    let __th_15 = cons(vec![sym("lbl"), ".Lr5a_jda_st"], __th_14);
-    let __th_16 = cons(vec![sym("ldr-rw"), 2, 15, 16, 1], __th_15);
-    let __th_17 = cons(vec![sym("ubfm"), 6, 2, 0, 15], __th_16);
-    let __th_18 = cons(vec![sym("sbfm"), 2, 2, 16, 31], __th_17);
-    let __th_19 = cons(vec![sym("mul"), 0, 0, 2], __th_18);
-    let __th_20 = cons(vec![sym("add-i"), 11, 0, 1024], __th_19);
-    let __th_21 = cons(vec![sym("cmp-i"), 11, 2047], __th_20);
-    let __th_22 = cons(vec![sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_21);
-    let __th_23 = cons(vec![sym("add-i"), 11, 31, 256], __th_22);
-    let __th_24 = cons(vec![sym("add-r-lsl"), 11, 11, 6, 1], __th_23);
-    let __th_25 = cons(vec![sym("str-w"), 0, 11, 0], __th_24);
-    let __th_26 = cons(vec![sym("movz"), 17, 1, 0], __th_25);
-    let __th_27 = cons(vec![sym("add-i"), 16, 16, 1], __th_26);
-    let __th_28 = cons(vec![sym("b"), ".Lr5a_jda_lp"], __th_27);
-    cons(vec![sym("lbl"), ".Lr5a_jda_end"], __th_28)
+    let __th_2 = xa_r5a_jdec_refill(".Lr5a_ja2", __th_1);
+    let __th_3 = cons(vec![sym("cmp-r"), 9, 25], __th_2);
+    let __th_4 = cons(vec![sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_3);
+    let __th_5 = cons(vec![sym("movz"), 1, 64, 0], __th_4);
+    let __th_6 = cons(vec![sym("sub-r"), 1, 1, 9], __th_5);
+    let __th_7 = cons(vec![sym("lsrv"), 0, 24, 1], __th_6);
+    let __th_8 = cons(vec![sym("cmp-i"), 24, 0], __th_7);
+    let __th_9 = cons(vec![sym("bcond"), "lt", ".Lr5a_jda_p"], __th_8);
+    let __th_10 = cons(xa_r5a_r3(2854223872, 2, 31, 24), __th_9);
+    let __th_11 = cons(vec![sym("lsrv"), 2, 2, 1], __th_10);
+    let __th_12 = cons(vec![sym("sub-r"), 0, 31, 2], __th_11);
+    let __th_13 = cons(vec![sym("lbl"), ".Lr5a_jda_p"], __th_12);
+    let __th_14 = cons(vec![sym("lslv"), 24, 24, 9], __th_13);
+    let __th_15 = cons(vec![sym("sub-r"), 25, 25, 9], __th_14);
+    let __th_16 = cons(vec![sym("lbl"), ".Lr5a_jda_st"], __th_15);
+    let __th_17 = cons(vec![sym("ldr-rw"), 2, 15, 16, 1], __th_16);
+    let __th_18 = cons(vec![sym("ubfm"), 6, 2, 0, 15], __th_17);
+    let __th_19 = cons(vec![sym("sbfm"), 2, 2, 16, 31], __th_18);
+    let __th_20 = cons(vec![sym("mul"), 0, 0, 2], __th_19);
+    let __th_21 = cons(vec![sym("add-i"), 11, 0, 1024], __th_20);
+    let __th_22 = cons(vec![sym("cmp-i"), 11, 2047], __th_21);
+    let __th_23 = cons(vec![sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_22);
+    let __th_24 = cons(vec![sym("add-i"), 11, 31, 256], __th_23);
+    let __th_25 = cons(vec![sym("add-r-lsl"), 11, 11, 6, 1], __th_24);
+    let __th_26 = cons(vec![sym("str-w"), 0, 11, 0], __th_25);
+    let __th_27 = cons(vec![sym("movz"), 17, 1, 0], __th_26);
+    let __th_28 = cons(vec![sym("add-i"), 16, 16, 1], __th_27);
+    let __th_29 = cons(vec![sym("b"), ".Lr5a_jda_lp"], __th_28);
+    cons(vec![sym("lbl"), ".Lr5a_jda_end"], __th_29)
 }
 
 /// Emit AArch64 NEON `flt 15 bpp=2` (Baseline 4:2:0 JPEG MCU-row decoder: fused Huffman + DC-only + NEON 8x8 IDCT!).
@@ -1718,6 +1717,70 @@ fn xa_r5a_jenc_huff(acc: Val) -> Val {
     xa_r5a_jenc_put64(".Lr5a_jeeb", a6)
 }
 
+/// Emit the AArch64 JPEG fast-encoder epilogue: MCU loop advance, bit-buffer byte drain, state storeback, and restore.
+// local
+fn xa_r5a_jenc_row_epilogue(acc: Val) -> Val {
+    let __th_1 = acc;
+    let __th_2 = cons(vec![sym("lbl"), ".Lr5a_je_bdn"], __th_1);
+    let __th_3 = cons(vec![sym("ldr-x"), 5, 31, 1024], __th_2);
+    let __th_4 = cons(vec![sym("cbz"), 5, ".Lr5a_jem_nx"], __th_3);
+    let __th_5 = cons(vec![sym("ldr-x"), 7, 31, 1056], __th_4);
+    let __th_6 = cons(vec![sym("add-i"), 7, 7, 1], __th_5);
+    let __th_7 = cons(vec![sym("str-x"), 7, 31, 1056], __th_6);
+    let __th_8 = cons(vec![sym("cmp-i"), 7, 6], __th_7);
+    let __th_9 = cons(vec![sym("bcond"), "lo", ".Lr5a_jeb_lp"], __th_8);
+    let __th_10 = cons(vec![sym("lbl"), ".Lr5a_jem_nx"], __th_9);
+    let __th_11 = cons(vec![sym("add-i"), 26, 26, 1], __th_10);
+    let __th_12 = cons(vec![sym("b"), ".Lr5a_jem_lp"], __th_11);
+    let __th_13 = cons(vec![sym("lbl"), ".Lr5a_je_err"], __th_12);
+    let __th_14 = cons(vec![sym("movz"), 0, 2, 0], __th_13);
+    let __th_15 = cons(vec![sym("str-w"), 0, 19, 24], __th_14);
+    let __th_16 = cons(vec![sym("lbl"), ".Lr5a_je_dn"], __th_15);
+    let __th_17 = cons(vec![sym("cmp-i"), 25, 8], __th_16);
+    let __th_18 = cons(vec![sym("bcond"), "lo", ".Lr5a_je_st"], __th_17);
+    let __th_19 = cons(vec![sym("sub-i"), 25, 25, 8], __th_18);
+    let __th_20 = cons(vec![sym("lsrv"), 0, 24, 25], __th_19);
+    let __th_21 = cons(vec![sym("ubfm"), 0, 0, 0, 7], __th_20);
+    let __th_22 = cons(vec![sym("str-b"), 0, 22, 0], __th_21);
+    let __th_23 = cons(vec![sym("add-i"), 22, 22, 1], __th_22);
+    let __th_24 = cons(vec![sym("cmp-i"), 0, 255], __th_23);
+    let __th_25 = cons(vec![sym("bcond"), "ne", ".Lr5a_je_dn"], __th_24);
+    let __th_26 = cons(vec![sym("str-b"), 31, 22, 0], __th_25);
+    let __th_27 = cons(vec![sym("add-i"), 22, 22, 1], __th_26);
+    let __th_28 = cons(vec![sym("b"), ".Lr5a_je_dn"], __th_27);
+    let __th_29 = cons(vec![sym("lbl"), ".Lr5a_je_st"], __th_28);
+    let __th_30 = cons(vec![sym("movz"), 0, 1, 0], __th_29);
+    let __th_31 = cons(vec![sym("lslv"), 0, 0, 25], __th_30);
+    let __th_32 = cons(vec![sym("sub-i"), 0, 0, 1], __th_31);
+    let __th_33 = cons(vec![sym("and-r"), 24, 24, 0], __th_32);
+    let __th_34 = cons(vec![sym("sub-r"), 22, 22, 19], __th_33);
+    let __th_35 = cons(vec![sym("str-w"), 22, 19, 0], __th_34);
+    let __th_36 = cons(vec![sym("stur-x"), 24, 19, 12], __th_35);
+    let __th_37 = cons(vec![sym("str-w"), 25, 19, 20], __th_36);
+    let __th_38 = cons(vec![sym("ldr-x"), 0, 31, 1072], __th_37);
+    let __th_39 = cons(vec![sym("add-i"), 0, 0, 2048], __th_38);
+    let __th_40 = cons(vec![sym("str-w"), 0, 19, 28], __th_39);
+    let __th_41 = cons(vec![sym("ldr-x"), 0, 31, 1080], __th_40);
+    let __th_42 = cons(vec![sym("add-i"), 0, 0, 2048], __th_41);
+    let __th_43 = cons(vec![sym("str-w"), 0, 19, 32], __th_42);
+    let __th_44 = cons(vec![sym("ldr-x"), 0, 31, 1088], __th_43);
+    let __th_45 = cons(vec![sym("add-i"), 0, 0, 2048], __th_44);
+    let __th_46 = cons(vec![sym("str-w"), 0, 19, 36], __th_45);
+    let __th_47 = cons(vec![sym("str-w"), 26, 19, 56], __th_46);
+    let __th_48 = cons(vec![sym("ldr-x"), 19, 31, 1120], __th_47);
+    let __th_49 = cons(vec![sym("ldr-x"), 20, 31, 1128], __th_48);
+    let __th_50 = cons(vec![sym("ldr-x"), 21, 31, 1136], __th_49);
+    let __th_51 = cons(vec![sym("ldr-x"), 22, 31, 1144], __th_50);
+    let __th_52 = cons(vec![sym("ldr-x"), 23, 31, 1152], __th_51);
+    let __th_53 = cons(vec![sym("ldr-x"), 24, 31, 1160], __th_52);
+    let __th_54 = cons(vec![sym("ldr-x"), 25, 31, 1168], __th_53);
+    let __th_55 = cons(vec![sym("ldr-x"), 26, 31, 1176], __th_54);
+    let __th_56 = cons(vec![sym("ldr-x"), 27, 31, 1184], __th_55);
+    let __th_57 = cons(vec![sym("add-i"), 31, 31, 1216], __th_56);
+    let __th_58 = cons(vec![sym("movz"), 0, 1, 0], __th_57);
+    cons(vec![sym("b"), ".Lr5a_je_r"], __th_58)
+}
+
 /// Emit AArch64 NEON `flt 15 mode=0/1/11` fused JPEG fast encoder (RGB24->Y420 + NEON FDCT + Quant + Direct Huffman!).
 /// Entry: x1=dp(out), x2=rp(raw), x3=pp(etab 18432B), x4=nmcu, x5=mode(0/1/11), x15=fbm>>12 (bits 4..27=stride).
 // local
@@ -1871,7 +1934,7 @@ fn xa_r5a_jenc_row_onto(acc: Val) -> Val {
         cons(vec![sym("bcond"), "lo", ".Lr5a_jftr"], __th_14)
     };
     let a4 = xa_r5a_fdct_pass_onto(a3, ".Lr5a_jfp2", 256, 0, true);
-    let a5 = {
+    let __th_1 = {
         let __th_1 = a4;
         let __th_2 = cons(vec![sym("ldr-x"), 0, 31, 1064], __th_1);
         let __th_3 = cons(vec![sym("mov-rr"), 10, 21], __th_2);
@@ -1918,66 +1981,8 @@ fn xa_r5a_jenc_row_onto(acc: Val) -> Val {
         let __th_44 = cons(vec![sym("cmp-i"), 6, 64], __th_43);
         cons(vec![sym("bcond"), "lo", ".Lr5a_jeq_lp"], __th_44)
     };
-    let a6 = xa_r5a_jenc_huff(a5);
-    let __th_1 = a6;
-    let __th_2 = cons(vec![sym("lbl"), ".Lr5a_je_bdn"], __th_1);
-    let __th_3 = cons(vec![sym("ldr-x"), 5, 31, 1024], __th_2);
-    let __th_4 = cons(vec![sym("cbz"), 5, ".Lr5a_jem_nx"], __th_3);
-    let __th_5 = cons(vec![sym("ldr-x"), 7, 31, 1056], __th_4);
-    let __th_6 = cons(vec![sym("add-i"), 7, 7, 1], __th_5);
-    let __th_7 = cons(vec![sym("str-x"), 7, 31, 1056], __th_6);
-    let __th_8 = cons(vec![sym("cmp-i"), 7, 6], __th_7);
-    let __th_9 = cons(vec![sym("bcond"), "lo", ".Lr5a_jeb_lp"], __th_8);
-    let __th_10 = cons(vec![sym("lbl"), ".Lr5a_jem_nx"], __th_9);
-    let __th_11 = cons(vec![sym("add-i"), 26, 26, 1], __th_10);
-    let __th_12 = cons(vec![sym("b"), ".Lr5a_jem_lp"], __th_11);
-    let __th_13 = cons(vec![sym("lbl"), ".Lr5a_je_err"], __th_12);
-    let __th_14 = cons(vec![sym("movz"), 0, 2, 0], __th_13);
-    let __th_15 = cons(vec![sym("str-w"), 0, 19, 24], __th_14);
-    let __th_16 = cons(vec![sym("lbl"), ".Lr5a_je_dn"], __th_15);
-    let __th_17 = cons(vec![sym("cmp-i"), 25, 8], __th_16);
-    let __th_18 = cons(vec![sym("bcond"), "lo", ".Lr5a_je_st"], __th_17);
-    let __th_19 = cons(vec![sym("sub-i"), 25, 25, 8], __th_18);
-    let __th_20 = cons(vec![sym("lsrv"), 0, 24, 25], __th_19);
-    let __th_21 = cons(vec![sym("ubfm"), 0, 0, 0, 7], __th_20);
-    let __th_22 = cons(vec![sym("str-b"), 0, 22, 0], __th_21);
-    let __th_23 = cons(vec![sym("add-i"), 22, 22, 1], __th_22);
-    let __th_24 = cons(vec![sym("cmp-i"), 0, 255], __th_23);
-    let __th_25 = cons(vec![sym("bcond"), "ne", ".Lr5a_je_dn"], __th_24);
-    let __th_26 = cons(vec![sym("str-b"), 31, 22, 0], __th_25);
-    let __th_27 = cons(vec![sym("add-i"), 22, 22, 1], __th_26);
-    let __th_28 = cons(vec![sym("b"), ".Lr5a_je_dn"], __th_27);
-    let __th_29 = cons(vec![sym("lbl"), ".Lr5a_je_st"], __th_28);
-    let __th_30 = cons(vec![sym("movz"), 0, 1, 0], __th_29);
-    let __th_31 = cons(vec![sym("lslv"), 0, 0, 25], __th_30);
-    let __th_32 = cons(vec![sym("sub-i"), 0, 0, 1], __th_31);
-    let __th_33 = cons(vec![sym("and-r"), 24, 24, 0], __th_32);
-    let __th_34 = cons(vec![sym("sub-r"), 22, 22, 19], __th_33);
-    let __th_35 = cons(vec![sym("str-w"), 22, 19, 0], __th_34);
-    let __th_36 = cons(vec![sym("stur-x"), 24, 19, 12], __th_35);
-    let __th_37 = cons(vec![sym("str-w"), 25, 19, 20], __th_36);
-    let __th_38 = cons(vec![sym("ldr-x"), 0, 31, 1072], __th_37);
-    let __th_39 = cons(vec![sym("add-i"), 0, 0, 2048], __th_38);
-    let __th_40 = cons(vec![sym("str-w"), 0, 19, 28], __th_39);
-    let __th_41 = cons(vec![sym("ldr-x"), 0, 31, 1080], __th_40);
-    let __th_42 = cons(vec![sym("add-i"), 0, 0, 2048], __th_41);
-    let __th_43 = cons(vec![sym("str-w"), 0, 19, 32], __th_42);
-    let __th_44 = cons(vec![sym("ldr-x"), 0, 31, 1088], __th_43);
-    let __th_45 = cons(vec![sym("add-i"), 0, 0, 2048], __th_44);
-    let __th_46 = cons(vec![sym("str-w"), 0, 19, 36], __th_45);
-    let __th_47 = cons(vec![sym("str-w"), 26, 19, 56], __th_46);
-    let __th_48 = cons(vec![sym("ldr-x"), 19, 31, 1120], __th_47);
-    let __th_49 = cons(vec![sym("ldr-x"), 20, 31, 1128], __th_48);
-    let __th_50 = cons(vec![sym("ldr-x"), 21, 31, 1136], __th_49);
-    let __th_51 = cons(vec![sym("ldr-x"), 22, 31, 1144], __th_50);
-    let __th_52 = cons(vec![sym("ldr-x"), 23, 31, 1152], __th_51);
-    let __th_53 = cons(vec![sym("ldr-x"), 24, 31, 1160], __th_52);
-    let __th_54 = cons(vec![sym("ldr-x"), 25, 31, 1168], __th_53);
-    let __th_55 = cons(vec![sym("ldr-x"), 26, 31, 1176], __th_54);
-    let __th_56 = cons(vec![sym("ldr-x"), 27, 31, 1184], __th_55);
-    let __th_57 = cons(vec![sym("add-i"), 31, 31, 1216], __th_56);
-    let __th_58 = cons(vec![sym("movz"), 0, 1, 0], __th_57);
-    cons(vec![sym("b"), ".Lr5a_je_r"], __th_58)
+    let __th_2 = xa_r5a_jenc_huff(__th_1);
+    xa_r5a_jenc_row_epilogue(__th_2)
 }
 
 /// NEON Up (16B/iter), bpp=1 tight loops, bpp in {2,3,4} Sub/Avg/FirstAvg/Paeth, plus flt 7/8/10/12/13/15 ARM64 kernels!
@@ -5506,399 +5511,6 @@ pub fn xa_be_a64_pp_hoist_arg_base(ir: Val, lbl_m: Val, lin_m: Val, call_use_m: 
                 xa_be_a64_ab_emit(v, 0, n, ipos, pins, km, nth(4, sc), None)
             }
         }
-    }
-}
-
-/// Unit selftest covering positive and hostile-negative IR cases for gap-1 pairing, CFG avail-CSE, FP reload forwarding,
-/// the cset-gap fold (never drops a `cset` a `csel` still reads), `br` liveness (unknown jump-table successors), and
-/// loop base hoisting (never across a cold call path that re-enters the loop through an unconditional `b`).
-pub fn xa_be_a64_opt_trackb_selftest() -> Val {
-    let g1_ok = xa_be_a64_pair_gap1_store(vec![
-        vec![sym("stur-x"), 16, 0, 8],
-        vec![sym("movz"), 16, 9, 0],
-        vec![sym("stur-x"), 16, 0, 16],
-        vec![sym("ret")]
-    ], true);
-    let g1_live16 = xa_be_a64_pair_gap1_store(vec![
-        vec![sym("stur-x"), 16, 0, 8],
-        vec![sym("movz"), 16, 9, 0],
-        vec![sym("stur-x"), 16, 0, 16],
-        vec![sym("add-r"), 0, 0, 16],
-        vec![sym("ret")]
-    ], true);
-    let g1_live17 = xa_be_a64_pair_gap1_store(vec![
-        vec![sym("stur-x"), 16, 0, 8],
-        vec![sym("movz"), 16, 9, 0],
-        vec![sym("stur-x"), 16, 0, 16],
-        vec![sym("add-r"), 0, 0, 17],
-        vec![sym("ret")]
-    ], None);
-    let g1_tls = xa_be_a64_pair_gap1_store(vec![
-        vec![sym("str-x"), 16, 28, 216],
-        vec![sym("ldr-x"), 16, 29, 0],
-        vec![sym("str-x"), 16, 28, 224],
-        vec![sym("ret")]
-    ], true);
-    let g1_ldp = xa_be_a64_pair_gap1_store(vec![
-        vec![sym("stur-x"), 24, 29, -72],
-        vec![sym("ldp-off"), 24, 25, 29, -14],
-        vec![sym("stur-x"), 23, 29, -80],
-        vec![sym("ret")]
-    ], true);
-    let g1_ldp_haz = xa_be_a64_pair_gap1_store(vec![
-        vec![sym("stur-x"), 24, 29, -72],
-        vec![sym("ldp-off"), 23, 25, 29, -14],
-        vec![sym("stur-x"), 23, 29, -80],
-        vec![sym("ret")]
-    ], true);
-    let cse_diam = xa_be_a64_pp_val_cse(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("add-i"), 8, 0, 11],
-        vec![sym("ldrsw-rx"), 3, 8, 1, 1],
-        vec![sym("cmp-r"), 2, 4],
-        vec![sym("bcond"), "hs", ".Lc"],
-        vec![sym("lbl"), ".Lj"],
-        vec![sym("add-i"), 8, 0, 11],
-        vec![sym("ldrsw-rx"), 5, 8, 2, 1],
-        vec![sym("mov-rr"), 0, 5],
-        vec![sym("ret")],
-        vec![sym("lbl"), ".Lc"],
-        vec![sym("add-r"), 2, 2, 4],
-        vec![sym("cmp-r"), 2, 4],
-        vec![sym("bcond"), "lo", ".Lj"],
-        vec![sym("brk"), 0]
-    ]);
-    let cse_x16_lbl = xa_be_a64_pp_val_cse(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("add-i"), 16, 0, 11],
-        vec![sym("ldrsw-rx"), 3, 16, 1, 1],
-        vec![sym("cmp-r"), 2, 4],
-        vec![sym("bcond"), "hs", ".Lc"],
-        vec![sym("lbl"), ".Lj"],
-        vec![sym("add-i"), 16, 0, 11],
-        vec![sym("ldrsw-rx"), 5, 16, 2, 1],
-        vec![sym("mov-rr"), 0, 5],
-        vec![sym("ret")],
-        vec![sym("lbl"), ".Lc"],
-        vec![sym("add-r"), 2, 2, 4],
-        vec![sym("cmp-r"), 2, 4],
-        vec![sym("bcond"), "lo", ".Lj"],
-        vec![sym("brk"), 0]
-    ]);
-    let cse_loop = xa_be_a64_pp_val_cse(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("sbfm"), 4, 3, 0, 31],
-        vec![sym("cmn-i"), 4, 1],
-        vec![sym("bcond"), "ne", ".Le"],
-        vec![sym("lbl"), ".Lh"],
-        vec![sym("sbfm"), 4, 3, 0, 31],
-        vec![sym("cmn-i"), 4, 1],
-        vec![sym("bcond"), "ne", ".Le"],
-        vec![sym("ldur-x"), 3, 0, 3],
-        vec![sym("b"), ".Lh"],
-        vec![sym("lbl"), ".Le"],
-        vec![sym("mov-rr"), 0, 4],
-        vec![sym("ret")]
-    ]);
-    let cse_bm = xa_be_a64_pp_val_cse(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("orr-bm"), 4, 31, 61, 31],
-        vec![sym("and-r"), 5, 2, 4],
-        vec![sym("and-r"), 6, 3, 4],
-        vec![sym("add-r"), 0, 5, 6],
-        vec![sym("ret")]
-    ]);
-    let cse_br = xa_be_a64_pp_val_cse(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("add-i"), 16, 0, 11],
-        vec![sym("br"), 1],
-        vec![sym("lbl"), ".Lj"],
-        vec![sym("add-i"), 16, 0, 11],
-        vec![sym("ret")]
-    ]);
-    let cse_adr = xa_be_a64_pp_val_cse(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("adr-lbl"), 16, 10],
-        vec![sym("movz"), 19, 42, 0],
-        vec![sym("bl"), "rt_b_error"],
-        vec![sym("movz"), 19, 7, 0],
-        vec![sym("b"), 10],
-        vec![sym("lbl"), 10],
-        vec![sym("movz"), 19, 7, 0],
-        vec![sym("mov-rr"), 0, 19],
-        vec![sym("ret")]
-    ]);
-    let fp_ok = xa_be_a64_pp_fwd_fp_reloads(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("stur-x"), 1, 29, -24],
-        vec![sym("cmp-i"), 2, 0],
-        vec![sym("bcond"), "eq", ".Le"],
-        vec![sym("ldur-x"), 1, 29, -24],
-        vec![sym("lbl"), ".Le"],
-        vec![sym("ret")]
-    ], -64);
-    let fp_alloca = xa_be_a64_pp_fwd_fp_reloads(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("stur-x"), 1, 29, -80],
-        vec![sym("str-x"), 2, 0, 0],
-        vec![sym("ldur-x"), 1, 29, -80],
-        vec![sym("ret")]
-    ], -64);
-    let fp_call = xa_be_a64_pp_fwd_fp_reloads(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("stur-x"), 1, 29, -24],
-        vec![sym("bl"), "rt_gc_run"],
-        vec![sym("ldur-x"), 1, 29, -24],
-        vec![sym("ret")]
-    ], -64);
-    let fp_movk = xa_be_a64_pp_fwd_fp_reloads(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("stur-x"), 1, 29, -24],
-        vec![sym("movk"), 1, 4660, 16],
-        vec![sym("ldur-x"), 1, 29, -24],
-        vec![sym("ret")]
-    ], -64);
-    let fp_strrx = xa_be_a64_pp_fwd_fp_reloads(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("stur-x"), 1, 29, -24],
-        vec![sym("str-rx"), 2, 29, 3, 0],
-        vec![sym("ldur-x"), 1, 29, -24],
-        vec![sym("ret")]
-    ], -64);
-    let cse_unk = xa_be_a64_pp_val_cse(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("movz"), 4, 7, 0],
-        vec![sym("unknown-a64-op"), 4, 5],
-        vec![sym("movz"), 4, 7, 0],
-        vec![sym("ret")]
-    ]);
-    let cg_ok = xa_be_a64_pp_try_cset_gap(vec![sym("cset"), 2, "lt"], vec![
-        vec![sym("movz"), 3, 5, 0],
-        vec![sym("cmp-i"), 2, 0],
-        vec![sym("csel"), 0, 4, 3, "ne"],
-        vec![sym("ret")]
-    ], HashMap::new(), HashMap::new(), HashMap::new(), None, true, None);
-    let cg_reads_r = xa_be_a64_pp_try_cset_gap(vec![sym("cset"), 2, "lt"], vec![
-        vec![sym("movz"), 3, 5, 0],
-        vec![sym("cmp-i"), 2, 0],
-        vec![sym("csel"), 0, 2, 3, "ne"],
-        vec![sym("ret")]
-    ], HashMap::new(), HashMap::new(), HashMap::new(), None, true, None);
-    let dead_br = xa_be_a64_pp_dead_after_p(
-        3,
-        vec![vec![sym("br"), 16], vec![sym("lbl"), 1], vec![sym("movz"), 3, 0, 0], vec![sym("ret")]],
-        HashMap::new(),
-        HashMap::new(),
-        None,
-        true,
-        true,
-        None,
-        16
-    );
-    let hb_reent = xa_be_a64_lh_selftest_run(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("ldur-x"), 5, 0, 3],
-        vec![sym("cmp-r"), 1, 2],
-        vec![sym("bcond"), "ge", 92],
-        vec![sym("lbl"), 91],
-        vec![sym("cmp-r"), 1, 5],
-        vec![sym("bcond"), "cs", 96],
-        vec![sym("add-i"), 16, 0, 11],
-        vec![sym("ldr-rx"), 6, 16, 1, 0],
-        vec![sym("tst-bm"), 6, 0, 2],
-        vec![sym("bcond"), "ne", 96],
-        vec![sym("lbl"), 97],
-        vec![sym("add-r"), 3, 3, 6],
-        vec![sym("add-i"), 1, 1, 8],
-        vec![sym("cmp-r"), 1, 2],
-        vec![sym("bcond"), "lt", 91],
-        vec![sym("b"), 92],
-        vec![sym("lbl"), 92],
-        vec![sym("mov-rr"), 0, 3],
-        vec![sym("ret")],
-        vec![sym("lbl"), 96],
-        vec![sym("stp-pre"), 29, 30, 31, -2],
-        vec![sym("mov-rr"), 29, 31],
-        vec![sym("bl"), "rt_b_at"],
-        vec![sym("mov-rr"), 6, 0],
-        vec![sym("ldp-post"), 29, 30, 31, 2],
-        vec![sym("b"), 97]
-    ]);
-    let hb_movk = xa_be_a64_lh_selftest_run(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("cmp-r"), 2, 3],
-        vec![sym("bcond"), "ge", 92],
-        vec![sym("lbl"), 91],
-        vec![sym("add-i"), 16, 1, 11],
-        vec![sym("ldr-rx"), 6, 16, 2, 0],
-        vec![sym("add-r"), 4, 4, 6],
-        vec![sym("movk"), 1, 4660, 16],
-        vec![sym("add-i"), 2, 2, 8],
-        vec![sym("cmp-r"), 2, 3],
-        vec![sym("bcond"), "lt", 91],
-        vec![sym("b"), 92],
-        vec![sym("lbl"), 92],
-        vec![sym("mov-rr"), 0, 4],
-        vec![sym("ret")]
-    ]);
-    let hb_trap = xa_be_a64_lh_selftest_run(vec![
-        vec![sym("lbl"), "f"],
-        vec![sym("ldur-x"), 5, 0, 3],
-        vec![sym("cmp-r"), 1, 2],
-        vec![sym("bcond"), "ge", 92],
-        vec![sym("lbl"), 91],
-        vec![sym("cmp-r"), 1, 5],
-        vec![sym("bcond"), "cs", 96],
-        vec![sym("add-i"), 16, 0, 11],
-        vec![sym("ldr-rx"), 6, 16, 1, 0],
-        vec![sym("add-r"), 3, 3, 6],
-        vec![sym("add-i"), 1, 1, 8],
-        vec![sym("cmp-r"), 1, 2],
-        vec![sym("bcond"), "lt", 91],
-        vec![sym("b"), 92],
-        vec![sym("lbl"), 92],
-        vec![sym("mov-rr"), 0, 3],
-        vec![sym("ret")],
-        vec![sym("lbl"), 96],
-        vec![sym("stp-pre"), 29, 30, 31, -2],
-        vec![sym("mov-rr"), 29, 31],
-        vec![sym("bl"), "rt_prim_oob"],
-        vec![sym("brk"), 0]
-    ]);
-    if (tail(g1_ok) == vec![vec![sym("movz"), 17, 9, 0], vec![sym("stp-off"), 16, 17, 0, 1]]) {
-        if g1_live16.is_none() {
-            if g1_live17.is_none() {
-                if g1_tls.is_none() {
-                    if (tail(g1_ldp) == vec![vec![sym("stp-off"), 23, 24, 29, -10], vec![sym("ldp-off"), 24, 25, 29, -14]]) {
-                        if g1_ldp_haz.is_none() {
-                            if (xa_list_len(cse_diam) == 14) {
-                                if (xa_list_len(cse_x16_lbl) == 15) {
-                                    if (xa_list_len(cse_loop) == 13) {
-                                        if (cse_bm == vec![
-                                                vec![sym("lbl"), "f"],
-                                                vec![sym("orr-bm"), 4, 31, 61, 31],
-                                                vec![sym("and-bm"), 5, 2, 61, 31],
-                                                vec![sym("and-bm"), 6, 3, 61, 31],
-                                                vec![sym("add-r"), 0, 5, 6],
-                                                vec![sym("ret")]
-                                            ]) {
-                                            if (xa_list_len(cse_br) == 6) {
-                                                if (xa_list_len(cse_adr) == 10) {
-                                                    if (fp_ok == vec![
-                                                            vec![sym("lbl"), "f"],
-                                                            vec![sym("stur-x"), 1, 29, -24],
-                                                            vec![sym("cmp-i"), 2, 0],
-                                                            vec![sym("bcond"), "eq", ".Le"],
-                                                            vec![sym("lbl"), ".Le"],
-                                                            vec![sym("ret")]
-                                                        ]) {
-                                                        if (xa_list_len(fp_alloca) == 5) {
-                                                            if (xa_list_len(fp_call) == 5) {
-                                                                if (xa_list_len(fp_movk) == 5) {
-                                                                    if (xa_list_len(fp_strrx) == 5) {
-                                                                        if (xa_list_len(cse_unk) == 5) {
-                                                                            if (!cg_ok.is_none()) {
-                                                                                if cg_reads_r.is_none() {
-                                                                                    if dead_br.is_none() {
-                                                                                        if hb_reent.is_none() {
-                                                                                            if hb_movk.is_none() {
-                                                                                                (if (!hb_trap.is_none()) { xa_be_a64_wave2_selftest() } else { None })
-                                                                                            } else {
-                                                                                                None
-                                                                                            }
-                                                                                        } else {
-                                                                                            None
-                                                                                        }
-                                                                                    } else {
-                                                                                        None
-                                                                                    }
-                                                                                } else {
-                                                                                    None
-                                                                                }
-                                                                            } else {
-                                                                                None
-                                                                            }
-                                                                        } else {
-                                                                            None
-                                                                        }
-                                                                    } else {
-                                                                        None
-                                                                    }
-                                                                } else {
-                                                                    None
-                                                                }
-                                                            } else {
-                                                                None
-                                                            }
-                                                        } else {
-                                                            None
-                                                        }
-                                                    } else {
-                                                        None
-                                                    }
-                                                } else {
-                                                    None
-                                                }
-                                            } else {
-                                                None
-                                            }
-                                        } else {
-                                            None
-                                        }
-                                    } else {
-                                        None
-                                    }
-                                } else {
-                                    None
-                                }
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    } else {
-        None
-    }
-}
-
-/// Selftest helper: run `xa-be-a64-pp-hoist-base-off` on `ir` with fresh liveness, returning the rewrite or nil if unchanged.
-// local
-fn xa_be_a64_lh_selftest_run(ir: Val) -> Val {
-    let sp = xa_be_a64_peep_split_blks_ex(
-        ir,
-        0,
-        None,
-        None,
-        None,
-        0,
-        0,
-        477630463,
-        477626369,
-        None,
-        None,
-        None,
-        HashMap::new(),
-        None
-    );
-    let lin = xa_be_a64_peep_live_solve(nth(0, sp), nth(1, sp), HashMap::new(), 477626369, None, 8);
-    let rw = xa_be_a64_pp_hoist_base_off(ir, nth(1, sp), lin, None, None, None);
-    if al_eq(rw, ir) {
-        None
-    } else {
-        rw
     }
 }
 

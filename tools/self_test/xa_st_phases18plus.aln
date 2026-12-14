@@ -1,4 +1,3 @@
-
 ;; Phase 18A: verify generic `data`/`struct` parity and 5 static type-parameter/unification error rejections.
 (def xat-check-p17a (cli-bin comp td) (!io !fs !exec)
   (xat-bind-err (ep gc) (xat-p14-check-parity comp td "p17a_gen" (xat-p17a-src) "p17a-run" "(0 42 -1 3 7 \"hi\")" t "Phase17A-generics")
@@ -2398,7 +2397,7 @@
                 (xat-rg-prepare-loop (cdr files) dir qemu (cons spec specs-rev) b5))))))))))
 
 ;; Prepare Phase 23 corpus once: returns #(err msg) or #(ok case-specs units qemu).
-(def xat-rg-prepare (cfg td) (!fs !exec)
+(def xat-rg-prepare (cfg td) (!io !fs !exec !try)
   (let* ((dir (get cfg "regress-dir"))
          (st (sys-stat dir)))
     (cond
@@ -2415,7 +2414,10 @@
            (bind (specs units)
              (xat-rg-prepare-loop sorted dir qemu nil
                (vec nil nil nil nil nil nil nil nil nil nil nil nil nil nil))
-             (vec 'ok specs units qemu))))))))
+             (let ((st-err (xat-rg-ensure-selftest cfg (get cfg "compiler") specs td)))
+               (if (not (equal st-err ""))
+                 (vec 'err st-err)
+                 (vec 'ok specs units qemu))))))))))
 
 ;; Verify that an expected-compile-error regression case actually failed compilation and emitted the required substring `sub`.
 (def xat-rg-check-cerr-res (ok comb sub label)
@@ -2437,6 +2439,15 @@
           (t
            (xat-rg-expect-line (list eval-bin "--eval-file" lp "--call" "main") exp (cat "regress " name " eval"))))))))
 
+;; Prepend SELFTEST_COMPILER & ALIEN_COMPILER via env when Phase 23 recorded a resolved selftest compiler under td.
+(def- xat-rg-wrap-st-env (td comp argv) !fs
+  (let ((p (xat-path-join td "selftest_compiler")))
+    (if (xat-stat-exists p)
+      (cons "/usr/bin/env"
+        (cons (cat "SELFTEST_COMPILER=" (read-file p))
+          (cons (cat "ALIEN_COMPILER=" comp) argv)))
+      argv)))
+
 ;; Execute the x86-64 -O1 unit (o1 + gc64k sharing ONE -O1 compile).
 ;; Returns (values pairs dm-healthy).
 (def xat-rg-exec-o1 (dm comp td name lp exp cerr sub modes) (!fs !net !exec)
@@ -2457,7 +2468,7 @@
                          (cond
                            (cerr (xat-rg-check-cerr-res ok1 comb1 sub (cat "regress " name " -O1")))
                            ((not ok1) (cat "regress " name " -O1 failed: " (xat-trunc comb1 240)))
-                           (t (xat-rg-expect-line (list b1 "--call" "main") exp (cat "regress " name " -O1"))))))
+                           (t (xat-rg-expect-line (xat-rg-wrap-st-env td comp (list b1 "--call" "main")) exp (cat "regress " name " -O1"))))))
                      nil))
                  (r-gc
                    (if m-gc
@@ -2466,7 +2477,7 @@
                          (cond
                            (cerr (xat-rg-check-cerr-res ok1 comb1 sub (cat "regress " name " GC64K")))
                            ((not ok1) (cat "regress " name " GC64K failed: " (xat-trunc comb1 240)))
-                           (t (xat-rg-expect-line (list b1 "--gc-size" "65536" "--call" "main") exp (cat "regress " name " GC64K"))))))
+                           (t (xat-rg-expect-line (xat-rg-wrap-st-env td comp (list b1 "--gc-size" "65536" "--call" "main")) exp (cat "regress " name " GC64K"))))))
                      nil)))
             (xat-safe-unlink b1)
             (let ((acc1 (if (null r-gc) nil (list r-gc))))
@@ -2484,7 +2495,7 @@
         (let ((e2 (cond
                     (cerr (xat-rg-check-cerr-res ok2 comb2 sub (cat "regress " name " -O2")))
                     ((not ok2) (cat "regress " name " -O2 failed: " (xat-trunc comb2 240)))
-                    (t (xat-rg-expect-line (list b2 "--call" "main") exp (cat "regress " name " -O2"))))))
+                    (t (xat-rg-expect-line (xat-rg-wrap-st-env td comp (list b2 "--call" "main")) exp (cat "regress " name " -O2"))))))
           (xat-safe-unlink b2)
           (values (list (cons "o2" (xat-rg-note-line name "O2" e2))) dmh))))))
 
@@ -2733,6 +2744,154 @@
       ((fx= n 0) "Regress: 0 cases passed")
       (t
        (xat-pass t0 "Regress" (cat (str n) " tests/regress cases (-O1/-O2/GC64K/eval + a64/notc per header) OK"))))))
+
+;; Ordered list of evicted compiler selftest modules for Phase 23 regress tests.
+(def- xat-rg-selftest-modules ()
+  (list "tests/compiler/selftest/xa_air_selftest.aln"
+        "tests/compiler/selftest/xa_air_opt_selftest_a.aln"
+        "tests/compiler/selftest/xa_air_opt_selftest_b.aln"
+        "tests/compiler/selftest/xa_be_x64_selftest_a.aln"
+        "tests/compiler/selftest/xa_be_x64_selftest_b.aln"
+        "tests/compiler/selftest/xa_be_a64_selftest_a.aln"
+        "tests/compiler/selftest/xa_be_a64_selftest_b.aln"))
+
+;; Return the mtime (seconds) of path via guarded sys-stat, or -1 if absent/unreadable.
+(def- xat-rg-path-mtime (path) (!fs-ro !try)
+  (let* ((r (xa-try (lambda () (sys-stat path))))
+         (st (if (eq (at r 0) 'ok) (at r 1) nil)))
+    (if (null st) -1 (nth 1 st))))
+
+;; True when every path in inputs exists and has mtime strictly older than bin-mt.
+(def- xat-rg-inputs-older-p (inputs bin-mt) (!fs-ro !try)
+  (if (null inputs)
+    t
+    (let ((mt (xat-rg-path-mtime (car inputs))))
+      (if (or (fx< mt 0) (fx>= mt bin-mt))
+        nil
+        (xat-rg-inputs-older-p (cdr inputs) bin-mt)))))
+
+;; Concatenate files with newline separators into one string.
+(def- xat-rg-concat-files (files acc) !fs-ro
+  (if (null files)
+    (let* ((joined (string-join (reverse acc) "\n"))
+           (n (len joined)))
+      (if (and (fx> n 0) (fx= (at joined (fx- n 1)) 10)) joined (cat joined "\n")))
+    (xat-rg-concat-files (cdr files) (cons (read-file (car files)) acc))))
+
+;; True iff any prepared regression case's source references alien-compiler-selftest.
+(def- xat-rg-specs-need-selftest-p (specs) (!fs-ro !try)
+  (if (null specs)
+    nil
+    (let* ((lp (at (car specs) 2))
+           (r (xa-try (lambda () (read-file lp)))))
+      (if (and (eq (at r 0) 'ok) (xat-contains (at r 1) "alien-compiler-selftest"))
+        t
+        (xat-rg-specs-need-selftest-p (cdr specs))))))
+
+;; Strip trailing '/' characters from path (preserving root "/").
+(def- xat-rg-rstrip-slash (s)
+  (let ((n (len s)))
+    (if (and (fx> n 1) (fx= (char-code-at s (fx- n 1)) 47))
+      (xat-rg-rstrip-slash (sub s 0 (fx- n 1)))
+      s)))
+
+;; Derive the repository root from cfg's "dir" (defaulting to "." when dir is "src" or "src/").
+(def- xat-rg-repo-root (src-dir)
+  (let* ((clean (xat-rg-rstrip-slash src-dir))
+         (i (xat-last-slash clean (fx- (len clean) 1))))
+    (cond
+      ((fx< i 0) ".")
+      ((fx= i 0) "/")
+      (t (sub clean 0 i)))))
+
+;; Find the last '/' index in s at or before i, or -1 if absent.
+(def- xat-last-slash (s i)
+  (cond
+    ((fx< i 0) -1)
+    ((fx= (char-code-at s i) 47) i)
+    (t (xat-last-slash s (fx- i 1)))))
+
+;; Trim trailing CR/LF characters from s.
+(def- xat-rg-rstrip-nl (s)
+  (let ((n (len s)))
+    (if (and (fx> n 0) (or (fx= (char-code-at s (fx- n 1)) 10) (fx= (char-code-at s (fx- n 1)) 13)))
+      (xat-rg-rstrip-nl (sub s 0 (fx- n 1)))
+      s)))
+
+;; Prefix every path in paths with repo root.
+(def- xat-rg-prefix-paths (repo paths)
+  (if (null paths) nil (cons (xat-path-join repo (car paths)) (xat-rg-prefix-paths repo (cdr paths)))))
+
+;; Create an exclusive temporary file under dir with prefix using mktemp, or "" on failure.
+(def- xat-rg-mktemp (dir pfx) !exec
+  (let ((r (sys-exec (list "/bin/sh" "-c" "mktemp -- \"$1/$2.XXXXXX\"" "_" dir pfx) "")))
+    (if (fx= (car r) 0) (xat-rg-rstrip-nl (cadr r)) "")))
+
+;; Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+(def- xat-rg-rename-exact (src dst) (!fs !try)
+  (let ((r (xa-try (lambda () (sys-rename src dst)))))
+    (and (eq (at r 0) 'ok) (at r 1))))
+
+;; Atomic Make-free fallback build of build/alien-compiler-selftest for Phase 23.
+(def- xat-rg-build-selftest-direct (repo comp bin) (!io !fs !exec !try)
+  (let* ((bdir (xat-path-join repo "build"))
+         (all-dst (xat-path-join repo "build/xa_compiler_selftest_all.aln"))
+         (tmp-src (xat-rg-mktemp bdir ".st_all"))
+         (tmp-bin (xat-rg-mktemp bdir ".st_bin")))
+    (if (or (equal tmp-src "") (equal tmp-bin ""))
+      (progn
+        (if (not (equal tmp-src "")) (sys-exec (list "/bin/rm" "-f" "--" tmp-src) "") nil)
+        (if (not (equal tmp-bin "")) (sys-exec (list "/bin/rm" "-f" "--" tmp-bin) "") nil)
+        (cat "Regress: failed to create temp files under " bdir))
+      (let* ((files (xat-rg-prefix-paths repo (cons "src/xa_compiler_all.aln" (xat-rg-selftest-modules))))
+             (_w (write-file tmp-src (xat-rg-concat-files files nil)))
+             (res (sys-exec (list comp "--call" "xa-compile-air-m4b-elf-packed"
+                                  "--aln-file-arg" tmp-src "--out-elf" tmp-bin) "")))
+        (if (not (fx= (car res) 0))
+          (progn
+            (sys-exec (list "/bin/rm" "-f" "--" tmp-src tmp-bin) "")
+            (cat "Regress: failed to build " bin ": " (cadr res) (nth 2 res)))
+          (let* ((cm (sys-exec (list "/bin/chmod" "0755" tmp-bin) ""))
+                 (ok-cm (fx= (car cm) 0))
+                 (ok-s (if ok-cm (xat-rg-rename-exact tmp-src all-dst) nil))
+                 (ok-b (if ok-s (xat-rg-rename-exact tmp-bin bin) nil)))
+            (if ok-b
+              ""
+              (progn
+                (sys-exec (list "/bin/rm" "-f" "--" tmp-src tmp-bin) "")
+                (cat "Regress: failed to install " bin " (exact rename refused or chmod failed)")))))))))
+
+;; Ensure build/alien-compiler-selftest exists and is fresh on Linux when the selected corpus uses it, recording its
+;; resolved path under td/selftest_compiler so out-of-checkout regress runs pass SELFTEST_COMPILER to child fixtures.
+(def- xat-rg-ensure-selftest (cfg comp specs td) (!io !fs !exec !try)
+  (let* ((os (cadr (sys-exec (list "uname" "-s") "")))
+         (env-r (sys-exec (list "printenv" "SELFTEST_COMPILER") ""))
+         (override (if (fx= (car env-r) 0) (xat-rg-rstrip-nl (cadr env-r)) "")))
+    (cond
+      ((fx>= (string-find os "Darwin" 0) 0) "")
+      ((not (xat-rg-specs-need-selftest-p specs)) "")
+      ((fx> (len override) 0)
+       (progn (write-file (xat-path-join td "selftest_compiler") override) ""))
+      (t
+       (let* ((repo (xat-rg-repo-root (get cfg "dir")))
+              (bin (xat-path-join repo "build/alien-compiler-selftest"))
+              (st-r (xa-try (lambda () (sys-stat bin))))
+              (st (if (eq (at st-r 0) 'ok) (at st-r 1) nil))
+              (exec-p (and (not (null st)) (not (nth 3 st)) (not (fx= (fxand (nth 2 st) 73) 0))))
+              (bin-mt (if exec-p (nth 1 st) -1))
+              (inputs (cons comp (xat-rg-prefix-paths repo (cons "src/xa_compiler_all.aln" (xat-rg-selftest-modules)))))
+              (err
+                (if (and (fx> bin-mt 0) (xat-rg-inputs-older-p inputs bin-mt))
+                  ""
+                  (let* ((mk (sys-exec (list "/bin/sh" "-c" "command -v make") ""))
+                         (mk-bin (if (fx= (car mk) 0) (xat-rg-rstrip-nl (cadr mk)) "")))
+                    (if (fx> (len mk-bin) 0)
+                      (let ((br (sys-exec (list mk-bin "-C" repo "-s" "build/alien-compiler-selftest") "")))
+                        (if (fx= (car br) 0) "" (cat "Regress: make -C " repo " -s build/alien-compiler-selftest failed: " (cadr br) (nth 2 br))))
+                      (xat-rg-build-selftest-direct repo comp bin))))))
+         (if (equal err "")
+           (progn (write-file (xat-path-join td "selftest_compiler") bin) "")
+           err))))))
 
 ;; Phase 23: run the `tests/regress/` corpus (sequentially or in parallel) across -O1, -O2, GC64K, eval and a64 modes.
 (def xat-run-regress (cfg td) (!io !fs !net !exec !actors !try)

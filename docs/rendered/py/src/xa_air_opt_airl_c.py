@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 194 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 193 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3202,38 +3202,6 @@ def xa_air_opt_l_ifconv_fn(fn):
         return fn
     else:
         return xa_air_opt_l_ifconv_iter(fn, 6)
-
-# Self-test Cycle 3 AIR-L straight-line/loop-splice guards: forged `(fix)` param facts and immediate-return identity calls stay sound.
-def xa_air_opt_l_c3_selftest():
-    s1 = ("(air-module c3_sl_fix\n" + "  (func h_fix ((x val (fix))) -> (val) (attrs loop-opt)\n" + "    (block e ((x val (fix))) (= (b i64) (l.val.bits x)) (= (r val) (l.fix.word b) (attr tag0 t)) (ret r)))\n" + "  (func id_i ((x i64)) -> (i64) (attrs loop-opt)\n" + "    (block e ((x i64)) (ret x)))\n" + "  (func lp_fix ((x val (fix)) (n i64)) -> (val) (attrs (effects div) loop-opt)\n" + "    (block e ((x val (fix)) (n i64)) (jump (h x n)))\n" + "    (block h ((px val (fix)) (pn i64)) (attrs loop-header) (= (c b1) (l.le pn (i 0))) (br c d s))\n" + "    (block s () (= (nn i64) (l.sub pn (i 1))) (jump (h px nn)))\n" + "    (block d () (ret px)))\n" + "  (func caller ((v val) (c b1) (y i64) (n i64)) -> (val) (attrs (effects trap div) loop-opt)\n" + "    (block e ((v val) (c b1) (y i64) (n i64))\n" + "      (= (a val) (call (sym h_fix) v))\n" + "      (= (k i64) (call (sym id_i) (i 42)))\n" + "      (= (z i64) (l.select c k y))\n" + "      (= (b val) (call (sym lp_fix) a z))\n" + "      (ret b))))\n")
-    p1 = xa_air_parse_str(s1)
-    fns1 = (
-        None
-        if al_truthy(xa_air_err_p(p1))
-        else xa_air_opt_l_inline_straight_mod(xa_air_mod_funcs(tail(p1)))
-    )
-    fc = (None if (fns1 is None) else xa_air_opt_st_find_fn_loop(fns1, "caller"))
-    vr = (None if (fns1 is None) else xa_air_verify_mod(xa_air_mk_mod("c3_sl_fix", None, fns1, None)))
-    ok = (
-        al_bool((not (fc is None))) and
-        (
-            al_bool((not (vr is None))) and
-            (
-                al_bool((not (head(vr) is None))) and
-                (
-                    al_bool(al_num_eq(xa_air_opt_st_count_callee(fc, "h_fix"), 1)) and
-                    (
-                        al_bool(al_num_eq(xa_air_opt_st_count_callee(fc, "id_i"), 1)) and
-                        al_bool(al_num_eq(xa_air_opt_st_count_callee(fc, "lp_fix"), 1))
-                    )
-                )
-            )
-        )
-    )
-    return append(
-        xa_air_opt_licm_st_fails([xa_air_opt_licm_st_check(ok, "c3-sl-fix-imm-loop-guards")], None),
-        xa_air_opt_r2_selftest()
-    )
 
 # True when `v` is a non-negative 60-bit fixnum safe for `fxand`/`fxor` (bitwise OR) without sign/bignum overflow.
 # local

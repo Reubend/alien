@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 247 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 246 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2063,40 +2063,6 @@ def xa_air_opt_br_select_fn(fn):
         return tail(r1)
     else:
         return tail(xa_air_opt_br_select_loop(xa_air_opt_l_fn_core(tail(r1)), 2, None))
-
-# Regression test for `xa-air-opt-br-select-fn` 1-const-diamond if-conversion, `(facts fix)` preservation,
-# and SSA dominance preservation on same-target `(br c arm arm)` where `arm` defines a value used in `join`.
-def xa_air_opt_st_r1_brs_check():
-    src = ("(air-module r1_brs_st\n" + "  (func f_brs ((b i64)) -> (val)\n" + "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c thn els))\n" + "    (block thn () (= (v1 val) (h.const (i 1000)) (facts fix)) (jump join v1))\n" + "    (block els () (= (v2 val) (h.const (i 1800)) (facts fix)) (jump join v2))\n" + "    (block join ((r val (fix))) (ret r)))\n" + "  (func f_brs_dom ((b i64)) -> (val)\n" + "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c arm arm))\n" + "    (block arm () (= (x val) (h.const (i 1000)) (facts fix)) (jump join))\n" + "    (block join () (ret x))))\n")
-    pr = xa_air_parse_str(src)
-    m0 = (None if al_truthy(xa_air_err_p(pr)) else tail(pr))
-    fn0 = (None if (m0 is None) else xa_air_opt_st_find_fn(m0, "f_brs"))
-    fn1 = (None if (fn0 is None) else xa_air_opt_br_select_fn(fn0))
-    fd0 = (None if (m0 is None) else xa_air_opt_st_find_fn(m0, "f_brs_dom"))
-    fd1 = (None if (fd0 is None) else xa_air_opt_br_select_fn(fd0))
-    m1 = (
-        None
-        if ((fn1 is None) or (fd1 is None))
-        else xa_air_mk_mod(xa_air_mod_name(m0), xa_air_mod_data(m0), [fn1, fd1], xa_air_mod_attrs(m0))
-    )
-    return xa_air_opt_st_check(
-        (
-            (
-                (
-                    al_bool(al_num_eq(xa_air_opt_st_count_op(fn1, "l.select"), 1)) and
-                    (
-                        al_bool(al_num_eq(al_len(xa_air_fn_blocks(fn1)), 1)) and
-                        al_bool(al_num_eq(xa_air_opt_st_count_op(fd1, "h.const"), 1))
-                    )
-                )
-                if al_truthy(head(xa_air_verify_mod_opts(m1, True)))
-                else None
-            )
-            if (not (m1 is None))
-            else None
-        ),
-        "r1-brs-const-diamond-fix"
-    )
 
 # Stage-0 predicate: true when `x` is a 61-bit signed fixnum safe for `fx*` operations.
 def xa_air_s3_fixnum_p(x):

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 227 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 228 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5456,6 +5456,17 @@ func xaBeX64R3LatchFallthrough(ord any, blks any, airFn any) any {
 		l := nth(2, hit)
 		o1 := xaBeX64R3InsAfter(xaBeX64R3DropId(ord0, g, nil), b, g, nil)
 		return xaBeX64R3InsAfter(xaBeX64R3DropId(o1, l, nil), g, l, nil)
+	}
+}
+
+// Selftest helper: check whether an IR list contains any instruction with the given opcode number.
+func xaBeX64IrHasOpP(ir any, op any) any {
+	if (ir == nil) {
+		return nil
+	} else if (pairp(alHead(ir)) && (alHead(alHead(ir)) == op)) {
+		return true
+	} else {
+		return xaBeX64IrHasOpP(alTail(ir), op)
 	}
 }
 

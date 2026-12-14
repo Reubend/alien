@@ -1,5 +1,5 @@
-// [Alien pure view (ts) | 121 fns, 0 structs | 59 effectful]
-// effects: sys-exec=18, spawn=1
+// [Alien pure view (ts) | 136 fns, 0 structs | 68 effectful]
+// effects: sys-exec=29, spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4348,7 +4348,7 @@ export function xatRgPrepareLoop(files: unknown, dir: unknown, qemu: unknown, sp
 }
 
 /** Prepare Phase 23 corpus once: returns #(err msg) or #(ok case-specs units qemu). */
-/** @caps (!fs !exec) */
+/** @caps (!io !fs !exec !try) */
 export function xatRgPrepare(cfg: unknown, td: unknown): unknown {
   const dir = (cfg.get("regress-dir") ?? null);
   const st = sysStat(dir);
@@ -4364,7 +4364,12 @@ export function xatRgPrepare(cfg: unknown, td: unknown): unknown {
       return [sym("err"), ("Regress: 0 cases found in '" + dir + "' (empty corpus is a failure)")];
     } else {
       const [specs, units] = xatRgPrepareLoop(sorted, dir, qemu, null, [null, null, null, null, null, null, null, null, null, null, null, null, null, null]);
-      return [sym("ok"), specs, units, qemu];
+      const stErr = xatRgEnsureSelftest(cfg, (cfg.get("compiler") ?? null), specs, td);
+      if ((!(al_equal(stErr, "")))) {
+        return [sym("err"), stErr];
+      } else {
+        return [sym("ok"), specs, units, qemu];
+      }
     }
   }
 }
@@ -4391,6 +4396,21 @@ export function xatRgExecEval(evalBin: unknown, name: unknown, lp: unknown, exp:
   ];
 }
 
+/** Prepend SELFTEST_COMPILER & ALIEN_COMPILER via env when Phase 23 recorded a resolved selftest compiler under td. */
+// local
+/** @caps !fs */
+function xatRgWrapStEnv(td: unknown, comp: unknown, argv: unknown): unknown {
+  const p = xatPathJoin(td, "selftest_compiler");
+  if (al_truthy(xatStatExists(p))) {
+    return cons(
+      "/usr/bin/env",
+      cons(("SELFTEST_COMPILER=" + readFile(p)), cons(("ALIEN_COMPILER=" + comp), argv))
+    );
+  } else {
+    return argv;
+  }
+}
+
 /**
  * Execute the x86-64 -O1 unit (o1 + gc64k sharing ONE -O1 compile).
  * Returns (values pairs dm-healthy).
@@ -4414,7 +4434,7 @@ export function xatRgExecO1(dm: unknown, comp: unknown, td: unknown, name: unkno
       al_truthy(mO1)
         ? cons(
           "o1",
-          xatRgNoteLine(name, "O1", (al_truthy(cerr) ? xatRgCheckCerrRes(ok1, comb1, sub, ("regress " + name + " -O1")) : ((!al_truthy(ok1)) ? ("regress " + name + " -O1 failed: " + xatTrunc(comb1, 240n)) : xatRgExpectLine([b1, "--call", "main"], exp, ("regress " + name + " -O1")))))
+          xatRgNoteLine(name, "O1", (al_truthy(cerr) ? xatRgCheckCerrRes(ok1, comb1, sub, ("regress " + name + " -O1")) : ((!al_truthy(ok1)) ? ("regress " + name + " -O1 failed: " + xatTrunc(comb1, 240n)) : xatRgExpectLine(xatRgWrapStEnv(td, comp, [b1, "--call", "main"]), exp, ("regress " + name + " -O1")))))
         )
         : null
     );
@@ -4422,7 +4442,7 @@ export function xatRgExecO1(dm: unknown, comp: unknown, td: unknown, name: unkno
       al_truthy(mGc)
         ? cons(
           "gc64k",
-          xatRgNoteLine(name, "GC64K", (al_truthy(cerr) ? xatRgCheckCerrRes(ok1, comb1, sub, ("regress " + name + " GC64K")) : ((!al_truthy(ok1)) ? ("regress " + name + " GC64K failed: " + xatTrunc(comb1, 240n)) : xatRgExpectLine([b1, "--gc-size", "65536", "--call", "main"], exp, ("regress " + name + " GC64K")))))
+          xatRgNoteLine(name, "GC64K", (al_truthy(cerr) ? xatRgCheckCerrRes(ok1, comb1, sub, ("regress " + name + " GC64K")) : ((!al_truthy(ok1)) ? ("regress " + name + " GC64K failed: " + xatTrunc(comb1, 240n)) : xatRgExpectLine(xatRgWrapStEnv(td, comp, [b1, "--gc-size", "65536", "--call", "main"]), exp, ("regress " + name + " GC64K")))))
         )
         : null
     );
@@ -4447,7 +4467,7 @@ export function xatRgExecO2(dm: unknown, comp: unknown, td: unknown, name: unkno
     ? xatDmColdCompile(comp, lp, b2, true)
     : [ok0, comb0]
 );
-  const e2 = (al_truthy(cerr) ? xatRgCheckCerrRes(ok2, comb2, sub, ("regress " + name + " -O2")) : ((!al_truthy(ok2)) ? ("regress " + name + " -O2 failed: " + xatTrunc(comb2, 240n)) : xatRgExpectLine([b2, "--call", "main"], exp, ("regress " + name + " -O2"))));
+  const e2 = (al_truthy(cerr) ? xatRgCheckCerrRes(ok2, comb2, sub, ("regress " + name + " -O2")) : ((!al_truthy(ok2)) ? ("regress " + name + " -O2 failed: " + xatTrunc(comb2, 240n)) : xatRgExpectLine(xatRgWrapStEnv(td, comp, [b2, "--call", "main"]), exp, ("regress " + name + " -O2"))));
   xatSafeUnlink(b2);
   return [[cons("o2", xatRgNoteLine(name, "O2", e2))], dmh];
 }
@@ -4812,6 +4832,274 @@ export function xatRgAggregate(prep: unknown, resMap: unknown, td: unknown, t0: 
       "Regress",
       (al_str(n) + " tests/regress cases (-O1/-O2/GC64K/eval + a64/notc per header) OK")
     );
+  }
+}
+
+/** Ordered list of evicted compiler selftest modules for Phase 23 regress tests. */
+// local
+function xatRgSelftestModules(): unknown {
+  return [
+    "tests/compiler/selftest/xa_air_selftest.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+    "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+    "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+  ];
+}
+
+/** Return the mtime (seconds) of path via guarded sys-stat, or -1 if absent/unreadable. */
+// local
+/** @caps (!fs-ro !try) */
+function xatRgPathMtime(path: unknown): unknown {
+  const r = xaTry(
+    (() => {
+      return sysStat(path);
+    })
+  );
+  const st = (al_eq(al_at(r, 0n), sym("ok")) ? al_at(r, 1n) : null);
+  if ((st === null)) {
+    return -1n;
+  } else {
+    return nth(1n, st);
+  }
+}
+
+/** True when every path in inputs exists and has mtime strictly older than bin-mt. */
+// local
+/** @caps (!fs-ro !try) */
+function xatRgInputsOlderP(inputs: unknown, binMt: unknown): unknown {
+  if ((inputs === null)) {
+    return true;
+  } else {
+    const mt = xatRgPathMtime(head(inputs));
+    if (((mt < 0n) || (mt >= binMt))) {
+      return null;
+    } else {
+      return xatRgInputsOlderP(tail(inputs), binMt);
+    }
+  }
+}
+
+/** Concatenate files with newline separators into one string. */
+// local
+/** @caps !fs-ro */
+function xatRgConcatFiles(files: unknown, acc: unknown): unknown {
+  if ((files === null)) {
+    const joined = stringJoin(reverse(acc), "\n");
+    const n = al_len(joined);
+    if (((n > 0n) && (al_at(joined, al_wrap((n - 1n))) === 10n))) {
+      return joined;
+    } else {
+      return (joined + "\n");
+    }
+  } else {
+    return xatRgConcatFiles(tail(files), cons(readFile(head(files)), acc));
+  }
+}
+
+/** True iff any prepared regression case's source references alien-compiler-selftest. */
+// local
+/** @caps (!fs-ro !try) */
+function xatRgSpecsNeedSelftestP(specs: unknown): unknown {
+  if ((specs === null)) {
+    return null;
+  } else {
+    const lp = al_at(head(specs), 2n);
+    const r = xaTry(
+      (() => {
+        return readFile(lp);
+      })
+    );
+    if ((al_eq(al_at(r, 0n), sym("ok")) &&
+      al_truthy(xatContains(al_at(r, 1n), "alien-compiler-selftest")))) {
+      return true;
+    } else {
+      return xatRgSpecsNeedSelftestP(tail(specs));
+    }
+  }
+}
+
+/** Strip trailing '/' characters from path (preserving root "/"). */
+// local
+function xatRgRstripSlash(s: unknown): unknown {
+  const n = al_len(s);
+  if (((n > 1n) && (al_at(s, al_wrap((n - 1n))) === 47n))) {
+    return xatRgRstripSlash(al_sub(s, 0n, al_wrap((n - 1n))));
+  } else {
+    return s;
+  }
+}
+
+/** Derive the repository root from cfg's "dir" (defaulting to "." when dir is "src" or "src/"). */
+// local
+function xatRgRepoRoot(srcDir: unknown): unknown {
+  const clean = xatRgRstripSlash(srcDir);
+  const i = xatLastSlash(clean, al_wrap((al_len(clean) - 1n)));
+  if ((i < 0n)) {
+    return ".";
+  } else if ((i === 0n)) {
+    return "/";
+  } else {
+    return al_sub(clean, 0n, i);
+  }
+}
+
+/** Find the last '/' index in s at or before i, or -1 if absent. */
+// local
+function xatLastSlash(s: unknown, i: unknown): unknown {
+  if ((i < 0n)) {
+    return -1n;
+  } else if ((al_at(s, i) === 47n)) {
+    return i;
+  } else {
+    return xatLastSlash(s, al_wrap((i - 1n)));
+  }
+}
+
+/** Trim trailing CR/LF characters from s. */
+// local
+function xatRgRstripNl(s: unknown): unknown {
+  const n = al_len(s);
+  if (((n > 0n) && ((al_at(s, al_wrap((n - 1n))) === 10n) || (al_at(s, al_wrap((n - 1n))) === 13n)))) {
+    return xatRgRstripNl(al_sub(s, 0n, al_wrap((n - 1n))));
+  } else {
+    return s;
+  }
+}
+
+/** Prefix every path in paths with repo root. */
+// local
+function xatRgPrefixPaths(repo: unknown, paths: unknown): unknown {
+  if ((paths === null)) {
+    return null;
+  } else {
+    return cons(xatPathJoin(repo, head(paths)), xatRgPrefixPaths(repo, tail(paths)));
+  }
+}
+
+/** Create an exclusive temporary file under dir with prefix using mktemp, or "" on failure. */
+// local
+/** @caps !exec */
+function xatRgMktemp(dir: unknown, pfx: unknown): unknown {
+  const r = sysExec(["/bin/sh", "-c", "mktemp -- \"$1/$2.XXXXXX\"", "_", dir, pfx], "");
+  if ((head(r) === 0n)) {
+    return xatRgRstripNl(head(tail(r)));
+  } else {
+    return "";
+  }
+}
+
+/** Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory). */
+// local
+/** @caps (!fs !try) */
+function xatRgRenameExact(src: unknown, dst: unknown): unknown {
+  const r = xaTry(
+    (() => {
+      return sysRename(src, dst);
+    })
+  );
+  return (al_eq(al_at(r, 0n), sym("ok")) ? al_at(r, 1n) : null);
+}
+
+/** Atomic Make-free fallback build of build/alien-compiler-selftest for Phase 23. */
+// local
+/** @caps (!io !fs !exec !try) */
+function xatRgBuildSelftestDirect(repo: unknown, comp: unknown, bin: unknown): unknown {
+  const bdir = xatPathJoin(repo, "build");
+  const allDst = xatPathJoin(repo, "build/xa_compiler_selftest_all.aln");
+  const tmpSrc = xatRgMktemp(bdir, ".st_all");
+  const tmpBin = xatRgMktemp(bdir, ".st_bin");
+  if ((al_equal(tmpSrc, "") || al_equal(tmpBin, ""))) {
+    if ((!(al_equal(tmpSrc, "")))) {
+      sysExec(["/bin/rm", "-f", "--", tmpSrc], "");
+    }
+    if ((!(al_equal(tmpBin, "")))) {
+      sysExec(["/bin/rm", "-f", "--", tmpBin], "");
+    }
+    return ("Regress: failed to create temp files under " + bdir);
+  } else {
+    const files = xatRgPrefixPaths(repo, cons("src/xa_compiler_all.aln", xatRgSelftestModules()));
+    const _w = writeFile(tmpSrc, xatRgConcatFiles(files, null));
+    const res = sysExec(
+      [comp, "--call", "xa-compile-air-m4b-elf-packed", "--aln-file-arg", tmpSrc, "--out-elf", tmpBin],
+      ""
+    );
+    if ((!(head(res) === 0n))) {
+      sysExec(["/bin/rm", "-f", "--", tmpSrc, tmpBin], "");
+      return ("Regress: failed to build " + bin + ": " + head(tail(res)) + nth(2n, res));
+    } else {
+      const cm = sysExec(["/bin/chmod", "0755", tmpBin], "");
+      const okCm = al_bool((head(cm) === 0n));
+      const okS = (al_truthy(okCm) ? xatRgRenameExact(tmpSrc, allDst) : null);
+      const okB = (al_truthy(okS) ? xatRgRenameExact(tmpBin, bin) : null);
+      if (al_truthy(okB)) {
+        return "";
+      } else {
+        sysExec(["/bin/rm", "-f", "--", tmpSrc, tmpBin], "");
+        return ("Regress: failed to install " + bin + " (exact rename refused or chmod failed)");
+      }
+    }
+  }
+}
+
+/**
+ * Ensure build/alien-compiler-selftest exists and is fresh on Linux when the selected corpus uses it, recording its
+ * resolved path under td/selftest_compiler so out-of-checkout regress runs pass SELFTEST_COMPILER to child fixtures.
+ */
+// local
+/** @caps (!io !fs !exec !try) */
+function xatRgEnsureSelftest(cfg: unknown, comp: unknown, specs: unknown, td: unknown): unknown {
+  const os = head(tail(sysExec(["uname", "-s"], "")));
+  const envR = sysExec(["printenv", "SELFTEST_COMPILER"], "");
+  const override = ((head(envR) === 0n) ? xatRgRstripNl(head(tail(envR))) : "");
+  if ((stringFind(os, "Darwin", 0n) >= 0n)) {
+    return "";
+  } else if ((!al_truthy(xatRgSpecsNeedSelftestP(specs)))) {
+    return "";
+  } else if ((al_len(override) > 0n)) {
+    writeFile(xatPathJoin(td, "selftest_compiler"), override);
+    return "";
+  } else {
+    const repo = xatRgRepoRoot((cfg.get("dir") ?? null));
+    const bin = xatPathJoin(repo, "build/alien-compiler-selftest");
+    const stR = xaTry(
+      (() => {
+        return sysStat(bin);
+      })
+    );
+    const st = (al_eq(al_at(stR, 0n), sym("ok")) ? al_at(stR, 1n) : null);
+    const execP = (
+      al_bool((!(st === null))) &&
+      (al_bool((!(al_truthy(nth(3n, st))))) && al_bool((!((nth(2n, st) & 73n) === 0n))))
+    );
+    const binMt = (al_truthy(execP) ? nth(1n, st) : -1n);
+    const inputs = cons(comp, xatRgPrefixPaths(repo, cons("src/xa_compiler_all.aln", xatRgSelftestModules())));
+    const err = (
+      ((binMt > 0n) && al_truthy(xatRgInputsOlderP(inputs, binMt)))
+        ? ""
+        : (() => {
+          const mk = sysExec(["/bin/sh", "-c", "command -v make"], "");
+          const mkBin = ((head(mk) === 0n) ? xatRgRstripNl(head(tail(mk))) : "");
+          if ((al_len(mkBin) > 0n)) {
+            const br = sysExec([mkBin, "-C", repo, "-s", "build/alien-compiler-selftest"], "");
+            if ((head(br) === 0n)) {
+              return "";
+            } else {
+              return ("Regress: make -C " + repo + " -s build/alien-compiler-selftest failed: " + head(tail(br)) + nth(2n, br));
+            }
+          } else {
+            return xatRgBuildSelftestDirect(repo, comp, bin);
+          }
+        })()
+    );
+    if (al_equal(err, "")) {
+      writeFile(xatPathJoin(td, "selftest_compiler"), bin);
+      return "";
+    } else {
+      return err;
+    }
   }
 }
 

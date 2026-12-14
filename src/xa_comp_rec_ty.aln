@@ -1422,32 +1422,6 @@
       (cdr r1)
       (cdr (xa-air-opt-br-select-loop (xa-air-opt-l-fn-core (cdr r1)) 2 nil)))))
 
-;; Regression test for `xa-air-opt-br-select-fn` 1-const-diamond if-conversion, `(facts fix)` preservation,
-;; and SSA dominance preservation on same-target `(br c arm arm)` where `arm` defines a value used in `join`.
-(def xa-air-opt-st-r1-brs-check ()
-  (let* ((src (cat "(air-module r1_brs_st\n"
-                   "  (func f_brs ((b i64)) -> (val)\n"
-                   "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c thn els))\n"
-                   "    (block thn () (= (v1 val) (h.const (i 1000)) (facts fix)) (jump join v1))\n"
-                   "    (block els () (= (v2 val) (h.const (i 1800)) (facts fix)) (jump join v2))\n"
-                   "    (block join ((r val (fix))) (ret r)))\n"
-                   "  (func f_brs_dom ((b i64)) -> (val)\n"
-                   "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c arm arm))\n"
-                   "    (block arm () (= (x val) (h.const (i 1000)) (facts fix)) (jump join))\n"
-                   "    (block join () (ret x))))\n"))
-         (pr (xa-air-parse-str src))
-         (m0 (if (xa-air-err-p pr) nil (cdr pr)))
-         (fn0 (if (null m0) nil (xa-air-opt-st-find-fn m0 "f_brs")))
-         (fn1 (if (null fn0) nil (xa-air-opt-br-select-fn fn0)))
-         (fd0 (if (null m0) nil (xa-air-opt-st-find-fn m0 "f_brs_dom")))
-         (fd1 (if (null fd0) nil (xa-air-opt-br-select-fn fd0)))
-         (m1 (if (or (null fn1) (null fd1)) nil
-               (xa-air-mk-mod (xa-air-mod-name m0) (xa-air-mod-data m0) (list fn1 fd1) (xa-air-mod-attrs m0)))))
-    (xa-air-opt-st-check (and (not (null m1)) (car (xa-air-verify-mod-opts m1 t))
-                              (fx= (xa-air-opt-st-count-op fn1 "l.select") 1)
-                              (fx= (vec-len (xa-air-fn-blocks fn1)) 1)
-                              (fx= (xa-air-opt-st-count-op fd1 "h.const") 1))
-      "r1-brs-const-diamond-fix")))
 ;; Stage-0 predicate: true when `x` is a 61-bit signed fixnum safe for `fx*` operations.
 (def xa-air-s3-fixnum-p (x)
   (and (numberp x) (not (f64p x)) (>= x -1152921504606846976) (<= x 1152921504606846975)))

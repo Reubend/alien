@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 174 fns, 0 structs | 90 effectful]
+// [Alien pure view (ts) | 181 fns, 0 structs | 96 effectful]
 // effects: sys-exec=1, spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1658,7 +1658,7 @@ export function xrtCompilerModules(): unknown {
     "src/xa_air_fmt.aln",
     "src/xa_air_verify.aln",
     "src/xa_air_verify_term.aln",
-    "src/xa_air_selftest.aln",
+    "src/xa_air_verify_b.aln",
     "src/xa_air_lower.aln",
     "src/xa_air_lower_plan.aln",
     "src/xa_air_lower_expr.aln",
@@ -1733,7 +1733,6 @@ export function xrtCompilerModules(): unknown {
     "src/xa_air_opt_airl_c.aln",
     "src/xa_air_opt_airl_b.aln",
     "src/xa_air_opt_pwf.aln",
-    "src/xa_air_opt_selftest.aln",
     "src/xa_air_ra.aln",
     "src/xa_air_ra_live.aln",
     "src/xa_air_ra_alloc.aln",
@@ -1751,8 +1750,7 @@ export function xrtCompilerModules(): unknown {
     "src/xa_be_x64_opts_b.aln",
     "src/xa_be_x64_api.aln",
     "src/xa_be_x64_api_b.aln",
-    "src/xa_be_x64_selftest_a.aln",
-    "src/xa_be_x64_selftest_b.aln",
+    "src/xa_be_x64_tramp.aln",
     "src/xa_be_x64_leaf.aln",
     "src/xa_be_leaf_iv.aln",
     "src/xa_be_leaf_rw.aln",
@@ -1786,8 +1784,7 @@ export function xrtCompilerModules(): unknown {
     "src/xa_be_a64_prog_b.aln",
     "src/xa_be_a64_media_leaf.aln",
     "src/xa_be_a64_r5_leaf.aln",
-    "src/xa_be_a64_selftest_a.aln",
-    "src/xa_be_a64_selftest_b.aln",
+    "src/xa_be_a64_tramp.aln",
     "src/xa_be_wasm.aln",
     "src/xa_be_wasm_isel.aln",
     "src/xa_be_wasm_isel_b.aln",
@@ -3505,13 +3502,150 @@ export function xrtDoLinuxTestBody(st: unknown, cfg: unknown, jobs: unknown, lea
   }
 }
 
+/** Ordered list of evicted compiler selftest modules matching Makefile COMPILER_SELFTEST_MODULES. */
+// local
+function xrtCompilerSelftestModules(): unknown {
+  return [
+    "tests/compiler/selftest/xa_air_selftest.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+    "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+    "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+  ];
+}
+
+/** Concatenate `files` relative to `repo` with newline separators into one string. */
+// local
+/** @caps !fs-ro */
+function xrtConcatFilesLoop(repo: unknown, files: unknown, acc: unknown): unknown {
+  if ((files === null)) {
+    const joined = stringJoin(reverse(acc), "\n");
+    const n = al_len(joined);
+    if (((n > 0n) && (al_at(joined, al_wrap((n - 1n))) === 10n))) {
+      return joined;
+    } else {
+      return (joined + "\n");
+    }
+  } else {
+    return xrtConcatFilesLoop(repo, tail(files), cons(readFile(sh.pathJoin(repo, head(files))), acc));
+  }
+}
+
+/** Return the mtime (seconds) of `path` via sys-stat, or -1 if absent/unreadable. */
+// local
+/** @caps (!fs-ro !try) */
+function xrtPathMtime(path: unknown): unknown {
+  const r = xaTry(
+    (() => {
+      return sysStat(path);
+    })
+  );
+  const st = (al_eq(al_at(r, 0n), sym("ok")) ? al_at(r, 1n) : null);
+  if ((st === null)) {
+    return -1n;
+  } else {
+    return nth(1n, st);
+  }
+}
+
+/** True when every repo-relative path in `inputs` exists and has mtime strictly older than `bin-mt`. */
+// local
+/** @caps (!fs-ro !try) */
+function xrtInputsOlderP(repo: unknown, inputs: unknown, binMt: unknown): unknown {
+  if ((inputs === null)) {
+    return true;
+  } else {
+    const mt = xrtPathMtime(sh.pathJoin(repo, head(inputs)));
+    if (((mt < 0n) || (mt >= binMt))) {
+      return null;
+    } else {
+      return xrtInputsOlderP(repo, tail(inputs), binMt);
+    }
+  }
+}
+
+/** True when `st-bin` exists, is executable, and is strictly newer than the compiler and all selftest sources. */
+// local
+/** @caps (!fs-ro !try) */
+function xrtSelftestFreshP(repo: unknown, stBin: unknown): unknown {
+  if ((!(al_truthy(sh.fileP(stBin)) && al_truthy(sh.execP(stBin))))) {
+    return null;
+  } else {
+    const binMt = xrtPathMtime(stBin);
+    const inputs = cons("build/alien-compiler", cons("src/xa_compiler_all.aln", xrtCompilerSelftestModules()));
+    return ((binMt > 0n) ? xrtInputsOlderP(repo, inputs, binMt) : null);
+  }
+}
+
+/** Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory). */
+// local
+/** @caps (!fs !try) */
+function xrtRenameExact(src: unknown, dst: unknown): unknown {
+  const r = xaTry(
+    (() => {
+      return sysRename(src, dst);
+    })
+  );
+  return (al_eq(al_at(r, 0n), sym("ok")) ? al_at(r, 1n) : null);
+}
+
+/** Ensure build/alien-compiler-selftest exists and is fresh before compiler selftest waves (atomic Make-free build). */
+// local
+/** @caps (!io !fs !exec !try) */
+function xrtEnsureSelftestCompiler(st: unknown, cfg: unknown): unknown {
+  const repo = (cfg.get("repo") ?? null);
+  const stBin = sh.pathJoin(repo, "build/alien-compiler-selftest");
+  if (al_truthy(xrtSelftestFreshP(repo, stBin))) {
+    return st;
+  } else {
+    const bdir = sh.pathJoin(repo, "build");
+    const allSrc = sh.pathJoin(repo, "build/xa_compiler_selftest_all.aln");
+    const tmpSrc = sh.mktempFile(bdir, ".st_all");
+    const tmpBin = sh.mktempFile(bdir, ".st_bin");
+    const comp = sh.pathJoin(repo, "build/alien-compiler");
+    const files = cons("src/xa_compiler_all.aln", xrtCompilerSelftestModules());
+    if (((tmpSrc === null) || (tmpBin === null))) {
+      if ((!(tmpSrc === null))) {
+        sh.rmRf(tmpSrc);
+      }
+      if ((!(tmpBin === null))) {
+        sh.rmRf(tmpBin);
+      }
+      return xrtRecordStep(st, "build alien-compiler-selftest", ("failed to create temp files under " + bdir), 1n, "", "");
+    } else {
+      const _ = writeFile(tmpSrc, xrtConcatFilesLoop(repo, files, null));
+      const res = xrtExecInRepo(repo, (cfg.get("need-cd") ?? null), [cons("PATH", (cfg.get("script-path") ?? null))], [comp, "--call", "xa-compile-air-m4b-elf-packed", "--aln-file-arg", tmpSrc, "--out-elf", tmpBin]);
+      if ((!(al_at(res, 0n) === 0n))) {
+        sh.rmRf(tmpSrc);
+        sh.rmRf(tmpBin);
+        return xrtRecordStep(st, "build alien-compiler-selftest", ("failed to build " + stBin + "\n" + al_at(res, 1n) + al_at(res, 2n)), al_at(res, 0n), "", "");
+      } else {
+        const cm = sh.execCmd(["chmod", "0755", tmpBin], "");
+        const okCm = al_bool((al_at(cm, 0n) === 0n));
+        const okS = (al_truthy(okCm) ? xrtRenameExact(tmpSrc, allSrc) : null);
+        const okB = (al_truthy(okS) ? xrtRenameExact(tmpBin, stBin) : null);
+        if (al_truthy(okB)) {
+          return st;
+        } else {
+          sh.rmRf(tmpSrc);
+          sh.rmRf(tmpBin);
+          return xrtRecordStep(st, "build alien-compiler-selftest", ("failed to install " + stBin + " (exact rename refused or chmod failed)\n" + al_at(cm, 1n) + al_at(cm, 2n)), 1n, "", "");
+        }
+      }
+    }
+  }
+}
+
 /** Use the native phase dispatcher on Darwin and retain the full Linux suite elsewhere. */
 /** @caps (!io !fs !exec !actors !try) */
 export function xrtDoTestBody(st: unknown, cfg: unknown, jobs: unknown, leanLog: unknown, irvLog: unknown): unknown {
+  const st0 = (al_truthy(xrtDarwinArm64P()) ? st : xrtEnsureSelftestCompiler(st, cfg));
   if (al_truthy(xrtDarwinArm64P())) {
-    return xrtDarwinTestBody(st, cfg, leanLog, irvLog);
+    return xrtDarwinTestBody(st0, cfg, leanLog, irvLog);
   } else {
-    return xrtDoLinuxTestBody(st, cfg, jobs, leanLog, irvLog);
+    return xrtDoLinuxTestBody(st0, cfg, jobs, leanLog, irvLog);
   }
 }
 

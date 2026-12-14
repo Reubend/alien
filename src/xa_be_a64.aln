@@ -5,7 +5,8 @@
 ;;; xa_be_a64_asm_a.aln, xa_be_a64_asm_b.aln and xa_be_a64_elf.aln (1b: IR peephole, layout, raw ELF64),
 ;;; xa_be_a64_abi.aln (2-4), xa_be_a64_isel_a.aln and xa_be_a64_isel_b.aln (5), xa_be_a64_term.aln (6-7),
 ;;; xa_be_a64_api_a.aln and xa_be_a64_api_b.aln (8), xa_be_a64_prog_a.aln and xa_be_a64_prog_b.aln (9-9c),
-;;; xa_be_a64_selftest_a.aln and xa_be_a64_selftest_b.aln (10).
+;;; xa_be_a64_tramp.aln (10: C-ABI/Darwin/Linux trampolines & parallel compile); built-in selftests live in
+;;; tests/compiler/selftest/xa_be_a64_selftest_{a,b}.aln.
 
 ;;; ============================================================================
 ;;; 0. Pure Stage-0 Helpers

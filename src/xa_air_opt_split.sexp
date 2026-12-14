@@ -3,7 +3,7 @@
 ;; updates visibility and decomposes the three over-cap definitions.
 (split-manifest
   (source "src/xa_air_opt.aln")
-  (default "src/xa_air_opt_selftest.aln")
+  (default "tests/compiler/selftest/xa_air_opt_selftest_a.aln")
   (rules
     (slice-until (top "xa-air-opt-h-facts-non-nil-p") "src/xa_air_opt.aln")
     (slice-until (top "xa-air-opt-h-cfold") "src/xa_air_opt_airh.aln")

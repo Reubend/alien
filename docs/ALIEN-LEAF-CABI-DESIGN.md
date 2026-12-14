@@ -9,7 +9,7 @@ For small pure scalar exports (`i64`/`f64`/`bool` params, zero memory ops, volat
 A TC-free leaf runs directly on the C caller's stack frame with no thread-context (`TC`) lookup, no segment-base switch, and no catch barrier.
 
 In practice, most real `--lib --strict-c-abi --strict-types --caps ffi` exports fail leaf qualification.
-Binary packet parsers, varint codecs, checksum/hash kernels, buffer scanners, and table lookups fall back to the general trampoline (`xa-be-x64-emit-export-c-tramp-sysv-v2-err` in `src/xa_be_x64_selftest_b.aln:1353` or `xa-be-a64-emit-c-tramp-core-lse-err` in `src/xa_be_a64_prog_b.aln:1823`).
+Binary packet parsers, varint codecs, checksum/hash kernels, buffer scanners, and table lookups fall back to the general trampoline (`xa-be-x64-emit-export-c-tramp-sysv-v2-err` in `src/xa_be_x64_tramp.aln:1682` or `xa-be-a64-emit-c-tramp-core-lse-err` in `src/xa_be_a64_prog_b.aln:1823`).
 On x86-64 Linux with `HWCAP2_FSGSBASE = 1`, that general trampoline imposes a **`46-49 ns`** (**`132-141 cyc`**) floor per call.
 
 ### 1.1 Directional Baseline Hypotheses (Throwaway Microbenchmark Spike)
@@ -167,10 +167,10 @@ For an isolated C-entry leaf clone of an `export-c` function in a supported `--l
   - **Base case:** Every newly allocated library TC initializes `TC[320] = 3` in `rt_lib_alloc_tc_raw` (`src/xa_air_rt_pal_lib.aln:311`).
   - **Runtime-owned threads (actors / par-pool):**
     - Every runtime-owned thread that registers a TC in `rt_lib_tc_key` sets `TC[70072] = 1` (`src/xa_air_rt_pal.aln:595,615`, `src/xa_air_rt_pal_lib.aln:603-610`).
-    - Its slow trampoline ALWAYS takes the reentrant 15-slot path, which explicitly writes `TC[320] = 3` (`src/xa_be_x64_selftest_b.aln:1051,1151,1204`, `src/xa_be_a64_prog_b.aln:1604`).
+    - Its slow trampoline ALWAYS takes the reentrant 15-slot path, which explicitly writes `TC[320] = 3` (`src/xa_be_x64_tramp.aln:1051,1151,1204`, `src/xa_be_a64_prog_b.aln:1604`).
   - **Inductive preservation across all runtime writers:**
     - Every `tc-store sandbox` writer lives in `src/xa_air_rt_w2_sb.aln:1945,1966`, `src/xa_air_rt_w2_sb_iso.aln:1811,1821`, `src/xa_air_rt_w2_par_pool.aln:330,758,848,2638-2640`, or `src/xa_acr_runtime_sched.aln:1940`.
-    - Each writer executes strictly inside an active export or runtime frame whose normal exit (`src/xa_be_x64_selftest_b.aln:1259`) and catch exit (`:1314`) restore the prior `TC[320]` before returning `TC[70040]` to `0`.
+    - Each writer executes strictly inside an active export or runtime frame whose normal exit (`src/xa_be_x64_tramp.aln:1259`) and catch exit (`:1314`) restore the prior `TC[320]` before returning `TC[70040]` to `0`.
   - **Tier-1 sandbox reentry exclusion:** Inside a Tier-1 sandbox (`TC[320] == 2`), the `extern-c` gate traps `cap` (`src/xa_air_lower_plan.aln:2962-2973`), so sandboxed code cannot invoke any C symbol or reenter `c-sym`.
   - **Direct Alien-ABI isolation:** Direct Alien-ABI calls from inside Alien code (including JIT or sandboxed code) continue to enter untouched `flbl` with its intact `(l.tc.load i64 sandbox)` check.
   - **No-TC host threads & policy disclaimer:** An unattached foreign thread entering `c-sym` takes the fast leaf without allocating a TC; by counterfactual equivalence, `rt_lib_alloc_tc_raw` would have initialized `TC[320] = 3 != 2` on `xa_lf_slow_<c-sym>`. A TC-free leaf entry does NOT enforce an ambient sandbox policy.
@@ -1027,38 +1027,38 @@ Wave 4A-3 eliminates all hardcoded `(i - 6)*8` / `(i - 4)*8` / `(i - 8)*8` offse
 ### 4.1 Wave 4B-0 (Prerequisite) and Wave 4B-1 (All 4 Targets)
 
 #### Wave 4B-0 Prerequisite: Balanced Android `tc-r15` Error Accounting
-- **Status: landed.** `xa-be-x64-tramp-sysv-entry-onto-opt` and `xa-be-x64-tramp-sysv-exit-onto-opt` (`src/xa_be_x64_selftest_b.aln`) emit `xa-be-x64-tramp-clear-err-onto` in their `tc-r15` arms.
+- **Status: landed.** `xa-be-x64-tramp-sysv-entry-onto-opt` and `xa-be-x64-tramp-sysv-exit-onto-opt` (`src/xa_be_x64_tramp.aln`) emit `xa-be-x64-tramp-clear-err-onto` in their `tc-r15` arms.
   - Every Android x86-64 export, leaf slow arm, and static callback (`--lib`, `--acr --lib`, `--out-obj`) clears `TC[70048]` with a balanced `rt_lib_err_active` decrement.
   - `xa-be-x64-leaf-patch-r15-err` and both call sites are deleted. Export-only objects stay byte-identical on every target, and only Android x86-64 callback trampolines change.
   - Test #2 lives in `tests/multi_target/leaf_cabi_test.aln` (emitter IR audit, removal pin, address-checked disassembly audit, and live C host arms).
     It runs directly through `./build/alien-run tests/multi_target/leaf_cabi_test.aln` and as the `leaf-cabi` job of `./build/alien-runner` multi-target Wave 1, and it exits 1 on any `[FAIL]` or `[SKIP]`.
 - **Pre-fix state (corrected, Opus R2-2 / Neon R2-5 / Sol R2-5):**
-  - The generic `tc-r15` trampoline (`xa-be-x64-emit-export-c-tramp-sysv-v2-err` with `tc-r15-p = t`, dispatched at `src/xa_be_x64_selftest_b.aln:1471-1472`) clears `TC+70048` by direct store `(150 70048 0)` at entry (`:1154`) and exit (`:1230`) without decrementing `rt_lib_err_active`.
+  - The generic `tc-r15` trampoline (`xa-be-x64-emit-export-c-tramp-sysv-v2-err` with `tc-r15-p = t`, dispatched at `src/xa_be_x64_tramp.aln:1471-1472`) clears `TC+70048` by direct store `(150 70048 0)` at entry (`:1154`) and exit (`:1230`) without decrementing `rt_lib_err_active`.
   - Exports are ALREADY patched: `xa-be-x64-emit-export-c-tramps-loop` applies `xa-be-x64-leaf-patch-r15-err` (`src/xa_obj_coff.aln:1629`) to every declined non-Win64 `tc-r15` export (`r15-gen`, `src/xa_be_x64_leaf.aln:681-684`), and accepted clones' slow arms are patched in
     `xa-be-x64-leaf-emit-tramp-td` (`src/xa_obj_coff.aln:1644-1649`).
   - The live unpatched leak is the static C callback path: `xa-be-x64-emit-callback-tramps-loop` emits each callback through `xa-be-x64-emit-export-c-tramp-lbl-td` at `src/xa_be_x64_leaf.aln:1188` with NO patch.
   - Failure scenario: a caught trap sets `TC[70048] = 1` and increments `rt_lib_err_active` (`src/xa_air_rt_pal_ffi.aln:251-254`); a later callback entered on the same thread clears the flag directly, leaving `rt_lib_err_active > 0` permanently, so every later leaf entry (`rt_lib_err_active == 0` check) routes slow.
-- **Fix (Wave 4B-0, before Wave 4A-1 Android rollout):** emit balanced `xa-be-x64-tramp-clear-err-onto` (`src/xa_be_x64_selftest_b.aln:1554`) directly inside the generic `tc-r15` trampoline for ALL exports AND callbacks.
+- **Fix (Wave 4B-0, before Wave 4A-1 Android rollout):** emit balanced `xa-be-x64-tramp-clear-err-onto` (`src/xa_be_x64_tramp.aln:1757`) directly inside the generic `tc-r15` trampoline for ALL exports AND callbacks.
   - It performs the `rt_ffi_clear_last_err` 1 -> 0 decrement (`src/xa_air_rt_pal_ffi.aln:256-262`); then delete `xa-be-x64-leaf-patch-r15-err` and both of its call sites.
 - **Regression test:** Test #2 (Section 5.2), whose primary reproducer is the callback path.
 
 #### Wave 4B-1 Universal Trampoline Speedups (Landed)
-- **Skip redundant `wrgsbase` AND `ARCH_SET_GS` when `old_gs == tc` (`src/xa_be_x64_selftest_b.aln:276-341`):**
+- **Skip redundant `wrgsbase` AND `ARCH_SET_GS` when `old_gs == tc` (`src/xa_be_x64_tramp.aln:276-341`):**
   - On the frameless FSGSBASE path (`xa-be-x64-emit-lib-lifecycle-wrappers-opt`), `rt_lib_enter` compares `old_gs` (`rdx`) against `tc` (`rax`) and branches to `.Lrt_lib_enter_gs_done` before `wrgsbase %rax`, skipping the serializing write whenever `old_gs == tc` (exit skips restore symmetrically).
   - On the non-FSGSBASE `.Lrt_lib_enter_prctl` path, `rt_lib_enter` loads `rdx` directly from the `ARCH_GET_GS` output stack word (`[rsp+0]`) and skips `ARCH_SET_GS` when `old_gs == tc`.
   - Preserves the exact return contract `rax = tc`, `rdx = old_gs`, and `TC+70032` bookkeeping. Not every reentrant call is an equality case (`src/xa_be_x64_isel_a2.aln:1274-1302` installs host GS around an outer `extern-c` call); the skip optimizes the equal case without altering unequal restores.
-- **Split POSIX vs Win64 `rt_lib_enter` (`src/xa_be_x64_selftest_b.aln:615-652`, `src/xa_be_x64_leaf.aln:941-965`):**
+- **Split POSIX vs Win64 `rt_lib_enter` (`src/xa_be_x64_tramp.aln:615-652`, `src/xa_be_x64_leaf.aln:941-965`):**
   - Split `rt_lib_attach_tc` into its unlocked fast check plus shared post-miss continuation `rt_lib_attach_tc_slow` (`src/xa_air_rt_pal_lib.aln:529`, `src/xa_air_rt_pal_win.aln:1136`), so ready-state TLS misses do not repeat `pthread_getspecific` or `TlsGetValue`.
   - **POSIX `tc-r15` (Android & Linux `--lib-tc=r15`):** `xa-be-x64-emit-posix-r15-lib-helpers` inlines `rt_lib_init_state == 1 -> pthread_getspecific(rt_lib_tc_key)` with `sub rsp, 8` and tail-jumps `rt_lib_attach_tc_slow` on miss, never touching `%gs`, returning `rax = tc`.
   - **Win64 COFF:** `xa-be-x64-emit-win64-lib-helpers` inlines `rt_lib_init_state == 1 -> TlsGetValue(rcx)` in an SEH-described 40-byte frame (`ALLOC_SMALL size=40`, 32 B shadow space + 8 B alignment) strictly inside the `GetLastError`/`SetLastError` bracket, reusing `[r10+256]` for the fast/reentrant flag strictly after `SetLastError` finishes.
-- **Fast-catch `r15` guard (`src/xa_be_x64_selftest_b.aln:1523-1540`):** `xa-be-x64-tramp-sysv-catch-onto-opt` guards `(list 4 15 7)` (`mov r15, 7`) on `(not tc-r15-p)` in both fast and reentrant catch arms so `r15 = tc` is never clobbered.
+- **Fast-catch `r15` guard (`src/xa_be_x64_tramp.aln:1523-1540`):** `xa-be-x64-tramp-sysv-catch-onto-opt` guards `(list 4 15 7)` (`mov r15, 7`) on `(not tc-r15-p)` in both fast and reentrant catch arms so `r15 = tc` is never clobbered.
 - **Exact 4-slot vs 15-slot TC state transitions (normal + caught-trap exit, all 4 targets):**
   - **Fast path admission:** `TC[70040] == 0 && TC[70072] == 0 && TC[70064] == 0` (non-reentrant foreign host thread with an empty cleanup head; checked dynamically on every target).
   - **Async-signal reentry:** Wave 4B explicitly EXCLUDES async-signal reentry (a signal handler calling an export on a thread already inside the library); documented in `docs/MULTI-TARGET.md` under the thread-safety and reentrancy contract.
   - **Fast path entry/exit (4 saved slots):** saves/restores `TC[320]`, `TC[504]`, `TC[65496]`, and `TC[216]`; installs the fixed catch barrier at `TC+8704` (`TC[208] = tc+8704`, cleared on exit), catch frame `TC[344/352/360]`, `TC[70016/70024]`, and `TC[70040]: 0 -> 1 -> 0`.
     Clears `TC[224]`, `TC[200]`, and `TC[63392]`, updating `rt_lib_err_active` via balanced helpers.
   - **Reentrant / actor path (15 saved slots):** saves/restores all 15 `tc-offs` slots, writes `TC[320] = 3`, and restores all 15 slots on normal and caught-trap exit.
-  - **Inline `TC[70064]` cleanup guards:** active across SysV `gs:`, POSIX `tc-r15`, Win64 (`xa-be-x64-tramp-win64-exit-onto`, `src/xa_be_x64_selftest_b.aln:1162`), and AArch64 (`src/xa_be_a64_prog_b.aln`): compares `TC[70064] == 0` on the fast path and `TC[70064] == saved_head` on the reentrant path.
+  - **Inline `TC[70064]` cleanup guards:** active across SysV `gs:`, POSIX `tc-r15`, Win64 (`xa-be-x64-tramp-win64-exit-onto`, `src/xa_be_x64_tramp.aln:1162`), and AArch64 (`src/xa_be_a64_prog_b.aln`): compares `TC[70064] == 0` on the fast path and `TC[70064] == saved_head` on the reentrant path.
 - **AArch64 classified-lane staging (`src/xa_be_a64_prog_b.aln:1852`):** `xa-be-a64-tramp-lane-masks` and `xa-be-a64-tramp-mask-pairs` stage only the incoming GPR (`x0..x7`) and FPR (`d0..d7`) register lanes classified by `xa-be-a64-classify-args` (including `cbytes` sub-slots).
   Staged volatile lanes are never restored on ordinary or caught exits, while nonvolatile saves (`x29`, `x30`, `x19..x28`, `d8..d15`) stay separate and unchanged.
 - **Section 3.2 counterfactual body-entry witness (Test #13g):** test-only hosts (`host_w4b_x64.c`, `host_w4b_win64_emu.c`, `host_w4b_a64.c`) interpose the single `call`/`bl` targeting the forced-slow leaf body `xfn_1` inside `xa_lf_slow_*`.
@@ -1072,7 +1072,7 @@ Exposing `tc-r15` on `x86-64-linux --lib` via `--lib-tc=r15` (default remains `-
 - **Decoupled target descriptor (`src/xa_air.aln:609`, `src/xa_comp_mod_obj.aln:2129`):** `xa-tgt-tc-r15-p` checks full `impl-chain` membership for `"tc-r15"` (decoupled from `xa-tgt-android-p`).
   `xa-tgt-with-tc-r15` sets the `jit` deny bit via bitwise OR (`fxor`), preserves `os = "linux"` and trailing descriptor slots `8+`, and isolates `--mod-cache` via `"lib-tc"` in `xac-mc-hashed-opt-keys`.
 - **Correct ELF OS metadata (`src/xa_ir_asm_enc.aln:2938`):** `xa-emit-x64-obj-bundle-opts` derives `os-name` directly from `(nth 2 td)` (keeping `src/xa_ir_asm_enc.aln` self-contained without a cross-module dependency on `src/xa_air.aln`).
-- **Linux `tc-r15` thread startup (`src/xa_be_x64_selftest_b.aln:532`, `src/xa_comp_mod_obj.aln:1141`):** `xa-obj-x64-pthr-ir` emits `xa-be-x64-emit-pthread-start-tramp-r15` for Linux `--lib-tc=r15` runtime threads (pins `r15 = tc`, zero `%gs` touches, never scrubs `r15 = 7`).
+- **Linux `tc-r15` thread startup (`src/xa_be_x64_tramp.aln:532`, `src/xa_comp_mod_obj.aln:1141`):** `xa-obj-x64-pthr-ir` emits `xa-be-x64-emit-pthread-start-tramp-r15` for Linux `--lib-tc=r15` runtime threads (pins `r15 = tc`, zero `%gs` touches, never scrubs `r15 = 7`).
 - **Complete `gs:` helper audit:** `rt_lib_enter`, `rt_lib_run_init_on_tc`, callback trampolines, `xa-obj-x64-android-pthread-swap`, and `xa-ffi-cstr-leaf-target-p` route through `xa-tgt-tc-r15-p`.
   Linux `--lib-tc=r15` bypasses the precompiled `gs:` runtime templates to compile runtime helpers live; `--lib-prefix` symbol localization stays intact.
 - **Fail-closed build-mode admission (`src/xa_comp_mod_obj.aln:1159`, `src/xa_acr_compile.aln`, `src/xa_acr_compile_a64.aln`, `tools/alien_cli/xa_cli_*.aln`):**
@@ -1638,7 +1638,7 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
       - Cross-checks where the format records them: ELF `st_value` of `c-sym`, `xa_lf_fast_<c-sym>`, and `xa_lf_slow_<c-sym>` equal `c_off`, `fast_off`, `slow_off`, each `st_info` type is `STT_FUNC` (Section 3.6),
         and each `st_size` is at least the recorded length with only fill in the excess (writers size up to the next code entry, which includes trailing fill);
         COFF unwind records are checked exactly by the `.pdata` rule below; ELF and Mach-O carry no per-range unwind table.
-    - **Declined (tier `0`, for example `noop_alloc`):** the `c-sym` range is the general trampoline: its decoded flow calls `rt_lib_enter` (x86-64 SysV, Android, Win64, `src/xa_be_x64_selftest_b.aln:1025,1376`) or `rt_lib_attach_tc` (AArch64, `src/xa_be_a64_prog_b.aln:1852`) and then the target body.
+    - **Declined (tier `0`, for example `noop_alloc`):** the `c-sym` range is the general trampoline: its decoded flow calls `rt_lib_enter` (x86-64 SysV, Android, Win64, `src/xa_be_x64_tramp.aln:1025,1376`) or `rt_lib_attach_tc` (AArch64, `src/xa_be_a64_prog_b.aln:1852`) and then the target body.
       - No private body is recorded or reachable from `c-sym`: every non-call edge from the range stays inside it or is a tail jump as above, and no call from it targets a range of this export or any `xa_lf_*` symbol.
       - No orphan leaf body exists anywhere in the text section: on ELF, COFF, and the Mach-O twin, every `xa_lf_fast_*` and `xa_lf_slow_*` symbol is the `fast_off` or `slow_off` of a selected record of that name, so no such symbol exists for `noop_alloc`; and the gap after its range is fill only.
     - **COFF `.pdata` coverage, every record (Sol R8-3):** each 12-byte `RUNTIME_FUNCTION` carries exactly three `IMAGE_REL_AMD64_ADDR32NB` relocations, at `+0`, `+4`, and `+8` (`xa-obj-coff-build-unwind-loop`, `src/xa_obj_coff.aln:226-258`):
@@ -1769,7 +1769,7 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
     as a spilling `N > 0` leaf with private slots in `[rbp - N, rbp)`, its four exact `[rbp + 48]`, `[rbp + 56]`, `[rbp + 64]`, and `[rbp + 72]` loads, the `PUSH_NONVOL rbp` plus `ALLOC N` record, and no `xmm6..xmm15` (Section 3.8, Neon R9-1).
   - Tier-2 stack-arg exports use the Section 3.5 caller-stack load MIR prefix exception.
 - **Wave 4B-1 & 4B-2 (Non-Leaf Trampoline Speedups & Opt-In Linux `--lib-tc=r15`), landed on Linux x86-64 host (see Section 7.2 for verified scope & pending external native runners):**
-  - Skip `wrgsbase` AND `ARCH_SET_GS` when `old_gs == tc`; split POSIX vs Win64 `rt_lib_enter` (with shared `rt_lib_attach_tc_slow` continuation); guard `xa-be-x64-tramp-sysv-catch-onto-opt` (`src/xa_be_x64_selftest_b.aln`) on `(not tc-r15-p)`.
+  - Skip `wrgsbase` AND `ARCH_SET_GS` when `old_gs == tc`; split POSIX vs Win64 `rt_lib_enter` (with shared `rt_lib_attach_tc_slow` continuation); guard `xa-be-x64-tramp-sysv-catch-onto-opt` (`src/xa_be_x64_tramp.aln`) on `(not tc-r15-p)`.
   - Port the 4-slot fast path (with `TC[70064] == 0` admission), exact `TC[70064]` guards, AArch64 classified-lane staging, and the Section 3.2 counterfactual gate (live forced-slow `xfn_1` body-entry witness).
   - Add the async-signal exclusion and `--lib-tc=gs|r15` reference to `docs/MULTI-TARGET.md` and `docs/cli-and-tooling.md`.
     Run host-executable Tests #13a-#13h across Linux x86-64 (`gs` & `r15`), Android x86-64 (`tc-r15`), Win64 COFF (`ms_abi` loader), and threaded Linux AArch64 (`qemu-aarch64`), with pending native OS/hardware runners recorded in Section 7.2.

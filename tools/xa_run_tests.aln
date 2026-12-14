@@ -1049,13 +1049,13 @@
 ;; Canonical ordered list of the compiler modules matching Makefile COMPILER_MODULES.
 (def xrt-compiler-modules ()
   (list "src/xa_ir_asm.aln" "src/xa_ir_asm_enc.aln" "src/xa_obj_elf.aln" "src/xa_obj_macho.aln" "src/xa_obj_coff.aln" "src/xa_obj_wasm.aln" "src/xa_stdlib.aln"
-        "src/xa_stdlib_embed.aln" "src/xa_air.aln" "src/xa_air_fmt.aln" "src/xa_air_verify.aln" "src/xa_air_verify_term.aln" "src/xa_air_selftest.aln" "src/xa_air_lower.aln" "src/xa_air_lower_plan.aln" "src/xa_air_lower_expr.aln" "src/xa_air_lower_mod.aln" "src/xa_air_lower_dual.aln" "src/xa_air_lower_h2l.aln" "src/xa_air_lower_h2l_ops.aln" "src/xa_air_lower_h2l_flow.aln" "src/xa_air_lower_tvec.aln" "src/xa_ffi_abi.aln"
+        "src/xa_stdlib_embed.aln" "src/xa_air.aln" "src/xa_air_fmt.aln" "src/xa_air_verify.aln" "src/xa_air_verify_term.aln" "src/xa_air_verify_b.aln" "src/xa_air_lower.aln" "src/xa_air_lower_plan.aln" "src/xa_air_lower_expr.aln" "src/xa_air_lower_mod.aln" "src/xa_air_lower_dual.aln" "src/xa_air_lower_h2l.aln" "src/xa_air_lower_h2l_ops.aln" "src/xa_air_lower_h2l_flow.aln" "src/xa_air_lower_tvec.aln" "src/xa_ffi_abi.aln"
         "src/xa_air_rt.aln" "src/xa_air_rt_expand.aln" "src/xa_air_rt_core.aln" "src/xa_air_rt_core_str.aln" "src/xa_air_rt_link.aln" "src/xa_air_rt_link_b.aln" "src/xa_air_rt_pal.aln" "src/xa_air_rt_pal_ffi.aln" "src/xa_air_rt_pal_lib.aln" "src/xa_air_rt_pal_win.aln" "src/xa_air_rt_w1_num.aln" "src/xa_air_rt_w1_num_big.aln" "src/xa_air_rt_w1_data.aln" "src/xa_air_rt_w1_data_hamt_a.aln" "src/xa_air_rt_w1_data_hamt_b.aln" "src/xa_air_rt_w1_data_str.aln" "src/xa_air_rt_w1_data_pvec.aln" "src/xa_air_rt_w1_data_bytes.aln" "src/xa_air_rt_w1_data_poly.aln" "src/xa_air_rt_w1_data_aead.aln" "src/xa_air_rt_w1_data_blake2b.aln" "src/xa_air_rt_w1_data_sha1.aln" "src/xa_air_rt_w1_data_hmac.aln" "src/xa_air_rt_w1_data_modexp.aln" "src/xa_air_rt_w1_data_siv.aln"
         "src/xa_air_rt_w1_sys.aln" "src/xa_air_rt_w1_sys_gc.aln" "src/xa_air_rt_w1_sys_gc_b.aln" "src/xa_air_rt_w1_sys_io.aln" "src/xa_air_rt_w1_fd.aln" "src/xa_air_rt_w1_r5.aln" "src/xa_air_rt_w1_uring.aln" "src/xa_air_rt_w2_sb.aln" "src/xa_air_rt_w2_sb_iso.aln" "src/xa_air_rt_w2_par.aln" "src/xa_air_rt_w2_par_lock.aln" "src/xa_air_rt_w2_par_pool.aln" "src/xa_air_rt_w2_par_tcp.aln" "src/xa_air_rt_x64_tmpl.aln"
         "src/xa_air_rt_x64_tmpl_core.aln" "src/xa_air_rt_x64_tmpl_num.aln" "src/xa_air_rt_x64_tmpl_data.aln"
         "src/xa_air_rt_x64_tmpl_sys.aln" "src/xa_air_rt_x64_tmpl_sb.aln" "src/xa_air_rt_x64_tmpl_par.aln"
         "src/xa_air_rt_x64_tmpl_pal.aln"
-        "src/xa_air_opt.aln" "src/xa_air_opt_b.aln" "src/xa_air_opt_airh.aln" "src/xa_air_opt_sroa.aln" "src/xa_air_opt_ipa.aln" "src/xa_air_opt_ipa_ret.aln" "src/xa_air_opt_airl_a.aln" "src/xa_air_opt_airl_a2.aln" "src/xa_air_opt_licm.aln" "src/xa_air_opt_loop.aln" "src/xa_air_opt_loop_vec.aln" "src/xa_air_opt_loop_vec_u8.aln" "src/xa_air_opt_loop_slp.aln" "src/xa_air_opt_loop_bw.aln" "src/xa_air_opt_kb.aln" "src/xa_air_opt_airl_c.aln" "src/xa_air_opt_airl_b.aln" "src/xa_air_opt_pwf.aln" "src/xa_air_opt_selftest.aln" "src/xa_air_ra.aln" "src/xa_air_ra_live.aln" "src/xa_air_ra_alloc.aln" "src/xa_air_ra_emit.aln" "src/xa_be_x64.aln" "src/xa_be_x64_isel_a.aln" "src/xa_be_x64_isel_a2.aln" "src/xa_be_x64_isel_b.aln" "src/xa_be_x64_isel_c.aln" "src/xa_be_x64_term.aln" "src/xa_be_x64_peep.aln" "src/xa_be_x64_peep_b.aln" "src/xa_be_x64_opts_a.aln" "src/xa_be_x64_opts_a2.aln" "src/xa_be_x64_opts_b.aln" "src/xa_be_x64_api.aln" "src/xa_be_x64_api_b.aln" "src/xa_be_x64_selftest_a.aln" "src/xa_be_x64_selftest_b.aln" "src/xa_be_x64_leaf.aln" "src/xa_be_leaf_iv.aln" "src/xa_be_leaf_rw.aln" "src/xa_be_leaf_rw2.aln" "src/xa_be_leaf_rw3.aln" "src/xa_be_leaf_unify.aln" "src/xa_be_leaf_splice.aln" "src/xa_be_leaf_fixtures.aln" "src/xa_be_leaf_tests.aln" "src/xa_be_leaf_frame.aln" "src/xa_be_leaf_mir.aln" "src/xa_be_leaf_a64.aln" "src/xa_be_leaf_unwind.aln" "src/xa_be_leaf_meta.aln" "src/xa_be_leaf_tests_b.aln" "src/xa_be_leaf_tests_c.aln" "src/xa_be_x64_media_leaf.aln" "src/xa_be_x64_r5_leaf.aln" "src/xa_be_a64.aln" "src/xa_be_a64_asm_a.aln" "src/xa_be_a64_asm_b.aln" "src/xa_be_a64_elf.aln" "src/xa_be_a64_abi.aln" "src/xa_be_a64_isel_a.aln" "src/xa_be_a64_isel_b.aln" "src/xa_be_a64_term.aln" "src/xa_be_a64_api_a.aln" "src/xa_be_a64_api_b.aln" "src/xa_be_a64_peep.aln" "src/xa_be_a64_prog_a.aln" "src/xa_be_a64_prog_b.aln" "src/xa_be_a64_media_leaf.aln" "src/xa_be_a64_r5_leaf.aln" "src/xa_be_a64_selftest_a.aln" "src/xa_be_a64_selftest_b.aln" "src/xa_be_wasm.aln" "src/xa_be_wasm_isel.aln" "src/xa_be_wasm_isel_b.aln" "src/xa_be_wasm_vec.aln" "src/xa_be_wasm_vec_b.aln" "src/xa_be_wasm_diet.aln" "src/xa_be_wasm_cfg.aln" "src/xa_be_wasm_media_leaf.aln" "src/xa_be_wasm_r5_leaf.aln"
+        "src/xa_air_opt.aln" "src/xa_air_opt_b.aln" "src/xa_air_opt_airh.aln" "src/xa_air_opt_sroa.aln" "src/xa_air_opt_ipa.aln" "src/xa_air_opt_ipa_ret.aln" "src/xa_air_opt_airl_a.aln" "src/xa_air_opt_airl_a2.aln" "src/xa_air_opt_licm.aln" "src/xa_air_opt_loop.aln" "src/xa_air_opt_loop_vec.aln" "src/xa_air_opt_loop_vec_u8.aln" "src/xa_air_opt_loop_slp.aln" "src/xa_air_opt_loop_bw.aln" "src/xa_air_opt_kb.aln" "src/xa_air_opt_airl_c.aln" "src/xa_air_opt_airl_b.aln" "src/xa_air_opt_pwf.aln" "src/xa_air_ra.aln" "src/xa_air_ra_live.aln" "src/xa_air_ra_alloc.aln" "src/xa_air_ra_emit.aln" "src/xa_be_x64.aln" "src/xa_be_x64_isel_a.aln" "src/xa_be_x64_isel_a2.aln" "src/xa_be_x64_isel_b.aln" "src/xa_be_x64_isel_c.aln" "src/xa_be_x64_term.aln" "src/xa_be_x64_peep.aln" "src/xa_be_x64_peep_b.aln" "src/xa_be_x64_opts_a.aln" "src/xa_be_x64_opts_a2.aln" "src/xa_be_x64_opts_b.aln" "src/xa_be_x64_api.aln" "src/xa_be_x64_api_b.aln" "src/xa_be_x64_tramp.aln" "src/xa_be_x64_leaf.aln" "src/xa_be_leaf_iv.aln" "src/xa_be_leaf_rw.aln" "src/xa_be_leaf_rw2.aln" "src/xa_be_leaf_rw3.aln" "src/xa_be_leaf_unify.aln" "src/xa_be_leaf_splice.aln" "src/xa_be_leaf_fixtures.aln" "src/xa_be_leaf_tests.aln" "src/xa_be_leaf_frame.aln" "src/xa_be_leaf_mir.aln" "src/xa_be_leaf_a64.aln" "src/xa_be_leaf_unwind.aln" "src/xa_be_leaf_meta.aln" "src/xa_be_leaf_tests_b.aln" "src/xa_be_leaf_tests_c.aln" "src/xa_be_x64_media_leaf.aln" "src/xa_be_x64_r5_leaf.aln" "src/xa_be_a64.aln" "src/xa_be_a64_asm_a.aln" "src/xa_be_a64_asm_b.aln" "src/xa_be_a64_elf.aln" "src/xa_be_a64_abi.aln" "src/xa_be_a64_isel_a.aln" "src/xa_be_a64_isel_b.aln" "src/xa_be_a64_term.aln" "src/xa_be_a64_api_a.aln" "src/xa_be_a64_api_b.aln" "src/xa_be_a64_peep.aln" "src/xa_be_a64_prog_a.aln" "src/xa_be_a64_prog_b.aln" "src/xa_be_a64_media_leaf.aln" "src/xa_be_a64_r5_leaf.aln" "src/xa_be_a64_tramp.aln" "src/xa_be_wasm.aln" "src/xa_be_wasm_isel.aln" "src/xa_be_wasm_isel_b.aln" "src/xa_be_wasm_vec.aln" "src/xa_be_wasm_vec_b.aln" "src/xa_be_wasm_diet.aln" "src/xa_be_wasm_cfg.aln" "src/xa_be_wasm_media_leaf.aln" "src/xa_be_wasm_r5_leaf.aln"
         "src/xa_comp_mac.aln" "src/xa_comp_mac_struct.aln" "src/xa_comp_newtype.aln" "src/xa_comp_mac_match.aln" "src/xa_comp_mpat.aln" "src/xa_comp_mac_expand.aln" "src/xa_comp_mac_expand_b.aln" "src/xa_comp_mac_hygiene.aln" "src/xa_comp_mac_module.aln" "src/xa_comp_traits.aln" "src/xa_comp_traits_mono.aln" "src/xa_comp_traits_prepass.aln" "src/xa_comp_traits_mp.aln" "src/xa_comp_traits_at.aln" "src/xa_comp_traits_xu.aln" "src/xa_comp_tref.aln" "src/xa_comp_trdyn.aln" "src/xa_comp_types.aln" "src/xa_comp_types_unify.aln" "src/xa_comp_types_join.aln" "src/xa_comp_types_bipoly.aln" "src/xa_comp_types_apply.aln" "src/xa_comp_types_chk.aln" "src/xa_comp_types_strict.aln" "src/xa_comp_nt_erase.aln" "src/xa_comp_o2.aln" "src/xa_comp_o2_rewrite.aln" "src/xa_comp_o2_fbip.aln" "src/xa_air_opt_r2.aln" "src/xa_air_opt_r3.aln" "src/xa_air_opt_r4.aln" "src/xa_air_opt_lsr.aln" "src/xa_air_opt_r5.aln" "src/xa_air_opt_r6.aln" "src/xa_air_opt_r7.aln" "src/xa_air_opt_r8.aln" "src/xa_comp_o2_noalloc.aln" "src/xa_comp_caps.aln" "src/xa_comp_caps_check.aln" "src/xa_comp_borrow.aln" "src/xa_comp_effclaim.aln" "src/xa_comp_sym.aln" "src/xa_comp_vecn.aln" "src/xa_comp_vecn_lin.aln" "src/xa_comp_vecn_unify.aln" "src/xa_comp_refine.aln" "src/xa_comp_refine_ctr.aln" "src/xa_comp_rec.aln" "src/xa_comp_rec_ty.aln" "src/xa_comp_mty.aln"
         "src/xa_comp_mod.aln" "src/xa_comp_mod_b.aln" "src/xa_comp_mod_xao.aln" "src/xa_comp_mod_iface.aln" "src/xa_comp_mod_macro.aln" "src/xa_comp_mod_mprelude.aln" "src/xa_comp_mod_mir.aln" "src/xa_comp_mod_tramp.aln" "src/xa_comp_mod_m4b.aln" "src/xa_comp_mod_m4b_b.aln" "src/xa_comp_mod_obj.aln" "src/xa_comp_mod_freestanding.aln" "src/xa_comp_modscope.aln" "src/xa_comp_word.aln" "src/xa_comp_aead_x64.aln" "src/xa_comp_aead_simd_x64.aln" "src/xa_comp_aead_a64.aln" "src/xa_dwarf_cfi.aln" "src/xa_dwarf.aln" "src/xa_dwarf_obj.aln" "src/xa_dwarf_stmt.aln" "src/xa_dwarf_a64.aln" "src/xa_dwarf_loc.aln"
         "src/xa_acr_driver.aln" "src/xa_acr_x64_switch.aln" "src/xa_acr_a64_switch.aln"
@@ -2169,11 +2169,102 @@
           (sh/rm-rf test-config)
           st2)))))
 
+;; Ordered list of evicted compiler selftest modules matching Makefile COMPILER_SELFTEST_MODULES.
+(def- xrt-compiler-selftest-modules ()
+  (list "tests/compiler/selftest/xa_air_selftest.aln"
+        "tests/compiler/selftest/xa_air_opt_selftest_a.aln"
+        "tests/compiler/selftest/xa_air_opt_selftest_b.aln"
+        "tests/compiler/selftest/xa_be_x64_selftest_a.aln"
+        "tests/compiler/selftest/xa_be_x64_selftest_b.aln"
+        "tests/compiler/selftest/xa_be_a64_selftest_a.aln"
+        "tests/compiler/selftest/xa_be_a64_selftest_b.aln"))
+
+;; Concatenate `files` relative to `repo` with newline separators into one string.
+(def- xrt-concat-files-loop (repo files acc) !fs-ro
+  (if (null files)
+    (let* ((joined (string-join (reverse acc) "\n"))
+           (n (len joined)))
+      (if (and (fx> n 0) (fx= (at joined (fx- n 1)) 10)) joined (cat joined "\n")))
+    (xrt-concat-files-loop repo (cdr files) (cons (read-file (sh/path-join repo (car files))) acc))))
+
+;; Return the mtime (seconds) of `path` via sys-stat, or -1 if absent/unreadable.
+(def- xrt-path-mtime (path) (!fs-ro !try)
+  (let* ((r (xa-try (lambda () (sys-stat path))))
+         (st (if (eq (at r 0) 'ok) (at r 1) nil)))
+    (if (null st) -1 (nth 1 st))))
+
+;; True when every repo-relative path in `inputs` exists and has mtime strictly older than `bin-mt`.
+(def- xrt-inputs-older-p (repo inputs bin-mt) (!fs-ro !try)
+  (if (null inputs)
+    t
+    (let ((mt (xrt-path-mtime (sh/path-join repo (car inputs)))))
+      (if (or (fx< mt 0) (fx>= mt bin-mt))
+        nil
+        (xrt-inputs-older-p repo (cdr inputs) bin-mt)))))
+
+;; True when `st-bin` exists, is executable, and is strictly newer than the compiler and all selftest sources.
+(def- xrt-selftest-fresh-p (repo st-bin) (!fs-ro !try)
+  (if (not (and (sh/file-p st-bin) (sh/exec-p st-bin)))
+    nil
+    (let ((bin-mt (xrt-path-mtime st-bin))
+          (inputs (cons "build/alien-compiler" (cons "src/xa_compiler_all.aln" (xrt-compiler-selftest-modules)))))
+      (and (fx> bin-mt 0) (xrt-inputs-older-p repo inputs bin-mt)))))
+
+;; Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+(def- xrt-rename-exact (src dst) (!fs !try)
+  (let ((r (xa-try (lambda () (sys-rename src dst)))))
+    (and (eq (at r 0) 'ok) (at r 1))))
+
+;; Ensure build/alien-compiler-selftest exists and is fresh before compiler selftest waves (atomic Make-free build).
+(def- xrt-ensure-selftest-compiler (st cfg) (!io !fs !exec !try)
+  (let* ((repo (get cfg "repo"))
+         (st-bin (sh/path-join repo "build/alien-compiler-selftest")))
+    (if (xrt-selftest-fresh-p repo st-bin)
+      st
+      (let* ((bdir (sh/path-join repo "build"))
+             (all-src (sh/path-join repo "build/xa_compiler_selftest_all.aln"))
+             (tmp-src (sh/mktemp-file bdir ".st_all"))
+             (tmp-bin (sh/mktemp-file bdir ".st_bin"))
+             (comp (sh/path-join repo "build/alien-compiler"))
+             (files (cons "src/xa_compiler_all.aln" (xrt-compiler-selftest-modules))))
+        (if (or (null tmp-src) (null tmp-bin))
+          (progn
+            (if (not (null tmp-src)) (sh/rm-rf tmp-src) nil)
+            (if (not (null tmp-bin)) (sh/rm-rf tmp-bin) nil)
+            (xrt-record-step st "build alien-compiler-selftest"
+              (cat "failed to create temp files under " bdir) 1 "" ""))
+          (let* ((_ (write-file tmp-src (xrt-concat-files-loop repo files nil)))
+                 (res (xrt-exec-in-repo repo (get cfg "need-cd")
+                        (list (cons "PATH" (get cfg "script-path")))
+                        (list comp "--call" "xa-compile-air-m4b-elf-packed"
+                              "--aln-file-arg" tmp-src "--out-elf" tmp-bin))))
+            (if (not (fx= (at res 0) 0))
+              (progn
+                (sh/rm-rf tmp-src)
+                (sh/rm-rf tmp-bin)
+                (xrt-record-step st "build alien-compiler-selftest"
+                  (cat "failed to build " st-bin "\n" (at res 1) (at res 2))
+                  (at res 0) "" ""))
+              (let* ((cm (sh/exec-cmd (list "chmod" "0755" tmp-bin) ""))
+                     (ok-cm (fx= (at cm 0) 0))
+                     (ok-s (if ok-cm (xrt-rename-exact tmp-src all-src) nil))
+                     (ok-b (if ok-s (xrt-rename-exact tmp-bin st-bin) nil)))
+                (if ok-b
+                  st
+                  (progn
+                    (sh/rm-rf tmp-src)
+                    (sh/rm-rf tmp-bin)
+                    (xrt-record-step st "build alien-compiler-selftest"
+                      (cat "failed to install " st-bin " (exact rename refused or chmod failed)\n"
+                           (at cm 1) (at cm 2))
+                      1 "" "")))))))))))
+
 ;; Use the native phase dispatcher on Darwin and retain the full Linux suite elsewhere.
 (def xrt-do-test-body (st cfg jobs lean-log irv-log) (!io !fs !exec !actors !try)
-  (if (xrt-darwin-arm64-p)
-    (xrt-darwin-test-body st cfg lean-log irv-log)
-    (xrt-do-linux-test-body st cfg jobs lean-log irv-log)))
+  (let ((st0 (if (xrt-darwin-arm64-p) st (xrt-ensure-selftest-compiler st cfg))))
+    (if (xrt-darwin-arm64-p)
+      (xrt-darwin-test-body st0 cfg lean-log irv-log)
+      (xrt-do-linux-test-body st0 cfg jobs lean-log irv-log))))
 
 ;; Build and execute the six showcase jobs inside a caller-owned private run directory, parallelizing when jobs > 1.
 (def xrt-run-examples-work (st cfg work jobs) (!io !fs !exec !actors !try)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 246 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3568,46 +3568,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return al_tail(xa_air_opt_br_select_loop(xa_air_opt_l_fn_core(al_tail(r1)), int64_t{2}, nullptr));
   }
-}
-
-/// Regression test for `xa-air-opt-br-select-fn` 1-const-diamond if-conversion, `(facts fix)` preservation,
-/// and SSA dominance preservation on same-target `(br c arm arm)` where `arm` defines a value used in `join`.
-[[nodiscard]] AlVal xa_air_opt_st_r1_brs_check() {
-  const auto src = al_cat("(air-module r1_brs_st\n", "  (func f_brs ((b i64)) -> (val)\n", "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c thn els))\n", "    (block thn () (= (v1 val) (h.const (i 1000)) (facts fix)) (jump join v1))\n", "    (block els () (= (v2 val) (h.const (i 1800)) (facts fix)) (jump join v2))\n", "    (block join ((r val (fix))) (ret r)))\n", "  (func f_brs_dom ((b i64)) -> (val)\n", "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c arm arm))\n", "    (block arm () (= (x val) (h.const (i 1000)) (facts fix)) (jump join))\n", "    (block join () (ret x))))\n");
-  const auto pr = xa_air_parse_str(src);
-  const auto m0 = al_if(al_truthy(xa_air_err_p(pr)), [&]() { return nullptr; }, [&]() { return al_tail(pr); });
-  const auto fn0 = al_if(al_is_null(m0), [&]() { return nullptr; }, [&]() { return xa_air_opt_st_find_fn(m0, "f_brs"); });
-  const auto fn1 = al_if(al_is_null(fn0), [&]() { return nullptr; }, [&]() { return xa_air_opt_br_select_fn(fn0); });
-  const auto fd0 = al_if(al_is_null(m0), [&]() { return nullptr; }, [&]() { return xa_air_opt_st_find_fn(m0, "f_brs_dom"); });
-  const auto fd1 = al_if(al_is_null(fd0), [&]() { return nullptr; }, [&]() { return xa_air_opt_br_select_fn(fd0); });
-  const auto m1 = [&]() -> AlVal {
-    if (al_is_null(fn1) || al_is_null(fd1)) {
-      return nullptr;
-    } else {
-      return xa_air_mk_mod(
-        xa_air_mod_name(m0),
-        xa_air_mod_data(m0),
-        al_list(fn1, fd1),
-        xa_air_mod_attrs(m0)
-      );
-    }
-  }();
-  return xa_air_opt_st_check(
-    al_and(
-      (!al_is_null(m1)),
-      [&]() -> AlVal {
-        return al_and(
-          al_head(xa_air_verify_mod_opts(m1, true)),
-          [&]() -> AlVal {
-            return ((xa_air_opt_st_count_op(fn1, "l.select") == int64_t{1}) &&
-              (al_len(xa_air_fn_blocks(fn1)) == int64_t{1}) &&
-              (xa_air_opt_st_count_op(fd1, "h.const") == int64_t{1}));
-          }
-        );
-      }
-    ),
-    "r1-brs-const-diamond-fix"
-  );
 }
 
 /// Stage-0 predicate: true when `x` is a 61-bit signed fixnum safe for `fx*` operations.

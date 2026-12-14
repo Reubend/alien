@@ -10,9 +10,20 @@
 ;; backends build their MIR blocks themselves (`xa-be-x64-arena-edge-refusal`): the AIR shapes m1 .. m5 must get the
 ;; bridge's normal successors from them too, so the same allocators refuse m3 .. m5 and accept m1 and m2.
 
-;; Output of `./build/alien-compiler --call entry --arg which`, as `(rc . stdout+stderr)`.
+;; Resolve an optional environment variable override, trimming a trailing newline, or fallback when unset/empty.
+(def- env-bin-or ((name str) (fallback str)) -> str !exec
+  (let* ((r (sys-exec (list "printenv" name) ""))
+         (raw (if (fx= (car r) 0) (cadr r) ""))
+         (n (len raw))
+         (v (if (and (fx> n 0) (fx= (at raw (fx- n 1)) 10)) (sub raw 0 (fx- n 1)) raw)))
+    (if (fx> (len v) 0) v fallback)))
+
+;; Output of `./build/alien-compiler(-selftest) --call entry --arg which`, as `(rc . stdout+stderr)`.
 (def- run-entry ((entry str) (which str)) -> list !exec
-  (let ((r (sys-exec (list "./build/alien-compiler" "--call" entry "--arg" which) "")))
+  (let* ((bin (if (equal entry "xa-be-x64-arena-edge-refusal")
+                (env-bin-or "SELFTEST_COMPILER" "./build/alien-compiler-selftest")
+                (env-bin-or "ALIEN_COMPILER" "./build/alien-compiler")))
+         (r (sys-exec (list bin "--call" entry "--arg" which) "")))
     (cons (car r) (cat (cadr r) (nth 2 r)))))
 
 ;; `t` when `entry` refuses fixture `which` with the ambiguity naming handler block `blk`.

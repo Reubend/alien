@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 174 fns, 0 structs | 90 effectful]
+# [Alien pure view (python) | 181 fns, 0 structs | 96 effectful]
 # effects: sys-exec=1, spawn=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1420,7 +1420,7 @@ def xrt_compiler_modules():
         "src/xa_air_fmt.aln",
         "src/xa_air_verify.aln",
         "src/xa_air_verify_term.aln",
-        "src/xa_air_selftest.aln",
+        "src/xa_air_verify_b.aln",
         "src/xa_air_lower.aln",
         "src/xa_air_lower_plan.aln",
         "src/xa_air_lower_expr.aln",
@@ -1495,7 +1495,6 @@ def xrt_compiler_modules():
         "src/xa_air_opt_airl_c.aln",
         "src/xa_air_opt_airl_b.aln",
         "src/xa_air_opt_pwf.aln",
-        "src/xa_air_opt_selftest.aln",
         "src/xa_air_ra.aln",
         "src/xa_air_ra_live.aln",
         "src/xa_air_ra_alloc.aln",
@@ -1513,8 +1512,7 @@ def xrt_compiler_modules():
         "src/xa_be_x64_opts_b.aln",
         "src/xa_be_x64_api.aln",
         "src/xa_be_x64_api_b.aln",
-        "src/xa_be_x64_selftest_a.aln",
-        "src/xa_be_x64_selftest_b.aln",
+        "src/xa_be_x64_tramp.aln",
         "src/xa_be_x64_leaf.aln",
         "src/xa_be_leaf_iv.aln",
         "src/xa_be_leaf_rw.aln",
@@ -1548,8 +1546,7 @@ def xrt_compiler_modules():
         "src/xa_be_a64_prog_b.aln",
         "src/xa_be_a64_media_leaf.aln",
         "src/xa_be_a64_r5_leaf.aln",
-        "src/xa_be_a64_selftest_a.aln",
-        "src/xa_be_a64_selftest_b.aln",
+        "src/xa_be_a64_tramp.aln",
         "src/xa_be_wasm.aln",
         "src/xa_be_wasm_isel.aln",
         "src/xa_be_wasm_isel_b.aln",
@@ -3277,13 +3274,123 @@ def xrt_do_linux_test_body(st, cfg, jobs, lean_log, irv_log):
         sh.rm_rf(test_config)
         return st2
 
+# Ordered list of evicted compiler selftest modules matching Makefile COMPILER_SELFTEST_MODULES.
+# local
+def xrt_compiler_selftest_modules():
+    return [
+        "tests/compiler/selftest/xa_air_selftest.aln",
+        "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+        "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+        "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+        "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+        "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+        "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+    ]
+
+# Concatenate `files` relative to `repo` with newline separators into one string.
+# local
+# !caps: !fs-ro
+def xrt_concat_files_loop(repo, files, acc):
+    if (files is None):
+        joined = string_join(reverse(acc), "\n")
+        n = al_len(joined)
+        if ((n > 0) and al_num_eq(al_at(joined, al_wrap((n - 1))), 10)):
+            return joined
+        else:
+            return (joined + "\n")
+    else:
+        return xrt_concat_files_loop(repo, tail(files), cons(read_file(sh.path_join(repo, head(files))), acc))
+
+# Return the mtime (seconds) of `path` via sys-stat, or -1 if absent/unreadable.
+# local
+# !caps: (!fs-ro !try)
+def xrt_path_mtime(path):
+    r = xa_try((lambda : sys_stat(path)))
+    st = (al_at(r, 1) if al_eq(al_at(r, 0), sym("ok")) else None)
+    if (st is None):
+        return -1
+    else:
+        return nth(1, st)
+
+# True when every repo-relative path in `inputs` exists and has mtime strictly older than `bin-mt`.
+# local
+# !caps: (!fs-ro !try)
+def xrt_inputs_older_p(repo, inputs, bin_mt):
+    if (inputs is None):
+        return True
+    else:
+        mt = xrt_path_mtime(sh.path_join(repo, head(inputs)))
+        if ((mt < 0) or (mt >= bin_mt)):
+            return None
+        else:
+            return xrt_inputs_older_p(repo, tail(inputs), bin_mt)
+
+# True when `st-bin` exists, is executable, and is strictly newer than the compiler and all selftest sources.
+# local
+# !caps: (!fs-ro !try)
+def xrt_selftest_fresh_p(repo, st_bin):
+    if (not (al_truthy(sh.file_p(st_bin)) and al_truthy(sh.exec_p(st_bin)))):
+        return None
+    else:
+        bin_mt = xrt_path_mtime(st_bin)
+        inputs = cons("build/alien-compiler", cons("src/xa_compiler_all.aln", xrt_compiler_selftest_modules()))
+        return (xrt_inputs_older_p(repo, inputs, bin_mt) if (bin_mt > 0) else None)
+
+# Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+# local
+# !caps: (!fs !try)
+def xrt_rename_exact(src, dst):
+    r = xa_try((lambda : sys_rename(src, dst)))
+    return (al_at(r, 1) if al_eq(al_at(r, 0), sym("ok")) else None)
+
+# Ensure build/alien-compiler-selftest exists and is fresh before compiler selftest waves (atomic Make-free build).
+# local
+# !caps: (!io !fs !exec !try)
+def xrt_ensure_selftest_compiler(st, cfg):
+    repo = cfg.get("repo")
+    st_bin = sh.path_join(repo, "build/alien-compiler-selftest")
+    if al_truthy(xrt_selftest_fresh_p(repo, st_bin)):
+        return st
+    else:
+        bdir = sh.path_join(repo, "build")
+        all_src = sh.path_join(repo, "build/xa_compiler_selftest_all.aln")
+        tmp_src = sh.mktemp_file(bdir, ".st_all")
+        tmp_bin = sh.mktemp_file(bdir, ".st_bin")
+        comp = sh.path_join(repo, "build/alien-compiler")
+        files = cons("src/xa_compiler_all.aln", xrt_compiler_selftest_modules())
+        if ((tmp_src is None) or (tmp_bin is None)):
+            if (not (tmp_src is None)):
+                sh.rm_rf(tmp_src)
+            if (not (tmp_bin is None)):
+                sh.rm_rf(tmp_bin)
+            return xrt_record_step(st, "build alien-compiler-selftest", ("failed to create temp files under " + bdir), 1, "", "")
+        else:
+            _ = write_file(tmp_src, xrt_concat_files_loop(repo, files, None))
+            res = xrt_exec_in_repo(repo, cfg.get("need-cd"), [cons("PATH", cfg.get("script-path"))], [comp, "--call", "xa-compile-air-m4b-elf-packed", "--aln-file-arg", tmp_src, "--out-elf", tmp_bin])
+            if (not al_num_eq(al_at(res, 0), 0)):
+                sh.rm_rf(tmp_src)
+                sh.rm_rf(tmp_bin)
+                return xrt_record_step(st, "build alien-compiler-selftest", ("failed to build " + st_bin + "\n" + al_at(res, 1) + al_at(res, 2)), al_at(res, 0), "", "")
+            else:
+                cm = sh.exec_cmd(["chmod", "0755", tmp_bin], "")
+                ok_cm = al_bool(al_num_eq(al_at(cm, 0), 0))
+                ok_s = (xrt_rename_exact(tmp_src, all_src) if al_truthy(ok_cm) else None)
+                ok_b = (xrt_rename_exact(tmp_bin, st_bin) if al_truthy(ok_s) else None)
+                if al_truthy(ok_b):
+                    return st
+                else:
+                    sh.rm_rf(tmp_src)
+                    sh.rm_rf(tmp_bin)
+                    return xrt_record_step(st, "build alien-compiler-selftest", ("failed to install " + st_bin + " (exact rename refused or chmod failed)\n" + al_at(cm, 1) + al_at(cm, 2)), 1, "", "")
+
 # Use the native phase dispatcher on Darwin and retain the full Linux suite elsewhere.
 # !caps: (!io !fs !exec !actors !try)
 def xrt_do_test_body(st, cfg, jobs, lean_log, irv_log):
+    st0 = (st if al_truthy(xrt_darwin_arm64_p()) else xrt_ensure_selftest_compiler(st, cfg))
     if al_truthy(xrt_darwin_arm64_p()):
-        return xrt_darwin_test_body(st, cfg, lean_log, irv_log)
+        return xrt_darwin_test_body(st0, cfg, lean_log, irv_log)
     else:
-        return xrt_do_linux_test_body(st, cfg, jobs, lean_log, irv_log)
+        return xrt_do_linux_test_body(st0, cfg, jobs, lean_log, irv_log)
 
 # Build and execute the six showcase jobs inside a caller-owned private run directory, parallelizing when jobs > 1.
 # !caps: (!io !fs !exec !actors !try)

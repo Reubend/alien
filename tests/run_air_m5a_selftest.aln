@@ -164,7 +164,8 @@
 
 ;; Run checks 1-5: compiler unit selftest, CLI --target/--shake, hex/packed parity, and bad --target rejection.
 (def- step-offline-cli (w comp alien pass-cnt) (!io !fs !exec)
-  (let* ((r1 (sh/exec-cmd (list comp "--call" "xa-be-a64-selftest") ""))
+  (let* ((st-comp (tk/resolve-selftest-compiler))
+         (r1 (sh/exec-cmd (list st-comp "--call" "xa-be-a64-selftest") ""))
          (rc1 (at r1 0))
          (out1 (s/rstrip-nl (combined-out r1))))
     (if (or (not (fx= rc1 0))

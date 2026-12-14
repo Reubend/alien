@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 246 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2840,35 +2840,6 @@ func xaAirOptBrSelectFn(fn any) any {
 	} else {
 		return alTail(xaAirOptBrSelectLoop(xaAirOptLFnCore(alTail(r1)), 2, nil))
 	}
-}
-
-// Regression test for `xa-air-opt-br-select-fn` 1-const-diamond if-conversion, `(facts fix)` preservation,
-// and SSA dominance preservation on same-target `(br c arm arm)` where `arm` defines a value used in `join`.
-func xaAirOptStR1BrsCheck() any {
-	src := alCat("(air-module r1_brs_st\n", "  (func f_brs ((b i64)) -> (val)\n", "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c thn els))\n", "    (block thn () (= (v1 val) (h.const (i 1000)) (facts fix)) (jump join v1))\n", "    (block els () (= (v2 val) (h.const (i 1800)) (facts fix)) (jump join v2))\n", "    (block join ((r val (fix))) (ret r)))\n", "  (func f_brs_dom ((b i64)) -> (val)\n", "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c arm arm))\n", "    (block arm () (= (x val) (h.const (i 1000)) (facts fix)) (jump join))\n", "    (block join () (ret x))))\n")
-	pr := xaAirParseStr(src)
-	m0 := func() any { if alTruthy(xaAirErrP(pr)) { return nil }; return alTail(pr) }()
-	fn0 := func() any { if (m0 == nil) { return nil }; return xaAirOptStFindFn(m0, "f_brs") }()
-	fn1 := func() any { if (fn0 == nil) { return nil }; return xaAirOptBrSelectFn(fn0) }()
-	fd0 := func() any { if (m0 == nil) { return nil }; return xaAirOptStFindFn(m0, "f_brs_dom") }()
-	fd1 := func() any { if (fd0 == nil) { return nil }; return xaAirOptBrSelectFn(fd0) }()
-	m1 := func() any { if ((fn1 == nil) || (fd1 == nil)) { return nil }; return xaAirMkMod(xaAirModName(m0), xaAirModData(m0), []any{fn1, fd1}, xaAirModAttrs(m0)) }()
-	return xaAirOptStCheck(
-		alAnd(
-			(!(m1 == nil)),
-			func() any {
-				return alAnd(
-					alHead(xaAirVerifyModOpts(m1, true)),
-					func() any {
-						return ((xaAirOptStCountOp(fn1, "l.select") == 1) &&
-							(alLen(xaAirFnBlocks(fn1)) == 1) &&
-							(xaAirOptStCountOp(fd1, "h.const") == 1))
-					},
-				)
-			},
-		),
-		"r1-brs-const-diamond-fix",
-	)
 }
 
 // Stage-0 predicate: true when `x` is a 61-bit signed fixnum safe for `fx*` operations.

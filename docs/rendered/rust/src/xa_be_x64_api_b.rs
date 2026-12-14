@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 227 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 228 fns, 0 structs | 4 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4803,6 +4803,17 @@ fn xa_be_x64_r3_latch_fallthrough(ord: Val, blks: Val, air_fn: Val) -> Val {
         let l = nth(2, hit);
         let o1 = xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(ord0, g, None), b, g, None);
         xa_be_x64_r3_ins_after(xa_be_x64_r3_drop_id(o1, l, None), g, l, None)
+    }
+}
+
+/// Selftest helper: check whether an IR list contains any instruction with the given opcode number.
+pub fn xa_be_x64_ir_has_op_p(ir: Val, op: Val) -> Val {
+    if ir.is_none() {
+        None
+    } else if (pairp(head(ir)) && (head(head(ir)) == op)) {
+        true
+    } else {
+        xa_be_x64_ir_has_op_p(tail(ir), op)
     }
 }
 

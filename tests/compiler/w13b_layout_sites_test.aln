@@ -8,6 +8,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Non-empty environment variable value or fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -365,9 +366,10 @@
 (def- run-suite ((work str)) -> i64 (!io !exec !fs !fs-ro)
   (let* ((_mk (sh/mkdir-p work))
          (comp (env-or "COMPILER" "build/alien-compiler"))
+         (st-comp (tk/resolve-selftest-compiler))
          (irv (env-or "IRV" "build/alien-ir-verify"))
          (f1 (check-static-sites))
-         (st (sh/exec-cmd (list comp "--call" "xa-air-w13b-selftest") ""))
+         (st (sh/exec-cmd (list st-comp "--call" "xa-air-w13b-selftest") ""))
          (f2 (ck (and (fx= (vec-ref st 0) 0) (s/contains (vec-ref st 1) "(t \"xa-air-w13b-selftest\")"))
                "compiler xa-air-w13b-selftest" (cat (vec-ref st 1) (vec-ref st 2))))
          (f3 (check-neg-part-a irv comp work))

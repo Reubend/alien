@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 228 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 208 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -1240,7 +1240,9 @@ func xaAirParseOptWidthOpP(op any) any {
 		alEqual(op, "l.sext") ||
 		alEqual(op, "l.trunc") ||
 		alEqual(op, "l.bitcast") ||
-		(alEqual(op, "v.broadcast") || alEqual(op, "v.pack") || alEqual(op, "v.packh")) ||
+		alEqual(op, "v.broadcast") ||
+		alEqual(op, "v.pack") ||
+		alEqual(op, "v.packh") ||
 		alEqual(op, "v.movemask") ||
 		alEqual(op, "v.widen") ||
 		alEqual(op, "v.extract"))
@@ -3234,377 +3236,6 @@ func xaAirWproofFmtEntry(es any, acc any) any {
 	}
 }
 
-// AIR-L caller text of the self-test: `len(a) = len(b) + 1` guarded by the value-word `l.eq` H2L emits (compare word
-// `cmp`, success branch order `ord`), then `pre` instructions and the site `site` in block `ok`.
-func xaAirWproofStSrc(cmp any, ord any, pre any, site any) any {
-	return alCat("(air-module st (attrs target-independent)\n  (func c ((a val) (b val) (d val)) -> (val)\n    (block entry ((a val) (b val) (d val))\n", alCat("      (= (r0 val) (call.rt (sym rt_b_len) a))\n      (= (r1 val) (call.rt (sym rt_b_len) b))\n", alCat("      (= (v2 val) (h.const (i 1)))\n      (= (s val) (call.rt (sym rt_add2) r1 v2))\n", alCat("      (= (x0 i64) (l.val.bits r0))\n      (= (x1 i64) (l.val.bits ", alCat(cmp, alCat("))\n      (= (c0 b1) (l.eq x0 x1))\n      (br c0 ", alCat(ord, alCat("))\n    (block ok ()\n", alCat(pre, alCat(site, "\n    (block bad ()\n      (trap (sym type)))))\n"))))))))))
-}
-
-// First function of parsed AIR text `src`, or nil.
-func xaAirWproofStFn(src any) any {
-	pr := xaAirParseStr(src)
-	if (alHead(pr) == nil) {
-		return nil
-	} else {
-		return alHead(xaAirModFuncs(alTail(pr)))
-	}
-}
-
-// `fn` with the `wproof` clause `wits` attached to every worker call (instructions and terminators).
-func xaAirWproofStAttach(fn any, wits any) any {
-	blocks := xaAirFnBlocks(fn)
-	sm := xaAirWproofStSites(blocks, 0, wits, map[any]any{})
-	return xaAirWproofRetargetFn(fn, sm)
-}
-
-// Retarget map naming each worker call of blocks `b..` with itself as the target and the claimed `wits`.
-func xaAirWproofStSites(blocks any, b any, wits any, acc any) any {
-	if (b >= alLen(blocks)) {
-		return acc
-	} else {
-		blk := alVecRef(blocks, b)
-		term := xaAirBlkTerm(blk)
-		a1 := func() any {
-			if ((!(term == nil)) &&
-				alTruthy(xaAirWproofStCallP(alStr(xaAirTermOp(term)), xaAirTermArgs(term)))) {
-				return alPut(acc, xaAirWproofSiteKey(b, -1), []any{xaAirVCalleeName(xaAirTermArgs(term)), wits})
-			} else {
-				return acc
-			}
-		}()
-		return xaAirWproofStSites(
-			blocks,
-			alWrap((b + 1)),
-			wits,
-			xaAirWproofStIsites(xaAirBlkInsts(blk), 0, b, wits, a1),
-		)
-	}
-}
-
-// Instruction part of xa-air-wproof-st-sites.
-func xaAirWproofStIsites(insts any, i any, b any, wits any, acc any) any {
-	if (i >= alLen(insts)) {
-		return acc
-	} else {
-		x := alVecRef(insts, i)
-		return xaAirWproofStIsites(
-			insts,
-			alWrap((i + 1)),
-			b,
-			wits,
-			func() any { if alTruthy(xaAirWproofStCallP(alStr(xaAirInstOp(x)), xaAirInstArgs(x))) { return alPut(acc, xaAirWproofSiteKey(b, i), []any{xaAirVCalleeName(xaAirInstArgs(x)), wits}) }; return acc }(),
-		)
-	}
-}
-
-// True for a self-test call whose callee has a worker prefix (fixtures only; production uses worker sets).
-func xaAirWproofStCallP(op any, args any) any {
-	return alAnd(
-		(alEqual(op, "call") || alEqual(op, "tailcall")),
-		func() any {
-			return alAnd(pairp(args), func() any { return xaAirWproofWorkerSymP(xaAirVCalleeName(args)) })
-		},
-	)
-}
-
-// `fn` with every `wproof` clause dropped (its `wproof-calls` attribute kept): a pass that lost the clauses.
-func xaAirWproofStStrip(fn any) any {
-	blocks := xaAirFnBlocks(fn)
-	return xaAirMkFn(
-		xaAirFnName(fn),
-		xaAirFnParams(fn),
-		xaAirFnRets(fn),
-		xaAirFnEffects(fn),
-		xaAirFnCaps(fn),
-		xaAirListToVec(xaAirWproofStStripBlks(blocks, 0, nil)),
-		xaAirFnValtbl(fn),
-		xaAirFnValord(fn),
-		xaAirFnBlkidx(fn),
-		xaAirFnAttrs(fn),
-	)
-}
-
-// Blocks `b..` with clause-free terminators.
-func xaAirWproofStStripBlks(blocks any, b any, acc any) any {
-	if (b >= alLen(blocks)) {
-		return reverse(acc)
-	} else {
-		blk := alVecRef(blocks, b)
-		term := xaAirBlkTerm(blk)
-		return xaAirWproofStStripBlks(
-			blocks,
-			alWrap((b + 1)),
-			alCons(xaAirMkBlk(
-				xaAirBlkId(blk),
-				xaAirBlkName(blk),
-				xaAirBlkParams(blk),
-				xaAirBlkInsts(blk),
-				func() any {
-					if (term == nil) {
-						return term
-					} else {
-						return xaAirMkTerm(
-							xaAirTermOp(term),
-							xaAirTermArgs(term),
-							xaAirTermSrc(term),
-							xaAirWproofDropClause(xaAirTermAttrs(term), nil),
-						)
-					}
-				}(),
-				xaAirBlkAttrs(blk),
-			), acc),
-		)
-	}
-}
-
-// `fn` carrying the twin attribute with entry facts `efs` (in memory; no parser accepts it).
-func xaAirWproofStTwin(fn any, efs any) any {
-	return xaAirMkFn(
-		xaAirFnName(fn),
-		xaAirFnParams(fn),
-		xaAirFnRets(fn),
-		xaAirFnEffects(fn),
-		xaAirFnCaps(fn),
-		xaAirFnBlocks(fn),
-		xaAirFnValtbl(fn),
-		xaAirFnValord(fn),
-		xaAirFnBlkidx(fn),
-		alCons([]any{"wproof-body", []any{"twin", alCons("entry", efs)}}, xaAirFnAttrs(fn)),
-	)
-}
-
-// Callee of the terminator call of `fn`'s block named `bname`, else of its first call instruction, else nil.
-func xaAirWproofStCallee(fn any, bname any) any {
-	b := alGet(xaAirFnBlkidx(fn), bname)
-	blk := func() any { if (b == nil) { return nil }; return alVecRef(xaAirFnBlocks(fn), b) }()
-	if (blk == nil) {
-		return nil
-	} else {
-		return xaAirWproofStFirstCall(alCons([]any{xaAirTermOp(xaAirBlkTerm(blk)), xaAirTermArgs(xaAirBlkTerm(blk)), nil}, reverse(xaAirWproofTriplesInsts(xaAirBlkInsts(blk), 0, nil))))
-	}
-}
-
-// Callee of the first call triple of `ts`.
-func xaAirWproofStFirstCall(ts any) any {
-	if (ts == nil) {
-		return nil
-	} else if alTruthy(func() any {
-		o := alStr(alHead(alHead(ts)))
-		return (alEqual(o, "call") || alEqual(o, "tailcall"))
-	}()) {
-		return xaAirVCalleeName(nth(1, alHead(ts)))
-	} else {
-		return xaAirWproofStFirstCall(alTail(ts))
-	}
-}
-
-// True when AIR-L function `fn` (with `wits` attached unless `bare`) keeps its site in block `ok` on the worker when
-// `keep`, or demotes it to `partner` otherwise, and the strict backstop agrees (no error exactly when kept).
-func xaAirWproofStCaseP(fn any, wits any, bare any, keep any, partner any) any {
-	if (fn == nil) {
-		return nil
-	} else {
-		f1 := func() any { if alTruthy(bare) { return fn }; return xaAirWproofStAttach(fn, wits) }()
-		l := xaAirWproofLCheck(f1)
-		errs := xaAirWproofVerifyMod([]any{f1, xaAirWproofStCalleeTwin()}, nil)
-		cn := xaAirWproofStCallee(l, "ok")
-		if alTruthy(keep) {
-			return alAnd(xaAirWproofWorkerSymP(cn), func() any { return (errs == nil) })
-		} else {
-			return (alEqual(cn, partner) && pairp(errs) && (xaAirWproofClauseOf(xaAirWproofStSiteAttrs(l)) == nil))
-		}
-	}
-}
-
-// The self-test callee twin `__air_u_f` (entry fact `len(a) = 1 + len(b)`), so the backstop knows it is a worker.
-func xaAirWproofStCalleeTwin() any {
-	return xaAirWproofStTwin(
-		xaAirWproofStFn("(air-module st (attrs target-independent)\n  (func __air_u_f ((a val) (b val) (d val)) -> (val)\n    (block entry ((a val) (b val) (d val))\n      (ret a))))\n"),
-		[]any{alCons(0, alCons(1, []any{alCons(1, 1)}))},
-	)
-}
-
-// Attributes of the site in block `ok` of `fn` (terminator first, else the first call instruction).
-func xaAirWproofStSiteAttrs(fn any) any {
-	b := alGet(xaAirFnBlkidx(fn), "ok")
-	term := func() any { if (b == nil) { return nil }; return xaAirBlkTerm(alVecRef(xaAirFnBlocks(fn), b)) }()
-	if (term == nil) {
-		return nil
-	} else {
-		return xaAirTermAttrs(term)
-	}
-}
-
-// Pillar C arithmetic bound pins: `x + (2^28 - 2)` and `(-200000000) + 3 * 100000000 + x` normalize, while a literal
-// `2^28` and an accumulator `c0 + sc*k = 2^28 - 1` do not.
-func xaAirWproofStBoundsP() any {
-	fn := xaAirWproofStFn(alCat("(air-module st (attrs target-independent)\n  (func h ((x val)) -> (val)\n    (block entry ((x val))\n", alCat("      (= (n val) (call.rt (sym rt_b_len) x))\n      (= (k1 val) (h.const (i 268435454)))\n", alCat("      (= (e1 val) (h.add n k1))\n      (= (m val) (h.const (i -200000000)))\n      (= (k3 val) (h.const (i 3)))\n", alCat("      (= (h8 val) (h.const (i 100000000)))\n      (= (p val) (h.mul k3 h8))\n      (= (q val) (h.add m p))\n", alCat("      (= (e2 val) (h.add q n))\n      (= (big val) (h.const (i 268435456)))\n      (= (e3 val) (h.add n big))\n", alCat("      (= (one val) (h.const (i 1)))\n      (= (w val) (h.add e1 one))\n", "      (ret n))))\n")))))))
-	if (fn == nil) {
-		return nil
-	} else {
-		fi := xaAirWproofHInfo(fn)
-		return (pairp(xaAirWproofHEval(fi, []any{alSym("var"), "e1"})) &&
-			pairp(xaAirWproofHEval(fi, []any{alSym("var"), "e2"})) &&
-			(xaAirWproofHEval(fi, []any{alSym("var"), "e3"}) == nil) &&
-			(xaAirWproofHEval(fi, []any{alSym("var"), "w"}) == nil) &&
-			alEqual(xaAirWproofLinCanon(
-				alCons(1, []any{alCons("q", 2), alCons("p", 1)}),
-				xaSbPut("q", 1, xaSbPut("p", 0, map[any]any{})),
-			), alCons(1, []any{alCons(0, 1), alCons(1, 2)})))
-	}
-}
-
-// Self-test entry: certify the parsed AIR-H module `src`, then lower its first relied-upon base body after an extra
-// function attribute changed its text; the gate must stop with `wproof: <fn> changed after certification`.
-func xaAirWproofStChanged(src any) any {
-	pr := xaAirParseStr(src)
-	fns := func() any { if (alHead(pr) == nil) { return nil }; return xaAirModFuncs(alTail(pr)) }()
-	dk := func() any { if (fns == nil) { return map[any]any{} }; return xaAirH2lBuildDataKinds(xaAirModData(alTail(pr)), map[any]any{}) }()
-	wcr := xaAirWproofCertifyFns(fns, dk)
-	tbl := xaAirWproofTbl(alTail(wcr))
-	fn := xaAirWproofStRelied(alHead(wcr), tbl)
-	if (fn == nil) {
-		return "no certified body"
-	} else {
-		m := xaAirMkFn(
-			xaAirFnName(fn),
-			xaAirFnParams(fn),
-			xaAirFnRets(fn),
-			xaAirFnEffects(fn),
-			xaAirFnCaps(fn),
-			xaAirFnBlocks(fn),
-			xaAirFnValtbl(fn),
-			xaAirFnValord(fn),
-			xaAirFnBlkidx(fn),
-			alCons("no-loop-vec", xaAirFnAttrs(fn)),
-		)
-		return xaAirPrintFn(xaAirH2lFnWithData(m, alTail(wcr)))
-	}
-}
-
-// First function of `fns` whose table entry pins its text (a base or twin something relies on), else nil.
-func xaAirWproofStRelied(fns any, tbl any) any {
-	if ((fns == nil) || (tbl == nil)) {
-		return nil
-	} else if alTruthy(func() any {
-		e := xaSbGetVal(xaAirFnName(alHead(fns)), tbl)
-		return ((!(e == nil)) && stringp(alVecRef(e, 1)))
-	}()) {
-		return alHead(fns)
-	} else {
-		return xaAirWproofStRelied(alTail(fns), tbl)
-	}
-}
-
-// Self-test entry over AIR-L text `src` (driven by tests/compiler/w13c_wproof_airl_test.aln): the first function,
-// marked a twin with entry facts `efs` when given, gets the `wproof` clause `wits` on every worker call; then
-// xa-air-wproof-l-check runs, and the backstop verifies the clause beside the second function marked a twin with
-// entry facts `cefs`. Returns `(callee-of-block-ok backstop-error-count)`, or `("parse-error" -1)`.
-func xaAirWproofStL(src any, wits any, efs any, cefs any) any {
-	pr := xaAirParseStr(src)
-	fs := func() any { if (alHead(pr) == nil) { return nil }; return xaAirModFuncs(alTail(pr)) }()
-	if (fs == nil) {
-		return []any{"parse-error", -1}
-	} else {
-		f0 := func() any { if (efs == nil) { return alHead(fs) }; return xaAirWproofStTwin(alHead(fs), efs) }()
-		f1 := xaAirWproofStAttach(f0, wits)
-		l := xaAirWproofLCheck(f1)
-		tw := func() any { if pairp(alTail(fs)) { return []any{xaAirWproofStTwin(nth(1, fs), cefs)} }; return nil }()
-		return []any{xaAirWproofStCallee(l, "ok"), xaListLen(xaAirWproofVerifyMod(alCons(f1, tw), nil))}
-	}
-}
-
-// Peer-drop pin (Section 7.1): a block parameter `len-of` fact naming a value the function lacks is removed by
-// xa-air-wproof-peer-drop while one naming a live value stays, and a function without such facts comes back `eq`.
-func xaAirWproofStPeerDropP() any {
-	fn := xaAirWproofStFn(alCat("(air-module st (attrs target-independent)\n  (func h ((a val)) -> (val)\n    (block entry ((a val))\n", "      (jump k a a))\n    (block k ((x val ((len-of zz))) (y val ((len-of a))))\n      (ret x))))\n"))
-	d := func() any { if (fn == nil) { return nil }; return xaAirWproofPeerDrop(fn) }()
-	ps := func() any { if (d == nil) { return nil }; return xaAirBlkParams(alVecRef(xaAirFnBlocks(d), 1)) }()
-	return (pairp(ps) &&
-		(xaAirVParamFacts(nth(0, ps)) == nil) &&
-		alEqual(xaAirVParamFacts(nth(1, ps)), []any{[]any{"len-of", "a"}}) &&
-		alEq(xaAirWproofPeerDrop(d), d))
-}
-
-// Self-test helper: verify AIR-L len/range IPA (call + tailcall), AIR-H plist IPA, x86-64 sv-nomv promotion,
-// and KD constant seeding all propagate W13-C worker (`__air_u_*`) call sites into their checked fallback partners.
-func xaAirWproofIpaStP() any {
-	lrSrc := alCat("(air-module st_wp_lr\n", "  (func f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((w val (fix))) (ret w)))\n", "  (func __air_u_f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((w val (fix))) (ret w)))\n", "  (func main ((k val)) -> (val) (attrs entry)\n", "    (block entry ((k val)) (= (z val) (h.const (i 0)) (facts fix))\n", "      (= (o val) (h.const (i 1)) (facts fix)) (= (r0 val) (call (sym __air_u_f) z))\n", "      (= (r1 val) (call (sym f) o)) (ret r1))))")
-	tcSrc := alCat("(air-module st_wp_tc\n", "  (func f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((w val (fix))) (ret w)))\n", "  (func __air_u_f ((w val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((w val (fix))) (ret w)))\n", "  (func main ((k val)) -> (val) (attrs entry)\n", "    (block entry ((k val)) (= (z val) (h.const (i 0)) (facts fix))\n", "      (= (o val) (h.const (i 2)) (facts fix)) (= (r1 val) (call (sym f) o))\n", "      (tailcall (sym __air_u_f) z))))")
-	plSrc := alCat("(air-module st_wp_pl\n", "  (func f ((x val)) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((x val)) (ret x)))\n", "  (func __air_u_f ((x val)) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((x val)) (ret x)))\n", "  (func main ((k val)) -> (val) (attrs entry)\n", "    (block entry ((k val)) (= (n val) (h.const (i 42)) (facts fix))\n", "      (= (e val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym __air_u_f) n))\n", "      (= (r1 val) (call (sym f) e)) (ret r1))))")
-	svSrc := alCat("(air-module st_wp_sv\n", "  (func f ((x val)) -> (val) (attrs (effects read write alloc))\n", "    (block entry ((x val)) (= (r val) (call.rt (sym rt_b_apply) x x)) (ret r)))\n", "  (func __air_u_f ((x val)) -> (val)\n", "    (block entry ((x val)) (ret x)))\n", "  (func caller ((x val)) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((x val)) (= (r val) (call (sym __air_u_f) x)) (ret r))))")
-	kdSrc := alCat("(air-module st_wp_kd\n", "  (func f ((w val (fix))) -> (val) (block entry ((w val (fix))) (ret w)))\n", "  (func __air_u_f ((w val (fix))) -> (val) (block entry ((w val (fix))) (ret w)))\n", "  (func main ((k val)) -> (val) (attrs entry)\n", "    (block entry ((k val)) (= (a val) (h.const (i -5)) (facts fix))\n", "      (= (b val) (h.const (i 10)) (facts fix)) (= (r0 val) (call (sym __air_u_f) a))\n", "      (= (r1 val) (call (sym f) b)) (ret r1))))")
-	lrP := xaAirParseStr(lrSrc)
-	tcP := xaAirParseStr(tcSrc)
-	plP := xaAirParseStr(plSrc)
-	svP := xaAirParseStr(svSrc)
-	kdP := xaAirParseStr(kdSrc)
-	lrFns := func() any { if alTruthy(xaAirErrP(lrP)) { return nil }; return xaAirIpaLenRangeLMod(xaAirModFuncs(alTail(lrP)), nil) }()
-	tcFns := func() any { if alTruthy(xaAirErrP(tcP)) { return nil }; return xaAirIpaLenRangeLMod(xaAirModFuncs(alTail(tcP)), nil) }()
-	plFns := func() any { if alTruthy(xaAirErrP(plP)) { return nil }; return xaAirIpaPlistMod(xaAirModFuncs(alTail(plP)), map[any]any{}) }()
-	svFns0 := func() any { if alTruthy(xaAirErrP(svP)) { return nil }; return xaAirModFuncs(alTail(svP)) }()
-	svC0 := func() any { if (pairp(svFns0) && pairp(alTail(svFns0)) && pairp(alTail(alTail(svFns0)))) { return nth(2, svFns0) }; return nil }()
-	svC1 := func() any {
-		if (svC0 == nil) {
-			return nil
-		} else {
-			return xaAirMkFn(
-				xaAirFnName(svC0),
-				xaAirFnParams(svC0),
-				xaAirFnRets(svC0),
-				xaAirFnEffects(svC0),
-				xaAirFnCaps(svC0),
-				xaAirFnBlocks(svC0),
-				xaAirFnValtbl(svC0),
-				xaAirFnValord(svC0),
-				xaAirFnBlkidx(svC0),
-				alCons("sv-nomv-a64", xaAirFnAttrs(svC0)),
-			)
-		}
-	}()
-	svFns := func() any { if (svC1 == nil) { return nil }; return xaAirIpaSvnmPromoteX64([]any{nth(0, svFns0), nth(1, svFns0), svC1}) }()
-	kdSr := func() any { if alTruthy(xaAirErrP(kdP)) { return nil }; return xaAirOptKdCollectSeeds(xaAirModFuncs(alTail(kdP)), nil) }()
-	lrR := func() any { if pairp(lrFns) { return xaAirOptKbParamRng(xaAirVParamFacts(alHead(xaAirFnParams(alHead(lrFns))))) }; return nil }()
-	tcR := func() any { if pairp(tcFns) { return xaAirOptKbParamRng(xaAirVParamFacts(alHead(xaAirFnParams(alHead(tcFns))))) }; return nil }()
-	plFs := func() any { if pairp(plFns) { return xaAirVParamFacts(alHead(xaAirFnParams(alHead(plFns)))) }; return nil }()
-	svOk := (pairp(svFns) &&
-		pairp(alTail(alTail(svFns))) &&
-		(!(alTruthy(xaAirVHasAttrP(xaAirFnAttrs(nth(2, svFns)), "sv-nomv")))))
-	kdTup := func() any { if pairp(kdSr) { return alGet(alTail(kdSr), "f") }; return nil }()
-	kdOk := (pairp(kdTup) && pairp(alHead(kdTup)) && (alHead(alHead(kdTup)) <= -40))
-	return alAnd(
-		pairp(lrR),
-		func() any {
-			return alAnd(
-				(alHead(lrR) <= 0),
-				func() any {
-					return alAnd(
-						(alTail(lrR) >= 1),
-						func() any {
-							return alAnd(
-								pairp(tcR),
-								func() any {
-									return alAnd(
-										(alHead(tcR) <= 0),
-										func() any {
-											return alAnd(
-												(alTail(tcR) >= 2),
-												func() any {
-													return alAnd((plFs == nil), func() any { return alAnd(svOk, func() any { return kdOk }) })
-												},
-											)
-										},
-									)
-								},
-							)
-						},
-					)
-				},
-			)
-		},
-	)
-}
-
 // True when `pred` is a valid IEEE-754 floating-point comparison predicate for `l.fcmp`.
 func xaAirVFcmpPredOkP(pred any) bool {
 	p := stringDowncase(alStr(pred))
@@ -4229,22 +3860,20 @@ func xaAirR2uEmit(fn any, blocks any, hbid int64, preBid int64, lbids any, lset 
 func xaAirR2uKeepBlks(blocks []any, b int64, nb int64, preBid int64, npblk any, dropM any, acc any) any {
 	if (b >= nb) {
 		return xaAirListToVec(reverse(acc))
+	} else if (b == preBid) {
+		return xaAirR2uKeepBlks(blocks, alWrap((b + 1)), nb, preBid, npblk, dropM, alCons(npblk, acc))
+	} else if alHas(dropM, b) {
+		return xaAirR2uKeepBlks(blocks, alWrap((b + 1)), nb, preBid, npblk, dropM, acc)
 	} else {
-		if (b == preBid) {
-			return xaAirR2uKeepBlks(blocks, alWrap((b + 1)), nb, preBid, npblk, dropM, alCons(npblk, acc))
-		} else if alHas(dropM, b) {
-			return xaAirR2uKeepBlks(blocks, alWrap((b + 1)), nb, preBid, npblk, dropM, acc)
-		} else {
-			return xaAirR2uKeepBlks(
-				blocks,
-				alWrap((b + 1)),
-				nb,
-				preBid,
-				npblk,
-				dropM,
-				alCons(alVecRef(blocks, b), acc),
-			)
-		}
+		return xaAirR2uKeepBlks(
+			blocks,
+			alWrap((b + 1)),
+			nb,
+			preBid,
+			npblk,
+			dropM,
+			alCons(alVecRef(blocks, b), acc),
+		)
 	}
 }
 
@@ -4841,7 +4470,15 @@ func xaAirR2rlMatchBase(fn any) any {
 					alEq(xaAirVOpTag(nth(1, cas)), alSym("imm-i")) &&
 					alEq(xaAirVOpTag(nth(0, tasc)), alSym("var")) &&
 					alEqual(xaAirVOpArg1(nth(0, tasc)), xaAirVDstName(alHead(xaAirInstDsts(cins)))))
-				baseRef := func() any { if (!alTruthy(condOk)) { return nil }; return func() any { if alEqual(cop, "l.eq") { return nth(1, tasc) }; return nth(2, tasc) }() }()
+				baseRef := func() any {
+					if (!alTruthy(condOk)) {
+						return nil
+					} else if alEqual(cop, "l.eq") {
+						return nth(1, tasc)
+					} else {
+						return nth(2, tasc)
+					}
+				}()
 				baseId := func() any {
 					if ((!(baseRef == nil)) &&
 						alEq(xaAirVOpTag(baseRef), alSym("blk-ref")) &&

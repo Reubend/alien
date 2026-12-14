@@ -68,7 +68,8 @@ endif
 TMPL_SHARDS := $(addprefix src/xa_air_rt_x64_tmpl_,core.aln num.aln data.aln sys.aln sb.aln par.aln pal.aln)
 TMPL_GEN_SRCS := tests/run_air_m4b_gen_templates.aln tests/air_m4b_gen_templates.aln \
 	lib/str.aln lib/cli.aln lib/sh.aln lib/testkit.aln
-COMPILER_MODULES := $(addprefix src/xa_,ir_asm.aln ir_asm_enc.aln obj_elf.aln obj_macho.aln obj_coff.aln obj_wasm.aln stdlib.aln stdlib_embed.aln air.aln air_fmt.aln air_verify.aln air_verify_term.aln air_selftest.aln air_lower.aln air_lower_plan.aln air_lower_expr.aln air_lower_mod.aln air_lower_dual.aln air_lower_h2l.aln air_lower_h2l_ops.aln air_lower_h2l_flow.aln air_lower_tvec.aln ffi_abi.aln air_rt.aln air_rt_expand.aln air_rt_core.aln air_rt_core_str.aln air_rt_link.aln air_rt_link_b.aln air_rt_pal.aln air_rt_pal_ffi.aln air_rt_pal_lib.aln air_rt_pal_win.aln air_rt_w1_num.aln air_rt_w1_num_big.aln air_rt_w1_data.aln air_rt_w1_data_hamt_a.aln air_rt_w1_data_hamt_b.aln air_rt_w1_data_str.aln air_rt_w1_data_pvec.aln air_rt_w1_data_bytes.aln air_rt_w1_data_poly.aln air_rt_w1_data_aead.aln air_rt_w1_data_blake2b.aln air_rt_w1_data_sha1.aln air_rt_w1_data_hmac.aln air_rt_w1_data_modexp.aln air_rt_w1_data_siv.aln air_rt_w1_sys.aln air_rt_w1_sys_gc.aln air_rt_w1_sys_gc_b.aln air_rt_w1_sys_io.aln air_rt_w1_fd.aln air_rt_w1_r5.aln air_rt_w1_uring.aln air_rt_w2_sb.aln air_rt_w2_sb_iso.aln air_rt_w2_par.aln air_rt_w2_par_lock.aln air_rt_w2_par_pool.aln air_rt_w2_par_tcp.aln air_rt_x64_tmpl.aln air_rt_x64_tmpl_core.aln air_rt_x64_tmpl_num.aln air_rt_x64_tmpl_data.aln air_rt_x64_tmpl_sys.aln air_rt_x64_tmpl_sb.aln air_rt_x64_tmpl_par.aln air_rt_x64_tmpl_pal.aln air_opt.aln air_opt_b.aln air_opt_airh.aln air_opt_sroa.aln air_opt_ipa.aln air_opt_ipa_ret.aln air_opt_airl_a.aln air_opt_airl_a2.aln air_opt_licm.aln air_opt_loop.aln air_opt_loop_vec.aln air_opt_loop_vec_u8.aln air_opt_loop_slp.aln air_opt_loop_bw.aln air_opt_kb.aln air_opt_airl_c.aln air_opt_airl_b.aln air_opt_pwf.aln air_opt_selftest.aln air_ra.aln air_ra_live.aln air_ra_alloc.aln air_ra_emit.aln be_x64.aln be_x64_isel_a.aln be_x64_isel_a2.aln be_x64_isel_b.aln be_x64_isel_c.aln be_x64_term.aln be_x64_peep.aln be_x64_peep_b.aln be_x64_opts_a.aln be_x64_opts_a2.aln be_x64_opts_b.aln be_x64_api.aln be_x64_api_b.aln be_x64_selftest_a.aln be_x64_selftest_b.aln be_x64_leaf.aln be_leaf_iv.aln be_leaf_rw.aln be_leaf_rw2.aln be_leaf_rw3.aln be_leaf_unify.aln be_leaf_splice.aln be_leaf_fixtures.aln be_leaf_tests.aln be_leaf_frame.aln be_leaf_mir.aln be_leaf_a64.aln be_leaf_unwind.aln be_leaf_meta.aln be_leaf_tests_b.aln be_leaf_tests_c.aln be_x64_media_leaf.aln be_x64_r5_leaf.aln be_a64.aln be_a64_asm_a.aln be_a64_asm_b.aln be_a64_elf.aln be_a64_abi.aln be_a64_isel_a.aln be_a64_isel_b.aln be_a64_term.aln be_a64_api_a.aln be_a64_api_b.aln be_a64_peep.aln be_a64_prog_a.aln be_a64_prog_b.aln be_a64_media_leaf.aln be_a64_r5_leaf.aln be_a64_selftest_a.aln be_a64_selftest_b.aln be_wasm.aln be_wasm_isel.aln be_wasm_isel_b.aln be_wasm_vec.aln be_wasm_vec_b.aln be_wasm_diet.aln be_wasm_cfg.aln be_wasm_media_leaf.aln be_wasm_r5_leaf.aln comp_mac.aln comp_mac_struct.aln comp_newtype.aln comp_mac_match.aln comp_mpat.aln comp_mac_expand.aln comp_mac_expand_b.aln comp_mac_hygiene.aln comp_mac_module.aln comp_traits.aln comp_traits_mono.aln comp_traits_prepass.aln comp_traits_mp.aln comp_traits_at.aln comp_traits_xu.aln comp_tref.aln comp_trdyn.aln comp_types.aln comp_types_unify.aln comp_types_join.aln comp_types_bipoly.aln comp_types_apply.aln comp_types_chk.aln comp_types_strict.aln comp_nt_erase.aln comp_o2.aln comp_o2_rewrite.aln comp_o2_fbip.aln air_opt_r2.aln air_opt_r3.aln air_opt_r4.aln air_opt_lsr.aln air_opt_r5.aln air_opt_r6.aln air_opt_r7.aln air_opt_r8.aln comp_o2_noalloc.aln comp_caps.aln comp_caps_check.aln comp_borrow.aln comp_effclaim.aln comp_sym.aln comp_vecn.aln comp_vecn_lin.aln comp_vecn_unify.aln comp_refine.aln comp_refine_ctr.aln comp_rec.aln comp_rec_ty.aln comp_mty.aln comp_mod.aln comp_mod_b.aln comp_mod_xao.aln comp_mod_iface.aln comp_mod_macro.aln comp_mod_mprelude.aln comp_mod_mir.aln comp_mod_tramp.aln comp_mod_m4b.aln comp_mod_m4b_b.aln comp_mod_obj.aln comp_mod_freestanding.aln comp_modscope.aln comp_word.aln comp_aead_x64.aln comp_aead_simd_x64.aln comp_aead_a64.aln dwarf_cfi.aln dwarf.aln dwarf_obj.aln dwarf_stmt.aln dwarf_a64.aln dwarf_loc.aln acr_driver.aln acr_x64_switch.aln acr_a64_switch.aln acr_links.aln acr_runtime.aln acr_runtime_core.aln acr_runtime_sched.aln acr_dirty_io.aln acr_dirty_io_pool.aln acr_reactor.aln acr_reactor_uring.aln acr_reactor_core.aln acr_reactor_net.aln acr_reactor_node.aln acr_reactor_tcp.aln acr_uring_pbuf.aln acr_par.aln acr_pass.aln acr_compile.aln acr_compile_a64.aln)
+COMPILER_MODULES := $(addprefix src/xa_,ir_asm.aln ir_asm_enc.aln obj_elf.aln obj_macho.aln obj_coff.aln obj_wasm.aln stdlib.aln stdlib_embed.aln air.aln air_fmt.aln air_verify.aln air_verify_term.aln air_verify_b.aln air_lower.aln air_lower_plan.aln air_lower_expr.aln air_lower_mod.aln air_lower_dual.aln air_lower_h2l.aln air_lower_h2l_ops.aln air_lower_h2l_flow.aln air_lower_tvec.aln ffi_abi.aln air_rt.aln air_rt_expand.aln air_rt_core.aln air_rt_core_str.aln air_rt_link.aln air_rt_link_b.aln air_rt_pal.aln air_rt_pal_ffi.aln air_rt_pal_lib.aln air_rt_pal_win.aln air_rt_w1_num.aln air_rt_w1_num_big.aln air_rt_w1_data.aln air_rt_w1_data_hamt_a.aln air_rt_w1_data_hamt_b.aln air_rt_w1_data_str.aln air_rt_w1_data_pvec.aln air_rt_w1_data_bytes.aln air_rt_w1_data_poly.aln air_rt_w1_data_aead.aln air_rt_w1_data_blake2b.aln air_rt_w1_data_sha1.aln air_rt_w1_data_hmac.aln air_rt_w1_data_modexp.aln air_rt_w1_data_siv.aln air_rt_w1_sys.aln air_rt_w1_sys_gc.aln air_rt_w1_sys_gc_b.aln air_rt_w1_sys_io.aln air_rt_w1_fd.aln air_rt_w1_r5.aln air_rt_w1_uring.aln air_rt_w2_sb.aln air_rt_w2_sb_iso.aln air_rt_w2_par.aln air_rt_w2_par_lock.aln air_rt_w2_par_pool.aln air_rt_w2_par_tcp.aln air_rt_x64_tmpl.aln air_rt_x64_tmpl_core.aln air_rt_x64_tmpl_num.aln air_rt_x64_tmpl_data.aln air_rt_x64_tmpl_sys.aln air_rt_x64_tmpl_sb.aln air_rt_x64_tmpl_par.aln air_rt_x64_tmpl_pal.aln air_opt.aln air_opt_b.aln air_opt_airh.aln air_opt_sroa.aln air_opt_ipa.aln air_opt_ipa_ret.aln air_opt_airl_a.aln air_opt_airl_a2.aln air_opt_licm.aln air_opt_loop.aln air_opt_loop_vec.aln air_opt_loop_vec_u8.aln air_opt_loop_slp.aln air_opt_loop_bw.aln air_opt_kb.aln air_opt_airl_c.aln air_opt_airl_b.aln air_opt_pwf.aln air_ra.aln air_ra_live.aln air_ra_alloc.aln air_ra_emit.aln be_x64.aln be_x64_isel_a.aln be_x64_isel_a2.aln be_x64_isel_b.aln be_x64_isel_c.aln be_x64_term.aln be_x64_peep.aln be_x64_peep_b.aln be_x64_opts_a.aln be_x64_opts_a2.aln be_x64_opts_b.aln be_x64_api.aln be_x64_api_b.aln be_x64_tramp.aln be_x64_leaf.aln be_leaf_iv.aln be_leaf_rw.aln be_leaf_rw2.aln be_leaf_rw3.aln be_leaf_unify.aln be_leaf_splice.aln be_leaf_fixtures.aln be_leaf_tests.aln be_leaf_frame.aln be_leaf_mir.aln be_leaf_a64.aln be_leaf_unwind.aln be_leaf_meta.aln be_leaf_tests_b.aln be_leaf_tests_c.aln be_x64_media_leaf.aln be_x64_r5_leaf.aln be_a64.aln be_a64_asm_a.aln be_a64_asm_b.aln be_a64_elf.aln be_a64_abi.aln be_a64_isel_a.aln be_a64_isel_b.aln be_a64_term.aln be_a64_api_a.aln be_a64_api_b.aln be_a64_peep.aln be_a64_prog_a.aln be_a64_prog_b.aln be_a64_media_leaf.aln be_a64_r5_leaf.aln be_a64_tramp.aln be_wasm.aln be_wasm_isel.aln be_wasm_isel_b.aln be_wasm_vec.aln be_wasm_vec_b.aln be_wasm_diet.aln be_wasm_cfg.aln be_wasm_media_leaf.aln be_wasm_r5_leaf.aln comp_mac.aln comp_mac_struct.aln comp_newtype.aln comp_mac_match.aln comp_mpat.aln comp_mac_expand.aln comp_mac_expand_b.aln comp_mac_hygiene.aln comp_mac_module.aln comp_traits.aln comp_traits_mono.aln comp_traits_prepass.aln comp_traits_mp.aln comp_traits_at.aln comp_traits_xu.aln comp_tref.aln comp_trdyn.aln comp_types.aln comp_types_unify.aln comp_types_join.aln comp_types_bipoly.aln comp_types_apply.aln comp_types_chk.aln comp_types_strict.aln comp_nt_erase.aln comp_o2.aln comp_o2_rewrite.aln comp_o2_fbip.aln air_opt_r2.aln air_opt_r3.aln air_opt_r4.aln air_opt_lsr.aln air_opt_r5.aln air_opt_r6.aln air_opt_r7.aln air_opt_r8.aln comp_o2_noalloc.aln comp_caps.aln comp_caps_check.aln comp_borrow.aln comp_effclaim.aln comp_sym.aln comp_vecn.aln comp_vecn_lin.aln comp_vecn_unify.aln comp_refine.aln comp_refine_ctr.aln comp_rec.aln comp_rec_ty.aln comp_mty.aln comp_mod.aln comp_mod_b.aln comp_mod_xao.aln comp_mod_iface.aln comp_mod_macro.aln comp_mod_mprelude.aln comp_mod_mir.aln comp_mod_tramp.aln comp_mod_m4b.aln comp_mod_m4b_b.aln comp_mod_obj.aln comp_mod_freestanding.aln comp_modscope.aln comp_word.aln comp_aead_x64.aln comp_aead_simd_x64.aln comp_aead_a64.aln dwarf_cfi.aln dwarf.aln dwarf_obj.aln dwarf_stmt.aln dwarf_a64.aln dwarf_loc.aln acr_driver.aln acr_x64_switch.aln acr_a64_switch.aln acr_links.aln acr_runtime.aln acr_runtime_core.aln acr_runtime_sched.aln acr_dirty_io.aln acr_dirty_io_pool.aln acr_reactor.aln acr_reactor_uring.aln acr_reactor_core.aln acr_reactor_net.aln acr_reactor_node.aln acr_reactor_tcp.aln acr_uring_pbuf.aln acr_par.aln acr_pass.aln acr_compile.aln acr_compile_a64.aln)
+COMPILER_SELFTEST_MODULES := $(addprefix tests/compiler/selftest/xa_,air_selftest.aln air_opt_selftest_a.aln air_opt_selftest_b.aln be_x64_selftest_a.aln be_x64_selftest_b.aln be_a64_selftest_a.aln be_a64_selftest_b.aln)
 TMPL_NON_SHARD_MODULES := $(filter-out $(TMPL_SHARDS),$(COMPILER_MODULES))
 # alien-render source shards, in concatenation order: shared core, shared Python/JS/TS/Rust renderer,
 # then Compact, Go, Erlang, C++, Swift, Kotlin, the self-tests and finally the tools/xa_render.aln CLI driver.
@@ -434,10 +435,40 @@ if cache_init && $(call cache-platform,$(DARWIN_TOOL_OPT)) && \
 fi; \
 staging=$$(mktemp -d build/.tool.XXXXXX); $(3); \
 if [ -n "$$cpath" ]; then cache_store "$$staging/tool" "$$cpath" || true; fi; \
-mv -f -- "$$staging/tool" "$@"
+[ ! -d "$@" ] && mv -f -- "$$staging/tool" "$@" || { echo "error: $@ is a directory" >&2; exit 1; }
 endef
 
 compile-native-tool = $(call cached-tool,$(1),"$<",$(call build-native-tool,$(1)))
+
+# On-demand selftest compiler (Linux-only; macOS dispatches selftests via tests/multi_target/darwin_portable_test.aln):
+# concatenates the shipped compiler aggregate with the evicted compiler selftest modules (never part of
+# build/alien-compiler or Stage-1/2/3 bootstrap) and builds a SHA-256-cached binary in build/.
+SELFTEST_COMPILER_DEP := $(if $(DARWIN_HOST),,build/alien-compiler-selftest)
+.PHONY: force-selftest-dir-guard
+force-selftest-dir-guard:
+
+build/xa_compiler_selftest_all.aln: src/xa_compiler_all.aln $(COMPILER_SELFTEST_MODULES) Makefile $(if $(wildcard build/xa_compiler_selftest_all.aln/.),force-selftest-dir-guard) | build
+	@set -eu; [ ! -d "$@" ] || { echo "error: $@ is a directory" >&2; exit 1; }; \
+	tmp=$$(mktemp build/.xa_compiler_selftest_all.XXXXXX); \
+	trap 'rm -f -- "$$tmp"' EXIT; \
+	trap 'exit 1' HUP INT TERM; \
+	first=1; for module in src/xa_compiler_all.aln $(COMPILER_SELFTEST_MODULES); do \
+		if [ "$$first" = 0 ]; then printf '\n'; fi; \
+		cat -- "$$module"; first=0; \
+	done > "$$tmp"; \
+	if [ "$$(tail -c 1 "$$tmp" | wc -l)" -eq 0 ]; then printf '\n' >> "$$tmp"; fi; \
+	chmod 644 "$$tmp"; \
+	[ ! -d "$@" ] && mv -f -- "$$tmp" "$@" || { echo "error: $@ is a directory" >&2; exit 1; }
+
+ifdef DARWIN_HOST
+.PHONY: build/alien-compiler-selftest
+build/alien-compiler-selftest:
+	@echo "build/alien-compiler-selftest is Linux-only (macOS dispatches selftests via tests/multi_target/darwin_portable_test.aln)" >&2; exit 1
+else
+build/alien-compiler-selftest: build/xa_compiler_selftest_all.aln $(compiler-prereq) $(if $(wildcard build/alien-compiler-selftest/.),force-selftest-dir-guard) | build
+	@[ ! -d "$@" ] || { echo "error: $@ is a directory" >&2; exit 1; }
+	@$(call cached-tool,xa-compile-air-m4b-elf-packed,"$<",$(call build-native-tool,xa-compile-air-m4b-elf-packed))
+endif
 
 # Build the native Alien tools (ordered LPT for optimal `make -j` scheduling).
 tools: build/alien-test build/alien build/alien-lean build/alien-air-eval build/alien-verify build/alien-eval build/alien-render build/alien-link build/alien-opt build/alien-fmt build/alien-ir-verify build/alien-fuzz build/alien-run build/alien-runner build/alien-mvc build/alien-pkg
@@ -780,7 +811,7 @@ deps: build/alien-runner
 # Run the full verification suite + proof-carrying E-Graph, renderer, fuzzer & Lean 4 self-test
 # (the Lean self-test always runs; its live-kernel checks print [SKIP] when lean is missing)
 # deps preflight runs inside alien-runner after `all` (no `make -j` race between deps and all)
-test: all
+test: all $(SELFTEST_COMPILER_DEP)
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/gen-w7-vectors.aln --check
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" CC="$(CC)" MAKE="$(MAKE)" build/alien-runner test
 
@@ -814,7 +845,7 @@ test-darwin-full:
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" $(TIMEOUT_120) build/alien-run --lib-dir lib tests/multi_target/p10_mt_apple_android_ml_test.aln
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" $(TIMEOUT_120) build/alien-run --lib-dir lib tests/multi_target/p11_mt_gpu_fp16_wasm_test.aln
 else
-test-mt: build/alien-compiler build/alien build/alien-run build/alien-eval build/alien-ir-verify
+test-mt: build/alien-compiler $(SELFTEST_COMPILER_DEP) build/alien build/alien-run build/alien-eval build/alien-ir-verify
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" timeout 120 build/alien-run --lib-dir lib tools/scripts/mt-swarm.aln selftest
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" timeout 120 build/alien-run --lib-dir lib tests/multi_target/mt_fuzz_oracle.aln --seed 42 --iters 2
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" timeout 300 build/alien-run --lib-dir lib tests/multi_target/win64_simd_spill_r16_test.aln
@@ -1924,21 +1955,21 @@ test-acr-a64: build/alien-compiler build/alien build/alien-run
 bench-acr: build/alien-compiler build/alien build/alien-run
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib bench/acr/run_acr_bench.aln
 
-air-m2-selftest: build/alien-compiler build/alien build/alien-air-eval build/alien-run
+air-m2-selftest: build/alien-compiler build/alien-compiler-selftest build/alien build/alien-air-eval build/alien-run
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" ./tests/run_air_m2_selftest.aln
 
-air-m3-selftest: build/alien-compiler build/alien build/alien-air-eval build/alien-run
+air-m3-selftest: build/alien-compiler build/alien-compiler-selftest build/alien build/alien-air-eval build/alien-run
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" ./tests/run_air_m3_selftest.aln
 
-air-m4b-selftest: build/alien-compiler build/alien build/alien-run
+air-m4b-selftest: build/alien-compiler build/alien-compiler-selftest build/alien build/alien-run
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" ./tests/run_air_m4b_selftest.aln
 
 # x86-64 W^X JIT gate: live JIT/sandboxes/defmacro, CLI --jit-aln (x86-64 + aarch64 via qemu-aarch64), PT_NOTE
 # capability checks, and the compiler self-hosting defmacro to a fixed point
-air-m4b-jit-selftest: build/alien-compiler build/alien build/alien-run build/xa_cli_all.aln
+air-m4b-jit-selftest: build/alien-compiler build/alien-compiler-selftest build/alien build/alien-run build/xa_cli_all.aln
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" ./tests/run_air_m4b_jit_selftest.aln
 
-air-m5a-selftest: build/alien-compiler build/alien build/alien-run
+air-m5a-selftest: build/alien-compiler build/alien-compiler-selftest build/alien build/alien-run
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" ./tests/run_air_m5a_selftest.aln
 
 air-m5b-selftest: build/alien-compiler build/alien build/alien-link build/alien-run
@@ -1956,7 +1987,7 @@ air-m6-selfhost: build/alien-compiler build/alien build/alien-run
 # runs): the W7 vector check, `alien-runner all` (test + examples + one core run_verify.aln reusing the test-wave
 # lean/ir-verify logs, in gate mode so tracked verif_results.json, SVGs and Markdown stay untouched), the AlienDB
 # Mobile suites, then the domain Lean proof gates.
-check: all stage0-smoke
+check: all $(SELFTEST_COMPILER_DEP) stage0-smoke
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/gen-w7-vectors.aln --check
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/gen-w8-vectors.aln --check
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" UPDATE_BENCH_DOCS=0 CC="$(CC)" MAKE="$(MAKE)" build/alien-runner all

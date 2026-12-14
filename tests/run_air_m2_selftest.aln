@@ -963,12 +963,12 @@
           nil)))))
 
 ;; Run the complete AIR M2 selftest suite inside work-dir w, returning exit code 0 or 1.
-(def run-m2-in-dir (w comp alien eval-bin) (!io !fs !exec)
+(def run-m2-in-dir (w comp st-comp alien eval-bin) (!io !fs !exec)
   (if (or (s/contains w "\"") (s/contains w "\\"))
     (progn
       (print-err (cat "FAIL: temp dir '" w "' contains quote or backslash"))
       1)
-    (let* ((be-res (sh/exec-cmd (list comp "--call" "xa-be-x64-selftest") ""))
+    (let* ((be-res (sh/exec-cmd (list st-comp "--call" "xa-be-x64-selftest") ""))
            (be-rc (at be-res 0))
            (be-out (s/rstrip-nl (cat (at be-res 1) (at be-res 2)))))
       (cond
@@ -1006,6 +1006,7 @@
 (def xa-cli-main () (!io !fs !exec !try !dyn)
   (let* ((args (cdr (sys-argv)))
          (comp (env-nonempty-or "COMPILER" "build/alien-compiler"))
+         (st-comp (tk/resolve-selftest-compiler))
          (alien (env-nonempty-or "ALIEN" "build/alien"))
          (eval-bin (env-nonempty-or "AIR_EVAL" "build/alien-air-eval"))
          (asm-chk (tk/check-assembled ".")))
@@ -1016,6 +1017,9 @@
       ((not (sh/exec-p comp))
        (print (cat "FAIL: missing " comp " (run make compiler)"))
        1)
+      ((not (sh/exec-p st-comp))
+       (print (cat "FAIL: missing " st-comp " (run make build/alien-compiler-selftest)"))
+       1)
       ((not (sh/exec-p alien))
        (print (cat "FAIL: missing " alien " (run make tools)"))
        1)
@@ -1024,4 +1028,4 @@
        1)
       (t
        (run-with-work-dir args "air-m2-selftest"
-         (lambda (w) (run-m2-in-dir w comp alien eval-bin)))))))
+         (lambda (w) (run-m2-in-dir w comp st-comp alien eval-bin)))))))

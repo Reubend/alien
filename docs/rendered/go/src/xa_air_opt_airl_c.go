@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 194 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 193 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4251,25 +4251,6 @@ func xaAirOptLIfconvFn(fn any) any {
 	} else {
 		return xaAirOptLIfconvIter(fn, 6)
 	}
-}
-
-// Self-test Cycle 3 AIR-L straight-line/loop-splice guards: forged `(fix)` param facts and immediate-return identity calls stay sound.
-func xaAirOptLC3Selftest() any {
-	s1 := alCat("(air-module c3_sl_fix\n", "  (func h_fix ((x val (fix))) -> (val) (attrs loop-opt)\n", "    (block e ((x val (fix))) (= (b i64) (l.val.bits x)) (= (r val) (l.fix.word b) (attr tag0 t)) (ret r)))\n", "  (func id_i ((x i64)) -> (i64) (attrs loop-opt)\n", "    (block e ((x i64)) (ret x)))\n", "  (func lp_fix ((x val (fix)) (n i64)) -> (val) (attrs (effects div) loop-opt)\n", "    (block e ((x val (fix)) (n i64)) (jump (h x n)))\n", "    (block h ((px val (fix)) (pn i64)) (attrs loop-header) (= (c b1) (l.le pn (i 0))) (br c d s))\n", "    (block s () (= (nn i64) (l.sub pn (i 1))) (jump (h px nn)))\n", "    (block d () (ret px)))\n", "  (func caller ((v val) (c b1) (y i64) (n i64)) -> (val) (attrs (effects trap div) loop-opt)\n", "    (block e ((v val) (c b1) (y i64) (n i64))\n", "      (= (a val) (call (sym h_fix) v))\n", "      (= (k i64) (call (sym id_i) (i 42)))\n", "      (= (z i64) (l.select c k y))\n", "      (= (b val) (call (sym lp_fix) a z))\n", "      (ret b))))\n")
-	p1 := xaAirParseStr(s1)
-	fns1 := func() any { if alTruthy(xaAirErrP(p1)) { return nil }; return xaAirOptLInlineStraightMod(xaAirModFuncs(alTail(p1))) }()
-	fc := func() any { if (fns1 == nil) { return nil }; return xaAirOptStFindFnLoop(fns1, "caller") }()
-	vr := func() any { if (fns1 == nil) { return nil }; return xaAirVerifyMod(xaAirMkMod("c3_sl_fix", nil, fns1, nil)) }()
-	ok := ((!(fc == nil)) &&
-		(!(vr == nil)) &&
-		(!(alHead(vr) == nil)) &&
-		(xaAirOptStCountCallee(fc, "h_fix") == 1) &&
-		(xaAirOptStCountCallee(fc, "id_i") == 1) &&
-		(xaAirOptStCountCallee(fc, "lp_fix") == 1))
-	return append(
-		xaAirOptLicmStFails([]any{xaAirOptLicmStCheck(ok, "c3-sl-fix-imm-loop-guards")}, nil),
-		xaAirOptR2Selftest(),
-	)
 }
 
 // True when `v` is a non-negative 60-bit fixnum safe for `fxand`/`fxor` (bitwise OR) without sign/bignum overflow.

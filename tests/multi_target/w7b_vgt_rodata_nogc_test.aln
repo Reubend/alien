@@ -3,6 +3,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import testkit :as tk)
 
 ;; Run argv and return stdout, failing fast with full diagnostics on non-zero exit.
 (def- w7b-run ((argv (list str))) -> str (!io !exec)
@@ -211,13 +212,14 @@ int main(void) {
 (def- w7b-check-vgt ((dir str) (qemu (? str))) -> bool (!io !fs !exec)
   (let ((air (cat dir "/vgt.air"))
         (exe (cat dir "/vgt_x64"))
-        (a64 (cat dir "/vgt_a64")))
+        (a64 (cat dir "/vgt_a64"))
+        (st-comp (tk/resolve-selftest-compiler)))
     (write-file air (w7b-vgt-air))
-    (w7b-run (list "build/alien-compiler" "--call" "xa-be-x64-air-elf-cli" "--" air exe))
+    (w7b-run (list st-comp "--call" "xa-be-x64-air-elf-cli" "--" air exe))
     (w7b-run (list "chmod" "+x" exe))
     (w7b-run (list exe))
     (print "[PASS] v.cmpgt-exhaustive-256-x86-64")
-    (w7b-run (list "build/alien-compiler" "--call" "xa-be-a64-air-elf-cli" "--" air a64))
+    (w7b-run (list st-comp "--call" "xa-be-a64-air-elf-cli" "--" air a64))
     (w7b-run (list "chmod" "+x" a64))
     (if (null qemu)
       (print "[SKIP] v.cmpgt-aarch64: qemu-aarch64 not found")

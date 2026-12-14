@@ -155,7 +155,8 @@
 ;; that `xa-jit-compile(-sandbox)` routes the `__xa_arch_x64_air` sentinel to the AIR x86-64 entry points.
 (def- sec-1-unit (ctx pass) (!io !fs-ro !fs !exec !try)
   (let ((alist (syms-alist-src ctx))
-        (comp (ctx-comp ctx)))
+        (comp (ctx-comp ctx))
+        (st-comp (tk/resolve-selftest-compiler)))
     (if (null alist)
       (cons nil "FAIL: could not read xa-air-rt-jit-syms from the compiler")
       (let* ((forms "((def sq (n) (* n n)) (def mk (x) (list x 'hi \"str\" 1.5)))")
@@ -166,7 +167,7 @@
              (far-sb (cat "(" spin " " alist " 139637976727552 \"none\")"))
              (st (run-checks
                    (list
-                     (list "xa-be-x64-selftest" (list comp "--call" "xa-be-x64-selftest") 'pfx "(t ")
+                     (list "xa-be-x64-selftest" (list st-comp "--call" "xa-be-x64-selftest") 'pfx "(t ")
                      (list "x64 JIT near package" (list comp "--call" "xa-compile-air-x64-to-jit" "--args" near) 'pkg 134217728)
                      (list "x64 JIT sandbox near package" (list comp "--call" "xa-compile-air-x64-to-jit-sandbox" "--args" near-sb) 'pkg 134217728)
                      (list "x64 JIT far 48-bit package (veneers + movabs)" (list comp "--call" "xa-compile-air-x64-to-jit" "--args" far)
@@ -745,12 +746,16 @@
              (rc (sh/exec-cmd (list cc "-O2" "-std=c11" "-o" vm "tools/bootstrap/stage0_vm.c" "-lm") "")))
         (if (not (fx= (at rc 0) 0))
           (cons nil (cat "FAIL: building tools/bootstrap/stage0_vm.c (" (fmt-res rc) ")"))
-          (run-checks
-            (list
-              (list "Stage-0 VM runs xa-be-x64-selftest (incl. AIR JIT checks)"
-                    (list vm "src/xa_compiler_all.aln" "(car (xa-be-x64-selftest))") 'eq "t")
-              (list "Stage-0 VM runs xa-be-a64-selftest" (list vm "src/xa_compiler_all.aln" "(xa-be-a64-selftest)") 'eq "t"))
-            pass))))))
+          (let ((st-all "build/xa_compiler_selftest_all.aln"))
+            (if (not (sh/file-p st-all))
+              (sh/exec-cmd (list "make" "-s" st-all) "")
+              nil)
+            (run-checks
+              (list
+                (list "Stage-0 VM runs xa-be-x64-selftest (incl. AIR JIT checks)"
+                      (list vm st-all "(car (xa-be-x64-selftest))") 'eq "t")
+                (list "Stage-0 VM runs xa-be-a64-selftest" (list vm st-all "(xa-be-a64-selftest)") 'eq "t"))
+              pass)))))))
 
 ;; ============================================================================
 ;; Suite Driver & CLI Entrypoint

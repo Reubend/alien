@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 247 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 246 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2413,38 +2413,6 @@ pub fn xa_air_opt_br_select_fn(fn_: Val) -> Val {
     } else {
         tail(xa_air_opt_br_select_loop(xa_air_opt_l_fn_core(tail(r1)), 2, None))
     }
-}
-
-/// Regression test for `xa-air-opt-br-select-fn` 1-const-diamond if-conversion, `(facts fix)` preservation,
-/// and SSA dominance preservation on same-target `(br c arm arm)` where `arm` defines a value used in `join`.
-pub fn xa_air_opt_st_r1_brs_check() -> Val {
-    let src = concat("(air-module r1_brs_st\n", "  (func f_brs ((b i64)) -> (val)\n", "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c thn els))\n", "    (block thn () (= (v1 val) (h.const (i 1000)) (facts fix)) (jump join v1))\n", "    (block els () (= (v2 val) (h.const (i 1800)) (facts fix)) (jump join v2))\n", "    (block join ((r val (fix))) (ret r)))\n", "  (func f_brs_dom ((b i64)) -> (val)\n", "    (block entry ((b i64)) (= (c b1) (l.eq b (i 0))) (br c arm arm))\n", "    (block arm () (= (x val) (h.const (i 1000)) (facts fix)) (jump join))\n", "    (block join () (ret x))))\n");
-    let pr = xa_air_parse_str(src);
-    let m0 = (if al_truthy(&(xa_air_err_p(pr))) { None } else { tail(pr) });
-    let fn0 = (if m0.is_none() { None } else { xa_air_opt_st_find_fn(m0, "f_brs") });
-    let fn1 = (if fn0.is_none() { None } else { xa_air_opt_br_select_fn(fn0) });
-    let fd0 = (if m0.is_none() { None } else { xa_air_opt_st_find_fn(m0, "f_brs_dom") });
-    let fd1 = (if fd0.is_none() { None } else { xa_air_opt_br_select_fn(fd0) });
-    let m1 = if (fn1.is_none() || fd1.is_none()) {
-        None
-    } else {
-        xa_air_mk_mod(xa_air_mod_name(m0), xa_air_mod_data(m0), vec![fn1, fd1], xa_air_mod_attrs(m0))
-    };
-    xa_air_opt_st_check(
-        if (!m1.is_none()) {
-            if al_truthy(&(head(xa_air_verify_mod_opts(m1, true)))) {
-                (
-                    (xa_air_opt_st_count_op(fn1, "l.select") == 1) &&
-                    ((xa_air_fn_blocks(fn1).len() == 1) && (xa_air_opt_st_count_op(fd1, "h.const") == 1))
-                )
-            } else {
-                None
-            }
-        } else {
-            None
-        },
-        "r1-brs-const-diamond-fix"
-    )
 }
 
 /// Stage-0 predicate: true when `x` is a 61-bit signed fixnum safe for `fx*` operations.

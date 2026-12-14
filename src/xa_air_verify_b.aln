@@ -1,0 +1,1760 @@
+;;; xa_air_verify_b.aln: AIR region, heap-ptr/young/WB, Rule P1/alloc, and consume-on-reuse dataflow checks (Stage-0)
+
+;;; ============================================================================
+;;; Section 5: LIFO Regions (Catch/Arena Stack), Late Handler Uses & Arena Kill
+;;; ============================================================================
+
+;; Counts the number of active arena frames currently nested on a LIFO region stack.
+(def xa-air-v-stack-arena-depth (rstk acc)
+  (cond
+    ((null rstk) acc)
+    ((eq (car rstk) 'arena)
+     (xa-air-v-stack-arena-depth (cdr rstk) (fx+ acc 1)))
+    (t (xa-air-v-stack-arena-depth (cdr rstk) acc))))
+
+;; Returns the innermost active (catch hid blk idx) frame on a LIFO region stack, or nil.
+(def xa-air-v-stack-catch-frame (rstk)
+  (cond
+    ((null rstk) nil)
+    ((and (pairp (car rstk)) (eq (car (car rstk)) 'catch)) (car rstk))
+    (t (xa-air-v-stack-catch-frame (cdr rstk)))))
+
+;; Returns the arena nesting depth strictly below the innermost active catch frame on `rstk`.
+(def xa-air-v-stack-catch-arena-depth (rstk)
+  (cond
+    ((null rstk) 0)
+    ((and (pairp (car rstk)) (eq (car (car rstk)) 'catch))
+     (xa-air-v-stack-arena-depth (cdr rstk) 0))
+    (t (xa-air-v-stack-catch-arena-depth (cdr rstk)))))
+
+;; Rejects handler uses of SSA values defined in the same block at or after the h.catch.enter site.
+(def xa-air-v-check-late-catch-vars (vars ce-blk ce-idx valtbl fn-name blk-name src errs)
+  (if (null vars)
+    errs
+    (let* ((vn (car vars))
+           (ve (xa-air-v-val-entry vn valtbl)))
+      (if (null ve)
+        (xa-air-v-check-late-catch-vars (cdr vars) ce-blk ce-idx valtbl fn-name blk-name src errs)
+        (let ((def-blk (nth 3 ve))
+              (def-idx (nth 4 ve)))
+          (if (and (fx= def-blk ce-blk) (fx>= def-idx ce-idx))
+            (xa-air-v-check-late-catch-vars (cdr vars) ce-blk ce-idx valtbl fn-name blk-name src
+              (xa-air-v-push-err errs fn-name blk-name src
+                (cat "Catch handler uses value " (cat (str vn) " defined after h.catch.enter"))))
+            (xa-air-v-check-late-catch-vars (cdr vars) ce-blk ce-idx valtbl fn-name blk-name src errs)))))))
+
+;; Audits all instruction and terminator uses in a handler block for post-h.catch.enter definitions.
+(def xa-air-v-check-late-handler-blk (hblk ce-blk ce-idx valtbl fn-name errs)
+  (let* ((bname (xa-air-blk-name hblk))
+         (insts (xa-air-blk-insts hblk))
+         (n (xa-air-v-ninsts insts))
+         (e1 (xa-air-v-check-late-handler-insts insts 0 n ce-blk ce-idx valtbl fn-name bname errs))
+         (term (xa-air-blk-term hblk)))
+    (if (null term)
+      e1
+      (xa-air-v-check-late-catch-vars (xa-air-v-term-vars term) ce-blk ce-idx valtbl fn-name bname (xa-air-term-src term) e1))))
+
+;; Checks all instructions in a handler-reachable block for illegal late-catch variable uses.
+(def xa-air-v-check-late-handler-insts (insts i n ce-blk ce-idx valtbl fn-name blk-name errs)
+  (if (fx>= i n)
+    errs
+    (let ((inst (xa-air-v-inst-at insts i)))
+      (xa-air-v-check-late-handler-insts insts (fx+ i 1) n ce-blk ce-idx valtbl fn-name blk-name
+        (xa-air-v-check-late-catch-vars (xa-air-v-inst-vars inst) ce-blk ce-idx valtbl fn-name blk-name
+          (xa-air-inst-src inst) errs)))))
+
+;; Enqueues unvisited successor blocks onto a traversal worklist while updating the visited set.
+(def xa-air-v-push-unvisited (succs wl visited)
+  (if (null succs)
+    (cons wl visited)
+    (let ((s (car succs)))
+      (if (xa-sb-has-p s visited)
+        (xa-air-v-push-unvisited (cdr succs) wl visited)
+        (xa-air-v-push-unvisited (cdr succs) (cons s wl) (xa-sb-put s t visited))))))
+
+;; Worklist traversal checking all blocks reachable from a catch handler for post-h.catch.enter uses.
+(def xa-air-v-check-late-handler-wl (wl visited ce-blk ce-idx blocks succs-m valtbl fn-name errs)
+  (if (null wl)
+    errs
+    (let* ((bid (car wl))
+           (rem (cdr wl))
+           (blk (xa-air-v-blk-at blocks bid))
+           (e1 (xa-air-v-check-late-handler-blk blk ce-blk ce-idx valtbl fn-name errs))
+           (succs (xa-sb-get-val bid succs-m))
+           (pr (xa-air-v-push-unvisited succs rem visited)))
+      (xa-air-v-check-late-handler-wl (car pr) (cdr pr) ce-blk ce-idx blocks succs-m valtbl fn-name e1))))
+
+;; Initiates handler reachability checking (excluding re-entry to the catch block) for late variable uses.
+(def xa-air-v-check-late-handler-reach (hid ce-blk ce-idx blocks succs-m valtbl fn-name errs)
+  (if (fx= hid ce-blk)
+    errs
+    (let ((vis (xa-sb-put hid t (xa-sb-put ce-blk t (map)))))
+      (xa-air-v-check-late-handler-wl (list hid) vis ce-blk ce-idx blocks succs-m valtbl fn-name errs))))
+
+;; Abstractly executes catch/arena enter and exit ops on the LIFO region stack, flagging non-LIFO mismatches.
+(def xa-air-v-step-region-insts (insts i n b rstk blocks blkidx succs-m valtbl fn-name blk-name errs handler-targets)
+  (if (fx>= i n)
+    (list rstk errs (reverse handler-targets))
+    (let* ((inst (xa-air-v-inst-at insts i))
+           (op (xa-air-inst-op inst))
+           (opstr (str op))
+           (flags (xa-air-v-op-flags (xa-air-op-info op)))
+           (src (xa-air-inst-src inst)))
+      (cond
+        ((or (not (fx= (fxand flags 128) 0)) (equal opstr "h.catch.enter"))
+         (let* ((hes (xa-air-v-inst-handler-edges-args (xa-air-inst-args inst) blkidx nil))
+                (hid (if (pairp hes) (car (car hes)) nil))
+                (e1 (cond
+                      ((null hid) errs)
+                      ((null succs-m)
+                       (xa-air-v-check-late-handler-blk (xa-air-v-blk-at blocks hid) b i valtbl fn-name errs))
+                      (t
+                       (xa-air-v-check-late-handler-reach hid b i blocks succs-m valtbl fn-name errs))))
+                (nht (if (null hid) handler-targets (cons (list hid rstk) handler-targets)))
+                (nr (cons (list 'catch hid b i) rstk)))
+           (xa-air-v-step-region-insts insts (fx+ i 1) n b nr blocks blkidx succs-m valtbl fn-name blk-name e1 nht)))
+        ((or (not (fx= (fxand flags 256) 0)) (equal opstr "h.catch.exit"))
+         (if (or (null rstk) (not (and (pairp (car rstk)) (eq (car (car rstk)) 'catch))))
+           (xa-air-v-step-region-insts insts (fx+ i 1) n b rstk blocks blkidx succs-m valtbl fn-name blk-name
+             (xa-air-v-push-err errs fn-name blk-name src "h.catch.exit without matching active catch frame (non-LIFO)")
+             handler-targets)
+           (xa-air-v-step-region-insts insts (fx+ i 1) n b (cdr rstk) blocks blkidx succs-m valtbl fn-name blk-name errs handler-targets)))
+        ((or (not (fx= (fxand flags 32) 0)) (equal opstr "h.arena.enter"))
+         (xa-air-v-step-region-insts insts (fx+ i 1) n b (cons 'arena rstk) blocks blkidx succs-m valtbl fn-name blk-name errs handler-targets))
+        ((or (not (fx= (fxand flags 64) 0)) (equal opstr "h.arena.exit"))
+         (if (or (null rstk) (not (eq (car rstk) 'arena)))
+           (xa-air-v-step-region-insts insts (fx+ i 1) n b rstk blocks blkidx succs-m valtbl fn-name blk-name
+             (xa-air-v-push-err errs fn-name blk-name src "h.arena.exit without matching active arena frame (non-LIFO)")
+             handler-targets)
+           (xa-air-v-step-region-insts insts (fx+ i 1) n b (cdr rstk) blocks blkidx succs-m valtbl fn-name blk-name errs handler-targets)))
+        (t
+         (xa-air-v-step-region-insts insts (fx+ i 1) n b rstk blocks blkidx succs-m valtbl fn-name blk-name errs handler-targets))))))
+
+;; Propagates an exit region stack to successor blocks and flags stack mismatches at CFG merge points.
+(def xa-air-v-prop-rstack-targets (targets rstk blocks rstack-m wl in-wl fn-name src errs)
+  (if (null targets)
+    (list rstack-m wl in-wl errs)
+    (let* ((tb (car targets))
+           (rh (xa-sb-get tb rstack-m)))
+      (cond
+        ((null rh)
+         (let ((wp (xa-air-v-wl-push tb wl in-wl)))
+           (xa-air-v-prop-rstack-targets (cdr targets) rstk blocks
+             (xa-sb-put tb rstk rstack-m) (car wp) (cdr wp) fn-name src errs)))
+        ((equal (cdr rh) rstk)
+         (xa-air-v-prop-rstack-targets (cdr targets) rstk blocks rstack-m wl in-wl fn-name src errs))
+        (t
+         (let ((tbname (xa-air-blk-name (xa-air-v-blk-at blocks tb))))
+           (xa-air-v-prop-rstack-targets (cdr targets) rstk blocks rstack-m wl in-wl fn-name src
+             (xa-air-v-push-err errs fn-name tbname src
+               (cat "Region stack mismatch at merge block " (str tbname))))))))))
+
+;; Propagates the pre-catch region stack to each h.catch.enter handler target.
+(def xa-air-v-prop-rstack-handlers (hlist blocks rstack-m wl in-wl fn-name errs)
+  (if (null hlist)
+    (list rstack-m wl in-wl errs)
+    (let* ((h (car hlist))
+           (res (xa-air-v-prop-rstack-targets (list (car h)) (nth 1 h) blocks rstack-m wl in-wl fn-name nil errs)))
+      (xa-air-v-prop-rstack-handlers (cdr hlist) blocks (car res) (nth 1 res) (nth 2 res) fn-name (nth 3 res)))))
+
+;; Worklist pass verifying consistent LIFO catch/arena stacks across reachable blocks and empty stacks on exit.
+(def xa-air-v-region-depth-loop (wl in-wl blocks blkidx succs-m valtbl rstack-m fn-name errs)
+  (if (null wl)
+    (cons rstack-m errs)
+    (let* ((b (car wl))
+           (rem-wl (cdr wl))
+           (rem-iwl (xa-air-v-set-del b in-wl))
+           (rh (xa-sb-get b rstack-m))
+           (rstk (cdr rh))
+           (blk (xa-air-v-blk-at blocks b))
+           (bname (xa-air-blk-name blk))
+           (insts (xa-air-blk-insts blk))
+           (sres (xa-air-v-step-region-insts insts 0 (xa-air-v-ninsts insts) b rstk blocks blkidx succs-m valtbl fn-name bname errs nil))
+           (orstk (car sres))
+           (e1 (nth 1 sres))
+           (htargets (nth 2 sres))
+           (term (xa-air-blk-term blk))
+           (e2 (if (null term)
+                 e1
+                 (let ((top (str (xa-air-term-op term)))
+                       (tsrc (xa-air-term-src term)))
+                   (cond
+                     ((equal top "ret")
+                      (if (null orstk)
+                        e1
+                        (xa-air-v-push-err e1 fn-name bname tsrc
+                          "ret with non-empty catch/arena region stack")))
+                     ((xa-air-v-tailcall-op-p top)
+                      (if (null orstk)
+                        e1
+                        (xa-air-v-push-err e1 fn-name bname tsrc
+                          (cat top " illegal inside catch/arena region"))))
+                     (t e1)))))
+           (tedges (if (null term) nil (xa-air-v-term-edges-loop (xa-air-term-args term) blkidx nil)))
+           (tsuccs (xa-air-v-edges-to-succs tedges nil))
+           (pres1 (xa-air-v-prop-rstack-targets tsuccs orstk blocks rstack-m rem-wl rem-iwl fn-name
+                    (if (null term) nil (xa-air-term-src term)) e2))
+           (pres2 (xa-air-v-prop-rstack-handlers htargets blocks (car pres1) (nth 1 pres1) (nth 2 pres1) fn-name (nth 3 pres1))))
+      (xa-air-v-region-depth-loop (nth 1 pres2) (nth 2 pres2) blocks blkidx succs-m valtbl (car pres2) fn-name (nth 3 pres2)))))
+
+;; Moves arena-allocated SSA values deeper than the new arena depth from live avals into the killed set.
+(def xa-air-v-kill-arena-above (vnames avals killed new-ad)
+  (if (null vnames)
+    (cons avals killed)
+    (let* ((vn (car vnames))
+           (ad (xa-sb-get-val vn avals)))
+      (if (and (not (null ad)) (fx> ad new-ad))
+        (xa-air-v-kill-arena-above (cdr vnames) (xa-air-v-set-del vn avals) (xa-sb-put vn t killed) new-ad)
+        (xa-air-v-kill-arena-above (cdr vnames) avals killed new-ad)))))
+
+;; Records newly defined val destinations at the current arena depth and clears them from the killed set.
+(def xa-air-v-add-arena-dsts (dsts ad avals killed)
+  (if (null dsts)
+    (cons avals killed)
+    (let* ((d (car dsts))
+           (nm (xa-air-v-dst-name d))
+           (ty (xa-air-v-dst-type d))
+           (k2 (xa-air-v-set-del nm killed))
+           (a2 (if (and (fx> ad 0) (xa-air-v-type-is-p ty "val"))
+                 (xa-sb-put nm ad avals)
+                 avals)))
+      (xa-air-v-add-arena-dsts (cdr dsts) ad a2 k2))))
+
+;; Reports verifier errors whenever an instruction or terminator references an arena val killed by h.arena.exit.
+(def xa-air-v-check-killed-vars (vars killed emit-p fn-name blk-name src errs)
+  (if (or (null emit-p) (null vars))
+    errs
+    (let ((vn (car vars)))
+      (if (not (xa-sb-has-p vn killed))
+        (xa-air-v-check-killed-vars (cdr vars) killed emit-p fn-name blk-name src errs)
+        (xa-air-v-check-killed-vars (cdr vars) killed emit-p fn-name blk-name src
+          (xa-air-v-push-err errs fn-name blk-name src
+            (cat "Use of killed arena val " (cat (str vn) " after h.arena.exit"))))))))
+
+;; Steps arena-lifetime tracking across a block, killing values on h.arena.exit and collecting handler snapshots.
+(def xa-air-v-step-arena-insts (insts i n rstk avals killed ordered-vars blkidx emit-p fn-name blk-name errs handler-outs)
+  (if (fx>= i n)
+    (list rstk avals killed errs handler-outs)
+    (let* ((inst (xa-air-v-inst-at insts i))
+           (op (xa-air-inst-op inst))
+           (opstr (str op))
+           (flags (xa-air-v-op-flags (xa-air-op-info op)))
+           (dsts (xa-air-inst-dsts inst))
+           (src (xa-air-inst-src inst))
+           (ad (xa-air-v-stack-arena-depth rstk 0))
+           (e1 (xa-air-v-check-killed-vars (xa-air-v-inst-vars inst) killed emit-p fn-name blk-name src errs))
+           (cf (xa-air-v-stack-catch-frame rstk))
+           (nh1 (if (and (not (null cf)) (not (null (nth 1 cf))) (xa-air-v-any-call-op-p opstr))
+                  (let* ((hid (nth 1 cf))
+                         (h-ad (xa-air-v-stack-catch-arena-depth rstk))
+                         (akeys (if (or (null avals) (fx= (map-len avals) 0)) nil (map-keys avals)))
+                         (kres (xa-air-v-kill-arena-above akeys avals killed h-ad)))
+                    (cons (list (list (list hid nil t)) (car kres) (cdr kres)) handler-outs))
+                  handler-outs)))
+      (cond
+        ((or (not (fx= (fxand flags 128) 0)) (equal opstr "h.catch.enter"))
+         (let* ((hedges (xa-air-v-inst-handler-edges-args (xa-air-inst-args inst) blkidx nil))
+                (akeys (if (or (null avals) (fx= (map-len avals) 0)) nil (map-keys avals)))
+                (res (xa-air-v-kill-arena-above akeys avals killed ad))
+                (hout (list hedges (car res) (cdr res)))
+                (dk (xa-air-v-add-arena-dsts dsts ad avals killed))
+                (hid (if (pairp hedges) (car (car hedges)) nil))
+                (nr (cons (list 'catch hid 0 0) rstk)))
+           (xa-air-v-step-arena-insts insts (fx+ i 1) n nr (car dk) (cdr dk) ordered-vars blkidx emit-p fn-name blk-name e1
+             (cons hout nh1))))
+        ((or (not (fx= (fxand flags 256) 0)) (equal opstr "h.catch.exit"))
+         (let* ((nr (if (and (pairp rstk) (pairp (car rstk)) (eq (car (car rstk)) 'catch)) (cdr rstk) rstk))
+                (nad (xa-air-v-stack-arena-depth nr 0))
+                (dk (xa-air-v-add-arena-dsts dsts nad avals killed)))
+           (xa-air-v-step-arena-insts insts (fx+ i 1) n nr (car dk) (cdr dk)
+             ordered-vars blkidx emit-p fn-name blk-name e1 nh1)))
+        ((or (not (fx= (fxand flags 32) 0)) (equal opstr "h.arena.enter"))
+         (let* ((nr (cons 'arena rstk))
+                (nad (fx+ ad 1))
+                (dk (xa-air-v-add-arena-dsts dsts nad avals killed)))
+           (xa-air-v-step-arena-insts insts (fx+ i 1) n nr (car dk) (cdr dk)
+             ordered-vars blkidx emit-p fn-name blk-name e1 nh1)))
+        ((or (not (fx= (fxand flags 64) 0)) (equal opstr "h.arena.exit"))
+         (let* ((nr (if (and (pairp rstk) (eq (car rstk) 'arena)) (cdr rstk) rstk))
+                (nad (xa-air-v-stack-arena-depth nr 0))
+                (akeys (if (or (null avals) (fx= (map-len avals) 0)) nil (map-keys avals)))
+                (kres (xa-air-v-kill-arena-above akeys avals killed nad))
+                (dk (xa-air-v-add-arena-dsts dsts nad (car kres) (cdr kres))))
+           (xa-air-v-step-arena-insts insts (fx+ i 1) n nr (car dk) (cdr dk)
+             ordered-vars blkidx emit-p fn-name blk-name e1 nh1)))
+        (t
+         (let ((dk (xa-air-v-add-arena-dsts dsts ad avals killed)))
+           (xa-air-v-step-arena-insts insts (fx+ i 1) n rstk (car dk) (cdr dk)
+             ordered-vars blkidx emit-p fn-name blk-name e1 nh1)))))))
+
+;; Joins two arena-depth maps at a merge point by taking the maximum (deepest) arena depth per value.
+(def xa-air-v-merge-arena-vals-loop (keys m1 m2 acc)
+  (if (null keys)
+    acc
+    (let* ((k (car keys))
+           (v1 (xa-sb-get-val k m1))
+           (v2 (xa-sb-get-val k m2)))
+      (cond
+        ((and (null v1) (null v2)) (xa-air-v-merge-arena-vals-loop (cdr keys) m1 m2 acc))
+        ((null v1) (xa-air-v-merge-arena-vals-loop (cdr keys) m1 m2 (xa-sb-put k v2 acc)))
+        ((null v2) (xa-air-v-merge-arena-vals-loop (cdr keys) m1 m2 (xa-sb-put k v1 acc)))
+        (t
+         (let ((v (if (fx>= v1 v2) v1 v2)))
+           (xa-air-v-merge-arena-vals-loop (cdr keys) m1 m2 (xa-sb-put k v acc))))))))
+
+;; Checks key-by-key depth equality between two arena-value depth maps of equal size.
+(def xa-air-v-arena-vals-eq-loop (keys m1 m2)
+  (if (null keys)
+    t
+    (let* ((k (car keys))
+           (v1 (xa-sb-get-val k m1))
+           (v2 (xa-sb-get-val k m2)))
+      (cond
+        ((and (null v1) (null v2)) (xa-air-v-arena-vals-eq-loop (cdr keys) m1 m2))
+        ((or (null v1) (null v2)) nil)
+        ((fx= v1 v2) (xa-air-v-arena-vals-eq-loop (cdr keys) m1 m2))
+        (t nil)))))
+
+;; Tests whether two arena-value depth maps are identical for dataflow fixpoint convergence.
+(def xa-air-v-arena-vals-eq-p (m1 m2 ordered-vars)
+  (let ((n1 (if (null m1) 0 (map-len m1)))
+        (n2 (if (null m2) 0 (map-len m2))))
+    (cond
+      ((not (fx= n1 n2)) nil)
+      ((fx= n1 0) t)
+      (t (xa-air-v-arena-vals-eq-loop (map-keys m1) m1 m2)))))
+
+;; Transfers arena-depth and killed status from edge arguments to a successor block's parameters.
+(def xa-air-v-arena-edge-params (arg-ops params tb-ad aout kout aacc kacc)
+  (if (or (null arg-ops) (null params))
+    (cons aacc kacc)
+    (let* ((aop (car arg-ops))
+           (bp (car params))
+           (bnm (xa-air-v-param-name bp))
+           (bty (xa-air-v-param-type bp)))
+      (if (eq (xa-air-v-op-tag aop) 'var)
+        (let* ((anm (xa-air-v-op-arg1 aop))
+               (k2 (if (not (xa-sb-has-p anm kout)) kacc (xa-sb-put bnm t kacc)))
+               (ad (xa-sb-get-val anm aout))
+               (a2 (if (and (xa-air-v-type-is-p bty "val") (not (null ad)))
+                     (xa-sb-put bnm ad aacc)
+                     aacc)))
+          (xa-air-v-arena-edge-params (cdr arg-ops) (cdr params) tb-ad aout kout a2 k2))
+        (xa-air-v-arena-edge-params (cdr arg-ops) (cdr params) tb-ad aout kout aacc kacc)))))
+
+;; Propagates arena-value and killed sets across outgoing CFG edges, enqueuing successors on changes.
+(def xa-air-v-prop-arena-edges (edges aout kout blocks rstack-m ain-m kin-m wl in-wl ordered-vars)
+  (if (null edges)
+    (list ain-m kin-m wl in-wl)
+    (let* ((ed (car edges))
+           (tb (car ed))
+           (arg-ops (nth 1 ed))
+           (tblk (xa-air-v-blk-at blocks tb))
+           (tparams (xa-air-blk-params tblk))
+           (rh (xa-sb-get tb rstack-m))
+           (tb-ad (if (null rh) 0 (xa-air-v-stack-arena-depth (cdr rh) 0)))
+           (aclean (xa-air-v-set-del-params tparams aout))
+           (kclean (xa-air-v-set-del-params tparams kout))
+           (ep (xa-air-v-arena-edge-params arg-ops tparams tb-ad aout kout aclean kclean))
+           (edge-a (car ep))
+           (edge-k (cdr ep))
+           (old-ah (xa-sb-get tb ain-m))
+           (old-kh (xa-sb-get tb kin-m))
+           (seen-p (not (null old-ah)))
+           (new-a (cond
+                    ((null seen-p) edge-a)
+                    ((or (null (cdr old-ah)) (fx= (map-len (cdr old-ah)) 0)) edge-a)
+                    ((or (null edge-a) (fx= (map-len edge-a) 0)) (cdr old-ah))
+                    (t (xa-air-v-merge-arena-vals-loop (map-keys edge-a) (cdr old-ah) edge-a (cdr old-ah)))))
+           (new-k (if (null seen-p) edge-k (xa-air-v-set-union (cdr old-kh) edge-k ordered-vars)))
+           (changed (or (null seen-p)
+                        (not (xa-air-v-arena-vals-eq-p (cdr old-ah) new-a ordered-vars))
+                        (xa-air-v-set-grew-p (cdr old-kh) new-k)))
+           (wp (if changed (xa-air-v-wl-push tb wl in-wl) (cons wl in-wl))))
+      (xa-air-v-prop-arena-edges (cdr edges) aout kout blocks rstack-m
+        (xa-sb-put tb new-a ain-m)
+        (xa-sb-put tb new-k kin-m)
+        (car wp) (cdr wp) ordered-vars))))
+
+;; Propagates mid-block catch/call arena snapshots to handler targets during arena dataflow.
+(def xa-air-v-prop-arena-handlers (houts blocks rstack-m ain-m kin-m wl in-wl ordered-vars)
+  (if (null houts)
+    (list ain-m kin-m wl in-wl)
+    (let* ((ho (car houts))
+           (res (xa-air-v-prop-arena-edges (car ho) (nth 1 ho) (nth 2 ho) blocks rstack-m ain-m kin-m wl in-wl ordered-vars)))
+      (xa-air-v-prop-arena-handlers (cdr houts) blocks rstack-m (car res) (nth 1 res) (nth 2 res) (nth 3 res) ordered-vars))))
+
+;; Forward fixpoint dataflow computing may-be-arena-allocated and may-be-killed value sets across blocks.
+(def xa-air-v-arena-df-loop (wl in-wl blocks blkidx rstack-m ain-m kin-m ordered-vars)
+  (if (null wl)
+    (cons ain-m kin-m)
+    (let* ((b (car wl))
+           (rem-wl (cdr wl))
+           (rem-iwl (xa-air-v-set-del b in-wl))
+           (rh (xa-sb-get b rstack-m)))
+      (if (null rh)
+        (xa-air-v-arena-df-loop rem-wl rem-iwl blocks blkidx rstack-m ain-m kin-m ordered-vars)
+        (let* ((rstk (cdr rh))
+               (blk (xa-air-v-blk-at blocks b))
+               (insts (xa-air-blk-insts blk))
+               (ai (let ((h (xa-sb-get b ain-m))) (if (null h) (map) (cdr h))))
+               (ki (let ((h (xa-sb-get b kin-m))) (if (null h) (map) (cdr h))))
+               (sres (xa-air-v-step-arena-insts insts 0 (xa-air-v-ninsts insts) rstk ai ki ordered-vars blkidx nil nil nil nil nil))
+               (orstk (car sres))
+               (aout (nth 1 sres))
+               (kout (nth 2 sres))
+               (houts0 (nth 4 sres))
+               (term (xa-air-blk-term blk))
+               (cf (xa-air-v-stack-catch-frame orstk))
+               (houts (if (and (not (null term)) (not (null cf)) (not (null (nth 1 cf))) (equal (str (xa-air-term-op term)) "h.catch-ret"))
+                        (let* ((hid (nth 1 cf))
+                               (h-ad (xa-air-v-stack-catch-arena-depth orstk))
+                               (akeys (if (or (null aout) (fx= (map-len aout) 0)) nil (map-keys aout)))
+                               (kres (xa-air-v-kill-arena-above akeys aout kout h-ad)))
+                          (cons (list (list (list hid nil t)) (car kres) (cdr kres)) houts0))
+                        houts0))
+               (tedges (if (null term) nil (xa-air-v-term-edges-loop (xa-air-term-args term) blkidx nil)))
+               (p1 (xa-air-v-prop-arena-edges tedges aout kout blocks rstack-m ain-m kin-m rem-wl rem-iwl ordered-vars))
+               (p2 (xa-air-v-prop-arena-handlers houts blocks rstack-m (car p1) (nth 1 p1) (nth 2 p1) (nth 3 p1) ordered-vars)))
+          (xa-air-v-arena-df-loop (nth 2 p2) (nth 3 p2) blocks blkidx rstack-m (car p2) (nth 1 p2) ordered-vars))))))
+
+;; Emits final use-after-h.arena.exit diagnostics across all blocks using the converged arena dataflow result.
+(def xa-air-v-arena-emit-blks (blocks b nb rstack-m ain-m kin-m ordered-vars blkidx fn-name errs)
+  (if (fx>= b nb)
+    errs
+    (let* ((rh (xa-sb-get b rstack-m))
+           (rstk (if (null rh) nil (cdr rh)))
+           (blk (xa-air-v-blk-at blocks b))
+           (bname (xa-air-blk-name blk))
+           (insts (xa-air-blk-insts blk))
+           (ai (let ((h (xa-sb-get b ain-m))) (if (null h) (map) (cdr h))))
+           (ki (let ((h (xa-sb-get b kin-m))) (if (null h) (map) (cdr h))))
+           (sres (xa-air-v-step-arena-insts insts 0 (xa-air-v-ninsts insts) rstk ai ki ordered-vars blkidx t fn-name bname errs nil))
+           (kout (nth 2 sres))
+           (e1 (nth 3 sres))
+           (term (xa-air-blk-term blk))
+           (e2 (if (null term)
+                 e1
+                 (xa-air-v-check-killed-vars (xa-air-v-term-vars term) kout t fn-name bname (xa-air-term-src term) e1))))
+      (xa-air-v-arena-emit-blks blocks (fx+ b 1) nb rstack-m ain-m kin-m ordered-vars blkidx fn-name e2))))
+
+;; Checks unreachable blocks in isolation for non-LIFO region ops and ret/tailcall with open regions.
+(def xa-air-v-check-unreach-regions (blocks b nb rstack-m blkidx succs-m valtbl fn-name errs)
+  (cond
+    ((fx>= b nb) errs)
+    ((xa-sb-has-p b rstack-m)
+     (xa-air-v-check-unreach-regions blocks (fx+ b 1) nb rstack-m blkidx succs-m valtbl fn-name errs))
+    (t
+     (let* ((blk (xa-air-v-blk-at blocks b))
+            (bname (xa-air-blk-name blk))
+            (insts (xa-air-blk-insts blk))
+            (sres (xa-air-v-step-region-insts insts 0 (xa-air-v-ninsts insts) b nil blocks blkidx succs-m valtbl fn-name bname errs nil))
+            (orstk (car sres))
+            (e1 (nth 1 sres))
+            (term (xa-air-blk-term blk))
+            (e2 (if (null term)
+                  e1
+                  (let ((top (str (xa-air-term-op term)))
+                        (tsrc (xa-air-term-src term)))
+                    (cond
+                      ((and (equal top "ret") (not (null orstk)))
+                       (xa-air-v-push-err e1 fn-name bname tsrc "ret with non-empty catch/arena region stack"))
+                      ((and (xa-air-v-tailcall-op-p top) (not (null orstk)))
+                       (xa-air-v-push-err e1 fn-name bname tsrc (cat top " illegal inside catch/arena region")))
+                      (t e1))))))
+       (xa-air-v-check-unreach-regions blocks (fx+ b 1) nb rstack-m blkidx succs-m valtbl fn-name e2)))))
+
+;; Orchestrates LIFO catch/arena stack verification and (when arena ops exist) arena lifetime kill checking.
+(def xa-air-v-check-regions-cfg (fn ordered-vars check-arena-p succs-m errs)
+  (let* ((blocks (xa-air-fn-blocks fn))
+         (nb (xa-air-v-nblks blocks))
+         (blkidx (xa-air-fn-blkidx fn))
+         (valtbl (xa-air-fn-valtbl fn))
+         (fn-name (xa-air-fn-name fn))
+         (dres (xa-air-v-region-depth-loop (list 0) (xa-sb-put 0 t (map)) blocks blkidx succs-m valtbl
+                 (xa-sb-put 0 nil (map)) fn-name errs))
+         (rstack-m (car dres))
+         (e1 (cdr dres))
+         (e2 (xa-air-v-check-unreach-regions blocks 0 nb rstack-m blkidx succs-m valtbl fn-name e1)))
+    (if (null check-arena-p)
+      (cons rstack-m e2)
+      (let ((ares (xa-air-v-arena-df-loop (list 0) (xa-sb-put 0 t (map)) blocks blkidx rstack-m
+                    (xa-sb-put 0 (map) (map)) (xa-sb-put 0 (map) (map)) ordered-vars)))
+        (cons rstack-m
+          (xa-air-v-arena-emit-blks blocks 0 nb rstack-m (car ares) (cdr ares) ordered-vars blkidx fn-name e2))))))
+
+;; Builds the CFG and runs region verification with optional arena-kill checking.
+(def xa-air-v-check-regions-ext (fn ordered-vars check-arena-p errs)
+  (let* ((blocks (xa-air-fn-blocks fn))
+         (nb (xa-air-v-nblks blocks))
+         (blkidx (xa-air-fn-blkidx fn))
+         (cfg (xa-air-v-build-cfg-loop blocks 0 nb blkidx (map) (map) (map) (map) (map))))
+    (xa-air-v-check-regions-cfg fn ordered-vars check-arena-p (nth 1 cfg) errs)))
+
+;; Runs full catch/arena region and arena-kill verification on a function.
+(def xa-air-v-check-regions (fn ordered-vars errs)
+  (xa-air-v-check-regions-ext fn ordered-vars t errs))
+
+;;; ============================================================================
+;;; Section 6: Heap-Ptr Taint, Young Recomputation & Write Barrier Check
+;;; ============================================================================
+
+;; Tests whether any var operand in an argument list is present in a taint or tracking map.
+(def xa-air-v-args-any-in-map-p (args m)
+  (if (null args)
+    nil
+    (let ((a (car args)))
+      (if (and (eq (xa-air-v-op-tag a) 'var)
+               (xa-sb-has-p (xa-air-v-op-arg1 a) m))
+        t
+        (xa-air-v-args-any-in-map-p (cdr args) m)))))
+
+;; Tests whether an instruction introduces or propagates a raw heap ptr (l.addr/l.alloc or tainted ptr input).
+(def xa-air-v-inst-defines-heap-ptr-p (inst hptrs)
+  (let ((dsts (xa-air-inst-dsts inst))
+        (opstr (str (xa-air-inst-op inst))))
+    (cond
+      ((null dsts) nil)
+      ((or (equal opstr "l.addr") (equal opstr "l.alloc") (equal opstr "l.alloc.fill")) t)
+      ((xa-air-v-type-is-p (xa-air-v-dst-type (car dsts)) "ptr")
+       (xa-air-v-args-any-in-map-p (xa-air-inst-args inst) hptrs))
+      (t nil))))
+
+;; Scans a block's instructions to taint newly defined heap-derived ptr SSA values.
+(def xa-air-v-heap-ptr-insts (insts i n m changed)
+  (if (fx>= i n)
+    (cons m changed)
+    (let* ((inst (xa-air-v-inst-at insts i))
+           (dsts (xa-air-inst-dsts inst)))
+      (if (and (pairp dsts) (xa-air-v-inst-defines-heap-ptr-p inst m))
+        (let ((dnm (xa-air-v-dst-name (car dsts))))
+          (if (not (xa-sb-has-p dnm m))
+            (xa-air-v-heap-ptr-insts insts (fx+ i 1) n (xa-sb-put dnm t m) t)
+            (xa-air-v-heap-ptr-insts insts (fx+ i 1) n m changed)))
+        (xa-air-v-heap-ptr-insts insts (fx+ i 1) n m changed)))))
+
+;; Propagates heap-pointer taint from CFG edge arguments into successor block parameters.
+(def xa-air-v-heap-ptr-edge-params (arg-ops params hptrs changed)
+  (if (or (null arg-ops) (null params))
+    (cons hptrs changed)
+    (let* ((aop (car arg-ops))
+           (pname (xa-air-v-param-name (car params))))
+      (if (and (eq (xa-air-v-op-tag aop) 'var)
+               (xa-sb-has-p (xa-air-v-op-arg1 aop) hptrs)
+               (not (xa-sb-has-p pname hptrs)))
+        (xa-air-v-heap-ptr-edge-params (cdr arg-ops) (cdr params) (xa-sb-put pname t hptrs) t)
+        (xa-air-v-heap-ptr-edge-params (cdr arg-ops) (cdr params) hptrs changed)))))
+
+;; Propagates heap-pointer taint along all outgoing CFG edges of a block.
+(def xa-air-v-heap-ptr-prop-edges (edges blocks hptrs changed)
+  (if (null edges)
+    (cons hptrs changed)
+    (let* ((ed (car edges))
+           (tb (car ed))
+           (tparams (xa-air-blk-params (xa-air-v-blk-at blocks tb)))
+           (res (xa-air-v-heap-ptr-edge-params (nth 1 ed) tparams hptrs changed)))
+      (xa-air-v-heap-ptr-prop-edges (cdr edges) blocks (car res) (cdr res)))))
+
+;; Iterates heap-pointer taint propagation over all blocks and edges until fixpoint.
+(def xa-air-v-heap-ptr-fixpoint (blocks b nb edges-m hptrs changed)
+  (if (fx>= b nb)
+    (if (null changed) hptrs (xa-air-v-heap-ptr-fixpoint blocks 0 nb edges-m hptrs nil))
+    (let* ((blk (xa-air-v-blk-at blocks b))
+           (insts (xa-air-blk-insts blk))
+           (r1 (xa-air-v-heap-ptr-insts insts 0 (xa-air-v-ninsts insts) hptrs changed))
+           (edges (xa-sb-get-val b edges-m))
+           (r2 (xa-air-v-heap-ptr-prop-edges edges blocks (car r1) (cdr r1))))
+      (xa-air-v-heap-ptr-fixpoint blocks (fx+ b 1) nb edges-m (car r2) (cdr r2)))))
+
+;; Computes the set of all SSA ptr values that may point into the GC-managed heap.
+(def xa-air-v-compute-heap-ptrs (blocks edges-m)
+  (xa-air-v-heap-ptr-fixpoint blocks 0 (xa-air-v-nblks blocks) edges-m (map) nil))
+
+;; Lists low-level store/atomic opcodes that bypass the GC write barrier and require a young base for val stores.
+(def xa-air-v-wb-op-p (opstr)
+  (or (equal opstr "l.store")
+      (equal opstr "l.store.vol")
+      (equal opstr "l.storex")
+      (equal opstr "l.store.rel")
+      (equal opstr "l.store.sc")
+      (equal opstr "l.cas")
+      (equal opstr "l.xchg")
+      (equal opstr "v.store")))
+
+;; Extracts the stored value operand(s) from a barrier-less store, l.xchg, or l.cas instruction.
+(def xa-air-v-wb-val-ops (opstr args)
+  (let* ((has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
+         (rem (if has-ty (cdr args) args)))
+    (cond
+      ((or (equal opstr "l.store") (equal opstr "l.store.vol") (equal opstr "l.store.rel")
+           (equal opstr "l.store.sc") (equal opstr "l.xchg"))
+       (if (and (pairp rem) (pairp (cdr (cdr rem)))) (list (nth 2 rem)) nil))
+      ((equal opstr "l.cas")
+       (if (and (pairp rem) (pairp (cdr (cdr (cdr rem)))))
+         (list (nth 2 rem) (nth 3 rem))
+         nil))
+      ((or (equal opstr "l.storex") (equal opstr "v.store"))
+       (if (pairp rem) (list (car (reverse rem))) nil))
+      (t nil))))
+
+;; Tests whether any operand in a list has GC-managed val type.
+(def xa-air-v-any-op-is-val-p (ops valtbl)
+  (cond
+    ((null ops) nil)
+    ((xa-air-v-type-is-p (xa-air-v-op-type (car ops) valtbl) "val") t)
+    (t (xa-air-v-any-op-is-val-p (cdr ops) valtbl))))
+
+;; Rejects barrier-less val stores into a val or heap-ptr base not provably young (requiring l.store.wb).
+(def xa-air-v-check-wb-inst (inst valtbl hptrs yset emit-p fn-name blk-name errs)
+  (if (null emit-p)
+    errs
+    (let ((opstr (str (xa-air-inst-op inst))))
+      (if (null (xa-air-v-wb-op-p opstr))
+        errs
+        (let* ((args (xa-air-inst-args inst))
+               (has-ty (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)))
+               (mty (if has-ty (xa-air-v-op-arg1 (car args)) nil))
+               (rem (if has-ty (cdr args) args))
+               (base-op (if (pairp rem) (car rem) nil))
+               (val-ops (xa-air-v-wb-val-ops opstr args))
+               (is-val-store (or (xa-air-v-type-is-p mty "val")
+                                 (xa-air-v-any-op-is-val-p val-ops valtbl))))
+          (if (or (null is-val-store) (not (eq (xa-air-v-op-tag base-op) 'var)))
+            errs
+            (let* ((bname (xa-air-v-op-arg1 base-op))
+                   (bty (xa-air-v-val-type bname valtbl))
+                   (needs-young (or (xa-air-v-type-is-p bty "val")
+                                    (xa-sb-has-p bname hptrs))))
+              (if (and needs-young (not (xa-sb-has-p bname yset)))
+                (xa-air-v-push-err errs fn-name blk-name (xa-air-inst-src inst)
+                  (xa-cat4 "Plain " opstr " of val into non-young base "
+                    (cat (str bname) " (requires l.store.wb)")))
+                errs))))))))
+
+;; Tests whether an h.refine operand list attempts to assert the young fact.
+(def xa-air-v-args-have-young-fact-p (args)
+  (if (null args)
+    nil
+    (let ((a (car args)))
+      (if (and (eq (xa-air-v-op-tag a) 'imm-fact)
+               (equal (str (xa-air-v-op-arg1 a)) "young"))
+        t
+        (xa-air-v-args-have-young-fact-p (cdr args))))))
+
+;; Rejects destinations carrying a young fact not backed by the verifier's recomputed young set.
+(def xa-air-v-check-young-dsts (dsts opstr args valtbl inst-facts yset emit-p fn-name blk-name src errs)
+  (if (or (null emit-p) (null dsts))
+    errs
+    (let* ((dname (xa-air-v-dst-name (car dsts)))
+           (vfacts (xa-air-v-val-facts dname valtbl))
+           (has-y (or (xa-air-v-has-fact-p vfacts "young")
+                      (xa-air-v-has-fact-p inst-facts "young")
+                      (and (equal opstr "h.refine") (xa-air-v-args-have-young-fact-p args)))))
+      (if (and has-y (not (xa-sb-has-p dname yset)))
+        (xa-air-v-check-young-dsts (cdr dsts) opstr args valtbl inst-facts yset emit-p fn-name blk-name src
+          (xa-air-v-push-err errs fn-name blk-name src
+            (cat "Value " (cat (str dname) " carries young fact but is not provably young"))))
+        (xa-air-v-check-young-dsts (cdr dsts) opstr args valtbl inst-facts yset emit-p fn-name blk-name src errs)))))
+
+;; Recomputes provably young values through a block, killing at safepoints/arenas and birthing on small l.alloc.
+(def xa-air-v-step-young-insts (insts i n yset valtbl hptrs fn-map priv-p emit-p fn-name blk-name errs)
+  (if (fx>= i n)
+    (cons yset errs)
+    (let* ((inst (xa-air-v-inst-at insts i))
+           (op (xa-air-inst-op inst))
+           (opstr (str op))
+           (args (xa-air-inst-args inst))
+           (dsts (xa-air-inst-dsts inst))
+           (ifacts (xa-air-inst-facts inst))
+           (src (xa-air-inst-src inst))
+           (flags (xa-air-v-op-flags (xa-air-op-info op)))
+           (e1 (if priv-p errs (xa-air-v-check-wb-inst inst valtbl hptrs yset emit-p fn-name blk-name errs)))
+           (kills-y (or (xa-air-v-safepoint-op-p inst opstr flags fn-map priv-p)
+                        (not (fx= (fxand flags 96) 0))
+                        (equal opstr "h.arena.enter")
+                        (equal opstr "h.arena.exit")))
+           (y1 (if kills-y (map) yset))
+           (y2 (cond
+                 ((or (equal opstr "l.alloc") (equal opstr "l.alloc.fill"))
+                  (if (and (pairp dsts) (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-i))
+                    (let ((sz (xa-air-v-op-arg1 (car args))))
+                      (if (and (> sz 0) (<= sz (xa-air-young-max)) (= (mod sz 8) 0))
+                        (xa-sb-put (xa-air-v-dst-name (car dsts)) t y1)
+                        y1))
+                    y1))
+                 ((equal opstr "l.tag")
+                  (if (and (pairp dsts) (pairp args) (eq (xa-air-v-op-tag (car args)) 'var)
+                           (xa-sb-has-p (xa-air-v-op-arg1 (car args)) y1))
+                    (xa-sb-put (xa-air-v-dst-name (car dsts)) t y1)
+                    y1))
+                 (t (xa-air-v-set-del-dsts dsts y1))))
+           (e2 (xa-air-v-check-young-dsts dsts opstr args valtbl ifacts y2 emit-p fn-name blk-name src e1)))
+      (xa-air-v-step-young-insts insts (fx+ i 1) n y2 valtbl hptrs fn-map priv-p emit-p fn-name blk-name e2))))
+
+;; Propagates provably young membership from CFG edge arguments to successor block parameters.
+(def xa-air-v-young-edge-params (arg-ops params yout m)
+  (if (or (null arg-ops) (null params))
+    m
+    (let* ((aop (car arg-ops))
+           (pname (xa-air-v-param-name (car params))))
+      (if (and (eq (xa-air-v-op-tag aop) 'var)
+               (xa-sb-has-p (xa-air-v-op-arg1 aop) yout))
+        (xa-air-v-young-edge-params (cdr arg-ops) (cdr params) yout (xa-sb-put pname t m))
+        (xa-air-v-young-edge-params (cdr arg-ops) (cdr params) yout m)))))
+
+;; Computes the must-be-young set at block entry by intersecting incoming edges (emptying on handler edges).
+(def xa-air-v-young-meet-in (in-edges bparams yout-m ordered-vars acc has-any)
+  (if (null in-edges)
+    (if has-any acc (map))
+    (let* ((ed (car in-edges))
+           (pred (car ed))
+           (arg-ops (nth 1 ed))
+           (handler-p (nth 2 ed))
+           (ph (xa-sb-get pred yout-m)))
+      (cond
+        ((null ph)
+         (xa-air-v-young-meet-in (cdr in-edges) bparams yout-m ordered-vars acc has-any))
+        (handler-p (map))
+        (t
+         (let* ((py (cdr ph))
+                (clean-py (xa-air-v-set-del-params bparams py))
+                (edge-y (xa-air-v-young-edge-params arg-ops bparams py clean-py)))
+           (if (null has-any)
+             (xa-air-v-young-meet-in (cdr in-edges) bparams yout-m ordered-vars edge-y t)
+             (xa-air-v-young-meet-in (cdr in-edges) bparams yout-m ordered-vars
+               (xa-air-v-set-inter acc edge-y ordered-vars) t))))))))
+
+;; Tests whether a block's instruction sequence contains any non-tail call instruction.
+(def xa-air-v-blk-has-catch-call-p (insts i n)
+  (if (fx>= i n)
+    nil
+    (let ((opstr (str (xa-air-inst-op (xa-air-v-inst-at insts i)))))
+      (if (xa-air-v-any-call-op-p opstr)
+        t
+        (xa-air-v-blk-has-catch-call-p insts (fx+ i 1) n)))))
+
+;; Forward must-analysis worklist computing provably young entry and exit sets across reachable blocks.
+(def xa-air-v-young-df-loop (wl in-wl blocks succs-m in-edges-m yin-m yout-m valtbl hptrs fn-map priv-p ordered-vars)
+  (if (null wl)
+    (cons yin-m yout-m)
+    (let* ((b (car wl))
+           (rem-wl (cdr wl))
+           (rem-iwl (xa-air-v-set-del b in-wl))
+           (blk (xa-air-v-blk-at blocks b))
+           (bparams (xa-air-blk-params blk))
+           (new-yin (if (fx= b 0)
+                      (map)
+                      (let ((ies (xa-sb-get-val b in-edges-m)))
+                        (xa-air-v-young-meet-in ies
+                          bparams yout-m ordered-vars nil nil))))
+           (old-yin-h (xa-sb-get b yin-m))
+           (old-yout-h (xa-sb-get b yout-m))
+           (need-run (or (null old-yout-h)
+                         (null old-yin-h)
+                         (not (xa-air-v-set-eq-p (cdr old-yin-h) new-yin ordered-vars)))))
+      (if (null need-run)
+        (xa-air-v-young-df-loop rem-wl rem-iwl blocks succs-m in-edges-m yin-m yout-m valtbl hptrs fn-map priv-p ordered-vars)
+        (let* ((insts (xa-air-blk-insts blk))
+               (sres (xa-air-v-step-young-insts insts 0 (xa-air-v-ninsts insts) new-yin valtbl hptrs fn-map priv-p nil nil nil nil))
+               (new-yout (car sres))
+               (succs (xa-sb-get-val b succs-m))
+               (wp (if (or (null old-yout-h) (not (xa-air-v-set-eq-p (cdr old-yout-h) new-yout ordered-vars)))
+                     (xa-air-v-wl-push-list succs rem-wl rem-iwl)
+                     (cons rem-wl rem-iwl))))
+          (xa-air-v-young-df-loop (car wp) (cdr wp) blocks succs-m in-edges-m
+            (xa-sb-put b new-yin yin-m)
+            (xa-sb-put b new-yout yout-m)
+            valtbl hptrs fn-map priv-p ordered-vars))))))
+
+;; Rejects block parameters carrying a young fact that does not hold on all incoming paths.
+(def xa-air-v-check-young-blk-params (params yin valtbl fn-name blk-name errs)
+  (if (null params)
+    errs
+    (let* ((p (car params))
+           (nm (xa-air-v-param-name p))
+           (pfacts (xa-air-v-param-facts p))
+           (vfacts (xa-air-v-val-facts nm valtbl))
+           (has-y (or (xa-air-v-has-fact-p pfacts "young")
+                      (xa-air-v-has-fact-p vfacts "young"))))
+      (if (and has-y (not (xa-sb-has-p nm yin)))
+        (xa-air-v-check-young-blk-params (cdr params) yin valtbl fn-name blk-name
+          (xa-air-v-push-err errs fn-name blk-name nil
+            (cat "Parameter " (cat (str nm) " carries young fact but is not provably young on all paths"))))
+        (xa-air-v-check-young-blk-params (cdr params) yin valtbl fn-name blk-name errs)))))
+
+;; Emits young-fact and write-barrier violations across all blocks using converged young entry sets.
+(def xa-air-v-young-emit-blks (blocks b nb rpo-num yin-m valtbl hptrs fn-map priv-p fn-name errs)
+  (if (fx>= b nb)
+    errs
+    (let* ((blk (xa-air-v-blk-at blocks b))
+           (bname (xa-air-blk-name blk))
+           (yin (if (not (xa-sb-has-p b rpo-num))
+                  (map)
+                  (let ((h (xa-sb-get b yin-m))) (if (null h) (map) (cdr h)))))
+           (e1 (xa-air-v-check-young-blk-params (xa-air-blk-params blk) yin valtbl fn-name bname errs))
+           (insts (xa-air-blk-insts blk))
+           (sres (xa-air-v-step-young-insts insts 0 (xa-air-v-ninsts insts) yin valtbl hptrs fn-map priv-p t fn-name bname e1)))
+      (xa-air-v-young-emit-blks blocks (fx+ b 1) nb rpo-num yin-m valtbl hptrs fn-map priv-p fn-name (cdr sres)))))
+
+;; Runs the young recomputation dataflow pass and checks young facts and write-barrier invariants.
+(def xa-air-v-check-young-and-wb (fn rpo rpo-num succs-m in-edges-m hptrs fn-map priv-p ordered-vars errs)
+  (let* ((blocks (xa-air-fn-blocks fn))
+         (nb (xa-air-v-nblks blocks))
+         (valtbl (xa-air-fn-valtbl fn))
+         (fn-name (xa-air-fn-name fn))
+         (winit (xa-air-v-wl-init-loop rpo nil (map)))
+         (dfres (xa-air-v-young-df-loop (car winit) (cdr winit) blocks succs-m in-edges-m (map) (map)
+                  valtbl hptrs fn-map priv-p ordered-vars)))
+    (xa-air-v-young-emit-blks blocks 0 nb rpo-num (car dfres) valtbl hptrs fn-map priv-p fn-name errs)))
+
+;;; ============================================================================
+;;; Section 7: Rule P1 (ptr across safepoint) & Alloc -> Init -> Tag
+;;; ============================================================================
+
+;; Reports Rule P1 violations when an instruction or terminator reads a raw ptr poisoned by a safepoint.
+(def xa-air-v-check-p1-vars (vars poisoned emit-p fn-name blk-name src errs)
+  (if (or (null emit-p) (null vars))
+    errs
+    (let ((vn (car vars)))
+      (if (not (xa-sb-has-p vn poisoned))
+        (xa-air-v-check-p1-vars (cdr vars) poisoned emit-p fn-name blk-name src errs)
+        (xa-air-v-check-p1-vars (cdr vars) poisoned emit-p fn-name blk-name src
+          (xa-air-v-push-err errs fn-name blk-name src
+            (cat "Rule P1 violation: ptr " (cat (str vn) " used after a safepoint"))))))))
+
+;; Reports Rule P1 violations when a live heap ptr is passed to a safepointing external or closure call.
+(def xa-air-v-check-p1-call-ptrs (vars defd emit-p opstr fn-name blk-name src errs)
+  (if (or (null emit-p) (null vars))
+    errs
+    (let ((vn (car vars)))
+      (if (not (xa-sb-has-p vn defd))
+        (xa-air-v-check-p1-call-ptrs (cdr vars) defd emit-p opstr fn-name blk-name src errs)
+        (xa-air-v-check-p1-call-ptrs (cdr vars) defd emit-p opstr fn-name blk-name src
+          (xa-air-v-push-err errs fn-name blk-name src
+            (xa-cat4 "Rule P1 violation: live heap ptr " (str vn) " passed to safepointing " opstr)))))))
+
+;; Marks all currently live ptr variables in defd as poisoned upon crossing a GC safepoint.
+(def xa-air-v-poison-all (keys defd poisoned)
+  (if (null keys)
+    poisoned
+    (let ((k (car keys)))
+      (if (not (xa-sb-has-p k defd))
+        (xa-air-v-poison-all (cdr keys) defd poisoned)
+        (xa-air-v-poison-all (cdr keys) defd (xa-sb-put k t poisoned))))))
+
+;; Records newly defined ptr-typed instruction destinations into the live defd set.
+(def xa-air-v-add-ptr-dsts (dsts defd)
+  (if (null dsts)
+    defd
+    (let* ((d (car dsts))
+           (nd (if (xa-air-v-type-is-p (xa-air-v-dst-type d) "ptr")
+                 (xa-sb-put (xa-air-v-dst-name d) t defd)
+                 defd)))
+      (xa-air-v-add-ptr-dsts (cdr dsts) nd))))
+
+;; Propagates safepoint poisoning to ptr destinations derived from already-poisoned operands.
+(def xa-air-v-poison-ptr-dsts (dsts poisoned)
+  (if (null dsts)
+    poisoned
+    (let* ((d (car dsts))
+           (np (if (xa-air-v-type-is-p (xa-air-v-dst-type d) "ptr")
+                 (xa-sb-put (xa-air-v-dst-name d) t poisoned)
+                 poisoned)))
+      (xa-air-v-poison-ptr-dsts (cdr dsts) np))))
+
+;; Rule P1 pseudo-root standing for every memory word that may hold a stored raw ptr: a safepoint poisons it like a
+;; live SSA ptr, and a ptr reloaded from memory afterwards inherits that poison ("(mem)" is never an AIR SSA name).
+(def xa-air-v-p1-mem-key () "(mem)")
+
+;; True when a store or atomic writes a live SSA ptr (a member of `defd`) into memory.
+(def xa-air-v-p1-stores-ptr-p (opstr args defd)
+  (and (xa-air-v-ptr-mem-store-op-p opstr)
+       (let ((v (xa-air-v-last-arg args)))
+         (and (eq (xa-air-v-op-tag v) 'var) (xa-sb-has-p (xa-air-v-op-arg1 v) defd)))))
+
+;; True iff every block in vector `blks[i..n)` already holds vector-form instructions.
+(def- xa-air-v-p1-blks-vec-p (blks (i i64) (n i64)) -> bool
+  (cond
+    ((fx>= i n) t)
+    ((not (vecp (xa-air-blk-insts (vec-ref blks i)))) nil)
+    (t (xa-air-v-p1-blks-vec-p blks (fx+ i 1) n))))
+
+;; Normalizes list-form blocks and per-block instruction lists into flat vectors for dense P1 checking.
+(def- xa-air-v-p1-norm (src (i i64) (n i64) acc) -> vec
+  (if (if (vecp src) (fx>= i n) (null src))
+    (xa-air-list-to-vec (reverse acc))
+    (let* ((blk (if (vecp src) (vec-ref src i) (car src)))
+           (is (xa-air-blk-insts blk))
+           (nb (if (vecp is)
+                 blk
+                 (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk) (xa-air-blk-params blk)
+                   (xa-air-list-to-vec is) (xa-air-blk-term blk) (xa-air-blk-attrs blk)))))
+      (xa-air-v-p1-norm (if (vecp src) src (cdr src)) (fx+ i 1) n (cons nb acc)))))
+
+;; Runs Rule P1 verification on `fn` using dense bitsets (normalizing list-form AIR fixtures once if needed).
+(def xa-air-v-p1-run (fn rpo-num rstack-m fn-map priv-p errs)
+  (let* ((raw (xa-air-fn-blocks fn))
+         (blocks (cond
+                   ((vecp raw) (if (xa-air-v-p1-blks-vec-p raw 0 (vec-len raw)) raw (xa-air-v-p1-norm raw 0 (vec-len raw) nil)))
+                   ((null raw) (vec))
+                   (t (xa-air-v-p1-norm raw 0 0 nil))))
+         (nb (vec-len blocks))
+         (valtbl (xa-air-fn-valtbl fn)))
+    (if (fx<= nb 0)
+      errs
+      (let ((c1 (xa-air-v-p1-col-all (xa-air-fn-params fn) blocks 0 nb nil nil 0 nil 0 nil valtbl (map) 1 nil)))
+        (if (not (nth 2 c1))
+          errs
+          (let* ((pmap (nth 0 c1))
+                 (nbits (nth 1 c1))
+                 (nw (fx+ (fx/ (fx- nbits 1) 58) 1))
+                 (zbs (if (fx= nw 1) 0 (i64-vec-make nw 0)))
+                 (b0d0 (xa-air-v-p1-bs-seed (xa-air-fn-params fn) valtbl pmap zbs nw))
+                 (b0d (xa-air-v-p1-bs-seed (xa-air-blk-params (vec-ref blocks 0)) valtbl pmap b0d0 nw))
+                 (ctx (vec pmap nw zbs blocks (xa-air-fn-blkidx fn) fn-map priv-p rstack-m (xa-air-fn-name fn)))
+                 (df (xa-air-v-p1-bs-df (list 0) ctx
+                       (vec-set (xa-air-mk-vec-fill nb zbs) 0 b0d)
+                       (xa-air-mk-vec-fill nb zbs)
+                       (i64-vec-set (i64-vec-make nb 0) 0 1)
+                       (i64-vec-set (i64-vec-make nb 0) 0 1))))
+            (xa-air-v-p1-bs-emit blocks 0 nb rpo-num (nth 0 df) (nth 1 df) (nth 2 df) ctx errs)))))))
+
+;; Transfers live and poisoned ptr status from CFG edge arguments to successor block parameters.
+(def xa-air-v-p1-edge-params (arg-ops params dout pout dacc pacc)
+  (if (or (null arg-ops) (null params))
+    (cons dacc pacc)
+    (let* ((aop (car arg-ops))
+           (pname (xa-air-v-param-name (car params))))
+      (if (eq (xa-air-v-op-tag aop) 'var)
+        (let* ((anm (xa-air-v-op-arg1 aop))
+               (d2 (if (not (xa-sb-has-p anm dout)) dacc (xa-sb-put pname t dacc)))
+               (p2 (if (not (xa-sb-has-p anm pout)) pacc (xa-sb-put pname t pacc))))
+          (xa-air-v-p1-edge-params (cdr arg-ops) (cdr params) dout pout d2 p2))
+        (xa-air-v-p1-edge-params (cdr arg-ops) (cdr params) dout pout dacc pacc)))))
+
+;; Propagates Rule P1 defd and poisoned sets along outgoing CFG edges, enqueuing successors on growth.
+(def xa-air-v-p1-prop-edges (edges dout pout blocks din-m pin-m wl in-wl ordered-vars)
+  (if (null edges)
+    (list din-m pin-m wl in-wl)
+    (let* ((ed (car edges))
+           (tb (car ed))
+           (arg-ops (nth 1 ed))
+           (tblk (xa-air-v-blk-at blocks tb))
+           (tparams (xa-air-blk-params tblk))
+           (dclean (xa-air-v-set-del-params tparams dout))
+           (pclean (xa-air-v-set-del-params tparams pout))
+           (ep (xa-air-v-p1-edge-params arg-ops tparams dout pout dclean pclean))
+           (edge-d (car ep))
+           (edge-p (cdr ep))
+           (old-dh (xa-sb-get tb din-m))
+           (old-ph (xa-sb-get tb pin-m))
+           (seen-p (not (null old-dh)))
+           (new-d (if (null seen-p) edge-d (xa-air-v-set-union (cdr old-dh) edge-d ordered-vars)))
+           (new-p (if (null seen-p) edge-p (xa-air-v-set-union (cdr old-ph) edge-p ordered-vars)))
+           (changed (or (null seen-p)
+                        (xa-air-v-set-grew-p (cdr old-dh) new-d)
+                        (xa-air-v-set-grew-p (cdr old-ph) new-p)))
+           (wp (if changed (xa-air-v-wl-push tb wl in-wl) (cons wl in-wl))))
+      (xa-air-v-p1-prop-edges (cdr edges) dout pout blocks
+        (xa-sb-put tb new-d din-m)
+        (xa-sb-put tb new-p pin-m)
+        (car wp) (cdr wp) ordered-vars))))
+
+;; Propagates mid-block catch/call Rule P1 states (with live ptrs poisoned) to handler targets.
+(def xa-air-v-p1-prop-handlers (hstates blkidx blocks din-m pin-m wl in-wl ordered-vars)
+  (if (null hstates)
+    (list din-m pin-m wl in-wl)
+    (let* ((hs (car hstates))
+           (raw (car hs))
+           (hedges (if (and (pairp raw) (pairp (car raw)) (numberp (car (car raw))))
+                     raw
+                     (xa-air-v-inst-handler-edges-args raw blkidx nil)))
+           (res (xa-air-v-p1-prop-edges hedges (nth 1 hs) (nth 2 hs) blocks din-m pin-m wl in-wl ordered-vars)))
+      (xa-air-v-p1-prop-handlers (cdr hstates) blkidx blocks (car res) (nth 1 res) (nth 2 res) (nth 3 res) ordered-vars))))
+
+;; Determines whether a tailcall terminator may trigger GC, honoring callee effects and privileged nogc.
+(def xa-air-v-tailcall-safepoint-p (term fn-map priv-p)
+  (let* ((opstr (str (xa-air-term-op term)))
+         (args (xa-air-term-args term))
+         (attrs (xa-air-term-attrs term)))
+    (cond
+      ((or (equal opstr "tailcall") (equal opstr "tailcall.u"))
+       (let ((cname (xa-air-v-callee-name args)))
+         (if (null cname)
+           t
+           (let ((callee (xa-sb-get-val cname fn-map)))
+             (if (null callee)
+               t
+               (let ((ceff (xa-air-fn-effects callee)))
+                 (if (null ceff) nil (not (fx= (fxand ceff 28) 0)))))))))
+      ((equal opstr "tailcall.clo") t)
+      ((equal opstr "tailcall.rt")
+       (let* ((ng (xa-air-v-get-attr attrs "nogc"))
+              (aeres (xa-air-v-attr-eff-mask attrs 0 nil)))
+         (if (and priv-p (not (null ng)) (not (null (cdr ng))) (fx= (fxand (cdr aeres) 28) 0))
+           nil
+           t)))
+      (t nil))))
+
+;; Maps a numeric heap header kind byte (8, 16, 24, 32, 48, or default) to its 3-bit runtime pointer tag.
+(def xa-air-v-hdr-kind-tag (kind)
+  (cond
+    ((= kind 8) 1)
+    ((= kind 16) 2)
+    ((= kind 24) 3)
+    ((= kind 32) 4)
+    ((= kind 48) 6)
+    (t 5)))
+
+;; Validates that an allocation header's low kind byte matches a defined heap object kind.
+(def xa-air-v-hdr-kind-valid-p (kind)
+  (or (= kind 8) (= kind 16) (= kind 24) (= kind 32) (= kind 40) (= kind 48)
+      (= kind 56) (= kind 72) (= kind 88) (= kind 104) (= kind 120) (= kind 136)
+      (= kind 152) (= kind 168) (= kind 176) (= kind 184) (= kind 200) (= kind 216)
+      (= kind 208) (= kind 232) (= kind 248)))
+
+;; Identifies heap object header kinds that contain at least one GC-traced `val` field.
+(def xa-air-v-hdr-kind-has-val-p (kind)
+  (or (= kind 8) (= kind 24) (= kind 32) (= kind 40) (= kind 104)
+      (= kind 120) (= kind 152) (= kind 168) (= kind 176) (= kind 200) (= kind 232)))
+
+;; Validates that an allocation byte size satisfies the exact or minimum size rule for a heap header kind.
+(def xa-air-v-hdr-kind-size-ok-p (kind sz)
+  (cond
+    ((= kind 8) (= sz 24))
+    ((or (= kind 40) (= kind 72) (= kind 216)) (= sz 16))
+    ((or (= kind 168) (= kind 176)) (= sz 24))
+    ((or (= kind 24) (= kind 200)) (= sz 32))
+    ((= kind 48) (>= sz 24))
+    ((= kind 32) (>= sz 40))
+    ((= kind 208) (>= sz 56))
+    ((or (= kind 16) (= kind 56) (= kind 88) (= kind 104) (= kind 120)
+         (= kind 136) (= kind 152) (= kind 184) (= kind 232) (= kind 248))
+     (>= sz 16))
+    (t nil)))
+
+;; Identifies internal runtime header kinds whose allocation is restricted to privileged modules.
+(def xa-air-v-hdr-kind-priv-alloc-p (kind)
+  (or (= kind 24) (= kind 32) (= kind 168) (= kind 176) (= kind 200) (= kind 208) (= kind 232)))
+
+;; Identifies header kinds with non-`val` payload fields that cannot be initialized solely via `l.alloc.fill`.
+(def xa-air-v-hdr-kind-no-fill-p (kind)
+  (or (xa-air-v-hdr-kind-priv-alloc-p kind) (= kind 120) (= kind 152)))
+
+;; Checks whether a byte range `[off, off + width)` overlaps any GC-traced `val` field for a header kind and size.
+(def xa-air-v-hdr-range-hits-val-p (kind hsz off width)
+  (let ((end (+ off width)))
+    (cond
+      ((= kind 8) (and (< off 24) (> end 8)))
+      ((or (= kind 24) (= kind 40) (= kind 120) (= kind 152) (= kind 176) (= kind 200))
+       (and (< off 16) (> end 8)))
+      ((= kind 168) (and (< off 24) (> end 16)))
+      ((= kind 32) (and (< off hsz) (> end 32)))
+      ((or (= kind 104) (= kind 232)) (and (< off hsz) (> end 16)))
+      (t nil))))
+
+;; Extracts the destination base-pointer operand from bulk, indexed, vector, or atomic write ops, or nil.
+(def xa-air-v-write-base-op (opstr args)
+  (cond
+    ((or (equal opstr "l.memset") (equal opstr "l.memcpy"))
+     (if (pairp args) (car args) nil))
+    ((or (equal opstr "l.storex") (equal opstr "v.store")
+         (equal opstr "l.cas") (equal opstr "l.xadd") (equal opstr "l.xchg"))
+     (let ((rem (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-type)) (cdr args) args)))
+       (if (pairp rem) (car rem) nil)))
+    (t nil)))
+
+;; Generates an 8-byte-stepped list of field byte offsets up to a size limit for init checking.
+(def xa-air-v-seq-offs (off lim acc)
+  (if (fx>= off lim)
+    (reverse acc)
+    (xa-air-v-seq-offs (fx+ off 8) lim (cons off acc))))
+
+;; Computes required val field offsets to initialize before l.tag (or fill-only for large variable objects).
+(def xa-air-v-req-init-offsets (hdr)
+  (if (or (null hdr) (not (numberp hdr)) (< hdr 0) (not (= (mod hdr 8) 0)))
+    nil
+    (let ((kind (mod hdr 256))
+          (sz (/ (- hdr (mod hdr 256)) 256)))
+      (cond
+        ((= kind 8) (list 8 16))
+        ((= kind 24) (list 8))
+        ((= kind 40) (list 8))
+        ((= kind 120) (list 8))
+        ((= kind 152) (list 8))
+        ((= kind 168) (list 16))
+        ((= kind 176) (list 8))
+        ((= kind 200) (list 8))
+        ((= kind 32)
+         (cond
+           ((> sz 4096) (list 'fill-only))
+           ((>= sz 40) (xa-air-v-seq-offs 32 sz nil))
+           (t nil)))
+        ((or (= kind 104) (= kind 232))
+         (cond
+           ((> sz 4096) (list 'fill-only))
+           ((>= sz 24) (xa-air-v-seq-offs 16 sz nil))
+           (t nil)))
+        (t nil)))))
+
+;; Verifies that every required val field offset of an l.alloc pointer was initialized before l.tag.
+(def xa-air-v-check-req-offs (req wmap any-p pname fn-name blk-name src errs)
+  (cond
+    ((or any-p (null req)) errs)
+    ((eq (car req) 'fill-only)
+     (xa-air-v-push-err errs fn-name blk-name src
+       (cat "Large variable-size val allocation " (cat (str pname) " requires l.alloc.fill before l.tag"))))
+    (t
+     (let ((off (car req)))
+       (if (not (xa-sb-has-p off wmap))
+         (xa-air-v-check-req-offs (cdr req) wmap any-p pname fn-name blk-name src
+           (xa-air-v-push-err errs fn-name blk-name src
+             (xa-cat4 "l.alloc ptr " (str pname) " missing val l.store init at offset "
+               (xa-cat3 (str off) " before l.tag" ""))))
+         (xa-air-v-check-req-offs (cdr req) wmap any-p pname fn-name blk-name src errs))))))
+
+;; Emits diagnostics for any l.alloc pointers left untagged at a safepoint, catch edge, or exit.
+(def xa-air-v-emit-untagged-errs (keys untagged msg-sfx fn-name blk-name src errs)
+  (if (null keys)
+    errs
+    (let ((k (car keys)))
+      (if (not (xa-sb-has-p k untagged))
+        (xa-air-v-emit-untagged-errs (cdr keys) untagged msg-sfx fn-name blk-name src errs)
+        (xa-air-v-emit-untagged-errs (cdr keys) untagged msg-sfx fn-name blk-name src
+          (xa-air-v-push-err errs fn-name blk-name src
+            (xa-cat3 "l.alloc result " (str k) msg-sfx)))))))
+
+;; Validates constant l.alloc/l.alloc.fill size alignment, header kind validity, and header/size agreement.
+(def xa-air-v-check-alloc-imm-args (opstr args valtbl data-map priv-p fn-name blk-name src errs)
+  (let* ((a0 (if (pairp args) (nth 0 args) nil))
+         (a1 (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
+         (a2 (if (and (pairp args) (pairp (cdr args)) (pairp (cdr (cdr args)))) (nth 2 args) nil))
+         (is-fill (equal opstr "l.alloc.fill"))
+         (fill-val-p (and is-fill (xa-air-v-op-is-val-p a2 valtbl data-map)))
+         (has-sz (eq (xa-air-v-op-tag a0) 'imm-i))
+         (sz (if has-sz (xa-air-v-op-arg1 a0) nil))
+         (e1 (if (and has-sz (or (< sz 8) (not (= (mod sz 8) 0))))
+               (xa-air-v-push-err errs fn-name blk-name src
+                 (cat opstr " constant size must be >= 8 and 8-byte aligned"))
+               errs))
+         (has-hdr (eq (xa-air-v-op-tag a1) 'imm-i))
+         (hdr (if has-hdr (xa-air-v-op-arg1 a1) nil)))
+    (cond
+      ((null has-hdr)
+       (if (null priv-p)
+         (xa-air-v-push-err e1 fn-name blk-name src
+           (cat opstr " requires constant header in unprivileged mode"))
+         e1))
+      ((or (< hdr 0) (not (= (mod hdr 8) 0)))
+       (xa-air-v-push-err e1 fn-name blk-name src (cat opstr " constant header must be >= 0 and multiple of 8")))
+      (t
+       (let* ((kind (mod hdr 256))
+              (hsz (/ (- hdr kind) 256))
+              (ea (if (xa-air-v-hdr-kind-valid-p kind)
+                    e1
+                    (xa-air-v-push-err e1 fn-name blk-name src
+                      (cat opstr (cat " unknown header kind " (str kind))))))
+              (ea2 (if (and (xa-air-v-hdr-kind-valid-p kind)
+                            (not (xa-air-v-hdr-kind-size-ok-p kind hsz)))
+                     (xa-air-v-push-err ea fn-name blk-name src
+                       (xa-cat4 opstr " header kind " (str kind) (cat " invalid size " (str hsz))))
+                     ea))
+              (eb (cond
+                    ((and has-sz (not (= hsz sz)))
+                     (xa-air-v-push-err ea2 fn-name blk-name src
+                       (xa-cat4 opstr " header size " (str hsz) (cat " does not match alloc size " (str sz)))))
+                    ((and (null has-sz) (null priv-p))
+                     (xa-air-v-push-err ea2 fn-name blk-name src
+                       (cat opstr " with constant header requires matching constant size")))
+                    (t ea2)))
+              (ec (cond
+                    ((and (null priv-p) (xa-air-v-hdr-kind-priv-alloc-p kind))
+                     (xa-air-v-push-err eb fn-name blk-name src
+                       (xa-cat4 opstr " on header kind " (str kind) " requires privileged module")))
+                    ((and (null priv-p) is-fill (xa-air-v-hdr-kind-no-fill-p kind))
+                     (xa-air-v-push-err eb fn-name blk-name src
+                       (cat "l.alloc.fill not allowed on mixed-layout header kind " (str kind))))
+                    (t eb))))
+         (cond
+           ((and is-fill (not fill-val-p)
+                 (or (xa-air-v-hdr-kind-has-val-p kind)
+                     (not (null (xa-air-v-req-init-offsets hdr)))))
+            (xa-air-v-push-err ec fn-name blk-name src
+              (cat "l.alloc.fill on GC-scanned header kind "
+                (cat (str kind) " requires tagged val fill operand"))))
+           ((and (null priv-p) is-fill fill-val-p
+                 (not (xa-air-v-hdr-kind-has-val-p kind)))
+            (xa-air-v-push-err ec fn-name blk-name src
+              (cat "l.alloc.fill with tagged val fill not allowed on raw header kind " (str kind))))
+           (t ec)))))))
+
+;; Validates writes to an untagged unprivileged allocation before `l.tag`, blocking header/OOB/raw-into-val stores.
+(def xa-air-v-check-untagged-store (opstr args st valtbl data-map priv-p fn-name blk-name src emit-p errs)
+  (let* ((mops (xa-air-v-mem-operands args))
+         (mty (nth 0 mops))
+         (off-op (nth 2 mops))
+         (val-op (nth 3 mops))
+         (vty (xa-air-v-op-type val-op valtbl))
+         (val-store-ok (and (or (equal opstr "l.store.wb") (null mty) (xa-air-v-type-is-p mty "val"))
+                            (xa-air-v-op-is-val-p val-op valtbl data-map)))
+         (hdr (car st))
+         (wmap (nth 1 st))
+         (pref (nth 2 st))
+         (has-hdr (and (numberp hdr) (>= hdr 0) (= (mod hdr 8) 0)))
+         (kind (if has-hdr (mod hdr 256) -1))
+         (hsz (if has-hdr (/ (- hdr kind) 256) 0))
+         (tb
+           (cond
+             ((not (null mty)) (xa-air-type-bytes mty))
+             ((not (null vty)) (xa-air-type-bytes vty))
+             (t 8)))
+         (sw (if (> tb 0) tb 8)))
+    (cond
+      ((not (eq (xa-air-v-op-tag off-op) 'imm-i))
+       (let ((e1 (if (and emit-p (null priv-p))
+                   (xa-air-v-push-err errs fn-name blk-name src
+                     (cat opstr " to untagged l.alloc ptr requires constant offset"))
+                   errs)))
+         (cons st e1)))
+      (t
+       (let ((off (xa-air-v-op-arg1 off-op)))
+         (cond
+           ((and (null priv-p) has-hdr (or (< off 8) (> (+ off sw) hsz)))
+            (let ((e1 (if emit-p
+                        (xa-air-v-push-err errs fn-name blk-name src
+                          (xa-cat4 opstr " to untagged l.alloc ptr offset " (str off) " out of payload bounds"))
+                        errs)))
+              (cons st e1)))
+           ((and has-hdr (xa-air-v-hdr-range-hits-val-p kind hsz off sw))
+            (if (and val-store-ok (= sw 8) (= (mod off 8) 0))
+              (cons (list hdr (xa-sb-put off t wmap) pref) errs)
+              (let ((e1 (if (and emit-p (null priv-p))
+                          (xa-air-v-push-err errs fn-name blk-name src
+                            (xa-cat4 opstr " non-val or unaligned write to GC-scanned offset " (str off) " of untagged l.alloc ptr"))
+                          errs)))
+                (cons (list hdr (xa-air-v-set-del off wmap) pref) e1))))
+           ((and (null priv-p) has-hdr (= kind 104) (< off 16))
+            (if (and (= off 8) (= sw 8) (xa-air-v-type-is-p vty "i64")
+                     (eq (xa-air-v-op-tag val-op) 'imm-i)
+                     (>= (xa-air-v-op-arg1 val-op) 0)
+                     (<= (xa-air-v-op-arg1 val-op) (/ (- hsz 16) 8)))
+              (cons (list hdr (xa-sb-put 'vec-len-ok t wmap) pref) errs)
+              (let ((e1 (if emit-p
+                          (xa-air-v-push-err errs fn-name blk-name src
+                            (cat opstr " to untagged vec length at offset 8 must be constant i64 in 0..(sz-16)/8"))
+                          errs)))
+                (cons (list hdr (xa-air-v-set-del 'vec-len-ok wmap) pref) e1))))
+           (val-store-ok
+            (cons (list hdr (xa-sb-put off t wmap) pref) errs))
+           (t
+            (cons st errs))))))))
+
+;; Steps through one block tracking untagged `l.alloc` pointers and checking pre-`l.tag` init and safepoint safety.
+(def xa-air-v-step-alloc-insts (insts i n rstk untagged valtbl data-map fn-map priv-p ordered-vars emit-p fn-name blk-name errs)
+  (if (fx>= i n)
+    (list rstk untagged errs)
+    (let* ((inst (xa-air-v-inst-at insts i))
+           (op (xa-air-inst-op inst))
+           (opstr (str op))
+           (args (xa-air-inst-args inst))
+           (dsts (xa-air-inst-dsts inst))
+           (src (xa-air-inst-src inst))
+           (flags (xa-air-v-op-flags (xa-air-op-info op)))
+           (sp-p (xa-air-v-is-safepoint-p inst fn-map priv-p)))
+      (cond
+        ((or (equal opstr "l.alloc") (equal opstr "l.alloc.fill"))
+         (let* ((e0 (if emit-p (xa-air-v-check-alloc-imm-args opstr args valtbl data-map priv-p fn-name blk-name src errs) errs))
+                (e1 (if (and emit-p (fx> (map-len untagged) 0))
+                      (xa-air-v-emit-untagged-errs ordered-vars untagged " not tagged with l.tag before safepoint"
+                        fn-name blk-name src e0)
+                      e0))
+                (u1 (if sp-p (map) untagged))
+                (hdr (if (and (pairp args) (pairp (cdr args)) (eq (xa-air-v-op-tag (nth 1 args)) 'imm-i))
+                       (xa-air-v-op-arg1 (nth 1 args))
+                       nil))
+                (prefilled (and (equal opstr "l.alloc.fill")
+                                (pairp args) (pairp (cdr args)) (pairp (cdr (cdr args)))
+                                (xa-air-v-op-is-val-p (nth 2 args) valtbl data-map)))
+                (u2 (if (pairp dsts)
+                      (xa-sb-put (xa-air-v-dst-name (car dsts)) (list hdr (map) prefilled) u1)
+                      u1)))
+           (xa-air-v-step-alloc-insts insts (fx+ i 1) n rstk u2 valtbl data-map fn-map priv-p ordered-vars emit-p fn-name blk-name e1)))
+
+        ((or (equal opstr "l.store") (equal opstr "l.store.vol") (equal opstr "l.store.rel")
+             (equal opstr "l.store.sc") (equal opstr "l.store.wb"))
+         (let* ((mops (xa-air-v-mem-operands args))
+                (base-op (nth 1 mops))
+                (bnm (if (eq (xa-air-v-op-tag base-op) 'var) (xa-air-v-op-arg1 base-op) nil))
+                (st (if (null bnm) nil (xa-sb-get-val bnm untagged))))
+           (if (null st)
+             (xa-air-v-step-alloc-insts insts (fx+ i 1) n rstk untagged valtbl data-map fn-map priv-p ordered-vars emit-p fn-name blk-name errs)
+             (let* ((sr (xa-air-v-check-untagged-store opstr args st valtbl data-map priv-p fn-name blk-name src emit-p errs))
+                    (u1 (xa-sb-put bnm (car sr) untagged)))
+               (xa-air-v-step-alloc-insts insts (fx+ i 1) n rstk u1 valtbl data-map fn-map priv-p ordered-vars emit-p fn-name blk-name (cdr sr))))))
+
+        ((equal opstr "l.tag")
+         (let* ((p-op (if (pairp args) (car args) nil))
+                (t-op (if (and (pairp args) (pairp (cdr args))) (nth 1 args) nil))
+                (pname (if (eq (xa-air-v-op-tag p-op) 'var) (xa-air-v-op-arg1 p-op) nil))
+                (st (if (null pname) nil (xa-sb-get-val pname untagged)))
+                (e1 (if (or (null emit-p) (null st))
+                      errs
+                      (let* ((hdr (car st))
+                             (e-tag (if (and (numberp hdr) (>= hdr 0) (= (mod hdr 8) 0) (eq (xa-air-v-op-tag t-op) 'imm-i))
+                                      (let* ((kind (mod hdr 256))
+                                             (exp-tg (xa-air-v-hdr-kind-tag kind))
+                                             (got-tg (xa-air-v-op-arg1 t-op)))
+                                        (if (= got-tg exp-tg)
+                                          errs
+                                          (xa-air-v-push-err errs fn-name blk-name src
+                                            (xa-cat5 "l.tag tag " (str got-tg) " does not match header kind "
+                                              (str kind) (cat " (expected " (cat (str exp-tg) ")"))))))
+                                      errs))
+                             (e-vlen (if (and (null priv-p) (numberp hdr) (>= hdr 0) (= (mod hdr 8) 0)
+                                              (= (mod hdr 256) 104)
+                                              (not (xa-sb-has-p 'vec-len-ok (nth 1 st))))
+                                       (xa-air-v-push-err e-tag fn-name blk-name src
+                                         (cat "vec allocation " (cat (str pname) " missing valid i64 length store at offset 8 before l.tag")))
+                                       e-tag))
+                             (req (if (nth 2 st) nil (xa-air-v-req-init-offsets hdr))))
+                        (xa-air-v-check-req-offs req (nth 1 st) (nth 2 st) pname fn-name blk-name src e-vlen))))
+                (u1 (if (null pname) untagged (xa-air-v-set-del pname untagged))))
+           (xa-air-v-step-alloc-insts insts (fx+ i 1) n rstk u1 valtbl data-map fn-map priv-p ordered-vars emit-p fn-name blk-name e1)))
+
+        (t
+         (let* ((wbase (if (and emit-p (null priv-p)) (xa-air-v-write-base-op opstr args) nil))
+                (e0 (if (and (not (null wbase))
+                             (eq (xa-air-v-op-tag wbase) 'var)
+                             (xa-sb-has-p (xa-air-v-op-arg1 wbase) untagged))
+                      (xa-air-v-push-err errs fn-name blk-name src
+                        (xa-cat3 "Illegal " opstr " on untagged l.alloc ptr before l.tag"))
+                      errs))
+                (is-ce (or (not (fx= (fxand flags 128) 0)) (equal opstr "h.catch.enter")))
+                (in-catch (not (null (xa-air-v-stack-catch-frame rstk))))
+                (is-catch-call (and in-catch (xa-air-v-any-call-op-p opstr)))
+                (e1 (if (and emit-p (or sp-p is-ce is-catch-call) (fx> (map-len untagged) 0))
+                      (xa-air-v-emit-untagged-errs ordered-vars untagged
+                        (if (or is-ce is-catch-call)
+                          " not tagged with l.tag before catch handler edge"
+                          " not tagged with l.tag before safepoint")
+                        fn-name blk-name src e0)
+                      e0))
+                (nr (cond
+                      (is-ce (cons (list 'catch nil 0 0) rstk))
+                      ((or (not (fx= (fxand flags 256) 0)) (equal opstr "h.catch.exit"))
+                       (if (and (pairp rstk) (pairp (car rstk)) (eq (car (car rstk)) 'catch)) (cdr rstk) rstk))
+                      ((or (not (fx= (fxand flags 32) 0)) (equal opstr "h.arena.enter"))
+                       (cons 'arena rstk))
+                      ((or (not (fx= (fxand flags 64) 0)) (equal opstr "h.arena.exit"))
+                       (if (and (pairp rstk) (eq (car rstk) 'arena)) (cdr rstk) rstk))
+                      (t rstk)))
+                (u1 (if sp-p (map) (xa-air-v-set-del-dsts dsts untagged))))
+           (xa-air-v-step-alloc-insts insts (fx+ i 1) n nr u1 valtbl data-map fn-map priv-p ordered-vars emit-p fn-name blk-name e1)))))))
+
+;; Intersects two initialized-offset maps so only offsets written on all incoming paths stay proven.
+(def xa-air-v-alloc-merge-wmap-loop (offs w1 w2 acc)
+  (if (null offs)
+    acc
+    (let ((off (car offs)))
+      (if (and (xa-sb-has-p off w1) (xa-sb-has-p off w2))
+        (xa-air-v-alloc-merge-wmap-loop (cdr offs) w1 w2 (xa-sb-put off t acc))
+        (xa-air-v-alloc-merge-wmap-loop (cdr offs) w1 w2 acc)))))
+
+;; Tests equality between two initialized-offset sets for allocation dataflow convergence.
+(def xa-air-v-alloc-wmap-eq-p (w1 w2)
+  (let ((n1 (map-len w1))
+        (n2 (map-len w2)))
+    (cond
+      ((not (fx= n1 n2)) nil)
+      ((fx= n1 0) t)
+      (t
+       (fx= (map-len (xa-air-v-alloc-merge-wmap-loop (map-keys w1) w1 w2 (map))) n1)))))
+
+;; Merges two (hdr wmap prefilled) tracking records for the same untagged allocation at a CFG join.
+(def xa-air-v-alloc-merge-one (st1 st2)
+  (let* ((hdr (if (equal (car st1) (car st2)) (car st1) nil))
+         (w1 (nth 1 st1))
+         (w2 (nth 1 st2))
+         (w (xa-air-v-alloc-merge-wmap-loop (map-keys w1) w1 w2 (map)))
+         (anyp (and (nth 2 st1) (nth 2 st2))))
+    (list hdr w anyp)))
+
+;; Joins two untagged-allocation maps at a merge point, combining records for shared pointers.
+(def xa-air-v-alloc-merge-loop (keys u1 u2 acc)
+  (if (null keys)
+    acc
+    (let* ((k (car keys))
+           (s1 (xa-sb-get-val k u1))
+           (s2 (xa-sb-get-val k u2)))
+      (cond
+        ((and (null s1) (null s2)) (xa-air-v-alloc-merge-loop (cdr keys) u1 u2 acc))
+        ((null s1) (xa-air-v-alloc-merge-loop (cdr keys) u1 u2 (xa-sb-put k s2 acc)))
+        ((null s2) (xa-air-v-alloc-merge-loop (cdr keys) u1 u2 (xa-sb-put k s1 acc)))
+        (t (xa-air-v-alloc-merge-loop (cdr keys) u1 u2
+             (xa-sb-put k (xa-air-v-alloc-merge-one s1 s2) acc)))))))
+
+;; Checks key-by-key equality between two untagged-allocation tracking maps of equal size.
+(def xa-air-v-alloc-eq-loop (keys u1 u2)
+  (if (null keys)
+    t
+    (let* ((k (car keys))
+           (s1 (xa-sb-get-val k u1))
+           (s2 (xa-sb-get-val k u2)))
+      (cond
+        ((and (null s1) (null s2)) (xa-air-v-alloc-eq-loop (cdr keys) u1 u2))
+        ((or (null s1) (null s2)) nil)
+        (t
+         (if (and (equal (car s1) (car s2))
+                  (equal (nth 2 s1) (nth 2 s2))
+                  (xa-air-v-alloc-wmap-eq-p (nth 1 s1) (nth 1 s2)))
+           (xa-air-v-alloc-eq-loop (cdr keys) u1 u2)
+           nil))))))
+
+;; Tests whether two untagged-allocation maps are identical for fixpoint termination.
+(def xa-air-v-alloc-eq-p (u1 u2 ordered-vars)
+  (let ((n1 (if (null u1) 0 (map-len u1)))
+        (n2 (if (null u2) 0 (map-len u2))))
+    (cond
+      ((not (fx= n1 n2)) nil)
+      ((fx= n1 0) t)
+      (t (xa-air-v-alloc-eq-loop (map-keys u1) u1 u2)))))
+
+;; Transfers untagged-allocation tracking state from CFG edge arguments into successor block parameters.
+(def xa-air-v-alloc-edge-params (arg-ops params uout acc)
+  (if (or (null arg-ops) (null params))
+    acc
+    (let* ((aop (car arg-ops))
+           (pname (xa-air-v-param-name (car params))))
+      (if (eq (xa-air-v-op-tag aop) 'var)
+        (let ((st (xa-sb-get-val (xa-air-v-op-arg1 aop) uout)))
+          (if (null st)
+            (xa-air-v-alloc-edge-params (cdr arg-ops) (cdr params) uout acc)
+            (xa-air-v-alloc-edge-params (cdr arg-ops) (cdr params) uout (xa-sb-put pname st acc))))
+        (xa-air-v-alloc-edge-params (cdr arg-ops) (cdr params) uout acc)))))
+
+;; Propagates untagged-allocation tracking across outgoing CFG edges, enqueuing successors on changes.
+(def xa-air-v-alloc-prop-edges (edges uout blocks uin-m wl in-wl ordered-vars)
+  (if (null edges)
+    (list uin-m wl in-wl)
+    (let* ((ed (car edges))
+           (tb (car ed))
+           (arg-ops (nth 1 ed))
+           (tparams (xa-air-blk-params (xa-air-v-blk-at blocks tb)))
+           (uclean (xa-air-v-set-del-params tparams uout))
+           (edge-u (xa-air-v-alloc-edge-params arg-ops tparams uout uclean))
+           (old-h (xa-sb-get tb uin-m))
+           (new-u (cond
+                    ((null old-h) edge-u)
+                    ((or (null (cdr old-h)) (fx= (map-len (cdr old-h)) 0)) edge-u)
+                    ((or (null edge-u) (fx= (map-len edge-u) 0)) (cdr old-h))
+                    (t (xa-air-v-alloc-merge-loop (map-keys edge-u) (cdr old-h) edge-u (cdr old-h)))))
+           (changed (or (null old-h) (not (xa-air-v-alloc-eq-p (cdr old-h) new-u ordered-vars))))
+           (wp (if changed (xa-air-v-wl-push tb wl in-wl) (cons wl in-wl))))
+      (xa-air-v-alloc-prop-edges (cdr edges) uout blocks
+        (xa-sb-put tb new-u uin-m) (car wp) (cdr wp) ordered-vars))))
+
+;; Forward fixpoint dataflow tracking untagged l.alloc pointers and initialized offsets across blocks.
+(def xa-air-v-alloc-df-loop (wl in-wl blocks blkidx rstack-m uin-m valtbl data-map fn-map priv-p ordered-vars)
+  (if (null wl)
+    uin-m
+    (let* ((b (car wl))
+           (rem-wl (cdr wl))
+           (rem-iwl (xa-air-v-set-del b in-wl))
+           (rh (xa-sb-get b rstack-m))
+           (rstk (if (null rh) nil (cdr rh)))
+           (blk (xa-air-v-blk-at blocks b))
+           (insts (xa-air-blk-insts blk))
+           (ui (let ((h (xa-sb-get b uin-m))) (if (null h) (map) (cdr h))))
+           (sres (xa-air-v-step-alloc-insts insts 0 (xa-air-v-ninsts insts) rstk ui valtbl data-map fn-map priv-p ordered-vars nil nil nil nil))
+           (uout (nth 1 sres))
+           (term (xa-air-blk-term blk))
+           (tedges (if (null term) nil (xa-air-v-term-edges-loop (xa-air-term-args term) blkidx nil)))
+           (r1 (xa-air-v-alloc-prop-edges tedges uout blocks uin-m rem-wl rem-iwl ordered-vars)))
+      (xa-air-v-alloc-df-loop (nth 1 r1) (nth 2 r1) blocks blkidx rstack-m (car r1) valtbl data-map fn-map priv-p ordered-vars))))
+
+;; Identifies function-exiting terminators (ret, trap, h.catch-ret, tailcalls) where untagged allocs are forbidden.
+(def xa-air-v-alloc-exit-term-p (top)
+  (or (equal top "ret")
+      (equal top "trap")
+      (equal top "h.catch-ret")
+      (xa-air-v-tailcall-op-p top)))
+
+;; Emits final allocation-initialization and untagged-pointer diagnostics across all blocks.
+(def xa-air-v-alloc-emit-blks (blocks b nb rpo-num rstack-m uin-m valtbl data-map fn-map priv-p ordered-vars fn-name errs)
+  (if (fx>= b nb)
+    errs
+    (let* ((blk (xa-air-v-blk-at blocks b))
+           (bname (xa-air-blk-name blk))
+           (insts (xa-air-blk-insts blk))
+           (rh (xa-sb-get b rstack-m))
+           (rstk (if (null rh) nil (cdr rh)))
+           (ui (if (not (xa-sb-has-p b rpo-num))
+                 (map)
+                 (let ((h (xa-sb-get b uin-m))) (if (null h) (map) (cdr h)))))
+           (sres (xa-air-v-step-alloc-insts insts 0 (xa-air-v-ninsts insts) rstk ui valtbl data-map fn-map priv-p ordered-vars t fn-name bname errs))
+           (uout (nth 1 sres))
+           (e1 (nth 2 sres))
+           (term (xa-air-blk-term blk)))
+      (if (and (not (null term))
+               (xa-air-v-alloc-exit-term-p (str (xa-air-term-op term)))
+               (fx> (map-len uout) 0))
+        (xa-air-v-alloc-emit-blks blocks (fx+ b 1) nb rpo-num rstack-m uin-m valtbl data-map fn-map priv-p ordered-vars fn-name
+          (xa-air-v-emit-untagged-errs ordered-vars uout
+            (cat " not tagged with l.tag before " (str (xa-air-term-op term)))
+            fn-name bname (xa-air-term-src term) e1))
+        (xa-air-v-alloc-emit-blks blocks (fx+ b 1) nb rpo-num rstack-m uin-m valtbl data-map fn-map priv-p ordered-vars fn-name e1)))))
+
+;; Seeds the entry block's Rule P1 live-pointer set with any ptr-typed function or entry-block parameters.
+(def xa-air-v-seed-ptr-params (params valtbl acc)
+  (if (null params)
+    acc
+    (let* ((p (car params))
+           (nm (xa-air-v-param-name p))
+           (ty (xa-air-v-param-type p))
+           (vty (xa-air-v-val-type nm valtbl))
+           (nacc (if (or (xa-air-v-type-is-p ty "ptr") (xa-air-v-type-is-p vty "ptr"))
+                   (xa-sb-put nm t acc)
+                   acc)))
+      (xa-air-v-seed-ptr-params (cdr params) valtbl nacc))))
+
+;; Runs Rule P1 safepoint checking and/or l.alloc -> init -> l.tag verification as gated by flags.
+(def xa-air-v-check-p1-and-alloc-ext (fn rpo-num rstack-m data-map fn-map priv-p ordered-vars do-p1 do-alloc errs)
+  (let* ((blocks (xa-air-fn-blocks fn))
+         (nb (xa-air-v-nblks blocks))
+         (blkidx (xa-air-fn-blkidx fn))
+         (valtbl (xa-air-fn-valtbl fn))
+         (fn-name (xa-air-fn-name fn))
+         (e1 (if (null do-p1)
+               errs
+               (xa-air-v-p1-run fn rpo-num rstack-m fn-map priv-p errs))))
+    (if (null do-alloc)
+      e1
+      (let ((uin-m (xa-air-v-alloc-df-loop (list 0) (xa-sb-put 0 t (map)) blocks blkidx rstack-m
+                     (xa-sb-put 0 (map) (map)) valtbl data-map fn-map priv-p ordered-vars)))
+        (xa-air-v-alloc-emit-blks blocks 0 nb rpo-num rstack-m uin-m valtbl data-map fn-map priv-p ordered-vars fn-name e1)))))
+
+;; Runs both Rule P1 and allocation-lifecycle verification unconditionally on a function.
+(def xa-air-v-check-p1-and-alloc (fn rpo-num rstack-m fn-map priv-p ordered-vars errs)
+  (xa-air-v-check-p1-and-alloc-ext fn rpo-num rstack-m (map) fn-map priv-p ordered-vars t t errs))
+
+;;; ============================================================================
+;;; Section 8: Consume-on-Reuse (Unique Required, Same-Inst, Refine Chain, Catch)
+;;; ============================================================================
+
+;; Tests whether an SSA variable or its h.refine root has been consumed by an in-place reuse op.
+(def xa-air-v-var-consumed-p (vn consumed valtbl blocks)
+  (let ((root (xa-air-v-refine-root vn valtbl blocks (map) 0)))
+    (or (xa-sb-has-p vn consumed)
+        (xa-sb-has-p root consumed))))
+
+;; Emits diagnostics when an instruction or terminator reads a value already consumed by a reuse op.
+(def xa-air-v-check-consumed-vars (vars consumed valtbl blocks emit-p fn-name blk-name src errs)
+  (if (or (null emit-p) (null vars))
+    errs
+    (let ((vn (car vars)))
+      (if (null (xa-air-v-var-consumed-p vn consumed valtbl blocks))
+        (xa-air-v-check-consumed-vars (cdr vars) consumed valtbl blocks emit-p fn-name blk-name src errs)
+        (xa-air-v-check-consumed-vars (cdr vars) consumed valtbl blocks emit-p fn-name blk-name src
+          (xa-air-v-push-err errs fn-name blk-name src
+            (cat "Use of consumed value " (cat (str vn) " after reuse op"))))))))
+
+;; Increments root SSA use counts for each variable operand after resolving through h.refine chains.
+(def xa-air-v-inc-use-vars (vars valtbl blocks uses-m)
+  (if (null vars)
+    uses-m
+    (let* ((root (xa-air-v-refine-root (car vars) valtbl blocks (map) 0))
+           (cur (xa-sb-get-val root uses-m))
+           (nuses (xa-sb-put root (if (null cur) 1 (fx+ cur 1)) uses-m)))
+      (xa-air-v-inc-use-vars (cdr vars) valtbl blocks nuses))))
+
+;; Tallies non-h.refine root SSA uses across all instructions in a block for single-use uniqueness checks.
+(def xa-air-v-count-uses-insts (insts i n valtbl blocks uses-m)
+  (if (fx>= i n)
+    uses-m
+    (let* ((inst (xa-air-v-inst-at insts i))
+           (opstr (str (xa-air-inst-op inst)))
+           (nuses (if (equal opstr "h.refine")
+                    uses-m
+                    (xa-air-v-inc-use-vars (xa-air-v-inst-vars inst) valtbl blocks uses-m))))
+      (xa-air-v-count-uses-insts insts (fx+ i 1) n valtbl blocks nuses))))
+
+;; Computes total root SSA use counts across all blocks' instructions and terminators in a function.
+(def xa-air-v-count-fn-uses (blocks b nb valtbl uses-m)
+  (if (fx>= b nb)
+    uses-m
+    (let* ((blk (xa-air-v-blk-at blocks b))
+           (insts (xa-air-blk-insts blk))
+           (u1 (xa-air-v-count-uses-insts insts 0 (xa-air-v-ninsts insts) valtbl blocks uses-m))
+           (term (xa-air-blk-term blk))
+           (u2 (if (null term) u1 (xa-air-v-inc-use-vars (xa-air-v-term-vars term) valtbl blocks u1))))
+      (xa-air-v-count-fn-uses blocks (fx+ b 1) nb valtbl u2))))
+
+;; Verifies consuming reuse ops (unique non-constant single-use operand, no same-inst reuse) and tracks consumed roots.
+(def xa-air-v-step-consume-insts (insts i n rstk consumed valtbl blocks blkidx uses-m emit-p fn-name blk-name errs houts)
+  (if (fx>= i n)
+    (list rstk consumed errs houts)
+    (let* ((inst (xa-air-v-inst-at insts i))
+           (op (xa-air-inst-op inst))
+           (opstr (str op))
+           (flags (xa-air-v-op-flags (xa-air-op-info op)))
+           (args (xa-air-inst-args inst))
+           (dsts (xa-air-inst-dsts inst))
+           (src (xa-air-inst-src inst))
+           (e1 (xa-air-v-check-consumed-vars (xa-air-v-inst-vars inst) consumed valtbl blocks emit-p fn-name blk-name src errs))
+           (is-cons (xa-air-v-is-consuming-p inst))
+           (cargs (if (and (or (equal opstr "call.rt") (equal opstr "tailcall.rt")
+                               (equal opstr "call") (equal opstr "call.u") (equal opstr "tailcall"))
+                           (pairp args)
+                           (eq (xa-air-v-op-tag (car args)) 'imm-sym))
+                    (cdr args)
+                    args))
+           (e2 (if (and emit-p is-cons)
+                 (if (and (pairp cargs) (eq (xa-air-v-op-tag (car cargs)) 'var))
+                   (let* ((xnm (xa-air-v-op-arg1 (car cargs)))
+                          (ea (if (and (xa-air-v-chain-has-fact-loop xnm "unique" valtbl blocks (map) 0)
+                                       (null (xa-air-v-val-const-origin-loop xnm valtbl blocks (map) 0)))
+                                e1
+                                (xa-air-v-push-err e1 fn-name blk-name src
+                                  (cat "Consuming reuse op requires unique non-constant operand on " (str xnm)))))
+                          (rest-vars (xa-air-v-collect-vars-wl (cdr cargs) nil))
+                          (eb (if (xa-air-v-in-list-p xnm rest-vars)
+                                (xa-air-v-push-err ea fn-name blk-name src
+                                  (cat "Consumed value " (cat (str xnm) " reused in same instruction args")))
+                                ea))
+                          (root (xa-air-v-refine-root xnm valtbl blocks (map) 0))
+                          (uc (let ((u (xa-sb-get-val root uses-m))) (if (null u) 0 u))))
+                     (if (fx> uc 1)
+                       (xa-air-v-push-err eb fn-name blk-name src
+                         (cat "Consuming reuse op requires single-use unique operand on "
+                           (cat (str xnm) (cat " (uses=" (cat (str uc) ")")))))
+                       eb))
+                   (xa-air-v-push-err e1 fn-name blk-name src "Consuming reuse op requires var as first operand"))
+                 e1))
+           (c1 (xa-air-v-set-del-dsts dsts consumed))
+           (c2 (if (and is-cons (pairp cargs) (eq (xa-air-v-op-tag (car cargs)) 'var))
+                 (let* ((xnm (xa-air-v-op-arg1 (car cargs)))
+                        (root (xa-air-v-refine-root xnm valtbl blocks (map) 0)))
+                   (xa-sb-put root t (xa-sb-put xnm t c1)))
+                 c1))
+           (cf (xa-air-v-stack-catch-frame rstk))
+           (nh1 (if (and (not (null cf)) (not (null (nth 1 cf))) (xa-air-v-any-call-op-p opstr))
+                  (cons (list (list (list (nth 1 cf) nil t)) c2) houts)
+                  houts)))
+      (cond
+        ((or (not (fx= (fxand flags 128) 0)) (equal opstr "h.catch.enter"))
+         (let* ((hes (xa-air-v-inst-handler-edges-args args blkidx nil))
+                (hid (if (pairp hes) (car (car hes)) nil)))
+           (xa-air-v-step-consume-insts insts (fx+ i 1) n (cons (list 'catch hid 0 0) rstk) c2 valtbl blocks blkidx uses-m
+             emit-p fn-name blk-name e2 (cons (list hes c2) nh1))))
+        ((or (not (fx= (fxand flags 256) 0)) (equal opstr "h.catch.exit"))
+         (let ((nr (if (and (pairp rstk) (pairp (car rstk)) (eq (car (car rstk)) 'catch)) (cdr rstk) rstk)))
+           (xa-air-v-step-consume-insts insts (fx+ i 1) n nr c2 valtbl blocks blkidx uses-m emit-p fn-name blk-name e2 nh1)))
+        ((or (not (fx= (fxand flags 32) 0)) (equal opstr "h.arena.enter"))
+         (xa-air-v-step-consume-insts insts (fx+ i 1) n (cons 'arena rstk) c2 valtbl blocks blkidx uses-m emit-p fn-name blk-name e2 nh1))
+        ((or (not (fx= (fxand flags 64) 0)) (equal opstr "h.arena.exit"))
+         (let ((nr (if (and (pairp rstk) (eq (car rstk) 'arena)) (cdr rstk) rstk)))
+           (xa-air-v-step-consume-insts insts (fx+ i 1) n nr c2 valtbl blocks blkidx uses-m emit-p fn-name blk-name e2 nh1)))
+        (t
+         (xa-air-v-step-consume-insts insts (fx+ i 1) n rstk c2 valtbl blocks blkidx uses-m emit-p fn-name blk-name e2 nh1))))))
+
+;; Propagates consumed-value status from CFG edge arguments to successor block parameters.
+(def xa-air-v-consume-edge-params (arg-ops params cout valtbl blocks acc)
+  (if (or (null arg-ops) (null params))
+    acc
+    (let* ((aop (car arg-ops))
+           (pname (xa-air-v-param-name (car params))))
+      (if (and (eq (xa-air-v-op-tag aop) 'var)
+               (xa-air-v-var-consumed-p (xa-air-v-op-arg1 aop) cout valtbl blocks))
+        (xa-air-v-consume-edge-params (cdr arg-ops) (cdr params) cout valtbl blocks (xa-sb-put pname t acc))
+        (xa-air-v-consume-edge-params (cdr arg-ops) (cdr params) cout valtbl blocks acc)))))
+
+;; Propagates the may-be-consumed value set along outgoing CFG edges, enqueuing successors on growth.
+(def xa-air-v-consume-prop (edges cout blocks cin-m wl in-wl valtbl ordered-vars)
+  (if (null edges)
+    (list cin-m wl in-wl)
+    (let* ((ed (car edges))
+           (tb (car ed))
+           (arg-ops (nth 1 ed))
+           (tparams (xa-air-blk-params (xa-air-v-blk-at blocks tb)))
+           (cclean (xa-air-v-set-del-params tparams cout))
+           (edge-c (xa-air-v-consume-edge-params arg-ops tparams cout valtbl blocks cclean))
+           (old-h (xa-sb-get tb cin-m))
+           (new-c (if (null old-h) edge-c (xa-air-v-set-union (cdr old-h) edge-c ordered-vars)))
+           (changed (or (null old-h) (xa-air-v-set-grew-p (cdr old-h) new-c)))
+           (wp (if changed (xa-air-v-wl-push tb wl in-wl) (cons wl in-wl))))
+      (xa-air-v-consume-prop (cdr edges) cout blocks
+        (xa-sb-put tb new-c cin-m) (car wp) (cdr wp) valtbl ordered-vars))))
+
+;; Propagates mid-block consumed sets to catch handler targets along exception edges.
+(def xa-air-v-consume-prop-handlers (houts blocks cin-m wl in-wl valtbl ordered-vars)
+  (if (null houts)
+    (list cin-m wl in-wl)
+    (let* ((ho (car houts))
+           (res (xa-air-v-consume-prop (car ho) (nth 1 ho) blocks cin-m wl in-wl valtbl ordered-vars)))
+      (xa-air-v-consume-prop-handlers (cdr houts) blocks (car res) (nth 1 res) (nth 2 res) valtbl ordered-vars))))
+
+;; Forward fixpoint dataflow computing may-be-consumed SSA values across all reachable blocks.
+(def xa-air-v-consume-df-loop (wl in-wl blocks blkidx rstack-m cin-m valtbl ordered-vars)
+  (if (null wl)
+    cin-m
+    (let* ((b (car wl))
+           (rem-wl (cdr wl))
+           (rem-iwl (xa-air-v-set-del b in-wl))
+           (rh (xa-sb-get b rstack-m))
+           (rstk (if (null rh) nil (cdr rh)))
+           (blk (xa-air-v-blk-at blocks b))
+           (insts (xa-air-blk-insts blk))
+           (ci (let ((h (xa-sb-get b cin-m))) (if (null h) (map) (cdr h))))
+           (sres (xa-air-v-step-consume-insts insts 0 (xa-air-v-ninsts insts) rstk ci valtbl blocks blkidx nil nil nil nil nil nil))
+           (orstk (car sres))
+           (cout (nth 1 sres))
+           (houts0 (nth 3 sres))
+           (term (xa-air-blk-term blk))
+           (cf (xa-air-v-stack-catch-frame orstk))
+           (houts (if (and (not (null term)) (not (null cf)) (not (null (nth 1 cf))) (equal (str (xa-air-term-op term)) "h.catch-ret"))
+                    (cons (list (list (list (nth 1 cf) nil t)) cout) houts0)
+                    houts0))
+           (tedges (if (null term) nil (xa-air-v-term-edges-loop (xa-air-term-args term) blkidx nil)))
+           (p1 (xa-air-v-consume-prop tedges cout blocks cin-m rem-wl rem-iwl valtbl ordered-vars))
+           (p2 (xa-air-v-consume-prop-handlers houts blocks (car p1) (nth 1 p1) (nth 2 p1) valtbl ordered-vars)))
+      (xa-air-v-consume-df-loop (nth 1 p2) (nth 2 p2) blocks blkidx rstack-m (car p2) valtbl ordered-vars))))
+
+;; Emits final use-after-consume and reuse-precondition diagnostics across all blocks.
+(def xa-air-v-consume-emit-blks (blocks b nb rpo-num rstack-m cin-m valtbl blkidx uses-m fn-name errs)
+  (if (fx>= b nb)
+    errs
+    (let* ((blk (xa-air-v-blk-at blocks b))
+           (bname (xa-air-blk-name blk))
+           (insts (xa-air-blk-insts blk))
+           (rh (xa-sb-get b rstack-m))
+           (rstk (if (null rh) nil (cdr rh)))
+           (ci (if (not (xa-sb-has-p b rpo-num))
+                 (map)
+                 (let ((h (xa-sb-get b cin-m))) (if (null h) (map) (cdr h)))))
+           (sres (xa-air-v-step-consume-insts insts 0 (xa-air-v-ninsts insts) rstk ci valtbl blocks blkidx uses-m t fn-name bname errs nil))
+           (cout (nth 1 sres))
+           (e1 (nth 2 sres))
+           (term (xa-air-blk-term blk))
+           (e2 (if (null term)
+                 e1
+                 (xa-air-v-check-consumed-vars (xa-air-v-term-vars term) cout valtbl blocks t fn-name bname (xa-air-term-src term) e1))))
+      (xa-air-v-consume-emit-blks blocks (fx+ b 1) nb rpo-num rstack-m cin-m valtbl blkidx uses-m fn-name e2))))
+
+;; Runs consume-on-reuse dataflow and error emission using a precomputed root use-count map.
+(def xa-air-v-check-consume-uses (fn rpo-num rstack-m ordered-vars uses-m errs)
+  (let* ((blocks (xa-air-fn-blocks fn))
+         (nb (xa-air-v-nblks blocks))
+         (blkidx (xa-air-fn-blkidx fn))
+         (valtbl (xa-air-fn-valtbl fn))
+         (fn-name (xa-air-fn-name fn))
+         (cin-m (xa-air-v-consume-df-loop (list 0) (xa-sb-put 0 t (map)) blocks blkidx rstack-m
+                  (xa-sb-put 0 (map) (map)) valtbl ordered-vars)))
+    (xa-air-v-consume-emit-blks blocks 0 nb rpo-num rstack-m cin-m valtbl blkidx uses-m fn-name errs)))
+
+;; Counts root SSA uses and runs full consume-on-reuse verification on a function.
+(def xa-air-v-check-consume (fn rpo-num rstack-m ordered-vars errs)
+  (let* ((blocks (xa-air-fn-blocks fn))
+         (nb (xa-air-v-nblks blocks))
+         (valtbl (xa-air-fn-valtbl fn))
+         (uses-m (xa-air-v-count-fn-uses blocks 0 nb valtbl (map))))
+    (xa-air-v-check-consume-uses fn rpo-num rstack-m ordered-vars uses-m errs)))

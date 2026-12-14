@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 174 fns, 0 structs | 90 effectful]
+// [Alien pure view (go) | 181 fns, 0 structs | 96 effectful]
 // effects: sys-exec=1, spawn=1
 package alien
 
@@ -1777,7 +1777,7 @@ func xrtCompilerModules() any {
 		"src/xa_air_fmt.aln",
 		"src/xa_air_verify.aln",
 		"src/xa_air_verify_term.aln",
-		"src/xa_air_selftest.aln",
+		"src/xa_air_verify_b.aln",
 		"src/xa_air_lower.aln",
 		"src/xa_air_lower_plan.aln",
 		"src/xa_air_lower_expr.aln",
@@ -1852,7 +1852,6 @@ func xrtCompilerModules() any {
 		"src/xa_air_opt_airl_c.aln",
 		"src/xa_air_opt_airl_b.aln",
 		"src/xa_air_opt_pwf.aln",
-		"src/xa_air_opt_selftest.aln",
 		"src/xa_air_ra.aln",
 		"src/xa_air_ra_live.aln",
 		"src/xa_air_ra_alloc.aln",
@@ -1870,8 +1869,7 @@ func xrtCompilerModules() any {
 		"src/xa_be_x64_opts_b.aln",
 		"src/xa_be_x64_api.aln",
 		"src/xa_be_x64_api_b.aln",
-		"src/xa_be_x64_selftest_a.aln",
-		"src/xa_be_x64_selftest_b.aln",
+		"src/xa_be_x64_tramp.aln",
 		"src/xa_be_x64_leaf.aln",
 		"src/xa_be_leaf_iv.aln",
 		"src/xa_be_leaf_rw.aln",
@@ -1905,8 +1903,7 @@ func xrtCompilerModules() any {
 		"src/xa_be_a64_prog_b.aln",
 		"src/xa_be_a64_media_leaf.aln",
 		"src/xa_be_a64_r5_leaf.aln",
-		"src/xa_be_a64_selftest_a.aln",
-		"src/xa_be_a64_selftest_b.aln",
+		"src/xa_be_a64_tramp.aln",
 		"src/xa_be_wasm.aln",
 		"src/xa_be_wasm_isel.aln",
 		"src/xa_be_wasm_isel_b.aln",
@@ -4838,13 +4835,184 @@ func xrtDoLinuxTestBody(st any, cfg any, jobs any, leanLog any, irvLog any) any 
 	}
 }
 
+// Ordered list of evicted compiler selftest modules matching Makefile COMPILER_SELFTEST_MODULES.
+// local
+func xrtCompilerSelftestModules() any {
+	return []any{
+		"tests/compiler/selftest/xa_air_selftest.aln",
+		"tests/compiler/selftest/xa_air_opt_selftest_a.aln",
+		"tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+		"tests/compiler/selftest/xa_be_x64_selftest_a.aln",
+		"tests/compiler/selftest/xa_be_x64_selftest_b.aln",
+		"tests/compiler/selftest/xa_be_a64_selftest_a.aln",
+		"tests/compiler/selftest/xa_be_a64_selftest_b.aln",
+	}
+}
+
+// Concatenate `files` relative to `repo` with newline separators into one string.
+// local
+// !caps: !fs-ro
+func xrtConcatFilesLoop(repo any, files any, acc any) any {
+	if (files == nil) {
+		joined := stringJoin(reverse(acc), "\n")
+		n := alLen(joined)
+		if ((n > 0) && (alAt(joined, alWrap((n - 1))) == 10)) {
+			return joined
+		} else {
+			return alCat(joined, "\n")
+		}
+	} else {
+		return xrtConcatFilesLoop(repo, alTail(files), alCons(readFile(sh.pathJoin(repo, alHead(files))), acc))
+	}
+}
+
+// Return the mtime (seconds) of `path` via sys-stat, or -1 if absent/unreadable.
+// local
+// !caps: (!fs-ro !try)
+func xrtPathMtime(path any) any {
+	r := xaTry(
+		func() any {
+			return sysStat(path)
+		},
+	)
+	st := func() any { if alEq(alAt(r, 0), alSym("ok")) { return alAt(r, 1) }; return nil }()
+	if (st == nil) {
+		return -1
+	} else {
+		return nth(1, st)
+	}
+}
+
+// True when every repo-relative path in `inputs` exists and has mtime strictly older than `bin-mt`.
+// local
+// !caps: (!fs-ro !try)
+func xrtInputsOlderP(repo any, inputs any, binMt any) any {
+	if (inputs == nil) {
+		return true
+	} else {
+		mt := xrtPathMtime(sh.pathJoin(repo, alHead(inputs)))
+		if ((mt < 0) || (mt >= binMt)) {
+			return nil
+		} else {
+			return xrtInputsOlderP(repo, alTail(inputs), binMt)
+		}
+	}
+}
+
+// True when `st-bin` exists, is executable, and is strictly newer than the compiler and all selftest sources.
+// local
+// !caps: (!fs-ro !try)
+func xrtSelftestFreshP(repo any, stBin any) any {
+	if (!(alTruthy(sh.fileP(stBin)) && alTruthy(sh.execP(stBin)))) {
+		return nil
+	} else {
+		binMt := xrtPathMtime(stBin)
+		inputs := alCons("build/alien-compiler", alCons("src/xa_compiler_all.aln", xrtCompilerSelftestModules()))
+		return alAnd((binMt > 0), func() any { return xrtInputsOlderP(repo, inputs, binMt) })
+	}
+}
+
+// Atomically rename src to dst via sys-rename (fails closed if dst is an existing directory).
+// local
+// !caps: (!fs !try)
+func xrtRenameExact(src any, dst any) any {
+	r := xaTry(
+		func() any {
+			return sysRename(src, dst)
+		},
+	)
+	return alAnd(alEq(alAt(r, 0), alSym("ok")), func() any { return alAt(r, 1) })
+}
+
+// Ensure build/alien-compiler-selftest exists and is fresh before compiler selftest waves (atomic Make-free build).
+// local
+// !caps: (!io !fs !exec !try)
+func xrtEnsureSelftestCompiler(st any, cfg any) any {
+	repo := alGet(cfg, "repo")
+	stBin := sh.pathJoin(repo, "build/alien-compiler-selftest")
+	if alTruthy(xrtSelftestFreshP(repo, stBin)) {
+		return st
+	} else {
+		bdir := sh.pathJoin(repo, "build")
+		allSrc := sh.pathJoin(repo, "build/xa_compiler_selftest_all.aln")
+		tmpSrc := sh.mktempFile(bdir, ".st_all")
+		tmpBin := sh.mktempFile(bdir, ".st_bin")
+		comp := sh.pathJoin(repo, "build/alien-compiler")
+		files := alCons("src/xa_compiler_all.aln", xrtCompilerSelftestModules())
+		if ((tmpSrc == nil) || (tmpBin == nil)) {
+			if (!(tmpSrc == nil)) {
+				sh.rmRf(tmpSrc)
+			}
+			if (!(tmpBin == nil)) {
+				sh.rmRf(tmpBin)
+			}
+			return xrtRecordStep(
+				st,
+				"build alien-compiler-selftest",
+				alCat("failed to create temp files under ", bdir),
+				1,
+				"",
+				"",
+			)
+		} else {
+			_ = writeFile(tmpSrc, xrtConcatFilesLoop(repo, files, nil))
+			res := xrtExecInRepo(
+				repo,
+				alGet(cfg, "need-cd"),
+				[]any{alCons("PATH", alGet(cfg, "script-path"))},
+				[]any{
+					comp,
+					"--call",
+					"xa-compile-air-m4b-elf-packed",
+					"--aln-file-arg",
+					tmpSrc,
+					"--out-elf",
+					tmpBin,
+				},
+			)
+			if (!(alAt(res, 0) == 0)) {
+				sh.rmRf(tmpSrc)
+				sh.rmRf(tmpBin)
+				return xrtRecordStep(
+					st,
+					"build alien-compiler-selftest",
+					alCat("failed to build ", stBin, "\n", alAt(res, 1), alAt(res, 2)),
+					alAt(res, 0),
+					"",
+					"",
+				)
+			} else {
+				cm := sh.execCmd([]any{"chmod", "0755", tmpBin}, "")
+				okCm := (alAt(cm, 0) == 0)
+				okS := func() any { if alTruthy(okCm) { return xrtRenameExact(tmpSrc, allSrc) }; return nil }()
+				okB := func() any { if alTruthy(okS) { return xrtRenameExact(tmpBin, stBin) }; return nil }()
+				if alTruthy(okB) {
+					return st
+				} else {
+					sh.rmRf(tmpSrc)
+					sh.rmRf(tmpBin)
+					return xrtRecordStep(
+						st,
+						"build alien-compiler-selftest",
+						alCat("failed to install ", stBin, " (exact rename refused or chmod failed)\n", alAt(cm, 1), alAt(cm, 2)),
+						1,
+						"",
+						"",
+					)
+				}
+			}
+		}
+	}
+}
+
 // Use the native phase dispatcher on Darwin and retain the full Linux suite elsewhere.
 // !caps: (!io !fs !exec !actors !try)
 func xrtDoTestBody(st any, cfg any, jobs any, leanLog any, irvLog any) any {
+	st0 := func() any { if alTruthy(xrtDarwinArm64P()) { return st }; return xrtEnsureSelftestCompiler(st, cfg) }()
 	if alTruthy(xrtDarwinArm64P()) {
-		return xrtDarwinTestBody(st, cfg, leanLog, irvLog)
+		return xrtDarwinTestBody(st0, cfg, leanLog, irvLog)
 	} else {
-		return xrtDoLinuxTestBody(st, cfg, jobs, leanLog, irvLog)
+		return xrtDoLinuxTestBody(st0, cfg, jobs, leanLog, irvLog)
 	}
 }
 

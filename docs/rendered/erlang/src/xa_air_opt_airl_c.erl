@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 194 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 193 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_l_demanded_mask_fn/1, xa_air_opt_l_sl_fix_guard/3, xa_air_opt_l_inline_straight_mod/1, xa_air_opt_l_ic_push_vec/4, xa_air_opt_l_ic_incnts/5, xa_air_opt_l_ic_has_hcase_p/3, xa_air_opt_l_ifconv_fn/1, xa_air_opt_l_c3_selftest/0, xa_air_opt_l_af_s60_p/1, xa_air_opt_l_af_fdef_blks/4, xa_air_opt_l_af_var_imm/1, xa_air_opt_l_af_var_ublk/4, xa_air_opt_l_af_sort_arms/2, xa_air_opt_l_af_targets_safe_p/4, xa_air_opt_l_alg_fold_fn/1, xa_air_opt_loop_eq_to_u/8]).
+-export([xa_air_opt_l_demanded_mask_fn/1, xa_air_opt_l_sl_fix_guard/3, xa_air_opt_l_inline_straight_mod/1, xa_air_opt_l_ic_push_vec/4, xa_air_opt_l_ic_incnts/5, xa_air_opt_l_ic_has_hcase_p/3, xa_air_opt_l_ifconv_fn/1, xa_air_opt_l_af_s60_p/1, xa_air_opt_l_af_fdef_blks/4, xa_air_opt_l_af_var_imm/1, xa_air_opt_l_af_var_ublk/4, xa_air_opt_l_af_sort_arms/2, xa_air_opt_l_af_targets_safe_p/4, xa_air_opt_l_alg_fold_fn/1, xa_air_opt_loop_eq_to_u/8]).
 
 %% Mask limit 2^58 (strictly inside 61-bit positive fixnums so all mask ops stay fixnum-exact).
 % local
@@ -4298,30 +4298,6 @@ xa_air_opt_l_ifconv_fn(Fn) ->
         true -> Fn;
         false -> xa_air_opt_l_ifconv_iter(Fn, 6)
     end.
-
-%% Self-test Cycle 3 AIR-L straight-line/loop-splice guards: forged `(fix)` param facts and immediate-return identity calls stay sound.
-xa_air_opt_l_c3_selftest() ->
-    S1 = ("(air-module c3_sl_fix\n" ++ "  (func h_fix ((x val (fix))) -> (val) (attrs loop-opt)\n" ++ "    (block e ((x val (fix))) (= (b i64) (l.val.bits x)) (= (r val) (l.fix.word b) (attr tag0 t)) (ret r)))\n" ++ "  (func id_i ((x i64)) -> (i64) (attrs loop-opt)\n" ++ "    (block e ((x i64)) (ret x)))\n" ++ "  (func lp_fix ((x val (fix)) (n i64)) -> (val) (attrs (effects div) loop-opt)\n" ++ "    (block e ((x val (fix)) (n i64)) (jump (h x n)))\n" ++ "    (block h ((px val (fix)) (pn i64)) (attrs loop-header) (= (c b1) (l.le pn (i 0))) (br c d s))\n" ++ "    (block s () (= (nn i64) (l.sub pn (i 1))) (jump (h px nn)))\n" ++ "    (block d () (ret px)))\n" ++ "  (func caller ((v val) (c b1) (y i64) (n i64)) -> (val) (attrs (effects trap div) loop-opt)\n" ++ "    (block e ((v val) (c b1) (y i64) (n i64))\n" ++ "      (= (a val) (call (sym h_fix) v))\n" ++ "      (= (k i64) (call (sym id_i) (i 42)))\n" ++ "      (= (z i64) (l.select c k y))\n" ++ "      (= (b val) (call (sym lp_fix) a z))\n" ++ "      (ret b))))\n"),
-    P1 = xa_air_parse_str(S1),
-    Fns1 = case al_truthy(xa_air_err_p(P1)) of
-        true -> nil;
-        false -> xa_air_opt_l_inline_straight_mod(xa_air_mod_funcs(al_cdr(P1)))
-    end,
-    Fc = case (Fns1 =:= nil orelse Fns1 =:= []) of
-        true -> nil;
-        false -> xa_air_opt_st_find_fn_loop(Fns1, "caller")
-    end,
-    Vr = case (Fns1 =:= nil orelse Fns1 =:= []) of
-        true -> nil;
-        false -> xa_air_verify_mod(xa_air_mk_mod("c3_sl_fix", nil, Fns1, nil))
-    end,
-    Ok = ((not (Fc =:= nil orelse Fc =:= [])) andalso
-        (not (Vr =:= nil orelse Vr =:= [])) andalso
-        (not al_null(al_car(Vr))) andalso
-        (xa_air_opt_st_count_callee(Fc, "h_fix") =:= 1) andalso
-        (xa_air_opt_st_count_callee(Fc, "id_i") =:= 1) andalso
-        (xa_air_opt_st_count_callee(Fc, "lp_fix") =:= 1)),
-    (xa_air_opt_licm_st_fails([xa_air_opt_licm_st_check(Ok, "c3-sl-fix-imm-loop-guards")], nil) ++ xa_air_opt_r2_selftest()).
 
 %% True when `v` is a non-negative 60-bit fixnum safe for `fxand`/`fxor` (bitwise OR) without sign/bignum overflow.
 % local

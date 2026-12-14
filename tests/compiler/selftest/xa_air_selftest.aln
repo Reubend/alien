@@ -1,0 +1,1208 @@
+;;; tests/compiler/selftest/xa_air_selftest.aln -- AIR M4a and W13b built-in self-test suite (Stage-0)
+;;; Loaded on demand into build/alien-compiler-selftest (never part of build/alien-compiler).
+
+;;; ============================================================================
+;;; M4a Self-Test (xa-air-m4a-selftest)
+;;; ============================================================================
+
+;; Self-test helper verifying expected byte offsets and non-scanned flags for M4a privileged TC slots.
+(def xa-air-m4a-check-tc-slots (slots errs)
+  (if (null slots)
+    errs
+    (let* ((s (car slots))
+           (nm (car s))
+           (off (nth 1 s))
+           (info (xa-air-tc-slot-info nm))
+           (e1 (if (and (pairp info) (equal (car info) off) (null (nth 1 info)))
+                 errs
+                 (cons (cat "tc-slot mismatch: " nm) errs))))
+      (xa-air-m4a-check-tc-slots (cdr slots) e1))))
+
+;; Self-test helper asserting that every negative AIR test case parses cleanly but fails verification.
+(def xa-air-m4a-check-reject-all (cases priv-opt errs)
+  (if (null cases)
+    errs
+    (let* ((c (car cases))
+           (tag (car c))
+           (src (nth 1 c))
+           (pr (xa-air-parse-str src))
+           (e1 (if (null (car pr))
+                 (cons (cat tag ": parse failed") errs)
+                 (let ((vr (xa-air-verify-mod-opts (cdr pr) priv-opt)))
+                   (if (null (car vr))
+                     errs
+                     (cons (cat tag ": expected reject, got pass") errs))))))
+      (xa-air-m4a-check-reject-all (cdr cases) priv-opt e1))))
+
+;; Self-test helper asserting that every positive AIR test case parses and passes verification cleanly.
+(def xa-air-m4a-check-pass-all (cases priv-opt errs)
+  (if (null cases)
+    errs
+    (let* ((c (car cases))
+           (tag (car c))
+           (src (nth 1 c))
+           (pr (xa-air-parse-str src))
+           (e1 (if (null (car pr))
+                 (cons (xa-cat3 tag ": parse failed: " (str (cdr pr))) errs)
+                 (let ((vr (xa-air-verify-mod-opts (cdr pr) priv-opt)))
+                   (if (car vr)
+                     errs
+                     (cons (xa-cat3 tag ": expected pass, got " (str (nth 1 vr))) errs))))))
+      (xa-air-m4a-check-pass-all (cdr cases) priv-opt e1))))
+
+;; Self-test helper asserting that every malformed AIR test case is rejected by the parser.
+(def xa-air-m4a-check-parse-reject (cases errs)
+  (if (null cases)
+    errs
+    (let* ((c (car cases))
+           (tag (car c))
+           (src (nth 1 c))
+           (pr (xa-air-parse-str src))
+           (e1 (if (null (car pr))
+                 errs
+                 (cons (cat tag ": expected parse reject, got pass") errs))))
+      (xa-air-m4a-check-parse-reject (cdr cases) e1))))
+
+;; True when some verifier error string in `vr-errs` contains `needle`.
+(def xa-air-m4a-errs-have-p (vr-errs needle)
+  (cond
+    ((not (pairp vr-errs)) nil)
+    ((and (stringp (car vr-errs)) (fx>= (string-find (car vr-errs) needle 0) 0)) t)
+    (t (xa-air-m4a-errs-have-p (cdr vr-errs) needle))))
+
+;; Self-test helper asserting each `(tag src needle)` case is rejected with an error containing `needle`, so an
+;; unrelated rejection cannot mask a missing check.
+(def xa-air-m4a-check-reject-msg (cases priv-opt errs)
+  (if (null cases)
+    errs
+    (let* ((c (car cases))
+           (tag (car c))
+           (pr (xa-air-parse-str (nth 1 c)))
+           (e1 (if (null (car pr))
+                 (cons (cat tag ": parse failed") errs)
+                 (let ((vr (xa-air-verify-mod-opts (cdr pr) priv-opt)))
+                   (cond
+                     ((car vr) (cons (cat tag ": expected reject, got pass") errs))
+                     ((xa-air-m4a-errs-have-p (nth 1 vr) (nth 2 c)) errs)
+                     (t (cons (xa-cat3 tag ": rejected without the expected error: " (str (nth 1 vr))) errs)))))))
+      (xa-air-m4a-check-reject-msg (cdr cases) priv-opt e1))))
+
+;; Raw ptr moved through memory: unprivileged rejects at the access, privileged Rule P1 poisons the reload after a
+;; safepoint, and a reload before any safepoint (or as a laundered i64) stays legal privileged runtime code.
+(def xa-air-m4a-ptr-mem-errs (errs)
+  (let* ((helper "(func helper ((x val)) -> (val) (attrs (effects alloc move hp) (caps)) (block entry ((x val)) (= (c val) (h.cons x x)) (ret c)))")
+         (sig "(func f ((x val)) -> (i64) (attrs (effects read write alloc move hp trap) (caps)) (block entry ((x val)) ")
+         (via-mem (cat sig "(= (p ptr) (l.addr x)) (l.store (type ptr) x (i 8) p) (= (_c val) (call helper x)) "
+                       "(= (p2 ptr) (l.load (type ptr) x (i 8))) (= (w i64) (l.load (type i64) p2 (i 0))) (ret w)))"))
+         (neg-unpriv
+           (list
+             (list "unpriv-ptr-through-memory" (cat "(air-module m " helper " " via-mem ")") "moves a raw ptr through memory")
+             (list "unpriv-ptr-loadx"
+               (cat "(air-module m " sig "(= (q ptr) (l.loadx (type ptr) x (i 0) (i 8) (i 7))) "
+                    "(= (w i64) (l.load (type i64) q (i 0))) (ret w))))")
+               "l.loadx moves a raw ptr")
+             (list "unpriv-ptr-storex"
+               (cat "(air-module m " sig "(= (p ptr) (l.addr x)) (l.storex (type ptr) x (i 0) (i 8) (i 7) p) (ret (i 0)))))")
+               "l.storex moves a raw ptr")))
+         (neg-priv
+           (list
+             (list "p1-ptr-through-memory" (cat "(air-module m (attrs privileged) " helper " " via-mem ")")
+               "Rule P1 violation: ptr p2 used after a safepoint")
+             (list "p1-ptr-through-memory-join"
+               (cat "(air-module m (attrs privileged) " helper " "
+                    "(func f ((x val) (k i64)) -> (i64) (attrs (effects read write alloc move hp trap) (caps)) "
+                    "(block entry ((x val) (k i64)) (= (p ptr) (l.addr x)) (l.store (type ptr) x (i 8) p) "
+                    "(= (c b1) (l.eq k (i 0))) (br c sp nosp)) "
+                    "(block sp () (= (_c val) (call helper x)) (jump j)) (block nosp () (jump j)) "
+                    "(block j () (= (p2 ptr) (l.load (type ptr) x (i 8))) (= (w i64) (l.load (type i64) p2 (i 0))) (ret w))))")
+               "Rule P1 violation: ptr p2 used after a safepoint")))
+         (pos-priv
+           (list
+             (list "p1-ptr-memory-before-safepoint"
+               (cat "(air-module m (attrs privileged) " helper " " sig
+                    "(= (p ptr) (l.addr x)) (l.store (type ptr) x (i 8) p) (= (p2 ptr) (l.load (type ptr) x (i 8))) "
+                    "(= (w i64) (l.load (type i64) p2 (i 0))) (= (_c val) (call helper x)) (ret w))))"))
+             (list "p1-ptr-memory-laundered-i64"
+               (cat "(air-module m (attrs privileged) " helper " " sig
+                    "(= (p ptr) (l.addr x)) (l.store (type ptr) x (i 8) p) (= (_c val) (call helper x)) "
+                    "(= (w i64) (l.load (type i64) x (i 8))) (ret w))))")))))
+    (xa-air-m4a-check-pass-all pos-priv t
+      (xa-air-m4a-check-reject-msg neg-priv t
+        (xa-air-m4a-check-reject-msg neg-unpriv nil errs)))))
+
+;; Negative unprivileged-operation AIR cases.
+(def xa-air-m4a-neg-unpriv-cases ()
+  (list
+            (list "unpriv-ptr-to-i64" "(air-module m (func f ((p ptr)) -> (i64) (attrs (effects) (caps)) (block entry ((p ptr)) (= (r i64) (l.ptr.to.i64 p)) (ret r))))")
+            (list "unpriv-i64-to-ptr" "(air-module m (func f ((n i64)) -> (ptr) (attrs (effects) (caps)) (block entry ((n i64)) (= (p ptr) (l.i64.to.ptr n)) (ret p))))")
+            (list "unpriv-ptr-add" "(air-module m (func f ((p ptr) (n i64)) -> (ptr) (attrs (effects) (caps)) (block entry ((p ptr) (n i64)) (= (r ptr) (l.ptr.add p n)) (ret r))))")
+            (list "unpriv-val-from-i64" "(air-module m (func f ((n i64)) -> (val) (attrs (effects) (caps)) (block entry ((n i64)) (= (r val) (l.val.from.i64 n)) (ret r))))")
+            (list "unpriv-hp-get" "(air-module m (func f () -> (i64) (attrs (effects read) (caps)) (block entry () (= (r i64) (l.hp.get)) (ret r))))")
+            (list "unpriv-hp-set" "(air-module m (func f ((n i64)) -> (i64) (attrs (effects hp) (caps)) (block entry ((n i64)) (l.hp.set n) (ret n))))")
+            (list "unpriv-hl-get" "(air-module m (func f () -> (i64) (attrs (effects read) (caps)) (block entry () (= (r i64) (l.hl.get)) (ret r))))")
+            (list "unpriv-hl-set" "(air-module m (func f ((n i64)) -> (i64) (attrs (effects hp) (caps)) (block entry ((n i64)) (l.hl.set n) (ret n))))")
+            (list "unpriv-fp-get" "(air-module m (func f () -> (i64) (attrs (effects read) (caps)) (block entry () (= (r i64) (l.fp.get)) (ret r))))")
+            (list "unpriv-sym-addr" "(air-module m (func f () -> (i64) (attrs (effects) (caps)) (block entry () (= (r i64) (l.sym.addr (sym rt_symtab))) (ret r))))")
+            (list "unpriv-noguard" "(air-module m (func f ((n i64)) -> (i64) (attrs (effects) noguard (caps)) (block entry ((n i64)) (ret n))))")
+            (list "unpriv-entry" "(air-module m (func f ((n i64)) -> (i64) (attrs (effects) (entry \"bad\") (caps)) (block entry ((n i64)) (ret n))))")
+            (list "unpriv-entry-upper" "(air-module m (func f ((n i64)) -> (i64) (attrs (effects) (\"ENTRY\" \"foo\") (caps)) (block entry ((n i64)) (ret n))))")
+            (list "unpriv-tc-caps-mask" "(air-module m (func f ((n i64)) -> (i64) (attrs (effects write) (caps)) (block entry ((n i64)) (l.tc.store caps-mask n) (ret n))))")
+            (list "unpriv-tc-sandbox-store" "(air-module m (func f ((n i64)) -> (i64) (attrs (effects write) (caps)) (block entry ((n i64)) (l.tc.store sandbox n) (ret n))))")
+            (list "unpriv-tc-sandbox-index" "(air-module m (func f ((n i64)) -> (i64) (attrs (effects read) (caps)) (block entry ((n i64)) (= (r i64) (l.tc.load sandbox n)) (ret r))))")
+            (list "unpriv-tc-neg-idx" "(air-module m (func f ((v val)) -> (val) (attrs (effects write) (caps)) (block entry ((v val)) (l.tc.store extra-args (i -2) v) (ret v))))")
+            (list "unpriv-tc-oob-idx" "(air-module m (func f () -> (val) (attrs (effects read) (caps)) (block entry () (= (v val) (l.tc.load extra-args (i 1024))) (ret v))))")
+            (list "unpriv-tc-dyn-idx" "(air-module m (func f ((dyn_i i64)) -> (val) (attrs (effects read) (caps)) (block entry ((dyn_i i64)) (= (v val) (l.tc.load extra-args dyn_i)) (ret v))))")
+            (list "unpriv-alloca" "(air-module m (func f () -> (ptr) (attrs (effects) (caps)) (block entry () (= (p ptr) (l.alloca (i 16))) (ret p))))")
+            (list "unpriv-icache-flush" "(air-module m (func f ((a i64) (n i64)) -> (i64) (attrs (effects sync) (caps)) (block entry ((a i64) (n i64)) (l.icache.flush a n) (ret a))))")
+  ))
+
+;; Negative privileged-operation AIR cases. (part a).
+(def xa-air-m4a-neg-priv-cases-a ()
+  (list
+            (list "p1-i64-to-ptr"
+               "(air-module m (attrs privileged)
+                  (func helper ((x val)) -> (val) (attrs (effects alloc move hp) (caps)) (block entry ((x val)) (= (c val) (h.cons x x)) (ret c)))
+                  (func f ((x val) (a i64)) -> (i64)
+                    (attrs (effects read alloc move hp trap) (caps))
+                    (block entry ((x val) (a i64))
+                      (= (p ptr) (l.i64.to.ptr a))
+                      (= (_c val) (call helper x))
+                      (= (w i64) (l.load i64 p (i 0)))
+                      (ret w))))")
+            (list "p1-ptr-param"
+               "(air-module m (attrs privileged)
+                  (func helper ((x val)) -> (val) (attrs (effects alloc move hp) (caps)) (block entry ((x val)) (= (c val) (h.cons x x)) (ret c)))
+                  (func f ((x val) (p ptr)) -> (i64)
+                    (attrs (effects read alloc move hp trap) (caps))
+                    (block entry ((x val) (p ptr))
+                      (= (_c val) (call helper x))
+                      (= (w i64) (l.load i64 p (i 0)))
+                      (ret w))))")
+            (list "p1-ptr-add-param"
+               "(air-module m (attrs privileged)
+                  (func helper ((x val)) -> (val) (attrs (effects alloc move hp) (caps)) (block entry ((x val)) (= (c val) (h.cons x x)) (ret c)))
+                  (func f ((x val) (p ptr)) -> (i64)
+                    (attrs (effects read alloc move hp trap) (caps))
+                    (block entry ((x val) (p ptr))
+                      (= (p1 ptr) (l.ptr.add p (i 8)))
+                      (= (_c val) (call helper x))
+                      (= (w i64) (l.load i64 p1 (i 0)))
+                      (ret w))))")
+            (list "p1-load-ptr"
+               "(air-module m (attrs privileged)
+                  (func helper ((x val)) -> (val) (attrs (effects alloc move hp) (caps)) (block entry ((x val)) (= (c val) (h.cons x x)) (ret c)))
+                  (func f ((x val) (p ptr)) -> (i64)
+                    (attrs (effects read alloc move hp trap) (caps))
+                    (block entry ((x val) (p ptr))
+                      (= (p1 ptr) (l.load ptr p (i 0)))
+                      (= (_c val) (call helper x))
+                      (= (w i64) (l.load i64 p1 (i 0)))
+                      (ret w))))")
+            (list "priv-tc-scalar-idx"
+               "(air-module m (attrs privileged)
+                  (func f ((n i64)) -> (i64)
+                    (attrs (effects write) (caps))
+                    (block entry ((n i64))
+                      (l.tc.store gc-minor-cnt (i 0) n)
+                      (ret n))))")
+            (list "priv-tc-mv-oob"
+               "(air-module m (attrs privileged)
+                  (func f () -> (val)
+                    (attrs (effects read) (caps))
+                    (block entry ()
+                      (= (v val) (l.tc.load val mv-roots (i 4)))
+                      (ret v))))")
+            (list "bad-sym-addr-imm"
+               "(air-module m (attrs privileged)
+                  (func f () -> (i64)
+                    (attrs (effects) (caps))
+                    (block entry ()
+                      (= (r i64) (l.sym.addr (i 42)))
+                      (ret r))))")
+            (list "bad-ptr-to-i64"
+               "(air-module m (attrs privileged)
+                  (func f ((a i64)) -> (i64)
+                    (attrs (effects) (caps))
+                    (block entry ((a i64))
+                      (= (r i64) (l.ptr.to.i64 a))
+                      (ret r))))")
+            (list "bad-sys-arg-val"
+               "(air-module m (attrs privileged)
+                  (func f ((x val)) -> (i64)
+                    (attrs (effects read write trap div sync) (caps))
+                    (block entry ((x val))
+                      (= (r i64) (l.sys write x))
+                      (ret r))))")
+            (list "bad-sys-too-many"
+               "(air-module m (attrs privileged)
+                  (func f ((a i64) (b i64) (c i64) (d i64) (e i64) (g i64) (extra i64)) -> (i64)
+                    (attrs (effects read write trap div sync) (caps))
+                    (block entry ((a i64) (b i64) (c i64) (d i64) (e i64) (g i64) (extra i64))
+                      (= (r i64) (l.sys write a b c d e g extra))
+                      (ret r))))")
+            (list "bad-sys-bogus"
+               "(air-module m (attrs privileged)
+                  (func f () -> (i64)
+                    (attrs (effects read write trap div sync) (caps))
+                    (block entry ()
+                      (= (r i64) (l.sys bogus_sys))
+                      (ret r))))")
+            (list "bad-memcpy-arg"
+               "(air-module m (attrs privileged)
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read write) (caps))
+                    (block entry ((p ptr))
+                      (l.memcpy p p p)
+                      (ret (i 0)))))")
+            (list "bad-memcpy-val"
+               "(air-module m (attrs privileged)
+                  (func f ((x val)) -> (i64)
+                    (attrs (effects read write) (caps))
+                    (block entry ((x val))
+                      (l.memcpy x x (i 4))
+                      (ret (i 0)))))")
+  ))
+
+;; Negative privileged-operation AIR cases. (part b).
+(def xa-air-m4a-neg-priv-cases-b ()
+  (list
+            (list "bad-memset-arg"
+               "(air-module m (attrs privileged)
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects write) (caps))
+                    (block entry ((p ptr))
+                      (l.memset p p (i 8))
+                      (ret (i 0)))))")
+            (list "bad-memset-data"
+               "(air-module m (attrs privileged)
+                  (data d string \"abc\")
+                  (func f () -> (i64)
+                    (attrs (effects write) (caps))
+                    (block entry ()
+                      (l.memset (data d) (i 65) (i 4))
+                      (ret (i 0)))))")
+            (list "dup-entry-alias"
+               "(air-module m (attrs privileged)
+                  (func f1 () -> (i64) (attrs (effects) (entry \"dup\")) (block entry () (ret (i 1))))
+                  (func f2 () -> (i64) (attrs (effects) (entry \"dup\")) (block entry () (ret (i 2)))))")
+            (list "entry-fn-collision"
+               "(air-module m (attrs privileged)
+                  (func foo () -> (i64) (attrs (effects)) (block entry () (ret (i 1))))
+                  (func bar () -> (i64) (attrs (effects) (entry \"foo\")) (block entry () (ret (i 2)))))")
+            (list "entry-reserved-collision"
+               "(air-module m (attrs privileged)
+                  (func f1 () -> (i64) (attrs (effects) (entry \"_start\")) (block entry () (ret (i 1)))))")
+            (list "bad-alloca-zero"
+               "(air-module m (attrs privileged)
+                  (func f () -> (ptr) (attrs (effects)) (block entry () (= (p ptr) (l.alloca (i 0))) (ret p))))")
+            (list "bad-alloca-too-big"
+               "(air-module m (attrs privileged)
+                  (func f () -> (ptr) (attrs (effects)) (block entry () (= (p ptr) (l.alloca (i 99999))) (ret p))))")
+            (list "bad-alloca-dyn"
+               "(air-module m (attrs privileged)
+                  (func f ((n i64)) -> (ptr) (attrs (effects)) (block entry ((n i64)) (= (p ptr) (l.alloca n)) (ret p))))")
+            (list "bad-alloca-dst-i64"
+               "(air-module m (attrs privileged)
+                  (func f () -> (i64) (attrs (effects)) (block entry () (= (p i64) (l.alloca (i 16))) (ret p))))")
+            (list "bad-icache-arg0-ptr"
+               "(air-module m (attrs privileged)
+                  (func f ((p ptr) (n i64)) -> (i64) (attrs (effects sync)) (block entry ((p ptr) (n i64)) (l.icache.flush p n) (ret n))))")
+            (list "bad-icache-no-sync"
+               "(air-module m (attrs privileged)
+                  (func f ((a i64) (n i64)) -> (i64) (attrs (effects)) (block entry ((a i64) (n i64)) (l.icache.flush a n) (ret a))))")
+            (list "p1-alloca-across-call"
+               "(air-module m (attrs privileged)
+                  (func helper ((x val)) -> (val) (attrs (effects alloc move hp) (caps)) (block entry ((x val)) (= (c val) (h.cons x x)) (ret c)))
+                  (func f ((x val)) -> (i64)
+                    (attrs (effects read alloc move hp trap) (caps))
+                    (block entry ((x val))
+                      (= (p ptr) (l.alloca (i 16)))
+                      (= (_c val) (call helper x))
+                      (= (w i64) (l.load i64 p (i 0)))
+                      (ret w))))")
+  ))
+
+;; Negative privileged-operation AIR cases.
+(def xa-air-m4a-neg-priv-cases ()
+  (append (xa-air-m4a-neg-priv-cases-a) (xa-air-m4a-neg-priv-cases-b)))
+
+;; Malformed data-declaration AIR cases.
+(def xa-air-m4a-bad-data-parse-cases ()
+  (list
+            (list "bad-bytes-int" "(air-module m (data b bytes 123) (func f () -> () (attrs (effects)) (block entry () (ret))))")
+            (list "bad-bytes-300" "(air-module m (data b bytes (300)) (func f () -> () (attrs (effects)) (block entry () (ret))))")
+            (list "bad-raw-sym" "(air-module m (data r raw bad_sym) (func f () -> () (attrs (effects)) (block entry () (ret))))")
+  ))
+
+;; Negative R1 allocation and vector AIR cases. (part a).
+(def xa-air-m4a-r1-neg-cases-a ()
+  (list
+            (list "r1-3a-fill-raw-pair"
+               "(air-module t_af
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 24) (i 6152) (i 1)))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "r1-3a-fill-raw-vec"
+               "(air-module t_af_vec
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 65536) (i 16777320) (i 1)))
+                      (= (v val) (l.tag p (i 5)))
+                      (ret v))))")
+            (list "r1-3b-dyn-sz-const-hdr"
+               "(air-module t_af2
+                  (func f ((n i64)) -> (val)
+                    (attrs (effects write alloc move hp))
+                    (block entry ((n i64))
+                      (= (p ptr) (l.alloc n (i 6152)))
+                      (l.store.wb (type val) p (i 8) nil)
+                      (l.store.wb (type val) p (i 16) nil)
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "r1-3b-fill-dyn-sz-const-hdr"
+               "(air-module t_af2b
+                  (func f ((n i64)) -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ((n i64))
+                      (= (p ptr) (l.alloc.fill n (i 6152) nil))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "r1-3c-dyn-hdr-unpriv"
+               "(air-module t_af3
+                  (func f ((h i64)) -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ((h i64))
+                      (= (p ptr) (l.alloc (i 24) h))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "r1-7-vmovemask-bad-imm-type"
+               "(air-module t_mm_bad
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (m i64) (v.movemask (type (vec i32 4)) v))
+                      (ret m))))")
+            (list "r1-7-vreduce-bad-imm-type"
+               "(air-module t_red_bad
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (r i64) (v.reduce (sym min) (type (vec i32 4)) v))
+                      (ret r))))")
+            (list "rev-c1-fill-raw-data"
+               "(air-module e1
+                  (data bad raw 956347510529)
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 24) (i 6152) (data bad)))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "rev-c1-fill-f64-data"
+               "(air-module e1f
+                  (data badf f64 1.5000000000000002)
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 24) (i 6152) (data badf)))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "rev-c1-store-f64-data"
+               "(air-module e1s
+                  (data badf f64 1.5000000000000002)
+                  (func f () -> (val)
+                    (attrs (effects write alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc (i 24) (i 6152)))
+                      (l.store (type val) p (i 8) (data badf))
+                      (l.store (type val) p (i 16) nil)
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "rev-c2-small-pair"
+               "(air-module e3
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 8) (i 2056) nil))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "rev-c2-small-cell"
+               "(air-module e3c
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 8) (i 2088) nil))
+                      (= (v val) (l.tag p (i 5)))
+                      (ret v))))")
+            (list "rev-c3-vec-fill-no-len"
+               "(air-module e4
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (big val) (h.const (i 10000)))
+                      (= (p ptr) (l.alloc.fill (i 32) (i 8296) big))
+                      (= (v val) (l.tag p (i 5)))
+                      (ret v))))")
+  ))
+
+;; Negative R1 allocation and vector AIR cases. (part b).
+(def xa-air-m4a-r1-neg-cases-b ()
+  (list
+            (list "rev-c3-vec-fill-oob-len"
+               "(air-module e4b
+                  (func f () -> (val)
+                    (attrs (effects write alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 32) (i 8296) nil))
+                      (l.store (type i64) p (i 8) (i 3))
+                      (= (v val) (l.tag p (i 5)))
+                      (ret v))))")
+            (list "rev-c3-empty-vec-no-len"
+               "(air-module e4c
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc (i 16) (i 4200)))
+                      (= (v val) (l.tag p (i 5)))
+                      (ret v))))")
+            (list "rev-c3-clo-fill"
+               "(air-module e5b
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (z val) (h.const (i 0)))
+                      (= (p ptr) (l.alloc.fill (i 40) (i 10272) z))
+                      (= (clo val) (l.tag p (i 4)))
+                      (ret clo))))")
+            (list "rev-c3-rawstruct-fill"
+               "(air-module e5r
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 24) (i 6264) nil))
+                      (= (v val) (l.tag p (i 5)))
+                      (ret v))))")
+            (list "rev-c4-raw-store-untagged-pair"
+               "(air-module e8
+                  (func f () -> (val)
+                    (attrs (effects write alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 24) (i 6152) nil))
+                      (l.store (type i64) p (i 8) (i 956347510529))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "rev-c4-hdr-store-untagged"
+               "(air-module e8h
+                  (func f () -> (val)
+                    (attrs (effects write alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 24) (i 6152) nil))
+                      (l.store (type i64) p (i 0) (i 0))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "rev-h1-fill-ptr"
+               "(air-module e6
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 24) (i 6152) nil))
+                      (= (vp val) (l.tag p (i 1)))
+                      (= (xp ptr) (l.addr vp))
+                      (= (q ptr) (l.alloc.fill (i 32) (i 8328) xp))
+                      (= (vq val) (l.tag q (i 5)))
+                      (ret vq))))")
+            (list "rev-h2-vreduce-bogus-op"
+               "(air-module h2a
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (r i64) (v.reduce (sym bogus) v))
+                      (ret r))))")
+            (list "rev-h2-vreduce-two-vecs"
+               "(air-module h2b
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v1 (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (v2 (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (r i64) (v.reduce v1 v2))
+                      (ret r))))")
+            (list "rev-h2-vreduce-float-and"
+               "(air-module h2c
+                  (func f ((p ptr)) -> (f64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (vf (vec f64 2)) (v.load (type (vec f64 2)) p (i 0)))
+                      (= (r f64) (v.reduce (sym and) vf))
+                      (ret r))))")
+            (list "rev-h3-vmovemask-extra-arg"
+               "(air-module h3a
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (m i64) (v.movemask v (i 999)))
+                      (ret m))))")
+            (list "rev-h3-vreduce-extra-arg"
+               "(air-module h3b
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (r i64) (v.reduce (sym min) v (i 999)))
+                      (ret r))))")
+            (list "rev-h3-vreduce-type-extra-arg"
+               "(air-module h3c
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (r i64) (v.reduce (type (vec i64 2)) v (i 999)))
+                      (ret r))))")
+  ))
+
+;; Negative R1 allocation and vector AIR cases.
+(def xa-air-m4a-r1-neg-cases ()
+  (append (xa-air-m4a-r1-neg-cases-a) (xa-air-m4a-r1-neg-cases-b)))
+
+;; Positive R1 allocation and vector AIR cases.
+(def xa-air-m4a-r1-pos-cases ()
+  (list
+            (list "r1-3-pos-fill-val-pair"
+               "(air-module t_af_ok1
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 24) (i 6152) nil))
+                      (= (v val) (l.tag p (i 1)))
+                      (ret v))))")
+            (list "r1-3-pos-fill-raw-i64vec"
+               "(air-module t_af_ok2
+                  (func f () -> (val)
+                    (attrs (effects alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 32) (i 8328) (i 0)))
+                      (= (v val) (l.tag p (i 5)))
+                      (ret v))))")
+            (list "rev-c3-pos-vec-fill-with-len"
+               "(air-module t_af_vec_ok
+                  (func f () -> (val)
+                    (attrs (effects write alloc move hp))
+                    (block entry ()
+                      (= (p ptr) (l.alloc.fill (i 32) (i 8296) nil))
+                      (l.store (type i64) p (i 8) (i 2))
+                      (= (v val) (l.tag p (i 5)))
+                      (ret v))))")
+            (list "rev-h2-pos-vreduce-upper-min"
+               "(air-module t_red_upper
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (r i64) (v.reduce \"MIN\" v))
+                      (ret r))))")
+            (list "r1-7-pos-vreduce-sym"
+               "(air-module t_red
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (r1 i64) (v.reduce (sym min) v))
+                      (= (r2 i64) (v.reduce (sym add) (type (vec i64 2)) v))
+                      (= (r3 i64) (v.reduce (type (vec i64 2)) v))
+                      (= (r4 i64) (v.reduce v))
+                      (= (s1 i64) (l.add r1 r2))
+                      (= (s2 i64) (l.add r3 r4))
+                      (= (s3 i64) (l.add s1 s2))
+                      (ret s3))))")
+            (list "r1-7-pos-vmovemask-type"
+               "(air-module t_mm
+                  (func f ((p ptr)) -> (i64)
+                    (attrs (effects read))
+                    (block entry ((p ptr))
+                      (= (v (vec i64 2)) (v.load (type (vec i64 2)) p (i 0)))
+                      (= (m1 i64) (v.movemask (type (vec i64 2)) v))
+                      (= (m2 i64) (v.movemask v))
+                      (= (s i64) (l.add m1 m2))
+                      (ret s))))")
+  ))
+
+;; A `tag` refinement contradicting the value's `kind` admits only the header word of a tag-N object (the union
+;; member guard's subtag probe); offsets past it and any access through a non-pointer tag fail closed.
+;; Negative tag-refinement offset AIR cases.
+(def xa-air-m4a-ow-neg-cases ()
+  (list
+            (list "rev-ow-pair-tag5-far"
+               "(air-module ow1 (func f ((x val)) -> (i64) (attrs (effects read) (caps))
+                  (block entry ((x val)) (= (p val) (h.refine x (kind pair))) (= (q val) (h.refine p (tag 5)))
+                    (= (w i64) (l.load i64 q (i 4096))) (ret w))))")
+            (list "rev-ow-pair-tag5-car"
+               "(air-module ow2 (func f ((x val)) -> (val) (attrs (effects read) (caps))
+                  (block entry ((x val)) (= (p val) (h.refine x (kind pair))) (= (q val) (h.refine p (tag 5)))
+                    (= (w val) (l.load val q (i 7))) (ret w))))")
+            (list "rev-ow-string-tag5-past-hdr"
+               "(air-module ow3 (func f ((x val)) -> (i64) (attrs (effects read) (caps))
+                  (block entry ((x val)) (= (p val) (h.refine x (kind string))) (= (q val) (h.refine p (tag 5)))
+                    (= (w i64) (l.load i64 q (i 3))) (ret w))))")
+            (list "rev-ow-pair-tag0-word"
+               "(air-module ow4 (func f ((x val)) -> (i64) (attrs (effects read) (caps))
+                  (block entry ((x val)) (= (p val) (h.refine x (kind pair))) (= (q val) (h.refine p (tag 0)))
+                    (= (w i64) (l.load i64 q (i 8))) (ret w))))")
+  ))
+
+;; Positive tag-refinement offset AIR cases.
+(def xa-air-m4a-ow-pos-cases ()
+  (list
+            (list "rev-ow-pos-string-tag5-hdr"
+               "(air-module ow5 (func f ((x val)) -> (i64) (attrs (effects read) (caps))
+                  (block entry ((x val)) (= (p val) (h.refine x (kind string))) (= (q val) (h.refine p (tag 5)))
+                    (= (w i64) (l.load i64 q (i -5))) (ret w))))")
+            (list "rev-ow-pos-pair-tag1-cdr"
+               "(air-module ow6 (func f ((x val)) -> (val) (attrs (effects read) (caps))
+                  (block entry ((x val)) (= (p val) (h.refine x (kind pair))) (= (q val) (h.refine p (tag 1)))
+                    (= (w val) (l.load val q (i 15))) (ret w))))")
+  ))
+
+;; Privileged AIR module source exercised by the M4a self-test.
+(def xa-air-m4a-priv-src ()
+  "(air-module m4a_priv
+              (attrs privileged)
+              (data d_bytes bytes \"abc\")
+              (data d_bytes_list bytes (65 66 67))
+              (data d_raw raw (1 2 3 4))
+              (data d_str string \"ok\")
+              (func helper ((x val)) -> (val)
+                (attrs (effects alloc move hp) (caps))
+                (block entry ((x val))
+                  (= (c val) (h.cons x x))
+                  (ret c)))
+              (func rt_priv_fn ((x val) (n i64)) -> (val)
+                (attrs (effects read write alloc move hp trap div sync) noguard (entry \"rt_b_not\" \"rt_b_not2\"))
+                (block entry ((x val) (n i64))
+                  (= (hp0 i64) (l.hp.get))
+                  (= (hl0 i64) (l.hl.get))
+                  (= (fp0 i64) (l.fp.get))
+                  (= (sa i64) (l.sym.addr (sym rt_symtab)))
+                  (= (p0 ptr) (l.i64.to.ptr hp0))
+                  (= (p1 ptr) (l.ptr.add p0 (i 8)))
+                  (= (i1 i64) (l.ptr.to.i64 p1))
+                  (l.hp.set hp0)
+                  (l.hl.set hl0)
+                  (l.memcpy p1 p0 (i 8))
+                  (l.memset p1 (i 0) (i 8))
+                  (= (_wr i64) (l.sys write (i 1) p0 (i 8)))
+                  (= (ap ptr) (l.addr x))
+                  (= (ai i64) (l.ptr.to.i64 ap))
+                  (= (_c val) (call helper x))
+                  (= (ap2 ptr) (l.i64.to.ptr ai))
+                  (= (ap3 ptr) (l.ptr.add ap2 (i 8)))
+                  (l.store val ap3 (i 0) x)
+                  (= (abuf ptr) (l.alloca (i 24)))
+                  (l.store i64 abuf (i 0) (i 99))
+                  (= (abuf_i i64) (l.ptr.to.i64 abuf))
+                  (l.icache.flush abuf_i (i 32))
+                  (= (_stx i64) (l.sys statx (i -100) abuf (i 0) (i 0) abuf))
+                  (= (_prc i64) (l.sys prctl (i 15) abuf_i (i 0) (i 0) (i 0)))
+                  (= (_sec i64) (l.sys seccomp (i 0) (i 0) abuf))
+                  (= (_cr i64) (l.sys close_range (i 3) (i 10) (i 0)))
+                  (= (_fc i64) (l.sys fchmod (i 3) (i 420)))
+                  (= (_fca i64) (l.sys fchmodat (i -100) abuf (i 420) (i 0)))
+                  (= (_ac4 i64) (l.sys accept4 (i 3) abuf abuf (i 0)))
+                  (= (_prl i64) (l.sys prlimit64 (i 0) (i 7) abuf abuf))
+                  (= (v0 val) (l.val.from.i64 n))
+                  (= (tc0 i64) (l.tc.load i64 (sym gc-minor-cnt)))
+                  (l.tc.store i64 (sym gc-minor-cnt) tc0)
+                  (l.tc.store i64 (sym old-alt-start) n)
+                  (ret v0))))")
+
+;; Checks privileged-module parsing, round-trip printing, and verification.
+(def xa-air-m4a-priv-stage (e0)
+  (let* ((p1 (xa-air-parse-str (xa-air-m4a-priv-src)))
+         (e1 (if (null (car p1))
+               (cons (cat "priv-parse: " (str (cdr p1))) e0)
+               (let* ((s1 (xa-air-print-mod (cdr p1)))
+                      (p2 (xa-air-parse-str s1))
+                      (vpriv (xa-air-verify-str-priv s1))
+                      (vunpriv (xa-air-verify-str s1))
+                      (e-rt (if (and (car p2) (equal s1 (xa-air-print-mod (cdr p2))))
+                              e0
+                              (cons "priv-roundtrip mismatch" e0)))
+                      (e-vp (if (car vpriv)
+                              e-rt
+                              (cons (cat "priv-verify failed: " (str (nth 1 vpriv))) e-rt))))
+                 (if (null (car vunpriv))
+                   e-vp
+                   (cons "priv-mod unexpectedly passed unpriv verify" e-vp))))))
+    e1))
+
+;; Checks the positive TC case and rejects unprivileged operations.
+(def xa-air-m4a-unpriv-stage (e1)
+  (let* ((pos-unpriv-tc (xa-air-verify-str
+             "(air-module m_unpriv_tc
+                (func f () -> (val)
+                  (attrs (effects read) (caps))
+                  (block entry ()
+                    (= (v val) (l.tc.load extra-args (i 0)))
+                    (ret v))))"))
+         (e1b (if (car pos-unpriv-tc)
+                e1
+                (cons (cat "pos-unpriv-tc failed: " (str (nth 1 pos-unpriv-tc))) e1)))
+         (neg-unpriv (xa-air-m4a-neg-unpriv-cases))
+         (e2 (xa-air-m4a-check-reject-all neg-unpriv t e1b)))
+    e2))
+
+;; Rejects privileged P1, TC, entry, and allocation cases, then checks raw-pointer memory cases.
+(def xa-air-m4a-priv-neg-stage (e2)
+  (let* ((neg-priv (xa-air-m4a-neg-priv-cases))
+         (e3 (xa-air-m4a-ptr-mem-errs (xa-air-m4a-check-reject-all neg-priv t e2))))
+    e3))
+
+;; Checks malformed data and empty-entry rejections.
+(def xa-air-m4a-data-stage (e3)
+  (let* ((bad-data-parse (xa-air-m4a-bad-data-parse-cases))
+         (e3b (xa-air-m4a-check-parse-reject bad-data-parse e3))
+         (ast-bad-data (xa-air-verify-mod (xa-air-mk-mod "m_bad_data" (list (list "b" "bytes" 123)) nil nil)))
+         (e3c (if (null (car ast-bad-data)) e3b (cons "ast-bad-data unexpectedly verified" e3b)))
+         (bad-entry (xa-air-parse-str "(air-module m (func f () -> () (attrs (entry)) (block entry () (ret))))"))
+         (e4 (if (null (car bad-entry)) e3c (cons "empty (entry) unexpectedly parsed" e3c))))
+    e4))
+
+;; Checks R1 allocation and vector negative and positive cases.
+(def xa-air-m4a-r1-stage (e4)
+  (let* ((r1-neg-unpriv (xa-air-m4a-r1-neg-cases))
+         (e5 (xa-air-m4a-check-reject-all r1-neg-unpriv nil e4))
+         (r1-pos-unpriv (xa-air-m4a-r1-pos-cases))
+         (e6 (xa-air-m4a-check-pass-all r1-pos-unpriv nil e5)))
+    e6))
+
+;; Checks tag-refinement offset negative and positive cases.
+(def xa-air-m4a-ow-stage (e6)
+  (let* ((ow-neg (xa-air-m4a-ow-neg-cases))
+         (e7 (xa-air-m4a-check-reject-all ow-neg nil e6))
+         (ow-pos (xa-air-m4a-ow-pos-cases))
+         (e8 (xa-air-m4a-check-pass-all ow-pos nil e7)))
+    e8))
+
+;; Covers device fence syntax, op-specific ordering and the volatile-store write barrier invariant.
+(def xa-air-m4a-mmio-stage (errs)
+  (let* ((prefix "(air-module mmio (func f ((dst val) (v val) (p ptr) (n i64)) -> ()
+                   (attrs (effects write sync)) (block entry ((dst val) (v val) (p ptr) (n i64)) ")
+         (suffix " (ret))))")
+         (good (list (list "volatile-store-and-fence"
+                       (cat prefix "(l.store.vol i64 p (i 0) n) (l.fence (ord io-rel)) (l.fence io-seq)" suffix))))
+         (bad (list (list "volatile-val-store-needs-wb" (cat prefix "(l.store.vol val dst (i 8) v)" suffix))
+                    (list "io-order-is-not-atomic-order" (cat prefix "(l.store.rel i64 p (i 0) n (ord io-rel))" suffix))
+                    (list "fence-has-no-result" (cat prefix "(= (u i64) (l.fence) (ord io-acq))" suffix))
+                    (list "mixed-fence-orders" (cat prefix "(l.fence io-acq (ord io-seq))" suffix))
+                    (list "fence-does-not-ignore-operand" (cat prefix "(l.fence (i 42) (ord io-seq))" suffix))
+                    (list "fence-must-name-order" (cat prefix "(l.fence n)" suffix))
+                    (list "volatile-store-has-no-order" (cat prefix "(l.store.vol i64 p (i 0) n (ord sc))" suffix))
+                    (list "io-order-cannot-hide" (cat prefix "(l.store.vol i64 p (i 0) n (ord sc) (attr ordering io-rel))" suffix))
+                    (list "term-has-no-order" (cat prefix "(ret (ord io-seq)))))")))))
+    (xa-air-m4a-check-reject-all bad nil (xa-air-m4a-check-pass-all good nil errs))))
+
+;; Tail calls hand the callee's results to the caller's caller unchanged, so a closure or `rt_b_*` target (tagged
+;; `val`s) and a direct or module-defined `tailcall.rt` callee must match the caller's return types: a raw `f64` return
+;; (the unboxed convention) or no results take neither a `ret-guard` nor a `val` result, while `val` callers, matching
+;; raw tail calls and the never-returning `rt_b_error` stay legal.
+(def xa-air-m4a-tailcall-stage (errs)
+  (let* ((eff "(attrs (effects read write alloc move hp trap div noreturn))")
+         (g-val (cat "(func g ((y val)) -> (val) " eff " (block entry ((y val)) (ret y)))"))
+         (g-f64 (cat "(func g ((y f64)) -> (f64) " eff " (block entry ((y f64)) (ret y)))"))
+         (r-f64 (cat "(func rt_raw_f64 ((y f64)) -> (f64) " eff " (block entry ((y f64)) (ret y)))"))
+         (r-i64 (cat "(func rt_raw_i64 ((y i64)) -> (i64) " eff " (block entry ((y i64)) (ret y)))"))
+         (r-val2 (cat "(func rt_val2 ((y val)) -> (val val) " eff " (block entry ((y val)) (ret y y)))"))
+         (fv (cat "(func f ((c val) (x val)) -> (f64) " eff " (block entry ((c val) (x val)) "))
+         (vv (cat "(func f ((c val) (x val)) -> (val) " eff " (block entry ((c val) (x val)) "))
+         (v0 (cat "(func f ((c val) (x val)) -> () " eff " (block entry ((c val) (x val)) "))
+         (bad
+           (list
+             (list "tcclo-guard-raw-f64-ret" (cat "(air-module m " fv "(tailcall.clo c x (attr ret-guard \"f64\") (attr pure t)))))")
+               "tailcall.clo ret-guard requires single val return signature")
+             (list "tcclo-raw-f64-ret" (cat "(air-module m " fv "(tailcall.clo c x (attr pure t)))))")
+               "tailcall.clo requires an all-val caller return signature")
+             (list "tcclo-void-ret" (cat "(air-module m " v0 "(tailcall.clo c x (attr pure t)))))")
+               "tailcall.clo requires an all-val caller return signature (the caller returns no values)")
+             (list "tcrt-funcall-raw-f64-ret" (cat "(air-module m " fv "(tailcall.rt (sym rt_b_funcall) c x))))")
+               "tailcall.rt to rt_b_funcall requires an all-val caller return signature")
+             (list "tcrt-funcall-void-ret" (cat "(air-module m " v0 "(tailcall.rt (sym rt_b_funcall) c x))))")
+               "tailcall.rt to rt_b_funcall requires an all-val caller return signature (the caller returns no values)")
+             (list "tcrt-apply-guard-raw-f64-ret"
+               (cat "(air-module m " fv "(tailcall.rt (sym rt_b_apply) c x (attr ret-guard \"f64\")))))")
+               "tailcall.rt ret-guard requires single val return signature")
+             (list "tcrt-module-raw-f64-callee-val-ret"
+               (cat "(air-module m " r-f64 " (func f ((x f64)) -> (val) " eff " (block entry ((x f64)) (tailcall.rt (sym rt_raw_f64) x))))")
+               "tailcall.rt to rt_raw_f64 ret #0 does not match caller return type")
+             (list "tcrt-module-raw-i64-callee-f64-ret"
+               (cat "(air-module m " r-i64 " (func f ((x i64)) -> (f64) " eff " (block entry ((x i64)) (tailcall.rt (sym rt_raw_i64) x))))")
+               "tailcall.rt to rt_raw_i64 ret #0 does not match caller return type")
+             (list "tcrt-module-val2-callee-val-ret"
+               (cat "(air-module m " r-val2 " (func f ((x val)) -> (val) " eff " (block entry ((x val)) (tailcall.rt (sym rt_val2) x))))")
+               "tailcall.rt to rt_val2 return arity does not match caller")
+             (list "tc-val-callee-raw-f64-ret" (cat "(air-module m " g-val " " fv "(tailcall (sym g) x))))")
+               "tailcall to g ret #0 does not match caller return type")
+             (list "tc-raw-f64-callee-val-ret"
+               (cat "(air-module m " g-f64 " (func f ((x f64)) -> (val) " eff " (block entry ((x f64)) (tailcall (sym g) x))))")
+               "tailcall to g ret #0 does not match caller return type")))
+         (good
+           (list
+             (list "tcclo-guard-val-ret" (cat "(air-module m " vv "(tailcall.clo c x (attr ret-guard \"f64\") (attr pure t)))))"))
+             (list "tcrt-funcall-val-ret" (cat "(air-module m " vv "(tailcall.rt (sym rt_b_funcall) c x))))"))
+             (list "tcrt-error-void-ret" (cat "(air-module m " v0 "(tailcall.rt (sym rt_b_error) c x))))"))
+             (list "tcrt-module-raw-f64-callee-raw-f64-ret"
+               (cat "(air-module m " r-f64 " (func f ((x f64)) -> (f64) " eff " (block entry ((x f64)) (tailcall.rt (sym rt_raw_f64) x))))"))
+             (list "tcrt-module-val-callee-val2-ret"
+               (cat "(air-module m " g-val " (func f ((x val)) -> (val val) " eff " (block entry ((x val)) (tailcall.rt (sym g) x))))"))
+             (list "tc-raw-f64-callee-raw-f64-ret"
+               (cat "(air-module m " g-f64 " (func f ((x f64)) -> (f64) " eff " (block entry ((x f64)) (tailcall (sym g) x))))")))))
+    (xa-air-m4a-check-pass-all good nil (xa-air-m4a-check-reject-msg bad nil errs))))
+
+;; Effective capability masks: a call or closure of a module function charges what its body transitively uses (the
+;; frontend's rule), so an over-declared pure helper verifies, while a transitive or mutually recursive print, a closure
+;; of a printing function, a declared !dyn and a call out of the module still charge their callers.
+(def xa-air-m4a-eff-caps-stage (errs)
+  (let* ((e "(attrs (effects read write alloc move hp trap div) (caps io))")
+         (pr "(= (r0 val) (call.rt (sym rt_b_print) x) (cap io))")
+         (gp (cat "(func g ((x val)) -> (val) " e " (block entry ((x val)) " pr " (ret x)))"))
+         (gq (cat "(func g ((x val)) -> (val) " e " (block entry ((x val)) (ret x)))"))
+         (gm (cat "(func g ((x val)) -> (val) " e " (block entry ((x val)) (= (r val) (call (sym f) x)) (ret r)))"))
+         (gmp (cat "(func g ((x val)) -> (val) " e " (block entry ((x val)) " pr " (= (r val) (call (sym f) x)) (ret r)))"))
+         (f (cat "(func f ((x val)) -> (val) " e " (block entry ((x val)) (tailcall (sym g) x)))"))
+         (m0 "(func main () -> (val) (attrs (effects read write alloc move hp trap div) (caps)) (block entry () ")
+         (cf (cat m0 "(= (v val) (h.const (i 3))) (tailcall (sym f) v)))"))
+         (cg (cat m0 "(= (c val) (h.clo.new (sym g)) (cap io)) (ret c)))"))
+         (fd "(func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div) (caps io dyn)) (block entry ((x val)) (ret x)))")
+         (fx (cat "(func f ((x val)) -> (val) " e " (block entry ((x val)) (= (r val) (call (sym ext_fn) x)) (ret r)))")))
+    (xa-air-m4a-check-pass-all
+      (list (list "effcap-overdeclared-call" (cat "(air-module m " gq " " f " " cf ")"))
+            (list "effcap-overdeclared-closure" (cat "(air-module m " gq " " cg ")"))
+            (list "effcap-overdeclared-mutual" (cat "(air-module m " gm " " f " " cf ")")))
+      nil
+      (xa-air-m4a-check-reject-msg
+        (list (list "effcap-transitive-print" (cat "(air-module m " gp " " f " " cf ")") "tailcall f: requires 1")
+              (list "effcap-closure-print" (cat "(air-module m " gp " " cg ")") "h.clo.new g: requires 1")
+              (list "effcap-mutual-print" (cat "(air-module m " gmp " " f " " cf ")") "tailcall f: requires 1")
+              (list "effcap-declared-dyn" (cat "(air-module m " fd " " cf ")") "tailcall f: requires 256")
+              (list "effcap-outside-call" (cat "(air-module m " fx " " cf ")") "tailcall f: requires 1"))
+        nil errs))))
+
+;; Verify AIR text as an unprivileged module given the compiler's sibling closure signatures `ext` (name -> sig).
+(def xa-air-m4a-verify-ext (src ext)
+  (let ((pr (xa-air-parse-str src)))
+    (if (car pr) (xa-air-verify-mod-ext-opts (cdr pr) nil ext) (list nil (list "parse failed")))))
+
+;; Effective-mask closures stay sealed: a `__xa_b_*` or `__acr_b_*` closure is the builtin's even beside a same-named
+;; decoy (pure, or declaring the cap it never uses), the caps attrs of a module function's closure may only name valid
+;; caps the creator holds or the target declares (bits beyond the target's are charged to the creator's own mask), and a
+;; sibling (dyn Trait) thunk charges nothing.
+(def xa-air-m4a-eff-caps-clo-stage (errs)
+  (let* ((e "(attrs (effects read write alloc move hp trap div) (caps")
+         (xp (cat " ((a val) (b val)) -> (val) " e " exec)) (block entry ((a val) (b val)) (ret a)))"))
+         (dp (cat "(func __xa_b_print ((x val)) -> (val) " e ")) (block entry ((x val)) (ret x)))"))
+         (m2 (cat "(func main ((a val) (b val)) -> (val) " e ")) (block entry ((a val) (b val)) "
+                  "(= (c val) (h.clo.new (sym "))
+         (m2e ")) (cap exec)) (= (r val) (call.clo c a b) (attr pure t)) (ret r)))")
+         (g0 (cat "(func g ((x val)) -> (val) " e ")) (block entry ((x val)) (ret x)))"))
+         (gq (cat "(func g ((x val)) -> (val) " e " io)) (block entry ((x val)) (ret x)))"))
+         (m0 (cat "(func main () -> (val) " e ")) (block entry () (= (c val) (h.clo.new (sym "))
+         (cn "(= (c val) (h.clo.new (sym g)) (cap net)) (ret c)))")
+         (mn (cat "(func main () -> (val) " e " net)) (block entry () " cn))
+         (mk (cat "(func mk () -> (val) " e " io)) (block entry () (= (c val) (h.clo.new (sym g)) (cap io)) (ret c)))"))
+         (mkn (cat "(func mk () -> (val) " e " net)) (block entry () " cn))
+         (mm (cat "(func main () -> (val) " e ")) (block entry () (= (r val) (call (sym mk))) (ret r)))"))
+         (sigs (xa-sb-put "__xat_dyn_t_u" (list 0 1 1) (xa-sb-put "sib_io" (list 0 1 1) (map))))
+         (vt (xa-air-m4a-verify-ext (cat "(air-module m (func mk () -> (val) " e ")) (block entry () (= (c val) "
+                                         "(h.clo.new (sym __xat_dyn_t_u))) (ret c))) " mm ")") sigs))
+         (vs (xa-air-m4a-verify-ext (cat "(air-module m (func mk () -> (val) " e " io)) (block entry () (= (c val) "
+                                         "(h.clo.new (sym sib_io))) (ret c))) " mm ")") sigs))
+         (e1 (cond
+               ((not (car vt)) (cons (cat "effcap-ext-dyn-thunk: expected pass, got " (str (nth 1 vt))) errs))
+               ((or (car vs) (not (xa-air-m4a-errs-have-p (nth 1 vs) "call mk: requires 1")))
+                (cons (cat "effcap-ext-sibling: expected call mk: requires 1, got " (str (nth 1 vs))) errs))
+               (t errs))))
+    (xa-air-m4a-check-pass-all
+      (list (list "effcap-clo-attr-held" (cat "(air-module m " g0 " " mn ")"))
+            (list "effcap-clo-attr-forgiven" (cat "(air-module m " gq " " mk " " mm ")")))
+      nil
+      (xa-air-m4a-check-reject-msg
+        (list (list "effcap-alias-decoy-exec" (cat "(air-module m (func __xa_b_sys-exec" xp " " m2 "__xa_b_sys-exec" m2e ")")
+                "h.clo.new: requires exec")
+              (list "effcap-acr-decoy-exec" (cat "(air-module m (func __acr_b_sys_exec" xp " " m2 "__acr_b_sys_exec" m2e ")")
+                "h.clo.new: requires exec")
+              (list "effcap-alias-decoy-print" (cat "(air-module m " dp " " m0 "__xa_b_print)) (cap io)) (ret c)))"
+                                                    ")") "h.clo.new: requires io")
+              (list "effcap-clo-attr-excess" (cat "(air-module m " g0 " " m0 "g)) (cap net)) (ret c))))")
+                "h.clo.new: requires net")
+              (list "effcap-clo-attr-unknown" (cat "(air-module m " g0 " " m0 "g)) (attr caps bogus)) (ret c))))")
+                "Unknown capability bogus")
+              (list "effcap-clo-attr-unknown-forgiven"
+                (cat "(air-module m " gq " " m0 "g)) (cap io) (attr caps bogus)) (ret c))))") "Unknown capability bogus")
+              (list "effcap-clo-attr-beyond-target" (cat "(air-module m " gq " " m0 "g)) (attr caps 9)) (ret c))))")
+                "h.clo.new: requires (9)")
+              (list "effcap-clo-attr-charged" (cat "(air-module m " g0 " " mkn " " mm ")") "call mk: requires 8"))
+        nil e1))))
+
+;; AIR text of trivial pure filler functions f_<i>..f_<n-1>, padding a module to the parallel verifier's size.
+(def xa-air-m4a-air-fill (i n acc)
+  (if (fx>= i n)
+    acc
+    (xa-air-m4a-air-fill (fx+ i 1) n
+      (cat acc " (func f_" (number-to-string i) " ((x val)) -> (val) (attrs (effects read write alloc move hp trap div) "
+        "(caps)) (block entry ((x val)) (ret x)))"))))
+
+;; The ACR pass's parallel module verifier (xa-acr-verify-mod-par) returns exactly the sequential result, effective
+;; masks included: at its parallel size a pure caller of an over-declared helper passes, and a printing one fails alike.
+(def xa-air-m4a-eff-caps-par-stage (errs)
+  (let* ((e "(attrs (effects read write alloc move hp trap div) (caps")
+         (fill (xa-air-m4a-air-fill 0 (xa-acr-pg-min-fns) ""))
+         (main (cat "(func main () -> (val) " e ")) (block entry () (= (v val) (h.const (i 3))) (tailcall (sym g) v)))"))
+         (pq (xa-air-parse-str (cat "(air-module m" fill " (func g ((x val)) -> (val) " e " io)) (block entry ((x val)) "
+                                 "(ret x))) " main ")")))
+         (pp (xa-air-parse-str (cat "(air-module m" fill " (func g ((x val)) -> (val) " e " io)) (block entry ((x val)) "
+                                 "(= (r val) (call.rt (sym rt_b_print) x) (cap io)) (ret x))) " main ")")))
+         (ok (and (car pq) (car pp) (xa-acr-pg-p (xa-air-mod-funcs (cdr pq)))))
+         (vq (if ok (xa-acr-verify-mod-par (cdr pq) nil) nil))
+         (vp (if ok (xa-acr-verify-mod-par (cdr pp) nil) nil)))
+    (cond
+      ((not ok) (cons "effcap-par: parity modules did not parse at the parallel size" errs))
+      ((not (and (equal vq (list t nil)) (equal vq (xa-air-verify-mod-opts (cdr pq) nil))))
+       (cons (cat "effcap-par-overdeclared: expected (t nil), got " (str vq)) errs))
+      ((not (and (null (car vp)) (equal vp (xa-air-verify-mod-opts (cdr pp) nil))))
+       (cons (cat "effcap-par-print: parallel and sequential results differ: " (str vp)) errs))
+      (t errs))))
+
+;; Converts vector of AIR instructions `v[i..n)` to cons-list AIR instruction records for list-form verifier tests.
+(def- xa-air-m4a-insts-to-list (v (i i64) (n i64) acc)
+  (if (fx>= i n)
+    (reverse acc)
+    (let ((ins (vec-ref v i)))
+      (xa-air-m4a-insts-to-list v (fx+ i 1) n
+        (cons (list 'air-inst (xa-air-inst-dsts ins) (xa-air-inst-op ins) (xa-air-inst-args ins)
+                (xa-air-inst-facts ins) (xa-air-inst-src ins) (xa-air-inst-attrs ins))
+          acc)))))
+
+;; Rebuilds a parsed AIR module with cons-list blocks, instructions, and terminators to test list-form fixtures.
+(def- xa-air-m4a-blks-to-list (blks (i i64) (n i64) acc)
+  (if (fx>= i n)
+    (reverse acc)
+    (let* ((b (vec-ref blks i))
+           (is (xa-air-blk-insts b))
+           (tm (xa-air-blk-term b))
+           (ltm (if (null tm) nil (list 'air-term (xa-air-term-op tm) (xa-air-term-args tm) (xa-air-term-src tm) (xa-air-term-attrs tm)))))
+      (xa-air-m4a-blks-to-list blks (fx+ i 1) n
+        (cons (list 'air-blk (xa-air-blk-id b) (xa-air-blk-name b) (xa-air-blk-params b)
+                (xa-air-m4a-insts-to-list is 0 (vec-len is) nil) ltm (xa-air-blk-attrs b))
+          acc)))))
+
+(def- xa-air-m4a-fns-to-list-blks (fns acc)
+  (if (null fns)
+    (reverse acc)
+    (let* ((f (car fns))
+           (bs (xa-air-fn-blocks f)))
+      (xa-air-m4a-fns-to-list-blks (cdr fns)
+        (cons (xa-air-mk-fn (xa-air-fn-name f) (xa-air-fn-params f) (xa-air-fn-rets f)
+                (xa-air-fn-effects f) (xa-air-fn-caps f) (xa-air-m4a-blks-to-list bs 0 (vec-len bs) nil)
+                (xa-air-fn-valtbl f) (xa-air-fn-valord f) (xa-air-fn-blkidx f) (xa-air-fn-attrs f))
+          acc)))))
+
+(def- xa-air-m4a-mk-list-mod (pr)
+  (let ((m (cdr pr)))
+    (xa-air-mk-mod (xa-air-mod-name m) (xa-air-mod-data m)
+      (xa-air-m4a-fns-to-list-blks (xa-air-mod-funcs m) nil) (xa-air-mod-attrs m))))
+
+;; Unit check for list-form AIR fixtures passed directly to `xa-air-verify-mod-opts` (blocks, instructions, and terms as lists):
+;; rejects a raw `ptr` used across a safepoint with Rule P1 without crashing, and accepts a clean list-form module.
+(def- xa-air-m4a-list-p1-stage (acc)
+  (let* ((helper "(func helper ((x val)) -> (val) (attrs (effects read write alloc move hp trap) (caps)) (block entry ((x val)) (ret x)))")
+         (sig "(func f ((x val)) -> (i64) (attrs (effects read write alloc move hp trap) (caps)) (block entry ((x val)) ")
+         (pbad (xa-air-parse-str
+                 (cat "(air-module lp1 (attrs privileged) " helper " " sig
+                      "(= (p1 ptr) (l.addr x)) (= (_c val) (call helper x)) (= (w i64) (l.load (type i64) p1 (i 0))) (ret w))))")))
+         (pok (xa-air-parse-str
+                (cat "(air-module lp2 (attrs privileged) " helper " " sig
+                     "(= (p1 ptr) (l.addr x)) (= (w i64) (l.load (type i64) p1 (i 0))) (= (_c val) (call helper x)) (ret w))))")))
+         (r-bad (if (car pbad) (xa-air-verify-mod-opts (xa-air-m4a-mk-list-mod pbad) t) nil))
+         (r-ok (if (car pok) (xa-air-verify-mod-opts (xa-air-m4a-mk-list-mod pok) t) nil))
+         (e1 (if (and (pairp r-bad) (null (car r-bad))
+                      (xa-air-m4a-errs-have-p (nth 1 r-bad) "Rule P1 violation: ptr p1 used after a safepoint"))
+               acc
+               (cons (list "list-form-p1-reject" r-bad) acc))))
+    (if (and (pairp r-ok) (car r-ok)) e1 (cons (list "list-form-p1-accept" r-ok) e1))))
+
+;; End-to-end M4a self-test covering privileged ops, round-trip printing, negative privilege/P1/TC/data/entry cases
+;; and tail-call return signatures.
+(def xa-air-m4a-selftest ()
+  (let* ((e0 (xa-air-m4a-check-tc-slots
+               (list (list "thread-kind" 8) (list "old-alt-start" 64) (list "old-alt-end" 72)
+                     (list "semi-size" 80) (list "is-major" 96) (list "weak-sym-head" 104)
+                     (list "weak-sym-dirty" 112) (list "gc-minor-cnt" 144) (list "gc-major-cnt" 152)
+                     (list "gc-bytes-alloc" 160) (list "gc-bytes-live" 168) (list "non-main" 272)
+                     (list "equal-depth" 440) (list "fmt-depth" 448) (list "errbuf" 65536)
+                     (list "efw" 66560))
+               nil))
+         (e8 (xa-air-m4a-ow-stage (xa-air-m4a-r1-stage (xa-air-m4a-data-stage (xa-air-m4a-priv-neg-stage (xa-air-m4a-unpriv-stage (xa-air-m4a-priv-stage e0)))))))
+         (e9 (xa-air-m4a-list-p1-stage (xa-air-m4a-eff-caps-par-stage (xa-air-m4a-eff-caps-clo-stage
+               (xa-air-m4a-eff-caps-stage (xa-air-m4a-tailcall-stage (xa-air-m4a-mmio-stage e8))))))))
+    (if (null e9) (list t "xa-air-m4a-selftest") (list nil "xa-air-m4a-selftest" (reverse e9)))))
+
+;; Audit every audited B3 cold-sink routine in `xa-air-dual-b3-sinks` from its actual AIR-L body in `xa-air-rt-core-mod`,
+;; and confirm non-sinks (`rt_add2`, `rt_b_cons`) fail the body audit.
+(def xa-air-w13b-audit-sinks (sinks errs)
+  (let ((rm (xa-air-rt-core-mod "x86-64")))
+    (if (xa-air-err-p rm)
+      (cons "b3-rt-core-mod-err" errs)
+      (let* ((rt-m (if (and (pairp rm) (eq (car rm) 'air-mod)) rm (cdr rm)))
+             (rt-fm (xa-air-sroa-fn-map (xa-air-mod-funcs rt-m) (map)))
+             (e1 (xa-air-w13b-audit-sink-list sinks rt-fm errs))
+             (e2 (if (and (has rt-fm "rt_add2") (xa-air-w13b-audit-sink-fn (get rt-fm "rt_add2")))
+                   (cons "b3-non-sink-rt_add2-passed" e1) e1)))
+        (if (and (has rt-fm "rt_b_cons") (xa-air-w13b-audit-sink-fn (get rt-fm "rt_b_cons")))
+          (cons "b3-non-sink-rt_b_cons-passed" e2) e2)))))
+
+;; Build a list of `n` copies of `v`.
+(def xa-air-w13b-rep-n (n v acc)
+  (if (fx<= n 0) acc (xa-air-w13b-rep-n (fx- n 1) v (cons v acc))))
+
+;; W13-B unit selftest: layout engine (x64 SysV, AArch64, Win64; Tier-1, Tier-2, raw-mv, standalone raw-mv, legacy
+;; SIMD overflow), real AIR-body B3 sink audit & placement, `xa-air-dual-abi-desc` (XAO1 & XAO7), and ABI verifier.
+(def xa-air-w13b-selftest ()
+  (let* ((x64 (xa-air-ra-target-x64))
+         (a64 (xa-air-ra-target-a64))
+         (w64 (xa-air-ra-target-win64))
+         (f17 (xa-air-w13b-rep-n 17 "f64" nil))
+         (f33 (xa-air-w13b-rep-n 33 "f64" nil))
+         (lx17 (xa-air-int-arg-layout x64 'raw-f64-v2 f17 (list "f64")))
+         (la17 (xa-air-int-arg-layout a64 'raw-f64-v2 f17 (list "f64")))
+         (lw17 (xa-air-int-arg-layout w64 'raw-f64-v2 f17 (list "f64")))
+         (lx33 (xa-air-int-arg-layout x64 'raw-f64-v2 f33 (list "f64")))
+         (lmv (xa-air-int-arg-layout x64 'raw-mv (list "val" "val") (list "i64" "f64" "val" "f64")))
+         (lmvw (xa-air-int-arg-layout w64 'raw-mv (list "val") (list "f64" "f64" "f64" "f64" "f64" "f64" "f64")))
+         (e0 (xa-air-w13b-audit-sinks (xa-air-dual-b3-sinks) nil))
+         (e1 (if (and (equal (xa-air-int-arg-slot lx17 8) (list 'fp "xmm8"))
+                      (equal (xa-air-int-arg-slot lx17 14) (list 'fp "xmm14"))
+                      (equal (xa-air-int-arg-slot lx17 15) (list 'tier2 0))
+                      (equal (xa-air-int-arg-slot lx17 16) (list 'tier2 1))
+                      (fx= (xa-air-int-tier2-count lx17) 2))
+               e0 (cons "x64-v2-17" e0)))
+         (e2 (if (and (equal (xa-air-int-arg-slot la17 8) (list 'fp "d16"))
+                      (equal (xa-air-int-arg-slot la17 15) (list 'fp "d23"))
+                      (equal (xa-air-int-arg-slot la17 16) (list 'tier2 0))
+                      (fx= (xa-air-int-tier2-count la17) 1))
+               e1 (cons "a64-v2-17" e1)))
+         (e3 (if (and (equal (xa-air-int-arg-slot lw17 5) (list 'fp "xmm5"))
+                      (equal (xa-air-int-arg-slot lw17 6) (list 'extra 0 'fp))
+                      (fx= (xa-air-int-tier2-count lw17) 0))
+               e2 (cons "win64-v2-unchanged" e2)))
+         (e4 (if (and (equal (xa-air-int-arg-slot lx33 31) (list 'tier2 16))
+                      (equal (xa-air-int-arg-slot lx33 32) (list 'boxed))
+                      (fx= (xa-air-int-tier2-count lx33) 17))
+               e3 (cons "x64-v2-33-boxed" e3)))
+         (e5 (if (and (equal (xa-air-int-arg-slot lmv 0) (list 'gpr 0))
+                      (equal (xa-air-int-ret-slot lmv 0) (list 'gpr "rax"))
+                      (equal (xa-air-int-ret-slot lmv 1) (list 'fp "xmm0"))
+                      (equal (xa-air-int-ret-slot lmv 2) (list 'gpr "rdx"))
+                      (equal (xa-air-int-ret-slot lmv 3) (list 'fp "xmm1"))
+                      (equal (xa-air-int-ret-slot lmvw 5) (list 'fp "xmm5"))
+                      (equal (xa-air-int-ret-slot lmvw 6) (list 'fp-overflow 6)))
+               e4 (cons "raw-mv-layout" e4)))
+         ;; B3 placement check: box emitted directly before sink call, AFTER preceding alloc & error call.
+         (b3-blk (xa-air-mk-blk 0 "cold_err" nil
+                   (vec (xa-air-mk-inst (list (list "p0" "ptr")) "l.alloc" (list (list 'imm-i 16) (list 'imm-i 0)) nil nil nil)
+                        (xa-air-mk-inst nil "call.rt" (list (list 'imm-sym "rt_err_type")) nil nil nil)
+                        (xa-air-mk-inst nil "call.rt" (list (list 'imm-sym "rt_err_len_type") (list 'var "x")) nil nil nil))
+                   (xa-air-mk-term "unreachable" nil nil nil)
+                   (list "cold")))
+         (b3-rw (xa-air-h2l-b3-box-at-sink b3-blk (put (map) "x" t)))
+         (b3-is (xa-air-blk-insts b3-rw))
+         (e6 (if (and (fx= (vec-len b3-is) 4)
+                      (equal (str (xa-air-inst-op (vec-ref b3-is 0))) "l.alloc")
+                      (equal (str (xa-air-inst-op (vec-ref b3-is 1))) "call.rt")
+                      (equal (str (xa-air-inst-op (vec-ref b3-is 2))) "h.f64.box")
+                      (equal (str (xa-air-inst-op (vec-ref b3-is 3))) "call.rt"))
+               e5 (cons "b3-box-placement" e5)))
+         ;; B4 emitter descriptor check: exact §7.4 shape + hidden-alias worker-sym on `"closed-world"` workers only,
+         ;; XAO7 left unmodified for `xal-decode-xao2` until W13-Z adds the named section.
+         (wmod0 (xa-air-parse-mod
+                  (car (xa-std-parse-lisp
+                         "(air-module m (func __air_lam_pt-x_f64 ((x f64)) -> (f64) (block entry ((x f64)) (ret x))))"))))
+         (wfn0 (if (xa-air-err-p wmod0) nil (car (xa-air-mod-funcs (cdr wmod0)))))
+         (wmod (if (null wfn0) wmod0
+                 (xa-air-ok (xa-air-mk-mod "m" nil
+                   (list (xa-air-mk-fn (xa-air-fn-name wfn0) (xa-air-fn-params wfn0) (xa-air-fn-rets wfn0)
+                           (xa-air-fn-effects wfn0) (xa-air-fn-caps wfn0) (xa-air-fn-blocks wfn0)
+                           (xa-air-fn-valtbl wfn0) (xa-air-fn-valord wfn0) (xa-air-fn-blkidx wfn0)
+                           (list "closed-world")))
+                   nil))))
+         (umod (xa-air-parse-mod
+                 (car (xa-std-parse-lisp
+                        "(air-module m (func __air_lam_q_f64 ((x f64)) -> (f64) (block entry ((x f64)) (ret x))))"))))
+         (xao7-min (bytes-concat (list "XAO7" (bytes-u32 0) (xa-air-st-zeros 88 nil))))
+         (d1 (if (xa-air-err-p wmod) "" (xa-air-dual-abi-desc nil (cdr wmod) nil "OBJ")))
+         (d7 (if (xa-air-err-p wmod) "" (xa-air-dual-abi-desc nil (cdr wmod) t xao7-min)))
+         (du (if (xa-air-err-p umod) "" (xa-air-dual-abi-desc nil (cdr umod) nil "OBJ")))
+         (p1 (xa-air-dual-abi-desc-extract nil d1))
+         (recs (if (stringp p1) (car (xa-std-parse-lisp p1)) nil))
+         (rec0 (if (pairp recs) (car recs) nil))
+         (wsym (if (and (pairp rec0) (fx= (xa-list-len rec0) 5)) (nth 1 rec0) ""))
+         (e7 (cond
+               ((not (stringp p1)) (cons (list "b4-p1-nil" d1) e6))
+               ((not (equal d7 xao7-min)) (cons "b4-xao7-modified" e6))
+               ((not (equal du "OBJ")) (cons (list "b4-user-name-spoof" du) e6))
+               ((not (and (pairp rec0) (fx= (xa-list-len rec0) 5) (eq (nth 0 rec0) 'abi-desc)
+                          (stringp wsym) (fx> (len wsym) 24) (string-eq-at wsym 0 "__air_w_")
+                          (equal (sub wsym (fx- (len wsym) 5) (len wsym)) "_pt-x")
+                          (equal (nth 2 rec0) (list 'params (list 0 "f64" 'fp "xmm0")))
+                          (equal (nth 3 rec0) (list 'rets (list 0 "f64" 'fp "xmm0")))
+                          (equal (nth 4 rec0) (list 'dropped-guards))))
+                (cons (list "b4-shape" rec0) e6))
+               (t e6)))
+         ;; Win64 MIR dump evidence check: 7-f64 worker under Win64 target keeps xmm0..xmm5 + (extra 0 fp), M-IN=0.
+         (w64-fn (xa-air-mk-fn "__air_lam_w64_f7"
+                   (list (list "a0" "f64" nil) (list "a1" "f64" nil) (list "a2" "f64" nil) (list "a3" "f64" nil)
+                         (list "a4" "f64" nil) (list "a5" "f64" nil) (list "a6" "f64" nil))
+                   (list "f64") 0 0 (vec) (map) nil (map) (list "raw-f64-v2")))
+         (w64-ev (xa-be-x64-tier2-dump-ev-tgt w64-fn nil w64))
+         (e8 (if (and (fx>= (string-find w64-ev "(5 f64 fp xmm5)" 0) 0)
+                      (fx>= (string-find w64-ev "(6 f64 extra (0 fp))" 0) 0)
+                      (fx< (string-find w64-ev "xmm6" 0) 0))
+               e7 (cons "win64-mir-dump-ev" e7)))
+         (e9 (xa-air-w13b-verify-st e8)))
+    (if (null e9) (list t "xa-air-w13b-selftest") (list nil "xa-air-w13b-selftest" (reverse e9)))))
+
+;; Build a copy of caller function `fc` with `(attr abi abiv)` attached to its first instruction `ci0`.
+(def xa-air-w13b-mk-abi-c (fc cb0 ci0 abiv)
+  (let ((nb (xa-air-mk-blk 0 "e" (xa-air-blk-params cb0)
+              (vec (xa-air-mk-inst (xa-air-inst-dsts ci0) (xa-air-inst-op ci0) (xa-air-inst-args ci0) (xa-air-inst-facts ci0) (xa-air-inst-src ci0) (list (cons "abi" abiv))))
+              (xa-air-blk-term cb0) nil)))
+    (xa-air-mk-fn (xa-air-fn-name fc) (xa-air-fn-params fc) (xa-air-fn-rets fc) (xa-air-fn-effects fc) (xa-air-fn-caps fc) (vec nb) (xa-air-fn-valtbl fc) (xa-air-fn-valord fc) (xa-air-fn-blkidx fc) nil)))
+
+;; M1-Opus unit check: parsed W13-B internal attrs fail `xa-air-verify-str` and inconsistent `(attr abi ...)` fails `xa-air-verify-mod`.
+(def xa-air-w13b-verify-st (acc)
+  (let* ((p-rmv (xa-air-verify-str "(air-module m (func f ((a val)) -> (val) (attrs raw-mv) (block e ((a val)) (ret a))))"))
+         (p-v2 (xa-air-verify-str "(air-module m (func f ((a val)) -> (val) (attrs raw-f64-v2) (block e ((a val)) (ret a))))"))
+         (p-cw (xa-air-verify-str "(air-module m (func f ((a val)) -> (val) (attrs closed-world) (block e ((a val)) (ret a))))"))
+         (pr (xa-air-parse-str "(air-module m (func g ((a val)) -> (val val) (block e ((a val)) (ret a a))) (func c ((a val)) -> (val) (block e ((a val)) (= ((x val) (y val)) (call.u (sym g) a)) (ret x))))"))
+         (fns (if (car pr) (xa-air-mod-funcs (cdr pr)) nil))
+         (fg (nth 0 fns))
+         (fc (nth 1 fns))
+         (fg-rmv (xa-air-mk-fn (xa-air-fn-name fg) (xa-air-fn-params fg) (xa-air-fn-rets fg) (xa-air-fn-effects fg) (xa-air-fn-caps fg) (xa-air-fn-blocks fg) (xa-air-fn-valtbl fg) (xa-air-fn-valord fg) (xa-air-fn-blkidx fg) (list "closed-world" "raw-mv")))
+         (cb0 (vec-ref (xa-air-fn-blocks fc) 0))
+         (ci0 (vec-ref (xa-air-blk-insts cb0) 0))
+         (v-miss (xa-air-verify-mod (xa-air-mk-mod "m" nil (list fg-rmv fc) nil)))
+         (v-bad (xa-air-verify-mod (xa-air-mk-mod "m" nil (list fg-rmv (xa-air-w13b-mk-abi-c fc cb0 ci0 '((raw-f64-v2) (params "val") (rets "val" "val")))) nil)))
+         (v-swap (xa-air-verify-mod (xa-air-mk-mod "m" nil (list fg-rmv (xa-air-w13b-mk-abi-c fc cb0 ci0 '((raw-mv) (rets "val") (params "val" "val")))) nil)))
+         (v-stale (xa-air-verify-mod (xa-air-mk-mod "m" nil (list fg (xa-air-w13b-mk-abi-c fc cb0 ci0 '((raw-mv) (params "val") (rets "val" "val")))) nil)))
+         (e1 (if (and (null (car p-rmv)) (null (car p-v2)) (null (car p-cw))) acc (cons "w13b-reserved-attr-parse" acc)))
+         (e2 (if (and (null (car v-miss)) (null (car v-bad)) (null (car v-swap)) (null (car v-stale))) e1 (cons "w13b-verify-abi-mod" e1))))
+    e2))
+
+;; Build a string of `n` NUL bytes for minimal XAO7 framing selftest fixtures.
+(def xa-air-st-zeros (n acc)
+  (if (fx<= n 0) (bytes-concat acc) (xa-air-st-zeros (fx- n 1) (cons (bytes-byte 0) acc))))
