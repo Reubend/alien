@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 63 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 64 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6487,6 +6487,13 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   return al_cat("(def sink (ok a b) (if ok (len a) (len b)))\n", "(def probe ((s str) (n i64)) -> i64 (if (fx= n 999999999) 0 (fx+ (len s) n)))\n", "(def check-chain ((s str) b0 b1 b2)\n", "  (let* ((m (if (fx>= (len s) 4) (probe s (fx- (len s) 4)) -1))\n", "         (a8 (and (fx>= m 0) (fx= (fxand m 7) 0))))\n", "    (sink (and b0 b1 b2 a8) (cat \"x=\" (str m)) (cat (str b0) (str b1) (str b2) (str m)))))\n", "(def main () (check-chain \"0123456789\" t t t))\n", "(main)\n");
 }
 
+/// Kernel exercising an SLP-vectorized function (`has-simd = t`, `ldur-q` + `v-dup-d`) whose `f64` call result is saved
+/// into a callee-saved FPR via `v-mov` across a second call and used afterwards under [A-CSP].
+// local
+[[nodiscard]] std::string xav_a64_csp_simd_vmov_src() {
+  return al_cat("(struct Pose (x f64) (y f64) (th f64))\n", "(def fcos-w (x)\n", "  (if (f64> x 100.0) (fcos-w (f64- x 1.0)) (f64- 1.0 (f64* 0.5 (f64* x x)))))\n", "(def fsin-w (x)\n", "  (if (f64> x 100.0) (fsin-w (f64- x 1.0)) (f64- x (f64* 0.16666666666666666 (f64* x (f64* x x))))))\n", "(def- wrap ((x f64)) -> f64 (if (f64> x 3.14) (wrap (f64- x 6.28)) x))\n", "(def- compose ((a Pose) (b Pose)) -> Pose\n", "  (let* ((u (wrap (Pose-th a))) (v (wrap (Pose-th b)))\n", "         (c (fcos-w u)) (s (fsin-w u)) (x (Pose-x b)) (y (Pose-y b)))\n", "    (make-Pose (f64+ (Pose-x a) (f64- (f64* c x) (f64* s y)))\n", "               (f64+ (Pose-y a) (f64+ (f64* s x) (f64* c y))) (wrap (f64+ u v)))))\n", "(def se2-compose ((a Pose) (b Pose)) -> Pose (compose a b))\n", "(def main () -> i64\n", "  (let* ((r1 (se2-compose (make-Pose 1.5 -2.0 0.25) (make-Pose 3.0 4.0 0.5)))\n", "         (r2 (se2-compose r1 (make-Pose -1.0 2.5 -0.3))))\n", "    (if (f64> (Pose-x r2) 0.0) 1 0)))\n", "(main)\n");
+}
+
 /// Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string.
 // effects: (!fs !exec !try)
 [[nodiscard]] AlVal xav_a64_csp_real_cases(std::string comp, std::string td) {
@@ -6507,6 +6514,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     xav_a64_csp_fused_sel_chain_src(),
     true
   );
+  const auto ff = xav_a64_csp_real_dump(comp, td, "a64_csp_simd_vmov", xav_a64_csp_simd_vmov_src(), true);
   if (al_is_str(fa)) {
     return fa;
   } else if (al_is_str(fb)) {
@@ -6517,6 +6525,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     return fd;
   } else if (al_is_str(fe)) {
     return fe;
+  } else if (al_is_str(ff)) {
+    return ff;
   } else {
     const auto pick = xav_a64_csp_pick_site(al_nth(int64_t{4}, fa), int64_t{0});
     const auto pfar = xav_a64_csp_pick_far(al_nth(int64_t{4}, fb), int64_t{0});
@@ -6527,7 +6537,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     } else {
       const auto far = xav_a64_csp_far_muts(fb, pfar);
       return al_list(
-        al_cons(al_list("a64-csp-real-pos", nullptr, fa), al_cons(al_list("a64-csp-real-ptw-rng-o2", nullptr, fc), al_cons(al_list("a64-csp-real-r5ub-shift-o2", nullptr, fd), al_cons(al_list("a64-csp-real-fused-sel-chain-o2", nullptr, fe), al_nth(int64_t{0}, far))))),
+        al_cons(al_list("a64-csp-real-pos", nullptr, fa), al_cons(al_list("a64-csp-real-ptw-rng-o2", nullptr, fc), al_cons(al_list("a64-csp-real-r5ub-shift-o2", nullptr, fd), al_cons(al_list("a64-csp-real-fused-sel-chain-o2", nullptr, fe), al_cons(al_list("a64-csp-real-simd-vmov-o2", nullptr, ff), al_nth(int64_t{0}, far)))))),
         al_append(xav_a64_csp_site_muts(fa, pick), al_append(xav_a64_csp_capture_mut(fa, pick), al_append(xav_a64_csp_bind_muts(fa, al_nth(int64_t{0}, pick)), al_nth(int64_t{1}, far)))),
         al_list(
           al_list(

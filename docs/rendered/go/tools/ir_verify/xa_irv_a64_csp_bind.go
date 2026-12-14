@@ -896,7 +896,10 @@ func xavA64CspHasBrP(v []any, s int64, e int64) bool {
 func xavA64CspOpsOf(v []any, s int64, e int64, acc []any) []any {
 	if (s >= e) {
 		return acc
-	} else if (alTruthy(member(alHead(alAt(v, s)), []any{alSym("lbl"), alSym("mov-rr"), alSym("fmov-dd")})) ||
+	} else if (alTruthy(member(
+			alHead(alAt(v, s)),
+			[]any{alSym("lbl"), alSym("mov-rr"), alSym("fmov-dd"), alSym("v-mov")},
+		)) ||
 		alTruthy(xavA64CspBrP(alAt(v, s)))) {
 		return xavA64CspOpsOf(v, alWrap((s + 1)), e, acc)
 	} else {

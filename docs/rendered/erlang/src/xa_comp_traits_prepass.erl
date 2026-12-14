@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 164 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 165 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_vecn_packed_head_p/1, xa_raw_type_has_param_loop/1, xa_raw_type_has_param_p/1, xa_raw_data_vars_has_param_p/1, xa_scan_pre_params_has_param_p/1, xa_scan_pre_defun_has_param_p/2, xa_scan_pre_mark_gen/1, xa_scan_pre_struct_meta/2, xa_data_vars_raw_types/2, xa_scan_pre_data_meta/2, xa_scan_pre_mark_user_std/2, xa_scan_pre_has_typed_p/1, xa_scan_pre_ho_loop/2, xa_scan_pre_add_syms/2, xa_scan_pre_push_lex/3, xa_scan_pre_push_case/3, xa_scan_pre_push_cond/3, xa_scan_pre_ho_let/7, xa_scan_pre_defun_ho/1, xa_scan_pre_mark_ho/1, xa_scan_pre_mark_ho_strong/1, xa_scan_pre_mark_let_ann/1, xa_scan_pre_st_put/3, xa_scan_pre_st_cons/3, xa_data_genfn_count/2, xa_scan_pre_metas_loop/5, xa_scan_pre_metas/2, xa_cflags_drop_strict/1, xa_scan_top_loop_if/3, xa_scan_top_loop/2, xa_scan_top_loop_pre/2, xa_scan_top_raw/2, xa_scan_ffi_cb_spine/2, xa_scan_has_ffi_cb_p/1, xa_scan_cb_rewrite_top/1, xa_scan_cb_note/2, xa_scan_ffi_param_norms/2, xa_scan_extern_c/3, xa_scan_export_c/3, xa_scan_data_put_tags/3, xa_scan_export/3, xa_parse_typed_params_tp/8, xa_scan_record_fntype/5, xa_scan_record_rest/3, xa_rest_any_p/1, xa_scan_record_raw_fntype/5, xa_scan_record_fntparams/3, xa_parse_param_uniques/3, xa_scan_record_fnmeta/5, xa_cmod_declared_retcnt/2, xa_validate_fn_type_effs/2, xa_validate_tdecl_effs/2, xa_scan_record_fneff/4, xa_scan_record_ffi_raw_fntype/5, xa_scan_record_declared_retcnt/4, xa_scan_record_pending_contract/3, xa_contract_retcnt_defs/4, xa_wrap_pending_contracts_loop/6, xa_scan_finish_pending_contracts/1, xa_scan_record_raw_i64_fn/4, xa_list_has_nonnil_p/1, xa_scan_defun/4, xa_scan_defun_locflag/3, xa_scan_defun_update/7, xa_scan_defvar/3, xa_sym_set_add_list/2, xa_let_bind_names/2, xa_push_exprs_with/3, xa_push_let_rhss/3, xa_push_letstar/3, xa_push_cond_clauses/3, xa_free_vars_loop/4, xa_free_var_sym/6, xa_push_case_clauses/3, xa_free_var_form/7, xa_free_var_mvlet/6, xa_free_var_case/6, xa_free_var_let/6, xa_free_var_letstar/6, xa_free_var_lambda/6, xa_free_var_setq/6, xa_scan_mutcap_loop/3, xa_scan_mc_case/5, xa_scan_mc_case_cls/5, xa_scan_mc_setq/5, xa_scan_mc_lam/5, xa_add_names_to_set/2, xa_scan_mc_let/5, xa_scan_mc_letstar/5, xa_push_mc_rhss/2, xa_push_mc_rhss_safe/2, xa_scan_mc_cond/5, xa_intersect_sets/3, xa_avl_keys_stk/2, xa_analyze_fn_body_with/2, xa_param_names_list/2, xa_str_in_list_p/2, xa_op_required_cap/1, xa_op_stdio_fd_lit_p/1, xa_op_stdio_fd_call_p/2, xa_op_call_required_cap/2, xa_caps_drop_jit/2, xa_cap_allowed_p/2, xa_split_comma_loop/5, xa_split_comma/1, xa_caps_to_strs/2, xa_parse_caps_spec/1, xa_sandbox_caps_spec/1, xa_macro_scratch_caps/0, xa_macro_scratch_caps_p/1, xa_cap_let_names/2, xa_cap_push_letstar/3, xa_cap_check_let/6, xa_cap_check_letstar/6, xa_cap_check_mvlet/6, xa_cap_check_lambda/6, xa_cap_check_form/8, xa_cap_check_loop/4, xa_cap_check_funs/4, xa_caps_from_deny_mask/1, xa_caps_eff_deny_mask/1, xa_check_caps_mod/1, xa_leaf_cond_push/2, xa_inline_compound_quote_p/1, xa_ref_scan_push_case/2, xa_ref_scan_loop/4, xa_ref_scan_let/5, xa_ref_scan_sym/5, xa_shake_bfs_loop/3, xa_shake_seed_names/4, xa_shake_collect_pub/3, xa_shake_filter_ord/3, xa_shake_mod_opts/3, xa_shake_mod/2, xa_shake_mod_pub/2, xa_shake_mod_finish/3, xa_static_fix_expr_p/3, xa_fp_std_hook_p/1, xa_fp_build_exp_set/2, xa_fp_can_seed_p/4, xa_fp_seed_locals/5, xa_fp_init_flags/3, xa_fp_pfix_has_p/2, xa_fp_arg_fix_p/3, xa_fp_merge_args/7, xa_fp_mark_escape/2, xa_fp_record_call/6, xa_fp_shadow_syms/2, xa_fp_seed_pfix/3, xa_fp_let_body_pfix/5, xa_fp_push_letstar/5, xa_fp_push_exprs_tbl/4, xa_fp_scan_loop/5, xa_fp_scan_let/7, xa_fp_scan_letstar/7, xa_fp_scan_mvlet/7, xa_fp_scan_lam/7, xa_fp_prepare_defuns_with/5, xa_fp_scan_defuns/4, xa_fp_finalize/3, xa_fp_run_pass/6, xa_infer_fixparams_with/2, xa_infer_fixparams/1]).
+-export([xa_vecn_packed_head_p/1, xa_raw_type_has_param_loop/1, xa_raw_type_has_param_p/1, xa_raw_data_vars_has_param_p/1, xa_scan_pre_params_has_param_p/1, xa_scan_pre_defun_has_param_p/2, xa_scan_pre_mark_gen/1, xa_scan_pre_struct_meta/2, xa_data_vars_raw_types/2, xa_scan_pre_data_meta/2, xa_scan_pre_mark_user_std/2, xa_scan_pre_has_typed_p/1, xa_scan_pre_ho_loop/2, xa_scan_pre_add_syms/2, xa_scan_pre_push_lex/3, xa_scan_pre_push_case/3, xa_scan_pre_push_cond/3, xa_scan_pre_ho_let/7, xa_scan_pre_defun_ho/1, xa_scan_pre_mark_ho/1, xa_scan_pre_mark_ho_strong/1, xa_scan_pre_mark_let_ann/1, xa_scan_pre_st_put/3, xa_scan_pre_st_cons/3, xa_data_genfn_count/2, xa_scan_pre_metas_loop/5, xa_scan_pre_metas/2, xa_cflags_drop_strict/1, xa_scan_top_loop_if/3, xa_scan_top_loop/2, xa_scan_top_loop_pre/2, xa_scan_top_raw/2, xa_scan_ffi_cb_spine/2, xa_scan_has_ffi_cb_p/1, xa_scan_cb_rewrite_top/1, xa_scan_cb_note/2, xa_scan_ffi_param_norms/2, xa_scan_extern_c/3, xa_scan_export_c/3, xa_scan_data_put_tags/3, xa_scan_export/3, xa_parse_typed_params_tp/8, xa_scan_record_fntype/5, xa_scan_record_rest/3, xa_rest_any_p/1, xa_scan_record_raw_fntype/5, xa_scan_record_fntparams/3, xa_parse_param_uniques/3, xa_scan_record_fnmeta/5, xa_cmod_declared_retcnt/2, xa_validate_fn_type_effs/2, xa_validate_tdecl_effs/2, xa_scan_record_fneff/4, xa_scan_record_ffi_raw_fntype/5, xa_scan_record_declared_retcnt/4, xa_scan_record_pending_contract/3, xa_contract_retcnt_defs/4, xa_wrap_pending_contracts_loop/6, xa_scan_finish_pending_contracts/1, xa_scan_record_raw_i64_fn/4, xa_list_has_nonnil_p/1, xa_scan_defun/4, xa_scan_defun_locflag/3, xa_scan_defun_update/7, xa_scan_defvar/3, xa_sym_set_add_list/2, xa_let_bind_names/2, xa_push_exprs_with/3, xa_push_let_rhss/3, xa_push_letstar/3, xa_push_cond_clauses/3, xa_free_vars_loop/4, xa_free_var_sym/6, xa_push_case_clauses/3, xa_free_var_form/7, xa_free_var_mvlet/6, xa_free_var_case/6, xa_free_var_let/6, xa_free_var_letstar/6, xa_free_var_lambda/6, xa_free_var_setq/6, xa_scan_mutcap_loop/3, xa_scan_mc_case/5, xa_scan_mc_case_cls/5, xa_scan_mc_setq/5, xa_scan_mc_lam/5, xa_add_names_to_set/2, xa_scan_mc_let/5, xa_scan_mc_letstar/5, xa_push_mc_rhss/2, xa_push_mc_rhss_safe/2, xa_scan_mc_cond/5, xa_intersect_sets/3, xa_avl_keys_stk/2, xa_analyze_fn_body_with/2, xa_param_names_list/2, xa_str_in_list_p/2, xa_op_required_cap/1, xa_op_stdio_fd_lit_p/1, xa_op_stdio_fd_call_p/2, xa_op_call_required_cap/2, xa_caps_drop_jit/2, xa_cap_allowed_p/2, xa_split_comma_loop/5, xa_split_comma/1, xa_caps_to_strs/2, xa_parse_caps_spec/1, xa_sandbox_caps_spec/1, xa_macro_scratch_caps/0, xa_macro_scratch_caps_p/1, xa_cap_let_names/2, xa_cap_push_letstar/3, xa_cap_check_let/7, xa_cap_check_letstar/7, xa_cap_check_mvlet/7, xa_cap_check_lambda/7, xa_cap_check_form/9, xa_cap_check_loop/5, xa_cap_check_funs/4, xa_caps_from_deny_mask/1, xa_caps_eff_deny_mask/1, xa_check_caps_mod/1, xa_leaf_cond_push/2, xa_inline_compound_quote_p/1, xa_ref_scan_push_case/2, xa_ref_scan_loop/4, xa_ref_scan_let/5, xa_ref_scan_sym/5, xa_shake_bfs_loop/3, xa_shake_seed_names/4, xa_shake_collect_pub/3, xa_shake_filter_ord/3, xa_shake_mod_opts/3, xa_shake_mod/2, xa_shake_mod_pub/2, xa_shake_mod_finish/3, xa_static_fix_expr_p/3, xa_fp_std_hook_p/1, xa_fp_build_exp_set/2, xa_fp_can_seed_p/4, xa_fp_seed_locals/5, xa_fp_init_flags/3, xa_fp_pfix_has_p/2, xa_fp_arg_fix_p/3, xa_fp_merge_args/7, xa_fp_mark_escape/2, xa_fp_record_call/6, xa_fp_shadow_syms/2, xa_fp_seed_pfix/3, xa_fp_let_body_pfix/5, xa_fp_push_letstar/5, xa_fp_push_exprs_tbl/4, xa_fp_scan_loop/5, xa_fp_scan_let/7, xa_fp_scan_letstar/7, xa_fp_scan_mvlet/7, xa_fp_scan_lam/7, xa_fp_prepare_defuns_with/5, xa_fp_scan_defuns/4, xa_fp_finalize/3, xa_fp_run_pass/6, xa_infer_fixparams_with/2, xa_infer_fixparams/1]).
 
 %% Recognizes an applied packed vector head (`(f64-vec N)`, `(!u8-vec N)`), the only shape in which a packed
 %% vector carries a compile-time length index and therefore needs its raw signature kept.
@@ -2941,10 +2941,19 @@ xa_cap_push_letstar(Bnds, Bnd, Stk) ->
             xa_cap_push_letstar(al_cdr(Bnds), Nbnd, al_cons(Item, Stk))
     end.
 
+%% True when symbol `nm` is shadowed by a lexical binding, module function, or `extern-c` declaration.
+%% Internal builtin aliases (`__xa_b_*`) are never shadowed and always check their underlying builtin capability.
+% local
+xa_cap_shadowed_p(Nm, Bnd, Exts, Funs) ->
+    ((not al_truthy(xa_bi_alias_p(Nm))) andalso
+        ((not al_null(xa_sb_has_p(Nm, Bnd))) orelse
+            (not al_null(xa_sb_has_p(Nm, Funs))) orelse
+            (not al_null(xa_extern_c_p(Nm, Exts))))).
+
 %% Static `--caps` checker step for `let`: checks RHSs in outer scope and body with bound names shadowing builtins.
-xa_cap_check_let(Args, Bnd, Rem, Allowed, Exts, Fnname) ->
+xa_cap_check_let(Args, Bnd, Rem, Allowed, Exts, Funs, Fnname) ->
     case al_null((is_list(Args) andalso Args =/= [])) of
-        true -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname);
+        true -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname);
         false ->
             Bnds = al_car(Args),
             Body = al_cdr(Args),
@@ -2952,13 +2961,13 @@ xa_cap_check_let(Args, Bnd, Rem, Allowed, Exts, Fnname) ->
             Bnames = xa_cap_let_names(Bnds, nil),
             Nbnd = xa_sym_set_add_list(Bnames, Bnd),
             S2 = xa_push_exprs_with(Nbnd, S1, Body),
-            xa_cap_check_loop(S2, Allowed, Exts, Fnname)
+            xa_cap_check_loop(S2, Allowed, Exts, Funs, Fnname)
     end.
 
 %% Static `--caps` checker step for `let*` propagating lexical shadowing across sequential bindings.
-xa_cap_check_letstar(Args, Bnd, Rem, Allowed, Exts, Fnname) ->
+xa_cap_check_letstar(Args, Bnd, Rem, Allowed, Exts, Funs, Fnname) ->
     case al_null((is_list(Args) andalso Args =/= [])) of
-        true -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname);
+        true -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname);
         false ->
             Bnds = al_car(Args),
             Body = al_cdr(Args),
@@ -2966,13 +2975,13 @@ xa_cap_check_letstar(Args, Bnd, Rem, Allowed, Exts, Fnname) ->
             Nbnd = al_car(Res),
             S1 = al_cdr(Res),
             S2 = xa_push_exprs_with(Nbnd, S1, Body),
-            xa_cap_check_loop(S2, Allowed, Exts, Fnname)
+            xa_cap_check_loop(S2, Allowed, Exts, Funs, Fnname)
     end.
 
 %% Static `--caps` checker step for `mv-let`, shadowing bound variables inside the body.
-xa_cap_check_mvlet(Args, Bnd, Rem, Allowed, Exts, Fnname) ->
+xa_cap_check_mvlet(Args, Bnd, Rem, Allowed, Exts, Funs, Fnname) ->
     case (al_null((is_list(Args) andalso Args =/= [])) orelse al_null(al_pairp(al_cdr(Args)))) of
-        true -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname);
+        true -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname);
         false ->
             Vars = xa_pure_param_names(al_car(Args), nil),
             Prod = al_nth(1, Args),
@@ -2980,47 +2989,47 @@ xa_cap_check_mvlet(Args, Bnd, Rem, Allowed, Exts, Fnname) ->
             S1 = al_cons(al_cons(Prod, Bnd), Rem),
             Nbnd = xa_sym_set_add_list(Vars, Bnd),
             S2 = xa_push_exprs_with(Nbnd, S1, Body),
-            xa_cap_check_loop(S2, Allowed, Exts, Fnname)
+            xa_cap_check_loop(S2, Allowed, Exts, Funs, Fnname)
     end.
 
 %% Static `--caps` checker step for `lambda`, shadowing parameter names inside the body.
-xa_cap_check_lambda(Args, Bnd, Rem, Allowed, Exts, Fnname) ->
+xa_cap_check_lambda(Args, Bnd, Rem, Allowed, Exts, Funs, Fnname) ->
     case al_null((is_list(Args) andalso Args =/= [])) of
-        true -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname);
+        true -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname);
         false ->
             Lh = xa_parse_lambda_hdr(Args),
             Ps = al_nth(1, Lh),
             Body = al_nth(4, Lh),
             Nbnd = xa_sym_set_add_list(Ps, Bnd),
             S1 = xa_push_exprs_with(Nbnd, Rem, Body),
-            xa_cap_check_loop(S1, Allowed, Exts, Fnname)
+            xa_cap_check_loop(S1, Allowed, Exts, Funs, Fnname)
     end.
 
 %% Per-special-form dispatcher for static `--caps` verification; checks call heads as value/op references.
-xa_cap_check_form(Hd, Hname, Args, Bnd, Rem, Allowed, Exts, Fnname) ->
+xa_cap_check_form(Hd, Hname, Args, Bnd, Rem, Allowed, Exts, Funs, Fnname) ->
     case ((Hname =:= "quote") orelse (Hname =:= "__xa_vec_lit")) of
-        true -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname);
+        true -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname);
         false -> case (Hname =:= "let") of
-            true -> xa_cap_check_let(Args, Bnd, Rem, Allowed, Exts, Fnname);
+            true -> xa_cap_check_let(Args, Bnd, Rem, Allowed, Exts, Funs, Fnname);
             false -> case (Hname =:= "let*") of
-                true -> xa_cap_check_letstar(Args, Bnd, Rem, Allowed, Exts, Fnname);
+                true -> xa_cap_check_letstar(Args, Bnd, Rem, Allowed, Exts, Funs, Fnname);
                 false -> case (Hname =:= "mv-let") of
-                    true -> xa_cap_check_mvlet(Args, Bnd, Rem, Allowed, Exts, Fnname);
+                    true -> xa_cap_check_mvlet(Args, Bnd, Rem, Allowed, Exts, Funs, Fnname);
                     false -> case (Hname =:= "lambda") of
-                        true -> xa_cap_check_lambda(Args, Bnd, Rem, Allowed, Exts, Fnname);
+                        true -> xa_cap_check_lambda(Args, Bnd, Rem, Allowed, Exts, Funs, Fnname);
                         false -> case (Hname =:= "cond") of
-                            true -> xa_cap_check_loop(xa_push_cond_clauses(Args, Bnd, Rem), Allowed, Exts, Fnname);
+                            true -> xa_cap_check_loop(xa_push_cond_clauses(Args, Bnd, Rem), Allowed, Exts, Funs, Fnname);
                             false -> case (Hname =:= "case") of
                                 true -> case al_null((is_list(Args) andalso Args =/= [])) of
-                                    true -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname);
+                                    true -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname);
                                     false ->
                                         S1 = al_cons(al_cons(al_car(Args), Bnd), Rem),
-                                        xa_cap_check_loop(xa_push_case_clauses(al_cdr(Args), Bnd, S1), Allowed, Exts, Fnname)
+                                        xa_cap_check_loop(xa_push_case_clauses(al_cdr(Args), Bnd, S1), Allowed, Exts, Funs, Fnname)
                                 end;
                                 false -> case (Hname =:= "__xa_setq") of
                                     true -> case al_pairp(al_cdr(Args)) of
-                                        true -> xa_cap_check_loop(al_cons(al_cons(al_nth(1, Args), Bnd), Rem), Allowed, Exts, Fnname);
-                                        false -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname)
+                                        true -> xa_cap_check_loop(al_cons(al_cons(al_nth(1, Args), Bnd), Rem), Allowed, Exts, Funs, Fnname);
+                                        false -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname)
                                     end;
                                     false -> case (Hname =:= "__xa_uniq") of
                                         true -> xa_cap_check_loop(
@@ -3034,6 +3043,7 @@ xa_cap_check_form(Hd, Hname, Args, Bnd, Rem, Allowed, Exts, Fnname) ->
                                             ),
                                             Allowed,
                                             Exts,
+                                            Funs,
                                             Fnname
                                         );
                                         false -> case ((Hname =:= "if") orelse
@@ -3045,16 +3055,15 @@ xa_cap_check_form(Hd, Hname, Args, Bnd, Rem, Allowed, Exts, Fnname) ->
                                             (Hname =:= "return-val") orelse
                                             (Hname =:= "values") orelse
                                             (Hname =:= "with-arena")) of
-                                            true -> xa_cap_check_loop(xa_push_exprs_with(Bnd, Rem, Args), Allowed, Exts, Fnname);
+                                            true -> xa_cap_check_loop(xa_push_exprs_with(Bnd, Rem, Args), Allowed, Exts, Funs, Fnname);
                                             false -> case (al_truthy(xa_op_stdio_fd_call_p(xa_bi_name(Hname), Args)) andalso
-                                                (al_truthy(xa_bi_alias_p(Hname)) orelse
-                                                    (al_null(xa_sb_has_p(Hname, Bnd)) andalso al_null(xa_extern_c_p(Hname, Exts))))) of
+                                                (not al_truthy(xa_cap_shadowed_p(Hname, Bnd, Exts, Funs)))) of
                                                 true -> case al_truthy(xa_cap_allowed_p("io", Allowed)) of
-                                                    true -> xa_cap_check_loop(xa_push_exprs_with(Bnd, Rem, Args), Allowed, Exts, Fnname);
+                                                    true -> xa_cap_check_loop(xa_push_exprs_with(Bnd, Rem, Args), Allowed, Exts, Funs, Fnname);
                                                     false -> error(("Capability error in " ++ (Fnname ++ (": " ++ (Hname ++ " requires capability io")))))
                                                 end;
                                                 false -> S1_1 = xa_push_exprs_with(Bnd, Rem, Args),
-                                                xa_cap_check_loop(al_cons(al_cons(Hd, Bnd), S1_1), Allowed, Exts, Fnname)
+                                                xa_cap_check_loop(al_cons(al_cons(Hd, Bnd), S1_1), Allowed, Exts, Funs, Fnname)
                                             end
                                         end
                                     end
@@ -3068,9 +3077,9 @@ xa_cap_check_form(Hd, Hname, Args, Bnd, Rem, Allowed, Exts, Fnname) ->
     end.
 
 %% Explicit-stack static `--caps` verifier rejecting any unshadowed reference to a builtin lacking its capability.
-%% A name bound by an `(extern-c ...)` of this module (`exts`) is a foreign function, not the builtin it shadows, so
-%% it carries no builtin capability here: `xa-check-caps-mod` already gates every `extern-c` module on `ffi`.
-xa_cap_check_loop(Stk, Allowed, Exts, Fnname) ->
+%% A name bound by a lexical binding (`bnd`), a module function (`funs`), or an `(extern-c ...)` of this module (`exts`)
+%% shadows the builtin of the same name (except `__xa_b_*` aliases): `xa-check-caps-mod` already gates `extern-c` on `ffi`.
+xa_cap_check_loop(Stk, Allowed, Exts, Funs, Fnname) ->
     case (Stk =:= nil orelse Stk =:= []) of
         true -> true;
         false ->
@@ -3080,22 +3089,22 @@ xa_cap_check_loop(Stk, Allowed, Exts, Fnname) ->
             Bnd = al_cdr(Top),
             case is_atom(Expr) of
                 true -> Nm = al_str(Expr),
-                case (al_null(xa_sb_has_p(Nm, Bnd)) andalso al_null(xa_extern_c_p(Nm, Exts))) of
+                case (not al_truthy(xa_cap_shadowed_p(Nm, Bnd, Exts, Funs))) of
                     true ->
                         Rc = xa_op_required_cap(Nm),
                         case ((not (Rc =:= nil orelse Rc =:= [])) andalso al_null(xa_cap_allowed_p(Rc, Allowed))) of
                             true -> error(("Capability error in " ++ (Fnname ++ (": " ++ (Nm ++ (" requires capability " ++ Rc))))));
-                            false -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname)
+                            false -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname)
                         end;
-                    false -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname)
+                    false -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname)
                 end;
                 false -> case al_null((is_list(Expr) andalso Expr =/= [])) of
-                    true -> xa_cap_check_loop(Rem, Allowed, Exts, Fnname);
+                    true -> xa_cap_check_loop(Rem, Allowed, Exts, Funs, Fnname);
                     false -> Hd = al_car(Expr),
                     Args = al_cdr(Expr),
                     case is_atom(Hd) of
-                        true -> xa_cap_check_form(Hd, al_str(Hd), Args, Bnd, Rem, Allowed, Exts, Fnname);
-                        false -> xa_cap_check_loop(xa_push_exprs_with(Bnd, Rem, Expr), Allowed, Exts, Fnname)
+                        true -> xa_cap_check_form(Hd, al_str(Hd), Args, Bnd, Rem, Allowed, Exts, Funs, Fnname);
+                        false -> xa_cap_check_loop(xa_push_exprs_with(Bnd, Rem, Expr), Allowed, Exts, Funs, Fnname)
                     end
                 end
             end
@@ -3116,7 +3125,7 @@ xa_cap_check_funs(Names, Funs, Allowed, Exts) ->
                     Body = al_nth(3, Frec),
                     Bnd0 = xa_sym_set_add_list(Params, nil),
                     Stk0 = xa_push_exprs_with(Bnd0, nil, Body),
-                    Ok = xa_cap_check_loop(Stk0, Allowed, Exts, Fname),
+                    Ok = xa_cap_check_loop(Stk0, Allowed, Exts, Funs, Fname),
                     case al_truthy(Ok) of
                         true -> xa_cap_check_funs(al_cdr(Names), Funs, Allowed, Exts);
                         false -> nil
@@ -3150,7 +3159,13 @@ xa_check_caps_mod(Mod) ->
         false ->
             Tallow = xa_caps_from_deny_mask(EffDeny),
             _T1 = xa_cap_check_funs(xa_cmod_xcmfunord(Mod), xa_cmod_xcmfuns(Mod), Tallow, Exts),
-            _T2 = xa_cap_check_loop(xa_push_exprs_with(nil, nil, xa_cmod_xcmtops(Mod)), Tallow, Exts, "<top-level>"),
+            _T2 = xa_cap_check_loop(
+                xa_push_exprs_with(nil, nil, xa_cmod_xcmtops(Mod)),
+                Tallow,
+                Exts,
+                xa_cmod_xcmfuns(Mod),
+                "<top-level>"
+            ),
             true
     end,
     Cspec = xa_cmod_caps(Mod),
@@ -3166,7 +3181,13 @@ xa_check_caps_mod(Mod) ->
                 false -> case (al_truthy(HasExts) andalso al_null(xa_cap_allowed_p("ffi", Allowed))) of
                     true -> error("Capability error: extern-c requires capability ffi");
                     false -> Ok1 = xa_cap_check_funs(xa_cmod_xcmfunord(Mod), xa_cmod_xcmfuns(Mod), Allowed, Exts),
-                    Ok2 = xa_cap_check_loop(xa_push_exprs_with(nil, nil, xa_cmod_xcmtops(Mod)), Allowed, Exts, "<top-level>"),
+                    Ok2 = xa_cap_check_loop(
+                        xa_push_exprs_with(nil, nil, xa_cmod_xcmtops(Mod)),
+                        Allowed,
+                        Exts,
+                        xa_cmod_xcmfuns(Mod),
+                        "<top-level>"
+                    ),
                     case (al_truthy(Ok1) andalso al_truthy(Ok2)) of
                         true -> Mod;
                         false -> Mod

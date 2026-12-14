@@ -3155,7 +3155,10 @@ xav_a64_csp_tokens(Prep, Af, V, Cm, Sm, B, Bound, Dm, Nn, Fent, Sp, Al) ->
 % -spec xav_a64_csp_move_names(list(), list(), list(), list(), list(), map()) -> map().
 xav_a64_csp_move_names(V, Cfg, Ins, Cx, Ax, Bstart) ->
     al_map_fold(fun(M, J, Ws) -> Op = al_car(al_at(V, J)),
-    St = case al_truthy(member(Op, ['mov-rr', 'fmov-dd', 'fmov-xd', 'fmov-dx', 'ldur-x', 'ldr-x', 'ldur-d', 'ldr-d'])) of
+    St = case al_truthy(member(
+        Op,
+        ['mov-rr', 'fmov-dd', 'v-mov', 'fmov-xd', 'fmov-dx', 'ldur-x', 'ldr-x', 'ldur-d', 'ldr-d']
+    )) of
         true -> xav_a64_csp_state_at(V, Cfg, Ins, Cx, Ax, Bstart, J);
         false -> nil
     end,

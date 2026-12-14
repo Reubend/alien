@@ -3313,7 +3313,7 @@ xav_a64_csp_step_raw(St, Ins, J, Cx) ->
                 end
             end
         );
-        'fmov-dd' -> al_put(St, al_wrap((32 + D)), al_at(St, al_wrap((32 + xav_i2(Ins)))));
+        AlCase_8 when AlCase_8 =:= 'fmov-dd'; AlCase_8 =:= 'v-mov' -> al_put(St, al_wrap((32 + D)), al_at(St, al_wrap((32 + xav_i2(Ins)))));
         'fmov-xd' -> xav_a64_csp_gset(St, D, al_at(St, al_wrap((32 + xav_i2(Ins)))));
         'fmov-dx' -> al_put(St, al_wrap((32 + D)), xav_a64_csp_gtok(St, xav_i2(Ins), nil));
         'v-dup-gpr' -> al_put(St, al_wrap((32 + xav_i2(Ins))), begin
@@ -3332,7 +3332,7 @@ xav_a64_csp_step_raw(St, Ins, J, Cx) ->
         end
     end
 end);
-        AlCase_8 when AlCase_8 =:= bl; AlCase_8 =:= blr -> Ci = al_map_get_or(al_at(Cx, 1), J, [8, 8, true]),
+        AlCase_9 when AlCase_9 =:= bl; AlCase_9 =:= blr -> Ci = al_map_get_or(al_at(Cx, 1), J, [8, 8, true]),
         S3 = xav_a64_csp_step_call(
             St,
             J,
@@ -3354,7 +3354,7 @@ end);
         end;
         'stp-pre' -> xav_a64_csp_step_stp_pre(St, Ins);
         'ldp-post' -> xav_a64_csp_step_ldp_post(St, Ins, J, Cx);
-        AlCase_9 when AlCase_9 =:= 'add-ext'; AlCase_9 =:= 'sub-ext' -> case (D =:= 31) of
+        AlCase_10 when AlCase_10 =:= 'add-ext'; AlCase_10 =:= 'sub-ext' -> case (D =:= 31) of
             true ->
                 al_put(St, 31, xav_a64_csp_tadd_r(
     xav_a64_csp_gtok(St, xav_i2(Ins), true),
@@ -3604,7 +3604,7 @@ xav_a64_csp_subst_tok(St, From, To) ->
 xav_a64_csp_copy_src(St, Ins, Sl) ->
     case al_car(Ins) of
         'mov-rr' -> xav_a64_csp_gtok(St, xav_i2(Ins), true);
-        AlCase_1 when AlCase_1 =:= 'fmov-xd'; AlCase_1 =:= 'fmov-dd' -> al_at(St, al_wrap((32 + xav_i2(Ins))));
+        AlCase_1 when AlCase_1 =:= 'fmov-xd'; AlCase_1 =:= 'fmov-dd'; AlCase_1 =:= 'v-mov' -> al_at(St, al_wrap((32 + xav_i2(Ins))));
         'fmov-dx' -> xav_a64_csp_gtok(St, xav_i2(Ins), nil);
         AlCase_2 when AlCase_2 =:= 'ldur-x'; AlCase_2 =:= 'ldr-x'; AlCase_2 =:= 'ldur-d'; AlCase_2 =:= 'ldr-d' -> B = xav_a64_csp_gtok(St, xav_i2(Ins), true),
         case ((is_list(B) andalso B =/= []) andalso

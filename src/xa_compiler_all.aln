@@ -377986,75 +377986,83 @@ pH U2 ^ !pH0 xA8w
            (nbnd (xa-avl-put (str (xa-mac-bnd-var b)) t bnd)))
       (xa-cap-push-letstar (cdr bnds) nbnd (cons item stk)))))
 
+;; True when symbol `nm` is shadowed by a lexical binding, module function, or `extern-c` declaration.
+;; Internal builtin aliases (`__xa_b_*`) are never shadowed and always check their underlying builtin capability.
+(def- xa-cap-shadowed-p (nm bnd exts funs)
+  (and (not (xa-bi-alias-p nm))
+       (or (not (null (xa-sb-has-p nm bnd)))
+           (not (null (xa-sb-has-p nm funs)))
+           (not (null (xa-extern-c-p nm exts))))))
+
 ;; Static `--caps` checker step for `let`: checks RHSs in outer scope and body with bound names shadowing builtins.
-(def xa-cap-check-let (args bnd rem allowed exts fnname)
+(def xa-cap-check-let (args bnd rem allowed exts funs fnname)
   (if (null (pairp args))
-    (xa-cap-check-loop rem allowed exts fnname)
+    (xa-cap-check-loop rem allowed exts funs fnname)
     (let* ((bnds (car args))
            (body (cdr args))
            (s1 (xa-push-let-rhss bnds bnd rem))
            (bnames (xa-cap-let-names bnds nil))
            (nbnd (xa-sym-set-add-list bnames bnd))
            (s2 (xa-push-exprs-with nbnd s1 body)))
-      (xa-cap-check-loop s2 allowed exts fnname))))
+      (xa-cap-check-loop s2 allowed exts funs fnname))))
 
 ;; Static `--caps` checker step for `let*` propagating lexical shadowing across sequential bindings.
-(def xa-cap-check-letstar (args bnd rem allowed exts fnname)
+(def xa-cap-check-letstar (args bnd rem allowed exts funs fnname)
   (if (null (pairp args))
-    (xa-cap-check-loop rem allowed exts fnname)
+    (xa-cap-check-loop rem allowed exts funs fnname)
     (let* ((bnds (car args))
            (body (cdr args))
            (res (xa-cap-push-letstar bnds bnd rem))
            (nbnd (car res))
            (s1 (cdr res))
            (s2 (xa-push-exprs-with nbnd s1 body)))
-      (xa-cap-check-loop s2 allowed exts fnname))))
+      (xa-cap-check-loop s2 allowed exts funs fnname))))
 
 ;; Static `--caps` checker step for `mv-let`, shadowing bound variables inside the body.
-(def xa-cap-check-mvlet (args bnd rem allowed exts fnname)
+(def xa-cap-check-mvlet (args bnd rem allowed exts funs fnname)
   (if (or (null (pairp args)) (null (pairp (cdr args))))
-    (xa-cap-check-loop rem allowed exts fnname)
+    (xa-cap-check-loop rem allowed exts funs fnname)
     (let* ((vars (xa-pure-param-names (car args) nil))
            (prod (nth 1 args))
            (body (cdr (cdr args)))
            (s1 (cons (cons prod bnd) rem))
            (nbnd (xa-sym-set-add-list vars bnd))
            (s2 (xa-push-exprs-with nbnd s1 body)))
-      (xa-cap-check-loop s2 allowed exts fnname))))
+      (xa-cap-check-loop s2 allowed exts funs fnname))))
 
 ;; Static `--caps` checker step for `lambda`, shadowing parameter names inside the body.
-(def xa-cap-check-lambda (args bnd rem allowed exts fnname)
+(def xa-cap-check-lambda (args bnd rem allowed exts funs fnname)
   (if (null (pairp args))
-    (xa-cap-check-loop rem allowed exts fnname)
+    (xa-cap-check-loop rem allowed exts funs fnname)
     (let* ((lh (xa-parse-lambda-hdr args))
            (ps (nth 1 lh))
            (body (nth 4 lh))
            (nbnd (xa-sym-set-add-list ps bnd))
            (s1 (xa-push-exprs-with nbnd rem body)))
-      (xa-cap-check-loop s1 allowed exts fnname))))
+      (xa-cap-check-loop s1 allowed exts funs fnname))))
 
 ;; Per-special-form dispatcher for static `--caps` verification; checks call heads as value/op references.
-(def xa-cap-check-form (hd hname args bnd rem allowed exts fnname)
+(def xa-cap-check-form (hd hname args bnd rem allowed exts funs fnname)
   (cond
     ((or (equal hname "quote") (equal hname "__xa_vec_lit"))
-     (xa-cap-check-loop rem allowed exts fnname))
-    ((equal hname "let") (xa-cap-check-let args bnd rem allowed exts fnname))
-    ((equal hname "let*") (xa-cap-check-letstar args bnd rem allowed exts fnname))
-    ((equal hname "mv-let") (xa-cap-check-mvlet args bnd rem allowed exts fnname))
-    ((equal hname "lambda") (xa-cap-check-lambda args bnd rem allowed exts fnname))
+     (xa-cap-check-loop rem allowed exts funs fnname))
+    ((equal hname "let") (xa-cap-check-let args bnd rem allowed exts funs fnname))
+    ((equal hname "let*") (xa-cap-check-letstar args bnd rem allowed exts funs fnname))
+    ((equal hname "mv-let") (xa-cap-check-mvlet args bnd rem allowed exts funs fnname))
+    ((equal hname "lambda") (xa-cap-check-lambda args bnd rem allowed exts funs fnname))
     ((equal hname "cond")
-     (xa-cap-check-loop (xa-push-cond-clauses args bnd rem) allowed exts fnname))
+     (xa-cap-check-loop (xa-push-cond-clauses args bnd rem) allowed exts funs fnname))
     ((equal hname "case")
      (if (null (pairp args))
-       (xa-cap-check-loop rem allowed exts fnname)
+       (xa-cap-check-loop rem allowed exts funs fnname)
        (let ((s1 (cons (cons (car args) bnd) rem)))
-         (xa-cap-check-loop (xa-push-case-clauses (cdr args) bnd s1) allowed exts fnname))))
+         (xa-cap-check-loop (xa-push-case-clauses (cdr args) bnd s1) allowed exts funs fnname))))
     ((equal hname "__xa_setq")
      (if (pairp (cdr args))
-       (xa-cap-check-loop (cons (cons (nth 1 args) bnd) rem) allowed exts fnname)
-       (xa-cap-check-loop rem allowed exts fnname)))
+       (xa-cap-check-loop (cons (cons (nth 1 args) bnd) rem) allowed exts funs fnname)
+       (xa-cap-check-loop rem allowed exts funs fnname)))
     ((equal hname "__xa_uniq")
-     (xa-cap-check-loop (xa-push-exprs-with bnd rem (if (pairp (cdr args)) (list (nth 1 args)) nil)) allowed exts fnname))
+     (xa-cap-check-loop (xa-push-exprs-with bnd rem (if (pairp (cdr args)) (list (nth 1 args)) nil)) allowed exts funs fnname))
     ((or (equal hname "if")
        (equal hname "and")
        (equal hname "or")
@@ -378064,21 +378072,21 @@ pH U2 ^ !pH0 xA8w
        (equal hname "return-val")
        (equal hname "values")
        (equal hname "with-arena"))
-     (xa-cap-check-loop (xa-push-exprs-with bnd rem args) allowed exts fnname))
+     (xa-cap-check-loop (xa-push-exprs-with bnd rem args) allowed exts funs fnname))
     ;; A raw-fd byte builtin on a literal stdio fd needs only `io`; any other fd falls through to `io+fs-ro` / `io+fs-rw`.
     ((and (xa-op-stdio-fd-call-p (xa-bi-name hname) args)
-          (or (xa-bi-alias-p hname) (and (null (xa-sb-has-p hname bnd)) (null (xa-extern-c-p hname exts)))))
+          (not (xa-cap-shadowed-p hname bnd exts funs)))
      (if (xa-cap-allowed-p "io" allowed)
-       (xa-cap-check-loop (xa-push-exprs-with bnd rem args) allowed exts fnname)
+       (xa-cap-check-loop (xa-push-exprs-with bnd rem args) allowed exts funs fnname)
        (error (cat "Capability error in " (cat fnname (cat ": " (cat hname " requires capability io")))))))
     (t
      (let ((s1 (xa-push-exprs-with bnd rem args)))
-       (xa-cap-check-loop (cons (cons hd bnd) s1) allowed exts fnname)))))
+       (xa-cap-check-loop (cons (cons hd bnd) s1) allowed exts funs fnname)))))
 
 ;; Explicit-stack static `--caps` verifier rejecting any unshadowed reference to a builtin lacking its capability.
-;; A name bound by an `(extern-c ...)` of this module (`exts`) is a foreign function, not the builtin it shadows, so
-;; it carries no builtin capability here: `xa-check-caps-mod` already gates every `extern-c` module on `ffi`.
-(def xa-cap-check-loop (stk allowed exts fnname)
+;; A name bound by a lexical binding (`bnd`), a module function (`funs`), or an `(extern-c ...)` of this module (`exts`)
+;; shadows the builtin of the same name (except `__xa_b_*` aliases): `xa-check-caps-mod` already gates `extern-c` on `ffi`.
+(def xa-cap-check-loop (stk allowed exts funs fnname)
   (if (null stk)
     t
     (let* ((top (car stk))
@@ -378088,19 +378096,19 @@ pH U2 ^ !pH0 xA8w
       (cond
         ((symbolp expr)
          (let ((nm (str expr)))
-           (if (and (null (xa-sb-has-p nm bnd)) (null (xa-extern-c-p nm exts)))
+           (if (not (xa-cap-shadowed-p nm bnd exts funs))
              (let ((rc (xa-op-required-cap nm)))
                (if (and (not (null rc)) (null (xa-cap-allowed-p rc allowed)))
                  (error (cat "Capability error in " (cat fnname (cat ": " (cat nm (cat " requires capability " rc))))))
-                 (xa-cap-check-loop rem allowed exts fnname)))
-             (xa-cap-check-loop rem allowed exts fnname))))
-        ((null (pairp expr)) (xa-cap-check-loop rem allowed exts fnname))
+                 (xa-cap-check-loop rem allowed exts funs fnname)))
+             (xa-cap-check-loop rem allowed exts funs fnname))))
+        ((null (pairp expr)) (xa-cap-check-loop rem allowed exts funs fnname))
         (t
          (let* ((hd (car expr))
                 (args (cdr expr)))
            (if (symbolp hd)
-             (xa-cap-check-form hd (str hd) args bnd rem allowed exts fnname)
-             (xa-cap-check-loop (xa-push-exprs-with bnd rem expr) allowed exts fnname))))))))
+             (xa-cap-check-form hd (str hd) args bnd rem allowed exts funs fnname)
+             (xa-cap-check-loop (xa-push-exprs-with bnd rem expr) allowed exts funs fnname))))))))
 
 ;; Runs static `--caps` verification across every compiled function body in the module.
 (def xa-cap-check-funs (names funs allowed exts)
@@ -378115,7 +378123,7 @@ pH U2 ^ !pH0 xA8w
                (body (nth 3 frec))
                (bnd0 (xa-sym-set-add-list params nil))
                (stk0 (xa-push-exprs-with bnd0 nil body))
-               (ok (xa-cap-check-loop stk0 allowed exts fname)))
+               (ok (xa-cap-check-loop stk0 allowed exts funs fname)))
           (if ok (xa-cap-check-funs (cdr names) funs allowed exts) nil))))))
 
 ;; Compute an allowlist of all non-denied capabilities from a target `deny-mask` (10-bit mask 0..1023).
@@ -378140,7 +378148,7 @@ pH U2 ^ !pH0 xA8w
                  t
                  (let* ((tallow (xa-caps-from-deny-mask eff-deny))
                         (_t1 (xa-cap-check-funs (xa-cmod-xcmfunord mod) (xa-cmod-xcmfuns mod) tallow exts))
-                        (_t2 (xa-cap-check-loop (xa-push-exprs-with nil nil (xa-cmod-xcmtops mod)) tallow exts "<top-level>")))
+                        (_t2 (xa-cap-check-loop (xa-push-exprs-with nil nil (xa-cmod-xcmtops mod)) tallow exts (xa-cmod-xcmfuns mod) "<top-level>")))
                    t)))
          (cspec (xa-cmod-caps mod)))
     (if (null cspec)
@@ -378156,7 +378164,7 @@ pH U2 ^ !pH0 xA8w
            (error "Capability error: extern-c requires capability ffi"))
           (t
            (let* ((ok1 (xa-cap-check-funs (xa-cmod-xcmfunord mod) (xa-cmod-xcmfuns mod) allowed exts))
-                  (ok2 (xa-cap-check-loop (xa-push-exprs-with nil nil (xa-cmod-xcmtops mod)) allowed exts "<top-level>")))
+                  (ok2 (xa-cap-check-loop (xa-push-exprs-with nil nil (xa-cmod-xcmtops mod)) allowed exts (xa-cmod-xcmfuns mod) "<top-level>")))
              (if (and ok1 ok2) mod mod))))))))
 
 ;; Pushes all test and body forms of `cond` clauses onto a flat analysis stack.

@@ -3432,7 +3432,7 @@ private fun xavT2StepTokA64(ins: Any?, idx: Long, rmap: Any?, proSp: Any?, lblTo
                     }
                 }
             }
-            (op == "fmov-dd" &&
+            ((op == "fmov-dd" || op == "v-mov") &&
                 xavListLen(ins) >= 3L &&
                 (fixnump(nth(1L, ins))) != null &&
                 (fixnump(nth(2L, ins))) != null) -> {

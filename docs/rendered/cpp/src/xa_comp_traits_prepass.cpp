@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 165 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -510,7 +510,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_scan_mc_cond(auto cls, auto outer, auto rem, auto mset, auto cset);
 [[nodiscard]] AlVal xa_param_names_list(auto params, auto acc);
 [[nodiscard]] AlVal xa_macro_scratch_caps_p(auto caps);
-[[nodiscard]] AlVal xa_cap_check_loop(auto stk, auto allowed, auto exts, auto fnname);
+[[nodiscard]] AlVal xa_cap_check_loop(auto stk, auto allowed, auto exts, auto funs, auto fnname);
 [[nodiscard]] AlVal xa_ref_scan_let(auto args, auto rem, auto funs, auto vis, auto work);
 [[nodiscard]] AlVal xa_ref_scan_sym(auto nm, auto rem, auto funs, auto vis, auto work);
 [[nodiscard]] AlVal xa_shake_mod_pub(auto mod, auto r0);
@@ -3284,10 +3284,20 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// True when symbol `nm` is shadowed by a lexical binding, module function, or `extern-c` declaration.
+/// Internal builtin aliases (`__xa_b_*`) are never shadowed and always check their underlying builtin capability.
+// local
+[[nodiscard]] AlVal xa_cap_shadowed_p(auto nm, auto bnd, auto exts, auto funs) {
+  return ((!al_truthy(xa_bi_alias_p(nm))) &&
+    ((!(al_is_null(xa_sb_has_p(nm, bnd)))) ||
+      (!(al_is_null(xa_sb_has_p(nm, funs)))) ||
+      (!(al_is_null(xa_extern_c_p(nm, exts))))));
+}
+
 /// Static `--caps` checker step for `let`: checks RHSs in outer scope and body with bound names shadowing builtins.
-[[nodiscard]] AlVal xa_cap_check_let(auto args, auto bnd, auto rem, auto allowed, auto exts, auto fnname) {
+[[nodiscard]] AlVal xa_cap_check_let(auto args, auto bnd, auto rem, auto allowed, auto exts, auto funs, auto fnname) {
   if (al_is_null(al_is_pair(args))) {
-    return xa_cap_check_loop(rem, allowed, exts, fnname);
+    return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
   } else {
     const auto bnds = al_head(args);
     const auto body = al_tail(args);
@@ -3295,14 +3305,14 @@ inline std::string al_string_downcase(std::string s) {
     const auto bnames = xa_cap_let_names(bnds, nullptr);
     const auto nbnd = xa_sym_set_add_list(bnames, bnd);
     const auto s2 = xa_push_exprs_with(nbnd, s1, body);
-    return xa_cap_check_loop(s2, allowed, exts, fnname);
+    return xa_cap_check_loop(s2, allowed, exts, funs, fnname);
   }
 }
 
 /// Static `--caps` checker step for `let*` propagating lexical shadowing across sequential bindings.
-[[nodiscard]] AlVal xa_cap_check_letstar(auto args, auto bnd, auto rem, auto allowed, auto exts, auto fnname) {
+[[nodiscard]] AlVal xa_cap_check_letstar(auto args, auto bnd, auto rem, auto allowed, auto exts, auto funs, auto fnname) {
   if (al_is_null(al_is_pair(args))) {
-    return xa_cap_check_loop(rem, allowed, exts, fnname);
+    return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
   } else {
     const auto bnds = al_head(args);
     const auto body = al_tail(args);
@@ -3310,14 +3320,14 @@ inline std::string al_string_downcase(std::string s) {
     const auto nbnd = al_head(res);
     const auto s1 = al_tail(res);
     const auto s2 = xa_push_exprs_with(nbnd, s1, body);
-    return xa_cap_check_loop(s2, allowed, exts, fnname);
+    return xa_cap_check_loop(s2, allowed, exts, funs, fnname);
   }
 }
 
 /// Static `--caps` checker step for `mv-let`, shadowing bound variables inside the body.
-[[nodiscard]] AlVal xa_cap_check_mvlet(auto args, auto bnd, auto rem, auto allowed, auto exts, auto fnname) {
+[[nodiscard]] AlVal xa_cap_check_mvlet(auto args, auto bnd, auto rem, auto allowed, auto exts, auto funs, auto fnname) {
   if (al_is_null(al_is_pair(args)) || al_is_null(al_is_pair(al_tail(args)))) {
-    return xa_cap_check_loop(rem, allowed, exts, fnname);
+    return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
   } else {
     const auto vars = xa_pure_param_names(al_head(args), nullptr);
     const auto prod = al_nth(int64_t{1}, args);
@@ -3325,44 +3335,50 @@ inline std::string al_string_downcase(std::string s) {
     const auto s1 = al_cons(al_cons(prod, bnd), rem);
     const auto nbnd = xa_sym_set_add_list(vars, bnd);
     const auto s2 = xa_push_exprs_with(nbnd, s1, body);
-    return xa_cap_check_loop(s2, allowed, exts, fnname);
+    return xa_cap_check_loop(s2, allowed, exts, funs, fnname);
   }
 }
 
 /// Static `--caps` checker step for `lambda`, shadowing parameter names inside the body.
-[[nodiscard]] AlVal xa_cap_check_lambda(auto args, auto bnd, auto rem, auto allowed, auto exts, auto fnname) {
+[[nodiscard]] AlVal xa_cap_check_lambda(auto args, auto bnd, auto rem, auto allowed, auto exts, auto funs, auto fnname) {
   if (al_is_null(al_is_pair(args))) {
-    return xa_cap_check_loop(rem, allowed, exts, fnname);
+    return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
   } else {
     const auto lh = xa_parse_lambda_hdr(args);
     const auto ps = al_nth(int64_t{1}, lh);
     const auto body = al_nth(int64_t{4}, lh);
     const auto nbnd = xa_sym_set_add_list(ps, bnd);
     const auto s1 = xa_push_exprs_with(nbnd, rem, body);
-    return xa_cap_check_loop(s1, allowed, exts, fnname);
+    return xa_cap_check_loop(s1, allowed, exts, funs, fnname);
   }
 }
 
 /// Per-special-form dispatcher for static `--caps` verification; checks call heads as value/op references.
-[[nodiscard]] AlVal xa_cap_check_form(auto hd, auto hname, auto args, auto bnd, auto rem, auto allowed, auto exts, auto fnname) {
+[[nodiscard]] AlVal xa_cap_check_form(auto hd, auto hname, auto args, auto bnd, auto rem, auto allowed, auto exts, auto funs, auto fnname) {
   if (al_equal(hname, "quote") || al_equal(hname, "__xa_vec_lit")) {
-    return xa_cap_check_loop(rem, allowed, exts, fnname);
+    return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
   } else if (al_equal(hname, "let")) {
-    return xa_cap_check_let(args, bnd, rem, allowed, exts, fnname);
+    return xa_cap_check_let(args, bnd, rem, allowed, exts, funs, fnname);
   } else if (al_equal(hname, "let*")) {
-    return xa_cap_check_letstar(args, bnd, rem, allowed, exts, fnname);
+    return xa_cap_check_letstar(args, bnd, rem, allowed, exts, funs, fnname);
   } else if (al_equal(hname, "mv-let")) {
-    return xa_cap_check_mvlet(args, bnd, rem, allowed, exts, fnname);
+    return xa_cap_check_mvlet(args, bnd, rem, allowed, exts, funs, fnname);
   } else if (al_equal(hname, "lambda")) {
-    return xa_cap_check_lambda(args, bnd, rem, allowed, exts, fnname);
+    return xa_cap_check_lambda(args, bnd, rem, allowed, exts, funs, fnname);
   } else if (al_equal(hname, "cond")) {
-    return xa_cap_check_loop(xa_push_cond_clauses(args, bnd, rem), allowed, exts, fnname);
+    return xa_cap_check_loop(xa_push_cond_clauses(args, bnd, rem), allowed, exts, funs, fnname);
   } else if (al_equal(hname, "case")) {
     if (al_is_null(al_is_pair(args))) {
-      return xa_cap_check_loop(rem, allowed, exts, fnname);
+      return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
     } else {
       const auto s1 = al_cons(al_cons(al_head(args), bnd), rem);
-      return xa_cap_check_loop(xa_push_case_clauses(al_tail(args), bnd, s1), allowed, exts, fnname);
+      return xa_cap_check_loop(
+        xa_push_case_clauses(al_tail(args), bnd, s1),
+        allowed,
+        exts,
+        funs,
+        fnname
+      );
     }
   } else if (al_equal(hname, "__xa_setq")) {
     if (al_is_pair(al_tail(args))) {
@@ -3370,10 +3386,11 @@ inline std::string al_string_downcase(std::string s) {
         al_cons(al_cons(al_nth(int64_t{1}, args), bnd), rem),
         allowed,
         exts,
+        funs,
         fnname
       );
     } else {
-      return xa_cap_check_loop(rem, allowed, exts, fnname);
+      return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
     }
   } else if (al_equal(hname, "__xa_uniq")) {
     return xa_cap_check_loop(
@@ -3384,6 +3401,7 @@ inline std::string al_string_downcase(std::string s) {
       ),
       allowed,
       exts,
+      funs,
       fnname
     );
   } else if (al_equal(hname, "if") ||
@@ -3395,25 +3413,24 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(hname, "return-val") ||
     al_equal(hname, "values") ||
     al_equal(hname, "with-arena")) {
-    return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, fnname);
+    return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, funs, fnname);
   } else if (al_truthy(xa_op_stdio_fd_call_p(xa_bi_name(hname), args)) &&
-    (al_truthy(xa_bi_alias_p(hname)) ||
-      (al_is_null(xa_sb_has_p(hname, bnd)) && al_is_null(xa_extern_c_p(hname, exts))))) {
+    (!(al_truthy(xa_cap_shadowed_p(hname, bnd, exts, funs))))) {
     if (xa_cap_allowed_p("io", al_narrow<XaCompAnaStrList>(allowed))) {
-      return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, fnname);
+      return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, funs, fnname);
     } else {
       throw std::runtime_error(al_str(al_cat("Capability error in ", al_cat(fnname, al_cat(": ", al_cat(hname, " requires capability io"))))));
     }
   } else {
     const auto s1 = xa_push_exprs_with(bnd, rem, args);
-    return xa_cap_check_loop(al_cons(al_cons(hd, bnd), s1), allowed, exts, fnname);
+    return xa_cap_check_loop(al_cons(al_cons(hd, bnd), s1), allowed, exts, funs, fnname);
   }
 }
 
 /// Explicit-stack static `--caps` verifier rejecting any unshadowed reference to a builtin lacking its capability.
-/// A name bound by an `(extern-c ...)` of this module (`exts`) is a foreign function, not the builtin it shadows, so
-/// it carries no builtin capability here: `xa-check-caps-mod` already gates every `extern-c` module on `ffi`.
-[[nodiscard]] AlVal xa_cap_check_loop(auto stk, auto allowed, auto exts, auto fnname) {
+/// A name bound by a lexical binding (`bnd`), a module function (`funs`), or an `(extern-c ...)` of this module (`exts`)
+/// shadows the builtin of the same name (except `__xa_b_*` aliases): `xa-check-caps-mod` already gates `extern-c` on `ffi`.
+[[nodiscard]] AlVal xa_cap_check_loop(auto stk, auto allowed, auto exts, auto funs, auto fnname) {
   if (al_is_null(stk)) {
     return true;
   } else {
@@ -3423,26 +3440,26 @@ inline std::string al_string_downcase(std::string s) {
     const auto bnd = al_tail(top);
     if (al_is_sym(expr)) {
       const auto nm = al_str(expr);
-      if (al_is_null(xa_sb_has_p(nm, bnd)) && al_is_null(xa_extern_c_p(nm, exts))) {
+      if (!(al_truthy(xa_cap_shadowed_p(nm, bnd, exts, funs)))) {
         const auto rc = xa_op_required_cap(nm);
         if ((!al_is_null(rc)) &&
           al_is_null(xa_cap_allowed_p(rc, al_narrow<XaCompAnaStrList>(allowed)))) {
           throw std::runtime_error(al_str(al_cat("Capability error in ", al_cat(fnname, al_cat(": ", al_cat(nm, al_cat(" requires capability ", rc)))))));
         } else {
-          return xa_cap_check_loop(rem, allowed, exts, fnname);
+          return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
         }
       } else {
-        return xa_cap_check_loop(rem, allowed, exts, fnname);
+        return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
       }
     } else if (al_is_null(al_is_pair(expr))) {
-      return xa_cap_check_loop(rem, allowed, exts, fnname);
+      return xa_cap_check_loop(rem, allowed, exts, funs, fnname);
     } else {
       const auto hd = al_head(expr);
       const auto args = al_tail(expr);
       if (al_is_sym(hd)) {
-        return xa_cap_check_form(hd, al_str(hd), args, bnd, rem, allowed, exts, fnname);
+        return xa_cap_check_form(hd, al_str(hd), args, bnd, rem, allowed, exts, funs, fnname);
       } else {
-        return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, expr), allowed, exts, fnname);
+        return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, expr), allowed, exts, funs, fnname);
       }
     }
   }
@@ -3463,7 +3480,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto body = al_nth(int64_t{3}, frec);
       const auto bnd0 = xa_sym_set_add_list(params, nullptr);
       const auto stk0 = xa_push_exprs_with(bnd0, nullptr, body);
-      const auto ok = xa_cap_check_loop(stk0, allowed, exts, fname);
+      const auto ok = xa_cap_check_loop(stk0, allowed, exts, funs, fname);
       if (al_truthy(ok)) {
         return xa_cap_check_funs(al_tail(names), funs, allowed, exts);
       } else {
@@ -3503,6 +3520,7 @@ inline std::string al_string_downcase(std::string s) {
         xa_push_exprs_with(nullptr, nullptr, xa_cmod_xcmtops(mod)),
         tallow,
         exts,
+        xa_cmod_xcmfuns(mod),
         "<top-level>"
       );
       return true;
@@ -3526,6 +3544,7 @@ inline std::string al_string_downcase(std::string s) {
         xa_push_exprs_with(nullptr, nullptr, xa_cmod_xcmtops(mod)),
         allowed,
         exts,
+        xa_cmod_xcmfuns(mod),
         "<top-level>"
       );
       if (al_truthy(ok1) && al_truthy(ok2)) {

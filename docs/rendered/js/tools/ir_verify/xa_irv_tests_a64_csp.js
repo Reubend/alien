@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 63 fns, 0 structs | 3 effectful]
+// [Alien pure view (js) | 64 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4859,6 +4859,16 @@ function xavA64CspFusedSelChainSrc() {
   return ("(def sink (ok a b) (if ok (len a) (len b)))\n" + "(def probe ((s str) (n i64)) -> i64 (if (fx= n 999999999) 0 (fx+ (len s) n)))\n" + "(def check-chain ((s str) b0 b1 b2)\n" + "  (let* ((m (if (fx>= (len s) 4) (probe s (fx- (len s) 4)) -1))\n" + "         (a8 (and (fx>= m 0) (fx= (fxand m 7) 0))))\n" + "    (sink (and b0 b1 b2 a8) (cat \"x=\" (str m)) (cat (str b0) (str b1) (str b2) (str m)))))\n" + "(def main () (check-chain \"0123456789\" t t t))\n" + "(main)\n");
 }
 
+/**
+ * Kernel exercising an SLP-vectorized function (`has-simd = t`, `ldur-q` + `v-dup-d`) whose `f64` call result is saved
+ * into a callee-saved FPR via `v-mov` across a second call and used afterwards under [A-CSP].
+ */
+// local
+/** @returns {string} */
+function xavA64CspSimdVmovSrc() {
+  return ("(struct Pose (x f64) (y f64) (th f64))\n" + "(def fcos-w (x)\n" + "  (if (f64> x 100.0) (fcos-w (f64- x 1.0)) (f64- 1.0 (f64* 0.5 (f64* x x)))))\n" + "(def fsin-w (x)\n" + "  (if (f64> x 100.0) (fsin-w (f64- x 1.0)) (f64- x (f64* 0.16666666666666666 (f64* x (f64* x x))))))\n" + "(def- wrap ((x f64)) -> f64 (if (f64> x 3.14) (wrap (f64- x 6.28)) x))\n" + "(def- compose ((a Pose) (b Pose)) -> Pose\n" + "  (let* ((u (wrap (Pose-th a))) (v (wrap (Pose-th b)))\n" + "         (c (fcos-w u)) (s (fsin-w u)) (x (Pose-x b)) (y (Pose-y b)))\n" + "    (make-Pose (f64+ (Pose-x a) (f64- (f64* c x) (f64* s y)))\n" + "               (f64+ (Pose-y a) (f64+ (f64* s x) (f64* c y))) (wrap (f64+ u v)))))\n" + "(def se2-compose ((a Pose) (b Pose)) -> Pose (compose a b))\n" + "(def main () -> i64\n" + "  (let* ((r1 (se2-compose (make-Pose 1.5 -2.0 0.25) (make-Pose 3.0 4.0 0.5)))\n" + "         (r2 (se2-compose r1 (make-Pose -1.0 2.5 -0.3))))\n" + "    (if (f64> (Pose-x r2) 0.0) 1 0)))\n" + "(main)\n");
+}
+
 /** Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string. */
 /** @param {string} comp @param {string} td @caps (!fs !exec !try) @returns {unknown} */
 function xavA64CspRealCases(comp, td) {
@@ -4867,6 +4877,7 @@ function xavA64CspRealCases(comp, td) {
   const fc = xavA64CspRealDump(comp, td, "a64_csp_ptw_rng", xavA64CspPtwRngSrc(), true);
   const fd = xavA64CspRealDump(comp, td, "a64_csp_r5ub_shift", xavA64CspR5ubShiftSrc(), true);
   const fe = xavA64CspRealDump(comp, td, "a64_csp_fused_sel", xavA64CspFusedSelChainSrc(), true);
+  const ff = xavA64CspRealDump(comp, td, "a64_csp_simd_vmov", xavA64CspSimdVmovSrc(), true);
   if (stringp(fa)) {
     return fa;
   } else if (stringp(fb)) {
@@ -4877,6 +4888,8 @@ function xavA64CspRealCases(comp, td) {
     return fd;
   } else if (stringp(fe)) {
     return fe;
+  } else if (stringp(ff)) {
+    return ff;
   } else {
     const pick = xavA64CspPickSite(nth(4n, fa), 0n);
     const pfar = xavA64CspPickFar(nth(4n, fb), 0n);
@@ -4893,7 +4906,10 @@ function xavA64CspRealCases(comp, td) {
             ["a64-csp-real-ptw-rng-o2", null, fc],
             cons(
               ["a64-csp-real-r5ub-shift-o2", null, fd],
-              cons(["a64-csp-real-fused-sel-chain-o2", null, fe], nth(0n, far))
+              cons(
+                ["a64-csp-real-fused-sel-chain-o2", null, fe],
+                cons(["a64-csp-real-simd-vmov-o2", null, ff], nth(0n, far))
+              )
             )
           )
         ),

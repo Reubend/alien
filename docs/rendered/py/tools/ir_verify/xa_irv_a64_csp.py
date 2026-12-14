@@ -2676,7 +2676,7 @@ def xav_a64_csp_step_raw(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -
             sym("k"),
             (al_wrap((tail(c) - (tail(c) & al_wrap((65535 << (al_wrap((16 * xav_i3(ins))) & 63)))))) | al_wrap((xav_i2(ins) << (al_wrap((16 * xav_i3(ins))) & 63))))
         ) if (pairp(c) and al_eq(head(c), sym("k"))) else (sym("fpu") if al_truthy(xav_a64_csp_frame_tok_p(c)) else (sym("tcu") if al_truthy(xav_a64_csp_tc_tok_p(c)) else (cons(sym("dp"), tail(fr)) if al_truthy(xav_a64_csp_ptr_src_p(c, al_at(cx, 2), al_at(cx, 6))) else fr)))))
-    elif al_equal(__xar_case_k, sym("fmov-dd")):
+    elif al_equal(__xar_case_k, sym("fmov-dd")) or al_equal(__xar_case_k, sym("v-mov")):
         return map_put(st, al_wrap((32 + d)), al_at(st, al_wrap((32 + xav_i2(ins)))))
     elif al_equal(__xar_case_k, sym("fmov-xd")):
         return xav_a64_csp_gset(st, d, al_at(st, al_wrap((32 + xav_i2(ins)))))
@@ -2865,7 +2865,7 @@ def xav_a64_csp_copy_src(st: list[Any], ins: list[Any], sl: int) -> Any:
     __xar_case_k = head(ins)
     if al_equal(__xar_case_k, sym("mov-rr")):
         return xav_a64_csp_gtok(st, xav_i2(ins), True)
-    elif al_equal(__xar_case_k, sym("fmov-xd")) or al_equal(__xar_case_k, sym("fmov-dd")):
+    elif al_equal(__xar_case_k, sym("fmov-xd")) or al_equal(__xar_case_k, sym("fmov-dd")) or al_equal(__xar_case_k, sym("v-mov")):
         return al_at(st, al_wrap((32 + xav_i2(ins))))
     elif al_equal(__xar_case_k, sym("fmov-dx")):
         return xav_a64_csp_gtok(st, xav_i2(ins), None)

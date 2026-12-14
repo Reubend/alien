@@ -704,7 +704,7 @@ function xavA64CspHasBrP(v, s, e) {
 function xavA64CspOpsOf(v, s, e, acc) {
   if ((s >= e)) {
     return acc;
-  } else if ((al_truthy(member(head(al_at(v, s)), [sym("lbl"), sym("mov-rr"), sym("fmov-dd")])) ||
+  } else if ((al_truthy(member(head(al_at(v, s)), [sym("lbl"), sym("mov-rr"), sym("fmov-dd"), sym("v-mov")])) ||
     al_truthy(xavA64CspBrP(al_at(v, s))))) {
     return xavA64CspOpsOf(v, al_wrap((s + 1n)), e, acc);
   } else {

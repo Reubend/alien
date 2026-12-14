@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 165 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2496,10 +2496,23 @@ pub fn xa_cap_push_letstar(bnds: Val, bnd: Val, stk: Val) -> Val {
     }
 }
 
+/// True when symbol `nm` is shadowed by a lexical binding, module function, or `extern-c` declaration.
+/// Internal builtin aliases (`__xa_b_*`) are never shadowed and always check their underlying builtin capability.
+// local
+fn xa_cap_shadowed_p(nm: Val, bnd: Val, exts: Val, funs: Val) -> Val {
+    (
+        (!al_truthy(&(xa_bi_alias_p(nm)))) &&
+        (
+            (!((xa_sb_has_p(nm, bnd)).is_none())) ||
+            ((!((xa_sb_has_p(nm, funs)).is_none())) || (!((xa_extern_c_p(nm, exts)).is_none())))
+        )
+    )
+}
+
 /// Static `--caps` checker step for `let`: checks RHSs in outer scope and body with bound names shadowing builtins.
-pub fn xa_cap_check_let(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, fnname: Val) -> Val {
+pub fn xa_cap_check_let(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, funs: Val, fnname: Val) -> Val {
     if pairp(args).is_none() {
-        xa_cap_check_loop(rem, allowed, exts, fnname)
+        xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     } else {
         let bnds = head(args);
         let body = tail(args);
@@ -2507,14 +2520,14 @@ pub fn xa_cap_check_let(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, 
         let bnames = xa_cap_let_names(bnds, None);
         let nbnd = xa_sym_set_add_list(bnames, bnd);
         let s2 = xa_push_exprs_with(nbnd, s1, body);
-        xa_cap_check_loop(s2, allowed, exts, fnname)
+        xa_cap_check_loop(s2, allowed, exts, funs, fnname)
     }
 }
 
 /// Static `--caps` checker step for `let*` propagating lexical shadowing across sequential bindings.
-pub fn xa_cap_check_letstar(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, fnname: Val) -> Val {
+pub fn xa_cap_check_letstar(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, funs: Val, fnname: Val) -> Val {
     if pairp(args).is_none() {
-        xa_cap_check_loop(rem, allowed, exts, fnname)
+        xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     } else {
         let bnds = head(args);
         let body = tail(args);
@@ -2522,14 +2535,14 @@ pub fn xa_cap_check_letstar(args: Val, bnd: Val, rem: Val, allowed: Val, exts: V
         let nbnd = head(res);
         let s1 = tail(res);
         let s2 = xa_push_exprs_with(nbnd, s1, body);
-        xa_cap_check_loop(s2, allowed, exts, fnname)
+        xa_cap_check_loop(s2, allowed, exts, funs, fnname)
     }
 }
 
 /// Static `--caps` checker step for `mv-let`, shadowing bound variables inside the body.
-pub fn xa_cap_check_mvlet(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, fnname: Val) -> Val {
+pub fn xa_cap_check_mvlet(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, funs: Val, fnname: Val) -> Val {
     if (pairp(args).is_none() || pairp(tail(args)).is_none()) {
-        xa_cap_check_loop(rem, allowed, exts, fnname)
+        xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     } else {
         let vars = xa_pure_param_names(head(args), None);
         let prod = nth(1, args);
@@ -2537,53 +2550,53 @@ pub fn xa_cap_check_mvlet(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val
         let s1 = cons(cons(prod, bnd), rem);
         let nbnd = xa_sym_set_add_list(vars, bnd);
         let s2 = xa_push_exprs_with(nbnd, s1, body);
-        xa_cap_check_loop(s2, allowed, exts, fnname)
+        xa_cap_check_loop(s2, allowed, exts, funs, fnname)
     }
 }
 
 /// Static `--caps` checker step for `lambda`, shadowing parameter names inside the body.
-pub fn xa_cap_check_lambda(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, fnname: Val) -> Val {
+pub fn xa_cap_check_lambda(args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, funs: Val, fnname: Val) -> Val {
     if pairp(args).is_none() {
-        xa_cap_check_loop(rem, allowed, exts, fnname)
+        xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     } else {
         let lh = xa_parse_lambda_hdr(args);
         let ps = nth(1, lh);
         let body = nth(4, lh);
         let nbnd = xa_sym_set_add_list(ps, bnd);
         let s1 = xa_push_exprs_with(nbnd, rem, body);
-        xa_cap_check_loop(s1, allowed, exts, fnname)
+        xa_cap_check_loop(s1, allowed, exts, funs, fnname)
     }
 }
 
 /// Per-special-form dispatcher for static `--caps` verification; checks call heads as value/op references.
-pub fn xa_cap_check_form(hd: Val, hname: Val, args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, fnname: Val) -> Val {
+pub fn xa_cap_check_form(hd: Val, hname: Val, args: Val, bnd: Val, rem: Val, allowed: Val, exts: Val, funs: Val, fnname: Val) -> Val {
     if ((hname == "quote") || (hname == "__xa_vec_lit")) {
-        xa_cap_check_loop(rem, allowed, exts, fnname)
+        xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     } else if (hname == "let") {
-        xa_cap_check_let(args, bnd, rem, allowed, exts, fnname)
+        xa_cap_check_let(args, bnd, rem, allowed, exts, funs, fnname)
     } else if (hname == "let*") {
-        xa_cap_check_letstar(args, bnd, rem, allowed, exts, fnname)
+        xa_cap_check_letstar(args, bnd, rem, allowed, exts, funs, fnname)
     } else if (hname == "mv-let") {
-        xa_cap_check_mvlet(args, bnd, rem, allowed, exts, fnname)
+        xa_cap_check_mvlet(args, bnd, rem, allowed, exts, funs, fnname)
     } else if (hname == "lambda") {
-        xa_cap_check_lambda(args, bnd, rem, allowed, exts, fnname)
+        xa_cap_check_lambda(args, bnd, rem, allowed, exts, funs, fnname)
     } else if (hname == "cond") {
-        xa_cap_check_loop(xa_push_cond_clauses(args, bnd, rem), allowed, exts, fnname)
+        xa_cap_check_loop(xa_push_cond_clauses(args, bnd, rem), allowed, exts, funs, fnname)
     } else if (hname == "case") {
         if pairp(args).is_none() {
-            xa_cap_check_loop(rem, allowed, exts, fnname)
+            xa_cap_check_loop(rem, allowed, exts, funs, fnname)
         } else {
             let s1 = cons(cons(head(args), bnd), rem);
-            xa_cap_check_loop(xa_push_case_clauses(tail(args), bnd, s1), allowed, exts, fnname)
+            xa_cap_check_loop(xa_push_case_clauses(tail(args), bnd, s1), allowed, exts, funs, fnname)
         }
     } else if (hname == "__xa_setq") {
         if pairp(tail(args)) {
-            xa_cap_check_loop(cons(cons(nth(1, args), bnd), rem), allowed, exts, fnname)
+            xa_cap_check_loop(cons(cons(nth(1, args), bnd), rem), allowed, exts, funs, fnname)
         } else {
-            xa_cap_check_loop(rem, allowed, exts, fnname)
+            xa_cap_check_loop(rem, allowed, exts, funs, fnname)
         }
     } else if (hname == "__xa_uniq") {
-        xa_cap_check_loop(xa_push_exprs_with(bnd, rem, (if pairp(tail(args)) { vec![nth(1, args)] } else { None })), allowed, exts, fnname)
+        xa_cap_check_loop(xa_push_exprs_with(bnd, rem, (if pairp(tail(args)) { vec![nth(1, args)] } else { None })), allowed, exts, funs, fnname)
     } else if ((hname == "if") ||
         (hname == "and") ||
         (hname == "or") ||
@@ -2593,25 +2606,24 @@ pub fn xa_cap_check_form(hd: Val, hname: Val, args: Val, bnd: Val, rem: Val, all
         (hname == "return-val") ||
         (hname == "values") ||
         (hname == "with-arena")) {
-        xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, fnname)
+        xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, funs, fnname)
     } else if (al_truthy(&(xa_op_stdio_fd_call_p(xa_bi_name(hname), args))) &&
-        (al_truthy(&(xa_bi_alias_p(hname))) ||
-            ((xa_sb_has_p(hname, bnd)).is_none() && (xa_extern_c_p(hname, exts)).is_none()))) {
+        (!(al_truthy(&(xa_cap_shadowed_p(hname, bnd, exts, funs)))))) {
         if al_truthy(&(xa_cap_allowed_p("io", allowed))) {
-            xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, fnname)
+            xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, funs, fnname)
         } else {
             panic!("{}", concat("Capability error in ", concat(fnname, concat(": ", concat(hname, " requires capability io")))));
         }
     } else {
         let s1 = xa_push_exprs_with(bnd, rem, args);
-        xa_cap_check_loop(cons(cons(hd, bnd), s1), allowed, exts, fnname)
+        xa_cap_check_loop(cons(cons(hd, bnd), s1), allowed, exts, funs, fnname)
     }
 }
 
 /// Explicit-stack static `--caps` verifier rejecting any unshadowed reference to a builtin lacking its capability.
-/// A name bound by an `(extern-c ...)` of this module (`exts`) is a foreign function, not the builtin it shadows, so
-/// it carries no builtin capability here: `xa-check-caps-mod` already gates every `extern-c` module on `ffi`.
-pub fn xa_cap_check_loop(stk: Val, allowed: Val, exts: Val, fnname: Val) -> Val {
+/// A name bound by a lexical binding (`bnd`), a module function (`funs`), or an `(extern-c ...)` of this module (`exts`)
+/// shadows the builtin of the same name (except `__xa_b_*` aliases): `xa-check-caps-mod` already gates `extern-c` on `ffi`.
+pub fn xa_cap_check_loop(stk: Val, allowed: Val, exts: Val, funs: Val, fnname: Val) -> Val {
     if stk.is_none() {
         true
     } else {
@@ -2621,25 +2633,25 @@ pub fn xa_cap_check_loop(stk: Val, allowed: Val, exts: Val, fnname: Val) -> Val 
         let bnd = tail(top);
         if symbolp(expr) {
             let nm = expr.to_string();
-            if ((xa_sb_has_p(nm, bnd)).is_none() && (xa_extern_c_p(nm, exts)).is_none()) {
+            if (!(al_truthy(&(xa_cap_shadowed_p(nm, bnd, exts, funs))))) {
                 let rc = xa_op_required_cap(nm);
                 if ((!rc.is_none()) && (xa_cap_allowed_p(rc, allowed)).is_none()) {
                     panic!("{}", concat("Capability error in ", concat(fnname, concat(": ", concat(nm, concat(" requires capability ", rc))))));
                 } else {
-                    xa_cap_check_loop(rem, allowed, exts, fnname)
+                    xa_cap_check_loop(rem, allowed, exts, funs, fnname)
                 }
             } else {
-                xa_cap_check_loop(rem, allowed, exts, fnname)
+                xa_cap_check_loop(rem, allowed, exts, funs, fnname)
             }
         } else if pairp(expr).is_none() {
-            xa_cap_check_loop(rem, allowed, exts, fnname)
+            xa_cap_check_loop(rem, allowed, exts, funs, fnname)
         } else {
             let hd = head(expr);
             let args = tail(expr);
             if symbolp(hd) {
-                xa_cap_check_form(hd, hd.to_string(), args, bnd, rem, allowed, exts, fnname)
+                xa_cap_check_form(hd, hd.to_string(), args, bnd, rem, allowed, exts, funs, fnname)
             } else {
-                xa_cap_check_loop(xa_push_exprs_with(bnd, rem, expr), allowed, exts, fnname)
+                xa_cap_check_loop(xa_push_exprs_with(bnd, rem, expr), allowed, exts, funs, fnname)
             }
         }
     }
@@ -2660,7 +2672,7 @@ pub fn xa_cap_check_funs(names: Val, funs: Val, allowed: Val, exts: Val) -> Val 
             let body = nth(3, frec);
             let bnd0 = xa_sym_set_add_list(params, None);
             let stk0 = xa_push_exprs_with(bnd0, None, body);
-            let ok = xa_cap_check_loop(stk0, allowed, exts, fname);
+            let ok = xa_cap_check_loop(stk0, allowed, exts, funs, fname);
             if al_truthy(&(ok)) {
                 xa_cap_check_funs(tail(names), funs, allowed, exts)
             } else {
@@ -2696,7 +2708,7 @@ pub fn xa_check_caps_mod(mod_: Val) -> Val {
         {
             let tallow = xa_caps_from_deny_mask(eff_deny);
             let _t1 = xa_cap_check_funs(xa_cmod_xcmfunord(mod_), xa_cmod_xcmfuns(mod_), tallow, exts);
-            let _t2 = xa_cap_check_loop(xa_push_exprs_with(None, None, xa_cmod_xcmtops(mod_)), tallow, exts, "<top-level>");
+            let _t2 = xa_cap_check_loop(xa_push_exprs_with(None, None, xa_cmod_xcmtops(mod_)), tallow, exts, xa_cmod_xcmfuns(mod_), "<top-level>");
             true
         }
     };
@@ -2714,7 +2726,7 @@ pub fn xa_check_caps_mod(mod_: Val) -> Val {
             panic!("{}", "Capability error: extern-c requires capability ffi");
         } else {
             let ok1 = xa_cap_check_funs(xa_cmod_xcmfunord(mod_), xa_cmod_xcmfuns(mod_), allowed, exts);
-            let ok2 = xa_cap_check_loop(xa_push_exprs_with(None, None, xa_cmod_xcmtops(mod_)), allowed, exts, "<top-level>");
+            let ok2 = xa_cap_check_loop(xa_push_exprs_with(None, None, xa_cmod_xcmtops(mod_)), allowed, exts, xa_cmod_xcmfuns(mod_), "<top-level>");
             if (al_truthy(&(ok1)) && al_truthy(&(ok2))) {
                 mod_
             } else {

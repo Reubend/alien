@@ -2594,7 +2594,16 @@ private func xavA64CspTokens(_ prep: [Any], _ af: Any?, _ v: [Any], _ cm: [AnyHa
 private func xavA64CspMoveNames(_ v: [Any], _ cfg: [Any], _ ins: [Any], _ cx: [Any], _ ax: [Any], _ bstart: [AnyHashable: Any]) -> [AnyHashable: Any] {
     return ({ let mf_fn = { (m: [AnyHashable: Any], j: Int64, ws) -> [AnyHashable: Any] in
         let op = v[Int(j)].0
-        let st = ((member(op, ["mov-rr", "fmov-dd", "fmov-xd", "fmov-dx", "ldur-x", "ldr-x", "ldur-d", "ldr-d"])) != nil ? xavA64CspStateAt(v, cfg, ins, cx, ax, bstart, j) : nil)
+        let st = ({
+            if (member(
+                op,
+                ["mov-rr", "fmov-dd", "v-mov", "fmov-xd", "fmov-dx", "ldur-x", "ldr-x", "ldur-d", "ldr-d"]
+            )) != nil {
+                return xavA64CspStateAt(v, cfg, ins, cx, ax, bstart, j)
+            } else {
+                return nil
+            }
+        }())
         let t0 = (st == nil ? nil : xavA64CspCopySrc(st, v[Int(j)], (pairp(ws) ? ws.0.1.0 : -1)))
         if (pairp(t0) && t0.0 == "i" && pairp(ws)) {
             let jj = t0.1 >> 6

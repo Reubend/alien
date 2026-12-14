@@ -3220,7 +3220,7 @@ private fun xavA64CspStepRaw(st: List<Any?>, ins: List<Any?>, j: Long, cx: List<
                 }
             )
         }
-        "fmov-dd" -> {
+        "fmov-dd", "v-mov" -> {
             return (st + (32L + d to st[(32L + xavI2(ins)).toInt()]))
         }
         "fmov-xd" -> {
@@ -3566,7 +3566,7 @@ private fun xavA64CspCopySrc(st: List<Any?>, ins: List<Any?>, sl: Long): Any? {
         "mov-rr" -> {
             return xavA64CspGtok(st, xavI2(ins), true)
         }
-        "fmov-xd", "fmov-dd" -> {
+        "fmov-xd", "fmov-dd", "v-mov" -> {
             return st[(32L + xavI2(ins)).toInt()]
         }
         "fmov-dx" -> {

@@ -3403,7 +3403,7 @@ func xavA64CspStepRaw(st []any, ins []any, j int64, cx []any) []any {
 				}
 			}(),
 		)
-	case alSym("fmov-dd"):
+	case alSym("fmov-dd"), alSym("v-mov"):
 		return alNarrow[[]any](alPut(st, alWrap((32 + d)), alAt(st, alWrap((32 + xavI2(ins))))))
 	case alSym("fmov-xd"):
 		return xavA64CspGset(st, d, alAt(st, alWrap((32 + xavI2(ins)))))
@@ -3709,7 +3709,7 @@ func xavA64CspCopySrc(st []any, ins []any, sl int64) any {
 	switch __xar_case_k {
 	case alSym("mov-rr"):
 		return xavA64CspGtok(st, xavI2(ins), true)
-	case alSym("fmov-xd"), alSym("fmov-dd"):
+	case alSym("fmov-xd"), alSym("fmov-dd"), alSym("v-mov"):
 		return alAt(st, alWrap((32 + xavI2(ins))))
 	case alSym("fmov-dx"):
 		return xavA64CspGtok(st, xavI2(ins), nil)

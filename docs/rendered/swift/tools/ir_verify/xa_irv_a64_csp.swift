@@ -2861,7 +2861,7 @@ private func xavA64CspStepRaw(_ st: [Any], _ ins: [Any], _ j: Int64, _ cx: [Any]
                 }
             }())
         )
-    case "fmov-dd":
+    case "fmov-dd", "v-mov":
         return st.merging([32 + d: st[Int(32 + xavI2(ins))]]) { _, new in new }
     case "fmov-xd":
         return xavA64CspGset(st, d, st[Int(32 + xavI2(ins))])
@@ -3158,7 +3158,7 @@ private func xavA64CspCopySrc(_ st: [Any], _ ins: [Any], _ sl: Int64) -> Any {
     switch ins.0 {
     case "mov-rr":
         return xavA64CspGtok(st, xavI2(ins), true)
-    case "fmov-xd", "fmov-dd":
+    case "fmov-xd", "fmov-dd", "v-mov":
         return st[Int(32 + xavI2(ins))]
     case "fmov-dx":
         return xavA64CspGtok(st, xavI2(ins), nil)

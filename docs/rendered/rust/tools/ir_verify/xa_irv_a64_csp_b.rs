@@ -2901,6 +2901,7 @@ fn xav_a64_csp_move_names(v: Vec<Val>, cfg: Vec<Val>, ins: Vec<Val>, cx: Vec<Val
                 vec![
                     sym("mov-rr"),
                     sym("fmov-dd"),
+                    sym("v-mov"),
                     sym("fmov-xd"),
                     sym("fmov-dx"),
                     sym("ldur-x"),

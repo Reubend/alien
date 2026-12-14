@@ -678,7 +678,7 @@ function xavA64CspHasBrP(v: readonly unknown[], s: bigint, e: bigint): boolean {
 function xavA64CspOpsOf(v: readonly unknown[], s: bigint, e: bigint, acc: readonly unknown[]): readonly unknown[] {
   if ((s >= e)) {
     return acc;
-  } else if ((al_truthy(member(head(al_at(v, s)), [sym("lbl"), sym("mov-rr"), sym("fmov-dd")])) ||
+  } else if ((al_truthy(member(head(al_at(v, s)), [sym("lbl"), sym("mov-rr"), sym("fmov-dd"), sym("v-mov")])) ||
     al_truthy(xavA64CspBrP(al_at(v, s))))) {
     return xavA64CspOpsOf(v, al_wrap((s + 1n)), e, acc);
   } else {

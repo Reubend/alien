@@ -3116,6 +3116,7 @@ function xavA64CspMoveNames(v, cfg, ins, cx, ax, bstart) {
         [
           sym("mov-rr"),
           sym("fmov-dd"),
+          sym("v-mov"),
           sym("fmov-xd"),
           sym("fmov-dx"),
           sym("ldur-x"),

@@ -2814,7 +2814,7 @@ def xav_t2_step_tok_a64(ins, idx: int, rmap, pro_sp, lbl_to_air, tmap):
             else:
                 sk = ("g:" + str(sr))
                 return map_put(tmap, dk, (tmap.get(sk) if (sk in tmap) else ("inst:" + str(idx))))
-        elif (al_eq(op, sym("fmov-dd")) and
+        elif ((al_eq(op, sym("fmov-dd")) or al_eq(op, sym("v-mov"))) and
             (xav_list_len(ins) >= 3) and
             al_truthy(fixnump(nth(1, ins))) and
             al_truthy(fixnump(nth(2, ins)))):

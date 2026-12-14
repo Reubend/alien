@@ -3848,7 +3848,7 @@ end);
 end)
                                                                 end
                                                             end;
-                                                            false -> case ((Op =:= 'fmov-dd') andalso
+                                                            false -> case (((Op =:= 'fmov-dd') orelse (Op =:= 'v-mov')) andalso
                                                                 (xav_list_len(Ins) >= 3) andalso
                                                                 al_truthy(fixnump(al_nth(1, Ins))) andalso
                                                                 al_truthy(fixnump(al_nth(2, Ins)))) of

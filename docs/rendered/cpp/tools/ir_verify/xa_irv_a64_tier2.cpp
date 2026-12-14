@@ -4224,7 +4224,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         const auto sk = al_cat("g:", al_str(sr));
         return al_put(tmap, dk, al_if(al_has(tmap, sk), [&]() { return al_get(tmap, sk); }, [&]() { return al_cat("inst:", al_str(idx)); }));
       }
-    } else if (al_eq(op, al_sym("fmov-dd")) &&
+    } else if ((al_eq(op, al_sym("fmov-dd")) || al_eq(op, al_sym("v-mov"))) &&
       (xav_list_len(ins) >= int64_t{3}) &&
       al_truthy(fixnump(al_nth(int64_t{1}, ins))) &&
       al_truthy(fixnump(al_nth(int64_t{2}, ins)))) {

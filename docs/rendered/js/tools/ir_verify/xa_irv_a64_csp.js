@@ -3706,6 +3706,7 @@ function xavA64CspStepRaw(st, ins, j, cx) {
       ) : (al_truthy(xavA64CspFrameTokP(c)) ? sym("fpu") : (al_truthy(xavA64CspTcTokP(c)) ? sym("tcu") : (al_truthy(xavA64CspPtrSrcP(c, al_at(cx, 2n), al_at(cx, 6n))) ? cons(sym("dp"), tail(fr)) : fr)))));
     }
     case sym("fmov-dd"):
+    case sym("v-mov"):
     {
       return mapPut(st, al_wrap((32n + d)), al_at(st, al_wrap((32n + xavI2(ins)))));
     }
@@ -4012,6 +4013,7 @@ function xavA64CspCopySrc(st, ins, sl) {
     }
     case sym("fmov-xd"):
     case sym("fmov-dd"):
+    case sym("v-mov"):
     {
       return al_at(st, al_wrap((32n + xavI2(ins))));
     }

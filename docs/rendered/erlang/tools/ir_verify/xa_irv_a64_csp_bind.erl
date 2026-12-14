@@ -698,7 +698,7 @@ xav_a64_csp_has_br_p(V, S, E) ->
 xav_a64_csp_ops_of(V, S, E, Acc) ->
     case (S >= E) of
         true -> Acc;
-        false -> case (al_truthy(member(al_car(al_at(V, S)), [lbl, 'mov-rr', 'fmov-dd'])) orelse
+        false -> case (al_truthy(member(al_car(al_at(V, S)), [lbl, 'mov-rr', 'fmov-dd', 'v-mov'])) orelse
             al_truthy(xav_a64_csp_br_p(al_at(V, S)))) of
             true -> xav_a64_csp_ops_of(V, al_wrap((S + 1)), E, Acc);
             false -> xav_a64_csp_ops_of(V, al_wrap((S + 1)), E, al_cons(al_car(al_at(V, S)), Acc))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 63 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 64 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4890,6 +4890,13 @@ fn xav_a64_csp_fused_sel_chain_src() -> String {
     concat("(def sink (ok a b) (if ok (len a) (len b)))\n", "(def probe ((s str) (n i64)) -> i64 (if (fx= n 999999999) 0 (fx+ (len s) n)))\n", "(def check-chain ((s str) b0 b1 b2)\n", "  (let* ((m (if (fx>= (len s) 4) (probe s (fx- (len s) 4)) -1))\n", "         (a8 (and (fx>= m 0) (fx= (fxand m 7) 0))))\n", "    (sink (and b0 b1 b2 a8) (cat \"x=\" (str m)) (cat (str b0) (str b1) (str b2) (str m)))))\n", "(def main () (check-chain \"0123456789\" t t t))\n", "(main)\n")
 }
 
+/// Kernel exercising an SLP-vectorized function (`has-simd = t`, `ldur-q` + `v-dup-d`) whose `f64` call result is saved
+/// into a callee-saved FPR via `v-mov` across a second call and used afterwards under [A-CSP].
+// local
+fn xav_a64_csp_simd_vmov_src() -> String {
+    concat("(struct Pose (x f64) (y f64) (th f64))\n", "(def fcos-w (x)\n", "  (if (f64> x 100.0) (fcos-w (f64- x 1.0)) (f64- 1.0 (f64* 0.5 (f64* x x)))))\n", "(def fsin-w (x)\n", "  (if (f64> x 100.0) (fsin-w (f64- x 1.0)) (f64- x (f64* 0.16666666666666666 (f64* x (f64* x x))))))\n", "(def- wrap ((x f64)) -> f64 (if (f64> x 3.14) (wrap (f64- x 6.28)) x))\n", "(def- compose ((a Pose) (b Pose)) -> Pose\n", "  (let* ((u (wrap (Pose-th a))) (v (wrap (Pose-th b)))\n", "         (c (fcos-w u)) (s (fsin-w u)) (x (Pose-x b)) (y (Pose-y b)))\n", "    (make-Pose (f64+ (Pose-x a) (f64- (f64* c x) (f64* s y)))\n", "               (f64+ (Pose-y a) (f64+ (f64* s x) (f64* c y))) (wrap (f64+ u v)))))\n", "(def se2-compose ((a Pose) (b Pose)) -> Pose (compose a b))\n", "(def main () -> i64\n", "  (let* ((r1 (se2-compose (make-Pose 1.5 -2.0 0.25) (make-Pose 3.0 4.0 0.5)))\n", "         (r2 (se2-compose r1 (make-Pose -1.0 2.5 -0.3))))\n", "    (if (f64> (Pose-x r2) 0.0) 1 0)))\n", "(main)\n")
+}
+
 /// Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string.
 // !caps: (!fs !exec !try)
 pub fn xav_a64_csp_real_cases(comp: String, td: String) -> Val {
@@ -4898,6 +4905,7 @@ pub fn xav_a64_csp_real_cases(comp: String, td: String) -> Val {
     let fc = xav_a64_csp_real_dump(comp, td, "a64_csp_ptw_rng", xav_a64_csp_ptw_rng_src(), true);
     let fd = xav_a64_csp_real_dump(comp, td, "a64_csp_r5ub_shift", xav_a64_csp_r5ub_shift_src(), true);
     let fe = xav_a64_csp_real_dump(comp, td, "a64_csp_fused_sel", xav_a64_csp_fused_sel_chain_src(), true);
+    let ff = xav_a64_csp_real_dump(comp, td, "a64_csp_simd_vmov", xav_a64_csp_simd_vmov_src(), true);
     if stringp(fa) {
         fa
     } else if stringp(fb) {
@@ -4908,6 +4916,8 @@ pub fn xav_a64_csp_real_cases(comp: String, td: String) -> Val {
         fd
     } else if stringp(fe) {
         fe
+    } else if stringp(ff) {
+        ff
     } else {
         let pick = xav_a64_csp_pick_site(nth(4, fa), 0);
         let pfar = xav_a64_csp_pick_far(nth(4, fb), 0);
@@ -4924,7 +4934,10 @@ pub fn xav_a64_csp_real_cases(comp: String, td: String) -> Val {
                         vec!["a64-csp-real-ptw-rng-o2", None, fc],
                         cons(
                             vec!["a64-csp-real-r5ub-shift-o2", None, fd],
-                            cons(vec!["a64-csp-real-fused-sel-chain-o2", None, fe], nth(0, far))
+                            cons(
+                                vec!["a64-csp-real-fused-sel-chain-o2", None, fe],
+                                cons(vec!["a64-csp-real-simd-vmov-o2", None, ff], nth(0, far))
+                            )
                         )
                     )
                 ),

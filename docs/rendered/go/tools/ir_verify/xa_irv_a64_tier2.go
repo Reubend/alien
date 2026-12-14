@@ -3524,7 +3524,7 @@ func xavT2StepTokA64(ins any, idx int64, rmap any, proSp any, lblToAir any, tmap
 				sk := alCat("g:", alStr(sr))
 				return alPut(tmap, dk, func() any { if alHas(tmap, sk) { return alGet(tmap, sk) }; return alCat("inst:", alStr(idx)) }())
 			}
-		} else if (alEq(op, alSym("fmov-dd")) &&
+		} else if ((alEq(op, alSym("fmov-dd")) || alEq(op, alSym("v-mov"))) &&
 			(xavListLen(ins) >= 3) &&
 			alTruthy(fixnump(nth(1, ins))) &&
 			alTruthy(fixnump(nth(2, ins)))) {

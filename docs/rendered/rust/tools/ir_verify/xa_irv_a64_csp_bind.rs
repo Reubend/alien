@@ -604,7 +604,7 @@ fn xav_a64_csp_has_br_p(v: Vec<Val>, s: i64, e: i64) -> bool {
 fn xav_a64_csp_ops_of(v: Vec<Val>, s: i64, e: i64, acc: Vec<Val>) -> Vec<Val> {
     if (s >= e) {
         acc
-    } else if (al_truthy(&(member(head(al_at(v, s)), vec![sym("lbl"), sym("mov-rr"), sym("fmov-dd")]))) ||
+    } else if (al_truthy(&(member(head(al_at(v, s)), vec![sym("lbl"), sym("mov-rr"), sym("fmov-dd"), sym("v-mov")]))) ||
         al_truthy(&(xav_a64_csp_br_p(al_at(v, s))))) {
         xav_a64_csp_ops_of(v, al_wrap((s + 1)), e, acc)
     } else {

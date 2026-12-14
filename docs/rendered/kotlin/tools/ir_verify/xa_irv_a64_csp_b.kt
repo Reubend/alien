@@ -2961,7 +2961,7 @@ private fun xavA64CspMoveNames(v: List<Any?>, cfg: List<Any?>, ins: List<Any?>, 
         val st = run {
             if ((member(
                 op,
-                listOf("mov-rr", "fmov-dd", "fmov-xd", "fmov-dx", "ldur-x", "ldr-x", "ldur-d", "ldr-d")
+                listOf("mov-rr", "fmov-dd", "v-mov", "fmov-xd", "fmov-dx", "ldur-x", "ldr-x", "ldur-d", "ldr-d")
             )) != null) {
                 xavA64CspStateAt(v, cfg, ins, cx, ax, bstart, j)
             } else {

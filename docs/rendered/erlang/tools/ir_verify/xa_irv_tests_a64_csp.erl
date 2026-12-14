@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 63 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 64 fns, 0 structs | 3 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_t_ev/1, xav_a64_csp_real_cases/2]).
 
@@ -4973,6 +4973,13 @@ xav_a64_csp_r5ub_shift_src() ->
 xav_a64_csp_fused_sel_chain_src() ->
     ("(def sink (ok a b) (if ok (len a) (len b)))\n" ++ "(def probe ((s str) (n i64)) -> i64 (if (fx= n 999999999) 0 (fx+ (len s) n)))\n" ++ "(def check-chain ((s str) b0 b1 b2)\n" ++ "  (let* ((m (if (fx>= (len s) 4) (probe s (fx- (len s) 4)) -1))\n" ++ "         (a8 (and (fx>= m 0) (fx= (fxand m 7) 0))))\n" ++ "    (sink (and b0 b1 b2 a8) (cat \"x=\" (str m)) (cat (str b0) (str b1) (str b2) (str m)))))\n" ++ "(def main () (check-chain \"0123456789\" t t t))\n" ++ "(main)\n").
 
+%% Kernel exercising an SLP-vectorized function (`has-simd = t`, `ldur-q` + `v-dup-d`) whose `f64` call result is saved
+%% into a callee-saved FPR via `v-mov` across a second call and used afterwards under [A-CSP].
+% local
+% -spec xav_a64_csp_simd_vmov_src() -> string().
+xav_a64_csp_simd_vmov_src() ->
+    ("(struct Pose (x f64) (y f64) (th f64))\n" ++ "(def fcos-w (x)\n" ++ "  (if (f64> x 100.0) (fcos-w (f64- x 1.0)) (f64- 1.0 (f64* 0.5 (f64* x x)))))\n" ++ "(def fsin-w (x)\n" ++ "  (if (f64> x 100.0) (fsin-w (f64- x 1.0)) (f64- x (f64* 0.16666666666666666 (f64* x (f64* x x))))))\n" ++ "(def- wrap ((x f64)) -> f64 (if (f64> x 3.14) (wrap (f64- x 6.28)) x))\n" ++ "(def- compose ((a Pose) (b Pose)) -> Pose\n" ++ "  (let* ((u (wrap (Pose-th a))) (v (wrap (Pose-th b)))\n" ++ "         (c (fcos-w u)) (s (fsin-w u)) (x (Pose-x b)) (y (Pose-y b)))\n" ++ "    (make-Pose (f64+ (Pose-x a) (f64- (f64* c x) (f64* s y)))\n" ++ "               (f64+ (Pose-y a) (f64+ (f64* s x) (f64* c y))) (wrap (f64+ u v)))))\n" ++ "(def se2-compose ((a Pose) (b Pose)) -> Pose (compose a b))\n" ++ "(def main () -> i64\n" ++ "  (let* ((r1 (se2-compose (make-Pose 1.5 -2.0 0.25) (make-Pose 3.0 4.0 0.5)))\n" ++ "         (r2 (se2-compose r1 (make-Pose -1.0 2.5 -0.3))))\n" ++ "    (if (f64> (Pose-x r2) 0.0) 1 0)))\n" ++ "(main)\n").
+
 %% Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string.
 % !caps: (!fs !exec !try)
 % -spec xav_a64_csp_real_cases(string(), string()) -> any().
@@ -4982,6 +4989,7 @@ xav_a64_csp_real_cases(Comp, Td) ->
     Fc = xav_a64_csp_real_dump(Comp, Td, "a64_csp_ptw_rng", xav_a64_csp_ptw_rng_src(), true),
     Fd = xav_a64_csp_real_dump(Comp, Td, "a64_csp_r5ub_shift", xav_a64_csp_r5ub_shift_src(), true),
     Fe = xav_a64_csp_real_dump(Comp, Td, "a64_csp_fused_sel", xav_a64_csp_fused_sel_chain_src(), true),
+    Ff = xav_a64_csp_real_dump(Comp, Td, "a64_csp_simd_vmov", xav_a64_csp_simd_vmov_src(), true),
     case is_list(Fa) of
         true -> Fa;
         false -> case is_list(Fb) of
@@ -4992,24 +5000,27 @@ xav_a64_csp_real_cases(Comp, Td) ->
                     true -> Fd;
                     false -> case is_list(Fe) of
                         true -> Fe;
-                        false -> Pick = xav_a64_csp_pick_site(al_nth(4, Fa), 0),
-                        Pfar = xav_a64_csp_pick_far(al_nth(4, Fb), 0),
-                        case (Pick =:= nil orelse Pick =:= []) of
-                            true -> "real csp dump has no val cold-safepoint site";
-                            false -> case (Pfar =:= nil orelse Pfar =:= []) of
-                                true -> "far-offset csp dump has no save slot below x29 - 256";
-                                false -> Far = xav_a64_csp_far_muts(Fb, Pfar),
-                                [
-                                    [["a64-csp-real-pos", nil, Fa] | [["a64-csp-real-ptw-rng-o2", nil, Fc] | [["a64-csp-real-r5ub-shift-o2", nil, Fd] | al_cons(["a64-csp-real-fused-sel-chain-o2", nil, Fe], al_nth(0, Far))]]],
-                                    (xav_a64_csp_site_muts(Fa, Pick) ++ (xav_a64_csp_capture_mut(Fa, Pick) ++ (xav_a64_csp_bind_muts(Fa, al_nth(0, Pick)) ++ al_nth(1, Far)))),
+                        false -> case is_list(Ff) of
+                            true -> Ff;
+                            false -> Pick = xav_a64_csp_pick_site(al_nth(4, Fa), 0),
+                            Pfar = xav_a64_csp_pick_far(al_nth(4, Fb), 0),
+                            case (Pick =:= nil orelse Pick =:= []) of
+                                true -> "real csp dump has no val cold-safepoint site";
+                                false -> case (Pfar =:= nil orelse Pfar =:= []) of
+                                    true -> "far-offset csp dump has no save slot below x29 - 256";
+                                    false -> Far = xav_a64_csp_far_muts(Fb, Pfar),
                                     [
+                                        [["a64-csp-real-pos", nil, Fa] | [["a64-csp-real-ptw-rng-o2", nil, Fc] | [["a64-csp-real-r5ub-shift-o2", nil, Fd] | [["a64-csp-real-fused-sel-chain-o2", nil, Fe] | al_cons(["a64-csp-real-simd-vmov-o2", nil, Ff], al_nth(0, Far))]]]],
+                                        (xav_a64_csp_site_muts(Fa, Pick) ++ (xav_a64_csp_capture_mut(Fa, Pick) ++ (xav_a64_csp_bind_muts(Fa, al_nth(0, Pick)) ++ al_nth(1, Far)))),
                                         [
-                                            "a64-csp-real-neg-v1-root",
-                                            al_cons('xa-air-a64-mir-dump', al_cdr(xav_a64_csp_take_n(Fa, 5))),
-                                            "requires --legacy-dump"
+                                            [
+                                                "a64-csp-real-neg-v1-root",
+                                                al_cons('xa-air-a64-mir-dump', al_cdr(xav_a64_csp_take_n(Fa, 5))),
+                                                "requires --legacy-dump"
+                                            ]
                                         ]
                                     ]
-                                ]
+                                end
                             end
                         end
                     end

@@ -3130,7 +3130,7 @@ fn xav_t2_step_tok_a64(ins: Val, idx: i64, rmap: Val, pro_sp: Val, lbl_to_air: V
                 let sk = concat("g:", sr.to_string());
                 map_put(tmap, dk, (if tmap.contains_key(sk) { tmap.get(sk) } else { concat("inst:", idx.to_string()) }))
             }
-        } else if (al_eq(op, sym("fmov-dd")) &&
+        } else if ((al_eq(op, sym("fmov-dd")) || al_eq(op, sym("v-mov"))) &&
             (xav_list_len(ins) >= 3) &&
             al_truthy(&(fixnump(nth(1, ins)))) &&
             al_truthy(&(fixnump(nth(2, ins))))) {

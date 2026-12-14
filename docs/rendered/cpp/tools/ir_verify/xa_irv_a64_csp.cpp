@@ -3944,7 +3944,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         }
       }()
     );
-  } else if (al_equal(xar_case_k, al_sym("fmov-dd"))) {
+  } else if (al_equal(xar_case_k, al_sym("fmov-dd")) || al_equal(xar_case_k, al_sym("v-mov"))) {
     return al_put(st, al_fx_add(int64_t{32}, d), al_at(st, al_fx_add(int64_t{32}, xav_i2(ins))));
   } else if (al_equal(xar_case_k, al_sym("fmov-xd"))) {
     return xav_a64_csp_gset(st, d, al_at(st, al_fx_add(int64_t{32}, xav_i2(ins))));
@@ -4264,7 +4264,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto xar_case_k = al_head(ins);
   if (al_equal(xar_case_k, al_sym("mov-rr"))) {
     return xav_a64_csp_gtok(st, xav_i2(ins), true);
-  } else if (al_equal(xar_case_k, al_sym("fmov-xd")) || al_equal(xar_case_k, al_sym("fmov-dd"))) {
+  } else if (al_equal(xar_case_k, al_sym("fmov-xd")) || al_equal(xar_case_k, al_sym("fmov-dd")) || al_equal(xar_case_k, al_sym("v-mov"))) {
     return al_at(st, al_fx_add(int64_t{32}, xav_i2(ins)));
   } else if (al_equal(xar_case_k, al_sym("fmov-dx"))) {
     return xav_a64_csp_gtok(st, xav_i2(ins), false);

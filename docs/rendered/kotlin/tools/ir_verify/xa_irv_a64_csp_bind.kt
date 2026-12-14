@@ -673,7 +673,7 @@ private fun xavA64CspOpsOf(v: List<Any?>, s: Long, e: Long, acc: List<Any?>): Li
         s >= e -> {
             return acc
         }
-        ((member(v[s.toInt()].first, listOf("lbl", "mov-rr", "fmov-dd"))) != null ||
+        ((member(v[s.toInt()].first, listOf("lbl", "mov-rr", "fmov-dd", "v-mov"))) != null ||
             xavA64CspBrP(v[s.toInt()]) != null) -> {
             return xavA64CspOpsOf(v, s + 1L, e, acc)
         }

@@ -583,7 +583,8 @@ private func xavA64CspHasBrP(_ v: [Any], _ s: Int64, _ e: Int64) -> Bool {
 private func xavA64CspOpsOf(_ v: [Any], _ s: Int64, _ e: Int64, _ acc: [Any]) -> [Any] {
     if s >= e {
         return acc
-    } else if ((member(v[Int(s)].0, ["lbl", "mov-rr", "fmov-dd"])) != nil || xavA64CspBrP(v[Int(s)]) != nil) {
+    } else if ((member(v[Int(s)].0, ["lbl", "mov-rr", "fmov-dd", "v-mov"])) != nil ||
+        xavA64CspBrP(v[Int(s)]) != nil) {
         return xavA64CspOpsOf(v, s + 1, e, acc)
     } else {
         return xavA64CspOpsOf(v, s + 1, e, (v[Int(s)].0, acc))

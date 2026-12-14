@@ -3224,6 +3224,7 @@ func xavA64CspMoveNames(v []any, cfg []any, ins []any, cx []any, ax []any, bstar
 				[]any{
 					alSym("mov-rr"),
 					alSym("fmov-dd"),
+					alSym("v-mov"),
 					alSym("fmov-xd"),
 					alSym("fmov-dx"),
 					alSym("ldur-x"),

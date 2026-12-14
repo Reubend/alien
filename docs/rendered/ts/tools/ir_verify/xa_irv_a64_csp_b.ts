@@ -3004,6 +3004,7 @@ function xavA64CspMoveNames(v: readonly unknown[], cfg: readonly unknown[], ins:
         [
           sym("mov-rr"),
           sym("fmov-dd"),
+          sym("v-mov"),
           sym("fmov-xd"),
           sym("fmov-dx"),
           sym("ldur-x"),

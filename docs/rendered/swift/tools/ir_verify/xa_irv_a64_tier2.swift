@@ -3023,7 +3023,7 @@ private func xavT2StepTokA64(_ ins: Any?, _ idx: Int64, _ rmap: Any?, _ proSp: A
                 let sk = "g:" + String(sr)
                 return tmap.merging([dk: ((tmap.index(forKey: sk) != nil) ? tmap[sk] : "inst:" + String(idx))]) { _, new in new }
             }
-        } else if (op == "fmov-dd" &&
+        } else if ((op == "fmov-dd" || op == "v-mov") &&
             xavListLen(ins) >= 3 &&
             (fixnump(nth(1, ins))) != nil &&
             (fixnump(nth(2, ins))) != nil) {

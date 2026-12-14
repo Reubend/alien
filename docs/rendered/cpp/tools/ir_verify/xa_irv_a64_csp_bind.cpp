@@ -1250,7 +1250,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_ops_of(std::vector<AlVal> v, int64_t s, int64_t e, std::vector<AlVal> acc) {
   if (s >= e) {
     return acc;
-  } else if (al_truthy(al_member(al_head(al_at(v, s)), sexp(al_sym("lbl"), al_sym("mov-rr"), al_sym("fmov-dd")))) ||
+  } else if (al_truthy(al_member(al_head(al_at(v, s)), sexp(al_sym("lbl"), al_sym("mov-rr"), al_sym("fmov-dd"), al_sym("v-mov")))) ||
     al_truthy(xav_a64_csp_br_p(al_at(v, s)))) {
     return xav_a64_csp_ops_of(v, al_fx_add(s, int64_t{1}), e, acc);
   } else {

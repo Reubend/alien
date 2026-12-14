@@ -3195,7 +3195,7 @@ fn xav_a64_csp_step_raw(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Ve
             sym("k"),
             (al_wrap((tail(c) - (tail(c) & al_wrap((65535 << (al_wrap((16 * xav_i3(ins))) & 63)))))) | al_wrap((xav_i2(ins) << (al_wrap((16 * xav_i3(ins))) & 63))))
         ) } else { (if al_truthy(&(xav_a64_csp_frame_tok_p(c))) { sym("fpu") } else { (if al_truthy(&(xav_a64_csp_tc_tok_p(c))) { sym("tcu") } else { (if al_truthy(&(xav_a64_csp_ptr_src_p(c, al_at(cx, 2), al_at(cx, 6)))) { cons(sym("dp"), tail(fr)) } else { fr }) }) }) }))
-    } else if __xar_case_k == sym("fmov-dd") {
+    } else if __xar_case_k == sym("fmov-dd") || __xar_case_k == sym("v-mov") {
         map_put(st, al_wrap((32 + d)), al_at(st, al_wrap((32 + xav_i2(ins)))))
     } else if __xar_case_k == sym("fmov-xd") {
         xav_a64_csp_gset(st, d, al_at(st, al_wrap((32 + xav_i2(ins)))))
@@ -3467,7 +3467,7 @@ fn xav_a64_csp_copy_src(st: Vec<Val>, ins: Vec<Val>, sl: i64) -> Val {
     let __xar_case_k = head(ins);
     if __xar_case_k == sym("mov-rr") {
         xav_a64_csp_gtok(st, xav_i2(ins), true)
-    } else if __xar_case_k == sym("fmov-xd") || __xar_case_k == sym("fmov-dd") {
+    } else if __xar_case_k == sym("fmov-xd") || __xar_case_k == sym("fmov-dd") || __xar_case_k == sym("v-mov") {
         al_at(st, al_wrap((32 + xav_i2(ins))))
     } else if __xar_case_k == sym("fmov-dx") {
         xav_a64_csp_gtok(st, xav_i2(ins), None)

@@ -545,7 +545,7 @@ def xav_a64_csp_has_br_p(v: list[Any], s: int, e: int) -> bool:
 def xav_a64_csp_ops_of(v: list[Any], s: int, e: int, acc: list[Any]) -> list[Any]:
     if (s >= e):
         return acc
-    elif (al_truthy(member(head(al_at(v, s)), [sym("lbl"), sym("mov-rr"), sym("fmov-dd")])) or
+    elif (al_truthy(member(head(al_at(v, s)), [sym("lbl"), sym("mov-rr"), sym("fmov-dd"), sym("v-mov")])) or
         al_truthy(xav_a64_csp_br_p(al_at(v, s)))):
         return xav_a64_csp_ops_of(v, al_wrap((s + 1)), e, acc)
     else:

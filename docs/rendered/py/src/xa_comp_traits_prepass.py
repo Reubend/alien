@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 164 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 165 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2220,10 +2220,25 @@ def xa_cap_push_letstar(bnds, bnd, stk):
         nbnd = xa_avl_put(str(xa_mac_bnd_var(b)), True, bnd)
         return xa_cap_push_letstar(tail(bnds), nbnd, cons(item, stk))
 
+# True when symbol `nm` is shadowed by a lexical binding, module function, or `extern-c` declaration.
+# Internal builtin aliases (`__xa_b_*`) are never shadowed and always check their underlying builtin capability.
+# local
+def xa_cap_shadowed_p(nm, bnd, exts, funs):
+    return (
+        al_bool((not al_truthy(xa_bi_alias_p(nm)))) and
+        (
+            al_bool((not (xa_sb_has_p(nm, bnd) is None))) or
+            (
+                al_bool((not (xa_sb_has_p(nm, funs) is None))) or
+                al_bool((not (xa_extern_c_p(nm, exts) is None)))
+            )
+        )
+    )
+
 # Static `--caps` checker step for `let`: checks RHSs in outer scope and body with bound names shadowing builtins.
-def xa_cap_check_let(args, bnd, rem, allowed, exts, fnname):
+def xa_cap_check_let(args, bnd, rem, allowed, exts, funs, fnname):
     if (pairp(args) is None):
-        return xa_cap_check_loop(rem, allowed, exts, fnname)
+        return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     else:
         bnds = head(args)
         body = tail(args)
@@ -2231,12 +2246,12 @@ def xa_cap_check_let(args, bnd, rem, allowed, exts, fnname):
         bnames = xa_cap_let_names(bnds, None)
         nbnd = xa_sym_set_add_list(bnames, bnd)
         s2 = xa_push_exprs_with(nbnd, s1, body)
-        return xa_cap_check_loop(s2, allowed, exts, fnname)
+        return xa_cap_check_loop(s2, allowed, exts, funs, fnname)
 
 # Static `--caps` checker step for `let*` propagating lexical shadowing across sequential bindings.
-def xa_cap_check_letstar(args, bnd, rem, allowed, exts, fnname):
+def xa_cap_check_letstar(args, bnd, rem, allowed, exts, funs, fnname):
     if (pairp(args) is None):
-        return xa_cap_check_loop(rem, allowed, exts, fnname)
+        return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     else:
         bnds = head(args)
         body = tail(args)
@@ -2244,12 +2259,12 @@ def xa_cap_check_letstar(args, bnd, rem, allowed, exts, fnname):
         nbnd = head(res)
         s1 = tail(res)
         s2 = xa_push_exprs_with(nbnd, s1, body)
-        return xa_cap_check_loop(s2, allowed, exts, fnname)
+        return xa_cap_check_loop(s2, allowed, exts, funs, fnname)
 
 # Static `--caps` checker step for `mv-let`, shadowing bound variables inside the body.
-def xa_cap_check_mvlet(args, bnd, rem, allowed, exts, fnname):
+def xa_cap_check_mvlet(args, bnd, rem, allowed, exts, funs, fnname):
     if ((pairp(args) is None) or (pairp(tail(args)) is None)):
-        return xa_cap_check_loop(rem, allowed, exts, fnname)
+        return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     else:
         vars = xa_pure_param_names(head(args), None)
         prod = nth(1, args)
@@ -2257,47 +2272,47 @@ def xa_cap_check_mvlet(args, bnd, rem, allowed, exts, fnname):
         s1 = cons(cons(prod, bnd), rem)
         nbnd = xa_sym_set_add_list(vars, bnd)
         s2 = xa_push_exprs_with(nbnd, s1, body)
-        return xa_cap_check_loop(s2, allowed, exts, fnname)
+        return xa_cap_check_loop(s2, allowed, exts, funs, fnname)
 
 # Static `--caps` checker step for `lambda`, shadowing parameter names inside the body.
-def xa_cap_check_lambda(args, bnd, rem, allowed, exts, fnname):
+def xa_cap_check_lambda(args, bnd, rem, allowed, exts, funs, fnname):
     if (pairp(args) is None):
-        return xa_cap_check_loop(rem, allowed, exts, fnname)
+        return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     else:
         lh = xa_parse_lambda_hdr(args)
         ps = nth(1, lh)
         body = nth(4, lh)
         nbnd = xa_sym_set_add_list(ps, bnd)
         s1 = xa_push_exprs_with(nbnd, rem, body)
-        return xa_cap_check_loop(s1, allowed, exts, fnname)
+        return xa_cap_check_loop(s1, allowed, exts, funs, fnname)
 
 # Per-special-form dispatcher for static `--caps` verification; checks call heads as value/op references.
-def xa_cap_check_form(hd, hname, args, bnd, rem, allowed, exts, fnname):
+def xa_cap_check_form(hd, hname, args, bnd, rem, allowed, exts, funs, fnname):
     if (al_equal(hname, "quote") or al_equal(hname, "__xa_vec_lit")):
-        return xa_cap_check_loop(rem, allowed, exts, fnname)
+        return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     elif al_equal(hname, "let"):
-        return xa_cap_check_let(args, bnd, rem, allowed, exts, fnname)
+        return xa_cap_check_let(args, bnd, rem, allowed, exts, funs, fnname)
     elif al_equal(hname, "let*"):
-        return xa_cap_check_letstar(args, bnd, rem, allowed, exts, fnname)
+        return xa_cap_check_letstar(args, bnd, rem, allowed, exts, funs, fnname)
     elif al_equal(hname, "mv-let"):
-        return xa_cap_check_mvlet(args, bnd, rem, allowed, exts, fnname)
+        return xa_cap_check_mvlet(args, bnd, rem, allowed, exts, funs, fnname)
     elif al_equal(hname, "lambda"):
-        return xa_cap_check_lambda(args, bnd, rem, allowed, exts, fnname)
+        return xa_cap_check_lambda(args, bnd, rem, allowed, exts, funs, fnname)
     elif al_equal(hname, "cond"):
-        return xa_cap_check_loop(xa_push_cond_clauses(args, bnd, rem), allowed, exts, fnname)
+        return xa_cap_check_loop(xa_push_cond_clauses(args, bnd, rem), allowed, exts, funs, fnname)
     elif al_equal(hname, "case"):
         if (pairp(args) is None):
-            return xa_cap_check_loop(rem, allowed, exts, fnname)
+            return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
         else:
             s1 = cons(cons(head(args), bnd), rem)
-            return xa_cap_check_loop(xa_push_case_clauses(tail(args), bnd, s1), allowed, exts, fnname)
+            return xa_cap_check_loop(xa_push_case_clauses(tail(args), bnd, s1), allowed, exts, funs, fnname)
     elif al_equal(hname, "__xa_setq"):
         if pairp(tail(args)):
-            return xa_cap_check_loop(cons(cons(nth(1, args), bnd), rem), allowed, exts, fnname)
+            return xa_cap_check_loop(cons(cons(nth(1, args), bnd), rem), allowed, exts, funs, fnname)
         else:
-            return xa_cap_check_loop(rem, allowed, exts, fnname)
+            return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
     elif al_equal(hname, "__xa_uniq"):
-        return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, ([nth(1, args)] if pairp(tail(args)) else None)), allowed, exts, fnname)
+        return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, ([nth(1, args)] if pairp(tail(args)) else None)), allowed, exts, funs, fnname)
     elif (al_equal(hname, "if") or
         al_equal(hname, "and") or
         al_equal(hname, "or") or
@@ -2307,22 +2322,21 @@ def xa_cap_check_form(hd, hname, args, bnd, rem, allowed, exts, fnname):
         al_equal(hname, "return-val") or
         al_equal(hname, "values") or
         al_equal(hname, "with-arena")):
-        return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, fnname)
+        return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, funs, fnname)
     elif (al_truthy(xa_op_stdio_fd_call_p(xa_bi_name(hname), args)) and
-        (al_truthy(xa_bi_alias_p(hname)) or
-            ((xa_sb_has_p(hname, bnd) is None) and (xa_extern_c_p(hname, exts) is None)))):
+        (not al_truthy(xa_cap_shadowed_p(hname, bnd, exts, funs)))):
         if al_truthy(xa_cap_allowed_p("io", allowed)):
-            return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, fnname)
+            return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, args), allowed, exts, funs, fnname)
         else:
             raise RuntimeError(("Capability error in " + (fnname + (": " + (hname + " requires capability io")))))
     else:
         s1 = xa_push_exprs_with(bnd, rem, args)
-        return xa_cap_check_loop(cons(cons(hd, bnd), s1), allowed, exts, fnname)
+        return xa_cap_check_loop(cons(cons(hd, bnd), s1), allowed, exts, funs, fnname)
 
 # Explicit-stack static `--caps` verifier rejecting any unshadowed reference to a builtin lacking its capability.
-# A name bound by an `(extern-c ...)` of this module (`exts`) is a foreign function, not the builtin it shadows, so
-# it carries no builtin capability here: `xa-check-caps-mod` already gates every `extern-c` module on `ffi`.
-def xa_cap_check_loop(stk, allowed, exts, fnname):
+# A name bound by a lexical binding (`bnd`), a module function (`funs`), or an `(extern-c ...)` of this module (`exts`)
+# shadows the builtin of the same name (except `__xa_b_*` aliases): `xa-check-caps-mod` already gates `extern-c` on `ffi`.
+def xa_cap_check_loop(stk, allowed, exts, funs, fnname):
     if (stk is None):
         return True
     else:
@@ -2332,23 +2346,23 @@ def xa_cap_check_loop(stk, allowed, exts, fnname):
         bnd = tail(top)
         if symbolp(expr):
             nm = str(expr)
-            if ((xa_sb_has_p(nm, bnd) is None) and (xa_extern_c_p(nm, exts) is None)):
+            if (not al_truthy(xa_cap_shadowed_p(nm, bnd, exts, funs))):
                 rc = xa_op_required_cap(nm)
                 if ((not (rc is None)) and (xa_cap_allowed_p(rc, allowed) is None)):
                     raise RuntimeError(("Capability error in " + (fnname + (": " + (nm + (" requires capability " + rc))))))
                 else:
-                    return xa_cap_check_loop(rem, allowed, exts, fnname)
+                    return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
             else:
-                return xa_cap_check_loop(rem, allowed, exts, fnname)
+                return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
         elif (pairp(expr) is None):
-            return xa_cap_check_loop(rem, allowed, exts, fnname)
+            return xa_cap_check_loop(rem, allowed, exts, funs, fnname)
         else:
             hd = head(expr)
             args = tail(expr)
             if symbolp(hd):
-                return xa_cap_check_form(hd, str(hd), args, bnd, rem, allowed, exts, fnname)
+                return xa_cap_check_form(hd, str(hd), args, bnd, rem, allowed, exts, funs, fnname)
             else:
-                return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, expr), allowed, exts, fnname)
+                return xa_cap_check_loop(xa_push_exprs_with(bnd, rem, expr), allowed, exts, funs, fnname)
 
 # Runs static `--caps` verification across every compiled function body in the module.
 def xa_cap_check_funs(names, funs, allowed, exts):
@@ -2365,7 +2379,7 @@ def xa_cap_check_funs(names, funs, allowed, exts):
             body = nth(3, frec)
             bnd0 = xa_sym_set_add_list(params, None)
             stk0 = xa_push_exprs_with(bnd0, None, body)
-            ok = xa_cap_check_loop(stk0, allowed, exts, fname)
+            ok = xa_cap_check_loop(stk0, allowed, exts, funs, fname)
             if al_truthy(ok):
                 return xa_cap_check_funs(tail(names), funs, allowed, exts)
             else:
@@ -2399,7 +2413,7 @@ def xa_check_caps_mod(mod):
                         (
                             lambda _t2:
                                 True
-                        )(xa_cap_check_loop(xa_push_exprs_with(None, None, xa_cmod_xcmtops(mod)), tallow, exts, "<top-level>"))
+                        )(xa_cap_check_loop(xa_push_exprs_with(None, None, xa_cmod_xcmtops(mod)), tallow, exts, xa_cmod_xcmfuns(mod), "<top-level>"))
                 )(xa_cap_check_funs(xa_cmod_xcmfunord(mod), xa_cmod_xcmfuns(mod), tallow, exts))
         )(xa_caps_from_deny_mask(eff_deny))
     )
@@ -2417,7 +2431,7 @@ def xa_check_caps_mod(mod):
             raise RuntimeError("Capability error: extern-c requires capability ffi")
         else:
             ok1 = xa_cap_check_funs(xa_cmod_xcmfunord(mod), xa_cmod_xcmfuns(mod), allowed, exts)
-            ok2 = xa_cap_check_loop(xa_push_exprs_with(None, None, xa_cmod_xcmtops(mod)), allowed, exts, "<top-level>")
+            ok2 = xa_cap_check_loop(xa_push_exprs_with(None, None, xa_cmod_xcmtops(mod)), allowed, exts, xa_cmod_xcmfuns(mod), "<top-level>")
             if (al_truthy(ok1) and al_truthy(ok2)):
                 return mod
             else:

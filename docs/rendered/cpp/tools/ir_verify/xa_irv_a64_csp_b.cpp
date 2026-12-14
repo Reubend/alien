@@ -3882,6 +3882,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       if (al_truthy(al_member(op, sexp(
         al_sym("mov-rr"),
         al_sym("fmov-dd"),
+        al_sym("v-mov"),
         al_sym("fmov-xd"),
         al_sym("fmov-dx"),
         al_sym("ldur-x"),

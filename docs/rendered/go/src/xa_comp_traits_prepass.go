@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 165 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2712,10 +2712,20 @@ func xaCapPushLetstar(bnds any, bnd any, stk any) any {
 	}
 }
 
+// True when symbol `nm` is shadowed by a lexical binding, module function, or `extern-c` declaration.
+// Internal builtin aliases (`__xa_b_*`) are never shadowed and always check their underlying builtin capability.
+// local
+func xaCapShadowedP(nm any, bnd any, exts any, funs any) any {
+	return ((!alTruthy(xaBiAliasP(nm))) &&
+		((!(xaSbHasP(nm, bnd) == nil)) ||
+			(!(xaSbHasP(nm, funs) == nil)) ||
+			(!(xaExternCP(nm, exts) == nil))))
+}
+
 // Static `--caps` checker step for `let`: checks RHSs in outer scope and body with bound names shadowing builtins.
-func xaCapCheckLet(args any, bnd any, rem any, allowed any, exts any, fnname any) any {
+func xaCapCheckLet(args any, bnd any, rem any, allowed any, exts any, funs any, fnname any) any {
 	if (pairp(args) == nil) {
-		return xaCapCheckLoop(rem, allowed, exts, fnname)
+		return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 	} else {
 		bnds := alHead(args)
 		body := alTail(args)
@@ -2723,14 +2733,14 @@ func xaCapCheckLet(args any, bnd any, rem any, allowed any, exts any, fnname any
 		bnames := xaCapLetNames(bnds, nil)
 		nbnd := xaSymSetAddList(bnames, bnd)
 		s2 := xaPushExprsWith(nbnd, s1, body)
-		return xaCapCheckLoop(s2, allowed, exts, fnname)
+		return xaCapCheckLoop(s2, allowed, exts, funs, fnname)
 	}
 }
 
 // Static `--caps` checker step for `let*` propagating lexical shadowing across sequential bindings.
-func xaCapCheckLetstar(args any, bnd any, rem any, allowed any, exts any, fnname any) any {
+func xaCapCheckLetstar(args any, bnd any, rem any, allowed any, exts any, funs any, fnname any) any {
 	if (pairp(args) == nil) {
-		return xaCapCheckLoop(rem, allowed, exts, fnname)
+		return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 	} else {
 		bnds := alHead(args)
 		body := alTail(args)
@@ -2738,14 +2748,14 @@ func xaCapCheckLetstar(args any, bnd any, rem any, allowed any, exts any, fnname
 		nbnd := alHead(res)
 		s1 := alTail(res)
 		s2 := xaPushExprsWith(nbnd, s1, body)
-		return xaCapCheckLoop(s2, allowed, exts, fnname)
+		return xaCapCheckLoop(s2, allowed, exts, funs, fnname)
 	}
 }
 
 // Static `--caps` checker step for `mv-let`, shadowing bound variables inside the body.
-func xaCapCheckMvlet(args any, bnd any, rem any, allowed any, exts any, fnname any) any {
+func xaCapCheckMvlet(args any, bnd any, rem any, allowed any, exts any, funs any, fnname any) any {
 	if ((pairp(args) == nil) || (pairp(alTail(args)) == nil)) {
-		return xaCapCheckLoop(rem, allowed, exts, fnname)
+		return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 	} else {
 		vars := xaPureParamNames(alHead(args), nil)
 		prod := nth(1, args)
@@ -2753,50 +2763,50 @@ func xaCapCheckMvlet(args any, bnd any, rem any, allowed any, exts any, fnname a
 		s1 := alCons(alCons(prod, bnd), rem)
 		nbnd := xaSymSetAddList(vars, bnd)
 		s2 := xaPushExprsWith(nbnd, s1, body)
-		return xaCapCheckLoop(s2, allowed, exts, fnname)
+		return xaCapCheckLoop(s2, allowed, exts, funs, fnname)
 	}
 }
 
 // Static `--caps` checker step for `lambda`, shadowing parameter names inside the body.
-func xaCapCheckLambda(args any, bnd any, rem any, allowed any, exts any, fnname any) any {
+func xaCapCheckLambda(args any, bnd any, rem any, allowed any, exts any, funs any, fnname any) any {
 	if (pairp(args) == nil) {
-		return xaCapCheckLoop(rem, allowed, exts, fnname)
+		return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 	} else {
 		lh := xaParseLambdaHdr(args)
 		ps := nth(1, lh)
 		body := nth(4, lh)
 		nbnd := xaSymSetAddList(ps, bnd)
 		s1 := xaPushExprsWith(nbnd, rem, body)
-		return xaCapCheckLoop(s1, allowed, exts, fnname)
+		return xaCapCheckLoop(s1, allowed, exts, funs, fnname)
 	}
 }
 
 // Per-special-form dispatcher for static `--caps` verification; checks call heads as value/op references.
-func xaCapCheckForm(hd any, hname any, args any, bnd any, rem any, allowed any, exts any, fnname any) any {
+func xaCapCheckForm(hd any, hname any, args any, bnd any, rem any, allowed any, exts any, funs any, fnname any) any {
 	if (alEqual(hname, "quote") || alEqual(hname, "__xa_vec_lit")) {
-		return xaCapCheckLoop(rem, allowed, exts, fnname)
+		return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 	} else if alEqual(hname, "let") {
-		return xaCapCheckLet(args, bnd, rem, allowed, exts, fnname)
+		return xaCapCheckLet(args, bnd, rem, allowed, exts, funs, fnname)
 	} else if alEqual(hname, "let*") {
-		return xaCapCheckLetstar(args, bnd, rem, allowed, exts, fnname)
+		return xaCapCheckLetstar(args, bnd, rem, allowed, exts, funs, fnname)
 	} else if alEqual(hname, "mv-let") {
-		return xaCapCheckMvlet(args, bnd, rem, allowed, exts, fnname)
+		return xaCapCheckMvlet(args, bnd, rem, allowed, exts, funs, fnname)
 	} else if alEqual(hname, "lambda") {
-		return xaCapCheckLambda(args, bnd, rem, allowed, exts, fnname)
+		return xaCapCheckLambda(args, bnd, rem, allowed, exts, funs, fnname)
 	} else if alEqual(hname, "cond") {
-		return xaCapCheckLoop(xaPushCondClauses(args, bnd, rem), allowed, exts, fnname)
+		return xaCapCheckLoop(xaPushCondClauses(args, bnd, rem), allowed, exts, funs, fnname)
 	} else if alEqual(hname, "case") {
 		if (pairp(args) == nil) {
-			return xaCapCheckLoop(rem, allowed, exts, fnname)
+			return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 		} else {
 			s1 := alCons(alCons(alHead(args), bnd), rem)
-			return xaCapCheckLoop(xaPushCaseClauses(alTail(args), bnd, s1), allowed, exts, fnname)
+			return xaCapCheckLoop(xaPushCaseClauses(alTail(args), bnd, s1), allowed, exts, funs, fnname)
 		}
 	} else if alEqual(hname, "__xa_setq") {
 		if pairp(alTail(args)) {
-			return xaCapCheckLoop(alCons(alCons(nth(1, args), bnd), rem), allowed, exts, fnname)
+			return xaCapCheckLoop(alCons(alCons(nth(1, args), bnd), rem), allowed, exts, funs, fnname)
 		} else {
-			return xaCapCheckLoop(rem, allowed, exts, fnname)
+			return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 		}
 	} else if alEqual(hname, "__xa_uniq") {
 		return xaCapCheckLoop(
@@ -2807,6 +2817,7 @@ func xaCapCheckForm(hd any, hname any, args any, bnd any, rem any, allowed any, 
 			),
 			allowed,
 			exts,
+			funs,
 			fnname,
 		)
 	} else if (alEqual(hname, "if") ||
@@ -2818,25 +2829,24 @@ func xaCapCheckForm(hd any, hname any, args any, bnd any, rem any, allowed any, 
 		alEqual(hname, "return-val") ||
 		alEqual(hname, "values") ||
 		alEqual(hname, "with-arena")) {
-		return xaCapCheckLoop(xaPushExprsWith(bnd, rem, args), allowed, exts, fnname)
+		return xaCapCheckLoop(xaPushExprsWith(bnd, rem, args), allowed, exts, funs, fnname)
 	} else if (alTruthy(xaOpStdioFdCallP(xaBiName(hname), args)) &&
-		(alTruthy(xaBiAliasP(hname)) ||
-			((xaSbHasP(hname, bnd) == nil) && (xaExternCP(hname, exts) == nil)))) {
+		(!(alTruthy(xaCapShadowedP(hname, bnd, exts, funs))))) {
 		if alTruthy(xaCapAllowedP("io", allowed)) {
-			return xaCapCheckLoop(xaPushExprsWith(bnd, rem, args), allowed, exts, fnname)
+			return xaCapCheckLoop(xaPushExprsWith(bnd, rem, args), allowed, exts, funs, fnname)
 		} else {
 			panic(alCat("Capability error in ", alCat(fnname, alCat(": ", alCat(hname, " requires capability io")))))
 		}
 	} else {
 		s1 := xaPushExprsWith(bnd, rem, args)
-		return xaCapCheckLoop(alCons(alCons(hd, bnd), s1), allowed, exts, fnname)
+		return xaCapCheckLoop(alCons(alCons(hd, bnd), s1), allowed, exts, funs, fnname)
 	}
 }
 
 // Explicit-stack static `--caps` verifier rejecting any unshadowed reference to a builtin lacking its capability.
-// A name bound by an `(extern-c ...)` of this module (`exts`) is a foreign function, not the builtin it shadows, so
-// it carries no builtin capability here: `xa-check-caps-mod` already gates every `extern-c` module on `ffi`.
-func xaCapCheckLoop(stk any, allowed any, exts any, fnname any) any {
+// A name bound by a lexical binding (`bnd`), a module function (`funs`), or an `(extern-c ...)` of this module (`exts`)
+// shadows the builtin of the same name (except `__xa_b_*` aliases): `xa-check-caps-mod` already gates `extern-c` on `ffi`.
+func xaCapCheckLoop(stk any, allowed any, exts any, funs any, fnname any) any {
 	if (stk == nil) {
 		return true
 	} else {
@@ -2846,25 +2856,25 @@ func xaCapCheckLoop(stk any, allowed any, exts any, fnname any) any {
 		bnd := alTail(top)
 		if symbolp(expr) {
 			nm := alStr(expr)
-			if ((xaSbHasP(nm, bnd) == nil) && (xaExternCP(nm, exts) == nil)) {
+			if (!(alTruthy(xaCapShadowedP(nm, bnd, exts, funs)))) {
 				rc := xaOpRequiredCap(nm)
 				if ((!(rc == nil)) && (xaCapAllowedP(rc, allowed) == nil)) {
 					panic(alCat("Capability error in ", alCat(fnname, alCat(": ", alCat(nm, alCat(" requires capability ", rc))))))
 				} else {
-					return xaCapCheckLoop(rem, allowed, exts, fnname)
+					return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 				}
 			} else {
-				return xaCapCheckLoop(rem, allowed, exts, fnname)
+				return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 			}
 		} else if (pairp(expr) == nil) {
-			return xaCapCheckLoop(rem, allowed, exts, fnname)
+			return xaCapCheckLoop(rem, allowed, exts, funs, fnname)
 		} else {
 			hd := alHead(expr)
 			args := alTail(expr)
 			if symbolp(hd) {
-				return xaCapCheckForm(hd, alStr(hd), args, bnd, rem, allowed, exts, fnname)
+				return xaCapCheckForm(hd, alStr(hd), args, bnd, rem, allowed, exts, funs, fnname)
 			} else {
-				return xaCapCheckLoop(xaPushExprsWith(bnd, rem, expr), allowed, exts, fnname)
+				return xaCapCheckLoop(xaPushExprsWith(bnd, rem, expr), allowed, exts, funs, fnname)
 			}
 		}
 	}
@@ -2885,7 +2895,7 @@ func xaCapCheckFuns(names any, funs any, allowed any, exts any) any {
 			body := nth(3, frec)
 			bnd0 := xaSymSetAddList(params, nil)
 			stk0 := xaPushExprsWith(bnd0, nil, body)
-			ok := xaCapCheckLoop(stk0, allowed, exts, fname)
+			ok := xaCapCheckLoop(stk0, allowed, exts, funs, fname)
 			if alTruthy(ok) {
 				return xaCapCheckFuns(alTail(names), funs, allowed, exts)
 			} else {
@@ -2921,7 +2931,13 @@ func xaCheckCapsMod(mod any) any {
 		} else {
 			tallow := xaCapsFromDenyMask(effDeny)
 			_t1 := xaCapCheckFuns(xaCmodXcmfunord(mod), xaCmodXcmfuns(mod), tallow, exts)
-			_t2 := xaCapCheckLoop(xaPushExprsWith(nil, nil, xaCmodXcmtops(mod)), tallow, exts, "<top-level>")
+			_t2 := xaCapCheckLoop(
+				xaPushExprsWith(nil, nil, xaCmodXcmtops(mod)),
+				tallow,
+				exts,
+				xaCmodXcmfuns(mod),
+				"<top-level>",
+			)
 			return true
 		}
 	}()
@@ -2939,7 +2955,13 @@ func xaCheckCapsMod(mod any) any {
 			panic("Capability error: extern-c requires capability ffi")
 		} else {
 			ok1 := xaCapCheckFuns(xaCmodXcmfunord(mod), xaCmodXcmfuns(mod), allowed, exts)
-			ok2 := xaCapCheckLoop(xaPushExprsWith(nil, nil, xaCmodXcmtops(mod)), allowed, exts, "<top-level>")
+			ok2 := xaCapCheckLoop(
+				xaPushExprsWith(nil, nil, xaCmodXcmtops(mod)),
+				allowed,
+				exts,
+				xaCmodXcmfuns(mod),
+				"<top-level>",
+			)
 			if (alTruthy(ok1) && alTruthy(ok2)) {
 				return mod
 			} else {

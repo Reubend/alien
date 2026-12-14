@@ -3359,7 +3359,7 @@ function xavT2StepTokA64(ins: unknown, idx: bigint, rmap: unknown, proSp: unknow
         const sk = ("g:" + al_str(sr));
         return mapPut(tmap, dk, (tmap.has(sk) ? (tmap.get(sk) ?? null) : ("inst:" + al_str(idx))));
       }
-    } else if ((al_eq(op, sym("fmov-dd")) &&
+    } else if (((al_eq(op, sym("fmov-dd")) || al_eq(op, sym("v-mov"))) &&
       (xavListLen(ins) >= 3n) &&
       al_truthy(fixnump(nth(1n, ins))) &&
       al_truthy(fixnump(nth(2n, ins))))) {
