@@ -289,35 +289,45 @@
            (im (render-frame ch0 i)))
       (build-frames p st2 (fx+ i 1) n (cons im acc-im) (cons 10 acc-d)))))
 
-;; Check whether CLI args include --check.
-(def- has-check-p ((args (list str))) -> bool
+;; Parse CLI args into 'gen, 'check, 'help, or 'err (rejecting unknown options).
+(def- parse-mode ((args (list str)) (mode sym)) -> sym
   (cond
-    ((null args) nil)
-    ((equal (car args) "--check") t)
-    (t (has-check-p (cdr args)))))
+    ((null args) mode)
+    ((or (equal (car args) "--help") (equal (car args) "-h")) 'help)
+    ((equal (car args) "--check") (parse-mode (cdr args) 'check))
+    (t 'err)))
 
 ;; Main entrypoint: generate or --check docs/assets/alien-audio-dsp-showcase.gif.
 (def- run-gif () -> i64 (!io !fs !fs-ro)
-  (let* ((chk (has-check-p (cli-args)))
-         (out-path "docs/assets/alien-audio-dsp-showcase.gif")
-         (p (kw2/w3-synth64 nil))
-         (st0 (warmup-synth p (cdr (sc/sched-init p (sc/sched-empty p) 48000)) 4))
-         (fd (build-frames p st0 0 28 nil nil)))
-    (match (gife/encode (car fd) (cdr fd) 0 nil (ic/codec-default-limits))
-      ((r/Err e) (error (cat "render_showcase_gif: encode failed: " e)))
-      ((r/Ok bytes)
-        (cond
-          ((fx> (len bytes) 1500000)
-           (error (cat "render_showcase_gif: exceeds 1.5 MB cap: " (str (len bytes)))))
-          (chk
-           (if (and (sh/file-p out-path) (equal (read-file out-path) bytes))
-             (progn (print (cat "[PASS] audio_rt showcase GIF --check: fresh (" (str (len bytes)) " B)")) 0)
-             (error (cat "render_showcase_gif --check: stale or missing " out-path))))
-          (t
-           (progn
-             (write-file out-path bytes)
-             (print (cat "[PASS] audio_rt showcase GIF: wrote " out-path " (" (str (len bytes)) " B, 28 frames, 640x360)"))
-             0)))))))
+  (let* ((cargs (cli-args))
+         (args (if (not (null cargs)) cargs (cdr (sys-argv))))
+         (mode (parse-mode args 'gen)))
+    (cond
+      ((eq mode 'help)
+       (progn (print "usage: render_showcase_gif.aln [--check | --help]") 0))
+      ((eq mode 'err)
+       (progn (print-err "render_showcase_gif: unknown argument (usage: render_showcase_gif.aln [--check | --help])") 2))
+      (t
+       (let* ((chk (eq mode 'check))
+              (out-path "docs/assets/alien-audio-dsp-showcase.gif")
+              (p (kw2/w3-synth64 nil))
+              (st0 (warmup-synth p (cdr (sc/sched-init p (sc/sched-empty p) 48000)) 4))
+              (fd (build-frames p st0 0 28 nil nil)))
+         (match (gife/encode (car fd) (cdr fd) 0 nil (ic/codec-default-limits))
+           ((r/Err e) (error (cat "render_showcase_gif: encode failed: " e)))
+           ((r/Ok bytes)
+             (cond
+               ((fx> (len bytes) 1500000)
+                (error (cat "render_showcase_gif: exceeds 1.5 MB cap: " (str (len bytes)))))
+               (chk
+                (if (and (sh/file-p out-path) (equal (read-file out-path) bytes))
+                  (progn (print (cat "[PASS] audio_rt showcase GIF --check: fresh (" (str (len bytes)) " B)")) 0)
+                  (error (cat "render_showcase_gif --check: stale or missing " out-path))))
+               (t
+                (progn
+                  (write-file out-path bytes)
+                  (print (cat "[PASS] audio_rt showcase GIF: wrote " out-path " (" (str (len bytes)) " B, 28 frames, 640x360)"))
+                  0))))))))))
 
 (def xa-cli-main () -> i64 (!io !fs !fs-ro)
   (run-gif))

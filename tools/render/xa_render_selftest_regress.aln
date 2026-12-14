@@ -2088,6 +2088,24 @@
 
 ;; Verify malformed short forms and dotted AST lists never trigger stack overflow, Expected pair, or Runtime type error
 ;; in any of the 10 renderer targets (`py`, `js`, `ts`, `rust`, `go`, `erl`, `cpp`, `swift`, `kotlin`, `compact`).
+;; Repeat a string chunk N times tail-recursively for wide-AST self-test fixtures.
+(def- xar-st-rep-str ((chunk str) (n i64) (acc xar-StrList)) -> str
+  (if (fx<= n 0)
+    (bytes-concat acc)
+    (xar-st-rep-str chunk (fx- n 1) (cons chunk acc))))
+
+;; Verify Erlang renderer handles wide flat cond/and/or forms (2500 arms) in O(1) stack without overflow.
+(def- xar-st-erl-wide-ok () -> bool !try
+  (let* ((cs (cat "(def wc (x) (cond " (xar-st-rep-str "((= x 1) 1) " 2500 nil) "(t 0)))\n"))
+         (as (cat "(def wa (x) (and " (xar-st-rep-str "x " 2500 nil) "))\n"))
+         (os (cat "(def wo (x) (or " (xar-st-rep-str "x " 2500 nil) "))\n"))
+         (rc (xa-try (lambda () (xar-st-m-rs cs (cdr (xar-parse-lisp cs)) "erl" nil))))
+         (ra (xa-try (lambda () (xar-st-m-rs as (cdr (xar-parse-lisp as)) "erl" nil))))
+         (ro (xa-try (lambda () (xar-st-m-rs os (cdr (xar-parse-lisp os)) "erl" nil)))))
+    (and (eq (at rc 0) 'ok) (xar-str-contains-p (at rc 1) "wc(X) ->")
+         (eq (at ra 0) 'ok) (xar-str-contains-p (at ra 1) "wa(X) ->")
+         (eq (at ro 0) 'ok) (xar-str-contains-p (at ro 1) "wo(X) ->"))))
+
 (def xar-st-render-malformed () (!io !try)
   (let* ((langs (list "py" "js" "ts" "rust" "go" "erl" "cpp" "swift" "kotlin" "compact"))
          (cases (list
@@ -2173,9 +2191,10 @@
                        (list "py" "js" "ts" "rust" "go" "erl" "cpp" "swift" "kotlin") "Match error:"))
          (rec-fld-ok (xar-st-clean-err-all "(def f (x) (match x ((record (:a . 1)) 3)))\n"
                        (list "py" "js" "ts" "rust" "go" "erl" "cpp" "swift" "kotlin") "Match error:"))
+         (erl-wide-ok (xar-st-erl-wide-ok))
          (cmp-ok (and (eq (at cr1 0) 'ok) (equal (car (at cr1 1)) cf1)
                       (eq (at cr2 0) 'ok) (equal (car (at cr2 1)) cf2)
-                      dp-ok sh-ok ann-ok vc-ok bd-ok sw-u-ok rec-dot-ok rec-fld-ok))
+                      dp-ok sh-ok ann-ok vc-ok bd-ok sw-u-ok rec-dot-ok rec-fld-ok erl-wide-ok))
          (ok (and (fx= (len fail) 0) cmp-ok)))
     (xar-st-report "render-malformed"
       ok

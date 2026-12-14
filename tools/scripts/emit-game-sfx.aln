@@ -68,11 +68,27 @@
          (print (cat "[PASS] emit-game-sfx: wrote " out-path " (" (str (len wb)) " B, audited clean)\n"))
          0)))))
 
+;; Parse CLI arguments for emit-game-sfx, rejecting unknown options and extra positional args.
+(def- parse-sfx-args ((args (list str))) -> (pair sym str)
+  (cond
+    ((null args) (cons 'ok "build/games/adsp_game_sfx.unshared.wasm"))
+    ((or (equal (car args) "--help") (equal (car args) "-h")) (cons 'help ""))
+    ((and (equal (car args) "--") (not (null (cdr args))) (null (cdr (cdr args))))
+     (cons 'ok (car (cdr args))))
+    ((not (null (cdr args)))
+     (cons 'err (cat "unexpected extra argument: " (car (cdr args)))))
+    ((and (fx> (len (car args)) 0) (fx= (byte (car args) 0) 45))
+     (cons 'err (cat "unknown option: " (car args))))
+    (t (cons 'ok (car args)))))
+
 ;; CLI entrypoint for tools/scripts/emit-game-sfx.aln.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !try)
   (let* ((cargs (cli-args))
          (args (if (not (null cargs)) cargs (cdr (sys-argv))))
-         (out (if (not (null args))
-                (car args)
-                "build/games/adsp_game_sfx.unshared.wasm")))
-    (emit-sfx out)))
+         (parsed (parse-sfx-args args)))
+    (cond
+      ((eq (car parsed) 'help)
+       (progn (print "usage: emit-game-sfx.aln [--] [OUT_WASM]") 0))
+      ((eq (car parsed) 'err)
+       (progn (print-err (cat "emit-game-sfx: " (cdr parsed) " (usage: emit-game-sfx.aln [--] [OUT_WASM])")) 2))
+      (t (emit-sfx (cdr parsed))))))

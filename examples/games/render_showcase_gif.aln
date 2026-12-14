@@ -7,26 +7,42 @@
 ;;;   - docs/assets/alien-games-3d-hyperion.gif (360x440)
 
 (import sh :as sh)
+(import str :as s)
 
-(def- has-flag? ((args (list str)) (f str)) -> bool
-  (cond ((null args) nil)
-        ((equal (car args) f) t)
-        (t (has-flag? (cdr args) f))))
+;; Parse CLI arguments into 'gen, 'check, 'help, or 'err (rejecting unknown options).
+(def- parse-mode ((args (list str)) (mode sym)) -> sym
+  (cond
+    ((null args) mode)
+    ((or (equal (car args) "--help") (equal (car args) "-h")) 'help)
+    ((or (equal (car args) "--check") (equal (car args) "check")) (parse-mode (cdr args) 'check))
+    (t 'err)))
 
+;; Main entrypoint: build and execute the games showcase GIF renderer or fail-closed --check gate.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
-  (let* ((args (cli-args))
-         (chk (or (has-flag? args "--check") (has-flag? args "check")))
-         (alien-bin (sh/abs-path "build/alien")))
-    (sh/with-temp-dir "alien-games-gif"
-      (lambda ((tmp str)) -> i64
-        (let* ((_ (write-file (cat tmp "/plasma_rift.aln") (read-file "examples/games/plasma_rift/plasma_rift.aln")))
-               (_ (write-file (cat tmp "/hyperion_3d.aln") (read-file "examples/games/hyperion_3d/hyperion_3d.aln")))
-               (_ (write-file (cat tmp "/aether_drift_3d.aln") (read-file "examples/games/aether_drift_3d/aether_drift_3d.aln")))
-               (_ (write-file (cat tmp "/void_sentinel_3d.aln") (read-file "examples/games/void_sentinel_3d/void_sentinel_3d.aln")))
-               (_ (write-file (cat tmp "/driver.aln") (read-file "examples/games/render_showcase_gif_core.aln")))
-               (entry (if chk "main-check" "main-gen"))
-               (rr (sh/exec-cmd (list alien-bin "-O2" "--lib-dir" "lib" "--file" (cat tmp "/driver.aln") "--run" entry) "")))
-          (progn
-            (print (at rr 1))
-            (if (fx> (len (at rr 2)) 0) (print (at rr 2)) 0)
-            (at rr 0)))))))
+  (let* ((cargs (cli-args))
+         (args (if (not (null cargs)) cargs (cdr (sys-argv))))
+         (mode (parse-mode args 'gen)))
+    (cond
+      ((eq mode 'help)
+       (progn (print "usage: render_showcase_gif.aln [--check | --help]") 0))
+      ((eq mode 'err)
+       (progn (print-err "render_showcase_gif: unknown argument (usage: render_showcase_gif.aln [--check | --help])") 2))
+      (t
+       (let* ((chk (eq mode 'check))
+              (alien-bin (sh/abs-path "build/alien")))
+         (sh/with-temp-dir "alien-games-gif"
+           (lambda ((tmp str)) -> i64
+             (let* ((_ (write-file (cat tmp "/plasma_rift.aln") (read-file "examples/games/plasma_rift/plasma_rift.aln")))
+                    (_ (write-file (cat tmp "/hyperion_3d.aln") (read-file "examples/games/hyperion_3d/hyperion_3d.aln")))
+                    (_ (write-file (cat tmp "/aether_drift_3d.aln") (read-file "examples/games/aether_drift_3d/aether_drift_3d.aln")))
+                    (_ (write-file (cat tmp "/void_sentinel_3d.aln") (read-file "examples/games/void_sentinel_3d/void_sentinel_3d.aln")))
+                    (_ (write-file (cat tmp "/driver.aln") (read-file "examples/games/render_showcase_gif_core.aln")))
+                    (entry (if chk "main-check" "main-gen"))
+                    (rr (sh/exec-cmd (list alien-bin "-O2" "--lib-dir" "lib" "--file" (cat tmp "/driver.aln") "--run" entry) ""))
+                    (rc (at rr 0))
+                    (out (at rr 1))
+                    (err (at rr 2)))
+               (progn
+                 (print out)
+                 (if (fx> (len err) 0) (print-err err) 0)
+                 (if (and (fx= rc 0) (not (s/contains out "[FAIL]"))) 0 1))))))))))

@@ -1441,19 +1441,28 @@
                   (values (cat "begin\n" pad seq "\n" (xar-indent lvl) "end") u2))))))))))
 
 ;; if / cond (using case ... of true -> ...; false -> ... end so ANY expression is valid!)
+;; Cap Erlang nested-case indentation at 200 levels (800 spaces, above all real files) to prevent O(N^2) space DoS.
+(def- xar-erl-indent ((lvl i64)) -> str
+  (xar-indent (if (fx> lvl 200) 200 lvl)))
+
+;; Tail-recursively prepend elements of REVS in reverse order onto TAIL.
+(def- xar-erl-rev-append ((revs xar-StrList) (tail xar-StrList)) -> xar-StrList
+  (if (null revs)
+    tail
+    (xar-erl-rev-append (cdr revs) (cons (car revs) tail))))
+
 (def xar-erl-fmt-branch (cpad head bstr blvl)
   (if (xar-str-contains-p bstr "\n")
-    (cat cpad head " ->\n" (xar-indent blvl) bstr)
+    (cat cpad head " ->\n" (xar-erl-indent blvl) bstr)
     (cat cpad head " -> " bstr)))
 
 ;; Render `(if ...)` as an Erlang `case <cond> of true -> ...; false -> ... end` so arbitrary expressions work in test position.
 (def xar-erl-render-if (tst thn els env stbl lvl)
   (bind (cstr u1) (xar-erl-cond tst env stbl)
     (let ((env1 (xar-erl-env-with-used env u1))
-          (clvl (fx+ lvl 1))
           (blvl (fx+ lvl 2))
-          (pad (xar-indent lvl))
-          (cpad (xar-indent (fx+ lvl 1))))
+          (pad (xar-erl-indent lvl))
+          (cpad (xar-erl-indent (fx+ lvl 1))))
       (bind (tstr u2) (xar-erl-expr thn env1 stbl t blvl)
         (bind (estr u3) (xar-erl-expr els (xar-erl-env-with-used env1 u2) stbl t blvl)
           (values (cat "case " (xar-indent-cont cstr pad) " of\n"
@@ -1462,14 +1471,14 @@
                        pad "end")
                   u3))))))
 
-;; Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
-(def xar-erl-render-cond-loop (clauses env stbl lvl)
+;; Tail-recursively lower `(cond ...)` clauses into O(N)-assembled nested Erlang `case` expressions.
+(def- xar-erl-cond-tail (clauses env stbl (lvl i64) (pfxs xar-StrList) (sfxs xar-StrList))
   (if (not (pairp clauses))
-    (values "nil" (xar-erl-env-used env))
+    (values (bytes-concat (xar-erl-rev-append pfxs (cons "nil" sfxs))) (xar-erl-env-used env))
     (let ((cl (car clauses))
           (rem (cdr clauses)))
       (if (not (pairp cl))
-        (xar-erl-render-cond-loop rem env stbl lvl)
+        (xar-erl-cond-tail rem env stbl lvl pfxs sfxs)
         (let* ((test (car cl))
                (body (cdr cl)))
           (cond
@@ -1477,73 +1486,125 @@
                  (and (eq test 'else) (null (get (xar-erl-env-rmap env) "else")))
                  (and (pairp test) (eq (car test) 'quote) (eq (cadr test) t)))
              (if (null body)
-               (values "true" (xar-erl-env-used env))
-               (xar-erl-render-body body env stbl t lvl)))
+               (values (bytes-concat (xar-erl-rev-append pfxs (cons "true" sfxs))) (xar-erl-env-used env))
+               (bind (bstr u1) (xar-erl-render-body body env stbl t lvl)
+                 (values (bytes-concat (xar-erl-rev-append pfxs (cons bstr sfxs))) u1))))
             ((null body)
              (bind (ts u1) (xar-erl-expr test env stbl nil 0)
                (bind (vnm env1) (xar-erl-fresh-tmp "AlCond" (xar-erl-env-with-used env u1))
-                 (bind (rest-s u2) (xar-erl-render-cond-loop rem env1 stbl (fx+ lvl 1))
-                   (let ((pad (xar-indent lvl))
-                         (cpad (xar-indent (fx+ lvl 1))))
-                     (values (cat "case " ts " of\n"
-                                  cpad vnm " when " vnm " =/= nil, " vnm " =/= false -> " vnm ";\n"
-                                  cpad "_ -> " rest-s "\n"
-                                  pad "end")
-                             u2))))))
+                 (let ((pad (xar-erl-indent lvl))
+                       (cpad (xar-erl-indent (fx+ lvl 1))))
+                   (xar-erl-cond-tail rem env1 stbl (fx+ lvl 1)
+                     (cons (cat "case " ts " of\n"
+                                cpad vnm " when " vnm " =/= nil, " vnm " =/= false -> " vnm ";\n"
+                                cpad "_ -> ")
+                           pfxs)
+                     (cons (cat "\n" pad "end") sfxs))))))
             (t
              (bind (cstr u1) (xar-erl-cond test env stbl)
                (let ((env1 (xar-erl-env-with-used env u1))
                      (clvl (fx+ lvl 1))
-                     (pad (xar-indent lvl))
-                     (cpad (xar-indent (fx+ lvl 1))))
+                     (pad (xar-erl-indent lvl))
+                     (cpad (xar-erl-indent (fx+ lvl 1))))
                  (bind (bstr u2) (xar-erl-render-body body env1 stbl t clvl)
-                   (bind (rest-s u3) (xar-erl-render-cond-loop rem (xar-erl-env-with-used env1 u2) stbl clvl)
-                     (values (cat "case " (xar-indent-cont cstr pad) " of\n"
-                                  cpad "true -> " bstr ";\n"
-                                  cpad "false -> " rest-s "\n"
-                                  pad "end")
-                             u3))))))))))))
+                   (xar-erl-cond-tail rem (xar-erl-env-with-used env1 u2) stbl clvl
+                     (cons (cat "case " (xar-indent-cont cstr pad) " of\n"
+                                cpad "true -> " bstr ";\n"
+                                cpad "false -> ")
+                           pfxs)
+                     (cons (cat "\n" pad "end") sfxs))))))))))))
+
+;; Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
+(def xar-erl-render-cond-loop (clauses env stbl lvl)
+  (xar-erl-cond-tail clauses env stbl lvl nil nil))
 
 ;; Format an Erlang delimited list or argument list (never emitting a trailing comma) aligned to indent LVL.
 (def xar-erl-fmt-delim ((open str) (close str) (items xar-StrList) (lvl i64) (limit i64)) -> str
-  (xar-indent-cont (xar-fmt-delim open close items "    " nil limit) (xar-indent lvl)))
+  (xar-indent-cont (xar-fmt-delim open close items "    " nil limit) (xar-erl-indent lvl)))
 
-;; and / or in value position (preserves Alien deciding-operand semantics)
-(def xar-erl-render-andor (hn args env stbl lvl)
-  (let ((n (xar-proper-list-len args))
-        (pad (xar-indent lvl))
-        (cpad (xar-indent (fx+ lvl 1)))
-        (bpad (xar-indent (fx+ lvl 2))))
+;; Find the index right after the last non-static-bool operand in an `and`/`or` list (O(N), tail-recursive).
+(def- xar-erl-bool-tail-start (xs env (idx i64) (last-nb i64)) -> i64
+  (if (not (pairp xs))
+    (fx+ last-nb 1)
+    (let ((nxt (if (xar-erl-static-bool-p (car xs) env) last-nb idx)))
+      (xar-erl-bool-tail-start (cdr xs) env (fx+ idx 1) nxt))))
+
+;; Assemble outer multiline `and`/`or` frames in O(N) using prefix/reversed-suffix lists and one bytes-concat.
+(def- xar-erl-andor-ml-fold (frames (mid str) (pfxs xar-StrList) (rev-sfxs xar-StrList)) -> str
+  (if (null frames)
+    (bytes-concat (append pfxs (cons mid (reverse rev-sfxs))))
+    (let* ((fr (car frames))
+           (kind (vec-ref fr 0))
+           (a (vec-ref fr 1))
+           (b (vec-ref fr 2))
+           (pad (vec-ref fr 3))
+           (cpad (vec-ref fr 4))
+           (bpad (vec-ref fr 5)))
+      (if (eq kind 'and)
+        (xar-erl-andor-ml-fold (cdr frames) mid
+          (cons (cat "case " (xar-indent-cont a pad) " of\n" cpad "true ->\n" bpad) pfxs)
+          (cons (cat ";\n" cpad "false -> nil\n" pad "end") rev-sfxs))
+        (xar-erl-andor-ml-fold (cdr frames) mid
+          (cons (cat "case " a " of\n" cpad b " when " b " =/= nil, " b " =/= false -> " b ";\n" cpad "_ ->\n" bpad) pfxs)
+          (cons (cat "\n" pad "end") rev-sfxs))))))
+
+;; Tail-recursively fold inner `and`/`or` frames inline while <= 96 chars with no newline, then switch to O(N) multiline assembly.
+(def- xar-erl-andor-fold (frames (acc str)) -> str
+  (if (null frames)
+    acc
+    (let* ((fr (car frames))
+           (kind (vec-ref fr 0))
+           (a (vec-ref fr 1))
+           (b (vec-ref fr 2))
+           (pad (vec-ref fr 3))
+           (cpad (vec-ref fr 4))
+           (bpad (vec-ref fr 5))
+           (can-inline (and (fx<= (len acc) 96) (fx< (string-find acc "\n" 0) 0)))
+           (inline (if can-inline
+                     (if (eq kind 'and)
+                       (cat "case " a " of true -> " acc "; false -> nil end")
+                       (cat "case " a " of " b " when " b " =/= nil, " b " =/= false -> " b "; _ -> " acc " end"))
+                     "")))
+      (if (and can-inline (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
+        (xar-erl-andor-fold (cdr frames) inline)
+        (let ((pfx (if (eq kind 'and)
+                     (cat "case " (xar-indent-cont a pad) " of\n" cpad "true ->\n" bpad)
+                     (cat "case " a " of\n" cpad b " when " b " =/= nil, " b " =/= false -> " b ";\n" cpad "_ ->\n" bpad)))
+              (sfx (if (eq kind 'and)
+                     (cat ";\n" cpad "false -> nil\n" pad "end")
+                     (cat "\n" pad "end"))))
+          (xar-erl-andor-ml-fold (cdr frames) acc (list pfx) (list sfx)))))))
+
+;; Tail-recursively evaluate `and`/`or` operands left-to-right and collect wrapper frames.
+(def- xar-erl-andor-fwd ((hn str) args env stbl (lvl i64) (idx i64) (bt-start i64) frames)
+  (let ((pad (xar-erl-indent lvl))
+        (cpad (xar-erl-indent (fx+ lvl 1)))
+        (bpad (xar-erl-indent (fx+ lvl 2))))
     (cond
-      ((not (pairp args)) (values (if (equal hn "and") "true" "nil") (xar-erl-env-used env)))
-      ((or (fx= n 1) (not (pairp (cdr args)))) (xar-erl-expr (car args) env stbl nil lvl))
-      ((and (fx>= n 2) (xar-erl-all-static-bool-p args env))
+      ((not (pairp args))
+       (values (xar-erl-andor-fold frames (if (equal hn "and") "true" "nil")) (xar-erl-env-used env)))
+      ((not (pairp (cdr args)))
+       (bind (s u1) (xar-erl-expr (car args) env stbl nil lvl)
+         (values (xar-erl-andor-fold frames s) u1)))
+      ((fx>= idx bt-start)
        (bind (parts u1) (xar-erl-expr-list args env stbl nil)
-         (let ((op (if (equal hn "and") "andalso" "orelse")))
-           (values (xar-indent-cont (xar-fmt-bin-chain parts op "    " 96) pad) u1))))
+         (let* ((op (if (equal hn "and") "andalso" "orelse"))
+                (s (xar-indent-cont (xar-fmt-bin-chain parts op "    " 96) pad)))
+           (values (xar-erl-andor-fold frames s) u1))))
       ((equal hn "and")
        (bind (cstr u1) (xar-erl-cond (car args) env stbl)
-         (bind (rstr u2) (xar-erl-render-andor hn (cdr args) (xar-erl-env-with-used env u1) stbl (fx+ lvl 2))
-           (let ((inline (cat "case " cstr " of true -> " rstr "; false -> nil end")))
-             (if (and (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
-               (values inline u2)
-               (values (cat "case " (xar-indent-cont cstr pad) " of\n"
-                            cpad "true ->\n" bpad rstr ";\n"
-                            cpad "false -> nil\n"
-                            pad "end")
-                       u2))))))
+         (xar-erl-andor-fwd hn (cdr args) (xar-erl-env-with-used env u1) stbl (fx+ lvl 2) (fx+ idx 1) bt-start
+           (cons (vec 'and cstr "" pad cpad bpad) frames))))
       (t
        (bind (fstr u1) (xar-erl-expr (car args) env stbl nil lvl)
          (bind (vnm env1) (xar-erl-fresh-tmp "AlOr" (xar-erl-env-with-used env u1))
-           (bind (rstr u2) (xar-erl-render-andor hn (cdr args) env1 stbl (fx+ lvl 2))
-             (let ((inline (cat "case " fstr " of " vnm " when " vnm " =/= nil, " vnm " =/= false -> " vnm "; _ -> " rstr " end")))
-               (if (and (fx<= (len inline) 96) (fx< (string-find inline "\n" 0) 0))
-                 (values inline u2)
-                 (values (cat "case " fstr " of\n"
-                              cpad vnm " when " vnm " =/= nil, " vnm " =/= false -> " vnm ";\n"
-                              cpad "_ ->\n" bpad rstr "\n"
-                              pad "end")
-                         u2))))))))))
+           (xar-erl-andor-fwd hn (cdr args) env1 stbl (fx+ lvl 2) (fx+ idx 1) bt-start
+             (cons (vec 'or fstr vnm pad cpad bpad) frames))))))))
+
+;; and / or in value position (preserves Alien deciding-operand semantics)
+(def xar-erl-render-andor (hn args env stbl lvl)
+  (let ((bt-start (xar-erl-bool-tail-start args env 0 -1)))
+    (xar-erl-andor-fwd hn args env stbl lvl 0 bt-start nil)))
 
 ;; case (Alien multi-key equality dispatch)
 (def xar-erl-case-guard-list (vnm keys kw acc)

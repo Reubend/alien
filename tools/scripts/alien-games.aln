@@ -16,26 +16,42 @@
       (progn (print (s/trim (at r 1))) 0)
       (progn (print (cat "[FAIL] " (at r 1) (at r 2))) 1))))
 
+;; Main CLI entrypoint for AlienGames build and reload checks.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
-  (let* ((args (cli-args))
+  (let* ((cargs (cli-args))
+         (args (if (not (null cargs)) cargs (cdr (sys-argv))))
          (cmd (if (null args) "build" (car args)))
-         (target (if (or (null args) (null (cdr args))) "site" (car (cdr args))))
+         (rest (if (null args) nil (cdr args)))
+         (target (if (null rest) "site" (car rest)))
          (alien-bin (sh/abs-path "build/alien"))
          (alien-run (sh/abs-path "build/alien-run")))
     (cond
-      ((equal cmd "build")
+      ((or (equal cmd "--help") (equal cmd "-h"))
        (progn
-         (sh/mkdir-p "build/games")
-         (cond
-           ((equal target "saucer_breaker")
-            (build-wasm alien-bin "-O1" "examples/games/saucer_breaker/saucer_breaker_wasm.aln" "build/games/saucer_breaker.wasm"))
-           ((equal target "livec")
-            (build-wasm alien-bin "-O2" "examples/games/livec/agmp_livec_wasm.aln" "build/games/alien_games_livec.wasm"))
-           (t
+         (print "Usage: alien-games.aln [build [saucer_breaker|livec|site] | check-reload]")
+         0))
+      ((and (equal cmd "build") (or (null rest) (null (cdr rest))))
+       (cond
+         ((equal target "saucer_breaker")
+          (progn
+            (sh/mkdir-p "build/games")
+            (build-wasm alien-bin "-O1" "examples/games/saucer_breaker/saucer_breaker_wasm.aln" "build/games/saucer_breaker.wasm")))
+         ((equal target "livec")
+          (progn
+            (sh/mkdir-p "build/games")
+            (build-wasm alien-bin "-O2" "examples/games/livec/agmp_livec_wasm.aln" "build/games/alien_games_livec.wasm")))
+         ((equal target "site")
+          (progn
+            (sh/mkdir-p "build/games")
             (let ((r (sh/exec-cmd (list alien-run "tools/scripts/build-games-site.aln") "")))
               (print (s/trim (at r 1)))
-              (at r 0))))))
-      ((equal cmd "check-reload")
+              (at r 0))))
+         (t
+          (progn
+            (print-err (cat "alien-games: unknown build target: " target))
+            (print-err "Usage: alien-games.aln [build [saucer_breaker|livec|site] | check-reload]")
+            2))))
+      ((and (equal cmd "check-reload") (null rest))
        (let ((node-bin (sh/which "node")))
          (if (or (null node-bin) (fx= (len node-bin) 0))
            (progn (print "[FAIL] node not found in PATH") 1)
@@ -45,5 +61,6 @@
              (at r 0)))))
       (t
        (progn
-         (print "Usage: alien-games.aln [build [saucer_breaker|livec|site] | check-reload]")
-         1)))))
+         (print-err (cat "alien-games: unknown command or arguments: " cmd))
+         (print-err "Usage: alien-games.aln [build [saucer_breaker|livec|site] | check-reload]")
+         2)))))

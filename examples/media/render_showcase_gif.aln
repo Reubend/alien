@@ -412,32 +412,46 @@
                0)))
     (and hdr-ok (fx= w 640) (fx= h 400) (fx= fc expected-frames))))
 
-;; Checks whether CLI arguments contain --check.
-(def- has-check-p ((args (list str))) -> bool
+;; Parses CLI arguments, returning 'gen, 'check, 'help, or 'err (rejecting unknown options).
+(def- parse-mode ((args (list str)) (mode sym)) -> sym
   (cond
-    ((null args) nil)
-    ((equal (car args) "--check") t)
-    (t (has-check-p (cdr args)))))
+    ((null args) mode)
+    ((or (equal (car args) "--help") (equal (car args) "-h")) 'help)
+    ((equal (car args) "--check") (parse-mode (cdr args) 'check))
+    (t 'err)))
 
 ;; Main entrypoint: generates or --check validates docs/assets/alien-media-showcase.gif.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro)
-  (let* ((chk (has-check-p (cdr (sys-argv))))
-         (out-path "docs/assets/alien-media-showcase.gif")
-         (fd (build-showcase-frames))
-         (bytes (unwrap (gife/encode (car fd) (cdr fd) 0 nil (ic/codec-default-limits)) "gif-encode")))
+  (let* ((cargs (cli-args))
+         (args (if (not (null cargs)) cargs (cdr (sys-argv))))
+         (mode (parse-mode args 'gen)))
     (cond
-      ((not (verify-gif-bytes bytes 18))
-       (error (cat "render_showcase_gif: generated GIF failed structural gate (" (str (len bytes)) " B)")))
-      (chk
-       (if (and (sh/file-p out-path)
-                (let ((disk (read-file out-path)))
-                  (and (verify-gif-bytes disk 18) (equal disk bytes))))
-         (progn
-           (print (cat "[PASS] media showcase GIF --check: fresh (" (str (len bytes)) " B, 18 frames, 640x400)"))
-           0)
-         (error (cat "render_showcase_gif --check: stale, invalid, or missing " out-path))))
-      (t
+      ((eq mode 'help)
        (progn
-         (write-file out-path bytes)
-         (print (cat "[PASS] media showcase GIF: wrote " out-path " (" (str (len bytes)) " B, 18 frames, 640x400)"))
-         0)))))
+         (print "usage: render_showcase_gif.aln [--check | --help]")
+         0))
+      ((eq mode 'err)
+       (progn
+         (print-err "render_showcase_gif: unknown argument (usage: render_showcase_gif.aln [--check | --help])")
+         2))
+      (t
+       (let* ((chk (eq mode 'check))
+              (out-path "docs/assets/alien-media-showcase.gif")
+              (fd (build-showcase-frames))
+              (bytes (unwrap (gife/encode (car fd) (cdr fd) 0 nil (ic/codec-default-limits)) "gif-encode")))
+         (cond
+           ((not (verify-gif-bytes bytes 18))
+            (error (cat "render_showcase_gif: generated GIF failed structural gate (" (str (len bytes)) " B)")))
+           (chk
+            (if (and (sh/file-p out-path)
+                     (let ((disk (read-file out-path)))
+                       (and (verify-gif-bytes disk 18) (equal disk bytes))))
+              (progn
+                (print (cat "[PASS] media showcase GIF --check: fresh (" (str (len bytes)) " B, 18 frames, 640x400)"))
+                0)
+              (error (cat "render_showcase_gif --check: stale, invalid, or missing " out-path))))
+           (t
+            (progn
+              (write-file out-path bytes)
+              (print (cat "[PASS] media showcase GIF: wrote " out-path " (" (str (len bytes)) " B, 18 frames, 640x400)"))
+              0))))))))

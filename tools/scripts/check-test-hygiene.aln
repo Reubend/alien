@@ -938,9 +938,19 @@
     (check-lean-paths all-leans mk rv crypto-r os-f os-e fails)))
 
 ;; Run all v2 test & formal-verification hygiene gates (or, with --only-ml-mobile, just the ml_mobile manifest
-;; audit) and exit 0 iff zero violations.
+;; audit) and exit 0 iff zero violations, failing closed with exit 2 on unknown arguments.
 (def xa-cli-main () -> i64 (!io !fs-ro !exec)
-  (if (equal (cdr (sys-argv)) (list "--only-ml-mobile")) (run-mlm-only) (check-all)))
+  (let ((args (cdr (sys-argv))))
+    (cond
+      ((null args) (check-all))
+      ((equal args (list "--only-ml-mobile")) (run-mlm-only))
+      ((or (equal args (list "--help")) (equal args (list "-h")))
+       (progn (print "usage: check-test-hygiene.aln [--only-ml-mobile | --help]") 0))
+      (t
+       (progn
+         (print-err (cat "check-test-hygiene: unknown argument: " (car args)
+                         " (usage: check-test-hygiene.aln [--only-ml-mobile | --help])"))
+         2)))))
 
 ;; Run every hygiene check from the repository root; 0 when there is no violation.
 (def- check-all () -> i64 (!io !fs-ro !exec)

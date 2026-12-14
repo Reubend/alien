@@ -590,7 +590,7 @@
          (c-reord (res/ok-val (qv1/os-net-quic-on-1rtt-rx c2 port 1 92 16 "H" ping-pl 115)))
          (ok (chk (fx= (qv1/quickuwindow-cur-epoch-min-pn (qv1/quicconn-ku c-reord)) 92)
                   "Q8 valid reordered current-phase packet lowers cur_epoch_min_pn" ok))
-         ;; Contradictory ordering — Arrival Order A: prev-key PN 95 accepted (prev_max := 95),
+         ;; Contradictory ordering -- Arrival Order A: prev-key PN 95 accepted (prev_max := 95),
          ;; THEN current-key PN 90 silently dropped (cur_min stays 100, NOT lowered to 90)!
          (c-ord-a1 (res/ok-val (qv1/os-net-quic-on-1rtt-rx c2 port 0 95 16 "H" ping-pl 116)))
          (r-ord-a2 (qv1/os-net-quic-on-1rtt-rx c-ord-a1 port 1 90 16 "H" ping-pl 117))
@@ -598,7 +598,7 @@
                        (res/ok-p r-ord-a2)
                        (fx= (qv1/quickuwindow-cur-epoch-min-pn (qv1/quicconn-ku (res/ok-val r-ord-a2))) 100))
                   "Q8 Order A: prev-key PN 95 accepted then cur-key PN 90 silently dropped" ok))
-         ;; Contradictory ordering — Arrival Order B: cur-key PN 90 accepted (cur_min := 90),
+         ;; Contradictory ordering -- Arrival Order B: cur-key PN 90 accepted (cur_min := 90),
          ;; THEN prev-key PN 95 silently dropped (in-window REJECT leaves prev_max == 80)!
          (c-ord-b1 (res/ok-val (qv1/os-net-quic-on-1rtt-rx c2 port 1 90 16 "H" ping-pl 116)))
          (r-ord-b2 (qv1/os-net-quic-on-1rtt-rx c-ord-b1 port 0 95 16 "H" ping-pl 117))
