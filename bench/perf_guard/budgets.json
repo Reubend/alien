@@ -17,13 +17,13 @@
     "size.compiler.bytes": 17825792
   },
   "sizes": {
-    "size.compiler.bytes": 40273088,
+    "size.compiler.bytes": 39105968,
     "size.deltablue_o2_wasm32.bytes": 172432,
     "size.hello_o1_wasm32.bytes": 4091,
     "size.hello_o1_x64.bytes": 199224,
     "size.mini_o1_x64.bytes": 325072,
     "size.queens_o1_wasm32.bytes": 62835,
-    "size.src.loc": 528208
+    "size.src.loc": 514669
   },
   "profiles": [
     {
@@ -55,9 +55,9 @@
         "compile.pc_lib_os.wall_us": 176715,
         "compile.queens_o1_wasm32.insns": 591937775,
         "compile.queens_o1_wasm32.wall_us": 145325,
-        "compile.richards_o2_x64.insns": 17571353443,
-        "compile.richards_o2_x64.wall_us": 3674762,
-        "compile.stage2_self.insns": 341063975693,
+        "compile.richards_o2_x64.insns": 23089114124,
+        "compile.richards_o2_x64.wall_us": 4829000,
+        "compile.stage2_self.insns": 332827397051,
         "compile.stage2_self.wall_us": 115218464,
         "runtime.awfy_deltablue.insns": 784516426,
         "runtime.awfy_deltablue.median_us": 7705,
