@@ -575,19 +575,19 @@
     (if (or (fx>= d 14) (fle-m w 1.9174759848570515e-4)) d
       (depth-for-width (f64* 0.5 w) (fx+ d 1))))
 
-  ;; Register-resident Newton on O(h^6) quintic Hermite H_5(u) over u in (0, 1) (2 GPRs + 7 XMMs, zero spills).
-  (def- h5-newton ((meta !f64-vec) (it i64) (a0 f64) (a1 f64) (a2 f64) (a3 f64) (a4 f64) (a5 f64) (u f64)) -> !f64-vec
-    (let* ((val (f64+ a0 (f64* u (f64+ a1 (f64* u (f64+ a2 (f64* u (f64+ a3 (f64* u (f64+ a4 (f64* u a5)))))))))))
-           (der (f64+ a1 (f64* u (f64+ (f64* 2.0 a2) (f64* u (f64+ (f64* 3.0 a3) (f64* u (f64+ (f64* 4.0 a4) (f64* u (f64* 5.0 a5)))))))))))
-      (if (or (fx<= it 0) (f64= der 0.0))
-        (f64-vec-set (f64-vec-set meta 576 u) 577 der)
-        (let ((un (f64- u (f64/ val der))))
-          (if (and (f64> un 0.0) (f64< un 1.0))
-            (h5-newton meta (fx- it 1) a0 a1 a2 a3 a4 a5 un)
-            (f64-vec-set (f64-vec-set meta 576 u) 577 der))))))
+  ;; Register-resident Newton on O(h^6) quintic Hermite H_5(u) over (0, 1) with early exit, returning (values u der).
+  (def- h5-newton ((it i64) (a0 f64) (a1 f64) (a2 f64) (a3 f64) (a4 f64) (a5 f64) (u f64)) -> (values f64 f64)
+    (let* ((val (f64+ (f64* u (f64+ (f64* u (f64+ (f64* u (f64+ (f64* u (f64+ (f64* u a5) a4)) a3)) a2)) a1)) a0))
+           (der (f64+ (f64* u (f64+ (f64* u (f64+ (f64* u (f64+ (f64* u (f64* 5.0 a5)) (f64* 4.0 a4))) (f64* 3.0 a3))) (f64+ a2 a2))) a1)))
+      (if (or (fx<= it 0) (f64= der 0.0)) (values u der)
+        (let* ((st (f64/ val der)) (un (f64- u st)))
+          (cond
+            ((not (and (f64> un 0.0) (f64< un 1.0))) (values u der))
+            ((fle-m (fabs-m st) 1.0e-8) (values un der))
+            (t (h5-newton (fx- it 1) a0 a1 a2 a3 a4 a5 un)))))))
 
-  ;; Fits O(h^6) 3-node quintic Hermite on [j-1, j, j+1] and writes (u*, dH/du) in (0, 1) to meta[576..577].
-  (def- h5-seed ((meta !f64-vec) (fm1 f64) (f0 f64) (fp1 f64) (gm1 f64) (g0 f64) (gp1 f64)) -> !f64-vec
+  ;; Fits O(h^6) 3-node quintic Hermite on [j-1, j, j+1] and returns (values u* dH/du) in registers.
+  (def- h5-seed ((fm1 f64) (f0 f64) (fp1 f64) (gm1 f64) (g0 f64) (gp1 f64)) -> (values f64 f64)
     (let* ((se (f64- (f64* 0.5 (f64+ fp1 fm1)) f0))
            (a4 (f64- (f64* 0.25 (f64- gp1 gm1)) se))
            (a2 (f64- se a4))
@@ -598,7 +598,7 @@
            (u0 (if (f64= df 0.0) 0.5
                  (let ((ul (f64/ (f64- 0.0 f0) df)))
                    (if (and (f64> ul 0.0) (f64< ul 1.0)) ul 0.5)))))
-      (h5-newton meta 3 f0 g0 a2 a3 a4 a5 u0)))
+      (h5-newton 2 f0 g0 a2 a3 a4 a5 u0)))
 
   ;; Resolves one failed root from batched polish via exact eval-y2-rd + bracket-root-rd / certify.
   (def- resolve-missed-fast ((cfg ScanCfg) (ja i64) (x0 f64) (xlo f64) (xhi f64) (out (list Hit)))
@@ -729,12 +729,11 @@
   (def- drop-below ((rs (list f64)) (cut f64)) -> (list f64)
     (if (and (pairp rs) (f64< (car rs) cut)) (drop-below (cdr rs) cut) rs))
 
-  ;; Fast 4-GPR + 2-XMM sign-change verifier using precomputed cosines w (w[0]=1, w[2k]=-1; zero TLS spills).
+  ;; Fast 4-GPR + 2-XMM sign-change verifier using 1-mul (a*b < 0) filter and precomputed cosines w (zero TLS spills).
   (def- fft-signs-matched-fast? ((ri f64-vec) (w f64-vec) (m i64) (rs (list f64)) (ferr f64) (b f64)) -> bool
     (if (fx< m 0) t
       (let ((a (f64-vec-ref ri (fxshl m 1))))
-        (if (and (if (f64< a 0.0) (f64> b 0.0) (f64< b 0.0))
-                 (f64> (fabs-m a) ferr) (f64> (fabs-m b) ferr))
+        (if (and (f64< (f64* a b) 0.0) (f64> (fabs-m a) ferr) (f64> (fabs-m b) ferr))
           (let* ((xlo (f64-vec-ref w (fxshl (fx+ m 1) 1)))
                  (xhi (f64-vec-ref w (fxshl m 1)))
                  (rs1 (drop-below rs (f64- xlo 1.0e-12))))
@@ -770,62 +769,70 @@
            (b (if (fle-m (fabs-m r) eps) (cons (make-hit 1.0 'end) a) a)))
       (finish b s nil)))
 
-  ;; Tight 3-GPR + 5-XMM counted-loop BCE scanner skipping all strictly excluded brackets [j, j+1] (zero struct reads).
-  (def- scan-skip-excl ((ri f64-vec) (j i64) (k i64)
-                        (excl-lin f64) (excl-h3 f64) (h3rd f64) (f0 f64) (d0 f64)) -> i64
-    (if (fx>= j k) k
-      (let* ((j1 (fx+ j 1)) (p1 (fxshl j1 1))
-             (f1 (f64-vec-ref ri p1)) (d1 (f64-vec-ref ri (fx+ p1 1)))
-             (same-f (eq (f64< f0 0.0) (f64< f1 0.0)))
-             (af0 (fabs-m f0)) (af1 (fabs-m f1)))
-        (if (and same-f
-                 (or (f64> (fmin-m af0 af1) excl-lin)
-                     (let ((b1 (f64+ f0 (f64* h3rd d0))) (b2 (f64- f1 (f64* h3rd d1))))
-                       (and (eq (f64< f0 0.0) (f64< b1 0.0))
-                            (eq (f64< f0 0.0) (f64< b2 0.0))
-                            (f64> (fmin-m (fmin-m af0 af1) (fmin-m (fabs-m b1) (fabs-m b2))) excl-h3)))))
-          (scan-skip-excl ri j1 k excl-lin excl-h3 h3rd f1 d1)
-          j))))
+  ;; Tight counted-loop BCE scanner skipping all strictly excluded and monotonic same-sign brackets (fast +/-excl-lin path).
+  (def- scan-skip-excl ((ri f64-vec) (j i64) (k i64) (excl-lin f64) (nexcl f64) (excl-h3 f64)
+                        (h3rd f64) (mono-lin f64) (ferr f64) (f0 f64)) -> i64
+    (if (fx>= j k)
+      k
+      (let* ((j1 (fx+ j 1))
+             (p1 (fxshl j1 1))
+             (f1 (f64-vec-ref ri p1)))
+        (cond
+          ((or (and (f64> f0 excl-lin) (f64> f1 excl-lin))
+               (and (f64< f0 nexcl) (f64< f1 nexcl)))
+           (scan-skip-excl ri j1 k excl-lin nexcl excl-h3 h3rd mono-lin ferr f1))
+          ((not (eq (f64< f0 0.0) (f64< f1 0.0))) j)
+          (t
+           (let* ((d0 (f64-vec-ref ri (fx+ (fxshl j 1) 1)))
+                  (d1 (f64-vec-ref ri (fx+ p1 1)))
+                  (af0 (fabs-m f0)) (af1 (fabs-m f1))
+                  (h3-ok (let ((b1 (f64+ (f64* h3rd d0) f0)) (b2 (f64- f1 (f64* h3rd d1))))
+                           (and (eq (f64< f0 0.0) (f64< b1 0.0)) (eq (f64< f0 0.0) (f64< b2 0.0))
+                                (f64> (fmin-m (fmin-m af0 af1) (fmin-m (fabs-m b1) (fabs-m b2))) excl-h3))))
+                  (m-ok (and (eq (f64< d0 0.0) (f64< d1 0.0))
+                             (f64> (fmin-m (fabs-m d0) (fabs-m d1)) mono-lin)
+                             (f64> af0 ferr) (f64> af1 ferr))))
+             (if (or h3-ok m-ok)
+               (scan-skip-excl ri j1 k excl-lin nexcl excl-h3 h3rd mono-lin ferr f1)
+               j)))))))
 
-  ;; Prepares one monotonic sign-change bracket [j, j+1] into meta[bcnt*9..] via O(h^6) H_5; writes x0 to meta[578] and valid flag to meta[579].
+  ;; Prepares one monotonic sign-change bracket [j, j+1] into meta[bcnt*9..] via O(h^6) H_5; writes x0 to meta[576] and valid flag to meta[577].
   (def- prep-mono-root ((meta !f64-vec) (ri f64-vec) (w f64-vec) (j i64) (bcnt i64)
                         (h f64) (ferr4 f64) (f0 f64) (d0 f64) (f1 f64) (d1 f64)) -> !f64-vec
-    (let* ((j1 (fx+ j 1))
-           (jm1 (if (fx= j 0) 1 (fx- j 1)))
-           (pjm1 (fxshl jm1 1))
+    (let* ((j1 (fx+ j 1)) (jm1 (if (fx= j 0) 1 (fx- j 1))) (pjm1 (fxshl jm1 1))
            (fm1 (f64-vec-ref ri pjm1))
-           (gm1 (f64* (if (fx= j 0) (f64- 0.0 h) h) (f64-vec-ref ri (fx+ pjm1 1))))
-           ((m1 !f64-vec) (h5-seed meta fm1 f0 f1 gm1 (f64* h d0) (f64* h d1)))
-           (u0 (f64-vec-ref m1 576)) (du (f64-vec-ref m1 577))
-           (use-j (fle-m u0 0.5))
-           (pnode (fxshl (if use-j j j1) 1))
-           (cn (f64-vec-ref w pnode)) (sn (f64- 0.0 (f64-vec-ref w (fx+ pnode 1))))
-           (a0 (f64* h (if use-j u0 (f64- u0 1.0))))
-           (ca (cos-t-m a0)) (sa (sin-t-m a0))
-           (x0 (f64- (f64* cn ca) (f64* sn sa)))
-           (sin0 (f64+ (f64* sn ca) (f64* cn sa)))
-           (xhi (f64-vec-ref w (fxshl j 1)))
-           (xlo (f64-vec-ref w (fxshl j1 1)))
-           (dt0s (f64/ du h))
-           (dp0 (if (f64> sin0 1.0e-12) (f64/ (f64- 0.0 dt0s) sin0) 0.0)))
-      (if (and (f64> (fabs-m f0) ferr4) (f64> (fabs-m f1) ferr4)
-               (f64> x0 xlo) (f64< x0 xhi) (fin-m dt0s) (not (f64= dt0s 0.0)) (fge-m sin0 0.0))
-        (let ((b (fx* bcnt 9)))
-          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
-            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set m1
-              b xlo) (fx+ b 1) xhi) (fx+ b 2) dp0) (fx+ b 3) dt0s)
-              (fx+ b 4) cn) (fx+ b 5) sn) (fx+ b 6) a0) (fx+ b 7) sin0)
-              (fx+ b 8) (f64 j)) 578 x0) 579 1.0))
-        (f64-vec-set (f64-vec-set m1 578 x0) 579 0.0))))
+           (gm1 (f64* (if (fx= j 0) (f64- 0.0 h) h) (f64-vec-ref ri (fx+ pjm1 1)))))
+      (bind (u0 du) (h5-seed fm1 f0 f1 gm1 (f64* h d0) (f64* h d1))
+        (let* ((use-j (fle-m u0 0.5))
+               (pnode (fxshl (if use-j j j1) 1))
+               (cn (f64-vec-ref w pnode)) (sn (f64- 0.0 (f64-vec-ref w (fx+ pnode 1))))
+               (a0 (f64* h (if use-j u0 (f64- u0 1.0))))
+               (ca (cos-t-m a0)) (sa (sin-t-m a0))
+               (x0 (f64- (f64* cn ca) (f64* sn sa)))
+               (sin0 (f64+ (f64* cn sa) (f64* sn ca)))
+               (xhi (f64-vec-ref w (fxshl j 1)))
+               (xlo (f64-vec-ref w (fxshl j1 1)))
+               (dt0s (f64/ du h))
+               (dp0 (if (f64> sin0 1.0e-12) (f64/ (f64- 0.0 dt0s) sin0) 0.0)))
+          (if (and (f64> (fabs-m f0) ferr4) (f64> (fabs-m f1) ferr4)
+                   (f64> x0 xlo) (f64< x0 xhi) (fin-m dt0s) (not (f64= dt0s 0.0)) (fge-m sin0 0.0))
+            (let ((b (fx* bcnt 9)))
+              (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+                (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set meta
+                  b xlo) (fx+ b 1) xhi) (fx+ b 2) dp0) (fx+ b 3) dt0s)
+                  (fx+ b 4) cn) (fx+ b 5) sn) (fx+ b 6) a0) (fx+ b 7) sin0)
+                  (fx+ b 8) (f64 j)) 576 x0) 577 1.0))
+            (f64-vec-set (f64-vec-set meta 576 x0) 577 0.0))))))
 
-  ;; Self-tail-recursive single-step angular scanner (O(1) stack on Wasm32 --wasm-no-tail-call), using 3-GPR BCE scan-skip-excl.
+  ;; Self-tail-recursive single-step angular scanner (O(1) stack on Wasm32 --wasm-no-tail-call), using BCE scan-skip-excl.
   (def- scan-fft-grid ((cfg ScanCfg) (j0 i64) (pb i64) (xs !f64-vec) (meta !f64-vec) (out (list Hit)) (f00 f64) (d00 f64))
       -> (res/Result (list Hit) str)
     (let* ((pend (fx- (fxand pb 8191) 1))
            (bcnt (fxshr pb 13))
-           (ri (scancfg-ri cfg)) (k (scancfg-k cfg))
+           (ri (scancfg-ri cfg)) (k (scancfg-k cfg)) (exl (scancfg-excl-lin cfg))
            (j (if (fx< pend 0)
-                (scan-skip-excl ri j0 k (scancfg-excl-lin cfg) (scancfg-excl-h3 cfg) (scancfg-h3rd cfg) f00 d00)
+                (scan-skip-excl ri j0 k exl (f64- 0.0 exl) (scancfg-excl-h3 cfg)
+                  (scancfg-h3rd cfg) (scancfg-mono-lin cfg) (scancfg-ferr cfg) f00)
                 j0)))
       (if (fx>= j k)
         (match (flush-batch cfg xs meta bcnt out)
@@ -839,7 +846,7 @@
                (af0 (fabs-m f0)) (af1 (fabs-m f1))
                (excl-ok
                  (and (fx>= pend 0) same-f
-                      (or (f64> (fmin-m af0 af1) (scancfg-excl-lin cfg))
+                      (or (f64> (fmin-m af0 af1) exl)
                           (let* ((h3 (scancfg-h3rd cfg))
                                  (b1 (f64+ f0 (f64* h3 d0))) (b2 (f64- f1 (f64* h3 d1))))
                             (and (eq (f64< f0 0.0) (f64< b1 0.0))
@@ -851,7 +858,7 @@
               ((res/Ok o1)
                (match (flush-pending-run cfg pend j o1)
                  ((res/Err e) (res/Err e))
-                 ((res/Ok o2) (scan-fft-grid cfg j1 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 580 0.0) o2 f1 d1)))))
+                 ((res/Ok o2) (scan-fft-grid cfg j1 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 578 0.0) o2 f1 d1)))))
             (let ((mono-ok (and (eq (f64< d0 0.0) (f64< d1 0.0))
                                 (f64> (fmin-m (fabs-m d0) (fabs-m d1)) (scancfg-mono-lin cfg))
                                 (f64> af0 (scancfg-ferr cfg)) (f64> af1 (scancfg-ferr cfg)))))
@@ -863,7 +870,7 @@
                      ((res/Ok o1)
                       (match (flush-pending-run cfg pend j o1)
                         ((res/Err e) (res/Err e))
-                        ((res/Ok o2) (scan-fft-grid cfg j1 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 580 0.0) o2 f1 d1)))))
+                        ((res/Ok o2) (scan-fft-grid cfg j1 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 578 0.0) o2 f1 d1)))))
                    (scan-fft-grid cfg j1 pb xs meta out f1 d1)))
                 (mono-ok
                  (if (fx>= pend 0)
@@ -872,23 +879,23 @@
                      ((res/Ok o1)
                       (match (flush-pending-run cfg pend j o1)
                         ((res/Err e) (res/Err e))
-                        ((res/Ok o2) (scan-fft-grid cfg j (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 580 0.0) o2 f0 d0)))))
+                        ((res/Ok o2) (scan-fft-grid cfg j (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 578 0.0) o2 f0 d0)))))
                    (let* ((w (scancfg-w cfg))
                           ((m1 !f64-vec) (prep-mono-root meta ri w j bcnt (scancfg-h cfg) (f64* 4.0 (scancfg-ferr cfg)) f0 d0 f1 d1))
-                          (x0 (f64-vec-ref m1 578)))
-                     (if (f64> (f64-vec-ref m1 579) 0.5)
+                          (x0 (f64-vec-ref m1 576)))
+                     (if (f64> (f64-vec-ref m1 577) 0.5)
                        (let (((xs1 !f64-vec) (f64-vec-set xs bcnt x0)) (nb (fx+ bcnt 1)))
                          (if (fx< nb 64)
                            (scan-fft-grid cfg j1 (pack-pb -1 nb) xs1 m1 out f1 d1)
                            (match (flush-batch cfg xs1 m1 nb out)
                              ((res/Err e) (res/Err e))
-                             ((res/Ok o1) (scan-fft-grid cfg j1 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 580 0.0) o1 f1 d1)))))
+                             ((res/Ok o1) (scan-fft-grid cfg j1 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 578 0.0) o1 f1 d1)))))
                        (match (flush-batch cfg xs m1 bcnt out)
                          ((res/Err e) (res/Err e))
                          ((res/Ok o1)
                           (match (resolve-missed-fast cfg j x0 (f64-vec-ref w (fxshl j1 1)) (f64-vec-ref w (fxshl j 1)) o1)
                             ((res/Err e) (res/Err e))
-                            ((res/Ok o2) (scan-fft-grid cfg j1 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 580 0.0) o2 f1 d1)))))))))
+                            ((res/Ok o2) (scan-fft-grid cfg j1 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 578 0.0) o2 f1 d1)))))))))
                 (t
                  (scan-fft-grid cfg j1 (pack-pb (if (fx>= pend 0) pend j) bcnt) xs meta out f1 d1)))))))))
 
@@ -915,44 +922,54 @@
            (match (ch/cheb-rfft-angular c deg k)
              ((res/Err _) (fallback-roots s empty empty 0 0.0 limits l r))
              ((res/Ok rw)
-              (let ((ri (car rw)) (w (cdr rw)))
-                (if (not (fp/f64-vec-all-finite-p ri))
-                  (fallback-roots s empty empty 0 0.0 limits l r)
-                  (let* ((degf (f64 deg))
-                         (h (f64/ 3.141592653589793 (f64 k)))
-                         (h2 (f64* h h)) (h4 (f64* h2 h2)) (h3rd (f64* 0.3333333333333333 h))
-                         (floor (rootdata-eps-p s))
-                         (ferr (f64* 32.0 floor))
-                         (derr (f64+ (rootdata-eps-d s) (f64* 32.0 (f64* floor degf))))
-                         (excl-lin (f64+ ferr (f64+ (f64* 4.0 floor) (f64* 0.125 (f64* h2 (rootdata-curvature s))))))
-                         (excl-h3 (f64+ ferr (f64+ (f64* h3rd derr) (f64+ (f64* 4.0 floor) (f64/ (f64* h4 (rootdata-m4 s)) 384.0)))))
-                         (mono-lin (f64+ derr (f64* 0.125 (f64* h2 (rootdata-m3 s)))))
-                         (cfg (make-scancfg s ri w limits k h h3rd ferr excl-lin excl-h3 mono-lin)))
-                    (match (scan-fft-grid cfg 0 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 580 0.0) nil
-                             (f64-vec-ref ri 0) (f64-vec-ref ri 1))
-                      ((res/Err e) (res/Err e))
-                      ((res/Ok xs)
-                       (let ((rs (finish-canonical xs s l r)))
-                         (if (fft-signs-matched-fast? ri w (fx- k 1) rs ferr (f64-vec-ref ri (fxshl k 1)))
-                           (res/Ok rs)
-                           (fallback-roots s ri w k ferr limits l r)))))))))))))))
+              (let* ((ri (car rw)) (w (cdr rw))
+                     (degf (f64 deg))
+                     (h (f64/ 3.141592653589793 (f64 k)))
+                     (h2 (f64* h h)) (h4 (f64* h2 h2)) (h3rd (f64* 0.3333333333333333 h))
+                     (floor (rootdata-eps-p s))
+                     (ferr (f64* 32.0 floor))
+                     (derr (f64+ (rootdata-eps-d s) (f64* 32.0 (f64* floor degf))))
+                     (excl-lin (f64+ ferr (f64+ (f64* 4.0 floor) (f64* 0.125 (f64* h2 (rootdata-curvature s))))))
+                     (excl-h3 (f64+ ferr (f64+ (f64* h3rd derr) (f64+ (f64* 4.0 floor) (f64/ (f64* h4 (rootdata-m4 s)) 384.0)))))
+                     (mono-lin (f64+ derr (f64* 0.125 (f64* h2 (rootdata-m3 s)))))
+                     (cfg (make-scancfg s ri w limits k h h3rd ferr excl-lin excl-h3 mono-lin)))
+                (match (scan-fft-grid cfg 0 (pack-pb -1 0) (f64-vec-make 64 0.0) (f64-vec-make 578 0.0) nil
+                         (f64-vec-ref ri 0) (f64-vec-ref ri 1))
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok xs)
+                   (let ((rs (finish-canonical xs s l r)))
+                     (if (fft-signs-matched-fast? ri w (fx- k 1) rs ferr (f64-vec-ref ri (fxshl k 1)))
+                       (res/Ok rs)
+                       (fallback-roots s ri w k ferr limits l r)))))))))))))
 
   ;; Holds scaled coefficients, reversed/alternating arrays, L1/M2/M3/M4 bounds, and endpoint values from one pass.
   (struct ScaledMeta (cs f64-vec) (pr f64-vec) (prn f64-vec)
     (l1 f64) (m2 f64) (m3 f64) (m4 f64) (lv f64) (rv f64))
 
-  ;; Scales c by inv-s (or 1/s for extreme scales) and computes pr, prn, L1, M2, M3, M4, p(-1), p(+1) in one pass.
+  ;; Branchless fast-path root metadata pass when scale s is in normal range (inv-s > 0, alternating sign step).
+  (def- setup-root-meta-fast ((c f64-vec) (cs !f64-vec) (pr !f64-vec) (prn !f64-vec) (i i64) (n1 i64)
+                              (inv-s f64) (sgn f64) (l1 f64) (m2 f64) (m3 f64) (m4 f64) (lv f64) (rv f64)) -> ScaledMeta
+    (if (fx> i n1) (make-scaledmeta cs pr prn l1 m2 m3 m4 lv rv)
+      (let* ((k (fx- n1 i)) (v (f64* (f64-vec-ref c k) inv-s)) (vn (f64* sgn v))
+             (av (fabs-m v)) (fk (f64 k)) (fk2 (f64* fk fk)) (fk2a (f64* fk2 av)))
+        (setup-root-meta-fast c (f64-vec-set cs k v) (f64-vec-set pr i v) (f64-vec-set prn i vn)
+          (fx+ i 1) n1 inv-s (f64- 0.0 sgn) (f64+ l1 av) (f64+ m2 fk2a)
+          (f64+ m3 (f64* (f64* fk2 fk) av)) (f64+ m4 (f64* (f64* fk2 fk2) av)) (f64+ lv vn) (f64+ rv v)))))
+
+  ;; Scales c by 1/s for extreme scales and computes pr, prn, L1, M2, M3, M4, p(-1), p(+1) in one pass.
   (def- setup-root-meta ((c f64-vec) (cs !f64-vec) (pr !f64-vec) (prn !f64-vec) (i i64) (n1 i64)
                          (s f64) (inv-s f64) (l1 f64) (m2 f64) (m3 f64) (m4 f64) (lv f64) (rv f64)) -> ScaledMeta
-    (if (fx> i n1) (make-scaledmeta cs pr prn l1 m2 m3 m4 lv rv)
-      (let* ((k (fx- n1 i)) (raw (f64-vec-ref c k))
-             (v (if (f64> inv-s 0.0) (f64* raw inv-s) (f64/ raw s)))
-             (vn (if (fx= (fxand k 1) 1) (f64- 0.0 v) v))
-             (av (fabs-m v)) (fk (f64 k)) (fk2 (f64* fk fk)))
-        (setup-root-meta c (f64-vec-set cs k v) (f64-vec-set pr i v) (f64-vec-set prn i vn)
-          (fx+ i 1) n1 s inv-s (f64+ l1 av) (f64+ m2 (f64* fk2 av))
-          (f64+ m3 (f64* (f64* fk2 fk) av)) (f64+ m4 (f64* (f64* fk2 fk2) av))
-          (f64+ lv vn) (f64+ rv v)))))
+    (cond
+      ((f64> inv-s 0.0)
+       (setup-root-meta-fast c cs pr prn i n1 inv-s (if (fx= (fxand (fx- n1 i) 1) 1) -1.0 1.0) l1 m2 m3 m4 lv rv))
+      ((fx> i n1) (make-scaledmeta cs pr prn l1 m2 m3 m4 lv rv))
+      (t
+       (let* ((k (fx- n1 i)) (v (f64/ (f64-vec-ref c k) s))
+              (vn (if (fx= (fxand k 1) 1) (f64- 0.0 v) v))
+              (av (fabs-m v)) (fk (f64 k)) (fk2 (f64* fk fk)) (fk2a (f64* fk2 av)))
+         (setup-root-meta c (f64-vec-set cs k v) (f64-vec-set pr i v) (f64-vec-set prn i vn)
+           (fx+ i 1) n1 s inv-s (f64+ l1 av) (f64+ m2 fk2a)
+           (f64+ m3 (f64* (f64* fk2 fk) av)) (f64+ m4 (f64* (f64* fk2 fk2) av)) (f64+ lv vn) (f64+ rv v))))))
 
   ;; Solves a scaled series inside an arena and maps canonical roots to the physical interval.
   (def- roots-scaled ((c f64-vec) (s f64) (p ch/ChebFun) (limits ch/ChebLimits)) -> (res/Result (list f64) str)

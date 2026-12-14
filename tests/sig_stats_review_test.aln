@@ -237,6 +237,19 @@
          (rel? (f64-vec-ref (at d 2) 0) 1.0 1e-12) (rel? (f64-vec-ref (at d 2) 2) 1.0 1e-12)
          (rel? (f64-vec-ref (at d 0) 0) (f64* 1e-50 1e-50) 1e-15))))
 
+;; Fills deterministic non-Gaussian lanes (uniform and squared uniform) from a Lehmer stream.
+(def- gc64k-mix ((v !f64-vec) (i i64) (n i64) (s i64)) -> f64-vec
+  (if (fx>= i n) v
+    (let* ((s1 (fxmod (fx+ (fx* 48271 s) 11) 2147483647)) (u (f64/ (f64 s1) 2147483647.0)))
+      (gc64k-mix (f64-vec-set v i (if (fx= (fxand i 1) 0) (f64- u 0.5) (f64* u u))) (fx+ i 1) n s1))))
+
+;; Keeps the 64 KiB-nursery (GC64K, --wasm-compact) cost of QR whitening linear: whitening 32768 x 8 rows inside a
+;; whole-call arena copied each n-lane column on every element write (minutes under GC64K).
+(def- gc64k-whiten? () -> bool
+  (let ((x (gc64k-mix (f64-vec-make 262144 0.0) 0 262144 7))
+        (pol (match (ar/sig-stats-limits 1048576 33554432 2000) ((r/Ok l) l) ((r/Err e) (error e)))))
+    (r/ok-p (ic/ica-whiten x 32768 8 'pca pol))))
+
 ;; The package gate runs this oracle across both optimizer levels, GC64K and AArch64.
 (def main () -> str
   (cond
@@ -250,4 +263,5 @@
     ((not (r69-window-zero)) (error "R69 HIGH-1: a loud sample on a window zero flushed the quiet tone"))
     ((not (r69-rate)) (error "R69 MED-2: a tiny or huge rate over- or underflowed a representable density"))
     ((not (r69-cancelled-bins)) (error "R69 LOW-1: an exactly cancelled bin flushed to zero"))
+    ((not (gc64k-whiten?)) (error "GC64K: ica-whiten ran inside a whole-call arena"))
     (t "SIG_STATS_REVIEW_OK ALL_TESTS_PASSED")))

@@ -498,12 +498,50 @@
                  (_2 (close (f64-vec-ref c2b 3) 1.0 1.0e-12 "cancel breslow H00")))
       (r/Ok t))))
 
-;; Runs the columnar Cox dimension sweep, extreme-eta shift check, and heavy-tie / pre-censor / fit regressions.
+;; Verifies block-aligned tiled Cox (n=2500, >=2048) matches untiled CoxColData + FD on Efron/Breslow, zero-beta, extreme z<-4, and pre-censors.
+(def- col-tiled-parity () -> (r/Result bool str)
+  (let* ((sz 2500) (p 5) (lim (c/surv-default-limits))
+         (ts (f64-vec-set (f64-vec-set (col-times (f64-vec-make sz 0.0) 0 sz 2000) 0 0.5) 1 0.5))
+         (e (col-events (i64-vec-make sz 0) 0 sz 2))
+         (x0 (col-design (f64-vec-make (fx* sz p) 0.0) 0 (fx* sz p)))
+         (x1 (f64-vec-set (f64-vec-set x0 15 12.0) (fx* 2200 p) -12.0))
+         (b0 (f64-vec-make p 0.0))
+         (b1 (col-beta (f64-vec-make p 0.0) 0 p))
+         (b2 (f64-vec-from-list '(1.0 -0.5 0.25 -0.25 0.5))))
+    (let-result ((col-lim (c/surv-limits 13000 80))
+                 (ef0-t (named (cx/surv-cox-evaluate ts e x0 b0 'efron 0.5 lim) "tiled ef0"))
+                 (ef0-r (named (cx/surv-cox-evaluate ts e x0 b0 'efron 0.5 col-lim) "col ef0"))
+                 (ef1-t (named (cx/surv-cox-evaluate ts e x0 b1 'efron 0.5 lim) "tiled ef1"))
+                 (ef1-r (named (cx/surv-cox-evaluate ts e x0 b1 'efron 0.5 col-lim) "col ef1"))
+                 (br1-t (named (cx/surv-cox-evaluate ts e x0 b1 'breslow 0.5 lim) "tiled br1"))
+                 (br1-r (named (cx/surv-cox-evaluate ts e x0 b1 'breslow 0.5 col-lim) "col br1"))
+                 (ex-t (named (cx/surv-cox-evaluate ts e x1 b2 'efron 0.25 lim) "tiled extreme z"))
+                 (ex-r (named (cx/surv-cox-evaluate ts e x1 b2 'efron 0.25 col-lim) "col extreme z"))
+                 (_0 (same-lanes ef0-t ef0-r 0 1.0e-11 "tiled vs col ef0"))
+                 (_1 (same-lanes ef1-t ef1-r 0 1.0e-11 "tiled vs col ef1"))
+                 (_2 (same-lanes br1-t br1-r 0 1.0e-11 "tiled vs col br1"))
+                 (_3 (same-lanes ex-t ex-r 0 1.0e-11 "tiled vs col extreme z"))
+                 (_4 (col-fd-check ts e x0 b1 'efron 0.5 ef1-t 0 p lim)))
+      (r/Ok t))))
+
+;; Keeps the 64 KiB-nursery (GC64K, --wasm-compact) cost of a 16384 x 8 tiled Efron fit linear: inside a whole-call
+;; arena every per-element write into the cd-flat and scan vectors copied the vector (minutes under GC64K).
+(def- col-gc64k-fit () -> (r/Result bool str)
+  (let* ((sz 16384) (p 8)
+         (ts (col-times (f64-vec-make sz 0.0) 0 sz 0))
+         (e (col-events (i64-vec-make sz 0) 0 sz 2))
+         (x (col-design (f64-vec-make (fx* sz p) 0.0) 0 (fx* sz p))))
+    (let-result ((_0 (named (cx/surv-cox-fit ts e x p 'efron 0.0 (c/surv-default-limits)) "gc64k tiled fit")))
+      (r/Ok t))))
+
+;; Runs the columnar Cox dimension sweep, extreme-eta shift check, heavy-tie / pre-censor / fit, and tiled parity regressions.
 (def- col-cox-case () -> (r/Result (list int) str)
   (let-result ((_0 (col-dims '(1 2 3 4 5 8 12 17)))
                (_1 (col-extreme-eta))
                (_2 (col-edge-suite))
-               (_3 (col-censor-and-cancel)))
+               (_3 (col-censor-and-cancel))
+               (_4 (col-tiled-parity))
+               (_5 (col-gc64k-fit)))
     (r/Ok (list 1))))
 
 ;; Folds the scale sections into H3_PASS with their exact transcript words, or the first failure of each section.

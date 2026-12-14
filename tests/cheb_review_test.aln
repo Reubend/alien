@@ -348,8 +348,59 @@
     (and bad-k12 bad-k4 bad-kbig bad-dbig bad-deg bad-d0 bad-d9 bad-d15 bad-d2k bad-cnan ok-nyq ok-k8
          bad-out bad-xs bad-neg bad-bigc bad-len bad-alt bad-xnan bad-xinf bad-xbig bad-xdom bad-pnan ok-ev ok-t206 ok-bvp160)))
 
+;; Builds reversed/alternating coeffs for batch evaluation parity tests.
+(def- mk-pr-prn ((c f64-vec) (pr !f64-vec) (prn !f64-vec) (i i64) (n1 i64)) -> (pair f64-vec f64-vec)
+  (if (fx> i n1) (cons pr prn)
+    (let* ((k (fx- n1 i)) (v (f64-vec-ref c k)) (vn (if (fx= (fxand k 1) 1) (f64- 0.0 v) v)))
+      (mk-pr-prn c (f64-vec-set pr i v) (f64-vec-set prn i vn) (fx+ i 1) n1))))
+
+;; Verifies 6-coeff AVX2 Clenshaw and Reinsch batch evaluation across >28-point endpoint runs and extreme-scale adaptive.
+(def- batch-vec6-regressions () -> bool
+  (let* ((l (c/cheb-default-limits))
+         (p (ok (c/cheb-from-fn (lambda ((x f64)) -> f64 (f64+ (m/cos (f64* 90.0 x)) (f64* 0.4 (m/sin (f64* 55.0 x)))))
+                  -1.0 1.0 1.0e-14 l)))
+         (c0 (c/chebfun-coeffs p)) (n1 (fx- (len c0) 1))
+         (pp (mk-pr-prn c0 (f64-vec-make (len c0) 0.0) (f64-vec-make (len c0) 0.0) 0 n1))
+         (gpos (make-grid 0.981 0.999 (f64-vec-make 32 0.0) 0 32))
+         (gmid (make-grid -0.97 0.97 (f64-vec-make 40 0.0) 0 40))
+         (gneg (make-grid -0.999 -0.981 (f64-vec-make 32 0.0) 0 32))
+         (vpos (ok (c/cheb-eval-batch-rd (car pp) (cdr pp) gpos (f64-vec-make 32 0.0) 32)))
+         (vmid (ok (c/cheb-eval-batch-rd (car pp) (cdr pp) gmid (f64-vec-make 40 0.0) 40)))
+         (vneg (ok (c/cheb-eval-batch-rd (car pp) (cdr pp) gneg (f64-vec-make 32 0.0) 32)))
+         (p-big (ok (c/cheb-from-fn (lambda ((_x f64)) -> f64 1.0e305) -1.0 1.0 1.0e-13 l))))
+    (and (eval-vec-matches p gpos vpos 0 32 1.0e-13)
+         (eval-vec-matches p gmid vmid 0 40 1.0e-13)
+         (eval-vec-matches p gneg vneg 0 32 1.0e-13)
+         (near "huge constant adaptive" (ok (c/cheb-eval p-big 0.25)) 1.0e305 1.0e292))))
+
+;; Builds alternating harmonic coefficients (-1)^k/(k+1) for k < n.
+(def- alt-harmonic ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v
+    (alt-harmonic (f64-vec-set v i (f64/ (if (fx= (fxand i 1) 0) 1.0 -1.0) (f64 (fx+ i 1)))) (fx+ i 1) n)))
+
+;; Checks vector results against scalar cheb-eval bit for bit.
+(def- bitwise-eval? ((p c/ChebFun) (xs f64-vec) (vs f64-vec) (i i64) (nx i64)) -> bool
+  (cond
+    ((fx>= i nx) t)
+    ((= (f64->bits (ok (c/cheb-eval p (f64-vec-ref xs i)))) (f64->bits (f64-vec-ref vs i)))
+     (bitwise-eval? p xs vs (fx+ i 1) nx))
+    (t nil)))
+
+;; Keeps the 64 KiB-nursery (GC64K, --wasm-compact) cost of an adaptive build that reaches the 65536-point grid
+;; linear (a whole-call arena copied the grid vectors per element write), and keeps the vector Clenshaw kernels
+;; bitwise equal to scalar cheb-eval, x = +-1 included (a fused x2*p + c - q reassociation lost c there).
+(def- gc64k-adaptive-and-vec-parity () -> bool
+  (let* ((big (c/cheb-from-fn (lambda ((x f64)) -> f64 (m/sin (f64* 40000.0 x))) -1.0 1.0 1.0e-12
+                (c/make-cheblimits 65536 256)))
+         (p (ok (c/cheb-new (alt-harmonic (f64-vec-make 1001 0.0) 0 1001) -1.0 1.0)))
+         (xs (make-grid -1.0 1.0 (f64-vec-make 41 0.0) 0 41))
+         (vs (ok (c/cheb-eval-vec p xs))))
+    (and (match big ((r/Ok f) (fx> (len (c/chebfun-coeffs f)) 40000)) ((r/Err _) nil))
+         (bitwise-eval? p xs vs 0 41))))
+
 ;; One pure entry point exercises all cases during cross-target verification.
 (def main () -> str
   (if (and (steep) (thin) (clustered) (touching) (quartics) (local) (resolution)
-           (fft-multiple-roots) (spectral-edge-regressions) (helper-validation-regressions))
+           (fft-multiple-roots) (spectral-edge-regressions) (helper-validation-regressions)
+           (batch-vec6-regressions) (gc64k-adaptive-and-vec-parity))
     "CHEB_REVIEW_OK" (error "cheb review regression")))

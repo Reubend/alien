@@ -115,18 +115,37 @@
            ((v1 !f64-vec) (f64-vec-set v (fx* i 2) (f64+ a (f64* 0.3 b)))))
       (fill-ica-scaled (f64-vec-set v1 (fx+ (fx* i 2) 1) (f64- b (f64* 0.2 a))) (fx+ i 1) n sc))))
 
-;; Verifies extreme-scale ICA centering (1e-310 / 1e305) and O(1)-stack deflation loop over 1500 steps.
+;; Builds a 2-channel dataset with extreme mixed scales (1.0 and 1e-120) or an outlier spike (>40 sigma).
+(def- fill-ica-mixed ((v !f64-vec) (i i64) (n i64) (sc2 f64) (spike f64)) -> f64-vec
+  (if (fx>= i n) v
+    (let* ((a (if (and (fx= i 0) (f64> spike 0.0)) spike (f64 (fx- (fxmod (fx* i 17) 23) 11))))
+           (b (f64* sc2 (f64 (fx- (fxmod (fx* i 31) 29) 14))))
+           ((v1 !f64-vec) (f64-vec-set v (fx* i 2) a)))
+      (fill-ica-mixed (f64-vec-set v1 (fx+ (fx* i 2) 1) b) (fx+ i 1) n sc2 spike))))
+
+;; Verifies extreme-scale ICA centering (1e-310 / 1e305), O(1)-stack deflation, partial tiles (n=1500),
+;; extreme outlier (>40 sigma) tanh fallback, single-channel (c=1), and sub-1e-100 mixed-scale QR.
 (def- ica-regress? () -> bool
   (let* ((pol (limits 1048576 33554432 2000))
          (x-sub (fill-ica-scaled (f64-vec-make 80 0.0) 0 40 1.0e-310))
          (x-big (fill-ica-scaled (f64-vec-make 80 0.0) 0 40 1.0e305))
          (x-norm (fill-ica-scaled (f64-vec-make 80 0.0) 0 40 1.0))
+         (x-part (fill-ica-scaled (f64-vec-make 3000 0.0) 0 1500 1.0))
+         (x-spk (fill-ica-mixed (f64-vec-make 4000 0.0) 0 2000 1.0 1.0e4))
+         (x-tiny (fill-ica-mixed (f64-vec-make 80 0.0) 0 40 1.0e-120 0.0))
+         (x-c1 (f64-vec-from-list (list -2.0 -1.0 0.5 1.0 1.5)))
          (sub-ok (match (ic/ica-whiten x-sub 40 2 'pca pol)
                    ((r/Err msg) (equal msg "ica: unrepresentable zero-mean whitening"))
                    ((r/Ok _) nil)))
          (big-ok (r/ok-p (ic/ica-whiten x-big 40 2 'pca pol)))
-         (defl-ok (r/ok-p (ic/ica-fit x-norm 40 2 'deflation 'logcosh 1500 0.0 pol))))
-    (and sub-ok big-ok defl-ok)))
+         (defl-ok (r/ok-p (ic/ica-fit x-norm 40 2 'deflation 'logcosh 1500 0.0 pol)))
+         (part-ok (and (r/ok-p (ic/ica-fit x-part 1500 2 'symmetric 'logcosh 10 0.0 pol))
+                       (r/ok-p (ic/ica-fit x-part 1500 2 'symmetric 'exp 5 0.0 pol))
+                       (r/ok-p (ic/ica-fit x-part 1500 2 'symmetric 'cube 5 0.0 pol))))
+         (spk-ok (r/ok-p (ic/ica-fit x-spk 2000 2 'symmetric 'logcosh 10 0.0 pol)))
+         (tiny-ok (r/err-p (ic/ica-whiten x-tiny 40 2 'pca pol)))
+         (c1-ok (r/ok-p (ic/ica-fit x-c1 5 1 'symmetric 'logcosh 5 0.0 pol))))
+    (and sub-ok big-ok defl-ok part-ok spk-ok tiny-ok c1-ok)))
 
 ;; Returns the exact trial accounting only if the entire validation campaign completed.
 (def main () -> str
