@@ -247,11 +247,14 @@
          (c-ptra (cat (mk-bytes '(72 141 5) nil) (rel32 (fx+ fs 7) us) (mk-bytes '(72 131 192 40 255 224) nil)))
          (c-deta (cat (mk-bytes '(72 141 5) nil) (rel32 (fx+ fs 7) t-det) (mk-bytes '(72 131 192 64 255 208 195) nil)))
          (d-upp (patch-user-mir-raw dump "xfn_1" "(46 10412405593152) (46 10412405593152)"))
-         (d-unbr (patch-user-mir-raw dump "xfn_1" "(46 10412405593152) (46 10412405593152)")))
+         (d-unbr (patch-user-mir-raw dump "xfn_1" "(46 10412405593152) (46 10412405593152)"))
+         (d-bad191 (patch-user-mir-raw dump "xfn_1" "(191 99) (21)")))
     (+ (patch-item-full irv wd elf d-upp u-it 0 c-ppjmp 204 "(edges (addr \"xfn_1\"))"
          "R2 exploit u_ppjmp: raw-byte USER-MIR op 46 rejected" "malformed or raw-byte USER-MIR")
        (patch-item-full irv wd elf d-unbr u-it 0 c-nbrw 204 "(edges (tail \"xfn_1\"))"
          "R2 exploit u_nbrw: raw-byte USER-MIR neighbor write rejected" "malformed or raw-byte USER-MIR")
+       (patch-item-full irv wd elf d-bad191 u-it 0 c-ppjmp 204 "(edges)"
+         "R2 exploit u_bad191: out-of-range align32 (191 99) rejected" "malformed or raw-byte USER-MIR")
        (patch-item-full irv wd elf dump rt-it 0 c-ppjmp 204 "(edges (addr \"rt_w1d_fmt_sym\"))"
          "R2 exploit ppjmp: code-pointer arithmetic into P' rejected" "rt template")
        (patch-item-full irv wd elf dump rt-it 0 c-ptra 204 "(edges (addr \"xfn_1\"))"

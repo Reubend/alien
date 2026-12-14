@@ -1382,7 +1382,42 @@
         m (at b 3)))
     (map) (at af 1)))
 
-;; The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
+;; Refine `r` (and unmodified inputs of a preceding `orr-r`, skipping pure stores) to tag0, honoring GPR write mask `wr`.
+(def- xav-a64-csp-refine-tag0-pair-wr ((st vec) (v vec) (ps i64) (idx i64) (r i64) (wr i64) (gcs map)) -> vec
+  (let* ((s1 (xav-a64-csp-refine-tag0 st r gcs))
+         (j0 (if (and (fx> idx (fx+ ps 1)) (member (car (at v (fx- idx 1))) '(stur-x str-x stp-off))) (fx- idx 2) (fx- idx 1))))
+    (if (fx>= j0 ps)
+      (let ((p2 (at v j0)))
+        (if (and (eq (car p2) 'orr-r) (equal (xav-i1 p2) r) (fixnump (xav-i2 p2)) (fixnump (xav-i3 p2)))
+          (let* ((a (xav-i2 p2)) (b (xav-i3 p2))
+                 (s2 (if (and (fx>= a 0) (fx< a 31) (fx= (fxand wr (xav-bit a)) 0)) (xav-a64-csp-refine-tag0 s1 a gcs) s1)))
+            (if (and (fx>= b 0) (fx< b 31) (fx= (fxand wr (xav-bit b)) 0)) (xav-a64-csp-refine-tag0 s2 b gcs) s2))
+          s1))
+      s1)))
+
+;; Scan backward in basic block `v[ps, idx]` for `(and-bm r src 0 2)` defining `r` before a zero-branch on `r`,
+;; tracking GPRs written after the candidate in `wr` (stopping on calls or any other write to `r`); if found and
+;; `src` was not overwritten in `(idx, branch)`, refine `src` (and unmodified `orr-r` inputs) to `tag0`.
+(def- xav-a64-csp-refine-and-bm-zero ((st vec) (v vec) (ps i64) (idx i64) (r i64) (wr i64) (gcs map)) -> vec
+  (if (or (fx< idx ps) (fx< r 0) (fx>= r 31))
+    st
+    (let* ((ins (at v idx))
+           (op (car ins)))
+      (cond
+        ((member op '(bl blr hvc smc svc)) st)
+        ((and (eq op 'and-bm) (equal (xav-i1 ins) r) (fixnump (xav-i2 ins))
+              (equal (xav-i3 ins) 0) (equal (xav-i4 ins) 2))
+         (let ((src (xav-i2 ins)))
+           (if (and (fx>= src 0) (fx< src 31) (fx= (fxand wr (xav-bit src)) 0))
+             (xav-a64-csp-refine-tag0-pair-wr st v ps idx src wr gcs)
+             st)))
+        (t
+         (let ((wm (xav-a64-gpr-write-mask ins)))
+           (if (not (fx= (fxand wm (xav-bit r)) 0))
+             st
+             (xav-a64-csp-refine-and-bm-zero st v ps (fx- idx 1) r (fxor wr wm) gcs))))))))
+
+;; Token abstract interpretation entry point (A-CSP-2..6) for one entry.
 (def- xav-a64-csp-tokens ((prep vec) af (v vec) (cm map) (sm map) b (bound map) (dm map) (nn i64) (fent list) (sp vec) (al map)) -> (? str)
   (let* ((n (vec-len v))
          (ov (if (vecp b) (at b 0) (apply vec (xav-a64-csp-nils n nil))))
