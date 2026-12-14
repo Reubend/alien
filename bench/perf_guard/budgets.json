@@ -17,13 +17,13 @@
     "size.compiler.bytes": 17825792
   },
   "sizes": {
-    "size.compiler.bytes": 39105968,
+    "size.compiler.bytes": 38359248,
     "size.deltablue_o2_wasm32.bytes": 172432,
     "size.hello_o1_wasm32.bytes": 4091,
     "size.hello_o1_x64.bytes": 199224,
     "size.mini_o1_x64.bytes": 325072,
     "size.queens_o1_wasm32.bytes": 62835,
-    "size.src.loc": 514669
+    "size.src.loc": 509718
   },
   "profiles": [
     {
