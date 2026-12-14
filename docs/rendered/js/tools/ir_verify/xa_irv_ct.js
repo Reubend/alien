@@ -2988,14 +2988,20 @@ function xcbClobber(st, mask, base, r) {
   }
 }
 
-/** True when a runtime helper takes a 7th argument spilled to x86-64 TCB extra-arg slot gs:[512]. */
-/** @param {string} name @returns {boolean} */
-function xcbRtExtraArgP(name) {
+/** Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520]. */
+/** @param {string} name @returns {bigint} */
+function xcbRtExtraArgc(name) {
   const kind = xctRtKind(name);
-  return (
-    al_equal(kind, "argon2-fill") ||
-    (al_equal(kind, "sslot-seal-into") || al_equal(kind, "sslot-open-into"))
-  );
+  if (al_equal(kind, "sslot-quic-seal")) {
+    return 2n;
+  } else if ((al_equal(kind, "argon2-fill") ||
+    al_equal(kind, "sslot-seal-into") ||
+    al_equal(kind, "sslot-open-into") ||
+    al_equal(kind, "sslot-quic-open"))) {
+    return 1n;
+  } else {
+    return 0n;
+  }
 }
 
 /** Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public. */
@@ -3109,14 +3115,19 @@ function xcbRtCall(c, st, name, idx) {
     const c0 = xcbRtSelfCheck(c, st, name, idx);
     const baseArgs = xcbArgAvs(st);
     const site = ((c.get("fn") ?? null) + "@" + al_str(idx));
-    const [c1, args] = (
-  al_truthy(xcbRtExtraArgP(name))
-    ? (() => {
-      const [ce, a6] = xcbTcPathLoad(c0, st, 512n, where);
-      return [ce, append(baseArgs, [a6])];
-    })()
-    : [c0, baseArgs]
-);
+    const [c1, args] = (() => {
+  const ec = xcbRtExtraArgc(name);
+  if ((ec === 1n)) {
+    const [ce, a6] = xcbTcPathLoad(c0, st, 512n, where);
+    return [ce, append(baseArgs, [a6])];
+  } else if ((ec === 2n)) {
+    const [ce1, a6] = xcbTcPathLoad(c0, st, 512n, where);
+    const [ce2, a7] = xcbTcPathLoad(ce1, st, 520n, where);
+    return [ce2, append(baseArgs, [a6, a7])];
+  } else {
+    return [c0, baseArgs];
+  }
+})();
     const [c2, r, handled] = xctRtApply(c1, name, args, site, where);
     if ((!al_truthy(handled))) {
       return [xctViol(c2, (where + ": call to unaudited runtime helper " + name + " (fail closed)")), null];
@@ -3172,7 +3183,9 @@ function xcbRtWriteAv(name, args) {
       al_equal(kind, "sbpush-slice") ||
       al_equal(kind, "argon2-fill") ||
       al_equal(kind, "sslot-seal-into") ||
-      al_equal(kind, "sslot-open-into")))) {
+      al_equal(kind, "sslot-open-into") ||
+      al_equal(kind, "sslot-quic-seal") ||
+      al_equal(kind, "sslot-quic-open")))) {
     return xctSec();
   } else {
     return null;

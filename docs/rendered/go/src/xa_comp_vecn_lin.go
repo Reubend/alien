@@ -1309,6 +1309,8 @@ func xaVlinSvSetSubtag(rtn any) any {
 		alEqual(rtn, "rt_fbip_u8_vec_fill") ||
 		alEqual(rtn, "rt_b_secret_slot_aead_seal_into") ||
 		alEqual(rtn, "rt_fbip_secret_slot_aead_seal_into") ||
+		alEqual(rtn, "rt_b_secret_slot_quic_1rtt_seal_into") ||
+		alEqual(rtn, "rt_fbip_secret_slot_quic_1rtt_seal_into") ||
 		alEqual(rtn, "rt_b_u8_vec_lut256") ||
 		alEqual(rtn, "rt_fbip_u8_vec_lut256") ||
 		alEqual(rtn, "rt_b_u8_vec_swizzle4") ||

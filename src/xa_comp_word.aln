@@ -68,6 +68,8 @@
     ((equal name "secret-slot-aead-open-into") (list 7 "rt_b_secret_slot_aead_open_into" "rt_clo_secret_slot_aead_open_into"))
     ((equal name "secret-slot-tls13-seal") (list 5 "rt_b_secret_slot_tls13_seal" "rt_clo_secret_slot_tls13_seal"))
     ((equal name "secret-slot-tls13-open") (list 4 "rt_b_secret_slot_tls13_open" "rt_clo_secret_slot_tls13_open"))
+    ((equal name "secret-slot-quic-1rtt-seal-into") (list 8 "rt_b_secret_slot_quic_1rtt_seal_into" "rt_clo_secret_slot_quic_1rtt_seal_into"))
+    ((equal name "secret-slot-quic-1rtt-open-into") (list 7 "rt_b_secret_slot_quic_1rtt_open_into" "rt_clo_secret_slot_quic_1rtt_open_into"))
     ((equal name "secret-slot-hmac-into") (list 3 "rt_b_secret_slot_hmac_into" "rt_clo_secret_slot_hmac_into"))
     ((equal name "secret-slot-hkdf-expand") (list 4 "rt_b_secret_slot_hkdf_expand" "rt_clo_secret_slot_hkdf_expand"))
     ((equal name "secret-slot-hkdf-iv12") (list 3 "rt_b_secret_slot_hkdf_iv12" "rt_clo_secret_slot_hkdf_iv12"))
@@ -231,6 +233,8 @@
     ((and (equal argc 5) (xa-str-in hn "secret-slot-aead-seal" "secret-slot-tls13-seal")) "str")
     ((and (equal argc 7) (equal hn "secret-slot-aead-seal-into")) "u8-vec")
     ((and (equal argc 7) (equal hn "secret-slot-aead-open-into")) "opt:u8-vec")
+    ((and (equal argc 8) (equal hn "secret-slot-quic-1rtt-seal-into")) "u8-vec")
+    ((and (equal argc 7) (equal hn "secret-slot-quic-1rtt-open-into")) "opt:u8-vec")
     ((and (equal argc 7) (equal hn "i32-vec-argon2-fill-block")) "i32-vec")
     ((and (equal argc 6) (equal hn "i32-vec-vp8l-xform")) "i32-vec")
     ((and (equal argc 5) (equal hn "i32-vec-jpeg-idct8x8")) "i32-vec")
@@ -284,6 +288,10 @@
     ((and (equal argc 4) (equal hn "secret-slot-tls13-open")) (if (fx< idx 3) 1 "str"))
     ((and (equal argc 7) (xa-str-in hn "secret-slot-aead-seal-into" "secret-slot-aead-open-into"))
      (cond ((or (equal idx 0) (equal idx 5)) "u8-vec") ((or (equal idx 3) (equal idx 4)) "str") (t 1)))
+    ((and (equal argc 8) (equal hn "secret-slot-quic-1rtt-seal-into"))
+     (cond ((or (equal idx 0) (equal idx 6)) "u8-vec") ((equal idx 3) "int") (t 1)))
+    ((and (equal argc 7) (equal hn "secret-slot-quic-1rtt-open-into"))
+     (cond ((or (equal idx 0) (equal idx 5)) "u8-vec") ((equal idx 3) "int") (t 1)))
     ((and (equal argc 7) (equal hn "i32-vec-argon2-fill-block"))
      (cond ((equal idx 0) "i32-vec") ((or (equal idx 2) (equal idx 4)) 0) (t 1)))
     ((and (equal argc 6) (equal hn "i32-vec-vp8l-xform"))
@@ -377,6 +385,7 @@
                     "rt_b_u8_vec_copy" "rt_fbip_u8_vec_copy"
                     "rt_b_u8_vec_fill" "rt_fbip_u8_vec_fill"
                     "rt_b_secret_slot_aead_seal_into" "rt_fbip_secret_slot_aead_seal_into"
+                    "rt_b_secret_slot_quic_1rtt_seal_into" "rt_fbip_secret_slot_quic_1rtt_seal_into"
                     "rt_b_u8_vec_byte_op" "rt_fbip_u8_vec_byte_op"
                     "rt_b_u8_vec_lut256" "rt_fbip_u8_vec_lut256"
                     "rt_b_u8_vec_swizzle4" "rt_fbip_u8_vec_swizzle4"
@@ -520,6 +529,7 @@
 (def xa-word-rt-arity7-p (rtn)
   (xa-str-in rtn "rt_b_u8_vec_deinterleave" "rt_fbip_u8_vec_deinterleave"
              "rt_b_u8_vec_interleave" "rt_fbip_u8_vec_interleave"
+             "rt_b_secret_slot_quic_1rtt_open_into" "rt_fbip_secret_slot_quic_1rtt_open_into"
              "rt_b_i32_vec_argon2_fill_block" "rt_fbip_i32_vec_argon2_fill_block"
              "rt_b_i64_vec_jpeg_fdct8x8" "rt_fbip_i64_vec_jpeg_fdct8x8"))
 
@@ -528,7 +538,8 @@
   (xa-str-in rtn "rt_b_u8_vec_byte_op" "rt_fbip_u8_vec_byte_op"
              "rt_b_u8_vec_macc_u8" "rt_fbip_u8_vec_macc_u8"
              "rt_b_u8_vec_resample_h" "rt_fbip_u8_vec_resample_h"
-             "rt_b_u8_vec_resample_v16" "rt_fbip_u8_vec_resample_v16"))
+             "rt_b_u8_vec_resample_v16" "rt_fbip_u8_vec_resample_v16"
+             "rt_b_secret_slot_quic_1rtt_seal_into" "rt_fbip_secret_slot_quic_1rtt_seal_into"))
 
 ;; Runtime labels taking exactly four arguments for the backend ABI descriptors: the range hashes, AEAD seal/open, the
 ;; Keccak sponge, the NTT, the SHA-512 hardware compressor, IEEE CRC-32 / Adler-32 checksums, and u8-vec-fill.

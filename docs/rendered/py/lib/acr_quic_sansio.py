@@ -1,5 +1,6 @@
-# [Alien pure view (python) | 22 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 25 fns, 0 structs | 0 effectful]
 from __future__ import annotations
+from collections.abc import Sequence
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
@@ -9,7 +10,7 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
 
 # module acr_quic_sansio
 
-# export: acr-quic-sansio-init-ctx, acr-quic-sansio-port, acr-quic-sansio-discard-hs-keys!, acr-quic-sansio-ku-retire-prev!, acr-quic-sansio-slots-live-p, acr-quic-sansio-epoch-keys-open, acr-quic-sansio-epoch-keys-live-p, acr-quic-sansio-epoch-seal-1rtt, acr-quic-sansio-epoch-open-1rtt, acr-quic-sansio-epoch-hp-mask, acr-quic-sansio-epoch-keys-wipe!, acr-quic-sansio-build-server-flight, acr-quic-sansio-srv-seal-1rtt, acr-quic-sansio-srv-open-1rtt, acr-quic-sansio-srv-ku-advance!
+# export: acr-quic-sansio-init-ctx, acr-quic-sansio-port, acr-quic-sansio-discard-hs-keys!, acr-quic-sansio-ku-retire-prev!, acr-quic-sansio-slots-live-p, acr-quic-sansio-epoch-keys-open, acr-quic-sansio-epoch-keys-live-p, acr-quic-sansio-epoch-seal-1rtt, acr-quic-sansio-epoch-open-1rtt, acr-quic-sansio-epoch-hp-mask, acr-quic-sansio-epoch-protect-1rtt-into, acr-quic-sansio-epoch-unprotect-1rtt-into, acr-quic-sansio-epoch-unprotect-1rtt-into!, acr-quic-sansio-epoch-keys-wipe!, acr-quic-sansio-build-server-flight, acr-quic-sansio-srv-seal-1rtt, acr-quic-sansio-srv-open-1rtt, acr-quic-sansio-srv-ku-advance!
 
 import result as res
 
@@ -164,6 +165,21 @@ def acr_quic_sansio__acr_quic_sansio_epoch_open_1rtt(k: core.Qso1rttkeys, pn: in
 # Compute 5-byte 1-RTT AES-128-ECB header protection mask using cached HP key slot.
 def acr_quic_sansio__acr_quic_sansio_epoch_hp_mask(k: core.Qso1rttkeys, tx_p: bool, sample16: str) -> res.Result[str, str]:
     return core.qso_epoch_hp_mask(k, tx_p, sample16)
+
+# Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB HP in place) using cached 44 B key bundle.
+# !unique: pkt: !u8-vec, -> !u8-vec
+def acr_quic_sansio__acr_quic_sansio_epoch_protect_1rtt_into(pkt: list[int], k: core.Qso1rttkeys, pn: int, pn_off: int, pn_len: int, pt: Sequence[int], pt_len: int) -> list[int]:
+    return core.qso_epoch_protect_1rtt_into(pkt, k, pn, pn_off, pn_len, pt, pt_len)
+
+# Zero-allocation 1-RTT packet unprotection (HP removal + PN recovery + AEAD open); nil on auth failure.
+# !unique: dst: !u8-vec
+def acr_quic_sansio__acr_quic_sansio_epoch_unprotect_1rtt_into(dst: list[int], k: core.Qso1rttkeys, largest_pn: int, pn_off: int, pkt: Sequence[int], pkt_len: int) -> list[int] | None:
+    return core.qso_epoch_unprotect_1rtt_into(dst, k, largest_pn, pn_off, pkt, pkt_len)
+
+# Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+# !unique: dst: !u8-vec, -> !u8-vec
+def acr_quic_sansio__acr_quic_sansio_epoch_unprotect_1rtt_into_bang(dst: list[int], k: core.Qso1rttkeys, largest_pn: int, pn_off: int, pkt: Sequence[int], pkt_len: int) -> list[int]:
+    return core.qso_epoch_unprotect_1rtt_into_bang(dst, k, largest_pn, pn_off, pkt, pkt_len)
 
 # Deterministically wipe every SecretSlot in Qso1RttKeys k.
 def acr_quic_sansio__acr_quic_sansio_epoch_keys_wipe_bang(k: core.Qso1rttkeys) -> core.Qso1rttkeys:

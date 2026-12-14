@@ -843,12 +843,14 @@ export function xaAirLRoUpdIdx(bn: unknown, argc: unknown): unknown {
       (al_equal(bn, "u8-vec-blit-2d") ||
         al_equal(bn, "u8-vec-macc-u8") ||
         al_equal(bn, "u8-vec-resample-h") ||
-        al_equal(bn, "u8-vec-resample-v16"))) ||
+        al_equal(bn, "u8-vec-resample-v16") ||
+        al_equal(bn, "secret-slot-quic-1rtt-seal-into"))) ||
     ((argc === 7n) &&
       (al_equal(bn, "u8-vec-deinterleave") ||
         al_equal(bn, "u8-vec-interleave") ||
         al_equal(bn, "secret-slot-aead-seal-into") ||
         al_equal(bn, "secret-slot-aead-open-into") ||
+        al_equal(bn, "secret-slot-quic-1rtt-open-into") ||
         al_equal(bn, "i32-vec-argon2-fill-block") ||
         al_equal(bn, "i64-vec-jpeg-fdct8x8"))) ||
     ((argc === 6n) && (al_equal(bn, "u8-vec-lut256") || al_equal(bn, "u8-vec-swizzle4"))) ||
@@ -896,7 +898,9 @@ export function xaAirLRoUpdBase(bn: unknown): unknown {
     al_equal(bn, "u8-vec-png-unfilter-row") ||
     al_equal(bn, "u8-vec-vp8-lpf") ||
     al_equal(bn, "secret-slot-aead-seal-into") ||
-    al_equal(bn, "secret-slot-aead-open-into"))) {
+    al_equal(bn, "secret-slot-aead-open-into") ||
+    al_equal(bn, "secret-slot-quic-1rtt-seal-into") ||
+    al_equal(bn, "secret-slot-quic-1rtt-open-into"))) {
     return "u8-vec";
   } else if ((al_equal(bn, "i64-vec-ntt") ||
     al_equal(bn, "i64-vec-pqmul") ||

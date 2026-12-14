@@ -7400,30 +7400,50 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                                                                     (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_tls13_open", rt_names)))),
                                                                                     [&]() -> AlVal {
                                                                                       return al_or(
-                                                                                        (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aes128_ecb", rt_names)))),
+                                                                                        (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_quic_1rtt_seal_into", rt_names)))),
                                                                                         [&]() -> AlVal {
                                                                                           return al_or(
-                                                                                            (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_hmac_into", rt_names)))),
+                                                                                            (!(al_is_null(xa_sb_has_p("rt_fbip_secret_slot_quic_1rtt_seal_into", rt_names)))),
                                                                                             [&]() -> AlVal {
                                                                                               return al_or(
-                                                                                                (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_hkdf_expand", rt_names)))),
+                                                                                                (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_quic_1rtt_open_into", rt_names)))),
                                                                                                 [&]() -> AlVal {
                                                                                                   return al_or(
-                                                                                                    (!(al_is_null(xa_sb_has_p("rt_b_bytes_sha512", rt_names)))),
+                                                                                                    (!(al_is_null(xa_sb_has_p("rt_fbip_secret_slot_quic_1rtt_open_into", rt_names)))),
                                                                                                     [&]() -> AlVal {
                                                                                                       return al_or(
-                                                                                                        (!(al_is_null(xa_sb_has_p("rt_b_bytes_sha384", rt_names)))),
+                                                                                                        (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_aes128_ecb", rt_names)))),
                                                                                                         [&]() -> AlVal {
                                                                                                           return al_or(
-                                                                                                            (!(al_is_null(xa_sb_has_p("rt_b_i32_vec_argon2_fill_block", rt_names)))),
+                                                                                                            (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_hmac_into", rt_names)))),
                                                                                                             [&]() -> AlVal {
                                                                                                               return al_or(
-                                                                                                                (!(al_is_null(xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", rt_names)))),
+                                                                                                                (!(al_is_null(xa_sb_has_p("rt_b_secret_slot_hkdf_expand", rt_names)))),
                                                                                                                 [&]() -> AlVal {
                                                                                                                   return al_or(
-                                                                                                                    (!(al_is_null(xa_sb_has_p("rt_w1d_pqc_hw_flags", rt_names)))),
+                                                                                                                    (!(al_is_null(xa_sb_has_p("rt_b_bytes_sha512", rt_names)))),
                                                                                                                     [&]() -> AlVal {
-                                                                                                                      return xa_rt_aead_simd_needed_p(rt_names);
+                                                                                                                      return al_or(
+                                                                                                                        (!(al_is_null(xa_sb_has_p("rt_b_bytes_sha384", rt_names)))),
+                                                                                                                        [&]() -> AlVal {
+                                                                                                                          return al_or(
+                                                                                                                            (!(al_is_null(xa_sb_has_p("rt_b_i32_vec_argon2_fill_block", rt_names)))),
+                                                                                                                            [&]() -> AlVal {
+                                                                                                                              return al_or(
+                                                                                                                                (!(al_is_null(xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", rt_names)))),
+                                                                                                                                [&]() -> AlVal {
+                                                                                                                                  return al_or(
+                                                                                                                                    (!(al_is_null(xa_sb_has_p("rt_w1d_pqc_hw_flags", rt_names)))),
+                                                                                                                                    [&]() -> AlVal {
+                                                                                                                                      return xa_rt_aead_simd_needed_p(rt_names);
+                                                                                                                                    }
+                                                                                                                                  );
+                                                                                                                                }
+                                                                                                                              );
+                                                                                                                            }
+                                                                                                                          );
+                                                                                                                        }
+                                                                                                                      );
                                                                                                                     }
                                                                                                                   );
                                                                                                                 }

@@ -3798,6 +3798,10 @@ func xaRtAeadNeededP(_ rtNames: Any?) -> Any? {
         (xaSbHasP("rt_fbip_secret_slot_aead_open_into", rtNames)) != nil ||
         (xaSbHasP("rt_b_secret_slot_tls13_seal", rtNames)) != nil ||
         (xaSbHasP("rt_b_secret_slot_tls13_open", rtNames)) != nil ||
+        (xaSbHasP("rt_b_secret_slot_quic_1rtt_seal_into", rtNames)) != nil ||
+        (xaSbHasP("rt_fbip_secret_slot_quic_1rtt_seal_into", rtNames)) != nil ||
+        (xaSbHasP("rt_b_secret_slot_quic_1rtt_open_into", rtNames)) != nil ||
+        (xaSbHasP("rt_fbip_secret_slot_quic_1rtt_open_into", rtNames)) != nil ||
         (xaSbHasP("rt_b_secret_slot_aes128_ecb", rtNames)) != nil ||
         (xaSbHasP("rt_b_secret_slot_hmac_into", rtNames)) != nil ||
         (xaSbHasP("rt_b_secret_slot_hkdf_expand", rtNames)) != nil ||

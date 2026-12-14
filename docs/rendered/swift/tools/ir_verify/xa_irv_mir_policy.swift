@@ -1458,7 +1458,10 @@ private func xavAmirRtArityBHi(_ nm: String, _ c5: Int64) -> Int64 {
             nm == "rt_b_sys_getcwd" ||
             nm == "rt_b_self") {
             return 0
-        } else if (nm == "rt_b_secret_slot_aead_seal_into" || nm == "rt_b_secret_slot_aead_open_into") {
+        } else if (nm == "rt_b_secret_slot_aead_seal_into" ||
+            nm == "rt_b_secret_slot_aead_open_into" ||
+            nm == "rt_b_secret_slot_quic_1rtt_seal_into" ||
+            nm == "rt_b_secret_slot_quic_1rtt_open_into") {
             return 6
         } else if (nm == "rt_b_secret_slot_aead_seal" ||
             nm == "rt_b_secret_slot_aead_open" ||

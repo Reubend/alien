@@ -352,6 +352,21 @@
          (open-f (must (qso/qso-epoch-open-1rtt ek 77 "SHDR77" s-ct)))
          ((sct-u !u8-vec) (u8-vec-copy-str (u8-vec-make (len s-ct) 0) 0 s-ct))
          (open-u (qso/qso-epoch-open-1rtt-into (u8-vec-make (len pt) 0) ek 77 "SHDR77" sct-u (len s-ct)))
+         ;; Zero-allocation fused 1-RTT packet protection (protect-1rtt-into / unprotect-1rtt-into!) on Qso1RttKeys
+         (ek-srv (must (qso/qso-epoch-keys-open
+                         (qso/make-qsoctx 99 1 (qso/QSO-SUITE-GCM128) (qso/QSO-AEAD-LIMIT-GCM) 0 0 0 0 nil nil srv-app0 ""))))
+         (pkt-len (fx+ 13 (fx+ (len pt) 16)))
+         ((qpkt0 !u8-vec) (u8-vec-copy-str (u8-vec-make pkt-len 0) 0 (cat (bytes-byte 67) "QSO1DCID")))
+         ((qpkt1 !u8-vec) (qso/qso-epoch-protect-1rtt-into qpkt0 ek 42 9 4 pt-u (len pt)))
+         ((qdst0 !u8-vec) (u8-vec-make pkt-len 165))
+         ((qdst1 !u8-vec) (qso/qso-epoch-unprotect-1rtt-into! qdst0 ek-srv 41 9 qpkt1 pkt-len))
+         (qpn-rec (u8-vec-u56-at qdst1 (fx- pkt-len 16)))
+         (qhdr-rec (u8-vec-u32-at qdst1 (fx- pkt-len 8)))
+         (qpt-rec (u8-vec-u32-at qdst1 (fx- pkt-len 4)))
+         (qpt-out (bytes-from-tvec qdst1 13 (len pt)))
+         ((qbad !u8-vec) (u8-vec-set qpkt1 (fx- pkt-len 1) (fxxor (u8-vec-ref qpkt1 (fx- pkt-len 1)) 1)))
+         (qbad-open (qso/qso-epoch-unprotect-1rtt-into (u8-vec-make pkt-len 0) ek-srv 41 9 qbad pkt-len))
+         (_weks (qso/qso-epoch-keys-wipe! ek-srv))
          (n
            (ck
              (and (qso/qso-epoch-keys-live-p ek)
@@ -364,14 +379,17 @@
                (equal open-f pt)
                (u8-vecp open-u)
                (equal (bytes-from-tvec open-u 0 (len pt)) pt)
+               (fx= qpn-rec 42) (fx= qhdr-rec 13) (fx= qpt-rec (len pt))
+               (equal qpt-out pt) (null qbad-open)
                (r/err-p (qso/qso-epoch-open-1rtt ek 77 "SHDR77" (flip-byte s-ct 0))))
-             "Qso1RttKeys cached seal/open/-into/HP bit-exact parity & tamper rejection"
+             "Qso1RttKeys cached seal/open/-into/HP/protect-1rtt-into bit-exact parity & tamper rejection"
              n))
          (ek-w (qso/qso-epoch-keys-wipe! ek))
          (n (ck (and (qso/qso1rttkeys-wiped ek-w) (not (qso/qso-epoch-keys-live-p ek-w))
                      (r/err-p (qso/qso-epoch-seal-1rtt ek-w 43 "H" "x"))
-                     (r/err-p (qso/qso-epoch-hp-mask ek-w t "0123456789abcdef")))
-                "qso-epoch-keys-wipe! wipes all 4 slots & fails closed" n))
+                     (r/err-p (qso/qso-epoch-hp-mask ek-w t "0123456789abcdef"))
+                     (null (qso/qso-epoch-unprotect-1rtt-into (u8-vec-make pkt-len 0) ek-w 41 9 qbad pkt-len)))
+                "qso-epoch-keys-wipe! wipes all 6 slots & fails closed" n))
          ;; 3. Multi-epoch KU chain 0 -> 1 -> 2 -> 3 (phase parity 0 -> 1 -> 0 -> 1) + forged token rejection
          (srv-a1 (qso/qso-srv-ku-advance! srv-app0 t t))
          (k1-ct (or (qso/qso-srv-seal-1rtt srv-a1 100 "H1" "ep1") ""))

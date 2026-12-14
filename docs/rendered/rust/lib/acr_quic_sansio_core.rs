@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 99 fns, 8 structs | 0 effectful]
+// [Alien pure view (rust) | 103 fns, 8 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -16,7 +16,7 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 pub mod acr_quic_sansio_core {
-    // export: qso-suite-gcm128, qso-aead-limit-gcm, qso-space-initial, qso-space-handshake, qso-space-1rtt, qsopolicy, make-qsopolicy, qsopolicy-sni, qsopolicy-pins, qsopolicy-kex-policy, qsofacts, make-qsofacts, qsofacts-tls-ver, qsofacts-chain-ok, qsofacts-san-ok, qsofacts-pin-ok, qsofacts-kex-hybrid, qsofacts-alpn, qsofacts-resumed, qsofacts-key-ok, qsotlsstep, make-qsotlsstep, qsotlsstep-tx-crypto-init, qsotlsstep-tx-crypto-hs, qsotlsstep-hs-keys-ready, qsotlsstep-app-keys-ready, qsotlsstep-verified-id-fin, qsotlsstep-alpn, qsotlsstep-tp-init-scid, qsotlsstep-tp-orig-dcid, qsotlsstep-tp-retry-scid, qsotlsstep-tp-max-data, qsotlsstep-tp-max-stream-data, qsotlsstep-tp-max-bidi, qsotlsstep-tp-max-uni, qsotlsstep-tp-reset-token, qsotlsstep-facts, qsoctx, make-qsoctx, qsoctx-session-id, qsoctx-gen, qsoctx-suite-id, qsoctx-aead-limit, qsoctx-rx-ku-epoch, qsoctx-tx-ku-epoch, qsoctx-cur-rx-phase, qsoctx-cur-tx-phase, qsoctx-prev-key-live, qsoctx-scrubbed, qsoctx-opaque-handle, qsoctx-hs-state, qsocandtoken, qsocandtoken-session-id, qsocandtoken-gen, qsocandtoken-prev-rx-epoch, qsocandtoken-next-rx-epoch, qsocandtoken-next-phase, qsocandtoken-trigger-pn, qsocandtoken-valid, qso-init-ctx, qso-rekey-initial!, qso-discard-hs-keys!, qso-ku-retire-prev!, qso-scrub-keys!, qso-slots-live-p, qso-seal-initial, qso-open-initial, qso-seal-hs, qso-open-hs, qso-seal-1rtt, qso-open-1rtt-cur, qso-open-1rtt-prev, qso-open-1rtt-cand, qso-ku-commit-rx-and-respond-tx!, qso-ku-commit-port-epoch!, qso-ku-advance-tx!, qso-ku-advance-tx-port!, qso-hp-mask, qso-verify-retry-tag, qso-compute-retry-tag, qso-tls-step, qso-decode-transport-params, qso1rttkeys, qso1rttkeys-tx-epoch, qso1rttkeys-rx-epoch, qso1rttkeys-wiped, qso-epoch-keys-open, qso-epoch-keys-live-p, qso-epoch-seal-1rtt, qso-epoch-open-1rtt, qso-epoch-seal-1rtt-into, qso-epoch-open-1rtt-into, qso-epoch-open-1rtt-into!, qso-epoch-hp-mask, qso-epoch-hp-mask!, qso-epoch-keys-wipe!, qsosrvflight, make-qsosrvflight, qsosrvflight-sh, qsosrvflight-hs-flight, qsosrvflight-init-slot, qsosrvflight-hs-slot, qsosrvflight-app-slot, qsosrvflight-leaf-pin, qsosrvflight-leaf-ed-pub, qso-build-server-flight, qso-srv-seal-1rtt, qso-srv-open-1rtt, qso-srv-ku-advance!
+    // export: qso-suite-gcm128, qso-aead-limit-gcm, qso-space-initial, qso-space-handshake, qso-space-1rtt, qsopolicy, make-qsopolicy, qsopolicy-sni, qsopolicy-pins, qsopolicy-kex-policy, qsofacts, make-qsofacts, qsofacts-tls-ver, qsofacts-chain-ok, qsofacts-san-ok, qsofacts-pin-ok, qsofacts-kex-hybrid, qsofacts-alpn, qsofacts-resumed, qsofacts-key-ok, qsotlsstep, make-qsotlsstep, qsotlsstep-tx-crypto-init, qsotlsstep-tx-crypto-hs, qsotlsstep-hs-keys-ready, qsotlsstep-app-keys-ready, qsotlsstep-verified-id-fin, qsotlsstep-alpn, qsotlsstep-tp-init-scid, qsotlsstep-tp-orig-dcid, qsotlsstep-tp-retry-scid, qsotlsstep-tp-max-data, qsotlsstep-tp-max-stream-data, qsotlsstep-tp-max-bidi, qsotlsstep-tp-max-uni, qsotlsstep-tp-reset-token, qsotlsstep-facts, qsoctx, make-qsoctx, qsoctx-session-id, qsoctx-gen, qsoctx-suite-id, qsoctx-aead-limit, qsoctx-rx-ku-epoch, qsoctx-tx-ku-epoch, qsoctx-cur-rx-phase, qsoctx-cur-tx-phase, qsoctx-prev-key-live, qsoctx-scrubbed, qsoctx-opaque-handle, qsoctx-hs-state, qsocandtoken, qsocandtoken-session-id, qsocandtoken-gen, qsocandtoken-prev-rx-epoch, qsocandtoken-next-rx-epoch, qsocandtoken-next-phase, qsocandtoken-trigger-pn, qsocandtoken-valid, qso-init-ctx, qso-rekey-initial!, qso-discard-hs-keys!, qso-ku-retire-prev!, qso-scrub-keys!, qso-slots-live-p, qso-seal-initial, qso-open-initial, qso-seal-hs, qso-open-hs, qso-seal-1rtt, qso-open-1rtt-cur, qso-open-1rtt-prev, qso-open-1rtt-cand, qso-ku-commit-rx-and-respond-tx!, qso-ku-commit-port-epoch!, qso-ku-advance-tx!, qso-ku-advance-tx-port!, qso-hp-mask, qso-verify-retry-tag, qso-compute-retry-tag, qso-tls-step, qso-decode-transport-params, qso1rttkeys, qso1rttkeys-tx-epoch, qso1rttkeys-rx-epoch, qso1rttkeys-wiped, qso-epoch-keys-open, qso-epoch-keys-live-p, qso-epoch-seal-1rtt, qso-epoch-open-1rtt, qso-epoch-seal-1rtt-into, qso-epoch-open-1rtt-into, qso-epoch-open-1rtt-into!, qso-epoch-hp-mask, qso-epoch-hp-mask!, qso-epoch-protect-1rtt-into, qso-epoch-unprotect-1rtt-into, qso-epoch-unprotect-1rtt-into!, qso-epoch-keys-wipe!, qsosrvflight, make-qsosrvflight, qsosrvflight-sh, qsosrvflight-hs-flight, qsosrvflight-init-slot, qsosrvflight-hs-slot, qsosrvflight-app-slot, qsosrvflight-leaf-pin, qsosrvflight-leaf-ed-pub, qso-build-server-flight, qso-srv-seal-1rtt, qso-srv-open-1rtt, qso-srv-ku-advance!
 
     use result as r;
 
@@ -456,8 +456,8 @@ pub mod acr_quic_sansio_core {
         }
     }
 
-    /// Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots + pre-decoded IVs + HP slots).
-    /// Hits the runtime's 2048 B MADV_DONTDUMP AES-GCM schedule cache with zero per-packet HKDF or slot churn.
+    /// Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots, pre-decoded IVs, HP slots,
+    /// and packed 44-byte `key(16) || iv(12) || hp(16)` bundles for single-call zero-allocation 1-RTT packet protection).
     pub struct Qso1RttKeys {
         pub tx_epoch: i64,
         pub rx_epoch: i64,
@@ -473,11 +473,24 @@ pub mod acr_quic_sansio_core {
         pub rx_w2: i64,
         pub tx_hp_sl: i64,
         pub rx_hp_sl: i64,
+        pub tx_quic_sl: i64,
+        pub rx_quic_sl: i64,
         pub wiped: bool,
     }
 
-    pub fn make_qso1rttkeys(tx_epoch: i64, rx_epoch: i64, tx_key_sl: i64, tx_iv: String, tx_w0: i64, tx_w1: i64, tx_w2: i64, rx_key_sl: i64, rx_iv: String, rx_w0: i64, rx_w1: i64, rx_w2: i64, tx_hp_sl: i64, rx_hp_sl: i64, wiped: bool) -> Qso1RttKeys {
-        Qso1RttKeys { tx_epoch, rx_epoch, tx_key_sl, tx_iv, tx_w0, tx_w1, tx_w2, rx_key_sl, rx_iv, rx_w0, rx_w1, rx_w2, tx_hp_sl, rx_hp_sl, wiped }
+    pub fn make_qso1rttkeys(tx_epoch: i64, rx_epoch: i64, tx_key_sl: i64, tx_iv: String, tx_w0: i64, tx_w1: i64, tx_w2: i64, rx_key_sl: i64, rx_iv: String, rx_w0: i64, rx_w1: i64, rx_w2: i64, tx_hp_sl: i64, rx_hp_sl: i64, tx_quic_sl: i64, rx_quic_sl: i64, wiped: bool) -> Qso1RttKeys {
+        Qso1RttKeys { tx_epoch, rx_epoch, tx_key_sl, tx_iv, tx_w0, tx_w1, tx_w2, rx_key_sl, rx_iv, rx_w0, rx_w1, rx_w2, tx_hp_sl, rx_hp_sl, tx_quic_sl, rx_quic_sl, wiped }
+    }
+
+    /// Pack `key(16) || iv(12) || hp(16)` into one 44-byte SecretSlot without copying secret bytes onto the GC heap.
+    // local
+    fn pack_quic_44(ks: i64, sec: i64, hp: i64) -> i64 {
+        let iv_sl = secret_slot_hkdf_expand(1, sec, hkdf_quic_iv(), 12);
+        let kiv = secret_slot_concat(ks, iv_sl);
+        let all = secret_slot_concat(kiv, hp);
+        let _w1 = wipe_sl(iv_sl);
+        let _w2 = wipe_sl(kiv);
+        all
     }
 
     /// Derive a persistent per-epoch Qso1RttKeys cache from an established 1-RTT QsoCtx.
@@ -494,6 +507,8 @@ pub mod acr_quic_sansio_core {
             let rx_iv = secret_slot_hkdf_iv12(1, rx_sec, hkdf_quic_iv());
             let tx_hp = secret_slot_slice(sl, 64, 16);
             let rx_hp = secret_slot_slice(sl, 80, 16);
+            let tx_qsl = pack_quic_44(tx_ks, tx_sec, tx_hp);
+            let rx_qsl = pack_quic_44(rx_ks, rx_sec, rx_hp);
             let _w1 = wipe_sl(tx_sec);
             let _w2 = wipe_sl(rx_sec);
             r::ok(
@@ -512,6 +527,8 @@ pub mod acr_quic_sansio_core {
                     bytes_u32_at(rx_iv, 8),
                     tx_hp,
                     rx_hp,
+                    tx_qsl,
+                    rx_qsl,
                     None
                 )
             )
@@ -527,7 +544,27 @@ pub mod acr_quic_sansio_core {
                         if al_truthy(&(secret_slot_live_p(qso1rttkeys_rx_key_sl(k)))) {
                             if (qso1rttkeys_tx_hp_sl(k) > 0) {
                                 if al_truthy(&(secret_slot_live_p(qso1rttkeys_tx_hp_sl(k)))) {
-                                    (if (qso1rttkeys_rx_hp_sl(k) > 0) { secret_slot_live_p(qso1rttkeys_rx_hp_sl(k)) } else { None })
+                                    if (qso1rttkeys_rx_hp_sl(k) > 0) {
+                                        if al_truthy(&(secret_slot_live_p(qso1rttkeys_rx_hp_sl(k)))) {
+                                            if (qso1rttkeys_tx_quic_sl(k) > 0) {
+                                                if al_truthy(&(secret_slot_live_p(qso1rttkeys_tx_quic_sl(k)))) {
+                                                    if (qso1rttkeys_rx_quic_sl(k) > 0) {
+                                                        secret_slot_live_p(qso1rttkeys_rx_quic_sl(k))
+                                                    } else {
+                                                        None
+                                                    }
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
                                 } else {
                                     None
                                 }
@@ -689,12 +726,55 @@ pub mod acr_quic_sansio_core {
         }
     }
 
-    /// Deterministically wipe all four SecretSlots in Qso1RttKeys k.
+    /// Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB header protection in place inside `pkt`).
+    // !unique: pkt: !u8-vec, -> !u8-vec
+    pub fn qso_epoch_protect_1rtt_into(pkt: Vec<u8>, k: Qso1RttKeys, pn: i64, pn_off: i64, pn_len: i64, pt: &[u8], pt_len: i64) -> Vec<u8> {
+        let qsl = qso1rttkeys_tx_quic_sl(k);
+        if (al_truthy(&(qso1rttkeys_wiped(k))) || (qsl <= 0) || (pn < 0)) {
+            panic!("{}", "qso: wiped or invalid 1-RTT epoch key");
+        } else {
+            secret_slot_quic_1rtt_seal_into(pkt, 1, qsl, pn, pn_off, pn_len, pt, pt_len)
+        }
+    }
+
+    /// Zero-allocation 1-RTT packet unprotection (HP removal + RFC 9000 App A.3 PN recovery + AEAD open); nil on failure.
+    // !unique: dst: !u8-vec
+    pub fn qso_epoch_unprotect_1rtt_into(dst: Vec<u8>, k: Qso1RttKeys, largest_pn: i64, pn_off: i64, pkt: &[u8], pkt_len: i64) -> Option<Vec<u8>> {
+        let qsl = qso1rttkeys_rx_quic_sl(k);
+        if (al_truthy(&(qso1rttkeys_wiped(k))) ||
+            (qsl <= 0) ||
+            (!al_truthy(&(secret_slot_live_p(qsl)))) ||
+            (largest_pn < -1)) {
+            None
+        } else {
+            secret_slot_quic_1rtt_open_into(dst, 1, qsl, largest_pn, pn_off, pkt, pkt_len)
+        }
+    }
+
+    /// Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+    // !unique: dst: !u8-vec, -> !u8-vec
+    pub fn qso_epoch_unprotect_1rtt_into_bang(dst: Vec<u8>, k: Qso1RttKeys, largest_pn: i64, pn_off: i64, pkt: &[u8], pkt_len: i64) -> Vec<u8> {
+        let qsl = qso1rttkeys_rx_quic_sl(k);
+        if (al_truthy(&(qso1rttkeys_wiped(k))) || (qsl <= 0) || (largest_pn < -1)) {
+            panic!("{}", "qso: wiped or invalid 1-RTT epoch key");
+        } else {
+            let res: Option<Vec<u8>> = secret_slot_quic_1rtt_open_into(dst, 1, qsl, largest_pn, pn_off, pkt, pkt_len);
+            if u8_vecp(res) {
+                res
+            } else {
+                panic!("{}", "qso: 1-RTT authentication failed");
+            }
+        }
+    }
+
+    /// Deterministically wipe all six SecretSlots in Qso1RttKeys k.
     pub fn qso_epoch_keys_wipe_bang(k: Qso1RttKeys) -> Qso1RttKeys {
         let _1 = wipe_sl(qso1rttkeys_tx_key_sl(k));
         let _2 = wipe_sl(qso1rttkeys_rx_key_sl(k));
         let _3 = wipe_sl(qso1rttkeys_tx_hp_sl(k));
         let _4 = wipe_sl(qso1rttkeys_rx_hp_sl(k));
+        let _5 = wipe_sl(qso1rttkeys_tx_quic_sl(k));
+        let _6 = wipe_sl(qso1rttkeys_rx_quic_sl(k));
         make_qso1rttkeys(
             qso1rttkeys_tx_epoch(k),
             qso1rttkeys_rx_epoch(k),
@@ -705,6 +785,8 @@ pub mod acr_quic_sansio_core {
             0,
             0,
             "",
+            0,
+            0,
             0,
             0,
             0,

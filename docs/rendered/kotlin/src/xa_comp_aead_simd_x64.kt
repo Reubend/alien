@@ -5727,7 +5727,11 @@ fun xaRtAeadSimdNeededP(rtNames: Any?): Any? {
         (xaSbHasP("rt_b_bytes_aes128_ecb_decrypt_block", rtNames)) != null ||
         (xaSbHasP("rt_b_bytes_aes256_ecb_decrypt_block", rtNames)) != null ||
         (xaSbHasP("rt_b_bytes_aes128_cbc_mac", rtNames)) != null ||
-        (xaSbHasP("rt_b_bytes_aes128_ctr32be", rtNames)) != null)
+        (xaSbHasP("rt_b_bytes_aes128_ctr32be", rtNames)) != null ||
+        (xaSbHasP("rt_b_secret_slot_quic_1rtt_seal_into", rtNames)) != null ||
+        (xaSbHasP("rt_fbip_secret_slot_quic_1rtt_seal_into", rtNames)) != null ||
+        (xaSbHasP("rt_b_secret_slot_quic_1rtt_open_into", rtNames)) != null ||
+        (xaSbHasP("rt_fbip_secret_slot_quic_1rtt_open_into", rtNames)) != null)
 }
 
 // Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.

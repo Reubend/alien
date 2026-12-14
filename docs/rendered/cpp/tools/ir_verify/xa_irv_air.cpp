@@ -2839,6 +2839,8 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
     "u8-vec-set-u56",
     "secret-slot-aead-seal-into",
     "secret-slot-aead-open-into",
+    "secret-slot-quic-1rtt-seal-into",
+    "secret-slot-quic-1rtt-open-into",
     "u64",
     "u64->i64",
     "u64-not",

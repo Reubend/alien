@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 253 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 254 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1542,6 +1542,12 @@ def xct_rt_kind(name: str):
     elif (al_equal(name, "rt_b_secret_slot_aead_open_into") or
         al_equal(name, "rt_fbip_secret_slot_aead_open_into")):
         return "sslot-open-into"
+    elif (al_equal(name, "rt_b_secret_slot_quic_1rtt_seal_into") or
+        al_equal(name, "rt_fbip_secret_slot_quic_1rtt_seal_into")):
+        return "sslot-quic-seal"
+    elif (al_equal(name, "rt_b_secret_slot_quic_1rtt_open_into") or
+        al_equal(name, "rt_fbip_secret_slot_quic_1rtt_open_into")):
+        return "sslot-quic-open"
     elif al_equal(name, "rt_b_secret_slot_tls13_seal"):
         return "sslot-tls13-seal"
     elif al_equal(name, "rt_b_secret_slot_tls13_open"):
@@ -1739,6 +1745,8 @@ def xct_rt_write(c: XaiCfgMap, kind: str, name: str, args: list[Any], site: str,
         return xct_rt_aead(c, kind, name, args, site, where)
     elif (al_equal(kind, "sslot-seal-into") or al_equal(kind, "sslot-open-into")):
         return xct_rt_sslot_aead_into(c, al_equal(kind, "sslot-open-into"), name, args, site, where)
+    elif (al_equal(kind, "sslot-quic-seal") or al_equal(kind, "sslot-quic-open")):
+        return xct_rt_sslot_quic(c, al_equal(kind, "sslot-quic-open"), name, args, site, where)
     elif (al_equal(kind, "sslot-tls13-seal") or al_equal(kind, "sslot-tls13-open")):
         return xct_rt_sslot_tls13(c, al_equal(kind, "sslot-tls13-open"), name, args, site, where)
     elif al_equal(kind, "argon2-fill"):
@@ -2205,6 +2213,48 @@ def xct_rt_sslot_aead_into(c: XaiCfgMap, opn: bool, name: str, args: list[Any], 
     )
     return (c5, ret)
 
+# CT summary of `secret-slot-quic-1rtt-{seal,open}-into` (`rt_b_` copy, `rt_fbip_` in place): all buffer pointers,
+# suite, handle, packet numbers, offsets, lengths, and container metadata must be public; SecretSlot key + input bytes
+# taint output bytes (`open-into` returns a declassified `u8-vec | nil` verdict while keeping plaintext secret-tainted).
+def xct_rt_sslot_quic(c: XaiCfgMap, opn: bool, name: str, args: list[Any], site: str, where: str):
+    a0 = xct_arg(args, 0)
+    a1 = xct_arg(args, 1)
+    a2 = xct_arg(args, 2)
+    a3 = xct_arg(args, 3)
+    a4 = xct_arg(args, 4)
+    a5 = xct_arg(args, 5)
+    a6 = (xct_top() if (al_len(args) < 7) else xct_arg(args, 6))
+    a7 = (xct_pub() if al_truthy(opn) else (xct_top() if (al_len(args) < 8) else xct_arg(args, 7)))
+    c1 = xct_need_pub(xct_need_pub(xct_need_pub(c, a0, ("dst pointer passed to " + name), where), a1, ("suite passed to " + name), where), a2, ("secret-slot handle passed to " + name), where)
+    c2 = (
+        xct_need_pub(xct_need_pub(xct_need_pub(xct_need_pub(c1, a3, ("largest-pn passed to " + name), where), a4, ("pn-off passed to " + name), where), a5, ("pkt pointer passed to " + name), where), a6, ("pkt-len passed to " + name), where)
+        if al_truthy(opn)
+        else xct_need_pub(xct_need_pub(xct_need_pub(xct_need_pub(xct_need_pub(c1, a3, ("pn passed to " + name), where), a4, ("pn-off passed to " + name), where), a5, ("pn-len passed to " + name), where), a6, ("pt pointer passed to " + name), where), a7, ("pt-len passed to " + name), where)
+    )
+    dids = xct_base_ids(a0)
+    sids = xct_base_ids((a5 if al_truthy(opn) else a6))
+    ids = append(dids, sids)
+    fb = xav_str_starts_with_p(name, "rt_fbip_")
+    ms = xct_rg_meta_sec_p(c2, ids, None)
+    c3 = (
+        xct_viol(c2, (where + ": secret length or metadata passed to " + name))
+        if al_truthy(ms)
+        else c2
+    )
+    c4 = (xct_rg_write_loop(c3, dids, 16, True, None) if al_truthy(fb) else c3)
+    c5 = xct_rg_put(c4, site, None, True, None, "i64vec")
+    rs = (
+        xct_rs_union(map_put({}, site, True), xct_mem_rs(a0))
+        if al_truthy(fb)
+        else map_put({}, site, True)
+    )
+    ret = (
+        xct_with_po(xct_mk(None, 0, 0, None, None, rs, None), 5)
+        if al_truthy(opn)
+        else xct_with_rs(xct_ptr_av(site, "i64vec"), rs, None)
+    )
+    return (c5, ret)
+
 # CT summary of `secret-slot-tls13-{seal,open}`: suite, handle, seq, ict (for seal), and body/rec pointer & length
 # must be public; SecretSlot traffic key taints output bytes (`open` returns a declassified `str | nil` verdict).
 def xct_rt_sslot_tls13(c: XaiCfgMap, opn: bool, name: str, args: list[Any], site: str, where: str):
@@ -2446,7 +2496,9 @@ def xct_param_kind(p) -> str:
         return "fix"
     elif al_truthy(xct_facts_kind_p(fs, "string")):
         return "str"
-    elif al_truthy(xct_facts_kind_p(fs, "i64-vec")):
+    elif (al_truthy(xct_facts_kind_p(fs, "i64-vec")) or
+        al_truthy(xct_facts_kind_p(fs, "i32-vec")) or
+        al_truthy(xct_facts_kind_p(fs, "u8-vec"))):
         return "i64vec"
     else:
         return "val"

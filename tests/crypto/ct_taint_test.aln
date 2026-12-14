@@ -209,6 +209,28 @@
        "(def- leak-tls13-seal-ict ((h i64) (c i64)) -> str (secret-slot-tls13-seal 1 h 0 c \"pt\"))\n"
        "(def- leak-tls13-seal-out ((h i64) (m str)) -> i64 (let ((x (byte (secret-slot-tls13-seal 1 h 0 23 m) 5))) (if (fx= x 0) 1 (branch-spin 64 x))))\n"
        "(def- leak-tls13-open-out ((h i64) (r str)) -> i64 (let ((p (secret-slot-tls13-open 1 h 0 r))) (if (pairp p) (let ((x (byte (cdr p) 0))) (if (fx= x 0) 1 (branch-spin 64 x))) 2)))\n"
+       "(def- ok-quic-seal ((h i64) (p u8-vec) (pt u8-vec)) -> u8-vec (secret-slot-quic-1rtt-seal-into p 1 h 0 9 4 pt 32))\n"
+       "(def- ok-quic-seal-fbip ((h i64) (p !u8-vec) (pt u8-vec)) -> !u8-vec\n"
+       "  (let (((p1 !u8-vec) (secret-slot-quic-1rtt-seal-into p 1 h 0 9 4 pt 32)))\n"
+       "    (secret-slot-quic-1rtt-seal-into p1 1 h 1 9 4 pt 32)))\n"
+       "(def- ok-quic-open ((h i64) (d u8-vec) (pkt u8-vec)) -> i64 (if (u8-vecp (secret-slot-quic-1rtt-open-into d 1 h -1 9 pkt 61)) 1 0))\n"
+       "(def- ok-quic-open-fbip ((h i64) (d !u8-vec) (pkt u8-vec)) -> i64 (if (u8-vecp (secret-slot-quic-1rtt-open-into d 1 h -1 9 pkt 61)) 1 0))\n"
+       "(def- leak-quic-seal-pn ((h i64) (p u8-vec) (pn i64) (pt u8-vec)) -> u8-vec (secret-slot-quic-1rtt-seal-into p 1 h pn 9 4 pt 32))\n"
+       "(def- leak-quic-seal-suite ((h i64) (p u8-vec) (s i64) (pt u8-vec)) -> u8-vec (secret-slot-quic-1rtt-seal-into p s h 0 9 4 pt 32))\n"
+       "(def- leak-quic-seal-handle ((h i64) (p u8-vec) (pt u8-vec)) -> u8-vec (secret-slot-quic-1rtt-seal-into p 1 h 0 9 4 pt 32))\n"
+       "(def- leak-quic-seal-pnoff ((h i64) (p u8-vec) (po i64) (pt u8-vec)) -> u8-vec (secret-slot-quic-1rtt-seal-into p 1 h 0 po 4 pt 32))\n"
+       "(def- leak-quic-seal-pnlen ((h i64) (p u8-vec) (pl i64) (pt u8-vec)) -> u8-vec (secret-slot-quic-1rtt-seal-into p 1 h 0 9 pl pt 32))\n"
+       "(def- leak-quic-seal-ptlen ((h i64) (p u8-vec) (n i64) (pt u8-vec)) -> u8-vec (secret-slot-quic-1rtt-seal-into p 1 h 0 9 4 pt n))\n"
+       "(def- leak-quic-seal-out ((h i64) (p !u8-vec) (pt u8-vec)) -> i64\n"
+       "  (let* (((p1 !u8-vec) (secret-slot-quic-1rtt-seal-into p 1 h 0 9 4 pt 32))\n"
+       "         (x (u8-vec-ref p1 13)))\n"
+       "    (if (fx= x 0) 1 (branch-spin 64 x))))\n"
+       "(def- leak-quic-open-largest ((h i64) (d u8-vec) (lg i64) (pkt u8-vec)) -> i64 (if (u8-vecp (secret-slot-quic-1rtt-open-into d 1 h lg 9 pkt 61)) 1 0))\n"
+       "(def- leak-quic-open-pnoff ((h i64) (d u8-vec) (po i64) (pkt u8-vec)) -> i64 (if (u8-vecp (secret-slot-quic-1rtt-open-into d 1 h -1 po pkt 61)) 1 0))\n"
+       "(def- leak-quic-open-pktlen ((h i64) (d u8-vec) (n i64) (pkt u8-vec)) -> i64 (if (u8-vecp (secret-slot-quic-1rtt-open-into d 1 h -1 9 pkt n)) 1 0))\n"
+       "(def- leak-quic-open-out ((h i64) (d !u8-vec) (pkt u8-vec)) -> i64\n"
+       "  (let (((r (? !u8-vec)) (secret-slot-quic-1rtt-open-into d 1 h -1 9 pkt 61)))\n"
+       "    (if (u8-vecp r) (let ((x (u8-vec-ref r 13))) (if (fx= x 0) 1 (branch-spin 64 x))) 2)))\n"
        "(def call-neg-dyn ((n i64) (p i64) (av i32-vec)) !io\n"
        "  (progn (print (ok-branch-pub n p)) (print (ok-ifconv-select n p)) (print (ok-ifconv-const n))\n"
        "         (print (leak-branch n p)) (print (leak-table \"abcdefgh\" n)) (print (leak-div n))\n"
@@ -249,6 +271,17 @@
        "             (print (ok-tls13-open sh rec)) (print (len (leak-tls13-seal-seq sh 1)))\n"
        "             (print (len (leak-tls13-seal-ict sh 23))) (print (leak-tls13-seal-out sh \"A\"))\n"
        "             (print (leak-tls13-open-out sh rec)) (secret-slot-wipe! sh))\n"
+       "           (let* ((qh (secret-slot-from-bytes \"0123456789abcdef0123456789ab0123456789abcdef\"))\n"
+       "                  (qb (u8-vec-make 64 67)) (qpt (u8-vec-make 32 65))\n"
+       "                  (qs (ok-quic-seal qh qb qpt)))\n"
+       "             (print (len (ok-quic-seal-fbip qh (u8-vec-make 64 67) qpt)))\n"
+       "             (print (ok-quic-open qh qb qs)) (print (ok-quic-open-fbip qh (u8-vec-make 64 0) qs))\n"
+       "             (print (len (leak-quic-seal-pn qh qb 1 qpt))) (print (len (leak-quic-seal-suite qh qb 1 qpt)))\n"
+       "             (print (len (leak-quic-seal-handle qh qb qpt))) (print (len (leak-quic-seal-pnoff qh qb 9 qpt)))\n"
+       "             (print (len (leak-quic-seal-pnlen qh qb 4 qpt)))\n"
+       "             (print (len (leak-quic-seal-ptlen qh qb 32 qpt))) (print (leak-quic-seal-out qh (u8-vec-make 64 67) qpt))\n"
+       "             (print (leak-quic-open-largest qh qb 0 qs)) (print (leak-quic-open-pnoff qh qb 9 qs)) (print (leak-quic-open-pktlen qh qb 61 qs))\n"
+       "             (print (leak-quic-open-out qh (u8-vec-make 64 0) qs)) (secret-slot-wipe! qh))\n"
        "           (print (len (ok-argon2-chain av))) (print (leak-argon2-out av))) 0))\n"))
 
 ;; x86-64 coalesced bounds window: r14 <u len << 3 and r14 - 96 >= 0 (test/js), then past a label a store of the
@@ -2360,13 +2393,25 @@
                       (list "leak-tls13-seal-seq:1x" "seq passed to rt_b_secret_slot_tls13_seal")
                       (list "leak-tls13-seal-ict:1x" "content-type passed to rt_b_secret_slot_tls13_seal")
                       (list "leak-tls13-seal-out:1s" "secret branch")
-                      (list "leak-tls13-open-out:1s" "secret branch")))
+                      (list "leak-tls13-open-out:1s" "secret branch")
+                      (list "leak-quic-seal-pn:2x" "pn passed to rt_b_secret_slot_quic_1rtt_seal_into")
+                      (list "leak-quic-seal-suite:2x" "suite passed to rt_b_secret_slot_quic_1rtt_seal_into")
+                      (list "leak-quic-seal-handle:0x" "secret-slot handle passed to rt_b_secret_slot_quic_1rtt_seal_into")
+                      (list "leak-quic-seal-pnoff:2x" "pn-off passed to rt_b_secret_slot_quic_1rtt_seal_into")
+                      (list "leak-quic-seal-pnlen:2x" "pn-len passed to rt_b_secret_slot_quic_1rtt_seal_into")
+                      (list "leak-quic-seal-ptlen:2x" "pt-len passed to rt_b_secret_slot_quic_1rtt_seal_into")
+                      (list "leak-quic-seal-out:2v" "secret branch")
+                      (list "leak-quic-open-largest:2x" "largest-pn passed to rt_b_secret_slot_quic_1rtt_open_into")
+                      (list "leak-quic-open-pnoff:2x" "pn-off passed to rt_b_secret_slot_quic_1rtt_open_into")
+                      (list "leak-quic-open-pktlen:2x" "pkt-len passed to rt_b_secret_slot_quic_1rtt_open_into")
+                      (list "leak-quic-open-out:2v" "secret branch")))
          (pass (list "ok-branch-pub:0x" "ok-sub-digest:0s" "ok-sha512-key:0s" "ok-sha384-key:0s" "ok-b2b-key:0s" "ok-b2b-param:0s" "ok-b2b-sub:0s"
                      "ok-sha1-key:0s" "ok-hmac-sha1:0s" "ok-sha1-sub:0s" "ok-hmac-sha1-sub:0s"
                      "ok-hmac256-init:0s" "ok-hmac256-keyed:0s" "ok-hmac256-init-sub:0s" "ok-hmac256-mac-sub:0s"
                      "ok-sha256-mid:0s" "ok-sha256-from-mid:0s" "ok-sha256-from-mid-sub:0s" "ok-patch-u32:0s"
                      "ok-modexp-base:0s" "ok-modexp-exp:0s" "ok-modexp-mod:0s" "ok-modexp-all:0s,1s,2s"
-                     "ok-argon2-chain:0v" "ok-tls13-seal:1s" "ok-tls13-open:1s"))
+                     "ok-argon2-chain:0v" "ok-tls13-seal:1s" "ok-tls13-open:1s"
+                     "ok-quic-seal:2v" "ok-quic-seal-fbip:2v" "ok-quic-open:2v" "ok-quic-open-fbip:2v"))
          (ifconv (list (list "ok-ifconv-select:0x" "secret branch") (list "ok-ifconv-const:0x" "secret branch")))
          (ifconv-specs (map-firsts ifconv))
          (r (run-verify ivf (ct-args (append pass (append ifconv-specs (map-firsts cases)))
@@ -3064,6 +3109,8 @@
       (list "r1c-air-alloc-sec-hdr-argon2" (funcall alloc-hdr "rt_b_i32_vec_argon2_fill_block" " (i 0) v (i 0) v (i 0) (i 0)") "secret length or metadata passed to rt_b_i32_vec_argon2_fill_block")
       (list "r1c-air-alloc-sec-hdr-sslot-seal" (funcall alloc-hdr "rt_b_secret_slot_aead_seal_into" " (i 8) (i 0) v v v (i 0)") "secret length or metadata passed to rt_b_secret_slot_aead_seal_into")
       (list "r1c-air-alloc-sec-hdr-sslot-open" (funcall alloc-hdr "rt_b_secret_slot_aead_open_into" " (i 8) (i 0) v v v (i 0)") "secret length or metadata passed to rt_b_secret_slot_aead_open_into")
+      (list "r1c-air-alloc-sec-hdr-sslot-quic-seal" (funcall alloc-hdr "rt_b_secret_slot_quic_1rtt_seal_into" " (i 8) (i 0) (i 0) (i 72) (i 32) v (i 0)") "secret length or metadata passed to rt_b_secret_slot_quic_1rtt_seal_into")
+      (list "r1c-air-alloc-sec-hdr-sslot-quic-open" (funcall alloc-hdr "rt_b_secret_slot_quic_1rtt_open_into" " (i 8) (i 0) (i -8) (i 72) v (i 488)") "secret length or metadata passed to rt_b_secret_slot_quic_1rtt_open_into")
       (list "r1c-air-str-sec-len-char-code-at"
             "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) k) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_b_char_code_at) s (i -8))) (ret r))))"
             "secret container length or metadata passed to rt_b_char_code_at")

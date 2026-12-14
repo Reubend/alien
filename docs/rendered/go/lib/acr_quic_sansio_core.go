@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 99 fns, 8 structs | 0 effectful]
+// [Alien pure view (go) | 103 fns, 8 structs | 0 effectful]
 package acr_quic_sansio_core
 
 // Alien semantics helpers used below
@@ -203,7 +203,7 @@ func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k
 
 // module acr_quic_sansio_core
 
-// export: qso-suite-gcm128, qso-aead-limit-gcm, qso-space-initial, qso-space-handshake, qso-space-1rtt, qsopolicy, make-qsopolicy, qsopolicy-sni, qsopolicy-pins, qsopolicy-kex-policy, qsofacts, make-qsofacts, qsofacts-tls-ver, qsofacts-chain-ok, qsofacts-san-ok, qsofacts-pin-ok, qsofacts-kex-hybrid, qsofacts-alpn, qsofacts-resumed, qsofacts-key-ok, qsotlsstep, make-qsotlsstep, qsotlsstep-tx-crypto-init, qsotlsstep-tx-crypto-hs, qsotlsstep-hs-keys-ready, qsotlsstep-app-keys-ready, qsotlsstep-verified-id-fin, qsotlsstep-alpn, qsotlsstep-tp-init-scid, qsotlsstep-tp-orig-dcid, qsotlsstep-tp-retry-scid, qsotlsstep-tp-max-data, qsotlsstep-tp-max-stream-data, qsotlsstep-tp-max-bidi, qsotlsstep-tp-max-uni, qsotlsstep-tp-reset-token, qsotlsstep-facts, qsoctx, make-qsoctx, qsoctx-session-id, qsoctx-gen, qsoctx-suite-id, qsoctx-aead-limit, qsoctx-rx-ku-epoch, qsoctx-tx-ku-epoch, qsoctx-cur-rx-phase, qsoctx-cur-tx-phase, qsoctx-prev-key-live, qsoctx-scrubbed, qsoctx-opaque-handle, qsoctx-hs-state, qsocandtoken, qsocandtoken-session-id, qsocandtoken-gen, qsocandtoken-prev-rx-epoch, qsocandtoken-next-rx-epoch, qsocandtoken-next-phase, qsocandtoken-trigger-pn, qsocandtoken-valid, qso-init-ctx, qso-rekey-initial!, qso-discard-hs-keys!, qso-ku-retire-prev!, qso-scrub-keys!, qso-slots-live-p, qso-seal-initial, qso-open-initial, qso-seal-hs, qso-open-hs, qso-seal-1rtt, qso-open-1rtt-cur, qso-open-1rtt-prev, qso-open-1rtt-cand, qso-ku-commit-rx-and-respond-tx!, qso-ku-commit-port-epoch!, qso-ku-advance-tx!, qso-ku-advance-tx-port!, qso-hp-mask, qso-verify-retry-tag, qso-compute-retry-tag, qso-tls-step, qso-decode-transport-params, qso1rttkeys, qso1rttkeys-tx-epoch, qso1rttkeys-rx-epoch, qso1rttkeys-wiped, qso-epoch-keys-open, qso-epoch-keys-live-p, qso-epoch-seal-1rtt, qso-epoch-open-1rtt, qso-epoch-seal-1rtt-into, qso-epoch-open-1rtt-into, qso-epoch-open-1rtt-into!, qso-epoch-hp-mask, qso-epoch-hp-mask!, qso-epoch-keys-wipe!, qsosrvflight, make-qsosrvflight, qsosrvflight-sh, qsosrvflight-hs-flight, qsosrvflight-init-slot, qsosrvflight-hs-slot, qsosrvflight-app-slot, qsosrvflight-leaf-pin, qsosrvflight-leaf-ed-pub, qso-build-server-flight, qso-srv-seal-1rtt, qso-srv-open-1rtt, qso-srv-ku-advance!
+// export: qso-suite-gcm128, qso-aead-limit-gcm, qso-space-initial, qso-space-handshake, qso-space-1rtt, qsopolicy, make-qsopolicy, qsopolicy-sni, qsopolicy-pins, qsopolicy-kex-policy, qsofacts, make-qsofacts, qsofacts-tls-ver, qsofacts-chain-ok, qsofacts-san-ok, qsofacts-pin-ok, qsofacts-kex-hybrid, qsofacts-alpn, qsofacts-resumed, qsofacts-key-ok, qsotlsstep, make-qsotlsstep, qsotlsstep-tx-crypto-init, qsotlsstep-tx-crypto-hs, qsotlsstep-hs-keys-ready, qsotlsstep-app-keys-ready, qsotlsstep-verified-id-fin, qsotlsstep-alpn, qsotlsstep-tp-init-scid, qsotlsstep-tp-orig-dcid, qsotlsstep-tp-retry-scid, qsotlsstep-tp-max-data, qsotlsstep-tp-max-stream-data, qsotlsstep-tp-max-bidi, qsotlsstep-tp-max-uni, qsotlsstep-tp-reset-token, qsotlsstep-facts, qsoctx, make-qsoctx, qsoctx-session-id, qsoctx-gen, qsoctx-suite-id, qsoctx-aead-limit, qsoctx-rx-ku-epoch, qsoctx-tx-ku-epoch, qsoctx-cur-rx-phase, qsoctx-cur-tx-phase, qsoctx-prev-key-live, qsoctx-scrubbed, qsoctx-opaque-handle, qsoctx-hs-state, qsocandtoken, qsocandtoken-session-id, qsocandtoken-gen, qsocandtoken-prev-rx-epoch, qsocandtoken-next-rx-epoch, qsocandtoken-next-phase, qsocandtoken-trigger-pn, qsocandtoken-valid, qso-init-ctx, qso-rekey-initial!, qso-discard-hs-keys!, qso-ku-retire-prev!, qso-scrub-keys!, qso-slots-live-p, qso-seal-initial, qso-open-initial, qso-seal-hs, qso-open-hs, qso-seal-1rtt, qso-open-1rtt-cur, qso-open-1rtt-prev, qso-open-1rtt-cand, qso-ku-commit-rx-and-respond-tx!, qso-ku-commit-port-epoch!, qso-ku-advance-tx!, qso-ku-advance-tx-port!, qso-hp-mask, qso-verify-retry-tag, qso-compute-retry-tag, qso-tls-step, qso-decode-transport-params, qso1rttkeys, qso1rttkeys-tx-epoch, qso1rttkeys-rx-epoch, qso1rttkeys-wiped, qso-epoch-keys-open, qso-epoch-keys-live-p, qso-epoch-seal-1rtt, qso-epoch-open-1rtt, qso-epoch-seal-1rtt-into, qso-epoch-open-1rtt-into, qso-epoch-open-1rtt-into!, qso-epoch-hp-mask, qso-epoch-hp-mask!, qso-epoch-protect-1rtt-into, qso-epoch-unprotect-1rtt-into, qso-epoch-unprotect-1rtt-into!, qso-epoch-keys-wipe!, qsosrvflight, make-qsosrvflight, qsosrvflight-sh, qsosrvflight-hs-flight, qsosrvflight-init-slot, qsosrvflight-hs-slot, qsosrvflight-app-slot, qsosrvflight-leaf-pin, qsosrvflight-leaf-ed-pub, qso-build-server-flight, qso-srv-seal-1rtt, qso-srv-open-1rtt, qso-srv-ku-advance!
 
 // import result as r
 
@@ -637,8 +637,8 @@ func pnNonceFast(iv string, w0 int64, w1 int64, w2 int64, pn int64) string {
 	}
 }
 
-// Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots + pre-decoded IVs + HP slots).
-// Hits the runtime's 2048 B MADV_DONTDUMP AES-GCM schedule cache with zero per-packet HKDF or slot churn.
+// Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots, pre-decoded IVs, HP slots,
+// and packed 44-byte `key(16) || iv(12) || hp(16)` bundles for single-call zero-allocation 1-RTT packet protection).
 type Qso1RttKeys struct {
 	TxEpoch int64
 	RxEpoch int64
@@ -654,11 +654,24 @@ type Qso1RttKeys struct {
 	RxW2 int64
 	TxHpSl int64
 	RxHpSl int64
+	TxQuicSl int64
+	RxQuicSl int64
 	Wiped bool
 }
 
-func makeQso1rttkeys(txEpoch int64, rxEpoch int64, txKeySl int64, txIv string, txW0 int64, txW1 int64, txW2 int64, rxKeySl int64, rxIv string, rxW0 int64, rxW1 int64, rxW2 int64, txHpSl int64, rxHpSl int64, wiped bool) Qso1RttKeys {
-	return Qso1RttKeys{TxEpoch: txEpoch, RxEpoch: rxEpoch, TxKeySl: txKeySl, TxIv: txIv, TxW0: txW0, TxW1: txW1, TxW2: txW2, RxKeySl: rxKeySl, RxIv: rxIv, RxW0: rxW0, RxW1: rxW1, RxW2: rxW2, TxHpSl: txHpSl, RxHpSl: rxHpSl, Wiped: wiped}
+func makeQso1rttkeys(txEpoch int64, rxEpoch int64, txKeySl int64, txIv string, txW0 int64, txW1 int64, txW2 int64, rxKeySl int64, rxIv string, rxW0 int64, rxW1 int64, rxW2 int64, txHpSl int64, rxHpSl int64, txQuicSl int64, rxQuicSl int64, wiped bool) Qso1RttKeys {
+	return Qso1RttKeys{TxEpoch: txEpoch, RxEpoch: rxEpoch, TxKeySl: txKeySl, TxIv: txIv, TxW0: txW0, TxW1: txW1, TxW2: txW2, RxKeySl: rxKeySl, RxIv: rxIv, RxW0: rxW0, RxW1: rxW1, RxW2: rxW2, TxHpSl: txHpSl, RxHpSl: rxHpSl, TxQuicSl: txQuicSl, RxQuicSl: rxQuicSl, Wiped: wiped}
+}
+
+// Pack `key(16) || iv(12) || hp(16)` into one 44-byte SecretSlot without copying secret bytes onto the GC heap.
+// local
+func packQuic44(ks int64, sec int64, hp int64) int64 {
+	ivSl := secretSlotHkdfExpand(1, sec, hkdfQuicIv(), 12)
+	kiv := secretSlotConcat(ks, ivSl)
+	all := secretSlotConcat(kiv, hp)
+	_w1 := wipeSl(ivSl)
+	_w2 := wipeSl(kiv)
+	return all
 }
 
 // Derive a persistent per-epoch Qso1RttKeys cache from an established 1-RTT QsoCtx.
@@ -675,6 +688,8 @@ func qsoEpochKeysOpen(cr QsoCtx) r.Result[Qso1RttKeys, string] {
 		rxIv := secretSlotHkdfIv12(1, rxSec, hkdfQuicIv())
 		txHp := secretSlotSlice(sl, 64, 16)
 		rxHp := secretSlotSlice(sl, 80, 16)
+		txQsl := packQuic44(txKs, txSec, txHp)
+		rxQsl := packQuic44(rxKs, rxSec, rxHp)
 		_w1 := wipeSl(txSec)
 		_w2 := wipeSl(rxSec)
 		return r.ok(
@@ -693,6 +708,8 @@ func qsoEpochKeysOpen(cr QsoCtx) r.Result[Qso1RttKeys, string] {
 				bytesU32At(rxIv, 8),
 				txHp,
 				rxHp,
+				txQsl,
+				rxQsl,
 				nil,
 			),
 		)
@@ -709,7 +726,11 @@ func qsoEpochKeysLiveP(k Qso1RttKeys) bool {
 		(qso1rttkeysTxHpSl(k) > 0) &&
 		alTruthy(secretSlotLiveP(qso1rttkeysTxHpSl(k))) &&
 		(qso1rttkeysRxHpSl(k) > 0) &&
-		alTruthy(secretSlotLiveP(qso1rttkeysRxHpSl(k))))
+		alTruthy(secretSlotLiveP(qso1rttkeysRxHpSl(k))) &&
+		(qso1rttkeysTxQuicSl(k) > 0) &&
+		alTruthy(secretSlotLiveP(qso1rttkeysTxQuicSl(k))) &&
+		(qso1rttkeysRxQuicSl(k) > 0) &&
+		alTruthy(secretSlotLiveP(qso1rttkeysRxQuicSl(k))))
 }
 
 // Seal a 1-RTT packet using cached TX AES-128-GCM key slot (zero per-packet HKDF/slot churn).
@@ -850,12 +871,58 @@ func qsoEpochHpMaskBang(k Qso1RttKeys, txP bool, sample16 string) string {
 	}
 }
 
-// Deterministically wipe all four SecretSlots in Qso1RttKeys k.
+// Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB header protection in place inside `pkt`).
+// !unique: pkt: !u8-vec, -> !u8-vec
+// &borrow: pt: &u8-vec
+func qsoEpochProtect1rttInto(pkt []uint8, k Qso1RttKeys, pn int64, pnOff int64, pnLen int64, pt []uint8, ptLen int64) []uint8 {
+	qsl := qso1rttkeysTxQuicSl(k)
+	if (alTruthy(qso1rttkeysWiped(k)) || (qsl <= 0) || (pn < 0)) {
+		panic("qso: wiped or invalid 1-RTT epoch key")
+	} else {
+		return secretSlotQuic1rttSealInto(pkt, 1, qsl, pn, pnOff, pnLen, pt, ptLen)
+	}
+}
+
+// Zero-allocation 1-RTT packet unprotection (HP removal + RFC 9000 App A.3 PN recovery + AEAD open); nil on failure.
+// !unique: dst: !u8-vec
+// &borrow: pkt: &u8-vec
+func qsoEpochUnprotect1rttInto(dst []uint8, k Qso1RttKeys, largestPn int64, pnOff int64, pkt []uint8, pktLen int64) *[]uint8 {
+	qsl := qso1rttkeysRxQuicSl(k)
+	if (alTruthy(qso1rttkeysWiped(k)) ||
+		(qsl <= 0) ||
+		(!alTruthy(secretSlotLiveP(qsl))) ||
+		(largestPn < -1)) {
+		return nil
+	} else {
+		return secretSlotQuic1rttOpenInto(dst, 1, qsl, largestPn, pnOff, pkt, pktLen)
+	}
+}
+
+// Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+// !unique: dst: !u8-vec, -> !u8-vec
+// &borrow: pkt: &u8-vec
+func qsoEpochUnprotect1rttIntoBang(dst []uint8, k Qso1RttKeys, largestPn int64, pnOff int64, pkt []uint8, pktLen int64) []uint8 {
+	qsl := qso1rttkeysRxQuicSl(k)
+	if (alTruthy(qso1rttkeysWiped(k)) || (qsl <= 0) || (largestPn < -1)) {
+		panic("qso: wiped or invalid 1-RTT epoch key")
+	} else {
+		var res *[]uint8 = secretSlotQuic1rttOpenInto(dst, 1, qsl, largestPn, pnOff, pkt, pktLen)
+		if u8Vecp(res) {
+			return *res
+		} else {
+			panic("qso: 1-RTT authentication failed")
+		}
+	}
+}
+
+// Deterministically wipe all six SecretSlots in Qso1RttKeys k.
 func qsoEpochKeysWipeBang(k Qso1RttKeys) Qso1RttKeys {
 	_1 := wipeSl(qso1rttkeysTxKeySl(k))
 	_2 := wipeSl(qso1rttkeysRxKeySl(k))
 	_3 := wipeSl(qso1rttkeysTxHpSl(k))
 	_4 := wipeSl(qso1rttkeysRxHpSl(k))
+	_5 := wipeSl(qso1rttkeysTxQuicSl(k))
+	_6 := wipeSl(qso1rttkeysRxQuicSl(k))
 	return makeQso1rttkeys(
 		qso1rttkeysTxEpoch(k),
 		qso1rttkeysRxEpoch(k),
@@ -866,6 +933,8 @@ func qsoEpochKeysWipeBang(k Qso1RttKeys) Qso1RttKeys {
 		0,
 		0,
 		"",
+		0,
+		0,
 		0,
 		0,
 		0,

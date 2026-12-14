@@ -1622,7 +1622,10 @@ xav_amir_rt_arity_b_hi(Nm, C5) ->
             (Nm =:= "rt_b_sys_getcwd") orelse
             (Nm =:= "rt_b_self")) of
             true -> 0;
-            false -> case ((Nm =:= "rt_b_secret_slot_aead_seal_into") orelse (Nm =:= "rt_b_secret_slot_aead_open_into")) of
+            false -> case ((Nm =:= "rt_b_secret_slot_aead_seal_into") orelse
+                (Nm =:= "rt_b_secret_slot_aead_open_into") orelse
+                (Nm =:= "rt_b_secret_slot_quic_1rtt_seal_into") orelse
+                (Nm =:= "rt_b_secret_slot_quic_1rtt_open_into")) of
                 true -> 6;
                 false -> case ((Nm =:= "rt_b_secret_slot_aead_seal") orelse
                     (Nm =:= "rt_b_secret_slot_aead_open") orelse

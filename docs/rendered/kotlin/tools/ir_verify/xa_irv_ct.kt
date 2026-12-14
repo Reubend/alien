@@ -3289,10 +3289,23 @@ fun xcbClobber(st: Any?, mask: Long, base: Long, r: Long): Any? {
     }
 }
 
-// True when a runtime helper takes a 7th argument spilled to x86-64 TCB extra-arg slot gs:[512].
-fun xcbRtExtraArgP(name: String): Boolean {
+// Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
+fun xcbRtExtraArgc(name: String): Long {
     val kind = xctRtKind(name)
-    return (kind == "argon2-fill" || kind == "sslot-seal-into" || kind == "sslot-open-into")
+    when {
+        kind == "sslot-quic-seal" -> {
+            return 2L
+        }
+        (kind == "argon2-fill" ||
+            kind == "sslot-seal-into" ||
+            kind == "sslot-open-into" ||
+            kind == "sslot-quic-open") -> {
+            return 1L
+        }
+        else -> {
+            return 0L
+        }
+    }
 }
 
 // Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
@@ -3390,11 +3403,20 @@ fun xcbRtCall(c: XaiCfgMap, st: Any?, name: String, idx: Long): Any? {
         val baseArgs = xcbArgAvs(st)
         val site = c["fn"] + "@" + idx.toString()
         val (c1, args) = run {
-            if (xcbRtExtraArgP(name)) {
-                val (ce, a6) = xcbTcPathLoad(c0, st, 512L, where)
-                Pair(ce, append(baseArgs, listOf(a6)))
-            } else {
-                Pair(c0, baseArgs)
+            val ec = xcbRtExtraArgc(name)
+            when {
+                ec == 1L -> {
+                    val (ce, a6) = xcbTcPathLoad(c0, st, 512L, where)
+                    Pair(ce, append(baseArgs, listOf(a6)))
+                }
+                ec == 2L -> {
+                    val (ce1, a6) = xcbTcPathLoad(c0, st, 512L, where)
+                    val (ce2, a7) = xcbTcPathLoad(ce1, st, 520L, where)
+                    Pair(ce2, append(baseArgs, listOf(a6, a7)))
+                }
+                else -> {
+                    Pair(c0, baseArgs)
+                }
             }
         }
         val (c2, r, handled) = xctRtApply(c1, name, args, site, where)
@@ -3453,7 +3475,9 @@ fun xcbRtWriteAv(name: String, args: List<Any?>): Any? {
                 kind == "sbpush-slice" ||
                 kind == "argon2-fill" ||
                 kind == "sslot-seal-into" ||
-                kind == "sslot-open-into")) -> {
+                kind == "sslot-open-into" ||
+                kind == "sslot-quic-seal" ||
+                kind == "sslot-quic-open")) -> {
             return xctSec()
         }
         else -> {

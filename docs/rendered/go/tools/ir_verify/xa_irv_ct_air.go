@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 253 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 254 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1836,6 +1836,12 @@ func xctRtKind(name string) any {
 	} else if (alEqual(name, "rt_b_secret_slot_aead_open_into") ||
 		alEqual(name, "rt_fbip_secret_slot_aead_open_into")) {
 		return "sslot-open-into"
+	} else if (alEqual(name, "rt_b_secret_slot_quic_1rtt_seal_into") ||
+		alEqual(name, "rt_fbip_secret_slot_quic_1rtt_seal_into")) {
+		return "sslot-quic-seal"
+	} else if (alEqual(name, "rt_b_secret_slot_quic_1rtt_open_into") ||
+		alEqual(name, "rt_fbip_secret_slot_quic_1rtt_open_into")) {
+		return "sslot-quic-open"
 	} else if alEqual(name, "rt_b_secret_slot_tls13_seal") {
 		return "sslot-tls13-seal"
 	} else if alEqual(name, "rt_b_secret_slot_tls13_open") {
@@ -2094,6 +2100,8 @@ func xctRtWrite(c XaiCfgMap, kind string, name string, args []any, site string, 
 		return xctRtAead(c, kind, name, args, site, where)
 	} else if (alEqual(kind, "sslot-seal-into") || alEqual(kind, "sslot-open-into")) {
 		return xctRtSslotAeadInto(c, alEqual(kind, "sslot-open-into"), name, args, site, where)
+	} else if (alEqual(kind, "sslot-quic-seal") || alEqual(kind, "sslot-quic-open")) {
+		return xctRtSslotQuic(c, alEqual(kind, "sslot-quic-open"), name, args, site, where)
 	} else if (alEqual(kind, "sslot-tls13-seal") || alEqual(kind, "sslot-tls13-open")) {
 		return xctRtSslotTls13(c, alEqual(kind, "sslot-tls13-open"), name, args, site, where)
 	} else if alEqual(kind, "argon2-fill") {
@@ -2805,6 +2813,92 @@ func xctRtSslotAeadInto(c XaiCfgMap, opn bool, name string, args []any, site str
 	return c5, ret
 }
 
+// CT summary of `secret-slot-quic-1rtt-{seal,open}-into` (`rt_b_` copy, `rt_fbip_` in place): all buffer pointers,
+// suite, handle, packet numbers, offsets, lengths, and container metadata must be public; SecretSlot key + input bytes
+// taint output bytes (`open-into` returns a declassified `u8-vec | nil` verdict while keeping plaintext secret-tainted).
+func xctRtSslotQuic(c XaiCfgMap, opn bool, name string, args []any, site string, where string) (any, any) {
+	a0 := xctArg(args, 0)
+	a1 := xctArg(args, 1)
+	a2 := xctArg(args, 2)
+	a3 := xctArg(args, 3)
+	a4 := xctArg(args, 4)
+	a5 := xctArg(args, 5)
+	a6 := func() any { if (alLen(args) < 7) { return xctTop() }; return xctArg(args, 6) }()
+	a7 := func() any {
+		if alTruthy(opn) {
+			return xctPub()
+		} else if (alLen(args) < 8) {
+			return xctTop()
+		} else {
+			return xctArg(args, 7)
+		}
+	}()
+	c1 := xctNeedPub(
+		xctNeedPub(
+			xctNeedPub(c, a0, alCat("dst pointer passed to ", name), where),
+			a1,
+			alCat("suite passed to ", name),
+			where,
+		),
+		a2,
+		alCat("secret-slot handle passed to ", name),
+		where,
+	)
+	c2 := func() any {
+		if alTruthy(opn) {
+			return xctNeedPub(
+				xctNeedPub(
+					xctNeedPub(
+						xctNeedPub(c1, a3, alCat("largest-pn passed to ", name), where),
+						a4,
+						alCat("pn-off passed to ", name),
+						where,
+					),
+					a5,
+					alCat("pkt pointer passed to ", name),
+					where,
+				),
+				a6,
+				alCat("pkt-len passed to ", name),
+				where,
+			)
+		} else {
+			return xctNeedPub(
+				xctNeedPub(
+					xctNeedPub(
+						xctNeedPub(
+							xctNeedPub(c1, a3, alCat("pn passed to ", name), where),
+							a4,
+							alCat("pn-off passed to ", name),
+							where,
+						),
+						a5,
+						alCat("pn-len passed to ", name),
+						where,
+					),
+					a6,
+					alCat("pt pointer passed to ", name),
+					where,
+				),
+				a7,
+				alCat("pt-len passed to ", name),
+				where,
+			)
+		}
+	}()
+	dids := xctBaseIds(a0)
+	sids := xctBaseIds(func() any { if alTruthy(opn) { return a5 }; return a6 }())
+	ids := append(dids, sids)
+	fb := xavStrStartsWithP(name, "rt_fbip_")
+	ms := xctRgMetaSecP(c2, ids, nil)
+	c3 := func() any { if alTruthy(ms) { return xctViol(c2, alCat(where, ": secret length or metadata passed to ", name)) }; return c2 }()
+	c4 := func() any { if alTruthy(fb) { return xctRgWriteLoop(c3, dids, 16, true, nil) }; return c3 }()
+	c5 := xctRgPut(c4, site, nil, true, nil, "i64vec")
+	rs := func() any { if alTruthy(fb) { return xctRsUnion(alPut(map[any]any{}, site, true), xctMemRs(a0)) }; return alPut(map[any]any{}, site, true) }()
+	ret := func() any { if alTruthy(opn) { return xctWithPo(xctMk(nil, 0, 0, nil, nil, rs, nil), 5) }; return xctWithRs(xctPtrAv(site, "i64vec"), rs, nil) }()
+	return c5, ret
+}
+
 // CT summary of `secret-slot-tls13-{seal,open}`: suite, handle, seq, ict (for seal), and body/rec pointer & length
 // must be public; SecretSlot traffic key taints output bytes (`open` returns a declassified `str | nil` verdict).
 func xctRtSslotTls13(c XaiCfgMap, opn bool, name string, args []any, site string, where string) (any, any) {
@@ -3108,7 +3202,9 @@ func xctParamKind(p any) string {
 		return "fix"
 	} else if alTruthy(xctFactsKindP(fs, "string")) {
 		return "str"
-	} else if alTruthy(xctFactsKindP(fs, "i64-vec")) {
+	} else if (alTruthy(xctFactsKindP(fs, "i64-vec")) ||
+		alTruthy(xctFactsKindP(fs, "i32-vec")) ||
+		alTruthy(xctFactsKindP(fs, "u8-vec"))) {
 		return "i64vec"
 	} else {
 		return "val"

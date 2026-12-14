@@ -279,6 +279,10 @@ func xaWordBuiltinInfo(name any) any {
 		return []any{5, "rt_b_secret_slot_tls13_seal", "rt_clo_secret_slot_tls13_seal"}
 	} else if alEqual(name, "secret-slot-tls13-open") {
 		return []any{4, "rt_b_secret_slot_tls13_open", "rt_clo_secret_slot_tls13_open"}
+	} else if alEqual(name, "secret-slot-quic-1rtt-seal-into") {
+		return []any{8, "rt_b_secret_slot_quic_1rtt_seal_into", "rt_clo_secret_slot_quic_1rtt_seal_into"}
+	} else if alEqual(name, "secret-slot-quic-1rtt-open-into") {
+		return []any{7, "rt_b_secret_slot_quic_1rtt_open_into", "rt_clo_secret_slot_quic_1rtt_open_into"}
 	} else if alEqual(name, "secret-slot-hmac-into") {
 		return []any{3, "rt_b_secret_slot_hmac_into", "rt_clo_secret_slot_hmac_into"}
 	} else if alEqual(name, "secret-slot-hkdf-expand") {
@@ -585,6 +589,10 @@ func xaWordRetType(hn any, argc any) any {
 		return "u8-vec"
 	} else if (alEqual(argc, 7) && alEqual(hn, "secret-slot-aead-open-into")) {
 		return "opt:u8-vec"
+	} else if (alEqual(argc, 8) && alEqual(hn, "secret-slot-quic-1rtt-seal-into")) {
+		return "u8-vec"
+	} else if (alEqual(argc, 7) && alEqual(hn, "secret-slot-quic-1rtt-open-into")) {
+		return "opt:u8-vec"
 	} else if (alEqual(argc, 7) && alEqual(hn, "i32-vec-argon2-fill-block")) {
 		return "i32-vec"
 	} else if (alEqual(argc, 6) && alEqual(hn, "i32-vec-vp8l-xform")) {
@@ -732,6 +740,22 @@ func xaWordArgType(hn any, argc any, idx any) any {
 			return "u8-vec"
 		} else if (alEqual(idx, 3) || alEqual(idx, 4)) {
 			return "str"
+		} else {
+			return 1
+		}
+	} else if (alEqual(argc, 8) && alEqual(hn, "secret-slot-quic-1rtt-seal-into")) {
+		if (alEqual(idx, 0) || alEqual(idx, 6)) {
+			return "u8-vec"
+		} else if alEqual(idx, 3) {
+			return "int"
+		} else {
+			return 1
+		}
+	} else if (alEqual(argc, 7) && alEqual(hn, "secret-slot-quic-1rtt-open-into")) {
+		if (alEqual(idx, 0) || alEqual(idx, 5)) {
+			return "u8-vec"
+		} else if alEqual(idx, 3) {
+			return "int"
 		} else {
 			return 1
 		}
@@ -999,6 +1023,8 @@ func xaWordRtKind(rtn any) any {
 		"rt_fbip_u8_vec_fill",
 		"rt_b_secret_slot_aead_seal_into",
 		"rt_fbip_secret_slot_aead_seal_into",
+		"rt_b_secret_slot_quic_1rtt_seal_into",
+		"rt_fbip_secret_slot_quic_1rtt_seal_into",
 		"rt_b_u8_vec_byte_op",
 		"rt_fbip_u8_vec_byte_op",
 		"rt_b_u8_vec_lut256",
@@ -1428,6 +1454,8 @@ func xaWordRtArity7P(rtn any) any {
 		"rt_fbip_u8_vec_deinterleave",
 		"rt_b_u8_vec_interleave",
 		"rt_fbip_u8_vec_interleave",
+		"rt_b_secret_slot_quic_1rtt_open_into",
+		"rt_fbip_secret_slot_quic_1rtt_open_into",
 		"rt_b_i32_vec_argon2_fill_block",
 		"rt_fbip_i32_vec_argon2_fill_block",
 		"rt_b_i64_vec_jpeg_fdct8x8",
@@ -1447,6 +1475,8 @@ func xaWordRtArity8P(rtn any) any {
 		"rt_fbip_u8_vec_resample_h",
 		"rt_b_u8_vec_resample_v16",
 		"rt_fbip_u8_vec_resample_v16",
+		"rt_b_secret_slot_quic_1rtt_seal_into",
+		"rt_fbip_secret_slot_quic_1rtt_seal_into",
 	)
 }
 

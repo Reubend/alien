@@ -808,6 +808,8 @@ private func xaAirRtBcloTableB(_ m1: Any?) -> Any? {
             ["secret_slot_from_ffi", 2],
             ["secret_slot_aead_seal_into", 7],
             ["secret_slot_aead_open_into", 7],
+            ["secret_slot_quic_1rtt_seal_into", 8],
+            ["secret_slot_quic_1rtt_open_into", 7],
             ["bytes_sha256_midstate", 1],
             ["bytes_sha256_from_midstate", 5],
             ["bytes_sha256_slice", 4],

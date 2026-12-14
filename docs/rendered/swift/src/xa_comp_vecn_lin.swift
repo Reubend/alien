@@ -1081,6 +1081,8 @@ func xaVlinSvSetSubtag(_ rtn: Any?) -> Any? {
         rtn == "rt_fbip_u8_vec_fill" ||
         rtn == "rt_b_secret_slot_aead_seal_into" ||
         rtn == "rt_fbip_secret_slot_aead_seal_into" ||
+        rtn == "rt_b_secret_slot_quic_1rtt_seal_into" ||
+        rtn == "rt_fbip_secret_slot_quic_1rtt_seal_into" ||
         rtn == "rt_b_u8_vec_lut256" ||
         rtn == "rt_fbip_u8_vec_lut256" ||
         rtn == "rt_b_u8_vec_swizzle4" ||

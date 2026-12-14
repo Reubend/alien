@@ -828,7 +828,14 @@ def xa_uq_ro_upd_idx(hn, argc):
         (al_equal(argc, 6) and al_truthy(xa_str_in(hn, "i32-vec-vp8l-xform", "u8-vec-vp8-lpf")))):
         return 1
     elif ((al_equal(argc, 8) and
-            al_truthy(xa_str_in(hn, "u8-vec-blit-2d", "u8-vec-macc-u8", "u8-vec-resample-h", "u8-vec-resample-v16"))) or
+            al_truthy(xa_str_in(
+                hn,
+                "u8-vec-blit-2d",
+                "u8-vec-macc-u8",
+                "u8-vec-resample-h",
+                "u8-vec-resample-v16",
+                "secret-slot-quic-1rtt-seal-into"
+            ))) or
         (al_equal(argc, 7) and
             al_truthy(xa_str_in(
                 hn,
@@ -836,6 +843,7 @@ def xa_uq_ro_upd_idx(hn, argc):
                 "u8-vec-interleave",
                 "secret-slot-aead-seal-into",
                 "secret-slot-aead-open-into",
+                "secret-slot-quic-1rtt-open-into",
                 "i32-vec-argon2-fill-block",
                 "i64-vec-jpeg-fdct8x8"
             ))) or
@@ -896,6 +904,8 @@ def xa_uq_ro_upd_borrows(hn, ro, targ, env):
             "i64-vec-jpeg-fdct8x8",
             "secret-slot-aead-seal-into",
             "secret-slot-aead-open-into",
+            "secret-slot-quic-1rtt-seal-into",
+            "secret-slot-quic-1rtt-open-into",
             "i32-vec-argon2-fill-block"
         )) and
         symbolp(targ) and

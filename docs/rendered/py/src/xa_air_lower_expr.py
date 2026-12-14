@@ -755,12 +755,14 @@ def xa_air_l_ro_upd_idx(bn, argc):
             (al_equal(bn, "u8-vec-blit-2d") or
                 al_equal(bn, "u8-vec-macc-u8") or
                 al_equal(bn, "u8-vec-resample-h") or
-                al_equal(bn, "u8-vec-resample-v16"))) or
+                al_equal(bn, "u8-vec-resample-v16") or
+                al_equal(bn, "secret-slot-quic-1rtt-seal-into"))) or
         (al_num_eq(argc, 7) and
             (al_equal(bn, "u8-vec-deinterleave") or
                 al_equal(bn, "u8-vec-interleave") or
                 al_equal(bn, "secret-slot-aead-seal-into") or
                 al_equal(bn, "secret-slot-aead-open-into") or
+                al_equal(bn, "secret-slot-quic-1rtt-open-into") or
                 al_equal(bn, "i32-vec-argon2-fill-block") or
                 al_equal(bn, "i64-vec-jpeg-fdct8x8"))) or
         (al_num_eq(argc, 6) and (al_equal(bn, "u8-vec-lut256") or al_equal(bn, "u8-vec-swizzle4"))) or
@@ -805,7 +807,9 @@ def xa_air_l_ro_upd_base(bn):
         al_equal(bn, "u8-vec-png-unfilter-row") or
         al_equal(bn, "u8-vec-vp8-lpf") or
         al_equal(bn, "secret-slot-aead-seal-into") or
-        al_equal(bn, "secret-slot-aead-open-into")):
+        al_equal(bn, "secret-slot-aead-open-into") or
+        al_equal(bn, "secret-slot-quic-1rtt-seal-into") or
+        al_equal(bn, "secret-slot-quic-1rtt-open-into")):
         return "u8-vec"
     elif (al_equal(bn, "i64-vec-ntt") or
         al_equal(bn, "i64-vec-pqmul") or

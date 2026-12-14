@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 99 fns, 8 structs | 0 effectful]
+# [Alien pure view (python) | 103 fns, 8 structs | 0 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 from collections.abc import Sequence
@@ -56,7 +56,7 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 
 # module acr_quic_sansio_core
 
-# export: qso-suite-gcm128, qso-aead-limit-gcm, qso-space-initial, qso-space-handshake, qso-space-1rtt, qsopolicy, make-qsopolicy, qsopolicy-sni, qsopolicy-pins, qsopolicy-kex-policy, qsofacts, make-qsofacts, qsofacts-tls-ver, qsofacts-chain-ok, qsofacts-san-ok, qsofacts-pin-ok, qsofacts-kex-hybrid, qsofacts-alpn, qsofacts-resumed, qsofacts-key-ok, qsotlsstep, make-qsotlsstep, qsotlsstep-tx-crypto-init, qsotlsstep-tx-crypto-hs, qsotlsstep-hs-keys-ready, qsotlsstep-app-keys-ready, qsotlsstep-verified-id-fin, qsotlsstep-alpn, qsotlsstep-tp-init-scid, qsotlsstep-tp-orig-dcid, qsotlsstep-tp-retry-scid, qsotlsstep-tp-max-data, qsotlsstep-tp-max-stream-data, qsotlsstep-tp-max-bidi, qsotlsstep-tp-max-uni, qsotlsstep-tp-reset-token, qsotlsstep-facts, qsoctx, make-qsoctx, qsoctx-session-id, qsoctx-gen, qsoctx-suite-id, qsoctx-aead-limit, qsoctx-rx-ku-epoch, qsoctx-tx-ku-epoch, qsoctx-cur-rx-phase, qsoctx-cur-tx-phase, qsoctx-prev-key-live, qsoctx-scrubbed, qsoctx-opaque-handle, qsoctx-hs-state, qsocandtoken, qsocandtoken-session-id, qsocandtoken-gen, qsocandtoken-prev-rx-epoch, qsocandtoken-next-rx-epoch, qsocandtoken-next-phase, qsocandtoken-trigger-pn, qsocandtoken-valid, qso-init-ctx, qso-rekey-initial!, qso-discard-hs-keys!, qso-ku-retire-prev!, qso-scrub-keys!, qso-slots-live-p, qso-seal-initial, qso-open-initial, qso-seal-hs, qso-open-hs, qso-seal-1rtt, qso-open-1rtt-cur, qso-open-1rtt-prev, qso-open-1rtt-cand, qso-ku-commit-rx-and-respond-tx!, qso-ku-commit-port-epoch!, qso-ku-advance-tx!, qso-ku-advance-tx-port!, qso-hp-mask, qso-verify-retry-tag, qso-compute-retry-tag, qso-tls-step, qso-decode-transport-params, qso1rttkeys, qso1rttkeys-tx-epoch, qso1rttkeys-rx-epoch, qso1rttkeys-wiped, qso-epoch-keys-open, qso-epoch-keys-live-p, qso-epoch-seal-1rtt, qso-epoch-open-1rtt, qso-epoch-seal-1rtt-into, qso-epoch-open-1rtt-into, qso-epoch-open-1rtt-into!, qso-epoch-hp-mask, qso-epoch-hp-mask!, qso-epoch-keys-wipe!, qsosrvflight, make-qsosrvflight, qsosrvflight-sh, qsosrvflight-hs-flight, qsosrvflight-init-slot, qsosrvflight-hs-slot, qsosrvflight-app-slot, qsosrvflight-leaf-pin, qsosrvflight-leaf-ed-pub, qso-build-server-flight, qso-srv-seal-1rtt, qso-srv-open-1rtt, qso-srv-ku-advance!
+# export: qso-suite-gcm128, qso-aead-limit-gcm, qso-space-initial, qso-space-handshake, qso-space-1rtt, qsopolicy, make-qsopolicy, qsopolicy-sni, qsopolicy-pins, qsopolicy-kex-policy, qsofacts, make-qsofacts, qsofacts-tls-ver, qsofacts-chain-ok, qsofacts-san-ok, qsofacts-pin-ok, qsofacts-kex-hybrid, qsofacts-alpn, qsofacts-resumed, qsofacts-key-ok, qsotlsstep, make-qsotlsstep, qsotlsstep-tx-crypto-init, qsotlsstep-tx-crypto-hs, qsotlsstep-hs-keys-ready, qsotlsstep-app-keys-ready, qsotlsstep-verified-id-fin, qsotlsstep-alpn, qsotlsstep-tp-init-scid, qsotlsstep-tp-orig-dcid, qsotlsstep-tp-retry-scid, qsotlsstep-tp-max-data, qsotlsstep-tp-max-stream-data, qsotlsstep-tp-max-bidi, qsotlsstep-tp-max-uni, qsotlsstep-tp-reset-token, qsotlsstep-facts, qsoctx, make-qsoctx, qsoctx-session-id, qsoctx-gen, qsoctx-suite-id, qsoctx-aead-limit, qsoctx-rx-ku-epoch, qsoctx-tx-ku-epoch, qsoctx-cur-rx-phase, qsoctx-cur-tx-phase, qsoctx-prev-key-live, qsoctx-scrubbed, qsoctx-opaque-handle, qsoctx-hs-state, qsocandtoken, qsocandtoken-session-id, qsocandtoken-gen, qsocandtoken-prev-rx-epoch, qsocandtoken-next-rx-epoch, qsocandtoken-next-phase, qsocandtoken-trigger-pn, qsocandtoken-valid, qso-init-ctx, qso-rekey-initial!, qso-discard-hs-keys!, qso-ku-retire-prev!, qso-scrub-keys!, qso-slots-live-p, qso-seal-initial, qso-open-initial, qso-seal-hs, qso-open-hs, qso-seal-1rtt, qso-open-1rtt-cur, qso-open-1rtt-prev, qso-open-1rtt-cand, qso-ku-commit-rx-and-respond-tx!, qso-ku-commit-port-epoch!, qso-ku-advance-tx!, qso-ku-advance-tx-port!, qso-hp-mask, qso-verify-retry-tag, qso-compute-retry-tag, qso-tls-step, qso-decode-transport-params, qso1rttkeys, qso1rttkeys-tx-epoch, qso1rttkeys-rx-epoch, qso1rttkeys-wiped, qso-epoch-keys-open, qso-epoch-keys-live-p, qso-epoch-seal-1rtt, qso-epoch-open-1rtt, qso-epoch-seal-1rtt-into, qso-epoch-open-1rtt-into, qso-epoch-open-1rtt-into!, qso-epoch-hp-mask, qso-epoch-hp-mask!, qso-epoch-protect-1rtt-into, qso-epoch-unprotect-1rtt-into, qso-epoch-unprotect-1rtt-into!, qso-epoch-keys-wipe!, qsosrvflight, make-qsosrvflight, qsosrvflight-sh, qsosrvflight-hs-flight, qsosrvflight-init-slot, qsosrvflight-hs-slot, qsosrvflight-app-slot, qsosrvflight-leaf-pin, qsosrvflight-leaf-ed-pub, qso-build-server-flight, qso-srv-seal-1rtt, qso-srv-open-1rtt, qso-srv-ku-advance!
 
 import result as r
 
@@ -424,8 +424,8 @@ def acr_quic_sansio_core__pn_nonce_fast(iv: str, w0: int, w1: int, w2: int, pn: 
     else:
         return acr_quic_sansio_core__pn_nonce_w(w0, w1, w2, pn)
 
-# Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots + pre-decoded IVs + HP slots).
-# Hits the runtime's 2048 B MADV_DONTDUMP AES-GCM schedule cache with zero per-packet HKDF or slot churn.
+# Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots, pre-decoded IVs, HP slots,
+# and packed 44-byte `key(16) || iv(12) || hp(16)` bundles for single-call zero-allocation 1-RTT packet protection).
 @dataclass(frozen=True)
 class AcrQuicSansioCore__Qso1RttKeys:
     tx_epoch: int
@@ -442,7 +442,19 @@ class AcrQuicSansioCore__Qso1RttKeys:
     rx_w2: int
     tx_hp_sl: int
     rx_hp_sl: int
+    tx_quic_sl: int
+    rx_quic_sl: int
     wiped: bool
+
+# Pack `key(16) || iv(12) || hp(16)` into one 44-byte SecretSlot without copying secret bytes onto the GC heap.
+# local
+def acr_quic_sansio_core__pack_quic_44(ks: int, sec: int, hp: int) -> int:
+    iv_sl = secret_slot_hkdf_expand(1, sec, acr_quic_sansio_core__hkdf_quic_iv(), 12)
+    kiv = secret_slot_concat(ks, iv_sl)
+    all = secret_slot_concat(kiv, hp)
+    _w1 = acr_quic_sansio_core__wipe_sl(iv_sl)
+    _w2 = acr_quic_sansio_core__wipe_sl(kiv)
+    return all
 
 # Derive a persistent per-epoch Qso1RttKeys cache from an established 1-RTT QsoCtx.
 def acr_quic_sansio_core__qso_epoch_keys_open(cr: AcrQuicSansioCore__QsoCtx) -> r.Result[AcrQuicSansioCore__Qso1RttKeys, str]:
@@ -458,6 +470,8 @@ def acr_quic_sansio_core__qso_epoch_keys_open(cr: AcrQuicSansioCore__QsoCtx) -> 
         rx_iv = secret_slot_hkdf_iv12(1, rx_sec, acr_quic_sansio_core__hkdf_quic_iv())
         tx_hp = secret_slot_slice(sl, 64, 16)
         rx_hp = secret_slot_slice(sl, 80, 16)
+        tx_qsl = acr_quic_sansio_core__pack_quic_44(tx_ks, tx_sec, tx_hp)
+        rx_qsl = acr_quic_sansio_core__pack_quic_44(rx_ks, rx_sec, rx_hp)
         _w1 = acr_quic_sansio_core__wipe_sl(tx_sec)
         _w2 = acr_quic_sansio_core__wipe_sl(rx_sec)
         return r.ok(
@@ -476,6 +490,8 @@ def acr_quic_sansio_core__qso_epoch_keys_open(cr: AcrQuicSansioCore__QsoCtx) -> 
                 bytes_u32_at(rx_iv, 8),
                 tx_hp,
                 rx_hp,
+                tx_qsl,
+                rx_qsl,
                 None
             )
         )
@@ -490,7 +506,23 @@ def acr_quic_sansio_core__qso_epoch_keys_live_p(k: AcrQuicSansioCore__Qso1RttKey
                         (
                             (
                                 (
-                                    secret_slot_live_p(acr_quic_sansio_core__qso1rttkeys_rx_hp_sl(k))
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    secret_slot_live_p(acr_quic_sansio_core__qso1rttkeys_rx_quic_sl(k))
+                                                    if (acr_quic_sansio_core__qso1rttkeys_rx_quic_sl(k) > 0)
+                                                    else None
+                                                )
+                                                if al_truthy(secret_slot_live_p(acr_quic_sansio_core__qso1rttkeys_tx_quic_sl(k)))
+                                                else None
+                                            )
+                                            if (acr_quic_sansio_core__qso1rttkeys_tx_quic_sl(k) > 0)
+                                            else None
+                                        )
+                                        if al_truthy(secret_slot_live_p(acr_quic_sansio_core__qso1rttkeys_rx_hp_sl(k)))
+                                        else None
+                                    )
                                     if (acr_quic_sansio_core__qso1rttkeys_rx_hp_sl(k) > 0)
                                     else None
                                 )
@@ -649,12 +681,48 @@ def acr_quic_sansio_core__qso_epoch_hp_mask_bang(k: AcrQuicSansioCore__Qso1RttKe
     else:
         return al_sub((secret_slot_aes128_ecb(hps, sample16)), 0, 5)
 
-# Deterministically wipe all four SecretSlots in Qso1RttKeys k.
+# Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB header protection in place inside `pkt`).
+# !unique: pkt: !u8-vec, -> !u8-vec
+def acr_quic_sansio_core__qso_epoch_protect_1rtt_into(pkt: list[int], k: AcrQuicSansioCore__Qso1RttKeys, pn: int, pn_off: int, pn_len: int, pt: Sequence[int], pt_len: int) -> list[int]:
+    qsl = acr_quic_sansio_core__qso1rttkeys_tx_quic_sl(k)
+    if (al_truthy(acr_quic_sansio_core__qso1rttkeys_wiped(k)) or (qsl <= 0) or (pn < 0)):
+        raise RuntimeError("qso: wiped or invalid 1-RTT epoch key")
+    else:
+        return secret_slot_quic_1rtt_seal_into(pkt, 1, qsl, pn, pn_off, pn_len, pt, pt_len)
+
+# Zero-allocation 1-RTT packet unprotection (HP removal + RFC 9000 App A.3 PN recovery + AEAD open); nil on failure.
+# !unique: dst: !u8-vec
+def acr_quic_sansio_core__qso_epoch_unprotect_1rtt_into(dst: list[int], k: AcrQuicSansioCore__Qso1RttKeys, largest_pn: int, pn_off: int, pkt: Sequence[int], pkt_len: int) -> list[int] | None:
+    qsl = acr_quic_sansio_core__qso1rttkeys_rx_quic_sl(k)
+    if (al_truthy(acr_quic_sansio_core__qso1rttkeys_wiped(k)) or
+        (qsl <= 0) or
+        (not al_truthy(secret_slot_live_p(qsl))) or
+        (largest_pn < -1)):
+        return None
+    else:
+        return secret_slot_quic_1rtt_open_into(dst, 1, qsl, largest_pn, pn_off, pkt, pkt_len)
+
+# Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+# !unique: dst: !u8-vec, -> !u8-vec
+def acr_quic_sansio_core__qso_epoch_unprotect_1rtt_into_bang(dst: list[int], k: AcrQuicSansioCore__Qso1RttKeys, largest_pn: int, pn_off: int, pkt: Sequence[int], pkt_len: int) -> list[int]:
+    qsl = acr_quic_sansio_core__qso1rttkeys_rx_quic_sl(k)
+    if (al_truthy(acr_quic_sansio_core__qso1rttkeys_wiped(k)) or (qsl <= 0) or (largest_pn < -1)):
+        raise RuntimeError("qso: wiped or invalid 1-RTT epoch key")
+    else:
+        res: list[int] | None = secret_slot_quic_1rtt_open_into(dst, 1, qsl, largest_pn, pn_off, pkt, pkt_len)
+        if isinstance(res, list):
+            return res
+        else:
+            raise RuntimeError("qso: 1-RTT authentication failed")
+
+# Deterministically wipe all six SecretSlots in Qso1RttKeys k.
 def acr_quic_sansio_core__qso_epoch_keys_wipe_bang(k: AcrQuicSansioCore__Qso1RttKeys) -> AcrQuicSansioCore__Qso1RttKeys:
     _1 = acr_quic_sansio_core__wipe_sl(acr_quic_sansio_core__qso1rttkeys_tx_key_sl(k))
     _2 = acr_quic_sansio_core__wipe_sl(acr_quic_sansio_core__qso1rttkeys_rx_key_sl(k))
     _3 = acr_quic_sansio_core__wipe_sl(acr_quic_sansio_core__qso1rttkeys_tx_hp_sl(k))
     _4 = acr_quic_sansio_core__wipe_sl(acr_quic_sansio_core__qso1rttkeys_rx_hp_sl(k))
+    _5 = acr_quic_sansio_core__wipe_sl(acr_quic_sansio_core__qso1rttkeys_tx_quic_sl(k))
+    _6 = acr_quic_sansio_core__wipe_sl(acr_quic_sansio_core__qso1rttkeys_rx_quic_sl(k))
     return acr_quic_sansio_core__make_qso1rttkeys(
         acr_quic_sansio_core__qso1rttkeys_tx_epoch(k),
         acr_quic_sansio_core__qso1rttkeys_rx_epoch(k),
@@ -665,6 +733,8 @@ def acr_quic_sansio_core__qso_epoch_keys_wipe_bang(k: AcrQuicSansioCore__Qso1Rtt
         0,
         0,
         "",
+        0,
+        0,
         0,
         0,
         0,

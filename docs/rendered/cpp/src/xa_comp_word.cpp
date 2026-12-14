@@ -660,6 +660,18 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_list(int64_t{5}, "rt_b_secret_slot_tls13_seal", "rt_clo_secret_slot_tls13_seal");
   } else if (al_equal(name, "secret-slot-tls13-open")) {
     return al_list(int64_t{4}, "rt_b_secret_slot_tls13_open", "rt_clo_secret_slot_tls13_open");
+  } else if (al_equal(name, "secret-slot-quic-1rtt-seal-into")) {
+    return al_list(
+      int64_t{8},
+      "rt_b_secret_slot_quic_1rtt_seal_into",
+      "rt_clo_secret_slot_quic_1rtt_seal_into"
+    );
+  } else if (al_equal(name, "secret-slot-quic-1rtt-open-into")) {
+    return al_list(
+      int64_t{7},
+      "rt_b_secret_slot_quic_1rtt_open_into",
+      "rt_clo_secret_slot_quic_1rtt_open_into"
+    );
   } else if (al_equal(name, "secret-slot-hmac-into")) {
     return al_list(int64_t{3}, "rt_b_secret_slot_hmac_into", "rt_clo_secret_slot_hmac_into");
   } else if (al_equal(name, "secret-slot-hkdf-expand")) {
@@ -979,6 +991,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return "u8-vec";
   } else if (al_equal(argc, int64_t{7}) && al_equal(hn, "secret-slot-aead-open-into")) {
     return "opt:u8-vec";
+  } else if (al_equal(argc, int64_t{8}) && al_equal(hn, "secret-slot-quic-1rtt-seal-into")) {
+    return "u8-vec";
+  } else if (al_equal(argc, int64_t{7}) && al_equal(hn, "secret-slot-quic-1rtt-open-into")) {
+    return "opt:u8-vec";
   } else if (al_equal(argc, int64_t{7}) && al_equal(hn, "i32-vec-argon2-fill-block")) {
     return "i32-vec";
   } else if (al_equal(argc, int64_t{6}) && al_equal(hn, "i32-vec-vp8l-xform")) {
@@ -1137,6 +1153,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return "u8-vec";
     } else if (al_equal(idx, int64_t{3}) || al_equal(idx, int64_t{4})) {
       return "str";
+    } else {
+      return int64_t{1};
+    }
+  } else if (al_equal(argc, int64_t{8}) && al_equal(hn, "secret-slot-quic-1rtt-seal-into")) {
+    if (al_equal(idx, int64_t{0}) || al_equal(idx, int64_t{6})) {
+      return "u8-vec";
+    } else if (al_equal(idx, int64_t{3})) {
+      return "int";
+    } else {
+      return int64_t{1};
+    }
+  } else if (al_equal(argc, int64_t{7}) && al_equal(hn, "secret-slot-quic-1rtt-open-into")) {
+    if (al_equal(idx, int64_t{0}) || al_equal(idx, int64_t{5})) {
+      return "u8-vec";
+    } else if (al_equal(idx, int64_t{3})) {
+      return "int";
     } else {
       return int64_t{1};
     }
@@ -1406,6 +1438,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_fbip_u8_vec_fill",
     "rt_b_secret_slot_aead_seal_into",
     "rt_fbip_secret_slot_aead_seal_into",
+    "rt_b_secret_slot_quic_1rtt_seal_into",
+    "rt_fbip_secret_slot_quic_1rtt_seal_into",
     "rt_b_u8_vec_byte_op",
     "rt_fbip_u8_vec_byte_op",
     "rt_b_u8_vec_lut256",
@@ -1846,6 +1880,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_fbip_u8_vec_deinterleave",
     "rt_b_u8_vec_interleave",
     "rt_fbip_u8_vec_interleave",
+    "rt_b_secret_slot_quic_1rtt_open_into",
+    "rt_fbip_secret_slot_quic_1rtt_open_into",
     "rt_b_i32_vec_argon2_fill_block",
     "rt_fbip_i32_vec_argon2_fill_block",
     "rt_b_i64_vec_jpeg_fdct8x8",
@@ -1864,7 +1900,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_b_u8_vec_resample_h",
     "rt_fbip_u8_vec_resample_h",
     "rt_b_u8_vec_resample_v16",
-    "rt_fbip_u8_vec_resample_v16"
+    "rt_fbip_u8_vec_resample_v16",
+    "rt_b_secret_slot_quic_1rtt_seal_into",
+    "rt_fbip_secret_slot_quic_1rtt_seal_into"
   );
 }
 

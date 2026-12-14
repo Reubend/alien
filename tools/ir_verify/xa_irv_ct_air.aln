@@ -878,6 +878,8 @@
          (equal name "rt_b_bytes_chacha20_poly1305_open") (equal name "rt_b_bytes_aes256_gcm_siv_open")) "aead-open")
     ((or (equal name "rt_b_secret_slot_aead_seal_into") (equal name "rt_fbip_secret_slot_aead_seal_into")) "sslot-seal-into")
     ((or (equal name "rt_b_secret_slot_aead_open_into") (equal name "rt_fbip_secret_slot_aead_open_into")) "sslot-open-into")
+    ((or (equal name "rt_b_secret_slot_quic_1rtt_seal_into") (equal name "rt_fbip_secret_slot_quic_1rtt_seal_into")) "sslot-quic-seal")
+    ((or (equal name "rt_b_secret_slot_quic_1rtt_open_into") (equal name "rt_fbip_secret_slot_quic_1rtt_open_into")) "sslot-quic-open")
     ((equal name "rt_b_secret_slot_tls13_seal") "sslot-tls13-seal")
     ((equal name "rt_b_secret_slot_tls13_open") "sslot-tls13-open")
     ((or (equal name "rt_b_i32_vec_argon2_fill_block") (equal name "rt_fbip_i32_vec_argon2_fill_block")) "argon2-fill")
@@ -1020,6 +1022,8 @@
        (xct-rt-aead c kind name args site where))
       ((or (equal kind "sslot-seal-into") (equal kind "sslot-open-into"))
        (xct-rt-sslot-aead-into c (equal kind "sslot-open-into") name args site where))
+      ((or (equal kind "sslot-quic-seal") (equal kind "sslot-quic-open"))
+       (xct-rt-sslot-quic c (equal kind "sslot-quic-open") name args site where))
       ((or (equal kind "sslot-tls13-seal") (equal kind "sslot-tls13-open"))
        (xct-rt-sslot-tls13 c (equal kind "sslot-tls13-open") name args site where))
       ((equal kind "argon2-fill")
@@ -1422,6 +1426,49 @@
                 (xct-with-rs (xct-ptr-av site "obj") rs nil))))
     (values c5 ret)))
 
+;; CT summary of `secret-slot-quic-1rtt-{seal,open}-into` (`rt_b_` copy, `rt_fbip_` in place): all buffer pointers,
+;; suite, handle, packet numbers, offsets, lengths, and container metadata must be public; SecretSlot key + input bytes
+;; taint output bytes (`open-into` returns a declassified `u8-vec | nil` verdict while keeping plaintext secret-tainted).
+(def xct-rt-sslot-quic ((c xai-cfg-map) (opn bool) (name str) (args list) (site str) (where str))
+  (let* ((a0 (xct-arg args 0))
+         (a1 (xct-arg args 1))
+         (a2 (xct-arg args 2))
+         (a3 (xct-arg args 3))
+         (a4 (xct-arg args 4))
+         (a5 (xct-arg args 5))
+         (a6 (if (fx< (len args) 7) (xct-top) (xct-arg args 6)))
+         (a7
+           (cond
+             (opn (xct-pub))
+             ((fx< (len args) 8) (xct-top))
+             (t (xct-arg args 7))))
+         (c1 (xct-need-pub (xct-need-pub (xct-need-pub c a0 (cat "dst pointer passed to " name) where)
+                                         a1 (cat "suite passed to " name) where)
+                           a2 (cat "secret-slot handle passed to " name) where))
+         (c2 (if opn
+               (xct-need-pub (xct-need-pub (xct-need-pub (xct-need-pub c1 a3 (cat "largest-pn passed to " name) where)
+                                                         a4 (cat "pn-off passed to " name) where)
+                                           a5 (cat "pkt pointer passed to " name) where)
+                             a6 (cat "pkt-len passed to " name) where)
+               (xct-need-pub (xct-need-pub (xct-need-pub (xct-need-pub (xct-need-pub c1 a3 (cat "pn passed to " name) where)
+                                                                       a4 (cat "pn-off passed to " name) where)
+                                                         a5 (cat "pn-len passed to " name) where)
+                                           a6 (cat "pt pointer passed to " name) where)
+                             a7 (cat "pt-len passed to " name) where)))
+         (dids (xct-base-ids a0))
+         (sids (xct-base-ids (if opn a5 a6)))
+         (ids (append dids sids))
+         (fb (xav-str-starts-with-p name "rt_fbip_"))
+         (ms (xct-rg-meta-sec-p c2 ids nil))
+         (c3 (if ms (xct-viol c2 (cat where ": secret length or metadata passed to " name)) c2))
+         (c4 (if fb (xct-rg-write-loop c3 dids 16 t nil) c3))
+         (c5 (xct-rg-put c4 site nil t nil "i64vec"))
+         (rs (if fb (xct-rs-union (put (map) site t) (xct-mem-rs a0)) (put (map) site t)))
+         (ret (if opn
+                (xct-with-po (xct-mk nil 0 0 nil nil rs nil) 5)
+                (xct-with-rs (xct-ptr-av site "i64vec") rs nil))))
+    (values c5 ret)))
+
 ;; CT summary of `secret-slot-tls13-{seal,open}`: suite, handle, seq, ict (for seal), and body/rec pointer & length
 ;; must be public; SecretSlot traffic key taints output bytes (`open` returns a declassified `str | nil` verdict).
 (def xct-rt-sslot-tls13 ((c xai-cfg-map) (opn bool) (name str) (args list) (site str) (where str))
@@ -1593,7 +1640,7 @@
       ((not (equal ty "val")) "raw")
       ((xct-facts-has-p fs "fix") "fix")
       ((xct-facts-kind-p fs "string") "str")
-      ((xct-facts-kind-p fs "i64-vec") "i64vec")
+      ((or (xct-facts-kind-p fs "i64-vec") (xct-facts-kind-p fs "i32-vec") (xct-facts-kind-p fs "u8-vec")) "i64vec")
       (t "val"))))
 
 ;; True when an AIR facts list contains the bare fact key.

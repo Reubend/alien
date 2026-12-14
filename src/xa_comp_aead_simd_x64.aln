@@ -2221,7 +2221,11 @@
       (not (null (xa-sb-has-p "rt_b_bytes_aes128_ecb_decrypt_block" rt-names)))
       (not (null (xa-sb-has-p "rt_b_bytes_aes256_ecb_decrypt_block" rt-names)))
       (not (null (xa-sb-has-p "rt_b_bytes_aes128_cbc_mac" rt-names)))
-      (not (null (xa-sb-has-p "rt_b_bytes_aes128_ctr32be" rt-names)))))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes128_ctr32be" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_secret_slot_quic_1rtt_seal_into" rt-names)))
+      (not (null (xa-sb-has-p "rt_fbip_secret_slot_quic_1rtt_seal_into" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_secret_slot_quic_1rtt_open_into" rt-names)))
+      (not (null (xa-sb-has-p "rt_fbip_secret_slot_quic_1rtt_open_into" rt-names)))))
 
 ;;; ----------------------------------------------------------------------------
 ;;; 8. Top-level emitter for SIMD crypto leaves

@@ -5504,7 +5504,11 @@ xa_rt_aead_simd_needed_p(RtNames) ->
         (not al_null(xa_sb_has_p("rt_b_bytes_aes128_ecb_decrypt_block", RtNames))) orelse
         (not al_null(xa_sb_has_p("rt_b_bytes_aes256_ecb_decrypt_block", RtNames))) orelse
         (not al_null(xa_sb_has_p("rt_b_bytes_aes128_cbc_mac", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_ctr32be", RtNames)))).
+        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_ctr32be", RtNames))) orelse
+        (not al_null(xa_sb_has_p("rt_b_secret_slot_quic_1rtt_seal_into", RtNames))) orelse
+        (not al_null(xa_sb_has_p("rt_fbip_secret_slot_quic_1rtt_seal_into", RtNames))) orelse
+        (not al_null(xa_sb_has_p("rt_b_secret_slot_quic_1rtt_open_into", RtNames))) orelse
+        (not al_null(xa_sb_has_p("rt_fbip_secret_slot_quic_1rtt_open_into", RtNames)))).
 
 %% Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 xa_rt_aead_simd_x64_ir() ->

@@ -2625,10 +2625,19 @@ func xcbClobber(_ st: Any?, _ mask: Int64, _ base: Int64, _ r: Int64) -> Any? {
     }
 }
 
-/// True when a runtime helper takes a 7th argument spilled to x86-64 TCB extra-arg slot gs:[512].
-func xcbRtExtraArgP(_ name: String) -> Bool {
+/// Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
+func xcbRtExtraArgc(_ name: String) -> Int64 {
     let kind = xctRtKind(name)
-    return (kind == "argon2-fill" || kind == "sslot-seal-into" || kind == "sslot-open-into")
+    if kind == "sslot-quic-seal" {
+        return 2
+    } else if (kind == "argon2-fill" ||
+        kind == "sslot-seal-into" ||
+        kind == "sslot-open-into" ||
+        kind == "sslot-quic-open") {
+        return 1
+    } else {
+        return 0
+    }
 }
 
 /// Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
@@ -2722,9 +2731,14 @@ func xcbRtCall(_ c: XaiCfgMap, _ st: Any?, _ name: String, _ idx: Int64) -> Any?
         let baseArgs = xcbArgAvs(st)
         let site = c["fn"] + "@" + String(idx)
         let (c1, args) = ({
-            if xcbRtExtraArgP(name) {
+            let ec = xcbRtExtraArgc(name)
+            if ec == 1 {
                 let (ce, a6) = xcbTcPathLoad(c0, st, 512, `where`)
                 return (ce, append(baseArgs, [a6]))
+            } else if ec == 2 {
+                let (ce1, a6) = xcbTcPathLoad(c0, st, 512, `where`)
+                let (ce2, a7) = xcbTcPathLoad(ce1, st, 520, `where`)
+                return (ce2, append(baseArgs, [a6, a7]))
             } else {
                 return (c0, baseArgs)
             }
@@ -2778,7 +2792,9 @@ func xcbRtWriteAv(_ name: String, _ args: [Any]) -> Any? {
             kind == "sbpush-slice" ||
             kind == "argon2-fill" ||
             kind == "sslot-seal-into" ||
-            kind == "sslot-open-into")) {
+            kind == "sslot-open-into" ||
+            kind == "sslot-quic-seal" ||
+            kind == "sslot-quic-open")) {
         return xctSec()
     } else {
         return nil

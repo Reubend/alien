@@ -173,6 +173,10 @@ function xaWordBuiltinInfo(name) {
     return [5n, "rt_b_secret_slot_tls13_seal", "rt_clo_secret_slot_tls13_seal"];
   } else if (al_equal(name, "secret-slot-tls13-open")) {
     return [4n, "rt_b_secret_slot_tls13_open", "rt_clo_secret_slot_tls13_open"];
+  } else if (al_equal(name, "secret-slot-quic-1rtt-seal-into")) {
+    return [8n, "rt_b_secret_slot_quic_1rtt_seal_into", "rt_clo_secret_slot_quic_1rtt_seal_into"];
+  } else if (al_equal(name, "secret-slot-quic-1rtt-open-into")) {
+    return [7n, "rt_b_secret_slot_quic_1rtt_open_into", "rt_clo_secret_slot_quic_1rtt_open_into"];
   } else if (al_equal(name, "secret-slot-hmac-into")) {
     return [3n, "rt_b_secret_slot_hmac_into", "rt_clo_secret_slot_hmac_into"];
   } else if (al_equal(name, "secret-slot-hkdf-expand")) {
@@ -490,6 +494,10 @@ function xaWordRetType(hn, argc) {
     return "u8-vec";
   } else if ((al_equal(argc, 7n) && al_equal(hn, "secret-slot-aead-open-into"))) {
     return "opt:u8-vec";
+  } else if ((al_equal(argc, 8n) && al_equal(hn, "secret-slot-quic-1rtt-seal-into"))) {
+    return "u8-vec";
+  } else if ((al_equal(argc, 7n) && al_equal(hn, "secret-slot-quic-1rtt-open-into"))) {
+    return "opt:u8-vec";
   } else if ((al_equal(argc, 7n) && al_equal(hn, "i32-vec-argon2-fill-block"))) {
     return "i32-vec";
   } else if ((al_equal(argc, 6n) && al_equal(hn, "i32-vec-vp8l-xform"))) {
@@ -639,6 +647,22 @@ function xaWordArgType(hn, argc, idx) {
       return "u8-vec";
     } else if ((al_equal(idx, 3n) || al_equal(idx, 4n))) {
       return "str";
+    } else {
+      return 1n;
+    }
+  } else if ((al_equal(argc, 8n) && al_equal(hn, "secret-slot-quic-1rtt-seal-into"))) {
+    if ((al_equal(idx, 0n) || al_equal(idx, 6n))) {
+      return "u8-vec";
+    } else if (al_equal(idx, 3n)) {
+      return "int";
+    } else {
+      return 1n;
+    }
+  } else if ((al_equal(argc, 7n) && al_equal(hn, "secret-slot-quic-1rtt-open-into"))) {
+    if ((al_equal(idx, 0n) || al_equal(idx, 5n))) {
+      return "u8-vec";
+    } else if (al_equal(idx, 3n)) {
+      return "int";
     } else {
       return 1n;
     }
@@ -908,6 +932,8 @@ function xaWordRtKind(rtn) {
     "rt_fbip_u8_vec_fill",
     "rt_b_secret_slot_aead_seal_into",
     "rt_fbip_secret_slot_aead_seal_into",
+    "rt_b_secret_slot_quic_1rtt_seal_into",
+    "rt_fbip_secret_slot_quic_1rtt_seal_into",
     "rt_b_u8_vec_byte_op",
     "rt_fbip_u8_vec_byte_op",
     "rt_b_u8_vec_lut256",
@@ -1328,6 +1354,8 @@ function xaWordRtArity7P(rtn) {
     "rt_fbip_u8_vec_deinterleave",
     "rt_b_u8_vec_interleave",
     "rt_fbip_u8_vec_interleave",
+    "rt_b_secret_slot_quic_1rtt_open_into",
+    "rt_fbip_secret_slot_quic_1rtt_open_into",
     "rt_b_i32_vec_argon2_fill_block",
     "rt_fbip_i32_vec_argon2_fill_block",
     "rt_b_i64_vec_jpeg_fdct8x8",
@@ -1346,7 +1374,9 @@ function xaWordRtArity8P(rtn) {
     "rt_b_u8_vec_resample_h",
     "rt_fbip_u8_vec_resample_h",
     "rt_b_u8_vec_resample_v16",
-    "rt_fbip_u8_vec_resample_v16"
+    "rt_fbip_u8_vec_resample_v16",
+    "rt_b_secret_slot_quic_1rtt_seal_into",
+    "rt_fbip_secret_slot_quic_1rtt_seal_into"
   );
 }
 

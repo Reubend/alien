@@ -2479,13 +2479,18 @@ def xcb_clobber(st, mask: int, base: int, r: int):
     else:
         return xcb_clobber(st, mask, base, al_wrap((r + 1)))
 
-# True when a runtime helper takes a 7th argument spilled to x86-64 TCB extra-arg slot gs:[512].
-def xcb_rt_extra_arg_p(name: str) -> bool:
+# Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
+def xcb_rt_extra_argc(name: str) -> int:
     kind = xct_rt_kind(name)
-    return (
-        al_equal(kind, "argon2-fill") or
-        (al_equal(kind, "sslot-seal-into") or al_equal(kind, "sslot-open-into"))
-    )
+    if al_equal(kind, "sslot-quic-seal"):
+        return 2
+    elif (al_equal(kind, "argon2-fill") or
+        al_equal(kind, "sslot-seal-into") or
+        al_equal(kind, "sslot-open-into") or
+        al_equal(kind, "sslot-quic-open")):
+        return 1
+    else:
+        return 0
 
 # Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
 # local
@@ -2578,10 +2583,12 @@ def xcb_rt_call(c: XaiCfgMap, st, name: str, idx: int):
         base_args = xcb_arg_avs(st)
         site = (c.get("fn") + "@" + str(idx))
         c1, args = (
-    (lambda ce, a6: (ce, append(base_args, [a6])))(*(xcb_tc_path_load(c0, st, 512, where)))
-    if al_truthy(xcb_rt_extra_arg_p(name))
-    else (c0, base_args)
-)
+    lambda ec:
+        ((lambda ce, a6: (ce, append(base_args, [a6])))(*(xcb_tc_path_load(c0, st, 512, where))) if al_num_eq(ec, 1) else ((
+            lambda ce1, a6:
+                (lambda ce2, a7: (ce2, append(base_args, [a6, a7])))(*(xcb_tc_path_load(ce1, st, 520, where)))
+        )(*(xcb_tc_path_load(c0, st, 512, where))) if al_num_eq(ec, 2) else (c0, base_args)))
+)(xcb_rt_extra_argc(name))
         c2, r, handled = xct_rt_apply(c1, name, args, site, where)
         if (not al_truthy(handled)):
             return (xct_viol(c2, (where + ": call to unaudited runtime helper " + name + " (fail closed)")), None)
@@ -2626,7 +2633,9 @@ def xcb_rt_write_av(name: str, args: list[Any]):
             al_equal(kind, "sbpush-slice") or
             al_equal(kind, "argon2-fill") or
             al_equal(kind, "sslot-seal-into") or
-            al_equal(kind, "sslot-open-into"))):
+            al_equal(kind, "sslot-open-into") or
+            al_equal(kind, "sslot-quic-seal") or
+            al_equal(kind, "sslot-quic-open"))):
         return xct_sec()
     else:
         return None

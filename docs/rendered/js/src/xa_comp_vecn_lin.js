@@ -1129,6 +1129,8 @@ function xaVlinSvSetSubtag(rtn) {
     al_equal(rtn, "rt_fbip_u8_vec_fill") ||
     al_equal(rtn, "rt_b_secret_slot_aead_seal_into") ||
     al_equal(rtn, "rt_fbip_secret_slot_aead_seal_into") ||
+    al_equal(rtn, "rt_b_secret_slot_quic_1rtt_seal_into") ||
+    al_equal(rtn, "rt_fbip_secret_slot_quic_1rtt_seal_into") ||
     al_equal(rtn, "rt_b_u8_vec_lut256") ||
     al_equal(rtn, "rt_fbip_u8_vec_lut256") ||
     al_equal(rtn, "rt_b_u8_vec_swizzle4") ||

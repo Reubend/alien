@@ -3710,7 +3710,19 @@ def xa_rt_aead_simd_needed_p(rt_names):
                 al_bool((not (xa_sb_has_p("rt_b_bytes_aes256_ecb_decrypt_block", rt_names) is None))) or
                 (
                     al_bool((not (xa_sb_has_p("rt_b_bytes_aes128_cbc_mac", rt_names) is None))) or
-                    al_bool((not (xa_sb_has_p("rt_b_bytes_aes128_ctr32be", rt_names) is None)))
+                    (
+                        al_bool((not (xa_sb_has_p("rt_b_bytes_aes128_ctr32be", rt_names) is None))) or
+                        (
+                            al_bool((not (xa_sb_has_p("rt_b_secret_slot_quic_1rtt_seal_into", rt_names) is None))) or
+                            (
+                                al_bool((not (xa_sb_has_p("rt_fbip_secret_slot_quic_1rtt_seal_into", rt_names) is None))) or
+                                (
+                                    al_bool((not (xa_sb_has_p("rt_b_secret_slot_quic_1rtt_open_into", rt_names) is None))) or
+                                    al_bool((not (xa_sb_has_p("rt_fbip_secret_slot_quic_1rtt_open_into", rt_names) is None)))
+                                )
+                            )
+                        )
+                    )
                 )
             )
         )

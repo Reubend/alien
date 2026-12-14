@@ -1007,7 +1007,14 @@ export function xaUqRoUpdIdx(hn: unknown, argc: unknown): unknown {
     (al_equal(argc, 6n) && al_truthy(xaStrIn(hn, "i32-vec-vp8l-xform", "u8-vec-vp8-lpf"))))) {
     return 1n;
   } else if (((al_equal(argc, 8n) &&
-      al_truthy(xaStrIn(hn, "u8-vec-blit-2d", "u8-vec-macc-u8", "u8-vec-resample-h", "u8-vec-resample-v16"))) ||
+      al_truthy(xaStrIn(
+        hn,
+        "u8-vec-blit-2d",
+        "u8-vec-macc-u8",
+        "u8-vec-resample-h",
+        "u8-vec-resample-v16",
+        "secret-slot-quic-1rtt-seal-into"
+      ))) ||
     (al_equal(argc, 7n) &&
       al_truthy(xaStrIn(
         hn,
@@ -1015,6 +1022,7 @@ export function xaUqRoUpdIdx(hn: unknown, argc: unknown): unknown {
         "u8-vec-interleave",
         "secret-slot-aead-seal-into",
         "secret-slot-aead-open-into",
+        "secret-slot-quic-1rtt-open-into",
         "i32-vec-argon2-fill-block",
         "i64-vec-jpeg-fdct8x8"
       ))) ||
@@ -1083,6 +1091,8 @@ export function xaUqRoUpdBorrows(hn: unknown, ro: unknown, targ: unknown, env: u
       "i64-vec-jpeg-fdct8x8",
       "secret-slot-aead-seal-into",
       "secret-slot-aead-open-into",
+      "secret-slot-quic-1rtt-seal-into",
+      "secret-slot-quic-1rtt-open-into",
       "i32-vec-argon2-fill-block"
     )) &&
     symbolp(targ) &&

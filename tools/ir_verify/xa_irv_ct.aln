@@ -1506,10 +1506,14 @@
        (xcb-clobber (if (fx= base 16) (xcb-set-yh st1 r (xct-top)) st1) mask base (fx+ r 1))))
     (t (xcb-clobber st mask base (fx+ r 1)))))
 
-;; True when a runtime helper takes a 7th argument spilled to x86-64 TCB extra-arg slot gs:[512].
-(def xcb-rt-extra-arg-p ((name str)) -> bool
+;; Number of extra arguments (0, 1, or 2) a runtime helper reads from x86-64 TCB slots gs:[512] / gs:[520].
+(def xcb-rt-extra-argc ((name str)) -> i64
   (let ((kind (xct-rt-kind name)))
-    (or (equal kind "argon2-fill") (equal kind "sslot-seal-into") (equal kind "sslot-open-into"))))
+    (cond
+      ((equal kind "sslot-quic-seal") 2)
+      ((or (equal kind "argon2-fill") (equal kind "sslot-seal-into") (equal kind "sslot-open-into")
+           (equal kind "sslot-quic-open")) 1)
+      (t 0))))
 
 ;; Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
 (def- xcb-wr-slow-tc-check ((c xai-cfg-map) st (offs list) (where str) (sec bool))
@@ -1576,9 +1580,15 @@
            (c0 (xcb-rt-self-check c st name idx))
            (base-args (xcb-arg-avs st))
            (site (cat (get c "fn") "@" (str idx))))
-      (bind (c1 args) (if (xcb-rt-extra-arg-p name)
-                        (bind (ce a6) (xcb-tc-path-load c0 st 512 where) (values ce (append base-args (list a6))))
-                        (values c0 base-args))
+      (bind (c1 args) (let ((ec (xcb-rt-extra-argc name)))
+                        (cond
+                          ((fx= ec 1)
+                           (bind (ce a6) (xcb-tc-path-load c0 st 512 where) (values ce (append base-args (list a6)))))
+                          ((fx= ec 2)
+                           (bind (ce1 a6) (xcb-tc-path-load c0 st 512 where)
+                             (bind (ce2 a7) (xcb-tc-path-load ce1 st 520 where)
+                               (values ce2 (append base-args (list a6 a7))))))
+                          (t (values c0 base-args))))
         (bind (c2 r handled) (xct-rt-apply c1 name args site where)
           (cond
             ((not handled) (values (xct-viol c2 (cat where ": call to unaudited runtime helper " name " (fail closed)")) nil))
@@ -1611,7 +1621,8 @@
       ((and (xav-str-starts-with-p name "rt_fbip_")
             (or (equal kind "vntt") (equal kind "vpqmul") (equal kind "vecc") (equal kind "sbstr")
                 (equal kind "sbpush-str") (equal kind "sbpush-slice")
-                (equal kind "argon2-fill") (equal kind "sslot-seal-into") (equal kind "sslot-open-into")))
+                (equal kind "argon2-fill") (equal kind "sslot-seal-into") (equal kind "sslot-open-into")
+                (equal kind "sslot-quic-seal") (equal kind "sslot-quic-open")))
        (xct-sec))
       (t nil))))
 

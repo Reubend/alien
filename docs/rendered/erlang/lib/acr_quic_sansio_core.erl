@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 99 fns, 8 structs | 0 effectful]
+% [Alien pure view (erlang) | 103 fns, 8 structs | 0 effectful]
 -module(acr_quic_sansio_core).
--export([qso_suite_gcm128/0, qso_aead_limit_gcm/0, qso_space_initial/0, qso_space_handshake/0, qso_space_1rtt/0, qso_epoch_keys_open/1, qso_epoch_keys_live_p/1, qso_epoch_seal_1rtt/4, qso_epoch_open_1rtt/4, qso_epoch_seal_1rtt_into/6, qso_epoch_open_1rtt_into/6, qso_epoch_open_1rtt_into_bang/6, qso_epoch_hp_mask/3, qso_epoch_hp_mask_bang/3, qso_epoch_keys_wipe_bang/1, qso_init_ctx/5, qso_rekey_initial_bang/2, qso_discard_hs_keys_bang/1, qso_ku_retire_prev_bang/1, qso_scrub_keys_bang/1, qso_slots_live_p/1, qso_compute_retry_tag/2, qso_verify_retry_tag/2, qso_seal_initial/4, qso_open_initial/4, qso_seal_hs/4, qso_open_hs/4, qso_seal_1rtt/4, qso_open_1rtt_cur/4, qso_open_1rtt_prev/4, qso_open_1rtt_cand/4, qso_ku_commit_rx_and_respond_tx_bang/2, qso_ku_commit_port_epoch_bang/8, qso_ku_advance_tx_port_bang/1, qso_ku_advance_tx_bang/1, qso_hp_mask/3, qso_decode_transport_params/1, qso_tls_step/5, qso_build_server_flight/7, qso_srv_seal_1rtt/4, qso_srv_open_1rtt/4, qso_srv_ku_advance_bang/3]).
+-export([qso_suite_gcm128/0, qso_aead_limit_gcm/0, qso_space_initial/0, qso_space_handshake/0, qso_space_1rtt/0, qso_epoch_keys_open/1, qso_epoch_keys_live_p/1, qso_epoch_seal_1rtt/4, qso_epoch_open_1rtt/4, qso_epoch_seal_1rtt_into/6, qso_epoch_open_1rtt_into/6, qso_epoch_open_1rtt_into_bang/6, qso_epoch_hp_mask/3, qso_epoch_hp_mask_bang/3, qso_epoch_protect_1rtt_into/7, qso_epoch_unprotect_1rtt_into/6, qso_epoch_unprotect_1rtt_into_bang/6, qso_epoch_keys_wipe_bang/1, qso_init_ctx/5, qso_rekey_initial_bang/2, qso_discard_hs_keys_bang/1, qso_ku_retire_prev_bang/1, qso_scrub_keys_bang/1, qso_slots_live_p/1, qso_compute_retry_tag/2, qso_verify_retry_tag/2, qso_seal_initial/4, qso_open_initial/4, qso_seal_hs/4, qso_open_hs/4, qso_seal_1rtt/4, qso_open_1rtt_cur/4, qso_open_1rtt_prev/4, qso_open_1rtt_cand/4, qso_ku_commit_rx_and_respond_tx_bang/2, qso_ku_commit_port_epoch_bang/8, qso_ku_advance_tx_port_bang/1, qso_ku_advance_tx_bang/1, qso_hp_mask/3, qso_decode_transport_params/1, qso_tls_step/5, qso_build_server_flight/7, qso_srv_seal_1rtt/4, qso_srv_open_1rtt/4, qso_srv_ku_advance_bang/3]).
 
 %% Per-connection TLS policy passed into qso-tls-step.
 -record(qsopolicy, {sni, pins, kex_policy}).
@@ -21,9 +21,9 @@
 %% Deterministic RFC 9001 server flight bundle for self-tests and loopback interop.
 -record(qsosrvflight, {sh, hs_flight, init_slot, hs_slot, app_slot, leaf_pin, leaf_ed_pub}).
 
-%% Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots + pre-decoded IVs + HP slots).
-%% Hits the runtime's 2048 B MADV_DONTDUMP AES-GCM schedule cache with zero per-packet HKDF or slot churn.
--record(qso1rttkeys, {tx_epoch, rx_epoch, tx_key_sl, tx_iv, tx_w0, tx_w1, tx_w2, rx_key_sl, rx_iv, rx_w0, rx_w1, rx_w2, tx_hp_sl, rx_hp_sl, wiped}).
+%% Cached per-epoch 1-RTT SecretSlot key set (persistent TX/RX AES-128-GCM key slots, pre-decoded IVs, HP slots,
+%% and packed 44-byte `key(16) || iv(12) || hp(16)` bundles for single-call zero-allocation 1-RTT packet protection).
+-record(qso1rttkeys, {tx_epoch, rx_epoch, tx_key_sl, tx_iv, tx_w0, tx_w1, tx_w2, rx_key_sl, rx_iv, rx_w0, rx_w1, rx_w2, tx_hp_sl, rx_hp_sl, tx_quic_sl, rx_quic_sl, wiped}).
 
 %% Decoded non-secret handshake state (ALL secret keys live exclusively in SecretSlot handles;
 %% wrapped-fkc is AEAD-sealed under wrap-sl so zero plaintext secrets reside in hs-state).
@@ -458,7 +458,7 @@ pn_nonce_fast(Iv, W0, W1, W2, Pn) ->
         false -> pn_nonce_w(W0, W1, W2, Pn)
     end.
 
-make_qso1rttkeys(TxEpoch, RxEpoch, TxKeySl, TxIv, TxW0, TxW1, TxW2, RxKeySl, RxIv, RxW0, RxW1, RxW2, TxHpSl, RxHpSl, Wiped) -> #qso1rttkeys{tx_epoch = TxEpoch, rx_epoch = RxEpoch, tx_key_sl = TxKeySl, tx_iv = TxIv, tx_w0 = TxW0, tx_w1 = TxW1, tx_w2 = TxW2, rx_key_sl = RxKeySl, rx_iv = RxIv, rx_w0 = RxW0, rx_w1 = RxW1, rx_w2 = RxW2, tx_hp_sl = TxHpSl, rx_hp_sl = RxHpSl, wiped = Wiped}.
+make_qso1rttkeys(TxEpoch, RxEpoch, TxKeySl, TxIv, TxW0, TxW1, TxW2, RxKeySl, RxIv, RxW0, RxW1, RxW2, TxHpSl, RxHpSl, TxQuicSl, RxQuicSl, Wiped) -> #qso1rttkeys{tx_epoch = TxEpoch, rx_epoch = RxEpoch, tx_key_sl = TxKeySl, tx_iv = TxIv, tx_w0 = TxW0, tx_w1 = TxW1, tx_w2 = TxW2, rx_key_sl = RxKeySl, rx_iv = RxIv, rx_w0 = RxW0, rx_w1 = RxW1, rx_w2 = RxW2, tx_hp_sl = TxHpSl, rx_hp_sl = RxHpSl, tx_quic_sl = TxQuicSl, rx_quic_sl = RxQuicSl, wiped = Wiped}.
 qso1rttkeys_p(X) -> is_record(X, qso1rttkeys).
 qso1rttkeys_tx_epoch(#qso1rttkeys{tx_epoch = Val}) -> Val.
 qso1rttkeys_with_tx_epoch(Rec, Val) -> Rec#qso1rttkeys{tx_epoch = Val}.
@@ -488,8 +488,23 @@ qso1rttkeys_tx_hp_sl(#qso1rttkeys{tx_hp_sl = Val}) -> Val.
 qso1rttkeys_with_tx_hp_sl(Rec, Val) -> Rec#qso1rttkeys{tx_hp_sl = Val}.
 qso1rttkeys_rx_hp_sl(#qso1rttkeys{rx_hp_sl = Val}) -> Val.
 qso1rttkeys_with_rx_hp_sl(Rec, Val) -> Rec#qso1rttkeys{rx_hp_sl = Val}.
+qso1rttkeys_tx_quic_sl(#qso1rttkeys{tx_quic_sl = Val}) -> Val.
+qso1rttkeys_with_tx_quic_sl(Rec, Val) -> Rec#qso1rttkeys{tx_quic_sl = Val}.
+qso1rttkeys_rx_quic_sl(#qso1rttkeys{rx_quic_sl = Val}) -> Val.
+qso1rttkeys_with_rx_quic_sl(Rec, Val) -> Rec#qso1rttkeys{rx_quic_sl = Val}.
 qso1rttkeys_wiped(#qso1rttkeys{wiped = Val}) -> Val.
 qso1rttkeys_with_wiped(Rec, Val) -> Rec#qso1rttkeys{wiped = Val}.
+
+%% Pack `key(16) || iv(12) || hp(16)` into one 44-byte SecretSlot without copying secret bytes onto the GC heap.
+% local
+% -spec pack_quic_44(integer(), integer(), integer()) -> integer().
+pack_quic_44(Ks, Sec, Hp) ->
+    IvSl = secret_slot_hkdf_expand(1, Sec, hkdf_quic_iv(), 12),
+    Kiv = secret_slot_concat(Ks, IvSl),
+    All = secret_slot_concat(Kiv, Hp),
+    _W1 = wipe_sl(IvSl),
+    _W2 = wipe_sl(Kiv),
+    All.
 
 %% Derive a persistent per-epoch Qso1RttKeys cache from an established 1-RTT QsoCtx.
 % -spec qso_epoch_keys_open(qsoctx()) -> result:result(qso1rttkeys(), string()).
@@ -506,6 +521,8 @@ qso_epoch_keys_open(Cr) ->
             RxIv = secret_slot_hkdf_iv12(1, RxSec, hkdf_quic_iv()),
             TxHp = secret_slot_slice(Sl, 64, 16),
             RxHp = secret_slot_slice(Sl, 80, 16),
+            TxQsl = pack_quic_44(TxKs, TxSec, TxHp),
+            RxQsl = pack_quic_44(RxKs, RxSec, RxHp),
             _W1 = wipe_sl(TxSec),
             _W2 = wipe_sl(RxSec),
             result:ok(
@@ -524,6 +541,8 @@ qso_epoch_keys_open(Cr) ->
                     bytes_u32_at(RxIv, 8),
                     TxHp,
                     RxHp,
+                    TxQsl,
+                    RxQsl,
                     nil
                 )
             )
@@ -548,7 +567,23 @@ qso_epoch_keys_live_p(K) ->
                                                         true ->
                                                             case (qso1rttkeys_rx_hp_sl(K) > 0) of
                                                                 true ->
-                                                                    secret_slot_live_p(qso1rttkeys_rx_hp_sl(K));
+                                                                    case al_truthy(secret_slot_live_p(qso1rttkeys_rx_hp_sl(K))) of
+                                                                        true ->
+                                                                            case (qso1rttkeys_tx_quic_sl(K) > 0) of
+                                                                                true ->
+                                                                                    case al_truthy(secret_slot_live_p(qso1rttkeys_tx_quic_sl(K))) of
+                                                                                        true ->
+                                                                                            case (qso1rttkeys_rx_quic_sl(K) > 0) of
+                                                                                                true ->
+                                                                                                    secret_slot_live_p(qso1rttkeys_rx_quic_sl(K));
+                                                                                                false -> nil
+                                                                                            end;
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
                                                                 false -> nil
                                                             end;
                                                         false -> nil
@@ -727,13 +762,56 @@ qso_epoch_hp_mask_bang(K, TxP, Sample16) ->
         false -> al_sub(secret_slot_aes128_ecb(Hps, Sample16), 0, 5)
     end.
 
-%% Deterministically wipe all four SecretSlots in Qso1RttKeys k.
+%% Zero-allocation 1-RTT packet protection (AEAD seal + AES-128-ECB header protection in place inside `pkt`).
+% !unique: Pkt: !u8-vec, -> !u8-vec
+% &borrow: Pt: &u8-vec
+% -spec qso_epoch_protect_1rtt_into(list(integer()), qso1rttkeys(), integer(), integer(), integer(), list(integer()), integer()) -> list(integer()).
+qso_epoch_protect_1rtt_into(Pkt, K, Pn, PnOff, PnLen, Pt, PtLen) ->
+    Qsl = qso1rttkeys_tx_quic_sl(K),
+    case (al_truthy(qso1rttkeys_wiped(K)) orelse (Qsl =< 0) orelse (Pn < 0)) of
+        true -> error("qso: wiped or invalid 1-RTT epoch key");
+        false -> secret_slot_quic_1rtt_seal_into(Pkt, 1, Qsl, Pn, PnOff, PnLen, Pt, PtLen)
+    end.
+
+%% Zero-allocation 1-RTT packet unprotection (HP removal + RFC 9000 App A.3 PN recovery + AEAD open); nil on failure.
+% !unique: Dst: !u8-vec
+% &borrow: Pkt: &u8-vec
+% -spec qso_epoch_unprotect_1rtt_into(list(integer()), qso1rttkeys(), integer(), integer(), list(integer()), integer()) -> list(integer()) | nil.
+qso_epoch_unprotect_1rtt_into(Dst, K, LargestPn, PnOff, Pkt, PktLen) ->
+    Qsl = qso1rttkeys_rx_quic_sl(K),
+    case (al_truthy(qso1rttkeys_wiped(K)) orelse
+        (Qsl =< 0) orelse
+        (not al_truthy(secret_slot_live_p(Qsl))) orelse
+        (LargestPn < -1)) of
+        true -> nil;
+        false -> secret_slot_quic_1rtt_open_into(Dst, 1, Qsl, LargestPn, PnOff, Pkt, PktLen)
+    end.
+
+%% Zero-allocation 1-RTT packet unprotection preserving `!u8-vec` uniqueness in-place (errors on auth failure).
+% !unique: Dst: !u8-vec, -> !u8-vec
+% &borrow: Pkt: &u8-vec
+% -spec qso_epoch_unprotect_1rtt_into_bang(list(integer()), qso1rttkeys(), integer(), integer(), list(integer()), integer()) -> list(integer()).
+qso_epoch_unprotect_1rtt_into_bang(Dst, K, LargestPn, PnOff, Pkt, PktLen) ->
+    Qsl = qso1rttkeys_rx_quic_sl(K),
+    case (al_truthy(qso1rttkeys_wiped(K)) orelse (Qsl =< 0) orelse (LargestPn < -1)) of
+        true -> error("qso: wiped or invalid 1-RTT epoch key");
+        false ->
+            Res = secret_slot_quic_1rtt_open_into(Dst, 1, Qsl, LargestPn, PnOff, Pkt, PktLen),
+            case (is_tuple(Res) andalso element(1, Res) =:= al_vec) of
+                true -> Res;
+                false -> error("qso: 1-RTT authentication failed")
+            end
+    end.
+
+%% Deterministically wipe all six SecretSlots in Qso1RttKeys k.
 % -spec qso_epoch_keys_wipe_bang(qso1rttkeys()) -> qso1rttkeys().
 qso_epoch_keys_wipe_bang(K) ->
     _1 = wipe_sl(qso1rttkeys_tx_key_sl(K)),
     _2 = wipe_sl(qso1rttkeys_rx_key_sl(K)),
     _3 = wipe_sl(qso1rttkeys_tx_hp_sl(K)),
     _4 = wipe_sl(qso1rttkeys_rx_hp_sl(K)),
+    _5 = wipe_sl(qso1rttkeys_tx_quic_sl(K)),
+    _6 = wipe_sl(qso1rttkeys_rx_quic_sl(K)),
     make_qso1rttkeys(
         qso1rttkeys_tx_epoch(K),
         qso1rttkeys_rx_epoch(K),
@@ -744,6 +822,8 @@ qso_epoch_keys_wipe_bang(K) ->
         0,
         0,
         "",
+        0,
+        0,
         0,
         0,
         0,

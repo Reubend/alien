@@ -1048,6 +1048,7 @@
     "i64-vec-pqmul" "i64-vec-radix-part8" "u8-vec-adc-rows" "u8-vec-blit-2d" "u8-vec-copy" "u8-vec-copy-str-2d"
     "u8-vec-fill" "u8-vec-eq-range" "u8-vec-hamming-rows" "u8-vec-set-u16" "u8-vec-set-u32" "u8-vec-set-u56"
     "secret-slot-aead-seal-into" "secret-slot-aead-open-into"
+    "secret-slot-quic-1rtt-seal-into" "secret-slot-quic-1rtt-open-into"
     "u64" "u64->i64" "u64-not" "u64-bswap" "u64+" "u64-" "u64*" "u64-mulhi" "u64-div" "u64-rem"
     "u64-add-carry" "u64-sub-borrow" "u64-and" "u64-or" "u64-xor" "u64-shl" "u64-shr" "u64-sar"
     "u64-rotl" "u64-rotr" "u64=" "u64<" "u64<=" "u64>" "u64>="

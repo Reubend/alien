@@ -130,6 +130,10 @@ pub fn xa_word_builtin_info(name: Val) -> Val {
         vec![5, "rt_b_secret_slot_tls13_seal", "rt_clo_secret_slot_tls13_seal"]
     } else if (name == "secret-slot-tls13-open") {
         vec![4, "rt_b_secret_slot_tls13_open", "rt_clo_secret_slot_tls13_open"]
+    } else if (name == "secret-slot-quic-1rtt-seal-into") {
+        vec![8, "rt_b_secret_slot_quic_1rtt_seal_into", "rt_clo_secret_slot_quic_1rtt_seal_into"]
+    } else if (name == "secret-slot-quic-1rtt-open-into") {
+        vec![7, "rt_b_secret_slot_quic_1rtt_open_into", "rt_clo_secret_slot_quic_1rtt_open_into"]
     } else if (name == "secret-slot-hmac-into") {
         vec![3, "rt_b_secret_slot_hmac_into", "rt_clo_secret_slot_hmac_into"]
     } else if (name == "secret-slot-hkdf-expand") {
@@ -436,6 +440,10 @@ pub fn xa_word_ret_type(hn: Val, argc: Val) -> Val {
         "u8-vec"
     } else if ((argc == 7) && (hn == "secret-slot-aead-open-into")) {
         "opt:u8-vec"
+    } else if ((argc == 8) && (hn == "secret-slot-quic-1rtt-seal-into")) {
+        "u8-vec"
+    } else if ((argc == 7) && (hn == "secret-slot-quic-1rtt-open-into")) {
+        "opt:u8-vec"
     } else if ((argc == 7) && (hn == "i32-vec-argon2-fill-block")) {
         "i32-vec"
     } else if ((argc == 6) && (hn == "i32-vec-vp8l-xform")) {
@@ -583,6 +591,22 @@ pub fn xa_word_arg_type(hn: Val, argc: Val, idx: Val) -> Val {
             "u8-vec"
         } else if ((idx == 3) || (idx == 4)) {
             "str"
+        } else {
+            1
+        }
+    } else if ((argc == 8) && (hn == "secret-slot-quic-1rtt-seal-into")) {
+        if ((idx == 0) || (idx == 6)) {
+            "u8-vec"
+        } else if (idx == 3) {
+            "int"
+        } else {
+            1
+        }
+    } else if ((argc == 7) && (hn == "secret-slot-quic-1rtt-open-into")) {
+        if ((idx == 0) || (idx == 5)) {
+            "u8-vec"
+        } else if (idx == 3) {
+            "int"
         } else {
             1
         }
@@ -850,6 +874,8 @@ pub fn xa_word_rt_kind(rtn: Val) -> Val {
         "rt_fbip_u8_vec_fill",
         "rt_b_secret_slot_aead_seal_into",
         "rt_fbip_secret_slot_aead_seal_into",
+        "rt_b_secret_slot_quic_1rtt_seal_into",
+        "rt_fbip_secret_slot_quic_1rtt_seal_into",
         "rt_b_u8_vec_byte_op",
         "rt_fbip_u8_vec_byte_op",
         "rt_b_u8_vec_lut256",
@@ -1249,6 +1275,8 @@ pub fn xa_word_rt_arity7_p(rtn: Val) -> Val {
         "rt_fbip_u8_vec_deinterleave",
         "rt_b_u8_vec_interleave",
         "rt_fbip_u8_vec_interleave",
+        "rt_b_secret_slot_quic_1rtt_open_into",
+        "rt_fbip_secret_slot_quic_1rtt_open_into",
         "rt_b_i32_vec_argon2_fill_block",
         "rt_fbip_i32_vec_argon2_fill_block",
         "rt_b_i64_vec_jpeg_fdct8x8",
@@ -1267,7 +1295,9 @@ pub fn xa_word_rt_arity8_p(rtn: Val) -> Val {
         "rt_b_u8_vec_resample_h",
         "rt_fbip_u8_vec_resample_h",
         "rt_b_u8_vec_resample_v16",
-        "rt_fbip_u8_vec_resample_v16"
+        "rt_fbip_u8_vec_resample_v16",
+        "rt_b_secret_slot_quic_1rtt_seal_into",
+        "rt_fbip_secret_slot_quic_1rtt_seal_into"
     )
 }
 
