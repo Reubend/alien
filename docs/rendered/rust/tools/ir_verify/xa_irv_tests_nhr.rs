@@ -1,4 +1,9 @@
-// [Alien pure view (rust) | 29 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 32 fns, 0 structs | 0 effectful]
+// Alien semantics helpers used below
+// al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
+// al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
+// al_vec_ref(v, i): negative i counts from the end, out of range is an error
+// al_map_get_or(m, k, d): lookup preserving nil; al_map_fold(fn, init, m): unordered entry fold; al_vec_get_or(v, i, d): safe indexed get; al_list_head_or(xs, d): head or default
 
 /// Negative security regressions attacking NHR r12/r13 dominance, fake mid-stream headers, trap/unwind calls while
 /// r12/r13 borrowed, offset-0 saves, indirect rsp-aliased slot overwrites, and symbol shadowing.
@@ -3904,7 +3909,10 @@ fn xav_pol_neg_t2_rmv_cases() -> Vec<Val> {
         ],
         append(
             xav_pol_neg_bsx_fpx_cases(),
-            append(xav_pol_neg_t2_wrs_zgrd_cases(), xav_pol_neg_bsx_nz_prespill_cases())
+            append(
+                xav_pol_neg_t2_wrs_zgrd_cases(),
+                append(xav_t2_neg_r1074_loop_phi_cases(), xav_pol_neg_bsx_nz_prespill_cases())
+            )
         )
     )
 }
@@ -5282,7 +5290,10 @@ fn xav_pol_pos_s1_nhr_fphdr_cases() -> Vec<Val> {
         ],
         append(
             xav_pol_pos_bsx_fpx_cases(),
-            append(xav_pol_pos_t2_wrs_zgrd_cases(), xav_pol_pos_bsx_nz_prespill_cases())
+            append(
+                xav_pol_pos_t2_wrs_zgrd_cases(),
+                append(xav_t2_pos_r1074_loop_phi_cases(), xav_pol_pos_bsx_nz_prespill_cases())
+            )
         )
     )
 }
@@ -6274,6 +6285,395 @@ fn xav_pol_neg_bsx_nz_prespill_cases() -> Vec<Val> {
                 ]
             ),
             "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+        ]
+    ]
+}
+
+/// Build an x86-64 Tier-2 `-v2` dump for loop-carried unique-call `(phi call:C#0 param:grad)` + per-phi heap-clean
+/// epoch `pc:*`: `mode` is `'ok` (clean loop), `'no-upd` (backedge omits `mov rdi, rax`), `'hwrite` (heap store before
+/// `l.load`), or `'two-calls` (two distinct call sites to callee in the loop).
+// local
+fn xav_t2_r1074_loop_phi_dump(mode: Symbol) -> Vec<Val> {
+    let f15 = vec![
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64")
+    ];
+    let cparams = cons(sym("val"), append(f15, vec![sym("f64")]));
+    let cabi = vec![vec![sym("raw-f64-v2")], cons(sym("params"), cparams), vec![sym("rets"), sym("val")]];
+    let clayout = vec![
+        vec![0, sym("val"), sym("gpr"), 0],
+        vec![1, sym("f64"), sym("fp"), sym("xmm0")],
+        vec![2, sym("f64"), sym("fp"), sym("xmm1")],
+        vec![3, sym("f64"), sym("fp"), sym("xmm2")],
+        vec![4, sym("f64"), sym("fp"), sym("xmm3")],
+        vec![5, sym("f64"), sym("fp"), sym("xmm4")],
+        vec![6, sym("f64"), sym("fp"), sym("xmm5")],
+        vec![7, sym("f64"), sym("fp"), sym("xmm6")],
+        vec![8, sym("f64"), sym("fp"), sym("xmm7")],
+        vec![9, sym("f64"), sym("fp"), sym("xmm8")],
+        vec![10, sym("f64"), sym("fp"), sym("xmm9")],
+        vec![11, sym("f64"), sym("fp"), sym("xmm10")],
+        vec![12, sym("f64"), sym("fp"), sym("xmm11")],
+        vec![13, sym("f64"), sym("fp"), sym("xmm12")],
+        vec![14, sym("f64"), sym("fp"), sym("xmm13")],
+        vec![15, sym("f64"), sym("fp"), sym("xmm14")],
+        vec![16, sym("f64"), sym("tier2"), 0]
+    ];
+    let air_cal = vec![
+        sym("func"),
+        "f_lp",
+        vec![
+            vec![sym("g"), sym("val")],
+            vec![sym("a0"), sym("f64")],
+            vec![sym("a1"), sym("f64")],
+            vec![sym("a2"), sym("f64")],
+            vec![sym("a3"), sym("f64")],
+            vec![sym("a4"), sym("f64")],
+            vec![sym("a5"), sym("f64")],
+            vec![sym("a6"), sym("f64")],
+            vec![sym("a7"), sym("f64")],
+            vec![sym("a8"), sym("f64")],
+            vec![sym("a9"), sym("f64")],
+            vec![sym("a10"), sym("f64")],
+            vec![sym("a11"), sym("f64")],
+            vec![sym("a12"), sym("f64")],
+            vec![sym("a13"), sym("f64")],
+            vec![sym("a14"), sym("f64")],
+            vec![sym("s0"), sym("f64")]
+        ],
+        sym("->"),
+        vec![sym("val")],
+        vec![sym("attrs"), vec![sym("conv"), sym("raw-f64-v2")]],
+        vec![sym("block"), sym("entry"), None, vec![sym("ret"), sym("g")]]
+    ];
+    let air_loop = (if al_eq(mode, sym("hwrite")) { vec![
+        sym("block"),
+        sym("body"),
+        vec![vec![sym("bp"), sym("val")]],
+        vec![sym("l.store"), vec![sym("type"), sym("f64")], sym("bp"), vec![sym("i"), 59], sym("x")],
+        vec![
+            sym("="),
+            vec![sym("lv"), sym("f64")],
+            vec![sym("l.load"), vec![sym("type"), sym("f64")], sym("bp"), vec![sym("i"), 59]]
+        ],
+        vec![
+            sym("="),
+            vec![sym("r"), sym("val")],
+            vec![
+                sym("call"),
+                vec![sym("sym"), sym("f_lp")],
+                sym("bp"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("lv")
+            ],
+            vec![sym("attr"), sym("abi"), cabi]
+        ],
+        vec![sym("jump"), sym("body"), sym("r")]
+    ] } else { (if al_eq(mode, sym("two-calls")) { vec![
+        sym("block"),
+        sym("body"),
+        vec![vec![sym("bp"), sym("val")]],
+        vec![
+            sym("="),
+            vec![sym("lv"), sym("f64")],
+            vec![sym("l.load"), vec![sym("type"), sym("f64")], sym("bp"), vec![sym("i"), 59]]
+        ],
+        vec![
+            sym("="),
+            vec![sym("r0"), sym("val")],
+            vec![
+                sym("call"),
+                vec![sym("sym"), sym("f_lp")],
+                sym("bp"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("lv")
+            ],
+            vec![sym("attr"), sym("abi"), cabi]
+        ],
+        vec![
+            sym("="),
+            vec![sym("r"), sym("val")],
+            vec![
+                sym("call"),
+                vec![sym("sym"), sym("f_lp")],
+                sym("r0"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("lv")
+            ],
+            vec![sym("attr"), sym("abi"), cabi]
+        ],
+        vec![sym("jump"), sym("body"), sym("r")]
+    ] } else { vec![
+        sym("block"),
+        sym("body"),
+        vec![vec![sym("bp"), sym("val")]],
+        vec![
+            sym("="),
+            vec![sym("lv"), sym("f64")],
+            vec![sym("l.load"), vec![sym("type"), sym("f64")], sym("bp"), vec![sym("i"), 59]]
+        ],
+        vec![
+            sym("="),
+            vec![sym("r"), sym("val")],
+            vec![
+                sym("call"),
+                vec![sym("sym"), sym("f_lp")],
+                sym("bp"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("lv")
+            ],
+            vec![sym("attr"), sym("abi"), cabi]
+        ],
+        vec![sym("jump"), sym("body"), sym("r")]
+    ] }) });
+    let mir_cal = vec![
+        "xfn_f_lp",
+        0,
+        16,
+        0,
+        vec![
+            vec![0, "xfn_f_lp"],
+            vec![18, 5],
+            vec![1, 5, 4],
+            vec![20, 0],
+            vec![12, 4, 8],
+            vec![95, 0, 5, 16],
+            vec![1, 0, 7],
+            vec![1, 4, 5],
+            vec![19, 5],
+            vec![21]
+        ],
+        None,
+        vec![
+            sym("ev"),
+            1,
+            vec![sym("air-fn"), "f_lp"],
+            vec![
+                sym("tier2-v1"),
+                vec![
+                    sym("sig"),
+                    cons(sym("params"), cparams),
+                    vec![sym("rets"), sym("val")],
+                    vec![sym("raw-f64-v2")]
+                ],
+                cons(sym("layout"), clayout),
+                1,
+                0,
+                vec![sym("entry-copy"), 5, 6, vec![0, "s0", 5, 0]],
+                vec![sym("calls")]
+            ]
+        ]
+    ];
+    let mir_body = (if al_eq(mode, sym("no-upd")) { vec![
+        vec![0, "xfn_lp_drv"],
+        vec![18, 5],
+        vec![1, 5, 4],
+        vec![20, 1],
+        vec![18, 3],
+        vec![12, 4, 16],
+        vec![1, 3, 7],
+        vec![0, 9801],
+        vec![95, 1, 7, 59],
+        vec![96, 4, 0, 1],
+        vec![9, "xfn_f_lp"],
+        vec![1, 7, 3],
+        vec![7, 9801]
+    ] } else { (if al_eq(mode, sym("hwrite")) { vec![
+        vec![0, "xfn_lp_drv"],
+        vec![18, 5],
+        vec![1, 5, 4],
+        vec![20, 0],
+        vec![12, 4, 24],
+        vec![0, 9801],
+        vec![96, 7, 59, 0],
+        vec![95, 1, 7, 59],
+        vec![96, 4, 0, 1],
+        vec![9, "xfn_f_lp"],
+        vec![1, 7, 0],
+        vec![7, 9801]
+    ] } else { (if al_eq(mode, sym("two-calls")) { vec![
+        vec![0, "xfn_lp_drv"],
+        vec![18, 5],
+        vec![1, 5, 4],
+        vec![20, 0],
+        vec![12, 4, 24],
+        vec![0, 9801],
+        vec![95, 1, 7, 59],
+        vec![96, 4, 0, 1],
+        vec![9, "xfn_f_lp"],
+        vec![1, 7, 0],
+        vec![96, 4, 0, 1],
+        vec![9, "xfn_f_lp"],
+        vec![1, 7, 0],
+        vec![7, 9801]
+    ] } else { vec![
+        vec![0, "xfn_lp_drv"],
+        vec![18, 5],
+        vec![1, 5, 4],
+        vec![20, 0],
+        vec![12, 4, 24],
+        vec![0, 9801],
+        vec![95, 1, 7, 59],
+        vec![96, 4, 0, 1],
+        vec![9, "xfn_f_lp"],
+        vec![1, 7, 0],
+        vec![7, 9801]
+    ] }) }) });
+    let t2_calls = (if al_eq(mode, sym("no-upd")) { vec![vec![10, "xfn_f_lp", 1, vec![0, "lv", 9]]] } else { (if al_eq(mode, sym("hwrite")) { vec![vec![9, "xfn_f_lp", 1, vec![0, "lv", 8]]] } else { (if al_eq(mode, sym("two-calls")) { vec![vec![8, "xfn_f_lp", 1, vec![0, "lv", 7]], vec![11, "xfn_f_lp", 1, vec![0, "lv", 10]]] } else { vec![vec![8, "xfn_f_lp", 1, vec![0, "lv", 7]]] }) }) });
+    vec![
+        sym("xa-air-mir-dump-v2"),
+        "m4b",
+        None,
+        vec![
+            sym("air-module"),
+            "m",
+            air_cal,
+            vec![
+                sym("func"),
+                "lp_drv",
+                vec![vec![sym("grad"), sym("val")], vec![sym("x"), sym("f64")]],
+                sym("->"),
+                vec![sym("val")],
+                vec![sym("attrs")],
+                vec![
+                    sym("block"),
+                    sym("entry"),
+                    vec![vec![sym("grad"), sym("val")], vec![sym("x"), sym("f64")]],
+                    vec![sym("jump"), sym("body"), sym("grad")]
+                ],
+                air_loop
+            ]
+        ],
+        vec![
+            mir_cal,
+            vec![
+                "xfn_lp_drv",
+                (if al_eq(mode, sym("no-upd")) { 1 } else { 0 }),
+                32,
+                0,
+                mir_body,
+                None,
+                vec![
+                    sym("ev"),
+                    1,
+                    vec![sym("air-fn"), "lp_drv"],
+                    vec![
+                        sym("tier2-v1"),
+                        vec![
+                            sym("sig"),
+                            vec![sym("params"), sym("val"), sym("f64")],
+                            vec![sym("rets"), sym("val")],
+                            sym("legacy")
+                        ],
+                        vec![sym("layout"), vec![0, sym("val"), sym("gpr"), 0], vec![1, sym("f64"), sym("fp"), sym("xmm0")]],
+                        0,
+                        16,
+                        vec![sym("entry-copy"), 0, 0],
+                        cons(sym("calls"), t2_calls)
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+/// Positive x86-64 Tier-2 loop-carried unique-call `(phi ...)` + `pc:*` fixture (R1074).
+// local
+fn xav_t2_pos_r1074_loop_phi_cases() -> Vec<Val> {
+    vec![vec!["t2-pos-r1074-loop-phi-uniq-call", None, xav_t2_r1074_loop_phi_dump(sym("ok"))]]
+}
+
+/// Negative x86-64 Tier-2 loop-carried `(phi ...)` fixtures (R1074): missing backedge update, heap write before load,
+/// and two calls to the same callee in one loop.
+// local
+fn xav_t2_neg_r1074_loop_phi_cases() -> Vec<Val> {
+    vec![
+        vec![
+            "t2-neg-r1074-loop-phi-missing-backedge",
+            None,
+            xav_t2_r1074_loop_phi_dump(sym("no-upd")),
+            "Tier-2 out slot 0 stores token 'inst:8', expected '(load (phi call:f_lp#0 param:grad) 59)' for 'lv'"
+        ],
+        vec![
+            "t2-neg-r1074-loop-phi-heap-write-before-load",
+            None,
+            xav_t2_r1074_loop_phi_dump(sym("hwrite")),
+            "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
+        ],
+        vec![
+            "t2-neg-r1074-loop-phi-two-calls-in-loop",
+            None,
+            xav_t2_r1074_loop_phi_dump(sym("two-calls")),
+            "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
         ]
     ]
 }

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 173 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -4347,7 +4347,7 @@ pub fn xav_a64_gc_orrm_kill(ks: Vec<Val>, om: XaiIntIntMap, wm: i64) -> XaiIntIn
                     ((v >= 10) && ((v <= 40) && (!((wm & xav_bit(al_wrap((v - 10)))) == 0)))) ||
                     ((v >= 50) && ((v <= 80) && (!((wm & xav_bit(al_wrap((v - 50)))) == 0))))
                 )
-            ) } else { (if (k == 640) { ((!((wm & xav_bit((v >> 5))) == 0)) || (!((wm & xav_bit((v & 31))) == 0))) } else { (if ((k >= 512) && (k < 543)) { (!((wm & xav_bit(al_wrap((k - 512)))) == 0)) } else { (if ((k >= 256) && (k < 287)) { ((!((wm & xav_bit(al_wrap((k - 256)))) == 0)) || (!((wm & xav_bit(v)) == 0))) } else { (if ((k >= 64) && (k < 95)) { (!((wm & xav_bit(al_wrap((k - 64)))) == 0)) } else { (if ((k == 130) || (k == 132)) { (!((wm & xav_bit(v)) == 0)) } else { (if ((k >= 0) && (k < 31)) { ((!((wm & xav_bit(k)) == 0)) || (!((wm & v) == 0))) } else { None }) }) }) }) }) }) });
+            ) } else { (if (k == 640) { ((!((wm & xav_bit((v >> 5))) == 0)) || (!((wm & xav_bit((v & 31))) == 0))) } else { (if ((k >= 512) && (k < 543)) { (!((wm & xav_bit(al_wrap((k - 512)))) == 0)) } else { (if ((k >= 800) && (k < 831)) { (!((wm & xav_bit(al_wrap((k - 800)))) == 0)) } else { (if ((k >= 256) && (k < 287)) { ((!((wm & xav_bit(al_wrap((k - 256)))) == 0)) || (!((wm & xav_bit(v)) == 0))) } else { (if ((k >= 64) && (k < 95)) { (!((wm & xav_bit(al_wrap((k - 64)))) == 0)) } else { (if ((k == 130) || (k == 132)) { (!((wm & xav_bit(v)) == 0)) } else { (if ((k >= 0) && (k < 31)) { ((!((wm & xav_bit(k)) == 0)) || (!((wm & v) == 0))) } else { None }) }) }) }) }) }) }) });
             xav_a64_gc_orrm_kill(tail(ks), (if al_truthy(&(hit)) { map_del(om, k) } else { om }), wm)
         }
     }
@@ -4410,6 +4410,61 @@ pub fn xav_a64_gc_cset_om(st0: Vec<Val>, s1: Vec<Val>, rd: i64, cc: Val) -> Vec<
         }
     } else {
         s1
+    }
+}
+
+/// Upgrade a proven-tagged stack slot `[x29 + w]` (`sl[w] == 1`) to `3` (`pfix`) on a proven `(slot & 7) == 0` edge.
+pub fn xav_a64_gc_refine_slot_pfix(st: Vec<Val>, w: i64) -> Vec<Val> {
+    if ((w <= -16) && ((w & 7) == 0) && (al_map_get_or(al_at(st, 8), w, 2) == 1)) {
+        map_put(st, 8, map_put(al_at(st, 8), w, 3))
+    } else {
+        st
+    }
+}
+
+/// Refine an NZCV stack-slot tag-test (`om[850] == w`) to `pfix` on a matching `bcond` edge (`eq` taken / `ne` fallthrough).
+pub fn xav_a64_gc_bcond_slot_pfix(st: Vec<Val>, top: Symbol, ok_p: bool) -> Vec<Val> {
+    if (al_eq(top, sym("bcond")) && al_truthy(&(ok_p)) && (al_at(st, 15)).contains_key(850)) {
+        xav_a64_gc_refine_slot_pfix(st, (al_at(st, 15)).get(850))
+    } else {
+        st
+    }
+}
+
+/// Record GPR tag-test (`om[700+rd] = fm`) and stack-slot tag-test (`om[800+rd] = w` from `om[512+rn]`) after `and-bm rd rn 0 2`.
+pub fn xav_a64_gc_andbm_slot_om(s1: Vec<Val>, om: XaiIntIntMap, is_t7: bool, rd: i64, rn: i64, fm: i64) -> Vec<Val> {
+    if (!((rd >= 0) && (rd < 31))) {
+        s1
+    } else {
+        let m0 = al_at(s1, 15);
+        let m1 = (if (!(fm == 0)) { map_put(m0, al_wrap((700 + rd)), fm) } else { m0 });
+        let sw = if (al_truthy(&(is_t7)) && (rn >= 0) && (rn < 31) && om.contains_key(al_wrap((512 + rn)))) {
+            om.get(al_wrap((512 + rn)))
+        } else {
+            0
+        };
+        let m2 = (if ((sw <= -16) && ((sw & 7) == 0)) { map_put(m1, al_wrap((800 + rd)), sw) } else { m1 });
+        if al_eq(m2, m0) {
+            s1
+        } else {
+            map_put(s1, 15, m2)
+        }
+    }
+}
+
+/// Update NZCV stack-slot tag-test `om[850]` on a flag-setting instruction: bind `om[800+r]` on `cmp-i r 0`, else clear.
+pub fn xav_a64_gc_cmp_slot_om(om: XaiIntIntMap, op: Symbol, r: Val, imm: Val) -> XaiIntIntMap {
+    if (al_eq(op, sym("cmp-i")) &&
+        (imm == 0) &&
+        al_truthy(&(fixnump(r))) &&
+        (r >= 0) &&
+        (r < 31) &&
+        om.contains_key(al_wrap((800 + r)))) {
+        map_put(om, 850, om.get(al_wrap((800 + r))))
+    } else if om.contains_key(850) {
+        map_del(om, 850)
+    } else {
+        om
     }
 }
 

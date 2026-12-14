@@ -570,9 +570,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xav_t2_air_switch_succs(auto cases, auto acc);
 [[nodiscard]] AlVal xav_t2_air_tok_params(auto ps, auto acc);
 [[nodiscard]] bool xav_t2_air_heap_write_p(std::string op, auto rhs);
-[[nodiscard]] AlVal xav_t2_air_tok_blks(auto blks, auto hdirty, auto in_ccnt, auto acc, auto f64v);
+[[nodiscard]] AlVal xav_t2_air_tok_blks(auto blks, auto hdirty, auto in_ccnt, auto in_pc, auto in_us, auto acc, auto f64v);
 [[nodiscard]] AlVal xav_t2_air_call_name(auto op);
-[[nodiscard]] AlVal xav_t2_air_tok_body(auto forms, auto acc, auto ccnt, auto f64v, bool hclean);
+[[nodiscard]] AlVal xav_t2_air_tok_body(auto forms, std::string bnm, int64_t si, auto acc, auto ccnt, auto f64v, bool hclean, auto pc, auto us);
 [[nodiscard]] bool xav_t2_cc_key_p(auto k);
 [[nodiscard]] bool xav_t2_tmap_eq_p(auto ks, auto m1, auto m2);
 [[nodiscard]] AlVal xav_t2_push_catch_edges(auto hks, auto ct, auto act1, auto acc);
@@ -1950,6 +1950,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (al_is_str(k) &&
           (((al_len(k) >= int64_t{2}) && al_string_eq_at(k, int64_t{0}, "m:")) ||
             xav_t2_cc_key_p(k) ||
+            al_truthy(xav_t2_us_key_p(k)) ||
             al_equal(k, "sp") ||
             al_equal(k, "f64clean") ||
             xav_t2_callee_saved_key_p(arch, k))) {
@@ -2039,6 +2040,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         if (al_is_str(k) &&
           (((al_len(k) >= int64_t{2}) && al_string_eq_at(k, int64_t{0}, "m:")) ||
             xav_t2_cc_key_p(k) ||
+            al_truthy(xav_t2_us_key_p(k)) ||
             al_equal(k, "sp") ||
             al_equal(k, "f64clean"))) {
           return al_put(acc, k, al_get(tmap, k));
@@ -2340,12 +2342,29 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto ck = al_cat((al_truthy(is_air) ? "cc:" : "rcc:"), cname);
       const auto pfx = (al_truthy(is_air) ? "call:" : "rtcall:");
       const auto k = al_if(al_has(t1a, ck), [&]() { return al_get(t1a, ck); }, [&]() { return int64_t{0}; });
+      const auto uk = al_cat("us:", cname);
+      const auto me = al_str(idx);
+      const auto pv_u = al_map_get_or(t1a, uk, nullptr);
+      const auto nu = [&]() -> AlVal {
+        if (al_is_null(pv_u)) {
+          return me;
+        } else if (al_equal(pv_u, me)) {
+          return me;
+        } else {
+          return "!";
+        }
+      }();
+      const auto t1u = al_if(al_truthy(is_air), [&]() { return al_put(t1a, uk, nu); }, [&]() { return t1a; });
       if (al_truthy(fixnump(k))) {
         const auto ctok = al_cat(pfx, cname, "#", al_str(k));
-        return al_put(al_put(al_put(t1a, ck, al_fx_add(k, int64_t{1})), "f:0", ctok), "g:0", ctok);
+        return al_put(al_put(al_put(t1u, ck, al_fx_add(k, int64_t{1})), "f:0", ctok), "g:0", ctok);
+      } else if (al_truthy(is_air) && al_equal(nu, me)) {
+        const auto ctok = al_cat("call:", cname, "#0");
+        const auto t1b = xav_t2_drop_tok_sub(al_map_keys(t1u), ctok, t1u);
+        return al_put(al_put(al_put(t1b, ck, "?"), "f:0", ctok), "g:0", ctok);
       } else {
         const auto itok = al_cat("inst:", al_str(idx));
-        return al_put(al_put(al_put(t1a, ck, "?"), "f:0", itok), "g:0", itok);
+        return al_put(al_put(al_put(t1u, ck, "?"), "f:0", itok), "g:0", itok);
       }
     }
   }
@@ -2534,7 +2553,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Return the unanimous expected token for block parameter index `k` across all incoming `(jump ...)` arg lists, or nil.
+/// Return the joined expected token (unanimous or 2-way `(phi A B)`) for block param `k` across all incoming edges, or nil.
 // local
 [[nodiscard]] AlVal xav_t2_air_jump_param_tok(auto jlists, int64_t k, auto air_toks, auto cur) {
   if (!al_is_pair(jlists)) {
@@ -2546,10 +2565,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return nullptr;
     } else if (al_is_null(cur)) {
       return xav_t2_air_jump_param_tok(al_tail(jlists), k, air_toks, tok);
-    } else if (al_equal(cur, tok)) {
-      return xav_t2_air_jump_param_tok(al_tail(jlists), k, air_toks, cur);
     } else {
-      return nullptr;
+      const auto m = xav_t2_phi_meet(cur, tok);
+      if (al_is_str(m)) {
+        return xav_t2_air_jump_param_tok(al_tail(jlists), k, air_toks, m);
+      } else {
+        return nullptr;
+      }
     }
   }
 }
@@ -2961,10 +2983,18 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Fixed-point iteration of AIR-L expected-token discovery across block bodies and unanimous `(jump ...)` block params.
+/// Fixed-point iteration of AIR-L expected-token discovery across block bodies and `(jump ...)` block params.
 // local
-[[nodiscard]] AlVal xav_t2_air_tok_fix(auto blks, auto bparams, auto jmap, auto hdirty, auto in_ccnt, auto acc, auto f64v, int64_t steps) {
-  const auto r = xav_t2_air_tok_blks(blks, hdirty, in_ccnt, acc, f64v);
+[[nodiscard]] AlVal xav_t2_air_tok_fix(auto blks, auto entry, auto bmap, auto bparams, auto jmap, auto hdirty, auto in_ccnt, auto in_us, auto acc, auto f64v, int64_t steps) {
+  const auto in_pc = xav_t2_air_pc_fix(
+    entry,
+    bmap,
+    bparams,
+    acc,
+    xav_t2_air_blk_writes_p,
+    xav_t2_air_term_succs
+  );
+  const auto r = xav_t2_air_tok_blks(blks, hdirty, in_ccnt, in_pc, in_us, acc, f64v);
   const auto acc1 = al_nth(int64_t{0}, r);
   const auto f64v1 = al_nth(int64_t{1}, r);
   const auto acc2 = xav_t2_air_prop_bparams(al_map_keys(bparams), bparams, jmap, acc1);
@@ -2974,10 +3004,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return xav_t2_air_tok_fix(
       blks,
+      entry,
+      bmap,
       bparams,
       jmap,
       hdirty,
       in_ccnt,
+      in_us,
       acc2,
       f64v1,
       al_fx_sub(steps, int64_t{1})
@@ -2989,15 +3022,20 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 // local
 [[nodiscard]] AlVal xav_t2_build_air_tokens(auto params, auto blks) {
   const auto [bparams, jmap] = xav_t2_air_collect_jumps(blks, AlMap{}, AlMap{});
+  const auto [entry, bmap] = xav_t2_air_bmap(blks, AlMap{}, nullptr);
   const auto hdirty = xav_t2_air_dirty_fix(blks, AlMap{}, al_fx_add(int64_t{2}, xav_list_len(blks)));
   const auto in_ccnt = xav_t2_air_ccnt_fix(blks);
+  const auto in_us = xav_t2_air_us_fix(entry, bmap, xav_t2_air_term_succs);
   const auto f64v0 = xav_t2_air_f64_params(params, AlMap{});
   return xav_t2_air_tok_fix(
     blks,
+    entry,
+    bmap,
     bparams,
     jmap,
     hdirty,
     in_ccnt,
+    in_us,
     xav_t2_air_tok_params(params, AlMap{}),
     f64v0,
     int64_t{6}
@@ -3039,9 +3077,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Walk AIR-L blocks `blks` recording expected tokens for constants, copies, refinements, FP ops, conversions & calls
-/// using each block's CFG-computed entry call-ordinal map from `in-ccnt`.
+/// using each block's CFG-computed entry call-ordinal map (`in-ccnt`), clean phi-epoch (`in-pc`), and single-site (`in-us`).
 // local
-[[nodiscard]] AlVal xav_t2_air_tok_blks(auto blks, auto hdirty, auto in_ccnt, auto acc, auto f64v) {
+[[nodiscard]] AlVal xav_t2_air_tok_blks(auto blks, auto hdirty, auto in_ccnt, auto in_pc, auto in_us, auto acc, auto f64v) {
   if (!al_is_pair(blks)) {
     return al_list(acc, f64v);
   } else {
@@ -3049,17 +3087,31 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if (!(al_is_pair(blk) &&
       al_equal(xav_air_id(al_head(blk)), "block") &&
       (xav_list_len(blk) >= int64_t{4}))) {
-      return xav_t2_air_tok_blks(al_tail(blks), hdirty, in_ccnt, acc, f64v);
+      return xav_t2_air_tok_blks(al_tail(blks), hdirty, in_ccnt, in_pc, in_us, acc, f64v);
     } else {
       const auto bnm = xav_air_id(al_nth(int64_t{1}, blk));
       const auto f64v0 = xav_t2_air_f64_params(al_nth(int64_t{2}, blk), f64v);
       const auto body = xav_t2_air_blk_body(blk);
       const auto cc0 = al_map_get_or(in_ccnt, bnm, nullptr);
-      const auto r = xav_t2_air_tok_body(body, acc, cc0, f64v0, (!(al_has(hdirty, bnm))));
+      const auto pc0 = al_map_get_or(in_pc, bnm, AlMap{});
+      const auto us0 = al_map_get_or(in_us, bnm, AlMap{});
+      const auto r = xav_t2_air_tok_body(
+        body,
+        bnm,
+        int64_t{0},
+        acc,
+        cc0,
+        f64v0,
+        (!(al_has(hdirty, bnm))),
+        pc0,
+        us0
+      );
       return xav_t2_air_tok_blks(
         al_tail(blks),
         hdirty,
         in_ccnt,
+        in_pc,
+        in_us,
         al_nth(int64_t{0}, r),
         al_nth(int64_t{2}, r)
       );
@@ -3097,9 +3149,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Record expected tokens for one AIR-L block body `forms`, tracking path-sensitive per-callee call ordinals in `ccnt`
-/// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, and `hclean`.
+/// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, `hclean`, per-phi clean epoch `pc`, and single-site map `us`.
 // local
-[[nodiscard]] AlVal xav_t2_air_tok_body(auto forms, auto acc, auto ccnt, auto f64v, bool hclean) {
+[[nodiscard]] AlVal xav_t2_air_tok_body(auto forms, std::string bnm, int64_t si, auto acc, auto ccnt, auto f64v, bool hclean, auto pc, auto us) {
   if (!al_is_pair(forms)) {
     return al_list(acc, ccnt, f64v, hclean);
   } else {
@@ -3111,29 +3163,61 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (!(al_is_pair(al_head(al_nth(int64_t{1}, f))))));
     if (!al_truthy(is_eq)) {
       const auto fop = al_if(al_is_pair(f), [&]() { return xav_air_id(al_head(f)); }, [&]() { return ""; });
-      const auto hc1 = al_if((al_is_str(fop) && xav_t2_air_heap_write_p(fop, f)), [&]() { return nullptr; }, [&]() { return hclean; });
-      const auto cc1 = [&]() -> AlVal {
-        if ((!al_is_null(ccnt)) &&
-          (al_equal(fop, "call") || al_equal(fop, "call.dir") || al_equal(fop, "l.call.dir")) &&
+      const auto hw = (al_is_str(fop) && xav_t2_air_heap_write_p(fop, f));
+      const auto hc1 = al_if(al_truthy(hw), [&]() { return nullptr; }, [&]() { return hclean; });
+      const auto pc1 = al_if(al_truthy(hw), [&]() { return AlMap{}; }, [&]() { return pc; });
+      const auto cn0 = [&]() -> AlVal {
+        if ((al_equal(fop, "call") || al_equal(fop, "call.dir") || al_equal(fop, "l.call.dir")) &&
           (xav_list_len(f) >= int64_t{2})) {
-          const auto cn = xav_t2_air_call_name(al_nth(int64_t{1}, f));
-          if (al_is_str(cn) && (al_len(cn) > int64_t{0})) {
-            const auto k = al_if(al_has(ccnt, cn), [&]() { return al_get(ccnt, cn); }, [&]() { return int64_t{0}; });
-            return al_put(ccnt, cn, al_if(al_truthy(fixnump(k)), [&]() { return al_fx_add(k, int64_t{1}); }, [&]() { return "?"; }));
-          } else {
-            return ccnt;
-          }
+          return xav_t2_air_call_name(al_nth(int64_t{1}, f));
+        } else {
+          return nullptr;
+        }
+      }();
+      const auto cc1 = [&]() -> AlVal {
+        if ((!al_is_null(ccnt)) && al_is_str(cn0) && (al_len(cn0) > int64_t{0})) {
+          const auto k = al_if(al_has(ccnt, cn0), [&]() { return al_get(ccnt, cn0); }, [&]() { return int64_t{0}; });
+          return al_put(ccnt, cn0, al_if(al_truthy(fixnump(k)), [&]() { return al_fx_add(k, int64_t{1}); }, [&]() { return "?"; }));
         } else {
           return ccnt;
         }
       }();
-      return xav_t2_air_tok_body(al_tail(forms), acc, cc1, f64v, al_truthy(hc1));
+      const auto us1 = [&]() -> AlVal {
+        if (al_is_str(cn0) && (al_len(cn0) > int64_t{0})) {
+          const auto sid = al_cat(bnm, ":", al_str(si));
+          const auto pv = al_map_get_or(us, cn0, nullptr);
+          return al_put(us, cn0, [&]() -> AlVal {
+            if (al_is_null(pv)) {
+              return sid;
+            } else if (al_equal(pv, sid)) {
+              return sid;
+            } else {
+              return "!";
+            }
+          }());
+        } else {
+          return us;
+        }
+      }();
+      return xav_t2_air_tok_body(
+        al_tail(forms),
+        bnm,
+        al_fx_add(si, int64_t{1}),
+        acc,
+        cc1,
+        f64v,
+        al_truthy(hc1),
+        pc1,
+        us1
+      );
     } else {
       const auto vid = xav_air_id(al_head(al_nth(int64_t{1}, f)));
       const auto rhs = al_nth(int64_t{2}, f);
       const auto op = al_if(al_is_pair(rhs), [&]() { return xav_air_id(al_head(rhs)); }, [&]() { return ""; });
       const auto n = al_if(al_is_pair(rhs), [&]() { return xav_list_len(rhs); }, [&]() { return int64_t{0}; });
-      const auto hc1 = al_if((al_is_str(op) && xav_t2_air_heap_write_p(op, rhs)), [&]() { return nullptr; }, [&]() { return hclean; });
+      const auto hw = (al_is_str(op) && xav_t2_air_heap_write_p(op, rhs));
+      const auto hc1 = al_if(al_truthy(hw), [&]() { return nullptr; }, [&]() { return hclean; });
+      const auto pc1 = al_if(al_truthy(hw), [&]() { return AlMap{}; }, [&]() { return pc; });
       const auto is_f64b = (al_equal(op, "h.f64.box") ||
         xav_t2_has_f64_kind_p(al_tail(al_tail(f))) ||
         ((al_equal(op, "l.copy") || al_equal(op, "h.refine")) &&
@@ -3144,22 +3228,59 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       if ((al_equal(op, "call") || al_equal(op, "call.dir") || al_equal(op, "l.call.dir")) &&
         (n >= int64_t{2})) {
         const auto cname = xav_t2_air_call_name(al_nth(int64_t{1}, rhs));
+        const auto sid = al_cat(bnm, ":", al_str(si));
+        const auto pv = al_if((al_is_str(cname) && (al_len(cname) > int64_t{0})), [&]() { return al_map_get_or(us, cname, nullptr); }, [&]() { return nullptr; });
+        const auto nu = [&]() -> AlVal {
+          if (al_is_null(pv)) {
+            return sid;
+          } else if (al_equal(pv, sid)) {
+            return sid;
+          } else {
+            return "!";
+          }
+        }();
+        const auto us1 = al_if((al_is_str(cname) && (al_len(cname) > int64_t{0})), [&]() { return al_put(us, cname, nu); }, [&]() { return us; });
         if (al_is_str(cname) && (al_len(cname) > int64_t{0}) && (!al_is_null(ccnt))) {
           const auto k = al_if(al_has(ccnt, cname), [&]() { return al_get(ccnt, cname); }, [&]() { return int64_t{0}; });
           if (al_truthy(fixnump(k))) {
             const auto tok = al_cat("call:", cname, "#", al_str(k));
             return xav_t2_air_tok_body(
               al_tail(forms),
+              bnm,
+              al_fx_add(si, int64_t{1}),
               al_put(acc, vid, tok),
               al_put(ccnt, cname, al_fx_add(k, int64_t{1})),
               f64v1,
-              false
+              false,
+              AlMap{},
+              us1
             );
           } else {
-            return xav_t2_air_tok_body(al_tail(forms), acc, al_put(ccnt, cname, "?"), f64v1, false);
+            const auto acc1 = al_if(al_equal(nu, sid), [&]() { return al_put(acc, vid, al_cat("call:", cname, "#0")); }, [&]() { return acc; });
+            return xav_t2_air_tok_body(
+              al_tail(forms),
+              bnm,
+              al_fx_add(si, int64_t{1}),
+              acc1,
+              al_put(ccnt, cname, "?"),
+              f64v1,
+              false,
+              AlMap{},
+              us1
+            );
           }
         } else {
-          return xav_t2_air_tok_body(al_tail(forms), acc, ccnt, f64v1, false);
+          return xav_t2_air_tok_body(
+            al_tail(forms),
+            bnm,
+            al_fx_add(si, int64_t{1}),
+            acc,
+            ccnt,
+            f64v1,
+            false,
+            AlMap{},
+            us1
+          );
         }
       } else {
         const auto tok = [&]() -> AlVal {
@@ -3255,10 +3376,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             (n >= int64_t{4}) &&
             al_is_pair(al_nth(int64_t{3}, rhs)) &&
             al_equal(xav_air_id(al_head(al_nth(int64_t{3}, rhs))), "i") &&
-            al_truthy(fixnump(al_nth(int64_t{1}, al_nth(int64_t{3}, rhs)))) &&
-            (hclean || xav_t2_air_f64_unbox_load_p(rhs, f64v1))) {
+            al_truthy(fixnump(al_nth(int64_t{1}, al_nth(int64_t{3}, rhs))))) {
             const auto ta = xav_t2_air_op_tok(al_nth(int64_t{2}, rhs), acc);
-            if (al_is_str(ta)) {
+            if (al_is_str(ta) && (hclean || xav_t2_air_f64_unbox_load_p(rhs, f64v1) || al_has(pc, ta))) {
               return al_cat("(load ", ta, " ", al_str(al_nth(int64_t{1}, al_nth(int64_t{3}, rhs))), ")");
             } else {
               return nullptr;
@@ -3276,10 +3396,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         }();
         return xav_t2_air_tok_body(
           al_tail(forms),
+          bnm,
+          al_fx_add(si, int64_t{1}),
           al_if(al_is_str(tok), [&]() { return al_put(acc, vid, tok); }, [&]() { return acc; }),
           ccnt,
           f64v1,
-          al_truthy(hc1)
+          al_truthy(hc1),
+          pc1,
+          us
         );
       }
     }
@@ -3475,6 +3599,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_truthy(xav_str_starts_with_p(tok, "call:")) ||
       al_truthy(xav_str_starts_with_p(tok, "rtcall:")) ||
       al_truthy(xav_str_starts_with_p(tok, "(load ")) ||
+      al_truthy(xav_str_starts_with_p(tok, "(phi ")) ||
       al_truthy(xav_str_starts_with_p(tok, "rodata:")) ||
       al_equal(tok, "clo:self")));
 }
@@ -3607,7 +3732,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else if ((!(mkind == int64_t{7})) && ((base == int64_t{4}) || (base == int64_t{5}))) {
       return xav_t2_drop_all_mem(al_map_keys(tmap), tmap);
     } else if ((!(mkind == int64_t{7})) && xav_t2_heap_base_tok_p(bt)) {
-      const auto t0 = al_del(tmap, "hclean");
+      const auto t0 = xav_t2_drop_hclean(tmap);
       const auto ov = ((width <= int64_t{0}) || ((disp < int64_t{11}) && (int64_t{3} < al_fx_add(disp, width))));
       if (al_truthy(ov) && (!xav_t2_fresh_alloc_tok_p(bt))) {
         return al_del(t0, "f64clean");
@@ -3615,7 +3740,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return t0;
       }
     } else {
-      return xav_t2_drop_all_mem(al_map_keys(tmap), al_del(al_del(tmap, "hclean"), "f64clean"));
+      return xav_t2_drop_all_mem(al_map_keys(tmap), al_del(xav_t2_drop_hclean(tmap), "f64clean"));
     }
   }();
   if (mkind == int64_t{4}) {
@@ -3701,7 +3826,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xav_t2_step_tok_x64_default(
         ins,
         idx,
-        xav_t2_drop_all_mem(al_map_keys(tmap), al_del(al_del(tmap, "hclean"), "f64clean"))
+        xav_t2_drop_all_mem(al_map_keys(tmap), al_del(xav_t2_drop_hclean(tmap), "f64clean"))
       );
     } else if (al_equal(op, int64_t{4}) &&
       (xav_list_len(ins) >= int64_t{3}) &&
@@ -3874,7 +3999,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_put(tmap, dk, al_if(al_has(tmap, mk), [&]() { return al_get(tmap, mk); }, [&]() { return al_cat("inst:", al_str(idx)); }));
       } else if (xav_t2_heap_base_tok_p(bt) &&
         (al_has(tmap, "hclean") ||
-          ((al_nth(int64_t{3}, ins) == int64_t{3}) && al_has(tmap, "f64clean")))) {
+          ((al_nth(int64_t{3}, ins) == int64_t{3}) && al_has(tmap, "f64clean")) ||
+          al_has(tmap, al_cat("pc:", bt)))) {
         return al_put(tmap, dk, al_cat("(load ", bt, " ", al_str(al_nth(int64_t{3}, ins)), ")"));
       } else {
         return al_put(tmap, dk, al_cat("inst:", al_str(idx)));
@@ -4085,14 +4211,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else if ((base == int64_t{29}) || (base == int64_t{31})) {
     return xav_t2_drop_all_mem(al_map_keys(tmap), tmap);
   } else if ((!(base == int64_t{28})) && xav_t2_heap_base_tok_p(bt)) {
-    const auto t0 = al_del(tmap, "hclean");
+    const auto t0 = xav_t2_drop_hclean(tmap);
     if ((lo < int64_t{11}) && (int64_t{3} < hi) && (!xav_t2_fresh_alloc_tok_p(bt))) {
       return al_del(t0, "f64clean");
     } else {
       return t0;
     }
   } else {
-    return xav_t2_drop_all_mem(al_map_keys(tmap), al_del(al_del(tmap, "hclean"), "f64clean"));
+    return xav_t2_drop_all_mem(al_map_keys(tmap), al_del(xav_t2_drop_hclean(tmap), "f64clean"));
   }
 }
 
@@ -4383,7 +4509,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return al_put(tmap, dk, al_if(al_has(rmap, lbl), [&]() { return al_cat("imm:", al_get(rmap, lbl)); }, [&]() { return bt; }));
       } else if (xav_t2_heap_base_tok_p(bt) &&
         (al_has(tmap, "hclean") ||
-          ((al_nth(int64_t{3}, ins) == int64_t{3}) && al_has(tmap, "f64clean")))) {
+          ((al_nth(int64_t{3}, ins) == int64_t{3}) && al_has(tmap, "f64clean")) ||
+          al_has(tmap, al_cat("pc:", bt)))) {
         return al_put(tmap, dk, al_cat("(load ", bt, " ", al_str(al_nth(int64_t{3}, ins)), ")"));
       } else {
         return al_put(tmap, dk, al_cat("inst:", al_str(idx)));
@@ -4414,9 +4541,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           (!(b == int64_t{31})) &&
           (!(b == int64_t{28})) &&
           xav_t2_heap_base_tok_p(bt)) {
-          return al_del(al_del(tmap, "hclean"), "f64clean");
+          return al_del(xav_t2_drop_hclean(tmap), "f64clean");
         } else {
-          return xav_t2_drop_all_mem(al_map_keys(tmap), al_del(al_del(tmap, "hclean"), "f64clean"));
+          return xav_t2_drop_all_mem(al_map_keys(tmap), al_del(xav_t2_drop_hclean(tmap), "f64clean"));
         }
       }();
       return xav_t2_step_tok_a64_default(ins, idx, t1);
@@ -4454,12 +4581,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Meet two token maps `m1` and `m2`: keep `(k . v)` iff `k` is in both maps with equal value `v`, and poison any
-/// disagreeing or one-sided `"cc:C"` call ordinal to `"?"`.
+/// Meet two token maps `m1` and `m2`: keep equal `(k . v)`, join 2-way `(phi A B)` base tokens on value keys (minting
+/// `"pc:<phi>"` when neither side carried `phi` dirty), join `"us:*"` single-site call maps, and poison `"cc:C"` to `"?"`.
 // local
 [[nodiscard]] AlVal xav_t2_tmap_meet(auto ks, auto m1, auto m2, auto acc) {
   if (!al_is_pair(ks)) {
-    return xav_t2_tmap_meet_cc2(al_map_keys(m2), m1, acc);
+    return xav_t2_tmap_meet_us2(
+      al_map_keys(m2),
+      m1,
+      m2,
+      xav_t2_tmap_meet_cc2(al_map_keys(m2), m1, acc)
+    );
   } else {
     const auto k = al_head(ks);
     return xav_t2_tmap_meet(
@@ -4469,6 +4601,21 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       [&]() -> AlVal {
         if (al_has(m2, k) && al_equal(al_get(m1, k), al_get(m2, k))) {
           return al_put(acc, k, al_get(m1, k));
+        } else if (al_truthy(xav_t2_us_key_p(k))) {
+          return al_put(acc, k, al_if(al_has(m2, k), [&]() { return "!"; }, [&]() { return al_get(m1, k); }));
+        } else if (al_has(m2, k) && al_truthy(xav_t2_val_key_p(k))) {
+          const auto j = xav_t2_phi_meet(al_get(m1, k), al_get(m2, k));
+          if (al_is_str(j)) {
+            const auto a1 = al_put(acc, k, j);
+            if (al_truthy(xav_str_starts_with_p(j, "(phi ")) &&
+              al_truthy(xav_t2_phi_can_mint_p(m1, m2, j))) {
+              return al_put(a1, al_cat("pc:", j), "1");
+            } else {
+              return a1;
+            }
+          } else {
+            return acc;
+          }
         } else if (xav_t2_cc_key_p(k)) {
           return al_put(acc, k, "?");
         } else {

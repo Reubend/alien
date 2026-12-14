@@ -1221,6 +1221,7 @@ fn xav_t2_keep_call_tokens(arch: String, ks: Val, tmap: Val, acc: Val) -> Val {
         xav_t2_keep_call_tokens(arch, tail(ks), tmap, if (stringp(k) &&
                 (((k.len() >= 2) && al_truthy(&(string_eq_at(k, 0, "m:")))) ||
                     al_truthy(&(xav_t2_cc_key_p(k))) ||
+                    al_truthy(&(xav_t2_us_key_p(k))) ||
                     (k == "sp") ||
                     (k == "f64clean") ||
                     al_truthy(&(xav_t2_callee_saved_key_p(arch, k))))) {
@@ -1304,6 +1305,7 @@ fn xav_t2_catch_keep_tokens(ks: Val, tmap: Val, acc: Val) -> Val {
         xav_t2_catch_keep_tokens(tail(ks), tmap, if (stringp(k) &&
                 (((k.len() >= 2) && al_truthy(&(string_eq_at(k, 0, "m:")))) ||
                     al_truthy(&(xav_t2_cc_key_p(k))) ||
+                    al_truthy(&(xav_t2_us_key_p(k))) ||
                     (k == "sp") ||
                     (k == "f64clean"))) {
             map_put(acc, k, tmap.get(k))
@@ -1548,12 +1550,21 @@ fn xav_t2_step_call_tok(arch: String, tgt: Val, lbl_to_air: Val, idx: i64, tmap:
             let ck = concat((if al_truthy(&(is_air)) { "cc:" } else { "rcc:" }), cname);
             let pfx = (if al_truthy(&(is_air)) { "call:" } else { "rtcall:" });
             let k = (if t1a.contains_key(ck) { t1a.get(ck) } else { 0 });
+            let uk = concat("us:", cname);
+            let me = idx.to_string();
+            let pv_u = al_map_get_or(t1a, uk, None);
+            let nu = (if pv_u.is_none() { me } else { (if (pv_u == me) { me } else { "!" }) });
+            let t1u = (if al_truthy(&(is_air)) { map_put(t1a, uk, nu) } else { t1a });
             if al_truthy(&(fixnump(k))) {
                 let ctok = concat(pfx, cname, "#", k.to_string());
-                map_put(map_put(map_put(t1a, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
+                map_put(map_put(map_put(t1u, ck, al_wrap((k + 1))), "f:0", ctok), "g:0", ctok)
+            } else if (al_truthy(&(is_air)) && (nu == me)) {
+                let ctok = concat("call:", cname, "#0");
+                let t1b = xav_t2_drop_tok_sub(map_keys(t1u), ctok, t1u);
+                map_put(map_put(map_put(t1b, ck, "?"), "f:0", ctok), "g:0", ctok)
             } else {
                 let itok = concat("inst:", idx.to_string());
-                map_put(map_put(map_put(t1a, ck, "?"), "f:0", itok), "g:0", itok)
+                map_put(map_put(map_put(t1u, ck, "?"), "f:0", itok), "g:0", itok)
             }
         }
     }
@@ -1721,7 +1732,7 @@ fn xav_t2_air_collect_jumps(blks: Val, bparams: Val, jmap: Val) -> Val {
     }
 }
 
-/// Return the unanimous expected token for block parameter index `k` across all incoming `(jump ...)` arg lists, or nil.
+/// Return the joined expected token (unanimous or 2-way `(phi A B)`) for block param `k` across all incoming edges, or nil.
 // local
 fn xav_t2_air_jump_param_tok(jlists: Val, k: i64, air_toks: Val, cur: Val) -> Val {
     if (!pairp(jlists)) {
@@ -1733,10 +1744,13 @@ fn xav_t2_air_jump_param_tok(jlists: Val, k: i64, air_toks: Val, cur: Val) -> Va
             None
         } else if cur.is_none() {
             xav_t2_air_jump_param_tok(tail(jlists), k, air_toks, tok)
-        } else if (cur == tok) {
-            xav_t2_air_jump_param_tok(tail(jlists), k, air_toks, cur)
         } else {
-            None
+            let m = xav_t2_phi_meet(cur, tok);
+            if stringp(m) {
+                xav_t2_air_jump_param_tok(tail(jlists), k, air_toks, m)
+            } else {
+                None
+            }
         }
     }
 }
@@ -2085,17 +2099,18 @@ fn xav_t2_air_ccnt_fix(blks: Val) -> Val {
     }
 }
 
-/// Fixed-point iteration of AIR-L expected-token discovery across block bodies and unanimous `(jump ...)` block params.
+/// Fixed-point iteration of AIR-L expected-token discovery across block bodies and `(jump ...)` block params.
 // local
-fn xav_t2_air_tok_fix(blks: Val, bparams: Val, jmap: Val, hdirty: Val, in_ccnt: Val, acc: Val, f64v: Val, steps: i64) -> Val {
-    let r = xav_t2_air_tok_blks(blks, hdirty, in_ccnt, acc, f64v);
+fn xav_t2_air_tok_fix(blks: Val, entry: Val, bmap: Val, bparams: Val, jmap: Val, hdirty: Val, in_ccnt: Val, in_us: Val, acc: Val, f64v: Val, steps: i64) -> Val {
+    let in_pc = xav_t2_air_pc_fix(entry, bmap, bparams, acc, xav_t2_air_blk_writes_p, xav_t2_air_term_succs);
+    let r = xav_t2_air_tok_blks(blks, hdirty, in_ccnt, in_pc, in_us, acc, f64v);
     let acc1 = nth(0, r);
     let f64v1 = nth(1, r);
     let acc2 = xav_t2_air_prop_bparams(map_keys(bparams), bparams, jmap, acc1);
     if ((steps <= 1) || ((acc2.len() == acc.len()) && (f64v1.len() == f64v.len()))) {
         acc2
     } else {
-        xav_t2_air_tok_fix(blks, bparams, jmap, hdirty, in_ccnt, acc2, f64v1, al_wrap((steps - 1)))
+        xav_t2_air_tok_fix(blks, entry, bmap, bparams, jmap, hdirty, in_ccnt, in_us, acc2, f64v1, al_wrap((steps - 1)))
     }
 }
 
@@ -2103,10 +2118,12 @@ fn xav_t2_air_tok_fix(blks: Val, bparams: Val, jmap: Val, hdirty: Val, in_ccnt: 
 // local
 fn xav_t2_build_air_tokens(params: Val, blks: Val) -> Val {
     let (bparams, jmap) = xav_t2_air_collect_jumps(blks, HashMap::new(), HashMap::new());
+    let (entry, bmap) = xav_t2_air_bmap(blks, HashMap::new(), None);
     let hdirty = xav_t2_air_dirty_fix(blks, HashMap::new(), al_wrap((2 + xav_list_len(blks))));
     let in_ccnt = xav_t2_air_ccnt_fix(blks);
+    let in_us = xav_t2_air_us_fix(entry, bmap, xav_t2_air_term_succs);
     let f64v0 = xav_t2_air_f64_params(params, HashMap::new());
-    xav_t2_air_tok_fix(blks, bparams, jmap, hdirty, in_ccnt, xav_t2_air_tok_params(params, HashMap::new()), f64v0, 6)
+    xav_t2_air_tok_fix(blks, entry, bmap, bparams, jmap, hdirty, in_ccnt, in_us, xav_t2_air_tok_params(params, HashMap::new()), f64v0, 6)
 }
 
 /// Seed expected token map with `"param:<pnm>"` for every function parameter.
@@ -2141,22 +2158,24 @@ fn xav_t2_air_heap_write_p(op: String, rhs: Val) -> bool {
 }
 
 /// Walk AIR-L blocks `blks` recording expected tokens for constants, copies, refinements, FP ops, conversions & calls
-/// using each block's CFG-computed entry call-ordinal map from `in-ccnt`.
+/// using each block's CFG-computed entry call-ordinal map (`in-ccnt`), clean phi-epoch (`in-pc`), and single-site (`in-us`).
 // local
-fn xav_t2_air_tok_blks(blks: Val, hdirty: Val, in_ccnt: Val, acc: Val, f64v: Val) -> Val {
+fn xav_t2_air_tok_blks(blks: Val, hdirty: Val, in_ccnt: Val, in_pc: Val, in_us: Val, acc: Val, f64v: Val) -> Val {
     if (!pairp(blks)) {
         vec![acc, f64v]
     } else {
         let blk = head(blks);
         if (!(pairp(blk) && (xav_air_id(head(blk)) == "block") && (xav_list_len(blk) >= 4))) {
-            xav_t2_air_tok_blks(tail(blks), hdirty, in_ccnt, acc, f64v)
+            xav_t2_air_tok_blks(tail(blks), hdirty, in_ccnt, in_pc, in_us, acc, f64v)
         } else {
             let bnm = xav_air_id(nth(1, blk));
             let f64v0 = xav_t2_air_f64_params(nth(2, blk), f64v);
             let body = xav_t2_air_blk_body(blk);
             let cc0 = al_map_get_or(in_ccnt, bnm, None);
-            let r = xav_t2_air_tok_body(body, acc, cc0, f64v0, (!hdirty.contains_key(bnm)));
-            xav_t2_air_tok_blks(tail(blks), hdirty, in_ccnt, nth(0, r), nth(2, r))
+            let pc0 = al_map_get_or(in_pc, bnm, HashMap::new());
+            let us0 = al_map_get_or(in_us, bnm, HashMap::new());
+            let r = xav_t2_air_tok_body(body, bnm, 0, acc, cc0, f64v0, (!hdirty.contains_key(bnm)), pc0, us0);
+            xav_t2_air_tok_blks(tail(blks), hdirty, in_ccnt, in_pc, in_us, nth(0, r), nth(2, r))
         }
     }
 }
@@ -2204,9 +2223,9 @@ fn xav_t2_air_f64_unbox_load_p(rhs: Val, f64v: Val) -> bool {
 }
 
 /// Record expected tokens for one AIR-L block body `forms`, tracking path-sensitive per-callee call ordinals in `ccnt`
-/// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, and `hclean`.
+/// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, `hclean`, per-phi clean epoch `pc`, and single-site map `us`.
 // local
-fn xav_t2_air_tok_body(forms: Val, acc: Val, ccnt: Val, f64v: Val, hclean: bool) -> Val {
+fn xav_t2_air_tok_body(forms: Val, bnm: String, si: i64, acc: Val, ccnt: Val, f64v: Val, hclean: bool, pc: Val, us: Val) -> Val {
     if (!pairp(forms)) {
         vec![acc, ccnt, f64v, hclean]
     } else {
@@ -2220,29 +2239,40 @@ fn xav_t2_air_tok_body(forms: Val, acc: Val, ccnt: Val, f64v: Val, hclean: bool)
         );
         if (!al_truthy(&(is_eq))) {
             let fop = (if pairp(f) { xav_air_id(head(f)) } else { "" });
-            let hc1 = (if (stringp(fop) && al_truthy(&(xav_t2_air_heap_write_p(fop, f)))) { None } else { hclean });
-            let cc1 = if ((!ccnt.is_none()) &&
-                    ((fop == "call") || (fop == "call.dir") || (fop == "l.call.dir")) &&
-                    (xav_list_len(f) >= 2)) {
+            let hw = (if stringp(fop) { xav_t2_air_heap_write_p(fop, f) } else { None });
+            let hc1 = (if al_truthy(&(hw)) { None } else { hclean });
+            let pc1 = (if al_truthy(&(hw)) { HashMap::new() } else { pc });
+            let cn0 = if (((fop == "call") || (fop == "call.dir") || (fop == "l.call.dir")) && (xav_list_len(f) >= 2)) {
+                xav_t2_air_call_name(nth(1, f))
+            } else {
+                None
+            };
+            let cc1 = if ((!ccnt.is_none()) && stringp(cn0) && (cn0.len() > 0)) {
                 {
-                    let cn = xav_t2_air_call_name(nth(1, f));
-                    if (stringp(cn) && (cn.len() > 0)) {
-                        let k = (if ccnt.contains_key(cn) { ccnt.get(cn) } else { 0 });
-                        map_put(ccnt, cn, (if al_truthy(&(fixnump(k))) { al_wrap((k + 1)) } else { "?" }))
-                    } else {
-                        ccnt
-                    }
+                    let k = (if ccnt.contains_key(cn0) { ccnt.get(cn0) } else { 0 });
+                    map_put(ccnt, cn0, (if al_truthy(&(fixnump(k))) { al_wrap((k + 1)) } else { "?" }))
                 }
             } else {
                 ccnt
             };
-            xav_t2_air_tok_body(tail(forms), acc, cc1, f64v, hc1)
+            let us1 = if (stringp(cn0) && (cn0.len() > 0)) {
+                {
+                    let sid = concat(bnm, ":", si.to_string());
+                    let pv = al_map_get_or(us, cn0, None);
+                    map_put(us, cn0, (if pv.is_none() { sid } else { (if (pv == sid) { sid } else { "!" }) }))
+                }
+            } else {
+                us
+            };
+            xav_t2_air_tok_body(tail(forms), bnm, al_wrap((si + 1)), acc, cc1, f64v, hc1, pc1, us1)
         } else {
             let vid = xav_air_id(head(nth(1, f)));
             let rhs = nth(2, f);
             let op = (if pairp(rhs) { xav_air_id(head(rhs)) } else { "" });
             let n = (if pairp(rhs) { xav_list_len(rhs) } else { 0 });
-            let hc1 = (if (stringp(op) && al_truthy(&(xav_t2_air_heap_write_p(op, rhs)))) { None } else { hclean });
+            let hw = (if stringp(op) { xav_t2_air_heap_write_p(op, rhs) } else { None });
+            let hc1 = (if al_truthy(&(hw)) { None } else { hclean });
+            let pc1 = (if al_truthy(&(hw)) { HashMap::new() } else { pc });
             let is_f64b = if (op == "h.f64.box") {
                 true
             } else {
@@ -2257,16 +2287,21 @@ fn xav_t2_air_tok_body(forms: Val, acc: Val, ccnt: Val, f64v: Val, hclean: bool)
             let f64v1 = (if al_truthy(&(is_f64b)) { map_put(f64v, vid, true) } else { f64v });
             if (((op == "call") || (op == "call.dir") || (op == "l.call.dir")) && (n >= 2)) {
                 let cname = xav_t2_air_call_name(nth(1, rhs));
+                let sid = concat(bnm, ":", si.to_string());
+                let pv = (if (stringp(cname) && (cname.len() > 0)) { al_map_get_or(us, cname, None) } else { None });
+                let nu = (if pv.is_none() { sid } else { (if (pv == sid) { sid } else { "!" }) });
+                let us1 = (if (stringp(cname) && (cname.len() > 0)) { map_put(us, cname, nu) } else { us });
                 if (stringp(cname) && (cname.len() > 0) && (!ccnt.is_none())) {
                     let k = (if ccnt.contains_key(cname) { ccnt.get(cname) } else { 0 });
                     if al_truthy(&(fixnump(k))) {
                         let tok = concat("call:", cname, "#", k.to_string());
-                        xav_t2_air_tok_body(tail(forms), map_put(acc, vid, tok), map_put(ccnt, cname, al_wrap((k + 1))), f64v1, None)
+                        xav_t2_air_tok_body(tail(forms), bnm, al_wrap((si + 1)), map_put(acc, vid, tok), map_put(ccnt, cname, al_wrap((k + 1))), f64v1, None, HashMap::new(), us1)
                     } else {
-                        xav_t2_air_tok_body(tail(forms), acc, map_put(ccnt, cname, "?"), f64v1, None)
+                        let acc1 = (if (nu == sid) { map_put(acc, vid, concat("call:", cname, "#0")) } else { acc });
+                        xav_t2_air_tok_body(tail(forms), bnm, al_wrap((si + 1)), acc1, map_put(ccnt, cname, "?"), f64v1, None, HashMap::new(), us1)
                     }
                 } else {
-                    xav_t2_air_tok_body(tail(forms), acc, ccnt, f64v1, None)
+                    xav_t2_air_tok_body(tail(forms), bnm, al_wrap((si + 1)), acc, ccnt, f64v1, None, HashMap::new(), us1)
                 }
             } else {
                 let tok = (if ((op == "l.bitcast") && (n >= 3)) { xav_t2_air_op_tok(nth(2, rhs), acc) } else { (if (((op == "l.const.i64") || (op == "l.const") || (op == "l.const.f64")) &&
@@ -2333,10 +2368,12 @@ fn xav_t2_air_tok_body(forms: Val, acc: Val, ccnt: Val, f64v: Val, hclean: bool)
                     (n >= 4) &&
                     pairp(nth(3, rhs)) &&
                     (xav_air_id(head(nth(3, rhs))) == "i") &&
-                    al_truthy(&(fixnump(nth(1, nth(3, rhs))))) &&
-                    (al_truthy(&(hclean)) || al_truthy(&(xav_t2_air_f64_unbox_load_p(rhs, f64v1))))) { {
+                    al_truthy(&(fixnump(nth(1, nth(3, rhs)))))) { {
                     let ta = xav_t2_air_op_tok(nth(2, rhs), acc);
-                    if stringp(ta) {
+                    if (stringp(ta) &&
+                        (al_truthy(&(hclean)) ||
+                            al_truthy(&(xav_t2_air_f64_unbox_load_p(rhs, f64v1))) ||
+                            pc.contains_key(ta))) {
                         concat("(load ", ta, " ", (nth(1, nth(3, rhs))).to_string(), ")")
                     } else {
                         None
@@ -2349,7 +2386,7 @@ fn xav_t2_air_tok_body(forms: Val, acc: Val, ccnt: Val, f64v: Val, hclean: bool)
                         None
                     }
                 } } else { None }) }) }) }) }) }) }) }) }) }) }) }) });
-                xav_t2_air_tok_body(tail(forms), (if stringp(tok) { map_put(acc, vid, tok) } else { acc }), ccnt, f64v1, hc1)
+                xav_t2_air_tok_body(tail(forms), bnm, al_wrap((si + 1)), (if stringp(tok) { map_put(acc, vid, tok) } else { acc }), ccnt, f64v1, hc1, pc1, us)
             }
         }
     }
@@ -2471,7 +2508,10 @@ fn xav_t2_heap_base_tok_p(tok: Val) -> bool {
                     xav_str_starts_with_p(tok, "rtcall:"),
                     || al_or(
                         xav_str_starts_with_p(tok, "(load "),
-                        || al_or(xav_str_starts_with_p(tok, "rodata:"), || (tok == "clo:self"))
+                        || al_or(
+                            xav_str_starts_with_p(tok, "(phi "),
+                            || al_or(xav_str_starts_with_p(tok, "rodata:"), || (tok == "clo:self"))
+                        )
                     )
                 )
             )
@@ -2593,14 +2633,14 @@ fn xav_t2_step_store_x64(ins: Val, idx: i64, mkind: i64, base: i64, disp: i64, w
             td
         }
     } } else { (if ((!(mkind == 7)) && ((base == 4) || (base == 5))) { xav_t2_drop_all_mem(map_keys(tmap), tmap) } else { (if ((!(mkind == 7)) && al_truthy(&(xav_t2_heap_base_tok_p(bt)))) { {
-        let t0 = map_del(tmap, "hclean");
+        let t0 = xav_t2_drop_hclean(tmap);
         let ov = ((width <= 0) || ((disp < 11) && (3 < al_wrap((disp + width)))));
         if (al_truthy(&(ov)) && (!al_truthy(&(xav_t2_fresh_alloc_tok_p(bt))))) {
             map_del(t0, "f64clean")
         } else {
             t0
         }
-    } } else { xav_t2_drop_all_mem(map_keys(tmap), map_del(map_del(tmap, "hclean"), "f64clean")) }) }) }) });
+    } } else { xav_t2_drop_all_mem(map_keys(tmap), map_del(xav_t2_drop_hclean(tmap), "f64clean")) }) }) }) });
     if (mkind == 4) {
         xav_t2_step_tok_x64_default(ins, idx, t1)
     } else {
@@ -2656,7 +2696,7 @@ fn xav_t2_step_tok_x64(ins: Val, idx: i64, rmap: Val, pro_sp: Val, lbl_to_air: V
             let t1 = (if (dst == 5) { xav_t2_drop_all_mem(map_keys(tmap), map_del(tmap, "sp")) } else { (if al_truthy(&(fixnump(so))) { map_put(tmap, "sp", concat("fp:", (al_wrap((so + 8))).to_string())) } else { tmap }) });
             map_put(t1, concat("g:", dst.to_string()), concat("inst:", idx.to_string()))
         } else if ((op == 54) || (op == 55) || (op == 243) || (op == 244)) {
-            xav_t2_step_tok_x64_default(ins, idx, xav_t2_drop_all_mem(map_keys(tmap), map_del(map_del(tmap, "hclean"), "f64clean")))
+            xav_t2_step_tok_x64_default(ins, idx, xav_t2_drop_all_mem(map_keys(tmap), map_del(xav_t2_drop_hclean(tmap), "f64clean")))
         } else if ((op == 4) &&
             (xav_list_len(ins) >= 3) &&
             al_truthy(&(fixnump(nth(1, ins)))) &&
@@ -2782,7 +2822,9 @@ fn xav_t2_step_tok_x64(ins: Val, idx: i64, rmap: Val, pro_sp: Val, lbl_to_air: V
                 let mk = concat("m:", (al_wrap((boff + nth(3, ins)))).to_string());
                 map_put(tmap, dk, (if tmap.contains_key(mk) { tmap.get(mk) } else { concat("inst:", idx.to_string()) }))
             } else if (al_truthy(&(xav_t2_heap_base_tok_p(bt))) &&
-                (tmap.contains_key("hclean") || ((nth(3, ins) == 3) && tmap.contains_key("f64clean")))) {
+                (tmap.contains_key("hclean") ||
+                    ((nth(3, ins) == 3) && tmap.contains_key("f64clean")) ||
+                    tmap.contains_key(concat("pc:", bt)))) {
                 map_put(tmap, dk, concat("(load ", bt, " ", (nth(3, ins)).to_string(), ")"))
             } else {
                 map_put(tmap, dk, concat("inst:", idx.to_string()))
@@ -2985,14 +3027,14 @@ fn xav_t2_step_store_a64(ins: Val, idx: i64, base: i64, lo: i64, hi: i64, tmap: 
     } else if ((base == 29) || (base == 31)) {
         xav_t2_drop_all_mem(map_keys(tmap), tmap)
     } else if ((!(base == 28)) && al_truthy(&(xav_t2_heap_base_tok_p(bt)))) {
-        let t0 = map_del(tmap, "hclean");
+        let t0 = xav_t2_drop_hclean(tmap);
         if ((lo < 11) && (3 < hi) && (!al_truthy(&(xav_t2_fresh_alloc_tok_p(bt))))) {
             map_del(t0, "f64clean")
         } else {
             t0
         }
     } else {
-        xav_t2_drop_all_mem(map_keys(tmap), map_del(map_del(tmap, "hclean"), "f64clean"))
+        xav_t2_drop_all_mem(map_keys(tmap), map_del(xav_t2_drop_hclean(tmap), "f64clean"))
     }
 }
 
@@ -3232,7 +3274,9 @@ fn xav_t2_step_tok_a64(ins: Val, idx: i64, rmap: Val, pro_sp: Val, lbl_to_air: V
                 let lbl = (&bt[7..bt.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
                 map_put(tmap, dk, (if rmap.contains_key(lbl) { concat("imm:", rmap.get(lbl)) } else { bt }))
             } else if (al_truthy(&(xav_t2_heap_base_tok_p(bt))) &&
-                (tmap.contains_key("hclean") || ((nth(3, ins) == 3) && tmap.contains_key("f64clean")))) {
+                (tmap.contains_key("hclean") ||
+                    ((nth(3, ins) == 3) && tmap.contains_key("f64clean")) ||
+                    tmap.contains_key(concat("pc:", bt)))) {
                 map_put(tmap, dk, concat("(load ", bt, " ", (nth(3, ins)).to_string(), ")"))
             } else {
                 map_put(tmap, dk, concat("inst:", idx.to_string()))
@@ -3266,9 +3310,9 @@ fn xav_t2_step_tok_a64(ins: Val, idx: i64, rmap: Val, pro_sp: Val, lbl_to_air: V
                     (!(b == 31)) &&
                     (!(b == 28)) &&
                     al_truthy(&(xav_t2_heap_base_tok_p(bt)))) {
-                map_del(map_del(tmap, "hclean"), "f64clean")
+                map_del(xav_t2_drop_hclean(tmap), "f64clean")
             } else {
-                xav_t2_drop_all_mem(map_keys(tmap), map_del(map_del(tmap, "hclean"), "f64clean"))
+                xav_t2_drop_all_mem(map_keys(tmap), map_del(xav_t2_drop_hclean(tmap), "f64clean"))
             };
             xav_t2_step_tok_a64_default(ins, idx, t1)
         } else {
@@ -3310,15 +3354,28 @@ fn xav_t2_tmap_meet_cc2(ks: Val, m1: Val, acc: Val) -> Val {
     }
 }
 
-/// Meet two token maps `m1` and `m2`: keep `(k . v)` iff `k` is in both maps with equal value `v`, and poison any
-/// disagreeing or one-sided `"cc:C"` call ordinal to `"?"`.
+/// Meet two token maps `m1` and `m2`: keep equal `(k . v)`, join 2-way `(phi A B)` base tokens on value keys (minting
+/// `"pc:<phi>"` when neither side carried `phi` dirty), join `"us:*"` single-site call maps, and poison `"cc:C"` to `"?"`.
 // local
 fn xav_t2_tmap_meet(ks: Val, m1: Val, m2: Val, acc: Val) -> Val {
     if (!pairp(ks)) {
-        xav_t2_tmap_meet_cc2(map_keys(m2), m1, acc)
+        xav_t2_tmap_meet_us2(map_keys(m2), m1, m2, xav_t2_tmap_meet_cc2(map_keys(m2), m1, acc))
     } else {
         let k = head(ks);
-        xav_t2_tmap_meet(tail(ks), m1, m2, (if (m2.contains_key(k) && (m1.get(k) == m2.get(k))) { map_put(acc, k, m1.get(k)) } else { (if al_truthy(&(xav_t2_cc_key_p(k))) { map_put(acc, k, "?") } else { acc }) }))
+        xav_t2_tmap_meet(tail(ks), m1, m2, (if (m2.contains_key(k) && (m1.get(k) == m2.get(k))) { map_put(acc, k, m1.get(k)) } else { (if al_truthy(&(xav_t2_us_key_p(k))) { map_put(acc, k, (if m2.contains_key(k) { "!" } else { m1.get(k) })) } else { (if (m2.contains_key(k) && al_truthy(&(xav_t2_val_key_p(k)))) { {
+            let j = xav_t2_phi_meet(m1.get(k), m2.get(k));
+            if stringp(j) {
+                let a1 = map_put(acc, k, j);
+                if (al_truthy(&(xav_str_starts_with_p(j, "(phi "))) &&
+                    al_truthy(&(xav_t2_phi_can_mint_p(m1, m2, j)))) {
+                    map_put(a1, concat("pc:", j), "1")
+                } else {
+                    a1
+                }
+            } else {
+                acc
+            }
+        } } else { (if al_truthy(&(xav_t2_cc_key_p(k))) { map_put(acc, k, "?") } else { acc }) }) }) }))
     }
 }
 

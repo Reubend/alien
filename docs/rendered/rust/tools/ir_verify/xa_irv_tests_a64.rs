@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 28 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 30 fns, 0 structs | 0 effectful]
 
 /// Build a 5-element AArch64 MIR dump fixture (no jump-table metadata).
 // local
@@ -3657,6 +3657,450 @@ fn xav_a64_neg_vec_cases() -> Vec<Val> {
                 vec![sym("ret")]
             ]),
             "static code/data label"
+        ]
+    ]
+}
+
+/// Positive AArch64 fixtures for R1074: jump-table `mov-rr` copy `ubnd`, GC stack-slot in-place `and-bm` tag-tests,
+/// and callee-saved `x19` `k48` discriminant propagation across `bl`.
+pub fn xav_a64_pos_r1074_cases() -> Vec<Val> {
+    let sink = vec![
+        vec![sym("lbl"), "xfn_r1074s"],
+        vec![sym("movz"), 5, 7, 0],
+        vec![sym("stur-x"), 5, 0, -2],
+        vec![sym("movz"), 0, 7, 0],
+        vec![sym("ret")]
+    ];
+    let hlp = vec![vec![sym("lbl"), "xfn_r1074h"], vec![sym("adr-lbl-add"), 0, "xstr_7", 2], vec![sym("ret")]];
+    vec![
+        vec![
+            "a64-pos-r1074-jtbl-mov-rr-copy-ubnd",
+            None,
+            xav_a64_jtbl_dump("xfn_r1074jp", vec![
+                vec![sym("lbl"), "xfn_r1074jp"],
+                vec![sym("sbfm"), 16, 0, 3, 63],
+                vec![sym("mov-rr"), 17, 16],
+                vec![sym("cmp-i"), 16, 2],
+                vec![sym("bcond"), "cs", "xjtd_r1074"],
+                vec![sym("adr-lbl"), 16, "xjtbl_r1074"],
+                vec![sym("ldr-rx"), 16, 16, 17, 1],
+                vec![sym("br"), 16],
+                vec![sym("lbl"), "xjta_r1074"],
+                vec![sym("movz"), 0, 7, 0],
+                vec![sym("ret")],
+                vec![sym("lbl"), "xjtd_r1074"],
+                vec![sym("movz"), 0, 15, 0],
+                vec![sym("ret")]
+            ], vec![vec!["xjtbl_r1074", "xjta_r1074", "xjtd_r1074"]])
+        ],
+        vec![
+            "a64-pos-r1074-gc-slot-andbm-cbnz",
+            None,
+            xav_a64_csp_t_dump(
+                "xfn_r1074gp1",
+                2,
+                vec![
+                    vec![sym("lbl"), "xfn_r1074gp1"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("stur-x"), 0, 29, -24],
+                    vec![sym("ldur-x"), 6, 29, -24],
+                    vec![sym("and-bm"), 6, 6, 0, 2],
+                    vec![sym("cbnz"), 6, ".Lno"],
+                    vec![sym("ldur-x"), 0, 29, -24],
+                    vec![sym("ubfm"), 2, 0, 62, 61],
+                    vec![sym("stur-x"), 2, 29, -24],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lno"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ]
+            )
+        ],
+        vec![
+            "a64-pos-r1074-gc-slot-andbm-cmp-bne",
+            None,
+            xav_a64_csp_t_dump(
+                "xfn_r1074gp2",
+                2,
+                vec![
+                    vec![sym("lbl"), "xfn_r1074gp2"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("stur-x"), 0, 29, -24],
+                    vec![sym("ldur-x"), 6, 29, -24],
+                    vec![sym("and-bm"), 6, 6, 0, 2],
+                    vec![sym("cmp-i"), 6, 0],
+                    vec![sym("bcond"), "ne", ".Lno"],
+                    vec![sym("ldur-x"), 0, 29, -24],
+                    vec![sym("ubfm"), 2, 0, 62, 61],
+                    vec![sym("stur-x"), 2, 29, -24],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lno"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ]
+            )
+        ],
+        vec![
+            "a64-pos-r1074-sa-find-k48-x19-bl",
+            true,
+            vec![
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                vec![
+                    vec![
+                        "xfn_r1074kp",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_r1074kp"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("str-x"), 31, 28, 224],
+                            vec![sym("bl"), "xfn_r1074kg"],
+                            vec![sym("ldp-off"), 17, 16, 28, 27],
+                            vec![sym("cmp-r"), 16, 29],
+                            vec![sym("movz"), 16, 7, 0],
+                            vec![sym("ccmp-i"), 17, 1, 4, "eq"],
+                            vec![sym("csel"), 1, 1, 16, "gt"],
+                            vec![sym("movz"), 16, 12096, 0],
+                            vec![sym("movk"), 16, 341, 1],
+                            vec![sym("cmp-r"), 0, 16],
+                            vec![sym("bcond"), "ne", ".Lskip"],
+                            vec![sym("mov-rr"), 0, 1],
+                            vec![sym("bl"), "xfn_r1074s"],
+                            vec![sym("lbl"), ".Lskip"],
+                            vec![sym("movz"), 0, 7, 0],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ],
+                    vec![
+                        "xfn_r1074kg",
+                        1,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_r1074kg"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("sub-i"), 31, 31, 16],
+                            vec![sym("movz"), 16, 1, 0],
+                            vec![sym("stp-off"), 19, 16, 29, -2],
+                            vec![sym("cbz"), 0, ".Lok"],
+                            vec![sym("movz"), 19, 12104, 0],
+                            vec![sym("movk"), 19, 341, 1],
+                            vec![sym("bl"), "xfn_r1074h"],
+                            vec![sym("mov-rr"), 1, 0],
+                            vec![sym("mov-rr"), 0, 19],
+                            vec![sym("b"), ".Ltm"],
+                            vec![sym("lbl"), ".Lok"],
+                            vec![sym("movz"), 0, 12096, 0],
+                            vec![sym("movk"), 0, 341, 1],
+                            vec![sym("movz"), 1, 7, 0],
+                            vec![sym("lbl"), ".Ltm"],
+                            vec![sym("movz"), 16, 2, 0],
+                            vec![sym("str-x"), 16, 28, 216],
+                            vec![sym("ldr-x"), 16, 29, 0],
+                            vec![sym("str-x"), 16, 28, 224],
+                            vec![sym("ldur-x"), 19, 29, -16],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ],
+                    vec!["xfn_r1074h", 0, 32, true, hlp],
+                    vec!["xfn_r1074s", 0, 32, true, sink]
+                ]
+            ]
+        ]
+    ]
+}
+
+/// Negative AArch64 fixtures for R1074: clobbered/OOB `mov-rr` jump-table copies, clobbered stack-slot/NZCV tag-tests,
+/// and caller-saved `x9` or non-GC-safe `x19` `k48` across `bl`.
+pub fn xav_a64_neg_r1074_cases() -> Vec<Val> {
+    let sink = vec![
+        vec![sym("lbl"), "xfn_r1074sn"],
+        vec![sym("movz"), 5, 7, 0],
+        vec![sym("stur-x"), 5, 0, -2],
+        vec![sym("movz"), 0, 7, 0],
+        vec![sym("ret")]
+    ];
+    let hlp = vec![vec![sym("lbl"), "xfn_r1074hn"], vec![sym("adr-lbl-add"), 0, "xstr_7", 2], vec![sym("ret")]];
+    vec![
+        vec![
+            "a64-neg-r1074-jtbl-mov-rr-clob",
+            None,
+            xav_a64_jtbl_dump("xfn_r1074jn1", vec![
+                vec![sym("lbl"), "xfn_r1074jn1"],
+                vec![sym("sbfm"), 16, 0, 3, 63],
+                vec![sym("mov-rr"), 17, 16],
+                vec![sym("add-i"), 17, 17, 1],
+                vec![sym("cmp-i"), 16, 2],
+                vec![sym("bcond"), "cs", "xjtd_r1074n1"],
+                vec![sym("adr-lbl"), 16, "xjtbl_r1074n1"],
+                vec![sym("ldr-rx"), 16, 16, 17, 1],
+                vec![sym("br"), 16],
+                vec![sym("lbl"), "xjta_r1074n1"],
+                vec![sym("movz"), 0, 7, 0],
+                vec![sym("ret")],
+                vec![sym("lbl"), "xjtd_r1074n1"],
+                vec![sym("movz"), 0, 15, 0],
+                vec![sym("ret")]
+            ], vec![vec!["xjtbl_r1074n1", "xjta_r1074n1", "xjtd_r1074n1"]]),
+            "not proven in [0, 2)"
+        ],
+        vec![
+            "a64-neg-r1074-jtbl-mov-rr-oob",
+            None,
+            xav_a64_jtbl_dump("xfn_r1074jn2", vec![
+                vec![sym("lbl"), "xfn_r1074jn2"],
+                vec![sym("sbfm"), 16, 0, 3, 63],
+                vec![sym("mov-rr"), 17, 16],
+                vec![sym("cmp-i"), 16, 3],
+                vec![sym("bcond"), "cs", "xjtd_r1074n2"],
+                vec![sym("adr-lbl"), 16, "xjtbl_r1074n2"],
+                vec![sym("ldr-rx"), 16, 16, 17, 1],
+                vec![sym("br"), 16],
+                vec![sym("lbl"), "xjta_r1074n2"],
+                vec![sym("movz"), 0, 7, 0],
+                vec![sym("ret")],
+                vec![sym("lbl"), "xjtd_r1074n2"],
+                vec![sym("movz"), 0, 15, 0],
+                vec![sym("ret")]
+            ], vec![vec!["xjtbl_r1074n2", "xjta_r1074n2", "xjtd_r1074n2"]]),
+            "exceeds table span 2"
+        ],
+        vec![
+            "a64-neg-r1074-gc-slot-andbm-clob-slot",
+            None,
+            xav_a64_csp_t_dump(
+                "xfn_r1074gn1",
+                2,
+                vec![
+                    vec![sym("lbl"), "xfn_r1074gn1"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("stur-x"), 0, 29, -24],
+                    vec![sym("ldur-x"), 6, 29, -24],
+                    vec![sym("and-bm"), 6, 6, 0, 2],
+                    vec![sym("stur-x"), 1, 29, -24],
+                    vec![sym("cbnz"), 6, ".Lno"],
+                    vec![sym("ldur-x"), 0, 29, -24],
+                    vec![sym("ubfm"), 2, 0, 62, 61],
+                    vec![sym("stur-x"), 2, 29, -24],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lno"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ]
+            ),
+            "R1 violation"
+        ],
+        vec![
+            "a64-neg-r1074-gc-slot-andbm-clob-flags",
+            None,
+            xav_a64_csp_t_dump(
+                "xfn_r1074gn2",
+                2,
+                vec![
+                    vec![sym("lbl"), "xfn_r1074gn2"],
+                    vec![sym("stp-pre"), 29, 30, 31, -2],
+                    vec![sym("mov-rr"), 29, 31],
+                    vec![sym("sub-i"), 31, 31, 32],
+                    vec![sym("movz"), 16, 2, 0],
+                    vec![sym("stp-off"), 19, 16, 29, -2],
+                    vec![sym("stur-x"), 0, 29, -24],
+                    vec![sym("ldur-x"), 6, 29, -24],
+                    vec![sym("and-bm"), 6, 6, 0, 2],
+                    vec![sym("cmp-i"), 6, 0],
+                    vec![sym("cmp-i"), 1, 0],
+                    vec![sym("bcond"), "ne", ".Lno"],
+                    vec![sym("ldur-x"), 0, 29, -24],
+                    vec![sym("ubfm"), 2, 0, 62, 61],
+                    vec![sym("stur-x"), 2, 29, -24],
+                    vec![sym("bl"), "rt_b_cons"],
+                    vec![sym("lbl"), ".Lno"],
+                    vec![sym("ldur-x"), 19, 29, -16],
+                    vec![sym("mov-rr"), 31, 29],
+                    vec![sym("ldp-post"), 29, 30, 31, 2],
+                    vec![sym("ret")]
+                ]
+            ),
+            "R1 violation"
+        ],
+        vec![
+            "a64-neg-r1074-sa-find-k48-x9-bl",
+            true,
+            vec![
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                vec![
+                    vec![
+                        "xfn_r1074kn1",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_r1074kn1"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("str-x"), 31, 28, 224],
+                            vec![sym("bl"), "xfn_r1074kg1"],
+                            vec![sym("ldp-off"), 17, 16, 28, 27],
+                            vec![sym("cmp-r"), 16, 29],
+                            vec![sym("movz"), 16, 7, 0],
+                            vec![sym("ccmp-i"), 17, 1, 4, "eq"],
+                            vec![sym("csel"), 1, 1, 16, "gt"],
+                            vec![sym("movz"), 16, 12096, 0],
+                            vec![sym("movk"), 16, 341, 1],
+                            vec![sym("cmp-r"), 0, 16],
+                            vec![sym("bcond"), "ne", ".Lskip"],
+                            vec![sym("mov-rr"), 0, 1],
+                            vec![sym("bl"), "xfn_r1074sn"],
+                            vec![sym("lbl"), ".Lskip"],
+                            vec![sym("movz"), 0, 7, 0],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ],
+                    vec![
+                        "xfn_r1074kg1",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_r1074kg1"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("cbz"), 0, ".Lok"],
+                            vec![sym("movz"), 9, 12104, 0],
+                            vec![sym("movk"), 9, 341, 1],
+                            vec![sym("bl"), "xfn_r1074hn"],
+                            vec![sym("mov-rr"), 1, 0],
+                            vec![sym("mov-rr"), 0, 9],
+                            vec![sym("b"), ".Ltm"],
+                            vec![sym("lbl"), ".Lok"],
+                            vec![sym("movz"), 0, 12096, 0],
+                            vec![sym("movk"), 0, 341, 1],
+                            vec![sym("movz"), 1, 7, 0],
+                            vec![sym("lbl"), ".Ltm"],
+                            vec![sym("movz"), 16, 2, 0],
+                            vec![sym("str-x"), 16, 28, 216],
+                            vec![sym("ldr-x"), 16, 29, 0],
+                            vec![sym("str-x"), 16, 28, 224],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ],
+                    vec!["xfn_r1074hn", 0, 32, true, hlp],
+                    vec!["xfn_r1074sn", 0, 32, true, sink]
+                ]
+            ],
+            "forbidden static code/data label address passed in x0 to xfn_r1074sn (stores through parameter)"
+        ],
+        vec![
+            "a64-neg-r1074-sa-find-k48-x19-tag1-bl",
+            true,
+            vec![
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                vec![
+                    vec![
+                        "xfn_r1074kn2",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_r1074kn2"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("str-x"), 31, 28, 224],
+                            vec![sym("bl"), "xfn_r1074kg2"],
+                            vec![sym("ldp-off"), 17, 16, 28, 27],
+                            vec![sym("cmp-r"), 16, 29],
+                            vec![sym("movz"), 16, 7, 0],
+                            vec![sym("ccmp-i"), 17, 1, 4, "eq"],
+                            vec![sym("csel"), 1, 1, 16, "gt"],
+                            vec![sym("movz"), 16, 12096, 0],
+                            vec![sym("movk"), 16, 341, 1],
+                            vec![sym("cmp-r"), 0, 16],
+                            vec![sym("bcond"), "ne", ".Lskip"],
+                            vec![sym("mov-rr"), 0, 1],
+                            vec![sym("bl"), "xfn_r1074sn"],
+                            vec![sym("lbl"), ".Lskip"],
+                            vec![sym("movz"), 0, 7, 0],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ],
+                    vec![
+                        "xfn_r1074kg2",
+                        1,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_r1074kg2"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("sub-i"), 31, 31, 16],
+                            vec![sym("movz"), 16, 1, 0],
+                            vec![sym("stp-off"), 19, 16, 29, -2],
+                            vec![sym("cbz"), 0, ".Lok"],
+                            vec![sym("movz"), 19, 12105, 0],
+                            vec![sym("movk"), 19, 341, 1],
+                            vec![sym("bl"), "xfn_r1074hn"],
+                            vec![sym("mov-rr"), 1, 0],
+                            vec![sym("mov-rr"), 0, 19],
+                            vec![sym("b"), ".Ltm"],
+                            vec![sym("lbl"), ".Lok"],
+                            vec![sym("movz"), 0, 12096, 0],
+                            vec![sym("movk"), 0, 341, 1],
+                            vec![sym("movz"), 1, 7, 0],
+                            vec![sym("lbl"), ".Ltm"],
+                            vec![sym("movz"), 16, 2, 0],
+                            vec![sym("str-x"), 16, 28, 216],
+                            vec![sym("ldr-x"), 16, 29, 0],
+                            vec![sym("str-x"), 16, 28, 224],
+                            vec![sym("ldur-x"), 19, 29, -16],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ],
+                    vec!["xfn_r1074hn", 0, 32, true, hlp],
+                    vec!["xfn_r1074sn", 0, 32, true, sink]
+                ]
+            ],
+            "forbidden static code/data label address passed in x0 to xfn_r1074sn (stores through parameter)"
         ]
     ]
 }

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 217 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 218 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2323,6 +2323,7 @@ func xaBeA64OwnUnused(i any, lo any, used any, acc any) any {
 func xaBeA64OwnSource(ins any, iv any, dv any, nth any) any {
 	ds := xaBeA64EvDstRegs(ins)
 	kw := func() any { if (ds == nil) { return -1 }; return xaBeA64OwnLastWrites(alHead(ds), iv, dv, alLen(dv)) }()
+	kwn := func() any { if ((ds == nil) || alTruthy(member(alHead(ins), []any{alSym("mov-rr"), alSym("fmov-dd")}))) { return -1 }; return xaBeA64OwnLastNonmovWrites(alHead(ds), iv, dv, alLen(dv)) }()
 	km0 := func() any { if pairp(alTail(alTail(ins))) { return xaBeA64OwnSameTail(ins, iv, dv, alLen(dv)) }; return -1 }()
 	km := func() any {
 		if (km0 >= 0) {
@@ -2370,6 +2371,8 @@ func xaBeA64OwnSource(ins any, iv any, dv any, nth any) any {
 		return km
 	} else if (k >= 0) {
 		return k
+	} else if (kwn >= 0) {
+		return kwn
 	} else if (kw >= 0) {
 		return kw
 	} else {
@@ -2439,6 +2442,22 @@ func xaBeA64OwnLastWrites(r any, iv any, dv any, e any) any {
 		return alAt(dv, alWrap((e - 1)))
 	} else {
 		return xaBeA64OwnLastWrites(r, iv, dv, alWrap((e - 1)))
+	}
+}
+
+// Input index of the last non-move of dv[0, e) writing register `r`, or -1 (avoids attributing a fused ALU op to a
+// later deleted `mov-rr`/`fmov-dd` that reused `r`).
+func xaBeA64OwnLastNonmovWrites(r any, iv any, dv any, e any) any {
+	if (e <= 0) {
+		return -1
+	} else {
+		ins := alAt(iv, alAt(dv, alWrap((e - 1))))
+		if ((!(alTruthy(member(alHead(ins), []any{alSym("mov-rr"), alSym("fmov-dd")})))) &&
+			alTruthy(xaBeA64EvWritesP(ins, r))) {
+			return alAt(dv, alWrap((e - 1)))
+		} else {
+			return xaBeA64OwnLastNonmovWrites(r, iv, dv, alWrap((e - 1)))
+		}
 	}
 }
 

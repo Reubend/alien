@@ -4621,23 +4621,27 @@ private func xavA64GcStepStkStore(_ ins: [Any], _ st: [Any], _ base: Int64, _ lo
 }
 
 /// Invalidate ALL stack-slot copy aliases (`om[512..542]`) on any non-FP-tracked memory store (defense-in-depth).
+/// Invalidate all stack-slot copy aliases (`om[512+r]`) and slot tag-tests (`om[800+r]`, `om[850]`).
 private func xavA64GcOrrmKillAllStk(_ ks: [Any], _ om: XaiIntIntMap) -> XaiIntIntMap {
     if ks == nil {
         return om
     } else {
         let k = ks.0
-        return xavA64GcOrrmKillAllStk(ks.1, ((k >= 512 && k < 543) ? om.filter { $0.key != k } : om))
+        return xavA64GcOrrmKillAllStk(
+            ks.1,
+            (((k >= 512 && k < 543) || (k >= 800 && k < 831) || k == 850) ? om.filter { $0.key != k } : om)
+        )
     }
 }
 
-/// Invalidate any stack-slot copy alias (`om[512+r] == w`) whose 8-byte word `[w, w+8)` overlaps `[lo, hi)`.
+/// Invalidate any stack-slot copy alias (`om[512+r]`) or slot tag-test (`om[800+r]`, `om[850]`) overlapping `[lo, hi)`.
 private func xavA64GcOrrmKillStk(_ ks: [Any], _ om: XaiIntIntMap, _ lo: Int64, _ hi: Int64) -> XaiIntIntMap {
     if ks == nil {
         return om
     } else {
         let k = ks.0
         let w = om[k]
-        let hit = (k >= 512 && k < 543 && w < hi && (w + 8) > lo)
+        let hit = (((k >= 512 && k < 543) || (k >= 800 && k < 831) || k == 850) && w < hi && (w + 8) > lo)
         return xavA64GcOrrmKillStk(ks.1, (hit != nil ? om.filter { $0.key != k } : om), lo, hi)
     }
 }
@@ -4889,7 +4893,7 @@ private func xavA64GcStepGprAlu(_ ins: [Any], _ st0: [Any]) -> [Any] {
             let s1 = xavA64GcUpdGpr(st0, rd, isPf, nil, isPf, nil, (zeroId != nil ? 0 : nil), 0, -2)
             let s2 = ((fxvAddr != nil && rd >= 0 && rd < 31) ? s1.merging([15: s1[15].merging([600 + rd: 3]) { _, new in new }]) { _, new in new } : s1)
             if (op == "adds-r" || op == "subs-r") {
-                return s2.merging([15: (s2[15].filter { $0.key != 131 }).filter { $0.key != 640 }]) { _, new in new }
+                return s2.merging([15: ((s2[15].filter { $0.key != 131 }).filter { $0.key != 640 }).filter { $0.key != 850 }]) { _, new in new }
             } else {
                 return s2
             }
@@ -5001,7 +5005,7 @@ private func xavA64GcStepGprAlu(_ ins: [Any], _ st0: [Any]) -> [Any] {
                 ncfxm,
                 ncinv,
                 pfix & (wm ^ -1),
-                xavA64GcOrrmKill(mapKeys(om), om, wm)
+                (xavA64GcOrrmKill(mapKeys(om), om, wm)).filter { $0.key != 850 }
             )
         }
     }
@@ -5235,11 +5239,7 @@ private func xavA64GcStepGpr(_ ins: [Any], _ st0: [Any]) -> [Any] {
                 }
             }())
             let s1 = xavA64GcUpdGpr(st0, rd, isFx, nil, isFx, nil, nil, fm, (!(fm == 0) ? rd : -2))
-            if (!(fm == 0) && rd >= 0 && rd < 31) {
-                return s1.merging([15: s1[15].merging([700 + rd: fm]) { _, new in new }]) { _, new in new }
-            } else {
-                return s1
-            }
+            return xavA64GcAndbmSlotOm(s1, om, isT7, rd, rn, fm)
         }
     } else if op == "ubfm" {
         let rd = xavI1(ins)
@@ -5288,7 +5288,7 @@ private func xavA64GcStepGpr(_ ins: [Any], _ st0: [Any]) -> [Any] {
                     -2
                 )
                 if (op == "adds-i" || op == "subs-i" || op == "adds-i12" || op == "subs-i12") {
-                    return s0.merging([15: (s0[15].filter { $0.key != 131 }).filter { $0.key != 640 }]) { _, new in new }
+                    return s0.merging([15: ((s0[15].filter { $0.key != 131 }).filter { $0.key != 640 }).filter { $0.key != 850 }]) { _, new in new }
                 } else {
                     return s0
                 }
@@ -5593,7 +5593,7 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
     } else if (op == "tst-bm" && fixnump(xavI1(ins)) != nil && xavI2(ins) == 0 && xavI3(ins) == 2) {
         let rn = xavI1(ins)
         let fm = ((rn >= 0 && rn < 31) ? xavBit(rn) | om[rn, default: 0] : 0)
-        let om1 = (om.filter { $0.key != 131 }).filter { $0.key != 640 }
+        let om1 = ((om.filter { $0.key != 131 }).filter { $0.key != 640 }).filter { $0.key != 850 }
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5621,7 +5621,7 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
         }())) {
         let r = xavI1(ins)
         let fm = ((!(st0[12] == 0) && r == st0[13]) ? st0[12] : om[700 + r])
-        let om1 = (om.filter { $0.key != 131 }).filter { $0.key != 640 }
+        let om1 = xavA64GcCmpSlotOm((om.filter { $0.key != 131 }).filter { $0.key != 640 }, op, r, 0)
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5646,7 +5646,12 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
         xavI1(ins) >= 0 &&
         xavI1(ins) < 26 &&
         (xavI2(ins) & 7) == 0) {
-        let om1 = xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf)
+        let om1 = xavA64GcCmpSlotOm(
+            xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf),
+            op,
+            xavI1(ins),
+            xavI2(ins)
+        )
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5677,7 +5682,7 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
             return ((ci == -1 && (cc == "eq" || cc == "e")) ||
                 (ci <= -4 && ci >= -19 && xavA64NzcvCcEval(cc, -4 - ci) == 0))
         }())) {
-        let om1 = (xavA64GcMvFlagOm(ins, om)).filter { $0.key != 640 }
+        let om1 = ((xavA64GcMvFlagOm(ins, om)).filter { $0.key != 640 }).filter { $0.key != 850 }
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5704,7 +5709,7 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
         xavI1(ins) >= 0 &&
         xavI1(ins) < 31 &&
         (om.index(forKey: 700 + xavI1(ins)) != nil)) {
-        let om1 = (xavA64GcMvFlagOm(ins, om)).filter { $0.key != 640 }
+        let om1 = ((xavA64GcMvFlagOm(ins, om)).filter { $0.key != 640 }).filter { $0.key != 850 }
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5731,7 +5736,12 @@ private func xavA64GcStepInst(_ ins: [Any], _ st: [Any], _ metaNgc: Int64, _ sn:
             return nil
         }
     }()) != nil {
-        let om1 = xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf)
+        let om1 = xavA64GcCmpSlotOm(
+            xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf),
+            op,
+            xavI1(ins),
+            xavI2(ins)
+        )
         return (true, xavA64GcMk(
             st0[0],
             st0[1],
@@ -5958,7 +5968,7 @@ private func xavA64GcPushLbls(_ lbls: [Any], _ st: [Any], _ l2b: XaiStrIntMap, _
     }
 }
 
-/// Refine `st1` on a `cbz`-taken / `cbnz`-fallthrough edge for register `br` (zero + GPR tag-test).
+/// Refine `st1` on a `cbz`-taken / `cbnz`-fallthrough edge for register `br` (zero + GPR/stack-slot tag-test).
 private func xavA64GcRefineCbz(_ st1: [Any], _ br: Any?, _ cfxm: Int64, _ cinv: Int64) -> [Any] {
     if !(fixnump(br) != nil) {
         return st1
@@ -5973,10 +5983,11 @@ private func xavA64GcRefineCbz(_ st1: [Any], _ br: Any?, _ cfxm: Int64, _ cinv: 
                 return 0
             }
         }())
-        if !(tfm == 0) {
-            return xavA64GcRefineFx(s0, tfm)
+        let s1 = (!(tfm == 0) ? xavA64GcRefineFx(s0, tfm) : s0)
+        if (br >= 0 && br < 31 && (s1[15].index(forKey: 800 + br) != nil)) {
+            return xavA64GcRefineSlotPfix(s1, s1[15][800 + br])
         } else {
-            return s0
+            return s1
         }
     }
 }
@@ -6042,47 +6053,55 @@ private func xavA64GcWl(_ wl: [Any], _ inM: [AnyHashable: Any], _ bmap: [Any], _
             let eqP = (cc == "eq" || cc == "e")
             let neP = cc == "ne"
             let ccEv = ((top == "bcond" && cinv <= -4 && cinv >= -19 && !(cfxm == 0)) ? xavA64NzcvCcEval(cc, -4 - cinv) : -1)
-            let stT = xavA64GcFxvBcond(
-                ({
-                    if (top == "bcond" && eqP != nil && cinv == -1 && !(cfxm == 0)) {
-                        return xavA64GcRefineFx(st1, cfxm)
-                    } else if ccEv == 0 {
-                        return xavA64GcRefineFx(st1, cfxm)
-                    } else if top == "cbz" {
-                        return xavA64GcRefineCbz(st1, xavI1(lastIns), cfxm, cinv)
-                    } else if (top == "cbnz" &&
-                        fixnump(xavI1(lastIns)) != nil &&
-                        xavI1(lastIns) >= 0 &&
-                        xavI1(lastIns) < 31 &&
-                        (st1[15].index(forKey: 750 + xavI1(lastIns)) != nil)) {
-                        return xavA64GcRefineFx(st1, st1[15][750 + xavI1(lastIns)])
-                    } else {
-                        return st1
-                    }
-                }()),
-                cc,
-                true
+            let stT = xavA64GcBcondSlotPfix(
+                xavA64GcFxvBcond(
+                    ({
+                        if (top == "bcond" && eqP != nil && cinv == -1 && !(cfxm == 0)) {
+                            return xavA64GcRefineFx(st1, cfxm)
+                        } else if ccEv == 0 {
+                            return xavA64GcRefineFx(st1, cfxm)
+                        } else if top == "cbz" {
+                            return xavA64GcRefineCbz(st1, xavI1(lastIns), cfxm, cinv)
+                        } else if (top == "cbnz" &&
+                            fixnump(xavI1(lastIns)) != nil &&
+                            xavI1(lastIns) >= 0 &&
+                            xavI1(lastIns) < 31 &&
+                            (st1[15].index(forKey: 750 + xavI1(lastIns)) != nil)) {
+                            return xavA64GcRefineFx(st1, st1[15][750 + xavI1(lastIns)])
+                        } else {
+                            return st1
+                        }
+                    }()),
+                    cc,
+                    true
+                ),
+                top,
+                eqP
             )
-            let stF = xavA64GcFxvBcond(
-                ({
-                    if (top == "bcond" && neP != nil && cinv == -1 && !(cfxm == 0)) {
-                        return xavA64GcRefineFx(st1, cfxm)
-                    } else if ccEv == 1 {
-                        return xavA64GcRefineFx(st1, cfxm)
-                    } else if top == "cbnz" {
-                        return xavA64GcRefineCbz(st1, xavI1(lastIns), cfxm, cinv)
-                    } else if (top == "cbz" &&
-                        fixnump(xavI1(lastIns)) != nil &&
-                        xavI1(lastIns) >= 0 &&
-                        xavI1(lastIns) < 31 &&
-                        (st1[15].index(forKey: 750 + xavI1(lastIns)) != nil)) {
-                        return xavA64GcRefineFx(st1, st1[15][750 + xavI1(lastIns)])
-                    } else {
-                        return st1
-                    }
-                }()),
-                cc,
-                nil
+            let stF = xavA64GcBcondSlotPfix(
+                xavA64GcFxvBcond(
+                    ({
+                        if (top == "bcond" && neP != nil && cinv == -1 && !(cfxm == 0)) {
+                            return xavA64GcRefineFx(st1, cfxm)
+                        } else if ccEv == 1 {
+                            return xavA64GcRefineFx(st1, cfxm)
+                        } else if top == "cbnz" {
+                            return xavA64GcRefineCbz(st1, xavI1(lastIns), cfxm, cinv)
+                        } else if (top == "cbz" &&
+                            fixnump(xavI1(lastIns)) != nil &&
+                            xavI1(lastIns) >= 0 &&
+                            xavI1(lastIns) < 31 &&
+                            (st1[15].index(forKey: 750 + xavI1(lastIns)) != nil)) {
+                            return xavA64GcRefineFx(st1, st1[15][750 + xavI1(lastIns)])
+                        } else {
+                            return st1
+                        }
+                    }()),
+                    cc,
+                    nil
+                ),
+                top,
+                neP
             )
             let (w1, m1) = (ti >= 0 ? xavA64GcPush(ti, stT, rest, inM) : (rest, inM))
             let (w2, m2) = ((bi + 1) < Int64(bmap.count) ? xavA64GcPush(bi + 1, stF, w1, m1) : (w1, m1))

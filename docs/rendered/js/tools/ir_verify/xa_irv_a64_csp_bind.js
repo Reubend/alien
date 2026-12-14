@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 190 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1325,20 +1325,25 @@ function xavA64CspTokDeadAtP(cur, ax, bid) {
  * for every operand whose canonical root `rt` is in `want`, watch `rt` at `xav-a64-csp-use-point`.
  */
 // local
-/** @param {readonly unknown[]} iv @param {bigint} p @param {bigint} ni @param {ReadonlyMap<unknown, unknown>} hm @param {bigint} bid @param {bigint} idx @param {bigint} j @param {ReadonlyMap<unknown, unknown>} al @param {ReadonlyMap<unknown, unknown>} want @param {ReadonlyMap<unknown, unknown>} m @returns {ReadonlyMap<unknown, unknown>} */
-function xavA64CspBlkWatches(iv, p, ni, hm, bid, idx, j, al, want, m) {
+/** @param {readonly unknown[]} iv @param {bigint} p @param {bigint} ni @param {ReadonlyMap<unknown, unknown>} hm @param {bigint} bid @param {bigint} idx @param {bigint} j @param {bigint} tj @param {ReadonlyMap<unknown, unknown>} al @param {ReadonlyMap<unknown, unknown>} want @param {ReadonlyMap<unknown, unknown>} m @returns {ReadonlyMap<unknown, unknown>} */
+function xavA64CspBlkWatches(iv, p, ni, hm, bid, idx, j, tj, al, want, m) {
   if ((p >= ni)) {
     return m;
   } else {
     const hr = al_map_get_or(hm, xavA64CspPk(bid, p), null);
-    const wp = (pairp(hr) ? xavA64CspUsePoint(hm, bid, p, idx, j, nth(0n, hr)) : -1n);
+    const wp0 = (pairp(hr) ? xavA64CspUsePoint(hm, bid, p, idx, j, nth(0n, hr)) : -1n);
+    const clampP = (
+      pairp(hr) &&
+      (al_bool((nth(0n, hr) >= nth(1n, hr))) && (al_bool((tj >= j)) && al_bool((wp0 > tj))))
+    );
+    const wk = ((!al_truthy(clampP)) ? wp0 : ((tj > j) ? tj : al_wrap((-2n - j))));
     const m1 = (
-      (pairp(hr) && (wp > j))
+      (pairp(hr) && ((wp0 > j) || al_truthy(clampP)))
         ? xavListFold(
           ((m2, nm) => {
             const rt = xavA64CspRoot(al, nm, 16n);
             if (want.has(rt)) {
-              return mapPut(m2, wp, cons([sym("avail"), rt], al_map_get_or(m2, wp, null)));
+              return mapPut(m2, wk, cons([sym("avail"), rt], al_map_get_or(m2, wk, null)));
             } else {
               return m2;
             }
@@ -1348,7 +1353,7 @@ function xavA64CspBlkWatches(iv, p, ni, hm, bid, idx, j, al, want, m) {
         )
         : m
     );
-    return xavA64CspBlkWatches(iv, al_wrap((p + 1n)), ni, hm, bid, idx, j, al, want, m1);
+    return xavA64CspBlkWatches(iv, al_wrap((p + 1n)), ni, hm, bid, idx, j, tj, al, want, m1);
   }
 }
 
@@ -3937,33 +3942,56 @@ function xavA64SaBlkRet7Kind(imap, i, e, has7) {
 
 /**
  * Scan `imap[j..lim]` backward for `(movz sr lo 0)` / `(movz sr lo 0) + (movk sr hi 1)` defining register `sr` with no
- * intervening write to `sr` or call; returns the exact 48-bit constant or `-281474976710657`.
+ * intervening write to `sr` (crossing `bl`/`blr` only for ABI callee-saved `x19..x25`, requiring GC-safe constant on
+ * root regs `x19..x22`); returns the exact 48-bit constant or `-281474976710657`.
  */
 /** @param {readonly unknown[]} imap @param {bigint} j @param {bigint} lim @param {bigint} sr @returns {bigint} */
 function xavA64SaFindK48(imap, j, lim, sr) {
+  return xavA64SaFindK48Loop(imap, j, lim, sr, null);
+}
+
+/** Tail helper for `xav-a64-sa-find-k48` tracking whether a call (`bl`/`blr`) was crossed. */
+// local
+/** @param {readonly unknown[]} imap @param {bigint} j @param {bigint} lim @param {bigint} sr @param {boolean} sc @returns {bigint} */
+function xavA64SaFindK48Loop(imap, j, lim, sr, sc) {
   if ((j < lim)) {
     return -281474976710657n;
   } else {
     const ins = al_at(imap, j);
     const op = head(ins);
+    const okK = ((k) => {
+      if (((!al_truthy(sc)) ||
+        (sr >= 23n) ||
+        ((k & 7n) === 0n) ||
+        (k === 3n) ||
+        (k === 7n) ||
+        (k === 15n))) {
+        return k;
+      } else {
+        return -281474976710657n;
+      }
+    });
     if ((al_eq(op, sym("movz")) && al_equal(xavI1(ins), sr) && (xavI3(ins) <= 2n))) {
-      return al_wrap((xavI2(ins) << (al_wrap((xavI3(ins) * 16n)) & 63n)));
+      return okK(al_wrap((xavI2(ins) << (al_wrap((xavI3(ins) * 16n)) & 63n))));
     } else if ((al_eq(op, sym("movk")) && al_equal(xavI1(ins), sr) && (xavI3(ins) <= 2n) && (j > lim))) {
       const p = al_at(imap, al_wrap((j - 1n)));
       if ((al_eq(head(p), sym("movz")) && al_equal(xavI1(p), sr) && (xavI3(p) <= 2n))) {
         const lo = al_wrap((xavI2(p) << (al_wrap((xavI3(p) * 16n)) & 63n)));
         const hw = xavI3(ins);
-        return ((lo & (al_wrap((65535n << (al_wrap((hw * 16n)) & 63n))) ^ 281474976710655n)) | al_wrap((xavI2(ins) << (al_wrap((hw * 16n)) & 63n))));
+        return okK(((lo & (al_wrap((65535n << (al_wrap((hw * 16n)) & 63n))) ^ 281474976710655n)) | al_wrap((xavI2(ins) << (al_wrap((hw * 16n)) & 63n)))));
       } else {
         return -281474976710657n;
       }
-    } else if ((al_eq(op, sym("lbl")) ||
-      al_eq(op, sym("bl")) ||
-      al_eq(op, sym("blr")) ||
-      (!((xavA64GprWriteMask(ins) & xavA64RegBit(sr, null)) === 0n)))) {
+    } else if ((al_eq(op, sym("bl")) || al_eq(op, sym("blr")))) {
+      if (((sr >= 19n) && (sr <= 25n))) {
+        return xavA64SaFindK48Loop(imap, al_wrap((j - 1n)), lim, sr, true);
+      } else {
+        return -281474976710657n;
+      }
+    } else if ((al_eq(op, sym("lbl")) || (!((xavA64GprWriteMask(ins) & xavA64RegBit(sr, null)) === 0n)))) {
       return -281474976710657n;
     } else {
-      return xavA64SaFindK48(imap, al_wrap((j - 1n)), lim, sr);
+      return xavA64SaFindK48Loop(imap, al_wrap((j - 1n)), lim, sr, sc);
     }
   }
 }

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 29 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 32 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([]).
 
@@ -3499,7 +3499,7 @@ xav_pol_neg_t2_rmv_cases() ->
         ],
         "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
     ]
-] ++ (xav_pol_neg_bsx_fpx_cases() ++ (xav_pol_neg_t2_wrs_zgrd_cases() ++ xav_pol_neg_bsx_nz_prespill_cases()))).
+] ++ (xav_pol_neg_bsx_fpx_cases() ++ (xav_pol_neg_t2_wrs_zgrd_cases() ++ (xav_t2_neg_r1074_loop_phi_cases() ++ xav_pol_neg_bsx_nz_prespill_cases())))).
 
 %% Negative controls for raw-mv `rt_x64_wr_slow`/`$f64` clobber seeding and `xav-zero-guard-shape` flag/cc bounds.
 % local
@@ -4781,7 +4781,7 @@ xav_pol_pos_s1_nhr_fphdr_cases() ->
             ]
         )
     ]
-] ++ (xav_pol_pos_bsx_fpx_cases() ++ (xav_pol_pos_t2_wrs_zgrd_cases() ++ xav_pol_pos_bsx_nz_prespill_cases()))).
+] ++ (xav_pol_pos_bsx_fpx_cases() ++ (xav_pol_pos_t2_wrs_zgrd_cases() ++ (xav_t2_pos_r1074_loop_phi_cases() ++ xav_pol_pos_bsx_nz_prespill_cases())))).
 
 %% Positive regressions for raw-mv `rt_x64_wr_slow`/`rax-only`/`cca-set`/`setcc+movzx` seeding, `rt_x64_wr_slow`
 %% `aux.fx` preservation, and `xav-zero-guard-shape` (`and-rr` + pure XMM `pxor` + full x86-64 `setcc` cc-negation).
@@ -5735,6 +5735,299 @@ xav_pol_neg_bsx_nz_prespill_cases() ->
                 ]
             ),
             "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+        ]
+    ].
+
+%% Build an x86-64 Tier-2 `-v2` dump for loop-carried unique-call `(phi call:C#0 param:grad)` + per-phi heap-clean
+%% epoch `pc:*`: `mode` is `'ok` (clean loop), `'no-upd` (backedge omits `mov rdi, rax`), `'hwrite` (heap store before
+%% `l.load`), or `'two-calls` (two distinct call sites to callee in the loop).
+% local
+% -spec xav_t2_r1074_loop_phi_dump(atom()) -> list().
+xav_t2_r1074_loop_phi_dump(Mode) ->
+    F15 = [f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64, f64],
+    Cparams = al_cons(val, (F15 ++ [f64])),
+    Cabi = [['raw-f64-v2'], al_cons(params, Cparams), [rets, val]],
+    Clayout = [
+        [0, val, gpr, 0],
+        [1, f64, fp, xmm0],
+        [2, f64, fp, xmm1],
+        [3, f64, fp, xmm2],
+        [4, f64, fp, xmm3],
+        [5, f64, fp, xmm4],
+        [6, f64, fp, xmm5],
+        [7, f64, fp, xmm6],
+        [8, f64, fp, xmm7],
+        [9, f64, fp, xmm8],
+        [10, f64, fp, xmm9],
+        [11, f64, fp, xmm10],
+        [12, f64, fp, xmm11],
+        [13, f64, fp, xmm12],
+        [14, f64, fp, xmm13],
+        [15, f64, fp, xmm14],
+        [16, f64, tier2, 0]
+    ],
+    AirCal = [
+        func,
+        "f_lp",
+        [
+            [g, val],
+            [a0, f64],
+            [a1, f64],
+            [a2, f64],
+            [a3, f64],
+            [a4, f64],
+            [a5, f64],
+            [a6, f64],
+            [a7, f64],
+            [a8, f64],
+            [a9, f64],
+            [a10, f64],
+            [a11, f64],
+            [a12, f64],
+            [a13, f64],
+            [a14, f64],
+            [s0, f64]
+        ],
+        '->',
+        [val],
+        [attrs, [conv, 'raw-f64-v2']],
+        [block, entry, nil, [ret, g]]
+    ],
+    AirLoop = case (Mode =:= hwrite) of
+        true -> [
+            block,
+            body,
+            [[bp, val]],
+            ['l.store', [type, f64], bp, [i, 59], x],
+            ['=', [lv, f64], ['l.load', [type, f64], bp, [i, 59]]],
+            [
+                '=',
+                [r, val],
+                [call, [sym, f_lp], bp, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, lv],
+                [attr, abi, Cabi]
+            ],
+            [jump, body, r]
+        ];
+        false -> case (Mode =:= 'two-calls') of
+            true -> [
+                block,
+                body,
+                [[bp, val]],
+                ['=', [lv, f64], ['l.load', [type, f64], bp, [i, 59]]],
+                [
+                    '=',
+                    [r0, val],
+                    [call, [sym, f_lp], bp, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, lv],
+                    [attr, abi, Cabi]
+                ],
+                [
+                    '=',
+                    [r, val],
+                    [call, [sym, f_lp], r0, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, lv],
+                    [attr, abi, Cabi]
+                ],
+                [jump, body, r]
+            ];
+            false -> [
+                block,
+                body,
+                [[bp, val]],
+                ['=', [lv, f64], ['l.load', [type, f64], bp, [i, 59]]],
+                [
+                    '=',
+                    [r, val],
+                    [call, [sym, f_lp], bp, x, x, x, x, x, x, x, x, x, x, x, x, x, x, x, lv],
+                    [attr, abi, Cabi]
+                ],
+                [jump, body, r]
+            ]
+        end
+    end,
+    MirCal = [
+        "xfn_f_lp",
+        0,
+        16,
+        0,
+        [
+            [0, "xfn_f_lp"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 0],
+            [12, 4, 8],
+            [95, 0, 5, 16],
+            [1, 0, 7],
+            [1, 4, 5],
+            [19, 5],
+            [21]
+        ],
+        nil,
+        [
+            ev,
+            1,
+            ['air-fn', "f_lp"],
+            [
+                'tier2-v1',
+                [sig, al_cons(params, Cparams), [rets, val], ['raw-f64-v2']],
+                al_cons(layout, Clayout),
+                1,
+                0,
+                ['entry-copy', 5, 6, [0, "s0", 5, 0]],
+                [calls]
+            ]
+        ]
+    ],
+    MirBody = case (Mode =:= 'no-upd') of
+        true -> [
+            [0, "xfn_lp_drv"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 1],
+            [18, 3],
+            [12, 4, 16],
+            [1, 3, 7],
+            [0, 9801],
+            [95, 1, 7, 59],
+            [96, 4, 0, 1],
+            [9, "xfn_f_lp"],
+            [1, 7, 3],
+            [7, 9801]
+        ];
+        false -> case (Mode =:= hwrite) of
+            true -> [
+                [0, "xfn_lp_drv"],
+                [18, 5],
+                [1, 5, 4],
+                [20, 0],
+                [12, 4, 24],
+                [0, 9801],
+                [96, 7, 59, 0],
+                [95, 1, 7, 59],
+                [96, 4, 0, 1],
+                [9, "xfn_f_lp"],
+                [1, 7, 0],
+                [7, 9801]
+            ];
+            false -> case (Mode =:= 'two-calls') of
+                true -> [
+                    [0, "xfn_lp_drv"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [12, 4, 24],
+                    [0, 9801],
+                    [95, 1, 7, 59],
+                    [96, 4, 0, 1],
+                    [9, "xfn_f_lp"],
+                    [1, 7, 0],
+                    [96, 4, 0, 1],
+                    [9, "xfn_f_lp"],
+                    [1, 7, 0],
+                    [7, 9801]
+                ];
+                false -> [
+                    [0, "xfn_lp_drv"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 0],
+                    [12, 4, 24],
+                    [0, 9801],
+                    [95, 1, 7, 59],
+                    [96, 4, 0, 1],
+                    [9, "xfn_f_lp"],
+                    [1, 7, 0],
+                    [7, 9801]
+                ]
+            end
+        end
+    end,
+    T2Calls = case (Mode =:= 'no-upd') of
+        true -> [[10, "xfn_f_lp", 1, [0, "lv", 9]]];
+        false -> case (Mode =:= hwrite) of
+            true -> [[9, "xfn_f_lp", 1, [0, "lv", 8]]];
+            false -> case (Mode =:= 'two-calls') of
+                true -> [[8, "xfn_f_lp", 1, [0, "lv", 7]], [11, "xfn_f_lp", 1, [0, "lv", 10]]];
+                false -> [[8, "xfn_f_lp", 1, [0, "lv", 7]]]
+            end
+        end
+    end,
+    [
+        'xa-air-mir-dump-v2',
+        "m4b",
+        nil,
+        [
+            'air-module',
+            "m",
+            AirCal,
+            [
+                func,
+                "lp_drv",
+                [[grad, val], [x, f64]],
+                '->',
+                [val],
+                [attrs],
+                [block, entry, [[grad, val], [x, f64]], [jump, body, grad]],
+                AirLoop
+            ]
+        ],
+        [
+            MirCal,
+            [
+                "xfn_lp_drv",
+                case (Mode =:= 'no-upd') of
+                    true -> 1;
+                    false -> 0
+                end,
+                32,
+                0,
+                MirBody,
+                nil,
+                [
+                    ev,
+                    1,
+                    ['air-fn', "lp_drv"],
+                    [
+                        'tier2-v1',
+                        [sig, [params, val, f64], [rets, val], legacy],
+                        [layout, [0, val, gpr, 0], [1, f64, fp, xmm0]],
+                        0,
+                        16,
+                        ['entry-copy', 0, 0],
+                        al_cons(calls, T2Calls)
+                    ]
+                ]
+            ]
+        ]
+    ].
+
+%% Positive x86-64 Tier-2 loop-carried unique-call `(phi ...)` + `pc:*` fixture (R1074).
+% local
+% -spec xav_t2_pos_r1074_loop_phi_cases() -> list().
+xav_t2_pos_r1074_loop_phi_cases() ->
+    [["t2-pos-r1074-loop-phi-uniq-call", nil, xav_t2_r1074_loop_phi_dump(ok)]].
+
+%% Negative x86-64 Tier-2 loop-carried `(phi ...)` fixtures (R1074): missing backedge update, heap write before load,
+%% and two calls to the same callee in one loop.
+% local
+% -spec xav_t2_neg_r1074_loop_phi_cases() -> list().
+xav_t2_neg_r1074_loop_phi_cases() ->
+    [
+        [
+            "t2-neg-r1074-loop-phi-missing-backedge",
+            nil,
+            xav_t2_r1074_loop_phi_dump('no-upd'),
+            "Tier-2 out slot 0 stores token 'inst:8', expected '(load (phi call:f_lp#0 param:grad) 59)' for 'lv'"
+        ],
+        [
+            "t2-neg-r1074-loop-phi-heap-write-before-load",
+            nil,
+            xav_t2_r1074_loop_phi_dump(hwrite),
+            "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
+        ],
+        [
+            "t2-neg-r1074-loop-phi-two-calls-in-loop",
+            nil,
+            xav_t2_r1074_loop_phi_dump('two-calls'),
+            "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
         ]
     ].
 

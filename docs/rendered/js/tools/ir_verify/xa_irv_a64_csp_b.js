@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 150 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -434,7 +434,18 @@ function xavA64CspArgRen(as, ps, acc, ax, uniq) {
       const tp = xavA64CspRoot(al, head(head(ps)), 16n);
       const sl = al_map_get_or(al_at(ax, 6n), head(head(ps)), -1n);
       const kw = al_map_get_or(al_at(ax, 9n), fa, null);
-      const acc0 = (al_truthy(fixnump(kw)) ? cons(cons(cons(sym("k"), kw), cons(sym("w"), tp)), acc) : acc);
+      const acc0 = (
+        al_truthy(fixnump(kw))
+          ? cons(
+            (
+              (!(sl === -1n))
+                ? cons(sl, cons(cons(sym("k"), kw), cons(sym("w"), tp)))
+                : cons(cons(sym("k"), kw), cons(sym("w"), tp))
+            ),
+            acc
+          )
+          : acc
+      );
       if (((!(sl === -1n)) && (al_at(ax, 8n)).has(tp))) {
         const gt = ((al_at(ax, 8n)).get(tp) ?? null);
         const ck = (al_eq(gt, sym("tag0")) ? sym("c0") : (al_eq(gt, sym("b1")) ? sym("cf") : sym("c")));
@@ -2511,6 +2522,7 @@ function xavA64CspWatches(af, li, hm, cmCold, sites, w, al, v, cs, gcs) {
       bid,
       idx,
       j,
+      tj,
       al,
       xavA64CspSetOf(append(res, lc)),
       w3
@@ -3426,6 +3438,408 @@ function xavA64CspCheck(fent, imap, cfg, lmod) {
         return [true, "OK"];
       } else {
         return [null, (al_str(nth(0n, fent)) + ": [A-CSP] " + err)];
+      }
+    }
+  }
+}
+
+/** Lexicographical `<` on two strings for canonical 2-way Tier-2 phi tokens. */
+// local
+/** @param {string} a @param {string} b @param {bigint} i @param {bigint} na @param {bigint} nb @returns {boolean} */
+function xavT2PhiLtLoop(a, b, i, na, nb) {
+  if ((i >= na)) {
+    return al_bool((na < nb));
+  } else if ((i >= nb)) {
+    return null;
+  } else {
+    const ca = al_at(a, i);
+    const cb = al_at(b, i);
+    if ((ca < cb)) {
+      return true;
+    } else if ((ca > cb)) {
+      return null;
+    } else {
+      return xavT2PhiLtLoop(a, b, al_wrap((i + 1n)), na, nb);
+    }
+  }
+}
+
+/** True when `tok` is a non-nested Tier-2 base token (`param:*` or `call:*`) eligible for 2-way loop-phi joining. */
+/** @returns {boolean} */
+function xavT2PhiBaseP(tok) {
+  return (
+    stringp(tok)
+      ? al_or(xavStrStartsWithP(tok, "param:"), () => xavStrStartsWithP(tok, "call:"))
+      : null
+  );
+}
+
+/** True when canonical 2-way `"(phi A B)"` token `phi` contains exact constituent `base`. */
+/** @param {string} phi @param {string} base @returns {boolean} */
+function xavT2PhiHasP(phi, base) {
+  const pre = ("(phi " + base + " ");
+  const suf = (" " + base + ")");
+  return al_or(
+    xavStrStartsWithP(phi, pre),
+    () => (
+      (al_len(phi) >= al_len(suf))
+        ? stringEqAt(phi, al_wrap((al_len(phi) - al_len(suf))), suf)
+        : null
+    )
+  );
+}
+
+/** True when `ld1` is `"(load (phi ...) OFF)"` and `ld2` is `"(load BASE OFF)"` with the same `OFF` and `BASE` in `phi`. */
+// local
+/** @param {string} ld1 @param {string} ld2 @returns {boolean} */
+function xavT2LoadPhiSubP(ld1, ld2) {
+  if ((al_truthy(xavStrStartsWithP(ld1, "(load (phi ")) &&
+    al_truthy(xavStrStartsWithP(ld2, "(load ")))) {
+    const p1 = stringFind(ld1, ") ", 11n);
+    const p2 = stringFind(ld2, " ", 6n);
+    return (
+      (p1 > 11n)
+        ? (
+          (p2 > 6n)
+            ? (
+              al_equal(al_sub(ld1, al_wrap((p1 + 2n)), al_len(ld1)), al_sub(ld2, al_wrap((p2 + 1n)), al_len(ld2)))
+                ? (() => {
+                  const phi = al_sub(ld1, 6n, al_wrap((p1 + 1n)));
+                  const base = al_sub(ld2, 6n, p2);
+                  return (al_truthy(xavT2PhiBaseP(base)) ? xavT2PhiHasP(phi, base) : null);
+                })()
+                : null
+            )
+            : null
+        )
+        : null
+    );
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Finite-height (height 3) semilattice meet of two Tier-2 tokens: equal, 2-way `"(phi A B)"` of base tokens,
+ * monotone `(load BASE OFF) <= (load (phi A B) OFF)` subsumption, or nil.
+ */
+function xavT2PhiMeet(va, vb) {
+  if (((!stringp(va)) || (!stringp(vb)))) {
+    return null;
+  } else if (al_equal(va, vb)) {
+    return va;
+  } else if ((al_truthy(xavT2PhiBaseP(va)) && al_truthy(xavT2PhiBaseP(vb)))) {
+    if (al_truthy(xavT2PhiLtLoop(vb, va, 0n, al_len(vb), al_len(va)))) {
+      return ("(phi " + vb + " " + va + ")");
+    } else {
+      return ("(phi " + va + " " + vb + ")");
+    }
+  } else if ((al_truthy(xavStrStartsWithP(va, "(phi ")) &&
+    al_truthy(xavT2PhiBaseP(vb)) &&
+    al_truthy(xavT2PhiHasP(va, vb)))) {
+    return va;
+  } else if ((al_truthy(xavStrStartsWithP(vb, "(phi ")) &&
+    al_truthy(xavT2PhiBaseP(va)) &&
+    al_truthy(xavT2PhiHasP(vb, va)))) {
+    return vb;
+  } else if (al_truthy(xavT2LoadPhiSubP(va, vb))) {
+    return va;
+  } else if (al_truthy(xavT2LoadPhiSubP(vb, va))) {
+    return vb;
+  } else {
+    return null;
+  }
+}
+
+/** True when `k` is a Tier-2 register/spill value key (`g:*`, `f:*`, `m:*`, or `tc:*`). */
+/** @returns {boolean} */
+function xavT2ValKeyP(k) {
+  return (
+    stringp(k)
+      ? al_or(
+        xavStrStartsWithP(k, "g:"),
+        () => al_or(
+          xavStrStartsWithP(k, "f:"),
+          () => al_or(xavStrStartsWithP(k, "m:"), () => xavStrStartsWithP(k, "tc:"))
+        )
+      )
+      : null
+  );
+}
+
+/** True when any value slot in `m` holds token `tok`. */
+// local
+/** @param {string} tok @returns {boolean} */
+function xavT2TmapHasTokP(ks, m, tok) {
+  if ((!pairp(ks))) {
+    return null;
+  } else if ((al_truthy(xavT2ValKeyP(head(ks))) && al_equal((m.get(head(ks)) ?? null), tok))) {
+    return true;
+  } else {
+    return xavT2TmapHasTokP(tail(ks), m, tok);
+  }
+}
+
+/** True when neither `m1` nor `m2` already carries `phi` in a heap-dirty state (without `"pc:<phi>"`). */
+/** @param {string} phi @returns {boolean} */
+function xavT2PhiCanMintP(m1, m2, phi) {
+  const pk = ("pc:" + phi);
+  return (
+    al_bool((!((!m1.has(pk)) && al_truthy(xavT2TmapHasTokP(mapKeys(m1), m1, phi))))) &&
+    al_bool((!((!m2.has(pk)) && al_truthy(xavT2TmapHasTokP(mapKeys(m2), m2, phi)))))
+  );
+}
+
+/** Drop any value slot in `tmap` whose token contains `sub` (invalidating prior-iteration copies of a loop call result). */
+/** @param {string} sub */
+function xavT2DropTokSub(ks, sub, tmap) {
+  if ((!pairp(ks))) {
+    return tmap;
+  } else {
+    const k = head(ks);
+    if ((al_truthy(xavT2ValKeyP(k)) &&
+      stringp((tmap.get(k) ?? null)) &&
+      (stringFind((tmap.get(k) ?? null), sub, 0n) >= 0n))) {
+      return xavT2DropTokSub(tail(ks), sub, mapDel(tmap, k));
+    } else {
+      return xavT2DropTokSub(tail(ks), sub, tmap);
+    }
+  }
+}
+
+/** Remove `"hclean"` and all `"pc:*"` per-phi heap-clean epoch markers from `tmap` on any heap write. */
+function xavT2DropHclean(tmap) {
+  return xavT2DropPcLoop(mapKeys(tmap), mapDel(tmap, "hclean"));
+}
+
+/** Tail loop dropping every `"pc:*"` key from `tmap`. */
+// local
+function xavT2DropPcLoop(ks, tmap) {
+  if ((!pairp(ks))) {
+    return tmap;
+  } else {
+    const k = head(ks);
+    return xavT2DropPcLoop(tail(ks), ((stringp(k) && al_truthy(xavStrStartsWithP(k, "pc:"))) ? mapDel(tmap, k) : tmap));
+  }
+}
+
+/** Meet two per-callee single-site sets (`nil < site-id < "!"`), returning updated map `acc`. */
+function xavT2UsMeet(m1, m2) {
+  const s1 = al_map_fold(((acc, k, v1) => {
+    if (m2.has(k)) {
+      const v2 = (m2.get(k) ?? null);
+      return mapPut(acc, k, ((al_equal(v1, v2) && (!(al_equal(v1, "!")))) ? v1 : "!"));
+    } else {
+      return mapPut(acc, k, v1);
+    }
+  }), new Map(), m1);
+  return al_map_fold(((acc, k, v2) => {
+    if (s1.has(k)) {
+      return acc;
+    } else {
+      return mapPut(acc, k, v2);
+    }
+  }), s1, m2);
+}
+
+/** True when two `us` maps have identical keys and equal values. */
+// local
+/** @returns {boolean} */
+function xavT2UsEqP(ks, m1, m2) {
+  if ((!pairp(ks))) {
+    return true;
+  } else if ((m2.has(head(ks)) && al_equal((m1.get(head(ks)) ?? null), (m2.get(head(ks)) ?? null)))) {
+    return xavT2UsEqP(tail(ks), m1, m2);
+  } else {
+    return null;
+  }
+}
+
+/** Step single-site call map `us` across one AIR-L block body `forms` in block `bnm` from statement index `i`. */
+// local
+/** @param {string} bnm @param {bigint} i */
+function xavT2AirUsBody(forms, bnm, i, us) {
+  if ((!pairp(forms))) {
+    return us;
+  } else {
+    const f = head(forms);
+    const isEq = (pairp(f) && (al_equal(xavAirId(head(f)), "=") && al_bool((xavListLen(f) >= 3n))));
+    const rhs = (al_truthy(isEq) ? nth(2n, f) : f);
+    const op = (pairp(rhs) ? xavAirId(head(rhs)) : "");
+    if (((al_equal(op, "call") || al_equal(op, "call.dir") || al_equal(op, "l.call.dir")) &&
+      (xavListLen(rhs) >= 2n))) {
+      const c0 = nth(1n, rhs);
+      const cn = ((pairp(c0) && (xavListLen(c0) >= 2n) && al_equal(xavAirId(head(c0)), "sym")) ? xavAirId(nth(1n, c0)) : ((!pairp(c0)) ? xavAirId(c0) : null));
+      const sid = (bnm + ":" + al_str(i));
+      const us1 = (
+        (stringp(cn) && (al_len(cn) > 0n))
+          ? (() => {
+            const pv = al_map_get_or(us, cn, null);
+            return mapPut(us, cn, ((pv === null) ? sid : (al_equal(pv, sid) ? sid : "!")));
+          })()
+          : us
+      );
+      return xavT2AirUsBody(tail(forms), bnm, al_wrap((i + 1n)), us1);
+    } else {
+      return xavT2AirUsBody(tail(forms), bnm, al_wrap((i + 1n)), us);
+    }
+  }
+}
+
+/** Compute per-AIR-block entry single-site call map (`bnm -> (map cname -> site-id | "!")`) via CFG fixpoint. */
+function xavT2AirUsFix(entry, bmap, succsFn) {
+  if ((entry === null)) {
+    return new Map();
+  } else {
+    return xavT2AirUsWl(bmap, mapPut(new Map(), entry, new Map()), [entry], succsFn, al_wrap((32n * al_wrap((2n + al_len(bmap))))));
+  }
+}
+
+/** Worklist loop for `xav-t2-air-us-fix`. */
+// local
+/** @param {bigint} steps */
+function xavT2AirUsWl(bmap, inM, wl, succsFn, steps) {
+  if (((!pairp(wl)) || (steps <= 0n))) {
+    return inM;
+  } else {
+    const b = head(wl);
+    const body = al_map_get_or(bmap, b, null);
+    if ((!pairp(body))) {
+      return xavT2AirUsWl(bmap, inM, tail(wl), succsFn, al_wrap((steps - 1n)));
+    } else {
+      const outUs = xavT2AirUsBody(body, b, 0n, al_map_get_or(inM, b, new Map()));
+      const succs = succsFn(head(reverse(body)));
+      const [in1, wl1] = xavT2AirUsSuccs(succs, outUs, inM, tail(wl));
+      return xavT2AirUsWl(bmap, in1, wl1, succsFn, al_wrap((steps - 1n)));
+    }
+  }
+}
+
+/** Propagate `out-us` into CFG successors `succs`, returning `(values in-m wl)`. */
+// local
+function xavT2AirUsSuccs(succs, outUs, inM, wl) {
+  if ((!pairp(succs))) {
+    return [inM, wl];
+  } else {
+    const s = head(succs);
+    if ((!inM.has(s))) {
+      return xavT2AirUsSuccs(tail(succs), outUs, mapPut(inM, s, outUs), cons(s, wl));
+    } else {
+      const old = (inM.get(s) ?? null);
+      const nv = xavT2UsMeet(old, outUs);
+      if ((!((al_len(nv) === al_len(old)) && al_truthy(xavT2UsEqP(mapKeys(nv), nv, old))))) {
+        return xavT2AirUsSuccs(tail(succs), outUs, mapPut(inM, s, nv), cons(s, wl));
+      } else {
+        return xavT2AirUsSuccs(tail(succs), outUs, inM, wl);
+      }
+    }
+  }
+}
+
+/** True when `k` is a per-callee single-site tracker key `"us:<cname>"`. */
+/** @returns {boolean} */
+function xavT2UsKeyP(k) {
+  return (stringp(k) ? xavStrStartsWithP(k, "us:") : null);
+}
+
+/** Copy one-sided `"us:*"` keys from `m2` into `acc` during `xav-t2-tmap-meet`. */
+function xavT2TmapMeetUs2(ks, m1, m2, acc) {
+  if ((!pairp(ks))) {
+    return acc;
+  } else {
+    const k = head(ks);
+    return xavT2TmapMeetUs2(tail(ks), m1, m2, ((al_truthy(xavT2UsKeyP(k)) && (!m1.has(k))) ? mapPut(acc, k, (m2.get(k) ?? null)) : acc));
+  }
+}
+
+/** Build per-block seed map (`bnm -> (map phi-tok -> t)`) for blocks defining `(phi ...)` block parameters. */
+// local
+function xavT2AirPcSeeds(bks, bparams, airToks, acc) {
+  if ((!pairp(bks))) {
+    return acc;
+  } else {
+    const b = head(bks);
+    const s = xavListFold(
+      ((m, pn) => {
+        const tk = al_map_get_or(airToks, pn, null);
+        if ((stringp(tk) && al_truthy(xavStrStartsWithP(tk, "(phi ")))) {
+          return mapPut(m, tk, true);
+        } else {
+          return m;
+        }
+      }),
+      new Map(),
+      (bparams.get(b) ?? null)
+    );
+    return xavT2AirPcSeeds(tail(bks), bparams, airToks, ((al_len(s) > 0n) ? mapPut(acc, b, s) : acc));
+  }
+}
+
+/** Intersect two `phi-tok -> t` sets and union with block seed `sd`. */
+// local
+function xavT2PcMeetSeed(m1, m2, sd) {
+  const inter = al_map_fold(((acc, k, _v) => {
+    if (m2.has(k)) {
+      return mapPut(acc, k, true);
+    } else {
+      return acc;
+    }
+  }), new Map(), m1);
+  return al_map_fold(((acc, k, _v) => {
+    return mapPut(acc, k, true);
+  }), inter, sd);
+}
+
+/** Compute per-AIR-block entry clean phi-token set `bnm -> (map phi-tok -> t)` via fixed-point intersection. */
+function xavT2AirPcFix(entry, bmap, bparams, airToks, writesFn, succsFn) {
+  const seeds = xavT2AirPcSeeds(mapKeys(bparams), bparams, airToks, new Map());
+  if (((entry === null) || (al_len(seeds) === 0n))) {
+    return new Map();
+  } else {
+    return xavT2AirPcWl(bmap, seeds, mapPut(new Map(), entry, al_map_get_or(seeds, entry, new Map())), [entry], writesFn, succsFn, al_wrap((32n * al_wrap((2n + al_len(bmap))))));
+  }
+}
+
+/** Worklist loop for `xav-t2-air-pc-fix`. */
+// local
+/** @param {bigint} steps */
+function xavT2AirPcWl(bmap, seeds, inM, wl, writesFn, succsFn, steps) {
+  if (((!pairp(wl)) || (steps <= 0n))) {
+    return inM;
+  } else {
+    const b = head(wl);
+    const body = al_map_get_or(bmap, b, null);
+    if ((!pairp(body))) {
+      return xavT2AirPcWl(bmap, seeds, inM, tail(wl), writesFn, succsFn, al_wrap((steps - 1n)));
+    } else {
+      const outPc = (al_truthy(writesFn(body)) ? new Map() : al_map_get_or(inM, b, new Map()));
+      const succs = succsFn(head(reverse(body)));
+      const [in1, wl1] = xavT2AirPcSuccs(succs, outPc, seeds, inM, tail(wl));
+      return xavT2AirPcWl(bmap, seeds, in1, wl1, writesFn, succsFn, al_wrap((steps - 1n)));
+    }
+  }
+}
+
+/** Propagate `out-pc` into CFG successors `succs`, returning `(values in-m wl)`. */
+// local
+function xavT2AirPcSuccs(succs, outPc, seeds, inM, wl) {
+  if ((!pairp(succs))) {
+    return [inM, wl];
+  } else {
+    const s = head(succs);
+    const sd = al_map_get_or(seeds, s, new Map());
+    if ((!inM.has(s))) {
+      const nv = al_map_fold(((acc, k, _v) => {
+        return mapPut(acc, k, true);
+      }), outPc, sd);
+      return xavT2AirPcSuccs(tail(succs), outPc, seeds, mapPut(inM, s, nv), cons(s, wl));
+    } else {
+      const old = (inM.get(s) ?? null);
+      const nv = xavT2PcMeetSeed(old, outPc, sd);
+      if ((al_len(nv) < al_len(old))) {
+        return xavT2AirPcSuccs(tail(succs), outPc, seeds, mapPut(inM, s, nv), cons(s, wl));
+      } else {
+        return xavT2AirPcSuccs(tail(succs), outPc, seeds, inM, wl);
       }
     }
   }

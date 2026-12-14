@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5145,6 +5145,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
             (!((wm & xav_bit((v & int64_t{31}))) == int64_t{0})));
         } else if ((k >= int64_t{512}) && (k < int64_t{543})) {
           return (!((wm & xav_bit(al_fx_sub(k, int64_t{512}))) == int64_t{0}));
+        } else if ((k >= int64_t{800}) && (k < int64_t{831})) {
+          return (!((wm & xav_bit(al_fx_sub(k, int64_t{800}))) == int64_t{0}));
         } else if ((k >= int64_t{256}) && (k < int64_t{287})) {
           return ((!((wm & xav_bit(al_fx_sub(k, int64_t{256}))) == int64_t{0})) ||
             (!((wm & xav_bit(v)) == int64_t{0})));
@@ -5238,6 +5240,71 @@ template <typename C> inline auto al_reverse(const C& xs) {
     }
   } else {
     return s1;
+  }
+}
+
+/// Upgrade a proven-tagged stack slot `[x29 + w]` (`sl[w] == 1`) to `3` (`pfix`) on a proven `(slot & 7) == 0` edge.
+[[nodiscard]] std::vector<AlVal> xav_a64_gc_refine_slot_pfix(std::vector<AlVal> st, int64_t w) {
+  if ((w <= int64_t{-16}) &&
+    ((w & int64_t{7}) == int64_t{0}) &&
+    (al_map_get_or(al_at_c<8>(st), w, int64_t{2}) == int64_t{1})) {
+    return al_put(st, int64_t{8}, al_put(al_at_c<8>(st), w, int64_t{3}));
+  } else {
+    return st;
+  }
+}
+
+/// Refine an NZCV stack-slot tag-test (`om[850] == w`) to `pfix` on a matching `bcond` edge (`eq` taken / `ne` fallthrough).
+[[nodiscard]] std::vector<AlVal> xav_a64_gc_bcond_slot_pfix(std::vector<AlVal> st, AlSym top, bool ok_p) {
+  if (al_eq(top, al_sym("bcond")) && ok_p && al_has(al_at_c<15>(st), int64_t{850})) {
+    return xav_a64_gc_refine_slot_pfix(
+      st,
+      al_narrow<int64_t>(al_get(al_at_c<15>(st), int64_t{850}))
+    );
+  } else {
+    return st;
+  }
+}
+
+/// Record GPR tag-test (`om[700+rd] = fm`) and stack-slot tag-test (`om[800+rd] = w` from `om[512+rn]`) after `and-bm rd rn 0 2`.
+[[nodiscard]] std::vector<AlVal> xav_a64_gc_andbm_slot_om(std::vector<AlVal> s1, XaiIntIntMap om, bool is_t7, int64_t rd, int64_t rn, int64_t fm) {
+  if (!((rd >= int64_t{0}) && (rd < int64_t{31}))) {
+    return s1;
+  } else {
+    const auto m0 = al_at_c<15>(s1);
+    const auto m1 = al_if((!(fm == int64_t{0})), [&]() { return al_put(m0, al_fx_add(int64_t{700}, rd), fm); }, [&]() { return m0; });
+    const auto sw = [&]() -> AlVal {
+      if (is_t7 &&
+        (rn >= int64_t{0}) &&
+        (rn < int64_t{31}) &&
+        al_has(om, al_fx_add(int64_t{512}, rn))) {
+        return al_get(om, al_fx_add(int64_t{512}, rn));
+      } else {
+        return int64_t{0};
+      }
+    }();
+    const auto m2 = al_if(((sw <= int64_t{-16}) && ((sw & int64_t{7}) == int64_t{0})), [&]() { return al_put(m1, al_fx_add(int64_t{800}, rd), sw); }, [&]() { return m1; });
+    if (al_eq(m2, m0)) {
+      return s1;
+    } else {
+      return al_put(s1, int64_t{15}, m2);
+    }
+  }
+}
+
+/// Update NZCV stack-slot tag-test `om[850]` on a flag-setting instruction: bind `om[800+r]` on `cmp-i r 0`, else clear.
+[[nodiscard]] XaiIntIntMap xav_a64_gc_cmp_slot_om(XaiIntIntMap om, AlSym op, AlVal r, AlVal imm) {
+  if (al_eq(op, al_sym("cmp-i")) &&
+    al_equal(imm, int64_t{0}) &&
+    al_truthy(fixnump(r)) &&
+    (r >= int64_t{0}) &&
+    (r < int64_t{31}) &&
+    al_has(om, al_fx_add(int64_t{800}, r))) {
+    return al_put(om, int64_t{850}, al_get(om, al_fx_add(int64_t{800}, r)));
+  } else if (al_has(om, int64_t{850})) {
+    return al_del(om, int64_t{850});
+  } else {
+    return om;
   }
 }
 

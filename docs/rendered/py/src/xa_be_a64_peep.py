@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 217 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 218 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1619,6 +1619,11 @@ def xa_be_a64_own_unused(i, lo, used, acc):
 def xa_be_a64_own_source(ins, iv, dv, nth):
     ds = xa_be_a64_ev_dst_regs(ins)
     kw = (-1 if (ds is None) else xa_be_a64_own_last_writes(head(ds), iv, dv, al_len(dv)))
+    kwn = (
+        -1
+        if ((ds is None) or al_truthy(member(head(ins), [sym("mov-rr"), sym("fmov-dd")])))
+        else xa_be_a64_own_last_nonmov_writes(head(ds), iv, dv, al_len(dv))
+    )
     km0 = (xa_be_a64_own_same_tail(ins, iv, dv, al_len(dv)) if pairp(tail(tail(ins))) else -1)
     km = (km0 if (km0 >= 0) else (xa_be_a64_own_same_imm(ins, iv, dv, al_len(dv)) if (pairp(tail(tail(tail(ins)))) and
         al_truthy(member(
@@ -1658,6 +1663,8 @@ def xa_be_a64_own_source(ins, iv, dv, nth):
         return km
     elif (k >= 0):
         return k
+    elif (kwn >= 0):
+        return kwn
     elif (kw >= 0):
         return kw
     else:
@@ -1715,6 +1722,19 @@ def xa_be_a64_own_last_writes(r, iv, dv, e):
         return al_at(dv, al_wrap((e - 1)))
     else:
         return xa_be_a64_own_last_writes(r, iv, dv, al_wrap((e - 1)))
+
+# Input index of the last non-move of dv[0, e) writing register `r`, or -1 (avoids attributing a fused ALU op to a
+# later deleted `mov-rr`/`fmov-dd` that reused `r`).
+def xa_be_a64_own_last_nonmov_writes(r, iv, dv, e):
+    if (e <= 0):
+        return -1
+    else:
+        ins = al_at(iv, al_at(dv, al_wrap((e - 1))))
+        if ((not al_truthy(member(head(ins), [sym("mov-rr"), sym("fmov-dd")]))) and
+            al_truthy(xa_be_a64_ev_writes_p(ins, r))):
+            return al_at(dv, al_wrap((e - 1)))
+        else:
+            return xa_be_a64_own_last_nonmov_writes(r, iv, dv, al_wrap((e - 1)))
 
 # End of the run of -1 entries of m starting at j (below n).
 def xa_be_a64_own_run_end(m, j, n):

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 217 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 218 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2369,6 +2369,11 @@ export function xaBeA64OwnUnused(i: unknown, lo: unknown, used: unknown, acc: un
 export function xaBeA64OwnSource(ins: unknown, iv: unknown, dv: unknown, nth: unknown): unknown {
   const ds = xaBeA64EvDstRegs(ins);
   const kw = ((ds === null) ? -1n : xaBeA64OwnLastWrites(head(ds), iv, dv, al_len(dv)));
+  const kwn = (
+    ((ds === null) || al_truthy(member(head(ins), [sym("mov-rr"), sym("fmov-dd")])))
+      ? -1n
+      : xaBeA64OwnLastNonmovWrites(head(ds), iv, dv, al_len(dv))
+  );
   const km0 = (pairp(tail(tail(ins))) ? xaBeA64OwnSameTail(ins, iv, dv, al_len(dv)) : -1n);
   const km = ((km0 >= 0n) ? km0 : ((pairp(tail(tail(tail(ins)))) &&
     al_truthy(member(
@@ -2408,6 +2413,8 @@ export function xaBeA64OwnSource(ins: unknown, iv: unknown, dv: unknown, nth: un
     return km;
   } else if ((k >= 0n)) {
     return k;
+  } else if ((kwn >= 0n)) {
+    return kwn;
   } else if ((kw >= 0n)) {
     return kw;
   } else {
@@ -2477,6 +2484,24 @@ export function xaBeA64OwnLastWrites(r: unknown, iv: unknown, dv: unknown, e: un
     return al_at(dv, al_wrap((e - 1n)));
   } else {
     return xaBeA64OwnLastWrites(r, iv, dv, al_wrap((e - 1n)));
+  }
+}
+
+/**
+ * Input index of the last non-move of dv[0, e) writing register `r`, or -1 (avoids attributing a fused ALU op to a
+ * later deleted `mov-rr`/`fmov-dd` that reused `r`).
+ */
+export function xaBeA64OwnLastNonmovWrites(r: unknown, iv: unknown, dv: unknown, e: unknown): unknown {
+  if ((e <= 0n)) {
+    return -1n;
+  } else {
+    const ins = al_at(iv, al_at(dv, al_wrap((e - 1n))));
+    if (((!(al_truthy(member(head(ins), [sym("mov-rr"), sym("fmov-dd")])))) &&
+      al_truthy(xaBeA64EvWritesP(ins, r)))) {
+      return al_at(dv, al_wrap((e - 1n)));
+    } else {
+      return xaBeA64OwnLastNonmovWrites(r, iv, dv, al_wrap((e - 1n)));
+    }
   }
 }
 

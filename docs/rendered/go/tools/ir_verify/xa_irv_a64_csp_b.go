@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 150 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -607,7 +607,7 @@ func xavA64CspArgRen(as any, ps []any, acc []any, ax []any, uniq bool) []any {
 					tp := xavA64CspRoot(al, alHead(alHead(ps)), 16)
 					sl := alMapGetOr(alAt(ax, 6), alHead(alHead(ps)), -1)
 					kw := alMapGetOr(alAt(ax, 9), fa, nil)
-					acc0 := func() any { if alTruthy(fixnump(kw)) { return alCons(alCons(alCons(alSym("k"), kw), alCons(alSym("w"), tp)), acc) }; return acc }()
+					acc0 := func() any { if alTruthy(fixnump(kw)) { return alCons(func() any { if (!(sl == -1)) { return alCons(sl, alCons(alCons(alSym("k"), kw), alCons(alSym("w"), tp))) }; return alCons(alCons(alSym("k"), kw), alCons(alSym("w"), tp)) }(), acc) }; return acc }()
 					if ((!(sl == -1)) && alHas(alAt(ax, 8), tp)) {
 						gt := alGet(alAt(ax, 8), tp)
 						ck := func() any {
@@ -2617,6 +2617,7 @@ func xavA64CspWatches(af []any, li []any, hm map[any]any, cmCold map[any]any, si
 				bid,
 				idx,
 				j,
+				tj,
 				al,
 				xavA64CspSetOf(append(res, lc)),
 				w3,
@@ -3522,6 +3523,410 @@ func xavA64CspCheck(fent []any, imap any, cfg any, lmod any) (bool, string) {
 				return true, "OK"
 			} else {
 				return nil, alCat(alStr(nth(0, fent)), ": [A-CSP] ", err)
+			}
+		}
+	}
+}
+
+// Lexicographical `<` on two strings for canonical 2-way Tier-2 phi tokens.
+// local
+func xavT2PhiLtLoop(a string, b string, i int64, na int64, nb int64) bool {
+	if (i >= na) {
+		return (na < nb)
+	} else if (i >= nb) {
+		return nil
+	} else {
+		ca := alAt(a, i)
+		cb := alAt(b, i)
+		if (ca < cb) {
+			return true
+		} else if (ca > cb) {
+			return nil
+		} else {
+			return xavT2PhiLtLoop(a, b, alWrap((i + 1)), na, nb)
+		}
+	}
+}
+
+// True when `tok` is a non-nested Tier-2 base token (`param:*` or `call:*`) eligible for 2-way loop-phi joining.
+func xavT2PhiBaseP(tok any) bool {
+	return (stringp(tok) &&
+		(alTruthy(xavStrStartsWithP(tok, "param:")) || alTruthy(xavStrStartsWithP(tok, "call:"))))
+}
+
+// True when canonical 2-way `"(phi A B)"` token `phi` contains exact constituent `base`.
+func xavT2PhiHasP(phi string, base string) bool {
+	pre := alCat("(phi ", base, " ")
+	suf := alCat(" ", base, ")")
+	return (alTruthy(xavStrStartsWithP(phi, pre)) ||
+		((alLen(phi) >= alLen(suf)) &&
+			alTruthy(stringEqAt(phi, alWrap((alLen(phi) - alLen(suf))), suf))))
+}
+
+// True when `ld1` is `"(load (phi ...) OFF)"` and `ld2` is `"(load BASE OFF)"` with the same `OFF` and `BASE` in `phi`.
+// local
+func xavT2LoadPhiSubP(ld1 string, ld2 string) bool {
+	if (alTruthy(xavStrStartsWithP(ld1, "(load (phi ")) && alTruthy(xavStrStartsWithP(ld2, "(load "))) {
+		p1 := stringFind(ld1, ") ", 11)
+		p2 := stringFind(ld2, " ", 6)
+		return ((p1 > 11) &&
+			(p2 > 6) &&
+			alEqual(alSub(ld1, alWrap((p1 + 2)), alLen(ld1)), alSub(ld2, alWrap((p2 + 1)), alLen(ld2))) &&
+			alTruthy(func() any {
+				phi := alSub(ld1, 6, alWrap((p1 + 1)))
+				base := alSub(ld2, 6, p2)
+				return alAnd(xavT2PhiBaseP(base), func() any { return xavT2PhiHasP(phi, base) })
+			}()))
+	} else {
+		panic("non-exhaustive")
+	}
+}
+
+// Finite-height (height 3) semilattice meet of two Tier-2 tokens: equal, 2-way `"(phi A B)"` of base tokens,
+// monotone `(load BASE OFF) <= (load (phi A B) OFF)` subsumption, or nil.
+func xavT2PhiMeet(va any, vb any) any {
+	if ((!stringp(va)) || (!stringp(vb))) {
+		return nil
+	} else if alEqual(va, vb) {
+		return va
+	} else if (alTruthy(xavT2PhiBaseP(va)) && alTruthy(xavT2PhiBaseP(vb))) {
+		if alTruthy(xavT2PhiLtLoop(vb, va, 0, alLen(vb), alLen(va))) {
+			return alCat("(phi ", vb, " ", va, ")")
+		} else {
+			return alCat("(phi ", va, " ", vb, ")")
+		}
+	} else if (alTruthy(xavStrStartsWithP(va, "(phi ")) &&
+		alTruthy(xavT2PhiBaseP(vb)) &&
+		alTruthy(xavT2PhiHasP(va, vb))) {
+		return va
+	} else if (alTruthy(xavStrStartsWithP(vb, "(phi ")) &&
+		alTruthy(xavT2PhiBaseP(va)) &&
+		alTruthy(xavT2PhiHasP(vb, va))) {
+		return vb
+	} else if alTruthy(xavT2LoadPhiSubP(va, vb)) {
+		return va
+	} else if alTruthy(xavT2LoadPhiSubP(vb, va)) {
+		return vb
+	} else {
+		return nil
+	}
+}
+
+// True when `k` is a Tier-2 register/spill value key (`g:*`, `f:*`, `m:*`, or `tc:*`).
+func xavT2ValKeyP(k any) bool {
+	return (stringp(k) &&
+		(alTruthy(xavStrStartsWithP(k, "g:")) ||
+			alTruthy(xavStrStartsWithP(k, "f:")) ||
+			alTruthy(xavStrStartsWithP(k, "m:")) ||
+			alTruthy(xavStrStartsWithP(k, "tc:"))))
+}
+
+// True when any value slot in `m` holds token `tok`.
+// local
+func xavT2TmapHasTokP(ks any, m any, tok string) bool {
+	if (!pairp(ks)) {
+		return nil
+	} else if (alTruthy(xavT2ValKeyP(alHead(ks))) && alEqual(alGet(m, alHead(ks)), tok)) {
+		return true
+	} else {
+		return xavT2TmapHasTokP(alTail(ks), m, tok)
+	}
+}
+
+// True when neither `m1` nor `m2` already carries `phi` in a heap-dirty state (without `"pc:<phi>"`).
+func xavT2PhiCanMintP(m1 any, m2 any, phi string) bool {
+	pk := alCat("pc:", phi)
+	return ((!((!(alHas(m1, pk))) && alTruthy(xavT2TmapHasTokP(mapKeys(m1), m1, phi)))) &&
+		(!((!(alHas(m2, pk))) && alTruthy(xavT2TmapHasTokP(mapKeys(m2), m2, phi)))))
+}
+
+// Drop any value slot in `tmap` whose token contains `sub` (invalidating prior-iteration copies of a loop call result).
+func xavT2DropTokSub(ks any, sub string, tmap any) any {
+	if (!pairp(ks)) {
+		return tmap
+	} else {
+		k := alHead(ks)
+		if (alTruthy(xavT2ValKeyP(k)) &&
+			stringp(alGet(tmap, k)) &&
+			(stringFind(alGet(tmap, k), sub, 0) >= 0)) {
+			return xavT2DropTokSub(alTail(ks), sub, alDel(tmap, k))
+		} else {
+			return xavT2DropTokSub(alTail(ks), sub, tmap)
+		}
+	}
+}
+
+// Remove `"hclean"` and all `"pc:*"` per-phi heap-clean epoch markers from `tmap` on any heap write.
+func xavT2DropHclean(tmap any) any {
+	return xavT2DropPcLoop(mapKeys(tmap), alDel(tmap, "hclean"))
+}
+
+// Tail loop dropping every `"pc:*"` key from `tmap`.
+// local
+func xavT2DropPcLoop(ks any, tmap any) any {
+	if (!pairp(ks)) {
+		return tmap
+	} else {
+		k := alHead(ks)
+		return xavT2DropPcLoop(
+			alTail(ks),
+			func() any { if (stringp(k) && alTruthy(xavStrStartsWithP(k, "pc:"))) { return alDel(tmap, k) }; return tmap }(),
+		)
+	}
+}
+
+// Meet two per-callee single-site sets (`nil < site-id < "!"`), returning updated map `acc`.
+func xavT2UsMeet(m1 any, m2 any) any {
+	s1 := alMapFold(func(acc any, k any, v1 any) any {
+		if alHas(m2, k) {
+			v2 := alGet(m2, k)
+			return alPut(acc, k, func() any { if (alEqual(v1, v2) && (!(alEqual(v1, "!")))) { return v1 }; return "!" }())
+		} else {
+			return alPut(acc, k, v1)
+		}
+	}, map[any]any{}, m1)
+	return alMapFold(func(acc any, k any, v2 any) any {
+		if alHas(s1, k) {
+			return acc
+		} else {
+			return alPut(acc, k, v2)
+		}
+	}, s1, m2)
+}
+
+// True when two `us` maps have identical keys and equal values.
+// local
+func xavT2UsEqP(ks any, m1 any, m2 any) bool {
+	if (!pairp(ks)) {
+		return true
+	} else if (alHas(m2, alHead(ks)) && alEqual(alGet(m1, alHead(ks)), alGet(m2, alHead(ks)))) {
+		return xavT2UsEqP(alTail(ks), m1, m2)
+	} else {
+		return nil
+	}
+}
+
+// Step single-site call map `us` across one AIR-L block body `forms` in block `bnm` from statement index `i`.
+// local
+func xavT2AirUsBody(forms any, bnm string, i int64, us any) any {
+	if (!pairp(forms)) {
+		return us
+	} else {
+		f := alHead(forms)
+		isEq := (pairp(f) && alEqual(xavAirId(alHead(f)), "=") && (xavListLen(f) >= 3))
+		rhs := func() any { if alTruthy(isEq) { return nth(2, f) }; return f }()
+		op := func() any { if pairp(rhs) { return xavAirId(alHead(rhs)) }; return "" }()
+		if ((alEqual(op, "call") || alEqual(op, "call.dir") || alEqual(op, "l.call.dir")) &&
+			(xavListLen(rhs) >= 2)) {
+			c0 := nth(1, rhs)
+			cn := func() any {
+				if (pairp(c0) && (xavListLen(c0) >= 2) && alEqual(xavAirId(alHead(c0)), "sym")) {
+					return xavAirId(nth(1, c0))
+				} else if (!pairp(c0)) {
+					return xavAirId(c0)
+				} else {
+					return nil
+				}
+			}()
+			sid := alCat(bnm, ":", alStr(i))
+			us1 := func() any {
+				if (stringp(cn) && (alLen(cn) > 0)) {
+					pv := alMapGetOr(us, cn, nil)
+					return alPut(us, cn, func() any {
+						if (pv == nil) {
+							return sid
+						} else if alEqual(pv, sid) {
+							return sid
+						} else {
+							return "!"
+						}
+					}())
+				} else {
+					return us
+				}
+			}()
+			return xavT2AirUsBody(alTail(forms), bnm, alWrap((i + 1)), us1)
+		} else {
+			return xavT2AirUsBody(alTail(forms), bnm, alWrap((i + 1)), us)
+		}
+	}
+}
+
+// Compute per-AIR-block entry single-site call map (`bnm -> (map cname -> site-id | "!")`) via CFG fixpoint.
+func xavT2AirUsFix(entry any, bmap any, succsFn any) any {
+	if (entry == nil) {
+		return map[any]any{}
+	} else {
+		return xavT2AirUsWl(
+			bmap,
+			alPut(map[any]any{}, entry, map[any]any{}),
+			[]any{entry},
+			succsFn,
+			alWrap((32 * alWrap((2 + alLen(bmap))))),
+		)
+	}
+}
+
+// Worklist loop for `xav-t2-air-us-fix`.
+// local
+func xavT2AirUsWl(bmap any, inM any, wl any, succsFn any, steps int64) any {
+	if ((!pairp(wl)) || (steps <= 0)) {
+		return inM
+	} else {
+		b := alHead(wl)
+		body := alMapGetOr(bmap, b, nil)
+		if (!pairp(body)) {
+			return xavT2AirUsWl(bmap, inM, alTail(wl), succsFn, alWrap((steps - 1)))
+		} else {
+			outUs := xavT2AirUsBody(body, b, 0, alMapGetOr(inM, b, map[any]any{}))
+			succs := succsFn(alHead(reverse(body)))
+			in1, wl1 := xavT2AirUsSuccs(succs, outUs, inM, alTail(wl))
+			return xavT2AirUsWl(bmap, in1, wl1, succsFn, alWrap((steps - 1)))
+		}
+	}
+}
+
+// Propagate `out-us` into CFG successors `succs`, returning `(values in-m wl)`.
+// local
+func xavT2AirUsSuccs(succs any, outUs any, inM any, wl any) (any, any) {
+	if (!pairp(succs)) {
+		return inM, wl
+	} else {
+		s := alHead(succs)
+		if (!(alHas(inM, s))) {
+			return xavT2AirUsSuccs(alTail(succs), outUs, alPut(inM, s, outUs), alCons(s, wl))
+		} else {
+			old := alGet(inM, s)
+			nv := xavT2UsMeet(old, outUs)
+			if (!((alLen(nv) == alLen(old)) && alTruthy(xavT2UsEqP(mapKeys(nv), nv, old)))) {
+				return xavT2AirUsSuccs(alTail(succs), outUs, alPut(inM, s, nv), alCons(s, wl))
+			} else {
+				return xavT2AirUsSuccs(alTail(succs), outUs, inM, wl)
+			}
+		}
+	}
+}
+
+// True when `k` is a per-callee single-site tracker key `"us:<cname>"`.
+func xavT2UsKeyP(k any) bool {
+	return (stringp(k) && alTruthy(xavStrStartsWithP(k, "us:")))
+}
+
+// Copy one-sided `"us:*"` keys from `m2` into `acc` during `xav-t2-tmap-meet`.
+func xavT2TmapMeetUs2(ks any, m1 any, m2 any, acc any) any {
+	if (!pairp(ks)) {
+		return acc
+	} else {
+		k := alHead(ks)
+		return xavT2TmapMeetUs2(
+			alTail(ks),
+			m1,
+			m2,
+			func() any { if (alTruthy(xavT2UsKeyP(k)) && (!(alHas(m1, k)))) { return alPut(acc, k, alGet(m2, k)) }; return acc }(),
+		)
+	}
+}
+
+// Build per-block seed map (`bnm -> (map phi-tok -> t)`) for blocks defining `(phi ...)` block parameters.
+// local
+func xavT2AirPcSeeds(bks any, bparams any, airToks any, acc any) any {
+	if (!pairp(bks)) {
+		return acc
+	} else {
+		b := alHead(bks)
+		s := xavListFold(
+			func(m any, pn any) any {
+				tk := alMapGetOr(airToks, pn, nil)
+				if (stringp(tk) && alTruthy(xavStrStartsWithP(tk, "(phi "))) {
+					return alPut(m, tk, true)
+				} else {
+					return m
+				}
+			},
+			map[any]any{},
+			alGet(bparams, b),
+		)
+		return xavT2AirPcSeeds(
+			alTail(bks),
+			bparams,
+			airToks,
+			func() any { if (alLen(s) > 0) { return alPut(acc, b, s) }; return acc }(),
+		)
+	}
+}
+
+// Intersect two `phi-tok -> t` sets and union with block seed `sd`.
+// local
+func xavT2PcMeetSeed(m1 any, m2 any, sd any) any {
+	inter := alMapFold(func(acc any, k any, _v any) any {
+		if alHas(m2, k) {
+			return alPut(acc, k, true)
+		} else {
+			return acc
+		}
+	}, map[any]any{}, m1)
+	return alMapFold(func(acc any, k any, _v any) any {
+		return alPut(acc, k, true)
+	}, inter, sd)
+}
+
+// Compute per-AIR-block entry clean phi-token set `bnm -> (map phi-tok -> t)` via fixed-point intersection.
+func xavT2AirPcFix(entry any, bmap any, bparams any, airToks any, writesFn any, succsFn any) any {
+	seeds := xavT2AirPcSeeds(mapKeys(bparams), bparams, airToks, map[any]any{})
+	if ((entry == nil) || (alLen(seeds) == 0)) {
+		return map[any]any{}
+	} else {
+		return xavT2AirPcWl(
+			bmap,
+			seeds,
+			alPut(map[any]any{}, entry, alMapGetOr(seeds, entry, map[any]any{})),
+			[]any{entry},
+			writesFn,
+			succsFn,
+			alWrap((32 * alWrap((2 + alLen(bmap))))),
+		)
+	}
+}
+
+// Worklist loop for `xav-t2-air-pc-fix`.
+// local
+func xavT2AirPcWl(bmap any, seeds any, inM any, wl any, writesFn any, succsFn any, steps int64) any {
+	if ((!pairp(wl)) || (steps <= 0)) {
+		return inM
+	} else {
+		b := alHead(wl)
+		body := alMapGetOr(bmap, b, nil)
+		if (!pairp(body)) {
+			return xavT2AirPcWl(bmap, seeds, inM, alTail(wl), writesFn, succsFn, alWrap((steps - 1)))
+		} else {
+			outPc := func() any { if alTruthy(writesFn(body)) { return map[any]any{} }; return alMapGetOr(inM, b, map[any]any{}) }()
+			succs := succsFn(alHead(reverse(body)))
+			in1, wl1 := xavT2AirPcSuccs(succs, outPc, seeds, inM, alTail(wl))
+			return xavT2AirPcWl(bmap, seeds, in1, wl1, writesFn, succsFn, alWrap((steps - 1)))
+		}
+	}
+}
+
+// Propagate `out-pc` into CFG successors `succs`, returning `(values in-m wl)`.
+// local
+func xavT2AirPcSuccs(succs any, outPc any, seeds any, inM any, wl any) (any, any) {
+	if (!pairp(succs)) {
+		return inM, wl
+	} else {
+		s := alHead(succs)
+		sd := alMapGetOr(seeds, s, map[any]any{})
+		if (!(alHas(inM, s))) {
+			nv := alMapFold(func(acc any, k any, _v any) any {
+				return alPut(acc, k, true)
+			}, outPc, sd)
+			return xavT2AirPcSuccs(alTail(succs), outPc, seeds, alPut(inM, s, nv), alCons(s, wl))
+		} else {
+			old := alGet(inM, s)
+			nv := xavT2PcMeetSeed(old, outPc, sd)
+			if (alLen(nv) < alLen(old)) {
+				return xavT2AirPcSuccs(alTail(succs), outPc, seeds, alPut(inM, s, nv), alCons(s, wl))
+			} else {
+				return xavT2AirPcSuccs(alTail(succs), outPc, seeds, inM, wl)
 			}
 		}
 	}

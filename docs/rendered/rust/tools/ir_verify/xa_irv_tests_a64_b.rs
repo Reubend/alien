@@ -6905,7 +6905,10 @@ pub fn xav_run_a64_selftest(comp: String, td: String, rt_a: Vec<Val>, verbose: V
                                                                                                                                                                                                                 xav_a64_neg_r191h_cases_b(),
                                                                                                                                                                                                                 append(
                                                                                                                                                                                                                     xav_a64_neg_r191h_cases_c(),
-                                                                                                                                                                                                                    append(xav_a64_neg_r191i_cases(), append(xav_a64_neg_m8_interproc_cases(), xav_a64_neg_csp_cases()))
+                                                                                                                                                                                                                    append(
+                                                                                                                                                                                                                        xav_a64_neg_r191i_cases(),
+                                                                                                                                                                                                                        append(xav_a64_neg_m8_interproc_cases(), append(xav_a64_neg_r1074_cases(), xav_a64_neg_csp_cases()))
+                                                                                                                                                                                                                    )
                                                                                                                                                                                                                 )
                                                                                                                                                                                                             )
                                                                                                                                                                                                         )
@@ -7000,7 +7003,10 @@ pub fn xav_run_a64_selftest(comp: String, td: String, rt_a: Vec<Val>, verbose: V
                                                                                     xav_a64_r191e_pos_cases(),
                                                                                     append(
                                                                                         xav_a64_r191f_pos_cases(),
-                                                                                        append(xav_a64_r191g_pos_cases(), append(xav_a64_r191h_pos_cases(), xav_a64_csp_pos_cases()))
+                                                                                        append(
+                                                                                            xav_a64_r191g_pos_cases(),
+                                                                                            append(xav_a64_r191h_pos_cases(), append(xav_a64_pos_r1074_cases(), xav_a64_csp_pos_cases()))
+                                                                                        )
                                                                                     )
                                                                                 )
                                                                             )

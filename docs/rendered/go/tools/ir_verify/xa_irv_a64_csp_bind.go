@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 190 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1478,19 +1478,29 @@ func xavA64CspTokDeadAtP(cur any, ax []any, bid int64) bool {
 // Add in-block post-call availability watches for block `bid` instructions `iv[p, ni)` after call at `(j, idx)`:
 // for every operand whose canonical root `rt` is in `want`, watch `rt` at `xav-a64-csp-use-point`.
 // local
-func xavA64CspBlkWatches(iv []any, p int64, ni int64, hm map[any]any, bid int64, idx int64, j int64, al map[any]any, want map[any]any, m map[any]any) map[any]any {
+func xavA64CspBlkWatches(iv []any, p int64, ni int64, hm map[any]any, bid int64, idx int64, j int64, tj int64, al map[any]any, want map[any]any, m map[any]any) map[any]any {
 	if (p >= ni) {
 		return m
 	} else {
 		hr := alMapGetOr(hm, xavA64CspPk(bid, p), nil)
-		wp := func() any { if pairp(hr) { return xavA64CspUsePoint(hm, bid, p, idx, j, nth(0, hr)) }; return -1 }()
+		wp0 := func() any { if pairp(hr) { return xavA64CspUsePoint(hm, bid, p, idx, j, nth(0, hr)) }; return -1 }()
+		clampP := (pairp(hr) && (nth(0, hr) >= nth(1, hr)) && (tj >= j) && (wp0 > tj))
+		wk := func() any {
+			if (!alTruthy(clampP)) {
+				return wp0
+			} else if (tj > j) {
+				return tj
+			} else {
+				return alWrap((-2 - j))
+			}
+		}()
 		m1 := func() any {
-			if (pairp(hr) && (wp > j)) {
+			if (pairp(hr) && ((wp0 > j) || alTruthy(clampP))) {
 				return xavListFold(
 					func(m2 map[any]any, nm any) map[any]any {
 						rt := xavA64CspRoot(al, nm, 16)
 						if alHas(want, rt) {
-							return alNarrow[map[any]any](alPut(m2, wp, alCons([]any{alSym("avail"), rt}, alMapGetOr(m2, wp, nil))))
+							return alNarrow[map[any]any](alPut(m2, wk, alCons([]any{alSym("avail"), rt}, alMapGetOr(m2, wk, nil))))
 						} else {
 							return m2
 						}
@@ -1502,7 +1512,7 @@ func xavA64CspBlkWatches(iv []any, p int64, ni int64, hm map[any]any, bid int64,
 				return m
 			}
 		}()
-		return xavA64CspBlkWatches(iv, alWrap((p + 1)), ni, hm, bid, idx, j, al, want, m1)
+		return xavA64CspBlkWatches(iv, alWrap((p + 1)), ni, hm, bid, idx, j, tj, al, want, m1)
 	}
 }
 
@@ -3970,31 +3980,48 @@ func xavA64SaBlkRet7Kind(imap []any, i int64, e int64, has7 bool) int64 {
 }
 
 // Scan `imap[j..lim]` backward for `(movz sr lo 0)` / `(movz sr lo 0) + (movk sr hi 1)` defining register `sr` with no
-// intervening write to `sr` or call; returns the exact 48-bit constant or `-281474976710657`.
+// intervening write to `sr` (crossing `bl`/`blr` only for ABI callee-saved `x19..x25`, requiring GC-safe constant on
+// root regs `x19..x22`); returns the exact 48-bit constant or `-281474976710657`.
 func xavA64SaFindK48(imap []any, j int64, lim int64, sr int64) int64 {
+	return xavA64SaFindK48Loop(imap, j, lim, sr, nil)
+}
+
+// Tail helper for `xav-a64-sa-find-k48` tracking whether a call (`bl`/`blr`) was crossed.
+// local
+func xavA64SaFindK48Loop(imap []any, j int64, lim int64, sr int64, sc bool) int64 {
 	if (j < lim) {
 		return -281474976710657
 	} else {
 		ins := alAt(imap, j)
 		op := alHead(ins)
+		okK := func(k int64) int64 {
+			if ((!alTruthy(sc)) || (sr >= 23) || ((k & 7) == 0) || (k == 3) || (k == 7) || (k == 15)) {
+				return k
+			} else {
+				return -281474976710657
+			}
+		}
 		if (alEq(op, alSym("movz")) && alEqual(xavI1(ins), sr) && (xavI3(ins) <= 2)) {
-			return alWrap(alShl(xavI2(ins), alWrap((xavI3(ins) * 16))))
+			return okK(alWrap(alShl(xavI2(ins), alWrap((xavI3(ins) * 16)))))
 		} else if (alEq(op, alSym("movk")) && alEqual(xavI1(ins), sr) && (xavI3(ins) <= 2) && (j > lim)) {
 			p := alAt(imap, alWrap((j - 1)))
 			if (alEq(alHead(p), alSym("movz")) && alEqual(xavI1(p), sr) && (xavI3(p) <= 2)) {
 				lo := alWrap(alShl(xavI2(p), alWrap((xavI3(p) * 16))))
 				hw := xavI3(ins)
-				return ((lo & (alWrap(alShl(65535, alWrap((hw * 16)))) ^ 281474976710655)) | alWrap(alShl(xavI2(ins), alWrap((hw * 16)))))
+				return okK(((lo & (alWrap(alShl(65535, alWrap((hw * 16)))) ^ 281474976710655)) | alWrap(alShl(xavI2(ins), alWrap((hw * 16))))))
 			} else {
 				return -281474976710657
 			}
-		} else if (alEq(op, alSym("lbl")) ||
-			alEq(op, alSym("bl")) ||
-			alEq(op, alSym("blr")) ||
-			(!((xavA64GprWriteMask(ins) & xavA64RegBit(sr, nil)) == 0))) {
+		} else if (alEq(op, alSym("bl")) || alEq(op, alSym("blr"))) {
+			if ((sr >= 19) && (sr <= 25)) {
+				return xavA64SaFindK48Loop(imap, alWrap((j - 1)), lim, sr, true)
+			} else {
+				return -281474976710657
+			}
+		} else if (alEq(op, alSym("lbl")) || (!((xavA64GprWriteMask(ins) & xavA64RegBit(sr, nil)) == 0))) {
 			return -281474976710657
 		} else {
-			return xavA64SaFindK48(imap, alWrap((j - 1)), lim, sr)
+			return xavA64SaFindK48Loop(imap, alWrap((j - 1)), lim, sr, sc)
 		}
 	}
 }

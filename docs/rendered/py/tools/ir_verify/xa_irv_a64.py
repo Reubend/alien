@@ -3427,7 +3427,8 @@ def xav_a64_st_clone(st: list[Any]) -> list[Any]:
         al_at(st, 33)
     ]
 
-# Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`.
+# Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`,
+# or tightening an adjacent same-block `(mov-rr d r)` / `(mov-rr r sr)` copy to `u`.
 # local
 def xav_a64_st_with_ubnd_add(st: list[Any], imap: list[Any], s: int, i0: int, r: int, u: int) -> list[Any]:
     st1 = xav_a64_st_with_ubnd(st, r, u)
@@ -3435,7 +3436,17 @@ def xav_a64_st_with_ubnd_add(st: list[Any], imap: list[Any], s: int, i0: int, r:
         return st1
     else:
         p2 = al_at(imap, al_wrap((i0 - 2)))
-        if (al_eq(head(p2), sym("add-i")) and
+        if (al_eq(head(p2), sym("mov-rr")) and
+            al_truthy(fixnump(xav_i1(p2))) and
+            al_truthy(fixnump(xav_i2(p2))) and
+            (xav_i1(p2) >= 0) and
+            (xav_i1(p2) < 30) and
+            (xav_i2(p2) >= 0) and
+            (xav_i2(p2) < 30) and
+            (not al_num_eq(xav_i1(p2), xav_i2(p2))) and
+            (al_num_eq(xav_i1(p2), r) or al_num_eq(xav_i2(p2), r))):
+            return xav_a64_st_with_ubnd(st1, (xav_i2(p2) if al_num_eq(xav_i1(p2), r) else xav_i1(p2)), u)
+        elif (al_eq(head(p2), sym("add-i")) and
             al_equal(xav_i1(p2), r) and
             al_truthy(fixnump(xav_i2(p2))) and
             (xav_i2(p2) >= 0) and

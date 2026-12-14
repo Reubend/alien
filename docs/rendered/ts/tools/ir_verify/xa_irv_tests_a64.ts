@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 28 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 30 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3570,6 +3570,454 @@ function xavA64NegVecCases(): readonly unknown[] {
         [sym("ret")]
       ]),
       "static code/data label"
+    ]
+  ];
+}
+
+/**
+ * Positive AArch64 fixtures for R1074: jump-table `mov-rr` copy `ubnd`, GC stack-slot in-place `and-bm` tag-tests,
+ * and callee-saved `x19` `k48` discriminant propagation across `bl`.
+ */
+export function xavA64PosR1074Cases(): readonly unknown[] {
+  const sink = [
+    [sym("lbl"), "xfn_r1074s"],
+    [sym("movz"), 5n, 7n, 0n],
+    [sym("stur-x"), 5n, 0n, -2n],
+    [sym("movz"), 0n, 7n, 0n],
+    [sym("ret")]
+  ];
+  const hlp = [[sym("lbl"), "xfn_r1074h"], [sym("adr-lbl-add"), 0n, "xstr_7", 2n], [sym("ret")]];
+  return [
+    [
+      "a64-pos-r1074-jtbl-mov-rr-copy-ubnd",
+      null,
+      xavA64JtblDump("xfn_r1074jp", [
+        [sym("lbl"), "xfn_r1074jp"],
+        [sym("sbfm"), 16n, 0n, 3n, 63n],
+        [sym("mov-rr"), 17n, 16n],
+        [sym("cmp-i"), 16n, 2n],
+        [sym("bcond"), "cs", "xjtd_r1074"],
+        [sym("adr-lbl"), 16n, "xjtbl_r1074"],
+        [sym("ldr-rx"), 16n, 16n, 17n, 1n],
+        [sym("br"), 16n],
+        [sym("lbl"), "xjta_r1074"],
+        [sym("movz"), 0n, 7n, 0n],
+        [sym("ret")],
+        [sym("lbl"), "xjtd_r1074"],
+        [sym("movz"), 0n, 15n, 0n],
+        [sym("ret")]
+      ], [["xjtbl_r1074", "xjta_r1074", "xjtd_r1074"]])
+    ],
+    [
+      "a64-pos-r1074-gc-slot-andbm-cbnz",
+      null,
+      xavA64CspTDump(
+        "xfn_r1074gp1",
+        2n,
+        [
+          [sym("lbl"), "xfn_r1074gp1"],
+          [sym("stp-pre"), 29n, 30n, 31n, -2n],
+          [sym("mov-rr"), 29n, 31n],
+          [sym("sub-i"), 31n, 31n, 32n],
+          [sym("movz"), 16n, 2n, 0n],
+          [sym("stp-off"), 19n, 16n, 29n, -2n],
+          [sym("stur-x"), 0n, 29n, -24n],
+          [sym("ldur-x"), 6n, 29n, -24n],
+          [sym("and-bm"), 6n, 6n, 0n, 2n],
+          [sym("cbnz"), 6n, ".Lno"],
+          [sym("ldur-x"), 0n, 29n, -24n],
+          [sym("ubfm"), 2n, 0n, 62n, 61n],
+          [sym("stur-x"), 2n, 29n, -24n],
+          [sym("bl"), "rt_b_cons"],
+          [sym("lbl"), ".Lno"],
+          [sym("ldur-x"), 19n, 29n, -16n],
+          [sym("mov-rr"), 31n, 29n],
+          [sym("ldp-post"), 29n, 30n, 31n, 2n],
+          [sym("ret")]
+        ]
+      )
+    ],
+    [
+      "a64-pos-r1074-gc-slot-andbm-cmp-bne",
+      null,
+      xavA64CspTDump(
+        "xfn_r1074gp2",
+        2n,
+        [
+          [sym("lbl"), "xfn_r1074gp2"],
+          [sym("stp-pre"), 29n, 30n, 31n, -2n],
+          [sym("mov-rr"), 29n, 31n],
+          [sym("sub-i"), 31n, 31n, 32n],
+          [sym("movz"), 16n, 2n, 0n],
+          [sym("stp-off"), 19n, 16n, 29n, -2n],
+          [sym("stur-x"), 0n, 29n, -24n],
+          [sym("ldur-x"), 6n, 29n, -24n],
+          [sym("and-bm"), 6n, 6n, 0n, 2n],
+          [sym("cmp-i"), 6n, 0n],
+          [sym("bcond"), "ne", ".Lno"],
+          [sym("ldur-x"), 0n, 29n, -24n],
+          [sym("ubfm"), 2n, 0n, 62n, 61n],
+          [sym("stur-x"), 2n, 29n, -24n],
+          [sym("bl"), "rt_b_cons"],
+          [sym("lbl"), ".Lno"],
+          [sym("ldur-x"), 19n, 29n, -16n],
+          [sym("mov-rr"), 31n, 29n],
+          [sym("ldp-post"), 29n, 30n, 31n, 2n],
+          [sym("ret")]
+        ]
+      )
+    ],
+    [
+      "a64-pos-r1074-sa-find-k48-x19-bl",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_r1074kp",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_r1074kp"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("str-x"), 31n, 28n, 224n],
+              [sym("bl"), "xfn_r1074kg"],
+              [sym("ldp-off"), 17n, 16n, 28n, 27n],
+              [sym("cmp-r"), 16n, 29n],
+              [sym("movz"), 16n, 7n, 0n],
+              [sym("ccmp-i"), 17n, 1n, 4n, "eq"],
+              [sym("csel"), 1n, 1n, 16n, "gt"],
+              [sym("movz"), 16n, 12096n, 0n],
+              [sym("movk"), 16n, 341n, 1n],
+              [sym("cmp-r"), 0n, 16n],
+              [sym("bcond"), "ne", ".Lskip"],
+              [sym("mov-rr"), 0n, 1n],
+              [sym("bl"), "xfn_r1074s"],
+              [sym("lbl"), ".Lskip"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          [
+            "xfn_r1074kg",
+            1n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_r1074kg"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("sub-i"), 31n, 31n, 16n],
+              [sym("movz"), 16n, 1n, 0n],
+              [sym("stp-off"), 19n, 16n, 29n, -2n],
+              [sym("cbz"), 0n, ".Lok"],
+              [sym("movz"), 19n, 12104n, 0n],
+              [sym("movk"), 19n, 341n, 1n],
+              [sym("bl"), "xfn_r1074h"],
+              [sym("mov-rr"), 1n, 0n],
+              [sym("mov-rr"), 0n, 19n],
+              [sym("b"), ".Ltm"],
+              [sym("lbl"), ".Lok"],
+              [sym("movz"), 0n, 12096n, 0n],
+              [sym("movk"), 0n, 341n, 1n],
+              [sym("movz"), 1n, 7n, 0n],
+              [sym("lbl"), ".Ltm"],
+              [sym("movz"), 16n, 2n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("ldr-x"), 16n, 29n, 0n],
+              [sym("str-x"), 16n, 28n, 224n],
+              [sym("ldur-x"), 19n, 29n, -16n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          ["xfn_r1074h", 0n, 32n, true, hlp],
+          ["xfn_r1074s", 0n, 32n, true, sink]
+        ]
+      ]
+    ]
+  ];
+}
+
+/**
+ * Negative AArch64 fixtures for R1074: clobbered/OOB `mov-rr` jump-table copies, clobbered stack-slot/NZCV tag-tests,
+ * and caller-saved `x9` or non-GC-safe `x19` `k48` across `bl`.
+ */
+export function xavA64NegR1074Cases(): readonly unknown[] {
+  const sink = [
+    [sym("lbl"), "xfn_r1074sn"],
+    [sym("movz"), 5n, 7n, 0n],
+    [sym("stur-x"), 5n, 0n, -2n],
+    [sym("movz"), 0n, 7n, 0n],
+    [sym("ret")]
+  ];
+  const hlp = [[sym("lbl"), "xfn_r1074hn"], [sym("adr-lbl-add"), 0n, "xstr_7", 2n], [sym("ret")]];
+  return [
+    [
+      "a64-neg-r1074-jtbl-mov-rr-clob",
+      null,
+      xavA64JtblDump("xfn_r1074jn1", [
+        [sym("lbl"), "xfn_r1074jn1"],
+        [sym("sbfm"), 16n, 0n, 3n, 63n],
+        [sym("mov-rr"), 17n, 16n],
+        [sym("add-i"), 17n, 17n, 1n],
+        [sym("cmp-i"), 16n, 2n],
+        [sym("bcond"), "cs", "xjtd_r1074n1"],
+        [sym("adr-lbl"), 16n, "xjtbl_r1074n1"],
+        [sym("ldr-rx"), 16n, 16n, 17n, 1n],
+        [sym("br"), 16n],
+        [sym("lbl"), "xjta_r1074n1"],
+        [sym("movz"), 0n, 7n, 0n],
+        [sym("ret")],
+        [sym("lbl"), "xjtd_r1074n1"],
+        [sym("movz"), 0n, 15n, 0n],
+        [sym("ret")]
+      ], [["xjtbl_r1074n1", "xjta_r1074n1", "xjtd_r1074n1"]]),
+      "not proven in [0, 2)"
+    ],
+    [
+      "a64-neg-r1074-jtbl-mov-rr-oob",
+      null,
+      xavA64JtblDump("xfn_r1074jn2", [
+        [sym("lbl"), "xfn_r1074jn2"],
+        [sym("sbfm"), 16n, 0n, 3n, 63n],
+        [sym("mov-rr"), 17n, 16n],
+        [sym("cmp-i"), 16n, 3n],
+        [sym("bcond"), "cs", "xjtd_r1074n2"],
+        [sym("adr-lbl"), 16n, "xjtbl_r1074n2"],
+        [sym("ldr-rx"), 16n, 16n, 17n, 1n],
+        [sym("br"), 16n],
+        [sym("lbl"), "xjta_r1074n2"],
+        [sym("movz"), 0n, 7n, 0n],
+        [sym("ret")],
+        [sym("lbl"), "xjtd_r1074n2"],
+        [sym("movz"), 0n, 15n, 0n],
+        [sym("ret")]
+      ], [["xjtbl_r1074n2", "xjta_r1074n2", "xjtd_r1074n2"]]),
+      "exceeds table span 2"
+    ],
+    [
+      "a64-neg-r1074-gc-slot-andbm-clob-slot",
+      null,
+      xavA64CspTDump(
+        "xfn_r1074gn1",
+        2n,
+        [
+          [sym("lbl"), "xfn_r1074gn1"],
+          [sym("stp-pre"), 29n, 30n, 31n, -2n],
+          [sym("mov-rr"), 29n, 31n],
+          [sym("sub-i"), 31n, 31n, 32n],
+          [sym("movz"), 16n, 2n, 0n],
+          [sym("stp-off"), 19n, 16n, 29n, -2n],
+          [sym("stur-x"), 0n, 29n, -24n],
+          [sym("ldur-x"), 6n, 29n, -24n],
+          [sym("and-bm"), 6n, 6n, 0n, 2n],
+          [sym("stur-x"), 1n, 29n, -24n],
+          [sym("cbnz"), 6n, ".Lno"],
+          [sym("ldur-x"), 0n, 29n, -24n],
+          [sym("ubfm"), 2n, 0n, 62n, 61n],
+          [sym("stur-x"), 2n, 29n, -24n],
+          [sym("bl"), "rt_b_cons"],
+          [sym("lbl"), ".Lno"],
+          [sym("ldur-x"), 19n, 29n, -16n],
+          [sym("mov-rr"), 31n, 29n],
+          [sym("ldp-post"), 29n, 30n, 31n, 2n],
+          [sym("ret")]
+        ]
+      ),
+      "R1 violation"
+    ],
+    [
+      "a64-neg-r1074-gc-slot-andbm-clob-flags",
+      null,
+      xavA64CspTDump(
+        "xfn_r1074gn2",
+        2n,
+        [
+          [sym("lbl"), "xfn_r1074gn2"],
+          [sym("stp-pre"), 29n, 30n, 31n, -2n],
+          [sym("mov-rr"), 29n, 31n],
+          [sym("sub-i"), 31n, 31n, 32n],
+          [sym("movz"), 16n, 2n, 0n],
+          [sym("stp-off"), 19n, 16n, 29n, -2n],
+          [sym("stur-x"), 0n, 29n, -24n],
+          [sym("ldur-x"), 6n, 29n, -24n],
+          [sym("and-bm"), 6n, 6n, 0n, 2n],
+          [sym("cmp-i"), 6n, 0n],
+          [sym("cmp-i"), 1n, 0n],
+          [sym("bcond"), "ne", ".Lno"],
+          [sym("ldur-x"), 0n, 29n, -24n],
+          [sym("ubfm"), 2n, 0n, 62n, 61n],
+          [sym("stur-x"), 2n, 29n, -24n],
+          [sym("bl"), "rt_b_cons"],
+          [sym("lbl"), ".Lno"],
+          [sym("ldur-x"), 19n, 29n, -16n],
+          [sym("mov-rr"), 31n, 29n],
+          [sym("ldp-post"), 29n, 30n, 31n, 2n],
+          [sym("ret")]
+        ]
+      ),
+      "R1 violation"
+    ],
+    [
+      "a64-neg-r1074-sa-find-k48-x9-bl",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_r1074kn1",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_r1074kn1"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("str-x"), 31n, 28n, 224n],
+              [sym("bl"), "xfn_r1074kg1"],
+              [sym("ldp-off"), 17n, 16n, 28n, 27n],
+              [sym("cmp-r"), 16n, 29n],
+              [sym("movz"), 16n, 7n, 0n],
+              [sym("ccmp-i"), 17n, 1n, 4n, "eq"],
+              [sym("csel"), 1n, 1n, 16n, "gt"],
+              [sym("movz"), 16n, 12096n, 0n],
+              [sym("movk"), 16n, 341n, 1n],
+              [sym("cmp-r"), 0n, 16n],
+              [sym("bcond"), "ne", ".Lskip"],
+              [sym("mov-rr"), 0n, 1n],
+              [sym("bl"), "xfn_r1074sn"],
+              [sym("lbl"), ".Lskip"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          [
+            "xfn_r1074kg1",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_r1074kg1"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("cbz"), 0n, ".Lok"],
+              [sym("movz"), 9n, 12104n, 0n],
+              [sym("movk"), 9n, 341n, 1n],
+              [sym("bl"), "xfn_r1074hn"],
+              [sym("mov-rr"), 1n, 0n],
+              [sym("mov-rr"), 0n, 9n],
+              [sym("b"), ".Ltm"],
+              [sym("lbl"), ".Lok"],
+              [sym("movz"), 0n, 12096n, 0n],
+              [sym("movk"), 0n, 341n, 1n],
+              [sym("movz"), 1n, 7n, 0n],
+              [sym("lbl"), ".Ltm"],
+              [sym("movz"), 16n, 2n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("ldr-x"), 16n, 29n, 0n],
+              [sym("str-x"), 16n, 28n, 224n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          ["xfn_r1074hn", 0n, 32n, true, hlp],
+          ["xfn_r1074sn", 0n, 32n, true, sink]
+        ]
+      ],
+      "forbidden static code/data label address passed in x0 to xfn_r1074sn (stores through parameter)"
+    ],
+    [
+      "a64-neg-r1074-sa-find-k48-x19-tag1-bl",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_r1074kn2",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_r1074kn2"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("str-x"), 31n, 28n, 224n],
+              [sym("bl"), "xfn_r1074kg2"],
+              [sym("ldp-off"), 17n, 16n, 28n, 27n],
+              [sym("cmp-r"), 16n, 29n],
+              [sym("movz"), 16n, 7n, 0n],
+              [sym("ccmp-i"), 17n, 1n, 4n, "eq"],
+              [sym("csel"), 1n, 1n, 16n, "gt"],
+              [sym("movz"), 16n, 12096n, 0n],
+              [sym("movk"), 16n, 341n, 1n],
+              [sym("cmp-r"), 0n, 16n],
+              [sym("bcond"), "ne", ".Lskip"],
+              [sym("mov-rr"), 0n, 1n],
+              [sym("bl"), "xfn_r1074sn"],
+              [sym("lbl"), ".Lskip"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          [
+            "xfn_r1074kg2",
+            1n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_r1074kg2"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("sub-i"), 31n, 31n, 16n],
+              [sym("movz"), 16n, 1n, 0n],
+              [sym("stp-off"), 19n, 16n, 29n, -2n],
+              [sym("cbz"), 0n, ".Lok"],
+              [sym("movz"), 19n, 12105n, 0n],
+              [sym("movk"), 19n, 341n, 1n],
+              [sym("bl"), "xfn_r1074hn"],
+              [sym("mov-rr"), 1n, 0n],
+              [sym("mov-rr"), 0n, 19n],
+              [sym("b"), ".Ltm"],
+              [sym("lbl"), ".Lok"],
+              [sym("movz"), 0n, 12096n, 0n],
+              [sym("movk"), 0n, 341n, 1n],
+              [sym("movz"), 1n, 7n, 0n],
+              [sym("lbl"), ".Ltm"],
+              [sym("movz"), 16n, 2n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("ldr-x"), 16n, 29n, 0n],
+              [sym("str-x"), 16n, 28n, 224n],
+              [sym("ldur-x"), 19n, 29n, -16n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          ["xfn_r1074hn", 0n, 32n, true, hlp],
+          ["xfn_r1074sn", 0n, 32n, true, sink]
+        ]
+      ],
+      "forbidden static code/data label address passed in x0 to xfn_r1074sn (stores through parameter)"
     ]
   ];
 }

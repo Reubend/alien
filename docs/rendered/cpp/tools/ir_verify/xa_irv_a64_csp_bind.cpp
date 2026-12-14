@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 190 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -570,6 +570,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] bool xav_a64_csp_air_tag0_op_p(std::vector<AlVal> pi, AlMap eqv, AlMap m);
 [[nodiscard]] std::vector<AlVal> xav_a64_csp_air_preds(std::vector<AlVal> succs, int64_t target, int64_t i, int64_t nb, std::vector<AlVal> acc);
 [[nodiscard]] bool xav_a64_csp_tc_tok_p(auto x);
+[[nodiscard]] int64_t xav_a64_sa_find_k48_loop(std::vector<AlVal> imap, int64_t j, int64_t lim, int64_t sr, bool sc);
 [[nodiscard]] bool xav_a64_sa_no_x0_wr_p(std::vector<AlVal> imap, int64_t i, int64_t e);
 [[nodiscard]] bool xav_a64_fp_store_op_p(auto op);
 [[nodiscard]] AlVal xav_a64_spoff_del(auto so, int64_t r);
@@ -1869,19 +1870,32 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Add in-block post-call availability watches for block `bid` instructions `iv[p, ni)` after call at `(j, idx)`:
 /// for every operand whose canonical root `rt` is in `want`, watch `rt` at `xav-a64-csp-use-point`.
 // local
-[[nodiscard]] AlMap xav_a64_csp_blk_watches(std::vector<AlVal> iv, int64_t p, int64_t ni, AlMap hm, int64_t bid, int64_t idx, int64_t j, AlMap al, AlMap want, AlMap m) {
+[[nodiscard]] AlMap xav_a64_csp_blk_watches(std::vector<AlVal> iv, int64_t p, int64_t ni, AlMap hm, int64_t bid, int64_t idx, int64_t j, int64_t tj, AlMap al, AlMap want, AlMap m) {
   if (p >= ni) {
     return m;
   } else {
     const auto hr = al_map_get_or(hm, xav_a64_csp_pk(bid, p), nullptr);
-    const auto wp = al_if(al_is_pair(hr), [&]() { return xav_a64_csp_use_point(hm, bid, p, idx, j, al_nth(int64_t{0}, hr)); }, [&]() { return int64_t{-1}; });
+    const auto wp0 = al_if(al_is_pair(hr), [&]() { return xav_a64_csp_use_point(hm, bid, p, idx, j, al_nth(int64_t{0}, hr)); }, [&]() { return int64_t{-1}; });
+    const auto clamp_p = (al_is_pair(hr) &&
+      (al_nth(int64_t{0}, hr) >= al_nth(int64_t{1}, hr)) &&
+      (tj >= j) &&
+      (wp0 > tj));
+    const auto wk = [&]() -> AlVal {
+      if (!al_truthy(clamp_p)) {
+        return wp0;
+      } else if (tj > j) {
+        return tj;
+      } else {
+        return al_fx_sub(int64_t{-2}, j);
+      }
+    }();
     const auto m1 = [&]() -> AlVal {
-      if (al_is_pair(hr) && (wp > j)) {
+      if (al_is_pair(hr) && ((wp0 > j) || al_truthy(clamp_p))) {
         return xav_list_fold(
           [=](AlMap m2, auto nm) -> AlMap {
             const auto rt = xav_a64_csp_root(al, nm, int64_t{16});
             if (al_has(want, rt)) {
-              return al_put(m2, wp, al_cons(al_list(al_sym("avail"), rt), al_map_get_or(m2, wp, nullptr)));
+              return al_put(m2, wk, al_cons(al_list(al_sym("avail"), rt), al_map_get_or(m2, wk, nullptr)));
             } else {
               return m2;
             }
@@ -1893,7 +1907,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return m;
       }
     }();
-    return xav_a64_csp_blk_watches(iv, al_fx_add(p, int64_t{1}), ni, hm, bid, idx, j, al, want, m1);
+    return xav_a64_csp_blk_watches(
+      iv,
+      al_fx_add(p, int64_t{1}),
+      ni,
+      hm,
+      bid,
+      idx,
+      j,
+      tj,
+      al,
+      want,
+      m1
+    );
   }
 }
 
@@ -4451,15 +4477,34 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Scan `imap[j..lim]` backward for `(movz sr lo 0)` / `(movz sr lo 0) + (movk sr hi 1)` defining register `sr` with no
-/// intervening write to `sr` or call; returns the exact 48-bit constant or `-281474976710657`.
+/// intervening write to `sr` (crossing `bl`/`blr` only for ABI callee-saved `x19..x25`, requiring GC-safe constant on
+/// root regs `x19..x22`); returns the exact 48-bit constant or `-281474976710657`.
 [[nodiscard]] int64_t xav_a64_sa_find_k48(std::vector<AlVal> imap, int64_t j, int64_t lim, int64_t sr) {
+  return xav_a64_sa_find_k48_loop(imap, j, lim, sr, false);
+}
+
+/// Tail helper for `xav-a64-sa-find-k48` tracking whether a call (`bl`/`blr`) was crossed.
+// local
+[[nodiscard]] int64_t xav_a64_sa_find_k48_loop(std::vector<AlVal> imap, int64_t j, int64_t lim, int64_t sr, bool sc) {
   if (j < lim) {
     return int64_t{-281474976710657LL};
   } else {
     const auto ins = al_at(imap, j);
     const auto op = al_head(ins);
+    const auto ok_k = [=](int64_t k) -> int64_t {
+      if ((!sc) ||
+        (sr >= int64_t{23}) ||
+        ((k & int64_t{7}) == int64_t{0}) ||
+        (k == int64_t{3}) ||
+        (k == int64_t{7}) ||
+        (k == int64_t{15})) {
+        return k;
+      } else {
+        return int64_t{-281474976710657LL};
+      }
+    };
     if (al_eq(op, al_sym("movz")) && al_equal(xav_i1(ins), sr) && (xav_i3(ins) <= int64_t{2})) {
-      return al_shl(xav_i2(ins), al_fx_mul(xav_i3(ins), int64_t{16}));
+      return ok_k(al_shl(xav_i2(ins), al_fx_mul(xav_i3(ins), int64_t{16})));
     } else if (al_eq(op, al_sym("movk")) &&
       al_equal(xav_i1(ins), sr) &&
       (xav_i3(ins) <= int64_t{2}) &&
@@ -4468,17 +4513,21 @@ template <typename C> inline auto al_reverse(const C& xs) {
       if (al_eq(al_head(p), al_sym("movz")) && al_equal(xav_i1(p), sr) && (xav_i3(p) <= int64_t{2})) {
         const auto lo = al_shl(xav_i2(p), al_fx_mul(xav_i3(p), int64_t{16}));
         const auto hw = xav_i3(ins);
-        return ((lo & (al_shl(int64_t{65535}, al_fx_mul(hw, int64_t{16})) ^ int64_t{281474976710655LL})) | al_shl(xav_i2(ins), al_fx_mul(hw, int64_t{16})));
+        return ok_k(((lo & (al_shl(int64_t{65535}, al_fx_mul(hw, int64_t{16})) ^ int64_t{281474976710655LL})) | al_shl(xav_i2(ins), al_fx_mul(hw, int64_t{16}))));
+      } else {
+        return int64_t{-281474976710657LL};
+      }
+    } else if (al_eq(op, al_sym("bl")) || al_eq(op, al_sym("blr"))) {
+      if ((sr >= int64_t{19}) && (sr <= int64_t{25})) {
+        return xav_a64_sa_find_k48_loop(imap, al_fx_sub(j, int64_t{1}), lim, sr, true);
       } else {
         return int64_t{-281474976710657LL};
       }
     } else if (al_eq(op, al_sym("lbl")) ||
-      al_eq(op, al_sym("bl")) ||
-      al_eq(op, al_sym("blr")) ||
       (!((xav_a64_gpr_write_mask(ins) & xav_a64_reg_bit(sr, nullptr)) == int64_t{0}))) {
       return int64_t{-281474976710657LL};
     } else {
-      return xav_a64_sa_find_k48(imap, al_fx_sub(j, int64_t{1}), lim, sr);
+      return xav_a64_sa_find_k48_loop(imap, al_fx_sub(j, int64_t{1}), lim, sr, sc);
     }
   }
 }

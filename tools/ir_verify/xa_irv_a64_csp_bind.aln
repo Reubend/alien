@@ -636,19 +636,21 @@
 
 ;; Add in-block post-call availability watches for block `bid` instructions `iv[p, ni)` after call at `(j, idx)`:
 ;; for every operand whose canonical root `rt` is in `want`, watch `rt` at `xav-a64-csp-use-point`.
-(def- xav-a64-csp-blk-watches ((iv vec) (p i64) (ni i64) (hm map) (bid i64) (idx i64) (j i64) (al map) (want map) (m map)) -> map
+(def- xav-a64-csp-blk-watches ((iv vec) (p i64) (ni i64) (hm map) (bid i64) (idx i64) (j i64) (tj i64) (al map) (want map) (m map)) -> map
   (if (fx>= p ni)
     m
     (let* ((hr (get-or hm (xav-a64-csp-pk bid p) nil))
-           (wp (if (pairp hr) (xav-a64-csp-use-point hm bid p idx j (nth 0 hr)) -1))
-           (m1 (if (and (pairp hr) (fx> wp j))
+           (wp0 (if (pairp hr) (xav-a64-csp-use-point hm bid p idx j (nth 0 hr)) -1))
+           (clamp-p (and (pairp hr) (fx>= (nth 0 hr) (nth 1 hr)) (fx>= tj j) (fx> wp0 tj)))
+           (wk (cond ((not clamp-p) wp0) ((fx> tj j) tj) (t (fx- -2 j))))
+           (m1 (if (and (pairp hr) (or (fx> wp0 j) clamp-p))
                  (xav-list-fold
                    (lambda ((m2 map) nm) -> map
                      (let ((rt (xav-a64-csp-root al nm 16)))
-                       (if (has want rt) (put m2 wp (cons (list 'avail rt) (get-or m2 wp nil))) m2)))
+                       (if (has want rt) (put m2 wk (cons (list 'avail rt) (get-or m2 wk nil))) m2)))
                    m (xav-a64-csp-uses (at iv p) nil))
                  m)))
-      (xav-a64-csp-blk-watches iv (fx+ p 1) ni hm bid idx j al want m1))))
+      (xav-a64-csp-blk-watches iv (fx+ p 1) ni hm bid idx j tj al want m1))))
 
 ;; Slot of a parameter location name: register `0..63` via xav-a64-csp-loc-slot, or GC frame slot `"g-OFF"` (`OFF >= 16`,
 ;; 8-byte aligned) returning `-OFF`, else `-1`.
@@ -1796,23 +1798,33 @@
              (if (fx= (fxand (xav-a64-gpr-write-mask ins) 1) 0) has7 nil)))))))
 
 ;; Scan `imap[j..lim]` backward for `(movz sr lo 0)` / `(movz sr lo 0) + (movk sr hi 1)` defining register `sr` with no
-;; intervening write to `sr` or call; returns the exact 48-bit constant or `-281474976710657`.
+;; intervening write to `sr` (crossing `bl`/`blr` only for ABI callee-saved `x19..x25`, requiring GC-safe constant on
+;; root regs `x19..x22`); returns the exact 48-bit constant or `-281474976710657`.
 (def xav-a64-sa-find-k48 ((imap vec) (j i64) (lim i64) (sr i64)) -> i64
+  (xav-a64-sa-find-k48-loop imap j lim sr nil))
+
+;; Tail helper for `xav-a64-sa-find-k48` tracking whether a call (`bl`/`blr`) was crossed.
+(def- xav-a64-sa-find-k48-loop ((imap vec) (j i64) (lim i64) (sr i64) (sc bool)) -> i64
   (if (fx< j lim)
     -281474976710657
-    (let* ((ins (at imap j)) (op (car ins)))
+    (let* ((ins (at imap j)) (op (car ins))
+           (ok-k (lambda ((k i64)) -> i64
+                   (if (or (not sc) (fx>= sr 23) (fx= (fxand k 7) 0) (fx= k 3) (fx= k 7) (fx= k 15))
+                     k -281474976710657))))
       (cond
         ((and (eq op 'movz) (equal (xav-i1 ins) sr) (fx<= (xav-i3 ins) 2))
-         (fxshl (xav-i2 ins) (fx* (xav-i3 ins) 16)))
+         (funcall ok-k (fxshl (xav-i2 ins) (fx* (xav-i3 ins) 16))))
         ((and (eq op 'movk) (equal (xav-i1 ins) sr) (fx<= (xav-i3 ins) 2) (fx> j lim))
          (let ((p (at imap (fx- j 1))))
            (if (and (eq (car p) 'movz) (equal (xav-i1 p) sr) (fx<= (xav-i3 p) 2))
              (let* ((lo (fxshl (xav-i2 p) (fx* (xav-i3 p) 16))) (hw (xav-i3 ins)))
-               (fxor (fxand lo (fxxor (fxshl 65535 (fx* hw 16)) 281474976710655)) (fxshl (xav-i2 ins) (fx* hw 16))))
+               (funcall ok-k (fxor (fxand lo (fxxor (fxshl 65535 (fx* hw 16)) 281474976710655)) (fxshl (xav-i2 ins) (fx* hw 16)))))
              -281474976710657)))
-        ((or (eq op 'lbl) (eq op 'bl) (eq op 'blr) (not (fx= (fxand (xav-a64-gpr-write-mask ins) (xav-a64-reg-bit sr nil)) 0)))
+        ((or (eq op 'bl) (eq op 'blr))
+         (if (and (fx>= sr 19) (fx<= sr 25)) (xav-a64-sa-find-k48-loop imap (fx- j 1) lim sr t) -281474976710657))
+        ((or (eq op 'lbl) (not (fx= (fxand (xav-a64-gpr-write-mask ins) (xav-a64-reg-bit sr nil)) 0)))
          -281474976710657)
-        (t (xav-a64-sa-find-k48 imap (fx- j 1) lim sr))))))
+        (t (xav-a64-sa-find-k48-loop imap (fx- j 1) lim sr sc))))))
 
 ;; Return 2 if block `b` traps on `(x0 & 7) != 5`, 1 if it returns `7` (`nil`), else 0.
 (def- xav-a64-sa-t5-pred-blk-kind ((imap vec) (bmap vec) (l2b map) (b i64)) -> i64

@@ -1504,6 +1504,7 @@ func xavT2KeepCallTokens(arch string, ks any, tmap any, acc any) any {
 				if (stringp(k) &&
 					(((alLen(k) >= 2) && alTruthy(stringEqAt(k, 0, "m:"))) ||
 						alTruthy(xavT2CcKeyP(k)) ||
+						alTruthy(xavT2UsKeyP(k)) ||
 						alEqual(k, "sp") ||
 						alEqual(k, "f64clean") ||
 						alTruthy(xavT2CalleeSavedKeyP(arch, k)))) {
@@ -1593,6 +1594,7 @@ func xavT2CatchKeepTokens(ks any, tmap any, acc any) any {
 				if (stringp(k) &&
 					(((alLen(k) >= 2) && alTruthy(stringEqAt(k, 0, "m:"))) ||
 						alTruthy(xavT2CcKeyP(k)) ||
+						alTruthy(xavT2UsKeyP(k)) ||
 						alEqual(k, "sp") ||
 						alEqual(k, "f64clean"))) {
 					return alPut(acc, k, alGet(tmap, k))
@@ -1841,12 +1843,29 @@ func xavT2StepCallTok(arch string, tgt any, lblToAir any, idx int64, tmap any) a
 			ck := alCat(func() any { if alTruthy(isAir) { return "cc:" }; return "rcc:" }(), cname)
 			pfx := func() any { if alTruthy(isAir) { return "call:" }; return "rtcall:" }()
 			k := func() any { if alHas(t1a, ck) { return alGet(t1a, ck) }; return 0 }()
+			uk := alCat("us:", cname)
+			me := alStr(idx)
+			pvU := alMapGetOr(t1a, uk, nil)
+			nu := func() any {
+				if (pvU == nil) {
+					return me
+				} else if alEqual(pvU, me) {
+					return me
+				} else {
+					return "!"
+				}
+			}()
+			t1u := func() any { if alTruthy(isAir) { return alPut(t1a, uk, nu) }; return t1a }()
 			if alTruthy(fixnump(k)) {
 				ctok := alCat(pfx, cname, "#", alStr(k))
-				return alPut(alPut(alPut(t1a, ck, alWrap((k + 1))), "f:0", ctok), "g:0", ctok)
+				return alPut(alPut(alPut(t1u, ck, alWrap((k + 1))), "f:0", ctok), "g:0", ctok)
+			} else if (alTruthy(isAir) && alEqual(nu, me)) {
+				ctok := alCat("call:", cname, "#0")
+				t1b := xavT2DropTokSub(mapKeys(t1u), ctok, t1u)
+				return alPut(alPut(alPut(t1b, ck, "?"), "f:0", ctok), "g:0", ctok)
 			} else {
 				itok := alCat("inst:", alStr(idx))
-				return alPut(alPut(alPut(t1a, ck, "?"), "f:0", itok), "g:0", itok)
+				return alPut(alPut(alPut(t1u, ck, "?"), "f:0", itok), "g:0", itok)
 			}
 		}
 	}
@@ -2019,7 +2038,7 @@ func xavT2AirCollectJumps(blks any, bparams any, jmap any) (any, any) {
 	}
 }
 
-// Return the unanimous expected token for block parameter index `k` across all incoming `(jump ...)` arg lists, or nil.
+// Return the joined expected token (unanimous or 2-way `(phi A B)`) for block param `k` across all incoming edges, or nil.
 // local
 func xavT2AirJumpParamTok(jlists any, k int64, airToks any, cur any) any {
 	if (!pairp(jlists)) {
@@ -2031,10 +2050,13 @@ func xavT2AirJumpParamTok(jlists any, k int64, airToks any, cur any) any {
 			return nil
 		} else if (cur == nil) {
 			return xavT2AirJumpParamTok(alTail(jlists), k, airToks, tok)
-		} else if alEqual(cur, tok) {
-			return xavT2AirJumpParamTok(alTail(jlists), k, airToks, cur)
 		} else {
-			return nil
+			m := xavT2PhiMeet(cur, tok)
+			if stringp(m) {
+				return xavT2AirJumpParamTok(alTail(jlists), k, airToks, m)
+			} else {
+				return nil
+			}
 		}
 	}
 }
@@ -2400,17 +2422,30 @@ func xavT2AirCcntFix(blks any) any {
 	}
 }
 
-// Fixed-point iteration of AIR-L expected-token discovery across block bodies and unanimous `(jump ...)` block params.
+// Fixed-point iteration of AIR-L expected-token discovery across block bodies and `(jump ...)` block params.
 // local
-func xavT2AirTokFix(blks any, bparams any, jmap any, hdirty any, inCcnt any, acc any, f64v any, steps int64) any {
-	r := xavT2AirTokBlks(blks, hdirty, inCcnt, acc, f64v)
+func xavT2AirTokFix(blks any, entry any, bmap any, bparams any, jmap any, hdirty any, inCcnt any, inUs any, acc any, f64v any, steps int64) any {
+	inPc := xavT2AirPcFix(entry, bmap, bparams, acc, xavT2AirBlkWritesP, xavT2AirTermSuccs)
+	r := xavT2AirTokBlks(blks, hdirty, inCcnt, inPc, inUs, acc, f64v)
 	acc1 := nth(0, r)
 	f64v1 := nth(1, r)
 	acc2 := xavT2AirPropBparams(mapKeys(bparams), bparams, jmap, acc1)
 	if ((steps <= 1) || ((alLen(acc2) == alLen(acc)) && (alLen(f64v1) == alLen(f64v)))) {
 		return acc2
 	} else {
-		return xavT2AirTokFix(blks, bparams, jmap, hdirty, inCcnt, acc2, f64v1, alWrap((steps - 1)))
+		return xavT2AirTokFix(
+			blks,
+			entry,
+			bmap,
+			bparams,
+			jmap,
+			hdirty,
+			inCcnt,
+			inUs,
+			acc2,
+			f64v1,
+			alWrap((steps - 1)),
+		)
 	}
 }
 
@@ -2418,15 +2453,20 @@ func xavT2AirTokFix(blks any, bparams any, jmap any, hdirty any, inCcnt any, acc
 // local
 func xavT2BuildAirTokens(params any, blks any) any {
 	bparams, jmap := xavT2AirCollectJumps(blks, map[any]any{}, map[any]any{})
+	entry, bmap := xavT2AirBmap(blks, map[any]any{}, nil)
 	hdirty := xavT2AirDirtyFix(blks, map[any]any{}, alWrap((2 + xavListLen(blks))))
 	inCcnt := xavT2AirCcntFix(blks)
+	inUs := xavT2AirUsFix(entry, bmap, xavT2AirTermSuccs)
 	f64v0 := xavT2AirF64Params(params, map[any]any{})
 	return xavT2AirTokFix(
 		blks,
+		entry,
+		bmap,
 		bparams,
 		jmap,
 		hdirty,
 		inCcnt,
+		inUs,
 		xavT2AirTokParams(params, map[any]any{}),
 		f64v0,
 		6,
@@ -2468,22 +2508,24 @@ func xavT2AirHeapWriteP(op string, rhs any) bool {
 }
 
 // Walk AIR-L blocks `blks` recording expected tokens for constants, copies, refinements, FP ops, conversions & calls
-// using each block's CFG-computed entry call-ordinal map from `in-ccnt`.
+// using each block's CFG-computed entry call-ordinal map (`in-ccnt`), clean phi-epoch (`in-pc`), and single-site (`in-us`).
 // local
-func xavT2AirTokBlks(blks any, hdirty any, inCcnt any, acc any, f64v any) any {
+func xavT2AirTokBlks(blks any, hdirty any, inCcnt any, inPc any, inUs any, acc any, f64v any) any {
 	if (!pairp(blks)) {
 		return []any{acc, f64v}
 	} else {
 		blk := alHead(blks)
 		if (!(pairp(blk) && alEqual(xavAirId(alHead(blk)), "block") && (xavListLen(blk) >= 4))) {
-			return xavT2AirTokBlks(alTail(blks), hdirty, inCcnt, acc, f64v)
+			return xavT2AirTokBlks(alTail(blks), hdirty, inCcnt, inPc, inUs, acc, f64v)
 		} else {
 			bnm := xavAirId(nth(1, blk))
 			f64v0 := xavT2AirF64Params(nth(2, blk), f64v)
 			body := xavT2AirBlkBody(blk)
 			cc0 := alMapGetOr(inCcnt, bnm, nil)
-			r := xavT2AirTokBody(body, acc, cc0, f64v0, (!(alHas(hdirty, bnm))))
-			return xavT2AirTokBlks(alTail(blks), hdirty, inCcnt, nth(0, r), nth(2, r))
+			pc0 := alMapGetOr(inPc, bnm, map[any]any{})
+			us0 := alMapGetOr(inUs, bnm, map[any]any{})
+			r := xavT2AirTokBody(body, bnm, 0, acc, cc0, f64v0, (!(alHas(hdirty, bnm))), pc0, us0)
+			return xavT2AirTokBlks(alTail(blks), hdirty, inCcnt, inPc, inUs, nth(0, r), nth(2, r))
 		}
 	}
 }
@@ -2516,9 +2558,9 @@ func xavT2AirF64UnboxLoadP(rhs any, f64v any) bool {
 }
 
 // Record expected tokens for one AIR-L block body `forms`, tracking path-sensitive per-callee call ordinals in `ccnt`
-// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, and `hclean`.
+// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, `hclean`, per-phi clean epoch `pc`, and single-site map `us`.
 // local
-func xavT2AirTokBody(forms any, acc any, ccnt any, f64v any, hclean bool) any {
+func xavT2AirTokBody(forms any, bnm string, si int64, acc any, ccnt any, f64v any, hclean bool, pc any, us any) any {
 	if (!pairp(forms)) {
 		return []any{acc, ccnt, f64v, hclean}
 	} else {
@@ -2530,29 +2572,51 @@ func xavT2AirTokBody(forms any, acc any, ccnt any, f64v any, hclean bool) any {
 			(!(pairp(alHead(nth(1, f))))))
 		if (!alTruthy(isEq)) {
 			fop := func() any { if pairp(f) { return xavAirId(alHead(f)) }; return "" }()
-			hc1 := func() any { if (stringp(fop) && alTruthy(xavT2AirHeapWriteP(fop, f))) { return nil }; return hclean }()
-			cc1 := func() any {
-				if ((!(ccnt == nil)) &&
-					(alEqual(fop, "call") || alEqual(fop, "call.dir") || alEqual(fop, "l.call.dir")) &&
+			hw := alAnd(stringp(fop), func() any { return xavT2AirHeapWriteP(fop, f) })
+			hc1 := func() any { if alTruthy(hw) { return nil }; return hclean }()
+			pc1 := func() any { if alTruthy(hw) { return map[any]any{} }; return pc }()
+			cn0 := func() any {
+				if ((alEqual(fop, "call") || alEqual(fop, "call.dir") || alEqual(fop, "l.call.dir")) &&
 					(xavListLen(f) >= 2)) {
-					cn := xavT2AirCallName(nth(1, f))
-					if (stringp(cn) && (alLen(cn) > 0)) {
-						k := func() any { if alHas(ccnt, cn) { return alGet(ccnt, cn) }; return 0 }()
-						return alPut(ccnt, cn, func() any { if alTruthy(fixnump(k)) { return alWrap((k + 1)) }; return "?" }())
-					} else {
-						return ccnt
-					}
+					return xavT2AirCallName(nth(1, f))
+				} else {
+					return nil
+				}
+			}()
+			cc1 := func() any {
+				if ((!(ccnt == nil)) && stringp(cn0) && (alLen(cn0) > 0)) {
+					k := func() any { if alHas(ccnt, cn0) { return alGet(ccnt, cn0) }; return 0 }()
+					return alPut(ccnt, cn0, func() any { if alTruthy(fixnump(k)) { return alWrap((k + 1)) }; return "?" }())
 				} else {
 					return ccnt
 				}
 			}()
-			return xavT2AirTokBody(alTail(forms), acc, cc1, f64v, hc1)
+			us1 := func() any {
+				if (stringp(cn0) && (alLen(cn0) > 0)) {
+					sid := alCat(bnm, ":", alStr(si))
+					pv := alMapGetOr(us, cn0, nil)
+					return alPut(us, cn0, func() any {
+						if (pv == nil) {
+							return sid
+						} else if alEqual(pv, sid) {
+							return sid
+						} else {
+							return "!"
+						}
+					}())
+				} else {
+					return us
+				}
+			}()
+			return xavT2AirTokBody(alTail(forms), bnm, alWrap((si + 1)), acc, cc1, f64v, hc1, pc1, us1)
 		} else {
 			vid := xavAirId(alHead(nth(1, f)))
 			rhs := nth(2, f)
 			op := func() any { if pairp(rhs) { return xavAirId(alHead(rhs)) }; return "" }()
 			n := func() any { if pairp(rhs) { return xavListLen(rhs) }; return 0 }()
-			hc1 := func() any { if (stringp(op) && alTruthy(xavT2AirHeapWriteP(op, rhs))) { return nil }; return hclean }()
+			hw := alAnd(stringp(op), func() any { return xavT2AirHeapWriteP(op, rhs) })
+			hc1 := func() any { if alTruthy(hw) { return nil }; return hclean }()
+			pc1 := func() any { if alTruthy(hw) { return map[any]any{} }; return pc }()
 			isF64b := alOr(
 				alEqual(op, "h.f64.box"),
 				func() any {
@@ -2570,22 +2634,49 @@ func xavT2AirTokBody(forms any, acc any, ccnt any, f64v any, hclean bool) any {
 			f64v1 := func() any { if alTruthy(isF64b) { return alPut(f64v, vid, true) }; return f64v }()
 			if ((alEqual(op, "call") || alEqual(op, "call.dir") || alEqual(op, "l.call.dir")) && (n >= 2)) {
 				cname := xavT2AirCallName(nth(1, rhs))
+				sid := alCat(bnm, ":", alStr(si))
+				pv := func() any { if (stringp(cname) && (alLen(cname) > 0)) { return alMapGetOr(us, cname, nil) }; return nil }()
+				nu := func() any {
+					if (pv == nil) {
+						return sid
+					} else if alEqual(pv, sid) {
+						return sid
+					} else {
+						return "!"
+					}
+				}()
+				us1 := func() any { if (stringp(cname) && (alLen(cname) > 0)) { return alPut(us, cname, nu) }; return us }()
 				if (stringp(cname) && (alLen(cname) > 0) && (!(ccnt == nil))) {
 					k := func() any { if alHas(ccnt, cname) { return alGet(ccnt, cname) }; return 0 }()
 					if alTruthy(fixnump(k)) {
 						tok := alCat("call:", cname, "#", alStr(k))
 						return xavT2AirTokBody(
 							alTail(forms),
+							bnm,
+							alWrap((si + 1)),
 							alPut(acc, vid, tok),
 							alPut(ccnt, cname, alWrap((k + 1))),
 							f64v1,
 							nil,
+							map[any]any{},
+							us1,
 						)
 					} else {
-						return xavT2AirTokBody(alTail(forms), acc, alPut(ccnt, cname, "?"), f64v1, nil)
+						acc1 := func() any { if alEqual(nu, sid) { return alPut(acc, vid, alCat("call:", cname, "#0")) }; return acc }()
+						return xavT2AirTokBody(
+							alTail(forms),
+							bnm,
+							alWrap((si + 1)),
+							acc1,
+							alPut(ccnt, cname, "?"),
+							f64v1,
+							nil,
+							map[any]any{},
+							us1,
+						)
 					}
 				} else {
-					return xavT2AirTokBody(alTail(forms), acc, ccnt, f64v1, nil)
+					return xavT2AirTokBody(alTail(forms), bnm, alWrap((si + 1)), acc, ccnt, f64v1, nil, map[any]any{}, us1)
 				}
 			} else {
 				tok := func() any {
@@ -2679,10 +2770,10 @@ func xavT2AirTokBody(forms any, acc any, ccnt any, f64v any, hclean bool) any {
 						(n >= 4) &&
 						pairp(nth(3, rhs)) &&
 						alEqual(xavAirId(alHead(nth(3, rhs))), "i") &&
-						alTruthy(fixnump(nth(1, nth(3, rhs)))) &&
-						(alTruthy(hclean) || alTruthy(xavT2AirF64UnboxLoadP(rhs, f64v1)))) {
+						alTruthy(fixnump(nth(1, nth(3, rhs))))) {
 						ta := xavT2AirOpTok(nth(2, rhs), acc)
-						if stringp(ta) {
+						if (stringp(ta) &&
+							(alTruthy(hclean) || alTruthy(xavT2AirF64UnboxLoadP(rhs, f64v1)) || alHas(pc, ta))) {
 							return alCat("(load ", ta, " ", alStr(nth(1, nth(3, rhs))), ")")
 						} else {
 							return nil
@@ -2700,10 +2791,14 @@ func xavT2AirTokBody(forms any, acc any, ccnt any, f64v any, hclean bool) any {
 				}()
 				return xavT2AirTokBody(
 					alTail(forms),
+					bnm,
+					alWrap((si + 1)),
 					func() any { if stringp(tok) { return alPut(acc, vid, tok) }; return acc }(),
 					ccnt,
 					f64v1,
 					hc1,
+					pc1,
+					us,
 				)
 			}
 		}
@@ -2824,6 +2919,7 @@ func xavT2HeapBaseTokP(tok any) bool {
 			alTruthy(xavStrStartsWithP(tok, "call:")) ||
 			alTruthy(xavStrStartsWithP(tok, "rtcall:")) ||
 			alTruthy(xavStrStartsWithP(tok, "(load ")) ||
+			alTruthy(xavStrStartsWithP(tok, "(phi ")) ||
 			alTruthy(xavStrStartsWithP(tok, "rodata:")) ||
 			alEqual(tok, "clo:self")))
 }
@@ -2945,7 +3041,7 @@ func xavT2StepStoreX64(ins any, idx int64, mkind int64, base int64, disp int64, 
 		} else if ((!(mkind == 7)) && ((base == 4) || (base == 5))) {
 			return xavT2DropAllMem(mapKeys(tmap), tmap)
 		} else if ((!(mkind == 7)) && alTruthy(xavT2HeapBaseTokP(bt))) {
-			t0 := alDel(tmap, "hclean")
+			t0 := xavT2DropHclean(tmap)
 			ov := ((width <= 0) || ((disp < 11) && (3 < alWrap((disp + width)))))
 			if (alTruthy(ov) && (!alTruthy(xavT2FreshAllocTokP(bt)))) {
 				return alDel(t0, "f64clean")
@@ -2953,7 +3049,7 @@ func xavT2StepStoreX64(ins any, idx int64, mkind int64, base int64, disp int64, 
 				return t0
 			}
 		} else {
-			return xavT2DropAllMem(mapKeys(tmap), alDel(alDel(tmap, "hclean"), "f64clean"))
+			return xavT2DropAllMem(mapKeys(tmap), alDel(xavT2DropHclean(tmap), "f64clean"))
 		}
 	}()
 	if (mkind == 4) {
@@ -3024,7 +3120,7 @@ func xavT2StepTokX64(ins any, idx int64, rmap any, proSp any, lblToAir any, tmap
 			return xavT2StepTokX64Default(
 				ins,
 				idx,
-				xavT2DropAllMem(mapKeys(tmap), alDel(alDel(tmap, "hclean"), "f64clean")),
+				xavT2DropAllMem(mapKeys(tmap), alDel(xavT2DropHclean(tmap), "f64clean")),
 			)
 		} else if (alEqual(op, 4) &&
 			(xavListLen(ins) >= 3) &&
@@ -3189,7 +3285,9 @@ func xavT2StepTokX64(ins any, idx int64, rmap any, proSp any, lblToAir any, tmap
 				mk := alCat("m:", alStr(alWrap((boff + nth(3, ins)))))
 				return alPut(tmap, dk, func() any { if alHas(tmap, mk) { return alGet(tmap, mk) }; return alCat("inst:", alStr(idx)) }())
 			} else if (alTruthy(xavT2HeapBaseTokP(bt)) &&
-				(alHas(tmap, "hclean") || ((nth(3, ins) == 3) && alHas(tmap, "f64clean")))) {
+				(alHas(tmap, "hclean") ||
+					((nth(3, ins) == 3) && alHas(tmap, "f64clean")) ||
+					alHas(tmap, alCat("pc:", bt)))) {
 				return alPut(tmap, dk, alCat("(load ", bt, " ", alStr(nth(3, ins)), ")"))
 			} else {
 				return alPut(tmap, dk, alCat("inst:", alStr(idx)))
@@ -3395,14 +3493,14 @@ func xavT2StepStoreA64(ins any, idx int64, base int64, lo int64, hi int64, tmap 
 	} else if ((base == 29) || (base == 31)) {
 		return xavT2DropAllMem(mapKeys(tmap), tmap)
 	} else if ((!(base == 28)) && alTruthy(xavT2HeapBaseTokP(bt))) {
-		t0 := alDel(tmap, "hclean")
+		t0 := xavT2DropHclean(tmap)
 		if ((lo < 11) && (3 < hi) && (!alTruthy(xavT2FreshAllocTokP(bt)))) {
 			return alDel(t0, "f64clean")
 		} else {
 			return t0
 		}
 	} else {
-		return xavT2DropAllMem(mapKeys(tmap), alDel(alDel(tmap, "hclean"), "f64clean"))
+		return xavT2DropAllMem(mapKeys(tmap), alDel(xavT2DropHclean(tmap), "f64clean"))
 	}
 }
 
@@ -3665,7 +3763,9 @@ func xavT2StepTokA64(ins any, idx int64, rmap any, proSp any, lblToAir any, tmap
 				lbl := alSub(bt, 7, alLen(bt))
 				return alPut(tmap, dk, func() any { if alHas(rmap, lbl) { return alCat("imm:", alGet(rmap, lbl)) }; return bt }())
 			} else if (alTruthy(xavT2HeapBaseTokP(bt)) &&
-				(alHas(tmap, "hclean") || ((nth(3, ins) == 3) && alHas(tmap, "f64clean")))) {
+				(alHas(tmap, "hclean") ||
+					((nth(3, ins) == 3) && alHas(tmap, "f64clean")) ||
+					alHas(tmap, alCat("pc:", bt)))) {
 				return alPut(tmap, dk, alCat("(load ", bt, " ", alStr(nth(3, ins)), ")"))
 			} else {
 				return alPut(tmap, dk, alCat("inst:", alStr(idx)))
@@ -3696,9 +3796,9 @@ func xavT2StepTokA64(ins any, idx int64, rmap any, proSp any, lblToAir any, tmap
 					(!(b == 31)) &&
 					(!(b == 28)) &&
 					alTruthy(xavT2HeapBaseTokP(bt))) {
-					return alDel(alDel(tmap, "hclean"), "f64clean")
+					return alDel(xavT2DropHclean(tmap), "f64clean")
 				} else {
-					return xavT2DropAllMem(mapKeys(tmap), alDel(alDel(tmap, "hclean"), "f64clean"))
+					return xavT2DropAllMem(mapKeys(tmap), alDel(xavT2DropHclean(tmap), "f64clean"))
 				}
 			}()
 			return xavT2StepTokA64Default(ins, idx, t1)
@@ -3736,12 +3836,12 @@ func xavT2TmapMeetCc2(ks any, m1 any, acc any) any {
 	}
 }
 
-// Meet two token maps `m1` and `m2`: keep `(k . v)` iff `k` is in both maps with equal value `v`, and poison any
-// disagreeing or one-sided `"cc:C"` call ordinal to `"?"`.
+// Meet two token maps `m1` and `m2`: keep equal `(k . v)`, join 2-way `(phi A B)` base tokens on value keys (minting
+// `"pc:<phi>"` when neither side carried `phi` dirty), join `"us:*"` single-site call maps, and poison `"cc:C"` to `"?"`.
 // local
 func xavT2TmapMeet(ks any, m1 any, m2 any, acc any) any {
 	if (!pairp(ks)) {
-		return xavT2TmapMeetCc2(mapKeys(m2), m1, acc)
+		return xavT2TmapMeetUs2(mapKeys(m2), m1, m2, xavT2TmapMeetCc2(mapKeys(m2), m1, acc))
 	} else {
 		k := alHead(ks)
 		return xavT2TmapMeet(
@@ -3751,6 +3851,20 @@ func xavT2TmapMeet(ks any, m1 any, m2 any, acc any) any {
 			func() any {
 				if (alHas(m2, k) && alEqual(alGet(m1, k), alGet(m2, k))) {
 					return alPut(acc, k, alGet(m1, k))
+				} else if alTruthy(xavT2UsKeyP(k)) {
+					return alPut(acc, k, func() any { if alHas(m2, k) { return "!" }; return alGet(m1, k) }())
+				} else if (alHas(m2, k) && alTruthy(xavT2ValKeyP(k))) {
+					j := xavT2PhiMeet(alGet(m1, k), alGet(m2, k))
+					if stringp(j) {
+						a1 := alPut(acc, k, j)
+						if (alTruthy(xavStrStartsWithP(j, "(phi ")) && alTruthy(xavT2PhiCanMintP(m1, m2, j))) {
+							return alPut(a1, alCat("pc:", j), "1")
+						} else {
+							return a1
+						}
+					} else {
+						return acc
+					}
 				} else if alTruthy(xavT2CcKeyP(k)) {
 					return alPut(acc, k, "?")
 				} else {

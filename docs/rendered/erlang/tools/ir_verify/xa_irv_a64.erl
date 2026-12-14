@@ -3807,7 +3807,8 @@ xav_a64_st_clone(St) ->
         al_at(St, 33)
     ]).
 
-%% Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`.
+%% Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`,
+%% or tightening an adjacent same-block `(mov-rr d r)` / `(mov-rr r sr)` copy to `u`.
 % local
 % -spec xav_a64_st_with_ubnd_add(list(), list(), integer(), integer(), integer(), integer()) -> list().
 xav_a64_st_with_ubnd_add(St, Imap, S, I0, R, U) ->
@@ -3816,18 +3817,36 @@ xav_a64_st_with_ubnd_add(St, Imap, S, I0, R, U) ->
         true -> St1;
         false ->
             P2 = al_at(Imap, al_wrap((I0 - 2))),
-            case ((al_car(P2) =:= 'add-i') andalso
-                (xav_i1(P2) =:= R) andalso
+            case ((al_car(P2) =:= 'mov-rr') andalso
+                al_truthy(fixnump(xav_i1(P2))) andalso
                 al_truthy(fixnump(xav_i2(P2))) andalso
+                (xav_i1(P2) >= 0) andalso
+                (xav_i1(P2) < 30) andalso
                 (xav_i2(P2) >= 0) andalso
                 (xav_i2(P2) < 30) andalso
-                (not (xav_i2(P2) =:= R)) andalso
-                al_truthy(fixnump(xav_i3(P2))) andalso
-                (xav_i3(P2) >= 1) andalso
-                (xav_i3(P2) < U) andalso
-                (not ((al_at(St, 7) band xav_bit(xav_i2(P2))) =:= 0))) of
-                true -> xav_a64_st_with_ubnd(St1, xav_i2(P2), al_wrap((U - xav_i3(P2))));
-                false -> St1
+                (not (xav_i1(P2) =:= xav_i2(P2))) andalso
+                ((xav_i1(P2) =:= R) orelse (xav_i2(P2) =:= R))) of
+                true -> xav_a64_st_with_ubnd(
+                    St1,
+                    case (xav_i1(P2) =:= R) of
+                        true -> xav_i2(P2);
+                        false -> xav_i1(P2)
+                    end,
+                    U
+                );
+                false -> case ((al_car(P2) =:= 'add-i') andalso
+                    (xav_i1(P2) =:= R) andalso
+                    al_truthy(fixnump(xav_i2(P2))) andalso
+                    (xav_i2(P2) >= 0) andalso
+                    (xav_i2(P2) < 30) andalso
+                    (not (xav_i2(P2) =:= R)) andalso
+                    al_truthy(fixnump(xav_i3(P2))) andalso
+                    (xav_i3(P2) >= 1) andalso
+                    (xav_i3(P2) < U) andalso
+                    (not ((al_at(St, 7) band xav_bit(xav_i2(P2))) =:= 0))) of
+                    true -> xav_a64_st_with_ubnd(St1, xav_i2(P2), al_wrap((U - xav_i3(P2))));
+                    false -> St1
+                end
             end
     end.
 

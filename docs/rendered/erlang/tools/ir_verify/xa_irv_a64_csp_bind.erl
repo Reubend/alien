@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 189 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 190 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_origin/3, xav_a64_sa_alloc_clo_arity/4, xav_a64_sa_ind_call_arity/3, xav_a64_sa_cstin_for/3, xav_a64_sa_ataken_put/3, xav_a64_sa_find_k48/4, xav_a64_sa_t5_pred_kind/1, xav_a64_t5_pred_arg_reg/4, xav_a64_load_reads_hi_p/2, xav_a64_word_merge/5, xav_a64_elig_merge/2, xav_a64_word_mark_loop/10, xav_a64_fp_store_op_p/1, xav_a64_step_words/5, xav_a64_sa_acc_ret/11, xav_a64_sa_resolve_tgt/7, xav_a64_del_disc_consts/1, xav_a64_merge_disc_consts/7, xav_a64_inval_disc_consts/5, xav_a64_st_drop_sa_mask/3, xav_a64_sa_disc_fwd/6, xav_a64_sa_disc_clear/5, xav_a64_st_drop_slot_from_ld/5, xav_a64_consts_slot_inval/3, xav_a64_step_consts_extra/7, xav_a64_sa_ins_blk/2, xav_a64_tcm_nt5_p/2, xav_a64_tcm_set_nt5/3, xav_a64_tcm_join/2, xav_a64_sa_movk_spoff/3, xav_a64_sa_csel_tcm/11, xav_a64_sa_alu1_tcm/7, xav_a64_sa_alu1_spoff/6, xav_a64_step_us/3, xav_a64_sa_ldp_spoff/4, xav_a64_sa_ld_spoff/8, xav_a64_sa_ldp_tcm/7, xav_a64_sa_find_x1_spill/3, xav_a64_sa_call_effect/11, xav_a64_spoff_del/2, xav_a64_spoff_inval_slot/4, xav_a64_spoff_del_mask/2, xav_a64_spoff_join/2, xav_a64_sa_tsink_mask/1, xav_a64_sa_generic_spoff/10, xav_a64_sa_eq_small_clear/5, xav_a64_sa_in_nt5_p/8, xav_a64_sa_merge_x1d/5, xav_a64_st_drop_hi/2, xav_a64_tag_test_info/3, xav_a64_step_sa_ldp/7]).
 
@@ -1357,22 +1357,33 @@ xav_a64_csp_tok_dead_at_p(Cur, Ax, Bid) ->
 %% Add in-block post-call availability watches for block `bid` instructions `iv[p, ni)` after call at `(j, idx)`:
 %% for every operand whose canonical root `rt` is in `want`, watch `rt` at `xav-a64-csp-use-point`.
 % local
-% -spec xav_a64_csp_blk_watches(list(), integer(), integer(), map(), integer(), integer(), integer(), map(), map(), map()) -> map().
-xav_a64_csp_blk_watches(Iv, P, Ni, Hm, Bid, Idx, J, Al, Want, M) ->
+% -spec xav_a64_csp_blk_watches(list(), integer(), integer(), map(), integer(), integer(), integer(), integer(), map(), map(), map()) -> map().
+xav_a64_csp_blk_watches(Iv, P, Ni, Hm, Bid, Idx, J, Tj, Al, Want, M) ->
     case (P >= Ni) of
         true -> M;
         false ->
             Hr = al_map_get_or(Hm, xav_a64_csp_pk(Bid, P), nil),
-            Wp = case (is_list(Hr) andalso Hr =/= []) of
+            Wp0 = case (is_list(Hr) andalso Hr =/= []) of
                 true -> xav_a64_csp_use_point(Hm, Bid, P, Idx, J, al_nth(0, Hr));
                 false -> -1
             end,
-            M1 = case ((is_list(Hr) andalso Hr =/= []) andalso (Wp > J)) of
+            ClampP = ((is_list(Hr) andalso Hr =/= []) andalso
+                (al_nth(0, Hr) >= al_nth(1, Hr)) andalso
+                (Tj >= J) andalso
+                (Wp0 > Tj)),
+            Wk = case (not al_truthy(ClampP)) of
+                true -> Wp0;
+                false -> case (Tj > J) of
+                    true -> Tj;
+                    false -> al_wrap((-2 - J))
+                end
+            end,
+            M1 = case ((is_list(Hr) andalso Hr =/= []) andalso ((Wp0 > J) orelse al_truthy(ClampP))) of
                 true ->
                     xav_list_fold(
                         fun(M2, Nm) -> Rt = xav_a64_csp_root(Al, Nm, 16),
                             case maps:is_key(Rt, Want) of
-                                true -> al_put(M2, Wp, al_cons([avail, Rt], al_map_get_or(M2, Wp, nil)));
+                                true -> al_put(M2, Wk, al_cons([avail, Rt], al_map_get_or(M2, Wk, nil)));
                                 false -> M2
                             end end,
                         M,
@@ -1380,7 +1391,7 @@ xav_a64_csp_blk_watches(Iv, P, Ni, Hm, Bid, Idx, J, Al, Want, M) ->
                     );
                 false -> M
             end,
-            xav_a64_csp_blk_watches(Iv, al_wrap((P + 1)), Ni, Hm, Bid, Idx, J, Al, Want, M1)
+            xav_a64_csp_blk_watches(Iv, al_wrap((P + 1)), Ni, Hm, Bid, Idx, J, Tj, Al, Want, M1)
     end.
 
 %% Slot of a parameter location name: register `0..63` via xav-a64-csp-loc-slot, or GC frame slot `"g-OFF"` (`OFF >= 16`,
@@ -3993,31 +4004,50 @@ xav_a64_sa_blk_ret7_kind(Imap, I, E, Has7) ->
     end.
 
 %% Scan `imap[j..lim]` backward for `(movz sr lo 0)` / `(movz sr lo 0) + (movk sr hi 1)` defining register `sr` with no
-%% intervening write to `sr` or call; returns the exact 48-bit constant or `-281474976710657`.
+%% intervening write to `sr` (crossing `bl`/`blr` only for ABI callee-saved `x19..x25`, requiring GC-safe constant on
+%% root regs `x19..x22`); returns the exact 48-bit constant or `-281474976710657`.
 % -spec xav_a64_sa_find_k48(list(), integer(), integer(), integer()) -> integer().
 xav_a64_sa_find_k48(Imap, J, Lim, Sr) ->
+    xav_a64_sa_find_k48_loop(Imap, J, Lim, Sr, nil).
+
+%% Tail helper for `xav-a64-sa-find-k48` tracking whether a call (`bl`/`blr`) was crossed.
+% local
+% -spec xav_a64_sa_find_k48_loop(list(), integer(), integer(), integer(), boolean()) -> integer().
+xav_a64_sa_find_k48_loop(Imap, J, Lim, Sr, Sc) ->
     case (J < Lim) of
         true -> -281474976710657;
         false ->
             Ins = al_at(Imap, J),
             Op = al_car(Ins),
+            OkK = fun(K) -> case ((not al_truthy(Sc)) orelse
+                    (Sr >= 23) orelse
+                    ((K band 7) =:= 0) orelse
+                    (K =:= 3) orelse
+                    (K =:= 7) orelse
+                    (K =:= 15)) of
+                    true -> K;
+                    false -> -281474976710657
+                end end,
             case ((Op =:= movz) andalso (xav_i1(Ins) =:= Sr) andalso (xav_i3(Ins) =< 2)) of
-                true -> al_wrap((xav_i2(Ins) bsl (al_wrap((xav_i3(Ins) * 16)) band 63)));
+                true -> OkK(al_wrap((xav_i2(Ins) bsl (al_wrap((xav_i3(Ins) * 16)) band 63))));
                 false -> case ((Op =:= movk) andalso (xav_i1(Ins) =:= Sr) andalso (xav_i3(Ins) =< 2) andalso (J > Lim)) of
                     true -> P = al_at(Imap, al_wrap((J - 1))),
                     case ((al_car(P) =:= movz) andalso (xav_i1(P) =:= Sr) andalso (xav_i3(P) =< 2)) of
                         true ->
                             Lo = al_wrap((xav_i2(P) bsl (al_wrap((xav_i3(P) * 16)) band 63))),
                             Hw = xav_i3(Ins),
-                            ((Lo band (al_wrap((65535 bsl (al_wrap((Hw * 16)) band 63))) bxor 281474976710655)) bor al_wrap((xav_i2(Ins) bsl (al_wrap((Hw * 16)) band 63))));
+                            OkK(((Lo band (al_wrap((65535 bsl (al_wrap((Hw * 16)) band 63))) bxor 281474976710655)) bor al_wrap((xav_i2(Ins) bsl (al_wrap((Hw * 16)) band 63)))));
                         false -> -281474976710657
                     end;
-                    false -> case ((Op =:= lbl) orelse
-                        (Op =:= bl) orelse
-                        (Op =:= blr) orelse
-                        (not ((xav_a64_gpr_write_mask(Ins) band xav_a64_reg_bit(Sr, nil)) =:= 0))) of
-                        true -> -281474976710657;
-                        false -> xav_a64_sa_find_k48(Imap, al_wrap((J - 1)), Lim, Sr)
+                    false -> case ((Op =:= bl) orelse (Op =:= blr)) of
+                        true -> case ((Sr >= 19) andalso (Sr =< 25)) of
+                            true -> xav_a64_sa_find_k48_loop(Imap, al_wrap((J - 1)), Lim, Sr, true);
+                            false -> -281474976710657
+                        end;
+                        false -> case ((Op =:= lbl) orelse (not ((xav_a64_gpr_write_mask(Ins) band xav_a64_reg_bit(Sr, nil)) =:= 0))) of
+                            true -> -281474976710657;
+                            false -> xav_a64_sa_find_k48_loop(Imap, al_wrap((J - 1)), Lim, Sr, Sc)
+                        end
                     end
                 end
             end

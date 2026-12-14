@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 173 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -5052,10 +5052,10 @@ function xavA64GcOrrmKill(ks, om, wm) {
             (al_bool((v <= 80n)) && al_bool((!((wm & xavBit(al_wrap((v - 50n)))) === 0n))))
           )
         )
-      ) : ((k === 640n) ? (al_bool((!((wm & xavBit((v >> 5n))) === 0n))) || al_bool((!((wm & xavBit((v & 31n))) === 0n)))) : (((k >= 512n) && (k < 543n)) ? al_bool((!((wm & xavBit(al_wrap((k - 512n)))) === 0n))) : (((k >= 256n) && (k < 287n)) ? (
+      ) : ((k === 640n) ? (al_bool((!((wm & xavBit((v >> 5n))) === 0n))) || al_bool((!((wm & xavBit((v & 31n))) === 0n)))) : (((k >= 512n) && (k < 543n)) ? al_bool((!((wm & xavBit(al_wrap((k - 512n)))) === 0n))) : (((k >= 800n) && (k < 831n)) ? al_bool((!((wm & xavBit(al_wrap((k - 800n)))) === 0n))) : (((k >= 256n) && (k < 287n)) ? (
         al_bool((!((wm & xavBit(al_wrap((k - 256n)))) === 0n))) ||
         al_bool((!((wm & xavBit(v)) === 0n)))
-      ) : (((k >= 64n) && (k < 95n)) ? al_bool((!((wm & xavBit(al_wrap((k - 64n)))) === 0n))) : (((k === 130n) || (k === 132n)) ? al_bool((!((wm & xavBit(v)) === 0n))) : (((k >= 0n) && (k < 31n)) ? (al_bool((!((wm & xavBit(k)) === 0n))) || al_bool((!((wm & v) === 0n)))) : null)))))));
+      ) : (((k >= 64n) && (k < 95n)) ? al_bool((!((wm & xavBit(al_wrap((k - 64n)))) === 0n))) : (((k === 130n) || (k === 132n)) ? al_bool((!((wm & xavBit(v)) === 0n))) : (((k >= 0n) && (k < 31n)) ? (al_bool((!((wm & xavBit(k)) === 0n))) || al_bool((!((wm & v) === 0n)))) : null))))))));
       return xavA64GcOrrmKill(tail(ks), (al_truthy(hit) ? mapDel(om, k) : om), wm);
     }
   }
@@ -5125,6 +5125,65 @@ function xavA64GcCsetOm(st0, s1, rd, cc) {
     }
   } else {
     return s1;
+  }
+}
+
+/** Upgrade a proven-tagged stack slot `[x29 + w]` (`sl[w] == 1`) to `3` (`pfix`) on a proven `(slot & 7) == 0` edge. */
+/** @param {readonly unknown[]} st @param {bigint} w @returns {readonly unknown[]} */
+function xavA64GcRefineSlotPfix(st, w) {
+  if (((w <= -16n) && ((w & 7n) === 0n) && (al_map_get_or(al_at(st, 8n), w, 2n) === 1n))) {
+    return mapPut(st, 8n, mapPut(al_at(st, 8n), w, 3n));
+  } else {
+    return st;
+  }
+}
+
+/** Refine an NZCV stack-slot tag-test (`om[850] == w`) to `pfix` on a matching `bcond` edge (`eq` taken / `ne` fallthrough). */
+/** @param {readonly unknown[]} st @param {string} top @param {boolean} okP @returns {readonly unknown[]} */
+function xavA64GcBcondSlotPfix(st, top, okP) {
+  if ((al_eq(top, sym("bcond")) && al_truthy(okP) && (al_at(st, 15n)).has(850n))) {
+    return xavA64GcRefineSlotPfix(st, ((al_at(st, 15n)).get(850n) ?? null));
+  } else {
+    return st;
+  }
+}
+
+/** Record GPR tag-test (`om[700+rd] = fm`) and stack-slot tag-test (`om[800+rd] = w` from `om[512+rn]`) after `and-bm rd rn 0 2`. */
+/** @param {readonly unknown[]} s1 @param {XaiIntIntMap} om @param {boolean} isT7 @param {bigint} rd @param {bigint} rn @param {bigint} fm @returns {readonly unknown[]} */
+function xavA64GcAndbmSlotOm(s1, om, isT7, rd, rn, fm) {
+  if ((!((rd >= 0n) && (rd < 31n)))) {
+    return s1;
+  } else {
+    const m0 = al_at(s1, 15n);
+    const m1 = ((!(fm === 0n)) ? mapPut(m0, al_wrap((700n + rd)), fm) : m0);
+    const sw = (
+      (al_truthy(isT7) && (rn >= 0n) && (rn < 31n) && om.has(al_wrap((512n + rn))))
+        ? (om.get(al_wrap((512n + rn))) ?? null)
+        : 0n
+    );
+    const m2 = (((sw <= -16n) && ((sw & 7n) === 0n)) ? mapPut(m1, al_wrap((800n + rd)), sw) : m1);
+    if (al_eq(m2, m0)) {
+      return s1;
+    } else {
+      return mapPut(s1, 15n, m2);
+    }
+  }
+}
+
+/** Update NZCV stack-slot tag-test `om[850]` on a flag-setting instruction: bind `om[800+r]` on `cmp-i r 0`, else clear. */
+/** @param {XaiIntIntMap} om @param {string} op @param {unknown} r @param {unknown} imm @returns {XaiIntIntMap} */
+function xavA64GcCmpSlotOm(om, op, r, imm) {
+  if ((al_eq(op, sym("cmp-i")) &&
+    al_equal(imm, 0n) &&
+    al_truthy(fixnump(r)) &&
+    (r >= 0n) &&
+    (r < 31n) &&
+    om.has(al_wrap((800n + r))))) {
+    return mapPut(om, 850n, (om.get(al_wrap((800n + r))) ?? null));
+  } else if (om.has(850n)) {
+    return mapDel(om, 850n);
+  } else {
+    return om;
   }
 }
 

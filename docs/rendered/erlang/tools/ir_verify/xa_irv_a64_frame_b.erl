@@ -6155,6 +6155,7 @@ xav_a64_gc_step_stk_store(Ins, St, Base, Lo, Hi, FnName, Idx) ->
     end.
 
 %% Invalidate ALL stack-slot copy aliases (`om[512..542]`) on any non-FP-tracked memory store (defense-in-depth).
+%% Invalidate all stack-slot copy aliases (`om[512+r]`) and slot tag-tests (`om[800+r]`, `om[850]`).
 % local
 % -spec xav_a64_gc_orrm_kill_all_stk(list(), xai_int_int_map()) -> xai_int_int_map().
 xav_a64_gc_orrm_kill_all_stk(Ks, Om) ->
@@ -6164,14 +6165,14 @@ xav_a64_gc_orrm_kill_all_stk(Ks, Om) ->
             K = al_car(Ks),
             xav_a64_gc_orrm_kill_all_stk(
                 al_cdr(Ks),
-                case ((K >= 512) andalso (K < 543)) of
+                case (((K >= 512) andalso (K < 543)) orelse ((K >= 800) andalso (K < 831)) orelse (K =:= 850)) of
                     true -> maps:remove(K, Om);
                     false -> Om
                 end
             )
     end.
 
-%% Invalidate any stack-slot copy alias (`om[512+r] == w`) whose 8-byte word `[w, w+8)` overlaps `[lo, hi)`.
+%% Invalidate any stack-slot copy alias (`om[512+r]`) or slot tag-test (`om[800+r]`, `om[850]`) overlapping `[lo, hi)`.
 % local
 % -spec xav_a64_gc_orrm_kill_stk(list(), xai_int_int_map(), integer(), integer()) -> xai_int_int_map().
 xav_a64_gc_orrm_kill_stk(Ks, Om, Lo, Hi) ->
@@ -6180,7 +6181,9 @@ xav_a64_gc_orrm_kill_stk(Ks, Om, Lo, Hi) ->
         false ->
             K = al_car(Ks),
             W = maps:get(K, Om, nil),
-            Hit = ((K >= 512) andalso (K < 543) andalso (W < Hi) andalso (al_wrap((W + 8)) > Lo)),
+            Hit = ((((K >= 512) andalso (K < 543)) orelse ((K >= 800) andalso (K < 831)) orelse (K =:= 850)) andalso
+                (W < Hi) andalso
+                (al_wrap((W + 8)) > Lo)),
             xav_a64_gc_orrm_kill_stk(
                 al_cdr(Ks),
                 case al_truthy(Hit) of
@@ -6575,7 +6578,7 @@ end),
                                                     false -> S1_1
                                                 end,
                                                 case ((Op =:= 'adds-r') orelse (Op =:= 'subs-r')) of
-                                                    true -> al_put(S2, 15, maps:remove(640, maps:remove(131, al_at(S2, 15))));
+                                                    true -> al_put(S2, 15, maps:remove(850, maps:remove(640, maps:remove(131, al_at(S2, 15)))));
                                                     false -> S2
                                                 end
                                         end;
@@ -6742,7 +6745,7 @@ end),
                                                                 Ncfxm,
                                                                 Ncinv,
                                                                 (Pfix band (Wm bxor -1)),
-                                                                xav_a64_gc_orrm_kill(maps:keys(Om), Om, Wm)
+                                                                maps:remove(850, xav_a64_gc_orrm_kill(maps:keys(Om), Om, Wm))
                                                             )
                                                     end
                                                 end
@@ -7136,10 +7139,7 @@ xav_a64_gc_step_gpr(Ins, St0) ->
                                                                 false -> -2
                                                             end
                                                         ),
-                                                        case ((not (Fm =:= 0)) andalso (Rd_8 >= 0) andalso (Rd_8 < 31)) of
-                                                            true -> al_put(S1_1, 15, al_put(al_at(S1_1, 15), al_wrap((700 + Rd_8)), Fm));
-                                                            false -> S1_1
-                                                        end
+                                                        xav_a64_gc_andbm_slot_om(S1_1, Om, IsT7, Rd_8, Rn, Fm)
                                                 end;
                                                 false -> case (Op =:= ubfm) of
                                                     true -> Rd_9 = xav_i1(Ins),
@@ -7227,7 +7227,7 @@ xav_a64_gc_step_gpr(Ins, St0) ->
                                                                         (Op =:= 'subs-i') orelse
                                                                         (Op =:= 'adds-i12') orelse
                                                                         (Op =:= 'subs-i12')) of
-                                                                        true -> al_put(S0, 15, maps:remove(640, maps:remove(131, al_at(S0, 15))));
+                                                                        true -> al_put(S0, 15, maps:remove(850, maps:remove(640, maps:remove(131, al_at(S0, 15)))));
                                                                         false -> S0
                                                                     end
                                                                 end,
@@ -7568,7 +7568,7 @@ xav_a64_gc_step_inst(Ins, St, MetaNgc, Sn, Ln, Lf, FnName, Idx) ->
                                                         true -> (xav_bit(Rn) bor al_map_get_or(Om, Rn, 0));
                                                         false -> 0
                                                     end,
-                                                    Om1 = maps:remove(640, maps:remove(131, Om)),
+                                                    Om1 = maps:remove(850, maps:remove(640, maps:remove(131, Om))),
                                                     {values, true, xav_a64_gc_mk(
     al_at(St0, 0),
     al_at(St0, 1),
@@ -7600,7 +7600,7 @@ xav_a64_gc_step_inst(Ins, St, MetaNgc, Sn, Ln, Lf, FnName, Idx) ->
                                                             true -> al_at(St0, 12);
                                                             false -> maps:get(al_wrap((700 + R_1)), Om, nil)
                                                         end,
-                                                        Om1_1 = maps:remove(640, maps:remove(131, Om)),
+                                                        Om1_1 = xav_a64_gc_cmp_slot_om(maps:remove(640, maps:remove(131, Om)), Op, R_1, 0),
                                                         {values, true, xav_a64_gc_mk(
     al_at(St0, 0),
     al_at(St0, 1),
@@ -7625,7 +7625,12 @@ xav_a64_gc_step_inst(Ins, St, MetaNgc, Sn, Ln, Lf, FnName, Idx) ->
                                                             (xav_i1(Ins) >= 0) andalso
                                                             (xav_i1(Ins) < 26) andalso
                                                             ((xav_i2(Ins) band 7) =:= 0)) of
-                                                            true -> Om1_2 = xav_a64_gc_fxv_flag_om(Ins, xav_a64_gc_mv_flag_om(Ins, Om), Pf),
+                                                            true -> Om1_2 = xav_a64_gc_cmp_slot_om(
+                                                                xav_a64_gc_fxv_flag_om(Ins, xav_a64_gc_mv_flag_om(Ins, Om), Pf),
+                                                                Op,
+                                                                xav_i1(Ins),
+                                                                xav_i2(Ins)
+                                                            ),
                                                             {values, true, xav_a64_gc_mk(
     al_at(St0, 0),
     al_at(St0, 1),
@@ -7656,7 +7661,7 @@ xav_a64_gc_step_inst(Ins, St, MetaNgc, Sn, Ln, Lf, FnName, Idx) ->
                                                                     (((Ci =:= -1) andalso ((Cc =:= "eq") orelse (Cc =:= "e"))) orelse
                                                                         ((Ci =< -4) andalso (Ci >= -19) andalso (xav_a64_nzcv_cc_eval(Cc, al_wrap((-4 - Ci))) =:= 0)))
                                                                 end)) of
-                                                                true -> Om1_3 = maps:remove(640, xav_a64_gc_mv_flag_om(Ins, Om)),
+                                                                true -> Om1_3 = maps:remove(850, maps:remove(640, xav_a64_gc_mv_flag_om(Ins, Om))),
                                                                 {values, true, xav_a64_gc_mk(
     al_at(St0, 0),
     al_at(St0, 1),
@@ -7683,7 +7688,7 @@ xav_a64_gc_step_inst(Ins, St, MetaNgc, Sn, Ln, Lf, FnName, Idx) ->
                                                                     (xav_i1(Ins) >= 0) andalso
                                                                     (xav_i1(Ins) < 31) andalso
                                                                     maps:is_key(al_wrap((700 + xav_i1(Ins))), Om)) of
-                                                                    true -> Om1_4 = maps:remove(640, xav_a64_gc_mv_flag_om(Ins, Om)),
+                                                                    true -> Om1_4 = maps:remove(850, maps:remove(640, xav_a64_gc_mv_flag_om(Ins, Om))),
                                                                     {values, true, xav_a64_gc_mk(
     al_at(St0, 0),
     al_at(St0, 1),
@@ -7706,7 +7711,12 @@ xav_a64_gc_step_inst(Ins, St, MetaNgc, Sn, Ln, Lf, FnName, Idx) ->
                                                                         AlCase_1 when AlCase_1 =:= 'cmp-i'; AlCase_1 =:= 'cmp-i12'; AlCase_1 =:= 'cmp-r'; AlCase_1 =:= 'cmp-sp'; AlCase_1 =:= 'cmp-r-asr63'; AlCase_1 =:= 'cmp-r-lsl'; AlCase_1 =:= 'cmp-r-lsr'; AlCase_1 =:= 'cmp-r-asr'; AlCase_1 =:= 'cmn-i'; AlCase_1 =:= 'cmn-i12'; AlCase_1 =:= 'ccmp-i'; AlCase_1 =:= 'tst-bm'; AlCase_1 =:= 'tst-bm0'; AlCase_1 =:= 'tst-r'; AlCase_1 =:= 'tst-r-lsl'; AlCase_1 =:= 'tst-r-lsr'; AlCase_1 =:= 'tst-r-asr'; AlCase_1 =:= 'fcmp-d'; AlCase_1 =:= 'fcmp-s'; AlCase_1 =:= 'fcmp-dd' -> true;
                                                                         _ -> nil
                                                                     end) of
-                                                                        true -> Om1_5 = xav_a64_gc_fxv_flag_om(Ins, xav_a64_gc_mv_flag_om(Ins, Om), Pf),
+                                                                        true -> Om1_5 = xav_a64_gc_cmp_slot_om(
+                                                                            xav_a64_gc_fxv_flag_om(Ins, xav_a64_gc_mv_flag_om(Ins, Om), Pf),
+                                                                            Op,
+                                                                            xav_i1(Ins),
+                                                                            xav_i2(Ins)
+                                                                        ),
                                                                         {values, true, xav_a64_gc_mk(
     al_at(St0, 0),
     al_at(St0, 1),
@@ -8003,7 +8013,7 @@ xav_a64_gc_push_lbls(Lbls, St, L2b, Wl, InM) ->
             end
     end.
 
-%% Refine `st1` on a `cbz`-taken / `cbnz`-fallthrough edge for register `br` (zero + GPR tag-test).
+%% Refine `st1` on a `cbz`-taken / `cbnz`-fallthrough edge for register `br` (zero + GPR/stack-slot tag-test).
 % local
 % -spec xav_a64_gc_refine_cbz(list(), any(), integer(), integer()) -> list().
 xav_a64_gc_refine_cbz(St1, Br, Cfxm, Cinv) ->
@@ -8018,9 +8028,13 @@ xav_a64_gc_refine_cbz(St1, Br, Cfxm, Cinv) ->
                     false -> 0
                 end
             end,
-            case (not (Tfm =:= 0)) of
+            S1 = case (not (Tfm =:= 0)) of
                 true -> xav_a64_gc_refine_fx(S0, Tfm);
                 false -> S0
+            end,
+            case ((Br >= 0) andalso (Br < 31) andalso maps:is_key(al_wrap((800 + Br)), al_at(S1, 15))) of
+                true -> xav_a64_gc_refine_slot_pfix(S1, maps:get(al_wrap((800 + Br)), al_at(S1, 15), nil));
+                false -> S1
             end
     end.
 
@@ -8205,47 +8219,55 @@ xav_a64_gc_wl(Wl, InM, Bmap, Imap, L2b, Jtbls, MetaNgc, Sn, Ln, Lf, FnName, Step
                                         true -> xav_a64_nzcv_cc_eval(Cc, al_wrap((-4 - Cinv)));
                                         false -> -1
                                     end,
-                                    StT = xav_a64_gc_fxv_bcond(
-                                        case ((Top =:= bcond) andalso al_truthy(EqP) andalso (Cinv =:= -1) andalso (not (Cfxm =:= 0))) of
-                                            true -> xav_a64_gc_refine_fx(St1, Cfxm);
-                                            false -> case (CcEv =:= 0) of
+                                    StT = xav_a64_gc_bcond_slot_pfix(
+                                        xav_a64_gc_fxv_bcond(
+                                            case ((Top =:= bcond) andalso al_truthy(EqP) andalso (Cinv =:= -1) andalso (not (Cfxm =:= 0))) of
                                                 true -> xav_a64_gc_refine_fx(St1, Cfxm);
-                                                false -> case (Top =:= cbz) of
-                                                    true -> xav_a64_gc_refine_cbz(St1, xav_i1(LastIns), Cfxm, Cinv);
-                                                    false -> case ((Top =:= cbnz) andalso
-                                                        al_truthy(fixnump(xav_i1(LastIns))) andalso
-                                                        (xav_i1(LastIns) >= 0) andalso
-                                                        (xav_i1(LastIns) < 31) andalso
-                                                        maps:is_key(al_wrap((750 + xav_i1(LastIns))), al_at(St1, 15))) of
-                                                        true -> xav_a64_gc_refine_fx(St1, maps:get(al_wrap((750 + xav_i1(LastIns))), al_at(St1, 15), nil));
-                                                        false -> St1
+                                                false -> case (CcEv =:= 0) of
+                                                    true -> xav_a64_gc_refine_fx(St1, Cfxm);
+                                                    false -> case (Top =:= cbz) of
+                                                        true -> xav_a64_gc_refine_cbz(St1, xav_i1(LastIns), Cfxm, Cinv);
+                                                        false -> case ((Top =:= cbnz) andalso
+                                                            al_truthy(fixnump(xav_i1(LastIns))) andalso
+                                                            (xav_i1(LastIns) >= 0) andalso
+                                                            (xav_i1(LastIns) < 31) andalso
+                                                            maps:is_key(al_wrap((750 + xav_i1(LastIns))), al_at(St1, 15))) of
+                                                            true -> xav_a64_gc_refine_fx(St1, maps:get(al_wrap((750 + xav_i1(LastIns))), al_at(St1, 15), nil));
+                                                            false -> St1
+                                                        end
                                                     end
                                                 end
-                                            end
-                                        end,
-                                        Cc,
-                                        true
+                                            end,
+                                            Cc,
+                                            true
+                                        ),
+                                        Top,
+                                        EqP
                                     ),
-                                    StF = xav_a64_gc_fxv_bcond(
-                                        case ((Top =:= bcond) andalso al_truthy(NeP) andalso (Cinv =:= -1) andalso (not (Cfxm =:= 0))) of
-                                            true -> xav_a64_gc_refine_fx(St1, Cfxm);
-                                            false -> case (CcEv =:= 1) of
+                                    StF = xav_a64_gc_bcond_slot_pfix(
+                                        xav_a64_gc_fxv_bcond(
+                                            case ((Top =:= bcond) andalso al_truthy(NeP) andalso (Cinv =:= -1) andalso (not (Cfxm =:= 0))) of
                                                 true -> xav_a64_gc_refine_fx(St1, Cfxm);
-                                                false -> case (Top =:= cbnz) of
-                                                    true -> xav_a64_gc_refine_cbz(St1, xav_i1(LastIns), Cfxm, Cinv);
-                                                    false -> case ((Top =:= cbz) andalso
-                                                        al_truthy(fixnump(xav_i1(LastIns))) andalso
-                                                        (xav_i1(LastIns) >= 0) andalso
-                                                        (xav_i1(LastIns) < 31) andalso
-                                                        maps:is_key(al_wrap((750 + xav_i1(LastIns))), al_at(St1, 15))) of
-                                                        true -> xav_a64_gc_refine_fx(St1, maps:get(al_wrap((750 + xav_i1(LastIns))), al_at(St1, 15), nil));
-                                                        false -> St1
+                                                false -> case (CcEv =:= 1) of
+                                                    true -> xav_a64_gc_refine_fx(St1, Cfxm);
+                                                    false -> case (Top =:= cbnz) of
+                                                        true -> xav_a64_gc_refine_cbz(St1, xav_i1(LastIns), Cfxm, Cinv);
+                                                        false -> case ((Top =:= cbz) andalso
+                                                            al_truthy(fixnump(xav_i1(LastIns))) andalso
+                                                            (xav_i1(LastIns) >= 0) andalso
+                                                            (xav_i1(LastIns) < 31) andalso
+                                                            maps:is_key(al_wrap((750 + xav_i1(LastIns))), al_at(St1, 15))) of
+                                                            true -> xav_a64_gc_refine_fx(St1, maps:get(al_wrap((750 + xav_i1(LastIns))), al_at(St1, 15), nil));
+                                                            false -> St1
+                                                        end
                                                     end
                                                 end
-                                            end
-                                        end,
-                                        Cc,
-                                        nil
+                                            end,
+                                            Cc,
+                                            nil
+                                        ),
+                                        Top,
+                                        NeP
                                     ),
                                     {values, W1_3, M1_3} = case (Ti_1 >= 0) of
                                         true -> xav_a64_gc_push(Ti_1, StT, Rest, InM);

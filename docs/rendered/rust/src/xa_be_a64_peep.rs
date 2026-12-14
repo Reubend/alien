@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 217 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 218 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1885,6 +1885,11 @@ pub fn xa_be_a64_own_unused(i: Val, lo: Val, used: Val, acc: Val) -> Val {
 pub fn xa_be_a64_own_source(ins: Val, iv: Val, dv: Val, nth: Val) -> Val {
     let ds = xa_be_a64_ev_dst_regs(ins);
     let kw = (if ds.is_none() { -1 } else { xa_be_a64_own_last_writes(head(ds), iv, dv, dv.len()) });
+    let kwn = if (ds.is_none() || al_truthy(&(member(head(ins), vec![sym("mov-rr"), sym("fmov-dd")])))) {
+        -1
+    } else {
+        xa_be_a64_own_last_nonmov_writes(head(ds), iv, dv, dv.len())
+    };
     let km0 = (if pairp(tail(tail(ins))) { xa_be_a64_own_same_tail(ins, iv, dv, dv.len()) } else { -1 });
     let km = (if (km0 >= 0) { km0 } else { (if (pairp(tail(tail(tail(ins)))) &&
         al_truthy(&(member(
@@ -1924,6 +1929,8 @@ pub fn xa_be_a64_own_source(ins: Val, iv: Val, dv: Val, nth: Val) -> Val {
         km
     } else if (k >= 0) {
         k
+    } else if (kwn >= 0) {
+        kwn
     } else if (kw >= 0) {
         kw
     } else {
@@ -1993,6 +2000,22 @@ pub fn xa_be_a64_own_last_writes(r: Val, iv: Val, dv: Val, e: Val) -> Val {
         al_at(dv, al_wrap((e - 1)))
     } else {
         xa_be_a64_own_last_writes(r, iv, dv, al_wrap((e - 1)))
+    }
+}
+
+/// Input index of the last non-move of dv[0, e) writing register `r`, or -1 (avoids attributing a fused ALU op to a
+/// later deleted `mov-rr`/`fmov-dd` that reused `r`).
+pub fn xa_be_a64_own_last_nonmov_writes(r: Val, iv: Val, dv: Val, e: Val) -> Val {
+    if (e <= 0) {
+        -1
+    } else {
+        let ins = al_at(iv, al_at(dv, al_wrap((e - 1))));
+        if ((!(al_truthy(&(member(head(ins), vec![sym("mov-rr"), sym("fmov-dd")]))))) &&
+            al_truthy(&(xa_be_a64_ev_writes_p(ins, r)))) {
+            al_at(dv, al_wrap((e - 1)))
+        } else {
+            xa_be_a64_own_last_nonmov_writes(r, iv, dv, al_wrap((e - 1)))
+        }
     }
 }
 

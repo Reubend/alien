@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 169 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4523,6 +4523,8 @@ func xavA64GcOrrmKill(ks []any, om XaiIntIntMap, wm int64) XaiIntIntMap {
 					return ((!((wm & xavBit(alShr(v, 5))) == 0)) || (!((wm & xavBit((v & 31))) == 0)))
 				} else if ((k >= 512) && (k < 543)) {
 					return (!((wm & xavBit(alWrap((k - 512)))) == 0))
+				} else if ((k >= 800) && (k < 831)) {
+					return (!((wm & xavBit(alWrap((k - 800)))) == 0))
 				} else if ((k >= 256) && (k < 287)) {
 					return ((!((wm & xavBit(alWrap((k - 256)))) == 0)) || (!((wm & xavBit(v)) == 0)))
 				} else if ((k >= 64) && (k < 95)) {
@@ -4610,6 +4612,57 @@ func xavA64GcCsetOm(st0 []any, s1 []any, rd int64, cc any) []any {
 		}
 	} else {
 		return s1
+	}
+}
+
+// Upgrade a proven-tagged stack slot `[x29 + w]` (`sl[w] == 1`) to `3` (`pfix`) on a proven `(slot & 7) == 0` edge.
+func xavA64GcRefineSlotPfix(st []any, w int64) []any {
+	if ((w <= -16) && ((w & 7) == 0) && (alMapGetOr(alAt(st, 8), w, 2) == 1)) {
+		return alNarrow[[]any](alPut(st, 8, alPut(alAt(st, 8), w, 3)))
+	} else {
+		return st
+	}
+}
+
+// Refine an NZCV stack-slot tag-test (`om[850] == w`) to `pfix` on a matching `bcond` edge (`eq` taken / `ne` fallthrough).
+func xavA64GcBcondSlotPfix(st []any, top AlSym, okP bool) []any {
+	if (alEq(top, alSym("bcond")) && alTruthy(okP) && alHas(alAt(st, 15), 850)) {
+		return xavA64GcRefineSlotPfix(st, alGet(alAt(st, 15), 850))
+	} else {
+		return st
+	}
+}
+
+// Record GPR tag-test (`om[700+rd] = fm`) and stack-slot tag-test (`om[800+rd] = w` from `om[512+rn]`) after `and-bm rd rn 0 2`.
+func xavA64GcAndbmSlotOm(s1 []any, om XaiIntIntMap, isT7 bool, rd int64, rn int64, fm int64) []any {
+	if (!((rd >= 0) && (rd < 31))) {
+		return s1
+	} else {
+		m0 := alAt(s1, 15)
+		m1 := func() any { if (!(fm == 0)) { return alPut(m0, alWrap((700 + rd)), fm) }; return m0 }()
+		sw := func() any { if (alTruthy(isT7) && (rn >= 0) && (rn < 31) && alHas(om, alWrap((512 + rn)))) { return alGet(om, alWrap((512 + rn))) }; return 0 }()
+		m2 := func() any { if ((sw <= -16) && ((sw & 7) == 0)) { return alPut(m1, alWrap((800 + rd)), sw) }; return m1 }()
+		if alEq(m2, m0) {
+			return s1
+		} else {
+			return alNarrow[[]any](alPut(s1, 15, m2))
+		}
+	}
+}
+
+// Update NZCV stack-slot tag-test `om[850]` on a flag-setting instruction: bind `om[800+r]` on `cmp-i r 0`, else clear.
+func xavA64GcCmpSlotOm(om XaiIntIntMap, op AlSym, r any, imm any) XaiIntIntMap {
+	if (alEq(op, alSym("cmp-i")) &&
+		alEqual(imm, 0) &&
+		alTruthy(fixnump(r)) &&
+		(r >= 0) &&
+		(r < 31) &&
+		alHas(om, alWrap((800 + r)))) {
+		return alNarrow[XaiIntIntMap](alPut(om, 850, alGet(om, alWrap((800 + r)))))
+	} else if alHas(om, 850) {
+		return alNarrow[XaiIntIntMap](alDel(om, 850))
+	} else {
+		return om
 	}
 }
 

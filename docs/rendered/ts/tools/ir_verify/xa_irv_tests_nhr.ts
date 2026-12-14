@@ -1,8 +1,9 @@
-// [Alien pure view (ts) | 29 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 32 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const sym = (s: string): symbol => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
+const al_eq = (a: any, b: any): any => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
 
 /**
  * Negative security regressions attacking NHR r12/r13 dominance, fake mid-stream headers, trap/unwind calls while
@@ -3748,7 +3749,13 @@ function xavPolNegT2RmvCases(): readonly unknown[] {
         "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
       ]
     ],
-    append(xavPolNegBsxFpxCases(), append(xavPolNegT2WrsZgrdCases(), xavPolNegBsxNzPrespillCases()))
+    append(
+      xavPolNegBsxFpxCases(),
+      append(
+        xavPolNegT2WrsZgrdCases(),
+        append(xavT2NegR1074LoopPhiCases(), xavPolNegBsxNzPrespillCases())
+      )
+    )
   );
 }
 
@@ -5075,7 +5082,13 @@ function xavPolPosS1NhrFphdrCases(): readonly unknown[] {
         )
       ]
     ],
-    append(xavPolPosBsxFpxCases(), append(xavPolPosT2WrsZgrdCases(), xavPolPosBsxNzPrespillCases()))
+    append(
+      xavPolPosBsxFpxCases(),
+      append(
+        xavPolPosT2WrsZgrdCases(),
+        append(xavT2PosR1074LoopPhiCases(), xavPolPosBsxNzPrespillCases())
+      )
+    )
   );
 }
 
@@ -6056,6 +6069,389 @@ function xavPolNegBsxNzPrespillCases(): readonly unknown[] {
         ]
       ),
       "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+    ]
+  ];
+}
+
+/**
+ * Build an x86-64 Tier-2 `-v2` dump for loop-carried unique-call `(phi call:C#0 param:grad)` + per-phi heap-clean
+ * epoch `pc:*`: `mode` is `'ok` (clean loop), `'no-upd` (backedge omits `mov rdi, rax`), `'hwrite` (heap store before
+ * `l.load`), or `'two-calls` (two distinct call sites to callee in the loop).
+ */
+// local
+function xavT2R1074LoopPhiDump(mode: string): readonly unknown[] {
+  const f15 = [
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64"),
+    sym("f64")
+  ];
+  const cparams = cons(sym("val"), append(f15, [sym("f64")]));
+  const cabi = [[sym("raw-f64-v2")], cons(sym("params"), cparams), [sym("rets"), sym("val")]];
+  const clayout = [
+    [0n, sym("val"), sym("gpr"), 0n],
+    [1n, sym("f64"), sym("fp"), sym("xmm0")],
+    [2n, sym("f64"), sym("fp"), sym("xmm1")],
+    [3n, sym("f64"), sym("fp"), sym("xmm2")],
+    [4n, sym("f64"), sym("fp"), sym("xmm3")],
+    [5n, sym("f64"), sym("fp"), sym("xmm4")],
+    [6n, sym("f64"), sym("fp"), sym("xmm5")],
+    [7n, sym("f64"), sym("fp"), sym("xmm6")],
+    [8n, sym("f64"), sym("fp"), sym("xmm7")],
+    [9n, sym("f64"), sym("fp"), sym("xmm8")],
+    [10n, sym("f64"), sym("fp"), sym("xmm9")],
+    [11n, sym("f64"), sym("fp"), sym("xmm10")],
+    [12n, sym("f64"), sym("fp"), sym("xmm11")],
+    [13n, sym("f64"), sym("fp"), sym("xmm12")],
+    [14n, sym("f64"), sym("fp"), sym("xmm13")],
+    [15n, sym("f64"), sym("fp"), sym("xmm14")],
+    [16n, sym("f64"), sym("tier2"), 0n]
+  ];
+  const airCal = [
+    sym("func"),
+    "f_lp",
+    [
+      [sym("g"), sym("val")],
+      [sym("a0"), sym("f64")],
+      [sym("a1"), sym("f64")],
+      [sym("a2"), sym("f64")],
+      [sym("a3"), sym("f64")],
+      [sym("a4"), sym("f64")],
+      [sym("a5"), sym("f64")],
+      [sym("a6"), sym("f64")],
+      [sym("a7"), sym("f64")],
+      [sym("a8"), sym("f64")],
+      [sym("a9"), sym("f64")],
+      [sym("a10"), sym("f64")],
+      [sym("a11"), sym("f64")],
+      [sym("a12"), sym("f64")],
+      [sym("a13"), sym("f64")],
+      [sym("a14"), sym("f64")],
+      [sym("s0"), sym("f64")]
+    ],
+    sym("->"),
+    [sym("val")],
+    [sym("attrs"), [sym("conv"), sym("raw-f64-v2")]],
+    [sym("block"), sym("entry"), null, [sym("ret"), sym("g")]]
+  ];
+  const airLoop = (al_eq(mode, sym("hwrite")) ? [
+    sym("block"),
+    sym("body"),
+    [[sym("bp"), sym("val")]],
+    [sym("l.store"), [sym("type"), sym("f64")], sym("bp"), [sym("i"), 59n], sym("x")],
+    [
+      sym("="),
+      [sym("lv"), sym("f64")],
+      [sym("l.load"), [sym("type"), sym("f64")], sym("bp"), [sym("i"), 59n]]
+    ],
+    [
+      sym("="),
+      [sym("r"), sym("val")],
+      [
+        sym("call"),
+        [sym("sym"), sym("f_lp")],
+        sym("bp"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("lv")
+      ],
+      [sym("attr"), sym("abi"), cabi]
+    ],
+    [sym("jump"), sym("body"), sym("r")]
+  ] : (al_eq(mode, sym("two-calls")) ? [
+    sym("block"),
+    sym("body"),
+    [[sym("bp"), sym("val")]],
+    [
+      sym("="),
+      [sym("lv"), sym("f64")],
+      [sym("l.load"), [sym("type"), sym("f64")], sym("bp"), [sym("i"), 59n]]
+    ],
+    [
+      sym("="),
+      [sym("r0"), sym("val")],
+      [
+        sym("call"),
+        [sym("sym"), sym("f_lp")],
+        sym("bp"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("lv")
+      ],
+      [sym("attr"), sym("abi"), cabi]
+    ],
+    [
+      sym("="),
+      [sym("r"), sym("val")],
+      [
+        sym("call"),
+        [sym("sym"), sym("f_lp")],
+        sym("r0"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("lv")
+      ],
+      [sym("attr"), sym("abi"), cabi]
+    ],
+    [sym("jump"), sym("body"), sym("r")]
+  ] : [
+    sym("block"),
+    sym("body"),
+    [[sym("bp"), sym("val")]],
+    [
+      sym("="),
+      [sym("lv"), sym("f64")],
+      [sym("l.load"), [sym("type"), sym("f64")], sym("bp"), [sym("i"), 59n]]
+    ],
+    [
+      sym("="),
+      [sym("r"), sym("val")],
+      [
+        sym("call"),
+        [sym("sym"), sym("f_lp")],
+        sym("bp"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("x"),
+        sym("lv")
+      ],
+      [sym("attr"), sym("abi"), cabi]
+    ],
+    [sym("jump"), sym("body"), sym("r")]
+  ]));
+  const mirCal = [
+    "xfn_f_lp",
+    0n,
+    16n,
+    0n,
+    [
+      [0n, "xfn_f_lp"],
+      [18n, 5n],
+      [1n, 5n, 4n],
+      [20n, 0n],
+      [12n, 4n, 8n],
+      [95n, 0n, 5n, 16n],
+      [1n, 0n, 7n],
+      [1n, 4n, 5n],
+      [19n, 5n],
+      [21n]
+    ],
+    null,
+    [
+      sym("ev"),
+      1n,
+      [sym("air-fn"), "f_lp"],
+      [
+        sym("tier2-v1"),
+        [sym("sig"), cons(sym("params"), cparams), [sym("rets"), sym("val")], [sym("raw-f64-v2")]],
+        cons(sym("layout"), clayout),
+        1n,
+        0n,
+        [sym("entry-copy"), 5n, 6n, [0n, "s0", 5n, 0n]],
+        [sym("calls")]
+      ]
+    ]
+  ];
+  const mirBody = (al_eq(mode, sym("no-upd")) ? [
+    [0n, "xfn_lp_drv"],
+    [18n, 5n],
+    [1n, 5n, 4n],
+    [20n, 1n],
+    [18n, 3n],
+    [12n, 4n, 16n],
+    [1n, 3n, 7n],
+    [0n, 9801n],
+    [95n, 1n, 7n, 59n],
+    [96n, 4n, 0n, 1n],
+    [9n, "xfn_f_lp"],
+    [1n, 7n, 3n],
+    [7n, 9801n]
+  ] : (al_eq(mode, sym("hwrite")) ? [
+    [0n, "xfn_lp_drv"],
+    [18n, 5n],
+    [1n, 5n, 4n],
+    [20n, 0n],
+    [12n, 4n, 24n],
+    [0n, 9801n],
+    [96n, 7n, 59n, 0n],
+    [95n, 1n, 7n, 59n],
+    [96n, 4n, 0n, 1n],
+    [9n, "xfn_f_lp"],
+    [1n, 7n, 0n],
+    [7n, 9801n]
+  ] : (al_eq(mode, sym("two-calls")) ? [
+    [0n, "xfn_lp_drv"],
+    [18n, 5n],
+    [1n, 5n, 4n],
+    [20n, 0n],
+    [12n, 4n, 24n],
+    [0n, 9801n],
+    [95n, 1n, 7n, 59n],
+    [96n, 4n, 0n, 1n],
+    [9n, "xfn_f_lp"],
+    [1n, 7n, 0n],
+    [96n, 4n, 0n, 1n],
+    [9n, "xfn_f_lp"],
+    [1n, 7n, 0n],
+    [7n, 9801n]
+  ] : [
+    [0n, "xfn_lp_drv"],
+    [18n, 5n],
+    [1n, 5n, 4n],
+    [20n, 0n],
+    [12n, 4n, 24n],
+    [0n, 9801n],
+    [95n, 1n, 7n, 59n],
+    [96n, 4n, 0n, 1n],
+    [9n, "xfn_f_lp"],
+    [1n, 7n, 0n],
+    [7n, 9801n]
+  ])));
+  const t2Calls = (al_eq(mode, sym("no-upd")) ? [[10n, "xfn_f_lp", 1n, [0n, "lv", 9n]]] : (al_eq(mode, sym("hwrite")) ? [[9n, "xfn_f_lp", 1n, [0n, "lv", 8n]]] : (al_eq(mode, sym("two-calls")) ? [[8n, "xfn_f_lp", 1n, [0n, "lv", 7n]], [11n, "xfn_f_lp", 1n, [0n, "lv", 10n]]] : [[8n, "xfn_f_lp", 1n, [0n, "lv", 7n]]])));
+  return [
+    sym("xa-air-mir-dump-v2"),
+    "m4b",
+    null,
+    [
+      sym("air-module"),
+      "m",
+      airCal,
+      [
+        sym("func"),
+        "lp_drv",
+        [[sym("grad"), sym("val")], [sym("x"), sym("f64")]],
+        sym("->"),
+        [sym("val")],
+        [sym("attrs")],
+        [
+          sym("block"),
+          sym("entry"),
+          [[sym("grad"), sym("val")], [sym("x"), sym("f64")]],
+          [sym("jump"), sym("body"), sym("grad")]
+        ],
+        airLoop
+      ]
+    ],
+    [
+      mirCal,
+      [
+        "xfn_lp_drv",
+        (al_eq(mode, sym("no-upd")) ? 1n : 0n),
+        32n,
+        0n,
+        mirBody,
+        null,
+        [
+          sym("ev"),
+          1n,
+          [sym("air-fn"), "lp_drv"],
+          [
+            sym("tier2-v1"),
+            [sym("sig"), [sym("params"), sym("val"), sym("f64")], [sym("rets"), sym("val")], sym("legacy")],
+            [sym("layout"), [0n, sym("val"), sym("gpr"), 0n], [1n, sym("f64"), sym("fp"), sym("xmm0")]],
+            0n,
+            16n,
+            [sym("entry-copy"), 0n, 0n],
+            cons(sym("calls"), t2Calls)
+          ]
+        ]
+      ]
+    ]
+  ];
+}
+
+/** Positive x86-64 Tier-2 loop-carried unique-call `(phi ...)` + `pc:*` fixture (R1074). */
+// local
+function xavT2PosR1074LoopPhiCases(): readonly unknown[] {
+  return [["t2-pos-r1074-loop-phi-uniq-call", null, xavT2R1074LoopPhiDump(sym("ok"))]];
+}
+
+/**
+ * Negative x86-64 Tier-2 loop-carried `(phi ...)` fixtures (R1074): missing backedge update, heap write before load,
+ * and two calls to the same callee in one loop.
+ */
+// local
+function xavT2NegR1074LoopPhiCases(): readonly unknown[] {
+  return [
+    [
+      "t2-neg-r1074-loop-phi-missing-backedge",
+      null,
+      xavT2R1074LoopPhiDump(sym("no-upd")),
+      "Tier-2 out slot 0 stores token 'inst:8', expected '(load (phi call:f_lp#0 param:grad) 59)' for 'lv'"
+    ],
+    [
+      "t2-neg-r1074-loop-phi-heap-write-before-load",
+      null,
+      xavT2R1074LoopPhiDump(sym("hwrite")),
+      "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
+    ],
+    [
+      "t2-neg-r1074-loop-phi-two-calls-in-loop",
+      null,
+      xavT2R1074LoopPhiDump(sym("two-calls")),
+      "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
     ]
   ];
 }

@@ -1467,6 +1467,7 @@ xav_t2_keep_call_tokens(Arch, Ks, Tmap, Acc) ->
                 case (is_list(K) andalso
                     (((al_len(K) >= 2) andalso al_truthy(string_eq_at(K, 0, "m:"))) orelse
                         al_truthy(xav_t2_cc_key_p(K)) orelse
+                        al_truthy(xav_t2_us_key_p(K)) orelse
                         (K =:= "sp") orelse
                         (K =:= "f64clean") orelse
                         al_truthy(xav_t2_callee_saved_key_p(Arch, K)))) of
@@ -1547,6 +1548,7 @@ xav_t2_catch_keep_tokens(Ks, Tmap, Acc) ->
                 case (is_list(K) andalso
                     (((al_len(K) >= 2) andalso al_truthy(string_eq_at(K, 0, "m:"))) orelse
                         al_truthy(xav_t2_cc_key_p(K)) orelse
+                        al_truthy(xav_t2_us_key_p(K)) orelse
                         (K =:= "sp") orelse
                         (K =:= "f64clean"))) of
                     true -> al_put(Acc, K, maps:get(K, Tmap, nil));
@@ -1851,13 +1853,30 @@ end ++ Cname),
                         true -> maps:get(Ck_1, T1a, nil);
                         false -> 0
                     end,
+                    Uk = ("us:" ++ Cname),
+                    Me = al_str(Idx),
+                    PvU = al_map_get_or(T1a, Uk, nil),
+                    Nu = case (PvU =:= nil orelse PvU =:= []) of
+                        true -> Me;
+                        false -> case (PvU =:= Me) of
+                            true -> Me;
+                            false -> "!"
+                        end
+                    end,
+                    T1u = case al_truthy(IsAir) of
+                        true -> al_put(T1a, Uk, Nu);
+                        false -> T1a
+                    end,
                     case al_truthy(fixnump(K_1)) of
-                        true ->
-                            Ctok_1 = (Pfx ++ Cname ++ "#" ++ al_str(K_1)),
-                            al_put(al_put(al_put(T1a, Ck_1, al_wrap((K_1 + 1))), "f:0", Ctok_1), "g:0", Ctok_1);
-                        false ->
-                            Itok_1 = ("inst:" ++ al_str(Idx)),
-                            al_put(al_put(al_put(T1a, Ck_1, "?"), "f:0", Itok_1), "g:0", Itok_1)
+                        true -> Ctok_1 = (Pfx ++ Cname ++ "#" ++ al_str(K_1)),
+                        al_put(al_put(al_put(T1u, Ck_1, al_wrap((K_1 + 1))), "f:0", Ctok_1), "g:0", Ctok_1);
+                        false -> case (al_truthy(IsAir) andalso (Nu =:= Me)) of
+                            true -> Ctok_2 = ("call:" ++ Cname ++ "#0"),
+                            T1b = xav_t2_drop_tok_sub(maps:keys(T1u), Ctok_2, T1u),
+                            al_put(al_put(al_put(T1b, Ck_1, "?"), "f:0", Ctok_2), "g:0", Ctok_2);
+                            false -> Itok_1 = ("inst:" ++ al_str(Idx)),
+                            al_put(al_put(al_put(T1u, Ck_1, "?"), "f:0", Itok_1), "g:0", Itok_1)
+                        end
                     end
                 end
             end
@@ -2055,7 +2074,7 @@ xav_t2_air_collect_jumps(Blks, Bparams, Jmap) ->
             end
     end.
 
-%% Return the unanimous expected token for block parameter index `k` across all incoming `(jump ...)` arg lists, or nil.
+%% Return the joined expected token (unanimous or 2-way `(phi A B)`) for block param `k` across all incoming edges, or nil.
 % local
 % -spec xav_t2_air_jump_param_tok(any(), integer(), any(), any()) -> any().
 xav_t2_air_jump_param_tok(Jlists, K, AirToks, Cur) ->
@@ -2071,8 +2090,9 @@ xav_t2_air_jump_param_tok(Jlists, K, AirToks, Cur) ->
                 true -> nil;
                 false -> case (Cur =:= nil orelse Cur =:= []) of
                     true -> xav_t2_air_jump_param_tok(al_cdr(Jlists), K, AirToks, Tok);
-                    false -> case (Cur =:= Tok) of
-                        true -> xav_t2_air_jump_param_tok(al_cdr(Jlists), K, AirToks, Cur);
+                    false -> M = xav_t2_phi_meet(Cur, Tok),
+                    case is_list(M) of
+                        true -> xav_t2_air_jump_param_tok(al_cdr(Jlists), K, AirToks, M);
                         false -> nil
                     end
                 end
@@ -2519,32 +2539,58 @@ xav_t2_air_ccnt_fix(Blks) ->
             )
     end.
 
-%% Fixed-point iteration of AIR-L expected-token discovery across block bodies and unanimous `(jump ...)` block params.
+%% Fixed-point iteration of AIR-L expected-token discovery across block bodies and `(jump ...)` block params.
 % local
-% -spec xav_t2_air_tok_fix(any(), any(), any(), any(), any(), any(), any(), integer()) -> any().
-xav_t2_air_tok_fix(Blks, Bparams, Jmap, Hdirty, InCcnt, Acc, F64v, Steps) ->
-    R = xav_t2_air_tok_blks(Blks, Hdirty, InCcnt, Acc, F64v),
+% -spec xav_t2_air_tok_fix(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), integer()) -> any().
+xav_t2_air_tok_fix(Blks, Entry, Bmap, Bparams, Jmap, Hdirty, InCcnt, InUs, Acc, F64v, Steps) ->
+    InPc = xav_t2_air_pc_fix(
+        Entry,
+        Bmap,
+        Bparams,
+        Acc,
+        fun xav_t2_air_blk_writes_p/1,
+        fun xav_t2_air_term_succs/1
+    ),
+    R = xav_t2_air_tok_blks(Blks, Hdirty, InCcnt, InPc, InUs, Acc, F64v),
     Acc1 = al_nth(0, R),
     F64v1 = al_nth(1, R),
     Acc2 = xav_t2_air_prop_bparams(maps:keys(Bparams), Bparams, Jmap, Acc1),
     case ((Steps =< 1) orelse ((al_len(Acc2) =:= al_len(Acc)) andalso (al_len(F64v1) =:= al_len(F64v)))) of
         true -> Acc2;
-        false -> xav_t2_air_tok_fix(Blks, Bparams, Jmap, Hdirty, InCcnt, Acc2, F64v1, al_wrap((Steps - 1)))
+        false ->
+            xav_t2_air_tok_fix(
+                Blks,
+                Entry,
+                Bmap,
+                Bparams,
+                Jmap,
+                Hdirty,
+                InCcnt,
+                InUs,
+                Acc2,
+                F64v1,
+                al_wrap((Steps - 1))
+            )
     end.
 
 %% Build expected value-token map (`AIR-VID -> expected-token`) across all parameters and AIR-L blocks `blks`.
 % local
 xav_t2_build_air_tokens(Params, Blks) ->
     {values, Bparams, Jmap} = xav_t2_air_collect_jumps(Blks, #{}, #{}),
+    {values, Entry, Bmap} = xav_t2_air_bmap(Blks, #{}, nil),
     Hdirty = xav_t2_air_dirty_fix(Blks, #{}, al_wrap((2 + xav_list_len(Blks)))),
     InCcnt = xav_t2_air_ccnt_fix(Blks),
+    InUs = xav_t2_air_us_fix(Entry, Bmap, fun xav_t2_air_term_succs/1),
     F64v0 = xav_t2_air_f64_params(Params, #{}),
     xav_t2_air_tok_fix(
         Blks,
+        Entry,
+        Bmap,
         Bparams,
         Jmap,
         Hdirty,
         InCcnt,
+        InUs,
         xav_t2_air_tok_params(Params, #{}),
         F64v0,
         6
@@ -2590,9 +2636,9 @@ xav_t2_air_heap_write_p(Op, Rhs) ->
     end.
 
 %% Walk AIR-L blocks `blks` recording expected tokens for constants, copies, refinements, FP ops, conversions & calls
-%% using each block's CFG-computed entry call-ordinal map from `in-ccnt`.
+%% using each block's CFG-computed entry call-ordinal map (`in-ccnt`), clean phi-epoch (`in-pc`), and single-site (`in-us`).
 % local
-xav_t2_air_tok_blks(Blks, Hdirty, InCcnt, Acc, F64v) ->
+xav_t2_air_tok_blks(Blks, Hdirty, InCcnt, InPc, InUs, Acc, F64v) ->
     case (not (is_list(Blks) andalso Blks =/= [])) of
         true -> [Acc, F64v];
         false ->
@@ -2600,14 +2646,16 @@ xav_t2_air_tok_blks(Blks, Hdirty, InCcnt, Acc, F64v) ->
             case (not ((is_list(Blk) andalso Blk =/= []) andalso
                 (xav_air_id(al_car(Blk)) =:= "block") andalso
                 (xav_list_len(Blk) >= 4))) of
-                true -> xav_t2_air_tok_blks(al_cdr(Blks), Hdirty, InCcnt, Acc, F64v);
+                true -> xav_t2_air_tok_blks(al_cdr(Blks), Hdirty, InCcnt, InPc, InUs, Acc, F64v);
                 false ->
                     Bnm = xav_air_id(al_nth(1, Blk)),
                     F64v0 = xav_t2_air_f64_params(al_nth(2, Blk), F64v),
                     Body = xav_t2_air_blk_body(Blk),
                     Cc0 = al_map_get_or(InCcnt, Bnm, nil),
-                    R = xav_t2_air_tok_body(Body, Acc, Cc0, F64v0, (not maps:is_key(Bnm, Hdirty))),
-                    xav_t2_air_tok_blks(al_cdr(Blks), Hdirty, InCcnt, al_nth(0, R), al_nth(2, R))
+                    Pc0 = al_map_get_or(InPc, Bnm, #{}),
+                    Us0 = al_map_get_or(InUs, Bnm, #{}),
+                    R = xav_t2_air_tok_body(Body, Bnm, 0, Acc, Cc0, F64v0, (not maps:is_key(Bnm, Hdirty)), Pc0, Us0),
+                    xav_t2_air_tok_blks(al_cdr(Blks), Hdirty, InCcnt, InPc, InUs, al_nth(0, R), al_nth(2, R))
             end
     end.
 
@@ -2640,10 +2688,10 @@ xav_t2_air_f64_unbox_load_p(Rhs, F64v) ->
         maps:is_key(xav_air_id(al_nth(2, Rhs)), F64v)).
 
 %% Record expected tokens for one AIR-L block body `forms`, tracking path-sensitive per-callee call ordinals in `ccnt`
-%% (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, and `hclean`.
+%% (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, `hclean`, per-phi clean epoch `pc`, and single-site map `us`.
 % local
-% -spec xav_t2_air_tok_body(any(), any(), any(), any(), boolean()) -> any().
-xav_t2_air_tok_body(Forms, Acc, Ccnt, F64v, Hclean) ->
+% -spec xav_t2_air_tok_body(any(), string(), integer(), any(), any(), any(), boolean(), any(), any()) -> any().
+xav_t2_air_tok_body(Forms, Bnm, Si, Acc, Ccnt, F64v, Hclean, Pc, Us) ->
     case (not (is_list(Forms) andalso Forms =/= [])) of
         true -> [Acc, Ccnt, F64v, Hclean];
         false ->
@@ -2659,30 +2707,46 @@ xav_t2_air_tok_body(Forms, Acc, Ccnt, F64v, Hclean) ->
                         true -> xav_air_id(al_car(F));
                         false -> ""
                     end,
-                    Hc1 = case (is_list(Fop) andalso al_truthy(xav_t2_air_heap_write_p(Fop, F))) of
+                    Hw = case is_list(Fop) of true -> xav_t2_air_heap_write_p(Fop, F); false -> nil end,
+                    Hc1 = case al_truthy(Hw) of
                         true -> nil;
                         false -> Hclean
                     end,
-                    Cc1 = case ((not (Ccnt =:= nil orelse Ccnt =:= [])) andalso
-                        ((Fop =:= "call") orelse (Fop =:= "call.dir") orelse (Fop =:= "l.call.dir")) andalso
+                    Pc1 = case al_truthy(Hw) of
+                        true -> #{};
+                        false -> Pc
+                    end,
+                    Cn0 = case (((Fop =:= "call") orelse (Fop =:= "call.dir") orelse (Fop =:= "l.call.dir")) andalso
                         (xav_list_len(F) >= 2)) of
+                        true -> xav_t2_air_call_name(al_nth(1, F));
+                        false -> nil
+                    end,
+                    Cc1 = case ((not (Ccnt =:= nil orelse Ccnt =:= [])) andalso is_list(Cn0) andalso (al_len(Cn0) > 0)) of
                         true ->
-                            Cn = xav_t2_air_call_name(al_nth(1, F)),
-                            case (is_list(Cn) andalso (al_len(Cn) > 0)) of
-                                true ->
-                                    K = case maps:is_key(Cn, Ccnt) of
-                                        true -> maps:get(Cn, Ccnt, nil);
-                                        false -> 0
-                                    end,
-                                    al_put(Ccnt, Cn, case al_truthy(fixnump(K)) of
+                            K = case maps:is_key(Cn0, Ccnt) of
+                                true -> maps:get(Cn0, Ccnt, nil);
+                                false -> 0
+                            end,
+                            al_put(Ccnt, Cn0, case al_truthy(fixnump(K)) of
     true -> al_wrap((K + 1));
     false -> "?"
 end);
-                                false -> Ccnt
-                            end;
                         false -> Ccnt
                     end,
-                    xav_t2_air_tok_body(al_cdr(Forms), Acc, Cc1, F64v, Hc1);
+                    Us1 = case (is_list(Cn0) andalso (al_len(Cn0) > 0)) of
+                        true ->
+                            Sid = (Bnm ++ ":" ++ al_str(Si)),
+                            Pv = al_map_get_or(Us, Cn0, nil),
+                            al_put(Us, Cn0, case (Pv =:= nil orelse Pv =:= []) of
+    true -> Sid;
+    false -> case (Pv =:= Sid) of
+        true -> Sid;
+        false -> "!"
+    end
+end);
+                        false -> Us
+                    end,
+                    xav_t2_air_tok_body(al_cdr(Forms), Bnm, al_wrap((Si + 1)), Acc, Cc1, F64v, Hc1, Pc1, Us1);
                 false ->
                     Vid = xav_air_id(al_car(al_nth(1, F))),
                     Rhs = al_nth(2, F),
@@ -2694,9 +2758,14 @@ end);
                         true -> xav_list_len(Rhs);
                         false -> 0
                     end,
-                    Hc1_1 = case (is_list(Op) andalso al_truthy(xav_t2_air_heap_write_p(Op, Rhs))) of
+                    Hw_1 = case is_list(Op) of true -> xav_t2_air_heap_write_p(Op, Rhs); false -> nil end,
+                    Hc1_1 = case al_truthy(Hw_1) of
                         true -> nil;
                         false -> Hclean
+                    end,
+                    Pc1_1 = case al_truthy(Hw_1) of
+                        true -> #{};
+                        false -> Pc
                     end,
                     IsF64b = case (Op =:= "h.f64.box") of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
@@ -2717,6 +2786,22 @@ end);
                     case (((Op =:= "call") orelse (Op =:= "call.dir") orelse (Op =:= "l.call.dir")) andalso (N >= 2)) of
                         true ->
                             Cname = xav_t2_air_call_name(al_nth(1, Rhs)),
+                            Sid_1 = (Bnm ++ ":" ++ al_str(Si)),
+                            Pv_1 = case (is_list(Cname) andalso (al_len(Cname) > 0)) of
+                                true -> al_map_get_or(Us, Cname, nil);
+                                false -> nil
+                            end,
+                            Nu = case (Pv_1 =:= nil orelse Pv_1 =:= []) of
+                                true -> Sid_1;
+                                false -> case (Pv_1 =:= Sid_1) of
+                                    true -> Sid_1;
+                                    false -> "!"
+                                end
+                            end,
+                            Us1_1 = case (is_list(Cname) andalso (al_len(Cname) > 0)) of
+                                true -> al_put(Us, Cname, Nu);
+                                false -> Us
+                            end,
                             case (is_list(Cname) andalso (al_len(Cname) > 0) andalso (not (Ccnt =:= nil orelse Ccnt =:= []))) of
                                 true ->
                                     K_1 = case maps:is_key(Cname, Ccnt) of
@@ -2728,14 +2813,33 @@ end);
                                             Tok = ("call:" ++ Cname ++ "#" ++ al_str(K_1)),
                                             xav_t2_air_tok_body(
                                                 al_cdr(Forms),
+                                                Bnm,
+                                                al_wrap((Si + 1)),
                                                 al_put(Acc, Vid, Tok),
                                                 al_put(Ccnt, Cname, al_wrap((K_1 + 1))),
                                                 F64v1,
-                                                nil
+                                                nil,
+                                                #{},
+                                                Us1_1
                                             );
-                                        false -> xav_t2_air_tok_body(al_cdr(Forms), Acc, al_put(Ccnt, Cname, "?"), F64v1, nil)
+                                        false ->
+                                            Acc1 = case (Nu =:= Sid_1) of
+                                                true -> al_put(Acc, Vid, ("call:" ++ Cname ++ "#0"));
+                                                false -> Acc
+                                            end,
+                                            xav_t2_air_tok_body(
+                                                al_cdr(Forms),
+                                                Bnm,
+                                                al_wrap((Si + 1)),
+                                                Acc1,
+                                                al_put(Ccnt, Cname, "?"),
+                                                F64v1,
+                                                nil,
+                                                #{},
+                                                Us1_1
+                                            )
                                     end;
-                                false -> xav_t2_air_tok_body(al_cdr(Forms), Acc, Ccnt, F64v1, nil)
+                                false -> xav_t2_air_tok_body(al_cdr(Forms), Bnm, al_wrap((Si + 1)), Acc, Ccnt, F64v1, nil, #{}, Us1_1)
                             end;
                         false ->
                             Tok_1 = case ((Op =:= "l.bitcast") andalso (N >= 3)) of
@@ -2823,10 +2927,12 @@ end);
                                                                             (N >= 4) andalso
                                                                             al_pairp(al_nth(3, Rhs)) andalso
                                                                             (xav_air_id(al_car(al_nth(3, Rhs))) =:= "i") andalso
-                                                                            al_truthy(fixnump(al_nth(1, al_nth(3, Rhs)))) andalso
-                                                                            (al_truthy(Hclean) orelse al_truthy(xav_t2_air_f64_unbox_load_p(Rhs, F64v1)))) of
+                                                                            al_truthy(fixnump(al_nth(1, al_nth(3, Rhs))))) of
                                                                             true -> Ta_6 = xav_t2_air_op_tok(al_nth(2, Rhs), Acc),
-                                                                            case is_list(Ta_6) of
+                                                                            case (is_list(Ta_6) andalso
+                                                                                (al_truthy(Hclean) orelse
+                                                                                    al_truthy(xav_t2_air_f64_unbox_load_p(Rhs, F64v1)) orelse
+                                                                                    maps:is_key(Ta_6, Pc))) of
                                                                                 true -> ("(load " ++ Ta_6 ++ " " ++ al_str(al_nth(1, al_nth(3, Rhs))) ++ ")");
                                                                                 false -> nil
                                                                             end;
@@ -2852,13 +2958,17 @@ end);
                             end,
                             xav_t2_air_tok_body(
                                 al_cdr(Forms),
+                                Bnm,
+                                al_wrap((Si + 1)),
                                 case is_list(Tok_1) of
                                     true -> al_put(Acc, Vid, Tok_1);
                                     false -> Acc
                                 end,
                                 Ccnt,
                                 F64v1,
-                                Hc1_1
+                                Hc1_1,
+                                Pc1_1,
+                                Us
                             )
                     end
             end
@@ -2987,10 +3097,14 @@ xav_t2_heap_base_tok_p(Tok) ->
                                     case xav_str_starts_with_p(Tok, "(load ") of
                                         AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                         _ ->
-                                            case xav_str_starts_with_p(Tok, "rodata:") of
+                                            case xav_str_starts_with_p(Tok, "(phi ") of
                                                 AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
                                                 _ ->
-                                                    (Tok =:= "clo:self")
+                                                    case xav_str_starts_with_p(Tok, "rodata:") of
+                                                        AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                        _ ->
+                                                            (Tok =:= "clo:self")
+                                                    end
                                             end
                                     end
                             end
@@ -3141,13 +3255,13 @@ end);
             false -> case ((not (Mkind =:= 7)) andalso ((Base =:= 4) orelse (Base =:= 5))) of
                 true -> xav_t2_drop_all_mem(maps:keys(Tmap), Tmap);
                 false -> case ((not (Mkind =:= 7)) andalso al_truthy(xav_t2_heap_base_tok_p(Bt))) of
-                    true -> T0 = maps:remove("hclean", Tmap),
+                    true -> T0 = xav_t2_drop_hclean(Tmap),
                     Ov = ((Width =< 0) orelse ((Disp < 11) andalso (3 < al_wrap((Disp + Width))))),
                     case (al_truthy(Ov) andalso (not al_truthy(xav_t2_fresh_alloc_tok_p(Bt)))) of
                         true -> maps:remove("f64clean", T0);
                         false -> T0
                     end;
-                    false -> xav_t2_drop_all_mem(maps:keys(Tmap), maps:remove("f64clean", maps:remove("hclean", Tmap)))
+                    false -> xav_t2_drop_all_mem(maps:keys(Tmap), maps:remove("f64clean", xav_t2_drop_hclean(Tmap)))
                 end
             end
         end
@@ -3228,7 +3342,7 @@ xav_t2_step_tok_x64(Ins, Idx, Rmap, ProSp, LblToAir, Tmap) ->
                                                     true -> xav_t2_step_tok_x64_default(
                                                         Ins,
                                                         Idx,
-                                                        xav_t2_drop_all_mem(maps:keys(Tmap), maps:remove("f64clean", maps:remove("hclean", Tmap)))
+                                                        xav_t2_drop_all_mem(maps:keys(Tmap), maps:remove("f64clean", xav_t2_drop_hclean(Tmap)))
                                                     );
                                                     false -> case ((Op =:= 4) andalso
                                                         (xav_list_len(Ins) >= 3) andalso
@@ -3445,7 +3559,8 @@ end ++ al_str(al_nth(1, Ins))),
 end);
                                                                                                                     false -> case (al_truthy(xav_t2_heap_base_tok_p(Bt)) andalso
                                                                                                                         (maps:is_key("hclean", Tmap) orelse
-                                                                                                                            ((al_nth(3, Ins) =:= 3) andalso maps:is_key("f64clean", Tmap)))) of
+                                                                                                                            ((al_nth(3, Ins) =:= 3) andalso maps:is_key("f64clean", Tmap)) orelse
+                                                                                                                            maps:is_key(("pc:" ++ Bt), Tmap))) of
                                                                                                                         true -> al_put(Tmap, Dk_8, ("(load " ++ Bt ++ " " ++ al_str(al_nth(3, Ins)) ++ ")"));
                                                                                                                         false -> al_put(Tmap, Dk_8, ("inst:" ++ al_str(Idx)))
                                                                                                                     end
@@ -3662,12 +3777,12 @@ xav_t2_step_store_a64(Ins, Idx, Base, Lo, Hi, Tmap) ->
                 false -> case ((Base =:= 29) orelse (Base =:= 31)) of
                     true -> xav_t2_drop_all_mem(maps:keys(Tmap), Tmap);
                     false -> case ((not (Base =:= 28)) andalso al_truthy(xav_t2_heap_base_tok_p(Bt))) of
-                        true -> T0 = maps:remove("hclean", Tmap),
+                        true -> T0 = xav_t2_drop_hclean(Tmap),
                         case ((Lo < 11) andalso (3 < Hi) andalso (not al_truthy(xav_t2_fresh_alloc_tok_p(Bt)))) of
                             true -> maps:remove("f64clean", T0);
                             false -> T0
                         end;
-                        false -> xav_t2_drop_all_mem(maps:keys(Tmap), maps:remove("f64clean", maps:remove("hclean", Tmap)))
+                        false -> xav_t2_drop_all_mem(maps:keys(Tmap), maps:remove("f64clean", xav_t2_drop_hclean(Tmap)))
                     end
                 end
             end
@@ -4023,7 +4138,8 @@ end);
 end);
                                                                                                         false -> case (al_truthy(xav_t2_heap_base_tok_p(Bt)) andalso
                                                                                                             (maps:is_key("hclean", Tmap) orelse
-                                                                                                                ((al_nth(3, Ins) =:= 3) andalso maps:is_key("f64clean", Tmap)))) of
+                                                                                                                ((al_nth(3, Ins) =:= 3) andalso maps:is_key("f64clean", Tmap)) orelse
+                                                                                                                maps:is_key(("pc:" ++ Bt), Tmap))) of
                                                                                                             true -> al_put(Tmap, Dk_7, ("(load " ++ Bt ++ " " ++ al_str(al_nth(3, Ins)) ++ ")"));
                                                                                                             false -> al_put(Tmap, Dk_7, ("inst:" ++ al_str(Idx)))
                                                                                                         end
@@ -4070,8 +4186,8 @@ end);
                                                                                                         (not (B =:= 31)) andalso
                                                                                                         (not (B =:= 28)) andalso
                                                                                                         al_truthy(xav_t2_heap_base_tok_p(Bt_1))) of
-                                                                                                        true -> maps:remove("f64clean", maps:remove("hclean", Tmap));
-                                                                                                        false -> xav_t2_drop_all_mem(maps:keys(Tmap), maps:remove("f64clean", maps:remove("hclean", Tmap)))
+                                                                                                        true -> maps:remove("f64clean", xav_t2_drop_hclean(Tmap));
+                                                                                                        false -> xav_t2_drop_all_mem(maps:keys(Tmap), maps:remove("f64clean", xav_t2_drop_hclean(Tmap)))
                                                                                                     end,
                                                                                                     xav_t2_step_tok_a64_default(Ins, Idx, T1_1);
                                                                                                     false -> {values, IsSt, Base, Lo, Hi} = xav_t2_a64_store_span(Ins),
@@ -4134,12 +4250,12 @@ xav_t2_tmap_meet_cc2(Ks, M1, Acc) ->
             )
     end.
 
-%% Meet two token maps `m1` and `m2`: keep `(k . v)` iff `k` is in both maps with equal value `v`, and poison any
-%% disagreeing or one-sided `"cc:C"` call ordinal to `"?"`.
+%% Meet two token maps `m1` and `m2`: keep equal `(k . v)`, join 2-way `(phi A B)` base tokens on value keys (minting
+%% `"pc:<phi>"` when neither side carried `phi` dirty), join `"us:*"` single-site call maps, and poison `"cc:C"` to `"?"`.
 % local
 xav_t2_tmap_meet(Ks, M1, M2, Acc) ->
     case (not (is_list(Ks) andalso Ks =/= [])) of
-        true -> xav_t2_tmap_meet_cc2(maps:keys(M2), M1, Acc);
+        true -> xav_t2_tmap_meet_us2(maps:keys(M2), M1, M2, xav_t2_tmap_meet_cc2(maps:keys(M2), M1, Acc));
         false ->
             K = al_car(Ks),
             xav_t2_tmap_meet(
@@ -4148,9 +4264,28 @@ xav_t2_tmap_meet(Ks, M1, M2, Acc) ->
                 M2,
                 case (maps:is_key(K, M2) andalso (maps:get(K, M1, nil) =:= maps:get(K, M2, nil))) of
                     true -> al_put(Acc, K, maps:get(K, M1, nil));
-                    false -> case al_truthy(xav_t2_cc_key_p(K)) of
-                        true -> al_put(Acc, K, "?");
-                        false -> Acc
+                    false -> case al_truthy(xav_t2_us_key_p(K)) of
+                        true -> al_put(Acc, K, case maps:is_key(K, M2) of
+                    true -> "!";
+                    false -> maps:get(K, M1, nil)
+                end);
+                        false -> case (maps:is_key(K, M2) andalso al_truthy(xav_t2_val_key_p(K))) of
+                            true -> J = xav_t2_phi_meet(maps:get(K, M1, nil), maps:get(K, M2, nil)),
+                            case is_list(J) of
+                                true ->
+                                    A1 = al_put(Acc, K, J),
+                                    case (al_truthy(xav_str_starts_with_p(J, "(phi ")) andalso
+                                        al_truthy(xav_t2_phi_can_mint_p(M1, M2, J))) of
+                                        true -> al_put(A1, ("pc:" ++ J), "1");
+                                        false -> A1
+                                    end;
+                                false -> Acc
+                            end;
+                            false -> case al_truthy(xav_t2_cc_key_p(K)) of
+                                true -> al_put(Acc, K, "?");
+                                false -> Acc
+                            end
+                        end
                     end
                 end
             )

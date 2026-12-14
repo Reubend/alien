@@ -6371,7 +6371,10 @@ def xav_run_a64_selftest(comp: str, td: str, rt_a: list[Any], verbose) -> list[A
                                                                                                                                                                                                                 xav_a64_neg_r191h_cases_b(),
                                                                                                                                                                                                                 append(
                                                                                                                                                                                                                     xav_a64_neg_r191h_cases_c(),
-                                                                                                                                                                                                                    append(xav_a64_neg_r191i_cases(), append(xav_a64_neg_m8_interproc_cases(), xav_a64_neg_csp_cases()))
+                                                                                                                                                                                                                    append(
+                                                                                                                                                                                                                        xav_a64_neg_r191i_cases(),
+                                                                                                                                                                                                                        append(xav_a64_neg_m8_interproc_cases(), append(xav_a64_neg_r1074_cases(), xav_a64_neg_csp_cases()))
+                                                                                                                                                                                                                    )
                                                                                                                                                                                                                 )
                                                                                                                                                                                                             )
                                                                                                                                                                                                         )
@@ -6466,7 +6469,10 @@ def xav_run_a64_selftest(comp: str, td: str, rt_a: list[Any], verbose) -> list[A
                                                                                     xav_a64_r191e_pos_cases(),
                                                                                     append(
                                                                                         xav_a64_r191f_pos_cases(),
-                                                                                        append(xav_a64_r191g_pos_cases(), append(xav_a64_r191h_pos_cases(), xav_a64_csp_pos_cases()))
+                                                                                        append(
+                                                                                            xav_a64_r191g_pos_cases(),
+                                                                                            append(xav_a64_r191h_pos_cases(), append(xav_a64_pos_r1074_cases(), xav_a64_csp_pos_cases()))
+                                                                                        )
                                                                                     )
                                                                                 )
                                                                             )

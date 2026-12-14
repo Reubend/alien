@@ -5621,7 +5621,10 @@ function xavA64StClone(st: readonly unknown[]): readonly unknown[] {
   ];
 }
 
-/** Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`. */
+/**
+ * Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`,
+ * or tightening an adjacent same-block `(mov-rr d r)` / `(mov-rr r sr)` copy to `u`.
+ */
 // local
 function xavA64StWithUbndAdd(st: readonly unknown[], imap: readonly unknown[], s: bigint, i0: bigint, r: bigint, u: bigint): readonly unknown[] {
   const st1 = xavA64StWithUbnd(st, r, u);
@@ -5629,7 +5632,17 @@ function xavA64StWithUbndAdd(st: readonly unknown[], imap: readonly unknown[], s
     return st1;
   } else {
     const p2 = al_at(imap, al_wrap((i0 - 2n)));
-    if ((al_eq(head(p2), sym("add-i")) &&
+    if ((al_eq(head(p2), sym("mov-rr")) &&
+      al_truthy(fixnump(xavI1(p2))) &&
+      al_truthy(fixnump(xavI2(p2))) &&
+      (xavI1(p2) >= 0n) &&
+      (xavI1(p2) < 30n) &&
+      (xavI2(p2) >= 0n) &&
+      (xavI2(p2) < 30n) &&
+      (!(xavI1(p2) === xavI2(p2))) &&
+      ((xavI1(p2) === r) || (xavI2(p2) === r)))) {
+      return xavA64StWithUbnd(st1, ((xavI1(p2) === r) ? xavI2(p2) : xavI1(p2)), u);
+    } else if ((al_eq(head(p2), sym("add-i")) &&
       al_equal(xavI1(p2), r) &&
       al_truthy(fixnump(xavI2(p2))) &&
       (xavI2(p2) >= 0n) &&

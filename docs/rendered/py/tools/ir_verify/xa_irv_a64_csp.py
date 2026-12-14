@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 169 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3670,10 +3670,10 @@ def xav_a64_gc_orrm_kill(ks: list[Any], om: XaiIntIntMap, wm: int) -> XaiIntIntM
             ) if ((k >= 600) and (k < 631)) else ((
                 al_bool((not al_num_eq((wm & xav_bit((v >> 5))), 0))) or
                 al_bool((not al_num_eq((wm & xav_bit((v & 31))), 0)))
-            ) if al_num_eq(k, 640) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 512)))), 0))) if ((k >= 512) and (k < 543)) else ((
+            ) if al_num_eq(k, 640) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 512)))), 0))) if ((k >= 512) and (k < 543)) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 800)))), 0))) if ((k >= 800) and (k < 831)) else ((
                 al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 256)))), 0))) or
                 al_bool((not al_num_eq((wm & xav_bit(v)), 0)))
-            ) if ((k >= 256) and (k < 287)) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 64)))), 0))) if ((k >= 64) and (k < 95)) else (al_bool((not al_num_eq((wm & xav_bit(v)), 0))) if (al_num_eq(k, 130) or al_num_eq(k, 132)) else ((al_bool((not al_num_eq((wm & xav_bit(k)), 0))) or al_bool((not al_num_eq((wm & v), 0)))) if ((k >= 0) and (k < 31)) else None)))))))
+            ) if ((k >= 256) and (k < 287)) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 64)))), 0))) if ((k >= 64) and (k < 95)) else (al_bool((not al_num_eq((wm & xav_bit(v)), 0))) if (al_num_eq(k, 130) or al_num_eq(k, 132)) else ((al_bool((not al_num_eq((wm & xav_bit(k)), 0))) or al_bool((not al_num_eq((wm & v), 0)))) if ((k >= 0) and (k < 31)) else None))))))))
             return xav_a64_gc_orrm_kill(tail(ks), (map_del(om, k) if al_truthy(hit) else om), wm)
 
 # Intersect two `orr-m` maps at a CFG join: bitmask-intersect `700..780` tag-proof sets, exact-match all other keys.
@@ -3725,6 +3725,52 @@ def xav_a64_gc_cset_om(st0: list[Any], s1: list[Any], rd: int, cc: Any) -> list[
             return s1
     else:
         return s1
+
+# Upgrade a proven-tagged stack slot `[x29 + w]` (`sl[w] == 1`) to `3` (`pfix`) on a proven `(slot & 7) == 0` edge.
+def xav_a64_gc_refine_slot_pfix(st: list[Any], w: int) -> list[Any]:
+    if ((w <= -16) and al_num_eq((w & 7), 0) and al_num_eq(al_map_get_or(al_at(st, 8), w, 2), 1)):
+        return map_put(st, 8, map_put(al_at(st, 8), w, 3))
+    else:
+        return st
+
+# Refine an NZCV stack-slot tag-test (`om[850] == w`) to `pfix` on a matching `bcond` edge (`eq` taken / `ne` fallthrough).
+def xav_a64_gc_bcond_slot_pfix(st: list[Any], top: str, ok_p: bool) -> list[Any]:
+    if (al_eq(top, sym("bcond")) and al_truthy(ok_p) and (850 in al_at(st, 15))):
+        return xav_a64_gc_refine_slot_pfix(st, (al_at(st, 15)).get(850))
+    else:
+        return st
+
+# Record GPR tag-test (`om[700+rd] = fm`) and stack-slot tag-test (`om[800+rd] = w` from `om[512+rn]`) after `and-bm rd rn 0 2`.
+def xav_a64_gc_andbm_slot_om(s1: list[Any], om: XaiIntIntMap, is_t7: bool, rd: int, rn: int, fm: int) -> list[Any]:
+    if (not ((rd >= 0) and (rd < 31))):
+        return s1
+    else:
+        m0 = al_at(s1, 15)
+        m1 = (map_put(m0, al_wrap((700 + rd)), fm) if (not al_num_eq(fm, 0)) else m0)
+        sw = (
+            om.get(al_wrap((512 + rn)))
+            if (al_truthy(is_t7) and (rn >= 0) and (rn < 31) and (al_wrap((512 + rn)) in om))
+            else 0
+        )
+        m2 = (map_put(m1, al_wrap((800 + rd)), sw) if ((sw <= -16) and al_num_eq((sw & 7), 0)) else m1)
+        if al_eq(m2, m0):
+            return s1
+        else:
+            return map_put(s1, 15, m2)
+
+# Update NZCV stack-slot tag-test `om[850]` on a flag-setting instruction: bind `om[800+r]` on `cmp-i r 0`, else clear.
+def xav_a64_gc_cmp_slot_om(om: XaiIntIntMap, op: str, r: Any, imm: Any) -> XaiIntIntMap:
+    if (al_eq(op, sym("cmp-i")) and
+        al_equal(imm, 0) and
+        al_truthy(fixnump(r)) and
+        (r >= 0) and
+        (r < 31) and
+        (al_wrap((800 + r)) in om)):
+        return map_put(om, 850, om.get(al_wrap((800 + r))))
+    elif (850 in om):
+        return map_del(om, 850)
+    else:
+        return om
 
 # True when `ins` at `imap[i]` is either an `ro` string load or a verified-AIR-L in-bounds tag-2 string payload read.
 def xav_a64_sa_str_pay_ld_p(op: str, ins: list[Any], imap: list[Any], i: int, sp_off, xlens: XaiStrIntMap) -> bool:

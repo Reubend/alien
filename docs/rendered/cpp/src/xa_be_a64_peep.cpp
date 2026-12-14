@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 217 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 218 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -499,6 +499,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_a64_own_nth_op(auto op, auto iv, auto dv, auto i, auto k);
 [[nodiscard]] AlVal xa_be_a64_own_last_op(auto op, auto iv, auto dv, auto e);
 [[nodiscard]] AlVal xa_be_a64_own_last_writes(auto r, auto iv, auto dv, auto e);
+[[nodiscard]] AlVal xa_be_a64_own_last_nonmov_writes(auto r, auto iv, auto dv, auto e);
 [[nodiscard]] AlVal xa_be_a64_own_run_end(auto m, auto j, auto n);
 [[nodiscard]] AlVal xa_be_a64_own_next_fwd(auto m, auto j, auto n, auto pa, auto ni);
 [[nodiscard]] AlVal xa_be_a64_own_uniq(auto ov, auto dv, auto i, auto o);
@@ -2947,6 +2948,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_a64_own_source(auto ins, auto iv, auto dv, auto nth) {
   const auto ds = xa_be_a64_ev_dst_regs(ins);
   const auto kw = al_if(al_is_null(ds), [&]() { return int64_t{-1}; }, [&]() { return xa_be_a64_own_last_writes(al_head(ds), iv, dv, al_len(dv)); });
+  const auto kwn = [&]() -> AlVal {
+    if (al_is_null(ds) ||
+      al_truthy(al_member(al_head(ins), sexp(al_sym("mov-rr"), al_sym("fmov-dd"))))) {
+      return int64_t{-1};
+    } else {
+      return xa_be_a64_own_last_nonmov_writes(al_head(ds), iv, dv, al_len(dv));
+    }
+  }();
   const auto km0 = al_if(al_is_pair(al_tail(al_tail(ins))), [&]() { return xa_be_a64_own_same_tail(ins, iv, dv, al_len(dv)); }, [&]() { return int64_t{-1}; });
   const auto km = [&]() -> AlVal {
     if (km0 >= int64_t{0}) {
@@ -2992,6 +3001,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return km;
   } else if (k >= int64_t{0}) {
     return k;
+  } else if (kwn >= int64_t{0}) {
+    return kwn;
   } else if (kw >= int64_t{0}) {
     return kw;
   } else {
@@ -3062,6 +3073,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_at(dv, al_fx_sub(e, int64_t{1}));
   } else {
     return xa_be_a64_own_last_writes(r, iv, dv, al_fx_sub(e, int64_t{1}));
+  }
+}
+
+/// Input index of the last non-move of dv[0, e) writing register `r`, or -1 (avoids attributing a fused ALU op to a
+/// later deleted `mov-rr`/`fmov-dd` that reused `r`).
+[[nodiscard]] AlVal xa_be_a64_own_last_nonmov_writes(auto r, auto iv, auto dv, auto e) {
+  if (e <= int64_t{0}) {
+    return int64_t{-1};
+  } else {
+    const auto ins = al_at(iv, al_at(dv, al_fx_sub(e, int64_t{1})));
+    if ((!(al_truthy(al_member(al_head(ins), sexp(al_sym("mov-rr"), al_sym("fmov-dd")))))) &&
+      al_truthy(xa_be_a64_ev_writes_p(ins, r))) {
+      return al_at(dv, al_fx_sub(e, int64_t{1}));
+    } else {
+      return xa_be_a64_own_last_nonmov_writes(r, iv, dv, al_fx_sub(e, int64_t{1}));
+    }
   }
 }
 

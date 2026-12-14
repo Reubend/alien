@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 169 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 173 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_a64_csp_noreturn_p/1, xav_a64_csp_pro_p/4, xav_a64_csp_pro_end/5, xav_a64_csp_frame/1, xav_a64_csp_prep/3, xav_a64_csp_prep_form/4, xav_a64_csp_strict_tbls/1, xav_a64_csp_raw_lmod/1, xav_a64_csp_legacy_tbls/1, xav_a64_csp_legacy_p/1, xav_a64_csp_air_fn/1, xav_a64_csp_live_across/4, xav_a64_csp_air_sp/2, xav_a64_csp_eligible_p/4, xav_a64_gc_rt_fix_ret_p/1, xav_a64_gc_mv_call_fix/4, xav_a64_sa_str_len_ld_p/9, xav_a64_gc_andbm_t7_mask/4, xav_a64_gc_orrm_kill/3, xav_a64_gc_om_inter/4, xav_a64_gc_om_call_keep/3, xav_a64_gc_cset_om/4, xav_a64_sa_str_pay_ld_p/6, xav_a64_sa_bc_str_read_p/5, xav_a64_gc_bm0_fix_p/2, xav_a64_gc_fxv_addr_p/3, xav_a64_gc_fxv_flag_om/3, xav_a64_gc_fxv_bcond/3, xav_a64_nzcv_cc_eval/2]).
+-export([xav_a64_csp_noreturn_p/1, xav_a64_csp_pro_p/4, xav_a64_csp_pro_end/5, xav_a64_csp_frame/1, xav_a64_csp_prep/3, xav_a64_csp_prep_form/4, xav_a64_csp_strict_tbls/1, xav_a64_csp_raw_lmod/1, xav_a64_csp_legacy_tbls/1, xav_a64_csp_legacy_p/1, xav_a64_csp_air_fn/1, xav_a64_csp_live_across/4, xav_a64_csp_air_sp/2, xav_a64_csp_eligible_p/4, xav_a64_gc_rt_fix_ret_p/1, xav_a64_gc_mv_call_fix/4, xav_a64_sa_str_len_ld_p/9, xav_a64_gc_andbm_t7_mask/4, xav_a64_gc_orrm_kill/3, xav_a64_gc_om_inter/4, xav_a64_gc_om_call_keep/3, xav_a64_gc_cset_om/4, xav_a64_gc_refine_slot_pfix/2, xav_a64_gc_bcond_slot_pfix/3, xav_a64_gc_andbm_slot_om/6, xav_a64_gc_cmp_slot_om/4, xav_a64_sa_str_pay_ld_p/6, xav_a64_sa_bc_str_read_p/5, xav_a64_gc_bm0_fix_p/2, xav_a64_gc_fxv_addr_p/3, xav_a64_gc_fxv_flag_om/3, xav_a64_gc_fxv_bcond/3, xav_a64_nzcv_cc_eval/2]).
 
 %% Symbol or string name of evidence head `x` ("" for anything else).
 % local
@@ -4624,15 +4624,18 @@ xav_a64_gc_orrm_kill(Ks, Om, Wm) ->
                         true -> ((not ((Wm band xav_bit((V bsr 5))) =:= 0)) orelse (not ((Wm band xav_bit((V band 31))) =:= 0)));
                         false -> case ((K >= 512) andalso (K < 543)) of
                             true -> (not ((Wm band xav_bit(al_wrap((K - 512)))) =:= 0));
-                            false -> case ((K >= 256) andalso (K < 287)) of
-                                true -> ((not ((Wm band xav_bit(al_wrap((K - 256)))) =:= 0)) orelse (not ((Wm band xav_bit(V)) =:= 0)));
-                                false -> case ((K >= 64) andalso (K < 95)) of
-                                    true -> (not ((Wm band xav_bit(al_wrap((K - 64)))) =:= 0));
-                                    false -> case ((K =:= 130) orelse (K =:= 132)) of
-                                        true -> (not ((Wm band xav_bit(V)) =:= 0));
-                                        false -> case ((K >= 0) andalso (K < 31)) of
-                                            true -> ((not ((Wm band xav_bit(K)) =:= 0)) orelse (not ((Wm band V) =:= 0)));
-                                            false -> nil
+                            false -> case ((K >= 800) andalso (K < 831)) of
+                                true -> (not ((Wm band xav_bit(al_wrap((K - 800)))) =:= 0));
+                                false -> case ((K >= 256) andalso (K < 287)) of
+                                    true -> ((not ((Wm band xav_bit(al_wrap((K - 256)))) =:= 0)) orelse (not ((Wm band xav_bit(V)) =:= 0)));
+                                    false -> case ((K >= 64) andalso (K < 95)) of
+                                        true -> (not ((Wm band xav_bit(al_wrap((K - 64)))) =:= 0));
+                                        false -> case ((K =:= 130) orelse (K =:= 132)) of
+                                            true -> (not ((Wm band xav_bit(V)) =:= 0));
+                                            false -> case ((K >= 0) andalso (K < 31)) of
+                                                true -> ((not ((Wm band xav_bit(K)) =:= 0)) orelse (not ((Wm band V) =:= 0)));
+                                                false -> nil
+                                            end
                                         end
                                     end
                                 end
@@ -4729,6 +4732,66 @@ xav_a64_gc_cset_om(St0, S1, Rd, Cc) ->
                 end
             end;
         false -> S1
+    end.
+
+%% Upgrade a proven-tagged stack slot `[x29 + w]` (`sl[w] == 1`) to `3` (`pfix`) on a proven `(slot & 7) == 0` edge.
+% -spec xav_a64_gc_refine_slot_pfix(list(), integer()) -> list().
+xav_a64_gc_refine_slot_pfix(St, W) ->
+    case ((W =< -16) andalso ((W band 7) =:= 0) andalso (al_map_get_or(al_at(St, 8), W, 2) =:= 1)) of
+        true -> al_put(St, 8, al_put(al_at(St, 8), W, 3));
+        false -> St
+    end.
+
+%% Refine an NZCV stack-slot tag-test (`om[850] == w`) to `pfix` on a matching `bcond` edge (`eq` taken / `ne` fallthrough).
+% -spec xav_a64_gc_bcond_slot_pfix(list(), atom(), boolean()) -> list().
+xav_a64_gc_bcond_slot_pfix(St, Top, OkP) ->
+    case ((Top =:= bcond) andalso al_truthy(OkP) andalso maps:is_key(850, al_at(St, 15))) of
+        true -> xav_a64_gc_refine_slot_pfix(St, maps:get(850, al_at(St, 15), nil));
+        false -> St
+    end.
+
+%% Record GPR tag-test (`om[700+rd] = fm`) and stack-slot tag-test (`om[800+rd] = w` from `om[512+rn]`) after `and-bm rd rn 0 2`.
+% -spec xav_a64_gc_andbm_slot_om(list(), xai_int_int_map(), boolean(), integer(), integer(), integer()) -> list().
+xav_a64_gc_andbm_slot_om(S1, Om, IsT7, Rd, Rn, Fm) ->
+    case (not ((Rd >= 0) andalso (Rd < 31))) of
+        true -> S1;
+        false ->
+            M0 = al_at(S1, 15),
+            M1 = case (not (Fm =:= 0)) of
+                true -> al_put(M0, al_wrap((700 + Rd)), Fm);
+                false -> M0
+            end,
+            Sw = case (al_truthy(IsT7) andalso
+                (Rn >= 0) andalso
+                (Rn < 31) andalso
+                maps:is_key(al_wrap((512 + Rn)), Om)) of
+                true -> maps:get(al_wrap((512 + Rn)), Om, nil);
+                false -> 0
+            end,
+            M2 = case ((Sw =< -16) andalso ((Sw band 7) =:= 0)) of
+                true -> al_put(M1, al_wrap((800 + Rd)), Sw);
+                false -> M1
+            end,
+            case (M2 =:= M0) of
+                true -> S1;
+                false -> al_put(S1, 15, M2)
+            end
+    end.
+
+%% Update NZCV stack-slot tag-test `om[850]` on a flag-setting instruction: bind `om[800+r]` on `cmp-i r 0`, else clear.
+% -spec xav_a64_gc_cmp_slot_om(xai_int_int_map(), atom(), any(), any()) -> xai_int_int_map().
+xav_a64_gc_cmp_slot_om(Om, Op, R, Imm) ->
+    case ((Op =:= 'cmp-i') andalso
+        (Imm =:= 0) andalso
+        al_truthy(fixnump(R)) andalso
+        (R >= 0) andalso
+        (R < 31) andalso
+        maps:is_key(al_wrap((800 + R)), Om)) of
+        true -> al_put(Om, 850, maps:get(al_wrap((800 + R)), Om, nil));
+        false -> case maps:is_key(850, Om) of
+            true -> maps:remove(850, Om);
+            false -> Om
+        end
     end.
 
 %% True when `ins` at `imap[i]` is either an `ro` string load or a verified-AIR-L in-bounds tag-2 string payload read.

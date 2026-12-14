@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 29 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 32 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -7,6 +7,10 @@ class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare sy
     def __repr__(self): return self.name
 _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
+def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
+    if a is b: return True
+    if (a is None or a is False) and (b is None or b is False): return True
+    return True if (type(a) is int and type(b) is int and a == b) else None
 
 # Negative security regressions attacking NHR r12/r13 dominance, fake mid-stream headers, trap/unwind calls while
 # r12/r13 borrowed, offset-0 saves, indirect rsp-aliased slot overwrites, and symbol shadowing.
@@ -3514,7 +3518,10 @@ def xav_pol_neg_t2_rmv_cases() -> list[Any]:
         ],
         append(
             xav_pol_neg_bsx_fpx_cases(),
-            append(xav_pol_neg_t2_wrs_zgrd_cases(), xav_pol_neg_bsx_nz_prespill_cases())
+            append(
+                xav_pol_neg_t2_wrs_zgrd_cases(),
+                append(xav_t2_neg_r1074_loop_phi_cases(), xav_pol_neg_bsx_nz_prespill_cases())
+            )
         )
     )
 
@@ -4823,7 +4830,10 @@ def xav_pol_pos_s1_nhr_fphdr_cases() -> list[Any]:
         ],
         append(
             xav_pol_pos_bsx_fpx_cases(),
-            append(xav_pol_pos_t2_wrs_zgrd_cases(), xav_pol_pos_bsx_nz_prespill_cases())
+            append(
+                xav_pol_pos_t2_wrs_zgrd_cases(),
+                append(xav_t2_pos_r1074_loop_phi_cases(), xav_pol_pos_bsx_nz_prespill_cases())
+            )
         )
     )
 
@@ -5798,6 +5808,382 @@ def xav_pol_neg_bsx_nz_prespill_cases() -> list[Any]:
                 ]
             ),
             "xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc"
+        ]
+    ]
+
+# Build an x86-64 Tier-2 `-v2` dump for loop-carried unique-call `(phi call:C#0 param:grad)` + per-phi heap-clean
+# epoch `pc:*`: `mode` is `'ok` (clean loop), `'no-upd` (backedge omits `mov rdi, rax`), `'hwrite` (heap store before
+# `l.load`), or `'two-calls` (two distinct call sites to callee in the loop).
+# local
+def xav_t2_r1074_loop_phi_dump(mode: str) -> list[Any]:
+    f15 = [
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64"),
+        sym("f64")
+    ]
+    cparams = cons(sym("val"), append(f15, [sym("f64")]))
+    cabi = [[sym("raw-f64-v2")], cons(sym("params"), cparams), [sym("rets"), sym("val")]]
+    clayout = [
+        [0, sym("val"), sym("gpr"), 0],
+        [1, sym("f64"), sym("fp"), sym("xmm0")],
+        [2, sym("f64"), sym("fp"), sym("xmm1")],
+        [3, sym("f64"), sym("fp"), sym("xmm2")],
+        [4, sym("f64"), sym("fp"), sym("xmm3")],
+        [5, sym("f64"), sym("fp"), sym("xmm4")],
+        [6, sym("f64"), sym("fp"), sym("xmm5")],
+        [7, sym("f64"), sym("fp"), sym("xmm6")],
+        [8, sym("f64"), sym("fp"), sym("xmm7")],
+        [9, sym("f64"), sym("fp"), sym("xmm8")],
+        [10, sym("f64"), sym("fp"), sym("xmm9")],
+        [11, sym("f64"), sym("fp"), sym("xmm10")],
+        [12, sym("f64"), sym("fp"), sym("xmm11")],
+        [13, sym("f64"), sym("fp"), sym("xmm12")],
+        [14, sym("f64"), sym("fp"), sym("xmm13")],
+        [15, sym("f64"), sym("fp"), sym("xmm14")],
+        [16, sym("f64"), sym("tier2"), 0]
+    ]
+    air_cal = [
+        sym("func"),
+        "f_lp",
+        [
+            [sym("g"), sym("val")],
+            [sym("a0"), sym("f64")],
+            [sym("a1"), sym("f64")],
+            [sym("a2"), sym("f64")],
+            [sym("a3"), sym("f64")],
+            [sym("a4"), sym("f64")],
+            [sym("a5"), sym("f64")],
+            [sym("a6"), sym("f64")],
+            [sym("a7"), sym("f64")],
+            [sym("a8"), sym("f64")],
+            [sym("a9"), sym("f64")],
+            [sym("a10"), sym("f64")],
+            [sym("a11"), sym("f64")],
+            [sym("a12"), sym("f64")],
+            [sym("a13"), sym("f64")],
+            [sym("a14"), sym("f64")],
+            [sym("s0"), sym("f64")]
+        ],
+        sym("->"),
+        [sym("val")],
+        [sym("attrs"), [sym("conv"), sym("raw-f64-v2")]],
+        [sym("block"), sym("entry"), None, [sym("ret"), sym("g")]]
+    ]
+    air_loop = ([
+        sym("block"),
+        sym("body"),
+        [[sym("bp"), sym("val")]],
+        [sym("l.store"), [sym("type"), sym("f64")], sym("bp"), [sym("i"), 59], sym("x")],
+        [
+            sym("="),
+            [sym("lv"), sym("f64")],
+            [sym("l.load"), [sym("type"), sym("f64")], sym("bp"), [sym("i"), 59]]
+        ],
+        [
+            sym("="),
+            [sym("r"), sym("val")],
+            [
+                sym("call"),
+                [sym("sym"), sym("f_lp")],
+                sym("bp"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("lv")
+            ],
+            [sym("attr"), sym("abi"), cabi]
+        ],
+        [sym("jump"), sym("body"), sym("r")]
+    ] if al_eq(mode, sym("hwrite")) else ([
+        sym("block"),
+        sym("body"),
+        [[sym("bp"), sym("val")]],
+        [
+            sym("="),
+            [sym("lv"), sym("f64")],
+            [sym("l.load"), [sym("type"), sym("f64")], sym("bp"), [sym("i"), 59]]
+        ],
+        [
+            sym("="),
+            [sym("r0"), sym("val")],
+            [
+                sym("call"),
+                [sym("sym"), sym("f_lp")],
+                sym("bp"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("lv")
+            ],
+            [sym("attr"), sym("abi"), cabi]
+        ],
+        [
+            sym("="),
+            [sym("r"), sym("val")],
+            [
+                sym("call"),
+                [sym("sym"), sym("f_lp")],
+                sym("r0"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("lv")
+            ],
+            [sym("attr"), sym("abi"), cabi]
+        ],
+        [sym("jump"), sym("body"), sym("r")]
+    ] if al_eq(mode, sym("two-calls")) else [
+        sym("block"),
+        sym("body"),
+        [[sym("bp"), sym("val")]],
+        [
+            sym("="),
+            [sym("lv"), sym("f64")],
+            [sym("l.load"), [sym("type"), sym("f64")], sym("bp"), [sym("i"), 59]]
+        ],
+        [
+            sym("="),
+            [sym("r"), sym("val")],
+            [
+                sym("call"),
+                [sym("sym"), sym("f_lp")],
+                sym("bp"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("x"),
+                sym("lv")
+            ],
+            [sym("attr"), sym("abi"), cabi]
+        ],
+        [sym("jump"), sym("body"), sym("r")]
+    ]))
+    mir_cal = [
+        "xfn_f_lp",
+        0,
+        16,
+        0,
+        [
+            [0, "xfn_f_lp"],
+            [18, 5],
+            [1, 5, 4],
+            [20, 0],
+            [12, 4, 8],
+            [95, 0, 5, 16],
+            [1, 0, 7],
+            [1, 4, 5],
+            [19, 5],
+            [21]
+        ],
+        None,
+        [
+            sym("ev"),
+            1,
+            [sym("air-fn"), "f_lp"],
+            [
+                sym("tier2-v1"),
+                [sym("sig"), cons(sym("params"), cparams), [sym("rets"), sym("val")], [sym("raw-f64-v2")]],
+                cons(sym("layout"), clayout),
+                1,
+                0,
+                [sym("entry-copy"), 5, 6, [0, "s0", 5, 0]],
+                [sym("calls")]
+            ]
+        ]
+    ]
+    mir_body = ([
+        [0, "xfn_lp_drv"],
+        [18, 5],
+        [1, 5, 4],
+        [20, 1],
+        [18, 3],
+        [12, 4, 16],
+        [1, 3, 7],
+        [0, 9801],
+        [95, 1, 7, 59],
+        [96, 4, 0, 1],
+        [9, "xfn_f_lp"],
+        [1, 7, 3],
+        [7, 9801]
+    ] if al_eq(mode, sym("no-upd")) else ([
+        [0, "xfn_lp_drv"],
+        [18, 5],
+        [1, 5, 4],
+        [20, 0],
+        [12, 4, 24],
+        [0, 9801],
+        [96, 7, 59, 0],
+        [95, 1, 7, 59],
+        [96, 4, 0, 1],
+        [9, "xfn_f_lp"],
+        [1, 7, 0],
+        [7, 9801]
+    ] if al_eq(mode, sym("hwrite")) else ([
+        [0, "xfn_lp_drv"],
+        [18, 5],
+        [1, 5, 4],
+        [20, 0],
+        [12, 4, 24],
+        [0, 9801],
+        [95, 1, 7, 59],
+        [96, 4, 0, 1],
+        [9, "xfn_f_lp"],
+        [1, 7, 0],
+        [96, 4, 0, 1],
+        [9, "xfn_f_lp"],
+        [1, 7, 0],
+        [7, 9801]
+    ] if al_eq(mode, sym("two-calls")) else [
+        [0, "xfn_lp_drv"],
+        [18, 5],
+        [1, 5, 4],
+        [20, 0],
+        [12, 4, 24],
+        [0, 9801],
+        [95, 1, 7, 59],
+        [96, 4, 0, 1],
+        [9, "xfn_f_lp"],
+        [1, 7, 0],
+        [7, 9801]
+    ])))
+    t2_calls = ([[10, "xfn_f_lp", 1, [0, "lv", 9]]] if al_eq(mode, sym("no-upd")) else ([[9, "xfn_f_lp", 1, [0, "lv", 8]]] if al_eq(mode, sym("hwrite")) else ([[8, "xfn_f_lp", 1, [0, "lv", 7]], [11, "xfn_f_lp", 1, [0, "lv", 10]]] if al_eq(mode, sym("two-calls")) else [[8, "xfn_f_lp", 1, [0, "lv", 7]]])))
+    return [
+        sym("xa-air-mir-dump-v2"),
+        "m4b",
+        None,
+        [
+            sym("air-module"),
+            "m",
+            air_cal,
+            [
+                sym("func"),
+                "lp_drv",
+                [[sym("grad"), sym("val")], [sym("x"), sym("f64")]],
+                sym("->"),
+                [sym("val")],
+                [sym("attrs")],
+                [
+                    sym("block"),
+                    sym("entry"),
+                    [[sym("grad"), sym("val")], [sym("x"), sym("f64")]],
+                    [sym("jump"), sym("body"), sym("grad")]
+                ],
+                air_loop
+            ]
+        ],
+        [
+            mir_cal,
+            [
+                "xfn_lp_drv",
+                (1 if al_eq(mode, sym("no-upd")) else 0),
+                32,
+                0,
+                mir_body,
+                None,
+                [
+                    sym("ev"),
+                    1,
+                    [sym("air-fn"), "lp_drv"],
+                    [
+                        sym("tier2-v1"),
+                        [sym("sig"), [sym("params"), sym("val"), sym("f64")], [sym("rets"), sym("val")], sym("legacy")],
+                        [sym("layout"), [0, sym("val"), sym("gpr"), 0], [1, sym("f64"), sym("fp"), sym("xmm0")]],
+                        0,
+                        16,
+                        [sym("entry-copy"), 0, 0],
+                        cons(sym("calls"), t2_calls)
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+# Positive x86-64 Tier-2 loop-carried unique-call `(phi ...)` + `pc:*` fixture (R1074).
+# local
+def xav_t2_pos_r1074_loop_phi_cases() -> list[Any]:
+    return [["t2-pos-r1074-loop-phi-uniq-call", None, xav_t2_r1074_loop_phi_dump(sym("ok"))]]
+
+# Negative x86-64 Tier-2 loop-carried `(phi ...)` fixtures (R1074): missing backedge update, heap write before load,
+# and two calls to the same callee in one loop.
+# local
+def xav_t2_neg_r1074_loop_phi_cases() -> list[Any]:
+    return [
+        [
+            "t2-neg-r1074-loop-phi-missing-backedge",
+            None,
+            xav_t2_r1074_loop_phi_dump(sym("no-upd")),
+            "Tier-2 out slot 0 stores token 'inst:8', expected '(load (phi call:f_lp#0 param:grad) 59)' for 'lv'"
+        ],
+        [
+            "t2-neg-r1074-loop-phi-heap-write-before-load",
+            None,
+            xav_t2_r1074_loop_phi_dump(sym("hwrite")),
+            "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
+        ],
+        [
+            "t2-neg-r1074-loop-phi-two-calls-in-loop",
+            None,
+            xav_t2_r1074_loop_phi_dump(sym("two-calls")),
+            "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
         ]
     ]
 

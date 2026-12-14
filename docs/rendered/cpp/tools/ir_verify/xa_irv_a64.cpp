@@ -4327,7 +4327,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
   };
 }
 
-/// Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`.
+/// Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`,
+/// or tightening an adjacent same-block `(mov-rr d r)` / `(mov-rr r sr)` copy to `u`.
 // local
 [[nodiscard]] std::vector<AlVal> xav_a64_st_with_ubnd_add(std::vector<AlVal> st, std::vector<AlVal> imap, int64_t s, int64_t i0, int64_t r, int64_t u) {
   const auto st1 = xav_a64_st_with_ubnd(st, r, u);
@@ -4335,7 +4336,21 @@ inline std::string al_read_file(const std::string&) { return {}; }
     return st1;
   } else {
     const auto p2 = al_at(imap, al_fx_sub(i0, int64_t{2}));
-    if (al_eq(al_head(p2), al_sym("add-i")) &&
+    if (al_eq(al_head(p2), al_sym("mov-rr")) &&
+      al_truthy(fixnump(xav_i1(p2))) &&
+      al_truthy(fixnump(xav_i2(p2))) &&
+      (xav_i1(p2) >= int64_t{0}) &&
+      (xav_i1(p2) < int64_t{30}) &&
+      (xav_i2(p2) >= int64_t{0}) &&
+      (xav_i2(p2) < int64_t{30}) &&
+      (!(xav_i1(p2) == xav_i2(p2))) &&
+      ((xav_i1(p2) == r) || (xav_i2(p2) == r))) {
+      return xav_a64_st_with_ubnd(
+        st1,
+        al_if((xav_i1(p2) == r), [&]() { return xav_i2(p2); }, [&]() { return xav_i1(p2); }),
+        u
+      );
+    } else if (al_eq(al_head(p2), al_sym("add-i")) &&
       al_equal(xav_i1(p2), r) &&
       al_truthy(fixnump(xav_i2(p2))) &&
       (xav_i2(p2) >= int64_t{0}) &&

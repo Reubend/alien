@@ -1149,6 +1149,7 @@ private func xavT2KeepCallTokens(_ arch: String, _ ks: Any?, _ tmap: Any?, _ acc
                 if (stringp(k) &&
                     ((Int64(k.count) >= 2 && (stringEqAt(k, 0, "m:")) != nil) ||
                         xavT2CcKeyP(k) ||
+                        xavT2UsKeyP(k) != nil ||
                         k == "sp" ||
                         k == "f64clean" ||
                         xavT2CalleeSavedKeyP(arch, k))) {
@@ -1232,6 +1233,7 @@ private func xavT2CatchKeepTokens(_ ks: Any?, _ tmap: Any?, _ acc: Any?) -> Any?
                 if (stringp(k) &&
                     ((Int64(k.count) >= 2 && (stringEqAt(k, 0, "m:")) != nil) ||
                         xavT2CcKeyP(k) ||
+                        xavT2UsKeyP(k) != nil ||
                         k == "sp" ||
                         k == "f64clean")) {
                     return acc.merging([k: tmap[k]]) { _, new in new }
@@ -1437,12 +1439,29 @@ private func xavT2StepCallTok(_ arch: String, _ tgt: Any?, _ lblToAir: Any?, _ i
             let ck = ((isAir != nil ? "cc:" : "rcc:")) + cname
             let pfx = (isAir != nil ? "call:" : "rtcall:")
             let k = ((t1a.index(forKey: ck) != nil) ? t1a[ck] : 0)
+            let uk = "us:" + cname
+            let me = String(idx)
+            let pvU = t1a[uk, default: nil]
+            let nu = ({
+                if pvU == nil {
+                    return me
+                } else if pvU == me {
+                    return me
+                } else {
+                    return "!"
+                }
+            }())
+            let t1u = (isAir != nil ? t1a.merging([uk: nu]) { _, new in new } : t1a)
             if fixnump(k) != nil {
                 let ctok = pfx + cname + "#" + String(k)
-                return ((t1a.merging([ck: k + 1]) { _, new in new }).merging(["f:0": ctok]) { _, new in new }).merging(["g:0": ctok]) { _, new in new }
+                return ((t1u.merging([ck: k + 1]) { _, new in new }).merging(["f:0": ctok]) { _, new in new }).merging(["g:0": ctok]) { _, new in new }
+            } else if (isAir != nil && nu == me) {
+                let ctok = "call:" + cname + "#0"
+                let t1b = xavT2DropTokSub(mapKeys(t1u), ctok, t1u)
+                return ((t1b.merging([ck: "?"]) { _, new in new }).merging(["f:0": ctok]) { _, new in new }).merging(["g:0": ctok]) { _, new in new }
             } else {
                 let itok = "inst:" + String(idx)
-                return ((t1a.merging([ck: "?"]) { _, new in new }).merging(["f:0": itok]) { _, new in new }).merging(["g:0": itok]) { _, new in new }
+                return ((t1u.merging([ck: "?"]) { _, new in new }).merging(["f:0": itok]) { _, new in new }).merging(["g:0": itok]) { _, new in new }
             }
         }
     }
@@ -1598,7 +1617,7 @@ private func xavT2AirCollectJumps(_ blks: Any?, _ bparams: Any?, _ jmap: Any?) -
     }
 }
 
-/// Return the unanimous expected token for block parameter index `k` across all incoming `(jump ...)` arg lists, or nil.
+/// Return the joined expected token (unanimous or 2-way `(phi A B)`) for block param `k` across all incoming edges, or nil.
 private func xavT2AirJumpParamTok(_ jlists: Any?, _ k: Int64, _ airToks: Any?, _ cur: Any?) -> Any? {
     if !pairp(jlists) {
         return cur
@@ -1609,10 +1628,13 @@ private func xavT2AirJumpParamTok(_ jlists: Any?, _ k: Int64, _ airToks: Any?, _
             return nil
         } else if cur == nil {
             return xavT2AirJumpParamTok(jlists.1, k, airToks, tok)
-        } else if cur == tok {
-            return xavT2AirJumpParamTok(jlists.1, k, airToks, cur)
         } else {
-            return nil
+            let m = xavT2PhiMeet(cur, tok)
+            if stringp(m) {
+                return xavT2AirJumpParamTok(jlists.1, k, airToks, m)
+            } else {
+                return nil
+            }
         }
     }
 }
@@ -1959,9 +1981,10 @@ private func xavT2AirCcntFix(_ blks: Any?) -> Any? {
     }
 }
 
-/// Fixed-point iteration of AIR-L expected-token discovery across block bodies and unanimous `(jump ...)` block params.
-private func xavT2AirTokFix(_ blks: Any?, _ bparams: Any?, _ jmap: Any?, _ hdirty: Any?, _ inCcnt: Any?, _ acc: Any?, _ f64v: Any?, _ steps: Int64) -> Any? {
-    let r = xavT2AirTokBlks(blks, hdirty, inCcnt, acc, f64v)
+/// Fixed-point iteration of AIR-L expected-token discovery across block bodies and `(jump ...)` block params.
+private func xavT2AirTokFix(_ blks: Any?, _ entry: Any?, _ bmap: Any?, _ bparams: Any?, _ jmap: Any?, _ hdirty: Any?, _ inCcnt: Any?, _ inUs: Any?, _ acc: Any?, _ f64v: Any?, _ steps: Int64) -> Any? {
+    let inPc = xavT2AirPcFix(entry, bmap, bparams, acc, xavT2AirBlkWritesP, xavT2AirTermSuccs)
+    let r = xavT2AirTokBlks(blks, hdirty, inCcnt, inPc, inUs, acc, f64v)
     let acc1 = nth(0, r)
     let f64v1 = nth(1, r)
     let acc2 = xavT2AirPropBparams(mapKeys(bparams), bparams, jmap, acc1)
@@ -1969,17 +1992,31 @@ private func xavT2AirTokFix(_ blks: Any?, _ bparams: Any?, _ jmap: Any?, _ hdirt
         (Int64(acc2.count) == Int64(acc.count) && Int64(f64v1.count) == Int64(f64v.count))) {
         return acc2
     } else {
-        return xavT2AirTokFix(blks, bparams, jmap, hdirty, inCcnt, acc2, f64v1, steps - 1)
+        return xavT2AirTokFix(blks, entry, bmap, bparams, jmap, hdirty, inCcnt, inUs, acc2, f64v1, steps - 1)
     }
 }
 
 /// Build expected value-token map (`AIR-VID -> expected-token`) across all parameters and AIR-L blocks `blks`.
 private func xavT2BuildAirTokens(_ params: Any?, _ blks: Any?) -> Any? {
     let (bparams, jmap) = xavT2AirCollectJumps(blks, [:], [:])
+    let (entry, bmap) = xavT2AirBmap(blks, [:], nil)
     let hdirty = xavT2AirDirtyFix(blks, [:], 2 + xavListLen(blks))
     let inCcnt = xavT2AirCcntFix(blks)
+    let inUs = xavT2AirUsFix(entry, bmap, xavT2AirTermSuccs)
     let f64v0 = xavT2AirF64Params(params, [:])
-    return xavT2AirTokFix(blks, bparams, jmap, hdirty, inCcnt, xavT2AirTokParams(params, [:]), f64v0, 6)
+    return xavT2AirTokFix(
+        blks,
+        entry,
+        bmap,
+        bparams,
+        jmap,
+        hdirty,
+        inCcnt,
+        inUs,
+        xavT2AirTokParams(params, [:]),
+        f64v0,
+        6
+    )
 }
 
 /// Seed expected token map with `"param:<pnm>"` for every function parameter.
@@ -2015,21 +2052,23 @@ private func xavT2AirHeapWriteP(_ op: String, _ rhs: Any?) -> Bool {
 }
 
 /// Walk AIR-L blocks `blks` recording expected tokens for constants, copies, refinements, FP ops, conversions & calls
-/// using each block's CFG-computed entry call-ordinal map from `in-ccnt`.
-private func xavT2AirTokBlks(_ blks: Any?, _ hdirty: Any?, _ inCcnt: Any?, _ acc: Any?, _ f64v: Any?) -> Any? {
+/// using each block's CFG-computed entry call-ordinal map (`in-ccnt`), clean phi-epoch (`in-pc`), and single-site (`in-us`).
+private func xavT2AirTokBlks(_ blks: Any?, _ hdirty: Any?, _ inCcnt: Any?, _ inPc: Any?, _ inUs: Any?, _ acc: Any?, _ f64v: Any?) -> Any? {
     if !pairp(blks) {
         return [acc, f64v]
     } else {
         let blk = blks.0
         if !(pairp(blk) && xavAirId(blk.0) == "block" && xavListLen(blk) >= 4) {
-            return xavT2AirTokBlks(blks.1, hdirty, inCcnt, acc, f64v)
+            return xavT2AirTokBlks(blks.1, hdirty, inCcnt, inPc, inUs, acc, f64v)
         } else {
             let bnm = xavAirId(nth(1, blk))
             let f64v0 = xavT2AirF64Params(nth(2, blk), f64v)
             let body = xavT2AirBlkBody(blk)
             let cc0 = inCcnt[bnm, default: nil]
-            let r = xavT2AirTokBody(body, acc, cc0, f64v0, !(hdirty.index(forKey: bnm) != nil))
-            return xavT2AirTokBlks(blks.1, hdirty, inCcnt, nth(0, r), nth(2, r))
+            let pc0 = inPc[bnm, default: [:]]
+            let us0 = inUs[bnm, default: [:]]
+            let r = xavT2AirTokBody(body, bnm, 0, acc, cc0, f64v0, !(hdirty.index(forKey: bnm) != nil), pc0, us0)
+            return xavT2AirTokBlks(blks.1, hdirty, inCcnt, inPc, inUs, nth(0, r), nth(2, r))
         }
     }
 }
@@ -2060,8 +2099,8 @@ private func xavT2AirF64UnboxLoadP(_ rhs: Any?, _ f64v: Any?) -> Bool {
 }
 
 /// Record expected tokens for one AIR-L block body `forms`, tracking path-sensitive per-callee call ordinals in `ccnt`
-/// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, and `hclean`.
-private func xavT2AirTokBody(_ forms: Any?, _ acc: Any?, _ ccnt: Any?, _ f64v: Any?, _ hclean: Bool) -> Any? {
+/// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, `hclean`, per-phi clean epoch `pc`, and single-site map `us`.
+private func xavT2AirTokBody(_ forms: Any?, _ bnm: String, _ si: Int64, _ acc: Any?, _ ccnt: Any?, _ f64v: Any?, _ hclean: Bool, _ pc: Any?, _ us: Any?) -> Any? {
     if !pairp(forms) {
         return [acc, ccnt, f64v, hclean]
     } else {
@@ -2073,29 +2112,44 @@ private func xavT2AirTokBody(_ forms: Any?, _ acc: Any?, _ ccnt: Any?, _ f64v: A
             !(pairp((nth(1, f)).0)))
         if !(isEq != nil) {
             let fop = (pairp(f) ? xavAirId(f.0) : "")
-            let hc1 = ((stringp(fop) && xavT2AirHeapWriteP(fop, f)) ? nil : hclean)
+            let hw = (stringp(fop) && xavT2AirHeapWriteP(fop, f))
+            let hc1 = (hw != nil ? nil : hclean)
+            let pc1 = (hw != nil ? [:] : pc)
+            let cn0 = (((fop == "call" || fop == "call.dir" || fop == "l.call.dir") && xavListLen(f) >= 2) ? xavT2AirCallName(nth(1, f)) : nil)
             let cc1 = ({
-                if (ccnt != nil &&
-                    (fop == "call" || fop == "call.dir" || fop == "l.call.dir") &&
-                    xavListLen(f) >= 2) {
-                    let cn = xavT2AirCallName(nth(1, f))
-                    if (stringp(cn) && Int64(cn.count) > 0) {
-                        let k = ((ccnt.index(forKey: cn) != nil) ? ccnt[cn] : 0)
-                        return ccnt.merging([cn: (fixnump(k) != nil ? k + 1 : "?")]) { _, new in new }
-                    } else {
-                        return ccnt
-                    }
+                if (ccnt != nil && stringp(cn0) && Int64(cn0.count) > 0) {
+                    let k = ((ccnt.index(forKey: cn0) != nil) ? ccnt[cn0] : 0)
+                    return ccnt.merging([cn0: (fixnump(k) != nil ? k + 1 : "?")]) { _, new in new }
                 } else {
                     return ccnt
                 }
             }())
-            return xavT2AirTokBody(forms.1, acc, cc1, f64v, hc1)
+            let us1 = ({
+                if (stringp(cn0) && Int64(cn0.count) > 0) {
+                    let sid = bnm + ":" + String(si)
+                    let pv = us[cn0, default: nil]
+                    return us.merging([cn0: ({
+                        if pv == nil {
+                            return sid
+                        } else if pv == sid {
+                            return sid
+                        } else {
+                            return "!"
+                        }
+                    }())]) { _, new in new }
+                } else {
+                    return us
+                }
+            }())
+            return xavT2AirTokBody(forms.1, bnm, si + 1, acc, cc1, f64v, hc1, pc1, us1)
         } else {
             let vid = xavAirId((nth(1, f)).0)
             let rhs = nth(2, f)
             let op = (pairp(rhs) ? xavAirId(rhs.0) : "")
             let n = (pairp(rhs) ? xavListLen(rhs) : 0)
-            let hc1 = ((stringp(op) && xavT2AirHeapWriteP(op, rhs)) ? nil : hclean)
+            let hw = (stringp(op) && xavT2AirHeapWriteP(op, rhs))
+            let hc1 = (hw != nil ? nil : hclean)
+            let pc1 = (hw != nil ? [:] : pc)
             let isF64b = (op == "h.f64.box" ||
                 xavT2HasF64KindP(f.1.1) ||
                 ((op == "l.copy" || op == "h.refine") &&
@@ -2105,22 +2159,49 @@ private func xavT2AirTokBody(_ forms: Any?, _ acc: Any?, _ ccnt: Any?, _ f64v: A
             let f64v1 = (isF64b != nil ? f64v.merging([vid: true]) { _, new in new } : f64v)
             if ((op == "call" || op == "call.dir" || op == "l.call.dir") && n >= 2) {
                 let cname = xavT2AirCallName(nth(1, rhs))
+                let sid = bnm + ":" + String(si)
+                let pv = ((stringp(cname) && Int64(cname.count) > 0) ? us[cname, default: nil] : nil)
+                let nu = ({
+                    if pv == nil {
+                        return sid
+                    } else if pv == sid {
+                        return sid
+                    } else {
+                        return "!"
+                    }
+                }())
+                let us1 = ((stringp(cname) && Int64(cname.count) > 0) ? us.merging([cname: nu]) { _, new in new } : us)
                 if (stringp(cname) && Int64(cname.count) > 0 && ccnt != nil) {
                     let k = ((ccnt.index(forKey: cname) != nil) ? ccnt[cname] : 0)
                     if fixnump(k) != nil {
                         let tok = "call:" + cname + "#" + String(k)
                         return xavT2AirTokBody(
                             forms.1,
+                            bnm,
+                            si + 1,
                             acc.merging([vid: tok]) { _, new in new },
                             ccnt.merging([cname: k + 1]) { _, new in new },
                             f64v1,
-                            nil
+                            nil,
+                            [:],
+                            us1
                         )
                     } else {
-                        return xavT2AirTokBody(forms.1, acc, ccnt.merging([cname: "?"]) { _, new in new }, f64v1, nil)
+                        let acc1 = (nu == sid ? acc.merging([vid: "call:" + cname + "#0"]) { _, new in new } : acc)
+                        return xavT2AirTokBody(
+                            forms.1,
+                            bnm,
+                            si + 1,
+                            acc1,
+                            ccnt.merging([cname: "?"]) { _, new in new },
+                            f64v1,
+                            nil,
+                            [:],
+                            us1
+                        )
                     }
                 } else {
-                    return xavT2AirTokBody(forms.1, acc, ccnt, f64v1, nil)
+                    return xavT2AirTokBody(forms.1, bnm, si + 1, acc, ccnt, f64v1, nil, [:], us1)
                 }
             } else {
                 let tok = ({
@@ -2206,10 +2287,9 @@ private func xavT2AirTokBody(_ forms: Any?, _ acc: Any?, _ ccnt: Any?, _ f64v: A
                         n >= 4 &&
                         pairp(nth(3, rhs)) &&
                         xavAirId((nth(3, rhs)).0) == "i" &&
-                        (fixnump(nth(1, nth(3, rhs)))) != nil &&
-                        (hclean || xavT2AirF64UnboxLoadP(rhs, f64v1))) {
+                        (fixnump(nth(1, nth(3, rhs)))) != nil) {
                         let ta = xavT2AirOpTok(nth(2, rhs), acc)
-                        if stringp(ta) {
+                        if (stringp(ta) && (hclean || xavT2AirF64UnboxLoadP(rhs, f64v1) || (pc.index(forKey: ta) != nil))) {
                             return "(load " + ta + " " + String(nth(1, nth(3, rhs))) + ")"
                         } else {
                             return nil
@@ -2227,10 +2307,14 @@ private func xavT2AirTokBody(_ forms: Any?, _ acc: Any?, _ ccnt: Any?, _ f64v: A
                 }())
                 return xavT2AirTokBody(
                     forms.1,
+                    bnm,
+                    si + 1,
                     (stringp(tok) ? acc.merging([vid: tok]) { _, new in new } : acc),
                     ccnt,
                     f64v1,
-                    hc1
+                    hc1,
+                    pc1,
+                    us
                 )
             }
         }
@@ -2340,6 +2424,7 @@ private func xavT2HeapBaseTokP(_ tok: Any?) -> Bool {
             (xavStrStartsWithP(tok, "call:")) != nil ||
             (xavStrStartsWithP(tok, "rtcall:")) != nil ||
             (xavStrStartsWithP(tok, "(load ")) != nil ||
+            (xavStrStartsWithP(tok, "(phi ")) != nil ||
             (xavStrStartsWithP(tok, "rodata:")) != nil ||
             tok == "clo:self"))
 }
@@ -2458,7 +2543,7 @@ private func xavT2StepStoreX64(_ ins: Any?, _ idx: Int64, _ mkind: Int64, _ base
         } else if (!(mkind == 7) && (base == 4 || base == 5)) {
             return xavT2DropAllMem(mapKeys(tmap), tmap)
         } else if (!(mkind == 7) && xavT2HeapBaseTokP(bt)) {
-            let t0 = tmap.filter { $0.key != "hclean" }
+            let t0 = xavT2DropHclean(tmap)
             let ov = (width <= 0 || (disp < 11 && 3 < (disp + width)))
             if (ov != nil && !xavT2FreshAllocTokP(bt)) {
                 return t0.filter { $0.key != "f64clean" }
@@ -2466,10 +2551,7 @@ private func xavT2StepStoreX64(_ ins: Any?, _ idx: Int64, _ mkind: Int64, _ base
                 return t0
             }
         } else {
-            return xavT2DropAllMem(
-                mapKeys(tmap),
-                (tmap.filter { $0.key != "hclean" }).filter { $0.key != "f64clean" }
-            )
+            return xavT2DropAllMem(mapKeys(tmap), xavT2DropHclean(tmap).filter { $0.key != "f64clean" })
         }
     }())
     if mkind == 4 {
@@ -2537,10 +2619,7 @@ private func xavT2StepTokX64(_ ins: Any?, _ idx: Int64, _ rmap: Any?, _ proSp: A
             return xavT2StepTokX64Default(
                 ins,
                 idx,
-                xavT2DropAllMem(
-                    mapKeys(tmap),
-                    (tmap.filter { $0.key != "hclean" }).filter { $0.key != "f64clean" }
-                )
+                xavT2DropAllMem(mapKeys(tmap), xavT2DropHclean(tmap).filter { $0.key != "f64clean" })
             )
         } else if (op == 4 && xavListLen(ins) >= 3 && (fixnump(nth(1, ins))) != nil && numberp(nth(2, ins))) {
             return tmap.merging(["g:" + String(nth(1, ins)): "imm:" + String(nth(2, ins))]) { _, new in new }
@@ -2703,7 +2782,8 @@ private func xavT2StepTokX64(_ ins: Any?, _ idx: Int64, _ rmap: Any?, _ proSp: A
                 return tmap.merging([dk: ((tmap.index(forKey: mk) != nil) ? tmap[mk] : "inst:" + String(idx))]) { _, new in new }
             } else if (xavT2HeapBaseTokP(bt) &&
                 ((tmap.index(forKey: "hclean") != nil) ||
-                    (nth(3, ins) == 3 && (tmap.index(forKey: "f64clean") != nil)))) {
+                    (nth(3, ins) == 3 && (tmap.index(forKey: "f64clean") != nil)) ||
+                    (tmap.index(forKey: "pc:" + bt) != nil))) {
                 return tmap.merging([dk: "(load " + bt + " " + String(nth(3, ins)) + ")"]) { _, new in new }
             } else {
                 return tmap.merging([dk: "inst:" + String(idx)]) { _, new in new }
@@ -2890,17 +2970,14 @@ private func xavT2StepStoreA64(_ ins: Any?, _ idx: Int64, _ base: Int64, _ lo: I
     } else if (base == 29 || base == 31) {
         return xavT2DropAllMem(mapKeys(tmap), tmap)
     } else if (!(base == 28) && xavT2HeapBaseTokP(bt)) {
-        let t0 = tmap.filter { $0.key != "hclean" }
+        let t0 = xavT2DropHclean(tmap)
         if (lo < 11 && 3 < hi && !xavT2FreshAllocTokP(bt)) {
             return t0.filter { $0.key != "f64clean" }
         } else {
             return t0
         }
     } else {
-        return xavT2DropAllMem(
-            mapKeys(tmap),
-            (tmap.filter { $0.key != "hclean" }).filter { $0.key != "f64clean" }
-        )
+        return xavT2DropAllMem(mapKeys(tmap), xavT2DropHclean(tmap).filter { $0.key != "f64clean" })
     }
 }
 
@@ -3165,7 +3242,8 @@ private func xavT2StepTokA64(_ ins: Any?, _ idx: Int64, _ rmap: Any?, _ proSp: A
                 return tmap.merging([dk: ((rmap.index(forKey: lbl) != nil) ? "imm:" + rmap[lbl] : bt)]) { _, new in new }
             } else if (xavT2HeapBaseTokP(bt) &&
                 ((tmap.index(forKey: "hclean") != nil) ||
-                    (nth(3, ins) == 3 && (tmap.index(forKey: "f64clean") != nil)))) {
+                    (nth(3, ins) == 3 && (tmap.index(forKey: "f64clean") != nil)) ||
+                    (tmap.index(forKey: "pc:" + bt) != nil))) {
                 return tmap.merging([dk: "(load " + bt + " " + String(nth(3, ins)) + ")"]) { _, new in new }
             } else {
                 return tmap.merging([dk: "inst:" + String(idx)]) { _, new in new }
@@ -3190,16 +3268,7 @@ private func xavT2StepTokA64(_ ins: Any?, _ idx: Int64, _ rmap: Any?, _ proSp: A
         } else if xavT2A64DynStoreP(ins) {
             let b = (xavListLen(ins) >= 3 ? nth(2, ins) : -1)
             let bt = (fixnump(b) != nil ? tmap["g:" + String(b), default: nil] : nil)
-            let t1 = ({
-                if (fixnump(b) != nil && !(b == 29) && !(b == 31) && !(b == 28) && xavT2HeapBaseTokP(bt)) {
-                    return (tmap.filter { $0.key != "hclean" }).filter { $0.key != "f64clean" }
-                } else {
-                    return xavT2DropAllMem(
-                        mapKeys(tmap),
-                        (tmap.filter { $0.key != "hclean" }).filter { $0.key != "f64clean" }
-                    )
-                }
-            }())
+            let t1 = ((fixnump(b) != nil && !(b == 29) && !(b == 31) && !(b == 28) && xavT2HeapBaseTokP(bt)) ? xavT2DropHclean(tmap).filter { $0.key != "f64clean" } : xavT2DropAllMem(mapKeys(tmap), xavT2DropHclean(tmap).filter { $0.key != "f64clean" }))
             return xavT2StepTokA64Default(ins, idx, t1)
         } else {
             let (isSt, base, lo, hi) = xavT2A64StoreSpan(ins)
@@ -3233,11 +3302,11 @@ private func xavT2TmapMeetCc2(_ ks: Any?, _ m1: Any?, _ acc: Any?) -> Any? {
     }
 }
 
-/// Meet two token maps `m1` and `m2`: keep `(k . v)` iff `k` is in both maps with equal value `v`, and poison any
-/// disagreeing or one-sided `"cc:C"` call ordinal to `"?"`.
+/// Meet two token maps `m1` and `m2`: keep equal `(k . v)`, join 2-way `(phi A B)` base tokens on value keys (minting
+/// `"pc:<phi>"` when neither side carried `phi` dirty), join `"us:*"` single-site call maps, and poison `"cc:C"` to `"?"`.
 private func xavT2TmapMeet(_ ks: Any?, _ m1: Any?, _ m2: Any?, _ acc: Any?) -> Any? {
     if !pairp(ks) {
-        return xavT2TmapMeetCc2(mapKeys(m2), m1, acc)
+        return xavT2TmapMeetUs2(mapKeys(m2), m1, m2, xavT2TmapMeetCc2(mapKeys(m2), m1, acc))
     } else {
         let k = ks.0
         return xavT2TmapMeet(
@@ -3247,6 +3316,20 @@ private func xavT2TmapMeet(_ ks: Any?, _ m1: Any?, _ m2: Any?, _ acc: Any?) -> A
             ({
                 if ((m2.index(forKey: k) != nil) && m1[k] == m2[k]) {
                     return acc.merging([k: m1[k]]) { _, new in new }
+                } else if xavT2UsKeyP(k) != nil {
+                    return acc.merging([k: ((m2.index(forKey: k) != nil) ? "!" : m1[k])]) { _, new in new }
+                } else if ((m2.index(forKey: k) != nil) && xavT2ValKeyP(k) != nil) {
+                    let j = xavT2PhiMeet(m1[k], m2[k])
+                    if stringp(j) {
+                        let a1 = acc.merging([k: j]) { _, new in new }
+                        if ((xavStrStartsWithP(j, "(phi ")) != nil && (xavT2PhiCanMintP(m1, m2, j)) != nil) {
+                            return a1.merging(["pc:" + j: "1"]) { _, new in new }
+                        } else {
+                            return a1
+                        }
+                    } else {
+                        return acc
+                    }
                 } else if xavT2CcKeyP(k) {
                     return acc.merging([k: "?"]) { _, new in new }
                 } else {

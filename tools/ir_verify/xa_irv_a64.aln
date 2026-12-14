@@ -2161,16 +2161,23 @@
        (at st 22) (at st 23) (at st 24) (at st 25) (at st 26) (at st 27) (at st 28) (at st 29) (at st 30) (at st 31)
        (at st 32) (at st 33)))
 
-;; Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`.
+;; Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`,
+;; or tightening an adjacent same-block `(mov-rr d r)` / `(mov-rr r sr)` copy to `u`.
 (def- xav-a64-st-with-ubnd-add ((st vec) (imap vec) (s i64) (i0 i64) (r i64) (u i64)) -> vec
   (let ((st1 (xav-a64-st-with-ubnd st r u)))
     (if (fx< i0 (fx+ s 2))
       st1
       (let ((p2 (at imap (fx- i0 2))))
-        (if (and (eq (car p2) 'add-i) (equal (xav-i1 p2) r) (fixnump (xav-i2 p2)) (fx>= (xav-i2 p2) 0) (fx< (xav-i2 p2) 30) (not (fx= (xav-i2 p2) r))
-                 (fixnump (xav-i3 p2)) (fx>= (xav-i3 p2) 1) (fx< (xav-i3 p2) u)
-                 (not (fx= (fxand (at st 7) (xav-bit (xav-i2 p2))) 0)))
-          (xav-a64-st-with-ubnd st1 (xav-i2 p2) (fx- u (xav-i3 p2))) st1)))))
+        (cond
+          ((and (eq (car p2) 'mov-rr) (fixnump (xav-i1 p2)) (fixnump (xav-i2 p2))
+                (fx>= (xav-i1 p2) 0) (fx< (xav-i1 p2) 30) (fx>= (xav-i2 p2) 0) (fx< (xav-i2 p2) 30)
+                (not (fx= (xav-i1 p2) (xav-i2 p2))) (or (fx= (xav-i1 p2) r) (fx= (xav-i2 p2) r)))
+           (xav-a64-st-with-ubnd st1 (if (fx= (xav-i1 p2) r) (xav-i2 p2) (xav-i1 p2)) u))
+          ((and (eq (car p2) 'add-i) (equal (xav-i1 p2) r) (fixnump (xav-i2 p2)) (fx>= (xav-i2 p2) 0) (fx< (xav-i2 p2) 30) (not (fx= (xav-i2 p2) r))
+                (fixnump (xav-i3 p2)) (fx>= (xav-i3 p2) 1) (fx< (xav-i3 p2) u)
+                (not (fx= (fxand (at st 7) (xav-bit (xav-i2 p2))) 0)))
+           (xav-a64-st-with-ubnd st1 (xav-i2 p2) (fx- u (xav-i3 p2))))
+          (t st1))))))
 
 ;; Apply an unsigned upper-bound refinement `(r < u)` onto an AArch64 abstract state.
 (def- xav-a64-st-with-ubnd ((st vec) (r i64) (u i64)) -> vec

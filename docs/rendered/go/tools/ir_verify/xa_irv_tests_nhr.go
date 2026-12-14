@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 29 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 32 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -10,6 +10,18 @@ type AlPair struct {
 }
 
 func alSym(s string) AlSym { return AlSym(s) }
+func alEq(a, b any) (eq bool) {
+	switch a.(type) {
+	case []any, map[any]any:
+		return false
+	}
+	defer func() {
+		if recover() != nil {
+			eq = false
+		}
+	}()
+	return a == b
+}
 func alCat(parts ...any) string { out := ""; for _, p := range parts { if s, ok := p.(string); ok { out += s } }; return out }
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
@@ -4160,7 +4172,13 @@ func xavPolNegT2RmvCases() []any {
 				"xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]",
 			},
 		},
-		append(xavPolNegBsxFpxCases(), append(xavPolNegT2WrsZgrdCases(), xavPolNegBsxNzPrespillCases())),
+		append(
+			xavPolNegBsxFpxCases(),
+			append(
+				xavPolNegT2WrsZgrdCases(),
+				append(xavT2NegR1074LoopPhiCases(), xavPolNegBsxNzPrespillCases()),
+			),
+		),
 	)
 }
 
@@ -5588,7 +5606,13 @@ func xavPolPosS1NhrFphdrCases() []any {
 				),
 			},
 		},
-		append(xavPolPosBsxFpxCases(), append(xavPolPosT2WrsZgrdCases(), xavPolPosBsxNzPrespillCases())),
+		append(
+			xavPolPosBsxFpxCases(),
+			append(
+				xavPolPosT2WrsZgrdCases(),
+				append(xavT2PosR1074LoopPhiCases(), xavPolPosBsxNzPrespillCases()),
+			),
+		),
 	)
 }
 
@@ -6604,6 +6628,437 @@ func xavPolNegBsxNzPrespillCases() []any {
 				},
 			),
 			"xfn_bnn11@18: R1 violation: raw/uninit value live in GC-root slot at call rt_alloc",
+		},
+	}
+}
+
+// Build an x86-64 Tier-2 `-v2` dump for loop-carried unique-call `(phi call:C#0 param:grad)` + per-phi heap-clean
+// epoch `pc:*`: `mode` is `'ok` (clean loop), `'no-upd` (backedge omits `mov rdi, rax`), `'hwrite` (heap store before
+// `l.load`), or `'two-calls` (two distinct call sites to callee in the loop).
+// local
+func xavT2R1074LoopPhiDump(mode AlSym) []any {
+	f15 := []any{
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+		alSym("f64"),
+	}
+	cparams := alCons(alSym("val"), append(f15, []any{alSym("f64")}))
+	cabi := []any{
+		[]any{alSym("raw-f64-v2")},
+		alCons(alSym("params"), cparams),
+		[]any{alSym("rets"), alSym("val")},
+	}
+	clayout := []any{
+		[]any{0, alSym("val"), alSym("gpr"), 0},
+		[]any{1, alSym("f64"), alSym("fp"), alSym("xmm0")},
+		[]any{2, alSym("f64"), alSym("fp"), alSym("xmm1")},
+		[]any{3, alSym("f64"), alSym("fp"), alSym("xmm2")},
+		[]any{4, alSym("f64"), alSym("fp"), alSym("xmm3")},
+		[]any{5, alSym("f64"), alSym("fp"), alSym("xmm4")},
+		[]any{6, alSym("f64"), alSym("fp"), alSym("xmm5")},
+		[]any{7, alSym("f64"), alSym("fp"), alSym("xmm6")},
+		[]any{8, alSym("f64"), alSym("fp"), alSym("xmm7")},
+		[]any{9, alSym("f64"), alSym("fp"), alSym("xmm8")},
+		[]any{10, alSym("f64"), alSym("fp"), alSym("xmm9")},
+		[]any{11, alSym("f64"), alSym("fp"), alSym("xmm10")},
+		[]any{12, alSym("f64"), alSym("fp"), alSym("xmm11")},
+		[]any{13, alSym("f64"), alSym("fp"), alSym("xmm12")},
+		[]any{14, alSym("f64"), alSym("fp"), alSym("xmm13")},
+		[]any{15, alSym("f64"), alSym("fp"), alSym("xmm14")},
+		[]any{16, alSym("f64"), alSym("tier2"), 0},
+	}
+	airCal := []any{
+		alSym("func"),
+		"f_lp",
+		[]any{
+			[]any{alSym("g"), alSym("val")},
+			[]any{alSym("a0"), alSym("f64")},
+			[]any{alSym("a1"), alSym("f64")},
+			[]any{alSym("a2"), alSym("f64")},
+			[]any{alSym("a3"), alSym("f64")},
+			[]any{alSym("a4"), alSym("f64")},
+			[]any{alSym("a5"), alSym("f64")},
+			[]any{alSym("a6"), alSym("f64")},
+			[]any{alSym("a7"), alSym("f64")},
+			[]any{alSym("a8"), alSym("f64")},
+			[]any{alSym("a9"), alSym("f64")},
+			[]any{alSym("a10"), alSym("f64")},
+			[]any{alSym("a11"), alSym("f64")},
+			[]any{alSym("a12"), alSym("f64")},
+			[]any{alSym("a13"), alSym("f64")},
+			[]any{alSym("a14"), alSym("f64")},
+			[]any{alSym("s0"), alSym("f64")},
+		},
+		alSym("->"),
+		[]any{alSym("val")},
+		[]any{alSym("attrs"), []any{alSym("conv"), alSym("raw-f64-v2")}},
+		[]any{alSym("block"), alSym("entry"), nil, []any{alSym("ret"), alSym("g")}},
+	}
+	airLoop := func() any {
+		if alEq(mode, alSym("hwrite")) {
+			return []any{
+				alSym("block"),
+				alSym("body"),
+				[]any{[]any{alSym("bp"), alSym("val")}},
+				[]any{
+					alSym("l.store"),
+					[]any{alSym("type"), alSym("f64")},
+					alSym("bp"),
+					[]any{alSym("i"), 59},
+					alSym("x"),
+				},
+				[]any{
+					alSym("="),
+					[]any{alSym("lv"), alSym("f64")},
+					[]any{alSym("l.load"), []any{alSym("type"), alSym("f64")}, alSym("bp"), []any{alSym("i"), 59}},
+				},
+				[]any{
+					alSym("="),
+					[]any{alSym("r"), alSym("val")},
+					[]any{
+						alSym("call"),
+						[]any{alSym("sym"), alSym("f_lp")},
+						alSym("bp"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("lv"),
+					},
+					[]any{alSym("attr"), alSym("abi"), cabi},
+				},
+				[]any{alSym("jump"), alSym("body"), alSym("r")},
+			}
+		} else if alEq(mode, alSym("two-calls")) {
+			return []any{
+				alSym("block"),
+				alSym("body"),
+				[]any{[]any{alSym("bp"), alSym("val")}},
+				[]any{
+					alSym("="),
+					[]any{alSym("lv"), alSym("f64")},
+					[]any{alSym("l.load"), []any{alSym("type"), alSym("f64")}, alSym("bp"), []any{alSym("i"), 59}},
+				},
+				[]any{
+					alSym("="),
+					[]any{alSym("r0"), alSym("val")},
+					[]any{
+						alSym("call"),
+						[]any{alSym("sym"), alSym("f_lp")},
+						alSym("bp"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("lv"),
+					},
+					[]any{alSym("attr"), alSym("abi"), cabi},
+				},
+				[]any{
+					alSym("="),
+					[]any{alSym("r"), alSym("val")},
+					[]any{
+						alSym("call"),
+						[]any{alSym("sym"), alSym("f_lp")},
+						alSym("r0"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("lv"),
+					},
+					[]any{alSym("attr"), alSym("abi"), cabi},
+				},
+				[]any{alSym("jump"), alSym("body"), alSym("r")},
+			}
+		} else {
+			return []any{
+				alSym("block"),
+				alSym("body"),
+				[]any{[]any{alSym("bp"), alSym("val")}},
+				[]any{
+					alSym("="),
+					[]any{alSym("lv"), alSym("f64")},
+					[]any{alSym("l.load"), []any{alSym("type"), alSym("f64")}, alSym("bp"), []any{alSym("i"), 59}},
+				},
+				[]any{
+					alSym("="),
+					[]any{alSym("r"), alSym("val")},
+					[]any{
+						alSym("call"),
+						[]any{alSym("sym"), alSym("f_lp")},
+						alSym("bp"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("x"),
+						alSym("lv"),
+					},
+					[]any{alSym("attr"), alSym("abi"), cabi},
+				},
+				[]any{alSym("jump"), alSym("body"), alSym("r")},
+			}
+		}
+	}()
+	mirCal := []any{
+		"xfn_f_lp",
+		0,
+		16,
+		0,
+		[]any{
+			[]any{0, "xfn_f_lp"},
+			[]any{18, 5},
+			[]any{1, 5, 4},
+			[]any{20, 0},
+			[]any{12, 4, 8},
+			[]any{95, 0, 5, 16},
+			[]any{1, 0, 7},
+			[]any{1, 4, 5},
+			[]any{19, 5},
+			[]any{21},
+		},
+		nil,
+		[]any{
+			alSym("ev"),
+			1,
+			[]any{alSym("air-fn"), "f_lp"},
+			[]any{
+				alSym("tier2-v1"),
+				[]any{
+					alSym("sig"),
+					alCons(alSym("params"), cparams),
+					[]any{alSym("rets"), alSym("val")},
+					[]any{alSym("raw-f64-v2")},
+				},
+				alCons(alSym("layout"), clayout),
+				1,
+				0,
+				[]any{alSym("entry-copy"), 5, 6, []any{0, "s0", 5, 0}},
+				[]any{alSym("calls")},
+			},
+		},
+	}
+	mirBody := func() any {
+		if alEq(mode, alSym("no-upd")) {
+			return []any{
+				[]any{0, "xfn_lp_drv"},
+				[]any{18, 5},
+				[]any{1, 5, 4},
+				[]any{20, 1},
+				[]any{18, 3},
+				[]any{12, 4, 16},
+				[]any{1, 3, 7},
+				[]any{0, 9801},
+				[]any{95, 1, 7, 59},
+				[]any{96, 4, 0, 1},
+				[]any{9, "xfn_f_lp"},
+				[]any{1, 7, 3},
+				[]any{7, 9801},
+			}
+		} else if alEq(mode, alSym("hwrite")) {
+			return []any{
+				[]any{0, "xfn_lp_drv"},
+				[]any{18, 5},
+				[]any{1, 5, 4},
+				[]any{20, 0},
+				[]any{12, 4, 24},
+				[]any{0, 9801},
+				[]any{96, 7, 59, 0},
+				[]any{95, 1, 7, 59},
+				[]any{96, 4, 0, 1},
+				[]any{9, "xfn_f_lp"},
+				[]any{1, 7, 0},
+				[]any{7, 9801},
+			}
+		} else if alEq(mode, alSym("two-calls")) {
+			return []any{
+				[]any{0, "xfn_lp_drv"},
+				[]any{18, 5},
+				[]any{1, 5, 4},
+				[]any{20, 0},
+				[]any{12, 4, 24},
+				[]any{0, 9801},
+				[]any{95, 1, 7, 59},
+				[]any{96, 4, 0, 1},
+				[]any{9, "xfn_f_lp"},
+				[]any{1, 7, 0},
+				[]any{96, 4, 0, 1},
+				[]any{9, "xfn_f_lp"},
+				[]any{1, 7, 0},
+				[]any{7, 9801},
+			}
+		} else {
+			return []any{
+				[]any{0, "xfn_lp_drv"},
+				[]any{18, 5},
+				[]any{1, 5, 4},
+				[]any{20, 0},
+				[]any{12, 4, 24},
+				[]any{0, 9801},
+				[]any{95, 1, 7, 59},
+				[]any{96, 4, 0, 1},
+				[]any{9, "xfn_f_lp"},
+				[]any{1, 7, 0},
+				[]any{7, 9801},
+			}
+		}
+	}()
+	t2Calls := func() any {
+		if alEq(mode, alSym("no-upd")) {
+			return []any{[]any{10, "xfn_f_lp", 1, []any{0, "lv", 9}}}
+		} else if alEq(mode, alSym("hwrite")) {
+			return []any{[]any{9, "xfn_f_lp", 1, []any{0, "lv", 8}}}
+		} else if alEq(mode, alSym("two-calls")) {
+			return []any{[]any{8, "xfn_f_lp", 1, []any{0, "lv", 7}}, []any{11, "xfn_f_lp", 1, []any{0, "lv", 10}}}
+		} else {
+			return []any{[]any{8, "xfn_f_lp", 1, []any{0, "lv", 7}}}
+		}
+	}()
+	return []any{
+		alSym("xa-air-mir-dump-v2"),
+		"m4b",
+		nil,
+		[]any{
+			alSym("air-module"),
+			"m",
+			airCal,
+			[]any{
+				alSym("func"),
+				"lp_drv",
+				[]any{[]any{alSym("grad"), alSym("val")}, []any{alSym("x"), alSym("f64")}},
+				alSym("->"),
+				[]any{alSym("val")},
+				[]any{alSym("attrs")},
+				[]any{
+					alSym("block"),
+					alSym("entry"),
+					[]any{[]any{alSym("grad"), alSym("val")}, []any{alSym("x"), alSym("f64")}},
+					[]any{alSym("jump"), alSym("body"), alSym("grad")},
+				},
+				airLoop,
+			},
+		},
+		[]any{
+			mirCal,
+			[]any{
+				"xfn_lp_drv",
+				func() any { if alEq(mode, alSym("no-upd")) { return 1 }; return 0 }(),
+				32,
+				0,
+				mirBody,
+				nil,
+				[]any{
+					alSym("ev"),
+					1,
+					[]any{alSym("air-fn"), "lp_drv"},
+					[]any{
+						alSym("tier2-v1"),
+						[]any{
+							alSym("sig"),
+							[]any{alSym("params"), alSym("val"), alSym("f64")},
+							[]any{alSym("rets"), alSym("val")},
+							alSym("legacy"),
+						},
+						[]any{
+							alSym("layout"),
+							[]any{0, alSym("val"), alSym("gpr"), 0},
+							[]any{1, alSym("f64"), alSym("fp"), alSym("xmm0")},
+						},
+						0,
+						16,
+						[]any{alSym("entry-copy"), 0, 0},
+						alCons(alSym("calls"), t2Calls),
+					},
+				},
+			},
+		},
+	}
+}
+
+// Positive x86-64 Tier-2 loop-carried unique-call `(phi ...)` + `pc:*` fixture (R1074).
+// local
+func xavT2PosR1074LoopPhiCases() []any {
+	return []any{[]any{"t2-pos-r1074-loop-phi-uniq-call", nil, xavT2R1074LoopPhiDump(alSym("ok"))}}
+}
+
+// Negative x86-64 Tier-2 loop-carried `(phi ...)` fixtures (R1074): missing backedge update, heap write before load,
+// and two calls to the same callee in one loop.
+// local
+func xavT2NegR1074LoopPhiCases() []any {
+	return []any{
+		[]any{
+			"t2-neg-r1074-loop-phi-missing-backedge",
+			nil,
+			xavT2R1074LoopPhiDump(alSym("no-upd")),
+			"Tier-2 out slot 0 stores token 'inst:8', expected '(load (phi call:f_lp#0 param:grad) 59)' for 'lv'",
+		},
+		[]any{
+			"t2-neg-r1074-loop-phi-heap-write-before-load",
+			nil,
+			xavT2R1074LoopPhiDump(alSym("hwrite")),
+			"Tier-2 out slot 0 has unmodeled AIR value 'lv'",
+		},
+		[]any{
+			"t2-neg-r1074-loop-phi-two-calls-in-loop",
+			nil,
+			xavT2R1074LoopPhiDump(alSym("two-calls")),
+			"Tier-2 out slot 0 has unmodeled AIR value 'lv'",
 		},
 	}
 }

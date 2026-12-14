@@ -287580,6 +287580,8 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-a64-own-source (ins iv dv nth)
   (let* ((ds (xa-be-a64-ev-dst-regs ins))
          (kw (if (null ds) -1 (xa-be-a64-own-last-writes (car ds) iv dv (vec-len dv))))
+         (kwn (if (or (null ds) (member (car ins) '(mov-rr fmov-dd))) -1
+                (xa-be-a64-own-last-nonmov-writes (car ds) iv dv (vec-len dv))))
          (km0 (if (pairp (cdr (cdr ins))) (xa-be-a64-own-same-tail ins iv dv (vec-len dv)) -1))
          (km
            (cond
@@ -287603,6 +287605,7 @@ pH U2 ^ !pH0 xA8w
       ;; the same opcode with identical immediate tail (copy-propagated / dst-retargeted op)
       ((fx>= km 0) km)
       ((fx>= k 0) k)
+      ((fx>= kwn 0) kwn)
       ((fx>= kw 0) kw)
       (t (at dv 0)))))
 
@@ -287646,6 +287649,16 @@ pH U2 ^ !pH0 xA8w
     ((fx<= e 0) -1)
     ((xa-be-a64-ev-writes-p (at iv (at dv (fx- e 1))) r) (at dv (fx- e 1)))
     (t (xa-be-a64-own-last-writes r iv dv (fx- e 1)))))
+
+;; Input index of the last non-move of dv[0, e) writing register `r`, or -1 (avoids attributing a fused ALU op to a
+;; later deleted `mov-rr`/`fmov-dd` that reused `r`).
+(def xa-be-a64-own-last-nonmov-writes (r iv dv e)
+  (if (fx<= e 0)
+    -1
+    (let ((ins (at iv (at dv (fx- e 1)))))
+      (if (and (not (member (car ins) '(mov-rr fmov-dd))) (xa-be-a64-ev-writes-p ins r))
+        (at dv (fx- e 1))
+        (xa-be-a64-own-last-nonmov-writes r iv dv (fx- e 1))))))
 
 ;; End of the run of -1 entries of m starting at j (below n).
 (def xa-be-a64-own-run-end (m j n)

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 190 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1201,18 +1201,20 @@ fn xav_a64_csp_tok_dead_at_p(cur: Val, ax: Vec<Val>, bid: i64) -> bool {
 /// Add in-block post-call availability watches for block `bid` instructions `iv[p, ni)` after call at `(j, idx)`:
 /// for every operand whose canonical root `rt` is in `want`, watch `rt` at `xav-a64-csp-use-point`.
 // local
-fn xav_a64_csp_blk_watches(iv: Vec<Val>, p: i64, ni: i64, hm: HashMap<Val, Val>, bid: i64, idx: i64, j: i64, al: HashMap<Val, Val>, want: HashMap<Val, Val>, m: HashMap<Val, Val>) -> HashMap<Val, Val> {
+fn xav_a64_csp_blk_watches(iv: Vec<Val>, p: i64, ni: i64, hm: HashMap<Val, Val>, bid: i64, idx: i64, j: i64, tj: i64, al: HashMap<Val, Val>, want: HashMap<Val, Val>, m: HashMap<Val, Val>) -> HashMap<Val, Val> {
     if (p >= ni) {
         m
     } else {
         let hr = al_map_get_or(hm, xav_a64_csp_pk(bid, p), None);
-        let wp = (if pairp(hr) { xav_a64_csp_use_point(hm, bid, p, idx, j, nth(0, hr)) } else { -1 });
-        let m1 = if (pairp(hr) && (wp > j)) {
+        let wp0 = (if pairp(hr) { xav_a64_csp_use_point(hm, bid, p, idx, j, nth(0, hr)) } else { -1 });
+        let clamp_p = (pairp(hr) && ((nth(0, hr) >= nth(1, hr)) && ((tj >= j) && (wp0 > tj))));
+        let wk = (if (!al_truthy(&(clamp_p))) { wp0 } else { (if (tj > j) { tj } else { al_wrap((-2 - j)) }) });
+        let m1 = if (pairp(hr) && ((wp0 > j) || al_truthy(&(clamp_p)))) {
             xav_list_fold(
                 (|m2: HashMap<Val, Val>, nm| -> HashMap<Val, Val> {
                     let rt = xav_a64_csp_root(al, nm, 16);
                     if want.contains_key(rt) {
-                        map_put(m2, wp, cons(vec![sym("avail"), rt], al_map_get_or(m2, wp, None)))
+                        map_put(m2, wk, cons(vec![sym("avail"), rt], al_map_get_or(m2, wk, None)))
                     } else {
                         m2
                     }
@@ -1223,7 +1225,7 @@ fn xav_a64_csp_blk_watches(iv: Vec<Val>, p: i64, ni: i64, hm: HashMap<Val, Val>,
         } else {
             m
         };
-        xav_a64_csp_blk_watches(iv, al_wrap((p + 1)), ni, hm, bid, idx, j, al, want, m1)
+        xav_a64_csp_blk_watches(iv, al_wrap((p + 1)), ni, hm, bid, idx, j, tj, al, want, m1)
     }
 }
 
@@ -3664,31 +3666,48 @@ fn xav_a64_sa_blk_ret7_kind(imap: Vec<Val>, i: i64, e: i64, has7: bool) -> i64 {
 }
 
 /// Scan `imap[j..lim]` backward for `(movz sr lo 0)` / `(movz sr lo 0) + (movk sr hi 1)` defining register `sr` with no
-/// intervening write to `sr` or call; returns the exact 48-bit constant or `-281474976710657`.
+/// intervening write to `sr` (crossing `bl`/`blr` only for ABI callee-saved `x19..x25`, requiring GC-safe constant on
+/// root regs `x19..x22`); returns the exact 48-bit constant or `-281474976710657`.
 pub fn xav_a64_sa_find_k48(imap: Vec<Val>, j: i64, lim: i64, sr: i64) -> i64 {
+    xav_a64_sa_find_k48_loop(imap, j, lim, sr, None)
+}
+
+/// Tail helper for `xav-a64-sa-find-k48` tracking whether a call (`bl`/`blr`) was crossed.
+// local
+fn xav_a64_sa_find_k48_loop(imap: Vec<Val>, j: i64, lim: i64, sr: i64, sc: bool) -> i64 {
     if (j < lim) {
         -281474976710657
     } else {
         let ins = al_at(imap, j);
         let op = head(ins);
+        let ok_k = (|k: i64| -> i64 {
+            if ((!al_truthy(&(sc))) || (sr >= 23) || ((k & 7) == 0) || (k == 3) || (k == 7) || (k == 15)) {
+                k
+            } else {
+                -281474976710657
+            }
+        });
         if (al_eq(op, sym("movz")) && (xav_i1(ins) == sr) && (xav_i3(ins) <= 2)) {
-            al_wrap((xav_i2(ins) << (al_wrap((xav_i3(ins) * 16)) & 63)))
+            ok_k(al_wrap((xav_i2(ins) << (al_wrap((xav_i3(ins) * 16)) & 63))))
         } else if (al_eq(op, sym("movk")) && (xav_i1(ins) == sr) && (xav_i3(ins) <= 2) && (j > lim)) {
             let p = al_at(imap, al_wrap((j - 1)));
             if (al_eq(head(p), sym("movz")) && (xav_i1(p) == sr) && (xav_i3(p) <= 2)) {
                 let lo = al_wrap((xav_i2(p) << (al_wrap((xav_i3(p) * 16)) & 63)));
                 let hw = xav_i3(ins);
-                ((lo & (al_wrap((65535 << (al_wrap((hw * 16)) & 63))) ^ 281474976710655)) | al_wrap((xav_i2(ins) << (al_wrap((hw * 16)) & 63))))
+                ok_k(((lo & (al_wrap((65535 << (al_wrap((hw * 16)) & 63))) ^ 281474976710655)) | al_wrap((xav_i2(ins) << (al_wrap((hw * 16)) & 63)))))
             } else {
                 -281474976710657
             }
-        } else if (al_eq(op, sym("lbl")) ||
-            al_eq(op, sym("bl")) ||
-            al_eq(op, sym("blr")) ||
-            (!((xav_a64_gpr_write_mask(ins) & xav_a64_reg_bit(sr, None)) == 0))) {
+        } else if (al_eq(op, sym("bl")) || al_eq(op, sym("blr"))) {
+            if ((sr >= 19) && (sr <= 25)) {
+                xav_a64_sa_find_k48_loop(imap, al_wrap((j - 1)), lim, sr, true)
+            } else {
+                -281474976710657
+            }
+        } else if (al_eq(op, sym("lbl")) || (!((xav_a64_gpr_write_mask(ins) & xav_a64_reg_bit(sr, None)) == 0))) {
             -281474976710657
         } else {
-            xav_a64_sa_find_k48(imap, al_wrap((j - 1)), lim, sr)
+            xav_a64_sa_find_k48_loop(imap, al_wrap((j - 1)), lim, sr, sc)
         }
     }
 }

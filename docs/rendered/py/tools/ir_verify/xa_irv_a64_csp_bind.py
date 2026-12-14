@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 189 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 190 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1046,25 +1046,30 @@ def xav_a64_csp_tok_dead_at_p(cur, ax: list[Any], bid: int) -> bool:
 # Add in-block post-call availability watches for block `bid` instructions `iv[p, ni)` after call at `(j, idx)`:
 # for every operand whose canonical root `rt` is in `want`, watch `rt` at `xav-a64-csp-use-point`.
 # local
-def xav_a64_csp_blk_watches(iv: list[Any], p: int, ni: int, hm: dict[Any, Any], bid: int, idx: int, j: int, al: dict[Any, Any], want: dict[Any, Any], m: dict[Any, Any]) -> dict[Any, Any]:
+def xav_a64_csp_blk_watches(iv: list[Any], p: int, ni: int, hm: dict[Any, Any], bid: int, idx: int, j: int, tj: int, al: dict[Any, Any], want: dict[Any, Any], m: dict[Any, Any]) -> dict[Any, Any]:
     if (p >= ni):
         return m
     else:
         hr = al_map_get_or(hm, xav_a64_csp_pk(bid, p), None)
-        wp = (xav_a64_csp_use_point(hm, bid, p, idx, j, nth(0, hr)) if pairp(hr) else -1)
+        wp0 = (xav_a64_csp_use_point(hm, bid, p, idx, j, nth(0, hr)) if pairp(hr) else -1)
+        clamp_p = (
+            pairp(hr) and
+            (al_bool((nth(0, hr) >= nth(1, hr))) and (al_bool((tj >= j)) and al_bool((wp0 > tj))))
+        )
+        wk = (wp0 if (not al_truthy(clamp_p)) else (tj if (tj > j) else al_wrap((-2 - j))))
         m1 = (
             xav_list_fold(
                 (lambda m2, nm: (
                     lambda rt:
-                        (map_put(m2, wp, cons([sym("avail"), rt], al_map_get_or(m2, wp, None))) if (rt in want) else m2)
+                        (map_put(m2, wk, cons([sym("avail"), rt], al_map_get_or(m2, wk, None))) if (rt in want) else m2)
                 )(xav_a64_csp_root(al, nm, 16))),
                 m,
                 xav_a64_csp_uses(al_at(iv, p), None)
             )
-            if (pairp(hr) and (wp > j))
+            if (pairp(hr) and ((wp0 > j) or al_truthy(clamp_p)))
             else m
         )
-        return xav_a64_csp_blk_watches(iv, al_wrap((p + 1)), ni, hm, bid, idx, j, al, want, m1)
+        return xav_a64_csp_blk_watches(iv, al_wrap((p + 1)), ni, hm, bid, idx, j, tj, al, want, m1)
 
 # Slot of a parameter location name: register `0..63` via xav-a64-csp-loc-slot, or GC frame slot `"g-OFF"` (`OFF >= 16`,
 # 8-byte aligned) returning `-OFF`, else `-1`.
@@ -3263,30 +3268,49 @@ def xav_a64_sa_blk_ret7_kind(imap: list[Any], i: int, e: int, has7: bool) -> int
             return xav_a64_sa_blk_ret7_kind(imap, al_wrap((i + 1)), e, (has7 if al_num_eq((xav_a64_gpr_write_mask(ins) & 1), 0) else None))
 
 # Scan `imap[j..lim]` backward for `(movz sr lo 0)` / `(movz sr lo 0) + (movk sr hi 1)` defining register `sr` with no
-# intervening write to `sr` or call; returns the exact 48-bit constant or `-281474976710657`.
+# intervening write to `sr` (crossing `bl`/`blr` only for ABI callee-saved `x19..x25`, requiring GC-safe constant on
+# root regs `x19..x22`); returns the exact 48-bit constant or `-281474976710657`.
 def xav_a64_sa_find_k48(imap: list[Any], j: int, lim: int, sr: int) -> int:
+    return xav_a64_sa_find_k48_loop(imap, j, lim, sr, None)
+
+# Tail helper for `xav-a64-sa-find-k48` tracking whether a call (`bl`/`blr`) was crossed.
+# local
+def xav_a64_sa_find_k48_loop(imap: list[Any], j: int, lim: int, sr: int, sc: bool) -> int:
     if (j < lim):
         return -281474976710657
     else:
         ins = al_at(imap, j)
         op = head(ins)
+        ok_k = (lambda k: (
+            k
+            if ((not al_truthy(sc)) or
+                (sr >= 23) or
+                al_num_eq((k & 7), 0) or
+                al_num_eq(k, 3) or
+                al_num_eq(k, 7) or
+                al_num_eq(k, 15))
+            else -281474976710657
+        ))
         if (al_eq(op, sym("movz")) and al_equal(xav_i1(ins), sr) and (xav_i3(ins) <= 2)):
-            return al_wrap((xav_i2(ins) << (al_wrap((xav_i3(ins) * 16)) & 63)))
+            return ok_k(al_wrap((xav_i2(ins) << (al_wrap((xav_i3(ins) * 16)) & 63))))
         elif (al_eq(op, sym("movk")) and al_equal(xav_i1(ins), sr) and (xav_i3(ins) <= 2) and (j > lim)):
             p = al_at(imap, al_wrap((j - 1)))
             if (al_eq(head(p), sym("movz")) and al_equal(xav_i1(p), sr) and (xav_i3(p) <= 2)):
                 lo = al_wrap((xav_i2(p) << (al_wrap((xav_i3(p) * 16)) & 63)))
                 hw = xav_i3(ins)
-                return ((lo & (al_wrap((65535 << (al_wrap((hw * 16)) & 63))) ^ 281474976710655)) | al_wrap((xav_i2(ins) << (al_wrap((hw * 16)) & 63))))
+                return ok_k(((lo & (al_wrap((65535 << (al_wrap((hw * 16)) & 63))) ^ 281474976710655)) | al_wrap((xav_i2(ins) << (al_wrap((hw * 16)) & 63)))))
+            else:
+                return -281474976710657
+        elif (al_eq(op, sym("bl")) or al_eq(op, sym("blr"))):
+            if ((sr >= 19) and (sr <= 25)):
+                return xav_a64_sa_find_k48_loop(imap, al_wrap((j - 1)), lim, sr, True)
             else:
                 return -281474976710657
         elif (al_eq(op, sym("lbl")) or
-            al_eq(op, sym("bl")) or
-            al_eq(op, sym("blr")) or
             (not al_num_eq((xav_a64_gpr_write_mask(ins) & xav_a64_reg_bit(sr, None)), 0))):
             return -281474976710657
         else:
-            return xav_a64_sa_find_k48(imap, al_wrap((j - 1)), lim, sr)
+            return xav_a64_sa_find_k48_loop(imap, al_wrap((j - 1)), lim, sr, sc)
 
 # Return 2 if block `b` traps on `(x0 & 7) != 5`, 1 if it returns `7` (`nil`), else 0.
 # local

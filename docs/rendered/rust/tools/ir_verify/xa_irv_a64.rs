@@ -3870,7 +3870,8 @@ fn xav_a64_st_clone(st: Vec<Val>) -> Vec<Val> {
     ]
 }
 
-/// Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`.
+/// Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`,
+/// or tightening an adjacent same-block `(mov-rr d r)` / `(mov-rr r sr)` copy to `u`.
 // local
 fn xav_a64_st_with_ubnd_add(st: Vec<Val>, imap: Vec<Val>, s: i64, i0: i64, r: i64, u: i64) -> Vec<Val> {
     let st1 = xav_a64_st_with_ubnd(st, r, u);
@@ -3878,7 +3879,17 @@ fn xav_a64_st_with_ubnd_add(st: Vec<Val>, imap: Vec<Val>, s: i64, i0: i64, r: i6
         st1
     } else {
         let p2 = al_at(imap, al_wrap((i0 - 2)));
-        if (al_eq(head(p2), sym("add-i")) &&
+        if (al_eq(head(p2), sym("mov-rr")) &&
+            al_truthy(&(fixnump(xav_i1(p2)))) &&
+            al_truthy(&(fixnump(xav_i2(p2)))) &&
+            (xav_i1(p2) >= 0) &&
+            (xav_i1(p2) < 30) &&
+            (xav_i2(p2) >= 0) &&
+            (xav_i2(p2) < 30) &&
+            (!(xav_i1(p2) == xav_i2(p2))) &&
+            ((xav_i1(p2) == r) || (xav_i2(p2) == r))) {
+            xav_a64_st_with_ubnd(st1, (if (xav_i1(p2) == r) { xav_i2(p2) } else { xav_i1(p2) }), u)
+        } else if (al_eq(head(p2), sym("add-i")) &&
             (xav_i1(p2) == r) &&
             al_truthy(&(fixnump(xav_i2(p2)))) &&
             (xav_i2(p2) >= 0) &&

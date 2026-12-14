@@ -3859,26 +3859,41 @@ private fun xavA64StClone(st: List<Any?>): List<Any?> {
     )
 }
 
-// Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`.
+// Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`,
+// or tightening an adjacent same-block `(mov-rr d r)` / `(mov-rr r sr)` copy to `u`.
 private fun xavA64StWithUbndAdd(st: List<Any?>, imap: List<Any?>, s: Long, i0: Long, r: Long, u: Long): List<Any?> {
     val st1 = xavA64StWithUbnd(st, r, u)
     if (i0 < (s + 2L)) {
         return st1
     } else {
         val p2 = imap[(i0 - 2L).toInt()]
-        if (p2.first == "add-i" &&
-            xavI1(p2) == r &&
-            fixnump(xavI2(p2)) != null &&
-            xavI2(p2) >= 0L &&
-            xavI2(p2) < 30L &&
-            !(xavI2(p2) == r) &&
-            fixnump(xavI3(p2)) != null &&
-            xavI3(p2) >= 1L &&
-            xavI3(p2) < u &&
-            !((st[7] and xavBit(xavI2(p2))) == 0L)) {
-            return xavA64StWithUbnd(st1, xavI2(p2), u - xavI3(p2))
-        } else {
-            return st1
+        when {
+            (p2.first == "mov-rr" &&
+                fixnump(xavI1(p2)) != null &&
+                fixnump(xavI2(p2)) != null &&
+                xavI1(p2) >= 0L &&
+                xavI1(p2) < 30L &&
+                xavI2(p2) >= 0L &&
+                xavI2(p2) < 30L &&
+                !(xavI1(p2) == xavI2(p2)) &&
+                (xavI1(p2) == r || xavI2(p2) == r)) -> {
+                return xavA64StWithUbnd(st1, if (xavI1(p2) == r) xavI2(p2) else xavI1(p2), u)
+            }
+            (p2.first == "add-i" &&
+                xavI1(p2) == r &&
+                fixnump(xavI2(p2)) != null &&
+                xavI2(p2) >= 0L &&
+                xavI2(p2) < 30L &&
+                !(xavI2(p2) == r) &&
+                fixnump(xavI3(p2)) != null &&
+                xavI3(p2) >= 1L &&
+                xavI3(p2) < u &&
+                !((st[7] and xavBit(xavI2(p2))) == 0L)) -> {
+                return xavA64StWithUbnd(st1, xavI2(p2), u - xavI3(p2))
+            }
+            else -> {
+                return st1
+            }
         }
     }
 }

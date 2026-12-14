@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 150 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -361,7 +361,14 @@ fn xav_a64_csp_arg_ren(as_: Val, ps: Vec<Val>, acc: Vec<Val>, ax: Vec<Val>, uniq
             let sl = al_map_get_or(al_at(ax, 6), head(head(ps)), -1);
             let kw = al_map_get_or(al_at(ax, 9), fa, None);
             let acc0 = if al_truthy(&(fixnump(kw))) {
-                cons(cons(cons(sym("k"), kw), cons(sym("w"), tp)), acc)
+                cons(
+                    if (!(sl == -1)) {
+                        cons(sl, cons(cons(sym("k"), kw), cons(sym("w"), tp)))
+                    } else {
+                        cons(cons(sym("k"), kw), cons(sym("w"), tp))
+                    },
+                    acc
+                )
             } else {
                 acc
             };
@@ -2328,6 +2335,7 @@ fn xav_a64_csp_watches(af: Vec<Val>, li: Vec<Val>, hm: HashMap<Val, Val>, cm_col
             bid,
             idx,
             j,
+            tj,
             al,
             xav_a64_csp_set_of(append(res, lc)),
             w3
@@ -3190,6 +3198,404 @@ pub fn xav_a64_csp_check(fent: Vec<Val>, imap: Val, cfg: Val, lmod: Val) -> (boo
                 (true, "OK")
             } else {
                 (None, concat((nth(0, fent)).to_string(), ": [A-CSP] ", err))
+            }
+        }
+    }
+}
+
+/// Lexicographical `<` on two strings for canonical 2-way Tier-2 phi tokens.
+// local
+fn xav_t2_phi_lt_loop(a: String, b: String, i: i64, na: i64, nb: i64) -> bool {
+    if (i >= na) {
+        (na < nb)
+    } else if (i >= nb) {
+        None
+    } else {
+        let ca = al_at(a, i);
+        let cb = al_at(b, i);
+        if (ca < cb) {
+            true
+        } else if (ca > cb) {
+            None
+        } else {
+            xav_t2_phi_lt_loop(a, b, al_wrap((i + 1)), na, nb)
+        }
+    }
+}
+
+/// True when `tok` is a non-nested Tier-2 base token (`param:*` or `call:*`) eligible for 2-way loop-phi joining.
+pub fn xav_t2_phi_base_p(tok: Val) -> bool {
+    if stringp(tok) {
+        al_or(xav_str_starts_with_p(tok, "param:"), || xav_str_starts_with_p(tok, "call:"))
+    } else {
+        None
+    }
+}
+
+/// True when canonical 2-way `"(phi A B)"` token `phi` contains exact constituent `base`.
+pub fn xav_t2_phi_has_p(phi: String, base: String) -> bool {
+    let pre = concat("(phi ", base, " ");
+    let suf = concat(" ", base, ")");
+    al_or(
+        xav_str_starts_with_p(phi, pre),
+        || if (phi.len() >= suf.len()) {
+            string_eq_at(phi, al_wrap((phi.len() - suf.len())), suf)
+        } else {
+            None
+        }
+    )
+}
+
+/// True when `ld1` is `"(load (phi ...) OFF)"` and `ld2` is `"(load BASE OFF)"` with the same `OFF` and `BASE` in `phi`.
+// local
+fn xav_t2_load_phi_sub_p(ld1: String, ld2: String) -> bool {
+    if (al_truthy(&(xav_str_starts_with_p(ld1, "(load (phi "))) &&
+        al_truthy(&(xav_str_starts_with_p(ld2, "(load ")))) {
+        let p1 = string_find(ld1, ") ", 11);
+        let p2 = string_find(ld2, " ", 6);
+        if (p1 > 11) {
+            if (p2 > 6) {
+                if ((&ld1[al_wrap((p1 + 2))..ld1.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == (&ld2[al_wrap((p2 + 1))..ld2.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)) {
+                    {
+                        let phi = (&ld1[6..al_wrap((p1 + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+                        let base = (&ld2[6..p2] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+                        (if al_truthy(&(xav_t2_phi_base_p(base))) { xav_t2_phi_has_p(phi, base) } else { None })
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Finite-height (height 3) semilattice meet of two Tier-2 tokens: equal, 2-way `"(phi A B)"` of base tokens,
+/// monotone `(load BASE OFF) <= (load (phi A B) OFF)` subsumption, or nil.
+pub fn xav_t2_phi_meet(va: Val, vb: Val) -> Val {
+    if ((!stringp(va)) || (!stringp(vb))) {
+        None
+    } else if (va == vb) {
+        va
+    } else if (al_truthy(&(xav_t2_phi_base_p(va))) && al_truthy(&(xav_t2_phi_base_p(vb)))) {
+        if al_truthy(&(xav_t2_phi_lt_loop(vb, va, 0, vb.len(), va.len()))) {
+            concat("(phi ", vb, " ", va, ")")
+        } else {
+            concat("(phi ", va, " ", vb, ")")
+        }
+    } else if (al_truthy(&(xav_str_starts_with_p(va, "(phi "))) &&
+        al_truthy(&(xav_t2_phi_base_p(vb))) &&
+        al_truthy(&(xav_t2_phi_has_p(va, vb)))) {
+        va
+    } else if (al_truthy(&(xav_str_starts_with_p(vb, "(phi "))) &&
+        al_truthy(&(xav_t2_phi_base_p(va))) &&
+        al_truthy(&(xav_t2_phi_has_p(vb, va)))) {
+        vb
+    } else if al_truthy(&(xav_t2_load_phi_sub_p(va, vb))) {
+        va
+    } else if al_truthy(&(xav_t2_load_phi_sub_p(vb, va))) {
+        vb
+    } else {
+        None
+    }
+}
+
+/// True when `k` is a Tier-2 register/spill value key (`g:*`, `f:*`, `m:*`, or `tc:*`).
+pub fn xav_t2_val_key_p(k: Val) -> bool {
+    if stringp(k) {
+        al_or(
+            xav_str_starts_with_p(k, "g:"),
+            || al_or(
+                xav_str_starts_with_p(k, "f:"),
+                || al_or(xav_str_starts_with_p(k, "m:"), || xav_str_starts_with_p(k, "tc:"))
+            )
+        )
+    } else {
+        None
+    }
+}
+
+/// True when any value slot in `m` holds token `tok`.
+// local
+fn xav_t2_tmap_has_tok_p(ks: Val, m: Val, tok: String) -> bool {
+    if (!pairp(ks)) {
+        None
+    } else if (al_truthy(&(xav_t2_val_key_p(head(ks)))) && (m.get(head(ks)) == tok)) {
+        true
+    } else {
+        xav_t2_tmap_has_tok_p(tail(ks), m, tok)
+    }
+}
+
+/// True when neither `m1` nor `m2` already carries `phi` in a heap-dirty state (without `"pc:<phi>"`).
+pub fn xav_t2_phi_can_mint_p(m1: Val, m2: Val, phi: String) -> bool {
+    let pk = concat("pc:", phi);
+    (
+        (!((!m1.contains_key(pk)) && al_truthy(&(xav_t2_tmap_has_tok_p(map_keys(m1), m1, phi))))) &&
+        (!((!m2.contains_key(pk)) && al_truthy(&(xav_t2_tmap_has_tok_p(map_keys(m2), m2, phi)))))
+    )
+}
+
+/// Drop any value slot in `tmap` whose token contains `sub` (invalidating prior-iteration copies of a loop call result).
+pub fn xav_t2_drop_tok_sub(ks: Val, sub: String, tmap: Val) -> Val {
+    if (!pairp(ks)) {
+        tmap
+    } else {
+        let k = head(ks);
+        if (al_truthy(&(xav_t2_val_key_p(k))) &&
+            stringp(tmap.get(k)) &&
+            (string_find(tmap.get(k), sub, 0) >= 0)) {
+            xav_t2_drop_tok_sub(tail(ks), sub, map_del(tmap, k))
+        } else {
+            xav_t2_drop_tok_sub(tail(ks), sub, tmap)
+        }
+    }
+}
+
+/// Remove `"hclean"` and all `"pc:*"` per-phi heap-clean epoch markers from `tmap` on any heap write.
+pub fn xav_t2_drop_hclean(tmap: Val) -> Val {
+    xav_t2_drop_pc_loop(map_keys(tmap), map_del(tmap, "hclean"))
+}
+
+/// Tail loop dropping every `"pc:*"` key from `tmap`.
+// local
+fn xav_t2_drop_pc_loop(ks: Val, tmap: Val) -> Val {
+    if (!pairp(ks)) {
+        tmap
+    } else {
+        let k = head(ks);
+        xav_t2_drop_pc_loop(tail(ks), if (stringp(k) && al_truthy(&(xav_str_starts_with_p(k, "pc:")))) {
+            map_del(tmap, k)
+        } else {
+            tmap
+        })
+    }
+}
+
+/// Meet two per-callee single-site sets (`nil < site-id < "!"`), returning updated map `acc`.
+pub fn xav_t2_us_meet(m1: Val, m2: Val) -> Val {
+    let s1 = al_map_fold((|acc, k, v1| {
+        if m2.contains_key(k) {
+            let v2 = m2.get(k);
+            map_put(acc, k, (if ((v1 == v2) && (!(v1 == "!"))) { v1 } else { "!" }))
+        } else {
+            map_put(acc, k, v1)
+        }
+    }), HashMap::new(), m1);
+    al_map_fold((|acc, k, v2| {
+        if s1.contains_key(k) {
+            acc
+        } else {
+            map_put(acc, k, v2)
+        }
+    }), s1, m2)
+}
+
+/// True when two `us` maps have identical keys and equal values.
+// local
+fn xav_t2_us_eq_p(ks: Val, m1: Val, m2: Val) -> bool {
+    if (!pairp(ks)) {
+        true
+    } else if (m2.contains_key(head(ks)) && (m1.get(head(ks)) == m2.get(head(ks)))) {
+        xav_t2_us_eq_p(tail(ks), m1, m2)
+    } else {
+        None
+    }
+}
+
+/// Step single-site call map `us` across one AIR-L block body `forms` in block `bnm` from statement index `i`.
+// local
+fn xav_t2_air_us_body(forms: Val, bnm: String, i: i64, us: Val) -> Val {
+    if (!pairp(forms)) {
+        us
+    } else {
+        let f = head(forms);
+        let is_eq = (pairp(f) && ((xav_air_id(head(f)) == "=") && (xav_list_len(f) >= 3)));
+        let rhs = (if al_truthy(&(is_eq)) { nth(2, f) } else { f });
+        let op = (if pairp(rhs) { xav_air_id(head(rhs)) } else { "" });
+        if (((op == "call") || (op == "call.dir") || (op == "l.call.dir")) && (xav_list_len(rhs) >= 2)) {
+            let c0 = nth(1, rhs);
+            let cn = (if (pairp(c0) && (xav_list_len(c0) >= 2) && (xav_air_id(head(c0)) == "sym")) { xav_air_id(nth(1, c0)) } else { (if (!pairp(c0)) { xav_air_id(c0) } else { None }) });
+            let sid = concat(bnm, ":", i.to_string());
+            let us1 = if (stringp(cn) && (cn.len() > 0)) {
+                {
+                    let pv = al_map_get_or(us, cn, None);
+                    map_put(us, cn, (if pv.is_none() { sid } else { (if (pv == sid) { sid } else { "!" }) }))
+                }
+            } else {
+                us
+            };
+            xav_t2_air_us_body(tail(forms), bnm, al_wrap((i + 1)), us1)
+        } else {
+            xav_t2_air_us_body(tail(forms), bnm, al_wrap((i + 1)), us)
+        }
+    }
+}
+
+/// Compute per-AIR-block entry single-site call map (`bnm -> (map cname -> site-id | "!")`) via CFG fixpoint.
+pub fn xav_t2_air_us_fix(entry: Val, bmap: Val, succs_fn: Val) -> Val {
+    if entry.is_none() {
+        HashMap::new()
+    } else {
+        xav_t2_air_us_wl(bmap, map_put(HashMap::new(), entry, HashMap::new()), vec![entry], succs_fn, al_wrap((32 * al_wrap((2 + bmap.len())))))
+    }
+}
+
+/// Worklist loop for `xav-t2-air-us-fix`.
+// local
+fn xav_t2_air_us_wl(bmap: Val, in_m: Val, wl: Val, succs_fn: Val, steps: i64) -> Val {
+    if ((!pairp(wl)) || (steps <= 0)) {
+        in_m
+    } else {
+        let b = head(wl);
+        let body = al_map_get_or(bmap, b, None);
+        if (!pairp(body)) {
+            xav_t2_air_us_wl(bmap, in_m, tail(wl), succs_fn, al_wrap((steps - 1)))
+        } else {
+            let out_us = xav_t2_air_us_body(body, b, 0, al_map_get_or(in_m, b, HashMap::new()));
+            let succs = succs_fn(head(reverse(body)));
+            let (in1, wl1) = xav_t2_air_us_succs(succs, out_us, in_m, tail(wl));
+            xav_t2_air_us_wl(bmap, in1, wl1, succs_fn, al_wrap((steps - 1)))
+        }
+    }
+}
+
+/// Propagate `out-us` into CFG successors `succs`, returning `(values in-m wl)`.
+// local
+fn xav_t2_air_us_succs(succs: Val, out_us: Val, in_m: Val, wl: Val) -> Val {
+    if (!pairp(succs)) {
+        (in_m, wl)
+    } else {
+        let s = head(succs);
+        if (!in_m.contains_key(s)) {
+            xav_t2_air_us_succs(tail(succs), out_us, map_put(in_m, s, out_us), cons(s, wl))
+        } else {
+            let old = in_m.get(s);
+            let nv = xav_t2_us_meet(old, out_us);
+            if (!((nv.len() == old.len()) && al_truthy(&(xav_t2_us_eq_p(map_keys(nv), nv, old))))) {
+                xav_t2_air_us_succs(tail(succs), out_us, map_put(in_m, s, nv), cons(s, wl))
+            } else {
+                xav_t2_air_us_succs(tail(succs), out_us, in_m, wl)
+            }
+        }
+    }
+}
+
+/// True when `k` is a per-callee single-site tracker key `"us:<cname>"`.
+pub fn xav_t2_us_key_p(k: Val) -> bool {
+    (if stringp(k) { xav_str_starts_with_p(k, "us:") } else { None })
+}
+
+/// Copy one-sided `"us:*"` keys from `m2` into `acc` during `xav-t2-tmap-meet`.
+pub fn xav_t2_tmap_meet_us2(ks: Val, m1: Val, m2: Val, acc: Val) -> Val {
+    if (!pairp(ks)) {
+        acc
+    } else {
+        let k = head(ks);
+        xav_t2_tmap_meet_us2(tail(ks), m1, m2, if (al_truthy(&(xav_t2_us_key_p(k))) && (!m1.contains_key(k))) {
+            map_put(acc, k, m2.get(k))
+        } else {
+            acc
+        })
+    }
+}
+
+/// Build per-block seed map (`bnm -> (map phi-tok -> t)`) for blocks defining `(phi ...)` block parameters.
+// local
+fn xav_t2_air_pc_seeds(bks: Val, bparams: Val, air_toks: Val, acc: Val) -> Val {
+    if (!pairp(bks)) {
+        acc
+    } else {
+        let b = head(bks);
+        let s = xav_list_fold(
+            (|m, pn| {
+                let tk = al_map_get_or(air_toks, pn, None);
+                if (stringp(tk) && al_truthy(&(xav_str_starts_with_p(tk, "(phi ")))) {
+                    map_put(m, tk, true)
+                } else {
+                    m
+                }
+            }),
+            HashMap::new(),
+            bparams.get(b)
+        );
+        xav_t2_air_pc_seeds(tail(bks), bparams, air_toks, (if (s.len() > 0) { map_put(acc, b, s) } else { acc }))
+    }
+}
+
+/// Intersect two `phi-tok -> t` sets and union with block seed `sd`.
+// local
+fn xav_t2_pc_meet_seed(m1: Val, m2: Val, sd: Val) -> Val {
+    let inter = al_map_fold((|acc, k, _v| {
+        if m2.contains_key(k) {
+            map_put(acc, k, true)
+        } else {
+            acc
+        }
+    }), HashMap::new(), m1);
+    al_map_fold((|acc, k, _v| {
+        map_put(acc, k, true)
+    }), inter, sd)
+}
+
+/// Compute per-AIR-block entry clean phi-token set `bnm -> (map phi-tok -> t)` via fixed-point intersection.
+pub fn xav_t2_air_pc_fix(entry: Val, bmap: Val, bparams: Val, air_toks: Val, writes_fn: Val, succs_fn: Val) -> Val {
+    let seeds = xav_t2_air_pc_seeds(map_keys(bparams), bparams, air_toks, HashMap::new());
+    if (entry.is_none() || (seeds.len() == 0)) {
+        HashMap::new()
+    } else {
+        xav_t2_air_pc_wl(bmap, seeds, map_put(HashMap::new(), entry, al_map_get_or(seeds, entry, HashMap::new())), vec![entry], writes_fn, succs_fn, al_wrap((32 * al_wrap((2 + bmap.len())))))
+    }
+}
+
+/// Worklist loop for `xav-t2-air-pc-fix`.
+// local
+fn xav_t2_air_pc_wl(bmap: Val, seeds: Val, in_m: Val, wl: Val, writes_fn: Val, succs_fn: Val, steps: i64) -> Val {
+    if ((!pairp(wl)) || (steps <= 0)) {
+        in_m
+    } else {
+        let b = head(wl);
+        let body = al_map_get_or(bmap, b, None);
+        if (!pairp(body)) {
+            xav_t2_air_pc_wl(bmap, seeds, in_m, tail(wl), writes_fn, succs_fn, al_wrap((steps - 1)))
+        } else {
+            let out_pc = if al_truthy(&(writes_fn(body))) {
+                HashMap::new()
+            } else {
+                al_map_get_or(in_m, b, HashMap::new())
+            };
+            let succs = succs_fn(head(reverse(body)));
+            let (in1, wl1) = xav_t2_air_pc_succs(succs, out_pc, seeds, in_m, tail(wl));
+            xav_t2_air_pc_wl(bmap, seeds, in1, wl1, writes_fn, succs_fn, al_wrap((steps - 1)))
+        }
+    }
+}
+
+/// Propagate `out-pc` into CFG successors `succs`, returning `(values in-m wl)`.
+// local
+fn xav_t2_air_pc_succs(succs: Val, out_pc: Val, seeds: Val, in_m: Val, wl: Val) -> Val {
+    if (!pairp(succs)) {
+        (in_m, wl)
+    } else {
+        let s = head(succs);
+        let sd = al_map_get_or(seeds, s, HashMap::new());
+        if (!in_m.contains_key(s)) {
+            let nv = al_map_fold((|acc, k, _v| {
+                map_put(acc, k, true)
+            }), out_pc, sd);
+            xav_t2_air_pc_succs(tail(succs), out_pc, seeds, map_put(in_m, s, nv), cons(s, wl))
+        } else {
+            let old = in_m.get(s);
+            let nv = xav_t2_pc_meet_seed(old, out_pc, sd);
+            if (nv.len() < old.len()) {
+                xav_t2_air_pc_succs(tail(succs), out_pc, seeds, map_put(in_m, s, nv), cons(s, wl))
+            } else {
+                xav_t2_air_pc_succs(tail(succs), out_pc, seeds, in_m, wl)
             }
         }
     }

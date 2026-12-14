@@ -4994,23 +4994,27 @@ private fun xavA64GcStepStkStore(ins: List<Any?>, st: List<Any?>, base: Long, lo
 }
 
 // Invalidate ALL stack-slot copy aliases (`om[512..542]`) on any non-FP-tracked memory store (defense-in-depth).
+// Invalidate all stack-slot copy aliases (`om[512+r]`) and slot tag-tests (`om[800+r]`, `om[850]`).
 private fun xavA64GcOrrmKillAllStk(ks: List<Any?>, om: XaiIntIntMap): XaiIntIntMap {
     if (ks == null) {
         return om
     } else {
         val k = ks.first
-        return xavA64GcOrrmKillAllStk(ks.second, if (k >= 512L && k < 543L) (om - k) else om)
+        return xavA64GcOrrmKillAllStk(
+            ks.second,
+            if ((k >= 512L && k < 543L) || (k >= 800L && k < 831L) || k == 850L) (om - k) else om
+        )
     }
 }
 
-// Invalidate any stack-slot copy alias (`om[512+r] == w`) whose 8-byte word `[w, w+8)` overlaps `[lo, hi)`.
+// Invalidate any stack-slot copy alias (`om[512+r]`) or slot tag-test (`om[800+r]`, `om[850]`) overlapping `[lo, hi)`.
 private fun xavA64GcOrrmKillStk(ks: List<Any?>, om: XaiIntIntMap, lo: Long, hi: Long): XaiIntIntMap {
     if (ks == null) {
         return om
     } else {
         val k = ks.first
         val w = om[k]
-        val hit = (k >= 512L && k < 543L && w < hi && (w + 8L) > lo)
+        val hit = (((k >= 512L && k < 543L) || (k >= 800L && k < 831L) || k == 850L) && w < hi && (w + 8L) > lo)
         return xavA64GcOrrmKillStk(ks.second, if (hit != null) (om - k) else om, lo, hi)
     }
 }
@@ -5279,7 +5283,7 @@ private fun xavA64GcStepGprAlu(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                 val s1 = xavA64GcUpdGpr(st0, rd, isPf, null, isPf, null, if (zeroId != null) 0L else null, 0L, -2L)
                 val s2 = if (fxvAddr != null && rd >= 0L && rd < 31L) (s1 + (15L to (s1[15] + (600L + rd to 3L)))) else s1
                 if (op == "adds-r" || op == "subs-r") {
-                    return (s2 + (15L to ((s2[15] - 131L) - 640L)))
+                    return (s2 + (15L to (((s2[15] - 131L) - 640L) - 850L)))
                 } else {
                     return s2
                 }
@@ -5395,7 +5399,7 @@ private fun xavA64GcStepGprAlu(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                     ncfxm,
                     ncinv,
                     pfix and (wm xor -1L),
-                    xavA64GcOrrmKill(mapKeys(om), om, wm)
+                    ((xavA64GcOrrmKill(mapKeys(om), om, wm)) - 850L)
                 )
             }
         }
@@ -5658,11 +5662,7 @@ private fun xavA64GcStepGpr(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                     }
                 }
                 val s1 = xavA64GcUpdGpr(st0, rd, isFx, null, isFx, null, null, fm, if (!(fm == 0L)) rd else -2L)
-                if (!(fm == 0L) && rd >= 0L && rd < 31L) {
-                    return (s1 + (15L to (s1[15] + (700L + rd to fm))))
-                } else {
-                    return s1
-                }
+                return xavA64GcAndbmSlotOm(s1, om, isT7, rd, rn, fm)
             }
         }
         op == "ubfm" -> {
@@ -5713,7 +5713,7 @@ private fun xavA64GcStepGpr(ins: List<Any?>, st0: List<Any?>): List<Any?> {
                         -2L
                     )
                     if (op == "adds-i" || op == "subs-i" || op == "adds-i12" || op == "subs-i12") {
-                        (s0 + (15L to ((s0[15] - 131L) - 640L)))
+                        (s0 + (15L to (((s0[15] - 131L) - 640L) - 850L)))
                     } else {
                         s0
                     }
@@ -6043,7 +6043,7 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
         (op == "tst-bm" && fixnump(xavI1(ins)) != null && xavI2(ins) == 0L && xavI3(ins) == 2L) -> {
             val rn = xavI1(ins)
             val fm = if (rn >= 0L && rn < 31L) xavBit(rn) or om.getOrDefault(rn, 0L) else 0L
-            val om1 = ((om - 131L) - 640L)
+            val om1 = (((om - 131L) - 640L) - 850L)
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6072,7 +6072,7 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
             }) -> {
             val r = xavI1(ins)
             val fm = if (!(st0[12] == 0L) && r == st0[13]) st0[12] else om[700L + r]
-            val om1 = ((om - 131L) - 640L)
+            val om1 = xavA64GcCmpSlotOm(((om - 131L) - 640L), op, r, 0L)
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6098,7 +6098,12 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
             xavI1(ins) >= 0L &&
             xavI1(ins) < 26L &&
             (xavI2(ins) and 7L) == 0L) -> {
-            val om1 = xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf)
+            val om1 = xavA64GcCmpSlotOm(
+                xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf),
+                op,
+                xavI1(ins),
+                xavI2(ins)
+            )
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6130,7 +6135,7 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
                 ((ci == -1L && (cc == "eq" || cc == "e")) ||
                     (ci <= -4L && ci >= -19L && xavA64NzcvCcEval(cc, -4L - ci) == 0L))
             }) -> {
-            val om1 = ((xavA64GcMvFlagOm(ins, om)) - 640L)
+            val om1 = (((xavA64GcMvFlagOm(ins, om)) - 640L) - 850L)
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6158,7 +6163,7 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
             xavI1(ins) >= 0L &&
             xavI1(ins) < 31L &&
             om.containsKey(700L + xavI1(ins))) -> {
-            val om1 = ((xavA64GcMvFlagOm(ins, om)) - 640L)
+            val om1 = (((xavA64GcMvFlagOm(ins, om)) - 640L) - 850L)
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6188,7 +6193,12 @@ private fun xavA64GcStepInst(ins: List<Any?>, st: List<Any?>, metaNgc: Long, sn:
                 }
             }
         }) != null -> {
-            val om1 = xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf)
+            val om1 = xavA64GcCmpSlotOm(
+                xavA64GcFxvFlagOm(ins, xavA64GcMvFlagOm(ins, om), pf),
+                op,
+                xavI1(ins),
+                xavI2(ins)
+            )
             return Triple(true, xavA64GcMk(
                 st0[0],
                 st0[1],
@@ -6427,7 +6437,7 @@ private fun xavA64GcPushLbls(lbls: List<Any?>, st: List<Any?>, l2b: XaiStrIntMap
     }
 }
 
-// Refine `st1` on a `cbz`-taken / `cbnz`-fallthrough edge for register `br` (zero + GPR tag-test).
+// Refine `st1` on a `cbz`-taken / `cbnz`-fallthrough edge for register `br` (zero + GPR/stack-slot tag-test).
 private fun xavA64GcRefineCbz(st1: List<Any?>, br: Any?, cfxm: Long, cinv: Long): List<Any?> {
     if (!(fixnump(br) != null)) {
         return st1
@@ -6446,10 +6456,11 @@ private fun xavA64GcRefineCbz(st1: List<Any?>, br: Any?, cfxm: Long, cinv: Long)
                 }
             }
         }
-        if (!(tfm == 0L)) {
-            return xavA64GcRefineFx(s0, tfm)
+        val s1 = if (!(tfm == 0L)) xavA64GcRefineFx(s0, tfm) else s0
+        if (br >= 0L && br < 31L && s1[15].containsKey(800L + br)) {
+            return xavA64GcRefineSlotPfix(s1, s1[15][800L + br])
         } else {
-            return s0
+            return s1
         }
     }
 }
@@ -6527,59 +6538,67 @@ private fun xavA64GcWl(wl: List<Any?>, inM: Map<Any?, Any?>, bmap: List<Any?>, i
                     val eqP = (cc == "eq" || cc == "e")
                     val neP = cc == "ne"
                     val ccEv = if (top == "bcond" && cinv <= -4L && cinv >= -19L && !(cfxm == 0L)) xavA64NzcvCcEval(cc, -4L - cinv) else -1L
-                    val stT = xavA64GcFxvBcond(
-                        run {
-                            when {
-                                (top == "bcond" && eqP != null && cinv == -1L && !(cfxm == 0L)) -> {
-                                    xavA64GcRefineFx(st1, cfxm)
+                    val stT = xavA64GcBcondSlotPfix(
+                        xavA64GcFxvBcond(
+                            run {
+                                when {
+                                    (top == "bcond" && eqP != null && cinv == -1L && !(cfxm == 0L)) -> {
+                                        xavA64GcRefineFx(st1, cfxm)
+                                    }
+                                    ccEv == 0L -> {
+                                        xavA64GcRefineFx(st1, cfxm)
+                                    }
+                                    top == "cbz" -> {
+                                        xavA64GcRefineCbz(st1, xavI1(lastIns), cfxm, cinv)
+                                    }
+                                    (top == "cbnz" &&
+                                        fixnump(xavI1(lastIns)) != null &&
+                                        xavI1(lastIns) >= 0L &&
+                                        xavI1(lastIns) < 31L &&
+                                        st1[15].containsKey(750L + xavI1(lastIns))) -> {
+                                        xavA64GcRefineFx(st1, st1[15][750L + xavI1(lastIns)])
+                                    }
+                                    else -> {
+                                        st1
+                                    }
                                 }
-                                ccEv == 0L -> {
-                                    xavA64GcRefineFx(st1, cfxm)
-                                }
-                                top == "cbz" -> {
-                                    xavA64GcRefineCbz(st1, xavI1(lastIns), cfxm, cinv)
-                                }
-                                (top == "cbnz" &&
-                                    fixnump(xavI1(lastIns)) != null &&
-                                    xavI1(lastIns) >= 0L &&
-                                    xavI1(lastIns) < 31L &&
-                                    st1[15].containsKey(750L + xavI1(lastIns))) -> {
-                                    xavA64GcRefineFx(st1, st1[15][750L + xavI1(lastIns)])
-                                }
-                                else -> {
-                                    st1
-                                }
-                            }
-                        },
-                        cc,
-                        true
+                            },
+                            cc,
+                            true
+                        ),
+                        top,
+                        eqP
                     )
-                    val stF = xavA64GcFxvBcond(
-                        run {
-                            when {
-                                (top == "bcond" && neP != null && cinv == -1L && !(cfxm == 0L)) -> {
-                                    xavA64GcRefineFx(st1, cfxm)
+                    val stF = xavA64GcBcondSlotPfix(
+                        xavA64GcFxvBcond(
+                            run {
+                                when {
+                                    (top == "bcond" && neP != null && cinv == -1L && !(cfxm == 0L)) -> {
+                                        xavA64GcRefineFx(st1, cfxm)
+                                    }
+                                    ccEv == 1L -> {
+                                        xavA64GcRefineFx(st1, cfxm)
+                                    }
+                                    top == "cbnz" -> {
+                                        xavA64GcRefineCbz(st1, xavI1(lastIns), cfxm, cinv)
+                                    }
+                                    (top == "cbz" &&
+                                        fixnump(xavI1(lastIns)) != null &&
+                                        xavI1(lastIns) >= 0L &&
+                                        xavI1(lastIns) < 31L &&
+                                        st1[15].containsKey(750L + xavI1(lastIns))) -> {
+                                        xavA64GcRefineFx(st1, st1[15][750L + xavI1(lastIns)])
+                                    }
+                                    else -> {
+                                        st1
+                                    }
                                 }
-                                ccEv == 1L -> {
-                                    xavA64GcRefineFx(st1, cfxm)
-                                }
-                                top == "cbnz" -> {
-                                    xavA64GcRefineCbz(st1, xavI1(lastIns), cfxm, cinv)
-                                }
-                                (top == "cbz" &&
-                                    fixnump(xavI1(lastIns)) != null &&
-                                    xavI1(lastIns) >= 0L &&
-                                    xavI1(lastIns) < 31L &&
-                                    st1[15].containsKey(750L + xavI1(lastIns))) -> {
-                                    xavA64GcRefineFx(st1, st1[15][750L + xavI1(lastIns)])
-                                }
-                                else -> {
-                                    st1
-                                }
-                            }
-                        },
-                        cc,
-                        null
+                            },
+                            cc,
+                            null
+                        ),
+                        top,
+                        neP
                     )
                     val (w1, m1) = if (ti >= 0L) xavA64GcPush(ti, stT, rest, inM) else Pair(rest, inM)
                     val (w2, m2) = if ((bi + 1L) < bmap.size) xavA64GcPush(bi + 1L, stF, w1, m1) else Pair(w1, m1)

@@ -1350,6 +1350,7 @@ private fun xavT2KeepCallTokens(arch: String, ks: Any?, tmap: Any?, acc: Any?): 
                 if (stringp(k) &&
                     ((k.size >= 2L && (stringEqAt(k, 0L, "m:")) != null) ||
                         xavT2CcKeyP(k) ||
+                        xavT2UsKeyP(k) != null ||
                         k == "sp" ||
                         k == "f64clean" ||
                         xavT2CalleeSavedKeyP(arch, k))) {
@@ -1433,6 +1434,7 @@ private fun xavT2CatchKeepTokens(ks: Any?, tmap: Any?, acc: Any?): Any? {
                 if (stringp(k) &&
                     ((k.size >= 2L && (stringEqAt(k, 0L, "m:")) != null) ||
                         xavT2CcKeyP(k) ||
+                        xavT2UsKeyP(k) != null ||
                         k == "sp" ||
                         k == "f64clean")) {
                     (acc + (k to tmap[k]))
@@ -1656,12 +1658,37 @@ private fun xavT2StepCallTok(arch: String, tgt: Any?, lblToAir: Any?, idx: Long,
                 val ck = (if (isAir != null) "cc:" else "rcc:") + cname
                 val pfx = if (isAir != null) "call:" else "rtcall:"
                 val k = if (t1a.containsKey(ck)) t1a[ck] else 0L
-                if (fixnump(k) != null) {
-                    val ctok = pfx + cname + "#" + k.toString()
-                    return (((t1a + (ck to k + 1L)) + ("f:0" to ctok)) + ("g:0" to ctok))
-                } else {
-                    val itok = "inst:" + idx.toString()
-                    return (((t1a + (ck to "?")) + ("f:0" to itok)) + ("g:0" to itok))
+                val uk = "us:" + cname
+                val me = idx.toString()
+                val pvU = t1a.getOrDefault(uk, null)
+                val nu = run {
+                    when {
+                        pvU == null -> {
+                            me
+                        }
+                        pvU == me -> {
+                            me
+                        }
+                        else -> {
+                            "!"
+                        }
+                    }
+                }
+                val t1u = if (isAir != null) (t1a + (uk to nu)) else t1a
+                when {
+                    fixnump(k) != null -> {
+                        val ctok = pfx + cname + "#" + k.toString()
+                        return (((t1u + (ck to k + 1L)) + ("f:0" to ctok)) + ("g:0" to ctok))
+                    }
+                    (isAir != null && nu == me) -> {
+                        val ctok = "call:" + cname + "#0"
+                        val t1b = xavT2DropTokSub(mapKeys(t1u), ctok, t1u)
+                        return (((t1b + (ck to "?")) + ("f:0" to ctok)) + ("g:0" to ctok))
+                    }
+                    else -> {
+                        val itok = "inst:" + idx.toString()
+                        return (((t1u + (ck to "?")) + ("f:0" to itok)) + ("g:0" to itok))
+                    }
                 }
             }
         }
@@ -1835,7 +1862,7 @@ private fun xavT2AirCollectJumps(blks: Any?, bparams: Any?, jmap: Any?): Any? {
     }
 }
 
-// Return the unanimous expected token for block parameter index `k` across all incoming `(jump ...)` arg lists, or nil.
+// Return the joined expected token (unanimous or 2-way `(phi A B)`) for block param `k` across all incoming edges, or nil.
 private fun xavT2AirJumpParamTok(jlists: Any?, k: Long, airToks: Any?, cur: Any?): Any? {
     if (!pairp(jlists)) {
         return cur
@@ -1849,11 +1876,13 @@ private fun xavT2AirJumpParamTok(jlists: Any?, k: Long, airToks: Any?, cur: Any?
             cur == null -> {
                 return xavT2AirJumpParamTok(jlists.second, k, airToks, tok)
             }
-            cur == tok -> {
-                return xavT2AirJumpParamTok(jlists.second, k, airToks, cur)
-            }
             else -> {
-                return null
+                val m = xavT2PhiMeet(cur, tok)
+                if (stringp(m)) {
+                    return xavT2AirJumpParamTok(jlists.second, k, airToks, m)
+                } else {
+                    return null
+                }
             }
         }
     }
@@ -2207,31 +2236,37 @@ private fun xavT2AirCcntFix(blks: Any?): Any? {
     }
 }
 
-// Fixed-point iteration of AIR-L expected-token discovery across block bodies and unanimous `(jump ...)` block params.
-private fun xavT2AirTokFix(blks: Any?, bparams: Any?, jmap: Any?, hdirty: Any?, inCcnt: Any?, acc: Any?, f64v: Any?, steps: Long): Any? {
-    val r = xavT2AirTokBlks(blks, hdirty, inCcnt, acc, f64v)
+// Fixed-point iteration of AIR-L expected-token discovery across block bodies and `(jump ...)` block params.
+private fun xavT2AirTokFix(blks: Any?, entry: Any?, bmap: Any?, bparams: Any?, jmap: Any?, hdirty: Any?, inCcnt: Any?, inUs: Any?, acc: Any?, f64v: Any?, steps: Long): Any? {
+    val inPc = xavT2AirPcFix(entry, bmap, bparams, acc, xavT2AirBlkWritesP, xavT2AirTermSuccs)
+    val r = xavT2AirTokBlks(blks, hdirty, inCcnt, inPc, inUs, acc, f64v)
     val acc1 = nth(0L, r)
     val f64v1 = nth(1L, r)
     val acc2 = xavT2AirPropBparams(mapKeys(bparams), bparams, jmap, acc1)
     if (steps <= 1L || (acc2.size == acc.size && f64v1.size == f64v.size)) {
         return acc2
     } else {
-        return xavT2AirTokFix(blks, bparams, jmap, hdirty, inCcnt, acc2, f64v1, steps - 1L)
+        return xavT2AirTokFix(blks, entry, bmap, bparams, jmap, hdirty, inCcnt, inUs, acc2, f64v1, steps - 1L)
     }
 }
 
 // Build expected value-token map (`AIR-VID -> expected-token`) across all parameters and AIR-L blocks `blks`.
 private fun xavT2BuildAirTokens(params: Any?, blks: Any?): Any? {
     val (bparams, jmap) = xavT2AirCollectJumps(blks, emptyMap(), emptyMap())
+    val (entry, bmap) = xavT2AirBmap(blks, emptyMap(), null)
     val hdirty = xavT2AirDirtyFix(blks, emptyMap(), 2L + xavListLen(blks))
     val inCcnt = xavT2AirCcntFix(blks)
+    val inUs = xavT2AirUsFix(entry, bmap, xavT2AirTermSuccs)
     val f64v0 = xavT2AirF64Params(params, emptyMap())
     return xavT2AirTokFix(
         blks,
+        entry,
+        bmap,
         bparams,
         jmap,
         hdirty,
         inCcnt,
+        inUs,
         xavT2AirTokParams(params, emptyMap()),
         f64v0,
         6L
@@ -2272,21 +2307,23 @@ private fun xavT2AirHeapWriteP(op: String, rhs: Any?): Boolean {
 }
 
 // Walk AIR-L blocks `blks` recording expected tokens for constants, copies, refinements, FP ops, conversions & calls
-// using each block's CFG-computed entry call-ordinal map from `in-ccnt`.
-private fun xavT2AirTokBlks(blks: Any?, hdirty: Any?, inCcnt: Any?, acc: Any?, f64v: Any?): Any? {
+// using each block's CFG-computed entry call-ordinal map (`in-ccnt`), clean phi-epoch (`in-pc`), and single-site (`in-us`).
+private fun xavT2AirTokBlks(blks: Any?, hdirty: Any?, inCcnt: Any?, inPc: Any?, inUs: Any?, acc: Any?, f64v: Any?): Any? {
     if (!pairp(blks)) {
         return listOf(acc, f64v)
     } else {
         val blk = blks.first
         if (!(pairp(blk) && xavAirId(blk.first) == "block" && xavListLen(blk) >= 4L)) {
-            return xavT2AirTokBlks(blks.second, hdirty, inCcnt, acc, f64v)
+            return xavT2AirTokBlks(blks.second, hdirty, inCcnt, inPc, inUs, acc, f64v)
         } else {
             val bnm = xavAirId(nth(1L, blk))
             val f64v0 = xavT2AirF64Params(nth(2L, blk), f64v)
             val body = xavT2AirBlkBody(blk)
             val cc0 = inCcnt.getOrDefault(bnm, null)
-            val r = xavT2AirTokBody(body, acc, cc0, f64v0, !hdirty.containsKey(bnm))
-            return xavT2AirTokBlks(blks.second, hdirty, inCcnt, nth(0L, r), nth(2L, r))
+            val pc0 = inPc.getOrDefault(bnm, emptyMap())
+            val us0 = inUs.getOrDefault(bnm, emptyMap())
+            val r = xavT2AirTokBody(body, bnm, 0L, acc, cc0, f64v0, !hdirty.containsKey(bnm), pc0, us0)
+            return xavT2AirTokBlks(blks.second, hdirty, inCcnt, inPc, inUs, nth(0L, r), nth(2L, r))
         }
     }
 }
@@ -2321,8 +2358,8 @@ private fun xavT2AirF64UnboxLoadP(rhs: Any?, f64v: Any?): Boolean {
 }
 
 // Record expected tokens for one AIR-L block body `forms`, tracking path-sensitive per-callee call ordinals in `ccnt`
-// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, and `hclean`.
-private fun xavT2AirTokBody(forms: Any?, acc: Any?, ccnt: Any?, f64v: Any?, hclean: Boolean): Any? {
+// (or `nil` if unreachable), boxed-f64 value IDs in `f64v`, `hclean`, per-phi clean epoch `pc`, and single-site map `us`.
+private fun xavT2AirTokBody(forms: Any?, bnm: String, si: Long, acc: Any?, ccnt: Any?, f64v: Any?, hclean: Boolean, pc: Any?, us: Any?): Any? {
     if (!pairp(forms)) {
         return listOf(acc, ccnt, f64v, hclean)
     } else {
@@ -2334,29 +2371,48 @@ private fun xavT2AirTokBody(forms: Any?, acc: Any?, ccnt: Any?, f64v: Any?, hcle
             !(pairp((nth(1L, f)).first)))
         if (!(isEq != null)) {
             val fop = if (pairp(f)) xavAirId(f.first) else ""
-            val hc1 = if (stringp(fop) && xavT2AirHeapWriteP(fop, f)) null else hclean
+            val hw = (stringp(fop) && xavT2AirHeapWriteP(fop, f))
+            val hc1 = if (hw != null) null else hclean
+            val pc1 = if (hw != null) emptyMap() else pc
+            val cn0 = if ((fop == "call" || fop == "call.dir" || fop == "l.call.dir") && xavListLen(f) >= 2L) xavT2AirCallName(nth(1L, f)) else null
             val cc1 = run {
-                if (ccnt != null &&
-                    (fop == "call" || fop == "call.dir" || fop == "l.call.dir") &&
-                    xavListLen(f) >= 2L) {
-                    val cn = xavT2AirCallName(nth(1L, f))
-                    if (stringp(cn) && cn.size > 0L) {
-                        val k = if (ccnt.containsKey(cn)) ccnt[cn] else 0L
-                        (ccnt + (cn to if (fixnump(k) != null) k + 1L else "?"))
-                    } else {
-                        ccnt
-                    }
+                if (ccnt != null && stringp(cn0) && cn0.size > 0L) {
+                    val k = if (ccnt.containsKey(cn0)) ccnt[cn0] else 0L
+                    (ccnt + (cn0 to if (fixnump(k) != null) k + 1L else "?"))
                 } else {
                     ccnt
                 }
             }
-            return xavT2AirTokBody(forms.second, acc, cc1, f64v, hc1)
+            val us1 = run {
+                if (stringp(cn0) && cn0.size > 0L) {
+                    val sid = bnm + ":" + si.toString()
+                    val pv = us.getOrDefault(cn0, null)
+                    (us + (cn0 to run {
+                        when {
+                            pv == null -> {
+                                sid
+                            }
+                            pv == sid -> {
+                                sid
+                            }
+                            else -> {
+                                "!"
+                            }
+                        }
+                    }))
+                } else {
+                    us
+                }
+            }
+            return xavT2AirTokBody(forms.second, bnm, si + 1L, acc, cc1, f64v, hc1, pc1, us1)
         } else {
             val vid = xavAirId((nth(1L, f)).first)
             val rhs = nth(2L, f)
             val op = if (pairp(rhs)) xavAirId(rhs.first) else ""
             val n = if (pairp(rhs)) xavListLen(rhs) else 0L
-            val hc1 = if (stringp(op) && xavT2AirHeapWriteP(op, rhs)) null else hclean
+            val hw = (stringp(op) && xavT2AirHeapWriteP(op, rhs))
+            val hc1 = if (hw != null) null else hclean
+            val pc1 = if (hw != null) emptyMap() else pc
             val isF64b = (op == "h.f64.box" ||
                 xavT2HasF64KindP(f.second.second) ||
                 ((op == "l.copy" || op == "h.refine") &&
@@ -2366,16 +2422,53 @@ private fun xavT2AirTokBody(forms: Any?, acc: Any?, ccnt: Any?, f64v: Any?, hcle
             val f64v1 = if (isF64b != null) (f64v + (vid to true)) else f64v
             if ((op == "call" || op == "call.dir" || op == "l.call.dir") && n >= 2L) {
                 val cname = xavT2AirCallName(nth(1L, rhs))
+                val sid = bnm + ":" + si.toString()
+                val pv = if (stringp(cname) && cname.size > 0L) us.getOrDefault(cname, null) else null
+                val nu = run {
+                    when {
+                        pv == null -> {
+                            sid
+                        }
+                        pv == sid -> {
+                            sid
+                        }
+                        else -> {
+                            "!"
+                        }
+                    }
+                }
+                val us1 = if (stringp(cname) && cname.size > 0L) (us + (cname to nu)) else us
                 if (stringp(cname) && cname.size > 0L && ccnt != null) {
                     val k = if (ccnt.containsKey(cname)) ccnt[cname] else 0L
                     if (fixnump(k) != null) {
                         val tok = "call:" + cname + "#" + k.toString()
-                        return xavT2AirTokBody(forms.second, (acc + (vid to tok)), (ccnt + (cname to k + 1L)), f64v1, null)
+                        return xavT2AirTokBody(
+                            forms.second,
+                            bnm,
+                            si + 1L,
+                            (acc + (vid to tok)),
+                            (ccnt + (cname to k + 1L)),
+                            f64v1,
+                            null,
+                            emptyMap(),
+                            us1
+                        )
                     } else {
-                        return xavT2AirTokBody(forms.second, acc, (ccnt + (cname to "?")), f64v1, null)
+                        val acc1 = if (nu == sid) (acc + (vid to "call:" + cname + "#0")) else acc
+                        return xavT2AirTokBody(
+                            forms.second,
+                            bnm,
+                            si + 1L,
+                            acc1,
+                            (ccnt + (cname to "?")),
+                            f64v1,
+                            null,
+                            emptyMap(),
+                            us1
+                        )
                     }
                 } else {
-                    return xavT2AirTokBody(forms.second, acc, ccnt, f64v1, null)
+                    return xavT2AirTokBody(forms.second, bnm, si + 1L, acc, ccnt, f64v1, null, emptyMap(), us1)
                 }
             } else {
                 val tok = run {
@@ -2478,10 +2571,9 @@ private fun xavT2AirTokBody(forms: Any?, acc: Any?, ccnt: Any?, f64v: Any?, hcle
                             n >= 4L &&
                             pairp(nth(3L, rhs)) &&
                             xavAirId((nth(3L, rhs)).first) == "i" &&
-                            (fixnump(nth(1L, nth(3L, rhs)))) != null &&
-                            (hclean || xavT2AirF64UnboxLoadP(rhs, f64v1))) -> {
+                            (fixnump(nth(1L, nth(3L, rhs)))) != null) -> {
                             val ta = xavT2AirOpTok(nth(2L, rhs), acc)
-                            if (stringp(ta)) {
+                            if (stringp(ta) && (hclean || xavT2AirF64UnboxLoadP(rhs, f64v1) || pc.containsKey(ta))) {
                                 "(load " + ta + " " + (nth(1L, nth(3L, rhs))).toString() + ")"
                             } else {
                                 null
@@ -2500,7 +2592,17 @@ private fun xavT2AirTokBody(forms: Any?, acc: Any?, ccnt: Any?, f64v: Any?, hcle
                         }
                     }
                 }
-                return xavT2AirTokBody(forms.second, if (stringp(tok)) (acc + (vid to tok)) else acc, ccnt, f64v1, hc1)
+                return xavT2AirTokBody(
+                    forms.second,
+                    bnm,
+                    si + 1L,
+                    if (stringp(tok)) (acc + (vid to tok)) else acc,
+                    ccnt,
+                    f64v1,
+                    hc1,
+                    pc1,
+                    us
+                )
             }
         }
     }
@@ -2616,6 +2718,7 @@ private fun xavT2HeapBaseTokP(tok: Any?): Boolean {
             (xavStrStartsWithP(tok, "call:")) != null ||
             (xavStrStartsWithP(tok, "rtcall:")) != null ||
             (xavStrStartsWithP(tok, "(load ")) != null ||
+            (xavStrStartsWithP(tok, "(phi ")) != null ||
             (xavStrStartsWithP(tok, "rodata:")) != null ||
             tok == "clo:self"))
 }
@@ -2755,7 +2858,7 @@ private fun xavT2StepStoreX64(ins: Any?, idx: Long, mkind: Long, base: Long, dis
                 xavT2DropAllMem(mapKeys(tmap), tmap)
             }
             (!(mkind == 7L) && xavT2HeapBaseTokP(bt)) -> {
-                val t0 = (tmap - "hclean")
+                val t0 = xavT2DropHclean(tmap)
                 val ov = (width <= 0L || (disp < 11L && 3L < (disp + width)))
                 if (ov != null && !xavT2FreshAllocTokP(bt)) {
                     (t0 - "f64clean")
@@ -2764,7 +2867,7 @@ private fun xavT2StepStoreX64(ins: Any?, idx: Long, mkind: Long, base: Long, dis
                 }
             }
             else -> {
-                xavT2DropAllMem(mapKeys(tmap), ((tmap - "hclean") - "f64clean"))
+                xavT2DropAllMem(mapKeys(tmap), (xavT2DropHclean(tmap) - "f64clean"))
             }
         }
     }
@@ -2844,7 +2947,7 @@ private fun xavT2StepTokX64(ins: Any?, idx: Long, rmap: Any?, proSp: Any?, lblTo
                 return xavT2StepTokX64Default(
                     ins,
                     idx,
-                    xavT2DropAllMem(mapKeys(tmap), ((tmap - "hclean") - "f64clean"))
+                    xavT2DropAllMem(mapKeys(tmap), (xavT2DropHclean(tmap) - "f64clean"))
                 )
             }
             (op == 4L && xavListLen(ins) >= 3L && (fixnump(nth(1L, ins))) != null && numberp(nth(2L, ins))) -> {
@@ -3048,7 +3151,9 @@ private fun xavT2StepTokX64(ins: Any?, idx: Long, rmap: Any?, proSp: Any?, lblTo
                         return (tmap + (dk to if (tmap.containsKey(mk)) tmap[mk] else "inst:" + idx.toString()))
                     }
                     (xavT2HeapBaseTokP(bt) &&
-                        (tmap.containsKey("hclean") || (nth(3L, ins) == 3L && tmap.containsKey("f64clean")))) -> {
+                        (tmap.containsKey("hclean") ||
+                            (nth(3L, ins) == 3L && tmap.containsKey("f64clean")) ||
+                            tmap.containsKey("pc:" + bt))) -> {
                         return (tmap + (dk to "(load " + bt + " " + (nth(3L, ins)).toString() + ")"))
                     }
                     else -> {
@@ -3276,7 +3381,7 @@ private fun xavT2StepStoreA64(ins: Any?, idx: Long, base: Long, lo: Long, hi: Lo
             return xavT2DropAllMem(mapKeys(tmap), tmap)
         }
         (!(base == 28L) && xavT2HeapBaseTokP(bt)) -> {
-            val t0 = (tmap - "hclean")
+            val t0 = xavT2DropHclean(tmap)
             if (lo < 11L && 3L < hi && !xavT2FreshAllocTokP(bt)) {
                 return (t0 - "f64clean")
             } else {
@@ -3284,7 +3389,7 @@ private fun xavT2StepStoreA64(ins: Any?, idx: Long, base: Long, lo: Long, hi: Lo
             }
         }
         else -> {
-            return xavT2DropAllMem(mapKeys(tmap), ((tmap - "hclean") - "f64clean"))
+            return xavT2DropAllMem(mapKeys(tmap), (xavT2DropHclean(tmap) - "f64clean"))
         }
     }
 }
@@ -3608,7 +3713,9 @@ private fun xavT2StepTokA64(ins: Any?, idx: Long, rmap: Any?, proSp: Any?, lblTo
                         return (tmap + (dk to if (rmap.containsKey(lbl)) "imm:" + rmap[lbl] else bt))
                     }
                     (xavT2HeapBaseTokP(bt) &&
-                        (tmap.containsKey("hclean") || (nth(3L, ins) == 3L && tmap.containsKey("f64clean")))) -> {
+                        (tmap.containsKey("hclean") ||
+                            (nth(3L, ins) == 3L && tmap.containsKey("f64clean")) ||
+                            tmap.containsKey("pc:" + bt))) -> {
                         return (tmap + (dk to "(load " + bt + " " + (nth(3L, ins)).toString() + ")"))
                     }
                     else -> {
@@ -3637,7 +3744,7 @@ private fun xavT2StepTokA64(ins: Any?, idx: Long, rmap: Any?, proSp: Any?, lblTo
             xavT2A64DynStoreP(ins) -> {
                 val b = if (xavListLen(ins) >= 3L) nth(2L, ins) else -1L
                 val bt = if (fixnump(b) != null) tmap.getOrDefault("g:" + b.toString(), null) else null
-                val t1 = if (fixnump(b) != null && !(b == 29L) && !(b == 31L) && !(b == 28L) && xavT2HeapBaseTokP(bt)) ((tmap - "hclean") - "f64clean") else xavT2DropAllMem(mapKeys(tmap), ((tmap - "hclean") - "f64clean"))
+                val t1 = if (fixnump(b) != null && !(b == 29L) && !(b == 31L) && !(b == 28L) && xavT2HeapBaseTokP(bt)) (xavT2DropHclean(tmap) - "f64clean") else xavT2DropAllMem(mapKeys(tmap), (xavT2DropHclean(tmap) - "f64clean"))
                 return xavT2StepTokA64Default(ins, idx, t1)
             }
             else -> {
@@ -3673,11 +3780,11 @@ private fun xavT2TmapMeetCc2(ks: Any?, m1: Any?, acc: Any?): Any? {
     }
 }
 
-// Meet two token maps `m1` and `m2`: keep `(k . v)` iff `k` is in both maps with equal value `v`, and poison any
-// disagreeing or one-sided `"cc:C"` call ordinal to `"?"`.
+// Meet two token maps `m1` and `m2`: keep equal `(k . v)`, join 2-way `(phi A B)` base tokens on value keys (minting
+// `"pc:<phi>"` when neither side carried `phi` dirty), join `"us:*"` single-site call maps, and poison `"cc:C"` to `"?"`.
 private fun xavT2TmapMeet(ks: Any?, m1: Any?, m2: Any?, acc: Any?): Any? {
     if (!pairp(ks)) {
-        return xavT2TmapMeetCc2(mapKeys(m2), m1, acc)
+        return xavT2TmapMeetUs2(mapKeys(m2), m1, m2, xavT2TmapMeetCc2(mapKeys(m2), m1, acc))
     } else {
         val k = ks.first
         return xavT2TmapMeet(
@@ -3688,6 +3795,22 @@ private fun xavT2TmapMeet(ks: Any?, m1: Any?, m2: Any?, acc: Any?): Any? {
                 when {
                     (m2.containsKey(k) && m1[k] == m2[k]) -> {
                         (acc + (k to m1[k]))
+                    }
+                    xavT2UsKeyP(k) != null -> {
+                        (acc + (k to if (m2.containsKey(k)) "!" else m1[k]))
+                    }
+                    (m2.containsKey(k) && xavT2ValKeyP(k) != null) -> {
+                        val j = xavT2PhiMeet(m1[k], m2[k])
+                        if (stringp(j)) {
+                            val a1 = (acc + (k to j))
+                            if ((xavStrStartsWithP(j, "(phi ")) != null && (xavT2PhiCanMintP(m1, m2, j)) != null) {
+                                (a1 + ("pc:" + j to "1"))
+                            } else {
+                                a1
+                            }
+                        } else {
+                            acc
+                        }
                     }
                     xavT2CcKeyP(k) -> {
                         (acc + (k to "?"))

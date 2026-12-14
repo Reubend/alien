@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 126 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 150 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_a64_csp_recognize/4, xav_a64_csp_check_ev/4, xav_a64_csp_check/4]).
+-export([xav_a64_csp_recognize/4, xav_a64_csp_check_ev/4, xav_a64_csp_check/4, xav_t2_phi_base_p/1, xav_t2_phi_has_p/2, xav_t2_phi_meet/2, xav_t2_val_key_p/1, xav_t2_phi_can_mint_p/3, xav_t2_drop_tok_sub/3, xav_t2_drop_hclean/1, xav_t2_us_meet/2, xav_t2_air_us_fix/3, xav_t2_us_key_p/1, xav_t2_tmap_meet_us2/4, xav_t2_air_pc_fix/6]).
 
 %% Leader flags of v[i, n): index 0, every label and every instruction after a branch, return or trap.
 % local
@@ -376,7 +376,11 @@ xav_a64_csp_arg_ren(As, Ps, Acc, Ax, Uniq) ->
                     Sl = al_map_get_or(al_at(Ax, 6), al_car(al_car(Ps)), -1),
                     Kw = al_map_get_or(al_at(Ax, 9), Fa, nil),
                     Acc0 = case al_truthy(fixnump(Kw)) of
-                        true -> al_cons([al_cons(k, Kw) | al_cons(w, Tp)], Acc);
+                        true ->
+                            al_cons(case (not (Sl =:= -1)) of
+                    true -> [Sl | [al_cons(k, Kw) | al_cons(w, Tp)]];
+                    false -> [al_cons(k, Kw) | al_cons(w, Tp)]
+                end, Acc);
                         false -> Acc
                     end,
                     case ((not (Sl =:= -1)) andalso maps:is_key(Tp, al_at(Ax, 8))) of
@@ -2556,6 +2560,7 @@ xav_a64_csp_watches(Af, Li, Hm, CmCold, Sites, W, Al, V, Cs, Gcs) ->
                     Bid,
                     Idx,
                     J,
+                    Tj,
                     Al,
                     xav_a64_csp_set_of((Res ++ Lc)),
                     W3
@@ -3449,6 +3454,441 @@ xav_a64_csp_check(Fent, Imap, Cfg, Lmod) ->
                     case (Err =:= nil orelse Err =:= []) of
                         true -> {values, true, "OK"};
                         false -> {values, nil, (al_str(al_nth(0, Fent)) ++ ": [A-CSP] " ++ Err)}
+                    end
+            end
+    end.
+
+%% Lexicographical `<` on two strings for canonical 2-way Tier-2 phi tokens.
+% local
+% -spec xav_t2_phi_lt_loop(string(), string(), integer(), integer(), integer()) -> boolean().
+xav_t2_phi_lt_loop(A, B, I, Na, Nb) ->
+    case (I >= Na) of
+        true -> (Na < Nb);
+        false -> case (I >= Nb) of
+            true -> nil;
+            false -> Ca = al_at(A, I),
+            Cb = al_at(B, I),
+            case (Ca < Cb) of
+                true -> true;
+                false -> case (Ca > Cb) of
+                    true -> nil;
+                    false -> xav_t2_phi_lt_loop(A, B, al_wrap((I + 1)), Na, Nb)
+                end
+            end
+        end
+    end.
+
+%% True when `tok` is a non-nested Tier-2 base token (`param:*` or `call:*`) eligible for 2-way loop-phi joining.
+% -spec xav_t2_phi_base_p(any()) -> boolean().
+xav_t2_phi_base_p(Tok) ->
+    case is_list(Tok) of
+        true ->
+            case xav_str_starts_with_p(Tok, "param:") of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    xav_str_starts_with_p(Tok, "call:")
+            end;
+        false -> nil
+    end.
+
+%% True when canonical 2-way `"(phi A B)"` token `phi` contains exact constituent `base`.
+% -spec xav_t2_phi_has_p(string(), string()) -> boolean().
+xav_t2_phi_has_p(Phi, Base) ->
+    Pre = ("(phi " ++ Base ++ " "),
+    Suf = (" " ++ Base ++ ")"),
+    case xav_str_starts_with_p(Phi, Pre) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case (al_len(Phi) >= al_len(Suf)) of
+                true ->
+                    string_eq_at(Phi, al_wrap((al_len(Phi) - al_len(Suf))), Suf);
+                false -> nil
+            end
+    end.
+
+%% True when `ld1` is `"(load (phi ...) OFF)"` and `ld2` is `"(load BASE OFF)"` with the same `OFF` and `BASE` in `phi`.
+% local
+% -spec xav_t2_load_phi_sub_p(string(), string()) -> boolean().
+xav_t2_load_phi_sub_p(Ld1, Ld2) ->
+    case (al_truthy(xav_str_starts_with_p(Ld1, "(load (phi ")) andalso
+        al_truthy(xav_str_starts_with_p(Ld2, "(load "))) of
+        true ->
+            P1 = string_find(Ld1, ") ", 11),
+            P2 = string_find(Ld2, " ", 6),
+            case (P1 > 11) of
+                true ->
+                    case (P2 > 6) of
+                        true ->
+                            case (al_sub(Ld1, al_wrap((P1 + 2)), al_len(Ld1)) =:= al_sub(Ld2, al_wrap((P2 + 1)), al_len(Ld2))) of
+                                true ->
+                                    begin
+                                        Phi = al_sub(Ld1, 6, al_wrap((P1 + 1))),
+                                        Base = al_sub(Ld2, 6, P2),
+                                        case al_truthy(xav_t2_phi_base_p(Base)) of true -> xav_t2_phi_has_p(Phi, Base); false -> nil end
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% Finite-height (height 3) semilattice meet of two Tier-2 tokens: equal, 2-way `"(phi A B)"` of base tokens,
+%% monotone `(load BASE OFF) <= (load (phi A B) OFF)` subsumption, or nil.
+xav_t2_phi_meet(Va, Vb) ->
+    case ((not is_list(Va)) orelse (not is_list(Vb))) of
+        true -> nil;
+        false -> case (Va =:= Vb) of
+            true -> Va;
+            false -> case (al_truthy(xav_t2_phi_base_p(Va)) andalso al_truthy(xav_t2_phi_base_p(Vb))) of
+                true -> case al_truthy(xav_t2_phi_lt_loop(Vb, Va, 0, al_len(Vb), al_len(Va))) of
+                    true -> ("(phi " ++ Vb ++ " " ++ Va ++ ")");
+                    false -> ("(phi " ++ Va ++ " " ++ Vb ++ ")")
+                end;
+                false -> case (al_truthy(xav_str_starts_with_p(Va, "(phi ")) andalso
+                    al_truthy(xav_t2_phi_base_p(Vb)) andalso
+                    al_truthy(xav_t2_phi_has_p(Va, Vb))) of
+                    true -> Va;
+                    false -> case (al_truthy(xav_str_starts_with_p(Vb, "(phi ")) andalso
+                        al_truthy(xav_t2_phi_base_p(Va)) andalso
+                        al_truthy(xav_t2_phi_has_p(Vb, Va))) of
+                        true -> Vb;
+                        false -> case al_truthy(xav_t2_load_phi_sub_p(Va, Vb)) of
+                            true -> Va;
+                            false -> case al_truthy(xav_t2_load_phi_sub_p(Vb, Va)) of
+                                true -> Vb;
+                                false -> nil
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
+%% True when `k` is a Tier-2 register/spill value key (`g:*`, `f:*`, `m:*`, or `tc:*`).
+% -spec xav_t2_val_key_p(any()) -> boolean().
+xav_t2_val_key_p(K) ->
+    case is_list(K) of
+        true ->
+            case xav_str_starts_with_p(K, "g:") of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    case xav_str_starts_with_p(K, "f:") of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            case xav_str_starts_with_p(K, "m:") of
+                                AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                _ ->
+                                    xav_str_starts_with_p(K, "tc:")
+                            end
+                    end
+            end;
+        false -> nil
+    end.
+
+%% True when any value slot in `m` holds token `tok`.
+% local
+% -spec xav_t2_tmap_has_tok_p(any(), any(), string()) -> boolean().
+xav_t2_tmap_has_tok_p(Ks, M, Tok) ->
+    case (not (is_list(Ks) andalso Ks =/= [])) of
+        true -> nil;
+        false -> case (al_truthy(xav_t2_val_key_p(al_car(Ks))) andalso (maps:get(al_car(Ks), M, nil) =:= Tok)) of
+            true -> true;
+            false -> xav_t2_tmap_has_tok_p(al_cdr(Ks), M, Tok)
+        end
+    end.
+
+%% True when neither `m1` nor `m2` already carries `phi` in a heap-dirty state (without `"pc:<phi>"`).
+% -spec xav_t2_phi_can_mint_p(any(), any(), string()) -> boolean().
+xav_t2_phi_can_mint_p(M1, M2, Phi) ->
+    Pk = ("pc:" ++ Phi),
+    ((not ((not maps:is_key(Pk, M1)) andalso al_truthy(xav_t2_tmap_has_tok_p(maps:keys(M1), M1, Phi)))) andalso
+        (not ((not maps:is_key(Pk, M2)) andalso al_truthy(xav_t2_tmap_has_tok_p(maps:keys(M2), M2, Phi))))).
+
+%% Drop any value slot in `tmap` whose token contains `sub` (invalidating prior-iteration copies of a loop call result).
+% -spec xav_t2_drop_tok_sub(any(), string(), any()) -> any().
+xav_t2_drop_tok_sub(Ks, Sub, Tmap) ->
+    case (not (is_list(Ks) andalso Ks =/= [])) of
+        true -> Tmap;
+        false ->
+            K = al_car(Ks),
+            case (al_truthy(xav_t2_val_key_p(K)) andalso
+                is_list(maps:get(K, Tmap, nil)) andalso
+                (string_find(maps:get(K, Tmap, nil), Sub, 0) >= 0)) of
+                true -> xav_t2_drop_tok_sub(al_cdr(Ks), Sub, maps:remove(K, Tmap));
+                false -> xav_t2_drop_tok_sub(al_cdr(Ks), Sub, Tmap)
+            end
+    end.
+
+%% Remove `"hclean"` and all `"pc:*"` per-phi heap-clean epoch markers from `tmap` on any heap write.
+xav_t2_drop_hclean(Tmap) ->
+    xav_t2_drop_pc_loop(maps:keys(Tmap), maps:remove("hclean", Tmap)).
+
+%% Tail loop dropping every `"pc:*"` key from `tmap`.
+% local
+xav_t2_drop_pc_loop(Ks, Tmap) ->
+    case (not (is_list(Ks) andalso Ks =/= [])) of
+        true -> Tmap;
+        false ->
+            K = al_car(Ks),
+            xav_t2_drop_pc_loop(
+                al_cdr(Ks),
+                case (is_list(K) andalso al_truthy(xav_str_starts_with_p(K, "pc:"))) of
+                    true -> maps:remove(K, Tmap);
+                    false -> Tmap
+                end
+            )
+    end.
+
+%% Meet two per-callee single-site sets (`nil < site-id < "!"`), returning updated map `acc`.
+xav_t2_us_meet(M1, M2) ->
+    S1 = al_map_fold(fun(Acc, K, V1) -> case maps:is_key(K, M2) of
+        true ->
+            V2 = maps:get(K, M2, nil),
+            al_put(Acc, K, case ((V1 =:= V2) andalso (not (V1 =:= "!"))) of
+    true -> V1;
+    false -> "!"
+end);
+        false -> al_put(Acc, K, V1)
+    end end, #{}, M1),
+    al_map_fold(fun(Acc_1, K_1, V2_1) -> case maps:is_key(K_1, S1) of
+        true -> Acc_1;
+        false -> al_put(Acc_1, K_1, V2_1)
+    end end, S1, M2).
+
+%% True when two `us` maps have identical keys and equal values.
+% local
+% -spec xav_t2_us_eq_p(any(), any(), any()) -> boolean().
+xav_t2_us_eq_p(Ks, M1, M2) ->
+    case (not (is_list(Ks) andalso Ks =/= [])) of
+        true -> true;
+        false -> case (maps:is_key(al_car(Ks), M2) andalso
+            (maps:get(al_car(Ks), M1, nil) =:= maps:get(al_car(Ks), M2, nil))) of
+            true -> xav_t2_us_eq_p(al_cdr(Ks), M1, M2);
+            false -> nil
+        end
+    end.
+
+%% Step single-site call map `us` across one AIR-L block body `forms` in block `bnm` from statement index `i`.
+% local
+% -spec xav_t2_air_us_body(any(), string(), integer(), any()) -> any().
+xav_t2_air_us_body(Forms, Bnm, I, Us) ->
+    case (not (is_list(Forms) andalso Forms =/= [])) of
+        true -> Us;
+        false ->
+            F = al_car(Forms),
+            IsEq = ((is_list(F) andalso F =/= []) andalso
+                (xav_air_id(al_car(F)) =:= "=") andalso
+                (xav_list_len(F) >= 3)),
+            Rhs = case al_truthy(IsEq) of
+                true -> al_nth(2, F);
+                false -> F
+            end,
+            Op = case (is_list(Rhs) andalso Rhs =/= []) of
+                true -> xav_air_id(al_car(Rhs));
+                false -> ""
+            end,
+            case (((Op =:= "call") orelse (Op =:= "call.dir") orelse (Op =:= "l.call.dir")) andalso
+                (xav_list_len(Rhs) >= 2)) of
+                true ->
+                    C0 = al_nth(1, Rhs),
+                    Cn = case ((is_list(C0) andalso C0 =/= []) andalso
+                        (xav_list_len(C0) >= 2) andalso
+                        (xav_air_id(al_car(C0)) =:= "sym")) of
+                        true -> xav_air_id(al_nth(1, C0));
+                        false -> case (not (is_list(C0) andalso C0 =/= [])) of
+                            true -> xav_air_id(C0);
+                            false -> nil
+                        end
+                    end,
+                    Sid = (Bnm ++ ":" ++ al_str(I)),
+                    Us1 = case (is_list(Cn) andalso (al_len(Cn) > 0)) of
+                        true ->
+                            Pv = al_map_get_or(Us, Cn, nil),
+                            al_put(Us, Cn, case (Pv =:= nil orelse Pv =:= []) of
+    true -> Sid;
+    false -> case (Pv =:= Sid) of
+        true -> Sid;
+        false -> "!"
+    end
+end);
+                        false -> Us
+                    end,
+                    xav_t2_air_us_body(al_cdr(Forms), Bnm, al_wrap((I + 1)), Us1);
+                false -> xav_t2_air_us_body(al_cdr(Forms), Bnm, al_wrap((I + 1)), Us)
+            end
+    end.
+
+%% Compute per-AIR-block entry single-site call map (`bnm -> (map cname -> site-id | "!")`) via CFG fixpoint.
+xav_t2_air_us_fix(Entry, Bmap, SuccsFn) ->
+    case (Entry =:= nil orelse Entry =:= []) of
+        true -> #{};
+        false ->
+            xav_t2_air_us_wl(
+                Bmap,
+                al_put(#{}, Entry, #{}),
+                [Entry],
+                SuccsFn,
+                al_wrap((32 * al_wrap((2 + al_len(Bmap)))))
+            )
+    end.
+
+%% Worklist loop for `xav-t2-air-us-fix`.
+% local
+% -spec xav_t2_air_us_wl(any(), any(), any(), any(), integer()) -> any().
+xav_t2_air_us_wl(Bmap, InM, Wl, SuccsFn, Steps) ->
+    case ((not (is_list(Wl) andalso Wl =/= [])) orelse (Steps =< 0)) of
+        true -> InM;
+        false ->
+            B = al_car(Wl),
+            Body = al_map_get_or(Bmap, B, nil),
+            case (not (is_list(Body) andalso Body =/= [])) of
+                true -> xav_t2_air_us_wl(Bmap, InM, al_cdr(Wl), SuccsFn, al_wrap((Steps - 1)));
+                false ->
+                    OutUs = xav_t2_air_us_body(Body, B, 0, al_map_get_or(InM, B, #{})),
+                    Succs = SuccsFn(al_car(lists:reverse(Body))),
+                    {values, In1, Wl1} = xav_t2_air_us_succs(Succs, OutUs, InM, al_cdr(Wl)),
+                    xav_t2_air_us_wl(Bmap, In1, Wl1, SuccsFn, al_wrap((Steps - 1)))
+            end
+    end.
+
+%% Propagate `out-us` into CFG successors `succs`, returning `(values in-m wl)`.
+% local
+xav_t2_air_us_succs(Succs, OutUs, InM, Wl) ->
+    case (not (is_list(Succs) andalso Succs =/= [])) of
+        true -> {values, InM, Wl};
+        false ->
+            S = al_car(Succs),
+            case (not maps:is_key(S, InM)) of
+                true -> xav_t2_air_us_succs(al_cdr(Succs), OutUs, al_put(InM, S, OutUs), al_cons(S, Wl));
+                false ->
+                    Old = maps:get(S, InM, nil),
+                    Nv = xav_t2_us_meet(Old, OutUs),
+                    case (not ((al_len(Nv) =:= al_len(Old)) andalso al_truthy(xav_t2_us_eq_p(maps:keys(Nv), Nv, Old)))) of
+                        true -> xav_t2_air_us_succs(al_cdr(Succs), OutUs, al_put(InM, S, Nv), al_cons(S, Wl));
+                        false -> xav_t2_air_us_succs(al_cdr(Succs), OutUs, InM, Wl)
+                    end
+            end
+    end.
+
+%% True when `k` is a per-callee single-site tracker key `"us:<cname>"`.
+% -spec xav_t2_us_key_p(any()) -> boolean().
+xav_t2_us_key_p(K) ->
+    case is_list(K) of true -> xav_str_starts_with_p(K, "us:"); false -> nil end.
+
+%% Copy one-sided `"us:*"` keys from `m2` into `acc` during `xav-t2-tmap-meet`.
+xav_t2_tmap_meet_us2(Ks, M1, M2, Acc) ->
+    case (not (is_list(Ks) andalso Ks =/= [])) of
+        true -> Acc;
+        false ->
+            K = al_car(Ks),
+            xav_t2_tmap_meet_us2(
+                al_cdr(Ks),
+                M1,
+                M2,
+                case (al_truthy(xav_t2_us_key_p(K)) andalso (not maps:is_key(K, M1))) of
+                    true -> al_put(Acc, K, maps:get(K, M2, nil));
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Build per-block seed map (`bnm -> (map phi-tok -> t)`) for blocks defining `(phi ...)` block parameters.
+% local
+xav_t2_air_pc_seeds(Bks, Bparams, AirToks, Acc) ->
+    case (not (is_list(Bks) andalso Bks =/= [])) of
+        true -> Acc;
+        false ->
+            B = al_car(Bks),
+            S = xav_list_fold(
+                fun(M, Pn) -> Tk = al_map_get_or(AirToks, Pn, nil),
+                    case (is_list(Tk) andalso al_truthy(xav_str_starts_with_p(Tk, "(phi "))) of
+                        true -> al_put(M, Tk, true);
+                        false -> M
+                    end end,
+                #{},
+                maps:get(B, Bparams, nil)
+            ),
+            xav_t2_air_pc_seeds(
+                al_cdr(Bks),
+                Bparams,
+                AirToks,
+                case (al_len(S) > 0) of
+                    true -> al_put(Acc, B, S);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Intersect two `phi-tok -> t` sets and union with block seed `sd`.
+% local
+xav_t2_pc_meet_seed(M1, M2, Sd) ->
+    Inter = al_map_fold(fun(Acc, K, _V) -> case maps:is_key(K, M2) of
+        true -> al_put(Acc, K, true);
+        false -> Acc
+    end end, #{}, M1),
+    al_map_fold(fun(Acc_1, K_1, _V_1) -> al_put(Acc_1, K_1, true) end, Inter, Sd).
+
+%% Compute per-AIR-block entry clean phi-token set `bnm -> (map phi-tok -> t)` via fixed-point intersection.
+xav_t2_air_pc_fix(Entry, Bmap, Bparams, AirToks, WritesFn, SuccsFn) ->
+    Seeds = xav_t2_air_pc_seeds(maps:keys(Bparams), Bparams, AirToks, #{}),
+    case ((Entry =:= nil orelse Entry =:= []) orelse (al_len(Seeds) =:= 0)) of
+        true -> #{};
+        false ->
+            xav_t2_air_pc_wl(
+                Bmap,
+                Seeds,
+                al_put(#{}, Entry, al_map_get_or(Seeds, Entry, #{})),
+                [Entry],
+                WritesFn,
+                SuccsFn,
+                al_wrap((32 * al_wrap((2 + al_len(Bmap)))))
+            )
+    end.
+
+%% Worklist loop for `xav-t2-air-pc-fix`.
+% local
+% -spec xav_t2_air_pc_wl(any(), any(), any(), any(), any(), any(), integer()) -> any().
+xav_t2_air_pc_wl(Bmap, Seeds, InM, Wl, WritesFn, SuccsFn, Steps) ->
+    case ((not (is_list(Wl) andalso Wl =/= [])) orelse (Steps =< 0)) of
+        true -> InM;
+        false ->
+            B = al_car(Wl),
+            Body = al_map_get_or(Bmap, B, nil),
+            case (not (is_list(Body) andalso Body =/= [])) of
+                true -> xav_t2_air_pc_wl(Bmap, Seeds, InM, al_cdr(Wl), WritesFn, SuccsFn, al_wrap((Steps - 1)));
+                false ->
+                    OutPc = case al_truthy(WritesFn(Body)) of
+                        true -> #{};
+                        false -> al_map_get_or(InM, B, #{})
+                    end,
+                    Succs = SuccsFn(al_car(lists:reverse(Body))),
+                    {values, In1, Wl1} = xav_t2_air_pc_succs(Succs, OutPc, Seeds, InM, al_cdr(Wl)),
+                    xav_t2_air_pc_wl(Bmap, Seeds, In1, Wl1, WritesFn, SuccsFn, al_wrap((Steps - 1)))
+            end
+    end.
+
+%% Propagate `out-pc` into CFG successors `succs`, returning `(values in-m wl)`.
+% local
+xav_t2_air_pc_succs(Succs, OutPc, Seeds, InM, Wl) ->
+    case (not (is_list(Succs) andalso Succs =/= [])) of
+        true -> {values, InM, Wl};
+        false ->
+            S = al_car(Succs),
+            Sd = al_map_get_or(Seeds, S, #{}),
+            case (not maps:is_key(S, InM)) of
+                true ->
+                    Nv = al_map_fold(fun(Acc, K, _V) -> al_put(Acc, K, true) end, OutPc, Sd),
+                    xav_t2_air_pc_succs(al_cdr(Succs), OutPc, Seeds, al_put(InM, S, Nv), al_cons(S, Wl));
+                false ->
+                    Old = maps:get(S, InM, nil),
+                    Nv_1 = xav_t2_pc_meet_seed(Old, OutPc, Sd),
+                    case (al_len(Nv_1) < al_len(Old)) of
+                        true -> xav_t2_air_pc_succs(al_cdr(Succs), OutPc, Seeds, al_put(InM, S, Nv_1), al_cons(S, Wl));
+                        false -> xav_t2_air_pc_succs(al_cdr(Succs), OutPc, Seeds, InM, Wl)
                     end
             end
     end.

@@ -6227,7 +6227,10 @@ func xavRunA64Selftest(_ comp: String, _ td: String, _ rtA: [Any], _ verbose: An
                                                                                                                                                                                                                 xavA64NegR191hCasesB(),
                                                                                                                                                                                                                 append(
                                                                                                                                                                                                                     xavA64NegR191hCasesC(),
-                                                                                                                                                                                                                    append(xavA64NegR191iCases(), append(xavA64NegM8InterprocCases(), xavA64NegCspCases()))
+                                                                                                                                                                                                                    append(
+                                                                                                                                                                                                                        xavA64NegR191iCases(),
+                                                                                                                                                                                                                        append(xavA64NegM8InterprocCases(), append(xavA64NegR1074Cases(), xavA64NegCspCases()))
+                                                                                                                                                                                                                    )
                                                                                                                                                                                                                 )
                                                                                                                                                                                                             )
                                                                                                                                                                                                         )
@@ -6322,7 +6325,10 @@ func xavRunA64Selftest(_ comp: String, _ td: String, _ rtA: [Any], _ verbose: An
                                                                                     xavA64R191ePosCases(),
                                                                                     append(
                                                                                         xavA64R191fPosCases(),
-                                                                                        append(xavA64R191gPosCases(), append(xavA64R191hPosCases(), xavA64CspPosCases()))
+                                                                                        append(
+                                                                                            xavA64R191gPosCases(),
+                                                                                            append(xavA64R191hPosCases(), append(xavA64PosR1074Cases(), xavA64CspPosCases()))
+                                                                                        )
                                                                                     )
                                                                                 )
                                                                             )

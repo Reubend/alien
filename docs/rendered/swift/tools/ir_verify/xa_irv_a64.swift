@@ -3256,14 +3256,25 @@ private func xavA64StClone(_ st: [Any]) -> [Any] {
     ]
 }
 
-/// Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`.
+/// Apply `(r < u)` to `st`, also tightening `sr` to `u - c` when `imap[i0 - 2]` is `(add-i r sr c)` on non-wrapping `sr`,
+/// or tightening an adjacent same-block `(mov-rr d r)` / `(mov-rr r sr)` copy to `u`.
 private func xavA64StWithUbndAdd(_ st: [Any], _ imap: [Any], _ s: Int64, _ i0: Int64, _ r: Int64, _ u: Int64) -> [Any] {
     let st1 = xavA64StWithUbnd(st, r, u)
     if i0 < (s + 2) {
         return st1
     } else {
         let p2 = imap[Int(i0 - 2)]
-        if (p2.0 == "add-i" &&
+        if (p2.0 == "mov-rr" &&
+            fixnump(xavI1(p2)) != nil &&
+            fixnump(xavI2(p2)) != nil &&
+            xavI1(p2) >= 0 &&
+            xavI1(p2) < 30 &&
+            xavI2(p2) >= 0 &&
+            xavI2(p2) < 30 &&
+            !(xavI1(p2) == xavI2(p2)) &&
+            (xavI1(p2) == r || xavI2(p2) == r)) {
+            return xavA64StWithUbnd(st1, (xavI1(p2) == r ? xavI2(p2) : xavI1(p2)), u)
+        } else if (p2.0 == "add-i" &&
             xavI1(p2) == r &&
             fixnump(xavI2(p2)) != nil &&
             xavI2(p2) >= 0 &&
