@@ -4,6 +4,7 @@
 (import image_codec :as c)
 (import gif :as gif)
 (import gif_lzw :as lzw)
+(import gif_quant :as gq)
 (import webp_huffman :as wh)
 (import webp_pixels :as wp)
 (import webp_lossless :as webp)
@@ -812,6 +813,39 @@
          (match (wpfull/webp-decode-opts vp lim64) ((res/Err e) (equal e "webp: truncated VP8 token partition")) (_ nil))
          (match (wpfull/webp-decode-yuv vp lim64) ((res/Err e) (equal e "webp: truncated VP8 token partition")) (_ nil)))))
 
+;; Repeats a 62-byte 4096x2048 RLE8 invalid-palette-index BMP k times (must reject before allocating 40 MiB).
+(def- repeat-bmp-pal-bomb ((s str) (k i64)) -> bool
+  (cond
+    ((fx<= k 0) t)
+    ((match (bmp/bmp-decode s) ((res/Err e) (equal e "bmp: palette index out of range")) (_ nil))
+     (repeat-bmp-pal-bomb s (fx- k 1)))
+    (t nil)))
+
+;; Regression: gif_quant/quantize must handle unaligned byte lengths and invalid widths without OOB, negative alloc,
+;; or infinite loops; bmp_rle must reject out-of-range palette indices before allocating w*h / 4*w*h buffers while
+;; ignoring the unused low nibble on odd-length RLE4 encoded runs.
+(def- crafted-gif-quant-and-bmp-rle-palette () -> bool
+  (let* ((q1 (gq/quantize (u8-vec-make 5 0) 1 nil))
+         (q2 (gq/quantize (u8-vec-make 0 0) -5 t))
+         (q3 (gq/quantize (u8-vec-make 4 0) 0 t))
+         (q4 (gq/quantize (u8-vec-make 4 0) 33554431 t))
+         (pal1 (bytes-u32 0))
+         (rle8-bomb (make-bmp 4096 2048 8 1 1 pal1 (cat (bytes-byte 1) (bytes-byte 99) (bytes-byte 0) (bytes-byte 1))))
+         (rle4-abs-bad (make-bmp 4096 2048 4 2 2 (cat pal1 pal1)
+                                 (cat (bytes-byte 0) (bytes-byte 3) (bytes-byte 16) (bytes-byte 80) (bytes-byte 0) (bytes-byte 1))))
+         (rle4-enc-bad (make-bmp 4096 2048 4 2 2 (cat pal1 pal1)
+                                 (cat (bytes-byte 2) (bytes-byte 5) (bytes-byte 0) (bytes-byte 1))))
+         ;; RLE4 odd-length run n=1 with high nibble 0 (< 1) and unused pad low nibble 15 (>= 1) must succeed.
+         (rle4-odd-ok (make-bmp 1 1 4 2 1 pal1 (cat (bytes-byte 1) (bytes-byte 15) (bytes-byte 0) (bytes-byte 1)))))
+    (and (fx= (u8-vec-len (gq/quant-indices q1)) 1)
+         (fx= (u8-vec-len (gq/quant-indices q2)) 0)
+         (fx= (u8-vec-len (gq/quant-indices q3)) 1)
+         (fx= (u8-vec-len (gq/quant-indices q4)) 1)
+         (repeat-bmp-pal-bomb rle8-bomb 8)
+         (repeat-bmp-pal-bomb rle4-abs-bad 4)
+         (repeat-bmp-pal-bomb rle4-enc-bad 4)
+         (not (err? (bmp/bmp-decode rle4-odd-ok))))))
+
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
   (let* ((im (seed-image)) (lim (limits))
@@ -839,6 +873,7 @@
       ((not (crafted-bmp-rle-prealloc-bomb)) "FAIL: crafted BMP RLE pre-allocation bomb case")
       ((not (crafted-vp8l-vp8-prealloc-bombs)) "FAIL: crafted VP8L/VP8 pre-allocation bomb cases")
       ((not (crafted-vp8l-op-packed-bounds)) "FAIL: crafted VP8L op-packed bounds/wrap case")
+      ((not (crafted-gif-quant-and-bmp-rle-palette)) "FAIL: crafted gif_quant/bmp_rle palette cases")
       ((not (crafted-bmp-pnm bmp24)) "FAIL: crafted BMP/PNM hostile cases")
       (t (let* ((a (fuzz 0 (vec gif-a gif-d) lim 811 0 15000 0))
                 (b (fuzz 1 (vec wp-pal wp-sg) lim 947 0 15000 0))

@@ -16,7 +16,7 @@
 
   ;; Counts opaque samples by bucket using inline 32-bit loads, retaining the first exact RGB as its representative.
   (def- histogram ((raw str) (i i64) (n i64) (hist !i64-vec)) -> !i64-vec
-    (if (fx= i n) hist
+    (if (fx>= i n) hist
       (let ((px (bytes-u32-at raw i)))
         (if (fx< (fxshr px 24) 128)
           (histogram raw (fx+ i 4) n (i64-vec-set hist 4096 1))
@@ -127,14 +127,17 @@
                     ((next1 !i64-vec) (spread (spread (spread next (fx- x 1) rgb chosen 3) x rgb chosen 5) (fx+ x 1) rgb chosen 1)))
                (dither s pal tab (fx+ i 1) n (fx+ x 1) w row1 next1 (u8-vec-set out i idx))))))))
 
-  ;; Quantizes an already validated contiguous RGBA8 raster to 256 colors, reserving index zero for alpha < 128.
+  ;; Quantizes a contiguous RGBA8 raster to 256 colors, reserving index zero for alpha < 128.
+  ;; Trailing partial pixel bytes (< 4) are ignored and non-positive or oversized widths fall back to direct mapping.
   (def quantize ((s u8-vec) (w i64) (diffuse bool)) -> Quant
-    (let* ((bytes (u8-vec-len s)) (n (fxshr bytes 2))
-           (raw (bytes-from-tvec s 0 bytes))
-           ((hist !i64-vec) (histogram raw 0 bytes (i64-vec-make 4097 0)))
+    (let* ((n (fxshr (u8-vec-len s) 2))
+           (aligned (fxshl n 2))
+           (raw (bytes-from-tvec s 0 aligned))
+           ((hist !i64-vec) (histogram raw 0 aligned (i64-vec-make 4097 0)))
            (trans (fx= (i64-vec-ref hist 4096) 1)) (first (if trans 1 0))
            (pal (compact-select hist 0 0 first))
            (tab (representatives pal 255 first (nearest-table pal first 0 (u8-vec-make 4096 0))))
-           (idx (if diffuse (dither s pal tab 0 n 1 w (i64-vec-make (fx+ w 2) 0) (i64-vec-make (fx+ w 2) 0) (u8-vec-make n 0))
+           (can-dither (and diffuse (fx> n 0) (fx> w 0) (fx<= w 33554430)))
+           (idx (if can-dither (dither s pal tab 0 n 1 w (i64-vec-make (fx+ w 2) 0) (i64-vec-make (fx+ w 2) 0) (u8-vec-make n 0))
                   (direct raw tab 0 n (u8-vec-make n 0)))))
       (make-quant pal idx trans))))

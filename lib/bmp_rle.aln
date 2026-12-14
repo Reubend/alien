@@ -1,11 +1,11 @@
 ;;; BMP RLE4/RLE8 decoding, with a monotonic byte cursor and bounded pixel writes.
 
 (module bmp_rle
-  (export decode-rle)
+  (export decode-rle decode-rle-checked)
   (import result :as res)
 
-  ;; Checked compressed stream extent and bottom-up raster geometry.
-  (struct Rle (s str) (end i64) (w i64) (h i64) (four bool))
+  ;; Checked compressed stream extent, bottom-up raster geometry, and active palette size.
+  (struct Rle (s str) (end i64) (w i64) (h i64) (four bool) (colors i64))
 
   ;; Writes an encoded run. In RLE4 the high and low nibbles alternate starting at the high one.
   (def- encoded ((out !u8-vec) (i i64) (n i64) (a i64) (b i64)) -> !u8-vec
@@ -50,12 +50,20 @@
            (let* ((four (rle-four ctx)) (a (if four (fxshr v 4) v)) (b (if four (fxand v 15) v)))
              (commands ctx q (fx+ x n) y next (encoded out (fx+ (fx* y (rle-w ctx)) x) n a b))))))))
 
-  ;; Zero-allocation pre-scan verifying every RLE command, raster bound, delta, absolute run, command budget,
-  ;; and mandatory EOB marker before allocating the w*h index buffer (blocks small-input allocation bombs).
+  ;; Zero-allocation check that every palette index in an absolute run lies strictly below nc.
+  (def- abs-indices-ok? ((s str) (p i64) (i i64) (n i64) (four bool) (nc i64)) -> bool
+    (if (fx>= i n) t
+      (let* ((b (byte s (fx+ p (if four (fxshr i 1) i))))
+             (v (if four (fxand (fxshr b (if (fx= (fxand i 1) 0) 4 0)) 15) b)))
+        (if (fx< v nc) (abs-indices-ok? s p (fx+ i 1) n four nc) nil))))
+
+  ;; Zero-allocation pre-scan verifying every RLE command, raster bound, delta, absolute run, palette index,
+  ;; command budget, and mandatory EOB marker before allocating the w*h index buffer (blocks small-input allocation bombs).
   (def- validate-rle ((ctx Rle) (p i64) (x i64) (y i64) (left i64)) -> (res/Result bool str)
     (if (or (fx<= left 0) (fx> (fx+ p 2) (rle-end ctx)))
       (res/Err "bmp: truncated or oversized RLE stream")
-      (let* ((s (rle-s ctx)) (n (byte s p)) (v (byte s (fx+ p 1))) (q (fx+ p 2)) (next (fx- left 1)))
+      (let* ((s (rle-s ctx)) (n (byte s p)) (v (byte s (fx+ p 1))) (q (fx+ p 2)) (next (fx- left 1))
+             (nc (rle-colors ctx)))
         (cond
           ((fx= n 0)
            (cond
@@ -72,20 +80,34 @@
              (t
               (let* ((four (rle-four ctx)) (nb (if four (fxshr (fx+ v 1) 1) v))
                      (q2 (fx+ q (fx+ nb (fxand nb 1)))))
-                (if (or (fx> q2 (rle-end ctx)) (fx> v (fx- (rle-w ctx) x)))
-                  (res/Err "bmp: invalid RLE absolute run")
-                  (validate-rle ctx q2 (fx+ x v) y next))))))
+                (cond
+                  ((or (fx> q2 (rle-end ctx)) (fx> v (fx- (rle-w ctx) x)))
+                   (res/Err "bmp: invalid RLE absolute run"))
+                  ((not (abs-indices-ok? s q 0 v four nc))
+                   (res/Err "bmp: palette index out of range"))
+                  (t (validate-rle ctx q2 (fx+ x v) y next)))))))
           ((or (fx>= y (rle-h ctx)) (fx> n (fx- (rle-w ctx) x)))
            (res/Err "bmp: RLE run crosses row boundary"))
-          (t (validate-rle ctx q (fx+ x n) y next))))))
+          (t
+           (let* ((four (rle-four ctx))
+                  (a (if four (fxshr v 4) v))
+                  (b (if four (fxand v 15) v)))
+             (if (or (fx>= a nc) (and four (fx> n 1) (fx>= b nc)))
+               (res/Err "bmp: palette index out of range")
+               (validate-rle ctx q (fx+ x n) y next))))))))
 
-  ;; Decodes bottom-up indices after validating the stream structure and EOF before raster allocation.
-  (def decode-rle ((s str) (p i64) (end i64) (w i64) (h i64) (four bool) (limit i64)) -> (res/Result u8-vec str)
+  ;; Decodes bottom-up indices after validating stream structure, palette indices (< max-colors), and EOB before allocation.
+  (def decode-rle-checked ((s str) (p i64) (end i64) (w i64) (h i64) (four bool) (limit i64) (max-colors i64)) -> (res/Result u8-vec str)
     (cond
       ((or (fx< p 0) (fx< end 0) (fx> end (len s)) (fx> p end) (fx< (fx- end p) 2) (fx< limit 1))
        (res/Err "bmp: missing RLE stream"))
       ((or (fx<= w 0) (fx<= h 0) (fx> w (fx/ 8388608 h))) (res/Err "bmp: invalid RLE dimensions"))
-      (t (let ((ctx (make-rle s end w h four)))
+      ((fx<= max-colors 0) (res/Err "bmp: palette index out of range"))
+      (t (let ((ctx (make-rle s end w h four max-colors)))
            (match (validate-rle ctx p 0 0 limit)
              ((res/Err e) (res/Err e))
-             ((res/Ok _) (commands ctx p 0 0 limit (u8-vec-make (fx* w h) 0)))))))))
+             ((res/Ok _) (commands ctx p 0 0 limit (u8-vec-make (fx* w h) 0))))))))
+
+  ;; Decodes bottom-up indices after validating the stream structure and EOF before raster allocation.
+  (def decode-rle ((s str) (p i64) (end i64) (w i64) (h i64) (four bool) (limit i64)) -> (res/Result u8-vec str)
+    (decode-rle-checked s p end w h four limit 256)))
