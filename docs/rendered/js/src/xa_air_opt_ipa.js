@@ -4440,20 +4440,23 @@ function xaBeX64TcOvfNoreturnP(lbl) {
   return (
     stringp(lbl) &&
     (
-      (al_bool((al_len(lbl) > 7n)) && al_equal(al_sub(lbl, 0n, 7n), "rt_err_")) ||
+      al_bool((!(al_equal(lbl, "rt_err_i64_msg")))) &&
       (
-        al_equal(lbl, "rt_prim_oob") ||
+        (al_bool((al_len(lbl) > 7n)) && al_equal(al_sub(lbl, 0n, 7n), "rt_err_")) ||
         (
-          al_equal(lbl, "rt_prim_oob_val") ||
+          al_equal(lbl, "rt_prim_oob") ||
           (
-            al_equal(lbl, "rt_div_zero") ||
+            al_equal(lbl, "rt_prim_oob_val") ||
             (
-              al_equal(lbl, "rt_sb_cap_err") ||
+              al_equal(lbl, "rt_div_zero") ||
               (
-                al_equal(lbl, "rt_sb_stack_err") ||
+                al_equal(lbl, "rt_sb_cap_err") ||
                 (
-                  al_equal(lbl, "rt_sandbox_fuel_err") ||
-                  (al_equal(lbl, "rt_gc_oom") || (al_equal(lbl, "rt_fatal_str") || al_equal(lbl, "rt_b_error")))
+                  al_equal(lbl, "rt_sb_stack_err") ||
+                  (
+                    al_equal(lbl, "rt_sandbox_fuel_err") ||
+                    (al_equal(lbl, "rt_gc_oom") || (al_equal(lbl, "rt_fatal_str") || al_equal(lbl, "rt_b_error")))
+                  )
                 )
               )
             )

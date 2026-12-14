@@ -1748,11 +1748,7 @@ private fun xavAmirInterprocFn(fe: Any?, masks: XaiStrIntMap, cfgs: List<Any?>, 
                 1L
             }
             mk > 4L -> {
-                if (tcs == null) {
-                    1L
-                } else {
-                    4L
-                }
+                5L
             }
             else -> {
                 mk

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 227 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 229 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -554,7 +554,31 @@ def xa_air_opt_subst_ops(ops, subst, acc):
     else:
         return xa_air_opt_subst_ops(tail(ops), subst, cons(xa_air_opt_subst_op(head(ops), subst), acc))
 
-# Checks whether any fact in a list is a ("len-of" v) whose referenced variable appears in subst.
+# True when any `(C P)` term of a `len-lin` fact references a variable in `subst`.
+# local
+def xa_air_opt_subst_ll_need_p(terms, subst):
+    if (terms is None):
+        return None
+    elif (pairp(head(terms)) and pairp(tail(head(terms))) and (nth(1, head(terms)) in subst)):
+        return True
+    else:
+        return xa_air_opt_subst_ll_need_p(tail(terms), subst)
+
+# Rewrite `(C P)` terms of a `len-lin` fact through `subst`, returning `'drop` if any peer folds to a non-var.
+# local
+def xa_air_opt_subst_ll_terms(terms, subst, acc):
+    if (terms is None):
+        return reverse(acc)
+    else:
+        tm = head(terms)
+        p = nth(1, tm)
+        rep = (xa_air_opt_subst_resolve([sym("var"), p], subst, 0) if (p in subst) else [sym("var"), p])
+        if (pairp(rep) and al_eq(head(rep), sym("var"))):
+            return xa_air_opt_subst_ll_terms(tail(terms), subst, cons([nth(0, tm), head(tail(rep))], acc))
+        else:
+            return sym("drop")
+
+# Checks whether any fact in a list is a `len-of` or `len-lin` referencing a variable in subst.
 def xa_air_opt_subst_facts_need_p(facts, subst):
     if (facts is None):
         return None
@@ -563,10 +587,15 @@ def xa_air_opt_subst_facts_need_p(facts, subst):
         pairp(tail(head(facts))) and
         (nth(1, head(facts)) in subst)):
         return True
+    elif (pairp(head(facts)) and
+        al_equal(head(head(facts)), "len-lin") and
+        pairp(tail(head(facts))) and
+        al_truthy(xa_air_opt_subst_ll_need_p(tail(tail(head(facts))), subst))):
+        return True
     else:
         return xa_air_opt_subst_facts_need_p(tail(facts), subst)
 
-# Rewrites ("len-of" v) variable references inside an instruction's fact list through subst (dropping non-var rewrites).
+# Rewrites `len-of` and `len-lin` peer references inside a fact list through subst (dropping non-var rewrites).
 def xa_air_opt_subst_facts(facts, subst, acc):
     if (facts is None):
         return reverse(acc)
@@ -579,6 +608,12 @@ def xa_air_opt_subst_facts(facts, subst, acc):
                 if (pairp(rep) and al_eq(head(rep), sym("var")))
                 else acc
             ))
+        elif (pairp(f) and
+            al_equal(head(f), "len-lin") and
+            pairp(tail(f)) and
+            al_truthy(xa_air_opt_subst_ll_need_p(tail(tail(f)), subst))):
+            nts = xa_air_opt_subst_ll_terms(tail(tail(f)), subst, None)
+            return xa_air_opt_subst_facts(tail(facts), subst, (acc if al_eq(nts, sym("drop")) else cons(cons("len-lin", cons(nth(1, f), nts)), acc)))
         else:
             return xa_air_opt_subst_facts(tail(facts), subst, cons(f, acc))
 

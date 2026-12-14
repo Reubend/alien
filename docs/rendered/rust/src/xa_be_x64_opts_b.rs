@@ -2467,6 +2467,7 @@ fn xa_be_x64_sw_cold_err_trap_p(xs: Val, calls: Val) -> Val {
         } else if ((op == 9) &&
             (calls < 2) &&
             stringp(nth(1, ins)) &&
+            (!(nth(1, ins) == "rt_err_i64_msg")) &&
             (al_truthy(&(string_eq_at(nth(1, ins), 0, "rt_err_"))) ||
                 al_truthy(&(string_eq_at(nth(1, ins), 0, "rt_prim_"))))) {
             xa_be_x64_sw_cold_err_trap_p(tail(xs), al_wrap((calls + 1)))

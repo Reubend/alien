@@ -1242,6 +1242,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
 /// `rt_sandbox_tick` and `rt_sb_chk_cap` return normally).
 [[nodiscard]] bool xav_a64_trap_lbl_p(auto lbl) {
   return (al_is_str(lbl) &&
+    (!(al_equal(lbl, "rt_err_i64_msg"))) &&
     (al_truthy(xav_trap_label_p(lbl)) ||
       al_truthy(xav_str_starts_with_p(lbl, "rt_err_")) ||
       al_equal(lbl, "rt_sb_stack_err") ||

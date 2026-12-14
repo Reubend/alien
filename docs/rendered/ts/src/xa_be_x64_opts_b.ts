@@ -3283,6 +3283,7 @@ function xaBeX64SwColdErrTrapP(xs: unknown, calls: unknown): unknown {
     } else if (((op === 9n) &&
       (calls < 2n) &&
       stringp(nth(1n, ins)) &&
+      (!(al_equal(nth(1n, ins), "rt_err_i64_msg"))) &&
       (al_truthy(stringEqAt(nth(1n, ins), 0n, "rt_err_")) ||
         al_truthy(stringEqAt(nth(1n, ins), 0n, "rt_prim_"))))) {
       return xaBeX64SwColdErrTrapP(tail(xs), al_wrap((calls + 1n)));

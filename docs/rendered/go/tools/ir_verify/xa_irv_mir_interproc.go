@@ -2003,11 +2003,7 @@ func xavAmirInterprocFn(fe any, masks XaiStrIntMap, cfgs []any, mvmap XaiStrIntM
 		if (mk <= 1) {
 			return 1
 		} else if (mk > 4) {
-			if (tcs == nil) {
-				return 1
-			} else {
-				return 4
-			}
+			return 5
 		} else {
 			return mk
 		}

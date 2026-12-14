@@ -2596,18 +2596,22 @@ xa_air_ptw_kind_str(K) ->
 xa_air_ptw_trap_rt_p(Rtn) ->
     case is_list(Rtn) of
         true ->
-            case string_eq_at(Rtn, 0, "rt_err_") of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    case string_eq_at(Rtn, 0, "rt_prim_oob") of
-                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+            case (not (Rtn =:= "rt_err_i64_msg")) of
+                true ->
+                    case string_eq_at(Rtn, 0, "rt_err_") of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            case string_eq_at(Rtn, 0, "rt_w1d_err_") of
-                                AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                            case string_eq_at(Rtn, 0, "rt_prim_oob") of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                 _ ->
-                                    (Rtn =:= "rt_sb_stack_err")
+                                    case string_eq_at(Rtn, 0, "rt_w1d_err_") of
+                                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                        _ ->
+                                            (Rtn =:= "rt_sb_stack_err")
+                                    end
                             end
-                    end
+                    end;
+                false -> nil
             end;
         false -> nil
     end.

@@ -2040,11 +2040,12 @@ def xav_call_clobber_masks(lbl, rt_tbls, fn_mv_min: XaiStrIntMap) -> tuple[int, 
     xmm_part = (al_at(rt_tbls, 4) if vecp(rt_tbls) else nth(4, rt_tbls))
     if al_truthy(xav_mv_user_call_p(lbl)):
         is_f64abi = (xav_str_ends_with_p(lbl, "$f64") if stringp(lbl) else None)
-        mvn = (
+        mvn0 = (
             al_map_get_or(fn_mv_min, xav_norm_callee_fn(lbl), 1)
             if ((not (lbl is None)) and (not al_truthy(xav_str_starts_with_p(lbl, "rt_"))))
             else 1
         )
+        mvn = (1 if (mvn0 > 4) else mvn0)
         gclr = (263 if (mvn >= 4) else (7 if al_num_eq(mvn, 3) else (5 if al_num_eq(mvn, 2) else 1)))
         gset = (4038 & (gclr ^ 65535))
         if al_truthy(is_f64abi):

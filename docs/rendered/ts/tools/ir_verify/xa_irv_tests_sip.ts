@@ -10582,6 +10582,91 @@ function xavA64NegR672SipCases(): readonly unknown[] {
         ]
       ],
       "xfn_r672tcnc@5: forbidden static code/data label address passed in tc to xfn_r672tcng"
+    ],
+    [
+      "a64-neg-rt-err-i64-msg-returns",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_imsg",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_imsg"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("movz"), 0n, 0n, 0n],
+              [sym("bl"), "rt_err_i64_msg"],
+              [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
+              [sym("movz"), 5n, 7n, 0n],
+              [sym("stur-x"), 5n, 1n, 3n],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "non-user-callable runtime routine: rt_err_i64_msg"
+    ],
+    [
+      "a64-neg-slice-off3-keeps-taint",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_slc3c",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_slc3c"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("adr-lbl-add"), 0n, "xstr_7", 2n],
+              [sym("bl"), "xfn_slc3g"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          [
+            "xfn_slc3g",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_slc3g"],
+              [sym("and-bm"), 1n, 0n, 0n, 2n],
+              [sym("cmp-i"), 1n, 5n],
+              [sym("bcond"), "ne", ".Le"],
+              [sym("ldur-x"), 1n, 0n, -5n],
+              [sym("and-bm"), 1n, 1n, 61n, 4n],
+              [sym("cmp-i"), 1n, 200n],
+              [sym("bcond"), "ne", ".Le"],
+              [sym("ldur-x"), 2n, 0n, 3n],
+              [sym("movz"), 5n, 7n, 0n],
+              [sym("stur-x"), 5n, 2n, 3n],
+              [sym("lbl"), ".Le"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "xfn_slc3c@4: forbidden static code/data label address passed in x0 to xfn_slc3g (stores through parameter)"
     ]
   ];
 }
@@ -10589,6 +10674,57 @@ function xavA64NegR672SipCases(): readonly unknown[] {
 /** Positive AArch64 fixtures (R191h/R191i/R191j): add-i bound tightening, `movk hw=1` controls, and `-O2` `.Ltm` MV epilogue. */
 export function xavA64R191hPosCases(): readonly unknown[] {
   return [
+    [
+      "a64-pos-f64v-off3-len",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_fv3c",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_fv3c"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("adr-lbl-add"), 0n, "xstr_7", 2n],
+              [sym("bl"), "xfn_fv3g"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          [
+            "xfn_fv3g",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_fv3g"],
+              [sym("and-bm"), 1n, 0n, 0n, 2n],
+              [sym("cmp-i"), 1n, 5n],
+              [sym("bcond"), "ne", ".Le"],
+              [sym("ldur-x"), 1n, 0n, -5n],
+              [sym("and-bm"), 1n, 1n, 61n, 4n],
+              [sym("cmp-i"), 1n, 56n],
+              [sym("bcond"), "ne", ".Le"],
+              [sym("ldur-x"), 2n, 0n, 3n],
+              [sym("movz"), 5n, 7n, 0n],
+              [sym("stur-x"), 5n, 2n, 3n],
+              [sym("lbl"), ".Le"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ]
+    ],
     [
       "a64-pos-r191h-med1-distinct-src",
       true,

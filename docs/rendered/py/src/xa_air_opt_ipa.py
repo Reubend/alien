@@ -3787,20 +3787,23 @@ def xa_be_x64_tc_ovf_noreturn_p(lbl):
     return (
         stringp(lbl) and
         (
-            (al_bool((al_len(lbl) > 7)) and al_equal(al_sub(lbl, 0, 7), "rt_err_")) or
+            al_bool((not al_equal(lbl, "rt_err_i64_msg"))) and
             (
-                al_equal(lbl, "rt_prim_oob") or
+                (al_bool((al_len(lbl) > 7)) and al_equal(al_sub(lbl, 0, 7), "rt_err_")) or
                 (
-                    al_equal(lbl, "rt_prim_oob_val") or
+                    al_equal(lbl, "rt_prim_oob") or
                     (
-                        al_equal(lbl, "rt_div_zero") or
+                        al_equal(lbl, "rt_prim_oob_val") or
                         (
-                            al_equal(lbl, "rt_sb_cap_err") or
+                            al_equal(lbl, "rt_div_zero") or
                             (
-                                al_equal(lbl, "rt_sb_stack_err") or
+                                al_equal(lbl, "rt_sb_cap_err") or
                                 (
-                                    al_equal(lbl, "rt_sandbox_fuel_err") or
-                                    (al_equal(lbl, "rt_gc_oom") or (al_equal(lbl, "rt_fatal_str") or al_equal(lbl, "rt_b_error")))
+                                    al_equal(lbl, "rt_sb_stack_err") or
+                                    (
+                                        al_equal(lbl, "rt_sandbox_fuel_err") or
+                                        (al_equal(lbl, "rt_gc_oom") or (al_equal(lbl, "rt_fatal_str") or al_equal(lbl, "rt_b_error")))
+                                    )
                                 )
                             )
                         )

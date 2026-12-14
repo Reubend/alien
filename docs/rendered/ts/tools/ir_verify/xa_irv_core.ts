@@ -2382,11 +2382,12 @@ export function xavCallClobberMasks(lbl: unknown, rtTbls: unknown, fnMvMin: XaiS
   const xmmPart = (vecp(rtTbls) ? al_at(rtTbls, 4n) : nth(4n, rtTbls));
   if (al_truthy(xavMvUserCallP(lbl))) {
     const isF64abi = (stringp(lbl) ? xavStrEndsWithP(lbl, "$f64") : null);
-    const mvn = (
+    const mvn0 = (
       ((!(lbl === null)) && (!(al_truthy(xavStrStartsWithP(lbl, "rt_")))))
         ? al_map_get_or(fnMvMin, xavNormCalleeFn(lbl), 1n)
         : 1n
     );
+    const mvn = ((mvn0 > 4n) ? 1n : mvn0);
     const gclr = ((mvn >= 4n) ? 263n : ((mvn === 3n) ? 7n : ((mvn === 2n) ? 5n : 1n)));
     const gset = (4038n & (gclr ^ 65535n));
     if (al_truthy(isF64abi)) {

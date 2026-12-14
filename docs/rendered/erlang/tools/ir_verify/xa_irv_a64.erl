@@ -626,26 +626,30 @@ xav_a64_data_lbl_p(Lbl) ->
 xav_a64_trap_lbl_p(Lbl) ->
     case is_list(Lbl) of
         true ->
-            case xav_trap_label_p(Lbl) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    case xav_str_starts_with_p(Lbl, "rt_err_") of
-                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+            case (not (Lbl =:= "rt_err_i64_msg")) of
+                true ->
+                    case xav_trap_label_p(Lbl) of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            ((Lbl =:= "rt_sb_stack_err") orelse
-                                (Lbl =:= "rt_sb_cap_err") orelse
-                                (Lbl =:= "rt_sandbox_fuel_err") orelse
-                                (Lbl =:= "rt_prim_oob") orelse
-                                (Lbl =:= "rt_div_zero") orelse
-                                (Lbl =:= "rt_fx_ovf") orelse
-                                (Lbl =:= "rt_type_err") orelse
-                                (Lbl =:= "rt_gc_oom") orelse
-                                (Lbl =:= "rt_fatal_str") orelse
-                                (Lbl =:= "rt_bad_ret") orelse
-                                (Lbl =:= "rt_error") orelse
-                                (Lbl =:= "rt_b_error") orelse
-                                (Lbl =:= "rt_unwind_return"))
-                    end
+                            case xav_str_starts_with_p(Lbl, "rt_err_") of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                _ ->
+                                    ((Lbl =:= "rt_sb_stack_err") orelse
+                                        (Lbl =:= "rt_sb_cap_err") orelse
+                                        (Lbl =:= "rt_sandbox_fuel_err") orelse
+                                        (Lbl =:= "rt_prim_oob") orelse
+                                        (Lbl =:= "rt_div_zero") orelse
+                                        (Lbl =:= "rt_fx_ovf") orelse
+                                        (Lbl =:= "rt_type_err") orelse
+                                        (Lbl =:= "rt_gc_oom") orelse
+                                        (Lbl =:= "rt_fatal_str") orelse
+                                        (Lbl =:= "rt_bad_ret") orelse
+                                        (Lbl =:= "rt_error") orelse
+                                        (Lbl =:= "rt_b_error") orelse
+                                        (Lbl =:= "rt_unwind_return"))
+                            end
+                    end;
+                false -> nil
             end;
         false -> nil
     end.

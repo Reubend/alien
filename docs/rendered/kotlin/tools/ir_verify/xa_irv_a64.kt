@@ -767,6 +767,7 @@ private fun xavA64DataLblP(lbl: Any?): Boolean {
 // `rt_sandbox_tick` and `rt_sb_chk_cap` return normally).
 fun xavA64TrapLblP(lbl: Any?): Boolean {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         (xavTrapLabelP(lbl) != null ||
             (xavStrStartsWithP(lbl, "rt_err_")) != null ||
             lbl == "rt_sb_stack_err" ||

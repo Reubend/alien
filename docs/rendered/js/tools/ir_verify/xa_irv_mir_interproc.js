@@ -1802,7 +1802,7 @@ function xavAmirInterprocFn(fe, masks, cfgs, mvmap, edges, icache, xrefs) {
   const [okS, bsum, acyc, cl] = xavAmirFnArgBlks(0n, nb, bmap, imap, llist, l2b, fnName, nth(1n, fe), hasJtbl, jmap, new Array(al_idx(nb)).fill(null), true, null);
   const [mk, tcs] = xavAmirFnMvScan(imap, 0n, n, l2b, 5n, null);
   const m0 = (al_truthy(okS) ? xavAmirFnLiveIn(nb, bsum, masks, acyc) : 53199n);
-  const initK = ((mk <= 1n) ? 1n : ((mk > 4n) ? ((tcs === null) ? 1n : 4n) : mk));
+  const initK = ((mk <= 1n) ? 1n : ((mk > 4n) ? 5n : mk));
   const er = nth(9n, idxRes);
   const cr = nth(10n, idxRes);
   return [mapPut(masks, fnName, m0), (

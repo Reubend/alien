@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 227 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 229 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -640,7 +640,40 @@ pub fn xa_air_opt_subst_ops(ops: Val, subst: Val, acc: Val) -> Val {
     }
 }
 
-/// Checks whether any fact in a list is a ("len-of" v) whose referenced variable appears in subst.
+/// True when any `(C P)` term of a `len-lin` fact references a variable in `subst`.
+// local
+fn xa_air_opt_subst_ll_need_p(terms: Val, subst: Val) -> Val {
+    if terms.is_none() {
+        None
+    } else if (pairp(head(terms)) && pairp(tail(head(terms))) && subst.contains_key(nth(1, head(terms)))) {
+        true
+    } else {
+        xa_air_opt_subst_ll_need_p(tail(terms), subst)
+    }
+}
+
+/// Rewrite `(C P)` terms of a `len-lin` fact through `subst`, returning `'drop` if any peer folds to a non-var.
+// local
+fn xa_air_opt_subst_ll_terms(terms: Val, subst: Val, acc: Val) -> Val {
+    if terms.is_none() {
+        reverse(acc)
+    } else {
+        let tm = head(terms);
+        let p = nth(1, tm);
+        let rep = if subst.contains_key(p) {
+            xa_air_opt_subst_resolve(vec![sym("var"), p], subst, 0)
+        } else {
+            vec![sym("var"), p]
+        };
+        if (pairp(rep) && al_eq(head(rep), sym("var"))) {
+            xa_air_opt_subst_ll_terms(tail(terms), subst, cons(vec![nth(0, tm), head(tail(rep))], acc))
+        } else {
+            sym("drop")
+        }
+    }
+}
+
+/// Checks whether any fact in a list is a `len-of` or `len-lin` referencing a variable in subst.
 pub fn xa_air_opt_subst_facts_need_p(facts: Val, subst: Val) -> Val {
     if facts.is_none() {
         None
@@ -649,12 +682,17 @@ pub fn xa_air_opt_subst_facts_need_p(facts: Val, subst: Val) -> Val {
         pairp(tail(head(facts))) &&
         subst.contains_key(nth(1, head(facts)))) {
         true
+    } else if (pairp(head(facts)) &&
+        (head(head(facts)) == "len-lin") &&
+        pairp(tail(head(facts))) &&
+        al_truthy(&(xa_air_opt_subst_ll_need_p(tail(tail(head(facts))), subst)))) {
+        true
     } else {
         xa_air_opt_subst_facts_need_p(tail(facts), subst)
     }
 }
 
-/// Rewrites ("len-of" v) variable references inside an instruction's fact list through subst (dropping non-var rewrites).
+/// Rewrites `len-of` and `len-lin` peer references inside a fact list through subst (dropping non-var rewrites).
 pub fn xa_air_opt_subst_facts(facts: Val, subst: Val, acc: Val) -> Val {
     if facts.is_none() {
         reverse(acc)
@@ -667,6 +705,12 @@ pub fn xa_air_opt_subst_facts(facts: Val, subst: Val, acc: Val) -> Val {
             } else {
                 acc
             })
+        } else if (pairp(f) &&
+            (head(f) == "len-lin") &&
+            pairp(tail(f)) &&
+            al_truthy(&(xa_air_opt_subst_ll_need_p(tail(tail(f)), subst)))) {
+            let nts = xa_air_opt_subst_ll_terms(tail(tail(f)), subst, None);
+            xa_air_opt_subst_facts(tail(facts), subst, (if al_eq(nts, sym("drop")) { acc } else { cons(cons("len-lin", cons(nth(1, f), nts)), acc) }))
         } else {
             xa_air_opt_subst_facts(tail(facts), subst, cons(f, acc))
         }

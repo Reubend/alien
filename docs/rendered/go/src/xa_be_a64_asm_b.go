@@ -1701,19 +1701,24 @@ func xaBeA64PeepTrapBlOkP(lbl any) any {
 	return alAnd(
 		stringp(lbl),
 		func() any {
-			return alOr(
-				xaBeA64PeepNoreturnTrapP(lbl),
+			return alAnd(
+				(!(alEqual(lbl, "rt_err_i64_msg"))),
 				func() any {
 					return alOr(
-						xaBeA64StrPfxP(lbl, "rt_err_"),
+						xaBeA64PeepNoreturnTrapP(lbl),
 						func() any {
-							return (alEqual(lbl, "rt_b_error") ||
-								alEqual(lbl, "rt_fatal_str") ||
-								alEqual(lbl, "rt_fx_ovf") ||
-								alEqual(lbl, "rt_type_err") ||
-								alEqual(lbl, "rt_bad_ret") ||
-								alEqual(lbl, "rt_error") ||
-								alEqual(lbl, "rt_unwind_return"))
+							return alOr(
+								xaBeA64StrPfxP(lbl, "rt_err_"),
+								func() any {
+									return (alEqual(lbl, "rt_b_error") ||
+										alEqual(lbl, "rt_fatal_str") ||
+										alEqual(lbl, "rt_fx_ovf") ||
+										alEqual(lbl, "rt_type_err") ||
+										alEqual(lbl, "rt_bad_ret") ||
+										alEqual(lbl, "rt_error") ||
+										alEqual(lbl, "rt_unwind_return"))
+								},
+							)
 						},
 					)
 				},

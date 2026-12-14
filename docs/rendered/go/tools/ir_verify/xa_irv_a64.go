@@ -912,6 +912,7 @@ func xavA64DataLblP(lbl any) bool {
 // `rt_sandbox_tick` and `rt_sb_chk_cap` return normally).
 func xavA64TrapLblP(lbl any) bool {
 	return (stringp(lbl) &&
+		(!(alEqual(lbl, "rt_err_i64_msg"))) &&
 		(alTruthy(xavTrapLabelP(lbl)) ||
 			alTruthy(xavStrStartsWithP(lbl, "rt_err_")) ||
 			alEqual(lbl, "rt_sb_stack_err") ||

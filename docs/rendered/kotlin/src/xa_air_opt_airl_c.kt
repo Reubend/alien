@@ -2234,6 +2234,7 @@ private fun xaAirOptLSlInstsNogcP(insts: Any?, i: Any?, n: Any?, selfNm: Any?, p
             (termUnreachP != null && op == "call.rt" && (i + 1L) == n && pairp(`as`)) -> {
                 val rtn = xaAirVCalleeName(`as`)
                 return (stringp(rtn) &&
+                    !(rtn == "rt_err_i64_msg") &&
                     ((stringEqAt(rtn, 0L, "rt_err_")) != null || (stringEqAt(rtn, 0L, "rt_prim_")) != null))
             }
             else -> {

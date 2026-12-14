@@ -2053,7 +2053,8 @@ func xavCallClobberMasks(_ lbl: Any?, _ rtTbls: Any?, _ fnMvMin: XaiStrIntMap) -
     let xmmPart = (vecp(rtTbls) ? rtTbls[4] : nth(4, rtTbls))
     if xavMvUserCallP(lbl) {
         let isF64abi = (stringp(lbl) && xavStrEndsWithP(lbl, "$f64"))
-        let mvn = ((lbl != nil && !(xavStrStartsWithP(lbl, "rt_"))) ? fnMvMin[xavNormCalleeFn(lbl), default: 1] : 1)
+        let mvn0 = ((lbl != nil && !(xavStrStartsWithP(lbl, "rt_"))) ? fnMvMin[xavNormCalleeFn(lbl), default: 1] : 1)
+        let mvn = (mvn0 > 4 ? 1 : mvn0)
         let gclr = ({
             if mvn >= 4 {
                 return 263

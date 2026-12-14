@@ -4299,33 +4299,37 @@ export function xaBeA64CspEvCutP(ins: unknown): unknown {
 }
 
 /**
- * Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` and the
- * bounds, divide, stack, fuel, capability, out-of-memory and fatal traps. alien-ir-verify keeps the same set.
+ * Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` except
+ * returning `rt_err_i64_msg`, plus the bounds, divide, stack, fuel, capability, out-of-memory and fatal traps.
  */
 export function xaBeA64CspEvNoreturnP(lbl: unknown): unknown {
   return (
     stringp(lbl)
-      ? al_or(
-        ((al_len(lbl) >= 7n) ? stringEqAt(lbl, 0n, "rt_err_") : null),
-        () => (
-          al_equal(lbl, "rt_prim_oob") ||
-          (
-            al_equal(lbl, "rt_prim_oob_val") ||
-            (
-              al_equal(lbl, "rt_div_zero") ||
+      ? (
+        (!(al_equal(lbl, "rt_err_i64_msg")))
+          ? al_or(
+            ((al_len(lbl) >= 7n) ? stringEqAt(lbl, 0n, "rt_err_") : null),
+            () => (
+              al_equal(lbl, "rt_prim_oob") ||
               (
-                al_equal(lbl, "rt_sb_stack_err") ||
+                al_equal(lbl, "rt_prim_oob_val") ||
                 (
-                  al_equal(lbl, "rt_sandbox_fuel_err") ||
+                  al_equal(lbl, "rt_div_zero") ||
                   (
-                    al_equal(lbl, "rt_sb_cap_err") ||
-                    (al_equal(lbl, "rt_gc_oom") || al_equal(lbl, "rt_fatal_str"))
+                    al_equal(lbl, "rt_sb_stack_err") ||
+                    (
+                      al_equal(lbl, "rt_sandbox_fuel_err") ||
+                      (
+                        al_equal(lbl, "rt_sb_cap_err") ||
+                        (al_equal(lbl, "rt_gc_oom") || al_equal(lbl, "rt_fatal_str"))
+                      )
+                    )
                   )
                 )
               )
             )
           )
-        )
+          : null
       )
       : null
   );

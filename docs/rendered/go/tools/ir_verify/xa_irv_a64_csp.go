@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -523,10 +523,11 @@ func xavA64CspBrTgt(ins []any) any {
 	}
 }
 
-// Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*`, the bounds, divide, stack,
-// fuel, capability and out-of-memory traps.
+// Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*` except returning `rt_err_i64_msg`,
+// plus the bounds, divide, stack, fuel, capability and out-of-memory traps.
 func xavA64CspNoreturnP(lbl any) bool {
 	return (stringp(lbl) &&
+		(!(alEqual(lbl, "rt_err_i64_msg"))) &&
 		(alTruthy(xavStrStartsWithP(lbl, "rt_err_")) ||
 			alEqual(lbl, "rt_prim_oob") ||
 			alEqual(lbl, "rt_prim_oob_val") ||
@@ -4368,16 +4369,268 @@ func xavA64BcsOrigReg(imap []any, k int64, lim int64, rstr int64, ssl int64) int
 	}
 }
 
-// True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word (not frame/TCB/sp-off).
-func xavA64SaStrLenLdP(op AlSym, off int64, rb any, xlens XaiStrIntMap, spm int64, tcm int64, spOff any) bool {
+// True when `sub` is a tag-5 vector subtype whose `[rb + 3]` word is an immutable 64-bit integer element count.
+// local
+func xavA64SaVecSubP(sub any) bool {
+	return (alTruthy(fixnump(sub)) &&
+		((sub == 56) || (sub == 88) || (sub == 104) || (sub == 136) || (sub == 184) || (sub == 248)))
+}
+
+// Backward scan in `[lo, k]` confirming straight-line dominating `(and-bm t2 rb 0 2; cmp-i t2 5; bcond ne)` and
+// `(ldur-x t rb -5; and-bm t t 61 4; cmp-i t vec-sub; bcond ne)` guards on `rb` with no intervening label, call,
+// store, or write to `rb`.
+// local
+func xavA64SaVecLenGuardP(imap []any, k int64, lo int64, rb int64, subOk bool) bool {
+	if (k < lo) {
+		return nil
+	} else {
+		ins := alAt(imap, k)
+		op := alHead(ins)
+		if alTruthy(func() any {
+			__xar_case_k := op
+			switch __xar_case_k {
+			case alSym("lbl"), alSym("b"), alSym("b-far"), alSym("bl"), alSym("blr"), alSym("br"), alSym("ret"), alSym("brk"), alSym("stur-x"), alSym("str-x"), alSym("stp-off"), alSym("str-d"), alSym("stur-d"), alSym("stp-d-off"), alSym("str-w"), alSym("stur-w"), alSym("str-b"), alSym("stur-b"), alSym("str-h"), alSym("stur-h"), alSym("str-s"), alSym("stur-s"), alSym("str-q"), alSym("stur-q"), alSym("stp-q-off"), alSym("str-rx"), alSym("str-rb"), alSym("str-rw"), alSym("str-rd"), alSym("str-rh"):
+				return true
+			default:
+				return nil
+			}
+		}()) {
+			return nil
+		} else if (!((xavA64GprWriteMask(ins) & xavBit(rb)) == 0)) {
+			return nil
+		} else if ((!alTruthy(subOk)) &&
+			(k >= 3) &&
+			alEq(op, alSym("bcond")) &&
+			alEqual(xavI1(ins), "ne") &&
+			alTruthy(func() any {
+				i1 := alAt(imap, alWrap((k - 1)))
+				i2 := alAt(imap, alWrap((k - 2)))
+				i3 := alAt(imap, alWrap((k - 3)))
+				return alAnd(
+					alEq(alHead(i1), alSym("cmp-i")),
+					func() any {
+						return alAnd(
+							xavA64SaVecSubP(xavI2(i1)),
+							func() any {
+								return func() any {
+									t1 := xavI1(i1)
+									return alAnd(
+										fixnump(t1),
+										func() any {
+											return ((t1 >= 0) &&
+												(t1 < 30) &&
+												(!(t1 == rb)) &&
+												alEq(alHead(i2), alSym("and-bm")) &&
+												alEqual(xavI1(i2), t1) &&
+												alEqual(xavI2(i2), t1) &&
+												alEqual(xavI3(i2), 61) &&
+												alEqual(xavI4(i2), 4) &&
+												alEq(alHead(i3), alSym("ldur-x")) &&
+												alEqual(xavI1(i3), t1) &&
+												alEqual(xavI2(i3), rb) &&
+												alEqual(xavI3(i3), -5))
+										},
+									)
+								}()
+							},
+						)
+					},
+				)
+			}())) {
+			return xavA64SaVecLenGuardP(imap, alWrap((k - 4)), lo, rb, true)
+		} else if (alTruthy(subOk) &&
+			(k >= 2) &&
+			alEq(op, alSym("bcond")) &&
+			alEqual(xavI1(ins), "ne") &&
+			alTruthy(func() any {
+				i1 := alAt(imap, alWrap((k - 1)))
+				i2 := alAt(imap, alWrap((k - 2)))
+				return alAnd(
+					alEq(alHead(i1), alSym("cmp-i")),
+					func() any {
+						return alAnd(
+							alEqual(xavI2(i1), 5),
+							func() any {
+								return func() any {
+									t2 := xavI1(i1)
+									return alAnd(
+										fixnump(t2),
+										func() any {
+											return ((t2 >= 0) &&
+												(t2 < 30) &&
+												(!(t2 == rb)) &&
+												alEq(alHead(i2), alSym("and-bm")) &&
+												alEqual(xavI1(i2), t2) &&
+												alEqual(xavI2(i2), rb) &&
+												alEqual(xavI3(i2), 0) &&
+												alEqual(xavI4(i2), 2))
+										},
+									)
+								}()
+							},
+						)
+					},
+				)
+			}())) {
+			return true
+		} else {
+			return xavA64SaVecLenGuardP(imap, alWrap((k - 1)), lo, rb, subOk)
+		}
+	}
+}
+
+// True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word, or `(ldur-x d rb 3)` reads a length word
+// of a straight-line tag-5 vector-subtype-guarded register (never frame/TCB/sp-off).
+func xavA64SaStrLenLdP(op AlSym, off int64, rb any, xlens XaiStrIntMap, spm int64, tcm int64, spOff any, imap []any, idx int64) bool {
 	return (alEq(op, alSym("ldur-x")) &&
-		(off == 6) &&
-		(alLen(xlens) > 0) &&
 		alTruthy(fixnump(rb)) &&
 		(rb >= 0) &&
 		(rb < 28) &&
 		(((spm | tcm) & xavBit(rb)) == 0) &&
-		((spOff == nil) || (!(alHas(spOff, rb)))))
+		((spOff == nil) || (!(alHas(spOff, rb)))) &&
+		(((off == 6) && (alLen(xlens) > 0)) ||
+			((off == 3) &&
+				(idx > 5) &&
+				alTruthy(xavA64SaVecLenGuardP(
+					imap,
+					alWrap((idx - 1)),
+					func() any { if (alWrap((idx - 24)) > 0) { return alWrap((idx - 24)) }; return 0 }(),
+					rb,
+					nil,
+				)))))
+}
+
+// Compute tag-7 fixnum-proven mask for `(and-bm rd rn 0 2)`: for in-place `rd == rn`, expand live copies of `rn`
+// before `rd` is overwritten and clear `rd`'s own bit.
+func xavA64GcAndbmT7Mask(rd int64, rn int64, om XaiIntIntMap, expM int64) int64 {
+	b := (func() any { if (rd == rn) { return expM }; return xavBit(rn) }() | alMapGetOr(om, rn, 0))
+	if ((rd >= 0) && (rd < 31)) {
+		return (b & (xavBit(rd) ^ -1))
+	} else {
+		return b
+	}
+}
+
+// Drop or narrow `orr-m` entries affected by GPR write mask `wm` (narrowing `700..780` tag-test bitmasks when only
+// a subset of tested registers is overwritten, and deleting when the tag/boolean register itself is written).
+func xavA64GcOrrmKill(ks []any, om XaiIntIntMap, wm int64) XaiIntIntMap {
+	if (ks == nil) {
+		return om
+	} else {
+		k := alHead(ks)
+		v := alGet(om, k)
+		if (((k >= 700) && (k < 731)) || ((k >= 750) && (k < 781))) {
+			r := func() any { if (k >= 750) { return alWrap((k - 750)) }; return alWrap((k - 700)) }()
+			if (!((wm & xavBit(r)) == 0)) {
+				return xavA64GcOrrmKill(alTail(ks), alDel(om, k), wm)
+			} else if (!((wm & v) == 0)) {
+				nv := (v & (wm ^ -1))
+				return xavA64GcOrrmKill(
+					alTail(ks),
+					func() any { if (nv == 0) { return alDel(om, k) }; return alPut(om, k, nv) }(),
+					wm,
+				)
+			} else {
+				return xavA64GcOrrmKill(alTail(ks), om, wm)
+			}
+		} else {
+			hit := func() any {
+				if ((k >= 600) && (k < 631)) {
+					return ((!((wm & xavBit(alWrap((k - 600)))) == 0)) ||
+						((v >= 10) && (v <= 40) && (!((wm & xavBit(alWrap((v - 10)))) == 0))) ||
+						((v >= 50) && (v <= 80) && (!((wm & xavBit(alWrap((v - 50)))) == 0))))
+				} else if (k == 640) {
+					return ((!((wm & xavBit(alShr(v, 5))) == 0)) || (!((wm & xavBit((v & 31))) == 0)))
+				} else if ((k >= 512) && (k < 543)) {
+					return (!((wm & xavBit(alWrap((k - 512)))) == 0))
+				} else if ((k >= 256) && (k < 287)) {
+					return ((!((wm & xavBit(alWrap((k - 256)))) == 0)) || (!((wm & xavBit(v)) == 0)))
+				} else if ((k >= 64) && (k < 95)) {
+					return (!((wm & xavBit(alWrap((k - 64)))) == 0))
+				} else if ((k == 130) || (k == 132)) {
+					return (!((wm & xavBit(v)) == 0))
+				} else if ((k >= 0) && (k < 31)) {
+					return ((!((wm & xavBit(k)) == 0)) || (!((wm & v) == 0)))
+				} else {
+					return nil
+				}
+			}()
+			return xavA64GcOrrmKill(
+				alTail(ks),
+				func() any { if alTruthy(hit) { return alDel(om, k) }; return om }(),
+				wm,
+			)
+		}
+	}
+}
+
+// Intersect two `orr-m` maps at a CFG join: bitmask-intersect `700..780` tag-proof sets, exact-match all other keys.
+func xavA64GcOmInter(ks []any, a XaiIntIntMap, b XaiIntIntMap, acc XaiIntIntMap) XaiIntIntMap {
+	if (ks == nil) {
+		return acc
+	} else {
+		k := alHead(ks)
+		if (!(alHas(b, k))) {
+			return xavA64GcOmInter(alTail(ks), a, b, acc)
+		} else {
+			va := alGet(a, k)
+			vb := alGet(b, k)
+			if (((k >= 700) && (k < 731)) || ((k >= 750) && (k < 781))) {
+				nv := (va & vb)
+				return xavA64GcOmInter(
+					alTail(ks),
+					a,
+					b,
+					func() any { if (nv == 0) { return acc }; return alPut(acc, k, nv) }(),
+				)
+			} else if (va == vb) {
+				return xavA64GcOmInter(alTail(ks), a, b, alPut(acc, k, va))
+			} else {
+				return xavA64GcOmInter(alTail(ks), a, b, acc)
+			}
+		}
+	}
+}
+
+// Preserve callee-saved (`x19..x25`, mask `66584576`) `700..780` tag-proof entries across a call (ABI preserves
+// `x19..x25`, and GC relocation preserves low 3 tag bits of `x19..x22`).
+func xavA64GcOmCallKeep(ks []any, om XaiIntIntMap, acc XaiIntIntMap) XaiIntIntMap {
+	if (ks == nil) {
+		return acc
+	} else {
+		k := alHead(ks)
+		if (((k >= 719) && (k <= 725)) || ((k >= 769) && (k <= 775))) {
+			nv := (alGet(om, k) & 66584576)
+			return xavA64GcOmCallKeep(
+				alTail(ks),
+				om,
+				func() any { if (nv == 0) { return acc }; return alPut(acc, k, nv) }(),
+			)
+		} else {
+			return xavA64GcOmCallKeep(alTail(ks), om, acc)
+		}
+	}
+}
+
+// Record `cset rd eq/ne` tag-test boolean provenance in `om[750+rd]` (`eq`) or `om[700+rd]` (`ne`) when `st0` holds
+// an active NZCV fixnum test (`cinv == -1`, `cfxm != 0`), clearing `rd`'s own bit from the proven register mask.
+func xavA64GcCsetOm(st0 []any, s1 []any, rd int64, cc any) []any {
+	cfxm := alAt(st0, 12)
+	cinv := alAt(st0, 13)
+	if ((cinv == -1) && (!(cfxm == 0)) && (rd >= 0) && (rd < 31) && stringp(cc)) {
+		fm := (cfxm & (xavBit(rd) ^ -1))
+		if (fm == 0) {
+			return s1
+		} else if (alEqual(cc, "eq") || alEqual(cc, "e")) {
+			return alNarrow[[]any](alPut(s1, 15, alPut(alAt(s1, 15), alWrap((750 + rd)), fm)))
+		} else if alEqual(cc, "ne") {
+			return alNarrow[[]any](alPut(s1, 15, alPut(alAt(s1, 15), alWrap((700 + rd)), fm)))
+		} else {
+			return s1
+		}
+	} else {
+		return s1
+	}
 }
 
 // True when `ins` at `imap[i]` is either an `ro` string load or a verified-AIR-L in-bounds tag-2 string payload read.

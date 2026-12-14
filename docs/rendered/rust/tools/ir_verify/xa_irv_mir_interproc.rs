@@ -1565,7 +1565,7 @@ fn xav_amir_interproc_fn(fe: Val, masks: XaiStrIntMap, cfgs: Vec<Val>, mvmap: Xa
     let (ok_s, bsum, acyc, cl) = xav_amir_fn_arg_blks(0, nb, bmap, imap, llist, l2b, fn_name, nth(1, fe), has_jtbl, jmap, vec![None; (nb) as usize], true, None);
     let (mk, tcs) = xav_amir_fn_mv_scan(imap, 0, n, l2b, 5, None);
     let m0 = (if al_truthy(&(ok_s)) { xav_amir_fn_live_in(nb, bsum, masks, acyc) } else { 53199 });
-    let init_k = (if (mk <= 1) { 1 } else { (if (mk > 4) { (if tcs.is_none() { 1 } else { 4 }) } else { mk }) });
+    let init_k = (if (mk <= 1) { 1 } else { (if (mk > 4) { 5 } else { mk }) });
     let er = nth(9, idx_res);
     let cr = nth(10, idx_res);
     (map_put(masks, fn_name, m0), if (al_truthy(&(ok_s)) && al_truthy(&(xav_amir_fn_has_callees_p(0, nb, bsum)))) {

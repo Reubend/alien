@@ -2371,6 +2371,7 @@ private func xaAirPtwKindStr(_ k: Any?) -> Any? {
 
 private func xaAirPtwTrapRtP(_ rtn: Any?) -> Any? {
     return (stringp(rtn) &&
+        !(rtn == "rt_err_i64_msg") &&
         ((stringEqAt(rtn, 0, "rt_err_")) != nil ||
             (stringEqAt(rtn, 0, "rt_prim_oob")) != nil ||
             (stringEqAt(rtn, 0, "rt_w1d_err_")) != nil ||

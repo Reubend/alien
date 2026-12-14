@@ -4439,6 +4439,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else if ((op == int64_t{9}) &&
       (calls < int64_t{2}) &&
       al_is_str(al_nth(int64_t{1}, ins)) &&
+      (!(al_equal(al_nth(int64_t{1}, ins), "rt_err_i64_msg"))) &&
       (al_string_eq_at(al_nth(int64_t{1}, ins), int64_t{0}, "rt_err_") ||
         al_string_eq_at(al_nth(int64_t{1}, ins), int64_t{0}, "rt_prim_"))) {
       return xa_be_x64_sw_cold_err_trap_p(al_tail(xs), al_fx_add(calls, int64_t{1}));

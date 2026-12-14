@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -341,29 +341,33 @@ fn xav_a64_csp_br_tgt(ins: Vec<Val>) -> Val {
     }
 }
 
-/// Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*`, the bounds, divide, stack,
-/// fuel, capability and out-of-memory traps.
+/// Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*` except returning `rt_err_i64_msg`,
+/// plus the bounds, divide, stack, fuel, capability and out-of-memory traps.
 pub fn xav_a64_csp_noreturn_p(lbl: Val) -> bool {
     if stringp(lbl) {
-        al_or(
-            xav_str_starts_with_p(lbl, "rt_err_"),
-            || (
-                (lbl == "rt_prim_oob") ||
-                (
-                    (lbl == "rt_prim_oob_val") ||
+        if (!(lbl == "rt_err_i64_msg")) {
+            al_or(
+                xav_str_starts_with_p(lbl, "rt_err_"),
+                || (
+                    (lbl == "rt_prim_oob") ||
                     (
-                        (lbl == "rt_div_zero") ||
+                        (lbl == "rt_prim_oob_val") ||
                         (
-                            (lbl == "rt_sb_stack_err") ||
+                            (lbl == "rt_div_zero") ||
                             (
-                                (lbl == "rt_sandbox_fuel_err") ||
-                                ((lbl == "rt_sb_cap_err") || ((lbl == "rt_gc_oom") || (lbl == "rt_fatal_str")))
+                                (lbl == "rt_sb_stack_err") ||
+                                (
+                                    (lbl == "rt_sandbox_fuel_err") ||
+                                    ((lbl == "rt_sb_cap_err") || ((lbl == "rt_gc_oom") || (lbl == "rt_fatal_str")))
+                                )
                             )
                         )
                     )
                 )
             )
-        )
+        } else {
+            None
+        }
     } else {
         None
     }
@@ -4155,19 +4159,164 @@ fn xav_a64_bcs_orig_reg(imap: Vec<Val>, k: i64, lim: i64, rstr: i64, ssl: i64) -
     }
 }
 
-/// True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word (not frame/TCB/sp-off).
-pub fn xav_a64_sa_str_len_ld_p(op: Symbol, off: i64, rb: Val, xlens: XaiStrIntMap, spm: i64, tcm: i64, sp_off: Val) -> bool {
+/// True when `sub` is a tag-5 vector subtype whose `[rb + 3]` word is an immutable 64-bit integer element count.
+// local
+fn xav_a64_sa_vec_sub_p(sub: Val) -> bool {
+    if al_truthy(&(fixnump(sub))) {
+        (
+            (sub == 56) ||
+            ((sub == 88) || ((sub == 104) || ((sub == 136) || ((sub == 184) || (sub == 248)))))
+        )
+    } else {
+        None
+    }
+}
+
+/// Backward scan in `[lo, k]` confirming straight-line dominating `(and-bm t2 rb 0 2; cmp-i t2 5; bcond ne)` and
+/// `(ldur-x t rb -5; and-bm t t 61 4; cmp-i t vec-sub; bcond ne)` guards on `rb` with no intervening label, call,
+/// store, or write to `rb`.
+// local
+fn xav_a64_sa_vec_len_guard_p(imap: Vec<Val>, k: i64, lo: i64, rb: i64, sub_ok: bool) -> bool {
+    if (k < lo) {
+        None
+    } else {
+        let ins = al_at(imap, k);
+        let op = head(ins);
+        if al_truthy(&({
+            let __xar_case_k = op;
+            if __xar_case_k == sym("lbl") || __xar_case_k == sym("b") || __xar_case_k == sym("b-far") || __xar_case_k == sym("bl") || __xar_case_k == sym("blr") || __xar_case_k == sym("br") || __xar_case_k == sym("ret") || __xar_case_k == sym("brk") || __xar_case_k == sym("stur-x") || __xar_case_k == sym("str-x") || __xar_case_k == sym("stp-off") || __xar_case_k == sym("str-d") || __xar_case_k == sym("stur-d") || __xar_case_k == sym("stp-d-off") || __xar_case_k == sym("str-w") || __xar_case_k == sym("stur-w") || __xar_case_k == sym("str-b") || __xar_case_k == sym("stur-b") || __xar_case_k == sym("str-h") || __xar_case_k == sym("stur-h") || __xar_case_k == sym("str-s") || __xar_case_k == sym("stur-s") || __xar_case_k == sym("str-q") || __xar_case_k == sym("stur-q") || __xar_case_k == sym("stp-q-off") || __xar_case_k == sym("str-rx") || __xar_case_k == sym("str-rb") || __xar_case_k == sym("str-rw") || __xar_case_k == sym("str-rd") || __xar_case_k == sym("str-rh") {
+                true
+            } else {
+                None
+            }
+        })) {
+            None
+        } else if (!((xav_a64_gpr_write_mask(ins) & xav_bit(rb)) == 0)) {
+            None
+        } else if ((!al_truthy(&(sub_ok))) &&
+            (k >= 3) &&
+            al_eq(op, sym("bcond")) &&
+            (xav_i1(ins) == "ne") &&
+            al_truthy(&({
+                let i1 = al_at(imap, al_wrap((k - 1)));
+                let i2 = al_at(imap, al_wrap((k - 2)));
+                let i3 = al_at(imap, al_wrap((k - 3)));
+                if al_eq(head(i1), sym("cmp-i")) {
+                    if al_truthy(&(xav_a64_sa_vec_sub_p(xav_i2(i1)))) {
+                        {
+                            let t1 = xav_i1(i1);
+                            if al_truthy(&(fixnump(t1))) {
+                                (
+                                    (t1 >= 0) &&
+                                    (
+                                        (t1 < 30) &&
+                                        (
+                                            (!(t1 == rb)) &&
+                                            (
+                                                al_eq(head(i2), sym("and-bm")) &&
+                                                (
+                                                    (xav_i1(i2) == t1) &&
+                                                    (
+                                                        (xav_i2(i2) == t1) &&
+                                                        (
+                                                            (xav_i3(i2) == 61) &&
+                                                            (
+                                                                (xav_i4(i2) == 4) &&
+                                                                (
+                                                                    al_eq(head(i3), sym("ldur-x")) &&
+                                                                    ((xav_i1(i3) == t1) && ((xav_i2(i3) == rb) && (xav_i3(i3) == -5)))
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            } else {
+                                None
+                            }
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }))) {
+            xav_a64_sa_vec_len_guard_p(imap, al_wrap((k - 4)), lo, rb, true)
+        } else if (al_truthy(&(sub_ok)) &&
+            (k >= 2) &&
+            al_eq(op, sym("bcond")) &&
+            (xav_i1(ins) == "ne") &&
+            al_truthy(&({
+                let i1 = al_at(imap, al_wrap((k - 1)));
+                let i2 = al_at(imap, al_wrap((k - 2)));
+                if al_eq(head(i1), sym("cmp-i")) {
+                    if (xav_i2(i1) == 5) {
+                        {
+                            let t2 = xav_i1(i1);
+                            if al_truthy(&(fixnump(t2))) {
+                                (
+                                    (t2 >= 0) &&
+                                    (
+                                        (t2 < 30) &&
+                                        (
+                                            (!(t2 == rb)) &&
+                                            (
+                                                al_eq(head(i2), sym("and-bm")) &&
+                                                ((xav_i1(i2) == t2) && ((xav_i2(i2) == rb) && ((xav_i3(i2) == 0) && (xav_i4(i2) == 2))))
+                                            )
+                                        )
+                                    )
+                                )
+                            } else {
+                                None
+                            }
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }))) {
+            true
+        } else {
+            xav_a64_sa_vec_len_guard_p(imap, al_wrap((k - 1)), lo, rb, sub_ok)
+        }
+    }
+}
+
+/// True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word, or `(ldur-x d rb 3)` reads a length word
+/// of a straight-line tag-5 vector-subtype-guarded register (never frame/TCB/sp-off).
+pub fn xav_a64_sa_str_len_ld_p(op: Symbol, off: i64, rb: Val, xlens: XaiStrIntMap, spm: i64, tcm: i64, sp_off: Val, imap: Vec<Val>, idx: i64) -> bool {
     if al_eq(op, sym("ldur-x")) {
-        if (off == 6) {
-            if (xlens.len() > 0) {
-                if al_truthy(&(fixnump(rb))) {
-                    (
-                        (rb >= 0) &&
-                        (
-                            (rb < 28) &&
-                            ((((spm | tcm) & xav_bit(rb)) == 0) && (sp_off.is_none() || (!sp_off.contains_key(rb))))
-                        )
-                    )
+        if al_truthy(&(fixnump(rb))) {
+            if (rb >= 0) {
+                if (rb < 28) {
+                    if (((spm | tcm) & xav_bit(rb)) == 0) {
+                        if (sp_off.is_none() || (!sp_off.contains_key(rb))) {
+                            if ((off == 6) && (xlens.len() > 0)) {
+                                true
+                            } else {
+                                if (off == 3) {
+                                    if (idx > 5) {
+                                        xav_a64_sa_vec_len_guard_p(imap, al_wrap((idx - 1)), (if (al_wrap((idx - 24)) > 0) { al_wrap((idx - 24)) } else { 0 }), rb, None)
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
                 } else {
                     None
                 }
@@ -4179,6 +4328,108 @@ pub fn xav_a64_sa_str_len_ld_p(op: Symbol, off: i64, rb: Val, xlens: XaiStrIntMa
         }
     } else {
         None
+    }
+}
+
+/// Compute tag-7 fixnum-proven mask for `(and-bm rd rn 0 2)`: for in-place `rd == rn`, expand live copies of `rn`
+/// before `rd` is overwritten and clear `rd`'s own bit.
+pub fn xav_a64_gc_andbm_t7_mask(rd: i64, rn: i64, om: XaiIntIntMap, exp_m: i64) -> i64 {
+    let b = ((if (rd == rn) { exp_m } else { xav_bit(rn) }) | al_map_get_or(om, rn, 0));
+    if ((rd >= 0) && (rd < 31)) {
+        (b & (xav_bit(rd) ^ -1))
+    } else {
+        b
+    }
+}
+
+/// Drop or narrow `orr-m` entries affected by GPR write mask `wm` (narrowing `700..780` tag-test bitmasks when only
+/// a subset of tested registers is overwritten, and deleting when the tag/boolean register itself is written).
+pub fn xav_a64_gc_orrm_kill(ks: Vec<Val>, om: XaiIntIntMap, wm: i64) -> XaiIntIntMap {
+    if ks.is_none() {
+        om
+    } else {
+        let k = head(ks);
+        let v = om.get(k);
+        if (((k >= 700) && (k < 731)) || ((k >= 750) && (k < 781))) {
+            let r = (if (k >= 750) { al_wrap((k - 750)) } else { al_wrap((k - 700)) });
+            if (!((wm & xav_bit(r)) == 0)) {
+                xav_a64_gc_orrm_kill(tail(ks), map_del(om, k), wm)
+            } else if (!((wm & v) == 0)) {
+                let nv = (v & (wm ^ -1));
+                xav_a64_gc_orrm_kill(tail(ks), (if (nv == 0) { map_del(om, k) } else { map_put(om, k, nv) }), wm)
+            } else {
+                xav_a64_gc_orrm_kill(tail(ks), om, wm)
+            }
+        } else {
+            let hit = (if ((k >= 600) && (k < 631)) { (
+                (!((wm & xav_bit(al_wrap((k - 600)))) == 0)) ||
+                (
+                    ((v >= 10) && ((v <= 40) && (!((wm & xav_bit(al_wrap((v - 10)))) == 0)))) ||
+                    ((v >= 50) && ((v <= 80) && (!((wm & xav_bit(al_wrap((v - 50)))) == 0))))
+                )
+            ) } else { (if (k == 640) { ((!((wm & xav_bit((v >> 5))) == 0)) || (!((wm & xav_bit((v & 31))) == 0))) } else { (if ((k >= 512) && (k < 543)) { (!((wm & xav_bit(al_wrap((k - 512)))) == 0)) } else { (if ((k >= 256) && (k < 287)) { ((!((wm & xav_bit(al_wrap((k - 256)))) == 0)) || (!((wm & xav_bit(v)) == 0))) } else { (if ((k >= 64) && (k < 95)) { (!((wm & xav_bit(al_wrap((k - 64)))) == 0)) } else { (if ((k == 130) || (k == 132)) { (!((wm & xav_bit(v)) == 0)) } else { (if ((k >= 0) && (k < 31)) { ((!((wm & xav_bit(k)) == 0)) || (!((wm & v) == 0))) } else { None }) }) }) }) }) }) });
+            xav_a64_gc_orrm_kill(tail(ks), (if al_truthy(&(hit)) { map_del(om, k) } else { om }), wm)
+        }
+    }
+}
+
+/// Intersect two `orr-m` maps at a CFG join: bitmask-intersect `700..780` tag-proof sets, exact-match all other keys.
+pub fn xav_a64_gc_om_inter(ks: Vec<Val>, a: XaiIntIntMap, b: XaiIntIntMap, acc: XaiIntIntMap) -> XaiIntIntMap {
+    if ks.is_none() {
+        acc
+    } else {
+        let k = head(ks);
+        if (!b.contains_key(k)) {
+            xav_a64_gc_om_inter(tail(ks), a, b, acc)
+        } else {
+            let va = a.get(k);
+            let vb = b.get(k);
+            if (((k >= 700) && (k < 731)) || ((k >= 750) && (k < 781))) {
+                let nv = (va & vb);
+                xav_a64_gc_om_inter(tail(ks), a, b, (if (nv == 0) { acc } else { map_put(acc, k, nv) }))
+            } else if (va == vb) {
+                xav_a64_gc_om_inter(tail(ks), a, b, map_put(acc, k, va))
+            } else {
+                xav_a64_gc_om_inter(tail(ks), a, b, acc)
+            }
+        }
+    }
+}
+
+/// Preserve callee-saved (`x19..x25`, mask `66584576`) `700..780` tag-proof entries across a call (ABI preserves
+/// `x19..x25`, and GC relocation preserves low 3 tag bits of `x19..x22`).
+pub fn xav_a64_gc_om_call_keep(ks: Vec<Val>, om: XaiIntIntMap, acc: XaiIntIntMap) -> XaiIntIntMap {
+    if ks.is_none() {
+        acc
+    } else {
+        let k = head(ks);
+        if (((k >= 719) && (k <= 725)) || ((k >= 769) && (k <= 775))) {
+            let nv = (om.get(k) & 66584576);
+            xav_a64_gc_om_call_keep(tail(ks), om, (if (nv == 0) { acc } else { map_put(acc, k, nv) }))
+        } else {
+            xav_a64_gc_om_call_keep(tail(ks), om, acc)
+        }
+    }
+}
+
+/// Record `cset rd eq/ne` tag-test boolean provenance in `om[750+rd]` (`eq`) or `om[700+rd]` (`ne`) when `st0` holds
+/// an active NZCV fixnum test (`cinv == -1`, `cfxm != 0`), clearing `rd`'s own bit from the proven register mask.
+pub fn xav_a64_gc_cset_om(st0: Vec<Val>, s1: Vec<Val>, rd: i64, cc: Val) -> Vec<Val> {
+    let cfxm = al_at(st0, 12);
+    let cinv = al_at(st0, 13);
+    if ((cinv == -1) && (!(cfxm == 0)) && (rd >= 0) && (rd < 31) && stringp(cc)) {
+        let fm = (cfxm & (xav_bit(rd) ^ -1));
+        if (fm == 0) {
+            s1
+        } else if ((cc == "eq") || (cc == "e")) {
+            map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((750 + rd)), fm))
+        } else if (cc == "ne") {
+            map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((700 + rd)), fm))
+        } else {
+            s1
+        }
+    } else {
+        s1
     }
 }
 

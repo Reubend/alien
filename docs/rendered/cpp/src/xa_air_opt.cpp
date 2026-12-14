@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 227 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 229 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1251,7 +1251,42 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
   }
 }
 
-/// Checks whether any fact in a list is a ("len-of" v) whose referenced variable appears in subst.
+/// True when any `(C P)` term of a `len-lin` fact references a variable in `subst`.
+// local
+[[nodiscard]] AlVal xa_air_opt_subst_ll_need_p(auto terms, auto subst) {
+  if (al_is_null(terms)) {
+    return nullptr;
+  } else if (al_is_pair(al_head(terms)) &&
+    al_is_pair(al_tail(al_head(terms))) &&
+    al_has(subst, al_nth(int64_t{1}, al_head(terms)))) {
+    return true;
+  } else {
+    return xa_air_opt_subst_ll_need_p(al_tail(terms), subst);
+  }
+}
+
+/// Rewrite `(C P)` terms of a `len-lin` fact through `subst`, returning `'drop` if any peer folds to a non-var.
+// local
+[[nodiscard]] AlVal xa_air_opt_subst_ll_terms(auto terms, auto subst, auto acc) {
+  if (al_is_null(terms)) {
+    return al_reverse(acc);
+  } else {
+    const auto tm = al_head(terms);
+    const auto p = al_nth(int64_t{1}, tm);
+    const auto rep = al_if(al_has(subst, p), [&]() { return xa_air_opt_subst_resolve(al_list(al_sym("var"), p), subst, int64_t{0}); }, [&]() { return al_list(al_sym("var"), p); });
+    if (al_is_pair(rep) && al_eq(al_head(rep), al_sym("var"))) {
+      return xa_air_opt_subst_ll_terms(
+        al_tail(terms),
+        subst,
+        al_cons(al_list(al_nth(int64_t{0}, tm), al_head(al_tail(rep))), acc)
+      );
+    } else {
+      return al_sym("drop");
+    }
+  }
+}
+
+/// Checks whether any fact in a list is a `len-of` or `len-lin` referencing a variable in subst.
 [[nodiscard]] AlVal xa_air_opt_subst_facts_need_p(auto facts, auto subst) {
   if (al_is_null(facts)) {
     return nullptr;
@@ -1260,12 +1295,17 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
     al_is_pair(al_tail(al_head(facts))) &&
     al_has(subst, al_nth(int64_t{1}, al_head(facts)))) {
     return true;
+  } else if (al_is_pair(al_head(facts)) &&
+    al_equal(al_head(al_head(facts)), "len-lin") &&
+    al_is_pair(al_tail(al_head(facts))) &&
+    al_truthy(xa_air_opt_subst_ll_need_p(al_tail(al_tail(al_head(facts))), subst))) {
+    return true;
   } else {
     return xa_air_opt_subst_facts_need_p(al_tail(facts), subst);
   }
 }
 
-/// Rewrites ("len-of" v) variable references inside an instruction's fact list through subst (dropping non-var rewrites).
+/// Rewrites `len-of` and `len-lin` peer references inside a fact list through subst (dropping non-var rewrites).
 [[nodiscard]] AlVal xa_air_opt_subst_facts(auto facts, auto subst, auto acc) {
   if (al_is_null(facts)) {
     return al_reverse(acc);
@@ -1284,6 +1324,16 @@ using XaAirOptStrMap = std::unordered_map<std::string, std::string>;
         al_tail(facts),
         subst,
         al_if((al_is_pair(rep) && al_eq(al_head(rep), al_sym("var"))), [&]() { return al_cons(al_list("len-of", al_head(al_tail(rep))), acc); }, [&]() { return acc; })
+      );
+    } else if (al_is_pair(f) &&
+      al_equal(al_head(f), "len-lin") &&
+      al_is_pair(al_tail(f)) &&
+      al_truthy(xa_air_opt_subst_ll_need_p(al_tail(al_tail(f)), subst))) {
+      const auto nts = xa_air_opt_subst_ll_terms(al_tail(al_tail(f)), subst, nullptr);
+      return xa_air_opt_subst_facts(
+        al_tail(facts),
+        subst,
+        al_if(al_eq(nts, al_sym("drop")), [&]() { return acc; }, [&]() { return al_cons(al_cons("len-lin", al_cons(al_nth(int64_t{1}, f), nts)), acc); })
       );
     } else {
       return xa_air_opt_subst_facts(al_tail(facts), subst, al_cons(f, acc));

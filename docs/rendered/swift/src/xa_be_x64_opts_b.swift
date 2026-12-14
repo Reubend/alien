@@ -2500,6 +2500,7 @@ private func xaBeX64SwColdErrTrapP(_ xs: Any?, _ calls: Any?) -> Any? {
         } else if (op == 9 &&
             calls < 2 &&
             stringp(nth(1, ins)) &&
+            !(nth(1, ins) == "rt_err_i64_msg") &&
             ((stringEqAt(nth(1, ins), 0, "rt_err_")) != nil ||
                 (stringEqAt(nth(1, ins), 0, "rt_prim_")) != nil)) {
             return xaBeX64SwColdErrTrapP(xs.1, calls + 1)

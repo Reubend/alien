@@ -10661,6 +10661,91 @@ private fun xavA64NegR672SipCases(): List<Any?> {
                 )
             ),
             "xfn_r672tcnc@5: forbidden static code/data label address passed in tc to xfn_r672tcng"
+        ),
+        listOf(
+            "a64-neg-rt-err-i64-msg-returns",
+            true,
+            listOf(
+                "xa-air-a64-mir-dump",
+                "a64-test",
+                null,
+                null,
+                listOf(
+                    listOf(
+                        "xfn_imsg",
+                        0L,
+                        32L,
+                        true,
+                        listOf(
+                            listOf("lbl", "xfn_imsg"),
+                            listOf("stp-pre", 29L, 30L, 31L, -2L),
+                            listOf("mov-rr", 29L, 31L),
+                            listOf("movz", 0L, 0L, 0L),
+                            listOf("bl", "rt_err_i64_msg"),
+                            listOf("adr-lbl-add", 1L, "xstr_7", 2L),
+                            listOf("movz", 5L, 7L, 0L),
+                            listOf("stur-x", 5L, 1L, 3L),
+                            listOf("movz", 0L, 7L, 0L),
+                            listOf("mov-rr", 31L, 29L),
+                            listOf("ldp-post", 29L, 30L, 31L, 2L),
+                            listOf("ret")
+                        )
+                    )
+                )
+            ),
+            "non-user-callable runtime routine: rt_err_i64_msg"
+        ),
+        listOf(
+            "a64-neg-slice-off3-keeps-taint",
+            true,
+            listOf(
+                "xa-air-a64-mir-dump",
+                "a64-test",
+                null,
+                null,
+                listOf(
+                    listOf(
+                        "xfn_slc3c",
+                        0L,
+                        32L,
+                        true,
+                        listOf(
+                            listOf("lbl", "xfn_slc3c"),
+                            listOf("stp-pre", 29L, 30L, 31L, -2L),
+                            listOf("mov-rr", 29L, 31L),
+                            listOf("adr-lbl-add", 0L, "xstr_7", 2L),
+                            listOf("bl", "xfn_slc3g"),
+                            listOf("movz", 0L, 7L, 0L),
+                            listOf("mov-rr", 31L, 29L),
+                            listOf("ldp-post", 29L, 30L, 31L, 2L),
+                            listOf("ret")
+                        )
+                    ),
+                    listOf(
+                        "xfn_slc3g",
+                        0L,
+                        32L,
+                        true,
+                        listOf(
+                            listOf("lbl", "xfn_slc3g"),
+                            listOf("and-bm", 1L, 0L, 0L, 2L),
+                            listOf("cmp-i", 1L, 5L),
+                            listOf("bcond", "ne", ".Le"),
+                            listOf("ldur-x", 1L, 0L, -5L),
+                            listOf("and-bm", 1L, 1L, 61L, 4L),
+                            listOf("cmp-i", 1L, 200L),
+                            listOf("bcond", "ne", ".Le"),
+                            listOf("ldur-x", 2L, 0L, 3L),
+                            listOf("movz", 5L, 7L, 0L),
+                            listOf("stur-x", 5L, 2L, 3L),
+                            listOf("lbl", ".Le"),
+                            listOf("movz", 0L, 7L, 0L),
+                            listOf("ret")
+                        )
+                    )
+                )
+            ),
+            "xfn_slc3c@4: forbidden static code/data label address passed in x0 to xfn_slc3g (stores through parameter)"
         )
     )
 }
@@ -10668,6 +10753,57 @@ private fun xavA64NegR672SipCases(): List<Any?> {
 // Positive AArch64 fixtures (R191h/R191i/R191j): add-i bound tightening, `movk hw=1` controls, and `-O2` `.Ltm` MV epilogue.
 fun xavA64R191hPosCases(): List<Any?> {
     return listOf(
+        listOf(
+            "a64-pos-f64v-off3-len",
+            true,
+            listOf(
+                "xa-air-a64-mir-dump",
+                "a64-test",
+                null,
+                null,
+                listOf(
+                    listOf(
+                        "xfn_fv3c",
+                        0L,
+                        32L,
+                        true,
+                        listOf(
+                            listOf("lbl", "xfn_fv3c"),
+                            listOf("stp-pre", 29L, 30L, 31L, -2L),
+                            listOf("mov-rr", 29L, 31L),
+                            listOf("adr-lbl-add", 0L, "xstr_7", 2L),
+                            listOf("bl", "xfn_fv3g"),
+                            listOf("movz", 0L, 7L, 0L),
+                            listOf("mov-rr", 31L, 29L),
+                            listOf("ldp-post", 29L, 30L, 31L, 2L),
+                            listOf("ret")
+                        )
+                    ),
+                    listOf(
+                        "xfn_fv3g",
+                        0L,
+                        32L,
+                        true,
+                        listOf(
+                            listOf("lbl", "xfn_fv3g"),
+                            listOf("and-bm", 1L, 0L, 0L, 2L),
+                            listOf("cmp-i", 1L, 5L),
+                            listOf("bcond", "ne", ".Le"),
+                            listOf("ldur-x", 1L, 0L, -5L),
+                            listOf("and-bm", 1L, 1L, 61L, 4L),
+                            listOf("cmp-i", 1L, 56L),
+                            listOf("bcond", "ne", ".Le"),
+                            listOf("ldur-x", 2L, 0L, 3L),
+                            listOf("movz", 5L, 7L, 0L),
+                            listOf("stur-x", 5L, 2L, 3L),
+                            listOf("lbl", ".Le"),
+                            listOf("movz", 0L, 7L, 0L),
+                            listOf("ret")
+                        )
+                    )
+                )
+            )
+        ),
         listOf(
             "a64-pos-r191h-med1-distinct-src",
             true,

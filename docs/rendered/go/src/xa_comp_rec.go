@@ -2829,13 +2829,18 @@ func xaAirPtwTrapRtP(rtn any) any {
 	return alAnd(
 		stringp(rtn),
 		func() any {
-			return alOr(
-				stringEqAt(rtn, 0, "rt_err_"),
+			return alAnd(
+				(!(alEqual(rtn, "rt_err_i64_msg"))),
 				func() any {
 					return alOr(
-						stringEqAt(rtn, 0, "rt_prim_oob"),
+						stringEqAt(rtn, 0, "rt_err_"),
 						func() any {
-							return alOr(stringEqAt(rtn, 0, "rt_w1d_err_"), func() any { return alEqual(rtn, "rt_sb_stack_err") })
+							return alOr(
+								stringEqAt(rtn, 0, "rt_prim_oob"),
+								func() any {
+									return alOr(stringEqAt(rtn, 0, "rt_w1d_err_"), func() any { return alEqual(rtn, "rt_sb_stack_err") })
+								},
+							)
 						},
 					)
 				},

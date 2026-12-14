@@ -2631,12 +2631,16 @@ function xaAirPtwKindStr(k) {
 function xaAirPtwTrapRtP(rtn) {
   return (
     stringp(rtn)
-      ? al_or(
-        stringEqAt(rtn, 0n, "rt_err_"),
-        () => al_or(
-          stringEqAt(rtn, 0n, "rt_prim_oob"),
-          () => al_or(stringEqAt(rtn, 0n, "rt_w1d_err_"), () => al_equal(rtn, "rt_sb_stack_err"))
-        )
+      ? (
+        (!(al_equal(rtn, "rt_err_i64_msg")))
+          ? al_or(
+            stringEqAt(rtn, 0n, "rt_err_"),
+            () => al_or(
+              stringEqAt(rtn, 0n, "rt_prim_oob"),
+              () => al_or(stringEqAt(rtn, 0n, "rt_w1d_err_"), () => al_equal(rtn, "rt_sb_stack_err"))
+            )
+          )
+          : null
       )
       : null
   );

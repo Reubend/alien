@@ -4342,23 +4342,28 @@ func xaBeA64CspEvCutP(ins any) any {
 	}
 }
 
-// Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` and the
-// bounds, divide, stack, fuel, capability, out-of-memory and fatal traps. alien-ir-verify keeps the same set.
+// Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` except
+// returning `rt_err_i64_msg`, plus the bounds, divide, stack, fuel, capability, out-of-memory and fatal traps.
 func xaBeA64CspEvNoreturnP(lbl any) any {
 	return alAnd(
 		stringp(lbl),
 		func() any {
-			return alOr(
-				alAnd((alLen(lbl) >= 7), func() any { return stringEqAt(lbl, 0, "rt_err_") }),
+			return alAnd(
+				(!(alEqual(lbl, "rt_err_i64_msg"))),
 				func() any {
-					return (alEqual(lbl, "rt_prim_oob") ||
-						alEqual(lbl, "rt_prim_oob_val") ||
-						alEqual(lbl, "rt_div_zero") ||
-						alEqual(lbl, "rt_sb_stack_err") ||
-						alEqual(lbl, "rt_sandbox_fuel_err") ||
-						alEqual(lbl, "rt_sb_cap_err") ||
-						alEqual(lbl, "rt_gc_oom") ||
-						alEqual(lbl, "rt_fatal_str"))
+					return alOr(
+						alAnd((alLen(lbl) >= 7), func() any { return stringEqAt(lbl, 0, "rt_err_") }),
+						func() any {
+							return (alEqual(lbl, "rt_prim_oob") ||
+								alEqual(lbl, "rt_prim_oob_val") ||
+								alEqual(lbl, "rt_div_zero") ||
+								alEqual(lbl, "rt_sb_stack_err") ||
+								alEqual(lbl, "rt_sandbox_fuel_err") ||
+								alEqual(lbl, "rt_sb_cap_err") ||
+								alEqual(lbl, "rt_gc_oom") ||
+								alEqual(lbl, "rt_fatal_str"))
+						},
+					)
 				},
 			)
 		},

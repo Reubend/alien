@@ -2257,11 +2257,12 @@ pub fn xav_call_clobber_masks(lbl: Val, rt_tbls: Val, fn_mv_min: XaiStrIntMap) -
     let xmm_part = (if vecp(rt_tbls) { al_at(rt_tbls, 4) } else { nth(4, rt_tbls) });
     if al_truthy(&(xav_mv_user_call_p(lbl))) {
         let is_f64abi = (if stringp(lbl) { xav_str_ends_with_p(lbl, "$f64") } else { None });
-        let mvn = if ((!lbl.is_none()) && (!(al_truthy(&(xav_str_starts_with_p(lbl, "rt_")))))) {
+        let mvn0 = if ((!lbl.is_none()) && (!(al_truthy(&(xav_str_starts_with_p(lbl, "rt_")))))) {
             al_map_get_or(fn_mv_min, xav_norm_callee_fn(lbl), 1)
         } else {
             1
         };
+        let mvn = (if (mvn0 > 4) { 1 } else { mvn0 });
         let gclr = (if (mvn >= 4) { 263 } else { (if (mvn == 3) { 7 } else { (if (mvn == 2) { 5 } else { 1 }) }) });
         let gset = (4038 & (gclr ^ 65535));
         if al_truthy(&(is_f64abi)) {

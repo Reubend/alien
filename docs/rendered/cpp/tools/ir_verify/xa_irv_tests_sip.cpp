@@ -11476,12 +11476,148 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
       ),
       "xfn_r672tcnc@5: forbidden static code/data label address passed in tc to xfn_r672tcng"
     ),
+    al_list(
+      "a64-neg-rt-err-i64-msg-returns",
+      true,
+      al_list(
+        al_sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        nullptr,
+        nullptr,
+        al_list(
+          al_list(
+            "xfn_imsg",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(al_sym("lbl"), "xfn_imsg"),
+              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+              sexp(al_sym("movz"), int64_t{0}, int64_t{0}, int64_t{0}),
+              sexp(al_sym("bl"), "rt_err_i64_msg"),
+              sexp(al_sym("adr-lbl-add"), int64_t{1}, "xstr_7", int64_t{2}),
+              sexp(al_sym("movz"), int64_t{5}, int64_t{7}, int64_t{0}),
+              sexp(al_sym("stur-x"), int64_t{5}, int64_t{1}, int64_t{3}),
+              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+              sexp(al_sym("ret"))
+            )
+          )
+        )
+      ),
+      "non-user-callable runtime routine: rt_err_i64_msg"
+    ),
+    al_list(
+      "a64-neg-slice-off3-keeps-taint",
+      true,
+      al_list(
+        al_sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        nullptr,
+        nullptr,
+        al_list(
+          al_list(
+            "xfn_slc3c",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(al_sym("lbl"), "xfn_slc3c"),
+              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+              sexp(al_sym("adr-lbl-add"), int64_t{0}, "xstr_7", int64_t{2}),
+              sexp(al_sym("bl"), "xfn_slc3g"),
+              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+              sexp(al_sym("ret"))
+            )
+          ),
+          al_list(
+            "xfn_slc3g",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(al_sym("lbl"), "xfn_slc3g"),
+              sexp(al_sym("and-bm"), int64_t{1}, int64_t{0}, int64_t{0}, int64_t{2}),
+              sexp(al_sym("cmp-i"), int64_t{1}, int64_t{5}),
+              sexp(al_sym("bcond"), "ne", ".Le"),
+              sexp(al_sym("ldur-x"), int64_t{1}, int64_t{0}, int64_t{-5}),
+              sexp(al_sym("and-bm"), int64_t{1}, int64_t{1}, int64_t{61}, int64_t{4}),
+              sexp(al_sym("cmp-i"), int64_t{1}, int64_t{200}),
+              sexp(al_sym("bcond"), "ne", ".Le"),
+              sexp(al_sym("ldur-x"), int64_t{2}, int64_t{0}, int64_t{3}),
+              sexp(al_sym("movz"), int64_t{5}, int64_t{7}, int64_t{0}),
+              sexp(al_sym("stur-x"), int64_t{5}, int64_t{2}, int64_t{3}),
+              sexp(al_sym("lbl"), ".Le"),
+              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+              sexp(al_sym("ret"))
+            )
+          )
+        )
+      ),
+      "xfn_slc3c@4: forbidden static code/data label address passed in x0 to xfn_slc3g (stores through parameter)"
+    ),
   };
 }
 
 /// Positive AArch64 fixtures (R191h/R191i/R191j): add-i bound tightening, `movk hw=1` controls, and `-O2` `.Ltm` MV epilogue.
 [[nodiscard]] std::vector<AlVal> xav_a64_r191h_pos_cases() {
   return std::vector<AlVal>{
+    al_list(
+      "a64-pos-f64v-off3-len",
+      true,
+      al_list(
+        al_sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        nullptr,
+        nullptr,
+        al_list(
+          al_list(
+            "xfn_fv3c",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(al_sym("lbl"), "xfn_fv3c"),
+              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+              sexp(al_sym("adr-lbl-add"), int64_t{0}, "xstr_7", int64_t{2}),
+              sexp(al_sym("bl"), "xfn_fv3g"),
+              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+              sexp(al_sym("ret"))
+            )
+          ),
+          al_list(
+            "xfn_fv3g",
+            int64_t{0},
+            int64_t{32},
+            true,
+            sexp(
+              sexp(al_sym("lbl"), "xfn_fv3g"),
+              sexp(al_sym("and-bm"), int64_t{1}, int64_t{0}, int64_t{0}, int64_t{2}),
+              sexp(al_sym("cmp-i"), int64_t{1}, int64_t{5}),
+              sexp(al_sym("bcond"), "ne", ".Le"),
+              sexp(al_sym("ldur-x"), int64_t{1}, int64_t{0}, int64_t{-5}),
+              sexp(al_sym("and-bm"), int64_t{1}, int64_t{1}, int64_t{61}, int64_t{4}),
+              sexp(al_sym("cmp-i"), int64_t{1}, int64_t{56}),
+              sexp(al_sym("bcond"), "ne", ".Le"),
+              sexp(al_sym("ldur-x"), int64_t{2}, int64_t{0}, int64_t{3}),
+              sexp(al_sym("movz"), int64_t{5}, int64_t{7}, int64_t{0}),
+              sexp(al_sym("stur-x"), int64_t{5}, int64_t{2}, int64_t{3}),
+              sexp(al_sym("lbl"), ".Le"),
+              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+              sexp(al_sym("ret"))
+            )
+          )
+        )
+      )
+    ),
     al_list(
       "a64-pos-r191h-med1-distinct-src",
       true,

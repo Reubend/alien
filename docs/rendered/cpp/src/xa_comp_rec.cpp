@@ -3452,10 +3452,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return al_and(
     al_is_str(rtn),
     [&]() -> AlVal {
-      return (al_string_eq_at(rtn, int64_t{0}, "rt_err_") ||
-        al_string_eq_at(rtn, int64_t{0}, "rt_prim_oob") ||
-        al_string_eq_at(rtn, int64_t{0}, "rt_w1d_err_") ||
-        al_equal(rtn, "rt_sb_stack_err"));
+      return al_and(
+        (!(al_equal(rtn, "rt_err_i64_msg"))),
+        [&]() -> AlVal {
+          return (al_string_eq_at(rtn, int64_t{0}, "rt_err_") ||
+            al_string_eq_at(rtn, int64_t{0}, "rt_prim_oob") ||
+            al_string_eq_at(rtn, int64_t{0}, "rt_w1d_err_") ||
+            al_equal(rtn, "rt_sb_stack_err"));
+        }
+      );
     }
   );
 }

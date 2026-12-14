@@ -898,31 +898,33 @@ fn xav_a64_data_lbl_p(lbl: Val) -> bool {
 /// `rt_sandbox_tick` and `rt_sb_chk_cap` return normally).
 pub fn xav_a64_trap_lbl_p(lbl: Val) -> bool {
     if stringp(lbl) {
-        al_or(
-            xav_trap_label_p(lbl),
-            || al_or(
-                xav_str_starts_with_p(lbl, "rt_err_"),
-                || (
-                    (lbl == "rt_sb_stack_err") ||
-                    (
-                        (lbl == "rt_sb_cap_err") ||
+        if (!(lbl == "rt_err_i64_msg")) {
+            al_or(
+                xav_trap_label_p(lbl),
+                || al_or(
+                    xav_str_starts_with_p(lbl, "rt_err_"),
+                    || (
+                        (lbl == "rt_sb_stack_err") ||
                         (
-                            (lbl == "rt_sandbox_fuel_err") ||
+                            (lbl == "rt_sb_cap_err") ||
                             (
-                                (lbl == "rt_prim_oob") ||
+                                (lbl == "rt_sandbox_fuel_err") ||
                                 (
-                                    (lbl == "rt_div_zero") ||
+                                    (lbl == "rt_prim_oob") ||
                                     (
-                                        (lbl == "rt_fx_ovf") ||
+                                        (lbl == "rt_div_zero") ||
                                         (
-                                            (lbl == "rt_type_err") ||
+                                            (lbl == "rt_fx_ovf") ||
                                             (
-                                                (lbl == "rt_gc_oom") ||
+                                                (lbl == "rt_type_err") ||
                                                 (
-                                                    (lbl == "rt_fatal_str") ||
+                                                    (lbl == "rt_gc_oom") ||
                                                     (
-                                                        (lbl == "rt_bad_ret") ||
-                                                        ((lbl == "rt_error") || ((lbl == "rt_b_error") || (lbl == "rt_unwind_return")))
+                                                        (lbl == "rt_fatal_str") ||
+                                                        (
+                                                            (lbl == "rt_bad_ret") ||
+                                                            ((lbl == "rt_error") || ((lbl == "rt_b_error") || (lbl == "rt_unwind_return")))
+                                                        )
                                                     )
                                                 )
                                             )
@@ -934,7 +936,9 @@ pub fn xav_a64_trap_lbl_p(lbl: Val) -> bool {
                     )
                 )
             )
-        )
+        } else {
+            None
+        }
     } else {
         None
     }

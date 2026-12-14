@@ -5595,23 +5595,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` and the
-/// bounds, divide, stack, fuel, capability, out-of-memory and fatal traps. alien-ir-verify keeps the same set.
+/// Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` except
+/// returning `rt_err_i64_msg`, plus the bounds, divide, stack, fuel, capability, out-of-memory and fatal traps.
 [[nodiscard]] AlVal xa_be_a64_csp_ev_noreturn_p(auto lbl) {
   return al_and(
     al_is_str(lbl),
     [&]() -> AlVal {
-      return al_or(
-        ((al_len(lbl) >= int64_t{7}) && al_string_eq_at(lbl, int64_t{0}, "rt_err_")),
+      return al_and(
+        (!(al_equal(lbl, "rt_err_i64_msg"))),
         [&]() -> AlVal {
-          return (al_equal(lbl, "rt_prim_oob") ||
-            al_equal(lbl, "rt_prim_oob_val") ||
-            al_equal(lbl, "rt_div_zero") ||
-            al_equal(lbl, "rt_sb_stack_err") ||
-            al_equal(lbl, "rt_sandbox_fuel_err") ||
-            al_equal(lbl, "rt_sb_cap_err") ||
-            al_equal(lbl, "rt_gc_oom") ||
-            al_equal(lbl, "rt_fatal_str"));
+          return al_or(
+            ((al_len(lbl) >= int64_t{7}) && al_string_eq_at(lbl, int64_t{0}, "rt_err_")),
+            [&]() -> AlVal {
+              return (al_equal(lbl, "rt_prim_oob") ||
+                al_equal(lbl, "rt_prim_oob_val") ||
+                al_equal(lbl, "rt_div_zero") ||
+                al_equal(lbl, "rt_sb_stack_err") ||
+                al_equal(lbl, "rt_sandbox_fuel_err") ||
+                al_equal(lbl, "rt_sb_cap_err") ||
+                al_equal(lbl, "rt_gc_oom") ||
+                al_equal(lbl, "rt_fatal_str"));
+            }
+          );
         }
       );
     }

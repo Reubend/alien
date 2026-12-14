@@ -1374,6 +1374,7 @@ private func xaBeA64PeepTrapNonbrRefs(_ xs: Any?, _ m: Any?) -> Any? {
 /// True when `lbl` is a verified noreturn trap target safe inside a deduplicated cold `(brk ...)` stub.
 private func xaBeA64PeepTrapBlOkP(_ lbl: Any?) -> Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         (xaBeA64PeepNoreturnTrapP(lbl) != nil ||
             (xaBeA64StrPfxP(lbl, "rt_err_")) != nil ||
             lbl == "rt_b_error" ||

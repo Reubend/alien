@@ -2509,13 +2509,17 @@ fn xa_air_ptw_kind_str(k: Val) -> Val {
 // local
 fn xa_air_ptw_trap_rt_p(rtn: Val) -> Val {
     if stringp(rtn) {
-        al_or(
-            string_eq_at(rtn, 0, "rt_err_"),
-            || al_or(
-                string_eq_at(rtn, 0, "rt_prim_oob"),
-                || al_or(string_eq_at(rtn, 0, "rt_w1d_err_"), || (rtn == "rt_sb_stack_err"))
+        if (!(rtn == "rt_err_i64_msg")) {
+            al_or(
+                string_eq_at(rtn, 0, "rt_err_"),
+                || al_or(
+                    string_eq_at(rtn, 0, "rt_prim_oob"),
+                    || al_or(string_eq_at(rtn, 0, "rt_w1d_err_"), || (rtn == "rt_sb_stack_err"))
+                )
             )
-        )
+        } else {
+            None
+        }
     } else {
         None
     }

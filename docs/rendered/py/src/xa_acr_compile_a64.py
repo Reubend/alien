@@ -285,25 +285,27 @@ def xa_acr_a64_manifest(a64_asm_ir):
 # local
 def xa_acr_a64_known_trap_p(lbl):
     return (
-        al_or(
-            xa_acr_a64_starts_with_p(lbl, "rt_err_"),
-            lambda: al_or(
-                xa_acr_a64_starts_with_p(lbl, "rt_prim_oob"),
+        (
+            al_or(
+                xa_acr_a64_starts_with_p(lbl, "rt_err_"),
                 lambda: al_or(
-                    xa_acr_a64_starts_with_p(lbl, "rt_tail_guard"),
-                    lambda: (
-                        al_equal(lbl, "rt_div_zero") or
-                        (
-                            al_equal(lbl, "rt_fatal_str") or
+                    xa_acr_a64_starts_with_p(lbl, "rt_prim_oob"),
+                    lambda: al_or(
+                        xa_acr_a64_starts_with_p(lbl, "rt_tail_guard"),
+                        lambda: (
+                            al_equal(lbl, "rt_div_zero") or
                             (
-                                al_equal(lbl, "rt_gc_oom") or
+                                al_equal(lbl, "rt_fatal_str") or
                                 (
-                                    al_equal(lbl, "rt_sb_stack_err") or
+                                    al_equal(lbl, "rt_gc_oom") or
                                     (
-                                        al_equal(lbl, "rt_sb_cap_err") or
+                                        al_equal(lbl, "rt_sb_stack_err") or
                                         (
-                                            al_equal(lbl, "rt_sandbox_fuel_err") or
-                                            (al_equal(lbl, "rt_b_error") or al_equal(lbl, "rt_unwind_return"))
+                                            al_equal(lbl, "rt_sb_cap_err") or
+                                            (
+                                                al_equal(lbl, "rt_sandbox_fuel_err") or
+                                                (al_equal(lbl, "rt_b_error") or al_equal(lbl, "rt_unwind_return"))
+                                            )
                                         )
                                     )
                                 )
@@ -312,6 +314,8 @@ def xa_acr_a64_known_trap_p(lbl):
                     )
                 )
             )
+            if (not al_equal(lbl, "rt_err_i64_msg"))
+            else None
         )
         if stringp(lbl)
         else None

@@ -2775,6 +2775,7 @@ private fun xaAirPtwKindStr(k: Any?): Any? {
 
 private fun xaAirPtwTrapRtP(rtn: Any?): Any? {
     return (stringp(rtn) &&
+        !(rtn == "rt_err_i64_msg") &&
         ((stringEqAt(rtn, 0L, "rt_err_")) != null ||
             (stringEqAt(rtn, 0L, "rt_prim_oob")) != null ||
             (stringEqAt(rtn, 0L, "rt_w1d_err_")) != null ||

@@ -4873,6 +4873,7 @@ func xaBeX64FwdImmOvfStores(ir any, safeSlotMin any) any {
 // local
 func xaBeX64TcOvfNoreturnP(lbl any) any {
 	return (stringp(lbl) &&
+		(!(alEqual(lbl, "rt_err_i64_msg"))) &&
 		(((alLen(lbl) > 7) && alEqual(alSub(lbl, 0, 7), "rt_err_")) ||
 			alEqual(lbl, "rt_prim_oob") ||
 			alEqual(lbl, "rt_prim_oob_val") ||

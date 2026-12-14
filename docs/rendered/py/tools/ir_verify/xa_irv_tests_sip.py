@@ -10329,12 +10329,148 @@ def xav_a64_neg_r672_sip_cases() -> list[Any]:
                 ]
             ],
             "xfn_r672tcnc@5: forbidden static code/data label address passed in tc to xfn_r672tcng"
+        ],
+        [
+            "a64-neg-rt-err-i64-msg-returns",
+            True,
+            [
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                [
+                    [
+                        "xfn_imsg",
+                        0,
+                        32,
+                        True,
+                        [
+                            [sym("lbl"), "xfn_imsg"],
+                            [sym("stp-pre"), 29, 30, 31, -2],
+                            [sym("mov-rr"), 29, 31],
+                            [sym("movz"), 0, 0, 0],
+                            [sym("bl"), "rt_err_i64_msg"],
+                            [sym("adr-lbl-add"), 1, "xstr_7", 2],
+                            [sym("movz"), 5, 7, 0],
+                            [sym("stur-x"), 5, 1, 3],
+                            [sym("movz"), 0, 7, 0],
+                            [sym("mov-rr"), 31, 29],
+                            [sym("ldp-post"), 29, 30, 31, 2],
+                            [sym("ret")]
+                        ]
+                    ]
+                ]
+            ],
+            "non-user-callable runtime routine: rt_err_i64_msg"
+        ],
+        [
+            "a64-neg-slice-off3-keeps-taint",
+            True,
+            [
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                [
+                    [
+                        "xfn_slc3c",
+                        0,
+                        32,
+                        True,
+                        [
+                            [sym("lbl"), "xfn_slc3c"],
+                            [sym("stp-pre"), 29, 30, 31, -2],
+                            [sym("mov-rr"), 29, 31],
+                            [sym("adr-lbl-add"), 0, "xstr_7", 2],
+                            [sym("bl"), "xfn_slc3g"],
+                            [sym("movz"), 0, 7, 0],
+                            [sym("mov-rr"), 31, 29],
+                            [sym("ldp-post"), 29, 30, 31, 2],
+                            [sym("ret")]
+                        ]
+                    ],
+                    [
+                        "xfn_slc3g",
+                        0,
+                        32,
+                        True,
+                        [
+                            [sym("lbl"), "xfn_slc3g"],
+                            [sym("and-bm"), 1, 0, 0, 2],
+                            [sym("cmp-i"), 1, 5],
+                            [sym("bcond"), "ne", ".Le"],
+                            [sym("ldur-x"), 1, 0, -5],
+                            [sym("and-bm"), 1, 1, 61, 4],
+                            [sym("cmp-i"), 1, 200],
+                            [sym("bcond"), "ne", ".Le"],
+                            [sym("ldur-x"), 2, 0, 3],
+                            [sym("movz"), 5, 7, 0],
+                            [sym("stur-x"), 5, 2, 3],
+                            [sym("lbl"), ".Le"],
+                            [sym("movz"), 0, 7, 0],
+                            [sym("ret")]
+                        ]
+                    ]
+                ]
+            ],
+            "xfn_slc3c@4: forbidden static code/data label address passed in x0 to xfn_slc3g (stores through parameter)"
         ]
     ]
 
 # Positive AArch64 fixtures (R191h/R191i/R191j): add-i bound tightening, `movk hw=1` controls, and `-O2` `.Ltm` MV epilogue.
 def xav_a64_r191h_pos_cases() -> list[Any]:
     return [
+        [
+            "a64-pos-f64v-off3-len",
+            True,
+            [
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                [
+                    [
+                        "xfn_fv3c",
+                        0,
+                        32,
+                        True,
+                        [
+                            [sym("lbl"), "xfn_fv3c"],
+                            [sym("stp-pre"), 29, 30, 31, -2],
+                            [sym("mov-rr"), 29, 31],
+                            [sym("adr-lbl-add"), 0, "xstr_7", 2],
+                            [sym("bl"), "xfn_fv3g"],
+                            [sym("movz"), 0, 7, 0],
+                            [sym("mov-rr"), 31, 29],
+                            [sym("ldp-post"), 29, 30, 31, 2],
+                            [sym("ret")]
+                        ]
+                    ],
+                    [
+                        "xfn_fv3g",
+                        0,
+                        32,
+                        True,
+                        [
+                            [sym("lbl"), "xfn_fv3g"],
+                            [sym("and-bm"), 1, 0, 0, 2],
+                            [sym("cmp-i"), 1, 5],
+                            [sym("bcond"), "ne", ".Le"],
+                            [sym("ldur-x"), 1, 0, -5],
+                            [sym("and-bm"), 1, 1, 61, 4],
+                            [sym("cmp-i"), 1, 56],
+                            [sym("bcond"), "ne", ".Le"],
+                            [sym("ldur-x"), 2, 0, 3],
+                            [sym("movz"), 5, 7, 0],
+                            [sym("stur-x"), 5, 2, 3],
+                            [sym("lbl"), ".Le"],
+                            [sym("movz"), 0, 7, 0],
+                            [sym("ret")]
+                        ]
+                    ]
+                ]
+            ]
+        ],
         [
             "a64-pos-r191h-med1-distinct-src",
             True,

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 227 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 229 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -877,7 +877,36 @@ func xaAirOptSubstOps(ops any, subst any, acc any) any {
 	}
 }
 
-// Checks whether any fact in a list is a ("len-of" v) whose referenced variable appears in subst.
+// True when any `(C P)` term of a `len-lin` fact references a variable in `subst`.
+// local
+func xaAirOptSubstLlNeedP(terms any, subst any) any {
+	if (terms == nil) {
+		return nil
+	} else if (pairp(alHead(terms)) && pairp(alTail(alHead(terms))) && alHas(subst, nth(1, alHead(terms)))) {
+		return true
+	} else {
+		return xaAirOptSubstLlNeedP(alTail(terms), subst)
+	}
+}
+
+// Rewrite `(C P)` terms of a `len-lin` fact through `subst`, returning `'drop` if any peer folds to a non-var.
+// local
+func xaAirOptSubstLlTerms(terms any, subst any, acc any) any {
+	if (terms == nil) {
+		return reverse(acc)
+	} else {
+		tm := alHead(terms)
+		p := nth(1, tm)
+		rep := func() any { if alHas(subst, p) { return xaAirOptSubstResolve([]any{alSym("var"), p}, subst, 0) }; return []any{alSym("var"), p} }()
+		if (pairp(rep) && alEq(alHead(rep), alSym("var"))) {
+			return xaAirOptSubstLlTerms(alTail(terms), subst, alCons([]any{nth(0, tm), alHead(alTail(rep))}, acc))
+		} else {
+			return alSym("drop")
+		}
+	}
+}
+
+// Checks whether any fact in a list is a `len-of` or `len-lin` referencing a variable in subst.
 func xaAirOptSubstFactsNeedP(facts any, subst any) any {
 	if (facts == nil) {
 		return nil
@@ -886,12 +915,17 @@ func xaAirOptSubstFactsNeedP(facts any, subst any) any {
 		pairp(alTail(alHead(facts))) &&
 		alHas(subst, nth(1, alHead(facts)))) {
 		return true
+	} else if (pairp(alHead(facts)) &&
+		alEqual(alHead(alHead(facts)), "len-lin") &&
+		pairp(alTail(alHead(facts))) &&
+		alTruthy(xaAirOptSubstLlNeedP(alTail(alTail(alHead(facts))), subst))) {
+		return true
 	} else {
 		return xaAirOptSubstFactsNeedP(alTail(facts), subst)
 	}
 }
 
-// Rewrites ("len-of" v) variable references inside an instruction's fact list through subst (dropping non-var rewrites).
+// Rewrites `len-of` and `len-lin` peer references inside a fact list through subst (dropping non-var rewrites).
 func xaAirOptSubstFacts(facts any, subst any, acc any) any {
 	if (facts == nil) {
 		return reverse(acc)
@@ -903,6 +937,16 @@ func xaAirOptSubstFacts(facts any, subst any, acc any) any {
 				alTail(facts),
 				subst,
 				func() any { if (pairp(rep) && alEq(alHead(rep), alSym("var"))) { return alCons([]any{"len-of", alHead(alTail(rep))}, acc) }; return acc }(),
+			)
+		} else if (pairp(f) &&
+			alEqual(alHead(f), "len-lin") &&
+			pairp(alTail(f)) &&
+			alTruthy(xaAirOptSubstLlNeedP(alTail(alTail(f)), subst))) {
+			nts := xaAirOptSubstLlTerms(alTail(alTail(f)), subst, nil)
+			return xaAirOptSubstFacts(
+				alTail(facts),
+				subst,
+				func() any { if alEq(nts, alSym("drop")) { return acc }; return alCons(alCons("len-lin", alCons(nth(1, f), nts)), acc) }(),
 			)
 		} else {
 			return xaAirOptSubstFacts(alTail(facts), subst, alCons(f, acc))

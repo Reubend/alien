@@ -1440,25 +1440,29 @@ fn xa_be_a64_peep_trap_nonbr_refs(xs: Val, m: Val) -> Val {
 // local
 fn xa_be_a64_peep_trap_bl_ok_p(lbl: Val) -> Val {
     if stringp(lbl) {
-        al_or(
-            xa_be_a64_peep_noreturn_trap_p(lbl),
-            || al_or(
-                xa_be_a64_str_pfx_p(lbl, "rt_err_"),
-                || (
-                    (lbl == "rt_b_error") ||
-                    (
-                        (lbl == "rt_fatal_str") ||
+        if (!(lbl == "rt_err_i64_msg")) {
+            al_or(
+                xa_be_a64_peep_noreturn_trap_p(lbl),
+                || al_or(
+                    xa_be_a64_str_pfx_p(lbl, "rt_err_"),
+                    || (
+                        (lbl == "rt_b_error") ||
                         (
-                            (lbl == "rt_fx_ovf") ||
+                            (lbl == "rt_fatal_str") ||
                             (
-                                (lbl == "rt_type_err") ||
-                                ((lbl == "rt_bad_ret") || ((lbl == "rt_error") || (lbl == "rt_unwind_return")))
+                                (lbl == "rt_fx_ovf") ||
+                                (
+                                    (lbl == "rt_type_err") ||
+                                    ((lbl == "rt_bad_ret") || ((lbl == "rt_error") || (lbl == "rt_unwind_return")))
+                                )
                             )
                         )
                     )
                 )
             )
-        )
+        } else {
+            None
+        }
     } else {
         None
     }

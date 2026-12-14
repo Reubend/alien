@@ -5705,6 +5705,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 // local
 [[nodiscard]] AlVal xa_be_x64_tc_ovf_noreturn_p(auto lbl) {
   return (al_is_str(lbl) &&
+    (!(al_equal(lbl, "rt_err_i64_msg"))) &&
     (((al_len(lbl) > int64_t{7}) && al_equal(al_sub(lbl, int64_t{0}, int64_t{7}), "rt_err_")) ||
       al_equal(lbl, "rt_prim_oob") ||
       al_equal(lbl, "rt_prim_oob_val") ||

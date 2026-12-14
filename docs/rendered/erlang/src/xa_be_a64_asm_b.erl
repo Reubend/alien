@@ -1610,20 +1610,24 @@ xa_be_a64_peep_trap_nonbr_refs(Xs, M) ->
 xa_be_a64_peep_trap_bl_ok_p(Lbl) ->
     case is_list(Lbl) of
         true ->
-            case xa_be_a64_peep_noreturn_trap_p(Lbl) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    case xa_be_a64_str_pfx_p(Lbl, "rt_err_") of
-                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+            case (not (Lbl =:= "rt_err_i64_msg")) of
+                true ->
+                    case xa_be_a64_peep_noreturn_trap_p(Lbl) of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            ((Lbl =:= "rt_b_error") orelse
-                                (Lbl =:= "rt_fatal_str") orelse
-                                (Lbl =:= "rt_fx_ovf") orelse
-                                (Lbl =:= "rt_type_err") orelse
-                                (Lbl =:= "rt_bad_ret") orelse
-                                (Lbl =:= "rt_error") orelse
-                                (Lbl =:= "rt_unwind_return"))
-                    end
+                            case xa_be_a64_str_pfx_p(Lbl, "rt_err_") of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                _ ->
+                                    ((Lbl =:= "rt_b_error") orelse
+                                        (Lbl =:= "rt_fatal_str") orelse
+                                        (Lbl =:= "rt_fx_ovf") orelse
+                                        (Lbl =:= "rt_type_err") orelse
+                                        (Lbl =:= "rt_bad_ret") orelse
+                                        (Lbl =:= "rt_error") orelse
+                                        (Lbl =:= "rt_unwind_return"))
+                            end
+                    end;
+                false -> nil
             end;
         false -> nil
     end.

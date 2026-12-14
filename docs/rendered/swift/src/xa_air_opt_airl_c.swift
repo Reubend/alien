@@ -2083,6 +2083,7 @@ private func xaAirOptLSlInstsNogcP(_ insts: Any?, _ i: Any?, _ n: Any?, _ selfNm
         } else if (termUnreachP != nil && op == "call.rt" && (i + 1) == n && pairp(`as`)) {
             let rtn = xaAirVCalleeName(`as`)
             return (stringp(rtn) &&
+                !(rtn == "rt_err_i64_msg") &&
                 ((stringEqAt(rtn, 0, "rt_err_")) != nil || (stringEqAt(rtn, 0, "rt_prim_")) != nil))
         } else {
             return nil

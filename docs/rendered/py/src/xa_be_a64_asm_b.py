@@ -1301,27 +1301,31 @@ def xa_be_a64_peep_trap_nonbr_refs(xs, m):
 # local
 def xa_be_a64_peep_trap_bl_ok_p(lbl):
     return (
-        al_or(
-            xa_be_a64_peep_noreturn_trap_p(lbl),
-            lambda: al_or(
-                xa_be_a64_str_pfx_p(lbl, "rt_err_"),
-                lambda: (
-                    al_equal(lbl, "rt_b_error") or
-                    (
-                        al_equal(lbl, "rt_fatal_str") or
+        (
+            al_or(
+                xa_be_a64_peep_noreturn_trap_p(lbl),
+                lambda: al_or(
+                    xa_be_a64_str_pfx_p(lbl, "rt_err_"),
+                    lambda: (
+                        al_equal(lbl, "rt_b_error") or
                         (
-                            al_equal(lbl, "rt_fx_ovf") or
+                            al_equal(lbl, "rt_fatal_str") or
                             (
-                                al_equal(lbl, "rt_type_err") or
+                                al_equal(lbl, "rt_fx_ovf") or
                                 (
-                                    al_equal(lbl, "rt_bad_ret") or
-                                    (al_equal(lbl, "rt_error") or al_equal(lbl, "rt_unwind_return"))
+                                    al_equal(lbl, "rt_type_err") or
+                                    (
+                                        al_equal(lbl, "rt_bad_ret") or
+                                        (al_equal(lbl, "rt_error") or al_equal(lbl, "rt_unwind_return"))
+                                    )
                                 )
                             )
                         )
                     )
                 )
             )
+            if (not al_equal(lbl, "rt_err_i64_msg"))
+            else None
         )
         if stringp(lbl)
         else None

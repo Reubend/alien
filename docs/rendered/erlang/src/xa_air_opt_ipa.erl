@@ -4834,6 +4834,7 @@ xa_be_x64_fwd_imm_ovf_stores(Ir, SafeSlotMin) ->
 % local
 xa_be_x64_tc_ovf_noreturn_p(Lbl) ->
     (is_list(Lbl) andalso
+        (not (Lbl =:= "rt_err_i64_msg")) andalso
         (((al_len(Lbl) > 7) andalso (al_sub(Lbl, 0, 7) =:= "rt_err_")) orelse
             (Lbl =:= "rt_prim_oob") orelse
             (Lbl =:= "rt_prim_oob_val") orelse

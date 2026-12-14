@@ -2461,10 +2461,14 @@ xa_air_opt_l_sl_insts_nogc_p(Insts, I, N, SelfNm, PartnerNm, TermUnreachP) ->
                         true -> Rtn = xa_air_v_callee_name(As),
                         case is_list(Rtn) of
                             true ->
-                                case string_eq_at(Rtn, 0, "rt_err_") of
-                                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                                    _ ->
-                                        string_eq_at(Rtn, 0, "rt_prim_")
+                                case (not (Rtn =:= "rt_err_i64_msg")) of
+                                    true ->
+                                        case string_eq_at(Rtn, 0, "rt_err_") of
+                                            AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                            _ ->
+                                                string_eq_at(Rtn, 0, "rt_prim_")
+                                        end;
+                                    false -> nil
                                 end;
                             false -> nil
                         end;

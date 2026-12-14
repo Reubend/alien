@@ -10607,6 +10607,91 @@ fn xav_a64_neg_r672_sip_cases() -> Vec<Val> {
                 ]
             ],
             "xfn_r672tcnc@5: forbidden static code/data label address passed in tc to xfn_r672tcng"
+        ],
+        vec![
+            "a64-neg-rt-err-i64-msg-returns",
+            true,
+            vec![
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                vec![
+                    vec![
+                        "xfn_imsg",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_imsg"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("movz"), 0, 0, 0],
+                            vec![sym("bl"), "rt_err_i64_msg"],
+                            vec![sym("adr-lbl-add"), 1, "xstr_7", 2],
+                            vec![sym("movz"), 5, 7, 0],
+                            vec![sym("stur-x"), 5, 1, 3],
+                            vec![sym("movz"), 0, 7, 0],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ]
+                ]
+            ],
+            "non-user-callable runtime routine: rt_err_i64_msg"
+        ],
+        vec![
+            "a64-neg-slice-off3-keeps-taint",
+            true,
+            vec![
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                vec![
+                    vec![
+                        "xfn_slc3c",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_slc3c"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("adr-lbl-add"), 0, "xstr_7", 2],
+                            vec![sym("bl"), "xfn_slc3g"],
+                            vec![sym("movz"), 0, 7, 0],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ],
+                    vec![
+                        "xfn_slc3g",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_slc3g"],
+                            vec![sym("and-bm"), 1, 0, 0, 2],
+                            vec![sym("cmp-i"), 1, 5],
+                            vec![sym("bcond"), "ne", ".Le"],
+                            vec![sym("ldur-x"), 1, 0, -5],
+                            vec![sym("and-bm"), 1, 1, 61, 4],
+                            vec![sym("cmp-i"), 1, 200],
+                            vec![sym("bcond"), "ne", ".Le"],
+                            vec![sym("ldur-x"), 2, 0, 3],
+                            vec![sym("movz"), 5, 7, 0],
+                            vec![sym("stur-x"), 5, 2, 3],
+                            vec![sym("lbl"), ".Le"],
+                            vec![sym("movz"), 0, 7, 0],
+                            vec![sym("ret")]
+                        ]
+                    ]
+                ]
+            ],
+            "xfn_slc3c@4: forbidden static code/data label address passed in x0 to xfn_slc3g (stores through parameter)"
         ]
     ]
 }
@@ -10614,6 +10699,57 @@ fn xav_a64_neg_r672_sip_cases() -> Vec<Val> {
 /// Positive AArch64 fixtures (R191h/R191i/R191j): add-i bound tightening, `movk hw=1` controls, and `-O2` `.Ltm` MV epilogue.
 pub fn xav_a64_r191h_pos_cases() -> Vec<Val> {
     vec![
+        vec![
+            "a64-pos-f64v-off3-len",
+            true,
+            vec![
+                sym("xa-air-a64-mir-dump"),
+                "a64-test",
+                None,
+                None,
+                vec![
+                    vec![
+                        "xfn_fv3c",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_fv3c"],
+                            vec![sym("stp-pre"), 29, 30, 31, -2],
+                            vec![sym("mov-rr"), 29, 31],
+                            vec![sym("adr-lbl-add"), 0, "xstr_7", 2],
+                            vec![sym("bl"), "xfn_fv3g"],
+                            vec![sym("movz"), 0, 7, 0],
+                            vec![sym("mov-rr"), 31, 29],
+                            vec![sym("ldp-post"), 29, 30, 31, 2],
+                            vec![sym("ret")]
+                        ]
+                    ],
+                    vec![
+                        "xfn_fv3g",
+                        0,
+                        32,
+                        true,
+                        vec![
+                            vec![sym("lbl"), "xfn_fv3g"],
+                            vec![sym("and-bm"), 1, 0, 0, 2],
+                            vec![sym("cmp-i"), 1, 5],
+                            vec![sym("bcond"), "ne", ".Le"],
+                            vec![sym("ldur-x"), 1, 0, -5],
+                            vec![sym("and-bm"), 1, 1, 61, 4],
+                            vec![sym("cmp-i"), 1, 56],
+                            vec![sym("bcond"), "ne", ".Le"],
+                            vec![sym("ldur-x"), 2, 0, 3],
+                            vec![sym("movz"), 5, 7, 0],
+                            vec![sym("stur-x"), 5, 2, 3],
+                            vec![sym("lbl"), ".Le"],
+                            vec![sym("movz"), 0, 7, 0],
+                            vec![sym("ret")]
+                        ]
+                    ]
+                ]
+            ]
+        ],
         vec![
             "a64-pos-r191h-med1-distinct-src",
             true,

@@ -2944,23 +2944,28 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return al_and(
     al_is_str(lbl),
     [&]() -> AlVal {
-      return al_or(
-        xa_acr_p_starts_with_p(lbl, "rt_err_"),
+      return al_and(
+        (!(al_equal(lbl, "rt_err_i64_msg"))),
         [&]() -> AlVal {
           return al_or(
-            xa_acr_p_starts_with_p(lbl, "rt_prim_oob"),
+            xa_acr_p_starts_with_p(lbl, "rt_err_"),
             [&]() -> AlVal {
               return al_or(
-                xa_acr_p_starts_with_p(lbl, "rt_tail_guard"),
+                xa_acr_p_starts_with_p(lbl, "rt_prim_oob"),
                 [&]() -> AlVal {
-                  return (al_equal(lbl, "rt_div_zero") ||
-                    al_equal(lbl, "rt_fatal_str") ||
-                    al_equal(lbl, "rt_gc_oom") ||
-                    al_equal(lbl, "rt_sb_stack_err") ||
-                    al_equal(lbl, "rt_sb_cap_err") ||
-                    al_equal(lbl, "rt_sandbox_fuel_err") ||
-                    al_equal(lbl, "rt_b_error") ||
-                    al_equal(lbl, "rt_unwind_return"));
+                  return al_or(
+                    xa_acr_p_starts_with_p(lbl, "rt_tail_guard"),
+                    [&]() -> AlVal {
+                      return (al_equal(lbl, "rt_div_zero") ||
+                        al_equal(lbl, "rt_fatal_str") ||
+                        al_equal(lbl, "rt_gc_oom") ||
+                        al_equal(lbl, "rt_sb_stack_err") ||
+                        al_equal(lbl, "rt_sb_cap_err") ||
+                        al_equal(lbl, "rt_sandbox_fuel_err") ||
+                        al_equal(lbl, "rt_b_error") ||
+                        al_equal(lbl, "rt_unwind_return"));
+                    }
+                  );
                 }
               );
             }

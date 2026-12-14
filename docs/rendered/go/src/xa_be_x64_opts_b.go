@@ -2875,6 +2875,7 @@ func xaBeX64SwColdErrTrapP(xs any, calls any) any {
 		} else if ((op == 9) &&
 			(calls < 2) &&
 			stringp(nth(1, ins)) &&
+			(!(alEqual(nth(1, ins), "rt_err_i64_msg"))) &&
 			(alTruthy(stringEqAt(nth(1, ins), 0, "rt_err_")) ||
 				alTruthy(stringEqAt(nth(1, ins), 0, "rt_prim_")))) {
 			return xaBeX64SwColdErrTrapP(alTail(xs), alWrap((calls + 1)))

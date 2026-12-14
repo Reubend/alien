@@ -2310,25 +2310,29 @@ xa_acr_front(Forms, O2P, PreemptP, JitMsg) ->
 xa_acr_cfg_known_trap_p(Lbl) ->
     case is_list(Lbl) of
         true ->
-            case xa_acr_p_starts_with_p(Lbl, "rt_err_") of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    case xa_acr_p_starts_with_p(Lbl, "rt_prim_oob") of
-                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+            case (not (Lbl =:= "rt_err_i64_msg")) of
+                true ->
+                    case xa_acr_p_starts_with_p(Lbl, "rt_err_") of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            case xa_acr_p_starts_with_p(Lbl, "rt_tail_guard") of
-                                AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                            case xa_acr_p_starts_with_p(Lbl, "rt_prim_oob") of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                 _ ->
-                                    ((Lbl =:= "rt_div_zero") orelse
-                                        (Lbl =:= "rt_fatal_str") orelse
-                                        (Lbl =:= "rt_gc_oom") orelse
-                                        (Lbl =:= "rt_sb_stack_err") orelse
-                                        (Lbl =:= "rt_sb_cap_err") orelse
-                                        (Lbl =:= "rt_sandbox_fuel_err") orelse
-                                        (Lbl =:= "rt_b_error") orelse
-                                        (Lbl =:= "rt_unwind_return"))
+                                    case xa_acr_p_starts_with_p(Lbl, "rt_tail_guard") of
+                                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                        _ ->
+                                            ((Lbl =:= "rt_div_zero") orelse
+                                                (Lbl =:= "rt_fatal_str") orelse
+                                                (Lbl =:= "rt_gc_oom") orelse
+                                                (Lbl =:= "rt_sb_stack_err") orelse
+                                                (Lbl =:= "rt_sb_cap_err") orelse
+                                                (Lbl =:= "rt_sandbox_fuel_err") orelse
+                                                (Lbl =:= "rt_b_error") orelse
+                                                (Lbl =:= "rt_unwind_return"))
+                                    end
                             end
-                    end
+                    end;
+                false -> nil
             end;
         false -> nil
     end.

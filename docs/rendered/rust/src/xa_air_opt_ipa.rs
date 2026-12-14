@@ -4305,23 +4305,26 @@ fn xa_be_x64_tc_ovf_noreturn_p(lbl: Val) -> Val {
     (
         stringp(lbl) &&
         (
+            (!(lbl == "rt_err_i64_msg")) &&
             (
-                (lbl.len() > 7) &&
-                ((&lbl[0..7] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_err_")
-            ) ||
-            (
-                (lbl == "rt_prim_oob") ||
                 (
-                    (lbl == "rt_prim_oob_val") ||
+                    (lbl.len() > 7) &&
+                    ((&lbl[0..7] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_err_")
+                ) ||
+                (
+                    (lbl == "rt_prim_oob") ||
                     (
-                        (lbl == "rt_div_zero") ||
+                        (lbl == "rt_prim_oob_val") ||
                         (
-                            (lbl == "rt_sb_cap_err") ||
+                            (lbl == "rt_div_zero") ||
                             (
-                                (lbl == "rt_sb_stack_err") ||
+                                (lbl == "rt_sb_cap_err") ||
                                 (
-                                    (lbl == "rt_sandbox_fuel_err") ||
-                                    ((lbl == "rt_gc_oom") || ((lbl == "rt_fatal_str") || (lbl == "rt_b_error")))
+                                    (lbl == "rt_sb_stack_err") ||
+                                    (
+                                        (lbl == "rt_sandbox_fuel_err") ||
+                                        ((lbl == "rt_gc_oom") || ((lbl == "rt_fatal_str") || (lbl == "rt_b_error")))
+                                    )
                                 )
                             )
                         )

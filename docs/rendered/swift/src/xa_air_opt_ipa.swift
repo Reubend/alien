@@ -4264,6 +4264,7 @@ func xaBeX64FwdImmOvfStores(_ ir: Any?, _ safeSlotMin: Any?) -> Any? {
 /// True when `lbl` is a known noreturn runtime error/trap target that never returns to clobber `tc[512..]`.
 private func xaBeX64TcOvfNoreturnP(_ lbl: Any?) -> Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((Int64(lbl.count) > 7 && sub(lbl, 0, 7) == "rt_err_") ||
             lbl == "rt_prim_oob" ||
             lbl == "rt_prim_oob_val" ||

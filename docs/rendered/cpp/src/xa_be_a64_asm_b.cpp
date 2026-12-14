@@ -2101,19 +2101,24 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return al_and(
     al_is_str(lbl),
     [&]() -> AlVal {
-      return al_or(
-        xa_be_a64_peep_noreturn_trap_p(lbl),
+      return al_and(
+        (!(al_equal(lbl, "rt_err_i64_msg"))),
         [&]() -> AlVal {
           return al_or(
-            xa_be_a64_str_pfx_p(lbl, "rt_err_"),
+            xa_be_a64_peep_noreturn_trap_p(lbl),
             [&]() -> AlVal {
-              return (al_equal(lbl, "rt_b_error") ||
-                al_equal(lbl, "rt_fatal_str") ||
-                al_equal(lbl, "rt_fx_ovf") ||
-                al_equal(lbl, "rt_type_err") ||
-                al_equal(lbl, "rt_bad_ret") ||
-                al_equal(lbl, "rt_error") ||
-                al_equal(lbl, "rt_unwind_return"));
+              return al_or(
+                xa_be_a64_str_pfx_p(lbl, "rt_err_"),
+                [&]() -> AlVal {
+                  return (al_equal(lbl, "rt_b_error") ||
+                    al_equal(lbl, "rt_fatal_str") ||
+                    al_equal(lbl, "rt_fx_ovf") ||
+                    al_equal(lbl, "rt_type_err") ||
+                    al_equal(lbl, "rt_bad_ret") ||
+                    al_equal(lbl, "rt_error") ||
+                    al_equal(lbl, "rt_unwind_return"));
+                }
+              );
             }
           );
         }

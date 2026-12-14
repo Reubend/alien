@@ -1666,6 +1666,7 @@ private fun xaBeA64PeepTrapNonbrRefs(xs: Any?, m: Any?): Any? {
 // True when `lbl` is a verified noreturn trap target safe inside a deduplicated cold `(brk ...)` stub.
 private fun xaBeA64PeepTrapBlOkP(lbl: Any?): Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         (xaBeA64PeepNoreturnTrapP(lbl) != null ||
             (xaBeA64StrPfxP(lbl, "rt_err_")) != null ||
             lbl == "rt_b_error" ||

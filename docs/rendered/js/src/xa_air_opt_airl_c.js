@@ -2163,7 +2163,11 @@ function xaAirOptLSlInstsNogcP(insts, i, n, selfNm, partnerNm, termUnreachP) {
       const rtn = xaAirVCalleeName(as);
       return (
         stringp(rtn)
-          ? al_or(stringEqAt(rtn, 0n, "rt_err_"), () => stringEqAt(rtn, 0n, "rt_prim_"))
+          ? (
+            (!(al_equal(rtn, "rt_err_i64_msg")))
+              ? al_or(stringEqAt(rtn, 0n, "rt_err_"), () => stringEqAt(rtn, 0n, "rt_prim_"))
+              : null
+          )
           : null
       );
     } else {

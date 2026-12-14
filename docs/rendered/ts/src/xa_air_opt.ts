@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 227 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 229 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -700,7 +700,36 @@ export function xaAirOptSubstOps(ops: unknown, subst: unknown, acc: unknown): un
   }
 }
 
-/** Checks whether any fact in a list is a ("len-of" v) whose referenced variable appears in subst. */
+/** True when any `(C P)` term of a `len-lin` fact references a variable in `subst`. */
+// local
+function xaAirOptSubstLlNeedP(terms: unknown, subst: unknown): unknown {
+  if ((terms === null)) {
+    return null;
+  } else if ((pairp(head(terms)) && pairp(tail(head(terms))) && subst.has(nth(1n, head(terms))))) {
+    return true;
+  } else {
+    return xaAirOptSubstLlNeedP(tail(terms), subst);
+  }
+}
+
+/** Rewrite `(C P)` terms of a `len-lin` fact through `subst`, returning `'drop` if any peer folds to a non-var. */
+// local
+function xaAirOptSubstLlTerms(terms: unknown, subst: unknown, acc: unknown): unknown {
+  if ((terms === null)) {
+    return reverse(acc);
+  } else {
+    const tm = head(terms);
+    const p = nth(1n, tm);
+    const rep = (subst.has(p) ? xaAirOptSubstResolve([sym("var"), p], subst, 0n) : [sym("var"), p]);
+    if ((pairp(rep) && al_eq(head(rep), sym("var")))) {
+      return xaAirOptSubstLlTerms(tail(terms), subst, cons([nth(0n, tm), head(tail(rep))], acc));
+    } else {
+      return sym("drop");
+    }
+  }
+}
+
+/** Checks whether any fact in a list is a `len-of` or `len-lin` referencing a variable in subst. */
 export function xaAirOptSubstFactsNeedP(facts: unknown, subst: unknown): unknown {
   if ((facts === null)) {
     return null;
@@ -709,12 +738,17 @@ export function xaAirOptSubstFactsNeedP(facts: unknown, subst: unknown): unknown
     pairp(tail(head(facts))) &&
     subst.has(nth(1n, head(facts))))) {
     return true;
+  } else if ((pairp(head(facts)) &&
+    al_equal(head(head(facts)), "len-lin") &&
+    pairp(tail(head(facts))) &&
+    al_truthy(xaAirOptSubstLlNeedP(tail(tail(head(facts))), subst)))) {
+    return true;
   } else {
     return xaAirOptSubstFactsNeedP(tail(facts), subst);
   }
 }
 
-/** Rewrites ("len-of" v) variable references inside an instruction's fact list through subst (dropping non-var rewrites). */
+/** Rewrites `len-of` and `len-lin` peer references inside a fact list through subst (dropping non-var rewrites). */
 export function xaAirOptSubstFacts(facts: unknown, subst: unknown, acc: unknown): unknown {
   if ((facts === null)) {
     return reverse(acc);
@@ -723,6 +757,12 @@ export function xaAirOptSubstFacts(facts: unknown, subst: unknown, acc: unknown)
     if ((pairp(f) && al_equal(head(f), "len-of") && pairp(tail(f)) && subst.has(nth(1n, f)))) {
       const rep = xaAirOptSubstResolve([sym("var"), nth(1n, f)], subst, 0n);
       return xaAirOptSubstFacts(tail(facts), subst, ((pairp(rep) && al_eq(head(rep), sym("var"))) ? cons(["len-of", head(tail(rep))], acc) : acc));
+    } else if ((pairp(f) &&
+      al_equal(head(f), "len-lin") &&
+      pairp(tail(f)) &&
+      al_truthy(xaAirOptSubstLlNeedP(tail(tail(f)), subst)))) {
+      const nts = xaAirOptSubstLlTerms(tail(tail(f)), subst, null);
+      return xaAirOptSubstFacts(tail(facts), subst, (al_eq(nts, sym("drop")) ? acc : cons(cons("len-lin", cons(nth(1n, f), nts)), acc)));
     } else {
       return xaAirOptSubstFacts(tail(facts), subst, cons(f, acc));
     }

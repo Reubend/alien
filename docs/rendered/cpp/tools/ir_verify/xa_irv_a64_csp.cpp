@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -904,10 +904,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*`, the bounds, divide, stack,
-/// fuel, capability and out-of-memory traps.
+/// Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*` except returning `rt_err_i64_msg`,
+/// plus the bounds, divide, stack, fuel, capability and out-of-memory traps.
 [[nodiscard]] bool xav_a64_csp_noreturn_p(AlVal lbl) {
   return (al_is_str(lbl) &&
+    (!(al_equal(lbl, "rt_err_i64_msg"))) &&
     (al_truthy(xav_str_starts_with_p(lbl, "rt_err_")) ||
       al_equal(lbl, "rt_prim_oob") ||
       al_equal(lbl, "rt_prim_oob_val") ||
@@ -4981,16 +4982,283 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word (not frame/TCB/sp-off).
-[[nodiscard]] bool xav_a64_sa_str_len_ld_p(AlSym op, int64_t off, auto rb, XaiStrIntMap xlens, int64_t spm, int64_t tcm, auto sp_off) {
+/// True when `sub` is a tag-5 vector subtype whose `[rb + 3]` word is an immutable 64-bit integer element count.
+// local
+[[nodiscard]] bool xav_a64_sa_vec_sub_p(AlVal sub) {
+  return (al_truthy(fixnump(sub)) &&
+    ((sub == int64_t{56}) ||
+      (sub == int64_t{88}) ||
+      (sub == int64_t{104}) ||
+      (sub == int64_t{136}) ||
+      (sub == int64_t{184}) ||
+      (sub == int64_t{248})));
+}
+
+/// Backward scan in `[lo, k]` confirming straight-line dominating `(and-bm t2 rb 0 2; cmp-i t2 5; bcond ne)` and
+/// `(ldur-x t rb -5; and-bm t t 61 4; cmp-i t vec-sub; bcond ne)` guards on `rb` with no intervening label, call,
+/// store, or write to `rb`.
+// local
+[[nodiscard]] bool xav_a64_sa_vec_len_guard_p(std::vector<AlVal> imap, int64_t k, int64_t lo, int64_t rb, bool sub_ok) {
+  if (k < lo) {
+    return false;
+  } else {
+    const auto ins = al_at(imap, k);
+    const auto op = al_head(ins);
+    if (al_truthy([&]() -> AlVal {
+      const auto xar_case_k = op;
+      if (al_equal(xar_case_k, al_sym("lbl")) || al_equal(xar_case_k, al_sym("b")) || al_equal(xar_case_k, al_sym("b-far")) || al_equal(xar_case_k, al_sym("bl")) || al_equal(xar_case_k, al_sym("blr")) || al_equal(xar_case_k, al_sym("br")) || al_equal(xar_case_k, al_sym("ret")) || al_equal(xar_case_k, al_sym("brk")) || al_equal(xar_case_k, al_sym("stur-x")) || al_equal(xar_case_k, al_sym("str-x")) || al_equal(xar_case_k, al_sym("stp-off")) || al_equal(xar_case_k, al_sym("str-d")) || al_equal(xar_case_k, al_sym("stur-d")) || al_equal(xar_case_k, al_sym("stp-d-off")) || al_equal(xar_case_k, al_sym("str-w")) || al_equal(xar_case_k, al_sym("stur-w")) || al_equal(xar_case_k, al_sym("str-b")) || al_equal(xar_case_k, al_sym("stur-b")) || al_equal(xar_case_k, al_sym("str-h")) || al_equal(xar_case_k, al_sym("stur-h")) || al_equal(xar_case_k, al_sym("str-s")) || al_equal(xar_case_k, al_sym("stur-s")) || al_equal(xar_case_k, al_sym("str-q")) || al_equal(xar_case_k, al_sym("stur-q")) || al_equal(xar_case_k, al_sym("stp-q-off")) || al_equal(xar_case_k, al_sym("str-rx")) || al_equal(xar_case_k, al_sym("str-rb")) || al_equal(xar_case_k, al_sym("str-rw")) || al_equal(xar_case_k, al_sym("str-rd")) || al_equal(xar_case_k, al_sym("str-rh"))) {
+        return true;
+      } else {
+        return nullptr;
+      }
+    }())) {
+      return false;
+    } else if (!((xav_a64_gpr_write_mask(ins) & xav_bit(rb)) == int64_t{0})) {
+      return false;
+    } else if ((!sub_ok) &&
+      (k >= int64_t{3}) &&
+      al_eq(op, al_sym("bcond")) &&
+      al_equal(xav_i1(ins), "ne") &&
+      al_truthy([&]() -> AlVal {
+        const auto i1 = al_at(imap, al_fx_sub(k, int64_t{1}));
+        const auto i2 = al_at(imap, al_fx_sub(k, int64_t{2}));
+        const auto i3 = al_at(imap, al_fx_sub(k, int64_t{3}));
+        return al_and(
+          al_eq(al_head(i1), al_sym("cmp-i")),
+          [&]() -> AlVal {
+            return al_and(
+              xav_a64_sa_vec_sub_p(xav_i2(i1)),
+              [&]() -> AlVal {
+                return [&]() -> AlVal {
+                  const auto t1 = xav_i1(i1);
+                  return al_and(
+                    fixnump(t1),
+                    [&]() -> AlVal {
+                      return ((t1 >= int64_t{0}) &&
+                        (t1 < int64_t{30}) &&
+                        (!(t1 == rb)) &&
+                        al_eq(al_head(i2), al_sym("and-bm")) &&
+                        al_equal(xav_i1(i2), t1) &&
+                        al_equal(xav_i2(i2), t1) &&
+                        al_equal(xav_i3(i2), int64_t{61}) &&
+                        al_equal(xav_i4(i2), int64_t{4}) &&
+                        al_eq(al_head(i3), al_sym("ldur-x")) &&
+                        al_equal(xav_i1(i3), t1) &&
+                        al_equal(xav_i2(i3), rb) &&
+                        al_equal(xav_i3(i3), int64_t{-5}));
+                    }
+                  );
+                }();
+              }
+            );
+          }
+        );
+      }())) {
+      return xav_a64_sa_vec_len_guard_p(imap, al_fx_sub(k, int64_t{4}), lo, rb, true);
+    } else if (sub_ok &&
+      (k >= int64_t{2}) &&
+      al_eq(op, al_sym("bcond")) &&
+      al_equal(xav_i1(ins), "ne") &&
+      al_truthy([&]() -> AlVal {
+        const auto i1 = al_at(imap, al_fx_sub(k, int64_t{1}));
+        const auto i2 = al_at(imap, al_fx_sub(k, int64_t{2}));
+        return al_and(
+          al_eq(al_head(i1), al_sym("cmp-i")),
+          [&]() -> AlVal {
+            return al_and(
+              al_equal(xav_i2(i1), int64_t{5}),
+              [&]() -> AlVal {
+                return [&]() -> AlVal {
+                  const auto t2 = xav_i1(i1);
+                  return al_and(
+                    fixnump(t2),
+                    [&]() -> AlVal {
+                      return ((t2 >= int64_t{0}) &&
+                        (t2 < int64_t{30}) &&
+                        (!(t2 == rb)) &&
+                        al_eq(al_head(i2), al_sym("and-bm")) &&
+                        al_equal(xav_i1(i2), t2) &&
+                        al_equal(xav_i2(i2), rb) &&
+                        al_equal(xav_i3(i2), int64_t{0}) &&
+                        al_equal(xav_i4(i2), int64_t{2}));
+                    }
+                  );
+                }();
+              }
+            );
+          }
+        );
+      }())) {
+      return true;
+    } else {
+      return xav_a64_sa_vec_len_guard_p(imap, al_fx_sub(k, int64_t{1}), lo, rb, sub_ok);
+    }
+  }
+}
+
+/// True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word, or `(ldur-x d rb 3)` reads a length word
+/// of a straight-line tag-5 vector-subtype-guarded register (never frame/TCB/sp-off).
+[[nodiscard]] bool xav_a64_sa_str_len_ld_p(AlSym op, int64_t off, auto rb, XaiStrIntMap xlens, int64_t spm, int64_t tcm, auto sp_off, std::vector<AlVal> imap, int64_t idx) {
   return (al_eq(op, al_sym("ldur-x")) &&
-    (off == int64_t{6}) &&
-    (al_len(xlens) > int64_t{0}) &&
     al_truthy(fixnump(rb)) &&
     (rb >= int64_t{0}) &&
     (rb < int64_t{28}) &&
     (((spm | tcm) & xav_bit(rb)) == int64_t{0}) &&
-    (al_is_null(sp_off) || (!(al_has(sp_off, rb)))));
+    (al_is_null(sp_off) || (!(al_has(sp_off, rb)))) &&
+    (((off == int64_t{6}) && (al_len(xlens) > int64_t{0})) ||
+      ((off == int64_t{3}) &&
+        (idx > int64_t{5}) &&
+        xav_a64_sa_vec_len_guard_p(
+          imap,
+          al_fx_sub(idx, int64_t{1}),
+          al_if((al_fx_sub(idx, int64_t{24}) > int64_t{0}), [&]() { return al_fx_sub(idx, int64_t{24}); }, [&]() { return int64_t{0}; }),
+          al_narrow<int64_t>(rb),
+          false
+        ))));
+}
+
+/// Compute tag-7 fixnum-proven mask for `(and-bm rd rn 0 2)`: for in-place `rd == rn`, expand live copies of `rn`
+/// before `rd` is overwritten and clear `rd`'s own bit.
+[[nodiscard]] int64_t xav_a64_gc_andbm_t7_mask(int64_t rd, int64_t rn, XaiIntIntMap om, int64_t exp_m) {
+  const auto b = (al_if((rd == rn), [&]() { return exp_m; }, [&]() { return xav_bit(rn); }) | al_map_get_or(om, rn, int64_t{0}));
+  if ((rd >= int64_t{0}) && (rd < int64_t{31})) {
+    return (b & (xav_bit(rd) ^ int64_t{-1}));
+  } else {
+    return b;
+  }
+}
+
+/// Drop or narrow `orr-m` entries affected by GPR write mask `wm` (narrowing `700..780` tag-test bitmasks when only
+/// a subset of tested registers is overwritten, and deleting when the tag/boolean register itself is written).
+[[nodiscard]] XaiIntIntMap xav_a64_gc_orrm_kill(std::vector<AlVal> ks, XaiIntIntMap om, int64_t wm) {
+  if (al_list_empty(ks)) {
+    return om;
+  } else {
+    const auto k = al_head(ks);
+    const auto v = al_get(om, k);
+    if (((k >= int64_t{700}) && (k < int64_t{731})) || ((k >= int64_t{750}) && (k < int64_t{781}))) {
+      const auto r = al_if((k >= int64_t{750}), [&]() { return al_fx_sub(k, int64_t{750}); }, [&]() { return al_fx_sub(k, int64_t{700}); });
+      if (!((wm & xav_bit(r)) == int64_t{0})) {
+        return xav_a64_gc_orrm_kill(al_tail(ks), al_del(om, k), wm);
+      } else if (!((wm & v) == int64_t{0})) {
+        const auto nv = (v & (wm ^ int64_t{-1}));
+        return xav_a64_gc_orrm_kill(
+          al_tail(ks),
+          al_if((nv == int64_t{0}), [&]() { return al_del(om, k); }, [&]() { return al_put(om, k, nv); }),
+          wm
+        );
+      } else {
+        return xav_a64_gc_orrm_kill(al_tail(ks), om, wm);
+      }
+    } else {
+      const auto hit = [&]() -> AlVal {
+        if ((k >= int64_t{600}) && (k < int64_t{631})) {
+          return ((!((wm & xav_bit(al_fx_sub(k, int64_t{600}))) == int64_t{0})) ||
+            ((v >= int64_t{10}) &&
+              (v <= int64_t{40}) &&
+              (!((wm & xav_bit(al_fx_sub(v, int64_t{10}))) == int64_t{0}))) ||
+            ((v >= int64_t{50}) &&
+              (v <= int64_t{80}) &&
+              (!((wm & xav_bit(al_fx_sub(v, int64_t{50}))) == int64_t{0}))));
+        } else if (k == int64_t{640}) {
+          return ((!((wm & xav_bit(al_shr(v, int64_t{5}))) == int64_t{0})) ||
+            (!((wm & xav_bit((v & int64_t{31}))) == int64_t{0})));
+        } else if ((k >= int64_t{512}) && (k < int64_t{543})) {
+          return (!((wm & xav_bit(al_fx_sub(k, int64_t{512}))) == int64_t{0}));
+        } else if ((k >= int64_t{256}) && (k < int64_t{287})) {
+          return ((!((wm & xav_bit(al_fx_sub(k, int64_t{256}))) == int64_t{0})) ||
+            (!((wm & xav_bit(v)) == int64_t{0})));
+        } else if ((k >= int64_t{64}) && (k < int64_t{95})) {
+          return (!((wm & xav_bit(al_fx_sub(k, int64_t{64}))) == int64_t{0}));
+        } else if ((k == int64_t{130}) || (k == int64_t{132})) {
+          return (!((wm & xav_bit(v)) == int64_t{0}));
+        } else if ((k >= int64_t{0}) && (k < int64_t{31})) {
+          return ((!((wm & xav_bit(k)) == int64_t{0})) || (!((wm & v) == int64_t{0})));
+        } else {
+          return nullptr;
+        }
+      }();
+      return xav_a64_gc_orrm_kill(
+        al_tail(ks),
+        al_if(al_truthy(hit), [&]() { return al_del(om, k); }, [&]() { return om; }),
+        wm
+      );
+    }
+  }
+}
+
+/// Intersect two `orr-m` maps at a CFG join: bitmask-intersect `700..780` tag-proof sets, exact-match all other keys.
+[[nodiscard]] XaiIntIntMap xav_a64_gc_om_inter(std::vector<AlVal> ks, XaiIntIntMap a, XaiIntIntMap b, XaiIntIntMap acc) {
+  if (al_list_empty(ks)) {
+    return acc;
+  } else {
+    const auto k = al_head(ks);
+    if (!(al_has(b, k))) {
+      return xav_a64_gc_om_inter(al_tail(ks), a, b, acc);
+    } else {
+      const auto va = al_get(a, k);
+      const auto vb = al_get(b, k);
+      if (((k >= int64_t{700}) && (k < int64_t{731})) || ((k >= int64_t{750}) && (k < int64_t{781}))) {
+        const auto nv = (va & vb);
+        return xav_a64_gc_om_inter(
+          al_tail(ks),
+          a,
+          b,
+          al_if((nv == int64_t{0}), [&]() { return acc; }, [&]() { return al_put(acc, k, nv); })
+        );
+      } else if (va == vb) {
+        return xav_a64_gc_om_inter(al_tail(ks), a, b, al_put(acc, k, va));
+      } else {
+        return xav_a64_gc_om_inter(al_tail(ks), a, b, acc);
+      }
+    }
+  }
+}
+
+/// Preserve callee-saved (`x19..x25`, mask `66584576`) `700..780` tag-proof entries across a call (ABI preserves
+/// `x19..x25`, and GC relocation preserves low 3 tag bits of `x19..x22`).
+[[nodiscard]] XaiIntIntMap xav_a64_gc_om_call_keep(std::vector<AlVal> ks, XaiIntIntMap om, XaiIntIntMap acc) {
+  if (al_list_empty(ks)) {
+    return acc;
+  } else {
+    const auto k = al_head(ks);
+    if (((k >= int64_t{719}) && (k <= int64_t{725})) ||
+      ((k >= int64_t{769}) && (k <= int64_t{775}))) {
+      const auto nv = (al_get(om, k) & int64_t{66584576});
+      return xav_a64_gc_om_call_keep(
+        al_tail(ks),
+        om,
+        al_if((nv == int64_t{0}), [&]() { return acc; }, [&]() { return al_put(acc, k, nv); })
+      );
+    } else {
+      return xav_a64_gc_om_call_keep(al_tail(ks), om, acc);
+    }
+  }
+}
+
+/// Record `cset rd eq/ne` tag-test boolean provenance in `om[750+rd]` (`eq`) or `om[700+rd]` (`ne`) when `st0` holds
+/// an active NZCV fixnum test (`cinv == -1`, `cfxm != 0`), clearing `rd`'s own bit from the proven register mask.
+[[nodiscard]] std::vector<AlVal> xav_a64_gc_cset_om(std::vector<AlVal> st0, std::vector<AlVal> s1, int64_t rd, AlVal cc) {
+  const auto cfxm = al_at_c<12>(st0);
+  const auto cinv = al_at_c<13>(st0);
+  if ((cinv == int64_t{-1}) &&
+    (!(cfxm == int64_t{0})) &&
+    (rd >= int64_t{0}) &&
+    (rd < int64_t{31}) &&
+    al_is_str(cc)) {
+    const auto fm = (cfxm & (xav_bit(rd) ^ int64_t{-1}));
+    if (fm == int64_t{0}) {
+      return s1;
+    } else if (al_equal(cc, "eq") || al_equal(cc, "e")) {
+      return al_put(s1, int64_t{15}, al_put(al_at_c<15>(s1), al_fx_add(int64_t{750}, rd), fm));
+    } else if (al_equal(cc, "ne")) {
+      return al_put(s1, int64_t{15}, al_put(al_at_c<15>(s1), al_fx_add(int64_t{700}, rd), fm));
+    } else {
+      return s1;
+    }
+  } else {
+    return s1;
+  }
 }
 
 /// True when `ins` at `imap[i]` is either an `ro` string load or a verified-AIR-L in-bounds tag-2 string payload read.

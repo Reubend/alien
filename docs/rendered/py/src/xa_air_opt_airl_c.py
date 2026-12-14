@@ -1874,7 +1874,11 @@ def xa_air_opt_l_sl_insts_nogc_p(insts, i, n, self_nm, partner_nm, term_unreach_
             pairp(as_)):
             rtn = xa_air_v_callee_name(as_)
             return (
-                al_or(string_eq_at(rtn, 0, "rt_err_"), lambda: string_eq_at(rtn, 0, "rt_prim_"))
+                (
+                    al_or(string_eq_at(rtn, 0, "rt_err_"), lambda: string_eq_at(rtn, 0, "rt_prim_"))
+                    if (not al_equal(rtn, "rt_err_i64_msg"))
+                    else None
+                )
                 if stringp(rtn)
                 else None
             )

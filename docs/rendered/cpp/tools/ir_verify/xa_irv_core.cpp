@@ -3032,7 +3032,8 @@ template <typename K = AlVal, typename V = AlVal>
   const auto xmm_part = al_if(al_is_vec(rt_tbls), [&]() { return al_at_c<4>(rt_tbls); }, [&]() { return al_nth(int64_t{4}, rt_tbls); });
   if (xav_mv_user_call_p(lbl)) {
     const auto is_f64abi = (al_is_str(lbl) && xav_str_ends_with_p(al_narrow<std::string>(lbl), "$f64"));
-    const auto mvn = al_if(((!al_is_null(lbl)) && (!(xav_str_starts_with_p(al_narrow<std::string>(lbl), "rt_")))), [&]() { return al_map_get_or(fn_mv_min, xav_norm_callee_fn(lbl), int64_t{1}); }, [&]() { return int64_t{1}; });
+    const auto mvn0 = al_if(((!al_is_null(lbl)) && (!(xav_str_starts_with_p(al_narrow<std::string>(lbl), "rt_")))), [&]() { return al_map_get_or(fn_mv_min, xav_norm_callee_fn(lbl), int64_t{1}); }, [&]() { return int64_t{1}; });
+    const auto mvn = al_if((mvn0 > int64_t{4}), [&]() { return int64_t{1}; }, [&]() { return mvn0; });
     const auto gclr = [&]() -> AlVal {
       if (mvn >= int64_t{4}) {
         return int64_t{263};

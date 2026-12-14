@@ -2194,6 +2194,7 @@ fun xaAcrFront(forms: Any?, o2P: Any?, preemptP: Any?, jitMsg: Any?): Any? {
 // Return t iff external jump target lbl is a known noreturn error trap or unwind/guard exit.
 private fun xaAcrCfgKnownTrapP(lbl: Any?): Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((xaAcrPStartsWithP(lbl, "rt_err_")) != null ||
             (xaAcrPStartsWithP(lbl, "rt_prim_oob")) != null ||
             (xaAcrPStartsWithP(lbl, "rt_tail_guard")) != null ||

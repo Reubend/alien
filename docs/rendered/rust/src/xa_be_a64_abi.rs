@@ -4232,29 +4232,33 @@ pub fn xa_be_a64_csp_ev_cut_p(ins: Val) -> Val {
     }
 }
 
-/// Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` and the
-/// bounds, divide, stack, fuel, capability, out-of-memory and fatal traps. alien-ir-verify keeps the same set.
+/// Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` except
+/// returning `rt_err_i64_msg`, plus the bounds, divide, stack, fuel, capability, out-of-memory and fatal traps.
 pub fn xa_be_a64_csp_ev_noreturn_p(lbl: Val) -> Val {
     if stringp(lbl) {
-        al_or(
-            (if (lbl.len() >= 7) { string_eq_at(lbl, 0, "rt_err_") } else { None }),
-            || (
-                (lbl == "rt_prim_oob") ||
-                (
-                    (lbl == "rt_prim_oob_val") ||
+        if (!(lbl == "rt_err_i64_msg")) {
+            al_or(
+                (if (lbl.len() >= 7) { string_eq_at(lbl, 0, "rt_err_") } else { None }),
+                || (
+                    (lbl == "rt_prim_oob") ||
                     (
-                        (lbl == "rt_div_zero") ||
+                        (lbl == "rt_prim_oob_val") ||
                         (
-                            (lbl == "rt_sb_stack_err") ||
+                            (lbl == "rt_div_zero") ||
                             (
-                                (lbl == "rt_sandbox_fuel_err") ||
-                                ((lbl == "rt_sb_cap_err") || ((lbl == "rt_gc_oom") || (lbl == "rt_fatal_str")))
+                                (lbl == "rt_sb_stack_err") ||
+                                (
+                                    (lbl == "rt_sandbox_fuel_err") ||
+                                    ((lbl == "rt_sb_cap_err") || ((lbl == "rt_gc_oom") || (lbl == "rt_fatal_str")))
+                                )
                             )
                         )
                     )
                 )
             )
-        )
+        } else {
+            None
+        }
     } else {
         None
     }

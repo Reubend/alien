@@ -2284,7 +2284,8 @@ fun xavCallClobberMasks(lbl: Any?, rtTbls: Any?, fnMvMin: XaiStrIntMap): List<An
     when {
         xavMvUserCallP(lbl) -> {
             val isF64abi = (stringp(lbl) && xavStrEndsWithP(lbl, "\$f64"))
-            val mvn = if (lbl != null && !(xavStrStartsWithP(lbl, "rt_"))) fnMvMin.getOrDefault(xavNormCalleeFn(lbl), 1L) else 1L
+            val mvn0 = if (lbl != null && !(xavStrStartsWithP(lbl, "rt_"))) fnMvMin.getOrDefault(xavNormCalleeFn(lbl), 1L) else 1L
+            val mvn = if (mvn0 > 4L) 1L else mvn0
             val gclr = run {
                 when {
                     mvn >= 4L -> {

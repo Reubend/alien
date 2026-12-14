@@ -1919,6 +1919,7 @@ func xaAcrFront(_ forms: Any?, _ o2P: Any?, _ preemptP: Any?, _ jitMsg: Any?) ->
 /// Return t iff external jump target lbl is a known noreturn error trap or unwind/guard exit.
 private func xaAcrCfgKnownTrapP(_ lbl: Any?) -> Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((xaAcrPStartsWithP(lbl, "rt_err_")) != nil ||
             (xaAcrPStartsWithP(lbl, "rt_prim_oob")) != nil ||
             (xaAcrPStartsWithP(lbl, "rt_tail_guard")) != nil ||

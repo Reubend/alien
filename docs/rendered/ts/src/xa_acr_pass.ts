@@ -2173,25 +2173,29 @@ export function xaAcrFront(forms: unknown, o2P: unknown, preemptP: unknown, jitM
 function xaAcrCfgKnownTrapP(lbl: unknown): unknown {
   return (
     stringp(lbl)
-      ? al_or(
-        xaAcrPStartsWithP(lbl, "rt_err_"),
-        () => al_or(
-          xaAcrPStartsWithP(lbl, "rt_prim_oob"),
-          () => al_or(
-            xaAcrPStartsWithP(lbl, "rt_tail_guard"),
-            () => (
-              al_equal(lbl, "rt_div_zero") ||
-              (
-                al_equal(lbl, "rt_fatal_str") ||
-                (
-                  al_equal(lbl, "rt_gc_oom") ||
+      ? (
+        (!(al_equal(lbl, "rt_err_i64_msg")))
+          ? al_or(
+            xaAcrPStartsWithP(lbl, "rt_err_"),
+            () => al_or(
+              xaAcrPStartsWithP(lbl, "rt_prim_oob"),
+              () => al_or(
+                xaAcrPStartsWithP(lbl, "rt_tail_guard"),
+                () => (
+                  al_equal(lbl, "rt_div_zero") ||
                   (
-                    al_equal(lbl, "rt_sb_stack_err") ||
+                    al_equal(lbl, "rt_fatal_str") ||
                     (
-                      al_equal(lbl, "rt_sb_cap_err") ||
+                      al_equal(lbl, "rt_gc_oom") ||
                       (
-                        al_equal(lbl, "rt_sandbox_fuel_err") ||
-                        (al_equal(lbl, "rt_b_error") || al_equal(lbl, "rt_unwind_return"))
+                        al_equal(lbl, "rt_sb_stack_err") ||
+                        (
+                          al_equal(lbl, "rt_sb_cap_err") ||
+                          (
+                            al_equal(lbl, "rt_sandbox_fuel_err") ||
+                            (al_equal(lbl, "rt_b_error") || al_equal(lbl, "rt_unwind_return"))
+                          )
+                        )
                       )
                     )
                   )
@@ -2199,7 +2203,7 @@ function xaAcrCfgKnownTrapP(lbl: unknown): unknown {
               )
             )
           )
-        )
+          : null
       )
       : null
   );

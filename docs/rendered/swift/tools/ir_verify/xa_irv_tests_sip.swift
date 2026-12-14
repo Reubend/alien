@@ -10201,6 +10201,91 @@ private func xavA64NegR672SipCases() -> [Any] {
                 ]
             ],
             "xfn_r672tcnc@5: forbidden static code/data label address passed in tc to xfn_r672tcng"
+        ],
+        [
+            "a64-neg-rt-err-i64-msg-returns",
+            true,
+            [
+                "xa-air-a64-mir-dump",
+                "a64-test",
+                nil,
+                nil,
+                [
+                    [
+                        "xfn_imsg",
+                        0,
+                        32,
+                        true,
+                        [
+                            ["lbl", "xfn_imsg"],
+                            ["stp-pre", 29, 30, 31, -2],
+                            ["mov-rr", 29, 31],
+                            ["movz", 0, 0, 0],
+                            ["bl", "rt_err_i64_msg"],
+                            ["adr-lbl-add", 1, "xstr_7", 2],
+                            ["movz", 5, 7, 0],
+                            ["stur-x", 5, 1, 3],
+                            ["movz", 0, 7, 0],
+                            ["mov-rr", 31, 29],
+                            ["ldp-post", 29, 30, 31, 2],
+                            ["ret"]
+                        ]
+                    ]
+                ]
+            ],
+            "non-user-callable runtime routine: rt_err_i64_msg"
+        ],
+        [
+            "a64-neg-slice-off3-keeps-taint",
+            true,
+            [
+                "xa-air-a64-mir-dump",
+                "a64-test",
+                nil,
+                nil,
+                [
+                    [
+                        "xfn_slc3c",
+                        0,
+                        32,
+                        true,
+                        [
+                            ["lbl", "xfn_slc3c"],
+                            ["stp-pre", 29, 30, 31, -2],
+                            ["mov-rr", 29, 31],
+                            ["adr-lbl-add", 0, "xstr_7", 2],
+                            ["bl", "xfn_slc3g"],
+                            ["movz", 0, 7, 0],
+                            ["mov-rr", 31, 29],
+                            ["ldp-post", 29, 30, 31, 2],
+                            ["ret"]
+                        ]
+                    ],
+                    [
+                        "xfn_slc3g",
+                        0,
+                        32,
+                        true,
+                        [
+                            ["lbl", "xfn_slc3g"],
+                            ["and-bm", 1, 0, 0, 2],
+                            ["cmp-i", 1, 5],
+                            ["bcond", "ne", ".Le"],
+                            ["ldur-x", 1, 0, -5],
+                            ["and-bm", 1, 1, 61, 4],
+                            ["cmp-i", 1, 200],
+                            ["bcond", "ne", ".Le"],
+                            ["ldur-x", 2, 0, 3],
+                            ["movz", 5, 7, 0],
+                            ["stur-x", 5, 2, 3],
+                            ["lbl", ".Le"],
+                            ["movz", 0, 7, 0],
+                            ["ret"]
+                        ]
+                    ]
+                ]
+            ],
+            "xfn_slc3c@4: forbidden static code/data label address passed in x0 to xfn_slc3g (stores through parameter)"
         ]
     ]
 }
@@ -10208,6 +10293,57 @@ private func xavA64NegR672SipCases() -> [Any] {
 /// Positive AArch64 fixtures (R191h/R191i/R191j): add-i bound tightening, `movk hw=1` controls, and `-O2` `.Ltm` MV epilogue.
 func xavA64R191hPosCases() -> [Any] {
     return [
+        [
+            "a64-pos-f64v-off3-len",
+            true,
+            [
+                "xa-air-a64-mir-dump",
+                "a64-test",
+                nil,
+                nil,
+                [
+                    [
+                        "xfn_fv3c",
+                        0,
+                        32,
+                        true,
+                        [
+                            ["lbl", "xfn_fv3c"],
+                            ["stp-pre", 29, 30, 31, -2],
+                            ["mov-rr", 29, 31],
+                            ["adr-lbl-add", 0, "xstr_7", 2],
+                            ["bl", "xfn_fv3g"],
+                            ["movz", 0, 7, 0],
+                            ["mov-rr", 31, 29],
+                            ["ldp-post", 29, 30, 31, 2],
+                            ["ret"]
+                        ]
+                    ],
+                    [
+                        "xfn_fv3g",
+                        0,
+                        32,
+                        true,
+                        [
+                            ["lbl", "xfn_fv3g"],
+                            ["and-bm", 1, 0, 0, 2],
+                            ["cmp-i", 1, 5],
+                            ["bcond", "ne", ".Le"],
+                            ["ldur-x", 1, 0, -5],
+                            ["and-bm", 1, 1, 61, 4],
+                            ["cmp-i", 1, 56],
+                            ["bcond", "ne", ".Le"],
+                            ["ldur-x", 2, 0, 3],
+                            ["movz", 5, 7, 0],
+                            ["stur-x", 5, 2, 3],
+                            ["lbl", ".Le"],
+                            ["movz", 0, 7, 0],
+                            ["ret"]
+                        ]
+                    ]
+                ]
+            ]
+        ],
         [
             "a64-pos-r191h-med1-distinct-src",
             true,

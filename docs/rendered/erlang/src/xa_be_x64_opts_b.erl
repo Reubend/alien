@@ -2666,6 +2666,7 @@ xa_be_x64_sw_cold_err_trap_p(Xs, Calls) ->
                 false -> case ((Op =:= 9) andalso
                     (Calls < 2) andalso
                     is_list(al_nth(1, Ins)) andalso
+                    (not (al_nth(1, Ins) =:= "rt_err_i64_msg")) andalso
                     (al_truthy(string_eq_at(al_nth(1, Ins), 0, "rt_err_")) orelse
                         al_truthy(string_eq_at(al_nth(1, Ins), 0, "rt_prim_")))) of
                     true -> xa_be_x64_sw_cold_err_trap_p(al_cdr(Xs), al_wrap((Calls + 1)));

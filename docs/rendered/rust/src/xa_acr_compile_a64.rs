@@ -299,23 +299,25 @@ pub fn xa_acr_a64_manifest(a64_asm_ir: Val) -> Val {
 // local
 fn xa_acr_a64_known_trap_p(lbl: Val) -> Val {
     if stringp(lbl) {
-        al_or(
-            xa_acr_a64_starts_with_p(lbl, "rt_err_"),
-            || al_or(
-                xa_acr_a64_starts_with_p(lbl, "rt_prim_oob"),
+        if (!(lbl == "rt_err_i64_msg")) {
+            al_or(
+                xa_acr_a64_starts_with_p(lbl, "rt_err_"),
                 || al_or(
-                    xa_acr_a64_starts_with_p(lbl, "rt_tail_guard"),
-                    || (
-                        (lbl == "rt_div_zero") ||
-                        (
-                            (lbl == "rt_fatal_str") ||
+                    xa_acr_a64_starts_with_p(lbl, "rt_prim_oob"),
+                    || al_or(
+                        xa_acr_a64_starts_with_p(lbl, "rt_tail_guard"),
+                        || (
+                            (lbl == "rt_div_zero") ||
                             (
-                                (lbl == "rt_gc_oom") ||
+                                (lbl == "rt_fatal_str") ||
                                 (
-                                    (lbl == "rt_sb_stack_err") ||
+                                    (lbl == "rt_gc_oom") ||
                                     (
-                                        (lbl == "rt_sb_cap_err") ||
-                                        ((lbl == "rt_sandbox_fuel_err") || ((lbl == "rt_b_error") || (lbl == "rt_unwind_return")))
+                                        (lbl == "rt_sb_stack_err") ||
+                                        (
+                                            (lbl == "rt_sb_cap_err") ||
+                                            ((lbl == "rt_sandbox_fuel_err") || ((lbl == "rt_b_error") || (lbl == "rt_unwind_return")))
+                                        )
                                     )
                                 )
                             )
@@ -323,7 +325,9 @@ fn xa_acr_a64_known_trap_p(lbl: Val) -> Val {
                     )
                 )
             )
-        )
+        } else {
+            None
+        }
     } else {
         None
     }

@@ -2974,8 +2974,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return al_and(
         al_is_str(rtn),
         [&]() -> AlVal {
-          return (al_string_eq_at(rtn, int64_t{0}, "rt_err_") ||
-            al_string_eq_at(rtn, int64_t{0}, "rt_prim_"));
+          return al_and(
+            (!(al_equal(rtn, "rt_err_i64_msg"))),
+            [&]() -> AlVal {
+              return (al_string_eq_at(rtn, int64_t{0}, "rt_err_") ||
+                al_string_eq_at(rtn, int64_t{0}, "rt_prim_"));
+            }
+          );
         }
       );
     } else {

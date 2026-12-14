@@ -2111,6 +2111,7 @@ def xa_be_x64_sw_cold_err_trap_p(xs, calls):
         elif (al_num_eq(op, 9) and
             (calls < 2) and
             stringp(nth(1, ins)) and
+            (not al_equal(nth(1, ins), "rt_err_i64_msg")) and
             (al_truthy(string_eq_at(nth(1, ins), 0, "rt_err_")) or
                 al_truthy(string_eq_at(nth(1, ins), 0, "rt_prim_")))):
             return xa_be_x64_sw_cold_err_trap_p(tail(xs), al_wrap((calls + 1)))

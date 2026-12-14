@@ -2095,10 +2095,7 @@ xav_amir_interproc_fn(Fe, Masks, Cfgs, Mvmap, Edges, Icache, Xrefs) ->
     InitK = case (Mk =< 1) of
         true -> 1;
         false -> case (Mk > 4) of
-            true -> case (Tcs =:= nil orelse Tcs =:= []) of
-                true -> 1;
-                false -> 4
-            end;
+            true -> 5;
             false -> Mk
         end
     end,

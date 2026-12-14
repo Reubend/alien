@@ -281,6 +281,7 @@ fun xaAcrA64Manifest(a64AsmIr: Any?): Any? {
 // Return t iff external target label lbl is a known noreturn error trap or unwind/guard exit.
 private fun xaAcrA64KnownTrapP(lbl: Any?): Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((xaAcrA64StartsWithP(lbl, "rt_err_")) != null ||
             (xaAcrA64StartsWithP(lbl, "rt_prim_oob")) != null ||
             (xaAcrA64StartsWithP(lbl, "rt_tail_guard")) != null ||

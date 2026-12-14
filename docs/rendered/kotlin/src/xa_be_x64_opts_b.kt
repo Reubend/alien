@@ -2840,6 +2840,7 @@ private fun xaBeX64SwColdErrTrapP(xs: Any?, calls: Any?): Any? {
             (op == 9L &&
                 calls < 2L &&
                 stringp(nth(1L, ins)) &&
+                !(nth(1L, ins) == "rt_err_i64_msg") &&
                 ((stringEqAt(nth(1L, ins), 0L, "rt_err_")) != null ||
                     (stringEqAt(nth(1L, ins), 0L, "rt_prim_")) != null)) -> {
                 return xaBeX64SwColdErrTrapP(xs.second, calls + 1L)

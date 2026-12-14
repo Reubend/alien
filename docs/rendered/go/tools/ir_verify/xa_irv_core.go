@@ -2445,7 +2445,8 @@ func xavCallClobberMasks(lbl any, rtTbls any, fnMvMin XaiStrIntMap) (int64, int6
 	xmmPart := func() any { if vecp(rtTbls) { return alAt(rtTbls, 4) }; return nth(4, rtTbls) }()
 	if alTruthy(xavMvUserCallP(lbl)) {
 		isF64abi := alAnd(stringp(lbl), func() any { return xavStrEndsWithP(lbl, "$f64") })
-		mvn := func() any { if ((!(lbl == nil)) && (!(alTruthy(xavStrStartsWithP(lbl, "rt_"))))) { return alMapGetOr(fnMvMin, xavNormCalleeFn(lbl), 1) }; return 1 }()
+		mvn0 := func() any { if ((!(lbl == nil)) && (!(alTruthy(xavStrStartsWithP(lbl, "rt_"))))) { return alMapGetOr(fnMvMin, xavNormCalleeFn(lbl), 1) }; return 1 }()
+		mvn := func() any { if (mvn0 > 4) { return 1 }; return mvn0 }()
 		gclr := func() any {
 			if (mvn >= 4) {
 				return 263

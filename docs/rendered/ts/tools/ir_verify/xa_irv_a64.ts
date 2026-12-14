@@ -1335,33 +1335,37 @@ function xavA64DataLblP(lbl: unknown): boolean {
 export function xavA64TrapLblP(lbl: unknown): boolean {
   return (
     stringp(lbl)
-      ? al_or(
-        xavTrapLabelP(lbl),
-        () => al_or(
-          xavStrStartsWithP(lbl, "rt_err_"),
-          () => (
-            al_equal(lbl, "rt_sb_stack_err") ||
-            (
-              al_equal(lbl, "rt_sb_cap_err") ||
-              (
-                al_equal(lbl, "rt_sandbox_fuel_err") ||
+      ? (
+        (!(al_equal(lbl, "rt_err_i64_msg")))
+          ? al_or(
+            xavTrapLabelP(lbl),
+            () => al_or(
+              xavStrStartsWithP(lbl, "rt_err_"),
+              () => (
+                al_equal(lbl, "rt_sb_stack_err") ||
                 (
-                  al_equal(lbl, "rt_prim_oob") ||
+                  al_equal(lbl, "rt_sb_cap_err") ||
                   (
-                    al_equal(lbl, "rt_div_zero") ||
+                    al_equal(lbl, "rt_sandbox_fuel_err") ||
                     (
-                      al_equal(lbl, "rt_fx_ovf") ||
+                      al_equal(lbl, "rt_prim_oob") ||
                       (
-                        al_equal(lbl, "rt_type_err") ||
+                        al_equal(lbl, "rt_div_zero") ||
                         (
-                          al_equal(lbl, "rt_gc_oom") ||
+                          al_equal(lbl, "rt_fx_ovf") ||
                           (
-                            al_equal(lbl, "rt_fatal_str") ||
+                            al_equal(lbl, "rt_type_err") ||
                             (
-                              al_equal(lbl, "rt_bad_ret") ||
+                              al_equal(lbl, "rt_gc_oom") ||
                               (
-                                al_equal(lbl, "rt_error") ||
-                                (al_equal(lbl, "rt_b_error") || al_equal(lbl, "rt_unwind_return"))
+                                al_equal(lbl, "rt_fatal_str") ||
+                                (
+                                  al_equal(lbl, "rt_bad_ret") ||
+                                  (
+                                    al_equal(lbl, "rt_error") ||
+                                    (al_equal(lbl, "rt_b_error") || al_equal(lbl, "rt_unwind_return"))
+                                  )
+                                )
                               )
                             )
                           )
@@ -1373,7 +1377,7 @@ export function xavA64TrapLblP(lbl: unknown): boolean {
               )
             )
           )
-        )
+          : null
       )
       : null
   );

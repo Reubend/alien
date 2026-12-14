@@ -2222,10 +2222,14 @@ xav_call_clobber_masks(Lbl, RtTbls, FnMvMin) ->
     end,
     case al_truthy(xav_mv_user_call_p(Lbl)) of
         true -> IsF64abi = case is_list(Lbl) of true -> xav_str_ends_with_p(Lbl, "$f64"); false -> nil end,
-        Mvn = case ((not (Lbl =:= nil orelse Lbl =:= [])) andalso
+        Mvn0 = case ((not (Lbl =:= nil orelse Lbl =:= [])) andalso
             (not al_truthy(xav_str_starts_with_p(Lbl, "rt_")))) of
             true -> al_map_get_or(FnMvMin, xav_norm_callee_fn(Lbl), 1);
             false -> 1
+        end,
+        Mvn = case (Mvn0 > 4) of
+            true -> 1;
+            false -> Mvn0
         end,
         Gclr = case (Mvn >= 4) of
             true -> 263;

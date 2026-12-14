@@ -4519,22 +4519,26 @@ xa_be_a64_csp_ev_cut_p(Ins) ->
         _ -> nil
     end.
 
-%% Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` and the
-%% bounds, divide, stack, fuel, capability, out-of-memory and fatal traps. alien-ir-verify keeps the same set.
+%% Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` except
+%% returning `rt_err_i64_msg`, plus the bounds, divide, stack, fuel, capability, out-of-memory and fatal traps.
 xa_be_a64_csp_ev_noreturn_p(Lbl) ->
     case is_list(Lbl) of
         true ->
-            case case (al_len(Lbl) >= 7) of true -> string_eq_at(Lbl, 0, "rt_err_"); false -> nil end of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    ((Lbl =:= "rt_prim_oob") orelse
-                        (Lbl =:= "rt_prim_oob_val") orelse
-                        (Lbl =:= "rt_div_zero") orelse
-                        (Lbl =:= "rt_sb_stack_err") orelse
-                        (Lbl =:= "rt_sandbox_fuel_err") orelse
-                        (Lbl =:= "rt_sb_cap_err") orelse
-                        (Lbl =:= "rt_gc_oom") orelse
-                        (Lbl =:= "rt_fatal_str"))
+            case (not (Lbl =:= "rt_err_i64_msg")) of
+                true ->
+                    case case (al_len(Lbl) >= 7) of true -> string_eq_at(Lbl, 0, "rt_err_"); false -> nil end of
+                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                        _ ->
+                            ((Lbl =:= "rt_prim_oob") orelse
+                                (Lbl =:= "rt_prim_oob_val") orelse
+                                (Lbl =:= "rt_div_zero") orelse
+                                (Lbl =:= "rt_sb_stack_err") orelse
+                                (Lbl =:= "rt_sandbox_fuel_err") orelse
+                                (Lbl =:= "rt_sb_cap_err") orelse
+                                (Lbl =:= "rt_gc_oom") orelse
+                                (Lbl =:= "rt_fatal_str"))
+                    end;
+                false -> nil
             end;
         false -> nil
     end.

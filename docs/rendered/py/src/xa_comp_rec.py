@@ -2145,12 +2145,16 @@ def xa_air_ptw_kind_str(k):
 # local
 def xa_air_ptw_trap_rt_p(rtn):
     return (
-        al_or(
-            string_eq_at(rtn, 0, "rt_err_"),
-            lambda: al_or(
-                string_eq_at(rtn, 0, "rt_prim_oob"),
-                lambda: al_or(string_eq_at(rtn, 0, "rt_w1d_err_"), lambda: al_equal(rtn, "rt_sb_stack_err"))
+        (
+            al_or(
+                string_eq_at(rtn, 0, "rt_err_"),
+                lambda: al_or(
+                    string_eq_at(rtn, 0, "rt_prim_oob"),
+                    lambda: al_or(string_eq_at(rtn, 0, "rt_w1d_err_"), lambda: al_equal(rtn, "rt_sb_stack_err"))
+                )
             )
+            if (not al_equal(rtn, "rt_err_i64_msg"))
+            else None
         )
         if stringp(rtn)
         else None

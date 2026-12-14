@@ -2140,7 +2140,11 @@ fn xa_air_opt_l_sl_insts_nogc_p(insts: Val, i: Val, n: Val, self_nm: Val, partne
         } else if (al_truthy(&(term_unreach_p)) && (op == "call.rt") && (al_wrap((i + 1)) == n) && pairp(as_)) {
             let rtn = xa_air_v_callee_name(as_);
             if stringp(rtn) {
-                al_or(string_eq_at(rtn, 0, "rt_err_"), || string_eq_at(rtn, 0, "rt_prim_"))
+                if (!(rtn == "rt_err_i64_msg")) {
+                    al_or(string_eq_at(rtn, 0, "rt_err_"), || string_eq_at(rtn, 0, "rt_prim_"))
+                } else {
+                    None
+                }
             } else {
                 None
             }

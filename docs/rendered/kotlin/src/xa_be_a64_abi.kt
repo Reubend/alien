@@ -4392,10 +4392,11 @@ fun xaBeA64CspEvCutP(ins: Any?): Any? {
     }
 }
 
-// Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` and the
-// bounds, divide, stack, fuel, capability, out-of-memory and fatal traps. alien-ir-verify keeps the same set.
+// Noreturn routine set of the evidence (`bl` of one followed by `brk #0` is a `(rt trap)`): every `rt_err_*` except
+// returning `rt_err_i64_msg`, plus the bounds, divide, stack, fuel, capability, out-of-memory and fatal traps.
 fun xaBeA64CspEvNoreturnP(lbl: Any?): Any? {
     return (stringp(lbl) &&
+        !(lbl == "rt_err_i64_msg") &&
         ((lbl.size >= 7L && (stringEqAt(lbl, 0L, "rt_err_")) != null) ||
             lbl == "rt_prim_oob" ||
             lbl == "rt_prim_oob_val" ||

@@ -1473,7 +1473,7 @@ def xav_amir_interproc_fn(fe, masks: XaiStrIntMap, cfgs: list[Any], mvmap: XaiSt
     ok_s, bsum, acyc, cl = xav_amir_fn_arg_blks(0, nb, bmap, imap, llist, l2b, fn_name, nth(1, fe), has_jtbl, jmap, ([None] * nb), True, None)
     mk, tcs = xav_amir_fn_mv_scan(imap, 0, n, l2b, 5, None)
     m0 = (xav_amir_fn_live_in(nb, bsum, masks, acyc) if al_truthy(ok_s) else 53199)
-    init_k = (1 if (mk <= 1) else ((1 if (tcs is None) else 4) if (mk > 4) else mk))
+    init_k = (1 if (mk <= 1) else (5 if (mk > 4) else mk))
     er = nth(9, idx_res)
     cr = nth(10, idx_res)
     return (map_put(masks, fn_name, m0), (

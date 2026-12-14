@@ -436,23 +436,28 @@ func xaAcrA64KnownTrapP(lbl any) any {
 	return alAnd(
 		stringp(lbl),
 		func() any {
-			return alOr(
-				xaAcrA64StartsWithP(lbl, "rt_err_"),
+			return alAnd(
+				(!(alEqual(lbl, "rt_err_i64_msg"))),
 				func() any {
 					return alOr(
-						xaAcrA64StartsWithP(lbl, "rt_prim_oob"),
+						xaAcrA64StartsWithP(lbl, "rt_err_"),
 						func() any {
 							return alOr(
-								xaAcrA64StartsWithP(lbl, "rt_tail_guard"),
+								xaAcrA64StartsWithP(lbl, "rt_prim_oob"),
 								func() any {
-									return (alEqual(lbl, "rt_div_zero") ||
-										alEqual(lbl, "rt_fatal_str") ||
-										alEqual(lbl, "rt_gc_oom") ||
-										alEqual(lbl, "rt_sb_stack_err") ||
-										alEqual(lbl, "rt_sb_cap_err") ||
-										alEqual(lbl, "rt_sandbox_fuel_err") ||
-										alEqual(lbl, "rt_b_error") ||
-										alEqual(lbl, "rt_unwind_return"))
+									return alOr(
+										xaAcrA64StartsWithP(lbl, "rt_tail_guard"),
+										func() any {
+											return (alEqual(lbl, "rt_div_zero") ||
+												alEqual(lbl, "rt_fatal_str") ||
+												alEqual(lbl, "rt_gc_oom") ||
+												alEqual(lbl, "rt_sb_stack_err") ||
+												alEqual(lbl, "rt_sb_cap_err") ||
+												alEqual(lbl, "rt_sandbox_fuel_err") ||
+												alEqual(lbl, "rt_b_error") ||
+												alEqual(lbl, "rt_unwind_return"))
+										},
+									)
 								},
 							)
 						},

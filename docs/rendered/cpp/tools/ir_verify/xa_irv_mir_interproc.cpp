@@ -2708,11 +2708,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if (mk <= int64_t{1}) {
       return int64_t{1};
     } else if (mk > int64_t{4}) {
-      if (al_is_null(tcs)) {
-        return int64_t{1};
-      } else {
-        return int64_t{4};
-      }
+      return int64_t{5};
     } else {
       return mk;
     }

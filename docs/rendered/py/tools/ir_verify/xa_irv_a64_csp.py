@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 164 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -337,31 +337,35 @@ def xav_a64_csp_br_tgt(ins: list[Any]) -> Any:
     else:
         return None
 
-# Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*`, the bounds, divide, stack,
-# fuel, capability and out-of-memory traps.
+# Verifier noreturn routine set (`bl` of one is followed by `brk #0`): every `rt_err_*` except returning `rt_err_i64_msg`,
+# plus the bounds, divide, stack, fuel, capability and out-of-memory traps.
 def xav_a64_csp_noreturn_p(lbl: Any) -> bool:
     return (
-        al_or(
-            xav_str_starts_with_p(lbl, "rt_err_"),
-            lambda: (
-                al_equal(lbl, "rt_prim_oob") or
-                (
-                    al_equal(lbl, "rt_prim_oob_val") or
+        (
+            al_or(
+                xav_str_starts_with_p(lbl, "rt_err_"),
+                lambda: (
+                    al_equal(lbl, "rt_prim_oob") or
                     (
-                        al_equal(lbl, "rt_div_zero") or
+                        al_equal(lbl, "rt_prim_oob_val") or
                         (
-                            al_equal(lbl, "rt_sb_stack_err") or
+                            al_equal(lbl, "rt_div_zero") or
                             (
-                                al_equal(lbl, "rt_sandbox_fuel_err") or
+                                al_equal(lbl, "rt_sb_stack_err") or
                                 (
-                                    al_equal(lbl, "rt_sb_cap_err") or
-                                    (al_equal(lbl, "rt_gc_oom") or al_equal(lbl, "rt_fatal_str"))
+                                    al_equal(lbl, "rt_sandbox_fuel_err") or
+                                    (
+                                        al_equal(lbl, "rt_sb_cap_err") or
+                                        (al_equal(lbl, "rt_gc_oom") or al_equal(lbl, "rt_fatal_str"))
+                                    )
                                 )
                             )
                         )
                     )
                 )
             )
+            if (not al_equal(lbl, "rt_err_i64_msg"))
+            else None
         )
         if stringp(lbl)
         else None
@@ -3475,34 +3479,269 @@ def xav_a64_bcs_orig_reg(imap: list[Any], k: int, lim: int, rstr: int, ssl: int)
         else:
             return xav_a64_bcs_orig_reg(imap, al_wrap((k + 1)), lim, rstr, ssl)
 
-# True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word (not frame/TCB/sp-off).
-def xav_a64_sa_str_len_ld_p(op: str, off: int, rb, xlens: XaiStrIntMap, spm: int, tcm: int, sp_off) -> bool:
+# True when `sub` is a tag-5 vector subtype whose `[rb + 3]` word is an immutable 64-bit integer element count.
+# local
+def xav_a64_sa_vec_sub_p(sub: Any) -> bool:
+    return (
+        (
+            al_bool(al_num_eq(sub, 56)) or
+            (
+                al_bool(al_num_eq(sub, 88)) or
+                (
+                    al_bool(al_num_eq(sub, 104)) or
+                    (al_bool(al_num_eq(sub, 136)) or (al_bool(al_num_eq(sub, 184)) or al_bool(al_num_eq(sub, 248))))
+                )
+            )
+        )
+        if al_truthy(fixnump(sub))
+        else None
+    )
+
+# Backward scan in `[lo, k]` confirming straight-line dominating `(and-bm t2 rb 0 2; cmp-i t2 5; bcond ne)` and
+# `(ldur-x t rb -5; and-bm t t 61 4; cmp-i t vec-sub; bcond ne)` guards on `rb` with no intervening label, call,
+# store, or write to `rb`.
+# local
+def xav_a64_sa_vec_len_guard_p(imap: list[Any], k: int, lo: int, rb: int, sub_ok: bool) -> bool:
+    if (k < lo):
+        return None
+    else:
+        ins = al_at(imap, k)
+        op = head(ins)
+        if al_truthy((lambda __xar_k: (True if al_equal(__xar_k, sym("lbl")) or al_equal(__xar_k, sym("b")) or al_equal(__xar_k, sym("b-far")) or al_equal(__xar_k, sym("bl")) or al_equal(__xar_k, sym("blr")) or al_equal(__xar_k, sym("br")) or al_equal(__xar_k, sym("ret")) or al_equal(__xar_k, sym("brk")) or al_equal(__xar_k, sym("stur-x")) or al_equal(__xar_k, sym("str-x")) or al_equal(__xar_k, sym("stp-off")) or al_equal(__xar_k, sym("str-d")) or al_equal(__xar_k, sym("stur-d")) or al_equal(__xar_k, sym("stp-d-off")) or al_equal(__xar_k, sym("str-w")) or al_equal(__xar_k, sym("stur-w")) or al_equal(__xar_k, sym("str-b")) or al_equal(__xar_k, sym("stur-b")) or al_equal(__xar_k, sym("str-h")) or al_equal(__xar_k, sym("stur-h")) or al_equal(__xar_k, sym("str-s")) or al_equal(__xar_k, sym("stur-s")) or al_equal(__xar_k, sym("str-q")) or al_equal(__xar_k, sym("stur-q")) or al_equal(__xar_k, sym("stp-q-off")) or al_equal(__xar_k, sym("str-rx")) or al_equal(__xar_k, sym("str-rb")) or al_equal(__xar_k, sym("str-rw")) or al_equal(__xar_k, sym("str-rd")) or al_equal(__xar_k, sym("str-rh")) else None))(op)):
+            return None
+        elif (not al_num_eq((xav_a64_gpr_write_mask(ins) & xav_bit(rb)), 0)):
+            return None
+        elif ((not al_truthy(sub_ok)) and
+            (k >= 3) and
+            al_eq(op, sym("bcond")) and
+            al_equal(xav_i1(ins), "ne") and
+            al_truthy((
+                lambda i1, i2, i3:
+                    (
+                        (
+                            (
+                                lambda t1:
+                                    (
+                                        (
+                                            al_bool((t1 >= 0)) and
+                                            (
+                                                al_bool((t1 < 30)) and
+                                                (
+                                                    al_bool((not al_num_eq(t1, rb))) and
+                                                    (
+                                                        al_eq(head(i2), sym("and-bm")) and
+                                                        (
+                                                            al_equal(xav_i1(i2), t1) and
+                                                            (
+                                                                al_equal(xav_i2(i2), t1) and
+                                                                (
+                                                                    al_equal(xav_i3(i2), 61) and
+                                                                    (
+                                                                        al_equal(xav_i4(i2), 4) and
+                                                                        (
+                                                                            al_eq(head(i3), sym("ldur-x")) and
+                                                                            (al_equal(xav_i1(i3), t1) and (al_equal(xav_i2(i3), rb) and al_equal(xav_i3(i3), -5)))
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                        if al_truthy(fixnump(t1))
+                                        else None
+                                    )
+                            )(xav_i1(i1))
+                            if al_truthy(xav_a64_sa_vec_sub_p(xav_i2(i1)))
+                            else None
+                        )
+                        if al_eq(head(i1), sym("cmp-i"))
+                        else None
+                    )
+            )(al_at(imap, al_wrap((k - 1))), al_at(imap, al_wrap((k - 2))), al_at(imap, al_wrap((k - 3)))))):
+            return xav_a64_sa_vec_len_guard_p(imap, al_wrap((k - 4)), lo, rb, True)
+        elif (al_truthy(sub_ok) and
+            (k >= 2) and
+            al_eq(op, sym("bcond")) and
+            al_equal(xav_i1(ins), "ne") and
+            al_truthy((
+                lambda i1, i2:
+                    (
+                        (
+                            (
+                                lambda t2:
+                                    (
+                                        (
+                                            al_bool((t2 >= 0)) and
+                                            (
+                                                al_bool((t2 < 30)) and
+                                                (
+                                                    al_bool((not al_num_eq(t2, rb))) and
+                                                    (
+                                                        al_eq(head(i2), sym("and-bm")) and
+                                                        (
+                                                            al_equal(xav_i1(i2), t2) and
+                                                            (al_equal(xav_i2(i2), rb) and (al_equal(xav_i3(i2), 0) and al_equal(xav_i4(i2), 2)))
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                        if al_truthy(fixnump(t2))
+                                        else None
+                                    )
+                            )(xav_i1(i1))
+                            if al_equal(xav_i2(i1), 5)
+                            else None
+                        )
+                        if al_eq(head(i1), sym("cmp-i"))
+                        else None
+                    )
+            )(al_at(imap, al_wrap((k - 1))), al_at(imap, al_wrap((k - 2)))))):
+            return True
+        else:
+            return xav_a64_sa_vec_len_guard_p(imap, al_wrap((k - 1)), lo, rb, sub_ok)
+
+# True when `(ldur-x d rb 6)` reads a verified-AIR-L string length word, or `(ldur-x d rb 3)` reads a length word
+# of a straight-line tag-5 vector-subtype-guarded register (never frame/TCB/sp-off).
+def xav_a64_sa_str_len_ld_p(op: str, off: int, rb, xlens: XaiStrIntMap, spm: int, tcm: int, sp_off, imap: list[Any], idx: int) -> bool:
     return (
         (
             (
                 (
                     (
-                        al_bool((rb >= 0)) and
                         (
-                            al_bool((rb < 28)) and
                             (
-                                al_bool(al_num_eq(((spm | tcm) & xav_bit(rb)), 0)) and
-                                (al_bool((sp_off is None)) or al_bool((not (rb in sp_off))))
+                                True
+                                if (al_num_eq(off, 6) and (al_len(xlens) > 0))
+                                else (
+                                    (
+                                        xav_a64_sa_vec_len_guard_p(imap, al_wrap((idx - 1)), (al_wrap((idx - 24)) if (al_wrap((idx - 24)) > 0) else 0), rb, None)
+                                        if (idx > 5)
+                                        else None
+                                    )
+                                    if al_num_eq(off, 3)
+                                    else None
+                                )
                             )
+                            if ((sp_off is None) or (not (rb in sp_off)))
+                            else None
                         )
+                        if al_num_eq(((spm | tcm) & xav_bit(rb)), 0)
+                        else None
                     )
-                    if al_truthy(fixnump(rb))
+                    if (rb < 28)
                     else None
                 )
-                if (al_len(xlens) > 0)
+                if (rb >= 0)
                 else None
             )
-            if al_num_eq(off, 6)
+            if al_truthy(fixnump(rb))
             else None
         )
         if al_eq(op, sym("ldur-x"))
         else None
     )
+
+# Compute tag-7 fixnum-proven mask for `(and-bm rd rn 0 2)`: for in-place `rd == rn`, expand live copies of `rn`
+# before `rd` is overwritten and clear `rd`'s own bit.
+def xav_a64_gc_andbm_t7_mask(rd: int, rn: int, om: XaiIntIntMap, exp_m: int) -> int:
+    b = ((exp_m if al_num_eq(rd, rn) else xav_bit(rn)) | al_map_get_or(om, rn, 0))
+    if ((rd >= 0) and (rd < 31)):
+        return (b & (xav_bit(rd) ^ -1))
+    else:
+        return b
+
+# Drop or narrow `orr-m` entries affected by GPR write mask `wm` (narrowing `700..780` tag-test bitmasks when only
+# a subset of tested registers is overwritten, and deleting when the tag/boolean register itself is written).
+def xav_a64_gc_orrm_kill(ks: list[Any], om: XaiIntIntMap, wm: int) -> XaiIntIntMap:
+    if (ks is None):
+        return om
+    else:
+        k = head(ks)
+        v = om.get(k)
+        if (((k >= 700) and (k < 731)) or ((k >= 750) and (k < 781))):
+            r = (al_wrap((k - 750)) if (k >= 750) else al_wrap((k - 700)))
+            if (not al_num_eq((wm & xav_bit(r)), 0)):
+                return xav_a64_gc_orrm_kill(tail(ks), map_del(om, k), wm)
+            elif (not al_num_eq((wm & v), 0)):
+                nv = (v & (wm ^ -1))
+                return xav_a64_gc_orrm_kill(tail(ks), (map_del(om, k) if al_num_eq(nv, 0) else map_put(om, k, nv)), wm)
+            else:
+                return xav_a64_gc_orrm_kill(tail(ks), om, wm)
+        else:
+            hit = ((
+                al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 600)))), 0))) or
+                (
+                    (
+                        al_bool((v >= 10)) and
+                        (al_bool((v <= 40)) and al_bool((not al_num_eq((wm & xav_bit(al_wrap((v - 10)))), 0))))
+                    ) or
+                    (
+                        al_bool((v >= 50)) and
+                        (al_bool((v <= 80)) and al_bool((not al_num_eq((wm & xav_bit(al_wrap((v - 50)))), 0))))
+                    )
+                )
+            ) if ((k >= 600) and (k < 631)) else ((
+                al_bool((not al_num_eq((wm & xav_bit((v >> 5))), 0))) or
+                al_bool((not al_num_eq((wm & xav_bit((v & 31))), 0)))
+            ) if al_num_eq(k, 640) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 512)))), 0))) if ((k >= 512) and (k < 543)) else ((
+                al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 256)))), 0))) or
+                al_bool((not al_num_eq((wm & xav_bit(v)), 0)))
+            ) if ((k >= 256) and (k < 287)) else (al_bool((not al_num_eq((wm & xav_bit(al_wrap((k - 64)))), 0))) if ((k >= 64) and (k < 95)) else (al_bool((not al_num_eq((wm & xav_bit(v)), 0))) if (al_num_eq(k, 130) or al_num_eq(k, 132)) else ((al_bool((not al_num_eq((wm & xav_bit(k)), 0))) or al_bool((not al_num_eq((wm & v), 0)))) if ((k >= 0) and (k < 31)) else None)))))))
+            return xav_a64_gc_orrm_kill(tail(ks), (map_del(om, k) if al_truthy(hit) else om), wm)
+
+# Intersect two `orr-m` maps at a CFG join: bitmask-intersect `700..780` tag-proof sets, exact-match all other keys.
+def xav_a64_gc_om_inter(ks: list[Any], a: XaiIntIntMap, b: XaiIntIntMap, acc: XaiIntIntMap) -> XaiIntIntMap:
+    if (ks is None):
+        return acc
+    else:
+        k = head(ks)
+        if (not (k in b)):
+            return xav_a64_gc_om_inter(tail(ks), a, b, acc)
+        else:
+            va = a.get(k)
+            vb = b.get(k)
+            if (((k >= 700) and (k < 731)) or ((k >= 750) and (k < 781))):
+                nv = (va & vb)
+                return xav_a64_gc_om_inter(tail(ks), a, b, (acc if al_num_eq(nv, 0) else map_put(acc, k, nv)))
+            elif al_num_eq(va, vb):
+                return xav_a64_gc_om_inter(tail(ks), a, b, map_put(acc, k, va))
+            else:
+                return xav_a64_gc_om_inter(tail(ks), a, b, acc)
+
+# Preserve callee-saved (`x19..x25`, mask `66584576`) `700..780` tag-proof entries across a call (ABI preserves
+# `x19..x25`, and GC relocation preserves low 3 tag bits of `x19..x22`).
+def xav_a64_gc_om_call_keep(ks: list[Any], om: XaiIntIntMap, acc: XaiIntIntMap) -> XaiIntIntMap:
+    if (ks is None):
+        return acc
+    else:
+        k = head(ks)
+        if (((k >= 719) and (k <= 725)) or ((k >= 769) and (k <= 775))):
+            nv = (om.get(k) & 66584576)
+            return xav_a64_gc_om_call_keep(tail(ks), om, (acc if al_num_eq(nv, 0) else map_put(acc, k, nv)))
+        else:
+            return xav_a64_gc_om_call_keep(tail(ks), om, acc)
+
+# Record `cset rd eq/ne` tag-test boolean provenance in `om[750+rd]` (`eq`) or `om[700+rd]` (`ne`) when `st0` holds
+# an active NZCV fixnum test (`cinv == -1`, `cfxm != 0`), clearing `rd`'s own bit from the proven register mask.
+def xav_a64_gc_cset_om(st0: list[Any], s1: list[Any], rd: int, cc: Any) -> list[Any]:
+    cfxm = al_at(st0, 12)
+    cinv = al_at(st0, 13)
+    if (al_num_eq(cinv, -1) and (not al_num_eq(cfxm, 0)) and (rd >= 0) and (rd < 31) and stringp(cc)):
+        fm = (cfxm & (xav_bit(rd) ^ -1))
+        if al_num_eq(fm, 0):
+            return s1
+        elif (al_equal(cc, "eq") or al_equal(cc, "e")):
+            return map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((750 + rd)), fm))
+        elif al_equal(cc, "ne"):
+            return map_put(s1, 15, map_put(al_at(s1, 15), al_wrap((700 + rd)), fm))
+        else:
+            return s1
+    else:
+        return s1
 
 # True when `ins` at `imap[i]` is either an `ro` string load or a verified-AIR-L in-bounds tag-2 string payload read.
 def xav_a64_sa_str_pay_ld_p(op: str, ins: list[Any], imap: list[Any], i: int, sp_off, xlens: XaiStrIntMap) -> bool:

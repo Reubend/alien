@@ -2473,7 +2473,12 @@ func xaAirOptLSlInstsNogcP(insts any, i any, n any, selfNm any, partnerNm any, t
 			return alAnd(
 				stringp(rtn),
 				func() any {
-					return alOr(stringEqAt(rtn, 0, "rt_err_"), func() any { return stringEqAt(rtn, 0, "rt_prim_") })
+					return alAnd(
+						(!(alEqual(rtn, "rt_err_i64_msg"))),
+						func() any {
+							return alOr(stringEqAt(rtn, 0, "rt_err_"), func() any { return stringEqAt(rtn, 0, "rt_prim_") })
+						},
+					)
 				},
 			)
 		} else {

@@ -736,33 +736,35 @@ def xav_a64_data_lbl_p(lbl) -> bool:
 # `rt_sandbox_tick` and `rt_sb_chk_cap` return normally).
 def xav_a64_trap_lbl_p(lbl) -> bool:
     return (
-        al_or(
-            xav_trap_label_p(lbl),
-            lambda: al_or(
-                xav_str_starts_with_p(lbl, "rt_err_"),
-                lambda: (
-                    al_equal(lbl, "rt_sb_stack_err") or
-                    (
-                        al_equal(lbl, "rt_sb_cap_err") or
+        (
+            al_or(
+                xav_trap_label_p(lbl),
+                lambda: al_or(
+                    xav_str_starts_with_p(lbl, "rt_err_"),
+                    lambda: (
+                        al_equal(lbl, "rt_sb_stack_err") or
                         (
-                            al_equal(lbl, "rt_sandbox_fuel_err") or
+                            al_equal(lbl, "rt_sb_cap_err") or
                             (
-                                al_equal(lbl, "rt_prim_oob") or
+                                al_equal(lbl, "rt_sandbox_fuel_err") or
                                 (
-                                    al_equal(lbl, "rt_div_zero") or
+                                    al_equal(lbl, "rt_prim_oob") or
                                     (
-                                        al_equal(lbl, "rt_fx_ovf") or
+                                        al_equal(lbl, "rt_div_zero") or
                                         (
-                                            al_equal(lbl, "rt_type_err") or
+                                            al_equal(lbl, "rt_fx_ovf") or
                                             (
-                                                al_equal(lbl, "rt_gc_oom") or
+                                                al_equal(lbl, "rt_type_err") or
                                                 (
-                                                    al_equal(lbl, "rt_fatal_str") or
+                                                    al_equal(lbl, "rt_gc_oom") or
                                                     (
-                                                        al_equal(lbl, "rt_bad_ret") or
+                                                        al_equal(lbl, "rt_fatal_str") or
                                                         (
-                                                            al_equal(lbl, "rt_error") or
-                                                            (al_equal(lbl, "rt_b_error") or al_equal(lbl, "rt_unwind_return"))
+                                                            al_equal(lbl, "rt_bad_ret") or
+                                                            (
+                                                                al_equal(lbl, "rt_error") or
+                                                                (al_equal(lbl, "rt_b_error") or al_equal(lbl, "rt_unwind_return"))
+                                                            )
                                                         )
                                                     )
                                                 )
@@ -775,6 +777,8 @@ def xav_a64_trap_lbl_p(lbl) -> bool:
                     )
                 )
             )
+            if (not al_equal(lbl, "rt_err_i64_msg"))
+            else None
         )
         if stringp(lbl)
         else None
