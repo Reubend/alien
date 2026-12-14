@@ -153,7 +153,9 @@
                  (fx= (oe/omniconfig-t-vocab c) 152064)))
     (check! "A2: invalid configs are rejected"
             (and (eq (car (oe/omni-parse-config-json "{}")) 'err) (eq (car (oe/omni-parse-config-json "[1,2]")) 'err)
-                 (eq (car (oe/omni-parse-config-json (s/replace-all (mini-config-json) "\"encoder_attention_heads\":20" "\"encoder_attention_heads\":7"))) 'err)))
+                 (eq (car (oe/omni-parse-config-json (s/replace-all (mini-config-json) "\"encoder_attention_heads\":20" "\"encoder_attention_heads\":7"))) 'err)
+                 (eq (car (oe/omni-parse-config-json "{\"thinker_config\":{\"vision_config\":{\"num_position_embeddings\":1152921504606846975},\"audio_config\":{},\"text_config\":{}}}")) 'err)
+                 (eq (car (oe/omni-parse-config-json "{\"thinker_config\":{\"vision_config\":{\"depth\":5000000000000000000},\"audio_config\":{},\"text_config\":{}}}")) 'err)))
     (check! "A3: audio token lengths match HF _get_feat_extract_output_lengths"
             (and (fx= (oe/omni-audio-out-len 672 100) 87) (fx= (oe/omni-audio-out-len 848 100) 110)
                  (fx= (oe/omni-audio-out-len 552 100) 72) (fx= (oe/omni-audio-out-len 100 100) 13)

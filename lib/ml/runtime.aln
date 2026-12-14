@@ -155,7 +155,7 @@
   (def- format-bool-scalar ((val any)) -> (pair sym any)
     (cond
       ((null val) (cons 'ok "0"))
-      ((numberp val) (cons 'ok (if (fx= val 0) "0" "1")))
+      ((fixnump val) (cons 'ok (if (fx= val 0) "0" "1")))
       ((not (stringp val)) (cons 'ok "1"))
       ((or (equal val "0") (equal val "false")) (cons 'ok "0"))
       ((or (equal val "1") (equal val "true")) (cons 'ok "1"))

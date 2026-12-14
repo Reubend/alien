@@ -111,7 +111,11 @@
                  (fx= (q3/q3config-n-heads c30) 32) (fx= (q3/q3config-n-kv c30) 4)
                  (fx= (q3/q3config-head-dim c30) 128) (fx= (q3/q3config-n-experts c30) 128)
                  (fx= (q3/q3config-top-k c30) 8) (fx= (q3/q3config-moe-ffn c30) 768)
-                 (q3/q3-is-moe c30)))))
+                 (q3/q3-is-moe c30)))
+    (check! "config: negative experts, BigInt, and bad GQA rejected"
+            (and (eq (car (q3/q3-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":128,\"num_attention_heads\":2,\"num_key_value_heads\":1,\"head_dim\":64,\"intermediate_size\":-5,\"vocab_size\":100,\"num_experts\":-1}")) 'err)
+                 (eq (car (q3/q3-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":128,\"num_attention_heads\":2,\"num_key_value_heads\":1,\"head_dim\":64,\"intermediate_size\":256,\"vocab_size\":5000000000000000000}")) 'err)
+                 (eq (car (q3/q3-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":128,\"num_attention_heads\":5,\"num_key_value_heads\":3,\"head_dim\":64,\"intermediate_size\":256,\"vocab_size\":100}")) 'err)))))
 
 ;; ---------------------------------------------------------------------------
 ;; 2. Q3_QKNORM_ROPE_KV_WRITE_BF16 kernel parity test

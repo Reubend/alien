@@ -821,8 +821,17 @@
   (let* ((m (must "info" (rt/rt-info sess))) (v (map-get-or m key nil)))
     (if (null v) -1 (s/parse-int-strict v))))
 
+;; Verifies hostile Llama-3 config JSONs (BigInt, bad GQA, OOM layer count, bad eps) fail closed.
+(def- check-config-hostile! () !io
+  (check! "llama3 config: BigInt, bad GQA, huge layers, and non-positive eps rejected"
+          (and (eq (car (l3/l3-parse-config-json "{\"num_hidden_layers\":5000000000000000000}")) 'err)
+               (eq (car (l3/l3-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":10,\"num_attention_heads\":5,\"num_key_value_heads\":3,\"intermediate_size\":8,\"vocab_size\":100}")) 'err)
+               (eq (car (l3/l3-parse-config-json "{\"num_hidden_layers\":1000000000,\"hidden_size\":128,\"num_attention_heads\":4,\"num_key_value_heads\":2,\"intermediate_size\":256,\"vocab_size\":100}")) 'err)
+               (eq (car (l3/l3-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":128,\"num_attention_heads\":4,\"num_key_value_heads\":2,\"intermediate_size\":256,\"vocab_size\":100,\"rms_norm_eps\":0.0}")) 'err))))
+
 ;; Runs CPU and CUDA serving checks using an explicit or source-keyed daemon.
 (def- run-tests! ((dir str) (require-gpu bool)) (!io !fs !fs-ro !net !exec !try)
+  (check-config-hostile!)
   (let* ((override (sh/getenv-or "ALIEN_ML_RT_BIN" ""))
          (rtbin (if (equal override "") (must "build daemon" (rt/rt-build-daemon "." nil)) override)))
     ;; A (CPU daemon): parser and host loads work without CUDA.

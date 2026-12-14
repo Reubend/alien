@@ -75,7 +75,7 @@
       acc
       (let ((v (car xs)))
         (count-valid-loop (cdr xs) ignore-index
-                          (if (and (numberp v) (fx= v ignore-index))
+                          (if (and (fixnump v) (fx= v ignore-index))
                             acc
                             (fx+ acc 1))))))
 

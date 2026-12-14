@@ -526,7 +526,7 @@
                                                  (cast u64 (cast u32 (tid-x)))))
                                    (stride-expr '(* (cast u64 (cast u32 (gdim-x)))
                                                     (cast u64 (cast u32 (bdim-x)))))
-                                   (zero-start (and (numberp start-f) (fx= start-f 0)))
+                                   (zero-start (and (fixnump start-f) (fx= start-f 0)))
                                    (head-bnds (if zero-start
                                                 (list (list end-sym 'i64 (cdr ce)))
                                                 (list (list start-sym 'i64 (cdr cs))
@@ -793,7 +793,7 @@
   ;; (all global writes inside it); sequential routines lower to lane-0 single-thread GPU kernels.
   (def air-routine->gir ((form any) (block-size i64)) -> (pair sym any)
     (cond
-      ((or (not (numberp block-size)) (fx<= block-size 0) (fx> block-size 1024))
+      ((or (not (fixnump block-size)) (fx<= block-size 0) (fx> block-size 1024))
        (err (cat "air_ptx: block-size must be in [1, 1024], got " (str block-size))))
       ((or (not (proper-list-p form)) (fx< (length form) 4))
        (err "air_ptx: expected (routine name (params...) body...)"))

@@ -53,12 +53,20 @@
 ;; Section A: CPU
 ;; ---------------------------------------------------------------------------
 
-(def section-a! ((ckpt str)) -> bool (!io !fs-ro)
+(def section-a! ((ckpt str)) -> bool (!io !fs !fs-ro !exec !try)
   (let ((c (ot/ot-config-tiny)))
     (check! "A1: tiny config is self-consistent (16 codebooks, GQA divides, top-K <= 8)"
             (and (fx= (fxmod 4 (fx/ 4 1)) 0) (fx<= (ot/otconfig-tk c) 8) (fx= (ot/otconfig-te c) 8)))
     (check! "A2: Code2Wav output length = HF chunk length 1920 T - 555 (both-side trimmed transposed convs)"
             (and (fx= (ot/ot-pcm-len c 40) 76245) (fx= (ot/ot-pcm-len c 1) 1365) (fx= (ot/ot-pcm-len c 325) (fx- (fx* 1920 325) 555))))
+    (sh/with-temp-dir "m11-ot-cfg" (lambda ((dir str))
+      (write-file (sh/path-join dir "config.json")
+        "{\"talker_config\":{\"text_config\":{\"num_key_value_heads\":0},\"code_predictor_config\":{}},\"code2wav_config\":{}}")
+      (check! "A2b: hostile ot-parse-config tnkv=0 rejected (no div0)" (eq (car (ot/ot-parse-config dir)) 'err))
+      (write-file (sh/path-join dir "config.json")
+        "{\"talker_config\":{\"text_config\":{\"hidden_size\":5000000000000000000},\"code_predictor_config\":{}},\"code2wav_config\":{}}")
+      (check! "A2c: hostile ot-parse-config BigInt rejected" (eq (car (ot/ot-parse-config dir)) 'err))
+      t))
     (if (fx> (len ckpt) 0)
       (let ((rc (must "config" (ot/ot-parse-config ckpt))))
         (check! "A3: real talker config = 20 layers x 128 experts top-6, d 1024, codec vocab 3072, CP vocab 2048, accept layer 24"

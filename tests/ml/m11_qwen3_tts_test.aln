@@ -46,7 +46,7 @@
 ;; ---------------------------------------------------------------------------
 
 ;; Checks the non-streaming CustomVoice prefill layout on the tiny config.
-(def section-a! () -> bool !io
+(def section-a! () -> bool (!io !fs !fs-ro !exec !try)
   (let* ((c (q/tts-config-tiny))
          (ids (list 151644 77091 198 11 12 13 151645 198 151644 77091 198))
          (rows (q/tts-prompt-rows c ids "tiny" "english"))
@@ -60,6 +60,17 @@
     (let ((auto (q/tts-prompt-rows c ids "tiny" "auto")))
       (check! "A4: language auto uses nothink/think_bos/think_eos (one row shorter)"
               (and (fx= (length (car auto)) 13) (equal (take3 (drop3 (cdr auto))) (list 1004 1005 1006)))))
+    (sh/with-temp-dir "m11-tts-cfg" (lambda ((dir str))
+      (let ((st-dir (sh/path-join dir "speech_tokenizer")))
+        (sh/mkdir-p st-dir)
+        (write-file (sh/path-join dir "config.json")
+          "{\"talker_config\":{\"hidden_size\":0,\"num_attention_heads\":0,\"num_key_value_heads\":0,\"code_predictor_config\":{}}}")
+        (write-file (sh/path-join st-dir "config.json") "{\"decoder_config\":{}}")
+        (check! "A5: hostile tts-parse-config zero dims rejected" (eq (car (q/tts-parse-config dir)) 'err))
+        (write-file (sh/path-join dir "config.json")
+          "{\"talker_config\":{\"hidden_size\":5000000000000000000,\"code_predictor_config\":{}}}")
+        (check! "A6: hostile tts-parse-config BigInt rejected" (eq (car (q/tts-parse-config dir)) 'err))
+        t)))
     t))
 
 ;; First three elements.

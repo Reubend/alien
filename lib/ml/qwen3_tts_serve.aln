@@ -43,24 +43,29 @@
     (dl i64) (dh i64) (df i64) (dnh i64) (dwin i64) (dlat i64) (ddim i64) (dcb i64) (dbins i64) (dnq i64)
     (rates (list i64)) (ups (list i64)) (deps f64) (dtheta f64))
 
+  ;; Reads key as a fixnum i64, returning bad on BigInt overflow or default when absent/non-int.
+  (def- cfg-int ((m any) (key str) (default i64) (bad i64)) -> i64
+    (let ((v (sj/jget-int m key default)))
+      (if (fixnump v) v bad)))
+
   ;; Reads a list of JSON ints (defaulting missing or bad entries to 0).
   (def- jints ((v any)) -> (list i64)
     (cond ((null v) nil) ((vecp v) (jints-vec v 0 nil)) (t nil)))
 
-  ;; Collects vector v[i..] as integers.
+  ;; Collects fixnum elements of vector v[i..] as integers.
   (def- jints-vec ((v any) (i i64) (acc (list i64))) -> (list i64)
     (if (fx>= i (vec-len v)) (reverse acc)
-      (jints-vec v (fx+ i 1) (cons (if (numberp (vec-ref v i)) (vec-ref v i) 0) acc))))
+      (jints-vec v (fx+ i 1) (cons (if (fixnump (vec-ref v i)) (vec-ref v i) 0) acc))))
 
   ;; Copies the integer entries of JSON object m into a (map str i64).
   (def- jmap-int ((m any)) -> (map str i64)
     (if (not (mapp m)) (make-map) (jmap-int-go (map-keys m) m (make-map))))
 
-  ;; Accumulates integer-valued keys.
+  ;; Accumulates fixnum-valued keys.
   (def- jmap-int-go ((ks (list str)) (m any) (acc (map str i64))) -> (map str i64)
     (if (null ks) acc
       (let ((v (get m (car ks))))
-        (jmap-int-go (cdr ks) m (if (numberp v) (put acc (car ks) v) acc)))))
+        (jmap-int-go (cdr ks) m (if (fixnump v) (put acc (car ks) v) acc)))))
 
   ;; Copies string-valued entries (dialect names) of JSON object m.
   (def- jmap-str ((ks (list str)) (m any) (acc (map str str))) -> (map str str)
@@ -70,16 +75,16 @@
 
   ;; Builds the special-id map from the top-level and talker config objects.
   (def- special-ids ((top any) (tc any)) -> (map str i64)
-    (let* ((m0 (put (put (put (make-map) "tts_bos" (sj/jget-int top "tts_bos_token_id" 151672))
-                             "tts_eos" (sj/jget-int top "tts_eos_token_id" 151673))
-                        "tts_pad" (sj/jget-int top "tts_pad_token_id" 151671)))
-           (m1 (put (put (put m0 "codec_bos" (sj/jget-int tc "codec_bos_id" 2149))
-                             "codec_eos" (sj/jget-int tc "codec_eos_token_id" 2150))
-                        "codec_pad" (sj/jget-int tc "codec_pad_id" 2148))))
-      (put (put (put (put m1 "think" (sj/jget-int tc "codec_think_id" 2154))
-                          "nothink" (sj/jget-int tc "codec_nothink_id" 2155))
-                     "think_bos" (sj/jget-int tc "codec_think_bos_id" 2156))
-                "think_eos" (sj/jget-int tc "codec_think_eos_id" 2157))))
+    (let* ((m0 (put (put (put (make-map) "tts_bos" (cfg-int top "tts_bos_token_id" 151672 -1))
+                             "tts_eos" (cfg-int top "tts_eos_token_id" 151673 -1))
+                        "tts_pad" (cfg-int top "tts_pad_token_id" 151671 -1)))
+           (m1 (put (put (put m0 "codec_bos" (cfg-int tc "codec_bos_id" 2149 -1))
+                             "codec_eos" (cfg-int tc "codec_eos_token_id" 2150 -1))
+                        "codec_pad" (cfg-int tc "codec_pad_id" 2148 -1))))
+      (put (put (put (put m1 "think" (cfg-int tc "codec_think_id" 2154 -1))
+                          "nothink" (cfg-int tc "codec_nothink_id" 2155 -1))
+                     "think_bos" (cfg-int tc "codec_think_bos_id" 2156 -1))
+                "think_eos" (cfg-int tc "codec_think_eos_id" 2157 -1))))
 
   ;; Parses config.json + speech_tokenizer/config.json into (ok . TtsConfig) or (err . msg).
   (def tts-parse-config ((dir str)) -> (pair sym any) (!fs-ro)
@@ -95,32 +100,46 @@
             (let ((sd (sj/jget-map tc "spk_is_dialect" nil)))
               (check-config
                 (make-ttsconfig
-                  (sj/jget-int tc "num_hidden_layers" 28) (sj/jget-int tc "hidden_size" 2048)
-                  (sj/jget-int tc "intermediate_size" 6144) (sj/jget-int tc "num_attention_heads" 16)
-                  (sj/jget-int tc "num_key_value_heads" 8) (sj/jget-int tc "vocab_size" 3072)
-                  (sj/jget-int tc "text_vocab_size" 151936)
-                  (sj/jget-int cc "num_hidden_layers" 5) (sj/jget-int cc "hidden_size" 1024)
-                  (sj/jget-int cc "intermediate_size" 3072) (sj/jget-int cc "num_attention_heads" 16)
-                  (sj/jget-int cc "num_key_value_heads" 8) (sj/jget-int cc "vocab_size" 2048)
+                  (cfg-int tc "num_hidden_layers" 28 -1) (cfg-int tc "hidden_size" 2048 -1)
+                  (cfg-int tc "intermediate_size" 6144 -1) (cfg-int tc "num_attention_heads" 16 -1)
+                  (cfg-int tc "num_key_value_heads" 8 -1) (cfg-int tc "vocab_size" 3072 -1)
+                  (cfg-int tc "text_vocab_size" 151936 -1)
+                  (cfg-int cc "num_hidden_layers" 5 -1) (cfg-int cc "hidden_size" 1024 -1)
+                  (cfg-int cc "intermediate_size" 3072 -1) (cfg-int cc "num_attention_heads" 16 -1)
+                  (cfg-int cc "num_key_value_heads" 8 -1) (cfg-int cc "vocab_size" 2048 -1)
                   (sj/jget-f64 tc "rms_norm_eps" 0.000001) (sj/jget-f64 tc "rope_theta" 1000000.0)
                   (special-ids top tc) (jmap-int (sj/jget-map tc "spk_id" nil))
                   (jmap-int (sj/jget-map tc "codec_language_id" nil))
                   (if (mapp sd) (jmap-str (map-keys sd) sd (make-map)) (make-map))
-                  (sj/jget-int dc "num_hidden_layers" 8) (sj/jget-int dc "hidden_size" 512)
-                  (sj/jget-int dc "intermediate_size" 1024) (sj/jget-int dc "num_attention_heads" 16)
-                  (sj/jget-int dc "sliding_window" 72) (sj/jget-int dc "latent_dim" 1024)
-                  (sj/jget-int dc "decoder_dim" 1536) (sj/jget-int dc "codebook_dim" 512)
-                  (sj/jget-int dc "codebook_size" 2048) (sj/jget-int dc "num_quantizers" 16)
+                  (cfg-int dc "num_hidden_layers" 8 -1) (cfg-int dc "hidden_size" 512 -1)
+                  (cfg-int dc "intermediate_size" 1024 -1) (cfg-int dc "num_attention_heads" 16 -1)
+                  (cfg-int dc "sliding_window" 72 -1) (cfg-int dc "latent_dim" 1024 -1)
+                  (cfg-int dc "decoder_dim" 1536 -1) (cfg-int dc "codebook_dim" 512 -1)
+                  (cfg-int dc "codebook_size" 2048 -1) (cfg-int dc "num_quantizers" 16 -1)
                   (jints (sj/jget-vec dc "upsample_rates" nil)) (jints (sj/jget-vec dc "upsampling_ratios" nil))
                   (sj/jget-f64 dc "rms_norm_eps" 0.00001) (sj/jget-f64 dc "rope_theta" 10000.0)))))))))
 
   ;; Validates the architecture invariants the kernels rely on (head_dim 128 / 64, GQA 2, 16 codebooks).
   (def- check-config ((c TtsConfig)) -> (pair sym any)
-    (if (and (fx= (fx* 128 (ttsconfig-tnh c)) (ttsconfig-td c)) (fx= (ttsconfig-tnh c) (fx* 2 (ttsconfig-tnkv c)))
-             (fx= (ttsconfig-cnh c) (fx* 2 (ttsconfig-cnkv c))) (fx= (fxmod (ttsconfig-cd c) 256) 0)
-             (fx= (fxmod (ttsconfig-tf c) 8) 0) (fx= (fxmod (ttsconfig-cf c) 8) 0) (fx= (ttsconfig-dnq c) 16)
-             (fx= (length (ttsconfig-rates c)) 4) (fx= (length (ttsconfig-ups c)) 2) (fx<= (ttsconfig-tv c) 4096)
-             (fx<= (ttsconfig-cv c) 4096) (fx= (ttsconfig-dcb c) 512))
+    (if (and (fx>= (ttsconfig-tl c) 1) (fx<= (ttsconfig-tl c) 1024)
+             (fx>= (ttsconfig-tnh c) 2) (fx>= (ttsconfig-tnkv c) 1)
+             (fx= (fx* 128 (ttsconfig-tnh c)) (ttsconfig-td c)) (fx= (ttsconfig-tnh c) (fx* 2 (ttsconfig-tnkv c)))
+             (fx>= (ttsconfig-cl c) 1) (fx<= (ttsconfig-cl c) 1024)
+             (fx>= (ttsconfig-cnh c) 2) (fx>= (ttsconfig-cnkv c) 1)
+             (fx= (ttsconfig-cnh c) (fx* 2 (ttsconfig-cnkv c)))
+             (fx>= (ttsconfig-cd c) 256) (fx= (fxmod (ttsconfig-cd c) 256) 0)
+             (fx>= (ttsconfig-tf c) 8) (fx= (fxmod (ttsconfig-tf c) 8) 0)
+             (fx>= (ttsconfig-cf c) 8) (fx= (fxmod (ttsconfig-cf c) 8) 0)
+             (fx>= (ttsconfig-dl c) 1) (fx<= (ttsconfig-dl c) 1024)
+             (fx>= (ttsconfig-dh c) 1) (fx>= (ttsconfig-df c) 1) (fx>= (ttsconfig-dnh c) 1)
+             (fx>= (ttsconfig-dwin c) 1) (fx>= (ttsconfig-dlat c) 1) (fx>= (ttsconfig-ddim c) 1)
+             (fx>= (ttsconfig-dbins c) 1) (fx= (ttsconfig-dnq c) 16)
+             (fx= (length (ttsconfig-rates c)) 4) (fx= (length (ttsconfig-ups c)) 2)
+             (fx>= (ttsconfig-tv c) 1) (fx<= (ttsconfig-tv c) 4096)
+             (fx>= (ttsconfig-txv c) 1) (fx<= (ttsconfig-txv c) 16777216)
+             (fx>= (ttsconfig-cv c) 1) (fx<= (ttsconfig-cv c) 4096) (fx= (ttsconfig-dcb c) 512)
+             (f64> (ttsconfig-eps c) 0.0) (f64> (ttsconfig-theta c) 0.0)
+             (f64> (ttsconfig-deps c) 0.0) (f64> (ttsconfig-dtheta c) 0.0))
       (cons 'ok c)
       (cons 'err "tts-parse-config: unsupported Qwen3-TTS architecture variant")))
 

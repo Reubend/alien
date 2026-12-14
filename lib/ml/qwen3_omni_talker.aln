@@ -48,21 +48,26 @@
     (rates (list i64)) (ups (list i64)) (deps f64) (dtheta f64)
     (ids (map str i64)) (spk (map str i64)))
 
+  ;; Reads key as a fixnum i64, returning bad on BigInt overflow or default when absent/non-int.
+  (def- cfg-int ((m any) (key str) (default i64) (bad i64)) -> i64
+    (let ((v (sj/jget-int m key default)))
+      (if (fixnump v) v bad)))
+
   ;; Integer list of a JSON vector (bad entries -> 0).
   (def- jints ((v any)) -> (list i64)
     (if (vecp v) (jints-go v 0 nil) nil))
 
-  ;; Collects v[i..].
+  ;; Collects fixnum elements of v[i..].
   (def- jints-go ((v any) (i i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i (vec-len v)) (reverse acc) (jints-go v (fx+ i 1) (cons (if (numberp (vec-ref v i)) (vec-ref v i) 0) acc))))
+    (if (fx>= i (vec-len v)) (reverse acc) (jints-go v (fx+ i 1) (cons (if (fixnump (vec-ref v i)) (vec-ref v i) 0) acc))))
 
   ;; Integer-valued entries of a JSON object.
   (def- jmap-int ((m any)) -> (map str i64)
     (if (mapp m) (jmap-go (map-keys m) m (make-map)) (make-map)))
 
-  ;; Accumulates integer-valued keys.
+  ;; Accumulates fixnum-valued keys.
   (def- jmap-go ((ks (list str)) (m any) (acc (map str i64))) -> (map str i64)
-    (if (null ks) acc (let ((v (get m (car ks)))) (jmap-go (cdr ks) m (if (numberp v) (put acc (car ks) v) acc)))))
+    (if (null ks) acc (let ((v (get m (car ks)))) (jmap-go (cdr ks) m (if (fixnump v) (put acc (car ks) v) acc)))))
 
   ;; Puts (key . value) pairs into a map.
   (def- put-all ((m (map str i64)) (kvs (list any))) -> (map str i64)
@@ -71,15 +76,15 @@
   ;; Special token ids from the top-level and talker config objects.
   (def- special-ids ((top any) (tc any)) -> (map str i64)
     (put-all (make-map)
-             (list (cons "tts_bos" (sj/jget-int top "tts_bos_token_id" 151672)) (cons "tts_eos" (sj/jget-int top "tts_eos_token_id" 151673))
-                   (cons "tts_pad" (sj/jget-int top "tts_pad_token_id" 151671)) (cons "im_start" (sj/jget-int top "im_start_token_id" 151644))
-                   (cons "system" (sj/jget-int top "system_token_id" 8948)) (cons "user" (sj/jget-int top "user_token_id" 872))
-                   (cons "assistant" (sj/jget-int top "assistant_token_id" 77091))
-                   (cons "codec_bos" (sj/jget-int tc "codec_bos_id" 2149)) (cons "codec_eos" (sj/jget-int tc "codec_eos_token_id" 2150))
-                   (cons "codec_pad" (sj/jget-int tc "codec_pad_id" 2148)) (cons "nothink" (sj/jget-int tc "codec_nothink_id" 2155))
-                   (cons "think_bos" (sj/jget-int tc "codec_think_bos_id" 2156)) (cons "think_eos" (sj/jget-int tc "codec_think_eos_id" 2157))
-                   (cons "audio" (sj/jget-int tc "audio_token_id" 151675)) (cons "image" (sj/jget-int tc "image_token_id" 151655))
-                   (cons "video" (sj/jget-int tc "video_token_id" 151656)))))
+             (list (cons "tts_bos" (cfg-int top "tts_bos_token_id" 151672 -1)) (cons "tts_eos" (cfg-int top "tts_eos_token_id" 151673 -1))
+                   (cons "tts_pad" (cfg-int top "tts_pad_token_id" 151671 -1)) (cons "im_start" (cfg-int top "im_start_token_id" 151644 -1))
+                   (cons "system" (cfg-int top "system_token_id" 8948 -1)) (cons "user" (cfg-int top "user_token_id" 872 -1))
+                   (cons "assistant" (cfg-int top "assistant_token_id" 77091 -1))
+                   (cons "codec_bos" (cfg-int tc "codec_bos_id" 2149 -1)) (cons "codec_eos" (cfg-int tc "codec_eos_token_id" 2150 -1))
+                   (cons "codec_pad" (cfg-int tc "codec_pad_id" 2148 -1)) (cons "nothink" (cfg-int tc "codec_nothink_id" 2155 -1))
+                   (cons "think_bos" (cfg-int tc "codec_think_bos_id" 2156 -1)) (cons "think_eos" (cfg-int tc "codec_think_eos_id" 2157 -1))
+                   (cons "audio" (cfg-int tc "audio_token_id" 151675 -1)) (cons "image" (cfg-int tc "image_token_id" 151655 -1))
+                   (cons "video" (cfg-int tc "video_token_id" 151656 -1)))))
 
   ;; Parses config.json (talker_config + code2wav_config): (ok . OtConfig) or (err . msg).
   (def ot-parse-config ((dir str)) -> (pair sym any) (!fs-ro)
@@ -99,31 +104,46 @@
     (let* ((rs (sj/jget-map xc "rope_scaling" nil)) (secs (if (mapp rs) (jints (sj/jget-vec rs "mrope_section" nil)) nil))
            (sh (if (fx>= (length secs) 3) (nth 1 secs) 20)) (sw (if (fx>= (length secs) 3) (nth 2 secs) 20)))
       (make-otconfig
-        (sj/jget-int xc "num_hidden_layers" 20) (sj/jget-int xc "hidden_size" 1024) (sj/jget-int xc "num_attention_heads" 16)
-        (sj/jget-int xc "num_key_value_heads" 2) (sj/jget-int xc "vocab_size" 3072) (sj/jget-int xc "num_experts" 128)
-        (sj/jget-int xc "num_experts_per_tok" 6) (sj/jget-int xc "moe_intermediate_size" 384)
-        (sj/jget-int xc "shared_expert_intermediate_size" 768) (sj/jget-int xc "intermediate_size" 2048)
-        (sj/jget-int tc "thinker_hidden_size" 2048) (sj/jget-f64 xc "rms_norm_eps" 0.000001) (sj/jget-f64 xc "rope_theta" 1000000.0)
-        sh sw (sj/jget-int tc "accept_hidden_layer" 24)
-        (sj/jget-int cc "num_hidden_layers" 5) (sj/jget-int cc "hidden_size" 1024) (sj/jget-int cc "intermediate_size" 3072)
-        (sj/jget-int cc "num_attention_heads" 16) (sj/jget-int cc "num_key_value_heads" 8) (sj/jget-int cc "vocab_size" 2048)
+        (cfg-int xc "num_hidden_layers" 20 -1) (cfg-int xc "hidden_size" 1024 -1) (cfg-int xc "num_attention_heads" 16 -1)
+        (cfg-int xc "num_key_value_heads" 2 -1) (cfg-int xc "vocab_size" 3072 -1) (cfg-int xc "num_experts" 128 -1)
+        (cfg-int xc "num_experts_per_tok" 6 -1) (cfg-int xc "moe_intermediate_size" 384 -1)
+        (cfg-int xc "shared_expert_intermediate_size" 768 -1) (cfg-int xc "intermediate_size" 2048 -1)
+        (cfg-int tc "thinker_hidden_size" 2048 -1) (sj/jget-f64 xc "rms_norm_eps" 0.000001) (sj/jget-f64 xc "rope_theta" 1000000.0)
+        sh sw (cfg-int tc "accept_hidden_layer" 24 -1)
+        (cfg-int cc "num_hidden_layers" 5 -1) (cfg-int cc "hidden_size" 1024 -1) (cfg-int cc "intermediate_size" 3072 -1)
+        (cfg-int cc "num_attention_heads" 16 -1) (cfg-int cc "num_key_value_heads" 8 -1) (cfg-int cc "vocab_size" 2048 -1)
         (sj/jget-f64 cc "rms_norm_eps" 0.000001) (sj/jget-f64 cc "rope_theta" 1000000.0)
-        (sj/jget-int dc "num_hidden_layers" 8) (sj/jget-int dc "hidden_size" 1024) (sj/jget-int dc "intermediate_size" 3072)
-        (sj/jget-int dc "num_attention_heads" 16) (sj/jget-int dc "sliding_window" 72) (sj/jget-int dc "decoder_dim" 1536)
-        (sj/jget-int dc "codebook_size" 2048) (sj/jget-int dc "num_quantizers" 16)
+        (cfg-int dc "num_hidden_layers" 8 -1) (cfg-int dc "hidden_size" 1024 -1) (cfg-int dc "intermediate_size" 3072 -1)
+        (cfg-int dc "num_attention_heads" 16 -1) (cfg-int dc "sliding_window" 72 -1) (cfg-int dc "decoder_dim" 1536 -1)
+        (cfg-int dc "codebook_size" 2048 -1) (cfg-int dc "num_quantizers" 16 -1)
         (jints (sj/jget-vec dc "upsample_rates" nil)) (jints (sj/jget-vec dc "upsampling_ratios" nil))
         (sj/jget-f64 dc "rms_norm_eps" 0.00001) (sj/jget-f64 dc "rope_theta" 10000.0)
         (special-ids top tc) (jmap-int (sj/jget-map tc "speaker_id" nil)))))
 
   ;; Validates the invariants the kernels rely on (head_dim 128 talker / CP and 64 Code2Wav, GQA, MoE tiling).
   (def- check-config ((c OtConfig)) -> (pair sym any)
-    (if (and (fx= (fxmod (otconfig-tnh c) (otconfig-tnkv c)) 0) (fx<= (fx/ (otconfig-tnh c) (otconfig-tnkv c)) 32)
-             (fx= (fxmod (otconfig-td c) 256) 0) (fx<= (otconfig-td c) 4096) (fx<= (otconfig-te c) 128) (fx<= (otconfig-tk c) 8)
-             (fx= (fxmod (otconfig-ti c) 128) 0) (fx= (fxmod (otconfig-tsi c) 256) 0) (fx<= (otconfig-tv c) 4096)
-             (fx= (otconfig-cnh c) (fx* 2 (otconfig-cnkv c))) (fx= (fxmod (otconfig-cd c) 256) 0) (fx<= (otconfig-cv c) 4096)
-             (fx= (fxmod (otconfig-cf c) 256) 0) (fx= (otconfig-dh c) (fx* 64 (otconfig-dnh c))) (fx= (otconfig-dnq c) 16)
-             (fx= (length (otconfig-rates c)) 4) (fx= (length (otconfig-ups c)) 2) (fx= (fxmod (otconfig-ddim c) 16) 0)
-             (fx<= (fx+ (fx* (otconfig-tk c) (otconfig-ti c)) (otconfig-tsi c)) 8192))
+    (if (and (fx>= (otconfig-tl c) 1) (fx<= (otconfig-tl c) 1024)
+             (fx>= (otconfig-tnh c) 1) (fx>= (otconfig-tnkv c) 1)
+             (fx= (fxmod (otconfig-tnh c) (otconfig-tnkv c)) 0) (fx<= (fx/ (otconfig-tnh c) (otconfig-tnkv c)) 32)
+             (fx>= (otconfig-td c) 256) (fx= (fxmod (otconfig-td c) 256) 0) (fx<= (otconfig-td c) 4096)
+             (fx>= (otconfig-te c) 1) (fx<= (otconfig-te c) 128) (fx>= (otconfig-tk c) 1) (fx<= (otconfig-tk c) 8)
+             (fx<= (otconfig-tk c) (otconfig-te c)) (fx>= (otconfig-ti c) 128) (fx= (fxmod (otconfig-ti c) 128) 0)
+             (fx>= (otconfig-tsi c) 256) (fx= (fxmod (otconfig-tsi c) 256) 0)
+             (fx>= (otconfig-tv c) 1) (fx<= (otconfig-tv c) 4096)
+             (fx>= (otconfig-cl c) 1) (fx<= (otconfig-cl c) 1024)
+             (fx>= (otconfig-cnh c) 2) (fx>= (otconfig-cnkv c) 1) (fx= (otconfig-cnh c) (fx* 2 (otconfig-cnkv c)))
+             (fx>= (otconfig-cd c) 256) (fx= (fxmod (otconfig-cd c) 256) 0) (fx<= (otconfig-cd c) 4096)
+             (fx>= (otconfig-cv c) 1) (fx<= (otconfig-cv c) 4096)
+             (fx>= (otconfig-cf c) 256) (fx= (fxmod (otconfig-cf c) 256) 0)
+             (fx>= (otconfig-dl c) 1) (fx<= (otconfig-dl c) 1024)
+             (fx>= (otconfig-dnh c) 1) (fx= (otconfig-dh c) (fx* 64 (otconfig-dnh c)))
+             (fx>= (otconfig-df c) 1) (fx>= (otconfig-dwin c) 1) (fx>= (otconfig-dcb c) 1) (fx= (otconfig-dnq c) 16)
+             (fx= (length (otconfig-rates c)) 4) (fx= (length (otconfig-ups c)) 2)
+             (fx>= (otconfig-ddim c) 16) (fx= (fxmod (otconfig-ddim c) 16) 0)
+             (fx<= (fx+ (fx* (otconfig-tk c) (otconfig-ti c)) (otconfig-tsi c)) 8192)
+             (f64> (otconfig-eps c) 0.0) (f64> (otconfig-theta c) 0.0)
+             (f64> (otconfig-ceps c) 0.0) (f64> (otconfig-ctheta c) 0.0)
+             (f64> (otconfig-deps c) 0.0) (f64> (otconfig-dtheta c) 0.0))
       (cons 'ok c)
       (cons 'err "ot-parse-config: unsupported Qwen3-Omni talker variant")))
 

@@ -19,6 +19,9 @@
 (import ml.ptx_emit :as ptx)
 (import ml.runtime :as rt)
 (import ml.exec_rt :as xrt)
+(import ml.exec_wire :as ew)
+(import ml.fuse_rt_util :as fru)
+(import ml.dist_train :as dtr)
 (import ml.cuda_fuse_lower :as fz)
 
 ;; ---------------------------------------------------------------------------
@@ -467,6 +470,15 @@
            (stored-plans (count-stored ns ctx 0)))
       (assert-true "AdamW updates fuse m/v as stored extra outputs" (fx>= stored-plans (length ks)))
       (print (cat "  [OK] " (str stored-plans) " multi-output (stored member) groups planned for " (str (length ks)) " params")))
+    ;; BigInt scalar safety across wire formatters, constant folding, and dist_train counters.
+    (let* ((big 5000000000000000000)
+           (x0 (ten/tensor-zeros '(2) 'i64))
+           (c-big (ten/tensor-full '(2) 'i64 big))
+           (sum-big (ops/t-add x0 c-big)))
+      (assert-eq "exec_wire bool BigInt" (cons 'ok "1") (ew/format-fill-scalar 'bool big))
+      (assert-eq "fuse_rt_util bool BigInt" (cons 'ok "1") (fru/format-wire-scalar 'bool big))
+      (assert-true "cuda_fuse_lower fz-alias-fold BigInt no crash" (not (null (fz/fz-alias-fold sum-big (map)))))
+      (assert-eq "dist_train count-valid-loop BigInt" 3 (dtr/count-valid-loop (list 1 big 2) -100 0)))
     t))
 
 ;; Counts planned groups that write at least one stored extra output.
