@@ -947,7 +947,7 @@
                                    "nfilt: invalid prediction or observation Jacobian")))
                          (t
                           (let ((l11 (f64sqrt dd1)))
-                            (if (all-if (f64> a00 1.0e-10) (f64< a00 1.0e10) (f64> dd1 (f64* 1.0e-8 a11)) (f64< a11 1.0e10))
+                            (if (all-if (f64> a00 1.0e-10) (f64< a00 1.0e10) (f64> a11 1.0e-10) (f64< a11 1.0e10) (f64> dd1 (f64* 1.0e-8 a11)))
                               (let* ((il0 (f64/ 1.0 l00)) (il1 (f64/ 1.0 l11)) (lt (f64* l10 il0))
                                      (si11 (f64* il1 il1)) (si10 (f64- 0.0 (f64* lt si11)))
                                      (si00 (f64+ (f64* il0 il0) (f64* (f64* lt lt) si11)))
