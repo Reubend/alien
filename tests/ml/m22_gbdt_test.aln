@@ -428,6 +428,42 @@
                 (lambda () (gb/gbdt-fit-margin x2 y2 w2 2 1 m2 (gb/make-gbdtcfg 1 1 4 100.0 1.0 0.1 1.0 1 42))))))
     0))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Test 7: Forged ObliviousTree, cyclic/OOB LeafTree, and oversized-n predict pre-alloc bombs fail closed.
+(def test-forged-models-and-cycles () -> i64 !try
+  (let* ((x (mk-f64 (list 1.0 0.0 2.0 0.0)))
+         (y (mk-f64 (list 0.0 1.0)))
+         (w (mk-f64 (list 1.0 1.0)))
+         (cfg (gb/make-gbdtcfg 1 2 4 0.1 1.0 0.1 1.0 0 42))
+         (m1 (gb/gbdt-fit x y w 2 2 cfg))
+         (t0 (at (gb/gbdtmodel-trees m1) 0))
+         (bad-t0-feat (forge-put t0 2 (i64-vec-make 2 999)))
+         (bad-t0-depth (forge-put t0 1 11))
+         (bad-m1-feat (forge-put m1 5 (vec bad-t0-feat)))
+         (bad-m1-depth (forge-put m1 5 (vec bad-t0-depth)))
+         (m2 (gb/gbdt-fit-leafwise x y w 2 2 2 cfg))
+         (lt0 (at (gb/leafgbdtmodel-trees m2) 0))
+         (cyc-lt (forge-put (forge-put (forge-put lt0 2 (i64-vec-make 1 0)) 4 (i64-vec-make 1 0)) 5 (i64-vec-make 1 0)))
+         (oob-lt (forge-put lt0 2 (i64-vec-make (gb/leaftree-n-nodes lt0) 999)))
+         (cyc-m2 (forge-put m2 5 (vec cyc-lt)))
+         (oob-m2 (forge-put m2 5 (vec oob-lt)))
+         (_1 (assert-err-prefix "forged-ob-feat" "gbdt-predict: invalid ObliviousTree in model"
+               (lambda () (gb/gbdt-predict bad-m1-feat x 2))))
+         (_2 (assert-err-prefix "forged-ob-depth" "gbdt-predict: invalid ObliviousTree in model"
+               (lambda () (gb/gbdt-predict bad-m1-depth x 2))))
+         (_3 (assert-err-prefix "forged-lw-cycle" "gbdt-predict-leafwise: invalid or cyclic LeafTree in model"
+               (lambda () (gb/gbdt-predict-leafwise cyc-m2 x 2))))
+         (_4 (assert-err-prefix "forged-lw-oob" "gbdt-predict-leafwise: invalid or cyclic LeafTree in model"
+               (lambda () (gb/gbdt-predict-leafwise oob-m2 x 2))))
+         (_5 (assert-err-prefix "pred-ob-oversized-n" "gbdt-predict: length != n*d"
+               (lambda () (gb/gbdt-predict m1 x 50000000))))
+         (_6 (assert-err-prefix "pred-lw-oversized-n" "gbdt-predict-leafwise: length != n*d"
+               (lambda () (gb/gbdt-predict-leafwise m2 x 50000000)))))
+    0))
+
 (def main () -> str !try
   (let* ((_1 (test-exact-mse-newton))
          (_2 (test-xor-logloss))
@@ -435,5 +471,6 @@
          (_4 (test-leafwise-gbdt))
          (_5 (test-numerical-hardening))
          (_5b (test-underflow-and-scale-pins))
-         (_6 (test-validation-and-bounds)))
+         (_6 (test-validation-and-bounds))
+         (_7 (test-forged-models-and-cycles)))
     "M22_GBDT_OK"))

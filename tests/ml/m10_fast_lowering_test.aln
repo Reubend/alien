@@ -8,6 +8,7 @@
 (import ml.hf_gpt2 :as gpt)
 (import ml.runtime :as rt)
 (import ml.exec_rt :as xrt)
+(import ml.cpu_lower :as cl)
 
 ;; Fails at the first violated lowering invariant.
 (def- check ((label str) (ok bool)) -> bool
@@ -75,6 +76,24 @@
     (check "require advertised CPU capability" (and (not (xrt/cpu-fused-verbs-enabled (map)))
                                                  (xrt/cpu-fused-verbs-enabled (put (map) "cpu_fused" "1"))))))
 
+;; Builds a k-deep ReLU tensor DAG chain to verify strictly O(1)-stack lowering on Wasm32 --wasm-no-tail-call.
+(def- build-deep-relu-chain ((x ten/Tensor) (k i64)) -> ten/Tensor
+  (if (fx<= k 0) x (build-deep-relu-chain (ops/t-relu x) (fx- k 1))))
+
+;; Verifies ml.cpu_lower/run-via lowers a 2,000-node DAG in O(1) stack with exact emitted op count.
+(def- check-deep-cpu-lower-stack () -> bool
+  (let* ((x0 (ten/tensor-from-f32-list '(2) '(1.0 2.0)))
+         (y (build-deep-relu-chain x0 2000))
+         (res (cl/run-via (list y) nil nil
+                (lambda ((_t ten/Tensor)) -> (pair sym any) (cons 'ok 1))
+                (lambda ((_don (list i64)) (_outs (list i64)) (ops-list (list str))) -> (pair sym any)
+                  (if (fx= (length ops-list) 2000) (cons 'ok (list 99)) (cons 'err "bad-op-count")))
+                (lambda ((_h i64)) -> (pair sym any) (cons 'ok t))
+                (lambda ((_tn ten/Tensor) (_op sym) (_ins (list ten/Tensor)) (_refs (list str))
+                         (_attrs any) (_ops (list str)) (_nr i64)) -> any
+                  (cons 'err "unexpected-fallback")))))
+    (check "deep 2000-node cpu_lower O(1) stack" (eq (car res) 'ok))))
+
 ;; Exercises the same primitive graph with host evaluation, graph capture, and reverse AD.
 (def pure-main () -> i64
   (let* ((x (ten/tensor-from-f32-list '(2 2) '(1.0 2.0 3.0 4.0)))
@@ -91,6 +110,7 @@
          (actual-expand (cadr (at (ten/tensor-node scaled) 2)))
          (dx (ag/grad (lambda ((a ten/Tensor)) -> ten/Tensor (ops/t-sum (f a) nil nil)) x)))
     (check-wire)
+    (check-deep-cpu-lower-stack)
     (check "hint attaches to composite" (and (not (null hint)) (eq (ops/cpufusion-verb hint) 'gelu-tanh-fwd)))
     (check "capture still sees primitive nodes" (fx> (gr/graph-op-count g) 10))
     (check "scalar view retains canonical ID and valid nonzero offset"
