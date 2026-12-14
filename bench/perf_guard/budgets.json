@@ -71,7 +71,7 @@
         "runtime.awfy_richards.median_us": 3183,
         "runtime.awfy_sieve.insns": 1586701516,
         "runtime.awfy_sieve.median_us": 18954,
-        "runtime.hot_hpack.insns": 330600121,
+        "runtime.hot_hpack.insns": 306249332,
         "runtime.hot_hpack.median_us": 4366,
         "runtime.hot_json.insns": 707315040,
         "runtime.hot_json.median_us": 7305,
