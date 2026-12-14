@@ -502,11 +502,21 @@
               ((o1 !u8-vec) (u8-vec-set aocc pi noa)))
          (fl-paint-pix! r4 o1 lw y y1 (fx+ x 1) x0 x1 sr sg sb sa)))))
 
+  ;; True when a FilterLayerV16 has valid dimensions within [1..4096], <= 524288 px, and backing buffers sized for lw*lh.
+  (def- fl-valid? ((ly FilterLayerV16)) -> bool
+    (let ((lw (filterlayerv16-lw ly)) (lh (filterlayerv16-lh ly)))
+      (and (filterlayerv16-valid ly)
+           (fx>= lw 1) (fx<= lw 4096) (fx>= lh 1) (fx<= lh 4096)
+           (let ((lpx (fx* lw lh)))
+             (and (fx<= lpx 524288)
+                  (fx>= (u8-vec-len (filterlayerv16-rgba ly)) (fxshl lpx 2))
+                  (fx>= (u8-vec-len (filterlayerv16-a-occ ly)) lpx))))))
+
   (def- clone-u8! ((src u8-vec) (dst !u8-vec) (i i64) (n i64)) -> !u8-vec
     (if (fx>= i n) dst (clone-u8! src (u8-vec-set dst i (u8-vec-ref src i)) (fx+ i 1) n)))
 
   (def v16-filter-layer-paint-rect ((ly FilterLayerV16) (rx0 i64) (ry0 i64) (rx1 i64) (ry1 i64) (col i64)) -> FilterLayerV16
-    (if (not (filterlayerv16-valid ly))
+    (if (not (fl-valid? ly))
       ly
       (let* ((lw (filterlayerv16-lw ly)) (lh (filterlayerv16-lh ly))
              (lx0 (iclamp (fx- rx0 (filterlayerv16-x0 ly)) 0 lw))
@@ -551,7 +561,7 @@
          (fl-merge-go! r4 o1 plw px0 py0 crgba caocc clw cx0 cy0 y y1 (fx+ x 1) x0 x1)))))
 
   (def v16-filter-layer-merge-child ((par FilterLayerV16) (ch FilterLayerV16)) -> FilterLayerV16
-    (if (or (not (filterlayerv16-valid par)) (not (filterlayerv16-valid ch)))
+    (if (or (not (fl-valid? par)) (not (fl-valid? ch)))
       par
       (let* ((px0 (filterlayerv16-x0 par)) (py0 (filterlayerv16-y0 par))
              (plw (filterlayerv16-lw par)) (plh (filterlayerv16-lh par))
@@ -649,19 +659,22 @@
 
   ;; Run color ops + separable 2-pass blur on isolated layer (device-px radius `dev-r`).
   (def v16-filter-layer-run-ops ((ly FilterLayerV16) (sp FilterSpecV16) (dpr-q4 i64)) -> FilterLayerV16
-    (if (not (filterlayerv16-valid ly))
+    (if (not (fl-valid? ly))
       ly
       (let* ((lw (filterlayerv16-lw ly)) (lh (filterlayerv16-lh ly))
-             (n (u8-vec-len (filterlayerv16-rgba ly)))
+             (lpx (fx* lw lh))
+             (n (fxshl lpx 2))
              (c0 (fl-color-go! (clone-u8! (filterlayerv16-rgba ly) (u8-vec-make n 0) 0 n)
                    0 n (filterspecv16-gray-pct sp) (filterspecv16-bright-pct sp) (filterspecv16-cont-pct sp)))
-             (dev-r (if (fx<= (filterspecv16-blur-r sp) 0) 0 (imin 24 (v16-div-ceil (fx* (filterspecv16-blur-r sp) dpr-q4) 16)))))
+             (br (iclamp (filterspecv16-blur-r sp) 0 64))
+             (dq (iclamp dpr-q4 0 64))
+             (dev-r (if (or (fx<= br 0) (fx<= dq 0)) 0 (imin 24 (v16-div-ceil (fx* br dq) 16)))))
         (if (fx<= dev-r 0)
           (make-filterlayerv16 (filterlayerv16-x0 ly) (filterlayerv16-y0 ly) lw lh c0 (filterlayerv16-a-occ ly) t)
           (let* ((win (fx+ (fxshl dev-r 1) 1))
                  (tmp (blur-h-all! c0 (u8-vec-make n 0) lw lh 0 dev-r win))
                  (pr (blur-v-all! tmp (u8-vec-make n 0)
-                       (clone-u8! (filterlayerv16-a-occ ly) (u8-vec-make (u8-vec-len (filterlayerv16-a-occ ly)) 0) 0 (u8-vec-len (filterlayerv16-a-occ ly)))
+                       (clone-u8! (filterlayerv16-a-occ ly) (u8-vec-make lpx 0) 0 lpx)
                        lw lh 0 0 dev-r win)))
             (make-filterlayerv16 (filterlayerv16-x0 ly) (filterlayerv16-y0 ly) lw lh (car pr) (cdr pr) t))))))
 
@@ -688,7 +701,7 @@
              (fl-blit-fb-go! f4 dev-w rgba lw lx0 ly0 y y1 (fx+ x 1) x0 x1)))))))
 
   (def v16-filter-layer-composite-fb! ((fb !u8-vec) (dev-w i64) (dev-h i64) (ly FilterLayerV16)) -> !u8-vec
-    (if (not (filterlayerv16-valid ly))
+    (if (not (fl-valid? ly))
       fb
       (let* ((lx0 (filterlayerv16-x0 ly)) (ly0 (filterlayerv16-y0 ly))
              (x0 (imax 0 lx0)) (y0 (imax 0 ly0))

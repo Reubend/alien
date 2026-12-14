@@ -131,43 +131,45 @@
   ;; One CMap token: a hex string (bytes), an array of hex strings, or a keyword.
   (data CTok (CHex (v str)) (CArr (xs (list str))) (CKw (w str)) (CEnd))
 
-  ;; Reads the next CMap token, skipping names, numbers, dictionaries and other values.
-  (def- ctok ((s str) (p i64) (n i64)) -> (values CTok i64)
+  ;; Reads the next CMap token, skipping names, numbers, dictionaries and other values, bounded by rem-arr hex entries.
+  (def- ctok ((s str) (p i64) (n i64) (rem-arr i64)) -> (values CTok i64)
     (let ((q (po/skip-ws s p n)))
       (cond
         ((fx>= q n) (values (CEnd) n))
         ((and (fx= (byte s q) 60) (fx< (fx+ q 1) n) (not (fx= (byte s (fx+ q 1)) 60)))
          (bind ((o po/Obj) (q2 i64)) (po/parse-hex-at s (fx+ q 1) n)
            (match o ((po/PStr v) (values (CHex v) q2)) (_ (values (CKw "") (fx+ q 1))))))
-        ((fx= (byte s q) 91) (cmap-arr s (fx+ q 1) n 0 nil))
+        ((fx= (byte s q) 91) (cmap-arr s (fx+ q 1) n 0 rem-arr nil))
         ((po/regular? (byte s q)) (let ((e (po/scan-regular s q n))) (values (CKw (sub s q e)) e)))
         (t (bind ((o po/Obj) (q2 i64)) (po/parse-value s q n 0 (po/default-limits))
              (values (CKw "") (if (fx> q2 q) q2 (fx+ q 1))))))))
 
-  ;; Array of hex strings up to ']', capping stored entries at 100000 so crafted CMaps cannot blow up heap memory.
-  (def- cmap-arr ((s str) (p i64) (n i64) (cnt i64) (acc (list str))) -> (values CTok i64)
+  ;; Array of hex strings up to ']', capping stored entries at cap so crafted CMaps cannot blow up heap memory.
+  (def- cmap-arr ((s str) (p i64) (n i64) (cnt i64) (cap i64) (acc (list str))) -> (values CTok i64)
     (let ((q (po/skip-ws s p n)))
       (cond ((fx>= q n) (values (CArr (reverse acc)) n))
             ((fx= (byte s q) 93) (values (CArr (reverse acc)) (fx+ q 1)))
             ((fx= (byte s q) 60)
-             (if (fx>= cnt 100000)
+             (if (fx>= cnt cap)
                (let ((cl (bytes-find-byte-in s (fx+ q 1) n 62)))
-                 (if (fx< cl 0) (values (CArr (reverse acc)) n) (cmap-arr s (fx+ cl 1) n cnt acc)))
+                 (if (fx< cl 0) (values (CArr (reverse acc)) n) (cmap-arr s (fx+ cl 1) n cnt cap acc)))
                (bind ((o po/Obj) (q2 i64)) (po/parse-hex-at s (fx+ q 1) n)
                  (match o
-                   ((po/PStr v) (cmap-arr s q2 n (fx+ cnt 1) (cons v acc)))
-                   (_ (cmap-arr s q2 n cnt acc))))))
-            (t (cmap-arr s (fx+ q 1) n cnt acc)))))
+                   ((po/PStr v) (cmap-arr s q2 n (fx+ cnt 1) cap (cons v acc)))
+                   (_ (cmap-arr s q2 n cnt cap acc))))))
+            (t (cmap-arr s (fx+ q 1) n cnt cap acc)))))
 
   ;; Adds a mapping unless the map already holds 100000 entries (pypdf's cap).
   (def- cm-put ((m (map i64 str)) (code i64) (v str)) -> (map i64 str)
     (if (fx>= (len m) 100000) m (put m code v)))
 
-  ;; bfrange with a starting destination: consecutive codes map to consecutive UTF-16 values. A destination longer
-  ;; than 4 bytes keeps its leading bytes and counts up in its last 4.
-  (def- range-seq ((m (map i64 str)) (a i64) (b i64) (prefix str) (c i64) (width i64)) -> (map i64 str)
-    (if (or (fx> a b) (fx>= (len m) 100000)) m
-      (range-seq (cm-put m a (utf16-to-utf8 (cat prefix (be-bytes c width)) 0 (strbuf-new 8))) (fx+ a 1) b prefix (fx+ c 1) width)))
+  ;; bfrange with a starting destination: consecutive codes map to consecutive UTF-16 values under cumulative entry budget rem.
+  ;; A destination longer than 4 bytes keeps its leading bytes and counts up in its last 4.
+  (def- range-seq ((m (map i64 str)) (a i64) (b i64) (prefix str) (c i64) (width i64) (rem i64))
+      -> (values (map i64 str) i64)
+    (if (or (fx> a b) (fx<= rem 0) (fx>= (len m) 100000)) (values m rem)
+      (range-seq (cm-put m a (utf16-to-utf8 (cat prefix (be-bytes c width)) 0 (strbuf-new 8)))
+                 (fx+ a 1) b prefix (fx+ c 1) width (fx- rem 1))))
 
   ;; The low width bytes of v, big-endian.
   (def- be-bytes ((v i64) (width i64)) -> str (strbuf-to-str (be-push (strbuf-new width) v (fx- width 1))))
@@ -176,51 +178,63 @@
   (def- be-push ((sb !strbuf) (v i64) (k i64)) -> !strbuf
     (if (fx< k 0) sb (be-push (strbuf-push-byte! sb (fxand (fxshr v (fx* k 8)) 255)) v (fx- k 1))))
 
-  ;; bfrange with an array of destinations (decoded like bfchar destinations; entries over 64 bytes are skipped).
-  (def- range-arr ((m (map i64 str)) (a i64) (xs (list str))) -> (map i64 str)
-    (if (or (null xs) (fx>= (len m) 100000)) m
-      (range-arr (if (fx> (len (car xs)) 64) m (cm-put m a (dest-str (car xs)))) (fx+ a 1) (cdr xs))))
+  ;; bfrange with an array of destinations under cumulative entry budget rem (entries over 64 bytes are skipped).
+  (def- range-arr ((m (map i64 str)) (a i64) (xs (list str)) (rem i64)) -> (values (map i64 str) i64)
+    (if (or (null xs) (fx<= rem 0) (fx>= (len m) 100000)) (values m rem)
+      (range-arr (if (fx> (len (car xs)) 64) m (cm-put m a (dest-str (car xs)))) (fx+ a 1) (cdr xs) (fx- rem 1))))
 
-  ;; Section state while parsing a CMap: 0 outside, 1 in bfchar, 2 in bfrange.
-  (def- cmap-loop ((s str) (p i64) (n i64) (mode i64) (pend (list CTok)) (m (map i64 str)) (k i64)) -> (map i64 str)
-    (bind ((t0 CTok) (q i64)) (ctok s p n)
-      (if (fx> k 2000000) m
+  ;; Section state while parsing a CMap: 0 outside, 1 in bfchar, 2 in bfrange; rem bounds cumulative processed mappings.
+  (def- cmap-loop ((s str) (p i64) (n i64) (mode i64) (pend (list CTok)) (m (map i64 str)) (k i64) (rem i64)) -> (map i64 str)
+    (if (or (fx> k 2000000) (fx<= rem 0)) m
+      (bind ((t0 CTok) (q i64)) (ctok s p n rem)
         (match t0
           ((CEnd) m)
-          ((CKw w) (cond ((equal w "beginbfchar") (cmap-loop s q n 1 nil m (fx+ k 1)))
-                         ((equal w "beginbfrange") (cmap-loop s q n 2 nil m (fx+ k 1)))
-                         ((or (equal w "endbfchar") (equal w "endbfrange")) (cmap-loop s q n 0 nil m (fx+ k 1)))
-                         (t (cmap-loop s q n mode pend m (fx+ k 1)))))
-          (_ (if (fx= mode 0) (cmap-loop s q n mode nil m (fx+ k 1))
+          ((CKw w) (cond ((equal w "beginbfchar") (cmap-loop s q n 1 nil m (fx+ k 1) rem))
+                         ((equal w "beginbfrange") (cmap-loop s q n 2 nil m (fx+ k 1) rem))
+                         ((or (equal w "endbfchar") (equal w "endbfrange")) (cmap-loop s q n 0 nil m (fx+ k 1) rem))
+                         (t (cmap-loop s q n mode pend m (fx+ k 1) rem))))
+          (_ (if (fx= mode 0) (cmap-loop s q n mode nil m (fx+ k 1) rem)
                (let ((pend2 (cons t0 pend)))
                  (cond
-                   ((and (fx= mode 1) (fx= (length pend2) 2)) (cmap-loop s q n mode nil (bfchar m (reverse pend2)) (fx+ k 1)))
-                   ((and (fx= mode 2) (fx= (length pend2) 3)) (cmap-loop s q n mode nil (bfrange m (reverse pend2)) (fx+ k 1)))
-                   (t (cmap-loop s q n mode pend2 m (fx+ k 1)))))))))))
+                   ((and (fx= mode 1) (fx= (length pend2) 2))
+                    (bind ((m2 (map i64 str)) (r2 i64)) (bfchar m (reverse pend2) rem)
+                      (cmap-loop s q n mode nil m2 (fx+ k 1) r2)))
+                   ((and (fx= mode 2) (fx= (length pend2) 3))
+                    (bind ((m2 (map i64 str)) (r2 i64)) (bfrange m (reverse pend2) rem)
+                      (cmap-loop s q n mode nil m2 (fx+ k 1) r2)))
+                   (t (cmap-loop s q n mode pend2 m (fx+ k 1) rem))))))))))
 
-  ;; Applies one bfchar pair (destinations over 64 bytes are skipped).
-  (def- bfchar ((m (map i64 str)) (ts (list CTok))) -> (map i64 str)
-    (match (car ts)
-      ((CHex src) (match (car (cdr ts)) ((CHex dst) (if (fx> (len dst) 64) m (cm-put m (code-of src) (dest-str dst)))) (_ m)))
-      (_ m)))
+  ;; Applies one bfchar pair under cumulative entry budget rem (destinations over 64 bytes are skipped).
+  (def- bfchar ((m (map i64 str)) (ts (list CTok)) (rem i64)) -> (values (map i64 str) i64)
+    (if (fx<= rem 0) (values m 0)
+      (match (car ts)
+        ((CHex src)
+         (match (car (cdr ts))
+           ((CHex dst) (if (fx> (len dst) 64) (values m (fx- rem 1))
+                         (values (cm-put m (code-of src) (dest-str dst)) (fx- rem 1))))
+           (_ (values m rem))))
+        (_ (values m rem)))))
 
-  ;; Applies one bfrange triple.
-  (def- bfrange ((m (map i64 str)) (ts (list CTok))) -> (map i64 str)
-    (match (car ts)
-      ((CHex lo) (match (car (cdr ts))
-                   ((CHex hi) (let ((a (code-of lo)) (b (code-of hi)))
-                                (if (fx> (fx- b a) 100000) m
-                                  (match (car (cdr (cdr ts)))
-                                    ((CHex dst) (cond ((fx> (len dst) 64) m)
-                                                      ((fx> (len dst) 4) (range-seq m a b (sub dst 0 (fx- (len dst) 4)) (code-of (sub dst (fx- (len dst) 4) (len dst))) 4))
-                                                      (t (range-seq m a b "" (code-of dst) (if (fx> (len dst) 2) (len dst) 2)))))
-                                    ((CArr xs) (range-arr m a xs))
-                                    (_ m)))))
-                   (_ m)))
-      (_ m)))
+  ;; Applies one bfrange triple under cumulative entry budget rem so repeated overlapping ranges cannot loop past 100k ops.
+  (def- bfrange ((m (map i64 str)) (ts (list CTok)) (rem i64)) -> (values (map i64 str) i64)
+    (if (fx<= rem 0) (values m 0)
+      (match (car ts)
+        ((CHex lo) (match (car (cdr ts))
+                     ((CHex hi) (let ((a (code-of lo)) (b (code-of hi)))
+                                  (if (fx> (fx- b a) 100000) (values m rem)
+                                    (match (car (cdr (cdr ts)))
+                                      ((CHex dst) (cond ((fx> (len dst) 64) (values m rem))
+                                                        ((fx> (len dst) 4)
+                                                         (range-seq m a b (sub dst 0 (fx- (len dst) 4))
+                                                                    (code-of (sub dst (fx- (len dst) 4) (len dst))) 4 rem))
+                                                        (t (range-seq m a b "" (code-of dst) (if (fx> (len dst) 2) (len dst) 2) rem))))
+                                      ((CArr xs) (range-arr m a xs rem))
+                                      (_ (values m rem))))))
+                     (_ (values m rem))))
+        (_ (values m rem)))))
 
-  ;; Parses the bfchar and bfrange sections of a ToUnicode CMap into code -> UTF-8 text.
-  (def parse-cmap ((s str)) -> (map i64 str) (cmap-loop s 0 (len s) 0 nil (map) 0))
+  ;; Parses the bfchar and bfrange sections of a ToUnicode CMap into code -> UTF-8 text (capped at 100k processed entries).
+  (def parse-cmap ((s str)) -> (map i64 str) (cmap-loop s 0 (len s) 0 nil (map) 0 100000))
 
   ;; ---------------------------------------------------------------------------
   ;; Fonts

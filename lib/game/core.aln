@@ -636,9 +636,24 @@
         (f64-vec-make 0 0.0)
         (read-f64-loop b off 0 n lo hi (f64-vec-make cap 0.0)))))
 
+  ;; Inner checked-bounds loop for ag-pack-u8-vec.
+  (def- pack-u8-loop ((sb !strbuf) (v u8-vec) (i i64) (n i64)) -> !strbuf
+    (if (fx>= i n) sb (pack-u8-loop (strbuf-push-byte! sb (u8-vec-ref v i)) v (fx+ i 1) n)))
+
+  ;; Append u8-vec slice [i..n) into sb, clamping out-of-range bounds fail-closed.
   (def ag-pack-u8-vec ((sb !strbuf) (v u8-vec) (i i64) (n i64)) -> !strbuf
-    (if (fx>= i n) sb (ag-pack-u8-vec (strbuf-push-byte! sb (u8-vec-ref v i)) v (fx+ i 1) n)))
+    (let* ((vl (len v))
+           (lo (if (fx< i 0) 0 i))
+           (hi (if (fx> n vl) vl n)))
+      (if (fx>= lo hi) sb (pack-u8-loop sb v lo hi))))
+
+  ;; Inner checked-bounds loop for ag-pack-f64-vec.
+  (def- pack-f64-loop ((sb !strbuf) (v f64-vec) (i i64) (n i64)) -> !strbuf
+    (if (fx>= i n) sb (pack-f64-loop (strbuf-push-f64! sb (f64-vec-ref v i)) v (fx+ i 1) n)))
 
   ;; Bit-preserving f64-vec packer: preserves exact IEEE-754 bits so restore validation catches any non-canonical -0.0/NaN/Inf.
   (def ag-pack-f64-vec ((sb !strbuf) (v f64-vec) (i i64) (n i64)) -> !strbuf
-    (if (fx>= i n) sb (ag-pack-f64-vec (strbuf-push-f64! sb (f64-vec-ref v i)) v (fx+ i 1) n))))
+    (let* ((vl (len v))
+           (lo (if (fx< i 0) 0 i))
+           (hi (if (fx> n vl) vl n)))
+      (if (fx>= lo hi) sb (pack-f64-loop sb v lo hi)))))

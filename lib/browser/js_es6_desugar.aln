@@ -434,9 +434,13 @@
           ((fx= c 125) (if (fx= dep 1) i (find-block-close s (fx+ i 1) n (fx- dep 1))))
           (t (find-block-close s (fx+ i 1) n dep))))))
 
-  ;; Precomputed O(N) bracket-close and closure-count index built lazily on first `for` in a pass.
-  ;; `btab` maps `{` -> matching `}` and `(` -> matching `)` (-1 when unclosed); `cpre[k]` counts closures in `[0..k)`.
-  (struct ForIndex (btab i64-vec) (cpre i64-vec))
+  ;; Open-paren stack frame recording index plus outer `{` and `[` depths for O(1) top-level separator marking.
+  (struct PFrame (idx i64) (bd i64) (kd i64))
+
+  ;; Precomputed O(N) bracket-close, closure-count, and paren-separator index built lazily on first `for` in a pass.
+  ;; `btab` maps `{` -> matching `}` and `(` -> matching `)` (-1 when unclosed); `cpre[k]` counts closures in `[0..k)`;
+  ;; `psep[p0] == 1` iff a top-level `,`, `;`, or unbalanced `]`/`}` appears directly inside the `(...)` opened at `p0`.
+  (struct ForIndex (btab i64-vec) (cpre i64-vec) (psep u8-vec))
 
   ;; Prefix-sum a 0/1 closure-mark byte vector into an (n+1)-element `i64-vec` in O(N).
   (def- marks-to-prefix ((marks u8-vec) (i i64) (n i64) (acc i64) (out !i64-vec)) -> i64-vec
@@ -445,62 +449,84 @@
       (let ((a1 (fx+ acc (u8-vec-ref marks i))))
         (marks-to-prefix marks (fx+ i 1) n a1 (i64-vec-set out (fx+ i 1) a1)))))
 
-  ;; Single lexer-aware O(N) pass matching `(`/`)` and `{`/`}` and marking closure tokens (`=>`, un-dotted `function`,
-  ;; or templates whose `${...}` interpolations contain a closure).
-  (def- build-for-index-go ((s str) (i i64) (n i64) (pstk (list i64)) (bstk (list i64))
-                            (btab !i64-vec) (marks !u8-vec)) -> ForIndex
+  ;; Mark `psep` on the innermost open `(` when a separator or unbalanced closer hits its direct depth.
+  (def- mark-psep ((pstk (list PFrame)) (bdep i64) (kdep i64) (psep !u8-vec)) -> !u8-vec
+    (if (null pstk)
+      psep
+      (let ((pf (car pstk)))
+        (if (and (fx= bdep (pframe-bd pf)) (fx= kdep (pframe-kd pf)))
+          (u8-vec-set psep (pframe-idx pf) 1)
+          psep))))
+
+  ;; Single lexer-aware O(N) pass matching `(`/`)` and `{`/`}`, marking closure tokens (`=>`, un-dotted `function`,
+  ;; or templates whose `${...}` interpolations contain a closure), and marking top-level `,`/`;`/unbalanced closers per `(`.
+  (def- build-for-index-go ((s str) (i i64) (n i64) (pstk (list PFrame)) (bstk (list i64))
+                            (bdep i64) (kdep i64) (btab !i64-vec) (marks !u8-vec) (psep !u8-vec)) -> ForIndex
     (if (fx>= i n)
-      (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)))
+      (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)) psep)
       (let ((c (byte s i)))
         (cond
           ((and (fx= c 47) (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 47))
-           (build-for-index-go s (skip-line-comment s (fx+ i 2) n) n pstk bstk btab marks))
+           (build-for-index-go s (skip-line-comment s (fx+ i 2) n) n pstk bstk bdep kdep btab marks psep))
           ((and (fx= c 47) (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) 42))
            (let ((ni (skip-block-comment s (fx+ i 2) n)))
              (if (fx< ni 0)
-               (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)))
-               (build-for-index-go s ni n pstk bstk btab marks))))
+               (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)) psep)
+               (build-for-index-go s ni n pstk bstk bdep kdep btab marks psep))))
           ((and (fx= c 47) (regex-can-start? s i))
            (let ((ni (skip-regex-go s (fx+ i 1) n nil)))
              (if (fx< ni 0)
-               (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)))
-               (build-for-index-go s ni n pstk bstk btab marks))))
+               (make-forindex btab (marks-to-prefix marks 0 n 0 (i64-vec-make (fx+ n 1) 0)) psep)
+               (build-for-index-go s ni n pstk bstk bdep kdep btab marks psep))))
           ((or (fx= c 34) (fx= c 39))
-           (build-for-index-go s (skip-quoted s (fx+ i 1) n c) n pstk bstk btab marks))
+           (build-for-index-go s (skip-quoted s (fx+ i 1) n c) n pstk bstk bdep kdep btab marks psep))
           ((fx= c 96)
            (let* ((tc (tpl-scan-closure s (fx+ i 1) n 0))
                   (ni (if (fx>= tc 0) tc (skip-backtick s (fx+ i 1) n 0)))
                   ((m1 !u8-vec) (if (fx< tc 0) (u8-vec-set marks i 1) marks)))
-             (build-for-index-go s ni n pstk bstk btab m1)))
+             (build-for-index-go s ni n pstk bstk bdep kdep btab m1 psep)))
           ((fx= c 40)
-           (build-for-index-go s (fx+ i 1) n (cons i pstk) bstk btab marks))
+           (build-for-index-go s (fx+ i 1) n (cons (make-pframe i bdep kdep) pstk) bstk bdep kdep btab marks psep))
           ((fx= c 41)
            (if (null pstk)
-             (build-for-index-go s (fx+ i 1) n nil bstk btab marks)
-             (build-for-index-go s (fx+ i 1) n (cdr pstk) bstk (i64-vec-set btab (car pstk) i) marks)))
+             (build-for-index-go s (fx+ i 1) n nil bstk bdep kdep btab marks psep)
+             (let* ((pf (car pstk))
+                    (pi (pframe-idx pf))
+                    (unbal (or (not (fx= bdep (pframe-bd pf))) (not (fx= kdep (pframe-kd pf)))))
+                    ((ps1 !u8-vec) (if unbal (u8-vec-set psep pi 1) psep)))
+               (build-for-index-go s (fx+ i 1) n (cdr pstk) bstk bdep kdep (i64-vec-set btab pi i) marks ps1))))
+          ((fx= c 91)
+           (build-for-index-go s (fx+ i 1) n pstk bstk bdep (fx+ kdep 1) btab marks psep))
+          ((fx= c 93)
+           (let (((ps1 !u8-vec) (mark-psep pstk bdep kdep psep)))
+             (build-for-index-go s (fx+ i 1) n pstk bstk bdep (if (fx> kdep 0) (fx- kdep 1) 0) btab marks ps1)))
           ((fx= c 123)
-           (build-for-index-go s (fx+ i 1) n pstk (cons i bstk) btab marks))
+           (build-for-index-go s (fx+ i 1) n pstk (cons i bstk) (fx+ bdep 1) kdep btab marks psep))
           ((fx= c 125)
-           (if (null bstk)
-             (build-for-index-go s (fx+ i 1) n pstk nil btab marks)
-             (build-for-index-go s (fx+ i 1) n pstk (cdr bstk) (i64-vec-set btab (car bstk) i) marks)))
+           (let (((ps1 !u8-vec) (mark-psep pstk bdep kdep psep)))
+             (if (null bstk)
+               (build-for-index-go s (fx+ i 1) n pstk nil (if (fx> bdep 0) (fx- bdep 1) 0) kdep btab marks ps1)
+               (build-for-index-go s (fx+ i 1) n pstk (cdr bstk) (if (fx> bdep 0) (fx- bdep 1) 0) kdep
+                                   (i64-vec-set btab (car bstk) i) marks ps1))))
+          ((or (fx= c 44) (fx= c 59))
+           (build-for-index-go s (fx+ i 1) n pstk bstk bdep kdep btab marks (mark-psep pstk bdep kdep psep)))
           ((at-arrow? s i n)
-           (build-for-index-go s (fx+ i 2) n pstk bstk btab (u8-vec-set marks i 1)))
+           (build-for-index-go s (fx+ i 2) n pstk bstk bdep kdep btab (u8-vec-set marks i 1) psep))
           ((ident-start? c)
            (let* ((ie (ident-end s i n))
                   (prev-dot (let ((p (prev-non-ws s (fx- i 1)))) (and (fx>= p 0) (fx= (byte s p) 46))))
                   (is-fn (and (not prev-dot) (fx= (fx- ie i) 8) (string-eq-at s i "function")))
                   ((m1 !u8-vec) (if is-fn (u8-vec-set marks i 1) marks)))
-             (build-for-index-go s ie n pstk bstk btab m1)))
-          (t (build-for-index-go s (fx+ i 1) n pstk bstk btab marks))))))
+             (build-for-index-go s ie n pstk bstk bdep kdep btab m1 psep)))
+          (t (build-for-index-go s (fx+ i 1) n pstk bstk bdep kdep btab marks psep))))))
 
   ;; Build a ForIndex for `s[0..n)` in a single O(N) pass.
   (def- build-for-index ((s str) (n i64)) -> ForIndex
-    (build-for-index-go s 0 n nil nil (i64-vec-make n -1) (u8-vec-make n 0)))
+    (build-for-index-go s 0 n nil nil 0 0 (i64-vec-make n -1) (u8-vec-make n 0) (u8-vec-make n 0)))
 
   ;; Check `for (const|let|var <id> of <expr>) { body }` at index `i`, wrapping the entire desugared loop in
   ;; a single `{var __v18aN=(...);for(...){...}}` block statement with collision-free temporaries.
-  ;; Uses O(1) bracket/closure lookups from `fi` before recursing into `desugar-pass` to prevent O(2^D)/O(N^2) DoS.
+  ;; Uses O(1) bracket/closure/separator lookups from `fi` before recursing into `desugar-pass` to prevent O(2^D)/O(N^2) DoS.
   (def- try-for-of ((v18s (map str bool)) (fi ForIndex) (s str) (i i64) (n i64) (idx i64) (dep i64) (cap i64)) -> (pair i64 str)
     (if (not (and (fx< (fx+ i 4) n) (string-eq-at s i "for") (not (ident-ch? (byte s (fx+ i 3))))))
       (cons -1 "")
@@ -530,7 +556,8 @@
                       ((fx< rb 0) (cons -1 ""))
                       ;; Refuse lexical `const`/`let` for-of BEFORE recursing into `desugar-pass` (blocks O(2^D) blowup).
                       ((and (or (equal kw "const") (equal kw "let")) has-clos) (cons -1 ""))
-                      ((not (fx= (find-arrow-expr-end s e0 (fx+ rp 1) 0 0 0 t) rp)) (cons -1 ""))
+                      ;; O(1) top-level separator/unbalanced-closer check replacing O(N) `find-arrow-expr-end` scan.
+                      ((not (fx= (u8-vec-ref (forindex-psep fi) p0) 0)) (cons -1 ""))
                       (t
                        (match (desugar-pass v18s (sub s e0 rp) (fx+ dep 3) cap)
                          ((res/Err e) (cons -2 e))
