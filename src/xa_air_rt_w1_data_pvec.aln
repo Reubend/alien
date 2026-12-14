@@ -2071,7 +2071,8 @@
           (memcpy (i64->ptr (+ (+ obj 16) i)) (i64->ptr (+ (val->i64 s) 14)) n)
           (ret (i64->val (or obj 5))))))
 
-    ;; Copy a whole string into a checked destination range: frameless in-place path for writable affine targets;
+    ;; Copy a whole string into a checked destination range: frameless in-place path for writable affine targets
+    ;; (1..64 bytes on x86-64 through the frameless rt_w1f_u8_copy_short, memcpy above and on other targets);
     ;; shared, non-writable, or sandboxed destinations tail-call rt_w1d_u8_copy_str_alloc.
     (routine "rt_w1d_u8_copy_str" ((v val) (off val) (s val) (affine i64)) -> (val)
       (attrs noguard)
@@ -2097,6 +2098,8 @@
                          (and (!= (tc-load sandbox) 0) (!= (tc-load sandbox) 3))
                          (u< obj (tc-load old-start)) (u>= obj (tc-load old-bump))))
               (tailcall "rt_w1d_u8_copy_str_alloc" (i64->val vw) i (i64->val ws) n)))
+          (impl (x86-64 (if (u<= n 64) (tailcall "rt_w1f_u8_copy_short" (i64->val vw) (+ (+ vw 11) i) (+ ws 14) n)))
+                (portable (progn)))
           (memcpy (i64->ptr (+ (+ vw 11) i)) (i64->ptr (+ ws 14)) n)
           (ret (i64->val vw)))))
 

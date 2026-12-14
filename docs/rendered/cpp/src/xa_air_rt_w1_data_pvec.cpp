@@ -11445,6 +11445,25 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
             )
           ),
           sexp(
+            al_sym("impl"),
+            sexp(
+              al_sym("x86-64"),
+              sexp(
+                al_sym("if"),
+                sexp(al_sym("u<="), al_sym("n"), int64_t{64}),
+                sexp(
+                  al_sym("tailcall"),
+                  "rt_w1f_u8_copy_short",
+                  sexp(al_sym("i64->val"), al_sym("vw")),
+                  sexp(al_sym("+"), sexp(al_sym("+"), al_sym("vw"), int64_t{11}), al_sym("i")),
+                  sexp(al_sym("+"), al_sym("ws"), int64_t{14}),
+                  al_sym("n")
+                )
+              )
+            ),
+            sexp(al_sym("portable"), sexp(al_sym("progn")))
+          ),
+          sexp(
             al_sym("memcpy"),
             sexp(
               al_sym("i64->ptr"),

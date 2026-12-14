@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 96 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 97 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3707,6 +3707,117 @@ function xaAirRtW1fU8CopyAvxRetRoutine() {
     [sym("attrs"), sym("noguard"), sym("noinline")],
     [sym("call-void"), "rt_w1f_u8_copy_avx", sym("d"), sym("s"), sym("n")],
     [sym("ret"), sym("dst")]
+  ];
+}
+
+/**
+ * Frameless x86-64 1..64-byte copy returning `dst` (the x86-64 in-place `u8-vec-copy-str` tail): overlapping 16, 8,
+ * 4, 2 and 1-byte copies, so every load stays in [s, s + n) and every store in [d, d + n); each size class loads all
+ * its words before its first store, and the ranges must not overlap.
+ */
+// local
+function xaAirRtW1fU8CopyShortRoutine() {
+  return [
+    sym("routine"),
+    "rt_w1f_u8_copy_short",
+    [[sym("dst"), sym("val")], [sym("d"), sym("i64")], [sym("s"), sym("i64")], [sym("n"), sym("i64")]],
+    sym("->"),
+    [sym("val")],
+    [sym("attrs"), sym("noguard")],
+    [
+      sym("let"),
+      [
+        [sym("dp"), sym("ptr"), [sym("i64->ptr"), sym("d")]],
+        [sym("sp"), sym("ptr"), [sym("i64->ptr"), sym("s")]]
+      ],
+      [
+        sym("if"),
+        [sym("u>="), sym("n"), 16n],
+        [
+          sym("let"),
+          [
+            [
+              sym("v0"),
+              [sym("vec"), sym("i8"), 16n],
+              [sym("vload"), [sym("vec"), sym("i8"), 16n], sym("sp"), 0n]
+            ],
+            [
+              sym("v1"),
+              [sym("vec"), sym("i8"), 16n],
+              [sym("vload"), [sym("vec"), sym("i8"), 16n], sym("sp"), [sym("-"), sym("n"), 16n]]
+            ]
+          ],
+          [
+            sym("if"),
+            [sym("u>"), sym("n"), 32n],
+            [
+              sym("let"),
+              [
+                [
+                  sym("v2"),
+                  [sym("vec"), sym("i8"), 16n],
+                  [sym("vload"), [sym("vec"), sym("i8"), 16n], sym("sp"), 16n]
+                ],
+                [
+                  sym("v3"),
+                  [sym("vec"), sym("i8"), 16n],
+                  [sym("vload"), [sym("vec"), sym("i8"), 16n], sym("sp"), [sym("-"), sym("n"), 32n]]
+                ]
+              ],
+              [sym("vstore"), [sym("vec"), sym("i8"), 16n], sym("dp"), 16n, sym("v2")],
+              [sym("vstore"), [sym("vec"), sym("i8"), 16n], sym("dp"), [sym("-"), sym("n"), 32n], sym("v3")]
+            ]
+          ],
+          [sym("vstore"), [sym("vec"), sym("i8"), 16n], sym("dp"), 0n, sym("v0")],
+          [sym("vstore"), [sym("vec"), sym("i8"), 16n], sym("dp"), [sym("-"), sym("n"), 16n], sym("v1")],
+          [sym("ret"), sym("dst")]
+        ]
+      ],
+      [
+        sym("if"),
+        [sym("u>="), sym("n"), 8n],
+        [
+          sym("let"),
+          [
+            [sym("w0"), sym("i64"), [sym("load"), sym("i64"), sym("sp"), 0n]],
+            [sym("w1"), sym("i64"), [sym("load"), sym("i64"), sym("sp"), [sym("-"), sym("n"), 8n]]]
+          ],
+          [sym("store"), sym("i64"), sym("dp"), 0n, sym("w0")],
+          [sym("store"), sym("i64"), sym("dp"), [sym("-"), sym("n"), 8n], sym("w1")],
+          [sym("ret"), sym("dst")]
+        ]
+      ],
+      [
+        sym("if"),
+        [sym("u>="), sym("n"), 4n],
+        [
+          sym("let"),
+          [
+            [sym("w0"), sym("i32"), [sym("load"), sym("i32"), sym("sp"), 0n]],
+            [sym("w1"), sym("i32"), [sym("load"), sym("i32"), sym("sp"), [sym("-"), sym("n"), 4n]]]
+          ],
+          [sym("store"), sym("i32"), sym("dp"), 0n, sym("w0")],
+          [sym("store"), sym("i32"), sym("dp"), [sym("-"), sym("n"), 4n], sym("w1")],
+          [sym("ret"), sym("dst")]
+        ]
+      ],
+      [
+        sym("if"),
+        [sym("u>="), sym("n"), 2n],
+        [
+          sym("let"),
+          [
+            [sym("w0"), sym("i16"), [sym("load"), sym("i16"), sym("sp"), 0n]],
+            [sym("w1"), sym("i16"), [sym("load"), sym("i16"), sym("sp"), [sym("-"), sym("n"), 2n]]]
+          ],
+          [sym("store"), sym("i16"), sym("dp"), 0n, sym("w0")],
+          [sym("store"), sym("i16"), sym("dp"), [sym("-"), sym("n"), 2n], sym("w1")],
+          [sym("ret"), sym("dst")]
+        ]
+      ],
+      [sym("store"), sym("i8"), sym("dp"), 0n, [sym("load"), sym("i8"), sym("sp"), 0n]],
+      [sym("ret"), sym("dst")]
+    ]
   ];
 }
 
@@ -11315,6 +11426,7 @@ function xaAirRtW1fRoutines() {
       xaAirRtW1fFbipU8VecSetU56Routine(),
       xaAirRtW1fU8CopyAvxRoutine(),
       xaAirRtW1fU8CopyAvxRetRoutine(),
+      xaAirRtW1fU8CopyShortRoutine(),
       xaAirRtW1fBlit2dRowsAvxRoutine(),
       xaAirRtW1fU8FillAvxRoutine(),
       xaAirRtW1fU8CopyOverlapRoutine(),

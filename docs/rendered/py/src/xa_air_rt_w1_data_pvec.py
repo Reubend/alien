@@ -7237,6 +7237,25 @@ def xa_air_rt_w1d_pvec_part_19():
                         ]
                     ],
                     [
+                        sym("impl"),
+                        [
+                            sym("x86-64"),
+                            [
+                                sym("if"),
+                                [sym("u<="), sym("n"), 64],
+                                [
+                                    sym("tailcall"),
+                                    "rt_w1f_u8_copy_short",
+                                    [sym("i64->val"), sym("vw")],
+                                    [sym("+"), [sym("+"), sym("vw"), 11], sym("i")],
+                                    [sym("+"), sym("ws"), 14],
+                                    sym("n")
+                                ]
+                            ]
+                        ],
+                        [sym("portable"), [sym("progn")]]
+                    ],
+                    [
                         sym("memcpy"),
                         [sym("i64->ptr"), [sym("+"), [sym("+"), sym("vw"), 11], sym("i")]],
                         [sym("i64->ptr"), [sym("+"), sym("ws"), 14]],

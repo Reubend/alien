@@ -4504,6 +4504,18 @@ xa_air_rt_w1d_pvec_part_19() ->
                             [tailcall, "rt_w1d_u8_copy_str_alloc", ['i64->val', vw], i, ['i64->val', ws], n]
                         ]
                     ],
+                    [
+                        impl,
+                        [
+                            'x86-64',
+                            [
+                                'if',
+                                ['u<=', n, 64],
+                                [tailcall, "rt_w1f_u8_copy_short", ['i64->val', vw], ['+', ['+', vw, 11], i], ['+', ws, 14], n]
+                            ]
+                        ],
+                        [portable, [progn]]
+                    ],
                     [memcpy, ['i64->ptr', ['+', ['+', vw, 11], i]], ['i64->ptr', ['+', ws, 14]], n],
                     [ret, ['i64->val', vw]]
                 ]

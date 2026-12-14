@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 96 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 97 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4973,6 +4973,160 @@ func xaAirRtW1fU8CopyAvxRetRoutine() any {
 		[]any{alSym("attrs"), alSym("noguard"), alSym("noinline")},
 		[]any{alSym("call-void"), "rt_w1f_u8_copy_avx", alSym("d"), alSym("s"), alSym("n")},
 		[]any{alSym("ret"), alSym("dst")},
+	}
+}
+
+// Frameless x86-64 1..64-byte copy returning `dst` (the x86-64 in-place `u8-vec-copy-str` tail): overlapping 16, 8,
+// 4, 2 and 1-byte copies, so every load stays in [s, s + n) and every store in [d, d + n); each size class loads all
+// its words before its first store, and the ranges must not overlap.
+// local
+func xaAirRtW1fU8CopyShortRoutine() any {
+	return []any{
+		alSym("routine"),
+		"rt_w1f_u8_copy_short",
+		[]any{
+			[]any{alSym("dst"), alSym("val")},
+			[]any{alSym("d"), alSym("i64")},
+			[]any{alSym("s"), alSym("i64")},
+			[]any{alSym("n"), alSym("i64")},
+		},
+		alSym("->"),
+		[]any{alSym("val")},
+		[]any{alSym("attrs"), alSym("noguard")},
+		[]any{
+			alSym("let"),
+			[]any{
+				[]any{alSym("dp"), alSym("ptr"), []any{alSym("i64->ptr"), alSym("d")}},
+				[]any{alSym("sp"), alSym("ptr"), []any{alSym("i64->ptr"), alSym("s")}},
+			},
+			[]any{
+				alSym("if"),
+				[]any{alSym("u>="), alSym("n"), 16},
+				[]any{
+					alSym("let"),
+					[]any{
+						[]any{
+							alSym("v0"),
+							[]any{alSym("vec"), alSym("i8"), 16},
+							[]any{alSym("vload"), []any{alSym("vec"), alSym("i8"), 16}, alSym("sp"), 0},
+						},
+						[]any{
+							alSym("v1"),
+							[]any{alSym("vec"), alSym("i8"), 16},
+							[]any{
+								alSym("vload"),
+								[]any{alSym("vec"), alSym("i8"), 16},
+								alSym("sp"),
+								[]any{alSym("-"), alSym("n"), 16},
+							},
+						},
+					},
+					[]any{
+						alSym("if"),
+						[]any{alSym("u>"), alSym("n"), 32},
+						[]any{
+							alSym("let"),
+							[]any{
+								[]any{
+									alSym("v2"),
+									[]any{alSym("vec"), alSym("i8"), 16},
+									[]any{alSym("vload"), []any{alSym("vec"), alSym("i8"), 16}, alSym("sp"), 16},
+								},
+								[]any{
+									alSym("v3"),
+									[]any{alSym("vec"), alSym("i8"), 16},
+									[]any{
+										alSym("vload"),
+										[]any{alSym("vec"), alSym("i8"), 16},
+										alSym("sp"),
+										[]any{alSym("-"), alSym("n"), 32},
+									},
+								},
+							},
+							[]any{alSym("vstore"), []any{alSym("vec"), alSym("i8"), 16}, alSym("dp"), 16, alSym("v2")},
+							[]any{
+								alSym("vstore"),
+								[]any{alSym("vec"), alSym("i8"), 16},
+								alSym("dp"),
+								[]any{alSym("-"), alSym("n"), 32},
+								alSym("v3"),
+							},
+						},
+					},
+					[]any{alSym("vstore"), []any{alSym("vec"), alSym("i8"), 16}, alSym("dp"), 0, alSym("v0")},
+					[]any{
+						alSym("vstore"),
+						[]any{alSym("vec"), alSym("i8"), 16},
+						alSym("dp"),
+						[]any{alSym("-"), alSym("n"), 16},
+						alSym("v1"),
+					},
+					[]any{alSym("ret"), alSym("dst")},
+				},
+			},
+			[]any{
+				alSym("if"),
+				[]any{alSym("u>="), alSym("n"), 8},
+				[]any{
+					alSym("let"),
+					[]any{
+						[]any{alSym("w0"), alSym("i64"), []any{alSym("load"), alSym("i64"), alSym("sp"), 0}},
+						[]any{
+							alSym("w1"),
+							alSym("i64"),
+							[]any{alSym("load"), alSym("i64"), alSym("sp"), []any{alSym("-"), alSym("n"), 8}},
+						},
+					},
+					[]any{alSym("store"), alSym("i64"), alSym("dp"), 0, alSym("w0")},
+					[]any{alSym("store"), alSym("i64"), alSym("dp"), []any{alSym("-"), alSym("n"), 8}, alSym("w1")},
+					[]any{alSym("ret"), alSym("dst")},
+				},
+			},
+			[]any{
+				alSym("if"),
+				[]any{alSym("u>="), alSym("n"), 4},
+				[]any{
+					alSym("let"),
+					[]any{
+						[]any{alSym("w0"), alSym("i32"), []any{alSym("load"), alSym("i32"), alSym("sp"), 0}},
+						[]any{
+							alSym("w1"),
+							alSym("i32"),
+							[]any{alSym("load"), alSym("i32"), alSym("sp"), []any{alSym("-"), alSym("n"), 4}},
+						},
+					},
+					[]any{alSym("store"), alSym("i32"), alSym("dp"), 0, alSym("w0")},
+					[]any{alSym("store"), alSym("i32"), alSym("dp"), []any{alSym("-"), alSym("n"), 4}, alSym("w1")},
+					[]any{alSym("ret"), alSym("dst")},
+				},
+			},
+			[]any{
+				alSym("if"),
+				[]any{alSym("u>="), alSym("n"), 2},
+				[]any{
+					alSym("let"),
+					[]any{
+						[]any{alSym("w0"), alSym("i16"), []any{alSym("load"), alSym("i16"), alSym("sp"), 0}},
+						[]any{
+							alSym("w1"),
+							alSym("i16"),
+							[]any{alSym("load"), alSym("i16"), alSym("sp"), []any{alSym("-"), alSym("n"), 2}},
+						},
+					},
+					[]any{alSym("store"), alSym("i16"), alSym("dp"), 0, alSym("w0")},
+					[]any{alSym("store"), alSym("i16"), alSym("dp"), []any{alSym("-"), alSym("n"), 2}, alSym("w1")},
+					[]any{alSym("ret"), alSym("dst")},
+				},
+			},
+			[]any{
+				alSym("store"),
+				alSym("i8"),
+				alSym("dp"),
+				0,
+				[]any{alSym("load"), alSym("i8"), alSym("sp"), 0},
+			},
+			[]any{alSym("ret"), alSym("dst")},
+		},
 	}
 }
 
@@ -14902,6 +15056,7 @@ func xaAirRtW1fRoutines() any {
 			xaAirRtW1fFbipU8VecSetU56Routine(),
 			xaAirRtW1fU8CopyAvxRoutine(),
 			xaAirRtW1fU8CopyAvxRetRoutine(),
+			xaAirRtW1fU8CopyShortRoutine(),
 			xaAirRtW1fBlit2dRowsAvxRoutine(),
 			xaAirRtW1fU8FillAvxRoutine(),
 			xaAirRtW1fU8CopyOverlapRoutine(),

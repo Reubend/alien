@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 96 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 97 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 from typing import Annotated
 # Alien semantics helpers used below
@@ -3547,6 +3547,106 @@ def xa_air_rt_w1f_u8_copy_avx_ret_routine():
         [sym("attrs"), sym("noguard"), sym("noinline")],
         [sym("call-void"), "rt_w1f_u8_copy_avx", sym("d"), sym("s"), sym("n")],
         [sym("ret"), sym("dst")]
+    ]
+
+# Frameless x86-64 1..64-byte copy returning `dst` (the x86-64 in-place `u8-vec-copy-str` tail): overlapping 16, 8,
+# 4, 2 and 1-byte copies, so every load stays in [s, s + n) and every store in [d, d + n); each size class loads all
+# its words before its first store, and the ranges must not overlap.
+# local
+def xa_air_rt_w1f_u8_copy_short_routine():
+    return [
+        sym("routine"),
+        "rt_w1f_u8_copy_short",
+        [[sym("dst"), sym("val")], [sym("d"), sym("i64")], [sym("s"), sym("i64")], [sym("n"), sym("i64")]],
+        sym("->"),
+        [sym("val")],
+        [sym("attrs"), sym("noguard")],
+        [
+            sym("let"),
+            [
+                [sym("dp"), sym("ptr"), [sym("i64->ptr"), sym("d")]],
+                [sym("sp"), sym("ptr"), [sym("i64->ptr"), sym("s")]]
+            ],
+            [
+                sym("if"),
+                [sym("u>="), sym("n"), 16],
+                [
+                    sym("let"),
+                    [
+                        [sym("v0"), [sym("vec"), sym("i8"), 16], [sym("vload"), [sym("vec"), sym("i8"), 16], sym("sp"), 0]],
+                        [
+                            sym("v1"),
+                            [sym("vec"), sym("i8"), 16],
+                            [sym("vload"), [sym("vec"), sym("i8"), 16], sym("sp"), [sym("-"), sym("n"), 16]]
+                        ]
+                    ],
+                    [
+                        sym("if"),
+                        [sym("u>"), sym("n"), 32],
+                        [
+                            sym("let"),
+                            [
+                                [sym("v2"), [sym("vec"), sym("i8"), 16], [sym("vload"), [sym("vec"), sym("i8"), 16], sym("sp"), 16]],
+                                [
+                                    sym("v3"),
+                                    [sym("vec"), sym("i8"), 16],
+                                    [sym("vload"), [sym("vec"), sym("i8"), 16], sym("sp"), [sym("-"), sym("n"), 32]]
+                                ]
+                            ],
+                            [sym("vstore"), [sym("vec"), sym("i8"), 16], sym("dp"), 16, sym("v2")],
+                            [sym("vstore"), [sym("vec"), sym("i8"), 16], sym("dp"), [sym("-"), sym("n"), 32], sym("v3")]
+                        ]
+                    ],
+                    [sym("vstore"), [sym("vec"), sym("i8"), 16], sym("dp"), 0, sym("v0")],
+                    [sym("vstore"), [sym("vec"), sym("i8"), 16], sym("dp"), [sym("-"), sym("n"), 16], sym("v1")],
+                    [sym("ret"), sym("dst")]
+                ]
+            ],
+            [
+                sym("if"),
+                [sym("u>="), sym("n"), 8],
+                [
+                    sym("let"),
+                    [
+                        [sym("w0"), sym("i64"), [sym("load"), sym("i64"), sym("sp"), 0]],
+                        [sym("w1"), sym("i64"), [sym("load"), sym("i64"), sym("sp"), [sym("-"), sym("n"), 8]]]
+                    ],
+                    [sym("store"), sym("i64"), sym("dp"), 0, sym("w0")],
+                    [sym("store"), sym("i64"), sym("dp"), [sym("-"), sym("n"), 8], sym("w1")],
+                    [sym("ret"), sym("dst")]
+                ]
+            ],
+            [
+                sym("if"),
+                [sym("u>="), sym("n"), 4],
+                [
+                    sym("let"),
+                    [
+                        [sym("w0"), sym("i32"), [sym("load"), sym("i32"), sym("sp"), 0]],
+                        [sym("w1"), sym("i32"), [sym("load"), sym("i32"), sym("sp"), [sym("-"), sym("n"), 4]]]
+                    ],
+                    [sym("store"), sym("i32"), sym("dp"), 0, sym("w0")],
+                    [sym("store"), sym("i32"), sym("dp"), [sym("-"), sym("n"), 4], sym("w1")],
+                    [sym("ret"), sym("dst")]
+                ]
+            ],
+            [
+                sym("if"),
+                [sym("u>="), sym("n"), 2],
+                [
+                    sym("let"),
+                    [
+                        [sym("w0"), sym("i16"), [sym("load"), sym("i16"), sym("sp"), 0]],
+                        [sym("w1"), sym("i16"), [sym("load"), sym("i16"), sym("sp"), [sym("-"), sym("n"), 2]]]
+                    ],
+                    [sym("store"), sym("i16"), sym("dp"), 0, sym("w0")],
+                    [sym("store"), sym("i16"), sym("dp"), [sym("-"), sym("n"), 2], sym("w1")],
+                    [sym("ret"), sym("dst")]
+                ]
+            ],
+            [sym("store"), sym("i8"), sym("dp"), 0, [sym("load"), sym("i8"), sym("sp"), 0]],
+            [sym("ret"), sym("dst")]
+        ]
     ]
 
 # AVX2 32B-destination-aligned 256B/iter 2D row blit for `rt_w1d_blit2d_rows` (`dst != 0`, `min(dst, w) >= 32`,
@@ -10937,6 +11037,7 @@ def xa_air_rt_w1f_routines():
             xa_air_rt_w1f_fbip_u8_vec_set_u56_routine(),
             xa_air_rt_w1f_u8_copy_avx_routine(),
             xa_air_rt_w1f_u8_copy_avx_ret_routine(),
+            xa_air_rt_w1f_u8_copy_short_routine(),
             xa_air_rt_w1f_blit2d_rows_avx_routine(),
             xa_air_rt_w1f_u8_fill_avx_routine(),
             xa_air_rt_w1f_u8_copy_overlap_routine(),

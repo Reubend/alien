@@ -1,0 +1,108 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; u8-vec-copy-str against a byte-by-byte reference model for every source length 0..40 plus 47, 48, 63, 64, 65 and 100
+;; (the inline overlapping copies end at 64 bytes; memcpy takes over above), at every destination
+;; offset of a vector 9 bytes longer than the source, through both the in-place (affine) and the copying (shared)
+;; entries, with string literal sources and first-class calls. Bytes outside [off, off + n) must keep their sentinel,
+;; a shared destination must be left unchanged, and out-of-range copies must still raise.
+;; main returns the pass and fail counts and a hash of every result, identical on every target and the evaluator.
+
+;; FNV-1a step of byte b over the 32-bit hash h.
+(def- fnv ((h i64) (b i64)) -> i64
+  (fxand (fx* (fxxor h b) 16777619) 4294967295))
+
+;; Hash of the bytes v[i..n).
+(def- hash-u8 ((v u8-vec) (i i64) (n i64) (h i64)) -> i64
+  (if (fx>= i n) h (hash-u8 v (fx+ i 1) n (fnv h (u8-vec-ref v i)))))
+
+;; Source byte k of the length-n pattern seeded by s: never equal to the 165 sentinel.
+(def- pat ((k i64) (n i64) (s i64)) -> i64
+  (let ((b (fxand (fx+ (fx* k 37) (fx+ (fx* n 11) s)) 255)))
+    (if (fx= b 165) 90 b)))
+
+;; Length-n pattern string.
+(def- pat-loop ((k i64) (n i64) (s i64) (sb !strbuf)) -> str
+  (if (fx>= k n) (strbuf-to-str sb) (pat-loop (fx+ k 1) n s (strbuf-push-byte! sb (pat k n s)))))
+
+;; Length-n pattern string seeded by s.
+(def- pat-str ((n i64) (s i64)) -> str (pat-loop 0 n s (strbuf-new (fx+ n 1))))
+
+;; True when v[off..off+n) equals src and every other byte is the 165 sentinel.
+(def- ok-loop ((v u8-vec) (j i64) (off i64) (src str)) -> bool
+  (cond
+    ((fx>= j (u8-vec-len v)) t)
+    ((and (fx>= j off) (fx< j (fx+ off (len src))))
+     (if (fx= (u8-vec-ref v j) (char-code-at src (fx- j off))) (ok-loop v (fx+ j 1) off src) nil))
+    ((fx= (u8-vec-ref v j) 165) (ok-loop v (fx+ j 1) off src))
+    (t nil)))
+
+;; Affine copy: the fresh vector is consumed, so the in-place entry runs.
+(def- copy-affine ((dl i64) (off i64) (src str)) -> u8-vec
+  (let (((v !u8-vec) (u8-vec-copy-str (u8-vec-make dl 165) off src)))
+    v))
+
+;; Shared copy: the destination stays live, so the copying entry runs and must leave it unchanged.
+(def- copy-shared ((base u8-vec) (off i64) (src str)) -> (list u8-vec)
+  (list (u8-vec-copy-str base off src) base))
+
+;; Folds one (length, offset) case into the state (pass fail hash).
+(def- one-case ((st (list i64)) (n i64) (off i64)) -> (list i64)
+  (let* ((src (pat-str n (fx+ off 3)))
+         (dl (fx+ n 9))
+         (a (copy-affine dl off src))
+         (base (u8-vec-make dl 165))
+         (sh (copy-shared base off src))
+         (b (car sh))
+         (keep (car (cdr sh)))
+         (ok (and (ok-loop a 0 off src) (ok-loop b 0 off src) (fx= (u8-vec-sum keep) (fx* 165 dl))))
+         (h (hash-u8 b 0 dl (hash-u8 a 0 dl (nth 2 st)))))
+    (list (if ok (fx+ (nth 0 st) 1) (nth 0 st)) (if ok (nth 1 st) (fx+ (nth 1 st) 1)) h)))
+
+;; Every destination offset 0..9 for source length n.
+(def- off-loop ((st (list i64)) (n i64) (off i64)) -> (list i64)
+  (if (fx> off 9) st (off-loop (one-case st n off) n (fx+ off 1))))
+
+;; Every source length in ns.
+(def- len-loop ((st (list i64)) (ns (list i64))) -> (list i64)
+  (if (null ns) st (len-loop (off-loop st (car ns) 0) (cdr ns))))
+
+;; 0..k followed by tail.
+(def- iota-onto ((k i64) (tail (list i64))) -> (list i64)
+  (if (fx< k 0) tail (iota-onto (fx- k 1) (cons k tail))))
+
+;; Records one check, threaded last for ->>.
+(def- chk ((ok bool) (hv i64) (st (list i64))) -> (list i64)
+  (list (if ok (fx+ (nth 0 st) 1) (nth 0 st)) (if ok (nth 1 st) (fx+ (nth 1 st) 1)) (fnv (nth 2 st) (fxand hv 255))))
+
+;; First-class call of the builtin f into a fresh 20-byte destination at offset 4.
+(def- fc-copy (f (src str)) -> u8-vec
+  (f (u8-vec-make 20 165) 4 src))
+
+;; Literal sources (static data), first-class calls and the out-of-range errors.
+(def- run-misc ((st (list i64))) -> (list i64) !try
+  (let* ((l1 (copy-affine 10 9 "Z"))
+         (l2 (copy-affine 12 3 "hi"))
+         (l7 (copy-affine 16 1 "literal"))
+         (l13 (copy-affine 20 7 "thirteen-byte"))
+         (l31 (copy-affine 40 2 "a 31-byte literal source string"))
+         (fc (list (fc-copy u8-vec-copy-str "") (fc-copy u8-vec-copy-str "q") (fc-copy u8-vec-copy-str "four")
+                   (fc-copy u8-vec-copy-str "eleven-char")))
+         (e1 (xa-try (lambda () (u8-vec-copy-str (u8-vec-make 8 165) 5 "abcd"))))
+         (e2 (xa-try (lambda () (u8-vec-copy-str (u8-vec-make 8 165) 9 ""))))
+         (e3 (xa-try (lambda () (u8-vec-copy-str (u8-vec-make 8 165) 8 "")))))
+    (->> st
+      (chk (ok-loop l1 0 9 "Z") (hash-u8 l1 0 10 1))
+      (chk (ok-loop l2 0 3 "hi") (hash-u8 l2 0 12 1))
+      (chk (ok-loop l7 0 1 "literal") (hash-u8 l7 0 16 1))
+      (chk (ok-loop l13 0 7 "thirteen-byte") (hash-u8 l13 0 20 1))
+      (chk (ok-loop l31 0 2 "a 31-byte literal source string") (hash-u8 l31 0 40 1))
+      (chk (and (ok-loop (nth 0 fc) 0 4 "") (ok-loop (nth 1 fc) 0 4 "q") (ok-loop (nth 2 fc) 0 4 "four")
+                (ok-loop (nth 3 fc) 0 4 "eleven-char"))
+           (hash-u8 (nth 3 fc) 0 20 1))
+      (chk (eq (vec-ref e1 0) 'err) 1)
+      (chk (eq (vec-ref e2 0) 'err) 2)
+      (chk (eq (vec-ref e3 0) 'ok) 3))))
+
+;; Runs every group; returns `(u8-copy-str pass P fail F hash H)`.
+(def main () (!io !try)
+  (let ((st (run-misc (len-loop (list 0 0 2166136261) (iota-onto 40 (list 47 48 63 64 65 100))))))
+    (list 'u8-copy-str 'pass (nth 0 st) 'fail (nth 1 st) 'hash (nth 2 st))))

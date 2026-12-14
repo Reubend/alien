@@ -7354,6 +7354,25 @@ function xaAirRtW1dPvecPart19() {
             ]
           ],
           [
+            sym("impl"),
+            [
+              sym("x86-64"),
+              [
+                sym("if"),
+                [sym("u<="), sym("n"), 64n],
+                [
+                  sym("tailcall"),
+                  "rt_w1f_u8_copy_short",
+                  [sym("i64->val"), sym("vw")],
+                  [sym("+"), [sym("+"), sym("vw"), 11n], sym("i")],
+                  [sym("+"), sym("ws"), 14n],
+                  sym("n")
+                ]
+              ]
+            ],
+            [sym("portable"), [sym("progn")]]
+          ],
+          [
             sym("memcpy"),
             [sym("i64->ptr"), [sym("+"), [sym("+"), sym("vw"), 11n], sym("i")]],
             [sym("i64->ptr"), [sym("+"), sym("ws"), 14n]],

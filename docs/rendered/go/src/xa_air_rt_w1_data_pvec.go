@@ -9993,6 +9993,25 @@ func xaAirRtW1dPvecPart19() any {
 						},
 					},
 					[]any{
+						alSym("impl"),
+						[]any{
+							alSym("x86-64"),
+							[]any{
+								alSym("if"),
+								[]any{alSym("u<="), alSym("n"), 64},
+								[]any{
+									alSym("tailcall"),
+									"rt_w1f_u8_copy_short",
+									[]any{alSym("i64->val"), alSym("vw")},
+									[]any{alSym("+"), []any{alSym("+"), alSym("vw"), 11}, alSym("i")},
+									[]any{alSym("+"), alSym("ws"), 14},
+									alSym("n"),
+								},
+							},
+						},
+						[]any{alSym("portable"), []any{alSym("progn")}},
+					},
+					[]any{
 						alSym("memcpy"),
 						[]any{alSym("i64->ptr"), []any{alSym("+"), []any{alSym("+"), alSym("vw"), 11}, alSym("i")}},
 						[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("ws"), 14}},

@@ -6752,6 +6752,25 @@ private fun xaAirRtW1dPvecPart19(): Any? {
                         )
                     ),
                     listOf(
+                        "impl",
+                        listOf(
+                            "x86-64",
+                            listOf(
+                                "if",
+                                listOf("u<=", "n", 64L),
+                                listOf(
+                                    "tailcall",
+                                    "rt_w1f_u8_copy_short",
+                                    listOf("i64->val", "vw"),
+                                    listOf("+", listOf("+", "vw", 11L), "i"),
+                                    listOf("+", "ws", 14L),
+                                    "n"
+                                )
+                            )
+                        ),
+                        listOf("portable", listOf("progn"))
+                    ),
+                    listOf(
                         "memcpy",
                         listOf("i64->ptr", listOf("+", listOf("+", "vw", 11L), "i")),
                         listOf("i64->ptr", listOf("+", "ws", 14L)),

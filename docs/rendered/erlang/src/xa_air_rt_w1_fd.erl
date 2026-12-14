@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 96 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 97 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_rt_w1f_data/0, xa_air_rt_w1f_open_flags_routine/0, xa_air_rt_w1f_fd_open_routine/0, xa_air_rt_w1f_fd_close_routine/0, xa_air_rt_w1f_fd_size_routine/0, xa_air_rt_w1f_fd_pread_routine/0, xa_air_rt_w1f_fd_pwrite_routine/0, xa_air_rt_w1f_fd_write_append_routine/0, xa_air_rt_w1f_fd_pread_u8_routine/0, xa_air_rt_w1f_fd_pwrite_u8_routine/0, xa_air_rt_w1f_fd_fdatasync_routine/0, xa_air_rt_w1f_fd_ftruncate_routine/0, xa_air_rt_w1f_fallocate_routine/0, xa_air_rt_w1f_fd_fallocate_routine/0, xa_air_rt_w1f_fd_fallocate_keep_routine/0, xa_air_rt_w1f_fd_fsync_dir_routine/0, xa_air_rt_w1f_fd_flock_routine/0, xa_air_rt_w1f_crc_steps/2, xa_air_rt_w1f_crc_t0/2, xa_air_rt_w1f_crc_next/3, xa_air_rt_w1f_crc_le_bytes/2, xa_air_rt_w1f_crc_table_bytes/0, xa_air_rt_w1f_crc32c_sw_routine/0, xa_air_rt_w1f_crc32c_raw_routine/0, xa_air_rt_w1f_crc32c_u8_vec_routine/0, xa_air_rt_w1f_crc32c_str_routine/0, xa_air_rt_w1f_crc_ieee_steps/2, xa_air_rt_w1f_crc_ieee_t0/2, xa_air_rt_w1f_crc_ieee_t0_bytes/0, xa_air_rt_w1f_crc_ieee_s8_bytes/0, xa_air_rt_w1f_media_hw_probe_routine/0, xa_air_rt_w1f_crc32_ieee_hw_routine/0, xa_air_rt_w1f_adler32_hw_routine/0, xa_air_rt_w1f_media_hw_flags_routine/0, xa_air_rt_w1f_crc32_ieee_sw_routine/0, xa_air_rt_w1f_crc32_ieee_raw_slow_routine/0, xa_air_rt_w1f_crc32_ieee_raw_routine/0, xa_air_rt_w1f_crc32_ieee_sb_routine/0, xa_air_rt_w1f_crc32_ieee_u8_vec_routine/0, xa_air_rt_w1f_crc32_ieee_str_routine/0, xa_air_rt_w1f_adler32_sw_routine/0, xa_air_rt_w1f_adler32_raw_routine/0, xa_air_rt_w1f_adler32_update_routine/0, xa_air_rt_w1f_adler32_combine_routine/0, xa_air_rt_w1f_u8_vec_u16_at_routine/0, xa_air_rt_w1f_u8_vec_u32_at_routine/0, xa_air_rt_w1f_u8_vec_u56_at_routine/0, xa_air_rt_w1f_u8_set_word_routine/0, xa_air_rt_w1f_u8_vec_set_u16_routine/0, xa_air_rt_w1f_fbip_u8_vec_set_u16_routine/0, xa_air_rt_w1f_u8_vec_set_u32_routine/0, xa_air_rt_w1f_fbip_u8_vec_set_u32_routine/0, xa_air_rt_w1f_u8_vec_set_u56_routine/0, xa_air_rt_w1f_fbip_u8_vec_set_u56_routine/0, xa_air_rt_w1f_u8_copy_avx_routine/0, xa_air_rt_w1f_fbip_u8_vec_copy_routine/0, xa_air_rt_w1f_u8_vec_copy_routine/0, xa_air_rt_w1f_u8_fill_routine/0, xa_air_rt_w1f_u8_vec_fill_routine/0, xa_air_rt_w1f_fbip_u8_vec_fill_routine/0, xa_air_rt_w1f_u8_vec_eq_range_routine/0, xa_air_rt_w1f_routines/0]).
 
@@ -2266,6 +2266,86 @@ xa_air_rt_w1f_u8_copy_avx_ret_routine() ->
         [attrs, noguard, noinline],
         ['call-void', "rt_w1f_u8_copy_avx", d, s, n],
         [ret, dst]
+    ].
+
+%% Frameless x86-64 1..64-byte copy returning `dst` (the x86-64 in-place `u8-vec-copy-str` tail): overlapping 16, 8,
+%% 4, 2 and 1-byte copies, so every load stays in [s, s + n) and every store in [d, d + n); each size class loads all
+%% its words before its first store, and the ranges must not overlap.
+% local
+xa_air_rt_w1f_u8_copy_short_routine() ->
+    [
+        routine,
+        "rt_w1f_u8_copy_short",
+        [[dst, val], [d, i64], [s, i64], [n, i64]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [
+            'let',
+            [[dp, ptr, ['i64->ptr', d]], [sp, ptr, ['i64->ptr', s]]],
+            [
+                'if',
+                ['u>=', n, 16],
+                [
+                    'let',
+                    [
+                        [v0, [vec, i8, 16], [vload, [vec, i8, 16], sp, 0]],
+                        [v1, [vec, i8, 16], [vload, [vec, i8, 16], sp, ['-', n, 16]]]
+                    ],
+                    [
+                        'if',
+                        ['u>', n, 32],
+                        [
+                            'let',
+                            [
+                                [v2, [vec, i8, 16], [vload, [vec, i8, 16], sp, 16]],
+                                [v3, [vec, i8, 16], [vload, [vec, i8, 16], sp, ['-', n, 32]]]
+                            ],
+                            [vstore, [vec, i8, 16], dp, 16, v2],
+                            [vstore, [vec, i8, 16], dp, ['-', n, 32], v3]
+                        ]
+                    ],
+                    [vstore, [vec, i8, 16], dp, 0, v0],
+                    [vstore, [vec, i8, 16], dp, ['-', n, 16], v1],
+                    [ret, dst]
+                ]
+            ],
+            [
+                'if',
+                ['u>=', n, 8],
+                [
+                    'let',
+                    [[w0, i64, [load, i64, sp, 0]], [w1, i64, [load, i64, sp, ['-', n, 8]]]],
+                    [store, i64, dp, 0, w0],
+                    [store, i64, dp, ['-', n, 8], w1],
+                    [ret, dst]
+                ]
+            ],
+            [
+                'if',
+                ['u>=', n, 4],
+                [
+                    'let',
+                    [[w0, i32, [load, i32, sp, 0]], [w1, i32, [load, i32, sp, ['-', n, 4]]]],
+                    [store, i32, dp, 0, w0],
+                    [store, i32, dp, ['-', n, 4], w1],
+                    [ret, dst]
+                ]
+            ],
+            [
+                'if',
+                ['u>=', n, 2],
+                [
+                    'let',
+                    [[w0, i16, [load, i16, sp, 0]], [w1, i16, [load, i16, sp, ['-', n, 2]]]],
+                    [store, i16, dp, 0, w0],
+                    [store, i16, dp, ['-', n, 2], w1],
+                    [ret, dst]
+                ]
+            ],
+            [store, i8, dp, 0, [load, i8, sp, 0]],
+            [ret, dst]
+        ]
     ].
 
 %% AVX2 32B-destination-aligned 256B/iter 2D row blit for `rt_w1d_blit2d_rows` (`dst != 0`, `min(dst, w) >= 32`,
@@ -6883,6 +6963,7 @@ xa_air_rt_w1f_routines() ->
     xa_air_rt_w1f_fbip_u8_vec_set_u56_routine(),
     xa_air_rt_w1f_u8_copy_avx_routine(),
     xa_air_rt_w1f_u8_copy_avx_ret_routine(),
+    xa_air_rt_w1f_u8_copy_short_routine(),
     xa_air_rt_w1f_blit2d_rows_avx_routine(),
     xa_air_rt_w1f_u8_fill_avx_routine(),
     xa_air_rt_w1f_u8_copy_overlap_routine(),

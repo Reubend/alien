@@ -8265,6 +8265,25 @@ fn xa_air_rt_w1d_pvec_part_19() -> Val {
                         ]
                     ],
                     vec![
+                        sym("impl"),
+                        vec![
+                            sym("x86-64"),
+                            vec![
+                                sym("if"),
+                                vec![sym("u<="), sym("n"), 64],
+                                vec![
+                                    sym("tailcall"),
+                                    "rt_w1f_u8_copy_short",
+                                    vec![sym("i64->val"), sym("vw")],
+                                    vec![sym("+"), vec![sym("+"), sym("vw"), 11], sym("i")],
+                                    vec![sym("+"), sym("ws"), 14],
+                                    sym("n")
+                                ]
+                            ]
+                        ],
+                        vec![sym("portable"), vec![sym("progn")]]
+                    ],
+                    vec![
                         sym("memcpy"),
                         vec![sym("i64->ptr"), vec![sym("+"), vec![sym("+"), sym("vw"), 11], sym("i")]],
                         vec![sym("i64->ptr"), vec![sym("+"), sym("ws"), 14]],
