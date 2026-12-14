@@ -20,7 +20,7 @@
           checked-mul-max is-pow2-p next-pow2 log2-exact
           make-bitrev-table build-twiddles build-chirp
           complex-vec-new complex-vec-from-real complex-vec-len complex-vec-validate
-          complex-matrix-new complex-matrix-validate)
+          complex-matrix-new complex-matrix-validate fft-plan-validate)
 
   (import result :as res)
   (import ml.math_pure :as mp)
@@ -363,4 +363,48 @@
          (res/Err "fft: matrix buffer length mismatch"))
         ((not (and (f64-vec-all-finite-p re) (f64-vec-all-finite-p im)))
          (res/Err "fft: matrix contains non-finite values"))
-        (t (res/Ok tot))))))
+        (t (res/Ok tot)))))
+
+  ;; Validates FftPlan metadata and table lengths in O(1) for mode ('complex, 'rfft, or 'irfft) to prevent OOB on forged plans.
+  (def fft-plan-validate ((plan FftPlan) (mode sym)) -> (res/Result i64 str)
+    (let* ((n (fftplan-n plan))
+           (kind (fftplan-kind plan))
+           (twr (f64-vec-len (fftplan-tw-re plan)))
+           (twi (f64-vec-len (fftplan-tw-im plan)))
+           (brl (i64-vec-len (fftplan-bitrev plan)))
+           (m (fftplan-aux-len plan))
+           (chr (f64-vec-len (fftplan-chirp-re plan)))
+           (chi (f64-vec-len (fftplan-chirp-im plan)))
+           (bfr (f64-vec-len (fftplan-bfft-re plan)))
+           (bfi (f64-vec-len (fftplan-bfft-im plan)))
+           (rc (f64-vec-len (fftplan-real-cos plan)))
+           (rs (f64-vec-len (fftplan-real-sin plan)))
+           (need-rt (fx+ (fxshr n 1) 1)))
+      (cond
+        ((or (fx<= n 0) (fx> n (fft-max-len))) (res/Err "fft: invalid plan length"))
+        ((eq kind 'pow2)
+         (cond
+           ((or (not (is-pow2-p n)) (not (fx= twr n)) (not (fx= twi n)))
+            (res/Err "fft: malformed pow2 plan twiddle tables"))
+           ((and (fx<= n 65536) (not (fx= brl n)))
+            (res/Err "fft: malformed pow2 plan bitrev table"))
+           ((and (eq mode 'rfft)
+                 (not (and (fx= chr n) (fx= chi n)))
+                 (or (fx< rc need-rt) (fx< rs need-rt)))
+            (res/Err "fft: plan lacks real forward unpack tables"))
+           ((and (eq mode 'irfft) (or (fx< rc need-rt) (fx< rs need-rt)))
+            (res/Err "fft: plan lacks real inverse tables"))
+           (t (res/Ok n))))
+        ((eq kind 'bluestein)
+         (cond
+           ((or (fx> n (fft-max-bluestein-len)) (not (is-pow2-p m)) (fx< m (fx- (fxshl n 1) 1)) (fx> m (fft-max-len)))
+            (res/Err "fft: malformed bluestein plan dimensions"))
+           ((or (not (fx= twr m)) (not (fx= twi m)) (not (fx= bfr m)) (not (fx= bfi m))
+                (not (fx= chr n)) (not (fx= chi n)))
+            (res/Err "fft: malformed bluestein plan tables"))
+           ((and (fx<= m 65536) (not (fx= brl m)))
+            (res/Err "fft: malformed bluestein plan bitrev table"))
+           ((and (or (eq mode 'rfft) (eq mode 'irfft)) (or (fx< rc need-rt) (fx< rs need-rt)))
+            (res/Err "fft: plan lacks real unpack tables"))
+           (t (res/Ok n))))
+        (t (res/Err "fft: unknown plan kind"))))))

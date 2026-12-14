@@ -603,82 +603,115 @@
            (want (if (fx> w 512) w 512)))
       (if (fx< lim want) (if (fx> w lim) w lim) want)))
 
-  ;; Runs zero-alloc flat ping-pong 256-bit AVX2+FMA3 Stockham FFT across nr rows of width w.
+  ;; Returns an empty paired (f64-vec . f64-vec) sentinel for fail-closed dimension checks.
+  (def- empty-pair () -> (pair f64-vec f64-vec)
+    (let ((e (f64-vec-make 0 0.0))) (cons e e)))
+
+  ;; Checks that flat Stockham twiddle tables wre/wim cover nr rows at stride tw-stride without 61-bit wraparound.
+  (def- tw-ok? ((wre f64-vec) (wim f64-vec) (nr i64) (tw-stride i64)) -> bool
+    (let* ((wl (f64-vec-len wre)) (il (f64-vec-len wim)) (lim (if (fx< wl il) wl il))
+           (need (fp/checked-mul-max nr tw-stride lim)))
+      (and (fp/is-pow2-p nr) (fx>= tw-stride 1) (fx>= need 0))))
+
+  ;; Runs zero-alloc flat ping-pong 256-bit AVX2+FMA3 Stockham FFT across nr rows of width w (guards 61-bit wrap and bounds).
   (def stockham-flat-fwd ((in-re f64-vec) (in-im f64-vec) (wre f64-vec) (wim f64-vec)
                           (nr i64) (w i64) (tw-stride i64)) -> (pair f64-vec f64-vec)
-    (cond
-      ((fx<= nr 1) (cons (f64-vec-scale in-re 1.0) (f64-vec-scale in-im 1.0)))
-      (t
-       (let* ((tot (fx* nr w))
-              (bc (flat-bcap nr w))
-              (emp (f64-vec-make 0 0.0))
-              (ctx (make-flatfftctx wre wim nr w tw-stride 0 in-re in-im emp emp w 0 w nil nil)))
-         (flat-tile-next ctx nil
-           (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0)
-           (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
-           (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
-           (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 0)))))
+    (let* ((ml (let ((a (f64-vec-len in-re)) (b (f64-vec-len in-im)) (c (fp/fft-max-len)))
+                 (let ((ab (if (fx< a b) a b))) (if (fx< ab c) ab c))))
+           (tot (fp/checked-mul-max nr w ml)))
+      (cond
+        ((or (fx<= nr 0) (fx< w 0) (fx< tot 0) (not (tw-ok? wre wim nr tw-stride))) (empty-pair))
+        ((or (fx= nr 1) (fx= w 0)) (cons (fp/copy-f64-range in-re 0 tot) (fp/copy-f64-range in-im 0 tot)))
+        (t
+         (let* ((bc (flat-bcap nr w))
+                (emp (f64-vec-make 0 0.0))
+                (ctx (make-flatfftctx wre wim nr w tw-stride 0 in-re in-im emp emp w 0 w nil nil)))
+           (flat-tile-next ctx nil
+             (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0)
+             (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
+             (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
+             (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 0))))))
 
-  ;; Runs one zero-alloc tiled 2D FFT axis pass (nr x nc -> transposed nc x nr) with direct-read Stage 1 (zero tre/tim).
+  ;; Runs one zero-alloc tiled 2D FFT axis pass (nr x nc -> transposed nc x nr) with direct-read Stage 1 (guards 61-bit wrap).
   (def fft2-flat-pass ((in-re f64-vec) (in-im f64-vec) (wre f64-vec) (wim f64-vec)
                        (nr i64) (nc i64) (tile i64)) -> (pair f64-vec f64-vec)
-    (if (fx<= nr 1)
-      (cons (f64-vec-scale in-re 1.0) (f64-vec-scale in-im 1.0))
-      (let* ((tw (if (fx< nc tile) nc tile))
-             (ttot (fx* nr tw))
-             (bc (flat-bcap nr tw))
-             (tot (fx* nr nc))
-             (emp (f64-vec-make 0 0.0))
-             (ctx (make-flatfftctx wre wim nr tw 1 3 in-re in-im emp emp nc 0 tile nil nil)))
-        (flat-tile-next ctx nil
-          (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0)
-          (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
-          (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
-          (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
-          (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) 0))))
+    (let* ((ml (let ((a (f64-vec-len in-re)) (b (f64-vec-len in-im)) (c (fp/fft-max-len)))
+                 (let ((ab (if (fx< a b) a b))) (if (fx< ab c) ab c))))
+           (tot (fp/checked-mul-max nr nc ml)))
+      (cond
+        ((or (fx<= nr 0) (fx< nc 0) (fx<= tile 0) (fx< tot 0) (not (tw-ok? wre wim nr 1))) (empty-pair))
+        ((or (fx= nr 1) (fx= nc 0)) (cons (fp/copy-f64-range in-re 0 tot) (fp/copy-f64-range in-im 0 tot)))
+        (t
+         (let* ((tw (if (fx< nc tile) nc tile))
+                (ttot (fx* nr tw))
+                (bc (flat-bcap nr tw))
+                (emp (f64-vec-make 0 0.0))
+                (ctx (make-flatfftctx wre wim nr tw 1 3 in-re in-im emp emp nc 0 tile nil nil)))
+           (flat-tile-next ctx nil
+             (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0)
+             (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
+             (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
+             (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
+             (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) 0))))))
 
   ;; Runs one zero-alloc column strip [c0..c0+w) of a 2D FFT axis directly from in-re/in-im (row stride nc) into transposed (w x nr) output.
   (def fft2-flat-strip ((in-re f64-vec) (in-im f64-vec) (wre f64-vec) (wim f64-vec)
                         (nr i64) (nc i64) (c0 i64) (w i64)) -> (pair f64-vec f64-vec)
-    (if (fx<= nr 1)
-      (let* ((sr (extract-flat-tile in-re nr nc c0 w)) (si (extract-flat-tile in-im nr nc c0 w)) (tot (fx* nr w)))
-        (cons (transpose-tile-into-b sr (f64-vec-make tot 0.0) 0 0 nr w 0)
-              (transpose-tile-into-b si (f64-vec-make tot 0.0) 0 0 nr w 0)))
-      (let* ((tot (fx* nr w))
-             (bc (flat-bcap nr w))
-             (emp (f64-vec-make 0 0.0))
-             (ctx (make-flatfftctx wre wim nr w 1 4 in-re in-im emp emp nc c0 w nil nil)))
-        (flat-tile-next ctx nil
-          (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0)
-          (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
-          (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
-          (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
-          (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) c0))))
+    (let* ((ml (let ((a (f64-vec-len in-re)) (b (f64-vec-len in-im)) (c (fp/fft-max-len)))
+                 (let ((ab (if (fx< a b) a b))) (if (fx< ab c) ab c))))
+           (full (fp/checked-mul-max nr nc ml)))
+      (cond
+        ((or (fx<= nr 0) (fx< nc 0) (fx< c0 0) (fx< w 0) (fx> c0 nc) (fx> w (fx- nc c0))
+             (fx< full 0) (not (tw-ok? wre wim nr 1)))
+         (empty-pair))
+        ((fx= w 0) (empty-pair))
+        ((fx= nr 1)
+         (let* ((sr (extract-flat-tile in-re nr nc c0 w)) (si (extract-flat-tile in-im nr nc c0 w)) (tot (fx* nr w)))
+           (cons (transpose-tile-into-b sr (f64-vec-make tot 0.0) 0 0 nr w 0)
+                 (transpose-tile-into-b si (f64-vec-make tot 0.0) 0 0 nr w 0))))
+        (t
+         (let* ((tot (fx* nr w))
+                (bc (flat-bcap nr w))
+                (emp (f64-vec-make 0 0.0))
+                (ctx (make-flatfftctx wre wim nr w 1 4 in-re in-im emp emp nc c0 w nil nil)))
+           (flat-tile-next ctx nil
+             (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0)
+             (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
+             (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
+             (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
+             (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) c0))))))
 
   ;; Runs both passes of a 2D power-of-two FFT reusing ONE set of tile scratch buffers across Pass 1 and Pass 2.
   (def fft2-flat-two-pass ((in-re f64-vec) (in-im f64-vec) (twr-re f64-vec) (twr-im f64-vec)
                            (twc-re f64-vec) (twc-im f64-vec) (rows i64) (cols i64)
                            (tile1 i64) (tile2 i64)) -> (pair f64-vec f64-vec)
-    (if (or (fx<= rows 1) (fx<= cols 1))
-      (let ((p1 (fft2-flat-pass in-re in-im twr-re twr-im rows cols tile1)))
-        (fft2-flat-pass (car p1) (cdr p1) twc-re twc-im cols rows tile2))
-      (let* ((tw1 (if (fx< cols tile1) cols tile1))
-             (tw2 (if (fx< rows tile2) rows tile2))
-             (t1tot (fx* rows tw1))
-             (t2tot (fx* cols tw2))
-             (ttot (if (fx> t1tot t2tot) t1tot t2tot))
-             (bc1 (flat-bcap rows tw1)) (bc2 (flat-bcap cols tw2))
-             (bc (if (fx> bc1 bc2) bc1 bc2))
-             (tot (fx* rows cols))
-             (emp (f64-vec-make 0 0.0))
-             (ctx1 (make-flatfftctx twr-re twr-im rows tw1 1 3 in-re in-im emp emp cols 0 tile1 nil nil))
-             (ctx2 (make-flatfftctx twc-re twc-im cols tw2 1 3 emp emp emp emp rows 0 tile2 nil nil)))
-        (flat-tile-next ctx1 ctx2
-          (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0)
-          (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
-          (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
-          (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
-          (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) 0))))
+    (let* ((ml (let ((a (f64-vec-len in-re)) (b (f64-vec-len in-im)) (c (fp/fft-max-len)))
+                 (let ((ab (if (fx< a b) a b))) (if (fx< ab c) ab c))))
+           (tot (fp/checked-mul-max rows cols ml)))
+      (cond
+        ((or (fx<= rows 0) (fx<= cols 0) (fx<= tile1 0) (fx<= tile2 0) (fx< tot 0)
+             (not (tw-ok? twr-re twr-im rows 1)) (not (tw-ok? twc-re twc-im cols 1)))
+         (empty-pair))
+        ((or (fx= rows 1) (fx= cols 1))
+         (let ((p1 (fft2-flat-pass in-re in-im twr-re twr-im rows cols tile1)))
+           (fft2-flat-pass (car p1) (cdr p1) twc-re twc-im cols rows tile2)))
+        (t
+         (let* ((tw1 (if (fx< cols tile1) cols tile1))
+                (tw2 (if (fx< rows tile2) rows tile2))
+                (t1tot (fx* rows tw1))
+                (t2tot (fx* cols tw2))
+                (ttot (if (fx> t1tot t2tot) t1tot t2tot))
+                (bc1 (flat-bcap rows tw1)) (bc2 (flat-bcap cols tw2))
+                (bc (if (fx> bc1 bc2) bc1 bc2))
+                (emp (f64-vec-make 0 0.0))
+                (ctx1 (make-flatfftctx twr-re twr-im rows tw1 1 3 in-re in-im emp emp cols 0 tile1 nil nil))
+                (ctx2 (make-flatfftctx twc-re twc-im cols tw2 1 3 emp emp emp emp rows 0 tile2 nil nil)))
+           (flat-tile-next ctx1 ctx2
+             (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0) (f64-vec-make ttot 0.0)
+             (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
+             (f64-vec-make bc 0.0) (f64-vec-make bc 0.0) (f64-vec-make bc 0.0)
+             (f64-vec-make 0 0.0) (f64-vec-make 0 0.0)
+             (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) 0))))))
 
   ;; Copies nr rows of width w starting at column c0 from flat nr x nc src into reused flat nr x w dst.
   (def- extract-flat-into ((src f64-vec) (dst !f64-vec) (r i64) (nr i64) (nc i64) (c0 i64) (w i64)) -> !f64-vec
@@ -706,11 +739,15 @@
       (extract-real-im x (extract-real-re-row x tim (fx+ (fxshl (fx+ (fx* r nc) c0) 1) 1) (fx* r w) 0 w)
         (fx+ r 1) nr nc c0 w)))
 
-  ;; Extracts flat nr x w tile [0..nr) x [c0..c0+w) from flat nr x nc src via 256-bit AVX2 copies.
+  ;; Extracts flat nr x w tile [0..nr) x [c0..c0+w) from flat nr x nc src via 256-bit AVX2 copies (guards 61-bit wrap).
   (def extract-flat-tile ((src f64-vec) (nr i64) (nc i64) (c0 i64) (w i64)) -> f64-vec
-    (if (and (fx= c0 0) (fx= w nc))
-      src
-      (extract-flat-into src (f64-vec-make (fx* nr w) 0.0) 0 nr nc c0 w)))
+    (let* ((lim (let ((a (f64-vec-len src)) (b (fp/fft-max-len))) (if (fx< a b) a b)))
+           (full (fp/checked-mul-max nr nc lim)))
+      (cond
+        ((or (fx< nr 0) (fx< nc 0) (fx< c0 0) (fx< w 0) (fx> c0 nc) (fx> w (fx- nc c0)) (fx< full 0))
+         (f64-vec-make 0 0.0))
+        ((and (fx= c0 0) (fx= w nc)) src)
+        (t (extract-flat-into src (f64-vec-make (fx* nr w) 0.0) 0 nr nc c0 w)))))
 
   ;; Copies w lanes from borrowed src[soff..soff+w) into dst[doff..doff+w) via 256-bit AVX2.
   (def- copy-f64-borrow-off ((src &f64-vec) (soff i64) (dst !f64-vec) (doff i64) (j i64) (w i64)) -> !f64-vec
@@ -724,13 +761,22 @@
       dst
       (scatter-flat-tile-b src (copy-f64-borrow-off src (fx* r w) dst (fx+ (fx* r nc) c0) 0 w) (fx+ r 1) nr nc c0 w)))
 
-  ;; Scatters flat nr x w tile into flat nr x nc dst at columns [c0..c0+w) via 256-bit AVX2 copies.
-  (def scatter-flat-tile ((src f64-vec) (dst !f64-vec) (r i64) (nr i64) (nc i64) (c0 i64) (w i64)) -> !f64-vec
+  ;; Inner row loop scattering flat nr x w tile into validated flat nr x nc dst.
+  (def- scatter-flat-tile-loop ((src f64-vec) (dst !f64-vec) (r i64) (nr i64) (nc i64) (c0 i64) (w i64)) -> !f64-vec
     (if (fx>= r nr)
       dst
-      (scatter-flat-tile src
+      (scatter-flat-tile-loop src
         (fp/copy-f64-into src (fx* r w) dst (fx+ (fx* r nc) c0) 0 w)
         (fx+ r 1) nr nc c0 w)))
+
+  ;; Scatters flat nr x w tile into flat nr x nc dst at columns [c0..c0+w) via 256-bit AVX2 copies (guards 61-bit wrap).
+  (def scatter-flat-tile ((src f64-vec) (dst !f64-vec) (r i64) (nr i64) (nc i64) (c0 i64) (w i64)) -> !f64-vec
+    (let* ((st (fp/checked-mul-max nr w (f64-vec-len src)))
+           (dt (fp/checked-mul-max nr nc (f64-vec-len dst))))
+      (if (or (fx< r 0) (fx< nr 0) (fx< nc 0) (fx< c0 0) (fx< w 0) (fx> c0 nc) (fx> w (fx- nc c0))
+              (fx< st 0) (fx< dt 0))
+        dst
+        (scatter-flat-tile-loop src dst r nr nc c0 w))))
 
   ;; Scalar remainder column copy dst[dst-off + r] = src[r*w + j] for tiny < 4 edges.
   (def- transpose-sub-col-b ((src &f64-vec) (dst !f64-vec) (dst-off i64) (j i64) (w i64)
@@ -796,7 +842,13 @@
   ;; Public cache-blocked 128 x 8 BCE 4x4 register transpose writing flat nr x w src into flat dst starting at row dst-r0.
   (def transpose-tile-into ((src f64-vec) (dst !f64-vec) (r0 i64) (j0 i64)
                             (nr i64) (w i64) (dst-r0 i64)) -> !f64-vec
-    (transpose-tile-into-b src dst r0 j0 nr w dst-r0))
+    (let* ((st (fp/checked-mul-max nr w (f64-vec-len src)))
+           (dl (f64-vec-len dst))
+           (dr-end (if (or (fx< dst-r0 0) (fx< w 0) (fx> dst-r0 (fx- dl w))) -1 (fx+ dst-r0 w)))
+           (dt (if (fx< dr-end 0) -1 (fp/checked-mul-max dr-end nr dl))))
+      (if (or (fx< r0 0) (fx< j0 0) (fx< nr 0) (fx< w 0) (fx< dst-r0 0) (fx< st 0) (fx< dt 0))
+        dst
+        (transpose-tile-into-b src dst r0 j0 nr w dst-r0))))
 
   ;; 256-bit AVX2+FMA3 packed twiddle multiply real lane: dre[doff+j] = sre[doff+j]*pre[poff+j] - sim[doff+j]*pim[poff+j].
   (def- tw-row-packed-re ((sre &f64-vec) (sim &f64-vec) (pre f64-vec) (pim f64-vec)
