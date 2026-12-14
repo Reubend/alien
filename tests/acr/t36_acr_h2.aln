@@ -207,6 +207,47 @@
           (check "hpack decoder max-size 0" (fx= (h2/hpackctx-max-size dctx2) 0)))
          (_ (check "hpack shrink decode" nil))))
       (_ (check "hpack pre-shrink decode" nil))))
+  (test-hpack-linear)
+  t)
+
+;; Build a block of n literal-with-indexing empty headers (32 B dynamic entry each).
+(def- hpack-empty-lits ((n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0)
+    (strbuf-to-str sb)
+    (hpack-empty-lits (fx- n 1) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 64) 0) 0))))
+
+;; Build a block of n indexed references to HPACK index idx.
+(def- hpack-idx-refs ((n i64) (idx i64) (sb !strbuf)) -> str
+  (if (fx<= n 0)
+    (strbuf-to-str sb)
+    (hpack-idx-refs (fx- n 1) idx (strbuf-push-str! sb (h2/acr-h2-hpack-int-encode idx 128 7)))))
+
+;; Decode fill k times in sequence to populate a large dynamic table.
+(def- hpack-fill-reps ((ctx h2/HpackCtx) (fill str) (k i64)) -> h2/HpackCtx
+  (if (fx<= k 0)
+    ctx
+    (match (h2/acr-h2-hpack-decode ctx fill)
+      ((h2/HpackOk _ c2) (hpack-fill-reps c2 fill (fx- k 1)))
+      (_ (error "t36 FAIL: hpack linear fill decode")))))
+
+;; Regression: O(1) HPACK dynamic table eviction, full-table churn, and indexed lookup (no O(N^2) blowup).
+(def- test-hpack-linear () -> bool
+  (let* ((fill2k (hpack-empty-lits 2000 (strbuf-new 6000)))
+         (c0 (h2/acr-h2-hpack-new 64000))
+         (c1 (hpack-fill-reps c0 fill2k 1))
+         (c2 (hpack-fill-reps c1 fill2k 1))
+         (iblk (hpack-idx-refs 2000 2061 (strbuf-new 8000)))
+         (big (hpack-fill-reps (h2/acr-h2-hpack-new 320000) fill2k 5)))
+    (check "hpack linear churn size == 64000" (fx= (h2/hpackctx-size c2) 64000))
+    (check "hpack linear churn len == 2000" (fx= (len (h2/hpackctx-entries c2)) 2000))
+    (match (h2/acr-h2-hpack-decode c2 iblk)
+      ((h2/HpackOk hs _) (check "hpack linear 2k oldest indexed refs" (fx= (len hs) 2000)))
+      (_ (check "hpack linear 2k oldest indexed refs" nil)))
+    (match (h2/acr-h2-hpack-decode big (bytes-byte 32))
+      ((h2/HpackOk _ evc)
+       (check "hpack 10k 1B evict size == 0" (fx= (h2/hpackctx-size evc) 0))
+       (check "hpack 10k 1B evict entries nil" (null (h2/hpackctx-entries evc))))
+      (_ (check "hpack 10k 1B evict ok" nil))))
   t)
 
 ;; -----------------------------------------------------------------------------

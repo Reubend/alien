@@ -514,6 +514,41 @@
       (if (null dec) nil (fx= (crdt/gcounter-value dec) 3126250)))
     t))
 
+;; Build one k-component vector clock wire body for concurrent entry i (distinct sums, shared peak key r1000).
+(def- mv-wide-vc-str ((k i64) (i i64) (j i64) (sb !strbuf)) -> str
+  (if (fx>= j k)
+    (strbuf-to-str sb)
+    (let* ((kn (cat "r" (str (fx+ 1000 j))))
+           (v (cond
+                ((fx= j 0) (fx+ 10000 (fx* 2 i)))
+                ((fx= j 1) (fx- 10000 i))
+                (t 1))))
+      (mv-wide-vc-str k i (fx+ j 1) (strbuf-push-str! sb (cat (str (len kn)) ":" kn (str v) ";"))))))
+
+;; Build n MVRegister wire entries each carrying k positive vector-clock components.
+(def- mv-wide-wire-body ((n i64) (k i64) (i i64) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str sb)
+    (let ((vc (mv-wide-vc-str k i 0 (strbuf-new (fx* k 12))))
+          (vs (cat "v" (str i))))
+      (mv-wide-wire-body n k (fx+ i 1)
+        (strbuf-push-str! sb (cat (str k) ";" vc (str (len vs)) ":" vs))))))
+
+;; Regression: MVRegister normalization precomputes sort keys/VC summaries (fast 1024x32 decode), preserves
+;; exact dominance on 61-bit saturated clock sums, and rejects > 65,536 total VC components fail-closed.
+(def- reg-mv-wide-vc-linear () -> bool
+  (let* ((cap (crdt/crdt-fx-cap))
+         (sat-wire (cat "MV1;2;1;2:r0" (str cap) ";1:a2;2:r0" (str cap) ";2:r11;1:b"))
+         (sat (must-mv sat-wire))
+         (wide-wire (cat "MV1;1024;" (mv-wide-wire-body 1024 32 0 (strbuf-new 320000))))
+         (wide (must-mv wide-wire))
+         (over-vc (cat "MV1;200;" (mv-wide-wire-body 200 400 0 (strbuf-new 900000)))))
+    (assert-ok "reg-mv-wide: saturated sum dominance exact" (equal (crdt/mvreg-get sat) (list "b")))
+    (assert-ok "reg-mv-wide: 1024x32 concurrent decode" (fx= (len (crdt/mvreg-get wide)) 1024))
+    (assert-ok "reg-mv-wide: 1024x32 merge idempotent" (equal (crdt/mvreg-merge wide wide) wide))
+    (assert-ok "reg-mv-wide: >65536 total VC components rejected" (rejects over-vc)))
+  t)
+
 ;; Run every pure CRDT adversarial-review regression.
 (def- run-crdt-regressions () -> bool
   (reg-negative-components)
@@ -524,6 +559,7 @@
   (reg-mv-normalize)
   (reg-mv-bounds)
   (reg-wire-linear-chunks)
+  (reg-mv-wide-vc-linear)
   t)
 
 ;; ---------------------------------------------------------------------------

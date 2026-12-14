@@ -253,20 +253,25 @@
           ((ast/DFrag name _ _ _) (if (has used name) acc (cons (verr "NoUnusedFragments" (cat "Fragment " (qn name) " is never used.")) acc)))
           (_ acc)))))
 
-  ;; Builds a combined fragment-spread map when duplicate fragment names exist, uniting spreads across all
-  ;; definitions of each name so NoFragmentCycles stays O(V + E) and catches cycles in any duplicate definition.
-  (def- cycle-info-union ((ds (list ast/GDef)) (m (!map str (pair (list str) (list str))))) -> FragInfo
+  ;; Accumulates combined spreads from reversed definitions so prepending each definition's own spreads preserves
+  ;; source order in O(V + E) instead of O(N^2) repeated list appends across duplicate fragment definitions.
+  (def- cycle-info-union-rev ((ds (list ast/GDef)) (m (!map str (pair (list str) (list str))))) -> FragInfo
     (if (null ds)
       m
-      (cycle-info-union (cdr ds)
+      (cycle-info-union-rev (cdr ds)
         (match (car ds)
           ((ast/DFrag name _ _ sel)
            (let ((sp (spreads-of sel)))
              (if (has m name)
                (let ((prev (cdr (get m name))))
-                 (put m name (cons nil (append prev sp))))
+                 (put m name (cons nil (if (null sp) prev (append sp prev)))))
                (put m name (cons nil sp)))))
           (_ m)))))
+
+  ;; Builds a combined fragment-spread map when duplicate fragment names exist, uniting spreads across all
+  ;; definitions of each name so NoFragmentCycles stays O(V + E) and catches cycles in any duplicate definition.
+  (def- cycle-info-union ((ds (list ast/GDef)) (m (!map str (pair (list str) (list str))))) -> FragInfo
+    (cycle-info-union-rev (reverse ds) m))
 
   ;; Iterative NoFragmentCycles DFS over (fragment . remaining spreads), using combined spreads when duplicate fragment names exist.
   (def- r-cycles ((stack (list (pair str (list str)))) (ds (list ast/GDef)) (info FragInfo)

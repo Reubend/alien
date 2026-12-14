@@ -100,6 +100,10 @@
   (def crdt-mv-max-entries () -> i64
     1024)
 
+  ;; Maximum total vector-clock components across all entries of one wire MV-Register (bounds O(N^2 * K) DoS).
+  (def- crdt-mv-max-vc-entries () -> i64
+    65536)
+
   ;; Saturating addition of two non-negative fixnums, clamped at crdt-fx-cap instead of wrapping negative.
   (def- sat-add ((a i64) (b i64)) -> i64
     (if (fx> b (fx- (crdt-fx-cap) a)) (crdt-fx-cap) (fx+ a b)))
@@ -359,21 +363,6 @@
   (def mvreg-new () -> MVRegister
     (make-mvregister nil))
 
-  ;; Return t iff every key in ks has a[k] <= b[k].
-  (def- vc-leq-keys ((ks (list str)) (a (map str i64)) (b (map str i64))) -> bool
-    (cond
-      ((null ks) t)
-      ((fx> (get-or a (car ks) 0) (get-or b (car ks) 0)) nil)
-      (t (vc-leq-keys (cdr ks) a b))))
-
-  ;; Return t iff vector clock a is causally less-than-or-equal to b.
-  (def- vc-leq ((a (map str i64)) (b (map str i64))) -> bool
-    (vc-leq-keys (map-keys a) a b))
-
-  ;; Return t iff vector clock a is strictly dominated by b (a <= b and not b <= a).
-  (def- vc-lt ((a (map str i64)) (b (map str i64))) -> bool
-    (and (vc-leq a b) (not (vc-leq b a))))
-
   ;; Compute the pointwise maximum vector clock across all entries in xs.
   (def- vc-lub-entries ((xs (list MVEntry)) (acc (map str i64))) -> (map str i64)
     (if (null xs)
@@ -397,90 +386,132 @@
   (def mvreg-get ((reg MVRegister)) -> (list str)
     (sort-strings (mv-extract-vals (mvregister-entries reg) nil)))
 
-  ;; Build a canonical string representation of a vector clock for deterministic ordering.
-  (def- vc-canon-loop ((ks (list str)) (vc (map str i64)) (acc (list str))) -> str
+  ;; Precomputed canonical key and positive vector-clock summary for one MVEntry during normalization.
+  (struct MVPrep
+    (key str)
+    (entry MVEntry)
+    (vc (map str i64))
+    (pairs (list (pair str i64)))
+    (cnt i64)
+    (sum i64)
+    (pk str)
+    (pv i64))
+
+  ;; Single-pass scan over sorted vector-clock keys building the canonical key string, positive (k . v) pairs,
+  ;; positive count, saturating sum, and peak component (pk, pv) for O(1) non-domination rejection.
+  (def- prep-vc-loop ((ks (list str)) (vc (map str i64)) (chunks (list str)) (pairs (list (pair str i64)))
+                      (cnt i64) (sum i64) (pk str) (pv i64))
+      -> (values str (list (pair str i64)) i64 i64 str i64)
     (if (null ks)
-      (join-chunks acc "")
+      (values (join-chunks chunks "") pairs cnt sum pk pv)
       (let* ((k (car ks))
              (v (get-or vc k 0))
              (chunk (cat (str (len k)) ":" k "=" (str v) ";")))
-        (vc-canon-loop (cdr ks) vc (cons chunk acc)))))
+        (if (fx> v 0)
+          (let ((better (fx> v pv)))
+            (prep-vc-loop (cdr ks) vc (cons chunk chunks) (cons (cons k v) pairs) (fx+ cnt 1)
+              (sat-add sum v) (if better k pk) (if better v pv)))
+          (prep-vc-loop (cdr ks) vc (cons chunk chunks) pairs cnt sum pk pv)))))
 
-  ;; Canonical string key for an MVEntry so merged entry lists have deterministic order.
-  (def- mventry-key ((e MVEntry)) -> str
+  ;; Precompute canonical key and vector-clock summary for one MVEntry once before sorting and filtering.
+  (def- prep-mventry ((e MVEntry)) -> MVPrep
     (let* ((vc (mventry-vc e))
-           (cks (vc-canon-loop (sort-strings (map-keys vc)) vc nil))
            (v (mventry-val e)))
-      (cat (str (len cks)) ":" cks (str (len v)) ":" v)))
+      (bind ((cks str) (pairs (list (pair str i64))) (cnt i64) (sum i64) (pk str) (pv i64))
+            (prep-vc-loop (sort-strings (map-keys vc)) vc nil nil 0 0 "" 0)
+        (make-mvprep (cat (str (len cks)) ":" cks (str (len v)) ":" v) e vc pairs cnt sum pk pv))))
 
-  ;; Strict total order on MVEntry via canonical key.
-  (def- mventry-lt ((a MVEntry) (b MVEntry)) -> bool
-    (str-lt (mventry-key a) (mventry-key b)))
+  ;; Return t iff every positive (k . v) pair in ps has v <= b[k] (zero map-keys allocation).
+  (def- prep-vc-leq ((ps (list (pair str i64))) (b (map str i64))) -> bool
+    (cond
+      ((null ps) t)
+      ((fx> (cdr (car ps)) (get-or b (car (car ps)) 0)) nil)
+      (t (prep-vc-leq (cdr ps) b))))
 
-  ;; Return t iff entry e is strictly dominated by any entry in all.
-  (def- mventry-dominated ((e MVEntry) (all (list MVEntry))) -> bool
+  ;; Return t iff prepared entry a is strictly causally dominated by prepared entry b.
+  (def- prep-vc-lt ((a MVPrep) (b MVPrep)) -> bool
+    (let ((sa (mvprep-sum a))
+          (sb (mvprep-sum b))
+          (pv (mvprep-pv a)))
+      (cond
+        ((fx> (mvprep-cnt a) (mvprep-cnt b)) nil)
+        ((fx> sa sb) nil)
+        ((and (fx= sa sb) (fx< sb (crdt-fx-cap))) nil)
+        ((and (fx> pv 0) (fx> pv (get-or (mvprep-vc b) (mvprep-pk a) 0))) nil)
+        ((not (prep-vc-leq (mvprep-pairs a) (mvprep-vc b))) nil)
+        ((fx< sa sb) t)
+        (t (not (prep-vc-leq (mvprep-pairs b) (mvprep-vc a)))))))
+
+  ;; Return t iff prepared entry p is strictly dominated by any entry in all.
+  (def- prep-dominated ((p MVPrep) (all (list MVPrep))) -> bool
     (cond
       ((null all) nil)
-      ((vc-lt (mventry-vc e) (mventry-vc (car all))) t)
-      (t (mventry-dominated e (cdr all)))))
+      ((prep-vc-lt p (car all)) t)
+      (t (prep-dominated p (cdr all)))))
 
-  ;; Filter entries xs, keeping only those not strictly dominated by any entry in all.
-  (def- filter-maximal ((xs (list MVEntry)) (all (list MVEntry)) (acc (list MVEntry))) -> (list MVEntry)
+  ;; Filter prepared entries xs, keeping only entries not strictly dominated by any entry in all.
+  (def- filter-maximal-prep ((xs (list MVPrep)) (all (list MVPrep)) (acc (list MVEntry))) -> (list MVEntry)
     (if (null xs)
       acc
-      (let ((e (car xs)))
-        (filter-maximal (cdr xs) all (if (mventry-dominated e all) acc (cons e acc))))))
+      (let ((p (car xs)))
+        (filter-maximal-prep (cdr xs) all (if (prep-dominated p all) acc (cons (mvprep-entry p) acc))))))
 
   ;; Reverse-append MVEntry list onto tail.
   (def- rev-append-mv ((xs (list MVEntry)) (tail (list MVEntry))) -> (list MVEntry)
     (if (null xs) tail (rev-append-mv (cdr xs) (cons (car xs) tail))))
 
+  ;; Reverse-append MVPrep list onto tail.
+  (def- rev-append-prep ((xs (list MVPrep)) (tail (list MVPrep))) -> (list MVPrep)
+    (if (null xs) tail (rev-append-prep (cdr xs) (cons (car xs) tail))))
+
   ;; Append two MVEntry lists in O(1) stack via two tail-recursive reverse-appends.
   (def- append-mventries ((a (list MVEntry)) (b (list MVEntry))) -> (list MVEntry)
     (rev-append-mv (rev-append-mv a nil) b))
 
-  ;; Merge two ascending MVEntry lists.
-  (def- merge-mv-lists ((a (list MVEntry)) (b (list MVEntry)) (acc (list MVEntry))) -> (list MVEntry)
+  ;; Merge two ascending MVPrep lists using precomputed canonical keys (zero key recomputation).
+  (def- merge-prep-lists ((a (list MVPrep)) (b (list MVPrep)) (acc (list MVPrep))) -> (list MVPrep)
     (cond
-      ((null a) (rev-append-mv acc b))
-      ((null b) (rev-append-mv acc a))
-      ((mventry-lt (car b) (car a)) (merge-mv-lists a (cdr b) (cons (car b) acc)))
-      (t (merge-mv-lists (cdr a) b (cons (car a) acc)))))
+      ((null a) (rev-append-prep acc b))
+      ((null b) (rev-append-prep acc a))
+      ((str-lt (mvprep-key (car b)) (mvprep-key (car a))) (merge-prep-lists a (cdr b) (cons (car b) acc)))
+      (t (merge-prep-lists (cdr a) b (cons (car a) acc)))))
 
-  ;; Wrap each MVEntry in a singleton run for bottom-up merge sort.
-  (def- msort-mv-init ((xs (list MVEntry)) (acc (list (list MVEntry)))) -> (list (list MVEntry))
-    (if (null xs) acc (msort-mv-init (cdr xs) (cons (list (car xs)) acc))))
+  ;; Wrap each prepared MVEntry in a singleton run for bottom-up merge sort.
+  (def- msort-prep-init ((xs (list MVEntry)) (acc (list (list MVPrep)))) -> (list (list MVPrep))
+    (if (null xs) acc (msort-prep-init (cdr xs) (cons (list (prep-mventry (car xs))) acc))))
 
-  ;; Perform one pairwise merge pass over sorted MVEntry runs.
-  (def- msort-mv-pass ((runs (list (list MVEntry))) (acc (list (list MVEntry)))) -> (list (list MVEntry))
+  ;; Perform one pairwise merge pass over sorted MVPrep runs.
+  (def- msort-prep-pass ((runs (list (list MVPrep))) (acc (list (list MVPrep)))) -> (list (list MVPrep))
     (cond
       ((null runs) acc)
       ((null (cdr runs)) (cons (car runs) acc))
-      (t (msort-mv-pass (cddr runs) (cons (merge-mv-lists (car runs) (cadr runs) nil) acc)))))
+      (t (msort-prep-pass (cddr runs) (cons (merge-prep-lists (car runs) (cadr runs) nil) acc)))))
 
-  ;; Repeatedly merge MVEntry runs until one sorted list remains.
-  (def- msort-mv-all ((runs (list (list MVEntry)))) -> (list MVEntry)
+  ;; Repeatedly merge MVPrep runs until one sorted list remains.
+  (def- msort-prep-all ((runs (list (list MVPrep)))) -> (list MVPrep)
     (cond
       ((null runs) nil)
       ((null (cdr runs)) (car runs))
-      (t (msort-mv-all (msort-mv-pass runs nil)))))
+      (t (msort-prep-all (msort-prep-pass runs nil)))))
 
-  ;; Deduplicate adjacent equal entries in a sorted MVEntry list.
-  (def- dedup-sorted-mv ((xs (list MVEntry)) (prev-key (? str)) (acc (list MVEntry))) -> (list MVEntry)
+  ;; Deduplicate adjacent equal precomputed keys in a sorted MVPrep list.
+  (def- dedup-sorted-prep ((xs (list MVPrep)) (prev-key (? str)) (acc (list MVPrep))) -> (list MVPrep)
     (if (null xs)
-      (rev-append-mv acc nil)
-      (let* ((e (car xs))
-             (k (mventry-key e)))
+      (rev-append-prep acc nil)
+      (let* ((p (car xs))
+             (k (mvprep-key p)))
         (if (and (not (null prev-key)) (equal k prev-key))
-          (dedup-sorted-mv (cdr xs) prev-key acc)
-          (dedup-sorted-mv (cdr xs) k (cons e acc))))))
+          (dedup-sorted-prep (cdr xs) prev-key acc)
+          (dedup-sorted-prep (cdr xs) k (cons p acc))))))
 
-  ;; Canonical MV entry set: sort, deduplicate first, then keep only undominated entries in sorted order.
+  ;; Canonical MV entry set: precompute keys/summaries once, sort, deduplicate, and keep maximal entries.
   (def- mv-normalize ((xs (list MVEntry))) -> (list MVEntry)
-    (let* ((sorted (msort-mv-all (msort-mv-init xs nil)))
-           (uniq (dedup-sorted-mv sorted nil nil))
-           (maxed (filter-maximal uniq uniq nil)))
-      (rev-append-mv maxed nil)))
+    (if (or (null xs) (null (cdr xs)))
+      xs
+      (let* ((sorted (msort-prep-all (msort-prep-init xs nil)))
+             (uniq (dedup-sorted-prep sorted nil nil))
+             (maxed (filter-maximal-prep uniq uniq nil)))
+        (rev-append-mv maxed nil))))
 
   ;; Semilattice join of two MV-Registers: maximal undominated (vc, val) entries, sorted and deduplicated.
   (def mvreg-merge ((a MVRegister) (b MVRegister)) -> MVRegister
@@ -770,27 +801,32 @@
            (chunks (enc-mv-entries-loop xs (list (enc-i64 (len xs)) "MV1;"))))
       (join-chunks chunks "")))
 
-  ;; Decode rem MVEntry items (each with a non-empty positive vector clock) starting at pos.
-  (def- dec-mv-entries-loop ((s str) (pos i64) (rem i64) (acc (list MVEntry))) -> (? (pair (list MVEntry) i64))
+  ;; Decode rem MVEntry items (each with a non-empty positive vector clock) under total vc-budget starting at pos.
+  (def- dec-mv-entries-loop ((s str) (pos i64) (rem i64) (vc-budget i64)
+                             (acc (list MVEntry))) -> (? (pair (list MVEntry) i64))
     (if (fx= rem 0)
       (cons acc pos)
-      (let ((vcr (dec-i64-map s pos)))
-        (if (or (null vcr) (null (map-keys (car vcr))))
+      (let ((cr (dec-count s pos)))
+        (if (or (null cr) (fx<= (car cr) 0) (fx> (car cr) vc-budget))
           nil
-          (let ((vr (dec-str s (cdr vcr))))
-            (if (null vr)
+          (let ((vcr (dec-i64-map-loop s (cdr cr) (car cr) nil (map))))
+            (if (null vcr)
               nil
-              (dec-mv-entries-loop s (cdr vr) (fx- rem 1) (cons (make-mventry (car vcr) (car vr)) acc))))))))
+              (let ((vr (dec-str s (cdr vcr))))
+                (if (null vr)
+                  nil
+                  (dec-mv-entries-loop s (cdr vr) (fx- rem 1) (fx- vc-budget (car cr))
+                    (cons (make-mventry (car vcr) (car vr)) acc))))))))))
 
-  ;; Decode an MVRegister (at most crdt-mv-max-entries entries), normalizing to the canonical maximal
-  ;; antichain so decoded states merge associatively and idempotently; nil on malformed input.
+  ;; Decode an MVRegister (at most crdt-mv-max-entries entries and crdt-mv-max-vc-entries total VC components),
+  ;; normalizing to the canonical maximal antichain so decoded states merge associatively and idempotently.
   (def mvreg-decode ((s str)) -> (? MVRegister)
     (if (not (has-magic s "MV1;"))
       nil
       (let ((cr (dec-count s 4)))
         (if (or (null cr) (fx> (car cr) (crdt-mv-max-entries)))
           nil
-          (let ((er (dec-mv-entries-loop s (cdr cr) (car cr) nil)))
+          (let ((er (dec-mv-entries-loop s (cdr cr) (car cr) (crdt-mv-max-vc-entries) nil)))
             (if (and (not (null er)) (fx= (cdr er) (len s)))
               (make-mvregister (mv-normalize (car er)))
               nil))))))

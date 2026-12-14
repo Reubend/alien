@@ -19,6 +19,7 @@
 (import acr_h2 :as h2)
 (import acr_tls :as tls)
 (import acr_proto :as pb)
+(import acr_grpc_codec :as gc)
 (import acr_grpc :as grpc)
 (import result)
 
@@ -549,7 +550,7 @@
 
 ;; Issue a raw HTTP/2 request on the client's connection and return (grpc-status . http-status).
 (def- raw-call ((c grpc/GrpcClient) (method str) (path str) (hdrs (map str str)) (body str)) -> (pair i64 i64) !actors
-      (raw-status (h2/acr-h2-request-timeout (grpc/grpcclient-h2 c) method path hdrs body 10000)))
+  (raw-status (h2/acr-h2-request-timeout (grpc/grpcclient-h2 c) method path hdrs body 10000)))
 
 ;; Encode one gRPC frame.
 (def- frame1 ((payload str)) -> str
@@ -1755,6 +1756,37 @@
     (print "  late preface, even idle stream IDs, empty-request keepalive, 16 KiB DATA cap, grpc-message edges: PASS")
     t))
 
+;; Build a SETTINGS payload with k alternating INITIAL_WINDOW_SIZE (id 4) entries (65535 / 65534).
+(def- iws-flood-payload ((k i64) (i i64) (sb !strbuf)) -> str
+  (if (fx>= i k)
+    (strbuf-to-str sb)
+    (let ((v (if (fx= (fxand i 1) 0) 65534 65535)))
+      (iws-flood-payload k (fx+ i 1) (strbuf-push-str! sb (cat (gc/u16-be 4) (gc/u32-be v)))))))
+
+;; Regression: O(K + M) single-pass SETTINGS parser catches intermediate window overflow and resists
+;; 2,730-entry INITIAL_WINDOW_SIZE floods on both pure codec and live gRPC server paths.
+(def- test-settings-flood ((port i64)) -> bool (!io !actors !dyn !try)
+  (let* ((flood (iws-flood-payload 2730 0 (strbuf-new 16384)))
+         (r-ok (gc/grpc-parse-settings flood 65535 65535 16384 100 nil))
+         (peak-ovf (cat (gc/u16-be 4) (gc/u32-be 2147483647) (gc/u16-be 4) (gc/u32-be 65535)))
+         (r-ovf (gc/grpc-parse-settings peak-ovf 65535 65536 16384 100 nil))
+         (ht-min (cat (gc/u16-be 1) (gc/u32-be 128) (gc/u16-be 1) (gc/u32-be 4096)))
+         (r-ht (gc/grpc-parse-settings ht-min 65535 65535 16384 100 t))
+         (push1 (cat (gc/u16-be 2) (gc/u32-be 1))))
+    (check "settings flood 2730 entries ok" (and (fx= (gc/grpcsettings-err r-ok) 0) (fx= (gc/grpcsettings-iw r-ok) 65535)))
+    (check "settings intermediate peak window overflow -> FLOW_CONTROL_ERROR" (fx= (gc/grpcsettings-err r-ovf) 3))
+    (check "settings min HEADER_TABLE_SIZE tracked" (and (gc/grpcsettings-has-ht r-ht) (fx= (gc/grpcsettings-min-ht r-ht) 128) (fx= (gc/grpcsettings-ht r-ht) 4096)))
+    (check "settings ENABLE_PUSH=1 from server rejected" (fx= (gc/grpcsettings-err (gc/grpc-parse-settings push1 65535 65535 16384 100 t)) 1))
+    (check "settings ENABLE_PUSH=1 from client allowed" (fx= (gc/grpcsettings-err (gc/grpc-parse-settings push1 65535 65535 16384 100 nil)) 0))
+    (let* ((fd (raw-open port (cat (h2c-pre)
+                                   (h2/acr-h2-encode-frame 1 4 1 (req-block "/test.Echo/Unary"))
+                                   (h2/acr-h2-encode-frame 4 0 0 flood)
+                                   (h2/acr-h2-encode-frame 0 1 1 (frame1 (echo-req "flood" 1 "" 0))))))
+           (f (need "settings flood reply" (await-frame fd "" 1 1 1 12))))
+      (check "live server handles 2730-entry SETTINGS_INITIAL_WINDOW_SIZE flood" (not (null f)))
+      (net/acr-tcp-close fd)))
+  t)
+
 ;; All hardening regressions.
 (def- test-hardening ((pki Pki)) -> bool (!io !fs-ro !actors !dyn !try)
   (print "[hardening regressions]")
@@ -1769,8 +1801,9 @@
   (let ((srv (need "rfc server" (grpc/grpc-server-start 0 (test-routes)))))
     (test-rfc-low (grpc/grpc-server-port srv))
     (test-even-idle (grpc/grpc-server-port srv))
+    (test-settings-flood (grpc/grpc-server-port srv))
     (check "rfc server stop" (grpc/grpc-server-stop srv)))
-  (print "  rapid-reset handler bound, zero WINDOW_UPDATE on idle stream, field whitespace: PASS")
+  (print "  rapid-reset handler bound, zero WINDOW_UPDATE on idle stream, field whitespace, SETTINGS flood: PASS")
   t)
 
 ;; Entry point.

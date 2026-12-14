@@ -112,6 +112,17 @@
        (if (fx>= (string-find (string-join errs "\n") "[MaxFields]" 0) 0) us -1)))
     ((res/Err _) -1)))
 
+;; Best time in microseconds over k parse + validate runs on src, or -1 if error count mismatches want.
+(def- best-validate-count ((src str) (want i64) (k i64) (best i64)) -> i64 !io
+  (if (fx<= k 0)
+    best
+    (let* ((t0 (sys-time-ns))
+           (ok (match (g/gql-parse src)
+                 ((res/Err _) nil)
+                 ((res/Ok d) (fx= (len (g/gql-validate d)) want))))
+           (us (us-since t0)))
+      (if ok (best-validate-count src want (fx- k 1) (if (or (fx< best 0) (fx< us best)) us best)) -1))))
+
 ;; Gates the best of three parse + print pipelines of src under limit microseconds.
 (def- pipeline-gate ((label str) (src str) (o g/GqlOpts) (limit i64) (fails (list str))) -> (list str) !io
   (gate (cat label " (" (str (len src)) " B): parse + print") (best-pipeline src o 3 -1) limit fails))
@@ -155,5 +166,7 @@
                 (rep "\"\"\"\nType description\nspanning lines\n\"\"\"\ntype Foo implements Bar & Baz @d {\n  \"field\" one(\"\"\"arg\"\"\" a: In = {k: \"v\"}): [Type!]!\n  two(b: [String] = [\"s\", \"t\"]): Int @deprecated(reason: \"x\")\n}\n" 4500)
                 big 100000 t13))
          (t15 (pipeline-gate "block string with escapes"
-                (cat "{a(x: \"\"\"\n" (rep "    some indented line of block string text \\\"\"\" with escape\n" 16384) "\"\"\")}") d 100000 t14)))
-    (if (null t15) "GQL_DOS_OK" (cat "FAIL: " (string-join (reverse t15) "; ")))))
+                (cat "{a(x: \"\"\"\n" (rep "    some indented line of block string text \\\"\"\" with escape\n" 16384) "\"\"\")}") d 100000 t14))
+         (t16 (gate "8,000 duplicate fragments cycle-info-union: parse + validate"
+                (best-validate-count (cat "query{...F}\n" (rep "fragment F on Q{...A}\n" 8000)) 15999 3 -1) 30000 t15)))
+    (if (null t16) "GQL_DOS_OK" (cat "FAIL: " (string-join (reverse t16) "; ")))))
