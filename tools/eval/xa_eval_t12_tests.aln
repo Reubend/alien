@@ -1109,7 +1109,29 @@
           (xae-assert-run "t12-deep-pair-type-linear" (cat "(def f ((x " pr600 ")) -> i64 0) (f (cons 1 2))") 0 (xae-make-env))
           (xae-assert-err-msg "t12-lazy-vec-disp-err"
             "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0"
-            "argument to g expected (vec (vec i64) 2), got (vec (vec i64))" (xae-make-env)))))))
+            "argument to g expected (vec (vec i64) 2), got (vec (vec i64))" (xae-make-env))
+          (xae-test-t12-sc-linear))))))
+
+;; Verify O(N) short-circuit `and`/`or` auditing and narrowing parity across deep right/left chains in T12 and T12s.
+(def- xae-test-t12-sc-linear () (!io !fs !net !exec !actors !jit !try)
+  (let ((r-and (xae-t12-nest-ty "(and t " 2000 "1" ")"))
+        (r-or (xae-t12-nest-ty "(or nil " 2000 "1" ")"))
+        (l-and (xae-t12-nest-ty "(and " 2000 "t" " t)"))
+        (if-and (cat "(def f ((v (vec i64))) -> i64 (if " (xae-t12-nest-ty "(and (> (len v) 0) " 1000 "t" ")") " 1 2)) (f (vec 1))")))
+    (and
+      (xae-assert-run "t12-sc-right-and-2000-linear" r-and 1 (xae-make-env))
+      (xae-assert-run "t12-sc-right-or-2000-linear" r-or 1 (xae-make-env))
+      (xae-assert-run "t12-sc-left-and-2000-linear" l-and t (xae-make-env))
+      (xae-assert-run "t12s-sc-if-and-1000-linear" if-and 1 (xae-make-env))
+      (xae-assert-run "t12-sc-nested-and-narrows-ok"
+        "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (and (and (eq x 'a) t) t) (g x) 'a)) (f 'a)"
+        'a (xae-make-env))
+      (xae-assert-err-msg "t12-sc-nested-or-narrows-err"
+        "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (or (or (eq x 'a) nil) nil) 'a (g x))) 0"
+        "argument to g expected 'a, got 'b" (xae-make-env))
+      (xae-assert-run "t12-sc-cond-and-narrows-ok"
+        "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (cond ((and (eq x 'a) t) (g x)) (t 'a))) (f 'a)"
+        'a (xae-make-env)))))
 
 ;; Build a D-deep nested type expression string `pfx...pfx + leaf + sfx...sfx` in O(D) for regression tests.
 (def- xae-t12-nest-ty ((pfx str) (d i64) (leaf str) (sfx str)) -> str

@@ -278,31 +278,30 @@
 (def xav-sym-name (x) -> (? str)
   (if (symbolp x) (string-downcase (str x)) nil))
 
-;; Module names the forms `fs` define and import, as (defined . imported) name lists consed onto `dm` / `im`: every
-;; `(module NAME ...)` (nested ones included) defines NAME, every `(import NAME ...)` (also in module bodies) imports it.
-(def xav-mod-names (fs dm im) -> (pair list list)
+;; Explicit-stack collector for module names defined and imported across nested `(module ...)` forms.
+(def- xav-mod-names-stk (fs stk (dm (map str bool)) (im list)) -> (pair (map str bool) list)
   (if (not (pairp fs))
-    (cons dm im)
+    (if (null stk) (cons dm im) (xav-mod-names-stk (car stk) (cdr stk) dm im))
     (let* ((f (car fs))
+           (rem (cdr fs))
            (h (if (pairp f) (xav-sym-name (car f)) nil))
            (nm (if (and (stringp h) (pairp (cdr f))) (xav-sym-name (nth 1 f)) nil)))
       (cond
-        ((and (equal h "import") (stringp nm)) (xav-mod-names (cdr fs) dm (cons nm im)))
+        ((and (equal h "import") (stringp nm)) (xav-mod-names-stk rem stk dm (cons nm im)))
         ((and (equal h "module") (stringp nm))
-         (let ((r (xav-mod-names (cdr (cdr f)) (cons nm dm) im)))
-           (xav-mod-names (cdr fs) (car r) (cdr r))))
-        (t (xav-mod-names (cdr fs) dm im))))))
+         (xav-mod-names-stk (cdr (cdr f)) (if (pairp rem) (cons rem stk) stk) (put dm nm t) im))
+        (t (xav-mod-names-stk rem stk dm im))))))
 
-;; True when some name of `im` is missing from `dm`.
-(def xav-names-missing-p (im dm) -> bool
+;; Module names the forms `fs` define and import, as (defined-set . imported-list).
+(def xav-mod-names (fs (dm (map str bool)) (im list)) -> (pair (map str bool) list)
+  (xav-mod-names-stk fs nil dm im))
+
+;; True when some name of `im` is missing from defined-module set `dm`.
+(def xav-names-missing-p (im (dm (map str bool))) -> bool
   (cond
     ((null im) nil)
-    ((xav-str-in-list-p (car im) dm) (xav-names-missing-p (cdr im) dm))
+    ((has dm (car im)) (xav-names-missing-p (cdr im) dm))
     (t t)))
-
-;; True when `s` is an element of the string list `xs`.
-(def xav-str-in-list-p ((s str) xs) -> bool
-  (cond ((null xs) nil) ((equal s (car xs)) t) (t (xav-str-in-list-p s (cdr xs)))))
 
 ;; True when the source file `lp` reads and parses and imports a module that it does not define itself (modules
 ;; defined in the same file are resolved by the compiler, so such a file is verified as is).
@@ -311,7 +310,7 @@
     (and (vecp rf) (eq (at rf 0) 'ok)
          (let ((pr (xa-try (lambda () (parse-lisp (at rf 1))))))
            (and (vecp pr) (eq (at pr 0) 'ok)
-                (let ((r (xav-mod-names (at pr 1) nil nil))) (xav-names-missing-p (cdr r) (car r))))))))
+                (let ((r (xav-mod-names (at pr 1) (map) nil))) (xav-names-missing-p (cdr r) (car r))))))))
 
 ;; Executable `alien` CLI beside the compiler `comp`, else beside this verifier, else nil (never a CWD-relative
 ;; binary, like every other default helper of this tool).
@@ -613,6 +612,21 @@
                  (values nil (cat "unexpected top-level forms after the AIR dump in " air-path) 0 0 0))
                 (t (xav-verify-dump-form-bound-rt (car forms) rt-tbls req-arch fs-target-p))))))))))
 
+;; Build a D-deep nested `(module mN ...)` form in O(1) stack for `xav-mod-names` regression testing.
+(def- xav-nest-mod-form ((n i64) (inner any)) -> any
+  (if (fx<= n 0)
+    inner
+    (xav-nest-mod-form (fx- n 1) (list 'module (sym (cat "m" (str n))) inner))))
+
+;; Verify explicit-stack O(N) `xav-mod-names` on 2000-deep nested modules and missing-import detection.
+(def- xav-cli-hardening-ok-p () -> bool
+  (let* ((f-ok (list (xav-nest-mod-form 2000 '(import m1))))
+         (r-ok (xav-mod-names f-ok (map) nil))
+         (f-miss (list (xav-nest-mod-form 2000 '(import ext_mod))))
+         (r-miss (xav-mod-names f-miss (map) nil)))
+    (and (not (xav-names-missing-p (cdr r-ok) (car r-ok)))
+         (xav-names-missing-p (cdr r-miss) (car r-miss)))))
+
 ;; Exported CLI entrypoint dispatching dump, binary binding, source and self-test modes.
 (def xa-cli-main () (!io !fs !exec !actors !try)
   (let ((t0 (sys-time-ns))
@@ -659,8 +673,10 @@
                    (let ((td (cdr td-res)))
                      (cond
                        ((get cfg "self-test")
-                        (bind (ok msg) (xav-run-self-test comp td (get cfg "verbose") (get cfg "jobs"))
-                          (xav-finish td t0 ok msg)))
+                        (if (not (xav-cli-hardening-ok-p))
+                          (xav-finish td t0 nil "xav-mod-names deep module regression check failed")
+                          (bind (ok msg) (xav-run-self-test comp td (get cfg "verbose") (get cfg "jobs"))
+                            (xav-finish td t0 ok msg))))
                        ((get cfg "check-encoder")
                         (bind (ok msg) (xav-run-check-encoder comp td)
                           (xav-finish td t0 ok msg)))

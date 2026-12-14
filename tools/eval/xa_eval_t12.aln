@@ -755,40 +755,50 @@
            (if (null rest) ty (cons 'syms-inf rest))))))
     (t ty)))
 
+;; Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+(def- xae-t12-rev-prefix (cs acc)
+  (if (not (pairp cs)) acc (xae-t12-rev-prefix (cdr cs) (cons (car cs) acc))))
+
+;; Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+(def- xae-t12-push-pol (rcs (pol bool) stk)
+  (if (null rcs) stk (xae-t12-push-pol (cdr rcs) pol (cons (cons (car rcs) pol) stk))))
+
+;; Explicit-stack worker applying flow-sensitive narrowing for `if`/`cond`/`and`/`or`/`not`/`null`/`eq`/`equal`.
+(def- xae-t12-narrow-work (stk env)
+  (if (or (null stk) (fx= (len env) 0))
+    env
+    (let ((cond-e (car (car stk))) (pol (cdr (car stk))) (rest (cdr stk)))
+      (cond
+        ((and (symbolp cond-e) (not (null cond-e)))
+         (let* ((k (string-downcase (str cond-e))) (ty (get env k)))
+           (xae-t12-narrow-work rest (if (and pol (pairp ty) (eq (car ty) 'opt)) (put env k (cdr ty)) env))))
+        ((not (and (pairp cond-e) (symbolp (car cond-e)) (not (null (car cond-e)))))
+         (xae-t12-narrow-work rest env))
+        (t
+         (let ((hn (string-downcase (str (car cond-e)))) (args (cdr cond-e)))
+           (cond
+             ((has env hn) (xae-t12-narrow-work rest env))
+             ((and (equal hn "not") (pairp args) (null (cddr cond-e)))
+              (xae-t12-narrow-work (cons (cons (car args) (not pol)) rest) env))
+             ((and (equal hn "and") pol)
+              (xae-t12-narrow-work (xae-t12-push-pol (xae-t12-rev-prefix args nil) t rest) env))
+             ((and (equal hn "or") (not pol))
+              (xae-t12-narrow-work (xae-t12-push-pol (xae-t12-rev-prefix args nil) nil rest) env))
+             ((and (equal hn "null") (pairp args) (null (cdr args)) (symbolp (car args)) (not (null (car args))))
+              (let* ((k (string-downcase (str (car args)))) (ty (get env k)))
+                (xae-t12-narrow-work rest (if (and (not pol) (pairp ty) (eq (car ty) 'opt)) (put env k (cdr ty)) env))))
+             ((or (equal hn "eq") (equal hn "equal"))
+              (let ((pr (xae-t12-eq-pair args)))
+                (if (null pr)
+                  (xae-t12-narrow-work rest env)
+                  (let ((ty (get env (car pr))))
+                    (xae-t12-narrow-work rest
+                      (if (null ty) env (put env (car pr) (xae-t12-narrow-sym-ty ty (cdr pr) pol))))))))
+             (t (xae-t12-narrow-work rest env)))))))))
+
 ;; Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`.
 (def xae-t12-narrow-env (cond-e (pol bool) env)
-  (cond
-    ((and (symbolp cond-e) (not (null cond-e)))
-     (let* ((k (string-downcase (str cond-e)))
-            (ty (get env k)))
-       (if (and pol (pairp ty) (eq (car ty) 'opt)) (put env k (cdr ty)) env)))
-    ((not (and (pairp cond-e) (symbolp (car cond-e)) (not (null (car cond-e))))) env)
-    (t
-     (let ((hn (string-downcase (str (car cond-e))))
-           (args (cdr cond-e)))
-       (cond
-         ((has env hn) env)
-         ((and (equal hn "not") (pairp args) (null (cddr cond-e)))
-          (xae-t12-narrow-env (car args) (not pol) env))
-         ((and (equal hn "and") pol) (xae-t12-narrow-list args t env))
-         ((and (equal hn "or") (not pol)) (xae-t12-narrow-list args nil env))
-         ((and (equal hn "null") (pairp args) (null (cdr args)) (symbolp (car args)) (not (null (car args))))
-          (let* ((k (string-downcase (str (car args))))
-                 (ty (get env k)))
-            (if (and (not pol) (pairp ty) (eq (car ty) 'opt)) (put env k (cdr ty)) env)))
-         ((or (equal hn "eq") (equal hn "equal"))
-          (let ((pr (xae-t12-eq-pair args)))
-            (if (null pr)
-              env
-              (let ((ty (get env (car pr))))
-                (if (null ty) env (put env (car pr) (xae-t12-narrow-sym-ty ty (cdr pr) pol)))))))
-         (t env))))))
-
-;; Folds `xae-t12-narrow-env` across a conjunction or negated disjunction of tests.
-(def xae-t12-narrow-list (cs (pol bool) env)
-  (if (not (pairp cs))
-    env
-    (xae-t12-narrow-list (cdr cs) pol (xae-t12-narrow-env (car cs) pol env))))
+  (if (fx= (len env) 0) env (xae-t12-narrow-work (list (cons cond-e pol)) env)))
 
 ;; Finds the parameter index whose raw type equals generic type parameter `tp`, or -1.
 (def xae-t12-find-tparam-idx (ptys (tp str) (idx i64)) -> i64
@@ -970,32 +980,50 @@
         t)
       (xae-t12-walk-cl-bodies (cdr cls) env noms smap fsigs clear))))
 
-;; Audits `if` with flow-sensitive narrowing on the true and false branches.
+;; Audits `if` with flow-sensitive narrowing on both branches without re-traversing nested `and`/`or` tests.
 (def xae-t12-walk-if (args env noms smap fsigs)
   (if (not (pairp args))
     t
-    (let ((c (car args)))
-      (progn
-        (xae-t12-walk c env noms smap fsigs)
-        (if (pairp (cdr args))
-          (xae-t12-walk (cadr args) (xae-t12-narrow-env c t env) noms smap fsigs)
-          t)
-        (if (pairp (cddr args))
-          (xae-t12-walk (nth 2 args) (xae-t12-narrow-env c nil env) noms smap fsigs)
-          t)))))
+    (let* ((c (car args)) (has-t (pairp (cdr args))) (has-f (pairp (cddr args)))
+           (m-t (and has-t (xae-t12-sc-match-p c t env)))
+           (m-f (and (not m-t) has-f (xae-t12-sc-match-p c nil env))))
+      (cond
+        (m-t
+         (let ((et (xae-t12-walk-narrow c t env noms smap fsigs)))
+           (progn (xae-t12-walk (cadr args) et noms smap fsigs)
+                  (if has-f (xae-t12-walk (nth 2 args) (xae-t12-narrow-env c nil env) noms smap fsigs) t))))
+        (m-f
+         (let ((ef (xae-t12-walk-narrow c nil env noms smap fsigs)))
+           (progn (if has-t (xae-t12-walk (cadr args) (xae-t12-narrow-env c t env) noms smap fsigs) t)
+                  (xae-t12-walk (nth 2 args) ef noms smap fsigs))))
+        (t
+         (progn (xae-t12-walk c env noms smap fsigs)
+                (if has-t (xae-t12-walk (cadr args) (xae-t12-narrow-env c t env) noms smap fsigs) t)
+                (if has-f (xae-t12-walk (nth 2 args) (xae-t12-narrow-env c nil env) noms smap fsigs) t)))))))
 
-;; Audits `cond` clauses sequentially, propagating negated test narrowings to subsequent arms.
+;; Audits `cond` clauses sequentially, propagating negated test narrowings in O(N) without re-traversing `and`/`or`.
 (def xae-t12-walk-cond (cls env noms smap fsigs)
   (if (not (pairp cls))
     t
-    (let ((cl (car cls)))
+    (let ((cl (car cls)) (more (pairp (cdr cls))))
       (if (not (pairp cl))
         (xae-t12-walk-cond (cdr cls) env noms smap fsigs)
-        (let ((test (car cl)))
-          (progn
-            (xae-t12-walk test env noms smap fsigs)
-            (xae-t12-walk-list (cdr cl) (xae-t12-narrow-env test t env) noms smap fsigs)
-            (xae-t12-walk-cond (cdr cls) (xae-t12-narrow-env test nil env) noms smap fsigs)))))))
+        (let* ((test (car cl)) (has-b (pairp (cdr cl)))
+               (m-t (and has-b (xae-t12-sc-match-p test t env)))
+               (m-f (and (not m-t) more (xae-t12-sc-match-p test nil env))))
+          (cond
+            (m-t
+             (let ((et (xae-t12-walk-narrow test t env noms smap fsigs)))
+               (progn (xae-t12-walk-list (cdr cl) et noms smap fsigs)
+                      (if more (xae-t12-walk-cond (cdr cls) (xae-t12-narrow-env test nil env) noms smap fsigs) t))))
+            (m-f
+             (let ((ef (xae-t12-walk-narrow test nil env noms smap fsigs)))
+               (progn (if has-b (xae-t12-walk-list (cdr cl) (xae-t12-narrow-env test t env) noms smap fsigs) t)
+                      (xae-t12-walk-cond (cdr cls) ef noms smap fsigs))))
+            (t
+             (progn (xae-t12-walk test env noms smap fsigs)
+                    (if has-b (xae-t12-walk-list (cdr cl) (xae-t12-narrow-env test t env) noms smap fsigs) t)
+                    (if more (xae-t12-walk-cond (cdr cls) (xae-t12-narrow-env test nil env) noms smap fsigs) t)))))))))
 
 ;; Audits one `case`: its scrutinee, the arm keys when the scrutinee has a closed singleton-union type, and
 ;; every arm body.
@@ -1024,13 +1052,31 @@
         t)
       (xae-t12-walk-list args env noms smap fsigs))))
 
+;; True when `e` is an unshadowed `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+(def- xae-t12-sc-match-p (e (pol bool) env) -> bool
+  (and (pairp e) (symbolp (car e)) (not (null (car e)))
+       (let ((hn (string-downcase (str (car e)))))
+         (and (equal hn (if pol "and" "or")) (not (has env hn))))))
+
+;; Audits `e` and computes its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+(def- xae-t12-walk-narrow (e (pol bool) env noms smap fsigs)
+  (if (xae-t12-sc-match-p e pol env)
+    (xae-t12-walk-sc-env (cdr e) pol env noms smap fsigs t)
+    (progn (xae-t12-walk e env noms smap fsigs) (xae-t12-narrow-env e pol env))))
+
+;; Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+(def- xae-t12-walk-sc-env (args (pol bool) env noms smap fsigs (need-env bool))
+  (cond
+    ((not (pairp args)) env)
+    ((not (pairp (cdr args)))
+     (if need-env
+       (xae-t12-walk-narrow (car args) pol env noms smap fsigs)
+       (progn (xae-t12-walk (car args) env noms smap fsigs) env)))
+    (t (xae-t12-walk-sc-env (cdr args) pol (xae-t12-walk-narrow (car args) pol env noms smap fsigs) noms smap fsigs need-env))))
+
 ;; Audits short-circuit `and` / `or` operands sequentially, propagating truthy or falsy narrowings forward.
 (def xae-t12-walk-sc (args (pol bool) env noms smap fsigs)
-  (if (not (pairp args))
-    t
-    (progn
-      (xae-t12-walk (car args) env noms smap fsigs)
-      (xae-t12-walk-sc (cdr args) pol (xae-t12-narrow-env (car args) pol env) noms smap fsigs))))
+  (progn (xae-t12-walk-sc-env args pol env noms smap fsigs nil) t))
 
 ;; Walks one expression for the Wave-T12 static audits, threading the scope of names whose static type is a
 ;; closed singleton union or a declared struct/ADT.

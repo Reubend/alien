@@ -638,7 +638,7 @@
 ;; Forgets the static type of every scoped name an expression mentions (names it never binds are left alone),
 ;; the conservative fallback for a test this audit does not model: the compiler may narrow those names there.
 (def xae-t12s-drop-mentioned (stk env)
-  (if (not (pairp stk))
+  (if (or (not (pairp stk)) (fx= (len env) 0))
     env
     (let ((x (car stk))
           (rem (cdr stk)))
@@ -662,7 +662,7 @@
 
 ;; True when an expression mentions any name bound in the local scope (a parameter or binder of any type).
 (def xae-t12s-mentions-local-p (stk env) -> bool
-  (if (not (pairp stk))
+  (if (or (not (pairp stk)) (fx= (len env) 0))
     nil
     (let ((x (car stk))
           (rem (cdr stk)))
@@ -707,35 +707,47 @@
 (def xae-t12s-inert-test-p ((hn str) env cx) -> bool
   (or (has env hn) (has (xae-t12s-cx-sigs cx) hn) (xae-t12s-cmp-head-p hn)))
 
+;; Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+(def- xae-t12s-rev-prefix (cs acc)
+  (if (not (pairp cs)) acc (xae-t12s-rev-prefix (cdr cs) (cons (car cs) acc))))
+
+;; Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+(def- xae-t12s-push-pol (rcs (pol bool) stk)
+  (if (null rcs) stk (xae-t12s-push-pol (cdr rcs) pol (cons (cons (car rcs) pol) stk))))
+
+;; Explicit-stack worker narrowing a branch scope across `eq`/`equal`, `not`, `and`, `or`, and inert/constant tests.
+(def- xae-t12s-narrow-work (stk env cx)
+  (if (or (null stk) (xae-t12s-dead-p env))
+    env
+    (let* ((c (car (car stk))) (pol (cdr (car stk))) (rest (cdr stk)) (hn (xae-t12s-hd c)))
+      (cond
+        ((null c) (xae-t12s-narrow-work rest (if pol (xae-t12s-dead env) env) cx))
+        ((symbolp c)
+         (xae-t12s-narrow-work rest
+           (cond
+             ((has env (string-downcase (str c))) (xae-t12s-drop-mentioned (list c) env))
+             (pol env)
+             (t (xae-t12s-dead env)))
+           cx))
+        ((not (pairp c)) (xae-t12s-narrow-work rest (if pol env (xae-t12s-dead env)) cx))
+        ((null hn) (xae-t12s-narrow-work rest (xae-t12s-dead env) cx))
+        ((xae-t12s-inert-test-p hn env cx) (xae-t12s-narrow-work rest (xae-t12s-drop-mentioned (list c) env) cx))
+        ((or (equal hn "eq") (equal hn "equal")) (xae-t12s-narrow-work rest (xae-t12s-narrow-eq c pol env) cx))
+        ((and (equal hn "not") (pairp (cdr c)) (null (cddr c)))
+         (xae-t12s-narrow-work (cons (cons (cadr c) (not pol)) rest) env cx))
+        ((and (equal hn "and") pol)
+         (xae-t12s-narrow-work (xae-t12s-push-pol (xae-t12s-rev-prefix (cdr c) nil) t rest) env cx))
+        ((and (equal hn "or") (not pol))
+         (xae-t12s-narrow-work (xae-t12s-push-pol (xae-t12s-rev-prefix (cdr c) nil) nil rest) env cx))
+        ((xae-t12s-mentions-local-p (list c) env) (xae-t12s-narrow-work rest (xae-t12s-dead env) cx))
+        (t (xae-t12s-narrow-work rest env cx))))))
+
 ;; Scope of one branch of a test. `eq`/`equal` against a quoted symbol, `not`, a conjunction on its true branch
 ;; and a disjunction on its false branch are modeled; an inert test forgets the names it mentions; any other test
 ;; (a type predicate, `null`, a struct predicate, ...) that mentions a local may prove the branch dead, so the
 ;; branch is marked dead. A constant test marks its never-taken branch dead.
 (def xae-t12s-narrow (c (pol bool) env cx)
-  (let ((hn (xae-t12s-hd c)))
-    (cond
-      ((null c) (if pol (xae-t12s-dead env) env))
-      ((symbolp c)
-       (cond
-         ((has env (string-downcase (str c)))
-          (xae-t12s-drop-mentioned (list c) env))
-         (pol env)
-         (t (xae-t12s-dead env))))
-      ((not (pairp c)) (if pol env (xae-t12s-dead env)))
-      ((null hn) (xae-t12s-dead env))
-      ((xae-t12s-inert-test-p hn env cx) (xae-t12s-drop-mentioned (list c) env))
-      ((or (equal hn "eq") (equal hn "equal")) (xae-t12s-narrow-eq c pol env))
-      ((and (equal hn "not") (pairp (cdr c)) (null (cddr c))) (xae-t12s-narrow (cadr c) (not pol) env cx))
-      ((and (equal hn "and") pol) (xae-t12s-narrow-fold (cdr c) t env cx))
-      ((and (equal hn "or") (not pol)) (xae-t12s-narrow-fold (cdr c) nil env cx))
-      ((xae-t12s-mentions-local-p (list c) env) (xae-t12s-dead env))
-      (t env))))
-
-;; Folds `xae-t12s-narrow` across the operands of a conjunction (true branch) or disjunction (false branch).
-(def xae-t12s-narrow-fold (cs (pol bool) env cx)
-  (if (not (pairp cs))
-    env
-    (xae-t12s-narrow-fold (cdr cs) pol (xae-t12s-narrow (car cs) pol env cx) cx)))
+  (if (xae-t12s-dead-p env) env (xae-t12s-narrow-work (list (cons c pol)) env cx)))
 
 ;;; ============================================================================
 ;;; Scopes
@@ -1120,34 +1132,75 @@
       (xae-t12s-walk (cadr args) env cx)
       (xae-t12s-walk-list (cddr args) (xae-t12s-bind-params (car args) env cx) cx))))
 
-;; Audits `if` with narrowing on both branches.
+;; True when `e` is an unshadowed, non-inert `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+(def- xae-t12s-sc-match-p (e (pol bool) env cx) -> bool
+  (let ((hn (xae-t12s-hd e)))
+    (and (not (null hn)) (equal hn (if pol "and" "or")) (not (xae-t12s-inert-test-p hn env cx)))))
+
+;; Audits `e` and returns its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+(def- xae-t12s-walk-narrow (e (pol bool) env cx)
+  (if (xae-t12s-sc-match-p e pol env cx)
+    (xae-t12s-walk-sc-env (cdr e) pol env cx t)
+    (progn (xae-t12s-walk e env cx) (xae-t12s-narrow e pol env cx))))
+
+;; Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+(def- xae-t12s-walk-sc-env (args (pol bool) env cx (need-env bool))
+  (cond
+    ((not (pairp args)) env)
+    ((not (pairp (cdr args)))
+     (if need-env
+       (xae-t12s-walk-narrow (car args) pol env cx)
+       (progn (xae-t12s-walk (car args) env cx) env)))
+    (t (xae-t12s-walk-sc-env (cdr args) pol (xae-t12s-walk-narrow (car args) pol env cx) cx need-env))))
+
+;; Audits `if` with narrowing on both branches without re-traversing nested `and`/`or` tests.
 (def xae-t12s-walk-if (args env cx)
   (if (not (pairp args))
     t
-    (progn
-      (xae-t12s-walk (car args) env cx)
-      (if (pairp (cdr args)) (xae-t12s-walk (cadr args) (xae-t12s-narrow (car args) t env cx) cx) t)
-      (if (pairp (cddr args)) (xae-t12s-walk-list (cddr args) (xae-t12s-narrow (car args) nil env cx) cx) t))))
+    (let* ((c (car args)) (has-t (pairp (cdr args))) (has-f (pairp (cddr args)))
+           (m-t (and has-t (xae-t12s-sc-match-p c t env cx)))
+           (m-f (and (not m-t) has-f (xae-t12s-sc-match-p c nil env cx))))
+      (cond
+        (m-t
+         (let ((et (xae-t12s-walk-narrow c t env cx)))
+           (progn (xae-t12s-walk (cadr args) et cx)
+                  (if has-f (xae-t12s-walk-list (cddr args) (xae-t12s-narrow c nil env cx) cx) t))))
+        (m-f
+         (let ((ef (xae-t12s-walk-narrow c nil env cx)))
+           (progn (if has-t (xae-t12s-walk (cadr args) (xae-t12s-narrow c t env cx) cx) t)
+                  (xae-t12s-walk-list (cddr args) ef cx))))
+        (t
+         (progn (xae-t12s-walk c env cx)
+                (if has-t (xae-t12s-walk (cadr args) (xae-t12s-narrow c t env cx) cx) t)
+                (if has-f (xae-t12s-walk-list (cddr args) (xae-t12s-narrow c nil env cx) cx) t)))))))
 
-;; Audits `cond` clauses, narrowing each body by its test and later clauses by the earlier tests' negation.
+;; Audits `cond` clauses, narrowing each body by its test and later clauses by earlier tests' negation in O(N).
 (def xae-t12s-walk-cond (cls env cx)
   (if (not (pairp cls))
     t
-    (let ((cl (car cls)))
+    (let ((cl (car cls)) (more (pairp (cdr cls))))
       (if (not (pairp cl))
         (xae-t12s-walk-cond (cdr cls) env cx)
-        (progn
-          (xae-t12s-walk (car cl) env cx)
-          (xae-t12s-walk-list (cdr cl) (xae-t12s-narrow (car cl) t env cx) cx)
-          (xae-t12s-walk-cond (cdr cls) (xae-t12s-narrow (car cl) nil env cx) cx))))))
+        (let* ((test (car cl)) (has-b (pairp (cdr cl)))
+               (m-t (and has-b (xae-t12s-sc-match-p test t env cx)))
+               (m-f (and (not m-t) more (xae-t12s-sc-match-p test nil env cx))))
+          (cond
+            (m-t
+             (let ((et (xae-t12s-walk-narrow test t env cx)))
+               (progn (xae-t12s-walk-list (cdr cl) et cx)
+                      (if more (xae-t12s-walk-cond (cdr cls) (xae-t12s-narrow test nil env cx) cx) t))))
+            (m-f
+             (let ((ef (xae-t12s-walk-narrow test nil env cx)))
+               (progn (if has-b (xae-t12s-walk-list (cdr cl) (xae-t12s-narrow test t env cx) cx) t)
+                      (xae-t12s-walk-cond (cdr cls) ef cx))))
+            (t
+             (progn (xae-t12s-walk test env cx)
+                    (if has-b (xae-t12s-walk-list (cdr cl) (xae-t12s-narrow test t env cx) cx) t)
+                    (if more (xae-t12s-walk-cond (cdr cls) (xae-t12s-narrow test nil env cx) cx) t)))))))))
 
 ;; Audits short-circuit `and` / `or` operands, narrowing each by the operands before it.
 (def xae-t12s-walk-sc (args (pol bool) env cx)
-  (if (not (pairp args))
-    t
-    (progn
-      (xae-t12s-walk (car args) env cx)
-      (xae-t12s-walk-sc (cdr args) pol (xae-t12s-narrow (car args) pol env cx) cx))))
+  (progn (xae-t12s-walk-sc-env args pol env cx nil) t))
 
 ;; Audits `case`: arm bodies forget the scrutinee's names (the compiler may narrow them per arm).
 (def xae-t12s-walk-case (args env cx)

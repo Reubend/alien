@@ -2649,7 +2649,7 @@
     (if (not (car pr))
       (let* ((ex (sys-exec
                    (list "/bin/sh" "-c"
-                         "PATH=/usr/bin:/bin; umask 077; d=$(mktemp -d -- \"${TMPDIR:-/tmp}/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\"")
+                         "PATH=/usr/bin:/bin; umask 077; base=\"${TMPDIR:-/tmp}\"; case \"$base\" in /*) ;; *) base=/tmp ;; esac; d=$(mktemp -d -- \"$base/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\"")
                    ""))
              (rc (nth 0 ex))
              (td (xaf-rstrip-nl (nth 1 ex))))
@@ -2658,7 +2658,7 @@
           (cons nil "failed to create private temporary directory")))
       (let* ((buf (cdr pr))
              (env-td (xaf-proc-env-find buf 0 (len buf) "TMPDIR" 6))
-             (base (if (and (not (null env-td)) (fx> (len env-td) 0)) env-td "/tmp"))
+             (base (if (and (not (null env-td)) (fx> (len env-td) 0) (fx= (at env-td 0) 47)) env-td "/tmp"))
              (template (xaf-path-join base "xa_fuzz.XXXXXXXX"))
              (ex (sys-exec (list "mktemp" "-d" "--" template) ""))
              (rc (nth 0 ex))
