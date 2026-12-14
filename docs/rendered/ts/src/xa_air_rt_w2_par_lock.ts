@@ -6191,6 +6191,11 @@ function xaAirRtW2pDecValPiece4(): unknown {
               [sym("ret"), [null]]
             ],
             [
+              sym("if"),
+              [sym("!="), [sym("and"), [sym("val->i64"), sym("tval")], 7n], 3n],
+              [sym("ret"), [sym("call"), "rt_w2p_dec_fail", sym("cst")]]
+            ],
+            [
               sym("let*"),
               [
                 [sym("c2"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cst")], 0n]],
@@ -6546,11 +6551,22 @@ function xaAirRtW2pLockPart15(): unknown {
       [sym("val")],
       [
         sym("let"),
-        [[sym("msg"), sym("i64"), [sym("call"), "rt_wire_encode", sym("v"), 0n]]],
+        [
+          [sym("msg"), sym("i64"), [sym("call"), "rt_wire_encode", sym("v"), 0n]],
+          [sym("one"), sym("i64"), [sym("ptr->i64"), [sym("alloca"), 8n]]],
+          [sym("tcr"), sym("i64"), [sym("tc-load"), sym("base")]]
+        ],
+        [sym("store"), sym("i64"), [sym("i64->ptr"), sym("one")], 0n, [sym("or"), sym("msg"), 1n]],
+        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69656n]], 0n, 0n],
+        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69664n]], 0n, 0n],
+        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69672n]], 0n, sym("one")],
+        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69680n]], 0n, 1n],
+        [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69688n]], 0n, 0n],
         [
           sym("let-mv"),
           [[sym("out"), sym("val")], [sym("ok"), sym("i64")]],
           [sym("call"), "rt_wire_decode", sym("msg")],
+          [sym("call"), "rt_w2p_pool_rec_clear"],
           [sym("call-void"), "rt_w2p_msg_free", sym("msg")],
           [
             sym("if"),

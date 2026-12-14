@@ -3319,9 +3319,20 @@ xa_air_rt_w2p_actor_part_07() ->
                                 ]
                             ],
                             [
+                                'let',
+                                [[tcr, i64, ['tc-load', base]]],
+                                [store, i64, ['i64->ptr', ts_i], 0, ['or', m, 1]],
+                                [store, i64, ['i64->ptr', ['+', tcr, 69656]], 0, 0],
+                                [store, i64, ['i64->ptr', ['+', tcr, 69664]], 0, 0],
+                                [store, i64, ['i64->ptr', ['+', tcr, 69672]], 0, ts_i],
+                                [store, i64, ['i64->ptr', ['+', tcr, 69680]], 0, 1],
+                                [store, i64, ['i64->ptr', ['+', tcr, 69688]], 0, 0]
+                            ],
+                            [
                                 'let-mv',
                                 [[mv, val], [ok, i64]],
                                 [call, "rt_wire_decode", m],
+                                [call, "rt_w2p_pool_rec_clear"],
                                 ['call-void', "rt_w2p_msg_free", m],
                                 [
                                     'let',

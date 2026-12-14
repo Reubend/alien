@@ -4696,9 +4696,20 @@ function xaAirRtW2pActorPart07(): unknown {
                 ]
               ],
               [
+                sym("let"),
+                [[sym("tcr"), sym("i64"), [sym("tc-load"), sym("base")]]],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("ts_i")], 0n, [sym("or"), sym("m"), 1n]],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69656n]], 0n, 0n],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69664n]], 0n, 0n],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69672n]], 0n, sym("ts_i")],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69680n]], 0n, 1n],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69688n]], 0n, 0n]
+              ],
+              [
                 sym("let-mv"),
                 [[sym("mv"), sym("val")], [sym("ok"), sym("i64")]],
                 [sym("call"), "rt_wire_decode", sym("m")],
+                [sym("call"), "rt_w2p_pool_rec_clear"],
                 [sym("call-void"), "rt_w2p_msg_free", sym("m")],
                 [
                   sym("let"),

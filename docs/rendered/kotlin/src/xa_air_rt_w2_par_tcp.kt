@@ -4403,11 +4403,22 @@ private fun xaAirRtW2pTcpPart05(): Any? {
                     listOf("or", listOf("==", "op", 13L), listOf("==", "op", 14L)),
                     listOf(
                         "progn",
-                        listOf("if", listOf("u>", listOf("+", "cur", 4L), "end"), listOf("ret", 0L)),
+                        listOf("if", listOf("u>=", listOf("+", "cur", 4L), "end"), listOf("ret", 0L)),
                         listOf(
                             "let",
-                            listOf(listOf("nf", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "cur"), 0L)))),
-                            listOf("if", listOf("u>", "nf", 33554432L), listOf("ret", 0L)),
+                            listOf(
+                                listOf("nf", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "cur"), 0L))),
+                                listOf(
+                                    "top",
+                                    "i64",
+                                    listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", listOf("+", "cur", 4L)), 0L))
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf("or", listOf("u>", "nf", 33554432L), listOf("!=", "top", 4L)),
+                                listOf("ret", 0L)
+                            ),
                             listOf(
                                 "let",
                                 listOf(

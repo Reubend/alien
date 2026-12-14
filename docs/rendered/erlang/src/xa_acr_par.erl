@@ -558,77 +558,80 @@ xa_acr_par_future_abi() ->
                 [store, i64, ['i64->ptr', fp0], 16, 1],
                 [
                     'let',
-                    [[cell, i64, [call, "rt_w2p_msg_alloc", 0]]],
-                    ['if', ['==', cell, 0], [progn, ['call-void', "rt_gc_oom"], [ret, [nil]]]],
-                    [
-                        'let*',
-                        [[owner, i64, [call, "rt_acr_par_owner_key"]], [cp, ptr, ['i64->ptr', cell]]],
-                        [store, i64, cp, 0, 0],
-                        [store, i64, cp, 8, 0],
-                        [store, i64, cp, 16, 0],
-                        [store, i64, cp, 24, owner],
-                        [store, i64, cp, 32, 0],
-                        [store, i64, cp, 40, 0],
-                        [store, i64, cp, 48, 0],
-                        [store, i64, cp, 56, 2],
-                        [store, i64, cp, 64, 0]
-                    ],
+                    [[wclo, val, [call, "rt_alloc_clo", ['sym-addr', "rt_acr_par_fut_worker"], 0, 3, [nil]]]],
+                    ['call-void', "rt_rem_slot", ['+', ['-', ['val->i64', wclo], 4], 40], ['val->i64', thunk]],
                     [
                         'let',
-                        [[wreg, i64, [call, "rt_w1s_fut_weak_reg", ['-', ['val->i64', fval], 5], cell, 0]]],
+                        [[cell, i64, [call, "rt_w2p_msg_alloc", 0]]],
+                        ['if', ['==', cell, 0], [progn, ['call-void', "rt_gc_oom"], [ret, [nil]]]],
                         [
-                            'if',
-                            ['!=', wreg, 0],
-                            [
-                                'let',
-                                [[wclo, val, [call, "rt_alloc_clo", ['sym-addr', "rt_acr_par_fut_worker"], 0, 3, [nil]]]],
-                                [
-                                    store,
-                                    val,
-                                    ['i64->ptr', ['-', ['val->i64', wclo], 4]],
-                                    48,
-                                    ['fix-word', [shl, ['and', cell, 4294967295], 3]]
-                                ],
-                                [
-                                    store,
-                                    val,
-                                    ['i64->ptr', ['-', ['val->i64', wclo], 4]],
-                                    56,
-                                    ['fix-word', [shl, [shr, cell, 32], 3]]
-                                ],
-                                ['call-void', "rt_rem_slot", ['+', ['-', ['val->i64', wclo], 4], 40], ['val->i64', thunk]],
-                                [
-                                    'let',
-                                    [[sp_rc, i64, [call, "rt_acr_par_spawn_green", wclo]]],
-                                    [
-                                        'if',
-                                        ['==', sp_rc, 1],
-                                        [progn, ['store-rel', i64, ['i64->ptr', ['-', ['val->i64', fval], 5]], 16, cell], [ret, fval]]
-                                    ],
-                                    ['call-void', "rt_w1s_fut_weak_unreg", cell],
-                                    [store, i64, ['i64->ptr', cell], 8, ['if', ['==', ['arch-id'], 1], 16384, 4096]],
-                                    [store, i64, ['i64->ptr', cell], 16, 0],
-                                    ['call-void', "rt_w2p_msg_free", cell],
-                                    [
-                                        'if',
-                                        ['==', sp_rc, -2],
-                                        [progn, ['call-void', "rt_fatal_str", [data, "acr_d_par_msg_xfer_cell"]], [ret, [nil]]]
-                                    ]
-                                ]
-                            ],
-                            [
-                                progn,
-                                [store, i64, ['i64->ptr', cell], 8, ['if', ['==', ['arch-id'], 1], 16384, 4096]],
-                                [store, i64, ['i64->ptr', cell], 16, 0],
-                                ['call-void', "rt_w2p_msg_free", cell]
-                            ]
+                            'let*',
+                            [[owner, i64, [call, "rt_acr_par_owner_key"]], [cp, ptr, ['i64->ptr', cell]]],
+                            [store, i64, cp, 0, 0],
+                            [store, i64, cp, 8, 0],
+                            [store, i64, cp, 16, 0],
+                            [store, i64, cp, 24, owner],
+                            [store, i64, cp, 32, 0],
+                            [store, i64, cp, 40, 0],
+                            [store, i64, cp, 48, 0],
+                            [store, i64, cp, 56, 2],
+                            [store, i64, cp, 64, 0]
                         ],
                         [
                             'let',
-                            [[fp, i64, ['-', ['val->i64', fval], 5]]],
-                            ['call-void', "rt_rem_slot", ['+', fp, 8], ['val->i64', thunk]],
-                            ['store-rel', i64, ['i64->ptr', fp], 16, 1],
-                            [ret, fval]
+                            [[wreg, i64, [call, "rt_w1s_fut_weak_reg", ['-', ['val->i64', fval], 5], cell, 0]]],
+                            [
+                                'if',
+                                ['!=', wreg, 0],
+                                [
+                                    progn,
+                                    [
+                                        store,
+                                        val,
+                                        ['i64->ptr', ['-', ['val->i64', wclo], 4]],
+                                        48,
+                                        ['fix-word', [shl, ['and', cell, 4294967295], 3]]
+                                    ],
+                                    [
+                                        store,
+                                        val,
+                                        ['i64->ptr', ['-', ['val->i64', wclo], 4]],
+                                        56,
+                                        ['fix-word', [shl, [shr, cell, 32], 3]]
+                                    ],
+                                    [
+                                        'let',
+                                        [[sp_rc, i64, [call, "rt_acr_par_spawn_green", wclo]]],
+                                        [
+                                            'if',
+                                            ['==', sp_rc, 1],
+                                            [progn, ['store-rel', i64, ['i64->ptr', ['-', ['val->i64', fval], 5]], 16, cell], [ret, fval]]
+                                        ],
+                                        ['call-void', "rt_w1s_fut_weak_unreg", cell],
+                                        [store, i64, ['i64->ptr', cell], 8, ['if', ['==', ['arch-id'], 1], 16384, 4096]],
+                                        [store, i64, ['i64->ptr', cell], 16, 0],
+                                        ['call-void', "rt_w2p_msg_free", cell],
+                                        [
+                                            'if',
+                                            ['==', sp_rc, -2],
+                                            [progn, ['call-void', "rt_fatal_str", [data, "acr_d_par_msg_xfer_cell"]], [ret, [nil]]]
+                                        ]
+                                    ]
+                                ],
+                                [
+                                    progn,
+                                    [store, i64, ['i64->ptr', cell], 8, ['if', ['==', ['arch-id'], 1], 16384, 4096]],
+                                    [store, i64, ['i64->ptr', cell], 16, 0],
+                                    ['call-void', "rt_w2p_msg_free", cell]
+                                ]
+                            ],
+                            [
+                                'let',
+                                [[fp, i64, ['-', ['val->i64', fval], 5]]],
+                                ['call-void', "rt_rem_slot", ['+', fp, 8], ['val->i64', thunk]],
+                                ['store-rel', i64, ['i64->ptr', fp], 16, 1],
+                                [ret, fval]
+                            ]
                         ]
                     ]
                 ]

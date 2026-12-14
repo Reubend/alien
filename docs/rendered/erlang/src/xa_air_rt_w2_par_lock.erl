@@ -4135,6 +4135,7 @@ xa_air_rt_w2p_dec_val_piece_4() ->
                         'let',
                         [[tval, val, [call, "rt_w2p_dec_val", cst, ['+', depth, 1]]]],
                         ['if', ['==', [load, i64, ['i64->ptr', cst], 16], 0], [ret, [nil]]],
+                        ['if', ['!=', ['and', ['val->i64', tval], 7], 3], [ret, [call, "rt_w2p_dec_fail", cst]]],
                         [
                             'let*',
                             [
@@ -4389,11 +4390,22 @@ xa_air_rt_w2p_lock_part_15() ->
             [val],
             [
                 'let',
-                [[msg, i64, [call, "rt_wire_encode", v, 0]]],
+                [
+                    [msg, i64, [call, "rt_wire_encode", v, 0]],
+                    [one, i64, ['ptr->i64', [alloca, 8]]],
+                    [tcr, i64, ['tc-load', base]]
+                ],
+                [store, i64, ['i64->ptr', one], 0, ['or', msg, 1]],
+                [store, i64, ['i64->ptr', ['+', tcr, 69656]], 0, 0],
+                [store, i64, ['i64->ptr', ['+', tcr, 69664]], 0, 0],
+                [store, i64, ['i64->ptr', ['+', tcr, 69672]], 0, one],
+                [store, i64, ['i64->ptr', ['+', tcr, 69680]], 0, 1],
+                [store, i64, ['i64->ptr', ['+', tcr, 69688]], 0, 0],
                 [
                     'let-mv',
                     [[out, val], [ok, i64]],
                     [call, "rt_wire_decode", msg],
+                    [call, "rt_w2p_pool_rec_clear"],
                     ['call-void', "rt_w2p_msg_free", msg],
                     ['if', ['==', ok, 0], ['call-void', "rt_fatal_str", [data, "rt_d_w2p_msg_msg_err"]]],
                     [ret, out]

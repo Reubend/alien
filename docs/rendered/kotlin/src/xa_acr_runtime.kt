@@ -3301,9 +3301,20 @@ private fun xaAcrRtAbiMailboxRecv(): Any? {
                                 )
                             ),
                             listOf(
+                                "let",
+                                listOf(listOf("tcr", "i64", listOf("tc-load", "base"))),
+                                listOf("store", "i64", listOf("i64->ptr", "ts_i"), 0L, listOf("or", "m", 1L)),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69656L)), 0L, 0L),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69664L)), 0L, 0L),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69672L)), 0L, "ts_i"),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69680L)), 0L, 1L),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69688L)), 0L, 0L)
+                            ),
+                            listOf(
                                 "let-mv",
                                 listOf(listOf("mv", "val"), listOf("ok", "i64")),
                                 listOf("call", "rt_wire_decode", "m"),
+                                listOf("call", "rt_w2p_pool_rec_clear"),
                                 listOf("call-void", "rt_acr_msg_free", "m"),
                                 listOf(
                                     "let",
@@ -5343,7 +5354,13 @@ private fun xaAcrRtAbiMoveOldSpace(): Any? {
                         "i64",
                         listOf("if", listOf("<=", "sz0", 0L), 8L, listOf("and", listOf("+", "sz0", 7L), -8L))
                     ),
+                    listOf("mcap", "i64", listOf("call", "rt_w1s_max_heap_cap")),
                     listOf("os", "i64", listOf("tc-load", "old-start"))
+                ),
+                listOf(
+                    "if",
+                    listOf("and", listOf(">", "mcap", 0L), listOf("u>", "sz", "mcap")),
+                    listOf("ret", 0L)
                 ),
                 listOf(
                     "if",
@@ -5370,12 +5387,13 @@ private fun xaAcrRtAbiMoveOldSpace(): Any? {
                             )
                         ),
                         listOf(
-                            "let*",
+                            "let",
                             listOf(
-                                listOf("nsz", "i64", listOf("tc-load", "nursery-size")),
-                                listOf("base_sz", "i64", listOf("if", listOf("u>", "nsz", 1048576L), "nsz", 1048576L)),
-                                listOf("need_sz", "i64", listOf("and", listOf("+", "sz", 4095L), -4096L)),
-                                listOf("isz", "i64", listOf("if", listOf("u<", "base_sz", "need_sz"), "need_sz", "base_sz"))
+                                listOf(
+                                    "isz",
+                                    "i64",
+                                    listOf("call", "rt_w1s_old_init_sz", "sz", listOf("tc-load", "nursery-size"))
+                                )
                             ),
                             listOf("if", listOf("==", listOf("call", "rt_w1s_old_try_init", "isz"), 0L), listOf("ret", 0L))
                         )

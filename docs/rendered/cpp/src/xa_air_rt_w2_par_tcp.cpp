@@ -8448,7 +8448,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
             al_sym("progn"),
             sexp(
               al_sym("if"),
-              sexp(al_sym("u>"), sexp(al_sym("+"), al_sym("cur"), int64_t{4}), al_sym("end")),
+              sexp(al_sym("u>="), sexp(al_sym("+"), al_sym("cur"), int64_t{4}), al_sym("end")),
               sexp(al_sym("ret"), int64_t{0})
             ),
             sexp(
@@ -8462,11 +8462,29 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
                     al_sym("i64"),
                     sexp(al_sym("load"), al_sym("i32"), sexp(al_sym("i64->ptr"), al_sym("cur")), int64_t{0})
                   )
+                ),
+                sexp(
+                  al_sym("top"),
+                  al_sym("i64"),
+                  sexp(
+                    al_sym("zext"),
+                    al_sym("i64"),
+                    sexp(
+                      al_sym("load"),
+                      al_sym("i8"),
+                      sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("cur"), int64_t{4})),
+                      int64_t{0}
+                    )
+                  )
                 )
               ),
               sexp(
                 al_sym("if"),
-                sexp(al_sym("u>"), al_sym("nf"), int64_t{33554432}),
+                sexp(
+                  al_sym("or"),
+                  sexp(al_sym("u>"), al_sym("nf"), int64_t{33554432}),
+                  sexp(al_sym("!="), al_sym("top"), int64_t{4})
+                ),
                 sexp(al_sym("ret"), int64_t{0})
               ),
               sexp(

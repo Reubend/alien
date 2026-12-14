@@ -12667,14 +12667,18 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
                             sexp(
                               al_sym("set!"),
                               al_sym("ring"),
-                              sexp(al_sym("call"), "rt_perm_alloc", int64_t{2048})
+                              sexp(al_sym("call"), "rt_perm_alloc_try", int64_t{2048})
                             ),
                             sexp(
-                              al_sym("store-rel"),
-                              al_sym("i64"),
-                              sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_pool_fut_ring")),
-                              int64_t{0},
-                              al_sym("ring")
+                              al_sym("if"),
+                              sexp(al_sym("!="), al_sym("ring"), int64_t{0}),
+                              sexp(
+                                al_sym("store-rel"),
+                                al_sym("i64"),
+                                sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_pool_fut_ring")),
+                                int64_t{0},
+                                al_sym("ring")
+                              )
                             )
                           )
                         ),

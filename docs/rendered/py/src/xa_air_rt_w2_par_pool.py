@@ -7033,13 +7033,17 @@ def xa_air_rt_w2p_pool_part_17():
                                                     [sym("=="), sym("ring"), 0],
                                                     [
                                                         sym("progn"),
-                                                        [sym("set!"), sym("ring"), [sym("call"), "rt_perm_alloc", 2048]],
+                                                        [sym("set!"), sym("ring"), [sym("call"), "rt_perm_alloc_try", 2048]],
                                                         [
-                                                            sym("store-rel"),
-                                                            sym("i64"),
-                                                            [sym("i64->ptr"), [sym("sym-addr"), "rt_pool_fut_ring"]],
-                                                            0,
-                                                            sym("ring")
+                                                            sym("if"),
+                                                            [sym("!="), sym("ring"), 0],
+                                                            [
+                                                                sym("store-rel"),
+                                                                sym("i64"),
+                                                                [sym("i64->ptr"), [sym("sym-addr"), "rt_pool_fut_ring"]],
+                                                                0,
+                                                                sym("ring")
+                                                            ]
                                                         ]
                                                     ]
                                                 ],

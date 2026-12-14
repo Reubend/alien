@@ -6876,13 +6876,17 @@ private fun xaAirRtW2pPoolPart17(): Any? {
                                                     listOf("==", "ring", 0L),
                                                     listOf(
                                                         "progn",
-                                                        listOf("set!", "ring", listOf("call", "rt_perm_alloc", 2048L)),
+                                                        listOf("set!", "ring", listOf("call", "rt_perm_alloc_try", 2048L)),
                                                         listOf(
-                                                            "store-rel",
-                                                            "i64",
-                                                            listOf("i64->ptr", listOf("sym-addr", "rt_pool_fut_ring")),
-                                                            0L,
-                                                            "ring"
+                                                            "if",
+                                                            listOf("!=", "ring", 0L),
+                                                            listOf(
+                                                                "store-rel",
+                                                                "i64",
+                                                                listOf("i64->ptr", listOf("sym-addr", "rt_pool_fut_ring")),
+                                                                0L,
+                                                                "ring"
+                                                            )
                                                         )
                                                     )
                                                 ),

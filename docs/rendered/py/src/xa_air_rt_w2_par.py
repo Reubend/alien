@@ -4573,9 +4573,20 @@ def xa_air_rt_w2p_actor_part_07():
                                 ]
                             ],
                             [
+                                sym("let"),
+                                [[sym("tcr"), sym("i64"), [sym("tc-load"), sym("base")]]],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("ts_i")], 0, [sym("or"), sym("m"), 1]],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69656]], 0, 0],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69664]], 0, 0],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69672]], 0, sym("ts_i")],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69680]], 0, 1],
+                                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69688]], 0, 0]
+                            ],
+                            [
                                 sym("let-mv"),
                                 [[sym("mv"), sym("val")], [sym("ok"), sym("i64")]],
                                 [sym("call"), "rt_wire_decode", sym("m")],
+                                [sym("call"), "rt_w2p_pool_rec_clear"],
                                 [sym("call-void"), "rt_w2p_msg_free", sym("m")],
                                 [
                                     sym("let"),

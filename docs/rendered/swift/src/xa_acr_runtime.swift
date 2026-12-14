@@ -2803,9 +2803,20 @@ private func xaAcrRtAbiMailboxRecv() -> Any? {
                                 ["let", [["av", "val", ["call", "rt_acr_mv_adopt", "m"]]], ["ret", "av", 1]]
                             ],
                             [
+                                "let",
+                                [["tcr", "i64", ["tc-load", "base"]]],
+                                ["store", "i64", ["i64->ptr", "ts_i"], 0, ["or", "m", 1]],
+                                ["store", "i64", ["i64->ptr", ["+", "tcr", 69656]], 0, 0],
+                                ["store", "i64", ["i64->ptr", ["+", "tcr", 69664]], 0, 0],
+                                ["store", "i64", ["i64->ptr", ["+", "tcr", 69672]], 0, "ts_i"],
+                                ["store", "i64", ["i64->ptr", ["+", "tcr", 69680]], 0, 1],
+                                ["store", "i64", ["i64->ptr", ["+", "tcr", 69688]], 0, 0]
+                            ],
+                            [
                                 "let-mv",
                                 [["mv", "val"], ["ok", "i64"]],
                                 ["call", "rt_wire_decode", "m"],
+                                ["call", "rt_w2p_pool_rec_clear"],
                                 ["call-void", "rt_acr_msg_free", "m"],
                                 [
                                     "let",
@@ -4312,8 +4323,10 @@ private func xaAcrRtAbiMoveOldSpace() -> Any? {
                 "let*",
                 [
                     ["sz", "i64", ["if", ["<=", "sz0", 0], 8, ["and", ["+", "sz0", 7], -8]]],
+                    ["mcap", "i64", ["call", "rt_w1s_max_heap_cap"]],
                     ["os", "i64", ["tc-load", "old-start"]]
                 ],
+                ["if", ["and", [">", "mcap", 0], ["u>", "sz", "mcap"]], ["ret", 0]],
                 [
                     "if",
                     ["==", "os", 0],
@@ -4336,13 +4349,8 @@ private func xaAcrRtAbiMoveOldSpace() -> Any? {
                             ]
                         ],
                         [
-                            "let*",
-                            [
-                                ["nsz", "i64", ["tc-load", "nursery-size"]],
-                                ["base_sz", "i64", ["if", ["u>", "nsz", 1048576], "nsz", 1048576]],
-                                ["need_sz", "i64", ["and", ["+", "sz", 4095], -4096]],
-                                ["isz", "i64", ["if", ["u<", "base_sz", "need_sz"], "need_sz", "base_sz"]]
-                            ],
+                            "let",
+                            [["isz", "i64", ["call", "rt_w1s_old_init_sz", "sz", ["tc-load", "nursery-size"]]]],
                             ["if", ["==", ["call", "rt_w1s_old_try_init", "isz"], 0], ["ret", 0]]
                         ]
                     ]

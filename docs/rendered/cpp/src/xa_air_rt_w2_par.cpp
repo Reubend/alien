@@ -8037,9 +8037,56 @@ template <typename C> inline auto al_reverse(const C& xs) {
                 )
               ),
               sexp(
+                al_sym("let"),
+                sexp(sexp(al_sym("tcr"), al_sym("i64"), sexp(al_sym("tc-load"), al_sym("base")))),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), al_sym("ts_i")),
+                  int64_t{0},
+                  sexp(al_sym("or"), al_sym("m"), int64_t{1})
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69656})),
+                  int64_t{0},
+                  int64_t{0}
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69664})),
+                  int64_t{0},
+                  int64_t{0}
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69672})),
+                  int64_t{0},
+                  al_sym("ts_i")
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69680})),
+                  int64_t{0},
+                  int64_t{1}
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69688})),
+                  int64_t{0},
+                  int64_t{0}
+                )
+              ),
+              sexp(
                 al_sym("let-mv"),
                 sexp(sexp(al_sym("mv"), al_sym("val")), sexp(al_sym("ok"), al_sym("i64"))),
                 sexp(al_sym("call"), "rt_wire_decode", al_sym("m")),
+                sexp(al_sym("call"), "rt_w2p_pool_rec_clear"),
                 sexp(al_sym("call-void"), "rt_w2p_msg_free", al_sym("m")),
                 sexp(
                   al_sym("let"),

@@ -735,95 +735,119 @@ private fun xaAcrParFutureAbi(): Any? {
                 listOf("store", "i64", listOf("i64->ptr", "fp0"), 16L, 1L),
                 listOf(
                     "let",
-                    listOf(listOf("cell", "i64", listOf("call", "rt_w2p_msg_alloc", 0L))),
                     listOf(
-                        "if",
-                        listOf("==", "cell", 0L),
-                        listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret", listOf(null)))
+                        listOf(
+                            "wclo",
+                            "val",
+                            listOf(
+                                "call",
+                                "rt_alloc_clo",
+                                listOf("sym-addr", "rt_acr_par_fut_worker"),
+                                0L,
+                                3L,
+                                listOf(null)
+                            )
+                        )
                     ),
                     listOf(
-                        "let*",
-                        listOf(
-                            listOf("owner", "i64", listOf("call", "rt_acr_par_owner_key")),
-                            listOf("cp", "ptr", listOf("i64->ptr", "cell"))
-                        ),
-                        listOf("store", "i64", "cp", 0L, 0L),
-                        listOf("store", "i64", "cp", 8L, 0L),
-                        listOf("store", "i64", "cp", 16L, 0L),
-                        listOf("store", "i64", "cp", 24L, "owner"),
-                        listOf("store", "i64", "cp", 32L, 0L),
-                        listOf("store", "i64", "cp", 40L, 0L),
-                        listOf("store", "i64", "cp", 48L, 0L),
-                        listOf("store", "i64", "cp", 56L, 2L),
-                        listOf("store", "i64", "cp", 64L, 0L)
+                        "call-void",
+                        "rt_rem_slot",
+                        listOf("+", listOf("-", listOf("val->i64", "wclo"), 4L), 40L),
+                        listOf("val->i64", "thunk")
                     ),
                     listOf(
                         "let",
-                        listOf(
-                            listOf(
-                                "wreg",
-                                "i64",
-                                listOf("call", "rt_w1s_fut_weak_reg", listOf("-", listOf("val->i64", "fval"), 5L), "cell", 0L)
-                            )
-                        ),
+                        listOf(listOf("cell", "i64", listOf("call", "rt_w2p_msg_alloc", 0L))),
                         listOf(
                             "if",
-                            listOf("!=", "wreg", 0L),
+                            listOf("==", "cell", 0L),
+                            listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret", listOf(null)))
+                        ),
+                        listOf(
+                            "let*",
                             listOf(
-                                "let",
+                                listOf("owner", "i64", listOf("call", "rt_acr_par_owner_key")),
+                                listOf("cp", "ptr", listOf("i64->ptr", "cell"))
+                            ),
+                            listOf("store", "i64", "cp", 0L, 0L),
+                            listOf("store", "i64", "cp", 8L, 0L),
+                            listOf("store", "i64", "cp", 16L, 0L),
+                            listOf("store", "i64", "cp", 24L, "owner"),
+                            listOf("store", "i64", "cp", 32L, 0L),
+                            listOf("store", "i64", "cp", 40L, 0L),
+                            listOf("store", "i64", "cp", 48L, 0L),
+                            listOf("store", "i64", "cp", 56L, 2L),
+                            listOf("store", "i64", "cp", 64L, 0L)
+                        ),
+                        listOf(
+                            "let",
+                            listOf(
                                 listOf(
+                                    "wreg",
+                                    "i64",
+                                    listOf("call", "rt_w1s_fut_weak_reg", listOf("-", listOf("val->i64", "fval"), 5L), "cell", 0L)
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf("!=", "wreg", 0L),
+                                listOf(
+                                    "progn",
                                     listOf(
-                                        "wclo",
+                                        "store",
                                         "val",
+                                        listOf("i64->ptr", listOf("-", listOf("val->i64", "wclo"), 4L)),
+                                        48L,
+                                        listOf("fix-word", listOf("shl", listOf("and", "cell", 4294967295L), 3L))
+                                    ),
+                                    listOf(
+                                        "store",
+                                        "val",
+                                        listOf("i64->ptr", listOf("-", listOf("val->i64", "wclo"), 4L)),
+                                        56L,
+                                        listOf("fix-word", listOf("shl", listOf("shr", "cell", 32L), 3L))
+                                    ),
+                                    listOf(
+                                        "let",
+                                        listOf(listOf("sp_rc", "i64", listOf("call", "rt_acr_par_spawn_green", "wclo"))),
                                         listOf(
-                                            "call",
-                                            "rt_alloc_clo",
-                                            listOf("sym-addr", "rt_acr_par_fut_worker"),
-                                            0L,
-                                            3L,
-                                            listOf(null)
+                                            "if",
+                                            listOf("==", "sp_rc", 1L),
+                                            listOf(
+                                                "progn",
+                                                listOf(
+                                                    "store-rel",
+                                                    "i64",
+                                                    listOf("i64->ptr", listOf("-", listOf("val->i64", "fval"), 5L)),
+                                                    16L,
+                                                    "cell"
+                                                ),
+                                                listOf("ret", "fval")
+                                            )
+                                        ),
+                                        listOf("call-void", "rt_w1s_fut_weak_unreg", "cell"),
+                                        listOf(
+                                            "store",
+                                            "i64",
+                                            listOf("i64->ptr", "cell"),
+                                            8L,
+                                            listOf("if", listOf("==", listOf("arch-id"), 1L), 16384L, 4096L)
+                                        ),
+                                        listOf("store", "i64", listOf("i64->ptr", "cell"), 16L, 0L),
+                                        listOf("call-void", "rt_w2p_msg_free", "cell"),
+                                        listOf(
+                                            "if",
+                                            listOf("==", "sp_rc", -2L),
+                                            listOf(
+                                                "progn",
+                                                listOf("call-void", "rt_fatal_str", listOf("data", "acr_d_par_msg_xfer_cell")),
+                                                listOf("ret", listOf(null))
+                                            )
                                         )
                                     )
                                 ),
                                 listOf(
-                                    "store",
-                                    "val",
-                                    listOf("i64->ptr", listOf("-", listOf("val->i64", "wclo"), 4L)),
-                                    48L,
-                                    listOf("fix-word", listOf("shl", listOf("and", "cell", 4294967295L), 3L))
-                                ),
-                                listOf(
-                                    "store",
-                                    "val",
-                                    listOf("i64->ptr", listOf("-", listOf("val->i64", "wclo"), 4L)),
-                                    56L,
-                                    listOf("fix-word", listOf("shl", listOf("shr", "cell", 32L), 3L))
-                                ),
-                                listOf(
-                                    "call-void",
-                                    "rt_rem_slot",
-                                    listOf("+", listOf("-", listOf("val->i64", "wclo"), 4L), 40L),
-                                    listOf("val->i64", "thunk")
-                                ),
-                                listOf(
-                                    "let",
-                                    listOf(listOf("sp_rc", "i64", listOf("call", "rt_acr_par_spawn_green", "wclo"))),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "sp_rc", 1L),
-                                        listOf(
-                                            "progn",
-                                            listOf(
-                                                "store-rel",
-                                                "i64",
-                                                listOf("i64->ptr", listOf("-", listOf("val->i64", "fval"), 5L)),
-                                                16L,
-                                                "cell"
-                                            ),
-                                            listOf("ret", "fval")
-                                        )
-                                    ),
-                                    listOf("call-void", "rt_w1s_fut_weak_unreg", "cell"),
+                                    "progn",
                                     listOf(
                                         "store",
                                         "i64",
@@ -832,37 +856,16 @@ private fun xaAcrParFutureAbi(): Any? {
                                         listOf("if", listOf("==", listOf("arch-id"), 1L), 16384L, 4096L)
                                     ),
                                     listOf("store", "i64", listOf("i64->ptr", "cell"), 16L, 0L),
-                                    listOf("call-void", "rt_w2p_msg_free", "cell"),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "sp_rc", -2L),
-                                        listOf(
-                                            "progn",
-                                            listOf("call-void", "rt_fatal_str", listOf("data", "acr_d_par_msg_xfer_cell")),
-                                            listOf("ret", listOf(null))
-                                        )
-                                    )
+                                    listOf("call-void", "rt_w2p_msg_free", "cell")
                                 )
                             ),
                             listOf(
-                                "progn",
-                                listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", "cell"),
-                                    8L,
-                                    listOf("if", listOf("==", listOf("arch-id"), 1L), 16384L, 4096L)
-                                ),
-                                listOf("store", "i64", listOf("i64->ptr", "cell"), 16L, 0L),
-                                listOf("call-void", "rt_w2p_msg_free", "cell")
+                                "let",
+                                listOf(listOf("fp", "i64", listOf("-", listOf("val->i64", "fval"), 5L))),
+                                listOf("call-void", "rt_rem_slot", listOf("+", "fp", 8L), listOf("val->i64", "thunk")),
+                                listOf("store-rel", "i64", listOf("i64->ptr", "fp"), 16L, 1L),
+                                listOf("ret", "fval")
                             )
-                        ),
-                        listOf(
-                            "let",
-                            listOf(listOf("fp", "i64", listOf("-", listOf("val->i64", "fval"), 5L))),
-                            listOf("call-void", "rt_rem_slot", listOf("+", "fp", 8L), listOf("val->i64", "thunk")),
-                            listOf("store-rel", "i64", listOf("i64->ptr", "fp"), 16L, 1L),
-                            listOf("ret", "fval")
                         )
                     )
                 )

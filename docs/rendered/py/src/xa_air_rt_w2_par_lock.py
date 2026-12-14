@@ -6064,6 +6064,11 @@ def xa_air_rt_w2p_dec_val_piece_4():
                             [sym("ret"), [None]]
                         ],
                         [
+                            sym("if"),
+                            [sym("!="), [sym("and"), [sym("val->i64"), sym("tval")], 7], 3],
+                            [sym("ret"), [sym("call"), "rt_w2p_dec_fail", sym("cst")]]
+                        ],
+                        [
                             sym("let*"),
                             [
                                 [sym("c2"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cst")], 0]],
@@ -6406,11 +6411,22 @@ def xa_air_rt_w2p_lock_part_15():
             [sym("val")],
             [
                 sym("let"),
-                [[sym("msg"), sym("i64"), [sym("call"), "rt_wire_encode", sym("v"), 0]]],
+                [
+                    [sym("msg"), sym("i64"), [sym("call"), "rt_wire_encode", sym("v"), 0]],
+                    [sym("one"), sym("i64"), [sym("ptr->i64"), [sym("alloca"), 8]]],
+                    [sym("tcr"), sym("i64"), [sym("tc-load"), sym("base")]]
+                ],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("one")], 0, [sym("or"), sym("msg"), 1]],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69656]], 0, 0],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69664]], 0, 0],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69672]], 0, sym("one")],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69680]], 0, 1],
+                [sym("store"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tcr"), 69688]], 0, 0],
                 [
                     sym("let-mv"),
                     [[sym("out"), sym("val")], [sym("ok"), sym("i64")]],
                     [sym("call"), "rt_wire_decode", sym("msg")],
+                    [sym("call"), "rt_w2p_pool_rec_clear"],
                     [sym("call-void"), "rt_w2p_msg_free", sym("msg")],
                     [
                         sym("if"),

@@ -6306,9 +6306,56 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
                 )
               ),
               sexp(
+                al_sym("let"),
+                sexp(sexp(al_sym("tcr"), al_sym("i64"), sexp(al_sym("tc-load"), al_sym("base")))),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), al_sym("ts_i")),
+                  int64_t{0},
+                  sexp(al_sym("or"), al_sym("m"), int64_t{1})
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69656})),
+                  int64_t{0},
+                  int64_t{0}
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69664})),
+                  int64_t{0},
+                  int64_t{0}
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69672})),
+                  int64_t{0},
+                  al_sym("ts_i")
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69680})),
+                  int64_t{0},
+                  int64_t{1}
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tcr"), int64_t{69688})),
+                  int64_t{0},
+                  int64_t{0}
+                )
+              ),
+              sexp(
                 al_sym("let-mv"),
                 sexp(sexp(al_sym("mv"), al_sym("val")), sexp(al_sym("ok"), al_sym("i64"))),
                 sexp(al_sym("call"), "rt_wire_decode", al_sym("m")),
+                sexp(al_sym("call"), "rt_w2p_pool_rec_clear"),
                 sexp(al_sym("call-void"), "rt_acr_msg_free", al_sym("m")),
                 sexp(
                   al_sym("let"),
@@ -9831,7 +9878,17 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
               sexp(al_sym("and"), sexp(al_sym("+"), al_sym("sz0"), int64_t{7}), int64_t{-8})
             )
           ),
+          sexp(al_sym("mcap"), al_sym("i64"), sexp(al_sym("call"), "rt_w1s_max_heap_cap")),
           sexp(al_sym("os"), al_sym("i64"), sexp(al_sym("tc-load"), al_sym("old-start")))
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(
+            al_sym("and"),
+            sexp(al_sym(">"), al_sym("mcap"), int64_t{0}),
+            sexp(al_sym("u>"), al_sym("sz"), al_sym("mcap"))
+          ),
+          sexp(al_sym("ret"), int64_t{0})
         ),
         sexp(
           al_sym("if"),
@@ -9867,32 +9924,16 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
               )
             ),
             sexp(
-              al_sym("let*"),
+              al_sym("let"),
               sexp(
-                sexp(al_sym("nsz"), al_sym("i64"), sexp(al_sym("tc-load"), al_sym("nursery-size"))),
-                sexp(
-                  al_sym("base_sz"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("if"),
-                    sexp(al_sym("u>"), al_sym("nsz"), int64_t{1048576}),
-                    al_sym("nsz"),
-                    int64_t{1048576}
-                  )
-                ),
-                sexp(
-                  al_sym("need_sz"),
-                  al_sym("i64"),
-                  sexp(al_sym("and"), sexp(al_sym("+"), al_sym("sz"), int64_t{4095}), int64_t{-4096})
-                ),
                 sexp(
                   al_sym("isz"),
                   al_sym("i64"),
                   sexp(
-                    al_sym("if"),
-                    sexp(al_sym("u<"), al_sym("base_sz"), al_sym("need_sz")),
-                    al_sym("need_sz"),
-                    al_sym("base_sz")
+                    al_sym("call"),
+                    "rt_w1s_old_init_sz",
+                    al_sym("sz"),
+                    sexp(al_sym("tc-load"), al_sym("nursery-size"))
                   )
                 )
               ),

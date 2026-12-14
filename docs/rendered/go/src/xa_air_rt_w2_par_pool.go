@@ -10283,13 +10283,17 @@ func xaAirRtW2pPoolPart17() any {
 													[]any{alSym("=="), alSym("ring"), 0},
 													[]any{
 														alSym("progn"),
-														[]any{alSym("set!"), alSym("ring"), []any{alSym("call"), "rt_perm_alloc", 2048}},
+														[]any{alSym("set!"), alSym("ring"), []any{alSym("call"), "rt_perm_alloc_try", 2048}},
 														[]any{
-															alSym("store-rel"),
-															alSym("i64"),
-															[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_pool_fut_ring"}},
-															0,
-															alSym("ring"),
+															alSym("if"),
+															[]any{alSym("!="), alSym("ring"), 0},
+															[]any{
+																alSym("store-rel"),
+																alSym("i64"),
+																[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_pool_fut_ring"}},
+																0,
+																alSym("ring"),
+															},
 														},
 													},
 												},

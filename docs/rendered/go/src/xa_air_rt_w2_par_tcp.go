@@ -6542,7 +6542,7 @@ func xaAirRtW2pTcpPart05() any {
 						alSym("progn"),
 						[]any{
 							alSym("if"),
-							[]any{alSym("u>"), []any{alSym("+"), alSym("cur"), 4}, alSym("end")},
+							[]any{alSym("u>="), []any{alSym("+"), alSym("cur"), 4}, alSym("end")},
 							[]any{alSym("ret"), 0},
 						},
 						[]any{
@@ -6557,8 +6557,30 @@ func xaAirRtW2pTcpPart05() any {
 										[]any{alSym("load"), alSym("i32"), []any{alSym("i64->ptr"), alSym("cur")}, 0},
 									},
 								},
+								[]any{
+									alSym("top"),
+									alSym("i64"),
+									[]any{
+										alSym("zext"),
+										alSym("i64"),
+										[]any{
+											alSym("load"),
+											alSym("i8"),
+											[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("cur"), 4}},
+											0,
+										},
+									},
+								},
 							},
-							[]any{alSym("if"), []any{alSym("u>"), alSym("nf"), 33554432}, []any{alSym("ret"), 0}},
+							[]any{
+								alSym("if"),
+								[]any{
+									alSym("or"),
+									[]any{alSym("u>"), alSym("nf"), 33554432},
+									[]any{alSym("!="), alSym("top"), 4},
+								},
+								[]any{alSym("ret"), 0},
+							},
 							[]any{
 								alSym("let"),
 								[]any{

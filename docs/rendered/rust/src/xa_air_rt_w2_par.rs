@@ -5163,9 +5163,26 @@ fn xa_air_rt_w2p_actor_part_07() -> Val {
                                 ]
                             ],
                             vec![
+                                sym("let"),
+                                vec![vec![sym("tcr"), sym("i64"), vec![sym("tc-load"), sym("base")]]],
+                                vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), sym("ts_i")], 0, vec![sym("or"), sym("m"), 1]],
+                                vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tcr"), 69656]], 0, 0],
+                                vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tcr"), 69664]], 0, 0],
+                                vec![
+                                    sym("store"),
+                                    sym("i64"),
+                                    vec![sym("i64->ptr"), vec![sym("+"), sym("tcr"), 69672]],
+                                    0,
+                                    sym("ts_i")
+                                ],
+                                vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tcr"), 69680]], 0, 1],
+                                vec![sym("store"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tcr"), 69688]], 0, 0]
+                            ],
+                            vec![
                                 sym("let-mv"),
                                 vec![vec![sym("mv"), sym("val")], vec![sym("ok"), sym("i64")]],
                                 vec![sym("call"), "rt_wire_decode", sym("m")],
+                                vec![sym("call"), "rt_w2p_pool_rec_clear"],
                                 vec![sym("call-void"), "rt_w2p_msg_free", sym("m")],
                                 vec![
                                     sym("let"),

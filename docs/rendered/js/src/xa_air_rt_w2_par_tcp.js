@@ -4770,7 +4770,7 @@ function xaAirRtW2pTcpPart05() {
           [sym("or"), [sym("=="), sym("op"), 13n], [sym("=="), sym("op"), 14n]],
           [
             sym("progn"),
-            [sym("if"), [sym("u>"), [sym("+"), sym("cur"), 4n], sym("end")], [sym("ret"), 0n]],
+            [sym("if"), [sym("u>="), [sym("+"), sym("cur"), 4n], sym("end")], [sym("ret"), 0n]],
             [
               sym("let"),
               [
@@ -4778,9 +4778,22 @@ function xaAirRtW2pTcpPart05() {
                   sym("nf"),
                   sym("i64"),
                   [sym("zext"), sym("i64"), [sym("load"), sym("i32"), [sym("i64->ptr"), sym("cur")], 0n]]
+                ],
+                [
+                  sym("top"),
+                  sym("i64"),
+                  [
+                    sym("zext"),
+                    sym("i64"),
+                    [sym("load"), sym("i8"), [sym("i64->ptr"), [sym("+"), sym("cur"), 4n]], 0n]
+                  ]
                 ]
               ],
-              [sym("if"), [sym("u>"), sym("nf"), 33554432n], [sym("ret"), 0n]],
+              [
+                sym("if"),
+                [sym("or"), [sym("u>"), sym("nf"), 33554432n], [sym("!="), sym("top"), 4n]],
+                [sym("ret"), 0n]
+              ],
               [
                 sym("let"),
                 [

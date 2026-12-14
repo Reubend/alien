@@ -4840,8 +4840,8 @@ xa_air_rt_w2p_pool_part_17() ->
                                                     ['==', ring, 0],
                                                     [
                                                         progn,
-                                                        ['set!', ring, [call, "rt_perm_alloc", 2048]],
-                                                        ['store-rel', i64, ['i64->ptr', ['sym-addr', "rt_pool_fut_ring"]], 0, ring]
+                                                        ['set!', ring, [call, "rt_perm_alloc_try", 2048]],
+                                                        ['if', ['!=', ring, 0], ['store-rel', i64, ['i64->ptr', ['sym-addr', "rt_pool_fut_ring"]], 0, ring]]
                                                     ]
                                                 ],
                                                 [

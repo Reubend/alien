@@ -8224,13 +8224,17 @@ fn xa_air_rt_w2p_pool_part_17() -> Val {
                                                     vec![sym("=="), sym("ring"), 0],
                                                     vec![
                                                         sym("progn"),
-                                                        vec![sym("set!"), sym("ring"), vec![sym("call"), "rt_perm_alloc", 2048]],
+                                                        vec![sym("set!"), sym("ring"), vec![sym("call"), "rt_perm_alloc_try", 2048]],
                                                         vec![
-                                                            sym("store-rel"),
-                                                            sym("i64"),
-                                                            vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_pool_fut_ring"]],
-                                                            0,
-                                                            sym("ring")
+                                                            sym("if"),
+                                                            vec![sym("!="), sym("ring"), 0],
+                                                            vec![
+                                                                sym("store-rel"),
+                                                                sym("i64"),
+                                                                vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_pool_fut_ring"]],
+                                                                0,
+                                                                sym("ring")
+                                                            ]
                                                         ]
                                                     ]
                                                 ],

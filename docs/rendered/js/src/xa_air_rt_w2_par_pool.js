@@ -7159,13 +7159,17 @@ function xaAirRtW2pPoolPart17() {
                           [sym("=="), sym("ring"), 0n],
                           [
                             sym("progn"),
-                            [sym("set!"), sym("ring"), [sym("call"), "rt_perm_alloc", 2048n]],
+                            [sym("set!"), sym("ring"), [sym("call"), "rt_perm_alloc_try", 2048n]],
                             [
-                              sym("store-rel"),
-                              sym("i64"),
-                              [sym("i64->ptr"), [sym("sym-addr"), "rt_pool_fut_ring"]],
-                              0n,
-                              sym("ring")
+                              sym("if"),
+                              [sym("!="), sym("ring"), 0n],
+                              [
+                                sym("store-rel"),
+                                sym("i64"),
+                                [sym("i64->ptr"), [sym("sym-addr"), "rt_pool_fut_ring"]],
+                                0n,
+                                sym("ring")
+                              ]
                             ]
                           ]
                         ],

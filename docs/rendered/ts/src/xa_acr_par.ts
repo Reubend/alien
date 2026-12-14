@@ -813,94 +813,118 @@ function xaAcrParFutureAbi(): unknown {
         [sym("store"), sym("i64"), [sym("i64->ptr"), sym("fp0")], 16n, 1n],
         [
           sym("let"),
-          [[sym("cell"), sym("i64"), [sym("call"), "rt_w2p_msg_alloc", 0n]]],
           [
-            sym("if"),
-            [sym("=="), sym("cell"), 0n],
-            [sym("progn"), [sym("call-void"), "rt_gc_oom"], [sym("ret"), [null]]]
+            [
+              sym("wclo"),
+              sym("val"),
+              [sym("call"), "rt_alloc_clo", [sym("sym-addr"), "rt_acr_par_fut_worker"], 0n, 3n, [null]]
+            ]
           ],
           [
-            sym("let*"),
-            [
-              [sym("owner"), sym("i64"), [sym("call"), "rt_acr_par_owner_key"]],
-              [sym("cp"), sym("ptr"), [sym("i64->ptr"), sym("cell")]]
-            ],
-            [sym("store"), sym("i64"), sym("cp"), 0n, 0n],
-            [sym("store"), sym("i64"), sym("cp"), 8n, 0n],
-            [sym("store"), sym("i64"), sym("cp"), 16n, 0n],
-            [sym("store"), sym("i64"), sym("cp"), 24n, sym("owner")],
-            [sym("store"), sym("i64"), sym("cp"), 32n, 0n],
-            [sym("store"), sym("i64"), sym("cp"), 40n, 0n],
-            [sym("store"), sym("i64"), sym("cp"), 48n, 0n],
-            [sym("store"), sym("i64"), sym("cp"), 56n, 2n],
-            [sym("store"), sym("i64"), sym("cp"), 64n, 0n]
+            sym("call-void"),
+            "rt_rem_slot",
+            [sym("+"), [sym("-"), [sym("val->i64"), sym("wclo")], 4n], 40n],
+            [sym("val->i64"), sym("thunk")]
           ],
           [
             sym("let"),
-            [
-              [
-                sym("wreg"),
-                sym("i64"),
-                [
-                  sym("call"),
-                  "rt_w1s_fut_weak_reg",
-                  [sym("-"), [sym("val->i64"), sym("fval")], 5n],
-                  sym("cell"),
-                  0n
-                ]
-              ]
-            ],
+            [[sym("cell"), sym("i64"), [sym("call"), "rt_w2p_msg_alloc", 0n]]],
             [
               sym("if"),
-              [sym("!="), sym("wreg"), 0n],
+              [sym("=="), sym("cell"), 0n],
+              [sym("progn"), [sym("call-void"), "rt_gc_oom"], [sym("ret"), [null]]]
+            ],
+            [
+              sym("let*"),
               [
-                sym("let"),
+                [sym("owner"), sym("i64"), [sym("call"), "rt_acr_par_owner_key"]],
+                [sym("cp"), sym("ptr"), [sym("i64->ptr"), sym("cell")]]
+              ],
+              [sym("store"), sym("i64"), sym("cp"), 0n, 0n],
+              [sym("store"), sym("i64"), sym("cp"), 8n, 0n],
+              [sym("store"), sym("i64"), sym("cp"), 16n, 0n],
+              [sym("store"), sym("i64"), sym("cp"), 24n, sym("owner")],
+              [sym("store"), sym("i64"), sym("cp"), 32n, 0n],
+              [sym("store"), sym("i64"), sym("cp"), 40n, 0n],
+              [sym("store"), sym("i64"), sym("cp"), 48n, 0n],
+              [sym("store"), sym("i64"), sym("cp"), 56n, 2n],
+              [sym("store"), sym("i64"), sym("cp"), 64n, 0n]
+            ],
+            [
+              sym("let"),
+              [
                 [
+                  sym("wreg"),
+                  sym("i64"),
                   [
-                    sym("wclo"),
+                    sym("call"),
+                    "rt_w1s_fut_weak_reg",
+                    [sym("-"), [sym("val->i64"), sym("fval")], 5n],
+                    sym("cell"),
+                    0n
+                  ]
+                ]
+              ],
+              [
+                sym("if"),
+                [sym("!="), sym("wreg"), 0n],
+                [
+                  sym("progn"),
+                  [
+                    sym("store"),
                     sym("val"),
-                    [sym("call"), "rt_alloc_clo", [sym("sym-addr"), "rt_acr_par_fut_worker"], 0n, 3n, [null]]
+                    [sym("i64->ptr"), [sym("-"), [sym("val->i64"), sym("wclo")], 4n]],
+                    48n,
+                    [sym("fix-word"), [sym("shl"), [sym("and"), sym("cell"), 4294967295n], 3n]]
+                  ],
+                  [
+                    sym("store"),
+                    sym("val"),
+                    [sym("i64->ptr"), [sym("-"), [sym("val->i64"), sym("wclo")], 4n]],
+                    56n,
+                    [sym("fix-word"), [sym("shl"), [sym("shr"), sym("cell"), 32n], 3n]]
+                  ],
+                  [
+                    sym("let"),
+                    [[sym("sp_rc"), sym("i64"), [sym("call"), "rt_acr_par_spawn_green", sym("wclo")]]],
+                    [
+                      sym("if"),
+                      [sym("=="), sym("sp_rc"), 1n],
+                      [
+                        sym("progn"),
+                        [
+                          sym("store-rel"),
+                          sym("i64"),
+                          [sym("i64->ptr"), [sym("-"), [sym("val->i64"), sym("fval")], 5n]],
+                          16n,
+                          sym("cell")
+                        ],
+                        [sym("ret"), sym("fval")]
+                      ]
+                    ],
+                    [sym("call-void"), "rt_w1s_fut_weak_unreg", sym("cell")],
+                    [
+                      sym("store"),
+                      sym("i64"),
+                      [sym("i64->ptr"), sym("cell")],
+                      8n,
+                      [sym("if"), [sym("=="), [sym("arch-id")], 1n], 16384n, 4096n]
+                    ],
+                    [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cell")], 16n, 0n],
+                    [sym("call-void"), "rt_w2p_msg_free", sym("cell")],
+                    [
+                      sym("if"),
+                      [sym("=="), sym("sp_rc"), -2n],
+                      [
+                        sym("progn"),
+                        [sym("call-void"), "rt_fatal_str", [sym("data"), "acr_d_par_msg_xfer_cell"]],
+                        [sym("ret"), [null]]
+                      ]
+                    ]
                   ]
                 ],
                 [
-                  sym("store"),
-                  sym("val"),
-                  [sym("i64->ptr"), [sym("-"), [sym("val->i64"), sym("wclo")], 4n]],
-                  48n,
-                  [sym("fix-word"), [sym("shl"), [sym("and"), sym("cell"), 4294967295n], 3n]]
-                ],
-                [
-                  sym("store"),
-                  sym("val"),
-                  [sym("i64->ptr"), [sym("-"), [sym("val->i64"), sym("wclo")], 4n]],
-                  56n,
-                  [sym("fix-word"), [sym("shl"), [sym("shr"), sym("cell"), 32n], 3n]]
-                ],
-                [
-                  sym("call-void"),
-                  "rt_rem_slot",
-                  [sym("+"), [sym("-"), [sym("val->i64"), sym("wclo")], 4n], 40n],
-                  [sym("val->i64"), sym("thunk")]
-                ],
-                [
-                  sym("let"),
-                  [[sym("sp_rc"), sym("i64"), [sym("call"), "rt_acr_par_spawn_green", sym("wclo")]]],
-                  [
-                    sym("if"),
-                    [sym("=="), sym("sp_rc"), 1n],
-                    [
-                      sym("progn"),
-                      [
-                        sym("store-rel"),
-                        sym("i64"),
-                        [sym("i64->ptr"), [sym("-"), [sym("val->i64"), sym("fval")], 5n]],
-                        16n,
-                        sym("cell")
-                      ],
-                      [sym("ret"), sym("fval")]
-                    ]
-                  ],
-                  [sym("call-void"), "rt_w1s_fut_weak_unreg", sym("cell")],
+                  sym("progn"),
                   [
                     sym("store"),
                     sym("i64"),
@@ -909,37 +933,16 @@ function xaAcrParFutureAbi(): unknown {
                     [sym("if"), [sym("=="), [sym("arch-id")], 1n], 16384n, 4096n]
                   ],
                   [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cell")], 16n, 0n],
-                  [sym("call-void"), "rt_w2p_msg_free", sym("cell")],
-                  [
-                    sym("if"),
-                    [sym("=="), sym("sp_rc"), -2n],
-                    [
-                      sym("progn"),
-                      [sym("call-void"), "rt_fatal_str", [sym("data"), "acr_d_par_msg_xfer_cell"]],
-                      [sym("ret"), [null]]
-                    ]
-                  ]
+                  [sym("call-void"), "rt_w2p_msg_free", sym("cell")]
                 ]
               ],
               [
-                sym("progn"),
-                [
-                  sym("store"),
-                  sym("i64"),
-                  [sym("i64->ptr"), sym("cell")],
-                  8n,
-                  [sym("if"), [sym("=="), [sym("arch-id")], 1n], 16384n, 4096n]
-                ],
-                [sym("store"), sym("i64"), [sym("i64->ptr"), sym("cell")], 16n, 0n],
-                [sym("call-void"), "rt_w2p_msg_free", sym("cell")]
+                sym("let"),
+                [[sym("fp"), sym("i64"), [sym("-"), [sym("val->i64"), sym("fval")], 5n]]],
+                [sym("call-void"), "rt_rem_slot", [sym("+"), sym("fp"), 8n], [sym("val->i64"), sym("thunk")]],
+                [sym("store-rel"), sym("i64"), [sym("i64->ptr"), sym("fp")], 16n, 1n],
+                [sym("ret"), sym("fval")]
               ]
-            ],
-            [
-              sym("let"),
-              [[sym("fp"), sym("i64"), [sym("-"), [sym("val->i64"), sym("fval")], 5n]]],
-              [sym("call-void"), "rt_rem_slot", [sym("+"), sym("fp"), 8n], [sym("val->i64"), sym("thunk")]],
-              [sym("store-rel"), sym("i64"), [sym("i64->ptr"), sym("fp")], 16n, 1n],
-              [sym("ret"), sym("fval")]
             ]
           ]
         ]

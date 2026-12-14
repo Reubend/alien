@@ -4647,7 +4647,7 @@ def xa_air_rt_w2p_tcp_part_05():
                     [sym("or"), [sym("=="), sym("op"), 13], [sym("=="), sym("op"), 14]],
                     [
                         sym("progn"),
-                        [sym("if"), [sym("u>"), [sym("+"), sym("cur"), 4], sym("end")], [sym("ret"), 0]],
+                        [sym("if"), [sym("u>="), [sym("+"), sym("cur"), 4], sym("end")], [sym("ret"), 0]],
                         [
                             sym("let"),
                             [
@@ -4655,9 +4655,18 @@ def xa_air_rt_w2p_tcp_part_05():
                                     sym("nf"),
                                     sym("i64"),
                                     [sym("zext"), sym("i64"), [sym("load"), sym("i32"), [sym("i64->ptr"), sym("cur")], 0]]
+                                ],
+                                [
+                                    sym("top"),
+                                    sym("i64"),
+                                    [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), [sym("+"), sym("cur"), 4]], 0]]
                                 ]
                             ],
-                            [sym("if"), [sym("u>"), sym("nf"), 33554432], [sym("ret"), 0]],
+                            [
+                                sym("if"),
+                                [sym("or"), [sym("u>"), sym("nf"), 33554432], [sym("!="), sym("top"), 4]],
+                                [sym("ret"), 0]
+                            ],
                             [
                                 sym("let"),
                                 [

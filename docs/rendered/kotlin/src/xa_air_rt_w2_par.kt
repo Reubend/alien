@@ -4336,9 +4336,20 @@ private fun xaAirRtW2pActorPart07(): Any? {
                                 )
                             ),
                             listOf(
+                                "let",
+                                listOf(listOf("tcr", "i64", listOf("tc-load", "base"))),
+                                listOf("store", "i64", listOf("i64->ptr", "ts_i"), 0L, listOf("or", "m", 1L)),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69656L)), 0L, 0L),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69664L)), 0L, 0L),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69672L)), 0L, "ts_i"),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69680L)), 0L, 1L),
+                                listOf("store", "i64", listOf("i64->ptr", listOf("+", "tcr", 69688L)), 0L, 0L)
+                            ),
+                            listOf(
                                 "let-mv",
                                 listOf(listOf("mv", "val"), listOf("ok", "i64")),
                                 listOf("call", "rt_wire_decode", "m"),
+                                listOf("call", "rt_w2p_pool_rec_clear"),
                                 listOf("call-void", "rt_w2p_msg_free", "m"),
                                 listOf(
                                     "let",

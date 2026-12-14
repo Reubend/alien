@@ -5314,7 +5314,7 @@ fn xa_air_rt_w2p_tcp_part_05() -> Val {
                     vec![sym("or"), vec![sym("=="), sym("op"), 13], vec![sym("=="), sym("op"), 14]],
                     vec![
                         sym("progn"),
-                        vec![sym("if"), vec![sym("u>"), vec![sym("+"), sym("cur"), 4], sym("end")], vec![sym("ret"), 0]],
+                        vec![sym("if"), vec![sym("u>="), vec![sym("+"), sym("cur"), 4], sym("end")], vec![sym("ret"), 0]],
                         vec![
                             sym("let"),
                             vec![
@@ -5322,9 +5322,22 @@ fn xa_air_rt_w2p_tcp_part_05() -> Val {
                                     sym("nf"),
                                     sym("i64"),
                                     vec![sym("zext"), sym("i64"), vec![sym("load"), sym("i32"), vec![sym("i64->ptr"), sym("cur")], 0]]
+                                ],
+                                vec![
+                                    sym("top"),
+                                    sym("i64"),
+                                    vec![
+                                        sym("zext"),
+                                        sym("i64"),
+                                        vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), vec![sym("+"), sym("cur"), 4]], 0]
+                                    ]
                                 ]
                             ],
-                            vec![sym("if"), vec![sym("u>"), sym("nf"), 33554432], vec![sym("ret"), 0]],
+                            vec![
+                                sym("if"),
+                                vec![sym("or"), vec![sym("u>"), sym("nf"), 33554432], vec![sym("!="), sym("top"), 4]],
+                                vec![sym("ret"), 0]
+                            ],
                             vec![
                                 sym("let"),
                                 vec![

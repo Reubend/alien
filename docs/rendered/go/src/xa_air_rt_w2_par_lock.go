@@ -9078,6 +9078,11 @@ func xaAirRtW2pDecValPiece4() any {
 							[]any{alSym("ret"), []any{nil}},
 						},
 						[]any{
+							alSym("if"),
+							[]any{alSym("!="), []any{alSym("and"), []any{alSym("val->i64"), alSym("tval")}, 7}, 3},
+							[]any{alSym("ret"), []any{alSym("call"), "rt_w2p_dec_fail", alSym("cst")}},
+						},
+						[]any{
 							alSym("let*"),
 							[]any{
 								[]any{
@@ -9549,11 +9554,58 @@ func xaAirRtW2pLockPart15() any {
 			[]any{alSym("val")},
 			[]any{
 				alSym("let"),
-				[]any{[]any{alSym("msg"), alSym("i64"), []any{alSym("call"), "rt_wire_encode", alSym("v"), 0}}},
+				[]any{
+					[]any{alSym("msg"), alSym("i64"), []any{alSym("call"), "rt_wire_encode", alSym("v"), 0}},
+					[]any{alSym("one"), alSym("i64"), []any{alSym("ptr->i64"), []any{alSym("alloca"), 8}}},
+					[]any{alSym("tcr"), alSym("i64"), []any{alSym("tc-load"), alSym("base")}},
+				},
+				[]any{
+					alSym("store"),
+					alSym("i64"),
+					[]any{alSym("i64->ptr"), alSym("one")},
+					0,
+					[]any{alSym("or"), alSym("msg"), 1},
+				},
+				[]any{
+					alSym("store"),
+					alSym("i64"),
+					[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tcr"), 69656}},
+					0,
+					0,
+				},
+				[]any{
+					alSym("store"),
+					alSym("i64"),
+					[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tcr"), 69664}},
+					0,
+					0,
+				},
+				[]any{
+					alSym("store"),
+					alSym("i64"),
+					[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tcr"), 69672}},
+					0,
+					alSym("one"),
+				},
+				[]any{
+					alSym("store"),
+					alSym("i64"),
+					[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tcr"), 69680}},
+					0,
+					1,
+				},
+				[]any{
+					alSym("store"),
+					alSym("i64"),
+					[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tcr"), 69688}},
+					0,
+					0,
+				},
 				[]any{
 					alSym("let-mv"),
 					[]any{[]any{alSym("out"), alSym("val")}, []any{alSym("ok"), alSym("i64")}},
 					[]any{alSym("call"), "rt_wire_decode", alSym("msg")},
+					[]any{alSym("call"), "rt_w2p_pool_rec_clear"},
 					[]any{alSym("call-void"), "rt_w2p_msg_free", alSym("msg")},
 					[]any{
 						alSym("if"),

@@ -3307,11 +3307,14 @@ xa_air_rt_w2p_tcp_part_05() ->
                     ['or', ['==', op, 13], ['==', op, 14]],
                     [
                         progn,
-                        ['if', ['u>', ['+', cur, 4], 'end'], [ret, 0]],
+                        ['if', ['u>=', ['+', cur, 4], 'end'], [ret, 0]],
                         [
                             'let',
-                            [[nf, i64, [zext, i64, [load, i32, ['i64->ptr', cur], 0]]]],
-                            ['if', ['u>', nf, 33554432], [ret, 0]],
+                            [
+                                [nf, i64, [zext, i64, [load, i32, ['i64->ptr', cur], 0]]],
+                                [top, i64, [zext, i64, [load, i8, ['i64->ptr', ['+', cur, 4]], 0]]]
+                            ],
+                            ['if', ['or', ['u>', nf, 33554432], ['!=', top, 4]], [ret, 0]],
                             [
                                 'let',
                                 [
