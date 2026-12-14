@@ -340,9 +340,36 @@
                (check (and (fx= (at (g/paths-distances pt) 3) 0) (fx= (at (g/paths-parents pt) 3) 1))
                  "bucket-0 min-heap preserves smallest-vertex tie-breaking")))))))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged Graph and Paths records fail closed without OOM, OOB, or infinite loops.
+(def- forged-struct-test () -> bool
+  (let* ((g (ok (g/graph-directed 2 '((0 1 1)))))
+         (gu (ok (g/graph-undirected 2 '((0 1 1)))))
+         (p (ok (g/graph-bfs g 0)))
+         (g-neg (forge-put g 1 -1))
+         (g-oom (forge-put g 1 100000000))
+         (g-oob (forge-put g 3 (i64-vec-from-list '(99))))
+         (g-negw (forge-put g 4 (i64-vec-from-list '(-5))))
+         (gu-skew (forge-put (forge-put (forge-put gu 2 (i64-vec-from-list '(0 2 2))) 3 (i64-vec-from-list '(1 1))) 4 (i64-vec-from-list '(1 2))))
+         (p-oob (forge-put p 3 (i64-vec-from-list '(-1 -1))))
+         (p-cyc (forge-put (forge-put (forge-put p 1 2) 2 (i64-vec-from-list '(1 1 0))) 3 (i64-vec-from-list '(1 0 2)))))
+    (and (check (res/err-p (g/graph-topo-sort g-neg)) "forged Graph negative n rejected")
+         (check (res/err-p (g/graph-topo-sort-vec g-oom)) "forged Graph OOM n rejected")
+         (check (res/err-p (g/graph-tarjan-scc g-oom)) "forged Graph OOM tarjan rejected")
+         (check (res/err-p (g/graph-tarjan-scc-mins g-neg)) "forged Graph neg tarjan-mins rejected")
+         (check (res/err-p (g/graph-bfs g-oob 0)) "forged Graph OOB to rejected by bfs")
+         (check (res/err-p (g/graph-dijkstra g-negw 0)) "forged Graph negative weight rejected by dijkstra")
+         (check (res/err-p (g/graph-bellman-ford g-oob 0)) "forged Graph OOB to rejected by bellman-ford")
+         (check (res/err-p (g/graph-kruskal-mst gu-skew)) "forged Graph asymmetric undirected rejected by kruskal")
+         (check (res/err-p (g/graph-reconstruct-path p-oob 1)) "forged Paths OOB parent rejected")
+         (check (res/err-p (g/graph-reconstruct-path p-cyc 0)) "forged Paths cyclic parents rejected"))))
+
 ;; Test gates check this marker only after every certificate and rejection has passed.
 (def main () -> str
   (if (and (empty-and-single) (paths-test) (negative-test) (topology-test) (scc-test) (mst-test)
            (matching-exhaustive 0) (flow-test) (invalid-test) (seq-trait-test) (wasm-stack-test)
-           (packed-api-test) (dijkstra-tie-star-test) (scale 10000))
+           (packed-api-test) (dijkstra-tie-star-test) (forged-struct-test) (scale 10000))
     "ALL_TESTS_PASSED" "FAILED"))

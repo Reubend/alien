@@ -444,13 +444,43 @@
              (next (i64-vec-ref m (fx* 3 n))))
         (bfs-queue m n off to (fx+ head 1) next))))
 
+  ;; Verifies CSR row offsets are fixnums, monotone nondecreasing, and bounded by arcs.
+  (def- offsets-mono? ((off &i64-vec) (i i64) (n i64) (prev i64)) -> bool
+    (if (fx> i n) t
+      (let ((cur (i64-vec-ref off i)))
+        (and (fixnump cur) (fx>= cur prev) (offsets-mono? off (fx+ i 1) n cur)))))
+
+  ;; Verifies every CSR destination lane is a fixnum vertex in [0, n).
+  (def- to-valid? ((to &i64-vec) (i i64) (arcs i64) (n i64)) -> bool
+    (if (fx>= i arcs) t
+      (let ((v (i64-vec-ref to i)))
+        (and (fixnump v) (fx>= v 0) (fx< v n) (to-valid? to (fx+ i 1) arcs n)))))
+
+  ;; Verifies every CSR edge weight is a fixnum in [lo, weight-limit].
+  (def- weights-valid? ((ws &i64-vec) (i i64) (arcs i64) (lo i64)) -> bool
+    (if (fx>= i arcs) t
+      (let ((w (i64-vec-ref ws i)))
+        (and (fixnump w) (fx>= w lo) (fx<= w 1099511627776) (weights-valid? ws (fx+ i 1) arcs lo)))))
+
+  ;; Validates structural CSR invariants so forged Graph records fail closed without OOM or OOB.
+  (def- graph-valid? ((g Graph)) -> bool
+    (let* ((n (graph-n g)) (off (graph-offsets g)) (to (graph-to g)) (ws (graph-weights g))
+           (arcs (len to)) (wl (len ws)))
+      (and (fixnump n) (fx>= n 0) (fx<= n 200000) (fx<= arcs 2000000)
+           (fx= (len off) (fx+ n 1)) (fixnump (i64-vec-ref off 0)) (fx= (i64-vec-ref off 0) 0)
+           (fixnump (i64-vec-ref off n)) (fx= (i64-vec-ref off n) arcs)
+           (or (fx= wl 0) (fx= wl arcs))
+           (offsets-mono? off 1 n 0) (to-valid? to 0 arcs n))))
+
   ;; Finds minimum hop counts, ignoring edge weights, with a predecessor for each discovered vertex.
   (def (graph-bfs a) ((g Graph) (source a)) -> (res/Result Paths str)
-    (let ((n (graph-n g)))
-      (if (not (valid-vertex source n)) (res/Err "graph: source vertex out of range")
-        (let* ((src (int source)) ((m !i64-vec) (init-dist (i64-vec-make (fx+ (fx* 3 n) 1) -1) 0 n))
-               ((m !i64-vec) (i64-vec-set (i64-vec-set m src 0) (fxshl n 1) src)))
-          (res/Ok (path-result (bfs-queue m n (graph-offsets g) (graph-to g) 0 1) n src))))))
+    (cond
+      ((not (graph-valid? g)) (res/Err "graph: malformed CSR graph"))
+      ((not (valid-vertex source (graph-n g))) (res/Err "graph: source vertex out of range"))
+      (t (let* ((n (graph-n g)) (src (int source))
+                ((m !i64-vec) (init-dist (i64-vec-make (fx+ (fx* 3 n) 1) -1) 0 n))
+                ((m !i64-vec) (i64-vec-set (i64-vec-set m src 0) (fxshl n 1) src)))
+           (res/Ok (path-result (bfs-queue m n (graph-offsets g) (graph-to g) 0 1) n src))))))
 
   ;; Shared min-heap ordering: by (distance, vertex) for Dijkstra, or vertex for Kahn.
   (def- heap-less ((pos i64) (a i64) (b i64) (x i64) (y i64)) -> bool
@@ -584,15 +614,16 @@
 
   ;; Rejects unweighted or negative-edge graphs, then runs indexed Radix-Heap Dijkstra.
   (def (graph-dijkstra a) ((g Graph) (source a)) -> (res/Result Paths str)
-    (let ((n (graph-n g)))
-      (cond
-        ((not (valid-vertex source n)) (res/Err "graph: source vertex out of range"))
-        ((fx< (len (graph-weights g)) (len (graph-to g))) (res/Err "graph: Dijkstra requires an edge-weighted graph"))
-        ((graph-negative-p g) (res/Err "graph: Dijkstra requires nonnegative weights"))
-        (t (let* ((src (int source))
-                  ((m !i64-vec) (i64-vec-set (init-dist (i64-vec-make (fxshl n 1) -1) 0 n) src 0))
-                  ((rh !i32-vec) (g-rh-b0-push (i32-vec-set (i32-vec-make (fx+ 60 (fxshl n 2)) -1) 0 0) n src)))
-             (res/Ok (path-result (g-dijk-loop m rh n (graph-offsets g) (graph-to g) (graph-weights g) 0 1 0 0 0 0) n src)))))))
+    (cond
+      ((not (graph-valid? g)) (res/Err "graph: malformed CSR graph"))
+      ((not (valid-vertex source (graph-n g))) (res/Err "graph: source vertex out of range"))
+      ((fx< (len (graph-weights g)) (len (graph-to g))) (res/Err "graph: Dijkstra requires an edge-weighted graph"))
+      ((or (graph-negative-p g) (not (weights-valid? (graph-weights g) 0 (len (graph-to g)) 0)))
+       (res/Err "graph: Dijkstra requires nonnegative weights"))
+      (t (let* ((n (graph-n g)) (src (int source))
+                ((m !i64-vec) (i64-vec-set (init-dist (i64-vec-make (fxshl n 1) -1) 0 n) src 0))
+                ((rh !i32-vec) (g-rh-b0-push (i32-vec-set (i32-vec-make (fx+ 60 (fxshl n 2)) -1) 0 0) n src)))
+           (res/Ok (path-result (g-dijk-loop m rh n (graph-offsets g) (graph-to g) (graph-weights g) 0 1 0 0 0 0) n src))))))
 
   ;; Snapshot only the active frontier so each round extends paths by at most one edge.
   (def- bf-snapshot ((m !i64-vec) (base i64) (snapshot i64) (i i64) (end i64)) -> !i64-vec
@@ -632,24 +663,36 @@
 
   ;; Frontier Bellman-Ford handles signed weights and ignores cycles unreachable from the source.
   (def (graph-bellman-ford a) ((g Graph) (source a)) -> (res/Result Paths str)
-    (let ((n (graph-n g)))
-      (cond
-        ((not (valid-vertex source n)) (res/Err "graph: source vertex out of range"))
-        ((fx< (len (graph-weights g)) (len (graph-to g))) (res/Err "graph: Bellman-Ford requires an edge-weighted graph"))
-        (t (let* ((src (int source)) (base (fx* 2 n))
-                  ((m !i64-vec) (init-dist (i64-vec-make (fx+ (fx* 6 n) 1) -1) 0 n)))
-             (bf-rounds g (put (put m src 0) base src) src base (fx* 3 n) 1 1))))))
+    (cond
+      ((not (graph-valid? g)) (res/Err "graph: malformed CSR graph"))
+      ((not (valid-vertex source (graph-n g))) (res/Err "graph: source vertex out of range"))
+      ((fx< (len (graph-weights g)) (len (graph-to g))) (res/Err "graph: Bellman-Ford requires an edge-weighted graph"))
+      ((not (weights-valid? (graph-weights g) 0 (len (graph-to g)) -1099511627776))
+       (res/Err "graph: edge weight out of range"))
+      (t (let* ((n (graph-n g)) (src (int source)) (base (fx* 2 n))
+                ((m !i64-vec) (init-dist (i64-vec-make (fx+ (fx* 6 n) 1) -1) 0 n)))
+           (bf-rounds g (put (put m src 0) base src) src base (fx* 3 n) 1 1)))))
 
-  ;; Walks backward and prepends to produce source-to-target order without a stack or reversal.
-  (def- path-walk ((parents &i64-vec) (src i64) (v i64) (acc (list i64))) -> (list i64)
-    (if (fx= v src) (cons v acc) (path-walk parents src (at parents v) (cons v acc))))
+  ;; Walks backward with bounds and step limits so forged or cyclic predecessor arrays fail closed.
+  (def- path-walk ((parents &i64-vec) (src i64) (v i64) (n i64) (left i64) (acc (list i64))) -> (res/Result (list i64) str)
+    (cond
+      ((fx= v src) (res/Ok (cons v acc)))
+      ((or (fx<= left 0) (not (fixnump v)) (fx< v 0) (fx>= v n))
+       (res/Err "graph: malformed or cyclic predecessor tree"))
+      (t (let ((p (i64-vec-ref parents v)))
+           (if (and (fixnump p) (fx>= p 0) (fx< p n))
+             (path-walk parents src p n (fx- left 1) (cons v acc))
+             (res/Err "graph: malformed or cyclic predecessor tree"))))))
 
-  ;; An unreachable target yields Ok nil; invalid targets remain distinct as Err.
+  ;; An unreachable target yields Ok nil; invalid targets or forged Paths records return Err.
   (def (graph-reconstruct-path a) ((p Paths) (target a)) -> (res/Result (list i64) str)
-    (let ((dist (paths-distances p)))
-      (if (not (valid-vertex target (len dist))) (res/Err "graph: target vertex out of range")
-        (let ((v (int target)))
-          (res/Ok (if (fx= (at dist v) (graph-infinity)) nil (path-walk (paths-parents p) (paths-source p) v nil)))))))
+    (let* ((dist (paths-distances p)) (parents (paths-parents p)) (n (len dist)) (src (paths-source p)))
+      (cond
+        ((not (and (fx= (len parents) n) (fixnump src) (fx>= src 0) (fx< src n)))
+         (res/Err "graph: malformed Paths record"))
+        ((not (valid-vertex target n)) (res/Err "graph: target vertex out of range"))
+        (t (let ((v (int target)))
+             (if (fx= (at dist v) (graph-infinity)) (res/Ok nil) (path-walk parents src v n n nil)))))))
 
   ;; Counts each arc separately, preserving Kahn's invariant for parallel edges (4-GP BCE + PWF).
   (def- topo-count ((m !i64-vec) (to &i64-vec) (i i64) (end i64)) -> !i64-vec
@@ -728,17 +771,19 @@
 
   ;; Returns the lexicographically smallest topological order as a packed i64-vec or a cycle error.
   (def graph-topo-sort-vec ((g Graph)) -> (res/Result i64-vec str)
-    (let* ((n (graph-n g)) (to (graph-to g))
-           ((m !i64-vec) (topo-count (i64-vec-make (fx+ (fxshl n 1) 1) 0) to 0 (len to)))
-           ((m !i64-vec) (topo-seed m n 0 0)) (size (i64-vec-ref m (fxshl n 1))))
-      (topo-loop-vec g m (i64-vec-make n 0) size 0)))
+    (if (not (graph-valid? g)) (res/Err "graph: malformed CSR graph")
+      (let* ((n (graph-n g)) (to (graph-to g))
+             ((m !i64-vec) (topo-count (i64-vec-make (fx+ (fxshl n 1) 1) 0) to 0 (len to)))
+             ((m !i64-vec) (topo-seed m n 0 0)) (size (i64-vec-ref m (fxshl n 1))))
+        (topo-loop-vec g m (i64-vec-make n 0) size 0))))
 
   ;; Returns the lexicographically smallest topological order or a closed directed cycle witness.
   (def graph-topo-sort ((g Graph)) -> (res/Result (list i64) str)
-    (let* ((n (graph-n g)) (to (graph-to g))
-           ((m !i64-vec) (topo-count (i64-vec-make (fx+ (fxshl n 1) 1) 0) to 0 (len to)))
-           ((m !i64-vec) (topo-seed m n 0 0)) (size (i64-vec-ref m (fxshl n 1))))
-      (topo-loop g m size 0 nil)))
+    (if (not (graph-valid? g)) (res/Err "graph: malformed CSR graph")
+      (let* ((n (graph-n g)) (to (graph-to g))
+             ((m !i64-vec) (topo-count (i64-vec-make (fx+ (fxshl n 1) 1) 0) to 0 (len to)))
+             ((m !i64-vec) (topo-seed m n 0 0)) (size (i64-vec-ref m (fxshl n 1))))
+        (topo-loop g m size 0 nil))))
 
   ;; Translate private 32-bit sink-first pop numbers into the public 64-bit IDs.
   (def- scc-ids ((m &i32-vec) (dst !i64-vec) (base i64) (i i64) (n i64) (last i64)) -> !i64-vec
@@ -847,13 +892,15 @@
 
   ;; Zero-alloc Tarjan SCC returning each vertex's canonical component identity (smallest vertex ID in its SCC).
   (def graph-tarjan-scc-mins ((g Graph)) -> (res/Result i64-vec str)
-    (let ((n (graph-n g)))
-      (res/Ok (scc-walk-mins (graph-offsets g) (graph-to g) n (i32-vec-make (fx+ (fx* 7 n) 4) -1) 0 0 0 -1))))
+    (if (not (graph-valid? g)) (res/Err "graph: malformed CSR graph")
+      (let ((n (graph-n g)))
+        (res/Ok (scc-walk-mins (graph-offsets g) (graph-to g) n (i32-vec-make (fx+ (fx* 7 n) 4) -1) 0 0 0 -1)))))
 
   ;; Iterative Tarjan visits every incidence once and emits topologically ordered components.
   (def graph-tarjan-scc ((g Graph)) -> (res/Result Scc str)
-    (let ((n (graph-n g)))
-      (res/Ok (scc-walk (graph-offsets g) (graph-to g) n (i32-vec-make (fx+ (fx* 7 n) 4) -1) 0 0 0 -1 0 nil))))
+    (if (not (graph-valid? g)) (res/Err "graph: malformed CSR graph")
+      (let ((n (graph-n g)))
+        (res/Ok (scc-walk (graph-offsets g) (graph-to g) n (i32-vec-make (fx+ (fx* 7 n) 4) -1) 0 0 0 -1 0 nil)))))
 
   ;; Enumerate one orientation of every undirected non-loop edge in CSR order into compact 32-bit scratch,
   ;; hoisting each row's end bound once per vertex and sorting in place.
@@ -862,9 +909,10 @@
     (cond
       ((fx< i end)
        (if (fx< u (i64-vec-ref to i))
-         (let ((w (i64-vec-ref ws i)))
-           (mst-index (i32-vec-set (i32-vec-set m count i) (fx+ arcs i) u) n off to ws arcs u (fx+ i 1) end (fx+ count 1)
-             (if (fx< w lo) w lo) (if (fx> w hi) w hi)))
+         (if (fx>= (fxshl count 1) arcs) (i32-vec-set m (fx+ (fxshl arcs 1) 1) -1)
+           (let ((w (i64-vec-ref ws i)))
+             (mst-index (i32-vec-set (i32-vec-set m count i) (fx+ arcs i) u) n off to ws arcs u (fx+ i 1) end (fx+ count 1)
+               (if (fx< w lo) w lo) (if (fx> w hi) w hi))))
          (mst-index m n off to ws arcs u (fx+ i 1) end count lo hi)))
       ((fx>= (fx+ u 1) n)
        (let* ((alt (fxshr arcs 1))
@@ -1041,18 +1089,22 @@
         (t (mst-packed-scan (i32-vec-make (fx+ (fxshl m 1) 2050) 0) u v w (int n) 0 m 0
              (weight-limit) (fx- 0 (weight-limit)))))))
 
-  ;; Rejects directed or unweighted input rather than silently projecting or trapping on empty weights.
+  ;; Rejects directed, malformed, or unweighted input rather than silently projecting or trapping.
   (def graph-kruskal-mst ((g Graph)) -> (res/Result Mst str)
-    (if (not (graph-undirected-p g)) (res/Err "graph: Kruskal requires an undirected graph")
-      (let* ((to (graph-to g)) (ws (graph-weights g)) (arcs (len to)) (n (graph-n g)))
-        (cond
-          ((fx< (len ws) arcs) (res/Err "graph: Kruskal requires an edge-weighted graph"))
-          ((fx= n 0) (res/Ok (make-mst 0 nil 0)))
-          (t (let* ((off (graph-offsets g))
-                    (m (mst-index (i32-vec-make (fx+ (fxshl arcs 1) (if (fx>= arcs 8192) 2050 2)) 0)
-                         n off to ws arcs 0 0 (i64-vec-ref off 1) 0 (weight-limit) (fx- 0 (weight-limit))))
-                    (base (i32-vec-ref m (fxshl arcs 1))) (count (i32-vec-ref m (fx+ (fxshl arcs 1) 1))))
-               (res/Ok (mst-select to ws arcs n m (i32-vec-make (fx+ n 3) -1) base (fx+ base count) n 0 nil))))))))
+    (cond
+      ((not (graph-valid? g)) (res/Err "graph: malformed CSR graph"))
+      ((not (graph-undirected-p g)) (res/Err "graph: Kruskal requires an undirected graph"))
+      (t (let* ((to (graph-to g)) (ws (graph-weights g)) (arcs (len to)) (n (graph-n g)))
+           (cond
+             ((fx< (len ws) arcs) (res/Err "graph: Kruskal requires an edge-weighted graph"))
+             ((not (weights-valid? ws 0 arcs -1099511627776)) (res/Err "graph: edge weight out of range"))
+             ((fx= n 0) (res/Ok (make-mst 0 nil 0)))
+             (t (let* ((off (graph-offsets g))
+                       (m (mst-index (i32-vec-make (fx+ (fxshl arcs 1) (if (fx>= arcs 8192) 2050 2)) 0)
+                            n off to ws arcs 0 0 (i64-vec-ref off 1) 0 (weight-limit) (fx- 0 (weight-limit))))
+                       (base (i32-vec-ref m (fxshl arcs 1))) (count (i32-vec-ref m (fx+ (fxshl arcs 1) 1))))
+                  (if (fx< count 0) (res/Err "graph: malformed undirected graph")
+                    (res/Ok (mst-select to ws arcs n m (i32-vec-make (fx+ n 3) -1) base (fx+ base count) n 0 nil))))))))))
 
   ;; Offsets for Hopcroft-Karp's left/right mates, layers, cursors, queue and DFS arcs.
   (struct Hk (graph Graph) (right i64) (layer i64) (cursor i64) (queue i64) (path i64) (meta i64))

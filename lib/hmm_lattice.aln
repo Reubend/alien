@@ -270,11 +270,23 @@
   ;; Finds the maximum of the lattice row v[off..off+k).
   (def- maximum-at ((v &f64-vec) (off i64) (k i64)) -> f64 (maximum v off (fx+ off k) (f64/ -1.0 0.0)))
 
-  ;; Runs scaled forward recursion on an already validated model.
+  ;; Validates HmmInput dimensions and packed buffer lengths so forged inputs fail closed without OOM or OOB.
+  (def- hmm-input-ok? ((in h/HmmInput)) -> bool
+    (let ((n (h/hmminput-frames in)) (k (h/hmminput-states in)))
+      (and (fixnump n) (fixnump k) (fx> n 0) (fx> k 0)
+           (p/fits? k k 33554432) (p/fits? n k 33554432)
+           (fx= (f64-vec-len (h/hmminput-emissions in)) (fx* n k))
+           (fx= (f64-vec-len (h/hmminput-log-initial in)) k)
+           (fx= (f64-vec-len (h/hmminput-log-transition in)) (fx* k k))
+           (fx= (f64-vec-len (h/hmminput-transition in)) (fx* k k)))))
+
+  ;; Runs scaled forward recursion on an already validated model, rejecting forged HmmInput records.
   (def forward ((in h/HmmInput)) -> (r/Result HmmForward str)
-    (let* ((k (h/hmminput-states in)) (n (fx* k (h/hmminput-frames in))))
-      (alpha-normal! in (alpha-start! (h/hmminput-log-initial in) (h/hmminput-emissions in) 0 k (f64-vec-make k 0.0))
-        (f64-vec-make k 0.0) 0 n 0.0 0.0 (f64-vec-make n 0.0))))
+    (if (not (hmm-input-ok? in))
+      (r/Err "hmm: malformed or oversized HMM input")
+      (let* ((k (h/hmminput-states in)) (n (fx* k (h/hmminput-frames in))))
+        (alpha-normal! in (alpha-start! (h/hmminput-log-initial in) (h/hmminput-emissions in) 0 k (f64-vec-make k 0.0))
+          (f64-vec-make k 0.0) 0 n 0.0 0.0 (f64-vec-make n 0.0)))))
 
   ;; Adds the next observation to a backward row: x[i] = lat[off + i] + e[off + i].
   (def- source! ((e f64-vec) (lat &f64-vec) (off i64) (k i64) (i i64) (out !f64-vec)) -> !f64-vec
@@ -311,11 +323,13 @@
     (let ((kk (fx* k k)))
       (if (fx> kk 1048576) (f64-vec-make 0 0.0) (transpose-sq! (f64-vec-make kk 0.0) a k 0 0))))
 
-  ;; Computes backward log messages; the terminal row is log(1) for every state.
+  ;; Computes backward log messages; returns an empty vector on forged HmmInput records.
   (def backward ((in h/HmmInput)) -> f64-vec
-    (let* ((k (h/hmminput-states in)) (n (fx* (h/hmminput-frames in) k)))
-      (beta! in (row-panel (h/hmminput-transition in) k) (fx- n k) k (f64-vec-make k 0.0) (f64-vec-make k 0.0)
-        (f64-vec-make k 0.0) (f64-vec-make n 0.0))))
+    (if (not (hmm-input-ok? in))
+      (f64-vec-make 0 0.0)
+      (let* ((k (h/hmminput-states in)) (n (fx* (h/hmminput-frames in) k)))
+        (beta! in (row-panel (h/hmminput-transition in) k) (fx- n k) k (f64-vec-make k 0.0) (f64-vec-make k 0.0)
+          (f64-vec-make k 0.0) (f64-vec-make n 0.0)))))
 
   ;; Combines the two directional messages into one unnormalized state posterior row.
   (def- gamma-raw! ((a f64-vec) (b f64-vec) (off i64) (i i64) (end i64) (out !f64-vec)) -> !f64-vec
@@ -356,19 +370,22 @@
              ((o1 !f64-vec) (center-exp! r1 base 0 kk peak (m/log (expsum r1 0 kk peak 0.0)) out)))
         (xi! in a b (fx+ off k) k (fx+ base kk) kk end e1 r1 o1))))
 
-  ;; Checks the larger time/state/state output before even building the forward lattice.
+  ;; Checks HmmInput, ProbLimits, and the larger time/state/state output before building the forward lattice.
   (def posterior ((in h/HmmInput) (l p/ProbLimits) (pairs bool)) -> (r/Result HmmPosterior str)
-    (let* ((k (h/hmminput-states in)) (kk (fx* k k)) (n (h/hmminput-frames in)))
-      (if (and pairs (not (p/fits? (fx- n 1) kk (p/problimits-max-cells l))))
-        (r/Err "hmm: transition posterior exceeds cell limit")
-        (match (forward in)
-          ((r/Err s) (r/Err s))
-          ((r/Ok f)
-           (let* ((a (hmmforward-log-alpha f)) (b (backward in)) (nk (fx* n k))
-                  (nx (if pairs (fx* (fx- n 1) kk) 0)))
-             (r/Ok (make-HmmPosterior (hmmforward-log-likelihood f)
-               (gamma! a b 0 k nk (f64-vec-make k 0.0) (f64-vec-make nk 0.0))
-               (xi! in a b 0 k 0 kk nx (f64-vec-make k 0.0) (f64-vec-make (if pairs kk 0) 0.0) (f64-vec-make nx 0.0))))))))))
+    (if (not (and (hmm-input-ok? in) (p/limits? l)))
+      (r/Err "hmm: malformed HMM input or limits")
+      (let* ((k (h/hmminput-states in)) (kk (fx* k k)) (n (h/hmminput-frames in)) (cap (p/problimits-max-cells l)))
+        (if (or (not (p/fits? n k cap)) (not (p/fits? k k cap))
+                (and pairs (not (p/fits? (fx- n 1) kk cap))))
+          (r/Err "hmm: transition posterior exceeds cell limit")
+          (match (forward in)
+            ((r/Err s) (r/Err s))
+            ((r/Ok f)
+             (let* ((a (hmmforward-log-alpha f)) (b (backward in)) (nk (fx* n k))
+                    (nx (if pairs (fx* (fx- n 1) kk) 0)))
+               (r/Ok (make-HmmPosterior (hmmforward-log-likelihood f)
+                 (gamma! a b 0 k nk (f64-vec-make k 0.0) (f64-vec-make nk 0.0))
+                 (xi! in a b 0 k 0 kk nx (f64-vec-make k 0.0) (f64-vec-make (if pairs kk 0) 0.0) (f64-vec-make nx 0.0)))))))))))
 
   ;; Requires every lane to be large enough that two scaled messages can multiply without underflow.
   (def- dense? ((xs f64-vec) (i i64) (n i64)) -> bool
@@ -542,7 +559,7 @@
   ;; Zero-xi-lattice Rabiner-scaled linear Baum-Welch E-step guarded by both a 1e-40 lane floor and a 1e-50 normalizer floor.
   (def dense-bw-estep ((d i64) (ids i32-vec) (em f64-vec) (a f64-vec) (pi f64-vec)
                        (k i64) (n i64)) -> (r/Option HmmFitStats)
-    (if (not (and (fx> k 0) (fx> n 0) (fx> d 0)
+    (if (not (and (fx> k 0) (fx> n 0) (fx> d 0) (p/fits? n k 33554432)
                   (fx= (f64-vec-len pi) k) (fx= (i32-vec-len ids) n)
                   (p/fits? k k (f64-vec-len a)) (fx= (f64-vec-len a) (fx* k k))
                   (p/fits? k d (f64-vec-len em)) (fx= (f64-vec-len em) (fx* k d))
@@ -568,19 +585,25 @@
   ;; Uses an ordinary scaled lattice only when its probability lower bound proves no underflow.
   (def state-posterior ((in h/HmmInput) (model h/Hmm) (obs h/HmmObservations)
                         (l p/ProbLimits)) -> (r/Result HmmPosterior str)
-    (match (h/hmm-emission model)
-      ((h/Categorical d em)
-       (match obs
-         ((h/Symbols ids)
-          (let* ((k (h/hmminput-states in)) (n (h/hmminput-frames in)) (a (h/hmm-transition model))
-                 (pi (h/hmm-initial model)))
-            (if (and (dense? pi 0 k) (dense? a 0 (fx* k k)) (dense? em 0 (f64-vec-len em)))
-              (match (dense-posterior d ids em a pi k n)
-                ((r/Some p) (r/Ok p))
-                ((r/None) (posterior in l nil)))
-              (posterior in l nil))))
-         (_ (posterior in l nil))))
-      (_ (posterior in l nil))))
+    (if (not (and (hmm-input-ok? in) (p/limits? l)))
+      (r/Err "hmm: malformed HMM input or limits")
+      (match (h/hmm-emission model)
+        ((h/Categorical d em)
+         (match obs
+           ((h/Symbols ids)
+            (let* ((k (h/hmminput-states in)) (n (h/hmminput-frames in)) (a (h/hmm-transition model))
+                   (pi (h/hmm-initial model)))
+              (if (and (fx> d 0) (fx= (f64-vec-len pi) k) (fx= (i32-vec-len ids) n)
+                       (fx= (f64-vec-len a) (fx* k k)) (p/fits? k d (f64-vec-len em))
+                       (fx= (f64-vec-len em) (fx* k d)) (obs-ids-valid? ids 0 n d)
+                       (p/fits? n k (p/problimits-max-cells l))
+                       (dense? pi 0 k) (dense? a 0 (fx* k k)) (dense? em 0 (f64-vec-len em)))
+                (match (dense-posterior d ids em a pi k n)
+                  ((r/Some p) (r/Ok p))
+                  ((r/None) (posterior in l nil)))
+                (posterior in l nil))))
+           (_ (posterior in l nil))))
+        (_ (posterior in l nil)))))
 
   ;; Lowest index of a 4-state group's maximum, using the strict comparisons of the original 4-way tree.
   (defmacro group-best (i x0 x1 x2 x3)
@@ -718,12 +741,14 @@
 
   ;; Computes exact max-product dynamic programming in log space with zero per-frame allocation.
   (def viterbi ((in h/HmmInput)) -> (r/Result HmmPath str)
-    (let* ((k (h/hmminput-states in)) (n (fx* k (h/hmminput-frames in))) (kk (fx* k k))
-           (li (h/hmminput-log-initial in)) (em (h/hmminput-emissions in)))
-      (if (fx= k n)
-        (bind (best score) (terminal (alpha-start! li em 0 k (f64-vec-make k 0.0)) 0 0 k 0 (f64/ -1.0 0.0))
-          (if (fin? score)
-            (r/Ok (make-HmmPath score (i32-vec-make 1 best)))
-            (r/Err "hmm: impossible observation sequence or nonfinite Viterbi score")))
-        (vit-frames (panel! (h/hmminput-log-transition in) k 1 k 8 0 (f64-vec-make kk 0.0)) em k k n 0
-          (copy-vec! li 0 k (f64-vec-make (fx* 2 k) 0.0)) (f64-vec-make (fx* 2 k) 0.0) (i32-vec-make n 0))))))
+    (if (not (hmm-input-ok? in))
+      (r/Err "hmm: malformed or oversized HMM input")
+      (let* ((k (h/hmminput-states in)) (n (fx* k (h/hmminput-frames in))) (kk (fx* k k))
+             (li (h/hmminput-log-initial in)) (em (h/hmminput-emissions in)))
+        (if (fx= k n)
+          (bind (best score) (terminal (alpha-start! li em 0 k (f64-vec-make k 0.0)) 0 0 k 0 (f64/ -1.0 0.0))
+            (if (fin? score)
+              (r/Ok (make-HmmPath score (i32-vec-make 1 best)))
+              (r/Err "hmm: impossible observation sequence or nonfinite Viterbi score")))
+          (vit-frames (panel! (h/hmminput-log-transition in) k 1 k 8 0 (f64-vec-make kk 0.0)) em k k n 0
+            (copy-vec! li 0 k (f64-vec-make (fx* 2 k) 0.0)) (f64-vec-make (fx* 2 k) 0.0) (i32-vec-make n 0)))))))
