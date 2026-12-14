@@ -1131,24 +1131,6 @@ function xaAirRtW1sGcArenaRoutinesPart02() {
     ],
     [
       sym("routine"),
-      "rt_w1s_rlim_inf",
-      [[sym("res"), sym("i64")]],
-      sym("->"),
-      [sym("i64")],
-      [sym("attrs"), sym("noguard")],
-      [
-        sym("let"),
-        [[sym("rl"), sym("ptr"), [sym("alloca"), 16n]]],
-        [
-          sym("if"),
-          [sym("!="), [sym("sys"), sym("prlimit64"), 0n, sym("res"), 0n, [sym("ptr->i64"), sym("rl")]], 0n],
-          [sym("ret"), 0n]
-        ],
-        [sym("ret"), [sym("if"), [sym("=="), [sym("load"), sym("i64"), sym("rl"), 0n], -1n], 1n, 0n]]
-      ]
-    ],
-    [
-      sym("routine"),
       "rt_w1s_rlim_ge2",
       [[sym("need"), sym("i64")]],
       sym("->"),
@@ -6002,8 +5984,7 @@ function xaAirRtW1sNurseryRoutines() {
           sym("if"),
           [
             sym("or"),
-            [sym("u<"), sym("eff"), sym("nsz")],
-            [sym("u<"), sym("nsz"), 1048576n],
+            [sym("u<"), sym("eff"), 1048576n],
             [sym("!="), [sym("call"), "rt_w1s_compile_run_p"], 0n]
           ],
           [sym("ret"), sym("eff")]
@@ -6178,7 +6159,11 @@ function xaAirRtW1sNurseryRoutines() {
         [
           [sym("ns"), sym("i64"), [sym("tc-load"), sym("nursery-start")]],
           [sym("ne"), sym("i64"), [sym("tc-load"), sym("nursery-end")]],
-          [sym("full"), sym("i64"), [sym("+"), sym("ns"), [sym("tc-load"), sym("nursery-size")]]],
+          [
+            sym("full"),
+            sym("i64"),
+            [sym("+"), sym("ns"), [sym("call"), "rt_w1s_clamp_cap", [sym("tc-load"), sym("nursery-size")]]]
+          ],
           [
             sym("rb"),
             sym("i64"),

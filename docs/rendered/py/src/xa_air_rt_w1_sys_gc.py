@@ -1097,24 +1097,6 @@ def xa_air_rt_w1s_gc_arena_routines_part_02():
         ],
         [
             sym("routine"),
-            "rt_w1s_rlim_inf",
-            [[sym("res"), sym("i64")]],
-            sym("->"),
-            [sym("i64")],
-            [sym("attrs"), sym("noguard")],
-            [
-                sym("let"),
-                [[sym("rl"), sym("ptr"), [sym("alloca"), 16]]],
-                [
-                    sym("if"),
-                    [sym("!="), [sym("sys"), sym("prlimit64"), 0, sym("res"), 0, [sym("ptr->i64"), sym("rl")]], 0],
-                    [sym("ret"), 0]
-                ],
-                [sym("ret"), [sym("if"), [sym("=="), [sym("load"), sym("i64"), sym("rl"), 0], -1], 1, 0]]
-            ]
-        ],
-        [
-            sym("routine"),
             "rt_w1s_rlim_ge2",
             [[sym("need"), sym("i64")]],
             sym("->"),
@@ -5869,12 +5851,7 @@ def xa_air_rt_w1s_nursery_routines():
                 [[sym("eff"), sym("i64"), [sym("call"), "rt_w1s_clamp_cap", sym("nsz")]]],
                 [
                     sym("if"),
-                    [
-                        sym("or"),
-                        [sym("u<"), sym("eff"), sym("nsz")],
-                        [sym("u<"), sym("nsz"), 1048576],
-                        [sym("!="), [sym("call"), "rt_w1s_compile_run_p"], 0]
-                    ],
+                    [sym("or"), [sym("u<"), sym("eff"), 1048576], [sym("!="), [sym("call"), "rt_w1s_compile_run_p"], 0]],
                     [sym("ret"), sym("eff")]
                 ]
             ],
@@ -6047,7 +6024,11 @@ def xa_air_rt_w1s_nursery_routines():
                 [
                     [sym("ns"), sym("i64"), [sym("tc-load"), sym("nursery-start")]],
                     [sym("ne"), sym("i64"), [sym("tc-load"), sym("nursery-end")]],
-                    [sym("full"), sym("i64"), [sym("+"), sym("ns"), [sym("tc-load"), sym("nursery-size")]]],
+                    [
+                        sym("full"),
+                        sym("i64"),
+                        [sym("+"), sym("ns"), [sym("call"), "rt_w1s_clamp_cap", [sym("tc-load"), sym("nursery-size")]]]
+                    ],
                     [
                         sym("rb"),
                         sym("i64"),

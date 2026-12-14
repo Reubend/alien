@@ -1043,24 +1043,6 @@ private fun xaAirRtW1sGcArenaRoutinesPart02(): Any? {
         ),
         listOf(
             "routine",
-            "rt_w1s_rlim_inf",
-            listOf(listOf("res", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(listOf("rl", "ptr", listOf("alloca", 16L))),
-                listOf(
-                    "if",
-                    listOf("!=", listOf("sys", "prlimit64", 0L, "res", 0L, listOf("ptr->i64", "rl")), 0L),
-                    listOf("ret", 0L)
-                ),
-                listOf("ret", listOf("if", listOf("==", listOf("load", "i64", "rl", 0L), -1L), 1L, 0L))
-            )
-        ),
-        listOf(
-            "routine",
             "rt_w1s_rlim_ge2",
             listOf(listOf("need", "i64")),
             "->",
@@ -5509,8 +5491,7 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                     "if",
                     listOf(
                         "or",
-                        listOf("u<", "eff", "nsz"),
-                        listOf("u<", "nsz", 1048576L),
+                        listOf("u<", "eff", 1048576L),
                         listOf("!=", listOf("call", "rt_w1s_compile_run_p"), 0L)
                     ),
                     listOf("ret", "eff")
@@ -5675,7 +5656,11 @@ fun xaAirRtW1sNurseryRoutines(): Any? {
                 listOf(
                     listOf("ns", "i64", listOf("tc-load", "nursery-start")),
                     listOf("ne", "i64", listOf("tc-load", "nursery-end")),
-                    listOf("full", "i64", listOf("+", "ns", listOf("tc-load", "nursery-size"))),
+                    listOf(
+                        "full",
+                        "i64",
+                        listOf("+", "ns", listOf("call", "rt_w1s_clamp_cap", listOf("tc-load", "nursery-size")))
+                    ),
                     listOf(
                         "rb",
                         "i64",

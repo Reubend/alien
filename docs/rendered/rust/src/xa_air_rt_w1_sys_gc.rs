@@ -1249,31 +1249,6 @@ fn xa_air_rt_w1s_gc_arena_routines_part_02() -> Val {
         ],
         vec![
             sym("routine"),
-            "rt_w1s_rlim_inf",
-            vec![vec![sym("res"), sym("i64")]],
-            sym("->"),
-            vec![sym("i64")],
-            vec![sym("attrs"), sym("noguard")],
-            vec![
-                sym("let"),
-                vec![vec![sym("rl"), sym("ptr"), vec![sym("alloca"), 16]]],
-                vec![
-                    sym("if"),
-                    vec![
-                        sym("!="),
-                        vec![sym("sys"), sym("prlimit64"), 0, sym("res"), 0, vec![sym("ptr->i64"), sym("rl")]],
-                        0
-                    ],
-                    vec![sym("ret"), 0]
-                ],
-                vec![
-                    sym("ret"),
-                    vec![sym("if"), vec![sym("=="), vec![sym("load"), sym("i64"), sym("rl"), 0], -1], 1, 0]
-                ]
-            ]
-        ],
-        vec![
-            sym("routine"),
             "rt_w1s_rlim_ge2",
             vec![vec![sym("need"), sym("i64")]],
             sym("->"),
@@ -6645,8 +6620,7 @@ pub fn xa_air_rt_w1s_nursery_routines() -> Val {
                     sym("if"),
                     vec![
                         sym("or"),
-                        vec![sym("u<"), sym("eff"), sym("nsz")],
-                        vec![sym("u<"), sym("nsz"), 1048576],
+                        vec![sym("u<"), sym("eff"), 1048576],
                         vec![sym("!="), vec![sym("call"), "rt_w1s_compile_run_p"], 0]
                     ],
                     vec![sym("ret"), sym("eff")]
@@ -6843,7 +6817,15 @@ pub fn xa_air_rt_w1s_nursery_routines() -> Val {
                 vec![
                     vec![sym("ns"), sym("i64"), vec![sym("tc-load"), sym("nursery-start")]],
                     vec![sym("ne"), sym("i64"), vec![sym("tc-load"), sym("nursery-end")]],
-                    vec![sym("full"), sym("i64"), vec![sym("+"), sym("ns"), vec![sym("tc-load"), sym("nursery-size")]]],
+                    vec![
+                        sym("full"),
+                        sym("i64"),
+                        vec![
+                            sym("+"),
+                            sym("ns"),
+                            vec![sym("call"), "rt_w1s_clamp_cap", vec![sym("tc-load"), sym("nursery-size")]]
+                        ]
+                    ],
                     vec![
                         sym("rb"),
                         sym("i64"),

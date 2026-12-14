@@ -819,20 +819,6 @@ private func xaAirRtW1sGcArenaRoutinesPart02() -> Any? {
         ],
         [
             "routine",
-            "rt_w1s_rlim_inf",
-            [["res", "i64"]],
-            "->",
-            ["i64"],
-            ["attrs", "noguard"],
-            [
-                "let",
-                [["rl", "ptr", ["alloca", 16]]],
-                ["if", ["!=", ["sys", "prlimit64", 0, "res", 0, ["ptr->i64", "rl"]], 0], ["ret", 0]],
-                ["ret", ["if", ["==", ["load", "i64", "rl", 0], -1], 1, 0]]
-            ]
-        ],
-        [
-            "routine",
             "rt_w1s_rlim_ge2",
             [["need", "i64"]],
             "->",
@@ -4280,12 +4266,7 @@ func xaAirRtW1sNurseryRoutines() -> Any? {
                 [["eff", "i64", ["call", "rt_w1s_clamp_cap", "nsz"]]],
                 [
                     "if",
-                    [
-                        "or",
-                        ["u<", "eff", "nsz"],
-                        ["u<", "nsz", 1048576],
-                        ["!=", ["call", "rt_w1s_compile_run_p"], 0]
-                    ],
+                    ["or", ["u<", "eff", 1048576], ["!=", ["call", "rt_w1s_compile_run_p"], 0]],
                     ["ret", "eff"]
                 ]
             ],
@@ -4415,7 +4396,7 @@ func xaAirRtW1sNurseryRoutines() -> Any? {
                 [
                     ["ns", "i64", ["tc-load", "nursery-start"]],
                     ["ne", "i64", ["tc-load", "nursery-end"]],
-                    ["full", "i64", ["+", "ns", ["tc-load", "nursery-size"]]],
+                    ["full", "i64", ["+", "ns", ["call", "rt_w1s_clamp_cap", ["tc-load", "nursery-size"]]]],
                     ["rb", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_nur_rsv_base"]], 0]]
                 ],
                 [

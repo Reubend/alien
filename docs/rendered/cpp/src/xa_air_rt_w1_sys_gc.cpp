@@ -1958,47 +1958,6 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
     ),
     sexp(
       al_sym("routine"),
-      "rt_w1s_rlim_inf",
-      sexp(sexp(al_sym("res"), al_sym("i64"))),
-      al_sym("->"),
-      sexp(al_sym("i64")),
-      sexp(al_sym("attrs"), al_sym("noguard")),
-      sexp(
-        al_sym("let"),
-        sexp(sexp(al_sym("rl"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{16}))),
-        sexp(
-          al_sym("if"),
-          sexp(
-            al_sym("!="),
-            sexp(
-              al_sym("sys"),
-              al_sym("prlimit64"),
-              int64_t{0},
-              al_sym("res"),
-              int64_t{0},
-              sexp(al_sym("ptr->i64"), al_sym("rl"))
-            ),
-            int64_t{0}
-          ),
-          sexp(al_sym("ret"), int64_t{0})
-        ),
-        sexp(
-          al_sym("ret"),
-          sexp(
-            al_sym("if"),
-            sexp(
-              al_sym("=="),
-              sexp(al_sym("load"), al_sym("i64"), al_sym("rl"), int64_t{0}),
-              int64_t{-1}
-            ),
-            int64_t{1},
-            int64_t{0}
-          )
-        )
-      )
-    ),
-    sexp(
-      al_sym("routine"),
       "rt_w1s_rlim_ge2",
       sexp(sexp(al_sym("need"), al_sym("i64"))),
       al_sym("->"),
@@ -9984,8 +9943,7 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
           al_sym("if"),
           sexp(
             al_sym("or"),
-            sexp(al_sym("u<"), al_sym("eff"), al_sym("nsz")),
-            sexp(al_sym("u<"), al_sym("nsz"), int64_t{1048576}),
+            sexp(al_sym("u<"), al_sym("eff"), int64_t{1048576}),
             sexp(al_sym("!="), sexp(al_sym("call"), "rt_w1s_compile_run_p"), int64_t{0})
           ),
           sexp(al_sym("ret"), al_sym("eff"))
@@ -10227,7 +10185,15 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
           sexp(
             al_sym("full"),
             al_sym("i64"),
-            sexp(al_sym("+"), al_sym("ns"), sexp(al_sym("tc-load"), al_sym("nursery-size")))
+            sexp(
+              al_sym("+"),
+              al_sym("ns"),
+              sexp(
+                al_sym("call"),
+                "rt_w1s_clamp_cap",
+                sexp(al_sym("tc-load"), al_sym("nursery-size"))
+              )
+            )
           ),
           sexp(
             al_sym("rb"),
