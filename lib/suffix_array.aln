@@ -4,8 +4,42 @@
   (import result :as res)
   (import automata_limits :as lim)
 
+  ;; Private unexported challenge key for O(1) unforgeable SuffixArray seal verification.
+  (struct SaKey (k i64))
+
+  ;; Private unexported admission token confirming a validated SuffixArray's fields.
+  (struct SaTok (ok i64))
+
+  ;; Unforgeable closure binding a SuffixArray's exact text, order, and limits to sa-build-with-limits.
+  (type SaSeal (fn (SaKey str i32-vec lim/AutomataLimits) (? SaTok)))
+
   ;; Row zero is always the empty suffix. Keeping it makes the same order usable by the FM-index.
-  (struct SuffixArray (text str) (order i32-vec) (limits lim/AutomataLimits))
+  (struct SuffixArray (text str) (order i32-vec) (limits lim/AutomataLimits) (seal SaSeal))
+
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Creates an O(1) unforgeable seal bound to exact validated text, order, and limits.
+  (def- make-sa-seal ((txt str) (ord i32-vec) (l lim/AutomataLimits)) -> SaSeal
+    (let ((tok (make-satok 1)))
+      (lambda ((k SaKey) (s str) (o i32-vec) (lm lim/AutomataLimits)) -> (? SaTok)
+        (if (and (sakey-p k) (fx= (sakey-k k) 1) (eq s txt) (eq o ord) (eq lm l)) tok nil))))
+
+  ;; O(1) unforgeable validation of a SuffixArray record before indexing or allocating from its fields.
+  (def- (sa-raw-ok? a) ((idx a)) -> bool
+    (if (vecp idx)
+      (let (((v (vec a)) (unsafe-cast idx)))
+        (if (and (fx= (len v) 5) (suffixarray-p (unsafe-cast idx))
+                 (stringp (at v 1)) (i32-vecp (at v 2))
+                 (lim/automata-limits-valid? (at v 3)) (functionp (at v 4)))
+          (let* (((s str) (unsafe-cast (at v 1)))
+                 ((o i32-vec) (unsafe-cast (at v 2)))
+                 ((l lim/AutomataLimits) (unsafe-cast (at v 3)))
+                 ((seal SaSeal) (unsafe-cast (at v 4)))
+                 (tok (funcall seal (make-sakey 1) s o l)))
+            (satok-p tok))
+          nil))
+      nil))
 
   ;; Fills a uniquely owned i32-vec with val in a 4x-unrolled loop (param 0 enables __pwf and BCE).
   (def- fill-i32 ((out !i32-vec) (i i64) (n i64) (val i64)) -> !i32-vec
@@ -734,19 +768,23 @@
             (bind (typ m) (classify-bytes-u32 t0 text 0 n4 last4 last-b 2)
               (sais-bytes-finish text typ (fx+ sl 1) m cnt ascii)))))))
 
-  ;; Checks the text and widest work vector bound before constructing the suffix order.
+  ;; Checks limits, text, and widest work vector bound before constructing the suffix order.
   (def sa-build-with-limits ((text str) (limits lim/AutomataLimits)) -> (res/Result SuffixArray str)
-    (let ((n (len text)))
-      (if (or (fx> n (lim/automatalimits-text limits)) (fx>= n (lim/automatalimits-lanes limits)))
-        (res/Err "sa: text limit")
-        (res/Ok (make-suffixarray text (sais-bytes text) limits)))))
+    (if (not (lim/automata-limits-valid? limits))
+      (res/Err "sa: invalid limits")
+      (let ((n (len text)))
+        (if (or (fx> n (lim/automatalimits-text limits)) (fx>= n (lim/automatalimits-lanes limits)))
+          (res/Err "sa: text limit")
+          (let ((ord (sais-bytes text)))
+            (res/Ok (make-suffixarray text ord limits (make-sa-seal text ord limits))))))))
 
   ;; Builds the suffix array with the default policy, including the empty suffix.
   (def sa-build ((text str)) -> (res/Result SuffixArray str)
     (sa-build-with-limits text (lim/default-automata-limits)))
 
-  ;; Exposes the shared order; the first row points just past the last text byte.
-  (def sa-order ((idx SuffixArray)) -> i32-vec (suffixarray-order idx))
+  ;; Exposes the shared order; the first row points just past the last text byte (empty on forged SuffixArray).
+  (def sa-order ((idx SuffixArray)) -> i32-vec
+    (if (sa-raw-ok? idx) (suffixarray-order idx) (i32-vec-make 0 0)))
 
   ;; 7-byte SWAR common prefix extension using bytes-u56-at and hardware i64-ctz for long repeats.
   (def- common-prefix-swar ((a str) (ai i64) (b str) (bi i64) (n i64) (h i64)) -> i64
@@ -957,17 +995,19 @@
 
   ;; Row i describes the LCP with row i-1; row zero has LCP zero (100%-leaf 8-stream Phi-PLCP in 4 B/suffix).
   (def sa-lcp ((idx SuffixArray)) -> i32-vec
-    (let* ((sa (sa-order idx)) (n (len sa)) (size (fx- n 1)))
-      (if (fx<= size 0)
-        (i32-vec-make n 0)
-        (let* ((use8 (and (fx>= size 4096) (fx<= (fx+ size 9) (lim/automatalimits-lanes (suffixarray-limits idx)))))
-               ((phi !i32-vec) (build-phi (i32-vec-make (if use8 (fx+ size 9) size) 0) sa 1 n size))
-               (txt (suffixarray-text idx))
-               (rep (and use8 (fx> (plcp-long-starts phi txt (fxshr size 3) 0 0) 0)))
-               (plcp (cond (rep (plcp-inplace-2 phi txt (fxshr size 1) 0 0 0 (fx+ 64 (fxshr size 5))))
-                           (use8 (plcp-inplace-8 phi txt (fxshr size 3) 0 0 0 0 0 0 0 0 0 (fx+ 64 (fxshr size 6))))
-                           (t (plcp-inplace phi txt size 0 0)))))
-          (gather-lcp (i32-vec-make n 0) sa plcp 1 n)))))
+    (if (not (sa-raw-ok? idx))
+      (i32-vec-make 0 0)
+      (let* ((sa (suffixarray-order idx)) (n (len sa)) (size (fx- n 1)))
+        (if (fx<= size 0)
+          (i32-vec-make n 0)
+          (let* ((use8 (and (fx>= size 4096) (fx<= (fx+ size 9) (lim/automatalimits-lanes (suffixarray-limits idx)))))
+                 ((phi !i32-vec) (build-phi (i32-vec-make (if use8 (fx+ size 9) size) 0) sa 1 n size))
+                 (txt (suffixarray-text idx))
+                 (rep (and use8 (fx> (plcp-long-starts phi txt (fxshr size 3) 0 0) 0)))
+                 (plcp (cond (rep (plcp-inplace-2 phi txt (fxshr size 1) 0 0 0 (fx+ 64 (fxshr size 5))))
+                             (use8 (plcp-inplace-8 phi txt (fxshr size 3) 0 0 0 0 0 0 0 0 0 (fx+ 64 (fxshr size 6))))
+                             (t (plcp-inplace phi txt size 0 0)))))
+            (gather-lcp (i32-vec-make n 0) sa plcp 1 n))))))
 
   ;; A suffix that starts with the entire pattern compares equal to it.
   (def- compare-pattern ((s str) (p i64) (pat str)) -> i64
@@ -982,23 +1022,27 @@
         (if (or (fx< cmp 0) (and upper (fx= cmp 0))) (bound sa s p (fx+ m 1) hi upper)
           (bound sa s p lo m upper)))))
 
-  ;; Empty patterns count all n+1 byte boundaries, including the end of the text.
+  ;; Empty patterns count all n+1 byte boundaries, including the end of the text (0 on forged SuffixArray).
   (def sa-count ((idx SuffixArray) (pat str)) -> i64
-    (let* ((sa (sa-order idx)) (s (suffixarray-text idx)) (n (len sa))
-           (lo (bound sa s pat 0 n nil)))
-      (fx- (bound sa s pat lo n t) lo)))
+    (if (not (sa-raw-ok? idx))
+      0
+      (let* ((sa (suffixarray-order idx)) (s (suffixarray-text idx)) (n (len sa))
+             (lo (bound sa s pat 0 n nil)))
+        (fx- (bound sa s pat lo n t) lo))))
 
   ;; Copies just the matched rows; the result cap is checked before allocating it.
   (def- copy-range ((out !i32-vec) (sa i32-vec) (lo i64) (i i64) (k i64)) -> i32-vec
     (if (fx= i k) out
       (copy-range (i32-vec-set out i (i32-vec-ref sa (fx+ lo i))) sa lo (fx+ i 1) k)))
 
-  ;; Returns ascending byte offsets or a pure error if the result limit would be exceeded.
+  ;; Returns ascending byte offsets or a pure error if the index is forged or the result limit would be exceeded.
   (def sa-locate ((idx SuffixArray) (pat str)) -> (res/Result i32-vec str)
-    (let* ((sa (sa-order idx)) (s (suffixarray-text idx)) (n (len sa)) (lo (bound sa s pat 0 n nil))
-           (k (fx- (bound sa s pat lo n t) lo)))
-      (if (fx> k (lim/automatalimits-results (suffixarray-limits idx))) (res/Err "sa: result limit")
-        (res/Ok (lim/sort-offsets (copy-range (i32-vec-make k 0) sa lo 0 k) (len s))))))
+    (if (not (sa-raw-ok? idx))
+      (res/Err "sa: invalid index")
+      (let* ((sa (suffixarray-order idx)) (s (suffixarray-text idx)) (n (len sa)) (lo (bound sa s pat 0 n nil))
+             (k (fx- (bound sa s pat lo n t) lo)))
+        (if (fx> k (lim/automatalimits-results (suffixarray-limits idx))) (res/Err "sa: result limit")
+          (res/Ok (lim/sort-offsets (copy-range (i32-vec-make k 0) sa lo 0 k) (len s)))))))
 
   ;; The first maximum in suffix order breaks ties lexicographically.
   (def- max-row ((lcp i32-vec) (i i64) (n i64) (best i64)) -> i64
@@ -1007,7 +1051,9 @@
 
   ;; The greatest adjacent LCP is the longest repeat; overlapping repeats are allowed.
   (def sa-longest-repeated-substring ((idx SuffixArray)) -> (res/Result str str)
-    (let* ((lcp (sa-lcp idx)) (row (max-row lcp 1 (len lcp) 0)) (n (i32-vec-ref lcp row))
-           (p (i32-vec-ref (sa-order idx) row)))
-      (if (fx> n (lim/automatalimits-bytes (suffixarray-limits idx))) (res/Err "sa: result byte limit")
-        (res/Ok (sub (suffixarray-text idx) p (fx+ p n)))))))
+    (if (not (sa-raw-ok? idx))
+      (res/Err "sa: invalid index")
+      (let* ((lcp (sa-lcp idx)) (row (max-row lcp 1 (len lcp) 0)) (n (i32-vec-ref lcp row))
+             (p (i32-vec-ref (suffixarray-order idx) row)))
+        (if (fx> n (lim/automatalimits-bytes (suffixarray-limits idx))) (res/Err "sa: result byte limit")
+          (res/Ok (sub (suffixarray-text idx) p (fx+ p n))))))))

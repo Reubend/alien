@@ -440,6 +440,37 @@
                 (r/err-p ovf))
            "AVX2 128-lane sde4d / 64-lane OU FPT multi-block, tail, 8c work-stealing, near-barrier drain, and overflow parity")))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged StochLimits, EnsembleConfig, and StochRng records plus duplicate/zero-sign quantiles fail cleanly.
+(def- test-forged-structs-and-dups ((lim st/StochLimits)) -> bool
+  (let* ((bad-lim (forge-put lim 1 "bad"))
+         (cfg0 (ok (st/sde-ensemble-config 8 4 0.01 0.0 1 (st/sde-euler-maruyama) 0.0 nil t 1)))
+         (bad-cfg-dt (forge-put cfg0 3 "nan"))
+         (bad-cfg-m (forge-put cfg0 6 99))
+         (bad-cfg-b (forge-put cfg0 8 42))
+         (rng0 (ok (st/stoch-rng-seed 42 0)))
+         (bad-rng (forge-put rng0 1 "not-a-vec"))
+         (m1 (sde/SdeOu (f64-vec-make 1 0.0) (f64-vec-make 1 1.0) (f64-vec-make 1 0.0)
+               (f64-vec-make 1 1.0) (f64-vec-make 0 0.0)))
+         (v-eq (f64-vec-make 512 7.25))
+         (q-eq (ok (st/stoch-quantiles v-eq lim)))
+         (v-nz (f64-vec-make 300 -0.0))
+         (q-nz (ok (st/stoch-quantiles v-nz lim)))
+         (sub-ou (ok (st/stoch-ou-first-passage-par 0.0 1.0 0.0 1.0 1.0 t 5.0e-324 8 65 7 8 lim))))
+    (check (and (not (st/stoch-limits-valid? bad-lim))
+                (err? (st/stoch-quantiles (f64-vec-make 4 1.0) bad-lim))
+                (err? (st/stoch-sde-ensemble m1 bad-cfg-dt lim))
+                (err? (st/stoch-sde-ensemble m1 bad-cfg-m lim))
+                (err? (st/stoch-sde-ensemble m1 bad-cfg-b lim))
+                (err? (st/stoch-rng-normal bad-rng))
+                (err? (st/stoch-rng-uniform bad-rng))
+                (f64= (at q-eq 0) 7.25) (f64= (at q-eq 1) 7.25) (f64= (at q-eq 2) 7.25)
+                (= (f64->bits (at q-nz 1)) (f64->bits -0.0))
+                (= (st/fptstats-hit-count sub-ou) 0))
+           "forged StochLimits/EnsembleConfig/StochRng rejected cleanly and duplicate/subnormal paths stay exact")))
+
 ;; Runs all adversarial review regressions under --caps none.
 (def main () -> str
   (let ((lim (st/stoch-default-limits)))
@@ -464,4 +495,5 @@
     (test-wasm-no-tail-call-stack lim)
     (test-ou-fpt-horizon-and-split lim)
     (test-avx2-batch-parity lim)
+    (test-forged-structs-and-dups lim)
     "STOCH_REVIEW_OK H1=PASS M1=PASS M2=PASS M4=PASS L1=PASS L2=PASS"))
