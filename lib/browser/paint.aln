@@ -1115,9 +1115,9 @@
   (def compositor-count-dirty-tiles ((prev (vec i64)) (next (vec i64))) -> i64
     (count-dirty-go prev next 0 (len next) 0))
 
-  ;; Push a DisplayCmd into every tile bucket in [tx0..tx1] x [ty0..ty1] (preserves exact paint order after reverse!).
-  (def- tile-bin-rect ((bks (vec (list DisplayCmd))) (cmd DisplayCmd) (nx i64)
-                       (tx i64) (ty i64) (tx0 i64) (tx1 i64) (ty1 i64)) -> (vec (list DisplayCmd))
+  ;; Push a DisplayCmd into every tile bucket in [tx0..tx1] x [ty0..ty1] in-place via affine !vec (O(1) per tile).
+  (def- tile-bin-rect ((bks (!vec (list DisplayCmd))) (cmd DisplayCmd) (nx i64)
+                       (tx i64) (ty i64) (tx0 i64) (tx1 i64) (ty1 i64)) -> (!vec (list DisplayCmd))
     (cond
       ((fx> ty ty1) bks)
       ((fx> tx tx1) (tile-bin-rect bks cmd nx tx0 (fx+ ty 1) tx0 tx1 ty1))
@@ -1125,13 +1125,14 @@
        (let ((idx (fx+ (fx* ty nx) tx)))
          (tile-bin-rect (vec-set bks idx (cons cmd (at bks idx))) cmd nx (fx+ tx 1) ty tx0 tx1 ty1)))))
 
-  (def- tile-bin-all ((bks (vec (list DisplayCmd))) (cmd DisplayCmd) (i i64) (tot i64)) -> (vec (list DisplayCmd))
+  ;; Push a global DisplayCmd (e.g. clip push/pop) into all tot tile buckets in-place via affine !vec.
+  (def- tile-bin-all ((bks (!vec (list DisplayCmd))) (cmd DisplayCmd) (i i64) (tot i64)) -> (!vec (list DisplayCmd))
     (if (fx>= i tot)
       bks
       (tile-bin-all (vec-set bks i (cons cmd (at bks i))) cmd (fx+ i 1) tot)))
 
-  ;; Bin a rectangle-bounded DisplayCmd into all overlapping 256x256 tile buckets.
-  (def- tile-bin-rc ((bks (vec (list DisplayCmd))) (c DisplayCmd) (rc lay/RectQ4) (nx i64) (ny i64)) -> (vec (list DisplayCmd))
+  ;; Bin a rectangle-bounded DisplayCmd into all overlapping 256x256 tile buckets in-place.
+  (def- tile-bin-rc ((bks (!vec (list DisplayCmd))) (c DisplayCmd) (rc lay/RectQ4) (nx i64) (ny i64)) -> (!vec (list DisplayCmd))
     (let* ((x0 (fxshr (q4c (lay/rectq4-x rc)) 4)) (y0 (fxshr (q4c (lay/rectq4-y rc)) 4))
            (x1 (fxshr (q4-end (lay/rectq4-x rc) (lay/rectq4-w rc)) 4))
            (y1 (fxshr (q4-end (lay/rectq4-y rc) (lay/rectq4-h rc)) 4))
@@ -1143,8 +1144,9 @@
         bks
         (tile-bin-rect bks c nx tx0 ty0 tx0 tx1 ty1))))
 
-  (def- tile-bin-cmds ((cmds (list DisplayCmd)) (bks (vec (list DisplayCmd))) (nx i64) (ny i64) (tot i64))
-      -> (vec (list DisplayCmd))
+  ;; Bin all DisplayCmds into their overlapping tile buckets in O(C * T) using affine !vec.
+  (def- tile-bin-cmds ((cmds (list DisplayCmd)) (bks (!vec (list DisplayCmd))) (nx i64) (ny i64) (tot i64))
+      -> (!vec (list DisplayCmd))
     (if (null cmds)
       bks
       (let ((c (car cmds)))
@@ -1170,11 +1172,9 @@
           ((DPopClip) (tile-bin-cmds (cdr cmds) (tile-bin-all bks c 0 tot) nx ny tot))
           (_ (tile-bin-cmds (cdr cmds) bks nx ny tot))))))
 
-  (def- rev-buckets ((bks (vec (list DisplayCmd))) (i i64) (n i64)) -> (vec (list DisplayCmd))
+  ;; Reverse each tile bucket in-place to restore exact front-to-back paint order in O(tot).
+  (def- rev-buckets ((bks (!vec (list DisplayCmd))) (i i64) (n i64)) -> (vec (list DisplayCmd))
     (if (fx>= i n) bks (rev-buckets (vec-set bks i (reverse (at bks i))) (fx+ i 1) n)))
-
-  (def- make-empty-buckets ((n i64) (acc (list (list DisplayCmd)))) -> (vec (list DisplayCmd))
-    (if (fx<= n 0) (apply vec acc) (make-empty-buckets (fx- n 1) (cons nil acc))))
 
   ;; Pre-warm first BandTemplate for one tile bucket `[cx0..cx1) x [cy0..cy1)` (pure color-span table, zero pixels).
   (def- prewarm-tile-tpl ((cmds (list DisplayCmd)) (w i64) (cx0 i64) (cy0 i64) (cx1 i64) (cy1 i64)
@@ -1257,7 +1257,7 @@
                (ny (fx/ (fx+ h-px 255) 256))
                (tot (fx* nx ny))
                (cmds (validatedframe-cmds frame))
-               (bks (rev-buckets (tile-bin-cmds cmds (make-empty-buckets tot nil) nx ny tot) 0 tot))
+               (bks (rev-buckets (tile-bin-cmds cmds (vec-make tot nil) nx ny tot) 0 tot))
                (bg (first-cmd-vp-bg cmds w-px h-px))
                (tbg1 (if (not (fx= bg 0)) (pb/make-solid-span (if (fx< w-px 256) w-px 256) bg) ""))
                (tpls (prewarm-tile-tpls-loop bks w-px h-px nx ny bg 0 tot nil))

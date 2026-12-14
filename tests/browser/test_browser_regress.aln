@@ -82,6 +82,8 @@
 (import browser.touch_bridge :as tb)
 (import browser.web_media_cold :as wmcold)
 (import html5 :as h5)
+(import browser.a11y :as a11y)
+(import browser.aml_bin :as abin)
 
 ;; Counts a passing check, or prints the case name and poisons the count.
 (def check ((ok bool) (name str) (passed i64)) -> i64 !io
@@ -3210,6 +3212,69 @@
                    "js-compile-linear-split-and-forof-seals" p)))
     p))
 
+;; Build n flat leaf AmlNode children for linear aml_bin decode regression.
+(def- mk-aml-leaves ((n i64) (acc (list ast/AmlNode))) -> (list ast/AmlNode)
+  (if (fx<= n 0) acc
+    (mk-aml-leaves (fx- n 1) (cons (ast/make-amlnode (ast/NK-TEXT) 0 0 -1 "x" 0 0 nil nil) acc))))
+
+;; Build n full-viewport DFillRect commands for linear TileGrid binning regression.
+(def- mk-vp-rects ((n i64) (rc lay/RectQ4) (acc (list pt/DisplayCmd))) -> (list pt/DisplayCmd)
+  (if (fx<= n 0) acc (mk-vp-rects (fx- n 1) rc (cons (pt/DFillRect rc 4294967295) acc))))
+
+;; Build a linear chain of depth d A11yNodes iteratively for O(1)-stack text/JSON dump regression.
+(def- mk-deep-a11y ((d i64) (rc lay/RectQ4) (cur a11y/A11yNode)) -> a11y/A11yNode
+  (if (fx<= d 0) cur
+    (mk-deep-a11y (fx- d 1) rc (a11y/make-a11ynode d 0 "generic" "n" nil -1 0 nil nil rc (list cur)))))
+
+;; Verify O(N) affine !vec seals in web_v18_bidi, aml_bin, paint TileGrid, js_regex, and O(1)-stack a11y dumps.
+(def test-linear-vec-and-a11y-o1-stack-seals ((p0 i64)) -> i64 !io
+  (let* ((lims (lim/browser-default-limits))
+         ;; 1. web_v18_bidi: 16,384 codepoints in O(N) via affine !vec.
+         (btxt (rep-str "a" 16384 (strbuf-new 16384)))
+         (blv (bd18/v18-bidi-resolve-levels btxt nil))
+         (p (check (and (fx= (len blv) 16384) (fx= (at blv 0) 0) (fx= (at blv 16383) 0))
+                   "web-v18-bidi-linear-16384-levels" p0))
+         ;; 2. aml_bin: 10,000-node binary AML roundtrip in O(N) via affine !vec build-tree-rev.
+         (aroot (ast/make-amlnode (ast/NK-PAGE) 0 0 -1 "" 0 0 nil (mk-aml-leaves 9999 nil)))
+         (adoc (ast/make-amldoc 1 (ast/make-amlmeta "t" "" "") (ast/empty-cap-manifest)
+                                (vec (ast/default-computed-style)) aroot nil 0))
+         (aok (match (abin/aml-encode-bin adoc 0)
+                ((res/Ok bs)
+                 (match (abin/aml-decode-bin bs)
+                   ((res/Ok d2) (fx= (length (ast/amlnode-children (ast/amldoc-root d2))) 9999))
+                   ((res/Err _) nil)))
+                ((res/Err _) nil)))
+         (p (check aok "aml-bin-linear-10000-node-decode" p))
+         ;; 3. paint: 3840x2160 (135 tiles) x 2,000 rects TileGrid binning in O(C*T) via affine !vec.
+         (vp (lay/make-rectq4 0 0 (fxshl 3840 4) (fxshl 2160 4)))
+         (tg-ok (match (pt/compositor-validate-display-list "t" 1 1 vp (mk-vp-rects 2000 vp nil) (map) 0 lims)
+                  ((res/Ok vf)
+                   (let ((tg (pt/compositor-build-tile-grid vf 3840 2160)))
+                     (and (fx= (pt/tilegrid-nx tg) 15) (fx= (pt/tilegrid-ny tg) 9)
+                          (fx= (length (at (pt/tilegrid-buckets tg) 0)) 2000))))
+                  ((res/Err _) nil)))
+         (p (check tg-ok "paint-linear-tilegrid-binning-135x2000" p))
+         ;; 4. a11y: 128-deep A11yTree text & JSON dumps execute in O(1) stack (Wasm32 --wasm-no-tail-call safe).
+         (rc (lay/make-rectq4 0 0 160 160))
+         (leaf (a11y/make-a11ynode 0 0 "generic" "leaf" nil -1 0 nil nil rc nil))
+         (tr128 (a11y/make-a11ytree (mk-deep-a11y 128 rc leaf) 129 (vec) (map)))
+         (atxt (a11y/a11y-tree-to-text tr128))
+         (ajsn (a11y/a11y-tree-to-json tr128))
+         (p (check (and (fx> (len atxt) 10000) (fx>= (string-find atxt "\"leaf\"" 0) 0)
+                        (fx> (len ajsn) 2000) (fx>= (string-find ajsn "\"node_count\":129" 0) 0))
+                   "a11y-o1-stack-128-deep-text-and-json-dump" p))
+         ;; 5. js_regex: zero-copy affine `seen !i64-vec` Pike VM search parity and budget cap.
+         (rx-ok (match (rx/rx-compile "(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p)+Z" "")
+                  ((res/Ok pr)
+                   (and (match (rx/rx-exec-from pr (cat (rep-str "a" 500 (strbuf-new 500)) "Z") 0 (rx/RX-MAX-GLOBAL-STEPS))
+                          ((res/Ok m) (and (rx/rxmatch-ok m) (fx= (rx/rxmatch-start m) 0) (fx= (rx/rxmatch-end m) 501)))
+                          ((res/Err _) nil))
+                        (match (rx/rx-exec-from pr (rep-str "a" 40000 (strbuf-new 40000)) 0 (rx/RX-MAX-GLOBAL-STEPS))
+                          ((res/Err _) t) (_ nil))))
+                  ((res/Err _) nil)))
+         (p (check rx-ok "js-regex-affine-seen-pike-vm-parity-and-budget" p)))
+    p))
+
 ;; main.
 (def main () -> i64 (!io !try)
   (let* ((p1 (test-css 0))
@@ -3232,7 +3297,7 @@
          (p20 (test-blit2d-overflow-and-bounds p19))
          (p21 (test-v9-media-forms-find-hardening p20))
          (p22 (test-v13-r218d-seals (test-v12-r218b-seals (test-v12-audit-regressions p21))))
-         (p23 (test-js-media-dos-and-wasm-stack-seals (test-deep-wasm-stack-and-i61-seals (test-css-nest-url-mq4-grid-seals (test-webkit-parity-swarm (test-r730-browser-seals (test-r677-browser-seals (test-r627-browser-seals (test-r493-wasm-stack-and-v18-seals (test-r536-wasm-stack-seals (test-r504-audit-seals (test-r444-audit-seals (test-core-audit-seals (test-sec-hardening-seals (test-v17-audit-seals (test-v16-fx-dom-canvas (test-v16-legacy-grid-media p22))))))))))))))))))
+         (p23 (test-linear-vec-and-a11y-o1-stack-seals (test-js-media-dos-and-wasm-stack-seals (test-deep-wasm-stack-and-i61-seals (test-css-nest-url-mq4-grid-seals (test-webkit-parity-swarm (test-r730-browser-seals (test-r677-browser-seals (test-r627-browser-seals (test-r493-wasm-stack-and-v18-seals (test-r536-wasm-stack-seals (test-r504-audit-seals (test-r444-audit-seals (test-core-audit-seals (test-sec-hardening-seals (test-v17-audit-seals (test-v16-fx-dom-canvas (test-v16-legacy-grid-media p22)))))))))))))))))))
     (if (< p23 0)
       (error "FAIL: test_browser_regress failed")
       (progn (print (cat "[PASS] test_browser_regress: " (str p23) "/" (str p23) " regression checks PASSED\n")) 0))))

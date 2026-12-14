@@ -282,11 +282,13 @@
                (rem (imax 0 (fx- avail (fx+ fsum gsum)))))
           (resolve-ts-go ts rem (imax 1 tot-fr) 0 nt nil)))))
 
-  (def- list-to-vec-go ((xs (list i64)) (v (vec i64))) -> (vec i64)
-    (if (null xs) v (list-to-vec-go (cdr xs) (vec-push v (car xs)))))
+  ;; Fill pre-allocated affine !vec from i64 list in O(n).
+  (def- list-to-vec-go ((xs (list i64)) (i i64) (v (!vec i64))) -> (vec i64)
+    (if (null xs) v (list-to-vec-go (cdr xs) (fx+ i 1) (vec-set v i (car xs)))))
 
+  ;; Convert i64 list to vector in O(n) with one allocation.
   (def- list-to-vec-i64 ((xs (list i64))) -> (vec i64)
-    (list-to-vec-go xs (vec)))
+    (if (null xs) (vec) (list-to-vec-go xs 0 (vec-make (len xs) 0))))
 
   (def- resolve-ts-go ((ts (list (pair i64 i64))) (rem i64) (tot-fr i64) (i i64) (nt i64) (acc (list i64))) -> (vec i64)
     (if (or (null ts) (fx>= i nt))

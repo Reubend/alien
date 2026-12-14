@@ -726,14 +726,21 @@
              (nw (fxor (i64-vec-ref ws idx) (fxshl 1 lane))))
         (sbbf-set-lanes (i64-vec-set ws idx nw) base h (fx+ k 1)))))
 
-  ;; Return a new DwSbbf with u56 hash h inserted (pure).
+  ;; True iff DwSbbf has a valid 1..2048 block count and enough 32-bit lane words (seals forged-struct div-by-zero/OOB).
+  (def- sbbf-valid-p ((bf DwSbbf)) -> bool
+    (let ((nb (dwsbbf-n-blocks bf)))
+      (and (fx>= nb 1) (fx<= nb 2048) (fx>= (i64-vec-len (dwsbbf-words bf)) (fxshl nb 3)))))
+
+  ;; Return a new DwSbbf with u56 hash h inserted (pure; returns malformed forged DwSbbf unchanged without trapping).
   (def dw-sbbf-insert-u56 ((bf DwSbbf) (h i64)) -> DwSbbf
-    (let* ((nb (dwsbbf-n-blocks bf))
-           (b (s/dw-sbbf-block h nb))
-           (base (fxshl b 3))
-           (ws (dwsbbf-words bf))
-           ((nw !i64-vec) (copy-i64-vec ws (i64-vec-make (i64-vec-len ws) 0) 0 (i64-vec-len ws))))
-      (make-dwsbbf nb (sbbf-set-lanes nw base h 0))))
+    (if (not (sbbf-valid-p bf))
+      bf
+      (let* ((nb (dwsbbf-n-blocks bf))
+             (b (s/dw-sbbf-block h nb))
+             (base (fxshl b 3))
+             (ws (dwsbbf-words bf))
+             ((nw !i64-vec) (copy-i64-vec ws (i64-vec-make (i64-vec-len ws) 0) 0 (i64-vec-len ws))))
+        (make-dwsbbf nb (sbbf-set-lanes nw base h 0)))))
 
   ;; Copy elements [i..n) of src into affine !i64-vec dst.
   (def- copy-i64-vec ((src i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
@@ -748,11 +755,13 @@
           nil
           (sbbf-probe-lanes ws base h (fx+ k 1))))))
 
-  ;; Test whether u56 hash h may be present in DwSbbf bf (zero false negatives).
+  ;; Test whether u56 hash h may be present in DwSbbf bf (zero false negatives; malformed forged DwSbbf returns t safely).
   (def dw-sbbf-probe-u56 ((bf DwSbbf) (h i64)) -> bool
-    (let* ((nb (dwsbbf-n-blocks bf))
-           (b (s/dw-sbbf-block h nb)))
-      (sbbf-probe-lanes (dwsbbf-words bf) (fxshl b 3) h 0)))
+    (if (not (sbbf-valid-p bf))
+      t
+      (let* ((nb (dwsbbf-n-blocks bf))
+             (b (s/dw-sbbf-block h nb)))
+        (sbbf-probe-lanes (dwsbbf-words bf) (fxshl b 3) h 0))))
 
   ;; Serialize u32 lane words [i..n) in little-endian byte order.
   (def- sbbf-enc-loop ((ws i64-vec) (i i64) (n i64) (acc (list str))) -> str
@@ -760,9 +769,11 @@
       (bytes-concat (reverse acc))
       (sbbf-enc-loop ws (fx+ i 1) n (cons (bytes-u32 (i64-vec-ref ws i)) acc))))
 
-  ;; Serialize DwSbbf to exact 32 * n_blocks little-endian wire bytes (Section 3.1).
+  ;; Serialize DwSbbf to exact 32 * n_blocks little-endian wire bytes (Section 3.1; malformed forged DwSbbf returns "").
   (def dw-sbbf-encode ((bf DwSbbf)) -> str
-    (sbbf-enc-loop (dwsbbf-words bf) 0 (fxshl (dwsbbf-n-blocks bf) 3) nil))
+    (if (not (sbbf-valid-p bf))
+      ""
+      (sbbf-enc-loop (dwsbbf-words bf) 0 (fxshl (dwsbbf-n-blocks bf) 3) nil)))
 
   ;; Decode u32 LE lane words [i..n) from s into affine !i64-vec ws.
   (def- sbbf-dec-loop ((s str) (ws !i64-vec) (i i64) (n i64)) -> i64-vec

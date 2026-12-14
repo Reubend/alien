@@ -299,48 +299,51 @@
   (def gic-spi-unmask-ops ((intid i64) (max-spi i64)) -> (res/Result (list ht/BusOp) str)
     (spi-en-ops intid max-spi (GICD-ISENABLER) 101))
 
-  ;; Accumulate lock-free GICD_ICENABLER mask ops for a list of SPIs during Section 7.7 quarantine.
+  ;; Accumulate lock-free GICD_ICENABLER mask ops for a list of SPIs during Section 7.7 quarantine in O(n).
   (def- stop-spis-loop ((spis (list i64)) (max-spi i64) (acc (list ht/BusOp))) -> (res/Result (list ht/BusOp) str)
     (if (null spis)
-      (res/Ok (append acc (list (ht/Fence (ht/FENCE-FULL)))))
+      (res/Ok (reverse (cons (ht/Fence (ht/FENCE-FULL)) acc)))
       (let ((id (car spis)))
         (if (not (gic-spi-valid-p id max-spi))
           (res/Err "ERR_ARG")
           (let* ((reg-off (fx+ (GICD-ICENABLER) (fx* 4 (fxshr id 5))))
                  (bit (fxshl 1 (fxand id 31))))
             (stop-spis-loop (cdr spis) max-spi
-              (append acc (list (ht/MmioWr (GIC-WIN-DIST) reg-off 4 bit 0)
-                                (ht/MmioRd (GIC-WIN-DIST) reg-off 4 102)))))))))
+              (cons (ht/MmioRd (GIC-WIN-DIST) reg-off 4 102)
+                    (cons (ht/MmioWr (GIC-WIN-DIST) reg-off 4 bit 0) acc))))))))
 
   ;; Lock-free host-side GICD_ICENABLER write sequence for Section 7.7 quarantine.
   ;; Stop is NOT complete until GICD_CTLR.RWP == 0 is confirmed via gic-stop-spis-begin/gic-stop-spis-step.
   (def gic-quarantine-stop-spis ((spis (list i64)) (max-spi i64)) -> (res/Result (list ht/BusOp) str)
     (if (null spis) (res/Err "ERR_ARG") (stop-spis-loop spis max-spi nil)))
 
-  ;; Build a vec [max-spi, max-polls, polls, spi0, spi1, ...] for gic-stop-spis-begin.
-  (def- stop-spis-vec ((spis (list i64)) (acc (vec i64))) -> (vec i64)
-    (if (null spis) acc (stop-spis-vec (cdr spis) (vec-push acc (car spis)))))
+  ;; Fill pre-allocated !vec [max-spi, max-polls, 0, spi0, ...] in O(n) for gic-stop-spis-begin.
+  (def- fill-spis-vec ((spis (list i64)) (idx i64) (acc (!vec i64))) -> (vec i64)
+    (if (null spis) acc (fill-spis-vec (cdr spis) (fx+ idx 1) (put acc idx (car spis)))))
 
   ;; Build start state for RWP-confirmed SPI disable/quarantine stop (writes GICD_ICENABLER, fences, polls RWP).
   ;; DrvState.words = [max-spi, max-polls, polls, spi0, ...].
   (def gic-stop-spis-begin ((spis (list i64)) (max-spi i64) (max-polls i64)) -> ht/DrvState
-    (ht/make-drvstate 0 (stop-spis-vec spis (vec max-spi max-polls 0)) ""))
+    (let* ((n (length spis))
+           ((v0 (!vec i64)) (vec-make (fx+ 3 n) 0))
+           ((v1 (!vec i64)) (put (put v0 0 max-spi) 1 max-polls)))
+      (ht/make-drvstate 0 (fill-spis-vec spis 3 v1) "")))
 
   ;; Build start state for RWP-confirmed single-SPI disable (must complete before EOI on level-triggered SPIs).
   (def gicd-spi-disable-begin ((intid i64) (max-spi i64) (max-polls i64)) -> ht/DrvState
     (gic-stop-spis-begin (list intid) max-spi max-polls))
 
-  ;; Validate SPI list in ws[idx..] and emit GICD_ICENABLER writes + FENCE-FULL + GICD_CTLR RWP read.
+  ;; Validate SPI list in ws[idx..] and emit GICD_ICENABLER writes + FENCE-FULL + GICD_CTLR RWP read in O(n).
   (def- stop-spis-emit ((ws (vec i64)) (idx i64) (max-spi i64) (acc (list ht/BusOp))) -> (res/Result (list ht/BusOp) str)
     (if (fx>= idx (len ws))
-      (res/Ok (append acc (list (ht/Fence (ht/FENCE-FULL)) (ht/MmioRd (GIC-WIN-DIST) (GICD-CTLR) 4 40))))
+      (res/Ok (reverse (cons (ht/MmioRd (GIC-WIN-DIST) (GICD-CTLR) 4 40) (cons (ht/Fence (ht/FENCE-FULL)) acc))))
       (let ((id (at ws idx)))
         (if (not (gic-spi-valid-p id max-spi))
           (res/Err "ERR_ARG")
           (let ((off (fx+ (GICD-ICENABLER) (fx* 4 (fxshr id 5))))
                 (bit (fxshl 1 (fxand id 31))))
             (stop-spis-emit ws (fx+ idx 1) max-spi
-              (append acc (list (ht/MmioWr (GIC-WIN-DIST) off 4 bit 0)))))))))
+              (cons (ht/MmioWr (GIC-WIN-DIST) off 4 bit 0) acc)))))))
 
   ;; Total transducer step for RWP- and enable-readback-confirmed SPI disable/quarantine stop.
   (def gic-stop-spis-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
