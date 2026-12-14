@@ -36,8 +36,10 @@
       (mul-dot a b (fx+ i 1) (fx+ j stride) end stride
         (f64+ acc (f64* (f64-vec-ref a i) (f64-vec-ref b j))))))
 
-  ;; Computes the scalar product of two equal-length vectors already checked by the caller.
-  (def dot ((a f64-vec) (b f64-vec)) -> f64 (dot-unit a b 0 0 0 (f64-vec-len a) 0.0))
+  ;; Computes the scalar product of two equal-length vectors (NaN on length mismatch instead of OOB).
+  (def dot ((a f64-vec) (b f64-vec)) -> f64
+    (let ((n (f64-vec-len a)))
+      (if (fx= n (f64-vec-len b)) (dot-unit a b 0 0 0 n 0.0) (ieee/f64-nan))))
 
   ;; Accumulates the scalar product over equal-length vectors so -O2 elides inner-loop bounds checks.
   (def- dot-n-loop ((a f64-vec) (b f64-vec) (i i64) (acc f64)) -> f64
@@ -133,10 +135,13 @@
     (if (fx>= i n) out
       (sub-loop a b (fx+ i 1) n (f64-vec-set out i (f64- (f64-vec-ref a i) (f64-vec-ref b i))))))
 
-  ;; Returns immutable a+b or a-b without exposing or mutating either operand.
+  ;; Returns immutable a+b or a-b without exposing or mutating either operand (empty on length mismatch).
   (def combine ((a f64-vec) (b f64-vec) (subtract bool)) -> f64-vec
     (let ((n (f64-vec-len a)))
-      (if subtract (sub-loop a b 0 n (f64-vec-make n 0.0)) (add-loop a b 0 n (f64-vec-make n 0.0)))))
+      (cond
+        ((not (fx= n (f64-vec-len b))) (f64-vec-make 0 0.0))
+        (subtract (sub-loop a b 0 n (f64-vec-make n 0.0)))
+        (t (add-loop a b 0 n (f64-vec-make n 0.0))))))
 
   ;; Returns immutable a+b or a-b over statically equal-length vectors, preserving length N with O(1) stack.
   (def (combine-n N) ((a (f64-vec N)) (b (f64-vec N)) (subtract bool)) -> (f64-vec N)
@@ -190,8 +195,10 @@
        (symmetric-loop a n i ir (fx+ j 1) (fx+ jr n)))
       (t nil)))
 
-  ;; Requires exact symmetry and finite entries for supplied covariances.
-  (def symmetric? ((a f64-vec) (n i64)) -> bool (and (finite-vec? a) (symmetric-loop a n 0 0 0 0)))
+  ;; Requires exact n x n shape (guarding 61-bit wraparound), exact symmetry, and finite entries for supplied covariances.
+  (def symmetric? ((a f64-vec) (n i64)) -> bool
+    (let ((nn (checked-mul n n)))
+      (and (fx> nn 0) (fx= (f64-vec-len a) nn) (finite-vec? a) (symmetric-loop a n 0 0 0 0))))
 
   ;; Computes a semidefinite zero-pivot tolerance from the affected diagonal scales.
   (def- pivot-tol ((a f64-vec) (ir i64) (jr i64) (i i64) (j i64)) -> f64
@@ -284,5 +291,9 @@
     (if (fx>= i lim) acc
       (logs l step (fx+ i step) lim (f64+ acc (math/log (f64-vec-ref l i))))))
 
-  ;; Returns log(det(S)) from S's strictly positive Cholesky factor.
-  (def logdet ((l f64-vec) (n i64)) -> f64 (f64* 2.0 (logs l (fx+ n 1) 0 (f64-vec-len l) 0.0))))
+  ;; Returns log(det(S)) from S's strictly positive n x n Cholesky factor (NaN on invalid n or shape mismatch).
+  (def logdet ((l f64-vec) (n i64)) -> f64
+    (let ((nn (checked-mul n n)))
+      (if (and (fx> nn 0) (fx= (f64-vec-len l) nn))
+        (f64* 2.0 (logs l (fx+ n 1) 0 nn 0.0))
+        (ieee/f64-nan)))))

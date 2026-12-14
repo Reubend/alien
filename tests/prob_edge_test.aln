@@ -430,6 +430,13 @@
             (r/err-p (b/bn-map (forge-put g 4 (vec (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))) (list 1) ev))
             (r/ok-p (b/bn-query g (list 1) ev)))))))
 
+;; Verifies forged ProbLimits records fail closed in prob_limits/limits? without raising.
+(def- forged-prob-limits-ok? () -> bool
+  (and (not (p/limits? (vec '__struct_prob_limits/problimits 10)))
+       (not (p/limits? (vec '__struct_prob_limits/problimits "bad" 1 1)))
+       (not (p/limits? 123))
+       (p/limits? (p/prob-limits))))
+
 ;; Runs every invalid trial under a pure compilation; any raise fails the enclosing process.
 (def main () -> str
   (let ((review (main-review)))
@@ -450,6 +457,7 @@
       ((not (hmc-ptw-rem-and-256d-ok?)) "hmc PTW remainder and 256-D GC64K regression")
       ((not (hmc-8x-rem-and-par-ok?)) "hmc 8x remainder and serial==par regression")
       ((not (forged-bn-graph-ok?)) "forged BnGraph regression")
+      ((not (forged-prob-limits-ok?)) "forged ProbLimits regression")
       ((or (fx< (len review) 14) (not (equal (sub review 0 14) "PROB_REVIEW_OK"))) review)
       (t (let ((done (fuzz 0 60000 (rng/rng-from-seed 9037021))))
            (if (fx= done 60000) "PROB_EDGE_OK 60000 invalid trials; 0 raises"

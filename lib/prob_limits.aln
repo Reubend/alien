@@ -12,11 +12,26 @@
   (def prob-limits () -> ProbLimits
     (make-ProbLimits 33554432 1048576 1000000000))
 
-  ;; Rejects user-provided limits outside runtime vector or fixnum bounds.
-  (def limits? ((l ProbLimits)) -> bool
-    (and (fx> (problimits-max-cells l) 0) (fx<= (problimits-max-cells l) 33554432)
-         (fx> (problimits-max-factor-size l) 0) (fx<= (problimits-max-factor-size l) (problimits-max-cells l))
-         (fx> (problimits-max-work l) 0) (fx<= (problimits-max-work l) 1000000000)))
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Checks an arbitrary boxed field is a fixnum in [1, hi] inline without raising on forged fields.
+  (defmacro bounded-any? (x hi)
+    `(let ((ba# ,x) (uc# 1))
+       (if (fixnump ba#)
+         (let (((xi# i64) (at (vec 0 ba#) uc#))) (and (fx> xi# 0) (fx<= xi# ,hi)))
+         nil)))
+
+  ;; Rejects forged or out-of-range user-provided limits outside runtime vector or fixnum bounds.
+  (def (limits? a) ((l a)) -> bool
+    (if (vecp l)
+      (let (((v (vec a)) (unsafe-cast l)) (uc 1))
+        (and (fx= (len v) 4) (problimits-p (unsafe-cast l))
+             (bounded-any? (at v 1) 33554432)
+             (let (((cells i64) (at (vec 0 (at v 1)) uc)))
+               (bounded-any? (at v 2) cells))
+             (bounded-any? (at v 3) 1000000000)))
+      nil))
 
   ;; Checks a product before either multiplication or allocation.
   (def fits? ((a i64) (b i64) (cap i64)) -> bool

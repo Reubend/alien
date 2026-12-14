@@ -1,6 +1,7 @@
 ;;; Crafted cap, empty, binary and decode-cycle regressions plus 50,000 deterministic mixed mutations.
 (import result :as r)
 (import automata_limits :as l)
+(import automata_trie :as tr)
 (import suffix_array :as sa)
 (import fm_index :as fm)
 (import aho_corasick :as ac)
@@ -490,10 +491,36 @@
     (and (check (fm-sa-parity (ok (fm/fm-build dna)) (ok (sa/sa-build dna)) dna 400 7) "FM DNA s5 route parity")
          (check (fm-sa-parity (ok (fm/fm-build skw)) (ok (sa/sa-build skw)) skw 400 9) "FM skewed-16 s5 route parity"))))
 
+;; Reinterprets a raw struct vector as a typed Trie for forged-struct rejection regressions.
+(def- (forge-trie a b) ((raw a)) -> b (let ((i 1)) (at (vec 0 raw) i)))
+
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies automata_trie rejects forged Trie/AutomataLimits, lo > hi arc spans, and OOB node/walk offsets.
+(def- trie-hardening () -> bool
+  (let* ((t0 (ok (tr/build (vec (cons "abc" 1) (cons "abd" 2)) (l/default-automata-limits))))
+         (bad-tr (forge-trie (vec '__struct_automata_trie/trie (i32-vec-from-list (list 5 1 0 0 0)) 1)))
+         (bad-sh (forge-trie (vec '__struct_automata_trie/trie (i32-vec-make 3 0) 0)))
+         (bad-lim (forge-put (l/default-automata-limits) 2 999999999)))
+    (and (check (not (l/automata-limits-valid? (vec '__struct_automata_limits/automatalimits 10))) "forged limits arity")
+         (check (not (l/automata-limits-valid? bad-lim)) "forged limits oversized lanes")
+         (check (err (tr/build (vec (cons "a" 1)) bad-lim)) "trie build rejects forged limits")
+         (check (fx= (tr/walk t0 0 "abc" -1) -1) "trie walk negative i")
+         (check (fx= (tr/walk t0 0 "abc" 10) -1) "trie walk i > len")
+         (check (fx= (tr/walk t0 -1 "abc" 0) -1) "trie walk negative node")
+         (check (fx= (tr/walk t0 999 "abc" 0) -1) "trie walk OOB node")
+         (check (fx= (tr/child bad-tr 0 65) 0) "forged trie lo > hi arc")
+         (check (fx= (tr/walk bad-tr 0 "A" 0) -1) "forged trie walk")
+         (check (fx= (tr/node-count bad-sh) 0) "forged trie bad shape len")
+         (check (fx= (tr/first-child t0 -1) 0) "trie first-child OOB")
+         (check (fx= (tr/terminal t0 999) -1) "trie terminal OOB"))))
+
 ;; The marker is emitted only after the entire suite terminates without a raise.
 (def main () -> str
   (if (and (caps) (sparse) (empties) (invalid-wire) (oversized) (radix-bounds) (fst-reach-edges) (ac-wasm-stack)
            (sa-fm-regress) (sa-plcp2-regress) (fm-wasm-stack) (fm-slice-wrap) (fm-low-entropy-route)
+           (trie-hardening)
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0123456789")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0")

@@ -12,10 +12,23 @@
   ;; Caps both budgets at the native packed-vector ceiling.
   (def ts-default-limits () -> TsLimits (make-tslimits 33554432 33554432))
 
-  ;; Rejects invalid user-provided budgets before arithmetic or allocation.
-  (def limits? ((lim TsLimits)) -> bool
-    (and (fx> (tslimits-max-elems lim) 0) (fx<= (tslimits-max-elems lim) 33554432)
-      (fx> (tslimits-max-work lim) 0) (fx<= (tslimits-max-work lim) 33554432)))
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Checks an arbitrary boxed field is a fixnum in [1, 33554432] inline without raising on forged fields.
+  (defmacro cap-any? (x)
+    `(let ((ca# ,x) (uc# 1))
+       (if (fixnump ca#)
+         (let (((xi# i64) (at (vec 0 ca#) uc#))) (and (fx> xi# 0) (fx<= xi# 33554432)))
+         nil)))
+
+  ;; Rejects invalid or forged user-provided budgets before arithmetic or allocation.
+  (def (limits? a) ((lim a)) -> bool
+    (if (vecp lim)
+      (let (((v (vec a)) (unsafe-cast lim)))
+        (and (fx= (len v) 3) (tslimits-p (unsafe-cast lim))
+             (cap-any? (at v 1)) (cap-any? (at v 2))))
+      nil))
 
   ;; Validates a nonnegative product without multiplying untrusted dimensions.
   (def fits? ((a i64) (b i64) (cap i64)) -> bool
@@ -28,14 +41,25 @@
   ;; Admits endpoints for smoothing parameters but excludes NaN.
   (def probability? ((p f64)) -> bool (and (not (f64< p 0.0)) (not (f64> p 1.0)) (num/finite? p)))
 
-  ;; Copies a validated range without cloning the private destination per write.
-  (def copy-into ((dst !f64-vec) (from f64-vec) (di i64) (si i64) (count i64)) -> !f64-vec
-    (if (fx= count 0) dst
-      (copy-into (f64-vec-set dst di (f64-vec-ref from si)) from (fx+ di 1) (fx+ si 1) (fx- count 1))))
+  ;; Inner loop copying a bounds-checked range without cloning the private destination per write.
+  (def- copy-into-loop ((dst !f64-vec) (from f64-vec) (di i64) (si i64) (count i64)) -> !f64-vec
+    (if (fx<= count 0) dst
+      (copy-into-loop (f64-vec-set dst di (f64-vec-ref from si)) from (fx+ di 1) (fx+ si 1) (fx- count 1))))
 
-  ;; Collects an already validated window in a new packed vector with one bounds-checked bulk copy.
+  ;; Copies a validated range without cloning the private destination per write (no-op on invalid/OOB bounds).
+  (def copy-into ((dst !f64-vec) (from f64-vec) (di i64) (si i64) (count i64)) -> !f64-vec
+    (if (or (fx<= count 0) (fx< di 0) (fx< si 0)
+            (fx> di (f64-vec-len dst)) (fx> si (f64-vec-len from))
+            (fx> count (fx- (f64-vec-len dst) di)) (fx> count (fx- (f64-vec-len from) si)))
+      dst
+      (copy-into-loop dst from di si count)))
+
+  ;; Collects a validated window in a new packed vector with one bounds-checked bulk copy (empty on invalid bounds).
   (def window ((xs f64-vec) (start i64) (length i64)) -> f64-vec
-    (vec-sub xs start (fx+ start length)))
+    (let ((n (f64-vec-len xs)))
+      (if (or (fx<= length 0) (fx< start 0) (fx> start n) (fx> length (fx- n start)))
+        (f64-vec-make 0 0.0)
+        (vec-sub xs start (fx+ start length)))))
 
   ;; Moves m * s into [2^-400, 2^480] in exact 2^32 steps (zero and the range itself keep s).
   (def- pow2-step ((m f64) (s f64)) -> f64
