@@ -716,6 +716,8 @@ pub fn xa_gtyp_member_kind(m: Val) -> Val {
             "struct"
         } else if al_truthy(&(xa_sym_lit_p(m))) {
             "sym"
+        } else if (m == "i64b") {
+            "int"
         } else {
             m
         }
@@ -1166,8 +1168,8 @@ pub fn xa_gtyp_narrow_pred_type(bn: Val, cur: Val, truth: Val, st0: Val) -> Val 
         if (al_truthy(&(isopt)) &&
             (((bn == "stringp") && (inner == "str")) ||
                 ((bn == "f64p") && (inner == "f64")) ||
-                ((bn == "numberp") && ((inner == "i64") || (inner == "int"))) ||
-                ((bn == "integerp") && ((inner == "i64") || (inner == "int"))) ||
+                ((bn == "numberp") && al_truthy(&(xa_str_in(inner, "i64", "i64b", "int")))) ||
+                ((bn == "integerp") && al_truthy(&(xa_str_in(inner, "i64", "i64b", "int")))) ||
                 ((bn == "symbolp") && ((inner == "sym") || al_truthy(&(xa_sym_lit_p(inner))))) ||
                 ((bn == "slicep") && (inner == "slice")) ||
                 ((bn == "strbufp") && (inner == "strbuf")) ||
@@ -1223,7 +1225,7 @@ pub fn xa_gtyp_narrow_pred_type(bn: Val, cur: Val, truth: Val, st0: Val) -> Val 
             cons(true, "__err__")
         }
     } else if (bn == "numberp") {
-        if al_truthy(&(xa_str_in(inner, "i64", "int", "num", "f64"))) {
+        if al_truthy(&(xa_str_in(inner, "i64", "i64b", "int", "num", "f64"))) {
             cons(true, inner)
         } else if (inner == "__unk__") {
             cons(true, "int")
@@ -1233,7 +1235,7 @@ pub fn xa_gtyp_narrow_pred_type(bn: Val, cur: Val, truth: Val, st0: Val) -> Val 
     } else if (bn == "integerp") {
         if (inner == "i64") {
             cons(true, "i64")
-        } else if ((inner == "int") || (inner == "num")) {
+        } else if al_truthy(&(xa_str_in(inner, "i64b", "int", "num"))) {
             cons(true, "int")
         } else if al_truthy(&(xa_gtyp_narrow_scalar_ok_p(inner, "int"))) {
             cons(true, "int")
@@ -1241,7 +1243,7 @@ pub fn xa_gtyp_narrow_pred_type(bn: Val, cur: Val, truth: Val, st0: Val) -> Val 
             cons(true, "__err__")
         }
     } else if (bn == "fixnump") {
-        if (al_truthy(&(xa_str_in(inner, "i64", "int", "num"))) ||
+        if (al_truthy(&(xa_str_in(inner, "i64", "i64b", "int", "num"))) ||
             al_truthy(&(xa_gtyp_narrow_scalar_ok_p(inner, "i64")))) {
             cons(true, "i64")
         } else {
@@ -3857,8 +3859,9 @@ pub fn xa_gtyp_eval_append(arg_vals: Val, dyn_: Val, strict_p: Val) -> Val {
             let dyn1 = tail(jr);
             if (jt == "__het__") {
                 let uj = xa_gtyp_append_join_strict(tail(elems), head(elems), dyn_);
-                if head(uj).is_none() {
-                    cons(xa_gtyp_mk_h("list", None, xa_gtyp_append_obl(arg_vals, head(dyn_), None)), dyn_)
+                if (head(uj).is_none() || al_truthy(&(xa_gtyp_ja_p(head(uj))))) {
+                    let closed = xa_gtyp_mk_or(xa_gtyp_resolve_list(elems, head(tail(uj)), None));
+                    cons(xa_gtyp_append_keep_neg(vec!["g", "list", vec![closed]], arg_vals, head(tail(uj))), tail(uj))
                 } else {
                     cons(xa_gtyp_append_keep_neg(vec!["g", "list", vec![head(uj)]], arg_vals, head(tail(uj))), tail(uj))
                 }
@@ -4006,6 +4009,7 @@ pub fn xa_gtyp_non_num_loop(stk: Val) -> Val {
         if (t0.is_none() ||
             (t0 == "__err__") ||
             (t0 == "i64") ||
+            (t0 == "i64b") ||
             (t0 == "f64") ||
             (t0 == "int") ||
             (t0 == "num") ||

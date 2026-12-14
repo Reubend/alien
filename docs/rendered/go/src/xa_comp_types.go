@@ -200,14 +200,22 @@ func xaTypJoin2(acc any, val any) any {
 		return val
 	} else if alEqual(acc, val) {
 		return acc
+	} else if ((alEqual(acc, 1) && alEqual(val, "i64b")) || (alEqual(acc, "i64b") && alEqual(val, 1))) {
+		return 1
+	} else if ((alEqual(acc, "i64b") && alEqual(val, "int")) || (alEqual(acc, "int") && alEqual(val, "i64b"))) {
+		return "int"
 	} else {
 		return 0
 	}
 }
 
-// Tests whether a mono-pass descriptor is one of the four numeric scalars (`1` is `i64`).
+// Tests whether a mono-pass descriptor is one of the numeric scalars (`1` is `i64`, `"i64b"` is signed 64-bit literal).
 func xaTypNumBaseMonoP(d any) any {
-	return (alEqual(d, 1) || alEqual(d, "int") || alEqual(d, "num") || alEqual(d, "f64"))
+	return (alEqual(d, 1) ||
+		alEqual(d, "i64b") ||
+		alEqual(d, "int") ||
+		alEqual(d, "num") ||
+		alEqual(d, "f64"))
 }
 
 // Mono-pass result type of a 2-argument `+`/`-`/`*`/`/`: keeps the legacy `f64 x f64 -> f64` and
@@ -221,17 +229,17 @@ func xaTypNumResMono(a any, b any) any {
 		return 0
 	} else if ((xaStrIn(a, "int", "num") == nil) && (xaStrIn(b, "int", "num") == nil)) {
 		return 0
-	} else if ((alEqual(a, 1) || alEqual(a, "int")) && (alEqual(b, 1) || alEqual(b, "int"))) {
+	} else if ((alEqual(a, 1) || alEqual(a, "i64b") || alEqual(a, "int")) &&
+		(alEqual(b, 1) || alEqual(b, "i64b") || alEqual(b, "int"))) {
 		return "int"
 	} else {
 		return "num"
 	}
 }
 
-// Mono descriptor of an integer literal in Pass A, matching the generic checker's `xa-gtyp-int-lit-type`: a
-// 61-bit fixnum is `i64` (`1`); a BigInt still inside the signed 64-bit range stays gradual (`0`), because raw
-// `i64` struct fields, `i64-vec` slots and the 64-bit builtins legitimately take one (the `allowbig` codegen
-// path); anything wider is the exact `int`, whose `"int"` runtime guards AIR lowering now emits.
+// Mono descriptor of an integer literal in Pass A: a 61-bit fixnum is `i64` (`1`); a BigInt inside the signed
+// 64-bit range stays gradual (`0`) in Pass A so Pass B (`xa-gtyp-int-lit-type` -> `"i64b"`) enforces flow-sensitive
+// `(? i64)` narrowing, strict-mode non-numeric rejections, and nominal newtype isolation; anything wider is `int`.
 func xaTypIntLitType(x any) any {
 	if alTruthy(xaFixnumFits(x)) {
 		return 1
@@ -1301,13 +1309,14 @@ func xaTypAnnNumName(tag any, state any) any {
 // inferred type exactly as it was: `(let (((x int) 5)) x)` infers `int`, not the literal's `i64`.
 func xaTypAnnWiden(d any, val any) any {
 	if alEqual(d, "int") {
-		if (alEqual(val, 1) || alEqual(val, "int")) {
+		if (alEqual(val, 1) || alEqual(val, "i64b") || alEqual(val, "int")) {
 			return "int"
 		} else {
 			return val
 		}
 	} else if alEqual(d, "num") {
-		if (alEqual(val, 1) || (stringp(val) && alTruthy(xaStrIn(val, "int", "num", "f64", "float")))) {
+		if (alEqual(val, 1) ||
+			(stringp(val) && alTruthy(xaStrIn(val, "i64b", "int", "num", "f64", "float")))) {
 			return "num"
 		} else {
 			return val
@@ -1348,15 +1357,14 @@ func xaTypEvalMtyMarker(args any, env any, kstk any, state any) any {
 }
 
 // Legacy-pass view of an ADT `match` field-read marker (see `xa-gtyp-mfld-spec`): the accessor call `(acc v)`
-// whose type the binder takes when `v` is statically the variant's monomorphic ADT and `acc` is unshadowed, else nil.
+// whose type the binder takes when `v` is statically the variant's monomorphic ADT (ignoring lexical shadowing of
+// `acc`, since runtime projection lowers directly to `__xa_b_vec-ref`), else nil.
 func xaTypMfldCall(args any, env any) any {
 	spec := xaGtypMfldSpec(args)
 	rhs := func() any { if (spec == nil) { return nil }; return nth(1, args) }()
 	vs := func() any { if (pairp(rhs) && pairp(alTail(rhs)) && symbolp(nth(1, rhs)) && (!(nth(1, rhs) == nil))) { return nth(1, rhs) }; return nil }()
 	vh := func() any { if (vs == nil) { return nil }; return xaAvlGet(alStr(vs), env) }()
-	if ((!(vh == nil)) &&
-		alEqual(alTail(vh), alCat("struct:", nth(1, spec))) &&
-		(xaAvlGet(alStr(alHead(spec)), env) == nil)) {
+	if ((!(vh == nil)) && alEqual(alTail(vh), alCat("struct:", nth(1, spec)))) {
 		return []any{alHead(spec), vs}
 	} else {
 		return nil
@@ -1427,7 +1435,7 @@ func xaTypEval(expr any, env any, kstk any, state any) any {
 				} else if alTruthy(xaTypMfldHint(args, env, state)) {
 					return xaTypCont(xaTypMfldHint(args, env, state), kstk, state)
 				} else if alTruthy(xaTypMfldCall(args, env)) {
-					return xaTypEval(xaTypMfldCall(args, env), env, kstk, state)
+					return xaTypEvalFnRet(alStr(alHead(xaTypMfldCall(args, env))), kstk, state)
 				} else if (pairp(alTail(args)) && pairp(alTail(alTail(args))) && alTruthy(xaCcCopyTagP(nth(2, args)))) {
 					return xaTypEval(nth(1, nth(2, args)), env, kstk, state)
 				} else if pairp(alTail(args)) {
@@ -2559,6 +2567,7 @@ func xaTypNonNumP(ta0 any) any {
 	} else {
 		return ((!(alEqual(ta, 0))) &&
 			(!(alEqual(ta, 1))) &&
+			(!(alEqual(ta, "i64b"))) &&
 			(!(alEqual(ta, "int"))) &&
 			(!(alEqual(ta, "num"))) &&
 			(!(alEqual(ta, "f64"))) &&
@@ -3074,14 +3083,14 @@ func xaGtypNormBase(t0 any) any {
 	}
 }
 
-// Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt still inside
-// the signed 64-bit range stays gradual, because raw `i64` struct fields, `i64-vec` slots and the 64-bit
-// builtins legitimately take one (the `allowbig` codegen path); anything wider is the exact `int`.
+// Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt inside the
+// signed 64-bit range is `"i64b"` (compatible with `i64`, `int`, and `num`, never with non-numeric types or
+// nominal newtypes); anything wider is the exact `int`.
 func xaGtypIntLitType(x any) any {
 	if alTruthy(xaFixnumFits(x)) {
 		return "i64"
 	} else if ((x >= -9223372036854775808) && (x <= 9223372036854775807)) {
-		return nil
+		return "i64b"
 	} else {
 		return "int"
 	}
@@ -4634,6 +4643,8 @@ func xaGtypFmtEvalN(tp any, subst any, kstk any, n any) any {
 			return xaGtypFmtContN("mixed", subst, kstk, n1)
 		} else if alEqual(d, "__err__") {
 			return xaGtypFmtContN("?", subst, kstk, n1)
+		} else if alEqual(d, "i64b") {
+			return xaGtypFmtContN("int", subst, kstk, n1)
 		} else if alTruthy(xaNtCodeP(d)) {
 			return xaGtypFmtContN(xaNtCodeName(d), subst, kstk, n1)
 		} else if stringp(d) {

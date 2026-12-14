@@ -1807,6 +1807,11 @@ fn xa_gtyp_unify_strs(t1: Val, t2: Val, rem: Val, subst: Val, n: Val) -> Val {
         xa_gtyp_unify_loop_n(rem, subst, n)
     } else if al_truthy(&(xa_gtyp_num_widen_ok_p(t1, t2))) {
         xa_gtyp_unify_loop_n(rem, subst, n)
+    } else if ((t1 == "i64b") &&
+        xa_gtyp_subst_strict_p(subst).is_none() &&
+        xa_nt_code_p(t2).is_none() &&
+        (xa_gtyp_eff_cast_bad_p(t2, subst)).is_none()) {
+        xa_gtyp_unify_loop_n(rem, subst, n)
     } else if al_truthy(&(xa_sym_widen_ok_p(t1, t2))) {
         xa_gtyp_unify_loop_n(rem, subst, n)
     } else if ((t1 == "vec") &&

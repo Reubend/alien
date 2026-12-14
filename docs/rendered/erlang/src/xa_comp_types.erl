@@ -29,15 +29,21 @@ xa_typ_join2(Acc, Val) ->
                 true -> Val;
                 false -> case (Acc =:= Val) of
                     true -> Acc;
-                    false -> 0
+                    false -> case (((Acc =:= 1) andalso (Val =:= "i64b")) orelse ((Acc =:= "i64b") andalso (Val =:= 1))) of
+                        true -> 1;
+                        false -> case (((Acc =:= "i64b") andalso (Val =:= "int")) orelse ((Acc =:= "int") andalso (Val =:= "i64b"))) of
+                            true -> "int";
+                            false -> 0
+                        end
+                    end
                 end
             end
         end
     end.
 
-%% Tests whether a mono-pass descriptor is one of the four numeric scalars (`1` is `i64`).
+%% Tests whether a mono-pass descriptor is one of the numeric scalars (`1` is `i64`, `"i64b"` is signed 64-bit literal).
 xa_typ_num_base_mono_p(D) ->
-    ((D =:= 1) orelse (D =:= "int") orelse (D =:= "num") orelse (D =:= "f64")).
+    ((D =:= 1) orelse (D =:= "i64b") orelse (D =:= "int") orelse (D =:= "num") orelse (D =:= "f64")).
 
 %% Mono-pass result type of a 2-argument `+`/`-`/`*`/`/`: keeps the legacy `f64 x f64 -> f64` and
 %% `otherwise gradual` rules untouched, and adds the exact lattice once an `int` or `num` operand appears
@@ -50,7 +56,8 @@ xa_typ_num_res_mono(A, B) ->
             true -> 0;
             false -> case (al_null(xa_str_in(A, "int", "num")) andalso al_null(xa_str_in(B, "int", "num"))) of
                 true -> 0;
-                false -> case (((A =:= 1) orelse (A =:= "int")) andalso ((B =:= 1) orelse (B =:= "int"))) of
+                false -> case (((A =:= 1) orelse (A =:= "i64b") orelse (A =:= "int")) andalso
+                    ((B =:= 1) orelse (B =:= "i64b") orelse (B =:= "int"))) of
                     true -> "int";
                     false -> "num"
                 end
@@ -58,10 +65,9 @@ xa_typ_num_res_mono(A, B) ->
         end
     end.
 
-%% Mono descriptor of an integer literal in Pass A, matching the generic checker's `xa-gtyp-int-lit-type`: a
-%% 61-bit fixnum is `i64` (`1`); a BigInt still inside the signed 64-bit range stays gradual (`0`), because raw
-%% `i64` struct fields, `i64-vec` slots and the 64-bit builtins legitimately take one (the `allowbig` codegen
-%% path); anything wider is the exact `int`, whose `"int"` runtime guards AIR lowering now emits.
+%% Mono descriptor of an integer literal in Pass A: a 61-bit fixnum is `i64` (`1`); a BigInt inside the signed
+%% 64-bit range stays gradual (`0`) in Pass A so Pass B (`xa-gtyp-int-lit-type` -> `"i64b"`) enforces flow-sensitive
+%% `(? i64)` narrowing, strict-mode non-numeric rejections, and nominal newtype isolation; anything wider is `int`.
 xa_typ_int_lit_type(X) ->
     case al_truthy(xa_fixnum_fits(X)) of
         true -> 1;
@@ -1196,13 +1202,13 @@ xa_typ_ann_num_name(Tag, State) ->
 %% inferred type exactly as it was: `(let (((x int) 5)) x)` infers `int`, not the literal's `i64`.
 xa_typ_ann_widen(D, Val) ->
     case (D =:= "int") of
-        true -> case ((Val =:= 1) orelse (Val =:= "int")) of
+        true -> case ((Val =:= 1) orelse (Val =:= "i64b") orelse (Val =:= "int")) of
             true -> "int";
             false -> Val
         end;
         false -> case (D =:= "num") of
             true -> case ((Val =:= 1) orelse
-                (is_list(Val) andalso al_truthy(xa_str_in(Val, "int", "num", "f64", "float")))) of
+                (is_list(Val) andalso al_truthy(xa_str_in(Val, "i64b", "int", "num", "f64", "float")))) of
                 true -> "num";
                 false -> Val
             end;
@@ -1241,7 +1247,8 @@ xa_typ_eval_mty_marker(Args, Env, Kstk, State) ->
     end.
 
 %% Legacy-pass view of an ADT `match` field-read marker (see `xa-gtyp-mfld-spec`): the accessor call `(acc v)`
-%% whose type the binder takes when `v` is statically the variant's monomorphic ADT and `acc` is unshadowed, else nil.
+%% whose type the binder takes when `v` is statically the variant's monomorphic ADT (ignoring lexical shadowing of
+%% `acc`, since runtime projection lowers directly to `__xa_b_vec-ref`), else nil.
 xa_typ_mfld_call(Args, Env) ->
     Spec = xa_gtyp_mfld_spec(Args),
     Rhs = case (Spec =:= nil orelse Spec =:= []) of
@@ -1259,9 +1266,7 @@ xa_typ_mfld_call(Args, Env) ->
         true -> nil;
         false -> xa_avl_get(al_str(Vs), Env)
     end,
-    case ((not (Vh =:= nil orelse Vh =:= [])) andalso
-        (al_cdr(Vh) =:= ("struct:" ++ al_nth(1, Spec))) andalso
-        al_null(xa_avl_get(al_str(al_car(Spec)), Env))) of
+    case ((not (Vh =:= nil orelse Vh =:= [])) andalso (al_cdr(Vh) =:= ("struct:" ++ al_nth(1, Spec)))) of
         true -> [al_car(Spec), Vs];
         false -> nil
     end.
@@ -1336,7 +1341,7 @@ xa_typ_eval(Expr, Env, Kstk, State) ->
                                                             false -> case al_truthy(xa_typ_mfld_hint(Args, Env, State)) of
                                                                 true -> xa_typ_cont(xa_typ_mfld_hint(Args, Env, State), Kstk, State);
                                                                 false -> case al_truthy(xa_typ_mfld_call(Args, Env)) of
-                                                                    true -> xa_typ_eval(xa_typ_mfld_call(Args, Env), Env, Kstk, State);
+                                                                    true -> xa_typ_eval_fn_ret(al_str(al_car(xa_typ_mfld_call(Args, Env))), Kstk, State);
                                                                     false -> case (al_pairp(al_cdr(Args)) andalso
                                                                         al_pairp(al_cdr(al_cdr(Args))) andalso
                                                                         al_truthy(xa_cc_copy_tag_p(al_nth(2, Args)))) of
@@ -2591,6 +2596,7 @@ xa_typ_non_num_p(Ta0) ->
             true -> xa_typ_non_num_p(al_cdr(Ta));
             false -> ((not (Ta =:= 0)) andalso
                 (not (Ta =:= 1)) andalso
+                (not (Ta =:= "i64b")) andalso
                 (not (Ta =:= "int")) andalso
                 (not (Ta =:= "num")) andalso
                 (not (Ta =:= "f64")) andalso
@@ -3131,14 +3137,14 @@ xa_gtyp_norm_base(T0) ->
         end
     end.
 
-%% Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt still inside
-%% the signed 64-bit range stays gradual, because raw `i64` struct fields, `i64-vec` slots and the 64-bit
-%% builtins legitimately take one (the `allowbig` codegen path); anything wider is the exact `int`.
+%% Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt inside the
+%% signed 64-bit range is `"i64b"` (compatible with `i64`, `int`, and `num`, never with non-numeric types or
+%% nominal newtypes); anything wider is the exact `int`.
 xa_gtyp_int_lit_type(X) ->
     case al_truthy(xa_fixnum_fits(X)) of
         true -> "i64";
         false -> case ((X >= -9223372036854775808) andalso (X =< 9223372036854775807)) of
-            true -> nil;
+            true -> "i64b";
             false -> "int"
         end
     end.
@@ -4774,79 +4780,82 @@ xa_gtyp_fmt_eval_n(Tp, Subst, Kstk, N) ->
                         true -> xa_gtyp_fmt_cont_n("mixed", Subst, Kstk, N1);
                         false -> case (D =:= "__err__") of
                             true -> xa_gtyp_fmt_cont_n("?", Subst, Kstk, N1);
-                            false -> case al_truthy(xa_nt_code_p(D)) of
-                                true -> xa_gtyp_fmt_cont_n(xa_nt_code_name(D), Subst, Kstk, N1);
-                                false -> case is_list(D) of
-                                    true -> xa_gtyp_fmt_cont_n(
-                                        case al_truthy(xa_sym_lit_p(D)) of
-                                            true -> xa_sym_disp(D);
-                                            false -> D
-                                        end,
-                                        Subst,
-                                        Kstk,
-                                        N1
-                                    );
-                                    false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "uv")) of
-                                        true -> xa_gtyp_fmt_cont_n("?", Subst, Kstk, N1);
-                                        false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "tp")) of
-                                            true -> xa_gtyp_fmt_cont_n(xa_gtyp_tp_fmt_name(al_nth(1, D)), Subst, Kstk, N1);
-                                            false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "h")) of
-                                                true -> xa_gtyp_fmt_cont_n((al_nth(1, D) ++ " (heterogeneous)"), Subst, Kstk, N1);
-                                                false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "values")) of
-                                                    true -> Ts = al_nth(1, D),
-                                                    case (is_list(Ts) andalso Ts =/= []) of
-                                                        true -> xa_gtyp_fmt_eval_n(al_car(Ts), Subst, al_cons([0, "values", "", al_cdr(Ts)], Kstk), N1);
-                                                        false -> xa_gtyp_fmt_cont_n("(values)", Subst, Kstk, N1)
-                                                    end;
-                                                    false -> case al_truthy(xa_gtyp_or_p(D)) of
-                                                        true -> Ms = al_nth(1, D),
-                                                        xa_gtyp_fmt_eval_n(al_car(Ms), Subst, al_cons([0, "or", "", al_cdr(Ms)], Kstk), N1);
-                                                        false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "?")) of
-                                                            true -> xa_gtyp_fmt_eval_n(al_nth(1, D), Subst, al_cons([5], Kstk), N1);
-                                                            false -> case al_truthy(xa_gtrec_term_p(D)) of
-                                                                true -> xa_gtyp_fmt_cont_n(xa_gtrec_fmt(D, Subst), Subst, Kstk, N1);
-                                                                false -> case ((is_list(D) andalso D =/= []) andalso
-                                                                    (al_car(D) =:= "g") andalso
-                                                                    (al_nth(1, D) =:= "vec") andalso
-                                                                    al_pairp(al_nth(2, D)) andalso
-                                                                    al_null(xa_gtyp_deref(al_car(al_nth(2, D)), Subst)) andalso
-                                                                    (not al_null(xa_nth_safe(3, D)))) of
-                                                                    true -> xa_gtyp_fmt_cont_n("vec", Subst, Kstk, N1);
+                            false -> case (D =:= "i64b") of
+                                true -> xa_gtyp_fmt_cont_n("int", Subst, Kstk, N1);
+                                false -> case al_truthy(xa_nt_code_p(D)) of
+                                    true -> xa_gtyp_fmt_cont_n(xa_nt_code_name(D), Subst, Kstk, N1);
+                                    false -> case is_list(D) of
+                                        true -> xa_gtyp_fmt_cont_n(
+                                            case al_truthy(xa_sym_lit_p(D)) of
+                                                true -> xa_sym_disp(D);
+                                                false -> D
+                                            end,
+                                            Subst,
+                                            Kstk,
+                                            N1
+                                        );
+                                        false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "uv")) of
+                                            true -> xa_gtyp_fmt_cont_n("?", Subst, Kstk, N1);
+                                            false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "tp")) of
+                                                true -> xa_gtyp_fmt_cont_n(xa_gtyp_tp_fmt_name(al_nth(1, D)), Subst, Kstk, N1);
+                                                false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "h")) of
+                                                    true -> xa_gtyp_fmt_cont_n((al_nth(1, D) ++ " (heterogeneous)"), Subst, Kstk, N1);
+                                                    false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "values")) of
+                                                        true -> Ts = al_nth(1, D),
+                                                        case (is_list(Ts) andalso Ts =/= []) of
+                                                            true -> xa_gtyp_fmt_eval_n(al_car(Ts), Subst, al_cons([0, "values", "", al_cdr(Ts)], Kstk), N1);
+                                                            false -> xa_gtyp_fmt_cont_n("(values)", Subst, Kstk, N1)
+                                                        end;
+                                                        false -> case al_truthy(xa_gtyp_or_p(D)) of
+                                                            true -> Ms = al_nth(1, D),
+                                                            xa_gtyp_fmt_eval_n(al_car(Ms), Subst, al_cons([0, "or", "", al_cdr(Ms)], Kstk), N1);
+                                                            false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "?")) of
+                                                                true -> xa_gtyp_fmt_eval_n(al_nth(1, D), Subst, al_cons([5], Kstk), N1);
+                                                                false -> case al_truthy(xa_gtrec_term_p(D)) of
+                                                                    true -> xa_gtyp_fmt_cont_n(xa_gtrec_fmt(D, Subst), Subst, Kstk, N1);
                                                                     false -> case ((is_list(D) andalso D =/= []) andalso
-                                                                        ((al_car(D) =:= "g") orelse (al_car(D) =:= "m")) andalso
-                                                                        al_pairp(al_nth(2, D))) of
-                                                                        true -> Args = al_nth(2, D),
-                                                                        xa_gtyp_fmt_eval_n(al_car(Args), Subst, al_cons([0, al_nth(1, D), "", al_cdr(Args)], Kstk), N1);
-                                                                        false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "fn")) of
-                                                                            true -> Fps = al_nth(1, D),
-                                                                            Fret = al_nth(2, D),
-                                                                            Feff = xa_gtyp_fn_eff(D),
-                                                                            case (Fps =:= nil orelse Fps =:= []) of
-                                                                                true -> xa_gtyp_fmt_eval_n(Fret, Subst, al_cons([2, "", Feff], Kstk), N1);
-                                                                                false -> xa_gtyp_fmt_eval_n(al_car(Fps), Subst, al_cons([1, "", al_cdr(Fps), Fret, Feff], Kstk), N1)
-                                                                            end;
-                                                                            false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "u")) of
-                                                                                true -> xa_gtyp_fmt_eval_n(al_nth(1, D), Subst, al_cons([3, al_nth(2, D)], Kstk), N1);
-                                                                                false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "eff")) of
-                                                                                    true -> xa_gtyp_fmt_cont_n(xa_gtyp_fmt_eff(D), Subst, Kstk, N1);
-                                                                                    false -> case al_truthy(xa_gtyp_vn_p(D)) of
-                                                                                        true -> case (al_nth(1, D) =:= "vec") of
-                                                                                            true ->
-                                                                                                xa_gtyp_fmt_eval_n(
-                                                                                                    al_nth(2, D),
-                                                                                                    Subst,
-                                                                                                    al_cons([6, "vec", xa_vecn_fmt_len(al_nth(3, D), Subst)], Kstk),
-                                                                                                    N1
-                                                                                                );
-                                                                                            false ->
-                                                                                                xa_gtyp_fmt_cont_n(
-                                                                                                    ("(" ++ (al_nth(1, D) ++ (" " ++ (xa_vecn_fmt_len(al_nth(3, D), Subst) ++ ")")))),
-                                                                                                    Subst,
-                                                                                                    Kstk,
-                                                                                                    N1
-                                                                                                )
-                                                                                        end;
-                                                                                        false -> xa_gtyp_fmt_cont_n("any", Subst, Kstk, N1)
+                                                                        (al_car(D) =:= "g") andalso
+                                                                        (al_nth(1, D) =:= "vec") andalso
+                                                                        al_pairp(al_nth(2, D)) andalso
+                                                                        al_null(xa_gtyp_deref(al_car(al_nth(2, D)), Subst)) andalso
+                                                                        (not al_null(xa_nth_safe(3, D)))) of
+                                                                        true -> xa_gtyp_fmt_cont_n("vec", Subst, Kstk, N1);
+                                                                        false -> case ((is_list(D) andalso D =/= []) andalso
+                                                                            ((al_car(D) =:= "g") orelse (al_car(D) =:= "m")) andalso
+                                                                            al_pairp(al_nth(2, D))) of
+                                                                            true -> Args = al_nth(2, D),
+                                                                            xa_gtyp_fmt_eval_n(al_car(Args), Subst, al_cons([0, al_nth(1, D), "", al_cdr(Args)], Kstk), N1);
+                                                                            false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "fn")) of
+                                                                                true -> Fps = al_nth(1, D),
+                                                                                Fret = al_nth(2, D),
+                                                                                Feff = xa_gtyp_fn_eff(D),
+                                                                                case (Fps =:= nil orelse Fps =:= []) of
+                                                                                    true -> xa_gtyp_fmt_eval_n(Fret, Subst, al_cons([2, "", Feff], Kstk), N1);
+                                                                                    false -> xa_gtyp_fmt_eval_n(al_car(Fps), Subst, al_cons([1, "", al_cdr(Fps), Fret, Feff], Kstk), N1)
+                                                                                end;
+                                                                                false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "u")) of
+                                                                                    true -> xa_gtyp_fmt_eval_n(al_nth(1, D), Subst, al_cons([3, al_nth(2, D)], Kstk), N1);
+                                                                                    false -> case ((is_list(D) andalso D =/= []) andalso (al_car(D) =:= "eff")) of
+                                                                                        true -> xa_gtyp_fmt_cont_n(xa_gtyp_fmt_eff(D), Subst, Kstk, N1);
+                                                                                        false -> case al_truthy(xa_gtyp_vn_p(D)) of
+                                                                                            true -> case (al_nth(1, D) =:= "vec") of
+                                                                                                true ->
+                                                                                                    xa_gtyp_fmt_eval_n(
+                                                                                                        al_nth(2, D),
+                                                                                                        Subst,
+                                                                                                        al_cons([6, "vec", xa_vecn_fmt_len(al_nth(3, D), Subst)], Kstk),
+                                                                                                        N1
+                                                                                                    );
+                                                                                                false ->
+                                                                                                    xa_gtyp_fmt_cont_n(
+                                                                                                        ("(" ++ (al_nth(1, D) ++ (" " ++ (xa_vecn_fmt_len(al_nth(3, D), Subst) ++ ")")))),
+                                                                                                        Subst,
+                                                                                                        Kstk,
+                                                                                                        N1
+                                                                                                    )
+                                                                                            end;
+                                                                                            false -> xa_gtyp_fmt_cont_n("any", Subst, Kstk, N1)
+                                                                                        end
                                                                                     end
                                                                                 end
                                                                             end

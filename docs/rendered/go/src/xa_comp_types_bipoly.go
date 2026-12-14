@@ -930,7 +930,21 @@ func xaGtypEvalBiPolyMap(hn any, argc any, args_orig any, arg_vals any, state an
 		return xaGtypEvalBiPolyMapMerge(hn, arg_vals, state, dyn)
 	} else if (alEqual(hn, "map-from-pairs") && alEqual(argc, 1)) {
 		t0 := xaGtypDeref(alHead(arg_vals), alHead(dyn))
-		if ((t0 == nil) ||
+		if (pairp(t0) &&
+			alEqual(alHead(t0), "h") &&
+			alEqual(nth(1, t0), "list") &&
+			alTruthy(alVecRef(state, 10)) &&
+			pairp(xaNthSafe(2, t0))) {
+			hr := xaGtypMapFromPairsHlist(xaNthSafe(2, t0), state, dyn)
+			if (!(hr == nil)) {
+				return xaGtypUpdKeepNeg(hn, arg_vals, hr, state)
+			} else {
+				gid := alTail(dyn)
+				pexp := []any{"g", "list", []any{[]any{"g", "pair", []any{[]any{"uv", gid}, []any{"uv", (gid + 1)}}}}}
+				dyn2 := xaGtypChkArgPairs(hn, arg_vals, []any{pexp}, state, alCons(alHead(dyn), (gid + 2)))
+				return xaGtypUpdKeepNeg(hn, arg_vals, alCons("map", dyn2), state)
+			}
+		} else if ((t0 == nil) ||
 			alEqual(t0, "__err__") ||
 			alEqual(t0, "list") ||
 			(pairp(t0) && alEqual(alHead(t0), "h") && alEqual(nth(1, t0), "list"))) {
@@ -4299,14 +4313,13 @@ func xaGtypApplyVecElem(args_orig any, arg_vals any, env any, state any, subst a
 
 // Result type of `(get m k)`: `any`, as for every map lookup, except that a value type `vt` making a definite effect
 // claim (`xa-gtyp-eff-claim-p`), owing one (`xa-gtyp-eff-claim-neg-p`), or under `--strict-types` carrying a typed
-// `(pid M)` protocol (`xa-gtyp-type-has-typed-pid-p`) is kept. A missing key yields `nil`, through which no callback
-// or `send` can forge the protocol, so typed-map lookups stay usable while preserving effect and actor contracts.
+// `(pid M)`, nominal newtype, function type, or rigid type parameter (`xa-gtyp-strict-keep-val-p`) is kept.
 func xaGtypGetClaimVal(vt any, subst any) any {
 	r := xaGtypResolveEval(vt, subst, nil)
 	if ((!(r == nil)) &&
 		(alTruthy(xaGtypEffClaimP([]any{r}, subst, 0)) ||
 			alTruthy(xaGtypEffClaimNegP(r, subst)) ||
-			(alTruthy(xaGtypSubstStrictP(subst)) && alTruthy(xaGtypTypeHasTypedPidP(r, subst))))) {
+			alTruthy(xaGtypStrictKeepValP(r, subst)))) {
 		return r
 	} else {
 		return nil

@@ -878,27 +878,41 @@ xa_gtyp_eval_bi_poly_map(Hn, Argc, ArgsOrig, ArgVals, State, Dyn) ->
                                 true -> xa_gtyp_eval_bi_poly_map_merge(Hn, ArgVals, State, Dyn);
                                 false -> case ((Hn =:= "map-from-pairs") andalso (Argc =:= 1)) of
                                     true -> T0 = xa_gtyp_deref(al_car(ArgVals), al_car(Dyn)),
-                                    case ((T0 =:= nil orelse T0 =:= []) orelse
-                                        (T0 =:= "__err__") orelse
-                                        (T0 =:= "list") orelse
-                                        ((is_list(T0) andalso T0 =/= []) andalso
-                                            (al_car(T0) =:= "h") andalso
-                                            (al_nth(1, T0) =:= "list"))) of
-                                        true -> xa_gtyp_upd_keep_neg(Hn, ArgVals, al_cons("map", Dyn), State);
-                                        false ->
-                                            Gid_6 = al_cdr(Dyn),
-                                            Uk_5 = ["uv", Gid_6],
-                                            Uv_5 = ["uv", (Gid_6 + 1)],
-                                            Pexp = ["g", "list", [["g", "pair", [Uk_5, Uv_5]]]],
-                                            Dyn1_6 = al_cons(al_car(Dyn), (Gid_6 + 2)),
-                                            Dyn2_3 = xa_gtyp_chk_arg_pairs(Hn, ArgVals, [Pexp], State, Dyn1_6),
-                                            Rk_1 = xa_gtyp_resolve_eval(Uk_5, al_car(Dyn2_3), nil),
-                                            Rv = xa_gtyp_resolve_eval(Uv_5, al_car(Dyn2_3), nil),
-                                            case (al_null(xa_gtyp_own_uv_or_nil(Rk_1, Gid_6)) orelse
-                                                al_null(xa_gtyp_own_uv_or_nil(Rv, (Gid_6 + 1)))) of
-                                                true -> xa_gtyp_upd_keep_neg(Hn, ArgVals, al_cons("map", Dyn2_3), State);
-                                                false -> al_cons(["g", "map", [Rk_1, Rv]], Dyn2_3)
+                                    case ((is_list(T0) andalso T0 =/= []) andalso
+                                        (al_car(T0) =:= "h") andalso
+                                        (al_nth(1, T0) =:= "list") andalso
+                                        al_truthy(al_at(State, 10)) andalso
+                                        al_pairp(xa_nth_safe(2, T0))) of
+                                        true -> Hr = xa_gtyp_map_from_pairs_hlist(xa_nth_safe(2, T0), State, Dyn),
+                                        case (not (Hr =:= nil orelse Hr =:= [])) of
+                                            true -> xa_gtyp_upd_keep_neg(Hn, ArgVals, Hr, State);
+                                            false ->
+                                                Gid_6 = al_cdr(Dyn),
+                                                Pexp = ["g", "list", [["g", "pair", [["uv", Gid_6], ["uv", (Gid_6 + 1)]]]]],
+                                                Dyn2_3 = xa_gtyp_chk_arg_pairs(Hn, ArgVals, [Pexp], State, al_cons(al_car(Dyn), (Gid_6 + 2))),
+                                                xa_gtyp_upd_keep_neg(Hn, ArgVals, al_cons("map", Dyn2_3), State)
+                                        end;
+                                        false -> case ((T0 =:= nil orelse T0 =:= []) orelse
+                                            (T0 =:= "__err__") orelse
+                                            (T0 =:= "list") orelse
+                                            ((is_list(T0) andalso T0 =/= []) andalso
+                                                (al_car(T0) =:= "h") andalso
+                                                (al_nth(1, T0) =:= "list"))) of
+                                            true -> xa_gtyp_upd_keep_neg(Hn, ArgVals, al_cons("map", Dyn), State);
+                                            false -> Gid_7 = al_cdr(Dyn),
+                                            Uk_5 = ["uv", Gid_7],
+                                            Uv_5 = ["uv", (Gid_7 + 1)],
+                                            Pexp_1 = ["g", "list", [["g", "pair", [Uk_5, Uv_5]]]],
+                                            Dyn1_6 = al_cons(al_car(Dyn), (Gid_7 + 2)),
+                                            Dyn2_4 = xa_gtyp_chk_arg_pairs(Hn, ArgVals, [Pexp_1], State, Dyn1_6),
+                                            Rk_1 = xa_gtyp_resolve_eval(Uk_5, al_car(Dyn2_4), nil),
+                                            Rv = xa_gtyp_resolve_eval(Uv_5, al_car(Dyn2_4), nil),
+                                            case (al_null(xa_gtyp_own_uv_or_nil(Rk_1, Gid_7)) orelse
+                                                al_null(xa_gtyp_own_uv_or_nil(Rv, (Gid_7 + 1)))) of
+                                                true -> xa_gtyp_upd_keep_neg(Hn, ArgVals, al_cons("map", Dyn2_4), State);
+                                                false -> al_cons(["g", "map", [Rk_1, Rv]], Dyn2_4)
                                             end
+                                        end
                                     end;
                                     false -> nil
                                 end
@@ -4683,15 +4697,13 @@ xa_gtyp_apply_vec_elem(ArgsOrig, ArgVals, Env, State, Subst) ->
 
 %% Result type of `(get m k)`: `any`, as for every map lookup, except that a value type `vt` making a definite effect
 %% claim (`xa-gtyp-eff-claim-p`), owing one (`xa-gtyp-eff-claim-neg-p`), or under `--strict-types` carrying a typed
-%% `(pid M)` protocol (`xa-gtyp-type-has-typed-pid-p`) is kept. A missing key yields `nil`, through which no callback
-%% or `send` can forge the protocol, so typed-map lookups stay usable while preserving effect and actor contracts.
+%% `(pid M)`, nominal newtype, function type, or rigid type parameter (`xa-gtyp-strict-keep-val-p`) is kept.
 xa_gtyp_get_claim_val(Vt, Subst) ->
     R = xa_gtyp_resolve_eval(Vt, Subst, nil),
     case ((not (R =:= nil orelse R =:= [])) andalso
         (al_truthy(xa_gtyp_eff_claim_p([R], Subst, 0)) orelse
             al_truthy(xa_gtyp_eff_claim_neg_p(R, Subst)) orelse
-            (al_truthy(xa_gtyp_subst_strict_p(Subst)) andalso
-                al_truthy(xa_gtyp_type_has_typed_pid_p(R, Subst))))) of
+            al_truthy(xa_gtyp_strict_keep_val_p(R, Subst)))) of
         true -> R;
         false -> nil
     end.

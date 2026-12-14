@@ -1590,6 +1590,11 @@ def xa_gtyp_unify_strs(t1, t2, rem, subst, n):
         return xa_gtyp_unify_loop_n(rem, subst, n)
     elif al_truthy(xa_gtyp_num_widen_ok_p(t1, t2)):
         return xa_gtyp_unify_loop_n(rem, subst, n)
+    elif (al_equal(t1, "i64b") and
+        (xa_gtyp_subst_strict_p(subst) is None) and
+        (xa_nt_code_p(t2) is None) and
+        (xa_gtyp_eff_cast_bad_p(t2, subst) is None)):
+        return xa_gtyp_unify_loop_n(rem, subst, n)
     elif al_truthy(xa_sym_widen_ok_p(t1, t2)):
         return xa_gtyp_unify_loop_n(rem, subst, n)
     elif (al_equal(t1, "vec") and

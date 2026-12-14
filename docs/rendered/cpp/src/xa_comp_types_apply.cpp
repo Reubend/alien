@@ -3033,14 +3033,11 @@ template <typename A = AlVal, typename B = AlVal>
   }
 }
 
-/// Types an ADT `match` field binder exactly as the generated accessor call `(acc v)` would be typed, so the binder
-/// carries the variant's declared (instantiated, effect-parameterized) field type with zero runtime cost. A matched
-/// value whose static type is not the variant's ADT (`struct:T` / `("g" T ...)`) is passed as `any`, the accessor's
-/// own erased typing (an unknown effect charges `!dyn`); under `--strict-types`, rigid type parameters evaluate `rhs`
-/// directly (preserving opaque `<a#e>`), a known non-ADT scrutinee (a vector or union the variant test may meet as a
-/// forgery) and a shadowed-accessor one carrying typed `(pid M)` or rigid parameters bind a fresh opaque rigid type
-/// instead of `any`. A matched union holding a newtype over the ADT is refused (`xa-mty-chk-nom-member`): the variant
-/// test passes the newtype's erased values too.
+/// Types an ADT `match` field binder directly against the generated accessor's module signature (`xa-gtyp-apcv-user`),
+/// bypassing local lexical shadowing of `acc` because runtime projection lowers to `__xa_b_vec-ref` and never calls
+/// the shadowed local. Under `--strict-types`, rigid type parameters evaluate `rhs` directly, while a non-ADT scrutinee
+/// or missing accessor binds a fresh opaque rigid type instead of `any`. A matched union holding a newtype over the
+/// ADT is refused (`xa-mty-chk-nom-member`): the variant test passes the newtype's erased values too.
 [[nodiscard]] AlVal xa_gtyp_eval_mfld(auto rhs, auto spec, auto env, auto kstk, auto state, auto dyn) {
   const auto vs = [&]() -> AlVal {
     if (al_is_pair(rhs) &&
@@ -3058,17 +3055,11 @@ template <typename A = AlVal, typename B = AlVal>
   const auto vt = al_if(al_is_null(av), [&]() { return nullptr; }, [&]() { return xa_gtyp_deref(al_tail(av), al_head(dyn)); });
   const auto adt_p = ((al_is_str(vt) && al_equal(vt, al_cat("struct:", tname))) ||
     (al_is_pair(vt) && al_equal(al_head(vt), "g") && al_equal(al_nth(int64_t{1}, vt), tname)));
-  const auto shad = (!(al_is_null(xa_avl_get(acc, al_head(env)))));
   const auto strict_p = al_at_c<10>(state);
   [[maybe_unused]] const auto _nt = al_if((al_truthy(adt_p) || al_is_null(vt)), [&]() { return true; }, [&]() { return xa_mty_chk_nom_member(vt, tname, xa_mty_cx(state, dyn)); });
   if (al_truthy(strict_p) && al_is_pair(vt) && al_equal(al_head(vt), "tp")) {
     return xa_gtyp_eval(rhs, env, kstk, state, dyn);
-  } else if (al_truthy(strict_p) &&
-    (!al_is_null(vt)) &&
-    ((!al_truthy(adt_p)) ||
-      (al_truthy(shad) &&
-        (al_truthy(xa_gtyp_type_has_typed_pid_p(vt, al_head(dyn))) ||
-          al_truthy(xa_gtyp_type_has_tp_p(vt, al_head(dyn))))))) {
+  } else if (al_truthy(strict_p) && (!al_is_null(vt)) && (!al_truthy(adt_p))) {
     const auto gid = al_tail(dyn);
     return xa_gtyp_cont(
       al_list("tp", al_cons(nullptr, al_cat("#mf:", al_str(gid)))),
@@ -3077,18 +3068,40 @@ template <typename A = AlVal, typename B = AlVal>
       state,
       al_cons(al_head(dyn), (gid + int64_t{1}))
     );
-  } else if (al_truthy(shad) || al_is_null(vs)) {
-    return xa_gtyp_cont(nullptr, env, kstk, state, dyn);
+  } else if (al_is_null(vs)) {
+    if (al_truthy(strict_p)) {
+      const auto gid = al_tail(dyn);
+      return xa_gtyp_cont(
+        al_list("tp", al_cons(nullptr, al_cat("#mf:", al_str(gid)))),
+        env,
+        kstk,
+        state,
+        al_cons(al_head(dyn), (gid + int64_t{1}))
+      );
+    } else {
+      return xa_gtyp_cont(nullptr, env, kstk, state, dyn);
+    }
   } else {
-    return xa_gtyp_apply_call(
+    const auto ghit = xa_gtyp_raw_signature(acc, state);
+    const auto res = xa_gtyp_apcv_user(
       acc,
       al_list(vs),
       al_list(al_if(al_truthy(adt_p), [&]() { return vt; }, [&]() { return nullptr; })),
       env,
-      kstk,
       state,
-      dyn
+      dyn,
+      int64_t{1},
+      ghit,
+      al_at_c<0>(state),
+      al_at_c<2>(state),
+      al_at_c<3>(state),
+      al_at_c<6>(state)
     );
+    if (al_is_null(kstk) && al_is_null(al_at_c<8>(state))) {
+      return res;
+    } else {
+      return xa_gtyp_cont(al_head(res), env, kstk, state, al_tail(res));
+    }
   }
 }
 
@@ -3234,7 +3247,7 @@ template <typename A = AlVal, typename B = AlVal>
     if (al_truthy(xa_fixnum_fits(e))) {
       return al_cons(al_sym("ok"), "i64");
     } else if ((e >= int64_t{-9223372036854775807LL-1}) && (e <= int64_t{9223372036854775807LL})) {
-      return sexp(al_sym("ok"));
+      return al_cons(al_sym("ok"), "i64b");
     } else {
       return al_cons(al_sym("ok"), "int");
     }

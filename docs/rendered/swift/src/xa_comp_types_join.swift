@@ -727,6 +727,8 @@ func xaGtypMemberKind(_ m: Any?) -> Any? {
             return "struct"
         } else if xaSymLitP(m) != nil {
             return "sym"
+        } else if m == "i64b" {
+            return "int"
         } else {
             return m
         }
@@ -1159,8 +1161,8 @@ func xaGtypNarrowPredType(_ bn: Any?, _ cur: Any?, _ truth: Any?, _ st0: Any?) -
         if (isopt != nil &&
             ((bn == "stringp" && inner == "str") ||
                 (bn == "f64p" && inner == "f64") ||
-                (bn == "numberp" && (inner == "i64" || inner == "int")) ||
-                (bn == "integerp" && (inner == "i64" || inner == "int")) ||
+                (bn == "numberp" && (xaStrIn(inner, "i64", "i64b", "int")) != nil) ||
+                (bn == "integerp" && (xaStrIn(inner, "i64", "i64b", "int")) != nil) ||
                 (bn == "symbolp" && (inner == "sym" || xaSymLitP(inner) != nil)) ||
                 (bn == "slicep" && inner == "slice") ||
                 (bn == "strbufp" && inner == "strbuf") ||
@@ -1215,7 +1217,7 @@ func xaGtypNarrowPredType(_ bn: Any?, _ cur: Any?, _ truth: Any?, _ st0: Any?) -
             return (true, "__err__")
         }
     } else if bn == "numberp" {
-        if (xaStrIn(inner, "i64", "int", "num", "f64")) != nil {
+        if (xaStrIn(inner, "i64", "i64b", "int", "num", "f64")) != nil {
             return (true, inner)
         } else if inner == "__unk__" {
             return (true, "int")
@@ -1225,7 +1227,7 @@ func xaGtypNarrowPredType(_ bn: Any?, _ cur: Any?, _ truth: Any?, _ st0: Any?) -
     } else if bn == "integerp" {
         if inner == "i64" {
             return (true, "i64")
-        } else if (inner == "int" || inner == "num") {
+        } else if (xaStrIn(inner, "i64b", "int", "num")) != nil {
             return (true, "int")
         } else if (xaGtypNarrowScalarOkP(inner, "int")) != nil {
             return (true, "int")
@@ -1233,7 +1235,8 @@ func xaGtypNarrowPredType(_ bn: Any?, _ cur: Any?, _ truth: Any?, _ st0: Any?) -
             return (true, "__err__")
         }
     } else if bn == "fixnump" {
-        if ((xaStrIn(inner, "i64", "int", "num")) != nil || (xaGtypNarrowScalarOkP(inner, "i64")) != nil) {
+        if ((xaStrIn(inner, "i64", "i64b", "int", "num")) != nil ||
+            (xaGtypNarrowScalarOkP(inner, "i64")) != nil) {
             return (true, "i64")
         } else {
             return (true, "__err__")
@@ -3722,8 +3725,9 @@ func xaGtypEvalAppend(_ arg_vals: Any?, _ dyn: Any?, _ strictP: Any?) -> Any? {
             let dyn1 = jr.1
             if jt == "__het__" {
                 let uj = xaGtypAppendJoinStrict(elems.1, elems.0, dyn)
-                if uj.0 == nil {
-                    return (xaGtypMkH("list", nil, xaGtypAppendObl(arg_vals, dyn.0, nil)), dyn)
+                if (uj.0 == nil || xaGtypJaP(uj.0) != nil) {
+                    let closed = xaGtypMkOr(xaGtypResolveList(elems, uj.1.0, nil))
+                    return (xaGtypAppendKeepNeg(["g", "list", [closed]], arg_vals, uj.1.0), uj.1)
                 } else {
                     return (xaGtypAppendKeepNeg(["g", "list", [uj.0]], arg_vals, uj.1.0), uj.1)
                 }
@@ -3882,6 +3886,7 @@ func xaGtypNonNumLoop(_ stk: Any?) -> Any? {
         if (t0 == nil ||
             t0 == "__err__" ||
             t0 == "i64" ||
+            t0 == "i64b" ||
             t0 == "f64" ||
             t0 == "int" ||
             t0 == "num" ||

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 121 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -971,6 +971,82 @@ inline std::string al_string_downcase(std::string s) {
       }();
     }
   );
+}
+
+/// True under `--strict-types` when type `r` carries a typed `(pid M)`, nominal newtype, or function type that
+/// container/control-flow lookups must preserve instead of erasing to gradual `any`.
+[[nodiscard]] AlVal xa_gtyp_strict_keep_val_p(auto r, auto subst) {
+  return al_and(
+    xa_gtyp_subst_strict_p(subst),
+    [&]() -> AlVal {
+      return al_or(
+        xa_gtyp_type_has_typed_pid_p(r, subst),
+        [&]() -> AlVal {
+          return al_or(
+            xa_gtyp_strict_any_nt_p(al_list(r), subst),
+            [&]() -> AlVal {
+              return xa_gtyp_type_has_fn_p(r, subst);
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
+/// True under `--strict-types` when any type in `ts` carries a typed `(pid M)`, nominal newtype, or function type.
+[[nodiscard]] AlVal xa_gtyp_strict_any_keep_p(auto ts, auto subst) {
+  return al_and(
+    xa_gtyp_subst_strict_p(subst),
+    [&]() -> AlVal {
+      return al_or(
+        xa_gtyp_any_typed_pid_p(ts, subst),
+        [&]() -> AlVal {
+          return al_or(
+            xa_gtyp_strict_any_nt_p(ts, subst),
+            [&]() -> AlVal {
+              return xa_gtyp_any_fn_p(ts, subst);
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
+/// Extracts `(keys . vals)` from a list of pair types `("g" "pair" (K V))`, returning nil if any element is not a 2-slot pair.
+[[nodiscard]] AlVal xa_gtyp_pair_list_kvs(auto xs, auto subst, auto ks, auto vs) {
+  if (al_is_null(xs)) {
+    return al_cons(al_reverse(ks), al_reverse(vs));
+  } else {
+    const auto d = xa_gtyp_deref(al_head(xs), subst);
+    if (al_is_pair(d) &&
+      al_equal(al_head(d), "g") &&
+      al_equal(al_nth(int64_t{1}, d), "pair") &&
+      al_equal(xa_list_len(al_nth(int64_t{2}, d)), int64_t{2})) {
+      return xa_gtyp_pair_list_kvs(
+        al_tail(xs),
+        subst,
+        al_cons(al_nth(int64_t{0}, al_nth(int64_t{2}, d)), ks),
+        al_cons(al_nth(int64_t{1}, al_nth(int64_t{2}, d)), vs)
+      );
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Under `--strict-types`, types `(map-from-pairs xs)` on a heterogeneous pair list `("h" "list" lits)` by closing
+/// the key and value unions into `(map K V)` instead of erasing to untyped `map`; returns nil when elements are not pairs.
+[[nodiscard]] AlVal xa_gtyp_map_from_pairs_hlist(auto lits, auto state, auto dyn) {
+  const auto kvs = xa_gtyp_pair_list_kvs(lits, al_head(dyn), nullptr, nullptr);
+  if (al_is_null(kvs)) {
+    return nullptr;
+  } else {
+    const auto kr = xa_gtyp_close_or_join(al_head(kvs), state, dyn);
+    const auto vr = xa_gtyp_close_or_join(al_tail(kvs), state, al_tail(kr));
+    return al_cons(al_list("g", "map", al_list(al_head(kr), al_head(vr))), al_tail(vr));
+  }
 }
 
 /// Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
@@ -2179,9 +2255,10 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Collects element types from `append` operands that are typed lists `("g" "list" (E))`, proper `("g" "pair" ...)`
-/// spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`, returning `(elems . t)` when any element carries
-/// a typed `(pid M)` or rigid `("tp" ...)`, else `nil`.
+/// Collects element types from `append` operands that are typed lists `("g" "list" (E))`, heterogeneous list literals
+/// `("h" "list" lits)`, proper `("g" "pair" ...)` spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`,
+/// returning `(elems . t)` when any element carries a typed `(pid M)`, rigid `("tp" ...)`, nominal newtype, or function
+/// type under `--strict-types`, else `nil`.
 [[nodiscard]] AlVal xa_gtyp_append_strict_elems(auto xs, auto subst, auto acc, auto has_strict) {
   if (al_is_null(xs)) {
     if (al_truthy(has_strict)) {
@@ -2213,9 +2290,30 @@ inline std::string al_string_downcase(std::string s) {
           has_strict,
           [&]() -> AlVal {
             return al_or(
-              xa_gtyp_type_has_typed_pid_p(el, subst),
+              xa_gtyp_strict_keep_val_p(el, subst),
               [&]() -> AlVal {
                 return xa_gtyp_type_has_tp_p(el, subst);
+              }
+            );
+          }
+        )
+      );
+    } else if (al_is_pair(d) &&
+      al_equal(al_head(d), "h") &&
+      al_equal(al_nth(int64_t{1}, d), "list") &&
+      al_is_pair(xa_nth_safe(int64_t{2}, d))) {
+      const auto lits = xa_nth_safe(int64_t{2}, d);
+      return xa_gtyp_append_strict_elems(
+        al_tail(xs),
+        subst,
+        xa_rev_prepend(lits, acc),
+        al_or(
+          has_strict,
+          [&]() -> AlVal {
+            return al_or(
+              xa_gtyp_strict_any_keep_p(lits, subst),
+              [&]() -> AlVal {
+                return xa_gtyp_any_tp_p(lits, subst);
               }
             );
           }
@@ -2236,6 +2334,11 @@ inline std::string al_string_downcase(std::string s) {
           al_equal(al_nth(int64_t{1}, tl), "list") &&
           al_equal(xa_list_len(al_nth(int64_t{2}, tl)), int64_t{1})) {
           return al_cons(al_head(al_nth(int64_t{2}, tl)), es);
+        } else if (al_is_pair(tl) &&
+          al_equal(al_head(tl), "h") &&
+          al_equal(al_nth(int64_t{1}, tl), "list") &&
+          al_is_pair(xa_nth_safe(int64_t{2}, tl))) {
+          return xa_append_fast(xa_nth_safe(int64_t{2}, tl), es);
         } else if (al_equal(xa_gtyp_tp_ref_kind(tl), "pair")) {
           return al_cons(xa_gtyp_tp_elem(tl, "#e"), es);
         } else {
@@ -2253,7 +2356,7 @@ inline std::string al_string_downcase(std::string s) {
             has_strict,
             [&]() -> AlVal {
               return al_or(
-                xa_gtyp_any_typed_pid_p(all, subst),
+                xa_gtyp_strict_any_keep_p(all, subst),
                 [&]() -> AlVal {
                   return xa_gtyp_any_tp_p(all, subst);
                 }
@@ -3514,6 +3617,7 @@ inline std::string al_string_downcase(std::string s) {
         return nullptr;
       }
     } else if (al_truthy(xa_gtyp_type_has_typed_pid_p(el, sub)) ||
+      al_truthy(xa_gtyp_strict_keep_val_p(el, sub)) ||
       (al_truthy(al_at_c<10>(state)) && al_truthy(xa_gtyp_type_has_tp_p(el, sub)))) {
       return al_cons(al_list("g", "list", al_list(el)), dyn1);
     } else {
@@ -3538,13 +3642,14 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-/// typed `(pid M)` (directly or nested), returns `(tuple sym (or R str))` so `(at r 1)` cannot erase the protocol.
+/// typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
+/// `(at r 1)` cannot erase the result type to gradual `any`.
 [[nodiscard]] AlVal xa_gtyp_xatry_ret(auto ft, auto state, auto subst) {
   const auto d = xa_gtyp_deref(ft, subst);
   if (al_truthy(al_at_c<10>(state)) &&
     al_is_pair(d) &&
     al_equal(al_head(d), "fn") &&
-    al_truthy(xa_gtyp_type_has_typed_pid_p(al_nth(int64_t{2}, d), subst))) {
+    al_truthy(xa_gtyp_strict_keep_val_p(al_nth(int64_t{2}, d), subst))) {
     return al_list(
       "g",
       "tuple",
@@ -3559,7 +3664,7 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Continuation handler for `xa-gtyp-cont-at` kind-12 frames (`xa-try`, `catch-return`, `return-val`): runs
-/// `xa-gtyp-chk-any-args` and preserves typed-pid results of `xa-try` under `--strict-types`.
+/// `xa-gtyp-chk-any-args` and preserves strict results of `xa-try` under `--strict-types`.
 [[nodiscard]] AlVal xa_gtyp_cont_at_12(auto val, auto fr, auto rem, auto state, auto dyn) {
   const auto dyn1 = xa_gtyp_chk_any_args(al_at_c<3>(fr), al_list(val), state, dyn);
   const auto rt = al_if(al_equal(al_at_c<3>(fr), "xa-try"), [&]() { return xa_gtyp_xatry_ret(val, state, al_head(dyn1)); }, [&]() { return al_at_c<1>(fr); });
@@ -3599,7 +3704,8 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Common type of all field types when they are equal, closing heterogeneous closed records carrying typed `(pid M)`
-/// protocols to `(or ...)` so widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
+/// protocols (or nominal newtypes, function types, or rigid type parameters under `--strict-types`) to `(or ...)` so
+/// widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
 [[nodiscard]] AlVal xa_gtrec_common_type_close(auto fields, auto subst) {
   const auto ct = xa_gtrec_common_type_loop(
     al_tail(fields),
@@ -3610,7 +3716,8 @@ inline std::string al_string_downcase(std::string s) {
     return ct;
   } else {
     const auto ftys = xa_gtrec_field_types(fields, nullptr);
-    if (al_truthy(xa_gtyp_any_typed_pid_p(ftys, subst))) {
+    if (al_truthy(xa_gtyp_any_typed_pid_p(ftys, subst)) ||
+      al_truthy(xa_gtyp_strict_any_keep_p(ftys, subst))) {
       return xa_gtyp_mk_or(xa_gtyp_resolve_list(ftys, subst, nullptr));
     } else {
       return nullptr;

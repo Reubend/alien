@@ -2416,14 +2416,11 @@ xa_gtyp_mfld_spec(Args) ->
         false -> nil
     end.
 
-%% Types an ADT `match` field binder exactly as the generated accessor call `(acc v)` would be typed, so the binder
-%% carries the variant's declared (instantiated, effect-parameterized) field type with zero runtime cost. A matched
-%% value whose static type is not the variant's ADT (`struct:T` / `("g" T ...)`) is passed as `any`, the accessor's
-%% own erased typing (an unknown effect charges `!dyn`); under `--strict-types`, rigid type parameters evaluate `rhs`
-%% directly (preserving opaque `<a#e>`), a known non-ADT scrutinee (a vector or union the variant test may meet as a
-%% forgery) and a shadowed-accessor one carrying typed `(pid M)` or rigid parameters bind a fresh opaque rigid type
-%% instead of `any`. A matched union holding a newtype over the ADT is refused (`xa-mty-chk-nom-member`): the variant
-%% test passes the newtype's erased values too.
+%% Types an ADT `match` field binder directly against the generated accessor's module signature (`xa-gtyp-apcv-user`),
+%% bypassing local lexical shadowing of `acc` because runtime projection lowers to `__xa_b_vec-ref` and never calls
+%% the shadowed local. Under `--strict-types`, rigid type parameters evaluate `rhs` directly, while a non-ADT scrutinee
+%% or missing accessor binds a fresh opaque rigid type instead of `any`. A matched union holding a newtype over the
+%% ADT is refused (`xa-mty-chk-nom-member`): the variant test passes the newtype's erased values too.
 xa_gtyp_eval_mfld(Rhs, Spec, Env, Kstk, State, Dyn) ->
     Vs = case ((is_list(Rhs) andalso Rhs =/= []) andalso
         al_pairp(al_cdr(Rhs)) andalso
@@ -2444,7 +2441,6 @@ xa_gtyp_eval_mfld(Rhs, Spec, Env, Kstk, State, Dyn) ->
     end,
     AdtP = ((is_list(Vt) andalso (Vt =:= ("struct:" ++ Tname))) orelse
         ((is_list(Vt) andalso Vt =/= []) andalso (al_car(Vt) =:= "g") andalso (al_nth(1, Vt) =:= Tname))),
-    Shad = (not al_null(xa_avl_get(Acc, al_car(Env)))),
     StrictP = al_at(State, 10),
     _Nt = case (al_truthy(AdtP) orelse (Vt =:= nil orelse Vt =:= [])) of
         true -> true;
@@ -2452,12 +2448,7 @@ xa_gtyp_eval_mfld(Rhs, Spec, Env, Kstk, State, Dyn) ->
     end,
     case (al_truthy(StrictP) andalso (is_list(Vt) andalso Vt =/= []) andalso (al_car(Vt) =:= "tp")) of
         true -> xa_gtyp_eval(Rhs, Env, Kstk, State, Dyn);
-        false -> case (al_truthy(StrictP) andalso
-            (not (Vt =:= nil orelse Vt =:= [])) andalso
-            ((not al_truthy(AdtP)) orelse
-                (al_truthy(Shad) andalso
-                    (al_truthy(xa_gtyp_type_has_typed_pid_p(Vt, al_car(Dyn))) orelse
-                        al_truthy(xa_gtyp_type_has_tp_p(Vt, al_car(Dyn))))))) of
+        false -> case (al_truthy(StrictP) andalso (not (Vt =:= nil orelse Vt =:= [])) andalso (not al_truthy(AdtP))) of
             true -> Gid = al_cdr(Dyn),
             xa_gtyp_cont(
                 ["tp", al_cons(nil, ("#mf:" ++ al_str(Gid)))],
@@ -2466,9 +2457,21 @@ xa_gtyp_eval_mfld(Rhs, Spec, Env, Kstk, State, Dyn) ->
                 State,
                 al_cons(al_car(Dyn), (Gid + 1))
             );
-            false -> case (al_truthy(Shad) orelse (Vs =:= nil orelse Vs =:= [])) of
-                true -> xa_gtyp_cont(nil, Env, Kstk, State, Dyn);
-                false -> xa_gtyp_apply_call(
+            false -> case (Vs =:= nil orelse Vs =:= []) of
+                true -> case al_truthy(StrictP) of
+                    true ->
+                        Gid_1 = al_cdr(Dyn),
+                        xa_gtyp_cont(
+                            ["tp", al_cons(nil, ("#mf:" ++ al_str(Gid_1)))],
+                            Env,
+                            Kstk,
+                            State,
+                            al_cons(al_car(Dyn), (Gid_1 + 1))
+                        );
+                    false -> xa_gtyp_cont(nil, Env, Kstk, State, Dyn)
+                end;
+                false -> Ghit = xa_gtyp_raw_signature(Acc, State),
+                Res = xa_gtyp_apcv_user(
                     Acc,
                     [Vs],
                     [
@@ -2478,10 +2481,19 @@ xa_gtyp_eval_mfld(Rhs, Spec, Env, Kstk, State, Dyn) ->
                         end
                     ],
                     Env,
-                    Kstk,
                     State,
-                    Dyn
-                )
+                    Dyn,
+                    1,
+                    Ghit,
+                    al_at(State, 0),
+                    al_at(State, 2),
+                    al_at(State, 3),
+                    al_at(State, 6)
+                ),
+                case ((Kstk =:= nil orelse Kstk =:= []) andalso al_null(al_at(State, 8))) of
+                    true -> Res;
+                    false -> xa_gtyp_cont(al_car(Res), Env, Kstk, State, al_cdr(Res))
+                end
             end
         end
     end.
@@ -2597,7 +2609,7 @@ xa_gtyp_try_atom_val(E, Lex) ->
                 true -> case al_truthy(xa_fixnum_fits(E)) of
                     true -> [ok | "i64"];
                     false -> case ((E >= -9223372036854775808) andalso (E =< 9223372036854775807)) of
-                        true -> [ok];
+                        true -> [ok | "i64b"];
                         false -> [ok | "int"]
                     end
                 end;

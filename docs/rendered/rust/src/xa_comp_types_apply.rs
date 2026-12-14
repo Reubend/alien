@@ -2023,14 +2023,11 @@ pub fn xa_gtyp_mfld_spec(args: Val) -> Val {
     }
 }
 
-/// Types an ADT `match` field binder exactly as the generated accessor call `(acc v)` would be typed, so the binder
-/// carries the variant's declared (instantiated, effect-parameterized) field type with zero runtime cost. A matched
-/// value whose static type is not the variant's ADT (`struct:T` / `("g" T ...)`) is passed as `any`, the accessor's
-/// own erased typing (an unknown effect charges `!dyn`); under `--strict-types`, rigid type parameters evaluate `rhs`
-/// directly (preserving opaque `<a#e>`), a known non-ADT scrutinee (a vector or union the variant test may meet as a
-/// forgery) and a shadowed-accessor one carrying typed `(pid M)` or rigid parameters bind a fresh opaque rigid type
-/// instead of `any`. A matched union holding a newtype over the ADT is refused (`xa-mty-chk-nom-member`): the variant
-/// test passes the newtype's erased values too.
+/// Types an ADT `match` field binder directly against the generated accessor's module signature (`xa-gtyp-apcv-user`),
+/// bypassing local lexical shadowing of `acc` because runtime projection lowers to `__xa_b_vec-ref` and never calls
+/// the shadowed local. Under `--strict-types`, rigid type parameters evaluate `rhs` directly, while a non-ADT scrutinee
+/// or missing accessor binds a fresh opaque rigid type instead of `any`. A matched union holding a newtype over the
+/// ADT is refused (`xa-mty-chk-nom-member`): the variant test passes the newtype's erased values too.
 pub fn xa_gtyp_eval_mfld(rhs: Val, spec: Val, env: Val, kstk: Val, state: Val, dyn_: Val) -> Val {
     let vs = if (pairp(rhs) && pairp(tail(rhs)) && symbolp(nth(1, rhs)) && (!((nth(1, rhs)).is_none()))) {
         nth(1, rhs)
@@ -2045,7 +2042,6 @@ pub fn xa_gtyp_eval_mfld(rhs: Val, spec: Val, env: Val, kstk: Val, state: Val, d
         (stringp(vt) && (vt == concat("struct:", tname))) ||
         (pairp(vt) && ((head(vt) == "g") && (nth(1, vt) == tname)))
     );
-    let shad = (!((xa_avl_get(acc, head(env))).is_none()));
     let strict_p = state[10];
     let _nt = if (al_truthy(&(adt_p)) || vt.is_none()) {
         true
@@ -2054,12 +2050,7 @@ pub fn xa_gtyp_eval_mfld(rhs: Val, spec: Val, env: Val, kstk: Val, state: Val, d
     };
     if (al_truthy(&(strict_p)) && pairp(vt) && (head(vt) == "tp")) {
         xa_gtyp_eval(rhs, env, kstk, state, dyn_)
-    } else if (al_truthy(&(strict_p)) &&
-        (!vt.is_none()) &&
-        ((!al_truthy(&(adt_p))) ||
-            (al_truthy(&(shad)) &&
-                (al_truthy(&(xa_gtyp_type_has_typed_pid_p(vt, head(dyn_)))) ||
-                    al_truthy(&(xa_gtyp_type_has_tp_p(vt, head(dyn_)))))))) {
+    } else if (al_truthy(&(strict_p)) && (!vt.is_none()) && (!al_truthy(&(adt_p)))) {
         let gid = tail(dyn_);
         xa_gtyp_cont(
             vec!["tp", cons(None, concat("#mf:", gid.to_string()))],
@@ -2068,10 +2059,27 @@ pub fn xa_gtyp_eval_mfld(rhs: Val, spec: Val, env: Val, kstk: Val, state: Val, d
             state,
             cons(head(dyn_), (gid + 1))
         )
-    } else if (al_truthy(&(shad)) || vs.is_none()) {
-        xa_gtyp_cont(None, env, kstk, state, dyn_)
+    } else if vs.is_none() {
+        if al_truthy(&(strict_p)) {
+            let gid = tail(dyn_);
+            xa_gtyp_cont(
+                vec!["tp", cons(None, concat("#mf:", gid.to_string()))],
+                env,
+                kstk,
+                state,
+                cons(head(dyn_), (gid + 1))
+            )
+        } else {
+            xa_gtyp_cont(None, env, kstk, state, dyn_)
+        }
     } else {
-        xa_gtyp_apply_call(acc, vec![vs], vec![(if al_truthy(&(adt_p)) { vt } else { None })], env, kstk, state, dyn_)
+        let ghit = xa_gtyp_raw_signature(acc, state);
+        let res = xa_gtyp_apcv_user(acc, vec![vs], vec![(if al_truthy(&(adt_p)) { vt } else { None })], env, state, dyn_, 1, ghit, state[0], state[2], state[3], state[6]);
+        if (kstk.is_none() && state[8].is_none()) {
+            res
+        } else {
+            xa_gtyp_cont(head(res), env, kstk, state, tail(res))
+        }
     }
 }
 
@@ -2178,7 +2186,7 @@ pub fn xa_gtyp_try_atom_val(e: Val, lex: Val) -> Val {
         if al_truthy(&(xa_fixnum_fits(e))) {
             cons(sym("ok"), "i64")
         } else if ((e >= -9223372036854775808) && (e <= 9223372036854775807)) {
-            vec![sym("ok")]
+            cons(sym("ok"), "i64b")
         } else {
             cons(sym("ok"), "int")
         }

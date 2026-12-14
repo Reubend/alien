@@ -1640,12 +1640,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_and(
         (!al_is_null(spec)),
         [&]() -> AlVal {
-          return al_and(
-            al_is_null(xa_sb_has_p(al_str(al_head(spec)), bnd)),
-            [&]() -> AlVal {
-              return xa_fncap_fn_ret_evars_p(al_str(al_head(spec)), stypes);
-            }
-          );
+          return xa_fncap_fn_ret_evars_p(al_str(al_head(spec)), stypes);
         }
       ),
       [&]() -> AlVal {

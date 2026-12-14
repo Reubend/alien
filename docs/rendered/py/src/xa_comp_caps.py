@@ -975,15 +975,7 @@ def xa_fncap_eff_tracked_p(e, bnd, stypes, depth):
     elif (al_equal(str(head(e)), "__xa_uniq") and pairp(tail(tail(e)))):
         spec = xa_gtyp_mfld_spec(tail(e))
         return al_or(
-            (
-                (
-                    xa_fncap_fn_ret_evars_p(str(head(spec)), stypes)
-                    if (xa_sb_has_p(str(head(spec)), bnd) is None)
-                    else None
-                )
-                if (not (spec is None))
-                else None
-            ),
+            (xa_fncap_fn_ret_evars_p(str(head(spec)), stypes) if (not (spec is None)) else None),
             lambda: xa_fncap_eff_tracked_p(nth(2, e), bnd, stypes, (depth + 1))
         )
     else:

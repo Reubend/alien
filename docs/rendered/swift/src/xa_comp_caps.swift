@@ -1009,9 +1009,7 @@ func xaFncapEffTrackedP(_ e: Any?, _ bnd: Any?, _ stypes: Any?, _ depth: Any?) -
         return true
     } else if (String(e.0) == "__xa_uniq" && pairp(e.1.1)) {
         let spec = xaGtypMfldSpec(e.1)
-        return ((spec != nil &&
-                (xaSbHasP(String(spec.0), bnd)) == nil &&
-                (xaFncapFnRetEvarsP(String(spec.0), stypes)) != nil) ||
+        return ((spec != nil && (xaFncapFnRetEvarsP(String(spec.0), stypes)) != nil) ||
             (xaFncapEffTrackedP(nth(2, e), bnd, stypes, depth + 1)) != nil)
     } else {
         let hn = stringDowncase(String(e.0))

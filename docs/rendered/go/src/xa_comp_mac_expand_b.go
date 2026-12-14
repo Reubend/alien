@@ -2348,7 +2348,7 @@ func xaFevTchkEv(e any, tenv any, fnMap any, req any, kstk any) any {
 				d := xaTypIntLitType(e)
 				if alEqual(d, 1) {
 					return "i64"
-				} else if alEqual(d, 0) {
+				} else if (alEqual(d, 0) || alEqual(d, "i64b")) {
 					return "any"
 				} else {
 					return "int"
@@ -2397,7 +2397,7 @@ func xaFevTchkEv(e any, tenv any, fnMap any, req any, kstk any) any {
 						d := xaTypIntLitType(q)
 						if alEqual(d, 1) {
 							return "i64"
-						} else if alEqual(d, 0) {
+						} else if (alEqual(d, 0) || alEqual(d, "i64b")) {
 							return "any"
 						} else {
 							return "int"

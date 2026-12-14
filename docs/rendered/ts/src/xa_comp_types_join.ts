@@ -753,6 +753,8 @@ export function xaGtypMemberKind(m: unknown): unknown {
       return "struct";
     } else if (al_truthy(xaSymLitP(m))) {
       return "sym";
+    } else if (al_equal(m, "i64b")) {
+      return "int";
     } else {
       return m;
     }
@@ -1238,8 +1240,8 @@ export function xaGtypNarrowPredType(bn: unknown, cur: unknown, truth: unknown, 
     if ((al_truthy(isopt) &&
       ((al_equal(bn, "stringp") && al_equal(inner, "str")) ||
         (al_equal(bn, "f64p") && al_equal(inner, "f64")) ||
-        (al_equal(bn, "numberp") && (al_equal(inner, "i64") || al_equal(inner, "int"))) ||
-        (al_equal(bn, "integerp") && (al_equal(inner, "i64") || al_equal(inner, "int"))) ||
+        (al_equal(bn, "numberp") && al_truthy(xaStrIn(inner, "i64", "i64b", "int"))) ||
+        (al_equal(bn, "integerp") && al_truthy(xaStrIn(inner, "i64", "i64b", "int"))) ||
         (al_equal(bn, "symbolp") && (al_equal(inner, "sym") || al_truthy(xaSymLitP(inner)))) ||
         (al_equal(bn, "slicep") && al_equal(inner, "slice")) ||
         (al_equal(bn, "strbufp") && al_equal(inner, "strbuf")) ||
@@ -1302,7 +1304,7 @@ export function xaGtypNarrowPredType(bn: unknown, cur: unknown, truth: unknown, 
       return cons(true, "__err__");
     }
   } else if (al_equal(bn, "numberp")) {
-    if (al_truthy(xaStrIn(inner, "i64", "int", "num", "f64"))) {
+    if (al_truthy(xaStrIn(inner, "i64", "i64b", "int", "num", "f64"))) {
       return cons(true, inner);
     } else if (al_equal(inner, "__unk__")) {
       return cons(true, "int");
@@ -1312,7 +1314,7 @@ export function xaGtypNarrowPredType(bn: unknown, cur: unknown, truth: unknown, 
   } else if (al_equal(bn, "integerp")) {
     if (al_equal(inner, "i64")) {
       return cons(true, "i64");
-    } else if ((al_equal(inner, "int") || al_equal(inner, "num"))) {
+    } else if (al_truthy(xaStrIn(inner, "i64b", "int", "num"))) {
       return cons(true, "int");
     } else if (al_truthy(xaGtypNarrowScalarOkP(inner, "int"))) {
       return cons(true, "int");
@@ -1320,7 +1322,7 @@ export function xaGtypNarrowPredType(bn: unknown, cur: unknown, truth: unknown, 
       return cons(true, "__err__");
     }
   } else if (al_equal(bn, "fixnump")) {
-    if ((al_truthy(xaStrIn(inner, "i64", "int", "num")) ||
+    if ((al_truthy(xaStrIn(inner, "i64", "i64b", "int", "num")) ||
       al_truthy(xaGtypNarrowScalarOkP(inner, "i64")))) {
       return cons(true, "i64");
     } else {
@@ -4022,8 +4024,9 @@ export function xaGtypEvalAppend(arg_vals: unknown, dyn: unknown, strictP: unkno
       const dyn1 = tail(jr);
       if (al_equal(jt, "__het__")) {
         const uj = xaGtypAppendJoinStrict(tail(elems), head(elems), dyn);
-        if ((head(uj) === null)) {
-          return cons(xaGtypMkH("list", null, xaGtypAppendObl(arg_vals, head(dyn), null)), dyn);
+        if (((head(uj) === null) || al_truthy(xaGtypJaP(head(uj))))) {
+          const closed = xaGtypMkOr(xaGtypResolveList(elems, head(tail(uj)), null));
+          return cons(xaGtypAppendKeepNeg(["g", "list", [closed]], arg_vals, head(tail(uj))), tail(uj));
         } else {
           return cons(xaGtypAppendKeepNeg(["g", "list", [head(uj)]], arg_vals, head(tail(uj))), tail(uj));
         }
@@ -4180,6 +4183,7 @@ export function xaGtypNonNumLoop(stk: unknown): unknown {
     if (((t0 === null) ||
       al_equal(t0, "__err__") ||
       al_equal(t0, "i64") ||
+      al_equal(t0, "i64b") ||
       al_equal(t0, "f64") ||
       al_equal(t0, "int") ||
       al_equal(t0, "num") ||

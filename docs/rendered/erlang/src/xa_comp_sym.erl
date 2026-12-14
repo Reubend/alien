@@ -1027,31 +1027,38 @@ xa_typ_compat_some_p(Ms, Tk) ->
     end.
 
 %% Exact-integer and numeric widening lattice shared by unification, container element positions and branch
-%% joins: `i64 <: int <: num` and `f64 <: num` hold one way only, so narrowing (`int -> i64`, `num -> int`,
-%% `num -> f64`) stays statically rejected and only a predicate refinement recovers the narrower type.
+%% joins: `i64 <: int <: num` and `f64 <: num` hold one way only, while signed 62..64-bit integer literals
+%% (`"i64b"`) widen to `i64`, `int`, and `num` without matching non-numeric types or nominal newtypes.
 xa_gtyp_num_widen_ok_p(T1, T2) ->
     case (T2 =:= "num") of
-        true -> xa_str_in(T1, "i64", "int", "f64", "num");
+        true -> xa_str_in(T1, "i64", "i64b", "int", "f64", "num");
         false -> case (T2 =:= "int") of
-            true -> xa_str_in(T1, "i64", "int");
-            false -> nil
+            true -> xa_str_in(T1, "i64", "i64b", "int");
+            false -> case (T2 =:= "i64") of
+                true -> (T1 =:= "i64b");
+                false -> nil
+            end
         end
     end.
 
-%% Tests whether a normalized base name is one of the four numeric scalars.
+%% Tests whether a normalized base name is one of the numeric scalars (including signed 64-bit literals `"i64b"`).
 xa_gtyp_num_base_p(S) ->
-    xa_str_in(S, "i64", "int", "f64", "num").
+    xa_str_in(S, "i64", "i64b", "int", "f64", "num").
 
-%% Least upper bound of two numeric scalar bases, or `nil` when the pair has no `int`/`num` member (keeping the
-%% legacy `i64` vs `f64` join, which widens to gradual `any` rather than collapsing to `num`).
+%% Least upper bound of two numeric scalar bases, or `nil` when the pair has no exact-integer/num join (keeping
+%% the legacy `i64` vs `f64` join, while joining `"i64"` and `"i64b"` to `"i64"`).
 xa_gtyp_num_join_base(S1, S2) ->
     case al_null(case al_truthy(xa_gtyp_num_base_p(S1)) of true -> xa_gtyp_num_base_p(S2); false -> nil end) of
         true -> nil;
-        false -> case (al_null(xa_str_in(S1, "int", "num")) andalso al_null(xa_str_in(S2, "int", "num"))) of
-            true -> nil;
-            false -> case (al_truthy(xa_str_in(S1, "i64", "int")) andalso al_truthy(xa_str_in(S2, "i64", "int"))) of
-                true -> "int";
-                false -> "num"
+        false -> case (al_truthy(xa_str_in(S1, "i64", "i64b")) andalso al_truthy(xa_str_in(S2, "i64", "i64b"))) of
+            true -> "i64";
+            false -> case (al_null(xa_str_in(S1, "int", "num")) andalso al_null(xa_str_in(S2, "int", "num"))) of
+                true -> nil;
+                false -> case (al_truthy(xa_str_in(S1, "i64", "i64b", "int")) andalso
+                    al_truthy(xa_str_in(S2, "i64", "i64b", "int"))) of
+                    true -> "int";
+                    false -> "num"
+                end
             end
         end
     end.

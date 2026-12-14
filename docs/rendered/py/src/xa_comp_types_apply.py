@@ -1868,14 +1868,11 @@ def xa_gtyp_mfld_spec(args):
     else:
         return None
 
-# Types an ADT `match` field binder exactly as the generated accessor call `(acc v)` would be typed, so the binder
-# carries the variant's declared (instantiated, effect-parameterized) field type with zero runtime cost. A matched
-# value whose static type is not the variant's ADT (`struct:T` / `("g" T ...)`) is passed as `any`, the accessor's
-# own erased typing (an unknown effect charges `!dyn`); under `--strict-types`, rigid type parameters evaluate `rhs`
-# directly (preserving opaque `<a#e>`), a known non-ADT scrutinee (a vector or union the variant test may meet as a
-# forgery) and a shadowed-accessor one carrying typed `(pid M)` or rigid parameters bind a fresh opaque rigid type
-# instead of `any`. A matched union holding a newtype over the ADT is refused (`xa-mty-chk-nom-member`): the variant
-# test passes the newtype's erased values too.
+# Types an ADT `match` field binder directly against the generated accessor's module signature (`xa-gtyp-apcv-user`),
+# bypassing local lexical shadowing of `acc` because runtime projection lowers to `__xa_b_vec-ref` and never calls
+# the shadowed local. Under `--strict-types`, rigid type parameters evaluate `rhs` directly, while a non-ADT scrutinee
+# or missing accessor binds a fresh opaque rigid type instead of `any`. A matched union holding a newtype over the
+# ADT is refused (`xa-mty-chk-nom-member`): the variant test passes the newtype's erased values too.
 def xa_gtyp_eval_mfld(rhs, spec, env, kstk, state, dyn):
     vs = (
         nth(1, rhs)
@@ -1890,7 +1887,6 @@ def xa_gtyp_eval_mfld(rhs, spec, env, kstk, state, dyn):
         (stringp(vt) and al_equal(vt, ("struct:" + tname))) or
         (pairp(vt) and (al_equal(head(vt), "g") and al_equal(nth(1, vt), tname)))
     )
-    shad = al_bool((not (xa_avl_get(acc, head(env)) is None)))
     strict_p = state[10]
     _nt = (
         True
@@ -1899,18 +1895,22 @@ def xa_gtyp_eval_mfld(rhs, spec, env, kstk, state, dyn):
     )
     if (al_truthy(strict_p) and pairp(vt) and al_equal(head(vt), "tp")):
         return xa_gtyp_eval(rhs, env, kstk, state, dyn)
-    elif (al_truthy(strict_p) and
-        (not (vt is None)) and
-        ((not al_truthy(adt_p)) or
-            (al_truthy(shad) and
-                (al_truthy(xa_gtyp_type_has_typed_pid_p(vt, head(dyn))) or
-                    al_truthy(xa_gtyp_type_has_tp_p(vt, head(dyn))))))):
+    elif (al_truthy(strict_p) and (not (vt is None)) and (not al_truthy(adt_p))):
         gid = tail(dyn)
         return xa_gtyp_cont(["tp", cons(None, ("#mf:" + str(gid)))], env, kstk, state, cons(head(dyn), (gid + 1)))
-    elif (al_truthy(shad) or (vs is None)):
-        return xa_gtyp_cont(None, env, kstk, state, dyn)
+    elif (vs is None):
+        if al_truthy(strict_p):
+            gid = tail(dyn)
+            return xa_gtyp_cont(["tp", cons(None, ("#mf:" + str(gid)))], env, kstk, state, cons(head(dyn), (gid + 1)))
+        else:
+            return xa_gtyp_cont(None, env, kstk, state, dyn)
     else:
-        return xa_gtyp_apply_call(acc, [vs], [(vt if al_truthy(adt_p) else None)], env, kstk, state, dyn)
+        ghit = xa_gtyp_raw_signature(acc, state)
+        res = xa_gtyp_apcv_user(acc, [vs], [(vt if al_truthy(adt_p) else None)], env, state, dyn, 1, ghit, state[0], state[2], state[3], state[6])
+        if ((kstk is None) and (state[8] is None)):
+            return res
+        else:
+            return xa_gtyp_cont(head(res), env, kstk, state, tail(res))
 
 # Checks a typed uniqueness/let-annotation wrapper (including bidirectional typed-lambda, effect, and branch checks),
 # preserving parameter static types across contract snapshot wrappers.
@@ -2014,7 +2014,7 @@ def xa_gtyp_try_atom_val(e, lex):
         if al_truthy(xa_fixnum_fits(e)):
             return cons(sym("ok"), "i64")
         elif ((e >= -9223372036854775808) and (e <= 9223372036854775807)):
-            return [sym("ok")]
+            return cons(sym("ok"), "i64b")
         else:
             return cons(sym("ok"), "int")
     elif stringp(e):

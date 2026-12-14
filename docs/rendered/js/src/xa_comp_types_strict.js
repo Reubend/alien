@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 121 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -492,6 +492,65 @@ function xaGtypStrictAnyNtP(ts, subst) {
       })()
       : null
   );
+}
+
+/**
+ * True under `--strict-types` when type `r` carries a typed `(pid M)`, nominal newtype, or function type that
+ * container/control-flow lookups must preserve instead of erasing to gradual `any`.
+ */
+function xaGtypStrictKeepValP(r, subst) {
+  return (
+    al_truthy(xaGtypSubstStrictP(subst))
+      ? al_or(
+        xaGtypTypeHasTypedPidP(r, subst),
+        () => al_or(xaGtypStrictAnyNtP([r], subst), () => xaGtypTypeHasFnP(r, subst))
+      )
+      : null
+  );
+}
+
+/** True under `--strict-types` when any type in `ts` carries a typed `(pid M)`, nominal newtype, or function type. */
+function xaGtypStrictAnyKeepP(ts, subst) {
+  return (
+    al_truthy(xaGtypSubstStrictP(subst))
+      ? al_or(
+        xaGtypAnyTypedPidP(ts, subst),
+        () => al_or(xaGtypStrictAnyNtP(ts, subst), () => xaGtypAnyFnP(ts, subst))
+      )
+      : null
+  );
+}
+
+/** Extracts `(keys . vals)` from a list of pair types `("g" "pair" (K V))`, returning nil if any element is not a 2-slot pair. */
+function xaGtypPairListKvs(xs, subst, ks, vs) {
+  if ((xs === null)) {
+    return cons(reverse(ks), reverse(vs));
+  } else {
+    const d = xaGtypDeref(head(xs), subst);
+    if ((pairp(d) &&
+      al_equal(head(d), "g") &&
+      al_equal(nth(1n, d), "pair") &&
+      al_equal(xaListLen(nth(2n, d)), 2n))) {
+      return xaGtypPairListKvs(tail(xs), subst, cons(nth(0n, nth(2n, d)), ks), cons(nth(1n, nth(2n, d)), vs));
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Under `--strict-types`, types `(map-from-pairs xs)` on a heterogeneous pair list `("h" "list" lits)` by closing
+ * the key and value unions into `(map K V)` instead of erasing to untyped `map`; returns nil when elements are not pairs.
+ */
+function xaGtypMapFromPairsHlist(lits, state, dyn) {
+  const kvs = xaGtypPairListKvs(lits, head(dyn), null, null);
+  if ((kvs === null)) {
+    return null;
+  } else {
+    const kr = xaGtypCloseOrJoin(head(kvs), state, dyn);
+    const vr = xaGtypCloseOrJoin(tail(kvs), state, tail(kr));
+    return cons(["g", "map", [head(kr), head(vr)]], tail(vr));
+  }
 }
 
 /** Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`. */
@@ -1463,9 +1522,10 @@ function xaGtypAppendJoinStrict(xs, acc, dyn) {
 }
 
 /**
- * Collects element types from `append` operands that are typed lists `("g" "list" (E))`, proper `("g" "pair" ...)`
- * spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`, returning `(elems . t)` when any element carries
- * a typed `(pid M)` or rigid `("tp" ...)`, else `nil`.
+ * Collects element types from `append` operands that are typed lists `("g" "list" (E))`, heterogeneous list literals
+ * `("h" "list" lits)`, proper `("g" "pair" ...)` spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`,
+ * returning `(elems . t)` when any element carries a typed `(pid M)`, rigid `("tp" ...)`, nominal newtype, or function
+ * type under `--strict-types`, else `nil`.
  */
 function xaGtypAppendStrictElems(xs, subst, acc, hasStrict) {
   if ((xs === null)) {
@@ -1488,7 +1548,14 @@ function xaGtypAppendStrictElems(xs, subst, acc, hasStrict) {
       return xaGtypAppendStrictElems(tail(xs), subst, cons(el, acc), (
         al_truthy(hasStrict)
           ? hasStrict
-          : al_or(xaGtypTypeHasTypedPidP(el, subst), () => xaGtypTypeHasTpP(el, subst))
+          : al_or(xaGtypStrictKeepValP(el, subst), () => xaGtypTypeHasTpP(el, subst))
+      ));
+    } else if ((pairp(d) && al_equal(head(d), "h") && al_equal(nth(1n, d), "list") && pairp(xaNthSafe(2n, d)))) {
+      const lits = xaNthSafe(2n, d);
+      return xaGtypAppendStrictElems(tail(xs), subst, xaRevPrepend(lits, acc), (
+        al_truthy(hasStrict)
+          ? hasStrict
+          : al_or(xaGtypStrictAnyKeepP(lits, subst), () => xaGtypAnyTpP(lits, subst))
       ));
     } else if ((pairp(d) &&
       al_equal(head(d), "g") &&
@@ -1500,14 +1567,17 @@ function xaGtypAppendStrictElems(xs, subst, acc, hasStrict) {
       const all = (al_equal(tl, "nil") ? es : ((pairp(tl) &&
         al_equal(head(tl), "g") &&
         al_equal(nth(1n, tl), "list") &&
-        al_equal(xaListLen(nth(2n, tl)), 1n)) ? cons(head(nth(2n, tl)), es) : (al_equal(xaGtypTpRefKind(tl), "pair") ? cons(xaGtypTpElem(tl, "#e"), es) : null)));
+        al_equal(xaListLen(nth(2n, tl)), 1n)) ? cons(head(nth(2n, tl)), es) : ((pairp(tl) &&
+        al_equal(head(tl), "h") &&
+        al_equal(nth(1n, tl), "list") &&
+        pairp(xaNthSafe(2n, tl))) ? xaAppendFast(xaNthSafe(2n, tl), es) : (al_equal(xaGtypTpRefKind(tl), "pair") ? cons(xaGtypTpElem(tl, "#e"), es) : null))));
       if ((all === null)) {
         return null;
       } else {
         return xaGtypAppendStrictElems(tail(xs), subst, xaRevPrepend(all, acc), (
           al_truthy(hasStrict)
             ? hasStrict
-            : al_or(xaGtypAnyTypedPidP(all, subst), () => xaGtypAnyTpP(all, subst))
+            : al_or(xaGtypStrictAnyKeepP(all, subst), () => xaGtypAnyTpP(all, subst))
         ));
       }
     } else {
@@ -2568,6 +2638,7 @@ function xaGtypEvalAssocMember(hn, t1, state, dyn) {
         return null;
       }
     } else if ((al_truthy(xaGtypTypeHasTypedPidP(el, sub)) ||
+      al_truthy(xaGtypStrictKeepValP(el, sub)) ||
       (al_truthy(al_vec_ref(state, 10n)) && al_truthy(xaGtypTypeHasTpP(el, sub))))) {
       return cons(["g", "list", [el]], dyn1);
     } else {
@@ -2595,14 +2666,15 @@ function xaGtypTupleGetorDyn(hn, t0, ts, tdef, state, dyn1) {
 
 /**
  * Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
- * typed `(pid M)` (directly or nested), returns `(tuple sym (or R str))` so `(at r 1)` cannot erase the protocol.
+ * typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
+ * `(at r 1)` cannot erase the result type to gradual `any`.
  */
 function xaGtypXatryRet(ft, state, subst) {
   const d = xaGtypDeref(ft, subst);
   if ((al_truthy(al_vec_ref(state, 10n)) &&
     pairp(d) &&
     al_equal(head(d), "fn") &&
-    al_truthy(xaGtypTypeHasTypedPidP(nth(2n, d), subst)))) {
+    al_truthy(xaGtypStrictKeepValP(nth(2n, d), subst)))) {
     return ["g", "tuple", ["sym", xaGtypMkOr([xaGtypResolveEval(nth(2n, d), subst, null), "str"])]];
   } else {
     return "vec";
@@ -2611,7 +2683,7 @@ function xaGtypXatryRet(ft, state, subst) {
 
 /**
  * Continuation handler for `xa-gtyp-cont-at` kind-12 frames (`xa-try`, `catch-return`, `return-val`): runs
- * `xa-gtyp-chk-any-args` and preserves typed-pid results of `xa-try` under `--strict-types`.
+ * `xa-gtyp-chk-any-args` and preserves strict results of `xa-try` under `--strict-types`.
  */
 function xaGtypContAt12(val, fr, rem, state, dyn) {
   const dyn1 = xaGtypChkAnyArgs(al_vec_ref(fr, 3n), [val], state, dyn);
@@ -2651,7 +2723,8 @@ function xaGtypHlistCdrKeepP(base, state, subst) {
 
 /**
  * Common type of all field types when they are equal, closing heterogeneous closed records carrying typed `(pid M)`
- * protocols to `(or ...)` so widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
+ * protocols (or nominal newtypes, function types, or rigid type parameters under `--strict-types`) to `(or ...)` so
+ * widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
  */
 function xaGtrecCommonTypeClose(fields, subst) {
   const ct = xaGtrecCommonTypeLoop(tail(fields), subst, xaGtypResolveEval(nth(2n, head(fields)), subst, null));
@@ -2659,7 +2732,7 @@ function xaGtrecCommonTypeClose(fields, subst) {
     return ct;
   } else {
     const ftys = xaGtrecFieldTypes(fields, null);
-    if (al_truthy(xaGtypAnyTypedPidP(ftys, subst))) {
+    if ((al_truthy(xaGtypAnyTypedPidP(ftys, subst)) || al_truthy(xaGtypStrictAnyKeepP(ftys, subst)))) {
       return xaGtypMkOr(xaGtypResolveList(ftys, subst, null));
     } else {
       return null;

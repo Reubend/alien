@@ -1265,17 +1265,7 @@ func xaFncapEffTrackedP(e any, bnd any, stypes any, depth any) any {
 	} else if (alEqual(alStr(alHead(e)), "__xa_uniq") && pairp(alTail(alTail(e)))) {
 		spec := xaGtypMfldSpec(alTail(e))
 		return alOr(
-			alAnd(
-				(!(spec == nil)),
-				func() any {
-					return alAnd(
-						(xaSbHasP(alStr(alHead(spec)), bnd) == nil),
-						func() any {
-							return xaFncapFnRetEvarsP(alStr(alHead(spec)), stypes)
-						},
-					)
-				},
-			),
+			alAnd((!(spec == nil)), func() any { return xaFncapFnRetEvarsP(alStr(alHead(spec)), stypes) }),
 			func() any {
 				return xaFncapEffTrackedP(nth(2, e), bnd, stypes, (depth + 1))
 			},

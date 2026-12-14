@@ -5271,7 +5271,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return al_sym("bad");
   } else if (al_equal(t0, "num")) {
     return al_sym("bad");
-  } else if (al_equal(t0, "i64") || al_equal(t0, "int")) {
+  } else if (al_truthy(xa_str_in(t0, "i64", "i64b", "int"))) {
     if (al_is_null(acc) || al_eq(acc, al_sym("exact"))) {
       return al_sym("exact");
     } else {

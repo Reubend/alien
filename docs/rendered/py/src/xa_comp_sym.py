@@ -872,28 +872,33 @@ def xa_typ_compat_some_p(ms, tk):
         return xa_typ_compat_some_p(tail(ms), tk)
 
 # Exact-integer and numeric widening lattice shared by unification, container element positions and branch
-# joins: `i64 <: int <: num` and `f64 <: num` hold one way only, so narrowing (`int -> i64`, `num -> int`,
-# `num -> f64`) stays statically rejected and only a predicate refinement recovers the narrower type.
+# joins: `i64 <: int <: num` and `f64 <: num` hold one way only, while signed 62..64-bit integer literals
+# (`"i64b"`) widen to `i64`, `int`, and `num` without matching non-numeric types or nominal newtypes.
 def xa_gtyp_num_widen_ok_p(t1, t2):
     if al_equal(t2, "num"):
-        return xa_str_in(t1, "i64", "int", "f64", "num")
+        return xa_str_in(t1, "i64", "i64b", "int", "f64", "num")
     elif al_equal(t2, "int"):
-        return xa_str_in(t1, "i64", "int")
+        return xa_str_in(t1, "i64", "i64b", "int")
+    elif al_equal(t2, "i64"):
+        return al_equal(t1, "i64b")
     else:
         return None
 
-# Tests whether a normalized base name is one of the four numeric scalars.
+# Tests whether a normalized base name is one of the numeric scalars (including signed 64-bit literals `"i64b"`).
 def xa_gtyp_num_base_p(s):
-    return xa_str_in(s, "i64", "int", "f64", "num")
+    return xa_str_in(s, "i64", "i64b", "int", "f64", "num")
 
-# Least upper bound of two numeric scalar bases, or `nil` when the pair has no `int`/`num` member (keeping the
-# legacy `i64` vs `f64` join, which widens to gradual `any` rather than collapsing to `num`).
+# Least upper bound of two numeric scalar bases, or `nil` when the pair has no exact-integer/num join (keeping
+# the legacy `i64` vs `f64` join, while joining `"i64"` and `"i64b"` to `"i64"`).
 def xa_gtyp_num_join_base(s1, s2):
     if ((xa_gtyp_num_base_p(s2) if al_truthy(xa_gtyp_num_base_p(s1)) else None) is None):
         return None
+    elif (al_truthy(xa_str_in(s1, "i64", "i64b")) and al_truthy(xa_str_in(s2, "i64", "i64b"))):
+        return "i64"
     elif ((xa_str_in(s1, "int", "num") is None) and (xa_str_in(s2, "int", "num") is None)):
         return None
-    elif (al_truthy(xa_str_in(s1, "i64", "int")) and al_truthy(xa_str_in(s2, "i64", "int"))):
+    elif (al_truthy(xa_str_in(s1, "i64", "i64b", "int")) and
+        al_truthy(xa_str_in(s2, "i64", "i64b", "int"))):
         return "int"
     else:
         return "num"

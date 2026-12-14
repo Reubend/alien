@@ -2284,7 +2284,7 @@ xa_fev_tchk_ev(E, Tenv, FnMap, Req, Kstk) ->
                             D = xa_typ_int_lit_type(E),
                             case (D =:= 1) of
                                 true -> "i64";
-                                false -> case (D =:= 0) of
+                                false -> case ((D =:= 0) orelse (D =:= "i64b")) of
                                     true -> "any";
                                     false -> "int"
                                 end
@@ -2332,7 +2332,7 @@ xa_fev_tchk_ev(E, Tenv, FnMap, Req, Kstk) ->
                                                                 true -> D_1 = xa_typ_int_lit_type(Q),
                                                                 case (D_1 =:= 1) of
                                                                     true -> "i64";
-                                                                    false -> case (D_1 =:= 0) of
+                                                                    false -> case ((D_1 =:= 0) orelse (D_1 =:= "i64b")) of
                                                                         true -> "any";
                                                                         false -> "int"
                                                                     end

@@ -48,14 +48,18 @@ pub fn xa_typ_join2(acc: Val, val: Val) -> Val {
         val
     } else if (acc == val) {
         acc
+    } else if (((acc == 1) && (val == "i64b")) || ((acc == "i64b") && (val == 1))) {
+        1
+    } else if (((acc == "i64b") && (val == "int")) || ((acc == "int") && (val == "i64b"))) {
+        "int"
     } else {
         0
     }
 }
 
-/// Tests whether a mono-pass descriptor is one of the four numeric scalars (`1` is `i64`).
+/// Tests whether a mono-pass descriptor is one of the numeric scalars (`1` is `i64`, `"i64b"` is signed 64-bit literal).
 pub fn xa_typ_num_base_mono_p(d: Val) -> Val {
-    ((d == 1) || ((d == "int") || ((d == "num") || (d == "f64"))))
+    ((d == 1) || ((d == "i64b") || ((d == "int") || ((d == "num") || (d == "f64")))))
 }
 
 /// Mono-pass result type of a 2-argument `+`/`-`/`*`/`/`: keeps the legacy `f64 x f64 -> f64` and
@@ -69,17 +73,16 @@ pub fn xa_typ_num_res_mono(a: Val, b: Val) -> Val {
         0
     } else if ((xa_str_in(a, "int", "num")).is_none() && (xa_str_in(b, "int", "num")).is_none()) {
         0
-    } else if (((a == 1) || (a == "int")) && ((b == 1) || (b == "int"))) {
+    } else if (((a == 1) || (a == "i64b") || (a == "int")) && ((b == 1) || (b == "i64b") || (b == "int"))) {
         "int"
     } else {
         "num"
     }
 }
 
-/// Mono descriptor of an integer literal in Pass A, matching the generic checker's `xa-gtyp-int-lit-type`: a
-/// 61-bit fixnum is `i64` (`1`); a BigInt still inside the signed 64-bit range stays gradual (`0`), because raw
-/// `i64` struct fields, `i64-vec` slots and the 64-bit builtins legitimately take one (the `allowbig` codegen
-/// path); anything wider is the exact `int`, whose `"int"` runtime guards AIR lowering now emits.
+/// Mono descriptor of an integer literal in Pass A: a 61-bit fixnum is `i64` (`1`); a BigInt inside the signed
+/// 64-bit range stays gradual (`0`) in Pass A so Pass B (`xa-gtyp-int-lit-type` -> `"i64b"`) enforces flow-sensitive
+/// `(? i64)` narrowing, strict-mode non-numeric rejections, and nominal newtype isolation; anything wider is `int`.
 pub fn xa_typ_int_lit_type(x: Val) -> Val {
     if al_truthy(&(xa_fixnum_fits(x))) {
         1
@@ -1085,13 +1088,14 @@ pub fn xa_typ_ann_num_name(tag: Val, state: Val) -> Val {
 /// inferred type exactly as it was: `(let (((x int) 5)) x)` infers `int`, not the literal's `i64`.
 pub fn xa_typ_ann_widen(d: Val, val: Val) -> Val {
     if (d == "int") {
-        if ((val == 1) || (val == "int")) {
+        if ((val == 1) || (val == "i64b") || (val == "int")) {
             "int"
         } else {
             val
         }
     } else if (d == "num") {
-        if ((val == 1) || (stringp(val) && al_truthy(&(xa_str_in(val, "int", "num", "f64", "float"))))) {
+        if ((val == 1) ||
+            (stringp(val) && al_truthy(&(xa_str_in(val, "i64b", "int", "num", "f64", "float"))))) {
             "num"
         } else {
             val
@@ -1136,7 +1140,8 @@ pub fn xa_typ_eval_mty_marker(args: Val, env: Val, kstk: Val, state: Val) -> Val
 }
 
 /// Legacy-pass view of an ADT `match` field-read marker (see `xa-gtyp-mfld-spec`): the accessor call `(acc v)`
-/// whose type the binder takes when `v` is statically the variant's monomorphic ADT and `acc` is unshadowed, else nil.
+/// whose type the binder takes when `v` is statically the variant's monomorphic ADT (ignoring lexical shadowing of
+/// `acc`, since runtime projection lowers directly to `__xa_b_vec-ref`), else nil.
 pub fn xa_typ_mfld_call(args: Val, env: Val) -> Val {
     let spec = xa_gtyp_mfld_spec(args);
     let rhs = (if spec.is_none() { None } else { nth(1, args) });
@@ -1146,9 +1151,7 @@ pub fn xa_typ_mfld_call(args: Val, env: Val) -> Val {
         None
     };
     let vh = (if vs.is_none() { None } else { xa_avl_get(vs.to_string(), env) });
-    if ((!vh.is_none()) &&
-        (tail(vh) == concat("struct:", nth(1, spec))) &&
-        (xa_avl_get(head(spec).to_string(), env)).is_none()) {
+    if ((!vh.is_none()) && (tail(vh) == concat("struct:", nth(1, spec)))) {
         vec![head(spec), vs]
     } else {
         None
@@ -1219,7 +1222,7 @@ pub fn xa_typ_eval(expr: Val, env: Val, kstk: Val, state: Val) -> Val {
                 } else if al_truthy(&(xa_typ_mfld_hint(args, env, state))) {
                     xa_typ_cont(xa_typ_mfld_hint(args, env, state), kstk, state)
                 } else if al_truthy(&(xa_typ_mfld_call(args, env))) {
-                    xa_typ_eval(xa_typ_mfld_call(args, env), env, kstk, state)
+                    xa_typ_eval_fn_ret((head(xa_typ_mfld_call(args, env))).to_string(), kstk, state)
                 } else if (pairp(tail(args)) && pairp(tail(tail(args))) && al_truthy(&(xa_cc_copy_tag_p(nth(2, args))))) {
                     xa_typ_eval(nth(1, nth(2, args)), env, kstk, state)
                 } else if pairp(tail(args)) {
@@ -2267,7 +2270,10 @@ pub fn xa_typ_non_num_p(ta0: Val) -> Val {
             (!(ta == 0)) &&
             (
                 (!(ta == 1)) &&
-                ((!(ta == "int")) && ((!(ta == "num")) && ((!(ta == "f64")) && (!(ta == "__err__")))))
+                (
+                    (!(ta == "i64b")) &&
+                    ((!(ta == "int")) && ((!(ta == "num")) && ((!(ta == "f64")) && (!(ta == "__err__")))))
+                )
             )
         )
     }
@@ -2732,14 +2738,14 @@ pub fn xa_gtyp_norm_base(t0: Val) -> Val {
     }
 }
 
-/// Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt still inside
-/// the signed 64-bit range stays gradual, because raw `i64` struct fields, `i64-vec` slots and the 64-bit
-/// builtins legitimately take one (the `allowbig` codegen path); anything wider is the exact `int`.
+/// Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt inside the
+/// signed 64-bit range is `"i64b"` (compatible with `i64`, `int`, and `num`, never with non-numeric types or
+/// nominal newtypes); anything wider is the exact `int`.
 pub fn xa_gtyp_int_lit_type(x: Val) -> Val {
     if al_truthy(&(xa_fixnum_fits(x))) {
         "i64"
     } else if ((x >= -9223372036854775808) && (x <= 9223372036854775807)) {
-        None
+        "i64b"
     } else {
         "int"
     }
@@ -4155,6 +4161,8 @@ pub fn xa_gtyp_fmt_eval_n(tp: Val, subst: Val, kstk: Val, n: Val) -> Val {
             xa_gtyp_fmt_cont_n("mixed", subst, kstk, n1)
         } else if (d == "__err__") {
             xa_gtyp_fmt_cont_n("?", subst, kstk, n1)
+        } else if (d == "i64b") {
+            xa_gtyp_fmt_cont_n("int", subst, kstk, n1)
         } else if al_truthy(&(xa_nt_code_p(d))) {
             xa_gtyp_fmt_cont_n(xa_nt_code_name(d), subst, kstk, n1)
         } else if stringp(d) {

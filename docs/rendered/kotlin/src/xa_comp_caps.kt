@@ -1069,9 +1069,7 @@ fun xaFncapEffTrackedP(e: Any?, bnd: Any?, stypes: Any?, depth: Any?): Any? {
         }
         (e.first.toString() == "__xa_uniq" && pairp(e.second.second)) -> {
             val spec = xaGtypMfldSpec(e.second)
-            return ((spec != null &&
-                    (xaSbHasP(spec.first.toString(), bnd)) == null &&
-                    (xaFncapFnRetEvarsP(spec.first.toString(), stypes)) != null) ||
+            return ((spec != null && (xaFncapFnRetEvarsP(spec.first.toString(), stypes)) != null) ||
                 (xaFncapEffTrackedP(nth(2L, e), bnd, stypes, depth + 1L)) != null)
         }
         else -> {

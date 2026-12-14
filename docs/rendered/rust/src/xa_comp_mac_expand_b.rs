@@ -2115,7 +2115,7 @@ fn xa_fev_tchk_ev(e: Val, tenv: Val, fn_map: Val, req: Val, kstk: Val) -> Val {
             let d = xa_typ_int_lit_type(e);
             if (d == 1) {
                 "i64"
-            } else if (d == 0) {
+            } else if ((d == 0) || (d == "i64b")) {
                 "any"
             } else {
                 "int"
@@ -2141,7 +2141,7 @@ fn xa_fev_tchk_ev(e: Val, tenv: Val, fn_map: Val, req: Val, kstk: Val) -> Val {
                 let d = xa_typ_int_lit_type(q);
                 if (d == 1) {
                     "i64"
-                } else if (d == 0) {
+                } else if ((d == 0) || (d == "i64b")) {
                     "any"
                 } else {
                     "int"

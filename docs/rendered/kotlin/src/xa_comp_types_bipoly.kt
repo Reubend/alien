@@ -802,24 +802,46 @@ private fun xaGtypEvalBiPolyMap(hn: Any?, argc: Any?, args_orig: Any?, arg_vals:
         }
         (hn == "map-from-pairs" && argc == 1L) -> {
             val t0 = xaGtypDeref(arg_vals.first, dyn.first)
-            if (t0 == null ||
-                t0 == "__err__" ||
-                t0 == "list" ||
-                (pairp(t0) && t0.first == "h" && nth(1L, t0) == "list")) {
-                return xaGtypUpdKeepNeg(hn, arg_vals, Pair("map", dyn), state)
-            } else {
-                val gid = dyn.second
-                val uk = listOf("uv", gid)
-                val uv = listOf("uv", gid + 1L)
-                val pexp = listOf("g", "list", listOf(listOf("g", "pair", listOf(uk, uv))))
-                val dyn1 = Pair(dyn.first, gid + 2L)
-                val dyn2 = xaGtypChkArgPairs(hn, arg_vals, listOf(pexp), state, dyn1)
-                val rk = xaGtypResolveEval(uk, dyn2.first, null)
-                val rv = xaGtypResolveEval(uv, dyn2.first, null)
-                if ((xaGtypOwnUvOrNil(rk, gid)) == null || (xaGtypOwnUvOrNil(rv, gid + 1L)) == null) {
-                    return xaGtypUpdKeepNeg(hn, arg_vals, Pair("map", dyn2), state)
-                } else {
-                    return Pair(listOf("g", "map", listOf(rk, rv)), dyn2)
+            when {
+                (pairp(t0) &&
+                    t0.first == "h" &&
+                    nth(1L, t0) == "list" &&
+                    state[10] != null &&
+                    pairp(xaNthSafe(2L, t0))) -> {
+                    val hr = xaGtypMapFromPairsHlist(xaNthSafe(2L, t0), state, dyn)
+                    if (hr != null) {
+                        return xaGtypUpdKeepNeg(hn, arg_vals, hr, state)
+                    } else {
+                        val gid = dyn.second
+                        val pexp = listOf(
+                            "g",
+                            "list",
+                            listOf(listOf("g", "pair", listOf(listOf("uv", gid), listOf("uv", gid + 1L))))
+                        )
+                        val dyn2 = xaGtypChkArgPairs(hn, arg_vals, listOf(pexp), state, Pair(dyn.first, gid + 2L))
+                        return xaGtypUpdKeepNeg(hn, arg_vals, Pair("map", dyn2), state)
+                    }
+                }
+                (t0 == null ||
+                    t0 == "__err__" ||
+                    t0 == "list" ||
+                    (pairp(t0) && t0.first == "h" && nth(1L, t0) == "list")) -> {
+                    return xaGtypUpdKeepNeg(hn, arg_vals, Pair("map", dyn), state)
+                }
+                else -> {
+                    val gid = dyn.second
+                    val uk = listOf("uv", gid)
+                    val uv = listOf("uv", gid + 1L)
+                    val pexp = listOf("g", "list", listOf(listOf("g", "pair", listOf(uk, uv))))
+                    val dyn1 = Pair(dyn.first, gid + 2L)
+                    val dyn2 = xaGtypChkArgPairs(hn, arg_vals, listOf(pexp), state, dyn1)
+                    val rk = xaGtypResolveEval(uk, dyn2.first, null)
+                    val rv = xaGtypResolveEval(uv, dyn2.first, null)
+                    if ((xaGtypOwnUvOrNil(rk, gid)) == null || (xaGtypOwnUvOrNil(rv, gid + 1L)) == null) {
+                        return xaGtypUpdKeepNeg(hn, arg_vals, Pair("map", dyn2), state)
+                    } else {
+                        return Pair(listOf("g", "map", listOf(rk, rv)), dyn2)
+                    }
                 }
             }
         }
@@ -4437,14 +4459,13 @@ fun xaGtypApplyVecElem(args_orig: Any?, arg_vals: Any?, env: Any?, state: Any?, 
 
 // Result type of `(get m k)`: `any`, as for every map lookup, except that a value type `vt` making a definite effect
 // claim (`xa-gtyp-eff-claim-p`), owing one (`xa-gtyp-eff-claim-neg-p`), or under `--strict-types` carrying a typed
-// `(pid M)` protocol (`xa-gtyp-type-has-typed-pid-p`) is kept. A missing key yields `nil`, through which no callback
-// or `send` can forge the protocol, so typed-map lookups stay usable while preserving effect and actor contracts.
+// `(pid M)`, nominal newtype, function type, or rigid type parameter (`xa-gtyp-strict-keep-val-p`) is kept.
 fun xaGtypGetClaimVal(vt: Any?, subst: Any?): Any? {
     val r = xaGtypResolveEval(vt, subst, null)
     if (r != null &&
         ((xaGtypEffClaimP(listOf(r), subst, 0L)) != null ||
             (xaGtypEffClaimNegP(r, subst)) != null ||
-            (xaGtypSubstStrictP(subst) != null && (xaGtypTypeHasTypedPidP(r, subst)) != null))) {
+            (xaGtypStrictKeepValP(r, subst)) != null)) {
         return r
     } else {
         return null

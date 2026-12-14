@@ -4699,6 +4699,9 @@ fun xaTypName(typ: Any?): Any? {
         typ == 1L -> {
             return "i64"
         }
+        typ == "i64b" -> {
+            return "int"
+        }
         xaNtCodeP(typ) != null -> {
             return xaNtCodeName(typ)
         }
@@ -4768,15 +4771,18 @@ fun xaTypIsTupP(tp: Any?): Any? {
 }
 
 // Exact-integer and numeric widening of the mono pass's descriptors: `i64 <: int <: num` and `f64 <: num`
-// hold one way only, so a `num` or `int` actual never satisfies a narrower `i64`/`f64` slot and only a
-// predicate refinement (`fixnump`, `integerp`, `f64p`) can recover the narrower type.
+// hold one way only; signed 62..64-bit integer literals (`"i64b"`) widen to `i64`, `int`, and `num` (matching
+// the `allowbig` codegen path) without matching non-numeric types or nominal newtypes.
 fun xaTypNumWidenOkP(t1: Any?, t2: Any?): Any? {
     when {
         t2 == "num" -> {
-            return (t1 == 1L || t1 == "int" || t1 == "f64" || t1 == "num")
+            return (t1 == 1L || t1 == "i64b" || t1 == "int" || t1 == "f64" || t1 == "num")
         }
         t2 == "int" -> {
-            return (t1 == 1L || t1 == "int")
+            return (t1 == 1L || t1 == "i64b" || t1 == "int")
+        }
+        t2 == 1L -> {
+            return t1 == "i64b"
         }
         else -> {
             return null

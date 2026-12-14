@@ -669,6 +669,8 @@ def xa_gtyp_member_kind(m):
             return "struct"
         elif al_truthy(xa_sym_lit_p(m)):
             return "sym"
+        elif al_equal(m, "i64b"):
+            return "int"
         else:
             return m
     elif (pairp(m) is None):
@@ -1076,8 +1078,8 @@ def xa_gtyp_narrow_pred_type(bn, cur, truth, st0):
         if (al_truthy(isopt) and
             ((al_equal(bn, "stringp") and al_equal(inner, "str")) or
                 (al_equal(bn, "f64p") and al_equal(inner, "f64")) or
-                (al_equal(bn, "numberp") and (al_equal(inner, "i64") or al_equal(inner, "int"))) or
-                (al_equal(bn, "integerp") and (al_equal(inner, "i64") or al_equal(inner, "int"))) or
+                (al_equal(bn, "numberp") and al_truthy(xa_str_in(inner, "i64", "i64b", "int"))) or
+                (al_equal(bn, "integerp") and al_truthy(xa_str_in(inner, "i64", "i64b", "int"))) or
                 (al_equal(bn, "symbolp") and (al_equal(inner, "sym") or al_truthy(xa_sym_lit_p(inner)))) or
                 (al_equal(bn, "slicep") and al_equal(inner, "slice")) or
                 (al_equal(bn, "strbufp") and al_equal(inner, "strbuf")) or
@@ -1136,7 +1138,7 @@ def xa_gtyp_narrow_pred_type(bn, cur, truth, st0):
         else:
             return cons(True, "__err__")
     elif al_equal(bn, "numberp"):
-        if al_truthy(xa_str_in(inner, "i64", "int", "num", "f64")):
+        if al_truthy(xa_str_in(inner, "i64", "i64b", "int", "num", "f64")):
             return cons(True, inner)
         elif al_equal(inner, "__unk__"):
             return cons(True, "int")
@@ -1145,14 +1147,14 @@ def xa_gtyp_narrow_pred_type(bn, cur, truth, st0):
     elif al_equal(bn, "integerp"):
         if al_equal(inner, "i64"):
             return cons(True, "i64")
-        elif (al_equal(inner, "int") or al_equal(inner, "num")):
+        elif al_truthy(xa_str_in(inner, "i64b", "int", "num")):
             return cons(True, "int")
         elif al_truthy(xa_gtyp_narrow_scalar_ok_p(inner, "int")):
             return cons(True, "int")
         else:
             return cons(True, "__err__")
     elif al_equal(bn, "fixnump"):
-        if (al_truthy(xa_str_in(inner, "i64", "int", "num")) or
+        if (al_truthy(xa_str_in(inner, "i64", "i64b", "int", "num")) or
             al_truthy(xa_gtyp_narrow_scalar_ok_p(inner, "i64"))):
             return cons(True, "i64")
         else:
@@ -3480,8 +3482,9 @@ def xa_gtyp_eval_append(arg_vals, dyn, strict_p):
             dyn1 = tail(jr)
             if al_equal(jt, "__het__"):
                 uj = xa_gtyp_append_join_strict(tail(elems), head(elems), dyn)
-                if (head(uj) is None):
-                    return cons(xa_gtyp_mk_h("list", None, xa_gtyp_append_obl(arg_vals, head(dyn), None)), dyn)
+                if ((head(uj) is None) or al_truthy(xa_gtyp_ja_p(head(uj)))):
+                    closed = xa_gtyp_mk_or(xa_gtyp_resolve_list(elems, head(tail(uj)), None))
+                    return cons(xa_gtyp_append_keep_neg(["g", "list", [closed]], arg_vals, head(tail(uj))), tail(uj))
                 else:
                     return cons(xa_gtyp_append_keep_neg(["g", "list", [head(uj)]], arg_vals, head(tail(uj))), tail(uj))
             elif (jt is None):
@@ -3607,6 +3610,7 @@ def xa_gtyp_non_num_loop(stk):
         if ((t0 is None) or
             al_equal(t0, "__err__") or
             al_equal(t0, "i64") or
+            al_equal(t0, "i64b") or
             al_equal(t0, "f64") or
             al_equal(t0, "int") or
             al_equal(t0, "num") or

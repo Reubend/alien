@@ -4198,7 +4198,7 @@ xa_num_exact_join(Acc, T0) ->
         true -> bad;
         false -> case (T0 =:= "num") of
             true -> bad;
-            false -> case ((T0 =:= "i64") orelse (T0 =:= "int")) of
+            false -> case al_truthy(xa_str_in(T0, "i64", "i64b", "int")) of
                 true -> case ((Acc =:= nil orelse Acc =:= []) orelse (Acc =:= exact)) of
                     true -> exact;
                     false -> bad

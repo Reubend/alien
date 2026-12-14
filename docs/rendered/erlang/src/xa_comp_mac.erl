@@ -4221,16 +4221,19 @@ xa_typ_name(Typ) ->
         true -> "any";
         false -> case (Typ =:= 1) of
             true -> "i64";
-            false -> case al_truthy(xa_nt_code_p(Typ)) of
-                true -> xa_nt_code_name(Typ);
-                false -> case is_list(Typ) of
-                    true -> case al_truthy(xa_sym_lit_p(Typ)) of
-                        true -> xa_sym_disp(Typ);
-                        false -> Typ
-                    end;
-                    false -> case (is_list(Typ) andalso Typ =/= []) of
-                        true -> xa_typ_desc_name(Typ);
-                        false -> "any"
+            false -> case (Typ =:= "i64b") of
+                true -> "int";
+                false -> case al_truthy(xa_nt_code_p(Typ)) of
+                    true -> xa_nt_code_name(Typ);
+                    false -> case is_list(Typ) of
+                        true -> case al_truthy(xa_sym_lit_p(Typ)) of
+                            true -> xa_sym_disp(Typ);
+                            false -> Typ
+                        end;
+                        false -> case (is_list(Typ) andalso Typ =/= []) of
+                            true -> xa_typ_desc_name(Typ);
+                            false -> "any"
+                        end
                     end
                 end
             end
@@ -4275,14 +4278,21 @@ xa_typ_is_tup_p(Tp) ->
     (is_list(Tp) andalso (al_len(Tp) >= 4) andalso (al_sub(Tp, 0, 4) =:= "tup:")).
 
 %% Exact-integer and numeric widening of the mono pass's descriptors: `i64 <: int <: num` and `f64 <: num`
-%% hold one way only, so a `num` or `int` actual never satisfies a narrower `i64`/`f64` slot and only a
-%% predicate refinement (`fixnump`, `integerp`, `f64p`) can recover the narrower type.
+%% hold one way only; signed 62..64-bit integer literals (`"i64b"`) widen to `i64`, `int`, and `num` (matching
+%% the `allowbig` codegen path) without matching non-numeric types or nominal newtypes.
 xa_typ_num_widen_ok_p(T1, T2) ->
     case (T2 =:= "num") of
-        true -> ((T1 =:= 1) orelse (T1 =:= "int") orelse (T1 =:= "f64") orelse (T1 =:= "num"));
+        true -> ((T1 =:= 1) orelse
+            (T1 =:= "i64b") orelse
+            (T1 =:= "int") orelse
+            (T1 =:= "f64") orelse
+            (T1 =:= "num"));
         false -> case (T2 =:= "int") of
-            true -> ((T1 =:= 1) orelse (T1 =:= "int"));
-            false -> nil
+            true -> ((T1 =:= 1) orelse (T1 =:= "i64b") orelse (T1 =:= "int"));
+            false -> case (T2 =:= 1) of
+                true -> (T1 =:= "i64b");
+                false -> nil
+            end
         end
     end.
 

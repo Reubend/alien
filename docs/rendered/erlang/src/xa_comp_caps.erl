@@ -1100,11 +1100,7 @@ xa_fncap_eff_tracked_p(E, Bnd, Stypes, Depth) ->
                             true -> Spec = xa_gtyp_mfld_spec(al_cdr(E)),
                             case case (not (Spec =:= nil orelse Spec =:= [])) of
                                 true ->
-                                    case al_null(xa_sb_has_p(al_str(al_car(Spec)), Bnd)) of
-                                        true ->
-                                            xa_fncap_fn_ret_evars_p(al_str(al_car(Spec)), Stypes);
-                                        false -> nil
-                                    end;
+                                    xa_fncap_fn_ret_evars_p(al_str(al_car(Spec)), Stypes);
                                 false -> nil
                             end of
                                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;

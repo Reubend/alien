@@ -901,6 +901,9 @@ fun xaGtypMemberKind(m: Any?): Any? {
                 xaSymLitP(m) != null -> {
                     return "sym"
                 }
+                m == "i64b" -> {
+                    return "int"
+                }
                 else -> {
                     return m
                 }
@@ -1434,8 +1437,8 @@ fun xaGtypNarrowPredType(bn: Any?, cur: Any?, truth: Any?, st0: Any?): Any? {
             if (isopt != null &&
                 ((bn == "stringp" && inner == "str") ||
                     (bn == "f64p" && inner == "f64") ||
-                    (bn == "numberp" && (inner == "i64" || inner == "int")) ||
-                    (bn == "integerp" && (inner == "i64" || inner == "int")) ||
+                    (bn == "numberp" && (xaStrIn(inner, "i64", "i64b", "int")) != null) ||
+                    (bn == "integerp" && (xaStrIn(inner, "i64", "i64b", "int")) != null) ||
                     (bn == "symbolp" && (inner == "sym" || xaSymLitP(inner) != null)) ||
                     (bn == "slicep" && inner == "slice") ||
                     (bn == "strbufp" && inner == "strbuf") ||
@@ -1496,7 +1499,7 @@ fun xaGtypNarrowPredType(bn: Any?, cur: Any?, truth: Any?, st0: Any?): Any? {
         }
         bn == "numberp" -> {
             when {
-                (xaStrIn(inner, "i64", "int", "num", "f64")) != null -> {
+                (xaStrIn(inner, "i64", "i64b", "int", "num", "f64")) != null -> {
                     return Pair(true, inner)
                 }
                 inner == "__unk__" -> {
@@ -1512,7 +1515,7 @@ fun xaGtypNarrowPredType(bn: Any?, cur: Any?, truth: Any?, st0: Any?): Any? {
                 inner == "i64" -> {
                     return Pair(true, "i64")
                 }
-                (inner == "int" || inner == "num") -> {
+                (xaStrIn(inner, "i64b", "int", "num")) != null -> {
                     return Pair(true, "int")
                 }
                 (xaGtypNarrowScalarOkP(inner, "int")) != null -> {
@@ -1524,7 +1527,8 @@ fun xaGtypNarrowPredType(bn: Any?, cur: Any?, truth: Any?, st0: Any?): Any? {
             }
         }
         bn == "fixnump" -> {
-            if ((xaStrIn(inner, "i64", "int", "num")) != null || (xaGtypNarrowScalarOkP(inner, "i64")) != null) {
+            if ((xaStrIn(inner, "i64", "i64b", "int", "num")) != null ||
+                (xaGtypNarrowScalarOkP(inner, "i64")) != null) {
                 return Pair(true, "i64")
             } else {
                 return Pair(true, "__err__")
@@ -4528,8 +4532,9 @@ fun xaGtypEvalAppend(arg_vals: Any?, dyn: Any?, strictP: Any?): Any? {
             when {
                 jt == "__het__" -> {
                     val uj = xaGtypAppendJoinStrict(elems.second, elems.first, dyn)
-                    if (uj.first == null) {
-                        return Pair(xaGtypMkH("list", null, xaGtypAppendObl(arg_vals, dyn.first, null)), dyn)
+                    if (uj.first == null || xaGtypJaP(uj.first) != null) {
+                        val closed = xaGtypMkOr(xaGtypResolveList(elems, uj.second.first, null))
+                        return Pair(xaGtypAppendKeepNeg(listOf("g", "list", listOf(closed)), arg_vals, uj.second.first), uj.second)
                     } else {
                         return Pair(xaGtypAppendKeepNeg(listOf("g", "list", listOf(uj.first)), arg_vals, uj.second.first), uj.second)
                     }
@@ -4711,6 +4716,7 @@ fun xaGtypNonNumLoop(stk: Any?): Any? {
             (t0 == null ||
                 t0 == "__err__" ||
                 t0 == "i64" ||
+                t0 == "i64b" ||
                 t0 == "f64" ||
                 t0 == "int" ||
                 t0 == "num" ||

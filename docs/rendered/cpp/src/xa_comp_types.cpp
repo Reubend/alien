@@ -527,14 +527,24 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return val;
   } else if (al_equal(acc, val)) {
     return acc;
+  } else if ((al_equal(acc, int64_t{1}) && al_equal(val, "i64b")) ||
+    (al_equal(acc, "i64b") && al_equal(val, int64_t{1}))) {
+    return int64_t{1};
+  } else if ((al_equal(acc, "i64b") && al_equal(val, "int")) ||
+    (al_equal(acc, "int") && al_equal(val, "i64b"))) {
+    return "int";
   } else {
     return int64_t{0};
   }
 }
 
-/// Tests whether a mono-pass descriptor is one of the four numeric scalars (`1` is `i64`).
+/// Tests whether a mono-pass descriptor is one of the numeric scalars (`1` is `i64`, `"i64b"` is signed 64-bit literal).
 [[nodiscard]] AlVal xa_typ_num_base_mono_p(auto d) {
-  return (al_equal(d, int64_t{1}) || al_equal(d, "int") || al_equal(d, "num") || al_equal(d, "f64"));
+  return (al_equal(d, int64_t{1}) ||
+    al_equal(d, "i64b") ||
+    al_equal(d, "int") ||
+    al_equal(d, "num") ||
+    al_equal(d, "f64"));
 }
 
 /// Mono-pass result type of a 2-argument `+`/`-`/`*`/`/`: keeps the legacy `f64 x f64 -> f64` and
@@ -548,18 +558,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return int64_t{0};
   } else if (al_is_null(xa_str_in(a, "int", "num")) && al_is_null(xa_str_in(b, "int", "num"))) {
     return int64_t{0};
-  } else if ((al_equal(a, int64_t{1}) || al_equal(a, "int")) &&
-    (al_equal(b, int64_t{1}) || al_equal(b, "int"))) {
+  } else if ((al_equal(a, int64_t{1}) || al_equal(a, "i64b") || al_equal(a, "int")) &&
+    (al_equal(b, int64_t{1}) || al_equal(b, "i64b") || al_equal(b, "int"))) {
     return "int";
   } else {
     return "num";
   }
 }
 
-/// Mono descriptor of an integer literal in Pass A, matching the generic checker's `xa-gtyp-int-lit-type`: a
-/// 61-bit fixnum is `i64` (`1`); a BigInt still inside the signed 64-bit range stays gradual (`0`), because raw
-/// `i64` struct fields, `i64-vec` slots and the 64-bit builtins legitimately take one (the `allowbig` codegen
-/// path); anything wider is the exact `int`, whose `"int"` runtime guards AIR lowering now emits.
+/// Mono descriptor of an integer literal in Pass A: a 61-bit fixnum is `i64` (`1`); a BigInt inside the signed
+/// 64-bit range stays gradual (`0`) in Pass A so Pass B (`xa-gtyp-int-lit-type` -> `"i64b"`) enforces flow-sensitive
+/// `(? i64)` narrowing, strict-mode non-numeric rejections, and nominal newtype isolation; anything wider is `int`.
 [[nodiscard]] AlVal xa_typ_int_lit_type(auto x) {
   if (al_truthy(xa_fixnum_fits(x))) {
     return int64_t{1};
@@ -1722,14 +1731,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// inferred type exactly as it was: `(let (((x int) 5)) x)` infers `int`, not the literal's `i64`.
 [[nodiscard]] AlVal xa_typ_ann_widen(auto d, auto val) {
   if (al_equal(d, "int")) {
-    if (al_equal(val, int64_t{1}) || al_equal(val, "int")) {
+    if (al_equal(val, int64_t{1}) || al_equal(val, "i64b") || al_equal(val, "int")) {
       return "int";
     } else {
       return val;
     }
   } else if (al_equal(d, "num")) {
     if (al_equal(val, int64_t{1}) ||
-      (al_is_str(val) && al_truthy(xa_str_in(val, "int", "num", "f64", "float")))) {
+      (al_is_str(val) && al_truthy(xa_str_in(val, "i64b", "int", "num", "f64", "float")))) {
       return "num";
     } else {
       return val;
@@ -1770,7 +1779,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Legacy-pass view of an ADT `match` field-read marker (see `xa-gtyp-mfld-spec`): the accessor call `(acc v)`
-/// whose type the binder takes when `v` is statically the variant's monomorphic ADT and `acc` is unshadowed, else nil.
+/// whose type the binder takes when `v` is statically the variant's monomorphic ADT (ignoring lexical shadowing of
+/// `acc`, since runtime projection lowers directly to `__xa_b_vec-ref`), else nil.
 [[nodiscard]] AlVal xa_typ_mfld_call(auto args, auto env) {
   const auto spec = xa_gtyp_mfld_spec(args);
   const auto rhs = al_if(al_is_null(spec), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{1}, args); });
@@ -1785,9 +1795,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto vh = al_if(al_is_null(vs), [&]() { return nullptr; }, [&]() { return xa_avl_get(al_str(vs), env); });
-  if ((!al_is_null(vh)) &&
-    al_equal(al_tail(vh), al_cat("struct:", al_nth(int64_t{1}, spec))) &&
-    al_is_null(xa_avl_get(al_str(al_head(spec)), env))) {
+  if ((!al_is_null(vh)) && al_equal(al_tail(vh), al_cat("struct:", al_nth(int64_t{1}, spec)))) {
     return al_list(al_head(spec), vs);
   } else {
     return nullptr;
@@ -1875,7 +1883,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         } else if (al_truthy(xa_typ_mfld_hint(args, env, state))) {
           return xa_typ_cont(xa_typ_mfld_hint(args, env, state), kstk, state);
         } else if (al_truthy(xa_typ_mfld_call(args, env))) {
-          return xa_typ_eval(xa_typ_mfld_call(args, env), env, kstk, state);
+          return xa_typ_eval_fn_ret(al_str(al_head(xa_typ_mfld_call(args, env))), kstk, state);
         } else if (al_is_pair(al_tail(args)) &&
           al_is_pair(al_tail(al_tail(args))) &&
           al_truthy(xa_cc_copy_tag_p(al_nth(int64_t{2}, args)))) {
@@ -3167,6 +3175,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return ((!(al_equal(ta, int64_t{0}))) &&
       (!(al_equal(ta, int64_t{1}))) &&
+      (!(al_equal(ta, "i64b"))) &&
       (!(al_equal(ta, "int"))) &&
       (!(al_equal(ta, "num"))) &&
       (!(al_equal(ta, "f64"))) &&
@@ -3706,14 +3715,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt still inside
-/// the signed 64-bit range stays gradual, because raw `i64` struct fields, `i64-vec` slots and the 64-bit
-/// builtins legitimately take one (the `allowbig` codegen path); anything wider is the exact `int`.
+/// Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt inside the
+/// signed 64-bit range is `"i64b"` (compatible with `i64`, `int`, and `num`, never with non-numeric types or
+/// nominal newtypes); anything wider is the exact `int`.
 [[nodiscard]] AlVal xa_gtyp_int_lit_type(auto x) {
   if (al_truthy(xa_fixnum_fits(x))) {
     return "i64";
   } else if ((x >= int64_t{-9223372036854775807LL-1}) && (x <= int64_t{9223372036854775807LL})) {
-    return nullptr;
+    return "i64b";
   } else {
     return "int";
   }
@@ -5594,6 +5603,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xa_gtyp_fmt_cont_n("mixed", subst, kstk, n1);
     } else if (al_equal(d, "__err__")) {
       return xa_gtyp_fmt_cont_n("?", subst, kstk, n1);
+    } else if (al_equal(d, "i64b")) {
+      return xa_gtyp_fmt_cont_n("int", subst, kstk, n1);
     } else if (al_truthy(xa_nt_code_p(d))) {
       return xa_gtyp_fmt_cont_n(xa_nt_code_name(d), subst, kstk, n1);
     } else if (al_is_str(d)) {

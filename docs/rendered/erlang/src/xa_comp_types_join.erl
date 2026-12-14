@@ -961,7 +961,10 @@ xa_gtyp_member_kind(M) ->
                 true -> "struct";
                 false -> case al_truthy(xa_sym_lit_p(M)) of
                     true -> "sym";
-                    false -> M
+                    false -> case (M =:= "i64b") of
+                        true -> "int";
+                        false -> M
+                    end
                 end
             end;
             false -> case al_null((is_list(M) andalso M =/= [])) of
@@ -1491,8 +1494,8 @@ xa_gtyp_narrow_pred_type(Bn, Cur, Truth, St0) ->
                                 true -> case (al_truthy(Isopt) andalso
                                     (((Bn =:= "stringp") andalso (Inner =:= "str")) orelse
                                         ((Bn =:= "f64p") andalso (Inner =:= "f64")) orelse
-                                        ((Bn =:= "numberp") andalso ((Inner =:= "i64") orelse (Inner =:= "int"))) orelse
-                                        ((Bn =:= "integerp") andalso ((Inner =:= "i64") orelse (Inner =:= "int"))) orelse
+                                        ((Bn =:= "numberp") andalso al_truthy(xa_str_in(Inner, "i64", "i64b", "int"))) orelse
+                                        ((Bn =:= "integerp") andalso al_truthy(xa_str_in(Inner, "i64", "i64b", "int"))) orelse
                                         ((Bn =:= "symbolp") andalso ((Inner =:= "sym") orelse al_truthy(xa_sym_lit_p(Inner)))) orelse
                                         ((Bn =:= "slicep") andalso (Inner =:= "slice")) orelse
                                         ((Bn =:= "strbufp") andalso (Inner =:= "strbuf")) orelse
@@ -1562,7 +1565,7 @@ xa_gtyp_narrow_pred_type(Bn, Cur, Truth, St0) ->
                                                 false -> al_cons(true, "__err__")
                                             end;
                                             false -> case (Bn =:= "numberp") of
-                                                true -> case al_truthy(xa_str_in(Inner, "i64", "int", "num", "f64")) of
+                                                true -> case al_truthy(xa_str_in(Inner, "i64", "i64b", "int", "num", "f64")) of
                                                     true -> al_cons(true, Inner);
                                                     false -> case (Inner =:= "__unk__") of
                                                         true -> al_cons(true, "int");
@@ -1572,7 +1575,7 @@ xa_gtyp_narrow_pred_type(Bn, Cur, Truth, St0) ->
                                                 false -> case (Bn =:= "integerp") of
                                                     true -> case (Inner =:= "i64") of
                                                         true -> al_cons(true, "i64");
-                                                        false -> case ((Inner =:= "int") orelse (Inner =:= "num")) of
+                                                        false -> case al_truthy(xa_str_in(Inner, "i64b", "int", "num")) of
                                                             true -> al_cons(true, "int");
                                                             false -> case al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "int")) of
                                                                 true -> al_cons(true, "int");
@@ -1581,7 +1584,7 @@ xa_gtyp_narrow_pred_type(Bn, Cur, Truth, St0) ->
                                                         end
                                                     end;
                                                     false -> case (Bn =:= "fixnump") of
-                                                        true -> case (al_truthy(xa_str_in(Inner, "i64", "int", "num")) orelse
+                                                        true -> case (al_truthy(xa_str_in(Inner, "i64", "i64b", "int", "num")) orelse
                                                             al_truthy(xa_gtyp_narrow_scalar_ok_p(Inner, "i64"))) of
                                                             true -> al_cons(true, "i64");
                                                             false -> al_cons(true, "__err__")
@@ -4593,8 +4596,10 @@ xa_gtyp_eval_append(ArgVals, Dyn, StrictP) ->
                     Dyn1 = al_cdr(Jr),
                     case (Jt =:= "__het__") of
                         true -> Uj = xa_gtyp_append_join_strict(al_cdr(Elems), al_car(Elems), Dyn),
-                        case al_null(al_car(Uj)) of
-                            true -> al_cons(xa_gtyp_mk_h("list", nil, xa_gtyp_append_obl(ArgVals, al_car(Dyn), nil)), Dyn);
+                        case (al_null(al_car(Uj)) orelse al_truthy(xa_gtyp_ja_p(al_car(Uj)))) of
+                            true ->
+                                Closed = xa_gtyp_mk_or(xa_gtyp_resolve_list(Elems, al_car(al_cdr(Uj)), nil)),
+                                al_cons(xa_gtyp_append_keep_neg(["g", "list", [Closed]], ArgVals, al_car(al_cdr(Uj))), al_cdr(Uj));
                             false -> al_cons(xa_gtyp_append_keep_neg(["g", "list", [al_car(Uj)]], ArgVals, al_car(al_cdr(Uj))), al_cdr(Uj))
                         end;
                         false -> case (Jt =:= nil orelse Jt =:= []) of
@@ -4752,6 +4757,7 @@ xa_gtyp_non_num_loop(Stk) ->
             case ((T0 =:= nil orelse T0 =:= []) orelse
                 (T0 =:= "__err__") orelse
                 (T0 =:= "i64") orelse
+                (T0 =:= "i64b") orelse
                 (T0 =:= "f64") orelse
                 (T0 =:= "int") orelse
                 (T0 =:= "num") orelse

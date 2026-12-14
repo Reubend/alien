@@ -738,7 +738,21 @@ fn xa_gtyp_eval_bi_poly_map(hn: Val, argc: Val, args_orig: Val, arg_vals: Val, s
         xa_gtyp_eval_bi_poly_map_merge(hn, arg_vals, state, dyn_)
     } else if ((hn == "map-from-pairs") && (argc == 1)) {
         let t0 = xa_gtyp_deref(head(arg_vals), head(dyn_));
-        if (t0.is_none() ||
+        if (pairp(t0) &&
+            (head(t0) == "h") &&
+            (nth(1, t0) == "list") &&
+            al_truthy(&(state[10])) &&
+            pairp(xa_nth_safe(2, t0))) {
+            let hr = xa_gtyp_map_from_pairs_hlist(xa_nth_safe(2, t0), state, dyn_);
+            if (!hr.is_none()) {
+                xa_gtyp_upd_keep_neg(hn, arg_vals, hr, state)
+            } else {
+                let gid = tail(dyn_);
+                let pexp = vec!["g", "list", vec![vec!["g", "pair", vec![vec!["uv", gid], vec!["uv", (gid + 1)]]]]];
+                let dyn2 = xa_gtyp_chk_arg_pairs(hn, arg_vals, vec![pexp], state, cons(head(dyn_), (gid + 2)));
+                xa_gtyp_upd_keep_neg(hn, arg_vals, cons("map", dyn2), state)
+            }
+        } else if (t0.is_none() ||
             (t0 == "__err__") ||
             (t0 == "list") ||
             (pairp(t0) && (head(t0) == "h") && (nth(1, t0) == "list"))) {
@@ -3482,15 +3496,13 @@ pub fn xa_gtyp_apply_vec_elem(args_orig: Val, arg_vals: Val, env: Val, state: Va
 
 /// Result type of `(get m k)`: `any`, as for every map lookup, except that a value type `vt` making a definite effect
 /// claim (`xa-gtyp-eff-claim-p`), owing one (`xa-gtyp-eff-claim-neg-p`), or under `--strict-types` carrying a typed
-/// `(pid M)` protocol (`xa-gtyp-type-has-typed-pid-p`) is kept. A missing key yields `nil`, through which no callback
-/// or `send` can forge the protocol, so typed-map lookups stay usable while preserving effect and actor contracts.
+/// `(pid M)`, nominal newtype, function type, or rigid type parameter (`xa-gtyp-strict-keep-val-p`) is kept.
 pub fn xa_gtyp_get_claim_val(vt: Val, subst: Val) -> Val {
     let r = xa_gtyp_resolve_eval(vt, subst, None);
     if ((!r.is_none()) &&
         (al_truthy(&(xa_gtyp_eff_claim_p(vec![r], subst, 0))) ||
             al_truthy(&(xa_gtyp_eff_claim_neg_p(r, subst))) ||
-            (al_truthy(&(xa_gtyp_subst_strict_p(subst))) &&
-                al_truthy(&(xa_gtyp_type_has_typed_pid_p(r, subst)))))) {
+            al_truthy(&(xa_gtyp_strict_keep_val_p(r, subst))))) {
         r
     } else {
         None

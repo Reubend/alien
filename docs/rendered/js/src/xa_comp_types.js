@@ -82,14 +82,22 @@ function xaTypJoin2(acc, val) {
     return val;
   } else if (al_equal(acc, val)) {
     return acc;
+  } else if (((al_equal(acc, 1n) && al_equal(val, "i64b")) || (al_equal(acc, "i64b") && al_equal(val, 1n)))) {
+    return 1n;
+  } else if (((al_equal(acc, "i64b") && al_equal(val, "int")) ||
+    (al_equal(acc, "int") && al_equal(val, "i64b")))) {
+    return "int";
   } else {
     return 0n;
   }
 }
 
-/** Tests whether a mono-pass descriptor is one of the four numeric scalars (`1` is `i64`). */
+/** Tests whether a mono-pass descriptor is one of the numeric scalars (`1` is `i64`, `"i64b"` is signed 64-bit literal). */
 function xaTypNumBaseMonoP(d) {
-  return (al_equal(d, 1n) || (al_equal(d, "int") || (al_equal(d, "num") || al_equal(d, "f64"))));
+  return (
+    al_equal(d, 1n) ||
+    (al_equal(d, "i64b") || (al_equal(d, "int") || (al_equal(d, "num") || al_equal(d, "f64"))))
+  );
 }
 
 /**
@@ -105,7 +113,8 @@ function xaTypNumResMono(a, b) {
     return 0n;
   } else if (((xaStrIn(a, "int", "num") === null) && (xaStrIn(b, "int", "num") === null))) {
     return 0n;
-  } else if (((al_equal(a, 1n) || al_equal(a, "int")) && (al_equal(b, 1n) || al_equal(b, "int")))) {
+  } else if (((al_equal(a, 1n) || al_equal(a, "i64b") || al_equal(a, "int")) &&
+    (al_equal(b, 1n) || al_equal(b, "i64b") || al_equal(b, "int")))) {
     return "int";
   } else {
     return "num";
@@ -113,10 +122,9 @@ function xaTypNumResMono(a, b) {
 }
 
 /**
- * Mono descriptor of an integer literal in Pass A, matching the generic checker's `xa-gtyp-int-lit-type`: a
- * 61-bit fixnum is `i64` (`1`); a BigInt still inside the signed 64-bit range stays gradual (`0`), because raw
- * `i64` struct fields, `i64-vec` slots and the 64-bit builtins legitimately take one (the `allowbig` codegen
- * path); anything wider is the exact `int`, whose `"int"` runtime guards AIR lowering now emits.
+ * Mono descriptor of an integer literal in Pass A: a 61-bit fixnum is `i64` (`1`); a BigInt inside the signed
+ * 64-bit range stays gradual (`0`) in Pass A so Pass B (`xa-gtyp-int-lit-type` -> `"i64b"`) enforces flow-sensitive
+ * `(? i64)` narrowing, strict-mode non-numeric rejections, and nominal newtype isolation; anything wider is `int`.
  */
 function xaTypIntLitType(x) {
   if (al_truthy(xaFixnumFits(x))) {
@@ -1144,13 +1152,14 @@ function xaTypAnnNumName(tag, state) {
  */
 function xaTypAnnWiden(d, val) {
   if (al_equal(d, "int")) {
-    if ((al_equal(val, 1n) || al_equal(val, "int"))) {
+    if ((al_equal(val, 1n) || al_equal(val, "i64b") || al_equal(val, "int"))) {
       return "int";
     } else {
       return val;
     }
   } else if (al_equal(d, "num")) {
-    if ((al_equal(val, 1n) || (stringp(val) && al_truthy(xaStrIn(val, "int", "num", "f64", "float"))))) {
+    if ((al_equal(val, 1n) ||
+      (stringp(val) && al_truthy(xaStrIn(val, "i64b", "int", "num", "f64", "float"))))) {
       return "num";
     } else {
       return val;
@@ -1194,7 +1203,8 @@ function xaTypEvalMtyMarker(args, env, kstk, state) {
 
 /**
  * Legacy-pass view of an ADT `match` field-read marker (see `xa-gtyp-mfld-spec`): the accessor call `(acc v)`
- * whose type the binder takes when `v` is statically the variant's monomorphic ADT and `acc` is unshadowed, else nil.
+ * whose type the binder takes when `v` is statically the variant's monomorphic ADT (ignoring lexical shadowing of
+ * `acc`, since runtime projection lowers directly to `__xa_b_vec-ref`), else nil.
  */
 function xaTypMfldCall(args, env) {
   const spec = xaGtypMfldSpec(args);
@@ -1205,9 +1215,7 @@ function xaTypMfldCall(args, env) {
       : null
   );
   const vh = ((vs === null) ? null : xaAvlGet(al_str(vs), env));
-  if (((!(vh === null)) &&
-    al_equal(tail(vh), ("struct:" + nth(1n, spec))) &&
-    (xaAvlGet(al_str(head(spec)), env) === null))) {
+  if (((!(vh === null)) && al_equal(tail(vh), ("struct:" + nth(1n, spec))))) {
     return [head(spec), vs];
   } else {
     return null;
@@ -1276,7 +1284,7 @@ function xaTypEval(expr, env, kstk, state) {
         } else if (al_truthy(xaTypMfldHint(args, env, state))) {
           return xaTypCont(xaTypMfldHint(args, env, state), kstk, state);
         } else if (al_truthy(xaTypMfldCall(args, env))) {
-          return xaTypEval(xaTypMfldCall(args, env), env, kstk, state);
+          return xaTypEvalFnRet(al_str(head(xaTypMfldCall(args, env))), kstk, state);
         } else if ((pairp(tail(args)) && pairp(tail(tail(args))) && al_truthy(xaCcCopyTagP(nth(2n, args))))) {
           return xaTypEval(nth(1n, nth(2n, args)), env, kstk, state);
         } else if (pairp(tail(args))) {
@@ -2369,10 +2377,13 @@ function xaTypNonNumP(ta0) {
       (
         al_bool((!(al_equal(ta, 1n)))) &&
         (
-          al_bool((!(al_equal(ta, "int")))) &&
+          al_bool((!(al_equal(ta, "i64b")))) &&
           (
-            al_bool((!(al_equal(ta, "num")))) &&
-            (al_bool((!(al_equal(ta, "f64")))) && al_bool((!(al_equal(ta, "__err__")))))
+            al_bool((!(al_equal(ta, "int")))) &&
+            (
+              al_bool((!(al_equal(ta, "num")))) &&
+              (al_bool((!(al_equal(ta, "f64")))) && al_bool((!(al_equal(ta, "__err__")))))
+            )
           )
         )
       )
@@ -2867,15 +2878,15 @@ function xaGtypNormBase(t0) {
 }
 
 /**
- * Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt still inside
- * the signed 64-bit range stays gradual, because raw `i64` struct fields, `i64-vec` slots and the 64-bit
- * builtins legitimately take one (the `allowbig` codegen path); anything wider is the exact `int`.
+ * Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt inside the
+ * signed 64-bit range is `"i64b"` (compatible with `i64`, `int`, and `num`, never with non-numeric types or
+ * nominal newtypes); anything wider is the exact `int`.
  */
 function xaGtypIntLitType(x) {
   if (al_truthy(xaFixnumFits(x))) {
     return "i64";
   } else if (((x >= -9223372036854775808n) && (x <= 9223372036854775807n))) {
-    return null;
+    return "i64b";
   } else {
     return "int";
   }
@@ -4344,6 +4355,8 @@ function xaGtypFmtEvalN(tp, subst, kstk, n) {
       return xaGtypFmtContN("mixed", subst, kstk, n1);
     } else if (al_equal(d, "__err__")) {
       return xaGtypFmtContN("?", subst, kstk, n1);
+    } else if (al_equal(d, "i64b")) {
+      return xaGtypFmtContN("int", subst, kstk, n1);
     } else if (al_truthy(xaNtCodeP(d))) {
       return xaGtypFmtContN(xaNtCodeName(d), subst, kstk, n1);
     } else if (stringp(d)) {

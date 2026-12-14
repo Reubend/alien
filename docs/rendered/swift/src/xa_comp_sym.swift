@@ -953,31 +953,35 @@ func xaTypCompatSomeP(_ ms: Any?, _ tk: Any?) -> Any? {
 }
 
 /// Exact-integer and numeric widening lattice shared by unification, container element positions and branch
-/// joins: `i64 <: int <: num` and `f64 <: num` hold one way only, so narrowing (`int -> i64`, `num -> int`,
-/// `num -> f64`) stays statically rejected and only a predicate refinement recovers the narrower type.
+/// joins: `i64 <: int <: num` and `f64 <: num` hold one way only, while signed 62..64-bit integer literals
+/// (`"i64b"`) widen to `i64`, `int`, and `num` without matching non-numeric types or nominal newtypes.
 func xaGtypNumWidenOkP(_ t1: Any?, _ t2: Any?) -> Any? {
     if t2 == "num" {
-        return xaStrIn(t1, "i64", "int", "f64", "num")
+        return xaStrIn(t1, "i64", "i64b", "int", "f64", "num")
     } else if t2 == "int" {
-        return xaStrIn(t1, "i64", "int")
+        return xaStrIn(t1, "i64", "i64b", "int")
+    } else if t2 == "i64" {
+        return t1 == "i64b"
     } else {
         return nil
     }
 }
 
-/// Tests whether a normalized base name is one of the four numeric scalars.
+/// Tests whether a normalized base name is one of the numeric scalars (including signed 64-bit literals `"i64b"`).
 func xaGtypNumBaseP(_ s: Any?) -> Any? {
-    return xaStrIn(s, "i64", "int", "f64", "num")
+    return xaStrIn(s, "i64", "i64b", "int", "f64", "num")
 }
 
-/// Least upper bound of two numeric scalar bases, or `nil` when the pair has no `int`/`num` member (keeping the
-/// legacy `i64` vs `f64` join, which widens to gradual `any` rather than collapsing to `num`).
+/// Least upper bound of two numeric scalar bases, or `nil` when the pair has no exact-integer/num join (keeping
+/// the legacy `i64` vs `f64` join, while joining `"i64"` and `"i64b"` to `"i64"`).
 func xaGtypNumJoinBase(_ s1: Any?, _ s2: Any?) -> Any? {
     if (xaGtypNumBaseP(s1) != nil && xaGtypNumBaseP(s2) != nil) == nil {
         return nil
+    } else if ((xaStrIn(s1, "i64", "i64b")) != nil && (xaStrIn(s2, "i64", "i64b")) != nil) {
+        return "i64"
     } else if ((xaStrIn(s1, "int", "num")) == nil && (xaStrIn(s2, "int", "num")) == nil) {
         return nil
-    } else if ((xaStrIn(s1, "i64", "int")) != nil && (xaStrIn(s2, "i64", "int")) != nil) {
+    } else if ((xaStrIn(s1, "i64", "i64b", "int")) != nil && (xaStrIn(s2, "i64", "i64b", "int")) != nil) {
         return "int"
     } else {
         return "num"

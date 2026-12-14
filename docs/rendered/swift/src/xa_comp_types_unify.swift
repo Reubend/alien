@@ -1749,6 +1749,11 @@ private func xaGtypUnifyStrs(_ t1: Any?, _ t2: Any?, _ rem: Any?, _ subst: Any?,
         return xaGtypUnifyLoopN(rem, subst, n)
     } else if (xaGtypNumWidenOkP(t1, t2)) != nil {
         return xaGtypUnifyLoopN(rem, subst, n)
+    } else if (t1 == "i64b" &&
+        xaGtypSubstStrictP(subst) == nil &&
+        xaNtCodeP(t2) == nil &&
+        (xaGtypEffCastBadP(t2, subst)) == nil) {
+        return xaGtypUnifyLoopN(rem, subst, n)
     } else if (xaSymWidenOkP(t1, t2)) != nil {
         return xaGtypUnifyLoopN(rem, subst, n)
     } else if (t1 == "vec" && xaTypIsStructP(t2) != nil && (xaGtypNomClaimP(t2, subst)) != nil) {

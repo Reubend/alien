@@ -4239,7 +4239,7 @@ func xaNumExactJoin(acc any, t0 any) any {
 		return alSym("bad")
 	} else if alEqual(t0, "num") {
 		return alSym("bad")
-	} else if (alEqual(t0, "i64") || alEqual(t0, "int")) {
+	} else if alTruthy(xaStrIn(t0, "i64", "i64b", "int")) {
 		if ((acc == nil) || alEq(acc, alSym("exact"))) {
 			return alSym("exact")
 		} else {

@@ -1872,6 +1872,11 @@ function xaGtypUnifyStrs(t1, t2, rem, subst, n) {
     return xaGtypUnifyLoopN(rem, subst, n);
   } else if (al_truthy(xaGtypNumWidenOkP(t1, t2))) {
     return xaGtypUnifyLoopN(rem, subst, n);
+  } else if ((al_equal(t1, "i64b") &&
+    (xaGtypSubstStrictP(subst) === null) &&
+    (xaNtCodeP(t2) === null) &&
+    (xaGtypEffCastBadP(t2, subst) === null))) {
+    return xaGtypUnifyLoopN(rem, subst, n);
   } else if (al_truthy(xaSymWidenOkP(t1, t2))) {
     return xaGtypUnifyLoopN(rem, subst, n);
   } else if ((al_equal(t1, "vec") && al_truthy(xaTypIsStructP(t2)) && al_truthy(xaGtypNomClaimP(t2, subst)))) {

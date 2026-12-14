@@ -2091,6 +2091,12 @@ private fun xaGtypUnifyStrs(t1: Any?, t2: Any?, rem: Any?, subst: Any?, n: Any?)
         (xaGtypNumWidenOkP(t1, t2)) != null -> {
             return xaGtypUnifyLoopN(rem, subst, n)
         }
+        (t1 == "i64b" &&
+            xaGtypSubstStrictP(subst) == null &&
+            xaNtCodeP(t2) == null &&
+            (xaGtypEffCastBadP(t2, subst)) == null) -> {
+            return xaGtypUnifyLoopN(rem, subst, n)
+        }
         (xaSymWidenOkP(t1, t2)) != null -> {
             return xaGtypUnifyLoopN(rem, subst, n)
         }

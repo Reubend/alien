@@ -2938,7 +2938,7 @@ inline std::string al_string_downcase(std::string s) {
         const auto d = xa_typ_int_lit_type(e);
         if (al_equal(d, int64_t{1})) {
           return "i64";
-        } else if (al_equal(d, int64_t{0})) {
+        } else if (al_equal(d, int64_t{0}) || al_equal(d, "i64b")) {
           return "any";
         } else {
           return "int";
@@ -2989,7 +2989,7 @@ inline std::string al_string_downcase(std::string s) {
             const auto d = xa_typ_int_lit_type(q);
             if (al_equal(d, int64_t{1})) {
               return "i64";
-            } else if (al_equal(d, int64_t{0})) {
+            } else if (al_equal(d, int64_t{0}) || al_equal(d, "i64b")) {
               return "any";
             } else {
               return "int";

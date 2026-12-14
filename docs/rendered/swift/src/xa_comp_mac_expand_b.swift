@@ -1984,7 +1984,7 @@ private func xaFevTchkEv(_ e: Any?, _ tenv: Any?, _ fnMap: Any?, _ req: Any?, _ 
                 let d = xaTypIntLitType(e)
                 if d == 1 {
                     return "i64"
-                } else if d == 0 {
+                } else if (d == 0 || d == "i64b") {
                     return "any"
                 } else {
                     return "int"
@@ -2033,7 +2033,7 @@ private func xaFevTchkEv(_ e: Any?, _ tenv: Any?, _ fnMap: Any?, _ req: Any?, _ 
                         let d = xaTypIntLitType(q)
                         if d == 1 {
                             return "i64"
-                        } else if d == 0 {
+                        } else if (d == 0 || d == "i64b") {
                             return "any"
                         } else {
                             return "int"

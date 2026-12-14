@@ -3030,7 +3030,7 @@ def xa_num_exact_join(acc, t0):
         return sym("bad")
     elif al_equal(t0, "num"):
         return sym("bad")
-    elif (al_equal(t0, "i64") or al_equal(t0, "int")):
+    elif al_truthy(xa_str_in(t0, "i64", "i64b", "int")):
         if ((acc is None) or al_eq(acc, sym("exact"))):
             return sym("exact")
         else:

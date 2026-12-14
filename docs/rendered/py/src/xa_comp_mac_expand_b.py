@@ -1874,7 +1874,7 @@ def xa_fev_tchk_ev(e, tenv, fn_map, req, kstk):
     elif numberp(e):
         return xa_fev_tchk_co((
             lambda d:
-                ("i64" if al_equal(d, 1) else ("any" if al_equal(d, 0) else "int"))
+                ("i64" if al_equal(d, 1) else ("any" if (al_equal(d, 0) or al_equal(d, "i64b")) else "int"))
         )(xa_typ_int_lit_type(e)), fn_map, req, kstk)
     elif stringp(e):
         return xa_fev_tchk_co("str", fn_map, req, kstk)
@@ -1887,7 +1887,7 @@ def xa_fev_tchk_ev(e, tenv, fn_map, req, kstk):
             q = head(args)
             return xa_fev_tchk_co((req if (pairp(req) and al_eq(head(req), sym("list-of")) and (xa_fev_val_ty_fuel(q, req, 65536) > 0)) else ("nil" if (q is None) else ("bool" if al_eq(q, True) else ("sym" if symbolp(q) else ("str" if stringp(q) else ("f64" if f64p(q) else ((
                 lambda d:
-                    ("i64" if al_equal(d, 1) else ("any" if al_equal(d, 0) else "int"))
+                    ("i64" if al_equal(d, 1) else ("any" if (al_equal(d, 0) or al_equal(d, "i64b")) else "int"))
             )(xa_typ_int_lit_type(q)) if numberp(q) else ("list" if pairp(q) else "any")))))))), fn_map, req, kstk)
         elif al_eq(hd, sym("lambda")):
             pnames = head(args)

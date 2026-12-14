@@ -592,7 +592,21 @@ private func xaGtypEvalBiPolyMap(_ hn: Any?, _ argc: Any?, _ args_orig: Any?, _ 
         return xaGtypEvalBiPolyMapMerge(hn, arg_vals, state, dyn)
     } else if (hn == "map-from-pairs" && argc == 1) {
         let t0 = xaGtypDeref(arg_vals.0, dyn.0)
-        if (t0 == nil ||
+        if (pairp(t0) &&
+            t0.0 == "h" &&
+            nth(1, t0) == "list" &&
+            state[10] != nil &&
+            pairp(xaNthSafe(2, t0))) {
+            let hr = xaGtypMapFromPairsHlist(xaNthSafe(2, t0), state, dyn)
+            if hr != nil {
+                return xaGtypUpdKeepNeg(hn, arg_vals, hr, state)
+            } else {
+                let gid = dyn.1
+                let pexp = ["g", "list", [["g", "pair", [["uv", gid], ["uv", gid + 1]]]]]
+                let dyn2 = xaGtypChkArgPairs(hn, arg_vals, [pexp], state, (dyn.0, gid + 2))
+                return xaGtypUpdKeepNeg(hn, arg_vals, ("map", dyn2), state)
+            }
+        } else if (t0 == nil ||
             t0 == "__err__" ||
             t0 == "list" ||
             (pairp(t0) && t0.0 == "h" && nth(1, t0) == "list")) {
@@ -3566,14 +3580,13 @@ func xaGtypApplyVecElem(_ args_orig: Any?, _ arg_vals: Any?, _ env: Any?, _ stat
 
 /// Result type of `(get m k)`: `any`, as for every map lookup, except that a value type `vt` making a definite effect
 /// claim (`xa-gtyp-eff-claim-p`), owing one (`xa-gtyp-eff-claim-neg-p`), or under `--strict-types` carrying a typed
-/// `(pid M)` protocol (`xa-gtyp-type-has-typed-pid-p`) is kept. A missing key yields `nil`, through which no callback
-/// or `send` can forge the protocol, so typed-map lookups stay usable while preserving effect and actor contracts.
+/// `(pid M)`, nominal newtype, function type, or rigid type parameter (`xa-gtyp-strict-keep-val-p`) is kept.
 func xaGtypGetClaimVal(_ vt: Any?, _ subst: Any?) -> Any? {
     let r = xaGtypResolveEval(vt, subst, nil)
     if (r != nil &&
         ((xaGtypEffClaimP([r], subst, 0)) != nil ||
             (xaGtypEffClaimNegP(r, subst)) != nil ||
-            (xaGtypSubstStrictP(subst) != nil && (xaGtypTypeHasTypedPidP(r, subst)) != nil))) {
+            (xaGtypStrictKeepValP(r, subst)) != nil)) {
         return r
     } else {
         return nil

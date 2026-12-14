@@ -2355,14 +2355,11 @@ fun xaGtypMfldSpec(args: Any?): Any? {
     }
 }
 
-// Types an ADT `match` field binder exactly as the generated accessor call `(acc v)` would be typed, so the binder
-// carries the variant's declared (instantiated, effect-parameterized) field type with zero runtime cost. A matched
-// value whose static type is not the variant's ADT (`struct:T` / `("g" T ...)`) is passed as `any`, the accessor's
-// own erased typing (an unknown effect charges `!dyn`); under `--strict-types`, rigid type parameters evaluate `rhs`
-// directly (preserving opaque `<a#e>`), a known non-ADT scrutinee (a vector or union the variant test may meet as a
-// forgery) and a shadowed-accessor one carrying typed `(pid M)` or rigid parameters bind a fresh opaque rigid type
-// instead of `any`. A matched union holding a newtype over the ADT is refused (`xa-mty-chk-nom-member`): the variant
-// test passes the newtype's erased values too.
+// Types an ADT `match` field binder directly against the generated accessor's module signature (`xa-gtyp-apcv-user`),
+// bypassing local lexical shadowing of `acc` because runtime projection lowers to `__xa_b_vec-ref` and never calls
+// the shadowed local. Under `--strict-types`, rigid type parameters evaluate `rhs` directly, while a non-ADT scrutinee
+// or missing accessor binds a fresh opaque rigid type instead of `any`. A matched union holding a newtype over the
+// ADT is refused (`xa-mty-chk-nom-member`): the variant test passes the newtype's erased values too.
 fun xaGtypEvalMfld(rhs: Any?, spec: Any?, env: Any?, kstk: Any?, state: Any?, dyn: Any?): Any? {
     val vs = if (pairp(rhs) && pairp(rhs.second) && symbolp(nth(1L, rhs)) && (nth(1L, rhs)) != null) nth(1L, rhs) else null
     val acc = spec.first.toString()
@@ -2371,18 +2368,13 @@ fun xaGtypEvalMfld(rhs: Any?, spec: Any?, env: Any?, kstk: Any?, state: Any?, dy
     val vt = if (av == null) null else xaGtypDeref(av.second, dyn.first)
     val adtP = ((stringp(vt) && vt == "struct:" + tname) ||
         (pairp(vt) && vt.first == "g" && nth(1L, vt) == tname))
-    val shad = (xaAvlGet(acc, env.first)) != null
     val strictP = state[10]
     val _nt = if (adtP != null || vt == null) true else xaMtyChkNomMember(vt, tname, xaMtyCx(state, dyn))
     when {
         (strictP != null && pairp(vt) && vt.first == "tp") -> {
             return xaGtypEval(rhs, env, kstk, state, dyn)
         }
-        (strictP != null &&
-            vt != null &&
-            (!(adtP != null) ||
-                (shad != null &&
-                    ((xaGtypTypeHasTypedPidP(vt, dyn.first)) != null || (xaGtypTypeHasTpP(vt, dyn.first)) != null)))) -> {
+        (strictP != null && vt != null && !(adtP != null)) -> {
             val gid = dyn.second
             return xaGtypCont(
                 listOf("tp", Pair(null, "#mf:" + gid.toString())),
@@ -2392,11 +2384,41 @@ fun xaGtypEvalMfld(rhs: Any?, spec: Any?, env: Any?, kstk: Any?, state: Any?, dy
                 Pair(dyn.first, gid + 1L)
             )
         }
-        (shad != null || vs == null) -> {
-            return xaGtypCont(null, env, kstk, state, dyn)
+        vs == null -> {
+            if (strictP != null) {
+                val gid = dyn.second
+                return xaGtypCont(
+                    listOf("tp", Pair(null, "#mf:" + gid.toString())),
+                    env,
+                    kstk,
+                    state,
+                    Pair(dyn.first, gid + 1L)
+                )
+            } else {
+                return xaGtypCont(null, env, kstk, state, dyn)
+            }
         }
         else -> {
-            return xaGtypApplyCall(acc, listOf(vs), listOf(if (adtP != null) vt else null), env, kstk, state, dyn)
+            val ghit = xaGtypRawSignature(acc, state)
+            val res = xaGtypApcvUser(
+                acc,
+                listOf(vs),
+                listOf(if (adtP != null) vt else null),
+                env,
+                state,
+                dyn,
+                1L,
+                ghit,
+                state[0],
+                state[2],
+                state[3],
+                state[6]
+            )
+            if (kstk == null && state[8] == null) {
+                return res
+            } else {
+                return xaGtypCont(res.first, env, kstk, state, res.second)
+            }
         }
     }
 }
@@ -2518,7 +2540,7 @@ fun xaGtypTryAtomVal(e: Any?, lex: Any?): Any? {
                     return Pair("ok", "i64")
                 }
                 (e >= -9223372036854775808L && e <= 9223372036854775807L) -> {
-                    return listOf("ok")
+                    return Pair("ok", "i64b")
                 }
                 else -> {
                     return Pair("ok", "int")

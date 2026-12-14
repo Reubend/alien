@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 121 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -456,6 +456,58 @@ pub fn xa_gtyp_strict_any_nt_p(ts: Val, subst: Val) -> Val {
         }
     } else {
         None
+    }
+}
+
+/// True under `--strict-types` when type `r` carries a typed `(pid M)`, nominal newtype, or function type that
+/// container/control-flow lookups must preserve instead of erasing to gradual `any`.
+pub fn xa_gtyp_strict_keep_val_p(r: Val, subst: Val) -> Val {
+    if al_truthy(&(xa_gtyp_subst_strict_p(subst))) {
+        al_or(
+            xa_gtyp_type_has_typed_pid_p(r, subst),
+            || al_or(xa_gtyp_strict_any_nt_p(vec![r], subst), || xa_gtyp_type_has_fn_p(r, subst))
+        )
+    } else {
+        None
+    }
+}
+
+/// True under `--strict-types` when any type in `ts` carries a typed `(pid M)`, nominal newtype, or function type.
+pub fn xa_gtyp_strict_any_keep_p(ts: Val, subst: Val) -> Val {
+    if al_truthy(&(xa_gtyp_subst_strict_p(subst))) {
+        al_or(
+            xa_gtyp_any_typed_pid_p(ts, subst),
+            || al_or(xa_gtyp_strict_any_nt_p(ts, subst), || xa_gtyp_any_fn_p(ts, subst))
+        )
+    } else {
+        None
+    }
+}
+
+/// Extracts `(keys . vals)` from a list of pair types `("g" "pair" (K V))`, returning nil if any element is not a 2-slot pair.
+pub fn xa_gtyp_pair_list_kvs(xs: Val, subst: Val, ks: Val, vs: Val) -> Val {
+    if xs.is_none() {
+        cons(reverse(ks), reverse(vs))
+    } else {
+        let d = xa_gtyp_deref(head(xs), subst);
+        if (pairp(d) && (head(d) == "g") && (nth(1, d) == "pair") && (xa_list_len(nth(2, d)) == 2)) {
+            xa_gtyp_pair_list_kvs(tail(xs), subst, cons(nth(0, nth(2, d)), ks), cons(nth(1, nth(2, d)), vs))
+        } else {
+            None
+        }
+    }
+}
+
+/// Under `--strict-types`, types `(map-from-pairs xs)` on a heterogeneous pair list `("h" "list" lits)` by closing
+/// the key and value unions into `(map K V)` instead of erasing to untyped `map`; returns nil when elements are not pairs.
+pub fn xa_gtyp_map_from_pairs_hlist(lits: Val, state: Val, dyn_: Val) -> Val {
+    let kvs = xa_gtyp_pair_list_kvs(lits, head(dyn_), None, None);
+    if kvs.is_none() {
+        None
+    } else {
+        let kr = xa_gtyp_close_or_join(head(kvs), state, dyn_);
+        let vr = xa_gtyp_close_or_join(tail(kvs), state, tail(kr));
+        cons(vec!["g", "map", vec![head(kr), head(vr)]], tail(vr))
     }
 }
 
@@ -1384,9 +1436,10 @@ pub fn xa_gtyp_append_join_strict(xs: Val, acc: Val, dyn_: Val) -> Val {
     }
 }
 
-/// Collects element types from `append` operands that are typed lists `("g" "list" (E))`, proper `("g" "pair" ...)`
-/// spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`, returning `(elems . t)` when any element carries
-/// a typed `(pid M)` or rigid `("tp" ...)`, else `nil`.
+/// Collects element types from `append` operands that are typed lists `("g" "list" (E))`, heterogeneous list literals
+/// `("h" "list" lits)`, proper `("g" "pair" ...)` spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`,
+/// returning `(elems . t)` when any element carries a typed `(pid M)`, rigid `("tp" ...)`, nominal newtype, or function
+/// type under `--strict-types`, else `nil`.
 pub fn xa_gtyp_append_strict_elems(xs: Val, subst: Val, acc: Val, has_strict: Val) -> Val {
     if xs.is_none() {
         if al_truthy(&(has_strict)) {
@@ -1405,20 +1458,27 @@ pub fn xa_gtyp_append_strict_elems(xs: Val, subst: Val, acc: Val, has_strict: Va
             xa_gtyp_append_strict_elems(tail(xs), subst, cons(el, acc), if al_truthy(&(has_strict)) {
                 has_strict
             } else {
-                al_or(xa_gtyp_type_has_typed_pid_p(el, subst), || xa_gtyp_type_has_tp_p(el, subst))
+                al_or(xa_gtyp_strict_keep_val_p(el, subst), || xa_gtyp_type_has_tp_p(el, subst))
+            })
+        } else if (pairp(d) && (head(d) == "h") && (nth(1, d) == "list") && pairp(xa_nth_safe(2, d))) {
+            let lits = xa_nth_safe(2, d);
+            xa_gtyp_append_strict_elems(tail(xs), subst, xa_rev_prepend(lits, acc), if al_truthy(&(has_strict)) {
+                has_strict
+            } else {
+                al_or(xa_gtyp_strict_any_keep_p(lits, subst), || xa_gtyp_any_tp_p(lits, subst))
             })
         } else if (pairp(d) && (head(d) == "g") && (nth(1, d) == "pair") && (xa_list_len(nth(2, d)) == 2)) {
             let sp = xa_gtyp_pair_spine(d, subst, None);
             let es = head(sp);
             let tl = tail(sp);
-            let all = (if (tl == "nil") { es } else { (if (pairp(tl) && (head(tl) == "g") && (nth(1, tl) == "list") && (xa_list_len(nth(2, tl)) == 1)) { cons(head(nth(2, tl)), es) } else { (if (xa_gtyp_tp_ref_kind(tl) == "pair") { cons(xa_gtyp_tp_elem(tl, "#e"), es) } else { None }) }) });
+            let all = (if (tl == "nil") { es } else { (if (pairp(tl) && (head(tl) == "g") && (nth(1, tl) == "list") && (xa_list_len(nth(2, tl)) == 1)) { cons(head(nth(2, tl)), es) } else { (if (pairp(tl) && (head(tl) == "h") && (nth(1, tl) == "list") && pairp(xa_nth_safe(2, tl))) { xa_append_fast(xa_nth_safe(2, tl), es) } else { (if (xa_gtyp_tp_ref_kind(tl) == "pair") { cons(xa_gtyp_tp_elem(tl, "#e"), es) } else { None }) }) }) });
             if all.is_none() {
                 None
             } else {
                 xa_gtyp_append_strict_elems(tail(xs), subst, xa_rev_prepend(all, acc), if al_truthy(&(has_strict)) {
                     has_strict
                 } else {
-                    al_or(xa_gtyp_any_typed_pid_p(all, subst), || xa_gtyp_any_tp_p(all, subst))
+                    al_or(xa_gtyp_strict_any_keep_p(all, subst), || xa_gtyp_any_tp_p(all, subst))
                 })
             }
         } else {
@@ -2426,6 +2486,7 @@ pub fn xa_gtyp_eval_assoc_member(hn: Val, t1: Val, state: Val, dyn_: Val) -> Val
                 None
             }
         } else if (al_truthy(&(xa_gtyp_type_has_typed_pid_p(el, sub))) ||
+            al_truthy(&(xa_gtyp_strict_keep_val_p(el, sub))) ||
             (al_truthy(&(state[10])) && al_truthy(&(xa_gtyp_type_has_tp_p(el, sub))))) {
             cons(vec!["g", "list", vec![el]], dyn1)
         } else {
@@ -2450,13 +2511,14 @@ pub fn xa_gtyp_tuple_getor_dyn(hn: Val, t0: Val, ts: Val, tdef: Val, state: Val,
 }
 
 /// Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-/// typed `(pid M)` (directly or nested), returns `(tuple sym (or R str))` so `(at r 1)` cannot erase the protocol.
+/// typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
+/// `(at r 1)` cannot erase the result type to gradual `any`.
 pub fn xa_gtyp_xatry_ret(ft: Val, state: Val, subst: Val) -> Val {
     let d = xa_gtyp_deref(ft, subst);
     if (al_truthy(&(state[10])) &&
         pairp(d) &&
         (head(d) == "fn") &&
-        al_truthy(&(xa_gtyp_type_has_typed_pid_p(nth(2, d), subst)))) {
+        al_truthy(&(xa_gtyp_strict_keep_val_p(nth(2, d), subst)))) {
         vec![
             "g",
             "tuple",
@@ -2468,7 +2530,7 @@ pub fn xa_gtyp_xatry_ret(ft: Val, state: Val, subst: Val) -> Val {
 }
 
 /// Continuation handler for `xa-gtyp-cont-at` kind-12 frames (`xa-try`, `catch-return`, `return-val`): runs
-/// `xa-gtyp-chk-any-args` and preserves typed-pid results of `xa-try` under `--strict-types`.
+/// `xa-gtyp-chk-any-args` and preserves strict results of `xa-try` under `--strict-types`.
 pub fn xa_gtyp_cont_at_12(val: Val, fr: Val, rem: Val, state: Val, dyn_: Val) -> Val {
     let dyn1 = xa_gtyp_chk_any_args(fr[3], vec![val], state, dyn_);
     let rt = (if (fr[3] == "xa-try") { xa_gtyp_xatry_ret(val, state, head(dyn1)) } else { fr[1] });
@@ -2503,14 +2565,16 @@ pub fn xa_gtyp_hlist_cdr_keep_p(base: Val, state: Val, subst: Val) -> Val {
 }
 
 /// Common type of all field types when they are equal, closing heterogeneous closed records carrying typed `(pid M)`
-/// protocols to `(or ...)` so widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
+/// protocols (or nominal newtypes, function types, or rigid type parameters under `--strict-types`) to `(or ...)` so
+/// widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
 pub fn xa_gtrec_common_type_close(fields: Val, subst: Val) -> Val {
     let ct = xa_gtrec_common_type_loop(tail(fields), subst, xa_gtyp_resolve_eval(nth(2, head(fields)), subst, None));
     if (!ct.is_none()) {
         ct
     } else {
         let ftys = xa_gtrec_field_types(fields, None);
-        if al_truthy(&(xa_gtyp_any_typed_pid_p(ftys, subst))) {
+        if (al_truthy(&(xa_gtyp_any_typed_pid_p(ftys, subst))) ||
+            al_truthy(&(xa_gtyp_strict_any_keep_p(ftys, subst)))) {
             xa_gtyp_mk_or(xa_gtyp_resolve_list(ftys, subst, None))
         } else {
             None

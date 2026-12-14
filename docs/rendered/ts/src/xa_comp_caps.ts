@@ -1168,15 +1168,7 @@ export function xaFncapEffTrackedP(e: unknown, bnd: unknown, stypes: unknown, de
   } else if ((al_equal(al_str(head(e)), "__xa_uniq") && pairp(tail(tail(e))))) {
     const spec = xaGtypMfldSpec(tail(e));
     return al_or(
-      (
-        (!(spec === null))
-          ? (
-            (xaSbHasP(al_str(head(spec)), bnd) === null)
-              ? xaFncapFnRetEvarsP(al_str(head(spec)), stypes)
-              : null
-          )
-          : null
-      ),
+      ((!(spec === null)) ? xaFncapFnRetEvarsP(al_str(head(spec)), stypes) : null),
       () => xaFncapEffTrackedP(nth(2n, e), bnd, stypes, (depth + 1n))
     );
   } else {

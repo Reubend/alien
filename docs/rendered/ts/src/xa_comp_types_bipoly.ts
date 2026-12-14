@@ -820,7 +820,21 @@ function xaGtypEvalBiPolyMap(hn: unknown, argc: unknown, args_orig: unknown, arg
     return xaGtypEvalBiPolyMapMerge(hn, arg_vals, state, dyn);
   } else if ((al_equal(hn, "map-from-pairs") && al_equal(argc, 1n))) {
     const t0 = xaGtypDeref(head(arg_vals), head(dyn));
-    if (((t0 === null) ||
+    if ((pairp(t0) &&
+      al_equal(head(t0), "h") &&
+      al_equal(nth(1n, t0), "list") &&
+      al_truthy(al_vec_ref(state, 10n)) &&
+      pairp(xaNthSafe(2n, t0)))) {
+      const hr = xaGtypMapFromPairsHlist(xaNthSafe(2n, t0), state, dyn);
+      if ((!(hr === null))) {
+        return xaGtypUpdKeepNeg(hn, arg_vals, hr, state);
+      } else {
+        const gid = tail(dyn);
+        const pexp = ["g", "list", [["g", "pair", [["uv", gid], ["uv", (gid + 1n)]]]]];
+        const dyn2 = xaGtypChkArgPairs(hn, arg_vals, [pexp], state, cons(head(dyn), (gid + 2n)));
+        return xaGtypUpdKeepNeg(hn, arg_vals, cons("map", dyn2), state);
+      }
+    } else if (((t0 === null) ||
       al_equal(t0, "__err__") ||
       al_equal(t0, "list") ||
       (pairp(t0) && al_equal(head(t0), "h") && al_equal(nth(1n, t0), "list")))) {
@@ -3591,15 +3605,14 @@ export function xaGtypApplyVecElem(args_orig: unknown, arg_vals: unknown, env: u
 /**
  * Result type of `(get m k)`: `any`, as for every map lookup, except that a value type `vt` making a definite effect
  * claim (`xa-gtyp-eff-claim-p`), owing one (`xa-gtyp-eff-claim-neg-p`), or under `--strict-types` carrying a typed
- * `(pid M)` protocol (`xa-gtyp-type-has-typed-pid-p`) is kept. A missing key yields `nil`, through which no callback
- * or `send` can forge the protocol, so typed-map lookups stay usable while preserving effect and actor contracts.
+ * `(pid M)`, nominal newtype, function type, or rigid type parameter (`xa-gtyp-strict-keep-val-p`) is kept.
  */
 export function xaGtypGetClaimVal(vt: unknown, subst: unknown): unknown {
   const r = xaGtypResolveEval(vt, subst, null);
   if (((!(r === null)) &&
     (al_truthy(xaGtypEffClaimP([r], subst, 0n)) ||
       al_truthy(xaGtypEffClaimNegP(r, subst)) ||
-      (al_truthy(xaGtypSubstStrictP(subst)) && al_truthy(xaGtypTypeHasTypedPidP(r, subst)))))) {
+      al_truthy(xaGtypStrictKeepValP(r, subst))))) {
     return r;
   } else {
     return null;

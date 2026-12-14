@@ -1994,14 +1994,11 @@ func xaGtypMfldSpec(_ args: Any?) -> Any? {
     }
 }
 
-/// Types an ADT `match` field binder exactly as the generated accessor call `(acc v)` would be typed, so the binder
-/// carries the variant's declared (instantiated, effect-parameterized) field type with zero runtime cost. A matched
-/// value whose static type is not the variant's ADT (`struct:T` / `("g" T ...)`) is passed as `any`, the accessor's
-/// own erased typing (an unknown effect charges `!dyn`); under `--strict-types`, rigid type parameters evaluate `rhs`
-/// directly (preserving opaque `<a#e>`), a known non-ADT scrutinee (a vector or union the variant test may meet as a
-/// forgery) and a shadowed-accessor one carrying typed `(pid M)` or rigid parameters bind a fresh opaque rigid type
-/// instead of `any`. A matched union holding a newtype over the ADT is refused (`xa-mty-chk-nom-member`): the variant
-/// test passes the newtype's erased values too.
+/// Types an ADT `match` field binder directly against the generated accessor's module signature (`xa-gtyp-apcv-user`),
+/// bypassing local lexical shadowing of `acc` because runtime projection lowers to `__xa_b_vec-ref` and never calls
+/// the shadowed local. Under `--strict-types`, rigid type parameters evaluate `rhs` directly, while a non-ADT scrutinee
+/// or missing accessor binds a fresh opaque rigid type instead of `any`. A matched union holding a newtype over the
+/// ADT is refused (`xa-mty-chk-nom-member`): the variant test passes the newtype's erased values too.
 func xaGtypEvalMfld(_ rhs: Any?, _ spec: Any?, _ env: Any?, _ kstk: Any?, _ state: Any?, _ dyn: Any?) -> Any? {
     let vs = ((pairp(rhs) && pairp(rhs.1) && symbolp(nth(1, rhs)) && (nth(1, rhs)) != nil) ? nth(1, rhs) : nil)
     let acc = String(spec.0)
@@ -2009,22 +2006,41 @@ func xaGtypEvalMfld(_ rhs: Any?, _ spec: Any?, _ env: Any?, _ kstk: Any?, _ stat
     let av = (vs == nil ? nil : xaGtypTryAtomVal(vs, env.0))
     let vt = (av == nil ? nil : xaGtypDeref(av.1, dyn.0))
     let adtP = ((stringp(vt) && vt == "struct:" + tname) || (pairp(vt) && vt.0 == "g" && nth(1, vt) == tname))
-    let shad = (xaAvlGet(acc, env.0)) != nil
     let strictP = state[10]
     let _nt = ((adtP != nil || vt == nil) ? true : xaMtyChkNomMember(vt, tname, xaMtyCx(state, dyn)))
     if (strictP != nil && pairp(vt) && vt.0 == "tp") {
         return xaGtypEval(rhs, env, kstk, state, dyn)
-    } else if (strictP != nil &&
-        vt != nil &&
-        (!(adtP != nil) ||
-            (shad != nil &&
-                ((xaGtypTypeHasTypedPidP(vt, dyn.0)) != nil || (xaGtypTypeHasTpP(vt, dyn.0)) != nil)))) {
+    } else if (strictP != nil && vt != nil && !(adtP != nil)) {
         let gid = dyn.1
         return xaGtypCont(["tp", (nil, "#mf:" + String(gid))], env, kstk, state, (dyn.0, gid + 1))
-    } else if (shad != nil || vs == nil) {
-        return xaGtypCont(nil, env, kstk, state, dyn)
+    } else if vs == nil {
+        if strictP != nil {
+            let gid = dyn.1
+            return xaGtypCont(["tp", (nil, "#mf:" + String(gid))], env, kstk, state, (dyn.0, gid + 1))
+        } else {
+            return xaGtypCont(nil, env, kstk, state, dyn)
+        }
     } else {
-        return xaGtypApplyCall(acc, [vs], [(adtP != nil ? vt : nil)], env, kstk, state, dyn)
+        let ghit = xaGtypRawSignature(acc, state)
+        let res = xaGtypApcvUser(
+            acc,
+            [vs],
+            [(adtP != nil ? vt : nil)],
+            env,
+            state,
+            dyn,
+            1,
+            ghit,
+            state[0],
+            state[2],
+            state[3],
+            state[6]
+        )
+        if (kstk == nil && state[8] == nil) {
+            return res
+        } else {
+            return xaGtypCont(res.0, env, kstk, state, res.1)
+        }
     }
 }
 
@@ -2127,7 +2143,7 @@ func xaGtypTryAtomVal(_ e: Any?, _ lex: Any?) -> Any? {
         if xaFixnumFits(e) != nil {
             return ("ok", "i64")
         } else if (e >= -9223372036854775808 && e <= 9223372036854775807) {
-            return ["ok"]
+            return ("ok", "i64b")
         } else {
             return ("ok", "int")
         }

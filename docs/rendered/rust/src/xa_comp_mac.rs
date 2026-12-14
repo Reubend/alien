@@ -3695,6 +3695,8 @@ pub fn xa_typ_name(typ: Val) -> Val {
         "any"
     } else if (typ == 1) {
         "i64"
+    } else if (typ == "i64b") {
+        "int"
     } else if al_truthy(&(xa_nt_code_p(typ))) {
         xa_nt_code_name(typ)
     } else if stringp(typ) {
@@ -3774,13 +3776,15 @@ pub fn xa_typ_is_tup_p(tp: Val) -> Val {
 }
 
 /// Exact-integer and numeric widening of the mono pass's descriptors: `i64 <: int <: num` and `f64 <: num`
-/// hold one way only, so a `num` or `int` actual never satisfies a narrower `i64`/`f64` slot and only a
-/// predicate refinement (`fixnump`, `integerp`, `f64p`) can recover the narrower type.
+/// hold one way only; signed 62..64-bit integer literals (`"i64b"`) widen to `i64`, `int`, and `num` (matching
+/// the `allowbig` codegen path) without matching non-numeric types or nominal newtypes.
 pub fn xa_typ_num_widen_ok_p(t1: Val, t2: Val) -> Val {
     if (t2 == "num") {
-        ((t1 == 1) || ((t1 == "int") || ((t1 == "f64") || (t1 == "num"))))
+        ((t1 == 1) || ((t1 == "i64b") || ((t1 == "int") || ((t1 == "f64") || (t1 == "num")))))
     } else if (t2 == "int") {
-        ((t1 == 1) || (t1 == "int"))
+        ((t1 == 1) || ((t1 == "i64b") || (t1 == "int")))
+    } else if (t2 == 1) {
+        (t1 == "i64b")
     } else {
         None
     }

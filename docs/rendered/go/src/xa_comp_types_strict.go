@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 121 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -634,6 +634,72 @@ func xaGtypStrictAnyNtP(ts any, subst any) any {
 			}()
 		},
 	)
+}
+
+// True under `--strict-types` when type `r` carries a typed `(pid M)`, nominal newtype, or function type that
+// container/control-flow lookups must preserve instead of erasing to gradual `any`.
+func xaGtypStrictKeepValP(r any, subst any) any {
+	return alAnd(
+		xaGtypSubstStrictP(subst),
+		func() any {
+			return alOr(
+				xaGtypTypeHasTypedPidP(r, subst),
+				func() any {
+					return alOr(xaGtypStrictAnyNtP([]any{r}, subst), func() any { return xaGtypTypeHasFnP(r, subst) })
+				},
+			)
+		},
+	)
+}
+
+// True under `--strict-types` when any type in `ts` carries a typed `(pid M)`, nominal newtype, or function type.
+func xaGtypStrictAnyKeepP(ts any, subst any) any {
+	return alAnd(
+		xaGtypSubstStrictP(subst),
+		func() any {
+			return alOr(
+				xaGtypAnyTypedPidP(ts, subst),
+				func() any {
+					return alOr(xaGtypStrictAnyNtP(ts, subst), func() any { return xaGtypAnyFnP(ts, subst) })
+				},
+			)
+		},
+	)
+}
+
+// Extracts `(keys . vals)` from a list of pair types `("g" "pair" (K V))`, returning nil if any element is not a 2-slot pair.
+func xaGtypPairListKvs(xs any, subst any, ks any, vs any) any {
+	if (xs == nil) {
+		return alCons(reverse(ks), reverse(vs))
+	} else {
+		d := xaGtypDeref(alHead(xs), subst)
+		if (pairp(d) &&
+			alEqual(alHead(d), "g") &&
+			alEqual(nth(1, d), "pair") &&
+			alEqual(xaListLen(nth(2, d)), 2)) {
+			return xaGtypPairListKvs(
+				alTail(xs),
+				subst,
+				alCons(nth(0, nth(2, d)), ks),
+				alCons(nth(1, nth(2, d)), vs),
+			)
+		} else {
+			return nil
+		}
+	}
+}
+
+// Under `--strict-types`, types `(map-from-pairs xs)` on a heterogeneous pair list `("h" "list" lits)` by closing
+// the key and value unions into `(map K V)` instead of erasing to untyped `map`; returns nil when elements are not pairs.
+func xaGtypMapFromPairsHlist(lits any, state any, dyn any) any {
+	kvs := xaGtypPairListKvs(lits, alHead(dyn), nil, nil)
+	if (kvs == nil) {
+		return nil
+	} else {
+		kr := xaGtypCloseOrJoin(alHead(kvs), state, dyn)
+		vr := xaGtypCloseOrJoin(alTail(kvs), state, alTail(kr))
+		return alCons([]any{"g", "map", []any{alHead(kr), alHead(vr)}}, alTail(vr))
+	}
 }
 
 // Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
@@ -1703,9 +1769,10 @@ func xaGtypAppendJoinStrict(xs any, acc any, dyn any) any {
 	}
 }
 
-// Collects element types from `append` operands that are typed lists `("g" "list" (E))`, proper `("g" "pair" ...)`
-// spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`, returning `(elems . t)` when any element carries
-// a typed `(pid M)` or rigid `("tp" ...)`, else `nil`.
+// Collects element types from `append` operands that are typed lists `("g" "list" (E))`, heterogeneous list literals
+// `("h" "list" lits)`, proper `("g" "pair" ...)` spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`,
+// returning `(elems . t)` when any element carries a typed `(pid M)`, rigid `("tp" ...)`, nominal newtype, or function
+// type under `--strict-types`, else `nil`.
 func xaGtypAppendStrictElems(xs any, subst any, acc any, hasStrict any) any {
 	if (xs == nil) {
 		if alTruthy(hasStrict) {
@@ -1731,7 +1798,20 @@ func xaGtypAppendStrictElems(xs any, subst any, acc any, hasStrict any) any {
 				alOr(
 					hasStrict,
 					func() any {
-						return alOr(xaGtypTypeHasTypedPidP(el, subst), func() any { return xaGtypTypeHasTpP(el, subst) })
+						return alOr(xaGtypStrictKeepValP(el, subst), func() any { return xaGtypTypeHasTpP(el, subst) })
+					},
+				),
+			)
+		} else if (pairp(d) && alEqual(alHead(d), "h") && alEqual(nth(1, d), "list") && pairp(xaNthSafe(2, d))) {
+			lits := xaNthSafe(2, d)
+			return xaGtypAppendStrictElems(
+				alTail(xs),
+				subst,
+				xaRevPrepend(lits, acc),
+				alOr(
+					hasStrict,
+					func() any {
+						return alOr(xaGtypStrictAnyKeepP(lits, subst), func() any { return xaGtypAnyTpP(lits, subst) })
 					},
 				),
 			)
@@ -1750,6 +1830,11 @@ func xaGtypAppendStrictElems(xs any, subst any, acc any, hasStrict any) any {
 					alEqual(nth(1, tl), "list") &&
 					alEqual(xaListLen(nth(2, tl)), 1)) {
 					return alCons(alHead(nth(2, tl)), es)
+				} else if (pairp(tl) &&
+					alEqual(alHead(tl), "h") &&
+					alEqual(nth(1, tl), "list") &&
+					pairp(xaNthSafe(2, tl))) {
+					return xaAppendFast(xaNthSafe(2, tl), es)
 				} else if alEqual(xaGtypTpRefKind(tl), "pair") {
 					return alCons(xaGtypTpElem(tl, "#e"), es)
 				} else {
@@ -1766,7 +1851,7 @@ func xaGtypAppendStrictElems(xs any, subst any, acc any, hasStrict any) any {
 					alOr(
 						hasStrict,
 						func() any {
-							return alOr(xaGtypAnyTypedPidP(all, subst), func() any { return xaGtypAnyTpP(all, subst) })
+							return alOr(xaGtypStrictAnyKeepP(all, subst), func() any { return xaGtypAnyTpP(all, subst) })
 						},
 					),
 				)
@@ -2802,6 +2887,7 @@ func xaGtypEvalAssocMember(hn any, t1 any, state any, dyn any) any {
 				return nil
 			}
 		} else if (alTruthy(xaGtypTypeHasTypedPidP(el, sub)) ||
+			alTruthy(xaGtypStrictKeepValP(el, sub)) ||
 			(alTruthy(alVecRef(state, 10)) && alTruthy(xaGtypTypeHasTpP(el, sub)))) {
 			return alCons([]any{"g", "list", []any{el}}, dyn1)
 		} else {
@@ -2826,13 +2912,14 @@ func xaGtypTupleGetorDyn(hn any, t0 any, ts any, tdef any, state any, dyn1 any) 
 }
 
 // Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-// typed `(pid M)` (directly or nested), returns `(tuple sym (or R str))` so `(at r 1)` cannot erase the protocol.
+// typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
+// `(at r 1)` cannot erase the result type to gradual `any`.
 func xaGtypXatryRet(ft any, state any, subst any) any {
 	d := xaGtypDeref(ft, subst)
 	if (alTruthy(alVecRef(state, 10)) &&
 		pairp(d) &&
 		alEqual(alHead(d), "fn") &&
-		alTruthy(xaGtypTypeHasTypedPidP(nth(2, d), subst))) {
+		alTruthy(xaGtypStrictKeepValP(nth(2, d), subst))) {
 		return []any{
 			"g",
 			"tuple",
@@ -2844,7 +2931,7 @@ func xaGtypXatryRet(ft any, state any, subst any) any {
 }
 
 // Continuation handler for `xa-gtyp-cont-at` kind-12 frames (`xa-try`, `catch-return`, `return-val`): runs
-// `xa-gtyp-chk-any-args` and preserves typed-pid results of `xa-try` under `--strict-types`.
+// `xa-gtyp-chk-any-args` and preserves strict results of `xa-try` under `--strict-types`.
 func xaGtypContAt12(val any, fr any, rem any, state any, dyn any) any {
 	dyn1 := xaGtypChkAnyArgs(alVecRef(fr, 3), []any{val}, state, dyn)
 	rt := func() any { if alEqual(alVecRef(fr, 3), "xa-try") { return xaGtypXatryRet(val, state, alHead(dyn1)) }; return alVecRef(fr, 1) }()
@@ -2879,7 +2966,8 @@ func xaGtypHlistCdrKeepP(base any, state any, subst any) any {
 }
 
 // Common type of all field types when they are equal, closing heterogeneous closed records carrying typed `(pid M)`
-// protocols to `(or ...)` so widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
+// protocols (or nominal newtypes, function types, or rigid type parameters under `--strict-types`) to `(or ...)` so
+// widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
 func xaGtrecCommonTypeClose(fields any, subst any) any {
 	ct := xaGtrecCommonTypeLoop(
 		alTail(fields),
@@ -2890,7 +2978,7 @@ func xaGtrecCommonTypeClose(fields any, subst any) any {
 		return ct
 	} else {
 		ftys := xaGtrecFieldTypes(fields, nil)
-		if alTruthy(xaGtypAnyTypedPidP(ftys, subst)) {
+		if (alTruthy(xaGtypAnyTypedPidP(ftys, subst)) || alTruthy(xaGtypStrictAnyKeepP(ftys, subst))) {
 			return xaGtypMkOr(xaGtypResolveList(ftys, subst, nil))
 		} else {
 			return nil

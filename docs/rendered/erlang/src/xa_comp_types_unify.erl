@@ -2266,22 +2266,28 @@ xa_gtyp_unify_strs(T1, T2, Rem, Subst, N) ->
         true -> xa_gtyp_unify_loop_n(Rem, Subst, N);
         false -> case al_truthy(xa_gtyp_num_widen_ok_p(T1, T2)) of
             true -> xa_gtyp_unify_loop_n(Rem, Subst, N);
-            false -> case al_truthy(xa_sym_widen_ok_p(T1, T2)) of
+            false -> case ((T1 =:= "i64b") andalso
+                al_null(xa_gtyp_subst_strict_p(Subst)) andalso
+                al_null(xa_nt_code_p(T2)) andalso
+                al_null(xa_gtyp_eff_cast_bad_p(T2, Subst))) of
                 true -> xa_gtyp_unify_loop_n(Rem, Subst, N);
-                false -> case ((T1 =:= "vec") andalso
-                    al_truthy(xa_typ_is_struct_p(T2)) andalso
-                    al_truthy(xa_gtyp_nom_claim_p(T2, Subst))) of
-                    true -> al_cons(nil, Subst);
-                    false -> case ((T2 =:= "vec") andalso
-                        al_truthy(xa_typ_is_struct_p(T1)) andalso
-                        al_truthy(xa_gtyp_nom_negclaim_p(T1, Subst))) of
+                false -> case al_truthy(xa_sym_widen_ok_p(T1, T2)) of
+                    true -> xa_gtyp_unify_loop_n(Rem, Subst, N);
+                    false -> case ((T1 =:= "vec") andalso
+                        al_truthy(xa_typ_is_struct_p(T2)) andalso
+                        al_truthy(xa_gtyp_nom_claim_p(T2, Subst))) of
                         true -> al_cons(nil, Subst);
-                        false -> case ((al_truthy(xa_typ_is_struct_p(T1)) andalso (T2 =:= "vec")) orelse
-                            (al_truthy(xa_typ_is_struct_p(T2)) andalso (T1 =:= "vec")) orelse
-                            ((T1 =:= "list") andalso (T2 =:= "pair")) orelse
-                            ((T1 =:= "pair") andalso (T2 =:= "list"))) of
-                            true -> xa_gtyp_unify_loop_n(Rem, Subst, N);
-                            false -> al_cons(nil, Subst)
+                        false -> case ((T2 =:= "vec") andalso
+                            al_truthy(xa_typ_is_struct_p(T1)) andalso
+                            al_truthy(xa_gtyp_nom_negclaim_p(T1, Subst))) of
+                            true -> al_cons(nil, Subst);
+                            false -> case ((al_truthy(xa_typ_is_struct_p(T1)) andalso (T2 =:= "vec")) orelse
+                                (al_truthy(xa_typ_is_struct_p(T2)) andalso (T1 =:= "vec")) orelse
+                                ((T1 =:= "list") andalso (T2 =:= "pair")) orelse
+                                ((T1 =:= "pair") andalso (T2 =:= "list"))) of
+                                true -> xa_gtyp_unify_loop_n(Rem, Subst, N);
+                                false -> al_cons(nil, Subst)
+                            end
                         end
                     end
                 end

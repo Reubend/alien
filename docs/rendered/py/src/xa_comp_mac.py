@@ -3264,6 +3264,8 @@ def xa_typ_name(typ):
         return "any"
     elif al_equal(typ, 1):
         return "i64"
+    elif al_equal(typ, "i64b"):
+        return "int"
     elif al_truthy(xa_nt_code_p(typ)):
         return xa_nt_code_name(typ)
     elif stringp(typ):
@@ -3313,13 +3315,18 @@ def xa_typ_is_tup_p(tp):
     return (stringp(tp) and (al_bool((al_len(tp) >= 4)) and al_equal(al_sub(tp, 0, 4), "tup:")))
 
 # Exact-integer and numeric widening of the mono pass's descriptors: `i64 <: int <: num` and `f64 <: num`
-# hold one way only, so a `num` or `int` actual never satisfies a narrower `i64`/`f64` slot and only a
-# predicate refinement (`fixnump`, `integerp`, `f64p`) can recover the narrower type.
+# hold one way only; signed 62..64-bit integer literals (`"i64b"`) widen to `i64`, `int`, and `num` (matching
+# the `allowbig` codegen path) without matching non-numeric types or nominal newtypes.
 def xa_typ_num_widen_ok_p(t1, t2):
     if al_equal(t2, "num"):
-        return (al_equal(t1, 1) or (al_equal(t1, "int") or (al_equal(t1, "f64") or al_equal(t1, "num"))))
+        return (
+            al_equal(t1, 1) or
+            (al_equal(t1, "i64b") or (al_equal(t1, "int") or (al_equal(t1, "f64") or al_equal(t1, "num"))))
+        )
     elif al_equal(t2, "int"):
-        return (al_equal(t1, 1) or al_equal(t1, "int"))
+        return (al_equal(t1, 1) or (al_equal(t1, "i64b") or al_equal(t1, "int")))
+    elif al_equal(t2, 1):
+        return al_equal(t1, "i64b")
     else:
         return None
 

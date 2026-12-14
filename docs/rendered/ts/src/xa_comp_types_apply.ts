@@ -2092,14 +2092,11 @@ export function xaGtypMfldSpec(args: unknown): unknown {
 }
 
 /**
- * Types an ADT `match` field binder exactly as the generated accessor call `(acc v)` would be typed, so the binder
- * carries the variant's declared (instantiated, effect-parameterized) field type with zero runtime cost. A matched
- * value whose static type is not the variant's ADT (`struct:T` / `("g" T ...)`) is passed as `any`, the accessor's
- * own erased typing (an unknown effect charges `!dyn`); under `--strict-types`, rigid type parameters evaluate `rhs`
- * directly (preserving opaque `<a#e>`), a known non-ADT scrutinee (a vector or union the variant test may meet as a
- * forgery) and a shadowed-accessor one carrying typed `(pid M)` or rigid parameters bind a fresh opaque rigid type
- * instead of `any`. A matched union holding a newtype over the ADT is refused (`xa-mty-chk-nom-member`): the variant
- * test passes the newtype's erased values too.
+ * Types an ADT `match` field binder directly against the generated accessor's module signature (`xa-gtyp-apcv-user`),
+ * bypassing local lexical shadowing of `acc` because runtime projection lowers to `__xa_b_vec-ref` and never calls
+ * the shadowed local. Under `--strict-types`, rigid type parameters evaluate `rhs` directly, while a non-ADT scrutinee
+ * or missing accessor binds a fresh opaque rigid type instead of `any`. A matched union holding a newtype over the
+ * ADT is refused (`xa-mty-chk-nom-member`): the variant test passes the newtype's erased values too.
  */
 export function xaGtypEvalMfld(rhs: unknown, spec: unknown, env: unknown, kstk: unknown, state: unknown, dyn: unknown): unknown {
   const vs = (
@@ -2115,16 +2112,11 @@ export function xaGtypEvalMfld(rhs: unknown, spec: unknown, env: unknown, kstk: 
     (stringp(vt) && al_equal(vt, ("struct:" + tname))) ||
     (pairp(vt) && (al_equal(head(vt), "g") && al_equal(nth(1n, vt), tname)))
   );
-  const shad = al_bool((!(xaAvlGet(acc, head(env)) === null)));
   const strictP = al_vec_ref(state, 10n);
   const _nt = ((al_truthy(adtP) || (vt === null)) ? true : xaMtyChkNomMember(vt, tname, xaMtyCx(state, dyn)));
   if ((al_truthy(strictP) && pairp(vt) && al_equal(head(vt), "tp"))) {
     return xaGtypEval(rhs, env, kstk, state, dyn);
-  } else if ((al_truthy(strictP) &&
-    (!(vt === null)) &&
-    ((!al_truthy(adtP)) ||
-      (al_truthy(shad) &&
-        (al_truthy(xaGtypTypeHasTypedPidP(vt, head(dyn))) || al_truthy(xaGtypTypeHasTpP(vt, head(dyn)))))))) {
+  } else if ((al_truthy(strictP) && (!(vt === null)) && (!al_truthy(adtP)))) {
     const gid = tail(dyn);
     return xaGtypCont(
       ["tp", cons(null, ("#mf:" + al_str(gid)))],
@@ -2133,10 +2125,27 @@ export function xaGtypEvalMfld(rhs: unknown, spec: unknown, env: unknown, kstk: 
       state,
       cons(head(dyn), (gid + 1n))
     );
-  } else if ((al_truthy(shad) || (vs === null))) {
-    return xaGtypCont(null, env, kstk, state, dyn);
+  } else if ((vs === null)) {
+    if (al_truthy(strictP)) {
+      const gid = tail(dyn);
+      return xaGtypCont(
+        ["tp", cons(null, ("#mf:" + al_str(gid)))],
+        env,
+        kstk,
+        state,
+        cons(head(dyn), (gid + 1n))
+      );
+    } else {
+      return xaGtypCont(null, env, kstk, state, dyn);
+    }
   } else {
-    return xaGtypApplyCall(acc, [vs], [(al_truthy(adtP) ? vt : null)], env, kstk, state, dyn);
+    const ghit = xaGtypRawSignature(acc, state);
+    const res = xaGtypApcvUser(acc, [vs], [(al_truthy(adtP) ? vt : null)], env, state, dyn, 1n, ghit, al_vec_ref(state, 0n), al_vec_ref(state, 2n), al_vec_ref(state, 3n), al_vec_ref(state, 6n));
+    if (((kstk === null) && (al_vec_ref(state, 8n) === null))) {
+      return res;
+    } else {
+      return xaGtypCont(head(res), env, kstk, state, tail(res));
+    }
   }
 }
 
@@ -2245,7 +2254,7 @@ export function xaGtypTryAtomVal(e: unknown, lex: unknown): unknown {
     if (al_truthy(xaFixnumFits(e))) {
       return cons(sym("ok"), "i64");
     } else if (((e >= -9223372036854775808n) && (e <= 9223372036854775807n))) {
-      return [sym("ok")];
+      return cons(sym("ok"), "i64b");
     } else {
       return cons(sym("ok"), "int");
     }

@@ -3806,6 +3806,8 @@ function xaTypName(typ) {
     return "any";
   } else if (al_equal(typ, 1n)) {
     return "i64";
+  } else if (al_equal(typ, "i64b")) {
+    return "int";
   } else if (al_truthy(xaNtCodeP(typ))) {
     return xaNtCodeName(typ);
   } else if (stringp(typ)) {
@@ -3868,14 +3870,19 @@ function xaTypIsTupP(tp) {
 
 /**
  * Exact-integer and numeric widening of the mono pass's descriptors: `i64 <: int <: num` and `f64 <: num`
- * hold one way only, so a `num` or `int` actual never satisfies a narrower `i64`/`f64` slot and only a
- * predicate refinement (`fixnump`, `integerp`, `f64p`) can recover the narrower type.
+ * hold one way only; signed 62..64-bit integer literals (`"i64b"`) widen to `i64`, `int`, and `num` (matching
+ * the `allowbig` codegen path) without matching non-numeric types or nominal newtypes.
  */
 function xaTypNumWidenOkP(t1, t2) {
   if (al_equal(t2, "num")) {
-    return (al_equal(t1, 1n) || (al_equal(t1, "int") || (al_equal(t1, "f64") || al_equal(t1, "num"))));
+    return (
+      al_equal(t1, 1n) ||
+      (al_equal(t1, "i64b") || (al_equal(t1, "int") || (al_equal(t1, "f64") || al_equal(t1, "num"))))
+    );
   } else if (al_equal(t2, "int")) {
-    return (al_equal(t1, 1n) || al_equal(t1, "int"));
+    return (al_equal(t1, 1n) || (al_equal(t1, "i64b") || al_equal(t1, "int")));
+  } else if (al_equal(t2, 1n)) {
+    return al_equal(t1, "i64b");
   } else {
     return null;
   }

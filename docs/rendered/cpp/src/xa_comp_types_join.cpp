@@ -1453,6 +1453,8 @@ inline std::string al_string_downcase(std::string s) {
       return "struct";
     } else if (al_truthy(xa_sym_lit_p(m))) {
       return "sym";
+    } else if (al_equal(m, "i64b")) {
+      return "int";
     } else {
       return m;
     }
@@ -1953,8 +1955,8 @@ inline std::string al_string_downcase(std::string s) {
     if (al_truthy(isopt) &&
       ((al_equal(bn, "stringp") && al_equal(inner, "str")) ||
         (al_equal(bn, "f64p") && al_equal(inner, "f64")) ||
-        (al_equal(bn, "numberp") && (al_equal(inner, "i64") || al_equal(inner, "int"))) ||
-        (al_equal(bn, "integerp") && (al_equal(inner, "i64") || al_equal(inner, "int"))) ||
+        (al_equal(bn, "numberp") && al_truthy(xa_str_in(inner, "i64", "i64b", "int"))) ||
+        (al_equal(bn, "integerp") && al_truthy(xa_str_in(inner, "i64", "i64b", "int"))) ||
         (al_equal(bn, "symbolp") && (al_equal(inner, "sym") || al_truthy(xa_sym_lit_p(inner)))) ||
         (al_equal(bn, "slicep") && al_equal(inner, "slice")) ||
         (al_equal(bn, "strbufp") && al_equal(inner, "strbuf")) ||
@@ -2027,7 +2029,7 @@ inline std::string al_string_downcase(std::string s) {
       return al_cons(true, "__err__");
     }
   } else if (al_equal(bn, "numberp")) {
-    if (al_truthy(xa_str_in(inner, "i64", "int", "num", "f64"))) {
+    if (al_truthy(xa_str_in(inner, "i64", "i64b", "int", "num", "f64"))) {
       return al_cons(true, inner);
     } else if (al_equal(inner, "__unk__")) {
       return al_cons(true, "int");
@@ -2037,7 +2039,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_equal(bn, "integerp")) {
     if (al_equal(inner, "i64")) {
       return al_cons(true, "i64");
-    } else if (al_equal(inner, "int") || al_equal(inner, "num")) {
+    } else if (al_truthy(xa_str_in(inner, "i64b", "int", "num"))) {
       return al_cons(true, "int");
     } else if (al_truthy(xa_gtyp_narrow_scalar_ok_p(inner, "int"))) {
       return al_cons(true, "int");
@@ -2045,7 +2047,7 @@ inline std::string al_string_downcase(std::string s) {
       return al_cons(true, "__err__");
     }
   } else if (al_equal(bn, "fixnump")) {
-    if (al_truthy(xa_str_in(inner, "i64", "int", "num")) ||
+    if (al_truthy(xa_str_in(inner, "i64", "i64b", "int", "num")) ||
       al_truthy(xa_gtyp_narrow_scalar_ok_p(inner, "i64"))) {
       return al_cons(true, "i64");
     } else {
@@ -5190,8 +5192,13 @@ inline std::string al_string_downcase(std::string s) {
       const auto dyn1 = al_tail(jr);
       if (al_equal(jt, "__het__")) {
         const auto uj = xa_gtyp_append_join_strict(al_tail(elems), al_head(elems), dyn);
-        if (al_is_null(al_head(uj))) {
-          return al_cons(xa_gtyp_mk_h("list", nullptr, xa_gtyp_append_obl(arg_vals, al_head(dyn), nullptr)), dyn);
+        if (al_is_null(al_head(uj)) || al_truthy(xa_gtyp_ja_p(al_head(uj)))) {
+          const auto closed = xa_gtyp_mk_or(xa_gtyp_resolve_list(elems, al_head(al_tail(uj)), nullptr));
+          return al_cons(xa_gtyp_append_keep_neg(
+            al_list("g", "list", al_list(closed)),
+            arg_vals,
+            al_head(al_tail(uj))
+          ), al_tail(uj));
         } else {
           return al_cons(xa_gtyp_append_keep_neg(
             al_list("g", "list", al_list(al_head(uj))),
@@ -5364,6 +5371,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_is_null(t0) ||
       al_equal(t0, "__err__") ||
       al_equal(t0, "i64") ||
+      al_equal(t0, "i64b") ||
       al_equal(t0, "f64") ||
       al_equal(t0, "int") ||
       al_equal(t0, "num") ||

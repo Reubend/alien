@@ -65,12 +65,20 @@ def xa_typ_join2(acc, val):
         return val
     elif al_equal(acc, val):
         return acc
+    elif ((al_equal(acc, 1) and al_equal(val, "i64b")) or (al_equal(acc, "i64b") and al_equal(val, 1))):
+        return 1
+    elif ((al_equal(acc, "i64b") and al_equal(val, "int")) or
+        (al_equal(acc, "int") and al_equal(val, "i64b"))):
+        return "int"
     else:
         return 0
 
-# Tests whether a mono-pass descriptor is one of the four numeric scalars (`1` is `i64`).
+# Tests whether a mono-pass descriptor is one of the numeric scalars (`1` is `i64`, `"i64b"` is signed 64-bit literal).
 def xa_typ_num_base_mono_p(d):
-    return (al_equal(d, 1) or (al_equal(d, "int") or (al_equal(d, "num") or al_equal(d, "f64"))))
+    return (
+        al_equal(d, 1) or
+        (al_equal(d, "i64b") or (al_equal(d, "int") or (al_equal(d, "num") or al_equal(d, "f64"))))
+    )
 
 # Mono-pass result type of a 2-argument `+`/`-`/`*`/`/`: keeps the legacy `f64 x f64 -> f64` and
 # `otherwise gradual` rules untouched, and adds the exact lattice once an `int` or `num` operand appears
@@ -83,15 +91,15 @@ def xa_typ_num_res_mono(a, b):
         return 0
     elif ((xa_str_in(a, "int", "num") is None) and (xa_str_in(b, "int", "num") is None)):
         return 0
-    elif ((al_equal(a, 1) or al_equal(a, "int")) and (al_equal(b, 1) or al_equal(b, "int"))):
+    elif ((al_equal(a, 1) or al_equal(a, "i64b") or al_equal(a, "int")) and
+        (al_equal(b, 1) or al_equal(b, "i64b") or al_equal(b, "int"))):
         return "int"
     else:
         return "num"
 
-# Mono descriptor of an integer literal in Pass A, matching the generic checker's `xa-gtyp-int-lit-type`: a
-# 61-bit fixnum is `i64` (`1`); a BigInt still inside the signed 64-bit range stays gradual (`0`), because raw
-# `i64` struct fields, `i64-vec` slots and the 64-bit builtins legitimately take one (the `allowbig` codegen
-# path); anything wider is the exact `int`, whose `"int"` runtime guards AIR lowering now emits.
+# Mono descriptor of an integer literal in Pass A: a 61-bit fixnum is `i64` (`1`); a BigInt inside the signed
+# 64-bit range stays gradual (`0`) in Pass A so Pass B (`xa-gtyp-int-lit-type` -> `"i64b"`) enforces flow-sensitive
+# `(? i64)` narrowing, strict-mode non-numeric rejections, and nominal newtype isolation; anything wider is `int`.
 def xa_typ_int_lit_type(x):
     if al_truthy(xa_fixnum_fits(x)):
         return 1
@@ -949,12 +957,13 @@ def xa_typ_ann_num_name(tag, state):
 # inferred type exactly as it was: `(let (((x int) 5)) x)` infers `int`, not the literal's `i64`.
 def xa_typ_ann_widen(d, val):
     if al_equal(d, "int"):
-        if (al_equal(val, 1) or al_equal(val, "int")):
+        if (al_equal(val, 1) or al_equal(val, "i64b") or al_equal(val, "int")):
             return "int"
         else:
             return val
     elif al_equal(d, "num"):
-        if (al_equal(val, 1) or (stringp(val) and al_truthy(xa_str_in(val, "int", "num", "f64", "float")))):
+        if (al_equal(val, 1) or
+            (stringp(val) and al_truthy(xa_str_in(val, "i64b", "int", "num", "f64", "float")))):
             return "num"
         else:
             return val
@@ -987,7 +996,8 @@ def xa_typ_eval_mty_marker(args, env, kstk, state):
         return xa_typ_cont(0, kstk, state)
 
 # Legacy-pass view of an ADT `match` field-read marker (see `xa-gtyp-mfld-spec`): the accessor call `(acc v)`
-# whose type the binder takes when `v` is statically the variant's monomorphic ADT and `acc` is unshadowed, else nil.
+# whose type the binder takes when `v` is statically the variant's monomorphic ADT (ignoring lexical shadowing of
+# `acc`, since runtime projection lowers directly to `__xa_b_vec-ref`), else nil.
 def xa_typ_mfld_call(args, env):
     spec = xa_gtyp_mfld_spec(args)
     rhs = (None if (spec is None) else nth(1, args))
@@ -997,9 +1007,7 @@ def xa_typ_mfld_call(args, env):
         else None
     )
     vh = (None if (vs is None) else xa_avl_get(str(vs), env))
-    if ((not (vh is None)) and
-        al_equal(tail(vh), ("struct:" + nth(1, spec))) and
-        (xa_avl_get(str(head(spec)), env) is None)):
+    if ((not (vh is None)) and al_equal(tail(vh), ("struct:" + nth(1, spec)))):
         return [head(spec), vs]
     else:
         return None
@@ -1060,7 +1068,7 @@ def xa_typ_eval(expr, env, kstk, state):
                 elif al_truthy(xa_typ_mfld_hint(args, env, state)):
                     return xa_typ_cont(xa_typ_mfld_hint(args, env, state), kstk, state)
                 elif al_truthy(xa_typ_mfld_call(args, env)):
-                    return xa_typ_eval(xa_typ_mfld_call(args, env), env, kstk, state)
+                    return xa_typ_eval_fn_ret(str(head(xa_typ_mfld_call(args, env))), kstk, state)
                 elif (pairp(tail(args)) and pairp(tail(tail(args))) and al_truthy(xa_cc_copy_tag_p(nth(2, args)))):
                     return xa_typ_eval(nth(1, nth(2, args)), env, kstk, state)
                 elif pairp(tail(args)):
@@ -1970,10 +1978,13 @@ def xa_typ_non_num_p(ta0):
             (
                 al_bool((not al_equal(ta, 1))) and
                 (
-                    al_bool((not al_equal(ta, "int"))) and
+                    al_bool((not al_equal(ta, "i64b"))) and
                     (
-                        al_bool((not al_equal(ta, "num"))) and
-                        (al_bool((not al_equal(ta, "f64"))) and al_bool((not al_equal(ta, "__err__"))))
+                        al_bool((not al_equal(ta, "int"))) and
+                        (
+                            al_bool((not al_equal(ta, "num"))) and
+                            (al_bool((not al_equal(ta, "f64"))) and al_bool((not al_equal(ta, "__err__"))))
+                        )
                     )
                 )
             )
@@ -2383,14 +2394,14 @@ def xa_gtyp_norm_base(t0):
     else:
         return None
 
-# Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt still inside
-# the signed 64-bit range stays gradual, because raw `i64` struct fields, `i64-vec` slots and the 64-bit
-# builtins legitimately take one (the `allowbig` codegen path); anything wider is the exact `int`.
+# Static type of an integer literal in the generic checker: a 61-bit fixnum is `i64`; a BigInt inside the
+# signed 64-bit range is `"i64b"` (compatible with `i64`, `int`, and `num`, never with non-numeric types or
+# nominal newtypes); anything wider is the exact `int`.
 def xa_gtyp_int_lit_type(x):
     if al_truthy(xa_fixnum_fits(x)):
         return "i64"
     elif ((x >= -9223372036854775808) and (x <= 9223372036854775807)):
-        return None
+        return "i64b"
     else:
         return "int"
 
@@ -3602,6 +3613,8 @@ def xa_gtyp_fmt_eval_n(tp, subst, kstk, n):
             return xa_gtyp_fmt_cont_n("mixed", subst, kstk, n1)
         elif al_equal(d, "__err__"):
             return xa_gtyp_fmt_cont_n("?", subst, kstk, n1)
+        elif al_equal(d, "i64b"):
+            return xa_gtyp_fmt_cont_n("int", subst, kstk, n1)
         elif al_truthy(xa_nt_code_p(d)):
             return xa_gtyp_fmt_cont_n(xa_nt_code_name(d), subst, kstk, n1)
         elif stringp(d):

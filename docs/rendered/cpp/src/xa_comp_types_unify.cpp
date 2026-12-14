@@ -480,6 +480,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_gtyp_unify_or_every(auto ss, auto tk, auto subst, auto n);
 [[nodiscard]] AlVal xa_gtyp_init_dyn(auto st0, auto wlim, auto w);
 [[nodiscard]] AlVal xa_gtyp_with_fn(auto fn, auto dyn);
+[[nodiscard]] AlVal xa_gtyp_subst_strict_p(auto subst);
 [[nodiscard]] AlVal xa_gtyp_inv_mode(auto name);
 [[nodiscard]] AlVal xa_gtyp_inv_mode_at(auto name, auto mode, auto idx, auto subst);
 [[nodiscard]] AlVal xa_gtyp_push_g_args(auto name, auto mode, auto as, auto bs, auto subst, auto idx, auto rem);
@@ -2969,6 +2970,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (al_equal(t1, t2)) {
     return xa_gtyp_unify_loop_n(rem, subst, n);
   } else if (al_truthy(xa_gtyp_num_widen_ok_p(t1, t2))) {
+    return xa_gtyp_unify_loop_n(rem, subst, n);
+  } else if (al_equal(t1, "i64b") &&
+    al_is_null(xa_gtyp_subst_strict_p(subst)) &&
+    al_is_null(xa_nt_code_p(t2)) &&
+    al_is_null(xa_gtyp_eff_cast_bad_p(t2, subst))) {
     return xa_gtyp_unify_loop_n(rem, subst, n);
   } else if (al_truthy(xa_sym_widen_ok_p(t1, t2))) {
     return xa_gtyp_unify_loop_n(rem, subst, n);

@@ -1511,31 +1511,36 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Exact-integer and numeric widening lattice shared by unification, container element positions and branch
-/// joins: `i64 <: int <: num` and `f64 <: num` hold one way only, so narrowing (`int -> i64`, `num -> int`,
-/// `num -> f64`) stays statically rejected and only a predicate refinement recovers the narrower type.
+/// joins: `i64 <: int <: num` and `f64 <: num` hold one way only, while signed 62..64-bit integer literals
+/// (`"i64b"`) widen to `i64`, `int`, and `num` without matching non-numeric types or nominal newtypes.
 [[nodiscard]] AlVal xa_gtyp_num_widen_ok_p(auto t1, auto t2) {
   if (al_equal(t2, "num")) {
-    return xa_str_in(t1, "i64", "int", "f64", "num");
+    return xa_str_in(t1, "i64", "i64b", "int", "f64", "num");
   } else if (al_equal(t2, "int")) {
-    return xa_str_in(t1, "i64", "int");
+    return xa_str_in(t1, "i64", "i64b", "int");
+  } else if (al_equal(t2, "i64")) {
+    return al_equal(t1, "i64b");
   } else {
     return nullptr;
   }
 }
 
-/// Tests whether a normalized base name is one of the four numeric scalars.
+/// Tests whether a normalized base name is one of the numeric scalars (including signed 64-bit literals `"i64b"`).
 [[nodiscard]] AlVal xa_gtyp_num_base_p(auto s) {
-  return xa_str_in(s, "i64", "int", "f64", "num");
+  return xa_str_in(s, "i64", "i64b", "int", "f64", "num");
 }
 
-/// Least upper bound of two numeric scalar bases, or `nil` when the pair has no `int`/`num` member (keeping the
-/// legacy `i64` vs `f64` join, which widens to gradual `any` rather than collapsing to `num`).
+/// Least upper bound of two numeric scalar bases, or `nil` when the pair has no exact-integer/num join (keeping
+/// the legacy `i64` vs `f64` join, while joining `"i64"` and `"i64b"` to `"i64"`).
 [[nodiscard]] AlVal xa_gtyp_num_join_base(auto s1, auto s2) {
   if (al_is_null(al_and(xa_gtyp_num_base_p(s1), [&]() -> AlVal { return xa_gtyp_num_base_p(s2); }))) {
     return nullptr;
+  } else if (al_truthy(xa_str_in(s1, "i64", "i64b")) && al_truthy(xa_str_in(s2, "i64", "i64b"))) {
+    return "i64";
   } else if (al_is_null(xa_str_in(s1, "int", "num")) && al_is_null(xa_str_in(s2, "int", "num"))) {
     return nullptr;
-  } else if (al_truthy(xa_str_in(s1, "i64", "int")) && al_truthy(xa_str_in(s2, "i64", "int"))) {
+  } else if (al_truthy(xa_str_in(s1, "i64", "i64b", "int")) &&
+    al_truthy(xa_str_in(s2, "i64", "i64b", "int"))) {
     return "int";
   } else {
     return "num";

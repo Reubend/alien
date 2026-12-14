@@ -3611,7 +3611,7 @@ function xaNumExactJoin(acc, t0) {
     return sym("bad");
   } else if (al_equal(t0, "num")) {
     return sym("bad");
-  } else if ((al_equal(t0, "i64") || al_equal(t0, "int"))) {
+  } else if (al_truthy(xaStrIn(t0, "i64", "i64b", "int"))) {
     if (((acc === null) || al_eq(acc, sym("exact")))) {
       return sym("exact");
     } else {

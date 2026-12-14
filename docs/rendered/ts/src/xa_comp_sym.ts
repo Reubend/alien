@@ -1115,34 +1115,38 @@ export function xaTypCompatSomeP(ms: unknown, tk: unknown): unknown {
 
 /**
  * Exact-integer and numeric widening lattice shared by unification, container element positions and branch
- * joins: `i64 <: int <: num` and `f64 <: num` hold one way only, so narrowing (`int -> i64`, `num -> int`,
- * `num -> f64`) stays statically rejected and only a predicate refinement recovers the narrower type.
+ * joins: `i64 <: int <: num` and `f64 <: num` hold one way only, while signed 62..64-bit integer literals
+ * (`"i64b"`) widen to `i64`, `int`, and `num` without matching non-numeric types or nominal newtypes.
  */
 export function xaGtypNumWidenOkP(t1: unknown, t2: unknown): unknown {
   if (al_equal(t2, "num")) {
-    return xaStrIn(t1, "i64", "int", "f64", "num");
+    return xaStrIn(t1, "i64", "i64b", "int", "f64", "num");
   } else if (al_equal(t2, "int")) {
-    return xaStrIn(t1, "i64", "int");
+    return xaStrIn(t1, "i64", "i64b", "int");
+  } else if (al_equal(t2, "i64")) {
+    return al_equal(t1, "i64b");
   } else {
     return null;
   }
 }
 
-/** Tests whether a normalized base name is one of the four numeric scalars. */
+/** Tests whether a normalized base name is one of the numeric scalars (including signed 64-bit literals `"i64b"`). */
 export function xaGtypNumBaseP(s: unknown): unknown {
-  return xaStrIn(s, "i64", "int", "f64", "num");
+  return xaStrIn(s, "i64", "i64b", "int", "f64", "num");
 }
 
 /**
- * Least upper bound of two numeric scalar bases, or `nil` when the pair has no `int`/`num` member (keeping the
- * legacy `i64` vs `f64` join, which widens to gradual `any` rather than collapsing to `num`).
+ * Least upper bound of two numeric scalar bases, or `nil` when the pair has no exact-integer/num join (keeping
+ * the legacy `i64` vs `f64` join, while joining `"i64"` and `"i64b"` to `"i64"`).
  */
 export function xaGtypNumJoinBase(s1: unknown, s2: unknown): unknown {
   if (((al_truthy(xaGtypNumBaseP(s1)) ? xaGtypNumBaseP(s2) : null) === null)) {
     return null;
+  } else if ((al_truthy(xaStrIn(s1, "i64", "i64b")) && al_truthy(xaStrIn(s2, "i64", "i64b")))) {
+    return "i64";
   } else if (((xaStrIn(s1, "int", "num") === null) && (xaStrIn(s2, "int", "num") === null))) {
     return null;
-  } else if ((al_truthy(xaStrIn(s1, "i64", "int")) && al_truthy(xaStrIn(s2, "i64", "int")))) {
+  } else if ((al_truthy(xaStrIn(s1, "i64", "i64b", "int")) && al_truthy(xaStrIn(s2, "i64", "i64b", "int")))) {
     return "int";
   } else {
     return "num";

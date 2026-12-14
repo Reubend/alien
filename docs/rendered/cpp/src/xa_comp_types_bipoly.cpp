@@ -1349,7 +1349,31 @@ inline std::string al_string_downcase(std::string s) {
     return xa_gtyp_eval_bi_poly_map_merge(hn, arg_vals, state, dyn);
   } else if (al_equal(hn, "map-from-pairs") && al_equal(argc, int64_t{1})) {
     const auto t0 = xa_gtyp_deref(al_head(arg_vals), al_head(dyn));
-    if (al_is_null(t0) ||
+    if (al_is_pair(t0) &&
+      al_equal(al_head(t0), "h") &&
+      al_equal(al_nth(int64_t{1}, t0), "list") &&
+      al_truthy(al_at_c<10>(state)) &&
+      al_is_pair(xa_nth_safe(int64_t{2}, t0))) {
+      const auto hr = xa_gtyp_map_from_pairs_hlist(xa_nth_safe(int64_t{2}, t0), state, dyn);
+      if (!al_is_null(hr)) {
+        return xa_gtyp_upd_keep_neg(hn, arg_vals, hr, state);
+      } else {
+        const auto gid = al_tail(dyn);
+        const auto pexp = al_list(
+          "g",
+          "list",
+          al_list(al_list("g", "pair", al_list(al_list("uv", gid), al_list("uv", (gid + int64_t{1})))))
+        );
+        const auto dyn2 = xa_gtyp_chk_arg_pairs(
+          hn,
+          arg_vals,
+          al_list(pexp),
+          state,
+          al_cons(al_head(dyn), (gid + int64_t{2}))
+        );
+        return xa_gtyp_upd_keep_neg(hn, arg_vals, al_cons("map", dyn2), state);
+      }
+    } else if (al_is_null(t0) ||
       al_equal(t0, "__err__") ||
       al_equal(t0, "list") ||
       (al_is_pair(t0) && al_equal(al_head(t0), "h") && al_equal(al_nth(int64_t{1}, t0), "list"))) {
@@ -5598,15 +5622,13 @@ inline std::string al_string_downcase(std::string s) {
 
 /// Result type of `(get m k)`: `any`, as for every map lookup, except that a value type `vt` making a definite effect
 /// claim (`xa-gtyp-eff-claim-p`), owing one (`xa-gtyp-eff-claim-neg-p`), or under `--strict-types` carrying a typed
-/// `(pid M)` protocol (`xa-gtyp-type-has-typed-pid-p`) is kept. A missing key yields `nil`, through which no callback
-/// or `send` can forge the protocol, so typed-map lookups stay usable while preserving effect and actor contracts.
+/// `(pid M)`, nominal newtype, function type, or rigid type parameter (`xa-gtyp-strict-keep-val-p`) is kept.
 [[nodiscard]] AlVal xa_gtyp_get_claim_val(auto vt, auto subst) {
   const auto r = xa_gtyp_resolve_eval(vt, subst, nullptr);
   if ((!al_is_null(r)) &&
     (al_truthy(xa_gtyp_eff_claim_p(al_list(r), subst, int64_t{0})) ||
       al_truthy(xa_gtyp_eff_claim_neg_p(r, subst)) ||
-      (al_truthy(xa_gtyp_subst_strict_p(subst)) &&
-        al_truthy(xa_gtyp_type_has_typed_pid_p(r, subst))))) {
+      al_truthy(xa_gtyp_strict_keep_val_p(r, subst)))) {
     return r;
   } else {
     return nullptr;

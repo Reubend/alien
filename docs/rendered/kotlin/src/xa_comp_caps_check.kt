@@ -4120,7 +4120,7 @@ fun xaNumExactJoin(acc: Any?, t0: Any?): Any? {
         t0 == "num" -> {
             return "bad"
         }
-        (t0 == "i64" || t0 == "int") -> {
+        (xaStrIn(t0, "i64", "i64b", "int")) != null -> {
             if (acc == null || acc == "exact") {
                 return "exact"
             } else {

@@ -3467,7 +3467,7 @@ pub fn xa_num_exact_join(acc: Val, t0: Val) -> Val {
         sym("bad")
     } else if (t0 == "num") {
         sym("bad")
-    } else if ((t0 == "i64") || (t0 == "int")) {
+    } else if al_truthy(&(xa_str_in(t0, "i64", "i64b", "int"))) {
         if (acc.is_none() || al_eq(acc, sym("exact"))) {
             sym("exact")
         } else {

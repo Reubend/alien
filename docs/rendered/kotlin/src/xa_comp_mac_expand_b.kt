@@ -2369,7 +2369,7 @@ private fun xaFevTchkEv(e: Any?, tenv: Any?, fnMap: Any?, req: Any?, kstk: Any?)
                         d == 1L -> {
                             "i64"
                         }
-                        d == 0L -> {
+                        (d == 0L || d == "i64b") -> {
                             "any"
                         }
                         else -> {
@@ -2433,7 +2433,7 @@ private fun xaFevTchkEv(e: Any?, tenv: Any?, fnMap: Any?, req: Any?, kstk: Any?)
                                         d == 1L -> {
                                             "i64"
                                         }
-                                        d == 0L -> {
+                                        (d == 0L || d == "i64b") -> {
                                             "any"
                                         }
                                         else -> {

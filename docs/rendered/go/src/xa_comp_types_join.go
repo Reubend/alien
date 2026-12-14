@@ -999,6 +999,8 @@ func xaGtypMemberKind(m any) any {
 			return "struct"
 		} else if alTruthy(xaSymLitP(m)) {
 			return "sym"
+		} else if alEqual(m, "i64b") {
+			return "int"
 		} else {
 			return m
 		}
@@ -1481,8 +1483,8 @@ func xaGtypNarrowPredType(bn any, cur any, truth any, st0 any) any {
 		if (alTruthy(isopt) &&
 			((alEqual(bn, "stringp") && alEqual(inner, "str")) ||
 				(alEqual(bn, "f64p") && alEqual(inner, "f64")) ||
-				(alEqual(bn, "numberp") && (alEqual(inner, "i64") || alEqual(inner, "int"))) ||
-				(alEqual(bn, "integerp") && (alEqual(inner, "i64") || alEqual(inner, "int"))) ||
+				(alEqual(bn, "numberp") && alTruthy(xaStrIn(inner, "i64", "i64b", "int"))) ||
+				(alEqual(bn, "integerp") && alTruthy(xaStrIn(inner, "i64", "i64b", "int"))) ||
 				(alEqual(bn, "symbolp") && (alEqual(inner, "sym") || alTruthy(xaSymLitP(inner)))) ||
 				(alEqual(bn, "slicep") && alEqual(inner, "slice")) ||
 				(alEqual(bn, "strbufp") && alEqual(inner, "strbuf")) ||
@@ -1545,7 +1547,7 @@ func xaGtypNarrowPredType(bn any, cur any, truth any, st0 any) any {
 			return alCons(true, "__err__")
 		}
 	} else if alEqual(bn, "numberp") {
-		if alTruthy(xaStrIn(inner, "i64", "int", "num", "f64")) {
+		if alTruthy(xaStrIn(inner, "i64", "i64b", "int", "num", "f64")) {
 			return alCons(true, inner)
 		} else if alEqual(inner, "__unk__") {
 			return alCons(true, "int")
@@ -1555,7 +1557,7 @@ func xaGtypNarrowPredType(bn any, cur any, truth any, st0 any) any {
 	} else if alEqual(bn, "integerp") {
 		if alEqual(inner, "i64") {
 			return alCons(true, "i64")
-		} else if (alEqual(inner, "int") || alEqual(inner, "num")) {
+		} else if alTruthy(xaStrIn(inner, "i64b", "int", "num")) {
 			return alCons(true, "int")
 		} else if alTruthy(xaGtypNarrowScalarOkP(inner, "int")) {
 			return alCons(true, "int")
@@ -1563,7 +1565,8 @@ func xaGtypNarrowPredType(bn any, cur any, truth any, st0 any) any {
 			return alCons(true, "__err__")
 		}
 	} else if alEqual(bn, "fixnump") {
-		if (alTruthy(xaStrIn(inner, "i64", "int", "num")) || alTruthy(xaGtypNarrowScalarOkP(inner, "i64"))) {
+		if (alTruthy(xaStrIn(inner, "i64", "i64b", "int", "num")) ||
+			alTruthy(xaGtypNarrowScalarOkP(inner, "i64"))) {
 			return alCons(true, "i64")
 		} else {
 			return alCons(true, "__err__")
@@ -4352,8 +4355,9 @@ func xaGtypEvalAppend(arg_vals any, dyn any, strictP any) any {
 			dyn1 := alTail(jr)
 			if alEqual(jt, "__het__") {
 				uj := xaGtypAppendJoinStrict(alTail(elems), alHead(elems), dyn)
-				if (alHead(uj) == nil) {
-					return alCons(xaGtypMkH("list", nil, xaGtypAppendObl(arg_vals, alHead(dyn), nil)), dyn)
+				if ((alHead(uj) == nil) || alTruthy(xaGtypJaP(alHead(uj)))) {
+					closed := xaGtypMkOr(xaGtypResolveList(elems, alHead(alTail(uj)), nil))
+					return alCons(xaGtypAppendKeepNeg([]any{"g", "list", []any{closed}}, arg_vals, alHead(alTail(uj))), alTail(uj))
 				} else {
 					return alCons(xaGtypAppendKeepNeg([]any{"g", "list", []any{alHead(uj)}}, arg_vals, alHead(alTail(uj))), alTail(uj))
 				}
@@ -4519,6 +4523,7 @@ func xaGtypNonNumLoop(stk any) any {
 		if ((t0 == nil) ||
 			alEqual(t0, "__err__") ||
 			alEqual(t0, "i64") ||
+			alEqual(t0, "i64b") ||
 			alEqual(t0, "f64") ||
 			alEqual(t0, "int") ||
 			alEqual(t0, "num") ||

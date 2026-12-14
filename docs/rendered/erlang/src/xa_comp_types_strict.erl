@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 117 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 121 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_gtyp_absorb_opaque_deep/2, xa_gtyp_absorb_opaque_loop/4, xa_gtyp_tp_fmt_name/1, xa_gtyp_tp_root_name/1, xa_gtyp_nom_pid_p/2, xa_gtyp_with_pid_noms/2, xa_gtyp_pid_noms/2, xa_gtyp_pid_fix/2, xa_gtyp_pid_pass/4, xa_gtyp_nom_fn_p/2, xa_gtyp_with_fn_noms/2, xa_gtyp_fn_noms/2, xa_gtyp_fn_fix/2, xa_gtyp_fn_pass/4, xa_gtyp_any_fn_p/2, xa_gtyp_type_has_fn_loop/2, xa_gtyp_type_has_fn_p/2, xa_gtyp_nom_nt_p/2, xa_gtyp_with_nt_noms/2, xa_gtyp_nt_noms/2, xa_gtyp_nt_fix/3, xa_gtyp_nt_pass/5, xa_gtyp_any_nt_p/2, xa_gtyp_type_has_nt_loop/3, xa_gtyp_type_has_nt_p/3, xa_gtyp_any_nt_subst_p/3, xa_gtyp_strict_nt_split_p/3, xa_gtyp_strict_any_nt_p/2, xa_gtyp_join_strs_strict/3, xa_gtyp_tp_ref_kind/1, xa_gtyp_tp_derive_id/2, xa_gtyp_tp_elem/2, xa_gtyp_tp_derived/3, xa_gtyp_tp_scalar_ref_p/1, xa_gtyp_tp_poly_ref_p/1, xa_gtyp_tp_closed_join_p/1, xa_gtyp_tp_poly_view/3, xa_gtyp_join_fn/7, xa_gtyp_struct_tp_safe_loop/5, xa_gtyp_struct_tp_narrow_ok_p/3, xa_gtyp_tp_pred_kind/1, xa_gtyp_strict_pid_fix/5, xa_gtyp_any_typed_pid_p/2, xa_gtyp_deref_last_uv/2, xa_gtyp_push_or_compat_loop/4, xa_gtyp_push_or_pairs_loop/4, xa_gtyp_strict_pid_rebind_loop/4, xa_gtyp_strict_pid_or_erased_p/4, xa_gtyp_strict_pid_bare_erasure_loop/3, xa_gtyp_strict_pid_chk_erasure/5, xa_gtyp_has_inv_container_loop/2, xa_gtyp_has_inv_container_p/2, xa_gtyp_partition_inv_args/7, xa_gtyp_type_has_typed_pid_loop/2, xa_gtyp_type_has_bare_pid_loop/2, xa_gtyp_type_has_bare_pid_p/2, xa_gtyp_type_has_typed_pid_p/2, xa_gtyp_type_has_tp_loop/2, xa_gtyp_type_has_tp_p/2, xa_gtyp_strict_pid_merge2/5, xa_gtyp_bare_pid_p/1, xa_gtyp_pid_gradual_pair_p/2, xa_gtyp_pid_strict_join/2, xa_gtyp_eval_vecref_slot/10, xa_gtyp_append_join_strict/3, xa_gtyp_append_strict_elems/4, xa_gtyp_split_last/2, xa_gtyp_repeat_val/3, xa_gtyp_drop_n/2, xa_gtyp_eval_exprs/5, xa_gtyp_apply_peel_pairs/4, xa_gtyp_apply_args/6, xa_gtyp_apply_args_opt/7, xa_gtyp_apply_known_empty_p/5, xa_gtyp_proper_list_tail_all_p/4, xa_gtyp_proper_list_tail_ok_p/4, xa_gtyp_chk_apply_tail/4, xa_gtyp_chk_xatry_thunk/3, xa_gtyp_chk_append_args/3, xa_gtyp_eval_apply_like/6, xa_gtyp_strict_fold_acc_join/4, xa_gtyp_rec_val_type/3, xa_gtyp_merge_slot_closed/4, xa_gtyp_rec_merge_map/4, xa_gtyp_vecset_tuple_dyn/5, xa_gtyp_vecref_het_dyn/3, xa_gtyp_vecref_nom_dyn/5, xa_gtyp_any_tp_p/2, xa_gtyp_nom_struct_or_adt_p/1, xa_gtyp_close_or_join/3, xa_gtyp_adt_const_slot/6, xa_gtyp_hlist_elem/3, xa_gtyp_pair_spine/3, xa_gtyp_pair_nth_step/4, xa_gtyp_pair_elems/3, xa_gtyp_pair_nth/4, xa_gtyp_reverse_pair/3, xa_gtyp_seq_list_elem/3, xa_gtyp_eval_assoc_member/4, xa_gtyp_tuple_getor_dyn/6, xa_gtyp_xatry_ret/3, xa_gtyp_cont_at_12/5, xa_gtyp_hlist_car_res/4, xa_gtyp_hlist_cdr_keep_p/3, xa_gtrec_common_type_close/2, xa_gtrec_common_type_loop/3, xa_gtyp_vecset_het_arm/6, xa_gtyp_eval_vecref_or/9, xa_gtyp_eval_vecref_or_loop/8, xa_gtyp_eval_vecset_or/6, xa_gtyp_eval_vecset_or_loop/7, xa_gtyp_eval_vecref_tuple/6, xa_gtyp_eval_vecset_tuple/7, xa_gtyp_quoted_struct_tag/1, xa_gtyp_narrow_struct_tag_env/5]).
+-export([xa_gtyp_absorb_opaque_deep/2, xa_gtyp_absorb_opaque_loop/4, xa_gtyp_tp_fmt_name/1, xa_gtyp_tp_root_name/1, xa_gtyp_nom_pid_p/2, xa_gtyp_with_pid_noms/2, xa_gtyp_pid_noms/2, xa_gtyp_pid_fix/2, xa_gtyp_pid_pass/4, xa_gtyp_nom_fn_p/2, xa_gtyp_with_fn_noms/2, xa_gtyp_fn_noms/2, xa_gtyp_fn_fix/2, xa_gtyp_fn_pass/4, xa_gtyp_any_fn_p/2, xa_gtyp_type_has_fn_loop/2, xa_gtyp_type_has_fn_p/2, xa_gtyp_nom_nt_p/2, xa_gtyp_with_nt_noms/2, xa_gtyp_nt_noms/2, xa_gtyp_nt_fix/3, xa_gtyp_nt_pass/5, xa_gtyp_any_nt_p/2, xa_gtyp_type_has_nt_loop/3, xa_gtyp_type_has_nt_p/3, xa_gtyp_any_nt_subst_p/3, xa_gtyp_strict_nt_split_p/3, xa_gtyp_strict_any_nt_p/2, xa_gtyp_strict_keep_val_p/2, xa_gtyp_strict_any_keep_p/2, xa_gtyp_pair_list_kvs/4, xa_gtyp_map_from_pairs_hlist/3, xa_gtyp_join_strs_strict/3, xa_gtyp_tp_ref_kind/1, xa_gtyp_tp_derive_id/2, xa_gtyp_tp_elem/2, xa_gtyp_tp_derived/3, xa_gtyp_tp_scalar_ref_p/1, xa_gtyp_tp_poly_ref_p/1, xa_gtyp_tp_closed_join_p/1, xa_gtyp_tp_poly_view/3, xa_gtyp_join_fn/7, xa_gtyp_struct_tp_safe_loop/5, xa_gtyp_struct_tp_narrow_ok_p/3, xa_gtyp_tp_pred_kind/1, xa_gtyp_strict_pid_fix/5, xa_gtyp_any_typed_pid_p/2, xa_gtyp_deref_last_uv/2, xa_gtyp_push_or_compat_loop/4, xa_gtyp_push_or_pairs_loop/4, xa_gtyp_strict_pid_rebind_loop/4, xa_gtyp_strict_pid_or_erased_p/4, xa_gtyp_strict_pid_bare_erasure_loop/3, xa_gtyp_strict_pid_chk_erasure/5, xa_gtyp_has_inv_container_loop/2, xa_gtyp_has_inv_container_p/2, xa_gtyp_partition_inv_args/7, xa_gtyp_type_has_typed_pid_loop/2, xa_gtyp_type_has_bare_pid_loop/2, xa_gtyp_type_has_bare_pid_p/2, xa_gtyp_type_has_typed_pid_p/2, xa_gtyp_type_has_tp_loop/2, xa_gtyp_type_has_tp_p/2, xa_gtyp_strict_pid_merge2/5, xa_gtyp_bare_pid_p/1, xa_gtyp_pid_gradual_pair_p/2, xa_gtyp_pid_strict_join/2, xa_gtyp_eval_vecref_slot/10, xa_gtyp_append_join_strict/3, xa_gtyp_append_strict_elems/4, xa_gtyp_split_last/2, xa_gtyp_repeat_val/3, xa_gtyp_drop_n/2, xa_gtyp_eval_exprs/5, xa_gtyp_apply_peel_pairs/4, xa_gtyp_apply_args/6, xa_gtyp_apply_args_opt/7, xa_gtyp_apply_known_empty_p/5, xa_gtyp_proper_list_tail_all_p/4, xa_gtyp_proper_list_tail_ok_p/4, xa_gtyp_chk_apply_tail/4, xa_gtyp_chk_xatry_thunk/3, xa_gtyp_chk_append_args/3, xa_gtyp_eval_apply_like/6, xa_gtyp_strict_fold_acc_join/4, xa_gtyp_rec_val_type/3, xa_gtyp_merge_slot_closed/4, xa_gtyp_rec_merge_map/4, xa_gtyp_vecset_tuple_dyn/5, xa_gtyp_vecref_het_dyn/3, xa_gtyp_vecref_nom_dyn/5, xa_gtyp_any_tp_p/2, xa_gtyp_nom_struct_or_adt_p/1, xa_gtyp_close_or_join/3, xa_gtyp_adt_const_slot/6, xa_gtyp_hlist_elem/3, xa_gtyp_pair_spine/3, xa_gtyp_pair_nth_step/4, xa_gtyp_pair_elems/3, xa_gtyp_pair_nth/4, xa_gtyp_reverse_pair/3, xa_gtyp_seq_list_elem/3, xa_gtyp_eval_assoc_member/4, xa_gtyp_tuple_getor_dyn/6, xa_gtyp_xatry_ret/3, xa_gtyp_cont_at_12/5, xa_gtyp_hlist_car_res/4, xa_gtyp_hlist_cdr_keep_p/3, xa_gtrec_common_type_close/2, xa_gtrec_common_type_loop/3, xa_gtyp_vecset_het_arm/6, xa_gtyp_eval_vecref_or/9, xa_gtyp_eval_vecref_or_loop/8, xa_gtyp_eval_vecset_or/6, xa_gtyp_eval_vecset_or_loop/7, xa_gtyp_eval_vecref_tuple/6, xa_gtyp_eval_vecset_tuple/7, xa_gtyp_quoted_struct_tag/1, xa_gtyp_narrow_struct_tag_env/5]).
 
 %% Binds every unbound unification variable inside expected type `t2` to a fresh unforgeable opaque rigid type
 %% `("tp" (nil . "#ap:<gid>"))` rather than gradual `any`, so a `--strict-types` `apply` mismatch on a rigid or
@@ -497,6 +497,72 @@ xa_gtyp_strict_any_nt_p(Ts, Subst) ->
                 end
             end;
         false -> nil
+    end.
+
+%% True under `--strict-types` when type `r` carries a typed `(pid M)`, nominal newtype, or function type that
+%% container/control-flow lookups must preserve instead of erasing to gradual `any`.
+xa_gtyp_strict_keep_val_p(R, Subst) ->
+    case al_truthy(xa_gtyp_subst_strict_p(Subst)) of
+        true ->
+            case xa_gtyp_type_has_typed_pid_p(R, Subst) of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    case xa_gtyp_strict_any_nt_p([R], Subst) of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            xa_gtyp_type_has_fn_p(R, Subst)
+                    end
+            end;
+        false -> nil
+    end.
+
+%% True under `--strict-types` when any type in `ts` carries a typed `(pid M)`, nominal newtype, or function type.
+xa_gtyp_strict_any_keep_p(Ts, Subst) ->
+    case al_truthy(xa_gtyp_subst_strict_p(Subst)) of
+        true ->
+            case xa_gtyp_any_typed_pid_p(Ts, Subst) of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    case xa_gtyp_strict_any_nt_p(Ts, Subst) of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            xa_gtyp_any_fn_p(Ts, Subst)
+                    end
+            end;
+        false -> nil
+    end.
+
+%% Extracts `(keys . vals)` from a list of pair types `("g" "pair" (K V))`, returning nil if any element is not a 2-slot pair.
+xa_gtyp_pair_list_kvs(Xs, Subst, Ks, Vs) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> al_cons(lists:reverse(Ks), lists:reverse(Vs));
+        false ->
+            D = xa_gtyp_deref(al_car(Xs), Subst),
+            case ((is_list(D) andalso D =/= []) andalso
+                (al_car(D) =:= "g") andalso
+                (al_nth(1, D) =:= "pair") andalso
+                (xa_list_len(al_nth(2, D)) =:= 2)) of
+                true ->
+                    xa_gtyp_pair_list_kvs(
+                        al_cdr(Xs),
+                        Subst,
+                        al_cons(al_nth(0, al_nth(2, D)), Ks),
+                        al_cons(al_nth(1, al_nth(2, D)), Vs)
+                    );
+                false -> nil
+            end
+    end.
+
+%% Under `--strict-types`, types `(map-from-pairs xs)` on a heterogeneous pair list `("h" "list" lits)` by closing
+%% the key and value unions into `(map K V)` instead of erasing to untyped `map`; returns nil when elements are not pairs.
+xa_gtyp_map_from_pairs_hlist(Lits, State, Dyn) ->
+    Kvs = xa_gtyp_pair_list_kvs(Lits, al_car(Dyn), nil, nil),
+    case (Kvs =:= nil orelse Kvs =:= []) of
+        true -> nil;
+        false ->
+            Kr = xa_gtyp_close_or_join(al_car(Kvs), State, Dyn),
+            Vr = xa_gtyp_close_or_join(al_cdr(Kvs), State, al_cdr(Kr)),
+            al_cons(["g", "map", [al_car(Kr), al_car(Vr)]], al_cdr(Vr))
     end.
 
 %% Joins two bare type names `d1` and `d2`, closing incompatible newtype joins to `(or d1 d2)` under `--strict-types`.
@@ -1727,9 +1793,10 @@ xa_gtyp_append_join_strict(Xs, Acc, Dyn) ->
             end
     end.
 
-%% Collects element types from `append` operands that are typed lists `("g" "list" (E))`, proper `("g" "pair" ...)`
-%% spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`, returning `(elems . t)` when any element carries
-%% a typed `(pid M)` or rigid `("tp" ...)`, else `nil`.
+%% Collects element types from `append` operands that are typed lists `("g" "list" (E))`, heterogeneous list literals
+%% `("h" "list" lits)`, proper `("g" "pair" ...)` spines, `pairp`/`null`-refined rigid type parameters, or `"nil"`,
+%% returning `(elems . t)` when any element carries a typed `(pid M)`, rigid `("tp" ...)`, nominal newtype, or function
+%% type under `--strict-types`, else `nil`.
 xa_gtyp_append_strict_elems(Xs, Subst, Acc, HasStrict) ->
     case (Xs =:= nil orelse Xs =:= []) of
         true ->
@@ -1755,7 +1822,7 @@ xa_gtyp_append_strict_elems(Xs, Subst, Acc, HasStrict) ->
                             case HasStrict of
                                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                                 _ ->
-                                    case xa_gtyp_type_has_typed_pid_p(El, Subst) of
+                                    case xa_gtyp_strict_keep_val_p(El, Subst) of
                                         AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
                                         _ ->
                                             xa_gtyp_type_has_tp_p(El, Subst)
@@ -1763,44 +1830,70 @@ xa_gtyp_append_strict_elems(Xs, Subst, Acc, HasStrict) ->
                             end
                         );
                         false -> case ((is_list(D) andalso D =/= []) andalso
-                            (al_car(D) =:= "g") andalso
-                            (al_nth(1, D) =:= "pair") andalso
-                            (xa_list_len(al_nth(2, D)) =:= 2)) of
-                            true -> Sp = xa_gtyp_pair_spine(D, Subst, nil),
-                            Es = al_car(Sp),
-                            Tl = al_cdr(Sp),
-                            All = case (Tl =:= "nil") of
-                                true -> Es;
-                                false -> case ((is_list(Tl) andalso Tl =/= []) andalso
-                                    (al_car(Tl) =:= "g") andalso
-                                    (al_nth(1, Tl) =:= "list") andalso
-                                    (xa_list_len(al_nth(2, Tl)) =:= 1)) of
-                                    true -> al_cons(al_car(al_nth(2, Tl)), Es);
-                                    false -> case (xa_gtyp_tp_ref_kind(Tl) =:= "pair") of
-                                        true -> al_cons(xa_gtyp_tp_elem(Tl, "#e"), Es);
-                                        false -> nil
-                                    end
-                                end
-                            end,
-                            case (All =:= nil orelse All =:= []) of
-                                true -> nil;
-                                false ->
-                                    xa_gtyp_append_strict_elems(
-                                        al_cdr(Xs),
-                                        Subst,
-                                        xa_rev_prepend(All, Acc),
-                                        case HasStrict of
-                                            AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                            (al_car(D) =:= "h") andalso
+                            (al_nth(1, D) =:= "list") andalso
+                            al_pairp(xa_nth_safe(2, D))) of
+                            true -> Lits = xa_nth_safe(2, D),
+                            xa_gtyp_append_strict_elems(
+                                al_cdr(Xs),
+                                Subst,
+                                xa_rev_prepend(Lits, Acc),
+                                case HasStrict of
+                                    AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                    _ ->
+                                        case xa_gtyp_strict_any_keep_p(Lits, Subst) of
+                                            AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                             _ ->
-                                                case xa_gtyp_any_typed_pid_p(All, Subst) of
-                                                    AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
-                                                    _ ->
-                                                        xa_gtyp_any_tp_p(All, Subst)
-                                                end
+                                                xa_gtyp_any_tp_p(Lits, Subst)
                                         end
-                                    )
-                            end;
-                            false -> nil
+                                end
+                            );
+                            false -> case ((is_list(D) andalso D =/= []) andalso
+                                (al_car(D) =:= "g") andalso
+                                (al_nth(1, D) =:= "pair") andalso
+                                (xa_list_len(al_nth(2, D)) =:= 2)) of
+                                true -> Sp = xa_gtyp_pair_spine(D, Subst, nil),
+                                Es = al_car(Sp),
+                                Tl = al_cdr(Sp),
+                                All = case (Tl =:= "nil") of
+                                    true -> Es;
+                                    false -> case ((is_list(Tl) andalso Tl =/= []) andalso
+                                        (al_car(Tl) =:= "g") andalso
+                                        (al_nth(1, Tl) =:= "list") andalso
+                                        (xa_list_len(al_nth(2, Tl)) =:= 1)) of
+                                        true -> al_cons(al_car(al_nth(2, Tl)), Es);
+                                        false -> case ((is_list(Tl) andalso Tl =/= []) andalso
+                                            (al_car(Tl) =:= "h") andalso
+                                            (al_nth(1, Tl) =:= "list") andalso
+                                            al_pairp(xa_nth_safe(2, Tl))) of
+                                            true -> xa_append_fast(xa_nth_safe(2, Tl), Es);
+                                            false -> case (xa_gtyp_tp_ref_kind(Tl) =:= "pair") of
+                                                true -> al_cons(xa_gtyp_tp_elem(Tl, "#e"), Es);
+                                                false -> nil
+                                            end
+                                        end
+                                    end
+                                end,
+                                case (All =:= nil orelse All =:= []) of
+                                    true -> nil;
+                                    false ->
+                                        xa_gtyp_append_strict_elems(
+                                            al_cdr(Xs),
+                                            Subst,
+                                            xa_rev_prepend(All, Acc),
+                                            case HasStrict of
+                                                AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                                _ ->
+                                                    case xa_gtyp_strict_any_keep_p(All, Subst) of
+                                                        AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                        _ ->
+                                                            xa_gtyp_any_tp_p(All, Subst)
+                                                    end
+                                            end
+                                        )
+                                end;
+                                false -> nil
+                            end
                         end
                     end
                 end
@@ -2895,6 +2988,7 @@ xa_gtyp_eval_assoc_member(Hn, T1, State, Dyn) ->
                         false -> nil
                     end;
                     false -> case (al_truthy(xa_gtyp_type_has_typed_pid_p(El, Sub)) orelse
+                        al_truthy(xa_gtyp_strict_keep_val_p(El, Sub)) orelse
                         (al_truthy(al_at(State, 10)) andalso al_truthy(xa_gtyp_type_has_tp_p(El, Sub)))) of
                         true -> al_cons(["g", "list", [El]], Dyn1);
                         false -> nil
@@ -2919,19 +3013,20 @@ xa_gtyp_tuple_getor_dyn(Hn, T0, Ts, Tdef, State, Dyn1) ->
     end.
 
 %% Result type of `(xa-try thunk)` for evaluated thunk type `ft`: under `--strict-types`, when the thunk returns a
-%% typed `(pid M)` (directly or nested), returns `(tuple sym (or R str))` so `(at r 1)` cannot erase the protocol.
+%% typed `(pid M)`, nominal newtype, function type, or rigid type parameter, returns `(tuple sym (or R str))` so
+%% `(at r 1)` cannot erase the result type to gradual `any`.
 xa_gtyp_xatry_ret(Ft, State, Subst) ->
     D = xa_gtyp_deref(Ft, Subst),
     case (al_truthy(al_at(State, 10)) andalso
         (is_list(D) andalso D =/= []) andalso
         (al_car(D) =:= "fn") andalso
-        al_truthy(xa_gtyp_type_has_typed_pid_p(al_nth(2, D), Subst))) of
+        al_truthy(xa_gtyp_strict_keep_val_p(al_nth(2, D), Subst))) of
         true -> ["g", "tuple", ["sym", xa_gtyp_mk_or([xa_gtyp_resolve_eval(al_nth(2, D), Subst, nil), "str"])]];
         false -> "vec"
     end.
 
 %% Continuation handler for `xa-gtyp-cont-at` kind-12 frames (`xa-try`, `catch-return`, `return-val`): runs
-%% `xa-gtyp-chk-any-args` and preserves typed-pid results of `xa-try` under `--strict-types`.
+%% `xa-gtyp-chk-any-args` and preserves strict results of `xa-try` under `--strict-types`.
 xa_gtyp_cont_at_12(Val, Fr, Rem, State, Dyn) ->
     Dyn1 = xa_gtyp_chk_any_args(al_at(Fr, 3), [Val], State, Dyn),
     Rt = case (al_at(Fr, 3) =:= "xa-try") of
@@ -2970,7 +3065,8 @@ xa_gtyp_hlist_cdr_keep_p(Base, State, Subst) ->
     end.
 
 %% Common type of all field types when they are equal, closing heterogeneous closed records carrying typed `(pid M)`
-%% protocols to `(or ...)` so widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
+%% protocols (or nominal newtypes, function types, or rigid type parameters under `--strict-types`) to `(or ...)` so
+%% widening to `(map sym V)` cannot erase them, else nil (gradual `any`).
 xa_gtrec_common_type_close(Fields, Subst) ->
     Ct = xa_gtrec_common_type_loop(
         al_cdr(Fields),
@@ -2981,7 +3077,8 @@ xa_gtrec_common_type_close(Fields, Subst) ->
         true -> Ct;
         false ->
             Ftys = xa_gtrec_field_types(Fields, nil),
-            case al_truthy(xa_gtyp_any_typed_pid_p(Ftys, Subst)) of
+            case (al_truthy(xa_gtyp_any_typed_pid_p(Ftys, Subst)) orelse
+                al_truthy(xa_gtyp_strict_any_keep_p(Ftys, Subst))) of
                 true -> xa_gtyp_mk_or(xa_gtyp_resolve_list(Ftys, Subst, nil));
                 false -> nil
             end

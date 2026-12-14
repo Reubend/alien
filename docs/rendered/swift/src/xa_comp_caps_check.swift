@@ -3576,7 +3576,7 @@ func xaNumExactJoin(_ acc: Any?, _ t0: Any?) -> Any? {
         return "bad"
     } else if t0 == "num" {
         return "bad"
-    } else if (t0 == "i64" || t0 == "int") {
+    } else if (xaStrIn(t0, "i64", "i64b", "int")) != nil {
         if (acc == nil || acc == "exact") {
             return "exact"
         } else {

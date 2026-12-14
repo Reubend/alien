@@ -1073,15 +1073,7 @@ pub fn xa_fncap_eff_tracked_p(e: Val, bnd: Val, stypes: Val, depth: Val) -> Val 
     } else if ((head(e).to_string() == "__xa_uniq") && pairp(tail(tail(e)))) {
         let spec = xa_gtyp_mfld_spec(tail(e));
         al_or(
-            if (!spec.is_none()) {
-                if (xa_sb_has_p(head(spec).to_string(), bnd)).is_none() {
-                    xa_fncap_fn_ret_evars_p(head(spec).to_string(), stypes)
-                } else {
-                    None
-                }
-            } else {
-                None
-            },
+            (if (!spec.is_none()) { xa_fncap_fn_ret_evars_p(head(spec).to_string(), stypes) } else { None }),
             || xa_fncap_eff_tracked_p(nth(2, e), bnd, stypes, (depth + 1))
         )
     } else {

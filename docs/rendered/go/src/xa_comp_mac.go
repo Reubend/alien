@@ -4069,6 +4069,8 @@ func xaTypName(typ any) any {
 		return "any"
 	} else if alEqual(typ, 1) {
 		return "i64"
+	} else if alEqual(typ, "i64b") {
+		return "int"
 	} else if alTruthy(xaNtCodeP(typ)) {
 		return xaNtCodeName(typ)
 	} else if stringp(typ) {
@@ -4130,13 +4132,19 @@ func xaTypIsTupP(tp any) any {
 }
 
 // Exact-integer and numeric widening of the mono pass's descriptors: `i64 <: int <: num` and `f64 <: num`
-// hold one way only, so a `num` or `int` actual never satisfies a narrower `i64`/`f64` slot and only a
-// predicate refinement (`fixnump`, `integerp`, `f64p`) can recover the narrower type.
+// hold one way only; signed 62..64-bit integer literals (`"i64b"`) widen to `i64`, `int`, and `num` (matching
+// the `allowbig` codegen path) without matching non-numeric types or nominal newtypes.
 func xaTypNumWidenOkP(t1 any, t2 any) any {
 	if alEqual(t2, "num") {
-		return (alEqual(t1, 1) || alEqual(t1, "int") || alEqual(t1, "f64") || alEqual(t1, "num"))
+		return (alEqual(t1, 1) ||
+			alEqual(t1, "i64b") ||
+			alEqual(t1, "int") ||
+			alEqual(t1, "f64") ||
+			alEqual(t1, "num"))
 	} else if alEqual(t2, "int") {
-		return (alEqual(t1, 1) || alEqual(t1, "int"))
+		return (alEqual(t1, 1) || alEqual(t1, "i64b") || alEqual(t1, "int"))
+	} else if alEqual(t2, 1) {
+		return alEqual(t1, "i64b")
 	} else {
 		return nil
 	}

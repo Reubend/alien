@@ -2176,7 +2176,7 @@ function xaFevTchkEv(e, tenv, fnMap, req, kstk) {
       const d = xaTypIntLitType(e);
       if (al_equal(d, 1n)) {
         return "i64";
-      } else if (al_equal(d, 0n)) {
+      } else if ((al_equal(d, 0n) || al_equal(d, "i64b"))) {
         return "any";
       } else {
         return "int";
@@ -2202,7 +2202,7 @@ function xaFevTchkEv(e, tenv, fnMap, req, kstk) {
         const d = xaTypIntLitType(q);
         if (al_equal(d, 1n)) {
           return "i64";
-        } else if (al_equal(d, 0n)) {
+        } else if ((al_equal(d, 0n) || al_equal(d, "i64b"))) {
           return "any";
         } else {
           return "int";
