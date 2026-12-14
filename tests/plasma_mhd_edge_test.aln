@@ -147,12 +147,34 @@
       ((r/Err _) nil)
       ((r/Ok out) (and (fx= (len out) (fx* n 6)) (f64= (f64- (f64-vec-ref out 0) (f64-vec-ref out 0)) 0.0))))))
 
+;; Forges one slot of a raw-f64 PlasmaParticle via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged raw-f64 PlasmaParticle records (negative/zero mass or c, inconsistent or NaN q/m) fail closed.
+(def- forged-particle-rejected? ((p o/PlasmaParticle)) -> bool
+  (let* ((s (fv 0.0 0.0 0.0 0.5 0.0 0.0))
+         (eb (fv 0.0 0.0 0.0 0.0 0.0 1.0))
+         (bad-m (forge-put p 1 -5.0))
+         (bad-c (forge-put (forge-put p 1 0.0) 3 -5.0))
+         (bad-qm (forge-put p 4 999.0))
+         (bad-nan (forge-put p 4 (f64/ 0.0 0.0))))
+    (and (r/err-p (o/plasma-boris-push s eb bad-m 0.1))
+         (r/err-p (o/plasma-vay-push s eb bad-c 0.1))
+         (r/err-p (o/plasma-vay-push s eb bad-qm 0.1))
+         (r/err-p (o/plasma-vay-push-batch s eb 1 bad-c 0.1))
+         (r/err-p (o/plasma-vay-push-batch s eb 1 bad-nan 0.1))
+         (r/err-p (o/plasma-cyclotron bad-m 1.0 0.5 1.0))
+         (r/err-p (o/plasma-cyclotron bad-qm 1.0 0.5 1.0))
+         (r/err-p (o/plasma-magnetic-moment bad-m 1.0 0.5)))))
+
 ;; Run the same hostile corpus at normal and 64 KiB heap settings.
 (def main () -> str
   (match (o/plasma-particle 1.0 1.0 1.0)
     ((r/Err msg) msg)
     ((r/Ok p)
-     (if (not (vay-cold-batch-o1? p)) "PLASMA_EDGE_FAIL vay-cold-batch-o1"
+     (if (not (and (vay-cold-batch-o1? p) (forged-particle-rejected? p)))
+       "PLASMA_EDGE_FAIL vay-cold-batch-o1-or-forged-particle"
        (fuzz 0 7261 0 (make-corpus (fv 1.0 0.05 -0.1 0.2 0.3 -0.1 1.0) (fv 0.0 0.0 0.0 0.2 0.1 -0.1)
                         (fv 0.0 0.0 0.0 0.0 0.0 1.0) (fv 1.0 0.0 0.0 0.0 0.0 0.0 1.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0)
                         (o/plasma-default-limits) p))))))
