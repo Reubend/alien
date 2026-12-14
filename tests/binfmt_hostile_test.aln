@@ -409,7 +409,7 @@
            (res (xa-try (lambda () -> i64 (exercise-mutant sidx m lim))))
            (dt (fx- (sys-time-ns) t0))
            (raised (not (eq (at res 0) 'ok)))
-           (is-ok (and (not raised) (fx> (at res 1) 0))))
+           (is-ok (and (not raised) (not (equal (at res 1) 0)))))
       (if raised (print (cat "RAISE iter=" (str i) " seed=" (str sidx) " err=" (format-sexp (at res 1)))) nil)
       (fuzz-loop seeds lim (fx+ i 1) n (rng-next y)
         (make-fuzzstats (fx+ (fuzzstats-total st) 1)
@@ -641,6 +641,23 @@
                  (r/none-p (dw/dwarf-line-lookup dw-big 5))
                  (r/none-p (dw/dwarf-addr2line dw-empty 5))
                  (r/none-p (elf/elf-addr-index-lookup ef-bad 4100)))))
+        cap-ms)
+      (must-ok-fast "forged PeRvaMap, int-to-hex cap, and clamped BinfmtLimits"
+        (lambda () -> bool
+          (let* ((s0 (pe/make-pesection ".a" 16 4096 16 512 0 0 0))
+                 (s1 (pe/make-pesection ".b" 16 8192 16 1024 0 0 0))
+                 (rm-empty (pe/make-pervamap (vec s0 s1) (i64-vec-make 0 0)))
+                 (rm-badseg (pe/make-pervamap (vec s0 s1) (i64-vec-from-list (list 0 99999 99999 99999))))
+                 (huge (w/binfmt-clamp-limits (w/make-binfmtlimits 999999999 999999999 999999999 999999999 999999999 999999999 999999999 999999999 999999999 999999999)))
+                 (neg (w/binfmt-clamp-limits (w/make-binfmtlimits -5 -5 -5 -5 -5 -5 -5 -5 -5 -5))))
+            (and (fx= (pe/pe-rva-map-lookup rm-empty 9000) -1)
+                 (fx= (pe/pe-rva-map-lookup rm-badseg 9000) -1)
+                 (fx= (len (w/int-to-hex 1 100000000)) 1024)
+                 (fx= (w/binfmtlimits-max-phdrs huge) 65536)
+                 (fx= (w/binfmtlimits-max-shdrs huge) 262144)
+                 (fx= (w/binfmtlimits-max-str-len huge) 1048576)
+                 (fx= (w/binfmtlimits-max-phdrs neg) 0)
+                 (fx= (w/binfmtlimits-max-str-bytes neg) 0))))
         cap-ms))))
 
 ;; Entry point: runs all crafted hostile checks, H1-H5/M3 bomb regressions, and default-limit mutation fuzzing.

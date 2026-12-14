@@ -50,11 +50,13 @@
     (if (fx< v 128) (bytes-concat (reverse (cons (bytes-byte v) acc)))
       (qint-tail (fxshr v 7) (cons (bytes-byte (fxor 128 (fxand v 127))) acc))))
 
-  ;; Encode v with an n-bit prefix; flags supplies the bits above the prefix in the first byte.
+  ;; Encode v with an n-bit prefix (clamped to 1..8, v >= 0); flags supplies the bits above the prefix.
   (def qpack-encode-int ((flags i64) (n i64) (v i64)) -> str
-    (let ((maxp (fx- (fxshl 1 n) 1)))
-      (if (fx< v maxp) (bytes-byte (fxor flags v))
-        (cat (bytes-byte (fxor flags maxp)) (qint-tail (fx- v maxp) nil)))))
+    (let* ((nn (cond ((fx< n 1) 1) ((fx> n 8) 8) (t n)))
+           (vv (if (fx< v 0) 0 v))
+           (maxp (fx- (fxshl 1 nn) 1)))
+      (if (fx< vv maxp) (bytes-byte (fxand (fxor flags vv) 255))
+        (cat (bytes-byte (fxand (fxor flags maxp) 255)) (qint-tail (fx- vv maxp) nil)))))
 
   ;; Fold continuation bytes, rejecting shifts beyond 49 bits and values above qint-max.
   (def- qint-loop ((s str) (off i64) (acc i64) (shift i64)) -> (? (pair i64 i64))
@@ -246,18 +248,32 @@
                  (t max-blocked))))
         (make-qpacktable ec pmc ec 0 0 0 0 mb (map) (map) 0 (huff/acr-huff-build-table)))))
 
+  ;; True when a QpackTable's counters, caps, and entry map length are structurally consistent.
+  (def- table-consistent-p ((t QpackTable)) -> bool
+    (let ((mc (qpacktable-max-cap t))
+          (cap (qpacktable-cap t))
+          (sz (qpacktable-size t))
+          (ic (qpacktable-insert-count t))
+          (dr (qpacktable-dropped-count t)))
+      (and (fx>= mc 0) (fx<= mc (hard-max-table-cap))
+           (fx>= cap 0) (fx<= cap mc)
+           (fx>= sz 0) (fx>= dr 0) (fx>= ic dr)
+           (fx= (map-len (qpacktable-entries t)) (fx- ic dr)))))
+
   ;; Evict oldest entries (lowest absolute indices) until current size <= target-size.
-  (def- evict-loop ((entries (map i64 QpackEntry)) (size i64) (dropped i64) (ic i64) (target i64))
-    -> (pair (map i64 QpackEntry) (pair i64 i64))
-    (if (or (fx<= size target) (fx>= dropped ic))
-      (cons entries (cons size dropped))
-      (let* ((e (get entries dropped))
-             (ns (fx- size (qpackentry-size e))))
-        (evict-loop (del entries dropped) (if (fx< ns 0) 0 ns) (fx+ dropped 1) ic target))))
+  (def- evict-loop ((entries (map i64 QpackEntry)) (size i64) (dropped i64) (ic i64) (target i64)) -> (pair (map i64 QpackEntry) (pair i64 i64))
+    (cond
+      ((or (fx<= size target) (fx>= dropped ic))
+       (cons entries (cons size dropped)))
+      ((not (has entries dropped)) (cons entries (cons 0 ic)))
+      (t
+       (let* ((e (get entries dropped))
+              (ns (fx- size (qpackentry-size e))))
+         (evict-loop (del entries dropped) (if (fx< ns 0) 0 ns) (fx+ dropped 1) ic target)))))
 
   ;; Set active dynamic table capacity (0 <= new-cap <= max-cap), evicting oldest entries as needed.
   (def qpack-table-set-cap ((t QpackTable) (new-cap i64)) -> (? QpackTable)
-    (if (or (fx< new-cap 0) (fx> new-cap (qpacktable-max-cap t))) nil
+    (if (or (not (table-consistent-p t)) (fx< new-cap 0) (fx> new-cap (qpacktable-max-cap t))) nil
       (let ((ev (evict-loop (qpacktable-entries t) (qpacktable-size t)
                   (qpacktable-dropped-count t) (qpacktable-insert-count t) new-cap)))
         (make-qpacktable (qpacktable-max-cap t) (qpacktable-peer-max-cap t) new-cap (car (cdr ev))
@@ -267,16 +283,17 @@
 
   ;; Insert (name, value) into the dynamic table; returns nil if entry size exceeds active capacity.
   (def qpack-table-insert ((t QpackTable) (name str) (value str)) -> (? QpackTable)
-    (let* ((esz (qpack-entry-size name value))
-           (cap (qpacktable-cap t)))
-      (if (fx> esz cap) nil
-        (let* ((ic (qpacktable-insert-count t))
-               (ev (evict-loop (qpacktable-entries t) (qpacktable-size t)
-                     (qpacktable-dropped-count t) ic (fx- cap esz)))
-               (ent (make-qpackentry ic name value esz)))
-          (make-qpacktable (qpacktable-max-cap t) (qpacktable-peer-max-cap t) cap (fx+ (car (cdr ev)) esz)
-            (fx+ ic 1) (cdr (cdr ev)) (qpacktable-known-received t) (qpacktable-max-blocked t)
-            (put (car ev) ic ent) (qpacktable-unacked t) (qpacktable-unacked-count t) (qpacktable-huff t))))))
+    (if (not (table-consistent-p t)) nil
+      (let* ((esz (qpack-entry-size name value))
+             (cap (qpacktable-cap t)))
+        (if (fx> esz cap) nil
+          (let* ((ic (qpacktable-insert-count t))
+                 (ev (evict-loop (qpacktable-entries t) (qpacktable-size t)
+                       (qpacktable-dropped-count t) ic (fx- cap esz)))
+                 (ent (make-qpackentry ic name value esz)))
+            (make-qpacktable (qpacktable-max-cap t) (qpacktable-peer-max-cap t) cap (fx+ (car (cdr ev)) esz)
+              (fx+ ic 1) (cdr (cdr ev)) (qpacktable-known-received t) (qpacktable-max-blocked t)
+              (put (car ev) ic ent) (qpacktable-unacked t) (qpacktable-unacked-count t) (qpacktable-huff t)))))))
 
   ;; Look up a live dynamic table entry by absolute index, or nil if evicted or out of range.
   (def qpack-table-get-abs ((t QpackTable) (abs i64)) -> (? QpackEntry)
@@ -286,16 +303,20 @@
   ;; Scan dynamic entries from newest (abs) down to dropped for exact or name-only match; -1 on miss.
   (def- dyn-find-loop ((entries (map i64 QpackEntry)) (abs i64) (dropped i64)
                        (name str) (value str) (want-value bool)) -> i64
-    (if (fx< abs dropped) -1
-      (let ((e (get entries abs)))
-        (if (and (equal (qpackentry-name e) name) (or (not want-value) (equal (qpackentry-value e) value)))
-          abs
-          (dyn-find-loop entries (fx- abs 1) dropped name value want-value)))))
+    (cond
+      ((fx< abs dropped) -1)
+      ((not (has entries abs)) -1)
+      (t
+       (let ((e (get entries abs)))
+         (if (and (equal (qpackentry-name e) name) (or (not want-value) (equal (qpackentry-value e) value)))
+           abs
+           (dyn-find-loop entries (fx- abs 1) dropped name value want-value))))))
 
   ;; Find the newest live dynamic table entry matching name (and value when want-value), or -1.
   (def qpack-table-find ((t QpackTable) (name str) (value str) (want-value bool)) -> i64
-    (dyn-find-loop (qpacktable-entries t) (fx- (qpacktable-insert-count t) 1)
-      (qpacktable-dropped-count t) name value want-value))
+    (if (not (table-consistent-p t)) -1
+      (dyn-find-loop (qpacktable-entries t) (fx- (qpacktable-insert-count t) 1)
+        (qpacktable-dropped-count t) name value want-value)))
 
   ;; RFC 9204 Section 4.5.1.1 wire encoding of Required Insert Count.
   (def qpack-encode-ric ((max-cap i64) (ric i64)) -> i64
@@ -699,7 +720,7 @@
   (def- can-evict-to ((entries (map i64 QpackEntry)) (size i64) (dropped i64) (lim i64) (target i64)) -> bool
     (cond
       ((fx<= size target) t)
-      ((fx>= dropped lim) nil)
+      ((or (fx>= dropped lim) (not (has entries dropped))) nil)
       (t
        (let ((ns (fx- size (qpackentry-size (get entries dropped)))))
          (can-evict-to entries (if (fx< ns 0) 0 ns) (fx+ dropped 1) lim target)))))

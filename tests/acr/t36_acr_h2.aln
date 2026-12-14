@@ -6,7 +6,9 @@
 ;;; (header validation, content-length/trailers, concurrency limits, body bounds, fd closing,
 ;;; idle streams, reset tracking, window overflow, preface SETTINGS, PING correlation, shutdown).
 
+(import result :as res)
 (import acr_net :as net)
+(import acr_huff :as ah)
 (import acr_h2 :as h2)
 (import acr_h2_conn :as h2c)
 (import acr_h2_hpack :as h2p)
@@ -1655,6 +1657,16 @@
     (check "strip-data-padding oversized pad fails closed" (equal (h2p/strip-data-padding 8 (cat (bytes-byte 9) "ab")) ""))
     (check "strip-headers-envelope empty padded fails closed" (equal (h2p/strip-headers-envelope 8 "") ""))
     (check "strip-headers-envelope short priority fails closed" (equal (h2p/strip-headers-envelope 32 "abc") ""))
+    ;; 2b. Exported parse-settings-for-role and acr_huff fail closed on OOB spans and forged HuffTable.
+    (let* ((st0 (h2p/make-h2settingsvals t 0 4096 65535 16384 100 4096 65535))
+           (ht-empty (ah/make-hufftable (i64-vec-make 0 0) (vec) (i64-vec-make 0 0) (i64-vec-make 0 0) (i64-vec-make 0 0)))
+           (ht-badc (ah/make-hufftable (i64-vec-make 0 0) (vec) (i64-vec-make 2 999) (i64-vec-make 2 999) (i64-vec-make 2 -1))))
+      (check "parse-settings-for-role rejects plen > len" (not (h2p/h2settingsvals-ok (h2p/parse-settings-for-role "abc" 0 12 st0 nil))))
+      (check "parse-settings-for-role rejects partial 6-byte entry" (not (h2p/h2settingsvals-ok (h2p/parse-settings-for-role "abc" 0 3 st0 nil))))
+      (check "parse-settings-for-role rejects negative off" (not (h2p/h2settingsvals-ok (h2p/parse-settings-for-role "abcdef" -1 5 st0 nil))))
+      (check "acr-huff-encode-with forged empty table fails closed" (equal (ah/acr-huff-encode-with ht-empty "a") ""))
+      (check "acr-huff-decode-range-with forged empty trie returns Err" (res/err-p (ah/acr-huff-decode-range-with ht-empty "a" 0 1 10)))
+      (check "acr-huff-decode-range-with forged OOB child returns Err" (res/err-p (ah/acr-huff-decode-range-with ht-badc "a" 0 1 10))))
     ;; 3. Duplicate SETTINGS_HEADER_TABLE_SIZE [(1,0),(1,4096)] tracks min=0, evicts, and emits 0x20 size update.
     (let* ((pay-ht (cat (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)
                         (bytes-byte 0) (bytes-byte 1) (bytes-byte 0) (bytes-byte 0) (bytes-byte 16) (bytes-byte 0)))

@@ -7,9 +7,13 @@
   ;; Stream magic, expressed as explicit wire bytes.
   (def magic () -> str (cat (bytes-byte 253) "7zXZ" (bytes-byte 0)))
 
-  ;; Verifies a checked series of padding bytes without allocating a slice.
+  ;; Inner loop scanning validated byte range s[p..end) for zero padding bytes.
+  (def- zeros-loop ((s str) (p i64) (end i64)) -> bool
+    (or (fx= p end) (and (fx= (byte s p) 0) (zeros-loop s (fx+ p 1) end))))
+
+  ;; Verifies a checked series of padding bytes without allocating a slice (returns nil on out-of-bounds range).
   (def zeros? ((s str) (p i64) (end i64)) -> bool
-    (or (fx= p end) (and (fx= (byte s p) 0) (zeros? s (fx+ p 1) end))))
+    (and (fx>= p 0) (fx<= p end) (fx<= end (len s)) (zeros-loop s p end)))
 
   ;; All meaningful sizes and IDs fit four VLI bytes under Alien's input and output bounds.
   ;; Reject nonminimal encodings, truncation and larger wire values before any narrowing.
@@ -41,7 +45,7 @@
 
   ;; XZ header, index and footer checks use reflected IEEE CRC32 over a checked span without slicing.
   (def crc32-range ((s str) (p i64) (end i64)) -> i64
-    (crc32-ieee-str 0 s p (fx- end p)))
+    (if (or (fx< p 0) (fx> p end) (fx> end (len s))) 0 (crc32-ieee-str 0 s p (fx- end p))))
 
   ;; XZ header, index and footer checks use reflected IEEE CRC32.
   (def crc32 ((s str)) -> i64 (crc32-ieee-str 0 s 0 (len s)))
@@ -185,14 +189,16 @@
 
   ;; Computes a block check directly over a checked byte span without allocating substrings.
   (def checksum-range ((s str) (p i64) (end i64) (check i64) (tab i64-vec)) -> str
-    (cond ((fx= check 1) (bytes-u32 (crc32-range s p end)))
-          ((fx= check 4)
-           (let ((tb (if (fx>= (i64-vec-len tab) 4096) tab (check-table 4))))
-             (if (and (fx>= p 0) (fx<= p end) (fx<= end (len s)) (fx>= (i64-vec-len tb) 4096))
-               (crc64-loop16 s p end tb (u64-not 0))
-               (crc64-tail s p end tb (u64-not 0)))))
-          ((fx= check 10) (cr/sha256 (sub s p end)))
-          (t "")))
+    (cond
+      ((or (fx< p 0) (fx> p end) (fx> end (len s))) "")
+      ((fx= check 1) (bytes-u32 (crc32-range s p end)))
+      ((fx= check 4)
+       (let ((tb (if (fx>= (i64-vec-len tab) 4096) tab (check-table 4))))
+         (if (fx>= (i64-vec-len tb) 4096)
+           (crc64-loop16 s p end tb (u64-not 0))
+           (crc64-tail s p end tb (u64-not 0)))))
+      ((fx= check 10) (cr/sha256 (sub s p end)))
+      (t "")))
 
   ;; Converts an unsigned 32-bit half to a signed 32-bit i32-vec lane.
   (def- to-s32 ((x i64)) -> i64 (if (fx>= x 2147483648) (fx- x 4294967296) x))
@@ -239,13 +245,15 @@
 
   ;; Computes a block check over a checked byte span using the compact L1-resident i32-vec CRC64 table.
   (def checksum-range32 ((s str) (p i64) (end i64) (check i64) (tab i32-vec)) -> str
-    (cond ((fx= check 1) (bytes-u32 (crc32-range s p end)))
-          ((fx= check 4)
-           (if (fx>= (i32-vec-len tab) 4096)
-             (crc64-loop8-32 s p end tab 4294967295 4294967295)
-             (crc64-loop8-32 s p end (check-table32 4) 4294967295 4294967295)))
-          ((fx= check 10) (cr/sha256 (sub s p end)))
-          (t "")))
+    (cond
+      ((or (fx< p 0) (fx> p end) (fx> end (len s))) "")
+      ((fx= check 1) (bytes-u32 (crc32-range s p end)))
+      ((fx= check 4)
+       (if (fx>= (i32-vec-len tab) 4096)
+         (crc64-loop8-32 s p end tab 4294967295 4294967295)
+         (crc64-loop8-32 s p end (check-table32 4) 4294967295 4294967295)))
+      ((fx= check 10) (cr/sha256 (sub s p end)))
+      (t "")))
 
   ;; Provides a standalone check when no stream workspace is available.
   (def checksum ((s str) (check i64)) -> str

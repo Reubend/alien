@@ -414,7 +414,8 @@
             (let* ((sc (at secs pos))
                    (va (pesection-virtual-address sc)))
               (cond
-                ((fx< (fx- rva va) (pesection-raw-size sc))
+                ((and (fx>= rva va) (fx> (pesection-raw-size sc) 0) (fx> (pesection-raw-ptr sc) 0)
+                      (fx< (fx- rva va) (pesection-raw-size sc)))
                  (fx+ (pesection-raw-ptr sc) (fx- rva va)))
                 ((fx= pos 0) -1)
                 (t
@@ -424,10 +425,15 @@
                       (let ((idx (if (fx<= (i64-vec-ref seg 1) rva)
                                    -1
                                    (rva-seg-find-rightmost seg 1 0 (fx- cap 1) (fx- pos 1) rva))))
-                        (if (fx< idx 0)
+                        (if (or (fx< idx 0) (fx>= idx n))
                           -1
-                          (let ((sc2 (at secs idx)))
-                            (fx+ (pesection-raw-ptr sc2) (fx- rva (pesection-virtual-address sc2)))))))
+                          (let* ((sc2 (at secs idx))
+                                 (va2 (pesection-virtual-address sc2)))
+                            (if (and (fx>= rva va2) (fx> (pesection-raw-size sc2) 0) (fx> (pesection-raw-ptr sc2) 0)
+                                     (fx< (fx- rva va2) (pesection-raw-size sc2)))
+                              (fx+ (pesection-raw-ptr sc2) (fx- rva va2))
+                              -1)))))
+                     ((not (fx= (len seg) n)) -1)
                      ((fx<= (i64-vec-ref seg pos) rva) -1)
                      (t (scan-back-rva secs seg rva (fx- pos 1)))))))))))))
 
@@ -704,8 +710,9 @@
   ;; ---------------------------------------------------------------------------
 
   ;; Parse a standalone COFF .obj file under explicit BinfmtLimits.
-  (def pe-parse-coff-obj-opts ((s str) (lim w/BinfmtLimits)) -> (r/Result PeFile str)
-    (let ((n (len s)))
+  (def pe-parse-coff-obj-opts ((s str) (raw-lim w/BinfmtLimits)) -> (r/Result PeFile str)
+    (let ((lim (w/binfmt-clamp-limits raw-lim))
+          (n (len s)))
       (if (fx< n 20)
         (r/Err "pe: truncated COFF object header")
         (let* ((coff (parse-coff-hdr s 0))
@@ -772,8 +779,9 @@
                                (r/Ok (make-pefile nil lf coff (r/Some opt) secs (car ipr) (car epr) csyms))))))))))))))))))))
 
   ;; Auto-detect and parse either a PE32/PE32+ image or a standalone COFF .obj under explicit BinfmtLimits.
-  (def pe-parse-opts ((s str) (lim w/BinfmtLimits)) -> (r/Result PeFile str)
-    (let ((n (len s)))
+  (def pe-parse-opts ((s str) (raw-lim w/BinfmtLimits)) -> (r/Result PeFile str)
+    (let ((lim (w/binfmt-clamp-limits raw-lim))
+          (n (len s)))
       (cond
         ((fx< n 20) (r/Err "pe: truncated PE/COFF header"))
         ((fx= (bytes-u16-at s 0) 23117)

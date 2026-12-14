@@ -394,6 +394,7 @@
         ((or (fx< (pcm/pcm-rate p) 1) (fx> (pcm/pcm-rate p) 4294967295)) (res/Err "wav: sample rate must be 1..4294967295"))
         ((fx> (fx* ch wb) 65535) (res/Err "wav: block alignment exceeds 65535 bytes"))
         ((fx> (fx* (pcm/pcm-rate p) (fx* ch wb)) 4294967295) (res/Err "wav: byte rate exceeds the 32-bit field"))
+        ((fx> (fx+ riff 8) 268435456) (res/Err "wav: output exceeds the 256 MiB string-builder limit"))
         ((fx> riff 4294967295) (res/Err "wav: output exceeds the 4 GiB RIFF size field"))
         ((not (fx= n (if fl (len (pcm/pcm-fsamples p)) (len (pcm/pcm-samples p))))) (res/Err "wav: sample count mismatch"))
         ((not (pcm/samples-in-range p)) (res/Err "wav: sample outside the declared bit depth"))

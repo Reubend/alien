@@ -27,6 +27,8 @@
 (import acr_quic_tx :as qtx)
 (import acr_quic_crypto :as qc)
 (import acr_h3 :as h3)
+(import acr_h3_qpack :as qp)
+(import acr_huff :as ah)
 (import acr_supervisor :as sup)
 
 
@@ -585,7 +587,15 @@
     (check "qpack int shift 49 accepted" (fx= (qd "ff8080808080808007" 8) 3940649673949439))
     (check "qpack int above 2^53 rejected" (fx= (qd "ff8080808080808010" 8) -1))
     (check "qpack literal length overflow rejected" (null (h3/qpack-decode-field-section (hx "00002780808080808080807f"))))
-    23))
+    (let ((qt-forged (qp/make-qpacktable 4096 4096 4096 100 5 0 0 16 (map) (map) 0 (ah/acr-huff-build-table)))
+          (qt-huge (qp/make-qpacktable 99999999 99999999 99999999 0 0 0 0 16 (map) (map) 0 (ah/acr-huff-build-table))))
+      (check "forged QpackTable set-cap fails closed" (null (qp/qpack-table-set-cap qt-forged 0)))
+      (check "forged QpackTable insert fails closed" (null (qp/qpack-table-insert qt-forged "x-a" "1")))
+      (check "forged QpackTable find fails closed" (fx= (qp/qpack-table-find qt-forged "x-a" "1" t) -1))
+      (check "forged huge QpackTable set-cap fails closed" (null (qp/qpack-table-set-cap qt-huge 70000)))
+      (check "qpack-encode-int clamps negative value and invalid prefix"
+        (and (fx= (len (qp/qpack-encode-int 0 0 -5)) 1) (fx= (len (qp/qpack-encode-int 0 99 1)) 1))))
+    28))
 
 ;; HTTP/3 frame round trips and malformed frame rejection.
 (def- test-h3-frames () -> i64
