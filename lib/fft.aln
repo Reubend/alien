@@ -132,9 +132,12 @@
     (match (fp/complex-vec-validate cv)
       ((res/Err msg) (res/Err msg))
       ((res/Ok n)
-       (if (not (fx= n (fp/fftplan-n plan)))
-         (res/Err "fft: plan length does not match input length")
-         (check-cvec-finite (fc/fft-exec-fwd (fp/complexvec-re cv) (fp/complexvec-im cv) plan))))))
+       (match (fp/fft-plan-validate plan 'complex)
+         ((res/Err msg) (res/Err msg))
+         ((res/Ok pn)
+          (if (not (fx= n pn))
+            (res/Err "fft: plan length does not match input length")
+            (check-cvec-finite (fc/fft-exec-fwd (fp/complexvec-re cv) (fp/complexvec-im cv) plan))))))))
 
   ;; Cold overflow-safe inverse complex FFT: scales by 1/n before the forward butterflies to avoid intermediate overflow.
   (def- ifft-prescaled ((re f64-vec) (im f64-vec) (plan fp/FftPlan) (n i64)) -> (res/Result fp/ComplexVec str)
@@ -156,9 +159,12 @@
     (match (fp/complex-vec-validate cv)
       ((res/Err msg) (res/Err msg))
       ((res/Ok n)
-       (if (not (fx= n (fp/fftplan-n plan)))
-         (res/Err "fft: plan length does not match input length")
-         (ifft-exec-checked (fp/complexvec-re cv) (fp/complexvec-im cv) plan n)))))
+       (match (fp/fft-plan-validate plan 'complex)
+         ((res/Err msg) (res/Err msg))
+         ((res/Ok pn)
+          (if (not (fx= n pn))
+            (res/Err "fft: plan length does not match input length")
+            (ifft-exec-checked (fp/complexvec-re cv) (fp/complexvec-im cv) plan n)))))))
 
   ;; Computes forward 1D DFT of cv for any length N >= 1 (power-of-two Radix-4/Stockham or Bluestein).
   (def fft ((cv fp/ComplexVec)) -> (res/Result fp/ComplexVec str)
@@ -227,7 +233,7 @@
           (f64-vec-set (f64-vec-set oim k (f64+ ei ti)) mk (f64- ti ei))
           (fx+ k 1) m half-m cosines sines))))
 
-  ;; Fused single-pass zero-alloc rfft unpack over k in [1..m/2], writing both bin k and mirrored bin m-k in one DRAM pass.
+  ;; Fused single-pass zero-alloc rfft unpack over k in [1..m/2] preserving subnormal precision (adds before 0.5* scale).
   (def- rfft-unpack-fused ((zre f64-vec) (zim f64-vec) (ore !f64-vec) (oim !f64-vec)
                            (k i64) (m i64) (half-m i64) (rw-re f64-vec) (rw-im f64-vec)) -> fp/ComplexVec
     (if (fx> k half-m)
@@ -235,16 +241,16 @@
       (let* ((mk (fx- m k))
              (wr1 (f64-vec-ref rw-re k)) (wi1 (f64-vec-ref rw-im k))
              (wr2 (f64-vec-ref rw-re mk)) (wi2 (f64-vec-ref rw-im mk))
-             (h1r (f64* 0.5 (f64-vec-ref zre k))) (h1i (f64* 0.5 (f64-vec-ref zim k)))
-             (h2r (f64* 0.5 (f64-vec-ref zre mk))) (h2i (f64* 0.5 (f64-vec-ref zim mk)))
-             (er (f64+ h2r h1r))
-             (or0 (f64+ h2i h1i))
-             (ei1 (f64- h1i h2i))
-             (oi1 (f64- h2r h1r))
+             (z1r (f64-vec-ref zre k)) (z1i (f64-vec-ref zim k))
+             (z2r (f64-vec-ref zre mk)) (z2i (f64-vec-ref zim mk))
+             (er (f64* 0.5 (f64+ z1r z2r)))
+             (or0 (f64* 0.5 (f64+ z1i z2i)))
+             (ei1 (f64* 0.5 (f64- z1i z2i)))
+             (oi1 (f64* 0.5 (f64- z2r z1r)))
              (tr1 (f64- (f64* wr1 or0) (f64* wi1 oi1)))
              (ti1 (f64-fma wr1 oi1 (f64* wi1 or0)))
-             (ei2 (f64- h2i h1i))
-             (oi2 (f64- h1r h2r))
+             (ei2 (f64- 0.0 ei1))
+             (oi2 (f64- 0.0 oi1))
              (tr2 (f64- (f64* wr2 or0) (f64* wi2 oi2)))
              (ti2 (f64-fma wr2 oi2 (f64* wi2 or0))))
         (rfft-unpack-fused zre zim
@@ -252,12 +258,43 @@
           (f64-vec-set (f64-vec-set oim k (f64+ ti1 ei1)) mk (f64+ ti2 ei2))
           (fx+ k 1) m half-m rw-re rw-im))))
 
-  ;; Unpacks length-m half-complex spectrum into length-(m+1) Hermitian spectrum via single-pass fused symmetric unpack.
+  ;; Cold overflow-safe fallback for fused rfft unpack when intermediate sums exceed DBL_MAX.
+  (def- rfft-unpack-fused-safe ((zre f64-vec) (zim f64-vec) (ore !f64-vec) (oim !f64-vec)
+                                (k i64) (m i64) (half-m i64) (rw-re f64-vec) (rw-im f64-vec)) -> fp/ComplexVec
+    (if (fx> k half-m)
+      (fp/make-complexvec ore oim)
+      (let* ((mk (fx- m k))
+             (wr1 (f64-vec-ref rw-re k)) (wi1 (f64-vec-ref rw-im k))
+             (wr2 (f64-vec-ref rw-re mk)) (wi2 (f64-vec-ref rw-im mk))
+             (z1r (f64-vec-ref zre k)) (z1i (f64-vec-ref zim k))
+             (z2r (f64-vec-ref zre mk)) (z2i (f64-vec-ref zim mk))
+             (er (fft-half-sum z1r z2r))
+             (or0 (fft-half-sum z1i z2i))
+             (ei1 (fft-half-diff z1i z2i))
+             (oi1 (fft-half-diff z2r z1r))
+             (tr1 (f64- (f64* wr1 or0) (f64* wi1 oi1)))
+             (ti1 (f64-fma wr1 oi1 (f64* wi1 or0)))
+             (ei2 (f64- 0.0 ei1))
+             (oi2 (f64- 0.0 oi1))
+             (tr2 (f64- (f64* wr2 or0) (f64* wi2 oi2)))
+             (ti2 (f64-fma wr2 oi2 (f64* wi2 or0))))
+        (rfft-unpack-fused-safe zre zim
+          (f64-vec-set (f64-vec-set ore k (f64+ tr1 er)) mk (f64+ tr2 er))
+          (f64-vec-set (f64-vec-set oim k (f64+ ti1 ei1)) mk (f64+ ti2 ei2))
+          (fx+ k 1) m half-m rw-re rw-im))))
+
+  ;; Unpacks length-m half-complex spectrum into length-(m+1) Hermitian spectrum (subnormal-exact fast path + DBL_MAX fallback).
   (def- rfft-unpack-avx ((fre f64-vec) (fim f64-vec) (rw-re f64-vec) (rw-im f64-vec) (m i64)) -> fp/ComplexVec
     (let* ((z0r (f64-vec-ref fre 0)) (z0i (f64-vec-ref fim 0)) (m1 (fx+ m 1))
            ((ore0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make m1 0.0) 0 (f64+ z0r z0i)) m (f64- z0r z0i)))
-           ((oim0 !f64-vec) (f64-vec-make m1 0.0)))
-      (rfft-unpack-fused fre fim ore0 oim0 1 m (fxshr m 1) rw-re rw-im)))
+           ((oim0 !f64-vec) (f64-vec-make m1 0.0))
+           (out (rfft-unpack-fused fre fim ore0 oim0 1 m (fxshr m 1) rw-re rw-im)))
+      (if (and (fp/f64-vec-all-finite-p (fp/complexvec-re out))
+               (fp/f64-vec-all-finite-p (fp/complexvec-im out)))
+        out
+        (let* (((ore1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make m1 0.0) 0 (f64+ z0r z0i)) m (f64- z0r z0i)))
+               ((oim1 !f64-vec) (f64-vec-make m1 0.0)))
+          (rfft-unpack-fused-safe fre fim ore1 oim1 1 m (fxshr m 1) rw-re rw-im)))))
 
   ;; Computes rfft of even-length n >= 4 real input using a precomputed length-(n/2) FftPlan.
   (def- rfft-even-exec ((x f64-vec) (n i64) (plan fp/FftPlan)) -> fp/ComplexVec
@@ -271,7 +308,8 @@
            (fim (fp/complexvec-im zf))
            (m1 (fx+ m 1))
            (has-avx (and pow2-p
-                         (fx= (f64-vec-len (fp/fftplan-chirp-re plan)) m))))
+                         (fx= (f64-vec-len (fp/fftplan-chirp-re plan)) m)
+                         (fx= (f64-vec-len (fp/fftplan-chirp-im plan)) m))))
       (if has-avx
         (rfft-unpack-avx fre fim (fp/fftplan-chirp-re plan) (fp/fftplan-chirp-im plan) m)
         (let* ((z0r (f64-vec-ref fre 0))
@@ -296,20 +334,24 @@
     (match (validate-real-vec x)
       ((res/Err msg) (res/Err msg))
       ((res/Ok n)
-        (cond
-          ((and (fx>= n 4) (fx= (fxand n 1) 0))
-           (if (not (fx= (fp/fftplan-n plan) (fxshr n 1)))
-             (res/Err "fft: rfft even-length plan must have length n/2")
-             (check-cvec-finite (rfft-even-exec x n plan))))
-          ((not (fx= (fp/fftplan-n plan) n))
-           (res/Err "fft: rfft plan length mismatch"))
-          (t
-           (let* ((full (fc/fft-exec-fwd x (f64-vec-make n 0.0) plan))
-                  (bins (fx+ (fxshr n 1) 1)))
-             (check-cvec-finite
-               (fp/make-complexvec
-                 (fp/copy-f64-range (fp/complexvec-re full) 0 bins)
-                 (fp/copy-f64-range (fp/complexvec-im full) 0 bins)))))))))
+       (if (and (fx>= n 4) (fx= (fxand n 1) 0))
+         (match (fp/fft-plan-validate plan 'rfft)
+           ((res/Err msg) (res/Err msg))
+           ((res/Ok pn)
+            (if (not (fx= pn (fxshr n 1)))
+              (res/Err "fft: rfft even-length plan must have length n/2")
+              (check-cvec-finite (rfft-even-exec x n plan)))))
+         (match (fp/fft-plan-validate plan 'complex)
+           ((res/Err msg) (res/Err msg))
+           ((res/Ok pn)
+            (if (not (fx= pn n))
+              (res/Err "fft: rfft plan length mismatch")
+              (let* ((full (fc/fft-exec-fwd x (f64-vec-make n 0.0) plan))
+                     (bins (fx+ (fxshr n 1) 1)))
+                (check-cvec-finite
+                  (fp/make-complexvec
+                    (fp/copy-f64-range (fp/complexvec-re full) 0 bins)
+                    (fp/copy-f64-range (fp/complexvec-im full) 0 bins)))))))))))
 
   ;; Computes real-to-complex FFT returning length floor(N/2)+1 Hermitian spectrum (half-size complex packing for even N).
   (def rfft ((x f64-vec)) -> (res/Result fp/ComplexVec str)
@@ -371,6 +413,24 @@
             (f64-vec-set fre k rv) (f64-vec-set fim k iv)
             (fx+ k 1) bins n)))))
 
+  ;; Cold overflow-safe even irfft: pre-scales spectrum by 1/m before packing so near-DBL_MAX bins cannot overflow.
+  (def- irfft-even-prescaled ((xre f64-vec) (xim f64-vec) (n i64) (m i64) (inv-m f64) (plan fp/FftPlan))
+    -> (res/Result f64-vec str)
+    (let* ((sxre (f64-vec-scale xre inv-m))
+           (sxim (f64-vec-scale xim inv-m))
+           (x0 (f64-vec-ref sxre 0))
+           (xm (f64-vec-ref sxre m))
+           ((zr0 !f64-vec) (f64-vec-make m 0.0))
+           ((zi0 !f64-vec) (f64-vec-make m 0.0))
+           (z (irfft-pack-loop sxre sxim
+                (f64-vec-set zr0 0 (fft-half-sum x0 xm))
+                (f64-vec-set zi0 0 (f64* -1.0 (fft-half-diff x0 xm)))
+                1 m (fxshr m 1) (fp/fftplan-real-cos plan) (fp/fftplan-real-sin plan)))
+           (fwd2 (fc/fft-exec-fwd (car z) (cdr z) plan)))
+      (check-fvec-finite
+        (irfft-unpack-even (fp/complexvec-re fwd2) (fp/complexvec-im fwd2)
+          (f64-vec-make n 0.0) 0 m 1.0 -1.0))))
+
   ;; Computes inverse real FFT of length n using a precomputed FftPlan (length n/2 for even n >= 4, else length n).
   (def irfft-with-plan ((spec fp/ComplexVec) (n i64) (plan fp/FftPlan)) -> (res/Result f64-vec str)
     (match (fp/complex-vec-validate spec)
@@ -381,43 +441,46 @@
            ((or (fx<= n 0) (fx> n (fp/fft-max-len))) (res/Err "fft: invalid irfft target length"))
            ((not (fx= bins need)) (res/Err "fft: irfft spectrum length does not match floor(n/2)+1"))
            ((and (fx>= n 4) (fx= (fxand n 1) 0))
-            (if (not (fx= (fp/fftplan-n plan) (fxshr n 1)))
-              (res/Err "fft: irfft even-length plan must have length n/2")
-              (let* ((m (fxshr n 1))
-                     (xre (fp/complexvec-re spec))
-                     (xim (fp/complexvec-im spec))
-                     (x0 (f64-vec-ref xre 0))
-                     (xm (f64-vec-ref xre m))
-                     ((zr0 !f64-vec) (f64-vec-make m 0.0))
-                     ((zi0 !f64-vec) (f64-vec-make m 0.0))
-                     (z (irfft-pack-loop xre xim
-                          (f64-vec-set zr0 0 (fft-half-sum x0 xm))
-                          (f64-vec-set zi0 0 (f64* -1.0 (fft-half-diff x0 xm)))
-                          1 m (fxshr m 1) (fp/fftplan-real-cos plan) (fp/fftplan-real-sin plan)))
-                     (fwd (fc/fft-exec-fwd (car z) (cdr z) plan))
-                     (inv-m (f64/ 1.0 (f64 m)))
-                     (out0 (irfft-unpack-even (fp/complexvec-re fwd) (fp/complexvec-im fwd)
-                             (f64-vec-make n 0.0) 0 m inv-m (f64- 0.0 inv-m))))
-                (if (fp/f64-vec-all-finite-p out0)
-                  (res/Ok out0)
-                  (let ((fwd2 (fc/fft-exec-fwd (f64-vec-scale (car z) inv-m) (f64-vec-scale (cdr z) inv-m) plan)))
-                    (check-fvec-finite
-                      (irfft-unpack-even (fp/complexvec-re fwd2) (fp/complexvec-im fwd2)
-                        (f64-vec-make n 0.0) 0 m 1.0 -1.0)))))))
+            (match (fp/fft-plan-validate plan 'irfft)
+              ((res/Err msg) (res/Err msg))
+              ((res/Ok pn)
+               (if (not (fx= pn (fxshr n 1)))
+                 (res/Err "fft: irfft even-length plan must have length n/2")
+                 (let* ((m (fxshr n 1))
+                        (xre (fp/complexvec-re spec))
+                        (xim (fp/complexvec-im spec))
+                        (x0 (f64-vec-ref xre 0))
+                        (xm (f64-vec-ref xre m))
+                        ((zr0 !f64-vec) (f64-vec-make m 0.0))
+                        ((zi0 !f64-vec) (f64-vec-make m 0.0))
+                        (z (irfft-pack-loop xre xim
+                             (f64-vec-set zr0 0 (fft-half-sum x0 xm))
+                             (f64-vec-set zi0 0 (f64* -1.0 (fft-half-diff x0 xm)))
+                             1 m (fxshr m 1) (fp/fftplan-real-cos plan) (fp/fftplan-real-sin plan)))
+                        (fwd (fc/fft-exec-fwd (car z) (cdr z) plan))
+                        (inv-m (f64/ 1.0 (f64 m)))
+                        (out0 (irfft-unpack-even (fp/complexvec-re fwd) (fp/complexvec-im fwd)
+                                (f64-vec-make n 0.0) 0 m inv-m (f64- 0.0 inv-m))))
+                   (if (fp/f64-vec-all-finite-p out0)
+                     (res/Ok out0)
+                     (irfft-even-prescaled xre xim n m inv-m plan)))))))
            (t
-            (if (not (fx= (fp/fftplan-n plan) n))
-              (res/Err "fft: irfft plan length mismatch")
-              (let* (((fz !f64-vec) (f64-vec-make n 0.0))
-                     ((fz2 !f64-vec) (f64-vec-make n 0.0))
-                     (full (hermitian-expand-loop (fp/complexvec-re spec) (fp/complexvec-im spec)
-                             fz fz2 0 bins n))
-                     (inv (fc/fft-exec-inv (car full) (cdr full) plan))
-                     (re0 (fp/complexvec-re inv)))
-                (if (fp/f64-vec-all-finite-p re0)
-                  (res/Ok re0)
-                  (match (ifft-prescaled (car full) (cdr full) plan n)
-                    ((res/Ok cv2) (check-fvec-finite (fp/complexvec-re cv2)))
-                    ((res/Err msg) (res/Err msg))))))))))))
+            (match (fp/fft-plan-validate plan 'complex)
+              ((res/Err msg) (res/Err msg))
+              ((res/Ok pn)
+               (if (not (fx= pn n))
+                 (res/Err "fft: irfft plan length mismatch")
+                 (let* (((fz !f64-vec) (f64-vec-make n 0.0))
+                        ((fz2 !f64-vec) (f64-vec-make n 0.0))
+                        (full (hermitian-expand-loop (fp/complexvec-re spec) (fp/complexvec-im spec)
+                                fz fz2 0 bins n))
+                        (inv (fc/fft-exec-inv (car full) (cdr full) plan))
+                        (re0 (fp/complexvec-re inv)))
+                   (if (fp/f64-vec-all-finite-p re0)
+                     (res/Ok re0)
+                     (match (ifft-prescaled (car full) (cdr full) plan n)
+                       ((res/Ok cv2) (check-fvec-finite (fp/complexvec-re cv2)))
+                       ((res/Err msg) (res/Err msg))))))))))))))
 
   ;; Computes inverse real FFT returning a real f64-vec of length n from a length-(floor(n/2)+1) Hermitian spectrum.
   (def irfft ((spec fp/ComplexVec) (n i64)) -> (res/Result f64-vec str)
@@ -550,19 +613,31 @@
        (fft2-exec-fwd (fp/complexmatrix-re cm) (fp/complexmatrix-im cm)
          (fp/complexmatrix-rows cm) (fp/complexmatrix-cols cm) nil))))
 
+  ;; Executes 2D inverse DFT with cold prescaled fallback (1/tot before butterflies) to avoid intermediate overflow.
+  (def- ifft2-exec-checked ((cm fp/ComplexMatrix) (tot i64) (par-p bool)) -> (res/Result fp/ComplexMatrix str)
+    (let* ((rows (fp/complexmatrix-rows cm))
+           (cols (fp/complexmatrix-cols cm))
+           (re (fp/complexmatrix-re cm))
+           (im (fp/complexmatrix-im cm))
+           (inv-n (f64/ 1.0 (f64 tot))))
+      (match (fft2-exec-fwd re (f64-vec-scale im -1.0) rows cols par-p)
+        ((res/Ok fwd)
+         (res/Ok (fp/make-complexmatrix rows cols
+                   (f64-vec-scale (fp/complexmatrix-re fwd) inv-n)
+                   (f64-vec-scale (fp/complexmatrix-im fwd) (f64- 0.0 inv-n)))))
+        ((res/Err _)
+         (match (fft2-exec-fwd (f64-vec-scale re inv-n) (f64-vec-scale im (f64- 0.0 inv-n)) rows cols par-p)
+           ((res/Err msg) (res/Err msg))
+           ((res/Ok fwd2)
+            (res/Ok (fp/make-complexmatrix rows cols
+                      (fp/complexmatrix-re fwd2)
+                      (f64-vec-scale (fp/complexmatrix-im fwd2) -1.0)))))))))
+
   ;; Computes 2D inverse DFT (1/(rows*cols) normalized) of a ComplexMatrix (single-core).
   (def ifft2 ((cm fp/ComplexMatrix)) -> (res/Result fp/ComplexMatrix str)
     (match (fp/complex-matrix-validate cm)
       ((res/Err msg) (res/Err msg))
-      ((res/Ok tot)
-       (match (fft2-exec-fwd (fp/complexmatrix-re cm) (f64-vec-scale (fp/complexmatrix-im cm) -1.0)
-                (fp/complexmatrix-rows cm) (fp/complexmatrix-cols cm) nil)
-         ((res/Err msg) (res/Err msg))
-         ((res/Ok fwd)
-          (let ((inv-n (f64/ 1.0 (f64 tot))))
-            (res/Ok (fp/make-complexmatrix (fp/complexmatrix-rows cm) (fp/complexmatrix-cols cm)
-                      (f64-vec-scale (fp/complexmatrix-re fwd) inv-n)
-                      (f64-vec-scale (fp/complexmatrix-im fwd) (f64- 0.0 inv-n))))))))))
+      ((res/Ok tot) (ifft2-exec-checked cm tot nil))))
 
   ;; Computes 2D forward DFT with pmap-vec multicore parallelism for large power-of-two matrices.
   (def fft2-par ((cm fp/ComplexMatrix)) -> (res/Result fp/ComplexMatrix str)
@@ -576,15 +651,7 @@
   (def ifft2-par ((cm fp/ComplexMatrix)) -> (res/Result fp/ComplexMatrix str)
     (match (fp/complex-matrix-validate cm)
       ((res/Err msg) (res/Err msg))
-      ((res/Ok tot)
-       (match (fft2-exec-fwd (fp/complexmatrix-re cm) (f64-vec-scale (fp/complexmatrix-im cm) -1.0)
-                (fp/complexmatrix-rows cm) (fp/complexmatrix-cols cm) t)
-         ((res/Err msg) (res/Err msg))
-         ((res/Ok fwd)
-          (let ((inv-n (f64/ 1.0 (f64 tot))))
-            (res/Ok (fp/make-complexmatrix (fp/complexmatrix-rows cm) (fp/complexmatrix-cols cm)
-                      (f64-vec-scale (fp/complexmatrix-re fwd) inv-n)
-                      (f64-vec-scale (fp/complexmatrix-im fwd) (f64- 0.0 inv-n))))))))))
+      ((res/Ok tot) (ifft2-exec-checked cm tot t))))
 
   ;; ---------------------------------------------------------------------------
   ;; Fast 1D Linear / Circular Convolution and Cross-Correlation
