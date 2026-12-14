@@ -4,6 +4,7 @@
 (import dist_copula :as c)
 (import dist_evt :as e)
 (import quant_math :as q)
+(import ml.math_pure :as m)
 
 ;; Stops at the exact numerical oracle rather than masking an unexpected Err.
 (def- (ok a) ((v (r/Result a str))) -> a
@@ -179,19 +180,19 @@
     (let* ((p (f64/ (f64+ (f64 i) 0.5) (f64 (len out)))) (x (ok (e/dist-gev-ppf p 0.0 1.0 xi))))
       (heavy-grid (put out i x) xi (fx+ i 1)))))
 
-;; Checks both score convergence and scale-corrected information against a complex-step SciPy reference.
+;; Checks both score convergence and exact analytic observed-information SE against a 50-digit reference.
 (def- heavy-fit ((n i64) (xi f64) (shape f64) (se f64)) -> str
   (let* ((x (heavy-grid (f64-vec-make n 0.0) xi 0))
          (f (ok (e/dist-evt-fit-data (ok (e/dist-gev-fit x (d/dist-default-limits)))))))
     (cat (bits (close "heavy GEV shape" (at f 2) shape 2e-8)) ":"
-      (bits (close "heavy GEV location SE" (at (at f 4) 0) se 2e-7)))))
+      (bits (close "heavy GEV location SE" (at (at f 4) 0) se 1e-9)))))
 
 ;; Includes three heavy-tail grids that previously failed and one that underestimated curvature.
 (def review-evt-tail () -> str
-  (cat "EVT_TAIL_OK:" (heavy-fit 50 2.0 2.0429370546293195 0.15151682556485693) ":"
-    (heavy-fit 50 1.8 1.8377019022089103 0.1527541923505088) ":"
-    (heavy-fit 100 1.5 1.5176735981740357 0.10989962816333196) ":"
-    (heavy-fit 50 1.2 1.2235114098433364 0.15694885661943378)))
+  (cat "EVT_TAIL_OK:" (heavy-fit 50 2.0 2.0429370546293195 0.15151660164537484) ":"
+    (heavy-fit 50 1.8 1.8377019022089103 0.15275412215139691) ":"
+    (heavy-fit 100 1.5 1.5176735981740357 0.10989961912080964) ":"
+    (heavy-fit 50 1.2 1.2235114098433364 0.15694885442611419)))
 
 ;; Extends the scalar laws outside support without weakening fitting or NaN-domain validation.
 (def review-evt-support () -> str
@@ -339,6 +340,38 @@
       (bits (close "t1e6 -30,30.15 rho=-0.5" td3 6.010047116831719e-198 1e-209)) ":"
       (bits (close "t300 -30,30.3 rho=-0.5" td4 1.3031072100489278e-92 1e-103)))))
 
+;; Verifies Student-t Halley inverse-h + Frank/Student-t MLE recovery across tail and interior probabilities.
+(def- review-copula-fit-recovery () -> str
+  (let* ((v1 (ok (c/dist-copula-inverse-h 'student-t 0.0001 0.00001 0.45 5.0)))
+         (p1 (ok (c/dist-copula-h 'student-t 0.0001 v1 0.45 5.0)))
+         (v2 (ok (c/dist-copula-inverse-h 'student-t 0.999 0.99999 -0.35 2.5)))
+         (p2 (ok (c/dist-copula-h 'student-t 0.999 v2 -0.35 2.5)))
+         (fr (recovery 'frank 3.2 0.0))
+         (st (recovery 'student-t 0.45 5.0))
+         (gn (recovery 'gaussian -0.94 0.0))
+         (tail-a (estimate-value (ok (d/dist-mvn-cdf (f64-vec-from-list (list 3.8612067141131914))
+                                       (f64-vec-from-list (list (q/inf))) (f64-vec-from-list (list 0.0))
+                                       (f64-vec-from-list (list 1.0)) 8 2 5 (d/dist-default-limits))))))
+    (cat "COP_FIT_REC_OK:"
+      (bits (close "student-t tail inv-h roundtrip" p1 0.00001 1e-13)) ":"
+      (bits (close "student-t upper inv-h roundtrip" p2 0.99999 1e-13)) ":"
+      (bits (close "normal tail a=3.8612 <= 4 ULP" tail-a 5.64141962472714637e-05 6e-20)) ":"
+      fr ":" st ":" gn)))
+
+;; Deterministic MINSTD GEV(77.19, 58.87, 0.1) sample rounded to 0.5 sigma (heavy ties, n = 5000).
+(def- rounded-gev ((v !f64-vec) (s i64) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v
+    (let* ((s1 (fxmod (fx* s 48271) 2147483647)) (y (f64- 0.0 (m/log (f64/ (f64 s1) 2147483647.0))))
+           (x (f64+ 77.19 (f64* 58.87 (f64/ (f64- (m/exp (f64* -0.1 (m/log y))) 1.0) 0.1)))))
+      (rounded-gev (put v i (f64* 29.435 (f64 (f64->int (f64+ (f64/ x 29.435) 0.5))))) s1 (fx+ i 1) n))))
+
+;; Large tied samples must converge: uncompensated objective rounding noise exceeded the damped Newton's 2e-14
+;; acceptance slack (seed 63353 failed at bb7d897, seed 79191 before it).
+(def- review-evt-rounded () -> str
+  (let ((a (ok (e/dist-evt-fit-data (ok (e/dist-gev-fit (rounded-gev (f64-vec-make 5000 0.0) 63353 0 5000) (d/dist-default-limits))))))
+        (b (ok (e/dist-evt-fit-data (ok (e/dist-gev-fit (rounded-gev (f64-vec-make 5000 0.0) 79191 0 5000) (d/dist-default-limits)))))))
+    (cat "EVT_ROUNDED_OK:" (bits (at a 2)) ":" (bits (at b 2)))))
+
 ;; Returns a compact, exactly reproducible transcript with real numerical bits.
 (def main () -> str
   (cat "DIST_ORACLES " (sobol) " " (exact-boxes) " " (symmetry) " "
@@ -357,4 +390,5 @@
     (evt-fit 0.35 nil 1.2 1.4370487095182825 0.3121346896810299 -68.66377390791062) " "
     (recovery 'gaussian 0.58 0.0) " " (recovery 'clayton 1.4 0.0) " " (recovery 'gumbel 1.85 0.0) " "
     (review-t-boundary) " " (review-evt-tail) " " (review-evt-support) " " (review-copula-high-theta) " "
-    (review-elliptical-deep-tail) " " (review-elliptical-seals) " ALL_TESTS_PASSED"))
+    (review-elliptical-deep-tail) " " (review-elliptical-seals) " " (review-copula-fit-recovery) " "
+    (review-evt-rounded) " ALL_TESTS_PASSED"))

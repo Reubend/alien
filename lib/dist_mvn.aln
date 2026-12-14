@@ -218,13 +218,21 @@
                         (f64* (f64* r2# r2#) (f64+ 0.04166668112763277 (f64* r# 0.008333335903143963))))))
        (f64+ sc# (f64* sc# tmp#))))
 
-  ;; Private O(1) unboxed exp(x) (0 B alloc, raw f64 CC via direct f64+ return; delegates |x| >= 88 to q/exp).
+  ;; Cold fallback for exp-u (|x| >= 88) so exp-u compiles as a 100% frameless, spill-free leaf!
+  (def- exp-u-cold ((x f64)) -> f64
+    (f64+ 0.0 (q/exp (f64* 1.0 x))))
+
+  ;; Private O(1) frameless unboxed exp(x) (0 B alloc, raw f64 CC; tail-calls exp-u-cold on |x| >= 88).
   (def- exp-u ((x f64)) -> f64
     (if (and (f64< x 88.0) (f64> x -88.0))
       (exp-fast-m x)
-      (f64+ 0.0 (q/exp (f64* 1.0 x)))))
+      (exp-u-cold x)))
 
-  ;; Private O(1) unboxed u64 ln(x) (0 B alloc, 0 boxing, raw f64 CC; delegates subnormals/extremes to m/log).
+  ;; Cold fallback for log-u so log-u compiles as a 100% frameless, spill-free leaf!
+  (def- log-u-cold ((x f64)) -> f64
+    (f64+ 0.0 (m/log (f64* 1.0 x))))
+
+  ;; Private O(1) frameless unboxed u64 ln(x) (0 B alloc, raw f64 CC; tail-calls log-u-cold outside [2^-127, 2^128)).
   (def- log-u ((x f64)) -> f64
     (if (and (f64< x 3.402823669209385e+38) (not (f64< x 5.877471754111438e-39)))
       (let* ((b (f64->bits x))
@@ -247,7 +255,7 @@
                                         (f64+ (f64+ 0.14285718142223283 (f64* r -0.12500526929740027))
                                               (f64* r2 0.11034287539688199))))))))
         (f64+ hi0 (f64+ (f64+ (f64+ (f64+ lo1 lo2) lo3) lo4) p)))
-      (f64+ 0.0 (m/log (f64* 1.0 x)))))
+      (log-u-cold x)))
 
   ;; Inline degree-15 odd minimax sin(r + dr) matching ml.math_pure/sin-kern bit-for-bit on |r| <= pi/4.
   (defmacro sin-kern-m (r dr)
@@ -291,14 +299,9 @@
         ((f64< z 0.6168502750680848) (cos-kern-m x 0.0))
         (t (f64+ 0.0 (m/cos (f64* 1.0 x)))))))
 
-  ;; Private O(1) unboxed log1p(x) (0 B alloc, raw f64 CC).
+  ;; Private O(1) frameless zero-divsd log1p(x) preserving #885 overflow seal (delegates to q/log1p!).
   (def- log1p-u ((x f64)) -> f64
-    (let ((y (f64+ 1.0 x)))
-      (cond
-        ((not (fin? x)) (if (f64> x 0.0) (f64+ x 0.0) (f64/ 0.0 0.0)))
-        ((f64= y 1.0) (f64+ x 0.0))
-        ((not (f64> y 0.0)) (log-u y))
-        (t (f64* (log-u y) (f64/ x (f64- y 1.0)))))))
+    (q/log1p x))
 
   ;; Inline fdlibm erf small ratio R(z)/S(z) on [0, 0.84375] via parallel Estrin evaluation (2x shorter latency!).
   (defmacro erf-small-ratio-m (z)
@@ -365,13 +368,23 @@
     (let ((s (f64/ 2.0 (f64* a a))))
       (if (f64< a 4.040610178208843) (erfc-near-ratio-u s) (erfc-far-ratio-u s))))
 
-  ;; Private unboxed Phi(-a) for a >= 1.25*sqrt(2).
+  ;; Cold fallback for lower-tail-far-u (a >= 13) so the hot path compiles as a 100% frameless leaf!
+  (def- lower-tail-far-cold ((inva f64) (t1 f64) (t2 f64)) -> f64
+    (f64* (f64* (f64* 0.7071067811865476 inva) (exp-u t1)) (exp-u t2)))
+
+  ;; Private unboxed frameless Phi(-a) for a >= 1.25*sqrt(2): compensated 1-exp path for a < 4.04, 2-exp above (<= 4.5 ULP, measured 4.46).
   (def- lower-tail-far-u ((a f64)) -> f64
-    (let* ((ah (veltkamp-hi-u a)) (al (f64- a ah))
+    (let* ((inva (f64/ 1.0 a)) (s (f64* 2.0 (f64* inva inva)))
+           (c (f64* 134217729.0 a)) (ah (f64- c (f64- c a))) (al (f64- a ah))
            (b (f64- 0.0 (f64* al (f64+ ah (f64* 0.5 al)))))
-           (e1 (exp-u (f64- (f64* (f64* -0.5 ah) ah) 0.5625)))
-           (e2 (exp-u (f64+ (tail-ratio-u a) b))))
-      (f64* (f64* (f64/ 0.7071067811865476 a) e1) e2)))
+           (t1 (f64- (f64* (f64* -0.5 ah) ah) 0.5625)))
+      (if (f64< a 4.040610178208843)
+        (let* ((t2 (f64+ (erfc-near-ratio-u s) b)) (th (f64+ t1 t2)) (err (f64+ (f64- t1 th) t2)))
+          (f64* (f64* 0.7071067811865476 inva) (f64* (exp-fast-m th) (f64+ 1.0 err))))
+        (let ((t2 (f64+ (erfc-far-ratio-u s) b)))
+          (if (f64< a 13.0)
+            (f64* (f64* (f64* 0.7071067811865476 inva) (exp-fast-m t1)) (exp-fast-m t2))
+            (lower-tail-far-cold inva t1 t2))))))
 
   ;; Private unboxed standard normal PDF (0 B alloc, raw f64 CC!).
   (def- norm-pdf-u ((x f64)) -> f64
@@ -413,18 +426,7 @@
            (if (f64> a 38.5) 1.0 (f64- 1.0 (lower-tail-far-u a)))
            (f64- 1.0 (f64* 0.5 (erfc-small-m (f64* a 0.7071067811865476)))))))))
 
-  ;; Inline Acklam central rational approximation via parallel Estrin evaluation (2x shorter latency!).
-  (defmacro acklam-center-m (q)
-    `(let* ((u# (f64- ,q 0.5)) (r# (f64* u# u#)) (r2# (f64* r# r#)) (r4# (f64* r2# r2#))
-            (num# (f64+ (f64+ (f64+ 2.506628277459239e+00 (f64* r# -3.066479806614716e+01))
-                              (f64* r2# (f64+ 1.383577518672690e+02 (f64* r# -2.759285104469687e+02))))
-                        (f64* r4# (f64+ 2.209460984245205e+02 (f64* r# -3.969683028665376e+01)))))
-            (den# (f64+ (f64+ (f64+ 1.0 (f64* r# -1.328068155288572e+01))
-                              (f64* r2# (f64+ 6.680131188771972e+01 (f64* r# -1.556989798598866e+02))))
-                        (f64* r4# (f64+ 1.615858368580409e+02 (f64* r# -5.447609879822406e+01))))))
-       (f64/ (f64* num# u#) den#)))
-
-  ;; Private unboxed Acklam lower-tail rational approximation.
+  ;; Private unboxed Acklam lower-tail rational approximation (for extreme tail q < exp(-25) in Halley).
   (def- acklam-tail-u ((r f64)) -> f64
     (f64/ (f64+ 2.938163982698783e+00 (f64* r (f64+ 4.374664141464968e+00 (f64* r (f64+ -2.549732539343734e+00 (f64* r (f64+
            -2.400758277161838e+00 (f64* r (f64+ -3.223964580411365e-01 (f64* r -7.784894002430293e-03))))))))))
@@ -440,26 +442,36 @@
            (g (f64- lphi lq)) (m (f64* (f64/ pre 0.3989422804014327) (exp-u (f64- rs 0.5625)))))
       (f64- x (f64/ (f64* g m) (f64+ 1.0 (f64* (f64* g (f64+ (f64* x m) 1.0)) 0.5))))))
 
-  ;; Private unboxed lower-half normal quantile fusing Acklam + Halley + inline erfc-small-m + inline PDF (0 B alloc, raw f64 CC!).
+  ;; Private unboxed Wichura AS241 (PPND16) tail quantile for q < 0.075 (<= 6 ULP on [exp(-25), 0.075), measured 5.2; Halley below).
+  (def- lower-quantile-tail-u ((q f64)) -> f64
+    (let ((lq (log-u q)))
+      (if (f64< lq -25.0)
+        (f64+ 0.0 (halley-tail-u (acklam-tail-u (f64sqrt (f64* -2.0 lq))) lq))
+        (let* ((r (f64- (f64sqrt (f64- 0.0 lq)) 1.6)) (r2 (f64* r r)) (r4 (f64* r2 r2))
+               (num (f64+ (f64+ (f64+ 1.42343711074968357734e0 (f64* r 4.63033784615654529590e0))
+                                (f64* r2 (f64+ 5.76949722146069140550e0 (f64* r 3.64784832476320460504e0))))
+                          (f64* r4 (f64+ (f64+ 1.27045825245236838258e0 (f64* r 2.41780725177450611770e-1))
+                                         (f64* r2 (f64+ 2.27238449892691845833e-2 (f64* r 7.74545014278341407640e-4)))))))
+               (den (f64+ (f64+ (f64+ 1.0 (f64* r 2.05319162663775882187e0))
+                                (f64* r2 (f64+ 1.67638483018380384940e0 (f64* r 6.89767334985100004550e-1))))
+                          (f64* r4 (f64+ (f64+ 1.48103976427480074590e-1 (f64* r 1.51986665636164571966e-2))
+                                         (f64* r2 (f64+ 5.47593808499534494600e-4 (f64* r 1.05075007164441684324e-9))))))))
+          (f64- 0.0 (f64/ num den))))))
+
+  ;; Private unboxed lower-half normal quantile via Wichura AS241 (PPND16): 1 divsd, 0 exp/erfc/log on [0.075, 0.5], <= 6 ULP (measured 5.4).
   (def- lower-quantile-u ((q f64)) -> f64
-    (if (f64< q 0.02425)
-      (let ((lq (log-u q))) (f64+ 0.0 (halley-tail-u (acklam-tail-u (f64sqrt (f64* -2.0 lq))) lq)))
-      (let* ((x (acklam-center-m q)) (ax (f64- 0.0 x))
-             (e (if (f64< q 0.25)
-                  (let ((lt (if (not (f64< ax 1.7677669529663689))
-                              (lower-tail-far-u ax)
-                              (f64* 0.5 (erfc-small-m (f64* ax 0.7071067811865476))))))
-                    (f64- lt q))
-                  (let ((t0 (f64* ax 0.7071067811865476)))
-                    (f64- (f64* -0.5 (f64+ t0 (f64* t0 (erf-small-ratio-m (f64* t0 t0))))) (f64- q 0.5)))))
-             (pdf (if (f64< ax 1.0)
-                    (f64* 0.3989422804014327 (exp-fast-m (f64* (f64* -0.5 ax) ax)))
-                    (let* ((c (f64* 134217729.0 ax)) (ah (f64- c (f64- c ax))) (al (f64- ax ah))
-                           (b (f64- 0.0 (f64* al (f64+ ah (f64* 0.5 al)))))
-                           (eb (f64+ 1.0 (f64* b (f64+ 1.0 (f64* b (f64+ 0.5 (f64* b 0.16666666666666666))))))))
-                      (f64* (f64* 0.3989422804014327 (exp-fast-m (f64* (f64* -0.5 ah) ah))) eb))))
-             (u (f64/ e pdf)))
-        (f64- x (f64/ u (f64+ 1.0 (f64* (f64* x u) 0.5)))))))
+    (if (f64< q 0.075)
+      (lower-quantile-tail-u q)
+      (let* ((u (f64- q 0.5)) (r (f64- 0.180625 (f64* u u))) (r2 (f64* r r)) (r4 (f64* r2 r2))
+             (num (f64+ (f64+ (f64+ 3.3871328727963666080e0 (f64* r 1.3314166789178437745e2))
+                              (f64* r2 (f64+ 1.9715909503065514427e3 (f64* r 1.3731693765509461125e4))))
+                        (f64* r4 (f64+ (f64+ 4.5921953931549871457e4 (f64* r 6.7265770927008700853e4))
+                                       (f64* r2 (f64+ 3.3430575583588128105e4 (f64* r 2.5090809287301226727e3)))))))
+             (den (f64+ (f64+ (f64+ 1.0 (f64* r 4.2313330701600911252e1))
+                              (f64* r2 (f64+ 6.8718700749205790830e2 (f64* r 5.3941960214247511077e3))))
+                        (f64* r4 (f64+ (f64+ 2.1213794301586595867e4 (f64* r 3.9307895800092710610e4))
+                                       (f64* r2 (f64+ 2.8729085735721942674e4 (f64* r 5.2264952788528545610e3))))))))
+        (f64/ (f64* u num) den))))
 
   ;; Private unboxed inverse standard normal CDF (0 B alloc, raw f64 CC!).
   (def- norm-inv-cdf-u ((p f64)) -> f64
@@ -1501,13 +1513,15 @@
   (def- coordinate ((state &i64-vec) (shift &i64-vec) (j i64)) -> f64
     (f64* 2.3283064365386963e-10 (f64+ 0.5 (f64 (fxxor (lane state j) (lane shift j))))))
 
-  ;; Permutes factor rows into integration order once before QMC so sov reads sequentially with zero order indirection.
+  ;; Permutes factor rows into integration order once before QMC, storing 1/L[k,k] on the diagonal (zero divsd in SOV!).
   (def- permute-rows! ((out !f64-vec) (src f64-vec) (order i64-vec) (n i64) (k i64) (j i64)) -> f64-vec
     (cond
       ((fx= k n) out)
       ((fx= j n) (permute-rows! out src order n (fx+ k 1) 0))
-      (t (let ((p (lane order k)))
-           (permute-rows! (put out (fx+ (fx* k n) j) (at src (fx+ (fx* p n) j))) src order n k (fx+ j 1))))))
+      (t (let* ((p (lane order k))
+                (v0 (at src (fx+ (fx* p n) j)))
+                (v (if (fx= j k) (f64/ 1.0 v0) v0)))
+           (permute-rows! (put out (fx+ (fx* k n) j) v) src order n k (fx+ j 1))))))
 
   ;; Permutes one bound vector into integration order once before QMC.
   (def- permute-vec! ((out !f64-vec) (src f64-vec) (order i64-vec) (n i64) (k i64)) -> f64-vec
@@ -1545,13 +1559,39 @@
             (z# (if (not (f64> p# 0.5)) (lower-quantile-u p#) (f64- 0.0 (lower-quantile-u (f64- 1.0 p#))))))
        (if right# (f64- 0.0 z#) z#)))
 
-  ;; Zero-alloc MVN Genz SOV with inline mass+anchor and k=1 fast dot (0 B alloc!).
+  ;; Unboxed truncated normal score helper calling AS241 lower-quantile-u (0 B alloc, raw f64 CC, zero code bloat).
+  (def- sov-score-u ((a f64) (mass f64) (anc f64) (u f64)) -> f64
+    (let* ((right (f64> a 0.0))
+           (p0 (if right (f64+ anc (f64* (f64- 1.0 u) mass)) (f64+ anc (f64* u mass))))
+           (p (cond ((not (f64> p0 4.9406564584124654e-324)) 4.9406564584124654e-324)
+                    ((f64> p0 0.9999999999999999) 0.9999999999999999)
+                    (t p0)))
+           (z (if (not (f64> p 0.5)) (lower-quantile-u p) (f64- 0.0 (lower-quantile-u (f64- 1.0 p))))))
+      (if right (f64- 0.0 z) z)))
+
+  ;; 4x-unrolled inner dot product for SOV conditioning (k >= 1, single call, zero wrapper).
+  (def- dot4 ((a &f64-vec) (b &f64-vec) (p i64) (j i64) (k i64) (sum f64)) -> f64
+    (cond
+      ((fx<= (fx+ j 4) k)
+       (let ((p0 (fx+ p j)))
+         (dot4 a b p (fx+ j 4) k
+           (f64+ sum (f64+ (f64+ (f64* (at a p0) (at b j)) (f64* (at a (fx+ p0 1)) (at b (fx+ j 1))))
+                           (f64+ (f64* (at a (fx+ p0 2)) (at b (fx+ j 2))) (f64* (at a (fx+ p0 3)) (at b (fx+ j 3)))))))))
+      ((fx< j k) (dot4 a b p (fx+ j 1) k (f64+ sum (f64* (at a (fx+ p j)) (at b j)))))
+      (t sum)))
+
+  ;; Zero-alloc MVN Genz SOV using pre-inverted diagonal L[k,k] (zero divsd!), inline k=1..3 dot, zero values-closure!
   (def- sov-mvn ((l f64-vec) (lo f64-vec) (hi f64-vec) (state &i32-vec) (shift &i32-vec)
                  (z !f64-vec) (n i64) (k i64) (base i64) (w f64)) -> !f64-vec
-    (let* ((mu (if (fx= k 1) (f64* (at l base) (at z 0)) (dot l z base 0 0 k 0.0)))
-           (s0 (at l (fx+ base k)))
-           (a (f64/ (f64- (at lo k) mu) s0))
-           (b (f64/ (f64- (at hi k) mu) s0))
+    (let* ((mu (cond
+                 ((fx= k 1) (f64* (at l base) (at z 0)))
+                 ((fx= k 2) (f64+ (f64* (at l base) (at z 0)) (f64* (at l (fx+ base 1)) (at z 1))))
+                 ((fx= k 3) (f64+ (f64+ (f64* (at l base) (at z 0)) (f64* (at l (fx+ base 1)) (at z 1)))
+                                  (f64* (at l (fx+ base 2)) (at z 2))))
+                 (t (dot4 l z base 0 k 0.0))))
+           (invs (at l (fx+ base k)))
+           (a (f64* (f64- (at lo k) mu) invs))
+           (b (f64* (f64- (at hi k) mu) invs))
            (aa (if (f64< a 0.0) (f64- 0.0 a) a))
            (bb (if (f64< b 0.0) (f64- 0.0 b) b))
            (mab (if (f64> aa bb) aa bb)))
@@ -1562,29 +1602,35 @@
                 (next (f64* w mass)))
            (if (or (fx= (fx+ k 1) n) (f64= next 0.0))
              (put z n next)
-             (let ((anchor (if (f64> a 0.0) (norm-sf-u b) (norm-cdf-u a))))
-               (sov-mvn l lo hi state shift (put z k (sov-score a mass anchor (coord32 state shift k)))
+             (let ((anc (if (f64> a 0.0) (norm-sf-u b) (norm-cdf-u a))))
+               (sov-mvn l lo hi state shift (put z k (sov-score-u a mass anc (coord32 state shift k)))
                         n (fx+ k 1) (fx+ base n) next)))))
         ((f64> a 0.0)
          (let* ((sa (norm-sf-u a)) (sb (norm-sf-u b)) (mass (f64- sa sb)) (next (f64* w mass)))
            (if (or (fx= (fx+ k 1) n) (f64= next 0.0))
              (put z n next)
-             (sov-mvn l lo hi state shift (put z k (sov-score a mass sb (coord32 state shift k)))
+             (sov-mvn l lo hi state shift (put z k (sov-score-u a mass sb (coord32 state shift k)))
                       n (fx+ k 1) (fx+ base n) next))))
         (t
          (let* ((pa (norm-cdf-u a)) (pb (norm-cdf-u b)) (mass (f64- pb pa)) (next (f64* w mass)))
            (if (or (fx= (fx+ k 1) n) (f64= next 0.0))
              (put z n next)
-             (sov-mvn l lo hi state shift (put z k (sov-score a mass pa (coord32 state shift k)))
+             (sov-mvn l lo hi state shift (put z k (sov-score-u a mass pa (coord32 state shift k)))
                       n (fx+ k 1) (fx+ base n) next)))))))
 
-  ;; Zero-alloc MVT Genz SOV with inline mass+anchor and k=0/1 fast dot (0 B alloc!).
+  ;; Zero-alloc MVT Genz SOV using pre-inverted diagonal L[k,k] (zero divsd!), inline k=0..3 dot, zero values-closure!
   (def- sov-mvt ((l f64-vec) (lo f64-vec) (hi f64-vec) (state &i32-vec) (shift &i32-vec)
                  (z !f64-vec) (n i64) (k i64) (base i64) (scale f64) (w f64)) -> !f64-vec
-    (let* ((mu (cond ((fx= k 0) 0.0) ((fx= k 1) (f64* (at l base) (at z 0))) (t (dot l z base 0 0 k 0.0))))
-           (s0 (at l (fx+ base k)))
-           (a (f64/ (f64- (scale-bound (at lo k) scale) mu) s0))
-           (b (f64/ (f64- (scale-bound (at hi k) scale) mu) s0))
+    (let* ((mu (cond
+                 ((fx= k 0) 0.0)
+                 ((fx= k 1) (f64* (at l base) (at z 0)))
+                 ((fx= k 2) (f64+ (f64* (at l base) (at z 0)) (f64* (at l (fx+ base 1)) (at z 1))))
+                 ((fx= k 3) (f64+ (f64+ (f64* (at l base) (at z 0)) (f64* (at l (fx+ base 1)) (at z 1)))
+                                  (f64* (at l (fx+ base 2)) (at z 2))))
+                 (t (dot4 l z base 0 k 0.0))))
+           (invs (at l (fx+ base k)))
+           (a (f64* (f64- (scale-bound (at lo k) scale) mu) invs))
+           (b (f64* (f64- (scale-bound (at hi k) scale) mu) invs))
            (aa (if (f64< a 0.0) (f64- 0.0 a) a))
            (bb (if (f64< b 0.0) (f64- 0.0 b) b))
            (mab (if (f64> aa bb) aa bb)))
@@ -1595,20 +1641,20 @@
                 (next (f64* w mass)))
            (if (or (fx= (fx+ k 1) n) (f64= next 0.0))
              (put z n next)
-             (let ((anchor (if (f64> a 0.0) (norm-sf-u b) (norm-cdf-u a))))
-               (sov-mvt l lo hi state shift (put z k (sov-score a mass anchor (coord32 state shift k)))
+             (let ((anc (if (f64> a 0.0) (norm-sf-u b) (norm-cdf-u a))))
+               (sov-mvt l lo hi state shift (put z k (sov-score-u a mass anc (coord32 state shift k)))
                         n (fx+ k 1) (fx+ base n) scale next)))))
         ((f64> a 0.0)
          (let* ((sa (norm-sf-u a)) (sb (norm-sf-u b)) (mass (f64- sa sb)) (next (f64* w mass)))
            (if (or (fx= (fx+ k 1) n) (f64= next 0.0))
              (put z n next)
-             (sov-mvt l lo hi state shift (put z k (sov-score a mass sb (coord32 state shift k)))
+             (sov-mvt l lo hi state shift (put z k (sov-score-u a mass sb (coord32 state shift k)))
                       n (fx+ k 1) (fx+ base n) scale next))))
         (t
          (let* ((pa (norm-cdf-u a)) (pb (norm-cdf-u b)) (mass (f64- pb pa)) (next (f64* w mass)))
            (if (or (fx= (fx+ k 1) n) (f64= next 0.0))
              (put z n next)
-             (sov-mvt l lo hi state shift (put z k (sov-score a mass pa (coord32 state shift k)))
+             (sov-mvt l lo hi state shift (put z k (sov-score-u a mass pa (coord32 state shift k)))
                       n (fx+ k 1) (fx+ base n) scale next)))))))
 
   ;; Private unboxed incomplete-gamma power series matching stats_dist/gamma-series (passes f64 k directly, 0 B alloc).
@@ -1809,8 +1855,8 @@
                      (hip (if indep hi (permute-vec! (f64-vec-make n 0.0) hi ord n 0)))
                      (dirs64 (directions d)) (nd32 (fx* d 32))
                      (dirs32 (pack-i32! (i32-vec-make nd32 0) dirs64 0 nd32))
-                     (a0 (if (f64= df 0.0) (f64/ (at lop 0) (at lp 0)) 0.0))
-                     (b0 (if (f64= df 0.0) (f64/ (at hip 0) (at lp 0)) 0.0))
+                     (a0 (if (f64= df 0.0) (f64* (at lop 0) (at lp 0)) 0.0))
+                     (b0 (if (f64= df 0.0) (f64* (at hip 0) (at lp 0)) 0.0))
                      (mass0 (if (f64= df 0.0) (normal-mass a0 b0) 0.0))
                      (anc0 (if (f64= df 0.0) (if (f64> a0 0.0) (norm-sf-u b0) (norm-cdf-u a0)) 0.0)))
                 (integrate-shifts lp lop hip a0 mass0 anc0 indep df (gamma-norm df) (gamma-norm1 df) dirs32 n d count shifts 1 seed 0.0 0.0))))))))

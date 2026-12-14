@@ -195,8 +195,8 @@
               13636023881179194348 0)
             nil)))
 
-  ;; Inline O(1) u64 exp(x) macro for known-bounded |x| < 88 matching ml.math_pure/exp bit-for-bit (0 boxing, 0 calls).
-  (defmacro exp-fast-m (x)
+  ;; Inline O(1) u64 exp(x) macro taking hoisted exp-tab for |x| < 88 matching ml.math_pure/exp bit-for-bit.
+  (defmacro exp-fast-t (x tab)
     `(let* ((x# ,x)
             (ks# (f64+ (f64* x# 184.6649652337873) 6755399441055744.0))
             (kd# (f64- ks# 6755399441055744.0))
@@ -204,7 +204,7 @@
             (r# (f64- (f64- x# (f64* kd# 0.005415212348111709)) (f64* kd# 1.2864023111638346e-14)))
             (j# (fxshl (u64->fx (u64-and k# 127)) 4))
             (tadj# (u64-shl (u64- (u64-shr (u64+ k# 16384) 7) 1023) 52))
-            (tab# (exp-tab))
+            (tab# ,tab)
             (sc# (bits->f64 (u64+ (bytes-u64-at tab# (fx+ j# 8)) tadj#)))
             (r2# (f64* r# r#))
             (tmp# (f64+ (f64+ (f64+ (bytes-f64-at tab# j#) r#)
@@ -212,11 +212,19 @@
                         (f64* (f64* r2# r2#) (f64+ 0.04166668112763277 (f64* r# 0.008333335903143963))))))
        (f64+ sc# (f64* sc# tmp#))))
 
-  ;; Private O(1) unboxed exp(x) matching ml.math_pure/exp bit-for-bit (0 B alloc on |x| < 88).
+  ;; Inline O(1) u64 exp(x) macro for known-bounded |x| < 88 matching ml.math_pure/exp bit-for-bit (0 boxing, 0 calls).
+  (defmacro exp-fast-m (x)
+    `(exp-fast-t ,x (exp-tab)))
+
+  ;; Cold fallback for exp-u (|x| >= 88) so exp-u compiles as a 100% frameless, spill-free leaf!
+  (def- exp-u-cold ((x f64)) -> f64
+    (f64+ 0.0 (m/exp (f64* 1.0 x))))
+
+  ;; Private O(1) frameless unboxed exp(x) matching ml.math_pure/exp bit-for-bit (0 B alloc on |x| < 88).
   (def- exp-u ((x f64)) -> f64
     (if (and (f64< x 88.0) (f64> x -88.0))
       (exp-fast-m x)
-      (f64+ 0.0 (m/exp (f64* 1.0 x)))))
+      (exp-u-cold x)))
 
   ;; Inline O(1) u64 ln(x) macro for normal positive x matching ml.math_pure/log bit-for-bit (0 boxing, 0 calls).
   (defmacro log-fast-m (x)
@@ -241,8 +249,8 @@
                                               (f64* r2# 0.11034287539688199))))))))
        (f64+ hi0# (f64+ (f64+ (f64+ (f64+ lo1# lo2#) lo3#) lo4#) p#))))
 
-  ;; Inline O(1) zero-divsd u64 log1p(h) via Knuth TwoSum + 128-entry log-tab for normal w = 1 + h (<= 0.85 ULP).
-  (defmacro log1p-fast-m (h w)
+  ;; Inline O(1) zero-divsd u64 log1p(h) taking hoisted log-tab via Knuth TwoSum for normal w = 1 + h (<= 0.85 ULP).
+  (defmacro log1p-fast-t (h w tab)
     `(let* ((b# (f64->bits ,w))
             (u# (u64+ b# 2814749767106560))
             (e# (u64-shr u# 52))
@@ -252,7 +260,7 @@
             (v# (f64- ,w 1.0))
             (err# (f64+ (f64- 1.0 (f64- ,w v#)) (f64- ,h v#)))
             (p2nk# (bits->f64 (u64-shl (u64- 2046 e#) 52)))
-            (tab# (log-tab)) (invc# (bytes-f64-at tab# o#))
+            (tab# ,tab) (invc# (bytes-f64-at tab# o#))
             (zc# (f64* z# 4294967297.0)) (zhi# (f64- zc# (f64- zc# z#)))
             (rhi# (f64- (f64* zhi# invc#) 1.0))
             (rlo# (f64* (f64+ (f64- z# zhi#) (f64* err# p2nk#)) invc#))
@@ -269,20 +277,23 @@
                                               (f64* r2# 0.11034287539688199))))))))
        (f64+ hi0# (f64+ (f64+ (f64+ (f64+ lo1# lo2#) lo3#) lo4#) p#))))
 
-  ;; Private O(1) unboxed ln(x) matching ml.math_pure/log bit-for-bit (0 B alloc on [2^-127, 2^128)).
+  ;; Inline O(1) zero-divsd u64 log1p(h) via Knuth TwoSum + 128-entry log-tab for normal w = 1 + h (<= 0.85 ULP).
+  (defmacro log1p-fast-m (h w)
+    `(log1p-fast-t ,h ,w (log-tab)))
+
+  ;; Cold fallback for log-u so log-u compiles as a 100% frameless, spill-free leaf!
+  (def- log-u-cold ((x f64)) -> f64
+    (f64+ 0.0 (m/log (f64* 1.0 x))))
+
+  ;; Private O(1) frameless unboxed ln(x) matching ml.math_pure/log bit-for-bit (0 B alloc on [2^-127, 2^128)).
   (def- log-u ((x f64)) -> f64
     (if (and (f64< x 3.402823669209385e+38) (not (f64< x 5.877471754111438e-39)))
       (log-fast-m x)
-      (f64+ 0.0 (m/log (f64* 1.0 x)))))
+      (log-u-cold x)))
 
-  ;; Private O(1) unboxed log1p(x) (0 B alloc, raw f64 CC).
+  ;; Private O(1) frameless zero-divsd log1p(x) preserving #885 overflow seal (delegates to q/log1p!).
   (def- log1p-u ((x f64)) -> f64
-    (let ((y (f64+ 1.0 x)))
-      (cond
-        ((not (fin? x)) (if (f64> x 0.0) (f64+ x 0.0) (f64/ 0.0 0.0)))
-        ((f64= y 1.0) (f64+ x 0.0))
-        ((not (f64> y 0.0)) (log-u y))
-        (t (f64* (log-u y) (f64/ x (f64- y 1.0)))))))
+    (q/log1p x))
 
   ;; Allocates a 3-lane f64-vec directly without intermediate cons list allocation.
   (def- vec3 ((a f64) (b f64) (c f64)) -> f64-vec
@@ -449,55 +460,57 @@
     (if (fx>= j n) (values (f64/ s (f64 n)) (f64/ ss (f64 n)))
       (let ((v (at x j))) (moments x (fx+ j 1) n (f64+ s v) (f64+ ss (f64* v v))))))
 
-  ;; Zero-alloc GEV negative log-likelihood (0-divsd u64 log1p-fast-m + u64 exp-fast-m + hoisted inv-xi).
-  (def- likelihood-gev ((x f64-vec) (mu f64) (inv f64) (ls f64) (xi f64) (inv-xi f64) (j i64) (n i64) (sum f64)) -> f64
+  ;; Zero-alloc GEV negative log-likelihood with hoisted log-tab/exp-tab, hoisted ls, and zero-divsd u64 log1p/exp.
+  (def- likelihood-gev ((x f64-vec) (ltab str) (etab str) (mu f64) (inv f64) (ls f64) (xi f64) (inv-xi f64)
+                        (j i64) (n i64) (sum f64) (cmp f64)) -> f64
     (if (fx>= j n)
-      (f64/ sum (f64 n))
+      (f64+ ls (f64/ (f64+ sum cmp) (f64 n)))
       (let* ((z (f64* (f64- (at x j) mu) inv))
              (h (f64* xi z))
              (w (f64+ 1.0 h)))
         (if (not (and (fin? h) (f64> w 0.0)))
           1e100
-          (let* ((lp
-                   (if (and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
-                     (log1p-fast-m h w)
-                     (f64* (log-u w) (f64/ h (f64- w 1.0)))))
+          (let* ((lp (if (and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
+                       (log1p-fast-t h w ltab)
+                       (f64* (log-u w) (f64/ h (f64- w 1.0)))))
                  (ah (if (f64< h 0.0) (f64- 0.0 h) h))
-                 (v
-                   (cond
-                     ((f64< ah 1e-4)
-                      (f64* z (f64+ 1.0 (f64* h (f64+ -0.5 (f64* h (f64+ 0.33333333333333333333
-                                       (f64* h (f64+ -0.25 (f64* h 0.2))))))))))
-                     ((fin? inv-xi) (f64* lp inv-xi))
-                     (t (f64* z (f64/ lp h)))))
+                 (v (cond
+                      ((f64< ah 1e-4)
+                       (f64* z (f64+ 1.0 (f64* h (f64+ -0.5 (f64* h (f64+ 0.33333333333333333333
+                                        (f64* h (f64+ -0.25 (f64* h 0.2))))))))))
+                      ((fin? inv-xi) (f64* lp inv-xi))
+                      (t (f64* z (f64/ lp h)))))
                  (nv (f64- 0.0 v))
-                 (e (if (and (f64< nv 88.0) (f64> nv -88.0)) (exp-fast-m nv) (exp-u nv)))
-                 (s (f64+ sum (f64+ (f64+ ls lp) (f64+ v e)))))
-            (if (fin? s) (likelihood-gev x mu inv ls xi inv-xi (fx+ j 1) n s) 1e100))))))
+                 (e (if (and (f64< nv 88.0) (f64> nv -88.0)) (exp-fast-t nv etab) (exp-u nv)))
+                 (term (f64+ lp (f64+ v e)))
+                 (s (f64+ sum term))
+                 (c2 (f64+ cmp (if (f64< (ab term) (ab sum)) (f64+ (f64- sum s) term) (f64+ (f64- term s) sum)))))
+            (if (fin? s) (likelihood-gev x ltab etab mu inv ls xi inv-xi (fx+ j 1) n s c2) 1e100))))))
 
-  ;; Zero-alloc GPD negative log-likelihood (0-divsd u64 log1p-fast-m + hoisted inv-xi, zero exp-u!).
-  (def- likelihood-gpd ((x f64-vec) (mu f64) (inv f64) (ls f64) (xi f64) (inv-xi f64) (j i64) (n i64) (sum f64)) -> f64
+  ;; Zero-alloc GPD negative log-likelihood with hoisted log-tab, hoisted ls, and zero-divsd u64 log1p.
+  (def- likelihood-gpd ((x f64-vec) (ltab str) (mu f64) (inv f64) (ls f64) (xi f64) (inv-xi f64)
+                        (j i64) (n i64) (sum f64) (cmp f64)) -> f64
     (if (fx>= j n)
-      (f64/ sum (f64 n))
+      (f64+ ls (f64/ (f64+ sum cmp) (f64 n)))
       (let* ((z (f64* (f64- (at x j) mu) inv))
              (h (f64* xi z))
              (w (f64+ 1.0 h)))
         (if (not (and (fin? h) (f64> w 0.0)))
           1e100
-          (let* ((lp
-                   (if (and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
-                     (log1p-fast-m h w)
-                     (f64* (log-u w) (f64/ h (f64- w 1.0)))))
+          (let* ((lp (if (and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
+                       (log1p-fast-t h w ltab)
+                       (f64* (log-u w) (f64/ h (f64- w 1.0)))))
                  (ah (if (f64< h 0.0) (f64- 0.0 h) h))
-                 (v
-                   (cond
-                     ((f64< ah 1e-4)
-                      (f64* z (f64+ 1.0 (f64* h (f64+ -0.5 (f64* h (f64+ 0.33333333333333333333
-                                       (f64* h (f64+ -0.25 (f64* h 0.2))))))))))
-                     ((fin? inv-xi) (f64* lp inv-xi))
-                     (t (f64* z (f64/ lp h)))))
-                 (s (f64+ sum (f64+ (f64+ ls lp) (f64+ v 0.0)))))
-            (if (fin? s) (likelihood-gpd x mu inv ls xi inv-xi (fx+ j 1) n s) 1e100))))))
+                 (v (cond
+                      ((f64< ah 1e-4)
+                       (f64* z (f64+ 1.0 (f64* h (f64+ -0.5 (f64* h (f64+ 0.33333333333333333333
+                                        (f64* h (f64+ -0.25 (f64* h 0.2))))))))))
+                      ((fin? inv-xi) (f64* lp inv-xi))
+                      (t (f64* z (f64/ lp h)))))
+                 (term (f64+ lp v))
+                 (s (f64+ sum term))
+                 (c2 (f64+ cmp (if (f64< (ab term) (ab sum)) (f64+ (f64- sum s) term) (f64+ (f64- term s) sum)))))
+            (if (fin? s) (likelihood-gpd x ltab mu inv ls xi inv-xi (fx+ j 1) n s c2) 1e100))))))
 
   ;; Restricts fits to the regular MLE region with O(1) endpoint feasibility rejection (unboxes args for raw f64 CC!).
   (def- objective-raw ((obs f64-vec) (olo0 f64) (ohi0 f64) (mu0 f64) (ls0 f64) (xi0 f64) (gev bool)) -> f64
@@ -509,8 +522,8 @@
               (inv-xi (if (f64= xi 0.0) 0.0 (f64/ 1.0 xi))))
           (if (and (fin? h0) (fin? h1) (f64> (f64+ 1.0 h0) 0.0) (f64> (f64+ 1.0 h1) 0.0))
             (if gev
-              (f64+ 0.0 (likelihood-gev obs mu inv ls xi inv-xi 0 (len obs) 0.0))
-              (f64+ 0.0 (likelihood-gpd obs mu inv ls xi inv-xi 0 (len obs) 0.0)))
+              (f64+ 0.0 (likelihood-gev obs (log-tab) (exp-tab) mu inv ls xi inv-xi 0 (len obs) 0.0 0.0))
+              (f64+ 0.0 (likelihood-gpd obs (log-tab) mu inv ls xi inv-xi 0 (len obs) 0.0 0.0)))
             1e100))
         1e100)))
 
@@ -521,8 +534,8 @@
       (if (and (f64> xi -0.5) (fin? xi) (f64> inv 0.0) (fin? inv))
         (let ((inv-xi (if (f64= xi 0.0) 0.0 (f64/ 1.0 xi))))
           (if gev
-            (f64+ 0.0 (likelihood-gev obs mu inv ls xi inv-xi 0 (len obs) 0.0))
-            (f64+ 0.0 (likelihood-gpd obs mu inv ls xi inv-xi 0 (len obs) 0.0))))
+            (f64+ 0.0 (likelihood-gev obs (log-tab) (exp-tab) mu inv ls xi inv-xi 0 (len obs) 0.0 0.0))
+            (f64+ 0.0 (likelihood-gpd obs (log-tab) mu inv ls xi inv-xi 0 (len obs) 0.0 0.0))))
         1e100)))
 
   ;; Derivative of log1p(h)/h with respect to h, via a local series near zero.
@@ -530,69 +543,101 @@
     (if (fx= j 0) sum
       (dr-series h (fx- j 1) (f64- (f64* h sum) (f64/ (f64 j) (f64 (fx+ j 1)))))))
 
-  ;; Accumulates analytic log-likelihood scores in a 4-lane vector (#505 BCE, <= 8 f64 params -> 100% XMM CC!).
-  (def- score-loop! ((x f64-vec) (mu f64) (inv f64) (ls f64) (xi f64) (gev bool) (j i64) (n i64)
-                     (sum f64) (a f64) (b f64) (c f64) (out !f64-vec)) -> f64-vec
+  ;; Second derivative of log1p(h)/h with respect to h, via a local series for |h| < 0.02 (0 B alloc).
+  (def- dr2-series ((h f64) (j i64) (sum f64)) -> f64
+    (if (fx< j 2) sum
+      (dr2-series h (fx- j 1) (f64- (f64/ (f64 (fx* j (fx- j 1))) (f64 (fx+ j 1))) (f64* h sum)))))
+
+  ;; Writes infeasible sentinel into 10-slot score+Hessian accumulator out.
+  (def- sh-fail! ((out !f64-vec)) -> f64-vec
+    (let ((nan (f64/ 0.0 0.0)))
+      (put (put (put (put (put (put (put (put (put (put out 0 1e100) 1 nan) 2 nan) 3 nan)
+            4 nan) 5 nan) 6 nan) 7 nan) 8 nan) 9 nan)))
+
+  ;; Exact 1-pass analytic score + observed-information (Hessian) accumulator for GEV and GPD.
+  ;; Writes [nll, score_mu, score_ls, score_xi, H_00, H_01, H_02, H_11, H_12, H_22] into out[0..9].
+  (def- score-hess-loop! ((x f64-vec) (ltab str) (etab str) (mu f64) (inv f64) (ls f64) (xi f64) (inv-xi f64)
+                          (gev bool) (j i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx>= j n)
-      (let ((nf (f64 n)))
-        (put (put (put (put out 0 (f64/ sum nf)) 1 (f64/ a nf)) 2 (f64/ b nf)) 3 (f64/ c nf)))
-      (let* ((z (f64* (f64- (at x j) mu) inv)) (h (f64* xi z)) (w (f64+ 1.0 h)))
+      (let* ((in (f64/ 1.0 (f64 n)))
+             (v0 (f64+ ls (f64* (f64+ (at out 0) (at out 10)) in))) (v1 (f64* (at out 1) in))
+             (v2 (f64- (f64* (at out 2) in) 1.0)) (v3 (f64* (at out 3) in))
+             (v4 (if gev (f64* (at out 4) in) 1.0)) (v5 (if gev (f64* (at out 5) in) 0.0))
+             (v6 (if gev (f64* (at out 6) in) 0.0)) (v7 (f64* (at out 7) in))
+             (v8 (f64* (at out 8) in)) (v9 (f64* (at out 9) in)))
+        (put (put (put (put (put (put (put (put (put (put out 0 v0) 1 v1) 2 v2) 3 v3)
+              4 v4) 5 v5) 6 v6) 7 v7) 8 v8) 9 v9))
+      (let* ((z (f64* (f64- (at x j) mu) inv))
+             (h (f64* xi z))
+             (w (f64+ 1.0 h)))
         (if (not (and (fin? h) (f64> w 0.0)))
-          (put (put (put (put out 0 1e100) 1 (f64/ 0.0 0.0)) 2 (f64/ 0.0 0.0)) 3 (f64/ 0.0 0.0))
-          (let* ((lp (if (f64= w 1.0) h (f64* (log-u w) (f64/ h (f64- w 1.0)))))
+          (sh-fail! out)
+          (let* ((lp
+                   (cond
+                     ((and (f64< w 3.402823669209385e+38) (not (f64< w 5.877471754111438e-39)))
+                      (log1p-fast-t h w ltab))
+                     ((f64= w 1.0) h)
+                     (t (f64* (log-u w) (f64/ h (f64- w 1.0))))))
                  (ah (if (f64< h 0.0) (f64- 0.0 h) h))
                  (lr (if (f64< ah 1e-4)
-                       (f64+ 1.0 (f64* h (f64+ -0.5 (f64* h (f64+ 0.33333333333333333333 (f64* h (f64+ -0.25 (f64* h 0.2))))))))
+                       (f64+ 1.0 (f64* h (f64+ -0.5 (f64* h (f64+ 0.33333333333333333333
+                                        (f64* h (f64+ -0.25 (f64* h 0.2))))))))
                        (f64/ lp h)))
-                 (v (f64* z lr)) (e (if gev (exp-u (f64- 0.0 v)) 0.0))
-                 (q0 (f64- e 1.0)) (g (f64/ (f64- q0 xi) w)) (value (f64+ (f64+ ls lp) (f64+ v e)))
-                 (dv (if (f64< ah 0.02) (dr-series (f64- 0.0 h) 10 0.0) (f64/ (f64- (f64/ 1.0 w) lr) h)))
-                 (dz (f64* (f64* z z) dv)))
-            (score-loop! x mu inv ls xi gev (fx+ j 1) n (f64+ sum value)
-              (if gev (f64- a (f64* g inv)) 0.0) (f64- (f64- b 1.0) (f64* g z))
-              (f64+ c (f64- (f64* q0 dz) (f64/ z w))) out))))))
+                 (v (if (and (not (f64< ah 1e-4)) (fin? inv-xi)) (f64* lp inv-xi) (f64* z lr)))
+                 (nv (f64- 0.0 v))
+                 (e (if gev (if (and (f64< nv 88.0) (f64> nv -88.0)) (exp-fast-t nv etab) (exp-u nv)) 0.0))
+                 (inv-w (f64/ 1.0 w))
+                 (u (f64* z inv-w))
+                 (q0 (f64- e 1.0))
+                 (g (f64* (f64- q0 xi) inv-w))
+                 (dv (if (f64< ah 0.02) (dr-series (f64- 0.0 h) 10 0.0) (f64/ (f64- inv-w lr) h)))
+                 (dv2 (if (f64< ah 0.02) (dr2-series h 12 0.0)
+                        (f64/ (f64- (f64- 0.0 (f64* inv-w inv-w)) (f64* 2.0 dv)) h)))
+                 (z2 (f64* z z))
+                 (dz (f64* z2 dv))
+                 (a-h (f64* (f64+ (f64* e inv-w) (f64* xi g)) inv-w))
+                 (azmg (f64* (f64- (f64* e u) g) inv-w))
+                 (b-h (f64* (f64+ (f64- inv-w u) (f64* e (f64+ dz u))) inv-w))
+                 (h22 (f64- (f64- (f64* e (f64* dz dz)) (f64* u u)) (f64* (f64* q0 (f64* z2 z)) dv2)))
+                 (term (f64+ lp (f64+ v e))) (s0 (at out 0)) (s1 (f64+ s0 term))
+                 ((o0 !f64-vec) (put out 10 (f64+ (at out 10) (if (f64< (ab term) (ab s0)) (f64+ (f64- s0 s1) term) (f64+ (f64- term s1) s0)))))
+                 ((o1 !f64-vec) (put o0 0 s1))
+                 ((o2 !f64-vec) (if gev (put o1 1 (f64- (at o1 1) (f64* g inv))) o1))
+                 ((o3 !f64-vec) (put o2 2 (f64- (at o2 2) (f64* g z))))
+                 ((o4 !f64-vec) (put o3 3 (f64+ (at o3 3) (f64- (f64* q0 dz) u))))
+                 ((o5 !f64-vec) (if gev (put o4 4 (f64+ (at o4 4) (f64* a-h (f64* inv inv)))) o4))
+                 ((o6 !f64-vec) (if gev (put o5 5 (f64+ (at o5 5) (f64* azmg inv))) o5))
+                 ((o7 !f64-vec) (if gev (put o6 6 (f64- (at o6 6) (f64* b-h inv))) o6))
+                 ((o8 !f64-vec) (put o7 7 (f64+ (at o7 7) (f64* azmg z))))
+                 ((o9 !f64-vec) (put o8 8 (f64- (at o8 8) (f64* b-h z))))
+                 ((o10 !f64-vec) (put o9 9 (f64+ (at o9 9) h22))))
+            (score-hess-loop! x ltab etab mu inv ls xi inv-xi gev (fx+ j 1) n o10))))))
 
-  ;; Computes the score only for regular, representable optimizer coordinates (unboxes p lanes for raw f64 CC!).
-  (def- score ((obs f64-vec) (p f64-vec) (gev bool)) -> Score
-    (let* ((mu (f64+ 0.0 (at p 0))) (ls (f64+ 0.0 (at p 1))) (xi (f64+ 0.0 (at p 2)))
-           (inv (exp-u (f64- 0.0 ls))))
-      (if (and (f64> xi -0.5) (fin? xi) (f64> inv 0.0) (fin? inv))
-        (let ((out (score-loop! obs mu inv ls xi gev 0 (len obs) 0.0 0.0 0.0 0.0 (f64-vec-make 4 0.0))))
-          (make-score (at out 0) (at out 1) (at out 2) (at out 3)))
-        (make-score 1e100 (f64/ 0.0 0.0) (f64/ 0.0 0.0) (f64/ 0.0 0.0)))))
-
-  ;; Rejects infeasible or overflowed derivative probes (0 B boxing).
-  (def- score-ok? ((s Score)) -> bool
-    (and (fin? (score-value s)) (fin? (score-loc s)) (fin? (score-scale s)) (fin? (score-shape s))))
-
-  ;; Centered difference of analytic scores; shrink the probe before approaching the support boundary.
-  (def- info-column ((obs f64-vec) (p f64-vec) (gev bool) (j i64) (h f64) (left i64)) -> Score
-    (let* ((x (at p j))
-           (a (score obs (put p j (f64- x h)) gev))
-           (b (score obs (put p j (f64+ x h)) gev)))
-      (cond
-        ((and (score-ok? a) (score-ok? b))
-         (let ((w (f64* 2.0 h)))
-           (make-score 0.0 (f64/ (f64- (score-loc a) (score-loc b)) w)
-             (f64/ (f64- (score-scale a) (score-scale b)) w) (f64/ (f64- (score-shape a) (score-shape b)) w))))
-        ((fx= left 0) (make-score 1e100 (f64/ 0.0 0.0) (f64/ 0.0 0.0) (f64/ 0.0 0.0)))
-        (t (info-column obs p gev j (f64* 0.5 h) (fx- left 1))))))
-
-  ;; Inverts positive definite observed information; location is fixed for GPD.
-  ;; Probe location in units of fitted scale, not the largest sample excursion.
-  (def- inverse-info ((obs f64-vec) (p f64-vec) (gev bool)) -> (r/Result Info str)
-    (let* ((step (f64* 1e-5 (exp-u (f64+ 0.0 (at p 1)))))
-           (x (if gev (info-column obs p gev 0 step 8) (make-score 0.0 1.0 0.0 0.0)))
-           (y (info-column obs p gev 1 1e-5 8)) (z (info-column obs p gev 2 1e-5 8))
-           (a (score-loc x)) (b (if gev (f64* 0.5 (f64+ (score-scale x) (score-loc y))) 0.0))
-           (c (if gev (f64* 0.5 (f64+ (score-shape x) (score-loc z))) 0.0)) (e (score-scale y))
-           (f (f64* 0.5 (f64+ (score-shape y) (score-scale z)))) (g (score-shape z))
-           (aa (f64- (f64* e g) (f64* f f))) (bb (f64- (f64* c f) (f64* b g))) (cc (f64- (f64* b f) (f64* c e)))
+  ;; Inverts a 3x3 symmetric observed-information matrix (a,b,c; b,e,f; c,f,g) when positive definite.
+  (def- invert-info-3 ((a f64) (b f64) (c f64) (e f64) (f f64) (g f64)) -> (r/Result Info str)
+    (let* ((aa (f64- (f64* e g) (f64* f f))) (bb (f64- (f64* c f) (f64* b g))) (cc (f64- (f64* b f) (f64* c e)))
            (ee (f64- (f64* a g) (f64* c c))) (ff (f64- (f64* b c) (f64* a f))) (gg (f64- (f64* a e) (f64* b b)))
            (det (f64+ (f64* a aa) (f64+ (f64* b bb) (f64* c cc)))))
       (if (and (fin? det) (f64> a 0.0) (f64> gg 0.0) (f64> det 0.0))
         (r/Ok (make-info (f64/ aa det) (f64/ bb det) (f64/ cc det) (f64/ ee det) (f64/ ff det) (f64/ gg det)))
         (r/Err "evt: observed information is not positive definite"))))
+
+  ;; Computes analytic score and exact observed information in a single pass over obs.
+  (def- score-and-info ((obs f64-vec) (p f64-vec) (gev bool)) -> (pair Score (r/Result Info str))
+    (let* ((mu (f64+ 0.0 (at p 0))) (ls (f64+ 0.0 (at p 1))) (xi (f64+ 0.0 (at p 2)))
+           (inv (exp-u (f64- 0.0 ls))))
+      (if (and (f64> xi -0.5) (fin? xi) (f64> inv 0.0) (fin? inv))
+        (let* ((inv-xi (if (f64= xi 0.0) 0.0 (f64/ 1.0 xi)))
+               (out (score-hess-loop! obs (log-tab) (exp-tab) mu inv ls xi inv-xi gev 0 (len obs) (f64-vec-make 11 0.0)))
+               (sc (make-score (at out 0) (at out 1) (at out 2) (at out 3))))
+          (if (score-ok? sc)
+            (cons sc (invert-info-3 (at out 4) (at out 5) (at out 6) (at out 7) (at out 8) (at out 9)))
+            (cons sc (r/Err "evt: no feasible regular MLE"))))
+        (cons (make-score 1e100 (f64/ 0.0 0.0) (f64/ 0.0 0.0) (f64/ 0.0 0.0)) (r/Err "evt: no feasible regular MLE")))))
+
+  ;; Rejects infeasible or overflowed derivative probes (0 B boxing).
+  (def- score-ok? ((s Score)) -> bool
+    (and (fin? (score-value s)) (fin? (score-loc s)) (fin? (score-scale s)) (fin? (score-shape s))))
 
   ;; Solves one Newton direction component using the symmetric inverse information.
   (def- step ((a f64) (b f64) (c f64) (s Score)) -> f64
@@ -617,11 +662,11 @@
         (r/Ok (make-evtfit mu sig xi ll (vec3 a b c)))
         (r/Err "evt: estimate or standard error is not representable"))))
 
-  ;; Polishes the simplex estimate with a bounded damped Newton solve.
+  ;; Polishes an estimate with a bounded 1-pass analytic damped Newton solve.
   (def- polish ((obs f64-vec) (p f64-vec) (gev bool) (base f64) (width f64) (left i64)) -> (r/Result EvtFit str)
-    (let ((s (score obs p gev)))
+    (let* ((si (score-and-info obs p gev)) (s (car si)))
       (if (not (score-ok? s)) (r/Err "evt: no feasible regular MLE")
-        (match (inverse-info obs p gev)
+        (match (cdr si)
           ((r/Err e) (r/Err e))
           ((r/Ok i)
            (let* ((x (if gev (step (info-xx i) (info-xy i) (info-xz i) s) 0.0))
@@ -629,25 +674,32 @@
                   (distance (mx (ab x) (mx (ab y) (ab z)))))
              (cond ((and (fin? distance) (f64< distance 2e-12)) (finish obs p gev base width i s))
                ((or (fx= left 0) (not (fin? distance))) (r/Err "evt: regular MLE did not converge"))
-               (t (polish obs (damp obs p gev s x y z 1.0 20) gev base width (fx- left 1))))))))))
+               (t (let ((nxt (damp obs p gev s x y z 1.0 20)))
+                    (if (and (f64= (at nxt 0) (at p 0)) (f64= (at nxt 1) (at p 1)) (f64= (at nxt 2) (at p 2)))
+                      (r/Err "evt: regular MLE did not converge")
+                      (polish obs nxt gev base width (fx- left 1))))))))))))
 
   ;; Inserts fixed location in the optimizer's two-dimensional GPD coordinate vector without list allocation.
   (def- with-location ((p f64-vec) (gev bool)) -> f64-vec
     (if gev p (vec3 0.0 (at p 0) (at p 1))))
 
-  ;; Fits normalized data; passes normalized extrema for O(1) infeasibility rejection in Nelder-Mead.
+  ;; Fits normalized data: tries direct 1-pass analytic Newton from moments first, falling back to Nelder-Mead + Newton.
   (def- fit-normalized ((obs f64-vec) (olo f64) (ohi f64) (gev bool) (base f64) (width f64)) -> (r/Result EvtFit str)
     (bind ((mean f64) (second f64)) (moments obs 0 (len obs) 0.0 0.0)
       (let* ((sig (if gev (f64* 0.7796968012336761 (f64sqrt (mx 1e-16 (f64- second (f64* mean mean)))))
                     mean))
              (ls (log-u (f64+ 0.0 sig))) (loc (f64- mean (f64* 0.5772156649015329 sig)))
-             (p (if gev (vec3 loc ls 0.0) (put (put (f64-vec-make 2 0.0) 0 ls) 1 0.0)))
-             (f (if gev
-                  (lambda ((v f64-vec)) -> f64 (objective-raw obs olo ohi (f64+ 0.0 (at v 0)) (f64+ 0.0 (at v 1)) (f64+ 0.0 (at v 2)) t))
-                  (lambda ((v f64-vec)) -> f64 (objective-raw obs olo ohi 0.0 (f64+ 0.0 (at v 0)) (f64+ 0.0 (at v 1)) nil)))))
-        (match (nm/nelder-mead f p 0.05 2e-8 1000)
-          ((r/Err e) (r/Err e))
-          ((r/Ok opt) (polish obs (with-location (od/solution-x opt) gev) gev base width 10))))))
+             (p0 (if gev (vec3 loc ls 0.0) (vec3 0.0 ls 0.0))))
+        (match (polish obs p0 gev base width 12)
+          ((r/Ok fit0) (r/Ok fit0))
+          ((r/Err _)
+           (let* ((p (if gev p0 (put (put (f64-vec-make 2 0.0) 0 ls) 1 0.0)))
+                  (f (if gev
+                       (lambda ((v f64-vec)) -> f64 (objective-raw obs olo ohi (f64+ 0.0 (at v 0)) (f64+ 0.0 (at v 1)) (f64+ 0.0 (at v 2)) t))
+                       (lambda ((v f64-vec)) -> f64 (objective-raw obs olo ohi 0.0 (f64+ 0.0 (at v 0)) (f64+ 0.0 (at v 1)) nil)))))
+             (match (nm/nelder-mead f p 0.05 2e-8 1000)
+               ((r/Err e) (r/Err e))
+               ((r/Ok opt) (polish obs (with-location (od/solution-x opt) gev) gev base width 10)))))))))
 
   ;; Rejects constant, nonfinite, undersized or out-of-support observations before allocation.
   (def- (fit a) ((x f64-vec) (threshold0 f64) (gev bool) (lim a)) -> (r/Result EvtFit str)

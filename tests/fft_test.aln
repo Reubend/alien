@@ -572,6 +572,129 @@
         "split-rows-slice fails closed on OOB")
       (assert-true (fx= (len (car (fc/stockham-rows-fwd-worker (vec) (vec) emp emp 4 1))) 0)
         "stockham-rows-fwd-worker fails closed on empty rows")
+      ;; Fail-closed guards on T=64 block-tiled 2D FFT exports (short dims, OOB band/tile, forged short bands, 61-bit wrap)
+      (let* ((tw128 (fp/build-twiddles 128))
+             (r128 (car tw128)) (i128 (cdr tw128))
+             (z128 (f64-vec-make 16384 0.0))
+             (short-band (vec (cons emp emp) (cons emp emp))))
+        (assert-true (fx= (f64-vec-len (car (fc/fft2-bt-two-pass emp emp emp emp emp emp huge huge))) 0)
+          "fft2-bt-two-pass 61-bit wrap fails closed")
+        (assert-true (fx= (f64-vec-len (car (fc/fft2-bt-two-pass z128 z128 r128 i128 r128 i128 64 128))) 0)
+          "fft2-bt-two-pass rejects rows < 128")
+        (assert-true (fx= (f64-vec-len (car (fc/fft2-bt-p1-band z128 z128 r128 i128 128 128 2))) 0)
+          "fft2-bt-p1-band rejects OOB band index")
+        (assert-true (fx= (f64-vec-len (car (fc/fft2-bt-p1-band z128 z128 r128 i128 128 128 -1))) 0)
+          "fft2-bt-p1-band rejects negative band index")
+        (assert-true (fx= (f64-vec-len (car (fc/fft2-bt-p1-band (f64-vec-make 24576 0.0) (f64-vec-make 24576 0.0) r128 i128 192 128 0))) 0)
+          "fft2-bt-p1-band rejects non-pow2 rows")
+        (assert-true (fx= (f64-vec-len (car (fc/fft2-bt-p2-tile short-band r128 i128 128 128 0))) 0)
+          "fft2-bt-p2-tile rejects short band vectors")
+        (assert-true (fx= (f64-vec-len (car (fc/fft2-bt-p2-tile (vec) r128 i128 128 128 0))) 0)
+          "fft2-bt-p2-tile rejects wrong band count")
+        (assert-true (fx= (f64-vec-len (car (fc/fft2-bt-p2-tile short-band r128 i128 128 128 2))) 0)
+          "fft2-bt-p2-tile rejects OOB tile index"))
+      t)))
+
+;; Computes squared L2 energy sum_i (re[i]^2 + im[i]^2) for Parseval checks.
+(def- energy-sum ((re f64-vec) (im f64-vec) (i i64) (n i64) (acc f64)) -> f64
+  (if (fx>= i n)
+    acc
+    (let ((r (f64-vec-ref re i)) (m (f64-vec-ref im i)))
+      (energy-sum re im (fx+ i 1) n (f64+ acc (f64+ (f64* r r) (f64* m m)))))))
+
+;; Verifies bit-exact equality (including -0.0 signs) of two f64-vecs.
+(def- vec-bits-eq? ((a f64-vec) (b f64-vec) (i i64) (n i64)) -> bool
+  (cond
+    ((fx>= i n) t)
+    ((u64= (f64->bits (f64-vec-ref a i)) (f64->bits (f64-vec-ref b i)))
+     (vec-bits-eq? a b (fx+ i 1) n))
+    (t nil)))
+
+;; Checks T=64 block-tiled 2D FFT round-trip, Parseval energy, and bit-exact fft2 == fft2-par parity for one shape.
+(def- check-bt2d-shape ((rows i64) (cols i64) (seed i64)) -> bool
+  (let* ((tot (fx* rows cols))
+         (re (gen-sig tot seed))
+         (im (gen-sig tot (fx+ seed 17)))
+         (cm (ok-cm (fft/complex-matrix-new rows cols re im) "bt2d cm"))
+         (f1 (ok-cm (fft/fft2 cm) "bt2d fft2"))
+         (fp1 (ok-cm (fft/fft2-par cm) "bt2d fft2-par"))
+         (inv1 (ok-cm (fft/ifft2 f1) "bt2d ifft2"))
+         (ein (energy-sum re im 0 tot 0.0))
+         (ef (energy-sum (fft/complexmatrix-re f1) (fft/complexmatrix-im f1) 0 tot 0.0)))
+    (progn
+      (assert-true (vec-bits-eq? (fft/complexmatrix-re f1) (fft/complexmatrix-re fp1) 0 tot) "bt2d fft2 == fft2-par re bit-exact")
+      (assert-true (vec-bits-eq? (fft/complexmatrix-im f1) (fft/complexmatrix-im fp1) 0 tot) "bt2d fft2 == fft2-par im bit-exact")
+      (assert-true (f64< (max-diff-loop re (fft/complexmatrix-re inv1) 0 tot 0.0) 1.0e-10) "bt2d ifft2 re roundtrip")
+      (assert-true (f64< (max-diff-loop im (fft/complexmatrix-im inv1) 0 tot 0.0) 1.0e-10) "bt2d ifft2 im roundtrip")
+      (assert-true (f64< (fabs (f64- ef (f64* (f64 tot) ein))) (f64* 1.0e-9 (f64+ 1.0 ef))) "bt2d Parseval energy")
+      t)))
+
+;; Copies one row or column slice from a flat matrix into a length-n vector for independent 1D FFT oracle checks.
+(def- slice-1d ((src f64-vec) (dst !f64-vec) (off i64) (step i64) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) dst (slice-1d src (f64-vec-set dst i (f64-vec-ref src (fx+ off (fx* i step)))) off step (fx+ i 1) n)))
+
+;; Writes a length-n 1D FFT result back into a flat matrix along row or column stride.
+(def- write-1d ((src f64-vec) (dst !f64-vec) (off i64) (step i64) (i i64) (n i64)) -> !f64-vec
+  (if (fx>= i n) dst (write-1d src (f64-vec-set dst (fx+ off (fx* i step)) (f64-vec-ref src i)) off step (fx+ i 1) n)))
+
+;; Runs independent row-wise 1D fft/fft across rows [r..n) using a prebuilt 1D plan.
+(def- ref-fft2-rows ((re f64-vec) (im f64-vec) (ore !f64-vec) (oim !f64-vec) (pl fft/FftPlan) (r i64) (n i64))
+  -> (pair f64-vec f64-vec)
+  (if (fx>= r n) (cons ore oim)
+    (let* ((off (fx* r n))
+           (rr (slice-1d re (f64-vec-make n 0.0) off 1 0 n))
+           (ri (slice-1d im (f64-vec-make n 0.0) off 1 0 n))
+           (fv (ok-cv (fft/fft-with-plan (ok-cv (fft/complex-vec-new rr ri) "ref row cv") pl) "ref row fft")))
+      (ref-fft2-rows re im (write-1d (fft/complexvec-re fv) ore off 1 0 n)
+        (write-1d (fft/complexvec-im fv) oim off 1 0 n) pl (fx+ r 1) n))))
+
+;; Runs independent col-wise 1D fft/fft across cols [c..n) using a prebuilt 1D plan.
+(def- ref-fft2-cols ((re f64-vec) (im f64-vec) (ore !f64-vec) (oim !f64-vec) (pl fft/FftPlan) (c i64) (n i64))
+  -> (pair f64-vec f64-vec)
+  (if (fx>= c n) (cons ore oim)
+    (let* ((cr (slice-1d re (f64-vec-make n 0.0) c n 0 n))
+           (ci (slice-1d im (f64-vec-make n 0.0) c n 0 n))
+           (fv (ok-cv (fft/fft-with-plan (ok-cv (fft/complex-vec-new cr ci) "ref col cv") pl) "ref col fft")))
+      (ref-fft2-cols re im (write-1d (fft/complexvec-re fv) ore c n 0 n)
+        (write-1d (fft/complexvec-im fv) oim c n 0 n) pl (fx+ c 1) n))))
+
+;; Verifies 512x512 T=64 block-tiled fft2 (512-specialized transpose + bt-s4k) against independent 1D row-then-col fft.
+(def- check-bt2d-512-oracle () -> bool
+  (let* ((n 512) (tot (fx* n n))
+         (re (gen-sig tot 733)) (im (gen-sig tot 751))
+         (cm (ok-cm (fft/complex-matrix-new n n re im) "512 oracle cm"))
+         (got (ok-cm (fft/fft2 cm) "512 oracle fft2"))
+         (par (ok-cm (fft/fft2-par cm) "512 oracle fft2-par"))
+         (pl (ok-plan (fft/fft-plan-create n) "512 1d plan"))
+         (p1 (ref-fft2-rows re im (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) pl 0 n))
+         (ref (ref-fft2-cols (car p1) (cdr p1) (f64-vec-make tot 0.0) (f64-vec-make tot 0.0) pl 0 n)))
+    (progn
+      (assert-true (vec-bits-eq? (fft/complexmatrix-re got) (fft/complexmatrix-re par) 0 tot) "512x512 fft2 == fft2-par re bit-exact")
+      (assert-true (vec-bits-eq? (fft/complexmatrix-im got) (fft/complexmatrix-im par) 0 tot) "512x512 fft2 == fft2-par im bit-exact")
+      (assert-true (f64< (max-diff-loop (fft/complexmatrix-re got) (car ref) 0 tot 0.0) 1.0e-9) "512x512 fft2 vs 1D row-col oracle re")
+      (assert-true (f64< (max-diff-loop (fft/complexmatrix-im got) (cdr ref) 0 tot 0.0) 1.0e-9) "512x512 fft2 vs 1D row-col oracle im")
+      t)))
+
+;; Covers all T=64 block-tiled 2D FFT shapes (128..1024, 512 specialized, bt-s4k) and the n=65536 radix-4 plan boundary.
+(def- test-bt2d-and-64k () -> bool
+  (let* ((p64k (ok-plan (fft/fft-plan-create 65536) "plan 64k"))
+         (re (gen-sig 65536 991))
+         (im (gen-sig 65536 1009))
+         (cv (ok-cv (fft/complex-vec-new re im) "cv64k"))
+         (f64k (ok-cv (fft/fft-with-plan cv p64k) "fft-with-plan 64k"))
+         (i64k (ok-cv (fft/ifft-with-plan f64k p64k) "ifft-with-plan 64k")))
+    (progn
+      (assert-true (fx= (i64-vec-len (fp/fftplan-bitrev p64k)) 65536) "n=65536 plan keeps the radix-4 bitrev table (four-step starts above 65536)")
+      (assert-true (f64< (max-diff-loop re (fft/complexvec-re i64k) 0 65536 0.0) 1.0e-10) "n=65536 plan re roundtrip")
+      (assert-true (f64< (max-diff-loop im (fft/complexvec-im i64k) 0 65536 0.0) 1.0e-10) "n=65536 plan im roundtrip")
+      (check-bt2d-shape 128 128 311)
+      (check-bt2d-shape 128 256 419)
+      (check-bt2d-shape 256 128 523)
+      (check-bt2d-shape 256 256 631)
+      (check-bt2d-shape 512 128 821)
+      (check-bt2d-shape 128 512 911)
+      (check-bt2d-shape 1024 128 977)
+      (check-bt2d-512-oracle)
       t)))
 
 ;; Runs all fft tests and returns ALL_TESTS_PASSED on success.
@@ -588,4 +711,5 @@
     (test-hostile)
     (test-review-regressions)
     (test-numerical-and-plan-guards)
+    (test-bt2d-and-64k)
     "ALL_TESTS_PASSED"))

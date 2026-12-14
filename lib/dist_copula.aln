@@ -203,25 +203,38 @@
               13636023881179194348 0)
             nil)))
 
-  ;; Private O(1) unboxed u64 exp(x) matching ml.math_pure/exp bit-for-bit (0 B alloc, 0 boxing on |x| < 88).
+  ;; Inline O(1) u64 exp(x) macro taking hoisted exp-tab for |x| < 88 matching ml.math_pure/exp bit-for-bit.
+  (defmacro exp-fast-t (x tab)
+    `(let* ((x# ,x)
+            (ks# (f64+ (f64* x# 184.6649652337873) 6755399441055744.0))
+            (kd# (f64- ks# 6755399441055744.0))
+            (k# (u64- (f64->bits ks#) 4843621399236968448))
+            (r# (f64- (f64- x# (f64* kd# 0.005415212348111709)) (f64* kd# 1.2864023111638346e-14)))
+            (j# (fxshl (u64->fx (u64-and k# 127)) 4))
+            (tadj# (u64-shl (u64- (u64-shr (u64+ k# 16384) 7) 1023) 52))
+            (tab# ,tab)
+            (sc# (bits->f64 (u64+ (bytes-u64-at tab# (fx+ j# 8)) tadj#)))
+            (r2# (f64* r# r#))
+            (tmp# (f64+ (f64+ (f64+ (bytes-f64-at tab# j#) r#)
+                              (f64* r2# (f64+ 0.4999999999999665 (f64* r# 0.16666666666665855))))
+                        (f64* (f64* r2# r2#) (f64+ 0.04166668112763277 (f64* r# 0.008333335903143963))))))
+       (f64+ sc# (f64* sc# tmp#))))
+
+  ;; Cold fallback for exp-u (|x| >= 88) so exp-u compiles as a 100% frameless, spill-free leaf!
+  (def- exp-u-cold ((x f64)) -> f64
+    (f64+ 0.0 (m/exp (f64* 1.0 x))))
+
+  ;; Private O(1) frameless unboxed u64 exp(x) matching ml.math_pure/exp bit-for-bit (0 B alloc on |x| < 88).
   (def- exp-u ((x f64)) -> f64
     (if (and (f64< x 88.0) (f64> x -88.0))
-      (let* ((ks (f64+ (f64* x 184.6649652337873) 6755399441055744.0))
-             (kd (f64- ks 6755399441055744.0))
-             (k (u64- (f64->bits ks) 4843621399236968448))
-             (r (f64- (f64- x (f64* kd 0.005415212348111709)) (f64* kd 1.2864023111638346e-14)))
-             (j (fxshl (u64->fx (u64-and k 127)) 4))
-             (tadj (u64-shl (u64- (u64-shr (u64+ k 16384) 7) 1023) 52))
-             (tab (exp-tab))
-             (sc (bits->f64 (u64+ (bytes-u64-at tab (fx+ j 8)) tadj)))
-             (r2 (f64* r r))
-             (tmp (f64+ (f64+ (f64+ (bytes-f64-at tab j) r)
-                              (f64* r2 (f64+ 0.4999999999999665 (f64* r 0.16666666666665855))))
-                        (f64* (f64* r2 r2) (f64+ 0.04166668112763277 (f64* r 0.008333335903143963))))))
-        (f64+ sc (f64* sc tmp)))
-      (f64+ 0.0 (m/exp (f64* 1.0 x)))))
+      (exp-fast-t x (exp-tab))
+      (exp-u-cold x)))
 
-  ;; Private O(1) unboxed u64 ln(x) matching ml.math_pure/log bit-for-bit (0 B alloc, 0 boxing on [2^-127, 2^128)).
+  ;; Cold fallback for log-u (outside [2^-127, 2^128)) so log-u compiles as a 100% frameless, spill-free leaf!
+  (def- log-u-cold ((x f64)) -> f64
+    (f64+ 0.0 (m/log (f64* 1.0 x))))
+
+  ;; Private O(1) frameless unboxed u64 ln(x) matching ml.math_pure/log bit-for-bit (0 B alloc on [2^-127, 2^128)).
   (def- log-u ((x f64)) -> f64
     (if (and (f64< x 3.402823669209385e+38) (not (f64< x 5.877471754111438e-39)))
       (let* ((b (f64->bits x))
@@ -244,16 +257,11 @@
                                         (f64+ (f64+ 0.14285718142223283 (f64* r -0.12500526929740027))
                                               (f64* r2 0.11034287539688199))))))))
         (f64+ hi0 (f64+ (f64+ (f64+ (f64+ lo1 lo2) lo3) lo4) p)))
-      (f64+ 0.0 (m/log (f64* 1.0 x)))))
+      (log-u-cold x)))
 
-  ;; Private O(1) unboxed log1p(x) (0 B alloc, raw f64 CC).
+  ;; Private O(1) frameless zero-divsd log1p(x) preserving #885 overflow seal (delegates to frameless q/log1p!).
   (def- log1p-u ((x f64)) -> f64
-    (let ((y (f64+ 1.0 x)))
-      (cond
-        ((not (fin? x)) (if (f64> x 0.0) (f64+ x 0.0) (f64/ 0.0 0.0)))
-        ((f64= y 1.0) (f64+ x 0.0))
-        ((not (f64> y 0.0)) (log-u y))
-        (t (f64* (log-u y) (f64/ x (f64- y 1.0)))))))
+    (q/log1p x))
 
   ;; Erases a type only for explicit runtime layout checks before field access.
   (def- (narrow a b) ((x a)) -> b (let ((k 1)) (at (vec 0 x) k)))
@@ -388,14 +396,13 @@
   (def- prob-u ((x f64)) -> f64
     (cond ((f64< x 0.0) 0.0) ((f64> x 1.0) 1.0) (t (f64+ x 0.0))))
 
-  ;; Unboxed zero-alloc beta continued fraction (mirrors stats_dist/beta-cf with f64 counter, 0 calls).
+  ;; Unboxed zero-alloc beta continued fraction (6 divsd/iter; callers pass 0 < a, b < 8 via make-t-ctx, no overflow).
   (def- beta-cf-u ((a f64) (b f64) (x f64) (k f64) (c f64) (d f64) (h f64)) -> f64
     (let* ((k2 (f64+ k k)) (ak (f64+ a k2))
-           (u (f64* x (f64* (f64/ k ak) (f64/ (f64- b k) (f64- ak 1.0)))))
+           (u (f64* x (f64/ (f64* k (f64- b k)) (f64* ak (f64- ak 1.0)))))
            (d1 (f64/ 1.0 (nz-m (f64+ 1.0 (f64* u d)))))
            (c1 (nz-m (f64+ 1.0 (f64/ u c))))
-           (v (f64* (f64- 0.0 x) (f64* (f64/ (f64+ a k) ak)
-                (f64/ (f64+ (f64+ a b) k) (f64+ ak 1.0)))))
+           (v (f64* (f64- 0.0 x) (f64/ (f64* (f64+ a k) (f64+ (f64+ a b) k)) (f64* ak (f64+ ak 1.0)))))
            (d2 (f64/ 1.0 (nz-m (f64+ 1.0 (f64* v d1)))))
            (c2 (nz-m (f64+ 1.0 (f64/ v c1))))
            (delta (f64* c2 d2)) (h2 (f64* (f64* h (f64* c1 d1)) delta))
@@ -405,10 +412,9 @@
         ((not (f64< k 20000.0)) (f64/ 0.0 0.0))
         (t (beta-cf-u a b x (f64+ k 1.0) c2 d2 h2)))))
 
-  ;; Unboxed log(1 - x) helper (0 B alloc).
+  ;; Unboxed log(1 - x) helper using zero-divsd log1p-u (0 B alloc).
   (def- log1m-u ((x f64)) -> f64
-    (let ((y (f64- 1.0 x)))
-      (if (f64= y 1.0) (f64- 0.0 x) (f64* (log-u y) (f64/ x (f64- 1.0 y))))))
+    (log1p-u (f64- 0.0 x)))
 
   ;; Unboxed lower incomplete beta with pre-hoisted lb=log_beta(a,b) and la=log(a) (0 B alloc).
   (def- beta-lower-u ((a f64) (b f64) (x f64) (y f64) (lx f64) (ly f64) (lb f64) (la f64)) -> f64
@@ -417,7 +423,7 @@
            (lp (f64- (f64+ (f64* a lx) (f64* b ly)) lb)))
       (f64+ 0.0 (exp-u (f64+ lp (f64- (log-u h) la))))))
 
-  ;; Precomputes Student-t constants [a, sd, cut, lb, la, lhalf, df] once per df for 0-alloc CDF/PPF.
+  ;; Precomputes Student-t constants [a, sd, cut, lb, la, lhalf, df, lpdf] once per df for 0-alloc CDF/PPF.
   ;; Valid when 0 < df < 16 and df != 1 (so a = df/2 < 8 uses stats_dist/log-beta's direct lg-pos formula).
   (def- make-t-ctx ((df f64)) -> f64-vec
     (let ((a (f64* df 0.5)))
@@ -433,8 +439,9 @@
                 ((r/Err _) (f64-vec-make 0 0.0))
                 ((r/Ok g2)
                  (let* ((lb (f64- (f64+ g0 g1) g2)) (sd (f64sqrt df))
-                        (cut (f64/ 1.5 (f64+ a 2.5))) (la (log-u a)) (lh (log-u 0.5)))
-                   (put (put (put (put (put (put (put (f64-vec-make 7 0.0) 0 a) 1 sd) 2 cut) 3 lb) 4 la) 5 lh) 6 df)))))))))))
+                        (cut (f64/ 1.5 (f64+ a 2.5))) (la (log-u a)) (lh (log-u 0.5))
+                        (lpdf (f64- (f64- 0.0 lb) (log-u sd))))
+                   (put (put (put (put (put (put (put (put (f64-vec-make 8 0.0) 0 a) 1 sd) 2 cut) 3 lb) 4 la) 5 lh) 6 df) 7 lpdf)))))))))))
 
   ;; Zero-alloc unboxed Student-t upper tail using hoisted tc (mirrors both beta-value branches and NaN passthrough).
   (def- student-tail-u ((x f64) (tc f64-vec)) -> f64
@@ -474,10 +481,49 @@
         ((not (f64< hi 1.7976931348623157e308)) (f64/ 0.0 0.0))
         (t (t-grow-u tc p hi (mn (f64* hi 2.0) 1.7976931348623157e308))))))
 
-  ;; Zero-alloc unboxed Student-t quantile using hoisted tc (0 B alloc for 0 < df < 16, df != 1).
+  ;; Fast positive normal upper-tail quantile z > 0 for q in (0, 0.5) (seeds Student-t Halley inversion).
+  (def- norm-upper-guess ((q f64)) -> f64
+    (if (f64< q 0.02425)
+      (let ((r (f64sqrt (f64* -2.0 (log-u q)))))
+        (f64- 0.0 (f64/ (f64+ 2.938163982698783e+00 (f64* r (f64+ 4.374664141464968e+00 (f64* r (f64+ -2.549732539343734e+00
+                         (f64* r (f64+ -2.400758277161838e+00 (f64* r (f64+ -3.223964580411365e-01 (f64* r -7.784894002430293e-03))))))))))
+                        (f64+ 1.0 (f64* r (f64+ 3.754408661907416e+00 (f64* r (f64+ 2.445134137142996e+00
+                         (f64* r (f64+ 3.224671290700398e-01 (f64* r 7.784695709041462e-03)))))))))))
+      (let* ((u (f64- 0.5 q)) (r (f64* u u)))
+        (f64/ (f64* u (f64+ 2.506628277459239e+00 (f64* r (f64+ -3.066479806614716e+01 (f64* r (f64+ 1.383577518672690e+02
+                      (f64* r (f64+ -2.759285104469687e+02 (f64* r (f64+ 2.209460984245205e+02 (f64* r -3.969683028665376e+01)))))))))))
+              (f64+ 1.0 (f64* r (f64+ -1.328068155288572e+01 (f64* r (f64+ 6.680131188771972e+01
+                    (f64* r (f64+ -1.556989798598866e+02 (f64* r (f64+ 1.615858368580409e+02 (f64* r -5.447609879822406e+01))))))))))))))
+
+  ;; Cubic-convergent safeguarded Halley inversion of student-tail-u(x, tc) = q (2-3 evals vs 55 bisection steps!).
+  (def- t-halley-u ((tc f64-vec) (q f64) (x f64) (left i64)) -> f64
+    (if (or (fx<= left 0) (not (f64> x 0.0)) (not (fin? x)))
+      (f64+ 0.0 (t-grow-u tc q 0.0 1.0))
+      (let* ((fx (student-tail-u x tc))
+             (a (at tc 0)) (df (at tc 6)) (lpdf (at tc 7))
+             (x2 (f64* x x)) (z (f64/ x2 df))
+             (pdf (exp-u (f64- lpdf (f64* (f64+ a 0.5) (log1p-u z)))))
+             (u (f64/ (f64- fx q) pdf))
+             (c2 (f64/ (f64* (f64* 0.5 (f64+ df 1.0)) x) (f64+ df x2)))
+             (den (f64- 1.0 (f64* u c2)))
+             (dx (if (f64> den 0.25) (f64/ u den) u))
+             (xn (f64+ x dx)))
+        (cond
+          ((not (and (fin? fx) (fin? dx) (f64> xn 0.0) (fin? xn))) (f64+ 0.0 (t-grow-u tc q 0.0 1.0)))
+          ((f64< (ab dx) (f64* 2e-15 (mx 1.0 xn))) (f64+ xn 0.0))
+          (t (t-halley-u tc q xn (fx- left 1)))))))
+
+  ;; Zero-alloc unboxed Student-t quantile via cubic Halley + bisection fallback (0 B alloc for 0 < df < 16, df != 1).
   (def- student-ppf-u ((p f64) (tc f64-vec)) -> f64
     (if (f64= p 0.5) 0.0
-      (let* ((q (mn p (f64- 1.0 p))) (z (t-grow-u tc q 0.0 1.0)))
+      (let* ((q (mn p (f64- 1.0 p))) (a (at tc 0)) (sd (at tc 1)) (lb (at tc 3)) (df (at tc 6))
+             (x0 (if (f64< q 1e-4)
+                   (f64* sd (exp-u (f64/ (f64- 0.0 (f64+ (log-u (f64* (f64* 2.0 a) q)) lb)) df)))
+                   (let* ((g (norm-upper-guess q)) (g2 (f64* g g)) (g3 (f64* g2 g)))
+                     (f64+ g (f64+ (f64/ (f64+ g3 g) (f64* 4.0 df))
+                                   (f64/ (f64* g (f64+ (f64* (f64+ (f64* 5.0 g2) 16.0) g2) 3.0))
+                                         (f64* 96.0 (f64* df df))))))))
+             (z (if (and (f64> x0 0.0) (fin? x0)) (t-halley-u tc q x0 10) (t-grow-u tc q 0.0 1.0))))
         (if (f64< p 0.5) (f64- 0.0 z) (f64+ z 0.0)))))
 
   ;; Zero-alloc unboxed Student-t CDF using hoisted tc (0 B alloc for 0 < df < 16, df != 1).
@@ -803,7 +849,7 @@
              (sample-frank-loop (f64-vec-make n 0.0) uniforms pos sm th ect lect lt elt (f64-vec-make 8 0.0) 0 n)))
           ((eq family 'student-t)
            (let ((tc (make-t-ctx df)) (tc1 (make-t-ctx (f64+ df 1.0))))
-             (if (and (fx= (len tc) 7) (fx= (len tc1) 7))
+             (if (and (fx= (len tc) 8) (fx= (len tc1) 8))
                (sample-t-loop (f64-vec-make n 0.0) uniforms theta df tc tc1 0 n)
                (sample-loop (f64-vec-make n 0.0) uniforms family theta df 0 n))))
           (t (sample-loop (f64-vec-make n 0.0) uniforms family theta df 0 n)))
@@ -943,18 +989,18 @@
       (let* ((x (f64- 0.0 (log-u (f64+ 0.0 (at u j))))) (y (f64- 0.0 (log-u (f64+ 0.0 (at v j))))) (k (fxshl j 1)))
         (prep-clayton! (put (put out k (mx x y)) (fx+ k 1) (mn x y)) u v (fx+ j 1) n))))
 
-  ;; Zero-alloc Clayton log-likelihood over precomputed (a, b) pairs (#505 BCE, 0 B boxing).
-  (def- ll-clayton ((abv f64-vec) (th f64) (l1p f64) (j i64) (n2 i64) (acc f64)) -> f64
-    (if (fx>= j n2) (f64+ acc 0.0)
+  ;; Zero-alloc Clayton log-likelihood with hoisted inv-th & l1p and zero-divsd log1p-u (#505 BCE, <= 4 f64 params!).
+  (def- ll-clayton ((abv f64-vec) (th f64) (inv-th f64) (l1p f64) (j i64) (n2 i64) (acc f64)) -> f64
+    (if (fx>= j n2) (f64+ (f64* (f64 (fxshr n2 1)) l1p) acc)
       (let* ((a (f64-vec-ref abv j)) (b (f64-vec-ref abv (fx+ j 1)))
-             (p (f64* th b)) (wt (exp-u (f64* th (f64- b a))))
-             (ec (if (f64< p 0.001) (f64* p (exp-ratio (f64- 0.0 p))) (f64- 1.0 (exp-u (f64- 0.0 p)))))
+             (p (f64* th b)) (wt (exp-u (f64* th (f64- b a)))) (np (f64- 0.0 p))
+             (ec (if (f64< p 0.001) (f64* p (exp-ratio np)) (f64- 1.0 (exp-u np))))
              (w (f64* wt ec))
-             (e (if (f64< p 0.001) (f64* (f64* b wt) (f64* (exp-ratio (f64- 0.0 p)) (log-ratio w)))
-                  (f64/ (log1p-u w) th)))
-             (term (f64+ l1p (f64+ (f64- b e) (f64* th (f64- (f64- b a) (f64* 2.0 e))))))
+             (e (if (f64< p 0.001) (f64* (f64* b wt) (f64* (exp-ratio np) (log-ratio w)))
+                  (f64* (log1p-u w) inv-th)))
+             (term (f64+ (f64- b e) (f64* th (f64- (f64- b a) (f64* 2.0 e)))))
              (z (f64+ acc term)))
-        (if (fin? z) (ll-clayton abv th l1p (fx+ j 2) n2 z) (f64/ 0.0 0.0)))))
+        (if (fin? z) (ll-clayton abv th inv-th l1p (fx+ j 2) n2 z) (f64/ 0.0 0.0)))))
 
   ;; Precomputes Gumbel (x+y, max(x,y), lx+ly-2*max(lx,ly), |lx-ly|) in packed 4-tuples (0 B boxing, #505 BCE).
   (def- prep-gumbel! ((out !f64-vec) (u f64-vec) (v f64-vec) (j i64) (n i64)) -> f64-vec
@@ -965,43 +1011,54 @@
                                 (fx+ k 2) (f64+ (f64- lx ml) (f64- ly ml))) (fx+ k 3) (ab (f64- lx ly)))
                       u v (fx+ j 1) n))))
 
-  ;; Zero-alloc Gumbel log-likelihood over precomputed 4-tuples (#505 BCE, hoisted nth = -th).
-  (def- ll-gumbel ((gv f64-vec) (th f64) (tm f64) (nth f64) (j i64) (n4 i64) (acc f64)) -> f64
+  ;; Zero-alloc Gumbel log-likelihood with hoisted inv-th and zero-divsd log1p-u (#505 BCE, zero loop reg spills!).
+  (def- ll-gumbel ((gv f64-vec) (inv-th f64) (tm f64) (nth f64) (j i64) (n4 i64) (acc f64)) -> f64
     (if (fx>= j n4) (f64+ acc 0.0)
       (let* ((xy (f64-vec-ref gv j)) (mxy (f64-vec-ref gv (fx+ j 1)))
              (ld (f64-vec-ref gv (fx+ j 2))) (dl (f64-vec-ref gv (fx+ j 3)))
-             (inc (f64/ (log1p-u (exp-u (f64* nth dl))) th))
+             (inc (f64* (log1p-u (exp-u (f64* nth dl))) inv-th))
              (k (f64* mxy (exp-u inc)))
              (term (f64+ (f64- xy k) (f64+ (f64* tm (f64- ld (f64* 2.0 inc))) (log1p-u (f64/ tm k)))))
              (z (f64+ acc term)))
-        (if (fin? z) (ll-gumbel gv th tm nth (fx+ j 4) n4 z) (f64/ 0.0 0.0)))))
+        (if (fin? z) (ll-gumbel gv inv-th tm nth (fx+ j 4) n4 z) (f64/ 0.0 0.0)))))
 
-  ;; Zero-alloc Frank log-likelihood hoisting theta-only constants (nlt=-lt, den-th=th*ec-th; #505 BCE, <= 6 f64 params!).
-  (def- ll-frank ((x f64-vec) (y f64-vec) (pos bool) (th f64) (small bool) (nlt f64) (inv-elt f64) (den-th f64)
+  ;; Zero-alloc Frank log-likelihood hoisting inv-den=1/(th*ec), nlt, and zero-divsd log1p-u (#505 BCE, zero spills!).
+  (def- ll-frank ((x f64-vec) (y f64-vec) (pos bool) (th f64) (small bool) (nlt f64) (inv-elt f64) (inv-den f64)
                   (lec-th f64) (j i64) (n i64) (acc f64)) -> f64
-    (if (fx>= j n) (f64+ acc 0.0)
+    (if (fx>= j n) (f64+ (f64* (f64 n) nlt) acc)
       (let* ((u (f64-vec-ref x j)) (v (f64-vec-ref y j)) (w0 (if pos v (f64- 1.0 v)))
-             (a (f64* th u)) (b (f64* th w0))
-             (eca (if (f64< a 0.001) (f64* a (exp-ratio (f64- 0.0 a))) (f64- 1.0 (exp-u (f64- 0.0 a)))))
-             (ecb (if (f64< b 0.001) (f64* b (exp-ratio (f64- 0.0 b))) (f64- 1.0 (exp-u (f64- 0.0 b)))))
+             (a (f64* th u)) (b (f64* th w0)) (na (f64- 0.0 a)) (nb (f64- 0.0 b))
+             (eca (if (f64< a 0.001) (f64* a (exp-ratio na)) (f64- 1.0 (exp-u na))))
+             (ecb (if (f64< b 0.001) (f64* b (exp-ratio nb)) (f64- 1.0 (exp-u nb))))
              (ratio (if small
-                      (f64* (f64* (f64* u w0) (f64* (exp-ratio (f64- 0.0 a)) (exp-ratio (f64- 0.0 b)))) inv-elt)
-                      (f64/ (f64* eca ecb) den-th)))
+                      (f64* (f64* (f64* u w0) (f64* (exp-ratio na) (exp-ratio nb))) inv-elt)
+                      (f64* (f64* eca ecb) inv-den)))
              (w (f64* th ratio))
              (term (if (f64< w 0.5)
                      (let ((es (f64+ (f64* th (f64+ u w0)) (if pos 0.0 (f64* th (one-minus-lo v w0))))))
-                       (f64- (f64- nlt es) (f64* 2.0 (log1p-u (f64- 0.0 w)))))
+                       (f64- (f64- 0.0 es) (f64* 2.0 (log1p-u (f64- 0.0 w)))))
                      (let* ((gap (if pos (f64- u w0) (reflected-gap u v)))
                             (du (if (f64> gap 0.0) gap 0.0))
                             (dw (if (f64< gap 0.0) (f64- 0.0 gap) 0.0))
                             (t1 (f64- (log-u (exp-complement (f64* th (f64- 1.0 u)))) (f64* th du)))
                             (t2 (f64- (log-u eca) (f64* th dw)))
                             (den (f64- (log-add t1 t2) lec-th)))
-                       (f64- (f64- nlt (f64* th (ab gap))) (f64* 2.0 den)))))
+                       (f64- (f64- 0.0 (f64* th (ab gap))) (f64* 2.0 den)))))
              (z (f64+ acc term)))
-        (if (fin? z) (ll-frank x y pos th small nlt inv-elt den-th lec-th (fx+ j 1) n z) (f64/ 0.0 0.0)))))
+        (if (fin? z) (ll-frank x y pos th small nlt inv-elt inv-den lec-th (fx+ j 1) n z) (f64/ 0.0 0.0)))))
 
-  ;; Zero-alloc Gaussian log-likelihood (|rho| <= 0.9 branch, #505 BCE).
+  ;; Precomputes Gaussian sufficient statistics [sum(xy), sum(x^2+y^2), sum((x+y)^2), sum((x-y)^2)] for O(1) Brent evals!
+  (def- prep-gauss! ((x f64-vec) (y f64-vec) (j i64) (n i64)
+                     (sxy f64) (s2 f64) (spp f64) (sqq f64)) -> f64-vec
+    (if (fx>= j n)
+      (if (and (fin? sxy) (fin? s2) (fin? spp) (fin? sqq))
+        (put (put (put (put (f64-vec-make 4 0.0) 0 sxy) 1 s2) 2 spp) 3 sqq)
+        (f64-vec-make 0 0.0))
+      (let* ((ux (at x j)) (vy (at y j)) (p (f64+ ux vy)) (q0 (f64- ux vy)))
+        (prep-gauss! x y (fx+ j 1) n (f64+ sxy (f64* ux vy)) (f64+ s2 (f64+ (f64* ux ux) (f64* vy vy)))
+                     (f64+ spp (f64* p p)) (f64+ sqq (f64* q0 q0))))))
+
+  ;; Zero-alloc Gaussian log-likelihood (|rho| <= 0.9 overflow-fallback branch, #505 BCE).
   (def- ll-gaussian-lo ((x f64-vec) (y f64-vec) (rho f64) (base f64) (c1 f64) (c2 f64)
                         (j i64) (n i64) (acc f64)) -> f64
     (if (fx>= j n) (f64+ acc 0.0)
@@ -1010,7 +1067,7 @@
              (z (f64+ acc (f64+ base (f64* c1 (f64/ b c2))))))
         (if (fin? z) (ll-gaussian-lo x y rho base c1 c2 (fx+ j 1) n z) (f64/ 0.0 0.0)))))
 
-  ;; Zero-alloc Gaussian log-likelihood (|rho| > 0.9 rotated branch, #505 BCE).
+  ;; Zero-alloc Gaussian log-likelihood (|rho| > 0.9 rotated overflow-fallback branch, #505 BCE).
   (def- ll-gaussian-hi ((x f64-vec) (y f64-vec) (qrho f64) (base f64) (c1 f64) (c2 f64)
                         (j i64) (n i64) (acc f64)) -> f64
     (if (fx>= j n) (f64+ acc 0.0)
@@ -1024,47 +1081,64 @@
       (prep-t-ab! (put out j (f64+ (log-radial (f64+ 0.0 (at x j)) 0.0 df) (log-radial (f64+ 0.0 (at y j)) 0.0 df)))
                   x y df (fx+ j 1) n)))
 
-  ;; Zero-alloc Student-t log-likelihood over precomputed marginal radial sums (#505 BCE, <= 7 f64 params!).
-  (def- ll-student-t ((x f64-vec) (y f64-vec) (abv f64-vec) (rho f64) (sv f64) (df f64) (sd f64) (hdf f64) (base f64)
-                      (j i64) (n i64) (acc f64)) -> f64
-    (if (fx>= j n) (f64+ acc 0.0)
-      (let* ((ux (at x j)) (vy (at y j)) (z0 (f64/ (f64- vy (f64* rho ux)) sv))
+  ;; Zero-alloc Student-t log-likelihood with hoisted inv-sv, inv-df, base, and zero-divsd log1p-u (0 divsd in loop!).
+  (def- ll-student-t ((x f64-vec) (y f64-vec) (abv f64-vec) (rho f64) (inv-sv f64) (df f64) (inv-df f64)
+                      (hdf f64) (base f64) (j i64) (n i64) (acc f64)) -> f64
+    (if (fx>= j n) (f64+ (f64* (f64 n) base) acc)
+      (let* ((ux (at x j)) (vy (at y j)) (z0 (f64* (f64- vy (f64* rho ux)) inv-sv))
              (abj (at abv j))
-             (a0 (f64/ ux sd)) (b0 (f64/ z0 sd)) (v (f64+ (f64* a0 a0) (f64* b0 b0)))
+             (v (f64* (f64+ (f64* ux ux) (f64* z0 z0)) inv-df))
              (c (if (fin? v) (log1p-u v)
                   (let* ((hi (mx (ab ux) (ab z0))) (lo (mn (ab ux) (ab z0))) (r0 (f64/ lo hi)))
                     (f64+ (f64- (f64* 2.0 (log-u hi)) (log-u df)) (log1p-u (f64* r0 r0))))))
-             (term (f64+ base (f64+ (f64* hdf (f64- abj c)) (f64- (f64* 0.5 abj) c))))
+             (term (f64+ (f64* hdf (f64- abj c)) (f64- (f64* 0.5 abj) c)))
              (z (f64+ acc term)))
-        (if (fin? z) (ll-student-t x y abv rho sv df sd hdf base (fx+ j 1) n z) (f64/ 0.0 0.0)))))
+        (if (fin? z) (ll-student-t x y abv rho inv-sv df inv-df hdf base (fx+ j 1) n z) (f64/ 0.0 0.0)))))
 
   ;; Uses a finite infeasible sentinel for the scalar optimizer; unboxes th0/df0/norm0 at entry for raw f64 CC!
   (def- loss-fast ((f sym) (x f64-vec) (y f64-vec) (aux f64-vec) (df0 f64) (norm0 f64) (n i64) (th0 f64)) -> f64
-    (let ((th (f64+ 0.0 th0)) (df (f64+ 0.0 df0)) (norm (f64+ 0.0 norm0)))
-      (if (independent? f th) 0.0
-        (let ((v (case f
-                   ((gaussian)
-                    (let* ((hi (f64> (ab th) 0.9)) (v0 (complement th)))
-                      (if hi
-                        (ll-gaussian-hi x y (f64* 0.25 th) (f64* -0.5 (log-u v0)) (f64+ 1.0 th) (f64- 1.0 th) 0 n 0.0)
-                        (ll-gaussian-lo x y th (f64* -0.5 (log1p-u (f64* (f64- 0.0 th) th))) (f64* 0.5 th) v0 0 n 0.0))))
-                   ((student-t)
-                    (let* ((v0 (complement th)) (base (f64- (f64* -0.5 (log-u v0)) (f64* 2.0 norm))))
-                      (ll-student-t x y aux th (f64sqrt v0) df (f64sqrt df) (f64* 0.5 df) base 0 n 0.0)))
-                   ((clayton) (ll-clayton aux th (log1p-u th) 0 (fxshl n 1) 0.0))
-                   ((gumbel) (ll-gumbel aux th (f64- th 1.0) (f64- 0.0 th) 0 (fxshl n 2) 0.0))
-                   (else
-                    (let* ((pos (f64> th 0.0)) (theta (ab th)) (sm (f64< theta 0.001))
-                           (ec (if sm 1.0 (exp-complement theta))) (lec (if sm 0.0 (log-u ec)))
-                           (lt (if sm (log-u (exp-ratio (f64- 0.0 theta))) (f64- lec (log-u theta))))
-                           (inv-elt (if sm (f64/ 1.0 (exp-u lt)) 1.0)))
-                      (ll-frank x y pos theta sm (f64- 0.0 lt) inv-elt (f64* theta ec) lec 0 n 0.0))))))
+    (let ((th (f64+ 0.0 th0))
+          (df (f64+ 0.0 df0))
+          (norm (f64+ 0.0 norm0)))
+      (if (independent? f th)
+        0.0
+        (let ((v
+                (case f
+                  ((gaussian)
+                    (let* ((hi (f64> (ab th) 0.9))
+                           (v0 (complement th))
+                           (base (if hi (f64* -0.5 (log-u v0)) (f64* -0.5 (log1p-u (f64* (f64- 0.0 th) th))))))
+                      (cond
+                        ((fx= (len aux) 4)
+                         (if hi
+                           (f64+ (f64* (f64 n) base)
+                                 (f64* (f64* 0.25 th) (f64- (f64/ (at aux 2) (f64+ 1.0 th)) (f64/ (at aux 3) (f64- 1.0 th)))))
+                           (f64+ (f64* (f64 n) base)
+                                 (f64* (f64/ (f64* 0.5 th) v0) (f64- (f64* 2.0 (at aux 0)) (f64* th (at aux 1)))))))
+                        (hi
+                         (ll-gaussian-hi x y (f64* 0.25 th) base (f64+ 1.0 th) (f64- 1.0 th) 0 n 0.0))
+                        (t
+                         (ll-gaussian-lo x y th base (f64* 0.5 th) v0 0 n 0.0)))))
+                  ((student-t)
+                   (let* ((v0 (complement th)) (base (f64- (f64* -0.5 (log-u v0)) (f64* 2.0 norm))))
+                     (ll-student-t x y aux th (f64/ 1.0 (f64sqrt v0)) df (f64/ 1.0 df) (f64* 0.5 df) base 0 n 0.0)))
+                  ((clayton) (ll-clayton aux th (f64/ 1.0 th) (log1p-u th) 0 (fxshl n 1) 0.0))
+                  ((gumbel) (ll-gumbel aux (f64/ 1.0 th) (f64- th 1.0) (f64- 0.0 th) 0 (fxshl n 2) 0.0))
+                  (else
+                   (let* ((pos (f64> th 0.0)) (theta (ab th)) (sm (f64< theta 0.001))
+                          (ec (if sm 1.0 (exp-complement theta))) (lec (if sm 0.0 (log-u ec)))
+                          (lt (if sm (log-u (exp-ratio (f64- 0.0 theta))) (f64- lec (log-u theta))))
+                          (inv-elt (if sm (f64/ 1.0 (exp-u lt)) 1.0))
+                          (inv-den (if sm 1.0 (f64/ 1.0 (f64* theta ec)))))
+                     (ll-frank x y pos theta sm (f64- 0.0 lt) inv-elt inv-den lec 0 n 0.0))))))
           (if (fin? v) (f64/ (f64- 0.0 v) (f64 n)) 1e100)))))
 
-  ;; Expands the search bracket until the outer point no longer improves the likelihood.
-  (def- extend ((f (fn (f64) f64)) (lo f64) (mid f64) (hi f64) (left i64)) -> f64
-    (if (or (fx= left 0) (not (f64< (f hi) (f mid)))) hi
-      (extend f lo hi (f64+ lo (f64* 2.0 (f64- hi lo))) (fx- left 1))))
+  ;; Expands the search bracket carrying f(mid) so each doubling step evaluates f only once.
+  (def- extend ((f (fn (f64) f64)) (lo f64) (mid f64) (fmid f64) (hi f64) (left i64)) -> f64
+    (if (fx= left 0) hi
+      (let ((fhi (f hi)))
+        (if (not (f64< fhi fmid)) hi
+          (extend f lo hi fhi (f64+ lo (f64* 2.0 (f64- hi lo))) (fx- left 1))))))
 
   ;; Uses the best of the signed likelihood brackets; rejects fit at an artificial boundary.
   (def- fit-brackets ((fun (fn (f64) f64)) (lo f64) (mid f64) (hi f64) (df f64)) -> (r/Result CopulaFit str)
@@ -1082,6 +1156,7 @@
   (def- fit-scores ((f sym) (x f64-vec) (y f64-vec) (df f64)) -> (r/Result CopulaFit str)
     (let* ((n (len x)) (norm (if (f64= df 0.0) 0.0 (t-normalizer df)))
            (aux (case f
+                  ((gaussian) (prep-gauss! x y 0 n 0.0 0.0 0.0 0.0))
                   ((clayton) (prep-clayton! (f64-vec-make (fxshl n 1) 0.0) x y 0 n))
                   ((gumbel) (prep-gumbel! (f64-vec-make (fxshl n 2) 0.0) x y 0 n))
                   ((student-t) (prep-t-ab! (f64-vec-make n 0.0) x y df 0 n))
@@ -1089,8 +1164,8 @@
            (fun (lambda ((theta f64)) -> f64 (loss-fast f x y aux df norm n theta)))
            (mid (if (eq f 'gumbel) 1.0 0.0))
            (elliptical (or (eq f 'gaussian) (eq f 'student-t)))
-           (lo (cond (elliptical -0.999999999999) ((eq f 'frank) (extend fun 0.0 -2.0 -4.0 20)) (t mid)))
-           (hi (if elliptical 0.999999999999 (extend fun mid (f64+ mid 2.0) (f64+ mid 4.0) 20))))
+           (lo (cond (elliptical -0.999999999999) ((eq f 'frank) (extend fun 0.0 -2.0 (fun -2.0) -4.0 20)) (t mid)))
+           (hi (if elliptical 0.999999999999 (extend fun mid (f64+ mid 2.0) (fun (f64+ mid 2.0)) (f64+ mid 4.0) 20))))
       (match (fit-brackets fun lo mid hi df)
         ((r/Err e) (r/Err e))
         ((r/Ok a) (r/Ok (make-copulafit (copulafit-theta a) df (f64* (f64 n) (copulafit-loglik a))))))))
@@ -1105,7 +1180,7 @@
          (r/Err "copula: invalid, constant, or over-budget sample"))
         ((eq family 'student-t)
          (let ((tc (make-t-ctx df)))
-           (if (fx= (len tc) 7)
+           (if (fx= (len tc) 8)
              (match (scores-t (f64-vec-make n 0.0) u tc 0 n)
                ((r/Err e) (r/Err e))
                ((r/Ok x) (match (scores-t (f64-vec-make n 0.0) v tc 0 n)

@@ -524,19 +524,54 @@
            (tot (fx* nr nc)))
       (merge-row-blocks strips ranges 0 n-strips nr (f64-vec-make tot 0.0) (f64-vec-make tot 0.0))))
 
-  ;; Executes 2D forward FFT for power-of-two rows and cols via flat zero-alloc 256-bit Stockham (bit-identical par-p).
+  ;; Builds index vector #(0 1 ... n-1) for parallel block-tiled 2D FFT scheduling.
+  (def- make-idx-vec ((i i64) (n i64) (acc (list i64))) -> (vec i64)
+    (if (fx>= i n) (apply vec (reverse acc)) (make-idx-vec (fx+ i 1) n (cons i acc))))
+
+  ;; Scatters parallel Pass-2 (rows x 64) column tiles into flat row-major (rows x cols) buffers.
+  (def- merge-col-tiles ((tiles (vec (pair f64-vec f64-vec))) (idx i64) (nt i64)
+                         (rows i64) (cols i64) (ore !f64-vec) (oim !f64-vec)) -> (pair f64-vec f64-vec)
+    (if (fx>= idx nt)
+      (cons ore oim)
+      (let ((tl (vec-ref tiles idx)) (c0 (fx* idx 64)))
+        (merge-col-tiles tiles (fx+ idx 1) nt rows cols
+          (fc/scatter-flat-tile (car tl) ore 0 rows cols c0 64)
+          (fc/scatter-flat-tile (cdr tl) oim 0 rows cols c0 64)))))
+
+  ;; Executes parallel T=64 block-tiled 2D FFT (rows, cols >= 128, power-of-two) bit-identical to fft2-bt-two-pass.
+  (def- fft2-bt-par ((re f64-vec) (im f64-vec) (twr (pair f64-vec f64-vec)) (twc (pair f64-vec f64-vec))
+                     (rows i64) (cols i64)) -> (pair f64-vec f64-vec)
+    (let* ((nb1 (fxshr rows 6)) (nb2 (fxshr cols 6))
+           (bands (pmap-vec
+                    (lambda ((b i64)) -> (pair f64-vec f64-vec)
+                      (fc/fft2-bt-p1-band re im (car twc) (cdr twc) rows cols b))
+                    (make-idx-vec 0 nb1 nil)))
+           (tiles (pmap-vec
+                    (lambda ((t0 i64)) -> (pair f64-vec f64-vec)
+                      (fc/fft2-bt-p2-tile bands (car twr) (cdr twr) rows cols t0))
+                    (make-idx-vec 0 nb2 nil)))
+           (tot (fx* rows cols)))
+      (merge-col-tiles tiles 0 nb2 rows cols (f64-vec-make tot 0.0) (f64-vec-make tot 0.0))))
+
+  ;; Executes 2D forward FFT for power-of-two rows and cols via T=64 block-tiled fused-R2 or flat Stockham (bit-identical par-p).
   (def- fft2-pow2-fwd ((re f64-vec) (im f64-vec) (rows i64) (cols i64) (par-p bool)) -> fp/ComplexMatrix
     (let* ((twr (fp/build-twiddles rows))
-           (twc (if (fx= rows cols) twr (fp/build-twiddles cols)))
-           (n-strips (if (and par-p (fx>= rows 64) (fx>= cols 64)) 8 1)))
-      (if (fx> n-strips 1)
-        (let* ((p1 (fft2-flat-par-pass re im (car twr) (cdr twr) rows cols n-strips))
-               (p2 (fft2-flat-par-pass (car p1) (cdr p1) (car twc) (cdr twc) cols rows n-strips)))
-          (fp/make-complexmatrix rows cols (car p2) (cdr p2)))
-        (let* ((tile1 (if (fx> cols 64) 64 cols))
-               (tile2 (if (fx> rows 64) 64 rows))
-               (p2 (fc/fft2-flat-two-pass re im (car twr) (cdr twr) (car twc) (cdr twc) rows cols tile1 tile2)))
-          (fp/make-complexmatrix rows cols (car p2) (cdr p2))))))
+           (twc (if (fx= rows cols) twr (fp/build-twiddles cols))))
+      (cond
+        ((and (fx>= rows 128) (fx>= cols 128))
+         (let ((p2 (if par-p
+                     (fft2-bt-par re im twr twc rows cols)
+                     (fc/fft2-bt-two-pass re im (car twr) (cdr twr) (car twc) (cdr twc) rows cols))))
+           (fp/make-complexmatrix rows cols (car p2) (cdr p2))))
+        ((and par-p (fx>= rows 64) (fx>= cols 64))
+         (let* ((p1 (fft2-flat-par-pass re im (car twr) (cdr twr) rows cols 8))
+                (p2 (fft2-flat-par-pass (car p1) (cdr p1) (car twc) (cdr twc) cols rows 8)))
+           (fp/make-complexmatrix rows cols (car p2) (cdr p2))))
+        (t
+         (let* ((tile1 (if (fx> cols 64) 64 cols))
+                (tile2 (if (fx> rows 64) 64 rows))
+                (p2 (fc/fft2-flat-two-pass re im (car twr) (cdr twr) (car twc) (cdr twc) rows cols tile1 tile2)))
+           (fp/make-complexmatrix rows cols (car p2) (cdr p2)))))))
 
   ;; Copies contiguous parallel row-strip FFT blocks into flat (rows x cols) output buffers.
   (def- merge-row-blocks ((strips (vec (pair f64-vec f64-vec)))
