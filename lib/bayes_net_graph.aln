@@ -4,7 +4,7 @@
   (import prob_limits :as p)
   (export BnNode make-BnNode bnnode-cardinality bnnode-parents BnGraph build
     graph-limit graph-size graph-card graph-parents graph-table graph-cpt graph-all-binary? graph-linear-safe?
-    graph-fam-masks graph-sorted-cpts graph-elim-order
+    graph-fam-masks graph-sorted-cpts graph-elim-order graph-valid?
     evidence? has-node? valid-node? d-separated?)
 
   ;; A CPT indexes the child fastest, followed by its parents in supplied order.
@@ -268,10 +268,66 @@
                     (q2 (if up (arrivals (graph-parents g x) 0 q1) q1)))
                (ball! g e anc to q2 (i32-vec-set seen idx 1))))))))
 
+  ;; Counts set bits in a nonnegative 60-bit mask.
+  (def- popcount-mask ((m i64) (acc i64)) -> i64
+    (if (fx= m 0) acc (popcount-mask (fxand m (fx- m 1)) (fx+ acc 1))))
+
+  ;; Verifies every adjacency entry in xs is a valid node ID in [0, n).
+  (def- nodes-in-range? ((xs (list i64)) (n i64)) -> bool
+    (or (null xs)
+        (let ((v (car xs)))
+          (and (fixnump v) (valid-node? v n) (nodes-in-range? (cdr xs) n)))))
+
+  ;; Verifies cached cardinalities, parent/child IDs, and log/linear CPT buffer lengths for every node.
+  (def- graph-nodes-ok? ((ns (vec BnNode)) (cards i32-vec) (cs (vec (list i64))) (ts (vec f64-vec))
+                         (i i64) (n i64) (cap i64)) -> bool
+    (or (fx= i n)
+        (let* ((nd (at ns i)) (c (i32-vec-ref cards i)) (nc (bnnode-cardinality nd)))
+          (and (fixnump nc) (fx> c 0) (fx<= c cap) (fx= c nc)
+               (nodes-in-range? (at cs i) n)
+               (let ((sz (scope-size ns (bnnode-parents nd) nil i n c cap)))
+                 (and (fx> sz 0) (fx= (f64-vec-len (at ts i)) sz) (fx= (f64-vec-len (bnnode-cpt nd)) sz)
+                      (graph-nodes-ok? ns cards cs ts (fx+ i 1) n cap)))))))
+
+  ;; Verifies binary-DAG cached masks, sorted CPT lengths, and cardinality == 2 for every node.
+  (def- binary-cache-ok? ((cards i32-vec) (fms i64-vec) (scpts (vec f64-vec)) (i i64) (n i64) (all-mask i64)) -> bool
+    (or (fx= i n)
+        (let ((fm (i64-vec-ref fms i)))
+          (and (fx= (i32-vec-ref cards i) 2) (fixnump fm) (fx> fm 0) (fx= (fxand fm all-mask) fm)
+               (let ((pc (popcount-mask fm 0)))
+                 (and (fx<= pc 25) (fx= (f64-vec-len (at scpts i)) (fxshl 1 pc))
+                      (binary-cache-ok? cards fms scpts (fx+ i 1) n all-mask)))))))
+
+  ;; Verifies precomputed elimination order is a permutation of [0, n) for binary DAGs (n <= 58).
+  (def- elim-perm-ok? ((ord i32-vec) (i i64) (n i64) (seen i64) (all-mask i64)) -> bool
+    (if (fx= i n) (fx= seen all-mask)
+      (let ((v (i32-vec-ref ord i)))
+        (if (or (fx< v 0) (fx>= v n)) nil
+          (let ((bit (fxshl 1 v)))
+            (if (not (fx= (fxand seen bit) 0)) nil
+              (elim-perm-ok? ord (fx+ i 1) n (fxor seen bit) all-mask)))))))
+
+  ;; Verifies every structural invariant of a BnGraph so forged graphs fail closed without OOB raises.
+  (def graph-valid? ((g BnGraph)) -> bool
+    (let* ((l (bngraph-limit g)) (ns (bngraph-nodes g)) (n (len ns))
+           (cards (bngraph-cards g)) (cs (bngraph-children g)) (ts (bngraph-tables g)))
+      (and (p/limits? l) (fx> n 0)
+           (let* ((cap (p/problimits-max-cells l)) (work (p/problimits-max-work l))
+                  (cells (if (fx< cap work) cap work)))
+             (and (p/fits? n n cells) (fx= (i32-vec-len cards) n) (fx= (len cs) n) (fx= (len ts) n)
+                  (graph-nodes-ok? ns cards cs ts 0 n cells)
+                  (let ((ab (bngraph-all-binary g)) (lin (bngraph-linear-safe g)))
+                    (if (not (or ab lin)) t
+                      (let ((fms (bngraph-fam-masks g)) (scpts (bngraph-sorted-cpts g)) (ord (bngraph-elim-order g)))
+                        (and ab (fx<= n 58) (fx= (i64-vec-len fms) n) (fx= (len scpts) n) (fx= (i32-vec-len ord) n)
+                             (let ((all-mask (fx- (fxshl 1 n) 1)))
+                               (and (binary-cache-ok? cards fms scpts 0 n all-mask)
+                                    (elim-perm-ok? ord 0 n 0 all-mask))))))))))))
+
   ;; Checks graphical separation, not accidental independence caused by a parameter choice.
   (def d-separated? ((g BnGraph) (x i64) (y i64) (e i32-vec)) -> (r/Result bool str)
     (let ((n (graph-size g)))
-      (if (or (not (evidence? g e)) (not (valid-node? x n)) (not (valid-node? y n))
+      (if (or (not (graph-valid? g)) (not (evidence? g e)) (not (valid-node? x n)) (not (valid-node? y n))
               (fx>= (i32-vec-ref e x) 0) (fx>= (i32-vec-ref e y) 0)
               (not (p/fits? n 2 (p/problimits-max-cells (graph-limit g)))))
         (r/Err "bn: invalid d-separation endpoints or evidence")

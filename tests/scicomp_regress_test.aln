@@ -2,7 +2,7 @@
 ;;;
 ;;; Pure (`--strict-types --caps none`). One check per review finding (C1-C3, H1-H7, M1-M6); each reproduces the
 ;;; reported input and asserts the corrected outcome, and each one fails (or raises) on the reviewed revision.
-;;; `main` returns "SCICOMP_REGRESS_OK checks=48 ALL_TESTS_PASSED" or the names of the failing checks; every check
+;;; `main` returns "SCICOMP_REGRESS_OK checks=49 ALL_TESTS_PASSED" or the names of the failing checks; every check
 ;;; is also callable on its own with `--call`.
 
 (import result :as res)
@@ -992,6 +992,37 @@
          (match r-h15 ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (fx= (ode/oderesult-naccept r) 1) (near (f64-vec-ref (ode/oderesult-y r) 0) 1.5e308 1.0e295))) ((res/Err _) nil))
          (match r-drf ((res/Ok r) (and (fx= (ode/oderesult-status r) 0) (fx= (ode/oderesult-naccept r) 1) (fx= (ode/oderesult-nreject r) 0) (fx= (ode/oderesult-nfev r) 7))) ((res/Err _) nil)))))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged Grid2D and SplineAxis structs fail closed without OOB or rescale-loop hangs.
+(def- reg-forged-grid-axis () -> bool
+  (let* ((xs (f64-vec-from-list (list 0.0 1.0)))
+         (ys (f64-vec-from-list (list 0.0 1.0)))
+         (zs (f64-vec-from-list (list 1.0 2.0 3.0 4.0)))
+         (grid-ok
+          (match (ip/interp2d-bilinear xs ys zs nil)
+            ((res/Err _) nil)
+            ((res/Ok g)
+             (let* ((bad-z (forge-put g 3 (f64-vec-make 0 0.0)))
+                    (bad-x (forge-put g 1 (f64-vec-from-list (list 1.0 0.0))))
+                    (bad-c (forge-put g 7 t))
+                    (v1 (ip/interp2d-eval bad-z 0.5 0.5))
+                    (v2 (ip/interp2d-eval bad-x 0.5 0.5))
+                    (v3 (ip/interp2d-eval bad-c 0.5 0.5)))
+               (and (not (f64= v1 v1)) (not (f64= v2 v2)) (not (f64= v3 v3))
+                    (res/err-p (ip/interp2d-eval-vec bad-z (f64-vec-make 1 0.5) (f64-vec-make 1 0.5)))
+                    (res/err-p (ip/interp2d-eval-vec bad-c (f64-vec-make 1 0.5) (f64-vec-make 1 0.5))))))))
+         (ax (is/interp-axis-factor (f64-vec-from-list (list 0.0 1.0 2.0 3.0)) 'natural))
+         (ya (f64-vec-from-list (list 0.0 1.0 4.0 9.0)))
+         (axis-ok
+          (and (fx= (f64-vec-len (is/interp-axis-solve! (forge-put ax 2 (f64-vec-make 0 0.0)) ya (f64-vec-make 4 0.0))) 0)
+               (fx= (f64-vec-len (is/interp-axis-solve! (forge-put ax 4 (f64-vec-make 0 0.0)) ya (f64-vec-make 4 0.0))) 0)
+               (fx= (f64-vec-len (is/interp-axis-solve! (forge-put ax 10 99) ya (f64-vec-make 4 0.0))) 0)
+               (fx= (f64-vec-len (is/interp-axis-solve! (forge-put ax 11 1000000000) ya (f64-vec-make 4 0.0))) 0))))
+    (and grid-ok axis-ok)))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -1045,5 +1076,6 @@
                     (tally "rev-spline" (reg-rev-spline))
                     (tally "rev-quad" (reg-rev-quad))
                     (tally "rev-ode" (reg-rev-ode))
-                    (tally "ode-stage-assoc" (reg-ode-stage-assoc)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=48 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "ode-stage-assoc" (reg-ode-stage-assoc))
+                    (tally "forged-grid-axis" (reg-forged-grid-axis)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=49 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))

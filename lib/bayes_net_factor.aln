@@ -581,15 +581,17 @@
 
   ;; Returns P(keep, evidence) or P(keep | evidence), with log P(evidence) in either case.
   (def distribution ((net g/BnGraph) (keep (list i64)) (e i32-vec) (normalize bool)) -> (r/Result BnDistribution str)
-    (let ((n (g/graph-size net)))
-      (if (and (g/graph-linear-safe? net) (fx<= n 58) (g/evidence? net e) (query-vars? keep nil n))
-        (let* ((res (bin-dist-fast net keep e normalize))
-               (st (at res 0)))
-          (cond
-            ((fx= st 0) (r/Ok (make-BnDistribution (at res 1) (at res 2))))
-            ((fx= st 2) (r/Err (at res 3)))
-            (t (match (marginalize net keep e) ((r/Err s) (r/Err s)) ((r/Ok x) (finalize net keep e x normalize))))))
-        (match (marginalize net keep e) ((r/Err s) (r/Err s)) ((r/Ok x) (finalize net keep e x normalize))))))
+    (if (not (g/graph-valid? net))
+      (r/Err "bn: invalid or forged graph")
+      (let ((n (g/graph-size net)))
+        (if (and (g/graph-linear-safe? net) (fx<= n 58) (g/evidence? net e) (query-vars? keep nil n))
+          (let* ((res (bin-dist-fast net keep e normalize))
+                 (st (at res 0)))
+            (cond
+              ((fx= st 0) (r/Ok (make-BnDistribution (at res 1) (at res 2))))
+              ((fx= st 2) (r/Err (at res 3)))
+              (t (match (marginalize net keep e) ((r/Err s) (r/Err s)) ((r/Ok x) (finalize net keep e x normalize))))))
+          (match (marginalize net keep e) ((r/Err s) (r/Err s)) ((r/Ok x) (finalize net keep e x normalize)))))))
 
   ;; Seeds the output assignment from the fixed evidence values.
   (def- copy-e! ((e i32-vec) (i i64) (n i64) (out !i32-vec)) -> !i32-vec
@@ -615,9 +617,11 @@
 
   ;; Sums nuisance variables first, then maximizes the requested assignment with witness backtracking.
   (def solve-map ((net g/BnGraph) (keep (list i64)) (e i32-vec)) -> (r/Result BnMap str)
-    (match (marginalize net keep e)
-      ((r/Err s) (r/Err s))
-      ((r/Ok x)
-       (match (eliminate net e (free-scope keep e nil) x t)
-         ((r/Err s) (r/Err s))
-         ((r/Ok z) (map-result net e z)))))))
+    (if (not (g/graph-valid? net))
+      (r/Err "bn: invalid or forged graph")
+      (match (marginalize net keep e)
+        ((r/Err s) (r/Err s))
+        ((r/Ok x)
+         (match (eliminate net e (free-scope keep e nil) x t)
+           ((r/Err s) (r/Err s))
+           ((r/Ok z) (map-result net e z))))))))

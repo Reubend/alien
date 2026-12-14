@@ -79,27 +79,22 @@
         (fit (e/econ-cols x n k) y k 0 mode lag clusters other -1.0 lim)
         (r/Err "econ: invalid OLS data, dimension or limit"))))
 
-  ;; The bipartite incidence rank equals the number of vertices minus connected components.
+  ;; Walk one union-by-size tree to its root without mutual recursion (O(1) Wasm32 stack).
+  (def- dsu-root ((p &i64-vec) (x i64)) -> i64
+    (let ((par (i64-vec-ref p x)))
+      (if (fx< par 0) x (dsu-root p par))))
+
+  ;; The bipartite incidence rank equals the number of vertices minus connected components (self-tail, O(1) stack).
   (def- absorbed-rank ((a i64-vec) (b i64-vec) (ng i64) (i i64) (rank i64) (p !i64-vec)) -> i64
     (if (fx= i (len a)) rank
-      (root-a a b ng i rank (i64-vec-ref a i) p)))
-
-  ;; Walk the first branch of the union-by-size forest without aliasing the owner.
-  (def- root-a ((a i64-vec) (b i64-vec) (ng i64) (i i64) (rank i64) (x i64) (p !i64-vec)) -> i64
-    (let ((par (i64-vec-ref p x)))
-      (if (fx< par 0) (root-b a b ng i rank x (fx+ ng (i64-vec-ref b i)) p)
-        (root-a a b ng i rank par p))))
-
-  ;; Merge two distinct roots, counting one new independent dummy per union.
-  (def- root-b ((a i64-vec) (b i64-vec) (ng i64) (i i64) (rank i64) (x i64) (y i64) (p !i64-vec)) -> i64
-    (let ((sy (i64-vec-ref p y)))
-      (cond
-        ((fx>= sy 0) (root-b a b ng i rank x sy p))
-        ((fx= x y) (absorbed-rank a b ng (fx+ i 1) rank p))
-        (t (let* ((sx (i64-vec-ref p x)) (sum (fx+ sx sy))
-                  (large (if (fx< sx sy) x y)) (small (if (fx< sx sy) y x))
-                  ((p !i64-vec) (put p small large)))
-             (absorbed-rank a b ng (fx+ i 1) (fx+ rank 1) (put p large sum)))))))
+      (let* ((rx (dsu-root p (i64-vec-ref a i)))
+             (ry (dsu-root p (fx+ ng (i64-vec-ref b i)))))
+        (if (fx= rx ry)
+          (absorbed-rank a b ng (fx+ i 1) rank p)
+          (let* ((sx (i64-vec-ref p rx)) (sy (i64-vec-ref p ry)) (sum (fx+ sx sy))
+                 (large (if (fx< sx sy) rx ry)) (small (if (fx< sx sy) ry rx))
+                 ((p1 !i64-vec) (put p small large)))
+            (absorbed-rank a b ng (fx+ i 1) (fx+ rank 1) (put p1 large sum)))))))
 
   ;; Inverse counts need only be computed once per panel group.
   (def- counts ((g i64-vec) (i i64) (v !i64-vec)) -> i64-vec

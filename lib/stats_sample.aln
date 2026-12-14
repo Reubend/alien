@@ -32,10 +32,19 @@
       (if (fx= size 0) (res/Err "moments: empty sample")
         (checked-moments (collect xs 1 size (f64-vec-ref xs 0) 0.0 0.0 0.0)))))
 
-  ;; Merges two validated accumulators, rejecting counts outside the fixnum workspace.
+  ;; Verifies positive count, finite moments, and nonnegative even central moments to reject forged accumulators.
+  (def- valid-moments? ((v Moments)) -> bool
+    (and (fx> (moments-count v) 0) (n/finite? (moments-mean v))
+         (n/finite? (moments-m2 v)) (not (f64< (moments-m2 v) 0.0))
+         (n/finite? (moments-m3 v))
+         (n/finite? (moments-m4 v)) (not (f64< (moments-m4 v) 0.0))))
+
+  ;; Merges two validated accumulators, rejecting forged accumulators and counts outside the fixnum workspace.
   (def merge-moments ((a Moments) (b Moments)) -> (res/Result Moments str)
-    (if (fx> (moments-count a) (fx- 1152921504606846975 (moments-count b)))
-      (res/Err "moments: count overflow") (merge-checked a b)))
+    (cond
+      ((not (and (valid-moments? a) (valid-moments? b))) (res/Err "moments: invalid or forged accumulator"))
+      ((fx> (moments-count a) (fx- 1152921504606846975 (moments-count b))) (res/Err "moments: count overflow"))
+      (t (merge-checked a b))))
 
   ;; Combines disjoint Welford accumulators using the Chan/Pebay parallel identities.
   (def- merge-checked ((a Moments) (b Moments)) -> (res/Result Moments str)
