@@ -2481,29 +2481,45 @@
           (xa-air-r18al-scan-fns (cdr fns) lpres-m dead-m
             (xa-air-r18al-scan-blks blks 0 nb nm eqm (if hdr-ok p0lv -1) hdr-ok (xa-air-fn-valtbl fn) acc-m)))))))
 
+;; Collect SSA variable names referenced as operand 0 of `h.refine` in `iv` (cannot be deleted via imm substitution).
+(def- xa-air-r18-href-iv ((iv vec) (i i64) (n i64) m)
+  (if (fx>= i n) m
+    (let* ((ins (vec-ref iv i)) (as (xa-air-inst-args ins))
+           (m1 (if (and (equal (str (xa-air-inst-op ins)) "h.refine") (pairp as)
+                        (eq (xa-air-v-op-tag (car as)) 'var))
+                 (put m (xa-air-v-op-arg1 (car as)) t) m)))
+      (xa-air-r18-href-iv iv (fx+ i 1) n m1))))
+
+;; Collect SSA variable names referenced as operand 0 of `h.refine` across `blks`.
+(def- xa-air-r18-href-blks ((blks vec) (b i64) (nb i64) m)
+  (if (fx>= b nb) m
+    (let ((iv (xa-air-blk-insts (vec-ref blks b))))
+      (xa-air-r18-href-blks blks (fx+ b 1) nb (xa-air-r18-href-iv iv 0 (vec-len iv) m)))))
+
 ;; Fold `(l.load (type i64) v (i 3))` -> `(i lv)` across all `v` in `eqm` (safe under `xa-air-r18lp-hdr-safe-p`).
-(def- xa-air-r18al-fold-iv ((iv vec) (i i64) (n i64) eqm (lv i64) sub-m acc chg)
+(def- xa-air-r18al-fold-iv ((iv vec) (i i64) (n i64) eqm href-m (lv i64) sub-m acc chg)
   (if (fx>= i n) (list (if chg (xa-air-list-to-vec (reverse acc)) iv) sub-m chg)
     (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (as (xa-air-inst-args ins))
            (ds (xa-air-inst-dsts ins)))
       (if (and (equal op "l.load") (fx= (xa-list-len as) 3) (null (xa-air-inst-attrs ins))
                (null (xa-air-inst-facts ins)) (pairp ds) (null (cdr ds))
+               (not (has href-m (xa-air-v-dst-name (car ds))))
                (eq (xa-air-v-op-tag (nth 0 as)) 'imm-type) (equal (str (xa-air-v-op-arg1 (nth 0 as))) "i64")
                (eq (xa-air-v-op-tag (nth 1 as)) 'var) (has eqm (xa-air-v-op-arg1 (nth 1 as)))
                (eq (xa-air-v-op-tag (nth 2 as)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 2 as)) 3))
-        (xa-air-r18al-fold-iv iv (fx+ i 1) n eqm lv (put sub-m (xa-air-v-dst-name (car ds)) (list 'imm-i lv)) acc t)
-        (xa-air-r18al-fold-iv iv (fx+ i 1) n eqm lv sub-m (cons ins acc) chg)))))
+        (xa-air-r18al-fold-iv iv (fx+ i 1) n eqm href-m lv (put sub-m (xa-air-v-dst-name (car ds)) (list 'imm-i lv)) acc t)
+        (xa-air-r18al-fold-iv iv (fx+ i 1) n eqm href-m lv sub-m (cons ins acc) chg)))))
 
-(def- xa-air-r18al-fold-blks ((blks vec) (b i64) (nb i64) eqm (lv i64) sub-m acc chg)
+(def- xa-air-r18al-fold-blks ((blks vec) (b i64) (nb i64) eqm href-m (lv i64) sub-m acc chg)
   (if (fx>= b nb)
     (if (not chg) blks
       (let ((bv (xa-air-list-to-vec (reverse acc))))
         (xa-air-opt-apply-subst-blks bv 0 nb sub-m nil)))
     (let* ((blk (vec-ref blks b)) (iv (xa-air-blk-insts blk))
-           (r (xa-air-r18al-fold-iv iv 0 (vec-len iv) eqm lv sub-m nil nil))
+           (r (xa-air-r18al-fold-iv iv 0 (vec-len iv) eqm href-m lv sub-m nil nil))
            (nbk (if (nth 2 r) (xa-air-mk-blk b (xa-air-blk-name blk) (xa-air-blk-params blk)
                                 (nth 0 r) (xa-air-blk-term blk) (xa-air-blk-attrs blk)) blk)))
-      (xa-air-r18al-fold-blks blks (fx+ b 1) nb eqm lv (nth 1 r) (cons nbk acc) (or chg (nth 2 r))))))
+      (xa-air-r18al-fold-blks blks (fx+ b 1) nb eqm href-m lv (nth 1 r) (cons nbk acc) (or chg (nth 2 r))))))
 
 (def- xa-air-r18al-apply-fn (fn (lv i64) lp-m)
   (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks)) (ps (xa-air-fn-params fn)))
@@ -2527,7 +2543,9 @@
                      (nb0p0 (list p0nm (xa-air-v-param-type (car b0ps)) (cons lf (xa-air-v-param-facts (car b0ps)))))
                      (nb0 (xa-air-mk-blk 0 b0nm (cons nb0p0 (cdr b0ps)) (xa-air-blk-insts b0) (xa-air-blk-term b0) (xa-air-blk-attrs b0)))
                      (nblks0 (xa-air-r2-apply-edits blks 0 nb (put (map) 0 nb0) nil))
-                     (nblks (if (fx> (map-len eqm) 0) (xa-air-r18al-fold-blks nblks0 0 nb eqm lv (map) nil nil) nblks0))
+                     (nblks (if (fx> (map-len eqm) 0)
+                              (xa-air-r18al-fold-blks nblks0 0 nb eqm (xa-air-r18-href-blks nblks0 0 nb (map)) lv (map) nil nil)
+                              nblks0))
                      (nf0 (xa-air-mk-fn (xa-air-fn-name fn) nps (xa-air-fn-rets fn) (xa-air-fn-effects fn) (xa-air-fn-caps fn)
                             nblks (map) nil (map) (xa-air-fn-attrs fn)))
                      (nf1 (xa-air-opt-rebuild-fn nf0 nblks))
@@ -2690,7 +2708,7 @@
      (cons 0 4294967295))
     (t nil)))
 
-(def- xa-air-r18rf-fold-iv ((iv vec) (i i64) (n i64) vt def-m rm sub-m acc chg)
+(def- xa-air-r18rf-fold-iv ((iv vec) (i i64) (n i64) vt def-m href-m rm sub-m acc chg)
   (if (fx>= i n) (list (if chg (xa-air-list-to-vec (reverse acc)) iv) rm sub-m chg)
     (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (as (xa-air-inst-args ins))
            (ds (xa-air-inst-dsts ins))
@@ -2788,31 +2806,33 @@
          (let ((ni (xa-air-mk-inst ds "l.eq"
                      (if (eq repl 'b1-true) '((imm-i 0) (imm-i 0)) '((imm-i 0) (imm-i 1)))
                      nil (xa-air-inst-src ins) nil)))
-           (xa-air-r18rf-fold-iv iv (fx+ i 1) n vt def-m rm sub-m (cons ni acc) t)))
+           (xa-air-r18rf-fold-iv iv (fx+ i 1) n vt def-m href-m rm sub-m (cons ni acc) t)))
         ((and (pairp repl) (eq (car repl) 'inst))
          (let* ((ni (xa-air-mk-inst ds (nth 1 repl) (nth 2 repl) nil (xa-air-inst-src ins) nil))
                 (nr (xa-air-r18rf-inst-rng (nth 1 repl) (nth 2 repl) vt def-m rm)))
-           (xa-air-r18rf-fold-iv iv (fx+ i 1) n vt def-m (if (pairp nr) (put rm dnm nr) rm)
+           (xa-air-r18rf-fold-iv iv (fx+ i 1) n vt def-m href-m (if (pairp nr) (put rm dnm nr) rm)
              sub-m (cons ni acc) t)))
-        ((not (null repl))
+        ((and (not (null repl))
+              (or (not (has href-m dnm))
+                  (eq (xa-air-v-op-tag (xa-air-opt-subst-resolve repl sub-m 0)) 'var)))
          (let ((nr (xa-air-r18rf-op-rng repl rm)))
-           (xa-air-r18rf-fold-iv iv (fx+ i 1) n vt def-m (if (pairp nr) (put rm dnm nr) rm)
+           (xa-air-r18rf-fold-iv iv (fx+ i 1) n vt def-m href-m (if (pairp nr) (put rm dnm nr) rm)
              (put sub-m dnm repl) acc t)))
         (t
          (let ((nr (if (and one-d (equal dty "i64")) (xa-air-r18rf-inst-rng op as vt def-m rm) nil)))
-           (xa-air-r18rf-fold-iv iv (fx+ i 1) n vt def-m (if (pairp nr) (put rm dnm nr) rm)
+           (xa-air-r18rf-fold-iv iv (fx+ i 1) n vt def-m href-m (if (pairp nr) (put rm dnm nr) rm)
              sub-m (cons ins acc) chg)))))))
 
-(def- xa-air-r18rf-rpo (rpo (blks vec) bi preds-m idom vt def-m (nb i64) rm-entry out-rm-m sub-m edits chg)
+(def- xa-air-r18rf-rpo (rpo (blks vec) bi preds-m idom vt def-m href-m (nb i64) rm-entry out-rm-m sub-m edits chg)
   (if (null rpo) (list (xa-air-r2-apply-edits blks 0 nb edits nil) sub-m chg)
     (let* ((b (car rpo)) (blk (vec-ref blks b)) (iv (xa-air-blk-insts blk))
            (rm-in (if (fx= b 0) rm-entry (xa-air-r20-rf-edge-rm b blks bi preds-m def-m vt out-rm-m idom)))
            (rm0 (xa-air-r18rf-seed-params (xa-air-blk-params blk) rm-in))
-           (r (xa-air-r18rf-fold-iv iv 0 (vec-len iv) vt def-m rm0 sub-m nil nil))
+           (r (xa-air-r18rf-fold-iv iv 0 (vec-len iv) vt def-m href-m rm0 sub-m nil nil))
            (bchg (nth 3 r))
            (edits1 (if bchg (put edits b (xa-air-mk-blk b (xa-air-blk-name blk) (xa-air-blk-params blk)
                                            (nth 0 r) (xa-air-blk-term blk) (xa-air-blk-attrs blk))) edits)))
-      (xa-air-r18rf-rpo (cdr rpo) blks bi preds-m idom vt def-m nb rm-entry
+      (xa-air-r18rf-rpo (cdr rpo) blks bi preds-m idom vt def-m href-m nb rm-entry
         (put out-rm-m b (nth 1 r)) (nth 2 r) edits1 (or chg bchg)))))
 
 (def xa-air-opt-r18-range-fold-fn (fn)
@@ -2823,8 +2843,9 @@
            (preds-m (nth 0 pri)) (rpo (nth 1 pri)) (idom (nth 2 pri)))
       (if (not (fx= (xa-list-len rpo) nb)) fn
         (let* ((def-m (nth 0 (xa-air-r1-scan-blks blks 0 nb (map) (map) (map) (map))))
+               (href-m (xa-air-r18-href-blks blks 0 nb (map)))
                (rm0 (xa-air-r18rf-seed-params (xa-air-fn-params fn) (map)))
-               (r (xa-air-r18rf-rpo rpo blks bi preds-m idom vt def-m nb rm0 (map) (map) (map) nil)))
+               (r (xa-air-r18rf-rpo rpo blks bi preds-m idom vt def-m href-m nb rm0 (map) (map) (map) nil)))
           (if (not (nth 2 r)) fn
             (let* ((b1 (xa-air-opt-apply-subst-blks (nth 0 r) 0 nb (nth 1 r) nil))
                    (nf (xa-air-opt-rebuild-fn fn b1)))
