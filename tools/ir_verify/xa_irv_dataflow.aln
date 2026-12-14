@@ -2025,9 +2025,25 @@
              (v1 (get-or vids reg reg)))
         (fxand (xav-vid-match-mask-loop vids v1 v1 0 0) km)))))
 
+;; Scan backward in `[s, j]` from `(28 tmp tmp)` / `(10 tmp 0)` for `(31 tmp 7)` defining `tmp`, accumulating every
+;; intervening GPR write into `kill-m` (stopping on any call/syscall or any other write to `tmp`), returning `(values idx kill-m)`.
+(def- xav-fx-guard-find-and7 ((imap xai-inst-vec) (s i64) (j i64) (tmp i64) (kill-m i64)) -> (values i64 i64)
+  (if (fx< j s)
+    (values -1 kill-m)
+    (let* ((ins (at imap j))
+           (op (car ins)))
+      (cond
+        ((or (fx= op 9) (fx= op 53) (fx= op 59)) (values -1 kill-m))
+        ((and (fx= op 31) (fx= (nth 1 ins) tmp) (fx= (nth 2 ins) 7)) (values j kill-m))
+        (t
+         (let ((wm (xav-gpr-write-superset ins)))
+           (if (not (fx= (fxand wm (xav-bitm tmp)) 0))
+             (values -1 kill-m)
+             (xav-fx-guard-find-and7 imap s (fx- j 1) tmp (fxor kill-m wm)))))))))
+
 ;; Identify a fixnum tag-guard exit on basic block `[s, e)` proving `(reg & 7) == 0` along a single outgoing edge.
 ;; Handles `(5|6 "ne"|"e" tgt)` preceded by optional flag-preserving `(140 cc f) (141 f)` and either
-;; `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) (28 tmp tmp | 10 tmp 0)`.
+;; `[or tr r2] (13 tr 7)`, `[or tmp r2] (31 tmp 7)`, or `[or tmp r2] (31 tmp 7) ... (28 tmp tmp | 10 tmp 0)`.
 ;; Returns `(values fx-blk fx-mask)` where `fx-blk` is the ZF=1 successor block ID (`-1` if none); `eq0` seeds the copy
 ;; simulation with the registers proven equal at block entry (xav-amir-copy-eq), so copies made in predecessors count.
 (def xav-fx-guard-edge ((imap xai-inst-vec) (s i64) (e i64) (l2b xai-str-int-map) (fall-blk i64) eq0)
@@ -2065,13 +2081,14 @@
                 ;; Pattern B1: [(25 tmp r2)] (31 tmp 7) [(140 cc f) (141 f)] (5|6 "ne"|"e" tgt)
                 ((and (fx= (car ins1) 31) (fx= (nth 2 ins1) 7))
                  (values fx-blk (xav-fx-guard-mask imap s k (nth 1 ins1) kill-m eq0)))
-                ;; Pattern B2: [(25 tmp r2)] (31 tmp 7) (28 tmp tmp | 10 tmp 0) [(140 cc f) (141 f)] (5|6 "ne"|"e" tgt)
+                ;; Pattern B2: [(25 tmp r2)] (31 tmp 7) ... (28 tmp tmp | 10 tmp 0) [(140 cc f) (141 f)] (5|6 "ne"|"e" tgt)
                 ((and (fx>= k (fx+ s 1))
                       (or (and (fx= (car ins1) 28) (fx= (nth 1 ins1) (nth 2 ins1)))
-                          (and (fx= (car ins1) 10) (fx= (nth 2 ins1) 0)))
-                      (let ((ins2 (at imap (fx- k 1))))
-                        (and (fx= (car ins2) 31) (fx= (nth 1 ins2) (nth 1 ins1)) (fx= (nth 2 ins2) 7))))
-                 (values fx-blk (xav-fx-guard-mask imap s (fx- k 1) (nth 1 (at imap (fx- k 1))) kill-m eq0)))
+                          (and (fx= (car ins1) 10) (fx= (nth 2 ins1) 0))))
+                 (bind (j km) (xav-fx-guard-find-and7 imap s (fx- k 1) (nth 1 ins1) kill-m)
+                   (if (fx>= j s)
+                     (values fx-blk (xav-fx-guard-mask imap s j (nth 1 ins1) km eq0))
+                     (values -1 0))))
                 (t (values -1 0))))))))))
 
 ;; Exact x86-64 condition-code inversion for zero-extended `setcc` + `jcc` zero-guard refinement, or `""` if unknown.

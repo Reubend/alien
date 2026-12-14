@@ -1475,13 +1475,21 @@
 
 ;; Emit optional startup feature-detector calls encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
 (def xa-rt-detect-calls-onto (det-m acc)
-  (let* ((m (if (eq det-m t) 3 (if (numberp det-m) det-m 0)))
+  (let* ((m
+           (cond
+             ((eq det-m t) 3)
+             ((numberp det-m) det-m)
+             (t 0)))
          (a1 (if (not (fx= (fxand m 1) 0)) (xa-asm acc (call "m4b_detect_sse41")) acc)))
     (if (not (fx= (fxand m 2) 0)) (xa-asm a1 (call "m4b_detect_avx512vl_dq")) a1)))
 
 ;; Emit optional startup feature-detector helper bodies encoded in `det-m` (bit 0 = SSE4.1, bit 1 = AVX-512VL+DQ; `t` -> 3).
 (def xa-rt-detect-defs-onto (det-m acc)
-  (let* ((m (if (eq det-m t) 3 (if (numberp det-m) det-m 0)))
+  (let* ((m
+           (cond
+             ((eq det-m t) 3)
+             ((numberp det-m) det-m)
+             (t 0)))
          (a1 (if (not (fx= (fxand m 1) 0)) (xa-rt-detect-sse41-onto acc) acc)))
     (if (not (fx= (fxand m 2) 0)) (xa-rt-detect-avx512-onto a1) a1)))
 
@@ -2260,7 +2268,8 @@
         (error (cat "duplicate label in grounding table: " nm))
         (xa-m4b-lbl-pairs-to-tbl (cdr ps) (xa-lbl-put nm (nth 1 p) tbl))))))
 
-;; Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR before re-encoding.
+;; Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR before re-encoding.
+;; Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 (def- xa-m4b-user-ir-safe-p (insts)
   (cond
     ((null insts) t)
@@ -2270,9 +2279,17 @@
        (if (not (and (pairp ins) (numberp (car ins))))
          nil
          (let ((op (car ins)))
-           (if (or (and (fx>= op 46) (fx<= op 49)) (and (fx= op 191) (not (null (cdr ins)))))
-             nil
-             (xa-m4b-user-ir-safe-p (cdr insts)))))))))
+           (cond
+             ((and (fx>= op 46) (fx<= op 50)) nil)
+             ((fx= op 51) (if (null (cdr ins)) (xa-m4b-user-ir-safe-p (cdr insts)) nil))
+             ((fx= op 191)
+              (if (or (null (cdr ins))
+                      (and (pairp (cdr ins)) (null (cdr (cdr ins)))
+                           (numberp (nth 1 ins)) (not (f64p (nth 1 ins)))
+                           (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) 31)))
+                (xa-m4b-user-ir-safe-p (cdr insts))
+                nil))
+             (t (xa-m4b-user-ir-safe-p (cdr insts))))))))))
 
 ;; Merge local/re-encoded label entries from `src` over `dst` without mutating `dst`.
 (def- xa-m4b-merge-tbl-loop (ks src dst)

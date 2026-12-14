@@ -385,7 +385,8 @@
        (xav-fp-collect-lbl-pairs iv i n (cdr dobjs) (cons (list (nth 0 o) (nth 1 o)) acc))))
     (t (reverse acc))))
 
-;; Reject raw-byte/data emission ops (`46..49`, `191`) or malformed instructions in USER-MIR.
+;; Reject raw-byte/data emission ops (`46..50`) or malformed alignment/instruction forms in USER-MIR.
+;; Allows pure canonical NOP alignment ops `51` (`(51)`) and `191` (`(191)` or `(191 n)` with `0 <= n <= 31`).
 (def- xav-fp-user-insts-safe-p ((insts list)) -> bool
   (cond
     ((null insts) t)
@@ -395,11 +396,18 @@
        (if (not (and (pairp ins) (fixnump (car ins))))
          nil
          (let ((op (car ins)))
-           (if (or (and (fx>= op 46) (fx<= op 49)) (and (fx= op 191) (not (null (cdr ins)))))
-             nil
-             (xav-fp-user-insts-safe-p (cdr insts)))))))))
+           (cond
+             ((and (fx>= op 46) (fx<= op 50)) nil)
+             ((fx= op 51) (if (null (cdr ins)) (xav-fp-user-insts-safe-p (cdr insts)) nil))
+             ((fx= op 191)
+              (if (or (null (cdr ins))
+                      (and (pairp (cdr ins)) (null (cdr (cdr ins)))
+                           (fixnump (nth 1 ins)) (fx>= (nth 1 ins) 0) (fx<= (nth 1 ins) 31)))
+                (xav-fp-user-insts-safe-p (cdr insts))
+                nil))
+             (t (xav-fp-user-insts-safe-p (cdr insts))))))))))
 
-;; Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte ops (`46..49`, `191`).
+;; Extract `(flbl insts)` pairs from `USER-MIR`, validating list shape and rejecting raw-byte/malformed alignment ops.
 (def- xav-fp-extract-ufns ((umir any) (acc list)) -> (pair bool list)
   (cond
     ((null umir) (cons t (reverse acc)))
