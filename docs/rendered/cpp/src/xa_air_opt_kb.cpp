@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 264 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 265 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3929,6 +3929,17 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   );
 }
 
+/// xa-air-opt-ci64-big-imm-p except the free `l.and` mask 0xffffffff (x86-64 `mov r32, r32`): sharing adds spills.
+// local
+[[nodiscard]] AlVal xa_air_opt_ci64_imm_p(auto opnd, auto op) {
+  return al_and(
+    xa_air_opt_ci64_big_imm_p(opnd),
+    [&]() -> AlVal {
+      return (!(al_equal(op, "l.and") && (xa_air_v_op_arg1(opnd) == int64_t{4294967295LL})));
+    }
+  );
+}
+
 /// True when instruction `ins` is an eligible `i64` binop/cmp (excluding constant-form `l.add imm 0`).
 // local
 [[nodiscard]] AlVal xa_air_opt_ci64_inst_ok_p(auto ins, auto valtbl) {
@@ -4003,7 +4014,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
       const auto a0 = al_head(args);
       const auto a1 = al_nth(int64_t{1}, args);
       const auto r1 = [&]() -> AlVal {
-        if (al_truthy(xa_air_opt_ci64_big_imm_p(a0))) {
+        if (al_truthy(xa_air_opt_ci64_imm_p(a0, al_str(xa_air_inst_op(ins))))) {
           const auto k = xa_air_v_op_arg1(a0);
           const auto c = al_get(cnt_m, k);
           return al_cons(al_put(cnt_m, k, al_fx_add(al_if(al_is_null(c), [&]() { return int64_t{0}; }, [&]() { return c; }), int64_t{1})), al_if(al_is_null(c), [&]() { return al_cons(k, ord_rev); }, [&]() { return ord_rev; }));
@@ -4012,7 +4023,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
         }
       }();
       const auto r2 = [&]() -> AlVal {
-        if (al_truthy(xa_air_opt_ci64_big_imm_p(a1))) {
+        if (al_truthy(xa_air_opt_ci64_imm_p(a1, al_str(xa_air_inst_op(ins))))) {
           const auto k = xa_air_v_op_arg1(a1);
           const auto c = al_get(al_head(r1), k);
           return al_cons(al_put(al_head(r1), k, al_fx_add(al_if(al_is_null(c), [&]() { return int64_t{0}; }, [&]() { return c; }), int64_t{1})), al_if(al_is_null(c), [&]() { return al_cons(k, al_tail(r1)); }, [&]() { return al_tail(r1); }));
@@ -4078,8 +4089,8 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
       const auto args = xa_air_inst_args(ins);
       const auto a0 = al_head(args);
       const auto a1 = al_nth(int64_t{1}, args);
-      const auto v0 = al_if(al_truthy(xa_air_opt_ci64_big_imm_p(a0)), [&]() { return al_get(km, xa_air_v_op_arg1(a0)); }, [&]() { return nullptr; });
-      const auto v1 = al_if(al_truthy(xa_air_opt_ci64_big_imm_p(a1)), [&]() { return al_get(km, xa_air_v_op_arg1(a1)); }, [&]() { return nullptr; });
+      const auto v0 = al_if(al_truthy(xa_air_opt_ci64_imm_p(a0, al_str(xa_air_inst_op(ins)))), [&]() { return al_get(km, xa_air_v_op_arg1(a0)); }, [&]() { return nullptr; });
+      const auto v1 = al_if(al_truthy(xa_air_opt_ci64_imm_p(a1, al_str(xa_air_inst_op(ins)))), [&]() { return al_get(km, xa_air_v_op_arg1(a1)); }, [&]() { return nullptr; });
       const auto acc0 = [&]() -> AlVal {
         if ((!al_is_null(v0)) && (!(al_has(emitted, v0)))) {
           return al_cons(xa_air_mk_inst(
@@ -4318,9 +4329,9 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
 }
 
 /// AIR-L fixture of xa-air-opt-l-cse-imm64-fn: `ci_run` masks two words by 0x7FFFFFFF8 with no call between (one shared
-/// constant), `ci_call` masks before and after a call (each use keeps its immediate).
+/// constant), `ci_call` masks before and after a call, `ci_zx` masks by 0xffffffff (each use keeps its immediate).
 [[nodiscard]] AlVal xa_air_opt_ci64_st_src() {
-  return al_cat("(air-module ci64_st\n", "  (func ci_run ((x val (fix)) (y val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)) (y val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (u i64) (l.val.bits y))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (b i64) (l.and u (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_call ((x val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (q val) (call (sym ci_run) x x))\n", "      (= (k i64) (l.val.bits q))\n", "      (= (b i64) (l.and k (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r))))\n");
+  return al_cat("(air-module ci64_st\n", "  (func ci_run ((x val (fix)) (y val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)) (y val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (u i64) (l.val.bits y))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (b i64) (l.and u (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_call ((x val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (q val) (call (sym ci_run) x x))\n", "      (= (k i64) (l.val.bits q))\n", "      (= (b i64) (l.and k (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_zx ((x i64) (y i64)) -> (i64) (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x i64) (y i64)) (= (a i64) (l.and x (i 4294967295))) (= (b i64) (l.and y (i 4294967295)))\n", "      (= (c i64) (l.or a b)) (ret c))))\n");
 }
 
 /// xa-air-opt-l-cse-imm64-fn over a function list.
@@ -4336,7 +4347,7 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
 }
 
 /// Non-imm32 constant CSE self-test: the call-free pair shares one materialized constant, the pair split by a call
-/// shares none, and the rewritten module verifies. Returns the failing check names.
+/// and the 0xffffffff masks share none, and the rewritten module verifies. Returns the failing check names.
 [[nodiscard]] AlVal xa_air_opt_ci64_selftest() {
   const auto pr = xa_air_parse_str(xa_air_opt_ci64_st_src());
   if (al_truthy(xa_air_err_p(pr))) {
@@ -4359,6 +4370,10 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
         xa_air_opt_kb_st_check(
           (xa_air_opt_kb_st_ops(m, "ci_call", "l.add") == int64_t{0}),
           "ci64-no-constant-across-call"
+        ),
+        xa_air_opt_kb_st_check(
+          (xa_air_opt_kb_st_ops(m, "ci_zx", "l.add") == int64_t{0}),
+          "ci64-zext32-mask-not-shared"
         )
       ),
       nullptr

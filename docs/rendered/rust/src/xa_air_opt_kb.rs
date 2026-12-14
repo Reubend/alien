@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 264 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 265 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2736,6 +2736,16 @@ fn xa_air_opt_ci64_big_imm_p(opnd: Val) -> Val {
     }
 }
 
+/// xa-air-opt-ci64-big-imm-p except the free `l.and` mask 0xffffffff (x86-64 `mov r32, r32`): sharing adds spills.
+// local
+fn xa_air_opt_ci64_imm_p(opnd: Val, op: Val) -> Val {
+    if al_truthy(&(xa_air_opt_ci64_big_imm_p(opnd))) {
+        (!((op == "l.and") && (xa_air_v_op_arg1(opnd) == 4294967295)))
+    } else {
+        None
+    }
+}
+
 /// True when instruction `ins` is an eligible `i64` binop/cmp (excluding constant-form `l.add imm 0`).
 // local
 fn xa_air_opt_ci64_inst_ok_p(ins: Val, valtbl: Val) -> Val {
@@ -2798,7 +2808,7 @@ fn xa_air_opt_ci64_count(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, cnt_m: Va
             let args = xa_air_inst_args(ins);
             let a0 = head(args);
             let a1 = nth(1, args);
-            let r1 = if al_truthy(&(xa_air_opt_ci64_big_imm_p(a0))) {
+            let r1 = if al_truthy(&(xa_air_opt_ci64_imm_p(a0, xa_air_inst_op(ins).to_string()))) {
                 {
                     let k = xa_air_v_op_arg1(a0);
                     let c = cnt_m.get(k);
@@ -2810,7 +2820,7 @@ fn xa_air_opt_ci64_count(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, cnt_m: Va
             } else {
                 cons(cnt_m, ord_rev)
             };
-            let r2 = if al_truthy(&(xa_air_opt_ci64_big_imm_p(a1))) {
+            let r2 = if al_truthy(&(xa_air_opt_ci64_imm_p(a1, xa_air_inst_op(ins).to_string()))) {
                 {
                     let k = xa_air_v_op_arg1(a1);
                     let c = head(r1).get(k);
@@ -2858,8 +2868,16 @@ fn xa_air_opt_ci64_rw_insts(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, km: Va
             let args = xa_air_inst_args(ins);
             let a0 = head(args);
             let a1 = nth(1, args);
-            let v0 = (if al_truthy(&(xa_air_opt_ci64_big_imm_p(a0))) { km.get(xa_air_v_op_arg1(a0)) } else { None });
-            let v1 = (if al_truthy(&(xa_air_opt_ci64_big_imm_p(a1))) { km.get(xa_air_v_op_arg1(a1)) } else { None });
+            let v0 = if al_truthy(&(xa_air_opt_ci64_imm_p(a0, xa_air_inst_op(ins).to_string()))) {
+                km.get(xa_air_v_op_arg1(a0))
+            } else {
+                None
+            };
+            let v1 = if al_truthy(&(xa_air_opt_ci64_imm_p(a1, xa_air_inst_op(ins).to_string()))) {
+                km.get(xa_air_v_op_arg1(a1))
+            } else {
+                None
+            };
             let acc0 = if ((!v0.is_none()) && (!emitted.contains_key(v0))) {
                 cons(
                     xa_air_mk_inst(
@@ -3054,9 +3072,9 @@ pub fn xa_air_opt_l_cse_imm64_fn(fn_: Val) -> Val {
 }
 
 /// AIR-L fixture of xa-air-opt-l-cse-imm64-fn: `ci_run` masks two words by 0x7FFFFFFF8 with no call between (one shared
-/// constant), `ci_call` masks before and after a call (each use keeps its immediate).
+/// constant), `ci_call` masks before and after a call, `ci_zx` masks by 0xffffffff (each use keeps its immediate).
 pub fn xa_air_opt_ci64_st_src() -> Val {
-    concat("(air-module ci64_st\n", "  (func ci_run ((x val (fix)) (y val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)) (y val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (u i64) (l.val.bits y))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (b i64) (l.and u (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_call ((x val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (q val) (call (sym ci_run) x x))\n", "      (= (k i64) (l.val.bits q))\n", "      (= (b i64) (l.and k (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r))))\n")
+    concat("(air-module ci64_st\n", "  (func ci_run ((x val (fix)) (y val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)) (y val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (u i64) (l.val.bits y))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (b i64) (l.and u (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_call ((x val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (q val) (call (sym ci_run) x x))\n", "      (= (k i64) (l.val.bits q))\n", "      (= (b i64) (l.and k (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_zx ((x i64) (y i64)) -> (i64) (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x i64) (y i64)) (= (a i64) (l.and x (i 4294967295))) (= (b i64) (l.and y (i 4294967295)))\n", "      (= (c i64) (l.or a b)) (ret c))))\n")
 }
 
 /// xa-air-opt-l-cse-imm64-fn over a function list.
@@ -3069,7 +3087,7 @@ pub fn xa_air_opt_ci64_st_fns(fns: Val, acc: Val) -> Val {
 }
 
 /// Non-imm32 constant CSE self-test: the call-free pair shares one materialized constant, the pair split by a call
-/// shares none, and the rewritten module verifies. Returns the failing check names.
+/// and the 0xffffffff masks share none, and the rewritten module verifies. Returns the failing check names.
 pub fn xa_air_opt_ci64_selftest() -> Val {
     let pr = xa_air_parse_str(xa_air_opt_ci64_st_src());
     if al_truthy(&(xa_air_err_p(pr))) {
@@ -3086,7 +3104,8 @@ pub fn xa_air_opt_ci64_selftest() -> Val {
             vec![
                 xa_air_opt_kb_st_check((!head(xa_air_verify_mod(m)).is_none()), "ci64-out-verify"),
                 xa_air_opt_kb_st_check((xa_air_opt_kb_st_ops(m, "ci_run", "l.add") == 1), "ci64-call-free-pair-shared"),
-                xa_air_opt_kb_st_check((xa_air_opt_kb_st_ops(m, "ci_call", "l.add") == 0), "ci64-no-constant-across-call")
+                xa_air_opt_kb_st_check((xa_air_opt_kb_st_ops(m, "ci_call", "l.add") == 0), "ci64-no-constant-across-call"),
+                xa_air_opt_kb_st_check((xa_air_opt_kb_st_ops(m, "ci_zx", "l.add") == 0), "ci64-zext32-mask-not-shared")
             ],
             None
         )

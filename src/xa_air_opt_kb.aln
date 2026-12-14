@@ -1661,6 +1661,10 @@
        (let ((k (xa-air-v-op-arg1 opnd)))
          (and (xa-air-opt-kb-word-p k) (or (< k -2147483648) (> k 2147483647))))))
 
+;; xa-air-opt-ci64-big-imm-p except the free `l.and` mask 0xffffffff (x86-64 `mov r32, r32`): sharing adds spills.
+(def- xa-air-opt-ci64-imm-p (opnd op)
+  (and (xa-air-opt-ci64-big-imm-p opnd) (not (and (equal op "l.and") (= (xa-air-v-op-arg1 opnd) 4294967295)))))
+
 ;; True when instruction `ins` is an eligible `i64` binop/cmp (excluding constant-form `l.add imm 0`).
 (def- xa-air-opt-ci64-inst-ok-p (ins valtbl)
   (let* ((op (str (xa-air-inst-op ins)))
@@ -1683,11 +1687,11 @@
         (xa-air-opt-ci64-count insts (fx+ i 1) n valtbl cnt-m ord-rev)
         (let* ((args (xa-air-inst-args ins))
                (a0 (car args)) (a1 (nth 1 args))
-               (r1 (if (xa-air-opt-ci64-big-imm-p a0)
+               (r1 (if (xa-air-opt-ci64-imm-p a0 (str (xa-air-inst-op ins)))
                      (let* ((k (xa-air-v-op-arg1 a0)) (c (get cnt-m k)))
                        (cons (put cnt-m k (fx+ (if (null c) 0 c) 1)) (if (null c) (cons k ord-rev) ord-rev)))
                      (cons cnt-m ord-rev)))
-               (r2 (if (xa-air-opt-ci64-big-imm-p a1)
+               (r2 (if (xa-air-opt-ci64-imm-p a1 (str (xa-air-inst-op ins)))
                      (let* ((k (xa-air-v-op-arg1 a1)) (c (get (car r1) k)))
                        (cons (put (car r1) k (fx+ (if (null c) 0 c) 1)) (if (null c) (cons k (cdr r1)) (cdr r1))))
                      r1)))
@@ -1713,8 +1717,8 @@
         (xa-air-opt-ci64-rw-insts insts (fx+ i 1) n valtbl km emitted (cons ins acc))
         (let* ((args (xa-air-inst-args ins))
                (a0 (car args)) (a1 (nth 1 args))
-               (v0 (if (xa-air-opt-ci64-big-imm-p a0) (get km (xa-air-v-op-arg1 a0)) nil))
-               (v1 (if (xa-air-opt-ci64-big-imm-p a1) (get km (xa-air-v-op-arg1 a1)) nil))
+               (v0 (if (xa-air-opt-ci64-imm-p a0 (str (xa-air-inst-op ins))) (get km (xa-air-v-op-arg1 a0)) nil))
+               (v1 (if (xa-air-opt-ci64-imm-p a1 (str (xa-air-inst-op ins))) (get km (xa-air-v-op-arg1 a1)) nil))
                (acc0 (if (and (not (null v0)) (not (has emitted v0)))
                        (cons (xa-air-mk-inst (list (list v0 "i64")) "l.add" (list a0 '(imm-i 0)) nil (xa-air-inst-src ins) nil) acc)
                        acc))
@@ -1816,7 +1820,7 @@
         (if (null (cdr r)) fn (xa-air-opt-rebuild-fn-bi fn (car r) (xa-air-fn-blkidx fn)))))))
 
 ;; AIR-L fixture of xa-air-opt-l-cse-imm64-fn: `ci_run` masks two words by 0x7FFFFFFF8 with no call between (one shared
-;; constant), `ci_call` masks before and after a call (each use keeps its immediate).
+;; constant), `ci_call` masks before and after a call, `ci_zx` masks by 0xffffffff (each use keeps its immediate).
 (def xa-air-opt-ci64-st-src ()
   (cat
     "(air-module ci64_st\n"
@@ -1840,14 +1844,17 @@
     "      (= (b i64) (l.and k (i 34359738360)))\n"
     "      (= (c i64) (l.or a b))\n"
     "      (= (r val) (l.fix.word c) (attr tag0 t))\n"
-    "      (ret r))))\n"))
+    "      (ret r)))\n"
+    "  (func ci_zx ((x i64) (y i64)) -> (i64) (attrs (effects read write alloc move hp trap div))\n"
+    "    (block entry ((x i64) (y i64)) (= (a i64) (l.and x (i 4294967295))) (= (b i64) (l.and y (i 4294967295)))\n"
+    "      (= (c i64) (l.or a b)) (ret c))))\n"))
 
 ;; xa-air-opt-l-cse-imm64-fn over a function list.
 (def xa-air-opt-ci64-st-fns (fns acc)
   (if (null fns) (reverse acc) (xa-air-opt-ci64-st-fns (cdr fns) (cons (xa-air-opt-l-cse-imm64-fn (car fns)) acc))))
 
 ;; Non-imm32 constant CSE self-test: the call-free pair shares one materialized constant, the pair split by a call
-;; shares none, and the rewritten module verifies. Returns the failing check names.
+;; and the 0xffffffff masks share none, and the rewritten module verifies. Returns the failing check names.
 (def xa-air-opt-ci64-selftest ()
   (let ((pr (xa-air-parse-str (xa-air-opt-ci64-st-src))))
     (if (xa-air-err-p pr)
@@ -1859,7 +1866,8 @@
           (list
             (xa-air-opt-kb-st-check (not (null (car (xa-air-verify-mod m)))) "ci64-out-verify")
             (xa-air-opt-kb-st-check (fx= (xa-air-opt-kb-st-ops m "ci_run" "l.add") 1) "ci64-call-free-pair-shared")
-            (xa-air-opt-kb-st-check (fx= (xa-air-opt-kb-st-ops m "ci_call" "l.add") 0) "ci64-no-constant-across-call"))
+            (xa-air-opt-kb-st-check (fx= (xa-air-opt-kb-st-ops m "ci_call" "l.add") 0) "ci64-no-constant-across-call")
+            (xa-air-opt-kb-st-check (fx= (xa-air-opt-kb-st-ops m "ci_zx" "l.add") 0) "ci64-zext32-mask-not-shared"))
           nil)))))
 
 ;;; ============================================================================

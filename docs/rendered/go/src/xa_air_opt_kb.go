@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 264 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 265 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3212,6 +3212,17 @@ func xaAirOptCi64BigImmP(opnd any) any {
 	)
 }
 
+// xa-air-opt-ci64-big-imm-p except the free `l.and` mask 0xffffffff (x86-64 `mov r32, r32`): sharing adds spills.
+// local
+func xaAirOptCi64ImmP(opnd any, op any) any {
+	return alAnd(
+		xaAirOptCi64BigImmP(opnd),
+		func() any {
+			return (!(alEqual(op, "l.and") && (xaAirVOpArg1(opnd) == 4294967295)))
+		},
+	)
+}
+
 // True when instruction `ins` is an eligible `i64` binop/cmp (excluding constant-form `l.add imm 0`).
 // local
 func xaAirOptCi64InstOkP(ins any, valtbl any) any {
@@ -3285,7 +3296,7 @@ func xaAirOptCi64Count(insts []any, i int64, n int64, valtbl any, cntM any, ordR
 			a0 := alHead(args)
 			a1 := nth(1, args)
 			r1 := func() any {
-				if alTruthy(xaAirOptCi64BigImmP(a0)) {
+				if alTruthy(xaAirOptCi64ImmP(a0, alStr(xaAirInstOp(ins)))) {
 					k := xaAirVOpArg1(a0)
 					c := alGet(cntM, k)
 					return alCons(alPut(cntM, k, alWrap((func() any { if (c == nil) { return 0 }; return c }() + 1))), func() any { if (c == nil) { return alCons(k, ordRev) }; return ordRev }())
@@ -3294,7 +3305,7 @@ func xaAirOptCi64Count(insts []any, i int64, n int64, valtbl any, cntM any, ordR
 				}
 			}()
 			r2 := func() any {
-				if alTruthy(xaAirOptCi64BigImmP(a1)) {
+				if alTruthy(xaAirOptCi64ImmP(a1, alStr(xaAirInstOp(ins)))) {
 					k := xaAirVOpArg1(a1)
 					c := alGet(alHead(r1), k)
 					return alCons(alPut(alHead(r1), k, alWrap((func() any { if (c == nil) { return 0 }; return c }() + 1))), func() any { if (c == nil) { return alCons(k, alTail(r1)) }; return alTail(r1) }())
@@ -3345,8 +3356,8 @@ func xaAirOptCi64RwInsts(insts []any, i int64, n int64, valtbl any, km any, emit
 			args := xaAirInstArgs(ins)
 			a0 := alHead(args)
 			a1 := nth(1, args)
-			v0 := func() any { if alTruthy(xaAirOptCi64BigImmP(a0)) { return alGet(km, xaAirVOpArg1(a0)) }; return nil }()
-			v1 := func() any { if alTruthy(xaAirOptCi64BigImmP(a1)) { return alGet(km, xaAirVOpArg1(a1)) }; return nil }()
+			v0 := func() any { if alTruthy(xaAirOptCi64ImmP(a0, alStr(xaAirInstOp(ins)))) { return alGet(km, xaAirVOpArg1(a0)) }; return nil }()
+			v1 := func() any { if alTruthy(xaAirOptCi64ImmP(a1, alStr(xaAirInstOp(ins)))) { return alGet(km, xaAirVOpArg1(a1)) }; return nil }()
 			acc0 := func() any {
 				if ((!(v0 == nil)) && (!(alHas(emitted, v0)))) {
 					return alCons(xaAirMkInst(
@@ -3559,9 +3570,9 @@ func xaAirOptLCseImm64Fn(fn any) any {
 }
 
 // AIR-L fixture of xa-air-opt-l-cse-imm64-fn: `ci_run` masks two words by 0x7FFFFFFF8 with no call between (one shared
-// constant), `ci_call` masks before and after a call (each use keeps its immediate).
+// constant), `ci_call` masks before and after a call, `ci_zx` masks by 0xffffffff (each use keeps its immediate).
 func xaAirOptCi64StSrc() any {
-	return alCat("(air-module ci64_st\n", "  (func ci_run ((x val (fix)) (y val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)) (y val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (u i64) (l.val.bits y))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (b i64) (l.and u (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_call ((x val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (q val) (call (sym ci_run) x x))\n", "      (= (k i64) (l.val.bits q))\n", "      (= (b i64) (l.and k (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r))))\n")
+	return alCat("(air-module ci64_st\n", "  (func ci_run ((x val (fix)) (y val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)) (y val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (u i64) (l.val.bits y))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (b i64) (l.and u (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_call ((x val (fix))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val (fix)))\n", "      (= (w i64) (l.val.bits x))\n", "      (= (a i64) (l.and w (i 34359738360)))\n", "      (= (q val) (call (sym ci_run) x x))\n", "      (= (k i64) (l.val.bits q))\n", "      (= (b i64) (l.and k (i 34359738360)))\n", "      (= (c i64) (l.or a b))\n", "      (= (r val) (l.fix.word c) (attr tag0 t))\n", "      (ret r)))\n", "  (func ci_zx ((x i64) (y i64)) -> (i64) (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x i64) (y i64)) (= (a i64) (l.and x (i 4294967295))) (= (b i64) (l.and y (i 4294967295)))\n", "      (= (c i64) (l.or a b)) (ret c))))\n")
 }
 
 // xa-air-opt-l-cse-imm64-fn over a function list.
@@ -3574,7 +3585,7 @@ func xaAirOptCi64StFns(fns any, acc any) any {
 }
 
 // Non-imm32 constant CSE self-test: the call-free pair shares one materialized constant, the pair split by a call
-// shares none, and the rewritten module verifies. Returns the failing check names.
+// and the 0xffffffff masks share none, and the rewritten module verifies. Returns the failing check names.
 func xaAirOptCi64Selftest() any {
 	pr := xaAirParseStr(xaAirOptCi64StSrc())
 	if alTruthy(xaAirErrP(pr)) {
@@ -3592,6 +3603,7 @@ func xaAirOptCi64Selftest() any {
 				xaAirOptKbStCheck((!(alHead(xaAirVerifyMod(m)) == nil)), "ci64-out-verify"),
 				xaAirOptKbStCheck((xaAirOptKbStOps(m, "ci_run", "l.add") == 1), "ci64-call-free-pair-shared"),
 				xaAirOptKbStCheck((xaAirOptKbStOps(m, "ci_call", "l.add") == 0), "ci64-no-constant-across-call"),
+				xaAirOptKbStCheck((xaAirOptKbStOps(m, "ci_zx", "l.add") == 0), "ci64-zext32-mask-not-shared"),
 			},
 			nil,
 		)
