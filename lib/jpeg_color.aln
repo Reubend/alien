@@ -6,7 +6,7 @@
 (module jpeg_color
   (export parse-exif-orientation YccTabs make-ycc-tabs pick-color-mode
           render-color-strip-window render-color-strip-u8 concat-str-strips concat-u8-strips
-          assemble-jpeg-image decode-420-r5-direct
+          assemble-jpeg-image decode-420-r5-direct decode-420-scaled-r5-direct
           prog-idct-r5-hw-ok? prog-ac-r5-scan prog-dc-r5-scan prog-dc-scatter-r5! prog-render-420-r5 prog-render-420-r5-into!)
 
   (import result :as res)
@@ -993,6 +993,88 @@
                               (u8-vec-make (fx+ st-off 64) 0)
                               (u8-vec-make (fxshl cw 2) 0)
                               (u8-vec-make 0 0)))))))
+
+  ;; Renders rows r..rend-1 of one scaled 4:2:0 MCU strip (1:1 Y, Cb, Cr) straight to RGB24 via flt=9 bpp=3.
+  (def- render-420-scaled-rows! ((dst !u8-vec) (cur-s &u8-vec) (cpack !u8-vec) (my i64) (r i64) (rend i64)
+                                 (ms i64) (sw i64) (pw i64)) -> !u8-vec
+    (if (fx>= r rend)
+      dst
+      (let* ((y (fx+ (fx* my ms) r))
+             (doff (fx* y (fx* sw 3)))
+             (yoff (fx* r pw))
+             (cboff (fx+ (fx* ms pw) (fx* r (fxshl pw 1)))))
+        (if (fx= pw sw)
+          (let (((d1 !u8-vec) (u8-vec-png-unfilter-row 9 3 dst doff cur-s yoff cur-s cboff sw)))
+            (render-420-scaled-rows! d1 cur-s cpack my (fx+ r 1) rend ms sw pw))
+          (let* (((cp1 !u8-vec) (u8-vec-copy cpack 0 cur-s cboff sw))
+                 ((cp2 !u8-vec) (u8-vec-copy cp1 sw cur-s (fx+ cboff pw) sw))
+                 ((d1 !u8-vec) (u8-vec-png-unfilter-row 9 3 dst doff cur-s yoff cp2 0 sw)))
+            (render-420-scaled-rows! d1 cur-s cp2 my (fx+ r 1) rend ms sw pw))))))
+
+  ;; Zero-alloc streaming scaled 4:2:0 MCU-row loop (mode 1=1/2, 2=1/4, 3=1/8; reuses ONE L1-hot strip).
+  (def- jdec-420-scaled-r5-rows ((cfg JdecR5Cfg) (mode i64) (ms i64) (my i64)
+                                 (pos i64) (bb i64) (bc i64) (dc0 i64) (dc1 i64) (dc2 i64)
+                                 (cur-s !u8-vec) (dst !u8-vec)) -> (res/Result u8-vec str)
+    (let ((mrows (jdecr5cfg-mrows cfg)))
+      (if (fx>= my mrows)
+        (let* ((data (jdecr5cfg-data cfg)) (end (jdecr5cfg-end cfg)) (p-back (fx- pos (fxshr bc 3))))
+          (if (or (check-eoi-at data end p-back) (check-eoi-at data end pos))
+            (res/Ok (ops/freeze-u8-local dst))
+            (res/Err "")))
+        (let* ((st-off (jdecr5cfg-st-off cfg)) (pw (jdecr5cfg-pw cfg))
+               (sw (jdecr5cfg-w cfg)) (sh (jdecr5cfg-h cfg)) (mc (jdecr5cfg-mc cfg))
+               ((s0 !u8-vec) (put-s64-le! cur-s st-off pos))
+               ((s1 !u8-vec) (put-s64-le! s0 (fx+ st-off 8) bb))
+               ((s2 !u8-vec) (put-s64-le! s1 (fx+ st-off 16) bc))
+               ((s3 !u8-vec) (put-s64-le! s2 (fx+ st-off 24) dc0))
+               ((s4 !u8-vec) (put-s64-le! s3 (fx+ st-off 32) dc1))
+               ((s5 !u8-vec) (put-s64-le! s4 (fx+ st-off 40) dc2))
+               ((s6 !u8-vec) (u8-vec-png-unfilter-row 16 mode s5 pw (jdecr5cfg-data cfg)
+                                                      (jdecr5cfg-end cfg) (jdecr5cfg-tab cfg) st-off mc))
+               (done (get-s64-le s6 (fx+ st-off 48)))
+               (stat (get-s64-le s6 (fx+ st-off 56))))
+          (if (or (not (fx= done mc)) (not (fx= stat 0)))
+            (res/Err "")
+            (let* ((pos1 (get-s64-le s6 st-off))
+                   (bb1 (get-s64-le s6 (fx+ st-off 8)))
+                   (bc1 (get-s64-le s6 (fx+ st-off 16)))
+                   (dc01 (get-s64-le s6 (fx+ st-off 24)))
+                   (dc11 (get-s64-le s6 (fx+ st-off 32)))
+                   (dc21 (get-s64-le s6 (fx+ st-off 40)))
+                   ((d0 !u8-vec) (if (fx= my 0) (u8-vec-make (fx* (fx* sw sh) 3) 0) dst))
+                   (rend (imin ms (fx- sh (fx* my ms))))
+                   ((cp0 !u8-vec) (u8-vec-make (if (fx= pw sw) 0 (fxshl sw 1)) 0))
+                   ((d1 !u8-vec) (render-420-scaled-rows! d0 s6 cp0 my 0 rend ms sw pw)))
+              (jdec-420-scaled-r5-rows cfg mode ms (fx+ my 1) pos1 bb1 bc1 dc01 dc11 dc21 s6 d1)))))))
+
+  ;; Direct single-pass streaming scaled Baseline 4:2:0 YCbCr->RGB24 decoder (scale in {2, 4, 8}, zero full-frame planes).
+  ;; Returns (Ok rgb-u8-vec) on complete EOI-verified decode, or (Err "") to fall back to jpeg_thumb scalar path.
+  (def decode-420-scaled-r5-direct ((data str) (pos i64) (end i64) (w i64) (h i64) (scale i64)
+                                    (dc0 i64-vec) (ac0 i64-vec) (dc1 i64-vec) (ac1 i64-vec)
+                                    (qy i64-vec) (qc i64-vec)) -> (res/Result u8-vec str)
+    (let ((mode (cond ((fx= scale 2) 1) ((fx= scale 4) 2) ((fx= scale 8) 3) (t 0))))
+      (if (or (fx= mode 0) (fx< w 16) (fx> w 65535) (fx< h 16) (fx> h 65535)
+              (fx< pos 0) (fx< end pos) (fx> end (len data))
+              (fx< (i64-vec-len dc0) 2336) (fx< (i64-vec-len ac0) 2336)
+              (fx< (i64-vec-len dc1) 2336) (fx< (i64-vec-len ac1) 2336)
+              (fx< (i64-vec-len qy) 64) (fx< (i64-vec-len qc) 64))
+        (res/Err "")
+        (let* ((ms (fxshr 16 mode))
+               (mc (fxshr (fx+ w 15) 4))
+               (mrows (fxshr (fx+ h 15) 4))
+               (sw (fx/ (fx+ w (fx- scale 1)) scale))
+               (sh (fx/ (fx+ h (fx- scale 1)) scale))
+               (pw (fx* mc ms))
+               (st-off (fx* pw (fx* 3 ms))))
+          (if (or (fx< sw 1) (fx> sw pw) (fx< sh 1)
+                  (not (qtab-s16-ok? qy 0)) (not (qtab-s16-ok? qc 0))
+                  (fx> (fx* (fx* sw sh) 3) (ops/max-u8-vec-bytes)))
+            (res/Err "")
+            (let* ((tab (build-jdec-r5-tab dc0 ac0 dc1 ac1 qy qc))
+                   (cfg (make-jdecr5cfg data end sw sh pw pw sh mc mrows st-off tab)))
+              (jdec-420-scaled-r5-rows cfg mode ms 0 pos 0 0 0 0 0
+                                       (u8-vec-make (fx+ st-off 64) 0)
+                                       (u8-vec-make 0 0))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Wave 20: R5 flt=19 Progressive JPEG AC First/Refine + Batched Strip AVX2 IDCT

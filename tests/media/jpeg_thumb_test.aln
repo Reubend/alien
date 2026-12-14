@@ -442,6 +442,43 @@
       (check (fx= (len (jth/idct-scaled-prog-plane (i32-vec-make 0 0) empty-v 4 4 2)) 0) "idct-scaled-prog-plane short inputs safe")))
   0)
 
+;; Verifies R5 flt=16 modes 1/2/3 (1/2, 1/4, 1/8) match scalar SWAR path bit-exact on mult-16 and odd 4:2:0 dims.
+(def- check-r5-vs-sw-scale ((j str) (sc i64) (tag str)) -> i64 (!io)
+  (let* ((lim (img/image-default-limits))
+         (im-hw (unwrap-ok (jth/jpeg-decode-scaled j sc lim) (cat tag " hw")))
+         (w (img/image-width im-hw))
+         (h (img/image-height im-hw))
+         (min-w (fx+ (fx+ (fx* (fx* (fx/ (fx+ (fx* w sc) 15) 16) (fx/ (fx+ (fx* h sc) 15) 16)) 384)
+                          (fx* (fx* w h) 3))
+                     16384))
+         (pr-sw (unwrap-ok (jth/jpeg-decode-scaled-work j sc lim (if (fx> min-w (len j)) min-w (fx+ (len j) 1)))
+                           (cat tag " sw")))
+         (b-hw (img/image-bytes im-hw))
+         (b-sw (img/image-bytes (car pr-sw))))
+    (check (equal (bytes-from-tvec b-hw 0 (u8-vec-len b-hw))
+                  (bytes-from-tvec b-sw 0 (u8-vec-len b-sw)))
+           (cat tag " hw==sw bit-exact")))
+  0)
+
+;; Tests R5 scaled 4:2:0 decode across mult-16 (64x48, 96x64) and odd non-mult-16 (17x19, 33x29, 97x65) dims at 1/1..1/8.
+(def- test-r5-scaled-parity () -> i64 (!io)
+  (let ((dims '((17 . 19) (33 . 29) (64 . 48) (97 . 65))))
+    (test-r5-dims-loop dims))
+  0)
+
+;; Loops over (w . h) dimensions verifying 1/1, 1/2, 1/4, and 1/8 bit-exact parity between R5 and scalar paths.
+(def- test-r5-dims-loop ((ds (list (pair i64 i64)))) -> i64 (!io)
+  (if (null ds)
+    0
+    (let* ((d (car ds)) (w (car d)) (h (cdr d))
+           (j (make-test-jpeg w h 3 'y420))
+           (tag (cat (str w) (cat "x" (str h)))))
+      (check-r5-vs-sw-scale j 1 (cat tag " 1/1"))
+      (check-r5-vs-sw-scale j 2 (cat tag " 1/2"))
+      (check-r5-vs-sw-scale j 4 (cat tag " 1/4"))
+      (check-r5-vs-sw-scale j 8 (cat tag " 1/8"))
+      (test-r5-dims-loop (cdr ds)))))
+
 ;; Entrypoint executing all Wave 13 Part B thumbnail tests and returning "MEDIA_JPEG_THUMB_OK".
 (def main () -> str (!io)
   (test-thumb-geom)
@@ -450,4 +487,5 @@
   (test-exif-orientations)
   (test-composed-budgets)
   (test-adversarial-regressions)
+  (test-r5-scaled-parity)
   "MEDIA_JPEG_THUMB_OK")

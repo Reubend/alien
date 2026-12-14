@@ -1447,8 +1447,19 @@
     (chk-canary p2 16448 16512 165 "w39a 2lit tail")
     (sha256 (cat (u8->str pm) (cat (u8->str pm-hi) (cat (u8->str p2) st))))))
 
+;; Verifies flt=16 scaled modes (0..3) reject mode=4, unaligned pw, short st_off, and nmcu > pw/ms cleanly.
+(def- test-flt16-scaled-oob () -> i64 (!try)
+  (let ((tab (u8-vec-make 19456 0))
+        (raw "abcdefgh"))
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 4 (u8-vec-make 512 0) 16 raw 8 tab 384 1)) "flt16 mode=4 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 1 (u8-vec-make 512 0) 12 raw 8 tab 288 1)) "flt16 mode=1 unaligned pw=12 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 2 (u8-vec-make 256 0) 8 raw 8 tab 95 2)) "flt16 mode=2 short st_off=95 < 96 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 3 (u8-vec-make 256 0) 4 raw 8 tab 24 3)) "flt16 mode=3 nmcu=3 > pw/2 OOB"))
+  0)
+
 ;; Entry point: runs all R5 suites + Wave 18 extended ops + Wave 39/40 NEON regressions + GC clone stress and returns hex digest.
 (def main () -> str (!io !try)
+  (test-flt16-scaled-oob)
   (let* ((d1 (test-png))
          (d2 (test-vp8l))
          (d3 (test-idct))

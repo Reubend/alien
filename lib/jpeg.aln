@@ -599,7 +599,7 @@
                         (ctx jscan/ScanCtx) (c0 !i32-vec) (c1 !i32-vec)
                         (c2 !i32-vec) (c3 !i32-vec)) -> (res/Result BaseMultiRes str)
     (let ((fast-r
-            (if (and (fx< rem-work 0) (fast-420-r5-ok? st1 ctx))
+            (if (and (or (fx< rem-work 0) (fx>= rem-work n)) (fast-420-r5-ok? st1 ctx))
               (let* ((td0 (i64-vec-ref (jscan/scanctx-sc-td ctx) 0))
                      (ta0 (i64-vec-ref (jscan/scanctx-sc-ta ctx) 0))
                      (td1 (i64-vec-ref (jscan/scanctx-sc-td ctx) 1))
