@@ -321,10 +321,20 @@
     (if (fx>= c (sh-ncols sh)) (apply vec (reverse acc))
       (mapped-loop d sh stored (fx+ c 1) rowid (cons (mapped-value d sh stored c rowid) acc))))
 
+  ;; True when a Shape's metadata vectors cover ncols (seals forged Shape OOB traps).
+  (def- shape-valid? ((sh Shape)) -> bool
+    (let ((nc (sh-ncols sh))
+          (fl (len (sh-fields sh))))
+      (or (fx< nc 0)
+          (and (fx>= (len (sh-real sh)) nc)
+               (fx>= (len (sh-defaults sh)) nc)
+               (or (fx= fl 0) (fx>= fl nc))))))
+
   ;; Table row of the record payload [p, p+plen) under shape sh (rowid feeds an INTEGER PRIMARY KEY
   ;; alias), or nil when the record is corrupt. Identity shapes decode in one pass.
   (def decode-record ((d Dec) (sh Shape) (s str) (p i64) (plen i64) (rowid int)) -> (? (vec SqliteValue))
-    (cond ((fx< (sh-ncols sh) 0) (decode-fields d s p plen))
+    (cond ((not (shape-valid? sh)) nil)
+          ((fx< (sh-ncols sh) 0) (decode-fields d s p plen))
           ((fx> (len (sh-fields sh)) 0)
            (let ((stored (decode-fields d s p plen))) (if (null stored) nil (mapped-loop d sh stored 0 rowid nil))))
           (t (bind ((hp i64) (hend i64)) (header-span s p plen)

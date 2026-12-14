@@ -877,15 +877,18 @@
           (using-conds-jmap (cdr names) lmap rs
                             (cons (mk-cmp 7 (BCol 0 (car (car lm)) (cdr (car lm))) (BCol 0 (car (car rm)) (cdr (car rm)))) acc))))))
 
-  ;; Conjuncts of AND trees, in order.
-  (def- (split-and val) ((e (BExpr val)) (acc (list (BExpr val)))) -> (list (BExpr val))
-    (match e
-      ((BAnd a b) (split-and b (split-and a acc)))
-      (_ (append acc (list e)))))
+  ;; Iterative O(N) / O(1)-stack worklist flattening nested BAnd trees onto reversed accumulator acc.
+  (def- (split-and-rev val) ((work (list (BExpr val))) (acc (list (BExpr val)))) -> (list (BExpr val))
+    (if (null work)
+      acc
+      (match (car work)
+        ((BAnd a b) (split-and-rev (cons a (cons b (cdr work))) acc))
+        (e (split-and-rev (cdr work) (cons e acc))))))
 
-  ;; Conjuncts of a list of predicates.
+  ;; Conjuncts of a list of predicates in left-to-right order in O(N).
   (def (split-and-list val) ((es (list (BExpr val))) (acc (list (BExpr val)))) -> (list (BExpr val))
-    (if (null es) acc (split-and-list (cdr es) (split-and (car es) acc))))
+    (let ((out (reverse (split-and-rev es nil))))
+      (if (null acc) out (append acc out))))
 
   ;; Smallest and largest depth-0 column index in e (lo > hi when there are none); -2 marks a subquery.
   (struct Span (lo i64) (hi i64) (sub bool))

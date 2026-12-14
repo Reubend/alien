@@ -5396,11 +5396,53 @@
                                                            sc-fj (pvec-push (pvec-empty) 0) 4 0 t nil 2500 0)))))
     (and d2q1-ok fj-base-ok top0-ok)))
 
+;; Verify Dec64 scale>9 bounds, cross-type numeric hash-join parity, and order-independent int+float SUM/AVG.
+(def- audit-dec64-join-agg-ok () -> bool
+  (let* ((cfg (dw.schema/dw-default-config))
+         (ice-rej (and (result/err-p (dw.codec_iceberg/dw-iceberg-parse-type "decimal(18,10)"))
+                       (result/err-p (dw.codec_iceberg/dw-iceberg-parse-type "decimal(18,18)"))
+                       (result/ok-p (dw.codec_iceberg/dw-iceberg-parse-type "decimal(18,9)"))))
+         (cmp-ok (and (fx> (dw.schema/dw-val-cmp (dw.schema/DwValDec64 5 10) (dw.schema/DwValDec64 -5 9)) 0)
+                      (fx> (dw.schema/dw-val-cmp (dw.schema/DwValDec64 1 0) (dw.schema/DwValDec64 1 12)) 0)
+                      (dw.schema/dw-val-eq (dw.schema/DwValI64 1) (dw.schema/DwValF64 1.0))))
+         (k0 (pvec-push (pvec-empty) 0))
+         (d-no-match (match (dw.exec_join/dw-exec-hash-join-rows (dw.plan/JoinInner) cfg
+                              (list (pvec-push (pvec-empty) (dw.schema/DwValDec64 -5 9)))
+                              (list (pvec-push (pvec-empty) (dw.schema/DwValDec64 5 10))) 1 k0 k0 nil)
+                       ((result/Ok rs) (null rs)) (_ nil)))
+         (mix-inner (match (dw.exec_join/dw-exec-hash-join-rows (dw.plan/JoinInner) cfg
+                             (list (pvec-push (pvec-empty) (dw.schema/DwValI64 1))
+                                   (pvec-push (pvec-empty) (dw.schema/DwValDec64 100 2)))
+                             (list (pvec-push (pvec-empty) (dw.schema/DwValF64 1.0))) 1 k0 k0 nil)
+                      ((result/Ok rs) (fx= (len rs) 2)) (_ nil)))
+         (mix-anti (match (dw.exec_join/dw-exec-hash-join-rows (dw.plan/JoinNullAwareAnti) cfg
+                            (list (pvec-push (pvec-empty) (dw.schema/DwValI64 1)))
+                            (list (pvec-push (pvec-empty) (dw.schema/DwValF64 1.0))) 1 k0 k0 nil)
+                     ((result/Ok rs) (null rs)) (_ nil)))
+         (r-if (list (pvec-push (pvec-empty) (dw.schema/DwValI64 2)) (pvec-push (pvec-empty) (dw.schema/DwValF64 1.5))))
+         (r-fi (list (pvec-push (pvec-empty) (dw.schema/DwValF64 1.5)) (pvec-push (pvec-empty) (dw.schema/DwValI64 2))))
+         (s-ag (pvec-push (pvec-push (pvec-empty) (dw.plan/make-dwaggspec (dw.plan/AggSum) 0 nil "s"))
+                          (dw.plan/make-dwaggspec (dw.plan/AggAvg) 0 nil "a")))
+         (agg-sym (and (match (dw.exec_agg/dw-exec-agg-general r-if (pvec-empty) s-ag)
+                         ((result/Ok rs)
+                          (and (fx= (len rs) 1)
+                               (dw.schema/dw-val-eq (pvec-ref (car rs) 0) (dw.schema/DwValF64 3.5))
+                               (dw.schema/dw-val-eq (pvec-ref (car rs) 1) (dw.schema/DwValF64 1.75))))
+                         (_ nil))
+                       (match (dw.exec_agg/dw-exec-agg-general r-fi (pvec-empty) s-ag)
+                         ((result/Ok rs)
+                          (and (fx= (len rs) 1)
+                               (dw.schema/dw-val-eq (pvec-ref (car rs) 0) (dw.schema/DwValF64 3.5))
+                               (dw.schema/dw-val-eq (pvec-ref (car rs) 1) (dw.schema/DwValF64 1.75))))
+                         (_ nil)))))
+    (and ice-rej cmp-ok d-no-match mix-inner mix-anti agg-sym)))
+
 ;; Suite 34: Scan/zone-map/join/Arrow/optimizer/window adversarial hardening regressions.
 (def- test-audit-exec-codec-hardening () -> i64 !io
   (check "audit-exec-codec-hardening"
          (and (audit-scan-zone-ok) (audit-join-arrow-ok) (audit-like-agg-dec-ok)
-              (audit-opt-win-stack-ok) (audit-wasm-stack-and-snappy-bomb-ok) (audit-d2q1-and-fj-ok))))
+              (audit-opt-win-stack-ok) (audit-wasm-stack-and-snappy-bomb-ok) (audit-d2q1-and-fj-ok)
+              (audit-dec64-join-agg-ok))))
 
 ;; Execute all 34 DW test suites using a single per-run temporary root directory.
 (def- run-all-suites ((tmp-root str)) -> i64 (!io !fs !fs-ro !actors !exec !try)

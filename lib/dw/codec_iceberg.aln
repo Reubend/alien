@@ -168,6 +168,8 @@
                 (res/Err (s/DwErrCorrupt (cat "invalid Iceberg decimal(P,S): " tn))))
                ((fx> prec 18)
                 (res/Err (s/DwErrUnsupported (cat "Iceberg decimal precision > 18 unsupported by DwDec64: " tn))))
+               ((fx> sc 9)
+                (res/Err (s/DwErrUnsupported (cat "Iceberg decimal scale > 9 unsupported by DwDec64: " tn))))
                (t (res/Ok (s/DwDec64 sc))))))))
       (t (res/Err (s/DwErrUnsupported (cat "unsupported Iceberg type: " tn))))))
 
