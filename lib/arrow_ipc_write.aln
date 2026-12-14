@@ -533,14 +533,14 @@
       (let ((v (at loads i)))
         (if (fx< v bv) (min-buf-load loads (fx+ i 1) nb i v) (min-buf-load loads (fx+ i 1) nb bi bv)))))
 
-  ;; Packs LPT-sorted (idx . Buf) pairs greedily into nb balanced worker buckets of (src off len).
+  ;; Packs LPT-sorted (idx . Buf) pairs greedily into nb balanced worker buckets of typed EncSpec descriptors.
   (def- pack-enc-buckets ((xs (list (pair i64 m/Buf))) (nb i64) (loads (vec i64))
-                          (bidxs (vec (list i64))) (bspecs (vec (list (tuple str i64 i64)))))
-    -> (pair (vec (list i64)) (vec (list (tuple str i64 i64))))
+                          (bidxs (vec (list i64))) (bspecs (vec (list z4/EncSpec))))
+    -> (pair (vec (list i64)) (vec (list z4/EncSpec)))
     (if (null xs) (cons bidxs bspecs)
       (let* ((it (car xs)) (idx (car it)) (b (cdr it)) (bl (m/buf-len b))
              (k (min-buf-load loads 1 nb 0 (at loads 0)))
-             (spec (vec (m/buf-src b) (m/buf-off b) bl)))
+             (spec (z4/make-encspec (m/buf-src b) (m/buf-off b) bl)))
         (pack-enc-buckets (cdr xs) nb
           (vec-set loads k (fx+ (at loads k) bl))
           (vec-set bidxs k (cons idx (at bidxs k)))
@@ -567,8 +567,8 @@
       (let ((pr (at brs k)))
         (scatter-enc-buckets bidxs brs (fx+ k 1) nb (scatter-enc-one (at bidxs k) (car pr) (cdr pr) out)))))
 
-  ;; LZ4 frames of buffers: skips empty/tiny buffers without worker dispatch; >= 12 buffers pack into 8 LPT worker
-  ;; buckets writing directly into one packed !u8-vec + one AVX2 bytes-from-tvec per worker; smaller batches run LPT pmap-vec.
+  ;; LZ4 frames of buffers: skips empty/tiny buffers without worker dispatch; >= 12 buffers pack into min(count, 32) LPT
+  ;; worker buckets writing into one packed !u8-vec + one AVX2 bytes-from-tvec per worker; smaller batches run LPT pmap-vec.
   (def- frames ((bs (vec m/Buf))) -> (vec (r/Result m/Buf str))
     (let ((n (len bs)))
       (if (fx= n 0) (vec)
@@ -580,11 +580,11 @@
              (frames-active-seq act (vec-make n (r/Ok (m/empty-buf)))))
             ((and (fx>= acnt 12) (fx<= acnt 512))
              (let* ((ordered (sort-buf-lpt act nil))
-                    (nb 8)
+                    (nb (if (fx< acnt 32) acnt 32))
                     (pk (pack-enc-buckets ordered nb (vec-make nb 0) (vec-make nb nil) (vec-make nb nil)))
                     (bidxs (car pk))
                     (bspecs (cdr pk))
-                    (brs (pmap-vec (lambda ((bk (list (tuple str i64 i64))))
+                    (brs (pmap-vec (lambda ((bk (list z4/EncSpec)))
                                      -> (pair str (list (tuple i64 i64 (r/Result str str))))
                                      (z4/compress-bucket-packed bk)) bspecs)))
                (scatter-enc-buckets bidxs brs 0 nb (vec-make n (r/Ok (m/empty-buf))))))

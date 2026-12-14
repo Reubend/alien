@@ -446,8 +446,8 @@
          (r/err-p (z4/frame-decompress-range "short" -1 20 100))
          (r/err-p (z4/frame-range-if-smaller "short" 0 100))
          (r/err-p (z4/frame-range-if-smaller "short" -1 50))
-         (let ((db (z4/decompress-bucket-packed (list (vec "" 0 100 100))))
-               (cb (z4/compress-bucket-packed (list (vec "short" 0 100)))))
+         (let ((db (z4/decompress-bucket-packed (list (z4/make-decspec "" 0 100 100))))
+               (cb (z4/compress-bucket-packed (list (z4/make-encspec "short" 0 100)))))
            (and (fx= (len (car db)) 0) (r/err-p (at (car (cdr db)) 2))
                 (fx= (len (car cb)) 0) (r/err-p (at (car (cdr cb)) 2)))))))
 

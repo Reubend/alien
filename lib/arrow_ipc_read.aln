@@ -174,26 +174,26 @@
       (let ((v (at loads i)))
         (if (fx< v bv) (min-load-idx loads (fx+ i 1) nb i v) (min-load-idx loads (fx+ i 1) nb bi bv)))))
 
-  ;; Packs LPT-sorted (idx . Job) pairs greedily into nb balanced buckets of (idx . (src pos end cost)).
+  ;; Packs LPT-sorted (idx . Job) pairs greedily into nb balanced buckets of typed DecSpec descriptors.
   (def- pack-lz4-buckets ((xs (list (pair i64 Job))) (nb i64) (loads (vec i64))
-                          (bidxs (vec (list i64))) (bspecs (vec (list (tuple str i64 i64 i64)))))
-    -> (pair (vec (list i64)) (vec (list (tuple str i64 i64 i64))))
+                          (bidxs (vec (list i64))) (bspecs (vec (list z4/DecSpec))))
+    -> (pair (vec (list i64)) (vec (list z4/DecSpec)))
     (if (null xs) (cons bidxs bspecs)
       (let* ((it (car xs)) (idx (car it)) (j (cdr it))
              (k (min-load-idx loads 1 nb 0 (at loads 0)))
              (p (job-pos j)) (n (job-len j)) (cost (job-cost j))
-             (spec (vec (job-src j) (fx+ p 8) (fx+ p n) cost)))
+             (spec (z4/make-decspec (job-src j) (fx+ p 8) (fx+ p n) cost)))
         (pack-lz4-buckets (cdr xs) nb
           (vec-set loads k (fx+ (at loads k) (fx+ cost n)))
           (vec-set bidxs k (cons idx (at bidxs k)))
           (vec-set bspecs k (cons spec (at bspecs k)))))))
 
   ;; Scatters one packed bucket's (big-str . descriptors) into out as zero-copy m/Buf slices, checking declared lengths.
-  (def- scatter-lz4-one ((idxs (list i64)) (specs (list (tuple str i64 i64 i64))) (big str)
+  (def- scatter-lz4-one ((idxs (list i64)) (specs (list z4/DecSpec)) (big str)
                          (items (list (tuple i64 i64 (r/Result str str))))
                          (out (!vec (r/Result m/Buf str)))) -> (!vec (r/Result m/Buf str))
     (if (or (null idxs) (null specs) (null items)) out
-      (let* ((cost (at (car specs) 3))
+      (let* ((cost (z4/decspec-lim (car specs)))
              (it (car items))
              (off (at it 0)) (ln (at it 1))
              (v (if (fx>= off 0)
@@ -204,7 +204,7 @@
         (scatter-lz4-one (cdr idxs) (cdr specs) big (cdr items) (vec-set out (car idxs) v)))))
 
   ;; Scatters all packed bucket decompression results back into original job slots.
-  (def- scatter-lz4-buckets ((bidxs (vec (list i64))) (bspecs (vec (list (tuple str i64 i64 i64))))
+  (def- scatter-lz4-buckets ((bidxs (vec (list i64))) (bspecs (vec (list z4/DecSpec)))
                              (brs (vec (pair str (list (tuple i64 i64 (r/Result str str)))))) (k i64) (nb i64)
                              (out (!vec (r/Result m/Buf str)))) -> (vec (r/Result m/Buf str))
     (if (fx>= k nb) out
@@ -232,7 +232,7 @@
                     (pk (pack-lz4-buckets ordered nb (vec-make nb 0) (vec-make nb nil) (vec-make nb nil)))
                     (bidxs (car pk))
                     (bspecs (cdr pk))
-                    (brs (pmap-vec (lambda ((bk (list (tuple str i64 i64 i64))))
+                    (brs (pmap-vec (lambda ((bk (list z4/DecSpec)))
                                      -> (pair str (list (tuple i64 i64 (r/Result str str))))
                                      (z4/decompress-bucket-packed bk)) bspecs)))
                (scatter-lz4-buckets bidxs bspecs brs 0 nb (vec-take out0 n))))

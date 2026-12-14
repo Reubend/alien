@@ -264,6 +264,18 @@
       (progn (print (cat "RAISE " name ": " (format-sexp (at res 1)))) nil))))
 
 ;; Runs every case (all of them, so one run reports every failure).
+
+;; LZ4 match finder keeps reference ratio: period-65535 data (base and liblz4: 69,656 B) and a 256 KiB random prefix
+;; followed by repeated log text (base: 270,270 B) must stay compressed; exponential skipping stored them raw or +20%.
+(def- lz4-ratio-parity-check? () -> bool
+  (let* ((per (rep-str-loop (pseudo-incomp 0 65535 1 (strbuf-new 65535)) 16 (strbuf-new 1048560)))
+         (log (sub (rep-str-loop "ts=2026-12-14 level=info msg=\"request handled\" status=200 " 80 (strbuf-new 6000)) 0 4000))
+         (pre (cat (pseudo-incomp 0 262144 3 (strbuf-new 262144)) (rep-str-loop log 196 (strbuf-new 784000))))
+         (z1 (z4/fast-block per)) (z2 (z4/fast-block pre)))
+    (and (fx< (len z1) 131072) (fx< (len z2) 290000)
+         (match (lz4/block-decompress-limit z1 (len per)) ((r/Ok o) (equal o per)) (_ nil))
+         (match (lz4/block-decompress-limit z2 (len pre)) ((r/Ok o) (equal o pre)) (_ nil)))))
+
 (def- run-all ((cs (list (pair str (fn () bool)))) (ok bool)) -> bool (!io !try)
   (if (null cs) ok (run-all (cdr cs) (and (check (car (car cs)) (cdr (car cs))) ok))))
 
@@ -571,6 +583,45 @@
          (ok-offs (and (r/err-p (rd/validate-array bad32-arr)) (r/err-p (rd/validate-array bad64-arr)))))
     (and ok-abort ok-range ok-packed ok-offs)))
 
+;; Verifies dec-fast inline long-match mstate (19..273B at dist==4, 16, >32K) and 32-bucket EncSpec/DecSpec O(1) stack.
+(def- lz4-long-match-and-32-buckets-check? () -> bool
+  (let* ((d4-run (rep-str-loop "ABCD" 50 (strbuf-new 200)))
+         (d16-run (rep-str-loop "0123456789abcdef" 15 (strbuf-new 240)))
+         (far-blk (rep-str-loop "far_match_payload_32_bytes_here!" 4 (strbuf-new 128)))
+         (gap (pseudo-incomp 0 40000 73 (strbuf-new 40000)))
+         (mix (cat "HEAD" d4-run "MID1" d16-run far-blk gap far-blk "TAIL_OK!"))
+         (ok-long
+          (match (z4/frame mix)
+            ((r/Err _) nil)
+            ((r/Ok fr)
+             (match (z4/frame-decompress-range (cat "PPPP" fr "QQQQ") 4 (fx+ 4 (len fr)) (len mix))
+               ((r/Ok out) (equal out mix))
+               (_ nil)))))
+         ;; 18 batches x 2 columns = 36 active buffers -> exercises nb=32 packed EncSpec buckets + nb=8 DecSpec buckets.
+         (n 2048)
+         (i64-bytes (pseudo-incomp 0 (fx* n 8) 31 (strbuf-new (fx* n 8))))
+         (c-i64 (m/make-array (m/TInt 64 t) n 0 (m/empty-buf) (m/make-buf i64-bytes 0 (len i64-bytes)) (m/empty-buf) (vec) nil))
+         (s-data (rep-str-loop "beta98765432" n (strbuf-new (fx* n 12))))
+         (s-offs-s (make-offs12 0 n (strbuf-new (fx* (fx+ n 1) 4))))
+         (c-str (m/make-array (m/TUtf8) n 0 (m/empty-buf) (m/make-buf s-offs-s 0 (len s-offs-s))
+                  (m/make-buf s-data 0 (len s-data)) (vec) nil))
+         (sc (m/make-schema (vec (m/make-field "i" nil (m/TInt 64 t) nil (vec) nil)
+                                 (m/make-field "s" nil (m/TUtf8) nil (vec) nil)) nil))
+         (batches (make-mixed-lz4-batches 18 (m/make-batch n (vec c-i64 c-str) (vec 0 0)) nil))
+         (ok-32b
+          (match (w/write-file sc batches (w/make-options 0 64 nil 67108864))
+            ((r/Err _) nil)
+            ((r/Ok wire)
+             (match (a/read-ipc wire)
+               ((r/Err _) nil)
+               ((r/Ok tbl)
+                (and (fx= (len (a/table-batches tbl)) 18)
+                     (let ((a17 (at (m/batch-columns (nth 17 (a/table-batches tbl))) 1)))
+                       (equal (sub (m/buf-src (m/array-b2 a17)) (m/buf-off (m/array-b2 a17))
+                                   (fx+ (m/buf-off (m/array-b2 a17)) 24))
+                              "beta98765432beta98765432")))))))))
+    (and ok-long ok-32b)))
+
 ;; Entry point.
 (def main () -> str (!io !try)
   (let* ((pure (run-all (list (cons "H2a nested dictionary replacement" (lambda () (nested-replacement?)))
@@ -593,7 +644,9 @@
                               (cons "61-bit bitmap byte-count overflow" (lambda () (bitmap-length-overflow?)))
                               (cons "depth-62 nested List concat O(1) stack" (lambda () (deep-concat-o1-stack?)))
                               (cons "depth-63 Struct/List dump O(1) stack" (lambda () (deep-dump-o1-stack?)))
-                              (cons "packed LZ4 buckets, early abort, range dec & offsets" (lambda () (packed-lz4-and-offsets-check?))))
+                              (cons "packed LZ4 buckets, early abort, range dec & offsets" (lambda () (packed-lz4-and-offsets-check?)))
+                              (cons "LZ4 long-match mstate & 32-bucket EncSpec/DecSpec" (lambda () (lz4-long-match-and-32-buckets-check?)))
+                              (cons "LZ4 reference acceleration and e-2 table fill ratio" (lambda () (lz4-ratio-parity-check?))))
                         t))
          (h6 (report "H6 builder raises" (builder-raises?))) (h7 (report "H7 vector shapes" (vector-shapes?)))
          (m2 (report "M2 decimal precision" (decimal-precision?))) (m3 (report "M3 list offsets" (list-offsets?))))
