@@ -152,15 +152,18 @@
   (parse-perf-lines (s/split-lines text) -1 -1 nil))
 
 ;; Line loop of parse-perf.
-;; Instruction lines are summed, so hybrid CPUs that report cpu_core and cpu_atom counts separately add up. Any
-;; instruction line that was not counted or not supported, or that perf scaled from a partial (multiplexed) window,
-;; makes the whole count invalid (-1): only exact counts are judged.
+;; Instruction lines are summed, so hybrid CPUs that report cpu_core and cpu_atom counts separately add up. A
+;; "<not counted>" line (a core type the pinned task never ran on) contributes nothing; a "<not supported>" line or a
+;; count perf scaled from a partial (multiplexed) window makes the whole count invalid (-1); no counted line at all
+;; leaves it -1. Only exact counts are judged.
 (def- parse-perf-lines ((ls (list str)) (insns i64) (us i64) (bad bool)) -> (vec any)
   (if (null ls)
     (vec (if bad -1 insns) us)
     (let* ((ln (s/trim (car ls)))
            (a (scan-uint ln 0 0 0)))
       (cond
+        ((and (s/contains ln "instructions") (s/contains ln "<not counted>") (not (scaled-line-p ln)))
+         (parse-perf-lines (cdr ls) insns us bad))
         ((and (s/contains ln "instructions") (or (s/contains ln "<not") (scaled-line-p ln)))
          (parse-perf-lines (cdr ls) insns us t))
         ((and (s/contains ln "instructions") (fx> (at a 2) 0))
@@ -171,15 +174,20 @@
 
 ;; True when a perf counter line carries a running-time percentage other than 100.00% (a scaled estimate).
 (def- scaled-line-p ((ln str)) -> bool
-  (and (s/contains ln "%)") (not (s/contains ln "(100.00%)"))))
+  (and (s/contains ln "%)") (not (s/contains ln "(100.00%)")) (not (s/contains ln "(0.00%)"))))
 
 ;; Extracts integer field `key=<digits>` from a RESULT line, or -1.
-(def- result-field ((out str) (key str)) -> i64
-  (let ((p (field-pos out (cat key "=") 0)))
+(def- result-field ((out0 str) (key str)) -> i64
+  (let* ((out (result-line (s/split-lines out0) ""))
+         (p (field-pos out (cat key "=") 0)))
     (if (fx< p 0)
       -1
       (let ((a (scan-uint out (fx+ p (fx+ (len key) 1)) 0 0)))
         (if (fx> (at a 2) 0) (at a 0) -1)))))
+
+;; The last line starting with "RESULT " ("" when there is none), so diagnostics cannot supply a field.
+(def- result-line ((ls (list str)) (acc str)) -> str
+  (if (null ls) acc (result-line (cdr ls) (if (s/starts-with (car ls) "RESULT ") (car ls) acc))))
 
 ;; Position of the first occurrence of needle at or after i that starts the text or follows a space or newline, or -1.
 (def- field-pos ((out str) (needle str) (i i64)) -> i64
@@ -428,16 +436,23 @@
 
 ;; Loads budgets.json into a map, or a map with "error" set when it is missing or malformed.
 (def- load-budgets ((path str)) -> any (!fs-ro !try)
-  (if (not (sh/file-p path))
-    (map "error" (cat "missing budgets file " path))
-    (let* ((tr (xa-try (lambda () -> str (read-file path))))
-           (d (if (eq (at tr 0) 'ok) (js/decode (at tr 1)) (cons 'err (cat "unreadable: " (str (at tr 1)))))))
+  (cond
+    ((and (sh/exists-p path) (not (sh/file-p path))) (map "error" (cat path " is not a regular file")))
+    ((not (sh/file-p path)) (map "error" (cat "missing budgets file " path)))
+    (t (let ((tr (xa-try (lambda () -> str (read-file path)))))
+         (if (eq (at tr 0) 'ok)
+           (budgets-from-text path (at tr 1))
+           (map "error" (cat path " unreadable: " (str (at tr 1)))))))))
+
+;; Decodes and validates budgets text (path only labels errors).
+(def- budgets-from-text ((path str) (text str)) -> any
+  (let ((d (js/decode text)))
       (cond
         ((not (eq (car d) 'ok)) (map "error" (cat "malformed " path ": " (str (cdr d)))))
         ((not (equal (js/jget-str (cdr d) "schema" "") "alien-perf-guard/v1"))
          (map "error" (cat path ": schema must be \"alien-perf-guard/v1\"")))
         (t (let ((errs (validate-budgets (cdr d))))
-             (if (pairp errs) (map "error" (cat path ": " (car errs))) (cdr d))))))))
+             (if (pairp errs) (map "error" (cat path ": " (car errs))) (cdr d)))))))
 
 ;; Structural errors in a decoded budgets map: every budget a non-negative integer under a known metric prefix,
 ;; every tolerance and floor an integer in 0..5000 basis points, every profile a host string plus a metrics object.
@@ -1176,13 +1191,17 @@
         "hybrid perf lines are summed")
       (st-check
         (and (fx= (at (parse-perf "  100   cpu_core/instructions:u/  (45.00%)\n  <not counted>  cpu_atom/instructions:u/\n") 0) -1)
+             (fx= (at (parse-perf "  100   cpu_core/instructions:u/\n  <not counted>  cpu_atom/instructions:u/  (0.00%)\n") 0) 100)
+             (fx= (at (parse-perf "  <not counted>  instructions:u\n") 0) -1)
+             (fx= (at (parse-perf "  <not supported>  instructions:u\n") 0) -1)
              (fx= (at (parse-perf "  100   instructions:u  (100.00%)\n") 0) 100))
         "partial or scaled counts are invalid")
       (st-check (and (fx= (result-field "RESULT x not_median_us=0 verify=OK" "median_us") -1)
-                     (fx= (result-field "median_us=7" "median_us") 7))
+                     (fx= (result-field "RESULT x median_us=7" "median_us") 7)
+                     (fx= (result-field "diag median_us=0\nRESULT Sieve verify=OK" "median_us") -1))
         "RESULT keys must start a field")
       (st-check (and (cpu-syntax-p "4,6,8-11" 0) (not (cpu-syntax-p "44-44-44" 0)) (not (cpu-syntax-p "4-2" 0))
-                     (not (cpu-syntax-p "12junk" 0)) (not (cpu-syntax-p "" 0)))
+                     (not (cpu-syntax-p "12junk" 0)) (not (cpu-syntax-p "2305843009213693964" 0)) (not (cpu-syntax-p "" 0)))
         "cpu list syntax")
       (st-check (fx= (delta-bp 1200000000000000 1000000000000000) 2000) "large deltas keep their ratio")
       (st-check
@@ -1443,11 +1462,13 @@
 
 ;; One compare-and-swap attempt of maybe-ratchet (tries counts the remaining attempts).
 (def- ratchet-cas ((cfg any) (o any) (rows (list any)) (tries i64)) -> i64 (!io !fs-ro !fs !exec !try)
-  (let* ((path (get o "budgets"))
+  (let* ((path (sh/abs-path (get o "budgets")))
          (exists (sh/exists-p path))
-         (text (if exists (read-file path) ""))
-         (b0 (if exists (load-budgets path) (map "schema" "alien-perf-guard/v1" "profiles" (vec)))))
+         (regular (sh/file-p path))
+         (text (if regular (read-file path) ""))
+         (b0 (if regular (budgets-from-text path text) (map "schema" "alien-perf-guard/v1" "profiles" (vec)))))
     (cond
+      ((and exists (not regular)) (progn (print (cat "[RATCHET] ERROR: " path " is not a regular file")) 2))
       ((fx<= tries 0) (progn (print "[RATCHET] ERROR: budgets kept changing under concurrent ratchets") 2))
       ((has b0 "error") (progn (print (cat "[RATCHET] ERROR: " (get b0 "error"))) 2))
       (t (let ((rr (ratchet b0 (get cfg "host") rows (get cfg "reps"))))
@@ -1497,8 +1518,10 @@
        (progn (print (cat "check_perf_guard: --require-profile: no budget profile for host \"" (host-id) "\"")) 2))
       ((and (not (equal (get o "cpus") "")) (or (not (cpu-syntax-p (s/trim (get o "cpus")) 0)) (null (parse-cpu-list (get o "cpus")))))
        (progn (print (cat "check_perf_guard: --cpus " (get o "cpus") " must be a CPU list such as 4,6,8-11")) 2))
-      ((same-file-p (get o "json-out") (get o "budgets"))
-       (progn (print "check_perf_guard: --json-out must not be the budgets file") 2))
+      ((or (same-file-p (get o "json-out") (get o "budgets")) (same-file-p (get o "json-out") (cat (get o "budgets") ".lock"))
+           (and (not (equal (get o "json-out") ""))
+                (s/starts-with (canon-path (get o "json-out")) (cat (canon-path (get o "budgets")) "."))))
+       (progn (print "check_perf_guard: --json-out must not be the budgets file, its lock or a sibling temp file") 2))
       ((nothing-selected-p o) (progn (print (cat "check_perf_guard: --only " (get o "only") " matches no workload")) 2))
       (t
        (let* ((b1 (if (has b "error") (map "schema" "alien-perf-guard/v1" "profiles" (vec)) b))
@@ -1514,7 +1537,8 @@
               (rows (if (eq st0 (at m 1)) rows0 (build-rows b1 (get cfg "prof") (get st0 "samples") (wall-warn-only cfg))))
               (st (strict-profile (put o "perf-ok" (get cfg "perf")) rows (check-orphans cfg o b1 (check-coverage st0 (expected-metrics cfg)))))
               (rc (finish cfg b1 o st rows t0))
-              (rrc (maybe-ratchet cfg o st rows)))
+              (rrc (if (fx= rc 2) (if (get o "ratchet") (progn (print "[RATCHET] skipped: harness error") 0) 0) (maybe-ratchet cfg o st rows)))
+              (_e (if (fx= rrc 2) (print (cat "PERF GUARD (" (get cfg "mode") "): ERROR -- the ratchet failed")) nil)))
          (progn (if (get o "keep") (print (cat "[INFO] work dir kept: " (get cfg "work"))) (sh/rm-rf (get cfg "work")))
                 (if (fx> rrc rc) rrc rc)))))))
 
@@ -1530,11 +1554,11 @@
 (def- strict-perf ((o any) (st any)) -> any
   (if (or (get o "no-perf") (get o "perf-ok")) st (add-err st "--require-profile: perf instructions:u unavailable")))
 
-;; Errors for NEW rows (a single-sample wall row such as the Stage-2 wall can never be seeded or fail, so it is exempt).
+;; Errors for NEW rows. The Stage-2 wall is exempt: it is measured once by design, so it can never be seeded or fail.
 (def- strict-new ((rows (list any)) (st any)) -> any
   (cond
     ((null rows) st)
-    ((and (equal (at (car rows) 5) "NEW") (or (not (equal (at (car rows) 1) "wall")) (fx>= (at (car rows) 7) 3)))
+    ((and (equal (at (car rows) 5) "NEW") (not (equal (at (car rows) 0) "compile.stage2_self.wall_us")))
      (strict-new (cdr rows) (add-err st (cat "--require-profile: no budget for " (at (car rows) 0)))))
     (t (strict-new (cdr rows) st))))
 
@@ -1553,15 +1577,15 @@
     ((cpu-part-ok (s/trim (car ps))) (cpu-parts-ok (cdr ps)))
     (t nil)))
 
-;; True for "N" or "N-M" with N <= M.
+;; True for "N" or "N-M" with N <= M, each at most 4 digits (so huge numbers cannot wrap to a small CPU).
 (def- cpu-part-ok ((p str)) -> bool
   (let ((a (scan-uint p 0 0 0)))
     (cond
-      ((fx= (at a 2) 0) nil)
+      ((or (fx= (at a 2) 0) (fx> (at a 2) 4)) nil)
       ((fx= (at a 1) (len p)) t)
       ((not (fx= (at p (at a 1)) 45)) nil)
       (t (let ((b (scan-uint p (fx+ (at a 1) 1) 0 0)))
-           (and (fx> (at b 2) 0) (fx= (at b 1) (len p)) (fx<= (at a 0) (at b 0))))))))
+           (and (fx> (at b 2) 0) (fx<= (at b 2) 4) (fx= (at b 1) (len p)) (fx<= (at a 0) (at b 0))))))))
 
 ;; True when paths a and b name the same file: equal absolute paths, or equal canonical paths (the resolved parent
 ;; directory plus the base name, so a symlinked directory or a not-yet-existing file is still recognized).
@@ -1569,13 +1593,11 @@
   (and (not (equal a ""))
        (or (equal (sh/abs-path a) (sh/abs-path b)) (equal (canon-path a) (canon-path b)))))
 
-;; Resolved path of p (when it exists) or of its parent directory joined with its base name.
+;; Fully resolved path of p: `realpath -m` resolves every symlink component before applying "..", and accepts
+;; components that do not exist yet; without it, the lexical absolute path.
 (def- canon-path ((p str)) -> str (!fs-ro !exec !try)
-  (let ((rp (if (sh/exists-p p) (sh/realpath p) nil)))
-    (if (stringp rp)
-      rp
-      (let ((d (sh/realpath (sh/dirname (sh/abs-path p)))))
-        (cat (if (stringp d) d (sh/dirname (sh/abs-path p))) "/" (sh/basename p))))))
+  (let ((r (sh/exec-cmd (list "realpath" "-m" "--" p) "")))
+    (if (and (fx= (at r 0) 0) (fx> (len (s/trim (at r 1))) 0)) (s/trim (at r 1)) (sh/abs-path p))))
 
 ;; True when --only is set and selects no compile, runtime program, leaf call or Stage-2 compile in this mode.
 (def- nothing-selected-p ((o any)) -> bool

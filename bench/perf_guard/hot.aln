@@ -10,12 +10,14 @@
 (import result :as r)
 (import str :as s)
 
-;; A representative JSON document: long ASCII and escaped strings, integers, a float, nested arrays and objects.
+;; A representative JSON document: long ASCII and escaped strings, integers, a float, literals, nested arrays and
+;; objects. Every object has exactly one key, so the HAMT shape (and thus the instruction count) does not depend on the
+;; per-process map hash seed, which a multi-key object would make vary by several percent between runs.
 (def- json-doc () -> str
-  (cat "{\"id\":4711,\"name\":\"perf guard \\\"hot\\\" path\\n\",\"ok\":true,\"none\":null,\"ratio\":0.875,"
-       "\"tags\":[\"alpha\",\"beta\",\"gamma\",\"delta\",\"epsilon\"],"
-       "\"items\":[{\"k\":1,\"v\":\"one\"},{\"k\":2,\"v\":\"two\"},{\"k\":3,\"v\":\"three\"},{\"k\":-1048576,\"v\":\"neg\"}],"
-       "\"text\":\"The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.\"}"))
+  (cat "[{\"id\":4711},{\"name\":\"perf guard \\\"hot\\\" path\\n\"},{\"ok\":true},{\"none\":null},{\"ratio\":0.875},"
+       "{\"tags\":[\"alpha\",\"beta\",\"gamma\",\"delta\",\"epsilon\"]},"
+       "{\"items\":[{\"k\":1},{\"v\":\"one\"},{\"k\":2},{\"v\":\"two\"},{\"k\":3},{\"v\":\"three\"},{\"k\":-1048576},{\"v\":\"neg\"}]},"
+       "{\"text\":\"The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.\"}]"))
 
 ;; One JSON iteration: parse the document, stringify it, parse the result again; returns the output length or -1.
 (def- json-once ((src str)) -> i64
