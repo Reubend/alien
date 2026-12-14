@@ -315,8 +315,34 @@
          (check (res/err-p (g/graph-kruskal-mst-packed 0 (i32-vec-make 1 0) (i32-vec-make 1 0) (i64-vec-make 1 1)))
            "kruskal packed rejects edges when n=0"))))
 
+;; Builds a packed equal-weight star graph from vertex 0 to vertices 1..n-1.
+(def- fill-star ((us !i32-vec) (vs !i32-vec) (ws !i64-vec) (i i64) (n i64) (w i64)) -> (values i32-vec i32-vec i64-vec)
+  (if (fx>= i (fx- n 1)) (values us vs ws)
+    (fill-star (i32-vec-set us i 0) (i32-vec-set vs i (fx+ i 1)) (i64-vec-set ws i w) (fx+ i 1) n w)))
+
+;; Verifies O((V+E) log V) Radix-Heap bucket-0 min-heap on large equal/zero-weight frontiers and min-ID tie-breaking.
+(def- dijkstra-tie-star-test () -> bool
+  (let* ((n 20000) (m (fx- n 1)))
+    (bind ((u1 i32-vec) (v1 i32-vec) (w1 i64-vec))
+      (fill-star (i32-vec-make m 0) (i32-vec-make m 0) (i64-vec-make m 0) 0 n 1)
+      (bind ((u0 i32-vec) (v0 i32-vec) (w0 i64-vec))
+        (fill-star (i32-vec-make m 0) (i32-vec-make m 0) (i64-vec-make m 0) 0 n 0)
+        (let* ((g1 (ok (g/graph-directed-packed n u1 v1 w1)))
+               (g0 (ok (g/graph-directed-packed n u0 v0 w0)))
+               (p1 (ok (g/graph-dijkstra g1 0)))
+               (p0 (ok (g/graph-dijkstra g0 0)))
+               (tie (ok (g/graph-directed 4 '((0 2 0) (0 1 0) (2 3 0) (1 3 0)))))
+               (pt (ok (g/graph-dijkstra tie 0))))
+          (and (check (and (fx= (at (g/paths-distances p1) 1) 1) (fx= (at (g/paths-distances p1) m) 1))
+                 "20000-vertex equal-weight star Dijkstra distances")
+               (check (and (fx= (at (g/paths-distances p0) 1) 0) (fx= (at (g/paths-distances p0) m) 0))
+                 "20000-vertex zero-weight star Dijkstra distances")
+               (check (and (fx= (at (g/paths-distances pt) 3) 0) (fx= (at (g/paths-parents pt) 3) 1))
+                 "bucket-0 min-heap preserves smallest-vertex tie-breaking")))))))
+
 ;; Test gates check this marker only after every certificate and rejection has passed.
 (def main () -> str
   (if (and (empty-and-single) (paths-test) (negative-test) (topology-test) (scc-test) (mst-test)
-           (matching-exhaustive 0) (flow-test) (invalid-test) (seq-trait-test) (wasm-stack-test) (packed-api-test) (scale 10000))
+           (matching-exhaustive 0) (flow-test) (invalid-test) (seq-trait-test) (wasm-stack-test)
+           (packed-api-test) (dijkstra-tie-star-test) (scale 10000))
     "ALL_TESTS_PASSED" "FAILED"))
