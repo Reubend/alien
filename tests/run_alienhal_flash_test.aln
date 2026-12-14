@@ -1137,7 +1137,15 @@
                             (equal (sub (sim/ramfs-durable-block cut-post-flush 0) 0 512) pat-v)))
                    (ck "indeterminate-only volatile write is not cmd-free and fails flush-issue + flush-complete with ERR_DEV_FAULT"
                        (and (err-p (sim/ramfsres-out r-m3-fi) 3 "ERR_DEV_FAULT")
-                            (err-p (sim/ramfsres-out r-m3-fc) 3 "ERR_DEV_FAULT"))))))))
+                            (err-p (sim/ramfsres-out r-m3-fc) 3 "ERR_DEV_FAULT")))
+                   (ck "multi-block ramfs-read and ramfs-open-raw preserve exact bytes in O(N)"
+                       (let* ((rd-all (sim/ramfs-read f-m2-fc 30 0 32768))
+                              (raw-all (sim/ramfs-open-raw f-m2-fc t 0 32768)))
+                         (and (ok-p (sim/ramfsres-out rd-all))
+                              (ok-p (sim/ramfsres-out raw-all))
+                              (fx= (len (dv-bytes (sim/ramfsres-out rd-all))) 32768)
+                              (equal (dv-bytes (sim/ramfsres-out rd-all)) (dv-bytes (sim/ramfsres-out raw-all)))
+                              (equal (sub (dv-bytes (sim/ramfsres-out rd-all)) 0 512) pat-v)))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entrypoint

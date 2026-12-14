@@ -291,13 +291,16 @@
            (t (res/Ok (make-pciecamwindow origin seg base start-bus end-bus win-idx))))))))
   ;; Compute the ECAM physical address for (bus, dev, fn, reg) under normalized window win.
   (def pci-ecam-addr ((win PciEcamWindow) (bus i64) (dev i64) (fn i64) (reg i64)) -> (res/Result i64 str)
-    (let ((sb (pciecamwindow-start-bus win)) (eb (pciecamwindow-end-bus win)))
+    (let ((orig (pciecamwindow-origin win)) (wb (pciecamwindow-base win))
+          (sb (pciecamwindow-start-bus win)) (eb (pciecamwindow-end-bus win)))
       (cond
-        ((not (and (inr bus sb eb) (inr dev 0 31) (inr fn 0 7) (inr reg 0 4095))) (res/Err "ERR_ARG"))
+        ((or (not (or (fx= orig (PCI-ORIGIN-MCFG)) (fx= orig (PCI-ORIGIN-DT))))
+             (not (and (inr sb 0 255) (inr eb sb 255) (inr bus sb eb) (inr dev 0 31) (inr fn 0 7) (inr reg 0 4095)))
+             (fx< wb 0) (fx> wb (PCI-MAX-ADDR)) (not (fx= (fxand wb 4095) 0)))
+         (res/Err "ERR_ARG"))
         (t
-         (let* ((bus-off (if (fx= (pciecamwindow-origin win) (PCI-ORIGIN-MCFG)) bus (fx- bus sb)))
-                (addr (fx+ (pciecamwindow-base win)
-                           (fx+ (fxshl bus-off 20) (fx+ (fxshl dev 15) (fx+ (fxshl fn 12) reg))))))
+         (let* ((bus-off (if (fx= orig (PCI-ORIGIN-MCFG)) bus (fx- bus sb)))
+                (addr (fx+ wb (fx+ (fxshl bus-off 20) (fx+ (fxshl dev 15) (fx+ (fxshl fn 12) reg))))))
            (if (and (fx>= addr 0) (fx<= addr (PCI-MAX-ADDR))) (res/Ok addr) (res/Err "ERR_ARG")))))))
 
   ;; ---------------------------------------------------------------------------

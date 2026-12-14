@@ -643,10 +643,10 @@
             (overlay-blk-writes blk eb agen (cdr ws) (splice-bytes cur rel (ramwrite-payload w))))
           (overlay-blk-writes blk eb agen (cdr ws) cur)))))
 
-  ;; Read visible bytes across blocks starting at abs-off for rlen bytes.
-  (def- read-visible-loop ((fs RamFs) (cur-off i64) (rem i64) (acc str)) -> str
+  ;; Read visible bytes across blocks starting at abs-off for rlen bytes in O(N) via chunk list.
+  (def- read-visible-loop ((fs RamFs) (cur-off i64) (rem i64) (acc (list str))) -> str
     (if (fx<= rem 0)
-      acc
+      (bytes-concat (reverse acc))
       (let* ((eb (fsgeom-erase-blk (ramfs-geom fs)))
              (blk (fx/ cur-off eb))
              (rel (fx- cur-off (fx* blk eb)))
@@ -655,26 +655,26 @@
                                          (ramfs-durable-block fs blk)))
              (bbytes (overlay-blk-writes blk eb (ramfs-attach-gen fs) (ramfs-pending fs) vbytes)))
         (read-visible-loop fs (fx+ cur-off take) (fx- rem take)
-                           (cat acc (sub bbytes rel (fx+ rel take)))))))
+                           (cons (sub bbytes rel (fx+ rel take)) acc)))))
 
-  ;; Read raw durable physical bytes across blocks starting at abs-off for rlen bytes.
-  (def- read-raw-loop ((fs RamFs) (cur-off i64) (rem i64) (acc str)) -> str
+  ;; Read raw durable physical bytes across blocks starting at abs-off for rlen bytes in O(N) via chunk list.
+  (def- read-raw-loop ((fs RamFs) (cur-off i64) (rem i64) (acc (list str))) -> str
     (if (fx<= rem 0)
-      acc
+      (bytes-concat (reverse acc))
       (let* ((eb (fsgeom-erase-blk (ramfs-geom fs)))
              (blk (fx/ cur-off eb))
              (rel (fx- cur-off (fx* blk eb)))
              (take (let ((avail (fx- eb rel))) (if (fx< rem avail) rem avail)))
              (bbytes (ramfs-durable-block fs blk)))
         (read-raw-loop fs (fx+ cur-off take) (fx- rem take)
-                       (cat acc (sub bbytes rel (fx+ rel take)))))))
+                       (cons (sub bbytes rel (fx+ rel take)) acc)))))
 
   ;; Rule 10: supervisor-only diagnostic read of physical bytes.
   (def ramfs-open-raw ((fs RamFs) (is-sup bool) (off i64) (rlen i64)) -> RamFsRes
     (cond
       ((not is-sup) (rres fs (core/hal-err 1 "ERR_RIGHTS" 0)))
       ((not (range-in-bounds-p fs off rlen)) (rres fs (core/hal-err 1 "ERR_ARG" 0)))
-      (t (rres fs (core/hal-ok (ht/DvBytes (read-raw-loop fs off rlen "")) 0)))))
+      (t (rres fs (core/hal-ok (ht/DvBytes (read-raw-loop fs off rlen nil)) 0)))))
 
   ;; True iff any pending write on current attachment overlaps [off, off + rlen) (overflow-free).
   (def- pending-overlaps-p ((ws (list RamWrite)) (agen i64) (off i64) (rlen i64)) -> bool
@@ -718,7 +718,7 @@
         (and (not (fx= ec 3))
              (not (pending-overlaps-p (ramfs-pending fs) (ramfs-attach-gen fs) off rlen))
              (not (erase-overlaps-p fs off rlen))
-             (let ((bs (read-visible-loop fs off rlen "")))
+             (let ((bs (read-visible-loop fs off rlen nil)))
                (all-byte-p bs 0 (len bs) 255))))))
 
   ;; Rule 2 & 6: checked blank probe returning DevErrClean ERR_DEV_FAULT (diag=3) on uncorrectable ECC.
@@ -746,7 +746,7 @@
               (ec (worst-blk-ecc fs b0 b1 0)))
          (if (fx= ec 3)
            (rres fs (core/hal-project-root23 3 t nil "" (ht/DvNone) 3))
-           (let* ((bs (read-visible-loop fs off rlen ""))
+           (let* ((bs (read-visible-loop fs off rlen nil))
                   (f1 (if (fx> ec 0)
                         (ramfs-with-ecc-corr-count fs (fx+ (ramfs-ecc-corr-count fs) 1))
                         fs)))
