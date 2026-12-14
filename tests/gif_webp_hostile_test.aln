@@ -770,6 +770,22 @@
         (alim (wpfull/webp-anim-default-limits)))
     (run-media-alloc-bombs wa vp gf alim 8)))
 
+;; Regression: emit-tokens-op-packed-sb must reject negative ntok/wr/cap without OOB and handle cap >= 2^34 without 61-bit shift wrap.
+(def- crafted-vp8l-op-packed-bounds () -> bool
+  (let* ((gc (weh/make-groupcodes (i32-vec-make 280 1) (i32-vec-make 256 1)
+                                  (i32-vec-make 256 1) (i32-vec-make 256 0) (i32-vec-make 40 1)))
+         (tok (i32-vec-make 4 0))
+         (ref (weh/emit-tokens-op-packed-sb (strbuf-new 64) 0 1024 0 0 tok 4 gc))
+         (big-cap (weh/emit-tokens-op-packed-sb (strbuf-new 64) 0 17179869184 0 0 tok 4 gc))
+         (neg-n (weh/emit-tokens-op-packed-sb (strbuf-new 64) 0 1024 0 0 tok -1 gc))
+         (neg-wr (weh/emit-tokens-op-packed-sb (strbuf-new 64) -1 1024 0 0 tok 4 gc))
+         (neg-cap (weh/emit-tokens-op-packed-sb (strbuf-new 64) -200 -100 0 0 tok 4 gc)))
+    (and (fx> (len ref) 0)
+         (equal big-cap ref)
+         (equal neg-n "")
+         (equal neg-wr "")
+         (equal neg-cap ""))))
+
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
   (let* ((im (seed-image)) (lim (limits))
@@ -795,6 +811,7 @@
       ((not (crafted-bmp-rle-wrap)) "FAIL: crafted BMP RLE 61-bit wraparound case")
       ((not (crafted-media-alloc-bombs)) "FAIL: crafted media pre-alloc bomb cases")
       ((not (crafted-bmp-rle-prealloc-bomb)) "FAIL: crafted BMP RLE pre-allocation bomb case")
+      ((not (crafted-vp8l-op-packed-bounds)) "FAIL: crafted VP8L op-packed bounds/wrap case")
       ((not (crafted-bmp-pnm bmp24)) "FAIL: crafted BMP/PNM hostile cases")
       (t (let* ((a (fuzz 0 (vec gif-a gif-d) lim 811 0 15000 0))
                 (b (fuzz 1 (vec wp-pal wp-sg) lim 947 0 15000 0))
