@@ -276,9 +276,17 @@
          (res (ok (k/robo-ik-solve arm 2 want q (f64-vec-make 3 -0.3) (f64-vec-make 3 0.3) nil q 0.0 0.001 7))))
     (and (f64= (f64-vec-ref (at res 0) 1) -0.3) (f64= (at res 1) 0.8581821251764415) (f64= (at res 2) 0.652787241638275)
          (not (at res 3)) (= (at res 4) 7))))
+;; Oversized link counts that would overflow the 33,554,432 workspace lane ceiling return Err cleanly instead of raising.
+(def- workspace-cap-ok? () -> bool
+  (let* ((lim (ok (s/robo-limits 1000000 33554432 512)))
+         (ic (f64-vec-from-list (list 0.1 0.0 0.0 0.0 0.1 0.0 0.0 0.0 0.1)))
+         (b (ok (s/robo-body (s/robo-identity) 1.0 (s/v3 0.0 0.0 0.0) ic)))
+         (n 479349))
+    (reject? (s/robo-model lim (chain 0 (vec-make n -1)) (vec-make n 1) (vec-make n b)))))
 ;; Test entry has no effects or catch-and-suppress paths.
 (def main () -> str
   (let ((f (fixtures)))
-    (if (and (seal-and-tiny-rot-ok? f) (subnormal-aba-ok?) (fast-path-boundary-ok?) (parity-bits-ok?) (dyn-ik-fast-path-ok?) (ik-cost-ranking-parity-ok?))
+    (if (and (seal-and-tiny-rot-ok? f) (subnormal-aba-ok?) (fast-path-boundary-ok?) (parity-bits-ok?)
+             (dyn-ik-fast-path-ok?) (ik-cost-ranking-parity-ok?) (workspace-cap-ok?))
       (loop f 0 17)
       (error "robo seal/tiny-rot/subnormal/boundary/parity regression failed"))))
