@@ -329,17 +329,20 @@
       t
       (error (cat who ": ids holds " (str (i64-vec-len ids)) " entries, fewer than n = " (str n)))))
 
-  ;; Raises a clear error unless nq, k >= 0 and nq * k fits within 61-bit fixnum range.
+  ;; Raises a clear error unless nq, k >= 0, k <= RT_ANN_MAX_K (65536), and nq * k fits within packed-vector limit.
   (def- check-topk-dims ((who str) (nq i64) (k i64)) -> bool
     (cond
       ((or (fx< nq 0) (fx< k 0)) (error (cat who ": nq and k must be non-negative")))
-      ((and (fx> k 0) (fx> nq (fx/ 1152921504606846975 k))) (error (cat who ": nq * k overflow")))
+      ((fx> k 65536) (error (cat who ": k exceeds RT_ANN_MAX_K (65536)")))
+      ((and (fx> k 0) (fx> nq (fx/ 33554432 k)))
+       (error (cat who ": nq * k exceeds 33554432 packed-vector limit")))
       (t t)))
 
-  ;; Raises a clear error unless pm >= 1 divides d >= 1 cleanly and optional codebook cb holds pm * 256 * (d/pm) floats.
+  ;; Raises a clear error unless pm >= 1 divides d in [1, 131072] cleanly and optional codebook cb holds 256 * d floats.
   (def- check-pq-dims ((who str) (d i64) (pm i64) (cb (? f32-vec))) -> i64
     (cond
       ((fx< d 1) (error (cat who ": d must be >= 1")))
+      ((fx> d 131072) (error (cat who ": d exceeds 131072 PQ codebook limit")))
       ((fx< pm 1) (error (cat who ": pm must be >= 1")))
       ((not (fx= (fxmod d pm) 0)) (error (cat who ": d must be divisible by pm")))
       (t
@@ -745,18 +748,22 @@
   (def ann-ivfpq-topk ((x f32-vec) (n i64) (d i64) (ids (? i64-vec)) (cent f32-vec) (nlist i64) (cb f32-vec)
                        (pm i64) (q f32-vec) (nq i64) (k i64) (nprobe i64) (rerank i64) (metric sym)
                        (bm (? u8-vec))) -> (pair f64-vec i64-vec)
-    (if (or (fx< nlist 1) (fx< nprobe 0) (fx< rerank 0))
-      (error "ann-ivfpq-topk: needs nlist >= 1, nprobe >= 0, rerank >= 0")
-      (progn
-        (check-pq-dims "ann-ivfpq-topk" d pm cb)
-        (check-topk-dims "ann-ivfpq-topk" nq k)
-        (check-f32-rows "ann-ivfpq-topk" "x" x n d)
-        (check-f32-rows "ann-ivfpq-topk" "cent" cent nlist d)
-        (check-f32-rows "ann-ivfpq-topk" "q" q nq d)
-        (check-ids-len "ann-ivfpq-topk" ids n)
-        (let ((enc (ann-pq-encode x n d cent nlist cb pm metric)))
-          (pack-rows (ivfpq-query-loop x n d ids cent nlist cb pm (car enc) (cdr enc) q nq k nprobe rerank metric bm 0 nil)
-                     nq k metric)))))
+    (cond
+      ((or (fx< nlist 1) (fx< nprobe 0) (fx< rerank 0))
+       (error "ann-ivfpq-topk: needs nlist >= 1, nprobe >= 0, rerank >= 0"))
+      ((fx> rerank 65536)
+       (error "ann-ivfpq-topk: rerank exceeds RT_ANN_MAX_K (65536)"))
+      (t
+       (progn
+         (check-pq-dims "ann-ivfpq-topk" d pm cb)
+         (check-topk-dims "ann-ivfpq-topk" nq k)
+         (check-f32-rows "ann-ivfpq-topk" "x" x n d)
+         (check-f32-rows "ann-ivfpq-topk" "cent" cent nlist d)
+         (check-f32-rows "ann-ivfpq-topk" "q" q nq d)
+         (check-ids-len "ann-ivfpq-topk" ids n)
+         (let ((enc (ann-pq-encode x n d cent nlist cb pm metric)))
+           (pack-rows (ivfpq-query-loop x n d ids cent nlist cb pm (car enc) (cdr enc) q nq k nprobe rerank metric bm 0 nil)
+                      nq k metric))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Filters and retrieval metrics
@@ -773,11 +780,13 @@
 
   ;; Builds an allowed-id bitmap (FAISS IDSelectorBitmap layout) covering ids [0, nbits) without ceil overflow.
   (def ann-bitmap-from-ids ((ids (list i64)) (nbits i64)) -> u8-vec
-    (if (fx< nbits 0)
-      (error "ann-bitmap-from-ids: nbits must be non-negative")
-      (let* ((nbytes (fx+ (fxshr nbits 3) (if (fx= (fxand nbits 7) 0) 0 1)))
-             ((bm !u8-vec) (u8-vec-make nbytes 0)))
-        (bitmap-loop ids nbits bm))))
+    (cond
+      ((fx< nbits 0) (error "ann-bitmap-from-ids: nbits must be non-negative"))
+      ((fx> nbits 268435456) (error "ann-bitmap-from-ids: nbits exceeds 268435456 bitmap limit"))
+      (t
+       (let* ((nbytes (fx+ (fxshr nbits 3) (if (fx= (fxand nbits 7) 0) 0 1)))
+              ((bm !u8-vec) (u8-vec-make nbytes 0)))
+         (bitmap-loop ids nbits bm)))))
 
   ;; True when v appears in row [ro, ro+k) of labels.
   (def- row-contains ((labels i64-vec) (ro i64) (j i64) (k i64) (v i64)) -> bool

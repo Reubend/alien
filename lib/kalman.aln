@@ -1090,12 +1090,22 @@
             (f64-vec-make mm 0.0) (f64-vec-make m 0.0)))
         (res/Err "kalman: invalid dimensions, observations, covariance, or limits"))))
 
-  ;; Bounds the time index before slicing either filter state.
+  ;; Verifies packed buffer geometry len * mult * (n + n^2) == f64-vec-len(v) without fixnum overflow.
+  (def- packed-trace-ok? ((v f64-vec) (tlen i64) (n i64) (mult i64)) -> bool
+    (if (or (fx<= tlen 0) (fx<= n 0) (fx> n 4096))
+      nil
+      (let* ((stride (fx+ n (fx* n n)))
+             (step (fx* mult stride))
+             (vlen (f64-vec-len v)))
+        (and (fx> step 0) (fx= (fxmod vlen step) 0) (fx= (fx/ vlen step) tlen)))))
+
+  ;; Bounds the time index and packed buffer geometry before slicing either filter state.
   (def- at-state ((trace FilterResult) (i i64) (offset i64)) -> (res/Option Gaussian)
-    (if (and (fx>= i 0) (fx< i (filterresult-length trace)))
-      (let* ((n (filterresult-n trace)) (stride (fx+ n (fx* n n))))
-        (res/Some (read-state (filterresult-packed trace) (fx* stride (fx+ (fx* i 2) offset)) n)))
-      (res/None)))
+    (let ((tlen (filterresult-length trace)) (n (filterresult-n trace)) (v (filterresult-packed trace)))
+      (if (and (fx>= i 0) (fx< i tlen) (packed-trace-ok? v tlen n 2))
+        (let ((stride (fx+ n (fx* n n))))
+          (res/Some (read-state v (fx* stride (fx+ (fx* i 2) offset)) n)))
+        (res/None))))
 
   ;; Obtains the distribution conditioned on observations strictly before i.
   (def kalman-predicted ((trace FilterResult) (i i64)) -> (res/Option Gaussian) (at-state trace i 0))
@@ -1160,32 +1170,39 @@
     (match (filterresult-linear trace)
       ((res/None) (res/Err "rts: expected a linear Kalman trace"))
       ((res/Some dynamics)
-       (let* ((len (filterresult-length trace)) (n (filterresult-n trace)) (nn (fx* n n))
-              (stride (fx+ n nn)) (i (fx- len 1)))
-         (if (and (core/limits? lim) (core/fits? len stride (core/tslimits-max-elems lim))
-                  (core/fits? len (fx* n nn) (core/tslimits-max-work lim)))
-           (let* ((v (filterresult-packed trace)) (last-off (fx* stride (fx+ (fx* i 2) 1)))
-                  (last (read-state v last-off n)))
-             (if (covariance? (gaussian-cov last) n)
-               (let (((out0 !f64-vec) (put-state (f64-vec-make (fx* len stride) 0.0) last (fx* stride i) n)))
-                 (if (fx<= i 0)
-                   (res/Ok (make-statetrace len n out0))
-                   (let* ((f (lineardynamics-f dynamics))
-                          (ctx (make-smoothctx v f (make-transpose f n n) (lineardynamics-q dynamics) len n nn stride))
-                          ((xnext !f64-vec) (copy-slice! (f64-vec-make n 0.0) v 0 last-off 0 n))
-                          ((pnext !f64-vec) (copy-slice! (f64-vec-make nn 0.0) v 0 (fx+ last-off n) 0 nn)))
-                     (smooth-back-ws ctx (fx- i 1) nil out0 xnext pnext
-                       (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
-                       (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
-                       (f64-vec-make n 0.0)))))
-               (res/Err "rts: terminal covariance is not PSD")))
-           (res/Err "rts: workspace exceeded"))))))
+       (let* ((tlen (filterresult-length trace)) (n (filterresult-n trace)) (v (filterresult-packed trace)))
+         (if (not (packed-trace-ok? v tlen n 2))
+           (res/Err "rts: malformed or forged filter trace")
+           (let* ((nn (fx* n n)) (stride (fx+ n nn)) (i (fx- tlen 1))
+                  (f (lineardynamics-f dynamics)) (q (lineardynamics-q dynamics)))
+             (cond
+               ((not (and (fx= (f64-vec-len f) nn) (fx= (f64-vec-len q) nn)
+                          (range-fin? f 0 nn 0.0) (covariance? q n)))
+                (res/Err "rts: malformed or forged linear dynamics"))
+               ((not (and (core/limits? lim) (core/fits? tlen stride (core/tslimits-max-elems lim))
+                          (core/fits? tlen (fx* n nn) (core/tslimits-max-work lim))))
+                (res/Err "rts: workspace exceeded"))
+               (t
+                (let* ((last-off (fx* stride (fx+ (fx* i 2) 1)))
+                       (last (read-state v last-off n)))
+                  (if (and (range-fin? (gaussian-mean last) 0 n 0.0) (covariance? (gaussian-cov last) n))
+                    (let (((out0 !f64-vec) (put-state (f64-vec-make (fx* tlen stride) 0.0) last (fx* stride i) n)))
+                      (if (fx<= i 0)
+                        (res/Ok (make-statetrace tlen n out0))
+                        (let* ((ctx (make-smoothctx v f (make-transpose f n n) q tlen n nn stride))
+                               ((xnext !f64-vec) (copy-slice! (f64-vec-make n 0.0) v 0 last-off 0 n))
+                               ((pnext !f64-vec) (copy-slice! (f64-vec-make nn 0.0) v 0 (fx+ last-off n) 0 nn)))
+                          (smooth-back-ws ctx (fx- i 1) nil out0 xnext pnext
+                            (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
+                            (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0)
+                            (f64-vec-make n 0.0)))))
+                    (res/Err "rts: terminal covariance is not PSD")))))))))))
 
-  ;; Bounds the time index before unpacking a smoothed distribution.
+  ;; Bounds the time index and packed buffer geometry before unpacking a smoothed distribution.
   (def kalman-smoothed ((trace StateTrace) (i i64)) -> (res/Option Gaussian)
-    (let ((n (statetrace-n trace)))
-      (if (and (fx>= i 0) (fx< i (statetrace-length trace)))
-        (res/Some (read-state (statetrace-packed trace) (fx* i (fx+ n (fx* n n))) n)) (res/None))))
+    (let ((tlen (statetrace-length trace)) (n (statetrace-n trace)) (v (statetrace-packed trace)))
+      (if (and (fx>= i 0) (fx< i tlen) (packed-trace-ok? v tlen n 1))
+        (res/Some (read-state v (fx* i (fx+ n (fx* n n))) n)) (res/None))))
 
   ;; ---------------------------------------------------------------------------
   ;; Zero-Allocation Scaled Unscented Kalman Filter (UKF)

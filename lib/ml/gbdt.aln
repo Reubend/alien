@@ -625,12 +625,59 @@
       (let (((o2 !f64-vec) (pred-tree-rows qmat (at trees t-idx) out n 0)))
         (pred-trees-loop qmat trees o2 (fx+ t-idx 1) nt n))))
 
+  ;; Validates ObliviousTree feature indices in [0, d).
+  (def- feats-in-range-p ((feats i64-vec) (i i64) (depth i64) (d i64)) -> bool
+    (if (fx>= i depth)
+      t
+      (let ((f (i64-vec-ref feats i)))
+        (if (and (fx>= f 0) (fx< f d))
+          (feats-in-range-p feats (fx+ i 1) depth d)
+          nil))))
+
+  ;; Validates every leaf value in [i, n) is finite.
+  (def- vals-finite-p ((vals f64-vec) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((f64-finite-p (f64-vec-ref vals i)) (vals-finite-p vals (fx+ i 1) n))
+      (t nil)))
+
+  ;; Validates every ObliviousTree in trees[i..nt) against feature count d.
+  (def- validate-oblivious-trees ((trees (vec ObliviousTree)) (i i64) (nt i64) (d i64)) -> i64
+    (if (fx>= i nt)
+      0
+      (let* ((tr (at trees i))
+             (depth (oblivioustree-depth tr))
+             (feats (oblivioustree-feats tr))
+             (bins (oblivioustree-bins tr))
+             (leaves (oblivioustree-leaves tr)))
+        (if (or (fx< depth 0) (fx> depth 10)
+                (not (fx= (i64-vec-len feats) depth))
+                (not (fx= (i64-vec-len bins) depth))
+                (not (fx= (f64-vec-len leaves) (pow2 depth 1)))
+                (not (feats-in-range-p feats 0 depth d))
+                (not (vals-finite-p leaves 0 (f64-vec-len leaves))))
+          (error "gbdt-predict: invalid ObliviousTree in model")
+          (validate-oblivious-trees trees (fx+ i 1) nt d)))))
+
+  ;; Validates GbdtModel structure, feature count consistency, finite base score, and all oblivious trees.
+  (def- validate-gbdt-model ((model GbdtModel)) -> i64
+    (let* ((d (gbdtmodel-n-features model))
+           (spec (gbdtmodel-quant model))
+           (trees (gbdtmodel-trees model)))
+      (cond
+        ((or (fx<= d 0) (not (fx= d (quantspec-n-features spec))))
+         (error "gbdt-predict: model n-features mismatch"))
+        ((not (f64-finite-p (gbdtmodel-base-score model)))
+         (error "gbdt-predict: non-finite model base-score"))
+        (t (validate-oblivious-trees trees 0 (vec-len trees) d)))))
+
   ;; Predict raw scores (log-odds for loss=0, regression value for loss=1) with base-margin.
   (def gbdt-predict-margin ((model GbdtModel) (x f64-vec) (n i64)
                             (base-margin f64-vec)) -> f64-vec
     (if (or (fx< n 0) (not (fx= (f64-vec-len base-margin) n)))
       (error "gbdt-predict-margin: base-margin length mismatch")
-      (let* ((qmat (gbdt-quantize-matrix x n (gbdtmodel-quant model)))
+      (let* ((_vm (validate-gbdt-model model))
+             (qmat (gbdt-quantize-matrix x n (gbdtmodel-quant model)))
              (trees (gbdtmodel-trees model))
              ((buf !f64-vec) (f64-vec-make n 0.0))
              ((out0 !f64-vec) (copy-f64 base-margin buf 0 n)))
@@ -638,9 +685,13 @@
 
   ;; Predict raw scores starting from the model's fitted constant base score.
   (def gbdt-predict ((model GbdtModel) (x f64-vec) (n i64)) -> f64-vec
-    (if (fx< n 0)
-      (error "gbdt-predict: negative row count")
-      (gbdt-predict-margin model x n (f64-vec-make n (gbdtmodel-base-score model)))))
+    (cond
+      ((fx< n 0) (error "gbdt-predict: negative row count"))
+      (t
+       (let* ((_vm (validate-gbdt-model model))
+              (_lx (if (not (matrix-len-ok-p (f64-vec-len x) n (gbdtmodel-n-features model)))
+                     (error "gbdt-predict: length != n*d") 0)))
+         (gbdt-predict-margin model x n (f64-vec-make n (gbdtmodel-base-score model)))))))
   ;; ---------------------------------------------------------------------------
   ;; Asymmetric Leaf-Wise Best-First Histogram GBDT (LightGBM-style)
   ;; Reuses the exact same column-major QuantSpec and 2nd-order Newton objectives.
@@ -893,12 +944,62 @@
       (let (((o2 !f64-vec) (pred-leaftree-rows qmat (at trees t-idx) out n 0)))
         (pred-leaftrees-loop qmat trees o2 (fx+ t-idx 1) nt n))))
 
+  ;; Validates every node in [nd, nn) of a LeafTree: leaf values finite, internal edges strictly forward and in bounds.
+  (def- leaf-nodes-ok-p ((feat i64-vec) (left i64-vec) (right i64-vec) (val f64-vec)
+                         (nd i64) (nn i64) (d i64)) -> bool
+    (if (fx>= nd nn)
+      t
+      (let ((f (i64-vec-ref feat nd)))
+        (if (fx< f 0)
+          (if (f64-finite-p (f64-vec-ref val nd))
+            (leaf-nodes-ok-p feat left right val (fx+ nd 1) nn d)
+            nil)
+          (let ((l (i64-vec-ref left nd))
+                (r (i64-vec-ref right nd)))
+            (if (and (fx< f d) (fx> l nd) (fx< l nn) (fx> r nd) (fx< r nn))
+              (leaf-nodes-ok-p feat left right val (fx+ nd 1) nn d)
+              nil))))))
+
+  ;; Validates every LeafTree in trees[i..nt) against feature count d (prevents OOB and cycles).
+  (def- validate-leaf-trees ((trees (vec LeafTree)) (i i64) (nt i64) (d i64)) -> i64
+    (if (fx>= i nt)
+      0
+      (let* ((tr (at trees i))
+             (nn (leaftree-n-nodes tr))
+             (feat (leaftree-feat tr))
+             (bin (leaftree-bin tr))
+             (left (leaftree-left tr))
+             (right (leaftree-right tr))
+             (val (leaftree-val tr)))
+        (if (or (fx< nn 1) (fx> nn 65535)
+                (fx< (i64-vec-len feat) nn)
+                (fx< (i64-vec-len bin) nn)
+                (fx< (i64-vec-len left) nn)
+                (fx< (i64-vec-len right) nn)
+                (fx< (f64-vec-len val) nn)
+                (not (leaf-nodes-ok-p feat left right val 0 nn d)))
+          (error "gbdt-predict-leafwise: invalid or cyclic LeafTree in model")
+          (validate-leaf-trees trees (fx+ i 1) nt d)))))
+
+  ;; Validates LeafGbdtModel structure, feature count consistency, finite base score, and all leaf-wise trees.
+  (def- validate-leaf-gbdt-model ((model LeafGbdtModel)) -> i64
+    (let* ((d (leafgbdtmodel-n-features model))
+           (spec (leafgbdtmodel-quant model))
+           (trees (leafgbdtmodel-trees model)))
+      (cond
+        ((or (fx<= d 0) (not (fx= d (quantspec-n-features spec))))
+         (error "gbdt-predict-leafwise: model n-features mismatch"))
+        ((not (f64-finite-p (leafgbdtmodel-base-score model)))
+         (error "gbdt-predict-leafwise: non-finite model base-score"))
+        (t (validate-leaf-trees trees 0 (vec-len trees) d)))))
+
   ;; Predict raw scores from a LeafGbdtModel starting from per-row base-margin.
   (def gbdt-predict-leafwise-margin ((model LeafGbdtModel) (x f64-vec) (n i64)
                                      (base-margin f64-vec)) -> f64-vec
     (if (or (fx< n 0) (not (fx= (f64-vec-len base-margin) n)))
       (error "gbdt-predict-leafwise-margin: base-margin length mismatch")
-      (let* ((qmat (gbdt-quantize-matrix x n (leafgbdtmodel-quant model)))
+      (let* ((_vm (validate-leaf-gbdt-model model))
+             (qmat (gbdt-quantize-matrix x n (leafgbdtmodel-quant model)))
              (trees (leafgbdtmodel-trees model))
              ((buf !f64-vec) (f64-vec-make n 0.0))
              ((out0 !f64-vec) (copy-f64 base-margin buf 0 n)))
@@ -906,6 +1007,10 @@
 
   ;; Predict raw scores from a LeafGbdtModel starting from its fitted constant base score.
   (def gbdt-predict-leafwise ((model LeafGbdtModel) (x f64-vec) (n i64)) -> f64-vec
-    (if (fx< n 0)
-      (error "gbdt-predict-leafwise: negative row count")
-      (gbdt-predict-leafwise-margin model x n (f64-vec-make n (leafgbdtmodel-base-score model))))))
+    (cond
+      ((fx< n 0) (error "gbdt-predict-leafwise: negative row count"))
+      (t
+       (let* ((_vm (validate-leaf-gbdt-model model))
+              (_lx (if (not (matrix-len-ok-p (f64-vec-len x) n (leafgbdtmodel-n-features model)))
+                     (error "gbdt-predict-leafwise: length != n*d") 0)))
+         (gbdt-predict-leafwise-margin model x n (f64-vec-make n (leafgbdtmodel-base-score model))))))))

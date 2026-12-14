@@ -95,9 +95,36 @@
               ((res/Some g) (let ((m (f64-vec-ref (k/gaussian-mean g) 0)))
                               (and (f64> m 0.99) (f64< m 1.01))))))))))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged FilterResult and StateTrace records fail closed without OOB raises.
+(def- forged-kalman-traces ((lim ts/TsLimits)) -> bool
+  (let* ((one (f64-vec-make 1 1.0)) (q (f64-vec-make 1 0.1))
+         (init (k/make-gaussian (f64-vec-make 1 0.0) one))
+         (obs (f64-vec-from-list (list 1.0 2.0))))
+    (match (k/kalman-filter (k/make-linearmodel 1 1 one one q one) init obs lim)
+      ((res/Err _) nil)
+      ((res/Ok tr)
+       (let ((bad-len0 (forge-put tr 1 0))
+             (bad-len99 (forge-put tr 1 99))
+             (bad-pack (forge-put tr 4 (f64-vec-make 0 0.0))))
+         (and (res/err-p (k/kalman-smooth bad-len0 lim))
+              (res/err-p (k/kalman-smooth bad-len99 lim))
+              (res/err-p (k/kalman-smooth bad-pack lim))
+              (res/none-p (k/kalman-predicted bad-pack 0))
+              (res/none-p (k/kalman-filtered bad-pack 0))
+              (match (k/kalman-smooth tr lim)
+                ((res/Err _) nil)
+                ((res/Ok st)
+                 (and (res/none-p (k/kalman-smoothed (forge-put st 3 (f64-vec-make 0 0.0)) 0))
+                      (res/none-p (k/kalman-smoothed (forge-put st 1 99) 50)))))))))))
+
 ;; Emits a stable marker only after the randomized and explicit edge controls pass.
 (def main () -> str
   (let ((lim (ts/ts-default-limits)))
-    (if (and (controls lim) (expensive-change lim) (kalman-deep-stack lim) (run 0 723290421 lim))
+    (if (and (controls lim) (expensive-change lim) (kalman-deep-stack lim) (forged-kalman-traces lim)
+             (run 0 723290421 lim))
       "TIMESERIES_EDGE_OK TRIALS=50000 ALL_TESTS_PASSED"
       (error "edge controls failed"))))

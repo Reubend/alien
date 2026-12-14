@@ -679,73 +679,58 @@
   ;; Iterative post-order DAG walk (explicit stack, O(1) native stack)
   ;; ---------------------------------------------------------------------------
 
-  ;; Resolves a CpuFusion hint's optional input refs while threading affine memo, then emits and resumes DFS.
-  (def- (cpu-pop-fused !e) ((rem (list (? ten/Tensor))) (acc (list any)) (hint ops/CpuFusion)
-                            (lo i64) (hi i64) (rest-nodes (list ten/Tensor)) (rest-info (list any))
-                            (tail-kids (list (list ten/Tensor))) (rem-roots (list ten/Tensor))
-                            (ops (list str)) (nr i64) (memo (!map i64 any)) (temp-hs (list i64))
-                            (cpu-fused bool) (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Collects optional lowered refs for a CpuFusion hint's inputs without consuming affine memo.
+  (def- cpu-collect-opt-refs ((rem (list (? ten/Tensor))) (acc (list any)) (memo (&map i64 any))) -> (list any)
     (if (null rem)
-      (let ((line (format-cpu-fused-fast (ops/cpufusion-verb hint) (reverse acc) (ops/cpufusion-args hint))))
-        (if (pairp line)
-          (vec 'err (cdr line) ops nr temp-hs)
-          (let ((ref (fast-reg-ref nr)))
-            (cpu-lower-dfs rest-nodes rest-info tail-kids rem-roots (cons line ops) (fx+ nr 1)
-                           (cpu-memo-put memo lo hi ref) temp-hs cpu-fused upload-fn fb))))
+      (reverse acc)
       (let* ((t0 (car rem))
              (r (if (null t0) nil (cpu-memo-lookup memo (ten/tensor-id-lo t0) (ten/tensor-id-hi t0)))))
-        (cpu-pop-fused (cdr rem) (cons r acc) hint lo hi rest-nodes rest-info tail-kids rem-roots
-                       ops nr memo temp-hs cpu-fused upload-fn fb))))
+        (cpu-collect-opt-refs (cdr rem) (cons r acc) memo))))
 
-  ;; Resolves an ordinary CPU op's input refs while threading affine memo, then emits and resumes DFS.
-  (def- (cpu-pop-op !e) ((rem (list ten/Tensor)) (acc (list str)) (x ten/Tensor) (op sym)
-                         (orig-ins (list ten/Tensor)) (attrs any) (lo i64) (hi i64)
-                         (rest-nodes (list ten/Tensor)) (rest-info (list any))
-                         (tail-kids (list (list ten/Tensor))) (rem-roots (list ten/Tensor))
-                         (ops (list str)) (nr i64) (memo (!map i64 any)) (temp-hs (list i64))
-                         (cpu-fused bool) (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Collects lowered refs for an ordinary op's inputs without consuming affine memo.
+  (def- cpu-collect-refs ((rem (list ten/Tensor)) (acc (list str)) (memo (&map i64 any))) -> (list str)
     (if (null rem)
-      (bind (ref ops1 nr1) (cpu-lower-op-node x op orig-ins (reverse acc) attrs ops nr fb)
-        (cond
-          ((and (pairp ref) (eq (car ref) 'memo-extra))
-           (cpu-lower-dfs rest-nodes rest-info tail-kids rem-roots ops1 nr1
-                          (cpu-memo-put-pairs (cpu-memo-put memo lo hi (cadr ref)) (cddr ref))
-                          temp-hs cpu-fused upload-fn fb))
-          ((pairp ref)
-           (vec 'err (cdr ref) ops1 nr1 temp-hs))
-          (t
-           (cpu-lower-dfs rest-nodes rest-info tail-kids rem-roots ops1 nr1
-                          (cpu-memo-put memo lo hi ref) temp-hs cpu-fused upload-fn fb))))
+      (reverse acc)
       (let* ((t0 (car rem))
              (r-raw (cpu-memo-lookup memo (ten/tensor-id-lo t0) (ten/tensor-id-hi t0)))
              (r (if (null r-raw) "" r-raw)))
-        (cpu-pop-op (cdr rem) (cons r acc) x op orig-ins attrs lo hi rest-nodes rest-info tail-kids rem-roots
-                    ops nr memo temp-hs cpu-fused upload-fn fb))))
+        (cpu-collect-refs (cdr rem) (cons r acc) memo))))
 
-  ;; Pops a completed frame on the iterative CPU lowerer stack, emitting its op(s) and memoizing in place.
-  (def- (cpu-lower-pop !e) ((stack-nodes (list ten/Tensor)) (stack-info (list any))
-                            (tail-kids (list (list ten/Tensor))) (rem-roots (list ten/Tensor))
-                            (ops (list str)) (nr i64) (memo (!map i64 any)) (temp-hs (list i64))
-                            (cpu-fused bool) (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
-    (let* ((x (car stack-nodes))
-           (info (car stack-info))
-           (rest-nodes (cdr stack-nodes))
-           (rest-info (cdr stack-info))
-           (lo (ten/tensor-id-lo x))
-           (hi (ten/tensor-id-hi x)))
+  ;; Returns t iff any intermediate tensor in check-ts is already memoized.
+  (def- cpu-any-memoized-p ((check-ts (list ten/Tensor)) (memo (&map i64 any))) -> bool
+    (cond
+      ((null check-ts) nil)
+      ((cpu-memo-has memo (car check-ts)) t)
+      (t (cpu-any-memoized-p (cdr check-ts) memo))))
+
+  ;; Applies a step's memo binding (nil, ref string, or ('memo-extra primary (sib . ref)...)) to affine memo in place.
+  (def- cpu-memo-apply ((memo (!map i64 any)) (lo i64) (hi i64) (bind-val any)) -> (!map i64 any)
+    (cond
+      ((null bind-val) memo)
+      ((and (pairp bind-val) (eq (car bind-val) 'memo-extra))
+       (cpu-memo-put-pairs (cpu-memo-put memo lo hi (cadr bind-val)) (cddr bind-val)))
+      (t (cpu-memo-put memo lo hi bind-val))))
+
+  ;; Pops one completed frame, returning (values err memo-bind ops1 nr1) without recursing into DFS.
+  (def- cpu-step-pop ((x ten/Tensor) (info any) (ops (list str)) (nr i64)
+                      (memo (&map i64 any)) (fb CpuFallback)) -> (values (? str) any (list str) i64)
+    (let ((lo (ten/tensor-id-lo x))
+          (hi (ten/tensor-id-hi x)))
       (cond
         ((not (null (cpu-memo-lookup memo lo hi)))
-         (cpu-lower-dfs rest-nodes rest-info tail-kids rem-roots ops nr memo temp-hs cpu-fused upload-fn fb))
+         (values nil nil ops nr))
         ((eq info 'tag-leaf)
          (let* ((primal (cadr (ten/tensor-node x)))
                 (ref-raw (cpu-memo-lookup memo (ten/tensor-id-lo primal) (ten/tensor-id-hi primal)))
                 (ref (if (null ref-raw) "" ref-raw)))
-           (cpu-lower-dfs rest-nodes rest-info tail-kids rem-roots ops nr
-                          (cpu-memo-put memo lo hi ref) temp-hs cpu-fused upload-fn fb)))
+           (values nil ref ops nr)))
         ((and (pairp info) (eq (car info) 'fused))
-         (let ((hint (cdr info)))
-           (cpu-pop-fused (ops/cpufusion-inputs hint) nil hint lo hi rest-nodes rest-info tail-kids rem-roots
-                          ops nr memo temp-hs cpu-fused upload-fn fb)))
+         (let* ((hint (cdr info))
+                (refs (cpu-collect-opt-refs (ops/cpufusion-inputs hint) nil memo))
+                (line (format-cpu-fused-fast (ops/cpufusion-verb hint) refs (ops/cpufusion-args hint))))
+           (if (pairp line)
+             (values (cdr line) nil ops nr)
+             (values nil (fast-reg-ref nr) (cons line ops) (fx+ nr 1)))))
         ((and (pairp info) (eq (car info) 'gemm-trans))
          (let* ((ta (cadr info))
                 (tb (car (cddr info)))
@@ -759,81 +744,28 @@
                 (orig-ins (at (ten/tensor-node x) 2)))
            (bind (ref ops1 nr1) (cpu-lower-gemm-trans orig-ins (list ra rb) ta tb ops nr)
              (if (pairp ref)
-               (vec 'err (cdr ref) ops1 nr1 temp-hs)
-               (cpu-lower-dfs rest-nodes rest-info tail-kids rem-roots ops1 nr1
-                              (cpu-memo-put memo lo hi ref) temp-hs cpu-fused upload-fn fb)))))
+               (values (cdr ref) nil ops1 nr1)
+               (values nil ref ops1 nr1)))))
         (t
          (let* ((node (ten/tensor-node x))
                 (op (cadr node))
                 (orig-ins (at node 2))
                 (attrs (at node 3))
-                (eff-ins (if (and (pairp info) (eq (car info) 'ew-args)) (cdr info) orig-ins)))
-           (cpu-pop-op eff-ins nil x op orig-ins attrs lo hi rest-nodes rest-info tail-kids rem-roots
-                       ops nr memo temp-hs cpu-fused upload-fn fb))))))
+                (eff-ins (if (and (pairp info) (eq (car info) 'ew-args)) (cdr info) orig-ins))
+                (refs (cpu-collect-refs eff-ins nil memo)))
+           (bind (ref ops1 nr1) (cpu-lower-op-node x op orig-ins refs attrs ops nr fb)
+             (cond
+               ((and (pairp ref) (eq (car ref) 'memo-extra))
+                (values nil ref ops1 nr1))
+               ((pairp ref)
+                (values (cdr ref) nil ops1 nr1))
+               (t
+                (values nil ref ops1 nr1)))))))))
 
-  ;; Verifies none of intermediates ts are memoized, then launches fused or original CpuFusion hint in tail position.
-  (def- (cpu-visit-check-clip !e) ((check-ts (list ten/Tensor)) (fused-hint ops/CpuFusion) (orig-hint ops/CpuFusion)
-                                   (tn ten/Tensor) (lo i64) (hi i64)
-                                   (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                                   (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                                   (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                                   (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                                   (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
-    (cond
-      ((null check-ts)
-       (cpu-visit-push-fused fused-hint tn lo hi stack-nodes stack-info rest-kids tail-kids rem-roots
-                             ops nr memo temp-hs cpu-fused upload-fn fb))
-      ((cpu-memo-has memo (car check-ts))
-       (cpu-visit-push-fused orig-hint tn lo hi stack-nodes stack-info rest-kids tail-kids rem-roots
-                             ops nr memo temp-hs cpu-fused upload-fn fb))
-      (t
-       (cpu-visit-check-clip (cdr check-ts) fused-hint orig-hint tn lo hi stack-nodes stack-info
-                             rest-kids tail-kids rem-roots ops nr memo temp-hs cpu-fused upload-fn fb))))
-
-  ;; Pushes a resolved CpuFusion hint onto the iterative DFS stack (or emits inline if zero inputs).
-  (def- (cpu-visit-push-fused !e) ((hint ops/CpuFusion) (tn ten/Tensor) (lo i64) (hi i64)
-                                   (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                                   (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                                   (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                                   (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                                   (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
-    (let ((kids (non-nil-tensors (ops/cpufusion-inputs hint) nil)))
-      (if (null kids)
-        ;; Every input is nil here, so the inputs list doubles as one absent ref per input slot.
-        (let ((line (format-cpu-fused-fast (ops/cpufusion-verb hint) (ops/cpufusion-inputs hint)
-                                           (ops/cpufusion-args hint))))
-          (if (pairp line)
-            (vec 'err (cdr line) ops nr temp-hs)
-            (let ((ref (fast-reg-ref nr)))
-              (cpu-after-child stack-nodes stack-info rest-kids tail-kids rem-roots
-                               (cons line ops) (fx+ nr 1) (cpu-memo-put memo lo hi ref)
-                               temp-hs cpu-fused upload-fn fb))))
-        (cpu-lower-dfs (cons tn stack-nodes) (cons (cons 'fused hint) stack-info)
-                       (cons kids (if (null stack-nodes) nil (cons rest-kids tail-kids)))
-                       rem-roots ops nr memo temp-hs cpu-fused upload-fn fb))))
-
-  ;; Advances after a child completes inline without pushing: pops parent immediately if no siblings remain.
-  (def- (cpu-after-child !e) ((stack-nodes (list ten/Tensor)) (stack-info (list any))
-                              (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                              (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                              (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                              (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
-    (cond
-      ((null stack-nodes)
-       (cpu-lower-dfs nil nil nil rem-roots ops nr memo temp-hs cpu-fused upload-fn fb))
-      ((null rest-kids)
-       (cpu-lower-pop stack-nodes stack-info tail-kids rem-roots ops nr memo temp-hs cpu-fused upload-fn fb))
-      (t
-       (cpu-lower-dfs stack-nodes stack-info (cons rest-kids tail-kids) rem-roots ops nr memo temp-hs cpu-fused upload-fn fb))))
-
-  ;; Visits a node carrying a CpuFusion hint: AdamW m/v moments whose grad is optim's clipped f32 leaf
-  ;; try the fused clip form (raw grad, norm, max-norm); every other hint is pushed unchanged.
-  (def- (cpu-visit-fused !e) ((hint0 ops/CpuFusion) (tn ten/Tensor) (lo i64) (hi i64)
-                              (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                              (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                              (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                              (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                              (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Resolves a CpuFusion hint (including clip+AdamW fusion) and either lowers inline or returns a push step.
+  (def- cpu-step-visit-fused ((hint0 ops/CpuFusion) (ops (list str)) (nr i64)
+                              (memo (&map i64 any)) (temp-hs (list i64)))
+      -> (values sym any (list ten/Tensor) (list str) i64 (list i64))
     (let* ((verb (ops/cpufusion-verb hint0))
            (hins (ops/cpufusion-inputs hint0))
            (hargs (ops/cpufusion-args hint0))
@@ -842,65 +774,53 @@
                             (null (car (cddr hins))) (f64= (car hargs) 0.0))
                      (cadr hins)
                      nil))
-           (clip-hit (if (null g-cand) nil (match-clipped-f32-grad-struct g-cand))))
-      (if (null clip-hit)
-        (cpu-visit-push-fused hint0 tn lo hi stack-nodes stack-info rest-kids tail-kids rem-roots
-                              ops nr memo temp-hs cpu-fused upload-fn fb)
-        (let ((fused-h (ops/make-cpufusion verb (list (car hins) (car clip-hit) (cadr clip-hit))
-                                           (list (car (cddr clip-hit)) (cadr hargs)))))
-          (cpu-visit-check-clip (cadr (cddr clip-hit)) fused-h hint0 tn lo hi stack-nodes stack-info
-                                rest-kids tail-kids rem-roots ops nr memo temp-hs cpu-fused upload-fn fb)))))
+           (clip-hit (if (null g-cand) nil (match-clipped-f32-grad-struct g-cand)))
+           (hint (if (and (not (null clip-hit)) (not (cpu-any-memoized-p (cadr (cddr clip-hit)) memo)))
+                   (ops/make-cpufusion verb (list (car hins) (car clip-hit) (cadr clip-hit))
+                                       (list (car (cddr clip-hit)) (cadr hargs)))
+                   hint0))
+           (kids (non-nil-tensors (ops/cpufusion-inputs hint) nil)))
+      (if (null kids)
+        ;; Every input is nil here, so the inputs list doubles as one absent ref per input slot.
+        (let ((line (format-cpu-fused-fast (ops/cpufusion-verb hint) (ops/cpufusion-inputs hint)
+                                           (ops/cpufusion-args hint))))
+          (if (pairp line)
+            (values 'err (cdr line) nil ops nr temp-hs)
+            (values 'done (fast-reg-ref nr) nil (cons line ops) (fx+ nr 1) temp-hs)))
+        (values 'push (cons 'fused hint) kids ops nr temp-hs))))
 
-  ;; Visits a pure-buffer leaf: a one-element tensor becomes a FILL of its formatted value, anything else
-  ;; is uploaded through upload-fn and bound as a temporary h:<handle> ref.
-  (def- (cpu-visit-pure !e) ((tn ten/Tensor) (lo i64) (hi i64)
-                             (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                             (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                             (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                             (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                             (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Lowers a pure-buffer leaf inline: 1-element scalar becomes FILL, larger buffers upload through upload-fn.
+  (def- (cpu-step-visit-pure !e) ((tn ten/Tensor) (ops (list str)) (nr i64) (temp-hs (list i64))
+                                  (upload-fn (fn (ten/Tensor) (pair sym any) !e)))
+      -> (values sym any (list ten/Tensor) (list str) i64 (list i64)) !e
     (let ((rf (if (fx= (ten/tensor-numel tn) 1)
                 (ew/format-fill-scalar (ten/tensor-dtype tn) (car (ten/tensor-to-list tn)))
                 (cons 'err "non-scalar"))))
       (if (eq (car rf) 'ok)
-        (cpu-after-child stack-nodes stack-info rest-kids tail-kids rem-roots
-                         (cons (cat "FILL " (ew/dtype-token-str (ten/tensor-dtype tn)) " 1 " (cdr rf)) ops)
-                         (fx+ nr 1) (cpu-memo-put memo lo hi (fast-reg-ref nr)) temp-hs cpu-fused upload-fn fb)
+        (values 'done (fast-reg-ref nr) nil
+                (cons (cat "FILL " (ew/dtype-token-str (ten/tensor-dtype tn)) " 1 " (cdr rf)) ops)
+                (fx+ nr 1) temp-hs)
         (let ((ru (upload-fn tn)))
           (if (eq (car ru) 'err)
-            (vec 'err (cdr ru) ops nr temp-hs)
+            (values 'err (cdr ru) nil ops nr temp-hs)
             (let ((h (cdr ru)))
-              (cpu-after-child stack-nodes stack-info rest-kids tail-kids rem-roots
-                               ops nr (cpu-memo-put memo lo hi (cat "h:" (str h)))
-                               (cons h temp-hs) cpu-fused upload-fn fb)))))))
+              (values 'done (cat "h:" (str h)) nil ops nr (cons h temp-hs))))))))
 
-  ;; Visits a realized runtime tensor: contiguous offset-0 storage binds its h:<handle> directly, any other
-  ;; view is packed by one COPY_STRIDED.
-  (def- (cpu-visit-rt !e) ((tn ten/Tensor) (lo i64) (hi i64)
-                           (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                           (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                           (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                           (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                           (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Lowers a realized runtime tensor leaf inline: contiguous offset-0 binds h:<handle>, else emits COPY_STRIDED.
+  (def- cpu-step-visit-rt ((tn ten/Tensor) (ops (list str)) (nr i64) (temp-hs (list i64)))
+      -> (values sym any (list ten/Tensor) (list str) i64 (list i64))
     (let ((href (cat "h:" (str (ten/tensor-rt-handle tn)))))
       (if (and (ten/tensor-contiguous-p tn) (fx= (ten/tensor-offset tn) 0))
-        (cpu-after-child stack-nodes stack-info rest-kids tail-kids rem-roots
-                         ops nr (cpu-memo-put memo lo hi href) temp-hs cpu-fused upload-fn fb)
+        (values 'done href nil ops nr temp-hs)
         (let* ((sh-t (ten/tensor-shape tn))
                (line (ew/fmt-copy-strided href (ten/tensor-offset tn) sh-t (ten/tensor-strides tn)
                                           (ten/tensor-numel tn) 0 (shf/fast-contiguous-strides sh-t))))
-          (cpu-after-child stack-nodes stack-info rest-kids tail-kids rem-roots
-                           (cons line ops) (fx+ nr 1) (cpu-memo-put memo lo hi (fast-reg-ref nr))
-                           temp-hs cpu-fused upload-fn fb)))))
+          (values 'done (fast-reg-ref nr) nil (cons line ops) (fx+ nr 1) temp-hs)))))
 
-  ;; Pushes a matmul whose operand is an unlowered last-2-dims transpose view of packed storage as a
-  ;; gemm-trans frame over the untransposed sources (GEMM flags, no COPY_STRIDED), else as a plain frame.
-  (def- (cpu-visit-matmul !e) ((tn ten/Tensor) (inputs (list ten/Tensor))
-                               (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                               (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                               (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                               (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                               (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Builds a push step for matmul/bmm, folding unlowered last-2-dims transpose views into gemm-trans flags.
+  (def- cpu-step-visit-matmul ((inputs (list ten/Tensor)) (ops (list str)) (nr i64)
+                               (memo (&map i64 any)) (temp-hs (list i64)))
+      -> (values sym any (list ten/Tensor) (list str) i64 (list i64))
     (let* ((a (car inputs))
            (b (cadr inputs))
            (ar (ten/tensor-rank a))
@@ -912,20 +832,13 @@
            (sb (if (and (or matched (fx= br 2)) (not (cpu-memo-has memo b))) (cpu-last2-transpose-cand b br) nil))
            (plain (and (null sa) (null sb)))
            (eff (if plain inputs (list (if (null sa) a sa) (if (null sb) b sb)))))
-      (cpu-lower-dfs (cons tn stack-nodes)
-                     (cons (if plain nil (cons 'gemm-trans (cons (not (null sa)) (cons (not (null sb)) eff))))
-                           stack-info)
-                     (cons eff (if (null stack-nodes) nil (cons rest-kids tail-kids)))
-                     rem-roots ops nr memo temp-hs cpu-fused upload-fn fb)))
+      (values 'push (if plain nil (cons 'gemm-trans (cons (not (null sa)) (cons (not (null sb)) eff))))
+              eff ops nr temp-hs)))
 
-  ;; Pushes an elementwise binary/where node, substituting the 1-element sources of unlowered expanded
-  ;; scalar operands (the runtime broadcasts them) unless the output is 1 element or a large f64 tensor.
-  (def- (cpu-visit-ew !e) ((tn ten/Tensor) (op sym) (inputs (list ten/Tensor))
-                           (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                           (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                           (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                           (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                           (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Builds a push step for elementwise binary/where ops, unwrapping unlowered expanded scalar operands.
+  (def- cpu-step-visit-ew ((tn ten/Tensor) (op sym) (inputs (list ten/Tensor)) (ops (list str)) (nr i64)
+                           (memo (&map i64 any)) (temp-hs (list i64)))
+      -> (values sym any (list ten/Tensor) (list str) i64 (list i64))
     (let* ((ternary (eq op 'where))
            (a0 (car inputs))
            (b0 (cadr inputs))
@@ -942,18 +855,12 @@
                      (list first second (if (null sc) c0 sc))
                      (list first second)))
                  nil)))
-      (cpu-lower-dfs (cons tn stack-nodes) (cons (if (null ew) nil (cons 'ew-args ew)) stack-info)
-                     (cons (if (null ew) inputs ew) (if (null stack-nodes) nil (cons rest-kids tail-kids)))
-                     rem-roots ops nr memo temp-hs cpu-fused upload-fn fb)))
+      (values 'push (if (null ew) nil (cons 'ew-args ew)) (if (null ew) inputs ew) ops nr temp-hs)))
 
-  ;; Visits an unseen op node: folds expand(fill) into one FILL, lowers zero-input ops inline, and pushes
-  ;; everything else with its (possibly transpose- or scalar-rewritten) children.
-  (def- (cpu-visit-op !e) ((tn ten/Tensor) (node any) (lo i64) (hi i64)
-                           (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                           (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                           (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                           (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                           (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Visits an unseen op node: folds expand(fill) and zero-input ops inline, else returns a push step.
+  (def- cpu-step-visit-op ((tn ten/Tensor) (node any) (ops (list str)) (nr i64)
+                           (memo (&map i64 any)) (temp-hs (list i64)) (fb CpuFallback))
+      -> (values sym any (list ten/Tensor) (list str) i64 (list i64))
     (let ((op (cadr node))
           (inputs (at node 2))
           (attrs (at node 3)))
@@ -964,69 +871,51 @@
                      (not (cpu-memo-has memo (car inputs))))))
          (let ((rf (ew/format-fill-scalar (ten/tensor-dtype tn) (car (at (ten/tensor-node (car inputs)) 3)))))
            (if (eq (car rf) 'err)
-             (vec 'err (cdr rf) ops nr temp-hs)
-             (cpu-after-child stack-nodes stack-info rest-kids tail-kids rem-roots
-                              (cons (cat "FILL " (ew/dtype-token-str (ten/tensor-dtype tn)) " "
-                                         (str (ten/tensor-numel tn)) " " (cdr rf))
-                                    ops)
-                              (fx+ nr 1) (cpu-memo-put memo lo hi (fast-reg-ref nr)) temp-hs cpu-fused upload-fn fb))))
+             (values 'err (cdr rf) nil ops nr temp-hs)
+             (values 'done (fast-reg-ref nr) nil
+                     (cons (cat "FILL " (ew/dtype-token-str (ten/tensor-dtype tn)) " "
+                                (str (ten/tensor-numel tn)) " " (cdr rf))
+                           ops)
+                     (fx+ nr 1) temp-hs))))
         ((null inputs)
          (bind (ref ops1 nr1) (cpu-lower-op-node tn op nil nil attrs ops nr fb)
            (cond
              ((and (pairp ref) (eq (car ref) 'memo-extra))
-              (cpu-after-child stack-nodes stack-info rest-kids tail-kids rem-roots ops1 nr1
-                               (cpu-memo-put-pairs (cpu-memo-put memo lo hi (cadr ref)) (cddr ref))
-                               temp-hs cpu-fused upload-fn fb))
+              (values 'done ref nil ops1 nr1 temp-hs))
              ((pairp ref)
-              (vec 'err (cdr ref) ops1 nr1 temp-hs))
+              (values 'err (cdr ref) nil ops1 nr1 temp-hs))
              (t
-              (cpu-after-child stack-nodes stack-info rest-kids tail-kids rem-roots
-                               ops1 nr1 (cpu-memo-put memo lo hi ref) temp-hs cpu-fused upload-fn fb)))))
+              (values 'done ref nil ops1 nr1 temp-hs)))))
         ((or (eq op 'matmul) (eq op 'bmm))
-         (cpu-visit-matmul tn inputs stack-nodes stack-info rest-kids tail-kids rem-roots
-                           ops nr memo temp-hs cpu-fused upload-fn fb))
+         (cpu-step-visit-matmul inputs ops nr memo temp-hs))
         ((or (eq op 'where) (ew/cpu-ew-binary-p op))
-         (cpu-visit-ew tn op inputs stack-nodes stack-info rest-kids tail-kids rem-roots
-                       ops nr memo temp-hs cpu-fused upload-fn fb))
+         (cpu-step-visit-ew tn op inputs ops nr memo temp-hs))
         (t
-         (cpu-lower-dfs (cons tn stack-nodes) (cons nil stack-info)
-                        (cons inputs (if (null stack-nodes) nil (cons rest-kids tail-kids)))
-                        rem-roots ops nr memo temp-hs cpu-fused upload-fn fb)))))
+         (values 'push nil inputs ops nr temp-hs)))))
 
-  ;; Visits an unseen CPU tensor node tn, dispatching on its CPU fusion hint, leaf kind or op node.
-  (def- (cpu-visit-new !e) ((tn ten/Tensor) (lo i64) (hi i64)
-                            (stack-nodes (list ten/Tensor)) (stack-info (list any))
-                            (rest-kids (list ten/Tensor)) (tail-kids (list (list ten/Tensor)))
-                            (rem-roots (list ten/Tensor)) (ops (list str)) (nr i64)
-                            (memo (!map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
-                            (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback)) -> vec !e
+  ;; Visits one unseen tensor node, returning a non-recursive step ('done, 'push, or 'err) for cpu-lower-dfs.
+  (def- (cpu-step-visit-new !e) ((tn ten/Tensor) (ops (list str)) (nr i64)
+                                 (memo (&map i64 any)) (temp-hs (list i64)) (cpu-fused bool)
+                                 (upload-fn (fn (ten/Tensor) (pair sym any) !e)) (fb CpuFallback))
+      -> (values sym any (list ten/Tensor) (list str) i64 (list i64)) !e
     (let* ((node (ten/tensor-node tn))
            (hint0 (if (and cpu-fused (null (ten/tensor-storage tn))) (ops/tensor-cpu-fusion tn) nil)))
       (cond
-        ((not (null hint0))
-         (cpu-visit-fused hint0 tn lo hi stack-nodes stack-info rest-kids tail-kids rem-roots
-                          ops nr memo temp-hs cpu-fused upload-fn fb))
-        ((ten/tensor-is-symbolic-p tn)
-         (vec 'err "ml-run!: cannot execute symbolic tensor" ops nr temp-hs))
+        ((not (null hint0)) (cpu-step-visit-fused hint0 ops nr memo temp-hs))
+        ((ten/tensor-is-symbolic-p tn) (values 'err "ml-run!: cannot execute symbolic tensor" nil ops nr temp-hs))
         ((and (pairp node) (eq (car node) 'tag-leaf))
-         (cpu-lower-dfs (cons tn stack-nodes) (cons 'tag-leaf stack-info)
-                        (cons (list (cadr node)) (if (null stack-nodes) nil (cons rest-kids tail-kids)))
-                        rem-roots ops nr memo temp-hs cpu-fused upload-fn fb))
+         (values 'push 'tag-leaf (list (cadr node)) ops nr temp-hs))
         ((and (ten/tensor-is-pure-p tn) (not (ew/is-view-op-node-p node)))
-         (cpu-visit-pure tn lo hi stack-nodes stack-info rest-kids tail-kids rem-roots
-                         ops nr memo temp-hs cpu-fused upload-fn fb))
+         (cpu-step-visit-pure tn ops nr temp-hs upload-fn))
         ((and (pairp node) (eq (car node) 'op))
-         (cpu-visit-op tn node lo hi stack-nodes stack-info rest-kids tail-kids rem-roots
-                       ops nr memo temp-hs cpu-fused upload-fn fb))
+         (cpu-step-visit-op tn node ops nr memo temp-hs fb))
         ((ten/tensor-is-rt-p tn)
-         (cpu-visit-rt tn lo hi stack-nodes stack-info rest-kids tail-kids rem-roots
-                       ops nr memo temp-hs cpu-fused upload-fn fb))
+         (cpu-step-visit-rt tn ops nr temp-hs))
         ((ten/tensor-is-pure-p tn)
-         (cpu-visit-pure tn lo hi stack-nodes stack-info rest-kids tail-kids rem-roots
-                         ops nr memo temp-hs cpu-fused upload-fn fb))
-        (t (vec 'err "ml-run!: unknown tensor node" ops nr temp-hs)))))
+         (cpu-step-visit-pure tn ops nr temp-hs upload-fn))
+        (t (values 'err "ml-run!: unknown tensor node" nil ops nr temp-hs)))))
 
-  ;; Iterative post-order CPU DAG lowerer with affine !map memo and O(1) stack.
+  ;; Strictly self-tail-recursive post-order CPU DAG lowerer (O(1) stack on native and Wasm32 --wasm-no-tail-call).
   (def- (cpu-lower-dfs !e) ((stack-nodes (list ten/Tensor)) (stack-info (list any))
                             (stack-kids (list (list ten/Tensor))) (rem-roots (list ten/Tensor))
                             (ops (list str)) (nr i64) (memo (!map i64 any)) (temp-hs (list i64))
@@ -1039,18 +928,44 @@
                (hi (ten/tensor-id-hi r)))
           (if (not (null (cpu-memo-lookup memo lo hi)))
             (cpu-lower-dfs nil nil nil (cdr rem-roots) ops nr memo temp-hs cpu-fused upload-fn fb)
-            (cpu-visit-new r lo hi nil nil nil nil (cdr rem-roots) ops nr memo temp-hs cpu-fused upload-fn fb))))
+            (bind (kind info kids ops1 nr1 th1)
+                  (cpu-step-visit-new r ops nr memo temp-hs cpu-fused upload-fn fb)
+              (cond
+                ((eq kind 'err) (vec 'err info ops1 nr1 th1))
+                ((eq kind 'done)
+                 (cpu-lower-dfs nil nil nil (cdr rem-roots) ops1 nr1 (cpu-memo-apply memo lo hi info)
+                                th1 cpu-fused upload-fn fb))
+                (t
+                 (cpu-lower-dfs (list r) (list info) (list kids) (cdr rem-roots)
+                                ops1 nr1 memo th1 cpu-fused upload-fn fb)))))))
       (let ((kids (car stack-kids)))
         (if (null kids)
-          (cpu-lower-pop stack-nodes stack-info (cdr stack-kids) rem-roots ops nr memo temp-hs cpu-fused upload-fn fb)
+          (let ((top (car stack-nodes)))
+            (bind (err bval ops1 nr1) (cpu-step-pop top (car stack-info) ops nr memo fb)
+              (if (not (null err))
+                (vec 'err err ops1 nr1 temp-hs)
+                (cpu-lower-dfs (cdr stack-nodes) (cdr stack-info) (cdr stack-kids) rem-roots ops1 nr1
+                               (cpu-memo-apply memo (ten/tensor-id-lo top) (ten/tensor-id-hi top) bval)
+                               temp-hs cpu-fused upload-fn fb))))
           (let* ((c (car kids))
+                 (rest-kids (cdr kids))
+                 (tail-kids (cdr stack-kids))
                  (lo (ten/tensor-id-lo c))
                  (hi (ten/tensor-id-hi c)))
             (if (not (null (cpu-memo-lookup memo lo hi)))
-              (cpu-after-child stack-nodes stack-info (cdr kids) (cdr stack-kids) rem-roots
-                               ops nr memo temp-hs cpu-fused upload-fn fb)
-              (cpu-visit-new c lo hi stack-nodes stack-info (cdr kids) (cdr stack-kids) rem-roots
-                             ops nr memo temp-hs cpu-fused upload-fn fb)))))))
+              (cpu-lower-dfs stack-nodes stack-info (cons rest-kids tail-kids) rem-roots
+                             ops nr memo temp-hs cpu-fused upload-fn fb)
+              (bind (kind info new-kids ops1 nr1 th1)
+                    (cpu-step-visit-new c ops nr memo temp-hs cpu-fused upload-fn fb)
+                (cond
+                  ((eq kind 'err) (vec 'err info ops1 nr1 th1))
+                  ((eq kind 'done)
+                   (cpu-lower-dfs stack-nodes stack-info (cons rest-kids tail-kids) rem-roots ops1 nr1
+                                  (cpu-memo-apply memo lo hi info) th1 cpu-fused upload-fn fb))
+                  (t
+                   (cpu-lower-dfs (cons c stack-nodes) (cons info stack-info)
+                                  (cons new-kids (cons rest-kids tail-kids)) rem-roots
+                                  ops1 nr1 memo th1 cpu-fused upload-fn fb))))))))))
 
   ;; Seeds an affine CPU memo map with plan input placeholders "p:0", "p:1", ... and lowers outputs in tail position.
   (def- (cpu-seed-and-lower! !e) ((ins (list ten/Tensor)) (idx i64) (memo (!map i64 any))

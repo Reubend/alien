@@ -314,6 +314,28 @@
                              (f64< (cn/ctrl-abs (f64- (f64/ re0 1.0e207) 1.0)) 1.0e-10)))))))))
     (and mdb-ok xn-ok)))
 
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies forged MpcProblem records (mismatched dims, lengths, shift-map, act-runs) fail closed without OOB raises.
+(def- forged-mpc-rejected? ((l ss/ControlLimits) (mp-ok mpc/MpcProblem)) -> bool
+  (let* ((x0 (f64-vec-from-list (list 0.5 0.0)))
+         (u0 (f64-vec-from-list (list 0.1)))
+         (bad-n (forge-put mp-ok 1 999))
+         (bad-nc (forge-put mp-ok 5 999))
+         (bad-rho (forge-put mp-ok 31 (f64/ 0.0 0.0)))
+         (bad-smap (forge-put mp-ok 26 (i64-vec-make (cn/ctrl-lane (mpc/mpcproblem-nc mp-ok)) 999)))
+         (bad-runs (forge-put mp-ok 34 (i32-vec-make 0 0)))
+         (bad-a (forge-put mp-ok 7 (f64-vec-make 1 0.0))))
+    (and (err-p (mpc/ctrl-mpc-step bad-n x0 nil l))
+         (err-p (mpc/ctrl-mpc-step bad-nc x0 nil l))
+         (err-p (mpc/ctrl-mpc-step bad-rho x0 nil l))
+         (err-p (mpc/ctrl-mpc-step bad-smap x0 nil l))
+         (err-p (mpc/ctrl-mpc-step bad-runs x0 nil l))
+         (err-p (mpc/ctrl-mpc-simulate-step bad-a x0 u0))
+         (err-p (mpc/ctrl-mpc-simulate-step bad-n x0 u0)))))
+
 ;; Entrypoint executing fixed hostile edge checks and 50,000 randomized trials with zero raises.
 (def main () -> str
   (let* ((l (ss/ctrl-default-limits))
@@ -338,7 +360,8 @@
             ((r/Err e) (cat "CONTROL_EDGE_FAILED mpinf=" e))
             ((r/Ok mp-inf)
              (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l)
-                           (bode-equil-stack-check l) (chol-1e308-spd-check) (bode-mdb-xnorm-regress l)))
+                           (bode-equil-stack-check l) (chol-1e308-spd-check) (bode-mdb-xnorm-regress l)
+                           (forged-mpc-rejected? l mp-ok)))
                "CONTROL_EDGE_FAILED fixed checks"
                (let ((k (campaign l ss-ok mp-ok mp-inf 48271 0)))
                  (if (fx= k 50000)
