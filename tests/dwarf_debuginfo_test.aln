@@ -1270,6 +1270,53 @@
                (and (fx= (car rr) 0) (equal (cdr rr) "(4 -16 -1 32)\n"))
                (cdr rr))))))
 
+;; Verify raw-frame `mov [rbp-d], reg` CFI handling: reject clobbered body stores (`tmp0`/SSE/`lea`), reject the
+;; pushed header slot `[rbp-8]` after `push imm`, keep completed saves before a loop-header branch target, accept
+;; `[rbp-8]` without a header push, handle `disp32` slots (`[rbp-0x100]`), and keep shrink-wrapped duplicate saves.
+(def check-cfi-raw-frame-saves ((cli str) (work str)) -> i64 (!io !fs !exec)
+  (let* ((src-p (sh/path-join work "cfi_raw_saves.aln"))
+         (bin-p (sh/path-join work "cfi_raw_saves"))
+         (tail (join-lines
+                 (list "(def- mk-b (xs acc) (if (null xs) (bytes-concat (reverse acc)) (mk-b (cdr xs) (cons (bytes-byte (car xs)) acc))))"
+                       "(def- has-b (xs b) (cond ((null xs) nil) ((fx= (car xs) b) t) (t (has-b (cdr xs) b))))"
+                       "(def main () !io"
+                       "  (let* ((s1 (mk-b '(85 72 137 229 106 0 72 131 236 72 72 137 93 224 72 137 69 224 72 137 236 93 195) nil))"
+                       "         (s1b (mk-b '(85 72 137 229 106 0 72 131 236 72 76 137 125 240 72 137 93 224 72 137 69 224 76 139 125 240 72 137 236 93 195) nil))"
+                       "         (s2 (mk-b '(85 72 137 229 106 0 72 131 236 72 76 137 125 240 72 137 93 224 117 250 76 139 125 240 72 137 236 93 195) nil))"
+                       "         (s3 (mk-b '(85 72 137 229 106 0 72 131 236 72 76 137 125 248 72 137 236 93 195) nil))"
+                       "         (s4 (mk-b '(85 72 137 229 72 131 236 32 76 137 125 248 76 139 125 248 72 137 236 93 195) nil))"
+                       "         (s5 (mk-b '(85 72 137 229 106 0 72 129 236 0 2 0 0 76 137 189 0 255 255 255 76 139 189 0 255 255 255 72 137 236 93 195) nil))"
+                       "         (s6 (mk-b '(85 72 137 229 106 0 72 131 236 72 72 137 93 224 242 15 17 69 224 72 137 236 93 195) nil))"
+                       "         (s7 (mk-b '(85 72 137 229 106 0 72 131 236 72 72 137 93 224 72 141 69 224 72 137 236 93 195) nil))"
+                       "         (s8 (mk-b '(85 72 137 229 106 0 72 131 236 24 72 137 93 240 72 139 93 240 72 137 236 93 195 85 72 137 229 106 0 72 131 236 24 72 137 93 240 72 139 93 240 72 137 236 93 195) nil))"
+                       "         (o1 (reverse (xa-dwc-fn-ops s1 0 (len s1) 0 nil)))"
+                       "         (o1b (reverse (xa-dwc-fn-ops s1b 0 (len s1b) 0 nil)))"
+                       "         (o2 (reverse (xa-dwc-fn-ops s2 0 (len s2) 0 nil)))"
+                       "         (o3 (reverse (xa-dwc-fn-ops s3 0 (len s3) 0 nil)))"
+                       "         (o4 (reverse (xa-dwc-fn-ops s4 0 (len s4) 0 nil)))"
+                       "         (o5 (reverse (xa-dwc-fn-ops s5 0 (len s5) 0 nil)))"
+                       "         (o6 (reverse (xa-dwc-fn-ops s6 0 (len s6) 0 nil)))"
+                       "         (o7 (reverse (xa-dwc-fn-ops s7 0 (len s7) 0 nil)))"
+                       "         (o8 (reverse (xa-dwc-fn-ops s8 0 (len s8) 0 nil))))"
+                       "    (print (list (not (has-b o1 131)) (and (has-b o1b 143) (not (has-b o1b 131)))"
+                       "                 (and (has-b o2 143) (not (has-b o2 131))) (not (has-b o3 143))"
+                       "                 (has-b o4 143) (has-b o5 143) (not (has-b o6 131))"
+                       "                 (not (has-b o7 131)) (has-b o8 131)))))"
+                       "(main)")
+                 nil))
+         (stubs (cat "(def xa-dwa-decode (s i e) 0)\n"
+                     "(def xa-dwa-mark-call-brackets (a b c d) a)\n"
+                     "(def xa-dwa-cs-scan (a b c d e) nil)\n"
+                     "(def xa-dwa-cs-mark (a b c) a)\n"))
+         (_w (write-file src-p (cat stubs (read-file "src/xa_dwarf_cfi.aln") "\n" tail "\n")))
+         (cr (run (list cli "--file" src-p "--bin" bin-p))))
+    (if (not (fx= (car cr) 0))
+      (check "CFI unit: compile xa_dwarf_cfi raw-frame-saves test" nil (cdr cr))
+      (let ((rr (run (list bin-p))))
+        (check "CFI unit: raw-frame saves reject clobbered tmp0/header slots and survive loop-header targets"
+               (and (fx= (car rr) 0) (equal (cdr rr) "(t t t t t t t t t)\n"))
+               (cdr rr))))))
+
 ;; Compile `src-path` with and without -g, run both and check the -g image and the unsupported modes.
 (def run-checks ((cli str) (work str) (src-path str) (src str)) -> i64 (!io !fs !exec)
   (let* ((plain-p (sh/path-join work "plain"))
@@ -1297,7 +1344,8 @@
                                            (fx+ (check-tail cli work)
                                                 (fx+ (check-lam cli work)
                                                      (fx+ (check-eq-dir cli work src)
-                                                          (check-cfi-neg-add-rsp cli work)))))))))))))))
+                                                          (fx+ (check-cfi-neg-add-rsp cli work)
+                                                               (check-cfi-raw-frame-saves cli work))))))))))))))))
 
 ;; Entry point: write the program to the work directory and run every check; exit status 1 on any failure.
 (def xa-cli-main () (!io !fs !exec)
