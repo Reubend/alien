@@ -331,8 +331,15 @@
          (s4 (status p0))
          (f3 (chk (cat "F3 conflicting SnapReq(sidx=5, stm=60) discards stale fork entry 6 (" (status-text s4) ")")
                   (and fork-ok (snap-resp-p sr3 t 5) (status-at-p s3 5 1)
-                       (ae-resp-p probe nil -1) (status-at-p s4 5 1)))))
-    (and f0 f1 f2 f3)))
+                       (ae-resp-p probe nil -1) (status-at-p s4 5 1))))
+         (sr4 (call p0 (rtcp/SnapReq 60 2 10 0 5 (rtcp/raft-tcp-snap-rows-crc snap-rs) snap-rs)))
+         (s5 (status p0))
+         (bad-ae (call p0 (rtcp/AEReq 9000 2 5 9999 5 6 nil)))
+         (s6 (status p0))
+         (f4 (chk (cat "F4 zero-term SnapReq(sidx=10, stm=0) and bad-ptm AEReq(ptm>tm) rejected without adopting term (" (status-text s6) ")")
+                  (and (snap-resp-p sr4 nil -1) (status-at-p s5 5 1)
+                       (ae-resp-p bad-ae nil -1) (fx= (term-of s6) (term-of s5)) (status-at-p s6 5 1)))))
+    (and f0 f1 f2 f3 f4)))
 
 ;; Append raw bytes to path (used to simulate a torn tail in raft_log.bin).
 (def- append-raw ((path str) (data str)) -> bool !fs

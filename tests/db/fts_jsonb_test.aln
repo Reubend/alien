@@ -940,6 +940,38 @@
            (entry (if extra? (cat "{\"a\":" (str v) ",\"x\":1}") (cat "{\"a\":" (str v) "}"))))
       (mk-obj-json-arr (fx+ i 1) n rev? extra? (strbuf-push-str! s1 entry)))))
 
+;; Build a forged AJNB array repeating raw node nd n times (used for R1197 NaN hashing parity checks).
+(def- mk-forged-ajnb-arr ((nd str) (n i64)) -> jb/Jsonb
+  (let* ((nl (len nd))
+         (hdr-sz (fx+ 9 (fxshl n 2)))
+         (tlen (fx+ hdr-sz (fx* n nl)))
+         ((sb !strbuf) (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-byte!
+                         (strbuf-push-u16! (strbuf-push-byte! (strbuf-push-byte!
+                           (strbuf-push-str! (strbuf-new (fx+ 8 tlen)) "AJNB") 1) 0) 0) 6) tlen) n))
+         ((sb !strbuf) (forged-push-offs sb hdr-sz nl 0 n))
+         ((sb !strbuf) (forged-push-nodes sb nd 0 n)))
+    (jb/make-jsonb (strbuf-to-str sb))))
+
+;; Push n relative element offsets base + i*nl into sb.
+(def- forged-push-offs ((sb !strbuf) (base i64) (nl i64) (i i64) (n i64)) -> !strbuf
+  (if (fx>= i n) sb (forged-push-offs (strbuf-push-u32! sb (fx+ base (fx* i nl))) base nl (fx+ i 1) n)))
+
+;; Push n copies of raw node nd into sb.
+(def- forged-push-nodes ((sb !strbuf) (nd str) (i i64) (n i64)) -> !strbuf
+  (if (fx>= i n) sb (forged-push-nodes (strbuf-push-str! sb nd) nd (fx+ i 1) n)))
+
+;; Build a forged AJNB single-key object {"x": NaN} node for container-NaN hashing parity checks.
+(def- mk-forged-nan-obj-node () -> str
+  (let* ((nan-nd (strbuf-to-str (strbuf-push-f64! (strbuf-push-byte! (strbuf-new 9) 4) (f64/ 0.0 0.0))))
+         ((sb !strbuf) (strbuf-push-str!
+                         (strbuf-push-str!
+                           (strbuf-push-u32!
+                             (strbuf-push-u32!
+                               (strbuf-push-u32!
+                                 (strbuf-push-u32!
+                                   (strbuf-push-u32! (strbuf-push-byte! (strbuf-new 31) 7) 31) 1) 17) 22) 1) "x") nan-nd)))
+    (strbuf-to-str sb)))
+
 ;; Verify O(N+M) KMP phrase search (repeated-token backtracking bomb) and O(N+M) hash-indexed JSONB array containment.
 (def- test-fts-kmp-and-jsonb-arr-contains () -> i64 !io
   (let* ((doc-hit (cat (r487-rep-str "aa " 3000 (strbuf-new 9000)) "bb"))
@@ -957,7 +989,12 @@
          (h-obj (must-jsonb (mk-obj-json-arr 0 30 nil t (strbuf-push-byte! (strbuf-new 1024) 91))))
          (n-obj-ex (must-jsonb (mk-obj-json-arr 0 30 t t (strbuf-push-byte! (strbuf-new 1024) 91))))
          (n-obj-sub (must-jsonb (mk-obj-json-arr 0 30 t nil (strbuf-push-byte! (strbuf-new 1024) 91))))
-         (n-obj-miss (must-jsonb (cat (sub (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91)) 0 1) "{\"a\":999}," (sub (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91)) 1 (len (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91))))))))
+         (n-obj-miss (must-jsonb (cat (sub (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91)) 0 1) "{\"a\":999}," (sub (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91)) 1 (len (mk-obj-json-arr 0 16 nil nil (strbuf-push-byte! (strbuf-new 512) 91)))))))
+         (nan-nd (strbuf-to-str (strbuf-push-f64! (strbuf-push-byte! (strbuf-new 9) 4) (f64/ 0.0 0.0))))
+         (nan-a4 (mk-forged-ajnb-arr nan-nd 4))
+         (nan-a16 (mk-forged-ajnb-arr nan-nd 16))
+         (nan-o4 (mk-forged-ajnb-arr (mk-forged-nan-obj-node) 4))
+         (nan-o16 (mk-forged-ajnb-arr (mk-forged-nan-obj-node) 16)))
     (+ (+ (check "fts-kmp-long-repeated-phrase-exact" (equal (res-ids ph-hits nil) (list 0)))
           (check "fts-kmp-bm25-quoted-phrase-exact" (equal (res-ids bm-hits nil) (list 0))))
        (+ (+ (check "jsonb-arr-contains-1000-reversed-true" (jb/jsonb-contains? h-sc n-sc))
@@ -965,8 +1002,13 @@
           (+ (+ (check "jsonb-arr-contains-integral-f64-neg-zero"
                        (and (jb/jsonb-contains? h-flt n-flt-ok) (not (jb/jsonb-contains? h-flt n-flt-bad))))
                 (check "jsonb-arr-contains-exact-containers" (jb/jsonb-contains? h-obj n-obj-ex)))
-             (check "jsonb-arr-contains-superset-containers"
-                    (and (jb/jsonb-contains? h-obj n-obj-sub) (not (jb/jsonb-contains? h-obj n-obj-miss)))))))))
+             (+ (check "jsonb-arr-contains-superset-containers"
+                       (and (jb/jsonb-contains? h-obj n-obj-sub) (not (jb/jsonb-contains? h-obj n-obj-miss))))
+                (check "jsonb-arr-contains-nan-parity-scalar-and-container"
+                       (and (not (jb/jsonb-contains? nan-a4 nan-a4))
+                            (not (jb/jsonb-contains? nan-a16 nan-a16))
+                            (not (jb/jsonb-contains? nan-o4 nan-o4))
+                            (not (jb/jsonb-contains? nan-o16 nan-o16))))))))))
 
 ;; Run all FTS + JSONB suites and report the failure count.
 (def main () -> i64 !io

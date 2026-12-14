@@ -12,11 +12,13 @@
 (import result :as res)
 (import acr_net :as net)
 (import db.types :as dbt)
+(import db.store :as st)
 (import db.aql :as aq)
 (import db.acr_alnr_srv :as rpc)
 (import db.acr_dist_alnr :as da)
 (import db.acr_dist_alnr_node :as dn)
 (import db.acr_dist_aql_alnr :as daq)
+(import db.acr_dist_aql_push :as push)
 
 ;; Abort on a failed assertion, keeping the invariant name in the error.
 (def- check ((label str) (ok bool)) -> bool !io
@@ -296,16 +298,33 @@
 ;; ---------------------------------------------------------------------------
 
 ;; Verify 61-bit offset wraparound guard and non-negative hash route keys in db.acr_dist_alnr_node.
+;; Populate n KV rows into snap for O(N) take-rows scan regression.
+(def- fill-kv-rows ((snap st/DbSnap) (i i64) (n i64)) -> st/DbSnap
+  (if (fx> i n) snap
+    (match (st/db-snap-put snap 1 (dbt/make-dbrow i (vec (dbt/DbInt i) (dbt/DbInt i) (dbt/DbInt 1))))
+      ((res/Ok s2) (fill-kv-rows s2 (fx+ i 1) n))
+      (_ snap))))
+
+;; Verify dan-route-key / dan-dec-* guards and O(N) daq-serve SCAN_FILTER at max limit=4096.
 (def- check-dan-codec-guards () -> bool (!io !try)
   (let* ((fxmax 1152921504606846975)
          (rk (dn/dan-route-key t -5))
          (r-f32 (xa-try (lambda () (dn/dan-dec-f32s "abcdefgh" (fx- fxmax 3)))))
-         (r-str (xa-try (lambda () (dn/dan-dec-strs "abcdefgh" (fx- fxmax 3))))))
+         (r-str (xa-try (lambda () (dn/dan-dec-strs "abcdefgh" (fx- fxmax 3)))))
+         (sc (dbt/make-tableschema 1 "kv" 1 "id"
+               (list (dbt/make-coldef "id" 'i64 nil "") (dbt/make-coldef "val" 'i64 nil "") (dbt/make-coldef "ver" 'i64 nil ""))
+               nil 'full))
+         (s0 (match (st/db-create-table (st/db-empty-snap "0123456789abcdef") sc) ((res/Ok x) x) (_ (error "ct"))))
+         (snap (fill-kv-rows s0 1 4096))
+         (srep (push/daq-serve snap (push/daq-op-scan) (push/daq-scan-body 1 4096 4096 (aq/AqlTrue)) (lambda ((_k i64)) -> bool t)))
+         (sdec (push/daq-dec-rows srep)))
     (and (check "dan-route-key neg stays non-negative" (and (fx>= rk 0) (fx< rk (dn/dan-hash-max))))
          (check "dan-dec-f32s 61b wrap raises domain short-body"
                 (and (vecp r-f32) (eq (vec-ref r-f32 0) 'err) (equal (vec-ref r-f32 1) "ALNR cluster: short body")))
          (check "dan-dec-strs 61b wrap raises domain short-body"
-                (and (vecp r-str) (eq (vec-ref r-str 0) 'err) (equal (vec-ref r-str 1) "ALNR cluster: short body"))))))
+                (and (vecp r-str) (eq (vec-ref r-str 0) 'err) (equal (vec-ref r-str 1) "ALNR cluster: short body")))
+         (check "daq-serve scan limit=4096 returns exact 4096 rows in O(N)"
+                (and (not (null sdec)) (not (car sdec)) (fx= (len (cdr (cdr sdec))) 4096))))))
 
 ;; Run every phase.
 (def- run-all ((exe str) (base str)) -> bool (!io !fs !fs-ro !actors !try !exec)

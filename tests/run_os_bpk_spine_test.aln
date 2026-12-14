@@ -30,6 +30,7 @@
 (import os_boot_blob :as bb)
 (import os_boot_ctl :as ctl)
 (import os_pkg_install :as pi)
+(import os_boot_policy :as bp)
 (import os_boot_policy_wire :as pw)
 (import os_keystore_be :as ksbe)
 (import os_keystore_sim :as kssim)
@@ -945,7 +946,14 @@
                      (bc/bpk-u8 0) (bc/bpk-u8 0) (bc/bpk-u8 0) (bc/bpk-u16 0))))
       (mk-aosp-scale-grants (fx+ i 1) n bad-last (strbuf-push-str! sb row)))))
 
-;; S11: hostile 64 KiB AOSH1/AOSP1 wire-parser scale regressions (O(N)/O(N log N) + exact conflict rejection).
+;; Build an n-service linear requires chain for O(V+E) bpk-policy-critical-chain-ms regression.
+(def- mk-crit-chain-svcs ((i i64) (n i64) (acc (list bc/ServiceSpec))) -> (list bc/ServiceSpec)
+  (if (fx>= i n) (reverse acc)
+    (let ((reqs (if (fx> i 0) (list (fx- i 1)) nil)))
+      (mk-crit-chain-svcs (fx+ i 1) n
+        (cons (bc/make-servicespec i (cat "s" (str i)) 1 "a" 0 1 0 0 0 1 1 1 10 0 0 0 0 reqs) acc)))))
+
+;; S11: hostile 64 KiB AOSH1/AOSP1 wire-parser scale regressions & O(V+E) critical-chain regression.
 (def- test-s11-policy-wire-scale () -> bool !io
   (let* ((wrow (cat (bc/bpk-u64 2) (bc/bpk-u32 1000) (bc/bpk-u32 0) (bc/bpk-u8 1) (bc/bpk-u8 1)))
          (wt-ok (cat "AOSH1" (bc/bpk-u16 5) (bc/bpk-u16 0) (bc/bpk-u16 0) (bc/bpk-u16 900) (bc/bpk-u16 0)
@@ -966,15 +974,22 @@
          (wa-dup (cat "AOSP1" (bc/bpk-u8 0) (bc/bpk-u32 650) (mk-aosp-scale-spaces 1 650 t (strbuf-new 35000))
                       (bc/bpk-u32 900) gr-ok))
          (wa-badg (cat "AOSP1" (bc/bpk-u8 0) (bc/bpk-u32 650) sp-ok
-                       (bc/bpk-u32 900) (mk-aosp-scale-grants 0 900 t (strbuf-new 35000)))))
+                       (bc/bpk-u32 900) (mk-aosp-scale-grants 0 900 t (strbuf-new 35000))))
+         (p2k (bc/make-initpolicy (mk-crit-chain-svcs 0 2000 nil) 0 0 0 0 nil nil nil nil))
+         (pcyc (bc/make-initpolicy
+                 (list (bc/make-servicespec 3 "a" 1 "a" 0 1 0 0 0 1 1 1 10 0 0 0 0 (list 4))
+                       (bc/make-servicespec 4 "b" 1 "b" 0 1 0 0 0 1 1 1 10 0 0 0 0 (list 3)))
+                 0 0 0 0 nil nil nil nil)))
     (chk (and (res/ok-p (pw/bpk-decode-aosh1-wire wt-ok))
               (res/err-p (pw/bpk-decode-aosh1-wire wt-bad))
               (res/ok-p (pw/bpk-decode-aosh1-wire wp-ok))
               (res/err-p (pw/bpk-decode-aosh1-wire wp-bad))
               (res/ok-p (pw/bpk-decode-aosp1-wire wa-ok))
               (res/err-p (pw/bpk-decode-aosp1-wire wa-dup))
-              (res/err-p (pw/bpk-decode-aosp1-wire wa-badg)))
-         "S11: 64 KiB AOSH1 (900 AUTH times / 720 parts) & AOSP1 (650 sp / 900 gr) decode in O(N log N) and reject conflicts" t)))
+              (res/err-p (pw/bpk-decode-aosp1-wire wa-badg))
+              (fx= (bp/bpk-policy-critical-chain-ms p2k) 20000)
+              (fx= (bp/bpk-policy-critical-chain-ms pcyc) -1))
+         "S11: 64 KiB AOSH1/AOSP1 O(N log N) decode & O(V+E) 2000-node critical-chain + cycle check" t)))
 
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((cwd0 (sh/cwd)) (root (if (null cwd0) "." cwd0))

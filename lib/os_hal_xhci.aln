@@ -327,37 +327,51 @@
       (res/Ok (make-xhciprodring base-iova size 0 0 0 1 nil 0 (vec-make size (make-xhcitrb 0 0 0 0))))
       (res/Err "ERR_ARG")))
 
+  ;; True iff producer ring r satisfies structural invariants (bounds, entries length, pointers, cycle bit).
+  (def- prod-ring-ok-p ((r XhciProdRing)) -> bool
+    (let* ((sz (xhciprodring-size r)) (usable (fx- sz 1))
+           (enq (xhciprodring-enq r)) (deq (xhciprodring-deq r))
+           (used (xhciprodring-used r)) (pcs (xhciprodring-pcs r))
+           (pw (xhciprodring-pre-wrap r)))
+      (and (fx>= (xhciprodring-base-iova r) 0) (fx>= sz 4) (fx<= sz 256)
+           (fx= (len (xhciprodring-entries r)) sz)
+           (fx>= enq 0) (fx< enq usable) (fx>= deq 0) (fx< deq usable)
+           (fx>= used 0) (fx<= used usable) (or (fx= pcs 0) (fx= pcs 1))
+           (fx>= pw 0) (fx<= pw used))))
+
   ;; Return free usable TRB slots on producer ring r, reserving the Link TRB slot and refusing to wrap
-  ;; over an untraversed Link TRB (link-live == t) until the controller advances past it.
+  ;; over an untraversed Link TRB (link-live == t) until the controller advances past it (0 if malformed).
   (def xhci-prod-ring-free-slots ((r XhciProdRing)) -> i64
-    (let* ((usable (fx- (xhciprodring-size r) 1))
-           (cap (if (fx>= (xhciprodring-used r) usable) 0 (fx- usable (xhciprodring-used r)))))
-      (if (xhciprodring-link-live r)
-        (let ((before-link (fx- (fx- usable 1) (xhciprodring-enq r))))
-          (cond
-            ((fx<= before-link 0) 0)
-            ((fx< before-link cap) before-link)
-            (t cap)))
-        cap)))
+    (if (not (prod-ring-ok-p r)) 0
+      (let* ((usable (fx- (xhciprodring-size r) 1))
+             (cap (if (fx>= (xhciprodring-used r) usable) 0 (fx- usable (xhciprodring-used r)))))
+        (if (xhciprodring-link-live r)
+          (let ((before-link (fx- (fx- usable 1) (xhciprodring-enq r))))
+            (cond
+              ((fx<= before-link 0) 0)
+              ((fx< before-link cap) before-link)
+              (t cap)))
+          cap))))
 
   ;; Advance producer ring dequeue pointer after controller retires n TRBs; clears link-live only once
   ;; at least one post-wrap TRB has been retired (proving the controller traversed the Link TRB).
   (def xhci-prod-ring-consume ((r XhciProdRing) (n i64)) -> (res/Result XhciProdRing str)
-    (let ((usable (fx- (xhciprodring-size r) 1)))
-      (if (or (fx< n 0) (fx> n (xhciprodring-used r)))
-        (res/Err "ERR_ARG")
-        (let* ((pw (xhciprodring-pre-wrap r))
-               (crossed (and (xhciprodring-link-live r) (fx> n pw)))
-               (new-pw
-                 (cond
-                   (crossed 0)
-                   ((fx>= n pw) 0)
-                   (t (fx- pw n))))
-               (new-ll (if crossed nil (xhciprodring-link-live r))))
-          (res/Ok (make-xhciprodring (xhciprodring-base-iova r) (xhciprodring-size r)
-                                     (xhciprodring-enq r) (fxmod (fx+ (xhciprodring-deq r) n) usable)
-                                     (fx- (xhciprodring-used r) n) (xhciprodring-pcs r)
-                                     new-ll new-pw (xhciprodring-entries r)))))))
+    (if (not (prod-ring-ok-p r)) (res/Err "ERR_ARG")
+      (let ((usable (fx- (xhciprodring-size r) 1)))
+        (if (or (fx< n 0) (fx> n (xhciprodring-used r)))
+          (res/Err "ERR_ARG")
+          (let* ((pw (xhciprodring-pre-wrap r))
+                 (crossed (and (xhciprodring-link-live r) (fx> n pw)))
+                 (new-pw
+                   (cond
+                     (crossed 0)
+                     ((fx>= n pw) 0)
+                     (t (fx- pw n))))
+                 (new-ll (if crossed nil (xhciprodring-link-live r))))
+            (res/Ok (make-xhciprodring (xhciprodring-base-iova r) (xhciprodring-size r)
+                                       (xhciprodring-enq r) (fxmod (fx+ (xhciprodring-deq r) n) usable)
+                                       (fx- (xhciprodring-used r) n) (xhciprodring-pcs r)
+                                       new-ll new-pw (xhciprodring-entries r))))))))
 
   ;; Explicitly record that the controller's dequeue pointer has traversed the pending Link TRB
   ;; (only valid once all pre-wrap TRBs have been retired).
@@ -400,9 +414,10 @@
 
   ;; Helper: write trailing TRBs (indices 1..N-1) of a multi-TRB TD with live cycle; sets CH=1 on any
   ;; Link TRB crossed inside the TD (and CH=0 if wrapping immediately after the final TRB of the TD).
-  (def- enq-tail-trbs ((r XhciProdRing) (trbs (list XhciTrb)) (acc (list XhciWriteOp))) -> XhciTdEnqRes
+  ;; Accumulates trace ops in reverse (O(1) per TRB) and reverses once at termination.
+  (def- enq-tail-trbs ((r XhciProdRing) (trbs (list XhciTrb)) (rev-acc (list XhciWriteOp))) -> XhciTdEnqRes
     (if (null trbs)
-      (make-xhcitdenqres r t "" acc)
+      (make-xhcitdenqres r t "" (reverse rev-acc))
       (let* ((sz (xhciprodring-size r)) (link-idx (fx- sz 1))
              (enq (xhciprodring-enq r)) (pcs (xhciprodring-pcs r))
              (more-after (not (null (cdr trbs))))
@@ -415,17 +430,17 @@
                  (r2 (make-xhciprodring (xhciprodring-base-iova r) sz 0 (xhciprodring-deq r)
                                         used1 (fx- 1 pcs) t used1 e2)))
             (enq-tail-trbs r2 (cdr trbs)
-                           (append acc (list (make-xhciwriteop 1 enq pcs) (make-xhciwriteop 1 link-idx pcs)))))
+                           (cons (make-xhciwriteop 1 link-idx pcs) (cons (make-xhciwriteop 1 enq pcs) rev-acc))))
           (let ((r2 (make-xhciprodring (xhciprodring-base-iova r) sz next (xhciprodring-deq r)
                                        used1 pcs (xhciprodring-link-live r) (xhciprodring-pre-wrap r) e1)))
-            (enq-tail-trbs r2 (cdr trbs) (append acc (list (make-xhciwriteop 1 enq pcs)))))))))
+            (enq-tail-trbs r2 (cdr trbs) (cons (make-xhciwriteop 1 enq pcs) rev-acc)))))))
 
   ;; Enqueue a multi-TRB TD (e.g. Setup, Data, Status) honoring Section 7.3 ring ownership ordering:
   ;; checks free capacity (ERR_FULL), stages TRB 0 with inverted cycle, writes any intra-TD Link TRB
   ;; with CH=1 and TC=1, writes TRBs 1..N-1, fences, and publishes TRB 0's cycle bit LAST.
   (def xhci-prod-enqueue-td ((r XhciProdRing) (trbs (list XhciTrb))) -> XhciTdEnqRes
     (let ((cnt (length trbs)))
-      (cond ((fx<= cnt 0) (make-xhcitdenqres r nil "ERR_ARG" nil))
+      (cond ((or (not (prod-ring-ok-p r)) (fx<= cnt 0)) (make-xhcitdenqres r nil "ERR_ARG" nil))
             ((fx> cnt (xhci-prod-ring-free-slots r)) (make-xhcitdenqres r nil "ERR_FULL" nil))
             ((fx= cnt 1) (xhci-prod-enqueue-trb r (car trbs)))
             (t (let* ((idx0 (xhciprodring-enq r)) (pcs0 (xhciprodring-pcs r)) (inv (fx- 1 pcs0))
@@ -438,7 +453,7 @@
                                                    (xhciprodring-deq r) used1 (if wrap0 inv pcs0)
                                                    (if wrap0 t (xhciprodring-link-live r))
                                                    (if wrap0 used1 (xhciprodring-pre-wrap r)) e0b))
-                      (tr0 (if wrap0 (list (make-xhciwriteop 1 idx0 inv) (make-xhciwriteop 1 link-idx pcs0))
+                      (tr0 (if wrap0 (list (make-xhciwriteop 1 link-idx pcs0) (make-xhciwriteop 1 idx0 inv))
                              (list (make-xhciwriteop 1 idx0 inv))))
                       (tail-res (enq-tail-trbs r-after0 (cdr trbs) tr0))
                       (r-mid (xhcitdenqres-ring tail-res))
@@ -475,11 +490,15 @@
 
   ;; Compute bounds-checked ERDP value (active segment base + deq_idx * 16 | EHB bit 3), or -1 if out of bounds.
   (def xhci-evring-erdp ((er XhciEventRing)) -> i64
-    (let ((si (xhcieventring-seg-idx er)) (di (xhcieventring-deq-idx er)))
-      (cond ((and (fx= si 0) (fx>= di 0) (fx< di (xhcieventring-seg0-size er)))
-             (fxor (fx+ (xhcieventring-seg0-base er) (fx* di 16)) (XHCI-ERDP-EHB)))
-            ((and (fx= si 1) (fx>= di 0) (fx< di (xhcieventring-seg1-size er)))
-             (fxor (fx+ (xhcieventring-seg1-base er) (fx* di 16)) (XHCI-ERDP-EHB)))
+    (let ((si (xhcieventring-seg-idx er)) (di (xhcieventring-deq-idx er))
+          (s0 (xhcieventring-seg0-size er)) (s1 (xhcieventring-seg1-size er))
+          (b0 (xhcieventring-seg0-base er)) (b1 (xhcieventring-seg1-base er)))
+      (cond ((and (fx= si 0) (fx>= b0 0) (fx>= s0 16) (fx<= s0 4096)
+                  (fx= s0 (len (xhcieventring-seg0-trbs er))) (fx>= di 0) (fx< di s0))
+             (fxor (fx+ b0 (fx* di 16)) (XHCI-ERDP-EHB)))
+            ((and (fx= si 1) (fx>= b1 0) (fx>= s1 16) (fx<= s1 4096)
+                  (fx= s1 (len (xhcieventring-seg1-trbs er))) (fx>= di 0) (fx< di s1))
+             (fxor (fx+ b1 (fx* di 16)) (XHCI-ERDP-EHB)))
             (t -1))))
 
   ;; Poll one TRB from a 1- or 2-segment event ring: accepts only when cycle == ccs; advances seg 0 -> seg 1
