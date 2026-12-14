@@ -405,16 +405,12 @@
                           (acc (pvec (pair i64-vec u8-vec)))) -> (pvec (pair i64-vec u8-vec))
     (if (null ps) acc (dw-list->pvec-d1h (cdr ps) (pvec-push acc (car ps)))))
 
-  ;; Slice chunk pvec chs[i..hi) into acc.
-  (def- slice-chunk-pv ((chs (pvec c/DwChunk)) (i i64) (hi i64) (acc (pvec c/DwChunk))) -> (pvec c/DwChunk)
-    (if (fx>= i hi) acc (slice-chunk-pv chs (fx+ i 1) hi (pvec-push acc (pvec-ref chs i)))))
-
   ;; Build stripes of up to 32 chunks each from chs[lo..hi).
   (def dw-build-stripes-range ((sc s/DwSchema) (chs (pvec c/DwChunk)) (lo i64) (hi i64)
                                (acc (pvec c/DwStripe))) -> (pvec c/DwStripe)
     (if (fx>= lo hi) acc
       (let* ((end (let ((e (fx+ lo 32))) (if (fx> e hi) hi e)))
-             (sub (slice-chunk-pv chs lo end (pvec-empty))))
+             (sub (dw-append-chunk-pv chs lo end (pvec-empty))))
         (dw-build-stripes-range sc chs end hi (pvec-push acc (c/dw-stripe-from-chunks (i64-vec-make 0 0) sc sub 0))))))
 
   ;; Append all stripes from src into dst.

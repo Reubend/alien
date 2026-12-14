@@ -1594,17 +1594,12 @@
       acc
       (sum-group-probs ord probs (fx+ k 1) end (f64+ acc (f64-vec-ref probs (i64-vec-ref ord k))))))
 
-  (def- group-run-end ((ord i64-vec) (gids i64-vec) (gid i64) (k i64) (n i64)) -> i64
-    (if (or (fx>= k n) (not (fx= (i64-vec-ref gids (i64-vec-ref ord k)) gid)))
-      k
-      (group-run-end ord gids gid (fx+ k 1) n)))
-
   (def- compute-loo-p-groups ((ord i64-vec) (gids i64-vec) (probs f64-vec)
                               (out !f64-vec) (k i64) (n i64) (mean-p f64)) -> f64-vec
     (if (fx>= k n)
       out
       (let* ((gid (i64-vec-ref gids (i64-vec-ref ord k)))
-             (end (group-run-end ord gids gid (fx+ k 1) n))
+             (end (run-end ord gids gid (fx+ k 1) n))
              (sp (sum-group-probs ord probs k end 0.0))
              ((o2 !f64-vec) (write-group-loo-p ord probs out k end sp mean-p k)))
         (compute-loo-p-groups ord gids probs o2 end n mean-p))))

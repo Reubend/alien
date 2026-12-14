@@ -346,10 +346,6 @@
   (def- (comp-set v) ((st (CompAcc v)) (n i64) (srt bool) (kf (fn (v) v))) -> (map (list v) (vec v))
     (match st ((CSet m) m) ((CBag rev _c) (eval-set-add-rows (reverse rev) n kf (map) (not srt)))))
 
-  ;; Adds rows to the back of a newest-first bag without copying the existing bag.
-  (def- (rows-onto a) ((rows (list a)) (acc (list a))) -> (list a)
-    (if (null rows) acc (rows-onto (cdr rows) (cons (car rows) acc))))
-
   ;; Row count of a partial result.
   (def- (comp-count v) ((st (CompAcc v))) -> i64
     (match st ((CSet m) (len m)) ((CBag _r c) c)))
@@ -366,7 +362,7 @@
       (t (let* ((op (car ops)) (rows (funcall prod (car terms) need (comp-count st) srt sets))
                 (st2 (cond
                        ((and (fx= op 2) (fx> sets 0)) (CSet (eval-set-add-rows rows n kf (comp-set st n srt kf) (not srt))))
-                       ((fx= op 2) (CBag (rows-onto rows (match st ((CSet m) (reverse (eval-set-sorted m n np cmp))) ((CBag rev _c) rev))) (fx+ (comp-count st) (length rows))))
+                       ((fx= op 2) (CBag (rev-append rows (match st ((CSet m) (reverse (eval-set-sorted m n np cmp))) ((CBag rev _c) rev))) (fx+ (comp-count st) (length rows))))
                        ((and (fx= op 1) srt) (CSet (eval-set-put-first rows n kf (comp-set st n t kf) (eval-set-add-rows rows n kf (map) nil))))
                        ((fx= op 1) (CSet (eval-set-add-rows rows n kf (comp-set st n nil kf) t)))
                        ((fx= op 3) (CSet (eval-set-keep-rows rows n kf (comp-set st n srt kf) (map))))

@@ -693,8 +693,6 @@
 
   (struct PlEnv (rev (list str)) (next-reg i64))
 
-  (def- rref ((r i64)) -> str (cat "r:" (str r)))
-
   (def- emit ((p PlEnv) (line str)) -> PlEnv
     (make-plenv (cons line (plenv-rev p)) (fx+ (plenv-next-reg p) 1)))
 
@@ -781,13 +779,13 @@
                  (klaunch p1 kids (ple-atoms-fwd-name dt) (ple-atoms-fwd-grid bb di dp) 256
                           (list (cat "r:" dts ":" rx) (cat "r:i32:" rci)
                                 (cat "r:f32:" rlo) (cat "r:f32:" riw)
-                                (cat "w:" dts ":" (rref r-out))
+                                (cat "w:" dts ":" (mr/pe-rref r-out))
                                 (cat "s:u32:" (str bb)) (cat "s:u32:" (str di))
                                 (cat "s:u32:" (str dp)) (cat "s:u32:" (str (plecudacfg-eps-bits c)))))
                  (klaunch p1 kids (ple-fwd-name dt) (ple-fwd-grid bb dp) 256
                           (list (cat "r:" dts ":" rx) (cat "r:i32:" rci)
                                 (cat "r:f32:" rlo) (cat "r:f32:" riw)
-                                (cat "w:" dts ":" (rref r-out))
+                                (cat "w:" dts ":" (mr/pe-rref r-out))
                                 (cat "s:u32:" (str bb)) (cat "s:u32:" (str di))
                                 (cat "s:u32:" (str dp)))))))
       (make-pleplan (reverse (plenv-rev p2)) (list r-out) (ple-fwd-output-keys)
@@ -809,13 +807,13 @@
            (p4 (klaunch p3 kids (ple-bwd-x-name dt) (ple-bwd-x-grid bb di) 256
                         (list (cat "r:" dts ":" rgo) (cat "r:" dts ":" rx)
                               (cat "r:i32:" rco) (cat "r:f32:" rlo) (cat "r:f32:" riw)
-                              (cat "w:" dts ":" (rref r-gx))
+                              (cat "w:" dts ":" (mr/pe-rref r-gx))
                               (cat "s:u32:" (str bb)) (cat "s:u32:" (str di))
                               (cat "s:u32:" (str dp)) (cat "s:u32:" (str dout)))))
            (p5 (klaunch p4 kids (ple-bwd-params-name dt) (ple-bwd-params-grid dp) 256
                         (list (cat "r:" dts ":" rgo) (cat "r:" dts ":" rx)
                               (cat "r:i32:" rci) (cat "r:f32:" rlo) (cat "r:f32:" riw)
-                              (cat "w:f32:" (rref r-glo)) (cat "w:f32:" (rref r-giw))
+                              (cat "w:f32:" (mr/pe-rref r-glo)) (cat "w:f32:" (mr/pe-rref r-giw))
                               (cat "s:u32:" (str bb)) (cat "s:u32:" (str di))
                               (cat "s:u32:" (str dp)) (cat "s:u32:" (str dout)))))
            (rm (put (put (put (map) "grad_x" r-gx) "grad_lo" r-glo) "grad_inv_w" r-giw)))
@@ -833,11 +831,6 @@
           ((not (fx> (cdr r) 0)) (cons 'err (cat "ple-plan-compile!: non-positive kid for " nm)))
           (t (load-all! load-fn (cdr ks) (put acc nm (cdr r))))))))
 
-  (def- first-missing ((ks (list str)) (refs (map str str))) -> str
-    (if (null ks) ""
-      (let ((v (map-get-or refs (car ks) "")))
-        (if (fx> (len v) 0) (first-missing (cdr ks) refs) (car ks)))))
-
   ;; Compiles a live CUDA-Graph-capturable forward PLE plan.
   (def (ple-fwd-plan-compile! !e) ((load-fn (fn (str str i64) (pair sym any) !e))
                                    (create-fn (fn (i64 (list i64) (list str)) (pair sym any) !e))
@@ -846,7 +839,7 @@
     (cond
       ((not (ple-cfg-ok-p c)) (cons 'err "ple-fwd-plan-compile!: invalid PleCudaCfg"))
       ((fx< n-in 0) (cons 'err "ple-fwd-plan-compile!: negative n-in"))
-      (t (let ((miss (first-missing (ple-fwd-input-keys) refs)))
+      (t (let ((miss (mr/pe-first-missing (ple-fwd-input-keys) refs)))
            (if (fx> (len miss) 0)
              (cons 'err (cat "ple-fwd-plan-compile!: missing input ref for " miss))
              (let ((kr (load-all! load-fn (ple-fwd-kernels c) (map))))
@@ -865,7 +858,7 @@
     (cond
       ((not (ple-cfg-ok-p c)) (cons 'err "ple-bwd-plan-compile!: invalid PleCudaCfg"))
       ((fx< n-in 0) (cons 'err "ple-bwd-plan-compile!: negative n-in"))
-      (t (let ((miss (first-missing (ple-bwd-input-keys) refs)))
+      (t (let ((miss (mr/pe-first-missing (ple-bwd-input-keys) refs)))
            (if (fx> (len miss) 0)
              (cons 'err (cat "ple-bwd-plan-compile!: missing input ref for " miss))
              (let ((kr (load-all! load-fn (ple-bwd-kernels c) (map))))

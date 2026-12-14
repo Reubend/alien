@@ -875,13 +875,6 @@
     (let ((old (get m k)))
       (if (or (null old) (fx> v old)) (put m k v) m)))
 
-  ;; Build pure `(map i64 i64)` mapping view id -> target buffer id (non-tensor views only).
-  (def- index-view-bufs ((vs (list af/AmpkView)) (i i64) (m (map i64 i64))) -> (map i64 i64)
-    (if (null vs)
-      m
-      (let ((tgt (af/ampkview-target (car vs))))
-        (index-view-bufs (cdr vs) (fx+ i 1) (if (fx< tgt 2147483648) (put m i tgt) m)))))
-
   ;; Single-pass O(nops) live-interval derivation across all ops; returns `(lo-map . hi-map)`.
   (def- derive-all-intervals ((ops (list af/AmpkOp)) (vmap (map i64 i64)) (idx i64)
                               (lom (map i64 i64)) (him (map i64 i64)))
@@ -946,7 +939,7 @@
                              (af/make-ampkop 21 0 (list v-xlast out-tid) nil 0 0)))
                (ops (append (cons op-emb lay-ops) op-end))
                (nops (len ops))
-               (vmap (index-view-bufs views 0 (map)))
+               (vmap (map-view-bufs views 0 (map)))
                (ivs (derive-all-intervals ops vmap 0 (map) (map)))
                (samp-sz (fx+ (fx* 12 vocab) (fx/ (fx+ vocab 7) 8)))
                (role-reqs (list (make-bufreq 0 t (fx* 4 p-cap) 6 0 nops)

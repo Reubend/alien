@@ -432,10 +432,6 @@
              ((sb3 !strbuf) (aml-push-uvarint! sb2 va)))
         (push-props-v2! sb3 (cdr ps) smap))))
 
-  ;; Prepend reversed child list onto worklist for O(1)-stack pre-order DFS encoding on Wasm32.
-  (def- rev-prepend-nd ((xs (list ast/AmlNode)) (tail (list ast/AmlNode))) -> (list ast/AmlNode)
-    (if (null xs) tail (rev-prepend-nd (cdr xs) (cons (car xs) tail))))
-
   ;; Iterative pre-order DFS compact varint node encoder for .amlb v2 (O(1) stack under --wasm-no-tail-call).
   ;; Tag byte: bits 0..5 = kind (0..50), bit 6 (64) = has_kids, bit 7 (128) = has_ext.
   ;; Ext mask byte (when bit 7 set): bit0=flags, bit1=action_id, bit2=aux_a, bit3=aux_b, bit4=props, bit5=input_str.
@@ -479,7 +475,7 @@
                                (if inp-str? (aml-push-uvarint! e5 (get smap txt)) e5)))))
         (if (fx= cc 0)
           (push-nodes-v2-work! s4 rest st-vec stmap smap)
-          (push-nodes-v2-work! (aml-push-uvarint! s4 cc) (rev-prepend-nd (reverse kids) rest) st-vec stmap smap)))))
+          (push-nodes-v2-work! (aml-push-uvarint! s4 cc) (push-rev-list (reverse kids) rest) st-vec stmap smap)))))
 
   (def- push-node-v2! ((sb !strbuf) (nd ast/AmlNode) (st-vec (vec ast/ComputedStyle))
                        (stmap (map str i64)) (smap (map str i64))) -> !strbuf

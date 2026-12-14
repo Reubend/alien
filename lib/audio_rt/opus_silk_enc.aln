@@ -80,9 +80,6 @@
   (def- wrap-s32 ((x i64)) -> i64
     (fx- (fxand (fx+ x 2147483648) 4294967295) 2147483648))
 
-  ;; Local inlineable `silk_SAT16` clamp to `[-32768, 32767]`.
-  (def- sat16-fast ((x i64)) -> i64
-    (cond ((fx> x 32767) 32767) ((fx< x -32768) -32768) (t x)))
   ;; Local inlineable `silk_RSHIFT_ROUND` (`sh >= 2`).
   (def- rshift-round-fast ((a i64) (sh i64)) -> i64
     (fxshr (fx+ (fxshr a (fx- sh 1)) 1) 1))
@@ -519,7 +516,7 @@
                   0
                   (let* ((dot (lpc-ana-dot in a p d))
                          (diff (wrap-s32 (fx- (fxshl (i64-vec-ref in p) 12) dot))))
-                    (sat16-fast (rshift-round-fast diff 12))))))
+                    (st/silk-sat16 (rshift-round-fast diff 12))))))
         (lpc-analysis-loop in in-off a (fx+ ix 1) len d (i64-vec-set out (fx+ out-off ix) v) out-off))))
 
   ;; Run `silk_LPC_analysis_filter` in-place from `buf[in-off..in-off+len)` into `buf[out-off..out-off+len)`.
@@ -891,7 +888,7 @@
              (e3 (if (fx< rs 0) (fx- 0 e2) e2))
              (rv (fx+ e3 ltp-q14))
              (sv (add-sat32 rv lp-q14))
-             (ov (sat16-fast (rshift-round-fast (smulww-fast sv gain-q10) 8)))
+             (ov (st/silk-sat16 (rshift-round-fast (smulww-fast sv gain-q10) 8)))
              (err-i (imax -2147483648 (imin 2147483647 (round-i64 (f64- (f64 sv) target-q14)))))
              (rs1 (wrap-s32 (fx+ rs q)))
              ((b1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set buf sp sv) ep err-i)
@@ -1153,10 +1150,6 @@
                               (t (rc/ec-encf-icdf enc ix cb2-icdf base 8)))))
         (enc-nlsf-res e1 nlsf-i ec-ix cb2-icdf ext-icdf (fx+ i 1) ord))))
 
-  ;; Encode `nb` subframe LTP VQ indices on `EcEncFast`.
-  (def- enc-ltp-indices ((enc !i64-vec) (ltp-i i64-vec) (k i64) (nb i64) (icdf i64-vec)) -> !i64-vec
-    (if (fx>= k nb) enc (enc-ltp-indices (rc/ec-encf-icdf enc (i64-vec-ref ltp-i k) icdf 0 8) ltp-i (fx+ k 1) nb icdf)))
-
   ;; Encode voiced pitch lag, contour, periodicity (`0..2`), LTP VQ indices, and LTP scale (`0`) on `EcEncFast`.
   (def- enc-voiced-part ((tbl st/SilkTables) (enc !i64-vec) (fs i64) (nb i64) (lag-idx i64) (cont i64) (per i64)
                          (ltp-i i64-vec)) -> !i64-vec
@@ -1176,7 +1169,7 @@
            ((e2 !i64-vec) (rc/ec-encf-icdf e1 lo lo-icdf 0 8))
            ((e3 !i64-vec) (rc/ec-encf-icdf e2 cont c-icdf 0 8))
            ((e4 !i64-vec) (rc/ec-encf-icdf e3 per (st/silktables-ltp-per-icdf tbl) 0 8))
-           ((e5 !i64-vec) (enc-ltp-indices e4 ltp-i 0 nb ltp-icdf)))
+           ((e5 !i64-vec) (enc-gains-rest e4 ltp-i 0 nb ltp-icdf)))
       (rc/ec-encf-icdf e5 0 (st/silktables-ltpscale-icdf tbl) 0 8)))
 
   ;; Encode SILK side-information indices (`silk_encode_indices`) on `EcEncFast`.

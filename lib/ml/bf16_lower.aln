@@ -60,10 +60,6 @@
   ;; 16-bit GEMM / BMM operand transpose folding for compiled CUDA plans
   ;; ---------------------------------------------------------------------------
 
-  ;; True for the view ops a compiled plan materializes with a strided copy.
-  (def- view-op-p ((op sym)) -> bool
-    (or (eq op 'transpose) (eq op 'permute) (eq op 'slice) (eq op 'expand)))
-
   ;; True for a 16-bit matmul / bmm node (cuBLAS Tensor-Core GEMM_EX with f32 accumulation).
   (def- half-matmul-p ((nd gr/MlNode)) -> bool
     (and (half-dt-p (gr/mlnode-dtype nd)) (or (eq (gr/mlnode-op nd) 'matmul) (eq (gr/mlnode-op nd) 'bmm))))
@@ -71,7 +67,7 @@
   ;; 16-bit nodes the CUDA compiled plan lowers to daemon verbs (GEMM / BMM / CAST / COPY_STRIDED or a folded
   ;; view) instead of generated PTX, so the kernel preloader skips them.
   (def half-native-node-p ((nd gr/MlNode)) -> bool
-    (and (half-dt-p (gr/mlnode-dtype nd)) (or (half-matmul-p nd) (view-op-p (gr/mlnode-op nd)))))
+    (and (half-dt-p (gr/mlnode-dtype nd)) (or (half-matmul-p nd) (fru/rt-view-op-p (gr/mlnode-op nd)))))
 
   ;; half-native-node-p of a fused plan's 'rt-op step (fused-kernel, input and const steps are never native).
   (def half-native-step-p ((step fu/FusedStep)) -> bool
@@ -145,7 +141,7 @@
   (def half-views-folded-p ((nodes (list gr/MlNode)) (skips (map i64 bool))) -> bool
     (cond
       ((null nodes) t)
-      ((and (half-dt-p (gr/mlnode-dtype (car nodes))) (view-op-p (gr/mlnode-op (car nodes)))
+      ((and (half-dt-p (gr/mlnode-dtype (car nodes))) (fru/rt-view-op-p (gr/mlnode-op (car nodes)))
             (not (has skips (gr/mlnode-idx (car nodes)))))
        nil)
       (t (half-views-folded-p (cdr nodes) skips))))

@@ -114,11 +114,10 @@
     (fx/ 256 (lanes-per-bag dt d)))
 
   (def- dt-tag ((dt sym)) -> str (str dt))
-  (def- mode-tag ((mode sym)) -> str (str mode))
 
   ;; Canonical PTX entry symbol for forward multi-table EmbeddingBag.
   (def rse-fwd-name ((dt sym) (mode sym) (d i64)) -> str
-    (cat "rse_fwd_" (dt-tag dt) "_" (mode-tag mode) "_d" (str d)))
+    (cat "rse_fwd_" (dt-tag dt) "_" (dt-tag mode) "_d" (str d)))
 
   ;; Launch grid `(ceil(num_bags / bags_per_cta), 1, 1)` for forward EmbeddingBag.
   (def rse-fwd-grid ((dt sym) (d i64) (num-bags i64)) -> (list i64)
@@ -126,7 +125,7 @@
 
   ;; Canonical PTX entry symbol for zero-preprocess scatter backward into d_weights.
   (def rse-bwd-scatter-name ((dt sym) (mode sym) (d i64)) -> str
-    (cat "rse_bwd_scatter_" (dt-tag dt) "_" (mode-tag mode) "_d" (str d)))
+    (cat "rse_bwd_scatter_" (dt-tag dt) "_" (dt-tag mode) "_d" (str d)))
 
   ;; Launch grid `(ceil(num_bags / bags_per_cta), 1, 1)` for scatter backward.
   (def rse-bwd-scatter-grid ((dt sym) (d i64) (num-bags i64)) -> (list i64)

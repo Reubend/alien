@@ -1304,10 +1304,6 @@
   (def- rep ((x sym) (n i64) (acc (list sym))) -> (list sym)
     (if (fx<= n 0) acc (rep x (fx- n 1) (cons x acc))))
 
-  ;; Last element of a non-empty list.
-  (def- last-i64 ((xs (list i64))) -> i64
-    (if (null (cdr xs)) (car xs) (last-i64 (cdr xs))))
-
   ;; Register indices of "r:i" refs.
   (def- reg-ids ((refs (list str)) (acc (list i64))) -> (list i64)
     (if (null refs) (reverse acc) (reg-ids (cdr refs) (cons (plain-reg (car refs)) acc))))
@@ -1328,7 +1324,7 @@
                   (error (cat "dcn-fused-plan: expected " (str need-k) " positive kernel ids, got " (str (length kids))))))
            (dt (dcncfg-dt c)) (gdt (dcncfg-grad-dt c)) (m (dcncfg-rows c)) (n (dcncfg-cols c))
            (e0 (if (eq (dcncfg-x-dt c) dt) (cons "p:0" (make-la nil 0)) (emit (make-la nil 0) (cat "CAST " (str dt) " p:0"))))
-           (fw (fwd-layers c (car kids) (if (dcn-f32-nn-p c) (last-i64 kids) -1) (car e0) (car e0) 0 nil (cdr e0)))
+           (fw (fwd-layers c (car kids) (if (dcn-f32-nn-p c) (last-dim kids) -1) (car e0) (car e0) 0 nil (cdr e0)))
            (xs (car fw)))
       (if (not (dcncfg-train c))
         (let ((ez (emit (at fw 1) (cat "LT_GEMM bias " (car xs) " " (pref (dcn-hw-input c)) " " (pref (dcn-hb-input c))

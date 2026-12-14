@@ -286,10 +286,6 @@
   (def- emit-tile-load-a ((smem-off i64) (ptr str) (stride-bytes str) (row-base str) (k-off str)) -> (list str)
     (emit-tile-load-k-inter smem-off ptr stride-bytes row-base k-off))
 
-  ;; Emits 128-thread cooperative 16B load of a B tile (64x32B) into SMEM[smem_off].
-  (def- emit-tile-load-b ((smem-off i64) (ptr str) (stride-bytes str) (col-base str) (k-off str)) -> (list str)
-    (emit-tile-load-k-inter smem-off ptr stride-bytes col-base k-off))
-
   ;; ---------------------------------------------------------------------------
   ;; 1. Hopper sm_90a WGMMA Fused DCN-V2 Cross Layer
   ;; ---------------------------------------------------------------------------
@@ -601,7 +597,7 @@
             "  @%p_ok bra DCN_EPI;"
             (cat "  mul.lo.u32 %k_bytes, %k_it, " (str eb) ";"))
           (emit-tile-load-a 0 "%p_x" "%stride_b" "%row_base" "%k_bytes")
-          (emit-tile-load-b 2048 "%p_w" "%stride_b" "%col_base" "%k_bytes")
+          (emit-tile-load-a 2048 "%p_w" "%stride_b" "%col_base" "%k_bytes")
           (list
             "  fence.proxy.async.shared::cta;"
             "  bar.sync 0;"
@@ -1004,8 +1000,8 @@
             "  @%p_ok bra MOE_EPI;"
             (cat "  mul.lo.u32 %k_bytes, %k_it, " (str eb) ";"))
           (emit-tile-load-a 0 "%p_x_e" "%stride_b" "%row_base" "%k_bytes")
-          (emit-tile-load-b 2048 "%p_w1_e" "%stride_b" "%col_base" "%k_bytes")
-          (if swi (emit-tile-load-b 4096 "%p_w2_e" "%stride_b" "%col_base" "%k_bytes") nil)
+          (emit-tile-load-a 2048 "%p_w1_e" "%stride_b" "%col_base" "%k_bytes")
+          (if swi (emit-tile-load-a 4096 "%p_w2_e" "%stride_b" "%col_base" "%k_bytes") nil)
           (append
             (list
               "  fence.proxy.async.shared::cta;"
@@ -1208,7 +1204,7 @@
             "  @%p_ok bra MOE_EPI;"
             (cat "  mul.lo.u32 %k_bytes, %k_it, " (str eb) ";"))
           (emit-tile-load-a 0 "%p_x_e" "%stride_b" "%row_base" "%k_bytes")
-          (emit-tile-load-b 2048 "%p_w1_e" "%stride_b" "%col_base" "%k_bytes")
+          (emit-tile-load-a 2048 "%p_w1_e" "%stride_b" "%col_base" "%k_bytes")
           (list
             "  fence.proxy.async.shared::cta;"
             "  bar.sync 0;"

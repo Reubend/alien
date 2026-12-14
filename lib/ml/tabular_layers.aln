@@ -60,9 +60,6 @@
   ;; Small deterministic PRNG / math / sorting helpers
   ;; ---------------------------------------------------------------------------
 
-  (def- pow2-i64 ((k i64)) -> i64
-    (if (fx<= k 0) 1 (fx* 2 (pow2-i64 (fx- k 1)))))
-
   (def- f32-vec->list-loop ((v f32-vec) (i i64) (acc (list f64))) -> (list f64)
     (if (fx< i 0)
       acc
@@ -249,7 +246,7 @@
            (depth (nodecfg-depth cfg))
            (c-out (nodecfg-out-dim cfg))
            (n-splits (fx* m depth))
-           (n-leaves (pow2-i64 depth))
+           (n-leaves (cnode/node-pow2 depth))
            (leaf-std (f64/ 0.08 (mp/pow (f64 m) 0.5)))
            (p (make-map))
            (p (put p "feat" (randn-f32 (list n-splits d-in) 0.5 seed 11)))
@@ -294,7 +291,7 @@
         (t
          (let* ((b-size (car x-sh))
                 (dt (ten/tensor-dtype x))
-                (n-leaves (pow2-i64 depth))
+                (n-leaves (cnode/node-pow2 depth))
                 (feat (req-param "oblivious-trees-fwd" params "feat"))
                 (thresh (req-param "oblivious-trees-fwd" params "thresh"))
                 (steep (req-param "oblivious-trees-fwd" params "steep"))

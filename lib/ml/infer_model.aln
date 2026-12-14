@@ -434,12 +434,6 @@
           (realize-host (ten/t-contiguous (ten/t-slice w 0 d (fx* 2 d))))
           (realize-host (ten/t-contiguous (ten/t-slice w 0 (fx* 2 d) (fx* 3 d))))))
 
-  ;; Splits a fused [3*d] bias into q/k/v projection biases of [d].
-  (def- split-qkv-bias ((b ten/Tensor) (d i64)) -> (list ten/Tensor)
-    (list (realize-host (ten/t-contiguous (ten/t-slice b 0 0 d)))
-          (realize-host (ten/t-contiguous (ten/t-slice b 0 d (fx* 2 d))))
-          (realize-host (ten/t-contiguous (ten/t-slice b 0 (fx* 2 d) (fx* 3 d))))))
-
   ;; Normalizes GPT-2 params: transposes Conv1D weights and splits fused c_attn.
   (def- normalize-gpt2-params ((params (map str ten/Tensor)) (cfg InferModelConfig)) -> (map str ten/Tensor)
     (normalize-gpt2-params-loop (map-keys params) params cfg (map)))
@@ -464,7 +458,7 @@
              (normalize-gpt2-params-loop (cdr ks) src cfg d3)))
           ;; Fused c_attn bias: split into q/k/v
           ((s/ends-with k ".attn.c_attn.bias")
-           (let* ((parts (split-qkv-bias tv d))
+           (let* ((parts (split-qkv-weight tv d))
                   (pfx (sub k 0 (fx- (len k) (len ".attn.c_attn.bias"))))
                   (d1 (put dst (cat pfx ".self_attn.q_proj.bias") (nth 0 parts)))
                   (d2 (put d1 (cat pfx ".self_attn.k_proj.bias") (nth 1 parts)))

@@ -1385,13 +1385,6 @@
     (if (fx>= j sub-n) out
       (let ((r (if (null idx) (fx+ start-i j) (i32-vec-ref idx (fx+ start-i j)))))
         (slice-sel-idx idx start-i sub-n (i32-vec-set out j r) (fx+ j 1)))))
-  ;; Linear-probe string s0 into borrowed (ks/sks/us) returning the matching or empty slot index.
-  ;; Pure self-tail-recursive leaf (zero mutual recursion -> O(1) stack under --wasm-no-tail-call).
-  (def- grp-strdict-probe ((ks &i64-vec) (sks (&vec str)) (us &u8-vec) (h i64) (s0 str) (sl i64) (mask i64)) -> i64
-    (cond
-      ((fx= (u8-vec-ref us sl) 0) sl)
-      ((and (fx= (i64-vec-ref ks sl) h) (equal (vec-ref sks sl) s0)) sl)
-      (t (grp-strdict-probe ks sks us h s0 (fxand (fx+ sl 1) mask) mask))))
 
   ;; Lazy ChunkStrDict Mode-2 gids fill: hashes each actually-seen dict code AT MOST ONCE per chunk (self-tail across chunks!).
   (def- grp-strdict-fill ((pl DwGrpPlan) (items (pvec (pair c/DwChunk (? c/DwSelVec)))) (lo i64) (hi i64)
@@ -1430,7 +1423,7 @@
               (grp-strdict-fill pl items lo hi cols codes dict bm idx (fx+ i 1) n d2s
                                 (i32-vec-set gids i hit) cap cnt ks sks us iv fv cv)
               (let* ((s0 (pvec-ref dict c0)) (h (grp-str-hash s0)) (mask (fx- cap 1))
-                     (sl (grp-strdict-probe ks sks us h s0 (au/dw-hash-i64-slot h mask) mask)))
+                     (sl (grp-hash-probe-str ks sks us h s0 (au/dw-hash-i64-slot h mask) mask)))
                 (if (fx= (u8-vec-ref us sl) 0)
                   (grp-strdict-fill pl items lo hi cols codes dict bm idx (fx+ i 1) n
                                     (i32-vec-set d2s c0 sl) (i32-vec-set gids i sl) cap (fx+ cnt 1)
@@ -1631,9 +1624,6 @@
                               (merge-soa-fv (dwgrpplan-kinds pl) (dwgrpresult-fv src) (dwgrpresult-cv src) sl sl nslots nslots 0 na fv)
                               (merge-soa-cv (dwgrpresult-cv src) sl sl nslots nslots 0 na cv))))))))
 
-  ;; Find the next empty slot in borrowed nus starting at nsl (self-tail leaf -> O(1) stack under --wasm-no-tail-call).
-  (def- merge-hash-find-empty ((nus &u8-vec) (nsl i64) (nmask i64)) -> i64
-    (if (fx= (u8-vec-ref nus nsl) 0) nsl (merge-hash-find-empty nus (fxand (fx+ nsl 1) nmask) nmask)))
   (def- merge-hash-rehash ((pl DwGrpPlan) (rs (list DwGrpResult)) (si i64)
                            (ri i64) (ocap i64) (oks i64-vec) (osks (vec str)) (ous u8-vec)
                            (oiv i64-vec) (ofv f64-vec) (ocv i64-vec)
@@ -1652,7 +1642,7 @@
                         (copy-soa-i64 ocv ocap ncap oslots nslots 0 na ncv)))
         ((not (fx= (u8-vec-ref ous ri) 0))
          (let* ((k (i64-vec-ref oks ri))
-                (nsl (merge-hash-find-empty nus (au/dw-hash-i64-slot k nmask) nmask))
+                (nsl (grp-hash-find-empty nus (au/dw-hash-i64-slot k nmask) nmask))
                 (m (dwgrpplan-mode pl)))
            (merge-hash-rehash pl rs si (fx+ ri 1) ocap oks osks ous oiv ofv ocv
                               (i64-vec-set nks nsl k)

@@ -1717,13 +1717,6 @@
     (stripes (pvec str))
     (deletes (pvec str)))
 
-  ;; Encode string pvec [i..n) as count:u32 || (len:u32 || str)...
-  (def- enc-str-pvec ((pv (pvec str)) (i i64) (n i64) (acc (list str))) -> str
-    (if (fx>= i n)
-      (bytes-concat (cons (bytes-u32 n) (reverse acc)))
-      (let ((st (pvec-ref pv i)))
-        (enc-str-pvec pv (fx+ i 1) n (cons st (cons (bytes-u32 (len st)) acc))))))
-
   ;; Decode count length-prefixed non-empty strings (1..256 bytes) starting at off.
   (def- dec-str-pvec-loop ((bs str) (off i64) (rem i64) (acc (pvec str))) -> (res/Result (pair (pvec str) i64) s/DwErr)
     (if (fx<= rem 0)
@@ -1865,8 +1858,8 @@
                               (bytes-u64 inc)
                               (bytes-u64 ltx)
                               (enc-schema (dwmanifest-schema m))
-                              (enc-str-pvec (dwmanifest-stripes m) 0 (pvec-len (dwmanifest-stripes m)) nil)
-                              (enc-str-pvec (dwmanifest-deletes m) 0 (pvec-len (dwmanifest-deletes m)) nil))))
+                              (enc-dict-loop (dwmanifest-stripes m) 0 (pvec-len (dwmanifest-stripes m)) nil)
+                              (enc-dict-loop (dwmanifest-deletes m) 0 (pvec-len (dwmanifest-deletes m)) nil))))
                 (crc (dw-crc32c body))
                 (out (cat body (bytes-u32 crc))))
            (if (fx> (len out) (s/DW-MAX-STRIPE-UNCOMP))

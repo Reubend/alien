@@ -716,13 +716,10 @@
   ;; ---------------------------------------------------------------------------
 
   (def- slice-list ((xs (list i64)) (start i64) (cnt i64)) -> (list i64)
-    (slice-go (drop-n xs start) cnt nil))
+    (take-n (drop-n xs start) cnt nil))
 
   (def- drop-n ((xs (list i64)) (n i64)) -> (list i64)
     (if (or (fx<= n 0) (null xs)) xs (drop-n (cdr xs) (fx- n 1))))
-
-  (def- slice-go ((xs (list i64)) (cnt i64) (acc (list i64))) -> (list i64)
-    (if (or (fx<= cnt 0) (null xs)) (reverse acc) (slice-go (cdr xs) (fx- cnt 1) (cons (car xs) acc))))
 
   ;; Flattens [pos0 .. pos0+tlen) from each of B prompt token lists into row-major [B * tlen].
   (def- gather-chunk-ids ((prompts (list (list i64))) (pos0 i64) (tlen i64) (acc (list i64))) -> (list i64)

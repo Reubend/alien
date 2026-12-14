@@ -825,10 +825,6 @@
              (cons (cons fsz pe) (append (cdr ep) (append e2 e3)))))))
       (cons (cons 0 0) (check-zero-stack nm v 0 n nil))))
 
-  ;; Convert `(map i64 i64)` header counts into `(map i64 bool)`.
-  (def- hcnt-to-set ((ks (list i64)) (acc (map i64 bool))) -> (map i64 bool)
-    (if (null ks) acc (hcnt-to-set (cdr ks) (map-put acc (car ks) t))))
-
   ;; Run complete Pass A (decode + reloc pairs + CFG + dominators + natural loops) and Pass B (AAPCS64 frame)
   ;; on one decoded ABI function body.
   (def audit-fn-cfg ((nm str) (role str) (fn-bytes str) (fn-off i64) (is-elf bool)
@@ -859,4 +855,4 @@
            (fr (audit-frame nm role v n))
            (errs (append e-ins (append (cdr cr) (append (cdr rp) (append e-sr (append (cdr ml)
                    (append (cdr ab) (append e-hc (append e-lc (cdr fr)))))))))))
-      (make-CfgInfo v n (car rp) (car (car fr)) (cdr (car fr)) nbb bst ben pbb succs preds (hcnt-to-set hks (map)) errs))))
+      (make-CfgInfo v n (car rp) (car (car fr)) (cdr (car fr)) nbb bst ben pbb succs preds (mark-unseen hks (map)) errs))))
