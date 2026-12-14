@@ -1,6 +1,6 @@
 ;;; Linear inverse BWT (forward-only and bidirectional MLP=2/3/4 walkers, zero-raw in-place RLE1) and cyclic forward BWT.
 (module bzip2_bwt
-  (export inverse inverse-rle forward Bwt bwt-data bwt-orig
+  (export inverse inverse-rle inverse-rle-trusted forward Bwt bwt-data bwt-orig
           scatter-lf scatter-lf-u8-at scatter-bi scatter-bi-u8 ensure-dst
           walk-lf-solo walk-lf-pair walk-lf-pair-inplace walk-lf-tri walk-lf-quad
           walk-rle1-into walk-rle1-into-u8 walk-rle1-resume walk-bi-quad walk-bi-solo
@@ -58,11 +58,14 @@
                                 (fxor (fxshl (fxand c 255) 16) (fxshl (fxand d 255) 24)))))
                (walk lf (fxshr d 8) (fx- left 4) (strbuf-push-u32! out word))))))
 
-  ;; Inverts a checked nonempty Bzip2 block in linear time and one packed LF vector.
+  ;; Inverts a checked nonempty Bzip2 block in linear time and one packed LF vector (returns "" on invalid orig).
   (def inverse ((s str) (orig i64)) -> str
-    (let* ((n (len s)) ((heads !i32-vec) (prefix 0 256 0 (byte-count s 0 n (i32-vec-make 256 0))))
-           ((lf !i32-vec) (scatter-packed s 0 n heads (i32-vec-make n 0))))
-      (walk lf orig n (strbuf-new n))))
+    (let ((n (len s)))
+      (if (or (fx<= n 0) (fx< orig 0) (fx>= orig n))
+        ""
+        (let* (((heads !i32-vec) (prefix 0 256 0 (byte-count s 0 n (i32-vec-make 256 0))))
+               ((lf !i32-vec) (scatter-packed s 0 n heads (i32-vec-make n 0))))
+          (walk lf orig n (strbuf-new n))))))
 
   ;; Copies counts into a fresh 256-slot !i32-vec prefix-sum vector shifted by initial sum.
   (def- prefix-from ((counts i32-vec) (i i64) (sum i64) (heads !i32-vec)) -> !i32-vec
@@ -560,10 +563,38 @@
             ((fx= hdr 1) (res/Err "bzip2: truncated RLE count"))
             (t (res/Ok (bytes-from-tvec dst 48 (fx- hdr 2)))))))
 
-  ;; Inverts a non-randomized Bzip2 block directly into its RLE1-expanded bytes using caller-supplied byte counts.
+  ;; Verifies that counts has 256 non-negative byte counts matching the exact byte histogram of s.
+  (def- counts-match-loop ((counts i32-vec) (actual i32-vec) (i i64)) -> bool
+    (cond
+      ((fx>= i 256) t)
+      ((not (fx= (i32-vec-ref counts i) (i32-vec-ref actual i))) nil)
+      (t (counts-match-loop counts actual (fx+ i 1)))))
+
+  ;; Internal fast path for bzip2_decode: trusts the parser-built 256-slot byte histogram, checking cap/orig/len in O(1).
+  (def inverse-rle-trusted ((s str) (orig i64) (counts i32-vec) (cap i64)) -> (res/Result str str)
+    (let ((n (len s)))
+      (cond
+        ((or (fx< cap 0) (fx> cap 67108864)) (res/Err "bzip2: output exceeds limit"))
+        ((fx= n 0) (if (fx= orig 0) (res/Ok "") (res/Err "bzip2: invalid BWT primary index")))
+        ((or (fx< orig 0) (fx>= orig n)) (res/Err "bzip2: invalid BWT primary index"))
+        ((not (fx= (i32-vec-len counts) 256)) (res/Err "bzip2: invalid BWT counts"))
+        (t
+         (let ((end-cap (fx+ 48 cap)))
+           (finish-result (walk-rle1-into s orig counts 48 end-cap end-cap (u8-vec-make 0 0))))))))
+
+  ;; Inverts a non-randomized Bzip2 block directly into its RLE1-expanded bytes, verifying caller-supplied byte counts.
   (def inverse-rle ((s str) (orig i64) (counts i32-vec) (cap i64)) -> (res/Result str str)
-    (let ((end-cap (fx+ 48 cap)))
-      (finish-result (walk-rle1-into s orig counts 48 end-cap end-cap (u8-vec-make 0 0)))))
+    (let ((n (len s)))
+      (cond
+        ((or (fx< cap 0) (fx> cap 67108864)) (res/Err "bzip2: output exceeds limit"))
+        ((fx= n 0) (if (fx= orig 0) (res/Ok "") (res/Err "bzip2: invalid BWT primary index")))
+        ((or (fx< orig 0) (fx>= orig n)) (res/Err "bzip2: invalid BWT primary index"))
+        ((or (not (fx= (i32-vec-len counts) 256))
+             (not (counts-match-loop counts (byte-count s 0 n (i32-vec-make 256 0)) 0)))
+         (res/Err "bzip2: invalid BWT counts"))
+        (t
+         (let ((end-cap (fx+ 48 cap)))
+           (finish-result (walk-rle1-into s orig counts 48 end-cap end-cap (u8-vec-make 0 0))))))))
 
   ;; Serializes the byte preceding each sorted cyclic rotation and remembers the primary row (4x unrolled).
   (def- column ((s str) (order i32-vec) (i i64) (n i64) (last i64) (orig i64) (out !strbuf)) -> Bwt

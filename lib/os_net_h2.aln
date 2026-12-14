@@ -827,14 +827,16 @@
   ;; 7. RFC 9113 9-Byte Frame Encoder & Decoder
   ;; ---------------------------------------------------------------------------
 
-  ;; Encode one 9-byte RFC 9113 HTTP/2 frame header plus payload.
+  ;; Encode one 9-byte RFC 9113 HTTP/2 frame header plus payload (clamping payload to 24-bit max 16,777,215 B).
   (def os-net-h2-encode-frame ((ftype i64) (flags i64) (stream-id i64) (payload str)) -> str
-    (let* ((plen (len payload))
+    (let* ((raw-len (len payload))
+           (plen (if (fx> raw-len 16777215) 16777215 raw-len))
+           (pstr (if (fx= plen raw-len) payload (sub payload 0 plen)))
            ((sb !strbuf) (strbuf-new (fx+ 9 plen)))
            ((sb !strbuf) (strbuf-push-u32! sb (bswap32 (fxor (fxshl plen 8) (fxand ftype 255)))))
            ((sb !strbuf) (strbuf-push-byte! sb (fxand flags 255)))
            ((sb !strbuf) (strbuf-push-u32! sb (bswap32 (fxand stream-id 2147483647))))
-           ((sb !strbuf) (strbuf-push-str! sb payload)))
+           ((sb !strbuf) (strbuf-push-str! sb pstr)))
       (strbuf-to-str sb)))
 
   ;; Decode one RFC 9113 9-byte frame from buf starting at off, enforcing max-frame-size.
@@ -1006,8 +1008,9 @@
   ;; Emit HEADERS (+ CONTINUATION if block exceeds peer-max-frame-size) for stream-id.
   (def- emit-header-block ((sid i64) (block str) (off i64) (end-stream bool)
                            (max-fs i64) (is-first bool) (acc (list str))) -> str
-    (let* ((rem (fx- (len block) off))
-           (chunk-len (if (fx> rem max-fs) max-fs rem))
+    (let* ((mfs (cond ((fx<= max-fs 0) 16384) ((fx> max-fs 16777215) 16777215) (t max-fs)))
+           (rem (fx- (len block) off))
+           (chunk-len (if (fx> rem mfs) mfs rem))
            (is-last (fx= (fx+ off chunk-len) (len block)))
            (chunk (sub block off (fx+ off chunk-len)))
            (frame (if is-first
@@ -1017,7 +1020,7 @@
                                             sid chunk))))
       (if is-last
         (apply cat (reverse (cons frame acc)))
-        (emit-header-block sid block (fx+ off chunk-len) end-stream max-fs nil (cons frame acc)))))
+        (emit-header-block sid block (fx+ off chunk-len) end-stream mfs nil (cons frame acc)))))
 
   ;; Flush pending DATA for one stream bounded by signed conn/stream send windows and peer-max-frame-size.
   (def- flush-stream-data ((c H2Conn) (sid i64)) -> H2Conn
@@ -1031,10 +1034,11 @@
             c
             (let* ((cw (h2conn-send-conn-win c))
                    (sw (h2stream-send-win s))
-                   (avail (if (fx< cw sw) cw sw)))
-              (if (fx<= avail 0)
+                   (avail (if (fx< cw sw) cw sw))
+                   (mfs0 (h2conn-peer-max-frame-size c)))
+              (if (or (fx<= avail 0) (fx<= mfs0 0))
                 c
-                (let* ((mfs (h2conn-peer-max-frame-size c))
+                (let* ((mfs (if (fx> mfs0 16777215) 16777215 mfs0))
                        (n1 (if (fx< plen avail) plen avail))
                        (n2 (if (fx< n1 mfs) n1 mfs))
                        (chunk (sub pend 0 n2))
@@ -1142,6 +1146,7 @@
           (max-s (os-net-h2-client-effective-max-streams c)))
       (cond
         ((fx<= max-resp-bytes 0) (res/Err "ERR_ARG"))
+        ((fx<= (h2conn-peer-max-frame-size c) 0) (res/Err "ERR_STATE"))
         ((or (h2conn-goaway-sent c) (h2conn-goaway-recv c)) (res/Err "ERR_STATE"))
         ((fx> sid 2147483647) (res/Err "ERR_LIMIT"))
         ((fx>= (h2conn-active-streams c) max-s) (res/Err "ERR_LIMIT"))

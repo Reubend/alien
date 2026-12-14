@@ -539,6 +539,24 @@
                   ((br/BrotliOk out) (and (fx= (len out) 10001) (fx= (byte out 0) 65) (fx= (byte out 10000) 65)))
                   (_ nil)))))))
 
+;; Verify hostile brotli_huff entrypoints (negative/oversized counts and forged cmap indices) fail closed.
+(def test-huff-forged-bounds () -> bool
+  (let* ((st (bh/br-bits-new "a" 100 100))
+         (st-huge (bh/br-bits-new "a" 100 200000000)))
+    (and (chk "br-read-cmodes rejects negative count"
+              (match (bh/br-read-cmodes st -1) ((res/Err (bh/HuffCorrupt _)) t) (_ nil)))
+         (chk "br-read-cmodes rejects > 256 count"
+              (match (bh/br-read-cmodes st 257) ((res/Err (bh/HuffCorrupt _)) t) (_ nil)))
+         (chk "br-read-prefix-trees-flat rejects huge count without OOM"
+              (match (bh/br-read-prefix-trees-flat st 200000000 256) ((res/Err (bh/HuffAux)) t) (_ nil)))
+         (chk "br-read-prefix-trees-flat rejects negative count"
+              (match (bh/br-read-prefix-trees-flat st -5 256) ((res/Err (bh/HuffCorrupt _)) t) (_ nil)))
+         (chk "br-read-context-map rejects > 16M map-size even with huge max-aux"
+              (match (bh/br-read-context-map st-huge 200000000 2) ((res/Err (bh/HuffAux)) t) (_ nil)))
+         (chk "br-pack-cmap handles forged out-of-range tree index without OOB"
+              (let ((packed (bh/br-pack-cmap (i32-vec-make 1 999) (i32-vec-make 1 42) t)))
+                (and (fx= (i32-vec-len packed) 1) (fx= (i32-vec-ref packed 0) 0)))))))
+
 ;; Run all pure RFC 7932 Brotli conformance, precedence, aux-cap, and wiring checks.
 (def main () -> str
   (match (br/brotli-dict-load)
@@ -552,6 +570,7 @@
               (test-small-window-300k d)
               (test-precedence-and-aux-caps d)
               (test-fast-path-edges d)
+              (test-huff-forged-bounds)
               (test-br-wiring d))
        "PASS w8_brotli_pure_test"
        (error "FAIL: w8_brotli_pure_test")))))

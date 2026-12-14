@@ -766,6 +766,10 @@
                  (lambda () -> str
                    (let ((tb (pw/font-width-table 0 (pw/new-writer))))
                      (if (fx> (length (pl/wrap-lines tb 1.0e306 1.0e306 "hello world")) 2) "OK" "OVERFLOWED"))) b)
+          (check "wrap-lines short width table (< 256) pads safely without OOB" "OK"
+                 (lambda () -> str
+                   (let ((ls (pl/wrap-lines (i64-vec-make 0 0) 12.0 100.0 "hello world")))
+                     (if (and (fx= (length ls) 1) (equal (car ls) "hello world")) "OK" "BAD_SHORT_TB"))) b)
           (check "nested FlateDecode chain bomb capped before 32 MiB expansion" "pdf: decoded stream exceeds limit"
                  (lambda () -> str (full-read nested-flate-pdf lim)) b)
           (check "overlapping CMap bfrange bomb obeys 100k cumulative budget" "OK"

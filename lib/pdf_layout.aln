@@ -58,12 +58,22 @@
   ;; Skips spaces.
   (def- skip-spaces ((s str) (p i64) (e i64)) -> i64 (if (and (fx< p e) (fx= (byte s p) 32)) (skip-spaces s (fx+ p 1) e) p))
 
+  ;; Copies entries [i, n) from src into a 256-slot width table (cold path for short forged tables).
+  (def- pad-width-table ((src i64-vec) (i i64) (n i64) (dst !i64-vec)) -> i64-vec
+    (if (fx>= i n) dst (pad-width-table src (fx+ i 1) n (i64-vec-set dst i (i64-vec-ref src i)))))
+
+  ;; Returns tb unchanged when it covers all 256 byte values, otherwise pads a short table with zeros.
+  (def- norm-width-table ((tb i64-vec)) -> i64-vec
+    (let ((n (i64-vec-len tb)))
+      (if (fx>= n 256) tb (pad-width-table tb 0 n (i64-vec-make 256 0)))))
+
   ;; Wraps encoded bytes into lines no wider than width points at a size; "\n" forces a break and an empty hard line
   ;; yields an empty line.
   (def wrap-lines ((tb i64-vec) (size f64) (width f64) (s str)) -> (list str)
-    (let* ((raw (if (and (f64> size 0.0) (f64> width 0.0)) (f64* (f64/ width size) 1000.0) 0.0))
+    (let* ((ntb (norm-width-table tb))
+           (raw (if (and (f64> size 0.0) (f64> width 0.0)) (f64* (f64/ width size) 1000.0) 0.0))
            (lim (cond ((not (f64= raw raw)) 0) ((not (f64< raw 1.0e15)) 1000000000000000) ((f64> raw 0.0) (f64->int raw)) (t 0))))
-      (reverse (hard-lines tb s 0 (len s) lim nil))))
+      (reverse (hard-lines ntb s 0 (len s) lim nil))))
 
   ;; Processes hard lines separated by LF.
   (def- hard-lines ((tb i64-vec) (s str) (p i64) (n i64) (lim i64) (acc (list str))) -> (list str)

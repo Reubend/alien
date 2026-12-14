@@ -469,6 +469,26 @@
 ;; ---------------------------------------------------------------------------
 
 ;; Run every case in its own mktemp -d directory (removed afterwards even on exception); 0 when all pass.
+;; Verify forged/short batch buffers, negative offsets, and > 20 column rows fail closed in pager_inline.
+(def- forged-inline-bounds-case () -> bool !io
+  (let* ((h-short (il/inl-batch-head "" 0 1 0 1))
+         (h-neg (il/inl-batch-head "0123456" -1 1 0 1))
+         (d-short (il/inl-batch-data "" 0 1 1))
+         (d-neg (il/inl-data "abcdef" -5))
+         (enc-wide (il/inl-encode (vec-make 25 (dbt/DbInt 1))))
+         (enc-twide (il/inl-encode-typed (vec-make 25 (dbt/DbInt 1)) 0))
+         (b-badcols (il/inl-encode-batch (vec) 0 25))
+         (b-negcols (il/inl-encode-batch (vec) 0 -1)))
+    (chk "forged pager_inline bounds"
+      (and (not (il/inl-head-ok-p h-short))
+           (not (il/inl-head-ok-p h-neg))
+           (not (il/inl-word-ok-p d-short))
+           (fx= d-neg 0)
+           (equal enc-wide "")
+           (equal enc-twide "")
+           (not (fx= (fxmod (len b-badcols) 7) 0))
+           (not (fx= (fxmod (len b-negcols) 7) 0))))))
+
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((root (scratch))
          (tr (if (fx= (len root) 0)
@@ -486,8 +506,9 @@
                           (g3 (gap-case (cat root "/g3") 3))
                           (g4 (gap-case (cat root "/g4") 4))
                           (me (mmap-edge-case (cat root "/me")))
-                          (hp (inline-and-prefix-hardening-case (cat root "/hp"))))
-                     (and c0 i0 i1 cr jc g0 g1 g2 g3 g4 me hp))))))
+                          (hp (inline-and-prefix-hardening-case (cat root "/hp")))
+                          (fb (forged-inline-bounds-case)))
+                     (and c0 i0 i1 cr jc g0 g1 g2 g3 g4 me hp fb))))))
          (_rm (if (fx> (len root) 0) (sys-exec (list "rm" "-rf" "--" root) "") (list 0 "" ""))))
     (cond
       ((not (eq (at tr 0) 'ok)) (error (at tr 1)))

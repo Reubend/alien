@@ -330,10 +330,14 @@
       ((SInvalid err) (out/BInvalid err))
       ((SStopped fault) (out/Stopped fault))))
 
+  ;; Clamps a caller-supplied strbuf capacity hint to [0, 64 MiB] so forged hints never crash strbuf-new.
+  (def- clamp-hint ((hint i64)) -> i64
+    (cond ((fx< hint 0) 0) ((fx> hint 67108864) 67108864) (t hint)))
+
   ;; Starts one frame with an affine builder sized from the input-bounded header hint.
   (def expand-frame ((s str) (dict str) (win i64) (open (fn (i64 Entropy i64 i64) (out/Step Cursor)))
                      (p i64) (entropy Entropy) (hint i64) (budget i64)) -> out/BudgetEmit
-    (to-budget-emit (emit-block (make-frame s dict win open nil) (AtBlock p entropy budget) 0 (strbuf-new hint))))
+    (to-budget-emit (emit-block (make-frame s dict win open nil) (AtBlock p entropy budget) 0 (strbuf-new (clamp-hint hint)))))
 
   ;; Keep the existing two-arm result shape for legacy sequence callers.
   (def expand ((s str) (dict str) (win i64) (open (fn (i64 Entropy i64 i64) (out/Step Cursor)))
@@ -352,4 +356,4 @@
   (def expand-stream-budget ((s str) (win i64) (open (fn (i64 Entropy i64 i64) (out/Step Cursor)))
                               (p i64) (entropy Entropy) (hint i64) (budget i64) (data i64) (empty i64)) -> StreamEmit
     (emit-block (make-frame s "" win open (make-framework data empty))
-      (AtBlock p entropy budget) 0 (strbuf-new hint))))
+      (AtBlock p entropy budget) 0 (strbuf-new (clamp-hint hint)))))
