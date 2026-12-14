@@ -1,6 +1,6 @@
 {
   "schema": "alien-perf-guard/v1",
-  "notes": ["Budgets for tools/scripts/check_perf_guard.aln (make check-perf-guard). Instruction and wall budgets live in per-host profiles (CPU model and ISA features); sizes are host independent.", "Tighten only with --ratchet (RATCHET=1). Raising a budget is a reviewed hand edit whose commit message states the reason and the measured cost.", "goals hold the pre-regression reference points: compile.richards_o2_x64.wall_us (23 ms) and size.compiler.bytes (17 MiB)."],
+  "notes": ["Budgets for tools/scripts/check_perf_guard.aln (make check-perf-guard). Instruction and wall budgets live in per-host profiles (CPU model and ISA features); sizes are host independent.", "Tighten only with --ratchet (RATCHET=1). Raising a budget is a reviewed hand edit whose commit message states the reason and the measured cost.", "goals hold pre-regression reference points (size.compiler.bytes was 17 MiB). Richards -O2 compiled in 23 ms by the compiler's own 'Built ... in' clock, which excludes the process startup that compile wall_us includes."],
   "tolerance_bp": {
     "compile_insns": 500,
     "runtime_insns": 300,
@@ -14,7 +14,6 @@
     "wall": 1000
   },
   "goals": {
-    "compile.richards_o2_x64.wall_us": 23000,
     "size.compiler.bytes": 17825792
   },
   "sizes": {

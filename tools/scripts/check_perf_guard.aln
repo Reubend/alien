@@ -151,6 +151,7 @@
   (parse-perf-lines (s/split-lines text) -1 -1))
 
 ;; Line loop of parse-perf.
+;; Instruction lines are summed, so hybrid CPUs that report cpu_core and cpu_atom counts separately add up.
 (def- parse-perf-lines ((ls (list str)) (insns i64) (us i64)) -> (vec any)
   (if (null ls)
     (vec insns us)
@@ -158,7 +159,7 @@
            (a (scan-uint ln 0 0 0)))
       (cond
         ((and (s/contains ln "instructions") (fx> (at a 2) 0))
-         (parse-perf-lines (cdr ls) (at a 0) us))
+         (parse-perf-lines (cdr ls) (if (fx< insns 0) (at a 0) (fx+ insns (at a 0))) us))
         ((s/contains ln "seconds time elapsed")
          (parse-perf-lines (cdr ls) insns (secs-to-us ln)))
         (t (parse-perf-lines (cdr ls) insns us))))))
@@ -173,15 +174,27 @@
 
 ;; Upper limit for a budget at tol basis points (integer math; budgets stay far below 2^61 / 10^4).
 (def- limit-of ((budget i64) (tol-bp i64)) -> i64
-  (fx/ (fx* budget (fx+ 10000 tol-bp)) 10000))
+  (mul-div budget (fx+ 10000 tol-bp) 10000))
+
+;; a * b / c (truncating) for 0 <= a and 0 <= b <= 20000 without 61-bit overflow while a stays below about 10^17.
+(def- mul-div ((a i64) (b i64) (c i64)) -> i64
+  (fx+ (fx* (fx/ a c) b) (fx/ (fx* (fxmod a c) b) c)))
 
 ;; Ratchet threshold: a measurement strictly below this lowers the budget.
 (def- tighten-below ((budget i64) (floor-bp i64)) -> i64
-  (if (fx= floor-bp 0) budget (fx/ (fx* budget (fx- 10000 floor-bp)) 10000)))
+  (if (fx= floor-bp 0) budget (mul-div budget (fx- 10000 floor-bp) 10000)))
 
 ;; Signed change of value against budget in hundredths of a percent.
+;; Large budgets divide first so the product never overflows; the change is clamped to +-10^9 basis points.
 (def- delta-bp ((value i64) (budget i64)) -> i64
-  (if (fx<= budget 0) 0 (fx/ (fx* (fx- value budget) 10000) budget)))
+  (let* ((d (fx- value budget))
+         (ad (if (fx< d 0) (fx- 0 d) d))
+         (m (cond
+              ((fx<= budget 0) 0)
+              ((fx> (fx/ ad budget) 100000) 1000000000)
+              ((fx< budget 10000000000) (fx/ (fx* ad 10000) budget))
+              (t (fx/ ad (fx/ budget 10000))))))
+    (if (fx< d 0) (fx- 0 m) m)))
 
 ;; Formats basis points as a signed percentage with two decimals, such as "+4.25%".
 (def- fmt-bp ((bp i64)) -> str
@@ -196,10 +209,12 @@
          (m (nth (fx/ (fx- (len v) 1) 2) v)))
     (if (fixnump m) m -1)))
 
-;; Comparison verdict for one metric: "FAIL", "WARN", "IMPROVED" or "PASS". Wall regressions only fail without perf.
-(def- verdict ((cat-name str) (value i64) (budget i64) (tol-bp i64) (floor-bp i64) (perf-ok bool)) -> str
+;; Comparison verdict for one metric: "FAIL", "WARN", "IMPROVED" or "PASS". Wall regressions fail only without perf and
+;; on a median of n >= 3 samples.
+(def- verdict ((cat-name str) (value i64) (budget i64) (tol-bp i64) (floor-bp i64) (perf-ok bool) (n i64)) -> str
   (cond
-    ((fx> value (limit-of budget tol-bp)) (if (and (equal cat-name "wall") perf-ok) "WARN" "FAIL"))
+    ((fx> value (limit-of budget tol-bp))
+     (if (and (equal cat-name "wall") (or perf-ok (fx< n 3))) "WARN" "FAIL"))
     ((fx< value (tighten-below budget floor-bp)) "IMPROVED")
     (t "PASS")))
 
@@ -271,7 +286,7 @@
 ;; True when `perf stat -e instructions:u` produces a real count on this host.
 (def- perf-ok-p ((work str)) -> bool (!io !fs-ro !fs !exec !try)
   (let* ((f (cat work "/probe.perf"))
-         (r (sh/exec-cmd (list "perf" "stat" "-e" "instructions:u" "-o" f "--" "true") "")))
+         (r (sh/exec-env (c-locale nil) (list "perf" "stat" "-e" "instructions:u" "-o" f "--" "true") "")))
     (and (fx= (at r 0) 0) (sh/file-p f) (fx> (at (parse-perf (read-file f)) 0) 0))))
 
 ;; Per-CPU #(cpu busy total) jiffies from /proc/stat, or nil when unavailable.
@@ -402,7 +417,68 @@
         ((not (eq (car d) 'ok)) (map "error" (cat "malformed " path ": " (str (cdr d)))))
         ((not (equal (js/jget-str (cdr d) "schema" "") "alien-perf-guard/v1"))
          (map "error" (cat path ": schema must be \"alien-perf-guard/v1\"")))
-        (t (cdr d))))))
+        (t (let ((errs (validate-budgets (cdr d))))
+             (if (pairp errs) (map "error" (cat path ": " (car errs))) (cdr d))))))))
+
+;; Structural errors in a decoded budgets map: every budget a non-negative integer under a known metric prefix,
+;; every tolerance and floor an integer in 0..5000 basis points, every profile a host string plus a metrics object.
+(def- validate-budgets ((b any)) -> (list str)
+  (let* ((e1 (check-int-map (get b "sizes") "sizes" (list "size.") 0 1000000000000000 nil))
+         (e2 (check-int-map (get b "tolerance_bp") "tolerance_bp" (category-names) 0 5000 e1))
+         (e3 (check-int-map (get b "ratchet_floor_bp") "ratchet_floor_bp" (category-names) 0 5000 e2))
+         (e4 (check-int-map (get b "goals") "goals" (list "compile." "runtime." "size.") 0 1000000000000000 e3))
+         (ps (get b "profiles")))
+    (if (and (not (null ps)) (not (vecp ps)))
+      (cons "profiles must be an array" e4)
+      (check-profiles (if (vecp ps) (vec-to-list ps) nil) e4))))
+
+;; The four budget categories (keys of tolerance_bp and ratchet_floor_bp).
+(def- category-names () -> (list str)
+  (list "compile_insns" "runtime_insns" "wall" "size"))
+
+;; Errors for an optional object of integers: values in lo..hi and keys starting with one of pfxs (any key when nil).
+(def- check-int-map ((m any) (name str) (pfxs (list str)) (lo i64) (hi i64) (acc (list str))) -> (list str)
+  (cond
+    ((null m) acc)
+    ((not (mapp m)) (cons (cat name " must be an object") acc))
+    (t (check-int-keys (map-keys m) m name pfxs lo hi acc))))
+
+;; Key loop of check-int-map.
+(def- check-int-keys ((ks (list any)) (m any) (name str) (pfxs (list str)) (lo i64) (hi i64) (acc (list str))) -> (list str)
+  (if (null ks)
+    acc
+    (let* ((k (car ks))
+           (v (get m k))
+           (bad-key (and (pairp pfxs) (not (any-prefix-p (str k) pfxs))))
+           (bad-val (not (and (fixnump v) (fx>= v lo) (fx<= v hi)))))
+      (check-int-keys (cdr ks) m name pfxs lo hi
+                      (cond
+                        (bad-key (cons (cat name ": unknown metric id " (str k)) acc))
+                        (bad-val (cons (cat name "." (str k) " must be an integer in " (str lo) ".." (str hi)) acc))
+                        (t acc))))))
+
+;; True when x starts with one of pfxs.
+(def- any-prefix-p ((x str) (pfxs (list str))) -> bool
+  (cond ((null pfxs) nil) ((s/starts-with x (car pfxs)) t) (t (any-prefix-p x (cdr pfxs)))))
+
+;; Errors for the profile list: a host string, a metrics object of host metrics, and no duplicate hosts.
+(def- check-profiles ((ps (list any)) (acc (list str))) -> (list str)
+  (if (null ps)
+    acc
+    (let ((p (car ps)))
+      (check-profiles (cdr ps)
+                      (cond
+                        ((not (mapp p)) (cons "profiles entries must be objects" acc))
+                        ((not (stringp (get p "host"))) (cons "profile without a host string" acc))
+                        ((dup-host-p (get p "host") (cdr ps))
+                         (cons (cat "duplicate profile for host " (get p "host")) acc))
+                        (t (check-int-map (if (null (get p "metrics")) 0 (get p "metrics"))
+                                          (cat "profile " (get p "host")) (list "compile." "runtime.") 0
+                                          1000000000000000 acc)))))))
+
+;; True when another profile in ps has host h.
+(def- dup-host-p ((h str) (ps (list any))) -> bool
+  (cond ((null ps) nil) ((and (mapp (car ps)) (equal (get (car ps) "host") h)) t) (t (dup-host-p h (cdr ps)))))
 
 ;; Tolerance (basis points) for a category from budgets.json, falling back to the defaults.
 (def- tol-of ((b any) (cat-name str)) -> i64
@@ -547,8 +623,8 @@
   (let ((base (run-tasks-loop (get cfg "runs") cfg rep nil)))
     (if (get cfg "leaf-bin")
       (append base
-              (list (task 100000 (cat "r:leaf0:" (str rep)) (list (get cfg "leaf-bin") "0") nil t)
-                    (task 100000 (cat "r:leafN:" (str rep)) (list (get cfg "leaf-bin") (str (leaf-calls))) nil t)))
+              (list (task 100000 (cat "r:leafA:" (str rep)) (list (get cfg "leaf-bin") (str (leaf-calls)) "alien") nil t)
+                    (task 100000 (cat "r:leafC:" (str rep)) (list (get cfg "leaf-bin") (str (leaf-calls)) "c") nil t)))
       base)))
 
 ;; Loop of run-tasks.
@@ -562,7 +638,7 @@
                                   (cat "r:" (at r 0) ":" (str rep)) (cons bin (at r 3)) nil t)
                             acc)))))
 
-;; The build entry for binary key k, or nil.
+;; The entry of xs whose key (slot 0) is k, or nil.
 (def- find-build ((bs (list any)) (k str)) -> any
   (cond ((null bs) nil) ((equal (at (car bs) 0) k) (car bs)) (t (find-build (cdr bs) k))))
 
@@ -601,13 +677,17 @@
 (def- perf-file ((cfg any) (id str)) -> str
   (cat (get cfg "work") "/" (s/replace-all id ":" "_") ".perf"))
 
+;; Task environment plus the C locale, so perf prints counts with ',' separators and '.' decimals on any host locale.
+(def- c-locale ((env (list any))) -> (list any)
+  (append env (list (cons "LC_ALL" "C") (cons "LANG" "C") (cons "LC_NUMERIC" "C"))))
+
 ;; Builds one wave's run-parallel specs, pinning the i-th task to the i-th CPU.
 (def- wave-specs ((cfg any) (tasks (list any)) (cpus (list any)) (acc (list any))) -> (list any)
   (if (null tasks)
     (reverse acc)
     (let ((cpu (if (pairp cpus) (car cpus) nil)))
       (wave-specs cfg (cdr tasks) (if (pairp cpus) (cdr cpus) nil)
-                  (cons (vec (at (car tasks) 1) (wrap-argv cfg (car tasks) cpu) (at (car tasks) 3) (get cfg "root") 1800)
+                  (cons (vec (at (car tasks) 1) (wrap-argv cfg (car tasks) cpu) (c-locale (at (car tasks) 3)) (get cfg "root") 1800)
                         acc)))))
 
 ;; Runs tasks longest-first in waves of at most one task per selected CPU; returns map id -> #(id rc out err ms).
@@ -672,11 +752,24 @@
            (r (get res tid)))
       (absorb-compiles cfg
                        (cond
-                         ((null r) st)
+                         ((null r) (add-err st (cat "compile " (car ids) ": no result")))
                          ((not (fx= (at r 1) 0))
                           (add-err st (cat "compile " (car ids) " failed rc=" (str (at r 1)) ": " (tail-text (at r 3)))))
+                         ((not (nonempty-file-p (compile-out cfg (car ids) rep)))
+                          (add-err st (cat "compile " (car ids) " exited 0 without writing " (compile-out cfg (car ids) rep))))
                          (t (absorb-perf cfg st tid (cat "compile." (car ids)) r)))
                        res (cdr ids) rep))))
+
+;; True when path is a regular file with at least one byte.
+(def- nonempty-file-p ((path str)) -> bool (!fs-ro !try)
+  (and (sh/file-p path) (fx> (sh/file-size path) 0)))
+
+;; Output path of compile id at repetition rep (the Stage-2 self-compile has its own name).
+(def- compile-out ((cfg any) (id str) (rep i64)) -> str
+  (if (equal id "stage2_self")
+    (cat (get cfg "work") "/stage2_self.r" (str rep) ".elf")
+    (let ((c (find-build (compile-catalog) id)))
+      (out-path (get cfg "work") (if (fx= rep 1) id (cat id ".r" (str rep))) (at c 5) (at c 4)))))
 
 ;; Last 300 bytes of a diagnostic, trimmed, so failure messages stay one screen.
 (def- tail-text ((t0 str)) -> str
@@ -691,7 +784,7 @@
            (mb (cat "runtime." (car ids))))
       (absorb-runs cfg
                    (cond
-                     ((null r) st)
+                     ((null r) (add-err st (cat "runtime " (car ids) ": no result")))
                      ((or (not (fx= (at r 1) 0)) (not (s/contains (at r 2) "verify=OK")))
                       (add-err st (cat "runtime " (car ids) " failed rc=" (str (at r 1)) ": " (tail-text (cat (at r 2) (at r 3))))))
                      (t (let ((st2 (absorb-perf cfg st tid mb r)))
@@ -699,22 +792,30 @@
                                                          (result-field (at r 2) "median_us"))))))
                    res (cdr ids) rep))))
 
-;; Folds the two leaf C-ABI runs of repetition rep: instructions of N calls minus the init-only run, and ps per call.
+;; Folds the two leaf C-ABI runs of repetition rep: instructions of the Alien-export run minus the C-callee run (same
+;; loop, indirect call and library init, so only the export overhead remains), and ps per call of the Alien run.
 (def- absorb-leaf ((cfg any) (st any) (res any) (rep i64)) -> any (!fs-ro !try)
-  (let* ((i0 (cat "r:leaf0:" (str rep)))
-         (iN (cat "r:leafN:" (str rep)))
-         (r0 (get res i0))
-         (rN (get res iN)))
+  (let* ((ia (cat "r:leafA:" (str rep)))
+         (ic (cat "r:leafC:" (str rep)))
+         (ra (get res ia))
+         (rc (get res ic)))
     (cond
-      ((or (null r0) (null rN)) st)
-      ((or (not (fx= (at r0 1) 0)) (not (fx= (at rN 1) 0)) (not (s/contains (at rN 2) "verify=OK")))
-       (add-err st (cat "runtime leaf_cabi failed: " (tail-text (cat (at rN 2) (at rN 3))))))
-      (t (let* ((p0 (if (get cfg "perf") (parse-perf (read-file (perf-file cfg i0))) (vec -1 -1)))
-                (pN (if (get cfg "perf") (parse-perf (read-file (perf-file cfg iN))) (vec -1 -1)))
-                (d (if (and (fx> (at p0 0) 0) (fx> (at pN 0) (at p0 0))) (fx- (at pN 0) (at p0 0)) -1))
-                (ps (fx/ (fx+ (result-field (at rN 2) "add1_ps") (result-field (at rN 2) "mix_ps")) 2))
+      ((or (null ra) (null rc)) (if (get cfg "leaf-bin") (add-err st "runtime leaf_cabi: no result") st))
+      ((or (not (fx= (at ra 1) 0)) (not (fx= (at rc 1) 0)) (not (s/contains (at ra 2) "verify=OK"))
+           (not (s/contains (at rc 2) "verify=OK")))
+       (add-err st (cat "runtime leaf_cabi failed: " (tail-text (cat (at ra 2) (at ra 3) (at rc 2) (at rc 3))))))
+      (t (let* ((pa (if (get cfg "perf") (parse-perf (read-file-or-empty (perf-file cfg ia))) (vec -1 -1)))
+                (pc (if (get cfg "perf") (parse-perf (read-file-or-empty (perf-file cfg ic))) (vec -1 -1)))
+                (d (if (and (fx> (at pc 0) 0) (fx> (at pa 0) (at pc 0))) (fx- (at pa 0) (at pc 0)) -1))
+                (p1 (result-field (at ra 2) "add1_ps"))
+                (p2 (result-field (at ra 2) "mix_ps"))
+                (ps (if (and (fx>= p1 0) (fx>= p2 0)) (fx/ (fx+ p1 p2) 2) -1))
                 (sm (add-sample (get st "samples") "runtime.leaf_cabi.insns" d)))
            (put st "samples" (add-sample sm "runtime.leaf_cabi.ps_per_call" ps)))))))
+
+;; Contents of a file, or "" when it is missing.
+(def- read-file-or-empty ((path str)) -> str (!fs-ro !try)
+  (if (sh/file-p path) (read-file path) ""))
 
 ;; ===========================================================================
 ;; Size metrics
@@ -769,21 +870,27 @@
          (cc (get cfg "cc"))
          (bin (cat (get cfg "work") "/leaf_call")))
     (cond
-      ((not (sh/file-p obj)) (vec nil st))
+      ((null (find-build (get cfg "builds") "leaf")) (vec nil st))
+      ((not (nonempty-file-p obj)) (vec nil st))
       ((not (stringp cc)) (vec nil (put st "skips" (cons "runtime.leaf_cabi: no C compiler (set CC)" (get st "skips")))))
       (t (let ((r (sh/exec-cmd (list cc "-O2" "-o" bin (cat (get cfg "root") "/bench/perf_guard/leaf_call.c") obj "-lm" "-pthread") "")))
            (if (fx= (at r 0) 0)
              (vec bin st)
              (vec nil (add-err st (cat "leaf_call link failed: " (tail-text (at r 2)))))))))))
 
-;; Checks every unmeasured build result, recording failures.
-(def- check-builds ((st any) (res any) (bs (list any))) -> any
+;; Checks every unmeasured build: a missing result, a non-zero exit or a missing output is an error.
+(def- check-builds ((cfg any) (st any) (res any) (bs (list any))) -> any (!fs-ro !try)
   (if (null bs)
     st
-    (let ((r (get res (cat "b:" (at (car bs) 0)))))
-      (check-builds (if (and r (not (fx= (at r 1) 0)))
-                      (add-err st (cat "build " (at (car bs) 0) " failed: " (tail-text (at r 3))))
-                      st)
+    (let* ((b (car bs))
+           (r (get res (cat "b:" (at b 0))))
+           (out (out-path (get cfg "work") (cat "rt_" (at b 0)) (at b 3) "x86-64-linux")))
+      (check-builds cfg
+                    (cond
+                      ((null r) (add-err st (cat "build " (at b 0) ": no result")))
+                      ((not (fx= (at r 1) 0)) (add-err st (cat "build " (at b 0) " failed: " (tail-text (at r 3)))))
+                      ((not (nonempty-file-p out)) (add-err st (cat "build " (at b 0) " exited 0 without writing " out)))
+                      (t st))
                     res (cdr bs)))))
 
 ;; Runs repetitions 2..reps of the measured compiles, then the measured runs in their own waves so program timings do
@@ -805,7 +912,7 @@
   (let* ((st0 (map "samples" (make-map) "errors" nil "skips" nil))
          (ct (append (compile-tasks cfg0 1) (if (get cfg0 "stage2") (list (stage2-task cfg0 1)) nil)))
          (res1 (run-waves cfg0 (append ct (build-tasks cfg0 (get cfg0 "builds") nil))))
-         (st1 (absorb-compiles cfg0 (check-builds st0 res1 (get cfg0 "builds")) res1
+         (st1 (absorb-compiles cfg0 (check-builds cfg0 st0 res1 (get cfg0 "builds")) res1
                                (append (compile-ids (get cfg0 "compiles"))
                                        (if (get cfg0 "stage2") (list "stage2_self") nil)) 1))
          (lk (link-leaf cfg0 st1))
@@ -814,6 +921,58 @@
          (st2 (absorb-leaf cfg (absorb-runs cfg (at lk 1) res2 (run-ids (get cfg "runs")) 1) res2 1))
          (st3 (extra-reps cfg st2 2)))
     (vec cfg (absorb-sizes cfg st3))))
+
+;; ===========================================================================
+;; Coverage: every selected metric must have a measurement
+;; ===========================================================================
+
+;; Metric ids this run must produce: per compile insns (with perf) and wall_us, per program insns (with perf) and
+;; median_us, the leaf pair when the driver was linked, the Stage-2 pair in --full, and the size metrics.
+(def- expected-metrics ((cfg any)) -> (list str)
+  (let* ((perf (get cfg "perf"))
+         (cs (expect-pairs (compile-ids (get cfg "compiles")) "compile." ".wall_us" perf nil))
+         (c2 (if (get cfg "stage2") (expect-pairs (list "stage2_self") "compile." ".wall_us" perf cs) cs))
+         (rs (expect-pairs (run-ids (get cfg "runs")) "runtime." ".median_us" perf c2))
+         (lf (if (get cfg "leaf-bin") (expect-pairs (list "leaf_cabi") "runtime." ".ps_per_call" perf rs) rs)))
+    (append (list "size.compiler.bytes" "size.src.loc") (expect-sizes (get cfg "compiles") lf))))
+
+;; Adds prefix.id.insns (when perf) and prefix.id<wall-suffix> for each id.
+(def- expect-pairs ((ids (list str)) (pfx str) (wall str) (perf bool) (acc (list str))) -> (list str)
+  (if (null ids)
+    acc
+    (expect-pairs (cdr ids) pfx wall perf
+                  (let ((a1 (cons (cat pfx (car ids) wall) acc)))
+                    (if perf (cons (cat pfx (car ids) ".insns") a1) a1)))))
+
+;; Adds size.<id>.bytes for each selected compile whose output is budgeted.
+(def- expect-sizes ((cs (list any)) (acc (list str))) -> (list str)
+  (cond
+    ((null cs) acc)
+    ((member-str (at (car cs) 0) (sized-outputs)) (expect-sizes (cdr cs) (cons (cat "size." (at (car cs) 0) ".bytes") acc)))
+    (t (expect-sizes (cdr cs) acc))))
+
+;; Records an error for every expected metric without samples (a silently skipped measurement must never pass).
+(def- check-coverage ((st any) (ids (list str))) -> any
+  (cond
+    ((null ids) st)
+    ((has (get st "samples") (car ids)) (check-coverage st (cdr ids)))
+    (t (check-coverage (add-err st (cat "no measurement for " (car ids))) (cdr ids)))))
+
+;; In an unfiltered --full run, records an error for every budget whose metric was not measured, so removing a
+;; catalog entry cannot silently drop its budget.
+(def- check-orphans ((cfg any) (o any) (b any) (st any)) -> any
+  (if (or (not (equal (get cfg "mode") "full")) (not (equal (get o "only") "")) (not (get cfg "perf"))
+          (null (get cfg "leaf-bin")))
+    st
+    (orphan-loop st (append (map-keys (js/jget-map b "sizes" (make-map)))
+                            (if (mapp (get cfg "prof")) (map-keys (get cfg "prof")) nil)))))
+
+;; Loop of check-orphans.
+(def- orphan-loop ((st any) (ids (list any))) -> any
+  (cond
+    ((null ids) st)
+    ((has (get st "samples") (car ids)) (orphan-loop st (cdr ids)))
+    (t (orphan-loop (add-err st (cat "budget " (str (car ids)) " has no catalog measurement")) (cdr ids)))))
 
 ;; ===========================================================================
 ;; Comparison, report and ratchet
@@ -825,7 +984,7 @@
          (v (median samples))
          (bud (budget-of b prof id)))
     (if (fixnump bud)
-      (vec id c v bud (limit-of bud (tol-of b c)) (verdict c v bud (tol-of b c) (floor-of b c) perf-ok)
+      (vec id c v bud (limit-of bud (tol-of b c)) (verdict c v bud (tol-of b c) (floor-of b c) perf-ok (len samples))
            (delta-bp v bud) (len samples))
       (vec id c v -1 -1 "NEW" 0 (len samples)))))
 
@@ -909,7 +1068,8 @@
     (let* ((r (car rows))
            (id (at r 0))
            (c (at r 1))
-           (old (if (fx< (at r 3) 0) nil (at r 3)))
+           (cur (if (host-metric-p id) (get prof id) (get sizes id)))
+           (old (if (fixnump cur) cur nil))
            (skip (and (equal c "wall") (fx< (at r 7) 3) (fixnump old)))
            (nv (if skip old (ratchet-value old (at r 2) (floor-of b c))))
            (note (cond ((not (fixnump old)) (cat "add " id " = " (str nv)))
@@ -960,6 +1120,12 @@
       (st-check
         (and (fx= (count-lines "a\nb\n" 0 0) 2) (fx= (count-lines "a" 0 0) 0))
         "wc -l semantics")
+      (st-check (fx= (at (parse-perf "  100      cpu_core/instructions:u/\n  23      cpu_atom/instructions:u/\n") 0) 123)
+        "hybrid perf lines are summed")
+      (st-check
+        (and (fx= (limit-of 300000000000000 500) 315000000000000) (fx= (delta-bp 200000000000000 1000) 1000000000)
+             (fx= (delta-bp 330000000000000 300000000000000) 1000))
+        "overflow-safe limit and delta at 3e14")
       (st-check
         (and (generated-src-p "xa_compiler_all.aln") (generated-src-p "xa_air_rt_x64_tmpl_core.aln")
              (not (generated-src-p "xa_comp_rec.aln")))
@@ -968,21 +1134,23 @@
 ;; Verdict and ratchet checks: thresholds, the wall WARN rule and the never-loosen invariant.
 (def- self-test-verdicts ((f i64)) -> i64 !io
   (->> f
-    (st-check (equal (verdict "compile_insns" 1050 1000 500 100 t) "PASS")
+    (st-check (equal (verdict "compile_insns" 1050 1000 500 100 t 1) "PASS")
       "+5.0% insns passes (limit inclusive)")
-    (st-check (equal (verdict "compile_insns" 1051 1000 500 100 t) "FAIL")
+    (st-check (equal (verdict "compile_insns" 1051 1000 500 100 t 1) "FAIL")
       "+5.1% insns fails")
-    (st-check (equal (verdict "runtime_insns" 1031 1000 300 100 t) "FAIL")
+    (st-check (equal (verdict "runtime_insns" 1031 1000 300 100 t 1) "FAIL")
       "+3.1% runtime insns fails")
-    (st-check (equal (verdict "wall" 1200 1000 1000 1000 t) "WARN")
+    (st-check (equal (verdict "wall" 1200 1000 1000 1000 t 3) "WARN")
       "wall regression with perf only warns")
-    (st-check (equal (verdict "wall" 1200 1000 1000 1000 nil) "FAIL")
-      "wall regression without perf fails")
-    (st-check (equal (verdict "size" 1021 1000 200 0 t) "FAIL")
+    (st-check (equal (verdict "wall" 1200 1000 1000 1000 nil 3) "FAIL")
+      "wall regression without perf fails on 3 samples")
+    (st-check (equal (verdict "wall" 1200 1000 1000 1000 nil 1) "WARN")
+      "a single wall sample never fails")
+    (st-check (equal (verdict "size" 1021 1000 200 0 t 1) "FAIL")
       "+2.1% size fails")
-    (st-check (equal (verdict "size" 999 1000 200 0 t) "IMPROVED")
+    (st-check (equal (verdict "size" 999 1000 200 0 t 1) "IMPROVED")
       "any size drop is an improvement")
-    (st-check (equal (verdict "compile_insns" 995 1000 500 100 t) "PASS")
+    (st-check (equal (verdict "compile_insns" 995 1000 500 100 t 1) "PASS")
       "-0.5% insns is noise")
     (st-check
       (and (fx= (ratchet-value 1000 2000 100) 1000) (fx= (ratchet-value 1000 995 100) 1000)
@@ -1012,9 +1180,37 @@
                    (fx= (len (at rr 1)) 2))
               "ratchet: tighten insns, keep 1-sample wall, add new, never raise size" f1)))
 
+;; Coverage checks: a selected metric without samples is an error; the expected set follows perf availability.
+(def- self-test-coverage ((f i64)) -> i64 !io
+  (let* ((cfg (map "perf" t "stage2" nil "leaf-bin" "x" "runs" (list (vec "awfy_sieve" "quick" "Sieve" nil))
+                   "compiles" (list (vec "hello_o1_x64" "quick" "a.aln" "-O1" "x86-64-linux" "elf" nil))))
+         (ex (expected-metrics cfg))
+         (st (map "samples" (map "compile.hello_o1_x64.insns" (list 1) "size.src.loc" (list 1)) "errors" nil))
+         (st2 (check-coverage st ex)))
+    (->> f
+      (st-check (and (fx= (len ex) 9) (member-str "runtime.leaf_cabi.insns" ex) (member-str "size.hello_o1_x64.bytes" ex))
+        "expected metrics: compile, runtime, leaf and size ids")
+      (st-check (fx= (len (get st2 "errors")) 7) "missing samples are errors")
+      (st-check (not (member-str "compile.hello_o1_x64.insns" (expected-metrics (put cfg "perf" nil))))
+        "no instruction metrics expected without perf"))))
+
+;; Budget validation: malformed values, unknown ids, out-of-range floors and duplicate hosts are configuration errors.
+(def- self-test-validate ((f i64)) -> i64 !io
+  (let ((ok (map "schema" "alien-perf-guard/v1" "sizes" (map "size.a.bytes" 1) "tolerance_bp" (map "size" 200)
+                 "profiles" (vec (map "host" "h" "metrics" (map "compile.x.insns" 5))))))
+    (->> f
+      (st-check (null (validate-budgets ok)) "valid budgets pass validation")
+      (st-check (pairp (validate-budgets (put ok "sizes" (map "size.a.bytes" "100")))) "string budget value rejected")
+      (st-check (pairp (validate-budgets (put ok "sizes" (map "size.a.bytes" 1.5)))) "float budget value rejected")
+      (st-check (pairp (validate-budgets (put ok "sizes" (map "bogus.bytes" 1)))) "unknown metric id rejected")
+      (st-check (pairp (validate-budgets (put ok "ratchet_floor_bp" (map "compile_insns" -500)))) "negative floor rejected")
+      (st-check (pairp (validate-budgets (put ok "tolerance_bp" (map "compile_insn" 500)))) "unknown category rejected")
+      (st-check (pairp (validate-budgets (put ok "profiles" (vec (map "host" "h" "metrics" (map)) (map "host" "h" "metrics" (map))))))
+        "duplicate host profile rejected"))))
+
 ;; Runs every self-test group; returns the failure count.
 (def- self-test () -> i64 !io
-  (let ((f (self-test-budgets (self-test-verdicts (self-test-parse 0)))))
+  (let ((f (self-test-validate (self-test-coverage (self-test-budgets (self-test-verdicts (self-test-parse 0)))))))
     (print (if (fx= f 0) "check_perf_guard self-test: ALL PASSED" (cat "check_perf_guard self-test: " (str f) " FAILED")))
     f))
 
@@ -1025,7 +1221,7 @@
 ;; Default options.
 (def- default-opts () -> any
   (map "mode" "quick" "budgets" "bench/perf_guard/budgets.json" "ratchet" nil "json-out" "" "cpus" "" "jobs" 0
-       "only" "" "no-perf" nil "keep" nil "self-test" nil "error" ""))
+       "only" "" "no-perf" nil "keep" nil "self-test" nil "require-profile" nil "error" ""))
 
 ;; Parses argv into an options map ("error" set on a bad argument).
 (def- parse-args ((as (list str)) (o any)) -> any
@@ -1037,6 +1233,7 @@
     ((equal (car as) "--no-perf") (parse-args (cdr as) (put o "no-perf" t)))
     ((equal (car as) "--keep-work") (parse-args (cdr as) (put o "keep" t)))
     ((equal (car as) "--self-test") (parse-args (cdr as) (put o "self-test" t)))
+    ((equal (car as) "--require-profile") (parse-args (cdr as) (put o "require-profile" t)))
     ((and (member-str (car as) (list "--budgets" "--json-out" "--cpus" "--only" "--jobs")) (pairp (cdr as)))
      (let ((k (sub (car as) 2 (len (car as)))))
        (parse-args (cdr (cdr as)) (put o k (if (equal k "jobs") (at (scan-uint (car (cdr as)) 0 0 0) 0) (car (cdr as)))))))
@@ -1062,10 +1259,17 @@
 (def- runs-use-p ((runs (list any)) (k str)) -> bool
   (cond ((null runs) nil) ((equal (at (car runs) 2) k) t) (t (runs-use-p (cdr runs) k))))
 
+;; Keeps the first CPU of each physical core from cpus (duplicates and SMT siblings of an earlier pick are dropped).
+(def- one-per-core ((cpus (list i64)) (seen (list i64)) (acc (list i64))) -> (list i64) (!fs-ro !try)
+  (cond
+    ((null cpus) (reverse acc))
+    ((member-int (car cpus) seen) (one-per-core (cdr cpus) seen acc))
+    (t (one-per-core (cdr cpus) (append (siblings (car cpus)) (cons (car cpus) seen)) (cons (car cpus) acc)))))
+
 ;; Resolves the CPU set as #(cpus quiet): --cpus wins, else sampled cores (when taskset exists), else unpinned.
 (def- pick-cpus ((o any) (max-n i64)) -> (vec any) (!io !fs-ro !exec !try)
   (cond
-    ((not (equal (get o "cpus") "")) (vec (take-n (parse-cpu-list (get o "cpus")) max-n nil) t))
+    ((not (equal (get o "cpus") "")) (vec (take-n (one-per-core (parse-cpu-list (get o "cpus")) nil nil) max-n nil) t))
     ((not (stringp (sh/which "taskset"))) (vec nil nil))
     (t (quiet-cpus max-n))))
 
@@ -1075,15 +1279,15 @@
          (work (sh/mktemp-dir "alien-perf-guard-"))
          (mode (get o "mode"))
          (perf (and (not (get o "no-perf")) (stringp (sh/which "perf")) (perf-ok-p work)))
-         (jobs (if (fx> (get o "jobs") 0) (get o "jobs") 16))
+         (jobs (if (fx> (get o "jobs") 0) (if (fx> (get o "jobs") 16) 16 (get o "jobs")) 16))
          (pc (pick-cpus o jobs))
          (cpus (at pc 0))
          (hid (host-id))
          (runs (select (runtime-catalog) mode (get o "only") nil))
          (compiles (select (compile-catalog) mode (get o "only") nil)))
-    (map "root" root "work" work "mode" mode "perf" perf "cpus" cpus "quiet" (at pc 1) "jobs" (if (pairp cpus) (len cpus) 4)
+    (map "root" root "work" work "mode" mode "perf" perf "cpus" cpus "quiet" (at pc 1) "jobs" (if (pairp cpus) (len cpus) jobs)
          "host" hid "prof" (profile-metrics b hid) "alien" (cat root "/build/alien") "compiler" (cat root "/build/alien-compiler")
-         "cc" (or (sh/getenv "CC") (sh/which "cc") (sh/which "gcc") (sh/which "clang"))
+         "cc" (let ((e (sh/getenv "CC"))) (if (and (stringp e) (not (equal e ""))) e (or (sh/which "cc") (sh/which "gcc") (sh/which "clang"))))
          "reps" (if (equal mode "full") 3 1) "stage2" (and (equal mode "full") (only-p (get o "only") "stage2_self"))
          "compiles" compiles "runs" runs
          "builds" (needed-builds runs (get o "only") (compile-ids compiles) (runtime-builds) nil) "leaf-bin" nil)))
@@ -1092,15 +1296,35 @@
 (def- confirm-walls ((cfg any) (st any) (rows (list any))) -> any (!io !fs-ro !exec !actors !try)
   (if (or (get cfg "perf") (fx>= (get cfg "reps") 3) (not (wall-fail-p rows)))
     st
-    (let ((cfg3 (put cfg "reps" 3)))
-      (progn (print "[INFO] perf unavailable and a wall budget regressed: re-measuring 2 more times for a 3-run median")
+    (let* ((bad (failed-wall-ids rows nil))
+           (cfg3 (put (put (put (put cfg "reps" 3) "compiles" (keep-ids (get cfg "compiles") "compile." bad nil))
+                           "runs" (keep-ids (get cfg "runs") "runtime." bad nil))
+                      "leaf-bin" (if (member-str "runtime.leaf_cabi.ps_per_call" bad) (get cfg "leaf-bin") nil))))
+      (progn (print "[INFO] perf unavailable and a wall budget regressed: re-measuring those jobs 2 more times for a 3-run median")
              (extra-reps cfg3 st 2)))))
+
+;; Ids of failed (or single-sample warned) wall rows.
+(def- failed-wall-ids ((rows (list any)) (acc (list str))) -> (list str)
+  (cond
+    ((null rows) acc)
+    ((and (equal (at (car rows) 1) "wall") (member-str (at (car rows) 5) (list "FAIL" "WARN")))
+     (failed-wall-ids (cdr rows) (cons (at (car rows) 0) acc)))
+    (t (failed-wall-ids (cdr rows) acc))))
+
+;; Catalog entries whose wall metric (pfx id suffix) is in bad.
+(def- keep-ids ((xs (list any)) (pfx str) (bad (list str)) (acc (list any))) -> (list any)
+  (cond
+    ((null xs) (reverse acc))
+    ((or (member-str (cat pfx (at (car xs) 0) ".wall_us") bad) (member-str (cat pfx (at (car xs) 0) ".median_us") bad))
+     (keep-ids (cdr xs) pfx bad (cons (car xs) acc)))
+    (t (keep-ids (cdr xs) pfx bad acc))))
 
 ;; True when some wall-time row failed.
 (def- wall-fail-p ((rows (list any))) -> bool
   (cond
     ((null rows) nil)
     ((and (equal (at (car rows) 1) "wall") (equal (at (car rows) 5) "FAIL")) t)
+    ((and (equal (at (car rows) 1) "wall") (equal (at (car rows) 5) "WARN") (fx< (at (car rows) 7) 3)) t)
     (t (wall-fail-p (cdr rows)))))
 
 ;; Prints the summary and returns the exit status.
@@ -1115,27 +1339,48 @@
       (print-msgs "[ERROR] " (reverse errs))
       (if (not (get cfg "perf")) (print "[INFO] perf instructions:u unavailable: wall budgets are enforced on 3-run medians") 0)
       (if (null (get cfg "prof")) (print (cat "[INFO] no budget profile for host \"" (get cfg "host") "\": instruction and wall metrics are NEW")) 0)
-      (if (not (equal (get o "json-out") "")) (sh/write-atomic (get o "json-out") (report-json cfg rows st status) nil) nil)
+      (if (or (equal (get o "json-out") "") (sh/write-atomic (get o "json-out") (report-json cfg rows st status) nil))
+        0
+        (print (cat "[ERROR] could not write --json-out " (get o "json-out"))))
       (print (cat "PERF GUARD (" (get cfg "mode") "): " status " -- " (str (count-verdict rows "PASS" 0)) " pass, "
                   (str (count-verdict rows "IMPROVED" 0)) " improved, " (str (count-verdict rows "WARN" 0)) " warn, "
                   (str nf) " fail, " (str (count-verdict rows "NEW" 0)) " new, " (str (len errs)) " errors in " (str secs) " s"))
       (if (fx> (count-ratchetable rows 0) 0)
         (print "[HINT] improvements found: lock them in with `make check-perf-guard RATCHET=1` (budgets only tighten)")
         0)
-      (cond ((pairp errs) 2) ((fx> nf 0) 1) (t 0)))))
+      (cond
+        ((pairp errs) 2)
+        ((and (not (equal (get o "json-out") "")) (not (sh/file-p (get o "json-out")))) 2)
+        ((fx> nf 0) 1)
+        (t 0)))))
 
-;; Writes the ratcheted budgets when --ratchet is set and no harness error occurred.
-(def- maybe-ratchet ((cfg any) (b any) (o any) (st any) (rows (list any))) -> i64 (!io !fs-ro !fs !try)
-  (cond
-    ((not (get o "ratchet")) 0)
-    ((pairp (get st "errors")) (progn (print "[RATCHET] skipped: harness errors") 0))
-    (t (let ((rr (ratchet b (get cfg "host") rows (get cfg "reps"))))
-         (if (null (at rr 1))
-           (progn (print "[RATCHET] no budget changes") 0)
-           (progn (print-msgs "[RATCHET] " (at rr 1))
-                  (sh/write-atomic (get o "budgets") (emit-budgets (at rr 0)) nil)
-                  (print (cat "[RATCHET] wrote " (get o "budgets")))
-                  0))))))
+;; Writes the ratcheted budgets when --ratchet is set and no harness error occurred. Holds <budgets>.lock (an atomic
+;; mkdir) and re-reads the file inside it, so a concurrent ratchet can never be overwritten with a looser value.
+;; Returns 0, or 2 when the lock, the re-read or the write fails.
+(def- maybe-ratchet ((cfg any) (o any) (st any) (rows (list any))) -> i64 (!io !fs-ro !fs !exec !try)
+  (let ((lock (cat (get o "budgets") ".lock")))
+    (cond
+      ((not (get o "ratchet")) 0)
+      ((pairp (get st "errors")) (progn (print "[RATCHET] skipped: harness errors") 0))
+      ((not (fx= (at (sh/exec-cmd (list "mkdir" lock) "") 0) 0))
+       (progn (print (cat "[RATCHET] ERROR: " lock " exists (another ratchet running?); budgets unchanged")) 2))
+      (t (let ((rc (ratchet-locked cfg o rows)))
+           (progn (sh/exec-cmd (list "rmdir" lock) "") rc))))))
+
+;; Body of maybe-ratchet under the lock.
+(def- ratchet-locked ((cfg any) (o any) (rows (list any))) -> i64 (!io !fs-ro !fs !try)
+  (let* ((b0 (load-budgets (get o "budgets")))
+         (fresh (if (and (has b0 "error") (s/starts-with (get b0 "error") "missing"))
+                  (map "schema" "alien-perf-guard/v1" "profiles" (vec))
+                  b0)))
+    (if (has fresh "error")
+      (progn (print (cat "[RATCHET] ERROR: " (get fresh "error"))) 2)
+      (let ((rr (ratchet fresh (get cfg "host") rows (get cfg "reps"))))
+        (cond
+          ((null (at rr 1)) (progn (print "[RATCHET] no budget changes") 0))
+          ((sh/write-atomic (get o "budgets") (emit-budgets (at rr 0)) nil)
+           (progn (print-msgs "[RATCHET] " (at rr 1)) (print (cat "[RATCHET] wrote " (get o "budgets"))) 0))
+          (t (progn (print (cat "[RATCHET] ERROR: could not write " (get o "budgets"))) 2)))))))
 
 ;; Entry point.
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec !actors !try)
@@ -1143,7 +1388,7 @@
          (o (parse-args (cdr (sys-argv)) (default-opts))))
     (cond
       ((not (equal (get o "error") "")) (progn (print (cat "check_perf_guard: " (get o "error"))) 2))
-      ((get o "self-test") (if (fx= (self-test) 0) 0 1))
+      ((get o "self-test") (if (fx= (self-test) 0) 0 2))
       (t (run-guard o t0)))))
 
 ;; Loads budgets, measures, compares, ratchets and reports.
@@ -1152,19 +1397,37 @@
     (cond
       ((and (has b "error") (not (and (get o "ratchet") (s/starts-with (get b "error") "missing"))))
        (progn (print (cat "check_perf_guard: " (get b "error"))) 2))
-      ((not (sh/exec-p "build/alien")) (progn (print "check_perf_guard: build/alien missing; run `make` first") 2))
-      (t (let* ((b1 (if (has b "error") (map "schema" "alien-perf-guard/v1" "profiles" (vec)) b))
-                (cfg0 (make-cfg o b1))
-                (_p (print (cat "PERF GUARD (" (get cfg0 "mode") "): host \"" (get cfg0 "host") "\", perf "
-                                (if (get cfg0 "perf") "on" "off") ", " (str (len (get cfg0 "cpus")))
-                                (if (get cfg0 "quiet") " quiet" " least-busy (host loaded)") " pinned cores "
-                                (str (get cfg0 "cpus")) ", " (str (get cfg0 "reps")) " rep(s)")))
-                (m (measure cfg0))
-                (cfg (at m 0))
-                (rows0 (build-rows b1 (get cfg "prof") (get (at m 1) "samples") (get cfg "perf")))
-                (st (confirm-walls cfg (at m 1) rows0))
-                (rows (if (eq st (at m 1)) rows0 (build-rows b1 (get cfg "prof") (get st "samples") (get cfg "perf"))))
-                (rc (finish cfg b1 o st rows t0)))
-           (progn (maybe-ratchet cfg b1 o st rows)
-                  (if (get o "keep") (print (cat "[INFO] work dir kept: " (get cfg "work"))) (sh/rm-rf (get cfg "work")))
-                  rc))))))
+      ((not (and (sh/exec-p "build/alien") (sh/exec-p "build/alien-compiler")))
+       (progn (print "check_perf_guard: build/alien or build/alien-compiler missing; run `make` first") 2))
+      ((and (get o "require-profile") (not (has b "error")) (null (profile-metrics b (host-id))))
+       (progn (print (cat "check_perf_guard: --require-profile: no budget profile for host \"" (host-id) "\"")) 2))
+      ((and (not (equal (get o "cpus") "")) (null (parse-cpu-list (get o "cpus"))))
+       (progn (print (cat "check_perf_guard: --cpus " (get o "cpus") " names no CPU")) 2))
+      ((nothing-selected-p o) (progn (print (cat "check_perf_guard: --only " (get o "only") " matches no workload")) 2))
+      (t
+       (let* ((b1 (if (has b "error") (map "schema" "alien-perf-guard/v1" "profiles" (vec)) b))
+              (cfg0 (make-cfg o b1))
+              (_p (print (cat "PERF GUARD (" (get cfg0 "mode") "): host \"" (get cfg0 "host") "\", perf "
+                              (if (get cfg0 "perf") "on" "off") ", " (str (len (get cfg0 "cpus")))
+                              (if (get cfg0 "quiet") " quiet" " least-busy (host loaded)") " pinned cores "
+                              (str (get cfg0 "cpus")) ", " (str (get cfg0 "reps")) " rep(s)")))
+              (m (measure cfg0))
+              (cfg (at m 0))
+              (rows0 (build-rows b1 (get cfg "prof") (get (at m 1) "samples") (get cfg "perf")))
+              (st0 (confirm-walls cfg (at m 1) rows0))
+              (rows (if (eq st0 (at m 1)) rows0 (build-rows b1 (get cfg "prof") (get st0 "samples") (get cfg "perf"))))
+              (st (check-orphans cfg o b1 (check-coverage st0 (expected-metrics cfg))))
+              (rc (finish cfg b1 o st rows t0))
+              (rrc (maybe-ratchet cfg o st rows)))
+         (progn (if (get o "keep") (print (cat "[INFO] work dir kept: " (get cfg "work"))) (sh/rm-rf (get cfg "work")))
+                (if (fx> rrc rc) rrc rc)))))))
+
+;; True when --only is set and selects no compile, runtime program, leaf call or Stage-2 compile in this mode.
+(def- nothing-selected-p ((o any)) -> bool
+  (let ((only (get o "only"))
+        (mode (get o "mode")))
+    (and (not (equal only ""))
+         (null (select (compile-catalog) mode only nil))
+         (null (select (runtime-catalog) mode only nil))
+         (not (only-p only "leaf_cabi"))
+         (not (and (equal mode "full") (only-p only "stage2_self"))))))

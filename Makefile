@@ -2046,11 +2046,11 @@ check-test-hygiene: build/alien-compiler build/alien build/alien-run
 PERF_GUARD_ARGS ?=
 PERF_GUARD_RATCHET = $(if $(filter 1,$(RATCHET)),--ratchet)
 check-perf-guard: build/alien-compiler build/alien build/alien-run
-	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --self-test >/dev/null; \
+	@set -eu; $(SCRIPT_CACHE_SH); st=$$(PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --self-test 2>&1) || { printf '%s\n' "$$st"; exit 2; }; \
 	PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --full $(PERF_GUARD_RATCHET) $(PERF_GUARD_ARGS)
 
 check-perf-guard-quick: build/alien-compiler build/alien build/alien-run
-	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --self-test >/dev/null; \
+	@set -eu; $(SCRIPT_CACHE_SH); st=$$(PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --self-test 2>&1) || { printf '%s\n' "$$st"; exit 2; }; \
 	PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --quick $(PERF_GUARD_RATCHET) $(PERF_GUARD_ARGS)
 
 # Regenerate all 16 managed benchmark outputs (12 SVG charts under docs/assets/bench-*.svg plus README.md, docs/benchmarks.md, docs/concurrency-guide.md, and docs/ML-GUIDE.md; pure Alien, zero python3)

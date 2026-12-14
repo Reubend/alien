@@ -7,8 +7,8 @@ Performance is a correctness property. The perf guard measures the compiler's ow
 - **Pre-push check:** `make check-perf-guard-quick` (one repetition of the core set in parallel on quiet pinned cores, about 18 s on a 166-CPU host; the slowest compile, `richards_o2_x64`, bounds it).
 - **Full check (CI and the commit watchdog):** `make check-perf-guard` (adds AArch64 and Wasm32 compiles, the `--lib` matrix, the Stage-2 self-compile once, and 3 repetitions with medians; about 2 minutes on the same host).
 - **Lock in an improvement:** `make check-perf-guard RATCHET=1`, then commit `bench/perf_guard/budgets.json` together with the change that earned it.
-- **Extra flags:** `make check-perf-guard PERF_GUARD_ARGS="--only richards --json-out /tmp/pg.json"`. The script also accepts `--cpus <list>`, `--jobs <n>`, `--no-perf` and `--keep-work`, and `--self-test` checks its own parsing, verdict and ratchet logic without compiling anything.
-- **Exit status:** `0` pass (warnings allowed), `1` regression, `2` harness or configuration error (a compile or program failed, or the budgets file is malformed).
+- **Extra flags:** `make check-perf-guard PERF_GUARD_ARGS="--only richards --json-out /tmp/pg.json"`. The script also accepts `--cpus <list>` (one CPU per physical core is kept), `--jobs <n>`, `--no-perf`, `--keep-work` and `--require-profile` (exit 2 when the host has no budget profile; the commit watchdog uses it), and `--self-test` checks its own parsing, verdict, validation and ratchet logic without compiling anything.
+- **Exit status:** `0` pass (warnings allowed), `1` regression, `2` harness or configuration error: a compile, build or program failed or wrote no output, a selected metric produced no measurement, `--only` matched nothing, the budgets file is malformed (every budget must be a non-negative integer under a known metric id), a report or ratchet write failed, or the self-test failed.
 
 ## What It Measures
 
@@ -24,16 +24,16 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
 - **Runtime** (`runtime.<id>.insns` and `runtime.<id>.median_us`, programs built `-O2` for x86-64):
   - AWFY `Permute`, `Queens`, `Richards`, `DeltaBlue`, `NBody` and `Sieve` (`bench/awfy/aln/`, 5 measured rounds).
   - Stdlib hot paths in [`hot.aln`](hot.aln): `json` (parse, stringify, re-parse), `hpack` (encode and decode through one dynamic table) and `sha256` (64 KiB chained digests with a FIPS 180-4 known answer).
-  - Leaf C-ABI calls: [`leaf_call.aln`](leaf_call.aln) linked with [`leaf_call.c`](leaf_call.c) (`$CC`, else `cc`). `runtime.leaf_cabi.insns` is the exact instruction count of 2 x 10,000,000 calls (the init-only run subtracted) and `runtime.leaf_cabi.ps_per_call` the mean time per call.
+  - Leaf C-ABI calls: [`leaf_call.aln`](leaf_call.aln) linked with [`leaf_call.c`](leaf_call.c) (`$CC`, else `cc`). `runtime.leaf_cabi.insns` is the instruction count of 2 x 10,000,000 calls into the two Alien exports minus the same loop calling C functions with identical signatures, so the C loop, the indirect call and library init cancel and the result does not depend on which C compiler built the driver. `runtime.leaf_cabi.ps_per_call` is the mean time per Alien call.
 
 ## Rules
 
 - **Instruction counts** come from `perf stat -e instructions:u`, which counts user-space instructions of the process tree and does not move with host load. A compile fails above `+5%`, a runtime program above `+3%`.
 - **Sizes** fail above `+2%`.
-- **Wall time** is recorded for every metric. It fails above `+10%` only when `perf` instruction counts are unavailable, and then only on a 3-run median (a quick run re-measures twice before failing). With `perf` available a wall regression prints `[WARN]`.
+- **Wall time** is recorded for every metric. It fails above `+10%` only when `perf` instruction counts are unavailable, and then only on a median of 3 or more samples (a quick run re-measures just the regressed jobs twice before deciding; the single-sample Stage-2 self-compile only warns). With `perf` available a wall regression prints `[WARN]`. Every task runs with `LC_ALL=C`, so `perf` output parses the same under any host locale.
 - **Host profiles:** instruction and wall budgets are stored per host profile, keyed by architecture, CPU model and the ISA features that change instruction counts (`avx2`, `avx512f`, `avx512vl`, `bmi2`, `sha_ni`, `vaes`). A host without a profile reports those metrics as `[NEW]` and still enforces every size budget. Profiles never contain host names.
 - **Pinning:** jobs run in waves, one job per physical core, pinned with `taskset`. The guard samples `/proc/stat` for 1 s and picks the most idle cores (CPU 0's core excluded, every SMT sibling idle); on a loaded host it falls back to the least busy cores and says so, which leaves instruction counts exact and wall times noisier.
-- **Ratchet:** `--ratchet` lowers a budget only when the measurement beats it by more than the ratchet floor (`1%` for instructions, `10%` for wall time, any drop for sizes), only moves wall budgets on a 3-run median, adds budgets that are missing, and never raises one.
+- **Ratchet:** `--ratchet` lowers a budget only when the measurement beats it by more than the ratchet floor (`1%` for instructions, `10%` for wall time, any drop for sizes), only moves wall budgets on a 3-run median, adds budgets that are missing, and never raises one. It holds `budgets.json.lock` and re-reads the file under it, so concurrent ratchets cannot overwrite each other with looser values.
 - **Raising a budget** is a hand edit of `budgets.json` in a reviewed commit whose message states the reason and the measured cost. Never widen `tolerance_bp`, delete a metric, or edit a workload in `hot.aln` or `leaf_call.*` without re-baselining it in the same commit.
 
 ## Files
