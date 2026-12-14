@@ -287,8 +287,8 @@
                 (bank-biquads-ok-p (cdr (cdr (cdr (cdr (cdr vs))))) mg))))))
 
   ;; Validate sequential parameter ids, unique C-identifier names, finite ordered bounds, and stability limits.
-  (def- gparam-violations ((ps (list GParam)) (idx i64) (seen (list str))) -> (list str)
-    (if (null ps) nil
+  (def- gparam-violations ((ps (list GParam)) (idx i64) (seen (list str)) (acc (list str))) -> (list str)
+    (if (null ps) (reverse acc)
       (let* ((pr (car ps)) (nm (gparam-name pr))
              (lo (gparam-lo pr)) (hi (gparam-hi pr)) (df (gparam-def pr)) (sl (gparam-stab-limit pr))
              (rlo (fe/f32-round lo)) (rhi (fe/f32-round hi)) (rdf (fe/f32-round df))
@@ -305,8 +305,7 @@
                   ((not stab-ok)
                    (cat "graph param '" nm "': invalid or violated stability limit"))
                   (t ""))))
-        (append (if (equal v "") nil (list v))
-                (gparam-violations (cdr ps) (fx+ idx 1) (cons nm seen))))))
+        (gparam-violations (cdr ps) (fx+ idx 1) (cons nm seen) (if (equal v "") acc (cons v acc))))))
 
   ;; Collect bank ids referenced by NBiquad nodes.
   (def- used-bank-ids ((ns (list GNode)) (acc (list i64))) -> (list i64)
@@ -314,8 +313,8 @@
       (used-bank-ids (cdr ns) (match (gnode-kind (car ns)) ((NBiquad _ _ bid) (cons bid acc)) (_ acc)))))
 
   ;; Validate sequential bank ids, unique names, section counts, defaults stability, crossfade config, and ownership.
-  (def- gbank-violations ((bs (list GBank)) (used (list i64)) (idx i64) (seen (list str))) -> (list str)
-    (if (null bs) nil
+  (def- gbank-violations ((bs (list GBank)) (used (list i64)) (idx i64) (seen (list str)) (acc (list str))) -> (list str)
+    (if (null bs) (reverse acc)
       (let* ((b (car bs)) (nm (gbank-name b)) (secs (gbank-sections b))
              (fl (gbank-fade-len b)) (hw (gbank-warm-hist b))
              (mb (fe/f32-round (gbank-mag-bound b)))
@@ -339,11 +338,11 @@
                       ((null (member idx used))
                        (cat "graph bank '" nm "': bank is unused (no NBiquad node owns it)"))
                       (t ""))))
-        (append (if (equal v "") nil (list v)) (gbank-violations (cdr bs) used (fx+ idx 1) (cons nm seen))))))
+        (gbank-violations (cdr bs) used (fx+ idx 1) (cons nm seen) (if (equal v "") acc (cons v acc))))))
 
   ;; Validate nodes: sequential ids, unique C-identifier names (not "_sched"), valid kinds and ports, unique bank use.
-  (def- gnode-violations ((g Graph) (ns (list GNode)) (idx i64) (names (list str)) (banks (list i64))) -> (list str)
-    (if (null ns) nil
+  (def- gnode-violations ((g Graph) (ns (list GNode)) (idx i64) (names (list str)) (banks (list i64)) (acc (list str))) -> (list str)
+    (if (null ns) (reverse acc)
       (let* ((nd (car ns)) (nm (gnode-name nd)) (nk (gnode-kind nd))
              (ke (kind-error g nk))
              (bid (match nk ((NBiquad _ _ b) b) (_ -1)))
@@ -359,8 +358,8 @@
                   ((not (all-ports-ok g (gnode-inputs nd)))
                    (cat "node '" nm "': invalid input port"))
                   (t ""))))
-        (append (if (equal v "") nil (list v))
-                (gnode-violations g (cdr ns) (fx+ idx 1) (cons nm names) (if (fx>= bid 0) (cons bid banks) banks))))))
+        (gnode-violations g (cdr ns) (fx+ idx 1) (cons nm names) (if (fx>= bid 0) (cons bid banks) banks)
+                          (if (equal v "") acc (cons v acc))))))
 
   ;; Upstream node ids referenced by `ps`.
   (def- port-deps ((ps (list GPort)) (acc (list i64))) -> (list i64)
@@ -516,9 +515,9 @@
   ;; All validation violations of a Graph (empty when valid, zero-delay acyclic, and latency-aligned).
   (def graph-violations ((g Graph)) -> (list str)
     (let* ((hvs (gheader-violations g))
-           (pvs (gparam-violations (graph-params g) 0 nil))
-           (bvs (gbank-violations (graph-banks g) (used-bank-ids (graph-nodes g) nil) 0 nil))
-           (nvs (gnode-violations g (graph-nodes g) 0 nil nil))
+           (pvs (gparam-violations (graph-params g) 0 nil nil))
+           (bvs (gbank-violations (graph-banks g) (used-bank-ids (graph-nodes g) nil) 0 nil nil))
+           (nvs (gnode-violations g (graph-nodes g) 0 nil nil nil))
            (ovs (cond ((not (fx= (len (graph-outputs g)) (graph-chans-out g)))
                        (list "graph outputs length must equal channels_out"))
                       ((not (all-ports-ok g (graph-outputs g)))

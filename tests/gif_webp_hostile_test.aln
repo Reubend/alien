@@ -681,6 +681,23 @@
          (res/err-p (rle/decode-rle "abcd" -1 4 1 1 nil 10))
          (res/err-p (rle/decode-rle "abcd" 0 10 1 1 nil 10)))))
 
+;; Regression: malformed/truncated 4096x2048 RLE8/RLE4 streams must reject in validate-rle BEFORE allocating the
+;; 8 MiB index vector (otherwise a 60-byte truncated BMP OOM-crashes a 4 MiB Wasm32 sandbox).
+(def- crafted-bmp-rle-prealloc-bomb () -> bool
+  (let* ((pal (bytes-u32 0))
+         (trunc-rle8 (make-bmp 4096 2048 8 1 1 pal (cat (bytes-byte 0) (bytes-byte 0))))
+         (oob-rle4 (make-bmp 4096 2048 4 2 1 pal (cat (bytes-byte 0) (bytes-byte 2) (bytes-byte 1))))
+         (bad-abs (cat (bytes-byte 0) (bytes-byte 10) (bytes-byte 1) (bytes-byte 2))))
+    (and (match (bmp/bmp-decode trunc-rle8)
+           ((res/Err e) (equal e "bmp: truncated or oversized RLE stream"))
+           (_ nil))
+         (match (bmp/bmp-decode oob-rle4)
+           ((res/Err e) (equal e "bmp: truncated RLE delta"))
+           (_ nil))
+         (match (rle/decode-rle bad-abs 0 (len bad-abs) 4096 2048 nil 100)
+           ((res/Err e) (equal e "bmp: invalid RLE absolute run"))
+           (_ nil)))))
+
 ;; Regression: VP8L encoder presets 1..6 on 32x32 noise exercise all 6 single-loop tile scorers
 ;; (pred-sad7, pred-sad1, pred-lut7a, pred-lut7b, cc-stats, cc-tile-gain) in O(1) stack on Wasm32 --wasm-no-tail-call.
 (def- crafted-vp8l-enc-o1-stack () -> bool
@@ -777,6 +794,7 @@
       ((not (crafted-bmp-gif-o1-stack)) "FAIL: crafted BMP RLE / GIF extension O(1)-stack case")
       ((not (crafted-bmp-rle-wrap)) "FAIL: crafted BMP RLE 61-bit wraparound case")
       ((not (crafted-media-alloc-bombs)) "FAIL: crafted media pre-alloc bomb cases")
+      ((not (crafted-bmp-rle-prealloc-bomb)) "FAIL: crafted BMP RLE pre-allocation bomb case")
       ((not (crafted-bmp-pnm bmp24)) "FAIL: crafted BMP/PNM hostile cases")
       (t (let* ((a (fuzz 0 (vec gif-a gif-d) lim 811 0 15000 0))
                 (b (fuzz 1 (vec wp-pal wp-sg) lim 947 0 15000 0))
