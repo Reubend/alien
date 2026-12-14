@@ -200,6 +200,77 @@
        ((r/Err _) nil)
        ((r/Ok v) (equal v (singles3 q 5.0e-324)))))))
 
+;; Verify 2D fast RRT* matches general N-D RRT* bit-for-bit across box worlds (forced N-D via out-of-bounds sphere).
+(def- rrt2-nd-parity? ((seed i64) (cap c/MplanLimits)) -> bool
+  (match (p/mplan-box (fv 3.0 2.0) (fv 5.5 7.5)) ((r/Err _) nil)
+    ((r/Ok b1)
+     (match (p/mplan-box (fv 6.5 4.0) (fv 8.5 9.0)) ((r/Err _) nil)
+       ((r/Ok b2)
+        (match (p/mplan-sphere (fv 100.0 100.0) 0.0) ((r/Err _) nil)
+          ((r/Ok sp)
+           (match (p/mplan-space (fv 0.0 0.0) (fv 10.0 10.0) (vec b1 b2)) ((r/Err _) nil)
+             ((r/Ok s2)
+              (match (p/mplan-space (fv 0.0 0.0) (fv 10.0 10.0) (vec b1 b2 sp)) ((r/Err _) nil)
+                ((r/Ok sn)
+                 (let ((r2 (p/mplan-rrt-star s2 (fv 0.25 0.5) (fv 9.5 9.25) 0.8 400 seed cap))
+                       (rn (p/mplan-rrt-star sn (fv 0.25 0.5) (fv 9.5 9.25) 0.8 400 seed cap)))
+                   (and (r/ok-p r2) (equal r2 rn))))))))))))))
+
+;; Verify H1 (empty query cell + node 0 best in adjacent ring) preserves 2D == N-D parity.
+(def- rrt2-h1-empty-cell? ((cap c/MplanLimits)) -> bool
+  (match (p/mplan-box (fv 1000000.5673757172 -999999.4351343228) (fv 1000000.7177102226 -999999.4103407729)) ((r/Err _) nil)
+    ((r/Ok b1)
+     (match (p/mplan-box (fv 1000001.6442404412 -999999.5245886993) (fv 1000002.0170067806 -999999.1518223599)) ((r/Err _) nil)
+       ((r/Ok b2)
+        (match (p/mplan-sphere (fv 1.0e90 -1.0e90) 0.0) ((r/Err _) nil)
+          ((r/Ok far)
+           (let ((lo (fv 1000000.0 -1000000.0)) (hi (fv 1000003.0 -999998.0))
+                 (st (fv 1000001.5171093399 -999999.4067039357)) (gl (fv 1000002.1441378818 -999999.2697071234)))
+             (match (p/mplan-space lo hi (vec b1 b2)) ((r/Err _) nil)
+               ((r/Ok s2)
+                (match (p/mplan-space lo hi (vec b1 b2 far)) ((r/Err _) nil)
+                  ((r/Ok sn)
+                   (let ((a (p/mplan-rrt-star s2 st gl 0.1888519261457413 25 2858403680 cap))
+                         (b (p/mplan-rrt-star sn st gl 0.1888519261457413 25 2858403680 cap)))
+                     (and (r/err-p a) (equal a b)))))))))))))))
+
+;; Verify M1 bit-exact min-snap solver parity (stationarity boundary Ok verdict and exact p(1.2) bit pin).
+(def- min-snap-m1-exact? ((cap c/MplanLimits)) -> bool
+  (let ((z9 (f64-vec-make 9 0.0)))
+    (and (r/ok-p (tr/mplan-min-snap (fv 0.8183076372797535 -0.5925119039306159 0.5976563908096966
+                                        0.6680506192229598 0.6866357643859138 0.6233060451285959
+                                        0.6214223391345541 0.0 0.4629190045122984) (fv 3.0 0.1) z9 z9 3 cap))
+         (match (tr/mplan-min-snap (fv 0.0 0.0 0.0  1.0 2.0 0.5  3.0 1.0 1.0  6.0 -1.0 0.0  7.0 0.0 2.0)
+                  (fv 1.0 1.5 0.75 2.0) z9 z9 3 cap)
+           ((r/Err _) nil)
+           ((r/Ok q4)
+            (match (tr/mplan-traj-eval q4 1.2 0)
+              ((r/Err _) nil)
+              ((r/Ok p12)
+               (and (u64= (f64->bits (f64-vec-ref p12 0)) 4608845097112077433)
+                    (u64= (f64->bits (f64-vec-ref p12 1)) 4613485047304870946)
+                    (u64= (f64->bits (f64-vec-ref p12 2)) 4605254442165201562)))))))))
+
+;; Verify 3D deg-7 batch evaluation handles nt > 2^22 (4,194,305 samples) without ipk index wrap or hang.
+(def- batch-wide-idx? () -> bool
+  (match (c/mplan-limits 33554432 33554432) ((r/Err _) nil)
+    ((r/Ok big)
+     (match (tr/mplan-min-snap (fv 0.0 0.0 0.0 1.0 1.0 1.0) (fv 1.0) (fv 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+              (fv 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0) 3 big) ((r/Err _) nil)
+       ((r/Ok q)
+        (let ((nt 4194305))
+          (match (tr/mplan-traj-eval-batch q (f64-vec-set (f64-vec-make nt 0.25) 4194304 0.75) (i32-vec-make nt 0) big)
+            ((r/Err _) nil)
+            ((r/Ok v)
+             (match (tr/mplan-traj-eval q 0.25 0) ((r/Err _) nil)
+               ((r/Ok p0)
+                (match (tr/mplan-traj-eval q 0.75 0) ((r/Err _) nil)
+                  ((r/Ok p1)
+                   (and (fx= (len v) (fx* nt 3))
+                        (f64= (f64-vec-ref v 0) (f64-vec-ref p0 0))
+                        (f64= (f64-vec-ref v (fx* 4194303 3)) (f64-vec-ref p0 0))
+                        (f64= (f64-vec-ref v (fx* 4194304 3)) (f64-vec-ref p1 0)))))))))))))))
+
 ;; Verify NaN and infinite batch times are rejected eagerly across all dimensions, degrees, and high derivative orders,
 ;; while exact boundary values (-0.0 and end) and alternating-segment O(1)-stack batches succeed.
 (def- batch-nan-guard? () -> bool
@@ -231,6 +302,11 @@
                   (bad-batch-time? q1 (fv 0.0 1.0 2.0 3.0 nan 4.0) 3)
                   (batch-alt-seg? q3 cap)
                   (subnormal-batch? cap)
+                  (rrt2-nd-parity? 17 cap)
+                  (rrt2-nd-parity? 42 cap)
+                  (rrt2-h1-empty-cell? cap)
+                  (min-snap-m1-exact? cap)
+                  (batch-wide-idx?)
                   (match (tr/mplan-traj-eval-batch q3 (fv -0.0 5.0) (i32-vec-make 2 0) cap)
                     ((r/Ok v) (fx= (len v) 6)) ((r/Err _) nil)))))))))))
 
