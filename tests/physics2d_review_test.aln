@@ -1,6 +1,7 @@
 ;;; Regressions for narrowphase orientation, thin shapes and elastic restitution.
 (import gjk :as g)
 (import physics2d :as p)
+(import physics2d_solve :as ps)
 (import raster_math :as m)
 (import result :as r)
 
@@ -405,6 +406,17 @@
       (require (f64> vy -0.1) "rotated box resting on a floor vertex free-fell (missed touching contact)")
       (qtrig-touch-loop (cdr cs) z lim))))
 
+;; Verifies exported solve-step-v8-checked fails closed on forged vector lengths and indirect OOB indices.
+(def- v8-checked-bounds-ok () -> bool
+  (let ((ef (f64-vec-make 0 0.0)) (ei (i32-vec-make 0 0)))
+    (require (fx= (len (ps/solve-step-v8-checked (f64-vec-make 0 0.0) ei 1 1 8 ef (i32-vec-make 2 0) t ef ei t ei 0.01 1 1)) 0)
+      "solve-step-v8-checked empty")
+    (require (fx= (len (ps/solve-step-v8-checked (f64-vec-make 16 0.0) (i32-vec-from-list '(0 99 1)) 1 1 8 ef ei t ef ei t ei 0.01 1 1)) 16)
+      "solve-step-v8-checked oob meta")
+    (require (fx= (len (ps/solve-step-v8-checked (f64-vec-make 16 0.0) (i32-vec-from-list '(0 0 1)) 1 1 8 (f64-vec-make 5 0.0) (i32-vec-from-list '(0 99)) nil ef ei nil ei 0.01 1 1)) 16)
+      "solve-step-v8-checked oob jm")
+    t))
+
 (def main () -> str
   (h1-face)
   (h1-wall)
@@ -427,6 +439,7 @@
   (v8-warm-rod-collapse-ok)
   (v8-disj-and-qtrig-ok)
   (qtrig-touch-ok)
+  (v8-checked-bounds-ok)
   (let* ((n-hi (g/norm (g/make-vec2 1.0e200 1.0e200)))
          (n-lo (g/norm (g/make-vec2 1.0e-200 1.0e-200)))
          (n-sub (g/norm (g/make-vec2 1.0e-310 1.0e-310)))

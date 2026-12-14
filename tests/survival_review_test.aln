@@ -534,6 +534,36 @@
     (let-result ((_0 (named (cx/surv-cox-fit ts e x p 'efron 0.0 (c/surv-default-limits)) "gc64k tiled fit")))
       (r/Ok t))))
 
+;; Builds ascending timestamps 1..sz for constant-shift tiled Cox cancellation test.
+(def- cancel-sh-ts ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v (cancel-sh-ts (f64-vec-set v i (f64 (fx+ i 1))) (fx+ i 1) n)))
+
+;; Builds events with one active censor at i=1 (inside the second descending tile) and deaths everywhere else.
+(def- cancel-sh-ev ((v !i64-vec) (i i64) (n i64)) -> i64-vec
+  (if (fx>= i n) v (cancel-sh-ev (i64-vec-set v i (if (fx= i 1) 0 1)) (fx+ i 1) n)))
+
+;; Builds a 2-column non-cancelling design whose linear predictor with beta=(1e14, 1e14) sits at 1e14 on deaths
+;; except for -0.5/-1.0 shifts at i=2,3 while censor i=1 sits at 0.0, triggering const-sh in tiled-pass1.
+(def- cancel-sh-x ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v
+    (let* ((o (fxshl i 1))
+           (x0 (cond ((fx= i 1) 0.0) ((fx= i 2) (f64- 1.0 5.0e-15)) ((fx= i 3) (f64- 1.0 1.0e-14))
+                     ((fx= (fxand i 1) 0) 1.0) (t 0.0)))
+           (x1 (if (or (fx= i 1) (fx= i 2) (fx= i 3) (fx= (fxand i 1) 0)) 0.0 1.0)))
+      (cancel-sh-x (f64-vec-set (f64-vec-set v o x0) (fx+ o 1) x1) (fx+ i 1) n))))
+
+;; Verifies constant-shift tiled Cox accumulates death shifts without nd*s0 catastrophic cancellation.
+(def- col-const-sh-cancel () -> (r/Result bool str)
+  (let* ((sz 3000) (ts (cancel-sh-ts (f64-vec-make sz 0.0) 0 sz))
+         (ev (cancel-sh-ev (i64-vec-make sz 0) 0 sz))
+         (x (cancel-sh-x (f64-vec-make (fxshl sz 1) 0.0) 0 sz))
+         (b (f64-vec-from-list '(1.0e14 1.0e14))))
+    (let-result ((col-lim (c/surv-limits 8000 80))
+                 (vt (named (cx/surv-cox-evaluate ts ev x b 'efron 0.0 (c/surv-default-limits)) "const-sh tiled"))
+                 (vc (named (cx/surv-cox-evaluate ts ev x b 'efron 0.0 col-lim) "const-sh col"))
+                 (_0 (same-lanes vt vc 0 1.0e-10 "const-sh tiled vs col")))
+      (r/Ok t))))
+
 ;; Runs the columnar Cox dimension sweep, extreme-eta shift check, heavy-tie / pre-censor / fit, and tiled parity regressions.
 (def- col-cox-case () -> (r/Result (list int) str)
   (let-result ((_0 (col-dims '(1 2 3 4 5 8 12 17)))
@@ -541,7 +571,8 @@
                (_2 (col-edge-suite))
                (_3 (col-censor-and-cancel))
                (_4 (col-tiled-parity))
-               (_5 (col-gc64k-fit)))
+               (_5 (col-gc64k-fit))
+               (_6 (col-const-sh-cancel)))
     (r/Ok (list 1))))
 
 ;; Folds the scale sections into H3_PASS with their exact transcript words, or the first failure of each section.

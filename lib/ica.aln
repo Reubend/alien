@@ -148,6 +148,11 @@
     (if (fx>= i n) col
       (col-scale-ip! (f64-vec-set col i (f64* (f64-vec-ref col i) s)) s (fx+ i 1) n)))
 
+  ;; Divides a contiguous column in place by s for subnormal scales where 1/s overflows to +Inf.
+  (def- col-div-ip! ((col !f64-vec) (s f64) (i i64) (n i64)) -> !f64-vec
+    (if (fx>= i n) col
+      (col-div-ip! (f64-vec-set col i (f64/ (f64-vec-ref col i) s)) s (fx+ i 1) n)))
+
   ;; Shifts and scales raw column into a fresh mutable buffer, using exact division outside [1e-300, 1e300].
   (def- shift-scale-col ((raw f64-vec) (f0 f64) (scale f64) (n i64)) -> !f64-vec
     (if (and (f64> scale 1e-300) (f64< scale 1e300))
@@ -237,7 +242,7 @@
         (let ((mx (fast-max-abs cj n)))
           (if (f64= mx 0.0)
             (vec cj 0.0 0.0)
-            (let* (((cs !f64-vec) (col-scale-ip! cj (f64/ 1.0 mx) 0 n))
+            (let* (((cs !f64-vec) (if (f64> mx 1e-300) (col-scale-ip! cj (f64/ 1.0 mx) 0 n) (col-div-ip! cj mx 0 n)))
                    (nm (f64sqrt (f64-vec-dot cs cs))) (x0 (f64-vec-ref cs j))
                    (alpha (if (f64< x0 0.0) nm (f64- 0.0 nm)))
                    ((v1 !f64-vec) (f64-vec-set cs j (f64- x0 alpha)))
