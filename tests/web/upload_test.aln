@@ -488,10 +488,37 @@
                 (fx= (len (up/multipartpart-data (last-part ps))) 1048576)))
           (_ nil))))))
 
+;; Feeds chunk into st k times, stopping at the first error.
+(def- feed-n-chunks ((st up/MultipartStream) (chunk str) (k i64)) -> (res/Result up/MultipartStream up/MultipartErr)
+  (if (fx<= k 0)
+    (res/Ok st)
+    (match (up/multipart-stream-feed st chunk)
+      ((res/Err e) (res/Err e))
+      ((res/Ok s2) (feed-n-chunks s2 chunk (fx- k 1))))))
+
+;; 11. Forged MultipartCfg > 64 MiB cap regression: must return 413 cleanly instead of crashing in bytes-concat.
+(def- test-forged-64m-part-cap () -> bool
+  (let* ((cfg (up/make-multipartcfg 4 100000000 100000000 8192 nil))
+         (big1m (rep-str-sb "aaaaaaaaaaaaaaaa" 65536 (strbuf-new 1048576)))
+         (r (match (up/multipart-stream-new cfg "bnd")
+              ((res/Err e) (res/Err e))
+              ((res/Ok s0)
+               (match (up/multipart-stream-feed s0 "--bnd\r\nContent-Disposition: form-data; name=\"f\"\r\n\r\n")
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok s1)
+                  (match (feed-n-chunks s1 big1m 65)
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok s66) (up/multipart-stream-feed s66 "\r\n--bnd--\r\n")))))))))
+    (chk "forged-100mib-max-part-clamped-to-64mib-returns-413"
+      (match r
+        ((res/Err e) (fx= (up/multiparterr-status e) 413))
+        (_ nil)))))
+
 ;; Run all web.upload tests.
 (def main () -> i64
   (if (and (test-extract-boundary) (test-sanitize-filename)
            (test-streaming-parity) (test-limits-and-errors) (test-quoted-semicolons) (test-param-smuggling)
-           (test-w4-header-ctl) (test-w4-framing) (test-w4-sanitize-fuzz) (test-linear-cursor-multipart))
+           (test-w4-header-ctl) (test-w4-framing) (test-w4-sanitize-fuzz) (test-linear-cursor-multipart)
+           (test-forged-64m-part-cap))
     0
     1))

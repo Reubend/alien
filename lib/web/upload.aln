@@ -408,6 +408,10 @@
   ;; 5. Incremental Streaming Parser (Split-Chunk Safe)
   ;; ---------------------------------------------------------------------------
 
+  ;; Clamp a positive byte cap to Alien's 64 MiB runtime string ceiling so bytes-concat/cat never raise.
+  (def- clamp-str-cap ((v i64)) -> i64
+    (if (fx> v 67108864) 67108864 v))
+
   ;; Initialize a bounded streaming multipart/form-data parser after validating cfg and boundary.
   (def multipart-stream-new ((cfg MultipartCfg) (boundary str)) -> (res/Result MultipartStream MultipartErr)
     (cond
@@ -418,7 +422,13 @@
        (err-400 "multipart: all MultipartCfg byte/part limits must be positive"))
       ((not (valid-boundary-p boundary))
        (err-400 "multipart: invalid boundary string"))
-      (t (res/Ok (make-multipartstream cfg boundary 0 "" 0 0 0 "" "" "" nil 0 nil)))))
+      (t
+       (let ((sane (make-multipartcfg (multipartcfg-max-parts cfg)
+                                      (clamp-str-cap (multipartcfg-max-part-bytes cfg))
+                                      (multipartcfg-max-total-bytes cfg)
+                                      (clamp-str-cap (multipartcfg-max-header-bytes cfg))
+                                      (multipartcfg-allowed-content-types cfg))))
+         (res/Ok (make-multipartstream sane boundary 0 "" 0 0 0 "" "" "" nil 0 nil))))))
 
   ;; Scan RFC 2046 transport-padding (SP/HTAB, at most 256 bytes) after a delimiter at buf[j..): (1 . k) when CRLF
   ;; follows and the next part starts at k, (0 . 0) when more input is needed, (3 . 0) when anything else follows.
@@ -627,13 +637,15 @@
         (t
          (let* ((buf0 (multipartstream-buf st))
                 (pos0 (multipartstream-pos st))
-                (rem (if (fx> pos0 0) (sub buf0 pos0 (len buf0)) buf0))
-                (st1 (make-multipartstream cfg (multipartstream-boundary st) (multipartstream-state st)
-                       (if (fx= (len rem) 0) chunk (cat rem chunk)) 0 (fx+ cur-total clen) (multipartstream-part-count st)
-                       (multipartstream-cur-name st) (multipartstream-cur-filename st)
-                       (multipartstream-cur-ct st) (multipartstream-cur-chunks st)
-                       (multipartstream-cur-bytes st) (multipartstream-parts st))))
-           (stream-advance st1))))))
+                (rem (if (fx> pos0 0) (sub buf0 pos0 (len buf0)) buf0)))
+           (if (fx> (len rem) (fx- 67108864 clen))
+             (err-413 "multipart: buffered chunk exceeds 64 MiB string limit")
+             (let ((st1 (make-multipartstream cfg (multipartstream-boundary st) (multipartstream-state st)
+                          (if (fx= (len rem) 0) chunk (cat rem chunk)) 0 (fx+ cur-total clen) (multipartstream-part-count st)
+                          (multipartstream-cur-name st) (multipartstream-cur-filename st)
+                          (multipartstream-cur-ct st) (multipartstream-cur-chunks st)
+                          (multipartstream-cur-bytes st) (multipartstream-parts st))))
+               (stream-advance st1))))))))
 
   ;; Finalize a MultipartStream and return parsed parts in order, failing closed if closing boundary was never seen.
   (def multipart-stream-finish ((st MultipartStream)) -> (res/Result (list MultipartPart) MultipartErr)
