@@ -308,6 +308,7 @@
                  (cons (res/err-p (wav/wav-encode (ipcm 5000000000 1 16 (list 1 2)))) "rate 5e9 accepted")
                  (cons (res/err-p (wav/wav-encode (pcm/make-pcm 44100 1 -5 16 2 nil (i64-vec-from-list (list 0 0)) (pcm/empty-f64) 0))) "depth -5 accepted")
                  (cons (not (pcm/samples-in-range (pcm/make-pcm 44100 1 0 16 1 nil (i64-vec-from-list (list 0)) (pcm/empty-f64) 0))) "depth 0 reported in range")
+                 (cons (res/err-p (wav/wav-encode (pcm/make-pcm 44100 1 64 64 33554432 t (pcm/empty-i64) (f64-vec-make 33554432 0.0) 0))) ">256 MiB WAV accepted")
                  (cons (res/ok-p (wav/wav-encode p8)) "plain 8-bit WAV rejected")))))
 
 ;; M3: overlong coded frame numbers (2-byte and 7-byte zero) are rejected.

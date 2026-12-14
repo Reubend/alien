@@ -303,13 +303,18 @@
   (if (fx<= k 0) sb (rep-str (strbuf-push-str! sb s) s (fx- k 1))))
 
 ;; A bomb: 1M samples of zero bits (a valid 2-bit-per-sample stream) decode within the limits; one more sample
-;; than max-samples is refused before allocation.
+;; than max-samples is refused before allocation; negative TsdbLimits fail closed without raising.
 (def- bomb? () -> bool !io
   (let* ((zeros (strbuf-to-str (rep-str (strbuf-new 262144) (bytes-u64 0) 32768))) (ok (chunk-of 1048576 7 0 (sub zeros 0 262144)))
          (t0 (sys-time-ns)) (r1 (match (g/gorilla-decode ok (lim)) ((r/Ok sm) (fx= (i64-vec-len (g/samples-ts sm)) 1048576)) (_ nil)))
-         (t1 (sys-time-ns)) (r2 (chunk-err-has? (chunk-of 1048577 7 0 zeros) "exceeds limit")) (t2 (sys-time-ns)))
+         (t1 (sys-time-ns)) (r2 (chunk-err-has? (chunk-of 1048577 7 0 zeros) "exceeds limit")) (t2 (sys-time-ns))
+         (neg-lim (g/make-tsdblimits -1 -1 -1 -1 -1 -1 -1))
+         (neg-ok (and (not (g/limits-raw-ok? neg-lim))
+                      (r/err-p (g/gorilla-decode ok neg-lim))
+                      (r/err-p (g/int-decode "TSI1\0\0" neg-lim))
+                      (r/err-p (db/tsdb-decode "" (db/make-tsdboptions 16 1000 neg-lim 0))))))
     (print (cat "TSDB_BOMB decode_1M_ms=" (str (fx/ (fx- t1 t0) 1000000)) " refuse_us=" (str (fx/ (fx- t2 t1) 1000))))
-    (and r1 r2 (fx< (fx- t2 t1) 5000000))))
+    (and r1 r2 neg-ok (fx< (fx- t2 t1) 5000000))))
 
 ;; ---------------------------------------------------------------------------
 ;; Mutation harness
@@ -358,7 +363,7 @@
            (m0 (mutant (vec-ref pool (pick y (len pool))) (next-rand y)))
            (m (if (and (fx= kind 1) (fx= (fxand i 1) 0)) (fix-crc m0) m0))
            (t0 (sys-time-ns)) (res (xa-try (lambda () (decode-any m kind)))) (dt (fx- (sys-time-ns) t0))
-           (raised (equal (at res 0) 'err)) (okv (and (not raised) (fx> (at res 1) 0))))
+           (raised (equal (at res 0) 'err)) (okv (and (not raised) (not (equal (at res 1) 0)))))
       (if raised (print (cat "RAISE iteration " (str i) " kind " (str kind) ": " (format-sexp (at res 1)))) nil)
       (fuzz chunks snaps ints (fx+ i 1) n (next-rand y)
             (make-stats (fx+ (stats-n st) 1) (if okv (fx+ (stats-ok st) 1) (stats-ok st)) (if (or okv raised) (stats-err st) (fx+ (stats-err st) 1))

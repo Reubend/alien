@@ -10,7 +10,7 @@
           binfmtlimits-max-phdrs binfmtlimits-max-shdrs binfmtlimits-max-syms binfmtlimits-max-relas
           binfmtlimits-max-cmds binfmtlimits-max-line-rows binfmtlimits-max-str-len binfmtlimits-max-imports
           binfmtlimits-max-str-bytes binfmtlimits-max-work
-          binfmt-default-limits binfmt-limits
+          binfmt-default-limits binfmt-limits binfmt-clamp-limits
           binfmtlimits-with-max-phdrs binfmtlimits-with-max-shdrs binfmtlimits-with-max-syms
           binfmtlimits-with-max-relas binfmtlimits-with-max-cmds binfmtlimits-with-max-line-rows
           binfmtlimits-with-max-str-len binfmtlimits-with-max-imports
@@ -80,6 +80,20 @@
       (clamp-cap max-imports 1048576)
       16777216
       4000000))
+
+  ;; Re-clamp every field of a caller-supplied BinfmtLimits record to its hard ceiling.
+  (def binfmt-clamp-limits ((lim BinfmtLimits)) -> BinfmtLimits
+    (make-binfmtlimits
+      (clamp-cap (binfmtlimits-max-phdrs lim) 65536)
+      (clamp-cap (binfmtlimits-max-shdrs lim) 262144)
+      (clamp-cap (binfmtlimits-max-syms lim) 4194304)
+      (clamp-cap (binfmtlimits-max-relas lim) 4194304)
+      (clamp-cap (binfmtlimits-max-cmds lim) 65536)
+      (clamp-cap (binfmtlimits-max-line-rows lim) 16777216)
+      (clamp-cap (binfmtlimits-max-str-len lim) 1048576)
+      (clamp-cap (binfmtlimits-max-imports lim) 1048576)
+      (clamp-cap (binfmtlimits-max-str-bytes lim) 268435456)
+      (clamp-cap (binfmtlimits-max-work lim) 33554432)))
 
   ;; Return a copy of lim with max-phdrs updated and clamped.
   (def (binfmtlimits-with-max-phdrs a) ((lim BinfmtLimits) (v a)) -> BinfmtLimits
@@ -479,9 +493,9 @@
              ((sb1 !strbuf) (strbuf-push-byte! sb (hex-digit (fxshr b 4)))))
         (hex-bytes-loop s (fx+ i 1) end (strbuf-push-byte! sb1 (hex-digit (fxand b 15)))))))
 
-  ;; Encode n bytes of s starting at off as lowercase hexadecimal.
+  ;; Encode n bytes of s starting at off as lowercase hexadecimal (returns "" if out of bounds or > 32 MiB input).
   (def bytes-to-hex ((s str) (off i64) (n i64)) -> str
-    (if (or (fx<= n 0) (not (fits? off n (len s))))
+    (if (or (fx<= n 0) (fx> n 33554432) (not (fits? off n (len s))))
       ""
       (strbuf-to-str (hex-bytes-loop s off (fx+ off n) (strbuf-new (fx* n 2))))))
 
@@ -507,9 +521,9 @@
   (def- push-byte-list ((xs (list i64)) (sb !strbuf)) -> !strbuf
     (if (null xs) sb (push-byte-list (cdr xs) (strbuf-push-byte! sb (car xs)))))
 
-  ;; Format an exact integer as lowercase hexadecimal padded to at least min-digits characters (no 0x prefix).
+  ;; Format an exact integer as lowercase hexadecimal padded to at least min-digits (clamped to 1..1024, no 0x prefix).
   (def int-to-hex ((v int) (min-digits i64)) -> str
-    (let* ((md (if (fx< min-digits 1) 1 min-digits))
+    (let* ((md (cond ((fx< min-digits 1) 1) ((fx> min-digits 1024) 1024) (t min-digits)))
            (neg (< v 0))
            (av (if neg (- 0 v) v)))
       (if (fixnump av)

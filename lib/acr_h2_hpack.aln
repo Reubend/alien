@@ -319,9 +319,8 @@
         (let ((end (fx- plen (if is-padded (byte payload 0) 0))))
           (if (fx<= end start) "" (sub payload start end))))))
 
-  ;; Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
-  ;; When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
-  (def parse-settings-for-role ((payload str) (off i64) (plen i64) (st H2SettingsVals) (from-server bool)) -> H2SettingsVals
+  ;; Inner loop parsing validated 6-byte SETTINGS entries from payload[off..plen).
+  (def- parse-settings-for-role-loop ((payload str) (off i64) (plen i64) (st H2SettingsVals) (from-server bool)) -> H2SettingsVals
     (if (fx>= off plen)
       st
       (let ((id (read-u16-be payload off))
@@ -330,23 +329,23 @@
         (cond
           ;; SETTINGS_HEADER_TABLE_SIZE (0x1): track intermediate minimum for RFC 7541 Section 4.2 eviction.
           ((fx= id 1)
-           (parse-settings-for-role payload next plen
+           (parse-settings-for-role-loop payload next plen
              (h2settingsvals-with-min-hdr-tbl (h2settingsvals-with-hdr-tbl st val)
                (fx-min (h2settingsvals-min-hdr-tbl st) val))
              from-server))
           ;; SETTINGS_ENABLE_PUSH (0x2): must be 0 from a server, or 0/1 from a client.
           ((fx= id 2)
            (if (or (fx= val 0) (and (not from-server) (fx= val 1)))
-             (parse-settings-for-role payload next plen st from-server)
+             (parse-settings-for-role-loop payload next plen st from-server)
              (make-h2settingsvals nil 1 0 0 0 0 0 0)))
           ;; SETTINGS_MAX_CONCURRENT_STREAMS (0x3)
           ((fx= id 3)
-           (parse-settings-for-role payload next plen (h2settingsvals-with-max-streams st val) from-server))
+           (parse-settings-for-role-loop payload next plen (h2settingsvals-with-max-streams st val) from-server))
           ;; SETTINGS_INITIAL_WINDOW_SIZE (0x4): max 2^31 - 1; track peak for in-order overflow detection.
           ((fx= id 4)
            (if (fx> val 2147483647)
              (make-h2settingsvals nil 3 0 0 0 0 0 0)
-             (parse-settings-for-role payload next plen
+             (parse-settings-for-role-loop payload next plen
                (h2settingsvals-with-peak-init-win (h2settingsvals-with-init-win st val)
                  (fx-max (h2settingsvals-peak-init-win st) val))
                from-server)))
@@ -354,10 +353,17 @@
           ((fx= id 5)
            (if (or (fx< val 16384) (fx> val 16777215))
              (make-h2settingsvals nil 1 0 0 0 0 0 0)
-             (parse-settings-for-role payload next plen (h2settingsvals-with-max-frame st val) from-server)))
+             (parse-settings-for-role-loop payload next plen (h2settingsvals-with-max-frame st val) from-server)))
           ;; Unknown or informational settings are ignored per RFC 9113 Section 6.5.2.
           (t
-           (parse-settings-for-role payload next plen st from-server))))))
+           (parse-settings-for-role-loop payload next plen st from-server))))))
+
+  ;; Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+  ;; When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+  (def parse-settings-for-role ((payload str) (off i64) (plen i64) (st H2SettingsVals) (from-server bool)) -> H2SettingsVals
+    (if (or (fx< off 0) (fx< plen off) (fx> plen (len payload)) (not (fx= (fxmod (fx- plen off) 6) 0)))
+      (make-h2settingsvals nil 6 0 0 0 0 0 0)
+      (parse-settings-for-role-loop payload off plen st from-server)))
 
   ;; Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
   (def parse-settings-loop ((payload str) (off i64) (plen i64) (st H2SettingsVals)) -> H2SettingsVals

@@ -1162,6 +1162,7 @@
   (def- snapshot-header ((s str) (lim g/TsdbLimits)) -> (r/Result (pair (pair i64 i64) i64) str)
     (let ((n (len s)))
       (cond
+        ((not (g/limits-raw-ok? lim)) (r/Err "tsdb: invalid limits"))
         ((fx> n (g/tsdblimits-max-bytes lim)) (r/Err "tsdb: snapshot exceeds byte limit"))
         ((or (fx< n 28) (not (string-eq-at s 0 "TSDB"))) (r/Err "tsdb: bad snapshot magic"))
         ((not (fx= (bytes-u16-at s 4) 1)) (r/Err "tsdb: unsupported snapshot version"))

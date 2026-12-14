@@ -483,6 +483,24 @@
          (equal (bzd/block a2 0 cap-max 100) (co/Invalid "bzip2: BWT block exceeds limit"))
          (equal (bzd/block b16 0 cap-59 100) (co/Invalid "bzip2: BWT block exceeds limit")))))
 
+;; Verifies exported xz_wire range helpers fail closed on negative, inverted, or out-of-bounds spans.
+(def- xz-wire-oob-edges () -> bool
+  (let ((zs (b/repeat-byte 0 4))
+        (t64 (i64-vec-make 0 0))
+        (t32 (i32-vec-make 0 0)))
+    (and (equal (w/checksum-range "abcd" 0 100 4 t64) "")
+         (equal (w/checksum-range "abcd" 10 2 4 t64) "")
+         (equal (w/checksum-range "abcd" -1 2 10 t64) "")
+         (equal (w/checksum-range32 "abcd" 0 100 4 t32) "")
+         (equal (w/checksum-range32 "abcd" 3 1 1 t32) "")
+         (equal (w/checksum-range32 "abcd" 0 100 10 t32) "")
+         (fx= (w/crc32-range "abcd" 0 100) 0)
+         (fx= (w/crc32-range "abcd" 3 1) 0)
+         (not (w/zeros? zs 0 100))
+         (not (w/zeros? zs -1 2))
+         (not (w/zeros? zs 3 1))
+         (w/zeros? zs 0 4))))
+
 ;; Any raise terminates the pure test binary and fails the required marker check.
 (def main () -> str
   (cond ((not (lzma2-continuation)) "LZMA2 continuation regression")
@@ -502,6 +520,7 @@
         ((not (bzip-inplace-budget-tail)) "Bzip2 in-place budget-tail staging or 2^21 symbol-count regression")
         ((not (bzip-rle2-step-wrap)) "Bzip2 payload-small RLE2 61-bit wraparound regression")
         ((not (lzma-overlap-crc64-edges)) "LZMA overlap or CRC64 tier parity failure")
+        ((not (xz-wire-oob-edges)) "XZ wire range OOB regression")
         ((not (xz-edges)) "XZ Check, filter or Index edge failure")
         ((not (alone-edges)) "LZMA-Alone header edge failure")
         ((not (fuzz 0 (b/repeat-pattern (cat "abcABCabc" (bytes-u32 4278190080)) 97) (fuzz-limits))) "codec mutation failure")

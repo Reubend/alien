@@ -5,6 +5,7 @@
 
 (import result :as res)
 (import image :as img)
+(import image_pnm :as pnm)
 
 ;; Unwraps an Ok Image or raises with tag (tests only).
 (def- ok-img ((r (res/Result img/Image str)) (tag str)) -> img/Image
@@ -237,7 +238,13 @@
          (bad-lim (is-err? (img/pnm-decode-opts "P5\n100 100\n255\n" (img/image-limits 10 10 100 100))))
          ;; L5 regression: 25-byte hostile ASCII P2/P3 claiming 16384x16384 must fail before allocating 262 MB
          (bad-p2-trunc (is-err? (img/pnm-decode "P2\n16384 16384\n255\n0\n")))
-         (bad-p3-trunc (is-err? (img/pnm-decode "P3\n8192 8192\n255\n0 0 0\n"))))
+         (bad-p3-trunc (is-err? (img/pnm-decode "P3\n8192 8192\n255\n0 0 0\n")))
+         ;; Direct image_pnm raw encoder/parser boundary regressions (short buffer, 61-bit dim wrap, invalid limits).
+         (bad-raw-short (is-str-err? (pnm/pnm-encode-raw 10 10 3 8 'rgb (u8-vec-make 1 0) (vec) 0)))
+         (bad-raw-neg (is-str-err? (pnm/pnm-encode-raw -1 10 3 8 'rgb (u8-vec-make 0 0) (vec) 0)))
+         (bad-raw-wrap (is-str-err? (pnm/pnm-encode-raw 1000000000 1000000000 3 16 'rgb (u8-vec-make 1 0) (vec) 0)))
+         (bad-raw-chk (is-str-err? (pnm/pnm-encode-raw 2 2 3 8 'rgb (u8-vec-make 0 0) (vec (u8-vec-make 4 0)) 1)))
+         (bad-parse-lim (match (pnm/pnm-parse-raw "P6\n1 1\n255\nabc" 0 1 1 10) ((res/Err _) t) (_ nil))))
     (and (img/image-equal? rgb rgb-rt)
          (img/image-equal? gr gr-rt)
          (img/image-equal? gr16 gr16-rt)
@@ -246,7 +253,8 @@
          (fx= (img/image-sample-at p2-im 0 1 0) 170)
          (fx= (img/image-sample-at p2-im 1 1 0) 255)
          (fx= (img/image-sample-at p3-im 0 1 2) 220)
-         bad-enc bad-mag bad-tr bad-mv bad-lim bad-p2-trunc bad-p3-trunc)))
+         bad-enc bad-mag bad-tr bad-mv bad-lim bad-p2-trunc bad-p3-trunc
+         bad-raw-short bad-raw-neg bad-raw-wrap bad-raw-chk bad-parse-lim)))
 
 ;; Verifies 8-bit and 16-bit image-to-f32 parity on finite subnormal std (exact zero numerator stays 0.0, not NaN).
 (def- test-subnormal-std () -> bool

@@ -32,7 +32,7 @@
   (import tsdb_bits :as tb)
   (export TsdbLimits make-tsdblimits tsdblimits-p tsdblimits-max-samples tsdblimits-max-total
           tsdblimits-max-chunks tsdblimits-max-series tsdblimits-max-labels tsdblimits-max-label-bytes
-          tsdblimits-max-bytes default-limits vec-cap byte-cap
+          tsdblimits-max-bytes default-limits vec-cap byte-cap limits-raw-ok?
           Samples make-samples samples-p samples-ts samples-vals BitSamples make-bitsamples bitsamples-ts
           bitsamples-bits
           f64->bits bits->f64 f64-split f64-join f64-vec-bits pow-table wrap64 lead64 trail64
@@ -67,13 +67,18 @@
   ;; Reinterprets a value after runtime shape and tag checks succeed.
   (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
 
-  ;; True when lim is a well-formed TsdbLimits record with fixnum ceilings.
-  (def- limits-raw-ok? ((lim TsdbLimits)) -> bool
+  ;; True when lim is a well-formed TsdbLimits record with non-negative fixnum ceilings.
+  (def limits-raw-ok? ((lim TsdbLimits)) -> bool
     (if (vecp lim)
       (let (((v (vec i64)) (unsafe-cast lim)))
         (and (fx= (len v) 8) (tsdblimits-p lim)
-             (fixnump (at v 1)) (fixnump (at v 2)) (fixnump (at v 3)) (fixnump (at v 4))
-             (fixnump (at v 5)) (fixnump (at v 6)) (fixnump (at v 7))))
+             (fixnump (at v 1)) (fx>= (at v 1) 0)
+             (fixnump (at v 2)) (fx>= (at v 2) 0)
+             (fixnump (at v 3)) (fx>= (at v 3) 0)
+             (fixnump (at v 4)) (fx>= (at v 4) 0)
+             (fixnump (at v 5)) (fx>= (at v 5) 0)
+             (fixnump (at v 6)) (fx>= (at v 6) 0)
+             (fixnump (at v 7)) (fx>= (at v 7) 0)))
       nil))
 
   ;; Effective per-chunk sample ceiling: the caller's limit clamped to the packed-vector ceiling (-1 on forged limits).

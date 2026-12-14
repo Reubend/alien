@@ -217,8 +217,9 @@
             (cons (make-machofatarch cpu subcpu off sz aln) acc))))))
 
   ;; Parse a Universal Fat Mach-O header and slice table under explicit BinfmtLimits.
-  (def macho-parse-fat-opts ((s str) (lim w/BinfmtLimits)) -> (r/Result (vec MachoFatArch) str)
-    (let ((n (len s)))
+  (def macho-parse-fat-opts ((s str) (raw-lim w/BinfmtLimits)) -> (r/Result (vec MachoFatArch) str)
+    (let ((lim (w/binfmt-clamp-limits raw-lim))
+          (n (len s)))
       (if (fx< n 8)
         (r/Err "macho: truncated fat header")
         (let* ((m (bytes-u32be-at s 0))
@@ -445,8 +446,9 @@
   ;; ---------------------------------------------------------------------------
 
   ;; Parse a 64-bit Mach-O binary (LE or BE) under explicit BinfmtLimits.
-  (def macho-parse-opts ((s str) (lim w/BinfmtLimits)) -> (r/Result MachoFile str)
-    (let ((n (len s)))
+  (def macho-parse-opts ((s str) (raw-lim w/BinfmtLimits)) -> (r/Result MachoFile str)
+    (let ((lim (w/binfmt-clamp-limits raw-lim))
+          (n (len s)))
       (if (fx< n 32)
         (r/Err "macho: truncated 64-bit header")
         (let* ((m-be (bytes-u32be-at s 0))
