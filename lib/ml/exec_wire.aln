@@ -60,7 +60,7 @@
        (let ((bits (bc/f64-to-bits (to-f64 val))))
          (cons 'ok (cat "0x" (u32-to-hex8 (cdr bits)) (u32-to-hex8 (car bits))))))
       ((eq dt 'bool)
-       (cons 'ok (if (or (null val) (and (numberp val) (fx= val 0))) "0" "1")))
+       (cons 'ok (if (or (null val) (and (fixnump val) (fx= val 0))) "0" "1")))
       (t (cons 'ok (str val)))))
 
   ;; Formats an f64 scalar as a V1 0x-prefixed 16-hex-digit literal without cons wrappers.

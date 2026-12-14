@@ -87,6 +87,18 @@
   (def m2-count-pattern ((pat str) (tag str)) -> i64
     (if (fx= (len tag) 0) 0 (count-pat-go pat (byte tag 0) 0 (len pat) 0)))
 
+  ;; Reads key as a fixnum i64, returning bad on BigInt overflow or default when absent/non-int.
+  (def- cfg-int ((m any) (key str) (default i64) (bad i64)) -> i64
+    (let ((v (sj/jget-int m key default)))
+      (if (fixnump v) v bad)))
+
+  ;; True when every byte of hybrid_override_pattern is 'M' (77), '-' (45), or '*' (42).
+  (def- valid-pat-p ((pat str) (i i64) (n i64)) -> bool
+    (if (fx>= i n)
+      t
+      (let ((c (byte pat i)))
+        (and (or (fx= c 77) (fx= c 45) (fx= c 42)) (valid-pat-p pat (fx+ i 1) n)))))
+
   ;; Parses a HuggingFace Nemotron-H config.json string into (ok . M2Config) or (err . msg).
   (def m2-parse-config-json ((src str)) -> (pair sym any)
     (let* ((clean (s/replace-all (s/replace-all src "-Infinity" "null") "Infinity" "null"))
@@ -96,21 +108,26 @@
         (let ((m (cdr dec)))
           (if (not (mapp m))
             (cons 'err "m2-parse-config-json: root must be a JSON object")
-            (let* ((nl (sj/jget-int m "num_hidden_layers" 0))
-                   (d (sj/jget-int m "hidden_size" 0))
-                   (v (sj/jget-int m "vocab_size" 0))
+            (let* ((nl (cfg-int m "num_hidden_layers" 0 -1))
+                   (d (cfg-int m "hidden_size" 0 -1))
+                   (v (cfg-int m "vocab_size" 0 -1))
                    (eps (sj/jget-f64 m "layer_norm_epsilon" (sj/jget-f64 m "rms_norm_eps" 0.00001)))
                    (pat (sj/jget-str m "hybrid_override_pattern" ""))
-                   (mh (sj/jget-int m "mamba_num_heads" 112))
-                   (mp (sj/jget-int m "mamba_head_dim" 64))
-                   (sn (sj/jget-int m "ssm_state_size" 128))
-                   (ng (sj/jget-int m "n_groups" 8))
-                   (ck (sj/jget-int m "conv_kernel" 4))
-                   (ffn (sj/jget-int m "intermediate_size" 12288))
-                   (ah (sj/jget-int m "num_attention_heads" 32))
-                   (akv (sj/jget-int m "num_key_value_heads" 8))
-                   (ahd (sj/jget-int m "attention_head_dim" 128)))
-              (if (or (fx< nl 1) (fx< d 1) (fx< v 1) (not (fx= (len pat) nl)) (fx< mh 1) (fx< mp 1))
+                   (mh (cfg-int m "mamba_num_heads" 112 -1))
+                   (mp (cfg-int m "mamba_head_dim" 64 -1))
+                   (sn (cfg-int m "ssm_state_size" 128 -1))
+                   (ng (cfg-int m "n_groups" 8 -1))
+                   (ck (cfg-int m "conv_kernel" 4 -1))
+                   (ffn (cfg-int m "intermediate_size" 12288 -1))
+                   (ah (cfg-int m "num_attention_heads" 32 -1))
+                   (akv (cfg-int m "num_key_value_heads" 8 -1))
+                   (ahd (cfg-int m "attention_head_dim" 128 -1)))
+              (if (or (fx< nl 1) (fx> nl 1024) (fx< d 1) (fx> d 65536) (fx< v 1) (fx> v 16777216)
+                      (not (fx= (len pat) nl)) (not (valid-pat-p pat 0 nl)) (not (f64> eps 0.0))
+                      (fx< mh 1) (fx> mh 1024) (fx< mp 1) (fx> mp 4096) (fx< sn 1) (fx> sn 4096)
+                      (fx< ng 1) (fx> ng mh) (not (fx= (fxmod mh ng) 0)) (fx< ck 1) (fx> ck 64)
+                      (fx< ffn 1) (fx> ffn 1048576) (fx< ah 1) (fx> ah 1024)
+                      (fx< akv 1) (fx> akv ah) (not (fx= (fxmod ah akv) 0)) (fx< ahd 2) (fx> ahd 4096))
                 (cons 'err "m2-parse-config-json: invalid or incomplete Nemotron-H config fields")
                 (cons 'ok (make-m2config nl d v eps pat mh mp sn ng ck ffn ah akv ahd)))))))))
 

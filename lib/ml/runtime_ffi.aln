@@ -263,7 +263,7 @@
          (if (null fv)
            (cons 'err (cat "invalid bf16 scalar value: " (str val)))
            (cons 'ok (cat "0x" (sub (u32-to-hex8 (bc/bf16-to-bits fv)) 4 8)))))
-        ((equal dt "bool") (cons 'ok (if (or (null val) (and (numberp val) (fx= val 0))) "0" "1")))
+        ((equal dt "bool") (cons 'ok (if (or (null val) (and (fixnump val) (fx= val 0))) "0" "1")))
         ((numberp val) (cons 'ok (str val)))
         (t (cons 'err (cat "invalid scalar value for " dt ": " (str val)))))))
 

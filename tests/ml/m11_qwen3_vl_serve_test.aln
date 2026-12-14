@@ -114,7 +114,11 @@
                  (equal (vlm/vlmconfig-v-ds-layers c) (list 8 16 24))
                  (fx= (vlm/vlmconfig-t-layers c) 36) (fx= (vlm/vlmconfig-t-dim c) 4096)
                  (fx= (vlm/vlmconfig-mrope-t c) 24) (fx= (vlm/vlmconfig-mrope-h c) 20)
-                 (fx= (vlm/vlmconfig-mrope-w c) 20) (fx= (vlm/vlmconfig-img-tok c) 151655)))))
+                 (fx= (vlm/vlmconfig-mrope-w c) 20) (fx= (vlm/vlmconfig-img-tok c) 151655)))
+    (check! "config: hostile isqrt 2^60-1, BigInt, and bad GQA configs rejected without hang or crash"
+            (and (eq (car (vlm/vlm-parse-config-json "{\"text_config\":{},\"vision_config\":{\"num_position_embeddings\":1152921504606846975}}")) 'err)
+                 (eq (car (vlm/vlm-parse-config-json "{\"text_config\":{\"hidden_size\":5000000000000000000},\"vision_config\":{}}")) 'err)
+                 (eq (car (vlm/vlm-parse-config-json "{\"text_config\":{\"rope_scaling\":{\"mrope_section\":[5000000000000000000,20,20]}},\"vision_config\":{}}")) 'err)))))
 
 ;; Verifies 3D MRoPE coordinates and rope_delta on a 2x3 merged image grid inside a prompt.
 (def test-mrope-index! () !io

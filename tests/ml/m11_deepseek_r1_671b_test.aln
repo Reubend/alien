@@ -354,8 +354,17 @@
                 (ref! py (list "check" fxd dn8 "--tol" "0.06") "dense TP8 vs reference" "DS_REF PASS"))))
   t)
 
+;; Verifies hostile DeepSeek-R1 config JSONs (non-object, BigInt, OOM layer count) fail closed.
+(def- test-config-hostile! () -> bool !io
+  (check "deepseek non-object rejected" (eq (car (ds/ds-parse-config-json "[1,2,3]")) 'err))
+  (check "deepseek BigInt rejected" (eq (car (ds/ds-parse-config-json "{\"hidden_size\":5000000000000000000}")) 'err))
+  (check "deepseek OOM nl=1e9 rejected" (eq (car (ds/ds-parse-config-json "{\"num_hidden_layers\":1000000000}")) 'err))
+  (print "[PASS] deepseek hostile config rejection")
+  t)
+
 ;; Coordinator: fixture, single-GPU sections, the 8 ranks, cross-rank checks.
 (def- coordinator ((args (list str)) (port i64) (dir str)) -> i64 (!io !fs !fs-ro !net !exec !try)
+  (test-config-hostile!)
   (let* ((runtime (let ((c0 (opt args "--runtime" "")))
              (if (fx> (len c0) 0) c0
                (let ((ev (sh/getenv "ALIEN_ML_RT")))

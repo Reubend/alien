@@ -313,7 +313,7 @@
     (let ((v (car (cdr c))))
       (cond
         ((f64p v) (f64= v fv))
-        ((numberp v) (fx= v iv))
+        ((fixnump v) (fx= v iv))
         (t nil))))
 
   ;; Returns t iff constant c is an integer zero or a float +0.0 (x - (+0.0) == x for every x, including -0.0).
@@ -321,7 +321,7 @@
     (let ((v (car (cdr c))))
       (cond
         ((f64p v) (and (f64= v 0.0) (fx< (cdr (bc/f64-to-bits v)) 2147483648)))
-        ((numberp v) (fx= v 0))
+        ((fixnump v) (fx= v 0))
         (t nil))))
 
   ;; Returns t iff dt is a numeric dtype for which x+0, x-0, x*1 and x/1 equal x.

@@ -506,8 +506,18 @@
     (trace-checks! py (cat fx "-dense") dn8 "dense TP8"))
   t)
 
+;; Verifies hostile Llama-4 config JSONs (BigInt, OOM layer count, bad vec elements) fail closed.
+(def- test-config-hostile! () -> bool !io
+  (check "llama4 BigInt rejected" (eq (car (l4/l4-parse-config-json "{\"num_hidden_layers\":5000000000000000000}")) 'err))
+  (check "llama4 OOM nl=1e9 rejected" (eq (car (l4/l4-parse-config-json "{\"num_hidden_layers\":1000000000}")) 'err))
+  (check "llama4 bad no_rope_layers elem rejected"
+         (eq (car (l4/l4-parse-config-json "{\"num_hidden_layers\":2,\"hidden_size\":128,\"num_attention_heads\":4,\"num_key_value_heads\":2,\"intermediate_size\":256,\"intermediate_size_mlp\":256,\"vocab_size\":100,\"no_rope_layers\":[\"oops\"]}")) 'err))
+  (print "[PASS] llama4 hostile config rejection")
+  t)
+
 ;; Coordinator: fixtures, single-GPU sections, the 8 ranks, cross-rank checks.
 (def- coordinator ((args (list str)) (port i64) (dir str)) -> i64 (!io !fs !fs-ro !net !exec !try)
+  (test-config-hostile!)
   (let* ((runtime (let ((c0 (opt args "--runtime" "")))
              (if (fx> (len c0) 0) c0
                (let ((ev (sh/getenv "ALIEN_ML_RT")))

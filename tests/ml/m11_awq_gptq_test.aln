@@ -110,7 +110,11 @@
             (and (eq (awq/awqconfig-quant-method c-gptq) 'gptq) (fx= (awq/awqconfig-zero-bias c-gptq) 1)
                  (not (awq/awqconfig-has-qknorm c-gptq))))
     (check! "config: 8-bit quantization rejected"
-            (eq (car (awq/awq-parse-config-json j-bad)) 'err))))
+            (eq (car (awq/awq-parse-config-json j-bad)) 'err))
+    (check! "config: unknown quant_method, BigInt, and bad GQA rejected"
+            (and (eq (car (awq/awq-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":128,\"num_attention_heads\":2,\"num_key_value_heads\":1,\"intermediate_size\":128,\"vocab_size\":100,\"quantization_config\":{\"quant_method\":\"fp8\",\"bits\":4,\"group_size\":128}}")) 'err)
+                 (eq (car (awq/awq-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":128,\"num_attention_heads\":2,\"num_key_value_heads\":1,\"intermediate_size\":128,\"vocab_size\":5000000000000000000}")) 'err)
+                 (eq (car (awq/awq-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":128,\"num_attention_heads\":5,\"num_key_value_heads\":3,\"intermediate_size\":128,\"vocab_size\":100}")) 'err)))))
 
 ;; ---------------------------------------------------------------------------
 ;; 2. AWQ & GPTQ (+ g_idx) Repack, Dequant & Asymmetric GEMV/GEMM Parity vs PT

@@ -459,7 +459,8 @@
     (cond
       ((eq a b) t)
       ((and (null a) (null b)) t)
-      ((and (numberp a) (numberp b)) (fx= a b))
+      ((and (fixnump a) (fixnump b)) (fx= a b))
+      ((and (numberp a) (numberp b)) (= a b))
       ((and (f64p a) (f64p b)) (or (f64= a b) (and (num/f64-nan-p a) (num/f64-nan-p b))))
       ((and (symbolp a) (symbolp b)) (eq a b))
       ((and (stringp a) (stringp b)) (equal a b))

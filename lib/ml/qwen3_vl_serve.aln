@@ -69,27 +69,37 @@
                       t-layers 256 4 2 64 512 256 5000000.0 0.000001 nil
                       12 10 10 250 248 249)))
 
-  ;; Integer square root for perfect squares (used for num_position_embeddings -> grid side).
+  ;; Integer square root (ceiling) for positive fixnums without overflow (O(log n) binary search).
+  (def- isqrt-bin ((n i64) (lo i64) (hi i64)) -> i64
+    (if (fx>= lo hi)
+      lo
+      (let ((mid (fx+ lo (fx/ (fx- hi lo) 2))))
+        (if (fx< (fx/ (fx- n 1) mid) mid)
+          (isqrt-bin n lo mid)
+          (isqrt-bin n (fx+ mid 1) hi)))))
+
+  ;; Integer square root (ceiling) for positive fixnums, or 0 for non-positive input.
   (def- isqrt ((n i64)) -> i64
-    (isqrt-go n 1))
+    (if (fx<= n 0) 0 (isqrt-bin n 1 1073741824)))
 
-  ;; Linear scan helper for isqrt.
-  (def- isqrt-go ((n i64) (k i64)) -> i64
-    (if (fx>= (fx* k k) n) k (isqrt-go n (fx+ k 1))))
+  ;; Reads key as a fixnum i64, returning bad on BigInt overflow or default when absent/non-int.
+  (def- cfg-int ((m any) (key str) (default i64) (bad i64)) -> i64
+    (let ((v (sj/jget-int m key default)))
+      (if (fixnump v) v bad)))
 
-  ;; Converts a JSON vec or list of integers into (list i64).
+  ;; Converts a JSON vec or list of integers into (list i64), clamping non-fixnums to 0.
   (def- jint-list ((xs any) (acc (list i64))) -> (list i64)
     (cond ((vecp xs) (jint-vec xs 0 (len xs) nil))
           ((null xs) (reverse acc))
           ((not (pairp xs)) (reverse acc))
-          (t (jint-list (cdr xs) (cons (if (numberp (car xs)) (car xs) 0) acc)))))
+          (t (jint-list (cdr xs) (cons (if (fixnump (car xs)) (car xs) 0) acc)))))
 
-  ;; Extracts integers from a flat JSON vector into (list i64).
+  ;; Extracts fixnum integers from a flat JSON vector into (list i64).
   (def- jint-vec ((v any) (i i64) (n i64) (acc (list i64))) -> (list i64)
     (if (fx>= i n)
       (reverse acc)
       (let ((e (at v i)))
-        (jint-vec v (fx+ i 1) n (cons (if (numberp e) e 0) acc)))))
+        (jint-vec v (fx+ i 1) n (cons (if (fixnump e) e 0) acc)))))
 
   ;; Parses a HuggingFace Qwen3-VL config.json string into (ok . VlmConfig) or (err . msg).
   (def vlm-parse-config-json ((src str)) -> (pair sym any)
@@ -107,26 +117,26 @@
 
   ;; Extracts validated VlmConfig fields from parsed root, vision_config, and text_config maps.
   (def- parse-vlm-maps ((m any) (vc any) (tc any)) -> (pair sym any)
-    (let* ((vd (sj/jget-int vc "depth" 0))
-           (vdim (sj/jget-int vc "hidden_size" 0))
-           (vffn (sj/jget-int vc "intermediate_size" 0))
-           (vh (sj/jget-int vc "num_heads" 0))
-           (vhd (if (and (fx> vh 0) (fx= (fxmod vdim vh) 0)) (fx/ vdim vh) 0))
-           (vch (sj/jget-int vc "in_channels" 3))
-           (vp (sj/jget-int vc "patch_size" 16))
-           (vtp (sj/jget-int vc "temporal_patch_size" 2))
-           (vm (sj/jget-int vc "spatial_merge_size" 2))
-           (vnpos (sj/jget-int vc "num_position_embeddings" 2304))
-           (vgs (isqrt vnpos))
-           (vout (sj/jget-int vc "out_hidden_size" 0))
+    (let* ((vd (cfg-int vc "depth" 0 -1))
+           (vdim (cfg-int vc "hidden_size" 0 -1))
+           (vffn (cfg-int vc "intermediate_size" 0 -1))
+           (vh (cfg-int vc "num_heads" 0 -1))
+           (vhd (if (and (fx> vh 0) (fx> vdim 0) (fx= (fxmod vdim vh) 0)) (fx/ vdim vh) 0))
+           (vch (cfg-int vc "in_channels" 3 -1))
+           (vp (cfg-int vc "patch_size" 16 -1))
+           (vtp (cfg-int vc "temporal_patch_size" 2 -1))
+           (vm (cfg-int vc "spatial_merge_size" 2 -1))
+           (vnpos (cfg-int vc "num_position_embeddings" 2304 -1))
+           (vgs (if (and (fx>= vnpos 1) (fx<= vnpos 1048576)) (isqrt vnpos) 0))
+           (vout (cfg-int vc "out_hidden_size" 0 -1))
            (vds (jint-list (map-get-or vc "deepstack_visual_indexes" nil) nil))
-           (tl (sj/jget-int tc "num_hidden_layers" 0))
-           (tdim (sj/jget-int tc "hidden_size" 0))
-           (th (sj/jget-int tc "num_attention_heads" 0))
-           (tkv (sj/jget-int tc "num_key_value_heads" th))
-           (thd (sj/jget-int tc "head_dim" (if (fx> th 0) (fx/ tdim th) 128)))
-           (tffn (sj/jget-int tc "intermediate_size" 0))
-           (tvoc (sj/jget-int tc "vocab_size" 0))
+           (tl (cfg-int tc "num_hidden_layers" 0 -1))
+           (tdim (cfg-int tc "hidden_size" 0 -1))
+           (th (cfg-int tc "num_attention_heads" 0 -1))
+           (tkv (cfg-int tc "num_key_value_heads" th -1))
+           (thd (cfg-int tc "head_dim" (if (and (fx> th 0) (fx> tdim 0)) (fx/ tdim th) 128) -1))
+           (tffn (cfg-int tc "intermediate_size" 0 -1))
+           (tvoc (cfg-int tc "vocab_size" 0 -1))
            (tth (sj/jget-f64 tc "rope_theta" 5000000.0))
            (teps (sj/jget-f64 tc "rms_norm_eps" 0.000001))
            (ttie (sj/jget-bool m "tie_word_embeddings" nil))
@@ -135,10 +145,17 @@
            (mt (if (fx>= (length msec) 3) (nth 0 msec) 24))
            (mh (if (fx>= (length msec) 3) (nth 1 msec) 20))
            (mw (if (fx>= (length msec) 3) (nth 2 msec) 20))
-           (itok (sj/jget-int m "image_token_id" 151655))
-           (vst (sj/jget-int m "vision_start_token_id" 151652))
-           (vend (sj/jget-int m "vision_end_token_id" 151653)))
-      (if (or (fx< vd 1) (fx< vdim 1) (fx< vhd 4) (fx< vout 1) (fx< tl 1) (fx< tdim 1) (fx< tvoc 1))
+           (itok (cfg-int m "image_token_id" 151655 -1))
+           (vst (cfg-int m "vision_start_token_id" 151652 -1))
+           (vend (cfg-int m "vision_end_token_id" 151653 -1)))
+      (if (or (fx< vd 1) (fx> vd 1024) (fx< vdim 1) (fx> vdim 65536) (fx< vffn 1) (fx> vffn 1048576)
+              (fx< vh 1) (fx> vh 1024) (fx< vhd 4) (fx< vch 1) (fx> vch 64)
+              (fx< vp 1) (fx> vp 256) (fx< vtp 1) (fx> vtp 64) (fx< vm 1) (fx> vm 64)
+              (fx< vnpos 1) (fx> vnpos 1048576) (fx< vgs 1) (fx< vout 1) (fx> vout 65536)
+              (fx< tl 1) (fx> tl 1024) (fx< tdim 1) (fx> tdim 65536) (fx< th 1) (fx> th 1024)
+              (fx< tkv 1) (fx> tkv th) (not (fx= (fxmod th tkv) 0)) (fx< thd 2) (fx> thd 4096)
+              (fx< tffn 1) (fx> tffn 1048576) (fx< tvoc 1) (fx> tvoc 16777216)
+              (not (f64> tth 0.0)) (not (f64> teps 0.0)) (fx< itok 0) (fx< vst 0) (fx< vend 0))
         (cons 'err "vlm-parse-config-json: invalid vision or text dimensions")
         (cons 'ok (make-vlmconfig vd vdim vffn vh vhd vch vp vtp vm vnpos vgs vout vds
                                   tl tdim th tkv thd tffn tvoc tth teps ttie mt mh mw itok vst vend)))))

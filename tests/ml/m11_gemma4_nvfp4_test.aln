@@ -144,6 +144,9 @@
     (assert! (g4/g4-layer-full-p cm 1) "mini L1 full")
     (let ((bad (g4/g4-parse-config-json "{}")))
       (assert! (eq (car bad) 'err) "empty config JSON rejected"))
+    (assert! (eq (car (g4/g4-parse-config-json "{\"num_hidden_layers\":1000000000}")) 'err) "huge num_hidden_layers rejected without OOM")
+    (assert! (eq (car (g4/g4-parse-config-json "{\"num_hidden_layers\":2,\"hidden_size\":128,\"num_attention_heads\":4,\"num_key_value_heads\":2,\"intermediate_size\":256,\"vocab_size\":5000000000000000000}")) 'err) "BigInt vocab_size rejected")
+    (assert! (eq (car (g4/g4-parse-config-json "{\"num_hidden_layers\":2,\"hidden_size\":128,\"num_attention_heads\":5,\"num_key_value_heads\":3,\"intermediate_size\":256,\"vocab_size\":100}")) 'err) "non-divisible GQA heads rejected")
     (print "[PASS] T1 config & hybrid layer layout")))
 
 ;; Builds CPU reference for NVFP4 dequant over [N, K] checking tight half-ULP BF16 accuracy.

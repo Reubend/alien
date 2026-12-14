@@ -68,19 +68,39 @@
                      2 256 4 2 128 128 8 4 512 1000000.0 0.000001 10 10
                      500 501 502 503 504 505))
 
-  ;; Integer square root for perfect squares.
-  (def- isqrt ((n i64) (k i64)) -> i64
-    (if (fx>= (fx* k k) n) k (isqrt n (fx+ k 1))))
+  ;; Integer square root (ceiling) for positive fixnums without overflow (O(log n) binary search).
+  (def- isqrt-bin ((n i64) (lo i64) (hi i64)) -> i64
+    (if (fx>= lo hi)
+      lo
+      (let ((mid (fx+ lo (fx/ (fx- hi lo) 2))))
+        (if (fx< (fx/ (fx- n 1) mid) mid)
+          (isqrt-bin n lo mid)
+          (isqrt-bin n (fx+ mid 1) hi)))))
+
+  ;; Integer square root (ceiling) for positive fixnums, or 0 for non-positive input.
+  (def- isqrt ((n i64)) -> i64
+    (if (fx<= n 0) 0 (isqrt-bin n 1 1073741824)))
+
+  ;; Reads key as a fixnum i64, returning bad on BigInt overflow or default when absent/non-int.
+  (def- cfg-int ((m any) (key str) (default i64) (bad i64)) -> i64
+    (let ((v (sj/jget-int m key default)))
+      (if (fixnump v) v bad)))
+
+  ;; Tail-recursive list helper for jint-list, clamping non-fixnums to 0.
+  (def- jint-list-go ((xs any) (acc (list i64))) -> (list i64)
+    (if (not (pairp xs))
+      (reverse acc)
+      (jint-list-go (cdr xs) (cons (if (fixnump (car xs)) (car xs) 0) acc))))
 
   ;; Converts a JSON vec or list of integers into (list i64).
   (def- jint-list ((xs any)) -> (list i64)
     (cond ((vecp xs) (jint-vec xs 0 (len xs) nil))
-          ((pairp xs) (cons (if (numberp (car xs)) (car xs) 0) (jint-list (cdr xs))))
+          ((pairp xs) (jint-list-go xs nil))
           (t nil)))
 
-  ;; Extracts integers from a flat JSON vector into (list i64).
+  ;; Extracts fixnum integers from a flat JSON vector into (list i64).
   (def- jint-vec ((v any) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n) (reverse acc) (let ((e (at v i))) (jint-vec v (fx+ i 1) n (cons (if (numberp e) e 0) acc)))))
+    (if (fx>= i n) (reverse acc) (let ((e (at v i))) (jint-vec v (fx+ i 1) n (cons (if (fixnump e) e 0) acc)))))
 
   ;; Parses a HuggingFace Qwen3-Omni config.json (thinker_config) into (ok . OmniConfig) or (err . msg).
   (def omni-parse-config-json ((src str)) -> (pair sym any)
@@ -98,44 +118,62 @@
 
   ;; Validated OmniConfig from the thinker, audio, vision and text config maps.
   (def- parse-maps ((th any) (ac any) (vc any) (tc any)) -> (pair sym any)
-    (let* ((ad (sj/jget-int ac "d_model" 0)) (ah (sj/jget-int ac "encoder_attention_heads" 0))
-           (nw (sj/jget-int ac "n_window" 50)) (nwi (sj/jget-int ac "n_window_infer" 800))
-           (vdim (sj/jget-int vc "hidden_size" 0)) (vh (sj/jget-int vc "num_heads" 0))
-           (vnpos (sj/jget-int vc "num_position_embeddings" 2304))
+    (let* ((ad (cfg-int ac "d_model" 0 -1)) (ah (cfg-int ac "encoder_attention_heads" 0 -1))
+           (nw (cfg-int ac "n_window" 50 -1)) (nwi (cfg-int ac "n_window_infer" 800 -1))
+           (vdim (cfg-int vc "hidden_size" 0 -1)) (vh (cfg-int vc "num_heads" 0 -1))
+           (vnpos (cfg-int vc "num_position_embeddings" 2304 -1))
            (rs (map-get-or tc "rope_scaling" nil))
            (ms (if (mapp rs) (jint-list (map-get-or rs "mrope_section" nil)) nil))
            (c (make-omniconfig
-                (sj/jget-int ac "encoder_layers" 0) ad ah (sj/jget-int ac "encoder_ffn_dim" 0)
-                (sj/jget-int ac "num_mel_bins" 128) (sj/jget-int ac "downsample_hidden_size" 480)
-                (fx* 2 nw) (if (fx> nw 0) (fx/ nwi (fx* 2 nw)) 0) (sj/jget-int ac "output_dim" 0)
-                (sj/jget-int vc "depth" 0) vdim (sj/jget-int vc "intermediate_size" 0) vh
-                (if (fx> vh 0) (fx/ vdim vh) 0) (sj/jget-int vc "patch_size" 16)
-                (sj/jget-int vc "temporal_patch_size" 2) (sj/jget-int vc "spatial_merge_size" 2) vnpos
-                (isqrt vnpos 1) (sj/jget-int vc "out_hidden_size" 0)
+                (cfg-int ac "encoder_layers" 0 -1) ad ah (cfg-int ac "encoder_ffn_dim" 0 -1)
+                (cfg-int ac "num_mel_bins" 128 -1) (cfg-int ac "downsample_hidden_size" 480 -1)
+                (if (and (fx> nw 0) (fx<= nw 65536)) (fx* 2 nw) 0)
+                (if (and (fx> nw 0) (fx<= nw 65536) (fx> nwi 0) (fx<= nwi 1048576)) (fx/ nwi (fx* 2 nw)) 0)
+                (cfg-int ac "output_dim" 0 -1)
+                (cfg-int vc "depth" 0 -1) vdim (cfg-int vc "intermediate_size" 0 -1) vh
+                (if (and (fx> vh 0) (fx> vdim 0) (fx= (fxmod vdim vh) 0)) (fx/ vdim vh) 0)
+                (cfg-int vc "patch_size" 16 -1)
+                (cfg-int vc "temporal_patch_size" 2 -1) (cfg-int vc "spatial_merge_size" 2 -1) vnpos
+                (if (and (fx>= vnpos 1) (fx<= vnpos 1048576)) (isqrt vnpos) 0)
+                (cfg-int vc "out_hidden_size" 0 -1)
                 (jint-list (map-get-or vc "deepstack_visual_indexes" nil))
-                (sj/jget-int tc "num_hidden_layers" 0) (sj/jget-int tc "hidden_size" 0)
-                (sj/jget-int tc "num_attention_heads" 0) (sj/jget-int tc "num_key_value_heads" 0)
-                (sj/jget-int tc "head_dim" 128) (sj/jget-int tc "moe_intermediate_size" 0)
-                (sj/jget-int tc "num_experts" 0) (sj/jget-int tc "num_experts_per_tok" 0)
-                (sj/jget-int tc "vocab_size" 0) (sj/jget-f64 tc "rope_theta" 1000000.0)
+                (cfg-int tc "num_hidden_layers" 0 -1) (cfg-int tc "hidden_size" 0 -1)
+                (cfg-int tc "num_attention_heads" 0 -1) (cfg-int tc "num_key_value_heads" 0 -1)
+                (cfg-int tc "head_dim" 128 -1) (cfg-int tc "moe_intermediate_size" 0 -1)
+                (cfg-int tc "num_experts" 0 -1) (cfg-int tc "num_experts_per_tok" 0 -1)
+                (cfg-int tc "vocab_size" 0 -1) (sj/jget-f64 tc "rope_theta" 1000000.0)
                 (sj/jget-f64 tc "rms_norm_eps" 0.000001)
                 (if (fx>= (length ms) 3) (nth 1 ms) 20) (if (fx>= (length ms) 3) (nth 2 ms) 20)
-                (sj/jget-int th "audio_token_id" 151675) (sj/jget-int th "audio_start_token_id" 151669)
-                (sj/jget-int th "audio_end_token_id" 151670) (sj/jget-int th "image_token_id" 151655)
-                (sj/jget-int th "vision_start_token_id" 151652) (sj/jget-int th "vision_end_token_id" 151653))))
+                (cfg-int th "audio_token_id" 151675 -1) (cfg-int th "audio_start_token_id" 151669 -1)
+                (cfg-int th "audio_end_token_id" 151670 -1) (cfg-int th "image_token_id" 151655 -1)
+                (cfg-int th "vision_start_token_id" 151652 -1) (cfg-int th "vision_end_token_id" 151653 -1))))
       (if (config-ok c) (cons 'ok c) (cons 'err "omni-parse-config-json: invalid audio/vision/text dimensions"))))
 
   ;; Structural validity of a parsed configuration (kernel constraints included).
   (def- config-ok ((c OmniConfig)) -> bool
-    (and (fx>= (omniconfig-a-layers c) 1) (fx= (fx* (omniconfig-a-heads c) 64) (omniconfig-a-dim c))
-         (fx>= (omniconfig-a-mels c) 3) (fx>= (omniconfig-a-chunk c) 8) (fx>= (omniconfig-a-win c) 1)
+    (and (fx>= (omniconfig-a-layers c) 1) (fx<= (omniconfig-a-layers c) 1024)
+         (fx>= (omniconfig-a-heads c) 1) (fx<= (omniconfig-a-heads c) 1024)
+         (fx= (fx* (omniconfig-a-heads c) 64) (omniconfig-a-dim c))
+         (fx>= (omniconfig-a-ffn c) 1) (fx>= (omniconfig-a-mels c) 3) (fx<= (omniconfig-a-mels c) 4096)
+         (fx>= (omniconfig-a-ds c) 1) (fx>= (omniconfig-a-chunk c) 8) (fx>= (omniconfig-a-win c) 1)
          (fx<= (fx* (omni-audio-out-len (omniconfig-a-chunk c) (omniconfig-a-chunk c)) (omniconfig-a-win c)) 128)
          (fx= (omniconfig-a-out c) (omniconfig-t-dim c))
-         (fx>= (omniconfig-v-depth c) 1) (fx>= (omniconfig-v-hd c) 4) (fx= (omniconfig-v-out c) (omniconfig-t-dim c))
-         (fx>= (omniconfig-t-layers c) 1) (fx= (fxmod (omniconfig-t-dim c) 128) 0)
+         (fx>= (omniconfig-v-depth c) 1) (fx<= (omniconfig-v-depth c) 1024)
+         (fx>= (omniconfig-v-dim c) 1) (fx<= (omniconfig-v-dim c) 65536) (fx>= (omniconfig-v-ffn c) 1)
+         (fx>= (omniconfig-v-heads c) 1) (fx<= (omniconfig-v-heads c) 1024) (fx>= (omniconfig-v-hd c) 4)
+         (fx>= (omniconfig-v-patch c) 1) (fx>= (omniconfig-v-tpatch c) 1) (fx>= (omniconfig-v-merge c) 1)
+         (fx>= (omniconfig-v-npos c) 1) (fx<= (omniconfig-v-npos c) 1048576) (fx>= (omniconfig-v-grid c) 1)
+         (fx= (omniconfig-v-out c) (omniconfig-t-dim c))
+         (fx>= (omniconfig-t-layers c) 1) (fx<= (omniconfig-t-layers c) 1024)
+         (fx>= (omniconfig-t-dim c) 128) (fx<= (omniconfig-t-dim c) 65536) (fx= (fxmod (omniconfig-t-dim c) 128) 0)
+         (fx>= (omniconfig-t-heads c) 1) (fx<= (omniconfig-t-heads c) 1024)
+         (fx>= (omniconfig-t-kv c) 1) (fx= (fxmod (omniconfig-t-heads c) (omniconfig-t-kv c)) 0)
+         (fx>= (omniconfig-t-hd c) 2) (fx<= (omniconfig-t-hd c) 4096)
          (fx= (fxmod (omniconfig-t-mffn c) 128) 0) (fx>= (omniconfig-t-mffn c) 128)
-         (fx>= (omniconfig-t-experts c) 1) (fx>= (omniconfig-t-topk c) 1)
-         (fx<= (omniconfig-t-topk c) (omniconfig-t-experts c)) (fx>= (omniconfig-t-vocab c) 1)))
+         (fx>= (omniconfig-t-experts c) 1) (fx<= (omniconfig-t-experts c) 1024)
+         (fx>= (omniconfig-t-topk c) 1) (fx<= (omniconfig-t-topk c) (omniconfig-t-experts c))
+         (fx>= (omniconfig-t-vocab c) 1) (fx<= (omniconfig-t-vocab c) 16777216)
+         (f64> (omniconfig-t-theta c) 0.0) (f64> (omniconfig-t-eps c) 0.0)))
 
   ;; Floor-halving output length of one 3x3 / stride-2 / pad-1 conv (0 stays 0).
   (def- half-len ((n i64)) -> i64

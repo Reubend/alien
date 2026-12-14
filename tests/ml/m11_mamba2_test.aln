@@ -132,7 +132,10 @@
                  (fx= (m2/m2-conv-dim p) 9216)
                  (fx= (m2/m2-proj-size p) 16496)
                  (fx= (m2/m2-qkv-width p) 6144)))
-    (check! "pure: invalid config json rejected" (eq (car bad) 'err))))
+    (check! "pure: invalid config json rejected"
+            (and (eq (car bad) 'err)
+                 (eq (car (m2/m2-parse-config-json "{\"num_hidden_layers\":1,\"hidden_size\":128,\"vocab_size\":100,\"hybrid_override_pattern\":\"M\",\"ssm_state_size\":5000000000000000000}")) 'err)
+                 (eq (car (m2/m2-parse-config-json "{\"num_hidden_layers\":2,\"hidden_size\":128,\"vocab_size\":100,\"hybrid_override_pattern\":\"XX\",\"ssm_state_size\":-1,\"n_groups\":0,\"conv_kernel\":0}")) 'err)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Section B: Synthetic GPU Kernel Parity

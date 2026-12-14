@@ -427,7 +427,7 @@
   (def- uniform-offsets-loop ((xs (list any)) (expected i64) (step i64)) -> bool
     (cond
       ((null xs) t)
-      ((and (numberp (car xs)) (not (f64p (car xs))) (fx= (car xs) expected))
+      ((and (fixnump (car xs)) (fx= (car xs) expected))
        (uniform-offsets-loop (cdr xs) (fx+ expected step) step))
       (t nil)))
 

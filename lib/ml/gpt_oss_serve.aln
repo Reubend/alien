@@ -99,6 +99,11 @@
       (let ((tag (if (stringp (car xs)) (car xs) "")))
         (parse-lt-go (cdr xs) win (cons (if (equal tag "sliding_attention") win 0) acc)))))
 
+  ;; Reads key as a fixnum i64, returning bad on BigInt overflow or default when absent/non-int.
+  (def- cfg-int ((m any) (key str) (default i64) (bad i64)) -> i64
+    (let ((v (sj/jget-int m key default)))
+      (if (fixnump v) v bad)))
+
   ;; Parses a HuggingFace gpt_oss config.json string into (ok . GptOssConfig) or (err . msg).
   (def gptoss-parse-config-json ((txt str)) -> (pair sym any)
     (let ((p (sj/decode txt)))
@@ -107,16 +112,16 @@
         (let ((m (cdr p)))
           (if (not (mapp m))
             (cons 'err "gptoss config.json root must be a JSON object")
-            (let* ((nl (sj/jget-int m "num_hidden_layers" 36))
-                   (d (sj/jget-int m "hidden_size" 2880))
-                   (hq (sj/jget-int m "num_attention_heads" 64))
-                   (hkv (sj/jget-int m "num_key_value_heads" 8))
-                   (hd (sj/jget-int m "head_dim" 64))
-                   (ffn (sj/jget-int m "intermediate_size" d))
-                   (v (sj/jget-int m "vocab_size" 201088))
-                   (ne (sj/jget-int m "num_local_experts" 128))
-                   (tk (sj/jget-int m "num_experts_per_tok" 4))
-                   (win (sj/jget-int m "sliding_window" 128))
+            (let* ((nl (cfg-int m "num_hidden_layers" 36 -1))
+                   (d (cfg-int m "hidden_size" 2880 -1))
+                   (hq (cfg-int m "num_attention_heads" 64 -1))
+                   (hkv (cfg-int m "num_key_value_heads" 8 -1))
+                   (hd (cfg-int m "head_dim" 64 -1))
+                   (ffn (cfg-int m "intermediate_size" d -1))
+                   (v (cfg-int m "vocab_size" 201088 -1))
+                   (ne (cfg-int m "num_local_experts" 128 -1))
+                   (tk (cfg-int m "num_experts_per_tok" 4 -1))
+                   (win (cfg-int m "sliding_window" 128 -1))
                    (theta (sj/jget-f64 m "rope_theta" 150000.0))
                    (eps (sj/jget-f64 m "rms_norm_eps" 1e-5))
                    (lim (sj/jget-f64 m "swiglu_limit" 7.0))
@@ -124,11 +129,18 @@
                    (yf (if (mapp rsm) (sj/jget-f64 rsm "factor" 1.0) 1.0))
                    (ybf (if (mapp rsm) (sj/jget-f64 rsm "beta_fast" 32.0) 32.0))
                    (ybs (if (mapp rsm) (sj/jget-f64 rsm "beta_slow" 1.0) 1.0))
-                   (yoc (if (mapp rsm) (sj/jget-int rsm "original_max_position_embeddings" 4096) 4096))
-                   (lt (map-get m "layer_types"))
-                   (lw (parse-layer-types lt nl win)))
-              (cons 'ok (make-gptossconfig nl d hq hkv hd ffn v ne tk win
-                                            theta eps 1.702 lim yf ybf ybs yoc lw))))))))
+                   (yoc (if (mapp rsm) (cfg-int rsm "original_max_position_embeddings" 4096 -1) 4096)))
+              (if (or (fx< nl 1) (fx> nl 1024) (fx< d 1) (fx> d 65536)
+                      (fx< hq 1) (fx> hq 1024) (fx< hkv 1) (fx> hkv hq) (not (fx= (fxmod hq hkv) 0))
+                      (fx< hd 2) (fx> hd 4096) (fx< ffn 1) (fx> ffn 1048576)
+                      (fx< v 1) (fx> v 16777216) (fx< ne 1) (fx> ne 1024) (fx< tk 1) (fx> tk ne)
+                      (fx< win 0) (fx> win 1048576) (fx< yoc 1) (fx> yoc 16777216)
+                      (not (f64> theta 0.0)) (not (f64> eps 0.0)) (not (f64> lim 0.0))
+                      (not (f64> yf 0.0)) (not (f64> ybf 0.0)) (not (f64> ybs 0.0)))
+                (cons 'err "gptoss-parse-config-json: invalid gpt-oss architecture fields")
+                (let ((lw (parse-layer-types (map-get m "layer_types") nl win)))
+                  (cons 'ok (make-gptossconfig nl d hq hkv hd ffn v ne tk win
+                                               theta eps 1.702 lim yf ybf ybs yoc lw))))))))))
 
   ;; Truncates a config to the first n-layers (for real-weight slice parity & benchmarking).
   (def- take-n ((xs (list i64)) (n i64) (acc (list i64))) -> (list i64)
