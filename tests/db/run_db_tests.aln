@@ -143,7 +143,7 @@
     (iord-del-back (bt/iord-delete tr (fx* i 3) i) (fx- i 1))))
 
 ;; 2b. Stress-test packed persistent IntOrdTree B+Tree across 5,000+ keys, deletes, ranges, and edge cases.
-(def- test-iord-btree-stress () -> bool !io
+(def- test-iord-btree-stress () -> bool (!io !try)
   (let* (;; Edge cases: empty, negative keys, DB-I61-MIN / DB-I61-MAX, duplicate keys, invalid ranges
          (e0 (bt/iord-empty))
          (edge-empty (and (= (bt/iord-size e0) 0)
@@ -217,13 +217,22 @@
                             (= (bt/iord-size tf-end) 0)
                             (null (bt/iord-top-desc tf-end 10))
                             (= (bt/iord-size tb-mid) 0)
-                            (= (bt/iord-size tf0) 1500))))
+                            (= (bt/iord-size tf0) 1500)))
+         (bad-leaf (bt/IntOrdLeaf -5 (i64-vec-make 0 0)))
+         (bad-node (bt/IntOrdNode 1 1 (i64-vec-make 0 0) (vec)))
+         (forged-ok (and (eq (at (xa-try (lambda () (bt/iord-insert bad-leaf 1 1))) 0) 'err)
+                         (eq (at (xa-try (lambda () (bt/iord-delete bad-leaf 1 1))) 0) 'err)
+                         (eq (at (xa-try (lambda () (bt/iord-top-desc bad-leaf 5))) 0) 'err)
+                         (eq (at (xa-try (lambda () (bt/iord-range-desc bad-leaf 0 10 5))) 0) 'err)
+                         (eq (at (xa-try (lambda () (bt/iord-insert bad-node 1 1))) 0) 'err)
+                         (eq (at (xa-try (lambda () (bt/iord-top-desc bad-node 5))) 0) 'err))))
     (and (chk "iord-btree-edge-empty" edge-empty)
          (chk "iord-btree-edge-i61-bounds" edge-bounds)
          (chk "iord-btree-stress-asc-5000" asc-ok)
          (chk "iord-btree-stress-desc-5000" desc-ok)
          (chk "iord-btree-stress-rand-5000" rand-ok)
-         (chk "iord-btree-seq-del-front-back" edge-seq-del))))
+         (chk "iord-btree-seq-del-front-back" edge-seq-del)
+         (chk "iord-btree-forged-node-rejected" forged-ok))))
 
 ;; 2. Test persistent AVL OrdTree insert, delete, ascending/descending range, and balance.
 (def- test-btree () -> bool !io

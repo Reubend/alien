@@ -261,14 +261,36 @@
       (let ((de (exp-approx cc e (fx+ p extra))))
         (if (roundable-p (car de) p) de (exp-loop cc e p (fx+ extra (if (fx< extra 64) 3 (fx/ extra 8))) cap)))))
 
+  ;; Strips trailing base-10 zeros from nonzero integer c via halving step, returning (c' . e').
+  (def- strip-tz-step ((c int) (e int) (k i64)) -> (pair int int)
+    (if (or (fx<= k 0) (not (= (mod c 10) 0)))
+      (cons c e)
+      (let ((p (c/pow10 k)))
+        (if (= (mod c p) 0)
+          (strip-tz-step (/ c p) (+ e k) k)
+          (strip-tz-step c e (fxshr k 1))))))
+
+  ;; Removes trailing base-10 zeros from nonzero integer c in O(log N) BigInt divisions, returning (c' . e').
+  (def- strip-tz ((c int) (e int)) -> (pair int int)
+    (if (or (= c 0) (not (= (mod c 10) 0)))
+      (cons c e)
+      (let* ((nd (c/ndigits (iabs c)))
+             (k (if (fx> nd 1) (fxshr nd 1) 1)))
+        (strip-tz-step c e k))))
+
   ;; dexp's (d . f) with exp(cc * 10^e) within one unit of d * 10^f and d of about p0 digits: the Taylor series
-  ;; for |x| < 10^-3 at 6 guard digits with a tail below one guard unit (a few exact terms when x is tiny),
+  ;; for |x| < 10^-3 at 8 guard digits (truncating tiny inputs to scale -(sc+g+2) so long tails stay O(p0)),
   ;; else Python's _dexp.
-  (def- exp-approx ((cc int) (e int) (p0 i64)) -> (pair int int)
-    (let* ((nd (c/ndigits (iabs cc))) (adj (+ e (- nd 1))) (g 6) (kmax (if (>= adj -3) 1000 (+ 2 (/ (+ p0 (+ g 1)) (- -1 adj))))))
-      (if (or (>= adj -3) (> kmax 400) (> (* kmax nd) 40000)) (dexp cc e p0)
-        (let ((sc (if (< cc 0) p0 (fx- p0 1))))
-          (cons (div-nearest (exp-sum cc e (+ sc g) 1 kmax cc 1 (c/pow10 (ix (+ sc g)))) (c/pow10 g)) (- 0 sc))))))
+  (def- exp-approx ((cc0 int) (e0 int) (p0 i64)) -> (pair int int)
+    (let* ((nd0 (c/ndigits (iabs cc0))) (adj0 (+ e0 (- nd0 1))) (g 8) (sc (if (< cc0 0) p0 (fx- p0 1)))
+           (pp (+ sc g)) (cut (- -2 pp)))
+      (if (>= adj0 -3) (dexp cc0 e0 p0)
+        (let* ((cc (if (< e0 cut) (/ cc0 (c/pow10 (ix (- cut e0)))) cc0))
+               (e (if (< e0 cut) cut e0))
+               (nd (c/ndigits (iabs cc))) (adj (+ e (- nd 1)))
+               (kmax (if (or (= cc 0) (>= adj -3)) 1000 (+ 2 (/ (+ pp 1) (- -1 adj))))))
+          (if (or (= cc 0) (> kmax 400) (> (* kmax nd) 40000)) (dexp cc0 e0 p0)
+            (cons (div-nearest (exp-sum cc e pp 1 kmax cc 1 (c/pow10 (ix pp))) (c/pow10 g)) (- 0 sc)))))))
 
   ;; Adds the terms k .. kmax of the exponential series (pw = cc^k, fk = k!) at scale 10^pp.
   (def- exp-sum ((cc int) (e int) (pp int) (k int) (kmax int) (pw int) (fk int) (acc int)) -> int
@@ -340,13 +362,16 @@
           (if (or (= uc 0) (>= (+ e (- (c/ndigits au) 1)) -3)) nil (cons uc e))))))
 
   ;; An integer approximation to 10^places * ln(1 + u), u = uc * 10^e with |u| < 10^-3, with error at most 1:
-  ;; the alternating series sum (-1)^(k+1) u^k / k at 6 guard digits, with enough terms that the tail
-  ;; |u|^(kmax+1) < 10^(adj+1)(kmax+1) stays below one guard unit (each truncated term errs by under 1).
-  ;; nil when the series would need more than 400 terms or 40,000-digit powers (dlog is used instead).
-  (def- ln1p-series ((uc int) (e int) (places i64)) -> (? int)
-    (let* ((nd (c/ndigits (iabs uc))) (adj (+ e (- nd 1))) (g 6) (kmax (if (>= adj -3) 1000 (+ 2 (/ (+ places (+ g 1)) (- -1 adj))))))
-      (if (or (> kmax 400) (> (* kmax nd) 40000)) nil
-        (div-nearest (ln1p-sum uc e (+ places g) 1 kmax uc 0) (c/pow10 g)))))
+  ;; truncates u to scale -(places + 10) (error < 0.02 guard units) so trailing zeros or long tails stay O(sig),
+  ;; then sums (-1)^(k+1) u^k / k at 8 guard digits; nil when more than 400 terms or 40,000-digit powers are needed.
+  (def- ln1p-series ((uc0 int) (e0 int) (places i64)) -> (? int)
+    (let* ((g 8) (pp (+ places g)) (cut (- -2 pp))
+           (uc (if (< e0 cut) (/ uc0 (c/pow10 (ix (- cut e0)))) uc0))
+           (e (if (< e0 cut) cut e0))
+           (au (iabs uc)) (nd (c/ndigits au)) (adj (+ e (- nd 1)))
+           (kmax (if (or (= uc 0) (>= adj -3)) 1000 (+ 2 (/ (+ pp 1) (- -1 adj))))))
+      (if (or (= uc 0) (> kmax 400) (> (* kmax nd) 40000)) nil
+        (div-nearest (ln1p-sum uc e pp 1 kmax uc 0) (c/pow10 g)))))
 
   ;; Adds the terms k .. kmax (pw = uc^k) at scale 10^pp.
   (def- ln1p-sum ((uc int) (e int) (pp int) (k int) (kmax int) (pw int) (acc int)) -> int
@@ -359,26 +384,39 @@
     (let* ((u (near-one-u x)) (sr (if (null u) nil (ln1p-series (car u) (cdr u) places))))
       (if (null sr) (dlog (c/dec-coef x) (c/dec-ex x) places) sr)))
 
+  ;; 10^places * log10 x to within 1: computes ln(1+u) / ln(10) at relative precision when |x - 1| < 10^-3, else dlog10.
+  (def- log10-approx ((x c/Dec) (places i64)) -> int
+    (let ((u (near-one-u x)))
+      (if (or (null u) (fx< places 0))
+        (dlog10 (c/dec-coef x) (c/dec-ex x) places)
+        (let* ((uc (car u)) (e (cdr u)) (adju (+ e (- (c/ndigits (iabs uc)) 1)))
+               (sig (+ places (+ adju 2))) (m0 (if (> sig 4) sig 4)) (m (ix (+ m0 6)))
+               (sr (ln1p-series uc e (fx+ places 6))))
+          (if (null sr)
+            (dlog10 (c/dec-coef x) (c/dec-ex x) places)
+            (div-nearest (* sr (c/pow10 (fx- m 6))) (log10-digits m)))))))
+
   ;; The Ziv loop of Decimal.ln / Decimal.log10 at places digits after the point: places grows by 3 like
   ;; Python's, then by an eighth once past 64, so a result near a rounding boundary costs O(log) evaluations;
   ;; nil once places would pass cap (the result needs more working digits than the limits allow).
   (def- log-loop ((x c/Dec) (p i64) (places i64) (ten bool) (cap i64)) -> (? (pair int i64))
     (if (fx> places cap) nil
-      (let ((coeff (if ten (dlog10 (c/dec-coef x) (c/dec-ex x) places) (ln-approx x places))))
+      (let ((coeff (if ten (log10-approx x places) (ln-approx x places))))
         (if (roundable-p coeff p) (cons coeff places)
           (log-loop x p (fx+ places (if (fx< places 64) 3 (fx/ places 8))) ten cap)))))
 
-  ;; ln x for x within 10^-(prec+2) of one, in O(1): with u = x - 1 exact, ln x = u - u^2/2 + ... lies strictly
-  ;; between u - 10^ex(u) and u whenever u^2 < 10^ex(u), and no rounding boundary lies there, so rounding
-  ;; u - 10^k for k below both ex(u) and the last kept digit is the correctly rounded result. nil otherwise.
+  ;; ln x for x within 10^-(prec+2) of one, in O(log N): strips trailing zeros from u = x - 1 so trailing zeros
+  ;; never defeat the shortcut; ln x lies strictly between u - 10^ex(u) and u whenever u^2 < 10^ex(u).
   (def- ln-near-one ((ctx c/DecCtx) (x c/Dec)) -> (? (r/Result c/Dec str))
-    (let ((adjx (c/dec-adjusted x)) (e (c/dec-ex x)))
-      (if (or (> adjx 0) (< adjx -1) (>= e 0)) nil
-        (let* ((uc (- (c/dec-coef x) (c/pow10 (ix (- 0 e))))) (au (iabs uc)) (p (c/decctx-prec ctx))
-               (adju (+ e (- (c/ndigits au) 1))))
-          (if (or (= uc 0) (>= adju (- -1 p)) (> (* 2 (+ adju 1)) e)) nil
-            (let* ((k (- (if (< e (- adju p)) e (- adju p)) 2)) (wc (- (* uc (c/pow10 (ix (- e k)))) 1)))
-              (c/dec-fix (half-even ctx) (if (< wc 0) 1 0) (iabs wc) k (c/ndigits (iabs wc)))))))))
+    (let ((adjx (c/dec-adjusted x)) (e0 (c/dec-ex x)))
+      (if (or (> adjx 0) (< adjx -1) (>= e0 0)) nil
+        (let ((uc0 (- (c/dec-coef x) (c/pow10 (ix (- 0 e0))))))
+          (if (= uc0 0) nil
+            (let* ((st (strip-tz uc0 e0)) (uc (car st)) (e (cdr st)) (au (iabs uc))
+                   (p (c/decctx-prec ctx)) (adju (+ e (- (c/ndigits au) 1))))
+              (if (or (>= adju (- -1 p)) (> (* 2 (+ adju 1)) e)) nil
+                (let* ((k (- (if (< e (- adju p)) e (- adju p)) 2)) (wc (- (* uc (c/pow10 (ix (- e k)))) 1)))
+                  (c/dec-fix (half-even ctx) (if (< wc 0) 1 0) (iabs wc) k (c/ndigits (iabs wc)))))))))))
 
   ;; True when x is exactly one.
   (def- one-p ((x c/Dec)) -> bool (c/dec-eq x (c/dec-one)))
@@ -495,9 +533,12 @@
                           (pow-rtl w (c/dec-one) tb n))))
             (c/dec-fix ctx rs (c/dec-coef res) (c/dec-ex res) (c/dec-nd res)))))))
 
-  ;; x^y for non-integral y (libmpdec _mpd_qpow_real): exp(y * ln x) at max(prec, digits(x)) + 23 digits.
-  (def- pow-real ((ctx c/DecCtx) (x c/Dec) (y c/Dec)) -> (r/Result c/Dec str)
-    (let* ((p (c/decctx-prec ctx)) (wp (fx+ (if (fx> (c/dec-nd x) p) (c/dec-nd x) p) 23)))
+  ;; x^y for non-integral y (libmpdec _mpd_qpow_real): exp(y * ln x) at max(prec, digits(x')) + 23 digits
+  ;; after stripping trailing zeros from x (which do not affect the value or quantum of real powers).
+  (def- pow-real ((ctx c/DecCtx) (x0 c/Dec) (y c/Dec)) -> (r/Result c/Dec str)
+    (let* ((st (strip-tz (c/dec-coef x0) (c/dec-ex x0)))
+           (x (c/dec-make (c/dec-sign x0) (car st) (cdr st)))
+           (p (c/decctx-prec ctx)) (wp (fx+ (if (fx> (c/dec-nd x) p) (c/dec-nd x) p) 23)))
       (if (fx> wp (fx+ (c/declimits-max-prec (c/decctx-lim ctx)) 23)) (r/Err "decimal: limit: base has too many digits")
         (let ((w (c/ctx-work ctx wp (c/RHalfEven) t)))
           (ok-let ((l (dec-ln w x)) (m (c/dec-mul w l y)) (e (dec-exp w m)))

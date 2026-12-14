@@ -535,8 +535,32 @@
                                       (q/rat-eq (qm/rat-mat-ref p 1 1) (qx "-73/49"))))
                        ((r/Err _e) nil)))))))
 
+;; M10: near-one dec-log10, trailing-zero/long-tail dec-ln, and trailing-zero dec-pow stay O(p) instead of O(N^3).
+(def- m10-checks () -> (list (pair str bool))
+  (let* ((ctx (d/dec-ctx-default))
+         (lim (d/dec-limits-default))
+         (px (lambda ((s str)) -> d/Dec (match (d/dec-parse-exact lim s) ((r/Ok v) v) ((r/Err _e) (d/dec-zero)))))
+         (ok-sci (lambda ((res (r/Result d/Dec str)) (want str)) -> bool
+                   (match res ((r/Ok v) (equal (d/dec-to-sci v) want)) ((r/Err _e) nil))))
+         (x-log-p (px (cat "1." (rep "0" 19998) "1")))
+         (x-log-m (px (cat "0." (rep "9" 19999))))
+         (x-ln-tz (px (cat "1." (rep "0" 9998) "1" (rep "0" 10000))))
+         (x-ln-tl (px (cat "1." (rep "0" 3999) "1" (rep "0" 14999) "1")))
+         (x-pow-tz (px (cat "1.00001" (rep "0" 15000))))
+         (y-half (px "1.5")))
+    (list (cons "dec-log10(1 + 1e-19999) matches Python in ms"
+                (ok-sci (d/dec-log10 ctx x-log-p) "4.342944819032518276511289189E-20000"))
+          (cons "dec-log10(1 - 1e-19999) matches Python in ms"
+                (ok-sci (d/dec-log10 ctx x-log-m) "-4.342944819032518276511289189E-20000"))
+          (cons "dec-ln(1 + 1e-9999 with 10000 trailing zeros) stays O(log N)"
+                (ok-sci (d/dec-ln ctx x-ln-tz) "1.000000000000000000000000000E-9999"))
+          (cons "dec-ln(1 + 1e-4000 + 1e-19000) truncates tail cleanly"
+                (ok-sci (d/dec-ln ctx x-ln-tl) "1.000000000000000000000000000E-4000"))
+          (cons "dec-pow(1.00001 with 15000 trailing zeros, 1.5) succeeds with Python parity"
+                (ok-sci (d/dec-pow ctx x-pow-tz y-half) "1.000015000037499937500234374")))))
+
 ;; The finding identifiers in order.
-(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6" "M7" "M8" "M9"))
+(def- ids () -> (list str) (list "C1" "C2" "C3" "H1" "H2" "H3" "H4" "H5" "H6" "H7" "M1" "M2" "M3" "M4" "M5" "M6" "M7" "M8" "M9" "M10"))
 
 ;; The checks of one finding.
 (def- group ((id str)) -> (list (pair str bool))
@@ -544,7 +568,7 @@
         ((equal id "H2") (h2-checks)) ((equal id "H3") (h3-checks)) ((equal id "H4") (h4-checks)) ((equal id "H5") (h5-checks))
         ((equal id "H6") (h6-checks)) ((equal id "H7") (h7-checks)) ((equal id "M1") (m1-checks)) ((equal id "M2") (m2-checks))
         ((equal id "M3") (m3-checks)) ((equal id "M4") (m4-checks)) ((equal id "M5") (m5-checks)) ((equal id "M6") (m6-checks))
-        ((equal id "M7") (m7-checks)) ((equal id "M8") (m8-checks)) ((equal id "M9") (m9-checks)) (t nil)))
+        ((equal id "M7") (m7-checks)) ((equal id "M8") (m8-checks)) ((equal id "M9") (m9-checks)) ((equal id "M10") (m10-checks)) (t nil)))
 
 ;; Runs one finding's group under xa-try with a time bound; returns the number of failures.
 (def- run-group ((id str) (bound-ms i64)) -> i64 (!io !try)

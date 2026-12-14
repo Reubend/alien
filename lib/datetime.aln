@@ -746,7 +746,8 @@
   ;; Inline date-packed-add-months on a valid packed date (>= 0); specializes compile-time deltas in [-11..11].
   (defmacro date-packed-add-months-m (pd delta)
     (cond
-      ((and (numberp delta) (= delta 0)) pd)
+      ((and (numberp delta) (= delta 0))
+       `(let ((pd# ,pd)) (if (fx< pd# 0) -1 pd#)))
       ((and (numberp delta) (> delta 0) (<= delta 11))
        `(let ((pd# ,pd))
           (if (fx< pd# 0) -1
