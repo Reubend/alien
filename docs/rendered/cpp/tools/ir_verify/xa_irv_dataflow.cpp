@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 184 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 186 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4928,23 +4928,32 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair right before the jcc at `i0`,
-/// returning `(values k kill-mask)` where `k` is the flag-setting instruction index and `kill-mask` masks out `f`.
+/// Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair or lone `(140 cc f)` (as rewritten
+/// by `xor32 + cmp + setcc`) right before the jcc at `i0`, returning `(values k kill-mask)` where `k` is the
+/// flag-setting instruction index and `kill-mask` masks out `f`.
 [[nodiscard]] std::tuple<int64_t, int64_t> xav_fx_guard_pre_jcc(XaiInstVec imap, int64_t s, int64_t i0) {
   const auto k1 = al_fx_sub(i0, int64_t{1});
-  if (al_fx_sub(i0, int64_t{3}) >= s) {
-    const auto a = al_at(imap, k1);
-    const auto b = al_at(imap, al_fx_sub(i0, int64_t{2}));
-    if ((al_head(a) == int64_t{141}) &&
-      al_is_int(al_nth(int64_t{1}, a)) &&
-      (al_nth(int64_t{1}, a) >= int64_t{0}) &&
-      (al_nth(int64_t{1}, a) < int64_t{16}) &&
-      (al_head(b) == int64_t{140}) &&
-      al_equal(al_nth(int64_t{2}, b), al_nth(int64_t{1}, a))) {
-      return std::make_tuple(al_fx_sub(i0, int64_t{3}), xav_bitm(al_nth(int64_t{1}, a)));
-    } else {
-      return std::make_tuple(k1, int64_t{0});
-    }
+  if ((al_fx_sub(i0, int64_t{3}) >= s) &&
+    al_truthy([&]() -> AlVal {
+      const auto a = al_at(imap, k1);
+      const auto b = al_at(imap, al_fx_sub(i0, int64_t{2}));
+      return ((al_head(a) == int64_t{141}) &&
+        al_is_int(al_nth(int64_t{1}, a)) &&
+        (al_nth(int64_t{1}, a) >= int64_t{0}) &&
+        (al_nth(int64_t{1}, a) < int64_t{16}) &&
+        (al_head(b) == int64_t{140}) &&
+        al_equal(al_nth(int64_t{2}, b), al_nth(int64_t{1}, a)));
+    }())) {
+    return std::make_tuple(al_fx_sub(i0, int64_t{3}), xav_bitm(al_nth(int64_t{1}, al_at(imap, k1))));
+  } else if ((al_fx_sub(i0, int64_t{2}) >= s) &&
+    al_truthy([&]() -> AlVal {
+      const auto a = al_at(imap, k1);
+      return ((al_head(a) == int64_t{140}) &&
+        al_is_int(al_nth(int64_t{2}, a)) &&
+        (al_nth(int64_t{2}, a) >= int64_t{0}) &&
+        (al_nth(int64_t{2}, a) < int64_t{16}));
+    }())) {
+    return std::make_tuple(al_fx_sub(i0, int64_t{2}), xav_bitm(al_nth(int64_t{2}, al_at(imap, k1))));
   } else {
     return std::make_tuple(k1, int64_t{0});
   }
@@ -4991,6 +5000,109 @@ template <typename C> inline auto al_reverse(const C& xs) {
           } else {
             return al_list(s1);
           }
+        }
+      }
+    }
+  }
+}
+
+/// Scan backward in `[s, j]` from `(28 f f)` / `(10 f 0)` for `(13 tr 7) (140 "e"|"ne" f) (141 f)`, skipping only
+/// pure non-`f`-writing ops and aligned 8-byte `[rbp-k]` stores (recording every overwritten slot in `killed`).
+// local
+[[nodiscard]] std::tuple<int64_t, int64_t, std::string, XaiIntList> xav_fx_flag_slot_find(XaiInstVec imap, int64_t s, int64_t j, int64_t f, XaiIntList killed) {
+  if (al_fx_sub(j, int64_t{2}) < s) {
+    return std::make_tuple(int64_t{-1}, int64_t{-1}, "", nullptr);
+  } else {
+    const auto ins = al_at(imap, j);
+    const auto op = al_head(ins);
+    if ((op == int64_t{141}) && al_equal(al_nth(int64_t{1}, ins), f)) {
+      const auto b = al_at(imap, al_fx_sub(j, int64_t{1}));
+      const auto c = al_at(imap, al_fx_sub(j, int64_t{2}));
+      if ((al_head(b) == int64_t{140}) &&
+        al_equal(al_nth(int64_t{2}, b), f) &&
+        (al_equal(al_nth(int64_t{1}, b), "e") || al_equal(al_nth(int64_t{1}, b), "ne")) &&
+        (al_head(c) == int64_t{13}) &&
+        al_equal(al_nth(int64_t{2}, c), int64_t{7}) &&
+        al_is_int(al_nth(int64_t{1}, c)) &&
+        (al_nth(int64_t{1}, c) >= int64_t{0}) &&
+        (al_nth(int64_t{1}, c) < int64_t{16}) &&
+        (!(al_nth(int64_t{1}, c) == int64_t{5}))) {
+        return std::make_tuple(al_fx_sub(j, int64_t{2}), al_nth(int64_t{1}, c), al_nth(int64_t{1}, b), killed);
+      } else {
+        return std::make_tuple(int64_t{-1}, int64_t{-1}, "", nullptr);
+      }
+    } else if (((op == int64_t{3}) || (op == int64_t{142})) && (al_nth(int64_t{1}, ins) == int64_t{5})) {
+      const auto off = al_nth(int64_t{2}, ins);
+      if (al_is_int(off) && ((off & int64_t{7}) == int64_t{0}) && (off <= int64_t{-16})) {
+        return xav_fx_flag_slot_find(imap, s, al_fx_sub(j, int64_t{1}), f, al_cons(off, killed));
+      } else {
+        return std::make_tuple(int64_t{-1}, int64_t{-1}, "", nullptr);
+      }
+    } else if (xav_fx_slot_skip_p(ins, f)) {
+      return xav_fx_flag_slot_find(imap, s, al_fx_sub(j, int64_t{1}), f, killed);
+    } else {
+      return std::make_tuple(int64_t{-1}, int64_t{-1}, "", nullptr);
+    }
+  }
+}
+
+/// Identify a materialized-flag fixnum slot guard `(2 tr 5 off) ... (13 tr 7) (140 "e"|"ne" f) (141 f) [pure/other-slot]
+/// (28 f f | 10 f 0) (5|6 "e"|"ne" tgt)` ending block `[s, e)`, returning `(values fl-blk slots)` with exact polarity.
+[[nodiscard]] std::tuple<int64_t, XaiIntList> xav_fx_flag_slot_edge(XaiInstVec imap, int64_t s, int64_t e, XaiStrIntMap l2b, int64_t fall_blk) {
+  const auto i0 = al_fx_sub(e, int64_t{1});
+  if (al_fx_sub(i0, int64_t{4}) < s) {
+    return std::make_tuple(int64_t{-1}, nullptr);
+  } else {
+    const auto ins0 = al_at(imap, i0);
+    const auto op0 = al_head(ins0);
+    const auto ins1 = al_at(imap, al_fx_sub(i0, int64_t{1}));
+    const auto op1 = al_head(ins1);
+    const auto f = [&]() -> AlVal {
+      if ((op1 == int64_t{28}) &&
+        al_is_int(al_nth(int64_t{1}, ins1)) &&
+        al_equal(al_nth(int64_t{1}, ins1), al_nth(int64_t{2}, ins1))) {
+        return al_nth(int64_t{1}, ins1);
+      } else if ((op1 == int64_t{10}) &&
+        al_is_int(al_nth(int64_t{1}, ins1)) &&
+        al_equal(al_nth(int64_t{2}, ins1), int64_t{0})) {
+        return al_nth(int64_t{1}, ins1);
+      } else {
+        return int64_t{-1};
+      }
+    }();
+    if ((!((op0 == int64_t{5}) || (op0 == int64_t{6}))) ||
+      (!(al_equal(al_nth(int64_t{1}, ins0), "e") || al_equal(al_nth(int64_t{1}, ins0), "ne"))) ||
+      (f < int64_t{0}) ||
+      (f >= int64_t{16}) ||
+      (f == int64_t{5})) {
+      return std::make_tuple(int64_t{-1}, nullptr);
+    } else {
+      const auto [k, tr, cc_s, killed] = xav_fx_flag_slot_find(imap, s, al_fx_sub(i0, int64_t{2}), f, nullptr);
+      if (k <= s) {
+        return std::make_tuple(int64_t{-1}, nullptr);
+      } else {
+        const auto cc = al_nth(int64_t{1}, ins0);
+        const auto tgt = al_nth(int64_t{2}, ins0);
+        const auto tk = xav_lbl_key(tgt);
+        const auto fall_p = (al_equal(cc_s, "e") ? al_equal(cc, "e") : al_equal(cc, "ne"));
+        const auto fl_blk = [&]() -> AlVal {
+          if (al_truthy(fall_p)) {
+            if (al_truthy(xav_trap_label_p(tgt)) || (al_has(l2b, tk) && (!(al_get(l2b, tk) == fall_blk)))) {
+              return fall_blk;
+            } else {
+              return int64_t{-1};
+            }
+          } else if (al_has(l2b, tk) && (!(al_get(l2b, tk) == fall_blk))) {
+            return al_get(l2b, tk);
+          } else {
+            return int64_t{-1};
+          }
+        }();
+        const auto s1 = al_if((fl_blk < int64_t{0}), [&]() { return nullptr; }, [&]() { return xav_fx_guard_slot_scan(imap, s, al_fx_sub(k, int64_t{1}), tr, killed); });
+        if (al_is_null(s1)) {
+          return std::make_tuple(int64_t{-1}, nullptr);
+        } else {
+          return std::make_tuple(fl_blk, al_list(s1));
         }
       }
     }

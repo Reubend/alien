@@ -5774,7 +5774,9 @@ private fun xaAirR17usFixWord(op: Any?, defM: Any?): Any? {
         val iop = if (ins == null) "" else xaAirInstOp(ins).toString()
         val ias = if (ins == null) null else xaAirInstArgs(ins)
         when {
-            (iop == "l.fix.word" && xaListLen(ias) == 1L) -> {
+            (iop == "l.fix.word" &&
+                xaListLen(ias) == 1L &&
+                (xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) != null) -> {
                 return nth(0L, ias)
             }
             (iop == "h.const" &&

@@ -6196,7 +6196,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto d = al_nth(int64_t{2}, x);
       if (d == off) {
         return true;
-      } else if ((d >= al_fx_sub(off, int64_t{7})) && (d <= al_fx_add(off, int64_t{7}))) {
+      } else if ((d == int64_t{-8}) ||
+        ((d >= al_fx_sub(off, int64_t{7})) && (d <= al_fx_add(off, int64_t{7})))) {
         return nullptr;
       } else {
         return xa_be_x64_up_dead_rbp_st_p(off, al_tail(xs), al_fx_sub(fuel, int64_t{1}));

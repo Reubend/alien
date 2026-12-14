@@ -5027,7 +5027,7 @@ xa_be_x64_up_dead_rbp_st_p(Off, Xs, Fuel) ->
                     true -> D = al_nth(2, X),
                     case (D =:= Off) of
                         true -> true;
-                        false -> case ((D >= al_wrap((Off - 7))) andalso (D =< al_wrap((Off + 7)))) of
+                        false -> case ((D =:= -8) orelse ((D >= al_wrap((Off - 7))) andalso (D =< al_wrap((Off + 7))))) of
                             true -> nil;
                             false -> xa_be_x64_up_dead_rbp_st_p(Off, al_cdr(Xs), al_wrap((Fuel - 1)))
                         end

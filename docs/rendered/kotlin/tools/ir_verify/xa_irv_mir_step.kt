@@ -3748,11 +3748,12 @@ fun xavAmirMakeEdgesFx(succs: XaiIntList, st: XaiAmirSt, fallBlk: Long, fxBlk: L
         val doFx1 = (!(fxMask == 0L) && sb == fxBlk)
         val doZ = (!(zMask == 0L) && sb == zBlk)
         val doFx = (doFx1 != null || doZ != null)
+        val doSl0 = (fxMask == 0L && sb == fxBlk && fxSlot != null)
         val em = (if (doFx1 != null) fxMask else 0L) or (if (doZ != null) zMask else 0L)
         val doCp = (catchFallP && sb == fallBlk)
         val doMv = (mvFallP && sb == fallBlk)
         val est = run {
-            if (doFx != null || doCp != null || doMv != null) {
+            if (doFx != null || doSl0 != null || doCp != null || doMv != null) {
                 val fl0 = st[2]
                 val fl1 = if (doCp != null) xavFlagSet(fl0, 2048L) else fl0
                 val nfl = if (doMv != null) xavFlagSet(fl1, 4096L) else fl1
@@ -3770,10 +3771,13 @@ fun xavAmirMakeEdgesFx(succs: XaiIntList, st: XaiAmirSt, fallBlk: Long, fxBlk: L
                         aux
                     }
                 }
+                val doRsl = (((doFx1 != null && !(fvm == 0L)) || doSl0 != null) &&
+                    fxSlot != null &&
+                    (xavFlagPm(fl0, 1L)) != null)
                 val nnfx0 = if (doFx != null) xavNfxClrMask(st[9], fvm) else st[9]
-                val nnfx = if (doFx1 != null && !(fvm == 0L) && fxSlot != null && (xavFlagPm(fl0, 1L)) != null) xavNilsmClrSlots(if (pairp(fxSlot)) fxSlot else listOf(fxSlot), nnfx0) else nnfx0
+                val nnfx = if (doRsl != null) xavNilsmClrSlots(if (pairp(fxSlot)) fxSlot else listOf(fxSlot), nnfx0) else nnfx0
                 val nvk = if (doFx != null) xavVkFxMaskLoop(st[5], fvm, 0L) else st[5]
-                val nrs = if (doFx1 != null && !(fvm == 0L) && fxSlot != null && (xavFlagPm(fl0, 1L)) != null) xavAmirRefineFxSlots(if (pairp(fxSlot)) fxSlot else listOf(fxSlot), st[6]) else st[6]
+                val nrs = if (doRsl != null) xavAmirRefineFxSlots(if (pairp(fxSlot)) fxSlot else listOf(fxSlot), st[6]) else st[6]
                 val ncd0 = run {
                     val cd = st[13]
                     if (doMv != null && !((cd and 262L) == 0L)) {
@@ -4047,18 +4051,23 @@ private fun xavAmirBlkDesc(b: Long, nb: Long, bmap: XaiBlkVec, imap: XaiInstVec,
         if (jinfo == "jtbl-err") {
             return Pair(null, fnName + ": jump-table dispatch " + dispTlbl.toString() + " failed bounds-site match")
         } else {
-            val (fxBlk, fxMask, zBlk, zMask) = run {
+            val (fxBlk, fxMask, zBlk, zMask, fxSlots) = run {
                 val pre = if (eqM.size == 0L) null else eqM[b]
                 val (gb, gm) = xavFxGuardEdge(imap, s, e, l2b, nb1, if (pairp(pre)) nth(0L, pre) else null)
                 val (zb, zm) = xavZeroGuardEdge(imap, s, e, l2b, nb1, if (pairp(pre)) nth(0L, pre) else null)
                 if (gb >= 0L) {
-                    listOf(gb, gm, zb, zm)
+                    listOf(gb, gm, zb, zm, xavFxGuardSlot(imap, s, e))
                 } else {
                     val (ib, im) = xavImplGuardEdge(imap, s, e, l2b, nb1, if (pairp(pre)) nth(1L, pre) else null)
                     if (ib >= 0L) {
-                        listOf(ib, im, zb, zm)
+                        listOf(ib, im, zb, zm, xavFxGuardSlot(imap, s, e))
                     } else {
-                        listOf(zb, zm, -1L, 0L)
+                        val (fb, fsl) = xavFxFlagSlotEdge(imap, s, e, l2b, nb1)
+                        if (fb >= 0L) {
+                            listOf(fb, 0L, zb, zm, fsl)
+                        } else {
+                            listOf(zb, zm, -1L, 0L, if (zb < 0L) null else xavFxGuardSlot(imap, s, e))
+                        }
                     }
                 }
             }
@@ -4076,7 +4085,7 @@ private fun xavAmirBlkDesc(b: Long, nb: Long, bmap: XaiBlkVec, imap: XaiInstVec,
                 fxMask,
                 zBlk,
                 zMask,
-                if (fxBlk < 0L) null else xavFxGuardSlot(imap, s, e),
+                fxSlots,
                 ubBlk,
                 ubReg,
                 ubLim,

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 32 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 34 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -304,6 +304,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] std::vector<AlVal> xav_pol_neg_bsx_nz_prespill_cases();
 [[nodiscard]] std::vector<AlVal> xav_t2_pos_r1074_loop_phi_cases();
 [[nodiscard]] std::vector<AlVal> xav_t2_neg_r1074_loop_phi_cases();
+[[nodiscard]] std::vector<AlVal> xav_pol_pos_fx_flag_slot_cases();
+[[nodiscard]] std::vector<AlVal> xav_pol_neg_fx_flag_slot_cases();
 
 /// Negative security regressions attacking NHR r12/r13 dominance, fake mid-stream headers, trap/unwind calls while
 /// r12/r13 borrowed, offset-0 saves, indirect rsp-aliased slot overwrites, and symbol shadowing.
@@ -4786,7 +4788,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ),
       "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
     )
-  ), al_append(xav_pol_neg_bsx_fpx_cases(), al_append(xav_pol_neg_t2_wrs_zgrd_cases(), al_append(xav_t2_neg_r1074_loop_phi_cases(), xav_pol_neg_bsx_nz_prespill_cases()))));
+  ), al_append(xav_pol_neg_bsx_fpx_cases(), al_append(xav_pol_neg_t2_wrs_zgrd_cases(), al_append(xav_t2_neg_r1074_loop_phi_cases(), al_append(xav_pol_neg_bsx_nz_prespill_cases(), xav_pol_neg_fx_flag_slot_cases())))));
 }
 
 /// Negative controls for raw-mv `rt_x64_wr_slow`/`$f64` clobber seeding and `xav-zero-guard-shape` flag/cc bounds.
@@ -6288,7 +6290,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       )
     )
-  ), al_append(xav_pol_pos_bsx_fpx_cases(), al_append(xav_pol_pos_t2_wrs_zgrd_cases(), al_append(xav_t2_pos_r1074_loop_phi_cases(), xav_pol_pos_bsx_nz_prespill_cases()))));
+  ), al_append(xav_pol_pos_bsx_fpx_cases(), al_append(xav_pol_pos_t2_wrs_zgrd_cases(), al_append(xav_t2_pos_r1074_loop_phi_cases(), al_append(xav_pol_pos_bsx_nz_prespill_cases(), xav_pol_pos_fx_flag_slot_cases())))));
 }
 
 /// Positive regressions for raw-mv `rt_x64_wr_slow`/`rax-only`/`cca-set`/`setcc+movzx` seeding, `rt_x64_wr_slow`
@@ -7788,6 +7790,166 @@ template <typename C> inline auto al_reverse(const C& xs) {
       nullptr,
       xav_t2_r1074_loop_phi_dump(al_sym("two-calls")),
       "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
+    ),
+  };
+}
+
+/// Positive regression for `xav-fx-flag-slot-edge`: `mov rax, [rbp-56]; test al, 7; sete al; movzx rax, al;
+/// [nil-init other slots]; test rax, rax; je fail` refines `[rbp-56]` (initially `'nfx`) as a proven fixnum on fallthrough.
+// local
+[[nodiscard]] std::vector<AlVal> xav_pol_pos_fx_flag_slot_cases() {
+  return std::vector<AlVal>{
+    al_list(
+      "fx-flag-slot-pos-intervening-nil-store",
+      nullptr,
+      xav_pol_dump(
+        "xfn_ffsp1",
+        int64_t{2},
+        sexp(
+          sexp(int64_t{0}, "xfn_ffsp1"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{2}),
+          sexp(int64_t{18}, int64_t{3}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-56}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-56}),
+          sexp(int64_t{13}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{140}, "e", int64_t{0}),
+          sexp(int64_t{141}, int64_t{0}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-48}, int64_t{7}),
+          sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{5}, "e", int64_t{9730}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{5}, int64_t{-56}),
+          sexp(int64_t{14}, int64_t{2}, int64_t{1}, int64_t{8}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}),
+          sexp(int64_t{9}, "rt_b_cons"),
+          sexp(int64_t{0}, int64_t{9730}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
+  };
+}
+
+/// Adversarial negative regressions for `xav-fx-flag-slot-edge`: intervening overwrite of the tested slot,
+/// wrong `setne`+`je` polarity, and clobber of the materialized flag register must all reject with R1 violation.
+// local
+[[nodiscard]] std::vector<AlVal> xav_pol_neg_fx_flag_slot_cases() {
+  return std::vector<AlVal>{
+    al_list(
+      "fx-flag-slot-neg-intervening-overwrite",
+      nullptr,
+      xav_pol_dump(
+        "xfn_ffsn1",
+        int64_t{2},
+        sexp(
+          sexp(int64_t{0}, "xfn_ffsn1"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{2}),
+          sexp(int64_t{18}, int64_t{3}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+          sexp(int64_t{4}, int64_t{6}, int64_t{7}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-56}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-56}),
+          sexp(int64_t{13}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{140}, "e", int64_t{0}),
+          sexp(int64_t{141}, int64_t{0}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-56}, int64_t{6}),
+          sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{5}, "e", int64_t{9731}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{5}, int64_t{-56}),
+          sexp(int64_t{14}, int64_t{2}, int64_t{1}, int64_t{8}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}),
+          sexp(int64_t{9}, "rt_b_cons"),
+          sexp(int64_t{0}, int64_t{9731}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "R1 violation"
+    ),
+    al_list(
+      "fx-flag-slot-neg-wrong-polarity",
+      nullptr,
+      xav_pol_dump(
+        "xfn_ffsn2",
+        int64_t{2},
+        sexp(
+          sexp(int64_t{0}, "xfn_ffsn2"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{2}),
+          sexp(int64_t{18}, int64_t{3}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-56}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-56}),
+          sexp(int64_t{13}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{140}, "ne", int64_t{0}),
+          sexp(int64_t{141}, int64_t{0}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-48}, int64_t{7}),
+          sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{5}, "e", int64_t{9732}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{5}, int64_t{-56}),
+          sexp(int64_t{14}, int64_t{2}, int64_t{1}, int64_t{8}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}),
+          sexp(int64_t{9}, "rt_b_cons"),
+          sexp(int64_t{0}, int64_t{9732}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "R1 violation"
+    ),
+    al_list(
+      "fx-flag-slot-neg-flag-clobbered",
+      nullptr,
+      xav_pol_dump(
+        "xfn_ffsn3",
+        int64_t{2},
+        sexp(
+          sexp(int64_t{0}, "xfn_ffsn3"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{2}),
+          sexp(int64_t{18}, int64_t{3}),
+          sexp(int64_t{20}, int64_t{7}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{64}),
+          sexp(int64_t{142}, int64_t{5}, int64_t{-56}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-56}),
+          sexp(int64_t{13}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{140}, "e", int64_t{0}),
+          sexp(int64_t{141}, int64_t{0}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{1}),
+          sexp(int64_t{28}, int64_t{0}, int64_t{0}),
+          sexp(int64_t{5}, "e", int64_t{9733}),
+          sexp(int64_t{2}, int64_t{1}, int64_t{5}, int64_t{-56}),
+          sexp(int64_t{14}, int64_t{2}, int64_t{1}, int64_t{8}),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}),
+          sexp(int64_t{9}, "rt_b_cons"),
+          sexp(int64_t{0}, int64_t{9733}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{2}, int64_t{3}, int64_t{5}, int64_t{-16}),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "R1 violation"
     ),
   };
 }

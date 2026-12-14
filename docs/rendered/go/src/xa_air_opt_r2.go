@@ -9819,13 +9819,14 @@ func xaAirR2u64Fit61UnboxFn(fn any) any {
 	}
 }
 
-// Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+// Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))` with `(attr tag0 t)`, else nil.
 // local
 func xaAirR2u64FixwSrc(defM any, vn any) any {
 	e := alGet(defM, vn)
 	if (pairp(e) &&
 		(!(alTail(e) == nil)) &&
 		alEqual(xaAirOptLicmOpstr(xaAirInstOp(alTail(e))), "l.fix.word") &&
+		alTruthy(xaAirVHasAttrP(xaAirInstAttrs(alTail(e)), "tag0")) &&
 		pairp(xaAirInstArgs(alTail(e))) &&
 		alEq(xaAirVOpTag(alHead(xaAirInstArgs(alTail(e)))), alSym("var"))) {
 		return xaAirVOpArg1(alHead(xaAirInstArgs(alTail(e))))

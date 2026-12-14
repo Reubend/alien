@@ -3219,11 +3219,12 @@ function xavAmirMakeEdgesFx(succs, st, fallBlk, fxBlk, fxMask, fxSlot, zBlk, zMa
     const doFx1 = (al_bool((!(fxMask === 0n))) && al_bool((sb === fxBlk)));
     const doZ = (al_bool((!(zMask === 0n))) && al_bool((sb === zBlk)));
     const doFx = (al_truthy(doFx1) ? doFx1 : doZ);
+    const doSl0 = (al_bool((fxMask === 0n)) && (al_bool((sb === fxBlk)) && al_bool((!(fxSlot === null)))));
     const em = ((al_truthy(doFx1) ? fxMask : 0n) | (al_truthy(doZ) ? zMask : 0n));
     const doCp = (al_truthy(catchFallP) ? al_bool((sb === fallBlk)) : null);
     const doMv = (al_truthy(mvFallP) ? al_bool((sb === fallBlk)) : null);
     const est = (
-      (al_truthy(doFx) || al_truthy(doCp) || al_truthy(doMv))
+      (al_truthy(doFx) || al_truthy(doSl0) || al_truthy(doCp) || al_truthy(doMv))
         ? (() => {
           const fl0 = al_at(st, 2n);
           const fl1 = (al_truthy(doCp) ? xavFlagSet(fl0, 2048n) : fl0);
@@ -3236,15 +3237,16 @@ function xavAmirMakeEdgesFx(succs, st, fallBlk, fxBlk, fxMask, fxSlot, zBlk, zMa
               ? xavAmirPackAux((aux & 65535n), (((aux >> 16n) & 65535n) | fvm), (((aux >> 32n) & 65535n) & nfxm))
               : aux
           );
-          const nnfx0 = (al_truthy(doFx) ? xavNfxClrMask(al_at(st, 9n), fvm) : al_at(st, 9n));
-          const nnfx = (
-            (al_truthy(doFx1) && (!(fvm === 0n)) && (!(fxSlot === null)) && al_truthy(xavFlagPm(fl0, 1n)))
-              ? xavNilsmClrSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), nnfx0)
-              : nnfx0
+          const doRsl = (
+            al_truthy(al_or((al_truthy(doFx1) ? al_bool((!(fvm === 0n))) : null), () => doSl0))
+              ? ((!(fxSlot === null)) ? xavFlagPm(fl0, 1n) : null)
+              : null
           );
+          const nnfx0 = (al_truthy(doFx) ? xavNfxClrMask(al_at(st, 9n), fvm) : al_at(st, 9n));
+          const nnfx = (al_truthy(doRsl) ? xavNilsmClrSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), nnfx0) : nnfx0);
           const nvk = (al_truthy(doFx) ? xavVkFxMaskLoop(al_at(st, 5n), fvm, 0n) : al_at(st, 5n));
           const nrs = (
-            (al_truthy(doFx1) && (!(fvm === 0n)) && (!(fxSlot === null)) && al_truthy(xavFlagPm(fl0, 1n)))
+            al_truthy(doRsl)
               ? xavAmirRefineFxSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), al_at(st, 6n))
               : al_at(st, 6n)
           );
@@ -3513,18 +3515,23 @@ function xavAmirBlkDesc(b, nb, bmap, imap, llist, l2b, fnName, hasJtblMeta, jtbl
     if (al_eq(jinfo, sym("jtbl-err"))) {
       return [null, (fnName + ": jump-table dispatch " + al_str(dispTlbl) + " failed bounds-site match")];
     } else {
-      const [fxBlk, fxMask, zBlk, zMask] = (() => {
+      const [fxBlk, fxMask, zBlk, zMask, fxSlots] = (() => {
   const pre = ((al_len(eqM) === 0n) ? null : (eqM.get(b) ?? null));
   const [gb, gm] = xavFxGuardEdge(imap, s, e, l2b, nb1, (pairp(pre) ? nth(0n, pre) : null));
   const [zb, zm] = xavZeroGuardEdge(imap, s, e, l2b, nb1, (pairp(pre) ? nth(0n, pre) : null));
   if ((gb >= 0n)) {
-    return [gb, gm, zb, zm];
+    return [gb, gm, zb, zm, xavFxGuardSlot(imap, s, e)];
   } else {
     const [ib, im] = xavImplGuardEdge(imap, s, e, l2b, nb1, (pairp(pre) ? nth(1n, pre) : null));
     if ((ib >= 0n)) {
-      return [ib, im, zb, zm];
+      return [ib, im, zb, zm, xavFxGuardSlot(imap, s, e)];
     } else {
-      return [zb, zm, -1n, 0n];
+      const [fb, fsl] = xavFxFlagSlotEdge(imap, s, e, l2b, nb1);
+      if ((fb >= 0n)) {
+        return [fb, 0n, zb, zm, fsl];
+      } else {
+        return [zb, zm, -1n, 0n, ((zb < 0n) ? null : xavFxGuardSlot(imap, s, e))];
+      }
     }
   }
 })();
@@ -3542,7 +3549,7 @@ function xavAmirBlkDesc(b, nb, bmap, imap, llist, l2b, fnName, hasJtblMeta, jtbl
         fxMask,
         zBlk,
         zMask,
-        ((fxBlk < 0n) ? null : xavFxGuardSlot(imap, s, e)),
+        fxSlots,
         ubBlk,
         ubReg,
         ubLim,

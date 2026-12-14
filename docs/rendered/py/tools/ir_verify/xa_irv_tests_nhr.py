@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 32 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 34 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3520,7 +3520,10 @@ def xav_pol_neg_t2_rmv_cases() -> list[Any]:
             xav_pol_neg_bsx_fpx_cases(),
             append(
                 xav_pol_neg_t2_wrs_zgrd_cases(),
-                append(xav_t2_neg_r1074_loop_phi_cases(), xav_pol_neg_bsx_nz_prespill_cases())
+                append(
+                    xav_t2_neg_r1074_loop_phi_cases(),
+                    append(xav_pol_neg_bsx_nz_prespill_cases(), xav_pol_neg_fx_flag_slot_cases())
+                )
             )
         )
     )
@@ -4832,7 +4835,10 @@ def xav_pol_pos_s1_nhr_fphdr_cases() -> list[Any]:
             xav_pol_pos_bsx_fpx_cases(),
             append(
                 xav_pol_pos_t2_wrs_zgrd_cases(),
-                append(xav_t2_pos_r1074_loop_phi_cases(), xav_pol_pos_bsx_nz_prespill_cases())
+                append(
+                    xav_t2_pos_r1074_loop_phi_cases(),
+                    append(xav_pol_pos_bsx_nz_prespill_cases(), xav_pol_pos_fx_flag_slot_cases())
+                )
             )
         )
     )
@@ -6184,6 +6190,164 @@ def xav_t2_neg_r1074_loop_phi_cases() -> list[Any]:
             None,
             xav_t2_r1074_loop_phi_dump(sym("two-calls")),
             "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
+        ]
+    ]
+
+# Positive regression for `xav-fx-flag-slot-edge`: `mov rax, [rbp-56]; test al, 7; sete al; movzx rax, al;
+# [nil-init other slots]; test rax, rax; je fail` refines `[rbp-56]` (initially `'nfx`) as a proven fixnum on fallthrough.
+# local
+def xav_pol_pos_fx_flag_slot_cases() -> list[Any]:
+    return [
+        [
+            "fx-flag-slot-pos-intervening-nil-store",
+            None,
+            xav_pol_dump(
+                "xfn_ffsp1",
+                2,
+                [
+                    [0, "xfn_ffsp1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 2],
+                    [18, 3],
+                    [20, 7],
+                    [12, 4, 64],
+                    [142, 5, -56, 7],
+                    [2, 0, 5, -56],
+                    [13, 0, 7],
+                    [140, "e", 0],
+                    [141, 0],
+                    [142, 5, -48, 7],
+                    [28, 0, 0],
+                    [5, "e", 9730],
+                    [2, 1, 5, -56],
+                    [14, 2, 1, 8],
+                    [3, 5, -24, 2],
+                    [9, "rt_b_cons"],
+                    [0, 9730],
+                    [4, 0, 7],
+                    [2, 3, 5, -16],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            )
+        ]
+    ]
+
+# Adversarial negative regressions for `xav-fx-flag-slot-edge`: intervening overwrite of the tested slot,
+# wrong `setne`+`je` polarity, and clobber of the materialized flag register must all reject with R1 violation.
+# local
+def xav_pol_neg_fx_flag_slot_cases() -> list[Any]:
+    return [
+        [
+            "fx-flag-slot-neg-intervening-overwrite",
+            None,
+            xav_pol_dump(
+                "xfn_ffsn1",
+                2,
+                [
+                    [0, "xfn_ffsn1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 2],
+                    [18, 3],
+                    [20, 7],
+                    [12, 4, 64],
+                    [4, 6, 7],
+                    [3, 5, -56, 7],
+                    [2, 0, 5, -56],
+                    [13, 0, 7],
+                    [140, "e", 0],
+                    [141, 0],
+                    [3, 5, -56, 6],
+                    [28, 0, 0],
+                    [5, "e", 9731],
+                    [2, 1, 5, -56],
+                    [14, 2, 1, 8],
+                    [3, 5, -24, 2],
+                    [9, "rt_b_cons"],
+                    [0, 9731],
+                    [4, 0, 7],
+                    [2, 3, 5, -16],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "R1 violation"
+        ],
+        [
+            "fx-flag-slot-neg-wrong-polarity",
+            None,
+            xav_pol_dump(
+                "xfn_ffsn2",
+                2,
+                [
+                    [0, "xfn_ffsn2"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 2],
+                    [18, 3],
+                    [20, 7],
+                    [12, 4, 64],
+                    [142, 5, -56, 7],
+                    [2, 0, 5, -56],
+                    [13, 0, 7],
+                    [140, "ne", 0],
+                    [141, 0],
+                    [142, 5, -48, 7],
+                    [28, 0, 0],
+                    [5, "e", 9732],
+                    [2, 1, 5, -56],
+                    [14, 2, 1, 8],
+                    [3, 5, -24, 2],
+                    [9, "rt_b_cons"],
+                    [0, 9732],
+                    [4, 0, 7],
+                    [2, 3, 5, -16],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "R1 violation"
+        ],
+        [
+            "fx-flag-slot-neg-flag-clobbered",
+            None,
+            xav_pol_dump(
+                "xfn_ffsn3",
+                2,
+                [
+                    [0, "xfn_ffsn3"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 2],
+                    [18, 3],
+                    [20, 7],
+                    [12, 4, 64],
+                    [142, 5, -56, 7],
+                    [2, 0, 5, -56],
+                    [13, 0, 7],
+                    [140, "e", 0],
+                    [141, 0],
+                    [4, 0, 1],
+                    [28, 0, 0],
+                    [5, "e", 9733],
+                    [2, 1, 5, -56],
+                    [14, 2, 1, 8],
+                    [3, 5, -24, 2],
+                    [9, "rt_b_cons"],
+                    [0, 9733],
+                    [4, 0, 7],
+                    [2, 3, 5, -16],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "R1 violation"
         ]
     ]
 

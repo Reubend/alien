@@ -7240,7 +7240,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto ins = al_get(def_m, xa_air_v_op_arg1(op));
     const auto iop = al_if(al_is_null(ins), [&]() { return ""; }, [&]() { return al_str(xa_air_inst_op(ins)); });
     const auto ias = al_if(al_is_null(ins), [&]() { return nullptr; }, [&]() { return xa_air_inst_args(ins); });
-    if (al_equal(iop, "l.fix.word") && (xa_list_len(ias) == int64_t{1})) {
+    if (al_equal(iop, "l.fix.word") &&
+      (xa_list_len(ias) == int64_t{1}) &&
+      al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))) {
       return al_nth(int64_t{0}, ias);
     } else if (al_equal(iop, "h.const") &&
       (xa_list_len(ias) == int64_t{1}) &&

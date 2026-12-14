@@ -7502,13 +7502,14 @@ function xaAirR2u64Fit61UnboxFn(fn) {
   }
 }
 
-/** Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil. */
+/** Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))` with `(attr tag0 t)`, else nil. */
 // local
 function xaAirR2u64FixwSrc(defM, vn) {
   const e = (defM.get(vn) ?? null);
   if ((pairp(e) &&
     (!(tail(e) === null)) &&
     al_equal(xaAirOptLicmOpstr(xaAirInstOp(tail(e))), "l.fix.word") &&
+    al_truthy(xaAirVHasAttrP(xaAirInstAttrs(tail(e)), "tag0")) &&
     pairp(xaAirInstArgs(tail(e))) &&
     al_eq(xaAirVOpTag(head(xaAirInstArgs(tail(e)))), sym("var")))) {
     return xaAirVOpArg1(head(xaAirInstArgs(tail(e))));

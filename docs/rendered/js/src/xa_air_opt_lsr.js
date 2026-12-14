@@ -5524,7 +5524,9 @@ function xaAirR17usFixWord(op, defM) {
     const ins = (defM.get(xaAirVOpArg1(op)) ?? null);
     const iop = ((ins === null) ? "" : al_str(xaAirInstOp(ins)));
     const ias = ((ins === null) ? null : xaAirInstArgs(ins));
-    if ((al_equal(iop, "l.fix.word") && (xaListLen(ias) === 1n))) {
+    if ((al_equal(iop, "l.fix.word") &&
+      (xaListLen(ias) === 1n) &&
+      al_truthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")))) {
       return nth(0n, ias);
     } else if ((al_equal(iop, "h.const") &&
       (xaListLen(ias) === 1n) &&

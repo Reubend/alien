@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 32 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 34 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4176,7 +4176,10 @@ func xavPolNegT2RmvCases() []any {
 			xavPolNegBsxFpxCases(),
 			append(
 				xavPolNegT2WrsZgrdCases(),
-				append(xavT2NegR1074LoopPhiCases(), xavPolNegBsxNzPrespillCases()),
+				append(
+					xavT2NegR1074LoopPhiCases(),
+					append(xavPolNegBsxNzPrespillCases(), xavPolNegFxFlagSlotCases()),
+				),
 			),
 		),
 	)
@@ -5610,7 +5613,10 @@ func xavPolPosS1NhrFphdrCases() []any {
 			xavPolPosBsxFpxCases(),
 			append(
 				xavPolPosT2WrsZgrdCases(),
-				append(xavT2PosR1074LoopPhiCases(), xavPolPosBsxNzPrespillCases()),
+				append(
+					xavT2PosR1074LoopPhiCases(),
+					append(xavPolPosBsxNzPrespillCases(), xavPolPosFxFlagSlotCases()),
+				),
 			),
 		),
 	)
@@ -7059,6 +7065,166 @@ func xavT2NegR1074LoopPhiCases() []any {
 			nil,
 			xavT2R1074LoopPhiDump(alSym("two-calls")),
 			"Tier-2 out slot 0 has unmodeled AIR value 'lv'",
+		},
+	}
+}
+
+// Positive regression for `xav-fx-flag-slot-edge`: `mov rax, [rbp-56]; test al, 7; sete al; movzx rax, al;
+// [nil-init other slots]; test rax, rax; je fail` refines `[rbp-56]` (initially `'nfx`) as a proven fixnum on fallthrough.
+// local
+func xavPolPosFxFlagSlotCases() []any {
+	return []any{
+		[]any{
+			"fx-flag-slot-pos-intervening-nil-store",
+			nil,
+			xavPolDump(
+				"xfn_ffsp1",
+				2,
+				[]any{
+					[]any{0, "xfn_ffsp1"},
+					[]any{18, 5},
+					[]any{1, 5, 4},
+					[]any{20, 2},
+					[]any{18, 3},
+					[]any{20, 7},
+					[]any{12, 4, 64},
+					[]any{142, 5, -56, 7},
+					[]any{2, 0, 5, -56},
+					[]any{13, 0, 7},
+					[]any{140, "e", 0},
+					[]any{141, 0},
+					[]any{142, 5, -48, 7},
+					[]any{28, 0, 0},
+					[]any{5, "e", 9730},
+					[]any{2, 1, 5, -56},
+					[]any{14, 2, 1, 8},
+					[]any{3, 5, -24, 2},
+					[]any{9, "rt_b_cons"},
+					[]any{0, 9730},
+					[]any{4, 0, 7},
+					[]any{2, 3, 5, -16},
+					[]any{1, 4, 5},
+					[]any{19, 5},
+					[]any{21},
+				},
+			),
+		},
+	}
+}
+
+// Adversarial negative regressions for `xav-fx-flag-slot-edge`: intervening overwrite of the tested slot,
+// wrong `setne`+`je` polarity, and clobber of the materialized flag register must all reject with R1 violation.
+// local
+func xavPolNegFxFlagSlotCases() []any {
+	return []any{
+		[]any{
+			"fx-flag-slot-neg-intervening-overwrite",
+			nil,
+			xavPolDump(
+				"xfn_ffsn1",
+				2,
+				[]any{
+					[]any{0, "xfn_ffsn1"},
+					[]any{18, 5},
+					[]any{1, 5, 4},
+					[]any{20, 2},
+					[]any{18, 3},
+					[]any{20, 7},
+					[]any{12, 4, 64},
+					[]any{4, 6, 7},
+					[]any{3, 5, -56, 7},
+					[]any{2, 0, 5, -56},
+					[]any{13, 0, 7},
+					[]any{140, "e", 0},
+					[]any{141, 0},
+					[]any{3, 5, -56, 6},
+					[]any{28, 0, 0},
+					[]any{5, "e", 9731},
+					[]any{2, 1, 5, -56},
+					[]any{14, 2, 1, 8},
+					[]any{3, 5, -24, 2},
+					[]any{9, "rt_b_cons"},
+					[]any{0, 9731},
+					[]any{4, 0, 7},
+					[]any{2, 3, 5, -16},
+					[]any{1, 4, 5},
+					[]any{19, 5},
+					[]any{21},
+				},
+			),
+			"R1 violation",
+		},
+		[]any{
+			"fx-flag-slot-neg-wrong-polarity",
+			nil,
+			xavPolDump(
+				"xfn_ffsn2",
+				2,
+				[]any{
+					[]any{0, "xfn_ffsn2"},
+					[]any{18, 5},
+					[]any{1, 5, 4},
+					[]any{20, 2},
+					[]any{18, 3},
+					[]any{20, 7},
+					[]any{12, 4, 64},
+					[]any{142, 5, -56, 7},
+					[]any{2, 0, 5, -56},
+					[]any{13, 0, 7},
+					[]any{140, "ne", 0},
+					[]any{141, 0},
+					[]any{142, 5, -48, 7},
+					[]any{28, 0, 0},
+					[]any{5, "e", 9732},
+					[]any{2, 1, 5, -56},
+					[]any{14, 2, 1, 8},
+					[]any{3, 5, -24, 2},
+					[]any{9, "rt_b_cons"},
+					[]any{0, 9732},
+					[]any{4, 0, 7},
+					[]any{2, 3, 5, -16},
+					[]any{1, 4, 5},
+					[]any{19, 5},
+					[]any{21},
+				},
+			),
+			"R1 violation",
+		},
+		[]any{
+			"fx-flag-slot-neg-flag-clobbered",
+			nil,
+			xavPolDump(
+				"xfn_ffsn3",
+				2,
+				[]any{
+					[]any{0, "xfn_ffsn3"},
+					[]any{18, 5},
+					[]any{1, 5, 4},
+					[]any{20, 2},
+					[]any{18, 3},
+					[]any{20, 7},
+					[]any{12, 4, 64},
+					[]any{142, 5, -56, 7},
+					[]any{2, 0, 5, -56},
+					[]any{13, 0, 7},
+					[]any{140, "e", 0},
+					[]any{141, 0},
+					[]any{4, 0, 1},
+					[]any{28, 0, 0},
+					[]any{5, "e", 9733},
+					[]any{2, 1, 5, -56},
+					[]any{14, 2, 1, 8},
+					[]any{3, 5, -24, 2},
+					[]any{9, "rt_b_cons"},
+					[]any{0, 9733},
+					[]any{4, 0, 7},
+					[]any{2, 3, 5, -16},
+					[]any{1, 4, 5},
+					[]any{19, 5},
+					[]any{21},
+				},
+			),
+			"R1 violation",
 		},
 	}
 }

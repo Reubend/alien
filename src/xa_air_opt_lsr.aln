@@ -2379,7 +2379,8 @@
            (iop (if (null ins) "" (str (xa-air-inst-op ins))))
            (ias (if (null ins) nil (xa-air-inst-args ins))))
       (cond
-        ((and (equal iop "l.fix.word") (fx= (xa-list-len ias) 1)) (nth 0 ias))
+        ((and (equal iop "l.fix.word") (fx= (xa-list-len ias) 1)
+              (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0")) (nth 0 ias))
         ((and (equal iop "h.const") (fx= (xa-list-len ias) 1) (eq (xa-air-v-op-tag (nth 0 ias)) 'imm-i)
               (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 0 ias)))
               (fx>= (xa-air-v-op-arg1 (nth 0 ias)) -1048576) (fx<= (xa-air-v-op-arg1 (nth 0 ias)) 1048576))

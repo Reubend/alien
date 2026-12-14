@@ -4951,7 +4951,9 @@ def xa_air_r17us_fix_word(op, def_m):
         ins = def_m.get(xa_air_v_op_arg1(op))
         iop = ("" if (ins is None) else str(xa_air_inst_op(ins)))
         ias = (None if (ins is None) else xa_air_inst_args(ins))
-        if (al_equal(iop, "l.fix.word") and al_num_eq(xa_list_len(ias), 1)):
+        if (al_equal(iop, "l.fix.word") and
+            al_num_eq(xa_list_len(ias), 1) and
+            al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0"))):
             return nth(0, ias)
         elif (al_equal(iop, "h.const") and
             al_num_eq(xa_list_len(ias), 1) and

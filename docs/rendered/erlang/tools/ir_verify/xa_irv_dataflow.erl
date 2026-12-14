@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 184 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 186 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xav_fp_base_ea/4, xav_fp_mask/1, xav_fp_mask_loop/3, xav_fpm_del_reg/2, xav_fpm_del_mask_loop/3, xav_fpm_del_mask/2, xav_fpm_taint_mask/3, xav_fpm_tc_prov/2, xav_fpm_tc_kind/2, xav_tc_canon/1, xav_tc_canon_fpm/2, xav_fpm_drop_catch_facts/1, xav_tc_prov_add/2, xav_tc_join/2, xav_tc_any_p/3, xav_fpm_tc_taint_mask/3, xav_tc_clean_p/2, xav_tc_load_taint/3, xav_tc_gs_load_prov/2, xav_tc_gs_stack_load_p/2, xav_fpm_add_off/2, xav_step_fpm_core/6, xav_step_fpm/6, xav_fpm_catch_changed/1, xav_fpm_catch_changed_loop/2, xav_fpm_us/1, xav_fpm_us_put/2, xav_fpm_bare_p/1, xav_fpm_nz/1, xav_fpm_nz_put/2, xav_fpm_hp/1, xav_fpm_hp_put/2, xav_hp_join/2, xav_amir_hp_r12_ok_p/3, xav_amir_hp_step/6, xav_amir_hp_step_call/3, xav_amir_hp_prove_edge/6, xav_amir_mark_hp_edges/5, xav_us_add/4, xav_us_sub/4, xav_us_cut/3, xav_us_hit_p/3, xav_us_first_hit/3, xav_us_drop_below/2, xav_us_union/2, xav_fpm_merge/2, xav_fpm_eq_p/2, xav_flag_set/2, xav_flag_clr/2, xav_vk_get/2, xav_vk_set/3, xav_vk_rank/1, xav_vk_join1/2, xav_vk_join/2, xav_inst_rw_masks/1, xav_first_bit_loop/2, xav_a64_first_bit/2, xav_is_gc_slot_p/3, xav_align_down_8/1, xav_taint_gc_loop/3, xav_taint_store_loop/5, xav_taint_store_range/3, xav_uninit_range_loop/4, xav_frame_load_kind/4, xav_hi/1, xav_hi_set/2, xav_vsib_width/1, xav_mem_access_info/1, xav_static_data_tag_p/3, xav_rrip_nonfx_lbl_p/1, xav_rt_nonfx_ret_p/1, xav_update_vkind/13, xav_imm_mov_p/3, xav_imul_imm_kind/1, xav_gpr_write_superset/1, xav_vid_kill_mask/4, xav_vid_sim_loop/5, xav_vid_match_mask_loop/5, xav_eq_identity/0, xav_eq_to_vids/3, xav_eq_canon/4, xav_eq_meet_loop/5, xav_eq_meet/2, xav_impl_kill/3, xav_impl_add/4, xav_impl_get/2, xav_impl_meet/3, xav_impl_idiom_w/4, xav_slot_eq_match_list/2, xav_eqi_sim_loop/8, xav_slot_eq_sim/5, xav_eqi_identity/0, xav_eqi_meet/2, xav_eqi_transfer/4, xav_impl_guard_edge/6, xav_eq_addr_blks/5, xav_eq_has_fx_test_p/3, xav_eq_prop/5, xav_eq_wl/12, xav_eq_seed_roots/2, xav_amir_copy_eq/9, xav_fx_guard_pre_jcc/3, xav_fx_guard_slot/3, xav_fx_guard_edge/6, xav_zero_guard_skip_xmm/3, xav_zero_guard_edge/6, xav_nonnil_guard_edge/5, xav_a64_sclo_mark_p/1, xav_a64_xstr_base_len/1, xav_a64_xstr_pay_rem/1, xav_a64_ro_mark_p/1, xav_a64_xstr_step_add/3, xav_a64_ro_load_bounded_p/3, xav_a64_ro_load_ok_p/4, xav_a64_ro_sa_load_ok_p/2, xav_a64_ubnd_alu_val/3, xav_a64_hp_pre_merge/2, xav_a64_hp_pre_step/6, xav_a64_consts_inval_cset/2, xav_a64_build_xstr_lens/3, xav_a64_gc_add_fixvecs/3, xav_a64_sa_step_ro_ubnd/6, xav_a64_sa_refine_ro_ubnd/5, xav_a64_sa_spoff_store/12, xav_a64_sa_prune_order/8, xav_a64_sa_imm_before/4, xav_a64_sa_sum_used8/1, xav_a64_sa_sum_eq_p/2, xav_a64_sa_sum_zero_p/1, xav_a64_sa_fp_bfs/4, xav_a64_sa_wl_enq/4, xav_a64_mv_flags_active_p/5, xav_a64_word_bit_overlap_p/4, xav_a64_load_width/1, xav_a64_load_off/1, xav_a64_code_lbl_mark/0, xav_a64_crec_field_ok_p/3, xav_a64_crec_store_ok_p/3, xav_a64_catch_top_src_ok_p/2, xav_a64_crec_install_src_p/2]).
+-export([xav_fp_base_ea/4, xav_fp_mask/1, xav_fp_mask_loop/3, xav_fpm_del_reg/2, xav_fpm_del_mask_loop/3, xav_fpm_del_mask/2, xav_fpm_taint_mask/3, xav_fpm_tc_prov/2, xav_fpm_tc_kind/2, xav_tc_canon/1, xav_tc_canon_fpm/2, xav_fpm_drop_catch_facts/1, xav_tc_prov_add/2, xav_tc_join/2, xav_tc_any_p/3, xav_fpm_tc_taint_mask/3, xav_tc_clean_p/2, xav_tc_load_taint/3, xav_tc_gs_load_prov/2, xav_tc_gs_stack_load_p/2, xav_fpm_add_off/2, xav_step_fpm_core/6, xav_step_fpm/6, xav_fpm_catch_changed/1, xav_fpm_catch_changed_loop/2, xav_fpm_us/1, xav_fpm_us_put/2, xav_fpm_bare_p/1, xav_fpm_nz/1, xav_fpm_nz_put/2, xav_fpm_hp/1, xav_fpm_hp_put/2, xav_hp_join/2, xav_amir_hp_r12_ok_p/3, xav_amir_hp_step/6, xav_amir_hp_step_call/3, xav_amir_hp_prove_edge/6, xav_amir_mark_hp_edges/5, xav_us_add/4, xav_us_sub/4, xav_us_cut/3, xav_us_hit_p/3, xav_us_first_hit/3, xav_us_drop_below/2, xav_us_union/2, xav_fpm_merge/2, xav_fpm_eq_p/2, xav_flag_set/2, xav_flag_clr/2, xav_vk_get/2, xav_vk_set/3, xav_vk_rank/1, xav_vk_join1/2, xav_vk_join/2, xav_inst_rw_masks/1, xav_first_bit_loop/2, xav_a64_first_bit/2, xav_is_gc_slot_p/3, xav_align_down_8/1, xav_taint_gc_loop/3, xav_taint_store_loop/5, xav_taint_store_range/3, xav_uninit_range_loop/4, xav_frame_load_kind/4, xav_hi/1, xav_hi_set/2, xav_vsib_width/1, xav_mem_access_info/1, xav_static_data_tag_p/3, xav_rrip_nonfx_lbl_p/1, xav_rt_nonfx_ret_p/1, xav_update_vkind/13, xav_imm_mov_p/3, xav_imul_imm_kind/1, xav_gpr_write_superset/1, xav_vid_kill_mask/4, xav_vid_sim_loop/5, xav_vid_match_mask_loop/5, xav_eq_identity/0, xav_eq_to_vids/3, xav_eq_canon/4, xav_eq_meet_loop/5, xav_eq_meet/2, xav_impl_kill/3, xav_impl_add/4, xav_impl_get/2, xav_impl_meet/3, xav_impl_idiom_w/4, xav_slot_eq_match_list/2, xav_eqi_sim_loop/8, xav_slot_eq_sim/5, xav_eqi_identity/0, xav_eqi_meet/2, xav_eqi_transfer/4, xav_impl_guard_edge/6, xav_eq_addr_blks/5, xav_eq_has_fx_test_p/3, xav_eq_prop/5, xav_eq_wl/12, xav_eq_seed_roots/2, xav_amir_copy_eq/9, xav_fx_guard_pre_jcc/3, xav_fx_guard_slot/3, xav_fx_flag_slot_edge/5, xav_fx_guard_edge/6, xav_zero_guard_skip_xmm/3, xav_zero_guard_edge/6, xav_nonnil_guard_edge/5, xav_a64_sclo_mark_p/1, xav_a64_xstr_base_len/1, xav_a64_xstr_pay_rem/1, xav_a64_ro_mark_p/1, xav_a64_xstr_step_add/3, xav_a64_ro_load_bounded_p/3, xav_a64_ro_load_ok_p/4, xav_a64_ro_sa_load_ok_p/2, xav_a64_ubnd_alu_val/3, xav_a64_hp_pre_merge/2, xav_a64_hp_pre_step/6, xav_a64_consts_inval_cset/2, xav_a64_build_xstr_lens/3, xav_a64_gc_add_fixvecs/3, xav_a64_sa_step_ro_ubnd/6, xav_a64_sa_refine_ro_ubnd/5, xav_a64_sa_spoff_store/12, xav_a64_sa_prune_order/8, xav_a64_sa_imm_before/4, xav_a64_sa_sum_used8/1, xav_a64_sa_sum_eq_p/2, xav_a64_sa_sum_zero_p/1, xav_a64_sa_fp_bfs/4, xav_a64_sa_wl_enq/4, xav_a64_mv_flags_active_p/5, xav_a64_word_bit_overlap_p/4, xav_a64_load_width/1, xav_a64_load_off/1, xav_a64_code_lbl_mark/0, xav_a64_crec_field_ok_p/3, xav_a64_crec_store_ok_p/3, xav_a64_catch_top_src_ok_p/2, xav_a64_crec_install_src_p/2]).
 
 %% Resolve a memory-access base register to its entry_rsp-relative offset (`i64`), `'raw` (unframed rbp or
 %% unknown stack offset), or `nil` when the register is not known to be rbp/rsp-derived (R2-03).
@@ -3233,25 +3233,35 @@ xav_fx_guard_slot_scan(Imap, S, J, Tr, Killed) ->
             end
     end.
 
-%% Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair right before the jcc at `i0`,
-%% returning `(values k kill-mask)` where `k` is the flag-setting instruction index and `kill-mask` masks out `f`.
+%% Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair or lone `(140 cc f)` (as rewritten
+%% by `xor32 + cmp + setcc`) right before the jcc at `i0`, returning `(values k kill-mask)` where `k` is the
+%% flag-setting instruction index and `kill-mask` masks out `f`.
 % -spec xav_fx_guard_pre_jcc(xai_inst_vec(), integer(), integer()) -> {integer(), integer()}.
 xav_fx_guard_pre_jcc(Imap, S, I0) ->
     K1 = al_wrap((I0 - 1)),
-    case (al_wrap((I0 - 3)) >= S) of
-        true ->
+    case ((al_wrap((I0 - 3)) >= S) andalso
+        al_truthy(begin
             A = al_at(Imap, K1),
             B = al_at(Imap, al_wrap((I0 - 2))),
-            case ((al_car(A) =:= 141) andalso
+            ((al_car(A) =:= 141) andalso
                 is_number(al_nth(1, A)) andalso
                 (al_nth(1, A) >= 0) andalso
                 (al_nth(1, A) < 16) andalso
                 (al_car(B) =:= 140) andalso
-                (al_nth(2, B) =:= al_nth(1, A))) of
-                true -> {values, al_wrap((I0 - 3)), xav_bitm(al_nth(1, A))};
-                false -> {values, K1, 0}
-            end;
-        false -> {values, K1, 0}
+                (al_nth(2, B) =:= al_nth(1, A)))
+        end)) of
+        true -> {values, al_wrap((I0 - 3)), xav_bitm(al_nth(1, al_at(Imap, K1)))};
+        false -> case ((al_wrap((I0 - 2)) >= S) andalso
+            al_truthy(begin
+                A_1 = al_at(Imap, K1),
+                ((al_car(A_1) =:= 140) andalso
+                    is_number(al_nth(2, A_1)) andalso
+                    (al_nth(2, A_1) >= 0) andalso
+                    (al_nth(2, A_1) < 16))
+            end)) of
+            true -> {values, al_wrap((I0 - 2)), xav_bitm(al_nth(2, al_at(Imap, K1)))};
+            false -> {values, K1, 0}
+        end
     end.
 
 %% List of 0..2 rbp offsets of frame slots that a fixnum guard tests after reloading or spilling them, `(2 tr 5 off)
@@ -3303,6 +3313,105 @@ xav_fx_guard_slot(Imap, S, E) ->
                                         true -> nil;
                                         false -> [S1_1]
                                     end
+                            end
+                    end
+            end
+    end.
+
+%% Scan backward in `[s, j]` from `(28 f f)` / `(10 f 0)` for `(13 tr 7) (140 "e"|"ne" f) (141 f)`, skipping only
+%% pure non-`f`-writing ops and aligned 8-byte `[rbp-k]` stores (recording every overwritten slot in `killed`).
+% local
+% -spec xav_fx_flag_slot_find(xai_inst_vec(), integer(), integer(), integer(), xai_int_list()) -> {integer(), integer(), string(), xai_int_list()}.
+xav_fx_flag_slot_find(Imap, S, J, F, Killed) ->
+    case (al_wrap((J - 2)) < S) of
+        true -> {values, -1, -1, "", nil};
+        false ->
+            Ins = al_at(Imap, J),
+            Op = al_car(Ins),
+            case ((Op =:= 141) andalso (al_nth(1, Ins) =:= F)) of
+                true -> B = al_at(Imap, al_wrap((J - 1))),
+                C = al_at(Imap, al_wrap((J - 2))),
+                case ((al_car(B) =:= 140) andalso
+                    (al_nth(2, B) =:= F) andalso
+                    ((al_nth(1, B) =:= "e") orelse (al_nth(1, B) =:= "ne")) andalso
+                    (al_car(C) =:= 13) andalso
+                    (al_nth(2, C) =:= 7) andalso
+                    is_number(al_nth(1, C)) andalso
+                    (al_nth(1, C) >= 0) andalso
+                    (al_nth(1, C) < 16) andalso
+                    (not (al_nth(1, C) =:= 5))) of
+                    true -> {values, al_wrap((J - 2)), al_nth(1, C), al_nth(1, B), Killed};
+                    false -> {values, -1, -1, "", nil}
+                end;
+                false -> case (((Op =:= 3) orelse (Op =:= 142)) andalso (al_nth(1, Ins) =:= 5)) of
+                    true -> Off = al_nth(2, Ins),
+                    case (is_number(Off) andalso ((Off band 7) =:= 0) andalso (Off =< -16)) of
+                        true -> xav_fx_flag_slot_find(Imap, S, al_wrap((J - 1)), F, al_cons(Off, Killed));
+                        false -> {values, -1, -1, "", nil}
+                    end;
+                    false -> case al_truthy(xav_fx_slot_skip_p(Ins, F)) of
+                        true -> xav_fx_flag_slot_find(Imap, S, al_wrap((J - 1)), F, Killed);
+                        false -> {values, -1, -1, "", nil}
+                    end
+                end
+            end
+    end.
+
+%% Identify a materialized-flag fixnum slot guard `(2 tr 5 off) ... (13 tr 7) (140 "e"|"ne" f) (141 f) [pure/other-slot]
+%% (28 f f | 10 f 0) (5|6 "e"|"ne" tgt)` ending block `[s, e)`, returning `(values fl-blk slots)` with exact polarity.
+% -spec xav_fx_flag_slot_edge(xai_inst_vec(), integer(), integer(), xai_str_int_map(), integer()) -> {integer(), xai_int_list()}.
+xav_fx_flag_slot_edge(Imap, S, E, L2b, FallBlk) ->
+    I0 = al_wrap((E - 1)),
+    case (al_wrap((I0 - 4)) < S) of
+        true -> {values, -1, nil};
+        false ->
+            Ins0 = al_at(Imap, I0),
+            Op0 = al_car(Ins0),
+            Ins1 = al_at(Imap, al_wrap((I0 - 1))),
+            Op1 = al_car(Ins1),
+            F = case ((Op1 =:= 28) andalso is_number(al_nth(1, Ins1)) andalso (al_nth(1, Ins1) =:= al_nth(2, Ins1))) of
+                true -> al_nth(1, Ins1);
+                false -> case ((Op1 =:= 10) andalso is_number(al_nth(1, Ins1)) andalso (al_nth(2, Ins1) =:= 0)) of
+                    true -> al_nth(1, Ins1);
+                    false -> -1
+                end
+            end,
+            case ((not ((Op0 =:= 5) orelse (Op0 =:= 6))) orelse
+                (not ((al_nth(1, Ins0) =:= "e") orelse (al_nth(1, Ins0) =:= "ne"))) orelse
+                (F < 0) orelse
+                (F >= 16) orelse
+                (F =:= 5)) of
+                true -> {values, -1, nil};
+                false ->
+                    {values, K, Tr, CcS, Killed} = xav_fx_flag_slot_find(Imap, S, al_wrap((I0 - 2)), F, nil),
+                    case (K =< S) of
+                        true -> {values, -1, nil};
+                        false ->
+                            Cc = al_nth(1, Ins0),
+                            Tgt = al_nth(2, Ins0),
+                            Tk = xav_lbl_key(Tgt),
+                            FallP = case (CcS =:= "e") of
+                                true -> (Cc =:= "e");
+                                false -> (Cc =:= "ne")
+                            end,
+                            FlBlk = case al_truthy(FallP) of
+                                true -> case (al_truthy(xav_trap_label_p(Tgt)) orelse
+                                    (maps:is_key(Tk, L2b) andalso (not (maps:get(Tk, L2b, nil) =:= FallBlk)))) of
+                                    true -> FallBlk;
+                                    false -> -1
+                                end;
+                                false -> case (maps:is_key(Tk, L2b) andalso (not (maps:get(Tk, L2b, nil) =:= FallBlk))) of
+                                    true -> maps:get(Tk, L2b, nil);
+                                    false -> -1
+                                end
+                            end,
+                            S1 = case (FlBlk < 0) of
+                                true -> nil;
+                                false -> xav_fx_guard_slot_scan(Imap, S, al_wrap((K - 1)), Tr, Killed)
+                            end,
+                            case (S1 =:= nil orelse S1 =:= []) of
+                                true -> {values, -1, nil};
+                                false -> {values, FlBlk, [S1]}
                             end
                     end
             end

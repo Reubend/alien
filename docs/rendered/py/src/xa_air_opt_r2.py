@@ -6947,13 +6947,14 @@ def xa_air_r2u64_fit61_unbox_fn(fn):
                     f1 = (xa_air_opt_l_cfg_dce(xa_air_opt_l_sr(f0)) if al_truthy(has_m8) else f0)
                     return xa_air_opt_l_cfg_dce(xa_air_opt_drop_dead_bp_fn(f1))
 
-# Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+# Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))` with `(attr tag0 t)`, else nil.
 # local
 def xa_air_r2u64_fixw_src(def_m, vn):
     e = def_m.get(vn)
     if (pairp(e) and
         (not (tail(e) is None)) and
         al_equal(xa_air_opt_licm_opstr(xa_air_inst_op(tail(e))), "l.fix.word") and
+        al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(tail(e)), "tag0")) and
         pairp(xa_air_inst_args(tail(e))) and
         al_eq(xa_air_v_op_tag(head(xa_air_inst_args(tail(e)))), sym("var"))):
         return xa_air_v_op_arg1(head(xa_air_inst_args(tail(e))))

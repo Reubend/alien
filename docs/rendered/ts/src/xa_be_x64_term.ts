@@ -4702,7 +4702,7 @@ function xaBeX64UpDeadRbpStP(off: unknown, xs: unknown, fuel: bigint): unknown {
       const d = nth(2n, x);
       if ((d === off)) {
         return true;
-      } else if (((d >= al_wrap((off - 7n))) && (d <= al_wrap((off + 7n))))) {
+      } else if (((d === -8n) || ((d >= al_wrap((off - 7n))) && (d <= al_wrap((off + 7n)))))) {
         return null;
       } else {
         return xaBeX64UpDeadRbpStP(off, tail(xs), al_wrap((fuel - 1n)));

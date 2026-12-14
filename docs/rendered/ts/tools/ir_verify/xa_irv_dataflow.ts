@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 184 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 186 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -4075,24 +4075,40 @@ function xavFxGuardSlotScan(imap: XaiInstVec, s: bigint, j: bigint, tr: bigint, 
 }
 
 /**
- * Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair right before the jcc at `i0`,
- * returning `(values k kill-mask)` where `k` is the flag-setting instruction index and `kill-mask` masks out `f`.
+ * Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair or lone `(140 cc f)` (as rewritten
+ * by `xor32 + cmp + setcc`) right before the jcc at `i0`, returning `(values k kill-mask)` where `k` is the
+ * flag-setting instruction index and `kill-mask` masks out `f`.
  */
 export function xavFxGuardPreJcc(imap: XaiInstVec, s: bigint, i0: bigint): [bigint, bigint] {
   const k1 = al_wrap((i0 - 1n));
-  if ((al_wrap((i0 - 3n)) >= s)) {
-    const a = al_at(imap, k1);
-    const b = al_at(imap, al_wrap((i0 - 2n)));
-    if (((head(a) === 141n) &&
-      numberp(nth(1n, a)) &&
-      (nth(1n, a) >= 0n) &&
-      (nth(1n, a) < 16n) &&
-      (head(b) === 140n) &&
-      al_equal(nth(2n, b), nth(1n, a)))) {
-      return [al_wrap((i0 - 3n)), xavBitm(nth(1n, a))];
-    } else {
-      return [k1, 0n];
-    }
+  if (((al_wrap((i0 - 3n)) >= s) &&
+    al_truthy((() => {
+      const a = al_at(imap, k1);
+      const b = al_at(imap, al_wrap((i0 - 2n)));
+      return (
+        al_bool((head(a) === 141n)) &&
+        (
+          numberp(nth(1n, a)) &&
+          (
+            al_bool((nth(1n, a) >= 0n)) &&
+            (
+              al_bool((nth(1n, a) < 16n)) &&
+              (al_bool((head(b) === 140n)) && al_equal(nth(2n, b), nth(1n, a)))
+            )
+          )
+        )
+      );
+    })()))) {
+    return [al_wrap((i0 - 3n)), xavBitm(nth(1n, al_at(imap, k1)))];
+  } else if (((al_wrap((i0 - 2n)) >= s) &&
+    al_truthy((() => {
+      const a = al_at(imap, k1);
+      return (
+        al_bool((head(a) === 140n)) &&
+        (numberp(nth(2n, a)) && (al_bool((nth(2n, a) >= 0n)) && al_bool((nth(2n, a) < 16n))))
+      );
+    })()))) {
+    return [al_wrap((i0 - 2n)), xavBitm(nth(2n, al_at(imap, k1)))];
   } else {
     return [k1, 0n];
   }
@@ -4143,6 +4159,93 @@ export function xavFxGuardSlot(imap: XaiInstVec, s: bigint, e: bigint): XaiIntLi
           } else {
             return [s1];
           }
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Scan backward in `[s, j]` from `(28 f f)` / `(10 f 0)` for `(13 tr 7) (140 "e"|"ne" f) (141 f)`, skipping only
+ * pure non-`f`-writing ops and aligned 8-byte `[rbp-k]` stores (recording every overwritten slot in `killed`).
+ */
+// local
+function xavFxFlagSlotFind(imap: XaiInstVec, s: bigint, j: bigint, f: bigint, killed: XaiIntList): [bigint, bigint, string, XaiIntList] {
+  if ((al_wrap((j - 2n)) < s)) {
+    return [-1n, -1n, "", null];
+  } else {
+    const ins = al_at(imap, j);
+    const op = head(ins);
+    if (((op === 141n) && al_equal(nth(1n, ins), f))) {
+      const b = al_at(imap, al_wrap((j - 1n)));
+      const c = al_at(imap, al_wrap((j - 2n)));
+      if (((head(b) === 140n) &&
+        al_equal(nth(2n, b), f) &&
+        (al_equal(nth(1n, b), "e") || al_equal(nth(1n, b), "ne")) &&
+        (head(c) === 13n) &&
+        al_equal(nth(2n, c), 7n) &&
+        numberp(nth(1n, c)) &&
+        (nth(1n, c) >= 0n) &&
+        (nth(1n, c) < 16n) &&
+        (!(nth(1n, c) === 5n)))) {
+        return [al_wrap((j - 2n)), nth(1n, c), nth(1n, b), killed];
+      } else {
+        return [-1n, -1n, "", null];
+      }
+    } else if ((((op === 3n) || (op === 142n)) && (nth(1n, ins) === 5n))) {
+      const off = nth(2n, ins);
+      if ((numberp(off) && ((off & 7n) === 0n) && (off <= -16n))) {
+        return xavFxFlagSlotFind(imap, s, al_wrap((j - 1n)), f, cons(off, killed));
+      } else {
+        return [-1n, -1n, "", null];
+      }
+    } else if (al_truthy(xavFxSlotSkipP(ins, f))) {
+      return xavFxFlagSlotFind(imap, s, al_wrap((j - 1n)), f, killed);
+    } else {
+      return [-1n, -1n, "", null];
+    }
+  }
+}
+
+/**
+ * Identify a materialized-flag fixnum slot guard `(2 tr 5 off) ... (13 tr 7) (140 "e"|"ne" f) (141 f) [pure/other-slot]
+ * (28 f f | 10 f 0) (5|6 "e"|"ne" tgt)` ending block `[s, e)`, returning `(values fl-blk slots)` with exact polarity.
+ */
+export function xavFxFlagSlotEdge(imap: XaiInstVec, s: bigint, e: bigint, l2b: XaiStrIntMap, fallBlk: bigint): [bigint, XaiIntList] {
+  const i0 = al_wrap((e - 1n));
+  if ((al_wrap((i0 - 4n)) < s)) {
+    return [-1n, null];
+  } else {
+    const ins0 = al_at(imap, i0);
+    const op0 = head(ins0);
+    const ins1 = al_at(imap, al_wrap((i0 - 1n)));
+    const op1 = head(ins1);
+    const f = (((op1 === 28n) && numberp(nth(1n, ins1)) && al_equal(nth(1n, ins1), nth(2n, ins1))) ? nth(1n, ins1) : (((op1 === 10n) && numberp(nth(1n, ins1)) && al_equal(nth(2n, ins1), 0n)) ? nth(1n, ins1) : -1n));
+    if (((!((op0 === 5n) || (op0 === 6n))) ||
+      (!(al_equal(nth(1n, ins0), "e") || al_equal(nth(1n, ins0), "ne"))) ||
+      (f < 0n) ||
+      (f >= 16n) ||
+      (f === 5n))) {
+      return [-1n, null];
+    } else {
+      const [k, tr, ccS, killed] = xavFxFlagSlotFind(imap, s, al_wrap((i0 - 2n)), f, null);
+      if ((k <= s)) {
+        return [-1n, null];
+      } else {
+        const cc = nth(1n, ins0);
+        const tgt = nth(2n, ins0);
+        const tk = xavLblKey(tgt);
+        const fallP = (al_equal(ccS, "e") ? al_equal(cc, "e") : al_equal(cc, "ne"));
+        const flBlk = (al_truthy(fallP) ? (
+          (al_truthy(xavTrapLabelP(tgt)) || (l2b.has(tk) && (!((l2b.get(tk) ?? null) === fallBlk))))
+            ? fallBlk
+            : -1n
+        ) : ((l2b.has(tk) && (!((l2b.get(tk) ?? null) === fallBlk))) ? (l2b.get(tk) ?? null) : -1n));
+        const s1 = ((flBlk < 0n) ? null : xavFxGuardSlotScan(imap, s, al_wrap((k - 1n)), tr, killed));
+        if ((s1 === null)) {
+          return [-1n, null];
+        } else {
+          return [flBlk, [s1]];
         }
       }
     }

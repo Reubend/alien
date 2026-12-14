@@ -4828,6 +4828,67 @@
                              " x1=" (at x1 1) " x2=" (at x2 1) " xg=" (at xg 1)
                              " w32=" (str w32-ok) " a64=" (str a64-ok))) 1))))
 
+;; Soundness regressions for non-`tag0` `l.fix.word` masking in R17-7 (`xa-air-r17us-fix-word`) and running-count GC-slot
+;; re-validation in `xa-be-x64-uarch-post` (`xa-be-x64-up-keep-call-ks` / `xa-be-x64-up-dead-rbp-st-p`).
+(def- run-fixword-and-gcd-up-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  (let* (;; (1) R17-7 neg: non-`tag0` `(l.fix.word x)` clears low 3 bits; `(l.val.bits (l.fix.word x))` MUST NOT fold to `x`!
+         (fw-neg "(air-module m (func f ((x i64)) -> (i64) (attrs (effects read) loop-opt) (block entry ((x i64)) (= (v val) (l.fix.word x)) (= (u i64) (l.val.bits v)) (ret u))))")
+         ;; (2) R17-7 pos: `(l.fix.word x) (attr tag0 t)` MAY still fold `(l.val.bits v)` -> `x`!
+         (fw-pos "(air-module m (func f ((x i64)) -> (i64) (attrs (effects read) loop-opt) (block entry ((x i64)) (= (s i64) (l.shl x (i 3))) (= (v val) (l.fix.word s) (attr tag0 t)) (= (u i64) (l.val.bits v)) (ret u))))")
+         (ufn (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" fw-neg "\")")) ""))
+         (ufp (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" fw-pos "\")")) ""))
+         (sfn (r20-air-norm ufn))
+         (sfp (r20-air-norm ufp))
+         ;; (3) MIR `xa-be-x64-uarch-post`: running-count `(20 1)` leaves `[rbp-24]` outside window across `op 9`, so post-call `(142 5 -24 7)` MUST survive!
+         (fr-s "#(0 t 0 0 0 0 7 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)")
+         (up-out "((0 \"xfn_up1\") (18 5) (1 5 4) (20 1) (18 3) (12 4 16) (142 5 -24 7) (9 \"rt_b_str\") (142 5 -24 7) (142 5 -8 2) (9 \"rt_b_error\") (75))")
+         ;; (4) MIR `xa-be-x64-uarch-post`: inside-window `[rbp-8]=2` keeps `[rbp-24]` scanned across `op 9`, so duplicate `(142 5 -24 7)` IS elided!
+         (up-in   "((0 \"xfn_up2\") (18 5) (1 5 4) (20 2) (18 3) (12 4 16) (142 5 -24 7) (142 5 -8 2) (9 \"rt_b_str\") (142 5 -24 7) (9 \"rt_b_error\") (75))")
+         (up-in-w "((0 \"xfn_up2\") (18 5) (1 5 4) (20 2) (18 3) (12 4 16) (142 5 -24 7) (142 5 -8 2) (9 \"rt_b_str\") (9 \"rt_b_error\") (75))")
+         ;; (5) MIR `xa-be-x64-uarch-post`: `(142 5 -8 2)` count raise observes `[rbp-24]` init, so preceding `(142 5 -24 7)` MUST NOT be deleted as dead!
+         (up-ds  "((0 \"xfn_up3\") (18 5) (1 5 4) (20 1) (18 3) (12 4 16) (142 5 -24 7) (142 5 -8 2) (3 5 -24 0) (9 \"rt_b_error\") (75))")
+         (ru1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-uarch-post" "--args" (cat "(" up-out " " fr-s " nil)")) ""))
+         (ru2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-uarch-post" "--args" (cat "(" up-in " " fr-s " nil)")) ""))
+         (ru3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-uarch-post" "--args" (cat "(" up-ds " " fr-s " nil)")) ""))
+         ;; (6) Multi-target E2E on `tests/regress/r17_untag_select_non_tag0_fixword.aln` across x64 -O0/-O1/-O2 --verify-ir/GC64K, a64 -O2, WASI -O2!
+         (f-aln "tests/regress/r17_untag_select_non_tag0_fixword.aln")
+         (b0 (cat work "/fw_o0")) (b1 (cat work "/fw_o1")) (b2 (cat work "/fw_o2"))
+         (ba (cat work "/fw_a64")) (bw (cat work "/fw.wasm")) (wjs (cat work "/fw_wasi.mjs"))
+         (c0 (sh/exec-cmd (list "build/alien" "-O0" "--file" f-aln "--out-elf" b0) ""))
+         (c1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" b1) ""))
+         (c2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" b2) ""))
+         (x0 (if (fx= (at c0 0) 0) (sh/exec-cmd (list b0) "") c0))
+         (x1 (if (fx= (at c1 0) 0) (sh/exec-cmd (list b1) "") c1))
+         (x2 (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2) "") c2))
+         (xg (if (fx= (at c2 0) 0) (sh/exec-cmd (list b2 "--gc-size" "65536") "") c2))
+         (ca (sh/exec-cmd (list "build/alien" "--target" "aarch64-linux" "-O2" "--verify-ir" "--file" f-aln "--out-elf" ba) ""))
+         (qemu-p (sh/which "qemu-aarch64"))
+         (a-ran (and (fx= (at ca 0) 0) (not (null qemu-p))))
+         (xa (if a-ran (sh/exec-cmd (list qemu-p ba) "") (list 0 "30,10,20" "")))
+         (cw (sh/exec-cmd (list "build/alien" "--target" "wasm32-wasi" "-O2" "--verify-ir" "--file" f-aln "--out-obj" bw) ""))
+         (node-p (sh/which "node"))
+         (w-ran (and (fx= (at cw 0) 0) (not (null node-p))))
+         (_ (write-file wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                 "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                 "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                 "process.exit(w.start(instance));\n")))
+         (xw (if w-ran (sh/exec-cmd (list node-p wjs bw) "") (list 0 "30,10,20" "")))
+         (ok (and (r19-air-verify-ok ufn) (r19-air-verify-ok ufp)
+                  (s/contains sfn "(l.fix.word x)") (s/contains sfn "(l.val.bits v)")
+                  (not (s/contains sfp "(l.fix.word")) (s/contains sfp "(ret s)")
+                  (fx= (at ru1 0) 0) (equal (s/trim (at ru1 1)) up-out)
+                  (fx= (at ru2 0) 0) (equal (s/trim (at ru2 1)) up-in-w)
+                  (fx= (at ru3 0) 0) (equal (s/trim (at ru3 1)) up-ds)
+                  (fx= (at c0 0) 0) (fx= (at c1 0) 0) (fx= (at c2 0) 0) (fx= (at ca 0) 0) (fx= (at cw 0) 0)
+                  (equal (s/trim (at x0 1)) "30,10,20") (equal (s/trim (at x1 1)) "30,10,20")
+                  (equal (s/trim (at x2 1)) "30,10,20") (equal (s/trim (at xg 1)) "30,10,20")
+                  (equal (s/trim (at xa 1)) "30,10,20") (equal (s/trim (at xw 1)) "30,10,20"))))
+    (if ok
+      (progn (print "[PASS] R17-7 non-tag0 l.fix.word & x64 running-count uarch-post soundness (AIR+MIR+x64+a64+WASI)") 0)
+      (progn (print-err (cat "[FAIL] R17-7 fixword/uarch-post soundness: sfn=" sfn " sfp=" sfp
+                             " ru1=" (at ru1 1) " ru2=" (at ru2 1) " ru3=" (at ru3 1)
+                             " x0=" (at x0 1) " x2=" (at x2 1) " xa=" (at xa 1) " xw=" (at xw 1))) 1))))
+
 
 ;; AWFY R23 soundness tests:
 ;;   (1) R23-1 `xa-be-x64-pp-align-back-loops`: `align32` `(191)` on tight call-free `op 6` (`jcc-s`) loops +
@@ -5455,7 +5516,8 @@
          (raw34 (run-awfy-r23-soundness-tests work))
          (r202 (run-swing202-ptw-wdisp-fbip-tests work))
          (raw35 (run-awfy-r24-soundness-tests work))
+         (raw36 (run-fixword-and-gcd-up-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 (fx+ raw34 (fx+ r202 raw35)))))))))))))))))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 (fx+ raw25 (fx+ raw26 (fx+ raw27 (fx+ rsng (fx+ rsmh (fx+ raw28 (fx+ raw29 (fx+ raw30 (fx+ raw31 (fx+ raw32 (fx+ raw33 (fx+ raw34 (fx+ r202 (fx+ raw35 raw36))))))))))))))))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

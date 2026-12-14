@@ -4075,7 +4075,7 @@ private func xaBeX64UpDeadRbpStP(_ off: Any?, _ xs: Any?, _ fuel: Int64) -> Any?
             let d = nth(2, x)
             if d == off {
                 return true
-            } else if (d >= (off - 7) && d <= (off + 7)) {
+            } else if (d == -8 || (d >= (off - 7) && d <= (off + 7))) {
                 return nil
             } else {
                 return xaBeX64UpDeadRbpStP(off, xs.1, fuel - 1)

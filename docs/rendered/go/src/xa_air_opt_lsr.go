@@ -6262,7 +6262,9 @@ func xaAirR17usFixWord(op any, defM any) any {
 		ins := alGet(defM, xaAirVOpArg1(op))
 		iop := func() any { if (ins == nil) { return "" }; return alStr(xaAirInstOp(ins)) }()
 		ias := func() any { if (ins == nil) { return nil }; return xaAirInstArgs(ins) }()
-		if (alEqual(iop, "l.fix.word") && (xaListLen(ias) == 1)) {
+		if (alEqual(iop, "l.fix.word") &&
+			(xaListLen(ias) == 1) &&
+			alTruthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0"))) {
 			return nth(0, ias)
 		} else if (alEqual(iop, "h.const") &&
 			(xaListLen(ias) == 1) &&

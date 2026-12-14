@@ -214281,7 +214281,7 @@ pH U2 ^ !pH0 xA8w
         ((or (fx= op 0) (fx= op 51) (fx= op 191)) (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
         ((and (or (fx= op 3) (fx= op 142)) (fx= (nth 1 x) 5))
          (let ((d (nth 2 x)))
-           (cond ((fx= d off) t) ((and (fx>= d (fx- off 7)) (fx<= d (fx+ off 7))) nil)
+           (cond ((fx= d off) t) ((or (fx= d -8) (and (fx>= d (fx- off 7)) (fx<= d (fx+ off 7)))) nil)
                  (t (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1))))))
         ((or (fx= op 2) (fx= op 38) (fx= op 135) (fx= op 143) (fx= op 245) (fx= op 261))
          (let ((rd (nth 1 x)) (b (nth 2 x)) (d (nth 3 x)))
@@ -384302,10 +384302,11 @@ pH U2 ^ !pH0 xA8w
                          (f0 (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (if (fx= (map-len sm) 0) b0 (xa-air-opt-apply-subst-blks b0 0 nb sm nil)))))
                          (f1 (if has-m8 (xa-air-opt-l-cfg-dce (xa-air-opt-l-sr f0)) f0)))
                     (xa-air-opt-l-cfg-dce (xa-air-opt-drop-dead-bp-fn f1))))))))))))
-;; Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+;; Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))` with `(attr tag0 t)`, else nil.
 (def- xa-air-r2u64-fixw-src (def-m vn)
   (let ((e (get def-m vn)))
     (if (and (pairp e) (not (null (cdr e))) (equal (xa-air-opt-licm-opstr (xa-air-inst-op (cdr e))) "l.fix.word")
+             (xa-air-v-has-attr-p (xa-air-inst-attrs (cdr e)) "tag0")
              (pairp (xa-air-inst-args (cdr e))) (eq (xa-air-v-op-tag (car (xa-air-inst-args (cdr e)))) 'var))
       (xa-air-v-op-arg1 (car (xa-air-inst-args (cdr e)))) nil)))
 ;; True when `iv[i..n)` holds a store of `stv` targeting the exact same `(vec, idx)` as the slow `i64_vec_set` call.
@@ -392608,7 +392609,8 @@ pH U2 ^ !pH0 xA8w
            (iop (if (null ins) "" (str (xa-air-inst-op ins))))
            (ias (if (null ins) nil (xa-air-inst-args ins))))
       (cond
-        ((and (equal iop "l.fix.word") (fx= (xa-list-len ias) 1)) (nth 0 ias))
+        ((and (equal iop "l.fix.word") (fx= (xa-list-len ias) 1)
+              (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0")) (nth 0 ias))
         ((and (equal iop "h.const") (fx= (xa-list-len ias) 1) (eq (xa-air-v-op-tag (nth 0 ias)) 'imm-i)
               (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 0 ias)))
               (fx>= (xa-air-v-op-arg1 (nth 0 ias)) -1048576) (fx<= (xa-air-v-op-arg1 (nth 0 ias)) 1048576))

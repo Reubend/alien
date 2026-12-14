@@ -9999,13 +9999,14 @@ xa_air_r2u64_fit61_unbox_fn(Fn) ->
             end
     end.
 
-%% Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+%% Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))` with `(attr tag0 t)`, else nil.
 % local
 xa_air_r2u64_fixw_src(DefM, Vn) ->
     E = maps:get(Vn, DefM, nil),
     case ((is_list(E) andalso E =/= []) andalso
         (not al_null(al_cdr(E))) andalso
         (xa_air_opt_licm_opstr(xa_air_inst_op(al_cdr(E))) =:= "l.fix.word") andalso
+        al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(al_cdr(E)), "tag0")) andalso
         al_pairp(xa_air_inst_args(al_cdr(E))) andalso
         (xa_air_v_op_tag(al_car(xa_air_inst_args(al_cdr(E)))) =:= var)) of
         true -> xa_air_v_op_arg1(al_car(xa_air_inst_args(al_cdr(E))));

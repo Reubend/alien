@@ -7840,13 +7840,14 @@ fn xa_air_r2u64_fit61_unbox_fn(fn_: Val) -> Val {
     }
 }
 
-/// Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+/// Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))` with `(attr tag0 t)`, else nil.
 // local
 fn xa_air_r2u64_fixw_src(def_m: Val, vn: Val) -> Val {
     let e = def_m.get(vn);
     if (pairp(e) &&
         (!tail(e).is_none()) &&
         (xa_air_opt_licm_opstr(xa_air_inst_op(tail(e))) == "l.fix.word") &&
+        al_truthy(&(xa_air_v_has_attr_p(xa_air_inst_attrs(tail(e)), "tag0"))) &&
         pairp(xa_air_inst_args(tail(e))) &&
         al_eq(xa_air_v_op_tag(head(xa_air_inst_args(tail(e)))), sym("var"))) {
         xa_air_v_op_arg1(head(xa_air_inst_args(tail(e))))

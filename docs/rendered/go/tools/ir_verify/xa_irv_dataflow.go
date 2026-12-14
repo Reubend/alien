@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 184 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 186 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3434,23 +3434,29 @@ func xavFxGuardSlotScan(imap XaiInstVec, s int64, j int64, tr int64, killed XaiI
 	}
 }
 
-// Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair right before the jcc at `i0`,
-// returning `(values k kill-mask)` where `k` is the flag-setting instruction index and `kill-mask` masks out `f`.
+// Step `i0 - 1` back past an optional flag-preserving `(140 cc f) (141 f)` pair or lone `(140 cc f)` (as rewritten
+// by `xor32 + cmp + setcc`) right before the jcc at `i0`, returning `(values k kill-mask)` where `k` is the
+// flag-setting instruction index and `kill-mask` masks out `f`.
 func xavFxGuardPreJcc(imap XaiInstVec, s int64, i0 int64) (int64, int64) {
 	k1 := alWrap((i0 - 1))
-	if (alWrap((i0 - 3)) >= s) {
-		a := alAt(imap, k1)
-		b := alAt(imap, alWrap((i0 - 2)))
-		if ((alHead(a) == 141) &&
-			numberp(nth(1, a)) &&
-			(nth(1, a) >= 0) &&
-			(nth(1, a) < 16) &&
-			(alHead(b) == 140) &&
-			alEqual(nth(2, b), nth(1, a))) {
-			return alWrap((i0 - 3)), xavBitm(nth(1, a))
-		} else {
-			return k1, 0
-		}
+	if ((alWrap((i0 - 3)) >= s) &&
+		alTruthy(func() any {
+			a := alAt(imap, k1)
+			b := alAt(imap, alWrap((i0 - 2)))
+			return ((alHead(a) == 141) &&
+				numberp(nth(1, a)) &&
+				(nth(1, a) >= 0) &&
+				(nth(1, a) < 16) &&
+				(alHead(b) == 140) &&
+				alEqual(nth(2, b), nth(1, a)))
+		}())) {
+		return alWrap((i0 - 3)), xavBitm(nth(1, alAt(imap, k1)))
+	} else if ((alWrap((i0 - 2)) >= s) &&
+		alTruthy(func() any {
+			a := alAt(imap, k1)
+			return ((alHead(a) == 140) && numberp(nth(2, a)) && (nth(2, a) >= 0) && (nth(2, a) < 16))
+		}())) {
+		return alWrap((i0 - 2)), xavBitm(nth(2, alAt(imap, k1)))
 	} else {
 		return k1, 0
 	}
@@ -3495,6 +3501,105 @@ func xavFxGuardSlot(imap XaiInstVec, s int64, e int64) XaiIntList {
 					} else {
 						return []any{s1}
 					}
+				}
+			}
+		}
+	}
+}
+
+// Scan backward in `[s, j]` from `(28 f f)` / `(10 f 0)` for `(13 tr 7) (140 "e"|"ne" f) (141 f)`, skipping only
+// pure non-`f`-writing ops and aligned 8-byte `[rbp-k]` stores (recording every overwritten slot in `killed`).
+// local
+func xavFxFlagSlotFind(imap XaiInstVec, s int64, j int64, f int64, killed XaiIntList) (int64, int64, string, XaiIntList) {
+	if (alWrap((j - 2)) < s) {
+		return -1, -1, "", nil
+	} else {
+		ins := alAt(imap, j)
+		op := alHead(ins)
+		if ((op == 141) && alEqual(nth(1, ins), f)) {
+			b := alAt(imap, alWrap((j - 1)))
+			c := alAt(imap, alWrap((j - 2)))
+			if ((alHead(b) == 140) &&
+				alEqual(nth(2, b), f) &&
+				(alEqual(nth(1, b), "e") || alEqual(nth(1, b), "ne")) &&
+				(alHead(c) == 13) &&
+				alEqual(nth(2, c), 7) &&
+				numberp(nth(1, c)) &&
+				(nth(1, c) >= 0) &&
+				(nth(1, c) < 16) &&
+				(!(nth(1, c) == 5))) {
+				return alWrap((j - 2)), nth(1, c), nth(1, b), killed
+			} else {
+				return -1, -1, "", nil
+			}
+		} else if (((op == 3) || (op == 142)) && (nth(1, ins) == 5)) {
+			off := nth(2, ins)
+			if (numberp(off) && ((off & 7) == 0) && (off <= -16)) {
+				return xavFxFlagSlotFind(imap, s, alWrap((j - 1)), f, alCons(off, killed))
+			} else {
+				return -1, -1, "", nil
+			}
+		} else if alTruthy(xavFxSlotSkipP(ins, f)) {
+			return xavFxFlagSlotFind(imap, s, alWrap((j - 1)), f, killed)
+		} else {
+			return -1, -1, "", nil
+		}
+	}
+}
+
+// Identify a materialized-flag fixnum slot guard `(2 tr 5 off) ... (13 tr 7) (140 "e"|"ne" f) (141 f) [pure/other-slot]
+// (28 f f | 10 f 0) (5|6 "e"|"ne" tgt)` ending block `[s, e)`, returning `(values fl-blk slots)` with exact polarity.
+func xavFxFlagSlotEdge(imap XaiInstVec, s int64, e int64, l2b XaiStrIntMap, fallBlk int64) (int64, XaiIntList) {
+	i0 := alWrap((e - 1))
+	if (alWrap((i0 - 4)) < s) {
+		return -1, nil
+	} else {
+		ins0 := alAt(imap, i0)
+		op0 := alHead(ins0)
+		ins1 := alAt(imap, alWrap((i0 - 1)))
+		op1 := alHead(ins1)
+		f := func() any {
+			if ((op1 == 28) && numberp(nth(1, ins1)) && alEqual(nth(1, ins1), nth(2, ins1))) {
+				return nth(1, ins1)
+			} else if ((op1 == 10) && numberp(nth(1, ins1)) && alEqual(nth(2, ins1), 0)) {
+				return nth(1, ins1)
+			} else {
+				return -1
+			}
+		}()
+		if ((!((op0 == 5) || (op0 == 6))) ||
+			(!(alEqual(nth(1, ins0), "e") || alEqual(nth(1, ins0), "ne"))) ||
+			(f < 0) ||
+			(f >= 16) ||
+			(f == 5)) {
+			return -1, nil
+		} else {
+			k, tr, ccS, killed := xavFxFlagSlotFind(imap, s, alWrap((i0 - 2)), f, nil)
+			if (k <= s) {
+				return -1, nil
+			} else {
+				cc := nth(1, ins0)
+				tgt := nth(2, ins0)
+				tk := xavLblKey(tgt)
+				fallP := func() any { if alEqual(ccS, "e") { return alEqual(cc, "e") }; return alEqual(cc, "ne") }()
+				flBlk := func() any {
+					if alTruthy(fallP) {
+						if (alTruthy(xavTrapLabelP(tgt)) || (alHas(l2b, tk) && (!(alGet(l2b, tk) == fallBlk)))) {
+							return fallBlk
+						} else {
+							return -1
+						}
+					} else if (alHas(l2b, tk) && (!(alGet(l2b, tk) == fallBlk))) {
+						return alGet(l2b, tk)
+					} else {
+						return -1
+					}
+				}()
+				s1 := func() any { if (flBlk < 0) { return nil }; return xavFxGuardSlotScan(imap, s, alWrap((k - 1)), tr, killed) }()
+				if (s1 == nil) {
+					return -1, nil
+				} else {
+					return flBlk, []any{s1}
 				}
 			}
 		}

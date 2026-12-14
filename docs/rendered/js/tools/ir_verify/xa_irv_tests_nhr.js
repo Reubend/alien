@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 32 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 34 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3775,7 +3775,10 @@ function xavPolNegT2RmvCases() {
       xavPolNegBsxFpxCases(),
       append(
         xavPolNegT2WrsZgrdCases(),
-        append(xavT2NegR1074LoopPhiCases(), xavPolNegBsxNzPrespillCases())
+        append(
+          xavT2NegR1074LoopPhiCases(),
+          append(xavPolNegBsxNzPrespillCases(), xavPolNegFxFlagSlotCases())
+        )
       )
     )
   );
@@ -5112,7 +5115,10 @@ function xavPolPosS1NhrFphdrCases() {
       xavPolPosBsxFpxCases(),
       append(
         xavPolPosT2WrsZgrdCases(),
-        append(xavT2PosR1074LoopPhiCases(), xavPolPosBsxNzPrespillCases())
+        append(
+          xavT2PosR1074LoopPhiCases(),
+          append(xavPolPosBsxNzPrespillCases(), xavPolPosFxFlagSlotCases())
+        )
       )
     )
   );
@@ -6484,6 +6490,172 @@ function xavT2NegR1074LoopPhiCases() {
       null,
       xavT2R1074LoopPhiDump(sym("two-calls")),
       "Tier-2 out slot 0 has unmodeled AIR value 'lv'"
+    ]
+  ];
+}
+
+/**
+ * Positive regression for `xav-fx-flag-slot-edge`: `mov rax, [rbp-56]; test al, 7; sete al; movzx rax, al;
+ * [nil-init other slots]; test rax, rax; je fail` refines `[rbp-56]` (initially `'nfx`) as a proven fixnum on fallthrough.
+ */
+// local
+/** @returns {readonly unknown[]} */
+function xavPolPosFxFlagSlotCases() {
+  return [
+    [
+      "fx-flag-slot-pos-intervening-nil-store",
+      null,
+      xavPolDump(
+        "xfn_ffsp1",
+        2n,
+        [
+          [0n, "xfn_ffsp1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 2n],
+          [18n, 3n],
+          [20n, 7n],
+          [12n, 4n, 64n],
+          [142n, 5n, -56n, 7n],
+          [2n, 0n, 5n, -56n],
+          [13n, 0n, 7n],
+          [140n, "e", 0n],
+          [141n, 0n],
+          [142n, 5n, -48n, 7n],
+          [28n, 0n, 0n],
+          [5n, "e", 9730n],
+          [2n, 1n, 5n, -56n],
+          [14n, 2n, 1n, 8n],
+          [3n, 5n, -24n, 2n],
+          [9n, "rt_b_cons"],
+          [0n, 9730n],
+          [4n, 0n, 7n],
+          [2n, 3n, 5n, -16n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      )
+    ]
+  ];
+}
+
+/**
+ * Adversarial negative regressions for `xav-fx-flag-slot-edge`: intervening overwrite of the tested slot,
+ * wrong `setne`+`je` polarity, and clobber of the materialized flag register must all reject with R1 violation.
+ */
+// local
+/** @returns {readonly unknown[]} */
+function xavPolNegFxFlagSlotCases() {
+  return [
+    [
+      "fx-flag-slot-neg-intervening-overwrite",
+      null,
+      xavPolDump(
+        "xfn_ffsn1",
+        2n,
+        [
+          [0n, "xfn_ffsn1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 2n],
+          [18n, 3n],
+          [20n, 7n],
+          [12n, 4n, 64n],
+          [4n, 6n, 7n],
+          [3n, 5n, -56n, 7n],
+          [2n, 0n, 5n, -56n],
+          [13n, 0n, 7n],
+          [140n, "e", 0n],
+          [141n, 0n],
+          [3n, 5n, -56n, 6n],
+          [28n, 0n, 0n],
+          [5n, "e", 9731n],
+          [2n, 1n, 5n, -56n],
+          [14n, 2n, 1n, 8n],
+          [3n, 5n, -24n, 2n],
+          [9n, "rt_b_cons"],
+          [0n, 9731n],
+          [4n, 0n, 7n],
+          [2n, 3n, 5n, -16n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "R1 violation"
+    ],
+    [
+      "fx-flag-slot-neg-wrong-polarity",
+      null,
+      xavPolDump(
+        "xfn_ffsn2",
+        2n,
+        [
+          [0n, "xfn_ffsn2"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 2n],
+          [18n, 3n],
+          [20n, 7n],
+          [12n, 4n, 64n],
+          [142n, 5n, -56n, 7n],
+          [2n, 0n, 5n, -56n],
+          [13n, 0n, 7n],
+          [140n, "ne", 0n],
+          [141n, 0n],
+          [142n, 5n, -48n, 7n],
+          [28n, 0n, 0n],
+          [5n, "e", 9732n],
+          [2n, 1n, 5n, -56n],
+          [14n, 2n, 1n, 8n],
+          [3n, 5n, -24n, 2n],
+          [9n, "rt_b_cons"],
+          [0n, 9732n],
+          [4n, 0n, 7n],
+          [2n, 3n, 5n, -16n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "R1 violation"
+    ],
+    [
+      "fx-flag-slot-neg-flag-clobbered",
+      null,
+      xavPolDump(
+        "xfn_ffsn3",
+        2n,
+        [
+          [0n, "xfn_ffsn3"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 2n],
+          [18n, 3n],
+          [20n, 7n],
+          [12n, 4n, 64n],
+          [142n, 5n, -56n, 7n],
+          [2n, 0n, 5n, -56n],
+          [13n, 0n, 7n],
+          [140n, "e", 0n],
+          [141n, 0n],
+          [4n, 0n, 1n],
+          [28n, 0n, 0n],
+          [5n, "e", 9733n],
+          [2n, 1n, 5n, -56n],
+          [14n, 2n, 1n, 8n],
+          [3n, 5n, -24n, 2n],
+          [9n, "rt_b_cons"],
+          [0n, 9733n],
+          [4n, 0n, 7n],
+          [2n, 3n, 5n, -16n],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "R1 violation"
     ]
   ];
 }

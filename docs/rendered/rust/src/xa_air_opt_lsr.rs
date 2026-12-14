@@ -5561,7 +5561,9 @@ fn xa_air_r17us_fix_word(op: Val, def_m: Val) -> Val {
         let ins = def_m.get(xa_air_v_op_arg1(op));
         let iop = (if ins.is_none() { "" } else { xa_air_inst_op(ins).to_string() });
         let ias = (if ins.is_none() { None } else { xa_air_inst_args(ins) });
-        if ((iop == "l.fix.word") && (xa_list_len(ias) == 1)) {
+        if ((iop == "l.fix.word") &&
+            (xa_list_len(ias) == 1) &&
+            al_truthy(&(xa_air_v_has_attr_p(xa_air_inst_attrs(ins), "tag0")))) {
             nth(0, ias)
         } else if ((iop == "h.const") &&
             (xa_list_len(ias) == 1) &&

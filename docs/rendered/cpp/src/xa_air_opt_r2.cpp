@@ -11592,13 +11592,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+/// Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))` with `(attr tag0 t)`, else nil.
 // local
 [[nodiscard]] AlVal xa_air_r2u64_fixw_src(auto def_m, auto vn) {
   const auto e = al_get(def_m, vn);
   if (al_is_pair(e) &&
     (!al_is_null(al_tail(e))) &&
     al_equal(xa_air_opt_licm_opstr(xa_air_inst_op(al_tail(e))), "l.fix.word") &&
+    al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(al_tail(e)), "tag0")) &&
     al_is_pair(xa_air_inst_args(al_tail(e))) &&
     al_eq(xa_air_v_op_tag(al_head(xa_air_inst_args(al_tail(e)))), al_sym("var"))) {
     return xa_air_v_op_arg1(al_head(xa_air_inst_args(al_tail(e))));

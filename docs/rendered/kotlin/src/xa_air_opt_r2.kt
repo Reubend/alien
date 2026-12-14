@@ -8886,12 +8886,13 @@ private fun xaAirR2u64Fit61UnboxFn(fn: Any?): Any? {
     }
 }
 
-// Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))`, else nil.
+// Returns source `i64` var when `vn` is defined by `(l.fix.word (var w))` with `(attr tag0 t)`, else nil.
 private fun xaAirR2u64FixwSrc(defM: Any?, vn: Any?): Any? {
     val e = defM[vn]
     if (pairp(e) &&
         e.second != null &&
         xaAirOptLicmOpstr(xaAirInstOp(e.second)) == "l.fix.word" &&
+        (xaAirVHasAttrP(xaAirInstAttrs(e.second), "tag0")) != null &&
         pairp(xaAirInstArgs(e.second)) &&
         xaAirVOpTag(xaAirInstArgs(e.second).first) == "var") {
         return xaAirVOpArg1(xaAirInstArgs(e.second).first)

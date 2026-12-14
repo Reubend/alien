@@ -5245,7 +5245,9 @@ private func xaAirR17usFixWord(_ op: Any?, _ defM: Any?) -> Any? {
         let ins = defM[xaAirVOpArg1(op)]
         let iop = (ins == nil ? "" : String(xaAirInstOp(ins)))
         let ias = (ins == nil ? nil : xaAirInstArgs(ins))
-        if (iop == "l.fix.word" && xaListLen(ias) == 1) {
+        if (iop == "l.fix.word" &&
+            xaListLen(ias) == 1 &&
+            (xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) != nil) {
             return nth(0, ias)
         } else if (iop == "h.const" &&
             xaListLen(ias) == 1 &&

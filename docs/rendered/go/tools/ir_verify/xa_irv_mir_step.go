@@ -3984,11 +3984,12 @@ func xavAmirMakeEdgesFx(succs XaiIntList, st XaiAmirSt, fallBlk int64, fxBlk int
 		doFx1 := ((!(fxMask == 0)) && (sb == fxBlk))
 		doZ := ((!(zMask == 0)) && (sb == zBlk))
 		doFx := alOr(doFx1, func() any { return doZ })
+		doSl0 := ((fxMask == 0) && (sb == fxBlk) && (!(fxSlot == nil)))
 		em := (func() any { if alTruthy(doFx1) { return fxMask }; return 0 }() | func() any { if alTruthy(doZ) { return zMask }; return 0 }())
 		doCp := alAnd(catchFallP, func() any { return (sb == fallBlk) })
 		doMv := alAnd(mvFallP, func() any { return (sb == fallBlk) })
 		est := func() any {
-			if (alTruthy(doFx) || alTruthy(doCp) || alTruthy(doMv)) {
+			if (alTruthy(doFx) || alTruthy(doSl0) || alTruthy(doCp) || alTruthy(doMv)) {
 				fl0 := alAt(st, 2)
 				fl1 := func() any { if alTruthy(doCp) { return xavFlagSet(fl0, 2048) }; return fl0 }()
 				nfl := func() any { if alTruthy(doMv) { return xavFlagSet(fl1, 4096) }; return fl1 }()
@@ -4006,9 +4007,15 @@ func xavAmirMakeEdgesFx(succs XaiIntList, st XaiAmirSt, fallBlk int64, fxBlk int
 						return aux
 					}
 				}()
+				doRsl := alAnd(
+					alOr(alAnd(doFx1, func() any { return (!(fvm == 0)) }), func() any { return doSl0 }),
+					func() any {
+						return alAnd((!(fxSlot == nil)), func() any { return xavFlagPm(fl0, 1) })
+					},
+				)
 				nnfx0 := func() any { if alTruthy(doFx) { return xavNfxClrMask(alAt(st, 9), fvm) }; return alAt(st, 9) }()
 				nnfx := func() any {
-					if (alTruthy(doFx1) && (!(fvm == 0)) && (!(fxSlot == nil)) && alTruthy(xavFlagPm(fl0, 1))) {
+					if alTruthy(doRsl) {
 						return xavNilsmClrSlots(
 							func() any { if pairp(fxSlot) { return fxSlot }; return []any{fxSlot} }(),
 							nnfx0,
@@ -4019,7 +4026,7 @@ func xavAmirMakeEdgesFx(succs XaiIntList, st XaiAmirSt, fallBlk int64, fxBlk int
 				}()
 				nvk := func() any { if alTruthy(doFx) { return xavVkFxMaskLoop(alAt(st, 5), fvm, 0) }; return alAt(st, 5) }()
 				nrs := func() any {
-					if (alTruthy(doFx1) && (!(fvm == 0)) && (!(fxSlot == nil)) && alTruthy(xavFlagPm(fl0, 1))) {
+					if alTruthy(doRsl) {
 						return xavAmirRefineFxSlots(
 							func() any { if pairp(fxSlot) { return fxSlot }; return []any{fxSlot} }(),
 							alAt(st, 6),
@@ -4290,7 +4297,7 @@ func xavAmirBlkDesc(b int64, nb int64, bmap XaiBlkVec, imap XaiInstVec, llist []
 		if alEq(jinfo, alSym("jtbl-err")) {
 			return nil, alCat(fnName, ": jump-table dispatch ", alStr(dispTlbl), " failed bounds-site match")
 		} else {
-			fxBlk, fxMask, zBlk, zMask := func() any {
+			fxBlk, fxMask, zBlk, zMask, fxSlots := func() any {
 	pre := func() any { if (alLen(eqM) == 0) { return nil }; return alGet(eqM, b) }()
 	gb, gm := xavFxGuardEdge(
 	imap,
@@ -4309,7 +4316,7 @@ func xavAmirBlkDesc(b int64, nb int64, bmap XaiBlkVec, imap XaiInstVec, llist []
 	func() any { if pairp(pre) { return nth(0, pre) }; return nil }(),
 )
 	if (gb >= 0) {
-		return alValues(gb, gm, zb, zm)
+		return alValues(gb, gm, zb, zm, xavFxGuardSlot(imap, s, e))
 	} else {
 		ib, im := xavImplGuardEdge(
 	imap,
@@ -4320,9 +4327,14 @@ func xavAmirBlkDesc(b int64, nb int64, bmap XaiBlkVec, imap XaiInstVec, llist []
 	func() any { if pairp(pre) { return nth(1, pre) }; return nil }(),
 )
 		if (ib >= 0) {
-			return alValues(ib, im, zb, zm)
+			return alValues(ib, im, zb, zm, xavFxGuardSlot(imap, s, e))
 		} else {
-			return alValues(zb, zm, -1, 0)
+			fb, fsl := xavFxFlagSlotEdge(imap, s, e, l2b, nb1)
+			if (fb >= 0) {
+				return alValues(fb, 0, zb, zm, fsl)
+			} else {
+				return alValues(zb, zm, -1, 0, func() any { if (zb < 0) { return nil }; return xavFxGuardSlot(imap, s, e) }())
+			}
 		}
 	}
 }()
@@ -4340,7 +4352,7 @@ func xavAmirBlkDesc(b int64, nb int64, bmap XaiBlkVec, imap XaiInstVec, llist []
 				fxMask,
 				zBlk,
 				zMask,
-				func() any { if (fxBlk < 0) { return nil }; return xavFxGuardSlot(imap, s, e) }(),
+				fxSlots,
 				ubBlk,
 				ubReg,
 				ubLim,

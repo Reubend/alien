@@ -2936,6 +2936,10 @@ def xav_amir_make_edges_fx(succs: XaiIntList, st: XaiAmirSt, fall_blk: int, fx_b
         do_fx1 = (al_bool((not al_num_eq(fx_mask, 0))) and al_bool(al_num_eq(sb, fx_blk)))
         do_z = (al_bool((not al_num_eq(z_mask, 0))) and al_bool(al_num_eq(sb, z_blk)))
         do_fx = (do_fx1 if al_truthy(do_fx1) else do_z)
+        do_sl0 = (
+            al_bool(al_num_eq(fx_mask, 0)) and
+            (al_bool(al_num_eq(sb, fx_blk)) and al_bool((not (fx_slot is None))))
+        )
         em = ((fx_mask if al_truthy(do_fx1) else 0) | (z_mask if al_truthy(do_z) else 0))
         do_cp = (al_bool(al_num_eq(sb, fall_blk)) if al_truthy(catch_fall_p) else None)
         do_mv = (al_bool(al_num_eq(sb, fall_blk)) if al_truthy(mv_fall_p) else None)
@@ -2955,59 +2959,60 @@ def xav_amir_make_edges_fx(succs: XaiIntList, st: XaiAmirSt, fall_blk: int, fx_b
                                                             (
                                                                 lambda naux:
                                                                     (
-                                                                        lambda nnfx0:
+                                                                        lambda do_rsl:
                                                                             (
-                                                                                lambda nnfx:
+                                                                                lambda nnfx0:
                                                                                     (
-                                                                                        lambda nvk:
+                                                                                        lambda nnfx:
                                                                                             (
-                                                                                                lambda nrs:
+                                                                                                lambda nvk:
                                                                                                     (
-                                                                                                        lambda ncd0:
+                                                                                                        lambda nrs:
                                                                                                             (
-                                                                                                                lambda ncd:
-                                                                                                                    xav_amir_st_cfi_of(
-                                                                                                                        xav_amir_mk_st(
-                                                                                                                            al_at(st, 0),
-                                                                                                                            al_at(st, 1),
-                                                                                                                            nfl,
-                                                                                                                            al_at(st, 3),
-                                                                                                                            al_at(st, 4),
-                                                                                                                            nvk,
-                                                                                                                            nrs,
-                                                                                                                            al_at(st, 7),
-                                                                                                                            naux,
-                                                                                                                            nnfx,
-                                                                                                                            al_at(st, 10),
-                                                                                                                            al_at(st, 11),
-                                                                                                                            al_at(st, 12),
-                                                                                                                            ncd
-                                                                                                                        ),
-                                                                                                                        st
-                                                                                                                    )
-                                                                                                            )((xav_cd_clr_ptr60(ncd0, fvm) if al_truthy(do_fx) else ncd0))
+                                                                                                                lambda ncd0:
+                                                                                                                    (
+                                                                                                                        lambda ncd:
+                                                                                                                            xav_amir_st_cfi_of(
+                                                                                                                                xav_amir_mk_st(
+                                                                                                                                    al_at(st, 0),
+                                                                                                                                    al_at(st, 1),
+                                                                                                                                    nfl,
+                                                                                                                                    al_at(st, 3),
+                                                                                                                                    al_at(st, 4),
+                                                                                                                                    nvk,
+                                                                                                                                    nrs,
+                                                                                                                                    al_at(st, 7),
+                                                                                                                                    naux,
+                                                                                                                                    nnfx,
+                                                                                                                                    al_at(st, 10),
+                                                                                                                                    al_at(st, 11),
+                                                                                                                                    al_at(st, 12),
+                                                                                                                                    ncd
+                                                                                                                                ),
+                                                                                                                                st
+                                                                                                                            )
+                                                                                                                    )((xav_cd_clr_ptr60(ncd0, fvm) if al_truthy(do_fx) else ncd0))
+                                                                                                            )((
+                                                                                                                    lambda cd:
+                                                                                                                        ((cd & (262 ^ -1)) if (al_truthy(do_mv) and (not al_num_eq((cd & 262), 0))) else cd)
+                                                                                                                )(al_at(st, 13)))
                                                                                                     )((
-                                                                                                            lambda cd:
-                                                                                                                ((cd & (262 ^ -1)) if (al_truthy(do_mv) and (not al_num_eq((cd & 262), 0))) else cd)
-                                                                                                        )(al_at(st, 13)))
-                                                                                            )((
-                                                                                                    xav_amir_refine_fx_slots((fx_slot if pairp(fx_slot) else [fx_slot]), al_at(st, 6))
-                                                                                                    if (al_truthy(do_fx1) and
-                                                                                                        (not al_num_eq(fvm, 0)) and
-                                                                                                        (not (fx_slot is None)) and
-                                                                                                        al_truthy(xav_flag_pm(fl0, 1)))
-                                                                                                    else al_at(st, 6)
-                                                                                                ))
-                                                                                    )((xav_vk_fx_mask_loop(al_at(st, 5), fvm, 0) if al_truthy(do_fx) else al_at(st, 5)))
-                                                                            )((
-                                                                                    xav_nilsm_clr_slots((fx_slot if pairp(fx_slot) else [fx_slot]), nnfx0)
-                                                                                    if (al_truthy(do_fx1) and
-                                                                                        (not al_num_eq(fvm, 0)) and
-                                                                                        (not (fx_slot is None)) and
-                                                                                        al_truthy(xav_flag_pm(fl0, 1)))
-                                                                                    else nnfx0
-                                                                                ))
-                                                                    )((xav_nfx_clr_mask(al_at(st, 9), fvm) if al_truthy(do_fx) else al_at(st, 9)))
+                                                                                                            xav_amir_refine_fx_slots((fx_slot if pairp(fx_slot) else [fx_slot]), al_at(st, 6))
+                                                                                                            if al_truthy(do_rsl)
+                                                                                                            else al_at(st, 6)
+                                                                                                        ))
+                                                                                            )((xav_vk_fx_mask_loop(al_at(st, 5), fvm, 0) if al_truthy(do_fx) else al_at(st, 5)))
+                                                                                    )((
+                                                                                            xav_nilsm_clr_slots((fx_slot if pairp(fx_slot) else [fx_slot]), nnfx0)
+                                                                                            if al_truthy(do_rsl)
+                                                                                            else nnfx0
+                                                                                        ))
+                                                                            )((xav_nfx_clr_mask(al_at(st, 9), fvm) if al_truthy(do_fx) else al_at(st, 9)))
+                                                                    )((
+                                                                            (xav_flag_pm(fl0, 1) if (not (fx_slot is None)) else None)
+                                                                            if al_truthy(al_or((al_bool((not al_num_eq(fvm, 0))) if al_truthy(do_fx1) else None), lambda: do_sl0))
+                                                                            else None
+                                                                        ))
                                                             )((
                                                                     xav_amir_pack_aux((aux & 65535), (((aux >> 16) & 65535) | fvm), (((aux >> 32) & 65535) & nfxm))
                                                                     if al_truthy(do_fx)
@@ -3019,7 +3024,7 @@ def xav_amir_make_edges_fx(succs: XaiIntList, st: XaiAmirSt, fall_blk: int, fx_b
                             )((xav_flag_set(fl1, 4096) if al_truthy(do_mv) else fl1))
                     )((xav_flag_set(fl0, 2048) if al_truthy(do_cp) else fl0))
             )(al_at(st, 2))
-            if (al_truthy(do_fx) or al_truthy(do_cp) or al_truthy(do_mv))
+            if (al_truthy(do_fx) or al_truthy(do_sl0) or al_truthy(do_cp) or al_truthy(do_mv))
             else st
         )
         return xav_amir_make_edges_fx(tail(succs), st, fall_blk, fx_blk, fx_mask, fx_slot, z_blk, z_mask, catch_fall_p, mv_fall_p, cons(cons(sb, est), acc))
@@ -3218,18 +3223,29 @@ def xav_amir_blk_desc(b: int, nb: int, bmap: XaiBlkVec, imap: XaiInstVec, llist:
         if al_eq(jinfo, sym("jtbl-err")):
             return (None, (fn_name + ": jump-table dispatch " + str(disp_tlbl) + " failed bounds-site match"))
         else:
-            fx_blk, fx_mask, z_blk, z_mask = (
+            fx_blk, fx_mask, z_blk, z_mask, fx_slots = (
     lambda pre:
         (
             lambda gb, gm:
                 (
                     lambda zb, zm:
                         (
-                            (gb, gm, zb, zm)
+                            (gb, gm, zb, zm, xav_fx_guard_slot(imap, s, e))
                             if (gb >= 0)
                             else (
                                 lambda ib, im:
-                                    ((ib, im, zb, zm) if (ib >= 0) else (zb, zm, -1, 0))
+                                    (
+                                        (ib, im, zb, zm, xav_fx_guard_slot(imap, s, e))
+                                        if (ib >= 0)
+                                        else (
+                                            lambda fb, fsl:
+                                                (
+                                                    (fb, 0, zb, zm, fsl)
+                                                    if (fb >= 0)
+                                                    else (zb, zm, -1, 0, (None if (zb < 0) else xav_fx_guard_slot(imap, s, e)))
+                                                )
+                                        )(*(xav_fx_flag_slot_edge(imap, s, e, l2b, nb1)))
+                                    )
                             )(*(xav_impl_guard_edge(imap, s, e, l2b, nb1, (nth(1, pre) if pairp(pre) else None))))
                         )
                 )(*(xav_zero_guard_edge(imap, s, e, l2b, nb1, (nth(0, pre) if pairp(pre) else None))))
@@ -3249,7 +3265,7 @@ def xav_amir_blk_desc(b: int, nb: int, bmap: XaiBlkVec, imap: XaiInstVec, llist:
                 fx_mask,
                 z_blk,
                 z_mask,
-                (None if (fx_blk < 0) else xav_fx_guard_slot(imap, s, e)),
+                fx_slots,
                 ub_blk,
                 ub_reg,
                 ub_lim,

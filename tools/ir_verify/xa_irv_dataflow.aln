@@ -2009,6 +2009,69 @@
                   (let ((s1 (xav-fx-guard-slot-scan imap s (fx- k 1) tr nil)))
                     (if (null s1) nil (list s1))))))))))))
 
+;; Scan backward in `[s, j]` from `(28 f f)` / `(10 f 0)` for `(13 tr 7) (140 "e"|"ne" f) (141 f)`, skipping only
+;; pure non-`f`-writing ops and aligned 8-byte `[rbp-k]` stores (recording every overwritten slot in `killed`).
+(def- xav-fx-flag-slot-find ((imap xai-inst-vec) (s i64) (j i64) (f i64) (killed xai-int-list))
+  -> (values i64 i64 str xai-int-list)
+  (if (fx< (fx- j 2) s)
+    (values -1 -1 "" nil)
+    (let* ((ins (at imap j))
+           (op (car ins)))
+      (cond
+        ((and (fx= op 141) (equal (nth 1 ins) f))
+         (let ((b (at imap (fx- j 1)))
+               (c (at imap (fx- j 2))))
+           (if (and (fx= (car b) 140) (equal (nth 2 b) f)
+                    (or (equal (nth 1 b) "e") (equal (nth 1 b) "ne"))
+                    (fx= (car c) 13) (equal (nth 2 c) 7)
+                    (numberp (nth 1 c)) (fx>= (nth 1 c) 0) (fx< (nth 1 c) 16) (not (fx= (nth 1 c) 5)))
+             (values (fx- j 2) (nth 1 c) (nth 1 b) killed)
+             (values -1 -1 "" nil))))
+        ((and (or (fx= op 3) (fx= op 142)) (fx= (nth 1 ins) 5))
+         (let ((off (nth 2 ins)))
+           (if (and (numberp off) (fx= (fxand off 7) 0) (fx<= off -16))
+             (xav-fx-flag-slot-find imap s (fx- j 1) f (cons off killed))
+             (values -1 -1 "" nil))))
+        ((xav-fx-slot-skip-p ins f)
+         (xav-fx-flag-slot-find imap s (fx- j 1) f killed))
+        (t (values -1 -1 "" nil))))))
+
+;; Identify a materialized-flag fixnum slot guard `(2 tr 5 off) ... (13 tr 7) (140 "e"|"ne" f) (141 f) [pure/other-slot]
+;; (28 f f | 10 f 0) (5|6 "e"|"ne" tgt)` ending block `[s, e)`, returning `(values fl-blk slots)` with exact polarity.
+(def xav-fx-flag-slot-edge ((imap xai-inst-vec) (s i64) (e i64) (l2b xai-str-int-map) (fall-blk i64)) -> (values i64 xai-int-list)
+  (let ((i0 (fx- e 1)))
+    (if (fx< (fx- i0 4) s)
+      (values -1 nil)
+      (let* ((ins0 (at imap i0))
+             (op0 (car ins0))
+             (ins1 (at imap (fx- i0 1)))
+             (op1 (car ins1))
+             (f (cond
+                  ((and (fx= op1 28) (numberp (nth 1 ins1)) (equal (nth 1 ins1) (nth 2 ins1))) (nth 1 ins1))
+                  ((and (fx= op1 10) (numberp (nth 1 ins1)) (equal (nth 2 ins1) 0)) (nth 1 ins1))
+                  (t -1))))
+        (if (or (not (or (fx= op0 5) (fx= op0 6)))
+                (not (or (equal (nth 1 ins0) "e") (equal (nth 1 ins0) "ne")))
+                (fx< f 0) (fx>= f 16) (fx= f 5))
+          (values -1 nil)
+          (bind (k tr cc-s killed) (xav-fx-flag-slot-find imap s (fx- i0 2) f nil)
+            (if (fx<= k s)
+              (values -1 nil)
+              (let* ((cc (nth 1 ins0))
+                     (tgt (nth 2 ins0))
+                     (tk (xav-lbl-key tgt))
+                     (fall-p (if (equal cc-s "e") (equal cc "e") (equal cc "ne")))
+                     (fl-blk
+                       (cond
+                         (fall-p
+                          (if (or (xav-trap-label-p tgt) (and (has l2b tk) (not (fx= (get l2b tk) fall-blk))))
+                            fall-blk -1))
+                         ((and (has l2b tk) (not (fx= (get l2b tk) fall-blk)))
+                          (get l2b tk))
+                         (t -1)))
+                     (s1 (if (fx< fl-blk 0) nil (xav-fx-guard-slot-scan imap s (fx- k 1) tr killed))))
+                (if (null s1) (values -1 nil) (values fl-blk (list s1)))))))))))
+
 ;; Compute the proven fixnum register bitmask for an `and`/`test` guard at index `k` (with optional preceding
 ;; `(25 reg r2)`), excluding any register overwritten by a trailing flag-preserving `setcc`+`movzx` (`kill-m`).
 (def- xav-fx-guard-mask ((imap xai-inst-vec) (s i64) (k i64) (reg i64) (kill-m i64) eq0) -> i64

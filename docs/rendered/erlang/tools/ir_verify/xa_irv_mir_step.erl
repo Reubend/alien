@@ -4288,6 +4288,7 @@ xav_amir_make_edges_fx(Succs, St, FallBlk, FxBlk, FxMask, FxSlot, ZBlk, ZMask, C
             DoFx1 = ((not (FxMask =:= 0)) andalso (Sb =:= FxBlk)),
             DoZ = ((not (ZMask =:= 0)) andalso (Sb =:= ZBlk)),
             DoFx = case DoFx1 of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> DoZ end,
+            DoSl0 = ((FxMask =:= 0) andalso (Sb =:= FxBlk) andalso (not (FxSlot =:= nil orelse FxSlot =:= []))),
             Em = (case al_truthy(DoFx1) of
     true -> FxMask;
     false -> 0
@@ -4297,7 +4298,7 @@ end bor case al_truthy(DoZ) of
 end),
             DoCp = case al_truthy(CatchFallP) of true -> (Sb =:= FallBlk); false -> nil end,
             DoMv = case al_truthy(MvFallP) of true -> (Sb =:= FallBlk); false -> nil end,
-            Est = case (al_truthy(DoFx) orelse al_truthy(DoCp) orelse al_truthy(DoMv)) of
+            Est = case (al_truthy(DoFx) orelse al_truthy(DoSl0) orelse al_truthy(DoCp) orelse al_truthy(DoMv)) of
                 true ->
                     Fl0 = al_at(St, 2),
                     Fl1 = case al_truthy(DoCp) of
@@ -4323,14 +4324,20 @@ end),
                             );
                         false -> Aux
                     end,
+                    DoRsl = case ((al_truthy(DoFx1) andalso (not (Fvm =:= 0))) orelse al_truthy(DoSl0)) of
+                        true ->
+                            case (not (FxSlot =:= nil orelse FxSlot =:= [])) of
+                                true ->
+                                    xav_flag_pm(Fl0, 1);
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
                     Nnfx0 = case al_truthy(DoFx) of
                         true -> xav_nfx_clr_mask(al_at(St, 9), Fvm);
                         false -> al_at(St, 9)
                     end,
-                    Nnfx = case (al_truthy(DoFx1) andalso
-                        (not (Fvm =:= 0)) andalso
-                        (not (FxSlot =:= nil orelse FxSlot =:= [])) andalso
-                        al_truthy(xav_flag_pm(Fl0, 1))) of
+                    Nnfx = case al_truthy(DoRsl) of
                         true ->
                             xav_nilsm_clr_slots(
                                 case (is_list(FxSlot) andalso FxSlot =/= []) of
@@ -4345,10 +4352,7 @@ end),
                         true -> xav_vk_fx_mask_loop(al_at(St, 5), Fvm, 0);
                         false -> al_at(St, 5)
                     end,
-                    Nrs = case (al_truthy(DoFx1) andalso
-                        (not (Fvm =:= 0)) andalso
-                        (not (FxSlot =:= nil orelse FxSlot =:= [])) andalso
-                        al_truthy(xav_flag_pm(Fl0, 1))) of
+                    Nrs = case al_truthy(DoRsl) of
                         true ->
                             xav_amir_refine_fx_slots(
                                 case (is_list(FxSlot) andalso FxSlot =/= []) of
@@ -4626,7 +4630,7 @@ xav_amir_blk_desc(B, Nb, Bmap, Imap, Llist, L2b, FnName, HasJtblMeta, JtblMap, J
             case (Jinfo =:= 'jtbl-err') of
                 true -> {values, nil, (FnName ++ ": jump-table dispatch " ++ al_str(DispTlbl) ++ " failed bounds-site match")};
                 false ->
-                    {values, FxBlk, FxMask, ZBlk, ZMask} = begin
+                    {values, FxBlk, FxMask, ZBlk, ZMask, FxSlots} = begin
                         Pre = case (al_len(EqM) =:= 0) of
                             true -> nil;
                             false -> maps:get(B, EqM, nil)
@@ -4654,7 +4658,7 @@ xav_amir_blk_desc(B, Nb, Bmap, Imap, Llist, L2b, FnName, HasJtblMeta, JtblMap, J
                             end
                         ),
                         case (Gb >= 0) of
-                            true -> {values, Gb, Gm, Zb, Zm};
+                            true -> {values, Gb, Gm, Zb, Zm, xav_fx_guard_slot(Imap, S, E)};
                             false ->
                                 {values, Ib, Im} = xav_impl_guard_edge(
                                     Imap,
@@ -4668,8 +4672,17 @@ xav_amir_blk_desc(B, Nb, Bmap, Imap, Llist, L2b, FnName, HasJtblMeta, JtblMap, J
                                     end
                                 ),
                                 case (Ib >= 0) of
-                                    true -> {values, Ib, Im, Zb, Zm};
-                                    false -> {values, Zb, Zm, -1, 0}
+                                    true -> {values, Ib, Im, Zb, Zm, xav_fx_guard_slot(Imap, S, E)};
+                                    false ->
+                                        {values, Fb, Fsl} = xav_fx_flag_slot_edge(Imap, S, E, L2b, Nb1),
+                                        case (Fb >= 0) of
+                                            true -> {values, Fb, 0, Zb, Zm, Fsl};
+                                            false ->
+                                                {values, Zb, Zm, -1, 0, case (Zb < 0) of
+    true -> nil;
+    false -> xav_fx_guard_slot(Imap, S, E)
+end}
+                                        end
                                 end
                         end
                     end,
@@ -4690,10 +4703,7 @@ xav_amir_blk_desc(B, Nb, Bmap, Imap, Llist, L2b, FnName, HasJtblMeta, JtblMap, J
     FxMask,
     ZBlk,
     ZMask,
-    case (FxBlk < 0) of
-        true -> nil;
-        false -> xav_fx_guard_slot(Imap, S, E)
-    end,
+    FxSlots,
     UbBlk,
     UbReg,
     UbLim,

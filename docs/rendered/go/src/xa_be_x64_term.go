@@ -4760,7 +4760,7 @@ func xaBeX64UpDeadRbpStP(off any, xs any, fuel int64) any {
 			d := nth(2, x)
 			if (d == off) {
 				return true
-			} else if ((d >= alWrap((off - 7))) && (d <= alWrap((off + 7)))) {
+			} else if ((d == -8) || ((d >= alWrap((off - 7))) && (d <= alWrap((off + 7))))) {
 				return nil
 			} else {
 				return xaBeX64UpDeadRbpStP(off, alTail(xs), alWrap((fuel - 1)))

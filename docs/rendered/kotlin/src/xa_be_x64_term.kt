@@ -4605,7 +4605,7 @@ private fun xaBeX64UpDeadRbpStP(off: Any?, xs: Any?, fuel: Long): Any? {
                     d == off -> {
                         return true
                     }
-                    (d >= (off - 7L) && d <= (off + 7L)) -> {
+                    (d == -8L || (d >= (off - 7L) && d <= (off + 7L))) -> {
                         return null
                     }
                     else -> {

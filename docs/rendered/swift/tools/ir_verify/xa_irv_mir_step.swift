@@ -3468,11 +3468,12 @@ func xavAmirMakeEdgesFx(_ succs: XaiIntList, _ st: XaiAmirSt, _ fallBlk: Int64, 
         let doFx1 = (!(fxMask == 0) && sb == fxBlk)
         let doZ = (!(zMask == 0) && sb == zBlk)
         let doFx = (doFx1 != nil || doZ != nil)
+        let doSl0 = (fxMask == 0 && sb == fxBlk && fxSlot != nil)
         let em = ((doFx1 != nil ? fxMask : 0)) | ((doZ != nil ? zMask : 0))
         let doCp = (catchFallP && sb == fallBlk)
         let doMv = (mvFallP && sb == fallBlk)
         let est = ({
-            if (doFx != nil || doCp != nil || doMv != nil) {
+            if (doFx != nil || doSl0 != nil || doCp != nil || doMv != nil) {
                 let fl0 = st[2]
                 let fl1 = (doCp != nil ? xavFlagSet(fl0, 2048) : fl0)
                 let nfl = (doMv != nil ? xavFlagSet(fl1, 4096) : fl1)
@@ -3480,10 +3481,11 @@ func xavAmirMakeEdgesFx(_ succs: XaiIntList, _ st: XaiAmirSt, _ fallBlk: Int64, 
                 let fvm = (doFx != nil ? xavFxVkMask(em, st) : 0)
                 let nfxm = (fvm ^ 65535) & 65535
                 let naux = (doFx != nil ? xavAmirPackAux(aux & 65535, ((aux >> 16) & 65535) | fvm, ((aux >> 32) & 65535) & nfxm) : aux)
+                let doRsl = (((doFx1 != nil && !(fvm == 0)) || doSl0 != nil) && fxSlot != nil && (xavFlagPm(fl0, 1)) != nil)
                 let nnfx0 = (doFx != nil ? xavNfxClrMask(st[9], fvm) : st[9])
-                let nnfx = ((doFx1 != nil && !(fvm == 0) && fxSlot != nil && (xavFlagPm(fl0, 1)) != nil) ? xavNilsmClrSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), nnfx0) : nnfx0)
+                let nnfx = (doRsl != nil ? xavNilsmClrSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), nnfx0) : nnfx0)
                 let nvk = (doFx != nil ? xavVkFxMaskLoop(st[5], fvm, 0) : st[5])
-                let nrs = ((doFx1 != nil && !(fvm == 0) && fxSlot != nil && (xavFlagPm(fl0, 1)) != nil) ? xavAmirRefineFxSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), st[6]) : st[6])
+                let nrs = (doRsl != nil ? xavAmirRefineFxSlots((pairp(fxSlot) ? fxSlot : [fxSlot]), st[6]) : st[6])
                 let ncd0 = ({
                     let cd = st[13]
                     if (doMv != nil && !((cd & 262) == 0)) {
@@ -3740,18 +3742,23 @@ private func xavAmirBlkDesc(_ b: Int64, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: 
         if jinfo == "jtbl-err" {
             return (nil, fnName + ": jump-table dispatch " + String(dispTlbl) + " failed bounds-site match")
         } else {
-            let (fxBlk, fxMask, zBlk, zMask) = ({
+            let (fxBlk, fxMask, zBlk, zMask, fxSlots) = ({
                 let pre = (Int64(eqM.count) == 0 ? nil : eqM[b])
                 let (gb, gm) = xavFxGuardEdge(imap, s, e, l2b, nb1, (pairp(pre) ? nth(0, pre) : nil))
                 let (zb, zm) = xavZeroGuardEdge(imap, s, e, l2b, nb1, (pairp(pre) ? nth(0, pre) : nil))
                 if gb >= 0 {
-                    return (gb, gm, zb, zm)
+                    return (gb, gm, zb, zm, xavFxGuardSlot(imap, s, e))
                 } else {
                     let (ib, im) = xavImplGuardEdge(imap, s, e, l2b, nb1, (pairp(pre) ? nth(1, pre) : nil))
                     if ib >= 0 {
-                        return (ib, im, zb, zm)
+                        return (ib, im, zb, zm, xavFxGuardSlot(imap, s, e))
                     } else {
-                        return (zb, zm, -1, 0)
+                        let (fb, fsl) = xavFxFlagSlotEdge(imap, s, e, l2b, nb1)
+                        if fb >= 0 {
+                            return (fb, 0, zb, zm, fsl)
+                        } else {
+                            return (zb, zm, -1, 0, (zb < 0 ? nil : xavFxGuardSlot(imap, s, e)))
+                        }
                     }
                 }
             }())
@@ -3769,7 +3776,7 @@ private func xavAmirBlkDesc(_ b: Int64, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: 
                 fxMask,
                 zBlk,
                 zMask,
-                (fxBlk < 0 ? nil : xavFxGuardSlot(imap, s, e)),
+                fxSlots,
                 ubBlk,
                 ubReg,
                 ubLim,

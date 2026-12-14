@@ -4390,7 +4390,7 @@ fn xa_be_x64_up_dead_rbp_st_p(off: Val, xs: Val, fuel: i64) -> Val {
             let d = nth(2, x);
             if (d == off) {
                 true
-            } else if ((d >= al_wrap((off - 7))) && (d <= al_wrap((off + 7)))) {
+            } else if ((d == -8) || ((d >= al_wrap((off - 7))) && (d <= al_wrap((off + 7))))) {
                 None
             } else {
                 xa_be_x64_up_dead_rbp_st_p(off, tail(xs), al_wrap((fuel - 1)))

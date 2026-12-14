@@ -6268,7 +6268,9 @@ xa_air_r17us_fix_word(Op, DefM) ->
                 true -> nil;
                 false -> xa_air_inst_args(Ins)
             end,
-            case ((Iop =:= "l.fix.word") andalso (xa_list_len(Ias) =:= 1)) of
+            case ((Iop =:= "l.fix.word") andalso
+                (xa_list_len(Ias) =:= 1) andalso
+                al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(Ins), "tag0"))) of
                 true -> al_nth(0, Ias);
                 false -> case ((Iop =:= "h.const") andalso
                     (xa_list_len(Ias) =:= 1) andalso

@@ -4763,11 +4763,12 @@ inline std::string al_read_file(const std::string&) { return {}; }
     const auto do_fx1 = ((!(fx_mask == int64_t{0})) && (sb == fx_blk));
     const auto do_z = ((!(z_mask == int64_t{0})) && (sb == z_blk));
     const auto do_fx = al_or(do_fx1, [&]() -> AlVal { return do_z; });
+    const auto do_sl0 = ((fx_mask == int64_t{0}) && (sb == fx_blk) && (!al_is_null(fx_slot)));
     const auto em = ((al_truthy(do_fx1) ? fx_mask : int64_t{0}) | (al_truthy(do_z) ? z_mask : int64_t{0}));
     const auto do_cp = al_and(catch_fall_p, [&]() -> AlVal { return (sb == fall_blk); });
     const auto do_mv = al_and(mv_fall_p, [&]() -> AlVal { return (sb == fall_blk); });
     const auto est = [&]() -> AlVal {
-      if (al_truthy(do_fx) || al_truthy(do_cp) || al_truthy(do_mv)) {
+      if (al_truthy(do_fx) || al_truthy(do_sl0) || al_truthy(do_cp) || al_truthy(do_mv)) {
         const auto fl0 = al_at_c<2>(st);
         const auto fl1 = al_if(al_truthy(do_cp), [&]() { return xav_flag_set(fl0, int64_t{2048}); }, [&]() { return fl0; });
         const auto nfl = al_if(al_truthy(do_mv), [&]() { return xav_flag_set(fl1, int64_t{4096}); }, [&]() { return fl1; });
@@ -4785,12 +4786,20 @@ inline std::string al_read_file(const std::string&) { return {}; }
             return aux;
           }
         }();
+        const auto do_rsl = al_and(
+          al_or(
+            al_and(do_fx1, [&]() -> AlVal { return (!(fvm == int64_t{0})); }),
+            [&]() -> AlVal {
+              return do_sl0;
+            }
+          ),
+          [&]() -> AlVal {
+            return al_and((!al_is_null(fx_slot)), [&]() -> AlVal { return xav_flag_pm(fl0, int64_t{1}); });
+          }
+        );
         const auto nnfx0 = al_if(al_truthy(do_fx), [&]() { return xav_nfx_clr_mask(al_at_c<9>(st), fvm); }, [&]() { return al_at_c<9>(st); });
         const auto nnfx = [&]() -> AlVal {
-          if (al_truthy(do_fx1) &&
-            (!(fvm == int64_t{0})) &&
-            (!al_is_null(fx_slot)) &&
-            al_truthy(xav_flag_pm(fl0, int64_t{1}))) {
+          if (al_truthy(do_rsl)) {
             return xav_nilsm_clr_slots(
               al_if(al_is_pair(fx_slot), [&]() { return fx_slot; }, [&]() { return al_list(fx_slot); }),
               nnfx0
@@ -4801,10 +4810,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         }();
         const auto nvk = al_if(al_truthy(do_fx), [&]() { return xav_vk_fx_mask_loop(al_at_c<5>(st), fvm, int64_t{0}); }, [&]() { return al_at_c<5>(st); });
         const auto nrs = [&]() -> AlVal {
-          if (al_truthy(do_fx1) &&
-            (!(fvm == int64_t{0})) &&
-            (!al_is_null(fx_slot)) &&
-            al_truthy(xav_flag_pm(fl0, int64_t{1}))) {
+          if (al_truthy(do_rsl)) {
             return xav_amir_refine_fx_slots(
               al_if(al_is_pair(fx_slot), [&]() { return fx_slot; }, [&]() { return al_list(fx_slot); }),
               al_at_c<6>(st)
@@ -5098,7 +5104,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
     if (al_eq(jinfo, al_sym("jtbl-err"))) {
       return std::make_tuple(nullptr, al_cat(fn_name, ": jump-table dispatch ", al_str(disp_tlbl), " failed bounds-site match"));
     } else {
-      const auto [fx_blk, fx_mask, z_blk, z_mask] = [&]() -> std::tuple<AlVal, AlVal, AlVal, AlVal> {
+      const auto [fx_blk, fx_mask, z_blk, z_mask, fx_slots] = [&]() -> std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> {
         const auto pre = al_if((al_len(eq_m) == int64_t{0}), [&]() { return nullptr; }, [&]() { return al_get(eq_m, b); });
         const auto [gb, gm] = xav_fx_guard_edge(
           imap,
@@ -5117,7 +5123,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
           al_if(al_is_pair(pre), [&]() { return al_nth(int64_t{0}, pre); }, [&]() { return nullptr; })
         );
         if (gb >= int64_t{0}) {
-          return std::make_tuple(gb, gm, zb, zm);
+          return std::make_tuple(gb, gm, zb, zm, xav_fx_guard_slot(imap, s, e));
         } else {
           const auto [ib, im] = xav_impl_guard_edge(
             imap,
@@ -5128,9 +5134,14 @@ inline std::string al_read_file(const std::string&) { return {}; }
             al_if(al_is_pair(pre), [&]() { return al_nth(int64_t{1}, pre); }, [&]() { return nullptr; })
           );
           if (ib >= int64_t{0}) {
-            return std::make_tuple(ib, im, zb, zm);
+            return std::make_tuple(ib, im, zb, zm, xav_fx_guard_slot(imap, s, e));
           } else {
-            return std::make_tuple(zb, zm, int64_t{-1}, int64_t{0});
+            const auto [fb, fsl] = xav_fx_flag_slot_edge(imap, s, e, l2b, nb1);
+            if (fb >= int64_t{0}) {
+              return std::make_tuple(fb, int64_t{0}, zb, zm, fsl);
+            } else {
+              return std::make_tuple(zb, zm, int64_t{-1}, int64_t{0}, al_if((zb < int64_t{0}), [&]() { return nullptr; }, [&]() { return xav_fx_guard_slot(imap, s, e); }));
+            }
           }
         }
       }();
@@ -5154,7 +5165,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         fx_mask,
         z_blk,
         z_mask,
-        al_if((fx_blk < int64_t{0}), [&]() { return nullptr; }, [&]() { return xav_fx_guard_slot(imap, s, e); }),
+        fx_slots,
         ub_blk,
         ub_reg,
         ub_lim,

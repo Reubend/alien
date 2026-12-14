@@ -3219,10 +3219,11 @@ pub fn xav_amir_make_edges_fx(succs: XaiIntList, st: XaiAmirSt, fall_blk: i64, f
         let do_fx1 = ((!(fx_mask == 0)) && (sb == fx_blk));
         let do_z = ((!(z_mask == 0)) && (sb == z_blk));
         let do_fx = (if al_truthy(&(do_fx1)) { do_fx1 } else { do_z });
+        let do_sl0 = ((fx_mask == 0) && ((sb == fx_blk) && (!fx_slot.is_none())));
         let em = ((if al_truthy(&(do_fx1)) { fx_mask } else { 0 }) | (if al_truthy(&(do_z)) { z_mask } else { 0 }));
         let do_cp = (if al_truthy(&(catch_fall_p)) { (sb == fall_blk) } else { None });
         let do_mv = (if al_truthy(&(mv_fall_p)) { (sb == fall_blk) } else { None });
-        let est = if (al_truthy(&(do_fx)) || al_truthy(&(do_cp)) || al_truthy(&(do_mv))) {
+        let est = if (al_truthy(&(do_fx)) || al_truthy(&(do_sl0)) || al_truthy(&(do_cp)) || al_truthy(&(do_mv))) {
             {
                 let fl0 = al_at(st, 2);
                 let fl1 = (if al_truthy(&(do_cp)) { xav_flag_set(fl0, 2048) } else { fl0 });
@@ -3235,20 +3236,19 @@ pub fn xav_amir_make_edges_fx(succs: XaiIntList, st: XaiAmirSt, fall_blk: i64, f
                 } else {
                     aux
                 };
+                let do_rsl = if al_truthy(&(al_or((if al_truthy(&(do_fx1)) { (!(fvm == 0)) } else { None }), || do_sl0))) {
+                    (if (!fx_slot.is_none()) { xav_flag_pm(fl0, 1) } else { None })
+                } else {
+                    None
+                };
                 let nnfx0 = (if al_truthy(&(do_fx)) { xav_nfx_clr_mask(al_at(st, 9), fvm) } else { al_at(st, 9) });
-                let nnfx = if (al_truthy(&(do_fx1)) &&
-                        (!(fvm == 0)) &&
-                        (!fx_slot.is_none()) &&
-                        al_truthy(&(xav_flag_pm(fl0, 1)))) {
+                let nnfx = if al_truthy(&(do_rsl)) {
                     xav_nilsm_clr_slots((if pairp(fx_slot) { fx_slot } else { vec![fx_slot] }), nnfx0)
                 } else {
                     nnfx0
                 };
                 let nvk = (if al_truthy(&(do_fx)) { xav_vk_fx_mask_loop(al_at(st, 5), fvm, 0) } else { al_at(st, 5) });
-                let nrs = if (al_truthy(&(do_fx1)) &&
-                        (!(fvm == 0)) &&
-                        (!fx_slot.is_none()) &&
-                        al_truthy(&(xav_flag_pm(fl0, 1)))) {
+                let nrs = if al_truthy(&(do_rsl)) {
                     xav_amir_refine_fx_slots((if pairp(fx_slot) { fx_slot } else { vec![fx_slot] }), al_at(st, 6))
                 } else {
                     al_at(st, 6)
@@ -3504,18 +3504,23 @@ fn xav_amir_blk_desc(b: i64, nb: i64, bmap: XaiBlkVec, imap: XaiInstVec, llist: 
         if al_eq(jinfo, sym("jtbl-err")) {
             (None, concat(fn_name, ": jump-table dispatch ", disp_tlbl.to_string(), " failed bounds-site match"))
         } else {
-            let (fx_blk, fx_mask, z_blk, z_mask) = {
+            let (fx_blk, fx_mask, z_blk, z_mask, fx_slots) = {
     let pre = (if (eq_m.len() == 0) { None } else { eq_m.get(b) });
     let (gb, gm) = xav_fx_guard_edge(imap, s, e, l2b, nb1, (if pairp(pre) { nth(0, pre) } else { None }));
     let (zb, zm) = xav_zero_guard_edge(imap, s, e, l2b, nb1, (if pairp(pre) { nth(0, pre) } else { None }));
     if (gb >= 0) {
-        (gb, gm, zb, zm)
+        (gb, gm, zb, zm, xav_fx_guard_slot(imap, s, e))
     } else {
         let (ib, im) = xav_impl_guard_edge(imap, s, e, l2b, nb1, (if pairp(pre) { nth(1, pre) } else { None }));
         if (ib >= 0) {
-            (ib, im, zb, zm)
+            (ib, im, zb, zm, xav_fx_guard_slot(imap, s, e))
         } else {
-            (zb, zm, -1, 0)
+            let (fb, fsl) = xav_fx_flag_slot_edge(imap, s, e, l2b, nb1);
+            if (fb >= 0) {
+                (fb, 0, zb, zm, fsl)
+            } else {
+                (zb, zm, -1, 0, (if (zb < 0) { None } else { xav_fx_guard_slot(imap, s, e) }))
+            }
         }
     }
 };
@@ -3537,7 +3542,7 @@ fn xav_amir_blk_desc(b: i64, nb: i64, bmap: XaiBlkVec, imap: XaiInstVec, llist: 
                 fx_mask,
                 z_blk,
                 z_mask,
-                (if (fx_blk < 0) { None } else { xav_fx_guard_slot(imap, s, e) }),
+                fx_slots,
                 ub_blk,
                 ub_reg,
                 ub_lim,

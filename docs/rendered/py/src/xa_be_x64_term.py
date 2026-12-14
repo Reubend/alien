@@ -4114,7 +4114,7 @@ def xa_be_x64_up_dead_rbp_st_p(off, xs, fuel: int):
             d = nth(2, x)
             if al_num_eq(d, off):
                 return True
-            elif ((d >= al_wrap((off - 7))) and (d <= al_wrap((off + 7)))):
+            elif (al_num_eq(d, -8) or ((d >= al_wrap((off - 7))) and (d <= al_wrap((off + 7))))):
                 return None
             else:
                 return xa_be_x64_up_dead_rbp_st_p(off, tail(xs), al_wrap((fuel - 1)))
