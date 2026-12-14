@@ -8,11 +8,13 @@
 ;;;   5. `-O0` fails closed (non-zero exit + explicit error) on every unsupported flag combination
 ;;;      (`--caps`, `--verify-ir`, `-g`, `--acr`, `--no-shake`, `--check-contracts`, `--xao-cache`, `--fast`).
 
+;; Print one check verdict line and return 0 on pass or 1 on failure.
 (def- report ((ok bool) (label str) (detail str)) -> i64 !io
   (if ok
     (progn (print (cat "  [PASS] " label)) 0)
     (progn (print (cat "  [FAIL] " label ": " detail)) 1)))
 
+;; Strip trailing CR/LF characters from a command-output string.
 (def- trim-nl ((s str)) -> str
   (let ((n (len s)))
     (if (and (fx> n 0) (or (fx= (char-code (string-ref s (fx- n 1))) 10)
@@ -20,10 +22,12 @@
       (trim-nl (sub s 0 (fx- n 1)))
       s)))
 
+;; Resolve an external tool path via POSIX command -v, returning "" when missing.
 (def- find-tool ((name str)) -> str !exec
   (let ((r (sys-exec (list "/bin/sh" "-c" (cat "command -v " name " 2>/dev/null")) "")))
     (if (fx= (at r 0) 0) (trim-nl (at r 1)) "")))
 
+;; Verify that -O0 fails closed with an explicit error when combined with flag-args.
 (def- check-o0-reject ((alien str) (src str) (out str) (flag-args (list str)) (label str)) -> i64 (!io !exec)
   (let* ((cmd (append (list alien "-O0" "--file" src "--bin" out) flag-args))
          (r (sys-exec cmd ""))
@@ -32,6 +36,7 @@
          (ok (and (not (fx= rc 0)) (fx>= (string-find err "-O0 cannot be combined with" 0) 0))))
     (report ok (cat "reject " label) (cat "rc=" (str rc) " out=" err))))
 
+;; Run all unsupported -O0 flag combination rejection checks and accumulate failures.
 (def- run-reject-cases ((alien str) (src str) (out str) cases (fails i64)) -> i64 (!io !exec)
   (if (null cases)
     fails
@@ -39,7 +44,8 @@
            (f (check-o0-reject alien src out (car c) (cdr c))))
       (run-reject-cases alien src out (cdr cases) (fx+ fails f)))))
 
-(def main () -> i64 (!io !fs-ro !fs-rw !exec)
+;; CLI entrypoint verifying -O0 parity, determinism, multi-target builds, and fail-closed flag gating.
+(def xa-cli-main () -> i64 (!io !fs-ro !fs-rw !exec)
   (let* ((alien-bin (find-tool "./build/alien"))
          (cmp-bin (find-tool "cmp"))
          (qemu-bin (find-tool "qemu-aarch64"))
@@ -125,5 +131,3 @@
           (progn
             (print (cat "[FAIL] o0_target_gating_test: " (str passed) " passed, " (str skip-a64) " skipped, " (str total) " failed."))
             1))))))
-
-(main)

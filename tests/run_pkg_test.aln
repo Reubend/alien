@@ -6325,8 +6325,8 @@
       (run-modes repo-dir alien "cfd continuum and projection oracles" suite args (cfd-marker) (all-modes))
       (run-pure-a64-marker repo-dir alien tmp-dir "cfd" suite (cfd-marker))
       (run-modes repo-dir alien "cfd MAC seed and elongated-grid regressions" "tests/cfd_ns_regress_test.aln" args
-        "CFD_NS_REGRESS_OK 7 cases" (all-modes))
-      (run-pure-a64-marker repo-dir alien tmp-dir "cfd_ns_regress" "tests/cfd_ns_regress_test.aln" "CFD_NS_REGRESS_OK 7 cases")
+        "CFD_NS_REGRESS_OK 9 cases" (all-modes))
+      (run-pure-a64-marker repo-dir alien tmp-dir "cfd_ns_regress" "tests/cfd_ns_regress_test.aln" "CFD_NS_REGRESS_OK 9 cases")
       (run-cfd-cores repo-dir alien tmp-dir)
       (run-peak-live-cases-rt repo-dir alien tmp-dir "cfd 56,000 validation trials" "tests/cfd_edge_test.aln" args
         (list "main") "CFD_EDGE_OK 56000 trials, zero raises, 1747 finite valid cases" (mem-limits 33554432 536870912 0) (list 'o2 'o2gc)))))

@@ -139,4 +139,4 @@
 (def main () -> str
   (if (and (lid-zero) (forced-seed) (divergent-seed) (open-sixteen) (open-eight) (lid-four) (cold-reseed)
            (wasm-multistep-rb) (forged-cfd-structs-rejected))
-    "CFD_NS_REGRESS_OK 7 cases" (error "MAC regression")))
+    "CFD_NS_REGRESS_OK 9 cases" (error "MAC regression")))
