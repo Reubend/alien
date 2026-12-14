@@ -379,10 +379,13 @@
     ((r/Ok _) t)
     ((r/Err _) nil)))
 
-;; Exercises sw-swar16 across m mod 4 in {0,1,2,3} (m*n >= 4096), all-mismatch score-0, op < ex, >7500 and high-cardinality fallbacks.
+;; Exercises sw-swar16 across m mod 4 in {0,1,2,3} (m*n >= 4096), AVX2 shifted p4 (cnt<=8, nbands>=16),
+;; non-shifted p4 (cnt=10), open=0/extend=0 zero-gap ties, all-mismatch score-0, op < ex, >7500 and #823 C1 fallbacks.
 (def- swar-sw-ok? ((l b/BioLimits)) -> bool
   (let* ((s1 (samples "ACGT" 65 9187))
+         (s72 (samples "ACGT" 72 104729))
          (sc-std (a/make-bioscoring 2 -4 4 2))
+         (sc-z0 (a/make-bioscoring 2 -3 0 0))
          (sc-rev (a/make-bioscoring 2 -3 1 4))
          (sc-hi (a/make-bioscoring 150 -200 100 50))
          (all-a (samples "A" 66 13))
@@ -391,6 +394,9 @@
          (swar-sw-case-ok? l (samples "ACGT" 65 5227) s1 sc-std)
          (swar-sw-case-ok? l (samples "ACGT" 66 6337) s1 sc-std)
          (swar-sw-case-ok? l (samples "ACGT" 67 7451) s1 sc-std)
+         (swar-sw-case-ok? l (samples "ACGT" 72 8821) s72 sc-std)
+         (swar-sw-case-ok? l (samples "ACGT" 72 9901) s72 sc-z0)
+         (swar-sw-case-ok? l (samples "ACDEFGHIKL" 70 6113) (samples "ACDEFGHIKL" 72 7127) sc-std)
          (swar-sw-case-ok? l all-a all-c sc-std)
          (swar-sw-case-ok? l (samples "ACGT" 65 8111) s1 sc-rev)
          (swar-sw-case-ok? l (samples "ACGT" 65 9187) s1 sc-hi)
