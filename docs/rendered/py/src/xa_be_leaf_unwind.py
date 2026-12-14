@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 72 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 71 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -870,17 +870,6 @@ def xa_be_leaf_drop_nils(xs, acc):
         return xa_be_leaf_drop_nils(tail(xs), acc)
     else:
         return xa_be_leaf_drop_nils(tail(xs), cons(head(xs), acc))
-
-# The desc bytes of an ELF `NT_ALIEN_LEAF` note section payload (12-byte header, 8-byte "Alien" name), or nil.
-def xa_be_leaf_note_desc(s):
-    if ((not stringp(s)) or (al_len(s) < 20) or (not al_num_eq(xa_be_leaf_md_rd(s, 0, 4), 6))):
-        return None
-    else:
-        n = xa_be_leaf_md_rd(s, 4, 4)
-        if (al_wrap((20 + n)) > al_len(s)):
-            return None
-        else:
-            return al_sub(s, 20, al_wrap((20 + n)))
 
 # Decoded per-PC unwind records carried in slot 4 of a `-g` post-pass `extra` vector (ObjBundle field 17; the
 # object's metadata section holds only the Section 6.3 gate payload), or nil.

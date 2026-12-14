@@ -10,7 +10,7 @@ Its preemptive reduction scheduling, isolated per-actor heaps, and link/supervis
 
 Stock Alien keeps its default OS-thread actor runtime completely unchanged. Default builds (`build/alien` without `--acr`) never invoke ACR codegen or runtime lowering and pay **zero runtime overhead**.
 
-- **Compiler & runtime modules (`src/`, 20 of 241 `COMPILER_MODULES`):**
+- **Compiler & runtime modules (`src/`, 20 of 237 `COMPILER_MODULES`):**
   - Core & switching: `src/xa_acr_driver.aln`, `src/xa_acr_x64_switch.aln`, `src/xa_acr_a64_switch.aln`, `src/xa_acr_links.aln`, `src/xa_acr_pass.aln`, `src/xa_acr_compile.aln`, `src/xa_acr_compile_a64.aln`.
   - Runtime & parallelism: `src/xa_acr_runtime.aln`, `src/xa_acr_runtime_core.aln`, `src/xa_acr_runtime_sched.aln`, `src/xa_acr_dirty_io.aln`, `src/xa_acr_dirty_io_pool.aln`, [`src/xa_acr_par.aln`](../src/xa_acr_par.aln).
   - Reactor & `io_uring`: `src/xa_acr_reactor.aln`, `src/xa_acr_reactor_uring.aln`, `src/xa_acr_reactor_core.aln`, `src/xa_acr_reactor_net.aln`, `src/xa_acr_reactor_node.aln`, `src/xa_acr_reactor_tcp.aln`, `src/xa_acr_uring_pbuf.aln`.

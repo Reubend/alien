@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 156 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -250,11 +250,6 @@ function xaBeLeafRwIdxBlkDelta(ref, b, d) {
     ref,
     ["defm", dm1, "uc", head(u1), "useb", tail(u1), "pc", head(e1), "preds", tail(e1)]
   );
-}
-
-/** Legacy 3-arg wrapper without module BigInt map. */
-function xaBeLeafRwOfFn(fn, cps, cret) {
-  return xaBeLeafRwOfFnEx(fn, cps, cret, null);
 }
 
 /**
@@ -923,10 +918,6 @@ function xaBeLeafRwListRmAcc(xs, x, acc) {
   }
 }
 
-function xaBeLeafRwMapRm(m, k) {
-  return mapDel(m, k);
-}
-
 /** Positive whitelist PRE_OPS (Section 3.5); every other opcode is NON_PRE. */
 function xaBeLeafRwPreOpP(op) {
   return xaBeX64LeafInP(
@@ -1038,21 +1029,6 @@ function xaBeLeafRwAnyNonpreRefP(ref, is) {
     return xaBeLeafRwAnyNonpreRefP(ref, tail(is));
   } else {
     return true;
-  }
-}
-
-/** True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here). */
-function xaBeLeafRwNonpreBlkP(b) {
-  return xaBeLeafRwAnyNonpreP(xaBeLeafRbInsts(b));
-}
-
-function xaBeLeafRwAnyNonpreP(is) {
-  if ((is === null)) {
-    return null;
-  } else if ((!al_truthy(xaBeLeafRwPreInstP(head(is))))) {
-    return true;
-  } else {
-    return xaBeLeafRwAnyNonpreP(tail(is));
   }
 }
 

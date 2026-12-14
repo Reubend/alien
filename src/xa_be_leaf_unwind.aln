@@ -540,12 +540,6 @@
 (def xa-be-leaf-drop-nils (xs acc)
   (cond ((null xs) (reverse acc)) ((null (car xs)) (xa-be-leaf-drop-nils (cdr xs) acc)) (t (xa-be-leaf-drop-nils (cdr xs) (cons (car xs) acc)))))
 
-;; The desc bytes of an ELF `NT_ALIEN_LEAF` note section payload (12-byte header, 8-byte "Alien" name), or nil.
-(def xa-be-leaf-note-desc (s)
-  (if (or (not (stringp s)) (fx< (string-length s) 20) (not (fx= (xa-be-leaf-md-rd s 0 4) 6)))
-    nil
-    (let ((n (xa-be-leaf-md-rd s 4 4))) (if (fx> (fx+ 20 n) (string-length s)) nil (substring s 20 (fx+ 20 n))))))
-
 ;; Decoded per-PC unwind records carried in slot 4 of a `-g` post-pass `extra` vector (ObjBundle field 17; the
 ;; object's metadata section holds only the Section 6.3 gate payload), or nil.
 (def xa-be-leaf-extra-recs (extra)

@@ -176,52 +176,6 @@
 (def xa-be-leaf-gm-enc-strs (rs acc)
   (if (null rs) acc (xa-be-leaf-gm-enc-strs (cdr rs) (cons 0 (xa-be-leaf-md-str (vec-ref (car rs) 0) 0 acc)))))
 
-;; NUL-terminated string of s at p (stopping at lim), or nil when unterminated.
-(def xa-be-leaf-gm-cstr (s p lim)
-  (let ((e (xa-be-leaf-gm-nul s p lim))) (if (fx< e 0) nil (substring s p e))))
-(def xa-be-leaf-gm-nul (s p lim) (cond ((fx>= p lim) -1) ((fx= (char-code-at s p) 0) p) (t (xa-be-leaf-gm-nul s (fx+ p 1) lim))))
-
-;; Decode a section payload into records `#(name tier sec c-off c-len fast-off fast-len slow-off slow-len)`, or nil
-;; when the shape is malformed: magic, version 1, exact size `16 + 40n + strtab` (the string table ends with NUL),
-;; in-range unique names, sorted disjoint in-record ranges, the tier and zero-field rules, text_sec_idx 1, reserved 0.
-(def xa-be-leaf-gm-decode (s)
-  (if (or (not (stringp s)) (fx< (string-length s) 16) (not (equal (substring s 0 8) "ALNLEAF1")) (not (fx= (xa-be-leaf-md-rd s 8 4) 1)))
-    nil
-    (let* ((n (xa-be-leaf-md-rd s 12 4)) (sb (fx+ 16 (fx* 40 n))) (sz (string-length s)))
-      (if (or (fx> sb sz) (and (fx> n 0) (or (fx= sb sz) (not (fx= (char-code-at s (fx- sz 1)) 0)))) (and (fx= n 0) (not (fx= sb sz))))
-        nil
-        (let ((rs (xa-be-leaf-gm-dec-recs s 16 n sb sz nil)))
-          (if (and (not (eq rs 'bad)) (xa-be-leaf-gm-shape-ok-p rs -1 nil)) rs nil))))))
-(def xa-be-leaf-gm-dec-recs (s p k sb sz acc)
-  (if (fx<= k 0)
-    (reverse acc)
-    (let* ((no (xa-be-leaf-gm-f s p 0)) (nm (if (fx< (fx+ sb no) sz) (xa-be-leaf-gm-cstr s (fx+ sb no) sz) nil)))
-      (if (or (null nm) (fx= (len nm) 0) (not (fx= (xa-be-leaf-gm-f s p 2) 1)) (not (fx= (xa-be-leaf-gm-f s p 3) 0)))
-        'bad
-        (xa-be-leaf-gm-dec-recs s (fx+ p 40) (fx- k 1) sb sz
-          (cons (vec nm (xa-be-leaf-gm-f s p 1) 1 (xa-be-leaf-gm-f s p 4) (xa-be-leaf-gm-f s p 5) (xa-be-leaf-gm-f s p 6)
-                  (xa-be-leaf-gm-f s p 7) (xa-be-leaf-gm-f s p 8) (xa-be-leaf-gm-f s p 9))
-                acc))))))
-
-;; Field i (u32) of the 40-byte record at p.
-(def xa-be-leaf-gm-f (s p i) (xa-be-leaf-md-rd s (fx+ p (fx* 4 i)) 4))
-
-;; True when decoded records rs obey the tier / zero-field rules, are sorted with disjoint in-record ranges, and have
-;; unique names (prev-end the end of the previous record's last range, names the names seen).
-(def xa-be-leaf-gm-shape-ok-p (rs prev-end names)
-  (if (null rs)
-    t
-    (let* ((r (car rs)) (tier (vec-ref r 1))
-           (c0 (vec-ref r 3)) (cl (vec-ref r 4)) (f0 (vec-ref r 5)) (fl (vec-ref r 6)) (s0 (vec-ref r 7)) (sl (vec-ref r 8))
-           (ok (cond
-                 ((fx= tier 0) (and (fx> cl 0) (fx= f0 0) (fx= fl 0) (fx= s0 0) (fx= sl 0)))
-                 ((or (fx= tier 1) (fx= tier 2))
-                  (and (fx> cl 0) (fx> fl 0) (fx> sl 0) (fx<= (fx+ c0 cl) f0) (fx<= (fx+ f0 fl) s0)))
-                 (t nil)))
-           (end (if (fx= tier 0) (fx+ c0 cl) (fx+ s0 sl))))
-      (and ok (fx>= c0 prev-end) (not (xa-be-leaf-gm-in-p (vec-ref r 0) names))
-           (xa-be-leaf-gm-shape-ok-p (cdr rs) end (cons (vec-ref r 0) names))))))
-
 ;; ---------------------------------------------------------------------------------------------------------------
 ;; 4. Bundle attachment
 ;; ---------------------------------------------------------------------------------------------------------------

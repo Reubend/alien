@@ -1916,7 +1916,7 @@ git diff --stat origin/main...HEAD
     is still verified against an empty `data-map`.
   - **Loop-header constant-offset IVs (rule (f)):** extends `xa-be-leaf-iv-hdr-phi` / `xa-be-leaf-iv-closed-f` to recognize `(l.add|l.sub X (imm-i c))` in loop-header bounds
     with wrap-safe overflow guards and raises `xa-be-leaf-iv-idom-fix` from `256` to `1024` for 512-block pre-unbox graphs.
-- **Wave 4C verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4c.aln`, `tests/multi_target/leaf_cabi_w4c.aln`, `bench/leaf_cabi/qualify.aln`, `src/xa_be_leaf_tests*.aln`):**
+- **Wave 4C verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4c.aln`, `tests/multi_target/leaf_cabi_w4c.aln`, `bench/leaf_cabi/qualify.aln`, `tests/compiler/selftest/xa_be_leaf_tests*.aln`):**
   - Unit & adversarial negatives in `xa-be-leaf-selftest-all` (pre/post caps, dead/live non-BigInt static-data acceptance/rejection, `R10m` cold/conv/double-merge negatives,
     `R1b` data/in-range negatives, loop-header offset wrap/non-8 negatives, x86-64 & AArch64 ordered W2 / unknown-cc `ccmp-i` / reg-31 / `cmov` / `csel` / `PRE` division negatives).
   - Full 8-target Section 6.3 qualification matrix in `bench/leaf_cabi/qualify.aln` (`q-w4c-matrix`, CWD-independent via `ALIEN_SCRIPT_PATH`), including `w4c_checked_div_t1`
@@ -1969,7 +1969,7 @@ git diff --stat origin/main...HEAD
   - Raises the framed C-stack parameter limit from `10` to `16` on x86-64 (SysV and Win64) and AArch64, raises post-unbox clone caps to `384` blocks / `3072` instructions (with pre-unbox caps `768` blocks / `4096` instructions, changed-key worklist wakeups in `xa-be-leaf-iv-dependents-ck`, `R6` reuse of the interval analysis and touched-effect map (`"r6-an"` / `"r6-tch"`, seeded once before the `R6` pass, kept across in-place conversions, successful checked splits and rejected attempts, cleared on a new round or any applied non-`R6` rule), an `R6` pass that stops once the clone exceeds the block cap, the `96`-bailout early-cutoff heuristic anchored at `96`, `stalled` cutoff triggered above `max-blks`, and `R10m` merge pass cap at `16`, keeping 500-block Tier-0 stress compiles under `1.0 s`), and skips
     `remap-callee-saved` / `cold-call-wrap` / `shrink-wrap` / `compact-raw-frame` for all x86-64 leaf clones (`xa-be-leaf-ctx-of`) so spilling register-arg leaves with
     early-exit guards preserve their canonical entry frame for `xa-be-x64-leaf-ra-unframe`.
-- **Wave 4D verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4d.aln`, `tests/multi_target/leaf_cabi_w4d.aln`, `bench/leaf_cabi/qualify.aln`, `src/xa_be_leaf_tests*.aln`):**
+- **Wave 4D verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4d.aln`, `tests/multi_target/leaf_cabi_w4d.aln`, `bench/leaf_cabi/qualify.aln`, `tests/compiler/selftest/xa_be_leaf_tests*.aln`):**
   - Adds 57 positive and adversarial negative unit self-tests in `xa-be-leaf-selftest-all` (`xa-be-leaf-stc-w4d-{air,iv,r2-iv,r2-rw}-cases`), full 8-target Section 6.3
     qualification in `bench/leaf_cabi/qualify.aln` (`q-w4d-matrix`, including `w4d_u64_mod7`, `w4d_u64_mod9`, and `w4d_u64_mod_max` at Tier 1), and live parity hosts (including
     fresh-process first-call `st2(buf, NULL, 3) == -77` NULL-pointer safety) across Linux x86-64 `gs:`, Linux x86-64 `--lib-tc=r15`, Android x86-64 `tc-r15`, freestanding AArch64
@@ -2010,7 +2010,7 @@ git diff --stat origin/main...HEAD
     (`[rbp + >=16]`) so Wave 4A-3 spilled-home `r11`-dead invariants stay strict, and admits private immediate spill opcode `142` (`mov qword [rbp-off], imm32`, `off < 0`).
   - Emits 16-byte alignment (`(list 51)`) before both `c-sym` and `xa_lf_fast_<c-sym>` in `xa-be-x64-leaf-emit-tramp3`, eliminating misaligned fast-entry op-cache/BTB aliasing on
     hot x86-64 leaf kernels.
-- **Wave 4E verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4e.aln`, `tests/multi_target/leaf_cabi_w4e.aln`, `bench/leaf_cabi/qualify.aln`, `src/xa_be_leaf_tests*.aln`):**
+- **Wave 4E verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4e.aln`, `tests/multi_target/leaf_cabi_w4e.aln`, `bench/leaf_cabi/qualify.aln`, `tests/compiler/selftest/xa_be_leaf_tests*.aln`):**
   - Adds 28 positive and adversarial negative unit self-tests in `xa-be-leaf-selftest-all` (`xa-be-leaf-stc-w4e-{iv,rw,mir}-cases` plus updated `768`/`769`-block and
     `4096`/`4097`-inst pre-cap checks), full 8-target Section 6.3 qualification in `bench/leaf_cabi/qualify.aln` (`q-w4e-matrix`, including `w4e_neg_err_stub` at Tier 0), and
     live parity hosts (`host_w4e.c`, `host_w4e_win64.c`) across Linux x86-64 `gs:`, Linux x86-64 `--lib-tc=r15`, Android x86-64 `tc-r15`, freestanding AArch64 under

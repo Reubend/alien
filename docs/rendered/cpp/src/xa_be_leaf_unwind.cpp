@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 72 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 71 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1682,22 +1682,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return xa_be_leaf_drop_nils(al_tail(xs), acc);
   } else {
     return xa_be_leaf_drop_nils(al_tail(xs), al_cons(al_head(xs), acc));
-  }
-}
-
-/// The desc bytes of an ELF `NT_ALIEN_LEAF` note section payload (12-byte header, 8-byte "Alien" name), or nil.
-[[nodiscard]] AlVal xa_be_leaf_note_desc(auto s) {
-  if ((!al_is_str(s)) ||
-    (al_len(s) < int64_t{20}) ||
-    (!(xa_be_leaf_md_rd(s, int64_t{0}, int64_t{4}) == int64_t{6}))) {
-    return nullptr;
-  } else {
-    const auto n = xa_be_leaf_md_rd(s, int64_t{4}, int64_t{4});
-    if (al_fx_add(int64_t{20}, n) > al_len(s)) {
-      return nullptr;
-    } else {
-      return al_sub(s, int64_t{20}, al_fx_add(int64_t{20}, n));
-    }
   }
 }
 

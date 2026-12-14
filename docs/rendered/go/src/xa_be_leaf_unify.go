@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 150 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1644,51 +1644,6 @@ func xaBeLeafUbEffects(is any, i any, n any, acc any) any {
 	}
 }
 
-// Origin of clone block name bn in fn-pre through the replay log: itself, or the shared cold block it was split from
-// (with the copy suffix); nil for a fresh R6 block.
-func xaBeLeafUbOrigin(log any, bn any) any {
-	if (log == nil) {
-		return alCons(bn, "")
-	} else if (alEq(nth(0, alHead(log)), alSym("r0")) &&
-		pairp(nth(2, alHead(log))) &&
-		alTruthy(member(bn, nth(2, alHead(log))))) {
-		return alCons(nth(1, alHead(log)), alSub(bn, alLen(nth(1, alHead(log))), alLen(bn)))
-	} else if (alEq(nth(0, alHead(log)), alSym("r0")) &&
-		alEqual(nth(1, alHead(log)), bn) &&
-		alEq(nth(2, alHead(log)), alSym("bail"))) {
-		return nil
-	} else if (alEq(nth(0, alHead(log)), alSym("r6ok")) && alEqual(nth(1, alHead(log)), bn)) {
-		return nil
-	} else {
-		return xaBeLeafUbOrigin(alTail(log), bn)
-	}
-}
-
-// Deleted `(op . dst)` effects of block bn recorded in the log (by any footprint), and whether R8 replaced its body.
-func xaBeLeafUbDeleted(log any, bn any, acc any) any {
-	if (log == nil) {
-		return acc
-	} else if (pairp(alHead(log)) && (xaListLen(alHead(log)) == 4) && alEqual(nth(1, alHead(log)), bn)) {
-		return xaBeLeafUbDeleted(
-			alTail(log),
-			bn,
-			alCons(alCons(nth(3, alHead(log)), nth(2, alHead(log))), acc),
-		)
-	} else {
-		return xaBeLeafUbDeleted(alTail(log), bn, acc)
-	}
-}
-
-func xaBeLeafUbR8P(log any, bn any) any {
-	if (log == nil) {
-		return nil
-	} else if (alEq(nth(0, alHead(log)), alSym("r8")) && alEqual(nth(1, alHead(log)), bn)) {
-		return true
-	} else {
-		return xaBeLeafUbR8P(alTail(log), bn)
-	}
-}
-
 // Suffix non-nil destination names of effect list es with sfx (preserving destination-less stores verbatim).
 func xaBeLeafUbEffSfx(es any, sfx any, acc any) any {
 	if (es == nil) {
@@ -2060,20 +2015,6 @@ func xaBeLeafIdxModData(idx any) any {
 	} else {
 		return nil
 	}
-}
-
-// The translation validator: `fn-pre` within the pre-unbox admission caps and `lfn-unpriv` within the tight emitted
-// clone caps, then replay the untrusted ordered script from `ref := fn-pre` through the checked appliers, re-derive
-// every final obligation on `ref`, require `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor
-// `"noguard"`), the recomputed `used-eff` within `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the
-// independent ordered effect accounting. Returns t or nil.
-func xaBeLeafUbVerifyFn(fnPre any, lfnUnpriv any, cps any, cret any, script any) any {
-	return (!(xaBeLeafUbVerifyFnRefData(fnPre, lfnUnpriv, cps, cret, script, nil) == nil))
-}
-
-// Legacy 5-arg replay validator returning final replay state `ref` (without module BigInt map).
-func xaBeLeafUbVerifyFnRef(fnPre any, lfnUnpriv any, cps any, cret any, script any) any {
-	return xaBeLeafUbVerifyFnRefData(fnPre, lfnUnpriv, cps, cret, script, nil)
 }
 
 // Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
@@ -2573,10 +2514,6 @@ func xaBeLeafUbSearchData(fnPre any, cps any, cret any, mdata any) any {
 	}
 }
 
-func xaBeLeafUbSearch(fnPre any, cps any, cret any) any {
-	return xaBeLeafUbSearchData(fnPre, cps, cret, nil)
-}
-
 // Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) with optional packed module data `mdata`:
 // returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
 // witnesses re-derived by the validator's replay, or nil to decline cleanly.
@@ -2680,10 +2617,6 @@ func xaBeLeafUnifyModData(fn any, fnMap any, cps any, cret any, mdata any) any {
 	}
 }
 
-func xaBeLeafUnifyMod(fn any, fnMap any, cps any, cret any) any {
-	return xaBeLeafUnifyModData(fn, fnMap, cps, cret, nil)
-}
-
 // Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil.
 func xaBeLeafUnboxAirWitsModData(fn any, fnMap any, params any, retTy any, mdata any) any {
 	r := xaBeLeafUnifyModData(fn, fnMap, params, retTy, mdata)
@@ -2691,27 +2624,6 @@ func xaBeLeafUnboxAirWitsModData(fn any, fnMap any, params any, retTy any, mdata
 		return nil
 	} else {
 		return []any{nth(0, r), xaBeLeafUbTagList(xaAirFnParams(fn), nth(3, r)), nth(4, r)}
-	}
-}
-
-// Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
-func xaBeLeafUnboxAirWitsMod(fn any, fnMap any, params any, retTy any) any {
-	return xaBeLeafUnboxAirWitsModData(fn, fnMap, params, retTy, nil)
-}
-
-// Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
-// per-division witnesses in AIR order for the MIR division check), or nil.
-func xaBeLeafUnboxAirWits(fn any, params any, retTy any) any {
-	return xaBeLeafUnboxAirWitsMod(fn, nil, params, retTy)
-}
-
-// Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil.
-func xaBeLeafUnboxAir(fn any, params any, retTy any) any {
-	r := xaBeLeafUnboxAirTags(fn, params, retTy)
-	if (r == nil) {
-		return nil
-	} else {
-		return alHead(r)
 	}
 }
 

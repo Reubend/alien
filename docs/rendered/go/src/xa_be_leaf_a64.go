@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 85 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1117,11 +1117,6 @@ func xaBeA64LeafCloneUEx(ir any, flbl any, cSym any, fixr any, ngpr any, nfpr an
 			}
 		}
 	}
-}
-
-// Legacy 9-arg wrapper without spills or caller-stack descriptor.
-func xaBeA64LeafCloneU(ir any, flbl any, cSym any, fixr any, ngpr any, nfpr any, retTy any, csP any, memP any) any {
-	return xaBeA64LeafCloneUEx(ir, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP, nil, nil)
 }
 
 // Number of branches to the bailout label left in an AArch64 swept stream.
@@ -2831,16 +2826,6 @@ func xaBeA64LeafUCompilePlan(lfn any, flbl any, cSym any, raTgt any, plan any) a
 	}
 }
 
-// Legacy 4-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-func xaBeA64LeafUCompile(lfn any, flbl any, cSym any, raTgt any) any {
-	r := xaBeA64LeafUCompilePlan(lfn, flbl, cSym, raTgt, nil)
-	if (r == nil) {
-		return nil
-	} else {
-		return alHead(r)
-	}
-}
-
 // Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
 // classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
 // Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
@@ -2873,27 +2858,6 @@ func xaBeA64LeafUCloneCheckedEx(irH any, flbl any, cSym any, fixr any, ngpr any,
 		}
 	} else {
 		return nil
-	}
-}
-
-// Legacy 10-arg wrapper without spills or caller-stack homes.
-func xaBeA64LeafUCloneChecked(ir any, flbl any, cSym any, fixr any, ngpr any, nfpr any, retTy any, csP any, memP any, wits any) any {
-	if (ir == nil) {
-		return nil
-	} else {
-		return xaBeA64LeafUCloneCheckedEx(
-			alCons(ir, nil),
-			flbl,
-			cSym,
-			fixr,
-			ngpr,
-			nfpr,
-			retTy,
-			csP,
-			memP,
-			nil,
-			wits,
-		)
 	}
 }
 
@@ -3106,11 +3070,6 @@ func xaBeA64LeafUAssemble(cSym any, ps any, r any, tags any, stkCls any) any {
 	}
 }
 
-// Legacy 3-arg entry defaulting target descriptor to aarch64-linux.
-func xaBeA64LeafUTry(d any, flbl any, idx any) any {
-	return xaBeA64LeafUTryTd(d, flbl, idx, nil)
-}
-
 // Three-symbol AArch64 leaf (Section 3.6): `c-sym` (acquire loads of the lifecycle globals and the per-tag entry
 // checks branching to `xa_lf_slow_<c-sym>` before touching any argument register; Tier 1 then packs), the fast body,
 // and the general trampoline relabelled `xa_lf_slow_<c-sym>`.
@@ -3156,10 +3115,5 @@ func xaBeA64LeafTramp3TryTd(d any, flbl any, idx any, general any, td any) any {
 	} else {
 		return xaBeA64LeafEmitTramp3(xaFfiExpCSym(d), xaFfiExpParams(d), u, general)
 	}
-}
-
-// Legacy 4-arg dispatcher defaulting target descriptor to aarch64-linux.
-func xaBeA64LeafTramp3Try(d any, flbl any, idx any, general any) any {
-	return xaBeA64LeafTramp3TryTd(d, flbl, idx, general, nil)
 }
 

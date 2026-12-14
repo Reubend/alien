@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 90 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 85 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -833,10 +833,6 @@ def xa_be_a64_leaf_clone_u_ex(ir, flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs_p, m
                     spill1,
                     h1
                 ]
-
-# Legacy 9-arg wrapper without spills or caller-stack descriptor.
-def xa_be_a64_leaf_clone_u(ir, flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs_p, mem_p):
-    return xa_be_a64_leaf_clone_u_ex(ir, flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs_p, mem_p, None, None)
 
 # Number of branches to the bailout label left in an AArch64 swept stream.
 def xa_be_a64_leaf_bail_refs(xs, bail, n):
@@ -2109,14 +2105,6 @@ def xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, plan):
         homes = (nth(4, meta) if (pairp(meta) and (xa_list_len(meta) > 4)) else None)
         return cons(nth(0, tail(cr)), homes)
 
-# Legacy 4-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-def xa_be_a64_leaf_u_compile(lfn, flbl, c_sym, ra_tgt):
-    r = xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, None)
-    if (r is None):
-        return None
-    else:
-        return head(r)
-
 # Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
 # classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
 # Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
@@ -2145,13 +2133,6 @@ def xa_be_a64_leaf_u_clone_checked_ex(ir_h, flbl, c_sym, fixr, ngpr, nfpr, ret_t
         return [xa_be_leaf_strip_div_tags(r[0], None), r[1], r[2], r[3], r[4], homes, True]
     else:
         return None
-
-# Legacy 10-arg wrapper without spills or caller-stack homes.
-def xa_be_a64_leaf_u_clone_checked(ir, flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs_p, mem_p, wits):
-    if (ir is None):
-        return None
-    else:
-        return xa_be_a64_leaf_u_clone_checked_ex(cons(ir, None), flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs_p, mem_p, None, wits)
 
 # Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
 # signatures up to 16 total parameters via `xa-be-a64-classify-args`.
@@ -2298,10 +2279,6 @@ def xa_be_a64_leaf_u_assemble(c_sym, ps, r, tags, stk_cls):
     else:
         return None
 
-# Legacy 3-arg entry defaulting target descriptor to aarch64-linux.
-def xa_be_a64_leaf_u_try(d, flbl, idx):
-    return xa_be_a64_leaf_u_try_td(d, flbl, idx, None)
-
 # Three-symbol AArch64 leaf (Section 3.6): `c-sym` (acquire loads of the lifecycle globals and the per-tag entry
 # checks branching to `xa_lf_slow_<c-sym>` before touching any argument register; Tier 1 then packs), the fast body,
 # and the general trampoline relabelled `xa_lf_slow_<c-sym>`.
@@ -2357,8 +2334,4 @@ def xa_be_a64_leaf_tramp3_try_td(d, flbl, idx, general, td):
         return general
     else:
         return xa_be_a64_leaf_emit_tramp3(xa_ffi_exp_c_sym(d), xa_ffi_exp_params(d), u, general)
-
-# Legacy 4-arg dispatcher defaulting target descriptor to aarch64-linux.
-def xa_be_a64_leaf_tramp3_try(d, flbl, idx, general):
-    return xa_be_a64_leaf_tramp3_try_td(d, flbl, idx, general, None)
 

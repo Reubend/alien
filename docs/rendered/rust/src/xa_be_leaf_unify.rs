@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 150 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1357,50 +1357,6 @@ pub fn xa_be_leaf_ub_effects(is: Val, i: Val, n: Val, acc: Val) -> Val {
     }
 }
 
-/// Origin of clone block name bn in fn-pre through the replay log: itself, or the shared cold block it was split from
-/// (with the copy suffix); nil for a fresh R6 block.
-pub fn xa_be_leaf_ub_origin(log: Val, bn: Val) -> Val {
-    if log.is_none() {
-        cons(bn, "")
-    } else if (al_eq(nth(0, head(log)), sym("r0")) &&
-        pairp(nth(2, head(log))) &&
-        al_truthy(&(member(bn, nth(2, head(log)))))) {
-        cons(
-            nth(1, head(log)),
-            (&bn[(nth(1, head(log))).len()..bn.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-        )
-    } else if (al_eq(nth(0, head(log)), sym("r0")) &&
-        (nth(1, head(log)) == bn) &&
-        al_eq(nth(2, head(log)), sym("bail"))) {
-        None
-    } else if (al_eq(nth(0, head(log)), sym("r6ok")) && (nth(1, head(log)) == bn)) {
-        None
-    } else {
-        xa_be_leaf_ub_origin(tail(log), bn)
-    }
-}
-
-/// Deleted `(op . dst)` effects of block bn recorded in the log (by any footprint), and whether R8 replaced its body.
-pub fn xa_be_leaf_ub_deleted(log: Val, bn: Val, acc: Val) -> Val {
-    if log.is_none() {
-        acc
-    } else if (pairp(head(log)) && (xa_list_len(head(log)) == 4) && (nth(1, head(log)) == bn)) {
-        xa_be_leaf_ub_deleted(tail(log), bn, cons(cons(nth(3, head(log)), nth(2, head(log))), acc))
-    } else {
-        xa_be_leaf_ub_deleted(tail(log), bn, acc)
-    }
-}
-
-pub fn xa_be_leaf_ub_r8_p(log: Val, bn: Val) -> Val {
-    if log.is_none() {
-        None
-    } else if (al_eq(nth(0, head(log)), sym("r8")) && (nth(1, head(log)) == bn)) {
-        true
-    } else {
-        xa_be_leaf_ub_r8_p(tail(log), bn)
-    }
-}
-
 /// Suffix non-nil destination names of effect list es with sfx (preserving destination-less stores verbatim).
 pub fn xa_be_leaf_ub_eff_sfx(es: Val, sfx: Val, acc: Val) -> Val {
     if es.is_none() {
@@ -1728,20 +1684,6 @@ pub fn xa_be_leaf_idx_mod_data(idx: Val) -> Val {
     } else {
         None
     }
-}
-
-/// The translation validator: `fn-pre` within the pre-unbox admission caps and `lfn-unpriv` within the tight emitted
-/// clone caps, then replay the untrusted ordered script from `ref := fn-pre` through the checked appliers, re-derive
-/// every final obligation on `ref`, require `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor
-/// `"noguard"`), the recomputed `used-eff` within `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the
-/// independent ordered effect accounting. Returns t or nil.
-pub fn xa_be_leaf_ub_verify_fn(fn_pre: Val, lfn_unpriv: Val, cps: Val, cret: Val, script: Val) -> Val {
-    (!((xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, None)).is_none()))
-}
-
-/// Legacy 5-arg replay validator returning final replay state `ref` (without module BigInt map).
-pub fn xa_be_leaf_ub_verify_fn_ref(fn_pre: Val, lfn_unpriv: Val, cps: Val, cret: Val, script: Val) -> Val {
-    xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, None)
 }
 
 /// Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
@@ -2227,10 +2169,6 @@ pub fn xa_be_leaf_ub_search_data(fn_pre: Val, cps: Val, cret: Val, mdata: Val) -
     }
 }
 
-pub fn xa_be_leaf_ub_search(fn_pre: Val, cps: Val, cret: Val) -> Val {
-    xa_be_leaf_ub_search_data(fn_pre, cps, cret, None)
-}
-
 /// Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) with optional packed module data `mdata`:
 /// returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
 /// witnesses re-derived by the validator's replay, or nil to decline cleanly.
@@ -2349,10 +2287,6 @@ pub fn xa_be_leaf_unify_mod_data(fn_: Val, fn_map: Val, cps: Val, cret: Val, mda
     }
 }
 
-pub fn xa_be_leaf_unify_mod(fn_: Val, fn_map: Val, cps: Val, cret: Val) -> Val {
-    xa_be_leaf_unify_mod_data(fn_, fn_map, cps, cret, None)
-}
-
 /// Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil.
 pub fn xa_be_leaf_unbox_air_wits_mod_data(fn_: Val, fn_map: Val, params: Val, ret_ty: Val, mdata: Val) -> Val {
     let r = xa_be_leaf_unify_mod_data(fn_, fn_map, params, ret_ty, mdata);
@@ -2360,27 +2294,6 @@ pub fn xa_be_leaf_unbox_air_wits_mod_data(fn_: Val, fn_map: Val, params: Val, re
         None
     } else {
         vec![nth(0, r), xa_be_leaf_ub_tag_list(xa_air_fn_params(fn_), nth(3, r)), nth(4, r)]
-    }
-}
-
-/// Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
-pub fn xa_be_leaf_unbox_air_wits_mod(fn_: Val, fn_map: Val, params: Val, ret_ty: Val) -> Val {
-    xa_be_leaf_unbox_air_wits_mod_data(fn_, fn_map, params, ret_ty, None)
-}
-
-/// Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
-/// per-division witnesses in AIR order for the MIR division check), or nil.
-pub fn xa_be_leaf_unbox_air_wits(fn_: Val, params: Val, ret_ty: Val) -> Val {
-    xa_be_leaf_unbox_air_wits_mod(fn_, None, params, ret_ty)
-}
-
-/// Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil.
-pub fn xa_be_leaf_unbox_air(fn_: Val, params: Val, ret_ty: Val) -> Val {
-    let r = xa_be_leaf_unbox_air_tags(fn_, params, ret_ty);
-    if r.is_none() {
-        None
-    } else {
-        head(r)
     }
 }
 

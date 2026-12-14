@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 150 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1402,49 +1402,6 @@ function xaBeLeafUbEffects(is, i, n, acc) {
   }
 }
 
-/**
- * Origin of clone block name bn in fn-pre through the replay log: itself, or the shared cold block it was split from
- * (with the copy suffix); nil for a fresh R6 block.
- */
-function xaBeLeafUbOrigin(log, bn) {
-  if ((log === null)) {
-    return cons(bn, "");
-  } else if ((al_eq(nth(0n, head(log)), sym("r0")) &&
-    pairp(nth(2n, head(log))) &&
-    al_truthy(member(bn, nth(2n, head(log)))))) {
-    return cons(nth(1n, head(log)), al_sub(bn, al_len(nth(1n, head(log))), al_len(bn)));
-  } else if ((al_eq(nth(0n, head(log)), sym("r0")) &&
-    al_equal(nth(1n, head(log)), bn) &&
-    al_eq(nth(2n, head(log)), sym("bail")))) {
-    return null;
-  } else if ((al_eq(nth(0n, head(log)), sym("r6ok")) && al_equal(nth(1n, head(log)), bn))) {
-    return null;
-  } else {
-    return xaBeLeafUbOrigin(tail(log), bn);
-  }
-}
-
-/** Deleted `(op . dst)` effects of block bn recorded in the log (by any footprint), and whether R8 replaced its body. */
-function xaBeLeafUbDeleted(log, bn, acc) {
-  if ((log === null)) {
-    return acc;
-  } else if ((pairp(head(log)) && (xaListLen(head(log)) === 4n) && al_equal(nth(1n, head(log)), bn))) {
-    return xaBeLeafUbDeleted(tail(log), bn, cons(cons(nth(3n, head(log)), nth(2n, head(log))), acc));
-  } else {
-    return xaBeLeafUbDeleted(tail(log), bn, acc);
-  }
-}
-
-function xaBeLeafUbR8P(log, bn) {
-  if ((log === null)) {
-    return null;
-  } else if ((al_eq(nth(0n, head(log)), sym("r8")) && al_equal(nth(1n, head(log)), bn))) {
-    return true;
-  } else {
-    return xaBeLeafUbR8P(tail(log), bn);
-  }
-}
-
 /** Suffix non-nil destination names of effect list es with sfx (preserving destination-less stores verbatim). */
 function xaBeLeafUbEffSfx(es, sfx, acc) {
   if ((es === null)) {
@@ -1770,22 +1727,6 @@ function xaBeLeafIdxModData(idx) {
   } else {
     return null;
   }
-}
-
-/**
- * The translation validator: `fn-pre` within the pre-unbox admission caps and `lfn-unpriv` within the tight emitted
- * clone caps, then replay the untrusted ordered script from `ref := fn-pre` through the checked appliers, re-derive
- * every final obligation on `ref`, require `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor
- * `"noguard"`), the recomputed `used-eff` within `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the
- * independent ordered effect accounting. Returns t or nil.
- */
-function xaBeLeafUbVerifyFn(fnPre, lfnUnpriv, cps, cret, script) {
-  return al_bool((!(xaBeLeafUbVerifyFnRefData(fnPre, lfnUnpriv, cps, cret, script, null) === null)));
-}
-
-/** Legacy 5-arg replay validator returning final replay state `ref` (without module BigInt map). */
-function xaBeLeafUbVerifyFnRef(fnPre, lfnUnpriv, cps, cret, script) {
-  return xaBeLeafUbVerifyFnRefData(fnPre, lfnUnpriv, cps, cret, script, null);
 }
 
 /** Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil. */
@@ -2256,10 +2197,6 @@ function xaBeLeafUbSearchData(fnPre, cps, cret, mdata) {
   }
 }
 
-function xaBeLeafUbSearch(fnPre, cps, cret) {
-  return xaBeLeafUbSearchData(fnPre, cps, cret, null);
-}
-
 /**
  * Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) with optional packed module data `mdata`:
  * returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
@@ -2382,10 +2319,6 @@ function xaBeLeafUnifyModData(fn, fnMap, cps, cret, mdata) {
   }
 }
 
-function xaBeLeafUnifyMod(fn, fnMap, cps, cret) {
-  return xaBeLeafUnifyModData(fn, fnMap, cps, cret, null);
-}
-
 /** Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil. */
 function xaBeLeafUnboxAirWitsModData(fn, fnMap, params, retTy, mdata) {
   const r = xaBeLeafUnifyModData(fn, fnMap, params, retTy, mdata);
@@ -2393,29 +2326,6 @@ function xaBeLeafUnboxAirWitsModData(fn, fnMap, params, retTy, mdata) {
     return null;
   } else {
     return [nth(0n, r), xaBeLeafUbTagList(xaAirFnParams(fn), nth(3n, r)), nth(4n, r)];
-  }
-}
-
-/** Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil. */
-function xaBeLeafUnboxAirWitsMod(fn, fnMap, params, retTy) {
-  return xaBeLeafUnboxAirWitsModData(fn, fnMap, params, retTy, null);
-}
-
-/**
- * Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
- * per-division witnesses in AIR order for the MIR division check), or nil.
- */
-function xaBeLeafUnboxAirWits(fn, params, retTy) {
-  return xaBeLeafUnboxAirWitsMod(fn, null, params, retTy);
-}
-
-/** Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil. */
-function xaBeLeafUnboxAir(fn, params, retTy) {
-  const r = xaBeLeafUnboxAirTags(fn, params, retTy);
-  if ((r === null)) {
-    return null;
-  } else {
-    return head(r);
   }
 }
 

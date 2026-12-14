@@ -4939,6 +4939,10 @@ fn xat_rg_selftest_modules() -> Val {
         "tests/compiler/selftest/xa_be_a64_selftest_b.aln",
         "tests/compiler/selftest/xa_be_wasm_selftest.aln",
         "tests/compiler/selftest/xa_be_misc_selftest.aln",
+        "tests/compiler/selftest/xa_be_leaf_fixtures.aln",
+        "tests/compiler/selftest/xa_be_leaf_tests.aln",
+        "tests/compiler/selftest/xa_be_leaf_tests_b.aln",
+        "tests/compiler/selftest/xa_be_leaf_tests_c.aln",
         "tests/compiler/selftest/xa_acr_selftest.aln"
     ]
 }

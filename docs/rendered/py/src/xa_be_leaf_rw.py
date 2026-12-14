@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 160 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -222,10 +222,6 @@ def xa_be_leaf_rw_idx_blk_delta(ref, b, d):
         ref,
         ["defm", dm1, "uc", head(u1), "useb", tail(u1), "pc", head(e1), "preds", tail(e1)]
     )
-
-# Legacy 3-arg wrapper without module BigInt map.
-def xa_be_leaf_rw_of_fn(fn, cps, cret):
-    return xa_be_leaf_rw_of_fn_ex(fn, cps, cret, None)
 
 # Initial representation tag of every parameter from its C type (Section 3.4); `raw-u64-mod`, `raw-bool`, and
 # `raw-f64` are only reached through an R11 transaction, so `u64`/`i64`/`int` start tagged and bool/f64 untagged.
@@ -793,9 +789,6 @@ def xa_be_leaf_rw_list_rm_acc(xs, x, acc):
     else:
         return xa_be_leaf_rw_list_rm_acc(tail(xs), x, cons(head(xs), acc))
 
-def xa_be_leaf_rw_map_rm(m, k):
-    return map_del(m, k)
-
 # Positive whitelist PRE_OPS (Section 3.5); every other opcode is NON_PRE.
 def xa_be_leaf_rw_pre_op_p(op):
     return xa_be_x64_leaf_in_p(
@@ -899,18 +892,6 @@ def xa_be_leaf_rw_any_nonpre_ref_p(ref, is_):
         return xa_be_leaf_rw_any_nonpre_ref_p(ref, tail(is_))
     else:
         return True
-
-# True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
-def xa_be_leaf_rw_nonpre_blk_p(b):
-    return xa_be_leaf_rw_any_nonpre_p(xa_be_leaf_rb_insts(b))
-
-def xa_be_leaf_rw_any_nonpre_p(is_):
-    if (is_ is None):
-        return None
-    elif (not al_truthy(xa_be_leaf_rw_pre_inst_p(head(is_)))):
-        return True
-    else:
-        return xa_be_leaf_rw_any_nonpre_p(tail(is_))
 
 # True when block bn contains a NON_PRE instruction under analysis an: a 64-bit integer division (`l.sdiv`/`l.srem`/
 # `l.udiv`/`l.urem`) is replayable in PRE ONLY when it already has a re-derived W1/W2 nonzero divisor witness

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 91 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -823,11 +823,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Legacy 1-arg wrapper for synthetic tests without explicit frame bounds.
-[[nodiscard]] AlVal xa_be_x64_leaf_pre_ins_p(auto ins) {
-  return xa_be_x64_leaf_pre_ins_ex_p(ins, int64_t{-4096}, int64_t{0});
-}
-
 /// True when AArch64 MIR ins is legal in a prefix range with private GPR spill bounds [frame-lo, frame-hi): GPR ALU /
 /// move / flag ops, rbit, clz, rev, smulh / umulh, mul / madd / msub, labels, control flow, and private negative-x29
 /// GPR spills/reloads (`ldur-x`/`stur-x`). Positive [x29 + >=0] is handled solely by the caller-stack verifier.
@@ -949,11 +944,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       );
     }
   );
-}
-
-/// Legacy 1-arg wrapper for synthetic tests.
-[[nodiscard]] AlVal xa_be_a64_leaf_pre_ins_p(auto ins) {
-  return xa_be_a64_leaf_pre_ins_ex_p(ins, int64_t{-256}, int64_t{0});
 }
 
 /// Expected byte width of a representation tag on the caller stack (0 for an unknown tag).
@@ -2358,11 +2348,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Legacy boolean wrapper for spilled non-f64 x86-64 store verification.
-[[nodiscard]] AlVal xa_be_leaf_x64_mem_store_ok_p(auto code, auto j, auto off, auto fuel) {
-  return (xa_be_leaf_x64_mem_store_end(code, j, off, fuel) > int64_t{0});
-}
-
 /// Verify a spilled non-f64 x86-64 caller-stack unit from conversion start j0: exact store `(3 5 off 11)` after 0..4
 /// straight-line r11 conversions AND `r11` provably dead on every path after that store; returns end index or -1.
 [[nodiscard]] AlVal xa_be_leaf_x64_mem_unit_end(auto code, auto j0, auto off, auto tails) {
@@ -2414,11 +2399,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return int64_t{-1};
   }
-}
-
-/// Legacy boolean wrapper for spilled non-f64 AArch64 store verification.
-[[nodiscard]] AlVal xa_be_leaf_a64_mem_store_ok_p(auto code, auto j, auto off, auto fuel) {
-  return (xa_be_leaf_a64_mem_store_end(code, j, off, fuel) > int64_t{0});
 }
 
 /// Verify a spilled non-f64 AArch64 caller-stack unit from conversion start j0: exact store `(stur-x 16 29 off)`
@@ -2721,25 +2701,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_be_leaf_prefix_wl_ex(ctx, r0, al_put(AlMap{}, int64_t{0}, nullptr));
     }
   }
-}
-
-/// Legacy 7-arg entry (unwitnessed divisions remain NON_PRE).
-[[nodiscard]] AlVal xa_be_leaf_prefix_ok_ex_p(auto code, auto isa, auto bail, auto stk_desc, auto flo, auto fhi, auto win64_p) {
-  return xa_be_leaf_prefix_ok_ex2_p(code, isa, bail, stk_desc, flo, fhi, win64_p, nullptr);
-}
-
-/// Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE).
-[[nodiscard]] AlVal xa_be_leaf_prefix_ok_p(auto code, auto isa, auto bail) {
-  return xa_be_leaf_prefix_ok_ex2_p(
-    code,
-    isa,
-    bail,
-    nullptr,
-    int64_t{-4096},
-    int64_t{0},
-    nullptr,
-    nullptr
-  );
 }
 
 /// Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil).

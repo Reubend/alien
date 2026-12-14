@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 85 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2139,23 +2139,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Legacy 9-arg wrapper without spills or caller-stack descriptor.
-[[nodiscard]] AlVal xa_be_a64_leaf_clone_u(auto ir, auto flbl, auto c_sym, auto fixr, auto ngpr, auto nfpr, auto ret_ty, auto cs_p, auto mem_p) {
-  return xa_be_a64_leaf_clone_u_ex(
-    ir,
-    flbl,
-    c_sym,
-    fixr,
-    ngpr,
-    nfpr,
-    ret_ty,
-    cs_p,
-    mem_p,
-    nullptr,
-    nullptr
-  );
-}
-
 /// Number of branches to the bailout label left in an AArch64 swept stream.
 [[nodiscard]] AlVal xa_be_a64_leaf_bail_refs(auto xs, auto bail, auto n) {
   if (al_is_null(xs)) {
@@ -4044,16 +4027,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Legacy 4-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-[[nodiscard]] AlVal xa_be_a64_leaf_u_compile(auto lfn, auto flbl, auto c_sym, auto ra_tgt) {
-  const auto r = xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, nullptr);
-  if (al_is_null(r)) {
-    return nullptr;
-  } else {
-    return al_head(r);
-  }
-}
-
 /// Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
 /// classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
 /// Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
@@ -4109,27 +4082,6 @@ inline std::string al_string_downcase(std::string s) {
     };
   } else {
     return nullptr;
-  }
-}
-
-/// Legacy 10-arg wrapper without spills or caller-stack homes.
-[[nodiscard]] AlVal xa_be_a64_leaf_u_clone_checked(auto ir, auto flbl, auto c_sym, auto fixr, auto ngpr, auto nfpr, auto ret_ty, auto cs_p, auto mem_p, auto wits) {
-  if (al_is_null(ir)) {
-    return nullptr;
-  } else {
-    return xa_be_a64_leaf_u_clone_checked_ex(
-      al_cons(ir, nullptr),
-      flbl,
-      c_sym,
-      fixr,
-      ngpr,
-      nfpr,
-      ret_ty,
-      cs_p,
-      mem_p,
-      nullptr,
-      wits
-    );
   }
 }
 
@@ -4347,11 +4299,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Legacy 3-arg entry defaulting target descriptor to aarch64-linux.
-[[nodiscard]] AlVal xa_be_a64_leaf_u_try(auto d, auto flbl, auto idx) {
-  return xa_be_a64_leaf_u_try_td(d, flbl, idx, nullptr);
-}
-
 /// Three-symbol AArch64 leaf (Section 3.6): `c-sym` (acquire loads of the lifecycle globals and the per-tag entry
 /// checks branching to `xa_lf_slow_<c-sym>` before touching any argument register; Tier 1 then packs), the fast body,
 /// and the general trampoline relabelled `xa_lf_slow_<c-sym>`.
@@ -4404,10 +4351,5 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     return xa_be_a64_leaf_emit_tramp3(xa_ffi_exp_c_sym(d), xa_ffi_exp_params(d), u, general);
   }
-}
-
-/// Legacy 4-arg dispatcher defaulting target descriptor to aarch64-linux.
-[[nodiscard]] AlVal xa_be_a64_leaf_tramp3_try(auto d, auto flbl, auto idx, auto general) {
-  return xa_be_a64_leaf_tramp3_try_td(d, flbl, idx, general, nullptr);
 }
 

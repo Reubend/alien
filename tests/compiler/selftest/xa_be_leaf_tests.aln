@@ -1,7 +1,23 @@
-;;; src/xa_be_leaf_tests.aln -- Self-tests for the Wave 4A-1 unified leaf pipeline (Part A): width-safe interval domain,
+;;; tests/compiler/selftest/xa_be_leaf_tests.aln -- Self-tests for the Wave 4A-1 unified leaf pipeline (Part A): width-safe interval domain,
 ;;; ordered two-sided rewrite replay validator, `(trap "leaf_bail")` bailout rewriting, and verifier rejections
-;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.3-3.5, 5.1). Run through `alien-compiler --call <entry>`.
+;;; (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.3-3.5, 5.1). Run through `alien-compiler-selftest --call <entry>`.
 ;;; Pure Stage-0, xa-be-leaf-st- namespace.
+
+;; True when AV v is the top word (test-only helper relocated from xa_be_leaf_iv).
+(def xa-be-leaf-iv-top-p (v)
+  (and (vecp v) (= (xa-be-leaf-iv-lo v) (xa-be-leaf-iv-smin)) (= (xa-be-leaf-iv-hi v) (xa-be-leaf-iv-smax))
+       (= (xa-be-leaf-iv-ulo v) 0) (= (xa-be-leaf-iv-uhi v) (xa-be-leaf-iv-umax)) (not (xa-be-leaf-iv-z v))))
+
+;; Legacy 3-arg wrapper without module BigInt map (test-only helper relocated from xa_be_leaf_rw).
+(def xa-be-leaf-rw-of-fn (fn cps cret) (xa-be-leaf-rw-of-fn-ex fn cps cret nil))
+
+;; Translation validator wrapper without module BigInt map (test-only helper relocated from xa_be_leaf_unify).
+(def xa-be-leaf-ub-verify-fn (fn-pre lfn-unpriv cps cret script)
+  (not (null (xa-be-leaf-ub-verify-fn-ref-data fn-pre lfn-unpriv cps cret script nil))))
+
+;; Helper-splicing unify wrapper without module data (test-only helper relocated from xa_be_leaf_unify).
+(def xa-be-leaf-unify-mod (fn fn-map cps cret)
+  (xa-be-leaf-unify-mod-data fn fn-map cps cret nil))
 
 ;; Parse AIR module text src and return its function named fname (or the first function when fname is "").
 (def xa-be-leaf-st-fn (src fname)

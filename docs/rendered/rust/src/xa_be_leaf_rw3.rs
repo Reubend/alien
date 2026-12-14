@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 179 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -855,10 +855,6 @@ pub fn xa_be_leaf_rw_r3eq_apply_all(ref_: Val, eqs: Val, raw_w: Val) -> Val {
 /// Classify the reads of the join parameter r: `ret`, edge arguments into pass-through parameters, the exact
 /// `-> int` return-guard exemption, R3-eq fixnum-constant equality diamonds, an R4 diamond head, or the cold
 /// `rt_w1d_val_to_low_u64` arm of an R4 diamond. Returns `(guards words tags eqs)` or 'fail.
-pub fn xa_be_leaf_rw_r3_closure(ref_: Val, pset: Val, r: Val, ss: Val, gs: Val, ws: Val) -> Val {
-    xa_be_leaf_rw_r3_closure_t(ref_, pset, r, ss, gs, ws, None, None, true)
-}
-
 pub fn xa_be_leaf_rw_r3_closure_t(ref_: Val, pset: Val, r: Val, ss: Val, gs: Val, ws: Val, ts: Val, eqs: Val, signed_p: Val) -> Val {
     if ss.is_none() {
         vec![gs, ws, ts, eqs]

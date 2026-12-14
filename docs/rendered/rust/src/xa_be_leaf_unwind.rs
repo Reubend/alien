@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 72 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 71 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -964,20 +964,6 @@ pub fn xa_be_leaf_drop_nils(xs: Val, acc: Val) -> Val {
         xa_be_leaf_drop_nils(tail(xs), acc)
     } else {
         xa_be_leaf_drop_nils(tail(xs), cons(head(xs), acc))
-    }
-}
-
-/// The desc bytes of an ELF `NT_ALIEN_LEAF` note section payload (12-byte header, 8-byte "Alien" name), or nil.
-pub fn xa_be_leaf_note_desc(s: Val) -> Val {
-    if ((!stringp(s)) || (s.len() < 20) || (!(xa_be_leaf_md_rd(s, 0, 4) == 6))) {
-        None
-    } else {
-        let n = xa_be_leaf_md_rd(s, 4, 4);
-        if (al_wrap((20 + n)) > s.len()) {
-            None
-        } else {
-            (&s[20..al_wrap((20 + n))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-        }
     }
 }
 

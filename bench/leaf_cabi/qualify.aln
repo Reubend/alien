@@ -29,6 +29,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import testkit :as tk)
 (import qualify_lib)
 
 ;; ===============================================================================================================
@@ -708,8 +709,14 @@
       (q-slug-loop s (fx+ i 1) n (cons (if (or (and (fx>= c 48) (fx<= c 57)) (and (fx>= c 97) (fx<= c 122)) (and (fx>= c 65) (fx<= c 90))) c 95) acc)))))
 
 ;; Run every self-test. Objects are built from kernels.aln; the Win64 framed-leaf positives use frames.aln.
-(def- q-self-tests (st comp od dd dir src) (!io !fs !fs-ro !exec)
+(def- q-self-tests (st comp od dd dir src) (!io !fs !fs-ro !exec !try)
   (let* ((_h (print "=== gate self-tests (Test #12) ==="))
+         (st-env (sh/getenv-or "SELFTEST_COMPILER" ""))
+         (st-cand (cat (sh/dirname comp) "/alien-compiler-selftest"))
+         (st-comp (cond
+                    ((fx> (len st-env) 0) st-env)
+                    ((sh/file-p "Makefile") (tk/resolve-selftest-compiler))
+                    (t st-cand)))
          (pe (cat dir "/st_elf.o")) (pa (cat dir "/st_a64.o")) (pc (cat dir "/st_coff.o")) (pm (cat dir "/st_macho.o"))
          (tp (cat dir "/st_macho.twin.o")) (mp (cat dir "/st_macho.manifest"))
          (ok (and (q-build comp src "x86-64-linux" pe nil) (q-build comp src "aarch64-linux" pa nil) (q-build comp src "x86-64-pc-windows-msvc" pc nil)
@@ -735,17 +742,17 @@
              (s12 (q-sec-negs s11 dir "coff" oc od dd ww nil nil))
              (s13 (q-sec-negs s12 dir "macho" om od dd wl tw mf))
              (s14 (q-rebind-neg s13 dir om tw mf od dd wl))
-             (s15 (q-hb-tests s14 comp dd dir))
+             (s15 (q-hb-tests s14 st-comp dd dir))
              (s16 (q-coff-g-positive s15 comp dd dir src))
-             (s17 (q-apple-short-catch s16 comp od dd dir))
-             (s18 (q-fill-tests s17 comp oe de od dd dir wl))
-             (s19 (q-w4a3-path-tests s18 comp od dd dir)))
+             (s17 (q-apple-short-catch s16 comp st-comp od dd dir))
+             (s18 (q-fill-tests s17 st-comp oe de od dd dir wl))
+             (s19 (q-w4a3-path-tests s18 comp st-comp od dd dir)))
         (q-frames-positives s19 comp od dd dir src)))))
 
 ;; Self-test regressions for Sol-R2-L2 and Sol-R3-L1: default script-relative anchoring via `ALIEN_SCRIPT_PATH`
 ;; (for both `kernels.aln` and `pc_w4a3.aln`), fail-closed behavior on an unresolved path, and a live out-of-root
 ;; (`/tmp`) `--self-test` run with `BUILD` set and NO `LEAF_QUALIFY_DIR` override.
-(def- q-w4a3-path-tests (st comp od dd dir) (!io !fs !fs-ro !exec)
+(def- q-w4a3-path-tests (st comp st-comp od dd dir) (!io !fs !fs-ro !exec)
   (let* ((abs-sp "/repo/bench/leaf_cabi/qualify.aln")
          (s0 (q-chk st "self-test w4a3: q-script-path-resolve uses ALIEN_SCRIPT_PATH when LEAF_QUALIFY_DIR is unset"
                (and (equal (q-script-path-resolve nil abs-sp) abs-sp)
@@ -780,10 +787,11 @@
              (arun0 (cat bdir "/alien-run"))
              (arun (if (sh/file-p arun0) arun0 (q-tool "ALIEN_RUN" '("alien-run") nil)))
              (abs-q (sh/abs-path (q-script-path)))
+             (abs-st (sh/abs-path st-comp))
              (r (if (and (stringp arun) (sh/file-p arun) (sh/file-p abs-q))
                   (q-run (list "/bin/sh" "-c"
-                           "cd /tmp && env -u LEAF_QUALIFY_DIR -u LEAF_W4A3_SRC -u ALIEN_SCRIPT_PATH LEAF_QUALIFY_IN_OOR_TEST=1 BUILD=\"$1\" \"$2\" \"$3\" --self-test"
-                           "_" bdir arun abs-q))
+                           "cd /tmp && env -u LEAF_QUALIFY_DIR -u LEAF_W4A3_SRC -u ALIEN_SCRIPT_PATH LEAF_QUALIFY_IN_OOR_TEST=1 BUILD=\"$1\" SELFTEST_COMPILER=\"$4\" \"$2\" \"$3\" --self-test"
+                           "_" bdir arun abs-q abs-st))
                   (vec 1 "" ""))))
         (q-chk s2 "self-test w4a3: out-of-root (/tmp) --self-test with BUILD and no LEAF_QUALIFY_DIR passes via ALIEN_SCRIPT_PATH"
           (and (fx= (at r 0) 0) (s/contains (at r 1) "FAIL=0")))))))
@@ -852,13 +860,13 @@
 ;; patched). The normal build passes the complete gate with both globals primary; in the re-emitted build the writer AND
 ;; the role predictor give `_read_u8` N_ALT_ENTRY (0x200), and the gate fails on exactly the rule that every record's
 ;; global at c_off is primary.
-(def- q-apple-short-catch (st comp od dd dir) (!io !fs !fs-ro !exec)
+(def- q-apple-short-catch (st comp st-comp od dd dir) (!io !fs !fs-ro !exec)
   (let* ((src (cat dir "/two_export.aln"))
          (_w (write-file src (cat "(def add1-int-pure ((x int)) -> int (+ x 1))\n(export-c \"add1_int_pure\" add1-int-pure ((x i64)) -> i64)\n"
                                   "(def read-u8 ((p int)) -> int (!ffi) (if (> p 0) (ffi-read-u8 p 0) -1))\n(export-c \"read_u8\" read-u8 ((p c-ptr)) -> i64)\n")))
          (want (list (list "add1_int_pure" 2) (list "read_u8" 1)))
          (g (cat dir "/two_good.o")) (b (cat dir "/two_short.o"))
-         (ok (and (q-build3 comp "xa-compile-air-obj-cli" src g) (q-build3 comp "xa-be-leaf-st-obj-cli-short-catch" src b)))
+         (ok (and (q-build3 comp "xa-compile-air-obj-cli" src g) (q-build3 st-comp "xa-be-leaf-st-obj-cli-short-catch" src b)))
          (s1 (q-chk st "self-test macho two-export: normal and re-emitted short catch-depth builds (Mach-O, ELF twin, manifest)" ok)))
     (if (not ok)
       s1

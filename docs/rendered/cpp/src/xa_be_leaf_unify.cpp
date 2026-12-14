@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 150 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -509,7 +509,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_ub_memo_fill(auto memo, auto trail, auto root);
 [[nodiscard]] AlVal xa_be_leaf_ub_exits_blks(auto bs, auto i, auto lm, auto mm, auto rm, auto r0s, auto r8m, auto memo);
 [[nodiscard]] AlVal xa_be_leaf_mod_bigs(auto ds, auto m);
-[[nodiscard]] AlVal xa_be_leaf_ub_verify_fn_ref_data(auto fn_pre, auto lfn_unpriv, auto cps, auto cret, auto script, auto mdata);
 [[nodiscard]] AlVal xa_be_leaf_ub_wits_b(auto bs, auto i, auto nz, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_wits_is(auto is, auto k, auto nz, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_ub_max_blks();
@@ -2376,55 +2375,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Origin of clone block name bn in fn-pre through the replay log: itself, or the shared cold block it was split from
-/// (with the copy suffix); nil for a fresh R6 block.
-[[nodiscard]] AlVal xa_be_leaf_ub_origin(auto log, auto bn) {
-  if (al_is_null(log)) {
-    return al_cons(bn, "");
-  } else if (al_eq(al_nth(int64_t{0}, al_head(log)), al_sym("r0")) &&
-    al_is_pair(al_nth(int64_t{2}, al_head(log))) &&
-    al_truthy(al_member(bn, al_nth(int64_t{2}, al_head(log))))) {
-    return al_cons(al_nth(int64_t{1}, al_head(log)), al_sub(bn, al_len(al_nth(int64_t{1}, al_head(log))), al_len(bn)));
-  } else if (al_eq(al_nth(int64_t{0}, al_head(log)), al_sym("r0")) &&
-    al_equal(al_nth(int64_t{1}, al_head(log)), bn) &&
-    al_eq(al_nth(int64_t{2}, al_head(log)), al_sym("bail"))) {
-    return nullptr;
-  } else if (al_eq(al_nth(int64_t{0}, al_head(log)), al_sym("r6ok")) &&
-    al_equal(al_nth(int64_t{1}, al_head(log)), bn)) {
-    return nullptr;
-  } else {
-    return xa_be_leaf_ub_origin(al_tail(log), bn);
-  }
-}
-
-/// Deleted `(op . dst)` effects of block bn recorded in the log (by any footprint), and whether R8 replaced its body.
-[[nodiscard]] AlVal xa_be_leaf_ub_deleted(auto log, auto bn, auto acc) {
-  if (al_is_null(log)) {
-    return acc;
-  } else if (al_is_pair(al_head(log)) &&
-    (xa_list_len(al_head(log)) == int64_t{4}) &&
-    al_equal(al_nth(int64_t{1}, al_head(log)), bn)) {
-    return xa_be_leaf_ub_deleted(
-      al_tail(log),
-      bn,
-      al_cons(al_cons(al_nth(int64_t{3}, al_head(log)), al_nth(int64_t{2}, al_head(log))), acc)
-    );
-  } else {
-    return xa_be_leaf_ub_deleted(al_tail(log), bn, acc);
-  }
-}
-
-[[nodiscard]] AlVal xa_be_leaf_ub_r8_p(auto log, auto bn) {
-  if (al_is_null(log)) {
-    return nullptr;
-  } else if (al_eq(al_nth(int64_t{0}, al_head(log)), al_sym("r8")) &&
-    al_equal(al_nth(int64_t{1}, al_head(log)), bn)) {
-    return true;
-  } else {
-    return xa_be_leaf_ub_r8_p(al_tail(log), bn);
-  }
-}
-
 /// Suffix non-nil destination names of effect list es with sfx (preserving destination-less stores verbatim).
 [[nodiscard]] AlVal xa_be_leaf_ub_eff_sfx(auto es, auto sfx, auto acc) {
   if (al_is_null(es)) {
@@ -2898,20 +2848,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return nullptr;
   }
-}
-
-/// The translation validator: `fn-pre` within the pre-unbox admission caps and `lfn-unpriv` within the tight emitted
-/// clone caps, then replay the untrusted ordered script from `ref := fn-pre` through the checked appliers, re-derive
-/// every final obligation on `ref`, require `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor
-/// `"noguard"`), the recomputed `used-eff` within `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the
-/// independent ordered effect accounting. Returns t or nil.
-[[nodiscard]] AlVal xa_be_leaf_ub_verify_fn(auto fn_pre, auto lfn_unpriv, auto cps, auto cret, auto script) {
-  return (!(al_is_null(xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, nullptr))));
-}
-
-/// Legacy 5-arg replay validator returning final replay state `ref` (without module BigInt map).
-[[nodiscard]] AlVal xa_be_leaf_ub_verify_fn_ref(auto fn_pre, auto lfn_unpriv, auto cps, auto cret, auto script) {
-  return xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, nullptr);
 }
 
 /// Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
@@ -3465,10 +3401,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-[[nodiscard]] AlVal xa_be_leaf_ub_search(auto fn_pre, auto cps, auto cret) {
-  return xa_be_leaf_ub_search_data(fn_pre, cps, cret, nullptr);
-}
-
 /// Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) with optional packed module data `mdata`:
 /// returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
 /// witnesses re-derived by the validator's replay, or nil to decline cleanly.
@@ -3595,10 +3527,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-[[nodiscard]] AlVal xa_be_leaf_unify_mod(auto fn, auto fn_map, auto cps, auto cret) {
-  return xa_be_leaf_unify_mod_data(fn, fn_map, cps, cret, nullptr);
-}
-
 /// Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil.
 [[nodiscard]] AlVal xa_be_leaf_unbox_air_wits_mod_data(auto fn, auto fn_map, auto params, auto ret_ty, auto mdata) {
   const auto r = xa_be_leaf_unify_mod_data(fn, fn_map, params, ret_ty, mdata);
@@ -3610,27 +3538,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       xa_be_leaf_ub_tag_list(xa_air_fn_params(fn), al_nth(int64_t{3}, r)),
       al_nth(int64_t{4}, r)
     );
-  }
-}
-
-/// Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
-[[nodiscard]] AlVal xa_be_leaf_unbox_air_wits_mod(auto fn, auto fn_map, auto params, auto ret_ty) {
-  return xa_be_leaf_unbox_air_wits_mod_data(fn, fn_map, params, ret_ty, nullptr);
-}
-
-/// Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
-/// per-division witnesses in AIR order for the MIR division check), or nil.
-[[nodiscard]] AlVal xa_be_leaf_unbox_air_wits(auto fn, auto params, auto ret_ty) {
-  return xa_be_leaf_unbox_air_wits_mod(fn, nullptr, params, ret_ty);
-}
-
-/// Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil.
-[[nodiscard]] AlVal xa_be_leaf_unbox_air(auto fn, auto params, auto ret_ty) {
-  const auto r = xa_be_leaf_unbox_air_tags(fn, params, ret_ty);
-  if (al_is_null(r)) {
-    return nullptr;
-  } else {
-    return al_head(r);
   }
 }
 

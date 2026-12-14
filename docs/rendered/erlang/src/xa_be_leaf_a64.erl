@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 90 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 85 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_leaf_gmask/1, xa_be_a64_leaf_fmask/0, xa_be_a64_leaf_cc4/1, xa_be_a64_leaf_gread_p/3, xa_be_a64_leaf_greads_p/4, xa_be_a64_leaf_freads_ok_p/3, xa_be_a64_leaf_xfer/10, xa_be_a64_leaf_gw_ok_p/2, xa_be_a64_leaf_base_ok_p/3, xa_be_a64_leaf_u_mins/4, xa_be_a64_leaf_fp_xfer/4, xa_be_a64_leaf_ldst_size/1, xa_be_a64_leaf_u_mem/3, xa_be_a64_leaf_scaled_ok_p/2, xa_be_a64_leaf_simm9_p/1, xa_be_a64_leaf_imm7_p/1, xa_be_a64_leaf_st_eq_p/2, xa_be_a64_leaf_meet/2, xa_be_a64_leaf_u_walk/8, xa_be_a64_leaf_u_emit/7, xa_be_a64_leaf_gw/1, xa_be_a64_leaf_gw_mask/2, xa_be_a64_leaf_or_regs/2, xa_be_a64_leaf_ra_unframe/1, xa_be_a64_leaf_unframe_exits/2, xa_be_a64_leaf_min_neg_fp/2, xa_be_a64_leaf_remap_spills/3, xa_be_a64_leaf_uses_fp_off_p/2, xa_be_a64_leaf_clone_u_ex/11, xa_be_a64_leaf_clone_u/9, xa_be_a64_leaf_bail_refs/3, xa_be_a64_leaf_writes_p/2, xa_be_a64_leaf_imm_word/4, xa_be_a64_leaf_hw_ok_p/1, xa_be_a64_leaf_movk_apply/2, xa_be_a64_leaf_bm_word/3, xa_be_a64_leaf_hibit/2, xa_be_a64_leaf_bm_rep/4, xa_be_a64_leaf_gpr_p/1, xa_be_a64_leaf_inv_cc/1, xa_be_a64_leaf_same_val_p/4, xa_be_a64_leaf_no_write_in/4, xa_be_a64_leaf_reach_nzcv_any/2, xa_be_a64_leaf_rna_loop/2, xa_be_a64_leaf_nzcv_sat_p/2, xa_be_a64_leaf_cmp_reg/1, xa_be_a64_leaf_nz_at_p/6, xa_be_a64_leaf_nz_bcond_p/4, xa_be_a64_leaf_slot_written_p/2, xa_be_a64_leaf_wwalk/9, xa_be_a64_leaf_wpreds/10, xa_be_a64_leaf_zwalk/7, xa_be_a64_leaf_zpreds/8, xa_be_a64_leaf_zdef/10, xa_be_a64_leaf_bind_p/5, xa_be_a64_leaf_bwalk/8, xa_be_a64_leaf_bpreds/9, xa_be_a64_leaf_div_ok_p/3, xa_be_a64_leaf_div_scan/6, xa_be_a64_leaf_arg_regs/4, xa_be_a64_leaf_cs_pairs/4, xa_be_a64_leaf_slot_moves/3, xa_be_a64_leaf_prologue/1, xa_be_a64_leaf_epilogue/2, xa_be_a64_leaf_bail_stub/2, xa_be_a64_leaf_frame_rets/3, xa_be_a64_leaf_fast_body/5, xa_be_a64_leaf_final_ok_p/4, xa_be_a64_leaf_final_scan/6, xa_be_a64_leaf_cabi_split/8, xa_be_a64_leaf_cabi_load_stk/3, xa_be_a64_emit_entry_params_leaf_c_abi/9, xa_be_a64_leaf_param_homes/5, xa_be_a64_leaf_param_homes_loop/8, xa_be_a64_leaf_arg_regs_cls/2, xa_be_a64_leaf_fix_regs_cls/3, xa_be_a64_leaf_check_cls/4, xa_be_a64_leaf_tag_cls/3, xa_be_a64_leaf_ra_tgt_cs/0, xa_be_a64_leaf_u_compile_plan/5, xa_be_a64_leaf_u_compile/4, xa_be_a64_leaf_u_clone_checked_ex/11, xa_be_a64_leaf_u_clone_checked/10, xa_be_a64_leaf_u_sig_p/2, xa_be_a64_leaf_u_try_td/4, xa_be_a64_leaf_u_assemble/5, xa_be_a64_leaf_u_try/3, xa_be_a64_leaf_emit_tramp3/4, xa_be_a64_leaf_tramp3_try_td/5, xa_be_a64_leaf_tramp3_try/4]).
+-export([xa_be_a64_leaf_gmask/1, xa_be_a64_leaf_fmask/0, xa_be_a64_leaf_cc4/1, xa_be_a64_leaf_gread_p/3, xa_be_a64_leaf_greads_p/4, xa_be_a64_leaf_freads_ok_p/3, xa_be_a64_leaf_xfer/10, xa_be_a64_leaf_gw_ok_p/2, xa_be_a64_leaf_base_ok_p/3, xa_be_a64_leaf_u_mins/4, xa_be_a64_leaf_fp_xfer/4, xa_be_a64_leaf_ldst_size/1, xa_be_a64_leaf_u_mem/3, xa_be_a64_leaf_scaled_ok_p/2, xa_be_a64_leaf_simm9_p/1, xa_be_a64_leaf_imm7_p/1, xa_be_a64_leaf_st_eq_p/2, xa_be_a64_leaf_meet/2, xa_be_a64_leaf_u_walk/8, xa_be_a64_leaf_u_emit/7, xa_be_a64_leaf_gw/1, xa_be_a64_leaf_gw_mask/2, xa_be_a64_leaf_or_regs/2, xa_be_a64_leaf_ra_unframe/1, xa_be_a64_leaf_unframe_exits/2, xa_be_a64_leaf_min_neg_fp/2, xa_be_a64_leaf_remap_spills/3, xa_be_a64_leaf_uses_fp_off_p/2, xa_be_a64_leaf_clone_u_ex/11, xa_be_a64_leaf_bail_refs/3, xa_be_a64_leaf_writes_p/2, xa_be_a64_leaf_imm_word/4, xa_be_a64_leaf_hw_ok_p/1, xa_be_a64_leaf_movk_apply/2, xa_be_a64_leaf_bm_word/3, xa_be_a64_leaf_hibit/2, xa_be_a64_leaf_bm_rep/4, xa_be_a64_leaf_gpr_p/1, xa_be_a64_leaf_inv_cc/1, xa_be_a64_leaf_same_val_p/4, xa_be_a64_leaf_no_write_in/4, xa_be_a64_leaf_reach_nzcv_any/2, xa_be_a64_leaf_rna_loop/2, xa_be_a64_leaf_nzcv_sat_p/2, xa_be_a64_leaf_cmp_reg/1, xa_be_a64_leaf_nz_at_p/6, xa_be_a64_leaf_nz_bcond_p/4, xa_be_a64_leaf_slot_written_p/2, xa_be_a64_leaf_wwalk/9, xa_be_a64_leaf_wpreds/10, xa_be_a64_leaf_zwalk/7, xa_be_a64_leaf_zpreds/8, xa_be_a64_leaf_zdef/10, xa_be_a64_leaf_bind_p/5, xa_be_a64_leaf_bwalk/8, xa_be_a64_leaf_bpreds/9, xa_be_a64_leaf_div_ok_p/3, xa_be_a64_leaf_div_scan/6, xa_be_a64_leaf_arg_regs/4, xa_be_a64_leaf_cs_pairs/4, xa_be_a64_leaf_slot_moves/3, xa_be_a64_leaf_prologue/1, xa_be_a64_leaf_epilogue/2, xa_be_a64_leaf_bail_stub/2, xa_be_a64_leaf_frame_rets/3, xa_be_a64_leaf_fast_body/5, xa_be_a64_leaf_final_ok_p/4, xa_be_a64_leaf_final_scan/6, xa_be_a64_leaf_cabi_split/8, xa_be_a64_leaf_cabi_load_stk/3, xa_be_a64_emit_entry_params_leaf_c_abi/9, xa_be_a64_leaf_param_homes/5, xa_be_a64_leaf_param_homes_loop/8, xa_be_a64_leaf_arg_regs_cls/2, xa_be_a64_leaf_fix_regs_cls/3, xa_be_a64_leaf_check_cls/4, xa_be_a64_leaf_tag_cls/3, xa_be_a64_leaf_ra_tgt_cs/0, xa_be_a64_leaf_u_compile_plan/5, xa_be_a64_leaf_u_clone_checked_ex/11, xa_be_a64_leaf_u_sig_p/2, xa_be_a64_leaf_u_try_td/4, xa_be_a64_leaf_u_assemble/5, xa_be_a64_leaf_emit_tramp3/4, xa_be_a64_leaf_tramp3_try_td/5]).
 
 %% Allowed GPR mask: x0..x17 always, x19..x27 when cs-p; never x18 (platform), x28 (TC), x29/x30, sp.
 xa_be_a64_leaf_gmask(CsP) ->
@@ -902,10 +902,6 @@ xa_be_a64_leaf_clone_u_ex(Ir, Flbl, CSym, Fixr, Ngpr, Nfpr, RetTy, CsP, MemP, Sp
                     end
             end
     end.
-
-%% Legacy 9-arg wrapper without spills or caller-stack descriptor.
-xa_be_a64_leaf_clone_u(Ir, Flbl, CSym, Fixr, Ngpr, Nfpr, RetTy, CsP, MemP) ->
-    xa_be_a64_leaf_clone_u_ex(Ir, Flbl, CSym, Fixr, Ngpr, Nfpr, RetTy, CsP, MemP, nil, nil).
 
 %% Number of branches to the bailout label left in an AArch64 swept stream.
 xa_be_a64_leaf_bail_refs(Xs, Bail, N) ->
@@ -2629,14 +2625,6 @@ xa_be_a64_leaf_u_compile_plan(Lfn, Flbl, CSym, RaTgt, Plan) ->
             al_cons(al_nth(0, al_cdr(Cr)), Homes)
     end.
 
-%% Legacy 4-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-xa_be_a64_leaf_u_compile(Lfn, Flbl, CSym, RaTgt) ->
-    R = xa_be_a64_leaf_u_compile_plan(Lfn, Flbl, CSym, RaTgt, nil),
-    case (R =:= nil orelse R =:= []) of
-        true -> nil;
-        false -> al_car(R)
-    end.
-
 %% Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
 %% classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
 %% Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
@@ -2682,13 +2670,6 @@ xa_be_a64_leaf_u_clone_checked_ex(IrH, Flbl, CSym, Fixr, Ngpr, Nfpr, RetTy, CsP,
                 true
             ]);
         false -> nil
-    end.
-
-%% Legacy 10-arg wrapper without spills or caller-stack homes.
-xa_be_a64_leaf_u_clone_checked(Ir, Flbl, CSym, Fixr, Ngpr, Nfpr, RetTy, CsP, MemP, Wits) ->
-    case (Ir =:= nil orelse Ir =:= []) of
-        true -> nil;
-        false -> xa_be_a64_leaf_u_clone_checked_ex([Ir], Flbl, CSym, Fixr, Ngpr, Nfpr, RetTy, CsP, MemP, nil, Wits)
     end.
 
 %% Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
@@ -2919,10 +2900,6 @@ xa_be_a64_leaf_u_assemble(CSym, Ps, R, Tags, StkCls) ->
         false -> nil
     end.
 
-%% Legacy 3-arg entry defaulting target descriptor to aarch64-linux.
-xa_be_a64_leaf_u_try(D, Flbl, Idx) ->
-    xa_be_a64_leaf_u_try_td(D, Flbl, Idx, nil).
-
 %% Three-symbol AArch64 leaf (Section 3.6): `c-sym` (acquire loads of the lifecycle globals and the per-tag entry
 %% checks branching to `xa_lf_slow_<c-sym>` before touching any argument register; Tier 1 then packs), the fast body,
 %% and the general trampoline relabelled `xa_lf_slow_<c-sym>`.
@@ -2971,10 +2948,6 @@ xa_be_a64_leaf_tramp3_try_td(D, Flbl, Idx, General, Td) ->
         true -> General;
         false -> xa_be_a64_leaf_emit_tramp3(xa_ffi_exp_c_sym(D), xa_ffi_exp_params(D), U, General)
     end.
-
-%% Legacy 4-arg dispatcher defaulting target descriptor to aarch64-linux.
-xa_be_a64_leaf_tramp3_try(D, Flbl, Idx, General) ->
-    xa_be_a64_leaf_tramp3_try_td(D, Flbl, Idx, General, nil).
 
 %% Alien semantics helpers
 

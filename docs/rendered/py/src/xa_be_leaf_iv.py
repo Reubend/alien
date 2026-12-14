@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 257 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 256 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -130,25 +130,6 @@ def xa_be_leaf_iv_z(v):
 # The top word `(top_s, top_u, Z = false)`.
 def xa_be_leaf_iv_top():
     return [xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax(), 0, xa_be_leaf_iv_umax(), None]
-
-# True when AV v is the top word.
-def xa_be_leaf_iv_top_p(v):
-    return (
-        vecp(v) and
-        (
-            al_bool(al_num_eq(xa_be_leaf_iv_lo(v), xa_be_leaf_iv_smin())) and
-            (
-                al_bool(al_num_eq(xa_be_leaf_iv_hi(v), xa_be_leaf_iv_smax())) and
-                (
-                    al_bool(al_num_eq(xa_be_leaf_iv_ulo(v), 0)) and
-                    (
-                        al_bool(al_num_eq(xa_be_leaf_iv_uhi(v), xa_be_leaf_iv_umax())) and
-                        al_bool((not al_truthy(xa_be_leaf_iv_z(v))))
-                    )
-                )
-            )
-        )
-    )
 
 # One bridging + Z-rounding pass: `lo >= 0 -> U := U intersect S`, `uhi <= 2^63 - 1 -> S := S intersect U` (the ONLY
 # cross-view inference), and `Z` rounds both views inward to multiples of 8.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 257 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 256 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -703,16 +703,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_be_leaf_iv_umax(),
     nullptr,
   };
-}
-
-/// True when AV v is the top word.
-[[nodiscard]] AlVal xa_be_leaf_iv_top_p(auto v) {
-  return (al_is_vec(v) &&
-    (xa_be_leaf_iv_lo(v) == xa_be_leaf_iv_smin()) &&
-    (xa_be_leaf_iv_hi(v) == xa_be_leaf_iv_smax()) &&
-    (xa_be_leaf_iv_ulo(v) == int64_t{0}) &&
-    (xa_be_leaf_iv_uhi(v) == xa_be_leaf_iv_umax()) &&
-    (!al_truthy(xa_be_leaf_iv_z(v))));
 }
 
 /// One bridging + Z-rounding pass: `lo >= 0 -> U := U intersect S`, `uhi <= 2^63 - 1 -> S := S intersect U` (the ONLY

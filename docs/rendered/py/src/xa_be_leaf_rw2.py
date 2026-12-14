@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 233 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 226 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -61,50 +61,6 @@ def xa_be_leaf_rw_rt_sym(ins):
 # Operand i of ins.
 def xa_be_leaf_rw_arg(ins, i):
     return nth(i, xa_air_inst_args(ins))
-
-# Use sites of nm restricted to instructions.
-def xa_be_leaf_rw_inst_sites(ss):
-    return xa_be_leaf_rw_inst_sites_acc(ss, None)
-
-def xa_be_leaf_rw_inst_sites_acc(ss, acc):
-    if (ss is None):
-        return reverse(acc)
-    elif al_eq(nth(1, head(ss)), sym("inst")):
-        return xa_be_leaf_rw_inst_sites_acc(tail(ss), cons(head(ss), acc))
-    else:
-        return xa_be_leaf_rw_inst_sites_acc(tail(ss), acc)
-
-# True when the only reads of nm are the instructions/terminators whose identity is in allowed (a list of records).
-def xa_be_leaf_rw_uses_within_p(ref, nm, allowed):
-    return xa_be_leaf_rw_sites_in_p(xa_be_leaf_rw_sites(ref, nm), allowed)
-
-def xa_be_leaf_rw_sites_in_p(ss, allowed):
-    if (ss is None):
-        return True
-    elif al_truthy(xa_be_leaf_rw_memq(nth(2, head(ss)), allowed)):
-        return xa_be_leaf_rw_sites_in_p(tail(ss), allowed)
-    else:
-        return None
-
-def xa_be_leaf_rw_memq(x, xs):
-    if (xs is None):
-        return None
-    elif al_eq(x, head(xs)):
-        return True
-    else:
-        return xa_be_leaf_rw_memq(x, tail(xs))
-
-# Block whose terminator is tm (by identity), or nil.
-def xa_be_leaf_rw_term_blk(ref, tm):
-    return xa_be_leaf_rw_term_blk_ns(ref, ref.get("order"), tm)
-
-def xa_be_leaf_rw_term_blk_ns(ref, ns, tm):
-    if (ns is None):
-        return None
-    elif al_eq(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref, head(ns))), tm):
-        return head(ns)
-    else:
-        return xa_be_leaf_rw_term_blk_ns(ref, tail(ns), tm)
 
 # True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,
 # which avoids an `order` scan for 0 or 1 distinct predecessor block while still scanning that predecessor's

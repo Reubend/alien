@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 179 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -847,10 +847,6 @@ export function xaBeLeafRwR3eqApplyAll(ref: unknown, eqs: unknown, rawW: unknown
  * `-> int` return-guard exemption, R3-eq fixnum-constant equality diamonds, an R4 diamond head, or the cold
  * `rt_w1d_val_to_low_u64` arm of an R4 diamond. Returns `(guards words tags eqs)` or 'fail.
  */
-export function xaBeLeafRwR3Closure(ref: unknown, pset: unknown, r: unknown, ss: unknown, gs: unknown, ws: unknown): unknown {
-  return xaBeLeafRwR3ClosureT(ref, pset, r, ss, gs, ws, null, null, true);
-}
-
 export function xaBeLeafRwR3ClosureT(ref: unknown, pset: unknown, r: unknown, ss: unknown, gs: unknown, ws: unknown, ts: unknown, eqs: unknown, signedP: unknown): unknown {
   if ((ss === null)) {
     return [gs, ws, ts, eqs];

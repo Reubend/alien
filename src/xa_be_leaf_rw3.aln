@@ -373,8 +373,6 @@
 ;; Classify the reads of the join parameter r: `ret`, edge arguments into pass-through parameters, the exact
 ;; `-> int` return-guard exemption, R3-eq fixnum-constant equality diamonds, an R4 diamond head, or the cold
 ;; `rt_w1d_val_to_low_u64` arm of an R4 diamond. Returns `(guards words tags eqs)` or 'fail.
-(def xa-be-leaf-rw-r3-closure (ref pset r ss gs ws)
-  (xa-be-leaf-rw-r3-closure-t ref pset r ss gs ws nil nil t))
 (def xa-be-leaf-rw-r3-closure-t (ref pset r ss gs ws ts eqs signed-p)
   (if (null ss)
     (list gs ws ts eqs)

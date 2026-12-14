@@ -1,4 +1,4 @@
-;;; src/xa_be_leaf_fixtures.aln -- Real `-O2` AIR-L fixtures for the Wave 4A-1 unified leaf self-tests
+;;; tests/compiler/selftest/xa_be_leaf_fixtures.aln -- Real `-O2` AIR-L fixtures for the Wave 4A-1 unified leaf self-tests
 ;;; Regenerate with `alien --file <src> -O2 --strict-types --caps ffi --emit-air-l` on the Section 6.1 kernel sources
 ;;; (export-c lines removed) and the p7 parity library; one AIR line per string. Pure Stage-0, xa-be-leaf-fx- namespace.
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -472,7 +472,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_rm_blks_log(auto ref, auto dead);
 [[nodiscard]] AlVal xa_be_leaf_rw_list_rm_acc(auto xs, auto x, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_ref_p(auto ref, auto is);
-[[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_p(auto is);
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_at_p(auto ref, auto an, auto bn, auto is);
 [[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_wm_p(auto ref, auto an, auto wm, auto bn, auto is);
 [[nodiscard]] AlVal xa_be_leaf_rw_has_div_ns(auto ref, auto ns);
@@ -815,11 +814,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_tail(e1)
     )
   );
-}
-
-/// Legacy 3-arg wrapper without module BigInt map.
-[[nodiscard]] AlVal xa_be_leaf_rw_of_fn(auto fn, auto cps, auto cret) {
-  return xa_be_leaf_rw_of_fn_ex(fn, cps, cret, nullptr);
 }
 
 /// Initial representation tag of every parameter from its C type (Section 3.4); `raw-u64-mod`, `raw-bool`, and
@@ -1744,10 +1738,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-[[nodiscard]] AlVal xa_be_leaf_rw_map_rm(auto m, auto k) {
-  return al_del(m, k);
-}
-
 /// Positive whitelist PRE_OPS (Section 3.5); every other opcode is NON_PRE.
 [[nodiscard]] AlVal xa_be_leaf_rw_pre_op_p(auto op) {
   return xa_be_x64_leaf_in_p(
@@ -1856,21 +1846,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return xa_be_leaf_rw_any_nonpre_ref_p(ref, al_tail(is));
   } else {
     return true;
-  }
-}
-
-/// True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
-[[nodiscard]] AlVal xa_be_leaf_rw_nonpre_blk_p(auto b) {
-  return xa_be_leaf_rw_any_nonpre_p(xa_be_leaf_rb_insts(b));
-}
-
-[[nodiscard]] AlVal xa_be_leaf_rw_any_nonpre_p(auto is) {
-  if (al_is_null(is)) {
-    return nullptr;
-  } else if (!al_truthy(xa_be_leaf_rw_pre_inst_p(al_head(is)))) {
-    return true;
-  } else {
-    return xa_be_leaf_rw_any_nonpre_p(al_tail(is));
   }
 }
 

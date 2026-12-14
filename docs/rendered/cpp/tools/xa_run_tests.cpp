@@ -2319,15 +2319,11 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "src/xa_be_leaf_rw3.aln",
     "src/xa_be_leaf_unify.aln",
     "src/xa_be_leaf_splice.aln",
-    "src/xa_be_leaf_fixtures.aln",
-    "src/xa_be_leaf_tests.aln",
     "src/xa_be_leaf_frame.aln",
     "src/xa_be_leaf_mir.aln",
     "src/xa_be_leaf_a64.aln",
     "src/xa_be_leaf_unwind.aln",
     "src/xa_be_leaf_meta.aln",
-    "src/xa_be_leaf_tests_b.aln",
-    "src/xa_be_leaf_tests_c.aln",
     "src/xa_be_x64_media_leaf.aln",
     "src/xa_be_x64_r5_leaf.aln",
     "src/xa_be_a64.aln",
@@ -5566,6 +5562,10 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "tests/compiler/selftest/xa_be_a64_selftest_b.aln",
     "tests/compiler/selftest/xa_be_wasm_selftest.aln",
     "tests/compiler/selftest/xa_be_misc_selftest.aln",
+    "tests/compiler/selftest/xa_be_leaf_fixtures.aln",
+    "tests/compiler/selftest/xa_be_leaf_tests.aln",
+    "tests/compiler/selftest/xa_be_leaf_tests_b.aln",
+    "tests/compiler/selftest/xa_be_leaf_tests_c.aln",
     "tests/compiler/selftest/xa_acr_selftest.aln"
   );
 }

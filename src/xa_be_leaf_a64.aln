@@ -408,10 +408,6 @@
                 (xa-be-leaf-used-cs '(19 20 21 22 23 24 25 26 27) (xa-be-a64-leaf-gw-mask out 0) nil)
                 spill1 h1))))))))
 
-;; Legacy 9-arg wrapper without spills or caller-stack descriptor.
-(def xa-be-a64-leaf-clone-u (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p)
-  (xa-be-a64-leaf-clone-u-ex ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p nil nil))
-
 ;; Number of branches to the bailout label left in an AArch64 swept stream.
 (def xa-be-a64-leaf-bail-refs (xs bail n)
   (cond
@@ -1059,10 +1055,6 @@
       (let* ((meta (nth 2 (cdr cr))) (homes (if (and (pairp meta) (fx> (xa-list-len meta) 4)) (nth 4 meta) nil)))
         (cons (nth 0 (cdr cr)) homes)))))
 
-;; Legacy 4-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-(def xa-be-a64-leaf-u-compile (lfn flbl c-sym ra-tgt)
-  (let ((r (xa-be-a64-leaf-u-compile-plan lfn flbl c-sym ra-tgt nil))) (if (null r) nil (car r))))
-
 ;; Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
 ;; classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
 ;; Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
@@ -1075,10 +1067,6 @@
                  (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec (vec-ref r 0)) "aarch64" (xa-be-leaf-bail-lbl c-sym) nil -256 0 nil t)))
       (vec (xa-be-leaf-strip-div-tags (vec-ref r 0) nil) (vec-ref r 1) (vec-ref r 2) (vec-ref r 3) (vec-ref r 4) homes t)
       nil)))
-
-;; Legacy 10-arg wrapper without spills or caller-stack homes.
-(def xa-be-a64-leaf-u-clone-checked (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p wits)
-  (if (null ir) nil (xa-be-a64-leaf-u-clone-checked-ex (cons ir nil) flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p nil wits)))
 
 ;; Unified AArch64 signature gate (Sections 3.1, 3.8): admits register-only signatures AND framed C-stack
 ;; signatures up to 16 total parameters via `xa-be-a64-classify-args`.
@@ -1151,9 +1139,6 @@
       (vec 'leaf-clone fast desc tier tags stk-cls)
       nil)))
 
-;; Legacy 3-arg entry defaulting target descriptor to aarch64-linux.
-(def xa-be-a64-leaf-u-try (d flbl idx) (xa-be-a64-leaf-u-try-td d flbl idx nil))
-
 ;; Three-symbol AArch64 leaf (Section 3.6): `c-sym` (acquire loads of the lifecycle globals and the per-tag entry
 ;; checks branching to `xa_lf_slow_<c-sym>` before touching any argument register; Tier 1 then packs), the fast body,
 ;; and the general trampoline relabelled `xa_lf_slow_<c-sym>`.
@@ -1186,7 +1171,3 @@
 (def xa-be-a64-leaf-tramp3-try-td (d flbl idx general td)
   (let ((u (if (and (pairp general) (equal (car general) (list 'lbl (xa-ffi-exp-c-sym d)))) (xa-be-a64-leaf-u-try-td d flbl idx td) nil)))
     (if (null u) general (xa-be-a64-leaf-emit-tramp3 (xa-ffi-exp-c-sym d) (xa-ffi-exp-params d) u general))))
-
-;; Legacy 4-arg dispatcher defaulting target descriptor to aarch64-linux.
-(def xa-be-a64-leaf-tramp3-try (d flbl idx general)
-  (xa-be-a64-leaf-tramp3-try-td d flbl idx general nil))

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 179 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -793,9 +793,6 @@ def xa_be_leaf_rw_r3eq_apply_all(ref, eqs, raw_w):
 # Classify the reads of the join parameter r: `ret`, edge arguments into pass-through parameters, the exact
 # `-> int` return-guard exemption, R3-eq fixnum-constant equality diamonds, an R4 diamond head, or the cold
 # `rt_w1d_val_to_low_u64` arm of an R4 diamond. Returns `(guards words tags eqs)` or 'fail.
-def xa_be_leaf_rw_r3_closure(ref, pset, r, ss, gs, ws):
-    return xa_be_leaf_rw_r3_closure_t(ref, pset, r, ss, gs, ws, None, None, True)
-
 def xa_be_leaf_rw_r3_closure_t(ref, pset, r, ss, gs, ws, ts, eqs, signed_p):
     if (ss is None):
         return [gs, ws, ts, eqs]

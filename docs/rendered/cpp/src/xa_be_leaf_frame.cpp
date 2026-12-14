@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -488,7 +488,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_leaf_remap_stk_desc_loop(auto stk_desc, auto delta, auto body, auto code, auto isa, auto scratch, auto lbls, auto bail, auto pused, auto acc);
 [[nodiscard]] AlVal xa_be_x64_leaf_param_homes_loop(auto params, auto cls_list, auto tags, auto loc_map, auto vmap, auto live_m, auto fr, auto acc);
 [[nodiscard]] AlVal xa_be_x64_leaf_chk_cls_loop(auto cls_list, auto tags, auto win64_p, auto l_slow, auto use_bias, auto acc);
-[[nodiscard]] AlVal xa_be_x64_leaf_xmm_add(auto ins, auto ps, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_has_op_blks(auto bs, auto i, auto ops);
 [[nodiscard]] AlVal xa_be_leaf_has_op_insts(auto xs, auto i, auto ops);
 [[nodiscard]] AlVal xa_be_leaf_addr_tag_p(auto tags);
@@ -976,11 +975,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Legacy 5-arg wrapper for x86-64 descriptors without forced framing.
-[[nodiscard]] AlVal xa_be_x64_leaf_mk_desc(auto abi, auto cs, auto raw_p, auto args, auto spill) {
-  return xa_be_x64_leaf_mk_desc_ex(abi, cs, raw_p, args, spill, nullptr);
-}
-
 /// AArch64 descriptor with explicit `spill` and `force-frame-p`: `n` (16-aligned) holds the `<cs>` pair slots at
 /// `[x29, #-16]`, ..., the raw-argument slots right below them, and the `spill` bytes of private RA spill slots below.
 [[nodiscard]] AlVal xa_be_a64_leaf_mk_desc_ex(auto cs, auto raw_p, auto args, auto spill, auto force_frame_p) {
@@ -1006,11 +1000,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     n,
     saves
   );
-}
-
-/// Legacy 3-arg wrapper for AArch64 descriptors without RA spill bytes or forced framing.
-[[nodiscard]] AlVal xa_be_a64_leaf_mk_desc(auto cs, auto raw_p, auto args) {
-  return xa_be_a64_leaf_mk_desc_ex(cs, raw_p, args, int64_t{0}, nullptr);
 }
 
 /// True when register r appears at most once in xs.
@@ -2909,30 +2898,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Legacy 6-arg wrapper (no bailout label) delegating to the verified forwarding check.
-[[nodiscard]] AlVal xa_be_leaf_remap_stk_desc_body(auto stk_desc, auto delta, auto body, auto isa, auto scratch, auto acc) {
-  return xa_rev_prepend(
-    acc,
-    xa_be_leaf_remap_stk_desc_body_ex(stk_desc, delta, body, isa, scratch, nullptr)
-  );
-}
-
-/// Legacy 3-arg wrapper without dead-slot promotion.
-[[nodiscard]] AlVal xa_be_leaf_remap_stk_desc(auto stk_desc, auto delta, auto acc) {
-  if (al_is_null(stk_desc)) {
-    return al_reverse(acc);
-  } else {
-    const auto e = al_head(stk_desc);
-    const auto h = al_nth(int64_t{3}, e);
-    const auto h1 = al_if((al_is_pair(h) && al_eq(al_head(h), al_sym("mem"))), [&]() { return al_cons(al_sym("mem"), al_fx_add(al_tail(h), delta)); }, [&]() { return h; });
-    return xa_be_leaf_remap_stk_desc(
-      al_tail(stk_desc),
-      delta,
-      al_cons(al_list(al_nth(int64_t{0}, e), al_nth(int64_t{1}, e), al_nth(int64_t{2}, e), h1), acc)
-    );
-  }
-}
-
 /// x86-64 MIR clone of a unified leaf body with optional Wave 4A-3 caller-stack descriptor `stk-desc`.
 [[nodiscard]] AlVal xa_be_x64_leaf_clone_u_ex(auto u_ir, auto flbl, auto c_sym, auto fixr, auto win64_p, auto cs_p, auto mem_p, auto spill_p, auto stk_desc) {
   const auto ir = xa_norm_insts(u_ir);
@@ -3076,21 +3041,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return nullptr;
   }
-}
-
-/// Legacy 8-arg wrapper without caller-stack descriptor.
-[[nodiscard]] AlVal xa_be_x64_leaf_clone_u(auto u_ir, auto flbl, auto c_sym, auto fixr, auto win64_p, auto cs_p, auto mem_p, auto spill_p) {
-  return xa_be_x64_leaf_clone_u_ex(
-    u_ir,
-    flbl,
-    c_sym,
-    fixr,
-    win64_p,
-    cs_p,
-    mem_p,
-    spill_p,
-    nullptr
-  );
 }
 
 /// True when every parameter has an admitted leaf C type (`i64`/`int`/`u64`/`c-ptr`/`i32`/`u32`/`bool`/`f64`).
@@ -3662,85 +3612,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Legacy 5-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-[[nodiscard]] AlVal xa_be_x64_leaf_u_compile(auto lfn, auto flbl, auto c_sym, auto ra_tgt, auto td) {
-  const auto r = xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, td, nullptr);
-  if (al_is_null(r)) {
-    return nullptr;
-  } else {
-    return al_head(r);
-  }
-}
-
-/// XMM operand positions of a leaf MIR instruction: exactly the positions `xa-be-x64-leaf-mir-regs` checks with
-/// `xa-be-x64-leaf-xmms-ok-p` ('() for every other form, which that allowlist checks as GPR-only or rejects), or
-/// 'unknown for a non-instruction.
-[[nodiscard]] AlVal xa_be_x64_leaf_xmm_pos(auto ins) {
-  const auto op = al_if(al_is_pair(ins), [&]() { return al_head(ins); }, [&]() { return nullptr; });
-  if (!al_is_int(op)) {
-    return al_sym("unknown");
-  } else if (al_truthy(xa_be_x64_leaf_in_p(
-    op,
-    sexp(int64_t{95}, int64_t{114}, int64_t{79}, int64_t{92}, int64_t{196}, int64_t{197})
-  ))) {
-    return sexp(int64_t{1});
-  } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{96}, int64_t{115})))) {
-    return sexp(int64_t{3});
-  } else if (op == int64_t{80}) {
-    return sexp(int64_t{2});
-  } else if (al_truthy(xa_be_x64_leaf_in_p(
-    op,
-    sexp(
-      int64_t{83},
-      int64_t{86},
-      int64_t{87},
-      int64_t{88},
-      int64_t{89},
-      int64_t{90},
-      int64_t{91},
-      int64_t{94},
-      int64_t{152},
-      int64_t{168},
-      int64_t{184},
-      int64_t{185},
-      int64_t{195},
-      int64_t{116},
-      int64_t{117}
-    )
-  ))) {
-    return sexp(int64_t{1}, int64_t{2});
-  } else {
-    return nullptr;
-  }
-}
-
-/// Every XMM register the MIR names (a list), or 'unknown.
-[[nodiscard]] AlVal xa_be_x64_leaf_xmm_used(auto mir, auto acc) {
-  if (al_is_null(mir)) {
-    return acc;
-  } else {
-    const auto ps = xa_be_x64_leaf_xmm_pos(al_head(mir));
-    if (al_eq(ps, al_sym("unknown"))) {
-      return al_sym("unknown");
-    } else {
-      return xa_be_x64_leaf_xmm_used(al_tail(mir), xa_be_x64_leaf_xmm_add(al_head(mir), ps, acc));
-    }
-  }
-}
-
-[[nodiscard]] AlVal xa_be_x64_leaf_xmm_add(auto ins, auto ps, auto acc) {
-  if (al_is_null(ps)) {
-    return acc;
-  } else {
-    const auto x = al_nth(al_head(ps), ins);
-    return xa_be_x64_leaf_xmm_add(
-      ins,
-      al_tail(ps),
-      al_if((al_is_int(x) && (!(al_truthy(xa_be_x64_leaf_in_p(x, acc))))), [&]() { return al_cons(x, acc); }, [&]() { return acc; })
-    );
-  }
-}
-
 /// True when some AIR instruction of f has an opcode in ops.
 [[nodiscard]] AlVal xa_be_leaf_fn_has_op_p(auto f, auto ops) {
   return xa_be_leaf_has_op_blks(xa_air_fn_blocks(f), int64_t{0}, ops);
@@ -3832,25 +3703,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     };
   } else {
     return nullptr;
-  }
-}
-
-/// Legacy 9-arg wrapper without caller-stack homes.
-[[nodiscard]] AlVal xa_be_x64_leaf_u_clone_checked(auto ir, auto flbl, auto c_sym, auto fixr, auto win64_p, auto cs_p, auto mem_p, auto spill_p, auto wits) {
-  if (al_is_null(ir)) {
-    return nullptr;
-  } else {
-    return xa_be_x64_leaf_u_clone_checked_ex(
-      al_cons(ir, nullptr),
-      flbl,
-      c_sym,
-      fixr,
-      win64_p,
-      cs_p,
-      mem_p,
-      spill_p,
-      wits
-    );
   }
 }
 

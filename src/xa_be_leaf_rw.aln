@@ -111,9 +111,6 @@
                (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term b)) d)))
     (xa-be-leaf-iv-puts ref (list "defm" dm1 "uc" (car u1) "useb" (cdr u1) "pc" (car e1) "preds" (cdr e1)))))
 
-;; Legacy 3-arg wrapper without module BigInt map.
-(def xa-be-leaf-rw-of-fn (fn cps cret) (xa-be-leaf-rw-of-fn-ex fn cps cret nil))
-
 ;; Initial representation tag of every parameter from its C type (Section 3.4); `raw-u64-mod`, `raw-bool`, and
 ;; `raw-f64` are only reached through an R11 transaction, so `u64`/`i64`/`int` start tagged and bool/f64 untagged.
 (def xa-be-leaf-rw-init-tags (fps cps m)
@@ -473,7 +470,6 @@
 (def xa-be-leaf-rw-list-rm-acc (xs x acc)
   (cond ((null xs) (reverse acc)) ((equal (car xs) x) (xa-rev-prepend acc (cdr xs)))
         (t (xa-be-leaf-rw-list-rm-acc (cdr xs) x (cons (car xs) acc)))))
-(def xa-be-leaf-rw-map-rm (m k) (del m k))
 
 ;;; ============================================================================
 ;;; 3. Theorem 2 Positive Replayable Prefix (`touched-effect` OR fixpoint over a synthetic entry edge)
@@ -511,12 +507,6 @@
         ((or (xa-be-leaf-rw-pre-inst-p (car is)) (xa-be-leaf-rw-pre-big-p ref (car is)))
          (xa-be-leaf-rw-any-nonpre-ref-p ref (cdr is)))
         (t t)))
-
-;; True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
-(def xa-be-leaf-rw-nonpre-blk-p (b)
-  (xa-be-leaf-rw-any-nonpre-p (xa-be-leaf-rb-insts b)))
-(def xa-be-leaf-rw-any-nonpre-p (is)
-  (cond ((null is) nil) ((not (xa-be-leaf-rw-pre-inst-p (car is))) t) (t (xa-be-leaf-rw-any-nonpre-p (cdr is)))))
 
 ;; True when block bn contains a NON_PRE instruction under analysis an: a 64-bit integer division (`l.sdiv`/`l.srem`/
 ;; `l.udiv`/`l.urem`) is replayable in PRE ONLY when it already has a re-derived W1/W2 nonzero divisor witness

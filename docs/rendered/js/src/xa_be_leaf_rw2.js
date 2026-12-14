@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 233 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 226 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -72,61 +72,6 @@ function xaBeLeafRwRtSym(ins) {
 /** Operand i of ins. */
 function xaBeLeafRwArg(ins, i) {
   return nth(i, xaAirInstArgs(ins));
-}
-
-/** Use sites of nm restricted to instructions. */
-function xaBeLeafRwInstSites(ss) {
-  return xaBeLeafRwInstSitesAcc(ss, null);
-}
-
-function xaBeLeafRwInstSitesAcc(ss, acc) {
-  if ((ss === null)) {
-    return reverse(acc);
-  } else if (al_eq(nth(1n, head(ss)), sym("inst"))) {
-    return xaBeLeafRwInstSitesAcc(tail(ss), cons(head(ss), acc));
-  } else {
-    return xaBeLeafRwInstSitesAcc(tail(ss), acc);
-  }
-}
-
-/** True when the only reads of nm are the instructions/terminators whose identity is in allowed (a list of records). */
-function xaBeLeafRwUsesWithinP(ref, nm, allowed) {
-  return xaBeLeafRwSitesInP(xaBeLeafRwSites(ref, nm), allowed);
-}
-
-function xaBeLeafRwSitesInP(ss, allowed) {
-  if ((ss === null)) {
-    return true;
-  } else if (al_truthy(xaBeLeafRwMemq(nth(2n, head(ss)), allowed))) {
-    return xaBeLeafRwSitesInP(tail(ss), allowed);
-  } else {
-    return null;
-  }
-}
-
-function xaBeLeafRwMemq(x, xs) {
-  if ((xs === null)) {
-    return null;
-  } else if (al_eq(x, head(xs))) {
-    return true;
-  } else {
-    return xaBeLeafRwMemq(x, tail(xs));
-  }
-}
-
-/** Block whose terminator is tm (by identity), or nil. */
-function xaBeLeafRwTermBlk(ref, tm) {
-  return xaBeLeafRwTermBlkNs(ref, (ref.get("order") ?? null), tm);
-}
-
-function xaBeLeafRwTermBlkNs(ref, ns, tm) {
-  if ((ns === null)) {
-    return null;
-  } else if (al_eq(xaBeLeafRbTerm(xaBeLeafRwBlk(ref, head(ns))), tm)) {
-    return head(ns);
-  } else {
-    return xaBeLeafRwTermBlkNs(ref, tail(ns), tm);
-  }
 }
 
 /**

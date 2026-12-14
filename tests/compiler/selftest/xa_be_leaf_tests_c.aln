@@ -1,4 +1,4 @@
-;;; src/xa_be_leaf_tests_c.aln -- Wave 4A-1 Part C self-tests (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.6, 5.2, 6.3):
+;;; tests/compiler/selftest/xa_be_leaf_tests_c.aln -- Wave 4A-1 Part C self-tests (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.6, 5.2, 6.3):
 ;;; the Win64 leaf XMM temporary list `(5 4 3 2 1 0)` (Test #11 negative: the picker left at `(15 14 0 1 2 3)` names
 ;;; xmm15 and the Section 3.3 check rejects the clone), the Section 6.3 fixed-schema metadata encoder / decoder and
 ;;; its shape negatives, the exact alignment-fill extent rule, the Mach-O `__ALIEN,__leaf` writer layout and its `-g`

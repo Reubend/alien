@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -234,11 +234,6 @@ pub fn xa_be_leaf_rw_idx_blk_delta(ref_: Val, b: Val, d: Val) -> Val {
         ref_,
         vec!["defm", dm1, "uc", head(u1), "useb", tail(u1), "pc", head(e1), "preds", tail(e1)]
     )
-}
-
-/// Legacy 3-arg wrapper without module BigInt map.
-pub fn xa_be_leaf_rw_of_fn(fn_: Val, cps: Val, cret: Val) -> Val {
-    xa_be_leaf_rw_of_fn_ex(fn_, cps, cret, None)
 }
 
 /// Initial representation tag of every parameter from its C type (Section 3.4); `raw-u64-mod`, `raw-bool`, and
@@ -925,10 +920,6 @@ pub fn xa_be_leaf_rw_list_rm_acc(xs: Val, x: Val, acc: Val) -> Val {
     }
 }
 
-pub fn xa_be_leaf_rw_map_rm(m: Val, k: Val) -> Val {
-    map_del(m, k)
-}
-
 /// Positive whitelist PRE_OPS (Section 3.5); every other opcode is NON_PRE.
 pub fn xa_be_leaf_rw_pre_op_p(op: Val) -> Val {
     xa_be_x64_leaf_in_p(
@@ -1037,21 +1028,6 @@ pub fn xa_be_leaf_rw_any_nonpre_ref_p(ref_: Val, is: Val) -> Val {
         xa_be_leaf_rw_any_nonpre_ref_p(ref_, tail(is))
     } else {
         true
-    }
-}
-
-/// True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
-pub fn xa_be_leaf_rw_nonpre_blk_p(b: Val) -> Val {
-    xa_be_leaf_rw_any_nonpre_p(xa_be_leaf_rb_insts(b))
-}
-
-pub fn xa_be_leaf_rw_any_nonpre_p(is: Val) -> Val {
-    if is.is_none() {
-        None
-    } else if (!al_truthy(&(xa_be_leaf_rw_pre_inst_p(head(is))))) {
-        true
-    } else {
-        xa_be_leaf_rw_any_nonpre_p(tail(is))
     }
 }
 

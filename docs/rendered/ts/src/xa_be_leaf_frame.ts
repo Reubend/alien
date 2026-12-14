@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 130 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -467,11 +467,6 @@ export function xaBeX64LeafMkDescEx(abi: unknown, cs: unknown, rawP: unknown, ar
   return xaBeLeafMkDesc("x86-64", abi, (al_truthy(rawP) ? rawP : (pairp(cs) ? true : ((spill > 0n) ? true : forceFrameP))), rawP, cs, al_wrap((base + pad)), saves);
 }
 
-/** Legacy 5-arg wrapper for x86-64 descriptors without forced framing. */
-export function xaBeX64LeafMkDesc(abi: unknown, cs: unknown, rawP: unknown, args: unknown, spill: unknown): unknown {
-  return xaBeX64LeafMkDescEx(abi, cs, rawP, args, spill, null);
-}
-
 /**
  * AArch64 descriptor with explicit `spill` and `force-frame-p`: `n` (16-aligned) holds the `<cs>` pair slots at
  * `[x29, #-16]`, ..., the raw-argument slots right below them, and the `spill` bytes of private RA spill slots below.
@@ -481,11 +476,6 @@ export function xaBeA64LeafMkDescEx(cs: unknown, rawP: unknown, args: unknown, s
   const saves = (al_truthy(rawP) ? xaBeLeafSaveSlots(args, al_wrap((0n - csBytes)), null) : null);
   const n = xaBeLeafAlign16(al_wrap((csBytes + al_wrap((al_wrap((8n * xaListLen(saves))) + spill)))));
   return xaBeLeafMkDesc("aarch64", "aapcs64", (al_truthy(rawP) ? rawP : (pairp(cs) ? true : ((spill > 0n) ? true : forceFrameP))), rawP, cs, n, saves);
-}
-
-/** Legacy 3-arg wrapper for AArch64 descriptors without RA spill bytes or forced framing. */
-export function xaBeA64LeafMkDesc(cs: unknown, rawP: unknown, args: unknown): unknown {
-  return xaBeA64LeafMkDescEx(cs, rawP, args, 0n, null);
 }
 
 /** True when register r appears at most once in xs. */
@@ -1998,23 +1988,6 @@ export function xaBeLeafRemapStkDescLoop(stkDesc: unknown, delta: unknown, body:
   }
 }
 
-/** Legacy 6-arg wrapper (no bailout label) delegating to the verified forwarding check. */
-export function xaBeLeafRemapStkDescBody(stkDesc: unknown, delta: unknown, body: unknown, isa: unknown, scratch: unknown, acc: unknown): unknown {
-  return xaRevPrepend(acc, xaBeLeafRemapStkDescBodyEx(stkDesc, delta, body, isa, scratch, null));
-}
-
-/** Legacy 3-arg wrapper without dead-slot promotion. */
-export function xaBeLeafRemapStkDesc(stkDesc: unknown, delta: unknown, acc: unknown): unknown {
-  if ((stkDesc === null)) {
-    return reverse(acc);
-  } else {
-    const e = head(stkDesc);
-    const h = nth(3n, e);
-    const h1 = ((pairp(h) && al_eq(head(h), sym("mem"))) ? cons(sym("mem"), al_wrap((tail(h) + delta))) : h);
-    return xaBeLeafRemapStkDesc(tail(stkDesc), delta, cons([nth(0n, e), nth(1n, e), nth(2n, e), h1], acc));
-  }
-}
-
 /** x86-64 MIR clone of a unified leaf body with optional Wave 4A-3 caller-stack descriptor `stk-desc`. */
 export function xaBeX64LeafCloneUEx(uIr: unknown, flbl: unknown, cSym: unknown, fixr: unknown, win64P: unknown, csP: unknown, memP: unknown, spillP: unknown, stkDesc: unknown): unknown {
   const ir = xaNormInsts(uIr);
@@ -2086,11 +2059,6 @@ export function xaBeX64LeafCloneUEx(uIr: unknown, flbl: unknown, cSym: unknown, 
   } else {
     return null;
   }
-}
-
-/** Legacy 8-arg wrapper without caller-stack descriptor. */
-export function xaBeX64LeafCloneU(uIr: unknown, flbl: unknown, cSym: unknown, fixr: unknown, win64P: unknown, csP: unknown, memP: unknown, spillP: unknown): unknown {
-  return xaBeX64LeafCloneUEx(uIr, flbl, cSym, fixr, win64P, csP, memP, spillP, null);
 }
 
 /** True when every parameter has an admitted leaf C type (`i64`/`int`/`u64`/`c-ptr`/`i32`/`u32`/`bool`/`f64`). */
@@ -2519,64 +2487,6 @@ export function xaBeX64LeafUCompilePlan(lfn: unknown, flbl: unknown, cSym: unkno
   }
 }
 
-/** Legacy 5-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil. */
-export function xaBeX64LeafUCompile(lfn: unknown, flbl: unknown, cSym: unknown, raTgt: unknown, td: unknown): unknown {
-  const r = xaBeX64LeafUCompilePlan(lfn, flbl, cSym, raTgt, td, null);
-  if ((r === null)) {
-    return null;
-  } else {
-    return head(r);
-  }
-}
-
-/**
- * XMM operand positions of a leaf MIR instruction: exactly the positions `xa-be-x64-leaf-mir-regs` checks with
- * `xa-be-x64-leaf-xmms-ok-p` ('() for every other form, which that allowlist checks as GPR-only or rejects), or
- * 'unknown for a non-instruction.
- */
-export function xaBeX64LeafXmmPos(ins: unknown): unknown {
-  const op = (pairp(ins) ? head(ins) : null);
-  if ((!numberp(op))) {
-    return sym("unknown");
-  } else if (al_truthy(xaBeX64LeafInP(op, [95n, 114n, 79n, 92n, 196n, 197n]))) {
-    return [1n];
-  } else if (al_truthy(xaBeX64LeafInP(op, [96n, 115n]))) {
-    return [3n];
-  } else if ((op === 80n)) {
-    return [2n];
-  } else if (al_truthy(xaBeX64LeafInP(
-    op,
-    [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n, 116n, 117n]
-  ))) {
-    return [1n, 2n];
-  } else {
-    return null;
-  }
-}
-
-/** Every XMM register the MIR names (a list), or 'unknown. */
-export function xaBeX64LeafXmmUsed(mir: unknown, acc: unknown): unknown {
-  if ((mir === null)) {
-    return acc;
-  } else {
-    const ps = xaBeX64LeafXmmPos(head(mir));
-    if (al_eq(ps, sym("unknown"))) {
-      return sym("unknown");
-    } else {
-      return xaBeX64LeafXmmUsed(tail(mir), xaBeX64LeafXmmAdd(head(mir), ps, acc));
-    }
-  }
-}
-
-export function xaBeX64LeafXmmAdd(ins: unknown, ps: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return acc;
-  } else {
-    const x = nth(head(ps), ins);
-    return xaBeX64LeafXmmAdd(ins, tail(ps), ((numberp(x) && (!(al_truthy(xaBeX64LeafInP(x, acc))))) ? cons(x, acc) : acc));
-  }
-}
-
 /** True when some AIR instruction of f has an opcode in ops. */
 export function xaBeLeafFnHasOpP(f: unknown, ops: unknown): unknown {
   return xaBeLeafHasOpBlks(xaAirFnBlocks(f), 0n, ops);
@@ -2669,15 +2579,6 @@ export function xaBeX64LeafUCloneCheckedEx(irH: unknown, flbl: unknown, cSym: un
     ];
   } else {
     return null;
-  }
-}
-
-/** Legacy 9-arg wrapper without caller-stack homes. */
-export function xaBeX64LeafUCloneChecked(ir: unknown, flbl: unknown, cSym: unknown, fixr: unknown, win64P: unknown, csP: unknown, memP: unknown, spillP: unknown, wits: unknown): unknown {
-  if ((ir === null)) {
-    return null;
-  } else {
-    return xaBeX64LeafUCloneCheckedEx(cons(ir, null), flbl, cSym, fixr, win64P, csP, memP, spillP, wits);
   }
 }
 

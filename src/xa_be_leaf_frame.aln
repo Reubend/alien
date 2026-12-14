@@ -248,10 +248,6 @@
          (pad (fxand (fx- 16 (fxand (fx+ (fx* 8 k) base) 15)) 15)))
     (xa-be-leaf-mk-desc "x86-64" abi (or raw-p (pairp cs) (fx> spill 0) force-frame-p) raw-p cs (fx+ base pad) saves)))
 
-;; Legacy 5-arg wrapper for x86-64 descriptors without forced framing.
-(def xa-be-x64-leaf-mk-desc (abi cs raw-p args spill)
-  (xa-be-x64-leaf-mk-desc-ex abi cs raw-p args spill nil))
-
 ;; AArch64 descriptor with explicit `spill` and `force-frame-p`: `n` (16-aligned) holds the `<cs>` pair slots at
 ;; `[x29, #-16]`, ..., the raw-argument slots right below them, and the `spill` bytes of private RA spill slots below.
 (def xa-be-a64-leaf-mk-desc-ex (cs raw-p args spill force-frame-p)
@@ -259,10 +255,6 @@
          (saves (if raw-p (xa-be-leaf-save-slots args (fx- 0 cs-bytes) nil) nil))
          (n (xa-be-leaf-align16 (fx+ cs-bytes (fx+ (fx* 8 (xa-list-len saves)) spill)))))
     (xa-be-leaf-mk-desc "aarch64" "aapcs64" (or raw-p (pairp cs) (fx> spill 0) force-frame-p) raw-p cs n saves)))
-
-;; Legacy 3-arg wrapper for AArch64 descriptors without RA spill bytes or forced framing.
-(def xa-be-a64-leaf-mk-desc (cs raw-p args)
-  (xa-be-a64-leaf-mk-desc-ex cs raw-p args 0 nil))
 
 ;; True when register r appears at most once in xs.
 (def xa-be-leaf-uniq-p (xs seen)
@@ -871,18 +863,6 @@
       (xa-be-leaf-remap-stk-desc-loop (cdr stk-desc) delta body code isa scratch lbls bail (or pused promo)
         (cons (list disp tg (nth 2 e) h1) acc)))))
 
-;; Legacy 6-arg wrapper (no bailout label) delegating to the verified forwarding check.
-(def xa-be-leaf-remap-stk-desc-body (stk-desc delta body isa scratch acc)
-  (xa-rev-prepend acc (xa-be-leaf-remap-stk-desc-body-ex stk-desc delta body isa scratch nil)))
-
-;; Legacy 3-arg wrapper without dead-slot promotion.
-(def xa-be-leaf-remap-stk-desc (stk-desc delta acc)
-  (if (null stk-desc)
-    (reverse acc)
-    (let* ((e (car stk-desc)) (h (nth 3 e))
-           (h1 (if (and (pairp h) (eq (car h) 'mem)) (cons 'mem (fx+ (cdr h) delta)) h)))
-      (xa-be-leaf-remap-stk-desc (cdr stk-desc) delta (cons (list (nth 0 e) (nth 1 e) (nth 2 e) h1) acc)))))
-
 ;; x86-64 MIR clone of a unified leaf body with optional Wave 4A-3 caller-stack descriptor `stk-desc`.
 (def xa-be-x64-leaf-clone-u-ex (u-ir flbl c-sym fixr win64-p cs-p mem-p spill-p stk-desc)
   (let* ((ir (xa-norm-insts u-ir))
@@ -917,10 +897,6 @@
       (vec fwd (if (fx> (xa-be-leaf-bail-refs fwd bail 0) 0) 2 1) (xa-be-leaf-used-cs (if win64-p '(3 6 7 12 13 14 15) '(3 12 13 14 15)) (cdr r) nil)
         spill1 h1)
       nil)))
-
-;; Legacy 8-arg wrapper without caller-stack descriptor.
-(def xa-be-x64-leaf-clone-u (u-ir flbl c-sym fixr win64-p cs-p mem-p spill-p)
-  (xa-be-x64-leaf-clone-u-ex u-ir flbl c-sym fixr win64-p cs-p mem-p spill-p nil))
 
 ;; ---------------------------------------------------------------------------------------------------------------
 ;; 5. x86-64 unified clone driver, Wave 4A-3 `"leaf-c-abi"` entry loading, and the three-symbol trampoline
@@ -1139,35 +1115,6 @@
       (let* ((meta (nth 2 (cdr cr))) (homes (if (and (pairp meta) (fx> (xa-list-len meta) 5)) (nth 5 meta) nil)))
         (cons (nth 0 (cdr cr)) homes)))))
 
-;; Legacy 5-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-(def xa-be-x64-leaf-u-compile (lfn flbl c-sym ra-tgt td)
-  (let ((r (xa-be-x64-leaf-u-compile-plan lfn flbl c-sym ra-tgt td nil))) (if (null r) nil (car r))))
-
-;; XMM operand positions of a leaf MIR instruction: exactly the positions `xa-be-x64-leaf-mir-regs` checks with
-;; `xa-be-x64-leaf-xmms-ok-p` ('() for every other form, which that allowlist checks as GPR-only or rejects), or
-;; 'unknown for a non-instruction.
-(def xa-be-x64-leaf-xmm-pos (ins)
-  (let ((op (if (pairp ins) (car ins) nil)))
-    (cond
-      ((not (numberp op)) 'unknown)
-      ((xa-be-x64-leaf-in-p op '(95 114 79 92 196 197)) '(1))
-      ((xa-be-x64-leaf-in-p op '(96 115)) '(3))
-      ((fx= op 80) '(2))
-      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 91 94 152 168 184 185 195 116 117)) '(1 2))
-      (t '()))))
-
-;; Every XMM register the MIR names (a list), or 'unknown.
-(def xa-be-x64-leaf-xmm-used (mir acc)
-  (if (null mir)
-    acc
-    (let ((ps (xa-be-x64-leaf-xmm-pos (car mir))))
-      (if (eq ps 'unknown) 'unknown (xa-be-x64-leaf-xmm-used (cdr mir) (xa-be-x64-leaf-xmm-add (car mir) ps acc))))))
-(def xa-be-x64-leaf-xmm-add (ins ps acc)
-  (if (null ps)
-    acc
-    (let ((x (nth (car ps) ins)))
-      (xa-be-x64-leaf-xmm-add ins (cdr ps) (if (and (numberp x) (not (xa-be-x64-leaf-in-p x acc))) (cons x acc) acc)))))
-
 ;; True when some AIR instruction of f has an opcode in ops.
 (def xa-be-leaf-fn-has-op-p (f ops) (xa-be-leaf-has-op-blks (xa-air-fn-blocks f) 0 ops))
 (def xa-be-leaf-has-op-blks (bs i ops)
@@ -1208,10 +1155,6 @@
                  (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec (vec-ref r 0)) "x86-64" (xa-be-leaf-bail-lbl c-sym) nil -4096 0 nil t)))
       (vec (xa-be-leaf-strip-div-tags (vec-ref r 0) nil) (vec-ref r 1) (vec-ref r 2) (vec-ref r 3) (vec-ref r 4) homes t)
       nil)))
-
-;; Legacy 9-arg wrapper without caller-stack homes.
-(def xa-be-x64-leaf-u-clone-checked (ir flbl c-sym fixr win64-p cs-p mem-p spill-p wits)
-  (if (null ir) nil (xa-be-x64-leaf-u-clone-checked-ex (cons ir nil) flbl c-sym fixr win64-p cs-p mem-p spill-p wits)))
 
 ;; Unified x86-64 leaf of export d (target label flbl) for target td: `#(leaf-clone fast desc tier tags cls-list)`
 ;; where fast is the complete `xa_lf_fast_<c-sym>` instruction list, or nil to keep the general trampoline.

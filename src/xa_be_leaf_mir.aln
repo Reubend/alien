@@ -113,9 +113,6 @@
            (and (equal (car ins) 2) (equal (nth 2 ins) 5) (xa-be-leaf-priv-slot-p (nth 3 ins) frame-lo frame-hi))
            (and (xa-be-x64-leaf-in-p (car ins) '(3 142)) (equal (nth 1 ins) 5) (xa-be-leaf-priv-slot-p (nth 2 ins) frame-lo frame-hi)))))
 
-;; Legacy 1-arg wrapper for synthetic tests without explicit frame bounds.
-(def xa-be-x64-leaf-pre-ins-p (ins) (xa-be-x64-leaf-pre-ins-ex-p ins -4096 0))
-
 ;; True when AArch64 MIR ins is legal in a prefix range with private GPR spill bounds [frame-lo, frame-hi): GPR ALU /
 ;; move / flag ops, rbit, clz, rev, smulh / umulh, mul / madd / msub, labels, control flow, and private negative-x29
 ;; GPR spills/reloads (`ldur-x`/`stur-x`). Positive [x29 + >=0] is handled solely by the caller-stack verifier.
@@ -130,9 +127,6 @@
                cmp-r-asr tst-r-lsl tst-r-lsr tst-r-asr ccmp-i csel csinc csinv csneg cset))
            (and (xa-be-x64-leaf-in-p (car ins) '(ldur-x stur-x)) (equal (nth 2 ins) 29)
                 (xa-be-leaf-priv-slot-p (nth 3 ins) frame-lo frame-hi)))))
-
-;; Legacy 1-arg wrapper for synthetic tests.
-(def xa-be-a64-leaf-pre-ins-p (ins) (xa-be-a64-leaf-pre-ins-ex-p ins -256 0))
 
 ;; Expected byte width of a representation tag on the caller stack (0 for an unknown tag).
 (def xa-be-leaf-tag-stk-sz (tag)
@@ -426,9 +420,6 @@
     ((xa-be-leaf-x64-r11-conv-p (vec-ref code j)) (xa-be-leaf-x64-mem-store-end code (fx+ j 1) off (fx- fuel 1)))
     (t -1)))
 
-;; Legacy boolean wrapper for spilled non-f64 x86-64 store verification.
-(def xa-be-leaf-x64-mem-store-ok-p (code j off fuel) (fx> (xa-be-leaf-x64-mem-store-end code j off fuel) 0))
-
 ;; Verify a spilled non-f64 x86-64 caller-stack unit from conversion start j0: exact store `(3 5 off 11)` after 0..4
 ;; straight-line r11 conversions AND `r11` provably dead on every path after that store; returns end index or -1.
 (def xa-be-leaf-x64-mem-unit-end (code j0 off tails)
@@ -447,9 +438,6 @@
     ((equal (vec-ref code j) (list 'stur-x 16 29 off)) (fx+ j 1))
     ((xa-be-leaf-a64-x16-conv-p (vec-ref code j)) (xa-be-leaf-a64-mem-store-end code (fx+ j 1) off (fx- fuel 1)))
     (t -1)))
-
-;; Legacy boolean wrapper for spilled non-f64 AArch64 store verification.
-(def xa-be-leaf-a64-mem-store-ok-p (code j off fuel) (fx> (xa-be-leaf-a64-mem-store-end code j off fuel) 0))
 
 ;; Verify a spilled non-f64 AArch64 caller-stack unit from conversion start j0: exact store `(stur-x 16 29 off)`
 ;; after 0..3 straight-line x16 conversions AND `x16` provably dead on every path after that store; returns end or -1.
@@ -596,14 +584,6 @@
            (loop0-p (and lbl0-p (pairp stk-desc) (xa-be-leaf-mir-has-br-to-p code 0 isa (nth 1 (vec-ref code 0)))))
            (r0 (if loop0-p 'fail (xa-be-leaf-prefix-blk-ex ctx (if lbl0-p 1 0) nil t (map) (map) nil))))
       (if (eq r0 'fail) nil (xa-be-leaf-prefix-wl-ex ctx r0 (put (map) 0 nil))))))
-
-;; Legacy 7-arg entry (unwitnessed divisions remain NON_PRE).
-(def xa-be-leaf-prefix-ok-ex-p (code isa bail stk-desc flo fhi win64-p)
-  (xa-be-leaf-prefix-ok-ex2-p code isa bail stk-desc flo fhi win64-p nil))
-
-;; Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE).
-(def xa-be-leaf-prefix-ok-p (code isa bail)
-  (xa-be-leaf-prefix-ok-ex2-p code isa bail nil -4096 0 nil nil))
 
 ;; Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil).
 (def xa-be-leaf-prefix-wl-ex (ctx wl st)

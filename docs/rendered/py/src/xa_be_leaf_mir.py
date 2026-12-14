@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 97 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 91 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -369,10 +369,6 @@ def xa_be_x64_leaf_pre_ins_ex_p(ins, frame_lo, frame_hi):
         else None
     )
 
-# Legacy 1-arg wrapper for synthetic tests without explicit frame bounds.
-def xa_be_x64_leaf_pre_ins_p(ins):
-    return xa_be_x64_leaf_pre_ins_ex_p(ins, -4096, 0)
-
 # True when AArch64 MIR ins is legal in a prefix range with private GPR spill bounds [frame-lo, frame-hi): GPR ALU /
 # move / flag ops, rbit, clz, rev, smulh / umulh, mul / madd / msub, labels, control flow, and private negative-x29
 # GPR spills/reloads (`ldur-x`/`stur-x`). Positive [x29 + >=0] is handled solely by the caller-stack verifier.
@@ -485,10 +481,6 @@ def xa_be_a64_leaf_pre_ins_ex_p(ins, frame_lo, frame_hi):
         if pairp(ins)
         else None
     )
-
-# Legacy 1-arg wrapper for synthetic tests.
-def xa_be_a64_leaf_pre_ins_p(ins):
-    return xa_be_a64_leaf_pre_ins_ex_p(ins, -256, 0)
 
 # Expected byte width of a representation tag on the caller stack (0 for an unknown tag).
 def xa_be_leaf_tag_stk_sz(tag):
@@ -1526,10 +1518,6 @@ def xa_be_leaf_x64_mem_store_end(code, j, off, fuel):
     else:
         return -1
 
-# Legacy boolean wrapper for spilled non-f64 x86-64 store verification.
-def xa_be_leaf_x64_mem_store_ok_p(code, j, off, fuel):
-    return al_bool((xa_be_leaf_x64_mem_store_end(code, j, off, fuel) > 0))
-
 # Verify a spilled non-f64 x86-64 caller-stack unit from conversion start j0: exact store `(3 5 off 11)` after 0..4
 # straight-line r11 conversions AND `r11` provably dead on every path after that store; returns end index or -1.
 def xa_be_leaf_x64_mem_unit_end(code, j0, off, tails):
@@ -1568,10 +1556,6 @@ def xa_be_leaf_a64_mem_store_end(code, j, off, fuel):
         return xa_be_leaf_a64_mem_store_end(code, al_wrap((j + 1)), off, al_wrap((fuel - 1)))
     else:
         return -1
-
-# Legacy boolean wrapper for spilled non-f64 AArch64 store verification.
-def xa_be_leaf_a64_mem_store_ok_p(code, j, off, fuel):
-    return al_bool((xa_be_leaf_a64_mem_store_end(code, j, off, fuel) > 0))
 
 # Verify a spilled non-f64 AArch64 caller-stack unit from conversion start j0: exact store `(stur-x 16 29 off)`
 # after 0..3 straight-line x16 conversions AND `x16` provably dead on every path after that store; returns end or -1.
@@ -1785,14 +1769,6 @@ def xa_be_leaf_prefix_ok_ex2_p(code, isa, bail, stk_desc, flo, fhi, win64_p, div
             return None
         else:
             return xa_be_leaf_prefix_wl_ex(ctx, r0, map_put({}, 0, None))
-
-# Legacy 7-arg entry (unwitnessed divisions remain NON_PRE).
-def xa_be_leaf_prefix_ok_ex_p(code, isa, bail, stk_desc, flo, fhi, win64_p):
-    return xa_be_leaf_prefix_ok_ex2_p(code, isa, bail, stk_desc, flo, fhi, win64_p, None)
-
-# Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE).
-def xa_be_leaf_prefix_ok_p(code, isa, bail):
-    return xa_be_leaf_prefix_ok_ex2_p(code, isa, bail, None, -4096, 0, None, None)
 
 # Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil).
 def xa_be_leaf_prefix_wl_ex(ctx, wl, st):

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 85 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1181,11 +1181,6 @@ function xaBeA64LeafCloneUEx(ir, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP,
       }
     }
   }
-}
-
-/** Legacy 9-arg wrapper without spills or caller-stack descriptor. */
-function xaBeA64LeafCloneU(ir, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP) {
-  return xaBeA64LeafCloneUEx(ir, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP, null, null);
 }
 
 /** Number of branches to the bailout label left in an AArch64 swept stream. */
@@ -2591,16 +2586,6 @@ function xaBeA64LeafUCompilePlan(lfn, flbl, cSym, raTgt, plan) {
   }
 }
 
-/** Legacy 4-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil. */
-function xaBeA64LeafUCompile(lfn, flbl, cSym, raTgt) {
-  const r = xaBeA64LeafUCompilePlan(lfn, flbl, cSym, raTgt, null);
-  if ((r === null)) {
-    return null;
-  } else {
-    return head(r);
-  }
-}
-
 /**
  * Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
  * classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
@@ -2639,15 +2624,6 @@ function xaBeA64LeafUCloneCheckedEx(irH, flbl, cSym, fixr, ngpr, nfpr, retTy, cs
     ];
   } else {
     return null;
-  }
-}
-
-/** Legacy 10-arg wrapper without spills or caller-stack homes. */
-function xaBeA64LeafUCloneChecked(ir, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP, wits) {
-  if ((ir === null)) {
-    return null;
-  } else {
-    return xaBeA64LeafUCloneCheckedEx(cons(ir, null), flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP, null, wits);
   }
 }
 
@@ -2800,11 +2776,6 @@ function xaBeA64LeafUAssemble(cSym, ps, r, tags, stkCls) {
   }
 }
 
-/** Legacy 3-arg entry defaulting target descriptor to aarch64-linux. */
-function xaBeA64LeafUTry(d, flbl, idx) {
-  return xaBeA64LeafUTryTd(d, flbl, idx, null);
-}
-
 /**
  * Three-symbol AArch64 leaf (Section 3.6): `c-sym` (acquire loads of the lifecycle globals and the per-tag entry
  * checks branching to `xa_lf_slow_<c-sym>` before touching any argument register; Tier 1 then packs), the fast body,
@@ -2849,10 +2820,5 @@ function xaBeA64LeafTramp3TryTd(d, flbl, idx, general, td) {
   } else {
     return xaBeA64LeafEmitTramp3(xaFfiExpCSym(d), xaFfiExpParams(d), u, general);
   }
-}
-
-/** Legacy 4-arg dispatcher defaulting target descriptor to aarch64-linux. */
-function xaBeA64LeafTramp3Try(d, flbl, idx, general) {
-  return xaBeA64LeafTramp3TryTd(d, flbl, idx, general, null);
 }
 

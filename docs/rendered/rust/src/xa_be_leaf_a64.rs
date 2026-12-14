@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 85 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -876,11 +876,6 @@ pub fn xa_be_a64_leaf_clone_u_ex(ir: Val, flbl: Val, c_sym: Val, fixr: Val, ngpr
             }
         }
     }
-}
-
-/// Legacy 9-arg wrapper without spills or caller-stack descriptor.
-pub fn xa_be_a64_leaf_clone_u(ir: Val, flbl: Val, c_sym: Val, fixr: Val, ngpr: Val, nfpr: Val, ret_ty: Val, cs_p: Val, mem_p: Val) -> Val {
-    xa_be_a64_leaf_clone_u_ex(ir, flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs_p, mem_p, None, None)
 }
 
 /// Number of branches to the bailout label left in an AArch64 swept stream.
@@ -2280,16 +2275,6 @@ pub fn xa_be_a64_leaf_u_compile_plan(lfn: Val, flbl: Val, c_sym: Val, ra_tgt: Va
     }
 }
 
-/// Legacy 4-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-pub fn xa_be_a64_leaf_u_compile(lfn: Val, flbl: Val, c_sym: Val, ra_tgt: Val) -> Val {
-    let r = xa_be_a64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, None);
-    if r.is_none() {
-        None
-    } else {
-        head(r)
-    }
-}
-
 /// Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
 /// classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
 /// Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
@@ -2318,15 +2303,6 @@ pub fn xa_be_a64_leaf_u_clone_checked_ex(ir_h: Val, flbl: Val, c_sym: Val, fixr:
         vec![xa_be_leaf_strip_div_tags(r[0], None), r[1], r[2], r[3], r[4], homes, true]
     } else {
         None
-    }
-}
-
-/// Legacy 10-arg wrapper without spills or caller-stack homes.
-pub fn xa_be_a64_leaf_u_clone_checked(ir: Val, flbl: Val, c_sym: Val, fixr: Val, ngpr: Val, nfpr: Val, ret_ty: Val, cs_p: Val, mem_p: Val, wits: Val) -> Val {
-    if ir.is_none() {
-        None
-    } else {
-        xa_be_a64_leaf_u_clone_checked_ex(cons(ir, None), flbl, c_sym, fixr, ngpr, nfpr, ret_ty, cs_p, mem_p, None, wits)
     }
 }
 
@@ -2490,11 +2466,6 @@ pub fn xa_be_a64_leaf_u_assemble(c_sym: Val, ps: Val, r: Val, tags: Val, stk_cls
     }
 }
 
-/// Legacy 3-arg entry defaulting target descriptor to aarch64-linux.
-pub fn xa_be_a64_leaf_u_try(d: Val, flbl: Val, idx: Val) -> Val {
-    xa_be_a64_leaf_u_try_td(d, flbl, idx, None)
-}
-
 /// Three-symbol AArch64 leaf (Section 3.6): `c-sym` (acquire loads of the lifecycle globals and the per-tag entry
 /// checks branching to `xa_lf_slow_<c-sym>` before touching any argument register; Tier 1 then packs), the fast body,
 /// and the general trampoline relabelled `xa_lf_slow_<c-sym>`.
@@ -2537,10 +2508,5 @@ pub fn xa_be_a64_leaf_tramp3_try_td(d: Val, flbl: Val, idx: Val, general: Val, t
     } else {
         xa_be_a64_leaf_emit_tramp3(xa_ffi_exp_c_sym(d), xa_ffi_exp_params(d), u, general)
     }
-}
-
-/// Legacy 4-arg dispatcher defaulting target descriptor to aarch64-linux.
-pub fn xa_be_a64_leaf_tramp3_try(d: Val, flbl: Val, idx: Val, general: Val) -> Val {
-    xa_be_a64_leaf_tramp3_try_td(d, flbl, idx, general, None)
 }
 

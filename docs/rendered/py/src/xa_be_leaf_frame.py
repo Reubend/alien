@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 140 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 130 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -382,10 +382,6 @@ def xa_be_x64_leaf_mk_desc_ex(abi, cs, raw_p, args, spill, force_frame_p):
         else (True if pairp(cs) else (True if (spill > 0) else force_frame_p))
     ), raw_p, cs, al_wrap((base + pad)), saves)
 
-# Legacy 5-arg wrapper for x86-64 descriptors without forced framing.
-def xa_be_x64_leaf_mk_desc(abi, cs, raw_p, args, spill):
-    return xa_be_x64_leaf_mk_desc_ex(abi, cs, raw_p, args, spill, None)
-
 # AArch64 descriptor with explicit `spill` and `force-frame-p`: `n` (16-aligned) holds the `<cs>` pair slots at
 # `[x29, #-16]`, ..., the raw-argument slots right below them, and the `spill` bytes of private RA spill slots below.
 def xa_be_a64_leaf_mk_desc_ex(cs, raw_p, args, spill, force_frame_p):
@@ -397,10 +393,6 @@ def xa_be_a64_leaf_mk_desc_ex(cs, raw_p, args, spill, force_frame_p):
         if al_truthy(raw_p)
         else (True if pairp(cs) else (True if (spill > 0) else force_frame_p))
     ), raw_p, cs, n, saves)
-
-# Legacy 3-arg wrapper for AArch64 descriptors without RA spill bytes or forced framing.
-def xa_be_a64_leaf_mk_desc(cs, raw_p, args):
-    return xa_be_a64_leaf_mk_desc_ex(cs, raw_p, args, 0, None)
 
 # True when register r appears at most once in xs.
 def xa_be_leaf_uniq_p(xs, seen):
@@ -1756,24 +1748,6 @@ def xa_be_leaf_remap_stk_desc_loop(stk_desc, delta, body, code, isa, scratch, lb
         h1 = (h if (not (pairp(h) and al_eq(head(h), sym("mem")))) else (cons(sym("gpr"), scratch) if al_truthy(promo) else cons(sym("mem"), al_wrap((tail(h) + delta)))))
         return xa_be_leaf_remap_stk_desc_loop(tail(stk_desc), delta, body, code, isa, scratch, lbls, bail, (pused if al_truthy(pused) else promo), cons([disp, tg, nth(2, e), h1], acc))
 
-# Legacy 6-arg wrapper (no bailout label) delegating to the verified forwarding check.
-def xa_be_leaf_remap_stk_desc_body(stk_desc, delta, body, isa, scratch, acc):
-    return xa_rev_prepend(acc, xa_be_leaf_remap_stk_desc_body_ex(stk_desc, delta, body, isa, scratch, None))
-
-# Legacy 3-arg wrapper without dead-slot promotion.
-def xa_be_leaf_remap_stk_desc(stk_desc, delta, acc):
-    if (stk_desc is None):
-        return reverse(acc)
-    else:
-        e = head(stk_desc)
-        h = nth(3, e)
-        h1 = (
-            cons(sym("mem"), al_wrap((tail(h) + delta)))
-            if (pairp(h) and al_eq(head(h), sym("mem")))
-            else h
-        )
-        return xa_be_leaf_remap_stk_desc(tail(stk_desc), delta, cons([nth(0, e), nth(1, e), nth(2, e), h1], acc))
-
 # x86-64 MIR clone of a unified leaf body with optional Wave 4A-3 caller-stack descriptor `stk-desc`.
 def xa_be_x64_leaf_clone_u_ex(u_ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p, stk_desc):
     ir = xa_norm_insts(u_ir)
@@ -1842,10 +1816,6 @@ def xa_be_x64_leaf_clone_u_ex(u_ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spi
         ]
     else:
         return None
-
-# Legacy 8-arg wrapper without caller-stack descriptor.
-def xa_be_x64_leaf_clone_u(u_ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p):
-    return xa_be_x64_leaf_clone_u_ex(u_ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p, None)
 
 # True when every parameter has an admitted leaf C type (`i64`/`int`/`u64`/`c-ptr`/`i32`/`u32`/`bool`/`f64`).
 def xa_be_leaf_c_params_ok_p(params):
@@ -2225,50 +2195,6 @@ def xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, td, plan):
         homes = (nth(5, meta) if (pairp(meta) and (xa_list_len(meta) > 5)) else None)
         return cons(nth(0, tail(cr)), homes)
 
-# Legacy 5-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-def xa_be_x64_leaf_u_compile(lfn, flbl, c_sym, ra_tgt, td):
-    r = xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, td, None)
-    if (r is None):
-        return None
-    else:
-        return head(r)
-
-# XMM operand positions of a leaf MIR instruction: exactly the positions `xa-be-x64-leaf-mir-regs` checks with
-# `xa-be-x64-leaf-xmms-ok-p` ('() for every other form, which that allowlist checks as GPR-only or rejects), or
-# 'unknown for a non-instruction.
-def xa_be_x64_leaf_xmm_pos(ins):
-    op = (head(ins) if pairp(ins) else None)
-    if (not numberp(op)):
-        return sym("unknown")
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [95, 114, 79, 92, 196, 197])):
-        return [1]
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [96, 115])):
-        return [3]
-    elif al_num_eq(op, 80):
-        return [2]
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])):
-        return [1, 2]
-    else:
-        return None
-
-# Every XMM register the MIR names (a list), or 'unknown.
-def xa_be_x64_leaf_xmm_used(mir, acc):
-    if (mir is None):
-        return acc
-    else:
-        ps = xa_be_x64_leaf_xmm_pos(head(mir))
-        if al_eq(ps, sym("unknown")):
-            return sym("unknown")
-        else:
-            return xa_be_x64_leaf_xmm_used(tail(mir), xa_be_x64_leaf_xmm_add(head(mir), ps, acc))
-
-def xa_be_x64_leaf_xmm_add(ins, ps, acc):
-    if (ps is None):
-        return acc
-    else:
-        x = nth(head(ps), ins)
-        return xa_be_x64_leaf_xmm_add(ins, tail(ps), (cons(x, acc) if (numberp(x) and (not al_truthy(xa_be_x64_leaf_in_p(x, acc)))) else acc))
-
 # True when some AIR instruction of f has an opcode in ops.
 def xa_be_leaf_fn_has_op_p(f, ops):
     return xa_be_leaf_has_op_blks(xa_air_fn_blocks(f), 0, ops)
@@ -2341,13 +2267,6 @@ def xa_be_x64_leaf_u_clone_checked_ex(ir_h, flbl, c_sym, fixr, win64_p, cs_p, me
         return [xa_be_leaf_strip_div_tags(r[0], None), r[1], r[2], r[3], r[4], homes, True]
     else:
         return None
-
-# Legacy 9-arg wrapper without caller-stack homes.
-def xa_be_x64_leaf_u_clone_checked(ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p, wits):
-    if (ir is None):
-        return None
-    else:
-        return xa_be_x64_leaf_u_clone_checked_ex(cons(ir, None), flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p, wits)
 
 # Unified x86-64 leaf of export d (target label flbl) for target td: `#(leaf-clone fast desc tier tags cls-list)`
 # where fast is the complete `xa_lf_fast_<c-sym>` instruction list, or nil to keep the general trampoline.

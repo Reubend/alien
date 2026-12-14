@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 257 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 256 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -285,16 +285,6 @@ func xaBeLeafIvZ(v any) any {
 // The top word `(top_s, top_u, Z = false)`.
 func xaBeLeafIvTop() any {
 	return []any{xaBeLeafIvSmin(), xaBeLeafIvSmax(), 0, xaBeLeafIvUmax(), nil}
-}
-
-// True when AV v is the top word.
-func xaBeLeafIvTopP(v any) any {
-	return (vecp(v) &&
-		(xaBeLeafIvLo(v) == xaBeLeafIvSmin()) &&
-		(xaBeLeafIvHi(v) == xaBeLeafIvSmax()) &&
-		(xaBeLeafIvUlo(v) == 0) &&
-		(xaBeLeafIvUhi(v) == xaBeLeafIvUmax()) &&
-		(!alTruthy(xaBeLeafIvZ(v))))
 }
 
 // One bridging + Z-rounding pass: `lo >= 0 -> U := U intersect S`, `uhi <= 2^63 - 1 -> S := S intersect U` (the ONLY

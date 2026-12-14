@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 179 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -439,7 +439,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_rw_r3eq_fc_scan(auto is, auto r, auto w, auto k8, auto found);
 [[nodiscard]] AlVal xa_be_leaf_rw_r3eq_all_ns(auto ref, auto ns, auto r, auto w, auto signed_p, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_r3eq_at_anyw_p(auto ref, auto hn, auto r, auto cbn, auto signed_p);
-[[nodiscard]] AlVal xa_be_leaf_rw_r3_closure_t(auto ref, auto pset, auto r, auto ss, auto gs, auto ws, auto ts, auto eqs, auto signed_p);
 [[nodiscard]] AlVal xa_be_leaf_rw_r3eq_tags(auto eqs, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_rp_all(auto m, auto ns, auto v);
 [[nodiscard]] AlVal xa_be_leaf_rw_fold_guards(auto ref, auto gs);
@@ -1492,10 +1491,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Classify the reads of the join parameter r: `ret`, edge arguments into pass-through parameters, the exact
 /// `-> int` return-guard exemption, R3-eq fixnum-constant equality diamonds, an R4 diamond head, or the cold
 /// `rt_w1d_val_to_low_u64` arm of an R4 diamond. Returns `(guards words tags eqs)` or 'fail.
-[[nodiscard]] AlVal xa_be_leaf_rw_r3_closure(auto ref, auto pset, auto r, auto ss, auto gs, auto ws) {
-  return xa_be_leaf_rw_r3_closure_t(ref, pset, r, ss, gs, ws, nullptr, nullptr, true);
-}
-
 [[nodiscard]] AlVal xa_be_leaf_rw_r3_closure_t(auto ref, auto pset, auto r, auto ss, auto gs, auto ws, auto ts, auto eqs, auto signed_p) {
   if (al_is_null(ss)) {
     return al_list(gs, ws, ts, eqs);

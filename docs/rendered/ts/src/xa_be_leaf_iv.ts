@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 257 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 256 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -170,23 +170,6 @@ export function xaBeLeafIvZ(v: unknown): unknown {
 /** The top word `(top_s, top_u, Z = false)`. */
 export function xaBeLeafIvTop(): unknown {
   return [xaBeLeafIvSmin(), xaBeLeafIvSmax(), 0n, xaBeLeafIvUmax(), null];
-}
-
-/** True when AV v is the top word. */
-export function xaBeLeafIvTopP(v: unknown): unknown {
-  return (
-    vecp(v) &&
-    (
-      al_bool((xaBeLeafIvLo(v) === xaBeLeafIvSmin())) &&
-      (
-        al_bool((xaBeLeafIvHi(v) === xaBeLeafIvSmax())) &&
-        (
-          al_bool((xaBeLeafIvUlo(v) === 0n)) &&
-          (al_bool((xaBeLeafIvUhi(v) === xaBeLeafIvUmax())) && al_bool((!al_truthy(xaBeLeafIvZ(v)))))
-        )
-      )
-    )
-  );
 }
 
 /**

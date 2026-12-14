@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 72 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 71 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1221,20 +1221,6 @@ func xaBeLeafDropNils(xs any, acc any) any {
 		return xaBeLeafDropNils(alTail(xs), acc)
 	} else {
 		return xaBeLeafDropNils(alTail(xs), alCons(alHead(xs), acc))
-	}
-}
-
-// The desc bytes of an ELF `NT_ALIEN_LEAF` note section payload (12-byte header, 8-byte "Alien" name), or nil.
-func xaBeLeafNoteDesc(s any) any {
-	if ((!stringp(s)) || (alLen(s) < 20) || (!(xaBeLeafMdRd(s, 0, 4) == 6))) {
-		return nil
-	} else {
-		n := xaBeLeafMdRd(s, 4, 4)
-		if (alWrap((20 + n)) > alLen(s)) {
-			return nil
-		} else {
-			return alSub(s, 20, alWrap((20 + n)))
-		}
 	}
 }
 

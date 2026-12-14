@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 40 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -442,10 +442,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xa_be_leaf_gm_in_p(auto x, auto xs);
 [[nodiscard]] AlVal xa_be_leaf_gm_enc_recs(auto rs, auto noff, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_gm_enc_strs(auto rs, auto acc);
-[[nodiscard]] AlVal xa_be_leaf_gm_nul(auto s, auto p, auto lim);
-[[nodiscard]] AlVal xa_be_leaf_gm_dec_recs(auto s, auto p, auto k, auto sb, auto sz, auto acc);
-[[nodiscard]] AlVal xa_be_leaf_gm_f(auto s, auto p, auto i);
-[[nodiscard]] AlVal xa_be_leaf_gm_shape_ok_p(auto rs, auto prev_end, auto names);
 [[nodiscard]] AlVal xa_be_leaf_gm_nils(auto k, auto acc);
 [[nodiscard]] AlVal xa_obj_leaf_manifest(auto b);
 [[nodiscard]] AlVal xa_obj_leaf_mf_syms(auto ss, auto acc);
@@ -812,145 +808,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return xa_be_leaf_gm_enc_strs(
       al_tail(rs),
       al_cons(int64_t{0}, xa_be_leaf_md_str(al_at_c<0>(al_head(rs)), int64_t{0}, acc))
-    );
-  }
-}
-
-/// NUL-terminated string of s at p (stopping at lim), or nil when unterminated.
-[[nodiscard]] AlVal xa_be_leaf_gm_cstr(auto s, auto p, auto lim) {
-  const auto e = xa_be_leaf_gm_nul(s, p, lim);
-  if (e < int64_t{0}) {
-    return nullptr;
-  } else {
-    return al_sub(s, p, e);
-  }
-}
-
-[[nodiscard]] AlVal xa_be_leaf_gm_nul(auto s, auto p, auto lim) {
-  if (p >= lim) {
-    return int64_t{-1};
-  } else if (al_at(s, p) == int64_t{0}) {
-    return p;
-  } else {
-    return xa_be_leaf_gm_nul(s, al_fx_add(p, int64_t{1}), lim);
-  }
-}
-
-/// Decode a section payload into records `#(name tier sec c-off c-len fast-off fast-len slow-off slow-len)`, or nil
-/// when the shape is malformed: magic, version 1, exact size `16 + 40n + strtab` (the string table ends with NUL),
-/// in-range unique names, sorted disjoint in-record ranges, the tier and zero-field rules, text_sec_idx 1, reserved 0.
-[[nodiscard]] AlVal xa_be_leaf_gm_decode(auto s) {
-  if ((!al_is_str(s)) ||
-    (al_len(s) < int64_t{16}) ||
-    (!(al_equal(al_sub(s, int64_t{0}, int64_t{8}), "ALNLEAF1"))) ||
-    (!(xa_be_leaf_md_rd(s, int64_t{8}, int64_t{4}) == int64_t{1}))) {
-    return nullptr;
-  } else {
-    const auto n = xa_be_leaf_md_rd(s, int64_t{12}, int64_t{4});
-    const auto sb = al_fx_add(int64_t{16}, al_fx_mul(int64_t{40}, n));
-    const auto sz = al_len(s);
-    if ((sb > sz) ||
-      ((n > int64_t{0}) && ((sb == sz) || (!(al_at(s, al_fx_sub(sz, int64_t{1})) == int64_t{0})))) ||
-      ((n == int64_t{0}) && (!(sb == sz)))) {
-      return nullptr;
-    } else {
-      const auto rs = xa_be_leaf_gm_dec_recs(s, int64_t{16}, n, sb, sz, nullptr);
-      if ((!(al_eq(rs, al_sym("bad")))) &&
-        al_truthy(xa_be_leaf_gm_shape_ok_p(rs, int64_t{-1}, nullptr))) {
-        return rs;
-      } else {
-        return nullptr;
-      }
-    }
-  }
-}
-
-[[nodiscard]] AlVal xa_be_leaf_gm_dec_recs(auto s, auto p, auto k, auto sb, auto sz, auto acc) {
-  if (k <= int64_t{0}) {
-    return al_reverse(acc);
-  } else {
-    const auto no = xa_be_leaf_gm_f(s, p, int64_t{0});
-    const auto nm = al_if((al_fx_add(sb, no) < sz), [&]() { return xa_be_leaf_gm_cstr(s, al_fx_add(sb, no), sz); }, [&]() { return nullptr; });
-    if (al_is_null(nm) ||
-      (al_len(nm) == int64_t{0}) ||
-      (!(xa_be_leaf_gm_f(s, p, int64_t{2}) == int64_t{1})) ||
-      (!(xa_be_leaf_gm_f(s, p, int64_t{3}) == int64_t{0}))) {
-      return al_sym("bad");
-    } else {
-      return xa_be_leaf_gm_dec_recs(
-        s,
-        al_fx_add(p, int64_t{40}),
-        al_fx_sub(k, int64_t{1}),
-        sb,
-        sz,
-        al_cons(std::vector<AlVal>{
-          nm,
-          xa_be_leaf_gm_f(s, p, int64_t{1}),
-          int64_t{1},
-          xa_be_leaf_gm_f(s, p, int64_t{4}),
-          xa_be_leaf_gm_f(s, p, int64_t{5}),
-          xa_be_leaf_gm_f(s, p, int64_t{6}),
-          xa_be_leaf_gm_f(s, p, int64_t{7}),
-          xa_be_leaf_gm_f(s, p, int64_t{8}),
-          xa_be_leaf_gm_f(s, p, int64_t{9}),
-        }, acc)
-      );
-    }
-  }
-}
-
-/// Field i (u32) of the 40-byte record at p.
-[[nodiscard]] AlVal xa_be_leaf_gm_f(auto s, auto p, auto i) {
-  return xa_be_leaf_md_rd(s, al_fx_add(p, al_fx_mul(int64_t{4}, i)), int64_t{4});
-}
-
-/// True when decoded records rs obey the tier / zero-field rules, are sorted with disjoint in-record ranges, and have
-/// unique names (prev-end the end of the previous record's last range, names the names seen).
-[[nodiscard]] AlVal xa_be_leaf_gm_shape_ok_p(auto rs, auto prev_end, auto names) {
-  if (al_is_null(rs)) {
-    return true;
-  } else {
-    const auto r = al_head(rs);
-    const auto tier = al_at_c<1>(r);
-    const auto c0 = al_at_c<3>(r);
-    const auto cl = al_at_c<4>(r);
-    const auto f0 = al_at_c<5>(r);
-    const auto fl = al_at_c<6>(r);
-    const auto s0 = al_at_c<7>(r);
-    const auto sl = al_at_c<8>(r);
-    const auto ok = [&]() -> AlVal {
-      if (tier == int64_t{0}) {
-        return ((cl > int64_t{0}) &&
-          (f0 == int64_t{0}) &&
-          (fl == int64_t{0}) &&
-          (s0 == int64_t{0}) &&
-          (sl == int64_t{0}));
-      } else if ((tier == int64_t{1}) || (tier == int64_t{2})) {
-        return ((cl > int64_t{0}) &&
-          (fl > int64_t{0}) &&
-          (sl > int64_t{0}) &&
-          (al_fx_add(c0, cl) <= f0) &&
-          (al_fx_add(f0, fl) <= s0));
-      } else {
-        return nullptr;
-      }
-    }();
-    const auto end = al_if((tier == int64_t{0}), [&]() { return al_fx_add(c0, cl); }, [&]() { return al_fx_add(s0, sl); });
-    return al_and(
-      ok,
-      [&]() -> AlVal {
-        return al_and(
-          (c0 >= prev_end),
-          [&]() -> AlVal {
-            return al_and(
-              (!(al_truthy(xa_be_leaf_gm_in_p(al_at_c<0>(r), names)))),
-              [&]() -> AlVal {
-                return xa_be_leaf_gm_shape_ok_p(al_tail(rs), end, al_cons(al_at_c<0>(r), names));
-              }
-            );
-          }
-        );
-      }
     );
   }
 }

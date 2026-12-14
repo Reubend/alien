@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -605,11 +605,6 @@ func xaBeX64LeafMkDescEx(abi any, cs any, rawP any, args any, spill any, forceFr
 	)
 }
 
-// Legacy 5-arg wrapper for x86-64 descriptors without forced framing.
-func xaBeX64LeafMkDesc(abi any, cs any, rawP any, args any, spill any) any {
-	return xaBeX64LeafMkDescEx(abi, cs, rawP, args, spill, nil)
-}
-
 // AArch64 descriptor with explicit `spill` and `force-frame-p`: `n` (16-aligned) holds the `<cs>` pair slots at
 // `[x29, #-16]`, ..., the raw-argument slots right below them, and the `spill` bytes of private RA spill slots below.
 func xaBeA64LeafMkDescEx(cs any, rawP any, args any, spill any, forceFrameP any) any {
@@ -630,11 +625,6 @@ func xaBeA64LeafMkDescEx(cs any, rawP any, args any, spill any, forceFrameP any)
 		n,
 		saves,
 	)
-}
-
-// Legacy 3-arg wrapper for AArch64 descriptors without RA spill bytes or forced framing.
-func xaBeA64LeafMkDesc(cs any, rawP any, args any) any {
-	return xaBeA64LeafMkDescEx(cs, rawP, args, 0, nil)
 }
 
 // True when register r appears at most once in xs.
@@ -2304,27 +2294,6 @@ func xaBeLeafRemapStkDescLoop(stkDesc any, delta any, body any, code any, isa an
 	}
 }
 
-// Legacy 6-arg wrapper (no bailout label) delegating to the verified forwarding check.
-func xaBeLeafRemapStkDescBody(stkDesc any, delta any, body any, isa any, scratch any, acc any) any {
-	return xaRevPrepend(acc, xaBeLeafRemapStkDescBodyEx(stkDesc, delta, body, isa, scratch, nil))
-}
-
-// Legacy 3-arg wrapper without dead-slot promotion.
-func xaBeLeafRemapStkDesc(stkDesc any, delta any, acc any) any {
-	if (stkDesc == nil) {
-		return reverse(acc)
-	} else {
-		e := alHead(stkDesc)
-		h := nth(3, e)
-		h1 := func() any { if (pairp(h) && alEq(alHead(h), alSym("mem"))) { return alCons(alSym("mem"), alWrap((alTail(h) + delta))) }; return h }()
-		return xaBeLeafRemapStkDesc(
-			alTail(stkDesc),
-			delta,
-			alCons([]any{nth(0, e), nth(1, e), nth(2, e), h1}, acc),
-		)
-	}
-}
-
 // x86-64 MIR clone of a unified leaf body with optional Wave 4A-3 caller-stack descriptor `stk-desc`.
 func xaBeX64LeafCloneUEx(uIr any, flbl any, cSym any, fixr any, win64P any, csP any, memP any, spillP any, stkDesc any) any {
 	ir := xaNormInsts(uIr)
@@ -2435,11 +2404,6 @@ func xaBeX64LeafCloneUEx(uIr any, flbl any, cSym any, fixr any, win64P any, csP 
 	} else {
 		return nil
 	}
-}
-
-// Legacy 8-arg wrapper without caller-stack descriptor.
-func xaBeX64LeafCloneU(uIr any, flbl any, cSym any, fixr any, win64P any, csP any, memP any, spillP any) any {
-	return xaBeX64LeafCloneUEx(uIr, flbl, cSym, fixr, win64P, csP, memP, spillP, nil)
 }
 
 // True when every parameter has an admitted leaf C type (`i64`/`int`/`u64`/`c-ptr`/`i32`/`u32`/`bool`/`f64`).
@@ -2970,63 +2934,6 @@ func xaBeX64LeafUCompilePlan(lfn any, flbl any, cSym any, raTgt any, td any, pla
 	}
 }
 
-// Legacy 5-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-func xaBeX64LeafUCompile(lfn any, flbl any, cSym any, raTgt any, td any) any {
-	r := xaBeX64LeafUCompilePlan(lfn, flbl, cSym, raTgt, td, nil)
-	if (r == nil) {
-		return nil
-	} else {
-		return alHead(r)
-	}
-}
-
-// XMM operand positions of a leaf MIR instruction: exactly the positions `xa-be-x64-leaf-mir-regs` checks with
-// `xa-be-x64-leaf-xmms-ok-p` ('() for every other form, which that allowlist checks as GPR-only or rejects), or
-// 'unknown for a non-instruction.
-func xaBeX64LeafXmmPos(ins any) any {
-	op := func() any { if pairp(ins) { return alHead(ins) }; return nil }()
-	if (!numberp(op)) {
-		return alSym("unknown")
-	} else if alTruthy(xaBeX64LeafInP(op, []any{95, 114, 79, 92, 196, 197})) {
-		return []any{1}
-	} else if alTruthy(xaBeX64LeafInP(op, []any{96, 115})) {
-		return []any{3}
-	} else if (op == 80) {
-		return []any{2}
-	} else if alTruthy(xaBeX64LeafInP(op, []any{83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117})) {
-		return []any{1, 2}
-	} else {
-		return nil
-	}
-}
-
-// Every XMM register the MIR names (a list), or 'unknown.
-func xaBeX64LeafXmmUsed(mir any, acc any) any {
-	if (mir == nil) {
-		return acc
-	} else {
-		ps := xaBeX64LeafXmmPos(alHead(mir))
-		if alEq(ps, alSym("unknown")) {
-			return alSym("unknown")
-		} else {
-			return xaBeX64LeafXmmUsed(alTail(mir), xaBeX64LeafXmmAdd(alHead(mir), ps, acc))
-		}
-	}
-}
-
-func xaBeX64LeafXmmAdd(ins any, ps any, acc any) any {
-	if (ps == nil) {
-		return acc
-	} else {
-		x := nth(alHead(ps), ins)
-		return xaBeX64LeafXmmAdd(
-			ins,
-			alTail(ps),
-			func() any { if (numberp(x) && (!(alTruthy(xaBeX64LeafInP(x, acc))))) { return alCons(x, acc) }; return acc }(),
-		)
-	}
-}
-
 // True when some AIR instruction of f has an opcode in ops.
 func xaBeLeafFnHasOpP(f any, ops any) any {
 	return xaBeLeafHasOpBlks(xaAirFnBlocks(f), 0, ops)
@@ -3116,15 +3023,6 @@ func xaBeX64LeafUCloneCheckedEx(irH any, flbl any, cSym any, fixr any, win64P an
 		}
 	} else {
 		return nil
-	}
-}
-
-// Legacy 9-arg wrapper without caller-stack homes.
-func xaBeX64LeafUCloneChecked(ir any, flbl any, cSym any, fixr any, win64P any, csP any, memP any, spillP any, wits any) any {
-	if (ir == nil) {
-		return nil
-	} else {
-		return xaBeX64LeafUCloneCheckedEx(alCons(ir, nil), flbl, cSym, fixr, win64P, csP, memP, spillP, wits)
 	}
 }
 

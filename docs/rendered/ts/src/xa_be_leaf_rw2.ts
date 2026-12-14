@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 233 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 226 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -72,61 +72,6 @@ export function xaBeLeafRwRtSym(ins: unknown): unknown {
 /** Operand i of ins. */
 export function xaBeLeafRwArg(ins: unknown, i: unknown): unknown {
   return nth(i, xaAirInstArgs(ins));
-}
-
-/** Use sites of nm restricted to instructions. */
-export function xaBeLeafRwInstSites(ss: unknown): unknown {
-  return xaBeLeafRwInstSitesAcc(ss, null);
-}
-
-export function xaBeLeafRwInstSitesAcc(ss: unknown, acc: unknown): unknown {
-  if ((ss === null)) {
-    return reverse(acc);
-  } else if (al_eq(nth(1n, head(ss)), sym("inst"))) {
-    return xaBeLeafRwInstSitesAcc(tail(ss), cons(head(ss), acc));
-  } else {
-    return xaBeLeafRwInstSitesAcc(tail(ss), acc);
-  }
-}
-
-/** True when the only reads of nm are the instructions/terminators whose identity is in allowed (a list of records). */
-export function xaBeLeafRwUsesWithinP(ref: unknown, nm: unknown, allowed: unknown): unknown {
-  return xaBeLeafRwSitesInP(xaBeLeafRwSites(ref, nm), allowed);
-}
-
-export function xaBeLeafRwSitesInP(ss: unknown, allowed: unknown): unknown {
-  if ((ss === null)) {
-    return true;
-  } else if (al_truthy(xaBeLeafRwMemq(nth(2n, head(ss)), allowed))) {
-    return xaBeLeafRwSitesInP(tail(ss), allowed);
-  } else {
-    return null;
-  }
-}
-
-export function xaBeLeafRwMemq(x: unknown, xs: unknown): unknown {
-  if ((xs === null)) {
-    return null;
-  } else if (al_eq(x, head(xs))) {
-    return true;
-  } else {
-    return xaBeLeafRwMemq(x, tail(xs));
-  }
-}
-
-/** Block whose terminator is tm (by identity), or nil. */
-export function xaBeLeafRwTermBlk(ref: unknown, tm: unknown): unknown {
-  return xaBeLeafRwTermBlkNs(ref, (ref.get("order") ?? null), tm);
-}
-
-export function xaBeLeafRwTermBlkNs(ref: unknown, ns: unknown, tm: unknown): unknown {
-  if ((ns === null)) {
-    return null;
-  } else if (al_eq(xaBeLeafRbTerm(xaBeLeafRwBlk(ref, head(ns))), tm)) {
-    return head(ns);
-  } else {
-    return xaBeLeafRwTermBlkNs(ref, tail(ns), tm);
-  }
 }
 
 /**

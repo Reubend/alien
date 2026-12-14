@@ -1,9 +1,124 @@
-;;; src/xa_be_leaf_tests_b.aln -- Wave 4A-1 Part B self-tests (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.3-3.6, 5.1):
+;;; tests/compiler/selftest/xa_be_leaf_tests_b.aln -- Wave 4A-1 Part B self-tests (docs/ALIEN-LEAF-CABI-DESIGN.md Sections 3.3-3.6, 5.1):
 ;;; clone-context `leaf_bail` lowering, x86-64 and AArch64 unified clone tiers on the real -O2 kernel fixtures, the
 ;;; checked frame descriptor and canonical templates, MIR allowlist negatives, the fail-closed may-write flag
 ;;; classifiers, replayable-prefix classification, per-division identity / W1 / W2 / low3-zero / operand-binding
 ;;; witness positives and negatives (Sol R2-H1 probes on both ISAs), the Win64
 ;;; `xa_lf_fast_` unwind close, the register-count `l.shl` Z rule, and the leaf metadata / CFI encoders.
+
+;;; ============================================================================
+;;; Relocated Test-Only Wrappers & Decoders (from src/xa_be_leaf_{a64,frame,mir,meta,unwind}.aln)
+;;; ============================================================================
+
+;; Legacy 4-arg AArch64 compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
+(def xa-be-a64-leaf-u-compile (lfn flbl c-sym ra-tgt)
+  (let ((r (xa-be-a64-leaf-u-compile-plan lfn flbl c-sym ra-tgt nil))) (if (null r) nil (car r))))
+
+;; Legacy 10-arg AArch64 clone+check wrapper without spills or caller-stack homes.
+(def xa-be-a64-leaf-u-clone-checked (ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p wits)
+  (if (null ir) nil (xa-be-a64-leaf-u-clone-checked-ex (cons ir nil) flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p nil wits)))
+
+;; Legacy 3-arg AArch64 unified leaf entry defaulting target descriptor to aarch64-linux.
+(def xa-be-a64-leaf-u-try (d flbl idx) (xa-be-a64-leaf-u-try-td d flbl idx nil))
+
+;; Legacy 5-arg wrapper for x86-64 descriptors without forced framing.
+(def xa-be-x64-leaf-mk-desc (abi cs raw-p args spill)
+  (xa-be-x64-leaf-mk-desc-ex abi cs raw-p args spill nil))
+
+;; Legacy 3-arg wrapper for AArch64 descriptors without RA spill bytes or forced framing.
+(def xa-be-a64-leaf-mk-desc (cs raw-p args)
+  (xa-be-a64-leaf-mk-desc-ex cs raw-p args 0 nil))
+
+;; Legacy 8-arg x86-64 clone wrapper without caller-stack descriptor.
+(def xa-be-x64-leaf-clone-u (u-ir flbl c-sym fixr win64-p cs-p mem-p spill-p)
+  (xa-be-x64-leaf-clone-u-ex u-ir flbl c-sym fixr win64-p cs-p mem-p spill-p nil))
+
+;; Legacy 5-arg x86-64 compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
+(def xa-be-x64-leaf-u-compile (lfn flbl c-sym ra-tgt td)
+  (let ((r (xa-be-x64-leaf-u-compile-plan lfn flbl c-sym ra-tgt td nil))) (if (null r) nil (car r))))
+
+;; Legacy 9-arg x86-64 clone+check wrapper without caller-stack homes.
+(def xa-be-x64-leaf-u-clone-checked (ir flbl c-sym fixr win64-p cs-p mem-p spill-p wits)
+  (if (null ir) nil (xa-be-x64-leaf-u-clone-checked-ex (cons ir nil) flbl c-sym fixr win64-p cs-p mem-p spill-p wits)))
+
+;; XMM operand positions of a leaf MIR instruction for Win64 XMM usage assertions, or 'unknown.
+(def xa-be-x64-leaf-xmm-pos (ins)
+  (let ((op (if (pairp ins) (car ins) nil)))
+    (cond
+      ((not (numberp op)) 'unknown)
+      ((xa-be-x64-leaf-in-p op '(95 114 79 92 196 197)) '(1))
+      ((xa-be-x64-leaf-in-p op '(96 115)) '(3))
+      ((fx= op 80) '(2))
+      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 91 94 152 168 184 185 195 116 117)) '(1 2))
+      (t '()))))
+
+;; Every XMM register the MIR names (a list), or 'unknown.
+(def xa-be-x64-leaf-xmm-used (mir acc)
+  (if (null mir)
+    acc
+    (let ((ps (xa-be-x64-leaf-xmm-pos (car mir))))
+      (if (eq ps 'unknown) 'unknown (xa-be-x64-leaf-xmm-used (cdr mir) (xa-be-x64-leaf-xmm-add (car mir) ps acc))))))
+(def xa-be-x64-leaf-xmm-add (ins ps acc)
+  (if (null ps)
+    acc
+    (let ((x (nth (car ps) ins)))
+      (xa-be-x64-leaf-xmm-add ins (cdr ps) (if (and (numberp x) (not (xa-be-x64-leaf-in-p x acc))) (cons x acc) acc)))))
+
+;; Legacy 7-arg prefix check (unwitnessed divisions remain NON_PRE).
+(def xa-be-leaf-prefix-ok-ex-p (code isa bail stk-desc flo fhi win64-p)
+  (xa-be-leaf-prefix-ok-ex2-p code isa bail stk-desc flo fhi win64-p nil))
+
+;; Legacy 3-arg prefix check (zero caller-stack slots allowed, divisions NON_PRE).
+(def xa-be-leaf-prefix-ok-p (code isa bail)
+  (xa-be-leaf-prefix-ok-ex2-p code isa bail nil -4096 0 nil nil))
+
+;; NUL-terminated string of s at p (stopping at lim), or nil when unterminated.
+(def xa-be-leaf-gm-cstr (s p lim)
+  (let ((e (xa-be-leaf-gm-nul s p lim))) (if (fx< e 0) nil (substring s p e))))
+(def xa-be-leaf-gm-nul (s p lim) (cond ((fx>= p lim) -1) ((fx= (char-code-at s p) 0) p) (t (xa-be-leaf-gm-nul s (fx+ p 1) lim))))
+
+;; Decode a gate-metadata section payload into records `#(name tier sec c-off c-len fast-off fast-len slow-off slow-len)`, or nil.
+(def xa-be-leaf-gm-decode (s)
+  (if (or (not (stringp s)) (fx< (string-length s) 16) (not (equal (substring s 0 8) "ALNLEAF1")) (not (fx= (xa-be-leaf-md-rd s 8 4) 1)))
+    nil
+    (let* ((n (xa-be-leaf-md-rd s 12 4)) (sb (fx+ 16 (fx* 40 n))) (sz (string-length s)))
+      (if (or (fx> sb sz) (and (fx> n 0) (or (fx= sb sz) (not (fx= (char-code-at s (fx- sz 1)) 0)))) (and (fx= n 0) (not (fx= sb sz))))
+        nil
+        (let ((rs (xa-be-leaf-gm-dec-recs s 16 n sb sz nil)))
+          (if (and (not (eq rs 'bad)) (xa-be-leaf-gm-shape-ok-p rs -1 nil)) rs nil))))))
+(def xa-be-leaf-gm-dec-recs (s p k sb sz acc)
+  (if (fx<= k 0)
+    (reverse acc)
+    (let* ((no (xa-be-leaf-gm-f s p 0)) (nm (if (fx< (fx+ sb no) sz) (xa-be-leaf-gm-cstr s (fx+ sb no) sz) nil)))
+      (if (or (null nm) (fx= (len nm) 0) (not (fx= (xa-be-leaf-gm-f s p 2) 1)) (not (fx= (xa-be-leaf-gm-f s p 3) 0)))
+        'bad
+        (xa-be-leaf-gm-dec-recs s (fx+ p 40) (fx- k 1) sb sz
+          (cons (vec nm (xa-be-leaf-gm-f s p 1) 1 (xa-be-leaf-gm-f s p 4) (xa-be-leaf-gm-f s p 5) (xa-be-leaf-gm-f s p 6)
+                  (xa-be-leaf-gm-f s p 7) (xa-be-leaf-gm-f s p 8) (xa-be-leaf-gm-f s p 9))
+                acc))))))
+
+;; Field i (u32) of the 40-byte gate-metadata record at p.
+(def xa-be-leaf-gm-f (s p i) (xa-be-leaf-md-rd s (fx+ p (fx* 4 i)) 4))
+
+;; True when decoded gate-metadata records obey tier/zero-field rules, sorted disjoint ranges, and unique names.
+(def xa-be-leaf-gm-shape-ok-p (rs prev-end names)
+  (if (null rs)
+    t
+    (let* ((r (car rs)) (tier (vec-ref r 1))
+           (c0 (vec-ref r 3)) (cl (vec-ref r 4)) (f0 (vec-ref r 5)) (fl (vec-ref r 6)) (s0 (vec-ref r 7)) (sl (vec-ref r 8))
+           (ok (cond
+                 ((fx= tier 0) (and (fx> cl 0) (fx= f0 0) (fx= fl 0) (fx= s0 0) (fx= sl 0)))
+                 ((or (fx= tier 1) (fx= tier 2))
+                  (and (fx> cl 0) (fx> fl 0) (fx> sl 0) (fx<= (fx+ c0 cl) f0) (fx<= (fx+ f0 fl) s0)))
+                 (t nil)))
+           (end (if (fx= tier 0) (fx+ c0 cl) (fx+ s0 sl))))
+      (and ok (fx>= c0 prev-end) (not (xa-be-leaf-gm-in-p (vec-ref r 0) names))
+           (xa-be-leaf-gm-shape-ok-p (cdr rs) end (cons (vec-ref r 0) names))))))
+
+;; The desc bytes of an ELF `NT_ALIEN_LEAF` note section payload (12-byte header, 8-byte "Alien" name), or nil.
+(def xa-be-leaf-note-desc (s)
+  (if (or (not (stringp s)) (fx< (string-length s) 20) (not (fx= (xa-be-leaf-md-rd s 0 4) 6)))
+    nil
+    (let ((n (xa-be-leaf-md-rd s 4 4))) (if (fx> (fx+ 20 n) (string-length s)) nil (substring s 20 (fx+ 20 n))))))
 
 ;;; ============================================================================
 ;;; Helpers

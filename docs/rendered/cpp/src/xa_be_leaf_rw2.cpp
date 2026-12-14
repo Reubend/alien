@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 233 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 226 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -437,10 +437,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-[[nodiscard]] AlVal xa_be_leaf_rw_inst_sites_acc(auto ss, auto acc);
-[[nodiscard]] AlVal xa_be_leaf_rw_sites_in_p(auto ss, auto allowed);
-[[nodiscard]] AlVal xa_be_leaf_rw_memq(auto x, auto xs);
-[[nodiscard]] AlVal xa_be_leaf_rw_term_blk_ns(auto ref, auto ns, auto tm);
 [[nodiscard]] AlVal xa_be_leaf_rw_retype_ps(auto ps, auto pn, auto ty);
 [[nodiscard]] AlVal xa_be_leaf_rw_retype_ps_acc(auto ps, auto pn, auto ty, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_rw_pass_step(auto ref, auto ns, auto pset);
@@ -607,61 +603,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Operand i of ins.
 [[nodiscard]] AlVal xa_be_leaf_rw_arg(auto ins, auto i) {
   return al_nth(i, xa_air_inst_args(ins));
-}
-
-/// Use sites of nm restricted to instructions.
-[[nodiscard]] AlVal xa_be_leaf_rw_inst_sites(auto ss) {
-  return xa_be_leaf_rw_inst_sites_acc(ss, nullptr);
-}
-
-[[nodiscard]] AlVal xa_be_leaf_rw_inst_sites_acc(auto ss, auto acc) {
-  if (al_is_null(ss)) {
-    return al_reverse(acc);
-  } else if (al_eq(al_nth(int64_t{1}, al_head(ss)), al_sym("inst"))) {
-    return xa_be_leaf_rw_inst_sites_acc(al_tail(ss), al_cons(al_head(ss), acc));
-  } else {
-    return xa_be_leaf_rw_inst_sites_acc(al_tail(ss), acc);
-  }
-}
-
-/// True when the only reads of nm are the instructions/terminators whose identity is in allowed (a list of records).
-[[nodiscard]] AlVal xa_be_leaf_rw_uses_within_p(auto ref, auto nm, auto allowed) {
-  return xa_be_leaf_rw_sites_in_p(xa_be_leaf_rw_sites(ref, nm), allowed);
-}
-
-[[nodiscard]] AlVal xa_be_leaf_rw_sites_in_p(auto ss, auto allowed) {
-  if (al_is_null(ss)) {
-    return true;
-  } else if (al_truthy(xa_be_leaf_rw_memq(al_nth(int64_t{2}, al_head(ss)), allowed))) {
-    return xa_be_leaf_rw_sites_in_p(al_tail(ss), allowed);
-  } else {
-    return nullptr;
-  }
-}
-
-[[nodiscard]] AlVal xa_be_leaf_rw_memq(auto x, auto xs) {
-  if (al_is_null(xs)) {
-    return nullptr;
-  } else if (al_eq(x, al_head(xs))) {
-    return true;
-  } else {
-    return xa_be_leaf_rw_memq(x, al_tail(xs));
-  }
-}
-
-/// Block whose terminator is tm (by identity), or nil.
-[[nodiscard]] AlVal xa_be_leaf_rw_term_blk(auto ref, auto tm) {
-  return xa_be_leaf_rw_term_blk_ns(ref, al_get(ref, "order"), tm);
-}
-
-[[nodiscard]] AlVal xa_be_leaf_rw_term_blk_ns(auto ref, auto ns, auto tm) {
-  if (al_is_null(ns)) {
-    return nullptr;
-  } else if (al_eq(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref, al_head(ns))), tm)) {
-    return al_head(ns);
-  } else {
-    return xa_be_leaf_rw_term_blk_ns(ref, al_tail(ns), tm);
-  }
 }
 
 /// True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,

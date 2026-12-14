@@ -635,26 +635,6 @@
       (xa-be-leaf-ub-effects is (fx+ i 1) n
         (if (xa-be-leaf-rw-effect-op-p (xa-be-leaf-rw-op ins)) (cons (cons (xa-be-leaf-rw-op ins) (xa-be-leaf-rw-d0 ins)) acc) acc)))))
 
-;; Origin of clone block name bn in fn-pre through the replay log: itself, or the shared cold block it was split from
-;; (with the copy suffix); nil for a fresh R6 block.
-(def xa-be-leaf-ub-origin (log bn)
-  (cond
-    ((null log) (cons bn ""))
-    ((and (eq (nth 0 (car log)) 'R0) (pairp (nth 2 (car log))) (member bn (nth 2 (car log))))
-     (cons (nth 1 (car log)) (sub bn (len (nth 1 (car log))) (len bn))))
-    ((and (eq (nth 0 (car log)) 'R0) (equal (nth 1 (car log)) bn) (eq (nth 2 (car log)) 'bail)) nil)
-    ((and (eq (nth 0 (car log)) 'R6ok) (equal (nth 1 (car log)) bn)) nil)
-    (t (xa-be-leaf-ub-origin (cdr log) bn))))
-
-;; Deleted `(op . dst)` effects of block bn recorded in the log (by any footprint), and whether R8 replaced its body.
-(def xa-be-leaf-ub-deleted (log bn acc)
-  (cond
-    ((null log) acc)
-    ((and (pairp (car log)) (fx= (xa-list-len (car log)) 4) (equal (nth 1 (car log)) bn))
-     (xa-be-leaf-ub-deleted (cdr log) bn (cons (cons (nth 3 (car log)) (nth 2 (car log))) acc)))
-    (t (xa-be-leaf-ub-deleted (cdr log) bn acc))))
-(def xa-be-leaf-ub-r8-p (log bn) (cond ((null log) nil) ((and (eq (nth 0 (car log)) 'R8) (equal (nth 1 (car log)) bn)) t) (t (xa-be-leaf-ub-r8-p (cdr log) bn))))
-
 ;; Suffix non-nil destination names of effect list es with sfx (preserving destination-less stores verbatim).
 (def xa-be-leaf-ub-eff-sfx (es sfx acc)
   (if (null es)
@@ -829,18 +809,6 @@
 ;; Extract packed module data from leaf index `idx` (under symbol key `'xa-leaf-mod-data`), or nil.
 (def xa-be-leaf-idx-mod-data (idx)
   (if (and (mapp idx) (has idx 'xa-leaf-mod-data)) (get idx 'xa-leaf-mod-data) nil))
-
-;; The translation validator: `fn-pre` within the pre-unbox admission caps and `lfn-unpriv` within the tight emitted
-;; clone caps, then replay the untrusted ordered script from `ref := fn-pre` through the checked appliers, re-derive
-;; every final obligation on `ref`, require `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor
-;; `"noguard"`), the recomputed `used-eff` within `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the
-;; independent ordered effect accounting. Returns t or nil.
-(def xa-be-leaf-ub-verify-fn (fn-pre lfn-unpriv cps cret script)
-  (not (null (xa-be-leaf-ub-verify-fn-ref-data fn-pre lfn-unpriv cps cret script nil))))
-
-;; Legacy 5-arg replay validator returning final replay state `ref` (without module BigInt map).
-(def xa-be-leaf-ub-verify-fn-ref (fn-pre lfn-unpriv cps cret script)
-  (xa-be-leaf-ub-verify-fn-ref-data fn-pre lfn-unpriv cps cret script nil))
 
 ;; Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
 (def xa-be-leaf-ub-verify-fn-ref-data (fn-pre lfn-unpriv cps cret script mdata)
@@ -1058,7 +1026,6 @@
       (let ((u (xa-be-leaf-ub-mk-unpriv ref)))
         (if (xa-be-leaf-ub-size-ok-p u) (list u (reverse (nth 1 s1)) ref) nil))
       nil)))
-(def xa-be-leaf-ub-search (fn-pre cps cret) (xa-be-leaf-ub-search-data fn-pre cps cret nil))
 
 ;; Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) with optional packed module data `mdata`:
 ;; returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
@@ -1114,26 +1081,10 @@
   (let ((fn-pre (xa-be-leaf-splice-helpers fn fn-map)))
     (if (null fn-pre) nil (xa-be-leaf-unify-data fn-pre cps cret mdata))))
 
-(def xa-be-leaf-unify-mod (fn fn-map cps cret)
-  (xa-be-leaf-unify-mod-data fn fn-map cps cret nil))
-
 ;; Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil.
 (def xa-be-leaf-unbox-air-wits-mod-data (fn fn-map params ret-ty mdata)
   (let ((r (xa-be-leaf-unify-mod-data fn fn-map params ret-ty mdata)))
     (if (null r) nil (list (nth 0 r) (xa-be-leaf-ub-tag-list (xa-air-fn-params fn) (nth 3 r)) (nth 4 r)))))
-
-;; Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
-(def xa-be-leaf-unbox-air-wits-mod (fn fn-map params ret-ty)
-  (xa-be-leaf-unbox-air-wits-mod-data fn fn-map params ret-ty nil))
-
-;; Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
-;; per-division witnesses in AIR order for the MIR division check), or nil.
-(def xa-be-leaf-unbox-air-wits (fn params ret-ty)
-  (xa-be-leaf-unbox-air-wits-mod fn nil params ret-ty))
-
-;; Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil.
-(def xa-be-leaf-unbox-air (fn params ret-ty)
-  (let ((r (xa-be-leaf-unbox-air-tags fn params ret-ty))) (if (null r) nil (car r))))
 
 ;; True when tags only use the representations the shared legacy (freestanding) leaf entries pack identically.
 (def xa-be-leaf-legacy-tags-p (tags)

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 130 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -431,11 +431,6 @@ pub fn xa_be_x64_leaf_mk_desc_ex(abi: Val, cs: Val, raw_p: Val, args: Val, spill
     }, raw_p, cs, al_wrap((base + pad)), saves)
 }
 
-/// Legacy 5-arg wrapper for x86-64 descriptors without forced framing.
-pub fn xa_be_x64_leaf_mk_desc(abi: Val, cs: Val, raw_p: Val, args: Val, spill: Val) -> Val {
-    xa_be_x64_leaf_mk_desc_ex(abi, cs, raw_p, args, spill, None)
-}
-
 /// AArch64 descriptor with explicit `spill` and `force-frame-p`: `n` (16-aligned) holds the `<cs>` pair slots at
 /// `[x29, #-16]`, ..., the raw-argument slots right below them, and the `spill` bytes of private RA spill slots below.
 pub fn xa_be_a64_leaf_mk_desc_ex(cs: Val, raw_p: Val, args: Val, spill: Val, force_frame_p: Val) -> Val {
@@ -451,11 +446,6 @@ pub fn xa_be_a64_leaf_mk_desc_ex(cs: Val, raw_p: Val, args: Val, spill: Val, for
     } else {
         (if pairp(cs) { true } else { (if (spill > 0) { true } else { force_frame_p }) })
     }, raw_p, cs, n, saves)
-}
-
-/// Legacy 3-arg wrapper for AArch64 descriptors without RA spill bytes or forced framing.
-pub fn xa_be_a64_leaf_mk_desc(cs: Val, raw_p: Val, args: Val) -> Val {
-    xa_be_a64_leaf_mk_desc_ex(cs, raw_p, args, 0, None)
 }
 
 /// True when register r appears at most once in xs.
@@ -1918,27 +1908,6 @@ pub fn xa_be_leaf_remap_stk_desc_loop(stk_desc: Val, delta: Val, body: Val, code
     }
 }
 
-/// Legacy 6-arg wrapper (no bailout label) delegating to the verified forwarding check.
-pub fn xa_be_leaf_remap_stk_desc_body(stk_desc: Val, delta: Val, body: Val, isa: Val, scratch: Val, acc: Val) -> Val {
-    xa_rev_prepend(acc, xa_be_leaf_remap_stk_desc_body_ex(stk_desc, delta, body, isa, scratch, None))
-}
-
-/// Legacy 3-arg wrapper without dead-slot promotion.
-pub fn xa_be_leaf_remap_stk_desc(stk_desc: Val, delta: Val, acc: Val) -> Val {
-    if stk_desc.is_none() {
-        reverse(acc)
-    } else {
-        let e = head(stk_desc);
-        let h = nth(3, e);
-        let h1 = if (pairp(h) && al_eq(head(h), sym("mem"))) {
-            cons(sym("mem"), al_wrap((tail(h) + delta)))
-        } else {
-            h
-        };
-        xa_be_leaf_remap_stk_desc(tail(stk_desc), delta, cons(vec![nth(0, e), nth(1, e), nth(2, e), h1], acc))
-    }
-}
-
 /// x86-64 MIR clone of a unified leaf body with optional Wave 4A-3 caller-stack descriptor `stk-desc`.
 pub fn xa_be_x64_leaf_clone_u_ex(u_ir: Val, flbl: Val, c_sym: Val, fixr: Val, win64_p: Val, cs_p: Val, mem_p: Val, spill_p: Val, stk_desc: Val) -> Val {
     let ir = xa_norm_insts(u_ir);
@@ -2022,11 +1991,6 @@ pub fn xa_be_x64_leaf_clone_u_ex(u_ir: Val, flbl: Val, c_sym: Val, fixr: Val, wi
     } else {
         None
     }
-}
-
-/// Legacy 8-arg wrapper without caller-stack descriptor.
-pub fn xa_be_x64_leaf_clone_u(u_ir: Val, flbl: Val, c_sym: Val, fixr: Val, win64_p: Val, cs_p: Val, mem_p: Val, spill_p: Val) -> Val {
-    xa_be_x64_leaf_clone_u_ex(u_ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p, None)
 }
 
 /// True when every parameter has an admitted leaf C type (`i64`/`int`/`u64`/`c-ptr`/`i32`/`u32`/`bool`/`f64`).
@@ -2451,63 +2415,6 @@ pub fn xa_be_x64_leaf_u_compile_plan(lfn: Val, flbl: Val, c_sym: Val, ra_tgt: Va
     }
 }
 
-/// Legacy 5-arg compile entry without `"leaf-c-abi"` plan: returns the MIR list or nil.
-pub fn xa_be_x64_leaf_u_compile(lfn: Val, flbl: Val, c_sym: Val, ra_tgt: Val, td: Val) -> Val {
-    let r = xa_be_x64_leaf_u_compile_plan(lfn, flbl, c_sym, ra_tgt, td, None);
-    if r.is_none() {
-        None
-    } else {
-        head(r)
-    }
-}
-
-/// XMM operand positions of a leaf MIR instruction: exactly the positions `xa-be-x64-leaf-mir-regs` checks with
-/// `xa-be-x64-leaf-xmms-ok-p` ('() for every other form, which that allowlist checks as GPR-only or rejects), or
-/// 'unknown for a non-instruction.
-pub fn xa_be_x64_leaf_xmm_pos(ins: Val) -> Val {
-    let op = (if pairp(ins) { head(ins) } else { None });
-    if (!numberp(op)) {
-        sym("unknown")
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![95, 114, 79, 92, 196, 197]))) {
-        vec![1]
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![96, 115]))) {
-        vec![3]
-    } else if (op == 80) {
-        vec![2]
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117]))) {
-        vec![1, 2]
-    } else {
-        None
-    }
-}
-
-/// Every XMM register the MIR names (a list), or 'unknown.
-pub fn xa_be_x64_leaf_xmm_used(mir: Val, acc: Val) -> Val {
-    if mir.is_none() {
-        acc
-    } else {
-        let ps = xa_be_x64_leaf_xmm_pos(head(mir));
-        if al_eq(ps, sym("unknown")) {
-            sym("unknown")
-        } else {
-            xa_be_x64_leaf_xmm_used(tail(mir), xa_be_x64_leaf_xmm_add(head(mir), ps, acc))
-        }
-    }
-}
-
-pub fn xa_be_x64_leaf_xmm_add(ins: Val, ps: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        acc
-    } else {
-        let x = nth(head(ps), ins);
-        xa_be_x64_leaf_xmm_add(ins, tail(ps), if (numberp(x) && (!(al_truthy(&(xa_be_x64_leaf_in_p(x, acc)))))) {
-            cons(x, acc)
-        } else {
-            acc
-        })
-    }
-}
-
 /// True when some AIR instruction of f has an opcode in ops.
 pub fn xa_be_leaf_fn_has_op_p(f: Val, ops: Val) -> Val {
     xa_be_leaf_has_op_blks(xa_air_fn_blocks(f), 0, ops)
@@ -2588,15 +2495,6 @@ pub fn xa_be_x64_leaf_u_clone_checked_ex(ir_h: Val, flbl: Val, c_sym: Val, fixr:
         vec![xa_be_leaf_strip_div_tags(r[0], None), r[1], r[2], r[3], r[4], homes, true]
     } else {
         None
-    }
-}
-
-/// Legacy 9-arg wrapper without caller-stack homes.
-pub fn xa_be_x64_leaf_u_clone_checked(ir: Val, flbl: Val, c_sym: Val, fixr: Val, win64_p: Val, cs_p: Val, mem_p: Val, spill_p: Val, wits: Val) -> Val {
-    if ir.is_none() {
-        None
-    } else {
-        xa_be_x64_leaf_u_clone_checked_ex(cons(ir, None), flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p, wits)
     }
 }
 

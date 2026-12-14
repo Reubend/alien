@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 233 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 226 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -50,61 +50,6 @@ pub fn xa_be_leaf_rw_rt_sym(ins: Val) -> Val {
 /// Operand i of ins.
 pub fn xa_be_leaf_rw_arg(ins: Val, i: Val) -> Val {
     nth(i, xa_air_inst_args(ins))
-}
-
-/// Use sites of nm restricted to instructions.
-pub fn xa_be_leaf_rw_inst_sites(ss: Val) -> Val {
-    xa_be_leaf_rw_inst_sites_acc(ss, None)
-}
-
-pub fn xa_be_leaf_rw_inst_sites_acc(ss: Val, acc: Val) -> Val {
-    if ss.is_none() {
-        reverse(acc)
-    } else if al_eq(nth(1, head(ss)), sym("inst")) {
-        xa_be_leaf_rw_inst_sites_acc(tail(ss), cons(head(ss), acc))
-    } else {
-        xa_be_leaf_rw_inst_sites_acc(tail(ss), acc)
-    }
-}
-
-/// True when the only reads of nm are the instructions/terminators whose identity is in allowed (a list of records).
-pub fn xa_be_leaf_rw_uses_within_p(ref_: Val, nm: Val, allowed: Val) -> Val {
-    xa_be_leaf_rw_sites_in_p(xa_be_leaf_rw_sites(ref_, nm), allowed)
-}
-
-pub fn xa_be_leaf_rw_sites_in_p(ss: Val, allowed: Val) -> Val {
-    if ss.is_none() {
-        true
-    } else if al_truthy(&(xa_be_leaf_rw_memq(nth(2, head(ss)), allowed))) {
-        xa_be_leaf_rw_sites_in_p(tail(ss), allowed)
-    } else {
-        None
-    }
-}
-
-pub fn xa_be_leaf_rw_memq(x: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        None
-    } else if al_eq(x, head(xs)) {
-        true
-    } else {
-        xa_be_leaf_rw_memq(x, tail(xs))
-    }
-}
-
-/// Block whose terminator is tm (by identity), or nil.
-pub fn xa_be_leaf_rw_term_blk(ref_: Val, tm: Val) -> Val {
-    xa_be_leaf_rw_term_blk_ns(ref_, ref_.get("order"), tm)
-}
-
-pub fn xa_be_leaf_rw_term_blk_ns(ref_: Val, ns: Val, tm: Val) -> Val {
-    if ns.is_none() {
-        None
-    } else if al_eq(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref_, head(ns))), tm) {
-        head(ns)
-    } else {
-        xa_be_leaf_rw_term_blk_ns(ref_, tail(ns), tm)
-    }
 }
 
 /// True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,

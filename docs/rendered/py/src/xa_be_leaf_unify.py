@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 160 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 150 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1223,41 +1223,6 @@ def xa_be_leaf_ub_effects(is_, i, n, acc):
             else acc
         ))
 
-# Origin of clone block name bn in fn-pre through the replay log: itself, or the shared cold block it was split from
-# (with the copy suffix); nil for a fresh R6 block.
-def xa_be_leaf_ub_origin(log, bn):
-    if (log is None):
-        return cons(bn, "")
-    elif (al_eq(nth(0, head(log)), sym("r0")) and
-        pairp(nth(2, head(log))) and
-        al_truthy(member(bn, nth(2, head(log))))):
-        return cons(nth(1, head(log)), al_sub(bn, al_len(nth(1, head(log))), al_len(bn)))
-    elif (al_eq(nth(0, head(log)), sym("r0")) and
-        al_equal(nth(1, head(log)), bn) and
-        al_eq(nth(2, head(log)), sym("bail"))):
-        return None
-    elif (al_eq(nth(0, head(log)), sym("r6ok")) and al_equal(nth(1, head(log)), bn)):
-        return None
-    else:
-        return xa_be_leaf_ub_origin(tail(log), bn)
-
-# Deleted `(op . dst)` effects of block bn recorded in the log (by any footprint), and whether R8 replaced its body.
-def xa_be_leaf_ub_deleted(log, bn, acc):
-    if (log is None):
-        return acc
-    elif (pairp(head(log)) and al_num_eq(xa_list_len(head(log)), 4) and al_equal(nth(1, head(log)), bn)):
-        return xa_be_leaf_ub_deleted(tail(log), bn, cons(cons(nth(3, head(log)), nth(2, head(log))), acc))
-    else:
-        return xa_be_leaf_ub_deleted(tail(log), bn, acc)
-
-def xa_be_leaf_ub_r8_p(log, bn):
-    if (log is None):
-        return None
-    elif (al_eq(nth(0, head(log)), sym("r8")) and al_equal(nth(1, head(log)), bn)):
-        return True
-    else:
-        return xa_be_leaf_ub_r8_p(tail(log), bn)
-
 # Suffix non-nil destination names of effect list es with sfx (preserving destination-less stores verbatim).
 def xa_be_leaf_ub_eff_sfx(es, sfx, acc):
     if (es is None):
@@ -1530,18 +1495,6 @@ def xa_be_leaf_idx_mod_data(idx):
         return idx.get(sym("xa-leaf-mod-data"))
     else:
         return None
-
-# The translation validator: `fn-pre` within the pre-unbox admission caps and `lfn-unpriv` within the tight emitted
-# clone caps, then replay the untrusted ordered script from `ref := fn-pre` through the checked appliers, re-derive
-# every final obligation on `ref`, require `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor
-# `"noguard"`), the recomputed `used-eff` within `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the
-# independent ordered effect accounting. Returns t or nil.
-def xa_be_leaf_ub_verify_fn(fn_pre, lfn_unpriv, cps, cret, script):
-    return al_bool((not (xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, None) is None)))
-
-# Legacy 5-arg replay validator returning final replay state `ref` (without module BigInt map).
-def xa_be_leaf_ub_verify_fn_ref(fn_pre, lfn_unpriv, cps, cret, script):
-    return xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, None)
 
 # Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
 def xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, mdata):
@@ -1952,9 +1905,6 @@ def xa_be_leaf_ub_search_data(fn_pre, cps, cret, mdata):
     else:
         return None
 
-def xa_be_leaf_ub_search(fn_pre, cps, cret):
-    return xa_be_leaf_ub_search_data(fn_pre, cps, cret, None)
-
 # Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) with optional packed module data `mdata`:
 # returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
 # witnesses re-derived by the validator's replay, or nil to decline cleanly.
@@ -2060,9 +2010,6 @@ def xa_be_leaf_unify_mod_data(fn, fn_map, cps, cret, mdata):
     else:
         return xa_be_leaf_unify_data(fn_pre, cps, cret, mdata)
 
-def xa_be_leaf_unify_mod(fn, fn_map, cps, cret):
-    return xa_be_leaf_unify_mod_data(fn, fn_map, cps, cret, None)
-
 # Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil.
 def xa_be_leaf_unbox_air_wits_mod_data(fn, fn_map, params, ret_ty, mdata):
     r = xa_be_leaf_unify_mod_data(fn, fn_map, params, ret_ty, mdata)
@@ -2070,23 +2017,6 @@ def xa_be_leaf_unbox_air_wits_mod_data(fn, fn_map, params, ret_ty, mdata):
         return None
     else:
         return [nth(0, r), xa_be_leaf_ub_tag_list(xa_air_fn_params(fn), nth(3, r)), nth(4, r)]
-
-# Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
-def xa_be_leaf_unbox_air_wits_mod(fn, fn_map, params, ret_ty):
-    return xa_be_leaf_unbox_air_wits_mod_data(fn, fn_map, params, ret_ty, None)
-
-# Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
-# per-division witnesses in AIR order for the MIR division check), or nil.
-def xa_be_leaf_unbox_air_wits(fn, params, ret_ty):
-    return xa_be_leaf_unbox_air_wits_mod(fn, None, params, ret_ty)
-
-# Backend entry: the verified unified clone `lfn` of export fn (with exactly `("no-tc" "noguard")`), or nil.
-def xa_be_leaf_unbox_air(fn, params, ret_ty):
-    r = xa_be_leaf_unbox_air_tags(fn, params, ret_ty)
-    if (r is None):
-        return None
-    else:
-        return head(r)
 
 # True when tags only use the representations the shared legacy (freestanding) leaf entries pack identically.
 def xa_be_leaf_legacy_tags_p(tags):

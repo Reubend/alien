@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 72 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 71 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1026,20 +1026,6 @@ export function xaBeLeafDropNils(xs: unknown, acc: unknown): unknown {
     return xaBeLeafDropNils(tail(xs), acc);
   } else {
     return xaBeLeafDropNils(tail(xs), cons(head(xs), acc));
-  }
-}
-
-/** The desc bytes of an ELF `NT_ALIEN_LEAF` note section payload (12-byte header, 8-byte "Alien" name), or nil. */
-export function xaBeLeafNoteDesc(s: unknown): unknown {
-  if (((!stringp(s)) || (al_len(s) < 20n) || (!(xaBeLeafMdRd(s, 0n, 4n) === 6n)))) {
-    return null;
-  } else {
-    const n = xaBeLeafMdRd(s, 4n, 4n);
-    if ((al_wrap((20n + n)) > al_len(s))) {
-      return null;
-    } else {
-      return al_sub(s, 20n, al_wrap((20n + n)));
-    }
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 233 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 226 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -172,61 +172,6 @@ func xaBeLeafRwRtSym(ins any) any {
 // Operand i of ins.
 func xaBeLeafRwArg(ins any, i any) any {
 	return nth(i, xaAirInstArgs(ins))
-}
-
-// Use sites of nm restricted to instructions.
-func xaBeLeafRwInstSites(ss any) any {
-	return xaBeLeafRwInstSitesAcc(ss, nil)
-}
-
-func xaBeLeafRwInstSitesAcc(ss any, acc any) any {
-	if (ss == nil) {
-		return reverse(acc)
-	} else if alEq(nth(1, alHead(ss)), alSym("inst")) {
-		return xaBeLeafRwInstSitesAcc(alTail(ss), alCons(alHead(ss), acc))
-	} else {
-		return xaBeLeafRwInstSitesAcc(alTail(ss), acc)
-	}
-}
-
-// True when the only reads of nm are the instructions/terminators whose identity is in allowed (a list of records).
-func xaBeLeafRwUsesWithinP(ref any, nm any, allowed any) any {
-	return xaBeLeafRwSitesInP(xaBeLeafRwSites(ref, nm), allowed)
-}
-
-func xaBeLeafRwSitesInP(ss any, allowed any) any {
-	if (ss == nil) {
-		return true
-	} else if alTruthy(xaBeLeafRwMemq(nth(2, alHead(ss)), allowed)) {
-		return xaBeLeafRwSitesInP(alTail(ss), allowed)
-	} else {
-		return nil
-	}
-}
-
-func xaBeLeafRwMemq(x any, xs any) any {
-	if (xs == nil) {
-		return nil
-	} else if alEq(x, alHead(xs)) {
-		return true
-	} else {
-		return xaBeLeafRwMemq(x, alTail(xs))
-	}
-}
-
-// Block whose terminator is tm (by identity), or nil.
-func xaBeLeafRwTermBlk(ref any, tm any) any {
-	return xaBeLeafRwTermBlkNs(ref, alGet(ref, "order"), tm)
-}
-
-func xaBeLeafRwTermBlkNs(ref any, ns any, tm any) any {
-	if (ns == nil) {
-		return nil
-	} else if alEq(xaBeLeafRbTerm(xaBeLeafRwBlk(ref, alHead(ns))), tm) {
-		return alHead(ns)
-	} else {
-		return xaBeLeafRwTermBlkNs(ref, alTail(ns), tm)
-	}
 }
 
 // True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,

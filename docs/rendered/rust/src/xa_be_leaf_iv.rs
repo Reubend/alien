@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 257 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 256 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -135,23 +135,6 @@ pub fn xa_be_leaf_iv_z(v: Val) -> Val {
 /// The top word `(top_s, top_u, Z = false)`.
 pub fn xa_be_leaf_iv_top() -> Val {
     vec![xa_be_leaf_iv_smin(), xa_be_leaf_iv_smax(), 0, xa_be_leaf_iv_umax(), None]
-}
-
-/// True when AV v is the top word.
-pub fn xa_be_leaf_iv_top_p(v: Val) -> Val {
-    (
-        vecp(v) &&
-        (
-            (xa_be_leaf_iv_lo(v) == xa_be_leaf_iv_smin()) &&
-            (
-                (xa_be_leaf_iv_hi(v) == xa_be_leaf_iv_smax()) &&
-                (
-                    (xa_be_leaf_iv_ulo(v) == 0) &&
-                    ((xa_be_leaf_iv_uhi(v) == xa_be_leaf_iv_umax()) && (!al_truthy(&(xa_be_leaf_iv_z(v)))))
-                )
-            )
-        )
-    )
 }
 
 /// One bridging + Z-rounding pass: `lo >= 0 -> U := U intersect S`, `uhi <= 2^63 - 1 -> S := S intersect U` (the ONLY

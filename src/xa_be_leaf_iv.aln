@@ -52,11 +52,6 @@
 (def xa-be-leaf-iv-top ()
   (vec (xa-be-leaf-iv-smin) (xa-be-leaf-iv-smax) 0 (xa-be-leaf-iv-umax) nil))
 
-;; True when AV v is the top word.
-(def xa-be-leaf-iv-top-p (v)
-  (and (vecp v) (= (xa-be-leaf-iv-lo v) (xa-be-leaf-iv-smin)) (= (xa-be-leaf-iv-hi v) (xa-be-leaf-iv-smax))
-       (= (xa-be-leaf-iv-ulo v) 0) (= (xa-be-leaf-iv-uhi v) (xa-be-leaf-iv-umax)) (not (xa-be-leaf-iv-z v))))
-
 ;; One bridging + Z-rounding pass: `lo >= 0 -> U := U intersect S`, `uhi <= 2^63 - 1 -> S := S intersect U` (the ONLY
 ;; cross-view inference), and `Z` rounds both views inward to multiples of 8.
 (def xa-be-leaf-iv-bridge (lo hi ulo uhi z)

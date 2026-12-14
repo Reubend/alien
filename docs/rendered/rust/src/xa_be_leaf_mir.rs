@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 91 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -376,11 +376,6 @@ pub fn xa_be_x64_leaf_pre_ins_ex_p(ins: Val, frame_lo: Val, frame_hi: Val) -> Va
     }
 }
 
-/// Legacy 1-arg wrapper for synthetic tests without explicit frame bounds.
-pub fn xa_be_x64_leaf_pre_ins_p(ins: Val) -> Val {
-    xa_be_x64_leaf_pre_ins_ex_p(ins, -4096, 0)
-}
-
 /// True when AArch64 MIR ins is legal in a prefix range with private GPR spill bounds [frame-lo, frame-hi): GPR ALU /
 /// move / flag ops, rbit, clz, rev, smulh / umulh, mul / madd / msub, labels, control flow, and private negative-x29
 /// GPR spills/reloads (`ldur-x`/`stur-x`). Positive [x29 + >=0] is handled solely by the caller-stack verifier.
@@ -497,11 +492,6 @@ pub fn xa_be_a64_leaf_pre_ins_ex_p(ins: Val, frame_lo: Val, frame_hi: Val) -> Va
     } else {
         None
     }
-}
-
-/// Legacy 1-arg wrapper for synthetic tests.
-pub fn xa_be_a64_leaf_pre_ins_p(ins: Val) -> Val {
-    xa_be_a64_leaf_pre_ins_ex_p(ins, -256, 0)
 }
 
 /// Expected byte width of a representation tag on the caller stack (0 for an unknown tag).
@@ -1609,11 +1599,6 @@ pub fn xa_be_leaf_x64_mem_store_end(code: Val, j: Val, off: Val, fuel: Val) -> V
     }
 }
 
-/// Legacy boolean wrapper for spilled non-f64 x86-64 store verification.
-pub fn xa_be_leaf_x64_mem_store_ok_p(code: Val, j: Val, off: Val, fuel: Val) -> Val {
-    (xa_be_leaf_x64_mem_store_end(code, j, off, fuel) > 0)
-}
-
 /// Verify a spilled non-f64 x86-64 caller-stack unit from conversion start j0: exact store `(3 5 off 11)` after 0..4
 /// straight-line r11 conversions AND `r11` provably dead on every path after that store; returns end index or -1.
 pub fn xa_be_leaf_x64_mem_unit_end(code: Val, j0: Val, off: Val, tails: Val) -> Val {
@@ -1656,11 +1641,6 @@ pub fn xa_be_leaf_a64_mem_store_end(code: Val, j: Val, off: Val, fuel: Val) -> V
     } else {
         -1
     }
-}
-
-/// Legacy boolean wrapper for spilled non-f64 AArch64 store verification.
-pub fn xa_be_leaf_a64_mem_store_ok_p(code: Val, j: Val, off: Val, fuel: Val) -> Val {
-    (xa_be_leaf_a64_mem_store_end(code, j, off, fuel) > 0)
 }
 
 /// Verify a spilled non-f64 AArch64 caller-stack unit from conversion start j0: exact store `(stur-x 16 29 off)`
@@ -1914,16 +1894,6 @@ pub fn xa_be_leaf_prefix_ok_ex2_p(code: Val, isa: Val, bail: Val, stk_desc: Val,
             xa_be_leaf_prefix_wl_ex(ctx, r0, map_put(HashMap::new(), 0, None))
         }
     }
-}
-
-/// Legacy 7-arg entry (unwitnessed divisions remain NON_PRE).
-pub fn xa_be_leaf_prefix_ok_ex_p(code: Val, isa: Val, bail: Val, stk_desc: Val, flo: Val, fhi: Val, win64_p: Val) -> Val {
-    xa_be_leaf_prefix_ok_ex2_p(code, isa, bail, stk_desc, flo, fhi, win64_p, None)
-}
-
-/// Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE).
-pub fn xa_be_leaf_prefix_ok_p(code: Val, isa: Val, bail: Val) -> Val {
-    xa_be_leaf_prefix_ok_ex2_p(code, isa, bail, None, -4096, 0, None, None)
 }
 
 /// Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil).

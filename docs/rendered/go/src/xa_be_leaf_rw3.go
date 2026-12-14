@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 179 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -982,10 +982,6 @@ func xaBeLeafRwR3eqApplyAll(ref any, eqs any, rawW any) any {
 // Classify the reads of the join parameter r: `ret`, edge arguments into pass-through parameters, the exact
 // `-> int` return-guard exemption, R3-eq fixnum-constant equality diamonds, an R4 diamond head, or the cold
 // `rt_w1d_val_to_low_u64` arm of an R4 diamond. Returns `(guards words tags eqs)` or 'fail.
-func xaBeLeafRwR3Closure(ref any, pset any, r any, ss any, gs any, ws any) any {
-	return xaBeLeafRwR3ClosureT(ref, pset, r, ss, gs, ws, nil, nil, true)
-}
-
 func xaBeLeafRwR3ClosureT(ref any, pset any, r any, ss any, gs any, ws any, ts any, eqs any, signedP any) any {
 	if (ss == nil) {
 		return []any{gs, ws, ts, eqs}

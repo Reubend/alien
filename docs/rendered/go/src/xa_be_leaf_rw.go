@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -398,11 +398,6 @@ func xaBeLeafRwIdxBlkDelta(ref any, b any, d any) any {
 		ref,
 		[]any{"defm", dm1, "uc", alHead(u1), "useb", alTail(u1), "pc", alHead(e1), "preds", alTail(e1)},
 	)
-}
-
-// Legacy 3-arg wrapper without module BigInt map.
-func xaBeLeafRwOfFn(fn any, cps any, cret any) any {
-	return xaBeLeafRwOfFnEx(fn, cps, cret, nil)
 }
 
 // Initial representation tag of every parameter from its C type (Section 3.4); `raw-u64-mod`, `raw-bool`, and
@@ -1247,10 +1242,6 @@ func xaBeLeafRwListRmAcc(xs any, x any, acc any) any {
 	}
 }
 
-func xaBeLeafRwMapRm(m any, k any) any {
-	return alDel(m, k)
-}
-
 // Positive whitelist PRE_OPS (Section 3.5); every other opcode is NON_PRE.
 func xaBeLeafRwPreOpP(op any) any {
 	return xaBeX64LeafInP(
@@ -1358,21 +1349,6 @@ func xaBeLeafRwAnyNonpreRefP(ref any, is any) any {
 		return xaBeLeafRwAnyNonpreRefP(ref, alTail(is))
 	} else {
 		return true
-	}
-}
-
-// True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
-func xaBeLeafRwNonpreBlkP(b any) any {
-	return xaBeLeafRwAnyNonpreP(xaBeLeafRbInsts(b))
-}
-
-func xaBeLeafRwAnyNonpreP(is any) any {
-	if (is == nil) {
-		return nil
-	} else if (!alTruthy(xaBeLeafRwPreInstP(alHead(is)))) {
-		return true
-	} else {
-		return xaBeLeafRwAnyNonpreP(alTail(is))
 	}
 }
 

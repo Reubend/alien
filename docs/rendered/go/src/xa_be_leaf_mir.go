@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 91 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -506,11 +506,6 @@ func xaBeX64LeafPreInsExP(ins any, frameLo any, frameHi any) any {
 	)
 }
 
-// Legacy 1-arg wrapper for synthetic tests without explicit frame bounds.
-func xaBeX64LeafPreInsP(ins any) any {
-	return xaBeX64LeafPreInsExP(ins, -4096, 0)
-}
-
 // True when AArch64 MIR ins is legal in a prefix range with private GPR spill bounds [frame-lo, frame-hi): GPR ALU /
 // move / flag ops, rbit, clz, rev, smulh / umulh, mul / madd / msub, labels, control flow, and private negative-x29
 // GPR spills/reloads (`ldur-x`/`stur-x`). Positive [x29 + >=0] is handled solely by the caller-stack verifier.
@@ -632,11 +627,6 @@ func xaBeA64LeafPreInsExP(ins any, frameLo any, frameHi any) any {
 			)
 		},
 	)
-}
-
-// Legacy 1-arg wrapper for synthetic tests.
-func xaBeA64LeafPreInsP(ins any) any {
-	return xaBeA64LeafPreInsExP(ins, -256, 0)
 }
 
 // Expected byte width of a representation tag on the caller stack (0 for an unknown tag).
@@ -1820,11 +1810,6 @@ func xaBeLeafX64MemStoreEnd(code any, j any, off any, fuel any) any {
 	}
 }
 
-// Legacy boolean wrapper for spilled non-f64 x86-64 store verification.
-func xaBeLeafX64MemStoreOkP(code any, j any, off any, fuel any) any {
-	return (xaBeLeafX64MemStoreEnd(code, j, off, fuel) > 0)
-}
-
 // Verify a spilled non-f64 x86-64 caller-stack unit from conversion start j0: exact store `(3 5 off 11)` after 0..4
 // straight-line r11 conversions AND `r11` provably dead on every path after that store; returns end index or -1.
 func xaBeLeafX64MemUnitEnd(code any, j0 any, off any, tails any) any {
@@ -1870,11 +1855,6 @@ func xaBeLeafA64MemStoreEnd(code any, j any, off any, fuel any) any {
 	} else {
 		return -1
 	}
-}
-
-// Legacy boolean wrapper for spilled non-f64 AArch64 store verification.
-func xaBeLeafA64MemStoreOkP(code any, j any, off any, fuel any) any {
-	return (xaBeLeafA64MemStoreEnd(code, j, off, fuel) > 0)
 }
 
 // Verify a spilled non-f64 AArch64 caller-stack unit from conversion start j0: exact store `(stur-x 16 29 off)`
@@ -2146,16 +2126,6 @@ func xaBeLeafPrefixOkEx2P(code any, isa any, bail any, stkDesc any, flo any, fhi
 			return xaBeLeafPrefixWlEx(ctx, r0, alPut(map[any]any{}, 0, nil))
 		}
 	}
-}
-
-// Legacy 7-arg entry (unwitnessed divisions remain NON_PRE).
-func xaBeLeafPrefixOkExP(code any, isa any, bail any, stkDesc any, flo any, fhi any, win64P any) any {
-	return xaBeLeafPrefixOkEx2P(code, isa, bail, stkDesc, flo, fhi, win64P, nil)
-}
-
-// Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE).
-func xaBeLeafPrefixOkP(code any, isa any, bail any) any {
-	return xaBeLeafPrefixOkEx2P(code, isa, bail, nil, -4096, 0, nil, nil)
 }
 
 // Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil).

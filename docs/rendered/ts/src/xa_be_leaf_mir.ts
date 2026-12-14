@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 91 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -403,11 +403,6 @@ export function xaBeX64LeafPreInsExP(ins: unknown, frameLo: unknown, frameHi: un
   );
 }
 
-/** Legacy 1-arg wrapper for synthetic tests without explicit frame bounds. */
-export function xaBeX64LeafPreInsP(ins: unknown): unknown {
-  return xaBeX64LeafPreInsExP(ins, -4096n, 0n);
-}
-
 /**
  * True when AArch64 MIR ins is legal in a prefix range with private GPR spill bounds [frame-lo, frame-hi): GPR ALU /
  * move / flag ops, rbit, clz, rev, smulh / umulh, mul / madd / msub, labels, control flow, and private negative-x29
@@ -522,11 +517,6 @@ export function xaBeA64LeafPreInsExP(ins: unknown, frameLo: unknown, frameHi: un
       )
       : null
   );
-}
-
-/** Legacy 1-arg wrapper for synthetic tests. */
-export function xaBeA64LeafPreInsP(ins: unknown): unknown {
-  return xaBeA64LeafPreInsExP(ins, -256n, 0n);
 }
 
 /** Expected byte width of a representation tag on the caller stack (0 for an unknown tag). */
@@ -1646,11 +1636,6 @@ export function xaBeLeafX64MemStoreEnd(code: unknown, j: unknown, off: unknown, 
   }
 }
 
-/** Legacy boolean wrapper for spilled non-f64 x86-64 store verification. */
-export function xaBeLeafX64MemStoreOkP(code: unknown, j: unknown, off: unknown, fuel: unknown): unknown {
-  return al_bool((xaBeLeafX64MemStoreEnd(code, j, off, fuel) > 0n));
-}
-
 /**
  * Verify a spilled non-f64 x86-64 caller-stack unit from conversion start j0: exact store `(3 5 off 11)` after 0..4
  * straight-line r11 conversions AND `r11` provably dead on every path after that store; returns end index or -1.
@@ -1695,11 +1680,6 @@ export function xaBeLeafA64MemStoreEnd(code: unknown, j: unknown, off: unknown, 
   } else {
     return -1n;
   }
-}
-
-/** Legacy boolean wrapper for spilled non-f64 AArch64 store verification. */
-export function xaBeLeafA64MemStoreOkP(code: unknown, j: unknown, off: unknown, fuel: unknown): unknown {
-  return al_bool((xaBeLeafA64MemStoreEnd(code, j, off, fuel) > 0n));
 }
 
 /**
@@ -1954,16 +1934,6 @@ export function xaBeLeafPrefixOkEx2P(code: unknown, isa: unknown, bail: unknown,
       return xaBeLeafPrefixWlEx(ctx, r0, mapPut(new Map(), 0n, null));
     }
   }
-}
-
-/** Legacy 7-arg entry (unwitnessed divisions remain NON_PRE). */
-export function xaBeLeafPrefixOkExP(code: unknown, isa: unknown, bail: unknown, stkDesc: unknown, flo: unknown, fhi: unknown, win64P: unknown): unknown {
-  return xaBeLeafPrefixOkEx2P(code, isa, bail, stkDesc, flo, fhi, win64P, null);
-}
-
-/** Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE). */
-export function xaBeLeafPrefixOkP(code: unknown, isa: unknown, bail: unknown): unknown {
-  return xaBeLeafPrefixOkEx2P(code, isa, bail, null, -4096n, 0n, null, null);
 }
 
 /** Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil). */
