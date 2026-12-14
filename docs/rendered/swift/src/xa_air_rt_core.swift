@@ -4578,6 +4578,38 @@ private func xaAirRtCoreListPart6() -> Any? {
                             ]
                         ]
                     ],
+                    [
+                        "if",
+                        ["and", ["==", "ta", 5], ["!=", ["tc-load", "sandbox"], 2]],
+                        [
+                            "let",
+                            [["sub", "i64", ["and", ["load", "i64", ["i64->ptr", "wa"], -5], 248]]],
+                            [
+                                "if",
+                                [
+                                    "and",
+                                    ["==", "sub", ["and", ["load", "i64", ["i64->ptr", "wb"], -5], 248]],
+                                    ["or", ["==", "sub", 136], ["==", "sub", 184], ["==", "sub", 248]]
+                                ],
+                                [
+                                    "let",
+                                    [["n", "i64", ["load", "i64", ["i64->ptr", "wa"], 3]]],
+                                    ["if", ["!=", "n", ["load", "i64", ["i64->ptr", "wb"], 3]], ["ret", [nil]]],
+                                    [
+                                        "let",
+                                        [
+                                            [
+                                                "nb",
+                                                "i64",
+                                                ["shl", "n", ["select", ["==", "sub", 136], 3, ["select", ["==", "sub", 184], 2, 0]]]
+                                            ]
+                                        ],
+                                        ["tailcall", "rt_w1d_eq_bytes_val", ["+", "wa", 11], "nb", ["+", "wb", 11], "nb"]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ],
                     ["if", ["==", ["and", ["shr", 98, "ta"], 1], 0], ["ret", [nil]]],
                     ["tailcall", "rt_equal_slow", "a", "b"]
                 ]

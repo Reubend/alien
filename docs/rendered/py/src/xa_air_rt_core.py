@@ -5475,6 +5475,73 @@ def xa_air_rt_core_list_part_6():
                             ]
                         ]
                     ],
+                    [
+                        sym("if"),
+                        [sym("and"), [sym("=="), sym("ta"), 5], [sym("!="), [sym("tc-load"), sym("sandbox")], 2]],
+                        [
+                            sym("let"),
+                            [
+                                [
+                                    sym("sub"),
+                                    sym("i64"),
+                                    [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("wa")], -5], 248]
+                                ]
+                            ],
+                            [
+                                sym("if"),
+                                [
+                                    sym("and"),
+                                    [
+                                        sym("=="),
+                                        sym("sub"),
+                                        [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("wb")], -5], 248]
+                                    ],
+                                    [
+                                        sym("or"),
+                                        [sym("=="), sym("sub"), 136],
+                                        [sym("=="), sym("sub"), 184],
+                                        [sym("=="), sym("sub"), 248]
+                                    ]
+                                ],
+                                [
+                                    sym("let"),
+                                    [[sym("n"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("wa")], 3]]],
+                                    [
+                                        sym("if"),
+                                        [sym("!="), sym("n"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("wb")], 3]],
+                                        [sym("ret"), [None]]
+                                    ],
+                                    [
+                                        sym("let"),
+                                        [
+                                            [
+                                                sym("nb"),
+                                                sym("i64"),
+                                                [
+                                                    sym("shl"),
+                                                    sym("n"),
+                                                    [
+                                                        sym("select"),
+                                                        [sym("=="), sym("sub"), 136],
+                                                        3,
+                                                        [sym("select"), [sym("=="), sym("sub"), 184], 2, 0]
+                                                    ]
+                                                ]
+                                            ]
+                                        ],
+                                        [
+                                            sym("tailcall"),
+                                            "rt_w1d_eq_bytes_val",
+                                            [sym("+"), sym("wa"), 11],
+                                            sym("nb"),
+                                            [sym("+"), sym("wb"), 11],
+                                            sym("nb")
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ],
                     [sym("if"), [sym("=="), [sym("and"), [sym("shr"), 98, sym("ta")], 1], 0], [sym("ret"), [None]]],
                     [sym("tailcall"), "rt_equal_slow", sym("a"), sym("b")]
                 ]

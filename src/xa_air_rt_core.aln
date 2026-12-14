@@ -1949,8 +1949,9 @@
 ;; Core pair and list routines rt_b_equal (part 6 of 6 of xa-air-rt-core-list-routines).
 (def- xa-air-rt-core-list-part-6 ()
   '(
-    ;; Frameless equality fast path for identical non-NaN-bearing values, tag mismatches, strings of any length
-    ;; (outside sandbox mode 2), fixnums, symbols, closures, and nil; structural or sandboxed cases tail-call rt_equal_slow.
+    ;; Frameless equality fast path for identical non-NaN-bearing values, tag mismatches, strings of any length and
+    ;; same-subtype i64/i32/u8 vectors (outside sandbox mode 2), fixnums, symbols, closures, and nil; structural or
+    ;; sandboxed cases tail-call rt_equal_slow.
     (routine "rt_b_equal" ((a val) (b val)) -> (val)
       (attrs noguard)
       (let ((wa i64 (val->i64 a))
@@ -2049,6 +2050,16 @@
                         (set! k (+ k 8)))
                       (ret (if (== (load i64 (i64->ptr (+ wa lim)) 14) (load i64 (i64->ptr (+ wb lim)) 14))
                              (true) (nil)))))))))
+          ;; Same-subtype i64-vec (136), i32-vec (184) and u8-vec (248) are equal iff their raw bytes are (the rule
+          ;; rt_w1d_eq_rec applies): one count check, then the frameless SIMD byte compare (count at +3, data at +11).
+          (if (and (== ta 5) (!= (tc-load sandbox) 2))
+            (let ((sub i64 (and (load i64 (i64->ptr wa) -5) 248)))
+              (if (and (== sub (and (load i64 (i64->ptr wb) -5) 248))
+                       (or (== sub 136) (== sub 184) (== sub 248)))
+                (let ((n i64 (load i64 (i64->ptr wa) 3)))
+                  (if (!= n (load i64 (i64->ptr wb) 3)) (ret (nil)))
+                  (let ((nb i64 (shl n (select (== sub 136) 3 (select (== sub 184) 2 0)))))
+                    (tailcall "rt_w1d_eq_bytes_val" (+ wa 11) nb (+ wb 11) nb))))))
           ;; Tags 1, 5, 6 (bitmask (1<<1)|(1<<5)|(1<<6) = 98) need structural equality; tags 0, 3, 4, 7 are unequal.
           (if (== (and (shr 98 ta) 1) 0)
             (ret (nil)))

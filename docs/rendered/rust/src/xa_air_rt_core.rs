@@ -6292,6 +6292,77 @@ fn xa_air_rt_core_list_part_6() -> Val {
                     ],
                     vec![
                         sym("if"),
+                        vec![
+                            sym("and"),
+                            vec![sym("=="), sym("ta"), 5],
+                            vec![sym("!="), vec![sym("tc-load"), sym("sandbox")], 2]
+                        ],
+                        vec![
+                            sym("let"),
+                            vec![
+                                vec![
+                                    sym("sub"),
+                                    sym("i64"),
+                                    vec![sym("and"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("wa")], -5], 248]
+                                ]
+                            ],
+                            vec![
+                                sym("if"),
+                                vec![
+                                    sym("and"),
+                                    vec![
+                                        sym("=="),
+                                        sym("sub"),
+                                        vec![sym("and"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("wb")], -5], 248]
+                                    ],
+                                    vec![
+                                        sym("or"),
+                                        vec![sym("=="), sym("sub"), 136],
+                                        vec![sym("=="), sym("sub"), 184],
+                                        vec![sym("=="), sym("sub"), 248]
+                                    ]
+                                ],
+                                vec![
+                                    sym("let"),
+                                    vec![vec![sym("n"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("wa")], 3]]],
+                                    vec![
+                                        sym("if"),
+                                        vec![sym("!="), sym("n"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("wb")], 3]],
+                                        vec![sym("ret"), vec![None]]
+                                    ],
+                                    vec![
+                                        sym("let"),
+                                        vec![
+                                            vec![
+                                                sym("nb"),
+                                                sym("i64"),
+                                                vec![
+                                                    sym("shl"),
+                                                    sym("n"),
+                                                    vec![
+                                                        sym("select"),
+                                                        vec![sym("=="), sym("sub"), 136],
+                                                        3,
+                                                        vec![sym("select"), vec![sym("=="), sym("sub"), 184], 2, 0]
+                                                    ]
+                                                ]
+                                            ]
+                                        ],
+                                        vec![
+                                            sym("tailcall"),
+                                            "rt_w1d_eq_bytes_val",
+                                            vec![sym("+"), sym("wa"), 11],
+                                            sym("nb"),
+                                            vec![sym("+"), sym("wb"), 11],
+                                            sym("nb")
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ],
+                    vec![
+                        sym("if"),
                         vec![sym("=="), vec![sym("and"), vec![sym("shr"), 98, sym("ta")], 1], 0],
                         vec![sym("ret"), vec![None]]
                     ],

@@ -5571,6 +5571,58 @@ private fun xaAirRtCoreListPart6(): Any? {
                     ),
                     listOf(
                         "if",
+                        listOf("and", listOf("==", "ta", 5L), listOf("!=", listOf("tc-load", "sandbox"), 2L)),
+                        listOf(
+                            "let",
+                            listOf(listOf("sub", "i64", listOf("and", listOf("load", "i64", listOf("i64->ptr", "wa"), -5L), 248L))),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "and",
+                                    listOf("==", "sub", listOf("and", listOf("load", "i64", listOf("i64->ptr", "wb"), -5L), 248L)),
+                                    listOf("or", listOf("==", "sub", 136L), listOf("==", "sub", 184L), listOf("==", "sub", 248L))
+                                ),
+                                listOf(
+                                    "let",
+                                    listOf(listOf("n", "i64", listOf("load", "i64", listOf("i64->ptr", "wa"), 3L))),
+                                    listOf(
+                                        "if",
+                                        listOf("!=", "n", listOf("load", "i64", listOf("i64->ptr", "wb"), 3L)),
+                                        listOf("ret", listOf(null))
+                                    ),
+                                    listOf(
+                                        "let",
+                                        listOf(
+                                            listOf(
+                                                "nb",
+                                                "i64",
+                                                listOf(
+                                                    "shl",
+                                                    "n",
+                                                    listOf(
+                                                        "select",
+                                                        listOf("==", "sub", 136L),
+                                                        3L,
+                                                        listOf("select", listOf("==", "sub", 184L), 2L, 0L)
+                                                    )
+                                                )
+                                            )
+                                        ),
+                                        listOf(
+                                            "tailcall",
+                                            "rt_w1d_eq_bytes_val",
+                                            listOf("+", "wa", 11L),
+                                            "nb",
+                                            listOf("+", "wb", 11L),
+                                            "nb"
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    ),
+                    listOf(
+                        "if",
                         listOf("==", listOf("and", listOf("shr", 98L, "ta"), 1L), 0L),
                         listOf("ret", listOf(null))
                     ),

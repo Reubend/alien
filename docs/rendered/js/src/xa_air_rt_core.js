@@ -5567,6 +5567,73 @@ function xaAirRtCoreListPart6() {
               ]
             ]
           ],
+          [
+            sym("if"),
+            [sym("and"), [sym("=="), sym("ta"), 5n], [sym("!="), [sym("tc-load"), sym("sandbox")], 2n]],
+            [
+              sym("let"),
+              [
+                [
+                  sym("sub"),
+                  sym("i64"),
+                  [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("wa")], -5n], 248n]
+                ]
+              ],
+              [
+                sym("if"),
+                [
+                  sym("and"),
+                  [
+                    sym("=="),
+                    sym("sub"),
+                    [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("wb")], -5n], 248n]
+                  ],
+                  [
+                    sym("or"),
+                    [sym("=="), sym("sub"), 136n],
+                    [sym("=="), sym("sub"), 184n],
+                    [sym("=="), sym("sub"), 248n]
+                  ]
+                ],
+                [
+                  sym("let"),
+                  [[sym("n"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("wa")], 3n]]],
+                  [
+                    sym("if"),
+                    [sym("!="), sym("n"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("wb")], 3n]],
+                    [sym("ret"), [null]]
+                  ],
+                  [
+                    sym("let"),
+                    [
+                      [
+                        sym("nb"),
+                        sym("i64"),
+                        [
+                          sym("shl"),
+                          sym("n"),
+                          [
+                            sym("select"),
+                            [sym("=="), sym("sub"), 136n],
+                            3n,
+                            [sym("select"), [sym("=="), sym("sub"), 184n], 2n, 0n]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      sym("tailcall"),
+                      "rt_w1d_eq_bytes_val",
+                      [sym("+"), sym("wa"), 11n],
+                      sym("nb"),
+                      [sym("+"), sym("wb"), 11n],
+                      sym("nb")
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
           [sym("if"), [sym("=="), [sym("and"), [sym("shr"), 98n, sym("ta")], 1n], 0n], [sym("ret"), [null]]],
           [sym("tailcall"), "rt_equal_slow", sym("a"), sym("b")]
         ]
