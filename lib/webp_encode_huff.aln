@@ -809,10 +809,10 @@
                                  (tok i32-vec) (ntok i64) (gc GroupCodes)) -> str
     (if (and (fx>= (i32-vec-len (groupcodes-g gc)) 280) (fx>= (i32-vec-len (groupcodes-r gc)) 256)
              (fx>= (i32-vec-len (groupcodes-b gc)) 256) (fx>= (i32-vec-len (groupcodes-d gc)) 40)
-             (fx<= ntok (i32-vec-len tok)) (fx<= ntok 67108863))
+             (fx>= ntok 0) (fx<= ntok (i32-vec-len tok)) (fx>= wr 0) (fx>= cap 0))
       (let* ((ctab (pack-ctab-noa gc))
              (avail (fxshr (fx- (fx- cap 16) wr) 3)))
-        (if (or (fx<= avail 0) (fx< (i32-vec-len ctab) 832))
+        (if (or (fx<= avail 0) (fx> ntok 67108863) (fx> cap 17179869183) (fx< (i32-vec-len ctab) 832))
           (emit-tok-op-safe out wr cap bb nb tok ctab 0 ntok)
           (emit-tok-op-fast out wr bb nb tok ctab 0 (if (fx< avail ntok) avail ntok)
                             (fxor (fxshl cap 26) ntok))))
