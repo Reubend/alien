@@ -1353,14 +1353,15 @@
 
 ;; Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 (def xar-cpp-render-andor (hn args env stbl)
-  (cond
-    ((not (pairp args)) (if (equal hn "and") "true" "nullptr"))
-    ((not (pairp (cdr args))) (xar-cpp-render-expr (car args) env stbl))
-    (t
-     (let* ((stbl-in (xar-cpp-stbl-in-fn stbl))
-            (bt-in (xar-cpp-andor-bt-start (cdr args) env stbl-in 1 0))
-            (bt-start (if (and (fx= bt-in 1) (xar-cpp-static-bool-p (car args) env stbl)) 0 bt-in)))
-       (xar-cpp-andor-collect hn (if (equal hn "and") "al_and" "al_or") args env stbl 0 bt-start nil)))))
+  (let ((fargs (xar-flatten-andor-args hn args env)))
+    (cond
+      ((not (pairp fargs)) (if (equal hn "and") "true" "nullptr"))
+      ((not (pairp (cdr fargs))) (xar-cpp-render-expr (car fargs) env stbl))
+      (t
+       (let* ((stbl-in (xar-cpp-stbl-in-fn stbl))
+              (bt-in (xar-cpp-andor-bt-start (cdr fargs) env stbl-in 1 0))
+              (bt-start (if (and (fx= bt-in 1) (xar-cpp-static-bool-p (car fargs) env stbl)) 0 bt-in)))
+         (xar-cpp-andor-collect hn (if (equal hn "and") "al_and" "al_or") fargs env stbl 0 bt-start nil))))))
 
 ;; Map Alien arithmetic, bitwise, and comparison primitives to their corresponding C++20 infix operator tokens.
 (def xar-cpp-infix-op (hn)
@@ -2149,7 +2150,13 @@
 ;; Render constructors and compound expressions, falling back to scoped user calls.
 (def- xar-cpp-render-compound-call (expr (hn str) args (n i64) env stbl) -> str
   (xar-cge-m-cond hn n (xar-cpp-m-call args env stbl)
-    ("al_cons" 2 "cons")
+    ((and (equal hn "cons") (fx= n 2))
+     (bind (cnt hs tail) (xar-peel-cons-chain expr env nil 0)
+       (if (fx>= cnt 16)
+         (xar-wrap-cons-chain "al_cons(" ", " ")"
+           (xar-cpp-render-expr-list hs env stbl nil)
+           (xar-cpp-render-expr tail env stbl))
+         (xar-cpp-m-call "al_cons(" ")" args env stbl))))
     ("al_head" 1 "car")
     ("al_tail" 1 "cdr")
     (("al_head(al_tail(" "))") 1 "cadr")
@@ -2256,7 +2263,10 @@
       ((equal hn "->>")
        (xar-cpp-render-expr (xar-desugar-thread args env) env stbl))
       ((equal hn "__xa_vec_lit")
-       (xar-fmt-delim "std::vector<AlVal>{" "}" (xar-cpp-render-expr-list args env stbl nil) "  " t 88))
+       (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+         (if (fx>= cnt 2)
+           (xar-repeat-wrap "std::vector<AlVal>{" "}" cnt (xar-cpp-render-expr inner env stbl))
+           (xar-fmt-delim "std::vector<AlVal>{" "}" (xar-cpp-render-expr-list args env stbl nil) "  " t 88))))
       ((xar-str-eq2 hn "and" "or")
        (xar-cpp-render-andor hn args env stbl))
       ("al_eq" 2 "eq")
@@ -2307,7 +2317,10 @@
           (xar-cpp-render-adt-lit raw nil env stbl))
          (t (xar-cpp-env-lookup raw env stbl)))))
     ((vecp expr)
-     (xar-fmt-delim "std::vector<AlVal>{" "}" (xar-cpp-render-expr-list (xar-vec-to-list expr) env stbl nil) "  " t 88))
+     (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+       (if (fx>= cnt 2)
+         (xar-repeat-wrap "std::vector<AlVal>{" "}" cnt (xar-cpp-render-expr inner env stbl))
+         (xar-fmt-delim "std::vector<AlVal>{" "}" (xar-cpp-render-expr-list (xar-vec-to-list expr) env stbl nil) "  " t 88))))
     ((pairp expr)
      (let ((hd (car expr)))
        (if (symbolp hd)

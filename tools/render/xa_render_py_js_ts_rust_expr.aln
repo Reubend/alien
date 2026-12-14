@@ -291,12 +291,12 @@
 
 ;; Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 (def xar-render-andor (hn args env stbl lang)
-  (cond
-    ((not (pairp args)) (if (equal hn "and") (xar-lit-true lang) (xar-lit-nil lang)))
-    ((not (pairp (cdr args))) (xar-render-expr (car args) env stbl lang))
-    (t
-     (xar-render-andor-collect hn args env stbl lang 0
-       (xar-andor-bool-tail-start args env 0 -1) nil))))
+  (let ((fargs (xar-flatten-andor-args hn args env)))
+    (cond
+      ((not (pairp fargs)) (if (equal hn "and") (xar-lit-true lang) (xar-lit-nil lang)))
+      ((not (pairp (cdr fargs))) (xar-render-expr (car fargs) env stbl lang))
+      (t
+       (xar-render-andor-collect hn fargs env stbl lang 0 (xar-andor-bool-tail-start fargs env 0 -1) nil)))))
 
 ;; Wrap a rendered integer expression to the 61-bit fixnum range.
 (def xar-fx-wrap (s) (cat "al_wrap(" s ")"))
@@ -650,9 +650,8 @@
     (xar-fold-cons-pair (cdr ritems)
       (cat "cons(" (car ritems) ", " tail-str ")"))))
 
-;; Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
-;; dotted pair) into host syntax.
-(def xar-render-quote (q lang)
+;; Render a scalar quoted Alien datum into Py/JS/TS/Rust syntax.
+(def- xar-render-quote-atom (q lang) -> str
   (cond
     ((null q) (xar-lit-nil lang))
     ((eq q t) (xar-lit-true lang))
@@ -660,13 +659,18 @@
     ((f64p q) (xar-f64-lit q lang))
     ((stringp q) (xar-escape-str q))
     ((symbolp q) (cat "sym(" (xar-escape-str (str q)) ")"))
-    ((vecp q)
-     (xar-render-quote-list (xar-vec-to-list q) lang nil))
-    ((pairp q)
-     (if (and (symbolp (car q)) (eq (car q) '__xa_vec_lit))
-       (xar-render-quote-list (cdr q) lang nil)
-       (xar-render-quote-list q lang nil)))
     (t (xar-escape-str (format-sexp q)))))
+
+;; Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
+;; dotted pair) into host syntax iteratively without stack overflow or O(D^3) indentation blowup.
+(def xar-render-quote (q lang)
+  (let* ((opn (if (equal lang "rust") "vec![" "["))
+         (u (xar-lang-unit lang))
+         (cfg (vec opn "]" opn "]" (cat opn "]") 'cons "cons(" ", " ")")))
+    (xar-render-quote-iter q
+      (lambda (a) (xar-render-quote-atom a lang))
+      (lambda (items _is-vec) (xar-fmt-delim opn "]" items u nil 100))
+      cfg)))
 
 ;; Render a quasiquoted list into host list/vec syntax, expanding top-level splices as `*expr`/`...expr`
 ;; in Py/JS/TS or `unquote_splicing(expr)` in Rust and improper tails via `cons(...)`.
@@ -1521,8 +1525,18 @@
       ((equal hn "->>")
        (xar-render-expr (xar-desugar-thread args env) env stbl lang))
       ((equal hn "__xa_vec_lit")
-       (let ((inner (string-join (xar-render-expr-list args env stbl lang nil) ", ")))
-         (if (equal lang "rust") (cat "vec![" inner "]") (cat "[" inner "]"))))
+       (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+         (if (fx>= cnt 2)
+           (xar-repeat-wrap (if (equal lang "rust") "vec![" "[") "]" cnt (xar-render-expr inner env stbl lang))
+           (let ((inner-s (string-join (xar-render-expr-list args env stbl lang nil) ", ")))
+             (if (equal lang "rust") (cat "vec![" inner-s "]") (cat "[" inner-s "]"))))))
+      ((and (equal hn "cons") (fx= n 2) (null (get (xar-env-rmap env) "cons")))
+       (bind (cnt hs tail) (xar-peel-cons-chain expr env nil 0)
+         (if (fx>= cnt 16)
+           (xar-wrap-cons-chain "cons(" ", " ")"
+             (xar-render-expr-list hs env stbl lang nil)
+             (xar-render-expr tail env stbl lang))
+           (xar-render-primitive-call expr hd hn args n env stbl lang))))
       ((xar-str-eq2 hn "and" "or") (xar-render-andor hn args env stbl lang))
       ((and (equal hn "eq") (fx= n 2)) (xar-pjtr-m-call-list "al_eq" args env stbl lang))
       ((and (equal hn "equal") (fx= n 2) (or (equal lang "py") (xar-str-eq2 lang "js" "ts")))
@@ -1740,8 +1754,11 @@
              (cat vname "()"))))
        (xar-env-lookup-in (str expr) env stbl lang)))
     ((vecp expr)
-     (let ((vals (xar-render-expr-list (xar-vec-to-list expr) env stbl lang nil)))
-       (xar-fmt-delim (if (equal lang "rust") "vec![" "[") "]" vals (xar-lang-unit lang) nil 100)))
+     (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+       (if (fx>= cnt 2)
+         (xar-repeat-wrap (if (equal lang "rust") "vec![" "[") "]" cnt (xar-render-expr inner env stbl lang))
+         (let ((vals (xar-render-expr-list (xar-vec-to-list expr) env stbl lang nil)))
+           (xar-fmt-delim (if (equal lang "rust") "vec![" "[") "]" vals (xar-lang-unit lang) nil 100)))))
     ((pairp expr)
      (let ((hd (car expr)))
        (if (symbolp hd)

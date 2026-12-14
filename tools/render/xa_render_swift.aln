@@ -571,8 +571,8 @@
      (xar-sw-render-quote-list (cdr xs) (cons (xar-sw-render-quote (car xs)) acc)))
     (t (xar-sw-fold-cons acc (xar-sw-render-quote xs)))))
 
-;; Render quoted Alien data into idiomatic Swift literals (`nil`, `true`, numbers, strings, arrays).
-(def xar-sw-render-quote (q) -> str
+;; Render a scalar quoted Alien datum into Swift syntax.
+(def- xar-sw-render-quote-atom (q) -> str
   (cond
     ((null q) "nil")
     ((eq q t) "true")
@@ -580,12 +580,15 @@
     ((f64p q) (xar-sw-f64-lit q))
     ((stringp q) (xar-sw-escape-str q))
     ((symbolp q) (xar-sw-escape-str (str q)))
-    ((vecp q) (xar-sw-render-quote-list (xar-vec-to-list q) nil))
-    ((pairp q)
-     (if (and (symbolp (car q)) (eq (car q) '__xa_vec_lit))
-       (xar-sw-render-quote-list (cdr q) nil)
-       (xar-sw-render-quote-list q nil)))
     (t (xar-sw-escape-str (format-sexp q)))))
+
+;; Render quoted Alien data into idiomatic Swift literals iteratively without stack overflow or O(D^3) blowup.
+(def xar-sw-render-quote (q) -> str
+  (let ((cfg (vec "[" "]" "[" "]" "[]" 'cons "(" ", " ")")))
+    (xar-render-quote-iter q
+      xar-sw-render-quote-atom
+      (lambda (items _is-vec) (xar-fmt-delim "[" "]" items "    " nil 96))
+      cfg)))
 
 ;; Parenthesize a Swift subexpression when spaces or a leading unary minus could change operator precedence.
 (def xar-sw-wrap-recv ((s str)) -> str
@@ -659,7 +662,7 @@
            (cat (xar-sw-wrap-recv (xar-sw-render-expr (cadr inner) env stbl)) " != nil")
            (cat "!" (xar-sw-wrap-recv (xar-sw-render-cond inner env stbl))))))
       ((and (not local) (xar-str-eq2 hn "and" "or") (fx>= n 2))
-       (xar-fmt-bin-chain (xar-sw-render-cond-list args env stbl nil)
+       (xar-fmt-bin-chain (xar-sw-render-cond-list (xar-flatten-andor-args hn args env) env stbl nil)
          (if (equal hn "and") "&&" "||") "    " 96))
       (t
        (let ((s (xar-sw-render-expr expr env stbl)))
@@ -924,11 +927,12 @@
 (def- xar-sw-render-std-builtin ((hn str) args (n i64) env stbl)
   (cond
     ((xar-str-eq2 hn "and" "or")
-     (cond
-       ((not (pairp args)) (if (equal hn "and") "true" "false"))
-       ((or (fx= n 1) (not (pairp (cdr args)))) (xar-sw-render-expr (car args) env stbl))
-       (t (xar-fmt-bin-chain (xar-sw-render-cond-list args env stbl nil)
-            (if (equal hn "and") "&&" "||") "    " 96))))
+     (let ((fargs (xar-flatten-andor-args hn args env)))
+       (cond
+         ((not (pairp fargs)) (if (equal hn "and") "true" "false"))
+         ((not (pairp (cdr fargs))) (xar-sw-render-expr (car fargs) env stbl))
+         (t (xar-fmt-bin-chain (xar-sw-render-cond-list fargs env stbl nil)
+              (if (equal hn "and") "&&" "||") "    " 96)))))
     ((and (equal hn "not") (fx= n 1)) (xar-sw-render-cond (cons 'not args) env stbl))
     ((and (equal hn "null") (fx= n 1)) (cat (xar-sw-wrap-recv (xar-sw-render-expr (car args) env stbl)) " == nil"))
     ((or (equal hn "string-append") (equal hn "cat") (equal hn "str-cat"))
@@ -951,11 +955,21 @@
     ((and (equal hn "f64-trunc") (fx= n 1))
      (cat (xar-sw-wrap-recv (xar-sw-render-expr (car args) env stbl)) ".rounded(.towardZero)"))
     ((and (equal hn "cons") (fx= n 2))
-     (cat "(" (xar-sw-render-expr (car args) env stbl) ", " (xar-sw-render-expr (cadr args) env stbl) ")"))
+     (bind (cnt hs tail) (xar-peel-cons-chain (cons 'cons args) env nil 0)
+       (if (fx>= cnt 16)
+         (xar-wrap-cons-chain "(" ", " ")"
+           (xar-sw-render-expr-list hs env stbl nil)
+           (xar-sw-render-expr tail env stbl))
+         (cat "(" (xar-sw-render-expr (car args) env stbl) ", " (xar-sw-render-expr (cadr args) env stbl) ")"))))
     ((and (equal hn "car") (fx= n 1)) (cat (xar-sw-wrap-recv (xar-sw-render-expr (car args) env stbl)) ".0"))
     ((and (equal hn "cdr") (fx= n 1)) (cat (xar-sw-wrap-recv (xar-sw-render-expr (car args) env stbl)) ".1"))
     ((and (equal hn "list") (fx= n 0)) "[]")
-    ((or (equal hn "list") (equal hn "vec") (equal hn "__xa_vec_lit"))
+    ((equal hn "__xa_vec_lit")
+     (bind (cnt inner) (xar-peel-singleton-vec (cons '__xa_vec_lit args) 0)
+       (if (fx>= cnt 2)
+         (xar-repeat-wrap "[" "]" cnt (xar-sw-render-expr inner env stbl))
+         (xar-fmt-delim "[" "]" (xar-sw-render-expr-list args env stbl nil) "    " nil 96))))
+    ((or (equal hn "list") (equal hn "vec"))
      (xar-fmt-delim "[" "]" (xar-sw-render-expr-list args env stbl nil) "    " nil 96))
     ((and (equal hn "make-map") (fx= n 0)) "[:]")
     ((equal hn "map") (xar-sw-render-map-expr args env stbl))
@@ -1084,7 +1098,10 @@
              (xar-sw-env-lookup raw env stbl)))
          (xar-sw-env-lookup raw env stbl))))
     ((vecp expr)
-     (xar-fmt-delim "[" "]" (xar-sw-render-expr-list (xar-vec-to-list expr) env stbl nil) "    " nil 96))
+     (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+       (if (fx>= cnt 2)
+         (xar-repeat-wrap "[" "]" cnt (xar-sw-render-expr inner env stbl))
+         (xar-fmt-delim "[" "]" (xar-sw-render-expr-list (xar-vec-to-list expr) env stbl nil) "    " nil 96))))
     ((pairp expr)
      (if (symbolp (car expr))
        (xar-sw-render-builtin-expr expr env stbl)

@@ -42,10 +42,20 @@
         (cons id (vec (fx+ id 1) (put (at st 1) id desc) (put tc key id)
                       (at st 3) (at st 4) (at st 5) (at st 6) (at st 7) (xan-st-evs st) (xan-st-mode st)))))))
 
+;; Return true when `lin` already occurs within the top `k` linear hypotheses of `hs`.
+(def- xan-le-recent-p ((hs (list any)) (lin any) (k i64)) -> bool
+  (cond
+    ((or (null hs) (fx<= k 0)) nil)
+    ((equal (car hs) lin) t)
+    (t (xan-le-recent-p (cdr hs) lin (fx- k 1)))))
+
 ;; Conjoin a canonical linear inequality hypothesis (lin <= 0) onto a symbolic path state.
 (def xan-st-add-le (st lin)
-  (vec (at st 0) (at st 1) (at st 2) (cons lin (at st 3))
-       (at st 4) (at st 5) (at st 6) (at st 7) (xan-st-evs st) (xan-st-mode st)))
+  (let ((hs (at st 3)))
+    (if (xan-le-recent-p hs lin 8)
+      st
+      (vec (at st 0) (at st 1) (at st 2) (cons lin hs)
+           (at st 4) (at st 5) (at st 6) (at st 7) (xan-st-evs st) (xan-st-mode st)))))
 
 ;; Conjoin an exact integer equality (lin = 0) as both lin <= 0 and -lin <= 0.
 (def xan-st-add-eq-int (st lin)

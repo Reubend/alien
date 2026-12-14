@@ -831,8 +831,8 @@
      (xar-go-fold-cons acc (xar-go-render-quote xs)))))
 
 (xar-cge-m-twin
-  ;; Render quoted Alien data into Go/C++20 literals (nil, `true`, symbols, vectors, or dotted cons pairs).
-  (def xar-L-render-quote (q)
+  ;; Render a scalar quoted Alien datum into Go/C++20 syntax.
+  (def- xar-L-render-quote-atom (q) -> str
     (cond
       ((null q) (xar-L-pick "nil" "nullptr"))
       ((eq q t) "true")
@@ -840,12 +840,21 @@
       ((f64p q) (xar-L-f64-lit q))
       ((stringp q) (xar-L-escape-str q))
       ((symbolp q) (cat (xar-L-pick "alSym(" "al_sym(") (xar-L-escape-str (str q)) ")"))
-      ((vecp q) (xar-L-render-quote-list (xar-vec-to-list q) nil))
-      ((pairp q)
-       (if (and (symbolp (car q)) (eq (car q) '__xa_vec_lit))
-         (xar-L-render-quote-list (cdr q) nil)
-         (xar-L-render-quote-list q nil)))
       (t (xar-L-escape-str (format-sexp q))))))
+
+(xar-cge-m-twin
+  ;; Render quoted Alien data into Go/C++20 literals iteratively without stack overflow or O(D^3) blowup.
+  (def xar-L-render-quote (q)
+    (let* ((opn (xar-L-pick "[]any{" "sexp("))
+           (cls (xar-L-pick "}" ")"))
+           (u (xar-L-pick "\t" "  "))
+           (tr (xar-L-pick t nil))
+           (lim (xar-L-pick 96 88))
+           (cfg (vec opn cls opn cls (cat opn cls) 'cons (xar-L-pick "alCons(" "al_cons(") ", " ")")))
+      (xar-render-quote-iter q
+        xar-L-render-quote-atom
+        (lambda (items _is-vec) (xar-fmt-delim opn cls items u tr lim))
+        cfg))))
 
 ;; Render a quasiquoted list via `alList(...)` or `alCons` chains while threading quasiquote nesting depth.
 (def xar-go-render-qq-list (xs env stbl depth acc)
@@ -968,12 +977,13 @@
 
 ;; Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 (def xar-go-render-andor (hn args env stbl)
-  (cond
-    ((not (pairp args)) (if (equal hn "and") "true" "nil"))
-    ((not (pairp (cdr args))) (xar-go-render-expr (car args) env stbl))
-    (t
-     (xar-go-andor-collect hn (if (equal hn "and") "alAnd" "alOr") args env stbl 0
-       (xar-andor-bool-tail-start args env 0 -1) nil))))
+  (let ((fargs (xar-flatten-andor-args hn args env)))
+    (cond
+      ((not (pairp fargs)) (if (equal hn "and") "true" "nil"))
+      ((not (pairp (cdr fargs))) (xar-go-render-expr (car fargs) env stbl))
+      (t
+       (xar-go-andor-collect hn (if (equal hn "and") "alAnd" "alOr") fargs env stbl 0
+         (xar-andor-bool-tail-start fargs env 0 -1) nil)))))
 
 ;; Map Alien arithmetic, bitwise, and comparison primitives to their corresponding Go infix operator tokens.
 (def xar-go-infix-op (hn)
@@ -1276,7 +1286,10 @@
       ((equal hn "->>")
        (xar-go-render-expr (xar-desugar-thread args env) env stbl))
       ((equal hn "__xa_vec_lit")
-       (xar-fmt-delim "[]any{" "}" (xar-go-render-expr-list args env stbl nil) "\t" t 96))
+       (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+         (if (fx>= cnt 2)
+           (xar-repeat-wrap "[]any{" "}" cnt (xar-go-render-expr inner env stbl))
+           (xar-fmt-delim "[]any{" "}" (xar-go-render-expr-list args env stbl nil) "\t" t 96))))
       ((xar-str-eq2 hn "and" "or")
        (xar-go-render-andor hn args env stbl))
       ("alEq" 2 "eq")
@@ -1325,7 +1338,13 @@
       ("alStr" 1 "str" "number-to-string" "symbol-to-string" "f64->str")
       ("alSym" 1 "string-to-symbol" "sym")
       ("alInt" 1 "int" "string-to-number" "f64->int")
-      ("alCons" 2 "cons")
+      ((and (equal hn "cons") (fx= n 2))
+       (bind (cnt hs tail) (xar-peel-cons-chain expr env nil 0)
+         (if (fx>= cnt 16)
+           (xar-wrap-cons-chain "alCons(" ", " ")"
+             (xar-go-render-expr-list hs env stbl nil)
+             (xar-go-render-expr tail env stbl))
+           (xar-go-m-call "alCons(" ")" args env stbl))))
       ((and (equal hn "car") (fx= n 1))
        (let ((pacc (xar-t15-go-pair-field-access hn (car args) env stbl)))
          (if (not (null pacc)) pacc (cat "alHead(" (xar-go-render-expr (car args) env stbl) ")"))))
@@ -1401,7 +1420,10 @@
        (cat (xar-go-adt-vname (str expr) env stbl (xar-env-kw env)) "{}")
        (xar-go-env-lookup (str expr) env stbl)))
     ((vecp expr)
-     (xar-fmt-delim "[]any{" "}" (xar-go-render-expr-list (xar-vec-to-list expr) env stbl nil) "\t" t 96))
+     (bind (cnt inner) (xar-peel-singleton-vec expr 0)
+       (if (fx>= cnt 2)
+         (xar-repeat-wrap "[]any{" "}" cnt (xar-go-render-expr inner env stbl))
+         (xar-fmt-delim "[]any{" "}" (xar-go-render-expr-list (xar-vec-to-list expr) env stbl nil) "\t" t 96))))
     ((pairp expr)
      (let ((hd (car expr)))
        (if (symbolp hd)
