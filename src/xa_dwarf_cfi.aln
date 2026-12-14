@@ -487,10 +487,6 @@
 (def xa-dwc-st-with-csm (st m)
   (fxor (fxand st 292733975779082239) (fxshl (fxand m 63) 52)))
 
-;; State `st` with all callee-saved registers marked saved (`on`) or cleared.
-(def xa-dwc-st-with-cs (st on)
-  (xa-dwc-st-with-csm st (if on 63 0)))
-
 ;; Weak copy of a state.
 (def xa-dwc-st-weak (st) (fxor st 288230376151711744))
 

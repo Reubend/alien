@@ -1,13 +1,6 @@
-% [Alien pure view (erlang) | 164 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 157 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_l_special_c0_p/1, xa_air_l_wide_call_form/2, xa_air_l_eval_call/6, xa_air_l_eval_call_literal/10, xa_air_l_eval_call_control/10, xa_air_l_eval_call_region/9, xa_air_l_eval_call_planned/10, xa_air_l_send_move_kind/3, xa_air_l_fbip_var_p/4, xa_air_l_nth_or_nil/2, xa_air_l_st_set_fbip_at/3, xa_air_l_uniq_key/2, xa_air_l_uniq_pend/3, xa_air_l_uniq_bind/3, xa_air_l_refine_own_copy/4, xa_air_l_uniq_sym_base/3, xa_air_l_uniq_fresh_base/2, xa_air_l_ro_upd_idx/2, xa_air_l_ro_upd_base/1, xa_air_l_uniq_upd_idx/2, xa_air_l_uniq_expr_base/3, xa_air_l_apply_vec_p/4, xa_air_l_uniq_call_base/2, xa_air_l_st_inherit_uret/2, xa_air_l_fbip_upd_lbl/4, xa_air_l_fbip_bind_map/3, xa_air_l_cmod_fbip_pnames_loop/5, xa_air_l_ap_sym/2, xa_air_l_ap_names/4, xa_air_l_ap_binds/3, xa_air_l_ap_tail_expr/2, xa_air_l_ap_elems/4, xa_air_l_ap_pairs/4, xa_air_l_ap_clause/4, xa_air_l_ap_clauses/6, xa_air_l_apply_dispatch/3, xa_air_l_apply_spread_p/3, xa_air_l_apply_spread_args/2, xa_air_l_fnsigs_retmap_keys/3, xa_air_l_fnsigs_to_retmap/1, xa_air_l_builtin_sym_p/1, xa_air_l_eval/6, xa_air_l_cont_term_pass_p/1, xa_air_l_emit_plain_vec_p/5, xa_air_l_emit_raw_struct_p/8, xa_air_l_cont/3, xa_air_l_params_add_nil_facts/2, xa_air_l_reg_params_vt/5, xa_air_l_reg_dsts_vt/8, xa_air_l_reg_insts_vt/7, xa_air_l_build_blks_loop/9, xa_air_l_seed_param_env/3, xa_air_l_has_nonnil_p/1, xa_air_l_emit_param_guards_loop/4, xa_air_l_bind_body_params_loop/4, xa_air_l_params_have_facts_p/1, xa_air_l_copy_param_facts/3, xa_air_l_rcc_param_specs/3, xa_air_l_rcc_bp_specs/3, xa_air_l_rcc_box_names/4, xa_air_l_rcc_emit_boxes/4, xa_air_l_rcc_conv_args/4, xa_air_l_rcc_cur_rty/1, xa_air_l_lower_def/2, xa_air_l_def_fn_attrs/2, xa_air_l_lower_defs_loop/3, xa_air_l_s1_err_p/1, xa_air_l_s1_push_binds/2, xa_air_l_s1_pure_p/1, xa_air_l_s1_mentions_p/2, xa_air_l_s1_peel/2, xa_air_l_s1_wrap/2, xa_air_l_s1_mask/3, xa_air_l_s1_pick/3, xa_air_l_s1_names/2, xa_air_l_s1_col/3, xa_air_l_s1_plan/7, xa_air_l_s1_env_vals/3, xa_air_l_s1_specs/4, xa_air_l_s1_km_copy/3, xa_air_l_s1_own_copy/4, xa_air_l_s1_rebind/3, xa_air_l_s1_open/6, xa_air_l_s1_pick_set/3, xa_air_l_s1_verbatim_p/3, xa_air_l_s1_self_jump/4, xa_air_l_s1_mark_hdr/2, xa_air_l_s1_mark_loop/3, xa_air_l_op_local_eff/8, xa_air_l_scan_insts_eff/8, xa_air_l_scan_blks_eff/8, xa_air_l_term_succs/3, xa_air_l_catch_succs/5, xa_air_l_blk_succs/2, xa_air_l_has_back_edge_dfs/5, xa_air_l_has_back_edge_fast_p/2, xa_air_l_fn_local_info/3, xa_air_l_build_fn_map/2, xa_air_l_collect_local_infos/4, xa_air_l_build_leff_adj/3, xa_air_l_has_str_p/2, xa_air_l_tarjan_pop_scc/4, xa_air_l_scc_callees_eff/3, xa_air_l_scc_compute_eff/5, xa_air_l_scc_store_eff/3, xa_air_l_tarjan_dfs/9, xa_air_l_tarjan_outer/9, xa_air_l_apply_effs/3, xa_air_l_fix_effects_opts/2, xa_air_l_fix_effects/1, xa_air_l_ext_marshal_one/3, xa_air_l_lower_ffi_cb/5, xa_air_l_seed_cb_tbl/3, xa_air_l_cb_data_tbl/1, xa_air_l_ext_marshal_args/5, xa_air_l_ext_emit_call/4, xa_air_l_ext_emit_cleanups/2, xa_air_l_ext_unmarshal_ret/3, xa_air_l_has_extern_c_sigs_loop/2, xa_air_l_has_extern_c_sigs_p/1, xa_air_l_cmod_add_externs/2, xa_air_lower_mod_forms_ext/5, xa_air_l_lower_mod_forms_opts/4]).
-
-%% True when leading byte `c0` can begin a special form dispatched by `xa-air-l-eval-call`.
-xa_air_l_special_c0_p(C0) ->
-    ((C0 =:= 45) orelse
-        ((C0 >= 95) andalso
-            (C0 =< 119) andalso
-            (((26174493 bsr (al_wrap((C0 - 95)) band 63)) band 1) =:= 1))).
+-export([xa_air_l_wide_call_form/2, xa_air_l_eval_call/6, xa_air_l_eval_call_literal/10, xa_air_l_eval_call_control/10, xa_air_l_eval_call_region/9, xa_air_l_eval_call_planned/10, xa_air_l_send_move_kind/3, xa_air_l_fbip_var_p/4, xa_air_l_nth_or_nil/2, xa_air_l_st_set_fbip_at/3, xa_air_l_uniq_key/2, xa_air_l_uniq_pend/3, xa_air_l_uniq_bind/3, xa_air_l_refine_own_copy/4, xa_air_l_uniq_sym_base/3, xa_air_l_uniq_fresh_base/2, xa_air_l_ro_upd_idx/2, xa_air_l_ro_upd_base/1, xa_air_l_uniq_upd_idx/2, xa_air_l_uniq_expr_base/3, xa_air_l_apply_vec_p/4, xa_air_l_uniq_call_base/2, xa_air_l_st_inherit_uret/2, xa_air_l_fbip_upd_lbl/4, xa_air_l_fbip_bind_map/3, xa_air_l_cmod_fbip_pnames_loop/5, xa_air_l_ap_sym/2, xa_air_l_ap_names/4, xa_air_l_ap_binds/3, xa_air_l_ap_tail_expr/2, xa_air_l_ap_elems/4, xa_air_l_ap_pairs/4, xa_air_l_ap_clause/4, xa_air_l_ap_clauses/6, xa_air_l_apply_dispatch/3, xa_air_l_apply_spread_p/3, xa_air_l_apply_spread_args/2, xa_air_l_fnsigs_retmap_keys/3, xa_air_l_fnsigs_to_retmap/1, xa_air_l_builtin_sym_p/1, xa_air_l_eval/6, xa_air_l_cont_term_pass_p/1, xa_air_l_emit_plain_vec_p/5, xa_air_l_emit_raw_struct_p/8, xa_air_l_cont/3, xa_air_l_params_add_nil_facts/2, xa_air_l_build_blks_loop/9, xa_air_l_seed_param_env/3, xa_air_l_has_nonnil_p/1, xa_air_l_emit_param_guards_loop/4, xa_air_l_params_have_facts_p/1, xa_air_l_copy_param_facts/3, xa_air_l_rcc_param_specs/3, xa_air_l_rcc_bp_specs/3, xa_air_l_rcc_box_names/4, xa_air_l_rcc_emit_boxes/4, xa_air_l_rcc_conv_args/4, xa_air_l_rcc_cur_rty/1, xa_air_l_lower_def/2, xa_air_l_def_fn_attrs/2, xa_air_l_lower_defs_loop/3, xa_air_l_s1_err_p/1, xa_air_l_s1_push_binds/2, xa_air_l_s1_pure_p/1, xa_air_l_s1_mentions_p/2, xa_air_l_s1_peel/2, xa_air_l_s1_wrap/2, xa_air_l_s1_mask/3, xa_air_l_s1_pick/3, xa_air_l_s1_names/2, xa_air_l_s1_col/3, xa_air_l_s1_plan/7, xa_air_l_s1_env_vals/3, xa_air_l_s1_specs/4, xa_air_l_s1_km_copy/3, xa_air_l_s1_own_copy/4, xa_air_l_s1_rebind/3, xa_air_l_s1_open/6, xa_air_l_s1_pick_set/3, xa_air_l_s1_verbatim_p/3, xa_air_l_s1_self_jump/4, xa_air_l_s1_mark_hdr/2, xa_air_l_s1_mark_loop/3, xa_air_l_op_local_eff/8, xa_air_l_scan_insts_eff/8, xa_air_l_scan_blks_eff/8, xa_air_l_term_succs/3, xa_air_l_catch_succs/5, xa_air_l_blk_succs/2, xa_air_l_has_back_edge_dfs/5, xa_air_l_has_back_edge_fast_p/2, xa_air_l_fn_local_info/3, xa_air_l_build_fn_map/2, xa_air_l_collect_local_infos/4, xa_air_l_build_leff_adj/3, xa_air_l_has_str_p/2, xa_air_l_tarjan_pop_scc/4, xa_air_l_scc_callees_eff/3, xa_air_l_scc_compute_eff/5, xa_air_l_scc_store_eff/3, xa_air_l_tarjan_dfs/9, xa_air_l_tarjan_outer/9, xa_air_l_apply_effs/3, xa_air_l_fix_effects_opts/2, xa_air_l_ext_marshal_one/3, xa_air_l_lower_ffi_cb/5, xa_air_l_seed_cb_tbl/3, xa_air_l_cb_data_tbl/1, xa_air_l_ext_marshal_args/5, xa_air_l_ext_emit_call/4, xa_air_l_ext_emit_cleanups/2, xa_air_l_ext_unmarshal_ret/3, xa_air_l_has_extern_c_sigs_loop/2, xa_air_l_has_extern_c_sigs_p/1, xa_air_l_cmod_add_externs/2, xa_air_lower_mod_forms_ext/5]).
 
 %% Rewrite a closure call with more than 1030 arguments (past the register + 1024-qword call ABI) into
 %% `(apply f (list a...))`, spelled with the shadow-proof `__xa_b_` builtin aliases.
@@ -3146,85 +3139,6 @@ xa_air_l_params_add_nil_facts(Dsts, Acc) ->
             xa_air_l_params_add_nil_facts(al_cdr(Dsts), al_cons([al_nth(0, D), al_nth(1, D), nil], Acc))
     end.
 
-%% Register a basic block's SSA parameters into the function value table (`valtbl`) and definition-order
-%% list (`valord`).
-xa_air_l_reg_params_vt(Params, BlkId, Valtbl, ValordRev, Vid) ->
-    case (Params =:= nil orelse Params =:= []) of
-        true -> [Valtbl, ValordRev, Vid];
-        false ->
-            P = al_car(Params),
-            Pname = al_nth(0, P),
-            Pty = al_nth(1, P),
-            Pfacts = al_nth(2, P),
-            xa_air_l_reg_params_vt(
-                al_cdr(Params),
-                BlkId,
-                al_put(Valtbl, Pname, [Vid, Pty, Pfacts, BlkId, -1, "param"]),
-                al_cons(Pname, ValordRev),
-                al_wrap((Vid + 1))
-            )
-    end.
-
-%% Register an instruction's SSA destinations into the function value table and definition-order list.
-xa_air_l_reg_dsts_vt(Dsts, Op, Facts, BlkId, Idx, Valtbl, ValordRev, Vid) ->
-    case (Dsts =:= nil orelse Dsts =:= []) of
-        true -> [Valtbl, ValordRev, Vid];
-        false ->
-            D = al_car(Dsts),
-            Dname = al_nth(0, D),
-            Dty = al_nth(1, D),
-            xa_air_l_reg_dsts_vt(
-                al_cdr(Dsts),
-                Op,
-                Facts,
-                BlkId,
-                Idx,
-                al_put(Valtbl, Dname, [Vid, Dty, Facts, BlkId, Idx, Op]),
-                al_cons(Dname, ValordRev),
-                al_wrap((Vid + 1))
-            )
-    end.
-
-%% Iterate over a block's instruction vector to populate `valtbl` and `valord`, inlining the common 0-dst and
-%% 1-dst cases directly without tuple allocation and walking the air-inst spine once for dsts, op and facts.
-xa_air_l_reg_insts_vt(Insts, I, N, BlkId, Valtbl, ValordRev, Vid) ->
-    case (I >= N) of
-        true -> [Valtbl, ValordRev, Vid];
-        false ->
-            Ins = al_at(Insts, I),
-            Dsts = xa_air_inst_dsts(Ins),
-            case (Dsts =:= nil orelse Dsts =:= []) of
-                true -> xa_air_l_reg_insts_vt(Insts, al_wrap((I + 1)), N, BlkId, Valtbl, ValordRev, Vid);
-                false -> Op = xa_air_inst_op(Ins),
-                Facts = xa_air_inst_facts(Ins),
-                case al_null(al_cdr(Dsts)) of
-                    true ->
-                        D = al_car(Dsts),
-                        Dname = al_car(D),
-                        xa_air_l_reg_insts_vt(
-                            Insts,
-                            al_wrap((I + 1)),
-                            N,
-                            BlkId,
-                            al_put(Valtbl, Dname, [Vid, al_car(al_cdr(D)), Facts, BlkId, I, Op]),
-                            al_cons(Dname, ValordRev),
-                            al_wrap((Vid + 1))
-                        );
-                    false ->
-                        St = xa_air_l_reg_dsts_vt(Dsts, Op, Facts, BlkId, I, Valtbl, ValordRev, Vid),
-                        xa_air_l_reg_insts_vt(
-                            Insts,
-                            al_wrap((I + 1)),
-                            N,
-                            BlkId,
-                            al_nth(0, St),
-                            al_nth(1, St),
-                            al_nth(2, St)
-                        )
-                end
-            end
-    end.
-
 %% Drain multi-destination instruction `dsts` into `!map` `valtbl` and `valord-rev`, then resume `xa-air-l-build-blks-u`.
 % local
 % !unique: Valtbl: !map, Blkidx: !map
@@ -3535,22 +3449,6 @@ xa_air_l_emit_param_guards_loop(Params, Pguards, St, ArgAcc) ->
                     )
                 end
             end
-    end.
-
-%% Map original parameter names to post-guard `body_0` SSA parameter names and construct `body_0`'s
-%% block-parameter specs.
-xa_air_l_bind_body_params_loop(Params, Bnames, Env, BparamsAcc) ->
-    case (Params =:= nil orelse Params =:= []) of
-        true -> al_cons(Env, lists:reverse(BparamsAcc));
-        false ->
-            Pnm = al_nth(0, al_car(Params)),
-            Bnm = al_car(Bnames),
-            xa_air_l_bind_body_params_loop(
-                al_cdr(Params),
-                al_cdr(Bnames),
-                xa_sb_put(Pnm, Bnm, Env),
-                al_cons([Bnm, "val", nil], BparamsAcc)
-            )
     end.
 
 %% True when some parameter carries an imported `f64` fact (a closed-world elided guard); such a function keeps a
@@ -4868,10 +4766,6 @@ xa_air_l_fix_effects_opts(Fns, PrivP) ->
     EffM = xa_air_l_tarjan_outer(Infos, al_car(Maps), al_cdr(Maps), #{}, #{}, 0, nil, #{}, #{}),
     xa_air_l_apply_effs(Fns0, EffM, nil).
 
-%% Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
-xa_air_l_fix_effects(Fns) ->
-    xa_air_l_fix_effects_opts(Fns, nil).
-
 %% Marshal one evaluated Alien `val` argument into its raw C-ABI AIR scalar for `call.ext`.
 xa_air_l_ext_marshal_one(V, Ty, St) ->
     case (Ty =:= "i64") of
@@ -5150,10 +5044,6 @@ xa_air_lower_mod_forms_ext(ModName, Forms0, TopFnName, PureCloVerified, ExtSigs)
                     end
             end
     end.
-
-%% Internal wrapper forwarding module-form lowering with no external signatures.
-xa_air_l_lower_mod_forms_opts(ModName, Forms, TopFnName, PureCloVerified) ->
-    xa_air_lower_mod_forms_ext(ModName, Forms, TopFnName, PureCloVerified, nil).
 
 %% Alien semantics helpers
 

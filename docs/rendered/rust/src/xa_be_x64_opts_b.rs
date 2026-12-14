@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 165 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -491,21 +491,6 @@ pub fn xa_be_x64_peephole_sv_ex(ir_list: Val, fr: Val, has_jtbl_p: Val, has_fp_g
         let p4n = xa_be_x64_drop_noop_tmpsave(p4x, fr, safe_slot_min, has_fp_get_p);
         xa_be_x64_dead_slot_stores(p4n, fr, safe_slot_min, has_fp_get_p)
     }
-}
-
-/// Backwards-compatible 9-argument peephole entry point (`mv-ret-p` inferred from TC ops only).
-pub fn xa_be_x64_peephole_sv(ir_list: Val, fr: Val, has_jtbl_p: Val, has_fp_get_p: Val, cmod_in: Val, cmod_out: Val, cold_first: Val, call_arity_m: Val, sv_m: Val) -> Val {
-    xa_be_x64_peephole_sv_ex(ir_list, fr, has_jtbl_p, has_fp_get_p, cmod_in, cmod_out, cold_first, call_arity_m, sv_m, None)
-}
-
-/// Backwards-compatible 8-argument peephole entry point without module-wide `sv-m`.
-pub fn xa_be_x64_peephole_ex(ir_list: Val, fr: Val, has_jtbl_p: Val, has_fp_get_p: Val, cmod_in: Val, cmod_out: Val, cold_first: Val, call_arity_m: Val) -> Val {
-    xa_be_x64_peephole_sv(ir_list, fr, has_jtbl_p, has_fp_get_p, cmod_in, cmod_out, cold_first, call_arity_m, None)
-}
-
-/// Run the x86 peephole with label and frame-slot facts gathered for this function.
-pub fn xa_be_x64_peephole(ir_list: Val, fr: Val, has_jtbl_p: Val, has_fp_get_p: Val) -> Val {
-    xa_be_x64_peephole_ex(ir_list, fr, has_jtbl_p, has_fp_get_p, None, None, None, None)
 }
 
 /// Check whether any instruction in `ir` addresses `[rbp + disp]` with `disp < limit` (O(1) jump-table dispatch).
@@ -1303,11 +1288,6 @@ pub fn xa_be_x64_remap_callee_saved_ex(ir0: Val, fr: Val, clo_self_vids: Val, ha
             }
         }
     }
-}
-
-/// Backwards-compatible 5-argument callee-saved remapper entry point (`mv-ret-p` inferred from TC ops only).
-pub fn xa_be_x64_remap_callee_saved(ir: Val, fr: Val, clo_self_vids: Val, has_fp_get_p: Val, call_arity_m: Val) -> Val {
-    xa_be_x64_remap_callee_saved_ex(ir, fr, clo_self_vids, has_fp_get_p, call_arity_m, None)
 }
 
 /// Return `(cons rmask wmask)` of GPRs read/written by a pure/load/cmp instruction allowed in shrink-wrap hoisted
@@ -2678,134 +2658,6 @@ fn xa_be_x64_sw_fallback(ir: Val, pre_pro: Val, pro: Val, rest: Val, fr: Val, sp
     }
 }
 
-/// Rotation pin: `(t t t t t)` for header-loaded slot kept, exit-only store sunk, and `mov`/`lea rbp` escapes fail closed.
-pub fn xa_be_x64_lr_selftest() -> Val {
-    let a = vec![
-        vec![18, 5],
-        vec![1, 5, 4],
-        vec![20, 0],
-        vec![12, 4, 32],
-        vec![3, 5, -24, 7],
-        vec![4, 6, 10],
-        vec![4, 0, 0],
-        vec![0, 1],
-        vec![2, 2, 5, -24],
-        vec![11, 2, 1],
-        vec![3, 5, -24, 2],
-        vec![22, 2, 6],
-        vec![5, "ge", 2],
-        vec![11, 0, 1],
-        vec![7, 1],
-        vec![0, 2],
-        vec![1, 4, 5],
-        vec![19, 5],
-        vec![21]
-    ];
-    let b = vec![
-        vec![18, 5],
-        vec![1, 5, 4],
-        vec![20, 0],
-        vec![12, 4, 32],
-        vec![4, 6, 10],
-        vec![4, 0, 0],
-        vec![0, 1],
-        vec![1, 2, 7],
-        vec![11, 2, 1],
-        vec![3, 5, -24, 2],
-        vec![22, 2, 6],
-        vec![5, "ge", 2],
-        vec![11, 0, 1],
-        vec![11, 7, 1],
-        vec![7, 1],
-        vec![0, 2],
-        vec![2, 0, 5, -24],
-        vec![1, 4, 5],
-        vec![19, 5],
-        vec![21]
-    ];
-    let c = vec![
-        vec![18, 5],
-        vec![1, 5, 4],
-        vec![20, 0],
-        vec![12, 4, 32],
-        vec![1, 10, 5],
-        vec![4, 6, 10],
-        vec![4, 0, 0],
-        vec![0, 1],
-        vec![3, 5, -24, 7],
-        vec![22, 7, 6],
-        vec![5, "ge", 2],
-        vec![2, 8, 10, -24],
-        vec![23, 0, 8],
-        vec![11, 7, 1],
-        vec![7, 1],
-        vec![0, 2],
-        vec![1, 4, 5],
-        vec![19, 5],
-        vec![21]
-    ];
-    let d = vec![
-        vec![18, 5],
-        vec![1, 5, 4],
-        vec![20, 0],
-        vec![12, 4, 32],
-        vec![14, 10, 5, -8],
-        vec![4, 6, 10],
-        vec![4, 0, 0],
-        vec![0, 1],
-        vec![3, 5, -24, 7],
-        vec![22, 7, 6],
-        vec![5, "ge", 2],
-        vec![2, 8, 10, -16],
-        vec![23, 0, 8],
-        vec![11, 7, 1],
-        vec![7, 1],
-        vec![0, 2],
-        vec![1, 4, 5],
-        vec![19, 5],
-        vec![21]
-    ];
-    let ra = xa_be_x64_liveness_opt_r3(
-        a,
-        xa_be_x64_collect_ref_lbls(a, HashMap::new()),
-        None,
-        None,
-        -1000000000,
-        None
-    );
-    let rb = xa_be_x64_liveness_opt_r3(
-        b,
-        xa_be_x64_collect_ref_lbls(b, HashMap::new()),
-        None,
-        None,
-        -1000000000,
-        None
-    );
-    let rc = xa_be_x64_liveness_opt_r3(
-        c,
-        xa_be_x64_collect_ref_lbls(c, HashMap::new()),
-        None,
-        None,
-        -1000000000,
-        None
-    );
-    let rd = xa_be_x64_liveness_opt_r3(
-        d,
-        xa_be_x64_collect_ref_lbls(d, HashMap::new()),
-        None,
-        None,
-        -1000000000,
-        None
-    );
-    vec![
-        (member(vec![0, ".Llrx_1"], ra)).is_none(),
-        (!((member(vec![5, "l", ".Llrb_1"], member(vec![3, 5, -24, 2], tail(member(vec![3, 5, -24, 2], ra))))).is_none())),
-        (head(tail(member(vec![0, ".Llrx_1"], rb))) == vec![3, 5, -24, 2]),
-        (member(vec![0, ".Llrx_1"], rc)).is_none(),
-        (member(vec![0, ".Llrx_1"], rd)).is_none()
-    ]
-}
-
 /// Early-exit prologue shrink-wrapping with optional single-value 1-call fast-return mini-frame outlining: hoist
 /// straight-line pure entry checks and direct or 1-hop split early-exit branches above `push rbp`, outlining eligible
 /// single-value 1-call fast-return continuations with a minimal zero-callee-save counted GC frame.
@@ -2874,11 +2726,6 @@ pub fn xa_be_x64_shrink_wrap_ex(ir: Val, air_l_fn: Val, fr: Val, fn_lbl: Val, no
         air_l_fn,
         fr
     )
-}
-
-/// Backwards-compatible 5-argument entry point for early-exit prologue shrink-wrapping.
-pub fn xa_be_x64_shrink_wrap(ir: Val, fr: Val, fn_lbl: Val, noguard_p: Val, cmod: Val) -> Val {
-    xa_be_x64_shrink_wrap_ex(ir, None, fr, fn_lbl, noguard_p, None, None, cmod)
 }
 
 /// Collect the label set of the maximal trailing all-cold suffix of `ord` (non-entry `(attrs cold)` blocks only;

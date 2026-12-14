@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 163 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 152 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -17,42 +17,6 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Emit prologue, entry parameter setup, and lowered hot+cold blocks into one AArch64 IR list.
-pub fn xa_be_a64_blk_has_fp_get_p(insts: Val, i: Val, n: Val) -> Val {
-    if (i >= n) {
-        None
-    } else if al_truthy(&({
-        let op = xa_air_inst_op(xa_air_v_inst_at(insts, i));
-        (al_eq(op, sym("l.fp.get")) || (op == "l.fp.get"))
-    })) {
-        true
-    } else {
-        xa_be_a64_blk_has_fp_get_p(insts, al_wrap((i + 1)), n)
-    }
-}
-
-/// Scan all blocks of a function to report `(has-switch-p . has-fp-get-p)`.
-pub fn xa_be_a64_fn_has_jtbl_or_fp_p(blks: Val, i: Val, n: Val, has_sw: Val, has_fp: Val) -> Val {
-    if (i >= n) {
-        cons(has_sw, has_fp)
-    } else {
-        let blk = xa_air_v_blk_at(blks, i);
-        let tm = xa_air_blk_term(blk);
-        let sw1 = if al_truthy(&(has_sw)) {
-            has_sw
-        } else {
-            ((!tm.is_none()) && (xa_be_a64_op_str(xa_air_term_op(tm)) == "switch"))
-        };
-        let insts = xa_air_blk_insts(blk);
-        let fp1 = if al_truthy(&(has_fp)) {
-            has_fp
-        } else {
-            xa_be_a64_blk_has_fp_get_p(insts, 0, xa_air_v_ninsts(insts))
-        };
-        xa_be_a64_fn_has_jtbl_or_fp_p(blks, al_wrap((i + 1)), n, sw1, fp1)
-    }
-}
 
 /// Check whether an AArch64 IR instruction accesses frame-pointer (`x29`) offsets below `limit` (or computes dynamic `x29` offsets).
 pub fn xa_be_a64_ins_fp_below_p(ins: Val, limit: Val) -> Val {
@@ -238,146 +202,6 @@ pub fn xa_be_a64_count_gpr_args_fast(args: Val, g: Val, valtbl: Val) -> Val {
 /// Compute the 8-bit GPR argument register mask `((1 << min(g, 8)) - 1)` for a call's argument operands.
 pub fn xa_be_a64_args_gpr_mask(args: Val, valtbl: Val) -> Val {
     al_wrap((al_wrap((1 << (xa_be_a64_count_gpr_args_fast(args, 0, valtbl) & 63))) - 1))
-}
-
-/// Single-pass per-block scanner collecting vreg use counts, frame staging/call/fp flags, and exact callee GPR masks.
-pub fn xa_be_a64_scan_blk_all(insts: Val, i: Val, n: Val, valtbl: Val, fn_lbl_map: Val, mx: Val, hc: Val, hfp: Val, umap: Val, cmap: Val) -> Val {
-    if (i >= n) {
-        vec![mx, hc, hfp, umap, cmap]
-    } else {
-        let ins = xa_air_v_inst_at(insts, i);
-        let args = xa_air_inst_args(ins);
-        let umap1 = xa_be_a64_count_ops_wl(args, umap);
-        let op = xa_be_a64_op_str(xa_air_inst_op(ins));
-        let c0 = (if (op.len() > 0) { al_at(op, 0) } else { 0 });
-        if (c0 == 108) {
-            let c2 = (if (op.len() > 2) { al_at(op, 2) } else { 0 });
-            if ((c2 == 97) && (op == "l.alloc")) {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, true, hfp, umap1, xa_be_a64_call_use_put(cmap, "rt_alloc", 1))
-            } else if ((c2 == 97) && (op == "l.alloc.fill")) {
-                let cm1 = xa_be_a64_call_use_put(xa_be_a64_call_use_put(cmap, "rt_alloc", 1), "rt_rem_slot", 3);
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, 1), true, hfp, umap1, cm1)
-            } else if ((c2 == 115) && (op == "l.store.wb")) {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, true, hfp, umap1, xa_be_a64_call_use_put(cmap, "rt_rem_slot", 3))
-            } else if ((c2 == 109) && (op == "l.memset")) {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, true, hfp, umap1, cmap)
-            } else if ((c2 == 102) && (op == "l.fp.get")) {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, true, umap1, cmap)
-            } else {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-            }
-        } else if (c0 == 99) {
-            if ((op == "call") || (op == "call.u")) {
-                let flbl = xa_be_a64_fn_lbl(xa_air_v_callee_name(args), fn_lbl_map);
-                let cm1 = xa_be_a64_call_use_put(cmap, flbl, xa_be_a64_args_gpr_mask(tail(args), valtbl));
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, true, hfp, umap1, cm1)
-            } else if ((op == "call.ext") || (op == "call.ext.raw")) {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, true, hfp, umap1, cmap)
-            } else if (op == "call.rt") {
-                let rt_name = xa_air_v_callee_name(args);
-                let var_p = (if stringp(rt_name) { xa_be_a64_rt_variadic_p(rt_name) } else { None });
-                let need = (if al_truthy(&(var_p)) { xa_be_a64_max2(0, al_wrap((xa_list_len(args) - 1))) } else { 0 });
-                let cm1 = if stringp(rt_name) {
-                    xa_be_a64_call_use_put(cmap, rt_name, (if al_truthy(&(var_p)) { 3 } else { xa_be_a64_args_gpr_mask(tail(args), valtbl) }))
-                } else {
-                    cmap
-                };
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, need), true, hfp, umap1, cm1)
-            } else if (op == "call.clo") {
-                let need = xa_be_a64_max2(0, al_wrap((xa_list_len(args) - 1)));
-                let cm1 = xa_be_a64_call_use_put(cmap, "rt_call_clo", 7);
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, need), true, hfp, umap1, cm1)
-            } else {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-            }
-        } else if (c0 == 104) {
-            if (op == "h.mv.call") {
-                let need = xa_be_a64_max2(0, al_wrap((xa_list_len(args) - 1)));
-                let cm1 = xa_be_a64_call_use_put(cmap, "rt_call_clo", 7);
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, need), true, hfp, umap1, cm1)
-            } else if (op == "h.arena.enter") {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, true, hfp, umap1, xa_be_a64_call_use_put(cmap, "rt_arena_enter", 0))
-            } else if (op == "h.arena.exit") {
-                let mv_p = (xa_list_len(xa_air_inst_dsts(ins)) > 1);
-                let need = (if al_truthy(&(mv_p)) { xa_list_len(args) } else { 0 });
-                let cm1 = xa_be_a64_call_use_put(cmap, (if al_truthy(&(mv_p)) { "rt_arena_exit_mv" } else { "rt_arena_exit" }), (if al_truthy(&(mv_p)) { 0 } else { 1 }));
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, need), true, hfp, umap1, cm1)
-            } else if (op == "h.clo.new") {
-                let na = xa_list_len(args);
-                if (na > 1) {
-                    let cm1 = xa_be_a64_call_use_put(xa_be_a64_call_use_put(cmap, "rt_alloc_clo", 15), "rt_rem_slot", 3);
-                    xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, na), true, hfp, umap1, cm1)
-                } else {
-                    xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-                }
-            } else if (op == "h.catch.enter") {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, true, hfp, umap1, cmap)
-            } else {
-                xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-            }
-        } else {
-            xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-        }
-    }
-}
-
-/// Single-pass function scanner returning `(list (list max-stage has-call has-sw has-fp) use-cnt-m call-use-m)`.
-pub fn xa_be_a64_scan_fn_all(blks: Val, i: Val, n: Val, valtbl: Val, fn_lbl_map: Val, mx: Val, hc: Val, hsw: Val, hfp: Val, umap: Val, cmap: Val) -> Val {
-    if (i >= n) {
-        vec![vec![mx, hc, hsw, hfp], umap, cmap]
-    } else {
-        let blk = xa_air_v_blk_at(blks, i);
-        let insts = xa_air_blk_insts(blk);
-        let r1 = xa_be_a64_scan_blk_all(insts, 0, xa_air_v_ninsts(insts), valtbl, fn_lbl_map, mx, hc, hfp, umap, cmap);
-        let mx1 = nth(0, r1);
-        let hc1 = nth(1, r1);
-        let hfp1 = nth(2, r1);
-        let um1 = nth(3, r1);
-        let cm1 = nth(4, r1);
-        let term = xa_air_blk_term(blk);
-        if term.is_none() {
-            xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, hsw, hfp1, um1, cm1)
-        } else {
-            let targs = xa_air_term_args(term);
-            let um2 = xa_be_a64_count_ops_wl(targs, um1);
-            let tm_op = xa_be_a64_op_str(xa_air_term_op(term));
-            let tc0 = (if (tm_op.len() > 0) { al_at(tm_op, 0) } else { 0 });
-            if (tc0 == 116) {
-                if ((tm_op == "tailcall") || (tm_op == "tailcall.u")) {
-                    let flbl = xa_be_a64_fn_lbl(xa_air_v_callee_name(targs), fn_lbl_map);
-                    let cm2 = xa_be_a64_call_use_put(cm1, flbl, xa_be_a64_args_gpr_mask(tail(targs), valtbl));
-                    xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, hsw, hfp1, um2, cm2)
-                } else if (tm_op == "tailcall.clo") {
-                    let tneed = xa_be_a64_max2(0, al_wrap((xa_list_len(targs) - 1)));
-                    let cm2 = xa_be_a64_call_use_put(cm1, "rt_call_clo", 7);
-                    xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx1, tneed), true, hsw, hfp1, um2, cm2)
-                } else if (tm_op == "tailcall.rt") {
-                    let rt_name = xa_air_v_callee_name(targs);
-                    let var_p = (if stringp(rt_name) { xa_be_a64_rt_variadic_p(rt_name) } else { None });
-                    let tneed = (if al_truthy(&(var_p)) { xa_be_a64_max2(0, al_wrap((xa_list_len(targs) - 1))) } else { 0 });
-                    let cm2 = if stringp(rt_name) {
-                        xa_be_a64_call_use_put(cm1, rt_name, (if al_truthy(&(var_p)) { 3 } else { xa_be_a64_args_gpr_mask(tail(targs), valtbl) }))
-                    } else {
-                        cm1
-                    };
-                    xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx1, tneed), true, hsw, hfp1, um2, cm2)
-                } else if (tm_op == "trap") {
-                    let user_p = (pairp(targs) && (xa_be_a64_op_str(xa_air_v_op_arg1(head(targs))) == "user"));
-                    let tneed = (if al_truthy(&(user_p)) { xa_be_a64_max2(0, al_wrap((xa_list_len(targs) - 1))) } else { 0 });
-                    let cm2 = (if al_truthy(&(user_p)) { xa_be_a64_call_use_put(cm1, "rt_b_error", 3) } else { cm1 });
-                    xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx1, tneed), (if al_truthy(&(hc1)) { hc1 } else { user_p }), hsw, hfp1, um2, cm2)
-                } else {
-                    xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, hsw, hfp1, um2, cm1)
-                }
-            } else if ((tc0 == 115) && (tm_op == "switch")) {
-                xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, true, hfp1, um2, cm1)
-            } else if ((tc0 == 104) && (tm_op == "h.catch-ret")) {
-                xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, true, hsw, hfp1, um2, xa_be_a64_call_use_put(cm1, "rt_arena_unwind_to", 3))
-            } else {
-                xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, hsw, hfp1, um2, cm1)
-            }
-        }
-    }
 }
 
 /// Scan `ir` for every `[x29, #off]` stack slot read and candidate non-GC store offsets; returns `'bail` if `x29` escapes.
@@ -781,11 +605,6 @@ pub fn xa_be_a64_rcs_split_blks_ex(xs: Val, bid: Val, cur_rev: Val, cur_nonlbl: 
             xa_be_a64_rcs_split_blks_ex(r1, bid, cons(ins, cur_rev), true, sc1, buse1, bdef1, cs_mask, call_use_m, raw_mv_p, lbl_m, acc)
         }
     }
-}
-
-/// Legacy wrapper for `xa-be-a64-rcs-split-blks-ex` (`raw-mv-p = nil`).
-pub fn xa_be_a64_rcs_split_blks(xs: Val, bid: Val, cur_rev: Val, cur_nonlbl: Val, seen_clr: Val, buse: Val, bdef: Val, cs_mask: Val, call_use_m: Val, lbl_m: Val, acc: Val) -> Val {
-    xa_be_a64_rcs_split_blks_ex(xs, bid, cur_rev, cur_nonlbl, seen_clr, buse, bdef, cs_mask, call_use_m, None, lbl_m, acc)
 }
 
 /// Compute block `live-out` for callee-saved interference (masking out `cs-mask` on external tailcall exits).
@@ -2163,11 +1982,6 @@ pub fn xa_be_a64_remap_callee_saved_ex(ir0: Val, fr: Val, clo_self_vids: Val, ha
     }
 }
 
-/// Legacy wrapper for `xa-be-a64-remap-callee-saved-ex` (`raw-mv-p = nil`).
-pub fn xa_be_a64_remap_callee_saved(ir: Val, fr: Val, clo_self_vids: Val, has_fp_get_p: Val, call_use_m: Val) -> Val {
-    xa_be_a64_remap_callee_saved_ex(ir, fr, clo_self_vids, has_fp_get_p, call_use_m, None)
-}
-
 /// Recognize a v31 pair store used only immediately after the canonical prologue's nil broadcast.
 pub fn xa_be_a64_sw_nil_quad_p(ins: Val) -> Val {
     (
@@ -2555,11 +2369,6 @@ pub fn xa_be_a64_sw_cs_reads_ok_r6(rmask: Val, cs_copy_m: Val, ren_m: Val, r: Va
     } else {
         xa_be_a64_sw_cs_reads_ok_r6(rmask, cs_copy_m, ren_m, al_wrap((r + 1)))
     }
-}
-
-/// Check that every bit set in `rmask` within `x19..x25` (`66584576`) has a sunk copy in `cs-copy-m`.
-pub fn xa_be_a64_sw_cs_reads_ok_p(rmask: Val, cs_copy_m: Val, r: Val) -> Val {
-    xa_be_a64_sw_cs_reads_ok_r6(rmask, cs_copy_m, None, r)
 }
 
 /// Pick the first free guaranteed-dead entry scratch GPR from `pool` (`10..15, 8`) not set in `used-m`.
@@ -3129,23 +2938,6 @@ pub fn xa_be_a64_sw_subst_body_r6(body: Val, cs_copy_m: Val, ren_m: Val, written
     }
 }
 
-/// Forward-substitute `cs-copy-m` into a pure body while enforcing `forbid-wm` and `def1617` (compatibility wrapper).
-pub fn xa_be_a64_sw_subst_body_ex(body: Val, cs_copy_m: Val, written: Val, forbid_wm: Val, def1617: Val, acc: Val) -> Val {
-    let r = xa_be_a64_sw_subst_body_r6(body, cs_copy_m, None, written, forbid_wm, def1617, acc);
-    vec![nth(0, r), nth(1, r), nth(2, r), nth(3, r)]
-}
-
-/// Forward-substitute `(cs-copy-m, ren-m)` into a clean exit body.
-pub fn xa_be_a64_sw_subst_exit_body(body: Val, cs_copy_m: Val, written: Val, def1617: Val, acc: Val) -> Val {
-    let r = xa_be_a64_sw_subst_body_r6(body, cs_copy_m, None, written, 536608768, def1617, acc);
-    cons(nth(0, r), nth(1, r))
-}
-
-/// Verify no `cs` register in `19..25` read by `rmask` maps to a source register already overwritten in `written`.
-pub fn xa_be_a64_sw_cs_srcs_unclob_p(rmask: Val, cs_copy_m: Val, written: Val, r: Val) -> Val {
-    xa_be_a64_sw_srcs_unclob_r6(rmask, cs_copy_m, None, written, r)
-}
-
 /// Build a flat direct exit stub instruction list for `'ret`/`'tail`/`'trap` under `(cs-copy-m, ren-m, written, def1617)`.
 /// Protects live renamed temp registers in `ren-m` and restores any remaining renamed `x0..x7` before exiting.
 pub fn xa_be_a64_sw_build_direct_stub(eb: Val, cs_copy_m: Val, ren_m: Val, written: Val, def1617: Val) -> Val {
@@ -3322,11 +3114,6 @@ pub fn xa_be_a64_sw_build_stub_r6(eb: Val, cs_copy_m: Val, ren_m: Val, forbid_wm
     } else {
         xa_be_a64_sw_build_direct_stub(eb, cs_copy_m, ren_m, 0, def1617)
     }
-}
-
-/// Materialize a frameless exit stub (compatibility wrapper without rename map).
-pub fn xa_be_a64_sw_build_stub(eb: Val, cs_copy_m: Val, forbid_wm: Val, sunk_movs: Val, def1617: Val) -> Val {
-    xa_be_a64_sw_build_stub_r6(eb, cs_copy_m, None, forbid_wm, reverse(sunk_movs), def1617)
 }
 
 /// Strictly single-block proof that scratch `r` (`x16`/`x17`) is overwritten before being read in `xs` (never crosses labels/branches).

@@ -282,8 +282,7 @@
   (if (null names)
     (cons t pass)
     (let* ((nm (car names))
-           (cbin (if (equal nm "xa-air-m4a-selftest") st-comp (ctx-comp ctx)))
-           (res (sh/exec-cmd (list cbin "--call" nm) ""))
+           (res (sh/exec-cmd (list st-comp "--call" nm) ""))
            (rc (at res 0))
            (out (cat (at res 1) (at res 2))))
       (if (and (fx= rc 0) (s/starts-with out (cat "(t \"" nm "\"")))
@@ -3735,15 +3734,16 @@ send_wire_file \"done.bin\" 0
 
 ;; Section 18 helper: a conditional edge passing a value that is f64 only on that edge keeps the loop parameter boxed
 ;; (no f64 load ahead of the branch), while an unconditional edge after the check still unboxes it.
-(def- check-cond-edge-f64 (ctx) (!fs !exec)
+(def- check-cond-edge-f64 (ctx) (!io !fs !exec)
   (let* ((p1 (write-src ctx "s18_cond_edge.airh"
                (s18-loop-airh (cat "    (block entry ((x val) (n val (fix)))\n      (= (c b1) (h.is (kind f64) x))\n"
                                    "      (br c (lp x n) (out x)))\n"))))
          (p2 (write-src ctx "s18_jump_edge.airh"
                (s18-loop-airh (cat "    (block entry ((x val) (n val (fix)))\n      (= (c b1) (h.is (kind f64) x))\n"
                                    "      (br c ok (out x)))\n    (block ok ()\n      (jump lp x n))\n"))))
-         (r1 (sh/exec-cmd (list (ctx-comp ctx) "--call" "xa-air-h2l-text" "--file-arg" p1 "--raw") ""))
-         (r2 (sh/exec-cmd (list (ctx-comp ctx) "--call" "xa-air-h2l-text" "--file-arg" p2 "--raw") "")))
+         (st-comp (tk/resolve-selftest-compiler))
+         (r1 (sh/exec-cmd (list st-comp "--call" "xa-air-h2l-text" "--file-arg" p1 "--raw") ""))
+         (r2 (sh/exec-cmd (list st-comp "--call" "xa-air-h2l-text" "--file-arg" p2 "--raw") "")))
     (cond
       ((not (fx= (at r1 0) 0)) (cons nil (cat "FAIL: S18 cond-edge h2l " (fmt-res-diag r1))))
       ((not (fx= (at r2 0) 0)) (cons nil (cat "FAIL: S18 jump-edge h2l " (fmt-res-diag r2))))

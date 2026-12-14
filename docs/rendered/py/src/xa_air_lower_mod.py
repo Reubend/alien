@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 235 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 229 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1531,26 +1531,6 @@ def xa_air_l_cw_ctx_set(ctx, i, v):
         (v if al_num_eq(i, 12) else ctx[12])
     ]
 
-# Replace slot `i` (2 or 3) of the closed-world context with `v`, appending event `ev` to its event log when one is
-# being recorded.
-def xa_air_l_cw_ctx_set_logged(ctx, i, v, ev):
-    lg = ctx[7]
-    return [
-        ctx[0],
-        ctx[1],
-        (v if al_num_eq(i, 2) else ctx[2]),
-        (v if al_num_eq(i, 3) else ctx[3]),
-        ctx[4],
-        ctx[5],
-        ctx[6],
-        (None if (lg is None) else cons(sym("log"), cons(ev, tail(lg)))),
-        ctx[8],
-        ctx[9],
-        ctx[10],
-        ctx[11],
-        ctx[12]
-    ]
-
 # Mark candidate (or hypothesis-eligible helper) `nm` as escaped (used as a value, shadowed, or called with a
 # mismatched arity). While logging inside `xa-air-l-cw-fix`, only records the event since `ctx[3]` is discarded.
 def xa_air_l_cw_escape(nm, ctx):
@@ -1920,26 +1900,6 @@ def xa_air_l_cw_case_has_def(cls):
     else:
         return xa_air_l_cw_case_has_def(tail(cls))
 
-# Collect `(name rhs)` pairs of a `let` binding list via `xa-air-l-let-bind-name`, or `'bad` for a malformed binding.
-def xa_air_l_cw_let_pairs(bs, acc):
-    if (bs is None):
-        return reverse(acc)
-    elif (not pairp(bs)):
-        return sym("bad")
-    else:
-        b0 = xa_air_l_let_bind_name(head(bs))
-        if (b0 is None):
-            return sym("bad")
-        else:
-            return xa_air_l_cw_let_pairs(tail(bs), cons(b0, acc))
-
-# Project the names (`which` = 0) or right-hand sides (`which` = 1) of `(name rhs)` binding pairs.
-def xa_air_l_cw_pair_col(ps, which, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        return xa_air_l_cw_pair_col(tail(ps), which, cons(nth(which, head(ps)), acc))
-
 # Evaluate the next `let*` binding's right-hand side (bound by a `lets` frame), or queue the body once all are bound.
 def xa_air_l_cw_lets_step(bs, body, env, ks, vs, ctx):
     if (bs is None):
@@ -2004,16 +1964,6 @@ def xa_air_l_cw_ev_call(hd, args, argc, env, ks, vs, ctx):
                 return xa_air_l_cw_run(xa_air_l_cw_push_args(args, env, cons([sym("call"), hn, argc, sig], ks)), vs, ctx)
             else:
                 return xa_air_l_cw_run(xa_air_l_cw_push_args(args, env, cons([sym("popn"), argc, sym("none")], ks)), vs, xa_air_l_cw_escape(hn, ctx))
-
-# True when leading byte `c0` can begin a special form dispatched by `xa-air-l-cw-ev-list`.
-def xa_air_l_cw_special_c0_p(c0):
-    return (
-        al_bool(al_num_eq(c0, 45)) or
-        (
-            al_bool((c0 >= 95)) and
-            (al_bool((c0 <= 119)) and al_bool(al_num_eq(((26174589 >> (al_wrap((c0 - 95)) & 63)) & 1), 1)))
-        )
-    )
 
 # Element count of a proper list, or -1 for an improper one (xa-air-proper-list-p and xa-list-len in one pass).
 def xa_air_l_cw_plen(xs, n: int) -> int:
@@ -3611,37 +3561,6 @@ def xa_air_l_rcc_push_all(xs, stk):
         return xa_air_l_rcc_push_all(tail(xs), cons(head(xs), stk))
     else:
         return stk
-
-# Attach `(ptys . rty)` to the signature of every function with a raw parameter or a raw return.
-def xa_air_l_rcc_attach(names, pm, rset, arities, fn_sigs):
-    if (names is None):
-        return fn_sigs
-    else:
-        nm = head(names)
-        sig = xa_sb_get_val(nm, fn_sigs)
-        ptys0 = xa_sb_get_val(nm, pm)
-        ptys = (xa_air_l_n_vals(xa_sb_get_val(nm, arities), None) if (ptys0 is None) else ptys0)
-        rty = ("f64" if al_truthy(xa_sb_has_p(nm, rset)) else "val")
-        return xa_air_l_rcc_attach(tail(names), pm, rset, arities, (
-            fn_sigs
-            if ((not pairp(sig)) or (xa_list_len(sig) < 5))
-            else xa_sb_put(
-                nm,
-                [nth(0, sig), nth(1, sig), nth(2, sig), nth(3, sig), nth(4, sig), cons(ptys, rty)],
-                fn_sigs
-            )
-        ))
-
-# Arity map of definitions.
-def xa_air_l_rcc_arities(defs, acc):
-    if (defs is None):
-        return acc
-    else:
-        return xa_air_l_rcc_arities(tail(defs), (
-            xa_sb_put(nth(0, head(defs)), xa_list_len(nth(1, head(defs))), acc)
-            if stringp(nth(0, head(defs)))
-            else acc
-        ))
 
 # Choose the unboxed-f64 representations (original definitions `defs`, final closed-world context `ctx`, at most
 # `fcap` raw parameters per function) and return the updated signature table.

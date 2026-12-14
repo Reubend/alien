@@ -4,6 +4,8 @@
 ;;; Usage: ./build/alien-run --lib-dir lib tests/multi_target/p3_wasm_cfg_loop_test.aln
 
 ;; Trim trailing CR/LF characters from stdout.
+(import testkit :as tk)
+
 (def- p3w-trim ((s str)) -> str
   (let ((n (len s)))
     (if (and (> n 0) (or (= (byte s (- n 1)) 10) (= (byte s (- n 1)) 13)))
@@ -254,7 +256,7 @@
                                        "((air-inst nil \"l.store.wb\" nil nil nil nil) nil)")))))
           (if (not (equal mg-wb "t"))
             (error (cat "p3_wasm_cfg_loop_test: xa-be-wasm-may-grow-p must return t for l.store.wb, got: " mg-wb))))
-        (p3w-exec-ok "scfg-fixture" (list "./build/alien-compiler" "--call" "xa-be-wasm-scfg-selftest-cli" "--" scfg-w))
+        (p3w-exec-ok "scfg-fixture" (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-scfg-selftest-cli" "--" scfg-w))
         (p3w-exec-ok "lib-def" (list "./build/alien" "--target" "wasm32-web" "-O2" "--lib" "--gc-size" "65536"
                                      "--wasm-min-pages" "16" "--file" lib-aln "--out-obj" lib-def))
         (p3w-exec-ok "lib-notc" (list "./build/alien" "--target" "wasm32-web" "-O2" "--lib" "--gc-size" "65536"

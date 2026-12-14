@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 198 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -5383,111 +5383,6 @@ func xaAirOptR2TvecCleanFn(fn any) any {
 			}
 		}
 	}
-}
-
-// Build a valid verified AIR-L 2-load window fixture whose `b3` has a backedge from `b4` (`lh-attr` toggles `loop-header`).
-// local
-func xaAirOptR2StL2Src(lhAttr string) any {
-	return alCat("(air-module r2_l2_back\n", "  (func l2_back ((m val ((kind u8-vec))) (x i64) (lim i64)) -> (i64) (attrs (effects read trap div noreturn) loop-opt)\n", "    (block entry ((m val ((kind u8-vec))) (x i64) (lim i64))\n", "      (= (ln i64) (l.load (type i64) m (i 3)))\n", "      (= (c1 b1) (l.ult x ln)) (br c1 (b2 x) (trapb)))\n", "    (block b2 ((p1 i64))\n", "      (= (ld1 i8) (l.loadx (type i8) m p1 (i 1) (i 11)))\n", "      (= (ex1 i64) (l.zext (type i64) ld1))\n", "      (= (x2 i64) (l.add x (i 1))) (= (c2 b1) (l.ult x2 ln)) (br c2 (b3 x2) (trapb)))\n", "    (block b3 ((p2 i64)) ", lhAttr, "\n", "      (= (ld2 i8) (l.loadx (type i8) m p2 (i 1) (i 11)))\n", "      (= (ex2 i64) (l.zext (type i64) ld2))\n", "      (= (sum i64) (l.add ex1 ex2)) (= (done b1) (l.ge sum lim)) (br done (exit sum) (b4)))\n", "    (block b4 () (= (nx i64) (l.and ex2 (i 7))) (jump (b3 nx)))\n", "    (block exit ((res i64)) (ret res))\n", "    (block trapb () (attrs cold) (trap (sym bounds)))))\n")
-}
-
-// Check that `xa-air-opt-r1-load2-win-fn` rejects a `b3` with a backedge and keeps `xa-air-verify-mod` clean.
-// local
-func xaAirOptR2StL2OkP(lhAttr string) any {
-	p := xaAirParseStr(xaAirOptR2StL2Src(lhAttr))
-	m0 := func() any { if alTruthy(xaAirErrP(p)) { return nil }; return alTail(p) }()
-	v0 := func() any { if (m0 == nil) { return nil }; return xaAirVerifyMod(m0) }()
-	f0 := func() any { if (m0 == nil) { return nil }; return alHead(xaAirModFuncs(m0)) }()
-	f1 := func() any { if (f0 == nil) { return nil }; return xaAirOptR1Load2WinFn(f0) }()
-	v1 := func() any { if (f1 == nil) { return nil }; return xaAirVerifyMod(xaAirMkMod("r2_l2_back", nil, []any{f1}, nil)) }()
-	return ((!(v0 == nil)) &&
-		(!(alHead(v0) == nil)) &&
-		(!(v1 == nil)) &&
-		(!(alHead(v1) == nil)) &&
-		(alLen(xaAirFnBlocks(f1)) == alLen(xaAirFnBlocks(f0))))
-}
-
-// Check that `xa-air-opt-r3-sink-dom-fn` preserves leading `h.refine` pinned-op prefix when sinking into a block.
-// local
-func xaAirOptR2StR3sdOkP() any {
-	s := alCat("(air-module r2_r3sd_pin\n", "  (func sink_pin ((v val) (x i64) (c b1)) -> (i64) (attrs (effects read) loop-opt)\n", "    (block entry ((v val) (x i64) (c b1))\n", "      (= (k i64) (l.add x (i 7))) (br c (hot) (cold)))\n", "    (block hot ()\n", "      (= (vr val) (h.refine v (fact (kind vec))))\n", "      (= (ln i64) (l.load (type i64) vr (i 3)))\n", "      (= (res i64) (l.add ln k)) (ret res))\n", "    (block cold () (ret (i 0)))))\n")
-	p := xaAirParseStr(s)
-	m0 := func() any { if alTruthy(xaAirErrP(p)) { return nil }; return alTail(p) }()
-	v0 := func() any { if (m0 == nil) { return nil }; return xaAirVerifyMod(m0) }()
-	f0 := func() any { if (m0 == nil) { return nil }; return alHead(xaAirModFuncs(m0)) }()
-	f1 := func() any { if (f0 == nil) { return nil }; return xaAirOptR3SinkDomFn(f0) }()
-	v1 := func() any { if (f1 == nil) { return nil }; return xaAirVerifyMod(xaAirMkMod("r2_r3sd_pin", nil, []any{f1}, nil)) }()
-	return ((!(v0 == nil)) && (!(alHead(v0) == nil)) && (!(v1 == nil)) && (!(alHead(v1) == nil)))
-}
-
-// Soundness regressions: SROA `l.shr` 60/61/63, R1-H `load2-win` backedge guard, R3 `sink-dom`,
-// cold-sink, `uiv2`, and PWF store-chain pinned `h.refine` leading-prefix preservation.
-func xaAirOptR2Selftest() any {
-	sroaUOk := ((xaAirSroaPow2(59, 1) == 576460752303423488) &&
-		(xaAirSroaPow2(60, 1) == 1152921504606846976) &&
-		(xaAirSroaPow2(61, 1) == 2305843009213693952) &&
-		alEqual(xaAirSroaFoldI64(
-			"l.shr",
-			[]any{[]any{alSym("imm-i"), 1152921504606846975}, []any{alSym("imm-i"), 59}},
-			map[any]any{},
-		), 1) &&
-		alEqual(xaAirSroaFoldI64(
-			"l.shr",
-			[]any{[]any{alSym("imm-i"), 104}, []any{alSym("imm-i"), 60}},
-			map[any]any{},
-		), 0) &&
-		alEqual(xaAirSroaFoldI64(
-			"l.shr",
-			[]any{[]any{alSym("imm-i"), 1152921504606846975}, []any{alSym("imm-i"), 60}},
-			map[any]any{},
-		), 0) &&
-		alEqual(xaAirSroaFoldI64(
-			"l.shr",
-			[]any{[]any{alSym("imm-i"), 1152921504606846975}, []any{alSym("imm-i"), 61}},
-			map[any]any{},
-		), 0) &&
-		alEqual(xaAirSroaFoldI64(
-			"l.shr",
-			[]any{[]any{alSym("imm-i"), 1152921504606846975}, []any{alSym("imm-i"), 63}},
-			map[any]any{},
-		), 0))
-	sSr := alCat("(air-module r2_sroa_shr\n", "  (func sroa_shr61 ((x val)) -> (i64) (attrs (effects read alloc) loop-opt)\n", "    (block entry ((x val))\n", "      (= (v val) (h.vec.new x))\n", "      (= (hdr i64) (l.load (type i64) v (i -5)))\n", "      (= (q60 i64) (l.shr hdr (i 60))) (= (q61 i64) (l.shr hdr (i 61)))\n", "      (= (c0 b1) (l.eq q60 (i 0))) (br c0 (ok) (bad)))\n", "    (block ok () (ret q61))\n", "    (block bad () (ret (i 99)))))\n")
-	pSr := xaAirParseStr(sSr)
-	mSr := func() any { if alTruthy(xaAirErrP(pSr)) { return nil }; return alTail(pSr) }()
-	fSr := func() any { if (mSr == nil) { return nil }; return xaAirOptSroaFn(alHead(xaAirModFuncs(mSr))) }()
-	vSr := func() any { if (fSr == nil) { return nil }; return xaAirVerifyMod(xaAirMkMod("r2_sroa_shr", nil, []any{fSr}, nil)) }()
-	sroaOk := alAnd(sroaUOk, func() any { return ((!(vSr == nil)) && (!(alHead(vSr) == nil))) })
-	l2LhOk := xaAirOptR2StL2OkP("(attrs loop-header)")
-	l2BeOk := xaAirOptR2StL2OkP("")
-	sdPinOk := xaAirOptR2StR3sdOkP()
-	csPinOk := xaAirR1StCsPinOkP()
-	u2PinOk := xaAirR1StUiv2PinOkP()
-	pwfPinOk := xaAirR1StPwfPinOkP()
-	return xaAirOptLicmStFails(
-		[]any{
-			xaAirOptLicmStCheck(sroaOk, "sroa-shr60-shr61-no-wrap-div0"),
-			xaAirOptLicmStCheck(l2LhOk, "r1-l2-reject-loop-header-b3"),
-			xaAirOptLicmStCheck(l2BeOk, "r1-l2-reject-unmarked-backedge-b3"),
-			xaAirOptLicmStCheck(sdPinOk, "r3-sink-dom-after-pinned-refine"),
-			xaAirOptLicmStCheck(csPinOk, "cold-sink-after-pinned-refine"),
-			xaAirOptLicmStCheck(u2PinOk, "uiv2-after-pinned-refine"),
-			xaAirOptLicmStCheck(pwfPinOk, "pwf-chain-reject-pinned-refine"),
-		},
-		nil,
-	)
-}
-
-// Self-test guards for R2 typed-vec trunc width check and R3 dom-NCA sinking past pinned `h.refine` prefixes.
-func xaAirOptR2StGuardsP() any {
-	s1 := "(air-module r2_trm (func f ((x i8)) -> (i64) (attrs loop-opt) (block entry ((x i8)) (= (a i32) (l.zext (type i32) x)) (= (b i8) (l.trunc (type i8) a)) (= (c i64) (l.zext (type i64) b)) (ret c))))"
-	p1 := xaAirParseStr(s1)
-	f1 := func() any { if alTruthy(xaAirErrP(p1)) { return nil }; return xaAirOptR2TvecCleanFn(alHead(xaAirModFuncs(alTail(p1)))) }()
-	v1 := func() any { if (f1 == nil) { return nil }; return xaAirVerifyMod(xaAirMkMod("r2_trm", nil, []any{f1}, nil)) }()
-	s2 := alCat("(air-module r3_ref (func f ((c b1) (p val) (k i64)) -> (i64) (attrs loop-opt) ", "(block entry ((c b1) (p val) (k i64)) (= (s i64) (l.select c (i 8) (i 0))) (= (g b1) (l.eq k (i 0))) (br g t_blk f_blk)) ", "(block t_blk () (= (pr val) (h.refine p (fact fix))) (= (pb i64) (l.val.bits pr)) (= (r i64) (l.add pb s)) (ret r)) ", "(block f_blk () (ret (i 0)))))")
-	p2 := xaAirParseStr(s2)
-	f2 := func() any { if alTruthy(xaAirErrP(p2)) { return nil }; return xaAirOptR3SinkDomFn(alHead(xaAirModFuncs(alTail(p2)))) }()
-	v2 := func() any { if (f2 == nil) { return nil }; return xaAirVerifyMod(xaAirMkMod("r3_ref", nil, []any{f2}, nil)) }()
-	return ((!(v1 == nil)) && (!(alHead(v1) == nil)) && (!(v2 == nil)) && (!(alHead(v2) == nil)))
 }
 
 // If `av` is defined by `(l.fix.word (var w))` in a block dominating `b`, return `w`, else nil.

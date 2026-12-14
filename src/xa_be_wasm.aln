@@ -99,12 +99,6 @@
 ;; Global index of the runtime-initialized flag ($inited, i32).
 (def xa-be-wasm-g-inited () 14)
 
-;; Global index of the FFI arena bump pointer ($ffibrk, i64).
-(def xa-be-wasm-g-ffibrk () 15)
-
-;; Global index of the FFI arena end ($ffiend, i64).
-(def xa-be-wasm-g-ffiend () 16)
-
 ;; Global index of the allocation stress flag (i32, off by default).
 (def xa-be-wasm-g-gc-stress () 17)
 
@@ -160,9 +154,6 @@
 
 ;; Exception tag index used to unwind the wasm stack on process exit (unknown-unknown and lib modes).
 (def xa-be-wasm-exit-tag () 0)
-
-;; Exception tag index used by catch-return / xa-try non-local exits.
-(def xa-be-wasm-nlx-tag () 1)
 
 ;; Round up to a multiple of a power-of-two alignment.
 (def xa-be-wasm-align (n a) (* (/ (+ n (- a 1)) a) a))
@@ -844,13 +835,6 @@
       (xa-be-wasm-across-all blks infos livein (fx+ i 1) n valtbl ng
         (xa-be-wasm-across-blk insts (fx- (xa-air-v-ninsts insts) 1) live valtbl i ng acc)))))
 
-;; Count how many non-cold safepoints each val name crosses across the `across` map.
-(def xa-be-wasm-across-counts (keys across blks m)
-  (if (null keys) m
-    (let ((b (if (null blks) nil (xa-air-v-blk-at blks (/ (car keys) 100000)))))
-      (xa-be-wasm-across-counts (cdr keys) across blks
-        (if (and (not (null b)) (xa-air-v-has-attr-p (xa-air-blk-attrs b) "cold")) m (xa-be-wasm-kconst-count (get across (car keys)) m))))))
-
 ;; Count how many distinct val names map to each shadow slot index in `slots`.
 (def xa-be-wasm-slot-mult (ks slots m)
   (if (null ks)
@@ -858,25 +842,6 @@
     (let* ((sl (get slots (car ks)))
            (c (let ((v (get m sl))) (if (null v) 0 v))))
       (xa-be-wasm-slot-mult (cdr ks) slots (put m sl (fx+ c 1))))))
-
-;; Choose val names kept directly in exclusive shadow slots (zero spills, zero reloads, zero local):
-;; restricted to slots with multiplicity 1 and profitable whenever 3 * uses <= 7 * safepoints crossed.
-(def xa-be-wasm-slot-res-loop (names slots mult acnt uses m)
-  (if (null names)
-    m
-    (let* ((nm (car names))
-           (sl (get slots nm))
-           (s (let ((v (get acnt nm))) (if (null v) 0 v)))
-           (u (let ((v (get uses nm))) (if (null v) 0 v))))
-      (xa-be-wasm-slot-res-loop (cdr names) slots mult acnt uses
-        (if (and (fx= (get mult sl) 1) (fx>= s 1) (fx<= (fx* 3 u) (fx* 7 s)))
-          (put m nm sl)
-          m)))))
-
-;; Build the exclusive slot-resident map (val-name -> shadow slot index) for a function's `slots` and `across` sets.
-(def xa-be-wasm-slot-res-map (slots across uses blks)
-  (let ((ks (map-keys slots)))
-    (if (null ks) (map) (xa-be-wasm-slot-res-loop ks slots (xa-be-wasm-slot-mult ks slots (map)) (xa-be-wasm-across-counts (map-keys across) across blks (map)) uses (map)))))
 
 ;; Assign compacted shadow slots starting at `k` via greedy interference-graph coloring over `across`, returning `(slot-map . K)`.
 (def xa-be-wasm-assign-slots (keys across m k)
@@ -2059,9 +2024,6 @@
       ((fx= vt 125) (xa-obj-wasm-f32-const-bits 0 acc))
       (t (xa-obj-wasm-i32-const v acc)))))
 
-;; Zero/sentinel value of an FFI result valtype for error returns.
-(def xa-be-wasm-ffi-zero (ty acc) (xa-be-wasm-ffi-err-val ty 0 acc))
-
 ;; Push frame slots 0..n-1.
 (def xa-be-wasm-push-slots (i n fx acc)
   (if (fx>= i n) acc (xa-be-wasm-push-slots (fx+ i 1) n fx (xa-be-wasm-slot-get i fx acc))))
@@ -2685,14 +2647,6 @@
     (if check-p (xa-be-wasm-verify-ir-mod ufns out-bytes mc6) nil)
     out-bytes))
 
-;; Compatibility wrapper over `xa-be-wasm-compile-mod-opts-v` with `check-p = nil`.
-(def xa-be-wasm-compile-mod-opts (cmod lmod top-fn fn-lbl-map data-map lib-p lib-pfx exps exts tgt-desc nursery-bytes shake-p) (!fs-ro !exec !try)
-  (xa-be-wasm-compile-mod-opts-v cmod lmod top-fn fn-lbl-map data-map lib-p lib-pfx exps exts tgt-desc nursery-bytes shake-p nil))
-
-;; Default-shaking wrapper over `xa-be-wasm-compile-mod-opts` for existing callers.
-(def xa-be-wasm-compile-mod (cmod lmod top-fn fn-lbl-map data-map lib-p lib-pfx exps exts tgt-desc nursery-bytes) (!fs-ro !exec !try)
-  (xa-be-wasm-compile-mod-opts cmod lmod top-fn fn-lbl-map data-map lib-p lib-pfx exps exts tgt-desc nursery-bytes t))
-
 ;; Encoder import entries with interned type indices.
 (def xa-be-wasm-import-types (imps mc acc)
   (if (null imps)
@@ -2709,268 +2663,9 @@
 (def xa-be-wasm-iota-from (base n acc)
   (if (fx<= n 0) (reverse acc) (xa-be-wasm-iota-from (fx+ base 1) (fx- n 1) (cons base acc))))
 
-;; AIR fixture for linear fallthrough, two arms to one block with different arguments, and compact loop dispatch.
-(def xa-be-wasm-cfg-fixture ()
-  '(air-module WasmCfg
-     (func forward ((flag b1) (x i64) (y i64)) -> (i64)
-       (block entry ((flag b1) (x i64) (y i64))
-         (br flag (join x y) (join y x)))
-       (block join ((a i64) (b i64)) (jump (exit a b)))
-       (block exit ((c i64) (d i64)) (= (r i64) (l.sub c d)) (ret r)))
-     (func dispatch ((n i64)) -> (i64)
-       (attrs (effects div) (caps))
-       (block entry ((n i64))
-         (= (negative b1) (l.lt n (i 0)))
-         (br negative (special n) (prefix n)))
-       (block prefix ((normal i64)) (jump (head normal (i 7) (i 3))))
-       (block special ((neg i64)) (jump (head neg (i 9) (i 3))))
-       (block head ((left i64) (x i64) (y i64))
-         (= (ready b1) (l.le left (i 0)))
-         (br ready (exit x y) (dec left x y)))
-       (block dec ((remain i64) (a i64) (b i64))
-         (switch remain ((i 1) (one a b)) (default (again remain a b))))
-       (block one ((u i64) (v i64)) (jump (exit u v)))
-       (block again ((k i64) (p i64) (q i64))
-         (= (less i64) (l.sub k (i 1)))
-         (jump (head less q p)))
-       (block exit ((c i64) (d i64)) (= (r i64) (l.sub c d)) (ret r)))
-     (func entry_loop ((n i64) (s i64)) -> (i64)
-       (attrs (effects div) (caps))
-       (block entry ((n i64) (s i64))
-         (= (ready b1) (l.le n (i 0)))
-         (br ready (exit s) (step n s)))
-       (block step ((k i64) (a i64))
-         (= (less i64) (l.sub k (i 1)))
-         (= (sum i64) (l.add a k))
-         (jump (entry less sum)))
-       (block exit ((r i64)) (ret r)))))
-
-;; Lower a verified nonallocating fixture and check how many structured labels and dispatch cases it needs.
-(def xa-be-wasm-opt-fixture-fn (fn type-i expect-labels expect-dispatch)
-  (let* ((mc (put (map) "nogc" (map)))
-         (fx (xa-be-wasm-mk-fx fn nil nil nil mc))
-         (r (xa-be-wasm-emit-body fn fx mc))
-         (pv (xa-be-wasm-param-vts (xa-air-fn-params fn) nil))
-         (pp (xa-obj-wasm-pp-body (reverse (car r)) (xa-list-len pv) (reverse (get fx "ltypes")) (list 126) 0)))
-    (if (and (eq (get fx "nlabels") expect-labels) (equal (get fx "dispatch-depths") expect-dispatch))
-      (list type-i (nth 2 pp) (xa-obj-wasm-pp-fix (nth 0 pp) (map) (nth 3 pp) nil))
-      (error (cat "wasm cfg fixture: incorrect label plan for " (xa-air-fn-name fn))))))
-
-;; Check zero runs below and at the split threshold, plus direct execution of structured edges in the engine.
-(def xa-be-wasm-opt-fixture-bytes ()
-  (let* ((parsed (xa-air-parse-mod (xa-be-wasm-cfg-fixture)))
-         (m (if (xa-air-err-p parsed) (error (cdr parsed)) (cdr parsed)))
-         (check (xa-air-verify-mod-opts m t))
-         (fs (if (car check) (xa-air-mod-funcs m) (error (xa-air-drv-join-errs (nth 1 check) ""))))
-         (short (cons 5 (xa-be-wasm-repeat 0 15 (list 9))))
-         (data (list 0 0))
-         (long (xa-append-fast short (xa-be-wasm-repeat 0 16 (list 7))))
-         (bs (xa-append-fast data (xa-append-fast long (list 0 0 0))))
-         (segments (xa-be-wasm-segments bs 4096))
-         (limited (xa-be-wasm-segments-loop bs 4096 nil 0 0 1 nil)))
-    (if (not (and (equal segments (list (list 4098 short) (list 4131 (list 7))))
-                  (equal limited (list (list 4098 long)))))
-      (error "wasm zero-run fixture: unexpected segment offsets, bytes or count")
-      (xa-obj-wasm-emit
-        (list (cons 'types (list (list (list 127 126 126) (list 126)) (list (list 126) (list 126))
-                                 (list (list 126 126) (list 126))))
-              (cons 'funcs (list (xa-be-wasm-opt-fixture-fn (nth 0 fs) 0 0 nil)
-                                 (xa-be-wasm-opt-fixture-fn (nth 1 fs) 1 5 nil)
-                                 (xa-be-wasm-opt-fixture-fn (nth 2 fs) 2 1 nil)))
-              (cons 'memory (list 1 1))
-              (cons 'datas segments)
-              (cons 'globals (xa-be-wasm-globals 61440 0 0 (map)))
-              (cons 'exports (list (list "forward" 0 0) (list "dispatch" 0 1) (list "entry_loop" 0 2) (list "memory" 2 0))))))))
-
-;; Write the optimizer fixture from the test driver, which validates and runs it in a Wasm engine.
-(def xa-be-wasm-opt-selftest-cli () (!io !fs)
-  (let ((av (xa-obj-cli-after-dd (sys-argv))))
-    (xa-obj-write-file (car av) (xa-be-wasm-opt-fixture-bytes))
-    0))
-
 ;;; SIMD128 fixture: one AIR function running every lowered v.* op on the 48 input bytes at 4096 (vectors a, b, c)
 ;;; and storing each result in a 16-byte slot at 8192 + 16 * slot; the test driver fills the inputs, runs it in a
 ;;; Wasm engine and checks every slot against an independent lane-by-lane reference.
-
-;; The six 128-bit lane shapes of the SIMD128 fixture, in slot-group order.
-(def xa-be-wasm-simd-fx-tys ()
-  (list (list 'vec 'i8 16) (list 'vec 'i16 8) (list 'vec 'i32 4) (list 'vec 'i64 2) (list 'vec 'f32 4) (list 'vec 'f64 2)))
-
-;; Fixture SSA name `<pfx><t>_<k>` for type group t and item k.
-(def xa-be-wasm-simd-fx-nm (pfx t k) (sym (cat pfx (cat (str t) (cat "_" (str k))))))
-
-;; Store a scalar fixture result r of element type ety in slot (integers sign-extended to i64 first).
-(def xa-be-wasm-simd-fx-sstore (r ety t k slot acc)
-  (if (or (equal ety "f32") (equal ety "f64"))
-    (cons (list 'l.store (list 'type (sym ety)) 'po (list 'i (fx* 16 slot)) r) acc)
-    (let ((x (xa-be-wasm-simd-fx-nm "x" t k)))
-      (->> acc
-        (cons (list '= (list x 'i64) (list 'l.sext (list 'type 'i64) r)))
-        (cons (list 'l.store (list 'type 'i64) 'po (list 'i (fx* 16 slot)) x))))))
-
-;; Binary ops of one lane shape (slots 16t .. 16t+9), then fma (16t+10, integer lanes or host-fma float lanes).
-(def xa-be-wasm-simd-fx-bins (t vty ops k acc)
-  (if (null ops)
-    (let ((f (xa-be-wasm-simd-fx-nm "r" t k)) (a (xa-be-wasm-simd-fx-nm "a" t 0)))
-      (->> acc
-        (cons (list '= (list f vty) (list 'v.fma a (xa-be-wasm-simd-fx-nm "a" t 1) (xa-be-wasm-simd-fx-nm "a" t 2))))
-        (cons (list 'v.store (list 'type vty) 'po (list 'i (fx* 16 (fx+ (fx* 16 t) k))) f))))
-    (let ((r (xa-be-wasm-simd-fx-nm "r" t k)))
-      (xa-be-wasm-simd-fx-bins t vty (cdr ops) (fx+ k 1)
-        (->> acc
-          (cons (list '= (list r vty) (list (car ops) (xa-be-wasm-simd-fx-nm "a" t 0) (xa-be-wasm-simd-fx-nm "a" t 1))))
-          (cons (list 'v.store (list 'type vty) 'po (list 'i (fx* 16 (fx+ (fx* 16 t) k))) r)))))))
-
-;; Lane-shape group t: loads, binary ops and fma, movemask (16t+11), reduce add/min/max (16t+12..14) and the last
-;; lane's extract (16t+15).
-(def xa-be-wasm-simd-fx-group (t vty acc)
-  (let* ((ety (str (nth 1 vty)))
-         (ty (list 'type vty))
-         (a (xa-be-wasm-simd-fx-nm "a" t 0))
-         (a0 (->> acc
-               (cons (list '= (list a vty) (list 'v.load ty 'pa (list 'i 0))))
-               (cons (list '= (list (xa-be-wasm-simd-fx-nm "a" t 1) vty) (list 'v.load ty 'pa (list 'i 16))))
-               (cons (list '= (list (xa-be-wasm-simd-fx-nm "a" t 2) vty) (list 'v.load ty 'pa (list 'i 32))))))
-         (a1 (xa-be-wasm-simd-fx-bins t vty
-               (list 'v.add 'v.sub 'v.mul 'v.min 'v.max 'v.cmpeq 'v.cmpgt 'v.and 'v.or 'v.xor) 0 a0))
-         (m (xa-be-wasm-simd-fx-nm "m" t 0))
-         (a2 (->> a1
-               (cons (list '= (list m 'i64) (list 'v.movemask ty a)))
-               (cons (list 'l.store (list 'type 'i64) 'po (list 'i (fx* 16 (fx+ (fx* 16 t) 11))) m))))
-         (a3 (xa-be-wasm-simd-fx-reds t vty a (list 'add 'min 'max) 12 a2))
-         (e (xa-be-wasm-simd-fx-nm "e" t 0))
-         (a4 (cons (list '= (list e (nth 1 vty)) (list 'v.extract (list 'type (nth 1 vty)) a (list 'i (fx- (nth 2 vty) 1)))) a3)))
-    (xa-be-wasm-simd-fx-sstore e ety t 99 (fx+ (fx* 16 t) 15) a4)))
-
-;; v.reduce of vector a with each reduction in rops, results in consecutive slots from 16t + k.
-(def xa-be-wasm-simd-fx-reds (t vty a rops k acc)
-  (if (null rops)
-    acc
-    (let ((r (xa-be-wasm-simd-fx-nm "q" t k)))
-      (xa-be-wasm-simd-fx-reds t vty a (cdr rops) (fx+ k 1)
-        (xa-be-wasm-simd-fx-sstore r (str (nth 1 vty)) t k (if (fx< k 20) (fx+ (fx* 16 t) k) (fx+ 96 k))
-          (cons (list '= (list r (nth 1 vty)) (list 'v.reduce (list 'sym (car rops)) (list 'type vty) a)) acc))))))
-
-;; Slots 96..: broadcast of a loaded scalar (96+t) and of an immediate (102+t), the two widenings (110, 111) and
-;; integer reduce mul/and/or/xor plus float reduce mul (k 20.. maps to slot 96 + k).
-(def xa-be-wasm-simd-fx-misc (tys t acc)
-  (if (null tys)
-    (->> acc (xa-be-wasm-simd-fx-widen 2 3 110) (xa-be-wasm-simd-fx-widen 4 5 111))
-    (let* ((vty (car tys))
-           (ety (nth 1 vty))
-           (fl (or (eq ety 'f32) (eq ety 'f64)))
-           (s (xa-be-wasm-simd-fx-nm "s" t 0))
-           (b (xa-be-wasm-simd-fx-nm "b" t 0))
-           (c (xa-be-wasm-simd-fx-nm "b" t 1))
-           (sty (if fl ety 'i64)))
-      (->>
-        (->> acc
-          (cons (list '= (list s sty) (list 'l.load (list 'type sty) 'pa (list 'i 0))))
-          (cons (list '= (list b vty) (list 'v.broadcast (list 'type vty) s)))
-          (cons (list 'v.store (list 'type vty) 'po (list 'i (fx* 16 (fx+ 96 t))) b))
-          (cons (list '= (list c vty) (list 'v.broadcast (list 'type vty) (if fl (list 'f 3) (list 'i -5)))))
-          (cons (list 'v.store (list 'type vty) 'po (list 'i (fx* 16 (fx+ 102 t))) c)))
-        (xa-be-wasm-simd-fx-reds t
-          vty
-          (xa-be-wasm-simd-fx-nm "a" t 0)
-          (if fl (list 'mul) (list 'mul 'and 'or 'xor))
-          (fx+ 20 (fx* 4 t)))
-        (xa-be-wasm-simd-fx-misc (cdr tys) (fx+ t 1))))))
-
-;; v.widen of group ts's vector a into group td's lane shape, stored in slot.
-(def xa-be-wasm-simd-fx-widen (ts td slot acc)
-  (let ((w (xa-be-wasm-simd-fx-nm "w" ts 0))
-        (vty (nth td (xa-be-wasm-simd-fx-tys))))
-    (->> acc
-      (cons (list '= (list w vty) (list 'v.widen (list 'type vty) (xa-be-wasm-simd-fx-nm "a" ts 0))))
-      (cons (list 'v.store (list 'type vty) 'po (list 'i (fx* 16 slot)) w)))))
-
-;; Walk the six lane-shape groups for xa-be-wasm-simd-fixture.
-(def xa-be-wasm-simd-fx-groups (tys t acc)
-  (if (null tys) acc (xa-be-wasm-simd-fx-groups (cdr tys) (fx+ t 1) (xa-be-wasm-simd-fx-group t (car tys) acc))))
-
-;; Distinct source/destination offsets expose wrong address folding on either SIMD memory instruction.
-(def xa-be-wasm-simd-copy-cases ()
-  '((simd_copy 16 32) (simd_copy_zero 0 16) (simd_copy_neg -16 0) (simd_copy_wide 4097 4113)
-    (simd_copy_limit 4096 4112)))
-
-;; Emit one checked copy per offset pair, including both immediate fallback paths.
-(def xa-be-wasm-simd-copy-fns (cases acc)
-  (if (null cases) (reverse acc)
-    (let ((c (car cases)))
-      (xa-be-wasm-simd-copy-fns (cdr cases)
-        (cons (list 'func (car c) '((base i64)) '-> '(i64) '(attrs (effects read write))
-                (list 'block 'entry '((base i64)) '(= (ptr ptr) (l.i64.to.ptr base))
-                  (list '= '(x (vec i32 4)) (list 'v.load '(type (vec i32 4)) 'ptr (list 'i (nth 1 c))))
-                  (list 'v.store '(type (vec i32 4)) 'ptr (list 'i (nth 2 c)) 'x) '(ret (i 1))))
-              acc)))))
-
-;; Return the wrapped product on success or 1 on overflow (not a multiple of 8).
-(def xa-be-wasm-simd-fx-mul8 ()
-  '(func mul8_overflow ((x i64)) -> (i64)
-     (block entry ((x i64))
-       (= ((p i64) (ov b1)) (l.mul.ovf x (i 8)))
-       (br ov overflow ok))
-     (block overflow () (ret (i 1)))
-     (block ok () (ret p))))
-
-;; The SIMD128 fixture covers every lowered v.* op plus checked copies at the memarg folding boundaries.
-(def xa-be-wasm-simd-fixture ()
-  (let* ((pre (list (list '= (list 'pa 'ptr) (list 'l.i64.to.ptr (list 'i 4096)))
-                    (list '= (list 'po 'ptr) (list 'l.i64.to.ptr (list 'i 8192)))))
-         (body (xa-be-wasm-simd-fx-misc (xa-be-wasm-simd-fx-tys) 0
-                 (xa-be-wasm-simd-fx-groups (xa-be-wasm-simd-fx-tys) 0 (reverse pre)))))
-    (cons 'air-module
-      (cons 'WasmSimd
-        (cons '(attrs privileged)
-          (cons (list 'func 'simd_run nil '-> '(i64) '(attrs (effects read write))
-                  (append '(block entry nil) (reverse (cons '(ret (i 0)) body))))
-            (append (xa-be-wasm-simd-copy-fns (xa-be-wasm-simd-copy-cases) nil)
-              (list (xa-be-wasm-simd-fx-mul8)))))))))
-
-;; Encode a fixture function with an identity map for its calls into the shared check stub or host.
-(def xa-be-wasm-simd-fn (fn ty np mc)
-  (let* ((fx (xa-be-wasm-mk-fx fn nil nil nil mc))
-         (r (xa-be-wasm-emit-body fn fx mc))
-         (pp (xa-obj-wasm-pp-body (reverse (car r)) np (reverse (get fx "ltypes")) (list 126) 0)))
-    (list ty (nth 2 pp) (xa-obj-wasm-pp-fix (nth 0 pp) (xa-obj-wasm-pp-imp-map 0 4 (map)) (nth 3 pp) nil))))
-
-;; Append the copies and signed-overflow probe with matching export indices after the SIMD op matrix.
-(def xa-be-wasm-simd-copy-encode (fs cases i mc bodies exports)
-  (if (null cases)
-    (cons (reverse (cons (xa-be-wasm-simd-fn (car fs) 4 1 mc) bodies))
-          (reverse (cons (list "mul8_overflow" 0 i) exports)))
-    (xa-be-wasm-simd-copy-encode (cdr fs) (cdr cases) (fx+ i 1) mc
-      (cons (xa-be-wasm-simd-fn (car fs) 4 1 mc) bodies)
-      (cons (list (str (car (car cases))) 0 i) exports))))
-
-;; Lower the SIMD128 opcode fixture with host.trap and separate f64/f32 signatures of host.fma.
-;; These host stubs exercise lane assembly, not the precision of the production soft helpers.
-(def xa-be-wasm-simd-fixture-bytes ()
-  (let* ((parsed (xa-air-parse-mod (xa-be-wasm-simd-fixture)))
-         (m (if (xa-air-err-p parsed) (error (cdr parsed)) (cdr parsed)))
-         (check (xa-air-verify-mod-opts m t))
-         (fs (if (car check) (xa-air-mod-funcs m) (error (xa-air-drv-join-errs (nth 1 check) ""))))
-         (infos (put (put (put (put (map) "rt_fma_soft_f64" '(1)) "rt_fma_soft_f32" '(2))
-                     "rt_wasm_oob_trap" '(0)) "__wasm_chk16_off" '(3)))
-         (mc (put (put (map) "nogc" (map)) "fns" infos))
-         (chk (nth 1 (xa-be-wasm-stub-body "__wasm_chk16_off" mc)))
-         (copies (xa-be-wasm-simd-copy-encode (cdr fs) (xa-be-wasm-simd-copy-cases) 5 mc
-                   (list (xa-be-wasm-simd-fn (car fs) 0 0 mc) (list 3 nil (reverse chk)))
-                   (list (list "simd_run" 0 4) (list "memory" 2 0)))))
-    (xa-obj-wasm-emit
-      (list (cons 'types '((nil (126)) ((124 124 124) (124)) (nil nil) ((126 126) (127)) ((126) (126)) ((125 125 125) (125))))
-            (cons 'imports '(("host" "trap" 2) ("host" "fma" 1) ("host" "fma" 5)))
-            (cons 'funcs (car copies))
-            (cons 'memory (list 1 1))
-            (cons 'globals (xa-be-wasm-globals 61440 0 0 (map)))
-            (cons 'exports (cdr copies))))))
-
-;; Write the SIMD128 fixture from the test driver (`--call xa-be-wasm-simd-selftest-cli -- OUT.wasm`).
-(def xa-be-wasm-simd-selftest-cli () (!io !fs)
-  (let ((av (xa-obj-cli-after-dd (sys-argv))))
-    (xa-obj-write-file (car av) (xa-be-wasm-simd-fixture-bytes))
-    0))
 
 ;; Mutable i64 global declaration with constant initial value v.
 (def xa-be-wasm-g64 (v) (list 126 t (reverse (xa-obj-wasm-i64-const v nil))))

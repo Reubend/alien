@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 191 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -711,59 +711,6 @@ fn xa_air_opt_l_sl_seed_param_fix(ps: Val, gp_m: Val) -> Val {
 // local
 fn xa_air_opt_l_sl_params_fix_only_p(ps: Val) -> Val {
     (!(al_eq(xa_air_opt_l_sl_seed_param_fix(ps, HashMap::new()), sym("reject"))))
-}
-
-/// Collect `l.fix.word` and fixnum `h.const` definitions across `insts[i..n-1]` into `gp`.
-// local
-fn xa_air_opt_l_sl_fix_insts(insts: Val, i: Val, n: Val, gp: Val) -> Val {
-    if (i >= n) {
-        gp
-    } else {
-        let ins = al_vec_ref(insts, i);
-        let op0 = xa_air_inst_op(ins);
-        let op = (if stringp(op0) { op0 } else { op0.to_string() });
-        let dsts = xa_air_inst_dsts(ins);
-        let args = xa_air_inst_args(ins);
-        let d0 = (if (pairp(dsts) && tail(dsts).is_none()) { head(dsts) } else { None });
-        let dnm = (if d0.is_none() { None } else { xa_air_v_dst_name(d0) });
-        let is_fx = if stringp(dnm) {
-            if (op == "l.fix.word") {
-                true
-            } else {
-                if (op == "h.const") {
-                    if pairp(args) {
-                        if al_eq(xa_air_v_op_tag(head(args)), sym("imm-i")) {
-                            if numberp(xa_air_v_op_arg1(head(args))) {
-                                xa_air_l_fixnum_fits(xa_air_v_op_arg1(head(args)))
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            }
-        } else {
-            None
-        };
-        xa_air_opt_l_sl_fix_insts(insts, al_wrap((i + 1)), n, (if al_truthy(&(is_fx)) { map_put(gp, dnm, true) } else { gp }))
-    }
-}
-
-/// Collect `l.fix.word` and fixnum `h.const` definitions across `blks[b..nb-1]` into `gp`.
-// local
-fn xa_air_opt_l_sl_fix_blks(blks: Val, b: Val, nb: Val, gp: Val) -> Val {
-    if (b >= nb) {
-        gp
-    } else {
-        let insts = xa_air_blk_insts(al_vec_ref(blks, b));
-        xa_air_opt_l_sl_fix_blks(blks, al_wrap((b + 1)), nb, xa_air_opt_l_sl_fix_insts(insts, 0, insts.len(), gp))
-    }
 }
 
 /// Candidate descriptor `(list fn body-blk gp-m bits-insts)` for a straight-line pure helper, or nil.

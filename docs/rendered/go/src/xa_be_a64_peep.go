@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 230 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 227 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1268,11 +1268,6 @@ func xaBeA64PeepPostLoopEx(xs any, refM any, flagM any, backM any, x16OkP any, c
 			)
 		}
 	}
-}
-
-// Backward-compatible wrapper around `xa-be-a64-peep-post-loop-ex`.
-func xaBeA64PeepPostLoop(xs any, flagM any, acc any) any {
-	return alTail(xaBeA64PeepPostLoopEx(xs, nil, flagM, map[any]any{}, nil, nil, acc, nil))
 }
 
 // True when `xs` holds any late branch, compare, bit-test, `adds`/`subs`, `mul-add`, or shift-ALU opportunity.
@@ -3555,17 +3550,6 @@ func xaBeA64EvBrInP(iv any, s any, e any) any {
 	}
 }
 
-// First index of iv[s, e) with opcode `op`, or -1.
-func xaBeA64OwnOpIn(iv any, op any, s any, e any) any {
-	if (s >= e) {
-		return -1
-	} else if alEq(alHead(alAt(iv, s)), op) {
-		return s
-	} else {
-		return xaBeA64OwnOpIn(iv, op, alWrap((s + 1)), e)
-	}
-}
-
 // Owners `ds` (marked by xa-be-a64-ev-mark-dups) with each duplicate extended over the unowned branches right after
 // it (`ms`: the owners before marking; no label between: the branches a pass appended to its copy), on `acc` (`pd`: the
 // duplicate the open copy continues).
@@ -4234,17 +4218,6 @@ func xaBeA64EvSameRun(dv any, j any, n any, o any) any {
 		return j
 	} else {
 		return xaBeA64EvSameRun(dv, alWrap((j + 1)), n, o)
-	}
-}
-
-// Owner in `bv` of the nearest non-label instruction from `j` stepping by `d` (-1 or 1), or nil past either end.
-func xaBeA64EvNonlblOwner(iv any, bv any, j any, d any) any {
-	if ((j < 0) || (j >= alLen(bv))) {
-		return nil
-	} else if alEq(alHead(alAt(iv, j)), alSym("lbl")) {
-		return xaBeA64EvNonlblOwner(iv, bv, alWrap((j + d)), d)
-	} else {
-		return alAt(bv, j)
 	}
 }
 

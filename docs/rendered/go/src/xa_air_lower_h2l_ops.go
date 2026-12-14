@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 145 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4590,11 +4590,6 @@ func xaAirH2lEmitF64DynUnboxedEx(numOp any, dst any, numOnlyP any, st any) any {
 	st5 := xaAirH2lCloseBlk(xaAirH2lJumpTerm(jblk, []any{alHead(uvr)}, src), alTail(uvr))
 	st6 := xaAirH2lOpenBlk(jblk, []any{[]any{f_res, "f64", nil}}, nil, st5)
 	return xaAirH2lStSetF64map(st6, xaSbPut(dst, f_res, xaAirH2lStF64map(st6)))
-}
-
-// Legacy wrapper for `xa-air-h2l-emit-f64-dyn-unboxed-ex` using general `rt_b_f64`.
-func xaAirH2lEmitF64DynUnboxed(numOp any, dst any, st any) any {
-	return xaAirH2lEmitF64DynUnboxedEx(numOp, dst, nil, st)
 }
 
 // True when `call.rt` target `rtn` always produces an integer or f64 value (never a string), so `(f64 x)` can use

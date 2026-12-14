@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 229 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -58,7 +58,6 @@ func alEqual(a, b any) bool { // structural equality
 	}
 }
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
-func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -1949,27 +1948,6 @@ func xaAirLCwCtxSet(ctx any, i any, v any) any {
 	}
 }
 
-// Replace slot `i` (2 or 3) of the closed-world context with `v`, appending event `ev` to its event log when one is
-// being recorded.
-func xaAirLCwCtxSetLogged(ctx any, i any, v any, ev any) any {
-	lg := alVecRef(ctx, 7)
-	return []any{
-		alVecRef(ctx, 0),
-		alVecRef(ctx, 1),
-		func() any { if (i == 2) { return v }; return alVecRef(ctx, 2) }(),
-		func() any { if (i == 3) { return v }; return alVecRef(ctx, 3) }(),
-		alVecRef(ctx, 4),
-		alVecRef(ctx, 5),
-		alVecRef(ctx, 6),
-		func() any { if (lg == nil) { return nil }; return alCons(alSym("log"), alCons(ev, alTail(lg))) }(),
-		alVecRef(ctx, 8),
-		alVecRef(ctx, 9),
-		alVecRef(ctx, 10),
-		alVecRef(ctx, 11),
-		alVecRef(ctx, 12),
-	}
-}
-
 // Mark candidate (or hypothesis-eligible helper) `nm` as escaped (used as a value, shadowed, or called with a
 // mismatched arity). While logging inside `xa-air-l-cw-fix`, only records the event since `ctx[3]` is discarded.
 func xaAirLCwEscape(nm any, ctx any) any {
@@ -2455,31 +2433,6 @@ func xaAirLCwCaseHasDef(cls any) any {
 	}
 }
 
-// Collect `(name rhs)` pairs of a `let` binding list via `xa-air-l-let-bind-name`, or `'bad` for a malformed binding.
-func xaAirLCwLetPairs(bs any, acc any) any {
-	if (bs == nil) {
-		return reverse(acc)
-	} else if (!pairp(bs)) {
-		return alSym("bad")
-	} else {
-		b0 := xaAirLLetBindName(alHead(bs))
-		if (b0 == nil) {
-			return alSym("bad")
-		} else {
-			return xaAirLCwLetPairs(alTail(bs), alCons(b0, acc))
-		}
-	}
-}
-
-// Project the names (`which` = 0) or right-hand sides (`which` = 1) of `(name rhs)` binding pairs.
-func xaAirLCwPairCol(ps any, which any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirLCwPairCol(alTail(ps), which, alCons(nth(which, alHead(ps)), acc))
-	}
-}
-
 // Evaluate the next `let*` binding's right-hand side (bound by a `lets` frame), or queue the body once all are bound.
 func xaAirLCwLetsStep(bs any, body any, env any, ks any, vs any, ctx any) any {
 	if (bs == nil) {
@@ -2606,11 +2559,6 @@ func xaAirLCwEvCall(hd any, args any, argc any, env any, ks any, vs any, ctx any
 			}
 		}
 	}
-}
-
-// True when leading byte `c0` can begin a special form dispatched by `xa-air-l-cw-ev-list`.
-func xaAirLCwSpecialC0P(c0 any) any {
-	return ((c0 == 45) || ((c0 >= 95) && (c0 <= 119) && ((alShr(26174589, alWrap((c0 - 95))) & 1) == 1)))
 }
 
 // Element count of a proper list, or -1 for an improper one (xa-air-proper-list-p and xa-list-len in one pass).
@@ -4737,48 +4685,6 @@ func xaAirLRccPushAll(xs any, stk any) any {
 		return xaAirLRccPushAll(alTail(xs), alCons(alHead(xs), stk))
 	} else {
 		return stk
-	}
-}
-
-// Attach `(ptys . rty)` to the signature of every function with a raw parameter or a raw return.
-func xaAirLRccAttach(names any, pm any, rset any, arities any, fnSigs any) any {
-	if (names == nil) {
-		return fnSigs
-	} else {
-		nm := alHead(names)
-		sig := xaSbGetVal(nm, fnSigs)
-		ptys0 := xaSbGetVal(nm, pm)
-		ptys := func() any { if (ptys0 == nil) { return xaAirLNVals(xaSbGetVal(nm, arities), nil) }; return ptys0 }()
-		rty := func() any { if alTruthy(xaSbHasP(nm, rset)) { return "f64" }; return "val" }()
-		return xaAirLRccAttach(
-			alTail(names),
-			pm,
-			rset,
-			arities,
-			func() any {
-				if ((!pairp(sig)) || (xaListLen(sig) < 5)) {
-					return fnSigs
-				} else {
-					return xaSbPut(
-						nm,
-						[]any{nth(0, sig), nth(1, sig), nth(2, sig), nth(3, sig), nth(4, sig), alCons(ptys, rty)},
-						fnSigs,
-					)
-				}
-			}(),
-		)
-	}
-}
-
-// Arity map of definitions.
-func xaAirLRccArities(defs any, acc any) any {
-	if (defs == nil) {
-		return acc
-	} else {
-		return xaAirLRccArities(
-			alTail(defs),
-			func() any { if stringp(nth(0, alHead(defs))) { return xaSbPut(nth(0, alHead(defs)), xaListLen(nth(1, alHead(defs))), acc) }; return acc }(),
-		)
 	}
 }
 

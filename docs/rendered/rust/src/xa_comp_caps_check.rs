@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 167 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -2356,12 +2356,6 @@ pub fn xa_uq_check_funs_par(names: Val, funs: Val, utbl: Val, globs: Val, stypes
     } else {
         xa_uq_check_funs_fast(names, funs, utbl, globs, stypes, saw_hasu, hasu_map, upset)
     }
-}
-
-/// Runs affine/linear uniqueness and `with-arena` purity checking on every function body, verifying `!T`
-/// return annotations.
-pub fn xa_uq_check_funs_loop(names: Val, funs: Val, utbl: Val, globs: Val, stypes: Val) -> Val {
-    xa_uq_check_funs_par(names, funs, utbl, globs, stypes, true)
 }
 
 /// Runs affine/linear uniqueness and `with-arena` purity checking across top-level expressions.

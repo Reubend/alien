@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 177 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 176 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -37,10 +37,6 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
 def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
     if not isinstance(s, str): return s[i:j]
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
-
-# Tests whether a lowercase name is one of the two Wave-T18 dyn names a definition, macro or type may not take.
-def xa_trdyn_reserved_name_p(nm):
-    return xa_str_in(nm, "dyn", "pack-dyn")
 
 # Tests whether a datum is a list headed by the symbol named `nm` (case-insensitive).
 def xa_trdyn_head_p(x, nm):

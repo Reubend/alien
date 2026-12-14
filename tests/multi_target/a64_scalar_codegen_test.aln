@@ -433,10 +433,10 @@
     (fx+ (fx+ f0 f1) (fx+ f2 f3))))
 
 ;; Verify AArch64 peephole soundness guards for copy16 TC control slots, csinc/csneg/csinv d==31, fp-init overlap, and trap-dedup call filtering.
-(def- check-compiler-guards-ext ((comp str)) -> i64 (!io !exec)
-  (let* ((c1 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+(def- check-compiler-guards-ext ((comp str)) -> i64 (!io !fs-ro !exec)
+  (let* ((c1 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((ldur-x 16 29 -24) (str-x 16 28 216) (ldur-x 16 29 -16) (str-x 16 28 224) (ret)) nil)") ""))
-         (c2 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (c2 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((lbl \"xfn_ov\") (movz 16 7 0) (stp-off 16 16 29 -4) (ldur-x 1 29 -28) (stur-x 0 29 -32) (ret)) nil)") ""))
          (c3 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-fold-csel-op" "--args"
                             "((add-i 31 0 1) (csel 1 31 2 \"eq\"))") ""))
@@ -463,8 +463,8 @@
 
 ;; True when `xa-be-a64-peep-pair-ldst` keeps `(stur-x 0 29 -32)` after `(stp-off 16 16 29 -4) mid`, i.e. the dead-init fold
 ;; refuses to cross `mid`.
-(def- fp-fold-refused-p ((comp str) (mid str)) -> bool !exec
-  (let ((r (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+(def- fp-fold-refused-p ((comp str) (mid str)) -> bool (!io !fs-ro !exec)
+  (let ((r (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                           (cat "(((stp-off 16 16 29 -4) " (cat mid " (stur-x 0 29 -32) (ret)) nil)"))) "")))
     (and (fx= (vec-ref r 0) 0) (fx>= (string-find (vec-ref r 1) "(stur-x 0 29 -32)" 0) 0))))
 
@@ -481,24 +481,24 @@
       (ctop-dedup-mismatches comp (cdr sts) off (if ok acc (cat acc (cat " " (car sts))))))))
 
 ;; Pin x29 redefinition, copy16 224/232 and fp-init off >= -8 / 1-byte overlap boundaries, and catch-top store widths.
-(def- check-compiler-guards-ext2 ((comp str)) -> i64 (!io !exec)
-  (let* ((g1 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+(def- check-compiler-guards-ext2 ((comp str)) -> i64 (!io !fs-ro !exec)
+  (let* ((g1 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((stp-off 16 16 29 -4) (ldr-x 29 29 0) (stur-x 0 29 -32) (ret)) nil)") ""))
-         (g2 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (g2 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((stp-off 16 16 29 -4) (ldp-off 5 29 29 -2) (stur-x 0 29 -32) (ret)) nil)") ""))
-         (g3 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (g3 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((ldr-x 30 29 8) (str-x 30 29 16) (ldr-x 29 29 0) (ret)) nil)") ""))
-         (g4 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (g4 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((ldur-x 16 29 -24) (str-x 16 28 224) (ldur-x 16 29 -16) (str-x 16 28 232) (ret)) nil)") ""))
-         (g5 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (g5 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((ldur-x 16 29 -24) (str-x 16 28 232) (ldur-x 16 29 -16) (str-x 16 28 240) (ret)) nil)") ""))
-         (g6 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (g6 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((stp-off 16 16 29 -1) (stur-x 0 29 0) (ret)) nil)") ""))
-         (g6b (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (g6b (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                              "(((stp-off 16 16 29 -1) (stur-x 0 29 -8) (ret)) nil)") ""))
-         (g7 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (g7 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((stp-off 16 16 29 -4) (ldur-x 5 29 -25) (stur-x 0 29 -32) (ret)) nil)") ""))
-         (g8 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args"
+         (g8 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args"
                             "(((stp-off 16 16 29 -4) (stur-x 5 29 -39) (stur-x 0 29 -32) (ret)) nil)") ""))
          (g9 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-dedup-traps" "--args"
                             "(((str-x 2 28 208) (cbz 0 10) (cbz 1 11) (ret) (lbl 10) (bl \"rt_prim_oob\") (brk 0) (lbl 11) (bl \"rt_prim_oob\") (brk 0)))") ""))
@@ -558,16 +558,16 @@
 (def- check-compiler-guards ((comp str)) -> i64 (!io !fs-ro !exec)
   (let* ((st-comp (tk/resolve-selftest-compiler))
          (r1 (sh/exec-cmd (list st-comp "--call" "xa-be-a64-selftest") ""))
-         (r2 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 0 0 0) (ldr-x 1 0 8) (ret)) nil)") ""))
-         (r3 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 1 0 0) (ldr-x 1 0 8) (ret)) nil)") ""))
-         (r4 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 1 0 504) (ldr-x 2 0 512) (ret)) nil)") ""))
-         (r5 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 1 0 512) (ldr-x 2 0 520) (ret)) nil)") ""))
+         (r2 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 0 0 0) (ldr-x 1 0 8) (ret)) nil)") ""))
+         (r3 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 1 0 0) (ldr-x 1 0 8) (ret)) nil)") ""))
+         (r4 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 1 0 504) (ldr-x 2 0 512) (ret)) nil)") ""))
+         (r5 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 1 0 512) (ldr-x 2 0 520) (ret)) nil)") ""))
          (r6 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-post" "--args" "(((ubfm 2 1 63 62) (add-r 2 3 2) (ret)))") ""))
          (r7 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-post" "--args" "(((ubfm 2 1 63 63) (eor-r 2 3 2) (ret)))") ""))
          (r8 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-post" "--args" "(((sbfm 2 1 63 63) (sub-r 2 3 2) (ret)))") ""))
-         (r9 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 30 29 8) (str-x 30 29 16) (ldr-x 29 29 0) (ret)) nil)") ""))
-         (r10 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((stp-off 16 16 29 -4) (ldr-x 29 29 0) (stur-x 0 29 -32) (ret)) nil)") ""))
-         (r11 (sh/exec-cmd (list comp "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((stp-off 16 16 29 -4) (str-x 5 29 -28) (stur-x 0 29 -32) (ret)) nil)") "")))
+         (r9 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((ldr-x 30 29 8) (str-x 30 29 16) (ldr-x 29 29 0) (ret)) nil)") ""))
+         (r10 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((stp-off 16 16 29 -4) (ldr-x 29 29 0) (stur-x 0 29 -32) (ret)) nil)") ""))
+         (r11 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-peep-pair-ldst" "--args" "(((stp-off 16 16 29 -4) (str-x 5 29 -28) (stur-x 0 29 -32) (ret)) nil)") "")))
     (fx+ (fx+ (check-compiler-guards-ext comp) (check-v-eor-qslot-guard comp))
       (fx+ (ck (and (fx= (vec-ref r1 0) 0) (equal (s/trim (vec-ref r1 1)) "t"))
              "xa-be-a64-selftest (incl. +/-32 KiB tbz, +/-1 MiB cbz, scalar peepholes)" (cat (vec-ref r1 1) (vec-ref r1 2)))

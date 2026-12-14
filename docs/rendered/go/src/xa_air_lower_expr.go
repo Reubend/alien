@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 157 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -59,7 +59,6 @@ func alEqual(a, b any) bool { // structural equality
 }
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
-func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -176,11 +175,6 @@ func alDel(m any, k any) map[any]any {
 	out := make(map[any]any, len(mp))
 	for mk, mv := range mp { if mk != k { out[mk] = mv } }
 	return out
-}
-
-// True when leading byte `c0` can begin a special form dispatched by `xa-air-l-eval-call`.
-func xaAirLSpecialC0P(c0 any) any {
-	return ((c0 == 45) || ((c0 >= 95) && (c0 <= 119) && ((alShr(26174493, alWrap((c0 - 95))) & 1) == 1)))
 }
 
 // Rewrite a closure call with more than 1030 arguments (past the register + 1024-qword call ABI) into
@@ -3279,80 +3273,6 @@ func xaAirLParamsAddNilFacts(dsts any, acc any) any {
 	}
 }
 
-// Register a basic block's SSA parameters into the function value table (`valtbl`) and definition-order
-// list (`valord`).
-func xaAirLRegParamsVt(params any, blkId any, valtbl any, valordRev any, vid any) any {
-	if (params == nil) {
-		return []any{valtbl, valordRev, vid}
-	} else {
-		p := alHead(params)
-		pname := nth(0, p)
-		pty := nth(1, p)
-		pfacts := nth(2, p)
-		return xaAirLRegParamsVt(
-			alTail(params),
-			blkId,
-			alPut(valtbl, pname, []any{vid, pty, pfacts, blkId, -1, "param"}),
-			alCons(pname, valordRev),
-			alWrap((vid + 1)),
-		)
-	}
-}
-
-// Register an instruction's SSA destinations into the function value table and definition-order list.
-func xaAirLRegDstsVt(dsts any, op any, facts any, blkId any, idx any, valtbl any, valordRev any, vid any) any {
-	if (dsts == nil) {
-		return []any{valtbl, valordRev, vid}
-	} else {
-		d := alHead(dsts)
-		dname := nth(0, d)
-		dty := nth(1, d)
-		return xaAirLRegDstsVt(
-			alTail(dsts),
-			op,
-			facts,
-			blkId,
-			idx,
-			alPut(valtbl, dname, []any{vid, dty, facts, blkId, idx, op}),
-			alCons(dname, valordRev),
-			alWrap((vid + 1)),
-		)
-	}
-}
-
-// Iterate over a block's instruction vector to populate `valtbl` and `valord`, inlining the common 0-dst and
-// 1-dst cases directly without tuple allocation and walking the air-inst spine once for dsts, op and facts.
-func xaAirLRegInstsVt(insts any, i any, n any, blkId any, valtbl any, valordRev any, vid any) any {
-	if (i >= n) {
-		return []any{valtbl, valordRev, vid}
-	} else {
-		ins := alVecRef(insts, i)
-		dsts := xaAirInstDsts(ins)
-		if (dsts == nil) {
-			return xaAirLRegInstsVt(insts, alWrap((i + 1)), n, blkId, valtbl, valordRev, vid)
-		} else {
-			op := xaAirInstOp(ins)
-			facts := xaAirInstFacts(ins)
-			if (alTail(dsts) == nil) {
-				d := alHead(dsts)
-				dname := alHead(d)
-				return xaAirLRegInstsVt(
-					insts,
-					alWrap((i + 1)),
-					n,
-					blkId,
-					alPut(valtbl, dname, []any{vid, alHead(alTail(d)), facts, blkId, i, op}),
-					alCons(dname, valordRev),
-					alWrap((vid + 1)),
-				)
-			} else {
-				st := xaAirLRegDstsVt(dsts, op, facts, blkId, i, valtbl, valordRev, vid)
-				return xaAirLRegInstsVt(insts, alWrap((i + 1)), n, blkId, nth(0, st), nth(1, st), nth(2, st))
-			}
-		}
-	}
-}
-
 // Drain multi-destination instruction `dsts` into `!map` `valtbl` and `valord-rev`, then resume `xa-air-l-build-blks-u`.
 // local
 // !unique: valtbl: !map, blkidx: !map
@@ -3610,23 +3530,6 @@ func xaAirLEmitParamGuardsLoop(params any, pguards any, st any, argAcc any) any 
 			r := xaAirLEmitOneRetguardNonopt(pnm, gk, st)
 			return xaAirLEmitParamGuardsLoop(alTail(params), alTail(pguards), alTail(r), alCons(alHead(r), argAcc))
 		}
-	}
-}
-
-// Map original parameter names to post-guard `body_0` SSA parameter names and construct `body_0`'s
-// block-parameter specs.
-func xaAirLBindBodyParamsLoop(params any, bnames any, env any, bparamsAcc any) any {
-	if (params == nil) {
-		return alCons(env, reverse(bparamsAcc))
-	} else {
-		pnm := nth(0, alHead(params))
-		bnm := alHead(bnames)
-		return xaAirLBindBodyParamsLoop(
-			alTail(params),
-			alTail(bnames),
-			xaSbPut(pnm, bnm, env),
-			alCons([]any{bnm, "val", nil}, bparamsAcc),
-		)
 	}
 }
 
@@ -4822,11 +4725,6 @@ func xaAirLFixEffectsOpts(fns any, privP any) any {
 	return xaAirLApplyEffs(fns0, effM, nil)
 }
 
-// Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
-func xaAirLFixEffects(fns any) any {
-	return xaAirLFixEffectsOpts(fns, nil)
-}
-
 // Marshal one evaluated Alien `val` argument into its raw C-ABI AIR scalar for `call.ext`.
 func xaAirLExtMarshalOne(v any, ty any, st any) any {
 	if alEqual(ty, "i64") {
@@ -5212,10 +5110,5 @@ func xaAirLowerModFormsExt(modName any, forms0 any, topFnName any, pureCloVerifi
 			}
 		}
 	}
-}
-
-// Internal wrapper forwarding module-form lowering with no external signatures.
-func xaAirLLowerModFormsOpts(modName any, forms any, topFnName any, pureCloVerified any) any {
-	return xaAirLowerModFormsExt(modName, forms, topFnName, pureCloVerified, nil)
 }
 

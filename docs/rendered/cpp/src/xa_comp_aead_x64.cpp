@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 283 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 279 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -406,12 +406,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), movdqu_xm(xmm, int64_t{4}, off));
 }
 
-/// Materialize a 256-bit constant via instructions into `[rsp + off]` and load into `ymm` (clobbers `tmp`).
-// local
-[[nodiscard]] AlVal xa_aead_load_ymm256(auto acc, auto ymm, auto tmp, auto off, auto ws) {
-  return xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), vmovdqu_ym(ymm, int64_t{4}, off));
-}
-
 /// Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
 // local
 [[nodiscard]] AlVal xa_aead_rex(auto reg, auto rm) {
@@ -554,12 +548,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   return xa_aead_sse2(acc, int64_t{235}, dst, src);
 }
 
-/// Emit `vpshufb dst, src1, src2` (256-bit AVX2).
-// local
-[[nodiscard]] AlVal xa_aead_vpshufb(auto acc, auto dst, auto src1, auto src2) {
-  return xa_aead_vex256(acc, int64_t{2}, src1, int64_t{0}, dst, src2, int64_t{-1});
-}
-
 /// Emit `vpshufd dst, src, imm8` (256-bit AVX2).
 // local
 [[nodiscard]] AlVal xa_aead_vpshufd(auto acc, auto dst, auto src, auto imm) {
@@ -668,12 +656,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 // local
 [[nodiscard]] AlVal xa_aead_xorq_m(auto acc, auto r, auto base, auto disp) {
   return xa_aead_gm(acc, sexp(int64_t{51}), r, base, disp, nullptr);
-}
-
-/// Emit unsigned `mul qword [base + disp]` (rdx:rax = rax * m64).
-// local
-[[nodiscard]] AlVal xa_aead_mulq_m(auto acc, auto base, auto disp) {
-  return xa_aead_gm(acc, sexp(int64_t{247}), int64_t{4}, base, disp, nullptr);
 }
 
 /// Emit `imul r64, [base + disp]` (low 64 bits of the product).
@@ -925,12 +907,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 // local
 [[nodiscard]] AlVal xa_aead_zxor(auto acc, auto dst, auto a, auto b) {
   return xa_aead_z3(acc, int64_t{1}, int64_t{0}, int64_t{239}, dst, a, b, int64_t{-1});
-}
-
-/// Emit `vpclmulqdq zmm_dst, zmm_a, zmm_b, imm8`.
-// local
-[[nodiscard]] AlVal xa_aead_zclmul(auto acc, auto dst, auto a, auto b, auto imm) {
-  return xa_aead_z3(acc, int64_t{3}, int64_t{0}, int64_t{68}, dst, a, b, imm);
 }
 
 /// Emit `vbroadcasti32x4 zmm, [rsp + off]` (the 16 bytes into all 4 lanes).

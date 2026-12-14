@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 75 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2060,11 +2060,6 @@ pub fn xa_be_x64_emit_call_ext_raw_td(dsts: Val, args: Val, loc_map: Val, vmap: 
         let st6 = (if (tot > 0) { xa_be_x64_emit(vec![11, 4, tot], st5) } else { st5 });
         xa_be_x64_emit_recv_c_ret(dsts, loc_map, vmap, fr, st6)
     }
-}
-
-/// Lower call.ext.raw: pure SysV C-ABI call with zero gs:, hp/hl, or TC[70056] access.
-pub fn xa_be_x64_emit_call_ext_raw(dsts: Val, args: Val, loc_map: Val, vmap: Val, fr: Val, valtbl: Val, data_map: Val, st: Val) -> Val {
-    xa_be_x64_emit_call_ext_raw_td(dsts, args, loc_map, vmap, fr, valtbl, data_map, None, st)
 }
 
 /// Emit pre-call host gs: swap for SysV call.ext (saving Alien TC at [rsp+fp-off+16] and skipping when host gs is 0

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 150 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -69,15 +69,6 @@ pub fn xa_air_rt_parse_ty(x: Val) -> Val {
     }
 }
 
-/// Wraps a list of SSA variable names into (var name) AIR operands in original order.
-pub fn xa_air_rt_rev_map_vars(vnames: Val, acc: Val) -> Val {
-    if vnames.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_rt_rev_map_vars(tail(vnames), cons(vec![sym("var"), head(vnames)], acc))
-    }
-}
-
 /// Tail-recursive equality membership check for small Stage-0 slot-ID and symbol lists.
 pub fn xa_air_rt_in_list_p(x: Val, xs: Val) -> Val {
     if xs.is_none() {
@@ -86,17 +77,6 @@ pub fn xa_air_rt_in_list_p(x: Val, xs: Val) -> Val {
         true
     } else {
         xa_air_rt_in_list_p(x, tail(xs))
-    }
-}
-
-/// Removes all occurrences of a symbol from a list while preserving relative order.
-pub fn xa_air_rt_del_sym_loop(xs: Val, nm: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else if (head(xs) == nm) {
-        xa_air_rt_del_sym_loop(tail(xs), nm, acc)
-    } else {
-        xa_air_rt_del_sym_loop(tail(xs), nm, cons(head(xs), acc))
     }
 }
 
@@ -206,11 +186,6 @@ pub fn xa_air_rt_st_target(st: Val) -> Val {
 /// Returns the module-wide routine-name to return-type-list map for call lowering.
 pub fn xa_air_rt_st_sigs(st: Val) -> Val {
     st[3][6]
-}
-
-/// Returns the declared return-type list of the routine currently being lowered.
-pub fn xa_air_rt_st_rets(st: Val) -> Val {
-    st[3][7]
 }
 
 /// Returns the ordered list of in-scope lexical slot IDs eligible for join-point block parameters.
@@ -1079,11 +1054,6 @@ pub fn xa_air_rt_sys_pal_name(sname: Val) -> Val {
     } else {
         "rt_pal_sys_enosys0"
     }
-}
-
-/// Compatibility alias mapping a Linux syscall name to its PAL bridge routine on Apple or Windows targets.
-pub fn xa_air_rt_apple_sys_pal_name(sname: Val) -> Val {
-    xa_air_rt_sys_pal_name(sname)
 }
 
 /// Searches (impl ...) arms for the exact key string and returns its body list or nil.
@@ -3563,13 +3533,5 @@ pub fn xa_air_rt_flatten_data(xs: Val, acc: Val) -> Val {
             panic!("{}", "xa-air-rt: invalid data-list item");
         }
     }
-}
-
-/// Flattens wave data, merges layered routine groups by name, and lowers them as one privileged AIR-L module.
-pub fn xa_air_rt_lower_mod_groups(mod_name: Val, target: Val, data_list: Val, routine_lists: Val) -> Val {
-    let dlist = xa_air_rt_flatten_data(data_list, None);
-    let routines = xa_air_rt_merge_routine_groups(routine_lists, None);
-    let forms = xa_append_fast(dlist, routines);
-    xa_air_rt_lower_mod(mod_name, forms, target)
 }
 

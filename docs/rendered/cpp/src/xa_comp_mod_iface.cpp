@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 254 fns, 0 structs | 32 effectful]
+// [Alien pure view (cpp) | 243 fns, 0 structs | 32 effectful]
 // effects: sys-exec=2, xa-jit-call=1, io=5
 
 #include <any>
@@ -547,13 +547,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_xif_stub_raw_types(auto stub);
 [[nodiscard]] AlVal xa_xif_param_raw_types(auto ps, auto acc);
 [[nodiscard]] AlVal xa_xif_scan_unit(auto forms, auto objid, auto items, auto ifm, auto privmap, auto mod);
-[[nodiscard]] AlVal xa_ir_enc_tile_loop(auto insts, auto pos, auto lbls, auto acc);
 [[nodiscard]] AlVal xa_xif_sha_hex_loop(auto hs, auto acc);
 [[nodiscard]] AlVal xa_xif_abi_item_p(auto it);
 [[nodiscard]] AlVal xa_xif_abi_any_p(auto items);
-[[nodiscard]] AlVal xa_xif_abi_st_set(auto m, auto k, auto f);
-[[nodiscard]] AlVal xa_xif_abi_st_set_loop(auto fs, auto k, auto f, auto acc);
-[[nodiscard]] AlVal xa_xif_abi_st_fails(auto cs, auto acc);
 [[nodiscard]] AlVal xa_xao_mod_export_syms(auto xs, auto acc);
 
 /// Emit the stdlib runtime-bridge hook trampolines (`xfn___xa_*` -> `xfn:xa-std-*`) for an x86-64 AIR XAO unit
@@ -2157,14 +2153,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Public shake roots of a module plus every lowered impl method it defines, private (`def-`) impls included.
-[[nodiscard]] AlVal xa_trm_pub_impl_roots(auto mod) {
-  return xa_append_fast(
-    xa_shake_collect_pub(xa_cmod_xcmfunord(mod), xa_cmod_xcmlocals(mod), nullptr),
-    xa_trm_impl_roots(xa_cmod_xcmfunord(mod), nullptr)
-  );
-}
-
 /// Check whether a form's head symbol (case-insensitively) matches one of the names in `names`.
 [[nodiscard]] AlVal xa_xif_head_in_p(auto f, auto names) {
   if (al_is_pair(f) && al_is_sym(al_head(f))) {
@@ -2985,12 +2973,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     }
   }
-}
-
-/// Emit deduplicated `S` signature lines for a list of function definitions into an XIF1 accumulator.
-[[nodiscard]] AlVal xa_xif_sig_lines(auto defs, auto stypes, auto isgen, auto seen, auto acc) {
-  const auto r = xa_xif_sig_lines_t21(defs, stypes, isgen, seen, acc, nullptr);
-  return al_cons(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r));
 }
 
 /// Tests that a `def`/`defun` form is a proper list with a header, a proper parameter list (`()` included), and a body
@@ -5139,34 +5121,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Collect Lean 4 `RawEncCheck` items for VEX/SIMD, SHA-NI, SIB, and extended runtime instructions emitted by the shared runtime.
-[[nodiscard]] AlVal xa_lean_collect_rt_vex_loop(auto insts, auto pos, auto vbase, auto tbl, auto acc) {
-  if (al_is_null(insts)) {
-    return acc;
-  } else {
-    const auto ins = al_head(insts);
-    const auto sz = xa_inst_size(ins, pos);
-    const auto op = al_head(ins);
-    if (((op >= int64_t{106}) && (op <= int64_t{135})) ||
-      (op == int64_t{142}) ||
-      ((op >= int64_t{151}) && (op <= int64_t{163})) ||
-      ((op >= int64_t{40}) && (op <= int64_t{45})) ||
-      (op == int64_t{187}) ||
-      (op == int64_t{188}) ||
-      (op == int64_t{190}) ||
-      (op == int64_t{196}) ||
-      (op == int64_t{197}) ||
-      (op == int64_t{210}) ||
-      (op == int64_t{211})) {
-      const auto va = al_fx_add(vbase, pos);
-      const auto nacc = xa_lean_inst_checks(ins, va, tbl, acc);
-      return xa_lean_collect_rt_vex_loop(al_tail(insts), al_fx_add(pos, sz), vbase, tbl, nacc);
-    } else {
-      return xa_lean_collect_rt_vex_loop(al_tail(insts), al_fx_add(pos, sz), vbase, tbl, acc);
-    }
-  }
-}
-
 /// Format a non-empty list of Lean 4 check terms as an indented `[ ... ]` list literal.
 [[nodiscard]] AlVal xa_lean_fmt_items_loop(auto items, auto first, auto acc) {
   if (al_is_null(items)) {
@@ -5419,27 +5373,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto tbl1 = al_nth(int64_t{1}, rel);
   const auto rcode = al_nth(int64_t{2}, rel);
   return xa_check_enc_sizes_loop(rcode, codeoff, codeend, tbl1, int64_t{0});
-}
-
-/// Hex texts of the x86-64 encodings of code-IR instructions `insts` laid out from address 0 (label alist `lbls`), one
-/// per instruction: the encoder side of the linker length-decoder tiling self-test (tests/compiler/w13c_abi_entry_test).
-[[nodiscard]] AlVal xa_ir_enc_tile_hex(auto insts, auto lbls) {
-  return xa_ir_enc_tile_loop(insts, int64_t{0}, lbls, nullptr);
-}
-
-/// Encoding loop of xa-ir-enc-tile-hex at address `pos`.
-[[nodiscard]] AlVal xa_ir_enc_tile_loop(auto insts, auto pos, auto lbls, auto acc) {
-  if (al_is_null(insts)) {
-    return al_reverse(acc);
-  } else {
-    const auto chs = al_reverse(xa_enc_inst_raw(al_head(insts), pos, lbls, nullptr));
-    return xa_ir_enc_tile_loop(
-      al_tail(insts),
-      al_fx_add(pos, xa_enc_chunks_len(chs, int64_t{0})),
-      lbls,
-      al_cons(xa_chunks_to_hex_safe(chs), acc)
-    );
-  }
 }
 
 /// SHA-256 round constants.
@@ -5740,31 +5673,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return al_cat("__air_w_", al_cat(xa_xif_abi_entry_h16(m), al_cat("_", al_nth(int64_t{1}, m))));
 }
 
-/// Record of a finalized worker of `name` in provider module `prov`: its kind, ordered parameter and result reps,
-/// dropped guards `(I FACT)`, the importer-visible target triple and semantic options, and the provider object hash.
-[[nodiscard]] AlVal xa_xif_abi_entry_mk(auto name, auto prov, auto kind, auto params, auto rets, auto dropped, auto target, auto opts, auto obj) {
-  const auto m0 = al_list(
-    al_sym("abi-entry"),
-    name,
-    "",
-    al_list(al_sym("abi"), int64_t{1}),
-    al_list(al_sym("provider"), prov),
-    al_list(al_sym("target"), target),
-    al_list(al_sym("opts"), opts),
-    al_list(al_sym("obj"), obj),
-    al_list(al_sym("worker-kind"), al_sym(kind)),
-    al_cons(al_sym("params"), params),
-    al_cons(al_sym("rets"), rets),
-    al_cons(al_sym("dropped-guards"), dropped)
-  );
-  return al_cons(al_sym("abi-entry"), al_cons(name, al_cons(xa_xif_abi_entry_wsym(m0), al_tail(al_tail(al_tail(m0))))));
-}
-
-/// XIF1 metadata line of record `m`.
-[[nodiscard]] AlVal xa_xif_abi_entry_line(auto m) {
-  return al_cat("M ", al_cat(xa_xif_esc_line(xa_std_format_sexp(m)), "\n"));
-}
-
 /// True when every element of `xs` is a rep symbol (`val`, `i64`, `f64`).
 [[nodiscard]] AlVal xa_xif_abi_reps_p(auto xs) {
   if (al_is_null(xs)) {
@@ -6049,167 +5957,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return true;
   } else {
     return xa_xif_abi_any_p(al_tail(items));
-  }
-}
-
-/// XIF1 `abi-entry` self-test: SHA-256 known answers (empty, `abc`, the 56-byte two-block vector, 64 `a`s), a built
-/// record validates and its alias carries the recomputed `<h16>` (independent of `obj`, dependent on the provider), tampered or foreign-version records are invalid,
-/// and the stale filter drops exactly the invalid records. Returns the failing labels (nil when all pass).
-[[nodiscard]] AlVal xa_xif_abi_entry_selftest() {
-  const auto obj = "0000000000000000000000000000000000000000000000000000000000000000";
-  const auto r = xa_xif_abi_entry_mk(
-    "rows",
-    "m1",
-    "unchecked",
-    al_list(al_sym("val"), al_sym("val"), al_sym("val")),
-    al_list(al_sym("val")),
-    al_list(
-      al_list(
-        int64_t{0},
-        al_list(al_sym("len-lin"), int64_t{1}, al_list(int64_t{1}, int64_t{1}))
-      )
-    ),
-    "x86_64-linux",
-    "o2",
-    obj
-  );
-  const auto r2 = xa_xif_abi_entry_mk(
-    "rows",
-    "m2",
-    "unchecked",
-    al_list(al_sym("val"), al_sym("val"), al_sym("val")),
-    al_list(al_sym("val")),
-    al_list(
-      al_list(
-        int64_t{0},
-        al_list(al_sym("len-lin"), int64_t{1}, al_list(int64_t{1}, int64_t{1}))
-      )
-    ),
-    "x86_64-linux",
-    "o2",
-    obj
-  );
-  const auto bad_name = al_cons(al_sym("abi-entry"), al_cons("other", al_tail(al_tail(r))));
-  const auto bad_abi = xa_xif_abi_st_set(r, "abi", al_list(al_sym("abi"), int64_t{2}));
-  const auto bad_w64_v2 = xa_xif_abi_entry_mk(
-    "k",
-    "m1",
-    "raw-f64-v2",
-    al_list(al_sym("f64"), al_sym("f64")),
-    al_list(al_sym("f64")),
-    nullptr,
-    "x86_64-pc-windows-msvc",
-    "o2",
-    obj
-  );
-  const auto bad_x64_mv = xa_xif_abi_entry_mk(
-    "k",
-    "m1",
-    "raw-mv",
-    al_list(al_sym("i64")),
-    al_list(al_sym("i64"), al_sym("i64"), al_sym("i64"), al_sym("i64"), al_sym("i64")),
-    nullptr,
-    "x86_64-linux",
-    "o2",
-    obj
-  );
-  const auto bad_w64_mvf = xa_xif_abi_entry_mk(
-    "k",
-    "m1",
-    "raw-mv",
-    al_list(al_sym("f64")),
-    al_list(
-      al_sym("f64"),
-      al_sym("f64"),
-      al_sym("f64"),
-      al_sym("f64"),
-      al_sym("f64"),
-      al_sym("f64"),
-      al_sym("f64")
-    ),
-    nullptr,
-    "x86_64-pc-windows-msvc",
-    "o2",
-    obj
-  );
-  const auto wk_str0 = xa_xif_abi_st_set(r, "worker-kind", al_list(al_sym("worker-kind"), "unchecked"));
-  const auto wk_str = al_cons(al_sym("abi-entry"), al_cons("rows", al_cons(xa_xif_abi_entry_wsym(wk_str0), al_tail(al_tail(al_tail(wk_str0))))));
-  const auto wk_ext0 = xa_xif_abi_st_set(
-    r,
-    "worker-kind",
-    al_list(al_sym("worker-kind"), al_sym("unchecked"), al_sym("extra"))
-  );
-  const auto wk_ext = al_cons(al_sym("abi-entry"), al_cons("rows", al_cons(xa_xif_abi_entry_wsym(wk_ext0), al_tail(al_tail(al_tail(wk_ext0))))));
-  const auto items = al_list(
-    al_list(al_sym("xif-meta"), r),
-    al_list(al_sym("xif-sig"), "f", int64_t{1}, nullptr),
-    al_list(al_sym("xif-meta"), bad_name),
-    al_list(al_sym("xif-meta"), bad_abi)
-  );
-  const auto cs = al_list(
-    al_cons("sha-empty", al_equal(xa_xif_sha256_hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")),
-    al_cons("sha-abc", al_equal(xa_xif_sha256_hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")),
-    al_cons("sha-2blk", al_equal(xa_xif_sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")),
-    al_cons("sha-64a", al_equal(xa_xif_sha256_hex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb")),
-    al_cons("valid", xa_xif_abi_entry_valid_p(r)),
-    al_cons("alias", al_equal(al_nth(int64_t{2}, r), al_cat("__air_w_", al_cat(xa_xif_abi_entry_h16(r), "_rows")))),
-    al_cons("obj-free-h16", al_equal(xa_xif_abi_entry_h16(r), xa_xif_abi_entry_h16(
-      xa_xif_abi_st_set(
-        r,
-        "obj",
-        al_list(
-          al_sym("obj"),
-          "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f"
-        )
-      )
-    ))),
-    al_cons("provider-h16", al_and(
-      xa_xif_abi_entry_valid_p(r2),
-      [&]() -> AlVal {
-        return (!(al_equal(al_nth(int64_t{2}, r), al_nth(int64_t{2}, r2))));
-      }
-    )),
-    al_cons("no-provider", (!(al_truthy(xa_xif_abi_entry_valid_p(xa_xif_abi_st_set(r, "provider", al_list(al_sym("provider"), ""))))))),
-    al_cons("tampered", (!al_truthy(xa_xif_abi_entry_valid_p(bad_name)))),
-    al_cons("version", (!al_truthy(xa_xif_abi_entry_valid_p(bad_abi)))),
-    al_cons("win64-v2", (!al_truthy(xa_xif_abi_entry_valid_p(bad_w64_v2)))),
-    al_cons("x64-mv5g", (!al_truthy(xa_xif_abi_entry_valid_p(bad_x64_mv)))),
-    al_cons("win64-mv7f", (!al_truthy(xa_xif_abi_entry_valid_p(bad_w64_mvf)))),
-    al_cons("wk-str", (!al_truthy(xa_xif_abi_entry_valid_p(wk_str)))),
-    al_cons("wk-extra", (!al_truthy(xa_xif_abi_entry_valid_p(wk_ext)))),
-    al_cons("stale", al_equal(xa_xif_abi_entry_stale_items(items), al_list(al_head(items), al_nth(int64_t{1}, items)))),
-    al_cons("no-records-eq", [&]() -> AlVal {
-      const auto xs = al_list(al_list(al_sym("xif-sig"), "f", int64_t{1}, nullptr));
-      return al_eq(xa_xif_abi_entry_stale_items(xs), xs);
-    }())
-  );
-  return xa_xif_abi_st_fails(cs, nullptr);
-}
-
-/// Record `m` with its field `k` replaced by `f`.
-[[nodiscard]] AlVal xa_xif_abi_st_set(auto m, auto k, auto f) {
-  return al_cons(al_head(m), al_cons(al_nth(int64_t{1}, m), al_cons(al_nth(int64_t{2}, m), xa_xif_abi_st_set_loop(al_tail(al_tail(al_tail(m))), k, f, nullptr))));
-}
-
-/// Field replacement loop of xa-xif-abi-st-set.
-[[nodiscard]] AlVal xa_xif_abi_st_set_loop(auto fs, auto k, auto f, auto acc) {
-  if (al_is_null(fs)) {
-    return al_reverse(acc);
-  } else if (al_truthy(xa_xif_abi_field_p(al_head(fs), k))) {
-    return xa_xif_abi_st_set_loop(al_tail(fs), k, f, al_cons(f, acc));
-  } else {
-    return xa_xif_abi_st_set_loop(al_tail(fs), k, f, al_cons(al_head(fs), acc));
-  }
-}
-
-/// Labels of the failing `(label . ok)` cases of `cs`.
-[[nodiscard]] AlVal xa_xif_abi_st_fails(auto cs, auto acc) {
-  if (al_is_null(cs)) {
-    return al_reverse(acc);
-  } else if (al_truthy(al_tail(al_head(cs)))) {
-    return xa_xif_abi_st_fails(al_tail(cs), acc);
-  } else {
-    return xa_xif_abi_st_fails(al_tail(cs), al_cons(al_head(al_head(cs)), acc));
   }
 }
 

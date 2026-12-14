@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 280 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 277 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_rec_head_name/1, xa_rec_type_p/1, xa_rec_unique_p/1, xa_rec_key_byte_ok_p/1, xa_rec_key_chars_ok_p/2, xa_rec_kw_name/1, xa_rec_sym_is_p/2, xa_rec_str_lt/2, xa_rec_str_lt_at/3, xa_rec_insert_field/3, xa_rec_malformed/1, xa_rec_parse_field/1, xa_rec_parse_open_tail/1, xa_rec_push_field/2, xa_rec_parse_items/3, xa_rec_parse/1, xa_rec_p_fields/1, xa_rec_p_open/1, xa_rec_p_row/1, xa_rec_depth_lim/0, xa_rec_chk_depth/1, xa_rec_field_keys/2, xa_rec_join_keys/2, xa_rec_low_sym/1, xa_rec_tparam_p/2, xa_rec_canon_sym/2, xa_rec_canon/3, xa_rec_low_sym_or/1, xa_rec_canon_list/4, xa_rec_canon_fields/4, xa_rec_canon_rec/3, xa_rec_code/2, xa_typ_rec_code_p/1, xa_typ_map_like_p/1, xa_rec_code_canon/1, xa_rec_rd_delim_p/1, xa_rec_rd_tok_end/3, xa_rec_rd_bar_end/3, xa_rec_rd_int_p/2, xa_rec_rd_atom/1, xa_rec_rd_token/3, xa_rec_rd_loop/5, xa_rec_code_tree/1, xa_rec_field_code/1, xa_rec_len_names/2, xa_rec_fnv32_loop/3, xa_rec_fnv32/1, xa_rec_hex_digit/1, xa_rec_hex8/3, xa_rec_default_pred_name/1, xa_rec_pred_name/2, xa_rec_field_guard/3, xa_rec_field_read/3, xa_rec_guard_fields/8, xa_rec_nonnil_code_p/1, xa_rec_exact_guard/3, xa_rec_exact_count/3, xa_rec_mono_get/2, xa_rec_field_of/2, xa_rec_code_parse/1, xa_rec_code_fields/1, xa_rec_code_open_p/1, xa_rec_guard_ast/4, xa_rec_pred_call/3, xa_rec_codes_push/2, xa_rec_codes_push_list/2, xa_rec_codes_push_fields/2, xa_rec_codes_close/2, xa_rec_sig_codes/3, xa_rec_insert_str/3, xa_rec_sort_strs/2, xa_rec_assign_names/4, xa_rec_unique_name/3, xa_rec_pred_frecs/5, xa_rec_cmod_add_preds/1, xa_rec_len_occs/2, xa_rec_len_occs_loop/2, xa_rec_roles_push/2, xa_rec_list_last/1, xa_rec_chk_row_roles/4, xa_rec_forms_use_p/1, xa_rec_forms_use_loop/2, xa_rec_kw_lit_p/1, xa_rec_kw_put_p/2, xa_rec_chk_decl_name/1, xa_rec_raw_field_types/1, xa_rec_raw_field_types_loop/2, xa_rec_sort_raw/1, xa_rec_sort_raw_list/2, xa_rec_sort_raw_fields/2, xa_rec_sort_raw_params/2, xa_rec_collect_aliases/2, xa_rec_alias_entry/3, xa_rec_hdr_params/2, xa_rec_refine_target/2, xa_rec_refine_target_loop/3, xa_rec_palias_p/1, xa_rec_palias_app/2, xa_rec_zip_env/3, xa_rec_psubst/2, xa_rec_psubst_list/3, xa_rec_strip_ref/3, xa_rec_strip_ref_core/3, xa_rec_strip_ref_items/4, xa_rec_rf_var/1, xa_rec_refine_fields/9, xa_rec_refine_one/8, xa_rec_refine_pred/7, xa_rec_ref_scan_p/1, xa_rec_ref_scan_loop/2, xa_rec_ref_scan_items/2, xa_rec_param_guard_refine/3, xa_rec_cw_k_p/1, xa_rec_cw_fkind/1, xa_rec_cw_fkind_nonopt/1, xa_rec_cw_fields/1, xa_rec_cw_fields_loop/2, xa_rec_cw_val_ok_p/2, xa_rec_cw_ent/2, xa_rec_cw_field/2, xa_rec_cw_lit_fields_ok_p/2, xa_rec_cw_lit_keys_in_p/2, xa_rec_cw_lit_sat_p/2, xa_rec_cw_sat_p/2, xa_rec_cw_join_any/2, xa_rec_cw_qkey/1, xa_rec_cw_bi_frame/3, xa_rec_cw_lit_keys/2, xa_rec_cw_lit_kind/3, xa_rec_cw_put_kind/4, xa_rec_cw_drop_ent/3, xa_rec_cw_get_kind/4, xa_rec_cw_step/3, xa_rec_cw_fields_memo/2, xa_rec_cw_memo_fill/2, xa_air_l_cw_raw_ctor_kind/3, xa_air_l_cw_vec_lit_kind/2, xa_cwh_plain_kind/0, xa_cwh_plain_k_p/1, xa_cwh_sat_p/2, xa_cwh_elig/5, xa_cwh_elig_p/2, xa_cwh_guards/3, xa_cwh_zip_guards/3, xa_cwh_note/3, xa_cwh_merge/10, xa_cwh_pass/7, xa_cwh_solve/5, xa_cwh_prune/5, xa_cwh_keep/3, xa_cwh_seeds/5, xa_cwh_seed_params/7, xa_cwh_apply_defs/4, xa_cwh_map_facts/3, xa_cwh_wrap_plain/3, xa_cwh_wrap_plain_loop/3, xa_air_opt_gvn_filter_store/4, xa_air_ptw_call_args_ok_p/4, xa_air_ptw_cold_wrap_p/1, xa_air_opt_bw_ule_dom_p/5, xa_air_any_o2_non_size_p/1, xa_air_opt_l_fn_post_ro/2, xa_air_opt_l_fn_post/1, xa_air_opt_l_fns_pre_loop/2, xa_air_ptw_post_fns_data/2, xa_air_ptw_post_fns_ro/3, xa_air_ptw_post_fns/2, xa_air_dp_sar_exact/2, xa_air_opt_loop_short_trip_p/5, xa_air_ptw_mod_pass/2, xa_be_x64_sw_fallthrough_ret/7, xa_air_opt_l_match_sar3_add/4, xa_air_dp_ult_nonneg_add_p/5, xa_air_r2_sfx_free_p/3, xa_air_r2_pick_sfx/6, xa_air_r2m_ty_sz/1, xa_air_r2m_ty_key/1, xa_air_r2m_kill/5, xa_air_r2m_flatten/4, xa_air_r2m_find/4, xa_air_r2jt_attrs_ok_p/1, xa_air_r2v_def_pos/5, xa_air_r2v_ro_pure_p/1]).
+-export([xa_rec_head_name/1, xa_rec_type_p/1, xa_rec_unique_p/1, xa_rec_key_byte_ok_p/1, xa_rec_key_chars_ok_p/2, xa_rec_kw_name/1, xa_rec_sym_is_p/2, xa_rec_str_lt/2, xa_rec_str_lt_at/3, xa_rec_insert_field/3, xa_rec_malformed/1, xa_rec_parse_field/1, xa_rec_parse_open_tail/1, xa_rec_push_field/2, xa_rec_parse_items/3, xa_rec_parse/1, xa_rec_p_fields/1, xa_rec_p_open/1, xa_rec_p_row/1, xa_rec_depth_lim/0, xa_rec_chk_depth/1, xa_rec_field_keys/2, xa_rec_join_keys/2, xa_rec_low_sym/1, xa_rec_tparam_p/2, xa_rec_canon_sym/2, xa_rec_canon/3, xa_rec_low_sym_or/1, xa_rec_canon_list/4, xa_rec_canon_fields/4, xa_rec_canon_rec/3, xa_rec_code/2, xa_typ_rec_code_p/1, xa_typ_map_like_p/1, xa_rec_code_canon/1, xa_rec_rd_delim_p/1, xa_rec_rd_tok_end/3, xa_rec_rd_bar_end/3, xa_rec_rd_int_p/2, xa_rec_rd_atom/1, xa_rec_rd_token/3, xa_rec_rd_loop/5, xa_rec_code_tree/1, xa_rec_field_code/1, xa_rec_len_names/2, xa_rec_fnv32_loop/3, xa_rec_fnv32/1, xa_rec_hex_digit/1, xa_rec_hex8/3, xa_rec_default_pred_name/1, xa_rec_pred_name/2, xa_rec_field_guard/3, xa_rec_field_read/3, xa_rec_guard_fields/8, xa_rec_nonnil_code_p/1, xa_rec_exact_guard/3, xa_rec_exact_count/3, xa_rec_mono_get/2, xa_rec_field_of/2, xa_rec_code_parse/1, xa_rec_code_fields/1, xa_rec_guard_ast/4, xa_rec_pred_call/3, xa_rec_codes_push/2, xa_rec_codes_push_list/2, xa_rec_codes_push_fields/2, xa_rec_codes_close/2, xa_rec_sig_codes/3, xa_rec_insert_str/3, xa_rec_sort_strs/2, xa_rec_assign_names/4, xa_rec_unique_name/3, xa_rec_pred_frecs/5, xa_rec_cmod_add_preds/1, xa_rec_len_occs/2, xa_rec_len_occs_loop/2, xa_rec_roles_push/2, xa_rec_list_last/1, xa_rec_chk_row_roles/4, xa_rec_forms_use_p/1, xa_rec_forms_use_loop/2, xa_rec_kw_lit_p/1, xa_rec_kw_put_p/2, xa_rec_chk_decl_name/1, xa_rec_raw_field_types/1, xa_rec_raw_field_types_loop/2, xa_rec_sort_raw/1, xa_rec_sort_raw_list/2, xa_rec_sort_raw_fields/2, xa_rec_sort_raw_params/2, xa_rec_collect_aliases/2, xa_rec_alias_entry/3, xa_rec_hdr_params/2, xa_rec_refine_target/2, xa_rec_refine_target_loop/3, xa_rec_palias_p/1, xa_rec_palias_app/2, xa_rec_zip_env/3, xa_rec_psubst/2, xa_rec_psubst_list/3, xa_rec_strip_ref/3, xa_rec_strip_ref_core/3, xa_rec_strip_ref_items/4, xa_rec_rf_var/1, xa_rec_refine_fields/9, xa_rec_refine_one/8, xa_rec_refine_pred/7, xa_rec_ref_scan_p/1, xa_rec_ref_scan_loop/2, xa_rec_ref_scan_items/2, xa_rec_param_guard_refine/3, xa_rec_cw_k_p/1, xa_rec_cw_fkind/1, xa_rec_cw_fkind_nonopt/1, xa_rec_cw_fields/1, xa_rec_cw_fields_loop/2, xa_rec_cw_val_ok_p/2, xa_rec_cw_ent/2, xa_rec_cw_field/2, xa_rec_cw_lit_fields_ok_p/2, xa_rec_cw_lit_keys_in_p/2, xa_rec_cw_lit_sat_p/2, xa_rec_cw_sat_p/2, xa_rec_cw_join_any/2, xa_rec_cw_qkey/1, xa_rec_cw_bi_frame/3, xa_rec_cw_lit_keys/2, xa_rec_cw_lit_kind/3, xa_rec_cw_put_kind/4, xa_rec_cw_drop_ent/3, xa_rec_cw_get_kind/4, xa_rec_cw_step/3, xa_rec_cw_fields_memo/2, xa_rec_cw_memo_fill/2, xa_air_l_cw_raw_ctor_kind/3, xa_air_l_cw_vec_lit_kind/2, xa_cwh_plain_kind/0, xa_cwh_plain_k_p/1, xa_cwh_sat_p/2, xa_cwh_elig/5, xa_cwh_elig_p/2, xa_cwh_guards/3, xa_cwh_zip_guards/3, xa_cwh_note/3, xa_cwh_merge/10, xa_cwh_pass/7, xa_cwh_solve/5, xa_cwh_prune/5, xa_cwh_keep/3, xa_cwh_seeds/5, xa_cwh_seed_params/7, xa_cwh_apply_defs/4, xa_cwh_map_facts/3, xa_cwh_wrap_plain/3, xa_cwh_wrap_plain_loop/3, xa_air_opt_gvn_filter_store/4, xa_air_ptw_call_args_ok_p/4, xa_air_ptw_cold_wrap_p/1, xa_air_opt_bw_ule_dom_p/5, xa_air_any_o2_non_size_p/1, xa_air_opt_l_fn_post_ro/2, xa_air_opt_l_fn_post/1, xa_air_opt_l_fns_pre_loop/2, xa_air_ptw_post_fns_data/2, xa_air_ptw_post_fns_ro/3, xa_air_dp_sar_exact/2, xa_air_opt_loop_short_trip_p/5, xa_air_ptw_mod_pass/2, xa_be_x64_sw_fallthrough_ret/7, xa_air_dp_ult_nonneg_add_p/5, xa_air_r2_sfx_free_p/3, xa_air_r2_pick_sfx/6, xa_air_r2m_ty_sz/1, xa_air_r2m_ty_key/1, xa_air_r2m_kill/5, xa_air_r2m_flatten/4, xa_air_r2m_find/4, xa_air_r2jt_attrs_ok_p/1, xa_air_r2v_def_pos/5, xa_air_r2v_ro_pure_p/1]).
 
 %% Lowercased head name of a record type form (`"record"`, `"!record"` or the Wave-T18 borrow `"&record"`), else nil, so callers can test a raw
 %% annotation without parsing it.
@@ -707,10 +707,6 @@ xa_rec_code_parse(C) ->
 %% Parsed field list `((key req canonT) ...)` of a record code (already sorted canonically).
 xa_rec_code_fields(C) ->
     xa_rec_p_fields(xa_rec_code_parse(C)).
-
-%% Open flag of a record code.
-xa_rec_code_open_p(C) ->
-    xa_rec_p_open(xa_rec_code_parse(C)).
 
 %% Runtime guard AST of record code `c` over variable `v` (Section 4.6): `mapp`, each required key present with
 %% a valid value, each present optional key valid, and exactness for closed records. Only shadow-proof
@@ -5163,20 +5159,15 @@ xa_air_ptw_post_mk_tasks(Fns, RoFns, Acc) ->
 xa_air_ptw_post_fns_ro(Fns, RoFns, Acc) ->
     case ((Acc =:= nil orelse Acc =:= []) andalso (xa_list_len(Fns) >= 8)) of
         true -> xa_be_x64_vec_to_list(pmap_vec(fun xa_air_ptw_post_par_task/1, xa_air_ptw_post_mk_tasks(Fns, RoFns, nil)));
-        false ->
-            case (Fns =:= nil orelse Fns =:= []) of
-                true -> lists:reverse(Acc);
-                false ->
-                    xa_air_ptw_post_fns_ro(
-                        al_cdr(Fns),
-                        RoFns,
-                        al_cons(xa_air_opt_l_fn_post_ro(al_car(Fns), RoFns), Acc)
-                    )
-            end
+        false -> case (Fns =:= nil orelse Fns =:= []) of
+            true -> lists:reverse(Acc);
+            false -> xa_air_ptw_post_fns_ro(
+                al_cdr(Fns),
+                RoFns,
+                al_cons(xa_air_opt_l_fn_post_ro(al_car(Fns), RoFns), Acc)
+            )
+        end
     end.
-
-xa_air_ptw_post_fns(Fns, Acc) ->
-    xa_air_ptw_post_fns_ro(Fns, nil, Acc).
 
 %% Exact floor arithmetic right shift of signed 64-bit `w` by `k` in `0..63` (safe for negative BigInts).
 % -spec xa_air_dp_sar_exact(any(), integer()) -> any().
@@ -5507,70 +5498,6 @@ xa_be_x64_sw_fallthrough_ret(Ir, PrePro, Pro, Rest, Fr, SpillM, Cmod) ->
             end
     end.
 
-%% Match `(l.add (l.shl x 3) 8*k)` where `x` is a narrow `l.sext`/`l.zext` to `i64` (source width <= 32, so |x| <= 2^32)
-%% and |8*k| <= 2^40, so `(x << 3) + 8*k` cannot wrap signed 64-bit and `(l.sar ... 3)` folds cleanly to `(l.add x k)`.
-xa_air_opt_l_match_sar3_add(A0, DefM, Valtbl, Blocks) ->
-    case (not (xa_air_v_op_tag(A0) =:= var)) of
-        true -> nil;
-        false ->
-            Da = maps:get(xa_air_v_op_arg1(A0), DefM, nil),
-            case (not ((is_list(Da) andalso Da =/= []) andalso
-                (al_car(Da) =:= 'add-imm') andalso
-                (xa_air_v_op_tag(al_nth(1, Da)) =:= var))) of
-                true -> nil;
-                false ->
-                    K8 = al_nth(2, Da),
-                    Ds = maps:get(xa_air_v_op_arg1(al_nth(1, Da)), DefM, nil),
-                    case (is_number(K8) andalso
-                        (not is_float(K8)) andalso
-                        (al_mod(K8, 8) == 0) andalso
-                        (K8 >= -1099511627776) andalso
-                        (K8 =< 1099511627775) andalso
-                        (is_list(Ds) andalso Ds =/= []) andalso
-                        (al_car(Ds) =:= shl) andalso
-                        (al_nth(2, Ds) == 3) andalso
-                        (xa_air_v_op_tag(al_nth(1, Ds)) =:= var)) of
-                        true ->
-                            Xnm = xa_air_v_op_arg1(al_nth(1, Ds)),
-                            Ent = maps:get(Xnm, Valtbl, nil),
-                            Dty = case ((is_list(Ent) andalso Ent =/= []) andalso (not al_null(al_nth(1, Ent)))) of
-                                true -> al_str(al_nth(1, Ent));
-                                false -> ""
-                            end,
-                            Dop = case ((is_list(Ent) andalso Ent =/= []) andalso (not al_null(al_nth(5, Ent)))) of
-                                true -> al_str(al_nth(5, Ent));
-                                false -> ""
-                            end,
-                            Site = case ((Dty =:= "i64") andalso ((Dop =:= "l.sext") orelse (Dop =:= "l.zext"))) of
-                                true -> xa_air_opt_licm_site(Xnm, Valtbl, Blocks);
-                                false -> nil
-                            end,
-                            Sargs = case ((not (Site =:= nil orelse Site =:= [])) andalso (not al_null(al_nth(1, Site)))) of
-                                true -> xa_air_inst_args(al_nth(1, Site));
-                                false -> nil
-                            end,
-                            SrcOp = case ((is_list(Sargs) andalso Sargs =/= []) andalso
-                                (xa_air_v_op_tag(al_car(Sargs)) =:= 'imm-type') andalso
-                                al_pairp(al_cdr(Sargs))) of
-                                true -> al_nth(1, Sargs);
-                                false -> case (is_list(Sargs) andalso Sargs =/= []) of
-                                    true -> al_car(Sargs);
-                                    false -> nil
-                                end
-                            end,
-                            Sw = case (SrcOp =:= nil orelse SrcOp =:= []) of
-                                true -> 0;
-                                false -> xa_air_opt_kb_width(xa_air_v_op_type(SrcOp, Valtbl))
-                            end,
-                            case ((Sw > 0) andalso (Sw =< 32)) of
-                                true -> al_cons(al_nth(1, Ds), al_div(K8, 8));
-                                false -> nil
-                            end;
-                        false -> nil
-                    end
-            end
-    end.
-
 %% True when `a` is defined by `(l.add x y)` where one operand equals `b` and `srng` proves both `x, y >= 0`
 %% with `hi(x) + hi(y) <= 2^63 - 1` (no unsigned 64-bit wrap), so `(l.ult a b)` is statically `'false`.
 xa_air_dp_ult_nonneg_add_p(A, B, Srng, Blocks, Valtbl) ->
@@ -5797,13 +5724,6 @@ al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
     end;
 al_div(A, B) when is_float(A), is_float(B) ->
     A / B.
-
-al_mod(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
-    M = A rem B,
-    case (M =/= 0) andalso ((M < 0) =/= (B < 0)) of
-        true -> M + B;
-        false -> M
-    end.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).

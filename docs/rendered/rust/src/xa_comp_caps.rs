@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 173 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -755,39 +755,6 @@ pub fn xa_fncap_let_bnd_peff(b: Val, notc: Val, bnd: Val, funs: Val) -> Val {
             }
         } else {
             None
-        }
-    }
-}
-
-/// Extends `bnd` with parallel `let` bindings, preserving typed `(fn ... eff)` annotations when typechecking is enabled.
-pub fn xa_fncap_bind_let_bnds(bnds: Val, bnd: Val, notc: Val) -> Val {
-    if bnds.is_none() {
-        bnd
-    } else {
-        let b = head(bnds);
-        if (pairp(b) && pairp(tail(b))) {
-            let nm = xa_mac_bnd_var(b).to_string();
-            let pe = xa_fncap_let_bnd_peff(b, notc, bnd, sym("no-funs"));
-            xa_fncap_bind_let_bnds(tail(bnds), xa_fncap_put_bnd(nm, (if pe.is_none() { true } else { pe }), bnd), notc)
-        } else {
-            xa_fncap_bind_let_bnds(tail(bnds), bnd, notc)
-        }
-    }
-}
-
-/// Sequentially pushes `let*` initializer RHSs while extending `bnd` with explicit `(fn ... eff)` annotations when typechecking is enabled.
-pub fn xa_fncap_push_letstar_eff(bnds: Val, bnd: Val, stk: Val, notc: Val) -> Val {
-    if bnds.is_none() {
-        cons(bnd, stk)
-    } else {
-        let b = head(bnds);
-        if (pairp(b).is_none() || pairp(tail(b)).is_none()) {
-            xa_fncap_push_letstar_eff(tail(bnds), bnd, stk, notc)
-        } else {
-            let s1 = cons(cons(nth(1, b), bnd), stk);
-            let nm = xa_mac_bnd_var(b).to_string();
-            let pe = xa_fncap_let_bnd_peff(b, notc, bnd, sym("no-funs"));
-            xa_fncap_push_letstar_eff(tail(bnds), xa_fncap_put_bnd(nm, (if pe.is_none() { true } else { pe }), bnd), s1, notc)
         }
     }
 }
@@ -3057,14 +3024,6 @@ pub fn xa_fncap_init_info_par(names: Val, fncaps: Val, funs: Val, globs: Val, st
     } else {
         xa_fncap_init_info_seq(names, fncaps, funs, globs, stypes, notc, fidx, HashMap::new(), None, 0, HashMap::new(), None, None)
     }
-}
-
-/// Scans all module functions to build initial capability records (adding bit 256 for `!dyn`, seeding effect-annotated
-/// params in `bnd0`) and tracks uniqueness/typed-binder usage.
-pub fn xa_fncap_init_info(names: Val, fncaps: Val, funs: Val, globs: Val, stypes: Val, tbl: Val, depnames: Val, hasu: Val, notc: Val) -> Val {
-    let fidx = xa_fncap_build_idx(stypes, None);
-    let r = xa_fncap_init_info_seq(names, fncaps, funs, globs, stypes, notc, fidx, (if tbl.is_none() { HashMap::new() } else { tbl }), depnames, hasu, HashMap::new(), None, None);
-    vec![nth(0, r), nth(1, r), nth(2, r)]
 }
 
 /// Bitwise-ORs inferred capability masks from all direct and external `.xao2` dependencies into `mask`.

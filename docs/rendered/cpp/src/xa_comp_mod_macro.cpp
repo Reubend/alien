@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 224 fns, 0 structs | 21 effectful]
+// [Alien pure view (cpp) | 221 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 
 #include <any>
@@ -4049,30 +4049,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     al_is_null(xa_avl_get(nm, dups)));
 }
 
-/// Collect only symbols present in `cmap` from an AST worklist without allocating a full-program symbol list.
-[[nodiscard]] AlVal xa_umac_all_syms_in_loop(auto stk, auto cmap, auto out) {
-  if (al_is_null(stk)) {
-    return out;
-  } else {
-    const auto e = al_head(stk);
-    const auto rem = al_tail(stk);
-    if (al_is_sym(e)) {
-      const auto s = al_string_downcase(al_str(e));
-      if (al_truthy(xa_sb_has_p(s, cmap))) {
-        return xa_umac_all_syms_in_loop(rem, cmap, al_cons(s, out));
-      } else {
-        return xa_umac_all_syms_in_loop(rem, cmap, out);
-      }
-    } else if (al_is_pair(e)) {
-      return xa_umac_all_syms_in_loop(al_cons(al_head(e), al_cons(al_tail(e), rem)), cmap, out);
-    } else if (al_is_vec(e)) {
-      return xa_umac_all_syms_in_loop(xa_umac_push_vec(e, int64_t{0}, al_len(e), rem), cmap, out);
-    } else {
-      return xa_umac_all_syms_in_loop(rem, cmap, out);
-    }
-  }
-}
-
 /// Seed liveness pruning with candidate symbols referenced anywhere outside prunable private macro helpers.
 [[nodiscard]] AlVal xa_umac_collect_noncand_syms(auto forms, auto cmap, auto dups, auto acc) {
   if (al_is_null(forms)) {
@@ -5539,11 +5515,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Plan one macro-expansion wave with no sibling interface metadata.
-[[nodiscard]] AlVal xa_umac_plan_pass_in(auto forms, auto allow_pre) {
-  return xa_umac_plan_pass_if(forms, allow_pre, nullptr);
-}
-
 /// Plan a standard macro-expansion wave with `__xam_p*` placeholder names disallowed.
 [[nodiscard]] AlVal xa_umac_plan_pass(auto forms) {
   return xa_umac_plan_pass_if(forms, nullptr, nullptr);
@@ -5846,12 +5817,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     imp_unqual,
     nullptr
   );
-}
-
-/// Exception-safe (`xa-try`) variant of `xa-umac-run-pass-h` used by the compiler daemon so bad macros never crash the server.
-// effects: (!try !jit)
-[[nodiscard]] AlVal xa_umac_run_pass_try_h(auto forms, auto start_id, auto pass_num, auto hset, auto left) {
-  return xa_umac_run_pass_try_core(forms, start_id, pass_num, hset, left, nullptr, nullptr);
 }
 
 /// macro-time helper copies (`<mod>/__xa_mh_<name>`, see xa-mod-rw-def-copy) only serve the macro program: drop them

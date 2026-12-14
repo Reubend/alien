@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 149 fns, 0 structs | 2 effectful]
+// [Alien pure view (ts) | 145 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -965,11 +965,6 @@ function xaObjCoffProcDwRels(rels: unknown, secSz: unknown, patchM: unknown, acc
   }
 }
 
-/** Public entry point for validating and lowering DWARF relocations `(off ty tgt addend)` against section size `sec-sz`. */
-export function xaObjCoffDwRelsCheck(rels: unknown, secSz: unknown): unknown {
-  return xaObjCoffProcDwRels(rels, secSz, new Map(), null);
-}
-
 /**
  * Build all 8 DWARF 4 section records for Win64 COFF from assembled `.text`/`.data`, ObjBundle symbols, `-g` spec
  * and optional `extra` (`#(xdbg-tbl dctx funs ftypes)` for locals, statement lines, inlined frames and structs).
@@ -1156,16 +1151,6 @@ export function xaBeLeafCountRegs(params: unknown, ng: unknown, nf: unknown): un
   } else {
     return xaBeLeafCountRegs(tail(params), al_wrap((ng + 1n)), nf);
   }
-}
-
-/** True when AIR operand `o` is `(var name)`. */
-export function xaBeLeafOpVarP(o: unknown): unknown {
-  return (pairp(o) && (al_eq(head(o), sym("var")) && (pairp(tail(o)) && stringp(nth(1n, o)))));
-}
-
-/** True when AIR operand `o` is `(imm-i v)`. */
-export function xaBeLeafOpImmiP(o: unknown, v: unknown): unknown {
-  return (pairp(o) && (al_eq(head(o), sym("imm-i")) && al_equal(nth(1n, o), v)));
 }
 
 /** True when AIR operand `o` is `(imm-type ty)`. */
@@ -1899,11 +1884,6 @@ export function xaBeA64LeafCompileCloneOpts(lfn: unknown, flbl: unknown, cSym: u
       );
     }
   }
-}
-
-/** Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection. */
-export function xaBeA64LeafCompileClone(lfn: unknown, flbl: unknown, cSym: unknown, ps: unknown, rt: unknown): unknown {
-  return xaBeA64LeafCompileCloneOpts(lfn, flbl, cSym, ps, rt, null);
 }
 
 /** Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers. */

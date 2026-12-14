@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 260 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 251 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -471,49 +471,6 @@ def xa_air_opt_loop_lsr_inv_gp(lp, fx) -> int:
                 return 0
             else:
                 return xa_air_opt_loop_lsr_count_gp(map_keys(lh), lp, fx, {})
-
-# Applies `xa-air-m4b-opt-l-fn-pre` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
-# local
-def xa_air_opt_r4_m4b_pre_loop(fns, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_r4_m4b_pre_loop(tail(fns), cons(xa_air_m4b_opt_l_fn_pre(head(fns)), acc))
-
-# Applies `xa-air-m4b-opt-l-fn-post-ro` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
-# local
-def xa_air_opt_r4_m4b_post_loop(fns, ro_fns, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_r4_m4b_post_loop(tail(fns), ro_fns, cons(xa_air_m4b_opt_l_fn_post_ro(head(fns), ro_fns), acc))
-
-# Debugging entry (`alien-compiler --call xa-air-opt-ptw-order-dump --file-arg f.air`): dumps `(std-pre m4b-pre std-post m4b-post)`
-# printed AIR-L strings to verify shift-factoring pass order and parity across both the standard and M4b pipelines.
-def xa_air_opt_ptw_order_dump(src):
-    pr = xa_air_parse_str(src)
-    if al_truthy(xa_air_err_p(pr)):
-        return tail(pr)
-    else:
-        m = tail(pr)
-        nm = xa_air_mod_name(m)
-        md = xa_air_mod_data(m)
-        at = xa_air_mod_attrs(m)
-        fns0 = xa_air_opt_kd_mod_pass(xa_air_mod_funcs(m), md)
-        sp = xa_air_opt_l_fns_pre_loop(fns0, None)
-        mp = xa_air_opt_r4_m4b_pre_loop(fns0, None)
-        so = xa_air_ptw_post_fns_data(xa_air_ptw_mod_pass_safe(sp, md), md)
-        m0 = xa_air_ipa_svnm_promote_x64(xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(xa_air_ptw_mod_pass_safe(mp, md), md)))
-        mo = xa_air_opt_r2_post_mod_data(
-            xa_air_opt_l_inline_straight_mod(xa_air_opt_r4_m4b_post_loop(m0, xa_air_pwf_ro_fns(m0, {}), None)),
-            md
-        )
-        return [
-            xa_air_print_mod(xa_air_mk_mod(nm, md, sp, at)),
-            xa_air_print_mod(xa_air_mk_mod(nm, md, mp, at)),
-            xa_air_print_mod(xa_air_mk_mod(nm, md, so, at)),
-            xa_air_print_mod(xa_air_mk_mod(nm, md, mo, at))
-        ]
 
 # Collect `sb-m` (`var -> t` for `(l.tc.load (type i64) (sym sandbox))`) and `cmp-m` (`var -> 'f|'t` for `==2` / `!=2`).
 # local
@@ -3184,11 +3141,7 @@ def xa_air_r19ve_match_inner(fn, blks: list[Any], nb: int, vt, bi, preds_m, def_
                 if (not (nxt0 is None))
                 else None
             )
-            in_pre = (
-                -1
-                if al_truthy(is_hin0)
-                else (nxt0 if ((not (nxt0 is None)) and al_num_eq(xa_list_len(preds_m.get(nxt0)), 1)) else -1)
-            )
+            in_pre = (-1 if al_truthy(is_hin0) else (nxt0 if ((not (nxt0 is None)) and al_num_eq(xa_list_len(preds_m.get(nxt0)), 1)) else -1))
             h_in = (nxt0 if al_truthy(is_hin0) else ((
                 lambda tp:
                     (
@@ -3957,15 +3910,7 @@ def xa_air_r20dd_find_cand(blks: list[Any], b: int, nb: int, bi, preds_m, it):
                                         lambda diff_p:
                                             (
                                                 lambda r1:
-                                                    (
-                                                        r1
-                                                        if (not (r1 is None))
-                                                        else (
-                                                            xa_air_r20dd_try_d2_param(t2, b, blks, nb, preds_m, it, dm1, nth(1, tas))
-                                                            if al_truthy(diff_p)
-                                                            else None
-                                                        )
-                                                    )
+                                                    (r1 if (not (r1 is None)) else (xa_air_r20dd_try_d2_param(t2, b, blks, nb, preds_m, it, dm1, nth(1, tas)) if al_truthy(diff_p) else None))
                                             )((
                                                     xa_air_r20dd_try_d2_param(t1, b, blks, nb, preds_m, it, dm1, nth(2, tas))
                                                     if al_truthy(diff_p)
@@ -4277,34 +4222,6 @@ def xa_air_r20_rf_edge_rm(b: int, blks: list[Any], bi, preds_m, def_m, vt, out_r
                     else:
                         return map_put(rm0, x, xa_air_r20rf_isect(old, head(nr), tail(nr)))
 
-# Direct AIR-L text wrapper for `xa-air-opt-r16-inl-leaf-pwf-fns` (tags functions `mod-local` and runs full AIR verifier).
-def xa_air_r19_inl_pwf_text(txt: str) -> str:
-    pr = xa_air_parse_str(txt)
-    if (head(pr) is None):
-        raise RuntimeError(tail(pr))
-    else:
-        m = tail(pr)
-        fns = xa_air_r7m_tag_ml(xa_air_mod_funcs(m), None)
-        out = xa_air_opt_r16_inl_leaf_pwf_fns(fns, xa_air_r3_ptw_twins_map(fns))
-        nm = xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), out, xa_air_mod_attrs(m))
-        vr = xa_air_verify_mod(nm)
-        if al_truthy(head(vr)):
-            return xa_air_print_mod(nm)
-        else:
-            raise RuntimeError(xa_air_drv_join_errs(nth(1, vr), ""))
-
-# Fail-closed AIR-L module verifier wrapper for unit tests: returns `"OK"` iff `txt` parses and passes `xa-air-verify-mod`.
-def xa_air_r19_verify_text(txt: str) -> str:
-    pr = xa_air_parse_str(txt)
-    if (head(pr) is None):
-        return ("PARSE-ERR:" + str(tail(pr)))
-    else:
-        vr = xa_air_verify_mod(tail(pr))
-        if al_truthy(head(vr)):
-            return "OK"
-        else:
-            return ("VERIFY-ERR:" + xa_air_drv_join_errs(nth(1, vr), ""))
-
 # Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
 # divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
 # `_kdu_q_<dn>`, `_kdu_h_<dn>`, `_kdu_p_<dn>` already names a value in `valtbl` (distinct prefixes and the unique
@@ -4477,189 +4394,6 @@ def xa_air_opt_kd_div_rw(ins, opstr, drw):
             )
         else:
             return None
-
-# Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed.
-# local
-def xa_air_opt_kd_rem_st_n(m, f, op):
-    if (m is None):
-        return -1
-    else:
-        return xa_air_opt_loop_st_n(m, f, op)
-
-# True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs.
-# local
-def xa_air_opt_kd_umagic_ok(d, xmax, xs):
-    mg = xa_air_opt_kd_umagic(d, xmax, 0, 18446744073709551616)
-    return (
-        xa_air_opt_kd_umagic_pts(d, tail(mg), xa_air_opt_kb_pow2(al_wrap((64 + head(mg)))), xs)
-        if (not (mg is None))
-        else None
-    )
-
-# True when floor(x*m / p) = floor(x/d) for every x in xs.
-# local
-def xa_air_opt_kd_umagic_pts(d, m, p, xs):
-    return (
-        True
-        if (xs is None)
-        else (
-            xa_air_opt_kd_umagic_pts(d, m, p, tail(xs))
-            if al_num_eq(al_div((head(xs) * m), p), al_div(head(xs), d))
-            else None
-        )
-    )
-
-# AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
-# `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
-# fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
-def xa_air_opt_kd_rem_selftest():
-    src = ("(air-module kr_st\n" + "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n" + "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n" + "      (= (o i64) (l.add r a)) (ret o)))\n" + "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n" + "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n" + "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n" + "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n" + "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n" + "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n" + "      (= (o i64) (l.add r q)) (ret o)))\n" + "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n" + "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n")
-    pr = xa_air_parse_str(src)
-    if al_truthy(xa_air_err_p(pr)):
-        return [("kr-parse: " + str(tail(pr)))]
-    else:
-        m0 = tail(pr)
-        lo = xa_air_opt_l_mod(m0)
-        m = (None if al_truthy(xa_air_err_p(lo)) else tail(lo))
-        v1 = ([None, None] if (m is None) else xa_air_verify_mod_opts(m, True))
-        return xa_air_opt_licm_st_fails(
-            [
-                xa_air_opt_licm_st_check(al_bool((not (head(v1) is None))), "kr-out-verify"),
-                xa_air_opt_licm_st_check(
-                    (
-                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.urem"), 1)) and
-                        (
-                            al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.srem"), 0)) and
-                            al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.sar"), 0))
-                        )
-                    ),
-                    "kr-rem-var-urem-floor-fix-folded"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.umulh"), 1)) and
-                        (
-                            al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.srem"), 0)) and
-                            (
-                                al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.urem"), 0)) and
-                                (
-                                    al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.mulh"), 0)) and
-                                    (
-                                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.sar"), 0)) and
-                                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.shr"), 0))
-                                    )
-                                )
-                            )
-                        )
-                    ),
-                    "kr-rem-const-bounded-magic"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.umulh"), 1)) and
-                        (
-                            al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.sdiv"), 0)) and
-                            (
-                                al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.udiv"), 0)) and
-                                (
-                                    al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.sub"), 0)) and
-                                    al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.add"), 0))
-                                )
-                            )
-                        )
-                    ),
-                    "kr-div-wide-fixup-free-magic"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_signed", "l.umulh"), 0)) and
-                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_signed", "l.urem"), 0))
-                    ),
-                    "kr-rem-unbounded-stays-signed"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (
-                            (
-                                (
-                                    nth(5, xa_air_opt_kd_drw("l.srem", None, cons(0, 9), cons(100, 100), "r", map_put({}, "x", True)))
-                                    if (nth(
-                                        5,
-                                        xa_air_opt_kd_drw("l.srem", None, cons(0, 9), cons(100, 100), "r", map_put({}, "_kdu_q_r", True))
-                                    ) is None)
-                                    else None
-                                )
-                                if (not (xa_air_opt_kd_drw("l.srem", None, cons(0, 9), cons(100, 100), "r", map_put({}, "_kdu_q_r", True)) is None))
-                                else None
-                            )
-                            if (xa_air_opt_kd_rem_st_n(m, "kr_name_clash", "l.shr") >= 1)
-                            else None
-                        )
-                        if al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_name_clash", "l.srem"), 0)
-                        else None
-                    ),
-                    "kr-temp-name-clash-falls-back"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_small", "l.umulh"), 0)) and
-                        (
-                            al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_small", "l.mulh"), 0)) and
-                            (
-                                al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_small", "l.srem"), 0)) and
-                                (
-                                    al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_small", "l.sdiv"), 0)) and
-                                    (
-                                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_small", "l.urem"), 0)) and
-                                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_small", "l.udiv"), 0))
-                                    )
-                                )
-                            )
-                        )
-                    ),
-                    "kr-dividend-below-divisor-folds"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        lambda w63:
-                            (
-                                (
-                                    (
-                                        (
-                                            (
-                                                (
-                                                    al_bool((tail(xa_air_opt_kd_umagic(100, w63, 0, 18446744073709551616)) >= 9223372036854775808))
-                                                    if al_truthy(xa_air_opt_kd_umagic_ok(3, w63, [0, 2, 3, (w63 - 1), w63]))
-                                                    else None
-                                                )
-                                                if (xa_air_opt_kd_umagic((w63 - 1), w63, 0, 18446744073709551616) is None)
-                                                else None
-                                            )
-                                            if al_truthy(xa_air_opt_kd_umagic_ok(100, w63, [0, 99, 100, (w63 - 1), w63]))
-                                            else None
-                                        )
-                                        if al_truthy(xa_air_opt_kd_umagic_ok(7, 1152921504606846975, [0, 6, 7, 8, 1152921504606846975]))
-                                        else None
-                                    )
-                                    if al_truthy(xa_air_opt_kd_umagic_ok(100, 1023, [0, 99, 100, 101, 1023]))
-                                    else None
-                                )
-                                if al_equal(head(xa_air_opt_kd_umagic(100, 1023, 0, 18446744073709551616)), 0)
-                                else None
-                            )
-                    )(9223372036854775807),
-                    "kr-umagic-exact-at-bounds"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_negd", "l.umulh"), 0)) and
-                        al_bool(al_num_eq(xa_air_opt_kd_rem_st_n(m, "kr_rem_negd", "l.urem"), 0))
-                    ),
-                    "kr-rem-neg-divisor-stays-signed"
-                )
-            ],
-            None
-        )
 
 # Phi-translation helpers for R17-2 `xa-air-r17sf-blks-rpo` (drops stale entries naming rebound target params).
 # local
@@ -5070,46 +4804,45 @@ def xa_air_r17cu_drop_lh(at, acc):
 def xa_air_r17cu_rw_outer(blks: list[Any], b: int, nb: int, hbid: int, hnm: str, bset, exit_ref, b0_nm: str, acc):
     if (b >= nb):
         return reverse(acc)
+    elif (b in bset):
+        return xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, acc)
+    elif al_num_eq(b, hbid):
+        blk = al_vec_ref(blks, b)
+        return xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, cons(
+            xa_air_mk_blk(
+                0,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                [],
+                xa_air_mk_term("jump", [exit_ref], None, None),
+                xa_air_r17cu_drop_lh(xa_air_blk_attrs(blk), None)
+            ),
+            acc
+        ))
     else:
-        if (b in bset):
-            return xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, acc)
-        elif al_num_eq(b, hbid):
-            blk = al_vec_ref(blks, b)
-            return xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, cons(
-                xa_air_mk_blk(
-                    0,
-                    xa_air_blk_name(blk),
-                    xa_air_blk_params(blk),
-                    [],
-                    xa_air_mk_term("jump", [exit_ref], None, None),
-                    xa_air_r17cu_drop_lh(xa_air_blk_attrs(blk), None)
-                ),
-                acc
-            ))
-        else:
-            blk = al_vec_ref(blks, b)
-            tm = xa_air_blk_term(blk)
-            ntm = (
-                None
-                if (tm is None)
-                else xa_air_mk_term(
-                    xa_air_term_op(tm),
-                    xa_air_r17cu_ren_ops(xa_air_term_args(tm), {}, hnm, b0_nm, None, None),
-                    xa_air_term_src(tm),
-                    xa_air_term_attrs(tm)
-                )
+        blk = al_vec_ref(blks, b)
+        tm = xa_air_blk_term(blk)
+        ntm = (
+            None
+            if (tm is None)
+            else xa_air_mk_term(
+                xa_air_term_op(tm),
+                xa_air_r17cu_ren_ops(xa_air_term_args(tm), {}, hnm, b0_nm, None, None),
+                xa_air_term_src(tm),
+                xa_air_term_attrs(tm)
             )
-            return xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, cons(
-                xa_air_mk_blk(
-                    0,
-                    xa_air_blk_name(blk),
-                    xa_air_blk_params(blk),
-                    xa_air_blk_insts(blk),
-                    ntm,
-                    xa_air_blk_attrs(blk)
-                ),
-                acc
-            ))
+        )
+        return xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, cons(
+            xa_air_mk_blk(
+                0,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                xa_air_blk_insts(blk),
+                ntm,
+                xa_air_blk_attrs(blk)
+            ),
+            acc
+        ))
 
 # Find first unrollable small constant-trip-count (2..4) loop header in `b..nb-1` and unroll it, or return `fn`.
 # local

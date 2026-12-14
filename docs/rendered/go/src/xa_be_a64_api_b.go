@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 147 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1830,11 +1830,6 @@ func xaBeA64ColdCallSwEx(ir any, fr any, cloSelfVids any, hasFpGetP any, callUse
 	}
 }
 
-// Legacy wrapper for `xa-be-a64-cold-call-sw-ex` (`raw-mv-p = nil`).
-func xaBeA64ColdCallSw(ir any, fr any, cloSelfVids any, hasFpGetP any, callUseM any, cmod any) any {
-	return xaBeA64ColdCallSwEx(ir, fr, cloSelfVids, hasFpGetP, callUseM, nil, cmod)
-}
-
 // Early-exit AArch64 prologue shrink-wrapping: hoists pure entry checks, temp-renamed checks (`x10..x15, x8`),
 // framed-target prefix branches, direct/1-hop-split/2-way/inverted-split early exits, and pure entry loops above
 // `stp x29, x30, [sp, #-16]!` while keeping exact 16-byte `sp` alignment and `BTBL` backtraces on trap stubs.
@@ -2165,29 +2160,6 @@ func xaBeA64EmitFnBodyEx(airLFn any, raRes any, locMap any, vmap any, fr any, ta
 		func() any { if alTruthy(evP) { return alCons([]any{alSym("air-mark"), alSym("cold")}, cold) }; return cold }(),
 	)
 	return alCons(irList, xaDwsA64SaveMap(nth(2, st3), xaDwsX64Map(st3)))
-}
-
-// Emit one function's lowered AArch64 IR using default switch and bool-join settings.
-func xaBeA64EmitFnBody(airLFn any, raRes any, locMap any, vmap any, fr any, target any, cloSelfVids any, fnLblMap any, dataMap any, blkLblMap any, bmap any, useCntM any, emitOrd any, cmod1 any) any {
-	return xaBeA64EmitFnBodyEx(
-		airLFn,
-		raRes,
-		locMap,
-		vmap,
-		fr,
-		target,
-		cloSelfVids,
-		fnLblMap,
-		dataMap,
-		blkLblMap,
-		bmap,
-		useCntM,
-		nil,
-		emitOrd,
-		true,
-		cmod1,
-		nil,
-	)
 }
 
 // Scan one AIR-L function's block terminators to check single-value return eligibility, returning `(cons ok-p tail-dep-lbls)`.
@@ -4345,12 +4317,6 @@ func xaBeA64PostPeepEx(ir any, callUseM any, singleRetP any, rawMvP any, safeMin
 	}
 }
 
-// Selftest-compatible 4-arg wrapper for `xa-be-a64-post-peep-ex`.
-// local
-func xaBeA64PostPeep(ir any, callUseM any, singleRetP any, rawMvP any) any {
-	return xaBeA64PostPeepEx(ir, callUseM, singleRetP, rawMvP, 0, nil)
-}
-
 // Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 // local
 func xaBeA64FmlsLane(is any, i any, k any, ety any, dst any, off any, baseD any, uses any) any {
@@ -4637,54 +4603,6 @@ func xaBeA64RaRematNhrIpra(airFn00 any, fastRaP any, checkP any, target any, fnL
 		} else {
 			return []any{airFn, mir0, ra0}
 		}
-	}
-}
-
-// `xa-be-a64-ra-remat` lowering direct calls to members of the NHR callee map `nhr-m` as non-safepoint calls.
-func xaBeA64RaRematNhr(airFn0 any, fastRaP any, checkP any, target any, fnLblMap any, nhrM any) any {
-	return xaBeA64RaRematNhrIpra(airFn0, fastRaP, checkP, target, fnLblMap, nhrM, nil, true)
-}
-
-// MIR build plus allocation `(air-fn mir-res ra-res)` with optional AArch64 IPRA narrowed leaf call clobbers.
-func xaBeA64RaRematIpra(airFn0 any, fastRaP any, checkP any, target any, fnLblMap any, ipraM any) any {
-	return xaBeA64RaRematNhrIpra(airFn0, fastRaP, checkP, target, fnLblMap, nil, ipraM, true)
-}
-
-// MIR build plus allocation `(air-fn mir-res ra-res)`: small constants live across a safepoint are first cloned at
-// their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function is re-lowered once with the
-// spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no larger. The O(N) fast
-// allocator does neither.
-func xaBeA64RaRemat(airFn0 any, fastRaP any, checkP any, target any, fnLblMap any) any {
-	return xaBeA64RaRematIpra(airFn0, fastRaP, checkP, target, fnLblMap, nil)
-}
-
-// True when every RA remat fixture source rematerializes through both real backend MIR builders with a smaller frame.
-func xaBeA64RematStLoop(srcs any, tx any, ta any) any {
-	if (srcs == nil) {
-		return true
-	} else {
-		f := alTail(xaAirParseFunc(alHead(xaStdParseLisp(alHead(srcs)))))
-		if (alTruthy(xaAirRaBsRematOkP(f, xaBeX64BuildMir(f, tx), xaBeX64RaRemat(f, nil, true, tx, nil), tx)) &&
-			alTruthy(xaAirRaBsRematOkP(
-				f,
-				xaBeA64BuildMirWithScan(f, ta, nil),
-				xaBeA64RaRemat(f, nil, true, ta, nil),
-				ta,
-			))) {
-			return xaBeA64RematStLoop(alTail(srcs), tx, ta)
-		} else {
-			return nil
-		}
-	}
-}
-
-// Backend-level remat gate (`--call xa-be-a64-remat-selftest`): `(t "remat" 2)` when both fixtures pass on both targets.
-func xaBeA64RematSelftest() any {
-	srcs := []any{xaAirRaBsRematSrc(), xaAirRaBsRematSrc2()}
-	return []any{
-		xaBeA64RematStLoop(srcs, xaAirRaTargetX64(), xaAirRaTargetA64()),
-		"remat",
-		xaListLen(srcs),
 	}
 }
 
@@ -5059,11 +4977,6 @@ func xaBeA64CompileFnOpts(airLFn any, fnLblMap any, dataMap any, cmod any, fastR
 	return xaBeA64CompileFnWithTgt(airLFn, fnLblMap, dataMap, cmod, fastRaP, checkP, xaAirRaTargetA64())
 }
 
-// Compile one AIR-L function to AArch64 IR with post-RA and post-emission checks enabled.
-func xaBeA64CompileFn(airLFn any, fnLblMap any, dataMap any, cmod any, fastRaP any) any {
-	return xaBeA64CompileFnOpts(airLFn, fnLblMap, dataMap, cmod, fastRaP, true)
-}
-
 // Build a lookup map from AIR module `(data name kind payload)` declarations.
 func xaBeA64BuildDataMapLoop(entries any, dm any) any {
 	if (entries == nil) {
@@ -5134,11 +5047,6 @@ func xaBeA64CompileModLoopOpts(funcs any, fnLblMap any, dataMap any, cmod any, f
 		xaAirRaTargetA64(),
 		acc,
 	)
-}
-
-// Compile a module's functions sequentially with post-RA and post-emission checks enabled.
-func xaBeA64CompileModLoop(funcs any, fnLblMap any, dataMap any, cmod any, fastRaP any, acc any) any {
-	return xaBeA64CompileModLoopOpts(funcs, fnLblMap, dataMap, cmod, fastRaP, true, acc)
 }
 
 // Fork a clean per-worker `cmod` with a disjoint label-id base and empty local intern logs for parallel compilation.

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 202 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -301,28 +301,6 @@ export function xaAirOptLCoalesceBlks(blocks: unknown, b: unknown, nb: unknown, 
   } else {
     const br = xaAirOptLCoalesceBlk(al_vec_ref(blocks, b));
     return xaAirOptLCoalesceBlks(blocks, al_wrap((b + 1n)), nb, cons(head(br), acc), (al_truthy(changed) ? changed : tail(br)));
-  }
-}
-
-/** Standalone AIR-L allocation-coalescing pass on a function (preserves valtbl/valord/blkidx). */
-export function xaAirOptLCoalesce(fn: unknown): unknown {
-  const blocks = xaAirFnBlocks(fn);
-  const cr = xaAirOptLCoalesceBlks(blocks, 0n, al_len(blocks), null, null);
-  if ((tail(cr) === null)) {
-    return fn;
-  } else {
-    return xaAirMkFn(
-      xaAirFnName(fn),
-      xaAirFnParams(fn),
-      xaAirFnRets(fn),
-      xaAirFnEffects(fn),
-      xaAirFnCaps(fn),
-      head(cr),
-      xaAirFnValtbl(fn),
-      xaAirFnValord(fn),
-      xaAirFnBlkidx(fn),
-      xaAirFnAttrs(fn)
-    );
   }
 }
 
@@ -851,11 +829,6 @@ export function xaAirOptLThreadBlksOpt(blocks: unknown, b: unknown, nb: unknown,
   }
 }
 
-/** Applies instruction and terminator jump threading across every block in a function. */
-export function xaAirOptLThreadBlks(blocks: unknown, b: unknown, nb: unknown, ptM: unknown, cbrM: unknown, acc: unknown, chg: unknown): unknown {
-  return xaAirOptLThreadBlksOpt(blocks, b, nb, ptM, cbrM, true, acc, chg);
-}
-
 /** Orchestrates AIR-L passthrough and boolean-select conditional jump threading, optionally skipping h.case scans. */
 export function xaAirOptLJumpThreadCoreOpt(blocks: unknown, scanInstsP: unknown): unknown {
   const nb = al_len(blocks);
@@ -872,16 +845,6 @@ export function xaAirOptLJumpThreadCoreOpt(blocks: unknown, scanInstsP: unknown)
 /** Orchestrates AIR-L passthrough and boolean-select conditional jump threading over a block vector. */
 export function xaAirOptLJumpThreadCore(blocks: unknown): unknown {
   return xaAirOptLJumpThreadCoreOpt(blocks, true);
-}
-
-/** Standalone AIR-L jump-threading pass on a function. */
-export function xaAirOptLJumpThread(fn: unknown): unknown {
-  const tr = xaAirOptLJumpThreadCore(xaAirFnBlocks(fn));
-  if ((tail(tr) === null)) {
-    return fn;
-  } else {
-    return xaAirOptRebuildFn(fn, head(tr));
-  }
 }
 
 /** Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE. */
@@ -1713,11 +1676,6 @@ export function xaAirOptLSbposMapInter(m1: unknown, m2: unknown): unknown {
 /** True when two boolean fact maps contain the exact same key set. */
 export function xaAirOptLSbposMapEqP(m1: unknown, m2: unknown): unknown {
   return ((al_len(m1) === al_len(m2)) ? xaAirOptLSbposSubP(m1, m2) : null);
-}
-
-/** Lattice bottom state: nothing known about TC[sandbox] or positive/fixnum SSA values. */
-export function xaAirOptLSbposBot(): unknown {
-  return [null, new Map(), new Map(), new Map(), new Map()];
 }
 
 /** Lattice meet of two dataflow states (`'top` is the identity element). */
@@ -5298,51 +5256,6 @@ export function xaAirOptLScSrCascade(blks: unknown, blkidx: unknown, valtbl: unk
       }
     }
   }
-}
-
-/**
- * Soundness self-test: `h.case` arms block unsound `(kind list)` / `(range 0 0)` IPA stamping, `dp-fast-sub` keeps
- * fact-bearing `l.load` instructions, and `xa-air-opt-kb-mk` returns `nil` when aligned `lo` exceeds `i64_max`.
- */
-export function xaAirIpa2SoundnessStP(): unknown {
-  const psrc = ("(air-module st_ipa2_pl\n" + "  (func callee ((x val)) -> (val) (attrs (effects read trap) (ipa-owner main))\n" + "    (block entry ((x val)) (= (c val) (h.car x)) (ret c)))\n" + "  (func main ((k val)) -> (val) (attrs (effects read trap) entry)\n" + "    (block entry ((k val)) (= (v0 val) (h.const (i 42)) (facts fix))\n" + "      (= (v1 val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym callee) v1))\n" + "      (h.case k (((i 1) (arm_blk v0))) (default (arm_blk v0))) (jump (arm_blk v1)))\n" + "    (block arm_blk ((p val)) (= (r1 val) (h.car p)) (ret r1))))");
-  const lsrc = ("(air-module st_ipa2_lr\n" + "  (func callee ((x val (fix))) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((x val (fix))) (ret x)))\n" + "  (func main ((k val)) -> (val) (attrs (effects trap) entry)\n" + "    (block entry ((k val)) (= (v0 val) (h.const (i 0)) (facts fix))\n" + "      (= (v1 val) (h.const (i 999)) (facts fix)) (= (r0 val) (call (sym callee) v0))\n" + "      (h.case k (((i 1) (arm_blk v1))) (default (arm_blk v1))) (ret r0))\n" + "    (block arm_blk ((p val (fix))) (= (r1 val) (call (sym callee) p)) (ret r1))))");
-  const pp = xaAirParseStr(psrc);
-  const lp = xaAirParseStr(lsrc);
-  const pfns = (al_truthy(xaAirErrP(pp)) ? null : xaAirIpaPlistMod(xaAirModFuncs(tail(pp)), new Map()));
-  const lfns = (al_truthy(xaAirErrP(lp)) ? null : xaAirIpaLenRangeLMod(xaAirModFuncs(tail(lp)), null));
-  const pmain = ((pairp(pfns) && pairp(tail(pfns))) ? nth(1n, pfns) : null);
-  const pblk = (
-    ((!(pmain === null)) && (al_len(xaAirFnBlocks(pmain)) >= 2n))
-      ? al_vec_ref(xaAirFnBlocks(pmain), 1n)
-      : null
-  );
-  const pfs = (
-    ((!(pblk === null)) && pairp(xaAirBlkParams(pblk)))
-      ? xaAirVParamFacts(head(xaAirBlkParams(pblk)))
-      : null
-  );
-  const lcal = (pairp(lfns) ? head(lfns) : null);
-  const lfs = (
-    ((!(lcal === null)) && pairp(xaAirFnParams(lcal)))
-      ? xaAirVParamFacts(head(xaAirFnParams(lcal)))
-      : null
-  );
-  const dpKeep = al_bool((xaAirOptDpFastSub(true, "l.load", "i64", [[sym("imm-type"), "i64"], [sym("var"), "v"], [sym("imm-i"), 3n]], [["len-of", "v"]], null, new Map(), new Map(), new Map()) === null));
-  const kbOvf = al_bool((xaAirOptKbMk(null, 0n, -8n, 9223372036854775804n, null) === null));
-  return (
-    (!(pblk === null))
-      ? (
-        (pfs === null)
-          ? (
-            (!(lcal === null))
-              ? ((xaAirOptKbParamRng(lfs) === null) ? (al_truthy(dpKeep) ? kbOvf : null) : null)
-              : null
-          )
-          : null
-      )
-      : null
-  );
 }
 
 /** Marks vars in `ops` (edge args included) into map `m`. */

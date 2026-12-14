@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 244 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 238 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -325,11 +325,6 @@ pub fn xa_air_l_st_pureclop(st: Val) -> Val {
     st[4][16]
 }
 
-/// Read whether the function currently being lowered is the synthetic top-level entry function.
-pub fn xa_air_l_st_ismainp(st: Val) -> Val {
-    st[4][17]
-}
-
 /// Read the next sequential counter for naming lifted `lambda` functions.
 pub fn xa_air_l_st_lamid(st: Val) -> Val {
     st[4][18]
@@ -429,46 +424,6 @@ pub fn xa_air_l_st_set_blk(st: Val, bname: Val, bparams: Val, binsts: Val, battr
 /// Prepend a closed raw block to the function's finished block list and clear the open block.
 pub fn xa_air_l_st_add_fblk(st: Val, fblk: Val) -> Val {
     vec![st[0], None, None, cons(fblk, st[3]), st[4]]
-}
-
-/// Update both the next SSA value counter and the reserved-names map.
-pub fn xa_air_l_st_set_vid(st: Val, vid: Val, used: Val) -> Val {
-    let c = st[4];
-    vec![
-        vid,
-        st[1],
-        st[2],
-        st[3],
-        vec![
-            c[0],
-            c[1],
-            c[2],
-            c[3],
-            c[4],
-            c[5],
-            c[6],
-            c[7],
-            used,
-            c[9],
-            c[10],
-            c[11],
-            c[12],
-            c[13],
-            c[14],
-            c[15],
-            c[16],
-            c[17],
-            c[18],
-            c[19],
-            c[20],
-            c[21],
-            c[22],
-            c[23],
-            c[24],
-            c[25],
-            c[26]
-        ]
-    ]
 }
 
 /// Advance the hot SSA value counter without reallocating the cold state vector.
@@ -643,40 +598,6 @@ pub fn xa_air_l_st_set_mut(st: Val, mut_keys: Val, mut_vals: Val, mut_id: Val) -
         mut_keys,
         mut_vals,
         mut_id,
-        c[24],
-        c[25],
-        c[26]
-    ])
-}
-
-/// Update module-wide function signatures, lambda counter, and lifted lambda list.
-pub fn xa_air_l_st_set_lam(st: Val, fn_sigs: Val, lam_id: Val, lifted_fns: Val) -> Val {
-    let c = st[4];
-    xa_air_l_st_with_cold(st, vec![
-        c[0],
-        c[1],
-        c[2],
-        fn_sigs,
-        c[4],
-        c[5],
-        c[6],
-        c[7],
-        c[8],
-        c[9],
-        c[10],
-        c[11],
-        c[12],
-        c[13],
-        c[14],
-        c[15],
-        c[16],
-        c[17],
-        lam_id,
-        lifted_fns,
-        c[20],
-        c[21],
-        c[22],
-        c[23],
         c[24],
         c[25],
         c[26]
@@ -1814,16 +1735,6 @@ pub fn xa_air_l_parse_params_full(ps: Val) -> Val {
         let raws = head(tail(cr));
         let seen = tail(tail(cr));
         xa_air_ok(xa_air_l_finalize_params_loop(raws, seen, 0, None, None, None))
-    }
-}
-
-/// Parse a parameter list and return only the `(ssa-params . guard-kinds)` projection.
-pub fn xa_air_l_parse_params_loop(ps: Val, seen: Val, acc: Val, gacc: Val) -> Val {
-    let fr = xa_air_l_parse_params_full(ps);
-    if al_truthy(&(xa_air_err_p(fr))) {
-        fr
-    } else {
-        xa_air_ok(cons(nth(0, tail(fr)), nth(1, tail(fr))))
     }
 }
 
@@ -4210,30 +4121,6 @@ pub fn xa_air_l_bind_mv_env_st(vars: Val, vnames: Val, env: Val, st: Val) -> Val
         } else {
             let br = xa_air_l_bind_lex(nm, head(vnames), env, st);
             xa_air_l_bind_mv_env_st(tail(vars), tail(vnames), head(br), tail(br))
-        }
-    }
-}
-
-/// Bind a list of `(name . ssa-var)` pairs directly into an immutable lexical environment.
-pub fn xa_air_l_bind_parallel_env(pairs: Val, env: Val) -> Val {
-    if pairs.is_none() {
-        env
-    } else {
-        let p = head(pairs);
-        xa_air_l_bind_parallel_env(tail(pairs), xa_sb_put(head(p), tail(p), env))
-    }
-}
-
-/// Bind target variable symbols to SSA value names directly into an immutable lexical environment.
-pub fn xa_air_l_bind_mv_env(vars: Val, vnames: Val, env: Val) -> Val {
-    if vars.is_none() {
-        env
-    } else {
-        let nm = xa_air_l_var_sym_str(head(vars));
-        if nm.is_none() {
-            xa_air_l_bind_mv_env(tail(vars), tail(vnames), env)
-        } else {
-            xa_air_l_bind_mv_env(tail(vars), tail(vnames), xa_sb_put(nm, head(vnames), env))
         }
     }
 }

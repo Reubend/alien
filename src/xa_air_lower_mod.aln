@@ -1059,14 +1059,6 @@
        (if (fx= i 9) v (vec-ref ctx 9)) (if (fx= i 10) v (vec-ref ctx 10)) (if (fx= i 11) v (vec-ref ctx 11))
        (if (fx= i 12) v (vec-ref ctx 12))))
 
-;; Replace slot `i` (2 or 3) of the closed-world context with `v`, appending event `ev` to its event log when one is
-;; being recorded.
-(def xa-air-l-cw-ctx-set-logged (ctx i v ev)
-  (let ((lg (vec-ref ctx 7)))
-    (vec (vec-ref ctx 0) (vec-ref ctx 1) (if (fx= i 2) v (vec-ref ctx 2)) (if (fx= i 3) v (vec-ref ctx 3)) (vec-ref ctx 4)
-         (vec-ref ctx 5) (vec-ref ctx 6) (if (null lg) nil (cons 'log (cons ev (cdr lg)))) (vec-ref ctx 8) (vec-ref ctx 9)
-         (vec-ref ctx 10) (vec-ref ctx 11) (vec-ref ctx 12))))
-
 ;; Mark candidate (or hypothesis-eligible helper) `nm` as escaped (used as a value, shadowed, or called with a
 ;; mismatched arity). While logging inside `xa-air-l-cw-fix`, only records the event since `ctx[3]` is discarded.
 (def xa-air-l-cw-escape (nm ctx)
@@ -1353,21 +1345,6 @@
     ((and (pairp (car cls)) (xa-air-l-is-case-default-p (car (car cls)))) t)
     (t (xa-air-l-cw-case-has-def (cdr cls)))))
 
-;; Collect `(name rhs)` pairs of a `let` binding list via `xa-air-l-let-bind-name`, or `'bad` for a malformed binding.
-(def xa-air-l-cw-let-pairs (bs acc)
-  (cond
-    ((null bs) (reverse acc))
-    ((not (pairp bs)) 'bad)
-    (t
-     (let ((b0 (xa-air-l-let-bind-name (car bs))))
-       (if (null b0) 'bad (xa-air-l-cw-let-pairs (cdr bs) (cons b0 acc)))))))
-
-;; Project the names (`which` = 0) or right-hand sides (`which` = 1) of `(name rhs)` binding pairs.
-(def xa-air-l-cw-pair-col (ps which acc)
-  (if (null ps)
-    (reverse acc)
-    (xa-air-l-cw-pair-col (cdr ps) which (cons (nth which (car ps)) acc))))
-
 ;; Evaluate the next `let*` binding's right-hand side (bound by a `lets` frame), or queue the body once all are bound.
 (def xa-air-l-cw-lets-step (bs body env ks vs ctx)
   (if (null bs)
@@ -1432,12 +1409,6 @@
              (t
               (xa-air-l-cw-run (xa-air-l-cw-push-args args env (cons (list 'popn argc 'none) ks)) vs
                 (xa-air-l-cw-escape hn ctx))))))))))
-
-;; True when leading byte `c0` can begin a special form dispatched by `xa-air-l-cw-ev-list`.
-(def xa-air-l-cw-special-c0-p (c0)
-  (or (fx= c0 45)
-      (and (fx>= c0 95) (fx<= c0 119)
-           (fx= (fxand (fxshr 26174589 (fx- c0 95)) 1) 1))))
 
 ;; Element count of a proper list, or -1 for an improper one (xa-air-proper-list-p and xa-list-len in one pass).
 (def xa-air-l-cw-plen (xs (n i64)) -> i64
@@ -2558,27 +2529,6 @@
 ;; Pushes every element of a (possibly improper) list onto `stk`.
 (def xa-air-l-rcc-push-all (xs stk)
   (if (pairp xs) (xa-air-l-rcc-push-all (cdr xs) (cons (car xs) stk)) stk))
-
-;; Attach `(ptys . rty)` to the signature of every function with a raw parameter or a raw return.
-(def xa-air-l-rcc-attach (names pm rset arities fn-sigs)
-  (if (null names)
-    fn-sigs
-    (let* ((nm (car names))
-           (sig (xa-sb-get-val nm fn-sigs))
-           (ptys0 (xa-sb-get-val nm pm))
-           (ptys (if (null ptys0) (xa-air-l-n-vals (xa-sb-get-val nm arities) nil) ptys0))
-           (rty (if (xa-sb-has-p nm rset) "f64" "val")))
-      (xa-air-l-rcc-attach (cdr names) pm rset arities
-        (if (or (not (pairp sig)) (fx< (xa-list-len sig) 5))
-          fn-sigs
-          (xa-sb-put nm (list (nth 0 sig) (nth 1 sig) (nth 2 sig) (nth 3 sig) (nth 4 sig) (cons ptys rty)) fn-sigs))))))
-
-;; Arity map of definitions.
-(def xa-air-l-rcc-arities (defs acc)
-  (if (null defs)
-    acc
-    (xa-air-l-rcc-arities (cdr defs)
-      (if (stringp (nth 0 (car defs))) (xa-sb-put (nth 0 (car defs)) (xa-list-len (nth 1 (car defs))) acc) acc))))
 
 ;; Choose the unboxed-f64 representations (original definitions `defs`, final closed-world context `ctx`, at most
 ;; `fcap` raw parameters per function) and return the updated signature table.

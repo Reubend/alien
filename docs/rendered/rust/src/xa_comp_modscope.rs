@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 155 fns, 0 structs | 17 effectful]
+// [Alien pure view (rust) | 154 fns, 0 structs | 17 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -573,11 +573,6 @@ pub fn xa_mod_privmeta_src_ex(privmap: Val, aliases: Val, mod_metas: Val) -> Val
             vec![sym("__xa_mod_priv_meta"), pm, vec![sym("quote"), aliases]]
         }
     }
-}
-
-/// Write privacy and optional vector aliases only in the authenticated XME payload, never ordinary source text.
-pub fn xa_mod_privmeta_src(privmap: Val, aliases: Val) -> Val {
-    xa_mod_privmeta_src_ex(privmap, aliases, None)
 }
 
 /// `((name . owner) ...)` of a privacy map, in canonical key order.

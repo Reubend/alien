@@ -444,32 +444,6 @@
 (def- xa-air-opt-l-sl-params-fix-only-p (ps)
   (not (eq (xa-air-opt-l-sl-seed-param-fix ps (map)) 'reject)))
 
-;; Collect `l.fix.word` and fixnum `h.const` definitions across `insts[i..n-1]` into `gp`.
-(def- xa-air-opt-l-sl-fix-insts (insts i n gp)
-  (if (fx>= i n)
-    gp
-    (let* ((ins (vec-ref insts i))
-           (op0 (xa-air-inst-op ins))
-           (op (if (stringp op0) op0 (str op0)))
-           (dsts (xa-air-inst-dsts ins))
-           (args (xa-air-inst-args ins))
-           (d0 (if (and (pairp dsts) (null (cdr dsts))) (car dsts) nil))
-           (dnm (if (null d0) nil (xa-air-v-dst-name d0)))
-           (is-fx (and (stringp dnm)
-                       (or (equal op "l.fix.word")
-                           (and (equal op "h.const") (pairp args)
-                                (eq (xa-air-v-op-tag (car args)) 'imm-i)
-                                (numberp (xa-air-v-op-arg1 (car args)))
-                                (xa-air-l-fixnum-fits (xa-air-v-op-arg1 (car args))))))))
-      (xa-air-opt-l-sl-fix-insts insts (fx+ i 1) n (if is-fx (put gp dnm t) gp)))))
-
-;; Collect `l.fix.word` and fixnum `h.const` definitions across `blks[b..nb-1]` into `gp`.
-(def- xa-air-opt-l-sl-fix-blks (blks b nb gp)
-  (if (fx>= b nb)
-    gp
-    (let ((insts (xa-air-blk-insts (vec-ref blks b))))
-      (xa-air-opt-l-sl-fix-blks blks (fx+ b 1) nb (xa-air-opt-l-sl-fix-insts insts 0 (vec-len insts) gp)))))
-
 ;; Candidate descriptor `(list fn body-blk gp-m bits-insts)` for a straight-line pure helper, or nil.
 (def- xa-air-opt-l-sl-cand-desc (fn)
   (let* ((blks (xa-air-fn-blocks fn))

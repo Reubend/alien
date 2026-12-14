@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 280 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 277 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -18,7 +18,6 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
-fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Lowercased head name of a record type form (`"record"`, `"!record"` or the Wave-T18 borrow `"&record"`), else nil, so callers can test a raw
@@ -727,11 +726,6 @@ pub fn xa_rec_code_parse(c: Val) -> Val {
 /// Parsed field list `((key req canonT) ...)` of a record code (already sorted canonically).
 pub fn xa_rec_code_fields(c: Val) -> Val {
     xa_rec_p_fields(xa_rec_code_parse(c))
-}
-
-/// Open flag of a record code.
-pub fn xa_rec_code_open_p(c: Val) -> Val {
-    xa_rec_p_open(xa_rec_code_parse(c))
 }
 
 /// Runtime guard AST of record code `c` over variable `v` (Section 4.6): `mapp`, each required key present with
@@ -5194,10 +5188,6 @@ pub fn xa_air_ptw_post_fns_ro(fns: Val, ro_fns: Val, acc: Val) -> Val {
     }
 }
 
-pub fn xa_air_ptw_post_fns(fns: Val, acc: Val) -> Val {
-    xa_air_ptw_post_fns_ro(fns, None, acc)
-}
-
 /// Exact floor arithmetic right shift of signed 64-bit `w` by `k` in `0..63` (safe for negative BigInts).
 pub fn xa_air_dp_sar_exact(w: Val, k: i64) -> Val {
     if (k == 0) {
@@ -5504,55 +5494,6 @@ pub fn xa_be_x64_sw_fallthrough_ret(ir: Val, pre_pro: Val, pro: Val, rest: Val, 
                     xa_append_fast(pfx, xa_append_fast(ret_seq, xa_append_fast(slow_hdr, tail1)))
                 );
                 cons(ir1, cmod2)
-            }
-        }
-    }
-}
-
-/// Match `(l.add (l.shl x 3) 8*k)` where `x` is a narrow `l.sext`/`l.zext` to `i64` (source width <= 32, so |x| <= 2^32)
-/// and |8*k| <= 2^40, so `(x << 3) + 8*k` cannot wrap signed 64-bit and `(l.sar ... 3)` folds cleanly to `(l.add x k)`.
-pub fn xa_air_opt_l_match_sar3_add(a0: Val, def_m: Val, valtbl: Val, blocks: Val) -> Val {
-    if (!(al_eq(xa_air_v_op_tag(a0), sym("var")))) {
-        None
-    } else {
-        let da = def_m.get(xa_air_v_op_arg1(a0));
-        if (!(pairp(da) && al_eq(head(da), sym("add-imm")) && al_eq(xa_air_v_op_tag(nth(1, da)), sym("var")))) {
-            None
-        } else {
-            let k8 = nth(2, da);
-            let ds = def_m.get(xa_air_v_op_arg1(nth(1, da)));
-            if (numberp(k8) &&
-                (!f64p(k8)) &&
-                (al_mod(k8, 8) == 0) &&
-                (k8 >= -1099511627776) &&
-                (k8 <= 1099511627775) &&
-                pairp(ds) &&
-                al_eq(head(ds), sym("shl")) &&
-                (nth(2, ds) == 3) &&
-                al_eq(xa_air_v_op_tag(nth(1, ds)), sym("var"))) {
-                let xnm = xa_air_v_op_arg1(nth(1, ds));
-                let ent = valtbl.get(xnm);
-                let dty = (if (pairp(ent) && (!((nth(1, ent)).is_none()))) { (nth(1, ent)).to_string() } else { "" });
-                let dop = (if (pairp(ent) && (!((nth(5, ent)).is_none()))) { (nth(5, ent)).to_string() } else { "" });
-                let site = if ((dty == "i64") && ((dop == "l.sext") || (dop == "l.zext"))) {
-                    xa_air_opt_licm_site(xnm, valtbl, blocks)
-                } else {
-                    None
-                };
-                let sargs = if ((!site.is_none()) && (!((nth(1, site)).is_none()))) {
-                    xa_air_inst_args(nth(1, site))
-                } else {
-                    None
-                };
-                let src_op = (if (pairp(sargs) && al_eq(xa_air_v_op_tag(head(sargs)), sym("imm-type")) && pairp(tail(sargs))) { nth(1, sargs) } else { (if pairp(sargs) { head(sargs) } else { None }) });
-                let sw = (if src_op.is_none() { 0 } else { xa_air_opt_kb_width(xa_air_v_op_type(src_op, valtbl)) });
-                if ((sw > 0) && (sw <= 32)) {
-                    cons(nth(1, ds), al_div(k8, 8))
-                } else {
-                    None
-                }
-            } else {
-                None
             }
         }
     }

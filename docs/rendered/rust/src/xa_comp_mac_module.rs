@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 208 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -981,11 +981,6 @@ pub fn xa_mod_rw_top_list_u(global_decls: Val, partial: Val, forms: Val, env: Va
     }
 }
 
-/// Explicit-stack Pass 2 of module expansion returning only the rewritten forms.
-pub fn xa_mod_rw_top_list(global_decls: Val, partial: Val, forms: Val, env: Val, stk: Val, acc: Val) -> Val {
-    head(xa_mod_rw_top_list_u(global_decls, partial, forms, env, stk, acc))
-}
-
 /// Records every non-exported `mod/name` symbol of one module into the module-privacy map.
 pub fn xa_mod_priv_keys_loop(ks: Val, mname: Val, expmap: Val, acc: Val) -> Val {
     if ks.is_none() {
@@ -1755,17 +1750,6 @@ pub fn xa_expand_modules_with_mods_opt(forms: Val, outer_types: Val, seed_mods: 
     head(xa_expand_modules_with_mods_ext(forms, outer_types, seed_mods, None, partial))
 }
 
-/// Flatten modules with outer and imported types available for field syntax; `partial` defers local/import
-/// collisions only during isolated Phase-1 XIF discovery before sibling types arrive.
-pub fn xa_expand_modules_with_types_opt(forms: Val, outer_types: Val, partial: Val) -> Val {
-    xa_expand_modules_with_mods_opt(forms, outer_types, None, partial)
-}
-
-/// Flatten modules with the outer type namespace available for field syntax, not member qualification.
-pub fn xa_expand_modules_with_types(forms: Val, outer_types: Val) -> Val {
-    xa_expand_modules_with_types_opt(forms, outer_types, None)
-}
-
 /// Standalone module expansion has no sibling XIF metadata.
 pub fn xa_expand_modules(forms: Val) -> Val {
     xa_expand_modules_if(forms, None)
@@ -2113,11 +2097,6 @@ pub fn xa_mod_chk_priv_loop_ex(stk: Val, privmap: Val, ownmod: Val, chk_types_p:
     }
 }
 
-/// Wrapper for `xa-mod-chk-priv-loop-ex` with type-annotation privacy enforcement enabled.
-pub fn xa_mod_chk_priv_loop(stk: Val, privmap: Val, ownmod: Val) -> Val {
-    xa_mod_chk_priv_loop_ex(stk, privmap, ownmod, true)
-}
-
 /// Rejects top-level `(export ...)` declarations that try to re-export a private module-qualified symbol (impl helpers
 /// and specializations included, through `xa-mod-priv-hit`).
 pub fn xa_mod_chk_export_priv(syms: Val, privmap: Val) -> Val {
@@ -2167,11 +2146,6 @@ pub fn xa_mod_chk_defun_priv_in_ex(f: Val, privmap: Val, ownmod: Val, chk_types_
     let s1 = (if (!tail(sp).is_none()) { cons(tail(sp), s0) } else { s0 });
     let s2 = xa_rev_prepend_safe(nth(4, sig), s1);
     xa_mod_chk_priv_loop_ex(s2, privmap, ownmod, chk_types_p)
-}
-
-/// Wrapper for `xa-mod-chk-defun-priv-in-ex` with type-annotation privacy enforcement enabled.
-pub fn xa_mod_chk_defun_priv_in(f: Val, privmap: Val, ownmod: Val) -> Val {
-    xa_mod_chk_defun_priv_in_ex(f, privmap, ownmod, true)
 }
 
 /// Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`.

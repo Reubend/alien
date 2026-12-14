@@ -359,7 +359,7 @@
          (f-ux (ck (and (fx= (vec-ref ux 0) 0) (equal (s/trim (vec-ref ux 1)) "t"))
                    "xa-be-x64-lv-setcc-ztest-selftest (setp+cmove & ztest live-flags)"
                    (cat (vec-ref ux 1) (vec-ref ux 2))))
-         (uw (sh/exec-cmd (list comp "--call" "xa-be-wasm-wave2-selftest") ""))
+         (uw (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-wave2-selftest") ""))
          (f-uw (ck (and (fx= (vec-ref uw 0) 0) (equal (s/trim (vec-ref uw 1)) "t"))
                    "xa-be-wasm-wave2-selftest (positive + hostile-negative Wasm)"
                    (cat (vec-ref uw 1) (vec-ref uw 2))))

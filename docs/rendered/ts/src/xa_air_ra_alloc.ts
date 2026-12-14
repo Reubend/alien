@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 263 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 256 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1354,209 +1354,6 @@ export function xaAirRaLxSpillHomesOpt(st: unknown, allowGcP: unknown, holeOk: u
   }
 }
 
-/** Build the final spill map with hole/partner reuse enabled (default x86-64/Wasm32 and selftests). */
-export function xaAirRaLxSpillHomes(st: unknown, allowGcP: unknown): unknown {
-  return xaAirRaLxSpillHomesOpt(st, allowGcP, true);
-}
-
-/** Unit selftest for hole-aware GC spill reuse, GC/raw isolation, copy-class hull guard, cold eviction, and bucket verifier. */
-export function xaAirRaSpillReuseSelftest(): unknown {
-  const h0 = [
-    0n,
-    "val",
-    0n,
-    50n,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    [cons(0n, 10n), cons(40n, 50n)],
-    null
-  ];
-  const h1 = [
-    1n,
-    "val",
-    15n,
-    30n,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    [cons(15n, 30n)],
-    null
-  ];
-  const h2 = [
-    2n,
-    "i64",
-    15n,
-    30n,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    [cons(15n, 30n)],
-    null
-  ];
-  const r1 = xaAirRaLxSpillHomes([new Map(), null, [h0, h1, h2], null, 0n], true);
-  const c1 = [
-    1n,
-    "val",
-    20n,
-    30n,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    [cons(20n, 30n)],
-    0n
-  ];
-  const c2 = [
-    2n,
-    "val",
-    15n,
-    35n,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    [cons(15n, 35n)],
-    null
-  ];
-  const r2 = xaAirRaLxSpillHomes([new Map(), null, [h0, c1, c2], null, 0n], true);
-  const wm90 = mapPut(new Map(), 0n, 90n);
-  const wm100 = mapPut(new Map(), 0n, 100n);
-  const eSh = cons(29n, cons([cons(10n, 29n)], [0n, "i64", 10n, 29n, null]));
-  const eLg = cons(209n, cons([cons(10n, 209n)], [0n, "i64", 10n, 209n, null]));
-  const ePtr = cons(29n, cons([cons(10n, 29n)], [0n, "ptr", 10n, 29n, null]));
-  const dSh = xaAirRaEvictOneW(eSh, 10n, 500n, 200n, 1000n, 200n, wm90);
-  const dLg = xaAirRaEvictOneW(eLg, 10n, 500n, 200n, 1000n, 200n, wm90);
-  const dNo = xaAirRaEvictOneW(eSh, 10n, 500n, 200n, 1000n, 200n, wm100);
-  const dPt = xaAirRaEvictOneW(ePtr, 10n, 500n, 200n, 1000n, 200n, wm90);
-  const ov = [
-    3n,
-    "i64",
-    35n,
-    45n,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    [cons(35n, 45n)],
-    null
-  ];
-  const tc = [
-    4n,
-    "i64",
-    50n,
-    60n,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    [cons(50n, 60n)],
-    null
-  ];
-  return [
-    (
-      al_bool((al_vec_ref(r1, 1n) === 1n)) &&
-      (
-        al_bool((al_vec_ref(r1, 2n) === 1n)) &&
-        (
-          al_equal(((al_vec_ref(r1, 0n)).get(0n) ?? null), [sym("gc-slot"), 0n]) &&
-          (
-            al_equal(((al_vec_ref(r1, 0n)).get(1n) ?? null), [sym("gc-slot"), 0n]) &&
-            al_equal(((al_vec_ref(r1, 0n)).get(2n) ?? null), [sym("raw-slot"), 0n])
-          )
-        )
-      )
-    ),
-    (
-      al_bool((al_vec_ref(r2, 1n) === 2n)) &&
-      (
-        al_bool((al_vec_ref(r2, 2n) === 0n)) &&
-        (
-          al_equal(((al_vec_ref(r2, 0n)).get(0n) ?? null), [sym("gc-slot"), 0n]) &&
-          (
-            al_equal(((al_vec_ref(r2, 0n)).get(1n) ?? null), [sym("gc-slot"), 0n]) &&
-            al_equal(((al_vec_ref(r2, 0n)).get(2n) ?? null), [sym("gc-slot"), 1n])
-          )
-        )
-      )
-    ),
-    (
-      al_bool((dLg > 0n)) &&
-      (
-        al_bool((dSh > dLg)) &&
-        (
-          al_bool((dNo === -1n)) &&
-          (
-            al_bool((dPt === -1n)) &&
-            (
-              al_bool((xaAirRaChkBucketSorted([h0, h1], null, [sym("raw-slot"), 0n], new Map(), null, null) === null)) &&
-              (
-                pairp(xaAirRaChkBucketSorted([h0, ov], null, [sym("raw-slot"), 0n], new Map(), null, null)) &&
-                (
-                  pairp(xaAirRaChkBucketSorted([h0, tc], null, [sym("raw-slot"), 0n], new Map(), null, null)) &&
-                  al_bool((xaAirRaChkBucketSorted(
-                    [h0, tc],
-                    null,
-                    [sym("raw-slot"), 0n],
-                    mapPut(new Map(), cons(4n, 0n), true),
-                    null,
-                    null
-                  ) === null))
-                )
-              )
-            )
-          )
-        )
-      )
-    )
-  ];
-}
-
 /** Adds `delta` to `vid`'s accumulated spill weight in `wm`. */
 export function xaAirRaWAdd(vid: unknown, delta: unknown, wm: unknown): unknown {
   const cur = (wm.get(vid) ?? null);
@@ -1765,11 +1562,6 @@ export function xaAirRaWDenseLen(vregs: unknown, i: unknown, n: unknown, hi: unk
       return -1n;
     }
   }
-}
-
-/** Computes per-vreg loop-depth-weighted spill costs (dense vector when vid range allows, else map). */
-export function xaAirRaComputeWeights(order: unknown, blks: unknown, vregs: unknown): unknown {
-  return xaAirRaComputeWeightsImpl(order, blks, vregs, null);
 }
 
 /** Target-aware spill weights (adds x86-64 cheap pure-immediate `l.add` constant decay on x86-64). */
@@ -2229,24 +2021,6 @@ export function xaAirRaLxCandIdx(r: unknown, idxM: unknown, cmask: unknown): unk
   }
 }
 
-/**
- * Linear-scan allocation step honoring must-spill, fixed hints, tied coalescing, edge-copy partners, entry-parameter
- * preferences, free registers and density eviction, in that order. A `val` live where the integer values outnumber the
- * registers raws may use inside a loop (xa-air-ra-raw-hot-p) takes pool 9 (root registers first) and accepts only root
- * registers from its hints, leaving the caller-saved registers to the raws; any other `val` of a raw-copied class
- * (xa-air-ra-lx-raw-copied) accepts only caller-saved hints, so a root register never spreads to it along an edge copy.
- * Copies `src[i..n)` into `!vec` `dst`.
- */
-// local
-/** @unique dst: !vec, -> !vec */
-function xaAirRaCopyUvec(src: unknown, i: bigint, n: bigint, dst: readonly unknown[]): readonly unknown[] {
-  if ((i >= n)) {
-    return dst;
-  } else {
-    return xaAirRaCopyUvec(src, al_wrap((i + 1n)), n, vecSet(dst, i, al_vec_ref(src, i)));
-  }
-}
-
 /** Copies `src[i..n)` (`i64-vec` or `vec`) into `!i64-vec` `dst`. */
 // local
 /** @unique dst: !i64-vec, -> !i64-vec */
@@ -2674,21 +2448,6 @@ function xaAirRaLsRun(sortedIvs: unknown, cx: unknown, target: unknown, wst: unk
   const ordIvs = xaAirRaPrioSameStart(sortedIvs, null);
   const st = xaAirRaLsLoopU(ordIvs, cx, new Map(), xaAirListToVec(xaAirRaLxNils(n, null)), null, wst, 0n, new Array(al_idx(n)).fill(-1n));
   return xaAirRaLxRefillSpills(ordIvs, cx, st);
-}
-
-/** Drives the linear-scan allocator across all intervals sorted by start position. */
-export function xaAirRaLsLoop(sortedIvs: unknown, cx: unknown, st: unknown): unknown {
-  if ((sortedIvs === null)) {
-    return st;
-  } else {
-    return xaAirRaLsLoop(tail(sortedIvs), cx, xaAirRaLsStep(head(sortedIvs), cx, st));
-  }
-}
-
-/** Initial linear-scan state for `target` (one empty occupancy list per numbered register) with weight slot `wst`. */
-export function xaAirRaLxInitSt(target: unknown, wst: unknown): unknown {
-  const n = al_len(xaAirRaTgtRegNames(target));
-  return [new Map(), xaAirListToVec(xaAirRaLxNils(n, null)), null, wst, 0n, new Array(al_idx(n)).fill(-1n)];
 }
 
 /** A list of `n` nils. */
@@ -3361,15 +3120,6 @@ export function xaAirRaBuildScrubPlanFastCs(aeList: unknown, blks: unknown, ordR
     const scrubLocs = xaAirRaScrubLocsForAe(ivs, closingRid, resVids, liveLocs, locMap, target, new Map(), null);
     return xaAirRaBuildScrubPlanFastCs(tail(aeList), blks, ((ord1 === null) ? ordRem : ord1), blkSpans, ivs, locMap, target, cstkIn, steps1, budget, cons([aePos, scrubLocs], acc));
   }
-}
-
-/**
- * Builds the `(ae-pos scrub-locs)` scrub plan for the fast allocator with one exact forward liveness pass per arena exit,
- * so cold/catch siblings laid out after an exit never suppress its scrubs. All passes share one step budget linear in the
- * function size (keeping the fallback allocator strictly O(N)); exits left once it runs out use the linear-span check.
- */
-export function xaAirRaBuildScrubPlanFast(aeList: unknown, blks: unknown, ordRem: unknown, blkSpans: unknown, ivs: unknown, locMap: unknown, target: unknown, steps: unknown, budget: unknown, acc: unknown): unknown {
-  return xaAirRaBuildScrubPlanFastCs(aeList, blks, ordRem, blkSpans, ivs, locMap, target, new Map(), steps, budget, acc);
 }
 
 /**

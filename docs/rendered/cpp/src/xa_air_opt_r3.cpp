@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 300 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2438,11 +2438,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return xa_air_r3_ptw_twins_loop(fns, xa_air_r3_ptw_wrap_map(fns, AlMap{}), AlMap{});
 }
 
-[[nodiscard]] AlVal xa_air_r3ip_pwf_name_p(auto nm) {
-  const auto n = al_len(nm);
-  return ((n >= int64_t{5}) && al_string_eq_at(nm, al_fx_sub(n, int64_t{5}), "__pwf"));
-}
-
 // local
 [[nodiscard]] AlVal xa_air_r3ip_insts_ok(std::vector<AlVal> iv, int64_t i, int64_t n, std::string top) {
   if (i >= n) {
@@ -2737,11 +2732,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     );
     return xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(f2), mod_data);
   }
-}
-
-/// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-[[nodiscard]] AlVal xa_air_opt_r2_post_mod(auto fns) {
-  return xa_air_opt_r2_post_mod_data(fns, nullptr);
 }
 
 // local
@@ -5036,10 +5026,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     dref,
     int64_t{6}
   );
-}
-
-[[nodiscard]] AlVal xa_air_opt_r3_prop_len_ret_fns(auto fns) {
-  return xa_air_opt_r3_prop_len_ret_fns_data(fns, nullptr);
 }
 
 // local

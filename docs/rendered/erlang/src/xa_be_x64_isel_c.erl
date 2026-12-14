@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 46 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 45 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_wide_ty_p/1, xa_be_x64_wide_ops_p/2, xa_be_x64_wide_params_p/1, xa_be_x64_wide_tys_p/1, xa_be_x64_wide_dsts_p/1, xa_be_x64_call_op_p/1, xa_be_x64_wide_abi_site/1, xa_be_x64_wide_abi_blks/4, xa_be_x64_wide_abi_insts/4, xa_be_x64_cas64_p/1, xa_be_x64_emit_cas64_core/10, xa_be_x64_lower_inst/5, xa_be_x64_lower_inst_op/8, xa_be_x64_sys_num/1, xa_be_x64_lower_inst_op_lr/19, xa_be_x64_lower_inst_op_lb/19, xa_be_x64_lower_inst_op_lc/19, xa_be_x64_lower_inst_op_lf/19, xa_be_x64_lower_inst_op_lm/19, xa_be_x64_lower_inst_op_lx/19, xa_be_x64_lower_inst_op_lz/19, xa_be_x64_lower_inst_op_lu/19, xa_be_x64_emit_divrem_signed/5, xa_be_x64_lower_inst_op_lp/19, xa_be_x64_lower_inst_op_ln/19, xa_be_x64_lower_inst_op_lt/19, xa_be_x64_lower_inst_op_ls/19, xa_be_x64_lower_inst_op_la/19, xa_be_x64_lower_inst_op_ll/19, xa_be_x64_lower_inst_op_v/19, xa_be_x64_lower_inst_op_h/19, xa_be_x64_scrub_unused_mv_regs/4, xa_be_x64_lower_call_op/11, xa_be_x64_lf_prep_mul_cnt/4, xa_be_x64_lf_build_sc32/6, xa_be_x64_st_try_avx512/13]).
+-export([xa_be_x64_wide_ty_p/1, xa_be_x64_wide_ops_p/2, xa_be_x64_wide_params_p/1, xa_be_x64_wide_tys_p/1, xa_be_x64_wide_dsts_p/1, xa_be_x64_call_op_p/1, xa_be_x64_wide_abi_site/1, xa_be_x64_wide_abi_blks/4, xa_be_x64_wide_abi_insts/4, xa_be_x64_cas64_p/1, xa_be_x64_emit_cas64_core/10, xa_be_x64_lower_inst_op/8, xa_be_x64_sys_num/1, xa_be_x64_lower_inst_op_lr/19, xa_be_x64_lower_inst_op_lb/19, xa_be_x64_lower_inst_op_lc/19, xa_be_x64_lower_inst_op_lf/19, xa_be_x64_lower_inst_op_lm/19, xa_be_x64_lower_inst_op_lx/19, xa_be_x64_lower_inst_op_lz/19, xa_be_x64_lower_inst_op_lu/19, xa_be_x64_emit_divrem_signed/5, xa_be_x64_lower_inst_op_lp/19, xa_be_x64_lower_inst_op_ln/19, xa_be_x64_lower_inst_op_lt/19, xa_be_x64_lower_inst_op_ls/19, xa_be_x64_lower_inst_op_la/19, xa_be_x64_lower_inst_op_ll/19, xa_be_x64_lower_inst_op_v/19, xa_be_x64_lower_inst_op_h/19, xa_be_x64_scrub_unused_mv_regs/4, xa_be_x64_lower_call_op/11, xa_be_x64_lf_prep_mul_cnt/4, xa_be_x64_lf_build_sc32/6, xa_be_x64_st_try_avx512/13]).
 
 %% Whether an AIR type is a vector wider than 16 bytes (a 256-bit AVX value).
 xa_be_x64_wide_ty_p(Ty) ->
@@ -210,24 +210,6 @@ xa_be_x64_emit_cas64_core(D0Xloc, OpBase, OpOff, OpOld, OpNew, LocMap, Vmap, Fr,
             end
         end
     end.
-
-%% Lower a single instruction for callers that do not already have its decoded opcode.
-xa_be_x64_lower_inst(Ins, Ipos, AirFn, Ctx, St) ->
-    Op0 = xa_air_inst_op(Ins),
-    Opstr = case is_list(Op0) of
-        true -> Op0;
-        false -> al_str(Op0)
-    end,
-    N = al_len(Opstr),
-    C0 = case (N > 0) of
-        true -> al_at(Opstr, 0);
-        false -> 0
-    end,
-    C2 = case (N > 2) of
-        true -> al_at(Opstr, 2);
-        false -> 0
-    end,
-    xa_be_x64_lower_inst_op(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2).
 
 %% Dispatch on the first opcode byte without re-reading the AIR instruction in the block hot loop.
 % -spec xa_be_x64_lower_inst_op(any(), any(), any(), list(), any(), any(), any(), any()) -> any().

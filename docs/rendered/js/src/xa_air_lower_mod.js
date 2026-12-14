@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 229 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1793,29 +1793,6 @@ function xaAirLCwCtxSet(ctx, i, v) {
 }
 
 /**
- * Replace slot `i` (2 or 3) of the closed-world context with `v`, appending event `ev` to its event log when one is
- * being recorded.
- */
-function xaAirLCwCtxSetLogged(ctx, i, v, ev) {
-  const lg = al_vec_ref(ctx, 7n);
-  return [
-    al_vec_ref(ctx, 0n),
-    al_vec_ref(ctx, 1n),
-    ((i === 2n) ? v : al_vec_ref(ctx, 2n)),
-    ((i === 3n) ? v : al_vec_ref(ctx, 3n)),
-    al_vec_ref(ctx, 4n),
-    al_vec_ref(ctx, 5n),
-    al_vec_ref(ctx, 6n),
-    ((lg === null) ? null : cons(sym("log"), cons(ev, tail(lg)))),
-    al_vec_ref(ctx, 8n),
-    al_vec_ref(ctx, 9n),
-    al_vec_ref(ctx, 10n),
-    al_vec_ref(ctx, 11n),
-    al_vec_ref(ctx, 12n)
-  ];
-}
-
-/**
  * Mark candidate (or hypothesis-eligible helper) `nm` as escaped (used as a value, shadowed, or called with a
  * mismatched arity). While logging inside `xa-air-l-cw-fix`, only records the event since `ctx[3]` is discarded.
  */
@@ -2261,31 +2238,6 @@ function xaAirLCwCaseHasDef(cls) {
   }
 }
 
-/** Collect `(name rhs)` pairs of a `let` binding list via `xa-air-l-let-bind-name`, or `'bad` for a malformed binding. */
-function xaAirLCwLetPairs(bs, acc) {
-  if ((bs === null)) {
-    return reverse(acc);
-  } else if ((!pairp(bs))) {
-    return sym("bad");
-  } else {
-    const b0 = xaAirLLetBindName(head(bs));
-    if ((b0 === null)) {
-      return sym("bad");
-    } else {
-      return xaAirLCwLetPairs(tail(bs), cons(b0, acc));
-    }
-  }
-}
-
-/** Project the names (`which` = 0) or right-hand sides (`which` = 1) of `(name rhs)` binding pairs. */
-function xaAirLCwPairCol(ps, which, acc) {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirLCwPairCol(tail(ps), which, cons(nth(which, head(ps)), acc));
-  }
-}
-
 /** Evaluate the next `let*` binding's right-hand side (bound by a `lets` frame), or queue the body once all are bound. */
 function xaAirLCwLetsStep(bs, body, env, ks, vs, ctx) {
   if ((bs === null)) {
@@ -2366,17 +2318,6 @@ function xaAirLCwEvCall(hd, args, argc, env, ks, vs, ctx) {
       }
     }
   }
-}
-
-/** True when leading byte `c0` can begin a special form dispatched by `xa-air-l-cw-ev-list`. */
-function xaAirLCwSpecialC0P(c0) {
-  return (
-    al_bool((c0 === 45n)) ||
-    (
-      al_bool((c0 >= 95n)) &&
-      (al_bool((c0 <= 119n)) && al_bool((((26174589n >> (al_wrap((c0 - 95n)) & 63n)) & 1n) === 1n)))
-    )
-  );
 }
 
 /** Element count of a proper list, or -1 for an improper one (xa-air-proper-list-p and xa-list-len in one pass). */
@@ -4242,41 +4183,6 @@ function xaAirLRccPushAll(xs, stk) {
     return xaAirLRccPushAll(tail(xs), cons(head(xs), stk));
   } else {
     return stk;
-  }
-}
-
-/** Attach `(ptys . rty)` to the signature of every function with a raw parameter or a raw return. */
-function xaAirLRccAttach(names, pm, rset, arities, fnSigs) {
-  if ((names === null)) {
-    return fnSigs;
-  } else {
-    const nm = head(names);
-    const sig = xaSbGetVal(nm, fnSigs);
-    const ptys0 = xaSbGetVal(nm, pm);
-    const ptys = ((ptys0 === null) ? xaAirLNVals(xaSbGetVal(nm, arities), null) : ptys0);
-    const rty = (al_truthy(xaSbHasP(nm, rset)) ? "f64" : "val");
-    return xaAirLRccAttach(tail(names), pm, rset, arities, (
-      ((!pairp(sig)) || (xaListLen(sig) < 5n))
-        ? fnSigs
-        : xaSbPut(
-          nm,
-          [nth(0n, sig), nth(1n, sig), nth(2n, sig), nth(3n, sig), nth(4n, sig), cons(ptys, rty)],
-          fnSigs
-        )
-    ));
-  }
-}
-
-/** Arity map of definitions. */
-function xaAirLRccArities(defs, acc) {
-  if ((defs === null)) {
-    return acc;
-  } else {
-    return xaAirLRccArities(tail(defs), (
-      stringp(nth(0n, head(defs)))
-        ? xaSbPut(nth(0n, head(defs)), xaListLen(nth(1n, head(defs))), acc)
-        : acc
-    ));
   }
 }
 

@@ -861,16 +861,6 @@
                 nil
                 (xa-dwl-emit-sweep decs s off tgts im nil nil (xa-dwl-emit-init n nil) a64)))))))))
 
-;; Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
-;; (fails closed on backward edges when loop invariance is unknown).
-(def xa-dwl-fn-locs-jt (s off fnlen n a64 jt-rels)
-  (xa-dwl-fn-locs-jt-inv s off fnlen n a64 jt-rels 0 0))
-
-;; Per-parameter ascending `(begin end home)` ranges (offsets in the function) of `n` parameters of the
-;; function `[off, off+fnlen)` of `s`, or nil when its code does not decode.
-(def xa-dwl-fn-locs (s off fnlen n a64)
-  (xa-dwl-fn-locs-jt s off fnlen n a64 nil))
-
 ;; ---------------------------------------------------------------------------
 ;; `.debug_loc` and the parameter DIEs
 ;; ---------------------------------------------------------------------------
@@ -930,24 +920,6 @@
         (let ((ll (xa-dwl-loclist rs base nil a64 nil)))
           (xa-dwl-fn-params (cdr names) (cdr ranges) base (fx+ pos (string-length ll)) (cons ll loc)
             (cons (cons (car names) pos) acc) a64))))))
-
-;; Parameter information of the user records `fs` over the image `img` (mapped at `vb`), the function table `funs`
-;; and the type table `ftypes`: `(start->entries . debug-loc-bytes)`.
-(def xa-dwl-cu-params (fs funs ftypes img vb m pos loc a64)
-  (if (null fs)
-    (cons m (xa-dw-join (reverse loc)))
-    (let* ((f (car fs))
-           (rec (if (and (at f 3) (fx= (at f 6) 0) (not (xa-dwl-f64-fn-p (at f 2) ftypes)))
-                  (xa-sb-get-val (at f 2) funs)
-                  nil))
-           (names (if (null rec) nil (xa-dwl-params rec))))
-      (if (null names)
-        (xa-dwl-cu-params (cdr fs) funs ftypes img vb m pos loc a64)
-        (let* ((im (xa-dwl-fn-inv (at f 2) rec names))
-               (rngs (xa-dwl-fn-locs-jt-inv img (fx- (at f 0) vb) (fx- (at f 1) (at f 0))
-                       (length names) a64 nil (car im) (cdr im)))
-               (r (xa-dwl-fn-params names rngs (at f 0) pos loc nil a64)))
-          (xa-dwl-cu-params (cdr fs) funs ftypes img vb (put m (at f 0) (car r)) (cadr r) (cddr r) a64))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Local variables (`DW_TAG_variable` + `.debug_loc`)

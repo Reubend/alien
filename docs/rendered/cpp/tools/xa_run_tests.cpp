@@ -5557,10 +5557,16 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "tests/compiler/selftest/xa_air_selftest.aln",
     "tests/compiler/selftest/xa_air_opt_selftest_a.aln",
     "tests/compiler/selftest/xa_air_opt_selftest_b.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_c.aln",
+    "tests/compiler/selftest/xa_air_opt_selftest_d.aln",
+    "tests/compiler/selftest/xa_air_ra_rt_selftest.aln",
     "tests/compiler/selftest/xa_be_x64_selftest_a.aln",
     "tests/compiler/selftest/xa_be_x64_selftest_b.aln",
     "tests/compiler/selftest/xa_be_a64_selftest_a.aln",
-    "tests/compiler/selftest/xa_be_a64_selftest_b.aln"
+    "tests/compiler/selftest/xa_be_a64_selftest_b.aln",
+    "tests/compiler/selftest/xa_be_wasm_selftest.aln",
+    "tests/compiler/selftest/xa_be_misc_selftest.aln",
+    "tests/compiler/selftest/xa_acr_selftest.aln"
   );
 }
 

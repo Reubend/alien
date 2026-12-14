@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 228 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 216 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -516,8 +516,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
-inline std::string al_read_file(const std::string&) { return {}; }
-inline std::vector<std::string> al_sys_argv() { return {}; }
 inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 [[nodiscard]] AlVal xa_be_x64_ipra_callees(auto funcs, auto leaf_m, auto m);
@@ -535,12 +533,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_be_x64_ipra_site_mask(auto ins, auto mi, auto ipra_m, auto valtbl);
 [[nodiscard]] AlVal xa_be_x64_compile_fn_with_facts_ipra(auto air_l_fn, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto sv_m, auto nogc_fns, auto nhr_ctx, auto ipra_m);
 [[nodiscard]] AlVal xa_be_x64_map_or_nil(auto m);
-[[nodiscard]] AlVal xa_be_x64_ra_remat_ipra(auto air_fn00, auto fast_ra_p, auto check_p, auto target, auto nogc_fns, auto ipra_m, auto fn_lbl_map);
 [[nodiscard]] AlVal xa_be_x64_ra_remat_core(auto air_fn00, auto fast_ra_p, auto check_p, auto target, auto nogc_fns, auto ipra_m, auto fn_lbl_map);
 [[nodiscard]] AlVal xa_be_x64_compile_fn_ra_sv_td_ipra(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m);
 [[nodiscard]] AlVal xa_be_x64_r15b_saves_r15_p(auto ir, auto lim, auto top, auto seen);
-[[nodiscard]] AlVal xa_be_x64_r15b_st_with(auto g, auto body, auto ins);
-[[nodiscard]] AlVal xa_be_x64_r15b_st_fails(auto cs, auto acc);
 [[nodiscard]] AlVal xa_be_x64_compile_fn_legalized(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m);
 [[nodiscard]] AlVal xa_be_x64_compile_fn_legalized_b(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target0, auto sv_m, auto td, auto nogc_fns, auto nhr_ctx, auto ipra_m, auto r15b_ok);
 [[nodiscard]] AlVal xa_be_x64_ipra_align(auto ipra, auto fn, auto ir);
@@ -1604,14 +1599,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     return m;
   }
-}
-
-/// MIR build (with the `nogc-fns` callee set) plus allocation `(air-fn mir-res ra-res)`: small constants live across a
-/// safepoint are first cloned at their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function
-/// is re-lowered once with the spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no
-/// larger. The O(N) fast allocator does neither.
-[[nodiscard]] AlVal xa_be_x64_ra_remat(auto air_fn0, auto fast_ra_p, auto check_p, auto target, auto nogc_fns) {
-  return xa_be_x64_ra_remat_ipra(air_fn0, fast_ra_p, check_p, target, nogc_fns, nullptr, nullptr);
 }
 
 /// xa-be-x64-ra-remat with the raw leaf call clobbers narrowed by `ipra-m` (callee name -> clobbered GPR mask) and
@@ -3914,218 +3901,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
-// local
-[[nodiscard]] AlVal xa_be_x64_r15b_st_ok(auto ir) {
-  return xa_be_x64_r15b_ir_ok_p(ir, true, xa_be_x64_r15b_lbls(ir, AlMap{}), nullptr, nullptr);
-}
-
-/// Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
-[[nodiscard]] AlVal xa_be_x64_r15b_selftest() {
-  const auto g = al_list(
-    al_list(int64_t{0}, "f"),
-    al_list(int64_t{70}, int64_t{11}, int64_t{504}),
-    al_list(int64_t{22}, int64_t{4}, int64_t{11}),
-    al_list(int64_t{5}, "be", "rt_sb_stack_err"),
-    al_list(int64_t{150}, int64_t{224}, int64_t{0})
-  );
-  const auto body = al_list(
-    al_list(int64_t{0}, ".L1"),
-    al_list(int64_t{1}, int64_t{15}, int64_t{7}),
-    al_list(int64_t{5}, "ne", ".L1"),
-    al_list(int64_t{21})
-  );
-  const auto mv = xa_be_x64_r15b_move_mv_reset(
-    al_list(
-      al_list(int64_t{0}, "f"),
-      al_list(int64_t{0}, "f_alias"),
-      al_list(int64_t{191}),
-      al_list(int64_t{1}, int64_t{15}, int64_t{7}),
-      al_list(int64_t{150}, int64_t{224}, int64_t{0}),
-      al_list(int64_t{21}),
-      al_list(int64_t{150}, int64_t{224}, int64_t{0}),
-      al_list(int64_t{21})
-    ),
-    true,
-    nullptr
-  );
-  const auto cs = al_list(
-    al_cons("r15b-guard-prefix-ok", xa_be_x64_r15b_st_ok(al_append(g, body))),
-    al_cons("r15b-call-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{9}, "rt_x"))))))),
-    al_cons("r15b-syscall-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{53}))))))),
-    al_cons("r15b-indirect-jump-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{60}, int64_t{11}))))))),
-    al_cons("r15b-late-tc-op-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{150}, int64_t{224}, int64_t{0}))))))),
-    al_cons("r15b-prefix-r15-write-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(al_cons(al_list(int64_t{0}, "f"), al_cons(al_list(int64_t{70}, int64_t{15}, int64_t{504}), body))))))),
-    al_cons("r15b-external-jump-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{5}, "e", "rt_prim_oob"))))))),
-    al_cons("r15b-undefined-label-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{7}, ".Lnowhere"))))))),
-    al_cons("r15b-reentry-into-prefix-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, al_list(int64_t{7}, "f"))))))),
-    al_cons("r15b-reset-before-entry-loop-label", al_equal(xa_be_x64_r15b_move_mv_reset(
-      al_list(
-        al_list(int64_t{0}, "f"),
-        al_list(int64_t{191}),
-        al_list(int64_t{0}, int64_t{1}),
-        al_list(int64_t{150}, int64_t{224}, int64_t{0}),
-        al_list(int64_t{21})
-      ),
-      true,
-      nullptr
-    ), al_list(
-      al_list(int64_t{0}, "f"),
-      al_list(int64_t{150}, int64_t{224}, int64_t{0}),
-      al_list(int64_t{191}),
-      al_list(int64_t{0}, int64_t{1}),
-      al_list(int64_t{21})
-    ))),
-    al_cons("r15b-raw-frame-save-ok", xa_be_x64_r15b_frame_ok_p(
-      al_list(
-        al_list(int64_t{0}, "f"),
-        al_list(int64_t{150}, int64_t{224}, int64_t{0}),
-        al_list(int64_t{18}, int64_t{5}),
-        al_list(int64_t{1}, int64_t{5}, int64_t{4}),
-        al_list(int64_t{20}, int64_t{9}),
-        al_list(int64_t{12}, int64_t{4}, int64_t{40}),
-        al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{3}),
-        al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{15}),
-        al_list(int64_t{1}, int64_t{15}, int64_t{7})
-      )
-    )),
-    al_cons("r15b-frameless-push-rejected", al_and(
-      xa_be_x64_r15b_uses_r15_p(
-        al_list(
-          al_list(int64_t{0}, "f"),
-          al_list(int64_t{18}, int64_t{3}),
-          al_list(int64_t{18}, int64_t{15}),
-          al_list(int64_t{1}, int64_t{15}, int64_t{7})
-        )
-      ),
-      [&]() -> AlVal {
-        return (!(al_truthy(xa_be_x64_r15b_frame_ok_p(
-          al_list(
-            al_list(int64_t{0}, "f"),
-            al_list(int64_t{18}, int64_t{3}),
-            al_list(int64_t{18}, int64_t{15}),
-            al_list(int64_t{1}, int64_t{15}, int64_t{7})
-          )
-        ))));
-      }
-    )),
-    al_cons("r15b-reentry-into-guard-branch-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(
-      al_list(
-        al_list(int64_t{0}, "f"),
-        al_list(int64_t{70}, int64_t{11}, int64_t{504}),
-        al_list(int64_t{22}, int64_t{4}, int64_t{11}),
-        al_list(int64_t{0}, ".Lg"),
-        al_list(int64_t{5}, "be", "rt_sb_stack_err"),
-        al_list(int64_t{0}, ".L1"),
-        al_list(int64_t{1}, int64_t{15}, int64_t{7}),
-        al_list(int64_t{7}, ".Lg"),
-        al_list(int64_t{21})
-      )
-    ))))),
-    al_cons("r15b-prefix-back-jump-bounce-rejected", (!(al_truthy(xa_be_x64_r15b_st_ok(
-      al_list(
-        al_list(int64_t{0}, "f"),
-        al_list(int64_t{150}, int64_t{224}, int64_t{0}),
-        al_list(int64_t{0}, ".Lp"),
-        al_list(int64_t{5}, "e", "f"),
-        al_list(int64_t{0}, ".L1"),
-        al_list(int64_t{1}, int64_t{15}, int64_t{7}),
-        al_list(int64_t{7}, ".Lp"),
-        al_list(int64_t{21})
-      )
-    ))))),
-    al_cons("r15b-duplicate-or-missing-sub-rejected", al_and(
-      (!(al_truthy(xa_be_x64_r15b_frame_ok_p(
-        al_list(
-          al_list(int64_t{18}, int64_t{5}),
-          al_list(int64_t{1}, int64_t{5}, int64_t{4}),
-          al_list(int64_t{20}, int64_t{9}),
-          al_list(int64_t{12}, int64_t{4}, int64_t{40}),
-          al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{3}),
-          al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{15})
-        )
-      )))),
-      [&]() -> AlVal {
-        return al_and(
-          xa_be_x64_r15b_frame_ok_p(
-            al_list(
-              al_list(int64_t{18}, int64_t{5}),
-              al_list(int64_t{1}, int64_t{5}, int64_t{4}),
-              al_list(int64_t{20}, int64_t{9}),
-              al_list(int64_t{12}, int64_t{4}, int64_t{40}),
-              al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{15})
-            )
-          ),
-          [&]() -> AlVal {
-            return ((!(al_truthy(xa_be_x64_r15b_frame_ok_p(
-                al_list(
-                  al_list(int64_t{18}, int64_t{5}),
-                  al_list(int64_t{1}, int64_t{5}, int64_t{4}),
-                  al_list(int64_t{20}, int64_t{9}),
-                  al_list(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{15})
-                )
-              )))) &&
-              (!(al_truthy(xa_be_x64_r15b_frame_ok_p(
-                al_list(
-                  al_list(int64_t{18}, int64_t{5}),
-                  al_list(int64_t{1}, int64_t{5}, int64_t{4}),
-                  al_list(int64_t{20}, int64_t{9}),
-                  al_list(int64_t{12}, int64_t{4}, int64_t{40}),
-                  al_list(int64_t{3}, int64_t{5}, int64_t{-8}, int64_t{15})
-                )
-              )))));
-          }
-        );
-      }
-    )),
-    al_cons("r15b-late-r15-save-rejected", (!(al_truthy(xa_be_x64_r15b_frame_ok_p(
-      al_list(
-        al_list(int64_t{0}, "f"),
-        al_list(int64_t{18}, int64_t{5}),
-        al_list(int64_t{1}, int64_t{5}, int64_t{4}),
-        al_list(int64_t{20}, int64_t{9}),
-        al_list(int64_t{12}, int64_t{4}, int64_t{40}),
-        al_list(int64_t{1}, int64_t{3}, int64_t{7}),
-        al_list(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{15})
-      )
-    ))))),
-    al_cons("r15b-has-reset", al_and(
-      xa_be_x64_r15b_has_mv_reset_p(g),
-      [&]() -> AlVal {
-        return (!al_truthy(xa_be_x64_r15b_has_mv_reset_p(body)));
-      }
-    )),
-    al_cons("r15b-reset-moved-after-entry-labels", al_equal(mv, al_list(
-      al_list(int64_t{0}, "f"),
-      al_list(int64_t{0}, "f_alias"),
-      al_list(int64_t{150}, int64_t{224}, int64_t{0}),
-      al_list(int64_t{191}),
-      al_list(int64_t{1}, int64_t{15}, int64_t{7}),
-      al_list(int64_t{21}),
-      al_list(int64_t{21})
-    )))
-  );
-  return xa_be_x64_r15b_st_fails(cs, nullptr);
-}
-
-/// Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
-// local
-[[nodiscard]] AlVal xa_be_x64_r15b_st_with(auto g, auto body, auto ins) {
-  return al_append(g, al_cons(al_head(body), al_cons(al_head(al_tail(body)), al_cons(ins, al_tail(al_tail(body))))));
-}
-
-/// Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
-// local
-[[nodiscard]] AlVal xa_be_x64_r15b_st_fails(auto cs, auto acc) {
-  if (al_is_null(cs)) {
-    return al_reverse(acc);
-  } else if (al_truthy(al_tail(al_head(cs)))) {
-    return xa_be_x64_r15b_st_fails(al_tail(cs), acc);
-  } else {
-    return xa_be_x64_r15b_st_fails(al_tail(cs), al_cons(al_head(al_head(cs)), acc));
-  }
-}
-
 /// True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
 /// code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
 // local
@@ -4785,21 +4560,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
 }
 
-/// Compile every function in an AIR-L module sequentially using a hoisted target descriptor.
-[[nodiscard]] AlVal xa_be_x64_compile_mod_loop_tgt(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto acc) {
-  return xa_be_x64_compile_mod_loop_tgt_sv(
-    funcs,
-    fn_lbl_map,
-    data_map,
-    cmod,
-    fast_ra_p,
-    check_p,
-    target,
-    nullptr,
-    acc
-  );
-}
-
 /// Compile every function in an AIR-L module sequentially while threading updated cmod intern tables.
 [[nodiscard]] AlVal xa_be_x64_compile_mod_loop_opts(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto acc) {
   return xa_be_x64_compile_mod_loop_tgt_sv(
@@ -4813,11 +4573,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_be_x64_compute_sv_lbls(funcs, fn_lbl_map),
     acc
   );
-}
-
-/// Compile a module's function list with post-RA and post-emission checks enabled.
-[[nodiscard]] AlVal xa_be_x64_compile_mod_loop(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto acc) {
-  return xa_be_x64_compile_mod_loop_opts(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, true, acc);
 }
 
 /// Verify and compile an entire AIR-L module to x86-64 IR lists with explicit privilege, check, and `keep-call-trap-p` flags.
@@ -4874,87 +4629,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     true,
     true
   );
-}
-
-/// Public entry point to verify and compile a standard (non-privileged) AIR-L module to x86-64 IR.
-[[nodiscard]] AlVal xa_be_x64_compile_mod(auto air_l_mod, auto fn_lbl_map, auto cmod, auto fast_ra_p) {
-  return xa_be_x64_compile_mod_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, nullptr);
-}
-
-/// Emit a verified AIR-L fixture as ELF64 so tests can inspect the module
-/// backend (exercising module-wide nogc propagation).
-// effects: (!io !fs-rw)
-[[nodiscard]] AlVal xa_be_x64_nogc_fixture_cli() {
-  const auto args = xa_obj_cli_after_dd(al_sys_argv());
-  const auto parsed = xa_air_parse_str(al_read_file(al_head(args)));
-  const auto md = [&]() -> AlVal {
-    if (al_truthy(xa_air_err_p(parsed))) {
-      throw std::runtime_error(al_str(al_tail(parsed)));
-    } else {
-      return al_tail(parsed);
-    }
-  }();
-  const auto cm = xa_cmod_new();
-  const auto r = xa_be_x64_compile_mod_opts(md, AlMap{}, cm, nullptr, true);
-  const auto irs = [&]() -> AlVal {
-    if (al_truthy(xa_air_err_p(r))) {
-      throw std::runtime_error(al_str(al_tail(r)));
-    } else {
-      return al_head(al_tail(r));
-    }
-  }();
-  const auto code = xa_norm_insts(xa_obj_flatten_irs_rev(irs, nullptr));
-  const auto defs = xa_obj_x64_collect_defs(code, AlMap{});
-  const auto exts = xa_obj_x64_collect_exts(code, defs, AlMap{}, nullptr);
-  const auto obj = xa_emit_x64_obj_bundle(code, nullptr, int64_t{0}, nullptr, exts, nullptr);
-  (void)(xa_obj_write_file(al_head(al_tail(args)), xa_obj_elf_emit(obj)));
-  return int64_t{0};
-}
-
-/// Compile an AIR-L module form + raw x86-64 driver + data forms into a standalone Linux x86-64 ELF64 binary.
-[[nodiscard]] AlVal xa_be_x64_emit_air_raw_elf(auto forms) {
-  const auto pr = xa_air_parse_mod(al_head(forms));
-  const auto unit = al_if((al_truthy(al_head(pr)) && al_truthy(al_nth(int64_t{3}, forms))), [&]() { return xa_air_rt_link_fixture(al_tail(pr)); }, [&]() { return al_cons(al_tail(pr), AlMap{}); });
-  const auto cr = al_if(al_truthy(al_head(pr)), [&]() { return xa_be_x64_compile_mod_opts(al_head(unit), al_tail(unit), xa_cmod_new(), nullptr, true); }, [&]() { return xa_air_err(al_cat("parse: ", al_str(al_tail(pr)))); });
-  if (al_truthy(xa_air_err_p(cr))) {
-    throw std::runtime_error(al_str(al_cat("xa-be-x64-emit-air-raw-elf: ", al_str(al_tail(cr)))));
-  } else {
-    const auto drv = xa_norm_insts(al_head(al_tail(forms)));
-    const auto dat = xa_append_fast(
-      xa_norm_insts(al_nth(int64_t{2}, forms)),
-      xa_norm_insts(al_reverse(xa_cmod_xcmdata(al_nth(int64_t{1}, al_tail(cr)))))
-    );
-    const auto code = xa_append_fast(
-      drv,
-      xa_norm_insts(xa_obj_flatten_irs_rev(al_nth(int64_t{0}, al_tail(cr)), nullptr))
-    );
-    return xa_emit_elf_packed(code, dat, int64_t{0});
-  }
-}
-
-/// Build the external-symbol map (host runtime name -> absolute address) from the `rt_jit_symtab` alist.
-[[nodiscard]] AlVal xa_be_x64_jit_ext_tbl(auto symalist, auto tbl) {
-  if (al_is_null(symalist)) {
-    return tbl;
-  } else {
-    const auto ent = al_head(symalist);
-    return xa_be_x64_jit_ext_tbl(al_tail(symalist), al_put(tbl, al_head(ent), al_tail(ent)));
-  }
-}
-
-/// Seed the assembler's global label table with host symbols not shadowed by a unit-local label, so a forward
-/// reference to a local definition can never be pre-bound to a same-named runtime address.
-[[nodiscard]] AlVal xa_be_x64_jit_seed_tbl(auto symalist, auto local_lbls, auto tbl) {
-  if (al_is_null(symalist)) {
-    return tbl;
-  } else {
-    const auto ent = al_head(symalist);
-    return xa_be_x64_jit_seed_tbl(
-      al_tail(symalist),
-      local_lbls,
-      al_if(al_has(local_lbls, al_head(ent)), [&]() { return tbl; }, [&]() { return xa_lbl_put(al_head(ent), al_tail(ent), tbl); })
-    );
-  }
 }
 
 /// Look up an external host symbol address, failing closed on names missing from `rt_jit_symtab`.

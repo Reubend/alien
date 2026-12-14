@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 74 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 72 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -244,14 +244,6 @@ def xa_sym_mono_compat_p(t1, t2):
         lambda: (xa_sym_lit_p(t2) if al_equal(t1, "sym") else None)
     )
 
-# Runtime kind a singleton descriptor behaves as, so predicate narrowing and union partitioning keep
-# treating `'get` as a `sym` (`nil` for every other type code).
-def xa_sym_kind(m):
-    if al_truthy(xa_sym_lit_p(m)):
-        return "sym"
-    else:
-        return None
-
 # Tests whether a string already occurs in a plain list of strings.
 def xa_sym_str_member_p(s, xs):
     if (xs is None):
@@ -449,13 +441,6 @@ def xa_sym_guard_ast(vsym, nm):
         [sym("__xa_b_symbolp"), vsym],
         [sym("__xa_b_eq"), vsym, [sym("quote"), string_to_symbol(nm)]]
     ]
-
-# Guard predicate for a normalized type code when (and only when) it is a singleton symbol descriptor.
-def xa_sym_guard_for(vsym, pt):
-    if al_truthy(xa_sym_lit_p(pt)):
-        return xa_sym_guard_ast(vsym, xa_sym_lit_name(pt))
-    else:
-        return None
 
 # Symbol name of a `(quote <sym>)` VALUE expression, or `nil` for every other expression, so an equality
 # test against a quoted symbol literal can narrow the other operand.

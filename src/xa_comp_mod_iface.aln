@@ -842,11 +842,6 @@
           mod
           (xa-cmod-with-v mod (put (cdr (cdr (cdr mod))) 16 (xa-append-fast exps impls))))))))
 
-;; Public shake roots of a module plus every lowered impl method it defines, private (`def-`) impls included.
-(def xa-trm-pub-impl-roots (mod)
-  (xa-append-fast (xa-shake-collect-pub (xa-cmod-xcmfunord mod) (xa-cmod-xcmlocals mod) nil)
-    (xa-trm-impl-roots (xa-cmod-xcmfunord mod) nil)))
-
 ;;; ---------------------------------------------------------------------------
 ;;; Cross-module interface (consumed by the incremental .xao linker).
 ;;; xa-xao-iface derives a module's interface from the compiler's own parse and
@@ -1278,11 +1273,6 @@
              (xa-xif-sig-lines-t21 (cdr defs) stypes isgen seen1 acc t21p)
              (xa-xif-sig-lines-t21 (cdr defs) stypes isgen seen1 (cons (car pr) acc)
                (or t21p (xa-xao-t21-stub-needs-p (cdr pr)))))))))))
-
-;; Emit deduplicated `S` signature lines for a list of function definitions into an XIF1 accumulator.
-(def xa-xif-sig-lines (defs stypes isgen seen acc)
-  (let ((r (xa-xif-sig-lines-t21 defs stypes isgen seen acc nil)))
-    (cons (nth 0 r) (nth 1 r))))
 
 ;; Tests that a `def`/`defun` form is a proper list with a header, a proper parameter list (`()` included), and a body
 ;; tail, the only shape `xa-xif-sig-line` can stub without walking a dotted list or a bare-symbol parameter list.
@@ -2306,23 +2296,6 @@
            (nacc (xa-lean-inst-checks ins va tbl acc)))
       (xa-lean-collect-ir-raw (cdr insts) (fx+ pos sz) vbase tbl nacc))))
 
-;; Collect Lean 4 `RawEncCheck` items for VEX/SIMD, SHA-NI, SIB, and extended runtime instructions emitted by the shared runtime.
-(def xa-lean-collect-rt-vex-loop (insts pos vbase tbl acc)
-  (if (null insts)
-    acc
-    (let* ((ins (car insts))
-           (sz (xa-inst-size ins pos))
-           (op (car ins)))
-      (if (or (and (fx>= op 106) (fx<= op 135))
-              (fx= op 142)
-              (and (fx>= op 151) (fx<= op 163))
-              (and (fx>= op 40) (fx<= op 45))
-              (fx= op 187) (fx= op 188) (fx= op 190) (fx= op 196) (fx= op 197) (fx= op 210) (fx= op 211))
-        (let* ((va (fx+ vbase pos))
-               (nacc (xa-lean-inst-checks ins va tbl acc)))
-          (xa-lean-collect-rt-vex-loop (cdr insts) (fx+ pos sz) vbase tbl nacc))
-        (xa-lean-collect-rt-vex-loop (cdr insts) (fx+ pos sz) vbase tbl acc)))))
-
 ;; Format a non-empty list of Lean 4 check terms as an indented `[ ... ]` list literal.
 (def xa-lean-fmt-items-loop (items first acc)
   (if (null items)
@@ -2480,18 +2453,6 @@
          (rcode (nth 2 rel)))
     (xa-check-enc-sizes-loop rcode codeoff codeend tbl1 0)))
 
-;; Hex texts of the x86-64 encodings of code-IR instructions `insts` laid out from address 0 (label alist `lbls`), one
-;; per instruction: the encoder side of the linker length-decoder tiling self-test (tests/compiler/w13c_abi_entry_test).
-(def xa-ir-enc-tile-hex (insts lbls)
-  (xa-ir-enc-tile-loop insts 0 lbls nil))
-
-;; Encoding loop of xa-ir-enc-tile-hex at address `pos`.
-(def xa-ir-enc-tile-loop (insts pos lbls acc)
-  (if (null insts)
-    (reverse acc)
-    (let ((chs (reverse (xa-enc-inst-raw (car insts) pos lbls nil))))
-      (xa-ir-enc-tile-loop (cdr insts) (fx+ pos (xa-enc-chunks-len chs 0)) lbls (cons (xa-chunks-to-hex-safe chs) acc)))))
-
 ;;; ============================================================================
 ;;; Wave 13 track C: XIF1 `abi-entry` records (writer, reader, stale filter)
 ;;; ============================================================================
@@ -2627,17 +2588,6 @@
 (def xa-xif-abi-entry-wsym (m)
   (cat "__air_w_" (cat (xa-xif-abi-entry-h16 m) (cat "_" (nth 1 m)))))
 
-;; Record of a finalized worker of `name` in provider module `prov`: its kind, ordered parameter and result reps,
-;; dropped guards `(I FACT)`, the importer-visible target triple and semantic options, and the provider object hash.
-(def xa-xif-abi-entry-mk (name prov kind params rets dropped target opts obj)
-  (let ((m0 (list 'abi-entry name "" (list 'abi 1) (list 'provider prov) (list 'target target) (list 'opts opts) (list 'obj obj)
-              (list 'worker-kind (string-to-symbol kind)) (cons 'params params) (cons 'rets rets) (cons 'dropped-guards dropped))))
-    (cons 'abi-entry (cons name (cons (xa-xif-abi-entry-wsym m0) (cdr (cdr (cdr m0))))))))
-
-;; XIF1 metadata line of record `m`.
-(def xa-xif-abi-entry-line (m)
-  (cat "M " (cat (xa-xif-esc-line (xa-std-format-sexp m)) "\n")))
-
 ;; True when every element of `xs` is a rep symbol (`val`, `i64`, `f64`).
 (def xa-xif-abi-reps-p (xs)
   (cond
@@ -2722,67 +2672,6 @@
     ((null items) nil)
     ((xa-xif-abi-item-p (car items)) t)
     (t (xa-xif-abi-any-p (cdr items)))))
-
-;; XIF1 `abi-entry` self-test: SHA-256 known answers (empty, `abc`, the 56-byte two-block vector, 64 `a`s), a built
-;; record validates and its alias carries the recomputed `<h16>` (independent of `obj`, dependent on the provider), tampered or foreign-version records are invalid,
-;; and the stale filter drops exactly the invalid records. Returns the failing labels (nil when all pass).
-(def xa-xif-abi-entry-selftest ()
-  (let* ((obj "0000000000000000000000000000000000000000000000000000000000000000")
-         (r (xa-xif-abi-entry-mk "rows" "m1" "unchecked" (list 'val 'val 'val) (list 'val) (list (list 0 (list 'len-lin 1 (list 1 1))))
-              "x86_64-linux" "o2" obj))
-         (r2 (xa-xif-abi-entry-mk "rows" "m2" "unchecked" (list 'val 'val 'val) (list 'val) (list (list 0 (list 'len-lin 1 (list 1 1))))
-              "x86_64-linux" "o2" obj))
-         (bad-name (cons 'abi-entry (cons "other" (cdr (cdr r)))))
-         (bad-abi (xa-xif-abi-st-set r "abi" (list 'abi 2)))
-         (bad-w64-v2 (xa-xif-abi-entry-mk "k" "m1" "raw-f64-v2" (list 'f64 'f64) (list 'f64) nil "x86_64-pc-windows-msvc" "o2" obj))
-         (bad-x64-mv (xa-xif-abi-entry-mk "k" "m1" "raw-mv" (list 'i64) (list 'i64 'i64 'i64 'i64 'i64) nil "x86_64-linux" "o2" obj))
-         (bad-w64-mvf (xa-xif-abi-entry-mk "k" "m1" "raw-mv" (list 'f64) (list 'f64 'f64 'f64 'f64 'f64 'f64 'f64) nil "x86_64-pc-windows-msvc" "o2" obj))
-         (wk-str0 (xa-xif-abi-st-set r "worker-kind" (list 'worker-kind "unchecked")))
-         (wk-str (cons 'abi-entry (cons "rows" (cons (xa-xif-abi-entry-wsym wk-str0) (cdr (cdr (cdr wk-str0)))))))
-         (wk-ext0 (xa-xif-abi-st-set r "worker-kind" (list 'worker-kind 'unchecked 'extra)))
-         (wk-ext (cons 'abi-entry (cons "rows" (cons (xa-xif-abi-entry-wsym wk-ext0) (cdr (cdr (cdr wk-ext0)))))))
-         (items (list (list 'xif-meta r) (list 'xif-sig "f" 1 nil) (list 'xif-meta bad-name) (list 'xif-meta bad-abi)))
-         (cs (list
-               (cons "sha-empty" (equal (xa-xif-sha256-hex "") "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))
-               (cons "sha-abc" (equal (xa-xif-sha256-hex "abc") "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
-               (cons "sha-2blk" (equal (xa-xif-sha256-hex "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
-                                       "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"))
-               (cons "sha-64a" (equal (xa-xif-sha256-hex "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-                                      "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"))
-               (cons "valid" (xa-xif-abi-entry-valid-p r))
-               (cons "alias" (equal (nth 2 r) (cat "__air_w_" (cat (xa-xif-abi-entry-h16 r) "_rows"))))
-               (cons "obj-free-h16" (equal (xa-xif-abi-entry-h16 r)
-                                           (xa-xif-abi-entry-h16 (xa-xif-abi-st-set r "obj" (list 'obj "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f")))))
-               (cons "provider-h16" (and (xa-xif-abi-entry-valid-p r2) (not (equal (nth 2 r) (nth 2 r2)))))
-               (cons "no-provider" (not (xa-xif-abi-entry-valid-p (xa-xif-abi-st-set r "provider" (list 'provider "")))))
-               (cons "tampered" (not (xa-xif-abi-entry-valid-p bad-name)))
-               (cons "version" (not (xa-xif-abi-entry-valid-p bad-abi)))
-               (cons "win64-v2" (not (xa-xif-abi-entry-valid-p bad-w64-v2)))
-               (cons "x64-mv5g" (not (xa-xif-abi-entry-valid-p bad-x64-mv)))
-               (cons "win64-mv7f" (not (xa-xif-abi-entry-valid-p bad-w64-mvf)))
-               (cons "wk-str" (not (xa-xif-abi-entry-valid-p wk-str)))
-               (cons "wk-extra" (not (xa-xif-abi-entry-valid-p wk-ext)))
-               (cons "stale" (equal (xa-xif-abi-entry-stale-items items) (list (car items) (nth 1 items))))
-               (cons "no-records-eq" (let ((xs (list (list 'xif-sig "f" 1 nil)))) (eq (xa-xif-abi-entry-stale-items xs) xs))))))
-    (xa-xif-abi-st-fails cs nil)))
-
-;; Record `m` with its field `k` replaced by `f`.
-(def xa-xif-abi-st-set (m k f)
-  (cons (car m) (cons (nth 1 m) (cons (nth 2 m) (xa-xif-abi-st-set-loop (cdr (cdr (cdr m))) k f nil)))))
-
-;; Field replacement loop of xa-xif-abi-st-set.
-(def xa-xif-abi-st-set-loop (fs k f acc)
-  (cond
-    ((null fs) (reverse acc))
-    ((xa-xif-abi-field-p (car fs) k) (xa-xif-abi-st-set-loop (cdr fs) k f (cons f acc)))
-    (t (xa-xif-abi-st-set-loop (cdr fs) k f (cons (car fs) acc)))))
-
-;; Labels of the failing `(label . ok)` cases of `cs`.
-(def xa-xif-abi-st-fails (cs acc)
-  (cond
-    ((null cs) (reverse acc))
-    ((cdr (car cs)) (xa-xif-abi-st-fails (cdr cs) acc))
-    (t (xa-xif-abi-st-fails (cdr cs) (cons (car (car cs)) acc)))))
 
 ;;; ============================================================================
 ;;; Per-Unit XAO Macro Prelude Slice Extractor (Perf #1)

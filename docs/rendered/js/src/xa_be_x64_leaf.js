@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 225 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 204 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -77,26 +77,6 @@ function xaBeX64LeafIntFtyP(fty) {
       )
     )
   );
-}
-
-/**
- * Check an export-c signature against the leaf entry: at most 6 integer/pointer/bool params (all in rdi..r9) and an
- * i64/int/bool/void return; f64/f32/c-str params or returns keep the general trampoline.
- */
-function xaBeX64LeafSigOkP(params, retTy, n) {
-  if ((params === null)) {
-    return (
-      al_equal(retTy, "i64") ||
-      (al_equal(retTy, "int") || (al_equal(retTy, "bool") || al_equal(retTy, "void")))
-    );
-  } else {
-    const fty = xaBeX64ParamFty(head(params));
-    if (((n < 6n) && (al_truthy(xaBeX64LeafIntFtyP(fty)) || al_equal(fty, "bool")))) {
-      return xaBeX64LeafSigOkP(tail(params), retTy, al_wrap((n + 1n)));
-    } else {
-      return null;
-    }
-  }
 }
 
 /**
@@ -639,11 +619,6 @@ function xaBeX64LeafMinsOkPOpts(ins, lm, win64P) {
   }
 }
 
-/** Check one SysV clone instruction against the register-only allowlist. */
-function xaBeX64LeafMinsOkP(ins, lm) {
-  return xaBeX64LeafMinsOkPOpts(ins, lm, null);
-}
-
 /** Report whether IR instruction ins reads the flags (jcc, cmovcc, setcc, adc, sbb). */
 function xaBeX64LeafFlagsUseP(ins) {
   return (pairp(ins) ? xaBeX64LeafInP(head(ins), [5n, 6n, 29n, 30n, 76n, 140n]) : null);
@@ -876,17 +851,6 @@ function xaBeX64LeafReadsRegP(ins, r) {
     return (al_equal(nth(1n, ins), r) || al_equal(nth(2n, ins), r));
   } else {
     return true;
-  }
-}
-
-/** Report whether any instruction of xs may read register r. */
-function xaBeX64LeafAnyReadsP(xs, r) {
-  if ((xs === null)) {
-    return null;
-  } else if ((pairp(head(xs)) && al_truthy(xaBeX64LeafReadsRegP(head(xs), r)))) {
-    return true;
-  } else {
-    return xaBeX64LeafAnyReadsP(tail(xs), r);
   }
 }
 
@@ -1266,21 +1230,6 @@ function xaBeX64LeafCloneIrOpts(uIr, flbl, leafLbl, pfx, fixr, retTy, win64P) {
   }
 }
 
-/** SysV wrapper for `xa-be-x64-leaf-clone-ir-opts`. */
-function xaBeX64LeafCloneIr(uIr, flbl, leafLbl, pfx, fixr, retTy) {
-  return xaBeX64LeafCloneIrOpts(uIr, flbl, leafLbl, pfx, fixr, retTy, null);
-}
-
-/** Emit a SysV x86-64 --lib export-c trampoline with explicit `:on-error` sentinel that tries the leaf path first. */
-function xaBeX64EmitExportCTrampLeafErr(cSym, alienFn, params, retTy, onErr, clone) {
-  return xaBeX64LeafEmitTrampTd(cSym, alienFn, params, retTy, onErr, clone, null);
-}
-
-/** Emit a SysV x86-64 --lib export-c leaf-entry trampoline with default zero error sentinel. */
-function xaBeX64EmitExportCTrampLeaf(cSym, alienFn, params, retTy, clone) {
-  return xaBeX64EmitExportCTrampLeafErr(cSym, alienFn, params, retTy, 0n, clone);
-}
-
 /** Report whether target descriptor td takes the leaf entry: all x86-64 --lib targets (Linux SysV, Android tc-r15, Win64). */
 function xaBeX64LeafTargetP(td) {
   return ((td === null) ? true : xaTgtX64P(td));
@@ -1335,11 +1284,6 @@ function xaBeX64EmitExportCTrampsLoopOpt2(exps, libPfx, td, fnLblMap, idx, outP,
   }
 }
 
-/** Legacy wrapper for `xa-be-x64-emit-export-c-tramps-loop-opt`. */
-function xaBeX64EmitExportCTrampsLoop(exps, libPfx, td, fnLblMap, idx, acc) {
-  return xaBeX64EmitExportCTrampsLoopOpt(exps, libPfx, td, fnLblMap, idx, null, acc);
-}
-
 /**
  * Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
  * qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
@@ -1359,514 +1303,6 @@ function xaBeX64EmitExportCTrampsTdData(exps, libPfx, td, fnLblMap, libP, funcs,
 
 function xaBeX64EmitExportCTrampsTd(exps, libPfx, td, fnLblMap, libP, funcs, irs) {
   return xaBeX64EmitExportCTrampsTdData(exps, libPfx, td, fnLblMap, libP, funcs, irs, null);
-}
-
-/** Run the machine-level leaf clone of the self-test function "f" (clone label .Lleaf_t) with tagged registers fixr. */
-function xaBeX64LeafStClone(ir, fixr, retTy) {
-  return xaBeX64LeafCloneIr(ir, "f", ".Lleaf_t", ".Llf_t_", fixr, retTy);
-}
-
-/** Run the AIR-L leaf proof on the first function of AIR module text src for FFI params and return type ret-ty. */
-function xaBeX64LeafStAir(src, params, retTy) {
-  const pr = xaAirParseStr(src);
-  if (al_truthy(xaAirErrP(pr))) {
-    throw new Error(("xa-be-x64-leaf-selftest: AIR parse failed: " + al_str(tail(pr))));
-  } else {
-    return xaBeX64LeafAirOkP(head(xaAirModFuncs(tail(pr))), params, retTy);
-  }
-}
-
-/** Self-test machine IR: the entry fixnum tag check of rdi, the body mid, then the cold trap block it guards. */
-function xaBeX64LeafStIr(mid) {
-  return xaAppendFast(
-    [[0n, "f"], [13n, 7n, 7n], [5n, "ne", 9n]],
-    xaAppendFast(
-      mid,
-      [
-        [0n, 9n],
-        [1n, 6n, 7n],
-        [70n, 11n, 504n],
-        [22n, 4n, 11n],
-        [5n, "be", "rt_sb_stack_err"],
-        [18n, 5n],
-        [1n, 5n, 4n],
-        [9n, "rt_err_i64_val"],
-        [75n]
-      ]
-    )
-  );
-}
-
-/** Self-test AIR-L text: a two-parameter counted loop whose header parameters come from entry-args and step-tail. */
-function xaBeX64LeafStLoopSrc(stepTail, entryArgs) {
-  return ("(air-module m (func f ((n val) (a val)) -> (val) (block entry ((n val) (a val)) (jump hd " + (entryArgs + (")) (block hd ((bn val) (ba val)) (= (w i64) (l.val.bits bn)) (= (c b1) (l.le w (i 0))) (br c done step))" + (" (block step () (= (w2 i64) (l.sub w (i 8))) (= (n2 val) (l.fix.word w2)) " + (stepTail + ") (block done () (ret ba))))")))));
-}
-
-/** Self-test AIR-L function record defining w twice (the AIR parser already rejects that text, so build it directly). */
-function xaBeX64LeafStRedefFn() {
-  return xaAirMkFn(
-    "f",
-    [["x", "val", null]],
-    ["val"],
-    0n,
-    0n,
-    [
-      xaAirMkBlk(
-        0n,
-        "entry",
-        [["x", "val", null]],
-        [
-          xaAirMkInst([["w", "i64"]], "l.val.bits", [[sym("var"), "x"]], null, null, null),
-          xaAirMkInst([["w", "i64"]], "l.add", [[sym("var"), "w"], [sym("imm-i"), 8n]], null, null, null),
-          xaAirMkInst([["v", "val"]], "l.fix.word", [[sym("var"), "w"]], null, null, null)
-        ],
-        xaAirMkTerm("ret", [[sym("var"), "v"]], null, null),
-        null
-      )
-    ],
-    null,
-    null,
-    null,
-    null
-  );
-}
-
-/**
- * Self-test AIR-L function record with two blocks named b1 (also built directly): entry jumps to b1 with its fixnum
- * argument; the first b1 traps, the second takes one parameter and returns it.
- */
-function xaBeX64LeafStDupBlkFn() {
-  return xaAirMkFn(
-    "f",
-    [["x", "val", null]],
-    ["val"],
-    0n,
-    0n,
-    [
-      xaAirMkBlk(
-        0n,
-        "entry",
-        [["x", "val", null]],
-        null,
-        xaAirMkTerm("jump", [[sym("blk-ref"), "b1", [[sym("var"), "x"]]]], null, null),
-        null
-      ),
-      xaAirMkBlk(
-        1n,
-        "b1",
-        null,
-        null,
-        xaAirMkTerm("trap", [[sym("imm-sym"), "i64"], [sym("var"), "x"]], null, null),
-        null
-      ),
-      xaAirMkBlk(
-        2n,
-        "b1",
-        [["q", "val", null]],
-        null,
-        xaAirMkTerm("ret", [[sym("var"), "q"]], null, null),
-        null
-      )
-    ],
-    null,
-    null,
-    null,
-    null
-  );
-}
-
-/** Check each self-test case (name actual expected), raising on the first mismatch; returns the number checked. */
-function xaBeX64LeafStLoop(cases, n) {
-  if ((cases === null)) {
-    return n;
-  } else if (al_equal(nth(1n, head(cases)), nth(2n, head(cases)))) {
-    return xaBeX64LeafStLoop(tail(cases), al_wrap((n + 1n)));
-  } else {
-    throw new Error(("xa-be-x64-leaf-selftest: case " + (nth(0n, head(cases)) + (" got " + al_str(nth(1n, head(cases)))))));
-  }
-}
-
-/**
- * Built-in self-test of both leaf proofs on hand-built hostile inputs the backend never emits for real exports
- * (stores, calls, gs:, callee-saved or stack registers, external or entry branches, live traps, flags a dropped check
- * left that a later reader could see, a dropped stack guard's r11, colliding labels, raw immediates into val
- * parameters, non-val signatures, duplicate blocks, non-fixnum returns). Returns "OK <n>" or raises.
- */
-function xaBeX64LeafSelftest() {
-  const trap = [
-    [0n, 9n],
-    [1n, 6n, 7n],
-    [70n, 11n, 504n],
-    [22n, 4n, 11n],
-    [5n, "be", "rt_sb_stack_err"],
-    [18n, 5n],
-    [1n, 5n, 4n],
-    [9n, "rt_err_i64_val"],
-    [75n]
-  ];
-  const head_2 = [[0n, "f"], [13n, 7n, 7n], [5n, "ne", 9n]];
-  const good = xaBeX64LeafStIr([[14n, 0n, 7n, 8n], [150n, 224n, 0n], [21n]]);
-  const expGood = [[0n, ".Lleaf_t"], [14n, 0n, 7n, 8n], [36n, 0n, 3n], [21n]];
-  const i64p = [cons("x", "i64")];
-  const add1 = ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (l_0 i64) (l.val.bits x))" + (" (= (l_1 i64) (l.and l_0 (i 7))) (= (l_2 b1) (l.eq l_1 (i 0))) (br l_2 body_0 lb_1))" + (" (block lb_1 () (trap (sym i64) x)) (block body_0 () (= (l_4 i64) (l.add l_0 (i 8)))" + " (= (v3 val) (l.fix.word l_4)) (ret v3))))")));
-  const retnil = ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v3 val) (h.const nil))" + " (ret v3))))");
-  const rett = ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v3 val) (h.const t))" + " (ret v3))))");
-  const ii = [cons("n", "i64"), cons("a", "i64")];
-  const ib = [cons("n", "i64"), cons("a", "bool")];
-  const cases = xaAppendFast(
-    xaBeX64LeafSelftestCasesM(good, expGood, trap, head_2),
-    xaBeX64LeafSelftestCasesA(add1, retnil, rett, i64p, ii, ib)
-  );
-  return ("OK " + al_str(xaBeX64LeafStLoop(cases, 0n)));
-}
-
-/** Machine-IR leaf-clone test cases for `xa-be-x64-leaf-selftest` (names starting with `M-`). */
-function xaBeX64LeafSelftestCasesM(good, expGood, trap, head_2) {
-  return [
-    ["M-ok", xaBeX64LeafStClone(good, [7n], "i64"), expGood],
-    [
-      "M-ok-bool-ret",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[1n, 0n, 7n], [21n]]), [7n], "bool"),
-      [[0n, ".Lleaf_t"], [1n, 0n, 7n], [10n, 0n, 7n], [140n, "ne", 0n], [141n, 0n], [21n]]
-    ],
-    [
-      "M-store",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [3n, 4n, 0n, 7n], [14n, 0n, 7n, 8n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-call",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [9n, "rt_x"], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-gs-load",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [70n, 0n, 8n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-gs-store",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [150n, 216n, 0n], [21n]]), [7n], "i64"),
-      null
-    ],
-    ["M-rbx-write", xaBeX64LeafStClone(xaBeX64LeafStIr([[1n, 3n, 7n], [21n]]), [7n], "i64"), null],
-    ["M-r12-read", xaBeX64LeafStClone(xaBeX64LeafStIr([[1n, 0n, 12n], [21n]]), [7n], "i64"), null],
-    ["M-rsp", xaBeX64LeafStClone(xaBeX64LeafStIr([[12n, 4n, 8n], [21n]]), [7n], "i64"), null],
-    [
-      "M-push",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [18n, 7n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-ext-jcc",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [5n, "e", "rt_foo"], [21n]]), [7n], "i64"),
-      null
-    ],
-    ["M-entry-loop", xaBeX64LeafStClone(xaBeX64LeafStIr([[7n, "f"]]), [7n], "i64"), null],
-    ["M-live-trap", xaBeX64LeafStClone(good, null, "i64"), null],
-    [
-      "M-flags-after-drop",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[76n, "e", 0n, 1n], [21n]]), [7n], "i64"),
-      null
-    ],
-    ["M-fall-off", xaBeX64LeafStClone(xaAppendFast(head_2, [[14n, 0n, 7n, 8n]]), [7n], "i64"), null],
-    [
-      "M-idiv",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [66n, 1n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-sse",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [95n, 0n, 7n, 0n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-other-rip",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[16n, 0n, "rt_other"], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-rt-val-t",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[16n, 0n, "rt_val_t"], [21n]]), [7n], "i64"),
-      [[0n, ".Lleaf_t"], [16n, 0n, "rt_val_t"], [36n, 0n, 3n], [21n]]
-    ],
-    [
-      "M-short-jmp",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [8n, 20n], [0n, 20n], [14n, 0n, 7n, 8n], [21n]]), [7n], "i64"),
-      [
-        [0n, ".Lleaf_t"],
-        [10n, 7n, 0n],
-        [7n, ".Llf_t_20"],
-        [0n, ".Llf_t_20"],
-        [14n, 0n, 7n, 8n],
-        [36n, 0n, 3n],
-        [21n]
-      ]
-    ],
-    [
-      "M-stack-guard",
-      xaBeX64LeafStClone(xaAppendFast(
-        [
-          [0n, "f"],
-          [70n, 11n, 504n],
-          [22n, 4n, 11n],
-          [5n, "be", "rt_sb_stack_err"],
-          [13n, 7n, 7n],
-          [5n, "ne", 9n],
-          [14n, 0n, 7n, 8n],
-          [21n]
-        ],
-        trap
-      ), [7n], "i64"),
-      expGood
-    ],
-    [
-      "M-copy-check",
-      xaBeX64LeafStClone(xaAppendFast(
-        [[0n, "f"], [1n, 0n, 7n], [13n, 0n, 7n], [5n, "ne", 9n], [14n, 0n, 0n, 8n], [21n]],
-        trap
-      ), [7n], "i64"),
-      [[0n, ".Lleaf_t"], [1n, 0n, 7n], [14n, 0n, 0n, 8n], [36n, 0n, 3n], [21n]]
-    ],
-    [
-      "M-killed-copy",
-      xaBeX64LeafStClone(xaAppendFast(
-        [[0n, "f"], [1n, 7n, 6n], [13n, 7n, 7n], [5n, "ne", 9n], [14n, 0n, 7n, 8n], [21n]],
-        trap
-      ), [7n], "i64"),
-      null
-    ],
-    [
-      "M-r11-guard",
-      xaBeX64LeafStClone(xaAppendFast(
-        [
-          [0n, "f"],
-          [1n, 11n, 7n],
-          [70n, 11n, 504n],
-          [22n, 4n, 11n],
-          [5n, "be", "rt_sb_stack_err"],
-          [13n, 11n, 7n],
-          [5n, "ne", 9n],
-          [14n, 0n, 7n, 8n],
-          [21n]
-        ],
-        trap
-      ), [7n], "i64"),
-      null
-    ],
-    ["M-dup-label", xaBeX64LeafStClone(xaAppendFast(good, [[0n, 9n], [21n]]), [7n], "i64"), null],
-    ["M-wrong-entry", xaBeX64LeafStClone(cons([0n, "g"], tail(good)), [7n], "i64"), null],
-    [
-      "M-dead-after-ret",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[14n, 0n, 7n, 8n], [21n], [9n, "rt_x"], [51n], [0n, 30n], [21n]]), [7n], "i64"),
-      [[0n, ".Lleaf_t"], [14n, 0n, 7n, 8n], [36n, 0n, 3n], [21n], [51n]]
-    ],
-    [
-      "M-flags-after-mov",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[1n, 0n, 7n], [76n, "e", 0n, 1n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-flags-after-lea",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[14n, 0n, 7n, 8n], [140n, "e", 0n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-flags-after-lbl",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[0n, 20n], [76n, "e", 0n, 1n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-flags-varshift",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[57n, 0n], [76n, "e", 0n, 1n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-flags-shift-of-live",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[36n, 7n, 3n], [76n, "o", 0n, 1n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-flags-shift-count0",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[36n, 7n, 64n], [140n, "e", 0n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-flags-ror-partial",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[137n, 0n, 3n], [140n, "e", 0n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-flags-killed-ok",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[1n, 0n, 7n], [22n, 0n, 1n], [76n, "e", 0n, 1n], [21n]]), [7n], "i64"),
-      [[0n, ".Lleaf_t"], [1n, 0n, 7n], [22n, 0n, 1n], [76n, "e", 0n, 1n], [36n, 0n, 3n], [21n]]
-    ],
-    [
-      "M-flags-sar-imul-ok",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[36n, 7n, 3n], [37n, 7n, 6n], [14n, 0n, 7n, 8n], [21n]]), [7n], "i64"),
-      [[0n, ".Lleaf_t"], [36n, 7n, 3n], [37n, 7n, 6n], [14n, 0n, 7n, 8n], [36n, 0n, 3n], [21n]]
-    ],
-    [
-      "M-flags-jmp-ok",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[1n, 0n, 7n], [7n, 20n], [51n], [0n, 20n], [28n, 7n, 7n], [76n, "e", 0n, 1n], [21n]]), [7n], "i64"),
-      [
-        [0n, ".Lleaf_t"],
-        [1n, 0n, 7n],
-        [7n, ".Llf_t_20"],
-        [51n],
-        [0n, ".Llf_t_20"],
-        [28n, 7n, 7n],
-        [76n, "e", 0n, 1n],
-        [36n, 0n, 3n],
-        [21n]
-      ]
-    ],
-    [
-      "M-flags-jmp-reader",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[1n, 0n, 7n], [7n, 20n], [0n, 20n], [76n, "e", 0n, 1n], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-flags-jmp-cycle",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[7n, 20n], [0n, 20n], [1n, 0n, 7n], [7n, 20n]]), [7n], "i64"),
-      null
-    ],
-    ["M-flags-jmp-out", xaBeX64LeafStClone(xaBeX64LeafStIr([[7n, "rt_x"]]), [7n], "i64"), null],
-    [
-      "M-stack-after-mov",
-      xaBeX64LeafStClone(xaAppendFast(
-        [
-          [0n, "f"],
-          [1n, 11n, 7n],
-          [70n, 11n, 504n],
-          [22n, 4n, 11n],
-          [5n, "be", "rt_sb_stack_err"],
-          [1n, 0n, 11n],
-          [21n]
-        ],
-        trap
-      ), [7n], "i64"),
-      null
-    ],
-    [
-      "M-stack-r11-read",
-      xaBeX64LeafStClone(xaAppendFast(
-        [[0n, "f"], [70n, 11n, 504n], [22n, 4n, 11n], [5n, "be", "rt_sb_stack_err"], [1n, 0n, 11n], [21n]],
-        trap
-      ), [7n], "i64"),
-      null
-    ],
-    [
-      "M-mixed-label",
-      xaBeX64LeafStClone(xaBeX64LeafStIr([[10n, 7n, 0n], [5n, "e", "9"], [14n, 0n, 7n, 8n], [21n], [0n, "9"], [21n]]), [7n], "i64"),
-      null
-    ],
-    [
-      "M-sse-reg-ok",
-      xaBeX64LeafStClone([[0n, "f"], [86n, 0n, 1n], [21n]], null, "f64"),
-      [[0n, ".Lleaf_t"], [86n, 0n, 1n], [21n]]
-    ],
-    [
-      "M-win64-rdi-bad",
-      xaBeX64LeafCloneIrOpts([[0n, "f"], [1n, 0n, 7n], [21n]], "f", ".Lleaf_t", ".Llf_t_", null, "i64", true),
-      null
-    ],
-    [
-      "M-win64-xmm6-bad",
-      xaBeX64LeafCloneIrOpts([[0n, "f"], [86n, 0n, 6n], [21n]], "f", ".Lleaf_t", ".Llf_t_", null, "f64", true),
-      null
-    ],
-    [
-      "M-win64-ok",
-      xaBeX64LeafCloneIrOpts([[0n, "f"], [86n, 0n, 1n], [21n]], "f", ".Lleaf_t", ".Llf_t_", null, "f64", true),
-      [[0n, ".Lleaf_t"], [86n, 0n, 1n], [21n]]
-    ],
-    [
-      "M-dbg-transparent",
-      xaBeX64LeafStClone(xaAppendFast(
-        [
-          [0n, "f"],
-          [0n, "xdbg_f_0"],
-          [13n, 7n, 7n],
-          [5n, "ne", 9n],
-          [0n, "xdbg_f_1"],
-          [14n, 0n, 7n, 8n],
-          [21n]
-        ],
-        trap
-      ), [7n], "i64"),
-      expGood
-    ],
-    [
-      "M-stack-r11-def-ok",
-      xaBeX64LeafStClone(xaAppendFast(
-        [
-          [0n, "f"],
-          [70n, 11n, 504n],
-          [22n, 4n, 11n],
-          [5n, "be", "rt_sb_stack_err"],
-          [4n, 11n, 0n],
-          [79n, 0n, 11n],
-          [21n]
-        ],
-        trap
-      ), null, "f64"),
-      [[0n, ".Lleaf_t"], [4n, 11n, 0n], [79n, 0n, 11n], [21n]]
-    ]
-  ];
-}
-
-/** AIR-source leaf-verifier test cases for `xa-be-x64-leaf-selftest` (names starting with `A-`). */
-function xaBeX64LeafSelftestCasesA(add1, retnil, rett, i64p, ii, ib) {
-  return [
-    ["A-add1", xaBeX64LeafStAir(add1, i64p, "i64"), true],
-    [
-      "A-param-not-val",
-      xaBeX64LeafStAir(("(air-module m (func f ((x i64)) -> (val) (block entry ((x i64)) (= (v val) (l.fix.word x))" + " (ret v))))"), i64p, "i64"),
-      null
-    ],
-    [
-      "A-ret-not-val",
-      xaBeX64LeafStAir(("(air-module m (func f ((x val)) -> (i64) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (ret w))))"), i64p, "bool"),
-      null
-    ],
-    ["A-dup-block", xaBeX64LeafAirOkP(xaBeX64LeafStDupBlkFn(), i64p, "i64"), null],
-    ["A-nil-ret-i64", xaBeX64LeafStAir(retnil, i64p, "i64"), null],
-    ["A-nil-ret-bool", xaBeX64LeafStAir(retnil, i64p, "bool"), true],
-    ["A-t-ret-bool", xaBeX64LeafStAir(rett, i64p, "bool"), true],
-    [
-      "A-loop-fixpoint",
-      xaBeX64LeafStAir(xaBeX64LeafStLoopSrc("(jump hd n2 ba)", "n a"), ii, "i64"),
-      true
-    ],
-    [
-      "A-loop-bool-src",
-      xaBeX64LeafStAir(xaBeX64LeafStLoopSrc("(jump hd n2 ba)", "n a"), ib, "i64"),
-      null
-    ],
-    [
-      "A-raw-imm-src",
-      xaBeX64LeafStAir(xaBeX64LeafStLoopSrc("(jump hd n2 ba)", "n (i 5)"), ii, "i64"),
-      null
-    ],
-    [
-      "A-entry-edge",
-      xaBeX64LeafStAir(xaBeX64LeafStLoopSrc("(jump entry n2 ba)", "n a"), ii, "i64"),
-      null
-    ],
-    ["A-arity", xaBeX64LeafStAir(add1, ii, "i64"), null],
-    [
-      "A-call",
-      xaBeX64LeafStAir(("(air-module m (func f ((x val)) -> (val) (block entry ((x val))" + " (= (r val) (call.rt (sym rt_add2) x x)) (ret r))))"), i64p, "bool"),
-      null
-    ],
-    [
-      "A-div",
-      xaBeX64LeafStAir(("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (= (q i64) (l.sdiv w (i 16))) (= (v val) (l.fix.word q)) (ret v))))"), i64p, "i64"),
-      null
-    ],
-    ["A-ssa-redef", xaBeX64LeafAirOkP(xaBeX64LeafStRedefFn(), i64p, "i64"), null]
-  ];
 }
 
 /**
@@ -1914,11 +1350,6 @@ function xaBeX64Win64LifeWrap0(cSym, rtSym) {
     return cons([21n], __th_10);
   })();
   return reverse(a3);
-}
-
-/** Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl). */
-function xaBeX64EmitTcR15LibHelpers() {
-  return xaBeX64EmitPosixR15LibHelpers();
 }
 
 /** Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`). */
@@ -3711,19 +3142,9 @@ function xaBeX64Tier2DumpEvTgtData(afn, ninsts, tgt, xcmdata) {
   return (" (ev 1 " + (afnSec + (xaBeT2FmtSection(afn, tgt, ob, ec, cs) + (roSec + ")"))));
 }
 
-/** Text of the evidence element of one x86-64 `-v2` dump entry for AIR function `afn`, MIR `ninsts` and target `tgt`. */
-function xaBeX64Tier2DumpEvTgt(afn, ninsts, tgt) {
-  return xaBeX64Tier2DumpEvTgtData(afn, ninsts, tgt, null);
-}
-
 /** Text of the evidence element of one x86-64 dump entry for AIR function `afn`, final MIR `ninsts` and `xcmdata`. */
 function xaBeX64Tier2DumpEvData(afn, ninsts, xcmdata) {
   return xaBeX64Tier2DumpEvTgtData(afn, ninsts, xaAirRaTargetX64(), xcmdata);
-}
-
-/** Text of the evidence element of one x86-64 dump entry for AIR function `afn` and its final MIR `ninsts`. */
-function xaBeX64Tier2DumpEv(afn, ninsts) {
-  return xaBeX64Tier2DumpEvTgtData(afn, ninsts, xaAirRaTargetX64(), null);
 }
 
 /** Resolves the `i`-th destination `xloc` of a multi-dst `l.isa` instruction. */
@@ -3909,14 +3330,6 @@ function xaMdSse38(acc, opc3, dst, src) {
   const rex = xaMdRex(dst, src);
   const m = xaMdModrm(dst, src);
   return xaMdEmitBytes(acc, ((rex === 0n) ? [102n, 15n, 56n, opc3, m] : [102n, rex, 15n, 56n, opc3, m]));
-}
-
-/** Emit `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`). */
-// local
-function xaMdPclmul(acc, dst, src, imm) {
-  const rex = xaMdRex(dst, src);
-  const m = xaMdModrm(dst, src);
-  return xaMdEmitBytes(acc, ((rex === 0n) ? [102n, 15n, 58n, 68n, m, imm] : [102n, rex, 15n, 58n, 68n, m, imm]));
 }
 
 /** Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslld=0x72/6, psrldq=0x73/3). */

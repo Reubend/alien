@@ -93,7 +93,6 @@
 (def- xa-simd-zpunpckhdq (acc dst a b) (xa-simd-z3 acc 1 0 106 dst a b -1))
 (def- xa-simd-zbcast (acc z base disp) (xa-simd-evm acc 2 1 2 0 0 90 z base disp 16 -1))
 (def- xa-simd-zbcastd (acc z base disp) (xa-simd-evm acc 2 1 2 0 0 88 z base disp 4 -1))
-(def- xa-simd-zbcastq (acc z base disp) (xa-simd-evm acc 2 1 2 1 0 89 z base disp 8 -1))
 (def- xa-simd-zbcastqr (acc z x) (xa-simd-ev acc 2 1 2 1 0 89 z x -1))
 (def- xa-simd-vmovq-rx (acc gpr x) (xa-simd-ev acc 0 1 1 1 0 126 x gpr -1))
 (def- xa-simd-vmovq-xr (acc x gpr) (xa-simd-ev acc 0 1 1 1 0 110 x gpr -1))
@@ -171,10 +170,6 @@
 (def- xa-simd-rorx (acc dst src imm)
   (xa-simd-emit acc
     (list 196 (+ (if (>= dst 8) 0 128) 64 (if (>= src 8) 0 32) 3) 251 240 (xa-simd-modrm dst src) imm)))
-
-(def- xa-simd-andn (acc dst a b)
-  (xa-simd-emit acc
-    (list 196 (+ (if (>= dst 8) 0 128) 64 (if (>= b 8) 0 32) 2) (+ 128 (* (- 15 a) 8)) 242 (xa-simd-modrm dst b))))
 
 (def- xa-simd-mulx (acc hi lo src)
   (xa-simd-emit acc

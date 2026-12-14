@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 283 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 270 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1302,17 +1302,6 @@ fn xa_air_wproof_scan_lenof_blks(blocks: Val, b: Val, nb: Val, valtbl: Val, subs
     }
 }
 
-/// `(subst . lenof)` over every block of `blocks` from index `b`.
-pub fn xa_air_wproof_scan_blks(blocks: Val, b: Val, nb: Val, valtbl: Val, subst: Val, lenof: Val) -> Val {
-    if (b >= nb) {
-        cons(subst, lenof)
-    } else {
-        let insts = xa_air_blk_insts(al_vec_ref(blocks, b));
-        let s1 = xa_air_wproof_subst_insts(insts, 0, insts.len(), subst);
-        xa_air_wproof_scan_blks(blocks, al_wrap((b + 1)), nb, valtbl, s1, xa_air_wproof_lenof_insts(insts, 0, insts.len(), s1, valtbl, blocks, lenof))
-    }
-}
-
 /// Analysis record `(vec fn blocks valtbl subst lenof preds rpo idom ctx ws succs dag-rnv)` of an AIR-H function; the
 /// substitution, length map, dense successor vector, and DAG rank vector are computed once before any query.
 pub fn xa_air_wproof_h_info(fn_: Val) -> Val {
@@ -1630,52 +1619,6 @@ pub fn xa_air_wproof_site_facts(fi: Val, b: Val, i: Val, args: Val, ins: Val, lv
     xa_air_wproof_site_facts_opt(fi, b, i, args, ins, lvl, true)
 }
 
-/// Call sites `(vec b i callee args)` of instructions `i..n-1` of block `b` whose callee is a module function in `names`
-/// (`call` / `call.u`).
-pub fn xa_air_wproof_inst_sites(insts: Val, i: Val, n: Val, b: Val, names: Val, acc: Val) -> Val {
-    if (i >= n) {
-        acc
-    } else {
-        let ins = al_vec_ref(insts, i);
-        let op = xa_air_inst_op(ins).to_string();
-        let args = xa_air_inst_args(ins);
-        let cn = (if ((op == "call") || (op == "call.u")) { xa_air_v_callee_name(args) } else { None });
-        xa_air_wproof_inst_sites(insts, al_wrap((i + 1)), n, b, names, if (stringp(cn) &&
-                al_truthy(&(xa_sb_has_p(cn, names))) &&
-                al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym"))) {
-            cons(vec![b, i, cn, tail(args)], acc)
-        } else {
-            acc
-        })
-    }
-}
-
-/// Every direct call site of blocks `b..nb-1` (a terminator `tailcall` site has index -1).
-pub fn xa_air_wproof_blk_sites(blocks: Val, b: Val, nb: Val, names: Val, acc: Val) -> Val {
-    if (b >= nb) {
-        reverse(acc)
-    } else {
-        let blk = al_vec_ref(blocks, b);
-        let insts = xa_air_blk_insts(blk);
-        let a1 = xa_air_wproof_inst_sites(insts, 0, insts.len(), b, names, acc);
-        let term = xa_air_blk_term(blk);
-        let top = (if term.is_none() { "" } else { xa_air_term_op(term).to_string() });
-        let targs = (if term.is_none() { None } else { xa_air_term_args(term) });
-        let cn = if ((top == "tailcall") || (top == "tailcall.u")) {
-            xa_air_v_callee_name(targs)
-        } else {
-            None
-        };
-        xa_air_wproof_blk_sites(blocks, al_wrap((b + 1)), nb, names, if (stringp(cn) &&
-                al_truthy(&(xa_sb_has_p(cn, names))) &&
-                al_eq(xa_air_v_op_tag(head(targs)), sym("imm-sym"))) {
-            cons(vec![b, -1, cn, tail(targs)], a1)
-        } else {
-            a1
-        })
-    }
-}
-
 /// Scan `insts[i..n)` collecting module call sites and witness-source bitmask (1: `h.num.eq`, 2: len ctor, 4: callee in `nm`).
 // local
 fn xa_air_wproof_inst_sites_fl(insts: Val, i: i64, n: i64, b: i64, names: Val, nm: Val, acc: Val, fl: i64) -> Val {
@@ -1811,12 +1754,6 @@ fn xa_air_wproof_sites_facts_fl(fi: Val, ss: Val, ins: Val, nm: Val, has_len: Va
             acc
         ))
     }
-}
-
-/// Attach the W1/W2 facts of each site of `ss`: the solved `len-lin` facts, the raw `shape` atoms (only when the callee
-/// declares struct shape needs in `nm`), and every `shape` fact the callee needs whose atoms one argument contains.
-pub fn xa_air_wproof_sites_facts(fi: Val, ss: Val, ins: Val, nm: Val, acc: Val) -> Val {
-    xa_air_wproof_sites_facts_fl(fi, ss, ins, nm, true, acc)
 }
 
 /// Candidate entry facts per callee: the intersection of the facts of every site that witnesses at least one, over
@@ -2477,15 +2414,6 @@ pub fn xa_air_wproof_twins_of(fns: Val, tw: Val, live: Val, acc: Val) -> Val {
     }
 }
 
-/// Map of the function names of `fns` -> function.
-pub fn xa_air_wproof_fn_map(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        acc
-    } else {
-        xa_air_wproof_fn_map(tail(fns), xa_sb_put(xa_air_fn_name(head(fns)), head(fns), acc))
-    }
-}
-
 /// Site lists `(caller . sites-with-facts)` of every function of `fns` (module function names `names`, callee `shape`
 /// needs `nm`).
 pub fn xa_air_wproof_site_lists(fns: Val, names: Val, nm: Val, acc: Val) -> Val {
@@ -2493,93 +2421,6 @@ pub fn xa_air_wproof_site_lists(fns: Val, names: Val, nm: Val, acc: Val) -> Val 
         reverse(acc)
     } else {
         xa_air_wproof_site_lists(tail(fns), names, nm, cons(cons(xa_air_fn_name(head(fns)), xa_air_wproof_fn_sites(head(fns), names, nm)), acc))
-    }
-}
-
-/// True when AIR-H function list `fns` may hold a certifiable site: some function both calls a module function and
-/// holds a W1/W2 source (`h.num.eq`, `h.vec.new`, a vector constructor, a tagged allocation or a kind test). A false
-/// answer leaves the module untouched.
-pub fn xa_air_wproof_pre_p(fns: Val, names: Val) -> Val {
-    if fns.is_none() {
-        None
-    } else if al_truthy(&(xa_air_wproof_fn_pre_p(xa_air_fn_blocks(head(fns)), 0, names, None, None))) {
-        true
-    } else {
-        xa_air_wproof_pre_p(tail(fns), names)
-    }
-}
-
-/// True when blocks `b..` of one function hold both a module call and a W1/W2 source (`c` and `w` seen so far).
-pub fn xa_air_wproof_fn_pre_p(blocks: Val, b: Val, names: Val, c: Val, w: Val) -> Val {
-    if (al_truthy(&(c)) && al_truthy(&(w))) {
-        true
-    } else if (b >= blocks.len()) {
-        None
-    } else {
-        let blk = al_vec_ref(blocks, b);
-        let insts = xa_air_blk_insts(blk);
-        let term = xa_air_blk_term(blk);
-        let tc = if (!term.is_none()) {
-            if (xa_air_term_op(term).to_string() == "tailcall") {
-                xa_sb_has_p(xa_air_v_callee_name(xa_air_term_args(term)), names)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        let r = xa_air_wproof_insts_pre(insts, 0, insts.len(), names, (if al_truthy(&(c)) { c } else { tc }), w);
-        xa_air_wproof_fn_pre_p(blocks, al_wrap((b + 1)), names, head(r), tail(r))
-    }
-}
-
-/// `(call-seen . source-seen)` after instructions `i..n-1`.
-pub fn xa_air_wproof_insts_pre(insts: Val, i: Val, n: Val, names: Val, c: Val, w: Val) -> Val {
-    if ((i >= n) || (al_truthy(&(c)) && al_truthy(&(w)))) {
-        cons(c, w)
-    } else {
-        let ins = al_vec_ref(insts, i);
-        let op = xa_air_inst_op(ins).to_string();
-        let args = xa_air_inst_args(ins);
-        let c1 = if al_truthy(&(c)) {
-            c
-        } else {
-            (if (op == "call") { xa_sb_has_p(xa_air_v_callee_name(args), names) } else { None })
-        };
-        let w1 = if al_truthy(&(w)) {
-            w
-        } else {
-            if (op == "h.num.eq") {
-                true
-            } else {
-                if (op == "h.vec.new") {
-                    true
-                } else {
-                    if (op == "l.tag") {
-                        true
-                    } else {
-                        if (op == "h.is") {
-                            true
-                        } else {
-                            if (op == "call.rt") {
-                                if pairp(args) {
-                                    if al_eq(xa_air_v_op_tag(head(args)), sym("imm-sym")) {
-                                        xa_air_wproof_make_rt_p(xa_air_v_op_arg1(head(args)).to_string())
-                                    } else {
-                                        None
-                                    }
-                                } else {
-                                    None
-                                }
-                            } else {
-                                None
-                            }
-                        }
-                    }
-                }
-            }
-        };
-        xa_air_wproof_insts_pre(insts, al_wrap((i + 1)), n, names, c1, w1)
     }
 }
 
@@ -2614,21 +2455,6 @@ pub fn xa_air_wproof_final_loop(fns: Val, dk: Val, acc: Val) -> Val {
         reverse(acc)
     } else {
         xa_air_wproof_final_loop(tail(fns), dk, cons(xa_air_wproof_mark_final(xa_air_opt_h_fn_dk(head(fns), dk)), acc))
-    }
-}
-
-/// Final AIR-H of every function, through the deterministic 16-way `pmap-vec` driver from 24 functions on.
-pub fn xa_air_wproof_final_h(fns: Val, dk: Val) -> Val {
-    let n = xa_list_len(fns);
-    if (n < 24) {
-        xa_air_wproof_final_loop(fns, dk, None)
-    } else {
-        let nw = (if (n >= 128) { 16 } else { 8 });
-        let res = pmap_vec(
-            xa_air_wproof_final_chunk,
-            xa_air_opt_hl_split_loop(fns, 0, nw, al_wrap(al_div(n, nw)), al_mod(n, nw), dk, None)
-        );
-        xa_air_opt_hl_merge_loop(res, 0, res.len(), None)
     }
 }
 
@@ -4726,35 +4552,6 @@ pub fn xa_air_wproof_kf_insts_p(fi: Val, own: Val, insts: Val, i: Val, n: Val) -
     }
 }
 
-/// Successor map (block index -> indices) inverted from the predecessor map of analysis record `fi`, blocks `b..nb-1`.
-pub fn xa_air_wproof_succs(fi: Val, b: Val, nb: Val, acc: Val) -> Val {
-    if (b >= nb) {
-        acc
-    } else {
-        xa_air_wproof_succs(fi, al_wrap((b + 1)), nb, xa_air_wproof_succ_add(fi[5].get(b), b, acc))
-    }
-}
-
-/// `acc` with block `x` added as a successor of every predecessor of `ps`.
-pub fn xa_air_wproof_succ_add(ps: Val, x: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        acc
-    } else {
-        xa_air_wproof_succ_add(tail(ps), x, map_put(acc, head(ps), cons(x, acc.get(head(ps)))))
-    }
-}
-
-/// Set (index -> t) of the blocks reachable through the neighbor map `nbr` from the work list `work`.
-pub fn xa_air_wproof_reach(work: Val, nbr: Val, seen: Val) -> Val {
-    if work.is_none() {
-        seen
-    } else if seen.contains_key(head(work)) {
-        xa_air_wproof_reach(tail(work), nbr, seen)
-    } else {
-        xa_air_wproof_reach(xa_append_fast(nbr.get(head(work)), tail(work)), nbr, map_put(seen, head(work), true))
-    }
-}
-
 /// Adds block `x` as a successor of each predecessor in `ps` inside dense `!vec` `sm`.
 // local
 // !unique: sm: !vec, -> !vec
@@ -4888,21 +4685,6 @@ pub fn xa_air_wproof_kf_p(fi: Val, own: Val, q: Val, j: Val, p: Val, upto: Val) 
                 }
             }
         }
-    }
-}
-
-/// True when every block of `ks` that can also reach the target (`bk`) is kill-free as a whole.
-pub fn xa_air_wproof_mid_kf_p(fi: Val, own: Val, ks: Val, bk: Val) -> Val {
-    if ks.is_none() {
-        true
-    } else if (bk.contains_key(head(ks)) &&
-        al_truthy(&({
-            let is = xa_air_blk_insts(al_vec_ref(fi[1], head(ks)));
-            (!(al_truthy(&(xa_air_wproof_kf_insts_p(fi, own, is, 0, is.len())))))
-        }))) {
-        None
-    } else {
-        xa_air_wproof_mid_kf_p(fi, own, tail(ks), bk)
     }
 }
 

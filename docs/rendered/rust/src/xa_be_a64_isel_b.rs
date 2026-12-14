@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 105 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 104 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2814,13 +2814,6 @@ pub fn xa_be_a64_fold_trunc_imm(v: Val, wty: Val) -> Val {
     }
 }
 
-/// Main per-instruction AArch64 lowering dispatcher for callers without a pre-decoded opcode.
-pub fn xa_be_a64_lower_inst(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st: Val) -> Val {
-    let opstr = xa_be_a64_op_str(xa_air_inst_op(ins));
-    let c0 = (if (opstr.len() > 0) { al_at(opstr, 0) } else { 0 });
-    xa_be_a64_lower_inst_op(ins, ipos, air_fn, ctx, st, opstr, c0)
-}
-
 /// Select the private pre-RA packed negative product, preserving the scalar operand and NaN order.
 // local
 fn xa_be_a64_lower_fmls(ins: Val, ctx: Val, st: Val) -> Val {
@@ -3707,9 +3700,10 @@ fn xa_be_a64_lower_inst_op_g4(ins: Val, st: Val, opstr: Val, args: Val, dsts: Va
                 let aop = (if (opstr == "l.ffloor") { sym("frintm-d") } else { (if (opstr == "l.fceil") { sym("frintp-d") } else { sym("frintz-d") }) });
                 let dx = xa_be_a64_op_fpr_id(d0_xloc);
                 let tx = (if (dx >= 0) { dx } else { 30 });
-                let s0 = xa_be_a64_load_op_fpr_typed(head(args), "f64", tx, loc_map, vmap, fr, data_map, st);
-                let s1 = xa_be_a64_emit(vec![aop, tx, tx], s0);
-                xa_be_a64_store_fpr(d0_xloc, tx, fr, s1)
+                let __th_1 = st;
+                let __th_2 = xa_be_a64_load_op_fpr_typed(head(args), "f64", tx, loc_map, vmap, fr, data_map, __th_1);
+                let __th_3 = xa_be_a64_emit(vec![aop, tx, tx], __th_2);
+                xa_be_a64_store_fpr(d0_xloc, tx, fr, __th_3)
             } else if (opstr == "l.fma") {
                 xa_be_a64_emit_fma(d0_xloc, d0_ty, nth(0, args), nth(1, args), nth(2, args), loc_map, vmap, fr, data_map, st)
             } else if (opstr == "l.fmsub") {

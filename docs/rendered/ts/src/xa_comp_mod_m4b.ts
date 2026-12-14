@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 221 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 219 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -2503,36 +2503,6 @@ function xaAirWeightHfnsOrigLoop(hfns: unknown, wmap: unknown, acc: unknown): un
     const af = (al_eq(head(f), sym("ptw-l")) ? tail(f) : f);
     const w0 = (wmap.get(xaAirFnName(af)) ?? null);
     return xaAirWeightHfnsOrigLoop(tail(hfns), wmap, cons(cons(((w0 === null) ? xaAirHfnWeight(af) : w0), f), acc));
-  }
-}
-
-/** Find the bucket index in `[0, k)` with minimum current load (breaking ties by smallest index). */
-export function xaAirLptMinIdx(loads: unknown, i: unknown, k: unknown, bestI: unknown, bestV: unknown): unknown {
-  if ((i >= k)) {
-    return bestI;
-  } else {
-    const v = al_vec_ref(loads, i);
-    if ((v < bestV)) {
-      return xaAirLptMinIdx(loads, al_wrap((i + 1n)), k, i, v);
-    } else {
-      return xaAirLptMinIdx(loads, al_wrap((i + 1n)), k, bestI, bestV);
-    }
-  }
-}
-
-/** Greedily assign descending weighted items to the lightest of `k` buckets (deterministic LPT scheduling). */
-export function xaAirLptAssign(witems: unknown, loads: unknown, bmap: unknown, k: unknown): unknown {
-  if ((witems === null)) {
-    return cons(loads, bmap);
-  } else {
-    const wi = head(witems);
-    const w = head(wi);
-    const it = tail(wi);
-    const bi = xaAirLptMinIdx(loads, 1n, k, 0n, al_vec_ref(loads, 0n));
-    const nloads = i64VecSet(loads, bi, al_wrap((al_vec_ref(loads, bi) + w)));
-    const cur = xaSbGetVal(bi, bmap);
-    const nbmap = xaSbPut(bi, cons(it, cur), bmap);
-    return xaAirLptAssign(tail(witems), nloads, nbmap, k);
   }
 }
 

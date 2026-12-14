@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 79 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 77 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1343,24 +1343,6 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(al_sub(pt, int64_t{0}, int64_t{4}), "opt:"));
 }
 
-/// Every parameter of the already-walked (reversed) prefix sharing symbolic length `nm`, as
-/// `(symbol . nullable)` cells in source order. With a nullable parameter in the group one comparison
-/// against the leftmost one is not enough, because that one may itself be `nil`.
-[[nodiscard]] AlVal xa_vecn_len_peers(auto rparams, auto rptypes, auto nm, auto acc) {
-  if (al_is_null(rparams) || al_is_null(rptypes)) {
-    return acc;
-  } else if (al_equal(xa_vecn_ptype_sym(al_head(rptypes)), nm)) {
-    return xa_vecn_len_peers(
-      al_tail(rparams),
-      al_tail(rptypes),
-      nm,
-      al_cons(al_cons(al_head(rparams), xa_vecn_ptype_opt_p(al_head(rptypes))), acc)
-    );
-  } else {
-    return xa_vecn_len_peers(al_tail(rparams), al_tail(rptypes), nm, acc);
-  }
-}
-
 /// True when `popt` or any peer of the group is nullable, the case that needs the pairwise form.
 [[nodiscard]] AlVal xa_vecn_peers_any_opt_p(auto popt, auto peers) {
   if (!al_is_null(popt)) {
@@ -1522,18 +1504,6 @@ inline std::string al_string_downcase(std::string s) {
     return nullptr;
   } else {
     return xa_vecn_occs_guards(own, xa_vecn_prefix_occs(rparams, rptypes, nullptr), nullptr);
-  }
-}
-
-/// Removes the parameter itself from its own peer group, so a repeated binder name never compares a value
-/// against itself and the leftmost remaining peer stays the anchor.
-[[nodiscard]] AlVal xa_vecn_drop_self(auto peers, auto psym, auto acc) {
-  if (al_is_null(peers)) {
-    return al_reverse(acc);
-  } else if (al_equal(al_head(al_head(peers)), psym)) {
-    return xa_vecn_drop_self(al_tail(peers), psym, acc);
-  } else {
-    return xa_vecn_drop_self(al_tail(peers), psym, al_cons(al_head(peers), acc));
   }
 }
 

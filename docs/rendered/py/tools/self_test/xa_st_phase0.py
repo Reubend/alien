@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 164 fns, 0 structs | 22 effectful]
+# [Alien pure view (python) | 179 fns, 0 structs | 25 effectful]
 # effects: sys-exec=3
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1554,27 +1554,241 @@ def xat_phase0_r2_lint(root):
     else:
         return rerr
 
-# Phase 0 module-list parity (docs/REFACTORING-PLAN.md section 3.1): Makefile COMPILER_MODULES must equal, in order,
-# xat-compiler-modules and every hardcoded copy; nil on success or when the checkout has no Makefile.
+# True when non-comment line txt[pos..end) contains a bare (non-`$(...)`/`${...}`) occurrence of `var-name`.
+# Only lines whose first non-whitespace byte is `#` are treated as comments, so mid-line `\#$(eval ...)` is scanned.
+# local
+def xat_ms_line_assigns_var_p(txt, var_name, pos, end):
+    i = xat_ms_skip_hws(txt, pos, end)
+    if ((i >= end) or al_num_eq(al_at(txt, i), 35)):
+        return None
+    else:
+        line = al_sub(txt, i, end)
+        return xat_ms_line_bare_var_p(line, var_name, al_len(var_name), 0, al_len(line))
+
+# Count consecutive backslashes immediately before index `j` in `txt` (for Make `\` line-continuation detection).
+# local
+def xat_ms_trailing_bs(txt, j, acc):
+    if ((j >= 0) and al_num_eq(al_at(txt, j), 92)):
+        return xat_ms_trailing_bs(txt, al_wrap((j - 1)), al_wrap((acc + 1)))
+    else:
+        return acc
+
+# True when the line immediately preceding newline index `p` in `padded` ends with an odd count of backslashes.
+# local
+def xat_ms_prev_line_continued_p(padded, p):
+    if (p <= 0):
+        return None
+    else:
+        j0 = al_wrap((p - 1))
+        j = (al_wrap((j0 - 1)) if ((j0 >= 0) and al_num_eq(al_at(padded, j0), 13)) else j0)
+        return al_bool(al_num_eq((xat_ms_trailing_bs(padded, j, 0) & 1), 1))
+
+# Scan `line` from `i` for a whole-word occurrence of `var-name` not immediately preceded by `$(` or `${`.
+# local
+def xat_ms_line_bare_var_p(line, var_name, vlen, i, n):
+    hit = string_find(line, var_name, i)
+    if (hit < 0):
+        return None
+    else:
+        after = al_wrap((hit + vlen))
+        prev_ok = (
+            al_bool(al_num_eq(hit, 0)) or
+            al_bool((not al_truthy(xat_ms_ident_byte_p(al_at(line, al_wrap((hit - 1)))))))
+        )
+        next_ok = (al_bool((after >= n)) or al_bool((not al_truthy(xat_ms_ident_byte_p(al_at(line, after))))))
+        is_ref = (
+            al_bool((hit >= 2)) and
+            (
+                al_bool(al_num_eq(al_at(line, al_wrap((hit - 2))), 36)) and
+                (
+                    al_bool(al_num_eq(al_at(line, al_wrap((hit - 1))), 40)) or
+                    al_bool(al_num_eq(al_at(line, al_wrap((hit - 1))), 123))
+                )
+            )
+        )
+        if (al_truthy(prev_ok) and al_truthy(next_ok) and (not al_truthy(is_ref))):
+            return True
+        else:
+            return xat_ms_line_bare_var_p(line, var_name, vlen, al_wrap((hit + 1)), n)
+
+# True when byte `c` is an ASCII identifier character (`A-Z`, `a-z`, `0-9`, `_`).
+# local
+def xat_ms_ident_byte_p(c):
+    return (
+        (al_bool((c >= 65)) and al_bool((c <= 90))) or
+        (
+            (al_bool((c >= 97)) and al_bool((c <= 122))) or
+            ((al_bool((c >= 48)) and al_bool((c <= 57))) or al_bool(al_num_eq(c, 95)))
+        )
+    )
+
+# Count non-comment Makefile lines containing a bare (non-`$(...)`) occurrence of `var-name` (catches `override`, `!=`, `+=`, `\#$(eval ...)`, etc.).
+# local
+def xat_ms_count_var_assigns(txt, var_name, pos, n, acc):
+    if (pos >= n):
+        return acc
+    else:
+        nl = bytes_find_byte(txt, pos, 10)
+        end = (n if (nl < 0) else nl)
+        hit = xat_ms_line_assigns_var_p(txt, var_name, pos, end)
+        return xat_ms_count_var_assigns(txt, var_name, al_wrap((end + 1)), n, (al_wrap((acc + 1)) if al_truthy(hit) else acc))
+
+# Skip leading spaces and tabs in txt[i..end).
+# local
+def xat_ms_skip_hws(txt, i, end):
+    if ((i < end) and (al_num_eq(al_at(txt, i), 32) or al_num_eq(al_at(txt, i), 9))):
+        return xat_ms_skip_hws(txt, al_wrap((i + 1)), end)
+    else:
+        return i
+
+# Extract the ordered `COMPILER_SELFTEST_MODULES` relative paths from the Makefile's unique single-line
+# `$(addprefix tests/compiler/selftest/xa_,...)`, or nil on missing/duplicate/continued/malformed assignments.
+# local
+def xat_ms_makefile_selftest_mods(txt):
+    if (not al_num_eq(xat_ms_count_var_assigns(txt, "COMPILER_SELFTEST_MODULES", 0, al_len(txt), 0), 1)):
+        return None
+    else:
+        padded = ("\n" + txt)
+        pat = "\nCOMPILER_SELFTEST_MODULES := $(addprefix tests/compiler/selftest/xa_,"
+        p = string_find(padded, pat, 0)
+        if ((p < 0) or al_truthy(xat_ms_prev_line_continued_p(padded, p))):
+            return None
+        else:
+            st = al_wrap((p + al_len(pat)))
+            en = bytes_find_byte(padded, st, 41)
+            nl = bytes_find_byte(padded, st, 10)
+            raw_end = (al_len(padded) if (nl < 0) else nl)
+            line_end = (
+                al_wrap((raw_end - 1))
+                if ((nl >= 0) and (raw_end > st) and al_num_eq(al_at(padded, al_wrap((raw_end - 1))), 13))
+                else raw_end
+            )
+            trail = (line_end if (en < 0) else xat_ms_skip_hws(padded, al_wrap((en + 1)), line_end))
+            if ((en < 0) or
+                (en >= line_end) or
+                ((trail < line_end) and (not al_num_eq(al_at(padded, trail), 35)))):
+                return None
+            else:
+                return xat_ms_prefix_words(xat_ms_words(padded, st, en, None), "tests/compiler/selftest/xa_", None)
+
+# Prepend prefix to each word in xs, returning the resulting list in order.
+# local
+def xat_ms_prefix_words(xs, pfx, acc):
+    if (xs is None):
+        return reverse(acc)
+    else:
+        return xat_ms_prefix_words(tail(xs), pfx, cons((pfx + head(xs)), acc))
+
+# Keep only strings in xs that begin with prefix pfx, preserving order.
+# local
+def xat_ms_filter_prefix(xs, pfx, acc):
+    if (xs is None):
+        return reverse(acc)
+    else:
+        s = head(xs)
+        return xat_ms_filter_prefix(tail(xs), pfx, (cons(s, acc) if al_truthy(xat_startswith(s, pfx)) else acc))
+
+# Extract ordered selftest module paths from the first definition matching scope and name in defs, or nil.
+# local
+def xat_ms_selftest_mods_in(txt, defs, scope, name):
+    if (defs is None):
+        return None
+    elif (not (al_equal(head(defs)[0], scope) and al_equal(head(defs)[1], name))):
+        return xat_ms_selftest_mods_in(txt, tail(defs), scope, name)
+    else:
+        r = xa_std_parse_lisp_try(al_sub(txt, head(defs)[2], head(defs)[3]))
+        if al_eq(r[0], sym("ok")):
+            return xat_ms_filter_prefix(reverse(xat_collect_strs(head(r[1]), None)), "tests/compiler/selftest/", None)
+        else:
+            return None
+
+# Return ordered selftest module paths from `(def name ...)` at `scope` in source text `txt`, or nil.
+# local
+def xat_ms_def_selftest_mods(txt, scope, name):
+    defs, err = xat_sl_scan_defs(txt)
+    if (err is None):
+        return xat_ms_selftest_mods_in(txt, defs, scope, name)
+    else:
+        return None
+
+# Verify every selftest module path in `paths` exists on disk under `root`, returning the first missing error or nil.
+# local
+# !caps: !fs-ro
+def xat_ms_selftest_check_files(root, paths):
+    if (paths is None):
+        return None
+    elif (not al_truthy(xat_stat_exists(xat_path_join(root, head(paths))))):
+        return ("COMPILER_SELFTEST_MODULES: missing file " + head(paths))
+    else:
+        return xat_ms_selftest_check_files(root, tail(paths))
+
+# Check each `(rel-path scope def-name)` selftest list against Makefile order, returning the first mismatch.
+# local
+# !caps: !fs-ro
+def xat_ms_selftest_check_all(root, want, srcs):
+    if (srcs is None):
+        return None
+    else:
+        sp = head(srcs)
+        rel = nth(0, sp)
+        scope = nth(1, sp)
+        dname = nth(2, sp)
+        p = xat_path_join(root, rel)
+        got = (
+            xat_ms_def_selftest_mods(read_file(p), scope, dname)
+            if al_truthy(xat_stat_exists(p))
+            else None
+        )
+        d = ("list not found" if (got is None) else xat_ms_diff(want, got, 0))
+        if (d is None):
+            return xat_ms_selftest_check_all(root, want, tail(srcs))
+        else:
+            return (rel + " (" + dname + "): " + d)
+
+# Verify Makefile COMPILER_SELFTEST_MODULES exists on disk and matches all hardcoded copies in exact order.
+# local
+# !caps: !fs-ro
+def xat_phase0_selftest_modlist_sync(root, mk_txt):
+    want = xat_ms_makefile_selftest_mods(mk_txt)
+    if (want is None):
+        return "Makefile: single-line COMPILER_SELFTEST_MODULES := $(addprefix tests/compiler/selftest/xa_,...) not found"
+    else:
+        f_err = xat_ms_selftest_check_files(root, want)
+        if (not (f_err is None)):
+            return f_err
+        else:
+            return xat_ms_selftest_check_all(root, want, [
+                ["lib/testkit.aln", "(mod \"testkit\")", "selftest-inputs"],
+                ["tools/xa_run_tests.aln", "top", "xrt-compiler-selftest-modules"],
+                ["tools/self_test/xa_st_phases18plus.aln", "top", "xat-rg-selftest-modules"]
+            ])
+
+# Phase 0 module-list parity (docs/REFACTORING-PLAN.md section 3.1): Makefile COMPILER_MODULES and
+# COMPILER_SELFTEST_MODULES must equal, in order, every hardcoded copy; fails closed if Makefile is absent.
 # !caps: !fs-ro
 def xat_phase0_modlist_sync(root):
     mk = xat_path_join(root, "Makefile")
     if (not al_truthy(xat_stat_exists(mk))):
-        return None
+        return "Makefile: missing (cannot verify COMPILER_MODULES and COMPILER_SELFTEST_MODULES)"
     else:
-        want = xat_ms_makefile_mods(read_file(mk))
+        mk_txt = read_file(mk)
+        want = xat_ms_makefile_mods(mk_txt)
         self = (None if (want is None) else xat_ms_diff(want, xat_compiler_modules(), 0))
         if (want is None):
             return "Makefile: single-line COMPILER_MODULES := $(addprefix src/xa_,...) not found"
         elif (not (self is None)):
             return ("tools/xa_self_test.aln (xat-compiler-modules): " + self)
         else:
-            return xat_ms_check_all(root, want, [
+            c_err = xat_ms_check_all(root, want, [
                 cons("tools/xa_cli.aln", "xac-compiler-modules"),
                 cons("tools/xa_run_tests.aln", "xrt-compiler-modules"),
                 cons("tests/run_air_m5b_selftest.aln", "compiler-module-paths"),
                 cons("tests/run_alien_s_num_selftest.aln", "compiler-modules")
             ])
+            if (not (c_err is None)):
+                return c_err
+            else:
+                return xat_phase0_selftest_modlist_sync(root, mk_txt)
 
 # Wave-T18 Stage-0 source guard: compiler modules may not use record or type patterns, the four optional binding
 # forms, `pack-dyn` or a borrow type (exact symbols, so `&rest` / `&open` never trip it). Returns nil or a message.

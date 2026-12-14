@@ -987,10 +987,6 @@
         xs
         (xa-be-a64-peep-trap-rw xs dup-m nil)))))
 
-;; Public wrapper for signed range-check fusion with empty `copy-m`.
-(def xa-be-a64-peep-fold-range (r lo r1 ref-m flag-m x16-ok-p)
-  (xa-be-a64-peep-fold-range-cm r lo r1 ref-m flag-m x16-ok-p nil))
-
 ;; Record/intersect forward-only incoming edge state `(copy and slot ext const tag csig mvclr)` at local label `tgt`.
 ;; Strip `x16`/`x17` from every register-tracked map to preserve strict intra-block scratch register discipline.
 (def xa-be-a64-peep-record-edge (tgt copy-m and-m slot-m ext-m kt cmp-sig mvclr-p back-m edge-m)
@@ -1962,14 +1958,6 @@
     (vec ref-m flag-m ret1-m (map) (if (eq has-jtbl-p t) nil has-jtbl-p) (not (xa-be-a64-peep-x16-ue-p xs nil)))
     safe-slot-min fpd-env fpd copy-m and-m slot-m0 qslot-m0 ext-m (cons nil nil) cmp-sig mvclr-p (map) acc))
 
-;; Single-pass O(n) local peephole optimizer over lowered AArch64 IR tracking copies, CSE, frame slots, Q-slots, extensions, and NZCV cmp-sig.
-;; With slot forwarding on (`safe-slot-min < 0`) a pre-scan fixes which registers may hold x29-derived addresses at each label.
-(def xa-be-a64-peep-run (xs info safe-slot-min has-jtbl-p copy-m and-m slot-m qslot-m ext-m cmp-sig acc)
-  (xa-be-a64-peep-run-r6 xs
-    (vec (nth 0 info) (nth 1 info) (nth 2 info) (map) nil (not (xa-be-a64-peep-x16-ue-p xs nil)))
-    safe-slot-min (xa-be-a64-peep-fpd-env xs safe-slot-min) 0
-    copy-m and-m slot-m qslot-m ext-m (cons nil nil) cmp-sig nil (map) acc))
-
 ;; Convert GPR index `0..28` to its 29-bit fixnum liveness bitmask (returns 0 for `x29`/`x30`/`x31`).
 (def xa-be-a64-peep-gbit ((r i64)) -> i64
   (if (and (fx>= r 0) (fx<= r 28)) (fxshl 1 r) 0))
@@ -2339,10 +2327,6 @@
                        (t seen-clr))))
            (xa-be-a64-peep-split-blks-ex r1 bid (cons ins cur-rev) t sc1 buse1 bdef1 bl-use trap-live call-use-m raw-mv-p ladr1 lbl-m acc)))))))
 
-;; Legacy single-ABI wrapper for `xa-be-a64-peep-split-blks-ex` (`raw-mv-p = nil`).
-(def xa-be-a64-peep-split-blks (xs bid cur-rev cur-nonlbl seen-clr buse bdef bl-use trap-live call-use-m has-ladr lbl-m acc)
-  (xa-be-a64-peep-split-blks-ex xs bid cur-rev cur-nonlbl seen-clr buse bdef bl-use trap-live call-use-m nil has-ladr lbl-m acc))
-
 ;; True when `op` is a narrow load (`i8`/`i16`/`i32`, zero- or sign-extending) whose value fits in `[-2^31, 2^32 - 1]`,
 ;; so `(val << 3)` never overflows signed 64-bit arithmetic and preserves all NZCV/sign-bit outcomes under `>> 3`.
 (def xa-be-a64-post-narrow-ld-p (op)
@@ -2364,28 +2348,6 @@
          (t 0)))
       ((xa-be-a64-peep-noreturn-trap-p tgt) trap-live)
       (t 536870911))))
-
-;; Rewrite one basic block's trailing `cset; cbz/cbnz` or `and-bm(1-bit); cbz/cbnz` when the temp reg is dead in `lout`.
-(def- xa-be-a64-post-rw-blk-tail (rev-ins lout)
-  (if (not (and (pairp rev-ins) (pairp (cdr rev-ins))))
-    (cons nil rev-ins)
-    (let* ((br (car rev-ins))
-           (bop (car br))
-           (prev (cadr rev-ins))
-           (pop (car prev)))
-      (if (not (or (eq bop 'cbz) (eq bop 'cbnz)))
-        (cons nil rev-ins)
-        (let* ((r (nth 1 br))
-               (tgt (nth 2 br))
-               (dead-p (and (fx>= r 0) (fx<= r 28) (fx= (fxand lout (xa-be-a64-peep-gbit r)) 0))))
-          (cond
-            ((and dead-p (eq pop 'cset) (equal (nth 1 prev) r) (fx< (xa-be-a64-cc-code (nth 2 prev)) 14))
-             (let ((cc (if (eq bop 'cbz) (xa-be-a64-invert-cc (nth 2 prev)) (nth 2 prev))))
-               (cons t (cons (list 'bcond cc tgt) (cddr rev-ins)))))
-            ((and dead-p (eq pop 'and-bm) (equal (nth 1 prev) r) (equal (nth 4 prev) 0) (fx< (nth 2 prev) 31))
-             (let ((bit (fxand (fx- 64 (nth 3 prev)) 63)))
-               (cons t (cons (list (if (eq bop 'cbz) 'tbz 'tbnz) (nth 2 prev) bit tgt) (cddr rev-ins)))))
-            (t (cons nil rev-ins))))))))
 
 ;; Validate and unscale one block's forward instruction list for `r` (replacing `8*k` compares/cmn/masks/bit-tests with `k`).
 ;; Returns `(status . new-fwd)` where `status` is `'done` (r killed/dead), `'cont` (need fallthrough), or `'fail`.
@@ -2885,10 +2847,6 @@
                     (let ((sr (xa-be-a64-post-share-idx11-walk (nth 0 bv2) 0 (vec-len (nth 0 bv2))
                                 (nth 1 bv2) (nth 2 bv2) 477626369 nil nil)))
                       (if (car sr) (cdr sr) ir2))))))))))))
-
-;; Backward-compatible wrapper around `xa-be-a64-peep-post-live-ex` with empty `flag-m`.
-(def xa-be-a64-peep-post-live (ir ref-m)
-  (xa-be-a64-peep-post-live-ex ir ref-m nil))
 
 ;; Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
 (def- xa-be-a64-tramp-save-tc-x9 (specs acc)

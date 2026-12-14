@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 213 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 208 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -902,10 +902,6 @@ def xa_mod_rw_top_list_u(global_decls, partial, forms, env, stk, acc):
             outf = (nf if (curmod is None) else [sym("__xa_mod_top"), curmod, nf])
             return xa_mod_rw_top_list_u(global_decls, partial, tail(forms), env, stk, cons(outf, acc))
 
-# Explicit-stack Pass 2 of module expansion returning only the rewritten forms.
-def xa_mod_rw_top_list(global_decls, partial, forms, env, stk, acc):
-    return head(xa_mod_rw_top_list_u(global_decls, partial, forms, env, stk, acc))
-
 # Records every non-exported `mod/name` symbol of one module into the module-privacy map.
 def xa_mod_priv_keys_loop(ks, mname, expmap, acc):
     if (ks is None):
@@ -1553,15 +1549,6 @@ def xa_expand_modules_with_mods_ext(forms, outer_types, seed_mods, tr_ifm, parti
 def xa_expand_modules_with_mods_opt(forms, outer_types, seed_mods, partial):
     return head(xa_expand_modules_with_mods_ext(forms, outer_types, seed_mods, None, partial))
 
-# Flatten modules with outer and imported types available for field syntax; `partial` defers local/import
-# collisions only during isolated Phase-1 XIF discovery before sibling types arrive.
-def xa_expand_modules_with_types_opt(forms, outer_types, partial):
-    return xa_expand_modules_with_mods_opt(forms, outer_types, None, partial)
-
-# Flatten modules with the outer type namespace available for field syntax, not member qualification.
-def xa_expand_modules_with_types(forms, outer_types):
-    return xa_expand_modules_with_types_opt(forms, outer_types, None)
-
 # Standalone module expansion has no sibling XIF metadata.
 def xa_expand_modules(forms):
     return xa_expand_modules_if(forms, None)
@@ -1864,10 +1851,6 @@ def xa_mod_chk_priv_loop_ex(stk, privmap, ownmod, chk_types_p):
             else:
                 return xa_mod_chk_priv_loop_ex(cons(hd, xa_rev_prepend_safe(args, rem)), privmap, ownmod, chk_types_p)
 
-# Wrapper for `xa-mod-chk-priv-loop-ex` with type-annotation privacy enforcement enabled.
-def xa_mod_chk_priv_loop(stk, privmap, ownmod):
-    return xa_mod_chk_priv_loop_ex(stk, privmap, ownmod, True)
-
 # Rejects top-level `(export ...)` declarations that try to re-export a private module-qualified symbol (impl helpers
 # and specializations included, through `xa-mod-priv-hit`).
 def xa_mod_chk_export_priv(syms, privmap):
@@ -1917,10 +1900,6 @@ def xa_mod_chk_defun_priv_in_ex(f, privmap, ownmod, chk_types_p):
     s1 = (cons(tail(sp), s0) if (not (tail(sp) is None)) else s0)
     s2 = xa_rev_prepend_safe(nth(4, sig), s1)
     return xa_mod_chk_priv_loop_ex(s2, privmap, ownmod, chk_types_p)
-
-# Wrapper for `xa-mod-chk-defun-priv-in-ex` with type-annotation privacy enforcement enabled.
-def xa_mod_chk_defun_priv_in(f, privmap, ownmod):
-    return xa_mod_chk_defun_priv_in_ex(f, privmap, ownmod, True)
 
 # Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`.
 def xa_mod_find_privmeta(forms, hasmeta, privmap, hasauth, authcounts):

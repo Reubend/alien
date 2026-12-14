@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 134 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -216,35 +216,6 @@ func xaBeA64PeepBlkLiveOut(succLbls any, exitLive any, ftP any, nextBid any, lbl
 			return (m0 | (536346624 | func() any { if pairp(v) { return alHead(v) }; return v }()))
 		} else {
 			return 536870911
-		}
-	}
-}
-
-// Perform one backward sweep over `rev-blks` updating `lin-m`, returning `(changed-p . lin-m)`.
-func xaBeA64PeepLiveSweep(revBlks any, lblM any, linM any, trapLive any, callUseM any, changed any) any {
-	if (revBlks == nil) {
-		return alCons(changed, linM)
-	} else {
-		blk := alHead(revBlks)
-		bid := nth(0, blk)
-		bu := nth(2, blk)
-		bd := nth(3, blk)
-		lout := xaBeA64PeepBlkLiveOut(
-			nth(4, blk),
-			nth(5, blk),
-			nth(6, blk),
-			alWrap((bid + 1)),
-			lblM,
-			linM,
-			trapLive,
-			callUseM,
-		)
-		nlin := ((lout & (536870911 ^ bd)) | bu)
-		old := alGet(linM, bid)
-		if ((!(old == nil)) && (old == nlin)) {
-			return xaBeA64PeepLiveSweep(alTail(revBlks), lblM, linM, trapLive, callUseM, changed)
-		} else {
-			return xaBeA64PeepLiveSweep(alTail(revBlks), lblM, alPut(linM, bid, nlin), trapLive, callUseM, true)
 		}
 	}
 }
@@ -2172,11 +2143,6 @@ func xaBeA64PeepDceRetargetEx(ir any, flagM any, callUseM any, rawMvP any) any {
 	}
 }
 
-// Legacy wrapper for `xa-be-a64-peep-dce-retarget-ex` (`raw-mv-p = nil`).
-func xaBeA64PeepDceRetarget(ir any, flagM any, callUseM any) any {
-	return xaBeA64PeepDceRetargetEx(ir, flagM, callUseM, nil)
-}
-
 // Fast pre-scan for `[x28+224]` MV-marker CFG pass: returns `(cons has-clr-p x28-escaped-p)`.
 func xaBeA64MvPrescan(xs any, hasClr any) any {
 	if (xs == nil) {
@@ -2326,63 +2292,6 @@ func xaBeA64MvNonfpStoreP(ins any) any {
 	}
 }
 
-// Step forward `mvclr` boolean across one block's forward instructions, returning `(cons mvclr-out new-fwd-insns)`.
-func xaBeA64MvFwdBlk(insns any, mv any, svM any, rewriteP any, acc any) any {
-	if (insns == nil) {
-		return alCons(mv, func() any { if alTruthy(rewriteP) { return reverse(acc) }; return nil }())
-	} else {
-		ins := alHead(insns)
-		op := alHead(ins)
-		if (alEq(op, alSym("str-x")) &&
-			alEqual(nth(1, ins), 31) &&
-			alEqual(nth(2, ins), 28) &&
-			alEqual(nth(3, ins), 224)) {
-			if (alTruthy(rewriteP) && alTruthy(mv)) {
-				return xaBeA64MvFwdBlk(alTail(insns), true, svM, rewriteP, acc)
-			} else {
-				return xaBeA64MvFwdBlk(
-					alTail(insns),
-					true,
-					svM,
-					rewriteP,
-					func() any { if alTruthy(rewriteP) { return alCons(ins, acc) }; return acc }(),
-				)
-			}
-		} else if alEq(op, alSym("bl")) {
-			tgt := nth(1, ins)
-			mv1 := alOr(
-				xaBeA64PeepRtSvP(tgt),
-				func() any {
-					return ((!(svM == nil)) && (!(alEq(svM, true))) && alHas(svM, tgt))
-				},
-			)
-			return xaBeA64MvFwdBlk(
-				alTail(insns),
-				mv1,
-				svM,
-				rewriteP,
-				func() any { if alTruthy(rewriteP) { return alCons(ins, acc) }; return acc }(),
-			)
-		} else if (alEq(op, alSym("blr")) || alEq(op, alSym("svc")) || alTruthy(xaBeA64MvNonfpStoreP(ins))) {
-			return xaBeA64MvFwdBlk(
-				alTail(insns),
-				nil,
-				svM,
-				rewriteP,
-				func() any { if alTruthy(rewriteP) { return alCons(ins, acc) }; return acc }(),
-			)
-		} else {
-			return xaBeA64MvFwdBlk(
-				alTail(insns),
-				mv,
-				svM,
-				rewriteP,
-				func() any { if alTruthy(rewriteP) { return alCons(ins, acc) }; return acc }(),
-			)
-		}
-	}
-}
-
 // Check whether any leading `(lbl ...)` of `fwd` is marked in `bad-m`.
 func xaBeA64MvLeadingBadP(fwd any, badM any) any {
 	if ((fwd == nil) || (!(alEq(alHead(alHead(fwd)), alSym("lbl"))))) {
@@ -2391,53 +2300,6 @@ func xaBeA64MvLeadingBadP(fwd any, badM any) any {
 		return true
 	} else {
 		return xaBeA64MvLeadingBadP(alTail(fwd), badM)
-	}
-}
-
-// Build predecessor list map `bid -> (list pred-bid ...)` and conservative `no-opt-in` set for forward `mvclr` meet.
-func xaBeA64MvBuildPreds(blks any, lblM any, badM any, predsM any, badBids any) any {
-	if (blks == nil) {
-		return alCons(predsM, badBids)
-	} else {
-		blk := alHead(blks)
-		bid := nth(0, blk)
-		fwd := nth(1, blk)
-		succs := nth(2, blk)
-		ftP := nth(3, blk)
-		bb0 := func() any { if ((bid == 0) || alTruthy(xaBeA64MvLeadingBadP(fwd, badM))) { return alPut(badBids, bid, true) }; return badBids }()
-		pm1 := func() any {
-			if alTruthy(ftP) {
-				nb := alWrap((bid + 1))
-				return alPut(predsM, nb, alCons(bid, alGet(predsM, nb)))
-			} else {
-				return predsM
-			}
-		}()
-		pm2 := func() any {
-			if pairp(succs) {
-				tbid := alGet(lblM, alHead(succs))
-				if (tbid == nil) {
-					return pm1
-				} else {
-					return alPut(pm1, tbid, alCons(bid, alGet(pm1, tbid)))
-				}
-			} else {
-				return pm1
-			}
-		}()
-		return xaBeA64MvBuildPreds(alTail(blks), lblM, badM, pm2, bb0)
-	}
-}
-
-// Compute forward block transfer summaries `(kill-p . gen-p)` for every block in `blks`.
-func xaBeA64MvFwdSum(blks any, svM any, acc any) any {
-	if (blks == nil) {
-		return reverse(acc)
-	} else {
-		blk := alHead(blks)
-		r0 := alHead(xaBeA64MvFwdBlk(nth(1, blk), nil, svM, nil, nil))
-		r1 := alHead(xaBeA64MvFwdBlk(nth(1, blk), true, svM, nil, nil))
-		return xaBeA64MvFwdSum(alTail(blks), svM, alCons([]any{nth(0, blk), r0, r1}, acc))
 	}
 }
 
@@ -2512,19 +2374,6 @@ func xaBeA64MvFwdSolve(sums any, predsM any, badBids any, inM any, outM any, ite
 		} else {
 			return xaBeA64MvFwdSolve(sums, predsM, badBids, nth(1, r), nth(2, r), alWrap((iters - 1)))
 		}
-	}
-}
-
-// Rewrite all blocks using solved forward `mvclr` `in-m` to drop redundant `(str-x 31 28 224)`.
-func xaBeA64MvFwdRewrite(blks any, inM any, svM any, acc any) any {
-	if (blks == nil) {
-		return reverse(acc)
-	} else {
-		blk := alHead(blks)
-		bid := nth(0, blk)
-		res := xaBeA64MvFwdBlk(nth(1, blk), (!(alGet(inM, bid) == nil)), svM, true, nil)
-		nblk := []any{bid, alTail(res), nth(2, blk), nth(3, blk), nth(4, blk)}
-		return xaBeA64MvFwdRewrite(alTail(blks), inM, svM, alCons(nblk, acc))
 	}
 }
 
@@ -2649,59 +2498,6 @@ func xaBeA64MvBwdLout(blk any, lblM any, linM any) any {
 				return true
 			}
 		}
-	}
-}
-
-// One backward sweep updating `[x28+224]` liveness `lin-m`, returning `(cons changed-p lin-m)`.
-func xaBeA64MvBwdSweep(revBlks any, lblM any, linM any, svM any, chg any) any {
-	if (revBlks == nil) {
-		return alCons(chg, linM)
-	} else {
-		blk := alHead(revBlks)
-		bid := nth(0, blk)
-		lout := xaBeA64MvBwdLout(blk, lblM, linM)
-		nlin := alHead(xaBeA64MvBwdBlk(reverse(nth(1, blk)), lout, svM, nil, nil))
-		old := (!(alGet(linM, bid) == nil))
-		if alEq(old, nlin) {
-			return xaBeA64MvBwdSweep(alTail(revBlks), lblM, linM, svM, chg)
-		} else {
-			return xaBeA64MvBwdSweep(alTail(revBlks), lblM, alPut(linM, bid, nlin), svM, true)
-		}
-	}
-}
-
-// Solve backward `[x28+224]` liveness fixpoint (at most `iters` sweeps, falling back safely to nil -> all-live).
-func xaBeA64MvBwdSolve(revBlks any, lblM any, linM any, svM any, iters any) any {
-	if (iters <= 0) {
-		return nil
-	} else {
-		r := xaBeA64MvBwdSweep(revBlks, lblM, linM, svM, nil)
-		if (!alTruthy(alHead(r))) {
-			return alTail(r)
-		} else {
-			return xaBeA64MvBwdSolve(revBlks, lblM, alTail(r), svM, alWrap((iters - 1)))
-		}
-	}
-}
-
-// Rewrite all blocks backward dropping dead `(str-x 31 28 224)` and flatten back into one forward IR list.
-func xaBeA64MvBwdEmit(revBlks any, lblM any, linM any, svM any, acc any) any {
-	if (revBlks == nil) {
-		return acc
-	} else {
-		blk := alHead(revBlks)
-		lout := xaBeA64MvBwdLout(blk, lblM, linM)
-		res := xaBeA64MvBwdBlk(reverse(nth(1, blk)), lout, svM, true, nil)
-		return xaBeA64MvBwdEmit(alTail(revBlks), lblM, linM, svM, xaAppendFast(alTail(res), acc))
-	}
-}
-
-// Flatten reversed block list back to forward IR without deleting any instructions (fallback on non-convergence).
-func xaBeA64MvFlattenBlks(revBlks any, acc any) any {
-	if (revBlks == nil) {
-		return acc
-	} else {
-		return xaBeA64MvFlattenBlks(alTail(revBlks), xaAppendFast(nth(1, alHead(revBlks)), acc))
 	}
 }
 
@@ -3748,37 +3544,6 @@ func xaBeA64PeepholeCoreSvBp(irList any, safeSlotMin any, hasJtblP any, callUseM
 		ir3 := xaBeA64PeepDceRetargetEx(ir2d, flagM2, callUseM, rawMvP)
 		return xaBeA64PeepMvclrOpt(ir3, svM)
 	}
-}
-
-// Run loop layout, jump-threading, label stripping, forward edge/const/tag/range peephole (with optional `sv-m`),
-// unreachable-block stripping, global 29-bit liveness DCE/retarget/fusion/movz-sinking, and CFG `[x28+224]` MV-clear DSE.
-// When `raw-mv-p` is true, suppresses single-GPR `ret1-m` folds and preserves `x1..x7` at every `(ret)`.
-func xaBeA64PeepholeCoreSvEx(irList any, safeSlotMin any, hasJtblP any, callUseM any, svM any, rawMvP any) any {
-	return xaBeA64PeepholeCoreSvBp(irList, safeSlotMin, hasJtblP, callUseM, svM, rawMvP, nil)
-}
-
-// Legacy wrapper for `xa-be-a64-peephole-core-sv-ex` (`raw-mv-p = nil`).
-func xaBeA64PeepholeCoreSv(irList any, safeSlotMin any, hasJtblP any, callUseM any, svM any) any {
-	return xaBeA64PeepholeCoreSvEx(irList, safeSlotMin, hasJtblP, callUseM, svM, nil)
-}
-
-// Run jump-threading, label stripping, local peephole, and global 29-bit liveness DCE/retarget/fusion (without final LDP/STP pairing).
-func xaBeA64PeepholeCore(irList any, safeSlotMin any, hasJtblP any, callUseM any) any {
-	return xaBeA64PeepholeCoreSv(irList, safeSlotMin, hasJtblP, callUseM, nil)
-}
-
-// Run jump-threading, label stripping, local peephole, global 29-bit liveness DCE/retarget/fusion, and LDP/STP pairing.
-func xaBeA64PeepholeEx(irList any, safeSlotMin any, hasJtblP any) any {
-	if (irList == nil) {
-		return irList
-	} else {
-		return xaBeA64PeepPairLdst(xaBeA64PeepholeCore(irList, safeSlotMin, hasJtblP, nil), nil)
-	}
-}
-
-// Run the O(n) local AArch64 IR peephole optimizer before assembly.
-func xaBeA64Peephole(irList any) any {
-	return xaBeA64PeepholeEx(irList, -1000000000, true)
 }
 
 // Streaming & packed AArch64 assembler (fn-local ltbl, *-far external widening, NOP=0xd503201f)
@@ -5126,11 +4891,6 @@ func xaBeA64ParMergePackedParts(codeChunks any, dataForms any, bssSize any, jitN
 	}
 }
 
-// Link parallel-assembled AArch64 packed chunks into a static ELF64 image, optionally with the AIR JIT note.
-func xaBeA64ParMergePackedOpts(codeChunks any, dataForms any, bssSize any, jitNoteP any) any {
-	return xaBeA64ParMergePackedBss(codeChunks, dataForms, bssSize, jitNoteP, 0, nil)
-}
-
 // Split allowlisted zero-fill buffers (runtime tables and `xa_qs_cells`) out of both runtime and user data.
 // local
 func xaBeA64LinkSplitData(rtData any, userData any) any {
@@ -5153,117 +4913,6 @@ func xaBeA64LinkRuntimePacked(codeChunks any, rtData any, userData any, jitNoteP
 func xaBeA64LinkRuntimeParts(codeChunks any, rtData any, userData any, jitNoteP any) any {
 	sp := xaBeA64LinkSplitData(rtData, userData)
 	return xaBeA64ParMergePackedParts(codeChunks, nth(0, sp), 0, jitNoteP, nth(1, sp), nth(2, sp))
-}
-
-// Apply the same runtime-buffer layout to ACR, leaving its extra data untouched.
-func xaBeA64LinkAcrPacked(codeChunks any, rtData any, acrAndUserData any) any {
-	return xaBeA64LinkRuntimePacked(codeChunks, rtData, acrAndUserData, nil)
-}
-
-// Link parallel-assembled AArch64 packed code chunks, data forms, and BSS into a plain 2-PHDR static ELF64 image.
-func xaBeA64ParMergePacked(codeChunks any, dataForms any, bssSize any) any {
-	return xaBeA64ParMergePackedOpts(codeChunks, dataForms, bssSize, nil)
-}
-
-// Single-segment compatibility wrapper (for origin/arm64-style form lists)
-// Translate raw AArch64 mnemonic aliases (`label`, `adr`, `ldr`, `add`, etc.) to internal IR forms.
-func xaBeA64NormRawForm(f any) any {
-	op := alHead(f)
-	__xar_case_k := op
-	switch __xar_case_k {
-	case alSym("label"):
-		return []any{alSym("lbl"), nth(1, f)}
-	case alSym("adr"):
-		return []any{alSym("adr-lbl"), nth(1, f), nth(2, f)}
-	case alSym("adr-far"):
-		return []any{alSym("adr-lbl"), nth(1, f), nth(2, f)}
-	case alSym("u64-address"):
-		return []any{alSym("u64-lbl"), nth(1, f), nth(2, f)}
-	case alSym("cmp"):
-		return []any{alSym("cmp-r"), nth(1, f), nth(2, f)}
-	case alSym("add"):
-		return []any{alSym("add-r"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("adds"):
-		return []any{alSym("adds-r"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("sub"):
-		return []any{alSym("sub-r"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("and"):
-		return []any{alSym("and-r"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("orr"):
-		return []any{alSym("orr-r"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("eor"):
-		return []any{alSym("eor-r"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("ldr"):
-		return []any{alSym("ldr-x"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("str"):
-		return []any{alSym("str-x"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("ldrb"):
-		return []any{alSym("ldr-b"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("strb"):
-		return []any{alSym("str-b"), nth(1, f), nth(2, f), nth(3, f)}
-	case alSym("movz"):
-		return []any{alSym("movz"), nth(1, f), nth(2, f), 0}
-	case alSym("movk"):
-		return []any{alSym("movk"), nth(1, f), nth(2, f), alDiv(nth(3, f), 16)}
-	default:
-		return f
-	}
-}
-
-// Normalize a list of raw AArch64 assembly forms.
-func xaBeA64NormRawForms(fs any, acc any) any {
-	if (fs == nil) {
-		return reverse(acc)
-	} else {
-		return xaBeA64NormRawForms(alTail(fs), alCons(xaBeA64NormRawForm(alHead(fs)), acc))
-	}
-}
-
-// Emit a minimal single-segment (RX) Linux AArch64 ELF64 binary from raw assembly forms (compatibility/tests).
-func xaBeA64EmitRawElf(forms any) any {
-	return xaBeA64EmitRawElfNfs(xaBeA64NormRawForms(forms, nil))
-}
-
-// Emit the single-segment raw ELF of already-normalized (internal-mnemonic) forms.
-func xaBeA64EmitRawElfNfs(nfs any) any {
-	vbase := 4194304
-	codeOff := 120
-	cinfo := xaBeA64LayoutCodeFixpoint(nfs, codeOff, vbase)
-	sz := nth(0, cinfo)
-	lbls := nth(1, cinfo)
-	wforms := nth(2, cinfo)
-	entry := xaBeA64LookupLbl("_start", lbls, true)
-	__th_1 := nil
-	__th_2 := xaBeA64PushEhdr(entry, 1, __th_1)
-	__th_3 := xaBeA64PushPhdr(5, 0, vbase, sz, sz, 65536, __th_2)
-	__th_4 := xaBeA64EncodeLoop(wforms, codeOff, vbase, lbls, __th_3)
-	__th_5 := reverse(__th_4)
-	return alCons(sz, __th_5)
-}
-
-// Test support for tests/run_air_m5a_selftest.aln: compile the privileged `(air-module ...)` form that heads `forms`
-// (full RA, or the fast RA after a leading `(fast-ra)` form) and emit a raw ELF of the remaining raw driver forms
-// (which define `_start`) followed by the compiled code, which skips the raw-form normalization (its
-// `movz`/`movk` operands are already internal) and the module data records (f64 constant pools). Raises on a parse or
-// compile error.
-func xaBeA64EmitAirRawElf(forms any) any {
-	fastP := alEqual(alHead(forms), []any{alSym("fast-ra")})
-	fs := func() any { if alTruthy(fastP) { return alTail(forms) }; return forms }()
-	pr := xaAirParseMod(alHead(fs))
-	cr := func() any { if alTruthy(alHead(pr)) { return xaBeA64CompileModOpts(alTail(pr), map[any]any{}, xaCmodNew(), fastP, true) }; return xaAirErr(alCat("parse: ", alStr(alTail(pr)))) }()
-	if alTruthy(xaAirErrP(cr)) {
-		panic(alCat("xa-be-a64-emit-air-raw-elf: ", alStr(alTail(cr))))
-	} else {
-		return xaBeA64EmitRawElfNfs(
-			xaAppendFast(
-				xaBeA64NormRawForms(alTail(fs), nil),
-				xaAppendFast(
-					xaBeA64NeonCatIrs(nth(0, alTail(cr)), nil),
-					xaBeA64X86dataToA64Loop(reverse(xaCmodXcmdata(nth(1, alTail(cr)))), nil),
-				),
-			),
-		)
-	}
 }
 
 // Count `(cons all-refs uncond-b-refs)` per label across an AArch64 IR list (including inline data label refs).

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 190 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -17,50 +17,6 @@ fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truth
 fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Return the 38 caller-saved AArch64 registers (x0..x15, d0..d7, d16..d29) clobbered across calls.
-pub fn xa_be_a64_c_clobbers() -> XaBeA64StrList {
-    vec![
-        "x0",
-        "x1",
-        "x2",
-        "x3",
-        "x4",
-        "x5",
-        "x6",
-        "x7",
-        "x8",
-        "x9",
-        "x10",
-        "x11",
-        "x12",
-        "x13",
-        "x14",
-        "x15",
-        "d0",
-        "d1",
-        "d2",
-        "d3",
-        "d4",
-        "d5",
-        "d6",
-        "d7",
-        "d16",
-        "d17",
-        "d18",
-        "d19",
-        "d20",
-        "d21",
-        "d22",
-        "d23",
-        "d24",
-        "d25",
-        "d26",
-        "d27",
-        "d28",
-        "d29"
-    ]
-}
 
 /// Identify runtime functions using the variadic `(x0=argc, x1=argv_ptr)` ABI rather than fixed arg regs.
 pub fn xa_be_a64_rt_variadic_p(rt_name: String) -> bool {
@@ -915,21 +871,6 @@ fn xa_be_a64_rt_fixed_arity_1_g2(rt_name: Val) -> Val {
     }
 }
 
-/// Legacy alias forwarding to O(1) length-bucketed `xa-be-a64-rt-fixed-arity-1`.
-pub fn xa_be_a64_rt_fixed_arity_2(rt_name: Val) -> Val {
-    xa_be_a64_rt_fixed_arity_1(rt_name)
-}
-
-/// Build the AArch64 runtime ABI descriptor `(name arity variadic-p gc-p clobbers kind)`.
-pub fn xa_be_a64_rt_abi(rt_name: Val) -> Val {
-    let var_p = xa_be_a64_rt_variadic_p(rt_name);
-    let arity = (if al_truthy(&(var_p)) { -1 } else { xa_be_a64_rt_fixed_arity_1(rt_name) });
-    let gc_p = (!al_truthy(&(xa_be_a64_rt_nogc_p(rt_name))));
-    let clobs = xa_be_a64_c_clobbers();
-    let kind = (if al_truthy(&(var_p)) { sym("variadic") } else { sym("fixed") });
-    vec![rt_name, arity, var_p, gc_p, clobs, kind]
-}
-
 /// Map an AArch64 GPR name (`"x0"`..`"x30"`, `"sp"`) to register number 0..31, or -1.
 pub fn xa_be_a64_gpr_id(rname: Val) -> Val {
     if (!stringp(rname)) {
@@ -1008,16 +949,6 @@ pub fn xa_be_a64_fr_counted_p(fr: Val) -> Val {
 /// Frame accessor: whether the leaf function omits `stp x29, x30` and stack frame allocation.
 pub fn xa_be_a64_fr_frameless_p(fr: Val) -> Val {
     al_at(fr, 2)
-}
-
-/// Frame accessor: number of RA-allocated GC spill slots plus saved callee-root slots.
-pub fn xa_be_a64_fr_n_gc_ra(fr: Val) -> Val {
-    al_at(fr, 3)
-}
-
-/// Frame accessor: peak GC-rooted staging slots needed for variadic/closure calls, closures, or arena exits.
-pub fn xa_be_a64_fr_max_stage(fr: Val) -> Val {
-    al_at(fr, 4)
 }
 
 /// Frame accessor: total GC-scanned slots below `[x29 - 8]`, padded so `(1 + n-tot)` is even for 16B alignment.
@@ -1118,11 +1049,6 @@ pub fn xa_be_a64_fr_alloca_map(fr: Val) -> Val {
 /// Frame accessor: byte offset below `x29` immediately after spills and optional profiler slot.
 pub fn xa_be_a64_fr_pos_after_prof(fr: Val) -> Val {
     al_at(fr, 24)
-}
-
-/// Frame accessor: pre-resolved `vname -> xloc` operand map built once per function.
-pub fn xa_be_a64_fr_xloc_map(fr: Val) -> Val {
-    al_at(fr, 25)
 }
 
 /// Frame accessor: bytes of the Tier-2 outgoing argument area reserved below the frame (0 for hand-built frames), so
@@ -1288,21 +1214,6 @@ pub fn xa_be_a64_map_saved_regs(regs: XaBeA64StrList, base_pos: i64, acc: XaBeA6
     }
 }
 
-/// Count GPR versus FP/SIMD function parameters.
-pub fn xa_be_a64_count_params_kinds(params: Val, gcnt: i64, fcnt: i64) -> XaBeA64I64Pair {
-    if params.is_none() {
-        cons(gcnt, fcnt)
-    } else {
-        let pty = xa_air_v_param_type(head(params));
-        let rk = xa_air_ra_rep_kind(xa_air_ra_norm_rep((if pty.is_none() { "val" } else { pty })));
-        if (al_eq(rk, sym("fp")) || al_eq(rk, sym("simd"))) {
-            xa_be_a64_count_params_kinds(tail(params), gcnt, al_wrap((fcnt + 1)))
-        } else {
-            xa_be_a64_count_params_kinds(tail(params), al_wrap((gcnt + 1)), fcnt)
-        }
-    }
-}
-
 /// Count GPR versus FP/SIMD arguments to detect register-ABI overflow (>8 GPR or >8 FPR).
 pub fn xa_be_a64_count_args_kinds(args: Val, gcnt: i64, fcnt: i64, valtbl: Val) -> XaBeA64I64Pair {
     if args.is_none() {
@@ -1314,30 +1225,6 @@ pub fn xa_be_a64_count_args_kinds(args: Val, gcnt: i64, fcnt: i64, valtbl: Val) 
             xa_be_a64_count_args_kinds(tail(args), gcnt, al_wrap((fcnt + 1)), valtbl)
         } else {
             xa_be_a64_count_args_kinds(tail(args), al_wrap((gcnt + 1)), fcnt, valtbl)
-        }
-    }
-}
-
-/// Scan all blocks and terminators to determine if the function makes any call (disqualifying frameless leaves).
-pub fn xa_be_a64_fn_has_any_call_p(blks: Val, i: Val, n: Val) -> Val {
-    if (i >= n) {
-        None
-    } else {
-        let blk = xa_air_v_blk_at(blks, i);
-        let insts = xa_air_blk_insts(blk);
-        let ni = xa_air_v_ninsts(insts);
-        let term = xa_air_blk_term(blk);
-        let tm_op = (if term.is_none() { "" } else { xa_air_term_op(term).to_string() });
-        if (al_truthy(&(xa_be_a64_insts_have_call_p(insts, 0, ni))) ||
-            (tm_op == "tailcall.clo") ||
-            (tm_op == "tailcall.rt") ||
-            (tm_op == "h.catch-ret") ||
-            ((tm_op == "trap") &&
-                pairp(xa_air_term_args(term)) &&
-                (xa_air_v_op_arg1(head(xa_air_term_args(term))).to_string() == "user"))) {
-            true
-        } else {
-            xa_be_a64_fn_has_any_call_p(blks, al_wrap((i + 1)), n)
         }
     }
 }
@@ -1384,65 +1271,6 @@ pub fn xa_be_a64_fn_no_tc_p(air_fn: Val) -> Val {
     )
 }
 
-/// Check whether a block contains any call, allocation, write barrier, arena, catch, or memset op.
-pub fn xa_be_a64_insts_have_call_p(insts: Val, i: Val, n: Val) -> Val {
-    if (i >= n) {
-        None
-    } else {
-        let ins = xa_air_v_inst_at(insts, i);
-        let op = xa_air_inst_op(ins).to_string();
-        let args = xa_air_inst_args(ins);
-        if ((op == "call") ||
-            (op == "call.u") ||
-            (op == "call.clo") ||
-            (op == "call.rt") ||
-            (op == "call.ext") ||
-            (op == "call.ext.raw") ||
-            (op == "h.mv.call") ||
-            (op == "l.alloc") ||
-            (op == "l.alloc.fill") ||
-            (op == "l.store.wb") ||
-            (op == "h.arena.enter") ||
-            (op == "h.arena.exit") ||
-            (op == "h.catch.enter") ||
-            (op == "l.memset") ||
-            ((op == "h.clo.new") && (xa_list_len(args) > 1))) {
-            true
-        } else {
-            xa_be_a64_insts_have_call_p(insts, al_wrap((i + 1)), n)
-        }
-    }
-}
-
-/// Compute peak GC-rooted staging slots required by one instruction across a safepoint.
-pub fn xa_be_a64_inst_stage_need(ins: Val) -> Val {
-    let op = xa_air_inst_op(ins).to_string();
-    let args = xa_air_inst_args(ins);
-    let dsts = xa_air_inst_dsts(ins);
-    if ((op == "call.clo") || (op == "h.mv.call")) {
-        xa_be_a64_max2(0, al_wrap((xa_list_len(args) - 1)))
-    } else if (op == "call.rt") {
-        let rt_name = xa_air_v_callee_name(args);
-        if (stringp(rt_name) && al_truthy(&(xa_be_a64_rt_variadic_p(rt_name)))) {
-            xa_be_a64_max2(0, al_wrap((xa_list_len(args) - 1)))
-        } else {
-            0
-        }
-    } else if (op == "h.arena.exit") {
-        if (xa_list_len(dsts) > 1) {
-            xa_list_len(args)
-        } else {
-            0
-        }
-    } else if ((op == "h.clo.new") && (xa_list_len(args) > 1)) {
-        xa_list_len(args)
-    } else if (op == "l.alloc.fill") {
-        1
-    } else {
-        0
-    }
-}
-
 /// Compute GC-rooted staging slots required by `tailcall.clo`, variadic `tailcall.rt`, or user `trap`.
 pub fn xa_be_a64_term_stage_need(term: Val) -> Val {
     if term.is_none() {
@@ -1468,29 +1296,6 @@ pub fn xa_be_a64_term_stage_need(term: Val) -> Val {
         } else {
             0
         }
-    }
-}
-
-/// Compute the maximum staging slot requirement across a block's instructions.
-pub fn xa_be_a64_blk_max_stage(insts: Val, i: Val, n: Val, mx: Val) -> Val {
-    if (i >= n) {
-        mx
-    } else {
-        let need = xa_be_a64_inst_stage_need(xa_air_v_inst_at(insts, i));
-        xa_be_a64_blk_max_stage(insts, al_wrap((i + 1)), n, xa_be_a64_max2(mx, need))
-    }
-}
-
-/// Compute the peak GC-rooted staging slot count across all blocks and terminators of a function.
-pub fn xa_be_a64_fn_max_stage(blks: Val, i: Val, n: Val, mx: Val) -> Val {
-    if (i >= n) {
-        mx
-    } else {
-        let blk = xa_air_v_blk_at(blks, i);
-        let insts = xa_air_blk_insts(blk);
-        let m1 = xa_be_a64_blk_max_stage(insts, 0, xa_air_v_ninsts(insts), mx);
-        let m2 = xa_be_a64_term_stage_need(xa_air_blk_term(blk));
-        xa_be_a64_fn_max_stage(blks, al_wrap((i + 1)), n, xa_be_a64_max2(m1, m2))
     }
 }
 
@@ -1921,17 +1726,6 @@ pub fn xa_be_a64_build_frame_with_scan(air_fn: Val, mfn: Val, ra_res: Val, vrep_
     map_put(fr, 25, xa_be_a64_build_xlocs(vregs, 0, nv, loc_map, fr, None))
 }
 
-/// Compute the complete 16B-aligned AArch64 stack frame layout: counted GC area, callee-saved
-/// roots/raw/FP regs, 16B SIMD + 8B raw spill offsets, tmp0..tmp3, prof slot, and l.alloca area.
-pub fn xa_be_a64_build_frame_opts(air_fn: Val, mfn: Val, ra_res: Val, vrep_m: Val, force_frame_p: Val) -> Val {
-    xa_be_a64_build_frame_with_scan(air_fn, mfn, ra_res, vrep_m, None, force_frame_p)
-}
-
-/// Build an AArch64 frame descriptor allowing optimistic frameless leaf emission.
-pub fn xa_be_a64_build_frame(air_fn: Val, mfn: Val, ra_res: Val, vrep_m: Val) -> Val {
-    xa_be_a64_build_frame_opts(air_fn, mfn, ra_res, vrep_m, None)
-}
-
 /// Convert an RA location (reg name, gc-slot, raw/simd-slot, scratch/tmp) into a concrete AArch64 operand.
 pub fn xa_be_a64_resolve_loc_typed(loc: Val, simd_p: Val, fr: Val) -> Val {
     if stringp(loc) {
@@ -2313,47 +2107,6 @@ pub fn xa_be_a64_emit_raw_str_data(lbl: Val, payload: Val, cm: Val) -> Val {
     let __th_3 = xa_cmod_emit_data(vec![0, lbl], __th_2);
     let __th_4 = xa_cmod_emit_data(vec![48, payload], __th_3);
     xa_cmod_emit_data(vec![49, (xa_be_a64_align_up((n + 1), 8) - n)], __th_4)
-}
-
-/// Self-test helper: a (data "rs" "raw" s) operand of every length n..0, materialized by xa-be-a64-load-const-reg and laid
-/// out by the AArch64 data pipeline from an odd offset, must get an 8-aligned label and >= 1 NUL, and end 8-aligned.
-pub fn xa_be_a64_raw_str_align_ok_p(n: Val) -> Val {
-    if (n < 0) {
-        true
-    } else {
-        let dm = xa_sb_put(
-            "rs",
-            vec![
-                "raw",
-                (&"0123456789abcdefghijklmnopqrstuvwxyz"[0..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-            ],
-            HashMap::new()
-        );
-        let st = xa_be_a64_load_const_reg(vec![sym("imm-data"), "rs"], 0, None, dm, vec![None, None, xa_cmod_new()]);
-        let forms = xa_be_a64_x86data_to_a64_loop(reverse(xa_cmod_xcmdata(nth(2, st))), None);
-        let lay = xa_be_a64_layout_loop(forms, 3, 0, None, HashMap::new());
-        let li = nth(1, forms);
-        if (al_eq(head(li), sym("lbl")) &&
-            (xa_be_a64_lookup_lbl(nth(1, li), tail(lay), None) == 8) &&
-            (head(lay) == (8 + xa_be_a64_align_up((n + 1), 8)))) {
-            xa_be_a64_raw_str_align_ok_p((n - 1))
-        } else {
-            None
-        }
-    }
-}
-
-/// Self-test helper: an xa-rt-data-bclo static closure record, converted and laid out like AArch64 .data from an odd
-/// offset, must self-align to 8 (its tagged value is address + 4) and span exactly 40 bytes.
-pub fn xa_be_a64_bclo_align_ok_p() -> Val {
-    let lay = xa_be_a64_layout_loop(
-        xa_be_a64_x86data_to_a64_loop(reverse(xa_rt_data_bclo("c", "f", 1, None)), None),
-        3,
-        0,
-        None,
-        HashMap::new()
-    );
-    ((xa_be_a64_lookup_lbl("c", tail(lay), None) == 8) && (head(lay) == 48))
 }
 
 /// Pack a list of bytes little-endian into 64-bit data words in the module data section.
@@ -2885,13 +2638,6 @@ pub fn xa_be_a64_alloc_const_fast_p(args: Val) -> Val {
     }
 }
 
-/// Lower one AIR instruction into an RA MIR instruction with safepoint/call/arena/catch flags and clobbers.
-pub fn xa_be_a64_mir_inst(ins: Val, vmap: Val, vrep_m: Val, target: Val, all_caller_clobs: Val) -> Val {
-    let opstr = xa_be_a64_op_str(xa_air_inst_op(ins));
-    let c0 = (if (opstr.len() > 0) { al_at(opstr, 0) } else { 0 });
-    xa_be_a64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs)
-}
-
 /// Build MIR defs for a normal non-call non-syscall instruction without loop allocation on 0/1 integer defs.
 // local
 fn xa_be_a64_mir_plain_defs(def_vids: Val, vrep_m: Val) -> Val {
@@ -3093,43 +2839,6 @@ fn xa_be_a64_mir_inst_op(ins: Val, opstr: Val, c0: Val, vmap: Val, vrep_m: Val, 
     }
 }
 
-/// Collect `l.clo.self` destination vreg ids in one block so closure-self is captured from `x9` at entry.
-pub fn xa_be_a64_collect_clo_self_insts(insts: Val, i: Val, n: Val, vmap: Val, acc: Val) -> Val {
-    if (i >= n) {
-        acc
-    } else {
-        let ins = xa_air_v_inst_at(insts, i);
-        let op = xa_air_inst_op(ins);
-        if (al_eq(op, sym("l.clo.self")) || (op == "l.clo.self")) {
-            let dvids = xa_air_ra_bridge_dst_vids(xa_air_inst_dsts(ins), vmap, None);
-            xa_be_a64_collect_clo_self_insts(insts, al_wrap((i + 1)), n, vmap, xa_rev_prepend(dvids, acc))
-        } else {
-            xa_be_a64_collect_clo_self_insts(insts, al_wrap((i + 1)), n, vmap, acc)
-        }
-    }
-}
-
-/// Scan all blocks for `l.clo.self` destinations to attach them to the entry block's live parameters.
-pub fn xa_be_a64_collect_clo_self_blks(blocks: Val, i: Val, n: Val, vmap: Val, acc: Val) -> Val {
-    if (i >= n) {
-        reverse(acc)
-    } else {
-        let blk = xa_air_v_blk_at(blocks, i);
-        let insts = xa_air_blk_insts(blk);
-        let acc1 = xa_be_a64_collect_clo_self_insts(insts, 0, xa_air_v_ninsts(insts), vmap, acc);
-        xa_be_a64_collect_clo_self_blks(blocks, al_wrap((i + 1)), n, vmap, acc1)
-    }
-}
-
-/// Lower a block's AIR instructions into a list of RA MIR instructions.
-pub fn xa_be_a64_mir_insts_loop(insts: Val, i: Val, n: Val, vmap: Val, vrep_m: Val, target: Val, all_caller_clobs: Val, acc: Val) -> Val {
-    if (i >= n) {
-        reverse(acc)
-    } else {
-        xa_be_a64_mir_insts_loop(insts, al_wrap((i + 1)), n, vmap, vrep_m, target, all_caller_clobs, cons(xa_be_a64_mir_inst(xa_air_v_inst_at(insts, i), vmap, vrep_m, target, all_caller_clobs), acc))
-    }
-}
-
 /// Lower a block's AIR instructions into reversed RA MIR order while collecting flag bitmask (bit 512 for `h.case`)
 /// and `l.clo.self` destination vreg ids in one pass.
 // local
@@ -3149,12 +2858,6 @@ fn xa_be_a64_mir_insts_rev_cs(insts: Val, i: Val, n: Val, vmap: Val, vrep_m: Val
         let extra = (if ((c0 == 104) && (op == "h.case")) { 512 } else { 0 });
         xa_be_a64_mir_insts_rev_cs(insts, al_wrap((i + 1)), n, vmap, vrep_m, target, all_caller_clobs, cons(mi, acc), (fmask | (xa_air_ra_minst_flags(mi) | extra)), cs1)
     }
-}
-
-/// Lower a block's AIR instructions into reversed RA MIR order while OR-ing their safepoint/call/catch flag bitmask.
-pub fn xa_be_a64_mir_insts_rev(insts: Val, i: Val, n: Val, vmap: Val, vrep_m: Val, target: Val, all_caller_clobs: Val, acc: Val, fmask: Val) -> Val {
-    let r = xa_be_a64_mir_insts_rev_cs(insts, i, n, vmap, vrep_m, target, all_caller_clobs, acc, fmask, None);
-    cons(head(r), head(tail(r)))
 }
 
 /// Lower all AIR blocks and terminators into RA MIR blocks while collecting `l.clo.self` vreg ids,
@@ -3275,22 +2978,6 @@ fn xa_be_a64_mir_blocks_loop_cs(blocks: Val, i: Val, n: Val, bmap: Val, bpvids: 
         };
         xa_be_a64_mir_blocks_loop_cs(blocks, al_wrap((i + 1)), n, bmap, bpvids, vmap, vrep_m, abn_edges_m, target, all_caller_clobs, cons(mblk, blk_acc), (if al_truthy(&(sp_p)) { sp_p } else { blk_sp }), (if al_truthy(&(catch_p)) { catch_p } else { blk_catch }), cs_acc1, fn_lay)
     }
-}
-
-/// Lower all AIR blocks and terminators into RA MIR blocks, marking frame-retaining tailcalls
-/// (`tailcall.clo`, variadic `tailcall.rt`) as safepoints and attaching abnormal catch edges.
-pub fn xa_be_a64_mir_blocks_loop(blocks: Val, i: Val, n: Val, bmap: Val, bpvids: Val, vmap: Val, vrep_m: Val, abn_edges_m: Val, target: Val, all_caller_clobs: Val, clo_self_vids: Val, blk_acc: Val, sp_p: Val, catch_p: Val) -> Val {
-    let res = xa_be_a64_mir_blocks_loop_cs(blocks, i, n, bmap, bpvids, vmap, vrep_m, abn_edges_m, target, all_caller_clobs, blk_acc, sp_p, catch_p, None, None);
-    let mblks0 = nth(0, res);
-    let mblks = if (pairp(clo_self_vids) && (nth(3, res)).is_none() && (mblks0.len() > 0)) {
-        {
-            let b0 = mblks0[0];
-            map_put(mblks0, 0, map_put(b0, 3, xa_append_fast(b0[3], clo_self_vids)))
-        }
-    } else {
-        mblks0
-    };
-    vec![mblks, nth(1, res), nth(2, res)]
 }
 
 /// Fast pre-check for any `handler` block so catch-reachability worklist is skipped in non-catching functions.
@@ -3738,16 +3425,6 @@ fn xa_be_a64_mir_blocks_loop_scan(i: Val, n: Val, menv: Val, blk_acc: Val, bflag
         };
         xa_be_a64_mir_blocks_loop_scan(al_wrap((i + 1)), n, menv, cons(mblk, blk_acc), bf1, cs_acc1, sc2)
     }
-}
-
-/// Build AArch64 MIR together with fused frame scan `(max-stage has-call has-sw has-fp)` and `call-use-m` in one pass.
-pub fn xa_be_a64_build_mir_with_scan(air_fn: Val, target: Val, fn_lbl_map: Val) -> Val {
-    xa_be_a64_build_mir_with_scan_nhr(air_fn, target, fn_lbl_map, None)
-}
-
-/// `xa-be-a64-build-mir-with-scan` with an NHR callee map `nhr-m`: direct calls to its members are not GC safepoints.
-pub fn xa_be_a64_build_mir_with_scan_nhr(air_fn: Val, target: Val, fn_lbl_map: Val, nhr_m: Val) -> Val {
-    xa_be_a64_build_mir_with_scan_nhr_csp(air_fn, target, fn_lbl_map, nhr_m, true)
 }
 
 /// `xa-be-a64-build-mir-with-scan-nhr` whose cold-block calls become cold safepoints only when the compile mode admits

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 167 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 
 #include <any>
@@ -3935,12 +3935,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     return xa_uq_check_funs_fast(names, funs, utbl, globs, stypes, saw_hasu, hasu_map, upset);
   }
-}
-
-/// Runs affine/linear uniqueness and `with-arena` purity checking on every function body, verifying `!T`
-/// return annotations.
-[[nodiscard]] AlVal xa_uq_check_funs_loop(auto names, auto funs, auto utbl, auto globs, auto stypes) {
-  return xa_uq_check_funs_par(names, funs, utbl, globs, stypes, true);
 }
 
 /// Runs affine/linear uniqueness and `with-arena` purity checking across top-level expressions.

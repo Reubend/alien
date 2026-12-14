@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 56 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 54 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_acr_rt_data_ir/0, xa_acr_rt_data_labels/0, xa_acr_rt_reloc_targets/0, xa_acr_x64_poll_ir/0, xa_acr_rt_asm_ir/0, xa_acr_rt_asm_ir_r15/0, xa_acr_rt_asm_roots/0, xa_acr_rt_stock_asm_refs/0, xa_acr_rt_old_pool_maint/0, xa_acr_rt_old_pool_drain/0, xa_acr_rt_forms/0, xa_acr_rt_expected_sigs/0, xa_acr_rt_manifest/0, xa_acr_rt_bclo_fn_lbls/1, xa_acr_selftest_runtime/0]).
+-export([xa_acr_rt_data_ir/0, xa_acr_rt_data_labels/0, xa_acr_rt_reloc_targets/0, xa_acr_x64_poll_ir/0, xa_acr_rt_asm_ir/0, xa_acr_rt_asm_ir_r15/0, xa_acr_rt_asm_roots/0, xa_acr_rt_stock_asm_refs/0, xa_acr_rt_old_pool_maint/0, xa_acr_rt_old_pool_drain/0, xa_acr_rt_forms/0, xa_acr_rt_expected_sigs/0, xa_acr_rt_bclo_fn_lbls/1]).
 
 %% Tail-recursively reverse-prepend elements of rxs onto acc.
 % local
@@ -4302,20 +4302,6 @@ xa_acr_rt_expected_sigs() ->
         xa_acr_links_expected_sigs()
     ).
 
-%% Construct the checked 9-tuple runtime manifest for the ACR M:N green-actor runtime.
-xa_acr_rt_manifest() ->
-    xa_acr_mk_manifest(
-        "xa_acr_runtime",
-        xa_acr_rt_forms(),
-        xa_acr_rt_expected_sigs(),
-        nil,
-        xa_acr_rt_asm_ir(),
-        xa_acr_rt_asm_roots(),
-        xa_acr_rt_data_ir(),
-        xa_acr_rt_data_labels(),
-        xa_acr_rt_reloc_targets()
-    ).
-
 %% Extend fn-lbl-map with first-class ACR builtin closure mappings (__acr_b_*).
 xa_acr_rt_bclo_fn_lbls(FnLblMap) ->
     _Th1 = FnLblMap,
@@ -4327,56 +4313,7 @@ xa_acr_rt_bclo_fn_lbls(FnLblMap) ->
     _Th7 = xa_sb_put("__acr_b_recv_mbox_raw", ["rt_acr_recv_mbox_raw", "rt_acr_clo_recv_mbox_raw", 1], _Th6),
     xa_sb_put("__acr_b_monitor", ["rt_acr_monitor", "rt_acr_clo_monitor", 1], _Th7).
 
-%% Verify ACR runtime manifest validation, bclo map entries, live Alien-S v2 lowering,
-%% handwritten ASM root signature checking, and stock privileged AIR verification.
-xa_acr_selftest_runtime() ->
-    Man = xa_acr_rt_manifest(),
-    Vr = xa_acr_validate_manifest(Man),
-    case (not al_truthy(xa_acr_ok_p(Vr))) of
-        true -> error(("acr-runtime-selftest: manifest validation failed: " ++ al_cdr(Vr)));
-        false ->
-            Vv = al_cdr(Vr),
-            OptData = al_nth(0, Vv),
-            OptRforms = al_nth(1, Vv),
-            OptSigs = al_nth(2, Vv),
-            Bmap = xa_acr_rt_bclo_fn_lbls(#{}),
-            BSelf = xa_sb_get("__acr_b_self", Bmap),
-            BSpawn = xa_sb_get("__acr_b_spawn", Bmap),
-            BMon = xa_sb_get("__acr_b_monitor", Bmap),
-            case (not ((al_cdr(BSelf) =:= ["rt_acr_self", "rt_acr_clo_self", 0]) andalso
-                (al_cdr(BSpawn) =:= ["rt_acr_spawn", "rt_acr_clo_spawn", 2]) andalso
-                (al_cdr(BMon) =:= ["rt_acr_monitor", "rt_acr_clo_monitor", 1]) andalso
-                al_null(xa_acr_rt_stock_asm_refs()))) of
-                true -> error("acr-runtime-selftest: bclo-fn-lbls or stock-asm-refs mismatch");
-                false ->
-                    StockRaw = xa_air_rt_full_raw_and_lbl_map(),
-                    MergedSigs = begin
-                        _Th1 = xa_acr_merge_map(OptSigs, al_nth(2, StockRaw)),
-                        _Th2 = xa_sb_put("rt_acr_reactor_ensure", nil, _Th1),
-                        _Th3 = xa_sb_put("rt_acr_reactor_poll_shard", nil, _Th2),
-                        _Th4 = xa_sb_put("rt_acr_reactor_steal_poll_peers", nil, _Th3),
-                        _Th5 = xa_sb_put("rt_acr_node_send_remote", ["val"], _Th4),
-                        _Th6 = xa_sb_put("rt_acr_node_send_mon_req", ["i64"], _Th5),
-                        _Th7 = xa_sb_put("rt_acr_node_send_down_async", nil, _Th6),
-                        xa_sb_put("rt_acr_node_send_demon_async", nil, _Th7)
-                    end,
-                    OptFns0 = xa_air_rt_lower_routines(OptRforms, "x86-64", MergedSigs),
-                    OptFns = xa_air_l_fix_effects_opts(OptFns0, true),
-                    AsmOk = xa_acr_check_asm_calls(OptFns, xa_acr_man_asm_roots(Man)),
-                    OptLmod = xa_air_mk_mod(xa_acr_man_name(Man), OptData, OptFns, ["privileged"]),
-                    Ver = xa_air_verify_mod_opts(OptLmod, true),
-                    case al_null(al_nth(0, Ver)) of
-                        true -> error(("acr-runtime-selftest: AIR verify failed: " ++ xa_be_x64_join_errs(al_nth(1, Ver))));
-                        false -> ("acr-runtime-selftest ok (" ++ al_str(xa_list_len(OptFns)) ++ " routines, " ++ al_str(xa_list_len(xa_acr_man_asm_roots(Man))) ++ " asm roots, " ++ al_str(xa_list_len(xa_acr_man_data_labels(Man))) ++ " data labels, AIR verified)")
-                    end
-            end
-    end.
-
 %% Alien semantics helpers
-
-al_truthy(nil) -> false;
-al_truthy(false) -> false;
-al_truthy(_) -> true.
 
 al_wrap(X) when is_integer(X) ->
     ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
@@ -4396,14 +4333,4 @@ al_car(_) -> nil.
 
 al_cdr([_ | T]) -> T;
 al_cdr(_) -> nil.
-
-al_str(X) when is_integer(X) -> integer_to_list(X);
-al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
-al_str(X) when is_atom(X) -> atom_to_list(X);
-al_str(X) when is_list(X) -> X;
-al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
-
-al_null(nil) -> true;
-al_null([]) -> true;
-al_null(_) -> false.
 

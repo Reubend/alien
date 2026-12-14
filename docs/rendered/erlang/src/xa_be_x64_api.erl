@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 170 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 167 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_sh_mov_info/1, xa_be_x64_sh_stub/5, xa_be_x64_sh_overlap_p/3, xa_be_x64_sh_slot_touch/3, xa_be_x64_sh_pause_exit_p/2, xa_be_x64_sh_exit_ok_p/3, xa_be_x64_sh_path_body/3, xa_be_x64_sh_moves_dead_p/7, xa_be_x64_sh_gc_lo/2, xa_be_x64_sh_find_push/3, xa_be_x64_sh_hdr_written_p/3, xa_be_x64_sh_flag_src_mask/1, xa_be_x64_sh_hot_arm_p/2, xa_be_x64_sh_cc_class/1, xa_be_x64_sh_moves_wmask/2, xa_be_x64_sh_locs/2, xa_be_x64_sh_any_key_p/2, xa_be_x64_sh_put_keys/2, xa_be_x64_sh_has_sete_p/3, xa_be_x64_sh_moves_reg_store_p/1, xa_be_x64_sh_moves_read_reg_p/1, xa_be_x64_sh_reg_killed_p/4, xa_be_x64_sh_srcs_killed_p/4, xa_be_x64_sh_guard_hazard_p/4, xa_be_x64_sh_first_lbl/3, xa_be_x64_sh_collect/10, xa_be_x64_sh_apply/6, xa_be_x64_sh_maps/3, xa_be_x64_sh_moves_safe_p/2, xa_be_x64_sh_stub_list_p/2, xa_be_x64_stub_hoist/4, xa_be_x64_stub_hoist_run/3, xa_be_x64_jrf_fact/3, xa_be_x64_jrf_all_p/2, xa_be_x64_jrf_rw/5, xa_be_x64_jrf_run_lbls/3, xa_be_x64_jrf_term_p/1, xa_be_x64_jrf_label_facts/3, xa_be_x64_jrf_any_bad_p/1, xa_be_x64_join_reload_fwd/1, xa_be_x64_rtc_ins3_p/4, xa_be_x64_rtc_mv_clear_p/1, xa_be_x64_rtc_epi/3, xa_be_x64_steady_prescan/5, xa_be_x64_sh_rbp_escape_p/1, xa_be_x64_steady_peep/6, xa_be_x64_tco_rt_ok_p/1, xa_be_x64_rt_tailcall_any_p/1, xa_be_x64_rt_tailcall/2, xa_be_x64_gs_grow_p/1, xa_be_x64_gs_pushes/4, xa_be_x64_gs_clobber_ok_p/4, xa_be_x64_gs_local_clobber/6, xa_be_x64_gs_rebuild/5, xa_be_x64_gs_precheck/1, xa_be_x64_gs_has_push_p/1, xa_be_x64_gs_push_rbp_p/1, xa_be_x64_gs_fast_guard_p/3, xa_be_x64_gs_skip_lbls/3, xa_be_x64_guard_sink/2, xa_be_x64_gs_traps_only_p/1, xa_be_x64_fgs_trap_frame_p/1, xa_be_x64_gs_sink_list/3, xa_be_x64_guard_sink_cfg/1, xa_be_x64_nz_ctz_map/1, xa_be_x64_nz_ctz_p/2, xa_be_x64_rmw_map/2, xa_be_x64_rmw_alu_p/1, xa_be_x64_rmw_entry/2, xa_be_x64_rmw_near_p/5, xa_be_x64_emit_rmw/3, xa_be_x64_pred_sets/5, xa_be_x64_pred_add/3, xa_be_x64_ft_align_m/4, xa_be_x64_ft_align_loop/4, xa_be_x64_emit_fn_body_sv_td/20, xa_be_x64_emit_fn_body_sv/19, xa_be_x64_emit_fn_body_ex/18, xa_be_x64_gcd_split/6, xa_be_x64_gcd_skip_nils/3, xa_be_x64_gcd_noreturn_lbl_p/1, xa_be_x64_gcd_mark_traps/3, xa_be_x64_gcd_has_hot_plan_p/2, xa_be_x64_gcd_hot_blks/11, xa_be_x64_gcd_has_back_p/3, xa_be_x64_gcd_seed_back/5, xa_be_x64_gcd_succ_in_loop_p/3, xa_be_x64_gcd_loop_sweep/6, xa_be_x64_gcd_loop_fix/5, xa_be_x64_gcd_max_loop_plan/5, xa_be_x64_gcd_safe_floor/5, xa_be_x64_gcd_filter_plan/4, xa_be_x64_gcd/5, xa_be_x64_gcd_cold_idx/3, xa_be_x64_gcd_set_count/4, xa_be_x64_emit_fn_body/17, xa_be_x64_crf_self_nogc_ok_p/4, xa_be_x64_pp_hoist_bt_mask/2, xa_be_x64_pp_demote_movsxd_rx32/2, xa_be_x64_pp_thread_cmp_jmp/1, xa_be_x64_pp_align_back_loops/1]).
+-export([xa_be_x64_sh_mov_info/1, xa_be_x64_sh_stub/5, xa_be_x64_sh_overlap_p/3, xa_be_x64_sh_slot_touch/3, xa_be_x64_sh_pause_exit_p/2, xa_be_x64_sh_exit_ok_p/3, xa_be_x64_sh_path_body/3, xa_be_x64_sh_moves_dead_p/7, xa_be_x64_sh_gc_lo/2, xa_be_x64_sh_find_push/3, xa_be_x64_sh_hdr_written_p/3, xa_be_x64_sh_flag_src_mask/1, xa_be_x64_sh_hot_arm_p/2, xa_be_x64_sh_cc_class/1, xa_be_x64_sh_moves_wmask/2, xa_be_x64_sh_locs/2, xa_be_x64_sh_any_key_p/2, xa_be_x64_sh_put_keys/2, xa_be_x64_sh_has_sete_p/3, xa_be_x64_sh_moves_reg_store_p/1, xa_be_x64_sh_moves_read_reg_p/1, xa_be_x64_sh_reg_killed_p/4, xa_be_x64_sh_srcs_killed_p/4, xa_be_x64_sh_guard_hazard_p/4, xa_be_x64_sh_first_lbl/3, xa_be_x64_sh_collect/10, xa_be_x64_sh_apply/6, xa_be_x64_sh_maps/3, xa_be_x64_sh_moves_safe_p/2, xa_be_x64_sh_stub_list_p/2, xa_be_x64_stub_hoist/4, xa_be_x64_stub_hoist_run/3, xa_be_x64_jrf_fact/3, xa_be_x64_jrf_all_p/2, xa_be_x64_jrf_rw/5, xa_be_x64_jrf_run_lbls/3, xa_be_x64_jrf_term_p/1, xa_be_x64_jrf_label_facts/3, xa_be_x64_jrf_any_bad_p/1, xa_be_x64_join_reload_fwd/1, xa_be_x64_rtc_ins3_p/4, xa_be_x64_rtc_mv_clear_p/1, xa_be_x64_rtc_epi/3, xa_be_x64_steady_prescan/5, xa_be_x64_sh_rbp_escape_p/1, xa_be_x64_steady_peep/6, xa_be_x64_tco_rt_ok_p/1, xa_be_x64_rt_tailcall_any_p/1, xa_be_x64_rt_tailcall/2, xa_be_x64_gs_grow_p/1, xa_be_x64_gs_pushes/4, xa_be_x64_gs_clobber_ok_p/4, xa_be_x64_gs_local_clobber/6, xa_be_x64_gs_rebuild/5, xa_be_x64_gs_precheck/1, xa_be_x64_gs_has_push_p/1, xa_be_x64_gs_push_rbp_p/1, xa_be_x64_gs_fast_guard_p/3, xa_be_x64_gs_skip_lbls/3, xa_be_x64_guard_sink/2, xa_be_x64_gs_traps_only_p/1, xa_be_x64_fgs_trap_frame_p/1, xa_be_x64_gs_sink_list/3, xa_be_x64_guard_sink_cfg/1, xa_be_x64_nz_ctz_map/1, xa_be_x64_nz_ctz_p/2, xa_be_x64_rmw_map/2, xa_be_x64_rmw_alu_p/1, xa_be_x64_rmw_entry/2, xa_be_x64_rmw_near_p/5, xa_be_x64_emit_rmw/3, xa_be_x64_pred_sets/5, xa_be_x64_pred_add/3, xa_be_x64_ft_align_m/4, xa_be_x64_ft_align_loop/4, xa_be_x64_emit_fn_body_sv_td/20, xa_be_x64_gcd_split/6, xa_be_x64_gcd_skip_nils/3, xa_be_x64_gcd_noreturn_lbl_p/1, xa_be_x64_gcd_mark_traps/3, xa_be_x64_gcd_has_hot_plan_p/2, xa_be_x64_gcd_hot_blks/11, xa_be_x64_gcd_has_back_p/3, xa_be_x64_gcd_seed_back/5, xa_be_x64_gcd_succ_in_loop_p/3, xa_be_x64_gcd_loop_sweep/6, xa_be_x64_gcd_loop_fix/5, xa_be_x64_gcd_max_loop_plan/5, xa_be_x64_gcd_safe_floor/5, xa_be_x64_gcd_filter_plan/4, xa_be_x64_gcd/5, xa_be_x64_gcd_cold_idx/3, xa_be_x64_gcd_set_count/4, xa_be_x64_crf_self_nogc_ok_p/4, xa_be_x64_pp_hoist_bt_mask/2, xa_be_x64_pp_demote_movsxd_rx32/2, xa_be_x64_pp_thread_cmp_jmp/1, xa_be_x64_pp_align_back_loops/1]).
 
 %% Classify a hoistable stub move as `(list kind dst read-key)`: kind 'reg (GPR destination) or 'slot (8-byte
 %% `[rbp + off]` destination below the GC count header), read-key the GPR id or slot offset it reads (nil for an
@@ -2681,55 +2681,6 @@ end, al_nth(1, ColdFirst), true);
         al_cdr(FxRes)
     ).
 
-%% Emit prologue, entry parameter setup, and lowered hot+cold blocks into one x86-64 IR instruction list with optional `sv-m`.
-xa_be_x64_emit_fn_body_sv(AirLFn, RaRes, LocMap, Vmap, Fr, FnLblMap, DataMap, FnLbl, EntryAliases, NoguardP, BlkLblMap, Bmap, UseCntM, BjoinM, EmitOrd, Target, CloSelfVids, Cmod1, SvM) ->
-    xa_be_x64_emit_fn_body_sv_td(
-        AirLFn,
-        RaRes,
-        LocMap,
-        Vmap,
-        Fr,
-        FnLblMap,
-        DataMap,
-        FnLbl,
-        EntryAliases,
-        NoguardP,
-        BlkLblMap,
-        Bmap,
-        UseCntM,
-        BjoinM,
-        EmitOrd,
-        Target,
-        CloSelfVids,
-        Cmod1,
-        SvM,
-        nil
-    ).
-
-%% Emit prologue, entry parameter setup, and lowered hot+cold blocks into one x86-64 IR instruction list.
-xa_be_x64_emit_fn_body_ex(AirLFn, RaRes, LocMap, Vmap, Fr, FnLblMap, DataMap, FnLbl, EntryAliases, NoguardP, BlkLblMap, Bmap, UseCntM, BjoinM, EmitOrd, Target, CloSelfVids, Cmod1) ->
-    xa_be_x64_emit_fn_body_sv(
-        AirLFn,
-        RaRes,
-        LocMap,
-        Vmap,
-        Fr,
-        FnLblMap,
-        DataMap,
-        FnLbl,
-        EntryAliases,
-        NoguardP,
-        BlkLblMap,
-        Bmap,
-        UseCntM,
-        BjoinM,
-        EmitOrd,
-        Target,
-        CloSelfVids,
-        Cmod1,
-        nil
-    ).
-
 %% Split a counted frame's IR at the end of its prologue: entry labels, optional stack guard, push rbp,
 %% mov rbp, rsp, push-i N-TOT, the saved-root pushes ROOTS, exactly N-TOT - |ROOTS| nil pushes, then an optional
 %% sub rsp. Returns (reversed-prefix-with-push-i-of-|ROOTS| raw-sub rest), or nil for any other shape.
@@ -3202,29 +3153,6 @@ xa_be_x64_gcd_set_count(Xs, K, C, Acc) ->
             end
         end
     end.
-
-%% Emit a function body via `xa-be-x64-emit-fn-body-ex` with boolean-join jump threading disabled.
-xa_be_x64_emit_fn_body(AirLFn, RaRes, LocMap, Vmap, Fr, FnLblMap, DataMap, FnLbl, EntryAliases, NoguardP, BlkLblMap, Bmap, UseCntM, EmitOrd, Target, CloSelfVids, Cmod1) ->
-    xa_be_x64_emit_fn_body_ex(
-        AirLFn,
-        RaRes,
-        LocMap,
-        Vmap,
-        Fr,
-        FnLblMap,
-        DataMap,
-        FnLbl,
-        EntryAliases,
-        NoguardP,
-        BlkLblMap,
-        Bmap,
-        UseCntM,
-        nil,
-        EmitOrd,
-        Target,
-        CloSelfVids,
-        Cmod1
-    ).
 
 % local
 % -spec xa_be_x64_pp_hbm_pro(any(), integer(), any(), any(), any(), any(), integer()) -> any().
@@ -3923,11 +3851,10 @@ xa_be_x64_crf_exits_wl(Xs, Wl, Seen, Tails, Saves, WantEpi, Fuel) ->
             case (Ins =:= [18, 5]) of
                 true -> case al_truthy(WantEpi) of
                     true -> nil;
-                    false ->
-                        case (Wl =:= nil orelse Wl =:= []) of
-                            true -> true;
-                            false -> xa_be_x64_crf_exits_wl(al_car(Wl), al_cdr(Wl), Seen, Tails, Saves, WantEpi, al_wrap((Fuel - 1)))
-                        end
+                    false -> case (Wl =:= nil orelse Wl =:= []) of
+                        true -> true;
+                        false -> xa_be_x64_crf_exits_wl(al_car(Wl), al_cdr(Wl), Seen, Tails, Saves, WantEpi, al_wrap((Fuel - 1)))
+                    end
                 end;
                 false -> case ((not al_truthy(WantEpi)) andalso (Op =:= 9)) of
                     true -> nil;
@@ -3937,20 +3864,18 @@ xa_be_x64_crf_exits_wl(Xs, Wl, Seen, Tails, Saves, WantEpi, Fuel) ->
                     end) of
                         true -> case (not al_truthy(WantEpi)) of
                             true -> nil;
-                            false ->
-                                case (Wl =:= nil orelse Wl =:= []) of
-                                    true -> true;
-                                    false -> xa_be_x64_crf_exits_wl(al_car(Wl), al_cdr(Wl), Seen, Tails, Saves, WantEpi, al_wrap((Fuel - 1)))
-                                end
+                            false -> case (Wl =:= nil orelse Wl =:= []) of
+                                true -> true;
+                                false -> xa_be_x64_crf_exits_wl(al_car(Wl), al_cdr(Wl), Seen, Tails, Saves, WantEpi, al_wrap((Fuel - 1)))
+                            end
                         end;
                         false -> case (Op =:= 21) of
                             true -> case al_truthy(WantEpi) of
                                 true -> nil;
-                                false ->
-                                    case (Wl =:= nil orelse Wl =:= []) of
-                                        true -> true;
-                                        false -> xa_be_x64_crf_exits_wl(al_car(Wl), al_cdr(Wl), Seen, Tails, Saves, WantEpi, al_wrap((Fuel - 1)))
-                                    end
+                                false -> case (Wl =:= nil orelse Wl =:= []) of
+                                    true -> true;
+                                    false -> xa_be_x64_crf_exits_wl(al_car(Wl), al_cdr(Wl), Seen, Tails, Saves, WantEpi, al_wrap((Fuel - 1)))
+                                end
                             end;
                             false -> case (((Op =:= 7) orelse (Op =:= 8)) andalso maps:is_key(al_nth(1, Ins), Tails)) of
                                 true -> Lbl = al_nth(1, Ins),

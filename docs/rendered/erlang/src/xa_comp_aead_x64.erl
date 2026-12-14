@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 283 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 279 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_rt_aead_needed_p/1, xa_rt_aead_x64_ir/0, xa_rt_ecc_needed_p/1, xa_rt_ecc_x64_ir/0, xa_rt_modexp_needed_p/1, xa_rt_modexp_x64_ir/0]).
 
@@ -33,11 +33,6 @@ xa_aead_store_u32s(Acc, Tmp, Off, Ws) ->
 % local
 xa_aead_load_xmm128(Acc, Xmm, Tmp, Off, Ws) ->
     xa_asm(xa_aead_store_u32s(Acc, Tmp, Off, Ws), movdqu_xm(Xmm, 4, Off)).
-
-%% Materialize a 256-bit constant via instructions into `[rsp + off]` and load into `ymm` (clobbers `tmp`).
-% local
-xa_aead_load_ymm256(Acc, Ymm, Tmp, Off, Ws) ->
-    xa_asm(xa_aead_store_u32s(Acc, Tmp, Off, Ws), vmovdqu_ym(Ymm, 4, Off)).
 
 %% Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
 % local
@@ -189,11 +184,6 @@ xa_aead_pand(Acc, Dst, Src) ->
 xa_aead_por(Acc, Dst, Src) ->
     xa_aead_sse2(Acc, 235, Dst, Src).
 
-%% Emit `vpshufb dst, src1, src2` (256-bit AVX2).
-% local
-xa_aead_vpshufb(Acc, Dst, Src1, Src2) ->
-    xa_aead_vex256(Acc, 2, Src1, 0, Dst, Src2, -1).
-
 %% Emit `vpshufd dst, src, imm8` (256-bit AVX2).
 % local
 xa_aead_vpshufd(Acc, Dst, Src, Imm) ->
@@ -300,11 +290,6 @@ xa_aead_adcq_m(Acc, R, Base, Disp) ->
 % local
 xa_aead_xorq_m(Acc, R, Base, Disp) ->
     xa_aead_gm(Acc, [51], R, Base, Disp, nil).
-
-%% Emit unsigned `mul qword [base + disp]` (rdx:rax = rax * m64).
-% local
-xa_aead_mulq_m(Acc, Base, Disp) ->
-    xa_aead_gm(Acc, [247], 4, Base, Disp, nil).
 
 %% Emit `imul r64, [base + disp]` (low 64 bits of the product).
 % local
@@ -490,11 +475,6 @@ xa_aead_zst(Acc, Base, Disp, Z) ->
 % local
 xa_aead_zxor(Acc, Dst, A, B) ->
     xa_aead_z3(Acc, 1, 0, 239, Dst, A, B, -1).
-
-%% Emit `vpclmulqdq zmm_dst, zmm_a, zmm_b, imm8`.
-% local
-xa_aead_zclmul(Acc, Dst, A, B, Imm) ->
-    xa_aead_z3(Acc, 3, 0, 68, Dst, A, B, Imm).
 
 %% Emit `vbroadcasti32x4 zmm, [rsp + off]` (the 16 bytes into all 4 lanes).
 % local

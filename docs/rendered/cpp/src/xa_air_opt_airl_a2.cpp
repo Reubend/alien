@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 202 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -818,28 +818,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Standalone AIR-L allocation-coalescing pass on a function (preserves valtbl/valord/blkidx).
-[[nodiscard]] AlVal xa_air_opt_l_coalesce(auto fn) {
-  const auto blocks = xa_air_fn_blocks(fn);
-  const auto cr = xa_air_opt_l_coalesce_blks(blocks, int64_t{0}, al_len(blocks), nullptr, nullptr);
-  if (al_is_null(al_tail(cr))) {
-    return fn;
-  } else {
-    return xa_air_mk_fn(
-      xa_air_fn_name(fn),
-      xa_air_fn_params(fn),
-      xa_air_fn_rets(fn),
-      xa_air_fn_effects(fn),
-      xa_air_fn_caps(fn),
-      al_head(cr),
-      xa_air_fn_valtbl(fn),
-      xa_air_fn_valord(fn),
-      xa_air_fn_blkidx(fn),
-      xa_air_fn_attrs(fn)
-    );
-  }
-}
-
 /// L-level Jump Threading, Unreachable Block Pruning & Effect-Safe DCE
 /// Detects an empty, parameterless, non-entry/non-handler/non-loop-header jump-only block and returns its target 'blk-ref.
 [[nodiscard]] AlVal xa_air_opt_l_passthru_target(auto blk) {
@@ -1506,11 +1484,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Applies instruction and terminator jump threading across every block in a function.
-[[nodiscard]] AlVal xa_air_opt_l_thread_blks(auto blocks, auto b, auto nb, auto pt_m, auto cbr_m, auto acc, auto chg) {
-  return xa_air_opt_l_thread_blks_opt(blocks, b, nb, pt_m, cbr_m, true, acc, chg);
-}
-
 /// Orchestrates AIR-L passthrough and boolean-select conditional jump threading, optionally skipping h.case scans.
 [[nodiscard]] AlVal xa_air_opt_l_jump_thread_core_opt(auto blocks, auto scan_insts_p) {
   const auto nb = al_len(blocks);
@@ -1536,16 +1509,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Orchestrates AIR-L passthrough and boolean-select conditional jump threading over a block vector.
 [[nodiscard]] AlVal xa_air_opt_l_jump_thread_core(auto blocks) {
   return xa_air_opt_l_jump_thread_core_opt(blocks, true);
-}
-
-/// Standalone AIR-L jump-threading pass on a function.
-[[nodiscard]] AlVal xa_air_opt_l_jump_thread(auto fn) {
-  const auto tr = xa_air_opt_l_jump_thread_core(xa_air_fn_blocks(fn));
-  if (al_is_null(al_tail(tr))) {
-    return fn;
-  } else {
-    return xa_air_opt_rebuild_fn(fn, al_head(tr));
-  }
 }
 
 /// Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
@@ -2221,11 +2184,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_air_opt_l_sbpos_sub_p(m1, m2);
     }
   );
-}
-
-/// Lattice bottom state: nothing known about TC[sandbox] or positive/fixnum SSA values.
-[[nodiscard]] AlVal xa_air_opt_l_sbpos_bot() {
-  return al_list(nullptr, AlMap{}, AlMap{}, AlMap{}, AlMap{});
 }
 
 /// Lattice meet of two dataflow states (`'top` is the identity element).
@@ -7724,65 +7682,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     }
   }
-}
-
-/// Soundness self-test: `h.case` arms block unsound `(kind list)` / `(range 0 0)` IPA stamping, `dp-fast-sub` keeps
-/// fact-bearing `l.load` instructions, and `xa-air-opt-kb-mk` returns `nil` when aligned `lo` exceeds `i64_max`.
-[[nodiscard]] AlVal xa_air_ipa2_soundness_st_p() {
-  const auto psrc = al_cat("(air-module st_ipa2_pl\n", "  (func callee ((x val)) -> (val) (attrs (effects read trap) (ipa-owner main))\n", "    (block entry ((x val)) (= (c val) (h.car x)) (ret c)))\n", "  (func main ((k val)) -> (val) (attrs (effects read trap) entry)\n", "    (block entry ((k val)) (= (v0 val) (h.const (i 42)) (facts fix))\n", "      (= (v1 val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym callee) v1))\n", "      (h.case k (((i 1) (arm_blk v0))) (default (arm_blk v0))) (jump (arm_blk v1)))\n", "    (block arm_blk ((p val)) (= (r1 val) (h.car p)) (ret r1))))");
-  const auto lsrc = al_cat("(air-module st_ipa2_lr\n", "  (func callee ((x val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((x val (fix))) (ret x)))\n", "  (func main ((k val)) -> (val) (attrs (effects trap) entry)\n", "    (block entry ((k val)) (= (v0 val) (h.const (i 0)) (facts fix))\n", "      (= (v1 val) (h.const (i 999)) (facts fix)) (= (r0 val) (call (sym callee) v0))\n", "      (h.case k (((i 1) (arm_blk v1))) (default (arm_blk v1))) (ret r0))\n", "    (block arm_blk ((p val (fix))) (= (r1 val) (call (sym callee) p)) (ret r1))))");
-  const auto pp = xa_air_parse_str(psrc);
-  const auto lp = xa_air_parse_str(lsrc);
-  const auto pfns = al_if(al_truthy(xa_air_err_p(pp)), [&]() { return nullptr; }, [&]() { return xa_air_ipa_plist_mod(xa_air_mod_funcs(al_tail(pp)), AlMap{}); });
-  const auto lfns = al_if(al_truthy(xa_air_err_p(lp)), [&]() { return nullptr; }, [&]() { return xa_air_ipa_len_range_l_mod(xa_air_mod_funcs(al_tail(lp)), nullptr); });
-  const auto pmain = al_if((al_is_pair(pfns) && al_is_pair(al_tail(pfns))), [&]() { return al_nth(int64_t{1}, pfns); }, [&]() { return nullptr; });
-  const auto pblk = al_if(((!al_is_null(pmain)) && (al_len(xa_air_fn_blocks(pmain)) >= int64_t{2})), [&]() { return al_at_c<1>(xa_air_fn_blocks(pmain)); }, [&]() { return nullptr; });
-  const auto pfs = al_if(((!al_is_null(pblk)) && al_is_pair(xa_air_blk_params(pblk))), [&]() { return xa_air_v_param_facts(al_head(xa_air_blk_params(pblk))); }, [&]() { return nullptr; });
-  const auto lcal = al_if(al_is_pair(lfns), [&]() { return al_head(lfns); }, [&]() { return nullptr; });
-  const auto lfs = al_if(((!al_is_null(lcal)) && al_is_pair(xa_air_fn_params(lcal))), [&]() { return xa_air_v_param_facts(al_head(xa_air_fn_params(lcal))); }, [&]() { return nullptr; });
-  const auto dp_keep = al_is_null(xa_air_opt_dp_fast_sub(
-    true,
-    "l.load",
-    "i64",
-    al_list(
-      al_list(al_sym("imm-type"), "i64"),
-      al_list(al_sym("var"), "v"),
-      al_list(al_sym("imm-i"), int64_t{3})
-    ),
-    al_list(al_list("len-of", "v")),
-    nullptr,
-    AlMap{},
-    AlMap{},
-    AlMap{}
-  ));
-  const auto kb_ovf = al_is_null(xa_air_opt_kb_mk(
-    nullptr,
-    int64_t{0},
-    int64_t{-8},
-    int64_t{9223372036854775804LL},
-    nullptr
-  ));
-  return al_and(
-    (!al_is_null(pblk)),
-    [&]() -> AlVal {
-      return al_and(
-        al_is_null(pfs),
-        [&]() -> AlVal {
-          return al_and(
-            (!al_is_null(lcal)),
-            [&]() -> AlVal {
-              return al_and(
-                al_is_null(xa_air_opt_kb_param_rng(lfs)),
-                [&]() -> AlVal {
-                  return al_and(dp_keep, [&]() -> AlVal { return kb_ovf; });
-                }
-              );
-            }
-          );
-        }
-      );
-    }
-  );
 }
 
 /// Marks vars in `ops` (edge args included) into map `m`.

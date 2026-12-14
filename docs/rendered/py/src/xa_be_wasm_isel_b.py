@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 224 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1298,29 +1298,6 @@ def xa_be_wasm_call_op_p(op):
 # error before the engine could raise an uncatchable RangeError that skips every export-c cleanup.
 def xa_be_wasm_native_reserve(nvars):
     return xa_be_wasm_align(al_wrap((al_wrap((10 * nvars)) + 128)), 16)
-
-# True when instruction `ins` is a non-tail call that can grow the Wasm engine call stack (excludes bounded-depth
-# `nat-leaf` targets and noreturn runtime traps).
-# local
-def xa_be_wasm_call_needs_nat_p(ins, mc):
-    op = str(xa_air_inst_op(ins))
-    if (not al_truthy(xa_be_wasm_call_op_p(op))):
-        return None
-    else:
-        args = xa_air_inst_args(ins)
-        nm = (
-            xa_air_v_callee_name(args)
-            if (al_equal(op, "call") or al_equal(op, "call.u") or al_equal(op, "call.rt"))
-            else None
-        )
-        nl = mc.get("nat-leaf")
-        return al_bool((not (stringp(nm) and
-            (((not (nl is None)) and (not (nl.get(nm) is None))) or
-                (al_equal(op, "call.rt") and
-                    (al_truthy(xa_be_a64_csp_ev_noreturn_p(nm)) or
-                        ((al_len(nm) >= 8) and
-                            al_equal(al_sub(nm, 0, 8), "rt_wasm_") and
-                            (not al_equal(nm, "rt_wasm_retguard")))))))))
 
 # Scan blocks `i..n-1` of a `nogc` function for bounded-depth `nat-leaf` eligibility given already-proven `ok-callees`:
 # returns `(ok-p . tail-callees)`. Every non-tail call must target a noreturn trap, `rt_wasm_*`, or `ok-callees`.

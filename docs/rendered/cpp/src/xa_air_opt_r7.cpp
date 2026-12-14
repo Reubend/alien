@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 219 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -465,7 +465,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] bool xa_air_r16ds_one_use_p(std::string nm, auto um, auto ext_m);
 [[nodiscard]] AlVal xa_air_r16_ref_nm(auto ref);
 [[nodiscard]] AlVal xa_air_r16_ref_args(auto ref);
-[[nodiscard]] AlVal xa_air_r16ds_map_fns(auto fns, auto acc);
 [[nodiscard]] AlVal xa_air_r17sf_facts_nn_p(auto fs);
 [[nodiscard]] int64_t xa_air_r17sf_dom_ub(auto bs, int64_t cur, auto idom, int64_t nb, int64_t best);
 [[nodiscard]] int64_t xa_air_r17sp_facts_i32len(auto fs, auto kind_ok, int64_t ln);
@@ -477,7 +476,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_r17sp_res(auto op, auto sub_m, int64_t fuel);
 [[nodiscard]] bool xa_air_r18al_fbip_set_rt_p(std::string sn);
 [[nodiscard]] bool xa_air_r18al_eds_ok_p(auto eds, std::string self, auto eqm);
-[[nodiscard]] AlVal xa_air_r17_map_fns(auto fns, auto acc);
 [[nodiscard]] AlVal xa_air_opt_r17_post_mod_fn(auto fn);
 
 /// AIR-L verifier helper for `v.pack` / `v.packh` (hosted in `xa_air_opt_r7` to keep `xa_air_verify` under 3000 LOC).
@@ -972,17 +970,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         al_equal(op, "l.trunc") ||
         al_equal(op, "h.const"));
     }()));
-}
-
-// local
-[[nodiscard]] bool xa_air_r16ds_nostore_range_p(std::vector<AlVal> iv, int64_t lo, int64_t hi) {
-  if (lo > hi) {
-    return true;
-  } else if (!(xa_air_r16ds_pure_or_load_p(al_vec_ref(iv, lo)))) {
-    return false;
-  } else {
-    return xa_air_r16ds_nostore_range_p(iv, al_fx_add(lo, int64_t{1}), hi);
-  }
 }
 
 /// Recursively collect all SSA `var` names referenced anywhere in operand list `as`, descending into
@@ -3475,37 +3462,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return xa_air_v_op_arg2(ref);
   } else {
     return nullptr;
-  }
-}
-
-/// Direct AIR-L text wrapper for `xa-air-opt-r16-f64-divsqrt-slp-fn` (used by unit tests).
-[[nodiscard]] std::string xa_air_opt_r16_f64_divsqrt_slp_text(std::string txt) {
-  const auto pr = xa_air_parse_str(txt);
-  if (al_is_null(al_head(pr))) {
-    throw std::runtime_error(al_str(al_tail(pr)));
-  } else {
-    const auto m = al_tail(pr);
-    const auto fns = xa_air_mod_funcs(m);
-    return xa_air_print_mod(
-      xa_air_mk_mod(
-        xa_air_mod_name(m),
-        xa_air_mod_data(m),
-        xa_air_r16ds_map_fns(fns, nullptr),
-        xa_air_mod_attrs(m)
-      )
-    );
-  }
-}
-
-// local
-[[nodiscard]] AlVal xa_air_r16ds_map_fns(auto fns, auto acc) {
-  if (al_is_null(fns)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_r16ds_map_fns(
-      al_tail(fns),
-      al_cons(xa_air_opt_r16_f64_divsqrt_slp_fn(al_head(fns)), acc)
-    );
   }
 }
 
@@ -6635,18 +6591,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-// local
-[[nodiscard]] AlVal xa_air_r17sp_param_vars(auto ps, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_r17sp_param_vars(
-      al_tail(ps),
-      al_cons(al_list(al_sym("var"), xa_air_v_param_name(al_head(ps))), acc)
-    );
-  }
-}
-
 /// Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 // local
 [[nodiscard]] AlVal xa_air_r17sp_pre_facts(auto ps, auto sm, auto acc) {
@@ -8709,15 +8653,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       if (!(al_truthy(al_nth(int64_t{2}, r)))) {
         return fn;
       } else {
-        const auto b1 = xa_air_opt_apply_subst_blks(
+        [[maybe_unused]] const auto _x_th_1 = nullptr;
+        [[maybe_unused]] const auto _x_th_2 = xa_air_opt_apply_subst_blks(
           al_nth(int64_t{0}, r),
           int64_t{0},
           nb,
           al_nth(int64_t{1}, r),
-          nullptr
+          _x_th_1
         );
-        const auto nf = xa_air_opt_rebuild_fn(fn, b1);
-        return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(nf));
+        [[maybe_unused]] const auto _x_th_3 = xa_air_opt_rebuild_fn(fn, _x_th_2);
+        [[maybe_unused]] const auto _x_th_4 = xa_air_opt_l_fn_core(_x_th_3);
+        return xa_air_opt_l_cfg_dce(_x_th_4);
       }
     }
   }
@@ -8949,47 +8895,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     } else {
       return xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, al_head(r)));
     }
-  }
-}
-
-/// Direct AIR-L text wrapper for `xa-air-opt-r18-post-r10-len-data` (tags functions `mod-local` like `xa-air-r7m-dead-ptw-text`).
-[[nodiscard]] std::string xa_air_opt_r18_prop_len_text(std::string txt) {
-  const auto pr = xa_air_parse_str(txt);
-  if (al_is_null(al_head(pr))) {
-    throw std::runtime_error(al_str(al_tail(pr)));
-  } else {
-    const auto m = al_tail(pr);
-    const auto fns = xa_air_r7m_tag_ml(xa_air_mod_funcs(m), nullptr);
-    const auto out = xa_air_opt_r18_post_r10_len_data(fns, xa_air_mod_data(m));
-    return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), out, xa_air_mod_attrs(m)));
-  }
-}
-
-/// Direct AIR-L text wrapper for `xa-air-opt-r17-post-mod-fn` (used by R17/R18 unit tests).
-[[nodiscard]] std::string xa_air_opt_r17_post_mod_text(std::string txt) {
-  const auto pr = xa_air_parse_str(txt);
-  if (al_is_null(al_head(pr))) {
-    throw std::runtime_error(al_str(al_tail(pr)));
-  } else {
-    const auto m = al_tail(pr);
-    const auto fns = xa_air_mod_funcs(m);
-    return xa_air_print_mod(
-      xa_air_mk_mod(
-        xa_air_mod_name(m),
-        xa_air_mod_data(m),
-        xa_air_r17_map_fns(fns, nullptr),
-        xa_air_mod_attrs(m)
-      )
-    );
-  }
-}
-
-// local
-[[nodiscard]] AlVal xa_air_r17_map_fns(auto fns, auto acc) {
-  if (al_is_null(fns)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_r17_map_fns(al_tail(fns), al_cons(xa_air_opt_r17_post_mod_fn(al_head(fns)), acc));
   }
 }
 

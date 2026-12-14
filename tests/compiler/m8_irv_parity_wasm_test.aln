@@ -5,6 +5,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Print one test result line and return 0 on pass, 1 on failure.
 (def- report ((ok bool) (label str) (detail str)) -> i64 !io
@@ -149,7 +150,7 @@
              (f4 (report (and (fx= (vec-ref r4 0) 0) (fx= (vec-ref r4b 0) 0))
                          "wasm32-web -O2 --verify-ir & --wasm-import-memory --verify-ir compile"
                          (cat (vec-ref r4 2) " " (vec-ref r4b 2))))
-             (rs (sh/exec-cmd (list comp "--call" "xa-be-wasm-verify-bin-selftest-cli") ""))
+             (rs (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-verify-bin-selftest-cli") ""))
              (f5 (report (and (fx= (vec-ref rs 0) 0) (s/contains (vec-ref rs 1) "[PASS]"))
                          "xa-be-wasm-verify-bin positive + 26 binary/feature mutants + shadow-frame caps"
                          (cat (vec-ref rs 1) (vec-ref rs 2))))

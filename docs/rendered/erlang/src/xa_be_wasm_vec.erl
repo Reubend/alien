@@ -1,10 +1,6 @@
-% [Alien pure view (erlang) | 190 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 185 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_wasm_vec_ready_p/0, xa_be_wasm_emit_fma/5, xa_be_wasm_emit_f16/5, xa_be_wasm_emit_vfma/4, xa_be_wasm_emit_vf16/5, xa_be_wasm_has_v128_local_p/1, xa_be_wasm_fn_has_sdot_p/3, xa_be_wasm_emit_vsdot/4, xa_be_wasm_sdot_fixture_bytes/1, xa_be_wasm_sdot_fixture_cli/0, xa_be_wasm_mem_plan/4, xa_be_wasm_init_heap_pages/1, xa_be_wasm_env_import_p/2, xa_be_wasm_scan_rec_body/5, xa_be_wasm_scan_recs/6, xa_be_wasm_split_data_blocks/6, xa_be_wasm_flatten_live_blks/3, xa_be_wasm_dedup_loop/5, xa_be_wasm_layout_data_shaken/5, xa_obj_shake_user_lmod_pair/7, xa_be_wasm_shake_user_lmod/6, xa_be_wasm_analyze_caps/5, xa_be_wasm_gen_init_program_diet/3, xa_be_wasm_prune_fn/1, xa_be_wasm_build_trees/5, xa_be_wasm_tree_of/2, xa_be_wasm_push_alu/6, xa_be_wasm_lh_match_v128/12, xa_be_wasm_mcu_marshals_nogc_p/2, xa_be_wasm_exp_nogc_int_p/1, xa_be_wasm_exps_scalar_only_p/1, xa_be_wasm_fns_no_high_tc_p/1, xa_be_wasm_mcu_cand_p/7, xa_be_wasm_shadow_lo_mc/1, xa_be_wasm_shadow_soft_mc/1, xa_be_wasm_mcu_exp_params/4, xa_be_wasm_init_sync_memlim/2, xa_be_wasm_gen_export_mcu/7, xa_be_wasm_dtree_to_switch_fn/1, xa_be_wasm_g_leaf_err/0, xa_be_wasm_msg_i64ovf/0, xa_be_wasm_lasterr_append_vec/5, xa_be_wasm_last_error_body/1, xa_be_wasm_leaf_cold_body/1, xa_be_wasm_prep_leaf_mod/3, xa_be_wasm_index_wleaf_recs/2, xa_be_wasm_init_ffi_arena/2, xa_be_wasm_save_state/3, xa_be_wasm_build_rt_checked/10, xa_be_wasm_mc_nogrow/1, xa_be_wasm_nogrow_set/1]).
-
-%% Keep the scaffolding readiness query until all SIMD128 lowering has moved to this shard.
-xa_be_wasm_vec_ready_p() ->
-    nil.
+-export([xa_be_wasm_emit_fma/5, xa_be_wasm_emit_f16/5, xa_be_wasm_emit_vfma/4, xa_be_wasm_emit_vf16/5, xa_be_wasm_has_v128_local_p/1, xa_be_wasm_fn_has_sdot_p/3, xa_be_wasm_emit_vsdot/4, xa_be_wasm_mem_plan/4, xa_be_wasm_init_heap_pages/1, xa_be_wasm_env_import_p/2, xa_be_wasm_scan_rec_body/5, xa_be_wasm_scan_recs/6, xa_be_wasm_split_data_blocks/6, xa_be_wasm_flatten_live_blks/3, xa_be_wasm_dedup_loop/5, xa_be_wasm_layout_data_shaken/5, xa_obj_shake_user_lmod_pair/7, xa_be_wasm_shake_user_lmod/6, xa_be_wasm_analyze_caps/5, xa_be_wasm_gen_init_program_diet/3, xa_be_wasm_prune_fn/1, xa_be_wasm_build_trees/5, xa_be_wasm_tree_of/2, xa_be_wasm_push_alu/6, xa_be_wasm_lh_match_v128/12, xa_be_wasm_mcu_marshals_nogc_p/2, xa_be_wasm_exp_nogc_int_p/1, xa_be_wasm_exps_scalar_only_p/1, xa_be_wasm_fns_no_high_tc_p/1, xa_be_wasm_mcu_cand_p/7, xa_be_wasm_shadow_lo_mc/1, xa_be_wasm_shadow_soft_mc/1, xa_be_wasm_mcu_exp_params/4, xa_be_wasm_init_sync_memlim/2, xa_be_wasm_gen_export_mcu/7, xa_be_wasm_dtree_to_switch_fn/1, xa_be_wasm_g_leaf_err/0, xa_be_wasm_msg_i64ovf/0, xa_be_wasm_lasterr_append_vec/5, xa_be_wasm_last_error_body/1, xa_be_wasm_leaf_cold_body/1, xa_be_wasm_prep_leaf_mod/3, xa_be_wasm_index_wleaf_recs/2, xa_be_wasm_init_ffi_arena/2, xa_be_wasm_save_state/3, xa_be_wasm_build_rt_checked/10, xa_be_wasm_mc_nogrow/1, xa_be_wasm_nogrow_set/1]).
 
 %% Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation.
 % local
@@ -245,92 +241,6 @@ xa_be_wasm_emit_vsdot(Ins, Fx, Mc, Acc) ->
             ),
             al_cons(xa_be_wasm_set(D0, 123, Fx, xa_obj_wasm_simd(174, xa_obj_wasm_simd(174, Od))), al_cdr(R0_1))
     end.
-
-%% Lower one zero-argument AIR-L SIMD test body with the ordinary function encoder and memory-check stub.
-xa_be_wasm_sdot_fixture_bytes(Src) ->
-    Parsed = xa_air_parse_str(Src),
-    M = case al_truthy(xa_air_err_p(Parsed)) of
-        true -> error(al_cdr(Parsed));
-        false -> al_cdr(Parsed)
-    end,
-    Ok = xa_air_verify_mod_opts(M, true),
-    Fns = case al_truthy(al_car(Ok)) of
-        true -> xa_air_mod_funcs(M);
-        false -> error(xa_air_drv_join_errs(al_nth(1, Ok), ""))
-    end,
-    Infos = al_put(al_put(al_put(#{}, "rt_wasm_oob_trap", [0]), "rt_wasm_stack_trap", [0]), "__wasm_chk16_off", [2]),
-    Mc = al_put(al_put(#{}, "nogc", #{}), "fns", Infos),
-    Chk = al_nth(1, xa_be_wasm_stub_body("__wasm_chk16_off", Mc)),
-    xa_obj_wasm_emit(
-        [
-            al_cons(types, [[nil, [126]], [nil, nil], [[126, 126], [127]]]),
-            al_cons(imports, [["host", "trap", 1], ["host", "unused", 1]]),
-            [funcs | [[2, nil, lists:reverse(Chk)], xa_be_wasm_simd_fn(al_car(Fns), 0, 0, Mc)]],
-            al_cons(memory, [19, 19]),
-            al_cons(globals, xa_be_wasm_globals(1245184, 0, 0, Mc)),
-            al_cons(exports, [["check", 0, 3], ["memory", 2, 0]])
-        ]
-    ).
-
-%% Use the production shaker and emitter for raw SIMD tests that require exact runtime fallbacks.
-% local
-% !caps: (!io !fs-ro !exec !try !jit)
-xa_be_wasm_fpx_fixture_bytes(Src) ->
-    Parsed = xa_air_parse_str(Src),
-    Raw = case al_truthy(xa_air_err_p(Parsed)) of
-        true -> error(al_cdr(Parsed));
-        false -> al_cdr(Parsed)
-    end,
-    Verified = xa_air_m4b_require_verified(xa_air_verify_mod_opts(Raw, true)),
-    Td = xa_tgt_lookup("wasm32-unknown-unknown"),
-    P = xa_obj_prep_lmod(
-        [['extern-c', dummy, "dummy", nil, '->', i64], [def, noop, nil, '!ffi', [dummy]]],
-        Td,
-        nil,
-        "",
-        nil,
-        nil,
-        "all",
-        true,
-        nil,
-        nil,
-        nil,
-        nil
-    ),
-    Prepared = al_nth(1, P),
-    M = xa_air_mk_mod(
-        "fixture",
-        xa_air_mod_data(Prepared),
-        xa_append_fast(xa_air_mod_funcs(Raw), xa_air_mod_funcs(Prepared)),
-        al_cons("privileged", xa_air_mod_attrs(Prepared))
-    ),
-    xa_be_wasm_compile_mod(
-        al_nth(0, P),
-        M,
-        al_nth(2, P),
-        al_nth(3, P),
-        al_nth(4, P),
-        nil,
-        "",
-        nil,
-        al_nth(6, P),
-        Td,
-        65536
-    ).
-
-%% Write the signed-dot encoding fixture or a full-runtime FP regression fixture.
-% !caps: (!io !fs !exec !try !jit)
-xa_be_wasm_sdot_fixture_cli() ->
-    Args = xa_obj_cli_after_dd(sys_argv()),
-    Src = read_file(al_car(Args)),
-    xa_obj_write_file(
-        al_nth(1, Args),
-        case al_truthy(al_nth(2, Args)) of
-            true -> xa_be_wasm_fpx_fixture_bytes(Src);
-            false -> xa_be_wasm_sdot_fixture_bytes(Src)
-        end
-    ),
-    0.
 
 %% Resolve and validate wasm32 linear-memory limits and import mode, returning `(list init-pages max-pages import-p)`.
 %% The maximum must hold the static image plus the startup heap (xa-be-wasm-init-heap-pages), and an imported memory
@@ -4225,7 +4135,7 @@ xa_be_wasm_fold_mul2k1_fn(Fn) ->
             N = al_len(Insts),
             Uc = al_cdr(xa_be_leaf_ut_scan_insts(Insts, 0, N, #{}, #{})),
             Ni = xa_air_list_to_vec(xa_be_wasm_fold_mul2k1_insts(Insts, 0, N, #{}, Uc, nil)),
-            Nblk = xa_air_mk_blk(
+            _Th1 = xa_air_mk_blk(
                 0,
                 xa_air_blk_name(Blk),
                 xa_air_blk_params(Blk),
@@ -4233,8 +4143,10 @@ xa_be_wasm_fold_mul2k1_fn(Fn) ->
                 xa_air_blk_term(Blk),
                 xa_air_blk_attrs(Blk)
             ),
-            Nblks = xa_air_list_to_vec([Nblk]),
-            xa_air_opt_dce_fn(xa_air_opt_rebuild_fn(Fn, Nblks))
+            _Th2 = [_Th1],
+            _Th3 = xa_air_list_to_vec(_Th2),
+            _Th4 = xa_air_opt_rebuild_fn(Fn, _Th3),
+            xa_air_opt_dce_fn(_Th4)
     end.
 
 %% True when every operand in `as` is a pure scalar (`var`, `imm-i`, `type`, or `blk-ref`) with zero data/global refs.
@@ -4478,11 +4390,6 @@ xa_be_wasm_leaf_i64_or_k(Ps, I, Seen, Kloc, Acc) ->
                 false -> xa_be_wasm_leaf_i64_or_k(al_cdr(Ps), al_wrap((I + 1)), Seen, Kloc, Acc)
             end
     end.
-
-%% Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params onto `acc`; returns `(cons has-chk acc)`.
-% local
-xa_be_wasm_leaf_i64_or(Ps, I, Seen, Acc) ->
-    xa_be_wasm_leaf_i64_or_k(Ps, I, Seen, -1, Acc).
 
 % local
 xa_be_wasm_leaf_u64_or(Ps, I, HasI32, Acc) ->

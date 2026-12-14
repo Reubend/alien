@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 79 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 78 fns, 0 structs | 6 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -538,12 +538,6 @@ pub fn xa_dwo_cu_info(fs: Val, name: Val, comp_dir: Val, ranges_off: Val, line_o
         al_at(dies, 1),
         append(head_rels, al_at(dies, 2))
     ]
-}
-
-/// One compile unit at `.debug_info` offset `base` with optional parameter map `pm`.
-pub fn xa_dwo_cu_info_pm(fs: Val, name: Val, comp_dir: Val, ranges_off: Val, line_off: Val, base: Val, pm: Val) -> Val {
-    let r = xa_dwo_cu_info(fs, name, comp_dir, ranges_off, line_off, base, (if pm.is_none() { None } else { vec![pm, None, None, None, "", None, None] }), xa_dw_strtab_new());
-    cons(al_at(r, 0), al_at(r, 2))
 }
 
 /// Line-program rows with relocations: like `xa-dw-line-rows`, tracking byte position `pos` so every sequence

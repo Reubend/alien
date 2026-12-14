@@ -377,10 +377,6 @@
         (t
          (list '__xa_mod_priv_meta pm (list 'quote aliases)))))))
 
-;; Write privacy and optional vector aliases only in the authenticated XME payload, never ordinary source text.
-(def xa-mod-privmeta-src (privmap aliases)
-  (xa-mod-privmeta-src-ex privmap aliases nil))
-
 ;; `((name . owner) ...)` of a privacy map, in canonical key order.
 (def xa-mod-priv-alist (ks privmap acc)
   (if (null ks)

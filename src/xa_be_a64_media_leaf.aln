@@ -1370,29 +1370,6 @@
     (cons '(add-i 12 12 1)) (cons '(cmp-r 12 3)) (cons '(bcond "lo" ".Lr5a_ps_tmc"))
     (cons '(add-r 6 6 2)) (cons '(add-i 7 7 1)) (cons '(cmp-r 7 3)) (cons '(bcond "lo" ".Lr5a_ps_tmr")) (cons '(ret))))
 
-;; Helper emitting 1-row 4-byte store of `(r0 | r1<<8 | r2<<16 | r3<<24)` to [x1 + row*x2] for AArch64 4x4 VP8 pred.
-(def- xa-r5a-p4-strow (r0 r1 r2 r3 row acc)
-  (let ((a1 (->> acc
-              (cons (list 'orr-r-lsl 15 r0 r1 8))
-              (cons (list 'orr-r-lsl 15 15 r2 16))
-              (cons (list 'orr-r-lsl 15 15 r3 24)))))
-    (if (= row 0)
-      (cons '(str-w 15 1 0) a1)
-      (cons '(str-w 15 1 0) (cons '(add-r 1 1 2) a1)))))
-
-;; Helper computing avg2(b[i], b[j]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-(def- xa-r5a-p4-a2 (rd i j acc)
-  (->> acc
-    (cons (list 'ldr-b rd 31 i)) (cons (list 'ldr-b 14 31 j))
-    (cons (list 'add-r rd rd 14)) (cons (list 'add-i rd rd 1)) (cons (list 'ubfm rd rd 1 63))))
-
-;; Helper computing avg3(b[i], b[j], b[k]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-(def- xa-r5a-p4-a3 (rd i j k acc)
-  (->> acc
-    (cons (list 'ldr-b rd 31 i)) (cons (list 'ldr-b 14 31 j)) (cons (list 'ldr-b 15 31 k))
-    (cons (list 'add-r-lsl rd rd 14 1)) (cons (list 'add-r rd rd 15))
-    (cons (list 'add-i rd rd 2)) (cons (list 'ubfm rd rd 2 63))))
-
 ;; Emit exact RFC 6386 4x4 VP8 intra predictor `.Lr5a_p4(x0=mode, x1=dst, x2=stride, x3=flags)` part A: border + modes 0..4!
 (def- xa-r5a-vp8-pred4x4-a (acc)
   (->> acc

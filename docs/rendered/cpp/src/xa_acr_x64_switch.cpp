@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 19 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 5 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -183,76 +183,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else { (void)xs; return {}; }
 }
 inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
-
-/// Return the byte size of the suspended context frame saved on the stack by rt_acr_ctx_switch.
-[[nodiscard]] AlVal xa_acr_x64_frame_bytes() {
-  return int64_t{56};
-}
-
-/// Return the total byte size reserved below stack_top for a fresh synthesized context frame.
-[[nodiscard]] AlVal xa_acr_x64_init_frame_bytes() {
-  return int64_t{72};
-}
-
-/// Return the byte offset of saved r15 from saved_rsp.
-[[nodiscard]] AlVal xa_acr_x64_saved_r15_off() {
-  return int64_t{0};
-}
-
-/// Return the byte offset of saved r14 from saved_rsp.
-[[nodiscard]] AlVal xa_acr_x64_saved_r14_off() {
-  return int64_t{8};
-}
-
-/// Return the byte offset of saved r13 (heap-limit) from saved_rsp.
-[[nodiscard]] AlVal xa_acr_x64_saved_r13_off() {
-  return int64_t{16};
-}
-
-/// Return the byte offset of saved r12 (heap-ptr) from saved_rsp.
-[[nodiscard]] AlVal xa_acr_x64_saved_r12_off() {
-  return int64_t{24};
-}
-
-/// Return the byte offset of saved rbx from saved_rsp.
-[[nodiscard]] AlVal xa_acr_x64_saved_rbx_off() {
-  return int64_t{32};
-}
-
-/// Return the byte offset of saved rbp from saved_rsp.
-[[nodiscard]] AlVal xa_acr_x64_saved_rbp_off() {
-  return int64_t{40};
-}
-
-/// Return the byte offset of saved rip from saved_rsp.
-[[nodiscard]] AlVal xa_acr_x64_saved_rip_off() {
-  return int64_t{48};
-}
-
-/// Return the canonical Alien tagged nil value (7) seeded into fresh context root registers.
-[[nodiscard]] AlVal xa_acr_x64_nil_val() {
-  return int64_t{7};
-}
-
-/// Return the Linux x86-64 SYS_arch_prctl syscall number (158).
-[[nodiscard]] AlVal xa_acr_x64_sys_arch_prctl() {
-  return int64_t{158};
-}
-
-/// Return the Linux x86-64 ARCH_SET_GS subcode (0x1001 = 4097).
-[[nodiscard]] AlVal xa_acr_x64_arch_set_gs() {
-  return int64_t{4097};
-}
-
-/// Return the deterministic process exit code (125) on rt_acr_ctx_switch contract or ARCH_SET_GS failure.
-[[nodiscard]] AlVal xa_acr_x64_fail_exit_code() {
-  return int64_t{125};
-}
-
-/// Return the deterministic process exit code (124) if a green context entry function illegally returns.
-[[nodiscard]] AlVal xa_acr_x64_tramp_exit_code() {
-  return int64_t{124};
-}
 
 /// Return the 5-byte machine encoding of `wrgsbase rdx` (F3 48 0F AE DA).
 // local

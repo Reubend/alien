@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 230 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 227 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -928,11 +928,6 @@ fn xa_be_a64_peep_post_loop_ex(xs: Val, ref_m: Val, flag_m: Val, back_m: Val, x1
             xa_be_a64_peep_post_loop_ex(rest, ref_m, flag_m, back_m, x16_ok_p, xa_be_a64_peep_post_cp_step(ins, copy_m), cons(ins, acc), chg)
         }
     }
-}
-
-/// Backward-compatible wrapper around `xa-be-a64-peep-post-loop-ex`.
-pub fn xa_be_a64_peep_post_loop(xs: Val, flag_m: Val, acc: Val) -> Val {
-    tail(xa_be_a64_peep_post_loop_ex(xs, None, flag_m, HashMap::new(), None, None, acc, None))
 }
 
 /// True when `xs` holds any late branch, compare, bit-test, `adds`/`subs`, `mul-add`, or shift-ALU opportunity.
@@ -2999,17 +2994,6 @@ pub fn xa_be_a64_ev_br_in_p(iv: Val, s: Val, e: Val) -> Val {
     }
 }
 
-/// First index of iv[s, e) with opcode `op`, or -1.
-pub fn xa_be_a64_own_op_in(iv: Val, op: Val, s: Val, e: Val) -> Val {
-    if (s >= e) {
-        -1
-    } else if al_eq(head(al_at(iv, s)), op) {
-        s
-    } else {
-        xa_be_a64_own_op_in(iv, op, al_wrap((s + 1)), e)
-    }
-}
-
 /// Owners `ds` (marked by xa-be-a64-ev-mark-dups) with each duplicate extended over the unowned branches right after
 /// it (`ms`: the owners before marking; no label between: the branches a pass appended to its copy), on `acc` (`pd`: the
 /// duplicate the open copy continues).
@@ -3549,17 +3533,6 @@ pub fn xa_be_a64_ev_same_run(dv: Val, j: Val, n: Val, o: Val) -> Val {
         j
     } else {
         xa_be_a64_ev_same_run(dv, al_wrap((j + 1)), n, o)
-    }
-}
-
-/// Owner in `bv` of the nearest non-label instruction from `j` stepping by `d` (-1 or 1), or nil past either end.
-pub fn xa_be_a64_ev_nonlbl_owner(iv: Val, bv: Val, j: Val, d: Val) -> Val {
-    if ((j < 0) || (j >= bv.len())) {
-        None
-    } else if al_eq(head(al_at(iv, j)), sym("lbl")) {
-        xa_be_a64_ev_nonlbl_owner(iv, bv, al_wrap((j + d)), d)
-    } else {
-        al_at(bv, j)
     }
 }
 

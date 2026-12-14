@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 190 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 185 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -42,10 +42,6 @@ def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vector
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Keep the scaffolding readiness query until all SIMD128 lowering has moved to this shard.
-def xa_be_wasm_vec_ready_p():
-    return None
 
 # Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation.
 # local
@@ -236,91 +232,6 @@ def xa_be_wasm_emit_vsdot(ins, fx, mc, acc):
         ev = xa_be_wasm_sdot_shuf_locals(tv0, tv1, [0, 1, 2, 3, 8, 9, 10, 11, 16, 17, 18, 19, 24, 25, 26, 27], head(r0))
         od = xa_be_wasm_sdot_shuf_locals(tv0, tv1, [4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31], ev)
         return cons(xa_be_wasm_set(d0, 123, fx, xa_obj_wasm_simd(174, xa_obj_wasm_simd(174, od))), tail(r0))
-
-# Lower one zero-argument AIR-L SIMD test body with the ordinary function encoder and memory-check stub.
-def xa_be_wasm_sdot_fixture_bytes(src):
-    parsed = xa_air_parse_str(src)
-    m = (raise_err(tail(parsed)) if al_truthy(xa_air_err_p(parsed)) else tail(parsed))
-    ok = xa_air_verify_mod_opts(m, True)
-    fns = (
-        xa_air_mod_funcs(m)
-        if al_truthy(head(ok))
-        else raise_err(xa_air_drv_join_errs(nth(1, ok), ""))
-    )
-    infos = map_put(map_put(map_put({}, "rt_wasm_oob_trap", [0]), "rt_wasm_stack_trap", [0]), "__wasm_chk16_off", [2])
-    mc = map_put(map_put({}, "nogc", {}), "fns", infos)
-    chk = nth(1, xa_be_wasm_stub_body("__wasm_chk16_off", mc))
-    return xa_obj_wasm_emit(
-        [
-            cons(sym("types"), [[None, [126]], [None, None], [[126, 126], [127]]]),
-            cons(sym("imports"), [["host", "trap", 1], ["host", "unused", 1]]),
-            cons(sym("funcs"), [[2, None, reverse(chk)], xa_be_wasm_simd_fn(head(fns), 0, 0, mc)]),
-            cons(sym("memory"), [19, 19]),
-            cons(sym("globals"), xa_be_wasm_globals(1245184, 0, 0, mc)),
-            cons(sym("exports"), [["check", 0, 3], ["memory", 2, 0]])
-        ]
-    )
-
-# Use the production shaker and emitter for raw SIMD tests that require exact runtime fallbacks.
-# local
-# !caps: (!io !fs-ro !exec !try !jit)
-def xa_be_wasm_fpx_fixture_bytes(src):
-    parsed = xa_air_parse_str(src)
-    raw = (raise_err(tail(parsed)) if al_truthy(xa_air_err_p(parsed)) else tail(parsed))
-    verified = xa_air_m4b_require_verified(xa_air_verify_mod_opts(raw, True))
-    td = xa_tgt_lookup("wasm32-unknown-unknown")
-    p = xa_obj_prep_lmod(
-        [
-            [sym("extern-c"), sym("dummy"), "dummy", None, sym("->"), sym("i64")],
-            [sym("def"), sym("noop"), None, sym("!ffi"), [sym("dummy")]]
-        ],
-        td,
-        None,
-        "",
-        None,
-        None,
-        "all",
-        True,
-        None,
-        None,
-        None,
-        None
-    )
-    prepared = nth(1, p)
-    m = xa_air_mk_mod(
-        "fixture",
-        xa_air_mod_data(prepared),
-        xa_append_fast(xa_air_mod_funcs(raw), xa_air_mod_funcs(prepared)),
-        cons("privileged", xa_air_mod_attrs(prepared))
-    )
-    return xa_be_wasm_compile_mod(
-        nth(0, p),
-        m,
-        nth(2, p),
-        nth(3, p),
-        nth(4, p),
-        None,
-        "",
-        None,
-        nth(6, p),
-        td,
-        65536
-    )
-
-# Write the signed-dot encoding fixture or a full-runtime FP regression fixture.
-# !caps: (!io !fs !exec !try !jit)
-def xa_be_wasm_sdot_fixture_cli():
-    args = xa_obj_cli_after_dd(sys_argv())
-    src = read_file(head(args))
-    xa_obj_write_file(
-        nth(1, args),
-        (
-            xa_be_wasm_fpx_fixture_bytes(src)
-            if al_truthy(nth(2, args))
-            else xa_be_wasm_sdot_fixture_bytes(src)
-        )
-    )
-    return 0
 
 # Resolve and validate wasm32 linear-memory limits and import mode, returning `(list init-pages max-pages import-p)`.
 # The maximum must hold the static image plus the startup heap (xa-be-wasm-init-heap-pages), and an imported memory
@@ -3572,7 +3483,7 @@ def xa_be_wasm_fold_mul2k1_fn(fn):
         n = al_len(insts)
         uc = tail(xa_be_leaf_ut_scan_insts(insts, 0, n, {}, {}))
         ni = xa_air_list_to_vec(xa_be_wasm_fold_mul2k1_insts(insts, 0, n, {}, uc, None))
-        nblk = xa_air_mk_blk(
+        __th_1 = xa_air_mk_blk(
             0,
             xa_air_blk_name(blk),
             xa_air_blk_params(blk),
@@ -3580,8 +3491,10 @@ def xa_be_wasm_fold_mul2k1_fn(fn):
             xa_air_blk_term(blk),
             xa_air_blk_attrs(blk)
         )
-        nblks = xa_air_list_to_vec([nblk])
-        return xa_air_opt_dce_fn(xa_air_opt_rebuild_fn(fn, nblks))
+        __th_2 = [__th_1]
+        __th_3 = xa_air_list_to_vec(__th_2)
+        __th_4 = xa_air_opt_rebuild_fn(fn, __th_3)
+        return xa_air_opt_dce_fn(__th_4)
 
 # True when every operand in `as` is a pure scalar (`var`, `imm-i`, `type`, or `blk-ref`) with zero data/global refs.
 # local
@@ -3826,11 +3739,6 @@ def xa_be_wasm_leaf_i64_or_k(ps, i, seen, kloc, acc):
             return xa_be_wasm_leaf_i64_or_k(tail(ps), al_wrap((i + 1)), True, kloc, (cons(132, a1) if al_truthy(seen) else a1))
         else:
             return xa_be_wasm_leaf_i64_or_k(tail(ps), al_wrap((i + 1)), seen, kloc, acc)
-
-# Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params onto `acc`; returns `(cons has-chk acc)`.
-# local
-def xa_be_wasm_leaf_i64_or(ps, i, seen, acc):
-    return xa_be_wasm_leaf_i64_or_k(ps, i, seen, -1, acc)
 
 # local
 def xa_be_wasm_leaf_u64_or(ps, i, has_i32, acc):

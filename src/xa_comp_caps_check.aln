@@ -1566,11 +1566,6 @@
         t)
       (xa-uq-check-funs-fast names funs utbl globs stypes saw-hasu hasu-map upset))))
 
-;; Runs affine/linear uniqueness and `with-arena` purity checking on every function body, verifying `!T`
-;; return annotations.
-(def xa-uq-check-funs-loop (names funs utbl globs stypes)
-  (xa-uq-check-funs-par names funs utbl globs stypes t))
-
 ;; Runs affine/linear uniqueness and `with-arena` purity checking across top-level expressions.
 (def xa-uq-check-tops-loop (tops funs utbl globs stypes dead uid)
   (if (null tops)

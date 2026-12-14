@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 188 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 178 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -568,29 +568,6 @@ def xa_air_opt_h_op_shr1_p(opnd, shr1_m):
         if al_eq(xa_air_v_op_tag(opnd), sym("var"))
         else None
     )
-
-# Intersects two string-keyed maps, retaining only keys present in both with equal values.
-def xa_air_opt_h_inter_sb_loop(keys, m1, m2, acc):
-    if (keys is None):
-        return acc
-    else:
-        k = head(keys)
-        h1 = xa_sb_get(k, m1)
-        h2 = xa_sb_get(k, m2)
-        if ((not (h1 is None)) and (not (h2 is None)) and al_equal(tail(h1), tail(h2))):
-            return xa_air_opt_h_inter_sb_loop(tail(keys), m1, m2, map_put(acc, k, tail(h1)))
-        else:
-            return xa_air_opt_h_inter_sb_loop(tail(keys), m1, m2, acc)
-
-# Intersects two metadata maps (cint-m or shr1-m) at a CFG join, bailing out above xa-air-opt-join-limit.
-def xa_air_opt_h_inter_sb(m1, m2):
-    if (al_num_eq(al_len(m1), 0) or
-        al_num_eq(al_len(m2), 0) or
-        (al_len(m1) > xa_air_opt_join_limit()) or
-        (al_len(m2) > xa_air_opt_join_limit())):
-        return {}
-    else:
-        return xa_air_opt_h_inter_sb_loop(map_keys(m1), m1, m2, {})
 
 # Intersects (cint-m . shr1-m) fixnum-range metadata pairs across all reachable predecessors.
 def xa_air_opt_h_inter_preds_meta(rpreds, exits, cur):
@@ -1636,10 +1613,6 @@ def xa_air_opt_h_facts_with_rpo_mv(blocks, blkidx, mv_m):
     else:
         return xa_air_opt_h_facts_multi(blocks, blkidx, nb, mv_m)
 
-# Executes AIR-H fact propagation and guard elimination over a block vector and applies deferred substs.
-def xa_air_opt_h_facts_with_rpo(blocks, blkidx):
-    return xa_air_opt_h_facts_with_rpo_mv(blocks, blkidx, None)
-
 # Propagate facts where multiple blocks can contribute incoming facts or exceptional edges.
 # local
 def xa_air_opt_h_facts_multi(blocks, blkidx, nb: int, mv_m):
@@ -1689,19 +1662,6 @@ def xa_air_opt_h_facts_multi(blocks, blkidx, nb: int, mv_m):
         ]
     else:
         return [blocks, None, rpo_pair]
-
-# Runs AIR-H fact propagation over raw block arrays and returns `(blocks . changed-p)`.
-def xa_air_opt_h_facts_core(blocks, blkidx):
-    r = xa_air_opt_h_facts_with_rpo(blocks, blkidx)
-    return cons(nth(0, r), nth(1, r))
-
-# Standalone AIR-H fact-propagation and redundant-check elimination pass on a function.
-def xa_air_opt_h_facts(fn):
-    r = xa_air_opt_h_facts_core(xa_air_fn_blocks(fn), xa_air_fn_blkidx(fn))
-    if (tail(r) is None):
-        return fn
-    else:
-        return xa_air_opt_rebuild_fn(fn, head(r))
 
 # H-level Constant Folding & Branch Simplification
 # Resolves an AIR-H operand to a tagged constant (nil, case-folded sym, or 61-bit fix) from immediates or cval-m.
@@ -1994,11 +1954,6 @@ def xa_air_opt_h_cfold(fn):
         return fn
     else:
         return xa_air_opt_rebuild_fn(fn, head(r))
-
-# H-level DCE & unreachable block pruning
-# Prunes CFG-unreachable blocks and runs reverse-RPO effect-safe DCE on an AIR-H function.
-def xa_air_opt_h_dce(fn):
-    return xa_air_opt_dce_fn(xa_air_opt_prune_unreachable(fn))
 
 # Bounded Leaf Inliner at AIR-H
 # True when `fn` carries a wproof-pinned or finalized attribute that inlining must never inline or mutate.
@@ -3770,18 +3725,6 @@ def xa_air_opt_h_tc_devirt_fn(fn, cand_map):
         else:
             return xa_air_opt_rebuild_fn(fn, nth(0, dr))
 
-# Devirt every function in the module list before the main inliner runs, preserving list identity when unchanged.
-def xa_air_opt_h_tc_devirt_fns_loop(fns, orig, cand_map, acc, chg):
-    if (fns is None):
-        if al_truthy(chg):
-            return reverse(acc)
-        else:
-            return orig
-    else:
-        fn = head(fns)
-        nfn = xa_air_opt_h_tc_devirt_fn(fn, cand_map)
-        return xa_air_opt_h_tc_devirt_fns_loop(tail(fns), orig, cand_map, cons(nfn, acc), (chg if al_truthy(chg) else al_bool((not al_eq(nfn, fn)))))
-
 # At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
 # local
 def xa_air_opt_h_inline_fold_one(fn):
@@ -4046,13 +3989,6 @@ def xa_air_opt_h_known_clo_targets(funcs, targets):
             else targets
         ))
 
-# Apply static dispatch before inlining so newly direct calls can also be spliced.
-def xa_air_opt_h_known_clo_fns(funcs, targets, acc):
-    if (funcs is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_h_known_clo_fns(tail(funcs), targets, cons(xa_air_opt_h_known_clo_fn(head(funcs), targets), acc))
-
 # Specialize static closures among local AIR-H definitions.
 def xa_air_opt_h_known_clo_local(funcs):
     targets = xa_air_opt_h_known_clo_targets(funcs, {})
@@ -4264,18 +4200,6 @@ def xa_air_opt_h_fn_with_literals(fn, literals):
         return xa_air_opt_rebuild_fn_bi(fn, head(dr), nth(1, pr))
     else:
         return fn
-
-# Optimizes an isolated function (after `-O2` SROA) without information about the module's data declarations.
-def xa_air_opt_h_fn(fn):
-    return xa_air_opt_h_fn_with_literals(xa_air_opt_sroa_fn(fn), None)
-
-# Further AIR-H fact rounds over a CFG that the first round threaded, folded or pruned: a join that lost predecessors
-# gives its parameters the facts of the remaining edge arguments, so type tests that only now became decidable fold,
-# and cfold, pruning and DCE drop their dead tag-dispatch blocks (whose header or field loads on a now statically known
-# kind the AIR verifier rejects). Returns (blocks . changed).
-def xa_air_opt_h_refold(blocks, blkidx):
-    r = xa_air_opt_h_refold_loop(blocks, blkidx, al_wrap((al_len(blocks) + 2)), None, None, None)
-    return cons(nth(0, r), nth(1, r))
 
 # One refold round (facts, cfold, pruning, DCE), repeated while its cfold turns a `br` into a `jump` (pruning only
 # follows such a fold): a join that fold strips of a predecessor gets its new facts from the next round's fact pass.

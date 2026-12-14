@@ -827,11 +827,6 @@
                       last-def)))
           (xa-dws-match-ir-ex (cdr xs) dm1 vm a64 (fx+ seq 1) (cons (cons ins info) acc) ld1))))))
 
-;; Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-(def xa-dws-match-ir (xs dm vm a64 seq acc last-def)
-  (let ((r (xa-dws-match-ir-ex xs dm vm a64 seq acc last-def)))
-    (cons (nth 0 r) (nth 1 r))))
-
 ;; Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
 (def xa-dws-a64-dst-reg (ins)
   (if (or (not (pairp ins)) (not (pairp (cdr ins))) (not (numberp (nth 1 ins))))
@@ -1000,10 +995,6 @@
     (let* ((vloc-m (if (null rlocs) nil (xa-dws-vloc-map rlocs (map))))
            (by-reg (xa-dws-a64-rem-by-reg (map-keys rem-dm) rem-dm vm last-def vloc-m a64 (map))))
       (if (fx= (map-len by-reg) 0) last-def (xa-dws-a64-fused-walk pairs by-reg nil 0 a64 last-def)))))
-
-;; Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
-(def xa-dws-a64-recover-fused (pairs rem-dm vm last-def)
-  (xa-dws-recover-fused pairs rem-dm vm last-def nil t))
 
 ;; Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).
 (def xa-dws-seq-vars (vnames vm last-def m)

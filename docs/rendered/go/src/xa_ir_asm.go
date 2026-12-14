@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 221 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2172,11 +2172,6 @@ func xaRex(w int64, r int64, x int64, b int64) int64 {
 // Encodes a 64-bit x86-64 REX.W (`0x48`) prefix byte with `R` and `B` high-register bits and `X=0`.
 func xaRexW1(rhi int64, bhi int64) int64 {
 	return (72 | (alWrap(alShl(rhi, 2)) | bhi))
-}
-
-// Encodes an x86-64 REX prefix byte with configurable `W`, `R`, and `B` bits and `X=0`.
-func xaRexRb(w int64, rhi int64, bhi int64) int64 {
-	return ((64 | alWrap(alShl(w, 3))) | (alWrap(alShl(rhi, 2)) | bhi))
 }
 
 // Encodes a 64-bit REX.W (`0x48`) prefix byte with only the `B` register-extension bit set.

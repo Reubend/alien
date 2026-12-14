@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 212 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 201 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -234,11 +234,6 @@ pub fn xa_ffi_atomic_param_type_valid_p(ty: Val) -> Val {
     )
 }
 
-/// Return true when `ty` is a valid FFI parameter type (atomic or structured `c-fn` callback).
-pub fn xa_ffi_param_type_valid_p(ty: Val) -> Val {
-    al_or(xa_ffi_atomic_param_type_valid_p(ty), || xa_ffi_c_fn_ty_p(ty))
-}
-
 /// Return true when `ty` is in the closed FFI return type subset (excludes `c-str` and `c-fn`).
 pub fn xa_ffi_ret_type_valid_p(ty: Val) -> Val {
     (
@@ -414,11 +409,6 @@ pub fn xa_ffi_parse_params_loop_opts(ps: Val, seen: Val, acc: Val, ctx: Val, all
             }
         }
     }
-}
-
-/// Parse and validate a typed FFI parameter list `((p0 ty0) ...)` into `((name . ffi-ty) ...)` (atomic types only).
-pub fn xa_ffi_parse_params_loop(ps: Val, seen: Val, acc: Val, ctx: Val) -> Val {
-    xa_ffi_parse_params_loop_opts(ps, seen, acc, ctx, None, None)
 }
 
 /// Return true when downcased name `low` is a special form, a definition or reader form, or a reserved keyword (`if`,
@@ -635,20 +625,6 @@ pub fn xa_ffi_parse_callback(form: Val) -> Val {
             } else {
                 vec![sym("ffi-callback"), afn_sym.to_string(), params, rty]
             }
-        }
-    }
-}
-
-/// Tail-recursively count GPR and FPR arguments in a typed FFI parameter list.
-pub fn xa_ffi_count_regs_loop(params: Val, gpr: Val, fpr: Val) -> Val {
-    if params.is_none() {
-        cons(gpr, fpr)
-    } else {
-        let ty = tail(head(params));
-        if al_truthy(&(xa_ffi_type_is_fpr_p(ty))) {
-            xa_ffi_count_regs_loop(tail(params), gpr, al_wrap((fpr + 1)))
-        } else {
-            xa_ffi_count_regs_loop(tail(params), al_wrap((gpr + 1)), fpr)
         }
     }
 }
@@ -1073,11 +1049,6 @@ pub fn xa_ffi_check_exp_params_loop_opts(ffi_ps: Val, norm_ps: Val, raw_ps: Val,
             panic!("{}", concat("FFI error in export-c ", concat(csym, concat(": parameter ", concat(idx.to_string(), concat(" of ", concat(afn, concat(" is incompatible with FFI type ", fty))))))));
         }
     }
-}
-
-/// Check every `(export-c ...)` parameter type against the target Alien function's normalized and raw types.
-pub fn xa_ffi_check_exp_params_loop(ffi_ps: Val, norm_ps: Val, raw_ps: Val, idx: Val, csym: Val, afn: Val) -> Val {
-    xa_ffi_check_exp_params_loop_opts(ffi_ps, norm_ps, raw_ps, idx, csym, afn, None)
 }
 
 /// Detect optional-arity markers even when parsed as ordinary parameter names.
@@ -1549,15 +1520,6 @@ pub fn xa_ffi_collect_callback_map(cmod: Val) -> Val {
     tail(xa_ffi_collect_callbacks_full(cmod))
 }
 
-/// Return the callback label for parsed callback `cb` from key map `cb-map`, or nil when unregistered.
-pub fn xa_ffi_cb_label_of(cb: Val, cb_map: Val) -> Val {
-    if cb_map.is_none() {
-        None
-    } else {
-        cb_map.get(xa_ffi_cb_sig_key(nth(1, cb), nth(2, cb), nth(3, cb)))
-    }
-}
-
 /// Convert internal `((name . ty) ...)` callback params into the frozen `((name ty) ...)` descriptor format.
 pub fn xa_ffi_cb_params_2list(ps: Val, acc: Val) -> Val {
     if ps.is_none() {
@@ -1594,11 +1556,6 @@ pub fn xa_ffi_check_cb_params_loop_opts(ffi_ps: Val, norm_ps: Val, raw_ps: Val, 
             panic!("{}", concat("FFI error in ffi-callback ", concat(afn, concat(": parameter ", concat(idx.to_string(), concat(" of ", concat(afn, concat(" is incompatible with FFI type ", fty))))))));
         }
     }
-}
-
-/// Check every callback parameter type against the target Alien function's normalized and raw parameter types.
-pub fn xa_ffi_check_cb_params_loop(ffi_ps: Val, norm_ps: Val, raw_ps: Val, idx: Val, afn: Val) -> Val {
-    xa_ffi_check_cb_params_loop_opts(ffi_ps, norm_ps, raw_ps, idx, afn, None)
 }
 
 /// Validate all collected callback descriptors against their target top-level Alien `def` functions.
@@ -2046,26 +2003,6 @@ pub fn xa_ffi_collect_decls(forms: Val) -> Val {
     xa_ffi_collect_decls_loop(forms, None, None)
 }
 
-/// Convert an ASCII string to uppercase for deterministic C header include guards.
-pub fn xa_ffi_upper_ascii_loop(s: Val, i: Val, n: Val, acc: Val) -> Val {
-    if (i >= n) {
-        acc
-    } else {
-        let c = al_at(s, i);
-        let ch = if ((c >= 97) && (c <= 122)) {
-            (&"ABCDEFGHIJKLMNOPQRSTUVWXYZ"[al_wrap((c - 97))..al_wrap((c - 96))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-        } else {
-            (&s[i..al_wrap((i + 1))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-        };
-        xa_ffi_upper_ascii_loop(s, al_wrap((i + 1)), n, concat(acc, ch))
-    }
-}
-
-/// Return the uppercase ASCII version of string `s`.
-pub fn xa_ffi_upper_ascii(s: Val) -> Val {
-    xa_ffi_upper_ascii_loop(s, 0, s.len(), "")
-}
-
 /// Map an FFI boundary type string to its C99 type spelling for `--emit-header`.
 pub fn xa_ffi_type_to_c99(ty: Val) -> Val {
     if (ty == "i64") {
@@ -2396,11 +2333,6 @@ pub fn xa_ffi_c99_params_loop_cb(ps: Val, idx: Val, seen: Val, cb_map: Val, acc:
     }
 }
 
-/// Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty).
-pub fn xa_ffi_c99_params_loop(ps: Val, idx: Val, seen: Val, acc: Val) -> Val {
-    xa_ffi_c99_params_loop_cb(ps, idx, seen, None, acc)
-}
-
 /// Generate a numbered callback typedef identifier, leaving user-exported names available unchanged.
 pub fn xa_ffi_next_cb_typedef(pfx: Val, idx: Val, exports: Val) -> Val {
     let nm = concat(pfx, concat("cb_", concat(idx.to_string(), "_t")));
@@ -2472,16 +2404,6 @@ pub fn xa_ffi_emit_exports_loop_cb_pfx(exps: Val, cb_map: Val, pfx: Val, acc: Va
         let line = concat(xa_ffi_c99_decl(ret_c, csym), concat("(", concat(ps_c, concat(");", concat(note, "\n")))));
         xa_ffi_emit_exports_loop_cb_pfx(tail(exps), cb_map, pfx, concat(acc, line))
     }
-}
-
-/// Format all `(export-c ...)` entries into C99 function prototype lines, using `cb-map` for any callback typedefs.
-pub fn xa_ffi_emit_exports_loop_cb(exps: Val, cb_map: Val, acc: Val) -> Val {
-    xa_ffi_emit_exports_loop_cb_pfx(exps, cb_map, "", acc)
-}
-
-/// Format all `(export-c ...)` entries into C99 function prototype lines.
-pub fn xa_ffi_emit_exports_loop(exps: Val, acc: Val) -> Val {
-    xa_ffi_emit_exports_loop_cb(exps, None, acc)
 }
 
 /// Concatenate a list of strings in order into a single string.

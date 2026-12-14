@@ -1427,10 +1427,6 @@
               (st6 (if (fx> tot 0) (xa-be-x64-emit (list 11 4 tot) st5) st5)))
          (xa-be-x64-emit-recv-c-ret dsts loc-map vmap fr st6))))))
 
-;; Lower call.ext.raw: pure SysV C-ABI call with zero gs:, hp/hl, or TC[70056] access.
-(def xa-be-x64-emit-call-ext-raw (dsts args loc-map vmap fr valtbl data-map st)
-  (xa-be-x64-emit-call-ext-raw-td dsts args loc-map vmap fr valtbl data-map nil st))
-
 ;; Emit pre-call host gs: swap for SysV call.ext (saving Alien TC at [rsp+fp-off+16] and skipping when host gs is 0
 ;; under standalone --out-obj via [rsp+fp-off+24]); uses wrgsbase when available or clobber-safe arch_prctl otherwise.
 (def- xa-be-x64-emit-ext-gs-pre (fp-off zero-skip-p lpre lcall st)

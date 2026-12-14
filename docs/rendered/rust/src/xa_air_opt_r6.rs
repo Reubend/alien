@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 215 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 206 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -315,9 +315,10 @@ fn xa_air_r9td_mark_ext_iv(iv: Vec<Val>, i: i64, n: i64, b: i64, db_m: Val, ext_
         ext_m
     } else {
         let ins = al_vec_ref(iv, i);
-        let e1 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, ext_m);
-        let e2 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, e1);
-        xa_air_r9td_mark_ext_iv(iv, al_wrap((i + 1)), n, b, db_m, e2)
+        let __th_1 = ext_m;
+        let __th_2 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, __th_1);
+        let __th_3 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, __th_2);
+        xa_air_r9td_mark_ext_iv(iv, al_wrap((i + 1)), n, b, db_m, __th_3)
     }
 }
 
@@ -1930,11 +1931,6 @@ pub fn xa_air_opt_r9_prop_arg_len_fns_data(fns: Val, ptw_m: Val, dead_m: Val, mo
     xa_air_r9al_rounds(fns, ptw_m, esc_m, dead2, 4)
 }
 
-/// Legacy 3-arg wrapper forwarding `nil` `mod-data` for callers without module data payloads.
-pub fn xa_air_opt_r9_prop_arg_len_fns(fns: Val, ptw_m: Val, dead_m: Val) -> Val {
-    xa_air_opt_r9_prop_arg_len_fns_data(fns, ptw_m, dead_m, None)
-}
-
 /// Collect dead uncalled PTW wrapper names, seeding live references from `mod-data`.
 pub fn xa_air_r7m_dead_ptw_map_data(fns: Val, ptw_m: Val, mod_data: Val) -> Val {
     if (ptw_m.len() == 0) {
@@ -1949,11 +1945,6 @@ pub fn xa_air_r7m_dead_ptw_map_data(fns: Val, ptw_m: Val, mod_data: Val) -> Val 
         let ref_m = xa_air_r7m_ref_fns(fns, dref);
         xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, HashMap::new())
     }
-}
-
-/// Legacy 2-arg wrapper forwarding `nil` `mod-data`.
-pub fn xa_air_r7m_dead_ptw_map(fns: Val, ptw_m: Val) -> Val {
-    xa_air_r7m_dead_ptw_map_data(fns, ptw_m, None)
 }
 
 /// Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
@@ -1987,11 +1978,6 @@ pub fn xa_air_opt_r5_post_mod_data(fns: Val, mod_data: Val) -> Val {
         xa_air_opt_r10_post_mod_fns(xa_air_opt_r17_ret_param_fns(f2), None),
         mod_data
     )
-}
-
-/// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-pub fn xa_air_opt_r5_post_mod(fns: Val) -> Val {
-    xa_air_opt_r5_post_mod_data(fns, None)
 }
 
 /// Map `v -> u` for every `v = (l.fix.word x)` (`tag0`) where `x = (l.shl u 3)` and `u` has `sw-m[u] <= 36`.
@@ -4879,50 +4865,42 @@ fn xa_air_r13sg_rounds(fn_: Val, rem: i64, hoist_m: Val) -> Val {
                             )
                         };
                         let nblk = xa_air_mk_blk(b, xa_air_blk_name(blk), xa_air_blk_params(blk), niv, ntm, xa_air_blk_attrs(blk));
-                        let cb_is = if al_truthy(&(direct_f)) {
-                            None
-                        } else {
-                            if al_truthy(&(sink_s_2)) {
-                                vec![
-                                    xa_air_mk_inst(
-                                        vec![vec![scn, "i64"]],
-                                        "l.shl",
-                                        vec![vec![sym("var"), vnm], vec![sym("imm-i"), sk]],
-                                        None,
-                                        xa_air_inst_src(sins),
-                                        None
-                                    ),
-                                    xa_air_mk_inst(
-                                        xa_air_inst_dsts(ains),
-                                        "l.add",
-                                        vec![vec![sym("imm-i"), kv], vec![sym("var"), scn]],
-                                        None,
-                                        xa_air_inst_src(ains),
-                                        None
-                                    ),
-                                    xa_air_mk_inst(
-                                        vec![vec![ccn, "b1"]],
-                                        "l.ult",
-                                        vec![vec![sym("var"), xa_air_r4_one_dst(ains)], nop],
-                                        None,
-                                        src0,
-                                        None
-                                    )
-                                ]
-                            } else {
-                                vec![
-                                    ains,
-                                    xa_air_mk_inst(
-                                        vec![vec![ccn, "b1"]],
-                                        "l.ult",
-                                        vec![vec![sym("var"), xa_air_r4_one_dst(ains)], nop],
-                                        None,
-                                        src0,
-                                        None
-                                    )
-                                ]
-                            }
-                        };
+                        let cb_is = (if al_truthy(&(direct_f)) { None } else { (if al_truthy(&(sink_s_2)) { vec![
+                            xa_air_mk_inst(
+                                vec![vec![scn, "i64"]],
+                                "l.shl",
+                                vec![vec![sym("var"), vnm], vec![sym("imm-i"), sk]],
+                                None,
+                                xa_air_inst_src(sins),
+                                None
+                            ),
+                            xa_air_mk_inst(
+                                xa_air_inst_dsts(ains),
+                                "l.add",
+                                vec![vec![sym("imm-i"), kv], vec![sym("var"), scn]],
+                                None,
+                                xa_air_inst_src(ains),
+                                None
+                            ),
+                            xa_air_mk_inst(
+                                vec![vec![ccn, "b1"]],
+                                "l.ult",
+                                vec![vec![sym("var"), xa_air_r4_one_dst(ains)], nop],
+                                None,
+                                src0,
+                                None
+                            )
+                        ] } else { vec![
+                            ains,
+                            xa_air_mk_inst(
+                                vec![vec![ccn, "b1"]],
+                                "l.ult",
+                                vec![vec![sym("var"), xa_air_r4_one_dst(ains)], nop],
+                                None,
+                                src0,
+                                None
+                            )
+                        ] }) });
                         let cblk = if al_truthy(&(direct_f)) {
                             None
                         } else {
@@ -5712,18 +5690,6 @@ pub fn xa_air_opt_r13_nonneg_ne_neg_fn(fn_: Val) -> Val {
     }
 }
 
-pub fn xa_air_opt_r13_nonneg_ne_neg_text(src: String) -> Val {
-    let pr = xa_air_parse_str(src);
-    if head(pr).is_none() {
-        panic!("{}", tail(pr));
-    } else {
-        let m = tail(pr);
-        let f = head(xa_air_mod_funcs(m));
-        let f1 = xa_air_opt_r13_nonneg_ne_neg_fn(f);
-        xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), vec![f1], xa_air_mod_attrs(m)))
-    }
-}
-
 // local
 fn xa_air_r14du_has_fix_p(fs: Val) -> Val {
     if fs.is_none() {
@@ -6170,32 +6136,6 @@ pub fn xa_air_opt_r14_dom_untag_fn(fn_: Val) -> Val {
     }
 }
 
-/// Direct AIR-L text harness for R14-2 soundness unit tests.
-pub fn xa_air_opt_r14_dom_untag_text(src: String) -> Val {
-    let pr = xa_air_parse_str(src);
-    if head(pr).is_none() {
-        panic!("{}", tail(pr));
-    } else {
-        let m = tail(pr);
-        let f = head(xa_air_mod_funcs(m));
-        let f1 = xa_air_opt_r14_dom_untag_fn(f);
-        xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), vec![f1], xa_air_mod_attrs(m)))
-    }
-}
-
-/// Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests.
-pub fn xa_air_opt_r13_scale_guard_text(src: String) -> Val {
-    let pr = xa_air_parse_str(src);
-    if head(pr).is_none() {
-        panic!("{}", tail(pr));
-    } else {
-        let m = tail(pr);
-        let f = head(xa_air_mod_funcs(m));
-        let f1 = xa_air_opt_r13_scale_guard_fn(f);
-        xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), vec![f1], xa_air_mod_attrs(m)))
-    }
-}
-
 pub fn xa_air_opt_r6_post_fn(fn_: Val) -> Val {
     let at = xa_air_fn_attrs(fn_);
     let wasm_p = xa_air_v_has_attr_p(at, "tgt-wasm");
@@ -6232,9 +6172,11 @@ fn xa_air_opt_r10_post_mod_one(fn_: Val) -> Val {
     } else {
         let wasm_p = xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "tgt-wasm");
         let f0 = xa_air_opt_r10_thread_hot_ult_fn(fn_);
-        let f1 = (if al_truthy(&(wasm_p)) { f0 } else { xa_air_opt_r10_sink_edge_alu_fn(f0) });
-        let f2 = xa_air_opt_r13_scale_guard_fn(xa_air_opt_r11_untag_cmp_fn(f1));
-        xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2))
+        let __th_1 = (if al_truthy(&(wasm_p)) { f0 } else { xa_air_opt_r10_sink_edge_alu_fn(f0) });
+        let __th_2 = xa_air_opt_r11_untag_cmp_fn(__th_1);
+        let __th_3 = xa_air_opt_r13_scale_guard_fn(__th_2);
+        let __th_4 = xa_air_opt_r13_nonneg_ne_neg_fn(__th_3);
+        xa_air_opt_r17_post_mod_fn(__th_4)
     }
 }
 
@@ -6255,40 +6197,6 @@ pub fn xa_air_opt_r6_post_r4uf_fn(fn_: Val) -> Val {
         fn_
     } else {
         xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, 16))))
-    }
-}
-
-/// Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
-// local
-fn xa_air_opt_r6_post_fns(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_r6_post_fns(tail(fns), cons(xa_air_opt_r6_post_fn(head(fns)), acc))
-    }
-}
-
-/// Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
-pub fn xa_air_opt_r6_post_air_str(src: Val) -> Val {
-    let pr = xa_air_parse_str(src);
-    if al_truthy(&(xa_air_err_p(pr))) {
-        concat("ERR:", tail(pr).to_string())
-    } else {
-        let m = tail(pr);
-        let fns1 = xa_air_opt_r6_post_fns(xa_air_mod_funcs(m), None);
-        xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)))
-    }
-}
-
-/// Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
-pub fn xa_air_opt_r10_post_air_str(src: Val) -> Val {
-    let pr = xa_air_parse_str(src);
-    if al_truthy(&(xa_air_err_p(pr))) {
-        concat("ERR:", tail(pr).to_string())
-    } else {
-        let m = tail(pr);
-        let fns1 = xa_air_opt_r10_post_mod_fns(xa_air_mod_funcs(m), None);
-        xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)))
     }
 }
 

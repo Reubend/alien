@@ -677,7 +677,7 @@
          (st (sh/exec-cmd (list st-comp "--call" "xa-be-a64-w13a-csp-selftest") ""))
          (f-st (ck (and (fx= (vec-ref st 0) 0) (equal (s/trim (vec-ref st 1)) "t")) "compiler xa-be-a64-w13a-csp-selftest"
                  (cat (vec-ref st 1) (vec-ref st 2))))
-         (bs (sh/exec-cmd (list comp "--call" "xa-air-ra-bench-suite") ""))
+         (bs (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-ra-bench-suite") ""))
          (f-bs (ck (and (fx= (vec-ref bs 0) 0) (s/contains (vec-ref bs 1) "(csp-a64 t)") (string-eq-at (vec-ref bs 1) 0 "(t "))
                  "xa-air-ra-bench-suite csp-a64 group (AArch64 cold-safepoint plans and post-RA negatives)"
                  (cat (vec-ref bs 1) (vec-ref bs 2))))

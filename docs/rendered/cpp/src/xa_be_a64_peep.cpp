@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 230 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 227 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1840,20 +1840,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       );
     }
   }
-}
-
-/// Backward-compatible wrapper around `xa-be-a64-peep-post-loop-ex`.
-[[nodiscard]] AlVal xa_be_a64_peep_post_loop(auto xs, auto flag_m, auto acc) {
-  return al_tail(xa_be_a64_peep_post_loop_ex(
-    xs,
-    nullptr,
-    flag_m,
-    AlMap{},
-    nullptr,
-    nullptr,
-    acc,
-    nullptr
-  ));
 }
 
 /// True when `xs` holds any late branch, compare, bit-test, `adds`/`subs`, `mul-add`, or shift-ALU opportunity.
@@ -4342,17 +4328,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// First index of iv[s, e) with opcode `op`, or -1.
-[[nodiscard]] AlVal xa_be_a64_own_op_in(auto iv, auto op, auto s, auto e) {
-  if (s >= e) {
-    return int64_t{-1};
-  } else if (al_eq(al_head(al_at(iv, s)), op)) {
-    return s;
-  } else {
-    return xa_be_a64_own_op_in(iv, op, al_fx_add(s, int64_t{1}), e);
-  }
-}
-
 /// Owners `ds` (marked by xa-be-a64-ev-mark-dups) with each duplicate extended over the unowned branches right after
 /// it (`ms`: the owners before marking; no label between: the branches a pass appended to its copy), on `acc` (`pd`: the
 /// duplicate the open copy continues).
@@ -5132,17 +5107,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return j;
   } else {
     return xa_be_a64_ev_same_run(dv, al_fx_add(j, int64_t{1}), n, o);
-  }
-}
-
-/// Owner in `bv` of the nearest non-label instruction from `j` stepping by `d` (-1 or 1), or nil past either end.
-[[nodiscard]] AlVal xa_be_a64_ev_nonlbl_owner(auto iv, auto bv, auto j, auto d) {
-  if ((j < int64_t{0}) || (j >= al_len(bv))) {
-    return nullptr;
-  } else if (al_eq(al_head(al_at(iv, j)), al_sym("lbl"))) {
-    return xa_be_a64_ev_nonlbl_owner(iv, bv, al_fx_add(j, d), d);
-  } else {
-    return al_at(bv, j);
   }
 }
 

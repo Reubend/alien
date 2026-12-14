@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 155 fns, 0 structs | 17 effectful]
+// [Alien pure view (go) | 154 fns, 0 structs | 17 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -812,11 +812,6 @@ func xaModPrivmetaSrcEx(privmap any, aliases any, modMetas any) any {
 			return []any{alSym("__xa_mod_priv_meta"), pm, []any{alSym("quote"), aliases}}
 		}
 	}
-}
-
-// Write privacy and optional vector aliases only in the authenticated XME payload, never ordinary source text.
-func xaModPrivmetaSrc(privmap any, aliases any) any {
-	return xaModPrivmetaSrcEx(privmap, aliases, nil)
 }
 
 // `((name . owner) ...)` of a privacy map, in canonical key order.

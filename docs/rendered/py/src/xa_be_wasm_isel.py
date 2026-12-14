@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 172 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1656,14 +1656,6 @@ def xa_be_wasm_emit_store(ins, fx, mc, acc):
         r0 = xa_be_wasm_addr_b(nth(0, rest), off, xa_be_wasm_mem_width(mty), fx, mc, acc)
         r1 = xa_be_wasm_op(vop, xa_be_wasm_mem_vt(mty), None, fx, tail(r0), head(r0))
         return cons(xa_be_wasm_store_ty_o(mty, xa_be_wasm_moff(off), head(r1)), tail(r1))
-
-# Lower l.loadx: (type T) base idx scale off (delegates to outlined `x8`/`x4` stubs when available).
-def xa_be_wasm_emit_loadx(ins, fx, mc, acc):
-    return xa_be_wasm_emit_loadx_diet(ins, fx, mc, acc)
-
-# Lower l.storex: (type T) base idx scale off val (delegates to outlined `x8`/`x4` stubs when available).
-def xa_be_wasm_emit_storex(ins, fx, mc, acc):
-    return xa_be_wasm_emit_storex_diet(ins, fx, mc, acc)
 
 # Lower l.store.wb obj off v: single `rt_rem_slot` call (performs the store and records 2-gen/arena barriers).
 def xa_be_wasm_emit_store_wb(ins, fx, mc, acc):

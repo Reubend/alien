@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 58 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 57 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -303,17 +303,6 @@ func xaBorParamSlot(rawt any) any {
 		return xaBorMkSlot(xaBorBase(rawt))
 	} else {
 		return nil
-	}
-}
-
-// True when a uniqueness list holds at least one borrow slot.
-func xaBorAnyP(pu any) any {
-	if (pu == nil) {
-		return nil
-	} else if alTruthy(xaBorSlotP(alHead(pu))) {
-		return true
-	} else {
-		return xaBorAnyP(alTail(pu))
 	}
 }
 

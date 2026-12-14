@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 72 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -311,18 +311,6 @@ function xaSymMonoCompatP(t1, t2) {
   );
 }
 
-/**
- * Runtime kind a singleton descriptor behaves as, so predicate narrowing and union partitioning keep
- * treating `'get` as a `sym` (`nil` for every other type code).
- */
-function xaSymKind(m) {
-  if (al_truthy(xaSymLitP(m))) {
-    return "sym";
-  } else {
-    return null;
-  }
-}
-
 /** Tests whether a string already occurs in a plain list of strings. */
 function xaSymStrMemberP(s, xs) {
   if ((xs === null)) {
@@ -570,15 +558,6 @@ function xaSymGuardAst(vsym, nm) {
     [sym("__xa_b_symbolp"), vsym],
     [sym("__xa_b_eq"), vsym, [sym("quote"), stringToSymbol(nm)]]
   ];
-}
-
-/** Guard predicate for a normalized type code when (and only when) it is a singleton symbol descriptor. */
-function xaSymGuardFor(vsym, pt) {
-  if (al_truthy(xaSymLitP(pt))) {
-    return xaSymGuardAst(vsym, xaSymLitName(pt));
-  } else {
-    return null;
-  }
 }
 
 /**

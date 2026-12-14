@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 176 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,11 +14,6 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
-
-/// Tests whether a lowercase name is one of the two Wave-T18 dyn names a definition, macro or type may not take.
-pub fn xa_trdyn_reserved_name_p(nm: Val) -> Val {
-    xa_str_in(nm, "dyn", "pack-dyn")
-}
 
 /// Tests whether a datum is a list headed by the symbol named `nm` (case-insensitive).
 pub fn xa_trdyn_head_p(x: Val, nm: Val) -> Val {

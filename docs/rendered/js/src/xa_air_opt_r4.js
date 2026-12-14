@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 213 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -6242,11 +6242,6 @@ function xaAirOptR4PostModData(fns, modData) {
     xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns))),
     modData
   );
-}
-
-/** Legacy 1-arg wrapper forwarding `nil` `mod-data`. */
-function xaAirOptR4PostMod(fns) {
-  return xaAirOptR4PostModData(fns, null);
 }
 
 // local

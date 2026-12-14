@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 221 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2060,11 +2060,6 @@ export function xaRex(w: bigint, r: bigint, x: bigint, b: bigint): bigint {
 /** Encodes a 64-bit x86-64 REX.W (`0x48`) prefix byte with `R` and `B` high-register bits and `X=0`. */
 export function xaRexW1(rhi: bigint, bhi: bigint): bigint {
   return (72n | (al_wrap((rhi << 2n)) | bhi));
-}
-
-/** Encodes an x86-64 REX prefix byte with configurable `W`, `R`, and `B` bits and `X=0`. */
-export function xaRexRb(w: bigint, rhi: bigint, bhi: bigint): bigint {
-  return ((64n | al_wrap((w << 3n))) | (al_wrap((rhi << 2n)) | bhi));
 }
 
 /** Encodes a 64-bit REX.W (`0x48`) prefix byte with only the `B` register-extension bit set. */

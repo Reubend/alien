@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 177 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 175 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -139,23 +139,6 @@ def xa_be_x64_peep_arm_11_12(ins, op, r1, ref_m, safe_slot_min, has_jtbl_p, copy
             edge_cm,
             cons(ins, acc)
         )
-
-# Backwards-compatible 9-argument entry point for direct selftests and callers without an initial `const-m`.
-def xa_be_x64_peep_run(xs, ref_m, safe_slot_min, has_jtbl_p, copy_m, and_m, slot_m, last_flags, acc):
-    return xa_be_x64_peep_run_ex(
-        xs,
-        ref_m,
-        safe_slot_min,
-        has_jtbl_p,
-        copy_m,
-        and_m,
-        slot_m,
-        None,
-        last_flags,
-        None,
-        None,
-        acc
-    )
 
 # Scan all blocks of an AIR function and return `(has-switch-p . has-fp-get-p)` for peephole safety bounds.
 def xa_be_x64_fn_has_jtbl_or_fp_p(blks, i, n, has_sw, has_fp):
@@ -5363,8 +5346,4 @@ def xa_be_x64_st_analyze_x(orig_rev, after_jcc, acc, entry_live, exit_live, ref_
                             mode,
                             xa_be_x64_avx_inv_reg_mask(nth(1, u0), 0)
                         ]
-
-# 6-argument Mode 5 analyzer entrypoint (straight-line dead-slot check only).
-def xa_be_x64_st_analyze(orig_rev, after_jcc, acc, entry_live, exit_live, ref_cnt: int):
-    return xa_be_x64_st_analyze_x(orig_rev, after_jcc, acc, entry_live, exit_live, ref_cnt, None, None, 0)
 

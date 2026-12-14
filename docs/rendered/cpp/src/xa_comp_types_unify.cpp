@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4417,17 +4417,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_cons(al_cons(al_sym("xa-gtyp-inv-recheck"), al_list(name, mode, as, bs)), rem);
   } else {
     return rem;
-  }
-}
-
-/// Tests whether any type in `ts` dereferences to an unbound unification variable.
-[[nodiscard]] AlVal xa_gtyp_any_open_uv_p(auto ts, auto subst) {
-  if (al_is_null(ts)) {
-    return nullptr;
-  } else if (al_truthy(xa_gtyp_open_uv_p(xa_gtyp_deref(al_head(ts), subst)))) {
-    return true;
-  } else {
-    return xa_gtyp_any_open_uv_p(al_tail(ts), subst);
   }
 }
 

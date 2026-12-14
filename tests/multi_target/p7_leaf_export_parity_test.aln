@@ -15,6 +15,7 @@
 (import sh :as sh)
 (import str :as s)
 (import p7_extent_audit :as px)
+(import testkit :as tk)
 
 ;; Print PASS or raise immediately on a failed invariant.
 (def- p7-check ((name str) (ok bool)) -> bool !io
@@ -641,8 +642,8 @@
          (dd (p7-tool "LLVM_DWARFDUMP" "llvm-dwarfdump" "/opt/llvm/bin/llvm-dwarfdump"))
          (src (cat dir "/p7_leaf.aln")))
     (p7-check "native compiler and CLI available" (and (sh/file-p alien) (sh/file-p comp)))
-    (p7-check "xa-be-x64-leaf-selftest OK" (s/contains (p7-run (list comp "--call" "xa-be-x64-leaf-selftest")) "OK "))
-    (p7-check "xa-be-a64-leaf-selftest OK" (s/contains (p7-run (list comp "--call" "xa-be-a64-leaf-selftest")) "OK "))
+    (p7-check "xa-be-x64-leaf-selftest OK" (s/contains (p7-run (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-leaf-selftest")) "OK "))
+    (p7-check "xa-be-a64-leaf-selftest OK" (s/contains (p7-run (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-leaf-selftest")) "OK "))
     (p7-extent-negatives)
     (write-file src (p7-lib-src))
     (let* ((x64-objs (p7-audit-x64-targets alien od ro dir src))

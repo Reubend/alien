@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 157 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 134 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_peep_blk_live_out/8, xa_be_a64_peep_live_sweep/6, xa_be_a64_peep_live_all29/2, xa_be_a64_peep_live_solve/6, xa_be_a64_peep_retgt_barrier_p/1, xa_be_a64_peep_fix_lout/4, xa_be_a64_peep_rev_prepend/2, xa_be_a64_peep_has_retgt_mov_p/3, xa_be_a64_peep_find_retgt_mov/10, xa_be_a64_peep_pref_no_touch_p/5, xa_be_a64_peep_shift_kind/1, xa_be_a64_peep_bwd_fold_add_mem/3, xa_be_a64_peep_c_free_cc_p/1, xa_be_a64_peep_c_free_readers_p/4, xa_be_a64_peep_bwd_fuse2/6, xa_be_a64_peep_bwd_fuse_cset_cmp/4, xa_be_a64_peep_pure_cmp_p/1, xa_be_a64_peep_zload_top/1, xa_be_a64_peep_bwd_fold_addr_middle/4, xa_be_a64_peep_bwd_fuse3/5, xa_be_a64_peep_bwd_blk/9, xa_be_a64_peep_bwd_all/8, xa_be_a64_peep_sink_scan/4, xa_be_a64_peep_sink_find/10, xa_be_a64_peep_splice_fwd/3, xa_be_a64_peep_sink_collect/11, xa_be_a64_peep_sink_apply/3, xa_be_a64_peep_sink_movz/6, xa_be_a64_peep_dce_retarget_ex/4, xa_be_a64_peep_dce_retarget/3, xa_be_a64_mv_prescan/2, xa_be_a64_mv_split/7, xa_be_a64_mv_nonfp_store_p/1, xa_be_a64_mv_fwd_blk/5, xa_be_a64_mv_leading_bad_p/2, xa_be_a64_mv_build_preds/5, xa_be_a64_mv_fwd_sum/3, xa_be_a64_mv_all_preds_t_p/2, xa_be_a64_mv_fwd_init/5, xa_be_a64_mv_fwd_sweep/6, xa_be_a64_mv_fwd_solve/6, xa_be_a64_mv_fwd_rewrite/4, xa_be_a64_mv_bwd_blk/5, xa_be_a64_mv_bwd_lout/3, xa_be_a64_mv_bwd_sweep/5, xa_be_a64_mv_bwd_solve/5, xa_be_a64_mv_bwd_emit/5, xa_be_a64_mv_flatten_blks/2, xa_be_a64_peep_mvclr_opt/2, xa_be_a64_peep_loop_test/3, xa_be_a64_peep_loop_latch/5, xa_be_a64_peep_rotate_loops/2, xa_be_a64_peep_strip_dead_blks/1, xa_be_a64_bp_lbl_map/5, xa_be_a64_peep_pair_ldst_bp/3, xa_be_a64_peep_drop_keys/2, xa_be_a64_peep_thread_jmps_bp/2, xa_be_a64_peephole_core_sv_bp/7, xa_be_a64_peephole_core_sv_ex/6, xa_be_a64_peephole_core_sv/5, xa_be_a64_peephole_core/4, xa_be_a64_peephole_ex/3, xa_be_a64_peephole/1, xa_be_a64_stream_new/2, xa_be_a64_push_nop_words/2, xa_be_a64_fn_collect_str_lbls/2, xa_be_a64_fn_has_ext_br_p/2, xa_be_a64_fn_widen_ext_br_loop/3, xa_be_a64_fn_widen_ext_br/3, xa_be_a64_fn_bind_pending/6, xa_be_a64_fn_layout_loop/7, xa_be_a64_fn_has_oob_tbz_p/5, xa_be_a64_fn_widen_bcond_loop/7, xa_be_a64_fn_layout_fixpoint/5, xa_be_a64_fn_enc_rel_br/8, xa_be_a64_fn_encode_loop/8, xa_be_a64_qs_guard_fn_ir/3, xa_be_a64_stream_add_fn_ir/3, xa_be_a64_stream_finish_chunk/1, xa_be_a64_shift_sdefs/3, xa_be_a64_shift_chunks_loop/5, xa_be_a64_resolve_rels_loop/6, xa_be_a64_push_resolved_chunks/4, xa_be_a64_par_merge_packed_parts/6, xa_be_a64_par_merge_packed_opts/4, xa_be_a64_link_runtime_packed/4, xa_be_a64_link_runtime_parts/4, xa_be_a64_link_acr_packed/3, xa_be_a64_par_merge_packed/3, xa_be_a64_norm_raw_form/1, xa_be_a64_norm_raw_forms/2, xa_be_a64_emit_raw_elf/1, xa_be_a64_emit_raw_elf_nfs/1, xa_be_a64_emit_air_raw_elf/1, xa_be_a64_rot_run/1, xa_be_a64_pp_fold_and_cmp0/8, xa_be_a64_pp_fold_cset_csel/8, xa_be_a64_pp_cmp0_br/3]).
+-export([xa_be_a64_peep_blk_live_out/8, xa_be_a64_peep_live_all29/2, xa_be_a64_peep_live_solve/6, xa_be_a64_peep_retgt_barrier_p/1, xa_be_a64_peep_fix_lout/4, xa_be_a64_peep_rev_prepend/2, xa_be_a64_peep_has_retgt_mov_p/3, xa_be_a64_peep_find_retgt_mov/10, xa_be_a64_peep_pref_no_touch_p/5, xa_be_a64_peep_shift_kind/1, xa_be_a64_peep_bwd_fold_add_mem/3, xa_be_a64_peep_c_free_cc_p/1, xa_be_a64_peep_c_free_readers_p/4, xa_be_a64_peep_bwd_fuse2/6, xa_be_a64_peep_bwd_fuse_cset_cmp/4, xa_be_a64_peep_pure_cmp_p/1, xa_be_a64_peep_zload_top/1, xa_be_a64_peep_bwd_fold_addr_middle/4, xa_be_a64_peep_bwd_fuse3/5, xa_be_a64_peep_bwd_blk/9, xa_be_a64_peep_bwd_all/8, xa_be_a64_peep_sink_scan/4, xa_be_a64_peep_sink_find/10, xa_be_a64_peep_splice_fwd/3, xa_be_a64_peep_sink_collect/11, xa_be_a64_peep_sink_apply/3, xa_be_a64_peep_sink_movz/6, xa_be_a64_peep_dce_retarget_ex/4, xa_be_a64_mv_prescan/2, xa_be_a64_mv_split/7, xa_be_a64_mv_nonfp_store_p/1, xa_be_a64_mv_leading_bad_p/2, xa_be_a64_mv_all_preds_t_p/2, xa_be_a64_mv_fwd_init/5, xa_be_a64_mv_fwd_sweep/6, xa_be_a64_mv_fwd_solve/6, xa_be_a64_mv_bwd_blk/5, xa_be_a64_mv_bwd_lout/3, xa_be_a64_peep_mvclr_opt/2, xa_be_a64_peep_loop_test/3, xa_be_a64_peep_loop_latch/5, xa_be_a64_peep_rotate_loops/2, xa_be_a64_peep_strip_dead_blks/1, xa_be_a64_bp_lbl_map/5, xa_be_a64_peep_pair_ldst_bp/3, xa_be_a64_peep_drop_keys/2, xa_be_a64_peep_thread_jmps_bp/2, xa_be_a64_peephole_core_sv_bp/7, xa_be_a64_stream_new/2, xa_be_a64_push_nop_words/2, xa_be_a64_fn_collect_str_lbls/2, xa_be_a64_fn_has_ext_br_p/2, xa_be_a64_fn_widen_ext_br_loop/3, xa_be_a64_fn_widen_ext_br/3, xa_be_a64_fn_bind_pending/6, xa_be_a64_fn_layout_loop/7, xa_be_a64_fn_has_oob_tbz_p/5, xa_be_a64_fn_widen_bcond_loop/7, xa_be_a64_fn_layout_fixpoint/5, xa_be_a64_fn_enc_rel_br/8, xa_be_a64_fn_encode_loop/8, xa_be_a64_qs_guard_fn_ir/3, xa_be_a64_stream_add_fn_ir/3, xa_be_a64_stream_finish_chunk/1, xa_be_a64_shift_sdefs/3, xa_be_a64_shift_chunks_loop/5, xa_be_a64_resolve_rels_loop/6, xa_be_a64_push_resolved_chunks/4, xa_be_a64_par_merge_packed_parts/6, xa_be_a64_link_runtime_packed/4, xa_be_a64_link_runtime_parts/4, xa_be_a64_rot_run/1, xa_be_a64_pp_fold_and_cmp0/8, xa_be_a64_pp_fold_cset_csel/8, xa_be_a64_pp_cmp0_br/3]).
 
 %% Read a block's 29-bit live-in mask from either a dense `i64-vec` or sparse map (`0` when unset/oob).
 % local
@@ -45,33 +45,6 @@ end));
                         false -> 536870911
                     end
                 end
-            end
-    end.
-
-%% Perform one backward sweep over `rev-blks` updating `lin-m`, returning `(changed-p . lin-m)`.
-xa_be_a64_peep_live_sweep(RevBlks, LblM, LinM, TrapLive, CallUseM, Changed) ->
-    case (RevBlks =:= nil orelse RevBlks =:= []) of
-        true -> al_cons(Changed, LinM);
-        false ->
-            Blk = al_car(RevBlks),
-            Bid = al_nth(0, Blk),
-            Bu = al_nth(2, Blk),
-            Bd = al_nth(3, Blk),
-            Lout = xa_be_a64_peep_blk_live_out(
-                al_nth(4, Blk),
-                al_nth(5, Blk),
-                al_nth(6, Blk),
-                al_wrap((Bid + 1)),
-                LblM,
-                LinM,
-                TrapLive,
-                CallUseM
-            ),
-            Nlin = ((Lout band (536870911 bxor Bd)) bor Bu),
-            Old = maps:get(Bid, LinM, nil),
-            case ((not (Old =:= nil orelse Old =:= [])) andalso (Old =:= Nlin)) of
-                true -> xa_be_a64_peep_live_sweep(al_cdr(RevBlks), LblM, LinM, TrapLive, CallUseM, Changed);
-                false -> xa_be_a64_peep_live_sweep(al_cdr(RevBlks), LblM, al_put(LinM, Bid, Nlin), TrapLive, CallUseM, true)
             end
     end.
 
@@ -1964,10 +1937,6 @@ xa_be_a64_peep_dce_retarget_ex(Ir, FlagM, CallUseM, RawMvP) ->
         end
     end.
 
-%% Legacy wrapper for `xa-be-a64-peep-dce-retarget-ex` (`raw-mv-p = nil`).
-xa_be_a64_peep_dce_retarget(Ir, FlagM, CallUseM) ->
-    xa_be_a64_peep_dce_retarget_ex(Ir, FlagM, CallUseM, nil).
-
 %% Fast pre-scan for `[x28+224]` MV-marker CFG pass: returns `(cons has-clr-p x28-escaped-p)`.
 xa_be_a64_mv_prescan(Xs, HasClr) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -2116,80 +2085,6 @@ xa_be_a64_mv_nonfp_store_p(Ins) ->
         _ -> nil
     end.
 
-%% Step forward `mvclr` boolean across one block's forward instructions, returning `(cons mvclr-out new-fwd-insns)`.
-xa_be_a64_mv_fwd_blk(Insns, Mv, SvM, RewriteP, Acc) ->
-    case (Insns =:= nil orelse Insns =:= []) of
-        true ->
-            al_cons(Mv, case al_truthy(RewriteP) of
-    true -> lists:reverse(Acc);
-    false -> nil
-end);
-        false ->
-            Ins = al_car(Insns),
-            Op = al_car(Ins),
-            case ((Op =:= 'str-x') andalso
-                (al_nth(1, Ins) =:= 31) andalso
-                (al_nth(2, Ins) =:= 28) andalso
-                (al_nth(3, Ins) =:= 224)) of
-                true -> case (al_truthy(RewriteP) andalso al_truthy(Mv)) of
-                    true -> xa_be_a64_mv_fwd_blk(al_cdr(Insns), true, SvM, RewriteP, Acc);
-                    false ->
-                        xa_be_a64_mv_fwd_blk(
-                            al_cdr(Insns),
-                            true,
-                            SvM,
-                            RewriteP,
-                            case al_truthy(RewriteP) of
-                                true -> al_cons(Ins, Acc);
-                                false -> Acc
-                            end
-                        )
-                end;
-                false -> case (Op =:= bl) of
-                    true -> Tgt = al_nth(1, Ins),
-                    Mv1 = case xa_be_a64_peep_rt_sv_p(Tgt) of
-                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                        _ ->
-                            ((not (SvM =:= nil orelse SvM =:= [])) andalso
-                                (not (SvM =:= true)) andalso
-                                maps:is_key(Tgt, SvM))
-                    end,
-                    xa_be_a64_mv_fwd_blk(
-                        al_cdr(Insns),
-                        Mv1,
-                        SvM,
-                        RewriteP,
-                        case al_truthy(RewriteP) of
-                            true -> al_cons(Ins, Acc);
-                            false -> Acc
-                        end
-                    );
-                    false -> case ((Op =:= blr) orelse (Op =:= svc) orelse al_truthy(xa_be_a64_mv_nonfp_store_p(Ins))) of
-                        true -> xa_be_a64_mv_fwd_blk(
-                            al_cdr(Insns),
-                            nil,
-                            SvM,
-                            RewriteP,
-                            case al_truthy(RewriteP) of
-                                true -> al_cons(Ins, Acc);
-                                false -> Acc
-                            end
-                        );
-                        false -> xa_be_a64_mv_fwd_blk(
-                            al_cdr(Insns),
-                            Mv,
-                            SvM,
-                            RewriteP,
-                            case al_truthy(RewriteP) of
-                                true -> al_cons(Ins, Acc);
-                                false -> Acc
-                            end
-                        )
-                    end
-                end
-            end
-    end.
-
 %% Check whether any leading `(lbl ...)` of `fwd` is marked in `bad-m`.
 xa_be_a64_mv_leading_bad_p(Fwd, BadM) ->
     case ((Fwd =:= nil orelse Fwd =:= []) orelse (not (al_car(al_car(Fwd)) =:= lbl))) of
@@ -2198,49 +2093,6 @@ xa_be_a64_mv_leading_bad_p(Fwd, BadM) ->
             true -> true;
             false -> xa_be_a64_mv_leading_bad_p(al_cdr(Fwd), BadM)
         end
-    end.
-
-%% Build predecessor list map `bid -> (list pred-bid ...)` and conservative `no-opt-in` set for forward `mvclr` meet.
-xa_be_a64_mv_build_preds(Blks, LblM, BadM, PredsM, BadBids) ->
-    case (Blks =:= nil orelse Blks =:= []) of
-        true -> al_cons(PredsM, BadBids);
-        false ->
-            Blk = al_car(Blks),
-            Bid = al_nth(0, Blk),
-            Fwd = al_nth(1, Blk),
-            Succs = al_nth(2, Blk),
-            FtP = al_nth(3, Blk),
-            Bb0 = case ((Bid =:= 0) orelse al_truthy(xa_be_a64_mv_leading_bad_p(Fwd, BadM))) of
-                true -> al_put(BadBids, Bid, true);
-                false -> BadBids
-            end,
-            Pm1 = case al_truthy(FtP) of
-                true ->
-                    Nb = al_wrap((Bid + 1)),
-                    al_put(PredsM, Nb, al_cons(Bid, maps:get(Nb, PredsM, nil)));
-                false -> PredsM
-            end,
-            Pm2 = case (is_list(Succs) andalso Succs =/= []) of
-                true ->
-                    Tbid = maps:get(al_car(Succs), LblM, nil),
-                    case (Tbid =:= nil orelse Tbid =:= []) of
-                        true -> Pm1;
-                        false -> al_put(Pm1, Tbid, al_cons(Bid, maps:get(Tbid, Pm1, nil)))
-                    end;
-                false -> Pm1
-            end,
-            xa_be_a64_mv_build_preds(al_cdr(Blks), LblM, BadM, Pm2, Bb0)
-    end.
-
-%% Compute forward block transfer summaries `(kill-p . gen-p)` for every block in `blks`.
-xa_be_a64_mv_fwd_sum(Blks, SvM, Acc) ->
-    case (Blks =:= nil orelse Blks =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Blk = al_car(Blks),
-            R0 = al_car(xa_be_a64_mv_fwd_blk(al_nth(1, Blk), nil, SvM, nil, nil)),
-            R1 = al_car(xa_be_a64_mv_fwd_blk(al_nth(1, Blk), true, SvM, nil, nil)),
-            xa_be_a64_mv_fwd_sum(al_cdr(Blks), SvM, al_cons([al_nth(0, Blk), R0, R1], Acc))
     end.
 
 %% Check whether all predecessors of `bid` currently have `out[pred] == t`.
@@ -2314,18 +2166,6 @@ xa_be_a64_mv_fwd_solve(Sums, PredsM, BadBids, InM, OutM, Iters) ->
                 true -> al_nth(1, R);
                 false -> xa_be_a64_mv_fwd_solve(Sums, PredsM, BadBids, al_nth(1, R), al_nth(2, R), al_wrap((Iters - 1)))
             end
-    end.
-
-%% Rewrite all blocks using solved forward `mvclr` `in-m` to drop redundant `(str-x 31 28 224)`.
-xa_be_a64_mv_fwd_rewrite(Blks, InM, SvM, Acc) ->
-    case (Blks =:= nil orelse Blks =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Blk = al_car(Blks),
-            Bid = al_nth(0, Blk),
-            Res = xa_be_a64_mv_fwd_blk(al_nth(1, Blk), (not al_null(maps:get(Bid, InM, nil))), SvM, true, nil),
-            Nblk = [Bid, al_cdr(Res), al_nth(2, Blk), al_nth(3, Blk), al_nth(4, Blk)],
-            xa_be_a64_mv_fwd_rewrite(al_cdr(Blks), InM, SvM, al_cons(Nblk, Acc))
     end.
 
 %% Backward `[x28+224]` liveness transfer across one reversed instruction list; drops dead `(str-x 31 28 224)` when `rewrite-p`.
@@ -2479,52 +2319,6 @@ xa_be_a64_mv_bwd_lout(Blk, LblM, LinM) ->
                     end
             end
         end
-    end.
-
-%% One backward sweep updating `[x28+224]` liveness `lin-m`, returning `(cons changed-p lin-m)`.
-xa_be_a64_mv_bwd_sweep(RevBlks, LblM, LinM, SvM, Chg) ->
-    case (RevBlks =:= nil orelse RevBlks =:= []) of
-        true -> al_cons(Chg, LinM);
-        false ->
-            Blk = al_car(RevBlks),
-            Bid = al_nth(0, Blk),
-            Lout = xa_be_a64_mv_bwd_lout(Blk, LblM, LinM),
-            Nlin = al_car(xa_be_a64_mv_bwd_blk(lists:reverse(al_nth(1, Blk)), Lout, SvM, nil, nil)),
-            Old = (not al_null(maps:get(Bid, LinM, nil))),
-            case (Old =:= Nlin) of
-                true -> xa_be_a64_mv_bwd_sweep(al_cdr(RevBlks), LblM, LinM, SvM, Chg);
-                false -> xa_be_a64_mv_bwd_sweep(al_cdr(RevBlks), LblM, al_put(LinM, Bid, Nlin), SvM, true)
-            end
-    end.
-
-%% Solve backward `[x28+224]` liveness fixpoint (at most `iters` sweeps, falling back safely to nil -> all-live).
-xa_be_a64_mv_bwd_solve(RevBlks, LblM, LinM, SvM, Iters) ->
-    case (Iters =< 0) of
-        true -> nil;
-        false ->
-            R = xa_be_a64_mv_bwd_sweep(RevBlks, LblM, LinM, SvM, nil),
-            case (not al_truthy(al_car(R))) of
-                true -> al_cdr(R);
-                false -> xa_be_a64_mv_bwd_solve(RevBlks, LblM, al_cdr(R), SvM, al_wrap((Iters - 1)))
-            end
-    end.
-
-%% Rewrite all blocks backward dropping dead `(str-x 31 28 224)` and flatten back into one forward IR list.
-xa_be_a64_mv_bwd_emit(RevBlks, LblM, LinM, SvM, Acc) ->
-    case (RevBlks =:= nil orelse RevBlks =:= []) of
-        true -> Acc;
-        false ->
-            Blk = al_car(RevBlks),
-            Lout = xa_be_a64_mv_bwd_lout(Blk, LblM, LinM),
-            Res = xa_be_a64_mv_bwd_blk(lists:reverse(al_nth(1, Blk)), Lout, SvM, true, nil),
-            xa_be_a64_mv_bwd_emit(al_cdr(RevBlks), LblM, LinM, SvM, xa_append_fast(al_cdr(Res), Acc))
-    end.
-
-%% Flatten reversed block list back to forward IR without deleting any instructions (fallback on non-convergence).
-xa_be_a64_mv_flatten_blks(RevBlks, Acc) ->
-    case (RevBlks =:= nil orelse RevBlks =:= []) of
-        true -> Acc;
-        false -> xa_be_a64_mv_flatten_blks(al_cdr(RevBlks), xa_append_fast(al_nth(1, al_car(RevBlks)), Acc))
     end.
 
 %% Single-pass split for MV-clear CFG analysis storing reversed per-block instructions to avoid repeated `reverse`.
@@ -3597,31 +3391,6 @@ xa_be_a64_peephole_core_sv_bp(IrList, SafeSlotMin, HasJtblP, CallUseM, SvM, RawM
             Ir3 = xa_be_a64_peep_dce_retarget_ex(Ir2d, FlagM2, CallUseM, RawMvP),
             xa_be_a64_peep_mvclr_opt(Ir3, SvM)
     end.
-
-%% Run loop layout, jump-threading, label stripping, forward edge/const/tag/range peephole (with optional `sv-m`),
-%% unreachable-block stripping, global 29-bit liveness DCE/retarget/fusion/movz-sinking, and CFG `[x28+224]` MV-clear DSE.
-%% When `raw-mv-p` is true, suppresses single-GPR `ret1-m` folds and preserves `x1..x7` at every `(ret)`.
-xa_be_a64_peephole_core_sv_ex(IrList, SafeSlotMin, HasJtblP, CallUseM, SvM, RawMvP) ->
-    xa_be_a64_peephole_core_sv_bp(IrList, SafeSlotMin, HasJtblP, CallUseM, SvM, RawMvP, nil).
-
-%% Legacy wrapper for `xa-be-a64-peephole-core-sv-ex` (`raw-mv-p = nil`).
-xa_be_a64_peephole_core_sv(IrList, SafeSlotMin, HasJtblP, CallUseM, SvM) ->
-    xa_be_a64_peephole_core_sv_ex(IrList, SafeSlotMin, HasJtblP, CallUseM, SvM, nil).
-
-%% Run jump-threading, label stripping, local peephole, and global 29-bit liveness DCE/retarget/fusion (without final LDP/STP pairing).
-xa_be_a64_peephole_core(IrList, SafeSlotMin, HasJtblP, CallUseM) ->
-    xa_be_a64_peephole_core_sv(IrList, SafeSlotMin, HasJtblP, CallUseM, nil).
-
-%% Run jump-threading, label stripping, local peephole, global 29-bit liveness DCE/retarget/fusion, and LDP/STP pairing.
-xa_be_a64_peephole_ex(IrList, SafeSlotMin, HasJtblP) ->
-    case (IrList =:= nil orelse IrList =:= []) of
-        true -> IrList;
-        false -> xa_be_a64_peep_pair_ldst(xa_be_a64_peephole_core(IrList, SafeSlotMin, HasJtblP, nil), nil)
-    end.
-
-%% Run the O(n) local AArch64 IR peephole optimizer before assembly.
-xa_be_a64_peephole(IrList) ->
-    xa_be_a64_peephole_ex(IrList, -1000000000, true).
 
 %% Streaming & packed AArch64 assembler (fn-local ltbl, *-far external widening, NOP=0xd503201f)
 %% Initialize a streaming per-function packed AArch64 assembler state `(pos gtbl acc rels widx sdefs)`.
@@ -4976,10 +4745,6 @@ xa_be_a64_par_merge_packed_parts(CodeChunks, DataForms, BssSize, JitNoteP, RtBss
         DataVaddr
     ]).
 
-%% Link parallel-assembled AArch64 packed chunks into a static ELF64 image, optionally with the AIR JIT note.
-xa_be_a64_par_merge_packed_opts(CodeChunks, DataForms, BssSize, JitNoteP) ->
-    xa_be_a64_par_merge_packed_bss(CodeChunks, DataForms, BssSize, JitNoteP, 0, nil).
-
 %% Split allowlisted zero-fill buffers (runtime tables and `xa_qs_cells`) out of both runtime and user data.
 % local
 xa_be_a64_link_split_data(RtData, UserData) ->
@@ -5013,96 +4778,6 @@ xa_be_a64_link_runtime_parts(CodeChunks, RtData, UserData, JitNoteP) ->
         al_nth(1, Sp),
         al_nth(2, Sp)
     ).
-
-%% Apply the same runtime-buffer layout to ACR, leaving its extra data untouched.
-xa_be_a64_link_acr_packed(CodeChunks, RtData, AcrAndUserData) ->
-    xa_be_a64_link_runtime_packed(CodeChunks, RtData, AcrAndUserData, nil).
-
-%% Link parallel-assembled AArch64 packed code chunks, data forms, and BSS into a plain 2-PHDR static ELF64 image.
-xa_be_a64_par_merge_packed(CodeChunks, DataForms, BssSize) ->
-    xa_be_a64_par_merge_packed_opts(CodeChunks, DataForms, BssSize, nil).
-
-%% Single-segment compatibility wrapper (for origin/arm64-style form lists)
-%% Translate raw AArch64 mnemonic aliases (`label`, `adr`, `ldr`, `add`, etc.) to internal IR forms.
-xa_be_a64_norm_raw_form(F) ->
-    Op = al_car(F),
-    case Op of
-        label -> [lbl, al_nth(1, F)];
-        adr -> ['adr-lbl', al_nth(1, F), al_nth(2, F)];
-        'adr-far' -> ['adr-lbl', al_nth(1, F), al_nth(2, F)];
-        'u64-address' -> ['u64-lbl', al_nth(1, F), al_nth(2, F)];
-        cmp -> ['cmp-r', al_nth(1, F), al_nth(2, F)];
-        add -> ['add-r', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        adds -> ['adds-r', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        sub -> ['sub-r', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        'and' -> ['and-r', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        orr -> ['orr-r', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        eor -> ['eor-r', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        ldr -> ['ldr-x', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        str -> ['str-x', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        ldrb -> ['ldr-b', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        strb -> ['str-b', al_nth(1, F), al_nth(2, F), al_nth(3, F)];
-        movz -> [movz, al_nth(1, F), al_nth(2, F), 0];
-        movk -> [movk, al_nth(1, F), al_nth(2, F), al_div(al_nth(3, F), 16)];
-        _ -> F
-    end.
-
-%% Normalize a list of raw AArch64 assembly forms.
-xa_be_a64_norm_raw_forms(Fs, Acc) ->
-    case (Fs =:= nil orelse Fs =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_be_a64_norm_raw_forms(al_cdr(Fs), al_cons(xa_be_a64_norm_raw_form(al_car(Fs)), Acc))
-    end.
-
-%% Emit a minimal single-segment (RX) Linux AArch64 ELF64 binary from raw assembly forms (compatibility/tests).
-xa_be_a64_emit_raw_elf(Forms) ->
-    xa_be_a64_emit_raw_elf_nfs(xa_be_a64_norm_raw_forms(Forms, nil)).
-
-%% Emit the single-segment raw ELF of already-normalized (internal-mnemonic) forms.
-xa_be_a64_emit_raw_elf_nfs(Nfs) ->
-    Vbase = 4194304,
-    CodeOff = 120,
-    Cinfo = xa_be_a64_layout_code_fixpoint(Nfs, CodeOff, Vbase),
-    Sz = al_nth(0, Cinfo),
-    Lbls = al_nth(1, Cinfo),
-    Wforms = al_nth(2, Cinfo),
-    Entry = xa_be_a64_lookup_lbl("_start", Lbls, true),
-    _Th1 = nil,
-    _Th2 = xa_be_a64_push_ehdr(Entry, 1, _Th1),
-    _Th3 = xa_be_a64_push_phdr(5, 0, Vbase, Sz, Sz, 65536, _Th2),
-    _Th4 = xa_be_a64_encode_loop(Wforms, CodeOff, Vbase, Lbls, _Th3),
-    _Th5 = lists:reverse(_Th4),
-    al_cons(Sz, _Th5).
-
-%% Test support for tests/run_air_m5a_selftest.aln: compile the privileged `(air-module ...)` form that heads `forms`
-%% (full RA, or the fast RA after a leading `(fast-ra)` form) and emit a raw ELF of the remaining raw driver forms
-%% (which define `_start`) followed by the compiled code, which skips the raw-form normalization (its
-%% `movz`/`movk` operands are already internal) and the module data records (f64 constant pools). Raises on a parse or
-%% compile error.
-xa_be_a64_emit_air_raw_elf(Forms) ->
-    FastP = (al_car(Forms) =:= ['fast-ra']),
-    Fs = case al_truthy(FastP) of
-        true -> al_cdr(Forms);
-        false -> Forms
-    end,
-    Pr = xa_air_parse_mod(al_car(Fs)),
-    Cr = case al_truthy(al_car(Pr)) of
-        true -> xa_be_a64_compile_mod_opts(al_cdr(Pr), #{}, xa_cmod_new(), FastP, true);
-        false -> xa_air_err(("parse: " ++ al_str(al_cdr(Pr))))
-    end,
-    case al_truthy(xa_air_err_p(Cr)) of
-        true -> error(("xa-be-a64-emit-air-raw-elf: " ++ al_str(al_cdr(Cr))));
-        false ->
-            xa_be_a64_emit_raw_elf_nfs(
-                xa_append_fast(
-                    xa_be_a64_norm_raw_forms(al_cdr(Fs), nil),
-                    xa_append_fast(
-                        xa_be_a64_neon_cat_irs(al_nth(0, al_cdr(Cr)), nil),
-                        xa_be_a64_x86data_to_a64_loop(lists:reverse(xa_cmod_xcmdata(al_nth(1, al_cdr(Cr)))), nil)
-                    )
-                )
-            )
-    end.
 
 %% Count `(cons all-refs uncond-b-refs)` per label across an AArch64 IR list (including inline data label refs).
 % local

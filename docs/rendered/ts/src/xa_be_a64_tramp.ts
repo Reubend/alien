@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 49 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 45 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -88,15 +88,6 @@ export function xaBeA64NeonCatIrs(irs: unknown, acc: unknown): unknown {
   }
 }
 
-/** Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC). */
-export function xaBeA64EmitCTrampCore(cSym: unknown, alienFn: unknown, params: unknown, retTy: unknown, libP: unknown, tgtDesc: unknown): unknown {
-  const lseP = (
-    al_bool((!(tgtDesc === null))) &&
-    (al_equal(xaTgtOs(tgtDesc), "darwin") || al_equal(xaTgtOs(tgtDesc), "ios-sim"))
-  );
-  return xaBeA64EmitCTrampCoreLse(cSym, alienFn, params, retTy, libP, tgtDesc, lseP);
-}
-
 /** Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle. */
 export function xaBeA64EmitExportCTrampLblOptsLseOut(exportDecl: unknown, libPfx: unknown, tgtDesc: unknown, alienFnLbl: unknown, libP: unknown, lseP: unknown, outP: unknown): unknown {
   const cSym = xaFfiExpCSym(exportDecl);
@@ -146,15 +137,6 @@ export function xaBeA64EmitCallbackTrampsLoop(cbs: unknown, libP: unknown, tgtDe
 
 /** Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle. */
 export function xaBeA64EmitCallbackTrampsLse(cbs: unknown, libP: unknown, tgtDesc: unknown, fnLblMap: unknown, lseP: unknown): unknown {
-  return xaBeA64EmitCallbackTrampsLoop(cbs, libP, tgtDesc, fnLblMap, lseP, null);
-}
-
-/** Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors. */
-export function xaBeA64EmitCallbackTramps(cbs: unknown, libP: unknown, tgtDesc: unknown, fnLblMap: unknown): unknown {
-  const lseP = (
-    al_bool((!(tgtDesc === null))) &&
-    (al_equal(xaTgtOs(tgtDesc), "darwin") || al_equal(xaTgtOs(tgtDesc), "ios-sim"))
-  );
   return xaBeA64EmitCallbackTrampsLoop(cbs, libP, tgtDesc, fnLblMap, lseP, null);
 }
 
@@ -555,11 +537,6 @@ export function xaBeA64CompileFnsPackedLoopNhr(funcs: unknown, fnLblMap: unknown
       return xaBeA64CompileFnsPackedLoopNhr(tail(funcs), fnLblMap, dataMap, cmod1, fastRaP, checkP, target, sst1, svM, nhr);
     }
   }
-}
-
-/** Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory. */
-export function xaBeA64CompileFnsPackedLoop(funcs: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, target: unknown, sst: unknown): unknown {
-  return xaBeA64CompileFnsPackedLoopSv(funcs, fnLblMap, dataMap, cmod, fastRaP, checkP, target, sst, null);
 }
 
 /** Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk. */
@@ -1502,10 +1479,5 @@ export function xaBeA64CompileModFullOpts(airLMod: unknown, fnLblMap: unknown, c
 /** Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission. */
 export function xaBeA64CompileModOpts(airLMod: unknown, fnLblMap: unknown, cmod: unknown, fastRaP: unknown, allowPrivP: unknown): unknown {
   return xaBeA64CompileModFullOpts(airLMod, fnLblMap, cmod, fastRaP, allowPrivP, true, true);
-}
-
-/** Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists. */
-export function xaBeA64CompileMod(airLMod: unknown, fnLblMap: unknown, cmod: unknown, fastRaP: unknown): unknown {
-  return xaBeA64CompileModOpts(airLMod, fnLblMap, cmod, fastRaP, null);
 }
 

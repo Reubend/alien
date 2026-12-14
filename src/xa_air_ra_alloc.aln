@@ -788,42 +788,6 @@
              (ebk (vec nil nil 0 (map) (map) (map))))
         (xa-air-ra-pack-spill-slots sorted allow-gc-p locs ebk ebk (map) cends (map) hole-ok)))))
 
-;; Build the final spill map with hole/partner reuse enabled (default x86-64/Wasm32 and selftests).
-(def xa-air-ra-lx-spill-homes (st allow-gc-p) (xa-air-ra-lx-spill-homes-opt st allow-gc-p t))
-
-;; Unit selftest for hole-aware GC spill reuse, GC/raw isolation, copy-class hull guard, cold eviction, and bucket verifier.
-(def xa-air-ra-spill-reuse-selftest ()
-  (let* ((h0 (vec 0 "val" 0 50 nil nil nil nil nil nil nil nil nil nil (list (cons 0 10) (cons 40 50)) nil))
-         (h1 (vec 1 "val" 15 30 nil nil nil nil nil nil nil nil nil nil (list (cons 15 30)) nil))
-         (h2 (vec 2 "i64" 15 30 nil nil nil nil nil nil nil nil nil nil (list (cons 15 30)) nil))
-         (r1 (xa-air-ra-lx-spill-homes (vec (map) nil (list h0 h1 h2) nil 0) t))
-         (c1 (vec 1 "val" 20 30 nil nil nil nil nil nil nil nil nil nil (list (cons 20 30)) 0))
-         (c2 (vec 2 "val" 15 35 nil nil nil nil nil nil nil nil nil nil (list (cons 15 35)) nil))
-         (r2 (xa-air-ra-lx-spill-homes (vec (map) nil (list h0 c1 c2) nil 0) t))
-         (wm90 (put (map) 0 90)) (wm100 (put (map) 0 100))
-         (e-sh (cons 29 (cons (list (cons 10 29)) (vec 0 "i64" 10 29 nil))))
-         (e-lg (cons 209 (cons (list (cons 10 209)) (vec 0 "i64" 10 209 nil))))
-         (e-ptr (cons 29 (cons (list (cons 10 29)) (vec 0 "ptr" 10 29 nil))))
-         (d-sh (xa-air-ra-evict-one-w e-sh 10 500 200 1000 200 wm90))
-         (d-lg (xa-air-ra-evict-one-w e-lg 10 500 200 1000 200 wm90))
-         (d-no (xa-air-ra-evict-one-w e-sh 10 500 200 1000 200 wm100))
-         (d-pt (xa-air-ra-evict-one-w e-ptr 10 500 200 1000 200 wm90))
-         (ov (vec 3 "i64" 35 45 nil nil nil nil nil nil nil nil nil nil (list (cons 35 45)) nil))
-         (tc (vec 4 "i64" 50 60 nil nil nil nil nil nil nil nil nil nil (list (cons 50 60)) nil)))
-    (list (and (fx= (vec-ref r1 1) 1) (fx= (vec-ref r1 2) 1)
-               (equal (get (vec-ref r1 0) 0) (list 'gc-slot 0))
-               (equal (get (vec-ref r1 0) 1) (list 'gc-slot 0))
-               (equal (get (vec-ref r1 0) 2) (list 'raw-slot 0)))
-          (and (fx= (vec-ref r2 1) 2) (fx= (vec-ref r2 2) 0)
-               (equal (get (vec-ref r2 0) 0) (list 'gc-slot 0))
-               (equal (get (vec-ref r2 0) 1) (list 'gc-slot 0))
-               (equal (get (vec-ref r2 0) 2) (list 'gc-slot 1)))
-          (and (fx> d-lg 0) (fx> d-sh d-lg) (fx= d-no -1) (fx= d-pt -1)
-               (null (xa-air-ra-chk-bucket-sorted (list h0 h1) nil '(raw-slot 0) (map) nil nil))
-               (pairp (xa-air-ra-chk-bucket-sorted (list h0 ov) nil '(raw-slot 0) (map) nil nil))
-               (pairp (xa-air-ra-chk-bucket-sorted (list h0 tc) nil '(raw-slot 0) (map) nil nil))
-               (null (xa-air-ra-chk-bucket-sorted (list h0 tc) nil '(raw-slot 0) (put (map) (cons 4 0) t) nil nil))))))
-
 ;; Adds `delta` to `vid`'s accumulated spill weight in `wm`.
 (def xa-air-ra-w-add (vid delta wm)
   (let ((cur (get wm vid)))
@@ -947,9 +911,6 @@
         (xa-air-ra-w-dense-len vregs (fx+ i 1) n (if (fx>= vid hi) (fx+ vid 1) hi))
         -1))))
 
-;; Computes per-vreg loop-depth-weighted spill costs (dense vector when vid range allows, else map).
-(def xa-air-ra-compute-weights (order blks vregs)
-  (xa-air-ra-compute-weights-impl order blks vregs nil))
 ;; Target-aware spill weights (adds x86-64 cheap pure-immediate `l.add` constant decay on x86-64).
 (def xa-air-ra-compute-weights-tgt (order blks vregs target) (xa-air-ra-compute-weights-impl order blks vregs target))
 ;; Downweight 1-bit `pwf_` writability flags (`bw/8`, min 1) so cold-guard flags spill before hot arithmetic / LUTs.
@@ -1214,15 +1175,6 @@
     -1
     (let ((i (get idx-m r)))
       (if (and (not (null i)) (not (fx= (fxand cmask (fxshl 1 i)) 0))) i -1))))
-
-;; Linear-scan allocation step honoring must-spill, fixed hints, tied coalescing, edge-copy partners, entry-parameter
-;; preferences, free registers and density eviction, in that order. A `val` live where the integer values outnumber the
-;; registers raws may use inside a loop (xa-air-ra-raw-hot-p) takes pool 9 (root registers first) and accepts only root
-;; registers from its hints, leaving the caller-saved registers to the raws; any other `val` of a raw-copied class
-;; (xa-air-ra-lx-raw-copied) accepts only caller-saved hints, so a root register never spreads to it along an edge copy.
-;; Copies `src[i..n)` into `!vec` `dst`.
-(def- xa-air-ra-copy-uvec (src (i i64) (n i64) (dst !vec)) -> !vec
-  (if (fx>= i n) dst (xa-air-ra-copy-uvec src (fx+ i 1) n (vec-set dst i (vec-ref src i)))))
 
 ;; Copies `src[i..n)` (`i64-vec` or `vec`) into `!i64-vec` `dst`.
 (def- xa-air-ra-copy-ui64v (src (i i64) (n i64) (dst !i64-vec)) -> !i64-vec
@@ -1502,17 +1454,6 @@
          (ord-ivs (xa-air-ra-prio-same-start sorted-ivs nil))
          (st (xa-air-ra-ls-loop-u ord-ivs cx (map) (xa-air-list-to-vec (xa-air-ra-lx-nils n nil)) nil wst 0 (i64-vec-make n -1))))
     (xa-air-ra-lx-refill-spills ord-ivs cx st)))
-
-;; Drives the linear-scan allocator across all intervals sorted by start position.
-(def xa-air-ra-ls-loop (sorted-ivs cx st)
-  (if (null sorted-ivs)
-    st
-    (xa-air-ra-ls-loop (cdr sorted-ivs) cx (xa-air-ra-ls-step (car sorted-ivs) cx st))))
-
-;; Initial linear-scan state for `target` (one empty occupancy list per numbered register) with weight slot `wst`.
-(def xa-air-ra-lx-init-st (target wst)
-  (let ((n (vec-len (xa-air-ra-tgt-reg-names target))))
-    (vec (map) (xa-air-list-to-vec (xa-air-ra-lx-nils n nil)) nil wst 0 (i64-vec-make n -1))))
 
 ;; A list of `n` nils.
 (def xa-air-ra-lx-nils (n acc)
@@ -2017,12 +1958,6 @@
            (scrub-locs (xa-air-ra-scrub-locs-for-ae ivs closing-rid res-vids live-locs loc-map target (map) nil)))
       (xa-air-ra-build-scrub-plan-fast-cs (cdr ae-list) blks (if (null ord1) ord-rem ord1) blk-spans ivs loc-map target
         cstk-in steps1 budget (cons (list ae-pos scrub-locs) acc)))))
-
-;; Builds the `(ae-pos scrub-locs)` scrub plan for the fast allocator with one exact forward liveness pass per arena exit,
-;; so cold/catch siblings laid out after an exit never suppress its scrubs. All passes share one step budget linear in the
-;; function size (keeping the fallback allocator strictly O(N)); exits left once it runs out use the linear-span check.
-(def xa-air-ra-build-scrub-plan-fast (ae-list blks ord-rem blk-spans ivs loc-map target steps budget acc)
-  (xa-air-ra-build-scrub-plan-fast-cs ae-list blks ord-rem blk-spans ivs loc-map target (map) steps budget acc))
 
 ;; Resolve edge-copies on all blocks using loc-map, tagging SIMD slots for class-safe cycle breaking
 ;; Re-tags raw stack slots belonging to `simd` vregs as `simd-slot` so parallel-copy resolution uses 16-byte temps.

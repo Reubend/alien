@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 173 fns, 0 structs | 19 effectful]
+// [Alien pure view (cpp) | 172 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 
 #include <any>
@@ -3667,17 +3667,6 @@ template <typename V = AlVal>
 /// Validate that every XAO interface item is a well-formed `(xif-unit ...)`, `(xif-meta ...)`, `(xif-sig ...)`, or `(xif-ustd ...)` tuple.
 [[nodiscard]] AlVal xa_xao_chk_ifitems(auto xs) {
   return xa_xao_chk_ifitems_grp(xs, nullptr, nullptr, nullptr, nullptr);
-}
-
-/// Drops `(xif-unit ...)` boundary items after group validation so downstream consumers see one flat item list.
-[[nodiscard]] AlVal xa_xao_drop_unit_items(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else if (al_truthy(xa_xif_item_kind_p(al_head(xs), "xif-unit"))) {
-    return xa_xao_drop_unit_items(al_tail(xs), acc);
-  } else {
-    return xa_xao_drop_unit_items(al_tail(xs), al_cons(al_head(xs), acc));
-  }
 }
 
 /// Validate and unpack `(externs-alist [interface-items])`, failing closed on trailing forms or malformed items.

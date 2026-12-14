@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 236 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 232 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3284,25 +3284,6 @@ pub fn xa_air_h2l_bce_inb_p(r: Val, i: Val, ml: Val) -> Val {
     }
 }
 
-/// Relational step of one non-descriptor instruction: record a non-negative sum and mark a variable-index read proven
-/// in bounds in the `inb` slot of `acc`. Returns `(ml . acc)`.
-pub fn xa_air_h2l_bce_inst(op: Val, ins: Val, subst: Val, valtbl: Val, blocks: Val, ml: Val, acc: Val) -> Val {
-    let ml1 = xa_air_wproof_lin_add_off(
-        op,
-        ins,
-        subst,
-        valtbl,
-        blocks,
-        xa_air_h2l_bce_add_fact(op, ins, subst, valtbl, blocks, ml)
-    );
-    let vr = xa_air_h2l_bce_var_read(op, ins, subst, valtbl, blocks);
-    if ((!vr.is_none()) && al_truthy(&(xa_air_h2l_bce_inb_p(head(vr), tail(vr), ml1)))) {
-        cons(ml1, vec_set(acc, 1, xa_sb_put(head(head(xa_air_inst_dsts(ins))), true, acc[1])))
-    } else {
-        cons(ml1, acc)
-    }
-}
-
 /// Loop-header induction for block `b`: proves `ge0` obligations `(pred param arg)` and exact-unchanged-SSA linear
 /// relation obligations `('lin pred param src fwd arg)` checked by `xa-air-h2l-bce-obl-fail`; `deny` blocks retries.
 pub fn xa_air_h2l_bce_induct(b: Val, blocks: Val, preds_m: Val, subst: Val, valtbl: Val, ends: Val, deny: Val, ml: Val, obl: Val) -> Val {
@@ -4688,11 +4669,6 @@ pub fn xa_air_h2l_fn_core(fn_: Val, fn_base: Val, data_map: Val) -> Val {
     }
 }
 
-/// Legalize a standalone AIR-H function into AIR-L with an empty module data-kind map.
-pub fn xa_air_h2l_fn(fn_: Val) -> Val {
-    xa_air_h2l_fn_with_data(fn_, HashMap::new())
-}
-
 /// Legalize every function in a module from AIR-H to AIR-L in order.
 pub fn xa_air_h2l_fns_loop(fns: Val, data_map: Val, acc: Val) -> Val {
     if fns.is_none() {
@@ -4739,26 +4715,6 @@ pub fn xa_air_lower_to_l_mod_forms(mod_name: Val, forms: Val, top_fn_name: Val) 
                     xa_air_ok(lmod)
                 }
             }
-        }
-    }
-}
-
-/// Public API: lower module forms to verified AIR-L using the default `xa_main` entry function name.
-pub fn xa_air_lower_to_l_forms(mod_name: Val, forms: Val) -> Val {
-    xa_air_lower_to_l_mod_forms(mod_name, forms, "xa_main")
-}
-
-/// Public API: parse an ALIEN source string, lower and verify to AIR-L, and pretty-print as AIR text.
-pub fn xa_air_lower_to_l_text(mod_name: Val, src: Val) -> Val {
-    if (!stringp(src)) {
-        xa_air_err("air-lower: expected string source")
-    } else {
-        let forms = xa_std_parse_lisp(src);
-        let lr = xa_air_lower_to_l_forms(mod_name, forms);
-        if al_truthy(&(xa_air_err_p(lr))) {
-            lr
-        } else {
-            xa_air_ok(xa_air_print_mod(tail(lr)))
         }
     }
 }

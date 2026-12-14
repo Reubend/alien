@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 169 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3305,15 +3305,6 @@ func xaMpatDfltExprsLoop(slots any, acc any) any {
 		return xaMpatDfltExprsLoop(alTail(slots), alCons(nth(1, alHead(slots)), acc))
 	} else {
 		return xaMpatDfltExprsLoop(alTail(slots), acc)
-	}
-}
-
-// Values of slots, without their tags.
-func xaMpatSlotVals(slots any, acc any) any {
-	if (slots == nil) {
-		return reverse(acc)
-	} else {
-		return xaMpatSlotVals(alTail(slots), alCons(nth(1, alHead(slots)), acc))
 	}
 }
 

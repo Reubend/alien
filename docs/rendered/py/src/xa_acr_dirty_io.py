@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 25 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 23 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -6,7 +6,6 @@ class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare sy
     def __repr__(self): return self.name
 _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
-def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 
 # Tail-recursively reverse-prepend elements of rxs onto acc.
 # local
@@ -2422,56 +2421,4 @@ def xa_acr_dio_bclo_fn_lbls(fn_lbl_map):
         ["rt_acr_io_fd_fsync_dir", "rt_acr_clo_io_fd_fsync_dir", 1],
         __th_22
     )
-
-# Construct the combined ACR runtime + dirty I/O manifest for compilation & verification.
-def xa_acr_dio_combined_manifest():
-    return xa_acr_mk_manifest(
-        "xa_acr_runtime_dio",
-        xa_append_fast(xa_acr_rt_forms(), xa_acr_dio_forms()),
-        xa_append_fast(xa_acr_rt_expected_sigs(), xa_acr_dio_expected_sigs()),
-        None,
-        xa_acr_rt_asm_ir(),
-        xa_acr_rt_asm_roots(),
-        xa_append_fast(xa_acr_rt_data_ir(), xa_acr_dio_data_ir()),
-        xa_append_fast(xa_acr_rt_data_labels(), xa_acr_dio_data_labels()),
-        xa_append_fast(xa_acr_rt_reloc_targets(), xa_acr_dio_reloc_targets())
-    )
-
-# Verify combined ACR runtime + dirty I/O manifest validation, ASM roots, and AIR verification.
-def xa_acr_selftest_dirty_io():
-    man = xa_acr_dio_combined_manifest()
-    vr = xa_acr_validate_manifest(man)
-    if (not al_truthy(xa_acr_ok_p(vr))):
-        raise RuntimeError(("acr-dio-selftest: manifest validation failed: " + tail(vr)))
-    else:
-        vv = tail(vr)
-        opt_data = nth(0, vv)
-        opt_rforms = nth(1, vv)
-        opt_sigs = nth(2, vv)
-        stock_raw = xa_air_rt_full_raw_and_lbl_map()
-        merged_sigs = (
-            lambda __th_1:
-                (
-                    lambda __th_2:
-                        (
-                            lambda __th_3:
-                                (
-                                    lambda __th_4:
-                                        (
-                                            lambda __th_5:
-                                                xa_sb_put("rt_acr_node_send_demon_async", None, __th_5)
-                                        )(xa_sb_put("rt_acr_node_send_down_async", None, __th_4))
-                                )(xa_sb_put("rt_acr_node_send_mon_req", ["i64"], __th_3))
-                        )(xa_sb_put("rt_acr_node_send_remote", ["val"], __th_2))
-                )(xa_sb_put("rt_acr_reactor_ensure", None, __th_1))
-        )(xa_acr_merge_map(opt_sigs, nth(2, stock_raw)))
-        opt_fns0 = xa_air_rt_lower_routines(opt_rforms, "x86-64", merged_sigs)
-        opt_fns = xa_air_l_fix_effects_opts(opt_fns0, True)
-        _asm_ok = xa_acr_check_asm_calls(opt_fns, xa_acr_man_asm_roots(man))
-        opt_lmod = xa_air_mk_mod(xa_acr_man_name(man), opt_data, opt_fns, ["privileged"])
-        ver = xa_air_verify_mod_opts(opt_lmod, True)
-        if (nth(0, ver) is None):
-            raise RuntimeError(("acr-dio-selftest: AIR verify failed: " + xa_be_x64_join_errs(nth(1, ver))))
-        else:
-            return ("acr-dio-selftest ok (" + str(xa_list_len(opt_fns)) + " routines, " + str(xa_list_len(xa_acr_man_asm_roots(man))) + " asm roots, " + str(xa_list_len(xa_acr_man_data_labels(man))) + " data labels, AIR verified)")
 

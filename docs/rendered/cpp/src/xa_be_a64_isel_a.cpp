@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 134 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 128 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -682,45 +682,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
         wk,
         al_tail(pairs),
         xa_be_a64_emit_store_off(wk, r0, int64_t{29}, off0, int64_t{17}, st)
-      );
-    }
-  }
-}
-
-/// Restore callee-saved root GPRs from counted GC slots, pairing adjacent loads into `ldp-off` when safe.
-[[nodiscard]] AlVal xa_be_a64_restore_roots_counted(auto regs, auto idx, auto st) {
-  if (al_is_null(regs)) {
-    return st;
-  } else {
-    const auto rid0 = xa_be_a64_gpr_id(al_head(regs));
-    const auto off0 = xa_be_a64_gc_slot_off(idx);
-    if (al_is_pair(al_tail(regs))) {
-      const auto rid1 = xa_be_a64_gpr_id(al_head(al_tail(regs)));
-      const auto off1 = xa_be_a64_gc_slot_off(al_fx_add(idx, int64_t{1}));
-      if ((!(rid0 == rid1)) &&
-        (off1 >= int64_t{-512}) &&
-        (off1 <= int64_t{504}) &&
-        ((off1 & int64_t{7}) == int64_t{0})) {
-        return xa_be_a64_restore_roots_counted(
-          al_tail(al_tail(regs)),
-          al_fx_add(idx, int64_t{2}),
-          xa_be_a64_emit(
-            al_list(al_sym("ldp-off"), rid1, rid0, int64_t{29}, al_div(off1, int64_t{8})),
-            st
-          )
-        );
-      } else {
-        return xa_be_a64_restore_roots_counted(
-          al_tail(regs),
-          al_fx_add(idx, int64_t{1}),
-          xa_be_a64_emit_load_off(al_sym("x"), rid0, int64_t{29}, off0, int64_t{17}, st)
-        );
-      }
-    } else {
-      return xa_be_a64_restore_roots_counted(
-        al_tail(regs),
-        al_fx_add(idx, int64_t{1}),
-        xa_be_a64_emit_load_off(al_sym("x"), rid0, int64_t{29}, off0, int64_t{17}, st)
       );
     }
   }
@@ -3118,13 +3079,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Test whether an optional indexed-memory displacement operand is absent or immediate zero.
-[[nodiscard]] AlVal xa_be_a64_zero_disp_p(auto op_disp) {
-  return (al_is_null(op_disp) ||
-    (al_eq(xa_air_v_op_tag(op_disp), al_sym("imm-i")) &&
-      (xa_air_v_op_arg1(op_disp) == int64_t{0})));
-}
-
 /// Extract an i32-bounded immediate displacement for indexed addressing, or nil if dynamic.
 [[nodiscard]] AlVal xa_be_a64_disp_imm(auto op_disp) {
   if (al_is_null(op_disp)) {
@@ -5238,22 +5192,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Partition call return destinations into GPR return lanes and `d0..d7` FP/SIMD parcopy pairs.
-[[nodiscard]] AlVal xa_be_a64_split_recv_dsts(auto dsts, auto loc_map, auto vmap, auto fr, auto fidx, auto gpr_ra, auto gpr_xl, auto gpr_live, auto fp_pairs) {
-  return xa_be_a64_split_recv_dsts_ex(
-    dsts,
-    loc_map,
-    vmap,
-    fr,
-    nullptr,
-    fidx,
-    gpr_ra,
-    gpr_xl,
-    gpr_live,
-    fp_pairs
-  );
-}
-
 /// `l.fmin` / `l.fmax` (exact `(a < b) ? a : b` / `(a > b) ? a : b`, the select xa-air-opt-l-fminmax-fn fuses) as
 /// `fcmp a, b` + `fcsel d, a, b, mi|gt`: an unordered compare sets NZCV to 0011, so `mi` (N) is the ordered less-than
 /// and `gt` (Z=0 and N=V) the ordered greater-than, each picking `b` on NaN and on equal (signed-zero) operands
@@ -5318,11 +5256,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_be_a64_emit_mv_gpr_recv_core(gpr_ra, gpr_xl, gpr_live, fr, nullptr, st1);
     }
   }
-}
-
-/// Lower single- or multi-value call return reception across both FPR and GPR/TC return lanes.
-[[nodiscard]] AlVal xa_be_a64_emit_recv_results(auto dsts, auto loc_map, auto vmap, auto fr, auto st) {
-  return xa_be_a64_emit_recv_results_ex(dsts, loc_map, vmap, fr, nullptr, st);
 }
 
 /// Compute the base pointer to GC-staged argv slots (or 0 when `argc == 0`) into `reg`.
@@ -5458,11 +5391,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Lower `call.clo` / `h.mv.call` using conservative full-MV reception when use counts are absent.
-[[nodiscard]] AlVal xa_be_a64_emit_call_clo(auto dsts, auto args, auto loc_map, auto vmap, auto fr, auto valtbl, auto data_map, auto st) {
-  return xa_be_a64_emit_call_clo_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, nullptr, st);
-}
-
 /// Lower `call.rt` via GC-staged `(argc, argv)` for variadic runtime entries or fixed AAPCS64 register setup.
 [[nodiscard]] AlVal xa_be_a64_emit_call_rt_ex(auto dsts, auto args, auto loc_map, auto vmap, auto fr, auto valtbl, auto data_map, auto use_cnt_m, auto st) {
   const auto rt_name = xa_air_v_callee_name(args);
@@ -5497,11 +5425,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     }();
     return xa_be_a64_emit_recv_results_ex(dsts, loc_map, vmap, fr, use_cnt_m, st1);
   }
-}
-
-/// Lower `call.rt` using conservative full-MV reception when use counts are absent.
-[[nodiscard]] AlVal xa_be_a64_emit_call_rt(auto dsts, auto args, auto loc_map, auto vmap, auto fr, auto valtbl, auto data_map, auto st) {
-  return xa_be_a64_emit_call_rt_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, nullptr, st);
 }
 
 /// Stage the arguments of a direct `call` / `call.u` instruction `ins` (operands `args`, callee first) into

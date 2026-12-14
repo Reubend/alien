@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 224 fns, 0 structs | 21 effectful]
+// [Alien pure view (rust) | 221 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3443,30 +3443,6 @@ pub fn xa_umac_is_prunable_cand_p(f: Val, cmap: Val, dups: Val) -> Val {
     ((!nm.is_none()) && ((!((xa_avl_get(nm, cmap)).is_none())) && (xa_avl_get(nm, dups)).is_none()))
 }
 
-/// Collect only symbols present in `cmap` from an AST worklist without allocating a full-program symbol list.
-pub fn xa_umac_all_syms_in_loop(stk: Val, cmap: Val, out: Val) -> Val {
-    if stk.is_none() {
-        out
-    } else {
-        let e = head(stk);
-        let rem = tail(stk);
-        if symbolp(e) {
-            let s = string_downcase(e.to_string());
-            if al_truthy(&(xa_sb_has_p(s, cmap))) {
-                xa_umac_all_syms_in_loop(rem, cmap, cons(s, out))
-            } else {
-                xa_umac_all_syms_in_loop(rem, cmap, out)
-            }
-        } else if pairp(e) {
-            xa_umac_all_syms_in_loop(cons(head(e), cons(tail(e), rem)), cmap, out)
-        } else if vecp(e) {
-            xa_umac_all_syms_in_loop(xa_umac_push_vec(e, 0, e.len(), rem), cmap, out)
-        } else {
-            xa_umac_all_syms_in_loop(rem, cmap, out)
-        }
-    }
-}
-
 /// Seed liveness pruning with candidate symbols referenced anywhere outside prunable private macro helpers.
 pub fn xa_umac_collect_noncand_syms(forms: Val, cmap: Val, dups: Val, acc: Val) -> Val {
     if forms.is_none() {
@@ -4444,11 +4420,6 @@ pub fn xa_umac_plan_pass_if(forms: Val, allow_pre: Val, ifm: Val) -> Val {
     }
 }
 
-/// Plan one macro-expansion wave with no sibling interface metadata.
-pub fn xa_umac_plan_pass_in(forms: Val, allow_pre: Val) -> Val {
-    xa_umac_plan_pass_if(forms, allow_pre, None)
-}
-
 /// Plan a standard macro-expansion wave with `__xam_p*` placeholder names disallowed.
 pub fn xa_umac_plan_pass(forms: Val) -> Val {
     xa_umac_plan_pass_if(forms, None, None)
@@ -4631,12 +4602,6 @@ pub fn xa_umac_run_pass_try_mpm(forms: Val, start_id: Val, pass_num: Val, hset: 
 // !caps: (!try !jit)
 pub fn xa_umac_run_pass_try_core(forms: Val, start_id: Val, pass_num: Val, hset: Val, left: Val, seen_all: Val, imp_unqual: Val) -> Val {
     xa_umac_run_pass_try_mpm(forms, start_id, pass_num, hset, left, seen_all, imp_unqual, None)
-}
-
-/// Exception-safe (`xa-try`) variant of `xa-umac-run-pass-h` used by the compiler daemon so bad macros never crash the server.
-// !caps: (!try !jit)
-pub fn xa_umac_run_pass_try_h(forms: Val, start_id: Val, pass_num: Val, hset: Val, left: Val) -> Val {
-    xa_umac_run_pass_try_core(forms, start_id, pass_num, hset, left, None, None)
 }
 
 /// macro-time helper copies (`<mod>/__xa_mh_<name>`, see xa-mod-rw-def-copy) only serve the macro program: drop them

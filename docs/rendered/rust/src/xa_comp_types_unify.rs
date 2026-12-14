@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2962,17 +2962,6 @@ pub fn xa_gtyp_inv_recheck_push(name: Val, mode: Val, as_: Val, bs: Val, subst: 
         cons(cons(sym("xa-gtyp-inv-recheck"), vec![name, mode, as_, bs]), rem)
     } else {
         rem
-    }
-}
-
-/// Tests whether any type in `ts` dereferences to an unbound unification variable.
-pub fn xa_gtyp_any_open_uv_p(ts: Val, subst: Val) -> Val {
-    if ts.is_none() {
-        None
-    } else if al_truthy(&(xa_gtyp_open_uv_p(xa_gtyp_deref(head(ts), subst)))) {
-        true
-    } else {
-        xa_gtyp_any_open_uv_p(tail(ts), subst)
     }
 }
 

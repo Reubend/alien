@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 217 fns, 0 structs | 22 effectful]
+// [Alien pure view (rust) | 212 fns, 0 structs | 22 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -224,13 +224,6 @@ fn xa_air_m4b_select_rt_tmpl_alts(index: Val, u_refs: Val, roots: Val, bclo_tbl:
 /// Template-only runtime selection for a static x86-64 compile using the default standalone JIT alias set.
 pub fn xa_air_m4b_select_rt_tmpl(index: Val, u_refs: Val, roots: Val, bclo_tbl: Val, prep: Val, compact_p: Val) -> Val {
     xa_air_m4b_select_rt_tmpl_alts(index, u_refs, roots, bclo_tbl, prep, compact_p, (if al_truthy(&(compact_p)) { xa_air_rt_standalone_jit_alts() } else { None }), true)
-}
-
-/// M4b Stage 2 from pre-scanned user runtime refs: shake (or keep whole for JIT hosts) and lower-compile the runtime,
-/// stream trampolines + compat/stubs from offset 176 (or 272 when `jit-note-p` reserves the AIR JIT ELF note), and
-/// collect `rt_jit_symtab` entries; returns (cmod sst bclo-refs jit-syms cli-main-p rt-kept).
-pub fn xa_air_m4b_stage2_rt_from_refs(u_refs: Val, cmod0b: Val, uses_jit_p: Val, bclo_refs0: Val, has_quos_p: Val, jit_note_p: Val, compact_p: Val) -> Val {
-    xa_air_m4b_stage2_rt_prep_tbl(u_refs, cmod0b, uses_jit_p, bclo_refs0, has_quos_p, jit_note_p, None, compact_p, None)
 }
 
 /// Link the selected runtime, reusing the fused wave's prepared index, trampolines, roots and data when available.
@@ -2562,11 +2555,6 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
     }
 }
 
-/// Optimize the shared AIR-H module, then generate its runtime, user code, and ELF data.
-pub fn xa_air_m4b_finish_hmod(cmod0: Val, top_fn: Val, prof: Val, inline_p: Val, no_inl: Val, hmod: Val) -> Val {
-    xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, None, None)
-}
-
 /// Verify the fully optimized module before emission and request post-RA checks for every user function.
 pub fn xa_air_m4b_finish_hmod_ir(cmod0: Val, top_fn: Val, prof: Val, inline_p: Val, no_inl: Val, hmod: Val, verify_ir: Val) -> Val {
     xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, verify_ir, None)
@@ -4774,46 +4762,6 @@ pub fn xa_air_opt_l_sink_cmp_sel(insts: Vec<Val>, i: i64, n: i64, acc: Val, chg:
                 xa_air_opt_l_sink_cmp_sel(insts, al_wrap((i + 2)), n, cons(ins, cons(i1, prev_acc)), true)
             }
         }
-    }
-}
-
-/// Direct AIR-L regression probe for `xa-air-opt-l-idx-fold-sar3` overflow soundness: parses `src`, runs
-/// `xa-air-opt-l-idx-disp-fn`, and returns the printed AIR-L of its first function.
-pub fn xa_air_opt_l_idx_sar3_probe(src: Val) -> Val {
-    let pr = xa_air_parse_str(src);
-    if al_truthy(&(xa_air_err_p(pr))) {
-        concat("PARSE-ERR:", tail(pr))
-    } else {
-        let __th_1 = pr;
-        let __th_2 = tail(__th_1);
-        let __th_3 = xa_air_mod_funcs(__th_2);
-        let __th_4 = head(__th_3);
-        let __th_5 = xa_air_opt_l_idx_disp_fn(__th_4);
-        xa_air_print_fn(__th_5)
-    }
-}
-
-/// Build a list of `n` zeros prepended to `tail` for `xa-air-pwf-ptw-esc-data-probe`.
-// local
-fn xa_air_pwf_ptw_esc_mklist(n: i64, tail_2: Val) -> Val {
-    if (n <= 0) {
-        tail_2
-    } else {
-        xa_air_pwf_ptw_esc_mklist(al_wrap((n - 1)), cons(0, tail_2))
-    }
-}
-
-/// Direct regression probe for `xa-air-pwf-ptw-esc-data`: returns `'overflow` on a `n`-element quoted list or
-/// whether symbol `target` is marked escaped in a small quoted table.
-pub fn xa_air_pwf_ptw_esc_data_probe(n: Val, target: Val) -> Val {
-    let xs = xa_air_pwf_ptw_esc_mklist(n, vec![target]);
-    let r = xa_air_pwf_ptw_esc_data(vec![vec!["d0", "list", xs]], HashMap::new());
-    if al_eq(r, sym("overflow")) {
-        sym("overflow")
-    } else if r.contains_key(target) {
-        sym("escaped")
-    } else {
-        sym("missed")
     }
 }
 

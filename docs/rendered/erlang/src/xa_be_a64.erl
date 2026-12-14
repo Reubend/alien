@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 133 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 130 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_fixnum_fits/1, xa_be_a64_i32_fits/1, xa_be_a64_align_up/2, xa_be_a64_max2/2, xa_be_a64_op_sym/1, xa_be_a64_op_str/1, xa_be_a64_in_list_p/2, xa_be_a64_join_errs_loop/2, xa_be_a64_join_errs/1, xa_be_a64_hex_digit/1, xa_be_a64_parse_hex_loop/4, xa_be_a64_u64_to_i64/1, xa_be_a64_parse_hex_i64/1, xa_be_a64_float_special_bits/1, xa_be_a64_norm_qval_push_vec/4, xa_be_a64_norm_qval_map_alist/3, xa_be_a64_norm_qval_loop/2, xa_be_a64_norm_qval_take/4, xa_be_a64_norm_qval/1, xa_be_a64_fn_lbl/2, xa_be_a64_clo_lbl/2, xa_be_a64_fn_arity/2, xa_be_a64_vec_to_list_loop/4, xa_be_a64_vec_to_list/1, xa_be_a64_cc_code/1, xa_be_a64_invert_cc/1, xa_be_a64_chk_reg31/2, xa_be_a64_chk_u/3, xa_be_a64_chk_s/4, xa_be_a64_u32/1, xa_be_a64_movw_word/4, xa_be_a64_dproc2_word/4, xa_be_a64_dproc2_sh_word/5, xa_be_a64_dproc3_word/5, xa_be_a64_imm12_word/4, xa_be_a64_bitm_word/6, xa_be_a64_ldst_unscaled_word/4, xa_be_a64_ldst_reg_word/5, xa_be_a64_ldst_scaled_word/5, xa_be_a64_pair_word/5, xa_be_a64_v_arr_bits/2, xa_be_a64_v_fp_arr_bits/1, xa_be_a64_v_arr_ebits/1, xa_be_a64_v_across_bits/1, xa_be_a64_v_shr_word/5, xa_be_a64_v_imm5/2, xa_be_a64_v_copy_word/5, xa_be_a64_lookup_lbl/3, xa_be_a64_adrp_words_addr/3, xa_be_a64_adrp_words/4, xa_be_a64_adrp_add_words_addr/4, xa_be_a64_adrp_add_words/5, xa_be_a64_adrp_ldr_words_addr/3, xa_be_a64_adrp_ldr_words/4, xa_be_a64_adrp_str_words_addr/4, xa_be_a64_adrp_str_words/5, xa_be_a64_branch_delta_word/3, xa_be_a64_branch_word/4, xa_be_a64_bcond_word/4, xa_be_a64_bcond_far_words/4, xa_be_a64_cbz_word/5, xa_be_a64_cbz_far_words/5, xa_be_a64_tbz_word/6, xa_be_a64_tbz_far_words/6, xa_be_a64_inst_word/3, xa_be_a64_u64_chunks/1, xa_be_a64_count_eq/3, xa_be_a64_emit_imm64_movk_loop/6, xa_be_a64_emit_imm64_onto/3, xa_be_a64_fx_ctz_shift/2, xa_be_a64_fx_ones_len/2, xa_be_a64_encode_bm_u32/1, xa_be_a64_encode_bm_neg32/1, xa_be_a64_bitmask_match_loop/2, xa_be_a64_count_ones_u64/2, xa_be_a64_encode_bitmask_sub_one/4, xa_be_a64_encode_bitmask_sub/2, xa_be_a64_encode_bitmask/1, xa_be_a64_bm0_op/1, xa_be_a64_emit_bitm_op_onto/7, xa_be_a64_emit_add_off_onto/5, xa_be_a64_ld_unscaled_op/1, xa_be_a64_st_unscaled_op/1, xa_be_a64_ld_scaled_op/1, xa_be_a64_st_scaled_op/1, xa_be_a64_wk_scale/1, xa_be_a64_off_direct_p/2, xa_be_a64_emit_load_off_onto/6, xa_be_a64_emit_store_off_onto/6, xa_be_a64_align_pad/2, xa_be_a64_data_form_p/1, xa_be_a64_bind_pending/4, xa_be_a64_form_size/2, xa_be_a64_layout_loop/5, xa_be_a64_widen_bcond_loop/6, xa_be_a64_has_oob_tbz_p/4, xa_be_a64_layout_code_fixpoint/3, xa_be_a64_encode_loop_ex/6, xa_be_a64_encode_loop/5, xa_be_a64_push_ehdr/3, xa_be_a64_push_phdr/7, xa_be_a64_data_seg_layout/2, xa_be_a64_emit_elf/3, xa_be_a64_obj_opt/3, xa_be_a64_obj_ext_set/2, xa_be_a64_obj_bss_map/2, xa_be_a64_obj_sym_kind/5, xa_be_a64_obj_ldst_info/2, xa_be_a64_obj_collect_defs/6, xa_be_a64_obj_collect_bss_defs/3, xa_be_a64_obj_resolve_globals/5, xa_be_a64_obj_encode_code/10, xa_be_a64_obj_encode_data/8, xa_be_a64_qs_routines_ir/0, xa_be_a64_qs_roots_set/3, xa_be_a64_qs_shift_bss_pairs/3, xa_be_a64_init_program_ir_as/5, xa_be_a64_init_program_qs_dispatch/3, xa_be_a64_init_program_qs/4, xa_be_a64_emit_obj_bundle/7]).
+-export([xa_be_a64_fixnum_fits/1, xa_be_a64_i32_fits/1, xa_be_a64_align_up/2, xa_be_a64_max2/2, xa_be_a64_op_str/1, xa_be_a64_in_list_p/2, xa_be_a64_join_errs_loop/2, xa_be_a64_join_errs/1, xa_be_a64_hex_digit/1, xa_be_a64_parse_hex_loop/4, xa_be_a64_u64_to_i64/1, xa_be_a64_parse_hex_i64/1, xa_be_a64_float_special_bits/1, xa_be_a64_norm_qval_push_vec/4, xa_be_a64_norm_qval_map_alist/3, xa_be_a64_norm_qval_loop/2, xa_be_a64_norm_qval_take/4, xa_be_a64_norm_qval/1, xa_be_a64_fn_lbl/2, xa_be_a64_clo_lbl/2, xa_be_a64_vec_to_list_loop/4, xa_be_a64_vec_to_list/1, xa_be_a64_cc_code/1, xa_be_a64_invert_cc/1, xa_be_a64_chk_reg31/2, xa_be_a64_chk_u/3, xa_be_a64_chk_s/4, xa_be_a64_u32/1, xa_be_a64_movw_word/4, xa_be_a64_dproc2_word/4, xa_be_a64_dproc2_sh_word/5, xa_be_a64_dproc3_word/5, xa_be_a64_imm12_word/4, xa_be_a64_bitm_word/6, xa_be_a64_ldst_unscaled_word/4, xa_be_a64_ldst_reg_word/5, xa_be_a64_ldst_scaled_word/5, xa_be_a64_pair_word/5, xa_be_a64_v_arr_bits/2, xa_be_a64_v_fp_arr_bits/1, xa_be_a64_v_arr_ebits/1, xa_be_a64_v_across_bits/1, xa_be_a64_v_shr_word/5, xa_be_a64_v_imm5/2, xa_be_a64_v_copy_word/5, xa_be_a64_lookup_lbl/3, xa_be_a64_adrp_words_addr/3, xa_be_a64_adrp_words/4, xa_be_a64_adrp_add_words_addr/4, xa_be_a64_adrp_add_words/5, xa_be_a64_adrp_ldr_words_addr/3, xa_be_a64_adrp_ldr_words/4, xa_be_a64_adrp_str_words_addr/4, xa_be_a64_adrp_str_words/5, xa_be_a64_branch_delta_word/3, xa_be_a64_branch_word/4, xa_be_a64_bcond_word/4, xa_be_a64_bcond_far_words/4, xa_be_a64_cbz_word/5, xa_be_a64_cbz_far_words/5, xa_be_a64_tbz_word/6, xa_be_a64_tbz_far_words/6, xa_be_a64_inst_word/3, xa_be_a64_u64_chunks/1, xa_be_a64_count_eq/3, xa_be_a64_emit_imm64_movk_loop/6, xa_be_a64_emit_imm64_onto/3, xa_be_a64_fx_ctz_shift/2, xa_be_a64_fx_ones_len/2, xa_be_a64_encode_bm_u32/1, xa_be_a64_encode_bm_neg32/1, xa_be_a64_bitmask_match_loop/2, xa_be_a64_count_ones_u64/2, xa_be_a64_encode_bitmask_sub_one/4, xa_be_a64_encode_bitmask_sub/2, xa_be_a64_encode_bitmask/1, xa_be_a64_bm0_op/1, xa_be_a64_emit_bitm_op_onto/7, xa_be_a64_emit_add_off_onto/5, xa_be_a64_ld_unscaled_op/1, xa_be_a64_st_unscaled_op/1, xa_be_a64_ld_scaled_op/1, xa_be_a64_st_scaled_op/1, xa_be_a64_wk_scale/1, xa_be_a64_off_direct_p/2, xa_be_a64_emit_load_off_onto/6, xa_be_a64_emit_store_off_onto/6, xa_be_a64_align_pad/2, xa_be_a64_bind_pending/4, xa_be_a64_form_size/2, xa_be_a64_layout_loop/5, xa_be_a64_widen_bcond_loop/6, xa_be_a64_has_oob_tbz_p/4, xa_be_a64_layout_code_fixpoint/3, xa_be_a64_encode_loop_ex/6, xa_be_a64_encode_loop/5, xa_be_a64_push_ehdr/3, xa_be_a64_push_phdr/7, xa_be_a64_data_seg_layout/2, xa_be_a64_emit_elf/3, xa_be_a64_obj_opt/3, xa_be_a64_obj_ext_set/2, xa_be_a64_obj_bss_map/2, xa_be_a64_obj_sym_kind/5, xa_be_a64_obj_ldst_info/2, xa_be_a64_obj_collect_defs/6, xa_be_a64_obj_collect_bss_defs/3, xa_be_a64_obj_resolve_globals/5, xa_be_a64_obj_encode_code/10, xa_be_a64_obj_encode_data/8, xa_be_a64_qs_routines_ir/0, xa_be_a64_qs_roots_set/3, xa_be_a64_qs_shift_bss_pairs/3, xa_be_a64_init_program_ir_as/5, xa_be_a64_init_program_qs_dispatch/3, xa_be_a64_init_program_qs/4, xa_be_a64_emit_obj_bundle/7]).
 -export_type([xa_be_a64_str_list/0, xa_be_a64_i64_list/0, xa_be_a64_i64_pair/0, xa_be_a64_slot_map/0, xa_be_a64_reg_off_list/0, xa_be_a64_reg_pair_list/0, xa_be_a64_alist/2]).
 
 %% List of AArch64 register names, labels, or symbol strings.
@@ -57,16 +57,6 @@ xa_be_a64_max2(A, B) ->
     case (A >= B) of
         true -> A;
         false -> B
-    end.
-
-%% Fast O(1) AIR opcode symbol extractor avoiding string allocation when already a symbol.
-xa_be_a64_op_sym(Op) ->
-    case is_atom(Op) of
-        true -> Op;
-        false -> case is_list(Op) of
-            true -> al_sym(Op);
-            false -> al_sym(al_str(Op))
-        end
     end.
 
 %% Fast AIR opcode string extractor using zero-alloc `symbol-to-string` when already a symbol.
@@ -276,17 +266,6 @@ xa_be_a64_clo_lbl(Fname, FnLblMap) ->
                         false -> ("xclo_" ++ Fname)
                     end
             end
-    end.
-
-%% Look up a compiled function's declared fixed arity in the label map, or -1.
-xa_be_a64_fn_arity(Fname, FnLblMap) ->
-    H = case (FnLblMap =:= nil orelse FnLblMap =:= []) of
-        true -> nil;
-        false -> maps:get(Fname, FnLblMap, nil)
-    end,
-    case (H =:= nil orelse H =:= []) of
-        true -> -1;
-        false -> al_nth(2, H)
     end.
 
 %% Tail-recursively copy elements of a vector into a list.
@@ -1892,18 +1871,6 @@ xa_be_a64_align_pad(Pos, Align) ->
         false -> al_wrap((Align - Rem))
     end.
 
-%% Test whether an assembler form is a data/directive item rather than an executable instruction.
-xa_be_a64_data_form_p(Op) ->
-    ((Op =:= lbl) orelse
-        (Op =:= align8) orelse
-        (Op =:= align16) orelse
-        (Op =:= align32) orelse
-        (Op =:= u64) orelse
-        (Op =:= 'u64-lbl') orelse
-        (Op =:= addr) orelse
-        (Op =:= bytes) orelse
-        (Op =:= zeros)).
-
 %% Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).
 % local
 xa_be_a64_push_nops_enc(N, Acc) ->
@@ -3278,9 +3245,6 @@ al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
 al_str(X) when is_atom(X) -> atom_to_list(X);
 al_str(X) when is_list(X) -> X;
 al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
-
-al_sym(S) when is_list(S) -> list_to_atom(S);
-al_sym(A) when is_atom(A) -> A.
 
 al_pairp([_ | _]) -> true;
 al_pairp(_) -> false.

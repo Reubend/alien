@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 217 fns, 0 structs | 22 effectful]
+// [Alien pure view (cpp) | 212 fns, 0 structs | 22 effectful]
 
 #include <any>
 #include <cstddef>
@@ -196,30 +196,6 @@ template <typename T> inline bool al_list_empty(const T& x) {
   else return al_is_null(x);
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
-template <typename R, typename T> inline R al_narrow(T&& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_same_v<D, R>) return static_cast<T&&>(x);
-  else if constexpr (std::is_same_v<D, std::nullptr_t>) { (void)x; return R{}; }
-  else if constexpr (requires { typename R::value_type; std::declval<const R&>().has_value(); *std::declval<const R&>(); }) {
-    if constexpr (requires { x.is_null(); }) return x.is_null() ? R{} : R(al_narrow<typename R::value_type>(static_cast<T&&>(x)));
-    else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? R(al_narrow<typename R::value_type>(*x)) : R{};
-    else return R(al_narrow<typename R::value_type>(static_cast<T&&>(x)));
-  } else if constexpr (requires { x.template try_as<R>(); }) {
-    if (const auto* p = x.template try_as<R>()) return *p;
-    if constexpr (requires { R(static_cast<T&&>(x)); }) return R(static_cast<T&&>(x));
-    else return R{};
-  } else if constexpr (requires { R(static_cast<T&&>(x)); }) return R(static_cast<T&&>(x));
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_narrow<R>(*x) : R{};
-  else if constexpr (!std::is_pointer_v<D> && requires { static_cast<bool>(x); *x; }) return static_cast<bool>(x) ? al_narrow<R>(*x) : R{};
-  else if constexpr (!std::is_same_v<R, std::string> && !std::is_same_v<D, std::string> &&
-                     requires { typename R::value_type; std::declval<R&>().push_back(std::declval<typename R::value_type>()); } &&
-                     requires { x.begin(); x.end(); x.size(); }) {
-    R out;
-    if constexpr (requires { out.reserve(x.size()); }) out.reserve(x.size());
-    for (const auto& e : x) out.push_back(al_narrow<typename R::value_type>(e));
-    return out;
-  } else { (void)x; return R{}; }
-}
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
 template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
@@ -863,23 +839,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     compact_p,
     al_if(al_truthy(compact_p), [&]() { return xa_air_rt_standalone_jit_alts(); }, [&]() { return nullptr; }),
     true
-  );
-}
-
-/// M4b Stage 2 from pre-scanned user runtime refs: shake (or keep whole for JIT hosts) and lower-compile the runtime,
-/// stream trampolines + compat/stubs from offset 176 (or 272 when `jit-note-p` reserves the AIR JIT ELF note), and
-/// collect `rt_jit_symtab` entries; returns (cmod sst bclo-refs jit-syms cli-main-p rt-kept).
-[[nodiscard]] AlVal xa_air_m4b_stage2_rt_from_refs(auto u_refs, auto cmod0b, auto uses_jit_p, auto bclo_refs0, auto has_quos_p, auto jit_note_p, auto compact_p) {
-  return xa_air_m4b_stage2_rt_prep_tbl(
-    u_refs,
-    cmod0b,
-    uses_jit_p,
-    bclo_refs0,
-    has_quos_p,
-    jit_note_p,
-    nullptr,
-    compact_p,
-    nullptr
   );
 }
 
@@ -3688,20 +3647,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }();
     return xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, nullptr, chk);
   }
-}
-
-/// Optimize the shared AIR-H module, then generate its runtime, user code, and ELF data.
-[[nodiscard]] AlVal xa_air_m4b_finish_hmod(auto cmod0, auto top_fn, auto prof, auto inline_p, auto no_inl, auto hmod) {
-  return xa_air_m4b_finish_hmod_chk(
-    cmod0,
-    top_fn,
-    prof,
-    inline_p,
-    no_inl,
-    hmod,
-    nullptr,
-    nullptr
-  );
 }
 
 /// Verify the fully optimized module before emission and request post-RA checks for every user function.
@@ -6558,46 +6503,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         );
       }
     }
-  }
-}
-
-/// Direct AIR-L regression probe for `xa-air-opt-l-idx-fold-sar3` overflow soundness: parses `src`, runs
-/// `xa-air-opt-l-idx-disp-fn`, and returns the printed AIR-L of its first function.
-[[nodiscard]] AlVal xa_air_opt_l_idx_sar3_probe(auto src) {
-  const auto pr = xa_air_parse_str(src);
-  if (al_truthy(xa_air_err_p(pr))) {
-    return al_cat("PARSE-ERR:", al_tail(pr));
-  } else {
-    [[maybe_unused]] const auto _x_th_1 = pr;
-    [[maybe_unused]] const auto _x_th_2 = al_tail(_x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = xa_air_mod_funcs(_x_th_2);
-    [[maybe_unused]] const auto _x_th_4 = al_head(_x_th_3);
-    [[maybe_unused]] const auto _x_th_5 = xa_air_opt_l_idx_disp_fn(_x_th_4);
-    return xa_air_print_fn(_x_th_5);
-  }
-}
-
-/// Build a list of `n` zeros prepended to `tail` for `xa-air-pwf-ptw-esc-data-probe`.
-// local
-[[nodiscard]] AlVal xa_air_pwf_ptw_esc_mklist(int64_t n, auto tail) {
-  if (n <= int64_t{0}) {
-    return tail;
-  } else {
-    return xa_air_pwf_ptw_esc_mklist(al_fx_sub(n, int64_t{1}), al_cons(int64_t{0}, tail));
-  }
-}
-
-/// Direct regression probe for `xa-air-pwf-ptw-esc-data`: returns `'overflow` on a `n`-element quoted list or
-/// whether symbol `target` is marked escaped in a small quoted table.
-[[nodiscard]] AlVal xa_air_pwf_ptw_esc_data_probe(auto n, auto target) {
-  const auto xs = xa_air_pwf_ptw_esc_mklist(al_narrow<int64_t>(n), al_list(target));
-  const auto r = xa_air_pwf_ptw_esc_data(al_list(al_list("d0", "list", xs)), AlMap{});
-  if (al_eq(r, al_sym("overflow"))) {
-    return al_sym("overflow");
-  } else if (al_has(r, target)) {
-    return al_sym("escaped");
-  } else {
-    return al_sym("missed");
   }
 }
 

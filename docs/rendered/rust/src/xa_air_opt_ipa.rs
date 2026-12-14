@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 228 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 222 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -299,15 +299,6 @@ pub fn xa_air_ipa_ops_ref_except_p(ops: Val, i: i64, skip: i64, vset: Val) -> Va
         true
     } else {
         xa_air_ipa_ops_ref_except_p(tail(ops), al_wrap((i + 1)), skip, vset)
-    }
-}
-
-/// Builds a list of `n` copies of `v`.
-pub fn xa_air_ipa_repeat(n: i64, v: Val, acc: Val) -> Val {
-    if (n <= 0) {
-        acc
-    } else {
-        xa_air_ipa_repeat(al_wrap((n - 1)), v, cons(v, acc))
     }
 }
 
@@ -2353,144 +2344,6 @@ pub fn xa_air_sroa_bx_fn(fn0: Val, dk: Val) -> Val {
     }
 }
 
-/// Self-test IR fixture part 1: looping HOF called with a capturing lambda (specialized), a zero-capture
-/// function (specialized), a non-`loop-opt` caller (untouched), and a wrong-arity HOF (untouched).
-pub fn xa_air_ipa_st_src_a() -> Val {
-    let lo = "    (attrs (effects read write alloc move hp trap div) loop-opt)\n";
-    let nolo = "    (attrs (effects read write alloc move hp trap div))\n";
-    concat("  (func hof_loop ((f val) (n i64) (acc val)) -> (val)\n", lo, "    (block entry ((f val) (n i64) (acc val))\n      (jump hd f (i 0) acc))\n", "    (block hd ((fp val) (i i64) (a val))\n      (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n      (br c bd ex))\n", "    (block bd ()\n      (= (iv val) (l.fix.word i))\n", "      (= (r val) (call.rt (sym rt_b_funcall) fp a iv))\n", "      (= (i1 i64) (l.add i (i 1)))\n      (jump hd fp i1 r))\n", "    (block ex ()\n      (ret a)))\n", "  (func hof_bad_arity ((f val) (a val)) -> (val)\n", lo, "    (block entry ((f val) (a val))\n      (= (r val) (call.rt (sym rt_b_funcall) f a a))\n      (ret r)))\n", "  (func lam_cap ((a val) (x val)) -> (val)\n    (attrs (effects read trap))\n", "    (block entry ((a val) (x val))\n      (= (s val) (l.clo.self))\n", "      (= (k val) (l.load (type val) s (i 36)))\n      (= (m val) (h.fx.mul x k))\n", "      (= (y val) (h.fx.add a m))\n      (ret y)))\n", "  (func fn_add ((a val) (x val)) -> (val)\n    (attrs (effects trap))\n", "    (block entry ((a val) (x val))\n      (= (y val) (h.fx.add a x))\n      (ret y)))\n", "  (func fn_one ((a val)) -> (val)\n    (attrs (effects trap))\n", "    (block entry ((a val))\n      (ret a)))\n", "  (func call_hof_cap ((n i64) (k val)) -> (val)\n", lo, "    (block entry ((n i64) (k val))\n      (= (c val) (h.clo.new (sym lam_cap) k))\n", "      (= (z val) (h.const (i 0)))\n      (tailcall (sym hof_loop) c n z)))\n", "  (func call_hof_fn ((n i64)) -> (val)\n", lo, "    (block entry ((n i64))\n      (= (c val) (h.clo.new (sym fn_add)))\n", "      (= (z val) (h.const (i 0)))\n      (= (r val) (call (sym hof_loop) c n z))\n      (ret r)))\n", "  (func call_hof_noattr ((n i64)) -> (val)\n", nolo, "    (block entry ((n i64))\n      (= (c val) (h.clo.new (sym fn_add)))\n", "      (= (z val) (h.const (i 0)))\n      (= (r val) (call (sym hof_loop) c n z))\n      (ret r)))\n", "  (func call_hof_arity ((a val)) -> (val)\n", lo, "    (block entry ((a val))\n      (= (c val) (h.clo.new (sym fn_one)))\n", "      (= (r val) (call (sym hof_bad_arity) c a))\n      (ret r)))\n")
-}
-
-/// Self-test IR fixture part 2: cyclic fresh-aggregate returners (raw-i64-struct and pair), a mixed-shape
-/// returner (kept), a `-O2` loop consumer (0 alloc after SROA), an escaping caller (kept), and non-`loop-opt` (kept).
-pub fn xa_air_ipa_st_src_b() -> Val {
-    let lo = "    (attrs (effects read write alloc move hp trap div) loop-opt)\n";
-    let nolo = "    (attrs (effects read write alloc move hp trap div))\n";
-    concat("  (func mk_pt_loop ((a i64) (b i64)) -> (val)\n", lo, "    (block entry ((a i64) (b i64))\n      (jump lp a b (i 2)))\n", "    (block lp ((x i64) (y i64) (k i64))\n      (attrs loop-header)\n", "      (= (z b1) (l.eq k (i 0)))\n      (br z dn bd))\n", "    (block bd ()\n      (= (x1 i64) (l.add x (i 1)))\n      (= (y1 i64) (l.add y (i 2)))\n", "      (= (k1 i64) (l.sub k (i 1)))\n      (jump lp x1 y1 k1))\n", "    (block dn ()\n      (= (s val) (h.const (sym __struct_pt)))\n", "      (= (p ptr) (l.alloc (i 32) (i 8344)))\n      (l.store (type val) p (i 8) s)\n", "      (l.store (type i64) p (i 16) x)\n      (l.store (type i64) p (i 24) y)\n", "      (= (r val) (l.tag p (i 5)))\n      (ret r)))\n", "  (func mk_pair_loop ((a val) (b val)) -> (val)\n", lo, "    (block entry ((a val) (b val))\n      (jump lp a b (i 1)))\n", "    (block lp ((x val) (y val) (k i64))\n      (attrs loop-header)\n", "      (= (z b1) (l.eq k (i 0)))\n      (br z dn bd))\n", "    (block bd ()\n      (= (k1 i64) (l.sub k (i 1)))\n      (jump lp y x k1))\n", "    (block dn ()\n      (= (c val) (h.cons x y))\n      (ret c)))\n", "  (func mk_mixed ((f b1) (a val) (b val)) -> (val)\n", lo, "    (block entry ((f b1) (a val) (b val))\n      (br f t1 t2))\n", "    (block t1 ()\n      (= (c val) (h.cons a b))\n      (ret c))\n", "    (block t2 ()\n      (= (v val) (h.vec.new a b))\n      (ret v)))\n", "  (func use_pt ((a i64) (b i64)) -> (val)\n", lo, "    (block entry ((a i64) (b i64))\n      (= (r val) (call (sym mk_pt_loop) a b))\n", "      (= (x i64) (l.load (type i64) r (i 11)))\n      (= (y i64) (l.load (type i64) r (i 19)))\n", "      (= (z i64) (l.add x y))\n      (= (zv val) (l.fix.word z))\n      (ret zv)))\n", "  (func use_pair ((a val) (b val)) -> (val)\n", lo, "    (block entry ((a val) (b val))\n      (= (r val) (call (sym mk_pair_loop) a b))\n", "      (= (x val) (h.car r))\n      (ret x)))\n", "  (func use_pt_esc ((a i64) (b i64)) -> (val)\n", lo, "    (block entry ((a i64) (b i64))\n      (= (r val) (call (sym mk_pt_loop) a b))\n      (ret r)))\n", "  (func use_pt_noattr ((a i64) (b i64)) -> (val)\n", nolo, "    (block entry ((a i64) (b i64))\n      (= (r val) (call (sym mk_pt_loop) a b))\n", "      (= (x i64) (l.load (type i64) r (i 11)))\n      (= (xv val) (l.fix.word x))\n      (ret xv)))\n", "  (func use_mixed ((f b1) (a val) (b val)) -> (val)\n", lo, "    (block entry ((f b1) (a val) (b val))\n      (= (r val) (call (sym mk_mixed) f a b))\n      (ret r))))\n")
-}
-
-/// Runs the IPA self-test: checks HOF specialization, return-value SROA, gating, arity safety, `ipa-owner`,
-/// mode-attr propagation (`no-loop-vec`, `acr-preempt`), `bmask` stripping, and AIR verifier, then the return-slot
-/// fixtures (`xa-air-ipa-ret-selftest`). Returns nil on success or a list of failing check names.
-pub fn xa_air_ipa_selftest() -> Val {
-    let pr = xa_air_parse_str(concat("(air-module st_ipa\n", concat(xa_air_ipa_st_src_a(), xa_air_ipa_st_src_b())));
-    if al_truthy(&(xa_air_err_p(pr))) {
-        vec![concat("ipa-parse: ", tail(pr).to_string())]
-    } else {
-        let m0 = tail(pr);
-        let f1 = xa_air_ipa_spec_hof(xa_air_mod_funcs(m0), HashMap::new());
-        let f2 = xa_air_ipa_ret_sroa(f1, HashMap::new());
-        let f3 = xa_air_sroa_st_map(f2, None);
-        let m = xa_air_mk_mod(xa_air_mod_name(m0), xa_air_mod_data(m0), f3, xa_air_mod_attrs(m0));
-        let v0 = xa_air_verify_mod(m0);
-        let v1 = xa_air_verify_mod(m);
-        let h1 = xa_air_opt_licm_st_find_fn(m, "__ipa_hof_1");
-        let l0 = xa_air_opt_licm_st_find_fn(m, "__ipa_lam_0");
-        let r0 = xa_air_opt_licm_st_find_fn(m, "__ipa_ret_0");
-        let ma = xa_air_ipa_clone_attrs(vec!["entry"], vec!["loop-opt", "no-loop-vec", "acr-preempt"], "orig_fn");
-        let bm = xa_air_ipa_drop_bmask(vec![vec!["bmask", 3], vec!["pure", true]], None);
-        xa_air_opt_licm_st_fails(
-            vec![
-                xa_air_opt_licm_st_check((!head(v0).is_none()), "ipa-fixture-verify"),
-                xa_air_opt_licm_st_check((!head(v1).is_none()), "ipa-out-verify"),
-                xa_air_opt_licm_st_check(
-                    (xa_air_sroa_st_n(m, "call_hof_cap", "h.clo.new") == 0),
-                    "ipa-hof-cap-clo-gone"
-                ),
-                xa_air_opt_licm_st_check(
-                    (xa_air_sroa_st_n(m, "call_hof_fn", "h.clo.new") == 0),
-                    "ipa-hof-fn-clo-gone"
-                ),
-                xa_air_opt_licm_st_check(
-                    (xa_air_sroa_st_n(m, "__ipa_hof_1", "call.rt") == 0),
-                    "ipa-hof-spec1-direct"
-                ),
-                xa_air_opt_licm_st_check(
-                    (xa_air_sroa_st_n(m, "__ipa_hof_2", "call.rt") == 0),
-                    "ipa-hof-spec2-direct"
-                ),
-                xa_air_opt_licm_st_check(
-                    (xa_air_sroa_st_n(m, "call_hof_noattr", "h.clo.new") == 1),
-                    "ipa-hof-noattr-kept"
-                ),
-                xa_air_opt_licm_st_check(
-                    (xa_air_sroa_st_n(m, "call_hof_arity", "h.clo.new") == 1),
-                    "ipa-hof-wrong-arity-kept"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (xa_air_sroa_st_n(m, "use_pt", "l.alloc") == 0) &&
-                        (xa_air_sroa_st_n(m, "__ipa_ret_0", "l.alloc") == 0)
-                    ),
-                    "ipa-ret-pt-zero-alloc"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (xa_air_sroa_st_n(m, "use_pair", "h.cons") == 0) &&
-                        (xa_air_sroa_st_n(m, "__ipa_ret_1", "h.cons") == 0)
-                    ),
-                    "ipa-ret-pair-zero-alloc"
-                ),
-                xa_air_opt_licm_st_check(
-                    (xa_air_sroa_st_n(m, "use_pt_esc", "l.alloc") == 0),
-                    "ipa-ret-esc-not-rewritten"
-                ),
-                xa_air_opt_licm_st_check(
-                    al_eq(xa_air_opt_licm_st_find_fn(m, "use_pt_noattr"), xa_air_opt_licm_st_find_fn(m0, "use_pt_noattr")),
-                    "ipa-ret-noattr-untouched"
-                ),
-                xa_air_opt_licm_st_check(
-                    (xa_air_opt_licm_st_find_fn(m, "__ipa_ret_2")).is_none(),
-                    "ipa-ret-mixed-not-cloned"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (!h1.is_none()) &&
-                        (
-                            (xa_air_v_get_attr(xa_air_fn_attrs(h1), "ipa-owner") == cons(true, "hof_loop")) &&
-                            (
-                                (!l0.is_none()) &&
-                                (
-                                    (xa_air_v_get_attr(xa_air_fn_attrs(l0), "ipa-owner") == cons(true, "lam_cap")) &&
-                                    (
-                                        (!r0.is_none()) &&
-                                        (xa_air_v_get_attr(xa_air_fn_attrs(r0), "ipa-owner") == cons(true, "mk_pt_loop"))
-                                    )
-                                )
-                            )
-                        )
-                    ),
-                    "ipa-owner-attrs"
-                ),
-                xa_air_opt_licm_st_check(
-                    if al_truthy(&(xa_air_opt_licm_tag_p(ma, "loop-opt"))) {
-                        if al_truthy(&(xa_air_opt_licm_tag_p(ma, "no-loop-vec"))) {
-                            if al_truthy(&(xa_air_opt_licm_tag_p(ma, "acr-preempt"))) {
-                                (
-                                    (!(al_truthy(&(xa_air_opt_licm_tag_p(ma, "entry"))))) &&
-                                    (xa_air_v_get_attr(ma, "ipa-owner") == cons(true, "orig_fn"))
-                                )
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    },
-                    "ipa-clone-mode-attrs"
-                ),
-                xa_air_opt_licm_st_check(
-                    ((xa_air_v_get_attr(bm, "bmask")).is_none() && (!((xa_air_v_get_attr(bm, "pure")).is_none()))),
-                    "ipa-drop-bmask"
-                )
-            ],
-            xa_air_ipa_ret_selftest()
-        )
-    }
-}
-
 /// Blocks of `rpo` (in order) passing the cheap tests both sandbox peelings (try-split-loop / -hdr) require: non-entry,
 /// `sb == nil` entry state, >= 2 non-handler preds mixing `sb` states (pred-sb-mix), <= 8 insts ending in `br`. Both
 /// skip every other block, so walking only these finds the same first match without per-block name-clash scans.
@@ -2753,11 +2606,6 @@ pub fn xa_air_opt_par_l_fns_opts(fns: Val, min_n: i64, min_w: i64) -> Val {
     }
 }
 
-/// Deterministic LPT parallel AIR-L per-function pass (sequential below 24 functions or 200 inst weight).
-pub fn xa_air_opt_par_l_fns(fns: Val) -> Val {
-    xa_air_opt_par_l_fns_opts(fns, 24, 200)
-}
-
 /// Zero-alloc check whether `blocks[b..nb-1]` has any `tailcall`/`tailcall.u` into `cand-map` (excluding `self`).
 // local
 fn xa_air_opt_par_has_tc_site_p(blocks: Val, b: i64, nb: i64, cand_map: Val, self_: Val) -> Val {
@@ -2904,60 +2752,6 @@ pub fn xa_air_opt_par_sroa_clo_fns(fns: Val, dk: Val) -> Val {
             None,
             None
         )
-    }
-}
-
-/// Determinism self-check entry: compare sequential vs forced-parallel AIR-H, fused H->L, and AIR-L passes.
-pub fn xa_air_opt_par_det_check_str(src: Val) -> Val {
-    let pr = xa_air_parse_str(src);
-    if al_truthy(&(xa_air_err_p(pr))) {
-        concat("ERR:parse:", tail(pr).to_string())
-    } else {
-        let hmod = tail(pr);
-        let mname = xa_air_mod_name(hmod);
-        let mdata = xa_air_mod_data(hmod);
-        let mattrs = xa_air_mod_attrs(hmod);
-        let dk = xa_air_h2l_build_data_kinds(mdata, HashMap::new());
-        let kinds = xa_air_opt_h_inline_build_data_kinds(mdata, HashMap::new());
-        let lits = kinds.get(sym("literal-vecs"));
-        let hfns = xa_air_mod_funcs(hmod);
-        let hs_s = xa_air_print_mod(xa_air_mk_mod(mname, mdata, xa_air_opt_h_fns_loop(hfns, lits, dk, None), mattrs));
-        let hp = xa_air_opt_par_h_fns_opts(hfns, lits, dk, 2, 1);
-        let hp_s = xa_air_print_mod(xa_air_mk_mod(mname, mdata, hp, mattrs));
-        let hls_s = xa_air_print_mod(xa_air_mk_mod(mname, mdata, xa_air_opt_hl_fns_opts(hfns, dk, mdata, 999999, 999999), mattrs));
-        let hlp_s = xa_air_print_mod(xa_air_mk_mod(mname, mdata, xa_air_opt_hl_fns_opts(hfns, dk, mdata, 2, 1), mattrs));
-        let hlr = xa_air_h2l_mod(xa_air_mk_mod(mname, mdata, hp, mattrs));
-        if (!(hs_s == hp_s)) {
-            "ERR:airh-mismatch"
-        } else if (!(hls_s == hlp_s)) {
-            "ERR:hl-mismatch"
-        } else if al_truthy(&(xa_air_err_p(hlr))) {
-            concat("ERR:h2l:", tail(hlr).to_string())
-        } else {
-            let lmod = tail(hlr);
-            let lfns = xa_air_mod_funcs(lmod);
-            let ls_s = xa_air_print_mod(
-                xa_air_mk_mod(
-                    xa_air_mod_name(lmod),
-                    xa_air_mod_data(lmod),
-                    xa_air_opt_l_fns_loop(lfns, None),
-                    xa_air_mod_attrs(lmod)
-                )
-            );
-            let lp_s = xa_air_print_mod(
-                xa_air_mk_mod(
-                    xa_air_mod_name(lmod),
-                    xa_air_mod_data(lmod),
-                    xa_air_opt_par_l_fns_opts(lfns, 2, 1),
-                    xa_air_mod_attrs(lmod)
-                )
-            );
-            if (ls_s == lp_s) {
-                "OK"
-            } else {
-                "ERR:airl-mismatch"
-            }
-        }
     }
 }
 

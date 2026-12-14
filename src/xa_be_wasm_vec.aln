@@ -1,8 +1,5 @@
 ;;; wasm32 SIMD128 lowering for mixed-lane numeric operations.
 
-;; Keep the scaffolding readiness query until all SIMD128 lowering has moved to this shard.
-(def xa-be-wasm-vec-ready-p () nil)
-
 ;; Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation.
 (def- xa-be-wasm-fma-helper (f32p sub-p)
   (cond
@@ -142,44 +139,6 @@
              (ev (xa-be-wasm-sdot-shuf-locals tv0 tv1 '(0 1 2 3 8 9 10 11 16 17 18 19 24 25 26 27) (car r0)))
              (od (xa-be-wasm-sdot-shuf-locals tv0 tv1 '(4 5 6 7 12 13 14 15 20 21 22 23 28 29 30 31) ev)))
         (cons (xa-be-wasm-set d0 123 fx (xa-obj-wasm-simd 174 (xa-obj-wasm-simd 174 od))) (cdr r0))))))
-
-;; Lower one zero-argument AIR-L SIMD test body with the ordinary function encoder and memory-check stub.
-(def xa-be-wasm-sdot-fixture-bytes (src)
-  (let* ((parsed (xa-air-parse-str src))
-         (m (if (xa-air-err-p parsed) (error (cdr parsed)) (cdr parsed)))
-         (ok (xa-air-verify-mod-opts m t))
-         (fns (if (car ok) (xa-air-mod-funcs m) (error (xa-air-drv-join-errs (nth 1 ok) ""))))
-         (infos (put (put (put (map) "rt_wasm_oob_trap" '(0)) "rt_wasm_stack_trap" '(0)) "__wasm_chk16_off" '(2)))
-         (mc (put (put (map) "nogc" (map)) "fns" infos))
-         (chk (nth 1 (xa-be-wasm-stub-body "__wasm_chk16_off" mc))))
-    (xa-obj-wasm-emit
-      (list (cons 'types '((nil (126)) (nil nil) ((126 126) (127))))
-        (cons 'imports '(("host" "trap" 1) ("host" "unused" 1)))
-        (cons 'funcs (list (list 2 nil (reverse chk)) (xa-be-wasm-simd-fn (car fns) 0 0 mc)))
-        (cons 'memory '(19 19))
-        (cons 'globals (xa-be-wasm-globals 1245184 0 0 mc))
-        (cons 'exports '(("check" 0 3) ("memory" 2 0)))))))
-
-;; Use the production shaker and emitter for raw SIMD tests that require exact runtime fallbacks.
-(def- xa-be-wasm-fpx-fixture-bytes (src) (!io !fs-ro !exec !try !jit)
-  (let* ((parsed (xa-air-parse-str src))
-         (raw (if (xa-air-err-p parsed) (error (cdr parsed)) (cdr parsed)))
-         (verified (xa-air-m4b-require-verified (xa-air-verify-mod-opts raw t)))
-         (td (xa-tgt-lookup "wasm32-unknown-unknown"))
-         (p (xa-obj-prep-lmod '((extern-c dummy "dummy" () -> i64) (def noop () !ffi (dummy)))
-              td nil "" nil nil "all" t nil nil nil nil))
-         (prepared (nth 1 p))
-         (m (xa-air-mk-mod "fixture" (xa-air-mod-data prepared)
-              (xa-append-fast (xa-air-mod-funcs raw) (xa-air-mod-funcs prepared))
-              (cons "privileged" (xa-air-mod-attrs prepared)))))
-    (xa-be-wasm-compile-mod (nth 0 p) m (nth 2 p) (nth 3 p) (nth 4 p) nil "" nil (nth 6 p) td 65536)))
-
-;; Write the signed-dot encoding fixture or a full-runtime FP regression fixture.
-(def xa-be-wasm-sdot-fixture-cli () (!io !fs !exec !try !jit)
-  (let* ((args (xa-obj-cli-after-dd (sys-argv)))
-         (src (read-file (car args))))
-    (xa-obj-write-file (nth 1 args) (if (nth 2 args) (xa-be-wasm-fpx-fixture-bytes src) (xa-be-wasm-sdot-fixture-bytes src)))
-    0))
 
 ;; Resolve and validate wasm32 linear-memory limits and import mode, returning `(list init-pages max-pages import-p)`.
 ;; The maximum must hold the static image plus the startup heap (xa-be-wasm-init-heap-pages), and an imported memory
@@ -2106,12 +2065,16 @@
   (let ((blks (xa-air-fn-blocks fn)))
     (if (not (fx= (vec-len blks) 1))
       fn
-      (let* ((blk (vec-ref blks 0)) (insts (xa-air-blk-insts blk)) (n (vec-len insts))
+      (let* ((blk (vec-ref blks 0))
+             (insts (xa-air-blk-insts blk))
+             (n (vec-len insts))
              (uc (cdr (xa-be-leaf-ut-scan-insts insts 0 n (map) (map))))
-             (ni (xa-air-list-to-vec (xa-be-wasm-fold-mul2k1-insts insts 0 n (map) uc nil)))
-             (nblk (xa-air-mk-blk 0 (xa-air-blk-name blk) (xa-air-blk-params blk) ni (xa-air-blk-term blk) (xa-air-blk-attrs blk)))
-             (nblks (xa-air-list-to-vec (list nblk))))
-        (xa-air-opt-dce-fn (xa-air-opt-rebuild-fn fn nblks))))))
+             (ni (xa-air-list-to-vec (xa-be-wasm-fold-mul2k1-insts insts 0 n (map) uc nil))))
+        (->> (xa-air-mk-blk 0 (xa-air-blk-name blk) (xa-air-blk-params blk) ni (xa-air-blk-term blk) (xa-air-blk-attrs blk))
+          list
+          xa-air-list-to-vec
+          (xa-air-opt-rebuild-fn fn)
+          xa-air-opt-dce-fn)))))
 
 ;; True when every operand in `as` is a pure scalar (`var`, `imm-i`, `type`, or `blk-ref`) with zero data/global refs.
 (def- xa-be-wasm-pure-args-p (as)
@@ -2221,10 +2184,6 @@
                     (xa-be-wasm-asm acc (lget i) (i64 1152921504606846976) (op 124)))))
           (xa-be-wasm-leaf-i64-or-k (cdr ps) (fx+ i 1) t kloc (if seen (cons 132 a1) a1)))
         (xa-be-wasm-leaf-i64-or-k (cdr ps) (fx+ i 1) seen kloc acc)))))
-
-;; Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params onto `acc`; returns `(cons has-chk acc)`.
-(def- xa-be-wasm-leaf-i64-or (ps i seen acc)
-  (xa-be-wasm-leaf-i64-or-k ps i seen -1 acc))
 
 (def- xa-be-wasm-leaf-u64-or (ps i has-i32 acc)
   (cond
@@ -2466,4 +2425,3 @@
   (let* ((known (xa-be-wasm-fn-name-set fns (map)))
          (sm (xa-be-wasm-grow-summaries fns known nil (map))))
     (xa-be-wasm-gc-complement fns (xa-be-wasm-gc-close (car sm) (cdr sm) (map)) (map))))
-

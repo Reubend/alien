@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 133 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 132 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xa_acr_p_starts_with_p/2, xa_acr_p_actor_stock_clo_p/1, xa_acr_pg_min_fns/0, xa_acr_pg_ntasks/0, xa_acr_pg_weigh_fns/3, xa_acr_pg_group_loop/5, xa_acr_pg_cap/2, xa_acr_pg_fn_groups/2, xa_acr_pg_p/1, xa_acr_verify_mod_par/2, xa_acr_audit_and_rewrite_mod/4, xa_acr_fr_fast/5, xa_acr_fr_seq/6, xa_acr_front/4, xa_acr_inline_dec_bytes_gs/0, xa_acr_inline_dec_bytes_r15/0, xa_acr_inline_poll_x64/3, xa_acr_inline_poll_a64/2, xa_acr_extract_jtbls_pfx/5, xa_acr_extract_jtbls/4, xa_acr_cfg_all_paths/8, xa_acr_verify_post_ra_cfg_norm_pfx/5, xa_acr_verify_post_ra_cfg_norm/4, xa_acr_verify_post_ra_cfg_opts/3, xa_acr_verify_post_ra_cfg/2]).
+-export([xa_acr_p_starts_with_p/2, xa_acr_p_actor_stock_clo_p/1, xa_acr_pg_min_fns/0, xa_acr_pg_ntasks/0, xa_acr_pg_weigh_fns/3, xa_acr_pg_group_loop/5, xa_acr_pg_cap/2, xa_acr_pg_fn_groups/2, xa_acr_pg_p/1, xa_acr_verify_mod_par/2, xa_acr_audit_and_rewrite_mod/4, xa_acr_fr_fast/5, xa_acr_fr_seq/6, xa_acr_front/4, xa_acr_inline_dec_bytes_gs/0, xa_acr_inline_dec_bytes_r15/0, xa_acr_inline_poll_x64/3, xa_acr_inline_poll_a64/2, xa_acr_extract_jtbls_pfx/5, xa_acr_extract_jtbls/4, xa_acr_cfg_all_paths/8, xa_acr_verify_post_ra_cfg_norm_pfx/5, xa_acr_verify_post_ra_cfg_norm/4, xa_acr_verify_post_ra_cfg_opts/3]).
 
 %% Compare internal label prefixes without allocating slices for every audit or branch.
 xa_acr_p_starts_with_p(S, Pfx) ->
@@ -3232,10 +3232,6 @@ xa_acr_verify_post_ra_cfg_norm(FnName, Insts, JtblMap, R15P) ->
 %% Normalize symbolic and mixed-opcode fixtures before using the numeric verifier (defaults to GS mode).
 xa_acr_verify_post_ra_cfg_opts(FnName, IrList, JtblMap) ->
     xa_acr_verify_post_ra_cfg_norm(FnName, xa_norm_insts(IrList), JtblMap, nil).
-
-%% Verify post-RA x86-64 machine CFG of one user function using fallback jump-table target discovery.
-xa_acr_verify_post_ra_cfg(FnName, IrList) ->
-    xa_acr_verify_post_ra_cfg_opts(FnName, IrList, nil).
 
 %% Alien semantics helpers
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 283 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 270 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1518,24 +1518,6 @@ func xaAirWproofScanLenofBlks(blocks any, b any, nb any, valtbl any, subst any, 
 	}
 }
 
-// `(subst . lenof)` over every block of `blocks` from index `b`.
-func xaAirWproofScanBlks(blocks any, b any, nb any, valtbl any, subst any, lenof any) any {
-	if (b >= nb) {
-		return alCons(subst, lenof)
-	} else {
-		insts := xaAirBlkInsts(alVecRef(blocks, b))
-		s1 := xaAirWproofSubstInsts(insts, 0, alLen(insts), subst)
-		return xaAirWproofScanBlks(
-			blocks,
-			alWrap((b + 1)),
-			nb,
-			valtbl,
-			s1,
-			xaAirWproofLenofInsts(insts, 0, alLen(insts), s1, valtbl, blocks, lenof),
-		)
-	}
-}
-
 // Analysis record `(vec fn blocks valtbl subst lenof preds rpo idom ctx ws succs dag-rnv)` of an AIR-H function; the
 // substitution, length map, dense successor vector, and DAG rank vector are computed once before any query.
 func xaAirWproofHInfo(fn any) any {
@@ -1890,65 +1872,6 @@ func xaAirWproofSiteFacts(fi any, b any, i any, args any, ins any, lvl any) any 
 	return xaAirWproofSiteFactsOpt(fi, b, i, args, ins, lvl, true)
 }
 
-// Call sites `(vec b i callee args)` of instructions `i..n-1` of block `b` whose callee is a module function in `names`
-// (`call` / `call.u`).
-func xaAirWproofInstSites(insts any, i any, n any, b any, names any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		ins := alVecRef(insts, i)
-		op := alStr(xaAirInstOp(ins))
-		args := xaAirInstArgs(ins)
-		cn := func() any { if (alEqual(op, "call") || alEqual(op, "call.u")) { return xaAirVCalleeName(args) }; return nil }()
-		return xaAirWproofInstSites(
-			insts,
-			alWrap((i + 1)),
-			n,
-			b,
-			names,
-			func() any {
-				if (stringp(cn) &&
-					alTruthy(xaSbHasP(cn, names)) &&
-					alEq(xaAirVOpTag(alHead(args)), alSym("imm-sym"))) {
-					return alCons([]any{b, i, cn, alTail(args)}, acc)
-				} else {
-					return acc
-				}
-			}(),
-		)
-	}
-}
-
-// Every direct call site of blocks `b..nb-1` (a terminator `tailcall` site has index -1).
-func xaAirWproofBlkSites(blocks any, b any, nb any, names any, acc any) any {
-	if (b >= nb) {
-		return reverse(acc)
-	} else {
-		blk := alVecRef(blocks, b)
-		insts := xaAirBlkInsts(blk)
-		a1 := xaAirWproofInstSites(insts, 0, alLen(insts), b, names, acc)
-		term := xaAirBlkTerm(blk)
-		top := func() any { if (term == nil) { return "" }; return alStr(xaAirTermOp(term)) }()
-		targs := func() any { if (term == nil) { return nil }; return xaAirTermArgs(term) }()
-		cn := func() any { if (alEqual(top, "tailcall") || alEqual(top, "tailcall.u")) { return xaAirVCalleeName(targs) }; return nil }()
-		return xaAirWproofBlkSites(
-			blocks,
-			alWrap((b + 1)),
-			nb,
-			names,
-			func() any {
-				if (stringp(cn) &&
-					alTruthy(xaSbHasP(cn, names)) &&
-					alEq(xaAirVOpTag(alHead(targs)), alSym("imm-sym"))) {
-					return alCons([]any{b, -1, cn, alTail(targs)}, a1)
-				} else {
-					return a1
-				}
-			}(),
-		)
-	}
-}
-
 // Scan `insts[i..n)` collecting module call sites and witness-source bitmask (1: `h.num.eq`, 2: len ctor, 4: callee in `nm`).
 // local
 func xaAirWproofInstSitesFl(insts any, i int64, n int64, b int64, names any, nm any, acc any, fl int64) any {
@@ -2132,12 +2055,6 @@ func xaAirWproofSitesFactsFl(fi any, ss any, ins any, nm any, hasLen any, acc an
 			}, acc),
 		)
 	}
-}
-
-// Attach the W1/W2 facts of each site of `ss`: the solved `len-lin` facts, the raw `shape` atoms (only when the callee
-// declares struct shape needs in `nm`), and every `shape` fact the callee needs whose atoms one argument contains.
-func xaAirWproofSitesFacts(fi any, ss any, ins any, nm any, acc any) any {
-	return xaAirWproofSitesFactsFl(fi, ss, ins, nm, true, acc)
 }
 
 // Candidate entry facts per callee: the intersection of the facts of every site that witnesses at least one, over
@@ -2885,15 +2802,6 @@ func xaAirWproofTwinsOf(fns any, tw any, live any, acc any) any {
 	}
 }
 
-// Map of the function names of `fns` -> function.
-func xaAirWproofFnMap(fns any, acc any) any {
-	if (fns == nil) {
-		return acc
-	} else {
-		return xaAirWproofFnMap(alTail(fns), xaSbPut(xaAirFnName(alHead(fns)), alHead(fns), acc))
-	}
-}
-
 // Site lists `(caller . sites-with-facts)` of every function of `fns` (module function names `names`, callee `shape`
 // needs `nm`).
 func xaAirWproofSiteLists(fns any, names any, nm any, acc any) any {
@@ -2906,104 +2814,6 @@ func xaAirWproofSiteLists(fns any, names any, nm any, acc any) any {
 			nm,
 			alCons(alCons(xaAirFnName(alHead(fns)), xaAirWproofFnSites(alHead(fns), names, nm)), acc),
 		)
-	}
-}
-
-// True when AIR-H function list `fns` may hold a certifiable site: some function both calls a module function and
-// holds a W1/W2 source (`h.num.eq`, `h.vec.new`, a vector constructor, a tagged allocation or a kind test). A false
-// answer leaves the module untouched.
-func xaAirWproofPreP(fns any, names any) any {
-	if (fns == nil) {
-		return nil
-	} else if alTruthy(xaAirWproofFnPreP(xaAirFnBlocks(alHead(fns)), 0, names, nil, nil)) {
-		return true
-	} else {
-		return xaAirWproofPreP(alTail(fns), names)
-	}
-}
-
-// True when blocks `b..` of one function hold both a module call and a W1/W2 source (`c` and `w` seen so far).
-func xaAirWproofFnPreP(blocks any, b any, names any, c any, w any) any {
-	if (alTruthy(c) && alTruthy(w)) {
-		return true
-	} else if (b >= alLen(blocks)) {
-		return nil
-	} else {
-		blk := alVecRef(blocks, b)
-		insts := xaAirBlkInsts(blk)
-		term := xaAirBlkTerm(blk)
-		tc := alAnd(
-			(!(term == nil)),
-			func() any {
-				return alAnd(
-					alEqual(alStr(xaAirTermOp(term)), "tailcall"),
-					func() any {
-						return xaSbHasP(xaAirVCalleeName(xaAirTermArgs(term)), names)
-					},
-				)
-			},
-		)
-		r := xaAirWproofInstsPre(insts, 0, alLen(insts), names, alOr(c, func() any { return tc }), w)
-		return xaAirWproofFnPreP(blocks, alWrap((b + 1)), names, alHead(r), alTail(r))
-	}
-}
-
-// `(call-seen . source-seen)` after instructions `i..n-1`.
-func xaAirWproofInstsPre(insts any, i any, n any, names any, c any, w any) any {
-	if ((i >= n) || (alTruthy(c) && alTruthy(w))) {
-		return alCons(c, w)
-	} else {
-		ins := alVecRef(insts, i)
-		op := alStr(xaAirInstOp(ins))
-		args := xaAirInstArgs(ins)
-		c1 := alOr(
-			c,
-			func() any {
-				return alAnd(alEqual(op, "call"), func() any { return xaSbHasP(xaAirVCalleeName(args), names) })
-			},
-		)
-		w1 := alOr(
-			w,
-			func() any {
-				return alOr(
-					alEqual(op, "h.num.eq"),
-					func() any {
-						return alOr(
-							alEqual(op, "h.vec.new"),
-							func() any {
-								return alOr(
-									alEqual(op, "l.tag"),
-									func() any {
-										return alOr(
-											alEqual(op, "h.is"),
-											func() any {
-												return alAnd(
-													alEqual(op, "call.rt"),
-													func() any {
-														return alAnd(
-															pairp(args),
-															func() any {
-																return alAnd(
-																	alEq(xaAirVOpTag(alHead(args)), alSym("imm-sym")),
-																	func() any {
-																		return xaAirWproofMakeRtP(alStr(xaAirVOpArg1(alHead(args))))
-																	},
-																)
-															},
-														)
-													},
-												)
-											},
-										)
-									},
-								)
-							},
-						)
-					},
-				)
-			},
-		)
-		return xaAirWproofInstsPre(insts, alWrap((i + 1)), n, names, c1, w1)
 	}
 }
 
@@ -3042,21 +2852,6 @@ func xaAirWproofFinalLoop(fns any, dk any, acc any) any {
 			dk,
 			alCons(xaAirWproofMarkFinal(xaAirOptHFnDk(alHead(fns), dk)), acc),
 		)
-	}
-}
-
-// Final AIR-H of every function, through the deterministic 16-way `pmap-vec` driver from 24 functions on.
-func xaAirWproofFinalH(fns any, dk any) any {
-	n := xaListLen(fns)
-	if (n < 24) {
-		return xaAirWproofFinalLoop(fns, dk, nil)
-	} else {
-		nw := func() any { if (n >= 128) { return 16 }; return 8 }()
-		res := pmapVec(
-			xaAirWproofFinalChunk,
-			xaAirOptHlSplitLoop(fns, 0, nw, alWrap(alDiv(n, nw)), alMod(n, nw), dk, nil),
-		)
-		return xaAirOptHlMergeLoop(res, 0, alLen(res), nil)
 	}
 }
 
@@ -5287,39 +5082,6 @@ func xaAirWproofKfInstsP(fi any, own any, insts any, i any, n any) any {
 	}
 }
 
-// Successor map (block index -> indices) inverted from the predecessor map of analysis record `fi`, blocks `b..nb-1`.
-func xaAirWproofSuccs(fi any, b any, nb any, acc any) any {
-	if (b >= nb) {
-		return acc
-	} else {
-		return xaAirWproofSuccs(fi, alWrap((b + 1)), nb, xaAirWproofSuccAdd(alGet(alVecRef(fi, 5), b), b, acc))
-	}
-}
-
-// `acc` with block `x` added as a successor of every predecessor of `ps`.
-func xaAirWproofSuccAdd(ps any, x any, acc any) any {
-	if (ps == nil) {
-		return acc
-	} else {
-		return xaAirWproofSuccAdd(alTail(ps), x, alPut(acc, alHead(ps), alCons(x, alGet(acc, alHead(ps)))))
-	}
-}
-
-// Set (index -> t) of the blocks reachable through the neighbor map `nbr` from the work list `work`.
-func xaAirWproofReach(work any, nbr any, seen any) any {
-	if (work == nil) {
-		return seen
-	} else if alHas(seen, alHead(work)) {
-		return xaAirWproofReach(alTail(work), nbr, seen)
-	} else {
-		return xaAirWproofReach(
-			xaAppendFast(alGet(nbr, alHead(work)), alTail(work)),
-			nbr,
-			alPut(seen, alHead(work), true),
-		)
-	}
-}
-
 // Adds block `x` as a successor of each predecessor in `ps` inside dense `!vec` `sm`.
 // local
 // !unique: sm: !vec, -> !vec
@@ -5455,21 +5217,6 @@ func xaAirWproofKfP(fi any, own any, q any, j any, p any, upto any) any {
 				}
 			}
 		}
-	}
-}
-
-// True when every block of `ks` that can also reach the target (`bk`) is kill-free as a whole.
-func xaAirWproofMidKfP(fi any, own any, ks any, bk any) any {
-	if (ks == nil) {
-		return true
-	} else if (alHas(bk, alHead(ks)) &&
-		alTruthy(func() any {
-			is := xaAirBlkInsts(alVecRef(alVecRef(fi, 1), alHead(ks)))
-			return (!(alTruthy(xaAirWproofKfInstsP(fi, own, is, 0, alLen(is)))))
-		}())) {
-		return nil
-	} else {
-		return xaAirWproofMidKfP(fi, own, alTail(ks), bk)
 	}
 }
 

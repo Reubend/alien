@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 236 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 232 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2851,23 +2851,6 @@ def xa_air_h2l_bce_inb_p(r, i, ml):
         else None
     )
 
-# Relational step of one non-descriptor instruction: record a non-negative sum and mark a variable-index read proven
-# in bounds in the `inb` slot of `acc`. Returns `(ml . acc)`.
-def xa_air_h2l_bce_inst(op, ins, subst, valtbl, blocks, ml, acc):
-    ml1 = xa_air_wproof_lin_add_off(
-        op,
-        ins,
-        subst,
-        valtbl,
-        blocks,
-        xa_air_h2l_bce_add_fact(op, ins, subst, valtbl, blocks, ml)
-    )
-    vr = xa_air_h2l_bce_var_read(op, ins, subst, valtbl, blocks)
-    if ((not (vr is None)) and al_truthy(xa_air_h2l_bce_inb_p(head(vr), tail(vr), ml1))):
-        return cons(ml1, vec_set(acc, 1, xa_sb_put(head(head(xa_air_inst_dsts(ins))), True, acc[1])))
-    else:
-        return cons(ml1, acc)
-
 # Loop-header induction for block `b`: proves `ge0` obligations `(pred param arg)` and exact-unchanged-SSA linear
 # relation obligations `('lin pred param src fwd arg)` checked by `xa-air-h2l-bce-obl-fail`; `deny` blocks retries.
 def xa_air_h2l_bce_induct(b, blocks, preds_m, subst, valtbl, ends, deny, ml, obl):
@@ -4007,10 +3990,6 @@ def xa_air_h2l_fn_core(fn, fn_base, data_map):
             )
         )
 
-# Legalize a standalone AIR-H function into AIR-L with an empty module data-kind map.
-def xa_air_h2l_fn(fn):
-    return xa_air_h2l_fn_with_data(fn, {})
-
 # Legalize every function in a module from AIR-H to AIR-L in order.
 def xa_air_h2l_fns_loop(fns, data_map, acc):
     if (fns is None):
@@ -4052,20 +4031,4 @@ def xa_air_lower_to_l_mod_forms(mod_name, forms, top_fn_name):
                     return xa_air_err(xa_air_l_join_errs(nth(1, vr2), ""))
                 else:
                     return xa_air_ok(lmod)
-
-# Public API: lower module forms to verified AIR-L using the default `xa_main` entry function name.
-def xa_air_lower_to_l_forms(mod_name, forms):
-    return xa_air_lower_to_l_mod_forms(mod_name, forms, "xa_main")
-
-# Public API: parse an ALIEN source string, lower and verify to AIR-L, and pretty-print as AIR text.
-def xa_air_lower_to_l_text(mod_name, src):
-    if (not stringp(src)):
-        return xa_air_err("air-lower: expected string source")
-    else:
-        forms = xa_std_parse_lisp(src)
-        lr = xa_air_lower_to_l_forms(mod_name, forms)
-        if al_truthy(xa_air_err_p(lr)):
-            return lr
-        else:
-            return xa_air_ok(xa_air_print_mod(tail(lr)))
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 155 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -65,28 +65,6 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/**
- * Peephole pass on lowered AArch64 IR list (tail-recursive, O(n)):
- * Prunes redundant mov-rr/add-i/sub-i/b->lbl, inverts branch-over-branch, folds cmp-i 0 + bcond -> cbz/cbnz,
- * folds add-i/sub-i + load offset, tracks copies/fp-slots (never xzr=31)/and-bm CSE across fallthrough labels.
- * Prunes redundant mov-rr/add-i/sub-i/b->lbl, forwards fp-slot store->load, cancels inverse mov-rr.
- * Identify algebraic no-op AArch64 IR instructions (`mov-rr r r`, `add-i/sub-i r r 0`) for pruning.
- */
-function xaBeA64PeepNopP(ins) {
-  if ((!pairp(ins))) {
-    return null;
-  } else {
-    const op = head(ins);
-    if (al_eq(op, sym("mov-rr"))) {
-      return al_equal(nth(1n, ins), nth(2n, ins));
-    } else if ((al_eq(op, sym("add-i")) || al_eq(op, sym("sub-i")))) {
-      return (al_equal(nth(1n, ins), nth(2n, ins)) && al_equal(nth(3n, ins), 0n));
-    } else {
-      return null;
-    }
-  }
-}
 
 /**
  * Local 2-instruction peephole combiner: elides jump-to-next-label, forwards `[x29+off]` store->load
@@ -358,16 +336,6 @@ function xaBeA64PeepFirstNonlblTail(xs) {
   }
 }
 
-/** Return the first non-label instruction at or after the front of `xs`, or nil. */
-function xaBeA64PeepFirstNonlbl(xs) {
-  const tl = xaBeA64PeepFirstNonlblTail(xs);
-  if ((tl === null)) {
-    return null;
-  } else {
-    return head(tl);
-  }
-}
-
 /**
  * Map local labels whose first non-label instruction is `(b M)` to `M` in `jmp-m`, and local labels starting with
  * `cbz`/`cbnz`/`tbz`/`tbnz` to `(op r bit-or-nil tgt fall-lbl)` in `cond-m`, while tracking fallthrough `(b L)` in one pass.
@@ -424,12 +392,6 @@ function xaBeA64PeepBuildJmpMapEx(xs, jmpM, condM, hasFt) {
       return xaBeA64PeepBuildJmpMapEx(r1, jmpM, condM, hasFt);
     }
   }
-}
-
-/** Compatibility wrapper building `(jmp-m . has-ft)` for unconditional local jump threading. */
-function xaBeA64PeepBuildJmpMap(xs, jmpM, hasFt) {
-  const r = xaBeA64PeepBuildJmpMapEx(xs, jmpM, new Map(), hasFt);
-  return cons(nth(0n, r), nth(2n, r));
 }
 
 /** Follow a local jump-threading chain up to `fuel` hops, stopping on cycles or non-threaded targets. */
@@ -538,11 +500,6 @@ function xaBeA64PeepRewriteJmpsEx(xs, jmpM, condM, acc) {
       }
     }
   }
-}
-
-/** Rewrite local branch targets through `jmp-m` and drop fallthrough `(b L)` right before `(lbl L)`. */
-function xaBeA64PeepRewriteJmps(xs, jmpM, acc) {
-  return xaBeA64PeepRewriteJmpsEx(xs, jmpM, null, acc);
 }
 
 /** Thread local `L: b M` chains, known-condition `cbz`/`cbnz`/`tbz`/`tbnz` targets, and prune fallthrough `(b L)`. */
@@ -1029,12 +986,6 @@ function xaBeA64PeepLabelInfoLoop(xs, refM, flagM, fjmps, ret1M, seen, backM) {
  */
 function xaBeA64PeepLabelInfoEx(xs, refM, flagM, ret1M, seen, backM) {
   return xaBeA64PeepLabelInfoLoop(xs, refM, flagM, null, ret1M, seen, backM);
-}
-
-/** Collect referenced labels (`ref-m`), labels discarding NZCV flags (`flag-m`), and single-return labels (`ret1-m`). */
-function xaBeA64PeepLabelInfo(xs, refM, flagM, ret1M) {
-  const r = xaBeA64PeepLabelInfoEx(xs, refM, flagM, ret1M, new Map(), new Map());
-  return [nth(0n, r), nth(1n, r), nth(2n, r)];
 }
 
 /** Map an unscaled/scaled GPR or FP/SIMD load opcode to its register-offset opcode and log2 scale `(op . lsl-shift)`. */
@@ -2295,11 +2246,6 @@ function xaBeA64PeepFoldMulAddEx(ins, ins1, rest) {
   }
 }
 
-/** Fold `(mul d rn rm)` + `(add-r/sub-r d ...)` overwriting `d` into single-instruction `madd`/`msub`. */
-function xaBeA64PeepFoldMulAdd(ins, ins1) {
-  return xaBeA64PeepFoldMulAddEx(ins, ins1, null);
-}
-
 /** Map unshifted 3-reg ALU/logical op + shift kind (`lsl`/`lsr`/`asr`) to shifted-register mnemonic. */
 function xaBeA64PeepShOp(op1, sk) {
   switch (op1) {
@@ -2512,11 +2458,6 @@ function xaBeA64PeepFoldShiftAluEx(ins, ins1, rest) {
   }
 }
 
-/** Fold constant shift (`ubfm`/`sbfm`) + overwriting 3-reg ALU/logical op into one shifted-register instruction. */
-function xaBeA64PeepFoldShiftAlu(ins, ins1) {
-  return xaBeA64PeepFoldShiftAluEx(ins, ins1, null);
-}
-
 /** Read-only presence check for register `r` in extension-knowledge alist. */
 function xaBeA64PeepAlHasExtP(r, al) {
   if ((al === null)) {
@@ -2599,11 +2540,6 @@ function xaBeA64PeepCpReg(r, copyM) {
       return r;
     }
   }
-}
-
-/** Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins` (`fpd` = 0 wrapper). */
-function xaBeA64PeepCopyProp(ins, copyM) {
-  return xaBeA64PeepCopyPropFpd(ins, copyM, 0n);
 }
 
 /**
@@ -4729,11 +4665,6 @@ function xaBeA64PeepPairLdstEx(xs, acc, fpOnly) {
   } else {
     return xs4;
   }
-}
-
-/** Linear post-peephole X/D/Q pairing across up to two pure register ops. */
-function xaBeA64PeepPairLdst(xs, acc) {
-  return xaBeA64PeepPairLdstEx(xs, acc, null);
 }
 
 /** Emit each replacement in order and advance past its consumed instructions. */

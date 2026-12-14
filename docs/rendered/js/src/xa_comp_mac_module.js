@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 208 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1056,11 +1056,6 @@ function xaModRwTopListU(globalDecls, partial, forms, env, stk, acc) {
   }
 }
 
-/** Explicit-stack Pass 2 of module expansion returning only the rewritten forms. */
-function xaModRwTopList(globalDecls, partial, forms, env, stk, acc) {
-  return head(xaModRwTopListU(globalDecls, partial, forms, env, stk, acc));
-}
-
 /** Records every non-exported `mod/name` symbol of one module into the module-privacy map. */
 function xaModPrivKeysLoop(ks, mname, expmap, acc) {
   if ((ks === null)) {
@@ -1821,19 +1816,6 @@ function xaExpandModulesWithModsOpt(forms, outerTypes, seedMods, partial) {
   return head(xaExpandModulesWithModsExt(forms, outerTypes, seedMods, null, partial));
 }
 
-/**
- * Flatten modules with outer and imported types available for field syntax; `partial` defers local/import
- * collisions only during isolated Phase-1 XIF discovery before sibling types arrive.
- */
-function xaExpandModulesWithTypesOpt(forms, outerTypes, partial) {
-  return xaExpandModulesWithModsOpt(forms, outerTypes, null, partial);
-}
-
-/** Flatten modules with the outer type namespace available for field syntax, not member qualification. */
-function xaExpandModulesWithTypes(forms, outerTypes) {
-  return xaExpandModulesWithTypesOpt(forms, outerTypes, null);
-}
-
 /** Standalone module expansion has no sibling XIF metadata. */
 function xaExpandModules(forms) {
   return xaExpandModulesIf(forms, null);
@@ -2221,11 +2203,6 @@ function xaModChkPrivLoopEx(stk, privmap, ownmod, chkTypesP) {
   }
 }
 
-/** Wrapper for `xa-mod-chk-priv-loop-ex` with type-annotation privacy enforcement enabled. */
-function xaModChkPrivLoop(stk, privmap, ownmod) {
-  return xaModChkPrivLoopEx(stk, privmap, ownmod, true);
-}
-
 /**
  * Rejects top-level `(export ...)` declarations that try to re-export a private module-qualified symbol (impl helpers
  * and specializations included, through `xa-mod-priv-hit`).
@@ -2277,11 +2254,6 @@ function xaModChkDefunPrivInEx(f, privmap, ownmod, chkTypesP) {
   const s1 = ((!(tail(sp) === null)) ? cons(tail(sp), s0) : s0);
   const s2 = xaRevPrependSafe(nth(4n, sig), s1);
   return xaModChkPrivLoopEx(s2, privmap, ownmod, chkTypesP);
-}
-
-/** Wrapper for `xa-mod-chk-defun-priv-in-ex` with type-annotation privacy enforcement enabled. */
-function xaModChkDefunPrivIn(f, privmap, ownmod) {
-  return xaModChkDefunPrivInEx(f, privmap, ownmod, true);
 }
 
 /** Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`. */

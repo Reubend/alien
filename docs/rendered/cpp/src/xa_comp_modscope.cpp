@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 155 fns, 0 structs | 17 effectful]
+// [Alien pure view (cpp) | 154 fns, 0 structs | 17 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1239,11 +1239,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       return al_list(al_sym("__xa_mod_priv_meta"), pm, al_list(al_sym("quote"), aliases));
     }
   }
-}
-
-/// Write privacy and optional vector aliases only in the authenticated XME payload, never ordinary source text.
-[[nodiscard]] AlVal xa_mod_privmeta_src(auto privmap, auto aliases) {
-  return xa_mod_privmeta_src_ex(privmap, aliases, nullptr);
 }
 
 /// `((name . owner) ...)` of a privacy map, in canonical key order.

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 180 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -591,11 +591,6 @@ export function xaNtCarrierSpec(f: unknown): unknown {
 /** True when a top-level form is a newtype carrier struct. */
 export function xaNtCarrierP(f: unknown): unknown {
   return al_bool((!(xaNtCarrierSpec(f) === null)));
-}
-
-/** The base type inside a carrier's marker. */
-export function xaNtCarrierBase(f: unknown): unknown {
-  return nth(1n, nth(1n, xaNtCarrierSpec(f)));
 }
 
 /**
@@ -1202,11 +1197,6 @@ export function xaNtCodeName(c: unknown): unknown {
 /** Representation class letter of a nominal code. */
 export function xaNtCodeCls(c: unknown): unknown {
   return al_sub(c, (al_len(c) - 1n), al_len(c));
-}
-
-/** Internal raw type heads of Wave-T21 Pillar A, validated by their arguments. */
-export function xaNtInternalTypeHeadP(hs: unknown): unknown {
-  return xaStrIn(hs, "__xa_ntbase", "__xa_ntu", "__xa_ntb");
 }
 
 /** True for the two internal casts. */

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 157 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 147 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1329,10 +1329,6 @@ def xa_be_a64_cold_call_sw_ex(ir, fr, clo_self_vids, has_fp_get_p, call_use_m, r
                                 xa_be_a64_ccsw_emit_items(items, fr, pro, None, cs_gc, cs_raw, remap_m, cold_live_m, None)
                             )
 
-# Legacy wrapper for `xa-be-a64-cold-call-sw-ex` (`raw-mv-p = nil`).
-def xa_be_a64_cold_call_sw(ir, fr, clo_self_vids, has_fp_get_p, call_use_m, cmod):
-    return xa_be_a64_cold_call_sw_ex(ir, fr, clo_self_vids, has_fp_get_p, call_use_m, None, cmod)
-
 # Early-exit AArch64 prologue shrink-wrapping: hoists pure entry checks, temp-renamed checks (`x10..x15, x8`),
 # framed-target prefix branches, direct/1-hop-split/2-way/inverted-split early exits, and pure entry loops above
 # `stp x29, x30, [sp, #-16]!` while keeping exact 16-byte `sp` alignment and `BTBL` backtraces on trap stubs.
@@ -1621,10 +1617,6 @@ def xa_be_a64_emit_fn_body_ex(air_l_fn, ra_res, loc_map, vmap, fr, target, clo_s
         (cons([sym("air-mark"), sym("cold")], cold) if al_truthy(ev_p) else cold)
     )
     return cons(ir_list, xa_dws_a64_save_map(nth(2, st3), xa_dws_x64_map(st3)))
-
-# Emit one function's lowered AArch64 IR using default switch and bool-join settings.
-def xa_be_a64_emit_fn_body(air_l_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, fn_lbl_map, data_map, blk_lbl_map, bmap, use_cnt_m, emit_ord, cmod1):
-    return xa_be_a64_emit_fn_body_ex(air_l_fn, ra_res, loc_map, vmap, fr, target, clo_self_vids, fn_lbl_map, data_map, blk_lbl_map, bmap, use_cnt_m, None, emit_ord, True, cmod1, None)
 
 # Scan one AIR-L function's block terminators to check single-value return eligibility, returning `(cons ok-p tail-dep-lbls)`.
 def xa_be_a64_sv_scan_blks(blks, i, n, fn_lbl_map, deps):
@@ -3257,11 +3249,6 @@ def xa_be_a64_post_peep_ex(ir, call_use_m, single_ret_p, raw_mv_p, safe_min, fp_
         )
         return xa_be_a64_pp_hoist_seg_base(ir6, lm4, li4, call_use_m, single_ret_p, raw_mv_p)
 
-# Selftest-compatible 4-arg wrapper for `xa-be-a64-post-peep-ex`.
-# local
-def xa_be_a64_post_peep(ir, call_use_m, single_ret_p, raw_mv_p):
-    return xa_be_a64_post_peep_ex(ir, call_use_m, single_ret_p, raw_mv_p, 0, None)
-
 # Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 # local
 def xa_be_a64_fmls_lane(is_, i, k, ety, dst, off, base_d, uses):
@@ -3493,52 +3480,6 @@ def xa_be_a64_ra_remat_nhr_ipra(air_fn00, fast_ra_p, check_p, target, fn_lbl_map
             return [fn1, mir1, ra1]
         else:
             return [air_fn, mir0, ra0]
-
-# `xa-be-a64-ra-remat` lowering direct calls to members of the NHR callee map `nhr-m` as non-safepoint calls.
-def xa_be_a64_ra_remat_nhr(air_fn0, fast_ra_p, check_p, target, fn_lbl_map, nhr_m):
-    return xa_be_a64_ra_remat_nhr_ipra(air_fn0, fast_ra_p, check_p, target, fn_lbl_map, nhr_m, None, True)
-
-# MIR build plus allocation `(air-fn mir-res ra-res)` with optional AArch64 IPRA narrowed leaf call clobbers.
-def xa_be_a64_ra_remat_ipra(air_fn0, fast_ra_p, check_p, target, fn_lbl_map, ipra_m):
-    return xa_be_a64_ra_remat_nhr_ipra(air_fn0, fast_ra_p, check_p, target, fn_lbl_map, None, ipra_m, True)
-
-# MIR build plus allocation `(air-fn mir-res ra-res)`: small constants live across a safepoint are first cloned at
-# their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function is re-lowered once with the
-# spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no larger. The O(N) fast
-# allocator does neither.
-def xa_be_a64_ra_remat(air_fn0, fast_ra_p, check_p, target, fn_lbl_map):
-    return xa_be_a64_ra_remat_ipra(air_fn0, fast_ra_p, check_p, target, fn_lbl_map, None)
-
-# True when every RA remat fixture source rematerializes through both real backend MIR builders with a smaller frame.
-def xa_be_a64_remat_st_loop(srcs, tx, ta):
-    if (srcs is None):
-        return True
-    else:
-        f = tail(xa_air_parse_func(head(xa_std_parse_lisp(head(srcs)))))
-        if (al_truthy(xa_air_ra_bs_remat_ok_p(
-                f,
-                xa_be_x64_build_mir(f, tx),
-                xa_be_x64_ra_remat(f, None, True, tx, None),
-                tx
-            )) and
-            al_truthy(xa_air_ra_bs_remat_ok_p(
-                f,
-                xa_be_a64_build_mir_with_scan(f, ta, None),
-                xa_be_a64_ra_remat(f, None, True, ta, None),
-                ta
-            ))):
-            return xa_be_a64_remat_st_loop(tail(srcs), tx, ta)
-        else:
-            return None
-
-# Backend-level remat gate (`--call xa-be-a64-remat-selftest`): `(t "remat" 2)` when both fixtures pass on both targets.
-def xa_be_a64_remat_selftest():
-    srcs = [xa_air_ra_bs_remat_src(), xa_air_ra_bs_remat_src2()]
-    return [
-        xa_be_a64_remat_st_loop(srcs, xa_air_ra_target_x64(), xa_air_ra_target_a64()),
-        "remat",
-        xa_list_len(srcs)
-    ]
 
 # `xa-be-a64-compile-fn-with-tgt-sv` with no-heap-regs facts `nhr` and optional module IPRA state `ipra`.
 def xa_be_a64_compile_fn_with_tgt_sv_nhr_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, nhr, ipra):
@@ -3813,10 +3754,6 @@ def xa_be_a64_compile_fn_with_tgt(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_
 def xa_be_a64_compile_fn_opts(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p):
     return xa_be_a64_compile_fn_with_tgt(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, xa_air_ra_target_a64())
 
-# Compile one AIR-L function to AArch64 IR with post-RA and post-emission checks enabled.
-def xa_be_a64_compile_fn(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p):
-    return xa_be_a64_compile_fn_opts(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, True)
-
 # Build a lookup map from AIR module `(data name kind payload)` declarations.
 def xa_be_a64_build_data_map_loop(entries, dm):
     if (entries is None):
@@ -3849,10 +3786,6 @@ def xa_be_a64_compile_mod_loop_with_tgt(funcs, fn_lbl_map, data_map, cmod, fast_
 # Compile a list of AIR-L functions sequentially while hoisting the AArch64 RA target once.
 def xa_be_a64_compile_mod_loop_opts(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, acc):
     return xa_be_a64_compile_mod_loop_with_tgt(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, xa_air_ra_target_a64(), acc)
-
-# Compile a module's functions sequentially with post-RA and post-emission checks enabled.
-def xa_be_a64_compile_mod_loop(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, acc):
-    return xa_be_a64_compile_mod_loop_opts(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, True, acc)
 
 # Fork a clean per-worker `cmod` with a disjoint label-id base and empty local intern logs for parallel compilation.
 def xa_be_a64_cmod_chunk_init(mod, base_id):

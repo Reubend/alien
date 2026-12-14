@@ -324,7 +324,7 @@
                          (cat (if ok-m5h "m5h=OK " "m5h=MISS ") (if ok-m5p "m5p=OK" "m5p=MISS"))))))))))))
 
 ;; Extra direct IR unit tests for Mode 4 load-prep+fold (counter-dep rejection & split) and GAS/encoder bounds parity.
-(def- check-ir-units-ext ((comp str)) -> i64 (!io !exec)
+(def- check-ir-units-ext ((comp str)) -> i64 (!io !fs-ro !exec)
   (let* ((lf-sol-neg (sh/exec-cmd (list comp "--call" "xa-be-x64-lf-analyze" "--args"
                        (cat "(((5 \"l\" 9) (10 1 4096) (11 1 32) "
                             "(27 0 8) (37 8 1) (187 8 3 1 24) "
@@ -349,45 +349,45 @@
                               "(27 0 8) (37 8 10) (187 8 3 1 16) "
                               "(27 0 8) (37 8 10) (187 8 3 1 8) "
                               "(27 0 8) (37 8 10) (187 8 3 1 0)) nil 0 1 1)")) ""))
-         (st-5p (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args"
+         (st-5p (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args"
                   (cat "(((5 \"l\" 9) (10 1 4096) (11 1 32) "
                        "(27 9 12) (183 9 45) (23 9 11) (187 11 3 1 24) "
                        "(27 8 12) (183 8 45) (23 8 11) (187 11 3 1 16) "
                        "(27 7 12) (183 7 45) (23 7 11) (187 11 3 1 8) "
                        "(27 6 12) (183 6 45) (23 6 11) (187 11 3 1 0)) nil nil 0 960 1)")) ""))
-         (st-5h (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args"
+         (st-5h (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args"
                   (cat "(((5 \"l\" 9) (10 1 4096) (11 1 32) "
                        "(37 9 13) (183 9 33) (23 9 11) (37 11 12) (187 11 3 1 24) "
                        "(37 8 13) (183 8 33) (23 8 11) (37 11 12) (187 11 3 1 16) "
                        "(37 7 13) (183 7 33) (23 7 11) (37 11 12) (187 11 3 1 8) "
                        "(37 6 13) (183 6 33) (23 6 11) (37 11 12) (187 11 3 1 0)) nil nil 0 960 1)")) ""))
-         (st-xdep (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args"
+         (st-xdep (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args"
                     (cat "(((5 \"l\" 9) (10 1 4096) (11 1 32) "
                          "(27 9 12) (183 9 45) (23 9 11) (187 11 3 1 24) "
                          "(27 8 12) (183 8 45) (23 8 11) (187 11 3 1 16) "
                          "(27 7 12) (183 7 45) (23 7 11) (187 11 3 1 8) "
                          "(23 6 7) (183 6 45) (23 6 11) (187 11 3 1 0)) nil nil 0 960 1)")) ""))
-         (st-gap (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args"
+         (st-gap (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args"
                    (cat "(((5 \"l\" 9) (10 1 4096) (11 1 32) "
                         "(27 9 12) (183 9 45) (23 9 11) (187 11 3 1 32) "
                         "(27 8 12) (183 8 45) (23 8 11) (187 11 3 1 16) "
                         "(27 7 12) (183 7 45) (23 7 11) (187 11 3 1 8) "
                         "(27 6 12) (183 6 45) (23 6 11) (187 11 3 1 0)) nil nil 0 960 1)")) ""))
-         (st-limw (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args"
+         (st-limw (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args"
                     (cat "(((5 \"l\" 9) (22 1 2) (2 2 5 -32) (11 1 32) (3 5 -32 13) "
                          "(27 9 12) (183 9 45) (23 9 11) (187 11 3 1 24) (27 8 12) (183 8 45) (23 8 11) (187 11 3 1 16) "
                          "(27 7 12) (183 7 45) (23 7 11) (187 11 3 1 8) (27 6 12) (183 6 45) (23 6 11) (187 11 3 1 0)) "
                          "((3 5 -32 0)) nil 0 960 1)")) ""))
-         (st-jlm (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args"
+         (st-jlm (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args"
                    (cat "(((5 \"l\" 9) (22 1 2) (2 2 5 -32) (11 1 32) "
                         "(27 9 12) (183 9 45) (23 9 11) (187 11 3 1 24) (27 8 12) (183 8 45) (23 8 11) (187 11 3 1 16) "
                         "(27 7 12) (183 7 45) (23 7 11) (187 11 3 1 8) (27 6 12) (183 6 45) (23 6 11) (187 11 3 1 0)) "
                         "nil nil 0 960 1)")) ""))
          (st-sb "(((5 \"l\" 9) (10 1 4096) (11 1 32) (3 5 -32 11) (27 9 12) (183 9 45) (23 9 11) (187 11 3 1 24) (27 8 12) (183 8 45) (23 8 11) (187 11 3 1 16) (27 7 12) (183 7 45) (23 7 11) (187 11 3 1 8) (27 6 12) (183 6 45) (23 6 11) (187 11 3 1 0)) ")
-         (st-sal (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args" (cat st-sb "((14 10 5 -32) (2 0 10 0) (3 5 -32 1)) nil 0 960 1)")) ""))
-         (st-sov (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args" (cat st-sb "((2 0 5 -28) (3 5 -32 1)) nil 0 960 1)")) ""))
-         (st-sok (sh/exec-cmd (list comp "--call" "xa-be-x64-st-analyze" "--args" (cat st-sb "((2 0 5 -40) (3 5 -32 1)) nil 0 960 1)")) ""))
-         (lr-st (sh/exec-cmd (list comp "--call" "xa-be-x64-lr-selftest" "--args" "()") ""))
+         (st-sal (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args" (cat st-sb "((14 10 5 -32) (2 0 10 0) (3 5 -32 1)) nil 0 960 1)")) ""))
+         (st-sov (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args" (cat st-sb "((2 0 5 -28) (3 5 -32 1)) nil 0 960 1)")) ""))
+         (st-sok (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-st-analyze" "--args" (cat st-sb "((2 0 5 -40) (3 5 -32 1)) nil 0 960 1)")) ""))
+         (lr-st (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-lr-selftest" "--args" "()") ""))
          (so-ok (sh/exec-cmd (list comp "--call" "xa-be-x64-st-slot-out-ok" "--args"
                   "(((0 9) (3 5 -80 11) (2 2 5 -80) (5 \"l\" 9) (7 10)) 9 -80 0)") ""))
          (so-aft (sh/exec-cmd (list comp "--call" "xa-be-x64-st-slot-out-ok" "--args"

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 117 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 105 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1035,59 +1035,6 @@ def xa_be_a64_emit_fcmp2_br(pred, bid, tbref0, fbref0, next_bid, air_fn, ctx, st
     else:
         return s2
 
-# Count vreg uses inside a `blk-ref` or `sw-arm` argument list without worklist consing.
-# local
-def xa_be_a64_count_bargs(ops, m):
-    if (ops is None):
-        return m
-    else:
-        op = head(ops)
-        if al_eq(xa_air_v_op_tag(op), sym("var")):
-            vn = xa_air_v_op_arg1(op)
-            cnt = m.get(vn)
-            return xa_be_a64_count_bargs(tail(ops), map_put(m, vn, (1 if (cnt is None) else al_wrap((cnt + 1)))))
-        else:
-            return xa_be_a64_count_bargs(tail(ops), m)
-
-# Direct traversal counting vreg uses across operands, block refs, and switch arms.
-def xa_be_a64_count_ops_wl(wl, m):
-    if (wl is None):
-        return m
-    else:
-        op = head(wl)
-        rest = tail(wl)
-        tag = xa_air_v_op_tag(op)
-        if al_eq(tag, sym("var")):
-            vn = xa_air_v_op_arg1(op)
-            cnt = m.get(vn)
-            return xa_be_a64_count_ops_wl(rest, map_put(m, vn, (1 if (cnt is None) else al_wrap((cnt + 1)))))
-        elif al_eq(tag, sym("blk-ref")):
-            return xa_be_a64_count_ops_wl(rest, xa_be_a64_count_bargs(xa_air_v_op_arg2(op), m))
-        elif al_eq(tag, sym("sw-arm")):
-            return xa_be_a64_count_ops_wl(rest, xa_be_a64_count_bargs(xa_air_v_op_arg2(xa_air_v_op_arg2(op)), m))
-        else:
-            return xa_be_a64_count_ops_wl(rest, m)
-
-# Accumulate vreg use counts across all instructions in a block.
-def xa_be_a64_count_insts_uses(insts, i, n, m):
-    if (i >= n):
-        return m
-    else:
-        ins = xa_air_v_inst_at(insts, i)
-        return xa_be_a64_count_insts_uses(insts, al_wrap((i + 1)), n, xa_be_a64_count_ops_wl(xa_air_inst_args(ins), m))
-
-# Compute per-vreg use counts across a function to enable `tbz`/`tst`/`cbz`/compare+branch fusion.
-def xa_be_a64_count_fn_uses_blks(blks, i, n, m):
-    if (i >= n):
-        return m
-    else:
-        blk = xa_air_v_blk_at(blks, i)
-        insts = xa_air_blk_insts(blk)
-        m1 = xa_be_a64_count_insts_uses(insts, 0, xa_air_v_ninsts(insts), m)
-        tm = xa_air_blk_term(blk)
-        m2 = (m1 if (tm is None) else xa_be_a64_count_ops_wl(xa_air_term_args(tm), m1))
-        return xa_be_a64_count_fn_uses_blks(blks, al_wrap((i + 1)), n, m2)
-
 # Find the bit index `k` of a power-of-two unsigned integer, or nil if not a single set bit.
 def xa_be_a64_pow2_bit_loop(u, k):
     if (k >= 64):
@@ -1300,10 +1247,6 @@ def xa_be_a64_match_tbz_br_ex(insts, ni, term, use_cnt_m, air_fn, bmap, from_bjo
                             else:
                                 return None
 
-# Match a `tbz`/`tbnz`-fusible bit test and branch without edge-argument substitution context.
-def xa_be_a64_match_tbz_br(insts, ni, term, use_cnt_m):
-    return xa_be_a64_match_tbz_br_ex(insts, ni, term, use_cnt_m, None, None, None)
-
 # Lower a matched single-bit mask+compare+branch directly into `tbz`/`tbnz`.
 def xa_be_a64_lower_tbz_br(cc, src_op, bit, bid, term, next_bid, air_fn, ctx, st):
     targs = xa_air_term_args(term)
@@ -1417,10 +1360,6 @@ def xa_be_a64_match_tst_br_ex(insts, ni, term, use_cnt_m, ctx, air_fn, from_bjoi
                         else:
                             return None
 
-# Match a `tst-bm`/`tst-r`-fusible mask test and branch without edge-argument substitution context.
-def xa_be_a64_match_tst_br(insts, ni, term, use_cnt_m, ctx):
-    return xa_be_a64_match_tst_br_ex(insts, ni, term, use_cnt_m, ctx, None, None)
-
 # Lower a matched bitmask-test+branch into `tst-bm`/`tst-bm0`/`tst-r` followed by conditional branch.
 def xa_be_a64_lower_tst_br(m, bid, term, next_bid, air_fn, ctx, st):
     kind = nth(0, m)
@@ -1473,58 +1412,6 @@ def xa_be_a64_lower_tst_br(m, bid, term, next_bid, air_fn, ctx, st):
             __th_3 = xa_be_a64_load_op_gpr(pa0, 17, loc_map, vmap, fr, None, data_map, __th_2)
             __th_4 = xa_be_a64_emit([sym("tst-r"), 16, 17], __th_3)
             return xa_be_a64_emit_cc_br(cc, bid, tbref, fbref, next_bid, air_fn, ctx, __th_4)
-
-# Check if a block's `br` consumes a single-use flag from the immediately preceding cmp/fcmp/ovf instruction.
-def xa_be_a64_fusible_br_p_ex(insts, ni, term, use_cnt_m, air_fn, bmap, from_bjoin_p):
-    if ((ni <= 0) or (term is None) or (not al_equal(xa_be_a64_op_str(xa_air_term_op(term)), "br"))):
-        return None
-    else:
-        targs = xa_air_term_args(term)
-        if ((targs is None) or (not al_eq(xa_air_v_op_tag(head(targs)), sym("var")))):
-            return None
-        else:
-            cname = xa_air_v_op_arg1(head(targs))
-            last_ins = xa_air_v_inst_at(insts, al_wrap((ni - 1)))
-            lop = xa_be_a64_op_str(xa_air_inst_op(last_ins))
-            ldsts = xa_air_inst_dsts(last_ins)
-            if (al_truthy(xa_be_a64_cmp_op_p(lop)) or al_equal(lop, "l.fcmp")):
-                return (
-                    (
-                        (
-                            xa_be_a64_br_cond_only_in_term_p(cname, targs, use_cnt_m, air_fn, bmap, from_bjoin_p)
-                            if al_equal(xa_air_v_dst_name(head(ldsts)), cname)
-                            else None
-                        )
-                        if (tail(ldsts) is None)
-                        else None
-                    )
-                    if pairp(ldsts)
-                    else None
-                )
-            elif (al_equal(lop, "l.add.ovf") or
-                al_equal(lop, "l.sub.ovf") or
-                al_equal(lop, "l.mul.ovf") or
-                al_equal(lop, "l.add.c") or
-                al_equal(lop, "l.sub.c")):
-                return (
-                    (
-                        (
-                            xa_be_a64_br_cond_only_in_term_p(cname, targs, use_cnt_m, air_fn, bmap, from_bjoin_p)
-                            if al_equal(xa_air_v_dst_name(nth(1, ldsts)), cname)
-                            else None
-                        )
-                        if pairp(tail(ldsts))
-                        else None
-                    )
-                    if pairp(ldsts)
-                    else None
-                )
-            else:
-                return None
-
-# Check whether a block's `br` is fusible with the preceding compare/ovf instruction without edge-arg substitution.
-def xa_be_a64_fusible_br_p(insts, ni, term, use_cnt_m):
-    return xa_be_a64_fusible_br_p_ex(insts, ni, term, use_cnt_m, None, None, None)
 
 # Return the non-zero operand when a comparison tests against immediate 0 (eligible for `cbz`/`cbnz` fusion).
 def xa_be_a64_cmp_zero_arg(op_a, op_b):
@@ -2291,10 +2178,6 @@ def xa_be_a64_fusible_load_ext_kind(ins0, ins1, use_cnt_m):
                     return ek
                 else:
                     return None
-
-# Check whether a sub-word `l.load*`/`l.loadx` immediately followed by a single-use `l.zext` can fuse into one zero-extending load.
-def xa_be_a64_fusible_load_zext_p(ins0, ins1, use_cnt_m):
-    return al_eq(xa_be_a64_fusible_load_ext_kind(ins0, ins1, use_cnt_m), sym("zext"))
 
 # Check whether an AIR type string represents a full 64-bit GPR value (`i64`, `val`, or `ptr`).
 def xa_be_a64_ty64_p(ty):
@@ -3176,10 +3059,6 @@ def xa_be_a64_partition_cold_order_ex(ord, blks, bjoin_m, hot_acc, cold_acc):
         else:
             return xa_be_a64_partition_cold_order_ex(tail(ord), blks, bjoin_m, cons(bid, hot_acc), cold_acc)
 
-# Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-def xa_be_a64_partition_cold_order(ord, blks, hot_acc, cold_acc):
-    return xa_be_a64_partition_cold_order_ex(ord, blks, None, hot_acc, cold_acc)
-
 # Reserve one contiguous integer label range for `n` blocks, avoiding `n` HAMT insertions.
 def xa_be_a64_reserve_blk_lbls(n, cmod):
     rest = tail(cmod)
@@ -3196,14 +3075,6 @@ def xa_be_a64_block_label(labels, bid):
             return al_wrap((labels + bid))
     else:
         return labels.get(bid)
-
-# Pre-allocate a unique local label for every block id in the function.
-def xa_be_a64_alloc_blk_lbls(i, n, lbl_map, cmod):
-    if (i >= n):
-        return cons(lbl_map, cmod)
-    else:
-        lp = xa_cmod_label(".Lb_", cmod)
-        return xa_be_a64_alloc_blk_lbls(al_wrap((i + 1)), n, map_put(lbl_map, i, head(lp)), tail(lp))
 
 # Check that an IR immediate operand is an exact fixnum (rejecting floats and out-of-range BigInts).
 def xa_be_a64_chk_fx_p(x):
@@ -4042,8 +3913,4 @@ def xa_be_a64_check_ir_full(a64_ir_list, counted_p, n_gc_slots, noguard_p, min_f
 # Run post-emission structural verification on a compiled AArch64 IR function.
 def xa_be_a64_check_ir_opts(a64_ir_list, counted_p, n_gc_slots, noguard_p):
     return xa_be_a64_check_ir_full(a64_ir_list, counted_p, n_gc_slots, noguard_p, 0)
-
-# Run post-emission AArch64 IR verification with stack-guard checking enabled.
-def xa_be_a64_check_ir(a64_ir_list, counted_p, n_gc_slots):
-    return xa_be_a64_check_ir_opts(a64_ir_list, counted_p, n_gc_slots, None)
 

@@ -20,6 +20,7 @@
 ;;; The default build keeps its tag, name section, SIMD, tail calls and 128-page floor, so the defaults are unchanged.
 
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; ---------------------------------------------------------------------------
 ;; Fixtures
@@ -417,10 +418,10 @@
          ") -> (i64)\n    (attrs (effects read write))\n    (block b0 ()\n" body "(ret (i 0)))))\n")))
 
 ;; Run the --wasm-no-simd backend hook on one AIR-L fixture kind written under dir.
-(def- emb-air-argv ((dir str) (kind str)) -> (list str) (!fs)
+(def- emb-air-argv ((dir str) (kind str)) -> (list str) (!io !fs !exec)
   (let ((f (cat dir "/nosimd-" kind ".air")))
     (write-file f (emb-air kind))
-    (list "./build/alien-compiler" "--call" "xa-obj-wasm-nosimd-check-cli" "--" f)))
+    (list (tk/resolve-selftest-compiler) "--call" "xa-obj-wasm-nosimd-check-cli" "--" f)))
 
 ;; CLI and backend rejections: non-wasm target, out-of-range and malformed --wasm-min-pages / --wasm-max-pages
 ;; (through the driver and the direct compiler entry), --wasm-import-memory on non-wasm32-web targets, and the
@@ -728,7 +729,7 @@
          (fl (tc1-floor nsrc dir))
          ;; 6. xa-obj-wasm encoder unit selftest (includes memory-import encoding cases)
          (pp (emb-run "xa-obj-wasm-pp-selftest-cli"
-               (list "./build/alien-compiler" "--call" "xa-obj-wasm-pp-selftest-cli")))
+               (list (tk/resolve-selftest-compiler) "--call" "xa-obj-wasm-pp-selftest-cli")))
          (_c5 (if (fx>= (string-find pp "[PASS]" 0) 0) (print (trim-ws pp))
                 (error (cat "xa-obj-wasm-pp-selftest-cli failed: " pp))))
          ;; 7. live execution on Node (and Bun if present)

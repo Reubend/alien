@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 145 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3023,11 +3023,6 @@ export function xaAirH2lEmitF64DynUnboxedEx(numOp: unknown, dst: unknown, numOnl
   const st5 = xaAirH2lCloseBlk(xaAirH2lJumpTerm(jblk, [head(uvr)], src), tail(uvr));
   const st6 = xaAirH2lOpenBlk(jblk, [[f_res, "f64", null]], null, st5);
   return xaAirH2lStSetF64map(st6, xaSbPut(dst, f_res, xaAirH2lStF64map(st6)));
-}
-
-/** Legacy wrapper for `xa-air-h2l-emit-f64-dyn-unboxed-ex` using general `rt_b_f64`. */
-export function xaAirH2lEmitF64DynUnboxed(numOp: unknown, dst: unknown, st: unknown): unknown {
-  return xaAirH2lEmitF64DynUnboxedEx(numOp, dst, null, st);
 }
 
 /**

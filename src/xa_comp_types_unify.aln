@@ -1991,13 +1991,6 @@
     (cons (cons 'xa-gtyp-inv-recheck (list name mode as bs)) rem)
     rem))
 
-;; Tests whether any type in `ts` dereferences to an unbound unification variable.
-(def xa-gtyp-any-open-uv-p (ts subst)
-  (cond
-    ((null ts) nil)
-    ((xa-gtyp-open-uv-p (xa-gtyp-deref (car ts) subst)) t)
-    (t (xa-gtyp-any-open-uv-p (cdr ts) subst))))
-
 ;; True when any invariant (`'strict`) or contravariant (`'contra`) argument position of two same-head generic
 ;; applications disagrees structurally (or pairs gradual `any` with an effect-claiming type), excluding nominal
 ;; `("eff" ...)` arguments so `xa-gtyp-join-eval` keeps raising the direct invariant-effect error on them.
@@ -2514,4 +2507,3 @@
 ;; its unindexed kind is; non-indexed terms pass through untouched.
 (def xa-gtyp-vn-unindex (t0)
   (if (xa-gtyp-vn-p t0) (xa-gtyp-vn-wide t0) t0))
-

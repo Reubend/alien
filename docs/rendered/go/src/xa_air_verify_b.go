@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 90 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -1271,30 +1271,6 @@ func xaAirVCheckRegionsCfg(fn any, orderedVars any, checkArenaP any, succsM any,
 	}
 }
 
-// Builds the CFG and runs region verification with optional arena-kill checking.
-func xaAirVCheckRegionsExt(fn any, orderedVars any, checkArenaP any, errs any) any {
-	blocks := xaAirFnBlocks(fn)
-	nb := xaAirVNblks(blocks)
-	blkidx := xaAirFnBlkidx(fn)
-	cfg := xaAirVBuildCfgLoop(
-		blocks,
-		0,
-		nb,
-		blkidx,
-		map[any]any{},
-		map[any]any{},
-		map[any]any{},
-		map[any]any{},
-		map[any]any{},
-	)
-	return xaAirVCheckRegionsCfg(fn, orderedVars, checkArenaP, nth(1, cfg), errs)
-}
-
-// Runs full catch/arena region and arena-kill verification on a function.
-func xaAirVCheckRegions(fn any, orderedVars any, errs any) any {
-	return xaAirVCheckRegionsExt(fn, orderedVars, true, errs)
-}
-
 // Tests whether any var operand in an argument list is present in a taint or tracking map.
 func xaAirVArgsAnyInMapP(args any, m any) any {
 	if (args == nil) {
@@ -1681,20 +1657,6 @@ func xaAirVYoungMeetIn(inEdges any, bparams any, youtM any, orderedVars any, acc
 	}
 }
 
-// Tests whether a block's instruction sequence contains any non-tail call instruction.
-func xaAirVBlkHasCatchCallP(insts any, i any, n any) any {
-	if (i >= n) {
-		return nil
-	} else {
-		opstr := alStr(xaAirInstOp(xaAirVInstAt(insts, i)))
-		if alTruthy(xaAirVAnyCallOpP(opstr)) {
-			return true
-		} else {
-			return xaAirVBlkHasCatchCallP(insts, alWrap((i + 1)), n)
-		}
-	}
-}
-
 // Forward must-analysis worklist computing provably young entry and exit sets across reachable blocks.
 func xaAirVYoungDfLoop(wl any, inWl any, blocks any, succsM any, inEdgesM any, yinM any, youtM any, valtbl any, hptrs any, fnMap any, privP any, orderedVars any) any {
 	if (wl == nil) {
@@ -1888,118 +1850,6 @@ func xaAirVCheckYoungAndWb(fn any, rpo any, rpoNum any, succsM any, inEdgesM any
 	)
 }
 
-// Reports Rule P1 violations when an instruction or terminator reads a raw ptr poisoned by a safepoint.
-func xaAirVCheckP1Vars(vars any, poisoned any, emitP any, fnName any, blkName any, src any, errs any) any {
-	if ((emitP == nil) || (vars == nil)) {
-		return errs
-	} else {
-		vn := alHead(vars)
-		if (!(alTruthy(xaSbHasP(vn, poisoned)))) {
-			return xaAirVCheckP1Vars(alTail(vars), poisoned, emitP, fnName, blkName, src, errs)
-		} else {
-			return xaAirVCheckP1Vars(
-				alTail(vars),
-				poisoned,
-				emitP,
-				fnName,
-				blkName,
-				src,
-				xaAirVPushErr(
-					errs,
-					fnName,
-					blkName,
-					src,
-					alCat("Rule P1 violation: ptr ", alCat(alStr(vn), " used after a safepoint")),
-				),
-			)
-		}
-	}
-}
-
-// Reports Rule P1 violations when a live heap ptr is passed to a safepointing external or closure call.
-func xaAirVCheckP1CallPtrs(vars any, defd any, emitP any, opstr any, fnName any, blkName any, src any, errs any) any {
-	if ((emitP == nil) || (vars == nil)) {
-		return errs
-	} else {
-		vn := alHead(vars)
-		if (!(alTruthy(xaSbHasP(vn, defd)))) {
-			return xaAirVCheckP1CallPtrs(alTail(vars), defd, emitP, opstr, fnName, blkName, src, errs)
-		} else {
-			return xaAirVCheckP1CallPtrs(
-				alTail(vars),
-				defd,
-				emitP,
-				opstr,
-				fnName,
-				blkName,
-				src,
-				xaAirVPushErr(
-					errs,
-					fnName,
-					blkName,
-					src,
-					xaCat4("Rule P1 violation: live heap ptr ", alStr(vn), " passed to safepointing ", opstr),
-				),
-			)
-		}
-	}
-}
-
-// Marks all currently live ptr variables in defd as poisoned upon crossing a GC safepoint.
-func xaAirVPoisonAll(keys any, defd any, poisoned any) any {
-	if (keys == nil) {
-		return poisoned
-	} else {
-		k := alHead(keys)
-		if (!(alTruthy(xaSbHasP(k, defd)))) {
-			return xaAirVPoisonAll(alTail(keys), defd, poisoned)
-		} else {
-			return xaAirVPoisonAll(alTail(keys), defd, xaSbPut(k, true, poisoned))
-		}
-	}
-}
-
-// Records newly defined ptr-typed instruction destinations into the live defd set.
-func xaAirVAddPtrDsts(dsts any, defd any) any {
-	if (dsts == nil) {
-		return defd
-	} else {
-		d := alHead(dsts)
-		nd := func() any { if alTruthy(xaAirVTypeIsP(xaAirVDstType(d), "ptr")) { return xaSbPut(xaAirVDstName(d), true, defd) }; return defd }()
-		return xaAirVAddPtrDsts(alTail(dsts), nd)
-	}
-}
-
-// Propagates safepoint poisoning to ptr destinations derived from already-poisoned operands.
-func xaAirVPoisonPtrDsts(dsts any, poisoned any) any {
-	if (dsts == nil) {
-		return poisoned
-	} else {
-		d := alHead(dsts)
-		np := func() any { if alTruthy(xaAirVTypeIsP(xaAirVDstType(d), "ptr")) { return xaSbPut(xaAirVDstName(d), true, poisoned) }; return poisoned }()
-		return xaAirVPoisonPtrDsts(alTail(dsts), np)
-	}
-}
-
-// Rule P1 pseudo-root standing for every memory word that may hold a stored raw ptr: a safepoint poisons it like a
-// live SSA ptr, and a ptr reloaded from memory afterwards inherits that poison ("(mem)" is never an AIR SSA name).
-func xaAirVP1MemKey() any {
-	return "(mem)"
-}
-
-// True when a store or atomic writes a live SSA ptr (a member of `defd`) into memory.
-func xaAirVP1StoresPtrP(opstr any, args any, defd any) any {
-	return alAnd(
-		xaAirVPtrMemStoreOpP(opstr),
-		func() any {
-			return func() any {
-				v := xaAirVLastArg(args)
-				return alAnd(alEq(xaAirVOpTag(v), alSym("var")), func() any { return xaSbHasP(xaAirVOpArg1(v), defd) })
-			}()
-		},
-	)
-}
-
 // True iff every block in vector `blks[i..n)` already holds vector-form instructions.
 // local
 func xaAirVP1BlksVecP(blks any, i int64, n int64) bool {
@@ -2100,92 +1950,6 @@ func xaAirVP1Run(fn any, rpoNum any, rstackM any, fnMap any, privP any, errs any
 			)
 			return xaAirVP1BsEmit(blocks, 0, nb, rpoNum, nth(0, df), nth(1, df), nth(2, df), ctx, errs)
 		}
-	}
-}
-
-// Transfers live and poisoned ptr status from CFG edge arguments to successor block parameters.
-func xaAirVP1EdgeParams(argOps any, params any, dout any, pout any, dacc any, pacc any) any {
-	if ((argOps == nil) || (params == nil)) {
-		return alCons(dacc, pacc)
-	} else {
-		aop := alHead(argOps)
-		pname := xaAirVParamName(alHead(params))
-		if alEq(xaAirVOpTag(aop), alSym("var")) {
-			anm := xaAirVOpArg1(aop)
-			d2 := func() any { if (!(alTruthy(xaSbHasP(anm, dout)))) { return dacc }; return xaSbPut(pname, true, dacc) }()
-			p2 := func() any { if (!(alTruthy(xaSbHasP(anm, pout)))) { return pacc }; return xaSbPut(pname, true, pacc) }()
-			return xaAirVP1EdgeParams(alTail(argOps), alTail(params), dout, pout, d2, p2)
-		} else {
-			return xaAirVP1EdgeParams(alTail(argOps), alTail(params), dout, pout, dacc, pacc)
-		}
-	}
-}
-
-// Propagates Rule P1 defd and poisoned sets along outgoing CFG edges, enqueuing successors on growth.
-func xaAirVP1PropEdges(edges any, dout any, pout any, blocks any, dinM any, pinM any, wl any, inWl any, orderedVars any) any {
-	if (edges == nil) {
-		return []any{dinM, pinM, wl, inWl}
-	} else {
-		ed := alHead(edges)
-		tb := alHead(ed)
-		argOps := nth(1, ed)
-		tblk := xaAirVBlkAt(blocks, tb)
-		tparams := xaAirBlkParams(tblk)
-		dclean := xaAirVSetDelParams(tparams, dout)
-		pclean := xaAirVSetDelParams(tparams, pout)
-		ep := xaAirVP1EdgeParams(argOps, tparams, dout, pout, dclean, pclean)
-		edgeD := alHead(ep)
-		edgeP := alTail(ep)
-		oldDh := xaSbGet(tb, dinM)
-		oldPh := xaSbGet(tb, pinM)
-		seenP := (!(oldDh == nil))
-		newD := func() any { if (seenP == nil) { return edgeD }; return xaAirVSetUnion(alTail(oldDh), edgeD, orderedVars) }()
-		newP := func() any { if (seenP == nil) { return edgeP }; return xaAirVSetUnion(alTail(oldPh), edgeP, orderedVars) }()
-		changed := alOr(
-			(seenP == nil),
-			func() any {
-				return alOr(
-					xaAirVSetGrewP(alTail(oldDh), newD),
-					func() any {
-						return xaAirVSetGrewP(alTail(oldPh), newP)
-					},
-				)
-			},
-		)
-		wp := func() any { if alTruthy(changed) { return xaAirVWlPush(tb, wl, inWl) }; return alCons(wl, inWl) }()
-		return xaAirVP1PropEdges(
-			alTail(edges),
-			dout,
-			pout,
-			blocks,
-			xaSbPut(tb, newD, dinM),
-			xaSbPut(tb, newP, pinM),
-			alHead(wp),
-			alTail(wp),
-			orderedVars,
-		)
-	}
-}
-
-// Propagates mid-block catch/call Rule P1 states (with live ptrs poisoned) to handler targets.
-func xaAirVP1PropHandlers(hstates any, blkidx any, blocks any, dinM any, pinM any, wl any, inWl any, orderedVars any) any {
-	if (hstates == nil) {
-		return []any{dinM, pinM, wl, inWl}
-	} else {
-		hs := alHead(hstates)
-		raw := alHead(hs)
-		hedges := func() any { if (pairp(raw) && pairp(alHead(raw)) && numberp(alHead(alHead(raw)))) { return raw }; return xaAirVInstHandlerEdgesArgs(raw, blkidx, nil) }()
-		res := xaAirVP1PropEdges(hedges, nth(1, hs), nth(2, hs), blocks, dinM, pinM, wl, inWl, orderedVars)
-		return xaAirVP1PropHandlers(
-			alTail(hstates),
-			blkidx,
-			blocks,
-			alHead(res),
-			nth(1, res),
-			nth(2, res),
-			nth(3, res),
-			orderedVars,
-		)
 	}
 }
 
@@ -3351,20 +3115,6 @@ func xaAirVAllocEmitBlks(blocks any, b any, nb any, rpoNum any, rstackM any, uin
 	}
 }
 
-// Seeds the entry block's Rule P1 live-pointer set with any ptr-typed function or entry-block parameters.
-func xaAirVSeedPtrParams(params any, valtbl any, acc any) any {
-	if (params == nil) {
-		return acc
-	} else {
-		p := alHead(params)
-		nm := xaAirVParamName(p)
-		ty := xaAirVParamType(p)
-		vty := xaAirVValType(nm, valtbl)
-		nacc := func() any { if (alTruthy(xaAirVTypeIsP(ty, "ptr")) || alTruthy(xaAirVTypeIsP(vty, "ptr"))) { return xaSbPut(nm, true, acc) }; return acc }()
-		return xaAirVSeedPtrParams(alTail(params), valtbl, nacc)
-	}
-}
-
 // Runs Rule P1 safepoint checking and/or l.alloc -> init -> l.tag verification as gated by flags.
 func xaAirVCheckP1AndAllocExt(fn any, rpoNum any, rstackM any, dataMap any, fnMap any, privP any, orderedVars any, doP1 any, doAlloc any, errs any) any {
 	blocks := xaAirFnBlocks(fn)
@@ -3405,22 +3155,6 @@ func xaAirVCheckP1AndAllocExt(fn any, rpoNum any, rstackM any, dataMap any, fnMa
 			e1,
 		)
 	}
-}
-
-// Runs both Rule P1 and allocation-lifecycle verification unconditionally on a function.
-func xaAirVCheckP1AndAlloc(fn any, rpoNum any, rstackM any, fnMap any, privP any, orderedVars any, errs any) any {
-	return xaAirVCheckP1AndAllocExt(
-		fn,
-		rpoNum,
-		rstackM,
-		map[any]any{},
-		fnMap,
-		privP,
-		orderedVars,
-		true,
-		true,
-		errs,
-	)
 }
 
 // Tests whether an SSA variable or its h.refine root has been consumed by an in-place reuse op.
@@ -3945,14 +3679,5 @@ func xaAirVCheckConsumeUses(fn any, rpoNum any, rstackM any, orderedVars any, us
 		orderedVars,
 	)
 	return xaAirVConsumeEmitBlks(blocks, 0, nb, rpoNum, rstackM, cinM, valtbl, blkidx, usesM, fnName, errs)
-}
-
-// Counts root SSA uses and runs full consume-on-reuse verification on a function.
-func xaAirVCheckConsume(fn any, rpoNum any, rstackM any, orderedVars any, errs any) any {
-	blocks := xaAirFnBlocks(fn)
-	nb := xaAirVNblks(blocks)
-	valtbl := xaAirFnValtbl(fn)
-	usesM := xaAirVCountFnUses(blocks, 0, nb, valtbl, map[any]any{})
-	return xaAirVCheckConsumeUses(fn, rpoNum, rstackM, orderedVars, usesM, errs)
 }
 

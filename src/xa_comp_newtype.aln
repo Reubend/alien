@@ -337,10 +337,6 @@
 (def xa-nt-carrier-p (f)
   (not (null (xa-nt-carrier-spec f))))
 
-;; The base type inside a carrier's marker.
-(def xa-nt-carrier-base (f)
-  (nth 1 (nth 1 (xa-nt-carrier-spec f))))
-
 ;; Validates a carrier's base and field name like the declaration it stands for (its header may be
 ;; module-qualified by now); returns it.
 (def xa-nt-chk-carrier (f)
@@ -718,10 +714,6 @@
 ;; Representation class letter of a nominal code.
 (def xa-nt-code-cls (c)
   (sub c (- (len c) 1) (len c)))
-
-;; Internal raw type heads of Wave-T21 Pillar A, validated by their arguments.
-(def xa-nt-internal-type-head-p (hs)
-  (xa-str-in hs "__xa_ntbase" "__xa_ntu" "__xa_ntb"))
 
 ;; True for the two internal casts.
 (def xa-nt-cast-head-p (hn)

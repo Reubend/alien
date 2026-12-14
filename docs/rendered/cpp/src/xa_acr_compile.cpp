@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 81 fns, 0 structs | 14 effectful]
+// [Alien pure view (cpp) | 72 fns, 0 structs | 10 effectful]
 
 #include <any>
 #include <cstddef>
@@ -382,12 +382,6 @@ template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
   } else { return al_at(c, static_cast<int64_t>(I)); }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
-template <typename X, typename C> inline bool al_member(const X& x, const C& xs) {
-  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
-    for (const auto& e : xs) { if (al_equal(x, e)) return true; }
-    return false;
-  } else { (void)x; (void)xs; return false; }
-}
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
   if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
@@ -443,7 +437,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   const auto pos = s.find(pat, static_cast<std::size_t>(start));
   return pos == std::string::npos ? -1 : static_cast<int64_t>(pos);
 }
-inline AlVal al_print(const AlVal&) { return nullptr; }
 template <typename C> inline std::string al_bytes_concat(const C& xs) {
   if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
     std::string out; for (const auto& s : xs) out += al_str(s); return out;
@@ -451,7 +444,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
-template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 inline AlVal al_write_file(const std::string&, const std::string&) { return nullptr; }
 inline std::vector<std::string> al_sys_argv() { return {}; }
 inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
@@ -7663,212 +7655,5 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     throw std::runtime_error(al_str("-g: internal error: the ACR x86-64 pipeline dropped the debug-info request"));
   }
-}
-
-/// Print one self-test result line cleanly regardless of whether the check returned a string or value.
-// local
-// effects: !io
-[[nodiscard]] AlVal xa_acr_c_show_selftest(auto res) {
-  return al_print(al_if(al_is_str(res), [&]() { return res; }, [&]() { return al_str(res); }));
-}
-
-/// True when the quad right after (label lbl) in normalized .data xs holds exactly v.
-[[nodiscard]] AlVal xa_acr_c_quad_after_p(auto xs, auto lbl, auto v) {
-  if (al_is_null(xs) || al_is_null(al_tail(xs))) {
-    return nullptr;
-  } else if (al_equal(al_head(al_head(xs)), int64_t{0}) &&
-    al_equal(al_nth(int64_t{1}, al_head(xs)), lbl)) {
-    return (al_equal(al_head(al_head(al_tail(xs))), int64_t{46}) &&
-      al_equal(al_nth(int64_t{1}, al_head(al_tail(xs))), v));
-  } else {
-    return xa_acr_c_quad_after_p(al_tail(xs), lbl, v);
-  }
-}
-
-/// Self-test the green-stack frame accounting behind the guard margin: pushes, `sub rsp, +k`, `add rsp, -k`,
-/// `lea rsp, [rsp - k]`, `and rsp`, ignoring positive stack restores, running max, and fail-closed .data patching.
-// effects: (!try)
-[[nodiscard]] AlVal xa_acr_selftest_frame_guard() {
-  const auto ir = al_list(
-    al_list(int64_t{0}, "xfn_fg"),
-    al_list(int64_t{70}, int64_t{11}, int64_t{504}),
-    al_list(int64_t{22}, int64_t{4}, int64_t{11}),
-    al_list(int64_t{5}, "be", "rt_sb_stack_err"),
-    al_list(int64_t{18}, int64_t{5}),
-    al_list(int64_t{1}, int64_t{5}, int64_t{4}),
-    al_list(int64_t{20}, int64_t{3}),
-    al_list(int64_t{18}, int64_t{3}),
-    al_list(int64_t{20}, int64_t{7}),
-    al_list(int64_t{12}, int64_t{4}, int64_t{4096}),
-    al_list(int64_t{11}, int64_t{4}, int64_t{-64}),
-    al_list(int64_t{11}, int64_t{4}, int64_t{64}),
-    al_list(int64_t{14}, int64_t{4}, int64_t{4}, int64_t{-128}),
-    al_list(int64_t{14}, int64_t{4}, int64_t{4}, int64_t{128}),
-    al_list(int64_t{31}, int64_t{4}, int64_t{-16}),
-    al_list(int64_t{9}, "rt_acr_poll"),
-    al_list(int64_t{1}, int64_t{4}, int64_t{5}),
-    al_list(int64_t{19}, int64_t{5}),
-    al_list(int64_t{21})
-  );
-  const auto fb = xa_acr_c_frame_bytes(ir, int64_t{8});
-  const auto mf = xa_acr_c_max_frame(xa_acr_c_max_frame(int64_t{0}, ir), al_list(al_list(int64_t{21})));
-  const auto dn = xa_norm_insts(xa_acr_rt_data_ir());
-  const auto pd = xa_acr_c_patch_max_frame(dn, int64_t{12345}, nullptr);
-  const auto miss = al_try([=]() -> AlVal {
-    return xa_acr_c_patch_max_frame(
-      al_list(al_list(int64_t{0}, "acr_other"), al_list(int64_t{46}, int64_t{0})),
-      int64_t{1},
-      nullptr
-    );
-  });
-  if (!(al_equal(fb, int64_t{4344}))) {
-    throw std::runtime_error(al_str(al_cat("acr-frame-guard-selftest: frame bytes ", al_str(fb), " != 4344")));
-  } else if (!(al_equal(mf, int64_t{4344}))) {
-    throw std::runtime_error(al_str(al_cat("acr-frame-guard-selftest: max frame ", al_str(mf), " != 4344")));
-  } else if (!(al_truthy(xa_acr_c_quad_after_p(pd, "acr_max_frame", int64_t{12345})))) {
-    throw std::runtime_error(al_str("acr-frame-guard-selftest: acr_max_frame was not patched"));
-  } else if (!(al_equal(xa_list_len(pd), xa_list_len(dn)))) {
-    throw std::runtime_error(al_str("acr-frame-guard-selftest: patch changed the .data length"));
-  } else if (al_is_vec(miss) && al_eq(al_at_c<0>(miss), al_sym("ok"))) {
-    throw std::runtime_error(al_str("acr-frame-guard-selftest: missing acr_max_frame label accepted"));
-  } else {
-    return "acr-frame-guard-selftest ok (frame=4344, patch + fail-closed)";
-  }
-}
-
-/// True when normalized x86-64 IR contains a raw byte run starting with the GS segment prefix (0x65, the GS poll) or
-/// FSGSBASE, or a `syscall` right after `mov eax, n` for n in nums.
-// local
-[[nodiscard]] AlVal xa_acr_x64_ir_bad_android_p(auto ir, auto nums, auto prev) {
-  if (al_is_null(ir)) {
-    return nullptr;
-  } else if (al_truthy([&]() -> AlVal {
-    const auto ins = al_head(ir);
-    return ((al_head(ins) == xa_op_id("ascii")) &&
-      al_is_str(al_nth(int64_t{1}, ins)) &&
-      (al_len(al_nth(int64_t{1}, ins)) > int64_t{0}) &&
-      ((al_at_c<0>(al_nth(int64_t{1}, ins)) == int64_t{101}) ||
-        ((al_len(al_nth(int64_t{1}, ins)) > int64_t{3}) &&
-          (al_at_c<0>(al_nth(int64_t{1}, ins)) == int64_t{243}) &&
-          (al_at_c<2>(al_nth(int64_t{1}, ins)) == int64_t{15}) &&
-          (al_at_c<3>(al_nth(int64_t{1}, ins)) == int64_t{174}))));
-  }())) {
-    return true;
-  } else if ((al_head(al_head(ir)) == xa_op_id("syscall")) &&
-    al_is_pair(prev) &&
-    (al_head(prev) == xa_op_id("mov-ri")) &&
-    al_equal(al_nth(int64_t{1}, prev), int64_t{0}) &&
-    (!(al_is_null(al_member(al_nth(int64_t{2}, prev), nums))))) {
-    return true;
-  } else {
-    return xa_acr_x64_ir_bad_android_p(al_tail(ir), nums, al_head(ir));
-  }
-}
-
-/// Self-test the x86-64 Android (tc-r15) ACR manifest: it validates, its handwritten IR has zero %gs / FSGSBASE bytes
-/// and zero arch_prctl / clone / clone3 / io_uring / epoll_pwait2 syscalls, and the Linux manifest keeps the GS poll.
-// effects: (!jit !io !try)
-[[nodiscard]] AlVal xa_acr_selftest_x64_android() {
-  const auto man = xa_acr_c_full_manifest_r15(true);
-  const auto vr = xa_acr_validate_manifest(man);
-  const auto asm_r15 = xa_norm_insts(xa_acr_man_extra_asm_ir(man));
-  const auto asm_lnx = xa_norm_insts(xa_acr_man_extra_asm_ir(xa_acr_c_full_manifest()));
-  if (!al_truthy(xa_acr_ok_p(vr))) {
-    throw std::runtime_error(al_str(al_cat("acr-x64-android-selftest: manifest failed: ", al_tail(vr))));
-  } else if (al_truthy(xa_acr_x64_ir_bad_android_p(
-    asm_r15,
-    al_list(
-      int64_t{158},
-      int64_t{56},
-      int64_t{435},
-      int64_t{425},
-      int64_t{426},
-      int64_t{427},
-      int64_t{441}
-    ),
-    nullptr
-  ))) {
-    throw std::runtime_error(al_str("acr-x64-android-selftest: tc-r15 ACR IR touches %gs/FSGSBASE or issues a seccomp-blocked syscall"));
-  } else if (!(al_truthy(xa_acr_x64_ir_bad_android_p(asm_lnx, al_list(int64_t{158}), nullptr)))) {
-    throw std::runtime_error(al_str("acr-x64-android-selftest: Linux ACR IR lost its GS poll / ARCH_SET_GS fallback (detector broken)"));
-  } else {
-    return "acr-x64-android-selftest ok (tc-r15 switch + poll, zero %gs / arch_prctl / blocked syscalls)";
-  }
-}
-
-/// True when nested S-expression `form` contains a sublist equal to `needle` (bounded worklist scan, Stage-0 safe).
-// local
-[[nodiscard]] AlVal xa_acr_c_form_has_sub_p(auto wl, auto needle) {
-  if (al_is_null(wl)) {
-    return nullptr;
-  } else if (al_equal(al_head(wl), needle)) {
-    return true;
-  } else if (al_is_pair(al_head(wl))) {
-    return xa_acr_c_form_has_sub_p(
-      al_cons(al_head(al_head(wl)), al_cons(al_tail(al_head(wl)), al_tail(wl))),
-      needle
-    );
-  } else {
-    return xa_acr_c_form_has_sub_p(al_tail(wl), needle);
-  }
-}
-
-/// Find named `(routine name ...)` form in `forms`, or nil.
-// local
-[[nodiscard]] AlVal xa_acr_c_find_routine(auto forms, auto name) {
-  if (al_is_null(forms)) {
-    return nullptr;
-  } else if (al_is_pair(al_head(forms)) &&
-    al_equal(al_str(al_head(al_head(forms))), "routine") &&
-    al_equal(al_nth(int64_t{1}, al_head(forms)), name)) {
-    return al_head(forms);
-  } else {
-    return xa_acr_c_find_routine(al_tail(forms), name);
-  }
-}
-
-/// Verify rt_acr_spawn and rt_acr_deliver_msg preserve the ql <= 2 Dekker StoreLoad + napping-peer wake trigger.
-// local
-[[nodiscard]] AlVal xa_acr_c_check_dekker_peer_wake() {
-  const auto rforms = xa_acr_man_rt_forms(xa_acr_rt_manifest());
-  const auto sp = xa_acr_c_find_routine(rforms, "rt_acr_spawn_enqueue");
-  const auto dl = xa_acr_c_find_routine(rforms, "rt_acr_deliver_msg");
-  const auto ql_pat = sexp(al_sym("<="), al_sym("ql"), int64_t{2});
-  if (!((!al_is_null(sp)) &&
-    (!al_is_null(dl)) &&
-    al_truthy(xa_acr_c_form_has_sub_p(al_list(sp), ql_pat)) &&
-    al_truthy(xa_acr_c_form_has_sub_p(al_list(dl), ql_pat)))) {
-    throw std::runtime_error(al_str("acr-selftest: rt_acr_spawn_enqueue or rt_acr_deliver_msg missing (<= ql 2) Dekker/napping-peer wake gate"));
-  } else {
-    return true;
-  }
-}
-
-/// Run all ACR compiler self-tests (manifest validation, ASM signatures, runtime, dirty-io, reactor, pass,
-/// par, green-stack frame-guard accounting, opt-in soft-real-time QoS, and the x86-64 Android tc-r15 manifest).
-// effects: (!jit !io !try)
-[[nodiscard]] AlVal xa_acr_selftest_all() {
-  [[maybe_unused]] const auto _dk = xa_acr_c_check_dekker_peer_wake();
-  const auto r1 = xa_acr_selftest_manifest();
-  [[maybe_unused]] const auto _1 = xa_acr_c_show_selftest(r1);
-  const auto r2 = xa_acr_selftest_asm_signature();
-  [[maybe_unused]] const auto _2 = xa_acr_c_show_selftest(r2);
-  const auto r3 = xa_acr_selftest_runtime();
-  [[maybe_unused]] const auto _3 = xa_acr_c_show_selftest(r3);
-  const auto r4 = xa_acr_selftest_dirty_io();
-  [[maybe_unused]] const auto _4 = xa_acr_c_show_selftest(r4);
-  const auto r5 = xa_acr_selftest_reactor();
-  [[maybe_unused]] const auto _5 = xa_acr_c_show_selftest(r5);
-  const auto r6 = xa_acr_selftest_pass();
-  [[maybe_unused]] const auto _6 = xa_acr_c_show_selftest(r6);
-  const auto r7 = xa_acr_selftest_par();
-  [[maybe_unused]] const auto _7 = xa_acr_c_show_selftest(r7);
-  const auto r8 = xa_acr_selftest_frame_guard();
-  [[maybe_unused]] const auto _8 = xa_acr_c_show_selftest(r8);
-  const auto r9 = xa_acr_selftest_rt_qos();
-  [[maybe_unused]] const auto _9 = xa_acr_c_show_selftest(r9);
-  const auto r10 = xa_acr_selftest_x64_android();
-  [[maybe_unused]] const auto _10 = xa_acr_c_show_selftest(r10);
-  return "acr-selftest-all ok (10/10)";
 }
 

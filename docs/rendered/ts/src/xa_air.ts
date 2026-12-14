@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 296 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 293 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1139,11 +1139,6 @@ export function xaTgtSymPfx(td: unknown): unknown {
   return nth(4n, td);
 }
 
-/** Return the Mach-O LC_BUILD_VERSION platform ID (0 non-Apple, 1 macOS, 2 iOS, 7 iOS-sim). */
-export function xaTgtMachoPlat(td: unknown): unknown {
-  return nth(5n, td);
-}
-
 /** Return the bitmask of capabilities denied at compile time on this target. */
 export function xaTgtCapsDeny(td: unknown): unknown {
   return nth(6n, td);
@@ -1226,11 +1221,6 @@ export function xaTgtWasmP(td: unknown): unknown {
 /** Return true when target descriptor represents WASI Preview 1 (wasm32-wasi). */
 export function xaTgtWasiP(td: unknown): unknown {
   return al_equal(nth(2n, td), "wasi");
-}
-
-/** Return true when target descriptor emits ELF64 relocatable objects. */
-export function xaTgtElfP(td: unknown): unknown {
-  return al_equal(nth(3n, td), "elf64");
 }
 
 /** Return true when target descriptor emits PE/COFF x86-64 relocatable objects. */
@@ -4221,11 +4211,6 @@ export function xaAirVCheckUniqueBlksUses(blocks: unknown, b: unknown, nb: unkno
     );
     return xaAirVCheckUniqueBlksUses(blocks, al_wrap((b + 1n)), nb, inEdgesM, valtbl, usesM, fnName, e1);
   }
-}
-
-/** Convenience wrapper invoking xa-air-v-check-unique-blks-uses with an empty use-count map. */
-export function xaAirVCheckUniqueBlks(blocks: unknown, b: unknown, nb: unknown, inEdgesM: unknown, valtbl: unknown, fnName: unknown, errs: unknown): unknown {
-  return xaAirVCheckUniqueBlksUses(blocks, b, nb, inEdgesM, valtbl, new Map(), fnName, errs);
 }
 
 /**

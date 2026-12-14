@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 169 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2793,15 +2793,6 @@ pub fn xa_mpat_dflt_exprs_loop(slots: Val, acc: Val) -> Val {
         xa_mpat_dflt_exprs_loop(tail(slots), cons(nth(1, head(slots)), acc))
     } else {
         xa_mpat_dflt_exprs_loop(tail(slots), acc)
-    }
-}
-
-/// Values of slots, without their tags.
-pub fn xa_mpat_slot_vals(slots: Val, acc: Val) -> Val {
-    if slots.is_none() {
-        reverse(acc)
-    } else {
-        xa_mpat_slot_vals(tail(slots), cons(nth(1, head(slots)), acc))
     }
 }
 

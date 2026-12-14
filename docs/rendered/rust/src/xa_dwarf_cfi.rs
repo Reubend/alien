@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 143 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 142 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -794,11 +794,6 @@ pub fn xa_dwc_st_cs_p(st: Val) -> Val {
 /// State `st` with callee-saved bitmask `m` (0..63).
 pub fn xa_dwc_st_with_csm(st: Val, m: Val) -> Val {
     ((st & 292733975779082239) | al_wrap(((m & 63) << 52)))
-}
-
-/// State `st` with all callee-saved registers marked saved (`on`) or cleared.
-pub fn xa_dwc_st_with_cs(st: Val, on: Val) -> Val {
-    xa_dwc_st_with_csm(st, (if al_truthy(&(on)) { 63 } else { 0 }))
 }
 
 /// Weak copy of a state.

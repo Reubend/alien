@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 313 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 276 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1348,14 +1348,6 @@ function xaAirRaTargetA64() {
   ], ["d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15"], ["x26", "x27", "x28", "x29", "x30", "sp", "x18"], ["x16", "x17"], 16n, ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"], ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]);
 }
 
-/**
- * vreg: (vec vid name rep-type)
- * Constructs a virtual register record after normalizing its AIR representation type.
- */
-function xaAirRaMkVreg(vid, name, repType) {
-  return [vid, name, xaAirRaNormRep(repType)];
-}
-
 /** Accessor for the dense integer virtual register ID. */
 function xaAirRaVregId(v) {
   return al_vec_ref(v, 0n);
@@ -1404,19 +1396,6 @@ function xaAirRaMinstFlags(mi) {
 }
 
 /**
- * mblk: (vec bid name cold-p params minsts succs edge-copies handler-p)
- * Constructs a standard (non-handler) MIR basic block with its instructions stored as a vector.
- */
-function xaAirRaMkMblk(bid, name, coldP, params, minsts, succs, edgeCopies) {
-  return [bid, name, coldP, params, xaAirRaToVec(minsts), succs, edgeCopies, null];
-}
-
-/** Constructs a MIR basic block with an explicit catch-handler flag for must-spill enforcement. */
-function xaAirRaMkMblkH(bid, name, coldP, handlerP, params, minsts, succs, edgeCopies) {
-  return [bid, name, coldP, params, xaAirRaToVec(minsts), succs, edgeCopies, al_bool((!(handlerP === null)))];
-}
-
-/**
  * Constructs a MIR basic block with an explicit catch-handler flag and optional `h.catch.enter` target list
  * `((inst-idx . handler-bid) ...)` so arena-CFG analysis snapshots each handler's entry stack at `h.catch.enter`.
  * Every successor of a block built here is a normal successor; one with abnormal catch edges uses
@@ -1437,19 +1416,6 @@ function xaAirRaMkMblkHc(bid, name, coldP, handlerP, params, minsts, succs, edge
     ];
   } else {
     return [bid, name, coldP, params, xaAirRaToVec(minsts), succs, edgeCopies, al_bool((!(handlerP === null)))];
-  }
-}
-
-/**
- * Constructs a MIR basic block whose normal successors `norm-succs` (ascending, a subset of `succs`) are given
- * explicitly, for hand-built fixtures: `succs` minus `norm-succs` are abnormal catch edges, and slot 9 keeps the
- * normal successors only when some successor is reached solely by such an edge.
- */
-function xaAirRaMkMblkHn(bid, name, coldP, handlerP, params, minsts, succs, normSuccs, edgeCopies, catchEnters) {
-  if ((!(al_eq(normSuccs, succs) || al_truthy(xaAirRaIsetEqP(normSuccs, succs))))) {
-    return xaAirRaMkMblkHca(bid, name, coldP, handlerP, params, minsts, succs, edgeCopies, catchEnters, normSuccs);
-  } else {
-    return xaAirRaMkMblkHc(bid, name, coldP, handlerP, params, minsts, succs, edgeCopies, catchEnters);
   }
 }
 
@@ -1526,11 +1492,6 @@ function xaAirRaMfnVregs(f) {
 /** Accessor for the MIR function's MIR basic block vector. */
 function xaAirRaMfnBlks(f) {
   return al_vec_ref(f, 3n);
-}
-
-/** Accessor for whether the function contains any safepoint (forcing a GC-counted frame). */
-function xaAirRaMfnHasSafepoint(f) {
-  return al_vec_ref(f, 4n);
 }
 
 /**
@@ -2511,24 +2472,6 @@ function xaAirRaRpoColdVecLoop(blks, i, n, acc) {
 }
 
 /**
- * Orders DFS successors with cold blocks pushed first so reverse postorder places hot paths before cold paths
- * (`cold-v` holds the precomputed per-block cold predicate).
- */
-function xaAirRaRpoSplitSuccs(succs, coldV, hotAcc, coldAcc) {
-  if ((succs === null)) {
-    return xaAppendFast(reverse(coldAcc), reverse(hotAcc));
-  } else {
-    const s = head(succs);
-    const coldP = ((s >= 0n) ? ((s < al_len(coldV)) ? al_vec_ref(coldV, s) : null) : null);
-    if (al_truthy(coldP)) {
-      return xaAirRaRpoSplitSuccs(tail(succs), coldV, hotAcc, cons(s, coldAcc));
-    } else {
-      return xaAirRaRpoSplitSuccs(tail(succs), coldV, cons(s, hotAcc), coldAcc);
-    }
-  }
-}
-
-/**
  * Block-id sets for the DFS walks: a fixnum bitmask when the function has at most 60 blocks, else a persistent
  * i64-vec of 32-bit words (an update copies only nblks/32 words, no map node).
  */
@@ -2698,12 +2641,6 @@ function xaAirRaRpoUnreachedLoop(i, nblks, blks, coldV, heads, vis, acc) {
   } else {
     return xaAirRaRpoUnreachedLoop(al_wrap((i + 1n)), nblks, blks, coldV, heads, vis, acc);
   }
-}
-
-/** Computes the linear block order for interval numbering with entry block 0 first and cold/unreachable blocks last. */
-function xaAirRaRpoOrder(mfn) {
-  const blks = al_vec_ref(mfn, 3n);
-  return xaAirRaRpoOrderCv(mfn, xaAirRaRpoColdVecLoop(blks, 0n, al_len(blks), null));
 }
 
 /** In-place block set of `nblks` (more than 60) blocks holding block 0. */
@@ -3729,10 +3666,6 @@ function xaAirRaLxPickFreeCsU(cands, active, rs, s, cm, cx, used, vid) {
   }
 }
 
-function xaAirRaLxPickFreeCs(cands, active, rs, s, cm, cx, st, vid) {
-  return xaAirRaLxPickFreeCsU(cands, active, rs, s, cm, cx, al_vec_ref(st, 4n), vid);
-}
-
 /**
  * True when the AIR-L instruction `op dsts args` is an `f64` constant (`(l.bitcast (type f64) (i bits))`) that one
  * register instruction rebuilds on `tname`, cheaper than a stack reload: `+0.0` (all bits clear, never `-0.0`) on both
@@ -3904,448 +3837,6 @@ function xaAirRaA64HintKind(op, c) {
   } else {
     return 0n;
   }
-}
-
-/** AIR-L remat fixture: `+0.0` and `fmov`-immediate `f64` constants (k of them past the first two) live across two calls. */
-function xaAirRaBsRematF64Src(k) {
-  return ("(func rm_f64 ((x val) (w f64)) -> (f64) (attrs (effects read write alloc move hp trap div)) " + "(block entry ((x val) (w f64)) (= (z0 f64) (l.bitcast (type f64) (i 0))) " + "(= (z1 f64) (l.bitcast (type f64) (i 4607182418800017408))) " + xaAirRaBsRf64Defs(0n, k, "") + "(= (r1 val) (call g x)) (= (a0 f64) (l.fadd w z0)) (= (r2 val) (call g r1)) (= (b0 f64) (l.fmul a0 z1)) " + xaAirRaBsRf64Uses(0n, k, "") + "(= (c f64) (l.fadd b" + al_str(k) + " z0)) (ret c)))");
-}
-
-/** Definitions `q<i> = 0.5 * (i + 2)` (exact `fmov` immediates for i < 14) for i in [i, k). */
-function xaAirRaBsRf64Defs(i, k, acc) {
-  if ((i >= k)) {
-    return acc;
-  } else {
-    return xaAirRaBsRf64Defs(al_wrap((i + 1n)), k, (acc + "(= (q" + al_str(i) + " f64) (l.bitcast (type f64) (i " + al_str(xaAirRaBsRf64Bits(i)) + "))) "));
-  }
-}
-
-/** IEEE-754 bits of `0.5 * (i + 2)` for 0 <= i < 14 (1.0 through 7.5). */
-function xaAirRaBsRf64Bits(i) {
-  return nth(
-    i,
-    [
-      4607182418800017408n,
-      4609434218613702656n,
-      4611686018427387904n,
-      4612811918334230528n,
-      4613937818241073152n,
-      4615063718147915776n,
-      4616189618054758400n,
-      4617315517961601024n,
-      4617878467915022336n,
-      4618441417868443648n,
-      4619004367821864960n,
-      4619567317775286272n,
-      4620130267728707584n,
-      4620693217682128896n
-    ]
-  );
-}
-
-/** Uses `b<i+1> = b<i> + q<i>` after the calls for i in [i, k). */
-function xaAirRaBsRf64Uses(i, k, acc) {
-  if ((i >= k)) {
-    return acc;
-  } else {
-    return xaAirRaBsRf64Uses(al_wrap((i + 1n)), k, (acc + "(= (b" + al_str(al_wrap((i + 1n))) + " f64) (l.fadd b" + al_str(i) + " q" + al_str(i) + ")) "));
-  }
-}
-
-/**
- * True when no rematerializable `f64` constant of the final function `fn1` (allocation `ra1` of `mfn1`) lives in a
- * stack slot.
- */
-function xaAirRaBsRf64NoneLeftP(fn1, mfn1, ra1, target) {
-  const sc = xaAirRaRematScanBlks(
-    xaAirFnBlocks(fn1),
-    0n,
-    al_len(xaAirFnBlocks(fn1)),
-    xaAirRaTgtName(target),
-    new Map(),
-    new Map()
-  );
-  return al_bool((al_len(xaAirRaRematSpilled(
-    al_vec_ref(mfn1, 2n),
-    0n,
-    al_len(al_vec_ref(mfn1, 2n)),
-    xaAirRaResLocMap(ra1),
-    nth(0n, sc),
-    new Map(),
-    new Map()
-  )) === 0n));
-}
-
-/**
- * One target's `f64` remat check through the backend allocation `rm` (xa-be-x64-ra-remat / xa-be-a64-ra-remat):
- * the function was split, the frame is strictly smaller than the unsplit allocation's, the post-RA checker accepts it
- * and no cheap `f64` constant is left in a stack slot.
- */
-function xaAirRaBsRf64OkP(airFn, mir0, rm, target) {
-  const ra0 = xaAirRaAllocate(nth(0n, mir0), target);
-  const mfn1 = nth(0n, nth(1n, rm));
-  const ra1 = nth(2n, rm);
-  return (
-    (!(al_eq(nth(0n, rm), airFn)))
-      ? (
-        (xaAirRaResTotalFrameBytes(ra1) < xaAirRaResTotalFrameBytes(ra0))
-          ? (
-            (!(head(xaAirRaCheckResult(mfn1, target, ra1)) === null))
-              ? xaAirRaBsRf64NoneLeftP(nth(0n, rm), mfn1, ra1, target)
-              : null
-          )
-          : null
-      )
-      : null
-  );
-}
-
-/**
- * Bench-suite group: x86-64 splits `+0.0` across calls before allocation (no callee-saved FP register), AArch64 keeps
- * the two-constant fixture in callee-saved FP registers (unsplit) and rematerializes the spilled `fmov` immediates of
- * the 12-constant fixture by the spill-driven retry, both with a clean post-RA check and a smaller frame.
- */
-function xaAirRaBsRematF64(tx64, ta64) {
-  const f0 = tail(xaAirParseFunc(head(xaStdParseLisp(xaAirRaBsRematF64Src(0n)))));
-  const f12 = tail(xaAirParseFunc(head(xaStdParseLisp(xaAirRaBsRematF64Src(12n)))));
-  return (
-    al_truthy(xaAirRaBsRf64OkP(f0, xaBeX64BuildMir(f0, tx64), xaBeX64RaRemat(f0, null, true, tx64, null), tx64))
-      ? (
-        al_eq(xaAirRaRematPresplit(f0, ta64), f0)
-          ? xaAirRaBsRf64OkP(f12, xaBeA64BuildMirWithScan(f12, ta64, null), xaBeA64RaRemat(f12, null, true, ta64, null), ta64)
-          : null
-      )
-      : null
-  );
-}
-
-/**
- * AIR-L loop-coalescing fixture 1: four `val` accumulators updated through raw arithmetic and re-tagged with
- * `l.fix.word`, so every update can stay in its loop parameter's register.
- */
-function xaAirRaBsLcSrc1() {
-  return ("(func lc ((n val) (i val) (a val) (b val) (c val)) -> (val) (attrs (effects div)) " + "(block entry ((n val) (i val) (a val) (b val) (c val)) (jump hd i a b c)) " + "(block hd ((i1 val) (a1 val) (b1 val) (c1 val)) (attrs loop-header) " + "(= (li i64) (l.val.bits i1)) (= (ln i64) (l.val.bits n)) (= (k b1) (l.lt li ln)) (br k body ex)) " + "(block body () (= (la i64) (l.val.bits a1)) (= (lb i64) (l.val.bits b1)) (= (lc i64) (l.val.bits c1)) " + "(= (ni i64) (l.add li (i 8))) (= (na i64) (l.add la li)) (= (nb i64) (l.xor lb (i 16))) " + "(= (nc i64) (l.sub lc (i 24))) (= (vc val) (l.fix.word nc) (attr tag0 t)) " + "(= (vb val) (l.fix.word nb) (attr tag0 t)) (= (va val) (l.fix.word na) (attr tag0 t)) " + "(= (vi val) (l.fix.word ni) (attr tag0 t)) (jump hd vi va vb vc)) " + "(block ex () (= (r1 i64) (l.val.bits a1)) (= (r2 i64) (l.val.bits b1)) (= (r3 i64) (l.add r1 r2)) " + "(= (r val) (l.fix.word r3)) (ret r)))");
-}
-
-/**
- * AIR-L loop-coalescing fixture 2: a loop join whose parameter is fed by a hot fast path and two cold runtime calls (both
- * results in the return register), so the edge weights, not the partner count, steer the parameter to the hot value.
- */
-function xaAirRaBsLcSrc2() {
-  return ("(func lj ((n val) (i val) (a val)) -> (val) (attrs (effects read write alloc move hp trap div)) " + "(block entry ((n val) (i val) (a val)) (jump hd i a)) " + "(block hd ((i1 val) (a1 val)) (attrs loop-header) " + "(= (li i64) (l.val.bits i1)) (= (ln i64) (l.val.bits n)) (= (k b1) (l.lt li ln)) (br k body ex)) " + "(block body () (= (la i64) (l.val.bits a1)) (= (sh i64) (l.shl la (i 1))) (= (ov b1) (l.lt sh la)) " + "(br ov cold1 chk)) " + "(block chk () (= (z b1) (l.eq sh (i 0))) (br z cold2 hot)) " + "(block hot () (= (vf val) (l.fix.word sh) (attr tag0 t)) (jump join vf)) " + "(block cold1 () (attrs cold) (= (vb val) (call.rt (sym rt_i64_to_val) sh)) (jump join vb)) " + "(block cold2 () (attrs cold) (= (vc val) (call.rt (sym rt_i64_to_val) la)) (jump join vc)) " + "(block join ((p val)) (= (lp i64) (l.val.bits p)) (= (na i64) (l.and lp (i 65528))) " + "(= (ni i64) (l.add li (i 8))) (= (va val) (l.fix.word na) (attr tag0 t)) " + "(= (vi val) (l.fix.word ni) (attr tag0 t)) (jump hd vi va)) " + "(block ex () (ret a1)))");
-}
-
-/** True when the vregs named `a` and `b` share one register in the backend allocation `rm` (`(air-fn mir-res ra-res)`). */
-function xaAirRaBsLcSameP(rm, a, b) {
-  const vmap = nth(1n, nth(1n, rm));
-  const lm = xaAirRaResLocMap(nth(2n, rm));
-  const la = (lm.get(xaAirRaVmapGet(vmap, a)) ?? null);
-  return (stringp(la) && al_equal(la, (lm.get(xaAirRaVmapGet(vmap, b)) ?? null)));
-}
-
-/**
- * One target's loop-coalescing check of the backend allocation `rm` of a fixture: the post-RA checker accepts it,
- * the allocator sees the loop, the hot loop blocks need at most `max-movs` register moves and (when `a` is a name) vregs `a` and `b` share a register.
- */
-function xaAirRaBsLcOkP(rm, target, maxMovs, a, b) {
-  const mfn = nth(0n, nth(1n, rm));
-  const res = nth(2n, rm);
-  return (
-    (!(head(xaAirRaCheckResult(mfn, target, res)) === null))
-      ? (
-        (!(xaAirRaLoopDepths(xaAirRaResOrder(res), al_vec_ref(mfn, 3n)) === null))
-          ? (
-            (nth(1n, xaAirRaLoopStatsRes(mfn, res, xaAirRaLsFw(rm, target))) <= maxMovs)
-              ? ((a === null) ? true : xaAirRaBsLcSameP(rm, a, b))
-              : null
-          )
-          : null
-      )
-      : null
-  );
-}
-
-/**
- * Bench-suite group: the loop accumulators of fixture 1 keep their registers across the backedge (x86-64: only the
- * induction update, whose old value is still read, moves; AArch64: one move), and the join parameter of fixture 2
- * shares the hot path's register (the moves go to the cold call edges) on both targets.
- */
-function xaAirRaBsLoopCoalesce(tx64, ta64) {
-  const f1 = tail(xaAirParseFunc(head(xaStdParseLisp(xaAirRaBsLcSrc1()))));
-  const f2 = tail(xaAirParseFunc(head(xaStdParseLisp(xaAirRaBsLcSrc2()))));
-  return (
-    al_truthy(xaAirRaBsLcOkP(xaBeX64RaRemat(f1, null, true, tx64, null), tx64, 2n, null, null))
-      ? (
-        al_truthy(xaAirRaBsLcOkP(xaBeA64RaRemat(f1, null, true, ta64, null), ta64, 1n, null, null))
-          ? (
-            al_truthy(xaAirRaBsLcOkP(xaBeX64RaRemat(f2, null, true, tx64, null), tx64, 2n, "p", "sh"))
-              ? xaAirRaBsLcOkP(xaBeA64RaRemat(f2, null, true, ta64, null), ta64, 4n, "p", "sh")
-              : null
-          )
-          : null
-      )
-      : null
-  );
-}
-
-/** Loop depth of block `b` under the depth vector `dv` (nil: no loop), 0 for a cold block. */
-function xaAirRaLsDepth(blks, dv, b) {
-  if (((dv === null) || al_truthy(al_vec_ref(al_vec_ref(blks, b), 2n)))) {
-    return 0n;
-  } else {
-    return al_vec_ref(dv, b);
-  }
-}
-
-/** `(total . in-loop)` edge-copy moves of the resolved parallel copies `pcs` (`(bid succ movs)` entries). */
-function xaAirRaLsEdgeMovs(pcs, blks, dv, tot, lp) {
-  if ((pcs === null)) {
-    return cons(tot, lp);
-  } else {
-    const pc = head(pcs);
-    const k = xaListLen(nth(2n, pc));
-    const inP = (
-      al_bool((xaAirRaLsDepth(blks, dv, nth(0n, pc)) > 0n)) &&
-      al_bool((xaAirRaLsDepth(blks, dv, nth(1n, pc)) > 0n))
-    );
-    return xaAirRaLsEdgeMovs(tail(pcs), blks, dv, al_wrap((tot + k)), (al_truthy(inP) ? al_wrap((lp + k)) : lp));
-  }
-}
-
-/** Operands of `opnds` whose vreg lives in a stack slot of `loc-map`, added to `acc`. */
-function xaAirRaLsSlotOpnds(opnds, locMap, acc) {
-  if ((opnds === null)) {
-    return acc;
-  } else {
-    return xaAirRaLsSlotOpnds(tail(opnds), locMap, (
-      al_truthy(xaAirRaAnySlotP((locMap.get(al_vec_ref(head(opnds), 1n)) ?? null)))
-        ? al_wrap((acc + 1n))
-        : acc
-    ));
-  }
-}
-
-/**
- * Register moves operand constraints of `opnds` (uses, or defs with uses `uses`) need under `loc-map`: a fixed
- * register other than the location, or a tied def away from its source.
- */
-function xaAirRaLsConMovs(opnds, uses, locMap, acc) {
-  if ((opnds === null)) {
-    return acc;
-  } else {
-    const o = head(opnds);
-    const con = al_vec_ref(o, 2n);
-    const loc = (locMap.get(al_vec_ref(o, 1n)) ?? null);
-    const k = ((!pairp(con)) ? 0n : (al_eq(head(con), sym("fixed")) ? (al_equal(loc, nth(1n, con)) ? 0n : 1n) : ((al_eq(head(con), sym("tied")) && numberp(nth(1n, con)) && (nth(1n, con) < xaListLen(uses))) ? (al_equal(loc, (locMap.get(al_vec_ref(nth(nth(1n, con), uses), 1n)) ?? null)) ? 0n : 1n) : 0n)));
-    return xaAirRaLsConMovs(tail(opnds), uses, locMap, al_wrap((acc + k)));
-  }
-}
-
-/**
- * 1 when the single-def re-typing instruction `mi` (lowered to a register move) moves between two different
- * locations under `lx` = `#(loc-map fw)`, else 0. An `l.fix.word` counts when `fw` is t (x86-64: two-address, so a
- * different destination costs a move) or holds its def (AArch64: a proven tag makes it a plain move, else one `and`).
- */
-function xaAirRaLsCopyMov(mi, lx) {
-  const op = al_vec_ref(mi, 0n);
-  const uses = al_vec_ref(mi, 1n);
-  const defs = al_vec_ref(mi, 2n);
-  const lm = al_vec_ref(lx, 0n);
-  const fw = al_vec_ref(lx, 1n);
-  if ((pairp(uses) &&
-    (tail(uses) === null) &&
-    pairp(defs) &&
-    (tail(defs) === null) &&
-    (al_truthy(xaAirRaCopyOpP(op)) ||
-      (al_equal(op, "l.fix.word") &&
-        (al_eq(fw, true) || ((!(fw === null)) && fw.has(al_vec_ref(head(defs), 1n)))))) &&
-    (!(al_equal((lm.get(al_vec_ref(head(uses), 1n)) ?? null), (lm.get(al_vec_ref(head(defs), 1n)) ?? null)))))) {
-    return 1n;
-  } else {
-    return 0n;
-  }
-}
-
-/**
- * `(moves . slot-refs)` of the instructions `minsts[i..n)` added to `acc`: constraint and copy moves, and stack-slot
- * operand references (`lx` as in xa-air-ra-ls-copy-mov).
- */
-function xaAirRaLsSlotInsts(minsts, i, n, lx, acc) {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    const mi = al_vec_ref(minsts, i);
-    const uses = al_vec_ref(mi, 1n);
-    const defs = al_vec_ref(mi, 2n);
-    const lm = al_vec_ref(lx, 0n);
-    const mv = al_wrap((xaAirRaLsCopyMov(mi, lx) + xaAirRaLsConMovs(defs, uses, lm, xaAirRaLsConMovs(uses, uses, lm, 0n))));
-    return xaAirRaLsSlotInsts(minsts, al_wrap((i + 1n)), n, lx, cons(
-      al_wrap((head(acc) + mv)),
-      xaAirRaLsSlotOpnds(defs, lm, xaAirRaLsSlotOpnds(uses, lm, tail(acc)))
-    ));
-  }
-}
-
-/** `(moves . slot-refs)` (xa-air-ra-ls-slot-insts) inside the hot loop blocks of `ord`. */
-function xaAirRaLsSlotRefs(ord, blks, dv, lx, acc) {
-  if ((ord === null)) {
-    return acc;
-  } else {
-    const b = head(ord);
-    return xaAirRaLsSlotRefs(tail(ord), blks, dv, lx, (
-      (xaAirRaLsDepth(blks, dv, b) > 0n)
-        ? (() => {
-          const mis = al_vec_ref(al_vec_ref(blks, b), 4n);
-          return xaAirRaLsSlotInsts(mis, 0n, al_len(mis), lx, acc);
-        })()
-        : acc
-    ));
-  }
-}
-
-/**
- * Execution-weighted move cost of an allocation: every edge-copy move, constraint or copy move and stack-slot operand
- * reference of `ord`'s blocks times its block's spill weight (xa-air-ra-w-blk-bw), with edge copies `pcs`.
- */
-function xaAirRaLsWcost(ord, blks, dv, lx, pcs, acc) {
-  if (pairp(pcs)) {
-    const pc = head(pcs);
-    return xaAirRaLsWcost(ord, blks, dv, lx, tail(pcs), al_wrap((acc + al_wrap((xaListLen(nth(2n, pc)) * xaAirRaWBlkBw(al_vec_ref(blks, nth(0n, pc)), nth(0n, pc), dv))))));
-  } else if ((ord === null)) {
-    return acc;
-  } else {
-    const b = head(ord);
-    const blk = al_vec_ref(blks, b);
-    const mis = al_vec_ref(blk, 4n);
-    const r = xaAirRaLsSlotInsts(mis, 0n, al_len(mis), lx, cons(0n, 0n));
-    return xaAirRaLsWcost(tail(ord), blks, dv, lx, null, al_wrap((acc + al_wrap((al_wrap((head(r) + tail(r))) * xaAirRaWBlkBw(blk, b, dv))))));
-  }
-}
-
-/**
- * Vreg IDs (under the MIR name map `vmap`) of the `l.fix.word` definitions of `insts[i..n)` with a proven tag
- * (`tag0`), added to `m`.
- */
-function xaAirRaLsTag0Insts(insts, i, n, vmap, m) {
-  if ((i >= n)) {
-    return m;
-  } else {
-    const ins = al_vec_ref(insts, i);
-    const dsts = xaAirInstDsts(ins);
-    const vid = (
-      (al_equal(al_str(xaAirInstOp(ins)), "l.fix.word") &&
-        pairp(dsts) &&
-        al_truthy(xaBeA64AttrFlagP(xaAirInstAttrs(ins), "tag0")))
-        ? xaAirRaVmapGet(vmap, nth(0n, head(dsts)))
-        : null
-    );
-    return xaAirRaLsTag0Insts(insts, al_wrap((i + 1n)), n, vmap, (numberp(vid) ? mapPut(m, vid, true) : m));
-  }
-}
-
-/** xa-air-ra-ls-tag0-insts over every block of `blocks` from `b`. */
-function xaAirRaLsTag0(blocks, b, vmap, m) {
-  if ((b >= al_len(blocks))) {
-    return m;
-  } else {
-    const insts = xaAirBlkInsts(al_vec_ref(blocks, b));
-    return xaAirRaLsTag0(blocks, al_wrap((b + 1n)), vmap, xaAirRaLsTag0Insts(insts, 0n, al_len(insts), vmap, m));
-  }
-}
-
-/** Number of vregs `vregs[i..n)` placed in a stack slot. */
-function xaAirRaLsNSlots(vregs, i, n, locMap, acc) {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    return xaAirRaLsNSlots(vregs, al_wrap((i + 1n)), n, locMap, (
-      al_truthy(xaAirRaAnySlotP((locMap.get(al_vec_ref(al_vec_ref(vregs, i), 0n)) ?? null)))
-        ? al_wrap((acc + 1n))
-        : acc
-    ));
-  }
-}
-
-/**
- * Statistics `(edge-movs loop-movs loop-slot-refs slots callee-saves frame-bytes wcost)` of allocation `res` of `mfn`
- * (MIR-level estimates: an instruction may count both a copy and a constraint move, and an operand per reference):
- * all edge-copy moves; the register moves inside hot loop blocks (their outgoing edge copies, unmet fixed and tied
- * constraints and re-typing copies between two registers); the stack-slot operand references there (reloads and spill
- * stores); the stack-slot vregs; the callee-saved registers saved; the frame size; the weighted cost xa-air-ra-ls-wcost
- * (`fw`: the `l.fix.word` move rule of xa-air-ra-ls-copy-mov).
- */
-function xaAirRaLoopStatsRes(mfn, res, fw) {
-  const blks = al_vec_ref(mfn, 3n);
-  const vregs = al_vec_ref(mfn, 2n);
-  const ord = xaAirRaResOrder(res);
-  const dv = xaAirRaLoopDepths(ord, blks);
-  const lm = xaAirRaResLocMap(res);
-  const lx = [lm, fw];
-  const em = xaAirRaLsEdgeMovs(xaAirRaResParcopies(res), blks, dv, 0n, 0n);
-  const sr = xaAirRaLsSlotRefs(ord, blks, dv, lx, cons(0n, 0n));
-  return [
-    head(em),
-    al_wrap((tail(em) + head(sr))),
-    tail(sr),
-    xaAirRaLsNSlots(vregs, 0n, al_len(vregs), lm, 0n),
-    al_wrap((xaListLen(xaAirRaResSavedRoots(res)) + al_wrap((xaListLen(xaAirRaResSavedRawsave(res)) + xaListLen(xaAirRaResSavedFpsave(res)))))),
-    xaAirRaResTotalFrameBytes(res),
-    xaAirRaLsWcost(ord, blks, dv, lx, xaAirRaResParcopies(res), 0n)
-  ];
-}
-
-/** Per-target statistics of AIR-L function `fn` through the backend rematerializing allocations. */
-function xaAirRaLoopStatsFn(fn, tx, ta) {
-  const rx = xaBeX64RaRemat(fn, null, null, tx, null);
-  const ra = xaBeA64RaRemat(fn, null, null, ta, null);
-  return [
-    xaAirFnName(fn),
-    cons(sym("x64"), xaAirRaLoopStatsRes(nth(0n, nth(1n, rx)), nth(2n, rx), xaAirRaLsFw(rx, tx))),
-    cons(sym("a64"), xaAirRaLoopStatsRes(nth(0n, nth(1n, ra)), nth(2n, ra), xaAirRaLsFw(ra, ta)))
-  ];
-}
-
-/**
- * The `l.fix.word` move rule (xa-air-ra-ls-copy-mov) of the backend allocation `rm` (`(air-fn mir-res ra-res)`) on
- * `target`: t on x86-64, else the proven-tag definitions of its final function.
- */
-function xaAirRaLsFw(rm, target) {
-  if (al_equal(xaAirRaTgtName(target), "x86-64")) {
-    return true;
-  } else {
-    return xaAirRaLsTag0(xaAirFnBlocks(nth(0n, rm)), 0n, nth(1n, nth(1n, rm)), new Map());
-  }
-}
-
-/** Statistics of the `func` forms of `forms` whose names do not start with `xa-` (the embedded standard library). */
-function xaAirRaLoopStatsForms(forms, tx, ta, acc) {
-  if ((forms === null)) {
-    return reverse(acc);
-  } else if ((pairp(head(forms)) &&
-    al_equal(xaAirIdentStr(head(head(forms))), "func") &&
-    (!(al_truthy(xaAirRaParcopyStartsWithP(xaAirIdentStr(nth(1n, head(forms))), "xa-")))))) {
-    const pr = xaAirParseFunc(head(forms));
-    return xaAirRaLoopStatsForms(tail(forms), tx, ta, cons(
-      (
-        al_truthy(head(pr))
-          ? xaAirRaLoopStatsFn(tail(pr), tx, ta)
-          : [xaAirIdentStr(nth(1n, head(forms))), sym("error"), tail(pr)]
-      ),
-      acc
-    ));
-  } else {
-    return xaAirRaLoopStatsForms(tail(forms), tx, ta, acc);
-  }
-}
-
-/**
- * `--call xa-air-ra-loop-stats --aln-file-arg <air-l>`: per-function loop allocation statistics of an AIR-L module
- * dump (`alien --emit-air-l`, or bare `func` forms), one `(name (x64 ...) (a64 ...))` entry each (fields as
- * xa-air-ra-loop-stats-res), or `(name error msg)` for a function that does not parse.
- */
-function xaAirRaLoopStats(forms) {
-  const fs = ((pairp(forms) && pairp(head(forms)) && al_equal(xaAirIdentStr(head(head(forms))), "air-module")) ? tail(head(forms)) : (pairp(forms) ? forms : null));
-  return xaAirRaLoopStatsForms(fs, xaAirRaTargetX64(), xaAirRaTargetA64(), null);
 }
 
 /** Updates `(child . depth)` in alist `al` to keep the maximum enclosing loop depth for `child`. */
@@ -5147,62 +4638,5 @@ function xaAirRaEvictOneW(ent, s, hotEnd, ivLen, ivD, ivW, weightM) {
   } else {
     return -1n;
   }
-}
-
-/** Direct unit checks for fused-b1 zeroing, pwf_ ordering, x86-64 l.add const decay, and 32x/0.25x eviction bounds. */
-function xaAirRaWeightEvictSelftest() {
-  const m0 = [
-    ["l.add", null, [[sym("def"), 0n, sym("any")]], null, 0n],
-    ["l.ult", [[sym("use"), 0n, sym("any")]], [[sym("def"), 1n, sym("any")]], null, 0n],
-    ["br", [[sym("use"), 1n, sym("any")]], null, null, 0n]
-  ];
-  const m1 = [
-    [
-      "l.add",
-      [[sym("use"), 0n, sym("any")], [sym("use"), 2n, sym("any")]],
-      [[sym("def"), 3n, sym("any")]],
-      null,
-      0n
-    ]
-  ];
-  const m2 = [
-    [
-      "l.add",
-      [
-        [sym("use"), 2n, sym("any")],
-        [sym("use"), 2n, sym("any")],
-        [sym("use"), 2n, sym("any")],
-        [sym("use"), 2n, sym("any")]
-      ],
-      null,
-      null,
-      0n
-    ],
-    ["l.eq", [[sym("use"), 0n, sym("any")]], [[sym("def"), 2n, sym("any")]], null, 0n],
-    ["br", [[sym("use"), 2n, sym("any")]], null, null, 0n]
-  ];
-  const blks = [
-    [0n, "e", null, null, m0, [1n], null, null],
-    [1n, "l", null, null, m1, [1n, 2n], null, null],
-    [2n, "x", null, null, m2, null, null, null]
-  ];
-  const vrs = [[0n, "c0", "i64"], [1n, "b0", "b1"], [2n, "pwf_0", "b1"], [3n, "t", "i64"]];
-  const wx = xaAirRaComputeWeightsTgt([0n, 1n, 2n], blks, vrs, [sym("ra-target"), "x86-64"]);
-  const wa = xaAirRaComputeWeights([0n, 1n, 2n], blks, vrs);
-  const wm300 = mapPut(new Map(), 0n, 300n);
-  const wm500 = mapPut(new Map(), 0n, 500n);
-  const e200 = cons(209n, cons([cons(10n, 209n)], [0n, "i64", 10n, 209n]));
-  const e400 = cons(409n, cons([cons(10n, 409n)], [0n, "i64", 10n, 409n]));
-  return [
-    al_bool((al_vec_ref(wx, 0n) === 8n)),
-    al_bool((al_vec_ref(wa, 0n) === 130n)),
-    al_bool((al_vec_ref(wx, 1n) === 0n)),
-    al_bool((al_vec_ref(wa, 1n) === 0n)),
-    al_bool((al_vec_ref(wx, 2n) === 20n)),
-    al_bool((xaAirRaEvictOneW(e200, 10n, 500n, 10n, 7876n, 200n, wm300) === -1n)),
-    al_bool((xaAirRaEvictOneW(e400, 10n, 500n, 10n, 7876n, 200n, wm300) === 738n)),
-    al_bool((xaAirRaEvictOneW(e400, 10n, 500n, 10n, 7876n, 200n, wm500) === -1n)),
-    al_bool((xaAirRaEvictOneW(e400, 10n, 500n, 10n, 2000n, 200n, wm300) === -1n))
-  ];
 }
 

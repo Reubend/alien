@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 229 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -238,12 +238,6 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   }
 }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
-template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a))) >> (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL);
-  } else { (void)a; (void)b; return AlVal{}; }
-}
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -2504,27 +2498,6 @@ inline std::string al_string_downcase(std::string s) {
   };
 }
 
-/// Replace slot `i` (2 or 3) of the closed-world context with `v`, appending event `ev` to its event log when one is
-/// being recorded.
-[[nodiscard]] AlVal xa_air_l_cw_ctx_set_logged(auto ctx, auto i, auto v, auto ev) {
-  const auto lg = al_at_c<7>(ctx);
-  return std::vector<AlVal>{
-    al_at_c<0>(ctx),
-    al_at_c<1>(ctx),
-    al_if((i == int64_t{2}), [&]() { return v; }, [&]() { return al_at_c<2>(ctx); }),
-    al_if((i == int64_t{3}), [&]() { return v; }, [&]() { return al_at_c<3>(ctx); }),
-    al_at_c<4>(ctx),
-    al_at_c<5>(ctx),
-    al_at_c<6>(ctx),
-    al_if(al_is_null(lg), [&]() { return nullptr; }, [&]() { return al_cons(al_sym("log"), al_cons(ev, al_tail(lg))); }),
-    al_at_c<8>(ctx),
-    al_at_c<9>(ctx),
-    al_at_c<10>(ctx),
-    al_at_c<11>(ctx),
-    al_at_c<12>(ctx),
-  };
-}
-
 /// Mark candidate (or hypothesis-eligible helper) `nm` as escaped (used as a value, shadowed, or called with a
 /// mismatched arity). While logging inside `xa-air-l-cw-fix`, only records the event since `ctx[3]` is discarded.
 [[nodiscard]] AlVal xa_air_l_cw_escape(auto nm, auto ctx) {
@@ -3026,31 +2999,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Collect `(name rhs)` pairs of a `let` binding list via `xa-air-l-let-bind-name`, or `'bad` for a malformed binding.
-[[nodiscard]] AlVal xa_air_l_cw_let_pairs(auto bs, auto acc) {
-  if (al_is_null(bs)) {
-    return al_reverse(acc);
-  } else if (!al_is_pair(bs)) {
-    return al_sym("bad");
-  } else {
-    const auto b0 = xa_air_l_let_bind_name(al_head(bs));
-    if (al_is_null(b0)) {
-      return al_sym("bad");
-    } else {
-      return xa_air_l_cw_let_pairs(al_tail(bs), al_cons(b0, acc));
-    }
-  }
-}
-
-/// Project the names (`which` = 0) or right-hand sides (`which` = 1) of `(name rhs)` binding pairs.
-[[nodiscard]] AlVal xa_air_l_cw_pair_col(auto ps, auto which, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_l_cw_pair_col(al_tail(ps), which, al_cons(al_nth(which, al_head(ps)), acc));
-  }
-}
-
 /// Evaluate the next `let*` binding's right-hand side (bound by a `lets` frame), or queue the body once all are bound.
 [[nodiscard]] AlVal xa_air_l_cw_lets_step(auto bs, auto body, auto env, auto ks, auto vs, auto ctx) {
   if (al_is_null(bs)) {
@@ -3213,14 +3161,6 @@ inline std::string al_string_downcase(std::string s) {
       }
     }
   }
-}
-
-/// True when leading byte `c0` can begin a special form dispatched by `xa-air-l-cw-ev-list`.
-[[nodiscard]] AlVal xa_air_l_cw_special_c0_p(auto c0) {
-  return ((c0 == int64_t{45}) ||
-    ((c0 >= int64_t{95}) &&
-      (c0 <= int64_t{119}) &&
-      ((al_shr(int64_t{26174589}, al_fx_sub(c0, int64_t{95})) & int64_t{1}) == int64_t{1})));
 }
 
 /// Element count of a proper list, or -1 for an improper one (xa-air-proper-list-p and xa-list-len in one pass).
@@ -5595,65 +5535,6 @@ inline std::string al_string_downcase(std::string s) {
     return xa_air_l_rcc_push_all(al_tail(xs), al_cons(al_head(xs), stk));
   } else {
     return stk;
-  }
-}
-
-/// Attach `(ptys . rty)` to the signature of every function with a raw parameter or a raw return.
-[[nodiscard]] AlVal xa_air_l_rcc_attach(auto names, auto pm, auto rset, auto arities, auto fn_sigs) {
-  if (al_is_null(names)) {
-    return fn_sigs;
-  } else {
-    const auto nm = al_head(names);
-    const auto sig = xa_sb_get_val(nm, fn_sigs);
-    const auto ptys0 = xa_sb_get_val(nm, pm);
-    const auto ptys = al_if(al_is_null(ptys0), [&]() { return xa_air_l_n_vals(xa_sb_get_val(nm, arities), nullptr); }, [&]() { return ptys0; });
-    const auto rty = (al_truthy(xa_sb_has_p(nm, rset)) ? "f64" : "val");
-    return xa_air_l_rcc_attach(
-      al_tail(names),
-      pm,
-      rset,
-      arities,
-      [&]() -> AlVal {
-        if ((!al_is_pair(sig)) || (xa_list_len(sig) < int64_t{5})) {
-          return fn_sigs;
-        } else {
-          return xa_sb_put(
-            nm,
-            al_list(
-              al_nth(int64_t{0}, sig),
-              al_nth(int64_t{1}, sig),
-              al_nth(int64_t{2}, sig),
-              al_nth(int64_t{3}, sig),
-              al_nth(int64_t{4}, sig),
-              al_cons(ptys, rty)
-            ),
-            fn_sigs
-          );
-        }
-      }()
-    );
-  }
-}
-
-/// Arity map of definitions.
-[[nodiscard]] AlVal xa_air_l_rcc_arities(auto defs, auto acc) {
-  if (al_is_null(defs)) {
-    return acc;
-  } else {
-    return xa_air_l_rcc_arities(
-      al_tail(defs),
-      [&]() -> AlVal {
-        if (al_is_str(al_nth(int64_t{0}, al_head(defs)))) {
-          return xa_sb_put(
-            al_nth(int64_t{0}, al_head(defs)),
-            xa_list_len(al_nth(int64_t{1}, al_head(defs))),
-            acc
-          );
-        } else {
-          return acc;
-        }
-      }()
-    );
   }
 }
 

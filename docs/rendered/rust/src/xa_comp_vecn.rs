@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 79 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 77 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -863,19 +863,6 @@ pub fn xa_vecn_ptype_opt_p(pt: Val) -> Val {
     )
 }
 
-/// Every parameter of the already-walked (reversed) prefix sharing symbolic length `nm`, as
-/// `(symbol . nullable)` cells in source order. With a nullable parameter in the group one comparison
-/// against the leftmost one is not enough, because that one may itself be `nil`.
-pub fn xa_vecn_len_peers(rparams: Val, rptypes: Val, nm: Val, acc: Val) -> Val {
-    if (rparams.is_none() || rptypes.is_none()) {
-        acc
-    } else if (xa_vecn_ptype_sym(head(rptypes)) == nm) {
-        xa_vecn_len_peers(tail(rparams), tail(rptypes), nm, cons(cons(head(rparams), xa_vecn_ptype_opt_p(head(rptypes))), acc))
-    } else {
-        xa_vecn_len_peers(tail(rparams), tail(rptypes), nm, acc)
-    }
-}
-
 /// True when `popt` or any peer of the group is nullable, the case that needs the pairwise form.
 pub fn xa_vecn_peers_any_opt_p(popt: Val, peers: Val) -> Val {
     if (!popt.is_none()) {
@@ -1007,18 +994,6 @@ pub fn xa_vecn_param_len_guard(psym: Val, pt: Val, rparams: Val, rptypes: Val) -
         None
     } else {
         xa_vecn_occs_guards(own, xa_vecn_prefix_occs(rparams, rptypes, None), None)
-    }
-}
-
-/// Removes the parameter itself from its own peer group, so a repeated binder name never compares a value
-/// against itself and the leftmost remaining peer stays the anchor.
-pub fn xa_vecn_drop_self(peers: Val, psym: Val, acc: Val) -> Val {
-    if peers.is_none() {
-        reverse(acc)
-    } else if (head(head(peers)) == psym) {
-        xa_vecn_drop_self(tail(peers), psym, acc)
-    } else {
-        xa_vecn_drop_self(tail(peers), psym, cons(head(peers), acc))
     }
 }
 

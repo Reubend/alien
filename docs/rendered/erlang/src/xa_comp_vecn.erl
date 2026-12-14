@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 79 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 77 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_vecn_packed_kind_p/1, xa_vecn_max_len/0, xa_vecn_len_ok_p/1, xa_vecn_packed_elem/1, xa_vecn_desc_pfx/1, xa_vecn_desc/2, xa_typ_vecn_kind/1, xa_typ_is_vecn_p/1, xa_vecn_desc_suffix/1, xa_typ_vecn_len/1, xa_vecn_sym_mark/0, xa_vecn_sym_suffix/1, xa_vecn_sym_suffix_p/1, xa_vecn_desc_sym_name/1, xa_vecn_len_sym_name/1, xa_vecn_len_sym_p/1, xa_vecn_len_arg_p/1, xa_vecn_len_declared_p/5, xa_vecn_len_arg_ok_p/5, xa_vecn_norm_len/6, xa_vecn_int_lit_p/1, xa_vecn_parse/1, xa_vecn_check_len/2, xa_vecn_roles_push/2, xa_vecn_roles_push_args/2, xa_vecn_roles_loop/4, xa_vecn_roles_clash/2, xa_vecn_sig_param_types/2, xa_vecn_sig_ret_types/2, xa_vecn_chk_sig_roles/2, xa_gtyp_vn_p/1, xa_gtyp_mk_vn/3, xa_gtyp_mk_vn_k/4, xa_gtyp_vn_inferred_p/1, xa_vecn_len_var_p/1, xa_vecn_len_rigid_p/1, xa_vecn_deref_len/2, xa_vecn_fmt_len/2, xa_vecn_resolve_len/2, xa_vecn_bind_len/3, xa_vecn_unify_len/3, xa_vecn_len_mismatch_msg/3, xa_vecn_arg_len_note/3, xa_gtyp_unify_vn/5, xa_gtyp_vec_lit_len/1, xa_gtyp_vecn_decl_idx/2, xa_gtyp_chk_vecn_idx/4, xa_gtyp_packed_bi_kind/2, xa_gtyp_packed_kind_or_nil/1, xa_gtyp_packed_fromlist_kind/2, xa_gtyp_packed_keeplen_kind/2, xa_gtyp_packed_bi_p/2, xa_gtyp_eval_packed_vecn/7, xa_gtyp_eval_vec_make/5, xa_gtyp_eval_packed_vecn_ext/7, xa_vecn_fresh_len/4, xa_vecn_raw_len/4, xa_vecn_guard_and_len/3, xa_vecn_ptype_sym/1, xa_vecn_len_eq_guard/2, xa_vecn_ptype_opt_p/1, xa_vecn_len_peers/4, xa_vecn_peers_any_opt_p/2, xa_vecn_len_pair_guard/4, xa_vecn_conj_list/1, xa_vecn_len_conj/4, xa_vecn_len_guard_of/3, xa_vecn_len_guard_opt/3, xa_vecn_occs_of/2, xa_vecn_prefix_occs/3, xa_vecn_occ_peers/4, xa_vecn_occs_guards/3, xa_vecn_param_len_guard/4, xa_vecn_drop_self/3, xa_vecn_join_guard/2, xa_vecn_cw_drop_types/3, xa_vecn_ret_len_guard/4, xa_vecn_wrap_ret_len/4, xa_vecn_wrap_ret_guards/6]).
+-export([xa_vecn_packed_kind_p/1, xa_vecn_max_len/0, xa_vecn_len_ok_p/1, xa_vecn_packed_elem/1, xa_vecn_desc_pfx/1, xa_vecn_desc/2, xa_typ_vecn_kind/1, xa_typ_is_vecn_p/1, xa_vecn_desc_suffix/1, xa_typ_vecn_len/1, xa_vecn_sym_mark/0, xa_vecn_sym_suffix/1, xa_vecn_sym_suffix_p/1, xa_vecn_desc_sym_name/1, xa_vecn_len_sym_name/1, xa_vecn_len_sym_p/1, xa_vecn_len_arg_p/1, xa_vecn_len_declared_p/5, xa_vecn_len_arg_ok_p/5, xa_vecn_norm_len/6, xa_vecn_int_lit_p/1, xa_vecn_parse/1, xa_vecn_check_len/2, xa_vecn_roles_push/2, xa_vecn_roles_push_args/2, xa_vecn_roles_loop/4, xa_vecn_roles_clash/2, xa_vecn_sig_param_types/2, xa_vecn_sig_ret_types/2, xa_vecn_chk_sig_roles/2, xa_gtyp_vn_p/1, xa_gtyp_mk_vn/3, xa_gtyp_mk_vn_k/4, xa_gtyp_vn_inferred_p/1, xa_vecn_len_var_p/1, xa_vecn_len_rigid_p/1, xa_vecn_deref_len/2, xa_vecn_fmt_len/2, xa_vecn_resolve_len/2, xa_vecn_bind_len/3, xa_vecn_unify_len/3, xa_vecn_len_mismatch_msg/3, xa_vecn_arg_len_note/3, xa_gtyp_unify_vn/5, xa_gtyp_vec_lit_len/1, xa_gtyp_vecn_decl_idx/2, xa_gtyp_chk_vecn_idx/4, xa_gtyp_packed_bi_kind/2, xa_gtyp_packed_kind_or_nil/1, xa_gtyp_packed_fromlist_kind/2, xa_gtyp_packed_keeplen_kind/2, xa_gtyp_packed_bi_p/2, xa_gtyp_eval_packed_vecn/7, xa_gtyp_eval_vec_make/5, xa_gtyp_eval_packed_vecn_ext/7, xa_vecn_fresh_len/4, xa_vecn_raw_len/4, xa_vecn_guard_and_len/3, xa_vecn_ptype_sym/1, xa_vecn_len_eq_guard/2, xa_vecn_ptype_opt_p/1, xa_vecn_peers_any_opt_p/2, xa_vecn_len_pair_guard/4, xa_vecn_conj_list/1, xa_vecn_len_conj/4, xa_vecn_len_guard_of/3, xa_vecn_len_guard_opt/3, xa_vecn_occs_of/2, xa_vecn_prefix_occs/3, xa_vecn_occ_peers/4, xa_vecn_occs_guards/3, xa_vecn_param_len_guard/4, xa_vecn_join_guard/2, xa_vecn_cw_drop_types/3, xa_vecn_ret_len_guard/4, xa_vecn_wrap_ret_len/4, xa_vecn_wrap_ret_guards/6]).
 
 %% Recognizes the five packed length-indexed vector constructors, whose element type is fixed by the kind
 %% itself so `(f64-vec N)` takes only the compile-time length.
@@ -818,23 +818,6 @@ xa_vecn_len_eq_guard(Psym, Anchor) ->
 xa_vecn_ptype_opt_p(Pt) ->
     (is_list(Pt) andalso (al_len(Pt) > 4) andalso (al_sub(Pt, 0, 4) =:= "opt:")).
 
-%% Every parameter of the already-walked (reversed) prefix sharing symbolic length `nm`, as
-%% `(symbol . nullable)` cells in source order. With a nullable parameter in the group one comparison
-%% against the leftmost one is not enough, because that one may itself be `nil`.
-xa_vecn_len_peers(Rparams, Rptypes, Nm, Acc) ->
-    case ((Rparams =:= nil orelse Rparams =:= []) orelse (Rptypes =:= nil orelse Rptypes =:= [])) of
-        true -> Acc;
-        false -> case (xa_vecn_ptype_sym(al_car(Rptypes)) =:= Nm) of
-            true -> xa_vecn_len_peers(
-                al_cdr(Rparams),
-                al_cdr(Rptypes),
-                Nm,
-                al_cons(al_cons(al_car(Rparams), xa_vecn_ptype_opt_p(al_car(Rptypes))), Acc)
-            );
-            false -> xa_vecn_len_peers(al_cdr(Rparams), al_cdr(Rptypes), Nm, Acc)
-        end
-    end.
-
 %% True when `popt` or any peer of the group is nullable, the case that needs the pairwise form.
 xa_vecn_peers_any_opt_p(Popt, Peers) ->
     case (not (Popt =:= nil orelse Popt =:= [])) of
@@ -983,17 +966,6 @@ xa_vecn_param_len_guard(Psym, Pt, Rparams, Rptypes) ->
     case (Own =:= nil orelse Own =:= []) of
         true -> nil;
         false -> xa_vecn_occs_guards(Own, xa_vecn_prefix_occs(Rparams, Rptypes, nil), nil)
-    end.
-
-%% Removes the parameter itself from its own peer group, so a repeated binder name never compares a value
-%% against itself and the leftmost remaining peer stays the anchor.
-xa_vecn_drop_self(Peers, Psym, Acc) ->
-    case (Peers =:= nil orelse Peers =:= []) of
-        true -> lists:reverse(Acc);
-        false -> case (al_car(al_car(Peers)) =:= Psym) of
-            true -> xa_vecn_drop_self(al_cdr(Peers), Psym, Acc);
-            false -> xa_vecn_drop_self(al_cdr(Peers), Psym, al_cons(al_car(Peers), Acc))
-        end
     end.
 
 %% Conjoins a parameter's own type guard with its shared-length equality guard, keeping a single `and` so

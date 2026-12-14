@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 155 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -178,26 +178,6 @@ func alDel(m any, k any) map[any]any {
 	out := make(map[any]any, len(mp))
 	for mk, mv := range mp { if mk != k { out[mk] = mv } }
 	return out
-}
-
-// Peephole pass on lowered AArch64 IR list (tail-recursive, O(n)):
-// Prunes redundant mov-rr/add-i/sub-i/b->lbl, inverts branch-over-branch, folds cmp-i 0 + bcond -> cbz/cbnz,
-// folds add-i/sub-i + load offset, tracks copies/fp-slots (never xzr=31)/and-bm CSE across fallthrough labels.
-// Prunes redundant mov-rr/add-i/sub-i/b->lbl, forwards fp-slot store->load, cancels inverse mov-rr.
-// Identify algebraic no-op AArch64 IR instructions (`mov-rr r r`, `add-i/sub-i r r 0`) for pruning.
-func xaBeA64PeepNopP(ins any) any {
-	if (!pairp(ins)) {
-		return nil
-	} else {
-		op := alHead(ins)
-		if alEq(op, alSym("mov-rr")) {
-			return alEqual(nth(1, ins), nth(2, ins))
-		} else if (alEq(op, alSym("add-i")) || alEq(op, alSym("sub-i"))) {
-			return (alEqual(nth(1, ins), nth(2, ins)) && alEqual(nth(3, ins), 0))
-		} else {
-			return nil
-		}
-	}
 }
 
 // Local 2-instruction peephole combiner: elides jump-to-next-label, forwards `[x29+off]` store->load
@@ -430,16 +410,6 @@ func xaBeA64PeepFirstNonlblTail(xs any) any {
 	}
 }
 
-// Return the first non-label instruction at or after the front of `xs`, or nil.
-func xaBeA64PeepFirstNonlbl(xs any) any {
-	tl := xaBeA64PeepFirstNonlblTail(xs)
-	if (tl == nil) {
-		return nil
-	} else {
-		return alHead(tl)
-	}
-}
-
 // Map local labels whose first non-label instruction is `(b M)` to `M` in `jmp-m`, and local labels starting with
 // `cbz`/`cbnz`/`tbz`/`tbnz` to `(op r bit-or-nil tgt fall-lbl)` in `cond-m`, while tracking fallthrough `(b L)` in one pass.
 func xaBeA64PeepBuildJmpMapEx(xs any, jmpM any, condM any, hasFt any) any {
@@ -508,12 +478,6 @@ func xaBeA64PeepBuildJmpMapEx(xs any, jmpM any, condM any, hasFt any) any {
 			return xaBeA64PeepBuildJmpMapEx(r1, jmpM, condM, hasFt)
 		}
 	}
-}
-
-// Compatibility wrapper building `(jmp-m . has-ft)` for unconditional local jump threading.
-func xaBeA64PeepBuildJmpMap(xs any, jmpM any, hasFt any) any {
-	r := xaBeA64PeepBuildJmpMapEx(xs, jmpM, map[any]any{}, hasFt)
-	return alCons(nth(0, r), nth(2, r))
 }
 
 // Follow a local jump-threading chain up to `fuel` hops, stopping on cycles or non-threaded targets.
@@ -616,11 +580,6 @@ func xaBeA64PeepRewriteJmpsEx(xs any, jmpM any, condM any, acc any) any {
 			return xaBeA64PeepRewriteJmpsEx(r1, jmpM, condM, alCons(ins, acc))
 		}
 	}
-}
-
-// Rewrite local branch targets through `jmp-m` and drop fallthrough `(b L)` right before `(lbl L)`.
-func xaBeA64PeepRewriteJmps(xs any, jmpM any, acc any) any {
-	return xaBeA64PeepRewriteJmpsEx(xs, jmpM, nil, acc)
 }
 
 // Thread local `L: b M` chains, known-condition `cbz`/`cbnz`/`tbz`/`tbnz` targets, and prune fallthrough `(b L)`.
@@ -1061,12 +1020,6 @@ func xaBeA64PeepLabelInfoLoop(xs any, refM any, flagM any, fjmps any, ret1M any,
 // single-return labels (`ret1-m`), and back-edge/address-taken labels (`back-m`) in one linear pass.
 func xaBeA64PeepLabelInfoEx(xs any, refM any, flagM any, ret1M any, seen any, backM any) any {
 	return xaBeA64PeepLabelInfoLoop(xs, refM, flagM, nil, ret1M, seen, backM)
-}
-
-// Collect referenced labels (`ref-m`), labels discarding NZCV flags (`flag-m`), and single-return labels (`ret1-m`).
-func xaBeA64PeepLabelInfo(xs any, refM any, flagM any, ret1M any) any {
-	r := xaBeA64PeepLabelInfoEx(xs, refM, flagM, ret1M, map[any]any{}, map[any]any{})
-	return []any{nth(0, r), nth(1, r), nth(2, r)}
 }
 
 // Map an unscaled/scaled GPR or FP/SIMD load opcode to its register-offset opcode and log2 scale `(op . lsl-shift)`.
@@ -1586,11 +1539,6 @@ func xaBeA64PeepFoldMulAddEx(ins any, ins1 any, rest any) any {
 	}
 }
 
-// Fold `(mul d rn rm)` + `(add-r/sub-r d ...)` overwriting `d` into single-instruction `madd`/`msub`.
-func xaBeA64PeepFoldMulAdd(ins any, ins1 any) any {
-	return xaBeA64PeepFoldMulAddEx(ins, ins1, nil)
-}
-
 // Map unshifted 3-reg ALU/logical op + shift kind (`lsl`/`lsr`/`asr`) to shifted-register mnemonic.
 func xaBeA64PeepShOp(op1 any, sk any) any {
 	__xar_case_k := op1
@@ -1762,11 +1710,6 @@ func xaBeA64PeepFoldShiftAluEx(ins any, ins1 any, rest any) any {
 	}
 }
 
-// Fold constant shift (`ubfm`/`sbfm`) + overwriting 3-reg ALU/logical op into one shifted-register instruction.
-func xaBeA64PeepFoldShiftAlu(ins any, ins1 any) any {
-	return xaBeA64PeepFoldShiftAluEx(ins, ins1, nil)
-}
-
 // Read-only presence check for register `r` in extension-knowledge alist.
 func xaBeA64PeepAlHasExtP(r any, al any) any {
 	if (al == nil) {
@@ -1847,11 +1790,6 @@ func xaBeA64PeepCpReg(r any, copyM any) any {
 			return r
 		}
 	}
-}
-
-// Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins` (`fpd` = 0 wrapper).
-func xaBeA64PeepCopyProp(ins any, copyM any) any {
-	return xaBeA64PeepCopyPropFpd(ins, copyM, 0)
 }
 
 // Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins`, preserving stored value
@@ -3517,11 +3455,6 @@ func xaBeA64PeepPairLdstEx(xs any, acc any, fpOnly any) any {
 	} else {
 		return xs4
 	}
-}
-
-// Linear post-peephole X/D/Q pairing across up to two pure register ops.
-func xaBeA64PeepPairLdst(xs any, acc any) any {
-	return xaBeA64PeepPairLdstEx(xs, acc, nil)
 }
 
 // Emit each replacement in order and advance past its consumed instructions.

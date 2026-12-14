@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 254 fns, 0 structs | 32 effectful]
+// [Alien pure view (ts) | 243 fns, 0 structs | 32 effectful]
 // effects: sys-exec=2, xa-jit-call=1, io=5
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1337,14 +1337,6 @@ export function xaTrmKeepImpls(mod: unknown): unknown {
   }
 }
 
-/** Public shake roots of a module plus every lowered impl method it defines, private (`def-`) impls included. */
-export function xaTrmPubImplRoots(mod: unknown): unknown {
-  return xaAppendFast(
-    xaShakeCollectPub(xaCmodXcmfunord(mod), xaCmodXcmlocals(mod), null),
-    xaTrmImplRoots(xaCmodXcmfunord(mod), null)
-  );
-}
-
 /** Check whether a form's head symbol (case-insensitively) matches one of the names in `names`. */
 export function xaXifHeadInP(f: unknown, names: unknown): unknown {
   if ((pairp(f) && symbolp(head(f)))) {
@@ -2066,12 +2058,6 @@ export function xaXifSigLinesT21(defs: unknown, stypes: unknown, isgen: unknown,
       }
     }
   }
-}
-
-/** Emit deduplicated `S` signature lines for a list of function definitions into an XIF1 accumulator. */
-export function xaXifSigLines(defs: unknown, stypes: unknown, isgen: unknown, seen: unknown, acc: unknown): unknown {
-  const r = xaXifSigLinesT21(defs, stypes, isgen, seen, acc, null);
-  return cons(nth(0n, r), nth(1n, r));
 }
 
 /**
@@ -3823,34 +3809,6 @@ export function xaLeanCollectIrRaw(insts: unknown, pos: unknown, vbase: unknown,
   }
 }
 
-/** Collect Lean 4 `RawEncCheck` items for VEX/SIMD, SHA-NI, SIB, and extended runtime instructions emitted by the shared runtime. */
-export function xaLeanCollectRtVexLoop(insts: unknown, pos: unknown, vbase: unknown, tbl: unknown, acc: unknown): unknown {
-  if ((insts === null)) {
-    return acc;
-  } else {
-    const ins = head(insts);
-    const sz = xaInstSize(ins, pos);
-    const op = head(ins);
-    if ((((op >= 106n) && (op <= 135n)) ||
-      (op === 142n) ||
-      ((op >= 151n) && (op <= 163n)) ||
-      ((op >= 40n) && (op <= 45n)) ||
-      (op === 187n) ||
-      (op === 188n) ||
-      (op === 190n) ||
-      (op === 196n) ||
-      (op === 197n) ||
-      (op === 210n) ||
-      (op === 211n))) {
-      const va = al_wrap((vbase + pos));
-      const nacc = xaLeanInstChecks(ins, va, tbl, acc);
-      return xaLeanCollectRtVexLoop(tail(insts), al_wrap((pos + sz)), vbase, tbl, nacc);
-    } else {
-      return xaLeanCollectRtVexLoop(tail(insts), al_wrap((pos + sz)), vbase, tbl, acc);
-    }
-  }
-}
-
 /** Format a non-empty list of Lean 4 check terms as an indented `[ ... ]` list literal. */
 export function xaLeanFmtItemsLoop(items: unknown, first: unknown, acc: unknown): unknown {
   if ((items === null)) {
@@ -4081,24 +4039,6 @@ export function xaCheckEncSizes(codeinsts: unknown): unknown {
   const tbl1 = nth(1n, rel);
   const rcode = nth(2n, rel);
   return xaCheckEncSizesLoop(rcode, codeoff, codeend, tbl1, 0n);
-}
-
-/**
- * Hex texts of the x86-64 encodings of code-IR instructions `insts` laid out from address 0 (label alist `lbls`), one
- * per instruction: the encoder side of the linker length-decoder tiling self-test (tests/compiler/w13c_abi_entry_test).
- */
-export function xaIrEncTileHex(insts: unknown, lbls: unknown): unknown {
-  return xaIrEncTileLoop(insts, 0n, lbls, null);
-}
-
-/** Encoding loop of xa-ir-enc-tile-hex at address `pos`. */
-export function xaIrEncTileLoop(insts: unknown, pos: unknown, lbls: unknown, acc: unknown): unknown {
-  if ((insts === null)) {
-    return reverse(acc);
-  } else {
-    const chs = reverse(xaEncInstRaw(head(insts), pos, lbls, null));
-    return xaIrEncTileLoop(tail(insts), al_wrap((pos + xaEncChunksLen(chs, 0n))), lbls, cons(xaChunksToHexSafe(chs), acc));
-  }
 }
 
 /** SHA-256 round constants. */
@@ -4359,33 +4299,6 @@ export function xaXifAbiEntryWsym(m: unknown): unknown {
   return ("__air_w_" + (xaXifAbiEntryH16(m) + ("_" + nth(1n, m))));
 }
 
-/**
- * Record of a finalized worker of `name` in provider module `prov`: its kind, ordered parameter and result reps,
- * dropped guards `(I FACT)`, the importer-visible target triple and semantic options, and the provider object hash.
- */
-export function xaXifAbiEntryMk(name: unknown, prov: unknown, kind: unknown, params: unknown, rets: unknown, dropped: unknown, target: unknown, opts: unknown, obj: unknown): unknown {
-  const m0 = [
-    sym("abi-entry"),
-    name,
-    "",
-    [sym("abi"), 1n],
-    [sym("provider"), prov],
-    [sym("target"), target],
-    [sym("opts"), opts],
-    [sym("obj"), obj],
-    [sym("worker-kind"), stringToSymbol(kind)],
-    cons(sym("params"), params),
-    cons(sym("rets"), rets),
-    cons(sym("dropped-guards"), dropped)
-  ];
-  return cons(sym("abi-entry"), cons(name, cons(xaXifAbiEntryWsym(m0), tail(tail(tail(m0))))));
-}
-
-/** XIF1 metadata line of record `m`. */
-export function xaXifAbiEntryLine(m: unknown): unknown {
-  return ("M " + (xaXifEscLine(xaStdFormatSexp(m)) + "\n"));
-}
-
 /** True when every element of `xs` is a rep symbol (`val`, `i64`, `f64`). */
 export function xaXifAbiRepsP(xs: unknown): unknown {
   if ((xs === null)) {
@@ -4644,110 +4557,6 @@ export function xaXifAbiAnyP(items: unknown): unknown {
     return true;
   } else {
     return xaXifAbiAnyP(tail(items));
-  }
-}
-
-/**
- * XIF1 `abi-entry` self-test: SHA-256 known answers (empty, `abc`, the 56-byte two-block vector, 64 `a`s), a built
- * record validates and its alias carries the recomputed `<h16>` (independent of `obj`, dependent on the provider), tampered or foreign-version records are invalid,
- * and the stale filter drops exactly the invalid records. Returns the failing labels (nil when all pass).
- */
-export function xaXifAbiEntrySelftest(): unknown {
-  const obj = "0000000000000000000000000000000000000000000000000000000000000000";
-  const r = xaXifAbiEntryMk("rows", "m1", "unchecked", [sym("val"), sym("val"), sym("val")], [sym("val")], [[0n, [sym("len-lin"), 1n, [1n, 1n]]]], "x86_64-linux", "o2", obj);
-  const r2 = xaXifAbiEntryMk("rows", "m2", "unchecked", [sym("val"), sym("val"), sym("val")], [sym("val")], [[0n, [sym("len-lin"), 1n, [1n, 1n]]]], "x86_64-linux", "o2", obj);
-  const badName = cons(sym("abi-entry"), cons("other", tail(tail(r))));
-  const badAbi = xaXifAbiStSet(r, "abi", [sym("abi"), 2n]);
-  const badW64V2 = xaXifAbiEntryMk("k", "m1", "raw-f64-v2", [sym("f64"), sym("f64")], [sym("f64")], null, "x86_64-pc-windows-msvc", "o2", obj);
-  const badX64Mv = xaXifAbiEntryMk("k", "m1", "raw-mv", [sym("i64")], [sym("i64"), sym("i64"), sym("i64"), sym("i64"), sym("i64")], null, "x86_64-linux", "o2", obj);
-  const badW64Mvf = xaXifAbiEntryMk("k", "m1", "raw-mv", [sym("f64")], [sym("f64"), sym("f64"), sym("f64"), sym("f64"), sym("f64"), sym("f64"), sym("f64")], null, "x86_64-pc-windows-msvc", "o2", obj);
-  const wkStr0 = xaXifAbiStSet(r, "worker-kind", [sym("worker-kind"), "unchecked"]);
-  const wkStr = cons(sym("abi-entry"), cons("rows", cons(xaXifAbiEntryWsym(wkStr0), tail(tail(tail(wkStr0))))));
-  const wkExt0 = xaXifAbiStSet(r, "worker-kind", [sym("worker-kind"), sym("unchecked"), sym("extra")]);
-  const wkExt = cons(sym("abi-entry"), cons("rows", cons(xaXifAbiEntryWsym(wkExt0), tail(tail(tail(wkExt0))))));
-  const items = [
-    [sym("xif-meta"), r],
-    [sym("xif-sig"), "f", 1n, null],
-    [sym("xif-meta"), badName],
-    [sym("xif-meta"), badAbi]
-  ];
-  const cs = [
-    cons(
-      "sha-empty",
-      al_equal(xaXifSha256Hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
-    ),
-    cons(
-      "sha-abc",
-      al_equal(xaXifSha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-    ),
-    cons(
-      "sha-2blk",
-      al_equal(xaXifSha256Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
-    ),
-    cons(
-      "sha-64a",
-      al_equal(xaXifSha256Hex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb")
-    ),
-    cons("valid", xaXifAbiEntryValidP(r)),
-    cons("alias", al_equal(nth(2n, r), ("__air_w_" + (xaXifAbiEntryH16(r) + "_rows")))),
-    cons(
-      "obj-free-h16",
-      al_equal(xaXifAbiEntryH16(r), xaXifAbiEntryH16(xaXifAbiStSet(r, "obj", [sym("obj"), "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f"])))
-    ),
-    cons(
-      "provider-h16",
-      (al_truthy(xaXifAbiEntryValidP(r2)) ? al_bool((!(al_equal(nth(2n, r), nth(2n, r2))))) : null)
-    ),
-    cons(
-      "no-provider",
-      al_bool((!(al_truthy(xaXifAbiEntryValidP(xaXifAbiStSet(r, "provider", [sym("provider"), ""]))))))
-    ),
-    cons("tampered", al_bool((!al_truthy(xaXifAbiEntryValidP(badName))))),
-    cons("version", al_bool((!al_truthy(xaXifAbiEntryValidP(badAbi))))),
-    cons("win64-v2", al_bool((!al_truthy(xaXifAbiEntryValidP(badW64V2))))),
-    cons("x64-mv5g", al_bool((!al_truthy(xaXifAbiEntryValidP(badX64Mv))))),
-    cons("win64-mv7f", al_bool((!al_truthy(xaXifAbiEntryValidP(badW64Mvf))))),
-    cons("wk-str", al_bool((!al_truthy(xaXifAbiEntryValidP(wkStr))))),
-    cons("wk-extra", al_bool((!al_truthy(xaXifAbiEntryValidP(wkExt))))),
-    cons("stale", al_equal(xaXifAbiEntryStaleItems(items), [head(items), nth(1n, items)])),
-    cons(
-      "no-records-eq",
-      (() => {
-        const xs = [[sym("xif-sig"), "f", 1n, null]];
-        return al_eq(xaXifAbiEntryStaleItems(xs), xs);
-      })()
-    )
-  ];
-  return xaXifAbiStFails(cs, null);
-}
-
-/** Record `m` with its field `k` replaced by `f`. */
-export function xaXifAbiStSet(m: unknown, k: unknown, f: unknown): unknown {
-  return cons(
-    head(m),
-    cons(nth(1n, m), cons(nth(2n, m), xaXifAbiStSetLoop(tail(tail(tail(m))), k, f, null)))
-  );
-}
-
-/** Field replacement loop of xa-xif-abi-st-set. */
-export function xaXifAbiStSetLoop(fs: unknown, k: unknown, f: unknown, acc: unknown): unknown {
-  if ((fs === null)) {
-    return reverse(acc);
-  } else if (al_truthy(xaXifAbiFieldP(head(fs), k))) {
-    return xaXifAbiStSetLoop(tail(fs), k, f, cons(f, acc));
-  } else {
-    return xaXifAbiStSetLoop(tail(fs), k, f, cons(head(fs), acc));
-  }
-}
-
-/** Labels of the failing `(label . ok)` cases of `cs`. */
-export function xaXifAbiStFails(cs: unknown, acc: unknown): unknown {
-  if ((cs === null)) {
-    return reverse(acc);
-  } else if (al_truthy(tail(head(cs)))) {
-    return xaXifAbiStFails(tail(cs), acc);
-  } else {
-    return xaXifAbiStFails(tail(cs), cons(head(head(cs)), acc));
   }
 }
 

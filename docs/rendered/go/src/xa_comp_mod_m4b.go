@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 221 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 219 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3052,36 +3052,6 @@ func xaAirWeightHfnsOrigLoop(hfns any, wmap any, acc any) any {
 			wmap,
 			alCons(alCons(func() any { if (w0 == nil) { return xaAirHfnWeight(af) }; return w0 }(), f), acc),
 		)
-	}
-}
-
-// Find the bucket index in `[0, k)` with minimum current load (breaking ties by smallest index).
-func xaAirLptMinIdx(loads any, i any, k any, bestI any, bestV any) any {
-	if (i >= k) {
-		return bestI
-	} else {
-		v := alVecRef(loads, i)
-		if (v < bestV) {
-			return xaAirLptMinIdx(loads, alWrap((i + 1)), k, i, v)
-		} else {
-			return xaAirLptMinIdx(loads, alWrap((i + 1)), k, bestI, bestV)
-		}
-	}
-}
-
-// Greedily assign descending weighted items to the lightest of `k` buckets (deterministic LPT scheduling).
-func xaAirLptAssign(witems any, loads any, bmap any, k any) any {
-	if (witems == nil) {
-		return alCons(loads, bmap)
-	} else {
-		wi := alHead(witems)
-		w := alHead(wi)
-		it := alTail(wi)
-		bi := xaAirLptMinIdx(loads, 1, k, 0, alVecRef(loads, 0))
-		nloads := i64VecSet(loads, bi, alWrap((alVecRef(loads, bi) + w)))
-		cur := xaSbGetVal(bi, bmap)
-		nbmap := xaSbPut(bi, alCons(it, cur), bmap)
-		return xaAirLptAssign(alTail(witems), nloads, nbmap, k)
 	}
 }
 

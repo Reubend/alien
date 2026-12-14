@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 58 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 57 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -160,17 +160,6 @@ pub fn xa_bor_param_slot(rawt: Val) -> Val {
         xa_bor_mk_slot(xa_bor_base(rawt))
     } else {
         None
-    }
-}
-
-/// True when a uniqueness list holds at least one borrow slot.
-pub fn xa_bor_any_p(pu: Val) -> Val {
-    if pu.is_none() {
-        None
-    } else if al_truthy(&(xa_bor_slot_p(head(pu)))) {
-        true
-    } else {
-        xa_bor_any_p(tail(pu))
     }
 }
 

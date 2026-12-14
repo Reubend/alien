@@ -1264,10 +1264,6 @@
          (xa-air-int-ret-entries-ex (cdr reps) target raw-mv-p fret-cap (fx+ gidx 1) fidx
            (cons (list 'mv-root (fx- gidx (xa-list-len trets))) acc)))))))
 
-;; Legacy wrapper for xa-air-int-ret-entries-ex.
-(def xa-air-int-ret-entries (reps target gidx fidx acc)
-  (xa-air-int-ret-entries-ex reps target nil (xa-air-int-fp-arg-count target) gidx fidx acc))
-
 ;; Layout `(args-vec rets-vec (n-fp-reg m-tier2 n-fp-ret))` of a signature under convention `conv` (`legacy`,
 ;; `raw-f64-v2`, `raw-mv`, or a list of conventions). SIMD params or Win64 keep legacy argument layout.
 (def xa-air-int-arg-layout (target conv preps rreps)
@@ -1286,9 +1282,6 @@
 
 ;; Argument entry of position `pos` in layout `lay`.
 (def xa-air-int-arg-slot (lay pos) (vec-ref (nth 0 lay) pos))
-
-;; Result entry of position `pos` in layout `lay`.
-(def xa-air-int-ret-slot (lay pos) (vec-ref (nth 1 lay) pos))
 
 ;; Number of Tier-2 outgoing/incoming stack slots in layout `lay` (0 when nil or legacy).
 (def xa-air-int-tier2-count (lay)
@@ -1472,18 +1465,6 @@
                (wsym (xa-air-dual-worker-sym fn target preps rreps dropped))
                (rec (list 'abi-desc wsym (cons 'params prows) (cons 'rets rrows) (cons 'dropped-guards dropped))))
           (xa-air-dual-abi-desc-records (cdr fns) target (cons rec acc)))))))
-
-;; Extract the serialized `abi-desc` payload string from an XAO1 text object (XAO7 stays unmodified until W13-Z), or nil.
-(def xa-air-dual-abi-desc-extract (xao7-p obj)
-  (cond
-    ((or (not (stringp obj)) xao7-p) nil)
-    (t
-     (let ((p (string-find obj "\n;; ABI-DESC " 0)))
-       (if (or (null p) (fx< p 0))
-         nil
-         (let* ((s (fx+ p 13))
-                (e (string-find obj "\n" s)))
-           (if (or (null e) (fx< e 0)) (sub obj s (len obj)) (sub obj s e))))))))
 
 ;; XAO object `obj` (XAO1 text or XAO7 bytes per `xao7-p`) of module `cmod` extended with one `(abi-desc ...)` record per
 ;; finalized, verified `"closed-world"` worker of AIR-L module `lmod`; XAO7 is left unmodified until W13-Z adds the named
@@ -2262,65 +2243,6 @@
         (let ((abi-m (xa-air-w13b-build-abi-map funcs v2m rmvm (map))))
           (xa-air-w13b-rw-fns funcs v2m rmvm abi-m nil))))))
 
-;; Audit one runtime AIR function `fn` for B3 cold-sink eligibility from its actual AIR-L body:
-;; (1) returns `()` (noreturn error routine), (2) never stores any parameter (or alias) into heap memory via
-;; `l.store` / `l.store.wb`, (3) never returns a parameter via `ret`.
-(def xa-air-w13b-audit-sink-fn (fn)
-  (if (not (and (pairp fn) (eq (car fn) 'air-fn) (null (xa-air-fn-rets fn))))
-    nil
-    (let* ((pnames (xa-air-w13b-param-name-set (xa-air-fn-params fn) (map)))
-           (blks (xa-air-fn-blocks fn)))
-      (xa-air-w13b-audit-sink-blks blks 0 (vec-len blks) pnames))))
-
-;; Collect parameter names of `params` into a map.
-(def xa-air-w13b-param-name-set (params acc)
-  (if (null params) acc
-    (xa-air-w13b-param-name-set (cdr params) (put acc (str (xa-air-v-param-name (car params))) t))))
-
-;; Check all blocks of a candidate B3 sink AIR function: no heap store of a param/alias, no non-empty `ret`.
-(def xa-air-w13b-audit-sink-blks (blks b nb pset)
-  (if (fx>= b nb)
-    t
-    (let* ((blk (vec-ref blks b))
-           (insts (xa-air-blk-insts blk))
-           (tm (xa-air-blk-term blk))
-           (top (str (xa-air-term-op tm))))
-      (cond
-        ((and (equal top "ret") (pairp (xa-air-term-args tm))) nil)
-        ((not (xa-air-w13b-audit-sink-insts insts 0 (vec-len insts) pset)) nil)
-        (t (xa-air-w13b-audit-sink-blks blks (fx+ b 1) nb pset))))))
-
-;; Check one block's instructions for heap stores of any variable in `pset` (propagating aliases).
-(def xa-air-w13b-audit-sink-insts (insts i n pset)
-  (if (fx>= i n)
-    t
-    (let* ((ins (vec-ref insts i))
-           (op (str (xa-air-inst-op ins)))
-           (args (xa-air-inst-args ins))
-           (dsts (xa-air-inst-dsts ins))
-           (is-store (or (equal op "l.store") (equal op "l.store.wb")))
-           (val-op (if (and is-store (pairp args) (pairp (cdr args)) (pairp (cdr (cdr args))))
-                     (nth (fx- (xa-list-len args) 1) args)
-                     nil))
-           (bad-store (and (not (null val-op)) (eq (xa-air-v-op-tag val-op) 'var)
-                           (has pset (str (xa-air-v-op-arg1 val-op)))))
-           (is-alias (and (or (equal op "l.bitcast") (equal op "l.val.bits") (equal op "h.refine"))
-                          (pairp args) (eq (xa-air-v-op-tag (car args)) 'var)
-                          (has pset (str (xa-air-v-op-arg1 (car args))))))
-           (pset1 (if (and is-alias (pairp dsts)) (put pset (str (xa-air-v-dst-name (car dsts))) t) pset)))
-      (if bad-store nil (xa-air-w13b-audit-sink-insts insts (fx+ i 1) n pset1)))))
-
-;; Audit every routine in `sinks` against its real AIR-L body in `rt-fm`, returning list of failing names.
-(def xa-air-w13b-audit-sink-list (sinks rt-fm errs)
-  (if (null sinks)
-    errs
-    (let* ((s (car sinks))
-           (fn (if (has rt-fm s) (get rt-fm s) nil)))
-      (xa-air-w13b-audit-sink-list (cdr sinks) rt-fm
-        (if (and (not (null fn)) (xa-air-w13b-audit-sink-fn fn))
-          errs
-          (cons (cat "b3-sink-air-audit-failed:" s) errs))))))
-
 ;;; ============================================================================
 ;;; LICM Dominating-Guard Fact Recovery & Zero-Speculation Vector-Sum Hoisting
 ;;; ============================================================================
@@ -2745,16 +2667,18 @@
 
 ;; Include dominated non-loop `ret`/`trap`/`unreachable` leaf exit blocks (whose preds are all in `lset` and not header-exit `hexit`) in `lset`.
 (def xa-air-r2u-add-exits ((blocks vec) (b i64) (nb i64) (hbid i64) (hexit i64) preds-m idom lset)
-  (if (fx>= b nb) lset
-    (if (or (has lset b) (fx= b hexit) (not (xa-air-r1-dom-p hbid b idom nb)))
-      (xa-air-r2u-add-exits blocks (fx+ b 1) nb hbid hexit preds-m idom lset)
-      (let* ((blk (vec-ref blocks b)) (tm (xa-air-blk-term blk)) (top (if (null tm) "" (str (xa-air-term-op tm))))
-             (ps (get preds-m b))
-             (ok (and (pairp ps) (not (xa-air-r2u-has-ext-p ps lset))
-                      (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
-                      (fx<= (vec-len (xa-air-blk-insts blk)) 6)
-                      (or (equal top "ret") (equal top "trap") (equal top "unreachable")))))
-        (xa-air-r2u-add-exits blocks (fx+ b 1) nb hbid hexit preds-m idom (if ok (put lset b t) lset))))))
+  (cond
+    ((fx>= b nb) lset)
+    ((or (has lset b) (fx= b hexit) (not (xa-air-r1-dom-p hbid b idom nb)))
+     (xa-air-r2u-add-exits blocks (fx+ b 1) nb hbid hexit preds-m idom lset))
+    (t
+     (let* ((blk (vec-ref blocks b)) (tm (xa-air-blk-term blk)) (top (if (null tm) "" (str (xa-air-term-op tm))))
+            (ps (get preds-m b))
+            (ok (and (pairp ps) (not (xa-air-r2u-has-ext-p ps lset))
+                     (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
+                     (fx<= (vec-len (xa-air-blk-insts blk)) 6)
+                     (or (equal top "ret") (equal top "trap") (equal top "unreachable")))))
+       (xa-air-r2u-add-exits blocks (fx+ b 1) nb hbid hexit preds-m idom (if ok (put lset b t) lset))))))
 
 (def xa-air-r2u-check-body (bids (hbid i64) blocks preds-m lset inst-tgts (nins i64) (ninner i64) defset)
   (if (null bids) (list nins ninner defset)
@@ -2799,12 +2723,14 @@
         (t (xa-air-r2u-no-esc-insts insts (fx+ i 1) n defset))))
 
 (def xa-air-r2u-no-esc ((blocks vec) (b i64) (nb i64) lset defset)
-  (if (fx>= b nb) t
-    (if (has lset b) (xa-air-r2u-no-esc blocks (fx+ b 1) nb lset defset)
-      (let* ((blk (vec-ref blocks b)) (iv (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk)))
-        (if (and (xa-air-r2u-no-esc-insts iv 0 (vec-len iv) defset)
-                 (or (null tm) (xa-air-r2u-no-esc-ops (xa-air-term-args tm) defset)))
-          (xa-air-r2u-no-esc blocks (fx+ b 1) nb lset defset) nil)))))
+  (cond
+    ((fx>= b nb) t)
+    ((has lset b) (xa-air-r2u-no-esc blocks (fx+ b 1) nb lset defset))
+    (t
+     (let* ((blk (vec-ref blocks b)) (iv (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk)))
+       (if (and (xa-air-r2u-no-esc-insts iv 0 (vec-len iv) defset)
+                (or (null tm) (xa-air-r2u-no-esc-ops (xa-air-term-args tm) defset)))
+         (xa-air-r2u-no-esc blocks (fx+ b 1) nb lset defset) nil)))))
 
 ;; Resolve constant initial `i64` (raw) or tagged `val` (`* 8`) value for `opnd`, returning `(cons is-val val-bits)` or nil.
 (def- xa-air-r2u-init-const (opnd is-val def-m vt)
@@ -2846,11 +2772,17 @@
 
 ;; Match step `arg = iv-bits + K` (raw, wrapped in `l.fix.word`, or `(l.sar (l.add/l.sub (l.shl iv-bits 3) 8*K) 3)`).
 (def- xa-air-r2u-step-of (arg is-val iv-bits def-m)
-  (if (not (eq (xa-air-v-op-tag arg) 'var)) nil
-    (let* ((v0 (xa-air-v-op-arg1 arg)) (ins0 (get def-m v0))
-           (v1 (if (and is-val (not (null ins0)) (equal (str (xa-air-inst-op ins0)) "l.fix.word")
-                        (pairp (xa-air-inst-args ins0)) (eq (xa-air-v-op-tag (car (xa-air-inst-args ins0))) 'var))
-                 (xa-air-v-op-arg1 (car (xa-air-inst-args ins0))) (if is-val nil v0)))
+  (if (not (eq (xa-air-v-op-tag arg) 'var))
+    nil
+    (let* ((v0 (xa-air-v-op-arg1 arg))
+           (ins0 (get def-m v0))
+           (v1
+             (cond
+               ((and is-val (not (null ins0)) (equal (str (xa-air-inst-op ins0)) "l.fix.word")
+                     (pairp (xa-air-inst-args ins0)) (eq (xa-air-v-op-tag (car (xa-air-inst-args ins0))) 'var))
+                (xa-air-v-op-arg1 (car (xa-air-inst-args ins0))))
+               (is-val nil)
+               (t v0)))
            (ins1 (if (null v1) nil (get def-m v1))))
       (cond
         ((null ins1) nil)

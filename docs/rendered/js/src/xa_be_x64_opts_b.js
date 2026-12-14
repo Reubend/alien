@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 165 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -622,21 +622,6 @@ function xaBeX64PeepholeSvEx(irList, fr, hasJtblP, hasFpGetP, cmodIn, cmodOut, c
     const p4n = xaBeX64DropNoopTmpsave(p4x, fr, safeSlotMin, hasFpGetP);
     return xaBeX64DeadSlotStores(p4n, fr, safeSlotMin, hasFpGetP);
   }
-}
-
-/** Backwards-compatible 9-argument peephole entry point (`mv-ret-p` inferred from TC ops only). */
-function xaBeX64PeepholeSv(irList, fr, hasJtblP, hasFpGetP, cmodIn, cmodOut, coldFirst, callArityM, svM) {
-  return xaBeX64PeepholeSvEx(irList, fr, hasJtblP, hasFpGetP, cmodIn, cmodOut, coldFirst, callArityM, svM, null);
-}
-
-/** Backwards-compatible 8-argument peephole entry point without module-wide `sv-m`. */
-function xaBeX64PeepholeEx(irList, fr, hasJtblP, hasFpGetP, cmodIn, cmodOut, coldFirst, callArityM) {
-  return xaBeX64PeepholeSv(irList, fr, hasJtblP, hasFpGetP, cmodIn, cmodOut, coldFirst, callArityM, null);
-}
-
-/** Run the x86 peephole with label and frame-slot facts gathered for this function. */
-function xaBeX64Peephole(irList, fr, hasJtblP, hasFpGetP) {
-  return xaBeX64PeepholeEx(irList, fr, hasJtblP, hasFpGetP, null, null, null, null);
 }
 
 /** Check whether any instruction in `ir` addresses `[rbp + disp]` with `disp < limit` (O(1) jump-table dispatch). */
@@ -1991,11 +1976,6 @@ function xaBeX64RemapCalleeSavedEx(ir0, fr, cloSelfVids, hasFpGetP, callArityM, 
       }
     }
   }
-}
-
-/** Backwards-compatible 5-argument callee-saved remapper entry point (`mv-ret-p` inferred from TC ops only). */
-function xaBeX64RemapCalleeSaved(ir, fr, cloSelfVids, hasFpGetP, callArityM) {
-  return xaBeX64RemapCalleeSavedEx(ir, fr, cloSelfVids, hasFpGetP, callArityM, null);
 }
 
 /**
@@ -3495,106 +3475,6 @@ function xaBeX64SwFallback(ir, prePro, pro, rest, fr, spillM, cmod) {
   }
 }
 
-/** Rotation pin: `(t t t t t)` for header-loaded slot kept, exit-only store sunk, and `mov`/`lea rbp` escapes fail closed. */
-function xaBeX64LrSelftest() {
-  const a = [
-    [18n, 5n],
-    [1n, 5n, 4n],
-    [20n, 0n],
-    [12n, 4n, 32n],
-    [3n, 5n, -24n, 7n],
-    [4n, 6n, 10n],
-    [4n, 0n, 0n],
-    [0n, 1n],
-    [2n, 2n, 5n, -24n],
-    [11n, 2n, 1n],
-    [3n, 5n, -24n, 2n],
-    [22n, 2n, 6n],
-    [5n, "ge", 2n],
-    [11n, 0n, 1n],
-    [7n, 1n],
-    [0n, 2n],
-    [1n, 4n, 5n],
-    [19n, 5n],
-    [21n]
-  ];
-  const b = [
-    [18n, 5n],
-    [1n, 5n, 4n],
-    [20n, 0n],
-    [12n, 4n, 32n],
-    [4n, 6n, 10n],
-    [4n, 0n, 0n],
-    [0n, 1n],
-    [1n, 2n, 7n],
-    [11n, 2n, 1n],
-    [3n, 5n, -24n, 2n],
-    [22n, 2n, 6n],
-    [5n, "ge", 2n],
-    [11n, 0n, 1n],
-    [11n, 7n, 1n],
-    [7n, 1n],
-    [0n, 2n],
-    [2n, 0n, 5n, -24n],
-    [1n, 4n, 5n],
-    [19n, 5n],
-    [21n]
-  ];
-  const c = [
-    [18n, 5n],
-    [1n, 5n, 4n],
-    [20n, 0n],
-    [12n, 4n, 32n],
-    [1n, 10n, 5n],
-    [4n, 6n, 10n],
-    [4n, 0n, 0n],
-    [0n, 1n],
-    [3n, 5n, -24n, 7n],
-    [22n, 7n, 6n],
-    [5n, "ge", 2n],
-    [2n, 8n, 10n, -24n],
-    [23n, 0n, 8n],
-    [11n, 7n, 1n],
-    [7n, 1n],
-    [0n, 2n],
-    [1n, 4n, 5n],
-    [19n, 5n],
-    [21n]
-  ];
-  const d = [
-    [18n, 5n],
-    [1n, 5n, 4n],
-    [20n, 0n],
-    [12n, 4n, 32n],
-    [14n, 10n, 5n, -8n],
-    [4n, 6n, 10n],
-    [4n, 0n, 0n],
-    [0n, 1n],
-    [3n, 5n, -24n, 7n],
-    [22n, 7n, 6n],
-    [5n, "ge", 2n],
-    [2n, 8n, 10n, -16n],
-    [23n, 0n, 8n],
-    [11n, 7n, 1n],
-    [7n, 1n],
-    [0n, 2n],
-    [1n, 4n, 5n],
-    [19n, 5n],
-    [21n]
-  ];
-  const ra = xaBeX64LivenessOptR3(a, xaBeX64CollectRefLbls(a, new Map()), null, null, -1000000000n, null);
-  const rb = xaBeX64LivenessOptR3(b, xaBeX64CollectRefLbls(b, new Map()), null, null, -1000000000n, null);
-  const rc = xaBeX64LivenessOptR3(c, xaBeX64CollectRefLbls(c, new Map()), null, null, -1000000000n, null);
-  const rd = xaBeX64LivenessOptR3(d, xaBeX64CollectRefLbls(d, new Map()), null, null, -1000000000n, null);
-  return [
-    al_bool((member([0n, ".Llrx_1"], ra) === null)),
-    al_bool((!(member([5n, "l", ".Llrb_1"], member([3n, 5n, -24n, 2n], tail(member([3n, 5n, -24n, 2n], ra)))) === null))),
-    al_equal(head(tail(member([0n, ".Llrx_1"], rb))), [3n, 5n, -24n, 2n]),
-    al_bool((member([0n, ".Llrx_1"], rc) === null)),
-    al_bool((member([0n, ".Llrx_1"], rd) === null))
-  ];
-}
-
 /**
  * Early-exit prologue shrink-wrapping with optional single-value 1-call fast-return mini-frame outlining: hoist
  * straight-line pure entry checks and direct or 1-hop split early-exit branches above `push rbp`, outlining eligible
@@ -3667,11 +3547,6 @@ function xaBeX64ShrinkWrapEx(ir, airLFn, fr, fnLbl, noguardP, svM, useCntM, cmod
     airLFn,
     fr
   );
-}
-
-/** Backwards-compatible 5-argument entry point for early-exit prologue shrink-wrapping. */
-function xaBeX64ShrinkWrap(ir, fr, fnLbl, noguardP, cmod) {
-  return xaBeX64ShrinkWrapEx(ir, null, fr, fnLbl, noguardP, null, null, cmod);
 }
 
 /**

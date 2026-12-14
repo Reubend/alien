@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 116 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 
 #include <any>
@@ -2154,18 +2154,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
-/// (fails closed on backward edges when loop invariance is unknown).
-[[nodiscard]] AlVal xa_dwl_fn_locs_jt(auto s, auto off, auto fnlen, auto n, auto a64, auto jt_rels) {
-  return xa_dwl_fn_locs_jt_inv(s, off, fnlen, n, a64, jt_rels, int64_t{0}, int64_t{0});
-}
-
-/// Per-parameter ascending `(begin end home)` ranges (offsets in the function) of `n` parameters of the
-/// function `[off, off+fnlen)` of `s`, or nil when its code does not decode.
-[[nodiscard]] AlVal xa_dwl_fn_locs(auto s, auto off, auto fnlen, auto n, auto a64) {
-  return xa_dwl_fn_locs_jt(s, off, fnlen, n, a64, nullptr);
-}
-
 /// DWARF register number of hardware register `r`: on AArch64 x0..x30 map directly to 0..30; on x86-64
 /// rax 0, rdx 1, rcx 2, rbx 3, rsi 4, rdi 5, rbp 6, rsp 7, r8-r15.
 [[nodiscard]] AlVal xa_dwl_dwreg(auto r, auto a64) {
@@ -2311,53 +2299,6 @@ inline std::string al_string_downcase(std::string s) {
         al_fx_add(pos, al_len(ll)),
         al_cons(ll, loc),
         al_cons(al_cons(al_head(names), pos), acc),
-        a64
-      );
-    }
-  }
-}
-
-/// Parameter information of the user records `fs` over the image `img` (mapped at `vb`), the function table `funs`
-/// and the type table `ftypes`: `(start->entries . debug-loc-bytes)`.
-[[nodiscard]] AlVal xa_dwl_cu_params(auto fs, auto funs, auto ftypes, auto img, auto vb, auto m, auto pos, auto loc, auto a64) {
-  if (al_is_null(fs)) {
-    return al_cons(m, xa_dw_join(al_reverse(loc)));
-  } else {
-    const auto f = al_head(fs);
-    const auto rec = [&]() -> AlVal {
-      if (al_truthy(al_at_c<3>(f)) &&
-        (al_at_c<6>(f) == int64_t{0}) &&
-        (!(al_truthy(xa_dwl_f64_fn_p(al_at_c<2>(f), ftypes))))) {
-        return xa_sb_get_val(al_at_c<2>(f), funs);
-      } else {
-        return nullptr;
-      }
-    }();
-    const auto names = al_if(al_is_null(rec), [&]() { return nullptr; }, [&]() { return xa_dwl_params(rec); });
-    if (al_is_null(names)) {
-      return xa_dwl_cu_params(al_tail(fs), funs, ftypes, img, vb, m, pos, loc, a64);
-    } else {
-      const auto im = xa_dwl_fn_inv(al_at_c<2>(f), rec, names);
-      const auto rngs = xa_dwl_fn_locs_jt_inv(
-        img,
-        al_fx_sub(al_at_c<0>(f), vb),
-        al_fx_sub(al_at_c<1>(f), al_at_c<0>(f)),
-        al_len(names),
-        a64,
-        nullptr,
-        al_head(im),
-        al_tail(im)
-      );
-      const auto r = xa_dwl_fn_params(names, rngs, al_at_c<0>(f), pos, loc, nullptr, a64);
-      return xa_dwl_cu_params(
-        al_tail(fs),
-        funs,
-        ftypes,
-        img,
-        vb,
-        al_put(m, al_at_c<0>(f), al_head(r)),
-        al_head(al_tail(r)),
-        al_tail(al_tail(r)),
         a64
       );
     }

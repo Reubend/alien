@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 200 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1078,110 +1078,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   }
 }
 
-/// Source blocks are visited once, with all of a source's edges processed together. A duplicate can only be
-/// the head of the predecessor list. Do not scan the accumulated fan-in of shared traps and switch targets.
-// local
-[[nodiscard]] AlVal xa_air_opt_gvn_pred_add(auto s, int64_t b, auto m) {
-  const auto prev = al_get(m, s);
-  if (al_eq(prev, al_sym("handler"))) {
-    return m;
-  } else if (al_is_pair(prev) && (al_head(prev) == b)) {
-    return m;
-  } else {
-    return al_put(m, s, al_cons(b, prev));
-  }
-}
-
-/// Records a source block's blk-ref and sw-arm targets during the single RPO visit to that source.
-// local
-[[nodiscard]] AlVal xa_air_opt_l_spred_args(auto args, int64_t b, auto blkidx, auto spred_m) {
-  if (al_is_null(args)) {
-    return spred_m;
-  } else {
-    const auto a = al_head(args);
-    const auto tag = al_if(al_is_pair(a), [&]() { return al_head(a); }, [&]() { return nullptr; });
-    const auto s = [&]() -> AlVal {
-      if (al_eq(tag, al_sym("blk-ref"))) {
-        return al_get(blkidx, al_nth(int64_t{1}, a));
-      } else if (al_eq(tag, al_sym("sw-arm"))) {
-        const auto bref = al_nth(int64_t{2}, a);
-        if (al_is_pair(bref) && al_eq(al_head(bref), al_sym("blk-ref"))) {
-          return al_get(blkidx, al_nth(int64_t{1}, bref));
-        } else {
-          return nullptr;
-        }
-      } else {
-        return nullptr;
-      }
-    }();
-    return xa_air_opt_l_spred_args(
-      al_tail(args),
-      b,
-      blkidx,
-      al_if(al_is_null(s), [&]() { return spred_m; }, [&]() { return xa_air_opt_gvn_pred_add(s, b, spred_m); })
-    );
-  }
-}
-
-/// Marks body-level transfers because they do not execute the source block's normal exit.
-[[nodiscard]] AlVal xa_air_opt_gvn_abnormal_args(auto args, auto blkidx, auto preds) {
-  if (al_is_null(args)) {
-    return preds;
-  } else {
-    const auto a = al_head(args);
-    const auto ref = al_if(al_eq(xa_air_v_op_tag(a), al_sym("sw-arm")), [&]() { return al_nth(int64_t{2}, a); }, [&]() { return a; });
-    const auto s = al_if(al_eq(xa_air_v_op_tag(ref), al_sym("blk-ref")), [&]() { return al_get(blkidx, al_nth(int64_t{1}, ref)); }, [&]() { return nullptr; });
-    return xa_air_opt_gvn_abnormal_args(
-      al_tail(args),
-      blkidx,
-      al_if(al_is_null(s), [&]() { return preds; }, [&]() { return al_put(preds, s, al_sym("handler")); })
-    );
-  }
-}
-
-/// Marks handler targets so they cannot inherit a source block's normal-exit state.
-/// h.case is a body-level dispatch outside the optimizer's normal RPO model; skip GVN for that function.
-[[nodiscard]] AlVal xa_air_opt_gvn_body_preds(auto insts, auto i, auto n, auto blkidx, auto preds) {
-  if (i >= n) {
-    return preds;
-  } else {
-    const auto ins = al_vec_ref(insts, i);
-    const auto op = xa_air_inst_op(ins);
-    if (al_equal(op, "h.case") || al_eq(op, al_sym("h.case"))) {
-      return nullptr;
-    } else if (al_equal(op, "h.catch.enter") || al_eq(op, al_sym("h.catch.enter"))) {
-      return xa_air_opt_gvn_body_preds(
-        insts,
-        al_fx_add(i, int64_t{1}),
-        n,
-        blkidx,
-        xa_air_opt_gvn_abnormal_args(xa_air_inst_args(ins), blkidx, preds)
-      );
-    } else {
-      return xa_air_opt_gvn_body_preds(insts, al_fx_add(i, int64_t{1}), n, blkidx, preds);
-    }
-  }
-}
-
-/// Builds predecessor lists from reachable blocks, rejecting unmodelled transfers in the same scan.
-[[nodiscard]] AlVal xa_air_opt_gvn_preds(auto rpo, auto blocks, auto blkidx, auto preds) {
-  if (al_is_null(preds) || al_is_null(rpo)) {
-    return preds;
-  } else {
-    const auto b = al_head(rpo);
-    const auto blk = al_vec_ref(blocks, b);
-    const auto term = xa_air_blk_term(blk);
-    const auto p1 = al_if(al_is_null(term), [&]() { return preds; }, [&]() { return xa_air_opt_l_spred_args(xa_air_term_args(term), b, blkidx, preds); });
-    const auto insts = xa_air_blk_insts(blk);
-    return xa_air_opt_gvn_preds(
-      al_tail(rpo),
-      blocks,
-      blkidx,
-      xa_air_opt_gvn_body_preds(insts, int64_t{0}, al_len(insts), blkidx, p1)
-    );
-  }
-}
-
 /// Records a value and its guaranteed facts so reuse cannot discard a stronger SSA fact.
 [[nodiscard]] AlVal xa_air_opt_gvn_def(auto dst, auto facts) {
   return al_list(xa_air_v_dst_name(dst), xa_air_v_dst_type(dst), facts);
@@ -1958,24 +1854,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
   }
 }
 
-/// Compatibility wrapper running GVN RPO walk with handler checks enabled.
-[[nodiscard]] AlVal xa_air_opt_gvn_rpo(auto rpo, auto blocks, auto pred_m, auto exit_m, auto subst, auto tests, auto edits, auto cfg_chg, auto hi, auto valtbl) {
-  return xa_air_opt_gvn_rpo_opt(
-    rpo,
-    al_narrow<std::vector<AlVal>>(blocks),
-    pred_m,
-    exit_m,
-    subst,
-    tests,
-    al_if((al_len(edits) == int64_t{0}), [&]() { return AlMap{}; }, [&]() { return xa_air_copy_to_umap(al_map_keys(edits), edits, AlMap{}); }),
-    cfg_chg,
-    hi,
-    valtbl,
-    true,
-    al_if(al_truthy(hi), [&]() { return nullptr; }, [&]() { return al_list(AlMap{}, AlMap{}, AlMap{}, AlMap{}); })
-  );
-}
-
 /// In-place `!map` predecessor-edge builder for `xa-air-opt-gvn-preds-opt`; returns `nil` on `h.case`.
 // local
 // !unique: preds: !map
@@ -2227,18 +2105,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
     has_hnd,
     scan_body_p,
     (!al_truthy(hi))
-  );
-}
-
-/// Runs availability-driven GVN and branch folding with precomputed has-hnd and scan-body-p;
-/// returns (blocks changed cfg-changed rpo-pair) preserving any RPO rebuilt here when edges did not change.
-[[nodiscard]] AlVal xa_air_opt_gvn_opt(auto blocks, auto blkidx, auto rr_opt, auto hi, auto valtbl, auto has_hnd, auto scan_body_p) {
-  const auto r = xa_air_opt_gvn_opt_aux(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p);
-  return al_list(
-    al_nth(int64_t{0}, r),
-    al_nth(int64_t{1}, r),
-    al_nth(int64_t{2}, r),
-    al_nth(int64_t{3}, r)
   );
 }
 
@@ -4370,20 +4236,6 @@ inline std::string al_format_sexp(const AlVal&) { return {}; }
     has_hnd,
     scan_body_p,
     (!al_truthy(hi))
-  );
-}
-
-/// Runs availability-driven GVN and branch folding; returns (blocks changed cfg-changed rpo-pair).
-[[nodiscard]] AlVal xa_air_opt_gvn(auto blocks, auto blkidx, auto rr_opt, auto hi, auto valtbl) {
-  const auto nb = al_len(blocks);
-  return xa_air_opt_gvn_opt(
-    blocks,
-    blkidx,
-    rr_opt,
-    hi,
-    valtbl,
-    al_if((nb <= int64_t{1}), [&]() { return nullptr; }, [&]() { return xa_air_opt_has_handler_p(blocks, int64_t{0}, nb); }),
-    true
   );
 }
 

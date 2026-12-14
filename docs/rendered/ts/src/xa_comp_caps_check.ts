@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 167 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2464,14 +2464,6 @@ export function xaUqCheckFunsPar(names: unknown, funs: unknown, utbl: unknown, g
   } else {
     return xaUqCheckFunsFast(names, funs, utbl, globs, stypes, sawHasu, hasuMap, upset);
   }
-}
-
-/**
- * Runs affine/linear uniqueness and `with-arena` purity checking on every function body, verifying `!T`
- * return annotations.
- */
-export function xaUqCheckFunsLoop(names: unknown, funs: unknown, utbl: unknown, globs: unknown, stypes: unknown): unknown {
-  return xaUqCheckFunsPar(names, funs, utbl, globs, stypes, true);
 }
 
 /** Runs affine/linear uniqueness and `with-arena` purity checking across top-level expressions. */

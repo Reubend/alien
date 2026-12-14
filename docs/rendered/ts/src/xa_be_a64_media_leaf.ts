@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 62 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 59 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2971,46 +2971,6 @@ function xaR5aVp8PredSq(acc: unknown): unknown {
   const __th_161 = cons([sym("cmp-r"), 7n, 3n], __th_160);
   const __th_162 = cons([sym("bcond"), "lo", ".Lr5a_ps_tmr"], __th_161);
   return cons([sym("ret")], __th_162);
-}
-
-/** Helper emitting 1-row 4-byte store of `(r0 | r1<<8 | r2<<16 | r3<<24)` to [x1 + row*x2] for AArch64 4x4 VP8 pred. */
-// local
-function xaR5aP4Strow(r0: unknown, r1: unknown, r2: unknown, r3: unknown, row: unknown, acc: unknown): unknown {
-  const a1 = (() => {
-    const __th_1 = acc;
-    const __th_2 = cons([sym("orr-r-lsl"), 15n, r0, r1, 8n], __th_1);
-    const __th_3 = cons([sym("orr-r-lsl"), 15n, 15n, r2, 16n], __th_2);
-    return cons([sym("orr-r-lsl"), 15n, 15n, r3, 24n], __th_3);
-  })();
-  if ((row === 0n)) {
-    return cons([sym("str-w"), 15n, 1n, 0n], a1);
-  } else {
-    return cons([sym("str-w"), 15n, 1n, 0n], cons([sym("add-r"), 1n, 1n, 2n], a1));
-  }
-}
-
-/** Helper computing avg2(b[i], b[j]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15). */
-// local
-function xaR5aP4A2(rd: unknown, i: unknown, j: unknown, acc: unknown): unknown {
-  const __th_1 = acc;
-  const __th_2 = cons([sym("ldr-b"), rd, 31n, i], __th_1);
-  const __th_3 = cons([sym("ldr-b"), 14n, 31n, j], __th_2);
-  const __th_4 = cons([sym("add-r"), rd, rd, 14n], __th_3);
-  const __th_5 = cons([sym("add-i"), rd, rd, 1n], __th_4);
-  return cons([sym("ubfm"), rd, rd, 1n, 63n], __th_5);
-}
-
-/** Helper computing avg3(b[i], b[j], b[k]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15). */
-// local
-function xaR5aP4A3(rd: unknown, i: unknown, j: unknown, k: unknown, acc: unknown): unknown {
-  const __th_1 = acc;
-  const __th_2 = cons([sym("ldr-b"), rd, 31n, i], __th_1);
-  const __th_3 = cons([sym("ldr-b"), 14n, 31n, j], __th_2);
-  const __th_4 = cons([sym("ldr-b"), 15n, 31n, k], __th_3);
-  const __th_5 = cons([sym("add-r-lsl"), rd, rd, 14n, 1n], __th_4);
-  const __th_6 = cons([sym("add-r"), rd, rd, 15n], __th_5);
-  const __th_7 = cons([sym("add-i"), rd, rd, 2n], __th_6);
-  return cons([sym("ubfm"), rd, rd, 2n, 63n], __th_7);
 }
 
 /** Emit exact RFC 6386 4x4 VP8 intra predictor `.Lr5a_p4(x0=mode, x1=dst, x2=stride, x3=flags)` part A: border + modes 0..4! */

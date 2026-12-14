@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 283 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 279 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -50,11 +50,6 @@ def xa_aead_store_u32s(acc, tmp, off, ws):
 # local
 def xa_aead_load_xmm128(acc, xmm, tmp, off, ws):
     return xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), movdqu_xm(xmm, 4, off))
-
-# Materialize a 256-bit constant via instructions into `[rsp + off]` and load into `ymm` (clobbers `tmp`).
-# local
-def xa_aead_load_ymm256(acc, ymm, tmp, off, ws):
-    return xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), vmovdqu_ym(ymm, 4, off))
 
 # Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
 # local
@@ -164,11 +159,6 @@ def xa_aead_pand(acc, dst, src):
 def xa_aead_por(acc, dst, src):
     return xa_aead_sse2(acc, 235, dst, src)
 
-# Emit `vpshufb dst, src1, src2` (256-bit AVX2).
-# local
-def xa_aead_vpshufb(acc, dst, src1, src2):
-    return xa_aead_vex256(acc, 2, src1, 0, dst, src2, -1)
-
 # Emit `vpshufd dst, src, imm8` (256-bit AVX2).
 # local
 def xa_aead_vpshufd(acc, dst, src, imm):
@@ -257,11 +247,6 @@ def xa_aead_adcq_m(acc, r, base, disp):
 # local
 def xa_aead_xorq_m(acc, r, base, disp):
     return xa_aead_gm(acc, [51], r, base, disp, None)
-
-# Emit unsigned `mul qword [base + disp]` (rdx:rax = rax * m64).
-# local
-def xa_aead_mulq_m(acc, base, disp):
-    return xa_aead_gm(acc, [247], 4, base, disp, None)
 
 # Emit `imul r64, [base + disp]` (low 64 bits of the product).
 # local
@@ -383,11 +368,6 @@ def xa_aead_zst(acc, base, disp, z):
 # local
 def xa_aead_zxor(acc, dst, a, b):
     return xa_aead_z3(acc, 1, 0, 239, dst, a, b, -1)
-
-# Emit `vpclmulqdq zmm_dst, zmm_a, zmm_b, imm8`.
-# local
-def xa_aead_zclmul(acc, dst, a, b, imm):
-    return xa_aead_z3(acc, 3, 0, 68, dst, a, b, imm)
 
 # Emit `vbroadcasti32x4 zmm, [rsp + off]` (the 16 bytes into all 4 lanes).
 # local

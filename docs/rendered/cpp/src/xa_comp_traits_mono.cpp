@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 228 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3655,34 +3655,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   const auto st1 = xa_avl_put(al_cat("__typ_decl:", nstr), al_list(nullptr, ntparams, tparams), stbl);
   const auto st2 = al_if(al_is_null(rk), [&]() { return st1; }, [&]() { return xa_avl_put(al_cat("__struct_raw:", nstr), rk, st1); });
   return xa_avl_put(nstr, al_cons(al_sym(al_cat("__struct_", nstr)), nf), st2);
-}
-
-/// Seeds the macro table with a sibling module's `__xa_data_meta` ADT tags and variants for separate `.xao` compilation,
-/// failing closed when a different type already owns the same tag base (two units must never share a discriminant range).
-[[nodiscard]] AlVal xa_mac_seed_data_meta(auto f, auto stbl) {
-  const auto tname = al_nth(int64_t{1}, f);
-  const auto base = al_nth(int64_t{2}, f);
-  const auto owner = xa_avl_get(al_cat("__data_base:", al_str(base)), stbl);
-  [[maybe_unused]] const auto _bchk = [&]() -> AlVal {
-    if (al_is_null(owner) || al_equal(al_tail(owner), tname)) {
-      return true;
-    } else {
-      throw std::runtime_error(al_str(al_cat("Data error: ADT tag base ", al_cat(al_str(base), al_cat(" is shared by ", al_cat(al_tail(owner), al_cat(" and ", tname)))))));
-    }
-  }();
-  const auto vmeta = al_nth(int64_t{3}, f);
-  const auto ntparams = al_if((al_is_pair(al_tail(al_tail(al_tail(al_tail(f))))) && al_is_int(al_nth(int64_t{4}, f))), [&]() { return al_nth(int64_t{4}, f); }, [&]() { return int64_t{0}; });
-  const auto tparams = al_if(al_is_pair(al_tail(al_tail(al_tail(al_tail(al_tail(f)))))), [&]() { return al_nth(int64_t{5}, f); }, [&]() { return nullptr; });
-  const auto rawvars = al_if(al_is_pair(al_tail(al_tail(al_tail(al_tail(al_tail(al_tail(f))))))), [&]() { return al_nth(int64_t{6}, f); }, [&]() { return nullptr; });
-  [[maybe_unused]] const auto _x_th_1 = stbl;
-  [[maybe_unused]] const auto _x_th_2 = xa_avl_put(al_cat("__data_base:", al_str(base)), tname, _x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = xa_avl_put(
-    al_cat("__data_type:", tname),
-    al_list(tname, base, vmeta, ntparams, tparams, rawvars),
-    _x_th_2
-  );
-  [[maybe_unused]] const auto _x_th_4 = xa_avl_put(al_cat("__typ_decl:", tname), al_list(true, ntparams, tparams), _x_th_3);
-  return xa_mac_data_put_vars(vmeta, tname, base, vmeta, _x_th_4);
 }
 
 /// Extracts the generic type-parameter list from either `__xa_struct_meta` or `__xa_data_meta`.

@@ -13,6 +13,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns a non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -276,7 +277,7 @@
          (want0 (nth 2 c))
          (fp (join-path work (cat "h2l_" (cat nm ".air"))))
          (_w (write-file fp ir))
-         (r (sh/exec-cmd (list "timeout" "60" comp "--call" "xa-air-h2l-text" "--file-arg" fp) ""))
+         (r (sh/exec-cmd (list "timeout" "60" (tk/resolve-selftest-compiler) "--call" "xa-air-h2l-text" "--file-arg" fp) ""))
          (out (at r 1))
          (has-err (not (fx< (string-find out "LispError" 0) 0)))
          (nult (count-sub out "(l.ult " 0 0))

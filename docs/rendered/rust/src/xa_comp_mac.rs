@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 197 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 195 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2436,31 +2436,6 @@ pub fn xa_proper_list_p(xs: Val) -> Val {
     }
 }
 
-/// Validates generic type parameters on `struct`/`data` headers, rejecting non-symbols, `!`, `/`, builtins, and dups.
-pub fn xa_parse_tparams_loop(ps: Val, nstr: Val, seen: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else {
-        let p = head(ps);
-        if symbolp(p).is_none() {
-            panic!("{}", concat("Type error: invalid type parameter ", concat(p.to_string(), concat(" in ", nstr))));
-        } else {
-            let raw = p.to_string();
-            let low = string_downcase(raw);
-            if ((raw.len() == 0) ||
-                (al_at(raw, 0) == 33) ||
-                (string_find(raw, "/", 0) >= 0) ||
-                al_truthy(&(xa_prim_type_name_p(low)))) {
-                panic!("{}", concat("Type error: invalid type parameter ", concat(raw, concat(" in ", nstr))));
-            } else if (!((xa_sb_has_p(low, seen)).is_none())) {
-                panic!("{}", concat("Type error: duplicate type parameter ", concat(low, concat(" in ", nstr))));
-            } else {
-                xa_parse_tparams_loop(tail(ps), nstr, xa_avl_put(low, true, seen), cons(low, acc))
-            }
-        }
-    }
-}
-
 /// Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 /// parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 /// builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -2503,17 +2478,6 @@ pub fn xa_parse_tparams_ord_loop(ps: Val, nstr: Val, seen_tp: Val, seen_eff: Val
                 xa_parse_tparams_ord_loop(tail(ps), nstr, xa_avl_put(low, true, seen_tp), seen_eff, cons(low, acc))
             }
         }
-    }
-}
-
-/// Keeps only the generic type parameters of an ordered header parameter list.
-pub fn xa_hdr_tparams_only(ps: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else if (al_at(head(ps), 0) == 33) {
-        xa_hdr_tparams_only(tail(ps), acc)
-    } else {
-        xa_hdr_tparams_only(tail(ps), cons(head(ps), acc))
     }
 }
 

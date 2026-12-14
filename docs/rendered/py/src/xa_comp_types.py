@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 189 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 188 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2504,10 +2504,6 @@ def xa_gtyp_mk_or_fin_k(rs, optp, inf):
             return xa_gtyp_mk_opt(u)
         else:
             return u
-
-# Finalizes canonicalized declared union members into `T`, `("or" ms)`, or their nullable `("?" ...)` wrapper.
-def xa_gtyp_mk_or_fin(rs, optp):
-    return xa_gtyp_mk_or_fin_k(rs, optp, None)
 
 # Maximum member count of one canonical closed union; it bounds the member-by-member search the unifier
 # runs for union subtyping.

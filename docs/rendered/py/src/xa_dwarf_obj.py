@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 79 fns, 0 structs | 6 effectful]
+# [Alien pure view (python) | 78 fns, 0 structs | 6 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -515,11 +515,6 @@ def xa_dwo_cu_info(fs, name, comp_dir, ranges_off, line_off, base, uext, st):
         al_at(dies, 1),
         append(head_rels, al_at(dies, 2))
     ]
-
-# One compile unit at `.debug_info` offset `base` with optional parameter map `pm`.
-def xa_dwo_cu_info_pm(fs, name, comp_dir, ranges_off, line_off, base, pm):
-    r = xa_dwo_cu_info(fs, name, comp_dir, ranges_off, line_off, base, (None if (pm is None) else [pm, None, None, None, "", None, None]), xa_dw_strtab_new())
-    return cons(al_at(r, 0), al_at(r, 2))
 
 # Line-program rows with relocations: like `xa-dw-line-rows`, tracking byte position `pos` so every sequence
 # start's address operand gets a `.text` relocation, and emitting statement rows `ss` when present.

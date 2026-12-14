@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 76 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 75 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2202,10 +2202,6 @@ def xa_be_x64_emit_call_ext_raw_td(dsts, args, loc_map, vmap, fr, valtbl, data_m
         st5 = xa_be_x64_emit([9, c_name], st4)
         st6 = (xa_be_x64_emit([11, 4, tot], st5) if (tot > 0) else st5)
         return xa_be_x64_emit_recv_c_ret(dsts, loc_map, vmap, fr, st6)
-
-# Lower call.ext.raw: pure SysV C-ABI call with zero gs:, hp/hl, or TC[70056] access.
-def xa_be_x64_emit_call_ext_raw(dsts, args, loc_map, vmap, fr, valtbl, data_map, st):
-    return xa_be_x64_emit_call_ext_raw_td(dsts, args, loc_map, vmap, fr, valtbl, data_map, None, st)
 
 # Emit pre-call host gs: swap for SysV call.ext (saving Alien TC at [rsp+fp-off+16] and skipping when host gs is 0
 # under standalone --out-obj via [rsp+fp-off+24]); uses wrgsbase when available or clobber-safe arch_prctl otherwise.

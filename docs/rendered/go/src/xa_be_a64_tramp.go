@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 49 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 45 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -191,13 +191,6 @@ func xaBeA64NeonCatIrs(irs any, acc any) any {
 	}
 }
 
-// Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC).
-func xaBeA64EmitCTrampCore(cSym any, alienFn any, params any, retTy any, libP any, tgtDesc any) any {
-	lseP := ((!(tgtDesc == nil)) &&
-		(alEqual(xaTgtOs(tgtDesc), "darwin") || alEqual(xaTgtOs(tgtDesc), "ios-sim")))
-	return xaBeA64EmitCTrampCoreLse(cSym, alienFn, params, retTy, libP, tgtDesc, lseP)
-}
-
 // Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle.
 func xaBeA64EmitExportCTrampLblOptsLseOut(exportDecl any, libPfx any, tgtDesc any, alienFnLbl any, libP any, lseP any, outP any) any {
 	cSym := xaFfiExpCSym(exportDecl)
@@ -252,13 +245,6 @@ func xaBeA64EmitCallbackTrampsLoop(cbs any, libP any, tgtDesc any, fnLblMap any,
 
 // Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle.
 func xaBeA64EmitCallbackTrampsLse(cbs any, libP any, tgtDesc any, fnLblMap any, lseP any) any {
-	return xaBeA64EmitCallbackTrampsLoop(cbs, libP, tgtDesc, fnLblMap, lseP, nil)
-}
-
-// Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors.
-func xaBeA64EmitCallbackTramps(cbs any, libP any, tgtDesc any, fnLblMap any) any {
-	lseP := ((!(tgtDesc == nil)) &&
-		(alEqual(xaTgtOs(tgtDesc), "darwin") || alEqual(xaTgtOs(tgtDesc), "ios-sim")))
 	return xaBeA64EmitCallbackTrampsLoop(cbs, libP, tgtDesc, fnLblMap, lseP, nil)
 }
 
@@ -669,11 +655,6 @@ func xaBeA64CompileFnsPackedLoopNhr(funcs any, fnLblMap any, dataMap any, cmod a
 			)
 		}
 	}
-}
-
-// Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory.
-func xaBeA64CompileFnsPackedLoop(funcs any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, target any, sst any) any {
-	return xaBeA64CompileFnsPackedLoopSv(funcs, fnLblMap, dataMap, cmod, fastRaP, checkP, target, sst, nil)
 }
 
 // Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk.
@@ -1631,10 +1612,5 @@ func xaBeA64CompileModFullOpts(airLMod any, fnLblMap any, cmod any, fastRaP any,
 // Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
 func xaBeA64CompileModOpts(airLMod any, fnLblMap any, cmod any, fastRaP any, allowPrivP any) any {
 	return xaBeA64CompileModFullOpts(airLMod, fnLblMap, cmod, fastRaP, allowPrivP, true, true)
-}
-
-// Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists.
-func xaBeA64CompileMod(airLMod any, fnLblMap any, cmod any, fastRaP any) any {
-	return xaBeA64CompileModOpts(airLMod, fnLblMap, cmod, fastRaP, nil)
 }
 

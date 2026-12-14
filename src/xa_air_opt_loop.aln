@@ -1365,15 +1365,6 @@
          (qd (xa-air-opt-loop-semit (cdr q) "lv_qd" "i64" "l.mul" (list (car q) (list 'imm-i c)) fx)))
     (xa-air-opt-loop-semit (cdr qd) "lv_rm" "i64" "l.sub" (list rd (car qd)) fx)))
 
-;; BCE dispatch state `#(ok sm k ms)`: `sm` tests a short trip (`L' - B0 < mt*c`, L' of xa-air-opt-loop-leff) by the first
-;; `k` instructions; the IV spans B0 to its last value below L', exactly `L' - 1 - ((L' - 1 - B0) mod c)` for any
-;; constant positive stride c (power-of-two via bitmask, non-power-of-two via pure Granlund-Montgomery `l.umulh`),
-;; else `L' - 1` (tagged: & -8). `ok` conjoins `B0 < L'`, `L' + c > L'`, `B0 >= 0` and `(L' - B0) & (c - 1) = 0` under
-;; an `l.ne`/`l.eq` guard (`k = 0`, `incl = nil`), every group test (xa-air-opt-loop-gcond) free of signed overflow,
-;; and the writable plan's probes (`wf`). Returns nil when a term cannot be materialized.
-(def xa-air-opt-loop-bce-cond (cks fcks wf lp iv fx dk)
-  (xa-air-opt-loop-bce-cond-ex cks fcks wf lp iv fx dk t))
-
 (def xa-air-opt-loop-bce-cond-ex (cks fcks wf lp iv fx dk trap-ok)
   (let* ((am (vec-ref dk 2))
          (pval (vec-ref iv 2))
@@ -2779,11 +2770,6 @@
     (xa-air-opt-loop-try kind (cdr hdrs) fn fx (put done key t))
     (list (car r) (xa-air-opt-loop-mark kind (cdr r) (put done key t)) t)))
 
-;; Runs `kind` until no loop is left, the budget is spent or the function has grown past 600 blocks: (fn done count).
-(def xa-air-opt-loop-phase (kind fn done (cnt i64) (left i64))
-  (let ((r (xa-air-opt-loop-phase-c kind fn done cnt left nil)))
-    (list (nth 0 r) (nth 1 r) (nth 2 r))))
-
 ;; Function context of `fn` (xa-air-opt-loop-fcx), reusing `cache` `(fn0 . fx0)` when `fn` is still the very function
 ;; `fx0` was built for: a phase that rewrites nothing hands its context on, so a loop-carrying function whose loops no
 ;; phase transforms builds its CFG, RPO and dominator tables once instead of once per phase.
@@ -2839,17 +2825,6 @@
               (f1 (if (fx= (nth 1 r) 0) fn (xa-word-loop-post-opt (nth 0 r))))
               (f2 (xa-air-opt-r3-ml-loop-fn f1)))
          (if (eq f2 f1) f1 (xa-word-loop-post-opt f2)))))))
-
-;; Applies xa-air-opt-loop-fn to every function of an AIR-L module record.
-(def xa-air-opt-loop-mod (lmod)
-  (xa-air-mk-mod (xa-air-mod-name lmod) (xa-air-mod-data lmod)
-    (xa-air-opt-loop-fns (xa-air-mod-funcs lmod) nil) (xa-air-mod-attrs lmod)))
-
-;; Tail-recursive function-list loop backing xa-air-opt-loop-mod.
-(def xa-air-opt-loop-fns (fns acc)
-  (if (null fns)
-    (reverse acc)
-    (xa-air-opt-loop-fns (cdr fns) (cons (xa-air-opt-loop-fn (car fns)) acc))))
 
 ;; Unwrap loop-invariant header params and single-predecessor block params to their canonical incoming operand (depth <= 8).
 (def xa-air-opt-lv-mmt-unwrap-inv (op lp fx (d i64))
@@ -2928,4 +2903,3 @@
         ((not (null dm)) (xa-air-opt-lv-mmt-i32-dm dm d lp iv fx))
         ((not (null hit)) nil)
         (t (xa-air-opt-lv-map-leaf b "i32" "i32-vec" 4 t lp iv fx))))))
-

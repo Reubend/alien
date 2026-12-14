@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 229 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 228 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_r5_sub_blks/5, xa_air_r5_uc_blks/4, xa_air_r5ca_def_blks/4, xa_air_opt_r5_cast_addr_fn/1, xa_air_r5ua_param_alias_of/7, xa_air_r5ua_scan_rpo/7, xa_air_opt_r5_untag_affine_fn/1, xa_air_opt_r5_i32_range_fuse_fn/1, xa_air_opt_r5_stride_bce_fn/1, xa_air_opt_r5_unbox_bits_lh_fn/1, xa_air_opt_r5_unbox_affine_iv_fn/1, xa_air_opt_r5_sink_cold_use_fn/1, xa_air_opt_r6_vec_len_opt_fn_ex/2, xa_air_opt_r6_vec_len_opt_fn/1, xa_air_opt_r6_untag_shl_fn/1, xa_air_opt_r5_post_fn/1, xa_air_r6m_kind_fact/1, xa_air_r6_r3lp_add_mod8_hi/5, xa_air_r3lp_pvk_of/2, xa_air_r3lp_nn_edge/8, xa_air_r3lp_nn_add_ps/11, xa_air_r6_r3lp_l1_in_base_p/3, xa_air_r6_r3lp_collect_m8/4, xa_air_r6_r3lp_storex_off_ok/7, xa_air_r6_r3lp_sole_pred_ult/6, xa_air_r6_r3lp_add_const_param/11, xa_air_r6_r3lp_add_wg_ult/5, xa_air_r6_r3lp_add_const_ult/9, xa_air_r6_r3lp_add_key/2, xa_air_r6_r3lp_ult_min_len/3, xa_air_r7m_ref_fns/2, xa_air_r7m_ptw_wrappers/3, xa_air_r7m_dead_wrappers/4, xa_air_r6m_rounds_data/6, xa_air_r6m_rounds/5, xa_air_opt_nonuser_trap_p/2, xa_air_opt_lv_int_mm_sel/4]).
+-export([xa_air_r5_sub_blks/5, xa_air_r5_uc_blks/4, xa_air_r5ca_def_blks/4, xa_air_opt_r5_cast_addr_fn/1, xa_air_r5ua_param_alias_of/7, xa_air_r5ua_scan_rpo/7, xa_air_opt_r5_untag_affine_fn/1, xa_air_opt_r5_i32_range_fuse_fn/1, xa_air_opt_r5_stride_bce_fn/1, xa_air_opt_r5_unbox_bits_lh_fn/1, xa_air_opt_r5_unbox_affine_iv_fn/1, xa_air_opt_r5_sink_cold_use_fn/1, xa_air_opt_r6_vec_len_opt_fn_ex/2, xa_air_opt_r6_vec_len_opt_fn/1, xa_air_opt_r6_untag_shl_fn/1, xa_air_opt_r5_post_fn/1, xa_air_r6m_kind_fact/1, xa_air_r6_r3lp_add_mod8_hi/5, xa_air_r3lp_pvk_of/2, xa_air_r3lp_nn_edge/8, xa_air_r3lp_nn_add_ps/11, xa_air_r6_r3lp_l1_in_base_p/3, xa_air_r6_r3lp_collect_m8/4, xa_air_r6_r3lp_storex_off_ok/7, xa_air_r6_r3lp_sole_pred_ult/6, xa_air_r6_r3lp_add_const_param/11, xa_air_r6_r3lp_add_wg_ult/5, xa_air_r6_r3lp_add_const_ult/9, xa_air_r6_r3lp_add_key/2, xa_air_r6_r3lp_ult_min_len/3, xa_air_r7m_ref_fns/2, xa_air_r7m_ptw_wrappers/3, xa_air_r7m_dead_wrappers/4, xa_air_r6m_rounds_data/6, xa_air_opt_nonuser_trap_p/2, xa_air_opt_lv_int_mm_sel/4]).
 
 %% Transitive operand lookup in `sub-m` (prevents multi-hop chains to deleted SSA defs).
 % local
@@ -6631,21 +6631,18 @@ xa_air_r6m_par_unp(V, I, N, Acc, Chg) ->
 % local
 xa_air_r6m_map_fns(Fns, LpM, Acc, Chg) ->
     case ((Acc =:= nil orelse Acc =:= []) andalso (xa_list_len(Fns) >= 8)) of
-        true ->
-            Rv = pmap_vec(fun xa_air_r6m_par_task/1, xa_air_r6m_par_mk(Fns, LpM, nil)),
-            xa_air_r6m_par_unp(Rv, 0, al_len(Rv), nil, nil);
-        false ->
-            case (Fns =:= nil orelse Fns =:= []) of
-                true -> al_cons(lists:reverse(Acc), Chg);
-                false ->
-                    R = xa_air_r6m_map_one(al_car(Fns), LpM),
-                    xa_air_r6m_map_fns(
-                        al_cdr(Fns),
-                        LpM,
-                        al_cons(al_car(R), Acc),
-                        case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> al_cdr(R) end
-                    )
-            end
+        true -> Rv = pmap_vec(fun xa_air_r6m_par_task/1, xa_air_r6m_par_mk(Fns, LpM, nil)),
+        xa_air_r6m_par_unp(Rv, 0, al_len(Rv), nil, nil);
+        false -> case (Fns =:= nil orelse Fns =:= []) of
+            true -> al_cons(lists:reverse(Acc), Chg);
+            false -> R = xa_air_r6m_map_one(al_car(Fns), LpM),
+            xa_air_r6m_map_fns(
+                al_cdr(Fns),
+                LpM,
+                al_cons(al_car(R), Acc),
+                case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> al_cdr(R) end
+            )
+        end
     end.
 
 %% Extract `(cons base-var c0)` from `a0 = (var v)` where `v = (l.add base-var (i c0))` (`c0 > 0`) or `(cons v 0)`!
@@ -7907,10 +7904,6 @@ xa_air_r6m_rounds_data(Fns, PtwM, LpM, DeadM, Dref, Rem) ->
                     )
             end
     end.
-
-% -spec xa_air_r6m_rounds(any(), any(), any(), any(), integer()) -> any().
-xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, Rem) ->
-    xa_air_r6m_rounds_data(Fns, PtwM, LpM, DeadM, #{}, Rem).
 
 %% True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 xa_air_opt_nonuser_trap_p(Top, Tas) ->

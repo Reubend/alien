@@ -9,6 +9,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Print one test result line and return 0 on pass, 1 on failure.
 (def- report ((ok bool) (label str) (detail str)) -> i64 !io
@@ -69,7 +70,7 @@
                           (not (s/contains fb-err "xa-compile-air-m4b-elf")))
                      "Apple Silicon --xao-cache rejects --minos/--sdk-version/--lib-prefix and never falls back to Linux ELF"
                      (cat "min=" (str (vec-ref r-min 0)) " sdk=" (str (vec-ref r-sdk 0)) " pfx=" (str (vec-ref r-pfx 0)) " fb=" fb-err)))
-         (rxif (sh/exec-cmd (list comp "--call" "xa-xif-abi-entry-selftest") ""))
+         (rxif (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-xif-abi-entry-selftest") ""))
          (f10 (report (and (fx= (vec-ref rxif 0) 0) (equal (s/trim (vec-ref rxif 1)) "nil"))
                       "XIF1 abi-entry selftest passes (incl. Win64 raw-f64-v2, x64 raw-mv>4g, Win64 raw-mv>6f, wk shape)"
                       (cat (vec-ref rxif 1) (vec-ref rxif 2))))
@@ -120,7 +121,7 @@
     (if (or (not (sh/exec-p alien)) (not (sh/exec-p comp)))
       (progn (print "[FAIL] m8_xao_wasm_stack_warn_test requires ./build/alien and ./build/alien-compiler") 1)
       (let* ((tdir (sh/mktemp-dir "m8_t3"))
-             (rs (sh/exec-cmd (list comp "--call" "xa-be-wasm-slot-compact-selftest-cli") ""))
+             (rs (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-slot-compact-selftest-cli") ""))
              (f1 (report (and (fx= (vec-ref rs 0) 0) (s/contains (vec-ref rs 1) "[PASS]"))
                          "Wasm32 slot compaction (10->1, 4->4), ssync kill, stack-kib & XIF1 raw-f64-v2/raw-mv"
                          (cat (vec-ref rs 1) (vec-ref rs 2))))

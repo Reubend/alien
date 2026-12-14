@@ -325,7 +325,7 @@
                 (print "FAIL: hostile 80-stage diamond -O1 vs sandbox mismatch")
                 nil)
                (t
-                (let* ((rra (sh/exec-timed (list comp "--call" "xa-air-ra-bench-suite") ""))
+                (let* ((rra (sh/exec-timed (list (tk/resolve-selftest-compiler) "--call" "xa-air-ra-bench-suite") ""))
                        (ra-rc (at rra 0))
                        (ra-ms (at rra 3))
                        (ra-out (s/rstrip-nl (cat (at rra 1) (at rra 2)))))
@@ -409,8 +409,9 @@
                       "  (list (c2-local t) (c2-local nil) (c2-cross t) (c2-cross nil) (c2-inner-let)))")
                 "\n"))
          (_w (write-file c2-aln (cat src "\n")))
-         (lh (sh/exec-cmd (list comp "--call" "xa-air-lower-src-h-text" "--file-arg" c2-aln "--raw") ""))
-         (ll (sh/exec-cmd (list comp "--call" "xa-air-lower-src-l-text" "--file-arg" c2-aln "--raw") "")))
+         (st-comp (tk/resolve-selftest-compiler))
+         (lh (sh/exec-cmd (list st-comp "--call" "xa-air-lower-src-h-text" "--file-arg" c2-aln "--raw") ""))
+         (ll (sh/exec-cmd (list st-comp "--call" "xa-air-lower-src-l-text" "--file-arg" c2-aln "--raw") "")))
     (if (or (not (fx= (at lh 0) 0)) (not (fx= (at ll 0) 0)))
       (progn
         (print "FAIL: C2 lowering failed")
@@ -592,7 +593,7 @@
          (_w (write-file airh (cat src "\n"))))
     (if (not (verify-expect-ok comp "xa-air-verify-str" airh "H5 AIR-H verify failed"))
       nil
-      (let ((hl (sh/exec-cmd (list comp "--call" "xa-air-h2l-text" "--file-arg" airh "--raw") "")))
+      (let ((hl (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-h2l-text" "--file-arg" airh "--raw") "")))
         (if (not (fx= (at hl 0) 0))
           (progn
             (print "FAIL: H5 h2l lowering failed")
@@ -825,8 +826,12 @@
                                 "\n"))
                      (_wd (write-file drv-aln
                             (cat (read-file "src/xa_compiler_all.aln") "\n"
+                                 (read-file "tests/compiler/selftest/xa_air_opt_selftest_c.aln") "\n"
+                                 (read-file "tests/compiler/selftest/xa_air_opt_selftest_d.aln") "\n"
+                                 (read-file "tests/compiler/selftest/xa_air_ra_rt_selftest.aln") "\n"
                                  (read-file "tests/compiler/selftest/xa_be_x64_selftest_a.aln") "\n"
                                  (read-file "tests/compiler/selftest/xa_be_x64_selftest_b.aln") "\n"
+                                 (read-file "tests/compiler/selftest/xa_be_misc_selftest.aln") "\n"
                                  drv-src "\n")))
                      (cdrv (sh/exec-cmd (alien-compile-argv alien comp "-O1" nil drv-aln drv-bin) "")))
                 (if (not (fx= (at cdrv 0) 0))

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 142 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -469,21 +469,6 @@ function xaBeX64PeepLabelInfoM(xs: unknown, refM: unknown, flagM: unknown, seen:
       }
     }
   }
-}
-
-/**
- * Single-pass IR label scan collecting referenced labels, flag-discarding label entries, and backward/indirect
- * targets (`back-m`), returning `(list ref-m flag-m back-m)` so forward-only labels can safely intersect `copy-m`.
- */
-export function xaBeX64PeepLabelInfoEx(xs: unknown, refM: unknown, flagM: unknown, seen: unknown, backM: unknown): unknown {
-  const r = xaBeX64PeepLabelInfoR2(xs, refM, flagM, seen, backM, new Map(), null);
-  return [nth(0n, r), nth(1n, r), nth(2n, r)];
-}
-
-/** Collect referenced labels and independently prove which label entries discard incoming flags. */
-export function xaBeX64PeepLabelInfo(xs: unknown, refM: unknown, flagM: unknown): unknown {
-  const r = xaBeX64PeepLabelInfoEx(xs, refM, flagM, new Map(), new Map());
-  return cons(nth(0n, r), nth(1n, r));
 }
 
 /** Follow copy-m chains (max 4 hops) to find the canonical GPR holding the same value as r. */
@@ -1321,28 +1306,6 @@ export function xaBeX64PeepSingleGprDefP(op: unknown): unknown {
   }
 }
 
-/** Return true if an x86-64 IR opcode is a bitwise logic op (`and`/`or`/`xor` reg or imm) that sets ZF/SF on its result. */
-export function xaBeX64PeepLogicOpP(op: unknown): unknown {
-  return (
-    al_bool((op === 25n)) ||
-    (
-      al_bool((op === 26n)) ||
-      (
-        al_bool((op === 27n)) ||
-        (al_bool((op === 31n)) || (al_bool((op === 32n)) || al_bool((op === 33n))))
-      )
-    )
-  );
-}
-
-/** Return true if an x86-64 IR opcode is an `add`/`sub` reg or imm op that sets flags on its result. */
-export function xaBeX64PeepAddsubOpP(op: unknown): unknown {
-  return (
-    al_bool((op === 11n)) ||
-    (al_bool((op === 12n)) || (al_bool((op === 23n)) || al_bool((op === 24n))))
-  );
-}
-
 /** Fold `(14 r base disp)` + load OR scale-0 `lea-sib` consuming `r` and overwriting `r`. */
 export function xaBeX64PeepFoldLeaLoad(ins: unknown, ins1: unknown): unknown {
   const r = nth(1n, ins);
@@ -1450,11 +1413,6 @@ export function xaBeX64PeepAlIsect(a1: unknown, a2: unknown, acc: unknown): unkn
   }
 }
 
-/** Intersect two `copy-m` alists, keeping only exact `(dst . src)` register equalities present in both. */
-export function xaBeX64PeepCopyIsect(cm1: unknown, cm2: unknown, acc: unknown): unknown {
-  return xaBeX64PeepAlIsect(cm1, cm2, acc);
-}
-
 /** Extract the back-edge map from a bare map/nil or the peephole configuration vector. */
 export function xaBeX64PeepCfgBm(cfg: unknown): unknown {
   if (vecp(cfg)) {
@@ -1483,11 +1441,6 @@ export function xaBeX64PeepRecordEdgeEx(tgt: unknown, copyM: unknown, slotM: unk
       ]);
     }
   }
-}
-
-/** Backwards-compatible forward-edge recorder carrying `copy-m` only. */
-export function xaBeX64PeepRecordEdge(tgt: unknown, copyM: unknown, backM: unknown, edgeCm: unknown): unknown {
-  return xaBeX64PeepRecordEdgeEx(tgt, copyM, null, null, backM, edgeCm);
 }
 
 /** Return true if key `r` is bound in constant-reg alist `al`. */
@@ -3686,11 +3639,6 @@ export function xaBeX64SwParseLeafCfg(rootLbl: unknown, tails: unknown, forbidM:
   }
 }
 
-/** Convenience entry point indexing `ir` via `xa-be-x64-sw-local-tails` before `xa-be-x64-sw-parse-leaf-cfg`. */
-export function xaBeX64SwParseLeafCfgIr(rootLbl: unknown, ir: unknown, forbidM: bigint, win64P: unknown): unknown {
-  return xaBeX64SwParseLeafCfg(rootLbl, xaBeX64SwLocalTails(ir, new Map()), forbidM, win64P);
-}
-
 // local
 function xaBeX64SwLeafRmap(ord: unknown, cmod: unknown, m: unknown): unknown {
   if ((ord === null)) {
@@ -4529,10 +4477,6 @@ export function xaBeX64PpTryR2Ex3(ins: unknown, r1: unknown, ltM: unknown, refM:
   }
 }
 
-export function xaBeX64PpTryR2Ex2(ins: unknown, r1: unknown, ltM: unknown, refM: unknown, st32M: unknown, noMvRetP: unknown): unknown {
-  return xaBeX64PpTryR2Ex3(ins, r1, ltM, refM, st32M, null, 0n, noMvRetP);
-}
-
 export function xaBeX64PpTryR2Ex(ins: unknown, r1: unknown, ltM: unknown, refM: unknown, noMvRetP: unknown): unknown {
   return xaBeX64PpTryR2Ex3(ins, r1, ltM, refM, null, null, 0n, noMvRetP);
 }
@@ -5027,18 +4971,6 @@ function xaBeX64PpR2AdvCnt(xs: unknown, tail_2: unknown, k: bigint): bigint {
   } else {
     return xaBeX64PpR2AdvCnt(tail(xs), tail_2, al_wrap((k + 1n)));
   }
-}
-
-export function xaBeX64PpR2LoopEx2(xs: unknown, ltM: unknown, refM: unknown, st32M: unknown, singleRetP: unknown, acc: unknown, chg: unknown): unknown {
-  return xaBeX64PpR2LoopEx3(xs, ltM, refM, st32M, null, 0n, singleRetP, acc, chg);
-}
-
-export function xaBeX64PpR2LoopEx(xs: unknown, ltM: unknown, refM: unknown, singleRetP: unknown, acc: unknown, chg: unknown): unknown {
-  return xaBeX64PpR2LoopEx2(xs, ltM, refM, null, singleRetP, acc, chg);
-}
-
-export function xaBeX64PpR2Loop(xs: unknown, ltM: unknown, acc: unknown, chg: unknown): unknown {
-  return xaBeX64PpR2LoopEx(xs, ltM, null, null, acc, chg);
 }
 
 // local
@@ -5792,19 +5724,6 @@ export function xaBeX64PpR2PassEx4(ir: unknown, noMvRetP: unknown, unrefOkP: unk
     const irHc = xaBeX64PpHoistCmovConsts(irHb, noMvRetP);
     return xaBeX64PpHoistBtMask(irHc, noMvRetP);
   }
-}
-
-export function xaBeX64PpR2PassEx3(ir: unknown, noMvRetP: unknown, unrefOkP: unknown): unknown {
-  return xaBeX64PpR2PassEx4(ir, noMvRetP, unrefOkP, unrefOkP);
-}
-
-/** Legacy wrappers default `unref-ok-p` to `nil` (fail-closed when EH/debug side-tables are unknown to caller). */
-export function xaBeX64PpR2PassEx(ir: unknown, noMvRetP: unknown): unknown {
-  return xaBeX64PpR2PassEx3(ir, noMvRetP, null);
-}
-
-export function xaBeX64PpR2Pass(ir: unknown): unknown {
-  return xaBeX64PpR2PassEx3(ir, null, null);
 }
 
 /**

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 75 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2098,11 +2098,6 @@ function xaBeX64EmitCallExtRawTd(dsts, args, locMap, vmap, fr, valtbl, dataMap, 
     const st6 = ((tot > 0n) ? xaBeX64Emit([11n, 4n, tot], st5) : st5);
     return xaBeX64EmitRecvCRet(dsts, locMap, vmap, fr, st6);
   }
-}
-
-/** Lower call.ext.raw: pure SysV C-ABI call with zero gs:, hp/hl, or TC[70056] access. */
-function xaBeX64EmitCallExtRaw(dsts, args, locMap, vmap, fr, valtbl, dataMap, st) {
-  return xaBeX64EmitCallExtRawTd(dsts, args, locMap, vmap, fr, valtbl, dataMap, null, st);
 }
 
 /**

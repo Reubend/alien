@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 153 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1375,26 +1375,6 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(rt_name, "rt_ffi_write_u32_be") ||
     al_equal(rt_name, "rt_ffi_read_u64_be") ||
     al_equal(rt_name, "rt_ffi_write_u64_be"));
-}
-
-/// Shared helper: convert the fixnum-sum result `(sum . st)` from `xa-air-l-emit-ffi-addr-guard` into a
-/// cap-ffi-tagged raw foreign pointer; returns `(ptr-var . st)` for the open fast block.
-[[nodiscard]] AlVal xa_air_l_emit_ffi_addr_ptr(auto gr) {
-  const auto addr = xa_air_l_emit1(
-    "ffa",
-    "i64",
-    "l.shr",
-    al_list(al_list(al_sym("var"), al_head(gr)), al_list(al_sym("imm-i"), int64_t{3})),
-    al_tail(gr)
-  );
-  return xa_air_l_emit1_attrs(
-    "ffp",
-    "ptr",
-    "l.i64.to.ptr",
-    al_list(al_list(al_sym("var"), al_head(addr))),
-    al_list(al_list("cap", "ffi")),
-    al_tail(addr)
-  );
 }
 
 /// Shared helper: from `(sum wp wo st)` produced by `xa-air-l-emit-ffi-addr-guard`, emit base `ptr`
@@ -3546,11 +3526,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Plan a builtin call with `pure-clo-ok` disabled.
-[[nodiscard]] AlVal xa_air_l_plan_builtin(auto fn_name, auto argc, auto args, auto env, auto fn_sigs, auto in_tail, auto want_mv) {
-  return xa_air_l_plan_builtin_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv, nullptr);
-}
-
 /// Resolve a symbol call following Lisp-1 precedence: `__xa_b_` aliases, lexical bindings (closure call),
 /// user functions, then builtins.
 [[nodiscard]] AlVal xa_air_l_plan_call_opts(auto fn_name, auto argc, auto args, auto env, auto fn_sigs, auto in_tail, auto want_mv, auto pure_clo_ok) {
@@ -3642,11 +3617,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Plan a symbol call with `pure-clo-ok` disabled.
-[[nodiscard]] AlVal xa_air_l_plan_call(auto fn_name, auto argc, auto args, auto env, auto fn_sigs, auto in_tail, auto want_mv) {
-  return xa_air_l_plan_call_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv, nullptr);
-}
-
 /// Lower one `->>` pipeline step by planning the step callee with the threaded value appended as its
 /// final argument.
 [[nodiscard]] AlVal xa_air_l_eval_thread_step(auto step, auto last_v, auto env, auto in_tail, auto want_mv, auto kstk, auto st) {
@@ -3695,21 +3665,6 @@ inline std::string al_string_downcase(std::string s) {
         return xa_air_l_eval_args_last(explicit_args, al_list(last_v), env, tag, data, kstk, st);
       }
     }
-  }
-}
-
-/// Push all elements of a list onto an iterative AST scan worklist, optionally pairing each with an extra
-/// tag/context.
-[[nodiscard]] AlVal xa_air_l_push_list_items(auto xs, auto item_tag, auto extra, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_air_l_push_list_items(
-      al_tail(xs),
-      item_tag,
-      extra,
-      al_cons(al_if(al_is_null(item_tag), [&]() { return al_head(xs); }, [&]() { return al_list(al_head(xs), extra); }), acc)
-    );
   }
 }
 
@@ -3874,99 +3829,6 @@ inline std::string al_string_downcase(std::string s) {
       );
     }
   }
-}
-
-/// Walk expressions tracking lexical shadowing to find outer mutable-variable keys written by `__xa_setq`.
-[[nodiscard]] AlVal xa_air_l_collect_mkeys_loop(auto stk, auto env, auto seen, auto acc_rev) {
-  if (al_is_null(stk)) {
-    return al_reverse(acc_rev);
-  } else {
-    const auto it = al_head(stk);
-    const auto rem = al_tail(stk);
-    const auto e = al_nth(int64_t{0}, it);
-    const auto bnd = al_nth(int64_t{1}, it);
-    if (!(al_is_pair(e) && al_truthy(xa_air_proper_list_p(e)))) {
-      return xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev);
-    } else if (!al_is_sym(al_head(e))) {
-      return xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(e, bnd, rem), env, seen, acc_rev);
-    } else {
-      const auto hn = al_str(al_head(e));
-      const auto args = al_tail(e);
-      if (al_equal(hn, "quote") || al_equal(hn, "lambda") || al_equal(hn, "__xa_vec_lit")) {
-        return xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev);
-      } else if (al_equal(hn, "__xa_setq")) {
-        const auto nm = al_if((al_is_pair(args) && al_is_sym(al_head(args))), [&]() { return al_str(al_head(args)); }, [&]() { return nullptr; });
-        const auto vh = al_if(((!al_is_null(nm)) && al_is_null(xa_sb_has_p(nm, bnd))), [&]() { return xa_sb_get_val(nm, env); }, [&]() { return nullptr; });
-        const auto mkey = al_if((al_is_pair(vh) && al_eq(al_head(vh), al_sym("mut"))), [&]() { return al_nth(int64_t{1}, vh); }, [&]() { return nullptr; });
-        const auto add_p = ((!al_is_null(mkey)) && al_is_null(xa_sb_has_p(mkey, seen)));
-        const auto nseen = al_if(al_truthy(add_p), [&]() { return xa_sb_put(mkey, true, seen); }, [&]() { return seen; });
-        const auto nacc = al_if(al_truthy(add_p), [&]() { return al_cons(mkey, acc_rev); }, [&]() { return acc_rev; });
-        const auto nstk = al_if(al_is_pair(al_tail(args)), [&]() { return al_cons(al_list(al_nth(int64_t{1}, args), bnd), rem); }, [&]() { return rem; });
-        return xa_air_l_collect_mkeys_loop(nstk, env, nseen, nacc);
-      } else if (al_equal(hn, "let") || al_equal(hn, "let*")) {
-        if (al_is_null(args) || (!al_truthy(xa_air_proper_list_p(al_head(args))))) {
-          return xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev);
-        } else {
-          const auto seq_p = al_equal(hn, "let*");
-          const auto pr = xa_air_l_push_let_bnd(al_head(args), seq_p, bnd, rem);
-          const auto nbnd = al_if(al_truthy(seq_p), [&]() { return al_head(pr); }, [&]() { return xa_air_l_bind_let_names(al_head(args), bnd); });
-          return xa_air_l_collect_mkeys_loop(
-            xa_air_l_push_bound_all(al_tail(args), nbnd, al_tail(pr)),
-            env,
-            seen,
-            acc_rev
-          );
-        }
-      } else if (al_equal(hn, "mv-let") || al_equal(hn, "bind")) {
-        if (al_is_null(args) ||
-          al_is_null(al_tail(args)) ||
-          (!al_truthy(xa_air_proper_list_p(al_head(args))))) {
-          return xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev);
-        } else {
-          const auto nbnd = xa_air_l_bind_sym_names(al_head(args), bnd);
-          const auto s1 = al_cons(al_list(al_nth(int64_t{1}, args), bnd), rem);
-          return xa_air_l_collect_mkeys_loop(
-            xa_air_l_push_bound_all(al_tail(al_tail(args)), nbnd, s1),
-            env,
-            seen,
-            acc_rev
-          );
-        }
-      } else if (al_equal(hn, "case")) {
-        const auto nstk = al_if(al_is_pair(args), [&]() { return al_cons(al_list(al_head(args), bnd), xa_air_l_push_case_bnd(al_tail(args), bnd, rem)); }, [&]() { return rem; });
-        return xa_air_l_collect_mkeys_loop(nstk, env, seen, acc_rev);
-      } else if (al_equal(hn, "cond")) {
-        return xa_air_l_collect_mkeys_loop(xa_air_l_push_cond_bnd(args, bnd, rem), env, seen, acc_rev);
-      } else {
-        return xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(args, bnd, rem), env, seen, acc_rev);
-      }
-    }
-  }
-}
-
-/// Deduplicate and append mutable-variable keys while preserving first-seen order.
-[[nodiscard]] AlVal xa_air_l_union_mkeys_loop(auto xs, auto seen, auto acc_rev) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc_rev);
-  } else {
-    const auto k = al_head(xs);
-    if (al_truthy(xa_sb_has_p(k, seen))) {
-      return xa_air_l_union_mkeys_loop(al_tail(xs), seen, acc_rev);
-    } else {
-      return xa_air_l_union_mkeys_loop(al_tail(xs), xa_sb_put(k, true, seen), al_cons(k, acc_rev));
-    }
-  }
-}
-
-/// Collect the ordered union of outer mutable-variable keys and any keys mutated within a list of expressions.
-[[nodiscard]] AlVal xa_air_l_collect_setq_mkeys(auto exprs, auto env, auto outer_mkeys) {
-  const auto init_stk = xa_air_l_push_bound_all(exprs, AlMap{}, nullptr);
-  const auto found = xa_air_l_collect_mkeys_loop(init_stk, env, AlMap{}, nullptr);
-  return xa_air_l_union_mkeys_loop(
-    found,
-    AlMap{},
-    al_reverse(xa_air_l_union_mkeys_loop(outer_mkeys, AlMap{}, nullptr))
-  );
 }
 
 /// Queue `->>` step symbols and subexpressions paired with the current lexical bound-name set for

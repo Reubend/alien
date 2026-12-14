@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 79 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 77 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -985,24 +985,6 @@ func xaVecnPtypeOptP(pt any) any {
 	return (stringp(pt) && (alLen(pt) > 4) && alEqual(alSub(pt, 0, 4), "opt:"))
 }
 
-// Every parameter of the already-walked (reversed) prefix sharing symbolic length `nm`, as
-// `(symbol . nullable)` cells in source order. With a nullable parameter in the group one comparison
-// against the leftmost one is not enough, because that one may itself be `nil`.
-func xaVecnLenPeers(rparams any, rptypes any, nm any, acc any) any {
-	if ((rparams == nil) || (rptypes == nil)) {
-		return acc
-	} else if alEqual(xaVecnPtypeSym(alHead(rptypes)), nm) {
-		return xaVecnLenPeers(
-			alTail(rparams),
-			alTail(rptypes),
-			nm,
-			alCons(alCons(alHead(rparams), xaVecnPtypeOptP(alHead(rptypes))), acc),
-		)
-	} else {
-		return xaVecnLenPeers(alTail(rparams), alTail(rptypes), nm, acc)
-	}
-}
-
 // True when `popt` or any peer of the group is nullable, the case that needs the pairwise form.
 func xaVecnPeersAnyOptP(popt any, peers any) any {
 	if (!(popt == nil)) {
@@ -1148,18 +1130,6 @@ func xaVecnParamLenGuard(psym any, pt any, rparams any, rptypes any) any {
 		return nil
 	} else {
 		return xaVecnOccsGuards(own, xaVecnPrefixOccs(rparams, rptypes, nil), nil)
-	}
-}
-
-// Removes the parameter itself from its own peer group, so a repeated binder name never compares a value
-// against itself and the leftmost remaining peer stays the anchor.
-func xaVecnDropSelf(peers any, psym any, acc any) any {
-	if (peers == nil) {
-		return reverse(acc)
-	} else if alEqual(alHead(alHead(peers)), psym) {
-		return xaVecnDropSelf(alTail(peers), psym, acc)
-	} else {
-		return xaVecnDropSelf(alTail(peers), psym, alCons(alHead(peers), acc))
 	}
 }
 

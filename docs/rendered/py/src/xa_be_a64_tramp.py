@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 49 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 45 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -70,14 +70,6 @@ def xa_be_a64_neon_cat_irs(irs, acc):
     else:
         return xa_be_a64_neon_cat_irs(tail(irs), xa_append_fast(acc, head(irs)))
 
-# Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC).
-def xa_be_a64_emit_c_tramp_core(c_sym, alien_fn, params, ret_ty, lib_p, tgt_desc):
-    lse_p = (
-        al_bool((not (tgt_desc is None))) and
-        (al_equal(xa_tgt_os(tgt_desc), "darwin") or al_equal(xa_tgt_os(tgt_desc), "ios-sim"))
-    )
-    return xa_be_a64_emit_c_tramp_core_lse(c_sym, alien_fn, params, ret_ty, lib_p, tgt_desc, lse_p)
-
 # Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle.
 def xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out(export_decl, lib_pfx, tgt_desc, alien_fn_lbl, lib_p, lse_p, out_p):
     c_sym = xa_ffi_exp_c_sym(export_decl)
@@ -131,14 +123,6 @@ def xa_be_a64_emit_callback_tramps_loop(cbs, lib_p, tgt_desc, fn_lbl_map, lse_p,
 
 # Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle.
 def xa_be_a64_emit_callback_tramps_lse(cbs, lib_p, tgt_desc, fn_lbl_map, lse_p):
-    return xa_be_a64_emit_callback_tramps_loop(cbs, lib_p, tgt_desc, fn_lbl_map, lse_p, None)
-
-# Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors.
-def xa_be_a64_emit_callback_tramps(cbs, lib_p, tgt_desc, fn_lbl_map):
-    lse_p = (
-        al_bool((not (tgt_desc is None))) and
-        (al_equal(xa_tgt_os(tgt_desc), "darwin") or al_equal(xa_tgt_os(tgt_desc), "ios-sim"))
-    )
     return xa_be_a64_emit_callback_tramps_loop(cbs, lib_p, tgt_desc, fn_lbl_map, lse_p, None)
 
 # Emit an AArch64 C-ABI export trampoline using the export-decl's alien-fn name directly.
@@ -824,10 +808,6 @@ def xa_be_a64_compile_fns_packed_loop_nhr(funcs, fn_lbl_map, data_map, cmod, fas
             fn_ir = xa_be_a64_qs_guard_fn_ir(nth(0, payload), cmod1, cmod)
             sst1 = xa_be_a64_stream_add_fn_ir(fn_ir, 0, sst)
             return xa_be_a64_compile_fns_packed_loop_nhr(tail(funcs), fn_lbl_map, data_map, cmod1, fast_ra_p, check_p, target, sst1, sv_m, nhr)
-
-# Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory.
-def xa_be_a64_compile_fns_packed_loop(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sst):
-    return xa_be_a64_compile_fns_packed_loop_sv(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sst, None)
 
 # Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk.
 def xa_be_a64_par_compile_packed_chunk(task):
@@ -1716,8 +1696,4 @@ def xa_be_a64_compile_mod_full_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allo
 # Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
 def xa_be_a64_compile_mod_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allow_priv_p):
     return xa_be_a64_compile_mod_full_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allow_priv_p, True, True)
-
-# Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists.
-def xa_be_a64_compile_mod(air_l_mod, fn_lbl_map, cmod, fast_ra_p):
-    return xa_be_a64_compile_mod_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, None)
 

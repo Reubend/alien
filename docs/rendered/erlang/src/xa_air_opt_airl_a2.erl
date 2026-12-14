@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 207 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 202 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_l_const_alloc_size/1, xa_air_opt_l_coalesce_barrier_p/1, xa_air_opt_l_strip_batch_attrs/1, xa_air_opt_l_clear_batch_inst/1, xa_air_opt_l_mark_batch_insts/5, xa_air_opt_l_flush_batch/4, xa_air_opt_l_flush_members/2, xa_air_opt_l_scan_coalesce/7, xa_air_opt_l_has_batch_attr_p/3, xa_air_opt_l_coalesce_blk/1, xa_air_opt_l_coalesce_blks/5, xa_air_opt_l_coalesce/1, xa_air_opt_l_passthru_target/1, xa_air_opt_l_build_pt_cbr_maps/6, xa_air_opt_l_pt_cbr_scan/7, xa_air_opt_l_cbr_want_names/3, xa_air_opt_l_cbr_single_slots_p/3, xa_air_opt_l_cbr_collect_ex/5, xa_air_opt_l_pt_cbr_maps/2, xa_air_opt_l_scan_pred_selects/6, xa_air_opt_l_resolve_blkref/4, xa_air_opt_l_thread_op/2, xa_air_opt_l_thread_ops/4, xa_air_opt_l_thread_br_arm/5, xa_air_opt_l_thread_cbr_term/4, xa_air_opt_l_thread_term/4, xa_air_opt_l_thread_insts/6, xa_air_opt_l_thread_blks_opt/8, xa_air_opt_l_thread_blks/7, xa_air_opt_l_jump_thread_core_opt/2, xa_air_opt_l_jump_thread_core/1, xa_air_opt_l_jump_thread/1, xa_air_opt_l_cfg_dce/1, xa_air_opt_l_sbpos_rt_gated_p/1, xa_air_opt_l_sbpos_rt_pure_p/1, xa_air_opt_l_sbpos_safe_op_p/1, xa_air_opt_l_sbpos_tc_sb_p/3, xa_air_opt_l_sbpos_var_imm/2, xa_air_opt_l_sbpos_gt0_var/2, xa_air_opt_l_sbpos_nth_var_name/2, xa_air_opt_l_sbpos_maybe_put/2, xa_air_opt_l_sbpos_rt_nz_args/4, xa_air_opt_l_sbpos_rt_fix_ret_p/1, xa_air_opt_l_sbpos_op_is_fix_p/3, xa_air_opt_l_sbpos_def_adds_fix_p/3, xa_air_opt_l_sbpos_init_fix_v_params/2, xa_air_opt_l_sbpos_prescan_rpo/9, xa_air_opt_l_sbpos_sub_p/2, xa_air_opt_l_sbpos_map_inter/2, xa_air_opt_l_sbpos_map_eq_p/2, xa_air_opt_l_sbpos_bot/0, xa_air_opt_l_sbpos_meet/2, xa_air_opt_l_sbpos_state_eq_p/2, xa_air_opt_l_sbpos_xfer_insts/11, xa_air_opt_l_sbpos_del_params/2, xa_air_opt_l_sbpos_bind_params_loop/4, xa_air_opt_l_sbpos_with_edge_params/3, xa_air_opt_l_sbpos_clear_edge_params/2, xa_air_opt_l_sbpos_br_arm_state/6, xa_air_opt_l_sbpos_meet_sw_edges/7, xa_air_opt_l_sbpos_meet_pred_edges/7, xa_air_opt_l_sbpos_meet_preds/8, xa_air_opt_l_sbpos_bot_init/1, xa_air_opt_l_sbpos_fixpoint/10, xa_air_opt_l_sbpos_pos_proven_p/6, xa_air_opt_l_sbpos_rw_insts/13, xa_air_opt_l_sbpos_rw_rpo/6, xa_air_opt_l_build_blkidx/4, xa_air_opt_l_append_blks/5, xa_air_opt_l_sbpos_ops_use2_p/3, xa_air_opt_l_sbpos_ssa_clash_p/7, xa_air_opt_l_sbpos_used_other_p/6, xa_air_opt_l_sbpos_is_sbtrap_blk_p/2, xa_air_opt_l_sbpos_pred_sb_mix/8, xa_air_opt_l_sbpos_mk_pre_params/5, xa_air_opt_l_sbpos_redir_preds/8, xa_air_opt_l_sb_pos_core/5, xa_air_opt_l_sc_build_mut_set/3, xa_air_opt_l_sc_imm_ok_p/6, xa_word_l_fold_storex_add/5, xa_air_opt_kb_low_step/2, xa_air_opt_kb_align_lo/2, xa_air_opt_kb_align_hi/2, xa_air_opt_dp_fast_sub/9, xa_air_ipa2_scan_data/2, xa_air_ipa_plist_mod/2, xa_air_ipa_lr_rng_join/3, xa_air_ipa_lr_rng_ok_p/2, xa_air_ipa_lr_val_rng/2, xa_air_ipa_lr_edge_rm/4, xa_air_ipa_lr_load_entry/8, xa_air_ipa_lr_load_bp/8, xa_air_ipa_lr_merge_call/11, xa_air_ipa_lr_merge_site/9, xa_air_ipa_lr_pris/2, xa_air_ipa_lr_round/18, xa_air_ipa_lr_narrow/11, xa_air_ipa_lr_stamp_ps/7, xa_air_ipa_lr_stamp_blks/11, xa_air_ipa_len_range_l_mod/2, xa_air_ipa_svnm_x64_clean/3, xa_air_ipa_svnm_promote_x64/1, xa_air_opt_l_sc_sr_cascade/8, xa_air_ipa2_soundness_st_p/0, xa_air_r2u64_mark_ops/2, xa_air_r2u64_tq_blks/5, xa_air_r2u64_gd_bad/8, xa_air_r2u64_eqb/9, xa_air_r2u64_ucnt_blks/5, xa_air_r2u64_gvc/4, xa_air_r2u64_gplan/11]).
+-export([xa_air_opt_l_const_alloc_size/1, xa_air_opt_l_coalesce_barrier_p/1, xa_air_opt_l_strip_batch_attrs/1, xa_air_opt_l_clear_batch_inst/1, xa_air_opt_l_mark_batch_insts/5, xa_air_opt_l_flush_batch/4, xa_air_opt_l_flush_members/2, xa_air_opt_l_scan_coalesce/7, xa_air_opt_l_has_batch_attr_p/3, xa_air_opt_l_coalesce_blk/1, xa_air_opt_l_coalesce_blks/5, xa_air_opt_l_passthru_target/1, xa_air_opt_l_build_pt_cbr_maps/6, xa_air_opt_l_pt_cbr_scan/7, xa_air_opt_l_cbr_want_names/3, xa_air_opt_l_cbr_single_slots_p/3, xa_air_opt_l_cbr_collect_ex/5, xa_air_opt_l_pt_cbr_maps/2, xa_air_opt_l_scan_pred_selects/6, xa_air_opt_l_resolve_blkref/4, xa_air_opt_l_thread_op/2, xa_air_opt_l_thread_ops/4, xa_air_opt_l_thread_br_arm/5, xa_air_opt_l_thread_cbr_term/4, xa_air_opt_l_thread_term/4, xa_air_opt_l_thread_insts/6, xa_air_opt_l_thread_blks_opt/8, xa_air_opt_l_jump_thread_core_opt/2, xa_air_opt_l_jump_thread_core/1, xa_air_opt_l_cfg_dce/1, xa_air_opt_l_sbpos_rt_gated_p/1, xa_air_opt_l_sbpos_rt_pure_p/1, xa_air_opt_l_sbpos_safe_op_p/1, xa_air_opt_l_sbpos_tc_sb_p/3, xa_air_opt_l_sbpos_var_imm/2, xa_air_opt_l_sbpos_gt0_var/2, xa_air_opt_l_sbpos_nth_var_name/2, xa_air_opt_l_sbpos_maybe_put/2, xa_air_opt_l_sbpos_rt_nz_args/4, xa_air_opt_l_sbpos_rt_fix_ret_p/1, xa_air_opt_l_sbpos_op_is_fix_p/3, xa_air_opt_l_sbpos_def_adds_fix_p/3, xa_air_opt_l_sbpos_init_fix_v_params/2, xa_air_opt_l_sbpos_prescan_rpo/9, xa_air_opt_l_sbpos_sub_p/2, xa_air_opt_l_sbpos_map_inter/2, xa_air_opt_l_sbpos_map_eq_p/2, xa_air_opt_l_sbpos_meet/2, xa_air_opt_l_sbpos_state_eq_p/2, xa_air_opt_l_sbpos_xfer_insts/11, xa_air_opt_l_sbpos_del_params/2, xa_air_opt_l_sbpos_bind_params_loop/4, xa_air_opt_l_sbpos_with_edge_params/3, xa_air_opt_l_sbpos_clear_edge_params/2, xa_air_opt_l_sbpos_br_arm_state/6, xa_air_opt_l_sbpos_meet_sw_edges/7, xa_air_opt_l_sbpos_meet_pred_edges/7, xa_air_opt_l_sbpos_meet_preds/8, xa_air_opt_l_sbpos_bot_init/1, xa_air_opt_l_sbpos_fixpoint/10, xa_air_opt_l_sbpos_pos_proven_p/6, xa_air_opt_l_sbpos_rw_insts/13, xa_air_opt_l_sbpos_rw_rpo/6, xa_air_opt_l_build_blkidx/4, xa_air_opt_l_append_blks/5, xa_air_opt_l_sbpos_ops_use2_p/3, xa_air_opt_l_sbpos_ssa_clash_p/7, xa_air_opt_l_sbpos_used_other_p/6, xa_air_opt_l_sbpos_is_sbtrap_blk_p/2, xa_air_opt_l_sbpos_pred_sb_mix/8, xa_air_opt_l_sbpos_mk_pre_params/5, xa_air_opt_l_sbpos_redir_preds/8, xa_air_opt_l_sb_pos_core/5, xa_air_opt_l_sc_build_mut_set/3, xa_air_opt_l_sc_imm_ok_p/6, xa_word_l_fold_storex_add/5, xa_air_opt_kb_low_step/2, xa_air_opt_kb_align_lo/2, xa_air_opt_kb_align_hi/2, xa_air_opt_dp_fast_sub/9, xa_air_ipa2_scan_data/2, xa_air_ipa_plist_mod/2, xa_air_ipa_lr_rng_join/3, xa_air_ipa_lr_rng_ok_p/2, xa_air_ipa_lr_val_rng/2, xa_air_ipa_lr_edge_rm/4, xa_air_ipa_lr_load_entry/8, xa_air_ipa_lr_load_bp/8, xa_air_ipa_lr_merge_call/11, xa_air_ipa_lr_merge_site/9, xa_air_ipa_lr_pris/2, xa_air_ipa_lr_round/18, xa_air_ipa_lr_narrow/11, xa_air_ipa_lr_stamp_ps/7, xa_air_ipa_lr_stamp_blks/11, xa_air_ipa_len_range_l_mod/2, xa_air_ipa_svnm_x64_clean/3, xa_air_ipa_svnm_promote_x64/1, xa_air_opt_l_sc_sr_cascade/8, xa_air_r2u64_mark_ops/2, xa_air_r2u64_tq_blks/5, xa_air_r2u64_gd_bad/8, xa_air_r2u64_eqb/9, xa_air_r2u64_ucnt_blks/5, xa_air_r2u64_gvc/4, xa_air_r2u64_gplan/11]).
 
 %% src/xa_air_opt_airl_a2.aln -- AIR-L Allocation Coalescing and Jump Threading (companion shard of src/xa_air_opt_airl_a.aln)
 %% Allocation Coalescing (straight-line barrier-free runs, total <= YOUNG_MAX=32768)
@@ -228,27 +228,6 @@ xa_air_opt_l_coalesce_blks(Blocks, B, Nb, Acc, Changed) ->
                 Nb,
                 al_cons(al_car(Br), Acc),
                 case Changed of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> al_cdr(Br) end
-            )
-    end.
-
-%% Standalone AIR-L allocation-coalescing pass on a function (preserves valtbl/valord/blkidx).
-xa_air_opt_l_coalesce(Fn) ->
-    Blocks = xa_air_fn_blocks(Fn),
-    Cr = xa_air_opt_l_coalesce_blks(Blocks, 0, al_len(Blocks), nil, nil),
-    case al_null(al_cdr(Cr)) of
-        true -> Fn;
-        false ->
-            xa_air_mk_fn(
-                xa_air_fn_name(Fn),
-                xa_air_fn_params(Fn),
-                xa_air_fn_rets(Fn),
-                xa_air_fn_effects(Fn),
-                xa_air_fn_caps(Fn),
-                al_car(Cr),
-                xa_air_fn_valtbl(Fn),
-                xa_air_fn_valord(Fn),
-                xa_air_fn_blkidx(Fn),
-                xa_air_fn_attrs(Fn)
             )
     end.
 
@@ -941,10 +920,6 @@ xa_air_opt_l_thread_blks_opt(Blocks, B, Nb, PtM, CbrM, ScanInstsP, Acc, Chg) ->
             )
     end.
 
-%% Applies instruction and terminator jump threading across every block in a function.
-xa_air_opt_l_thread_blks(Blocks, B, Nb, PtM, CbrM, Acc, Chg) ->
-    xa_air_opt_l_thread_blks_opt(Blocks, B, Nb, PtM, CbrM, true, Acc, Chg).
-
 %% Orchestrates AIR-L passthrough and boolean-select conditional jump threading, optionally skipping h.case scans.
 xa_air_opt_l_jump_thread_core_opt(Blocks, ScanInstsP) ->
     Nb = al_len(Blocks),
@@ -959,14 +934,6 @@ xa_air_opt_l_jump_thread_core_opt(Blocks, ScanInstsP) ->
 %% Orchestrates AIR-L passthrough and boolean-select conditional jump threading over a block vector.
 xa_air_opt_l_jump_thread_core(Blocks) ->
     xa_air_opt_l_jump_thread_core_opt(Blocks, true).
-
-%% Standalone AIR-L jump-threading pass on a function.
-xa_air_opt_l_jump_thread(Fn) ->
-    Tr = xa_air_opt_l_jump_thread_core(xa_air_fn_blocks(Fn)),
-    case al_null(al_cdr(Tr)) of
-        true -> Fn;
-        false -> xa_air_opt_rebuild_fn(Fn, al_car(Tr))
-    end.
 
 %% Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
 xa_air_opt_l_cfg_dce(Fn) ->
@@ -1671,10 +1638,6 @@ xa_air_opt_l_sbpos_map_inter(M1, M2) ->
 %% True when two boolean fact maps contain the exact same key set.
 xa_air_opt_l_sbpos_map_eq_p(M1, M2) ->
     case (al_len(M1) =:= al_len(M2)) of true -> xa_air_opt_l_sbpos_sub_p(M1, M2); false -> nil end.
-
-%% Lattice bottom state: nothing known about TC[sandbox] or positive/fixnum SSA values.
-xa_air_opt_l_sbpos_bot() ->
-    [nil, #{}, #{}, #{}, #{}].
 
 %% Lattice meet of two dataflow states (`'top` is the identity element).
 xa_air_opt_l_sbpos_meet(S1, S2) ->
@@ -7064,71 +7027,6 @@ xa_air_opt_l_sc_sr_cascade(Blks, Blkidx, Valtbl, Rr, HasHnd, HasHcase, Chg, Rem)
                         false -> [ScBlks, ScBi, true, ScRr]
                     end
             end
-    end.
-
-%% Soundness self-test: `h.case` arms block unsound `(kind list)` / `(range 0 0)` IPA stamping, `dp-fast-sub` keeps
-%% fact-bearing `l.load` instructions, and `xa-air-opt-kb-mk` returns `nil` when aligned `lo` exceeds `i64_max`.
-xa_air_ipa2_soundness_st_p() ->
-    Psrc = ("(air-module st_ipa2_pl\n" ++ "  (func callee ((x val)) -> (val) (attrs (effects read trap) (ipa-owner main))\n" ++ "    (block entry ((x val)) (= (c val) (h.car x)) (ret c)))\n" ++ "  (func main ((k val)) -> (val) (attrs (effects read trap) entry)\n" ++ "    (block entry ((k val)) (= (v0 val) (h.const (i 42)) (facts fix))\n" ++ "      (= (v1 val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym callee) v1))\n" ++ "      (h.case k (((i 1) (arm_blk v0))) (default (arm_blk v0))) (jump (arm_blk v1)))\n" ++ "    (block arm_blk ((p val)) (= (r1 val) (h.car p)) (ret r1))))"),
-    Lsrc = ("(air-module st_ipa2_lr\n" ++ "  (func callee ((x val (fix))) -> (val) (attrs (ipa-owner main))\n" ++ "    (block entry ((x val (fix))) (ret x)))\n" ++ "  (func main ((k val)) -> (val) (attrs (effects trap) entry)\n" ++ "    (block entry ((k val)) (= (v0 val) (h.const (i 0)) (facts fix))\n" ++ "      (= (v1 val) (h.const (i 999)) (facts fix)) (= (r0 val) (call (sym callee) v0))\n" ++ "      (h.case k (((i 1) (arm_blk v1))) (default (arm_blk v1))) (ret r0))\n" ++ "    (block arm_blk ((p val (fix))) (= (r1 val) (call (sym callee) p)) (ret r1))))"),
-    Pp = xa_air_parse_str(Psrc),
-    Lp = xa_air_parse_str(Lsrc),
-    Pfns = case al_truthy(xa_air_err_p(Pp)) of
-        true -> nil;
-        false -> xa_air_ipa_plist_mod(xa_air_mod_funcs(al_cdr(Pp)), #{})
-    end,
-    Lfns = case al_truthy(xa_air_err_p(Lp)) of
-        true -> nil;
-        false -> xa_air_ipa_len_range_l_mod(xa_air_mod_funcs(al_cdr(Lp)), nil)
-    end,
-    Pmain = case ((is_list(Pfns) andalso Pfns =/= []) andalso al_pairp(al_cdr(Pfns))) of
-        true -> al_nth(1, Pfns);
-        false -> nil
-    end,
-    Pblk = case ((not (Pmain =:= nil orelse Pmain =:= [])) andalso (al_len(xa_air_fn_blocks(Pmain)) >= 2)) of
-        true -> al_at(xa_air_fn_blocks(Pmain), 1);
-        false -> nil
-    end,
-    Pfs = case ((not (Pblk =:= nil orelse Pblk =:= [])) andalso al_pairp(xa_air_blk_params(Pblk))) of
-        true -> xa_air_v_param_facts(al_car(xa_air_blk_params(Pblk)));
-        false -> nil
-    end,
-    Lcal = case (is_list(Lfns) andalso Lfns =/= []) of
-        true -> al_car(Lfns);
-        false -> nil
-    end,
-    Lfs = case ((not (Lcal =:= nil orelse Lcal =:= [])) andalso al_pairp(xa_air_fn_params(Lcal))) of
-        true -> xa_air_v_param_facts(al_car(xa_air_fn_params(Lcal)));
-        false -> nil
-    end,
-    DpKeep = al_null(xa_air_opt_dp_fast_sub(
-    true,
-    "l.load",
-    "i64",
-    [['imm-type', "i64"], [var, "v"], ['imm-i', 3]],
-    [["len-of", "v"]],
-    nil,
-    #{},
-    #{},
-    #{}
-)),
-    KbOvf = al_null(xa_air_opt_kb_mk(nil, 0, -8, 9223372036854775804, nil)),
-    case (not (Pblk =:= nil orelse Pblk =:= [])) of
-        true ->
-            case (Pfs =:= nil orelse Pfs =:= []) of
-                true ->
-                    case (not (Lcal =:= nil orelse Lcal =:= [])) of
-                        true ->
-                            case al_null(xa_air_opt_kb_param_rng(Lfs)) of
-                                true ->
-                                    case al_truthy(DpKeep) of true -> KbOvf; false -> nil end;
-                                false -> nil
-                            end;
-                        false -> nil
-                    end;
-                false -> nil
-            end;
-        false -> nil
     end.
 
 %% Marks vars in `ops` (edge args included) into map `m`.

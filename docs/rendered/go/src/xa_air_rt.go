@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 150 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -202,15 +202,6 @@ func xaAirRtParseTy(x any) any {
 	}
 }
 
-// Wraps a list of SSA variable names into (var name) AIR operands in original order.
-func xaAirRtRevMapVars(vnames any, acc any) any {
-	if (vnames == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirRtRevMapVars(alTail(vnames), alCons([]any{alSym("var"), alHead(vnames)}, acc))
-	}
-}
-
 // Tail-recursive equality membership check for small Stage-0 slot-ID and symbol lists.
 func xaAirRtInListP(x any, xs any) any {
 	if (xs == nil) {
@@ -219,17 +210,6 @@ func xaAirRtInListP(x any, xs any) any {
 		return true
 	} else {
 		return xaAirRtInListP(x, alTail(xs))
-	}
-}
-
-// Removes all occurrences of a symbol from a list while preserving relative order.
-func xaAirRtDelSymLoop(xs any, nm any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else if alEqual(alHead(xs), nm) {
-		return xaAirRtDelSymLoop(alTail(xs), nm, acc)
-	} else {
-		return xaAirRtDelSymLoop(alTail(xs), nm, alCons(alHead(xs), acc))
 	}
 }
 
@@ -339,11 +319,6 @@ func xaAirRtStTarget(st any) any {
 // Returns the module-wide routine-name to return-type-list map for call lowering.
 func xaAirRtStSigs(st any) any {
 	return alVecRef(alVecRef(st, 3), 6)
-}
-
-// Returns the declared return-type list of the routine currently being lowered.
-func xaAirRtStRets(st any) any {
-	return alVecRef(alVecRef(st, 3), 7)
 }
 
 // Returns the ordered list of in-scope lexical slot IDs eligible for join-point block parameters.
@@ -1186,11 +1161,6 @@ func xaAirRtSysPalName(sname any) any {
 	} else {
 		return "rt_pal_sys_enosys0"
 	}
-}
-
-// Compatibility alias mapping a Linux syscall name to its PAL bridge routine on Apple or Windows targets.
-func xaAirRtAppleSysPalName(sname any) any {
-	return xaAirRtSysPalName(sname)
 }
 
 // Searches (impl ...) arms for the exact key string and returns its body list or nil.
@@ -4662,13 +4632,5 @@ func xaAirRtFlattenData(xs any, acc any) any {
 			panic("xa-air-rt: invalid data-list item")
 		}
 	}
-}
-
-// Flattens wave data, merges layered routine groups by name, and lowers them as one privileged AIR-L module.
-func xaAirRtLowerModGroups(modName any, target any, dataList any, routineLists any) any {
-	dlist := xaAirRtFlattenData(dataList, nil)
-	routines := xaAirRtMergeRoutineGroups(routineLists, nil)
-	forms := xaAppendFast(dlist, routines)
-	return xaAirRtLowerMod(modName, forms, target)
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 228 fns, 0 structs | 4 effectful]
+// [Alien pure view (ts) | 216 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -990,16 +990,6 @@ export function xaBeX64MapOrNil(m: unknown): unknown {
   } else {
     return m;
   }
-}
-
-/**
- * MIR build (with the `nogc-fns` callee set) plus allocation `(air-fn mir-res ra-res)`: small constants live across a
- * safepoint are first cloned at their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function
- * is re-lowered once with the spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no
- * larger. The O(N) fast allocator does neither.
- */
-export function xaBeX64RaRemat(airFn0: unknown, fastRaP: unknown, checkP: unknown, target: unknown, nogcFns: unknown): unknown {
-  return xaBeX64RaRematIpra(airFn0, fastRaP, checkP, target, nogcFns, null, null);
 }
 
 /**
@@ -2869,166 +2859,6 @@ function xaBeX64R15bMoveMvReset(ir: unknown, lead: unknown, acc: unknown): unkno
   }
 }
 
-/** xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`. */
-// local
-function xaBeX64R15bStOk(ir: unknown): unknown {
-  return xaBeX64R15bIrOkP(ir, true, xaBeX64R15bLbls(ir, new Map()), null, null);
-}
-
-/** Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names. */
-export function xaBeX64R15bSelftest(): unknown {
-  const g = [[0n, "f"], [70n, 11n, 504n], [22n, 4n, 11n], [5n, "be", "rt_sb_stack_err"], [150n, 224n, 0n]];
-  const body = [[0n, ".L1"], [1n, 15n, 7n], [5n, "ne", ".L1"], [21n]];
-  const mv = xaBeX64R15bMoveMvReset([
-    [0n, "f"],
-    [0n, "f_alias"],
-    [191n],
-    [1n, 15n, 7n],
-    [150n, 224n, 0n],
-    [21n],
-    [150n, 224n, 0n],
-    [21n]
-  ], true, null);
-  const cs = [
-    cons("r15b-guard-prefix-ok", xaBeX64R15bStOk(append(g, body))),
-    cons(
-      "r15b-call-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [9n, "rt_x"]))))))
-    ),
-    cons(
-      "r15b-syscall-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [53n]))))))
-    ),
-    cons(
-      "r15b-indirect-jump-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [60n, 11n]))))))
-    ),
-    cons(
-      "r15b-late-tc-op-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [150n, 224n, 0n]))))))
-    ),
-    cons(
-      "r15b-prefix-r15-write-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk(cons([0n, "f"], cons([70n, 15n, 504n], body)))))))
-    ),
-    cons(
-      "r15b-external-jump-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [5n, "e", "rt_prim_oob"]))))))
-    ),
-    cons(
-      "r15b-undefined-label-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [7n, ".Lnowhere"]))))))
-    ),
-    cons(
-      "r15b-reentry-into-prefix-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, [7n, "f"]))))))
-    ),
-    cons(
-      "r15b-reset-before-entry-loop-label",
-      al_equal(xaBeX64R15bMoveMvReset([[0n, "f"], [191n], [0n, 1n], [150n, 224n, 0n], [21n]], true, null), [[0n, "f"], [150n, 224n, 0n], [191n], [0n, 1n], [21n]])
-    ),
-    cons(
-      "r15b-raw-frame-save-ok",
-      xaBeX64R15bFrameOkP([
-        [0n, "f"],
-        [150n, 224n, 0n],
-        [18n, 5n],
-        [1n, 5n, 4n],
-        [20n, 9n],
-        [12n, 4n, 40n],
-        [3n, 5n, -16n, 3n],
-        [3n, 5n, -24n, 15n],
-        [1n, 15n, 7n]
-      ])
-    ),
-    cons(
-      "r15b-frameless-push-rejected",
-      (
-        al_truthy(xaBeX64R15bUsesR15P([[0n, "f"], [18n, 3n], [18n, 15n], [1n, 15n, 7n]]))
-          ? al_bool((!(al_truthy(xaBeX64R15bFrameOkP([[0n, "f"], [18n, 3n], [18n, 15n], [1n, 15n, 7n]])))))
-          : null
-      )
-    ),
-    cons(
-      "r15b-reentry-into-guard-branch-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk([
-        [0n, "f"],
-        [70n, 11n, 504n],
-        [22n, 4n, 11n],
-        [0n, ".Lg"],
-        [5n, "be", "rt_sb_stack_err"],
-        [0n, ".L1"],
-        [1n, 15n, 7n],
-        [7n, ".Lg"],
-        [21n]
-      ])))))
-    ),
-    cons(
-      "r15b-prefix-back-jump-bounce-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bStOk([
-        [0n, "f"],
-        [150n, 224n, 0n],
-        [0n, ".Lp"],
-        [5n, "e", "f"],
-        [0n, ".L1"],
-        [1n, 15n, 7n],
-        [7n, ".Lp"],
-        [21n]
-      ])))))
-    ),
-    cons(
-      "r15b-duplicate-or-missing-sub-rejected",
-      (
-        (!(al_truthy(xaBeX64R15bFrameOkP([[18n, 5n], [1n, 5n, 4n], [20n, 9n], [12n, 4n, 40n], [3n, 5n, -16n, 3n], [3n, 5n, -16n, 15n]]))))
-          ? (
-            al_truthy(xaBeX64R15bFrameOkP([[18n, 5n], [1n, 5n, 4n], [20n, 9n], [12n, 4n, 40n], [3n, 5n, -16n, 15n]]))
-              ? (
-                al_bool((!(al_truthy(xaBeX64R15bFrameOkP([[18n, 5n], [1n, 5n, 4n], [20n, 9n], [3n, 5n, -16n, 15n]]))))) &&
-                al_bool((!(al_truthy(xaBeX64R15bFrameOkP([[18n, 5n], [1n, 5n, 4n], [20n, 9n], [12n, 4n, 40n], [3n, 5n, -8n, 15n]])))))
-              )
-              : null
-          )
-          : null
-      )
-    ),
-    cons(
-      "r15b-late-r15-save-rejected",
-      al_bool((!(al_truthy(xaBeX64R15bFrameOkP([[0n, "f"], [18n, 5n], [1n, 5n, 4n], [20n, 9n], [12n, 4n, 40n], [1n, 3n, 7n], [3n, 5n, -24n, 15n]])))))
-    ),
-    cons(
-      "r15b-has-reset",
-      (
-        al_truthy(xaBeX64R15bHasMvResetP(g))
-          ? al_bool((!al_truthy(xaBeX64R15bHasMvResetP(body))))
-          : null
-      )
-    ),
-    cons(
-      "r15b-reset-moved-after-entry-labels",
-      al_equal(mv, [[0n, "f"], [0n, "f_alias"], [150n, 224n, 0n], [191n], [1n, 15n, 7n], [21n], [21n]])
-    )
-  ];
-  return xaBeX64R15bStFails(cs, null);
-}
-
-/** Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix. */
-// local
-function xaBeX64R15bStWith(g: unknown, body: unknown, ins: unknown): unknown {
-  return append(g, cons(head(body), cons(head(tail(body)), cons(ins, tail(tail(body))))));
-}
-
-/** Names of the checks in the `(name . ok)` list `cs` whose `ok` is false. */
-// local
-function xaBeX64R15bStFails(cs: unknown, acc: unknown): unknown {
-  if ((cs === null)) {
-    return reverse(acc);
-  } else if (al_truthy(tail(head(cs)))) {
-    return xaBeX64R15bStFails(tail(cs), acc);
-  } else {
-    return xaBeX64R15bStFails(tail(cs), cons(head(head(cs)), acc));
-  }
-}
-
 /**
  * True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
  * code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
@@ -3472,19 +3302,9 @@ export function xaBeX64CompileModLoopTgtSv(funcs: unknown, fnLblMap: unknown, da
   return xaBeX64CompileModLoopFacts(funcs, xaBeX64FpxLabelMap(fnLblMap), dataMap, cmod, fastRaP, checkP, target, svM, xaBeX64ComputeNogcFns(funcs), nhrCtx, (al_truthy(fastRaP) ? null : xaBeX64IpraInit(funcs, nhrCtx)), acc);
 }
 
-/** Compile every function in an AIR-L module sequentially using a hoisted target descriptor. */
-export function xaBeX64CompileModLoopTgt(funcs: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, target: unknown, acc: unknown): unknown {
-  return xaBeX64CompileModLoopTgtSv(funcs, fnLblMap, dataMap, cmod, fastRaP, checkP, target, null, acc);
-}
-
 /** Compile every function in an AIR-L module sequentially while threading updated cmod intern tables. */
 export function xaBeX64CompileModLoopOpts(funcs: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, acc: unknown): unknown {
   return xaBeX64CompileModLoopTgtSv(funcs, fnLblMap, dataMap, cmod, fastRaP, checkP, xaAirRaTargetX64(), xaBeX64ComputeSvLbls(funcs, fnLblMap), acc);
-}
-
-/** Compile a module's function list with post-RA and post-emission checks enabled. */
-export function xaBeX64CompileModLoop(funcs: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, acc: unknown): unknown {
-  return xaBeX64CompileModLoopOpts(funcs, fnLblMap, dataMap, cmod, fastRaP, true, acc);
 }
 
 /** Verify and compile an entire AIR-L module to x86-64 IR lists with explicit privilege, check, and `keep-call-trap-p` flags. */
@@ -3510,77 +3330,6 @@ export function xaBeX64CompileModFullOpts(airLMod: unknown, fnLblMap: unknown, c
 /** Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission. */
 export function xaBeX64CompileModOpts(airLMod: unknown, fnLblMap: unknown, cmod: unknown, fastRaP: unknown, allowPrivP: unknown): unknown {
   return xaBeX64CompileModFullOpts(airLMod, fnLblMap, cmod, fastRaP, allowPrivP, true, true);
-}
-
-/** Public entry point to verify and compile a standard (non-privileged) AIR-L module to x86-64 IR. */
-export function xaBeX64CompileMod(airLMod: unknown, fnLblMap: unknown, cmod: unknown, fastRaP: unknown): unknown {
-  return xaBeX64CompileModOpts(airLMod, fnLblMap, cmod, fastRaP, null);
-}
-
-/**
- * Emit a verified AIR-L fixture as ELF64 so tests can inspect the module
- * backend (exercising module-wide nogc propagation).
- */
-/** @caps (!io !fs-rw) */
-export function xaBeX64NogcFixtureCli(): unknown {
-  const args = xaObjCliAfterDd(sysArgv());
-  const parsed = xaAirParseStr(readFile(head(args)));
-  const md = (al_truthy(xaAirErrP(parsed)) ? (() => { throw new Error(tail(parsed)); })() : tail(parsed));
-  const cm = xaCmodNew();
-  const r = xaBeX64CompileModOpts(md, new Map(), cm, null, true);
-  const irs = (al_truthy(xaAirErrP(r)) ? (() => { throw new Error(tail(r)); })() : head(tail(r)));
-  const code = xaNormInsts(xaObjFlattenIrsRev(irs, null));
-  const defs = xaObjX64CollectDefs(code, new Map());
-  const exts = xaObjX64CollectExts(code, defs, new Map(), null);
-  const obj = xaEmitX64ObjBundle(code, null, 0n, null, exts, null);
-  xaObjWriteFile(head(tail(args)), xaObjElfEmit(obj));
-  return 0n;
-}
-
-/** Compile an AIR-L module form + raw x86-64 driver + data forms into a standalone Linux x86-64 ELF64 binary. */
-export function xaBeX64EmitAirRawElf(forms: unknown): unknown {
-  const pr = xaAirParseMod(head(forms));
-  const unit = (
-    (al_truthy(head(pr)) && al_truthy(nth(3n, forms)))
-      ? xaAirRtLinkFixture(tail(pr))
-      : cons(tail(pr), new Map())
-  );
-  const cr = (
-    al_truthy(head(pr))
-      ? xaBeX64CompileModOpts(head(unit), tail(unit), xaCmodNew(), null, true)
-      : xaAirErr(("parse: " + al_str(tail(pr))))
-  );
-  if (al_truthy(xaAirErrP(cr))) {
-    throw new Error(("xa-be-x64-emit-air-raw-elf: " + al_str(tail(cr))));
-  } else {
-    const drv = xaNormInsts(head(tail(forms)));
-    const dat = xaAppendFast(xaNormInsts(nth(2n, forms)), xaNormInsts(reverse(xaCmodXcmdata(nth(1n, tail(cr))))));
-    const code = xaAppendFast(drv, xaNormInsts(xaObjFlattenIrsRev(nth(0n, tail(cr)), null)));
-    return xaEmitElfPacked(code, dat, 0n);
-  }
-}
-
-/** Build the external-symbol map (host runtime name -> absolute address) from the `rt_jit_symtab` alist. */
-export function xaBeX64JitExtTbl(symalist: unknown, tbl: unknown): unknown {
-  if ((symalist === null)) {
-    return tbl;
-  } else {
-    const ent = head(symalist);
-    return xaBeX64JitExtTbl(tail(symalist), mapPut(tbl, head(ent), tail(ent)));
-  }
-}
-
-/**
- * Seed the assembler's global label table with host symbols not shadowed by a unit-local label, so a forward
- * reference to a local definition can never be pre-bound to a same-named runtime address.
- */
-export function xaBeX64JitSeedTbl(symalist: unknown, localLbls: unknown, tbl: unknown): unknown {
-  if ((symalist === null)) {
-    return tbl;
-  } else {
-    const ent = head(symalist);
-    return xaBeX64JitSeedTbl(tail(symalist), localLbls, (localLbls.has(head(ent)) ? tbl : xaLblPut(head(ent), tail(ent), tbl)));
-  }
 }
 
 /** Look up an external host symbol address, failing closed on names missing from `rt_jit_symtab`. */

@@ -704,54 +704,6 @@
           (xa-be-a64-emit (list 'b flbl) st2)))
       s2)))
 
-;; Count vreg uses inside a `blk-ref` or `sw-arm` argument list without worklist consing.
-(def- xa-be-a64-count-bargs (ops m)
-  (if (null ops)
-    m
-    (let ((op (car ops)))
-      (if (eq (xa-air-v-op-tag op) 'var)
-        (let* ((vn (xa-air-v-op-arg1 op))
-               (cnt (get m vn)))
-          (xa-be-a64-count-bargs (cdr ops) (put m vn (if (null cnt) 1 (fx+ cnt 1)))))
-        (xa-be-a64-count-bargs (cdr ops) m)))))
-
-;; Direct traversal counting vreg uses across operands, block refs, and switch arms.
-(def xa-be-a64-count-ops-wl (wl m)
-  (if (null wl)
-    m
-    (let* ((op (car wl))
-           (rest (cdr wl))
-           (tag (xa-air-v-op-tag op)))
-      (cond
-        ((eq tag 'var)
-         (let* ((vn (xa-air-v-op-arg1 op))
-                (cnt (get m vn)))
-           (xa-be-a64-count-ops-wl rest (put m vn (if (null cnt) 1 (fx+ cnt 1))))))
-        ((eq tag 'blk-ref)
-         (xa-be-a64-count-ops-wl rest (xa-be-a64-count-bargs (xa-air-v-op-arg2 op) m)))
-        ((eq tag 'sw-arm)
-         (xa-be-a64-count-ops-wl rest (xa-be-a64-count-bargs (xa-air-v-op-arg2 (xa-air-v-op-arg2 op)) m)))
-        (t (xa-be-a64-count-ops-wl rest m))))))
-
-;; Accumulate vreg use counts across all instructions in a block.
-(def xa-be-a64-count-insts-uses (insts i n m)
-  (if (fx>= i n)
-    m
-    (let ((ins (xa-air-v-inst-at insts i)))
-      (xa-be-a64-count-insts-uses insts (fx+ i 1) n
-        (xa-be-a64-count-ops-wl (xa-air-inst-args ins) m)))))
-
-;; Compute per-vreg use counts across a function to enable `tbz`/`tst`/`cbz`/compare+branch fusion.
-(def xa-be-a64-count-fn-uses-blks (blks i n m)
-  (if (fx>= i n)
-    m
-    (let* ((blk (xa-air-v-blk-at blks i))
-           (insts (xa-air-blk-insts blk))
-           (m1 (xa-be-a64-count-insts-uses insts 0 (xa-air-v-ninsts insts) m))
-           (tm (xa-air-blk-term blk))
-           (m2 (if (null tm) m1 (xa-be-a64-count-ops-wl (xa-air-term-args tm) m1))))
-      (xa-be-a64-count-fn-uses-blks blks (fx+ i 1) n m2))))
-
 ;; Find the bit index `k` of a power-of-two unsigned integer, or nil if not a single set bit.
 (def xa-be-a64-pow2-bit-loop (u k)
   (cond
@@ -913,10 +865,6 @@
                              (list (if (equal lop "l.eq") "ne" "eq") src-op bit))
                             (t nil)))))))))))))))
 
-;; Match a `tbz`/`tbnz`-fusible bit test and branch without edge-argument substitution context.
-(def xa-be-a64-match-tbz-br (insts ni term use-cnt-m)
-  (xa-be-a64-match-tbz-br-ex insts ni term use-cnt-m nil nil nil))
-
 ;; Lower a matched single-bit mask+compare+branch directly into `tbz`/`tbnz`.
 (def xa-be-a64-lower-tbz-br (cc src-op bit bid term next-bid air-fn ctx st)
   (let* ((targs (xa-air-term-args term))
@@ -1005,10 +953,6 @@
                              nil)))
                         (t nil)))))))))))))
 
-;; Match a `tst-bm`/`tst-r`-fusible mask test and branch without edge-argument substitution context.
-(def xa-be-a64-match-tst-br (insts ni term use-cnt-m ctx)
-  (xa-be-a64-match-tst-br-ex insts ni term use-cnt-m ctx nil nil))
-
 ;; Lower a matched bitmask-test+branch into `tst-bm`/`tst-bm0`/`tst-r` followed by conditional branch.
 (def xa-be-a64-lower-tst-br (m bid term next-bid air-fn ctx st)
   (let* ((kind (nth 0 m))
@@ -1061,33 +1005,6 @@
              (xa-be-a64-load-op-gpr pa0 17 loc-map vmap fr nil data-map)
              (xa-be-a64-emit (list 'tst-r 16 17))
              (xa-be-a64-emit-cc-br cc bid tbref fbref next-bid air-fn ctx))))))))
-
-;; Check if a block's `br` consumes a single-use flag from the immediately preceding cmp/fcmp/ovf instruction.
-(def xa-be-a64-fusible-br-p-ex (insts ni term use-cnt-m air-fn bmap from-bjoin-p)
-  (if (or (fx<= ni 0) (null term) (not (equal (xa-be-a64-op-str (xa-air-term-op term)) "br")))
-    nil
-    (let ((targs (xa-air-term-args term)))
-      (if (or (null targs) (not (eq (xa-air-v-op-tag (car targs)) 'var)))
-        nil
-        (let* ((cname (xa-air-v-op-arg1 (car targs)))
-               (last-ins (xa-air-v-inst-at insts (fx- ni 1)))
-               (lop (xa-be-a64-op-str (xa-air-inst-op last-ins)))
-               (ldsts (xa-air-inst-dsts last-ins)))
-          (cond
-            ((or (xa-be-a64-cmp-op-p lop) (equal lop "l.fcmp"))
-             (and (pairp ldsts) (null (cdr ldsts))
-                  (equal (xa-air-v-dst-name (car ldsts)) cname)
-                  (xa-be-a64-br-cond-only-in-term-p cname targs use-cnt-m air-fn bmap from-bjoin-p)))
-            ((or (equal lop "l.add.ovf") (equal lop "l.sub.ovf") (equal lop "l.mul.ovf")
-                 (equal lop "l.add.c") (equal lop "l.sub.c"))
-             (and (pairp ldsts) (pairp (cdr ldsts))
-                  (equal (xa-air-v-dst-name (nth 1 ldsts)) cname)
-                  (xa-be-a64-br-cond-only-in-term-p cname targs use-cnt-m air-fn bmap from-bjoin-p)))
-            (t nil)))))))
-
-;; Check whether a block's `br` is fusible with the preceding compare/ovf instruction without edge-arg substitution.
-(def xa-be-a64-fusible-br-p (insts ni term use-cnt-m)
-  (xa-be-a64-fusible-br-p-ex insts ni term use-cnt-m nil nil nil))
 
 ;; Return the non-zero operand when a comparison tests against immediate 0 (eligible for `cbz`/`cbnz` fusion).
 (def xa-be-a64-cmp-zero-arg (op-a op-b)
@@ -1705,10 +1622,6 @@
                                 (or (equal mty0 "i8") (equal mty0 "i16") (equal mty0 "i32")))))
                   ek
                   nil)))))))))
-
-;; Check whether a sub-word `l.load*`/`l.loadx` immediately followed by a single-use `l.zext` can fuse into one zero-extending load.
-(def xa-be-a64-fusible-load-zext-p (ins0 ins1 use-cnt-m)
-  (eq (xa-be-a64-fusible-load-ext-kind ins0 ins1 use-cnt-m) 'zext))
 
 ;; Check whether an AIR type string represents a full 64-bit GPR value (`i64`, `val`, or `ptr`).
 (def xa-be-a64-ty64-p (ty)
@@ -2367,10 +2280,6 @@
         (xa-be-a64-partition-cold-order-ex (cdr ord) blks bjoin-m hot-acc (cons bid cold-acc))
         (xa-be-a64-partition-cold-order-ex (cdr ord) blks bjoin-m (cons bid hot-acc) cold-acc)))))
 
-;; Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-(def xa-be-a64-partition-cold-order (ord blks hot-acc cold-acc)
-  (xa-be-a64-partition-cold-order-ex ord blks nil hot-acc cold-acc))
-
 ;; Reserve one contiguous integer label range for `n` blocks, avoiding `n` HAMT insertions.
 (def xa-be-a64-reserve-blk-lbls (n cmod)
   (let* ((rest (cdr cmod))
@@ -2383,15 +2292,6 @@
   (if (numberp labels)
     (if (null bid) nil (fx+ labels bid))
     (get labels bid)))
-
-;; Pre-allocate a unique local label for every block id in the function.
-(def xa-be-a64-alloc-blk-lbls (i n lbl-map cmod)
-  (if (fx>= i n)
-    (cons lbl-map cmod)
-    (let ((lp (xa-cmod-label ".Lb_" cmod)))
-      (xa-be-a64-alloc-blk-lbls (fx+ i 1) n
-        (put lbl-map i (car lp))
-        (cdr lp)))))
 
 ;;; ============================================================================
 ;;; 7. Post-Emission Sanity Checker (xa-be-a64-check-ir-opts)
@@ -2939,7 +2839,3 @@
 ;; Run post-emission structural verification on a compiled AArch64 IR function.
 (def xa-be-a64-check-ir-opts (a64-ir-list counted-p n-gc-slots noguard-p)
   (xa-be-a64-check-ir-full a64-ir-list counted-p n-gc-slots noguard-p 0))
-
-;; Run post-emission AArch64 IR verification with stack-guard checking enabled.
-(def xa-be-a64-check-ir (a64-ir-list counted-p n-gc-slots)
-  (xa-be-a64-check-ir-opts a64-ir-list counted-p n-gc-slots nil))

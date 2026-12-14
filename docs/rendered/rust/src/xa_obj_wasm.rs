@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 209 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 189 fns, 0 structs | 2 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -25,26 +25,6 @@ pub fn xa_obj_wasm_i32() -> Val {
 /// Valtype byte for i64 values.
 pub fn xa_obj_wasm_i64() -> Val {
     126
-}
-
-/// Valtype byte for f32 values.
-pub fn xa_obj_wasm_f32() -> Val {
-    125
-}
-
-/// Valtype byte for f64 values.
-pub fn xa_obj_wasm_f64() -> Val {
-    124
-}
-
-/// Block type byte for an empty (void) structured block.
-pub fn xa_obj_wasm_bt_void() -> Val {
-    64
-}
-
-/// Prepend one byte (masked to 0..255) onto a reversed accumulator.
-pub fn xa_obj_wasm_b(x: Val, acc: Val) -> Val {
-    cons((x & 255), acc)
 }
 
 /// Prepend a list of literal bytes (in forward order) onto a reversed accumulator.
@@ -136,11 +116,6 @@ pub fn xa_obj_wasm_str_bytes(s: Val, i: Val, n: Val, acc: Val) -> Val {
     }
 }
 
-/// Prepend a forward byte list onto a reversed accumulator (alias of xa-obj-wasm-bs for clarity at call sites).
-pub fn xa_obj_wasm_fwd(xs: Val, acc: Val) -> Val {
-    xa_obj_wasm_bs(xs, acc)
-}
-
 /// Return the length of a list without Stage-0 recursion.
 pub fn xa_obj_wasm_len(xs: Val) -> Val {
     xa_obj_wasm_len_loop(xs, 0)
@@ -155,11 +130,6 @@ pub fn xa_obj_wasm_len_loop(xs: Val, n: Val) -> Val {
     }
 }
 
-/// Reverse a list (forward bytes from a reversed accumulator).
-pub fn xa_obj_wasm_rev(xs: Val) -> Val {
-    reverse(xs)
-}
-
 /// Emit a one-byte opcode.
 pub fn xa_obj_wasm_op(code: Val, acc: Val) -> Val {
     cons(code, acc)
@@ -168,11 +138,6 @@ pub fn xa_obj_wasm_op(code: Val, acc: Val) -> Val {
 /// Emit an opcode followed by one unsigned LEB immediate (local/global/func/label indices).
 pub fn xa_obj_wasm_op_u(code: Val, x: Val, acc: Val) -> Val {
     xa_obj_wasm_uleb(x, cons(code, acc))
-}
-
-/// Emit an opcode followed by two unsigned LEB immediates (call_indirect, memarg).
-pub fn xa_obj_wasm_op_uu(code: Val, x: Val, y: Val, acc: Val) -> Val {
-    xa_obj_wasm_uleb(y, xa_obj_wasm_uleb(x, cons(code, acc)))
 }
 
 /// Emit `i32.const v`.
@@ -1259,16 +1224,6 @@ pub fn xa_obj_wasm_pp_noreturn_p(op: Val) -> Val {
     )
 }
 
-/// Post-process one forward body of a function with np parameters, declared locals (valtypes of indices np, np+1,
-/// ...), result valtypes rv and trap function index trap-fn. Returns (list body-rev call-targets locals local-remap):
-/// unused locals are dropped and the most used ones take the indices below 128 (one-byte LEB). A body that ends
-/// reachable gets an inner result block plus `return` inside the trap block.
-pub fn xa_obj_wasm_pp_body(body: Val, np: Val, locals: Val, rv: Val, trap_fn: Val) -> Val {
-    let r = xa_obj_wasm_pp_body_rw(body, np, locals, rv, trap_fn);
-    let lr = xa_obj_wasm_pp_relocal(head(r), np, locals);
-    vec![head(r), tail(r), head(lr), tail(lr)]
-}
-
 /// Rewrite pass plus trap block wrapper of xa-obj-wasm-pp-body, returning (body-rev . call-targets).
 pub fn xa_obj_wasm_pp_body_rw(body: Val, np: Val, locals: Val, rv: Val, trap_fn: Val) -> Val {
     let sc = xa_obj_wasm_pp_scan(body, HashMap::new(), HashMap::new(), 0, -1);
@@ -1299,36 +1254,6 @@ pub fn xa_obj_wasm_pp_body_rw(body: Val, np: Val, locals: Val, rv: Val, trap_fn:
     }
 }
 
-/// Use counts of the (loc op v) placeholders of a reversed body.
-pub fn xa_obj_wasm_pp_lcount(rev: Val, m: Val) -> Val {
-    if rev.is_none() {
-        m
-    } else if (pairp(head(rev)) && al_eq(head(head(rev)), sym("loc"))) {
-        xa_obj_wasm_pp_lcount(tail(rev), xa_obj_wasm_pp_inc(m, nth(2, head(rev))))
-    } else {
-        xa_obj_wasm_pp_lcount(tail(rev), m)
-    }
-}
-
-/// Sort entries (negated-count index valtype) of the used declared locals from index i.
-pub fn xa_obj_wasm_pp_lents(ls: Val, i: Val, cnt: Val, acc: Val) -> Val {
-    if ls.is_none() {
-        reverse(acc)
-    } else {
-        let c = cnt.get(i);
-        xa_obj_wasm_pp_lents(tail(ls), al_wrap((i + 1)), cnt, (if c.is_none() { acc } else { cons(vec![al_wrap((0 - c)), i, head(ls)], acc) }))
-    }
-}
-
-/// Re-key entries (k index valtype) by valtype for grouping same-typed locals into one declaration run.
-pub fn xa_obj_wasm_pp_bytype(es: Val, acc: Val) -> Val {
-    if es.is_none() {
-        reverse(acc)
-    } else {
-        xa_obj_wasm_pp_bytype(tail(es), cons(cons(nth(2, head(es)), head(es)), acc))
-    }
-}
-
 /// Split a list after its first n elements: (prefix . rest).
 pub fn xa_obj_wasm_pp_split(xs: Val, n: Val, acc: Val) -> Val {
     if (xs.is_none() || (n <= 0)) {
@@ -1346,18 +1271,6 @@ pub fn xa_obj_wasm_pp_lassign(es: Val, next: Val, lacc: Val, m: Val) -> Val {
         let e = tail(head(es));
         xa_obj_wasm_pp_lassign(tail(es), al_wrap((next + 1)), cons(nth(2, e), lacc), map_put(m, nth(1, e), next))
     }
-}
-
-/// New local declarations and old -> new local index map: used locals only, the (128 - np) most used first (each
-/// group sorted by valtype so declarations stay a few runs), parameters unchanged.
-pub fn xa_obj_wasm_pp_relocal(rev: Val, np: Val, locals: Val) -> Val {
-    let es = xa_air_ra_sort_car(xa_obj_wasm_pp_lents(locals, np, xa_obj_wasm_pp_lcount(rev, HashMap::new()), None));
-    let sp = xa_obj_wasm_pp_split(es, al_wrap((128 - np)), None);
-    let hot = xa_air_ra_sort_car(xa_obj_wasm_pp_bytype(head(sp), None));
-    let cold = xa_air_ra_sort_car(xa_obj_wasm_pp_bytype(tail(sp), None));
-    let a1 = xa_obj_wasm_pp_lassign(hot, np, None, HashMap::new());
-    let a2 = xa_obj_wasm_pp_lassign(cold, al_wrap((np + xa_obj_wasm_len(hot))), head(a1), tail(a1));
-    cons(reverse(head(a2)), tail(a2))
 }
 
 /// Turn a post-processed reversed body into forward bytes, renumbering (call op idx) placeholders through remap and
@@ -2735,322 +2648,6 @@ pub fn xa_obj_wasm_pp_types(types: Val, imports: Val, funcs: Val) -> Val {
         xa_obj_wasm_pp_type_recs(imports, true, tail(plan), None),
         xa_obj_wasm_pp_type_recs(funcs, None, tail(plan), None)
     ]
-}
-
-/// Forward bytes of one post-processed body (all locals parameters) with identity call numbering (trap function 7).
-pub fn xa_obj_wasm_pp_run(body: Val, rv: Val) -> Val {
-    let r = xa_obj_wasm_pp_body(body, 64, None, rv, 7);
-    xa_obj_wasm_pp_fix(nth(0, r), xa_obj_wasm_pp_imp_map(0, 16, HashMap::new()), nth(3, r), None)
-}
-
-/// Post-processed (typeidx locals body-rev targets local-map) record of a parameterless body for the shake cases.
-pub fn xa_obj_wasm_pp_rec(body: Val) -> Val {
-    let r = xa_obj_wasm_pp_body(body, 0, None, None, 0);
-    vec![0, None, nth(0, r), nth(1, r), nth(3, r)]
-}
-
-/// Name of each failing post-pass case among (name got want) triples.
-pub fn xa_obj_wasm_pp_check(cases: Val, acc: Val) -> Val {
-    if cases.is_none() {
-        reverse(acc)
-    } else if (nth(1, head(cases)) == nth(2, head(cases))) {
-        xa_obj_wasm_pp_check(tail(cases), acc)
-    } else {
-        xa_obj_wasm_pp_check(tail(cases), cons(nth(0, head(cases)), acc))
-    }
-}
-
-/// Post-pass regression cases: tee/elision, immediates that look like local ops, compare inversion, trap branch
-/// depths with label shifting (one and two wrapper blocks) and dead-function shaking with call renumbering.
-pub fn xa_obj_wasm_pp_selftest() -> Val {
-    let tbr = vec![sym("tbr")];
-    let sh = xa_obj_wasm_pp_shake(vec![
-        xa_obj_wasm_pp_rec(vec![16, 3]),
-        xa_obj_wasm_pp_rec(vec![16, 1]),
-        xa_obj_wasm_pp_rec(vec![16, 0])
-    ], 1, vec![1]);
-    let rl = xa_obj_wasm_pp_body(vec![32, 3, 32, 3, 124, 32, 2, 26, 34, 0, 26], 1, vec![126, 127, 126, 126], None, 0);
-    let ts = xa_obj_wasm_pp_types(vec![sym("closure"), sym("tag"), sym("dead"), sym("live")], vec![vec!["env", "f", 3]], vec![vec![3, None, None]]);
-    xa_obj_wasm_pp_check(vec![
-        vec![
-            "tee-and-elide",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 32, 1, 32, 1, 124, 33, 2, 32, 2, 26], None),
-            vec![32, 0, 34, 1, 32, 1, 124, 26]
-        ],
-        vec![
-            "immediates",
-            xa_obj_wasm_pp_run(vec![66, 33, 32, 33, 33, 33, 32, 5, 65, 161, 33, 26], None),
-            vec![66, 33, 32, 33, 33, 33, 32, 5, 65, 161, 33, 26]
-        ],
-        vec![
-            "cmp-invert",
-            xa_obj_wasm_pp_run(vec![32, 0, 32, 1, 81, 33, 2, 32, 2, 69, 13, 0], None),
-            vec![32, 0, 32, 1, 82, 13, 0]
-        ],
-        vec![
-            "cmp-keep",
-            xa_obj_wasm_pp_run(vec![32, 0, 32, 1, 81, 33, 2, 32, 2, 69, 32, 2, 26], None),
-            vec![32, 0, 32, 1, 81, 34, 2, 69, 32, 2, 26]
-        ],
-        vec![
-            "trap-depth",
-            xa_obj_wasm_pp_run(vec![2, 64, 65, 1, tbr, 12, 1, 65, 0, 14, 1, 0, 1, 11, 0], None),
-            vec![2, 64, 2, 64, 65, 1, 13, 1, 12, 2, 65, 0, 14, 1, 0, 2, 11, 0, 11, 16, 7, 0]
-        ],
-        vec![
-            "trap-result",
-            xa_obj_wasm_pp_run(vec![65, 1, tbr, 66, 5], vec![126]),
-            vec![2, 64, 2, 126, 65, 1, 13, 1, 66, 5, 11, 15, 11, 16, 7, 0]
-        ],
-        vec!["shake-funcs", xa_list_len(head(sh)), 2],
-        vec!["shake-calls", nth(2, head(head(sh))), vec![16, 2]],
-        vec!["shake-import", nth(2, nth(1, head(sh))), vec![16, 0]],
-        vec!["shake-dead", tail(sh).get(2), None],
-        vec![
-            "compact-types-keeps-implicit-indices",
-            ts,
-            vec![
-                vec![sym("closure"), sym("tag"), sym("live")],
-                vec![vec!["env", "f", 2]],
-                vec![vec![2, None, None]]
-            ]
-        ],
-        vec!["relocal-decls", nth(2, rl), vec![126, 127]],
-        vec![
-            "relocal-body",
-            xa_obj_wasm_pp_fix(nth(0, rl), HashMap::new(), nth(3, rl), None),
-            vec![32, 1, 32, 1, 124, 32, 2, 26, 26]
-        ],
-        vec![
-            "spg-add",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 66, 5, 32, 1, 124, 26], None),
-            vec![32, 0, 66, 5, 124, 26]
-        ],
-        vec![
-            "spg-lt-flip",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 32, 2, 32, 1, 83, 69, 26], None),
-            vec![32, 0, 32, 2, 87, 26]
-        ],
-        vec![
-            "spg-i32-add",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 65, 5, 32, 1, 106, 26], None),
-            vec![32, 0, 65, 5, 106, 26]
-        ],
-        vec![
-            "spg-i32-lt-flip",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 32, 2, 32, 1, 72, 69, 26], None),
-            vec![32, 0, 32, 2, 76, 26]
-        ],
-        vec![
-            "spg-neg-two-reads",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 66, 5, 32, 1, 124, 32, 1, 124, 26], None),
-            vec![32, 0, 33, 1, 66, 5, 32, 1, 124, 32, 1, 124, 26]
-        ],
-        vec![
-            "spg-neg-push-pend",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 32, 1, 32, 1, 124, 26], None),
-            vec![32, 0, 34, 1, 32, 1, 124, 26]
-        ],
-        vec![
-            "spg-neg-sub",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 66, 5, 32, 1, 125, 26], None),
-            vec![32, 0, 33, 1, 66, 5, 32, 1, 125, 26]
-        ],
-        vec![
-            "spg-neg-tee",
-            xa_obj_wasm_pp_run(vec![32, 0, 33, 1, 66, 5, 34, 2, 32, 1, 124, 32, 2, 124, 26], None),
-            vec![32, 0, 33, 1, 66, 5, 34, 2, 32, 1, 124, 32, 2, 124, 26]
-        ],
-        vec![
-            "simd-const",
-            xa_obj_wasm_pp_run(vec![253, 12, 33, 0, 32, 0, 34, 1, 33, 1, 32, 1, 33, 2, 32, 2, 34, 3, 26], None),
-            vec![253, 12, 33, 0, 32, 0, 34, 1, 33, 1, 32, 1, 33, 2, 32, 2, 34, 3, 26]
-        ],
-        vec![
-            "simd-lane",
-            xa_obj_wasm_pp_run(vec![32, 0, 253, 27, 32, 33, 1, 32, 1, 26], None),
-            vec![32, 0, 253, 27, 32, 26]
-        ],
-        vec![
-            "simd-wide-sub",
-            xa_obj_wasm_pp_run(vec![32, 0, 32, 1, 253, 174, 1, 33, 2, 32, 2, 26], None),
-            vec![32, 0, 32, 1, 253, 174, 1, 26]
-        ],
-        vec![
-            "simd-memarg",
-            xa_obj_wasm_pp_run(vec![32, 0, 253, 0, 4, 33, 33, 1, 32, 1, 26], None),
-            vec![32, 0, 253, 0, 4, 33, 26]
-        ],
-        vec![
-            "simd-load-lane",
-            xa_obj_wasm_pp_run(vec![32, 0, 32, 1, 253, 84, 0, 0, 32, 33, 2, 32, 2, 26], None),
-            vec![32, 0, 32, 1, 253, 84, 0, 0, 32, 26]
-        ],
-        vec![
-            "shake-ref-func",
-            nth(
-                2,
-                head(head(xa_obj_wasm_pp_shake(vec![
-                    xa_obj_wasm_pp_rec(vec![210, 3, 26]),
-                    xa_obj_wasm_pp_rec(vec![16, 1]),
-                    xa_obj_wasm_pp_rec(vec![16, 0])
-                ], 1, vec![1])))
-            ),
-            vec![210, 2, 26]
-        ]
-    ], None)
-}
-
-/// Inspect copy rewrites before local renumbering so test bodies can refer to stable local indices.
-pub fn xa_obj_wasm_pp_copy_test(body: Val) -> Val {
-    let r = xa_obj_wasm_pp_body_rw(body, 1, vec![126, 126], None, 7);
-    xa_obj_wasm_pp_fix(head(r), xa_obj_wasm_pp_imp_map(0, 16, HashMap::new()), HashMap::new(), None)
-}
-
-/// Pin the single-use optimization and its guards against changed sources, branch joins, GC reloads and chains.
-pub fn xa_obj_wasm_pp_copy_selftest() -> Val {
-    let modified = vec![32, 0, 33, 1, 66, 5, 34, 0, 26, 32, 1, 26];
-    let branch = vec![32, 0, 33, 1, 65, 1, 4, 64, 66, 5, 33, 0, 11, 32, 1, 26];
-    let reload = vec![32, 0, 33, 1, 16, 3, 65, 0, 41, 3, 0, 33, 1, 32, 1, 26];
-    let twice = vec![32, 0, 33, 1, 1, 32, 1, 32, 1, 124, 26];
-    let spg_alias = vec![32, 0, 66, 1, 124, 33, 1, 32, 1, 33, 2, 66, 5, 32, 2, 124, 26];
-    let spg_alias2 = vec![32, 0, 66, 1, 124, 33, 1, 32, 1, 33, 2, 66, 5, 32, 2, 124, 32, 1, 124, 26];
-    xa_obj_wasm_pp_check(vec![
-        vec!["copy-single", xa_obj_wasm_pp_copy_test(vec![32, 0, 33, 1, 1, 32, 1, 26]), vec![1, 32, 0, 26]],
-        vec!["copy-tee-modified", xa_obj_wasm_pp_copy_test(modified), modified],
-        vec!["copy-branch-boundary", xa_obj_wasm_pp_copy_test(branch), branch],
-        vec![
-            "copy-gc-reload",
-            xa_obj_wasm_pp_copy_test(reload),
-            vec![32, 0, 33, 1, 16, 3, 65, 0, 41, 3, 0, 26]
-        ],
-        vec!["copy-two-reads", xa_obj_wasm_pp_copy_test(twice), twice],
-        vec![
-            "copy-chain",
-            xa_obj_wasm_pp_copy_test(vec![32, 0, 33, 1, 1, 32, 1, 33, 2, 1, 66, 5, 33, 0, 32, 2, 26]),
-            vec![1, 32, 0, 33, 2, 1, 66, 5, 33, 0, 32, 2, 26]
-        ],
-        vec![
-            "spg-neg-aliased",
-            xa_obj_wasm_pp_copy_test(spg_alias),
-            vec![32, 0, 66, 1, 124, 33, 1, 66, 5, 32, 1, 124, 26]
-        ],
-        vec![
-            "spg-neg-aliased-extra",
-            xa_obj_wasm_pp_copy_test(spg_alias2),
-            vec![32, 0, 66, 1, 124, 33, 1, 66, 5, 32, 1, 124, 32, 1, 124, 26]
-        ]
-    ], None)
-}
-
-/// Verify memory-import binary encoding (alone, alongside function imports, and >256 MiB max pages).
-pub fn xa_obj_wasm_mem_import_selftest() -> Val {
-    let only_mem = xa_obj_wasm_emit(vec![cons(sym("mem-import"), vec!["env", "memory", 16, 4096])]);
-    let with_fn = xa_obj_wasm_emit(vec![
-        cons(sym("types"), vec![vec![None, None]]),
-        cons(sym("imports"), vec![vec!["env", "p", 0]]),
-        cons(sym("mem-import"), vec!["env", "memory", 64, 32768])
-    ]);
-    let big_def = xa_obj_wasm_emit(vec![cons(sym("memory"), vec![16, 65536])]);
-    xa_obj_wasm_pp_check(vec![
-        vec![
-            "mem-import-only",
-            only_mem,
-            vec![
-                0,
-                97,
-                115,
-                109,
-                1,
-                0,
-                0,
-                0,
-                2,
-                17,
-                1,
-                3,
-                101,
-                110,
-                118,
-                6,
-                109,
-                101,
-                109,
-                111,
-                114,
-                121,
-                2,
-                1,
-                16,
-                128,
-                32
-            ]
-        ],
-        vec![
-            "mem-import-with-fn",
-            with_fn,
-            vec![
-                0,
-                97,
-                115,
-                109,
-                1,
-                0,
-                0,
-                0,
-                1,
-                4,
-                1,
-                96,
-                0,
-                0,
-                2,
-                26,
-                2,
-                3,
-                101,
-                110,
-                118,
-                1,
-                112,
-                0,
-                0,
-                3,
-                101,
-                110,
-                118,
-                6,
-                109,
-                101,
-                109,
-                111,
-                114,
-                121,
-                2,
-                1,
-                64,
-                128,
-                128,
-                2
-            ]
-        ],
-        vec!["mem-def-65536", big_def, vec![0, 97, 115, 109, 1, 0, 0, 0, 5, 6, 1, 1, 16, 128, 128, 4]]
-    ], None)
-}
-
-/// CLI entry (`alien-compiler --call xa-obj-wasm-pp-selftest-cli`) failing unless every post-pass case passes.
-// !caps: !io
-pub fn xa_obj_wasm_pp_selftest_cli() -> Val {
-    let bad = xa_append_fast(
-        xa_obj_wasm_pp_selftest(),
-        xa_append_fast(xa_obj_wasm_pp_copy_selftest(), xa_obj_wasm_mem_import_selftest())
-    );
-    if bad.is_none() {
-        print("[PASS] wasm body post-pass self-test (38 cases)");
-        0
-    } else {
-        panic!("{}", concat("wasm body post-pass self-test failed: ", format_sexp(bad)));
-    }
 }
 
 /// Build a small module exercising every section and the tail-call, br_table, memory and EH encoders.

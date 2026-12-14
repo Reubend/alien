@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 164 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 155 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -47,23 +47,6 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Peephole pass on lowered AArch64 IR list (tail-recursive, O(n)):
-# Prunes redundant mov-rr/add-i/sub-i/b->lbl, inverts branch-over-branch, folds cmp-i 0 + bcond -> cbz/cbnz,
-# folds add-i/sub-i + load offset, tracks copies/fp-slots (never xzr=31)/and-bm CSE across fallthrough labels.
-# Prunes redundant mov-rr/add-i/sub-i/b->lbl, forwards fp-slot store->load, cancels inverse mov-rr.
-# Identify algebraic no-op AArch64 IR instructions (`mov-rr r r`, `add-i/sub-i r r 0`) for pruning.
-def xa_be_a64_peep_nop_p(ins):
-    if (not pairp(ins)):
-        return None
-    else:
-        op = head(ins)
-        if al_eq(op, sym("mov-rr")):
-            return al_equal(nth(1, ins), nth(2, ins))
-        elif (al_eq(op, sym("add-i")) or al_eq(op, sym("sub-i"))):
-            return (al_equal(nth(1, ins), nth(2, ins)) and al_equal(nth(3, ins), 0))
-        else:
-            return None
 
 # Local 2-instruction peephole combiner: elides jump-to-next-label, forwards `[x29+off]` store->load
 # (excluding XZR=31), and drops redundant/inverse `mov-rr` pairs.
@@ -257,14 +240,6 @@ def xa_be_a64_peep_first_nonlbl_tail(xs):
     else:
         return xs
 
-# Return the first non-label instruction at or after the front of `xs`, or nil.
-def xa_be_a64_peep_first_nonlbl(xs):
-    tl = xa_be_a64_peep_first_nonlbl_tail(xs)
-    if (tl is None):
-        return None
-    else:
-        return head(tl)
-
 # Map local labels whose first non-label instruction is `(b M)` to `M` in `jmp-m`, and local labels starting with
 # `cbz`/`cbnz`/`tbz`/`tbnz` to `(op r bit-or-nil tgt fall-lbl)` in `cond-m`, while tracking fallthrough `(b L)` in one pass.
 def xa_be_a64_peep_build_jmp_map_ex(xs, jmp_m, cond_m, has_ft):
@@ -316,11 +291,6 @@ def xa_be_a64_peep_build_jmp_map_ex(xs, jmp_m, cond_m, has_ft):
             return xa_be_a64_peep_build_jmp_map_ex(r1, jmp_m, cond_m, True)
         else:
             return xa_be_a64_peep_build_jmp_map_ex(r1, jmp_m, cond_m, has_ft)
-
-# Compatibility wrapper building `(jmp-m . has-ft)` for unconditional local jump threading.
-def xa_be_a64_peep_build_jmp_map(xs, jmp_m, has_ft):
-    r = xa_be_a64_peep_build_jmp_map_ex(xs, jmp_m, {}, has_ft)
-    return cons(nth(0, r), nth(2, r))
 
 # Follow a local jump-threading chain up to `fuel` hops, stopping on cycles or non-threaded targets.
 def xa_be_a64_peep_resolve_jmp(lbl, jmp_m, fuel):
@@ -413,10 +383,6 @@ def xa_be_a64_peep_rewrite_jmps_ex(xs, jmp_m, cond_m, acc):
             return xa_be_a64_peep_rewrite_jmps_ex(r1, jmp_m, cond_m, cons(nins, acc))
         else:
             return xa_be_a64_peep_rewrite_jmps_ex(r1, jmp_m, cond_m, cons(ins, acc))
-
-# Rewrite local branch targets through `jmp-m` and drop fallthrough `(b L)` right before `(lbl L)`.
-def xa_be_a64_peep_rewrite_jmps(xs, jmp_m, acc):
-    return xa_be_a64_peep_rewrite_jmps_ex(xs, jmp_m, None, acc)
 
 # Thread local `L: b M` chains, known-condition `cbz`/`cbnz`/`tbz`/`tbnz` targets, and prune fallthrough `(b L)`.
 def xa_be_a64_peep_thread_jmps(ir_list):
@@ -744,11 +710,6 @@ def xa_be_a64_peep_label_info_loop(xs, ref_m, flag_m, fjmps, ret1_m, seen, back_
 # single-return labels (`ret1-m`), and back-edge/address-taken labels (`back-m`) in one linear pass.
 def xa_be_a64_peep_label_info_ex(xs, ref_m, flag_m, ret1_m, seen, back_m):
     return xa_be_a64_peep_label_info_loop(xs, ref_m, flag_m, None, ret1_m, seen, back_m)
-
-# Collect referenced labels (`ref-m`), labels discarding NZCV flags (`flag-m`), and single-return labels (`ret1-m`).
-def xa_be_a64_peep_label_info(xs, ref_m, flag_m, ret1_m):
-    r = xa_be_a64_peep_label_info_ex(xs, ref_m, flag_m, ret1_m, {}, {})
-    return [nth(0, r), nth(1, r), nth(2, r)]
 
 # Map an unscaled/scaled GPR or FP/SIMD load opcode to its register-offset opcode and log2 scale `(op . lsl-shift)`.
 def xa_be_a64_peep_load_rx_info(op):
@@ -1209,10 +1170,6 @@ def xa_be_a64_peep_fold_mul_add_ex(ins, ins1, rest):
         else:
             return None
 
-# Fold `(mul d rn rm)` + `(add-r/sub-r d ...)` overwriting `d` into single-instruction `madd`/`msub`.
-def xa_be_a64_peep_fold_mul_add(ins, ins1):
-    return xa_be_a64_peep_fold_mul_add_ex(ins, ins1, None)
-
 # Map unshifted 3-reg ALU/logical op + shift kind (`lsl`/`lsr`/`asr`) to shifted-register mnemonic.
 def xa_be_a64_peep_sh_op(op1, sk):
     __xar_case_k = op1
@@ -1343,10 +1300,6 @@ def xa_be_a64_peep_fold_shift_alu_ex(ins, ins1, rest):
     else:
         return None
 
-# Fold constant shift (`ubfm`/`sbfm`) + overwriting 3-reg ALU/logical op into one shifted-register instruction.
-def xa_be_a64_peep_fold_shift_alu(ins, ins1):
-    return xa_be_a64_peep_fold_shift_alu_ex(ins, ins1, None)
-
 # Read-only presence check for register `r` in extension-knowledge alist.
 def xa_be_a64_peep_al_has_ext_p(r, al):
     if (al is None):
@@ -1414,10 +1367,6 @@ def xa_be_a64_peep_cp_reg(r, copy_m):
             return s
         else:
             return r
-
-# Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins` (`fpd` = 0 wrapper).
-def xa_be_a64_peep_copy_prop(ins, copy_m):
-    return xa_be_a64_peep_copy_prop_fpd(ins, copy_m, 0)
 
 # Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins`, preserving stored value
 # registers of frame stores (through `x29`, `x17` far-frame addresses, or any `fpd` x29-derived base) so cold-safepoint
@@ -2881,10 +2830,6 @@ def xa_be_a64_peep_pair_ldst_ex(xs, acc, fp_only):
         return xa_be_a64_peep_merge_epilogues(xs4)
     else:
         return xs4
-
-# Linear post-peephole X/D/Q pairing across up to two pure register ops.
-def xa_be_a64_peep_pair_ldst(xs, acc):
-    return xa_be_a64_peep_pair_ldst_ex(xs, acc, None)
 
 # Emit each replacement in order and advance past its consumed instructions.
 # local

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 248 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 231 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -491,14 +491,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_ipa_drop(auto xs, int64_t k);
 [[nodiscard]] AlVal xa_air_ipa_region_insts_p(auto insts, int64_t i);
 [[nodiscard]] AlVal xa_air_ipa_st_new_fns(auto st, auto fns);
-[[nodiscard]] AlVal xa_air_ipa_ret_st_first_ref(auto ops);
-[[nodiscard]] AlVal xa_air_ipa_ret_st_mod(auto m0, auto fs);
-[[nodiscard]] AlVal xa_air_ipa_ret_st_clone(auto fns, auto owner);
-[[nodiscard]] AlVal xa_air_opt_ll_sb_selftest(auto acc);
 [[nodiscard]] AlVal xa_air_opt_ll_ren_ps(auto ps, auto pfx, auto vren);
 [[nodiscard]] AlVal xa_air_opt_ll_ren_is(std::vector<AlVal> insts, int64_t i, int64_t n, auto pfx, auto vren);
 [[nodiscard]] AlVal xa_air_opt_ll_find_inst(std::vector<AlVal> insts, int64_t i, int64_t n, int64_t b, auto caller_nm, int64_t ceff, std::vector<AlVal> blocks, auto valtbl, auto cands, int64_t budget, int64_t nb, int64_t max_nb);
-[[nodiscard]] AlVal xa_air_opt_h_inline_leaf_loops_fns(auto fns, auto data_kinds);
 [[nodiscard]] AlVal xa_air_opt_sb_reads_insts_p(std::vector<AlVal> insts, int64_t i, int64_t n, auto def_set);
 [[nodiscard]] AlVal xa_air_opt_sb_reads_ops_p(auto ops, auto def_set);
 [[nodiscard]] AlVal xa_air_opt_sb_add_ps(auto ps, auto acc);
@@ -511,7 +506,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_sb_hot_args_uses_p(auto eas, auto vn);
 [[nodiscard]] AlVal xa_air_opt_sb_pick_pfx(int64_t k, auto blkidx, auto valtbl);
 [[nodiscard]] AlVal xa_air_opt_sb_emit_blks(std::vector<AlVal> blocks, int64_t b, int64_t nb, auto redir_m, auto blks_m, auto acc);
-[[nodiscard]] AlVal xa_air_opt_l_str_bypass_fn(auto fn);
 [[nodiscard]] AlVal xa_air_ipa_hrel_any_blks(auto blks, int64_t b, int64_t nb);
 [[nodiscard]] AlVal xa_air_ipa_hrel_any_is(auto is, int64_t i, int64_t n);
 
@@ -3804,297 +3798,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Self-test fixture functions, part 1: an `f64` pair returner, its tailcall forwarder and their callers (unboxed
-/// `(f64 f64)` lanes), and a raw-f64-struct constructor read field by field (unboxed fields, no allocation left).
-[[nodiscard]] AlVal xa_air_ipa_ret_st_src_a() {
-  const auto lo = "    (attrs (effects read write alloc move hp trap div) loop-opt)\n";
-  return al_cat("  (func rmv_loop ((a f64) (b f64)) -> (val val)\n", lo, "    (block entry ((a f64) (b f64))\n      (jump lp a b (i 2)))\n", "    (block lp ((x f64) (y f64) (k i64))\n      (attrs loop-header)\n      (= (z b1) (l.eq k (i 0)))\n      (br z dn bd))\n", "    (block bd ()\n      (= (x1 f64) (l.fadd x y))\n      (= (k1 i64) (l.sub k (i 1)))\n      (jump lp x1 y k1))\n", "    (block dn ()\n      (= (bx val) (h.f64.box x) (facts (kind f64)))\n      (= (by val) (h.f64.box y) (facts (kind f64)))\n", "      (ret bx by)))\n", "  (func rmv_fwd ((a f64) (b f64)) -> (val val)\n", lo, "    (block entry ((a f64) (b f64))\n      (tailcall (sym rmv_loop) a b)))\n", "  (func use_rmv ((a f64) (b f64)) -> (f64)\n", lo, "    (block entry ((a f64) (b f64))\n      (= ((p val) (q val)) (call (sym rmv_fwd) a b) (attr mv-exact t))\n", "      (= (u f64) (h.f64.unbox p))\n      (= (w f64) (h.f64.unbox q))\n      (= (s f64) (l.fadd u w))\n      (ret s)))\n", "  (func rv2_loop ((a f64) (b f64)) -> (val)\n", lo, "    (block entry ((a f64) (b f64))\n      (jump lp a b (i 2)))\n", "    (block lp ((x f64) (y f64) (k i64))\n      (attrs loop-header)\n      (= (z b1) (l.eq k (i 0)))\n      (br z dn bd))\n", "    (block bd ()\n      (= (x1 f64) (l.fmul x y))\n      (= (k1 i64) (l.sub k (i 1)))\n      (jump lp x1 y k1))\n", "    (block dn ()\n      (= (s val) (h.const (sym __struct_v2)))\n      (= (p ptr) (l.alloc (i 32) (i 8312)))\n", "      (l.store (type val) p (i 8) s)\n      (l.store (type f64) p (i 16) x)\n      (l.store (type f64) p (i 24) y)\n", "      (= (r val) (l.tag p (i 5)))\n      (ret r)))\n", "  (func use_rv2 ((a f64) (b f64)) -> (f64)\n", lo, "    (block entry ((a f64) (b f64))\n      (= (r val) (call (sym rv2_loop) a b))\n", "      (= (x f64) (l.load (type f64) r (i 11)))\n      (= (y f64) (l.load (type f64) r (i 19)))\n", "      (= (z f64) (l.fadd x y))\n      (ret z)))\n");
-}
-
-/// Self-test fixture functions, part 2: a `Result`-shaped returner (`Ok` tag 7 with a fresh `f64` box, `Err` tag 8 with
-/// a symbol) read by a caller (a `(val val f64)` clone and a tag dispatch at the call site), the same returner whose
-/// record escapes (kept), and a join of two such records dispatched on their constant tags (threaded: no box left).
-[[nodiscard]] AlVal xa_air_ipa_ret_st_src_b() {
-  const auto lo = "    (attrs (effects read write alloc move hp trap div) loop-opt)\n";
-  return al_cat("  (func rres_loop ((a f64) (n i64)) -> (val)\n", lo, "    (block entry ((a f64) (n i64))\n      (jump lp a n))\n", "    (block lp ((x f64) (k i64))\n      (attrs loop-header)\n      (= (z b1) (l.eq k (i 0)))\n      (br z dn bd))\n", "    (block bd ()\n      (= (k1 i64) (l.sub k (i 1)))\n      (= (ng b1) (l.lt k1 (i 0)))\n      (br ng er lp2))\n", "    (block lp2 ()\n      (jump lp x k1))\n", "    (block er ()\n      (= (te val) (h.const (i 8)))\n      (= (m val) (h.const (sym oops)))\n", "      (= (e val) (h.vec.new te m))\n      (ret e))\n", "    (block dn ()\n      (= (to val) (h.const (i 7)))\n      (= (bx val) (h.f64.box x) (facts (kind f64)))\n", "      (= (o val) (h.vec.new to bx))\n      (ret o)))\n", "  (func use_rres ((a f64)) -> (val)\n", lo, "    (block entry ((a f64))\n      (= (r val) (call (sym rres_loop) a (i 2)))\n", "      (= (i1 val) (h.const (i 1)))\n      (= (pv val) (h.vec.ref r i1))\n      (ret pv)))\n", "  (func use_rres_esc ((a f64)) -> (val)\n", lo, "    (block entry ((a f64))\n      (= (r val) (call (sym rres_loop) a (i 2)))\n      (ret r)))\n", "  (func tt_join ((a f64) (f b1)) -> (f64)\n", lo, "    (block entry ((a f64) (f b1))\n      (br f ok er))\n", "    (block ok ()\n      (= (t1 val) (h.const (i 7)))\n      (= (bx val) (h.f64.box a) (facts (kind f64)))\n", "      (= (r1 val) (h.vec.new t1 bx))\n      (jump j r1))\n", "    (block er ()\n      (= (t2 val) (h.const (i 8)))\n      (= (m val) (h.const (sym oops)))\n", "      (= (r2 val) (h.vec.new t2 m))\n      (jump j r2))\n", "    (block j ((r val))\n      (= (i0 val) (h.const (i 0)))\n      (= (tg val) (h.vec.ref r i0))\n      (jump d tg))\n", "    (block d ((g val))\n      (= (k7 val) (h.const (i 7)))\n      (= (c b1) (h.eq g k7))\n      (br c hit miss))\n", "    (block hit ()\n      (= (i1 val) (h.const (i 1)))\n      (= (pv val) (h.vec.ref r i1))\n", "      (= (u f64) (h.f64.unbox pv))\n      (ret u))\n", "    (block miss ()\n      (= (w f64) (l.fadd a a))\n      (ret w))))\n");
-}
-
-/// Self-test fixture functions, part 3: a loop whose back edge passes the constant its header dispatches on (never
-/// threaded past the header), a dispatch whose target block carries a `len-of` fact on a join parameter (never
-/// threaded), and an `f64` pair returner declared without the trap effect (its clone unboxes, so it gains it).
-[[nodiscard]] AlVal xa_air_ipa_ret_st_src_c() {
-  const auto lo = "    (attrs (effects read write alloc move hp trap div) loop-opt)\n";
-  return al_cat("  (func tt_work ((x val)) -> (val)\n    (attrs (effects read write alloc move hp trap div))\n", "    (block entry ((x val))\n      (ret x)))\n", "  (func tt_hdr ((k val) (tag val)) -> (val)\n", lo, "    (block entry ((k val) (tag val))\n      (jump hd k tag))\n", "    (block hd ((a val) (tv val))\n      (attrs loop-header)\n      (= (g val) (h.const (sym go)))\n", "      (= (c b1) (h.eq tv g))\n      (br c th el))\n", "    (block th ()\n      (= (z val) (h.const (i 0)))\n      (= (r val) (call (sym tt_work) z))\n", "      (= (n val) (h.const (i 999)))\n      (= (d b1) (h.eq r n))\n      (br d dn bk))\n", "    (block dn ()\n      (ret r))\n", "    (block bk ()\n      (= (o val) (h.const (i 1)))\n      (= (g2 val) (h.const (sym go)))\n      (jump hd o g2))\n", "    (block el ()\n      (= (q val) (h.const (i 0)))\n      (ret q)))\n", "  (func tt_lenf ((x val) (c b1)) -> (val)\n", lo, "    (block entry ((x val) (c b1))\n      (br c pa pb))\n", "    (block pa ()\n      (= (k7 val) (h.const (i 7)))\n      (jump jn k7 x))\n", "    (block pb ()\n      (= (k8 val) (h.const (i 8)))\n      (jump jn k8 x))\n", "    (block jn ((tv val) (v val))\n      (= (s7 val) (h.const (i 7)))\n      (= (e b1) (h.eq tv s7))\n", "      (br e (tg x) (ot x)))\n", "    (block tg ((w val ((len-of v))))\n      (ret w))\n", "    (block ot ((u val))\n      (ret u)))\n", "  (func rmv_nt ((a f64) (b f64)) -> (val val)\n    (attrs (effects read write alloc move hp div) loop-opt)\n", "    (block entry ((a f64) (b f64))\n      (jump lp a b (i 2)))\n", "    (block lp ((x f64) (y f64) (k i64))\n      (attrs loop-header)\n      (= (z b1) (l.eq k (i 0)))\n      (br z dn bd))\n", "    (block bd ()\n      (= (x1 f64) (l.fadd x y))\n      (= (k1 i64) (l.sub k (i 1)))\n      (jump lp x1 y k1))\n", "    (block dn ()\n      (= (bx val) (h.f64.box x) (facts (kind f64)))\n      (= (by val) (h.f64.box y) (facts (kind f64)))\n", "      (ret bx by)))\n", "  (func use_rmv_nt ((a f64) (b f64)) -> (f64)\n", lo, "    (block entry ((a f64) (b f64))\n      (= ((p val) (q val)) (call (sym rmv_nt) a b) (attr mv-exact t))\n", "      (= (u f64) (h.f64.unbox p))\n      (= (w f64) (h.f64.unbox q))\n      (= (s f64) (l.fadd u w))\n      (ret s)))\n");
-}
-
-/// Blocks `c<k>`..`c<n>` of the chain fixture, each passing its parameter to the next and the last returning it.
-[[nodiscard]] AlVal xa_air_ipa_ret_st_chain_blks(int64_t k, int64_t n, auto acc) {
-  if (k > n) {
-    return acc;
-  } else {
-    const auto ks = al_str(k);
-    const auto hdr = al_cat("    (block c", al_cat(ks, al_cat(" ((p", al_cat(ks, " val))\n"))));
-    const auto term = al_if((k == n), [&]() { return al_cat("      (ret p", al_cat(ks, ")))\n")); }, [&]() { return al_cat("      (jump c", al_cat(al_str(al_fx_add(k, int64_t{1})), al_cat(" p", al_cat(ks, "))\n")))); });
-    return xa_air_ipa_ret_st_chain_blks(
-      al_fx_add(k, int64_t{1}),
-      n,
-      al_cat(acc, al_cat(hdr, term))
-    );
-  }
-}
-
-/// Self-test fixture: `f1_chain`, a chain of `n` single-predecessor blocks each forwarding one parameter, longer than
-/// the step bound of `xa-air-sroa-resolve`, so folding them must flatten the substitution first.
-[[nodiscard]] AlVal xa_air_ipa_ret_st_chain_src(int64_t n) {
-  return al_cat("  (func f1_chain ((x val)) -> (val)\n    (attrs (effects read write alloc move hp trap div) loop-opt)\n", al_cat("    (block entry ((x val))\n      (jump c1 x))\n", xa_air_ipa_ret_st_chain_blks(int64_t{1}, n, "")));
-}
-
-/// First block-reference target of the terminator of block `bname` in `fn`, or nil.
-[[nodiscard]] AlVal xa_air_ipa_ret_st_target(auto fn, auto bname) {
-  const auto blocks = xa_air_fn_blocks(fn);
-  const auto bi = al_get(xa_air_sroa_blkidx(blocks, int64_t{0}, al_len(blocks), AlMap{}), bname);
-  const auto ops = al_if(al_is_null(bi), [&]() { return nullptr; }, [&]() { return xa_air_term_args(xa_air_blk_term(al_vec_ref(blocks, bi))); });
-  const auto ref = xa_air_ipa_ret_st_first_ref(ops);
-  if (al_is_null(ref)) {
-    return nullptr;
-  } else {
-    return al_nth(int64_t{1}, ref);
-  }
-}
-
-/// First block reference among the terminator operands `ops`, or nil.
-[[nodiscard]] AlVal xa_air_ipa_ret_st_first_ref(auto ops) {
-  if (al_is_null(ops)) {
-    return nullptr;
-  } else if (al_eq(xa_air_v_op_tag(al_head(ops)), al_sym("blk-ref"))) {
-    return al_head(ops);
-  } else {
-    return xa_air_ipa_ret_st_first_ref(al_tail(ops));
-  }
-}
-
-/// Operand returned by the last block of `fn`.
-[[nodiscard]] AlVal xa_air_ipa_ret_st_last_ret(auto fn) {
-  const auto blocks = xa_air_fn_blocks(fn);
-  return al_head(xa_air_term_args(xa_air_blk_term(al_vec_ref(blocks, al_fx_sub(al_len(blocks), int64_t{1})))));
-}
-
-/// Second half of the return-slot self-test: a 75-block parameter chain folds to the entry parameter and verifies,
-/// threading never passes a loop header or a `len-of` parameter fact naming a skipped value, and a clone that unboxes
-/// declares the trap effect. Returns the failing check names consed onto `acc`.
-[[nodiscard]] AlVal xa_air_ipa_ret_selftest_b(auto acc) {
-  const auto pr = xa_air_parse_str(al_cat("(air-module st_ipa_ret_b\n", al_cat(xa_air_ipa_ret_st_src_c(), al_cat(xa_air_ipa_ret_st_chain_src(int64_t{75}), ")\n"))));
-  if (al_truthy(xa_air_err_p(pr))) {
-    return al_cons(al_cat("ipa-ret-b-parse: ", al_str(al_tail(pr))), acc);
-  } else {
-    const auto m0 = al_tail(pr);
-    const auto ch = xa_air_sroa_f1_fn(xa_air_opt_licm_st_find_fn(m0, "f1_chain"));
-    const auto hd = xa_air_sroa_tt_clean(xa_air_opt_licm_st_find_fn(m0, "tt_hdr"));
-    const auto lf = xa_air_sroa_tt_clean(xa_air_opt_licm_st_find_fn(m0, "tt_lenf"));
-    const auto f1 = xa_air_ipa_ret_sroa(xa_air_mod_funcs(m0), AlMap{});
-    const auto nt = xa_air_ipa_ret_st_clone(f1, "rmv_nt");
-    const auto v0 = xa_air_verify_mod(m0);
-    const auto v1 = xa_air_verify_mod(
-      xa_air_ipa_ret_st_mod(
-        m0,
-        al_list(xa_air_opt_licm_st_find_fn(m0, "tt_work"), ch, hd, lf)
-      )
-    );
-    const auto v2 = xa_air_verify_mod(xa_air_ipa_ret_st_mod(m0, f1));
-    return xa_append_fast(
-      xa_air_opt_licm_st_fails(
-        al_list(
-          xa_air_opt_licm_st_check((!al_is_null(al_head(v0))), "ipa-ret-b-fixture-verify"),
-          xa_air_opt_licm_st_check(
-            al_equal(xa_air_ipa_ret_st_last_ret(ch), al_list(al_sym("var"), "x")),
-            "ipa-ret-f1-chain75-flattened"
-          ),
-          xa_air_opt_licm_st_check((!al_is_null(al_head(v1))), "ipa-ret-f1-thread-verify"),
-          xa_air_opt_licm_st_check(
-            al_equal(xa_air_ipa_ret_st_target(hd, "bk"), "hd"),
-            "ipa-ret-thread-keeps-loop-header"
-          ),
-          xa_air_opt_licm_st_check(
-            al_equal(xa_air_ipa_ret_st_target(lf, "pa"), "jn"),
-            "ipa-ret-thread-param-fact-use"
-          ),
-          xa_air_opt_licm_st_check(
-            ((!al_is_null(nt)) && (!((xa_air_fn_effects(nt) & xa_air_eff_bit("trap")) == int64_t{0}))),
-            "ipa-ret-clone-trap-effect"
-          ),
-          xa_air_opt_licm_st_check((!al_is_null(al_head(v2))), "ipa-ret-b-out-verify")
-        ),
-        nullptr
-      ),
-      acc
-    );
-  }
-}
-
-/// Module `m0` with its functions replaced by `fs`.
-[[nodiscard]] AlVal xa_air_ipa_ret_st_mod(auto m0, auto fs) {
-  return xa_air_mk_mod(xa_air_mod_name(m0), xa_air_mod_data(m0), fs, xa_air_mod_attrs(m0));
-}
-
-/// First Pass B clone in `fns` whose `ipa-owner` is `owner`, or nil.
-[[nodiscard]] AlVal xa_air_ipa_ret_st_clone(auto fns, auto owner) {
-  if (al_is_null(fns)) {
-    return nullptr;
-  } else if (al_equal(xa_air_v_get_attr(xa_air_fn_attrs(al_head(fns)), "ipa-owner"), al_cons(true, owner))) {
-    return al_head(fns);
-  } else {
-    return xa_air_ipa_ret_st_clone(al_tail(fns), owner);
-  }
-}
-
-/// Return types of the first function of `fns` whose `ipa-owner` attribute is `owner` (a Pass B clone), or nil.
-[[nodiscard]] AlVal xa_air_ipa_ret_st_rets(auto fns, auto owner) {
-  if (al_is_null(fns)) {
-    return nullptr;
-  } else if (al_equal(xa_air_v_get_attr(xa_air_fn_attrs(al_head(fns)), "ipa-owner"), al_cons(true, owner))) {
-    return xa_air_fn_rets(al_head(fns));
-  } else {
-    return xa_air_ipa_ret_st_rets(al_tail(fns), owner);
-  }
-}
-
-/// Runs the return-slot self-test: Pass B over the fixtures (clone lane types, rewritten and kept call sites), SROA
-/// after it (no allocation left in the readers), the threading pipeline on the merged dispatch, and the AIR verifier on
-/// every result. Returns nil on success or a list of failing check names.
-[[nodiscard]] AlVal xa_air_ipa_ret_selftest() {
-  const auto pr = xa_air_parse_str(al_cat("(air-module st_ipa_ret\n", al_cat(xa_air_ipa_ret_st_src_a(), xa_air_ipa_ret_st_src_b())));
-  if (al_truthy(xa_air_err_p(pr))) {
-    return al_list(al_cat("ipa-ret-parse: ", al_str(al_tail(pr))));
-  } else {
-    const auto m0 = al_tail(pr);
-    const auto f1 = xa_air_ipa_ret_sroa(xa_air_mod_funcs(m0), AlMap{});
-    const auto f2 = xa_air_sroa_st_map(f1, nullptr);
-    const auto mb = xa_air_mk_mod(xa_air_mod_name(m0), xa_air_mod_data(m0), f1, xa_air_mod_attrs(m0));
-    const auto m = xa_air_mk_mod(xa_air_mod_name(m0), xa_air_mod_data(m0), f2, xa_air_mod_attrs(m0));
-    const auto tj = xa_air_opt_h_fn_dk(xa_air_opt_licm_st_find_fn(m0, "tt_join"), AlMap{});
-    const auto mt = xa_air_mk_mod(
-      xa_air_mod_name(m0),
-      xa_air_mod_data(m0),
-      al_list(tj),
-      xa_air_mod_attrs(m0)
-    );
-    const auto v0 = xa_air_verify_mod(m0);
-    const auto v1 = xa_air_verify_mod(m);
-    const auto v2 = xa_air_verify_mod(mt);
-    return xa_air_opt_licm_st_fails(
-      al_list(
-        xa_air_opt_licm_st_check((!al_is_null(al_head(v0))), "ipa-ret-fixture-verify"),
-        xa_air_opt_licm_st_check((!al_is_null(al_head(v1))), "ipa-ret-out-verify"),
-        xa_air_opt_licm_st_check(
-          al_equal(xa_air_ipa_ret_st_rets(f1, "rmv_loop"), al_list("f64", "f64")),
-          "ipa-ret-mv-f64-lanes"
-        ),
-        xa_air_opt_licm_st_check(
-          al_equal(xa_air_ipa_ret_st_rets(f1, "rmv_fwd"), al_list("f64", "f64")),
-          "ipa-ret-mv-forwarder"
-        ),
-        xa_air_opt_licm_st_check(
-          ((xa_air_sroa_st_n(m, "use_rmv", "call") == int64_t{1}) &&
-            (xa_air_sroa_st_n(m, "use_rmv", "h.f64.box") == int64_t{0})),
-          "ipa-ret-mv-caller-unboxed"
-        ),
-        xa_air_opt_licm_st_check(
-          al_equal(xa_air_ipa_ret_st_rets(f1, "rv2_loop"), al_list("f64", "f64")),
-          "ipa-ret-raw-f64-lanes"
-        ),
-        xa_air_opt_licm_st_check(
-          (xa_air_sroa_st_n(m, "use_rv2", "l.alloc") == int64_t{0}),
-          "ipa-ret-raw-f64-zero-alloc"
-        ),
-        xa_air_opt_licm_st_check(
-          al_equal(xa_air_ipa_ret_st_rets(f1, "rres_loop"), al_list("val", "val", "f64")),
-          "ipa-ret-mix-lanes"
-        ),
-        xa_air_opt_licm_st_check(
-          ((xa_air_sroa_st_n(mb, "use_rres", "h.vec.new") == int64_t{2}) &&
-            (xa_air_sroa_st_n(mb, "use_rres", "h.eq") == int64_t{1})),
-          "ipa-ret-mix-tag-dispatch"
-        ),
-        xa_air_opt_licm_st_check(
-          (xa_air_sroa_st_n(m, "use_rres", "h.vec.new") == int64_t{0}),
-          "ipa-ret-mix-record-gone"
-        ),
-        xa_air_opt_licm_st_check(
-          ((xa_air_sroa_st_n(mb, "use_rres_esc", "h.vec.new") == int64_t{0}) &&
-            al_eq(xa_air_opt_licm_st_find_fn(mb, "use_rres_esc"), xa_air_opt_licm_st_find_fn(m0, "use_rres_esc"))),
-          "ipa-ret-mix-escape-not-rewritten"
-        ),
-        xa_air_opt_licm_st_check((!al_is_null(al_head(v2))), "ipa-ret-thread-verify"),
-        xa_air_opt_licm_st_check(
-          ((xa_air_sroa_st_n(mt, "tt_join", "h.f64.box") == int64_t{0}) &&
-            (xa_air_sroa_st_n(mt, "tt_join", "h.vec.new") == int64_t{0})),
-          "ipa-ret-thread-box-gone"
-        )
-      ),
-      xa_air_opt_ll_sb_selftest(xa_air_ipa_ret_selftest_b(nullptr))
-    );
-  }
-}
-
-/// AIR-L fixture for Pass E forwarding-block dominance preservation (r13 defined in `fwd` and read in `hot`).
-// local
-[[nodiscard]] AlVal xa_air_opt_sb_st_fwd_src() {
-  return al_cat("(air-module st_sb_fwd\n", "  (func f_sb ((s val ((kind string))) (i val (fix)) (n val (fix)) (f b1)) -> (val)\n", "    (attrs (effects read trap noreturn) loop-opt)\n", "    (block entry ((s val ((kind string))) (i val (fix)) (n val (fix)) (f b1)) (br f chk pre2))\n", "    (block chk () (= (ib i64) (l.val.bits i)) (= (ix i64) (l.sar ib (i 3))) (= (sl i64) (l.load (type i64) s (i 6))) (= (ok b1) (l.ult ix sl)) (br ok pre1 pre2))\n", "    (block pre1 () (= (b8 i8) (l.loadx (type i8) s ix (i 1) (i 14))) (= (bz i64) (l.zext (type i64) b8)) (jump (fwd i)))\n", "    (block pre2 () (jump (fwd n)))\n", "    (block fwd ((r13 val)) (jump (join r13)))\n", "    (block join ((p0 val)) (= (pb i64) (l.val.bits p0)) (= (nb i64) (l.val.bits n)) (= (rc b1) (l.lt pb nb)) (br rc bchk (done p0)))\n", "    (block bchk () (= (px i64) (l.sar pb (i 3))) (= (sl2 i64) (l.load (type i64) s (i 6))) (= (u2 b1) (l.ult px sl2)) (br u2 bload oob))\n", "    (block bload () (= (l8 i8) (l.loadx (type i8) s px (i 1) (i 14))) (= (lz i64) (l.zext (type i64) l8)) (= (ls i64) (l.shl lz (i 3))) (= (eq b1) (l.eq ls (i 472))) (br eq (done p0) hot))\n", "    (block hot () (ret r13))\n", "    (block oob () (attrs cold) (trap (sym bounds)))\n", "    (block done ((rv val)) (ret rv))))\n");
-}
-
-/// AIR-H fixture for Pass C relational `len-of` collision and cycle `div` effect-mask guards.
-// local
-[[nodiscard]] AlVal xa_air_opt_ll_st_guard_src() {
-  return al_cat("(air-module st_ll_guard\n", "  (func leaf_len ((x val ((kind vec))) (n i64)) -> (val)\n", "    (attrs (effects read div) loop-opt)\n", "    (block h ((x val ((kind vec))) (n i64)) (attrs loop-header) (= (c b1) (l.le n (i 0))) (br c done step))\n", "    (block step () (= (n1 i64) (l.sub n (i 1))) (jump (h x n1)))\n", "    (block done () (= (r val) (h.const (i 0)) (facts (len-of x))) (ret r)))\n", "  (func c_lenof ((x val ((kind vec))) (y val ((kind vec)))) -> (val)\n", "    (attrs (effects read trap div) loop-opt)\n", "    (block b0 ((x val ((kind vec))) (y val ((kind vec)))) (= (res val) (call (sym leaf_len) y (i 5)) (facts (len-of x))) (ret res)))\n", "  (func leaf_tot ((n i64)) -> (val)\n", "    (attrs (effects read) total loop-opt)\n", "    (block h ((n i64)) (attrs loop-header) (= (c b1) (l.le n (i 0))) (br c done step))\n", "    (block step () (= (n1 i64) (l.sub n (i 1))) (jump (h n1)))\n", "    (block done () (= (r val) (h.const (i 0))) (ret r)))\n", "  (func c_nodiv () -> (val)\n", "    (attrs (effects read trap) loop-opt)\n", "    (block b0 () (= (res val) (call (sym leaf_tot) (i 3))) (ret res))))\n");
-}
-
-/// Self-test pinning Pass C (`len-of` collision, `div` effect mask) and Pass E (`peel-fwd` dominance).
-// local
-[[nodiscard]] AlVal xa_air_opt_ll_sb_selftest(auto acc) {
-  const auto ps = xa_air_parse_str(xa_air_opt_sb_st_fwd_src());
-  const auto ms = al_if(al_truthy(al_head(ps)), [&]() { return al_tail(ps); }, [&]() { return nullptr; });
-  const auto fs1 = al_if(al_truthy(ms), [&]() { return xa_air_opt_l_str_bypass_fn(al_head(xa_air_mod_funcs(ms))); }, [&]() { return nullptr; });
-  const auto ms1 = [&]() -> AlVal {
-    if (al_truthy(fs1)) {
-      return xa_air_mk_mod(
-        xa_air_mod_name(ms),
-        xa_air_mod_data(ms),
-        al_list(fs1),
-        xa_air_mod_attrs(ms)
-      );
-    } else {
-      return nullptr;
-    }
-  }();
-  const auto pl = xa_air_parse_str(xa_air_opt_ll_st_guard_src());
-  const auto ml = al_if(al_truthy(al_head(pl)), [&]() { return al_tail(pl); }, [&]() { return nullptr; });
-  const auto fl1 = al_if(al_truthy(ml), [&]() { return xa_air_opt_h_inline_leaf_loops_fns(xa_air_mod_funcs(ml), AlMap{}); }, [&]() { return nullptr; });
-  const auto ml1 = al_if(al_truthy(fl1), [&]() { return xa_air_mk_mod(xa_air_mod_name(ml), xa_air_mod_data(ml), fl1, xa_air_mod_attrs(ml)); }, [&]() { return nullptr; });
-  const auto fc1 = al_if(al_truthy(ml1), [&]() { return xa_air_opt_licm_st_find_fn(ml1, "c_lenof"); }, [&]() { return nullptr; });
-  const auto fc2 = al_if(al_truthy(ml1), [&]() { return xa_air_opt_licm_st_find_fn(ml1, "c_nodiv"); }, [&]() { return nullptr; });
-  return xa_air_opt_licm_st_fails(
-    al_list(
-      xa_air_opt_licm_st_check(
-        ((!al_is_null(ms1)) && (!al_is_null(al_head(xa_air_verify_mod(ms1))))),
-        "sb-peel-fwd-dom"
-      ),
-      xa_air_opt_licm_st_check(
-        ((!al_is_null(ml1)) && (!al_is_null(al_head(xa_air_verify_mod(ml1))))),
-        "ll-guard-verify"
-      ),
-      xa_air_opt_licm_st_check(
-        ((!al_is_null(fc1)) && (al_len(xa_air_fn_blocks(fc1)) == int64_t{1})),
-        "ll-lenof-reject"
-      ),
-      xa_air_opt_licm_st_check(
-        ((!al_is_null(fc2)) && (!((xa_air_fn_effects(fc2) & int64_t{64}) == int64_t{0}))),
-        "ll-div-eff-prop"
-      )
-    ),
-    acc
-  );
-}
-
 /// True when block parameters `ps` carry no ownership/allocation-site or relational (`len-of`) fact.
 [[nodiscard]] AlVal xa_air_opt_ll_params_ok_p(auto ps) {
   if (al_is_null(ps)) {
@@ -4732,27 +4435,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_air_opt_ll_args_ok_p(al_tail(cargs), al_tail(cparams), valtbl, blocks);
     } else {
       return nullptr;
-    }
-  }
-}
-
-// local
-[[nodiscard]] AlVal xa_air_opt_ll_rets_cover_p(std::vector<AlVal> cblocks, int64_t b, int64_t nb, auto cvaltbl, auto need_facts) {
-  if (al_is_null(need_facts) || (b >= nb)) {
-    return true;
-  } else {
-    const auto tm = xa_air_blk_term(al_vec_ref(cblocks, b));
-    if ((!al_is_null(tm)) && al_equal(xa_air_opt_licm_opstr(xa_air_term_op(tm)), "ret")) {
-      if (al_truthy(xa_air_opt_ll_facts_cover_p(
-        need_facts,
-        xa_air_opt_ll_arg_facts(al_head(xa_air_term_args(tm)), cvaltbl, cblocks)
-      ))) {
-        return xa_air_opt_ll_rets_cover_p(cblocks, al_fx_add(b, int64_t{1}), nb, cvaltbl, need_facts);
-      } else {
-        return nullptr;
-      }
-    } else {
-      return xa_air_opt_ll_rets_cover_p(cblocks, al_fx_add(b, int64_t{1}), nb, cvaltbl, need_facts);
     }
   }
 }

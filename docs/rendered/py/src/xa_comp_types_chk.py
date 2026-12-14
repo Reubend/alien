@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 103 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 102 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1528,20 +1528,6 @@ def xa_gtyp_build_ft2_norm(ks, ft2, gidx, has_gen, st0, acc):
             hasc = xa_gtyp_list_has_pair_p(ptypes)
             allnil = xa_gtyp_all_any_p(ptypes)
             return xa_gtyp_build_ft2_norm(tail(ks), ft2, gidx, has_gen, st0, map_put(acc, fn, [xa_list_len(ptypes), ptypes, rt, hasc, allnil]))
-
-# Pre-indexes raw signatures once for this checker invocation, including cross-module signatures.
-def xa_gtyp_index_raws(keys, st0, acc):
-    if (keys is None):
-        return acc
-    else:
-        k = head(keys)
-        n = al_len(k)
-        a1 = (
-            xa_sb_put(al_sub(k, 6, n), st0.get(k), acc)
-            if ((n >= 6) and al_truthy(string_eq_at(k, 0, " ?gfn:")))
-            else acc
-        )
-        return xa_gtyp_index_raws(tail(keys), st0, a1)
 
 # Runs postorder return inference and bottom-flag discovery before checking each definition.
 # The sandbox keeps the original order of every charged inference, probe, and body check. A module with generics

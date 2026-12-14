@@ -3,6 +3,8 @@
 ;;; Usage: ./build/alien-run --lib-dir lib tests/multi_target/wasm32_rt_diet_test.aln
 
 ;; Return trimmed stdout of a command or error with its stderr.
+(import testkit :as tk)
+
 (def- wd-exec-ok ((label str) (argv (list str))) -> str !exec
   (let* ((res (sys-exec argv ""))
          (rc (at res 0))
@@ -736,7 +738,7 @@
     (write-file s-ds (wd-diet-seal-src))
     (write-file s-ev (wd-rawair-mod nil))
     (write-file s-rw (wd-rawair-mod t))
-    (wd-exec-ok "diet-neg-air" (list "./build/alien-compiler" "--call" "xa-be-wasm-diet-neg-selftest-cli"))
+    (wd-exec-ok "diet-neg-air" (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-diet-neg-selftest-cli"))
     (wd-check-air-eval s-ev eval-cases)
     (wd-exec-ok "nat-pc" (list "./build/alien" "-O2" "--file" s-pc "--out-elf" (cat dir "/r_pc_nat")))
     (wd-exec-ok "nat-st" (list "./build/alien" "-O2" "--file" s-st "--out-elf" (cat dir "/r_st_nat")))
@@ -761,7 +763,7 @@
       (wd-check-wasm-syms (cat dir "/r_ds_c_o2.wasm")
         (list "rt_wasm_match_adt2" "rt_wasm_vref0" "rt_wasm_vref1" "rt_wasm_chk_sub" "rt_wasm_chk_pair"
               "rt_alloc_vec6_wasm" "rt_alloc_vec7_wasm" "rt_alloc_vec8_wasm"))
-      (wd-exec-ok "w-rawair" (list "./build/alien-compiler" "--call" "xa-be-wasm-sdot-fixture-cli" "--" s-rw (cat dir "/r_raw.wasm") "fp16"))
+      (wd-exec-ok "w-rawair" (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-sdot-fixture-cli" "--" s-rw (cat dir "/r_raw.wasm") "fp16"))
       (wd-run-soundness-engines engines runner dir w-pc w-st w-ff w-cf))))
 
 ;; Execute pconst-wrap, rt-subtypes, ffi-read-bytes, compact-fixes, diet-seal, and raw-AIR parity checks across every JS engine.
@@ -1075,7 +1077,7 @@
     (wd-exec-ok "nat-adt" (list "./build/alien" "--strict-types" "-O2" "--file" s-adt "--out-elf" (cat dir "/r_adt_nat")))
     (wd-exec-ok "w-adt-o1" (list "./build/alien" "--strict-types" "--target" "wasm32-web" "--file" s-adt "--out-obj" (cat dir "/r_adt_o1.wasm")))
     (wd-exec-ok "w-adt-o2" (list "./build/alien" "--strict-types" "--target" "wasm32-web" "--wasm-compact" "--wasm-strip" "-O2" "--file" s-adt "--out-obj" (cat dir "/r_adt_o2.wasm")))
-    (wd-exec-ok "w-dead-sdot" (list "./build/alien-compiler" "--call" "xa-be-wasm-sdot-fixture-cli" "--" air-dead w-dead))
+    (wd-exec-ok "w-dead-sdot" (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-sdot-fixture-cli" "--" air-dead w-dead))
     (let ((want-nb (wd-exec-ok "run-nb-nat" (list (cat dir "/r_nb_nat"))))
           (want-adt (wd-exec-ok "run-adt-nat" (list (cat dir "/r_adt_nat")))))
       (wd-run-track3-engines engines runner dir want-nb want-adt w-dead))))
@@ -1224,7 +1226,7 @@
            (air (cat dir "/r_" nm ".air"))
            (wasm (cat dir "/r_" nm ".wasm")))
       (write-file air (nth 3 f))
-      (wd-exec-ok (cat "w-" nm) (list "./build/alien-compiler" "--call" "xa-be-wasm-sdot-fixture-cli" "--" air wasm "fp16"))
+      (wd-exec-ok (cat "w-" nm) (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-sdot-fixture-cli" "--" air wasm "fp16"))
       (wd-run-lhoist-tlim8-engs engines nm kind want wasm)
       (wd-run-lhoist-tlim8-loop (cdr fs) dir engines))))
 

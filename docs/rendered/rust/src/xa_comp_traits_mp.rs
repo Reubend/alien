@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 237 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 234 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1238,54 +1238,6 @@ pub fn xa_trmp_chk_super_list(sm: Val, info: Val, ctx: Val) -> Val {
     }
 }
 
-/// Tests whether some registered impl target of a trait covers a required tuple structurally (impl variables of
-/// the requiring impl are opaque).
-pub fn xa_trmp_covered_p(req: Val, ips: Val) -> Val {
-    if ips.is_none() {
-        None
-    } else if al_truthy(&(xa_trmp_pats_cover_p(head(head(ips)), req))) {
-        true
-    } else {
-        xa_trmp_covered_p(req, tail(ips))
-    }
-}
-
-/// Tests whether a pattern tuple covers a type tuple position by position.
-pub fn xa_trmp_pats_cover_p(pats: Val, tys: Val) -> Val {
-    if pats.is_none() {
-        tys.is_none()
-    } else if tys.is_none() {
-        None
-    } else if al_eq(head(head(pats)), sym("v")) {
-        xa_trmp_pats_cover_p(tail(pats), tail(tys))
-    } else if al_eq(head(head(pats)), sym("c")) {
-        if (xa_tr_ty_key(nth(1, head(pats))) == xa_tr_ty_key(head(tys))) {
-            xa_trmp_pats_cover_p(tail(pats), tail(tys))
-        } else {
-            None
-        }
-    } else {
-        let ty = head(tys);
-        if pairp(ty) {
-            if al_truthy(&(xa_proper_list_p(ty))) {
-                if (xa_tr_ty_head(ty) == nth(1, head(pats))) {
-                    if (xa_list_len(tail(ty)) == xa_list_len(tail(tail(head(pats))))) {
-                        xa_trmp_pats_cover_p(tail(pats), tail(tys))
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    }
-}
-
 /// Parameterized impl records of a Wave-T15 trait, `((patterns ivars tydisp binds comp targets) ...)`.
 pub fn xa_trmp_pp_of(tlow: Val, ctx: Val) -> Val {
     let h = xa_avl_get(concat("pp:", tlow), ctx);
@@ -1410,11 +1362,6 @@ pub fn xa_trmp_wild_p(ty: Val) -> Val {
             }
         }
     }
-}
-
-/// Element of a list of declared types, or nil past its end.
-pub fn xa_trmp_nth_ty(i: Val, tys: Val) -> Val {
-    xa_nth_safe(i, tys)
 }
 
 /// Declared parameter types of a `((x T) ...)` / `(x ...)` binder list, nil for an untyped one.

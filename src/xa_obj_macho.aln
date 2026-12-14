@@ -42,15 +42,6 @@
     ((fx= ord 3) bss-addr)
     (t (error (cat "xa-obj-macho-emit: invalid section ordinal: " (str ord))))))
 
-;; Push a single unsigned byte onto a reversed byte accumulator.
-(def xa-macho-push-u8 (v acc)
-  (cons (fxand v 255) acc))
-
-;; Push a 16-bit little-endian integer onto a reversed byte accumulator.
-(def xa-macho-push-u16 (v acc)
-  (cons (fxand (fxshr v 8) 255)
-    (cons (fxand v 255) acc)))
-
 ;; Push a 32-bit little-endian integer onto a reversed byte accumulator.
 (def xa-macho-push-u32 (v acc)
   (cons (fxand (fxshr v 24) 255)

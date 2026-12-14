@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 303 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 300 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1208,10 +1208,6 @@ def xa_air_r3_ptw_twins_loop(fns, wm, acc):
 def xa_air_r3_ptw_twins_map(fns):
     return xa_air_r3_ptw_twins_loop(fns, xa_air_r3_ptw_wrap_map(fns, {}), {})
 
-def xa_air_r3ip_pwf_name_p(nm):
-    n = al_len(nm)
-    return (string_eq_at(nm, al_wrap((n - 5)), "__pwf") if (n >= 5) else None)
-
 # local
 def xa_air_r3ip_insts_ok(iv: list[Any], i: int, n: int, top: str):
     if (i >= n):
@@ -1459,10 +1455,6 @@ def xa_air_opt_r2_post_mod_data(fns, mod_data):
         f1 = xa_air_opt_r3_inl_pwf_fns(fns)
         f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data)
         return xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(f2), mod_data)
-
-# Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-def xa_air_opt_r2_post_mod(fns):
-    return xa_air_opt_r2_post_mod_data(fns, None)
 
 # local
 def xa_air_opt_r2_post_mod_loop(fns, acc):
@@ -3205,9 +3197,6 @@ def xa_air_opt_r3_prop_len_ret_fns_data(fns, mod_data):
     ptw_m = xa_air_r3_ptw_twins_map(fns)
     bad0 = tail(xa_air_r3lp_scan_c_fns(fns, {}, dref))
     return xa_air_r3lp_rounds(fns, ptw_m, xa_air_r3lp_collect(fns, ptw_m, bad0, {}, 6), dref, 6)
-
-def xa_air_opt_r3_prop_len_ret_fns(fns):
-    return xa_air_opt_r3_prop_len_ret_fns_data(fns, None)
 
 # local
 def xa_air_r3lp_map_fns(fns, lp_m, acc, chg):

@@ -2456,10 +2456,12 @@
   (if (fx>= i n) (cons (reverse acc) chg)
     (let ((p (vec-ref v i))) (xa-air-r6m-par-unp v (fx+ i 1) n (cons (car p) acc) (or chg (cdr p))))))
 (def- xa-air-r6m-map-fns (fns lp-m acc chg)
-  (if (and (null acc) (fx>= (xa-list-len fns) 8))
-    (let ((rv (pmap-vec xa-air-r6m-par-task (xa-air-r6m-par-mk fns lp-m nil)))) (xa-air-r6m-par-unp rv 0 (vec-len rv) nil nil))
-    (if (null fns) (cons (reverse acc) chg)
-      (let ((r (xa-air-r6m-map-one (car fns) lp-m))) (xa-air-r6m-map-fns (cdr fns) lp-m (cons (car r) acc) (or chg (cdr r)))))))
+  (cond
+    ((and (null acc) (fx>= (xa-list-len fns) 8))
+     (let ((rv (pmap-vec xa-air-r6m-par-task (xa-air-r6m-par-mk fns lp-m nil)))) (xa-air-r6m-par-unp rv 0 (vec-len rv) nil nil)))
+    ((null fns) (cons (reverse acc) chg))
+    (t
+     (let ((r (xa-air-r6m-map-one (car fns) lp-m))) (xa-air-r6m-map-fns (cdr fns) lp-m (cons (car r) acc) (or chg (cdr r)))))))
 
 ;; Extract `(cons base-var c0)` from `a0 = (var v)` where `v = (l.add base-var (i c0))` (`c0 > 0`) or `(cons v 0)`!
 (def- xa-air-r6-r3lp-add-base-c (v def-m)
@@ -2957,9 +2959,6 @@
            (r2 (xa-air-r6m-map-fns f1 lp-m nil nil)))
       (if (and (not (cdr r1)) (not (cdr r2))) f1
         (xa-air-r6m-rounds-data (if (cdr r2) (car r2) f1) ptw-m lp-m dead-m dref (fx- rem 1))))))
-
-(def xa-air-r6m-rounds (fns ptw-m lp-m dead-m (rem i64))
-  (xa-air-r6m-rounds-data fns ptw-m lp-m dead-m (map) rem))
 
 ;; True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 (def xa-air-opt-nonuser-trap-p (top tas)

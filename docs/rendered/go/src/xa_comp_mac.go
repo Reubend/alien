@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 197 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 195 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2593,31 +2593,6 @@ func xaProperListP(xs any) any {
 	}
 }
 
-// Validates generic type parameters on `struct`/`data` headers, rejecting non-symbols, `!`, `/`, builtins, and dups.
-func xaParseTparamsLoop(ps any, nstr any, seen any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else {
-		p := alHead(ps)
-		if (symbolp(p) == nil) {
-			panic(alCat("Type error: invalid type parameter ", alCat(alStr(p), alCat(" in ", nstr))))
-		} else {
-			raw := alStr(p)
-			low := stringDowncase(raw)
-			if (alEqual(alLen(raw), 0) ||
-				alEqual(alAt(raw, 0), 33) ||
-				(stringFind(raw, "/", 0) >= 0) ||
-				alTruthy(xaPrimTypeNameP(low))) {
-				panic(alCat("Type error: invalid type parameter ", alCat(raw, alCat(" in ", nstr))))
-			} else if (!(xaSbHasP(low, seen) == nil)) {
-				panic(alCat("Type error: duplicate type parameter ", alCat(low, alCat(" in ", nstr))))
-			} else {
-				return xaParseTparamsLoop(alTail(ps), nstr, xaAvlPut(low, true, seen), alCons(low, acc))
-			}
-		}
-	}
-}
-
 // Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 // parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 // builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -2668,17 +2643,6 @@ func xaParseTparamsOrdLoop(ps any, nstr any, seen_tp any, seen_eff any, acc any)
 				)
 			}
 		}
-	}
-}
-
-// Keeps only the generic type parameters of an ordered header parameter list.
-func xaHdrTparamsOnly(ps any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else if alEqual(alAt(alHead(ps), 0), 33) {
-		return xaHdrTparamsOnly(alTail(ps), acc)
-	} else {
-		return xaHdrTparamsOnly(alTail(ps), alCons(alHead(ps), acc))
 	}
 }
 

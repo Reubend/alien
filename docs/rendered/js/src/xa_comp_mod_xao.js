@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 173 fns, 0 structs | 19 effectful]
+// [Alien pure view (js) | 172 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2508,17 +2508,6 @@ function xaXaoChkIfitemsGrp(xs, inGrp, grpId, grpT21, seenPre) {
 /** Validate that every XAO interface item is a well-formed `(xif-unit ...)`, `(xif-meta ...)`, `(xif-sig ...)`, or `(xif-ustd ...)` tuple. */
 function xaXaoChkIfitems(xs) {
   return xaXaoChkIfitemsGrp(xs, null, null, null, null);
-}
-
-/** Drops `(xif-unit ...)` boundary items after group validation so downstream consumers see one flat item list. */
-function xaXaoDropUnitItems(xs, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else if (al_truthy(xaXifItemKindP(head(xs), "xif-unit"))) {
-    return xaXaoDropUnitItems(tail(xs), acc);
-  } else {
-    return xaXaoDropUnitItems(tail(xs), cons(head(xs), acc));
-  }
 }
 
 /** Validate and unpack `(externs-alist [interface-items])`, failing closed on trailing forms or malformed items. */

@@ -2,9 +2,17 @@
 ;; Regression for R18-4B `xa-be-x64-pp-hoist-bt-mask` 4-element `op 43` (disp=0) crash
 ;; and R18-3A `xa-air-opt-r18-range-fold-fn` `h.refine` dangling-var AIR verifier failures.
 
-;; Invoke `./build/alien-compiler --call <fn> --args <args>` and return `(rc stdout)`.
+;; Resolve SELFTEST_COMPILER from the environment, defaulting to `./build/alien-compiler-selftest`.
+(def- r18-selftest-bin () -> str !exec
+  (let* ((r (sys-exec (list "printenv" "SELFTEST_COMPILER") ""))
+         (raw (if (fx= (car r) 0) (cadr r) ""))
+         (n (len raw))
+         (v (if (and (fx> n 0) (fx= (at raw (fx- n 1)) 10)) (sub raw 0 (fx- n 1)) raw)))
+    (if (fx> (len v) 0) v "./build/alien-compiler-selftest")))
+
+;; Invoke `$SELFTEST_COMPILER` (default `./build/alien-compiler-selftest`) `--call <fn> --args <args>` -> `(rc stdout)`.
 (def- run-cc ((fn str) (args str)) -> (pair i64 str) !exec
-  (let ((r (sys-exec (list "./build/alien-compiler" "--call" fn "--args" args) "")))
+  (let ((r (sys-exec (list (r18-selftest-bin) "--call" fn "--args" args) "")))
     (cons (car r) (cadr r))))
 
 ;; Check whether `needle` occurs in `hay`.

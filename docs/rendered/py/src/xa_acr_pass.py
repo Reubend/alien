@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 133 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 132 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2602,8 +2602,4 @@ def xa_acr_verify_post_ra_cfg_norm(fn_name, insts, jtbl_map, r15_p):
 # Normalize symbolic and mixed-opcode fixtures before using the numeric verifier (defaults to GS mode).
 def xa_acr_verify_post_ra_cfg_opts(fn_name, ir_list, jtbl_map):
     return xa_acr_verify_post_ra_cfg_norm(fn_name, xa_norm_insts(ir_list), jtbl_map, None)
-
-# Verify post-RA x86-64 machine CFG of one user function using fallback jump-table target discovery.
-def xa_acr_verify_post_ra_cfg(fn_name, ir_list):
-    return xa_acr_verify_post_ra_cfg_opts(fn_name, ir_list, None)
 

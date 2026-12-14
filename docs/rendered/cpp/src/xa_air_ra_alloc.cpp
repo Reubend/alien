@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 263 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 256 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2051,238 +2051,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Build the final spill map with hole/partner reuse enabled (default x86-64/Wasm32 and selftests).
-[[nodiscard]] AlVal xa_air_ra_lx_spill_homes(auto st, auto allow_gc_p) {
-  return xa_air_ra_lx_spill_homes_opt(st, allow_gc_p, true);
-}
-
-/// Unit selftest for hole-aware GC spill reuse, GC/raw isolation, copy-class hull guard, cold eviction, and bucket verifier.
-[[nodiscard]] AlVal xa_air_ra_spill_reuse_selftest() {
-  const auto h0 = std::vector<AlVal>{
-    int64_t{0},
-    "val",
-    int64_t{0},
-    int64_t{50},
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    al_list(al_cons(int64_t{0}, int64_t{10}), al_cons(int64_t{40}, int64_t{50})),
-    nullptr,
-  };
-  const auto h1 = std::vector<AlVal>{
-    int64_t{1},
-    "val",
-    int64_t{15},
-    int64_t{30},
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    al_list(al_cons(int64_t{15}, int64_t{30})),
-    nullptr,
-  };
-  const auto h2 = std::vector<AlVal>{
-    int64_t{2},
-    "i64",
-    int64_t{15},
-    int64_t{30},
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    al_list(al_cons(int64_t{15}, int64_t{30})),
-    nullptr,
-  };
-  const auto r1 = xa_air_ra_lx_spill_homes(
-    std::vector<AlVal>{AlMap{}, nullptr, al_list(h0, h1, h2), nullptr, int64_t{0}},
-    true
-  );
-  const auto c1 = std::vector<AlVal>{
-    int64_t{1},
-    "val",
-    int64_t{20},
-    int64_t{30},
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    al_list(al_cons(int64_t{20}, int64_t{30})),
-    int64_t{0},
-  };
-  const auto c2 = std::vector<AlVal>{
-    int64_t{2},
-    "val",
-    int64_t{15},
-    int64_t{35},
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    al_list(al_cons(int64_t{15}, int64_t{35})),
-    nullptr,
-  };
-  const auto r2 = xa_air_ra_lx_spill_homes(
-    std::vector<AlVal>{AlMap{}, nullptr, al_list(h0, c1, c2), nullptr, int64_t{0}},
-    true
-  );
-  const auto wm90 = al_put(AlMap{}, int64_t{0}, int64_t{90});
-  const auto wm100 = al_put(AlMap{}, int64_t{0}, int64_t{100});
-  const auto e_sh = al_cons(int64_t{29}, al_cons(al_list(al_cons(int64_t{10}, int64_t{29})), std::vector<AlVal>{int64_t{0}, "i64", int64_t{10}, int64_t{29}, nullptr}));
-  const auto e_lg = al_cons(int64_t{209}, al_cons(al_list(al_cons(int64_t{10}, int64_t{209})), std::vector<AlVal>{int64_t{0}, "i64", int64_t{10}, int64_t{209}, nullptr}));
-  const auto e_ptr = al_cons(int64_t{29}, al_cons(al_list(al_cons(int64_t{10}, int64_t{29})), std::vector<AlVal>{int64_t{0}, "ptr", int64_t{10}, int64_t{29}, nullptr}));
-  const auto d_sh = xa_air_ra_evict_one_w(
-    e_sh,
-    int64_t{10},
-    int64_t{500},
-    int64_t{200},
-    int64_t{1000},
-    int64_t{200},
-    wm90
-  );
-  const auto d_lg = xa_air_ra_evict_one_w(
-    e_lg,
-    int64_t{10},
-    int64_t{500},
-    int64_t{200},
-    int64_t{1000},
-    int64_t{200},
-    wm90
-  );
-  const auto d_no = xa_air_ra_evict_one_w(
-    e_sh,
-    int64_t{10},
-    int64_t{500},
-    int64_t{200},
-    int64_t{1000},
-    int64_t{200},
-    wm100
-  );
-  const auto d_pt = xa_air_ra_evict_one_w(
-    e_ptr,
-    int64_t{10},
-    int64_t{500},
-    int64_t{200},
-    int64_t{1000},
-    int64_t{200},
-    wm90
-  );
-  const auto ov = std::vector<AlVal>{
-    int64_t{3},
-    "i64",
-    int64_t{35},
-    int64_t{45},
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    al_list(al_cons(int64_t{35}, int64_t{45})),
-    nullptr,
-  };
-  const auto tc = std::vector<AlVal>{
-    int64_t{4},
-    "i64",
-    int64_t{50},
-    int64_t{60},
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    al_list(al_cons(int64_t{50}, int64_t{60})),
-    nullptr,
-  };
-  return al_list(
-    ((al_at_c<1>(r1) == int64_t{1}) &&
-      (al_at_c<2>(r1) == int64_t{1}) &&
-      al_equal(al_get(al_at_c<0>(r1), int64_t{0}), al_list(al_sym("gc-slot"), int64_t{0})) &&
-      al_equal(al_get(al_at_c<0>(r1), int64_t{1}), al_list(al_sym("gc-slot"), int64_t{0})) &&
-      al_equal(al_get(al_at_c<0>(r1), int64_t{2}), al_list(al_sym("raw-slot"), int64_t{0}))),
-    ((al_at_c<1>(r2) == int64_t{2}) &&
-      (al_at_c<2>(r2) == int64_t{0}) &&
-      al_equal(al_get(al_at_c<0>(r2), int64_t{0}), al_list(al_sym("gc-slot"), int64_t{0})) &&
-      al_equal(al_get(al_at_c<0>(r2), int64_t{1}), al_list(al_sym("gc-slot"), int64_t{0})) &&
-      al_equal(al_get(al_at_c<0>(r2), int64_t{2}), al_list(al_sym("gc-slot"), int64_t{1}))),
-    ((d_lg > int64_t{0}) &&
-      (d_sh > d_lg) &&
-      (d_no == int64_t{-1}) &&
-      (d_pt == int64_t{-1}) &&
-      al_is_null(xa_air_ra_chk_bucket_sorted(
-        al_list(h0, h1),
-        nullptr,
-        sexp(al_sym("raw-slot"), int64_t{0}),
-        AlMap{},
-        nullptr,
-        nullptr
-      )) &&
-      al_is_pair(xa_air_ra_chk_bucket_sorted(
-        al_list(h0, ov),
-        nullptr,
-        sexp(al_sym("raw-slot"), int64_t{0}),
-        AlMap{},
-        nullptr,
-        nullptr
-      )) &&
-      al_is_pair(xa_air_ra_chk_bucket_sorted(
-        al_list(h0, tc),
-        nullptr,
-        sexp(al_sym("raw-slot"), int64_t{0}),
-        AlMap{},
-        nullptr,
-        nullptr
-      )) &&
-      al_is_null(xa_air_ra_chk_bucket_sorted(
-        al_list(h0, tc),
-        nullptr,
-        sexp(al_sym("raw-slot"), int64_t{0}),
-        al_put(AlMap{}, al_cons(int64_t{4}, int64_t{0}), true),
-        nullptr,
-        nullptr
-      )))
-  );
-}
-
 /// Adds `delta` to `vid`'s accumulated spill weight in `wm`.
 [[nodiscard]] AlVal xa_air_ra_w_add(auto vid, auto delta, auto wm) {
   const auto cur = al_get(wm, vid);
@@ -2537,11 +2305,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return int64_t{-1};
     }
   }
-}
-
-/// Computes per-vreg loop-depth-weighted spill costs (dense vector when vid range allows, else map).
-[[nodiscard]] AlVal xa_air_ra_compute_weights(auto order, auto blks, auto vregs) {
-  return xa_air_ra_compute_weights_impl(order, blks, vregs, nullptr);
 }
 
 /// Target-aware spill weights (adds x86-64 cheap pure-immediate `l.add` constant decay on x86-64).
@@ -3060,27 +2823,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       return int64_t{-1};
     }
-  }
-}
-
-/// Linear-scan allocation step honoring must-spill, fixed hints, tied coalescing, edge-copy partners, entry-parameter
-/// preferences, free registers and density eviction, in that order. A `val` live where the integer values outnumber the
-/// registers raws may use inside a loop (xa-air-ra-raw-hot-p) takes pool 9 (root registers first) and accepts only root
-/// registers from its hints, leaving the caller-saved registers to the raws; any other `val` of a raw-copied class
-/// (xa-air-ra-lx-raw-copied) accepts only caller-saved hints, so a root register never spreads to it along an edge copy.
-/// Copies `src[i..n)` into `!vec` `dst`.
-// local
-// !unique: dst: !vec, -> !vec
-[[nodiscard]] std::vector<AlVal> xa_air_ra_copy_uvec(auto src, int64_t i, int64_t n, std::vector<AlVal> dst) {
-  if (i >= n) {
-    return dst;
-  } else {
-    return xa_air_ra_copy_uvec(
-      src,
-      al_fx_add(i, int64_t{1}),
-      n,
-      al_vec_set(dst, i, al_vec_ref(src, i))
-    );
   }
 }
 
@@ -3903,32 +3645,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_i64_vec_make(n, int64_t{-1})
   );
   return xa_air_ra_lx_refill_spills(ord_ivs, cx, st);
-}
-
-/// Drives the linear-scan allocator across all intervals sorted by start position.
-[[nodiscard]] AlVal xa_air_ra_ls_loop(auto sorted_ivs, auto cx, auto st) {
-  if (al_is_null(sorted_ivs)) {
-    return st;
-  } else {
-    return xa_air_ra_ls_loop(
-      al_tail(sorted_ivs),
-      cx,
-      xa_air_ra_ls_step(al_head(sorted_ivs), cx, st)
-    );
-  }
-}
-
-/// Initial linear-scan state for `target` (one empty occupancy list per numbered register) with weight slot `wst`.
-[[nodiscard]] AlVal xa_air_ra_lx_init_st(auto target, auto wst) {
-  const auto n = al_len(xa_air_ra_tgt_reg_names(target));
-  return std::vector<AlVal>{
-    AlMap{},
-    xa_air_list_to_vec(xa_air_ra_lx_nils(n, nullptr)),
-    nullptr,
-    wst,
-    int64_t{0},
-    al_i64_vec_make(n, int64_t{-1}),
-  };
 }
 
 /// A list of `n` nils.
@@ -4914,25 +4630,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_cons(al_list(ae_pos, scrub_locs), acc)
     );
   }
-}
-
-/// Builds the `(ae-pos scrub-locs)` scrub plan for the fast allocator with one exact forward liveness pass per arena exit,
-/// so cold/catch siblings laid out after an exit never suppress its scrubs. All passes share one step budget linear in the
-/// function size (keeping the fallback allocator strictly O(N)); exits left once it runs out use the linear-span check.
-[[nodiscard]] AlVal xa_air_ra_build_scrub_plan_fast(auto ae_list, auto blks, auto ord_rem, auto blk_spans, auto ivs, auto loc_map, auto target, auto steps, auto budget, auto acc) {
-  return xa_air_ra_build_scrub_plan_fast_cs(
-    ae_list,
-    blks,
-    ord_rem,
-    blk_spans,
-    ivs,
-    loc_map,
-    target,
-    AlMap{},
-    steps,
-    budget,
-    acc
-  );
 }
 
 /// Resolve edge-copies on all blocks using loc-map, tagging SIMD slots for class-safe cycle breaking

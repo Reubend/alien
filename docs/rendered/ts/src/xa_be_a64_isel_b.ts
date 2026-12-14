@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 105 fns, 0 structs | 2 effectful]
+// [Alien pure view (ts) | 104 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2816,13 +2816,6 @@ export function xaBeA64FoldTruncImm(v: unknown, wty: unknown): unknown {
   }
 }
 
-/** Main per-instruction AArch64 lowering dispatcher for callers without a pre-decoded opcode. */
-export function xaBeA64LowerInst(ins: unknown, ipos: unknown, airFn: unknown, ctx: unknown, st: unknown): unknown {
-  const opstr = xaBeA64OpStr(xaAirInstOp(ins));
-  const c0 = ((al_len(opstr) > 0n) ? al_at(opstr, 0n) : 0n);
-  return xaBeA64LowerInstOp(ins, ipos, airFn, ctx, st, opstr, c0);
-}
-
 /** Select the private pre-RA packed negative product, preserving the scalar operand and NaN order. */
 // local
 function xaBeA64LowerFmls(ins: unknown, ctx: unknown, st: unknown): unknown {
@@ -3714,9 +3707,10 @@ function xaBeA64LowerInstOpG4(ins: unknown, st: unknown, opstr: unknown, args: u
         const aop = (al_equal(opstr, "l.ffloor") ? sym("frintm-d") : (al_equal(opstr, "l.fceil") ? sym("frintp-d") : sym("frintz-d")));
         const dx = xaBeA64OpFprId(d0Xloc);
         const tx = ((dx >= 0n) ? dx : 30n);
-        const s0 = xaBeA64LoadOpFprTyped(head(args), "f64", tx, locMap, vmap, fr, dataMap, st);
-        const s1 = xaBeA64Emit([aop, tx, tx], s0);
-        return xaBeA64StoreFpr(d0Xloc, tx, fr, s1);
+        const __th_1 = st;
+        const __th_2 = xaBeA64LoadOpFprTyped(head(args), "f64", tx, locMap, vmap, fr, dataMap, __th_1);
+        const __th_3 = xaBeA64Emit([aop, tx, tx], __th_2);
+        return xaBeA64StoreFpr(d0Xloc, tx, fr, __th_3);
       } else if (al_equal(opstr, "l.fma")) {
         return xaBeA64EmitFma(d0Xloc, d0Ty, nth(0n, args), nth(1n, args), nth(2n, args), locMap, vmap, fr, dataMap, st);
       } else if (al_equal(opstr, "l.fmsub")) {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 213 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 
 #include <any>
@@ -8821,11 +8821,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(fns))),
     mod_data
   );
-}
-
-/// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-[[nodiscard]] AlVal xa_air_opt_r4_post_mod(auto fns) {
-  return xa_air_opt_r4_post_mod_data(fns, nullptr);
 }
 
 // local

@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 106 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 90 fns, 0 structs | 0 effectful]
 % effects: pmap=1
 -module(alien_mod).
--export([xa_air_v_stack_arena_depth/2, xa_air_v_stack_catch_frame/1, xa_air_v_stack_catch_arena_depth/1, xa_air_v_check_late_catch_vars/8, xa_air_v_check_late_handler_blk/6, xa_air_v_check_late_handler_insts/9, xa_air_v_push_unvisited/3, xa_air_v_check_late_handler_wl/9, xa_air_v_check_late_handler_reach/8, xa_air_v_step_region_insts/13, xa_air_v_prop_rstack_targets/9, xa_air_v_prop_rstack_handlers/7, xa_air_v_region_depth_loop/9, xa_air_v_kill_arena_above/4, xa_air_v_add_arena_dsts/4, xa_air_v_check_killed_vars/7, xa_air_v_step_arena_insts/13, xa_air_v_merge_arena_vals_loop/4, xa_air_v_arena_vals_eq_loop/3, xa_air_v_arena_vals_eq_p/3, xa_air_v_arena_edge_params/7, xa_air_v_prop_arena_edges/10, xa_air_v_prop_arena_handlers/8, xa_air_v_arena_df_loop/8, xa_air_v_arena_emit_blks/10, xa_air_v_check_unreach_regions/9, xa_air_v_check_regions_cfg/5, xa_air_v_check_regions_ext/4, xa_air_v_check_regions/3, xa_air_v_args_any_in_map_p/2, xa_air_v_inst_defines_heap_ptr_p/2, xa_air_v_heap_ptr_insts/5, xa_air_v_heap_ptr_edge_params/4, xa_air_v_heap_ptr_prop_edges/4, xa_air_v_heap_ptr_fixpoint/6, xa_air_v_compute_heap_ptrs/2, xa_air_v_wb_op_p/1, xa_air_v_wb_val_ops/2, xa_air_v_any_op_is_val_p/2, xa_air_v_check_wb_inst/8, xa_air_v_args_have_young_fact_p/1, xa_air_v_check_young_dsts/11, xa_air_v_step_young_insts/12, xa_air_v_young_edge_params/4, xa_air_v_young_meet_in/6, xa_air_v_blk_has_catch_call_p/3, xa_air_v_young_df_loop/12, xa_air_v_check_young_blk_params/6, xa_air_v_young_emit_blks/11, xa_air_v_check_young_and_wb/10, xa_air_v_check_p1_vars/7, xa_air_v_check_p1_call_ptrs/8, xa_air_v_poison_all/3, xa_air_v_add_ptr_dsts/2, xa_air_v_poison_ptr_dsts/2, xa_air_v_p1_mem_key/0, xa_air_v_p1_stores_ptr_p/3, xa_air_v_p1_run/6, xa_air_v_p1_edge_params/6, xa_air_v_p1_prop_edges/9, xa_air_v_p1_prop_handlers/8, xa_air_v_tailcall_safepoint_p/3, xa_air_v_hdr_kind_tag/1, xa_air_v_hdr_kind_valid_p/1, xa_air_v_hdr_kind_has_val_p/1, xa_air_v_hdr_kind_size_ok_p/2, xa_air_v_hdr_kind_priv_alloc_p/1, xa_air_v_hdr_kind_no_fill_p/1, xa_air_v_hdr_range_hits_val_p/4, xa_air_v_write_base_op/2, xa_air_v_seq_offs/3, xa_air_v_req_init_offsets/1, xa_air_v_check_req_offs/8, xa_air_v_emit_untagged_errs/7, xa_air_v_check_alloc_imm_args/9, xa_air_v_check_untagged_store/11, xa_air_v_step_alloc_insts/14, xa_air_v_alloc_merge_wmap_loop/4, xa_air_v_alloc_wmap_eq_p/2, xa_air_v_alloc_merge_one/2, xa_air_v_alloc_merge_loop/4, xa_air_v_alloc_eq_loop/3, xa_air_v_alloc_eq_p/3, xa_air_v_alloc_edge_params/4, xa_air_v_alloc_prop_edges/7, xa_air_v_alloc_df_loop/11, xa_air_v_alloc_exit_term_p/1, xa_air_v_alloc_emit_blks/13, xa_air_v_seed_ptr_params/3, xa_air_v_check_p1_and_alloc_ext/10, xa_air_v_check_p1_and_alloc/7, xa_air_v_var_consumed_p/4, xa_air_v_check_consumed_vars/9, xa_air_v_inc_use_vars/4, xa_air_v_count_uses_insts/6, xa_air_v_count_fn_uses/5, xa_air_v_step_consume_insts/14, xa_air_v_consume_edge_params/6, xa_air_v_consume_prop/8, xa_air_v_consume_prop_handlers/7, xa_air_v_consume_df_loop/8, xa_air_v_consume_emit_blks/11, xa_air_v_check_consume_uses/6, xa_air_v_check_consume/5]).
+-export([xa_air_v_stack_arena_depth/2, xa_air_v_stack_catch_frame/1, xa_air_v_stack_catch_arena_depth/1, xa_air_v_check_late_catch_vars/8, xa_air_v_check_late_handler_blk/6, xa_air_v_check_late_handler_insts/9, xa_air_v_push_unvisited/3, xa_air_v_check_late_handler_wl/9, xa_air_v_check_late_handler_reach/8, xa_air_v_step_region_insts/13, xa_air_v_prop_rstack_targets/9, xa_air_v_prop_rstack_handlers/7, xa_air_v_region_depth_loop/9, xa_air_v_kill_arena_above/4, xa_air_v_add_arena_dsts/4, xa_air_v_check_killed_vars/7, xa_air_v_step_arena_insts/13, xa_air_v_merge_arena_vals_loop/4, xa_air_v_arena_vals_eq_loop/3, xa_air_v_arena_vals_eq_p/3, xa_air_v_arena_edge_params/7, xa_air_v_prop_arena_edges/10, xa_air_v_prop_arena_handlers/8, xa_air_v_arena_df_loop/8, xa_air_v_arena_emit_blks/10, xa_air_v_check_unreach_regions/9, xa_air_v_check_regions_cfg/5, xa_air_v_args_any_in_map_p/2, xa_air_v_inst_defines_heap_ptr_p/2, xa_air_v_heap_ptr_insts/5, xa_air_v_heap_ptr_edge_params/4, xa_air_v_heap_ptr_prop_edges/4, xa_air_v_heap_ptr_fixpoint/6, xa_air_v_compute_heap_ptrs/2, xa_air_v_wb_op_p/1, xa_air_v_wb_val_ops/2, xa_air_v_any_op_is_val_p/2, xa_air_v_check_wb_inst/8, xa_air_v_args_have_young_fact_p/1, xa_air_v_check_young_dsts/11, xa_air_v_step_young_insts/12, xa_air_v_young_edge_params/4, xa_air_v_young_meet_in/6, xa_air_v_young_df_loop/12, xa_air_v_check_young_blk_params/6, xa_air_v_young_emit_blks/11, xa_air_v_check_young_and_wb/10, xa_air_v_p1_run/6, xa_air_v_tailcall_safepoint_p/3, xa_air_v_hdr_kind_tag/1, xa_air_v_hdr_kind_valid_p/1, xa_air_v_hdr_kind_has_val_p/1, xa_air_v_hdr_kind_size_ok_p/2, xa_air_v_hdr_kind_priv_alloc_p/1, xa_air_v_hdr_kind_no_fill_p/1, xa_air_v_hdr_range_hits_val_p/4, xa_air_v_write_base_op/2, xa_air_v_seq_offs/3, xa_air_v_req_init_offsets/1, xa_air_v_check_req_offs/8, xa_air_v_emit_untagged_errs/7, xa_air_v_check_alloc_imm_args/9, xa_air_v_check_untagged_store/11, xa_air_v_step_alloc_insts/14, xa_air_v_alloc_merge_wmap_loop/4, xa_air_v_alloc_wmap_eq_p/2, xa_air_v_alloc_merge_one/2, xa_air_v_alloc_merge_loop/4, xa_air_v_alloc_eq_loop/3, xa_air_v_alloc_eq_p/3, xa_air_v_alloc_edge_params/4, xa_air_v_alloc_prop_edges/7, xa_air_v_alloc_df_loop/11, xa_air_v_alloc_exit_term_p/1, xa_air_v_alloc_emit_blks/13, xa_air_v_check_p1_and_alloc_ext/10, xa_air_v_var_consumed_p/4, xa_air_v_check_consumed_vars/9, xa_air_v_inc_use_vars/4, xa_air_v_count_uses_insts/6, xa_air_v_count_fn_uses/5, xa_air_v_step_consume_insts/14, xa_air_v_consume_edge_params/6, xa_air_v_consume_prop/8, xa_air_v_consume_prop_handlers/7, xa_air_v_consume_df_loop/8, xa_air_v_consume_emit_blks/11, xa_air_v_check_consume_uses/6]).
 
 %% Counts the number of active arena frames currently nested on a LIFO region stack.
 xa_air_v_stack_arena_depth(Rstk, Acc) ->
@@ -1171,18 +1171,6 @@ xa_air_v_check_regions_cfg(Fn, OrderedVars, CheckArenaP, SuccsM, Errs) ->
 ))
     end.
 
-%% Builds the CFG and runs region verification with optional arena-kill checking.
-xa_air_v_check_regions_ext(Fn, OrderedVars, CheckArenaP, Errs) ->
-    Blocks = xa_air_fn_blocks(Fn),
-    Nb = xa_air_v_nblks(Blocks),
-    Blkidx = xa_air_fn_blkidx(Fn),
-    Cfg = xa_air_v_build_cfg_loop(Blocks, 0, Nb, Blkidx, #{}, #{}, #{}, #{}, #{}),
-    xa_air_v_check_regions_cfg(Fn, OrderedVars, CheckArenaP, al_nth(1, Cfg), Errs).
-
-%% Runs full catch/arena region and arena-kill verification on a function.
-xa_air_v_check_regions(Fn, OrderedVars, Errs) ->
-    xa_air_v_check_regions_ext(Fn, OrderedVars, true, Errs).
-
 %% Tests whether any var operand in an argument list is present in a taint or tracking map.
 xa_air_v_args_any_in_map_p(Args, M) ->
     case (Args =:= nil orelse Args =:= []) of
@@ -1572,18 +1560,6 @@ xa_air_v_young_meet_in(InEdges, Bparams, YoutM, OrderedVars, Acc, HasAny) ->
             end
     end.
 
-%% Tests whether a block's instruction sequence contains any non-tail call instruction.
-xa_air_v_blk_has_catch_call_p(Insts, I, N) ->
-    case (I >= N) of
-        true -> nil;
-        false ->
-            Opstr = al_str(xa_air_inst_op(xa_air_v_inst_at(Insts, I))),
-            case al_truthy(xa_air_v_any_call_op_p(Opstr)) of
-                true -> true;
-                false -> xa_air_v_blk_has_catch_call_p(Insts, al_wrap((I + 1)), N)
-            end
-    end.
-
 %% Forward must-analysis worklist computing provably young entry and exit sets across reachable blocks.
 xa_air_v_young_df_loop(Wl, InWl, Blocks, SuccsM, InEdgesM, YinM, YoutM, Valtbl, Hptrs, FnMap, PrivP, OrderedVars) ->
     case (Wl =:= nil orelse Wl =:= []) of
@@ -1777,119 +1753,6 @@ xa_air_v_check_young_and_wb(Fn, Rpo, RpoNum, SuccsM, InEdgesM, Hptrs, FnMap, Pri
         Errs
     ).
 
-%% Reports Rule P1 violations when an instruction or terminator reads a raw ptr poisoned by a safepoint.
-xa_air_v_check_p1_vars(Vars, Poisoned, EmitP, FnName, BlkName, Src, Errs) ->
-    case ((EmitP =:= nil orelse EmitP =:= []) orelse (Vars =:= nil orelse Vars =:= [])) of
-        true -> Errs;
-        false ->
-            Vn = al_car(Vars),
-            case (not al_truthy(xa_sb_has_p(Vn, Poisoned))) of
-                true -> xa_air_v_check_p1_vars(al_cdr(Vars), Poisoned, EmitP, FnName, BlkName, Src, Errs);
-                false ->
-                    xa_air_v_check_p1_vars(
-                        al_cdr(Vars),
-                        Poisoned,
-                        EmitP,
-                        FnName,
-                        BlkName,
-                        Src,
-                        xa_air_v_push_err(
-                            Errs,
-                            FnName,
-                            BlkName,
-                            Src,
-                            ("Rule P1 violation: ptr " ++ (al_str(Vn) ++ " used after a safepoint"))
-                        )
-                    )
-            end
-    end.
-
-%% Reports Rule P1 violations when a live heap ptr is passed to a safepointing external or closure call.
-xa_air_v_check_p1_call_ptrs(Vars, Defd, EmitP, Opstr, FnName, BlkName, Src, Errs) ->
-    case ((EmitP =:= nil orelse EmitP =:= []) orelse (Vars =:= nil orelse Vars =:= [])) of
-        true -> Errs;
-        false ->
-            Vn = al_car(Vars),
-            case (not al_truthy(xa_sb_has_p(Vn, Defd))) of
-                true -> xa_air_v_check_p1_call_ptrs(al_cdr(Vars), Defd, EmitP, Opstr, FnName, BlkName, Src, Errs);
-                false ->
-                    xa_air_v_check_p1_call_ptrs(
-                        al_cdr(Vars),
-                        Defd,
-                        EmitP,
-                        Opstr,
-                        FnName,
-                        BlkName,
-                        Src,
-                        xa_air_v_push_err(
-                            Errs,
-                            FnName,
-                            BlkName,
-                            Src,
-                            xa_cat4("Rule P1 violation: live heap ptr ", al_str(Vn), " passed to safepointing ", Opstr)
-                        )
-                    )
-            end
-    end.
-
-%% Marks all currently live ptr variables in defd as poisoned upon crossing a GC safepoint.
-xa_air_v_poison_all(Keys, Defd, Poisoned) ->
-    case (Keys =:= nil orelse Keys =:= []) of
-        true -> Poisoned;
-        false ->
-            K = al_car(Keys),
-            case (not al_truthy(xa_sb_has_p(K, Defd))) of
-                true -> xa_air_v_poison_all(al_cdr(Keys), Defd, Poisoned);
-                false -> xa_air_v_poison_all(al_cdr(Keys), Defd, xa_sb_put(K, true, Poisoned))
-            end
-    end.
-
-%% Records newly defined ptr-typed instruction destinations into the live defd set.
-xa_air_v_add_ptr_dsts(Dsts, Defd) ->
-    case (Dsts =:= nil orelse Dsts =:= []) of
-        true -> Defd;
-        false ->
-            D = al_car(Dsts),
-            Nd = case al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(D), "ptr")) of
-                true -> xa_sb_put(xa_air_v_dst_name(D), true, Defd);
-                false -> Defd
-            end,
-            xa_air_v_add_ptr_dsts(al_cdr(Dsts), Nd)
-    end.
-
-%% Propagates safepoint poisoning to ptr destinations derived from already-poisoned operands.
-xa_air_v_poison_ptr_dsts(Dsts, Poisoned) ->
-    case (Dsts =:= nil orelse Dsts =:= []) of
-        true -> Poisoned;
-        false ->
-            D = al_car(Dsts),
-            Np = case al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(D), "ptr")) of
-                true -> xa_sb_put(xa_air_v_dst_name(D), true, Poisoned);
-                false -> Poisoned
-            end,
-            xa_air_v_poison_ptr_dsts(al_cdr(Dsts), Np)
-    end.
-
-%% Rule P1 pseudo-root standing for every memory word that may hold a stored raw ptr: a safepoint poisons it like a
-%% live SSA ptr, and a ptr reloaded from memory afterwards inherits that poison ("(mem)" is never an AIR SSA name).
-xa_air_v_p1_mem_key() ->
-    "(mem)".
-
-%% True when a store or atomic writes a live SSA ptr (a member of `defd`) into memory.
-xa_air_v_p1_stores_ptr_p(Opstr, Args, Defd) ->
-    case al_truthy(xa_air_v_ptr_mem_store_op_p(Opstr)) of
-        true ->
-            begin
-                V = xa_air_v_last_arg(Args),
-                case (xa_air_v_op_tag(V) =:= var) of
-                    true ->
-                        xa_sb_has_p(xa_air_v_op_arg1(V), Defd);
-                    false -> nil
-                end
-            end;
-        false -> nil
-    end.
-
 %% True iff every block in vector `blks[i..n)` already holds vector-form instructions.
 % local
 % -spec xa_air_v_p1_blks_vec_p(any(), integer(), integer()) -> boolean().
@@ -1997,117 +1860,6 @@ xa_air_v_p1_run(Fn, RpoNum, RstackM, FnMap, PrivP, Errs) ->
                     ),
                     xa_air_v_p1_bs_emit(Blocks, 0, Nb, RpoNum, al_nth(0, Df), al_nth(1, Df), al_nth(2, Df), Ctx, Errs)
             end
-    end.
-
-%% Transfers live and poisoned ptr status from CFG edge arguments to successor block parameters.
-xa_air_v_p1_edge_params(ArgOps, Params, Dout, Pout, Dacc, Pacc) ->
-    case ((ArgOps =:= nil orelse ArgOps =:= []) orelse (Params =:= nil orelse Params =:= [])) of
-        true -> al_cons(Dacc, Pacc);
-        false ->
-            Aop = al_car(ArgOps),
-            Pname = xa_air_v_param_name(al_car(Params)),
-            case (xa_air_v_op_tag(Aop) =:= var) of
-                true ->
-                    Anm = xa_air_v_op_arg1(Aop),
-                    D2 = case (not al_truthy(xa_sb_has_p(Anm, Dout))) of
-                        true -> Dacc;
-                        false -> xa_sb_put(Pname, true, Dacc)
-                    end,
-                    P2 = case (not al_truthy(xa_sb_has_p(Anm, Pout))) of
-                        true -> Pacc;
-                        false -> xa_sb_put(Pname, true, Pacc)
-                    end,
-                    xa_air_v_p1_edge_params(al_cdr(ArgOps), al_cdr(Params), Dout, Pout, D2, P2);
-                false -> xa_air_v_p1_edge_params(al_cdr(ArgOps), al_cdr(Params), Dout, Pout, Dacc, Pacc)
-            end
-    end.
-
-%% Propagates Rule P1 defd and poisoned sets along outgoing CFG edges, enqueuing successors on growth.
-xa_air_v_p1_prop_edges(Edges, Dout, Pout, Blocks, DinM, PinM, Wl, InWl, OrderedVars) ->
-    case (Edges =:= nil orelse Edges =:= []) of
-        true -> [DinM, PinM, Wl, InWl];
-        false ->
-            Ed = al_car(Edges),
-            Tb = al_car(Ed),
-            ArgOps = al_nth(1, Ed),
-            Tblk = xa_air_v_blk_at(Blocks, Tb),
-            Tparams = xa_air_blk_params(Tblk),
-            Dclean = xa_air_v_set_del_params(Tparams, Dout),
-            Pclean = xa_air_v_set_del_params(Tparams, Pout),
-            Ep = xa_air_v_p1_edge_params(ArgOps, Tparams, Dout, Pout, Dclean, Pclean),
-            EdgeD = al_car(Ep),
-            EdgeP = al_cdr(Ep),
-            OldDh = xa_sb_get(Tb, DinM),
-            OldPh = xa_sb_get(Tb, PinM),
-            SeenP = (not (OldDh =:= nil orelse OldDh =:= [])),
-            NewD = case (SeenP =:= nil orelse SeenP =:= []) of
-                true -> EdgeD;
-                false -> xa_air_v_set_union(al_cdr(OldDh), EdgeD, OrderedVars)
-            end,
-            NewP = case (SeenP =:= nil orelse SeenP =:= []) of
-                true -> EdgeP;
-                false -> xa_air_v_set_union(al_cdr(OldPh), EdgeP, OrderedVars)
-            end,
-            Changed = case (SeenP =:= nil orelse SeenP =:= []) of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    case xa_air_v_set_grew_p(al_cdr(OldDh), NewD) of
-                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                        _ ->
-                            xa_air_v_set_grew_p(al_cdr(OldPh), NewP)
-                    end
-            end,
-            Wp = case al_truthy(Changed) of
-                true -> xa_air_v_wl_push(Tb, Wl, InWl);
-                false -> al_cons(Wl, InWl)
-            end,
-            xa_air_v_p1_prop_edges(
-                al_cdr(Edges),
-                Dout,
-                Pout,
-                Blocks,
-                xa_sb_put(Tb, NewD, DinM),
-                xa_sb_put(Tb, NewP, PinM),
-                al_car(Wp),
-                al_cdr(Wp),
-                OrderedVars
-            )
-    end.
-
-%% Propagates mid-block catch/call Rule P1 states (with live ptrs poisoned) to handler targets.
-xa_air_v_p1_prop_handlers(Hstates, Blkidx, Blocks, DinM, PinM, Wl, InWl, OrderedVars) ->
-    case (Hstates =:= nil orelse Hstates =:= []) of
-        true -> [DinM, PinM, Wl, InWl];
-        false ->
-            Hs = al_car(Hstates),
-            Raw = al_car(Hs),
-            Hedges = case ((is_list(Raw) andalso Raw =/= []) andalso
-                al_pairp(al_car(Raw)) andalso
-                is_number(al_car(al_car(Raw)))) of
-                true -> Raw;
-                false -> xa_air_v_inst_handler_edges_args(Raw, Blkidx, nil)
-            end,
-            Res = xa_air_v_p1_prop_edges(
-                Hedges,
-                al_nth(1, Hs),
-                al_nth(2, Hs),
-                Blocks,
-                DinM,
-                PinM,
-                Wl,
-                InWl,
-                OrderedVars
-            ),
-            xa_air_v_p1_prop_handlers(
-                al_cdr(Hstates),
-                Blkidx,
-                Blocks,
-                al_car(Res),
-                al_nth(1, Res),
-                al_nth(2, Res),
-                al_nth(3, Res),
-                OrderedVars
-            )
     end.
 
 %% Determines whether a tailcall terminator may trigger GC, honoring callee effects and privileged nogc.
@@ -3333,22 +3085,6 @@ xa_air_v_alloc_emit_blks(Blocks, B, Nb, RpoNum, RstackM, UinM, Valtbl, DataMap, 
             end
     end.
 
-%% Seeds the entry block's Rule P1 live-pointer set with any ptr-typed function or entry-block parameters.
-xa_air_v_seed_ptr_params(Params, Valtbl, Acc) ->
-    case (Params =:= nil orelse Params =:= []) of
-        true -> Acc;
-        false ->
-            P = al_car(Params),
-            Nm = xa_air_v_param_name(P),
-            Ty = xa_air_v_param_type(P),
-            Vty = xa_air_v_val_type(Nm, Valtbl),
-            Nacc = case (al_truthy(xa_air_v_type_is_p(Ty, "ptr")) orelse al_truthy(xa_air_v_type_is_p(Vty, "ptr"))) of
-                true -> xa_sb_put(Nm, true, Acc);
-                false -> Acc
-            end,
-            xa_air_v_seed_ptr_params(al_cdr(Params), Valtbl, Nacc)
-    end.
-
 %% Runs Rule P1 safepoint checking and/or l.alloc -> init -> l.tag verification as gated by flags.
 xa_air_v_check_p1_and_alloc_ext(Fn, RpoNum, RstackM, DataMap, FnMap, PrivP, OrderedVars, DoP1, DoAlloc, Errs) ->
     Blocks = xa_air_fn_blocks(Fn),
@@ -3392,21 +3128,6 @@ xa_air_v_check_p1_and_alloc_ext(Fn, RpoNum, RstackM, DataMap, FnMap, PrivP, Orde
                 E1
             )
     end.
-
-%% Runs both Rule P1 and allocation-lifecycle verification unconditionally on a function.
-xa_air_v_check_p1_and_alloc(Fn, RpoNum, RstackM, FnMap, PrivP, OrderedVars, Errs) ->
-    xa_air_v_check_p1_and_alloc_ext(
-        Fn,
-        RpoNum,
-        RstackM,
-        #{},
-        FnMap,
-        PrivP,
-        OrderedVars,
-        true,
-        true,
-        Errs
-    ).
 
 %% Tests whether an SSA variable or its h.refine root has been consumed by an in-place reuse op.
 xa_air_v_var_consumed_p(Vn, Consumed, Valtbl, Blocks) ->
@@ -3967,14 +3688,6 @@ xa_air_v_check_consume_uses(Fn, RpoNum, RstackM, OrderedVars, UsesM, Errs) ->
         FnName,
         Errs
     ).
-
-%% Counts root SSA uses and runs full consume-on-reuse verification on a function.
-xa_air_v_check_consume(Fn, RpoNum, RstackM, OrderedVars, Errs) ->
-    Blocks = xa_air_fn_blocks(Fn),
-    Nb = xa_air_v_nblks(Blocks),
-    Valtbl = xa_air_fn_valtbl(Fn),
-    UsesM = xa_air_v_count_fn_uses(Blocks, 0, Nb, Valtbl, #{}),
-    xa_air_v_check_consume_uses(Fn, RpoNum, RstackM, OrderedVars, UsesM, Errs).
 
 %% Alien semantics helpers
 

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 149 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 145 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xa_obj_coff_payload_len/1, xa_obj_coff_patch_u32/3, xa_obj_coff_patch_u64/3, xa_obj_coff_push_list_patched/4, xa_obj_coff_push_str_patched/5, xa_obj_coff_push_payload_patched/3, xa_obj_coff_push_name8/2, xa_obj_coff_intern_str/3, xa_obj_coff_push_sym/9, xa_obj_coff_push_aux_sec/4, xa_obj_coff_push_reloc/4, xa_obj_coff_push_fhdr/4, xa_obj_coff_push_shdr/7, xa_obj_coff_has_post_fp_rsp_p/2, xa_obj_coff_pick_fpreg_loop/1, xa_obj_coff_pick_fpreg/1, xa_obj_coff_encode_uop/3, xa_obj_coff_encode_uops_loop/3, xa_obj_coff_push_u16_list/2, xa_obj_coff_uop_offs_ok_p/2, xa_obj_coff_check_unwind/3, xa_obj_coff_build_unwind_loop/6, xa_obj_coff_sec_num/1, xa_obj_coff_sec_sym_idx/1, xa_obj_coff_global_set/2, xa_obj_coff_index_locals/2, xa_obj_coff_filter_locals/3, xa_obj_coff_emit_def_syms/6, xa_obj_coff_emit_ext_syms/6, xa_obj_coff_proc_trelocs/6, xa_obj_coff_proc_drelocs/6, xa_obj_coff_push_relocs_loop/2, xa_obj_coff_push_reloc_tbl/3, xa_obj_coff_reloc_tbl_sz/1, xa_obj_coff_emit/1, xa_obj_coff_qs_routines_ir/0, xa_obj_coff_init_program_ir_qs/3, xa_obj_coff_dw_rels_check/2, xa_obj_coff_emit_dbg/3, xa_be_leaf_has_f64_p/1, xa_be_leaf_count_regs/3, xa_be_leaf_op_var_p/1, xa_be_leaf_op_immi_p/2, xa_be_leaf_op_ty_p/2, xa_be_x64_leaf_ra_tgt_sysv/0, xa_be_x64_leaf_ra_tgt_win64/0, xa_be_x64_leaf_sig_ok_td_p/5, xa_be_x64_leaf_fix_regs_td/4, xa_be_x64_leaf_cnt_i64/2, xa_be_x64_leaf_chk_loop_td/6, xa_be_x64_leaf_chk_nn_args/2, xa_be_x64_leaf_nn_test_rax/4, xa_be_x64_leaf_chk_args_td/3, xa_be_x64_leaf_tag_args_td/6, xa_be_x64_leaf_emit_tramp_td/7, xa_be_x64_leaf_emit_tramp_tags/8, xa_be_x64_leaf_clone_try_tags/4, xa_be_x64_leaf_clone_try/4, xa_be_x64_leaf_tramp_try/4, xa_be_x64_leaf_compile_clone_tags/7, xa_be_x64_leaf_fix_regs_tags/4, xa_be_x64_leaf_pure_def_p/2, xa_be_x64_leaf_r11_dead_wl/4, xa_be_x64_leaf_r11_dead_p/4, xa_be_x64_leaf_compile_clone_opts/8, xa_be_x64_leaf_compile_clone/7, xa_be_a64_leaf_ra_tgt/0, xa_be_a64_leaf_compile_clone_opts/6, xa_be_a64_leaf_compile_clone/5, xa_be_a64_leaf_compile_clone_tags/5, xa_be_leaf_ut_peel/7, xa_be_leaf_ut_reach/5, xa_be_leaf_ut_cfg_ok_p/3, xa_be_leaf_untag_air/3, xa_be_leaf_untag_nnz_air/1, xa_be_x64_leaf_untag_clone_try_ex/4, xa_be_a64_leaf_untag_clone_try/3]).
+-export([xa_obj_coff_payload_len/1, xa_obj_coff_patch_u32/3, xa_obj_coff_patch_u64/3, xa_obj_coff_push_list_patched/4, xa_obj_coff_push_str_patched/5, xa_obj_coff_push_payload_patched/3, xa_obj_coff_push_name8/2, xa_obj_coff_intern_str/3, xa_obj_coff_push_sym/9, xa_obj_coff_push_aux_sec/4, xa_obj_coff_push_reloc/4, xa_obj_coff_push_fhdr/4, xa_obj_coff_push_shdr/7, xa_obj_coff_has_post_fp_rsp_p/2, xa_obj_coff_pick_fpreg_loop/1, xa_obj_coff_pick_fpreg/1, xa_obj_coff_encode_uop/3, xa_obj_coff_encode_uops_loop/3, xa_obj_coff_push_u16_list/2, xa_obj_coff_uop_offs_ok_p/2, xa_obj_coff_check_unwind/3, xa_obj_coff_build_unwind_loop/6, xa_obj_coff_sec_num/1, xa_obj_coff_sec_sym_idx/1, xa_obj_coff_global_set/2, xa_obj_coff_index_locals/2, xa_obj_coff_filter_locals/3, xa_obj_coff_emit_def_syms/6, xa_obj_coff_emit_ext_syms/6, xa_obj_coff_proc_trelocs/6, xa_obj_coff_proc_drelocs/6, xa_obj_coff_push_relocs_loop/2, xa_obj_coff_push_reloc_tbl/3, xa_obj_coff_reloc_tbl_sz/1, xa_obj_coff_emit/1, xa_obj_coff_qs_routines_ir/0, xa_obj_coff_init_program_ir_qs/3, xa_obj_coff_emit_dbg/3, xa_be_leaf_has_f64_p/1, xa_be_leaf_count_regs/3, xa_be_leaf_op_ty_p/2, xa_be_x64_leaf_ra_tgt_sysv/0, xa_be_x64_leaf_ra_tgt_win64/0, xa_be_x64_leaf_sig_ok_td_p/5, xa_be_x64_leaf_fix_regs_td/4, xa_be_x64_leaf_cnt_i64/2, xa_be_x64_leaf_chk_loop_td/6, xa_be_x64_leaf_chk_nn_args/2, xa_be_x64_leaf_nn_test_rax/4, xa_be_x64_leaf_chk_args_td/3, xa_be_x64_leaf_tag_args_td/6, xa_be_x64_leaf_emit_tramp_td/7, xa_be_x64_leaf_emit_tramp_tags/8, xa_be_x64_leaf_clone_try_tags/4, xa_be_x64_leaf_clone_try/4, xa_be_x64_leaf_tramp_try/4, xa_be_x64_leaf_compile_clone_tags/7, xa_be_x64_leaf_fix_regs_tags/4, xa_be_x64_leaf_pure_def_p/2, xa_be_x64_leaf_r11_dead_wl/4, xa_be_x64_leaf_r11_dead_p/4, xa_be_x64_leaf_compile_clone_opts/8, xa_be_x64_leaf_compile_clone/7, xa_be_a64_leaf_ra_tgt/0, xa_be_a64_leaf_compile_clone_opts/6, xa_be_a64_leaf_compile_clone_tags/5, xa_be_leaf_ut_peel/7, xa_be_leaf_ut_reach/5, xa_be_leaf_ut_cfg_ok_p/3, xa_be_leaf_untag_air/3, xa_be_leaf_untag_nnz_air/1, xa_be_x64_leaf_untag_clone_try_ex/4, xa_be_a64_leaf_untag_clone_try/3]).
 
 %% Return byte length of a raw section payload (list of byte ints or binary string).
 xa_obj_coff_payload_len(Payload) ->
@@ -1013,10 +1013,6 @@ xa_obj_coff_proc_dw_rels(Rels, SecSz, PatchM, Acc) ->
             xa_obj_coff_proc_dw_rels(al_cdr(Rels), SecSz, Pm1, al_cons([Off, Sidx, Rtype], Acc))
     end.
 
-%% Public entry point for validating and lowering DWARF relocations `(off ty tgt addend)` against section size `sec-sz`.
-xa_obj_coff_dw_rels_check(Rels, SecSz) ->
-    xa_obj_coff_proc_dw_rels(Rels, SecSz, #{}, nil).
-
 %% Build all 8 DWARF 4 section records for Win64 COFF from assembled `.text`/`.data`, ObjBundle symbols, `-g` spec
 %% and optional `extra` (`#(xdbg-tbl dctx funs ftypes)` for locals, statement lines, inlined frames and structs).
 %% Returns a list of 8 records `(name payload patch-map relocs align-chars)` for `.debug_abbrev`..`.debug_str`.
@@ -1240,17 +1236,6 @@ xa_be_leaf_count_regs(Params, Ng, Nf) ->
             false -> xa_be_leaf_count_regs(al_cdr(Params), al_wrap((Ng + 1)), Nf)
         end
     end.
-
-%% True when AIR operand `o` is `(var name)`.
-xa_be_leaf_op_var_p(O) ->
-    ((is_list(O) andalso O =/= []) andalso
-        (al_car(O) =:= var) andalso
-        al_pairp(al_cdr(O)) andalso
-        is_list(al_nth(1, O))).
-
-%% True when AIR operand `o` is `(imm-i v)`.
-xa_be_leaf_op_immi_p(O, V) ->
-    ((is_list(O) andalso O =/= []) andalso (al_car(O) =:= 'imm-i') andalso (al_nth(1, O) =:= V)).
 
 %% True when AIR operand `o` is `(imm-type ty)`.
 xa_be_leaf_op_ty_p(O, Ty) ->
@@ -2052,10 +2037,6 @@ xa_be_a64_leaf_compile_clone_opts(Lfn, Flbl, CSym, Ps, Rt, UntagP) ->
                     )
             end
     end.
-
-%% Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection.
-xa_be_a64_leaf_compile_clone(Lfn, Flbl, CSym, Ps, Rt) ->
-    xa_be_a64_leaf_compile_clone_opts(Lfn, Flbl, CSym, Ps, Rt, nil).
 
 %% Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers.
 xa_be_a64_leaf_compile_clone_tags(Lfn, Flbl, CSym, Ps, Tags) ->

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 188 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 178 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_h_op_facts/2, xa_air_opt_h_seed_params/2, xa_air_opt_h_all_done_p/2, xa_air_opt_h_inter_preds_fm/3, xa_air_opt_h_inter_preds_chk/3, xa_air_opt_h_edge_param_facts/4, xa_air_opt_h_inter_param_maps/4, xa_air_opt_h_collect_in_param_facts/5, xa_air_opt_h_apply_edge_pfacts/3, xa_air_opt_h_add_carcdr_parents/4, xa_air_opt_h_branch_edge_fact/5, xa_air_opt_h_type_facts/2, xa_air_opt_h_eq_edge_facts/4, xa_air_opt_h_rt_proven_fact/1, xa_air_opt_h_def_proven_fact/2, xa_air_opt_h_chk_key/2, xa_air_opt_h_b1_fold_inst/4, xa_air_opt_h_op_int_const/2, xa_air_opt_h_op_small_const_p/2, xa_air_opt_h_op_shr1_p/2, xa_air_opt_h_inter_sb_loop/4, xa_air_opt_h_inter_sb/2, xa_air_opt_h_inter_preds_meta/3, xa_air_opt_h_fix2_op_p/1, xa_air_opt_h_enrich_consumer/4, xa_air_opt_h_filter_ir_facts/2, xa_air_opt_h_attach_param_facts/4, xa_air_opt_h_has_backedge_p/3, xa_air_opt_h_find_lh_bparams/6, xa_air_opt_h_lh_scan_insts/9, xa_air_opt_h_lh_scan_rpo/11, xa_air_opt_h_filter_pm_loop/3, xa_air_opt_h_lh_update_all/7, xa_air_opt_h_lh_fixpoint/10, xa_air_opt_h_has_handler_in_edge_p/1, xa_air_opt_h_edge_live_p/3, xa_air_opt_h_live_preds/4, xa_air_opt_h_live_in_edges/4, xa_air_opt_h_decided_succ/2, xa_air_opt_h_merge_blks/5, xa_air_opt_h_cfg_loop/8, xa_air_opt_h_any_backedge_p/3, xa_air_opt_h_facts_with_rpo_mv/3, xa_air_opt_h_facts_with_rpo/2, xa_air_opt_h_facts_core/2, xa_air_opt_h_facts/1, xa_air_opt_h_resolve_cval/2, xa_air_opt_h_eval_eq/3, xa_air_opt_h_eval_fx_bin/3, xa_air_opt_h_eval_fx_cmp/3, xa_air_opt_h_eval_gen_arith/3, xa_air_opt_h_cfold_vec_read/3, xa_air_opt_h_cfold_insts/7, xa_air_opt_facts_del_unique/1, xa_air_opt_cfold_term/2, xa_air_opt_h_cfold_rpo_loop/5, xa_air_opt_h_cfold_with_rpo/4, xa_air_opt_h_cfold_core/2, xa_air_opt_h_cfold/1, xa_air_opt_h_dce/1, xa_air_opt_h_inline_fn_forbidden_attr_p/1, xa_air_opt_h_inline_dsts_unique_p/2, xa_air_opt_h_inline_params_ok_p/2, xa_air_opt_h_inline_data_ok_p/2, xa_air_opt_h_inline_leaf_rt_p/1, xa_air_opt_h_inline_dir_call_ok_p/8, xa_air_opt_h_inline_call_rt_ok_p/7, xa_air_opt_h_inline_inst_ok_p/5, xa_air_opt_h_inline_insts_ok_p/7, xa_air_opt_h_inline_term_ok_p/5, xa_air_opt_h_inline_term_refs_valid_p/2, xa_air_opt_h_inline_entry_has_pred_p/4, xa_air_opt_h_inline_dfs_acyclic/4, xa_air_opt_h_inline_acyclic_all_p/5, xa_air_opt_h_inline_acyclic_p/2, xa_air_opt_h_inline_multi_blks_ok_p/11, xa_air_opt_h_inline_callee_ok_p/2, xa_air_opt_h_inline_build_cands_loop/4, xa_air_opt_h_inline_build_cands/3, xa_air_opt_h_inline_args_match_p/3, xa_air_opt_h_inline_dsts_match_p/2, xa_air_opt_h_inline_subst_op/2, xa_air_opt_h_inline_subst_ops/3, xa_air_opt_h_inline_rename_fact/2, xa_air_opt_h_inline_rename_facts/3, xa_air_opt_h_inline_bind_params/9, xa_air_opt_h_inline_rename_dsts/8, xa_air_opt_h_inline_clone_insts/9, xa_air_opt_h_inline_bind_rets/6, xa_air_opt_h_inline_count_insts_blks/4, xa_air_opt_h_inline_seed_bnames/4, xa_air_opt_h_inline_alloc_bnames/6, xa_air_opt_h_inline_rename_bparams/6, xa_air_opt_h_inline_rewrite_blk_ref/3, xa_air_opt_h_inline_rewrite_term_op/3, xa_air_opt_h_inline_rewrite_term_ops/4, xa_air_opt_h_inline_clone_term/5, xa_air_opt_h_inline_tc_fresh_dsts/8, xa_air_opt_h_inline_clone_term_tc/10, xa_air_opt_h_inline_clone_blks_rpo/11, xa_air_opt_h_inline_blk_tc_targets_p/2, xa_air_opt_h_inline_callee_tc_safe_p/4, xa_air_opt_h_inline_clone_blks_rpo_tc/13, xa_air_opt_h_op_proven_fix_p/2, xa_air_opt_h_mkbs/3, xa_air_opt_h_and_bools/3, xa_air_opt_h_ret_args_fix/5, xa_air_opt_h_ret_slot_fix/4, xa_air_opt_h_fn_slot_fix_visit_blks/7, xa_air_opt_h_fn_slot_fix_init/2, xa_air_opt_h_fn_slot_fix_iter/4, xa_air_opt_h_fn_slot_fix_fp/4, xa_air_opt_h_fn_slot_fix_build/1, xa_air_opt_h_inline_mv_slot_facts/3, xa_air_opt_h_inline_post_slot_facts/4, xa_air_opt_h_inline_post_params/3, xa_air_opt_h_inline_insts/24, xa_air_opt_h_inline_rpo_loop/17, xa_air_opt_vec_to_rev_list/4, xa_air_opt_h_inline_append_extra/4, xa_air_opt_h_inline_fn/3, xa_air_opt_h_inline_fns_loop/6, xa_air_opt_h_fn_insts_have_call_p/3, xa_air_opt_h_fn_blk_has_call_site_p/1, xa_air_opt_h_fn_leaf_only_blks/3, xa_air_opt_h_fn_leaf_only_p/1, xa_air_opt_h_tc_devirt_ok_p/2, xa_air_opt_h_tc_devirt_blk/7, xa_air_opt_h_tc_devirt_fn_loop/11, xa_air_opt_h_tc_devirt_fn/2, xa_air_opt_h_tc_devirt_fns_loop/5, xa_air_opt_h_inline_local_fns/2, xa_air_opt_h_known_clo_origin/2, xa_air_opt_h_known_clo_call/3, xa_air_opt_h_known_clo_attrs_p/1, xa_air_opt_h_known_clo_inst/3, xa_air_opt_h_known_clo_term/3, xa_air_opt_h_known_clo_insts/7, xa_air_opt_h_scalar_tail_target/2, xa_air_opt_h_scalar_tail_term/2, xa_air_opt_h_known_clo_blks/6, xa_air_opt_h_known_clo_dead_p/3, xa_air_opt_h_known_clo_live_insts/6, xa_air_opt_h_known_clo_live_blks/6, xa_air_opt_h_known_clo_fn/2, xa_air_opt_h_known_clo_targets/2, xa_air_opt_h_known_clo_fns/3, xa_air_opt_h_known_clo_local/1, xa_air_opt_h_inline_m4b_fns/2, xa_air_opt_h_inline_mod/1, xa_air_opt_h_build_pt_map/4, xa_air_opt_h_passthru_core/1, xa_air_opt_h_pre_blkidx/4, xa_air_opt_h_fn_with_literals/2, xa_air_opt_h_fn/1, xa_air_opt_h_refold/2, xa_air_opt_h_refold_loop/6, xa_air_opt_h_term_folded_p/4, xa_air_opt_h_fns_loop/4, xa_air_opt_h_mod_opts/2, xa_air_opt_h_mod/1]).
+-export([xa_air_opt_h_op_facts/2, xa_air_opt_h_seed_params/2, xa_air_opt_h_all_done_p/2, xa_air_opt_h_inter_preds_fm/3, xa_air_opt_h_inter_preds_chk/3, xa_air_opt_h_edge_param_facts/4, xa_air_opt_h_inter_param_maps/4, xa_air_opt_h_collect_in_param_facts/5, xa_air_opt_h_apply_edge_pfacts/3, xa_air_opt_h_add_carcdr_parents/4, xa_air_opt_h_branch_edge_fact/5, xa_air_opt_h_type_facts/2, xa_air_opt_h_eq_edge_facts/4, xa_air_opt_h_rt_proven_fact/1, xa_air_opt_h_def_proven_fact/2, xa_air_opt_h_chk_key/2, xa_air_opt_h_b1_fold_inst/4, xa_air_opt_h_op_int_const/2, xa_air_opt_h_op_small_const_p/2, xa_air_opt_h_op_shr1_p/2, xa_air_opt_h_inter_preds_meta/3, xa_air_opt_h_fix2_op_p/1, xa_air_opt_h_enrich_consumer/4, xa_air_opt_h_filter_ir_facts/2, xa_air_opt_h_attach_param_facts/4, xa_air_opt_h_has_backedge_p/3, xa_air_opt_h_find_lh_bparams/6, xa_air_opt_h_lh_scan_insts/9, xa_air_opt_h_lh_scan_rpo/11, xa_air_opt_h_filter_pm_loop/3, xa_air_opt_h_lh_update_all/7, xa_air_opt_h_lh_fixpoint/10, xa_air_opt_h_has_handler_in_edge_p/1, xa_air_opt_h_edge_live_p/3, xa_air_opt_h_live_preds/4, xa_air_opt_h_live_in_edges/4, xa_air_opt_h_decided_succ/2, xa_air_opt_h_merge_blks/5, xa_air_opt_h_cfg_loop/8, xa_air_opt_h_any_backedge_p/3, xa_air_opt_h_facts_with_rpo_mv/3, xa_air_opt_h_resolve_cval/2, xa_air_opt_h_eval_eq/3, xa_air_opt_h_eval_fx_bin/3, xa_air_opt_h_eval_fx_cmp/3, xa_air_opt_h_eval_gen_arith/3, xa_air_opt_h_cfold_vec_read/3, xa_air_opt_h_cfold_insts/7, xa_air_opt_facts_del_unique/1, xa_air_opt_cfold_term/2, xa_air_opt_h_cfold_rpo_loop/5, xa_air_opt_h_cfold_with_rpo/4, xa_air_opt_h_cfold_core/2, xa_air_opt_h_cfold/1, xa_air_opt_h_inline_fn_forbidden_attr_p/1, xa_air_opt_h_inline_dsts_unique_p/2, xa_air_opt_h_inline_params_ok_p/2, xa_air_opt_h_inline_data_ok_p/2, xa_air_opt_h_inline_leaf_rt_p/1, xa_air_opt_h_inline_dir_call_ok_p/8, xa_air_opt_h_inline_call_rt_ok_p/7, xa_air_opt_h_inline_inst_ok_p/5, xa_air_opt_h_inline_insts_ok_p/7, xa_air_opt_h_inline_term_ok_p/5, xa_air_opt_h_inline_term_refs_valid_p/2, xa_air_opt_h_inline_entry_has_pred_p/4, xa_air_opt_h_inline_dfs_acyclic/4, xa_air_opt_h_inline_acyclic_all_p/5, xa_air_opt_h_inline_acyclic_p/2, xa_air_opt_h_inline_multi_blks_ok_p/11, xa_air_opt_h_inline_callee_ok_p/2, xa_air_opt_h_inline_build_cands_loop/4, xa_air_opt_h_inline_build_cands/3, xa_air_opt_h_inline_args_match_p/3, xa_air_opt_h_inline_dsts_match_p/2, xa_air_opt_h_inline_subst_op/2, xa_air_opt_h_inline_subst_ops/3, xa_air_opt_h_inline_rename_fact/2, xa_air_opt_h_inline_rename_facts/3, xa_air_opt_h_inline_bind_params/9, xa_air_opt_h_inline_rename_dsts/8, xa_air_opt_h_inline_clone_insts/9, xa_air_opt_h_inline_bind_rets/6, xa_air_opt_h_inline_count_insts_blks/4, xa_air_opt_h_inline_seed_bnames/4, xa_air_opt_h_inline_alloc_bnames/6, xa_air_opt_h_inline_rename_bparams/6, xa_air_opt_h_inline_rewrite_blk_ref/3, xa_air_opt_h_inline_rewrite_term_op/3, xa_air_opt_h_inline_rewrite_term_ops/4, xa_air_opt_h_inline_clone_term/5, xa_air_opt_h_inline_tc_fresh_dsts/8, xa_air_opt_h_inline_clone_term_tc/10, xa_air_opt_h_inline_clone_blks_rpo/11, xa_air_opt_h_inline_blk_tc_targets_p/2, xa_air_opt_h_inline_callee_tc_safe_p/4, xa_air_opt_h_inline_clone_blks_rpo_tc/13, xa_air_opt_h_op_proven_fix_p/2, xa_air_opt_h_mkbs/3, xa_air_opt_h_and_bools/3, xa_air_opt_h_ret_args_fix/5, xa_air_opt_h_ret_slot_fix/4, xa_air_opt_h_fn_slot_fix_visit_blks/7, xa_air_opt_h_fn_slot_fix_init/2, xa_air_opt_h_fn_slot_fix_iter/4, xa_air_opt_h_fn_slot_fix_fp/4, xa_air_opt_h_fn_slot_fix_build/1, xa_air_opt_h_inline_mv_slot_facts/3, xa_air_opt_h_inline_post_slot_facts/4, xa_air_opt_h_inline_post_params/3, xa_air_opt_h_inline_insts/24, xa_air_opt_h_inline_rpo_loop/17, xa_air_opt_vec_to_rev_list/4, xa_air_opt_h_inline_append_extra/4, xa_air_opt_h_inline_fn/3, xa_air_opt_h_inline_fns_loop/6, xa_air_opt_h_fn_insts_have_call_p/3, xa_air_opt_h_fn_blk_has_call_site_p/1, xa_air_opt_h_fn_leaf_only_blks/3, xa_air_opt_h_fn_leaf_only_p/1, xa_air_opt_h_tc_devirt_ok_p/2, xa_air_opt_h_tc_devirt_blk/7, xa_air_opt_h_tc_devirt_fn_loop/11, xa_air_opt_h_tc_devirt_fn/2, xa_air_opt_h_inline_local_fns/2, xa_air_opt_h_known_clo_origin/2, xa_air_opt_h_known_clo_call/3, xa_air_opt_h_known_clo_attrs_p/1, xa_air_opt_h_known_clo_inst/3, xa_air_opt_h_known_clo_term/3, xa_air_opt_h_known_clo_insts/7, xa_air_opt_h_scalar_tail_target/2, xa_air_opt_h_scalar_tail_term/2, xa_air_opt_h_known_clo_blks/6, xa_air_opt_h_known_clo_dead_p/3, xa_air_opt_h_known_clo_live_insts/6, xa_air_opt_h_known_clo_live_blks/6, xa_air_opt_h_known_clo_fn/2, xa_air_opt_h_known_clo_targets/2, xa_air_opt_h_known_clo_local/1, xa_air_opt_h_inline_m4b_fns/2, xa_air_opt_h_inline_mod/1, xa_air_opt_h_build_pt_map/4, xa_air_opt_h_passthru_core/1, xa_air_opt_h_pre_blkidx/4, xa_air_opt_h_fn_with_literals/2, xa_air_opt_h_refold_loop/6, xa_air_opt_h_term_folded_p/4, xa_air_opt_h_fns_loop/4, xa_air_opt_h_mod_opts/2, xa_air_opt_h_mod/1]).
 
 %% Retrieves known facts for an AIR-H operand from the fact-map or directly from immediate tags.
 xa_air_opt_h_op_facts(Opnd, Fm) ->
@@ -643,32 +643,6 @@ xa_air_opt_h_op_shr1_p(Opnd, Shr1M) ->
         true ->
             xa_air_opt_pmap_has_p(Shr1M, xa_air_v_op_arg1(Opnd));
         false -> nil
-    end.
-
-%% Intersects two string-keyed maps, retaining only keys present in both with equal values.
-xa_air_opt_h_inter_sb_loop(Keys, M1, M2, Acc) ->
-    case (Keys =:= nil orelse Keys =:= []) of
-        true -> Acc;
-        false ->
-            K = al_car(Keys),
-            H1 = xa_sb_get(K, M1),
-            H2 = xa_sb_get(K, M2),
-            case ((not (H1 =:= nil orelse H1 =:= [])) andalso
-                (not (H2 =:= nil orelse H2 =:= [])) andalso
-                (al_cdr(H1) =:= al_cdr(H2))) of
-                true -> xa_air_opt_h_inter_sb_loop(al_cdr(Keys), M1, M2, al_put(Acc, K, al_cdr(H1)));
-                false -> xa_air_opt_h_inter_sb_loop(al_cdr(Keys), M1, M2, Acc)
-            end
-    end.
-
-%% Intersects two metadata maps (cint-m or shr1-m) at a CFG join, bailing out above xa-air-opt-join-limit.
-xa_air_opt_h_inter_sb(M1, M2) ->
-    case ((al_len(M1) =:= 0) orelse
-        (al_len(M2) =:= 0) orelse
-        (al_len(M1) > xa_air_opt_join_limit()) orelse
-        (al_len(M2) > xa_air_opt_join_limit())) of
-        true -> #{};
-        false -> xa_air_opt_h_inter_sb_loop(maps:keys(M1), M1, M2, #{})
     end.
 
 %% Intersects (cint-m . shr1-m) fixnum-range metadata pairs across all reachable predecessors.
@@ -2188,10 +2162,6 @@ xa_air_opt_h_facts_with_rpo_mv(Blocks, Blkidx, MvM) ->
         end
     end.
 
-%% Executes AIR-H fact propagation and guard elimination over a block vector and applies deferred substs.
-xa_air_opt_h_facts_with_rpo(Blocks, Blkidx) ->
-    xa_air_opt_h_facts_with_rpo_mv(Blocks, Blkidx, nil).
-
 %% Propagate facts where multiple blocks can contribute incoming facts or exceptional edges.
 % local
 % -spec xa_air_opt_h_facts_multi(any(), any(), integer(), any()) -> any().
@@ -2259,19 +2229,6 @@ xa_air_opt_h_facts_multi(Blocks, Blkidx, Nb, MvM) ->
                 RpoPair
             ];
         false -> [Blocks, nil, RpoPair]
-    end.
-
-%% Runs AIR-H fact propagation over raw block arrays and returns `(blocks . changed-p)`.
-xa_air_opt_h_facts_core(Blocks, Blkidx) ->
-    R = xa_air_opt_h_facts_with_rpo(Blocks, Blkidx),
-    al_cons(al_nth(0, R), al_nth(1, R)).
-
-%% Standalone AIR-H fact-propagation and redundant-check elimination pass on a function.
-xa_air_opt_h_facts(Fn) ->
-    R = xa_air_opt_h_facts_core(xa_air_fn_blocks(Fn), xa_air_fn_blkidx(Fn)),
-    case al_null(al_cdr(R)) of
-        true -> Fn;
-        false -> xa_air_opt_rebuild_fn(Fn, al_car(R))
     end.
 
 %% H-level Constant Folding & Branch Simplification
@@ -2752,11 +2709,6 @@ xa_air_opt_h_cfold(Fn) ->
         true -> Fn;
         false -> xa_air_opt_rebuild_fn(Fn, al_car(R))
     end.
-
-%% H-level DCE & unreachable block pruning
-%% Prunes CFG-unreachable blocks and runs reverse-RPO effect-safe DCE on an AIR-H function.
-xa_air_opt_h_dce(Fn) ->
-    xa_air_opt_dce_fn(xa_air_opt_prune_unreachable(Fn)).
 
 %% Bounded Leaf Inliner at AIR-H
 %% True when `fn` carries a wproof-pinned or finalized attribute that inlining must never inline or mutate.
@@ -5200,26 +5152,6 @@ xa_air_opt_h_tc_devirt_fn(Fn, CandMap) ->
             end
     end.
 
-%% Devirt every function in the module list before the main inliner runs, preserving list identity when unchanged.
-xa_air_opt_h_tc_devirt_fns_loop(Fns, Orig, CandMap, Acc, Chg) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true ->
-            case al_truthy(Chg) of
-                true -> lists:reverse(Acc);
-                false -> Orig
-            end;
-        false ->
-            Fn = al_car(Fns),
-            Nfn = xa_air_opt_h_tc_devirt_fn(Fn, CandMap),
-            xa_air_opt_h_tc_devirt_fns_loop(
-                al_cdr(Fns),
-                Orig,
-                CandMap,
-                al_cons(Nfn, Acc),
-                case Chg of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> (not (Nfn =:= Fn)) end
-            )
-    end.
-
 %% At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
 % local
 xa_air_opt_h_inline_fold_one(Fn) ->
@@ -5554,18 +5486,6 @@ xa_air_opt_h_known_clo_targets(Funcs, Targets) ->
             )
     end.
 
-%% Apply static dispatch before inlining so newly direct calls can also be spliced.
-xa_air_opt_h_known_clo_fns(Funcs, Targets, Acc) ->
-    case (Funcs =:= nil orelse Funcs =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            xa_air_opt_h_known_clo_fns(
-                al_cdr(Funcs),
-                Targets,
-                al_cons(xa_air_opt_h_known_clo_fn(al_car(Funcs), Targets), Acc)
-            )
-    end.
-
 %% Specialize static closures among local AIR-H definitions.
 xa_air_opt_h_known_clo_local(Funcs) ->
     Targets = xa_air_opt_h_known_clo_targets(Funcs, #{}),
@@ -5847,18 +5767,6 @@ xa_air_opt_h_fn_with_literals(Fn, Literals) ->
             false -> Fn
         end
     end.
-
-%% Optimizes an isolated function (after `-O2` SROA) without information about the module's data declarations.
-xa_air_opt_h_fn(Fn) ->
-    xa_air_opt_h_fn_with_literals(xa_air_opt_sroa_fn(Fn), nil).
-
-%% Further AIR-H fact rounds over a CFG that the first round threaded, folded or pruned: a join that lost predecessors
-%% gives its parameters the facts of the remaining edge arguments, so type tests that only now became decidable fold,
-%% and cfold, pruning and DCE drop their dead tag-dispatch blocks (whose header or field loads on a now statically known
-%% kind the AIR verifier rejects). Returns (blocks . changed).
-xa_air_opt_h_refold(Blocks, Blkidx) ->
-    R = xa_air_opt_h_refold_loop(Blocks, Blkidx, al_wrap((al_len(Blocks) + 2)), nil, nil, nil),
-    al_cons(al_nth(0, R), al_nth(1, R)).
 
 %% One refold round (facts, cfold, pruning, DCE), repeated while its cfold turns a `br` into a `jump` (pruning only
 %% follows such a fold): a join that fold strips of a predecessor gets its new facts from the next round's fact pass.

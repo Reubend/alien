@@ -1306,10 +1306,6 @@
                    (xa-o2-f64abi-all-f64-loop rem kenv tenv ftypes stypes funs fn curset))
                   (t nil)))))))))))
 
-;; Verifies every expression in an argument list evaluates to an unboxed `f64` under `$f64` ABI rules.
-(def xa-o2-f64abi-all-f64-p (args kenv tenv ftypes stypes funs fn curset)
-  (xa-o2-f64abi-all-f64-loop args kenv tenv ftypes stypes funs fn curset))
-
 ;; Verifies a vector or struct type is boxed (not a raw-f64/raw-i64 struct) so `vec-ref`/`at` stays
 ;; allocation-free in `$f64` bodies.
 (def xa-o2-f64abi-nonraw-vec-p (at stypes hasraw)
@@ -2175,10 +2171,6 @@
             (i1 (xa-air-mk-inst (list (list t1 "i64")) "l.sar" (list (list 'var t0) (list 'imm-i 3)) nil nil nil)))
        (list (list 'var t1) (cons i1 (cons i0 ex-acc)) (put (put taken t0 t) t1 t))))))
 
-(def- xa-air-r1-lh-rep-nth (xs (i i64) (ti i64) nv acc)
-  (if (null xs) (reverse acc)
-    (xa-air-r1-lh-rep-nth (cdr xs) (fx+ i 1) ti nv (cons (if (fx= i ti) nv (car xs)) acc))))
-
 ;; Rewrite every `blk-ref` to `hnm` for unboxed slot map `rmap` (`pi -> rnm`, `pmap`: `pnm -> rnm`).
 (def- xa-air-r1-lh-unbox-bargs (bargs (i i64) rmap pmap def-m pfx vt taken ex-acc b-acc)
   (if (null bargs) (list (reverse b-acc) ex-acc taken)
@@ -2945,4 +2937,3 @@
 
 (def xa-air-opt-r1-load2-win-fn (fn)
   (if (not (xa-air-opt-loop-enabled-p fn)) fn (xa-air-r1-l2-loop fn 3)))
-

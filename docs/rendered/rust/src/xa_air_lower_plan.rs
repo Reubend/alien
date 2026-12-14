@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 153 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -719,26 +719,6 @@ pub fn xa_air_l_ffi_inline_p(rt_name: Val) -> Val {
                 )
             )
         )
-    )
-}
-
-/// Shared helper: convert the fixnum-sum result `(sum . st)` from `xa-air-l-emit-ffi-addr-guard` into a
-/// cap-ffi-tagged raw foreign pointer; returns `(ptr-var . st)` for the open fast block.
-pub fn xa_air_l_emit_ffi_addr_ptr(gr: Val) -> Val {
-    let addr = xa_air_l_emit1(
-        "ffa",
-        "i64",
-        "l.shr",
-        vec![vec![sym("var"), head(gr)], vec![sym("imm-i"), 3]],
-        tail(gr)
-    );
-    xa_air_l_emit1_attrs(
-        "ffp",
-        "ptr",
-        "l.i64.to.ptr",
-        vec![vec![sym("var"), head(addr)]],
-        vec![vec!["cap", "ffi"]],
-        tail(addr)
     )
 }
 
@@ -2441,11 +2421,6 @@ pub fn xa_air_l_plan_builtin_opts(fn_name: Val, argc: Val, args: Val, env: Val, 
     }
 }
 
-/// Plan a builtin call with `pure-clo-ok` disabled.
-pub fn xa_air_l_plan_builtin(fn_name: Val, argc: Val, args: Val, env: Val, fn_sigs: Val, in_tail: Val, want_mv: Val) -> Val {
-    xa_air_l_plan_builtin_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv, None)
-}
-
 /// Resolve a symbol call following Lisp-1 precedence: `__xa_b_` aliases, lexical bindings (closure call),
 /// user functions, then builtins.
 pub fn xa_air_l_plan_call_opts(fn_name: Val, argc: Val, args: Val, env: Val, fn_sigs: Val, in_tail: Val, want_mv: Val, pure_clo_ok: Val) -> Val {
@@ -2520,11 +2495,6 @@ pub fn xa_air_l_plan_call_opts(fn_name: Val, argc: Val, args: Val, env: Val, fn_
     }
 }
 
-/// Plan a symbol call with `pure-clo-ok` disabled.
-pub fn xa_air_l_plan_call(fn_name: Val, argc: Val, args: Val, env: Val, fn_sigs: Val, in_tail: Val, want_mv: Val) -> Val {
-    xa_air_l_plan_call_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv, None)
-}
-
 /// Lower one `->>` pipeline step by planning the step callee with the threaded value appended as its
 /// final argument.
 pub fn xa_air_l_eval_thread_step(step: Val, last_v: Val, env: Val, in_tail: Val, want_mv: Val, kstk: Val, st: Val) -> Val {
@@ -2548,16 +2518,6 @@ pub fn xa_air_l_eval_thread_step(step: Val, last_v: Val, env: Val, in_tail: Val,
                 xa_air_l_eval_args_last(explicit_args, vec![last_v], env, tag, data, kstk, st)
             }
         }
-    }
-}
-
-/// Push all elements of a list onto an iterative AST scan worklist, optionally pairing each with an extra
-/// tag/context.
-pub fn xa_air_l_push_list_items(xs: Val, item_tag: Val, extra: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_air_l_push_list_items(tail(xs), item_tag, extra, cons((if item_tag.is_none() { head(xs) } else { vec![head(xs), extra] }), acc))
     }
 }
 
@@ -2696,91 +2656,6 @@ pub fn xa_air_l_push_case_bnd(cls: Val, bnd: Val, acc: Val) -> Val {
             xa_air_l_push_case_bnd(tail(cls), bnd, xa_air_l_push_bound_all(tail(cl), bnd, acc))
         }
     }
-}
-
-/// Walk expressions tracking lexical shadowing to find outer mutable-variable keys written by `__xa_setq`.
-pub fn xa_air_l_collect_mkeys_loop(stk: Val, env: Val, seen: Val, acc_rev: Val) -> Val {
-    if stk.is_none() {
-        reverse(acc_rev)
-    } else {
-        let it = head(stk);
-        let rem = tail(stk);
-        let e = nth(0, it);
-        let bnd = nth(1, it);
-        if (!(pairp(e) && al_truthy(&(xa_air_proper_list_p(e))))) {
-            xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev)
-        } else if (!symbolp(head(e))) {
-            xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(e, bnd, rem), env, seen, acc_rev)
-        } else {
-            let hn = symbol_to_string(head(e));
-            let args = tail(e);
-            if ((hn == "quote") || (hn == "lambda") || (hn == "__xa_vec_lit")) {
-                xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev)
-            } else if (hn == "__xa_setq") {
-                let nm = (if (pairp(args) && symbolp(head(args))) { symbol_to_string(head(args)) } else { None });
-                let vh = if ((!nm.is_none()) && (xa_sb_has_p(nm, bnd)).is_none()) {
-                    xa_sb_get_val(nm, env)
-                } else {
-                    None
-                };
-                let mkey = (if (pairp(vh) && al_eq(head(vh), sym("mut"))) { nth(1, vh) } else { None });
-                let add_p = ((!mkey.is_none()) && (xa_sb_has_p(mkey, seen)).is_none());
-                let nseen = (if al_truthy(&(add_p)) { xa_sb_put(mkey, true, seen) } else { seen });
-                let nacc = (if al_truthy(&(add_p)) { cons(mkey, acc_rev) } else { acc_rev });
-                let nstk = (if pairp(tail(args)) { cons(vec![nth(1, args), bnd], rem) } else { rem });
-                xa_air_l_collect_mkeys_loop(nstk, env, nseen, nacc)
-            } else if ((hn == "let") || (hn == "let*")) {
-                if (args.is_none() || (!al_truthy(&(xa_air_proper_list_p(head(args)))))) {
-                    xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev)
-                } else {
-                    let seq_p = (hn == "let*");
-                    let pr = xa_air_l_push_let_bnd(head(args), seq_p, bnd, rem);
-                    let nbnd = (if al_truthy(&(seq_p)) { head(pr) } else { xa_air_l_bind_let_names(head(args), bnd) });
-                    xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(tail(args), nbnd, tail(pr)), env, seen, acc_rev)
-                }
-            } else if ((hn == "mv-let") || (hn == "bind")) {
-                if (args.is_none() || tail(args).is_none() || (!al_truthy(&(xa_air_proper_list_p(head(args)))))) {
-                    xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev)
-                } else {
-                    let nbnd = xa_air_l_bind_sym_names(head(args), bnd);
-                    let s1 = cons(vec![nth(1, args), bnd], rem);
-                    xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(tail(tail(args)), nbnd, s1), env, seen, acc_rev)
-                }
-            } else if (hn == "case") {
-                let nstk = if pairp(args) {
-                    cons(vec![head(args), bnd], xa_air_l_push_case_bnd(tail(args), bnd, rem))
-                } else {
-                    rem
-                };
-                xa_air_l_collect_mkeys_loop(nstk, env, seen, acc_rev)
-            } else if (hn == "cond") {
-                xa_air_l_collect_mkeys_loop(xa_air_l_push_cond_bnd(args, bnd, rem), env, seen, acc_rev)
-            } else {
-                xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(args, bnd, rem), env, seen, acc_rev)
-            }
-        }
-    }
-}
-
-/// Deduplicate and append mutable-variable keys while preserving first-seen order.
-pub fn xa_air_l_union_mkeys_loop(xs: Val, seen: Val, acc_rev: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc_rev)
-    } else {
-        let k = head(xs);
-        if al_truthy(&(xa_sb_has_p(k, seen))) {
-            xa_air_l_union_mkeys_loop(tail(xs), seen, acc_rev)
-        } else {
-            xa_air_l_union_mkeys_loop(tail(xs), xa_sb_put(k, true, seen), cons(k, acc_rev))
-        }
-    }
-}
-
-/// Collect the ordered union of outer mutable-variable keys and any keys mutated within a list of expressions.
-pub fn xa_air_l_collect_setq_mkeys(exprs: Val, env: Val, outer_mkeys: Val) -> Val {
-    let init_stk = xa_air_l_push_bound_all(exprs, HashMap::new(), None);
-    let found = xa_air_l_collect_mkeys_loop(init_stk, env, HashMap::new(), None);
-    xa_air_l_union_mkeys_loop(found, HashMap::new(), reverse(xa_air_l_union_mkeys_loop(outer_mkeys, HashMap::new(), None)))
 }
 
 /// Queue `->>` step symbols and subexpressions paired with the current lexical bound-name set for

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 188 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2864,11 +2864,6 @@ pub fn xa_gtyp_mk_or_fin_k(rs: Val, optp: Val, inf: Val) -> Val {
             u
         }
     }
-}
-
-/// Finalizes canonicalized declared union members into `T`, `("or" ms)`, or their nullable `("?" ...)` wrapper.
-pub fn xa_gtyp_mk_or_fin(rs: Val, optp: Val) -> Val {
-    xa_gtyp_mk_or_fin_k(rs, optp, None)
 }
 
 /// Maximum member count of one canonical closed union; it bounds the member-by-member search the unifier

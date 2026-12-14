@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 163 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 152 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -39,34 +39,6 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# Emit prologue, entry parameter setup, and lowered hot+cold blocks into one AArch64 IR list.
-def xa_be_a64_blk_has_fp_get_p(insts, i, n):
-    if (i >= n):
-        return None
-    elif al_truthy((
-        lambda op:
-            (al_eq(op, sym("l.fp.get")) or al_equal(op, "l.fp.get"))
-    )(xa_air_inst_op(xa_air_v_inst_at(insts, i)))):
-        return True
-    else:
-        return xa_be_a64_blk_has_fp_get_p(insts, al_wrap((i + 1)), n)
-
-# Scan all blocks of a function to report `(has-switch-p . has-fp-get-p)`.
-def xa_be_a64_fn_has_jtbl_or_fp_p(blks, i, n, has_sw, has_fp):
-    if (i >= n):
-        return cons(has_sw, has_fp)
-    else:
-        blk = xa_air_v_blk_at(blks, i)
-        tm = xa_air_blk_term(blk)
-        sw1 = (
-            has_sw
-            if al_truthy(has_sw)
-            else (al_bool((not (tm is None))) and al_equal(xa_be_a64_op_str(xa_air_term_op(tm)), "switch"))
-        )
-        insts = xa_air_blk_insts(blk)
-        fp1 = (has_fp if al_truthy(has_fp) else xa_be_a64_blk_has_fp_get_p(insts, 0, xa_air_v_ninsts(insts)))
-        return xa_be_a64_fn_has_jtbl_or_fp_p(blks, al_wrap((i + 1)), n, sw1, fp1)
 
 # Check whether an AArch64 IR instruction accesses frame-pointer (`x29`) offsets below `limit` (or computes dynamic `x29` offsets).
 def xa_be_a64_ins_fp_below_p(ins, limit):
@@ -236,134 +208,6 @@ def xa_be_a64_count_gpr_args_fast(args, g, valtbl):
 # Compute the 8-bit GPR argument register mask `((1 << min(g, 8)) - 1)` for a call's argument operands.
 def xa_be_a64_args_gpr_mask(args, valtbl):
     return al_wrap((al_wrap((1 << (xa_be_a64_count_gpr_args_fast(args, 0, valtbl) & 63))) - 1))
-
-# Single-pass per-block scanner collecting vreg use counts, frame staging/call/fp flags, and exact callee GPR masks.
-def xa_be_a64_scan_blk_all(insts, i, n, valtbl, fn_lbl_map, mx, hc, hfp, umap, cmap):
-    if (i >= n):
-        return [mx, hc, hfp, umap, cmap]
-    else:
-        ins = xa_air_v_inst_at(insts, i)
-        args = xa_air_inst_args(ins)
-        umap1 = xa_be_a64_count_ops_wl(args, umap)
-        op = xa_be_a64_op_str(xa_air_inst_op(ins))
-        c0 = (al_at(op, 0) if (al_len(op) > 0) else 0)
-        if al_num_eq(c0, 108):
-            c2 = (al_at(op, 2) if (al_len(op) > 2) else 0)
-            if (al_num_eq(c2, 97) and al_equal(op, "l.alloc")):
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, True, hfp, umap1, xa_be_a64_call_use_put(cmap, "rt_alloc", 1))
-            elif (al_num_eq(c2, 97) and al_equal(op, "l.alloc.fill")):
-                cm1 = xa_be_a64_call_use_put(xa_be_a64_call_use_put(cmap, "rt_alloc", 1), "rt_rem_slot", 3)
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, 1), True, hfp, umap1, cm1)
-            elif (al_num_eq(c2, 115) and al_equal(op, "l.store.wb")):
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, True, hfp, umap1, xa_be_a64_call_use_put(cmap, "rt_rem_slot", 3))
-            elif (al_num_eq(c2, 109) and al_equal(op, "l.memset")):
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, True, hfp, umap1, cmap)
-            elif (al_num_eq(c2, 102) and al_equal(op, "l.fp.get")):
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, True, umap1, cmap)
-            else:
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-        elif al_num_eq(c0, 99):
-            if (al_equal(op, "call") or al_equal(op, "call.u")):
-                flbl = xa_be_a64_fn_lbl(xa_air_v_callee_name(args), fn_lbl_map)
-                cm1 = xa_be_a64_call_use_put(cmap, flbl, xa_be_a64_args_gpr_mask(tail(args), valtbl))
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, True, hfp, umap1, cm1)
-            elif (al_equal(op, "call.ext") or al_equal(op, "call.ext.raw")):
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, True, hfp, umap1, cmap)
-            elif al_equal(op, "call.rt"):
-                rt_name = xa_air_v_callee_name(args)
-                var_p = (xa_be_a64_rt_variadic_p(rt_name) if stringp(rt_name) else None)
-                need = (xa_be_a64_max2(0, al_wrap((xa_list_len(args) - 1))) if al_truthy(var_p) else 0)
-                cm1 = (
-                    xa_be_a64_call_use_put(cmap, rt_name, (3 if al_truthy(var_p) else xa_be_a64_args_gpr_mask(tail(args), valtbl)))
-                    if stringp(rt_name)
-                    else cmap
-                )
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, need), True, hfp, umap1, cm1)
-            elif al_equal(op, "call.clo"):
-                need = xa_be_a64_max2(0, al_wrap((xa_list_len(args) - 1)))
-                cm1 = xa_be_a64_call_use_put(cmap, "rt_call_clo", 7)
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, need), True, hfp, umap1, cm1)
-            else:
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-        elif al_num_eq(c0, 104):
-            if al_equal(op, "h.mv.call"):
-                need = xa_be_a64_max2(0, al_wrap((xa_list_len(args) - 1)))
-                cm1 = xa_be_a64_call_use_put(cmap, "rt_call_clo", 7)
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, need), True, hfp, umap1, cm1)
-            elif al_equal(op, "h.arena.enter"):
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, True, hfp, umap1, xa_be_a64_call_use_put(cmap, "rt_arena_enter", 0))
-            elif al_equal(op, "h.arena.exit"):
-                mv_p = al_bool((xa_list_len(xa_air_inst_dsts(ins)) > 1))
-                need = (xa_list_len(args) if al_truthy(mv_p) else 0)
-                cm1 = xa_be_a64_call_use_put(cmap, ("rt_arena_exit_mv" if al_truthy(mv_p) else "rt_arena_exit"), (0 if al_truthy(mv_p) else 1))
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, need), True, hfp, umap1, cm1)
-            elif al_equal(op, "h.clo.new"):
-                na = xa_list_len(args)
-                if (na > 1):
-                    cm1 = xa_be_a64_call_use_put(xa_be_a64_call_use_put(cmap, "rt_alloc_clo", 15), "rt_rem_slot", 3)
-                    return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx, na), True, hfp, umap1, cm1)
-                else:
-                    return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-            elif al_equal(op, "h.catch.enter"):
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, True, hfp, umap1, cmap)
-            else:
-                return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-        else:
-            return xa_be_a64_scan_blk_all(insts, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx, hc, hfp, umap1, cmap)
-
-# Single-pass function scanner returning `(list (list max-stage has-call has-sw has-fp) use-cnt-m call-use-m)`.
-def xa_be_a64_scan_fn_all(blks, i, n, valtbl, fn_lbl_map, mx, hc, hsw, hfp, umap, cmap):
-    if (i >= n):
-        return [[mx, hc, hsw, hfp], umap, cmap]
-    else:
-        blk = xa_air_v_blk_at(blks, i)
-        insts = xa_air_blk_insts(blk)
-        r1 = xa_be_a64_scan_blk_all(insts, 0, xa_air_v_ninsts(insts), valtbl, fn_lbl_map, mx, hc, hfp, umap, cmap)
-        mx1 = nth(0, r1)
-        hc1 = nth(1, r1)
-        hfp1 = nth(2, r1)
-        um1 = nth(3, r1)
-        cm1 = nth(4, r1)
-        term = xa_air_blk_term(blk)
-        if (term is None):
-            return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, hsw, hfp1, um1, cm1)
-        else:
-            targs = xa_air_term_args(term)
-            um2 = xa_be_a64_count_ops_wl(targs, um1)
-            tm_op = xa_be_a64_op_str(xa_air_term_op(term))
-            tc0 = (al_at(tm_op, 0) if (al_len(tm_op) > 0) else 0)
-            if al_num_eq(tc0, 116):
-                if (al_equal(tm_op, "tailcall") or al_equal(tm_op, "tailcall.u")):
-                    flbl = xa_be_a64_fn_lbl(xa_air_v_callee_name(targs), fn_lbl_map)
-                    cm2 = xa_be_a64_call_use_put(cm1, flbl, xa_be_a64_args_gpr_mask(tail(targs), valtbl))
-                    return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, hsw, hfp1, um2, cm2)
-                elif al_equal(tm_op, "tailcall.clo"):
-                    tneed = xa_be_a64_max2(0, al_wrap((xa_list_len(targs) - 1)))
-                    cm2 = xa_be_a64_call_use_put(cm1, "rt_call_clo", 7)
-                    return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx1, tneed), True, hsw, hfp1, um2, cm2)
-                elif al_equal(tm_op, "tailcall.rt"):
-                    rt_name = xa_air_v_callee_name(targs)
-                    var_p = (xa_be_a64_rt_variadic_p(rt_name) if stringp(rt_name) else None)
-                    tneed = (xa_be_a64_max2(0, al_wrap((xa_list_len(targs) - 1))) if al_truthy(var_p) else 0)
-                    cm2 = (
-                        xa_be_a64_call_use_put(cm1, rt_name, (3 if al_truthy(var_p) else xa_be_a64_args_gpr_mask(tail(targs), valtbl)))
-                        if stringp(rt_name)
-                        else cm1
-                    )
-                    return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx1, tneed), True, hsw, hfp1, um2, cm2)
-                elif al_equal(tm_op, "trap"):
-                    user_p = (pairp(targs) and al_equal(xa_be_a64_op_str(xa_air_v_op_arg1(head(targs))), "user"))
-                    tneed = (xa_be_a64_max2(0, al_wrap((xa_list_len(targs) - 1))) if al_truthy(user_p) else 0)
-                    cm2 = (xa_be_a64_call_use_put(cm1, "rt_b_error", 3) if al_truthy(user_p) else cm1)
-                    return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, xa_be_a64_max2(mx1, tneed), (hc1 if al_truthy(hc1) else user_p), hsw, hfp1, um2, cm2)
-                else:
-                    return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, hsw, hfp1, um2, cm1)
-            elif (al_num_eq(tc0, 115) and al_equal(tm_op, "switch")):
-                return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, True, hfp1, um2, cm1)
-            elif (al_num_eq(tc0, 104) and al_equal(tm_op, "h.catch-ret")):
-                return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, True, hsw, hfp1, um2, xa_be_a64_call_use_put(cm1, "rt_arena_unwind_to", 3))
-            else:
-                return xa_be_a64_scan_fn_all(blks, al_wrap((i + 1)), n, valtbl, fn_lbl_map, mx1, hc1, hsw, hfp1, um2, cm1)
 
 # Scan `ir` for every `[x29, #off]` stack slot read and candidate non-GC store offsets; returns `'bail` if `x29` escapes.
 def xa_be_a64_dss_scan(xs, gc_floor, safe_slot_min, used_m, cands):
@@ -708,10 +552,6 @@ def xa_be_a64_rcs_split_blks_ex(xs, bid, cur_rev, cur_nonlbl, seen_clr, buse, bd
             bdef1 = (bdef | d)
             sc1 = (al_equal(nth(1, ins), 31) if (al_eq(op, sym("str-x")) and al_equal(nth(2, ins), 28) and al_equal(nth(3, ins), 224)) else (None if (al_eq(op, sym("bl")) or al_eq(op, sym("blr"))) else seen_clr))
             return xa_be_a64_rcs_split_blks_ex(r1, bid, cons(ins, cur_rev), True, sc1, buse1, bdef1, cs_mask, call_use_m, raw_mv_p, lbl_m, acc)
-
-# Legacy wrapper for `xa-be-a64-rcs-split-blks-ex` (`raw-mv-p = nil`).
-def xa_be_a64_rcs_split_blks(xs, bid, cur_rev, cur_nonlbl, seen_clr, buse, bdef, cs_mask, call_use_m, lbl_m, acc):
-    return xa_be_a64_rcs_split_blks_ex(xs, bid, cur_rev, cur_nonlbl, seen_clr, buse, bdef, cs_mask, call_use_m, None, lbl_m, acc)
 
 # Compute block `live-out` for callee-saved interference (masking out `cs-mask` on external tailcall exits).
 def xa_be_a64_rcs_blk_live_out(succ_lbls, exit_live, ft_p, next_bid, lbl_m, lin_m, cs_mask, call_use_m):
@@ -1973,10 +1813,6 @@ def xa_be_a64_remap_callee_saved_ex(ir0, fr, clo_self_vids, has_fp_get_p, call_u
                                 else:
                                     return ir_rw
 
-# Legacy wrapper for `xa-be-a64-remap-callee-saved-ex` (`raw-mv-p = nil`).
-def xa_be_a64_remap_callee_saved(ir, fr, clo_self_vids, has_fp_get_p, call_use_m):
-    return xa_be_a64_remap_callee_saved_ex(ir, fr, clo_self_vids, has_fp_get_p, call_use_m, None)
-
 # Recognize a v31 pair store used only immediately after the canonical prologue's nil broadcast.
 def xa_be_a64_sw_nil_quad_p(ins):
     return (
@@ -2328,10 +2164,6 @@ def xa_be_a64_sw_cs_reads_ok_r6(rmask, cs_copy_m, ren_m, r):
         return None
     else:
         return xa_be_a64_sw_cs_reads_ok_r6(rmask, cs_copy_m, ren_m, al_wrap((r + 1)))
-
-# Check that every bit set in `rmask` within `x19..x25` (`66584576`) has a sunk copy in `cs-copy-m`.
-def xa_be_a64_sw_cs_reads_ok_p(rmask, cs_copy_m, r):
-    return xa_be_a64_sw_cs_reads_ok_r6(rmask, cs_copy_m, None, r)
 
 # Pick the first free guaranteed-dead entry scratch GPR from `pool` (`10..15, 8`) not set in `used-m`.
 def xa_be_a64_sw_pick_ren(pool, used_m):
@@ -2823,20 +2655,6 @@ def xa_be_a64_sw_subst_body_r6(body, cs_copy_m, ren_m, written, forbid_wm, def16
                 else:
                     return xa_be_a64_sw_subst_body_r6(tail(body), cs_copy_m, rm1, (written | wm), forbid_wm, d1617, cons(rw, acc))
 
-# Forward-substitute `cs-copy-m` into a pure body while enforcing `forbid-wm` and `def1617` (compatibility wrapper).
-def xa_be_a64_sw_subst_body_ex(body, cs_copy_m, written, forbid_wm, def1617, acc):
-    r = xa_be_a64_sw_subst_body_r6(body, cs_copy_m, None, written, forbid_wm, def1617, acc)
-    return [nth(0, r), nth(1, r), nth(2, r), nth(3, r)]
-
-# Forward-substitute `(cs-copy-m, ren-m)` into a clean exit body.
-def xa_be_a64_sw_subst_exit_body(body, cs_copy_m, written, def1617, acc):
-    r = xa_be_a64_sw_subst_body_r6(body, cs_copy_m, None, written, 536608768, def1617, acc)
-    return cons(nth(0, r), nth(1, r))
-
-# Verify no `cs` register in `19..25` read by `rmask` maps to a source register already overwritten in `written`.
-def xa_be_a64_sw_cs_srcs_unclob_p(rmask, cs_copy_m, written, r):
-    return xa_be_a64_sw_srcs_unclob_r6(rmask, cs_copy_m, None, written, r)
-
 # Build a flat direct exit stub instruction list for `'ret`/`'tail`/`'trap` under `(cs-copy-m, ren-m, written, def1617)`.
 # Protects live renamed temp registers in `ren-m` and restores any remaining renamed `x0..x7` before exiting.
 def xa_be_a64_sw_build_direct_stub(eb, cs_copy_m, ren_m, written, def1617):
@@ -2980,10 +2798,6 @@ def xa_be_a64_sw_build_stub_r6(eb, cs_copy_m, ren_m, forbid_wm, restore_movs, de
             return [sym("inv-split"), nth(1, eb), sts, restore_movs]
     else:
         return xa_be_a64_sw_build_direct_stub(eb, cs_copy_m, ren_m, 0, def1617)
-
-# Materialize a frameless exit stub (compatibility wrapper without rename map).
-def xa_be_a64_sw_build_stub(eb, cs_copy_m, forbid_wm, sunk_movs, def1617):
-    return xa_be_a64_sw_build_stub_r6(eb, cs_copy_m, None, forbid_wm, reverse(sunk_movs), def1617)
 
 # Strictly single-block proof that scratch `r` (`x16`/`x17`) is overwritten before being read in `xs` (never crosses labels/branches).
 def xa_be_a64_sw_scratch_dead_p(xs, r, fuel):

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 207 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 202 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -414,28 +414,6 @@ func xaAirOptLCoalesceBlks(blocks any, b any, nb any, acc any, changed any) any 
 			nb,
 			alCons(alHead(br), acc),
 			alOr(changed, func() any { return alTail(br) }),
-		)
-	}
-}
-
-// Standalone AIR-L allocation-coalescing pass on a function (preserves valtbl/valord/blkidx).
-func xaAirOptLCoalesce(fn any) any {
-	blocks := xaAirFnBlocks(fn)
-	cr := xaAirOptLCoalesceBlks(blocks, 0, alLen(blocks), nil, nil)
-	if (alTail(cr) == nil) {
-		return fn
-	} else {
-		return xaAirMkFn(
-			xaAirFnName(fn),
-			xaAirFnParams(fn),
-			xaAirFnRets(fn),
-			xaAirFnEffects(fn),
-			xaAirFnCaps(fn),
-			alHead(cr),
-			xaAirFnValtbl(fn),
-			xaAirFnValord(fn),
-			xaAirFnBlkidx(fn),
-			xaAirFnAttrs(fn),
 		)
 	}
 }
@@ -1050,11 +1028,6 @@ func xaAirOptLThreadBlksOpt(blocks any, b any, nb any, ptM any, cbrM any, scanIn
 	}
 }
 
-// Applies instruction and terminator jump threading across every block in a function.
-func xaAirOptLThreadBlks(blocks any, b any, nb any, ptM any, cbrM any, acc any, chg any) any {
-	return xaAirOptLThreadBlksOpt(blocks, b, nb, ptM, cbrM, true, acc, chg)
-}
-
 // Orchestrates AIR-L passthrough and boolean-select conditional jump threading, optionally skipping h.case scans.
 func xaAirOptLJumpThreadCoreOpt(blocks any, scanInstsP any) any {
 	nb := alLen(blocks)
@@ -1071,16 +1044,6 @@ func xaAirOptLJumpThreadCoreOpt(blocks any, scanInstsP any) any {
 // Orchestrates AIR-L passthrough and boolean-select conditional jump threading over a block vector.
 func xaAirOptLJumpThreadCore(blocks any) any {
 	return xaAirOptLJumpThreadCoreOpt(blocks, true)
-}
-
-// Standalone AIR-L jump-threading pass on a function.
-func xaAirOptLJumpThread(fn any) any {
-	tr := xaAirOptLJumpThreadCore(xaAirFnBlocks(fn))
-	if (alTail(tr) == nil) {
-		return fn
-	} else {
-		return xaAirOptRebuildFn(fn, alHead(tr))
-	}
 }
 
 // Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
@@ -1738,11 +1701,6 @@ func xaAirOptLSbposMapInter(m1 any, m2 any) any {
 // True when two boolean fact maps contain the exact same key set.
 func xaAirOptLSbposMapEqP(m1 any, m2 any) any {
 	return alAnd((alLen(m1) == alLen(m2)), func() any { return xaAirOptLSbposSubP(m1, m2) })
-}
-
-// Lattice bottom state: nothing known about TC[sandbox] or positive/fixnum SSA values.
-func xaAirOptLSbposBot() any {
-	return []any{nil, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}}
 }
 
 // Lattice meet of two dataflow states (`'top` is the identity element).
@@ -6605,55 +6563,6 @@ func xaAirOptLScSrCascade(blks any, blkidx any, valtbl any, rr any, hasHnd any, 
 			}
 		}
 	}
-}
-
-// Soundness self-test: `h.case` arms block unsound `(kind list)` / `(range 0 0)` IPA stamping, `dp-fast-sub` keeps
-// fact-bearing `l.load` instructions, and `xa-air-opt-kb-mk` returns `nil` when aligned `lo` exceeds `i64_max`.
-func xaAirIpa2SoundnessStP() any {
-	psrc := alCat("(air-module st_ipa2_pl\n", "  (func callee ((x val)) -> (val) (attrs (effects read trap) (ipa-owner main))\n", "    (block entry ((x val)) (= (c val) (h.car x)) (ret c)))\n", "  (func main ((k val)) -> (val) (attrs (effects read trap) entry)\n", "    (block entry ((k val)) (= (v0 val) (h.const (i 42)) (facts fix))\n", "      (= (v1 val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym callee) v1))\n", "      (h.case k (((i 1) (arm_blk v0))) (default (arm_blk v0))) (jump (arm_blk v1)))\n", "    (block arm_blk ((p val)) (= (r1 val) (h.car p)) (ret r1))))")
-	lsrc := alCat("(air-module st_ipa2_lr\n", "  (func callee ((x val (fix))) -> (val) (attrs (ipa-owner main))\n", "    (block entry ((x val (fix))) (ret x)))\n", "  (func main ((k val)) -> (val) (attrs (effects trap) entry)\n", "    (block entry ((k val)) (= (v0 val) (h.const (i 0)) (facts fix))\n", "      (= (v1 val) (h.const (i 999)) (facts fix)) (= (r0 val) (call (sym callee) v0))\n", "      (h.case k (((i 1) (arm_blk v1))) (default (arm_blk v1))) (ret r0))\n", "    (block arm_blk ((p val (fix))) (= (r1 val) (call (sym callee) p)) (ret r1))))")
-	pp := xaAirParseStr(psrc)
-	lp := xaAirParseStr(lsrc)
-	pfns := func() any { if alTruthy(xaAirErrP(pp)) { return nil }; return xaAirIpaPlistMod(xaAirModFuncs(alTail(pp)), map[any]any{}) }()
-	lfns := func() any { if alTruthy(xaAirErrP(lp)) { return nil }; return xaAirIpaLenRangeLMod(xaAirModFuncs(alTail(lp)), nil) }()
-	pmain := func() any { if (pairp(pfns) && pairp(alTail(pfns))) { return nth(1, pfns) }; return nil }()
-	pblk := func() any { if ((!(pmain == nil)) && (alLen(xaAirFnBlocks(pmain)) >= 2)) { return alVecRef(xaAirFnBlocks(pmain), 1) }; return nil }()
-	pfs := func() any { if ((!(pblk == nil)) && pairp(xaAirBlkParams(pblk))) { return xaAirVParamFacts(alHead(xaAirBlkParams(pblk))) }; return nil }()
-	lcal := func() any { if pairp(lfns) { return alHead(lfns) }; return nil }()
-	lfs := func() any { if ((!(lcal == nil)) && pairp(xaAirFnParams(lcal))) { return xaAirVParamFacts(alHead(xaAirFnParams(lcal))) }; return nil }()
-	dpKeep := (xaAirOptDpFastSub(
-		true,
-		"l.load",
-		"i64",
-		[]any{[]any{alSym("imm-type"), "i64"}, []any{alSym("var"), "v"}, []any{alSym("imm-i"), 3}},
-		[]any{[]any{"len-of", "v"}},
-		nil,
-		map[any]any{},
-		map[any]any{},
-		map[any]any{},
-	) == nil)
-	kbOvf := (xaAirOptKbMk(nil, 0, -8, 9223372036854775804, nil) == nil)
-	return alAnd(
-		(!(pblk == nil)),
-		func() any {
-			return alAnd(
-				(pfs == nil),
-				func() any {
-					return alAnd(
-						(!(lcal == nil)),
-						func() any {
-							return alAnd(
-								(xaAirOptKbParamRng(lfs) == nil),
-								func() any {
-									return alAnd(dpKeep, func() any { return kbOvf })
-								},
-							)
-						},
-					)
-				},
-			)
-		},
-	)
 }
 
 // Marks vars in `ops` (edge args included) into map `m`.

@@ -2783,10 +2783,6 @@
   (xa-air-opt-r5-post-mod-data
     (xa-air-opt-r4-unbox-fix-param-fns (xa-air-opt-r4-ptw-dead-ret-fns (xa-air-opt-r4-spec-rec-d2-fns fns))) mod-data))
 
-;; Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-(def xa-air-opt-r4-post-mod (fns)
-  (xa-air-opt-r4-post-mod-data fns nil))
-
 ;; ============================================================================
 ;; R7-4: 2-branch small-bitmask disjunction fusion -> single-branch LUT `((LUT >> (x & M)) & 1) != 0`
 ;;   Fuses `P: br ((x & M1) ==|!= V1) ...` + single-pred `B2: br ((x & M2) ==|!= V2) ...` sharing target `T`

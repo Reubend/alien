@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 67 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 63 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -465,11 +465,6 @@ func xaBeA64RtDataGlobalsBaseTgt(tgtDesc any, minos any) any {
 	return xaAppendFast(xaBeA64RtDataGlobalsBaseCore(), xaBeA64RtDataHwTail(tgtDesc, minos))
 }
 
-// Emit core RW runtime data layout with default Linux/Android conservative HW flags (probed at startup).
-func xaBeA64RtDataGlobalsBase() any {
-	return xaBeA64RtDataGlobalsBaseTgt(nil, nil)
-}
-
 // Emit the core RW runtime data layout: GC-scanned static root slots (`rt_static_roots_start..end`),
 // symbol/actor/peer/unix-fd tables, thread-pool state, and CLI option globals.
 // local
@@ -695,14 +690,6 @@ func xaBeA64RtDataGlobalsBaseCore() any {
 	}
 }
 
-// Emit core runtime globals followed by an empty `rt_jit_symtab` terminator.
-func xaBeA64RtDataGlobals() any {
-	return xaAppendFast(
-		xaBeA64RtDataGlobalsBase(),
-		[]any{[]any{alSym("lbl"), "rt_jit_symtab"}, []any{alSym("u64"), 0}, []any{alSym("u64"), 0}},
-	)
-}
-
 // Emit NUL-terminated C string names for every exported symbol in `rt_jit_symtab`.
 func xaBeA64RtJsymStrsLoop(syms any, idx any, acc any) any {
 	if (syms == nil) {
@@ -841,11 +828,6 @@ func xaBeA64RtDataPal(appleP any) any {
 // Assemble static runtime `.data` forms for a given builtin closure set without JIT symbols.
 func xaBeA64RtDataFor(bcloRefs any) any {
 	return xaBeA64RtDataForOpts(bcloRefs, nil)
-}
-
-// Assemble minimal static runtime `.data` forms with no extra builtin closures or JIT symbols.
-func xaBeA64RtData() any {
-	return xaBeA64RtDataFor(nil)
 }
 
 // Emit the Linux AArch64 `_start` entrypoint and raw CLI helpers: parses `--gc-size`/`--sandbox-worker`,
@@ -2946,12 +2928,6 @@ func xaBeA64TrampSbIrOptsCpu(shaniP any, crc32cP any, cpuDetP any) any {
 // Emit AArch64 JIT/sandbox invocation and unwind trampolines plus optional hardware SHA-256 and CRC32C leaves.
 func xaBeA64TrampSbIrOpts(shaniP any, crc32cP any) any {
 	return xaBeA64TrampSbIrOptsCpu(shaniP, crc32cP, true)
-}
-
-// Emit AArch64 JIT/sandbox invocation and unwind trampolines (`rt_jit_invoke_tramp`, `rt_sb_catch_a64`,
-// `rt_sb_longjmp`) plus hardware SHA-256, CRC32C, and CPU feature detection.
-func xaBeA64TrampSbIr() any {
-	return xaBeA64TrampSbIrOpts(true, true)
 }
 
 // Part 1 of 4 of the `xa-be-a64-tramp-sb-ir` instruction list (concatenated in order), starting at: rt_jit_invoke_tramp(x0=entry, x1=argc, x2=argv_i, x3=sb_mode, x4=fuel...

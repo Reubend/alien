@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 125 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 123 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1161,11 +1161,6 @@ def xa_dws_match_ir_ex(xs, dm, vm, a64, seq, acc, last_def):
             )
             return xa_dws_match_ir_ex(tail(xs), dm1, vm, a64, al_wrap((seq + 1)), cons(cons(ins, info), acc), ld1)
 
-# Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-def xa_dws_match_ir(xs, dm, vm, a64, seq, acc, last_def):
-    r = xa_dws_match_ir_ex(xs, dm, vm, a64, seq, acc, last_def)
-    return cons(nth(0, r), nth(1, r))
-
 # Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
 def xa_dws_a64_dst_reg(ins):
     if ((not pairp(ins)) or (not pairp(tail(ins))) or (not numberp(nth(1, ins)))):
@@ -1467,10 +1462,6 @@ def xa_dws_recover_fused(pairs, rem_dm, vm, last_def, rlocs, a64):
             return last_def
         else:
             return xa_dws_a64_fused_walk(pairs, by_reg, None, 0, a64, last_def)
-
-# Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
-def xa_dws_a64_recover_fused(pairs, rem_dm, vm, last_def):
-    return xa_dws_recover_fused(pairs, rem_dm, vm, last_def, None, True)
 
 # Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).
 def xa_dws_seq_vars(vnames, vm, last_def, m):

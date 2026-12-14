@@ -136,6 +136,14 @@
         (wsr-check-wasms node-bin wasi-js (cdr ws) want)
         (error (cat "wasm32_lhoist_sar3_and_r2_slp2_nosimd: wasm mismatch: got " got " want " want))))))
 
+;; Resolve SELFTEST_COMPILER from the environment, defaulting to `./build/alien-compiler-selftest`.
+(def- wsr-selftest-bin () -> str !exec
+  (let* ((r (sys-exec (list "printenv" "SELFTEST_COMPILER") ""))
+         (raw (if (fx= (car r) 0) (cadr r) ""))
+         (n (len raw))
+         (v (if (and (fx> n 0) (fx= (at raw (fx- n 1)) 10)) (sub raw 0 (fx- n 1)) raw)))
+    (if (fx> (len v) 0) v "./build/alien-compiler-selftest")))
+
 ;; Run raw-AIR and cross-target E2E checks inside temporary directory `dir`.
 (def- wsr-run-all ((dir str)) -> i64 (!io !fs !exec)
   (let* ((air-p (cat dir "/sar3.air"))
@@ -157,7 +165,7 @@
     (write-file wasi-j (wsr-wasi-js))
     (write-file e2e-p (wsr-e2e-src))
     (wsr-exec-ok "compile air"
-      (list "./build/alien-compiler" "--call" "xa-be-wasm-airl-fixture-cli" "--" air-p air-w))
+      (list (wsr-selftest-bin) "--call" "xa-be-wasm-airl-fixture-cli" "--" air-p air-w))
     (wsr-exec-ok "compile x64 -O1" (list "./build/alien" "-O1" "--file" e2e-p "--out-elf" e2e-o1))
     (wsr-exec-ok "compile x64 -O2" (list "./build/alien" "-O2" "--verify-ir" "--file" e2e-p "--out-elf" e2e-o2))
     (wsr-exec-ok "compile a64 -O2"

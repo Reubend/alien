@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 133 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 130 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -75,17 +75,6 @@ pub fn xa_be_a64_max2(a: i64, b: i64) -> i64 {
         a
     } else {
         b
-    }
-}
-
-/// Fast O(1) AIR opcode symbol extractor avoiding string allocation when already a symbol.
-pub fn xa_be_a64_op_sym(op: Val) -> Val {
-    if symbolp(op) {
-        op
-    } else if stringp(op) {
-        string_to_symbol(op)
-    } else {
-        string_to_symbol(op.to_string())
     }
 }
 
@@ -293,16 +282,6 @@ pub fn xa_be_a64_clo_lbl(fname: Val, fn_lbl_map: Val) -> Val {
                 concat("xclo_", fname)
             }
         }
-    }
-}
-
-/// Look up a compiled function's declared fixed arity in the label map, or -1.
-pub fn xa_be_a64_fn_arity(fname: Val, fn_lbl_map: Val) -> Val {
-    let h = (if fn_lbl_map.is_none() { None } else { fn_lbl_map.get(fname) });
-    if h.is_none() {
-        -1
-    } else {
-        nth(2, h)
     }
 }
 
@@ -2309,29 +2288,6 @@ pub fn xa_be_a64_align_pad(pos: Val, align: Val) -> Val {
     } else {
         al_wrap((align - rem))
     }
-}
-
-/// Test whether an assembler form is a data/directive item rather than an executable instruction.
-pub fn xa_be_a64_data_form_p(op: Val) -> Val {
-    (
-        al_eq(op, sym("lbl")) ||
-        (
-            al_eq(op, sym("align8")) ||
-            (
-                al_eq(op, sym("align16")) ||
-                (
-                    al_eq(op, sym("align32")) ||
-                    (
-                        al_eq(op, sym("u64")) ||
-                        (
-                            al_eq(op, sym("u64-lbl")) ||
-                            (al_eq(op, sym("addr")) || (al_eq(op, sym("bytes")) || al_eq(op, sym("zeros"))))
-                        )
-                    )
-                )
-            )
-        )
-    )
 }
 
 /// Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).

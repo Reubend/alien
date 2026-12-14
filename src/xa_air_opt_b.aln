@@ -1979,35 +1979,6 @@
       (xa-air-l-inl-cands (cdr fns) cnts
         (if (and (fx>= ni 0) (or (fx= sites 1) (fx<= ni 40))) (put acc nm (cons fn ni)) acc)))))
 
-;; True when every block in `fn` contains only call-free, write-free, alloc-free AIR-L instructions (for `pwf` `ro-m`).
-(def xa-air-l-fn-ro-leaf-p (fn)
-  (let ((blks (xa-air-fn-blocks fn)))
-    (and (equal (xa-air-fn-caps fn) 0)
-         (xa-air-l-ro-blks-p blks 0 (vec-len blks)))))
-
-;; Verify all instructions in `blocks[b..nb)` are call-free and write/alloc/move/hp/sync-free.
-(def- xa-air-l-ro-blks-p ((blocks vec) (b i64) (nb i64))
-  (if (fx>= b nb)
-    t
-    (let* ((blk (vec-ref blocks b)) (insts (xa-air-blk-insts blk))
-           (tm (xa-air-blk-term blk)) (top (if (null tm) "" (str (xa-air-term-op tm)))))
-      (if (and (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
-               (or (equal top "jump") (equal top "br") (equal top "switch") (equal top "trap")
-                   (equal top "ret") (equal top "ret.u") (equal top "unreachable"))
-               (xa-air-l-ro-insts-p insts 0 (vec-len insts)))
-        (xa-air-l-ro-blks-p blocks (fx+ b 1) nb)
-        nil))))
-
-;; Verify all instructions in `insts[i..n)` are call-free and write/alloc/move/hp/sync-free.
-(def- xa-air-l-ro-insts-p ((insts vec) (i i64) (n i64))
-  (if (fx>= i n)
-    t
-    (let* ((ins (vec-ref insts i)) (op (str (xa-air-inst-op ins))) (info (xa-air-op-info op)))
-      (if (and (not (null info)) (not (xa-air-v-any-call-op-p op))
-               (fx= (fxand (nth 4 info) 158) 0) (fx= (fxand (nth 5 info) 193) 0))
-        (xa-air-l-ro-insts-p insts (fx+ i 1) n)
-        nil))))
-
 ;; Inline single-caller pure read-only AIR-L leaf loops into `-O2` callers right before PWF.
 (def xa-air-opt-l-inline-ro-loop-fns (fns)
   (let* ((cnts (xa-air-opt-ll-cnt-fns fns (map)))
@@ -2335,27 +2306,6 @@
 ;; True when `op` is a shift-factorable modular `i64` binary op (`l.or`/`l.and`/`l.xor`/`l.add`/`l.sub`).
 (def- xa-air-opt-sf-op-p (op) -> bool
   (or (equal op "l.or") (equal op "l.and") (equal op "l.xor") (equal op "l.add") (equal op "l.sub")))
-
-;; Selective single-block pre-scan: true only when some `l.shl _ (i 1..62)` dst is consumed by a factorable op in the same block.
-(def- xa-air-opt-sf-scan-insts ((insts vec) (i i64) (n i64) shl-set) -> bool
-  (if (fx>= i n)
-    nil
-    (let* ((ins (vec-ref insts i))
-           (op (xa-air-opt-licm-opstr (xa-air-inst-op ins)))
-           (dsts (xa-air-inst-dsts ins))
-           (args (xa-air-inst-args ins))
-           (has-shl (not (null shl-set))))
-      (cond
-        ((and (equal op "l.shl") (pairp dsts) (null (cdr dsts)) (null (xa-air-inst-attrs ins)) (null (xa-air-inst-facts ins))
-              (pairp args) (pairp (cdr args)) (eq (xa-air-v-op-tag (nth 0 args)) 'var) (eq (xa-air-v-op-tag (nth 1 args)) 'imm-i)
-              (let ((k (xa-air-v-op-arg1 (nth 1 args)))) (and (numberp k) (not (f64p k)) (>= k 1) (<= k 62))))
-         (xa-air-opt-sf-scan-insts insts (fx+ i 1) n (put (if has-shl shl-set (map)) (xa-air-v-dst-name (car dsts)) t)))
-        ((and has-shl (pairp args) (pairp (cdr args))
-              (or (xa-air-opt-sf-op-p op) (equal op "l.sar") (equal op "l.eq") (equal op "l.ne"))
-              (or (and (eq (xa-air-v-op-tag (nth 0 args)) 'var) (has shl-set (xa-air-v-op-arg1 (nth 0 args))))
-                  (and (eq (xa-air-v-op-tag (nth 1 args)) 'var) (has shl-set (xa-air-v-op-arg1 (nth 1 args))))))
-         t)
-        (t (xa-air-opt-sf-scan-insts insts (fx+ i 1) n shl-set))))))
 
 ;; Returns true when any block in `blocks[b..nb)` has an `l.shl` instruction (cross-block factoring candidate).
 (def- xa-air-opt-sf-has-cand-p ((blocks vec) (b i64) (nb i64)) -> bool

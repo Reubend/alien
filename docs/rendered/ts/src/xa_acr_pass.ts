@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 133 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 132 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2928,10 +2928,5 @@ export function xaAcrVerifyPostRaCfgNorm(fnName: unknown, insts: unknown, jtblMa
 /** Normalize symbolic and mixed-opcode fixtures before using the numeric verifier (defaults to GS mode). */
 export function xaAcrVerifyPostRaCfgOpts(fnName: unknown, irList: unknown, jtblMap: unknown): unknown {
   return xaAcrVerifyPostRaCfgNorm(fnName, xaNormInsts(irList), jtblMap, null);
-}
-
-/** Verify post-RA x86-64 machine CFG of one user function using fallback jump-table target discovery. */
-export function xaAcrVerifyPostRaCfg(fnName: unknown, irList: unknown): unknown {
-  return xaAcrVerifyPostRaCfgOpts(fnName, irList, null);
 }
 

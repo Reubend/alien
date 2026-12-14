@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 230 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 227 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -854,10 +854,6 @@ def xa_be_a64_peep_post_loop_ex(xs, ref_m, flag_m, back_m, x16_ok_p, copy_m, acc
             return xa_be_a64_peep_post_loop_ex(cons(xa_be_a64_peep_try_retarget(ins, rest), tail(rest)), ref_m, flag_m, back_m, x16_ok_p, copy_m, acc, True)
         else:
             return xa_be_a64_peep_post_loop_ex(rest, ref_m, flag_m, back_m, x16_ok_p, xa_be_a64_peep_post_cp_step(ins, copy_m), cons(ins, acc), chg)
-
-# Backward-compatible wrapper around `xa-be-a64-peep-post-loop-ex`.
-def xa_be_a64_peep_post_loop(xs, flag_m, acc):
-    return tail(xa_be_a64_peep_post_loop_ex(xs, None, flag_m, {}, None, None, acc, None))
 
 # True when `xs` holds any late branch, compare, bit-test, `adds`/`subs`, `mul-add`, or shift-ALU opportunity.
 def xa_be_a64_peep_has_cmp0_br_p(xs):
@@ -2591,15 +2587,6 @@ def xa_be_a64_ev_br_in_p(iv, s, e):
     else:
         return xa_be_a64_ev_br_in_p(iv, al_wrap((s + 1)), e)
 
-# First index of iv[s, e) with opcode `op`, or -1.
-def xa_be_a64_own_op_in(iv, op, s, e):
-    if (s >= e):
-        return -1
-    elif al_eq(head(al_at(iv, s)), op):
-        return s
-    else:
-        return xa_be_a64_own_op_in(iv, op, al_wrap((s + 1)), e)
-
 # Owners `ds` (marked by xa-be-a64-ev-mark-dups) with each duplicate extended over the unowned branches right after
 # it (`ms`: the owners before marking; no label between: the branches a pass appended to its copy), on `acc` (`pd`: the
 # duplicate the open copy continues).
@@ -3089,15 +3076,6 @@ def xa_be_a64_ev_same_run(dv, j, n, o):
         return j
     else:
         return xa_be_a64_ev_same_run(dv, al_wrap((j + 1)), n, o)
-
-# Owner in `bv` of the nearest non-label instruction from `j` stepping by `d` (-1 or 1), or nil past either end.
-def xa_be_a64_ev_nonlbl_owner(iv, bv, j, d):
-    if ((j < 0) or (j >= al_len(bv))):
-        return None
-    elif al_eq(head(al_at(iv, j)), sym("lbl")):
-        return xa_be_a64_ev_nonlbl_owner(iv, bv, al_wrap((j + d)), d)
-    else:
-        return al_at(bv, j)
 
 # `acc` with v[s, e) pushed in order.
 def xa_be_a64_ev_push_range(v, s, e, acc):

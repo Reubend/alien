@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 149 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 145 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1676,11 +1676,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Public entry point for validating and lowering DWARF relocations `(off ty tgt addend)` against section size `sec-sz`.
-[[nodiscard]] AlVal xa_obj_coff_dw_rels_check(auto rels, auto sec_sz) {
-  return xa_obj_coff_proc_dw_rels(rels, sec_sz, AlMap{}, nullptr);
-}
-
 /// Build all 8 DWARF 4 section records for Win64 COFF from assembled `.text`/`.data`, ObjBundle symbols, `-g` spec
 /// and optional `extra` (`#(xdbg-tbl dctx funs ftypes)` for locals, statement lines, inlined frames and structs).
 /// Returns a list of 8 records `(name payload patch-map relocs align-chars)` for `.debug_abbrev`..`.debug_str`.
@@ -1940,19 +1935,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   } else {
     return xa_be_leaf_count_regs(al_tail(params), al_fx_add(ng, int64_t{1}), nf);
   }
-}
-
-/// True when AIR operand `o` is `(var name)`.
-[[nodiscard]] AlVal xa_be_leaf_op_var_p(auto o) {
-  return (al_is_pair(o) &&
-    al_eq(al_head(o), al_sym("var")) &&
-    al_is_pair(al_tail(o)) &&
-    al_is_str(al_nth(int64_t{1}, o)));
-}
-
-/// True when AIR operand `o` is `(imm-i v)`.
-[[nodiscard]] AlVal xa_be_leaf_op_immi_p(auto o, auto v) {
-  return (al_is_pair(o) && al_eq(al_head(o), al_sym("imm-i")) && al_equal(al_nth(int64_t{1}, o), v));
 }
 
 /// True when AIR operand `o` is `(imm-type ty)`.
@@ -2852,11 +2834,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       );
     }
   }
-}
-
-/// Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection.
-[[nodiscard]] AlVal xa_be_a64_leaf_compile_clone(auto lfn, auto flbl, auto c_sym, auto ps, auto rt) {
-  return xa_be_a64_leaf_compile_clone_opts(lfn, flbl, c_sym, ps, rt, nullptr);
 }
 
 /// Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers.

@@ -408,13 +408,6 @@
       (equal rt-name "rt_ffi_read_u32_be") (equal rt-name "rt_ffi_write_u32_be")
       (equal rt-name "rt_ffi_read_u64_be") (equal rt-name "rt_ffi_write_u64_be")))
 
-;; Shared helper: convert the fixnum-sum result `(sum . st)` from `xa-air-l-emit-ffi-addr-guard` into a
-;; cap-ffi-tagged raw foreign pointer; returns `(ptr-var . st)` for the open fast block.
-(def xa-air-l-emit-ffi-addr-ptr (gr)
-  (let* ((addr (xa-air-l-emit1 "ffa" "i64" "l.shr" (list (list 'var (car gr)) (list 'imm-i 3)) (cdr gr))))
-    (xa-air-l-emit1-attrs "ffp" "ptr" "l.i64.to.ptr"
-      (list (list 'var (car addr))) (list (list "cap" "ffi")) (cdr addr))))
-
 ;; Shared helper: from `(sum wp wo st)` produced by `xa-air-l-emit-ffi-addr-guard`, emit base `ptr`
 ;; (`(l.i64.to.ptr (l.shr wp 3))`) and signed byte offset `(l.sar wo 3)` returning `(list ptr off st)`.
 (def- xa-air-l-emit-ffi-base-off (wp wo st)
@@ -1282,10 +1275,6 @@
        (xa-air-err (cat "Unbound variable: " fn-name))
        (xa-air-err (cat "air-lower: unknown function " fn-name))))))
 
-;; Plan a builtin call with `pure-clo-ok` disabled.
-(def xa-air-l-plan-builtin (fn-name argc args env fn-sigs in-tail want-mv)
-  (xa-air-l-plan-builtin-opts fn-name argc args env fn-sigs in-tail want-mv nil))
-
 ;; Resolve a symbol call following Lisp-1 precedence: `__xa_b_` aliases, lexical bindings (closure call),
 ;; user functions, then builtins.
 (def xa-air-l-plan-call-opts (fn-name argc args env fn-sigs in-tail want-mv pure-clo-ok)
@@ -1337,10 +1326,6 @@
          (t
           (xa-air-l-plan-builtin-opts fn-name argc args env fn-sigs in-tail want-mv pure-clo-ok)))))))
 
-;; Plan a symbol call with `pure-clo-ok` disabled.
-(def xa-air-l-plan-call (fn-name argc args env fn-sigs in-tail want-mv)
-  (xa-air-l-plan-call-opts fn-name argc args env fn-sigs in-tail want-mv nil))
-
 ;; Lower one `->>` pipeline step by planning the step callee with the threaded value appended as its
 ;; final argument.
 (def xa-air-l-eval-thread-step (step last-v env in-tail want-mv kstk st)
@@ -1359,14 +1344,6 @@
             (if (eq tag 'call-clo-sym)
               (xa-air-l-eval-args-last (cons hd explicit-args) (list last-v) env 'call-clo data kstk st)
               (xa-air-l-eval-args-last explicit-args (list last-v) env tag data kstk st))))))))
-
-;; Push all elements of a list onto an iterative AST scan worklist, optionally pairing each with an extra
-;; tag/context.
-(def xa-air-l-push-list-items (xs item-tag extra acc)
-  (if (null xs)
-    acc
-    (xa-air-l-push-list-items (cdr xs) item-tag extra
-      (cons (if (null item-tag) (car xs) (list (car xs) extra)) acc))))
 
 ;; Queue pair children of `xs` while validating proper-list termination in one pass, returning `orig` if improper.
 (def- xa-air-l-push-setq-proper (xs orig acc)
@@ -1465,76 +1442,6 @@
       (if (not (and (pairp cl) (xa-air-proper-list-p cl)))
         (xa-air-l-push-case-bnd (cdr cls) bnd acc)
         (xa-air-l-push-case-bnd (cdr cls) bnd (xa-air-l-push-bound-all (cdr cl) bnd acc))))))
-
-;; Walk expressions tracking lexical shadowing to find outer mutable-variable keys written by `__xa_setq`.
-(def xa-air-l-collect-mkeys-loop (stk env seen acc-rev)
-  (if (null stk)
-    (reverse acc-rev)
-    (let* ((it (car stk))
-           (rem (cdr stk))
-           (e (nth 0 it))
-           (bnd (nth 1 it)))
-      (cond
-        ((not (and (pairp e) (xa-air-proper-list-p e)))
-         (xa-air-l-collect-mkeys-loop rem env seen acc-rev))
-        ((not (symbolp (car e)))
-         (xa-air-l-collect-mkeys-loop (xa-air-l-push-bound-all e bnd rem) env seen acc-rev))
-        (t
-         (let ((hn (symbol-to-string (car e)))
-               (args (cdr e)))
-           (cond
-             ((or (equal hn "quote") (equal hn "lambda") (equal hn "__xa_vec_lit"))
-              (xa-air-l-collect-mkeys-loop rem env seen acc-rev))
-             ((equal hn "__xa_setq")
-              (let* ((nm (if (and (pairp args) (symbolp (car args))) (symbol-to-string (car args)) nil))
-                     (vh (if (and (not (null nm)) (null (xa-sb-has-p nm bnd))) (xa-sb-get-val nm env) nil))
-                     (mkey (if (and (pairp vh) (eq (car vh) 'mut))
-                             (nth 1 vh)
-                             nil))
-                     (add-p (and (not (null mkey)) (null (xa-sb-has-p mkey seen))))
-                     (nseen (if add-p (xa-sb-put mkey t seen) seen))
-                     (nacc (if add-p (cons mkey acc-rev) acc-rev))
-                     (nstk (if (pairp (cdr args)) (cons (list (nth 1 args) bnd) rem) rem)))
-                (xa-air-l-collect-mkeys-loop nstk env nseen nacc)))
-             ((or (equal hn "let") (equal hn "let*"))
-              (if (or (null args) (not (xa-air-proper-list-p (car args))))
-                (xa-air-l-collect-mkeys-loop rem env seen acc-rev)
-                (let* ((seq-p (equal hn "let*"))
-                       (pr (xa-air-l-push-let-bnd (car args) seq-p bnd rem))
-                       (nbnd (if seq-p (car pr) (xa-air-l-bind-let-names (car args) bnd))))
-                  (xa-air-l-collect-mkeys-loop (xa-air-l-push-bound-all (cdr args) nbnd (cdr pr))
-                    env seen acc-rev))))
-             ((or (equal hn "mv-let") (equal hn "bind"))
-              (if (or (null args) (null (cdr args)) (not (xa-air-proper-list-p (car args))))
-                (xa-air-l-collect-mkeys-loop rem env seen acc-rev)
-                (let* ((nbnd (xa-air-l-bind-sym-names (car args) bnd))
-                       (s1 (cons (list (nth 1 args) bnd) rem)))
-                  (xa-air-l-collect-mkeys-loop (xa-air-l-push-bound-all (cdr (cdr args)) nbnd s1)
-                    env seen acc-rev))))
-             ((equal hn "case")
-              (let ((nstk (if (pairp args)
-                            (cons (list (car args) bnd) (xa-air-l-push-case-bnd (cdr args) bnd rem))
-                            rem)))
-                (xa-air-l-collect-mkeys-loop nstk env seen acc-rev)))
-             ((equal hn "cond")
-              (xa-air-l-collect-mkeys-loop (xa-air-l-push-cond-bnd args bnd rem) env seen acc-rev))
-             (t
-              (xa-air-l-collect-mkeys-loop (xa-air-l-push-bound-all args bnd rem) env seen acc-rev)))))))))
-
-;; Deduplicate and append mutable-variable keys while preserving first-seen order.
-(def xa-air-l-union-mkeys-loop (xs seen acc-rev)
-  (if (null xs)
-    (reverse acc-rev)
-    (let ((k (car xs)))
-      (if (xa-sb-has-p k seen)
-        (xa-air-l-union-mkeys-loop (cdr xs) seen acc-rev)
-        (xa-air-l-union-mkeys-loop (cdr xs) (xa-sb-put k t seen) (cons k acc-rev))))))
-
-;; Collect the ordered union of outer mutable-variable keys and any keys mutated within a list of expressions.
-(def xa-air-l-collect-setq-mkeys (exprs env outer-mkeys)
-  (let* ((init-stk (xa-air-l-push-bound-all exprs (map) nil))
-         (found (xa-air-l-collect-mkeys-loop init-stk env (map) nil)))
-    (xa-air-l-union-mkeys-loop found (map) (reverse (xa-air-l-union-mkeys-loop outer-mkeys (map) nil)))))
 
 ;; Queue `->>` step symbols and subexpressions paired with the current lexical bound-name set for
 ;; free-variable analysis.

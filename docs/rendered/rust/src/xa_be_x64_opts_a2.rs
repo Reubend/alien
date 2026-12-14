@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 190 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 189 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -739,11 +739,6 @@ pub fn xa_be_x64_dss_scan_ex(xs: Val, gc_floor: Val, safe_slot_min: Val, used_m:
             }
         }
     }
-}
-
-/// Backwards-compatible 2-argument dead-slot-store scanner (bails on any negative `lea [rbp+off]`).
-pub fn xa_be_x64_dss_scan(xs: Val, used_m: Val) -> Val {
-    xa_be_x64_dss_scan_ex(xs, 0, -1000000000, used_m)
 }
 
 /// Drop stores `(3 5 off r)` / `(142 5 off imm)` to raw/tmp slots strictly below `gc-floor` that are never read.

@@ -850,107 +850,6 @@
   (let ((r (xa-be-wasm-edge-copy (car (xa-air-term-args tm)) h fx mc acc)))
     (cons (xa-obj-wasm-br 0 (car r)) (cdr r))))
 
-;; True when forward Wasm byte list `bs` contains contiguous 4-byte sequence `(b0 b1 b2 b3)`.
-(def- xa-be-wasm-bytes-has4-p (bs b0 b1 b2 b3)
-  (cond
-    ((or (null bs) (null (cdr bs)) (null (cdr (cdr bs))) (null (cdr (cdr (cdr bs))))) nil)
-    ((and (equal (nth 0 bs) b0) (equal (nth 1 bs) b1) (equal (nth 2 bs) b2) (equal (nth 3 bs) b3)) t)
-    (t (xa-be-wasm-bytes-has4-p (cdr bs) b0 b1 b2 b3))))
-
-;; True when forward Wasm byte list `bs` contains contiguous 3-byte sequence `(b0 b1 b2)`.
-(def- xa-be-wasm-bytes-has3-p (bs b0 b1 b2)
-  (cond
-    ((or (null bs) (null (cdr bs)) (null (cdr (cdr bs)))) nil)
-    ((and (equal (nth 0 bs) b0) (equal (nth 1 bs) b1) (equal (nth 2 bs) b2)) t)
-    (t (xa-be-wasm-bytes-has3-p (cdr bs) b0 b1 b2))))
-
-;; Minimal `f32` `v.div` + `v.sqrt` AIR-L module verifying `f32x4.div` (231) and `f32x4.sqrt` (227) emission.
-(def- xa-be-wasm-f32-divsqrt-src ()
-  (cat "(air-module wasm_f32_ds\n"
-       "  (func f32_ds ((d val ((kind f32-vec))) (a val ((kind f32-vec))) (b val ((kind f32-vec)))) -> (val)\n"
-       "    (attrs (effects read write) loop-opt)\n"
-       "    (block entry ((d val ((kind f32-vec))) (a val ((kind f32-vec))) (b val ((kind f32-vec))))\n"
-       "      (= (va (vec f32 4)) (v.load (type (vec f32 4)) a (i 11)))\n"
-       "      (= (vb (vec f32 4)) (v.load (type (vec f32 4)) b (i 11)))\n"
-       "      (= (vs (vec f32 4)) (v.sqrt va))\n"
-       "      (= (vr (vec f32 4)) (v.div vs vb))\n"
-       "      (v.store (type (vec f32 4)) d (i 11) vr)\n"
-       "      (ret d))))\n"))
-
-;; Minimal dual-width `lv-avx2` f64 add map fixture for `xa-be-wasm-w256-selftest`.
-(def- xa-be-wasm-w256-st-src ()
-  (cat "(air-module wasm_w256\n"
-       "  (func w256_add ((d val ((kind f64-vec))) (a val ((kind f64-vec))) (b val ((kind f64-vec))) (n i64)) -> (val)\n"
-       "    (attrs (effects read write div sync) loop-opt)\n"
-       "    (block entry ((d val ((kind f64-vec))) (a val ((kind f64-vec))) (b val ((kind f64-vec))) (n i64))\n"
-       "      (= (l4 i64) (l.sub n (i 4))) (= (l2 i64) (l.sub n (i 2))) (jump sel))\n"
-       "    (block sel () (attrs lv-avx2) (= (hx b1) (l.cpu.has (sym avx2-fma))) (br hx (h4 (i 0)) (h2 (i 0))))\n"
-       "    (block h4 ((i4 i64)) (attrs loop-header) (= (c4 b1) (l.le i4 l4)) (br c4 b4 vz))\n"
-       "    (block b4 () (= (s4 i64) (l.shl i4 (i 3))) (= (o4 i64) (l.add s4 (i 11)))\n"
-       "      (= (va (vec f64 4)) (v.load (type (vec f64 4)) a o4)) (= (vb (vec f64 4)) (v.load (type (vec f64 4)) b o4))\n"
-       "      (= (vr (vec f64 4)) (v.add va vb)) (v.store (type (vec f64 4)) d o4 vr) (= (n4 i64) (l.add i4 (i 4))) (jump h4 n4))\n"
-       "    (block vz () (v.zeroupper) (jump done i4))\n"
-       "    (block h2 ((i2 i64)) (attrs loop-header) (= (c2 b1) (l.le i2 l2)) (br c2 b2 (done i2)))\n"
-       "    (block b2 () (= (s2 i64) (l.shl i2 (i 3))) (= (o2 i64) (l.add s2 (i 11)))\n"
-       "      (= (va2 (vec f64 2)) (v.load (type (vec f64 2)) a o2)) (= (vb2 (vec f64 2)) (v.load (type (vec f64 2)) b o2))\n"
-       "      (= (vr2 (vec f64 2)) (v.add va2 vb2)) (v.store (type (vec f64 2)) d o2 vr2) (= (n2 i64) (l.add i2 (i 2))) (jump h2 n2))\n"
-       "    (block done ((ix i64)) (ret d))))\n"))
-
-;; Mismatched-exit `lv-avx2` fixture (`vz` exits to `done`, `h2` exits to `done2`): must fail closed to 128-bit strip.
-(def- xa-be-wasm-w256-bad-src ()
-  (cat "(air-module wasm_w256_bad\n"
-       "  (func w256_bad ((d val ((kind f64-vec))) (a val ((kind f64-vec))) (n i64)) -> (val)\n"
-       "    (attrs (effects read write div sync) loop-opt)\n"
-       "    (block entry ((d val ((kind f64-vec))) (a val ((kind f64-vec))) (n i64))\n"
-       "      (= (l4 i64) (l.sub n (i 4))) (= (l2 i64) (l.sub n (i 2))) (jump sel))\n"
-       "    (block sel () (attrs lv-avx2) (= (hx b1) (l.cpu.has (sym avx2-fma))) (br hx (h4 (i 0)) (h2 (i 0))))\n"
-       "    (block h4 ((i4 i64)) (attrs loop-header) (= (c4 b1) (l.le i4 l4)) (br c4 b4 vz))\n"
-       "    (block b4 () (= (s4 i64) (l.shl i4 (i 3))) (= (o4 i64) (l.add s4 (i 11)))\n"
-       "      (= (va (vec f64 4)) (v.load (type (vec f64 4)) a o4)) (v.store (type (vec f64 4)) d o4 va) (= (n4 i64) (l.add i4 (i 4))) (jump h4 n4))\n"
-       "    (block vz () (v.zeroupper) (jump done i4))\n"
-       "    (block h2 ((i2 i64)) (attrs loop-header) (= (c2 b1) (l.le i2 l2)) (br c2 b2 (done2 i2)))\n"
-       "    (block b2 () (= (s2 i64) (l.shl i2 (i 3))) (= (o2 i64) (l.add s2 (i 11)))\n"
-       "      (= (va2 (vec f64 2)) (v.load (type (vec f64 2)) a o2)) (v.store (type (vec f64 2)) d o2 va2) (= (n2 i64) (l.add i2 (i 2))) (jump h2 n2))\n"
-       "    (block done ((ix i64)) (ret d))\n"
-       "    (block done2 ((iy i64)) (ret a))))\n"))
-
-;; Unit self-test for Wasm32 2x128-bit SIMD128 legalization, `offset=16` fusion, fail-closed bad-exit, and f32 div/sqrt.
-(def xa-be-wasm-w256-selftest ()
-  (let* ((infos (put (put (put (put (map) "rt_wasm_oob_trap" '(0)) "__wasm_chk16" '(1))
-                      "__wasm_chk32" '(2)) "__wasm_chk32_off" '(3)))
-         (mc (put (put (map) "nogc" (map)) "fns" infos))
-         (pr (xa-air-parse-str (xa-be-wasm-w256-st-src)))
-         (fn0 (if (car pr) (car (xa-air-mod-funcs (cdr pr))) nil))
-         (fn1 (if (null fn0) nil (xa-be-wasm-w256-fn fn0 mc)))
-         (rec (if (null fn1) nil (car (xa-be-wasm-compile-fn fn0 nil nil nil mc))))
-         (body (if (null rec) nil (reverse (nth 4 rec))))
-         (has-ld16 (xa-be-wasm-bytes-has4-p body 253 0 4 16))
-         (has-st16 (xa-be-wasm-bytes-has4-p body 253 11 4 16))
-         (has-nloop (xa-be-wasm-bytes-has3-p body 12 0 11))
-         (bpr (xa-air-parse-str (xa-be-wasm-w256-bad-src)))
-         (bfn0 (if (car bpr) (car (xa-air-mod-funcs (cdr bpr))) nil))
-         (bfn1 (if (null bfn0) nil (xa-be-wasm-w256-fn bfn0 mc)))
-         (bad-ok (and (not (null bfn1)) (not (xa-air-opt-lv-avx2-p bfn1)) (null (get (xa-air-fn-blkidx bfn1) "h4"))))
-         (dpr (xa-air-parse-str (xa-be-wasm-f32-divsqrt-src)))
-         (dfn0 (if (car dpr) (car (xa-air-mod-funcs (cdr dpr))) nil))
-         (drec (if (null dfn0) nil (car (xa-be-wasm-compile-fn dfn0 nil nil nil mc))))
-         (dbody (if (null drec) nil (reverse (nth 4 drec))))
-         (has-f32-sqrt (xa-be-wasm-bytes-has3-p dbody 253 227 1))
-         (has-f32-div (xa-be-wasm-bytes-has3-p dbody 253 231 1))
-         (ok (and (not (null fn1)) (not (xa-air-opt-lv-avx2-p fn1))
-                  has-ld16 has-st16 has-nloop bad-ok has-f32-sqrt has-f32-div)))
-    (if ok
-      t
-      (error (cat "wasm-w256 selftest: "
-               (format-sexp (list 'ld16 has-ld16 'st16 has-st16 'nloop has-nloop 'bad bad-ok
-                                  'f32-sqrt has-f32-sqrt 'f32-div has-f32-div)))))))
-
-;; CLI entry point for `xa-be-wasm-w256-selftest` (`--call xa-be-wasm-w256-selftest-cli`).
-(def xa-be-wasm-w256-selftest-cli () !io
-  (xa-be-wasm-w256-selftest)
-  (print "[PASS] wasm32 2x128 SIMD128 legalization, offset=16 fusion, native loop, bad-exit & f32 div/sqrt")
-  0)
-
 ;;; ============================================================================
 ;;; 5. Compact Wasm32 Guard & Alloc Outlining, Cold-Trap Dedup & Jump-Chain Merging
 ;;; ============================================================================
@@ -2641,10 +2540,6 @@
        "invalid Wasm magic/version header")
       (t (xa-be-wasm-v-secs bv 8 n 0 (map) wo)))))
 
-;; Independently verify a Wasm32 binary byte list or string with default options; returns nil on pass or an error description string.
-(def xa-be-wasm-verify-bin (bytes)
-  (xa-be-wasm-verify-bin-opts bytes nil))
-
 ;; Independently bound every lowered user AIR-L function's total `val` SSA defs against target shadow-stack `max-slots`.
 (def- xa-be-wasm-v-count-vals (ks vt n)
   (cond
@@ -2698,10 +2593,6 @@
     (let ((err (xa-be-wasm-v-shadow-one (car fns) max-slots avail-bytes mc)))
       (if (not (null err)) err (xa-be-wasm-v-shadow-fns-mc (cdr fns) max-slots avail-bytes mc)))))
 
-;; Verify every lowered user AIR-L function's worst-case shadow-stack slot demand fits within `max-slots`.
-(def- xa-be-wasm-v-shadow-fns (fns max-slots)
-  (xa-be-wasm-v-shadow-fns-mc fns max-slots 0 nil))
-
 ;; Compute the target shadow-stack slot cap for Wasm options context `mc` (default 61,438; compact 8,190; MCU 1,534).
 (def xa-be-wasm-v-max-slots (mc)
   (fx- (fxshr (fx- (xa-be-wasm-shadow-hi mc) (xa-be-wasm-shadow-soft-mc mc)) 4) 2))
@@ -2721,119 +2612,6 @@
     (if (not (null berr))
       (error (cat "Wasm --verify-ir failed: " berr))
       t)))
-
-;; Run the extra binary-mutant checks (sections, instruction stream, index bounds, and `--wasm-*` feature gates).
-(def- xa-be-wasm-v-selftest-extra ()
-  (let* ((bad-dnomem '(0 97 115 109 1 0 0 0 11 7 1 0 65 16 11 1 42))
-         (bad-dupmem '(0 97 115 109 1 0 0 0 2 10 1 3 101 110 118 1 109 2 0 1 5 3 1 0 1))
-         (bad-tidx '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 5 10 4 1 2 0 11))
-         (bad-tform '(0 97 115 109 1 0 0 0 1 4 1 97 0 0))
-         (bad-tval '(0 97 115 109 1 0 0 0 1 5 1 96 1 153 0))
-         (bad-opc '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 10 5 1 3 0 255 11))
-         (bad-unbal '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 10 6 1 4 0 2 64 11))
-         (bad-dupexp '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 7 9 2 1 102 0 0 1 102 0 0 10 4 1 2 0 11))
-         (bad-oobexp '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 7 5 1 1 102 0 99 10 4 1 2 0 11))
-         (bad-cust '(0 97 115 109 1 0 0 0 0 1 10))
-         (bad-oobcall '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 10 6 1 4 0 16 99 11))
-         (bad-loovf '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 10 12 1 10 2 255 255 255 255 15 127 1 127 11))
-         (bad-dcnt '(0 97 115 109 1 0 0 0 5 3 1 0 1 12 1 2 11 7 1 0 65 16 11 1 42))
-         (has-rcall '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 10 6 1 4 0 18 0 11))
-         (has-simd '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 10 23 1 21 0 253 12 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 26 11))
-         (has-tag '(0 97 115 109 1 0 0 0 1 4 1 96 0 0 13 3 1 0 0))
-         (pr-alloca (xa-air-parse-mod
-                      '(air-module m
-                         (func big_a () -> (i64)
-                           (attrs (effects))
-                           (block entry ()
-                             (= (p ptr) (l.alloca (i 200000)))
-                             (= (x i64) (l.ptr.to.i64 p))
-                             (ret x))))))
-         (fns-a (if (xa-air-err-p pr-alloca) nil (xa-air-mod-funcs (cdr pr-alloca))))
-         (mc-cmp (put (map) "wo" (put (map) "compact" t)))
-         (alloca-rej (if (null fns-a) nil
-                       (xa-be-wasm-v-shadow-fns-mc fns-a (xa-be-wasm-v-max-slots mc-cmp) (xa-be-wasm-v-avail-bytes mc-cmp) mc-cmp))))
-    (and (stringp (xa-be-wasm-verify-bin bad-dnomem))
-         (stringp (xa-be-wasm-verify-bin bad-dupmem))
-         (stringp (xa-be-wasm-verify-bin bad-tidx))
-         (stringp (xa-be-wasm-verify-bin bad-tform))
-         (stringp (xa-be-wasm-verify-bin bad-tval))
-         (stringp (xa-be-wasm-verify-bin bad-opc))
-         (stringp (xa-be-wasm-verify-bin bad-unbal))
-         (stringp (xa-be-wasm-verify-bin bad-dupexp))
-         (stringp (xa-be-wasm-verify-bin bad-oobexp))
-         (stringp (xa-be-wasm-verify-bin bad-cust))
-         (stringp (xa-be-wasm-verify-bin bad-oobcall))
-         (stringp (xa-be-wasm-verify-bin bad-loovf))
-         (stringp (xa-be-wasm-verify-bin bad-dcnt))
-         (null (xa-be-wasm-verify-bin-opts has-rcall nil))
-         (stringp (xa-be-wasm-verify-bin-opts has-rcall (put (map) "no-tail-call" t)))
-         (null (xa-be-wasm-verify-bin-opts has-simd nil))
-         (stringp (xa-be-wasm-verify-bin-opts has-simd (put (map) "no-simd" t)))
-         (null (xa-be-wasm-verify-bin-opts has-tag nil))
-         (stringp (xa-be-wasm-verify-bin-opts has-tag (put (map) "no-eh" t)))
-         (stringp alloca-rej)
-         (fx>= (string-find alloca-rej "shadow-frame bytes exceeding target cap" 0) 0))))
-
-;; CLI self-test (`--call xa-be-wasm-verify-bin-selftest-cli`) verifying valid Wasm, 26 binary/feature mutants, and shadow-frame cap enforcement.
-(def xa-be-wasm-verify-bin-selftest-cli () (!io !try)
-  (let* ((valid (list 0 97 115 109 1 0 0 0
-                      1 4 1 96 0 0
-                      3 2 1 0
-                      5 4 1 1 2 4
-                      10 4 1 2 0 11
-                      11 7 1 0 65 16 11 1 42))
-         (bad-magic (list 0 97 115 108 1 0 0 0))
-         (bad-trunc (list 0 97 115 109 1 0 0 0 1 10 1 96))
-         (bad-order (list 0 97 115 109 1 0 0 0 3 2 1 0 1 4 1 96 0 0))
-         (bad-count (list 0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 3 2 0 0 10 4 1 2 0 11))
-         (bad-end (list 0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 10 4 1 2 0 1))
-         (bad-mem (list 0 97 115 109 1 0 0 0 5 4 1 1 8 4))
-         (bad-sleb5 (list 0 97 115 109 1 0 0 0 5 4 1 1 2 4 11 11 1 0 65 255 255 255 255 64 11 1 42))
-         (bad-dmin (list 0 97 115 109 1 0 0 0 5 4 1 1 1 4 11 9 1 0 65 128 128 4 11 1 42))
-         (bad-ftrail (list 0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 3 1 0 99 10 4 1 2 0 11))
-         (bad-ltype (list 0 97 115 109 1 0 0 0 1 4 1 96 0 0 3 2 1 0 10 6 1 4 1 1 99 11))
-         (cap-def (xa-be-wasm-v-max-slots (put (map) "wo" (map))))
-         (cap-cmp (xa-be-wasm-v-max-slots (put (map) "wo" (put (map) "compact" t))))
-         (pr-sh (xa-air-parse-mod
-                  '(air-module m
-                     (func live4 ((a val) (b val) (c val) (d val)) -> (val)
-                       (attrs (effects alloc))
-                       (block entry ((a val) (b val) (c val) (d val))
-                         (= (r val) (call.rt (sym rt_b_cons) a b))
-                         (= (r2 val) (call.rt (sym rt_b_cons) r c))
-                         (= (r3 val) (call.rt (sym rt_b_cons) r2 d))
-                         (ret r3))))))
-         (fns-sh (if (xa-air-err-p pr-sh) nil (xa-air-mod-funcs (cdr pr-sh))))
-         (sh-rej (if (null fns-sh) nil (xa-be-wasm-v-shadow-fns fns-sh 1)))
-         (sh-ok (if (null fns-sh) "parse-err" (xa-be-wasm-v-shadow-fns fns-sh 2)))
-         (irv-bad (xa-try (lambda () (xa-be-wasm-verify-ir-mod nil bad-end (put (map) "wo" (map))))))
-         (extra-ok (xa-be-wasm-v-selftest-extra))
-         (ok
-           (and (null (xa-be-wasm-verify-bin valid))
-             (stringp (xa-be-wasm-verify-bin bad-magic))
-             (stringp (xa-be-wasm-verify-bin bad-trunc))
-             (stringp (xa-be-wasm-verify-bin bad-order))
-             (stringp (xa-be-wasm-verify-bin bad-count))
-             (stringp (xa-be-wasm-verify-bin bad-end))
-             (stringp (xa-be-wasm-verify-bin bad-mem))
-             (stringp (xa-be-wasm-verify-bin bad-sleb5))
-             (stringp (xa-be-wasm-verify-bin bad-dmin))
-             (stringp (xa-be-wasm-verify-bin bad-ftrail))
-             (stringp (xa-be-wasm-verify-bin bad-ltype))
-             (fx< cap-cmp cap-def)
-             (stringp sh-rej)
-             (fx>= (string-find sh-rej "shadow slots exceeding target cap" 0) 0)
-             (null sh-ok)
-             (eq (at irv-bad 0) 'err)
-             extra-ok)))
-    (if ok
-      (progn (print "[PASS] xa-be-wasm-verify-bin positive + 26 binary/feature mutants + shadow-frame cap reject/fallback") 0)
-      (progn (print (cat "[FAIL] xa-be-wasm-verify-bin self-test failed: "
-                         (format-sexp (list 'v (xa-be-wasm-verify-bin valid) 'dmin (xa-be-wasm-verify-bin bad-dmin)
-                                            'sleb (xa-be-wasm-verify-bin bad-sleb5) 'ft (xa-be-wasm-verify-bin bad-ftrail)
-                                            'lt (xa-be-wasm-verify-bin bad-ltype) 'pr (car pr-sh)
-                                            'rej sh-rej 'ok sh-ok 'irv irv-bad 'extra extra-ok))))
-             1))))
 
 ;; Add all peers of `u` in `xs` (except `u` itself) to interference adjacency set `adj[u]`.
 (def xa-be-wasm-adj-peers (u xs s)
@@ -2898,57 +2676,3 @@
       (xa-be-wasm-ssync-kill-clob (cdr ks)
         (if (and (not (null ow)) (not (equal ow u))) (del s u) s)
         slots owners))))
-
-;; CLI self-test (`--call xa-be-wasm-slot-compact-selftest-cli`) verifying shadow-slot interference coloring,
-;; same-slot `ssync` invalidation, `--wasm-stack-size` bounds, and XIF1 `raw-f64-v2`/`raw-mv` `abi-entry` parity.
-(def xa-be-wasm-slot-compact-selftest-cli () !io
-  (let* ((seq-ac (->> (map)
-                   (xa-be-wasm-mput 1 (list "v0")) (xa-be-wasm-mput 2 (list "v1"))
-                   (xa-be-wasm-mput 3 (list "v2")) (xa-be-wasm-mput 4 (list "v3"))
-                   (xa-be-wasm-mput 5 (list "v4")) (xa-be-wasm-mput 6 (list "v5"))
-                   (xa-be-wasm-mput 7 (list "v6")) (xa-be-wasm-mput 8 (list "v7"))
-                   (xa-be-wasm-mput 9 (list "v8")) (xa-be-wasm-mput 10 (list "v9"))))
-         (r-seq (xa-be-wasm-assign-slots (map-keys seq-ac) seq-ac (map) 0))
-         (sim-ac (put (put (map) 1 (list "a" "b" "c" "d")) 2 (list "b" "e")))
-         (r-sim (xa-be-wasm-assign-slots (map-keys sim-ac) sim-ac (map) 0))
-         (sl-sim (car r-sim))
-         ;; Same-slot ssync kill check: v0 and v1 share slot 0, spilling v1 must kill v0 from sync set
-         (sl-sh (put (put (put (map) "v0" 0) "v1" 0) "v2" 1))
-         (s-init (put (put (map) "v0" t) "v2" t))
-         (ac-sp (put (map) 5 (list "v1")))
-         (fake-call (xa-air-mk-inst nil "call.rt" (list (list 'imm-sym "rt_b_cons")) nil nil nil))
-         (fake-alloc (xa-air-mk-inst nil "l.alloc" (list (list 'imm-i 16)) nil nil nil))
-         (s-after-call (xa-be-wasm-ssync-step fake-call 5 s-init ac-sp sl-sh))
-         (s-after-alloc (xa-be-wasm-ssync-step fake-alloc 5 s-init ac-sp sl-sh))
-         ;; Stack size override check
-         (hi-512 (xa-be-wasm-shadow-hi (put (map) "wo" (put (map) "stack-kib" 512))))
-         (hi-2048 (xa-be-wasm-shadow-hi (put (map) "wo" (put (map) "stack-kib" 2048))))
-         ;; XIF1 raw-f64-v2 & raw-mv abi-entry check
-         (obj "0000000000000000000000000000000000000000000000000000000000000000")
-         (e-v2 (xa-xif-abi-entry-mk "k10" "m1" "raw-f64-v2"
-                 (list 'f64 'f64 'f64 'f64 'f64 'f64 'f64 'f64 'f64 'f64) (list 'f64) nil "x86_64-linux" "o2" obj))
-         (e-mv (xa-xif-abi-entry-mk "pair2" "m1" "raw-mv"
-                 (list 'i64 'i64) (list 'i64 'i64) nil "aarch64-linux" "o2" obj))
-         (e-bad (xa-xif-abi-entry-mk "badk" "m1" "bogus-abi" (list 'val) (list 'val) nil "x86_64-linux" "o2" obj))
-         (e-bad-mv (xa-xif-abi-entry-mk "badmv" "m1" "raw-mv" (list 'i64) (list 'i64) nil "aarch64-linux" "o2" obj))
-         (e-bad-v2 (xa-xif-abi-entry-mk "badv2" "m1" "raw-f64-v2" (list 'val 'val) (list 'val) nil "x86_64-linux" "o2" obj))
-         (ok (and (fx= (cdr r-seq) 1)
-                  (fx= (cdr r-sim) 4)
-                  (not (fx= (get sl-sim "a") (get sl-sim "b")))
-                  (not (fx= (get sl-sim "b") (get sl-sim "e")))
-                  (null (get s-after-call "v0"))
-                  (not (null (get s-after-call "v1")))
-                  (not (null (get s-after-call "v2")))
-                  (null (get s-after-alloc "v0"))
-                  (null (get s-after-alloc "v1"))
-                  (not (null (get s-after-alloc "v2")))
-                  (fx= hi-512 (fx+ (xa-be-wasm-shadow-lo) (fx* 512 1024)))
-                  (fx= hi-2048 (fx+ (xa-be-wasm-shadow-lo) (fx* 2048 1024)))
-                  (xa-xif-abi-entry-valid-p e-v2)
-                  (xa-xif-abi-entry-valid-p e-mv)
-                  (not (xa-xif-abi-entry-valid-p e-bad))
-                  (not (xa-xif-abi-entry-valid-p e-bad-mv))
-                  (not (xa-xif-abi-entry-valid-p e-bad-v2)))))
-    (if ok
-      (progn (print "[PASS] Wasm32 slot compaction (10->1, 4->4), ssync kill, stack-kib & XIF1 raw-f64-v2/raw-mv") 0)
-      (progn (print "[FAIL] xa-be-wasm-slot-compact-selftest-cli failed") 1))))

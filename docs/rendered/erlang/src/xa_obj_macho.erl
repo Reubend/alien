@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 82 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 80 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_macho_pack_ver/3, xa_macho_align_up/2, xa_macho_platform_id/1, xa_macho_default_minos/1, xa_macho_sec_ord/1, xa_macho_sec_base/3, xa_macho_push_u8/2, xa_macho_push_u16/2, xa_macho_push_u32/2, xa_macho_push_u64/2, xa_macho_push_zeros/2, xa_macho_push_str_loop/4, xa_macho_push_fixed_str/3, xa_macho_vec_to_list_loop/4, xa_macho_close_blk/2, xa_macho_join_done/1, xa_macho_blist_str_loop/4, xa_macho_bytes_str/1, xa_macho_zeros_str/1, xa_macho_u64_str/1, xa_macho_dedup_strs_loop/3, xa_macho_merge_strs/3, xa_macho_merge_str_runs/2, xa_macho_wrap_runs/2, xa_macho_sort_str_runs/1, xa_macho_sort_dedup_strs/1, xa_macho_merge_relocs/3, xa_macho_merge_reloc_runs/2, xa_macho_sort_reloc_runs/1, xa_macho_relocs_desc_p/2, xa_macho_take_eq_relocs/3, xa_macho_reloc_runs_loop/4, xa_macho_sort_relocs_desc/1, xa_macho_merge_ints_asc/3, xa_macho_merge_int_runs/2, xa_macho_sort_int_runs/1, xa_macho_sort_ints_asc/1, xa_macho_merge_spans_asc/3, xa_macho_merge_span_runs/2, xa_macho_sort_span_runs/1, xa_macho_sort_spans_asc/1, xa_macho_u32_at/2, xa_macho_sext/3, xa_macho_a64_term_p/1, xa_macho_i64v_has_loop/4, xa_macho_i64v_has_p/2, xa_macho_i64v_floor_loop/5, xa_macho_i64v_floor/2, xa_macho_collect_trel_offs/2, xa_macho_adv_ints/2, xa_macho_collect_text_cands/3, xa_macho_add_span/5, xa_macho_scan_word_span/7, xa_macho_scan_spans/10, xa_macho_adv_spans/3, xa_macho_sweep_roots/4, xa_macho_dec_root_idx/3, xa_macho_drain_trels_ge/7, xa_macho_stream_b26_back/16, xa_macho_has_unaligned_text_p/1, xa_macho_analyze_text/5, xa_macho_pos_key/2, xa_macho_scan_sym_defs/5, xa_macho_atom_root_p/4, xa_macho_add_anchors/11, xa_macho_sec_size/2, xa_macho_build_locals/12, xa_macho_build_globals/11, xa_macho_build_exts/5, xa_macho_reloc_word1/5, xa_macho_chk_addend24/2, xa_macho_resolve_target/4, xa_macho_encode_trelocs/5, xa_macho_encode_drelocs/6, xa_macho_build_strtab/4, xa_macho_push_sect64/10, xa_macho_relocs_str_loop/4, xa_macho_nlists_str_loop/4, xa_macho_build_header/24, xa_obj_macho_emit/1]).
+-export([xa_macho_pack_ver/3, xa_macho_align_up/2, xa_macho_platform_id/1, xa_macho_default_minos/1, xa_macho_sec_ord/1, xa_macho_sec_base/3, xa_macho_push_u32/2, xa_macho_push_u64/2, xa_macho_push_zeros/2, xa_macho_push_str_loop/4, xa_macho_push_fixed_str/3, xa_macho_vec_to_list_loop/4, xa_macho_close_blk/2, xa_macho_join_done/1, xa_macho_blist_str_loop/4, xa_macho_bytes_str/1, xa_macho_zeros_str/1, xa_macho_u64_str/1, xa_macho_dedup_strs_loop/3, xa_macho_merge_strs/3, xa_macho_merge_str_runs/2, xa_macho_wrap_runs/2, xa_macho_sort_str_runs/1, xa_macho_sort_dedup_strs/1, xa_macho_merge_relocs/3, xa_macho_merge_reloc_runs/2, xa_macho_sort_reloc_runs/1, xa_macho_relocs_desc_p/2, xa_macho_take_eq_relocs/3, xa_macho_reloc_runs_loop/4, xa_macho_sort_relocs_desc/1, xa_macho_merge_ints_asc/3, xa_macho_merge_int_runs/2, xa_macho_sort_int_runs/1, xa_macho_sort_ints_asc/1, xa_macho_merge_spans_asc/3, xa_macho_merge_span_runs/2, xa_macho_sort_span_runs/1, xa_macho_sort_spans_asc/1, xa_macho_u32_at/2, xa_macho_sext/3, xa_macho_a64_term_p/1, xa_macho_i64v_has_loop/4, xa_macho_i64v_has_p/2, xa_macho_i64v_floor_loop/5, xa_macho_i64v_floor/2, xa_macho_collect_trel_offs/2, xa_macho_adv_ints/2, xa_macho_collect_text_cands/3, xa_macho_add_span/5, xa_macho_scan_word_span/7, xa_macho_scan_spans/10, xa_macho_adv_spans/3, xa_macho_sweep_roots/4, xa_macho_dec_root_idx/3, xa_macho_drain_trels_ge/7, xa_macho_stream_b26_back/16, xa_macho_has_unaligned_text_p/1, xa_macho_analyze_text/5, xa_macho_pos_key/2, xa_macho_scan_sym_defs/5, xa_macho_atom_root_p/4, xa_macho_add_anchors/11, xa_macho_sec_size/2, xa_macho_build_locals/12, xa_macho_build_globals/11, xa_macho_build_exts/5, xa_macho_reloc_word1/5, xa_macho_chk_addend24/2, xa_macho_resolve_target/4, xa_macho_encode_trelocs/5, xa_macho_encode_drelocs/6, xa_macho_build_strtab/4, xa_macho_push_sect64/10, xa_macho_relocs_str_loop/4, xa_macho_nlists_str_loop/4, xa_macho_build_header/24, xa_obj_macho_emit/1]).
 
 %% Pack a major.minor.patch Apple version tuple into LC_BUILD_VERSION u32 format.
 xa_macho_pack_ver(Major, Minor, Patch) ->
@@ -59,14 +59,6 @@ xa_macho_sec_base(Ord, DataAddr, BssAddr) ->
             end
         end
     end.
-
-%% Push a single unsigned byte onto a reversed byte accumulator.
-xa_macho_push_u8(V, Acc) ->
-    al_cons((V band 255), Acc).
-
-%% Push a 16-bit little-endian integer onto a reversed byte accumulator.
-xa_macho_push_u16(V, Acc) ->
-    [((V bsr 8) band 255) | al_cons((V band 255), Acc)].
 
 %% Push a 32-bit little-endian integer onto a reversed byte accumulator.
 xa_macho_push_u32(V, Acc) ->

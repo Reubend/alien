@@ -28,10 +28,6 @@
 (def- xa-aead-load-xmm128 (acc xmm tmp off ws)
   (xa-asm (xa-aead-store-u32s acc tmp off ws) (movdqu-xm xmm 4 off)))
 
-;; Materialize a 256-bit constant via instructions into `[rsp + off]` and load into `ymm` (clobbers `tmp`).
-(def- xa-aead-load-ymm256 (acc ymm tmp off ws)
-  (xa-asm (xa-aead-store-u32s acc tmp off ws) (vmovdqu-ym ymm 4 off)))
-
 ;; Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
 (def- xa-aead-rex (reg rm)
   (let ((r (if (>= reg 8) 4 0))
@@ -113,9 +109,6 @@
 ;; Emit `por dst, src`.
 (def- xa-aead-por (acc dst src) (xa-aead-sse2 acc 235 dst src))
 
-;; Emit `vpshufb dst, src1, src2` (256-bit AVX2).
-(def- xa-aead-vpshufb (acc dst src1 src2) (xa-aead-vex256 acc 2 src1 0 dst src2 -1))
-
 ;; Emit `vpshufd dst, src, imm8` (256-bit AVX2).
 (def- xa-aead-vpshufd (acc dst src imm) (xa-aead-vex256 acc 1 0 112 dst src imm))
 
@@ -175,9 +168,6 @@
 
 ;; Emit `xor r64, [base + disp]`.
 (def- xa-aead-xorq-m (acc r base disp) (xa-aead-gm acc '(51) r base disp nil))
-
-;; Emit unsigned `mul qword [base + disp]` (rdx:rax = rax * m64).
-(def- xa-aead-mulq-m (acc base disp) (xa-aead-gm acc '(247) 4 base disp nil))
 
 ;; Emit `imul r64, [base + disp]` (low 64 bits of the product).
 (def- xa-aead-imulq-m (acc r base disp) (xa-aead-gm acc '(15 175) r base disp nil))
@@ -259,9 +249,6 @@
 
 ;; Emit `vpxord zmm_dst, zmm_a, zmm_b`.
 (def- xa-aead-zxor (acc dst a b) (xa-aead-z3 acc 1 0 239 dst a b -1))
-
-;; Emit `vpclmulqdq zmm_dst, zmm_a, zmm_b, imm8`.
-(def- xa-aead-zclmul (acc dst a b imm) (xa-aead-z3 acc 3 0 68 dst a b imm))
 
 ;; Emit `vbroadcasti32x4 zmm, [rsp + off]` (the 16 bytes into all 4 lanes).
 (def- xa-aead-zbcast (acc z off) (xa-aead-evm acc 2 1 2 0 0 90 z 4 off 16 -1))

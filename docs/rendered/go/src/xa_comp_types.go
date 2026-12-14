@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 188 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3211,11 +3211,6 @@ func xaGtypMkOrFinK(rs any, optp any, inf any) any {
 			return u
 		}
 	}
-}
-
-// Finalizes canonicalized declared union members into `T`, `("or" ms)`, or their nullable `("?" ...)` wrapper.
-func xaGtypMkOrFin(rs any, optp any) any {
-	return xaGtypMkOrFinK(rs, optp, nil)
 }
 
 // Maximum member count of one canonical closed union; it bounds the member-by-member search the unifier

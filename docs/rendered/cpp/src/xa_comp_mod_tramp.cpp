@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 83 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -203,12 +203,6 @@ template <typename A, typename B> inline auto al_shl(const A& a, const B& b) {
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) << (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL));
   } else { (void)a; (void)b; return AlVal{}; }
 }
-template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a))) >> (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL);
-  } else { (void)a; (void)b; return AlVal{}; }
-}
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -398,7 +392,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_air_m4b_tramp_par_sb_ir_a(auto acc);
 [[nodiscard]] AlVal xa_air_m4b_tramp_par_sb_ir_b(auto acc);
 [[nodiscard]] AlVal xa_air_m4b_tramp_par_sb_ir_c(auto acc);
-[[nodiscard]] AlVal xa_rt_ffi_bmi2_x64_ir();
 [[nodiscard]] AlVal xa_air_m4b_tramp_fpx_override(auto word, auto prefix, auto disabled, auto acc);
 [[nodiscard]] AlVal xa_air_m4b_tramp_detect_f16c(auto acc);
 [[nodiscard]] AlVal xa_ffi_cstr_leaf_tramp_try(auto d, auto flbl, auto fn_lbl_map, auto idx, auto td);
@@ -598,11 +591,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     call("rt_find_export"),
     cmp_ri(int64_t{0}, int64_t{0})
   );
-}
-
-/// Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`.
-[[nodiscard]] AlVal xa_air_m4b_tramp_start_prefix_ir_b(auto acc) {
-  return xa_air_m4b_tramp_start_prefix_ir_b_opts(true, true, acc);
 }
 
 /// Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue.
@@ -1857,11 +1845,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
 }
 
-/// Segment A of `xa-air-m4b-tramp-clo-ir-opts`: emits `rt_call_clo` plus `rt_tail_guard`.
-[[nodiscard]] AlVal xa_air_m4b_tramp_clo_ir_opts_a(auto acc) {
-  return xa_air_rt_emit_tail_guard_x64_onto(xa_air_m4b_tramp_clo_ir_core_a(acc));
-}
-
 /// Segment B of `xa-air-m4b-tramp-clo-ir-opts`: emits `rt_call_clo_vec`.
 [[nodiscard]] AlVal xa_air_m4b_tramp_clo_ir_opts_b(auto acc) {
   return xa_asm(
@@ -1942,19 +1925,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
 }
 
-/// Emit default SysV M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` trampolines.
-[[nodiscard]] AlVal xa_air_m4b_tramp_clo_ir(auto acc) {
-  return xa_air_m4b_tramp_clo_ir_opts(acc, nullptr);
-}
-
 /// Emit M4b structured unwind and error-trapping trampolines: `rt_catch_barrier`, `rt_unwind_return`, and `rt_b_xa_try`.
 [[nodiscard]] AlVal xa_air_m4b_tramp_try_unwind_ir(auto acc) {
   return xa_air_m4b_tramp_try_unwind_ir_opts(acc, nullptr);
-}
-
-/// Argument-order adapter of xa-air-m4b-tramp-try-unwind-ir-opts for `->>` pipelines.
-[[nodiscard]] AlVal xa_air_m4b_tramp_try_unwind_ir_opts_acc(auto ffi_p, auto acc) {
-  return xa_air_m4b_tramp_try_unwind_ir_opts(acc, ffi_p);
 }
 
 /// Emit the M4b unwind and try trampolines. ffi-p (relocatable objects with C FFI or --lib) also saves TC[70064]
@@ -2874,11 +2847,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
 }
 
-/// Emit M4b x86-64 CRC32C and SHA-NI trampolines together (kept for callers that need both).
-[[nodiscard]] AlVal xa_air_m4b_tramp_shani_ir(auto acc) {
-  return xa_air_m4b_tramp_shani_only_ir(xa_rt_crc32c_hw_onto(acc));
-}
-
 /// Emit only `rt_clone_thread` (Linux `clone`), omitting `rt_sb_longjmp` and `rt_jit_invoke_tramp`.
 [[nodiscard]] AlVal xa_air_m4b_tramp_clone_only_ir(auto acc) {
   return xa_asm(
@@ -3566,15 +3534,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Append the x86-64 BMI2 LEB128/ZigZag hardware leaf suite onto `base` if `rt-mod` includes any LEB128 core routine.
-[[nodiscard]] AlVal xa_rt_ffi_bmi2_maybe_append(auto base, auto rt_mod) {
-  if (al_truthy(xa_rt_ffi_bmi2_needed_p_fns(xa_air_mod_funcs(rt_mod)))) {
-    return xa_append_fast(base, xa_rt_ffi_bmi2_x64_ir());
-  } else {
-    return base;
-  }
-}
-
 /// Emit the x86-64 BMI1/BMI2 LEB128/ZigZag hardware leaf suite as an xa-asm IR list.
 [[nodiscard]] AlVal xa_rt_ffi_bmi2_x64_ir() {
   return al_reverse([&]() -> AlVal {
@@ -3646,44 +3605,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     mov_ripr("rt_has_f16c", int64_t{0}),
     label(".Lm4b_cpu_chk_avx2")
   );
-}
-
-/// Env key that the emitted `rt_ffi_bmi2_probe` IR stores at `[rsp+0..)` before scanning envp, rebuilt from each
-/// `mov-ri rax, imm` and the contiguous 4- or 1-byte rax store after it (self-test guard), or nil when not contiguous.
-[[nodiscard]] AlVal xa_rt_bmi2_probe_key(auto ir, auto imm, auto acc, auto n) {
-  if (al_is_null(ir)) {
-    return nullptr;
-  } else {
-    const auto ins = al_head(ir);
-    const auto op = al_head(ins);
-    if ((op == int64_t{0}) && al_equal(al_nth(int64_t{1}, ins), ".Lbmi2_env_lp")) {
-      return al_bytes_concat(al_reverse(acc));
-    } else if ((op == int64_t{4}) && (al_nth(int64_t{1}, ins) == int64_t{0})) {
-      return xa_rt_bmi2_probe_key(al_tail(ir), al_nth(int64_t{2}, ins), acc, n);
-    } else if ((op == int64_t{136}) &&
-      (al_nth(int64_t{1}, ins) == int64_t{4}) &&
-      (al_nth(int64_t{2}, ins) == n) &&
-      (al_nth(int64_t{3}, ins) == int64_t{0})) {
-      return xa_rt_bmi2_probe_key(
-        al_tail(ir),
-        imm,
-        al_cons(al_bytes_byte((al_shr(imm, int64_t{24}) & int64_t{255})), al_cons(al_bytes_byte((al_shr(imm, int64_t{16}) & int64_t{255})), al_cons(al_bytes_byte((al_shr(imm, int64_t{8}) & int64_t{255})), al_cons(al_bytes_byte((imm & int64_t{255})), acc)))),
-        al_fx_add(n, int64_t{4})
-      );
-    } else if ((op == int64_t{39}) &&
-      (al_nth(int64_t{1}, ins) == int64_t{4}) &&
-      (al_nth(int64_t{2}, ins) == n) &&
-      (al_nth(int64_t{3}, ins) == int64_t{0})) {
-      return xa_rt_bmi2_probe_key(
-        al_tail(ir),
-        imm,
-        al_cons(al_bytes_byte((imm & int64_t{255})), acc),
-        al_fx_add(n, int64_t{1})
-      );
-    } else {
-      return xa_rt_bmi2_probe_key(al_tail(ir), imm, acc, n);
-    }
-  }
 }
 
 /// Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).

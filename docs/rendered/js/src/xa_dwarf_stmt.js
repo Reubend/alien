@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 125 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 123 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1373,12 +1373,6 @@ function xaDwsMatchIrEx(xs, dm, vm, a64, seq, acc, lastDef) {
   }
 }
 
-/** Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order. */
-function xaDwsMatchIr(xs, dm, vm, a64, seq, acc, lastDef) {
-  const r = xaDwsMatchIrEx(xs, dm, vm, a64, seq, acc, lastDef);
-  return cons(nth(0n, r), nth(1n, r));
-}
-
 /** Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil. */
 function xaDwsA64DstReg(ins) {
   if (((!pairp(ins)) || (!pairp(tail(ins))) || (!(numberp(nth(1n, ins)))))) {
@@ -1709,11 +1703,6 @@ function xaDwsRecoverFused(pairs, remDm, vm, lastDef, rlocs, a64) {
       return xaDwsA64FusedWalk(pairs, byReg, null, 0n, a64, lastDef);
     }
   }
-}
-
-/** Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole. */
-function xaDwsA64RecoverFused(pairs, remDm, vm, lastDef) {
-  return xaDwsRecoverFused(pairs, remDm, vm, lastDef, null, true);
 }
 
 /** Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`). */

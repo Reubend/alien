@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 54 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -10,7 +10,6 @@ type AlPair struct {
 }
 
 func alSym(s string) AlSym { return AlSym(s) }
-func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
 func alEq(a, b any) (eq bool) {
 	switch a.(type) {
 	case []any, map[any]any:
@@ -56,31 +55,6 @@ func alEqual(a, b any) bool { // structural equality
 	}
 }
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
-func alStr(x any) string {
-	switch v := x.(type) {
-	case string:
-		return v
-	case int64:
-		if v == 0 { return "0" }
-		neg := v < 0
-		var u uint64
-		if neg { u = uint64(-v) } else { u = uint64(v) }
-		var buf [20]byte
-		i := len(buf)
-		for u > 0 { i--; buf[i] = byte('0' + u%10); u /= 10 }
-		if neg { i--; buf[i] = '-' }
-		return string(buf[i:])
-	case int:
-		return alStr(int64(v))
-	case bool:
-		if v { return "t" }
-		return "nil"
-	case nil:
-		return "nil"
-	default:
-		return ""
-	}
-}
 func alCat(parts ...any) string { out := ""; for _, p := range parts { if s, ok := p.(string); ok { out += s } }; return out }
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
@@ -8340,21 +8314,6 @@ func xaAcrRtExpectedSigs() any {
 	)
 }
 
-// Construct the checked 9-tuple runtime manifest for the ACR M:N green-actor runtime.
-func xaAcrRtManifest() any {
-	return xaAcrMkManifest(
-		"xa_acr_runtime",
-		xaAcrRtForms(),
-		xaAcrRtExpectedSigs(),
-		nil,
-		xaAcrRtAsmIr(),
-		xaAcrRtAsmRoots(),
-		xaAcrRtDataIr(),
-		xaAcrRtDataLabels(),
-		xaAcrRtRelocTargets(),
-	)
-}
-
 // Extend fn-lbl-map with first-class ACR builtin closure mappings (__acr_b_*).
 func xaAcrRtBcloFnLbls(fnLblMap any) any {
 	__th_1 := fnLblMap
@@ -8373,52 +8332,5 @@ func xaAcrRtBcloFnLbls(fnLblMap any) any {
 		__th_6,
 	)
 	return xaSbPut("__acr_b_monitor", []any{"rt_acr_monitor", "rt_acr_clo_monitor", 1}, __th_7)
-}
-
-// Verify ACR runtime manifest validation, bclo map entries, live Alien-S v2 lowering,
-// handwritten ASM root signature checking, and stock privileged AIR verification.
-func xaAcrSelftestRuntime() any {
-	man := xaAcrRtManifest()
-	vr := xaAcrValidateManifest(man)
-	if (!alTruthy(xaAcrOkP(vr))) {
-		panic(alCat("acr-runtime-selftest: manifest validation failed: ", alTail(vr)))
-	} else {
-		vv := alTail(vr)
-		optData := nth(0, vv)
-		optRforms := nth(1, vv)
-		optSigs := nth(2, vv)
-		bmap := xaAcrRtBcloFnLbls(map[any]any{})
-		bSelf := xaSbGet("__acr_b_self", bmap)
-		bSpawn := xaSbGet("__acr_b_spawn", bmap)
-		bMon := xaSbGet("__acr_b_monitor", bmap)
-		if (!(alEqual(alTail(bSelf), []any{"rt_acr_self", "rt_acr_clo_self", 0}) &&
-			alEqual(alTail(bSpawn), []any{"rt_acr_spawn", "rt_acr_clo_spawn", 2}) &&
-			alEqual(alTail(bMon), []any{"rt_acr_monitor", "rt_acr_clo_monitor", 1}) &&
-			(xaAcrRtStockAsmRefs() == nil))) {
-			panic("acr-runtime-selftest: bclo-fn-lbls or stock-asm-refs mismatch")
-		} else {
-			stockRaw := xaAirRtFullRawAndLblMap()
-			mergedSigs := func() any {
-				__th_1 := xaAcrMergeMap(optSigs, nth(2, stockRaw))
-				__th_2 := xaSbPut("rt_acr_reactor_ensure", nil, __th_1)
-				__th_3 := xaSbPut("rt_acr_reactor_poll_shard", nil, __th_2)
-				__th_4 := xaSbPut("rt_acr_reactor_steal_poll_peers", nil, __th_3)
-				__th_5 := xaSbPut("rt_acr_node_send_remote", []any{"val"}, __th_4)
-				__th_6 := xaSbPut("rt_acr_node_send_mon_req", []any{"i64"}, __th_5)
-				__th_7 := xaSbPut("rt_acr_node_send_down_async", nil, __th_6)
-				return xaSbPut("rt_acr_node_send_demon_async", nil, __th_7)
-			}()
-			optFns0 := xaAirRtLowerRoutines(optRforms, "x86-64", mergedSigs)
-			optFns := xaAirLFixEffectsOpts(optFns0, true)
-			asmOk := xaAcrCheckAsmCalls(optFns, xaAcrManAsmRoots(man))
-			optLmod := xaAirMkMod(xaAcrManName(man), optData, optFns, []any{"privileged"})
-			ver := xaAirVerifyModOpts(optLmod, true)
-			if (nth(0, ver) == nil) {
-				panic(alCat("acr-runtime-selftest: AIR verify failed: ", xaBeX64JoinErrs(nth(1, ver))))
-			} else {
-				return alCat("acr-runtime-selftest ok (", alStr(xaListLen(optFns)), " routines, ", alStr(xaListLen(xaAcrManAsmRoots(man))), " asm roots, ", alStr(xaListLen(xaAcrManDataLabels(man))), " data labels, AIR verified)")
-			}
-		}
-	}
 }
 

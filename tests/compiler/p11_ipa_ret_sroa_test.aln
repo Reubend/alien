@@ -32,6 +32,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns a non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -766,7 +767,7 @@
          (_w9 (write-file isrc (infcall-src)))
          (csrc (join-path work "chain75.aln"))
          (_w10 (write-file csrc (chain-src)))
-         (st (sh/exec-cmd (list comp "--call" "xa-air-ipa-selftest") ""))
+         (st (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-ipa-selftest") ""))
          (f0 (report (equal (s/rstrip-nl (at st 1)) "nil") "xa-air-ipa-selftest (HOF + return-SROA fixtures)"
                      (s/trunc (at st 1) 600 "...")))
          (ff (fx+ (fx+ (check-f64-runs alien ev qemu node fsrc work) (check-ttconst alien qemu tsrc work))

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 213 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 211 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_lv_u8_idx_off/4, xa_air_opt_lv_u8_loadx_off/4, xa_air_opt_lv_u8_zext_off/5, xa_air_opt_lv_s8_term/5, xa_air_opt_lv_match_u8_mul/6, xa_air_opt_lv_u8_chk_off/10, xa_air_opt_lv_u8_chk_term/9, xa_air_opt_lv_emit_u8_sdot/5, xa_air_opt_lv_u8_sdot_body/10, xa_air_opt_lv_u8_sdot_exit/5, xa_air_opt_gvn_store_only_p/2, xa_air_opt_gvn_on_barrier/5, xa_air_opt_l_idx_disp_fn/1, xa_air_opt_l_ovf_cse_fn/1, xa_air_opt_l_fabs_fn/1, xa_air_opt_l_ubnd_fuse_fn/1, xa_air_opt_l_lut_bce_fn/1, xa_air_opt_l_o2_pre/1, xa_air_opt_l_o2_post/1, xa_air_opt_h_mv_attach_literals/2, xa_air_opt_h_mv_stamp_fns/1, xa_air_opt_h_mv_map_of/2, xa_air_opt_h_mv_seed_loop/3, xa_air_opt_h_mv_seed_fm/6, xa_word_loop_unroll_factor/6, xa_word_l_bce_sar_fn/1, xa_word_loop_strip_range_params/2, xa_word_loop_post_opt/1, xa_word_loop_post_selftest/0, xa_air_opt_h_inline_build_data_kinds/2, xa_air_opt_h_mv_stamp_fns_dk/2, xa_air_s3_inst_uw/4, xa_air_s3_fits60_p/4, xa_air_s3_try_rw/4, xa_air_opt_sar3_cancel_fn/1, xa_air_opt_lv_mmt_i32_sel/5, xa_air_opt_lv_mmt_i32_dm/5, xa_air_opt_lv_mv_cache_map/3, xa_air_opt_lv_unbox_f64_fn/2, xa_air_opt_lv_fr_sum_invs/7, xa_air_opt_lv_fr_chk_lds/10, xa_air_opt_lv_fr_bcast/7, xa_air_opt_lv_match_beq_sel/5]).
+-export([xa_air_opt_lv_u8_idx_off/4, xa_air_opt_lv_u8_loadx_off/4, xa_air_opt_lv_u8_zext_off/5, xa_air_opt_lv_s8_term/5, xa_air_opt_lv_match_u8_mul/6, xa_air_opt_lv_u8_chk_off/10, xa_air_opt_lv_u8_chk_term/9, xa_air_opt_lv_emit_u8_sdot/5, xa_air_opt_lv_u8_sdot_body/10, xa_air_opt_lv_u8_sdot_exit/5, xa_air_opt_gvn_store_only_p/2, xa_air_opt_gvn_on_barrier/5, xa_air_opt_l_idx_disp_fn/1, xa_air_opt_l_ovf_cse_fn/1, xa_air_opt_l_fabs_fn/1, xa_air_opt_l_ubnd_fuse_fn/1, xa_air_opt_l_lut_bce_fn/1, xa_air_opt_l_o2_pre/1, xa_air_opt_l_o2_post/1, xa_air_opt_h_mv_attach_literals/2, xa_air_opt_h_mv_stamp_fns/1, xa_air_opt_h_mv_map_of/2, xa_air_opt_h_mv_seed_loop/3, xa_air_opt_h_mv_seed_fm/6, xa_word_loop_unroll_factor/6, xa_word_l_bce_sar_fn/1, xa_word_loop_strip_range_params/2, xa_word_loop_post_opt/1, xa_air_opt_h_inline_build_data_kinds/2, xa_air_opt_h_mv_stamp_fns_dk/2, xa_air_s3_inst_uw/4, xa_air_s3_fits60_p/4, xa_air_s3_try_rw/4, xa_air_opt_sar3_cancel_fn/1, xa_air_opt_lv_mmt_i32_sel/5, xa_air_opt_lv_mmt_i32_dm/5, xa_air_opt_lv_mv_cache_map/3, xa_air_opt_lv_unbox_f64_fn/2, xa_air_opt_lv_fr_sum_invs/7, xa_air_opt_lv_fr_chk_lds/10, xa_air_opt_lv_fr_bcast/7, xa_air_opt_lv_match_beq_sel/5]).
 
 %% Matches an `i8` load index as unit-stride `(cons 'zero nil)` or offset `(cons 'tag off)` / `(cons 'raw off)`.
 xa_air_opt_lv_u8_idx_off(Idx, Lp, Iv, Fx) ->
@@ -5617,65 +5617,6 @@ xa_word_loop_post_opt(Fn) ->
         true -> Out;
         false -> Fn
     end.
-
-%% Helper for `xa-word-loop-post-selftest`: parse one single-function AIR-L module, run `fn-op`, and return printed IR.
-% local
-xa_word_loop_st_run(Src, UseBce) ->
-    Pr = xa_air_parse_str(Src),
-    case (not al_truthy(al_car(Pr))) of
-        true -> "";
-        false ->
-            Fn0 = al_car(xa_air_mod_funcs(al_cdr(Pr))),
-            Out = case al_truthy(UseBce) of
-                true -> xa_word_l_bce_sar_fn(Fn0);
-                false -> xa_word_loop_post_opt(Fn0)
-            end,
-            xa_air_print_fn(Out)
-    end.
-
-%% Soundness self-test for zero-IV, unroll/BCE sar folding (`in-cnt[0] = 1`, `seen-fix`, `largs` ban) and `mv-exact`.
-xa_word_loop_post_selftest() ->
-    Z1 = xa_word_loop_st_run(
-        "(air-module m (func f ((i val (fix)) (m i64)) -> (i64) (attrs (effects div) loop-opt)\n                  (block entry ((i val (fix)) (m i64)) (= (ib i64) (l.val.bits i)) (= (c b1) (l.lt ib (i 80))) (br c latch done))\n                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t))\n                    (= (m2 i64) (l.add m (i 1))) (jump entry inext m2))\n                  (block done () (= (c2 b1) (l.eq m (i 0))) (br c2 pre retblk))\n                  (block pre () (= (z val) (h.const (i 0)) (facts fix)) (jump entry z (i 1)))\n                  (block retblk () (ret m))))",
-        nil
-    ),
-    Z2 = xa_word_loop_st_run(
-        "(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)\n                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (jump hdr z (i 0)))\n                  (block hdr ((ip val (fix)) (k i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))\n                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t)) (jump hdr inext ib2))\n                  (block done () (ret k))))",
-        nil
-    ),
-    Z3 = xa_word_loop_st_run(
-        "(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)\n                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (= (c1 val) (h.const (i 10)) (facts fix)) (jump hdr z (i 0)))\n                  (block hdr ((ip val (fix)) (k i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))\n                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (jump hdr c1 ib2))\n                  (block done () (ret k))))",
-        nil
-    ),
-    Zp = xa_word_loop_st_run(
-        "(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)\n                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (jump hdr z (i 1)))\n                  (block hdr ((ip val (fix)) (acc i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))\n                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t))\n                    (= (acc2 i64) (l.add acc (i 13))) (jump hdr inext acc2))\n                  (block done () (ret acc))))",
-        nil
-    ),
-    U1 = xa_word_loop_st_run(
-        "(air-module m (func f ((lim i64) (x i64)) -> (i64) (attrs (effects div) loop-opt)\n                  (block entry ((lim i64) (x i64)) (= (lv i64) (l.sub lim (i 16))) (= (c b1) (l.lt x lv)) (br c body done))\n                  (block body () (= (i0 i64) (l.sar x (i 3))) (= (x16 i64) (l.add x (i 16))) (= (i1 i64) (l.sar x16 (i 3)))\n                    (= (d i64) (l.sub i1 i0)) (= (g b1) (l.lt lv lim)) (br g (entry lim d) (done2 d)))\n                  (block done () (ret (i 0))) (block done2 ((r i64)) (ret r))))",
-        nil
-    ),
-    B1 = xa_word_loop_st_run(
-        "(air-module m (func f ((lim i64) (x i64)) -> (i64) (attrs (effects div) loop-opt)\n                  (block entry ((lim i64) (x i64)) (= (c b1) (l.lt x lim)) (br c body done))\n                  (block body () (= (i0 i64) (l.sar x (i 3))) (= (x16 i64) (l.add x (i 16))) (= (i1 i64) (l.sar x16 (i 3)))\n                    (= (d i64) (l.sub i1 i0)) (jump entry lim d))\n                  (block done () (= (lc i64) (l.add lim (i 16))) (= (g b1) (l.gt lc lim)) (br g (entry lim x) retblk))\n                  (block retblk () (ret x))))",
-        true
-    ),
-    Mp = xa_air_parse_str("(air-module m\n                  (func g ((x val)) -> (val val) (attrs noinline (effects div))\n                    (block entry ((x val)) (= (c val) (h.const (i 1))) (ret x c)))\n                  (func mid ((x val)) -> (val val) (attrs (effects div))\n                    (block entry ((x val)) (= (k b1) (h.null? x)) (br k fast slow))\n                    (block fast () (= (c val) (h.const (i 2))) (ret x c))\n                    (block slow () (tailcall (sym g) x)))\n                  (func top ((x val)) -> (val) (attrs (effects div))\n                    (block entry ((x val)) (= ((a val) (b val)) (call (sym mid) x) (attr mv-exact t)) (ret b))))"),
-    Mo = case al_truthy(al_car(Mp)) of
-        true -> xa_air_opt_h_mod(al_cdr(Mp));
-        false -> [nil]
-    end,
-    Mt = case al_truthy(al_car(Mo)) of
-        true -> xa_air_print_fn(al_nth(2, xa_air_mod_funcs(al_cdr(Mo))));
-        false -> ""
-    end,
-    ((string_find(Z1, "(l.lt ib (i 80))", 0) >= 0) andalso
-        (string_find(Z2, "(l.lt ib (i 80))", 0) >= 0) andalso
-        (string_find(Z3, "(l.lt ib (i 80))", 0) >= 0) andalso
-        (string_find(Zp, "(l.lt ib (i 0))", 0) >= 0) andalso
-        (string_find(U1, "(l.sar x16 (i 3))", 0) >= 0) andalso
-        (string_find(B1, "(l.sar x16 (i 3))", 0) >= 0) andalso
-        (string_find(Mt, "(call (sym g)", 0) >= 0) andalso
-        (string_find(Mt, "(attr mv-exact t)", 0) >= 0)).
 
 %% True when a static `f64` data payload represents exact IEEE-754 `+0.0` (never `-0.0` or non-zero).
 % local

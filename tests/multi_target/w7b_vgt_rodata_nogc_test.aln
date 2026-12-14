@@ -256,7 +256,7 @@ int main(void) {
   (let ((air (cat dir "/nogc.air"))
         (obj (cat dir "/nogc.o")))
     (write-file air (w7b-nogc-air))
-    (w7b-run (list "build/alien-compiler" "--call" "xa-be-x64-nogc-fixture-cli" "--" air obj))
+    (w7b-run (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-nogc-fixture-cli" "--" air obj))
     (if (null od)
       (print "[SKIP] nogc-disasm: objdump not found")
       (let* ((d1 (w7b-run (list od "-d" "--no-show-raw-insn" "--disassemble=xfn_checked_inc" obj)))

@@ -5,6 +5,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Return non-empty environment variable value or fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -414,7 +415,7 @@
          (_w1 (write-file src (full-corpus)))
          (_w2 (write-file js (js-runner)))
          (_w3 (write-file tsrc (trap-src)))
-         (st (sh/exec-cmd (list comp "--call" "xa-be-wasm-w256-selftest-cli") ""))
+         (st (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-w256-selftest-cli") ""))
          (f0 (ck (and (fx= (vec-ref st 0) 0) (fx>= (string-find (vec-ref st 1) "[PASS]" 0) 0))
                "compiler unit self-test (xa-be-wasm-w256-selftest-cli)" (cat (vec-ref st 1) (vec-ref st 2))))
          (rx1 (build-run alien src (jpath work "x64_o1") (list "-O1" "--out-elf") nil))
@@ -510,7 +511,7 @@
              "    (block done ((r i64)) (ret r))))\n"))
            (_ (write-file air-p air-src))
            (comp (env-or "COMPILER" "build/alien-compiler"))
-           (c (sh/exec-cmd (list comp "--call" "xa-be-wasm-sdot-fixture-cli" "--" air-p wasm-p) ""))
+           (c (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-sdot-fixture-cli" "--" air-p wasm-p) ""))
            (r (if (fx= (vec-ref c 0) 0)
                 (sh/exec-cmd (list node "-e" "const fs=require('fs'),b=fs.readFileSync(process.argv[1]);const m=new WebAssembly.Module(b);const p=new Proxy({},{get:()=>()=>0});const imp={};for(const x of WebAssembly.Module.imports(m))imp[x.module]=p;const i=new WebAssembly.Instance(m,imp);console.log(String(i.exports.check()));" wasm-p) "")
                 c)))

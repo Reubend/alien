@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 226 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 219 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -564,15 +564,6 @@ def xa_air_r16ds_pure_or_load_p(ins) -> bool:
         if (xa_air_inst_facts(ins) is None)
         else None
     )
-
-# local
-def xa_air_r16ds_nostore_range_p(iv: list[Any], lo: int, hi: int) -> bool:
-    if (lo > hi):
-        return True
-    elif (not al_truthy(xa_air_r16ds_pure_or_load_p(al_vec_ref(iv, lo)))):
-        return None
-    else:
-        return xa_air_r16ds_nostore_range_p(iv, al_wrap((lo + 1)), hi)
 
 # Recursively collect all SSA `var` names referenced anywhere in operand list `as`, descending into
 # composite CFG edge operands (`blk-ref` argument lists and `sw-arm` target refs) so `ext-m` never misses
@@ -2276,30 +2267,6 @@ def xa_air_r16_ref_args(ref):
         return xa_air_v_op_arg2(ref)
     else:
         return None
-
-# Direct AIR-L text wrapper for `xa-air-opt-r16-f64-divsqrt-slp-fn` (used by unit tests).
-def xa_air_opt_r16_f64_divsqrt_slp_text(txt: str) -> str:
-    pr = xa_air_parse_str(txt)
-    if (head(pr) is None):
-        raise RuntimeError(tail(pr))
-    else:
-        m = tail(pr)
-        fns = xa_air_mod_funcs(m)
-        return xa_air_print_mod(
-            xa_air_mk_mod(
-                xa_air_mod_name(m),
-                xa_air_mod_data(m),
-                xa_air_r16ds_map_fns(fns, None),
-                xa_air_mod_attrs(m)
-            )
-        )
-
-# local
-def xa_air_r16ds_map_fns(fns, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        return xa_air_r16ds_map_fns(tail(fns), cons(xa_air_opt_r16_f64_divsqrt_slp_fn(head(fns)), acc))
 
 # True when `blk` has zero calls and is neither `handler` nor already `cold` nor a `loop-header`.
 # local
@@ -4371,13 +4338,6 @@ def xa_air_r17sp_rw_blks(blks: list[Any], b: int, nb: int, bi, fset, hnm: str, b
                 nblk = xa_air_mk_blk(b, xa_air_blk_name(blk), nps, niv0, ntm, xa_air_blk_attrs(blk))
                 return xa_air_r17sp_rw_blks(blks, al_wrap((b + 1)), nb, bi, fset, hnm, base, base_pidx, off, pnm_m, vt, nth(1, r2), sm1, nth(2, r2), cons(nblk, acc))
 
-# local
-def xa_air_r17sp_param_vars(ps, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        return xa_air_r17sp_param_vars(tail(ps), cons([sym("var"), xa_air_v_param_name(head(ps))], acc))
-
 # Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 # local
 def xa_air_r17sp_pre_facts(ps, sm, acc):
@@ -5784,9 +5744,11 @@ def xa_air_opt_r18_range_fold_fn(fn):
             if (not al_truthy(nth(2, r))):
                 return fn
             else:
-                b1 = xa_air_opt_apply_subst_blks(nth(0, r), 0, nb, nth(1, r), None)
-                nf = xa_air_opt_rebuild_fn(fn, b1)
-                return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(nf))
+                __th_1 = None
+                __th_2 = xa_air_opt_apply_subst_blks(nth(0, r), 0, nb, nth(1, r), __th_1)
+                __th_3 = xa_air_opt_rebuild_fn(fn, __th_2)
+                __th_4 = xa_air_opt_l_fn_core(__th_3)
+                return xa_air_opt_l_cfg_dce(__th_4)
 
 # Match `abs_v = (l.select (l.lt v 0) (l.sub 0 v) v)` (or flipped `(l.ge v 0)`); returns `(cons v neg_v)` or nil.
 # local
@@ -5966,41 +5928,6 @@ def xa_air_opt_r18_alg_sel_fn(fn):
             return fn
         else:
             return xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, head(r)))
-
-# Direct AIR-L text wrapper for `xa-air-opt-r18-post-r10-len-data` (tags functions `mod-local` like `xa-air-r7m-dead-ptw-text`).
-def xa_air_opt_r18_prop_len_text(txt: str) -> str:
-    pr = xa_air_parse_str(txt)
-    if (head(pr) is None):
-        raise RuntimeError(tail(pr))
-    else:
-        m = tail(pr)
-        fns = xa_air_r7m_tag_ml(xa_air_mod_funcs(m), None)
-        out = xa_air_opt_r18_post_r10_len_data(fns, xa_air_mod_data(m))
-        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), out, xa_air_mod_attrs(m)))
-
-# Direct AIR-L text wrapper for `xa-air-opt-r17-post-mod-fn` (used by R17/R18 unit tests).
-def xa_air_opt_r17_post_mod_text(txt: str) -> str:
-    pr = xa_air_parse_str(txt)
-    if (head(pr) is None):
-        raise RuntimeError(tail(pr))
-    else:
-        m = tail(pr)
-        fns = xa_air_mod_funcs(m)
-        return xa_air_print_mod(
-            xa_air_mk_mod(
-                xa_air_mod_name(m),
-                xa_air_mod_data(m),
-                xa_air_r17_map_fns(fns, None),
-                xa_air_mod_attrs(m)
-            )
-        )
-
-# local
-def xa_air_r17_map_fns(fns, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        return xa_air_r17_map_fns(tail(fns), cons(xa_air_opt_r17_post_mod_fn(head(fns)), acc))
 
 def xa_air_opt_r17_post_mod_fn(fn):
     if al_truthy(xa_air_ptw_cold_wrap_p(fn)):

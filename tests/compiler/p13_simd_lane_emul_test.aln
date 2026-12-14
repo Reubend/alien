@@ -10,6 +10,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -123,7 +124,7 @@
            (in (cat stem ".aln"))
            (elf (cat stem ".elf"))
            (_w (write-file in src))
-           (c (sh/exec-cmd (list comp "--call" (if x64 "xa-be-x64-emit-air-raw-elf" "xa-be-a64-emit-air-raw-elf")
+           (c (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" (if x64 "xa-be-x64-emit-air-raw-elf" "xa-be-a64-emit-air-raw-elf")
                                  "--aln-file-arg" in "--out-elf" elf) ""))
            (_ch (sh/exec-cmd (list "/bin/chmod" "+x" elf) "")))
       (if (not (fx= (vec-ref c 0) 0))

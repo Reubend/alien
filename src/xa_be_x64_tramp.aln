@@ -70,80 +70,6 @@
     acc
     (xa-be-x64-tramp-save-fprs (fx+ i 1) n (cons (list 96 4 (fx+ 48 (fx* i 8)) i) acc))))
 
-;; Accumulate 61-bit fixnum range failures for i64/int/u64/c-ptr leaf-entry C arguments into r11 without
-;; branching per argument; all C argument registers remain intact until the single guard branch completes.
-(def- xa-be-x64-tramp-leaf-cnt-i64 (params n)
-  (if (null params)
-    n
-    (let ((fty (xa-be-x64-param-fty (car params))))
-      (xa-be-x64-tramp-leaf-cnt-i64 (cdr params)
-        (if (or (equal fty "i64") (equal fty "int")) (fx+ n 1) n)))))
-
-(def- xa-be-x64-tramp-leaf-chk-loop (params gi use-bias lslow acc)
-  (if (null params)
-    acc
-    (let* ((fty (xa-be-x64-param-fty (car params)))
-           (reg (nth gi '(7 6 2 1 8 9))))
-      (cond
-        ((and use-bias (or (equal fty "i64") (equal fty "int")))
-         (->> acc
-           (cons (list 148 0 reg 10 0 0))
-           (cons (list 35 0 61))
-           (cons (list 25 11 0))
-           (xa-be-x64-tramp-leaf-chk-loop (cdr params) (fx+ gi 1) use-bias lslow)))
-        ((or (equal fty "i64") (equal fty "int"))
-         (->> acc
-           (cons (list 1 0 reg))
-           (cons (list 34 0 3))
-           (cons (list 36 0 3))
-           (cons (list 27 0 reg))
-           (cons (list 25 11 0))
-           (xa-be-x64-tramp-leaf-chk-loop (cdr params) (fx+ gi 1) use-bias lslow)))
-        ((or (equal fty "u64") (equal fty "c-ptr"))
-         (->> acc
-           (cons (list 1 0 reg))
-           (cons (list 35 0 60))
-           (cons (list 25 11 0))
-           (xa-be-x64-tramp-leaf-chk-loop (cdr params) (fx+ gi 1) use-bias lslow)))
-        (t (xa-be-x64-tramp-leaf-chk-loop (cdr params) (fx+ gi 1) use-bias lslow acc))))))
-
-(def xa-be-x64-tramp-leaf-chk-args (params gi lslow acc)
-  (let* ((use-bias (and (fx= gi 0) (fx>= (xa-be-x64-tramp-leaf-cnt-i64 params 0) 2)))
-         (acc0 (if use-bias (cons (list 4 10 1152921504606846976) acc) acc)))
-    (xa-be-x64-tramp-leaf-chk-loop params gi use-bias lslow acc0)))
-
-;; Tag range-checked leaf-entry C scalar arguments in place in the SysV GPRs (rdi..r9) exactly as the general
-;; trampoline marshals them: integers become x << 3 fixnums (i32 sign- and u32 zero-extended from the low 32 bits),
-;; a C _Bool becomes nil/t from its low byte only (r10/r11 scratch).
-(def xa-be-x64-tramp-leaf-tag-args (params gi acc)
-  (if (null params)
-    acc
-    (let* ((fty (xa-be-x64-param-fty (car params)))
-           (reg (nth gi '(7 6 2 1 8 9))))
-      (cond
-        ((or (equal fty "i64") (equal fty "int") (equal fty "u64") (equal fty "c-ptr"))
-         (xa-be-x64-tramp-leaf-tag-args (cdr params) (fx+ gi 1) (cons (list 34 reg 3) acc)))
-        ((equal fty "i32")
-         (->> acc
-           (cons (list 145 32 reg reg))
-           (cons (list 34 reg 3))
-           (xa-be-x64-tramp-leaf-tag-args (cdr params) (fx+ gi 1))))
-        ((equal fty "u32")
-         (->> acc
-           (cons (list 56 reg reg))
-           (cons (list 34 reg 3))
-           (xa-be-x64-tramp-leaf-tag-args (cdr params) (fx+ gi 1))))
-        ((equal fty "bool")
-         (->> acc
-           (cons (list 141 reg))
-           (cons (list 28 reg reg))
-           (cons (list 4 11 7))
-           (cons (list 16 10 "rt_val_t"))
-           (cons (list 76 "ne" 11 10))
-           (cons (list 1 reg 11))
-           (xa-be-x64-tramp-leaf-tag-args (cdr params) (fx+ gi 1))))
-        (t (error (cat "xa-be-x64-tramp-leaf-tag-args: unsupported type: " fty)))))))
-
 ;; Load marshaled Alien val arguments from GC slots [rbp - 16 - idx*8] into Alien SysV GPR arg registers (and gs:[512..] if >6 args).
 (def xa-be-x64-tramp-load-alien-args (idx n acc)
   (if (fx>= idx n)
@@ -1346,10 +1272,6 @@
                 (cons (list 21)))))
     (reverse a24)))
 
-;; Emit Win64 C-ABI export-c / callback trampoline with default zero error sentinel.
-(def xa-be-x64-emit-export-c-tramp-win64 (c-sym alien-fn params ret-ty)
-  (xa-be-x64-emit-export-c-tramp-win64-err c-sym alien-fn params ret-ty 0))
-
 ;; Save 15 TC offsets into `[rdi - idx*8]` using `r11` for the shared outlined `__xa_x64_tramp_tc_save` helper.
 (def- xa-be-x64-tramp-save-tc-ptr (offs idx acc)
   (if (null offs)
@@ -1453,10 +1375,6 @@
       (xa-be-x64-tramp-catch-barrier-onto c-sym)
       (cons (list 0 l-body)))))
 
-;; Self-contained wrapper for `xa-be-x64-tramp-sysv-entry-onto-opt`.
-(def xa-be-x64-tramp-sysv-entry-onto (c-sym tc-offs base-off tc-r15-p acc)
-  (xa-be-x64-tramp-sysv-entry-onto-opt c-sym tc-offs base-off tc-r15-p nil acc))
-
 ;; Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
 ;; `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
 ;; guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
@@ -1513,10 +1431,6 @@
       (cons (list 71 70040 11))
       (cons (list 2 10 5 outer-off))
       (cons (list 0 l-epi-ok)))))
-
-;; Self-contained wrapper for `xa-be-x64-tramp-sysv-exit-onto-opt`.
-(def xa-be-x64-tramp-sysv-exit-onto (c-sym tc-offs base-off outer-off nparams tc-r15-p acc)
-  (xa-be-x64-tramp-sysv-exit-onto-opt c-sym tc-offs base-off outer-off nparams tc-r15-p nil acc))
 
 ;; Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
 ;; guards `mov r15, 7` on `(not tc-r15-p)` in BOTH fast and reentrant catch arms so r15=TC is never clobbered.
@@ -1577,10 +1491,6 @@
       (cons (list 71 70040 11))
       (cons (list 2 10 5 outer-off))
       (cons (list 0 l-epi-er)))))
-
-;; Self-contained wrapper for `xa-be-x64-tramp-sysv-catch-onto-opt`.
-(def xa-be-x64-tramp-sysv-catch-onto (c-sym tc-offs base-off outer-off tc-r15-p acc)
-  (xa-be-x64-tramp-sysv-catch-onto-opt c-sym tc-offs base-off outer-off tc-r15-p nil acc))
 
 ;; Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`).
 (def xa-be-x64-emit-export-c-tramp-sysv-v2-opt (c-sym alien-fn params ret-ty tc-r15-p on-err out-p)
@@ -1681,10 +1591,6 @@
 ;; Emit self-contained SysV x86-64 FFI v2 export-c / callback trampoline with explicit `:on-error` sentinel.
 (def xa-be-x64-emit-export-c-tramp-sysv-v2-err (c-sym alien-fn params ret-ty tc-r15-p on-err)
   (xa-be-x64-emit-export-c-tramp-sysv-v2-opt c-sym alien-fn params ret-ty tc-r15-p on-err nil))
-
-;; Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with default zero error sentinel.
-(def xa-be-x64-emit-export-c-tramp-sysv-v2 (c-sym alien-fn params ret-ty tc-r15-p)
-  (xa-be-x64-emit-export-c-tramp-sysv-v2-err c-sym alien-fn params ret-ty tc-r15-p 0))
 
 ;; Count GPR and FP parameters in an export-c parameter list (`c-bytes` consumes 2 GPR slots), returning (cons ng nf).
 (def xa-be-x64-count-param-tys (params ng nf)

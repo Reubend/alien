@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 115 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 110 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1466,10 +1466,6 @@ def xa_be_a64_peep_dedup_traps(xs):
         else:
             return xa_be_a64_peep_trap_rw(xs, dup_m, None)
 
-# Public wrapper for signed range-check fusion with empty `copy-m`.
-def xa_be_a64_peep_fold_range(r, lo, r1, ref_m, flag_m, x16_ok_p):
-    return xa_be_a64_peep_fold_range_cm(r, lo, r1, ref_m, flag_m, x16_ok_p, None)
-
 # Record/intersect forward-only incoming edge state `(copy and slot ext const tag csig mvclr)` at local label `tgt`.
 # Strip `x16`/`x17` from every register-tracked map to preserve strict intra-block scratch register discipline.
 def xa_be_a64_peep_record_edge(tgt, copy_m, and_m, slot_m, ext_m, kt, cmp_sig, mvclr_p, back_m, edge_m):
@@ -2825,18 +2821,6 @@ def xa_be_a64_peep_run_loop(xs, ref_m, flag_m, ret1_m, safe_slot_min, has_jtbl_p
         al_bool((not al_truthy(xa_be_a64_peep_x16_ue_p(xs, None))))
     ], safe_slot_min, fpd_env, fpd, copy_m, and_m, slot_m0, qslot_m0, ext_m, cons(None, None), cmp_sig, mvclr_p, {}, acc)
 
-# Single-pass O(n) local peephole optimizer over lowered AArch64 IR tracking copies, CSE, frame slots, Q-slots, extensions, and NZCV cmp-sig.
-# With slot forwarding on (`safe-slot-min < 0`) a pre-scan fixes which registers may hold x29-derived addresses at each label.
-def xa_be_a64_peep_run(xs, info, safe_slot_min, has_jtbl_p, copy_m, and_m, slot_m, qslot_m, ext_m, cmp_sig, acc):
-    return xa_be_a64_peep_run_r6(xs, [
-        nth(0, info),
-        nth(1, info),
-        nth(2, info),
-        {},
-        None,
-        al_bool((not al_truthy(xa_be_a64_peep_x16_ue_p(xs, None))))
-    ], safe_slot_min, xa_be_a64_peep_fpd_env(xs, safe_slot_min), 0, copy_m, and_m, slot_m, qslot_m, ext_m, cons(None, None), cmp_sig, None, {}, acc)
-
 # Convert GPR index `0..28` to its 29-bit fixnum liveness bitmask (returns 0 for `x29`/`x30`/`x31`).
 def xa_be_a64_peep_gbit(r: int) -> int:
     if ((r >= 0) and (r <= 28)):
@@ -3386,10 +3370,6 @@ def xa_be_a64_peep_split_blks_ex(xs, bid, cur_rev, cur_nonlbl, seen_clr, buse, b
                 (al_equal(nth(4, ins), 27) or al_equal(nth(4, ins), 28))) else (None if (al_eq(op, sym("bl")) or al_eq(op, sym("blr"))) else seen_clr)))
             return xa_be_a64_peep_split_blks_ex(r1, bid, cons(ins, cur_rev), True, sc1, buse1, bdef1, bl_use, trap_live, call_use_m, raw_mv_p, ladr1, lbl_m, acc)
 
-# Legacy single-ABI wrapper for `xa-be-a64-peep-split-blks-ex` (`raw-mv-p = nil`).
-def xa_be_a64_peep_split_blks(xs, bid, cur_rev, cur_nonlbl, seen_clr, buse, bdef, bl_use, trap_live, call_use_m, has_ladr, lbl_m, acc):
-    return xa_be_a64_peep_split_blks_ex(xs, bid, cur_rev, cur_nonlbl, seen_clr, buse, bdef, bl_use, trap_live, call_use_m, None, has_ladr, lbl_m, acc)
-
 # True when `op` is a narrow load (`i8`/`i16`/`i32`, zero- or sign-extending) whose value fits in `[-2^31, 2^32 - 1]`,
 # so `(val << 3)` never overflows signed 64-bit arithmetic and preserves all NZCV/sign-bit outcomes under `>> 3`.
 def xa_be_a64_post_narrow_ld_p(op):
@@ -3422,47 +3402,6 @@ def xa_be_a64_post_tgt_lin(tgt, lbl_m, lin, trap_live):
         return trap_live
     else:
         return 536870911
-
-# Rewrite one basic block's trailing `cset; cbz/cbnz` or `and-bm(1-bit); cbz/cbnz` when the temp reg is dead in `lout`.
-# local
-def xa_be_a64_post_rw_blk_tail(rev_ins, lout):
-    if (not (pairp(rev_ins) and pairp(tail(rev_ins)))):
-        return cons(None, rev_ins)
-    else:
-        br = head(rev_ins)
-        bop = head(br)
-        prev = head(tail(rev_ins))
-        pop = head(prev)
-        if (not (al_eq(bop, sym("cbz")) or al_eq(bop, sym("cbnz")))):
-            return cons(None, rev_ins)
-        else:
-            r = nth(1, br)
-            tgt = nth(2, br)
-            dead_p = (
-                al_bool((r >= 0)) and
-                (al_bool((r <= 28)) and al_bool(al_num_eq((lout & xa_be_a64_peep_gbit(r)), 0)))
-            )
-            if (al_truthy(dead_p) and
-                al_eq(pop, sym("cset")) and
-                al_equal(nth(1, prev), r) and
-                (xa_be_a64_cc_code(nth(2, prev)) < 14)):
-                cc = (xa_be_a64_invert_cc(nth(2, prev)) if al_eq(bop, sym("cbz")) else nth(2, prev))
-                return cons(True, cons([sym("bcond"), cc, tgt], tail(tail(rev_ins))))
-            elif (al_truthy(dead_p) and
-                al_eq(pop, sym("and-bm")) and
-                al_equal(nth(1, prev), r) and
-                al_equal(nth(4, prev), 0) and
-                (nth(2, prev) < 31)):
-                bit = (al_wrap((64 - nth(3, prev))) & 63)
-                return cons(
-                    True,
-                    cons(
-                        [(sym("tbz") if al_eq(bop, sym("cbz")) else sym("tbnz")), nth(2, prev), bit, tgt],
-                        tail(tail(rev_ins))
-                    )
-                )
-            else:
-                return cons(None, rev_ins)
 
 # Validate and unscale one block's forward instruction list for `r` (replacing `8*k` compares/cmn/masks/bit-tests with `k`).
 # Returns `(status . new-fwd)` where `status` is `'done` (r killed/dead), `'cont` (need fallthrough), or `'fail`.
@@ -4247,10 +4186,6 @@ def xa_be_a64_peep_post_live_ex(ir, ref_m, flag_m):
                             return tail(sr)
                         else:
                             return ir2
-
-# Backward-compatible wrapper around `xa-be-a64-peep-post-live-ex` with empty `flag-m`.
-def xa_be_a64_peep_post_live(ir, ref_m):
-    return xa_be_a64_peep_post_live_ex(ir, ref_m, None)
 
 # Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
 # local

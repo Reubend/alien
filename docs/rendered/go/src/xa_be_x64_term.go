@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 132 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 129 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2108,62 +2108,6 @@ func xaBeX64FusibleBrKind(insts any, ni any, term any, useCntM any, airFn any, c
 	}
 }
 
-// Check if a block's `br` consumes a single-use flag produced by the immediately preceding cmp/fcmp/ovf/cas op.
-func xaBeX64FusibleBrP(insts any, ni any, term any, useCntM any) any {
-	if ((ni <= 0) ||
-		(term == nil) ||
-		alTruthy(func() any {
-			top := xaAirTermOp(term)
-			return (!(alEqual(func() any { if stringp(top) { return top }; return alStr(top) }(), "br")))
-		}())) {
-		return nil
-	} else {
-		targs := xaAirTermArgs(term)
-		if ((targs == nil) || (!(alEq(xaAirVOpTag(alHead(targs)), alSym("var"))))) {
-			return nil
-		} else {
-			cname := xaAirVOpArg1(alHead(targs))
-			uc := xaBeX64UseCnt(useCntM, cname)
-			if ((uc == nil) || (!(uc == 1))) {
-				return nil
-			} else {
-				lastIns := xaAirVInstAt(insts, alWrap((ni - 1)))
-				lop0 := xaAirInstOp(lastIns)
-				lop := func() any { if stringp(lop0) { return lop0 }; return alStr(lop0) }()
-				ldsts := xaAirInstDsts(lastIns)
-				if (alTruthy(xaBeX64CmpOpP(lop)) || alEqual(lop, "l.fcmp")) {
-					return (pairp(ldsts) && (alTail(ldsts) == nil) && alEqual(xaAirVDstName(alHead(ldsts)), cname))
-				} else if (alEqual(lop, "l.add.ovf") ||
-					alEqual(lop, "l.sub.ovf") ||
-					alEqual(lop, "l.mul.ovf") ||
-					alEqual(lop, "l.add.c") ||
-					alEqual(lop, "l.sub.c")) {
-					return (pairp(ldsts) && pairp(alTail(ldsts)) && alEqual(xaAirVDstName(nth(1, ldsts)), cname))
-				} else if alEqual(lop, "l.cas") {
-					return alAnd(
-						pairp(ldsts),
-						func() any {
-							return alAnd(
-								pairp(alTail(ldsts)),
-								func() any {
-									return alAnd(
-										alEqual(xaAirVDstName(nth(1, ldsts)), cname),
-										func() any {
-											return xaBeX64Cas64P(lastIns)
-										},
-									)
-								},
-							)
-						},
-					)
-				} else {
-					return nil
-				}
-			}
-		}
-	}
-}
-
 // Lower a fused `l.and` + `l.eq`/`l.ne 0` + `br` sequence directly into x86-64 `test` and conditional jump.
 func xaBeX64LowerFusedAndBr(bid any, prevIns any, lastIns any, term any, nextBid any, airFn any, ctx any, st any) any {
 	targs := xaAirTermArgs(term)
@@ -4085,11 +4029,6 @@ func xaBeX64PartitionColdLoop(ord any, blks any, cm any, hotAcc any, coldAcc any
 	}
 }
 
-// Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-func xaBeX64PartitionColdOrder(ord any, blks any, hotAcc any, coldAcc any) any {
-	return xaBeX64PartitionColdOrderEx(ord, blks, nil, hotAcc, coldAcc)
-}
-
 // Reserve one contiguous label range in block order, exactly as advancing xa-cmod-label once per block.
 func xaBeX64ReserveBlkLbls(n any, cmod any) any {
 	rest := alTail(cmod)
@@ -4807,11 +4746,6 @@ func xaBeX64IrFirstPushi(xs any) any {
 	} else {
 		return xaBeX64IrFirstPushi(alTail(xs))
 	}
-}
-
-// Run post-emission x86-64 IR verification with stack guard enforcement enabled.
-func xaBeX64CheckIr(x86IrList any, countedP any, nGcSlots any) any {
-	return xaBeX64CheckIrOpts(x86IrList, countedP, nGcSlots, nil)
 }
 
 // True when a 64-bit `[rbp+off]` store is overwritten in straight-line safe code before any read, call, or branch.

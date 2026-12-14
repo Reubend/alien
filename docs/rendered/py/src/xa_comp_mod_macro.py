@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 224 fns, 0 structs | 21 effectful]
+# [Alien pure view (python) | 221 fns, 0 structs | 20 effectful]
 # effects: xa-jit-call=2
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -3207,26 +3207,6 @@ def xa_umac_is_prunable_cand_p(f, cmap, dups):
         (al_bool((not (xa_avl_get(nm, cmap) is None))) and al_bool((xa_avl_get(nm, dups) is None)))
     )
 
-# Collect only symbols present in `cmap` from an AST worklist without allocating a full-program symbol list.
-def xa_umac_all_syms_in_loop(stk, cmap, out):
-    if (stk is None):
-        return out
-    else:
-        e = head(stk)
-        rem = tail(stk)
-        if symbolp(e):
-            s = string_downcase(str(e))
-            if al_truthy(xa_sb_has_p(s, cmap)):
-                return xa_umac_all_syms_in_loop(rem, cmap, cons(s, out))
-            else:
-                return xa_umac_all_syms_in_loop(rem, cmap, out)
-        elif pairp(e):
-            return xa_umac_all_syms_in_loop(cons(head(e), cons(tail(e), rem)), cmap, out)
-        elif vecp(e):
-            return xa_umac_all_syms_in_loop(xa_umac_push_vec(e, 0, al_len(e), rem), cmap, out)
-        else:
-            return xa_umac_all_syms_in_loop(rem, cmap, out)
-
 # Seed liveness pruning with candidate symbols referenced anywhere outside prunable private macro helpers.
 def xa_umac_collect_noncand_syms(forms, cmap, dups, acc):
     if (forms is None):
@@ -4064,10 +4044,6 @@ def xa_umac_plan_pass_if(forms, allow_pre, ifm):
         bundle = xa_umac_build_bundle(nth(0, pi), nth(1, pi), nth(5, pi), nth(6, pi), nth(7, pi), nth(8, pi), nth(10, pi))
         return cons(True, [bundle, nth(2, pi), nth(3, pi), nth(4, pi), nth(1, pi)])
 
-# Plan one macro-expansion wave with no sibling interface metadata.
-def xa_umac_plan_pass_in(forms, allow_pre):
-    return xa_umac_plan_pass_if(forms, allow_pre, None)
-
 # Plan a standard macro-expansion wave with `__xam_p*` placeholder names disallowed.
 def xa_umac_plan_pass(forms):
     return xa_umac_plan_pass_if(forms, None, None)
@@ -4225,11 +4201,6 @@ def xa_umac_run_pass_try_mpm(forms, start_id, pass_num, hset, left, seen_all, im
 # !caps: (!try !jit)
 def xa_umac_run_pass_try_core(forms, start_id, pass_num, hset, left, seen_all, imp_unqual):
     return xa_umac_run_pass_try_mpm(forms, start_id, pass_num, hset, left, seen_all, imp_unqual, None)
-
-# Exception-safe (`xa-try`) variant of `xa-umac-run-pass-h` used by the compiler daemon so bad macros never crash the server.
-# !caps: (!try !jit)
-def xa_umac_run_pass_try_h(forms, start_id, pass_num, hset, left):
-    return xa_umac_run_pass_try_core(forms, start_id, pass_num, hset, left, None, None)
 
 # macro-time helper copies (`<mod>/__xa_mh_<name>`, see xa-mod-rw-def-copy) only serve the macro program: drop them
 # from the expanded program so the run-time code is exactly the module's own definitions

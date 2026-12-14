@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 259 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 258 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3353,17 +3353,6 @@ func xaTgxLinkableP(nm any, f any, privmap any) any {
 			)
 		},
 	)
-}
-
-// Tests every function of a closure with `xa-tgx-linkable-p`.
-func xaTgxAllLinkableP(ks any, dtab any, privmap any) any {
-	if (ks == nil) {
-		return true
-	} else if alTruthy(xaTgxLinkableP(alHead(ks), alTail(xaAvlGet(alHead(ks), dtab)), privmap)) {
-		return xaTgxAllLinkableP(alTail(ks), dtab, privmap)
-	} else {
-		return nil
-	}
 }
 
 // Adds every name of a list to an AVL set.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 155 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -480,32 +480,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 [[nodiscard]] AlVal xa_be_a64_peep_leading_lbl_p(auto xs, auto target_lbl);
-[[nodiscard]] AlVal xa_be_a64_peep_copy_prop_fpd(auto ins, auto copy_m, auto fpd);
 [[nodiscard]] AlVal xa_be_a64_peep_pair_ldst_loop(auto xs, auto acc, auto fp_only, auto x16_ok, auto x17_ok);
 [[nodiscard]] AlVal xa_be_a64_peep_single_gpr_def_p(auto op);
 [[nodiscard]] AlVal xa_be_a64_peep_fpd_src_p(auto r, auto fpd);
 [[nodiscard]] AlVal xa_be_a64_post_mids_no_write_p(auto mids, auto wbit);
-
-/// Peephole pass on lowered AArch64 IR list (tail-recursive, O(n)):
-/// Prunes redundant mov-rr/add-i/sub-i/b->lbl, inverts branch-over-branch, folds cmp-i 0 + bcond -> cbz/cbnz,
-/// folds add-i/sub-i + load offset, tracks copies/fp-slots (never xzr=31)/and-bm CSE across fallthrough labels.
-/// Prunes redundant mov-rr/add-i/sub-i/b->lbl, forwards fp-slot store->load, cancels inverse mov-rr.
-/// Identify algebraic no-op AArch64 IR instructions (`mov-rr r r`, `add-i/sub-i r r 0`) for pruning.
-[[nodiscard]] AlVal xa_be_a64_peep_nop_p(auto ins) {
-  if (!al_is_pair(ins)) {
-    return nullptr;
-  } else {
-    const auto op = al_head(ins);
-    if (al_eq(op, al_sym("mov-rr"))) {
-      return al_equal(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
-    } else if (al_eq(op, al_sym("add-i")) || al_eq(op, al_sym("sub-i"))) {
-      return (al_equal(al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins)) &&
-        al_equal(al_nth(int64_t{3}, ins), int64_t{0}));
-    } else {
-      return nullptr;
-    }
-  }
-}
 
 /// Local 2-instruction peephole combiner: elides jump-to-next-label, forwards `[x29+off]` store->load
 /// (excluding XZR=31), and drops redundant/inverse `mov-rr` pairs.
@@ -750,16 +728,6 @@ template <typename V = AlVal>
   }
 }
 
-/// Return the first non-label instruction at or after the front of `xs`, or nil.
-[[nodiscard]] AlVal xa_be_a64_peep_first_nonlbl(auto xs) {
-  const auto tl = xa_be_a64_peep_first_nonlbl_tail(xs);
-  if (al_is_null(tl)) {
-    return nullptr;
-  } else {
-    return al_head(tl);
-  }
-}
-
 /// Map local labels whose first non-label instruction is `(b M)` to `M` in `jmp-m`, and local labels starting with
 /// `cbz`/`cbnz`/`tbz`/`tbnz` to `(op r bit-or-nil tgt fall-lbl)` in `cond-m`, while tracking fallthrough `(b L)` in one pass.
 [[nodiscard]] AlVal xa_be_a64_peep_build_jmp_map_ex(auto xs, auto jmp_m, auto cond_m, auto has_ft) {
@@ -844,12 +812,6 @@ template <typename V = AlVal>
       return xa_be_a64_peep_build_jmp_map_ex(r1, jmp_m, cond_m, has_ft);
     }
   }
-}
-
-/// Compatibility wrapper building `(jmp-m . has-ft)` for unconditional local jump threading.
-[[nodiscard]] AlVal xa_be_a64_peep_build_jmp_map(auto xs, auto jmp_m, auto has_ft) {
-  const auto r = xa_be_a64_peep_build_jmp_map_ex(xs, jmp_m, AlMap{}, has_ft);
-  return al_cons(al_nth(int64_t{0}, r), al_nth(int64_t{2}, r));
 }
 
 /// Follow a local jump-threading chain up to `fuel` hops, stopping on cycles or non-threaded targets.
@@ -967,11 +929,6 @@ template <typename V = AlVal>
       return xa_be_a64_peep_rewrite_jmps_ex(r1, jmp_m, cond_m, al_cons(ins, acc));
     }
   }
-}
-
-/// Rewrite local branch targets through `jmp-m` and drop fallthrough `(b L)` right before `(lbl L)`.
-[[nodiscard]] AlVal xa_be_a64_peep_rewrite_jmps(auto xs, auto jmp_m, auto acc) {
-  return xa_be_a64_peep_rewrite_jmps_ex(xs, jmp_m, nullptr, acc);
 }
 
 /// Thread local `L: b M` chains, known-condition `cbz`/`cbnz`/`tbz`/`tbnz` targets, and prune fallthrough `(b L)`.
@@ -1435,12 +1392,6 @@ template <typename V = AlVal>
 /// single-return labels (`ret1-m`), and back-edge/address-taken labels (`back-m`) in one linear pass.
 [[nodiscard]] AlVal xa_be_a64_peep_label_info_ex(auto xs, auto ref_m, auto flag_m, auto ret1_m, auto seen, auto back_m) {
   return xa_be_a64_peep_label_info_loop(xs, ref_m, flag_m, nullptr, ret1_m, seen, back_m);
-}
-
-/// Collect referenced labels (`ref-m`), labels discarding NZCV flags (`flag-m`), and single-return labels (`ret1-m`).
-[[nodiscard]] AlVal xa_be_a64_peep_label_info(auto xs, auto ref_m, auto flag_m, auto ret1_m) {
-  const auto r = xa_be_a64_peep_label_info_ex(xs, ref_m, flag_m, ret1_m, AlMap{}, AlMap{});
-  return al_list(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r), al_nth(int64_t{2}, r));
 }
 
 /// Map an unscaled/scaled GPR or FP/SIMD load opcode to its register-offset opcode and log2 scale `(op . lsl-shift)`.
@@ -1972,11 +1923,6 @@ template <typename V = AlVal>
   }
 }
 
-/// Fold `(mul d rn rm)` + `(add-r/sub-r d ...)` overwriting `d` into single-instruction `madd`/`msub`.
-[[nodiscard]] AlVal xa_be_a64_peep_fold_mul_add(auto ins, auto ins1) {
-  return xa_be_a64_peep_fold_mul_add_ex(ins, ins1, nullptr);
-}
-
 /// Map unshifted 3-reg ALU/logical op + shift kind (`lsl`/`lsr`/`asr`) to shifted-register mnemonic.
 [[nodiscard]] AlVal xa_be_a64_peep_sh_op(auto op1, auto sk) {
   const auto xar_case_k = op1;
@@ -2151,11 +2097,6 @@ template <typename V = AlVal>
   }
 }
 
-/// Fold constant shift (`ubfm`/`sbfm`) + overwriting 3-reg ALU/logical op into one shifted-register instruction.
-[[nodiscard]] AlVal xa_be_a64_peep_fold_shift_alu(auto ins, auto ins1) {
-  return xa_be_a64_peep_fold_shift_alu_ex(ins, ins1, nullptr);
-}
-
 /// Read-only presence check for register `r` in extension-knowledge alist.
 [[nodiscard]] AlVal xa_be_a64_peep_al_has_ext_p(auto r, auto al) {
   if (al_is_null(al)) {
@@ -2238,11 +2179,6 @@ template <typename V = AlVal>
       return r;
     }
   }
-}
-
-/// Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins` (`fpd` = 0 wrapper).
-[[nodiscard]] AlVal xa_be_a64_peep_copy_prop(auto ins, auto copy_m) {
-  return xa_be_a64_peep_copy_prop_fpd(ins, copy_m, int64_t{0});
 }
 
 /// Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins`, preserving stored value
@@ -4204,11 +4140,6 @@ template <typename V = AlVal>
   } else {
     return xs4;
   }
-}
-
-/// Linear post-peephole X/D/Q pairing across up to two pure register ops.
-[[nodiscard]] AlVal xa_be_a64_peep_pair_ldst(auto xs, auto acc) {
-  return xa_be_a64_peep_pair_ldst_ex(xs, acc, nullptr);
 }
 
 /// Emit each replacement in order and advance past its consumed instructions.

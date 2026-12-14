@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 228 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2972,28 +2972,6 @@ func xaMacSeedStructMeta(f any, stbl any) any {
 	st1 := xaAvlPut(alCat("__typ_decl:", nstr), []any{nil, ntparams, tparams}, stbl)
 	st2 := func() any { if (rk == nil) { return st1 }; return xaAvlPut(alCat("__struct_raw:", nstr), rk, st1) }()
 	return xaAvlPut(nstr, alCons(alSym(alCat("__struct_", nstr)), nf), st2)
-}
-
-// Seeds the macro table with a sibling module's `__xa_data_meta` ADT tags and variants for separate `.xao` compilation,
-// failing closed when a different type already owns the same tag base (two units must never share a discriminant range).
-func xaMacSeedDataMeta(f any, stbl any) any {
-	tname := nth(1, f)
-	base := nth(2, f)
-	owner := xaAvlGet(alCat("__data_base:", alStr(base)), stbl)
-	_bchk := func() any { if ((owner == nil) || alEqual(alTail(owner), tname)) { return true }; return func() any { panic(alCat("Data error: ADT tag base ", alCat(alStr(base), alCat(" is shared by ", alCat(alTail(owner), alCat(" and ", tname)))))) }() }()
-	vmeta := nth(3, f)
-	ntparams := func() any { if (pairp(alTail(alTail(alTail(alTail(f))))) && numberp(nth(4, f))) { return nth(4, f) }; return 0 }()
-	tparams := func() any { if pairp(alTail(alTail(alTail(alTail(alTail(f)))))) { return nth(5, f) }; return nil }()
-	rawvars := func() any { if pairp(alTail(alTail(alTail(alTail(alTail(alTail(f))))))) { return nth(6, f) }; return nil }()
-	__th_1 := stbl
-	__th_2 := xaAvlPut(alCat("__data_base:", alStr(base)), tname, __th_1)
-	__th_3 := xaAvlPut(
-		alCat("__data_type:", tname),
-		[]any{tname, base, vmeta, ntparams, tparams, rawvars},
-		__th_2,
-	)
-	__th_4 := xaAvlPut(alCat("__typ_decl:", tname), []any{true, ntparams, tparams}, __th_3)
-	return xaMacDataPutVars(vmeta, tname, base, vmeta, __th_4)
 }
 
 // Extracts the generic type-parameter list from either `__xa_struct_meta` or `__xa_data_meta`.

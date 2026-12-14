@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 176 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -49,11 +49,6 @@ function al_vec_ref(v: any, i: any): any { // negative i counts from the end; ou
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
-}
-
-/** Tests whether a lowercase name is one of the two Wave-T18 dyn names a definition, macro or type may not take. */
-export function xaTrdynReservedNameP(nm: unknown): unknown {
-  return xaStrIn(nm, "dyn", "pack-dyn");
 }
 
 /** Tests whether a datum is a list headed by the symbol named `nm` (case-insensitive). */

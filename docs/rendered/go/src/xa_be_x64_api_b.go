@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 228 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 216 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1113,14 +1113,6 @@ func xaBeX64MapOrNil(m any) any {
 	} else {
 		return m
 	}
-}
-
-// MIR build (with the `nogc-fns` callee set) plus allocation `(air-fn mir-res ra-res)`: small constants live across a
-// safepoint are first cloned at their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function
-// is re-lowered once with the spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no
-// larger. The O(N) fast allocator does neither.
-func xaBeX64RaRemat(airFn0 any, fastRaP any, checkP any, target any, nogcFns any) any {
-	return xaBeX64RaRematIpra(airFn0, fastRaP, checkP, target, nogcFns, nil, nil)
 }
 
 // xa-be-x64-ra-remat with the raw leaf call clobbers narrowed by `ipra-m` (callee name -> clobbered GPR mask) and
@@ -3132,164 +3124,6 @@ func xaBeX64R15bMoveMvReset(ir any, lead any, acc any) any {
 	}
 }
 
-// xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
-// local
-func xaBeX64R15bStOk(ir any) any {
-	return xaBeX64R15bIrOkP(ir, true, xaBeX64R15bLbls(ir, map[any]any{}), nil, nil)
-}
-
-// Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
-func xaBeX64R15bSelftest() any {
-	g := []any{
-		[]any{0, "f"},
-		[]any{70, 11, 504},
-		[]any{22, 4, 11},
-		[]any{5, "be", "rt_sb_stack_err"},
-		[]any{150, 224, 0},
-	}
-	body := []any{[]any{0, ".L1"}, []any{1, 15, 7}, []any{5, "ne", ".L1"}, []any{21}}
-	mv := xaBeX64R15bMoveMvReset(
-		[]any{
-			[]any{0, "f"},
-			[]any{0, "f_alias"},
-			[]any{191},
-			[]any{1, 15, 7},
-			[]any{150, 224, 0},
-			[]any{21},
-			[]any{150, 224, 0},
-			[]any{21},
-		},
-		true,
-		nil,
-	)
-	cs := []any{
-		alCons("r15b-guard-prefix-ok", xaBeX64R15bStOk(append(g, body))),
-		alCons("r15b-call-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{9, "rt_x"})))))),
-		alCons("r15b-syscall-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{53})))))),
-		alCons("r15b-indirect-jump-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{60, 11})))))),
-		alCons("r15b-late-tc-op-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{150, 224, 0})))))),
-		alCons("r15b-prefix-r15-write-rejected", (!(alTruthy(xaBeX64R15bStOk(alCons([]any{0, "f"}, alCons([]any{70, 15, 504}, body))))))),
-		alCons("r15b-external-jump-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{5, "e", "rt_prim_oob"})))))),
-		alCons("r15b-undefined-label-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{7, ".Lnowhere"})))))),
-		alCons("r15b-reentry-into-prefix-rejected", (!(alTruthy(xaBeX64R15bStOk(xaBeX64R15bStWith(g, body, []any{7, "f"})))))),
-		alCons("r15b-reset-before-entry-loop-label", alEqual(xaBeX64R15bMoveMvReset(
-			[]any{[]any{0, "f"}, []any{191}, []any{0, 1}, []any{150, 224, 0}, []any{21}},
-			true,
-			nil,
-		), []any{[]any{0, "f"}, []any{150, 224, 0}, []any{191}, []any{0, 1}, []any{21}})),
-		alCons("r15b-raw-frame-save-ok", xaBeX64R15bFrameOkP(
-			[]any{
-				[]any{0, "f"},
-				[]any{150, 224, 0},
-				[]any{18, 5},
-				[]any{1, 5, 4},
-				[]any{20, 9},
-				[]any{12, 4, 40},
-				[]any{3, 5, -16, 3},
-				[]any{3, 5, -24, 15},
-				[]any{1, 15, 7},
-			},
-		)),
-		alCons("r15b-frameless-push-rejected", alAnd(
-			xaBeX64R15bUsesR15P([]any{[]any{0, "f"}, []any{18, 3}, []any{18, 15}, []any{1, 15, 7}}),
-			func() any {
-				return (!(alTruthy(xaBeX64R15bFrameOkP([]any{[]any{0, "f"}, []any{18, 3}, []any{18, 15}, []any{1, 15, 7}}))))
-			},
-		)),
-		alCons("r15b-reentry-into-guard-branch-rejected", (!(alTruthy(xaBeX64R15bStOk(
-			[]any{
-				[]any{0, "f"},
-				[]any{70, 11, 504},
-				[]any{22, 4, 11},
-				[]any{0, ".Lg"},
-				[]any{5, "be", "rt_sb_stack_err"},
-				[]any{0, ".L1"},
-				[]any{1, 15, 7},
-				[]any{7, ".Lg"},
-				[]any{21},
-			},
-		))))),
-		alCons("r15b-prefix-back-jump-bounce-rejected", (!(alTruthy(xaBeX64R15bStOk(
-			[]any{
-				[]any{0, "f"},
-				[]any{150, 224, 0},
-				[]any{0, ".Lp"},
-				[]any{5, "e", "f"},
-				[]any{0, ".L1"},
-				[]any{1, 15, 7},
-				[]any{7, ".Lp"},
-				[]any{21},
-			},
-		))))),
-		alCons("r15b-duplicate-or-missing-sub-rejected", alAnd(
-			(!(alTruthy(xaBeX64R15bFrameOkP(
-				[]any{
-					[]any{18, 5},
-					[]any{1, 5, 4},
-					[]any{20, 9},
-					[]any{12, 4, 40},
-					[]any{3, 5, -16, 3},
-					[]any{3, 5, -16, 15},
-				},
-			)))),
-			func() any {
-				return alAnd(
-					xaBeX64R15bFrameOkP([]any{[]any{18, 5}, []any{1, 5, 4}, []any{20, 9}, []any{12, 4, 40}, []any{3, 5, -16, 15}}),
-					func() any {
-						return ((!(alTruthy(xaBeX64R15bFrameOkP([]any{[]any{18, 5}, []any{1, 5, 4}, []any{20, 9}, []any{3, 5, -16, 15}})))) &&
-							(!(alTruthy(xaBeX64R15bFrameOkP([]any{[]any{18, 5}, []any{1, 5, 4}, []any{20, 9}, []any{12, 4, 40}, []any{3, 5, -8, 15}})))))
-					},
-				)
-			},
-		)),
-		alCons("r15b-late-r15-save-rejected", (!(alTruthy(xaBeX64R15bFrameOkP(
-			[]any{
-				[]any{0, "f"},
-				[]any{18, 5},
-				[]any{1, 5, 4},
-				[]any{20, 9},
-				[]any{12, 4, 40},
-				[]any{1, 3, 7},
-				[]any{3, 5, -24, 15},
-			},
-		))))),
-		alCons("r15b-has-reset", alAnd(
-			xaBeX64R15bHasMvResetP(g),
-			func() any {
-				return (!alTruthy(xaBeX64R15bHasMvResetP(body)))
-			},
-		)),
-		alCons("r15b-reset-moved-after-entry-labels", alEqual(mv, []any{
-			[]any{0, "f"},
-			[]any{0, "f_alias"},
-			[]any{150, 224, 0},
-			[]any{191},
-			[]any{1, 15, 7},
-			[]any{21},
-			[]any{21},
-		})),
-	}
-	return xaBeX64R15bStFails(cs, nil)
-}
-
-// Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
-// local
-func xaBeX64R15bStWith(g any, body any, ins any) any {
-	return append(g, alCons(alHead(body), alCons(alHead(alTail(body)), alCons(ins, alTail(alTail(body))))))
-}
-
-// Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
-// local
-func xaBeX64R15bStFails(cs any, acc any) any {
-	if (cs == nil) {
-		return reverse(acc)
-	} else if alTruthy(alTail(alHead(cs))) {
-		return xaBeX64R15bStFails(alTail(cs), acc)
-	} else {
-		return xaBeX64R15bStFails(alTail(cs), alCons(alHead(alHead(cs)), acc))
-	}
-}
-
 // True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
 // code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
 // local
@@ -3841,11 +3675,6 @@ func xaBeX64CompileModLoopTgtSv(funcs any, fnLblMap any, dataMap any, cmod any, 
 	)
 }
 
-// Compile every function in an AIR-L module sequentially using a hoisted target descriptor.
-func xaBeX64CompileModLoopTgt(funcs any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, target any, acc any) any {
-	return xaBeX64CompileModLoopTgtSv(funcs, fnLblMap, dataMap, cmod, fastRaP, checkP, target, nil, acc)
-}
-
 // Compile every function in an AIR-L module sequentially while threading updated cmod intern tables.
 func xaBeX64CompileModLoopOpts(funcs any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, acc any) any {
 	return xaBeX64CompileModLoopTgtSv(
@@ -3859,11 +3688,6 @@ func xaBeX64CompileModLoopOpts(funcs any, fnLblMap any, dataMap any, cmod any, f
 		xaBeX64ComputeSvLbls(funcs, fnLblMap),
 		acc,
 	)
-}
-
-// Compile a module's function list with post-RA and post-emission checks enabled.
-func xaBeX64CompileModLoop(funcs any, fnLblMap any, dataMap any, cmod any, fastRaP any, acc any) any {
-	return xaBeX64CompileModLoopOpts(funcs, fnLblMap, dataMap, cmod, fastRaP, true, acc)
 }
 
 // Verify and compile an entire AIR-L module to x86-64 IR lists with explicit privilege, check, and `keep-call-trap-p` flags.
@@ -3903,72 +3727,6 @@ func xaBeX64CompileModFullOpts(airLMod any, fnLblMap any, cmod any, fastRaP any,
 // Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
 func xaBeX64CompileModOpts(airLMod any, fnLblMap any, cmod any, fastRaP any, allowPrivP any) any {
 	return xaBeX64CompileModFullOpts(airLMod, fnLblMap, cmod, fastRaP, allowPrivP, true, true)
-}
-
-// Public entry point to verify and compile a standard (non-privileged) AIR-L module to x86-64 IR.
-func xaBeX64CompileMod(airLMod any, fnLblMap any, cmod any, fastRaP any) any {
-	return xaBeX64CompileModOpts(airLMod, fnLblMap, cmod, fastRaP, nil)
-}
-
-// Emit a verified AIR-L fixture as ELF64 so tests can inspect the module
-// backend (exercising module-wide nogc propagation).
-// !caps: (!io !fs-rw)
-func xaBeX64NogcFixtureCli() any {
-	args := xaObjCliAfterDd(sysArgv())
-	parsed := xaAirParseStr(readFile(alHead(args)))
-	md := func() any { if alTruthy(xaAirErrP(parsed)) { return func() any { panic(alTail(parsed)) }() }; return alTail(parsed) }()
-	cm := xaCmodNew()
-	r := xaBeX64CompileModOpts(md, map[any]any{}, cm, nil, true)
-	irs := func() any { if alTruthy(xaAirErrP(r)) { return func() any { panic(alTail(r)) }() }; return alHead(alTail(r)) }()
-	code := xaNormInsts(xaObjFlattenIrsRev(irs, nil))
-	defs := xaObjX64CollectDefs(code, map[any]any{})
-	exts := xaObjX64CollectExts(code, defs, map[any]any{}, nil)
-	obj := xaEmitX64ObjBundle(code, nil, 0, nil, exts, nil)
-	xaObjWriteFile(alHead(alTail(args)), xaObjElfEmit(obj))
-	return 0
-}
-
-// Compile an AIR-L module form + raw x86-64 driver + data forms into a standalone Linux x86-64 ELF64 binary.
-func xaBeX64EmitAirRawElf(forms any) any {
-	pr := xaAirParseMod(alHead(forms))
-	unit := func() any { if (alTruthy(alHead(pr)) && alTruthy(nth(3, forms))) { return xaAirRtLinkFixture(alTail(pr)) }; return alCons(alTail(pr), map[any]any{}) }()
-	cr := func() any { if alTruthy(alHead(pr)) { return xaBeX64CompileModOpts(alHead(unit), alTail(unit), xaCmodNew(), nil, true) }; return xaAirErr(alCat("parse: ", alStr(alTail(pr)))) }()
-	if alTruthy(xaAirErrP(cr)) {
-		panic(alCat("xa-be-x64-emit-air-raw-elf: ", alStr(alTail(cr))))
-	} else {
-		drv := xaNormInsts(alHead(alTail(forms)))
-		dat := xaAppendFast(
-			xaNormInsts(nth(2, forms)),
-			xaNormInsts(reverse(xaCmodXcmdata(nth(1, alTail(cr))))),
-		)
-		code := xaAppendFast(drv, xaNormInsts(xaObjFlattenIrsRev(nth(0, alTail(cr)), nil)))
-		return xaEmitElfPacked(code, dat, 0)
-	}
-}
-
-// Build the external-symbol map (host runtime name -> absolute address) from the `rt_jit_symtab` alist.
-func xaBeX64JitExtTbl(symalist any, tbl any) any {
-	if (symalist == nil) {
-		return tbl
-	} else {
-		ent := alHead(symalist)
-		return xaBeX64JitExtTbl(alTail(symalist), alPut(tbl, alHead(ent), alTail(ent)))
-	}
-}
-
-// Seed the assembler's global label table with host symbols not shadowed by a unit-local label, so a forward
-// reference to a local definition can never be pre-bound to a same-named runtime address.
-func xaBeX64JitSeedTbl(symalist any, localLbls any, tbl any) any {
-	if (symalist == nil) {
-		return tbl
-	} else {
-		ent := alHead(symalist)
-		return xaBeX64JitSeedTbl(
-			alTail(symalist),
-			localLbls,
-			func() any { if alHas(localLbls, alHead(ent)) { return tbl }; return xaLblPut(alHead(ent), alTail(ent), tbl) }(),
-		)
-	}
 }
 
 // Look up an external host symbol address, failing closed on names missing from `rt_jit_symtab`.

@@ -580,8 +580,6 @@
 (def xa-tgt-obj-fmt (td) (nth 3 td))
 ;; Return the C symbol prefix string ("" on Linux/Android/Win64/Wasm32, "_" on Apple).
 (def xa-tgt-sym-pfx (td) (nth 4 td))
-;; Return the Mach-O LC_BUILD_VERSION platform ID (0 non-Apple, 1 macOS, 2 iOS, 7 iOS-sim).
-(def xa-tgt-macho-plat (td) (nth 5 td))
 ;; Return the bitmask of capabilities denied at compile time on this target.
 (def xa-tgt-caps-deny (td) (nth 6 td))
 ;; Return the ordered (impl ...) fallback key chain for this target descriptor.
@@ -613,8 +611,6 @@
 (def xa-tgt-wasm-p (td) (equal (nth 1 td) "wasm32"))
 ;; Return true when target descriptor represents WASI Preview 1 (wasm32-wasi).
 (def xa-tgt-wasi-p (td) (equal (nth 2 td) "wasi"))
-;; Return true when target descriptor emits ELF64 relocatable objects.
-(def xa-tgt-elf-p (td) (equal (nth 3 td) "elf64"))
 ;; Return true when target descriptor emits PE/COFF x86-64 relocatable objects.
 (def xa-tgt-coff-p (td) (equal (nth 3 td) "coff64"))
 ;; Return true when target descriptor uses the x86-64 ISA.
@@ -2452,10 +2448,6 @@
                  errs
                  (xa-air-v-check-unique-edges-loop ies bparams valtbl blocks uses-m fn-name bname errs))))
       (xa-air-v-check-unique-blks-uses blocks (fx+ b 1) nb in-edges-m valtbl uses-m fn-name e1))))
-
-;; Convenience wrapper invoking xa-air-v-check-unique-blks-uses with an empty use-count map.
-(def xa-air-v-check-unique-blks (blocks b nb in-edges-m valtbl fn-name errs)
-  (xa-air-v-check-unique-blks-uses blocks b nb in-edges-m valtbl (map) fn-name errs))
 
 ;; Find the data label recorded for the identical source datum object `src` in bucket `ents`, scanning at most `lim`
 ;; recent entries to stay linear on pathological identical-content tables, or nil.

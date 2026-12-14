@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 134 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -64,26 +64,6 @@ pub fn xa_be_a64_peep_blk_live_out(succ_lbls: Val, exit_live: Val, ft_p: Val, ne
             (m0 | (536346624 | (if pairp(v) { head(v) } else { v })))
         } else {
             536870911
-        }
-    }
-}
-
-/// Perform one backward sweep over `rev-blks` updating `lin-m`, returning `(changed-p . lin-m)`.
-pub fn xa_be_a64_peep_live_sweep(rev_blks: Val, lbl_m: Val, lin_m: Val, trap_live: Val, call_use_m: Val, changed: Val) -> Val {
-    if rev_blks.is_none() {
-        cons(changed, lin_m)
-    } else {
-        let blk = head(rev_blks);
-        let bid = nth(0, blk);
-        let bu = nth(2, blk);
-        let bd = nth(3, blk);
-        let lout = xa_be_a64_peep_blk_live_out(nth(4, blk), nth(5, blk), nth(6, blk), al_wrap((bid + 1)), lbl_m, lin_m, trap_live, call_use_m);
-        let nlin = ((lout & (536870911 ^ bd)) | bu);
-        let old = lin_m.get(bid);
-        if ((!old.is_none()) && (old == nlin)) {
-            xa_be_a64_peep_live_sweep(tail(rev_blks), lbl_m, lin_m, trap_live, call_use_m, changed)
-        } else {
-            xa_be_a64_peep_live_sweep(tail(rev_blks), lbl_m, map_put(lin_m, bid, nlin), trap_live, call_use_m, true)
         }
     }
 }
@@ -1822,11 +1802,6 @@ pub fn xa_be_a64_peep_dce_retarget_ex(ir: Val, flag_m: Val, call_use_m: Val, raw
     }
 }
 
-/// Legacy wrapper for `xa-be-a64-peep-dce-retarget-ex` (`raw-mv-p = nil`).
-pub fn xa_be_a64_peep_dce_retarget(ir: Val, flag_m: Val, call_use_m: Val) -> Val {
-    xa_be_a64_peep_dce_retarget_ex(ir, flag_m, call_use_m, None)
-}
-
 /// Fast pre-scan for `[x28+224]` MV-marker CFG pass: returns `(cons has-clr-p x28-escaped-p)`.
 pub fn xa_be_a64_mv_prescan(xs: Val, has_clr: Val) -> Val {
     if xs.is_none() {
@@ -1924,36 +1899,6 @@ pub fn xa_be_a64_mv_nonfp_store_p(ins: Val) -> Val {
     }
 }
 
-/// Step forward `mvclr` boolean across one block's forward instructions, returning `(cons mvclr-out new-fwd-insns)`.
-pub fn xa_be_a64_mv_fwd_blk(insns: Val, mv: Val, sv_m: Val, rewrite_p: Val, acc: Val) -> Val {
-    if insns.is_none() {
-        cons(mv, (if al_truthy(&(rewrite_p)) { reverse(acc) } else { None }))
-    } else {
-        let ins = head(insns);
-        let op = head(ins);
-        if (al_eq(op, sym("str-x")) && (nth(1, ins) == 31) && (nth(2, ins) == 28) && (nth(3, ins) == 224)) {
-            if (al_truthy(&(rewrite_p)) && al_truthy(&(mv))) {
-                xa_be_a64_mv_fwd_blk(tail(insns), true, sv_m, rewrite_p, acc)
-            } else {
-                xa_be_a64_mv_fwd_blk(tail(insns), true, sv_m, rewrite_p, (if al_truthy(&(rewrite_p)) { cons(ins, acc) } else { acc }))
-            }
-        } else if al_eq(op, sym("bl")) {
-            let tgt = nth(1, ins);
-            let mv1 = al_or(
-                xa_be_a64_peep_rt_sv_p(tgt),
-                || ((!sv_m.is_none()) && ((!(al_eq(sv_m, true))) && sv_m.contains_key(tgt)))
-            );
-            xa_be_a64_mv_fwd_blk(tail(insns), mv1, sv_m, rewrite_p, (if al_truthy(&(rewrite_p)) { cons(ins, acc) } else { acc }))
-        } else if (al_eq(op, sym("blr")) ||
-            al_eq(op, sym("svc")) ||
-            al_truthy(&(xa_be_a64_mv_nonfp_store_p(ins)))) {
-            xa_be_a64_mv_fwd_blk(tail(insns), None, sv_m, rewrite_p, (if al_truthy(&(rewrite_p)) { cons(ins, acc) } else { acc }))
-        } else {
-            xa_be_a64_mv_fwd_blk(tail(insns), mv, sv_m, rewrite_p, (if al_truthy(&(rewrite_p)) { cons(ins, acc) } else { acc }))
-        }
-    }
-}
-
 /// Check whether any leading `(lbl ...)` of `fwd` is marked in `bad-m`.
 pub fn xa_be_a64_mv_leading_bad_p(fwd: Val, bad_m: Val) -> Val {
     if (fwd.is_none() || (!(al_eq(head(head(fwd)), sym("lbl"))))) {
@@ -1962,57 +1907,6 @@ pub fn xa_be_a64_mv_leading_bad_p(fwd: Val, bad_m: Val) -> Val {
         true
     } else {
         xa_be_a64_mv_leading_bad_p(tail(fwd), bad_m)
-    }
-}
-
-/// Build predecessor list map `bid -> (list pred-bid ...)` and conservative `no-opt-in` set for forward `mvclr` meet.
-pub fn xa_be_a64_mv_build_preds(blks: Val, lbl_m: Val, bad_m: Val, preds_m: Val, bad_bids: Val) -> Val {
-    if blks.is_none() {
-        cons(preds_m, bad_bids)
-    } else {
-        let blk = head(blks);
-        let bid = nth(0, blk);
-        let fwd = nth(1, blk);
-        let succs = nth(2, blk);
-        let ft_p = nth(3, blk);
-        let bb0 = if ((bid == 0) || al_truthy(&(xa_be_a64_mv_leading_bad_p(fwd, bad_m)))) {
-            map_put(bad_bids, bid, true)
-        } else {
-            bad_bids
-        };
-        let pm1 = if al_truthy(&(ft_p)) {
-            {
-                let nb = al_wrap((bid + 1));
-                map_put(preds_m, nb, cons(bid, preds_m.get(nb)))
-            }
-        } else {
-            preds_m
-        };
-        let pm2 = if pairp(succs) {
-            {
-                let tbid = lbl_m.get(head(succs));
-                if tbid.is_none() {
-                    pm1
-                } else {
-                    map_put(pm1, tbid, cons(bid, pm1.get(tbid)))
-                }
-            }
-        } else {
-            pm1
-        };
-        xa_be_a64_mv_build_preds(tail(blks), lbl_m, bad_m, pm2, bb0)
-    }
-}
-
-/// Compute forward block transfer summaries `(kill-p . gen-p)` for every block in `blks`.
-pub fn xa_be_a64_mv_fwd_sum(blks: Val, sv_m: Val, acc: Val) -> Val {
-    if blks.is_none() {
-        reverse(acc)
-    } else {
-        let blk = head(blks);
-        let r0 = head(xa_be_a64_mv_fwd_blk(nth(1, blk), None, sv_m, None, None));
-        let r1 = head(xa_be_a64_mv_fwd_blk(nth(1, blk), true, sv_m, None, None));
-        xa_be_a64_mv_fwd_sum(tail(blks), sv_m, cons(vec![nth(0, blk), r0, r1], acc))
     }
 }
 
@@ -2078,19 +1972,6 @@ pub fn xa_be_a64_mv_fwd_solve(sums: Val, preds_m: Val, bad_bids: Val, in_m: Val,
         } else {
             xa_be_a64_mv_fwd_solve(sums, preds_m, bad_bids, nth(1, r), nth(2, r), al_wrap((iters - 1)))
         }
-    }
-}
-
-/// Rewrite all blocks using solved forward `mvclr` `in-m` to drop redundant `(str-x 31 28 224)`.
-pub fn xa_be_a64_mv_fwd_rewrite(blks: Val, in_m: Val, sv_m: Val, acc: Val) -> Val {
-    if blks.is_none() {
-        reverse(acc)
-    } else {
-        let blk = head(blks);
-        let bid = nth(0, blk);
-        let res = xa_be_a64_mv_fwd_blk(nth(1, blk), (!in_m.get(bid).is_none()), sv_m, true, None);
-        let nblk = vec![bid, tail(res), nth(2, blk), nth(3, blk), nth(4, blk)];
-        xa_be_a64_mv_fwd_rewrite(tail(blks), in_m, sv_m, cons(nblk, acc))
     }
 }
 
@@ -2167,59 +2048,6 @@ pub fn xa_be_a64_mv_bwd_lout(blk: Val, lbl_m: Val, lin_m: Val) -> Val {
                 true
             }
         }
-    }
-}
-
-/// One backward sweep updating `[x28+224]` liveness `lin-m`, returning `(cons changed-p lin-m)`.
-pub fn xa_be_a64_mv_bwd_sweep(rev_blks: Val, lbl_m: Val, lin_m: Val, sv_m: Val, chg: Val) -> Val {
-    if rev_blks.is_none() {
-        cons(chg, lin_m)
-    } else {
-        let blk = head(rev_blks);
-        let bid = nth(0, blk);
-        let lout = xa_be_a64_mv_bwd_lout(blk, lbl_m, lin_m);
-        let nlin = head(xa_be_a64_mv_bwd_blk(reverse(nth(1, blk)), lout, sv_m, None, None));
-        let old = (!lin_m.get(bid).is_none());
-        if al_eq(old, nlin) {
-            xa_be_a64_mv_bwd_sweep(tail(rev_blks), lbl_m, lin_m, sv_m, chg)
-        } else {
-            xa_be_a64_mv_bwd_sweep(tail(rev_blks), lbl_m, map_put(lin_m, bid, nlin), sv_m, true)
-        }
-    }
-}
-
-/// Solve backward `[x28+224]` liveness fixpoint (at most `iters` sweeps, falling back safely to nil -> all-live).
-pub fn xa_be_a64_mv_bwd_solve(rev_blks: Val, lbl_m: Val, lin_m: Val, sv_m: Val, iters: Val) -> Val {
-    if (iters <= 0) {
-        None
-    } else {
-        let r = xa_be_a64_mv_bwd_sweep(rev_blks, lbl_m, lin_m, sv_m, None);
-        if (!al_truthy(&(head(r)))) {
-            tail(r)
-        } else {
-            xa_be_a64_mv_bwd_solve(rev_blks, lbl_m, tail(r), sv_m, al_wrap((iters - 1)))
-        }
-    }
-}
-
-/// Rewrite all blocks backward dropping dead `(str-x 31 28 224)` and flatten back into one forward IR list.
-pub fn xa_be_a64_mv_bwd_emit(rev_blks: Val, lbl_m: Val, lin_m: Val, sv_m: Val, acc: Val) -> Val {
-    if rev_blks.is_none() {
-        acc
-    } else {
-        let blk = head(rev_blks);
-        let lout = xa_be_a64_mv_bwd_lout(blk, lbl_m, lin_m);
-        let res = xa_be_a64_mv_bwd_blk(reverse(nth(1, blk)), lout, sv_m, true, None);
-        xa_be_a64_mv_bwd_emit(tail(rev_blks), lbl_m, lin_m, sv_m, xa_append_fast(tail(res), acc))
-    }
-}
-
-/// Flatten reversed block list back to forward IR without deleting any instructions (fallback on non-convergence).
-pub fn xa_be_a64_mv_flatten_blks(rev_blks: Val, acc: Val) -> Val {
-    if rev_blks.is_none() {
-        acc
-    } else {
-        xa_be_a64_mv_flatten_blks(tail(rev_blks), xa_append_fast(nth(1, head(rev_blks)), acc))
     }
 }
 
@@ -3112,37 +2940,6 @@ pub fn xa_be_a64_peephole_core_sv_bp(ir_list: Val, safe_slot_min: Val, has_jtbl_
     }
 }
 
-/// Run loop layout, jump-threading, label stripping, forward edge/const/tag/range peephole (with optional `sv-m`),
-/// unreachable-block stripping, global 29-bit liveness DCE/retarget/fusion/movz-sinking, and CFG `[x28+224]` MV-clear DSE.
-/// When `raw-mv-p` is true, suppresses single-GPR `ret1-m` folds and preserves `x1..x7` at every `(ret)`.
-pub fn xa_be_a64_peephole_core_sv_ex(ir_list: Val, safe_slot_min: Val, has_jtbl_p: Val, call_use_m: Val, sv_m: Val, raw_mv_p: Val) -> Val {
-    xa_be_a64_peephole_core_sv_bp(ir_list, safe_slot_min, has_jtbl_p, call_use_m, sv_m, raw_mv_p, None)
-}
-
-/// Legacy wrapper for `xa-be-a64-peephole-core-sv-ex` (`raw-mv-p = nil`).
-pub fn xa_be_a64_peephole_core_sv(ir_list: Val, safe_slot_min: Val, has_jtbl_p: Val, call_use_m: Val, sv_m: Val) -> Val {
-    xa_be_a64_peephole_core_sv_ex(ir_list, safe_slot_min, has_jtbl_p, call_use_m, sv_m, None)
-}
-
-/// Run jump-threading, label stripping, local peephole, and global 29-bit liveness DCE/retarget/fusion (without final LDP/STP pairing).
-pub fn xa_be_a64_peephole_core(ir_list: Val, safe_slot_min: Val, has_jtbl_p: Val, call_use_m: Val) -> Val {
-    xa_be_a64_peephole_core_sv(ir_list, safe_slot_min, has_jtbl_p, call_use_m, None)
-}
-
-/// Run jump-threading, label stripping, local peephole, global 29-bit liveness DCE/retarget/fusion, and LDP/STP pairing.
-pub fn xa_be_a64_peephole_ex(ir_list: Val, safe_slot_min: Val, has_jtbl_p: Val) -> Val {
-    if ir_list.is_none() {
-        ir_list
-    } else {
-        xa_be_a64_peep_pair_ldst(xa_be_a64_peephole_core(ir_list, safe_slot_min, has_jtbl_p, None), None)
-    }
-}
-
-/// Run the O(n) local AArch64 IR peephole optimizer before assembly.
-pub fn xa_be_a64_peephole(ir_list: Val) -> Val {
-    xa_be_a64_peephole_ex(ir_list, -1000000000, true)
-}
-
 /// Streaming & packed AArch64 assembler (fn-local ltbl, *-far external widening, NOP=0xd503201f)
 /// Initialize a streaming per-function packed AArch64 assembler state `(pos gtbl acc rels widx sdefs)`.
 pub fn xa_be_a64_stream_new(start_pos: Val, seed_gtbl: Val) -> Val {
@@ -4013,11 +3810,6 @@ pub fn xa_be_a64_par_merge_packed_parts(code_chunks: Val, data_forms: Val, bss_s
     ]
 }
 
-/// Link parallel-assembled AArch64 packed chunks into a static ELF64 image, optionally with the AIR JIT note.
-pub fn xa_be_a64_par_merge_packed_opts(code_chunks: Val, data_forms: Val, bss_size: Val, jit_note_p: Val) -> Val {
-    xa_be_a64_par_merge_packed_bss(code_chunks, data_forms, bss_size, jit_note_p, 0, None)
-}
-
 /// Split allowlisted zero-fill buffers (runtime tables and `xa_qs_cells`) out of both runtime and user data.
 // local
 fn xa_be_a64_link_split_data(rt_data: Val, user_data: Val) -> Val {
@@ -4044,118 +3836,6 @@ pub fn xa_be_a64_link_runtime_packed(code_chunks: Val, rt_data: Val, user_data: 
 pub fn xa_be_a64_link_runtime_parts(code_chunks: Val, rt_data: Val, user_data: Val, jit_note_p: Val) -> Val {
     let sp = xa_be_a64_link_split_data(rt_data, user_data);
     xa_be_a64_par_merge_packed_parts(code_chunks, nth(0, sp), 0, jit_note_p, nth(1, sp), nth(2, sp))
-}
-
-/// Apply the same runtime-buffer layout to ACR, leaving its extra data untouched.
-pub fn xa_be_a64_link_acr_packed(code_chunks: Val, rt_data: Val, acr_and_user_data: Val) -> Val {
-    xa_be_a64_link_runtime_packed(code_chunks, rt_data, acr_and_user_data, None)
-}
-
-/// Link parallel-assembled AArch64 packed code chunks, data forms, and BSS into a plain 2-PHDR static ELF64 image.
-pub fn xa_be_a64_par_merge_packed(code_chunks: Val, data_forms: Val, bss_size: Val) -> Val {
-    xa_be_a64_par_merge_packed_opts(code_chunks, data_forms, bss_size, None)
-}
-
-/// Single-segment compatibility wrapper (for origin/arm64-style form lists)
-/// Translate raw AArch64 mnemonic aliases (`label`, `adr`, `ldr`, `add`, etc.) to internal IR forms.
-pub fn xa_be_a64_norm_raw_form(f: Val) -> Val {
-    let op = head(f);
-    let __xar_case_k = op;
-    if __xar_case_k == sym("label") {
-        vec![sym("lbl"), nth(1, f)]
-    } else if __xar_case_k == sym("adr") {
-        vec![sym("adr-lbl"), nth(1, f), nth(2, f)]
-    } else if __xar_case_k == sym("adr-far") {
-        vec![sym("adr-lbl"), nth(1, f), nth(2, f)]
-    } else if __xar_case_k == sym("u64-address") {
-        vec![sym("u64-lbl"), nth(1, f), nth(2, f)]
-    } else if __xar_case_k == sym("cmp") {
-        vec![sym("cmp-r"), nth(1, f), nth(2, f)]
-    } else if __xar_case_k == sym("add") {
-        vec![sym("add-r"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("adds") {
-        vec![sym("adds-r"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("sub") {
-        vec![sym("sub-r"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("and") {
-        vec![sym("and-r"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("orr") {
-        vec![sym("orr-r"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("eor") {
-        vec![sym("eor-r"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("ldr") {
-        vec![sym("ldr-x"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("str") {
-        vec![sym("str-x"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("ldrb") {
-        vec![sym("ldr-b"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("strb") {
-        vec![sym("str-b"), nth(1, f), nth(2, f), nth(3, f)]
-    } else if __xar_case_k == sym("movz") {
-        vec![sym("movz"), nth(1, f), nth(2, f), 0]
-    } else if __xar_case_k == sym("movk") {
-        vec![sym("movk"), nth(1, f), nth(2, f), al_div(nth(3, f), 16)]
-    } else {
-        f
-    }
-}
-
-/// Normalize a list of raw AArch64 assembly forms.
-pub fn xa_be_a64_norm_raw_forms(fs: Val, acc: Val) -> Val {
-    if fs.is_none() {
-        reverse(acc)
-    } else {
-        xa_be_a64_norm_raw_forms(tail(fs), cons(xa_be_a64_norm_raw_form(head(fs)), acc))
-    }
-}
-
-/// Emit a minimal single-segment (RX) Linux AArch64 ELF64 binary from raw assembly forms (compatibility/tests).
-pub fn xa_be_a64_emit_raw_elf(forms: Val) -> Val {
-    xa_be_a64_emit_raw_elf_nfs(xa_be_a64_norm_raw_forms(forms, None))
-}
-
-/// Emit the single-segment raw ELF of already-normalized (internal-mnemonic) forms.
-pub fn xa_be_a64_emit_raw_elf_nfs(nfs: Val) -> Val {
-    let vbase = 4194304;
-    let code_off = 120;
-    let cinfo = xa_be_a64_layout_code_fixpoint(nfs, code_off, vbase);
-    let sz = nth(0, cinfo);
-    let lbls = nth(1, cinfo);
-    let wforms = nth(2, cinfo);
-    let entry = xa_be_a64_lookup_lbl("_start", lbls, true);
-    let __th_1 = None;
-    let __th_2 = xa_be_a64_push_ehdr(entry, 1, __th_1);
-    let __th_3 = xa_be_a64_push_phdr(5, 0, vbase, sz, sz, 65536, __th_2);
-    let __th_4 = xa_be_a64_encode_loop(wforms, code_off, vbase, lbls, __th_3);
-    let __th_5 = reverse(__th_4);
-    cons(sz, __th_5)
-}
-
-/// Test support for tests/run_air_m5a_selftest.aln: compile the privileged `(air-module ...)` form that heads `forms`
-/// (full RA, or the fast RA after a leading `(fast-ra)` form) and emit a raw ELF of the remaining raw driver forms
-/// (which define `_start`) followed by the compiled code, which skips the raw-form normalization (its
-/// `movz`/`movk` operands are already internal) and the module data records (f64 constant pools). Raises on a parse or
-/// compile error.
-pub fn xa_be_a64_emit_air_raw_elf(forms: Val) -> Val {
-    let fast_p = (head(forms) == vec![sym("fast-ra")]);
-    let fs = (if al_truthy(&(fast_p)) { tail(forms) } else { forms });
-    let pr = xa_air_parse_mod(head(fs));
-    let cr = if al_truthy(&(head(pr))) {
-        xa_be_a64_compile_mod_opts(tail(pr), HashMap::new(), xa_cmod_new(), fast_p, true)
-    } else {
-        xa_air_err(concat("parse: ", tail(pr).to_string()))
-    };
-    if al_truthy(&(xa_air_err_p(cr))) {
-        panic!("{}", concat("xa-be-a64-emit-air-raw-elf: ", tail(cr).to_string()));
-    } else {
-        xa_be_a64_emit_raw_elf_nfs(xa_append_fast(
-            xa_be_a64_norm_raw_forms(tail(fs), None),
-            xa_append_fast(
-                xa_be_a64_neon_cat_irs(nth(0, tail(cr)), None),
-                xa_be_a64_x86data_to_a64_loop(reverse(xa_cmod_xcmdata(nth(1, tail(cr)))), None)
-            )
-        ))
-    }
 }
 
 /// Count `(cons all-refs uncond-b-refs)` per label across an AArch64 IR list (including inline data label refs).

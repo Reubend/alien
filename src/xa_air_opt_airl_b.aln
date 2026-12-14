@@ -309,68 +309,6 @@
             (nseen (xa-air-opt-gvn-cands-insts insts 0 (vec-len insts) seen hi)))
        (xa-air-opt-gvn-cands-blks-p blocks (fx+ b 1) nb nseen hi)))))
 
-;; Source blocks are visited once, with all of a source's edges processed together. A duplicate can only be
-;; the head of the predecessor list. Do not scan the accumulated fan-in of shared traps and switch targets.
-(def- xa-air-opt-gvn-pred-add (s (b i64) m)
-  (let ((prev (get m s)))
-    (cond
-      ((eq prev 'handler) m)
-      ((and (pairp prev) (fx= (car prev) b)) m)
-      (t (put m s (cons b prev))))))
-
-;; Records a source block's blk-ref and sw-arm targets during the single RPO visit to that source.
-(def- xa-air-opt-l-spred-args (args (b i64) blkidx spred-m)
-  (if (null args)
-    spred-m
-    (let* ((a (car args))
-           (tag (if (pairp a) (car a) nil))
-           (s (cond
-                ((eq tag 'blk-ref) (get blkidx (nth 1 a)))
-                ((eq tag 'sw-arm)
-                 (let ((bref (nth 2 a)))
-                   (if (and (pairp bref) (eq (car bref) 'blk-ref))
-                     (get blkidx (nth 1 bref))
-                     nil)))
-                (t nil))))
-      (xa-air-opt-l-spred-args (cdr args) b blkidx
-        (if (null s) spred-m (xa-air-opt-gvn-pred-add s b spred-m))))))
-
-;; Marks body-level transfers because they do not execute the source block's normal exit.
-(def xa-air-opt-gvn-abnormal-args (args blkidx preds)
-  (if (null args)
-    preds
-    (let* ((a (car args))
-           (ref (if (eq (xa-air-v-op-tag a) 'sw-arm) (nth 2 a) a))
-           (s (if (eq (xa-air-v-op-tag ref) 'blk-ref) (get blkidx (nth 1 ref)) nil)))
-      (xa-air-opt-gvn-abnormal-args (cdr args) blkidx
-        (if (null s) preds (put preds s 'handler))))))
-
-;; Marks handler targets so they cannot inherit a source block's normal-exit state.
-;; h.case is a body-level dispatch outside the optimizer's normal RPO model; skip GVN for that function.
-(def xa-air-opt-gvn-body-preds (insts i n blkidx preds)
-  (if (fx>= i n)
-    preds
-    (let* ((ins (vec-ref insts i))
-           (op (xa-air-inst-op ins)))
-      (cond
-        ((or (equal op "h.case") (eq op 'h.case)) nil)
-        ((or (equal op "h.catch.enter") (eq op 'h.catch.enter))
-         (xa-air-opt-gvn-body-preds insts (fx+ i 1) n blkidx
-           (xa-air-opt-gvn-abnormal-args (xa-air-inst-args ins) blkidx preds)))
-        (t (xa-air-opt-gvn-body-preds insts (fx+ i 1) n blkidx preds))))))
-
-;; Builds predecessor lists from reachable blocks, rejecting unmodelled transfers in the same scan.
-(def xa-air-opt-gvn-preds (rpo blocks blkidx preds)
-  (if (or (null preds) (null rpo))
-    preds
-    (let* ((b (car rpo))
-           (blk (vec-ref blocks b))
-           (term (xa-air-blk-term blk))
-           (p1 (if (null term) preds (xa-air-opt-l-spred-args (xa-air-term-args term) b blkidx preds)))
-           (insts (xa-air-blk-insts blk)))
-      (xa-air-opt-gvn-preds (cdr rpo) blocks blkidx
-        (xa-air-opt-gvn-body-preds insts 0 (vec-len insts) blkidx p1)))))
-
 ;; Records a value and its guaranteed facts so reuse cannot discard a stronger SSA fact.
 (def xa-air-opt-gvn-def (dst facts)
   (list (xa-air-v-dst-name dst) (xa-air-v-dst-type dst) facts))
@@ -732,12 +670,6 @@
                 (if ed-p (put edits b (xa-air-mk-blk b bname bparams (nth 0 ir) nterm battrs)) edits)
                 (or cfg-chg (not (eq nterm term))) hi valtbl has-hnd nvctx))))))))
 
-;; Compatibility wrapper running GVN RPO walk with handler checks enabled.
-(def xa-air-opt-gvn-rpo (rpo blocks pred-m exit-m subst tests edits cfg-chg hi valtbl)
-  (xa-air-opt-gvn-rpo-opt rpo blocks pred-m exit-m subst tests
-    (if (fx= (map-len edits) 0) (map) (xa-air-copy-to-umap (map-keys edits) edits (map)))
-    cfg-chg hi valtbl t (if hi nil (list (map) (map) (map) (map)))))
-
 ;; In-place `!map` predecessor-edge builder for `xa-air-opt-gvn-preds-opt`; returns `nil` on `h.case`.
 (def- xa-air-opt-gvn-preds-u (rpo (blocks vec) blkidx scan-insts-p (b i64) targs insts (i i64) (ni i64) ab-args (preds !map))
   (cond
@@ -830,12 +762,6 @@
 ;; cfg-changed rpo-pair aux), preserving any RPO rebuilt here when edges did not change.
 (def xa-air-opt-gvn-opt-aux (blocks blkidx rr-opt hi valtbl has-hnd scan-body-p)
   (xa-air-opt-gvn-opt-aux-v blocks blkidx rr-opt hi valtbl has-hnd scan-body-p (not hi)))
-
-;; Runs availability-driven GVN and branch folding with precomputed has-hnd and scan-body-p;
-;; returns (blocks changed cfg-changed rpo-pair) preserving any RPO rebuilt here when edges did not change.
-(def xa-air-opt-gvn-opt (blocks blkidx rr-opt hi valtbl has-hnd scan-body-p)
-  (let ((r (xa-air-opt-gvn-opt-aux blocks blkidx rr-opt hi valtbl has-hnd scan-body-p)))
-    (list (nth 0 r) (nth 1 r) (nth 2 r) (nth 3 r))))
 
 ;; Jump threading over GVN facts (AIR-H and AIR-L)
 ;; A join instruction can be bypassed only when it is pure and non-trapping: zero effects, zero op flags (rejecting
@@ -1839,12 +1765,6 @@
 ;; GVN followed by one jump-threading pass over its dataflow facts; returns (blocks changed cfg-changed rpo-pair).
 (def xa-air-opt-gvn-jt (blocks blkidx rr-opt hi valtbl has-hnd scan-body-p)
   (xa-air-opt-gvn-jt-v blocks blkidx rr-opt hi valtbl has-hnd scan-body-p (not hi)))
-
-;; Runs availability-driven GVN and branch folding; returns (blocks changed cfg-changed rpo-pair).
-(def xa-air-opt-gvn (blocks blkidx rr-opt hi valtbl)
-  (let ((nb (vec-len blocks)))
-    (xa-air-opt-gvn-opt blocks blkidx rr-opt hi valtbl
-      (if (fx<= nb 1) nil (xa-air-opt-has-handler-p blocks 0 nb)) t)))
 
 ;; ============================================================================
 ;; AIR-L Trivial/Loop-Invariant Block-Parameter Elimination & Block Merging

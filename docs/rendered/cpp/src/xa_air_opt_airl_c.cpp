@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 191 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1288,75 +1288,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 // local
 [[nodiscard]] AlVal xa_air_opt_l_sl_params_fix_only_p(auto ps) {
   return (!(al_eq(xa_air_opt_l_sl_seed_param_fix(ps, AlMap{}), al_sym("reject"))));
-}
-
-/// Collect `l.fix.word` and fixnum `h.const` definitions across `insts[i..n-1]` into `gp`.
-// local
-[[nodiscard]] AlVal xa_air_opt_l_sl_fix_insts(auto insts, auto i, auto n, auto gp) {
-  if (i >= n) {
-    return gp;
-  } else {
-    const auto ins = al_vec_ref(insts, i);
-    const auto op0 = xa_air_inst_op(ins);
-    const auto op = al_if(al_is_str(op0), [&]() { return op0; }, [&]() { return al_str(op0); });
-    const auto dsts = xa_air_inst_dsts(ins);
-    const auto args = xa_air_inst_args(ins);
-    const auto d0 = al_if((al_is_pair(dsts) && al_is_null(al_tail(dsts))), [&]() { return al_head(dsts); }, [&]() { return nullptr; });
-    const auto dnm = al_if(al_is_null(d0), [&]() { return nullptr; }, [&]() { return xa_air_v_dst_name(d0); });
-    const auto is_fx = al_and(
-      al_is_str(dnm),
-      [&]() -> AlVal {
-        return al_or(
-          al_equal(op, "l.fix.word"),
-          [&]() -> AlVal {
-            return al_and(
-              al_equal(op, "h.const"),
-              [&]() -> AlVal {
-                return al_and(
-                  al_is_pair(args),
-                  [&]() -> AlVal {
-                    return al_and(
-                      al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-i")),
-                      [&]() -> AlVal {
-                        return al_and(
-                          al_is_int(xa_air_v_op_arg1(al_head(args))),
-                          [&]() -> AlVal {
-                            return xa_air_l_fixnum_fits(xa_air_v_op_arg1(al_head(args)));
-                          }
-                        );
-                      }
-                    );
-                  }
-                );
-              }
-            );
-          }
-        );
-      }
-    );
-    return xa_air_opt_l_sl_fix_insts(
-      insts,
-      al_fx_add(i, int64_t{1}),
-      n,
-      al_if(al_truthy(is_fx), [&]() { return al_put(gp, dnm, true); }, [&]() { return gp; })
-    );
-  }
-}
-
-/// Collect `l.fix.word` and fixnum `h.const` definitions across `blks[b..nb-1]` into `gp`.
-// local
-[[nodiscard]] AlVal xa_air_opt_l_sl_fix_blks(auto blks, auto b, auto nb, auto gp) {
-  if (b >= nb) {
-    return gp;
-  } else {
-    const auto insts = xa_air_blk_insts(al_vec_ref(blks, b));
-    return xa_air_opt_l_sl_fix_blks(
-      blks,
-      al_fx_add(b, int64_t{1}),
-      nb,
-      xa_air_opt_l_sl_fix_insts(insts, int64_t{0}, al_len(insts), gp)
-    );
-  }
 }
 
 /// Candidate descriptor `(list fn body-blk gp-m bits-insts)` for a straight-line pure helper, or nil.

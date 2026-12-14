@@ -4,6 +4,8 @@
 ;;; Usage: ./build/alien-run --lib-dir lib tests/multi_target/p4_wasm_quotes_dwarf_test.aln
 
 ;; Trim trailing CR/LF characters from stdout.
+(import testkit :as tk)
+
 (def- p4w-trim ((s str)) -> str
   (let ((n (len s)))
     (if (and (> n 0) (or (= (byte s (- n 1)) 10) (= (byte s (- n 1)) 13)))
@@ -343,7 +345,7 @@
     (p4w-exec-ok "compile dwarf compact -g" (list "./build/alien" "--file" dw-aln "--target" "wasm32-wasi" "-g" "--wasm-compact" "--out-obj" (cat dir "/dwarf_compact_g.wasm")))
     (p4w-exec-ok "compile dwarf compact no-g" (list "./build/alien" "--file" dw-aln "--target" "wasm32-wasi" "--wasm-compact" "--out-obj" (cat dir "/dwarf_compact_nog.wasm")))
     ;; 4. Structured-loop i32 RMW, indexed check skipping, mixed-width guard, & shadow-cap selftest
-    (p4w-must-contain "p4 selftest" (p4w-exec-ok "p4 selftest" (list "./build/alien-compiler" "--call" "xa-be-wasm-p4-selftest-cli")) "[PASS]")
+    (p4w-must-contain "p4 selftest" (p4w-exec-ok "p4 selftest" (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-p4-selftest-cli")) "[PASS]")
     (p4w-exec-ok "compile loop_rmw" (list "./build/alien" "--file" loop-aln "--target" "wasm32-web" "--lib" "-O2" "--out-obj" (cat dir "/loop_rmw.wasm")))
     ;; 5. llvm-dwarfdump verification (M1 + M2)
     (if (= (len dwarfdump) 0)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 143 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 142 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1358,11 +1358,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// State `st` with callee-saved bitmask `m` (0..63).
 [[nodiscard]] AlVal xa_dwc_st_with_csm(auto st, auto m) {
   return ((st & int64_t{292733975779082239LL}) | al_shl((m & int64_t{63}), int64_t{52}));
-}
-
-/// State `st` with all callee-saved registers marked saved (`on`) or cleared.
-[[nodiscard]] AlVal xa_dwc_st_with_cs(auto st, auto on) {
-  return xa_dwc_st_with_csm(st, (al_truthy(on) ? int64_t{63} : int64_t{0}));
 }
 
 /// Weak copy of a state.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 263 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 256 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1096,99 +1096,6 @@ def xa_air_ra_lx_spill_homes_opt(st, allow_gc_p, hole_ok):
         ebk = [None, None, 0, {}, {}, {}]
         return xa_air_ra_pack_spill_slots(sorted, allow_gc_p, locs, ebk, ebk, {}, cends, {}, hole_ok)
 
-# Build the final spill map with hole/partner reuse enabled (default x86-64/Wasm32 and selftests).
-def xa_air_ra_lx_spill_homes(st, allow_gc_p):
-    return xa_air_ra_lx_spill_homes_opt(st, allow_gc_p, True)
-
-# Unit selftest for hole-aware GC spill reuse, GC/raw isolation, copy-class hull guard, cold eviction, and bucket verifier.
-def xa_air_ra_spill_reuse_selftest():
-    h0 = [
-        0,
-        "val",
-        0,
-        50,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        [cons(0, 10), cons(40, 50)],
-        None
-    ]
-    h1 = [1, "val", 15, 30, None, None, None, None, None, None, None, None, None, None, [cons(15, 30)], None]
-    h2 = [2, "i64", 15, 30, None, None, None, None, None, None, None, None, None, None, [cons(15, 30)], None]
-    r1 = xa_air_ra_lx_spill_homes([{}, None, [h0, h1, h2], None, 0], True)
-    c1 = [1, "val", 20, 30, None, None, None, None, None, None, None, None, None, None, [cons(20, 30)], 0]
-    c2 = [2, "val", 15, 35, None, None, None, None, None, None, None, None, None, None, [cons(15, 35)], None]
-    r2 = xa_air_ra_lx_spill_homes([{}, None, [h0, c1, c2], None, 0], True)
-    wm90 = map_put({}, 0, 90)
-    wm100 = map_put({}, 0, 100)
-    e_sh = cons(29, cons([cons(10, 29)], [0, "i64", 10, 29, None]))
-    e_lg = cons(209, cons([cons(10, 209)], [0, "i64", 10, 209, None]))
-    e_ptr = cons(29, cons([cons(10, 29)], [0, "ptr", 10, 29, None]))
-    d_sh = xa_air_ra_evict_one_w(e_sh, 10, 500, 200, 1000, 200, wm90)
-    d_lg = xa_air_ra_evict_one_w(e_lg, 10, 500, 200, 1000, 200, wm90)
-    d_no = xa_air_ra_evict_one_w(e_sh, 10, 500, 200, 1000, 200, wm100)
-    d_pt = xa_air_ra_evict_one_w(e_ptr, 10, 500, 200, 1000, 200, wm90)
-    ov = [3, "i64", 35, 45, None, None, None, None, None, None, None, None, None, None, [cons(35, 45)], None]
-    tc = [4, "i64", 50, 60, None, None, None, None, None, None, None, None, None, None, [cons(50, 60)], None]
-    return [
-        (
-            al_bool(al_num_eq(r1[1], 1)) and
-            (
-                al_bool(al_num_eq(r1[2], 1)) and
-                (
-                    al_equal(r1[0].get(0), [sym("gc-slot"), 0]) and
-                    (al_equal(r1[0].get(1), [sym("gc-slot"), 0]) and al_equal(r1[0].get(2), [sym("raw-slot"), 0]))
-                )
-            )
-        ),
-        (
-            al_bool(al_num_eq(r2[1], 2)) and
-            (
-                al_bool(al_num_eq(r2[2], 0)) and
-                (
-                    al_equal(r2[0].get(0), [sym("gc-slot"), 0]) and
-                    (al_equal(r2[0].get(1), [sym("gc-slot"), 0]) and al_equal(r2[0].get(2), [sym("gc-slot"), 1]))
-                )
-            )
-        ),
-        (
-            al_bool((d_lg > 0)) and
-            (
-                al_bool((d_sh > d_lg)) and
-                (
-                    al_bool(al_num_eq(d_no, -1)) and
-                    (
-                        al_bool(al_num_eq(d_pt, -1)) and
-                        (
-                            al_bool((xa_air_ra_chk_bucket_sorted([h0, h1], None, [sym("raw-slot"), 0], {}, None, None) is None)) and
-                            (
-                                pairp(xa_air_ra_chk_bucket_sorted([h0, ov], None, [sym("raw-slot"), 0], {}, None, None)) and
-                                (
-                                    pairp(xa_air_ra_chk_bucket_sorted([h0, tc], None, [sym("raw-slot"), 0], {}, None, None)) and
-                                    al_bool((xa_air_ra_chk_bucket_sorted(
-                                        [h0, tc],
-                                        None,
-                                        [sym("raw-slot"), 0],
-                                        map_put({}, cons(4, 0), True),
-                                        None,
-                                        None
-                                    ) is None))
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    ]
-
 # Adds `delta` to `vid`'s accumulated spill weight in `wm`.
 def xa_air_ra_w_add(vid, delta, wm):
     cur = wm.get(vid)
@@ -1364,10 +1271,6 @@ def xa_air_ra_w_dense_len(vregs, i, n, hi):
             return xa_air_ra_w_dense_len(vregs, al_wrap((i + 1)), n, (al_wrap((vid + 1)) if (vid >= hi) else hi))
         else:
             return -1
-
-# Computes per-vreg loop-depth-weighted spill costs (dense vector when vid range allows, else map).
-def xa_air_ra_compute_weights(order, blks, vregs):
-    return xa_air_ra_compute_weights_impl(order, blks, vregs, None)
 
 # Target-aware spill weights (adds x86-64 cheap pure-immediate `l.add` constant decay on x86-64).
 def xa_air_ra_compute_weights_tgt(order, blks, vregs, target):
@@ -1744,20 +1647,6 @@ def xa_air_ra_lx_cand_idx(r, idx_m, cmask):
             return i
         else:
             return -1
-
-# Linear-scan allocation step honoring must-spill, fixed hints, tied coalescing, edge-copy partners, entry-parameter
-# preferences, free registers and density eviction, in that order. A `val` live where the integer values outnumber the
-# registers raws may use inside a loop (xa-air-ra-raw-hot-p) takes pool 9 (root registers first) and accepts only root
-# registers from its hints, leaving the caller-saved registers to the raws; any other `val` of a raw-copied class
-# (xa-air-ra-lx-raw-copied) accepts only caller-saved hints, so a root register never spreads to it along an edge copy.
-# Copies `src[i..n)` into `!vec` `dst`.
-# local
-# !unique: dst: !vec, -> !vec
-def xa_air_ra_copy_uvec(src, i: int, n: int, dst: list[Any]) -> list[Any]:
-    if (i >= n):
-        return dst
-    else:
-        return xa_air_ra_copy_uvec(src, al_wrap((i + 1)), n, vec_set(dst, i, al_vec_ref(src, i)))
 
 # Copies `src[i..n)` (`i64-vec` or `vec`) into `!i64-vec` `dst`.
 # local
@@ -2143,18 +2032,6 @@ def xa_air_ra_ls_run(sorted_ivs, cx, target, wst):
     ord_ivs = xa_air_ra_prio_same_start(sorted_ivs, None)
     st = xa_air_ra_ls_loop_u(ord_ivs, cx, {}, xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)), None, wst, 0, ([-1] * n))
     return xa_air_ra_lx_refill_spills(ord_ivs, cx, st)
-
-# Drives the linear-scan allocator across all intervals sorted by start position.
-def xa_air_ra_ls_loop(sorted_ivs, cx, st):
-    if (sorted_ivs is None):
-        return st
-    else:
-        return xa_air_ra_ls_loop(tail(sorted_ivs), cx, xa_air_ra_ls_step(head(sorted_ivs), cx, st))
-
-# Initial linear-scan state for `target` (one empty occupancy list per numbered register) with weight slot `wst`.
-def xa_air_ra_lx_init_st(target, wst):
-    n = al_len(xa_air_ra_tgt_reg_names(target))
-    return [{}, xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)), None, wst, 0, ([-1] * n)]
 
 # A list of `n` nils.
 def xa_air_ra_lx_nils(n, acc):
@@ -2721,12 +2598,6 @@ def xa_air_ra_build_scrub_plan_fast_cs(ae_list, blks, ord_rem, blk_spans, ivs, l
         steps1 = (pass_[1] if (not (pass_ is None)) else (steps if ((ae_bid is None) or al_num_eq(al_len(cands), 0)) else al_wrap((budget + 1))))
         scrub_locs = xa_air_ra_scrub_locs_for_ae(ivs, closing_rid, res_vids, live_locs, loc_map, target, {}, None)
         return xa_air_ra_build_scrub_plan_fast_cs(tail(ae_list), blks, (ord_rem if (ord1 is None) else ord1), blk_spans, ivs, loc_map, target, cstk_in, steps1, budget, cons([ae_pos, scrub_locs], acc))
-
-# Builds the `(ae-pos scrub-locs)` scrub plan for the fast allocator with one exact forward liveness pass per arena exit,
-# so cold/catch siblings laid out after an exit never suppress its scrubs. All passes share one step budget linear in the
-# function size (keeping the fallback allocator strictly O(N)); exits left once it runs out use the linear-span check.
-def xa_air_ra_build_scrub_plan_fast(ae_list, blks, ord_rem, blk_spans, ivs, loc_map, target, steps, budget, acc):
-    return xa_air_ra_build_scrub_plan_fast_cs(ae_list, blks, ord_rem, blk_spans, ivs, loc_map, target, {}, steps, budget, acc)
 
 # Resolve edge-copies on all blocks using loc-map, tagging SIMD slots for class-safe cycle breaking
 # Re-tags raw stack slots belonging to `simd` vregs as `simd-slot` so parallel-copy resolution uses 16-byte temps.

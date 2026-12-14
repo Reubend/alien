@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 260 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 251 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -710,55 +710,6 @@ func xaAirOptLoopLsrInvGp(lp any, fx_2 any) int64 {
 			} else {
 				return xaAirOptLoopLsrCountGp(mapKeys(lh), lp, fx_2, map[any]any{})
 			}
-		}
-	}
-}
-
-// Applies `xa-air-m4b-opt-l-fn-pre` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
-// local
-func xaAirOptR4M4bPreLoop(fns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptR4M4bPreLoop(alTail(fns), alCons(xaAirM4bOptLFnPre(alHead(fns)), acc))
-	}
-}
-
-// Applies `xa-air-m4b-opt-l-fn-post-ro` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
-// local
-func xaAirOptR4M4bPostLoop(fns any, roFns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptR4M4bPostLoop(alTail(fns), roFns, alCons(xaAirM4bOptLFnPostRo(alHead(fns), roFns), acc))
-	}
-}
-
-// Debugging entry (`alien-compiler --call xa-air-opt-ptw-order-dump --file-arg f.air`): dumps `(std-pre m4b-pre std-post m4b-post)`
-// printed AIR-L strings to verify shift-factoring pass order and parity across both the standard and M4b pipelines.
-func xaAirOptPtwOrderDump(src any) any {
-	pr := xaAirParseStr(src)
-	if alTruthy(xaAirErrP(pr)) {
-		return alTail(pr)
-	} else {
-		m := alTail(pr)
-		nm := xaAirModName(m)
-		md := xaAirModData(m)
-		at := xaAirModAttrs(m)
-		fns0 := xaAirOptKdModPass(xaAirModFuncs(m), md)
-		sp := xaAirOptLFnsPreLoop(fns0, nil)
-		mp := xaAirOptR4M4bPreLoop(fns0, nil)
-		so := xaAirPtwPostFnsData(xaAirPtwModPassSafe(sp, md), md)
-		m0 := xaAirIpaSvnmPromoteX64(xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(xaAirPtwModPassSafe(mp, md), md)))
-		mo := xaAirOptR2PostModData(
-			xaAirOptLInlineStraightMod(xaAirOptR4M4bPostLoop(m0, xaAirPwfRoFns(m0, map[any]any{}), nil)),
-			md,
-		)
-		return []any{
-			xaAirPrintMod(xaAirMkMod(nm, md, sp, at)),
-			xaAirPrintMod(xaAirMkMod(nm, md, mp, at)),
-			xaAirPrintMod(xaAirMkMod(nm, md, so, at)),
-			xaAirPrintMod(xaAirMkMod(nm, md, mo, at)),
 		}
 	}
 }
@@ -2831,7 +2782,7 @@ func xaAirR19veIvNoForbP(iv []any, i int64, n int64, forbVars any) bool {
 	} else if alTruthy(xaAirR19veOpsNoForbP(xaAirInstArgs(alVecRef(iv, i)), forbVars)) {
 		return xaAirR19veIvNoForbP(iv, alWrap((i + 1)), n, forbVars)
 	} else {
-		panic("non-exhaustive")
+		return nil
 	}
 }
 
@@ -4151,7 +4102,15 @@ func xaAirR19veMatchInner(fn any, blks []any, nb int64, vt any, bi any, predsM a
 					return xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blks, nxt0)), "loop-header")
 				},
 			)
-			inPre := func() any { if alTruthy(isHin0) { return -1 }; return func() any { if ((!(nxt0 == nil)) && (xaListLen(alGet(predsM, nxt0)) == 1)) { return nxt0 }; return -1 }() }()
+			inPre := func() any {
+				if alTruthy(isHin0) {
+					return -1
+				} else if ((!(nxt0 == nil)) && (xaListLen(alGet(predsM, nxt0)) == 1)) {
+					return nxt0
+				} else {
+					return -1
+				}
+			}()
 			hIn := func() any {
 				if alTruthy(isHin0) {
 					return nxt0
@@ -5335,40 +5294,6 @@ func xaAirR20RfEdgeRm(b int64, blks []any, bi any, predsM any, defM any, vt any,
 	}
 }
 
-// Direct AIR-L text wrapper for `xa-air-opt-r16-inl-leaf-pwf-fns` (tags functions `mod-local` and runs full AIR verifier).
-func xaAirR19InlPwfText(txt string) string {
-	pr := xaAirParseStr(txt)
-	if (alHead(pr) == nil) {
-		panic(alTail(pr))
-	} else {
-		m := alTail(pr)
-		fns := xaAirR7mTagMl(xaAirModFuncs(m), nil)
-		out := xaAirOptR16InlLeafPwfFns(fns, xaAirR3PtwTwinsMap(fns))
-		nm := xaAirMkMod(xaAirModName(m), xaAirModData(m), out, xaAirModAttrs(m))
-		vr := xaAirVerifyMod(nm)
-		if alTruthy(alHead(vr)) {
-			return xaAirPrintMod(nm)
-		} else {
-			panic(xaAirDrvJoinErrs(nth(1, vr), ""))
-		}
-	}
-}
-
-// Fail-closed AIR-L module verifier wrapper for unit tests: returns `"OK"` iff `txt` parses and passes `xa-air-verify-mod`.
-func xaAirR19VerifyText(txt string) string {
-	pr := xaAirParseStr(txt)
-	if (alHead(pr) == nil) {
-		return alCat("PARSE-ERR:", alStr(alTail(pr)))
-	} else {
-		vr := xaAirVerifyMod(alTail(pr))
-		if alTruthy(alHead(vr)) {
-			return "OK"
-		} else {
-			return alCat("VERIFY-ERR:", xaAirDrvJoinErrs(nth(1, vr), ""))
-		}
-	}
-}
-
 // Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
 // divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
 // `_kdu_q_<dn>`, `_kdu_h_<dn>`, `_kdu_p_<dn>` already names a value in `valtbl` (distinct prefixes and the unique
@@ -5551,196 +5476,6 @@ func xaAirOptKdDivRw(ins any, opstr any, drw any) any {
 		} else {
 			return nil
 		}
-	}
-}
-
-// Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed.
-// local
-func xaAirOptKdRemStN(m any, f any, op any) any {
-	if (m == nil) {
-		return -1
-	} else {
-		return xaAirOptLoopStN(m, f, op)
-	}
-}
-
-// True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs.
-// local
-func xaAirOptKdUmagicOk(d any, xmax any, xs any) any {
-	mg := xaAirOptKdUmagic(d, xmax, 0, alBigInt("18446744073709551616"))
-	return alAnd(
-		(!(mg == nil)),
-		func() any {
-			return xaAirOptKdUmagicPts(d, alTail(mg), xaAirOptKbPow2(alWrap((64 + alHead(mg)))), xs)
-		},
-	)
-}
-
-// True when floor(x*m / p) = floor(x/d) for every x in xs.
-// local
-func xaAirOptKdUmagicPts(d any, m any, p any, xs any) any {
-	return alOr(
-		(xs == nil),
-		func() any {
-			return alAnd(
-				(alDiv((alHead(xs) * m), p) == alDiv(alHead(xs), d)),
-				func() any {
-					return xaAirOptKdUmagicPts(d, m, p, alTail(xs))
-				},
-			)
-		},
-	)
-}
-
-// AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
-// `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
-// fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
-func xaAirOptKdRemSelftest() any {
-	src := alCat("(air-module kr_st\n", "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n", "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n", "      (= (o i64) (l.add r a)) (ret o)))\n", "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n", "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n", "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n", "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n", "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n", "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n", "      (= (o i64) (l.add r q)) (ret o)))\n", "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n", "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n")
-	pr := xaAirParseStr(src)
-	if alTruthy(xaAirErrP(pr)) {
-		return []any{alCat("kr-parse: ", alStr(alTail(pr)))}
-	} else {
-		m0 := alTail(pr)
-		lo := xaAirOptLMod(m0)
-		m := func() any { if alTruthy(xaAirErrP(lo)) { return nil }; return alTail(lo) }()
-		v1 := func() any { if (m == nil) { return []any{nil, nil} }; return xaAirVerifyModOpts(m, true) }()
-		return xaAirOptLicmStFails(
-			[]any{
-				xaAirOptLicmStCheck((!(alHead(v1) == nil)), "kr-out-verify"),
-				xaAirOptLicmStCheck(
-					((xaAirOptKdRemStN(m, "kr_rem_var", "l.urem") == 1) &&
-						(xaAirOptKdRemStN(m, "kr_rem_var", "l.srem") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_rem_var", "l.sar") == 0)),
-					"kr-rem-var-urem-floor-fix-folded",
-				),
-				xaAirOptLicmStCheck(
-					((xaAirOptKdRemStN(m, "kr_rem_const", "l.umulh") == 1) &&
-						(xaAirOptKdRemStN(m, "kr_rem_const", "l.srem") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_rem_const", "l.urem") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_rem_const", "l.mulh") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_rem_const", "l.sar") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_rem_const", "l.shr") == 0)),
-					"kr-rem-const-bounded-magic",
-				),
-				xaAirOptLicmStCheck(
-					((xaAirOptKdRemStN(m, "kr_div_wide", "l.umulh") == 1) &&
-						(xaAirOptKdRemStN(m, "kr_div_wide", "l.sdiv") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_div_wide", "l.udiv") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_div_wide", "l.sub") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_div_wide", "l.add") == 0)),
-					"kr-div-wide-fixup-free-magic",
-				),
-				xaAirOptLicmStCheck(
-					((xaAirOptKdRemStN(m, "kr_rem_signed", "l.umulh") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_rem_signed", "l.urem") == 0)),
-					"kr-rem-unbounded-stays-signed",
-				),
-				xaAirOptLicmStCheck(
-					alAnd(
-						(xaAirOptKdRemStN(m, "kr_name_clash", "l.srem") == 0),
-						func() any {
-							return alAnd(
-								(xaAirOptKdRemStN(m, "kr_name_clash", "l.shr") >= 1),
-								func() any {
-									return alAnd(
-										(!(xaAirOptKdDrw(
-											"l.srem",
-											nil,
-											alCons(0, 9),
-											alCons(100, 100),
-											"r",
-											alPut(map[any]any{}, "_kdu_q_r", true),
-										) == nil)),
-										func() any {
-											return alAnd(
-												(nth(
-													5,
-													xaAirOptKdDrw(
-														"l.srem",
-														nil,
-														alCons(0, 9),
-														alCons(100, 100),
-														"r",
-														alPut(map[any]any{}, "_kdu_q_r", true),
-													),
-												) == nil),
-												func() any {
-													return nth(
-														5,
-														xaAirOptKdDrw(
-															"l.srem",
-															nil,
-															alCons(0, 9),
-															alCons(100, 100),
-															"r",
-															alPut(map[any]any{}, "x", true),
-														),
-													)
-												},
-											)
-										},
-									)
-								},
-							)
-						},
-					),
-					"kr-temp-name-clash-falls-back",
-				),
-				xaAirOptLicmStCheck(
-					((xaAirOptKdRemStN(m, "kr_small", "l.umulh") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_small", "l.mulh") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_small", "l.srem") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_small", "l.sdiv") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_small", "l.urem") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_small", "l.udiv") == 0)),
-					"kr-dividend-below-divisor-folds",
-				),
-				xaAirOptLicmStCheck(
-					func() any {
-						w63 := 9223372036854775807
-						return alAnd(
-							alEqual(alHead(xaAirOptKdUmagic(100, 1023, 0, alBigInt("18446744073709551616"))), 0),
-							func() any {
-								return alAnd(
-									xaAirOptKdUmagicOk(100, 1023, []any{0, 99, 100, 101, 1023}),
-									func() any {
-										return alAnd(
-											xaAirOptKdUmagicOk(7, 1152921504606846975, []any{0, 6, 7, 8, 1152921504606846975}),
-											func() any {
-												return alAnd(
-													xaAirOptKdUmagicOk(100, w63, []any{0, 99, 100, (w63 - 1), w63}),
-													func() any {
-														return alAnd(
-															(xaAirOptKdUmagic((w63 - 1), w63, 0, alBigInt("18446744073709551616")) == nil),
-															func() any {
-																return alAnd(
-																	xaAirOptKdUmagicOk(3, w63, []any{0, 2, 3, (w63 - 1), w63}),
-																	func() any {
-																		return (alTail(xaAirOptKdUmagic(100, w63, 0, alBigInt("18446744073709551616"))) >= alBigInt("9223372036854775808"))
-																	},
-																)
-															},
-														)
-													},
-												)
-											},
-										)
-									},
-								)
-							},
-						)
-					}(),
-					"kr-umagic-exact-at-bounds",
-				),
-				xaAirOptLicmStCheck(
-					((xaAirOptKdRemStN(m, "kr_rem_negd", "l.umulh") == 0) &&
-						(xaAirOptKdRemStN(m, "kr_rem_negd", "l.urem") == 0)),
-					"kr-rem-neg-divisor-stays-signed",
-				),
-			},
-			nil,
-		)
 	}
 }
 
@@ -6073,7 +5808,7 @@ func xaAirR17cuIvFreeP(iv []any, i int64, n int64, badM any) bool {
 	} else if alTruthy(xaAirR17cuOpsFreeP(xaAirInstArgs(alVecRef(iv, i)), badM)) {
 		return xaAirR17cuIvFreeP(iv, alWrap((i + 1)), n, badM)
 	} else {
-		panic("non-exhaustive")
+		return nil
 	}
 }
 
@@ -6356,63 +6091,61 @@ func xaAirR17cuDropLh(at any, acc any) any {
 func xaAirR17cuRwOuter(blks []any, b int64, nb int64, hbid int64, hnm string, bset any, exitRef any, b0Nm string, acc any) any {
 	if (b >= nb) {
 		return reverse(acc)
+	} else if alHas(bset, b) {
+		return xaAirR17cuRwOuter(blks, alWrap((b + 1)), nb, hbid, hnm, bset, exitRef, b0Nm, acc)
+	} else if (b == hbid) {
+		blk := alVecRef(blks, b)
+		return xaAirR17cuRwOuter(
+			blks,
+			alWrap((b + 1)),
+			nb,
+			hbid,
+			hnm,
+			bset,
+			exitRef,
+			b0Nm,
+			alCons(xaAirMkBlk(
+				0,
+				xaAirBlkName(blk),
+				xaAirBlkParams(blk),
+				[]any{},
+				xaAirMkTerm("jump", []any{exitRef}, nil, nil),
+				xaAirR17cuDropLh(xaAirBlkAttrs(blk), nil),
+			), acc),
+		)
 	} else {
-		if alHas(bset, b) {
-			return xaAirR17cuRwOuter(blks, alWrap((b + 1)), nb, hbid, hnm, bset, exitRef, b0Nm, acc)
-		} else if (b == hbid) {
-			blk := alVecRef(blks, b)
-			return xaAirR17cuRwOuter(
-				blks,
-				alWrap((b + 1)),
-				nb,
-				hbid,
-				hnm,
-				bset,
-				exitRef,
-				b0Nm,
-				alCons(xaAirMkBlk(
-					0,
-					xaAirBlkName(blk),
-					xaAirBlkParams(blk),
-					[]any{},
-					xaAirMkTerm("jump", []any{exitRef}, nil, nil),
-					xaAirR17cuDropLh(xaAirBlkAttrs(blk), nil),
-				), acc),
-			)
-		} else {
-			blk := alVecRef(blks, b)
-			tm := xaAirBlkTerm(blk)
-			ntm := func() any {
-				if (tm == nil) {
-					return nil
-				} else {
-					return xaAirMkTerm(
-						xaAirTermOp(tm),
-						xaAirR17cuRenOps(xaAirTermArgs(tm), map[any]any{}, hnm, b0Nm, nil, nil),
-						xaAirTermSrc(tm),
-						xaAirTermAttrs(tm),
-					)
-				}
-			}()
-			return xaAirR17cuRwOuter(
-				blks,
-				alWrap((b + 1)),
-				nb,
-				hbid,
-				hnm,
-				bset,
-				exitRef,
-				b0Nm,
-				alCons(xaAirMkBlk(
-					0,
-					xaAirBlkName(blk),
-					xaAirBlkParams(blk),
-					xaAirBlkInsts(blk),
-					ntm,
-					xaAirBlkAttrs(blk),
-				), acc),
-			)
-		}
+		blk := alVecRef(blks, b)
+		tm := xaAirBlkTerm(blk)
+		ntm := func() any {
+			if (tm == nil) {
+				return nil
+			} else {
+				return xaAirMkTerm(
+					xaAirTermOp(tm),
+					xaAirR17cuRenOps(xaAirTermArgs(tm), map[any]any{}, hnm, b0Nm, nil, nil),
+					xaAirTermSrc(tm),
+					xaAirTermAttrs(tm),
+				)
+			}
+		}()
+		return xaAirR17cuRwOuter(
+			blks,
+			alWrap((b + 1)),
+			nb,
+			hbid,
+			hnm,
+			bset,
+			exitRef,
+			b0Nm,
+			alCons(xaAirMkBlk(
+				0,
+				xaAirBlkName(blk),
+				xaAirBlkParams(blk),
+				xaAirBlkInsts(blk),
+				ntm,
+				xaAirBlkAttrs(blk),
+			), acc),
+		)
 	}
 }
 

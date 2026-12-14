@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 166 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1481,43 +1481,6 @@ function xaBeX64LvRetargetRmw(ins, r, dst) {
     default:
     {
       return null;
-    }
-  }
-}
-
-/** Extract the read GPR bitmask of a flag-free producer instruction (for 1-instruction commute hazard check). */
-function xaBeX64LvProdUseMask(ins) {
-  switch (head(ins)) {
-    case 1n:
-    case 2n:
-    case 14n:
-    case 38n:
-    case 56n:
-    case 135n:
-    case 143n:
-    case 245n:
-    case 261n:
-    {
-      return al_wrap((1n << (nth(2n, ins) & 63n)));
-    }
-    case 145n:
-    {
-      return al_wrap((1n << (nth(3n, ins) & 63n)));
-    }
-    case 40n:
-    case 42n:
-    case 44n:
-    case 187n:
-    case 120n:
-    case 148n:
-    case 246n:
-    case 247n:
-    {
-      return (al_wrap((1n << (nth(2n, ins) & 63n))) | al_wrap((1n << (nth(3n, ins) & 63n))));
-    }
-    default:
-    {
-      return 0n;
     }
   }
 }
@@ -3754,21 +3717,6 @@ function xaBeX64LivenessOptR3(irList, refM, coldFirst, callArityM, safeSlotMin, 
   }
 }
 
-/** Backwards-compatible 5-argument liveness pass entry point (`mv-ret-p` inferred from TC ops only). */
-function xaBeX64LivenessOptR2(irList, refM, coldFirst, callArityM, safeSlotMin) {
-  return xaBeX64LivenessOptR3(irList, refM, coldFirst, callArityM, safeSlotMin, null);
-}
-
-/** Backwards-compatible 4-argument liveness pass entry point (spill-cache promotion disabled). */
-function xaBeX64LivenessOptEx(irList, refM, coldFirst, callArityM) {
-  return xaBeX64LivenessOptR2(irList, refM, coldFirst, callArityM, null);
-}
-
-/** Backwards-compatible 1-argument liveness pass entry point. */
-function xaBeX64LivenessOpt(irList) {
-  return xaBeX64LivenessOptEx(irList, null, null, null);
-}
-
 /** Copy the unchanged run up to `stop` onto the reversed edited prefix, only when an edit needs it. */
 // local
 function xaBeX64BrFlush(xs, stop, acc) {
@@ -3946,14 +3894,6 @@ function xaBeX64SingleRetFnP(airFn) {
       })()
       : null
   );
-}
-
-/**
- * Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
- * with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
- */
-function xaBeX64CompactRawFrame(ir, airFn, fr, noguardP, hasFpGetP) {
-  return xaBeX64CompactRawFrameEx(ir, airFn, fr, noguardP, hasFpGetP, null);
 }
 
 function xaBeX64CompactRawFrameEx(ir, airFn, fr, noguardP, hasFpGetP, sysvSelfOkP) {

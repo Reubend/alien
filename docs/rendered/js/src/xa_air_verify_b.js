@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 90 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -694,20 +694,6 @@ function xaAirVCheckRegionsCfg(fn, orderedVars, checkArenaP, succsM, errs) {
   }
 }
 
-/** Builds the CFG and runs region verification with optional arena-kill checking. */
-function xaAirVCheckRegionsExt(fn, orderedVars, checkArenaP, errs) {
-  const blocks = xaAirFnBlocks(fn);
-  const nb = xaAirVNblks(blocks);
-  const blkidx = xaAirFnBlkidx(fn);
-  const cfg = xaAirVBuildCfgLoop(blocks, 0n, nb, blkidx, new Map(), new Map(), new Map(), new Map(), new Map());
-  return xaAirVCheckRegionsCfg(fn, orderedVars, checkArenaP, nth(1n, cfg), errs);
-}
-
-/** Runs full catch/arena region and arena-kill verification on a function. */
-function xaAirVCheckRegions(fn, orderedVars, errs) {
-  return xaAirVCheckRegionsExt(fn, orderedVars, true, errs);
-}
-
 /** Tests whether any var operand in an argument list is present in a taint or tracking map. */
 function xaAirVArgsAnyInMapP(args, m) {
   if ((args === null)) {
@@ -1048,20 +1034,6 @@ function xaAirVYoungMeetIn(inEdges, bparams, youtM, orderedVars, acc, hasAny) {
   }
 }
 
-/** Tests whether a block's instruction sequence contains any non-tail call instruction. */
-function xaAirVBlkHasCatchCallP(insts, i, n) {
-  if ((i >= n)) {
-    return null;
-  } else {
-    const opstr = al_str(xaAirInstOp(xaAirVInstAt(insts, i)));
-    if (al_truthy(xaAirVAnyCallOpP(opstr))) {
-      return true;
-    } else {
-      return xaAirVBlkHasCatchCallP(insts, al_wrap((i + 1n)), n);
-    }
-  }
-}
-
 /** Forward must-analysis worklist computing provably young entry and exit sets across reachable blocks. */
 function xaAirVYoungDfLoop(wl, inWl, blocks, succsM, inEdgesM, yinM, youtM, valtbl, hptrs, fnMap, privP, orderedVars) {
   if ((wl === null)) {
@@ -1167,110 +1139,6 @@ function xaAirVCheckYoungAndWb(fn, rpo, rpoNum, succsM, inEdgesM, hptrs, fnMap, 
   return xaAirVYoungEmitBlks(blocks, 0n, nb, rpoNum, head(dfres), valtbl, hptrs, fnMap, privP, fnName, errs);
 }
 
-/** Reports Rule P1 violations when an instruction or terminator reads a raw ptr poisoned by a safepoint. */
-function xaAirVCheckP1Vars(vars, poisoned, emitP, fnName, blkName, src, errs) {
-  if (((emitP === null) || (vars === null))) {
-    return errs;
-  } else {
-    const vn = head(vars);
-    if ((!(al_truthy(xaSbHasP(vn, poisoned))))) {
-      return xaAirVCheckP1Vars(tail(vars), poisoned, emitP, fnName, blkName, src, errs);
-    } else {
-      return xaAirVCheckP1Vars(tail(vars), poisoned, emitP, fnName, blkName, src, xaAirVPushErr(
-        errs,
-        fnName,
-        blkName,
-        src,
-        ("Rule P1 violation: ptr " + (al_str(vn) + " used after a safepoint"))
-      ));
-    }
-  }
-}
-
-/** Reports Rule P1 violations when a live heap ptr is passed to a safepointing external or closure call. */
-function xaAirVCheckP1CallPtrs(vars, defd, emitP, opstr, fnName, blkName, src, errs) {
-  if (((emitP === null) || (vars === null))) {
-    return errs;
-  } else {
-    const vn = head(vars);
-    if ((!(al_truthy(xaSbHasP(vn, defd))))) {
-      return xaAirVCheckP1CallPtrs(tail(vars), defd, emitP, opstr, fnName, blkName, src, errs);
-    } else {
-      return xaAirVCheckP1CallPtrs(tail(vars), defd, emitP, opstr, fnName, blkName, src, xaAirVPushErr(
-        errs,
-        fnName,
-        blkName,
-        src,
-        xaCat4("Rule P1 violation: live heap ptr ", al_str(vn), " passed to safepointing ", opstr)
-      ));
-    }
-  }
-}
-
-/** Marks all currently live ptr variables in defd as poisoned upon crossing a GC safepoint. */
-function xaAirVPoisonAll(keys, defd, poisoned) {
-  if ((keys === null)) {
-    return poisoned;
-  } else {
-    const k = head(keys);
-    if ((!(al_truthy(xaSbHasP(k, defd))))) {
-      return xaAirVPoisonAll(tail(keys), defd, poisoned);
-    } else {
-      return xaAirVPoisonAll(tail(keys), defd, xaSbPut(k, true, poisoned));
-    }
-  }
-}
-
-/** Records newly defined ptr-typed instruction destinations into the live defd set. */
-function xaAirVAddPtrDsts(dsts, defd) {
-  if ((dsts === null)) {
-    return defd;
-  } else {
-    const d = head(dsts);
-    const nd = (
-      al_truthy(xaAirVTypeIsP(xaAirVDstType(d), "ptr"))
-        ? xaSbPut(xaAirVDstName(d), true, defd)
-        : defd
-    );
-    return xaAirVAddPtrDsts(tail(dsts), nd);
-  }
-}
-
-/** Propagates safepoint poisoning to ptr destinations derived from already-poisoned operands. */
-function xaAirVPoisonPtrDsts(dsts, poisoned) {
-  if ((dsts === null)) {
-    return poisoned;
-  } else {
-    const d = head(dsts);
-    const np = (
-      al_truthy(xaAirVTypeIsP(xaAirVDstType(d), "ptr"))
-        ? xaSbPut(xaAirVDstName(d), true, poisoned)
-        : poisoned
-    );
-    return xaAirVPoisonPtrDsts(tail(dsts), np);
-  }
-}
-
-/**
- * Rule P1 pseudo-root standing for every memory word that may hold a stored raw ptr: a safepoint poisons it like a
- * live SSA ptr, and a ptr reloaded from memory afterwards inherits that poison ("(mem)" is never an AIR SSA name).
- */
-function xaAirVP1MemKey() {
-  return "(mem)";
-}
-
-/** True when a store or atomic writes a live SSA ptr (a member of `defd`) into memory. */
-function xaAirVP1StoresPtrP(opstr, args, defd) {
-  return (
-    al_truthy(xaAirVPtrMemStoreOpP(opstr))
-      ? (() => {
-        const v = xaAirVLastArg(args);
-        return (al_eq(xaAirVOpTag(v), sym("var")) ? xaSbHasP(xaAirVOpArg1(v), defd) : null);
-      })()
-      : null
-  );
-}
-
 /** True iff every block in vector `blks[i..n)` already holds vector-form instructions. */
 // local
 /** @param {bigint} i @param {bigint} n @returns {boolean} */
@@ -1358,71 +1226,6 @@ function xaAirVP1Run(fn, rpoNum, rstackM, fnMap, privP, errs) {
       );
       return xaAirVP1BsEmit(blocks, 0n, nb, rpoNum, nth(0n, df), nth(1n, df), nth(2n, df), ctx, errs);
     }
-  }
-}
-
-/** Transfers live and poisoned ptr status from CFG edge arguments to successor block parameters. */
-function xaAirVP1EdgeParams(argOps, params, dout, pout, dacc, pacc) {
-  if (((argOps === null) || (params === null))) {
-    return cons(dacc, pacc);
-  } else {
-    const aop = head(argOps);
-    const pname = xaAirVParamName(head(params));
-    if (al_eq(xaAirVOpTag(aop), sym("var"))) {
-      const anm = xaAirVOpArg1(aop);
-      const d2 = ((!(al_truthy(xaSbHasP(anm, dout)))) ? dacc : xaSbPut(pname, true, dacc));
-      const p2 = ((!(al_truthy(xaSbHasP(anm, pout)))) ? pacc : xaSbPut(pname, true, pacc));
-      return xaAirVP1EdgeParams(tail(argOps), tail(params), dout, pout, d2, p2);
-    } else {
-      return xaAirVP1EdgeParams(tail(argOps), tail(params), dout, pout, dacc, pacc);
-    }
-  }
-}
-
-/** Propagates Rule P1 defd and poisoned sets along outgoing CFG edges, enqueuing successors on growth. */
-function xaAirVP1PropEdges(edges, dout, pout, blocks, dinM, pinM, wl, inWl, orderedVars) {
-  if ((edges === null)) {
-    return [dinM, pinM, wl, inWl];
-  } else {
-    const ed = head(edges);
-    const tb = head(ed);
-    const argOps = nth(1n, ed);
-    const tblk = xaAirVBlkAt(blocks, tb);
-    const tparams = xaAirBlkParams(tblk);
-    const dclean = xaAirVSetDelParams(tparams, dout);
-    const pclean = xaAirVSetDelParams(tparams, pout);
-    const ep = xaAirVP1EdgeParams(argOps, tparams, dout, pout, dclean, pclean);
-    const edgeD = head(ep);
-    const edgeP = tail(ep);
-    const oldDh = xaSbGet(tb, dinM);
-    const oldPh = xaSbGet(tb, pinM);
-    const seenP = al_bool((!(oldDh === null)));
-    const newD = ((seenP === null) ? edgeD : xaAirVSetUnion(tail(oldDh), edgeD, orderedVars));
-    const newP = ((seenP === null) ? edgeP : xaAirVSetUnion(tail(oldPh), edgeP, orderedVars));
-    const changed = (
-      (seenP === null)
-        ? true
-        : al_or(xaAirVSetGrewP(tail(oldDh), newD), () => xaAirVSetGrewP(tail(oldPh), newP))
-    );
-    const wp = (al_truthy(changed) ? xaAirVWlPush(tb, wl, inWl) : cons(wl, inWl));
-    return xaAirVP1PropEdges(tail(edges), dout, pout, blocks, xaSbPut(tb, newD, dinM), xaSbPut(tb, newP, pinM), head(wp), tail(wp), orderedVars);
-  }
-}
-
-/** Propagates mid-block catch/call Rule P1 states (with live ptrs poisoned) to handler targets. */
-function xaAirVP1PropHandlers(hstates, blkidx, blocks, dinM, pinM, wl, inWl, orderedVars) {
-  if ((hstates === null)) {
-    return [dinM, pinM, wl, inWl];
-  } else {
-    const hs = head(hstates);
-    const raw = head(hs);
-    const hedges = (
-      (pairp(raw) && pairp(head(raw)) && numberp(head(head(raw))))
-        ? raw
-        : xaAirVInstHandlerEdgesArgs(raw, blkidx, null)
-    );
-    const res = xaAirVP1PropEdges(hedges, nth(1n, hs), nth(2n, hs), blocks, dinM, pinM, wl, inWl, orderedVars);
-    return xaAirVP1PropHandlers(tail(hstates), blkidx, blocks, head(res), nth(1n, res), nth(2n, res), nth(3n, res), orderedVars);
   }
 }
 
@@ -2347,24 +2150,6 @@ function xaAirVAllocEmitBlks(blocks, b, nb, rpoNum, rstackM, uinM, valtbl, dataM
   }
 }
 
-/** Seeds the entry block's Rule P1 live-pointer set with any ptr-typed function or entry-block parameters. */
-function xaAirVSeedPtrParams(params, valtbl, acc) {
-  if ((params === null)) {
-    return acc;
-  } else {
-    const p = head(params);
-    const nm = xaAirVParamName(p);
-    const ty = xaAirVParamType(p);
-    const vty = xaAirVValType(nm, valtbl);
-    const nacc = (
-      (al_truthy(xaAirVTypeIsP(ty, "ptr")) || al_truthy(xaAirVTypeIsP(vty, "ptr")))
-        ? xaSbPut(nm, true, acc)
-        : acc
-    );
-    return xaAirVSeedPtrParams(tail(params), valtbl, nacc);
-  }
-}
-
 /** Runs Rule P1 safepoint checking and/or l.alloc -> init -> l.tag verification as gated by flags. */
 function xaAirVCheckP1AndAllocExt(fn, rpoNum, rstackM, dataMap, fnMap, privP, orderedVars, doP1, doAlloc, errs) {
   const blocks = xaAirFnBlocks(fn);
@@ -2379,11 +2164,6 @@ function xaAirVCheckP1AndAllocExt(fn, rpoNum, rstackM, dataMap, fnMap, privP, or
     const uinM = xaAirVAllocDfLoop([0n], xaSbPut(0n, true, new Map()), blocks, blkidx, rstackM, xaSbPut(0n, new Map(), new Map()), valtbl, dataMap, fnMap, privP, orderedVars);
     return xaAirVAllocEmitBlks(blocks, 0n, nb, rpoNum, rstackM, uinM, valtbl, dataMap, fnMap, privP, orderedVars, fnName, e1);
   }
-}
-
-/** Runs both Rule P1 and allocation-lifecycle verification unconditionally on a function. */
-function xaAirVCheckP1AndAlloc(fn, rpoNum, rstackM, fnMap, privP, orderedVars, errs) {
-  return xaAirVCheckP1AndAllocExt(fn, rpoNum, rstackM, new Map(), fnMap, privP, orderedVars, true, true, errs);
 }
 
 /** Tests whether an SSA variable or its h.refine root has been consumed by an in-place reuse op. */
@@ -2703,14 +2483,5 @@ function xaAirVCheckConsumeUses(fn, rpoNum, rstackM, orderedVars, usesM, errs) {
   const fnName = xaAirFnName(fn);
   const cinM = xaAirVConsumeDfLoop([0n], xaSbPut(0n, true, new Map()), blocks, blkidx, rstackM, xaSbPut(0n, new Map(), new Map()), valtbl, orderedVars);
   return xaAirVConsumeEmitBlks(blocks, 0n, nb, rpoNum, rstackM, cinM, valtbl, blkidx, usesM, fnName, errs);
-}
-
-/** Counts root SSA uses and runs full consume-on-reuse verification on a function. */
-function xaAirVCheckConsume(fn, rpoNum, rstackM, orderedVars, errs) {
-  const blocks = xaAirFnBlocks(fn);
-  const nb = xaAirVNblks(blocks);
-  const valtbl = xaAirFnValtbl(fn);
-  const usesM = xaAirVCountFnUses(blocks, 0n, nb, valtbl, new Map());
-  return xaAirVCheckConsumeUses(fn, rpoNum, rstackM, orderedVars, usesM, errs);
 }
 

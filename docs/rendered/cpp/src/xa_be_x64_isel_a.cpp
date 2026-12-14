@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 58 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -754,11 +754,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     [[maybe_unused]] const auto _x_th_2 = xa_be_x64_save_raw_roots(sraw, _x_th_1);
     return xa_be_x64_emit_prof_entry(fr, _x_th_2);
   }
-}
-
-/// Emit the standard guarded prologue with no extra entry aliases.
-[[nodiscard]] AlVal xa_be_x64_emit_prologue(auto fn_lbl, auto fr, auto st) {
-  return xa_be_x64_emit_prologue_opts(fn_lbl, nullptr, nullptr, fr, st);
 }
 
 /// Restore callee-saved roots and tear down the rbp/rsp stack frame (no-op for frameless leaves).
@@ -1554,21 +1549,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_be_x64_emit(al_list(int64_t{2}, t0, int64_t{5}, tmp0), _x_th_5);
     }());
   }
-}
-
-/// Emit an integer comparison into RFLAGS discarding any `test r, r` condition-code remapping.
-[[nodiscard]] AlVal xa_be_x64_emit_cmp_flags(auto forbid, auto op_a, auto op_b, auto loc_map, auto vmap, auto fr, auto data_map, auto st) {
-  return al_tail(xa_be_x64_emit_cmp_flags_cc(
-    nullptr,
-    forbid,
-    op_a,
-    op_b,
-    loc_map,
-    vmap,
-    fr,
-    data_map,
-    st
-  ));
 }
 
 /// Emit integer comparison -> 0/1 in d-xloc

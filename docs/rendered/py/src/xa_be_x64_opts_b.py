@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 165 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -386,18 +386,6 @@ def xa_be_x64_peephole_sv_ex(ir_list, fr, has_jtbl_p, has_fp_get_p, cmod_in, cmo
         p4x = xa_be_x64_fwd_imm_ovf_stores(xa_be_x64_xs_peep(p4, fr, has_fp_get_p, safe_slot_min), safe_slot_min)
         p4n = xa_be_x64_drop_noop_tmpsave(p4x, fr, safe_slot_min, has_fp_get_p)
         return xa_be_x64_dead_slot_stores(p4n, fr, safe_slot_min, has_fp_get_p)
-
-# Backwards-compatible 9-argument peephole entry point (`mv-ret-p` inferred from TC ops only).
-def xa_be_x64_peephole_sv(ir_list, fr, has_jtbl_p, has_fp_get_p, cmod_in, cmod_out, cold_first, call_arity_m, sv_m):
-    return xa_be_x64_peephole_sv_ex(ir_list, fr, has_jtbl_p, has_fp_get_p, cmod_in, cmod_out, cold_first, call_arity_m, sv_m, None)
-
-# Backwards-compatible 8-argument peephole entry point without module-wide `sv-m`.
-def xa_be_x64_peephole_ex(ir_list, fr, has_jtbl_p, has_fp_get_p, cmod_in, cmod_out, cold_first, call_arity_m):
-    return xa_be_x64_peephole_sv(ir_list, fr, has_jtbl_p, has_fp_get_p, cmod_in, cmod_out, cold_first, call_arity_m, None)
-
-# Run the x86 peephole with label and frame-slot facts gathered for this function.
-def xa_be_x64_peephole(ir_list, fr, has_jtbl_p, has_fp_get_p):
-    return xa_be_x64_peephole_ex(ir_list, fr, has_jtbl_p, has_fp_get_p, None, None, None, None)
 
 # Check whether any instruction in `ir` addresses `[rbp + disp]` with `disp < limit` (O(1) jump-table dispatch).
 def xa_be_x64_ins_rbp_below_p(ins, limit):
@@ -1077,10 +1065,6 @@ def xa_be_x64_remap_callee_saved_ex(ir0, fr, clo_self_vids, has_fp_get_p, call_a
                             return xa_be_x64_rcs_strip_frame(ir_rw, None, None)
                         else:
                             return ir_rw
-
-# Backwards-compatible 5-argument callee-saved remapper entry point (`mv-ret-p` inferred from TC ops only).
-def xa_be_x64_remap_callee_saved(ir, fr, clo_self_vids, has_fp_get_p, call_arity_m):
-    return xa_be_x64_remap_callee_saved_ex(ir, fr, clo_self_vids, has_fp_get_p, call_arity_m, None)
 
 # Return `(cons rmask wmask)` of GPRs read/written by a pure/load/cmp instruction allowed in shrink-wrap hoisted
 # prefixes or clean early-exit bodies, or nil on disallowed ops (calls, stores, push/pop, branches, or unmodeled ops).
@@ -2297,105 +2281,6 @@ def xa_be_x64_sw_fallback(ir, pre_pro, pro, rest, fr, spill_m, cmod):
         else:
             return xa_be_x64_sw_readloop_ret(ir, pre_pro, pro, rest, fr, spill_m, cmod)
 
-# Rotation pin: `(t t t t t)` for header-loaded slot kept, exit-only store sunk, and `mov`/`lea rbp` escapes fail closed.
-def xa_be_x64_lr_selftest():
-    a = [
-        [18, 5],
-        [1, 5, 4],
-        [20, 0],
-        [12, 4, 32],
-        [3, 5, -24, 7],
-        [4, 6, 10],
-        [4, 0, 0],
-        [0, 1],
-        [2, 2, 5, -24],
-        [11, 2, 1],
-        [3, 5, -24, 2],
-        [22, 2, 6],
-        [5, "ge", 2],
-        [11, 0, 1],
-        [7, 1],
-        [0, 2],
-        [1, 4, 5],
-        [19, 5],
-        [21]
-    ]
-    b = [
-        [18, 5],
-        [1, 5, 4],
-        [20, 0],
-        [12, 4, 32],
-        [4, 6, 10],
-        [4, 0, 0],
-        [0, 1],
-        [1, 2, 7],
-        [11, 2, 1],
-        [3, 5, -24, 2],
-        [22, 2, 6],
-        [5, "ge", 2],
-        [11, 0, 1],
-        [11, 7, 1],
-        [7, 1],
-        [0, 2],
-        [2, 0, 5, -24],
-        [1, 4, 5],
-        [19, 5],
-        [21]
-    ]
-    c = [
-        [18, 5],
-        [1, 5, 4],
-        [20, 0],
-        [12, 4, 32],
-        [1, 10, 5],
-        [4, 6, 10],
-        [4, 0, 0],
-        [0, 1],
-        [3, 5, -24, 7],
-        [22, 7, 6],
-        [5, "ge", 2],
-        [2, 8, 10, -24],
-        [23, 0, 8],
-        [11, 7, 1],
-        [7, 1],
-        [0, 2],
-        [1, 4, 5],
-        [19, 5],
-        [21]
-    ]
-    d = [
-        [18, 5],
-        [1, 5, 4],
-        [20, 0],
-        [12, 4, 32],
-        [14, 10, 5, -8],
-        [4, 6, 10],
-        [4, 0, 0],
-        [0, 1],
-        [3, 5, -24, 7],
-        [22, 7, 6],
-        [5, "ge", 2],
-        [2, 8, 10, -16],
-        [23, 0, 8],
-        [11, 7, 1],
-        [7, 1],
-        [0, 2],
-        [1, 4, 5],
-        [19, 5],
-        [21]
-    ]
-    ra = xa_be_x64_liveness_opt_r3(a, xa_be_x64_collect_ref_lbls(a, {}), None, None, -1000000000, None)
-    rb = xa_be_x64_liveness_opt_r3(b, xa_be_x64_collect_ref_lbls(b, {}), None, None, -1000000000, None)
-    rc = xa_be_x64_liveness_opt_r3(c, xa_be_x64_collect_ref_lbls(c, {}), None, None, -1000000000, None)
-    rd = xa_be_x64_liveness_opt_r3(d, xa_be_x64_collect_ref_lbls(d, {}), None, None, -1000000000, None)
-    return [
-        al_bool((member([0, ".Llrx_1"], ra) is None)),
-        al_bool((not (member([5, "l", ".Llrb_1"], member([3, 5, -24, 2], tail(member([3, 5, -24, 2], ra)))) is None))),
-        al_equal(head(tail(member([0, ".Llrx_1"], rb))), [3, 5, -24, 2]),
-        al_bool((member([0, ".Llrx_1"], rc) is None)),
-        al_bool((member([0, ".Llrx_1"], rd) is None))
-    ]
-
 # Early-exit prologue shrink-wrapping with optional single-value 1-call fast-return mini-frame outlining: hoist
 # straight-line pure entry checks and direct or 1-hop split early-exit branches above `push rbp`, outlining eligible
 # single-value 1-call fast-return continuations with a minimal zero-callee-save counted GC frame.
@@ -2509,10 +2394,6 @@ def xa_be_x64_shrink_wrap_ex(ir, air_l_fn, fr, fn_lbl, noguard_p, sv_m, use_cnt_
         air_l_fn,
         fr
     )
-
-# Backwards-compatible 5-argument entry point for early-exit prologue shrink-wrapping.
-def xa_be_x64_shrink_wrap(ir, fr, fn_lbl, noguard_p, cmod):
-    return xa_be_x64_shrink_wrap_ex(ir, None, fr, fn_lbl, noguard_p, None, None, cmod)
 
 # Collect the label set of the maximal trailing all-cold suffix of `ord` (non-entry `(attrs cold)` blocks only;
 # excludes `bjoin-m` boolean-join blocks so hot paths like `numberp` fixnum joins stay frameless under `cold-call-wrap`).

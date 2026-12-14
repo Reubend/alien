@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 80 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -126,16 +126,6 @@ function xaMachoSecBase(ord, dataAddr, bssAddr) {
   } else {
     throw new Error(("xa-obj-macho-emit: invalid section ordinal: " + al_str(ord)));
   }
-}
-
-/** Push a single unsigned byte onto a reversed byte accumulator. */
-function xaMachoPushU8(v, acc) {
-  return cons((v & 255n), acc);
-}
-
-/** Push a 16-bit little-endian integer onto a reversed byte accumulator. */
-function xaMachoPushU16(v, acc) {
-  return cons(((v >> 8n) & 255n), cons((v & 255n), acc));
 }
 
 /** Push a 32-bit little-endian integer onto a reversed byte accumulator. */

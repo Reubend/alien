@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 79 fns, 0 structs | 6 effectful]
+// [Alien pure view (ts) | 78 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -562,12 +562,6 @@ export function xaDwoCuInfo(fs: unknown, name: unknown, compDir: unknown, ranges
     al_at(dies, 1n),
     append(headRels, al_at(dies, 2n))
   ];
-}
-
-/** One compile unit at `.debug_info` offset `base` with optional parameter map `pm`. */
-export function xaDwoCuInfoPm(fs: unknown, name: unknown, compDir: unknown, rangesOff: unknown, lineOff: unknown, base: unknown, pm: unknown): unknown {
-  const r = xaDwoCuInfo(fs, name, compDir, rangesOff, lineOff, base, ((pm === null) ? null : [pm, null, null, null, "", null, null]), xaDwStrtabNew());
-  return cons(al_at(r, 0n), al_at(r, 2n));
 }
 
 /**

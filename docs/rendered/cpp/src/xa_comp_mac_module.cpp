@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 208 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1691,11 +1691,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Explicit-stack Pass 2 of module expansion returning only the rewritten forms.
-[[nodiscard]] AlVal xa_mod_rw_top_list(auto global_decls, auto partial, auto forms, auto env, auto stk, auto acc) {
-  return al_head(xa_mod_rw_top_list_u(global_decls, partial, forms, env, stk, acc));
-}
-
 /// Records every non-exported `mod/name` symbol of one module into the module-privacy map.
 [[nodiscard]] AlVal xa_mod_priv_keys_loop(auto ks, auto mname, auto expmap, auto acc) {
   if (al_is_null(ks)) {
@@ -2629,17 +2624,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   return al_head(xa_expand_modules_with_mods_ext(forms, outer_types, seed_mods, nullptr, partial));
 }
 
-/// Flatten modules with outer and imported types available for field syntax; `partial` defers local/import
-/// collisions only during isolated Phase-1 XIF discovery before sibling types arrive.
-[[nodiscard]] AlVal xa_expand_modules_with_types_opt(auto forms, auto outer_types, auto partial) {
-  return xa_expand_modules_with_mods_opt(forms, outer_types, nullptr, partial);
-}
-
-/// Flatten modules with the outer type namespace available for field syntax, not member qualification.
-[[nodiscard]] AlVal xa_expand_modules_with_types(auto forms, auto outer_types) {
-  return xa_expand_modules_with_types_opt(forms, outer_types, nullptr);
-}
-
 /// Standalone module expansion has no sibling XIF metadata.
 [[nodiscard]] AlVal xa_expand_modules(auto forms) {
   return xa_expand_modules_if(forms, nullptr);
@@ -3057,11 +3041,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   }
 }
 
-/// Wrapper for `xa-mod-chk-priv-loop-ex` with type-annotation privacy enforcement enabled.
-[[nodiscard]] AlVal xa_mod_chk_priv_loop(auto stk, auto privmap, auto ownmod) {
-  return xa_mod_chk_priv_loop_ex(stk, privmap, ownmod, true);
-}
-
 /// Rejects top-level `(export ...)` declarations that try to re-export a private module-qualified symbol (impl helpers
 /// and specializations included, through `xa-mod-priv-hit`).
 [[nodiscard]] AlVal xa_mod_chk_export_priv(auto syms, auto privmap) {
@@ -3112,11 +3091,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   const auto s1 = al_if((!al_is_null(al_tail(sp))), [&]() { return al_cons(al_tail(sp), s0); }, [&]() { return s0; });
   const auto s2 = xa_rev_prepend_safe(al_nth(int64_t{4}, sig), s1);
   return xa_mod_chk_priv_loop_ex(s2, privmap, ownmod, chk_types_p);
-}
-
-/// Wrapper for `xa-mod-chk-defun-priv-in-ex` with type-annotation privacy enforcement enabled.
-[[nodiscard]] AlVal xa_mod_chk_defun_priv_in(auto f, auto privmap, auto ownmod) {
-  return xa_mod_chk_defun_priv_in_ex(f, privmap, ownmod, true);
 }
 
 /// Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`.

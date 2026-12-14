@@ -26,48 +26,6 @@
 ;;;   [stack_top - 72]  r15 = 7  (canonical nil)  <-- saved_rsp (8 mod 16)
 ;;; ============================================================================
 
-;; Return the byte size of the suspended context frame saved on the stack by rt_acr_ctx_switch.
-(def xa-acr-x64-frame-bytes () 56)
-
-;; Return the total byte size reserved below stack_top for a fresh synthesized context frame.
-(def xa-acr-x64-init-frame-bytes () 72)
-
-;; Return the byte offset of saved r15 from saved_rsp.
-(def xa-acr-x64-saved-r15-off () 0)
-
-;; Return the byte offset of saved r14 from saved_rsp.
-(def xa-acr-x64-saved-r14-off () 8)
-
-;; Return the byte offset of saved r13 (heap-limit) from saved_rsp.
-(def xa-acr-x64-saved-r13-off () 16)
-
-;; Return the byte offset of saved r12 (heap-ptr) from saved_rsp.
-(def xa-acr-x64-saved-r12-off () 24)
-
-;; Return the byte offset of saved rbx from saved_rsp.
-(def xa-acr-x64-saved-rbx-off () 32)
-
-;; Return the byte offset of saved rbp from saved_rsp.
-(def xa-acr-x64-saved-rbp-off () 40)
-
-;; Return the byte offset of saved rip from saved_rsp.
-(def xa-acr-x64-saved-rip-off () 48)
-
-;; Return the canonical Alien tagged nil value (7) seeded into fresh context root registers.
-(def xa-acr-x64-nil-val () 7)
-
-;; Return the Linux x86-64 SYS_arch_prctl syscall number (158).
-(def xa-acr-x64-sys-arch-prctl () 158)
-
-;; Return the Linux x86-64 ARCH_SET_GS subcode (0x1001 = 4097).
-(def xa-acr-x64-arch-set-gs () 4097)
-
-;; Return the deterministic process exit code (125) on rt_acr_ctx_switch contract or ARCH_SET_GS failure.
-(def xa-acr-x64-fail-exit-code () 125)
-
-;; Return the deterministic process exit code (124) if a green context entry function illegally returns.
-(def xa-acr-x64-tramp-exit-code () 124)
-
 ;; Return the 5-byte machine encoding of `wrgsbase rdx` (F3 48 0F AE DA).
 (def- xa-acr-x64-wrgsbase-rdx-bytes ()
   (bytes-concat

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 56 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 54 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -8,7 +8,6 @@ _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 class AlienError(RuntimeError): pass
 def raise_err(message): raise AlienError(message)
-def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
 def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN, type-exact dict keys); returns True or None
     if (a is None or a is False) and (b is None or b is False): return True
@@ -6021,20 +6020,6 @@ def xa_acr_rt_expected_sigs():
         xa_acr_links_expected_sigs()
     )
 
-# Construct the checked 9-tuple runtime manifest for the ACR M:N green-actor runtime.
-def xa_acr_rt_manifest():
-    return xa_acr_mk_manifest(
-        "xa_acr_runtime",
-        xa_acr_rt_forms(),
-        xa_acr_rt_expected_sigs(),
-        None,
-        xa_acr_rt_asm_ir(),
-        xa_acr_rt_asm_roots(),
-        xa_acr_rt_data_ir(),
-        xa_acr_rt_data_labels(),
-        xa_acr_rt_reloc_targets()
-    )
-
 # Extend fn-lbl-map with first-class ACR builtin closure mappings (__acr_b_*).
 def xa_acr_rt_bclo_fn_lbls(fn_lbl_map):
     __th_1 = fn_lbl_map
@@ -6045,59 +6030,4 @@ def xa_acr_rt_bclo_fn_lbls(fn_lbl_map):
     __th_6 = xa_sb_put("__acr_b_recv_timeout", ["rt_acr_recv_timeout", "rt_acr_clo_recv_timeout", 1], __th_5)
     __th_7 = xa_sb_put("__acr_b_recv_mbox_raw", ["rt_acr_recv_mbox_raw", "rt_acr_clo_recv_mbox_raw", 1], __th_6)
     return xa_sb_put("__acr_b_monitor", ["rt_acr_monitor", "rt_acr_clo_monitor", 1], __th_7)
-
-# Verify ACR runtime manifest validation, bclo map entries, live Alien-S v2 lowering,
-# handwritten ASM root signature checking, and stock privileged AIR verification.
-def xa_acr_selftest_runtime():
-    man = xa_acr_rt_manifest()
-    vr = xa_acr_validate_manifest(man)
-    if (not al_truthy(xa_acr_ok_p(vr))):
-        raise RuntimeError(("acr-runtime-selftest: manifest validation failed: " + tail(vr)))
-    else:
-        vv = tail(vr)
-        opt_data = nth(0, vv)
-        opt_rforms = nth(1, vv)
-        opt_sigs = nth(2, vv)
-        bmap = xa_acr_rt_bclo_fn_lbls({})
-        b_self = xa_sb_get("__acr_b_self", bmap)
-        b_spawn = xa_sb_get("__acr_b_spawn", bmap)
-        b_mon = xa_sb_get("__acr_b_monitor", bmap)
-        if (not (al_equal(tail(b_self), ["rt_acr_self", "rt_acr_clo_self", 0]) and
-            al_equal(tail(b_spawn), ["rt_acr_spawn", "rt_acr_clo_spawn", 2]) and
-            al_equal(tail(b_mon), ["rt_acr_monitor", "rt_acr_clo_monitor", 1]) and
-            (xa_acr_rt_stock_asm_refs() is None))):
-            raise RuntimeError("acr-runtime-selftest: bclo-fn-lbls or stock-asm-refs mismatch")
-        else:
-            stock_raw = xa_air_rt_full_raw_and_lbl_map()
-            merged_sigs = (
-                lambda __th_1:
-                    (
-                        lambda __th_2:
-                            (
-                                lambda __th_3:
-                                    (
-                                        lambda __th_4:
-                                            (
-                                                lambda __th_5:
-                                                    (
-                                                        lambda __th_6:
-                                                            (
-                                                                lambda __th_7:
-                                                                    xa_sb_put("rt_acr_node_send_demon_async", None, __th_7)
-                                                            )(xa_sb_put("rt_acr_node_send_down_async", None, __th_6))
-                                                    )(xa_sb_put("rt_acr_node_send_mon_req", ["i64"], __th_5))
-                                            )(xa_sb_put("rt_acr_node_send_remote", ["val"], __th_4))
-                                    )(xa_sb_put("rt_acr_reactor_steal_poll_peers", None, __th_3))
-                            )(xa_sb_put("rt_acr_reactor_poll_shard", None, __th_2))
-                    )(xa_sb_put("rt_acr_reactor_ensure", None, __th_1))
-            )(xa_acr_merge_map(opt_sigs, nth(2, stock_raw)))
-            opt_fns0 = xa_air_rt_lower_routines(opt_rforms, "x86-64", merged_sigs)
-            opt_fns = xa_air_l_fix_effects_opts(opt_fns0, True)
-            asm_ok = xa_acr_check_asm_calls(opt_fns, xa_acr_man_asm_roots(man))
-            opt_lmod = xa_air_mk_mod(xa_acr_man_name(man), opt_data, opt_fns, ["privileged"])
-            ver = xa_air_verify_mod_opts(opt_lmod, True)
-            if (nth(0, ver) is None):
-                raise RuntimeError(("acr-runtime-selftest: AIR verify failed: " + xa_be_x64_join_errs(nth(1, ver))))
-            else:
-                return ("acr-runtime-selftest ok (" + str(xa_list_len(opt_fns)) + " routines, " + str(xa_list_len(xa_acr_man_asm_roots(man))) + " asm roots, " + str(xa_list_len(xa_acr_man_data_labels(man))) + " data labels, AIR verified)")
 

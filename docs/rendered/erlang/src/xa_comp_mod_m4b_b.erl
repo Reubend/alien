@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 217 fns, 0 structs | 22 effectful]
+% [Alien pure view (erlang) | 212 fns, 0 structs | 22 effectful]
 -module(alien_mod).
--export([xa_air_m4b_unpack_fused_loop/10, xa_air_m4b_select_rt_raw/6, xa_air_m4b_select_rt_raw_indexed/7, xa_air_m4b_select_rt_raw_prep/9, xa_air_m4b_select_rt_tmpl/6, xa_air_m4b_stage2_rt_from_refs/7, xa_air_m4b_stage2_rt_prep/8, xa_air_m4b_par_vhl_chunk/1, xa_air_m4b_stage1_user/5, xa_air_m4b_stage1_user_mt/6, xa_air_m4b_stage1_user_mt_opts/7, xa_air_m4b_stage1_user_mt_fpc/8, xa_air_m4b_verify_user/1, xa_air_m4b_require_verified/1, xa_air_m4b_stage2_rt_opts/5, xa_air_m4b_jit_note_p/2, xa_air_m4b_stage3_compile/6, xa_compile_air_m4b_elf_full_prof/8, xa_air_m4b_elf_from_prep/4, xa_air_m4b_verified_cmod_elf/2, xa_air_m4b_overlap_elf/4, xa_air_m4b_jit_bi_name_p/1, xa_air_m4b_sexp_has_jit_bi_p/1, xa_air_m4b_push_elems/2, xa_air_m4b_scan_let_bnds/2, xa_air_m4b_scan_match_arms/2, xa_air_m4b_push_cond_cls/2, xa_air_m4b_push_case_cls/2, xa_air_m4b_expr_jit_scan/2, xa_air_m4b_defuns_jit_call_p/2, xa_air_m4b_pre_jit_p/1, xa_air_m4b_ops_jit_p/1, xa_air_m4b_insts_jit_p/3, xa_air_m4b_blks_jit_p/3, xa_air_m4b_hfuncs_jit_p/1, xa_air_m4b_par_fused_hfunc_chunk/1, xa_comp_rt_par_full_worker/1, xa_air_m4b_unified_worker/1, xa_air_m4b_mk_def_tasks/10, xa_air_m4b_mk_hfn_tasks/11, xa_air_m4b_chk_wave_worker/1, xa_air_m4b_rt_prep/1, xa_air_m4b_rt_prep_index/2, xa_air_m4b_static_pal_labels/1, xa_air_vec_from_loop/4, xa_air_m4b_pmap_fused/4, xa_air_m4b_tag_tasks_loop/4, xa_air_m4b_finish_unified_jit/7, xa_air_m4b_finish_hmod_par/6, xa_air_m4b_o2_inline_single_pass/3, xa_air_m4b_o2_inline_pick/3, xa_compile_air_m4b_cmod_elf/2, xa_air_m4b_o1_opt_single_pass/3, xa_air_m4b_o1_opt_pick/3, xa_compile_air_m4b_cmod_elf_chk/3, xa_compile_air_m4b_cmod_elf_plan/3, xa_air_m4b_finish_hmod/6, xa_air_m4b_finish_hmod_ir/7, xa_compile_air_elf_verified/10, xa_compile_air_m4b_elf_full/5, xa_compile_air_m4b_elf_o0/1, xa_compile_air_m4b_elf_packed/1, xa_compile_air_m4b_elf_o2/1, xa_compile_air_m4b_elf_contracts/1, xa_compile_air_m4b_elf_contracts_o2/1, xa_compile_air_m4b_elf_eval/1, xa_compile_air_m4b_elf/1, xa_daemon_prefix/0, xa_daemon_compile/2, xa_dump_air_m4b_image_to/4, xa_air_opt_l_match_and_shl3/6, xa_air_opt_l_match_cmp_and_shl3/6, xa_air_opt_l_op_const_i64_x/4, xa_air_opt_l_sr_overflow/25, xa_air_opt_l_diff_blk_p/3, xa_air_opt_l_sar_sel_arm_p/4, xa_air_opt_l_fixword_tag0/3, xa_air_opt_l_range_singleton/1, xa_air_opt_l_hconst_fix/3, xa_air_opt_loop_b0_lp/5, xa_air_opt_loop_pre_b0_imm/3, xa_air_ptw_collect_leafs/2, xa_air_pwf_ptw_scan_cargs/3, xa_air_pwf_ptw_esc_data/2, xa_air_pwf_ptw_apply_cargs/5, xa_air_pwf_ptw_par_prep/4, xa_air_opt_loop_fold_cks_sar/6, xa_air_opt_l_idx_safe_track/5, xa_air_opt_l_idx_sar3_entry/3, xa_air_opt_l_idx_fold_sar3/7, xa_air_opt_l_sink_cmp_sel/5, xa_air_opt_l_idx_sar3_probe/1, xa_air_pwf_ptw_esc_data_probe/2, xa_air_m4b_kd_scan_only/2]).
+-export([xa_air_m4b_unpack_fused_loop/10, xa_air_m4b_select_rt_raw/6, xa_air_m4b_select_rt_raw_indexed/7, xa_air_m4b_select_rt_raw_prep/9, xa_air_m4b_select_rt_tmpl/6, xa_air_m4b_stage2_rt_prep/8, xa_air_m4b_par_vhl_chunk/1, xa_air_m4b_stage1_user/5, xa_air_m4b_stage1_user_mt/6, xa_air_m4b_stage1_user_mt_opts/7, xa_air_m4b_stage1_user_mt_fpc/8, xa_air_m4b_verify_user/1, xa_air_m4b_require_verified/1, xa_air_m4b_stage2_rt_opts/5, xa_air_m4b_jit_note_p/2, xa_air_m4b_stage3_compile/6, xa_compile_air_m4b_elf_full_prof/8, xa_air_m4b_elf_from_prep/4, xa_air_m4b_verified_cmod_elf/2, xa_air_m4b_overlap_elf/4, xa_air_m4b_jit_bi_name_p/1, xa_air_m4b_sexp_has_jit_bi_p/1, xa_air_m4b_push_elems/2, xa_air_m4b_scan_let_bnds/2, xa_air_m4b_scan_match_arms/2, xa_air_m4b_push_cond_cls/2, xa_air_m4b_push_case_cls/2, xa_air_m4b_expr_jit_scan/2, xa_air_m4b_defuns_jit_call_p/2, xa_air_m4b_pre_jit_p/1, xa_air_m4b_ops_jit_p/1, xa_air_m4b_insts_jit_p/3, xa_air_m4b_blks_jit_p/3, xa_air_m4b_hfuncs_jit_p/1, xa_air_m4b_par_fused_hfunc_chunk/1, xa_comp_rt_par_full_worker/1, xa_air_m4b_unified_worker/1, xa_air_m4b_mk_def_tasks/10, xa_air_m4b_mk_hfn_tasks/11, xa_air_m4b_chk_wave_worker/1, xa_air_m4b_rt_prep/1, xa_air_m4b_rt_prep_index/2, xa_air_m4b_static_pal_labels/1, xa_air_vec_from_loop/4, xa_air_m4b_pmap_fused/4, xa_air_m4b_tag_tasks_loop/4, xa_air_m4b_finish_unified_jit/7, xa_air_m4b_finish_hmod_par/6, xa_air_m4b_o2_inline_single_pass/3, xa_air_m4b_o2_inline_pick/3, xa_compile_air_m4b_cmod_elf/2, xa_air_m4b_o1_opt_single_pass/3, xa_air_m4b_o1_opt_pick/3, xa_compile_air_m4b_cmod_elf_chk/3, xa_compile_air_m4b_cmod_elf_plan/3, xa_air_m4b_finish_hmod_ir/7, xa_compile_air_elf_verified/10, xa_compile_air_m4b_elf_full/5, xa_compile_air_m4b_elf_o0/1, xa_compile_air_m4b_elf_packed/1, xa_compile_air_m4b_elf_o2/1, xa_compile_air_m4b_elf_contracts/1, xa_compile_air_m4b_elf_contracts_o2/1, xa_compile_air_m4b_elf_eval/1, xa_compile_air_m4b_elf/1, xa_daemon_prefix/0, xa_daemon_compile/2, xa_dump_air_m4b_image_to/4, xa_air_opt_l_match_and_shl3/6, xa_air_opt_l_match_cmp_and_shl3/6, xa_air_opt_l_op_const_i64_x/4, xa_air_opt_l_sr_overflow/25, xa_air_opt_l_diff_blk_p/3, xa_air_opt_l_sar_sel_arm_p/4, xa_air_opt_l_fixword_tag0/3, xa_air_opt_l_range_singleton/1, xa_air_opt_l_hconst_fix/3, xa_air_opt_loop_b0_lp/5, xa_air_opt_loop_pre_b0_imm/3, xa_air_ptw_collect_leafs/2, xa_air_pwf_ptw_scan_cargs/3, xa_air_pwf_ptw_esc_data/2, xa_air_pwf_ptw_apply_cargs/5, xa_air_pwf_ptw_par_prep/4, xa_air_opt_loop_fold_cks_sar/6, xa_air_opt_l_idx_safe_track/5, xa_air_opt_l_idx_sar3_entry/3, xa_air_opt_l_idx_fold_sar3/7, xa_air_opt_l_sink_cmp_sel/5, xa_air_m4b_kd_scan_only/2]).
 
 %% Convert total static quote image cell count `qs-cells` into exact `xa_qs_*` prefault helper roots.
 % local
@@ -251,22 +251,6 @@ xa_air_m4b_select_rt_tmpl(Index, URefs, Roots, BcloTbl, Prep, CompactP) ->
             false -> nil
         end,
         true
-    ).
-
-%% M4b Stage 2 from pre-scanned user runtime refs: shake (or keep whole for JIT hosts) and lower-compile the runtime,
-%% stream trampolines + compat/stubs from offset 176 (or 272 when `jit-note-p` reserves the AIR JIT ELF note), and
-%% collect `rt_jit_symtab` entries; returns (cmod sst bclo-refs jit-syms cli-main-p rt-kept).
-xa_air_m4b_stage2_rt_from_refs(URefs, Cmod0b, UsesJitP, BcloRefs0, HasQuosP, JitNoteP, CompactP) ->
-    xa_air_m4b_stage2_rt_prep_tbl(
-        URefs,
-        Cmod0b,
-        UsesJitP,
-        BcloRefs0,
-        HasQuosP,
-        JitNoteP,
-        nil,
-        CompactP,
-        nil
     ).
 
 %% Link the selected runtime, reusing the fused wave's prepared index, trampolines, roots and data when available.
@@ -2921,10 +2905,6 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
         end
     end.
 
-%% Optimize the shared AIR-H module, then generate its runtime, user code, and ELF data.
-xa_air_m4b_finish_hmod(Cmod0, TopFn, Prof, InlineP, NoInl, Hmod) ->
-    xa_air_m4b_finish_hmod_chk(Cmod0, TopFn, Prof, InlineP, NoInl, Hmod, nil, nil).
-
 %% Verify the fully optimized module before emission and request post-RA checks for every user function.
 xa_air_m4b_finish_hmod_ir(Cmod0, TopFn, Prof, InlineP, NoInl, Hmod, VerifyIr) ->
     xa_air_m4b_finish_hmod_chk(Cmod0, TopFn, Prof, InlineP, NoInl, Hmod, VerifyIr, nil).
@@ -5484,43 +5464,6 @@ end, Chg);
                         false -> xa_air_opt_l_sink_cmp_sel(Insts, al_wrap((I + 2)), N, [Ins | al_cons(I1_1, PrevAcc)], true)
                     end
             end
-    end.
-
-%% Direct AIR-L regression probe for `xa-air-opt-l-idx-fold-sar3` overflow soundness: parses `src`, runs
-%% `xa-air-opt-l-idx-disp-fn`, and returns the printed AIR-L of its first function.
-xa_air_opt_l_idx_sar3_probe(Src) ->
-    Pr = xa_air_parse_str(Src),
-    case al_truthy(xa_air_err_p(Pr)) of
-        true -> ("PARSE-ERR:" ++ al_cdr(Pr));
-        false ->
-            _Th1 = Pr,
-            _Th2 = al_cdr(_Th1),
-            _Th3 = xa_air_mod_funcs(_Th2),
-            _Th4 = al_car(_Th3),
-            _Th5 = xa_air_opt_l_idx_disp_fn(_Th4),
-            xa_air_print_fn(_Th5)
-    end.
-
-%% Build a list of `n` zeros prepended to `tail` for `xa-air-pwf-ptw-esc-data-probe`.
-% local
-% -spec xa_air_pwf_ptw_esc_mklist(integer(), any()) -> any().
-xa_air_pwf_ptw_esc_mklist(N, Tail) ->
-    case (N =< 0) of
-        true -> Tail;
-        false -> xa_air_pwf_ptw_esc_mklist(al_wrap((N - 1)), al_cons(0, Tail))
-    end.
-
-%% Direct regression probe for `xa-air-pwf-ptw-esc-data`: returns `'overflow` on a `n`-element quoted list or
-%% whether symbol `target` is marked escaped in a small quoted table.
-xa_air_pwf_ptw_esc_data_probe(N, Target) ->
-    Xs = xa_air_pwf_ptw_esc_mklist(N, [Target]),
-    R = xa_air_pwf_ptw_esc_data([["d0", "list", Xs]], #{}),
-    case (R =:= overflow) of
-        true -> overflow;
-        false -> case maps:is_key(Target, R) of
-            true -> escaped;
-            false -> missed
-        end
     end.
 
 %% Collect deduplicated `rt_clo_*` references across `lmod` and `cmod` reusing an already-built `bclo-tbl`.

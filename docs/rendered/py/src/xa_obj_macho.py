@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 82 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 80 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -99,14 +99,6 @@ def xa_macho_sec_base(ord, data_addr, bss_addr):
         return bss_addr
     else:
         raise RuntimeError(("xa-obj-macho-emit: invalid section ordinal: " + str(ord)))
-
-# Push a single unsigned byte onto a reversed byte accumulator.
-def xa_macho_push_u8(v, acc):
-    return cons((v & 255), acc)
-
-# Push a 16-bit little-endian integer onto a reversed byte accumulator.
-def xa_macho_push_u16(v, acc):
-    return cons(((v >> 8) & 255), cons((v & 255), acc))
 
 # Push a 32-bit little-endian integer onto a reversed byte accumulator.
 def xa_macho_push_u32(v, acc):

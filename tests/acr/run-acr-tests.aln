@@ -165,7 +165,8 @@
                         (cat "build-rc=" (str (at er 0)) " run-rc=" (str (at rr 0)) " "
                              (short-diag (at rr 1) (at rr 2)))))))))
          (t0 (sys-time-ns))
-         (sr (sh/exec-timeout 90 nil (list acr-comp "--call" "xa-acr-selftest-all") ""))
+         (st-comp (tk/resolve-selftest-compiler))
+         (sr (sh/exec-timeout 90 nil (list st-comp "--call" "xa-acr-selftest-all") ""))
          (t1 (sys-time-ns))
          (ms (if (> t1 t0) (/ (- t1 t0) 1000000) 0))
          (tly2 (if (fx= (at sr 0) 0)

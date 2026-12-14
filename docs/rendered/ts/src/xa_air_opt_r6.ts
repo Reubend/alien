@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 215 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 206 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -294,9 +294,10 @@ function xaAirR9tdMarkExtIv(iv: readonly unknown[], i: bigint, n: bigint, b: big
     return extM;
   } else {
     const ins = al_vec_ref(iv, i);
-    const e1 = xaAirR9tdMarkExtArgs(xaAirInstArgs(ins), b, dbM, extM);
-    const e2 = xaAirR9tdMarkExtFacts(xaAirInstFacts(ins), b, dbM, e1);
-    return xaAirR9tdMarkExtIv(iv, al_wrap((i + 1n)), n, b, dbM, e2);
+    const __th_1 = extM;
+    const __th_2 = xaAirR9tdMarkExtArgs(xaAirInstArgs(ins), b, dbM, __th_1);
+    const __th_3 = xaAirR9tdMarkExtFacts(xaAirInstFacts(ins), b, dbM, __th_2);
+    return xaAirR9tdMarkExtIv(iv, al_wrap((i + 1n)), n, b, dbM, __th_3);
   }
 }
 
@@ -1853,11 +1854,6 @@ export function xaAirOptR9PropArgLenFnsData(fns: unknown, ptwM: unknown, deadM: 
   return xaAirR9alRounds(fns, ptwM, escM, dead2, 4n);
 }
 
-/** Legacy 3-arg wrapper forwarding `nil` `mod-data` for callers without module data payloads. */
-export function xaAirOptR9PropArgLenFns(fns: unknown, ptwM: unknown, deadM: unknown): unknown {
-  return xaAirOptR9PropArgLenFnsData(fns, ptwM, deadM, null);
-}
-
 /** Collect dead uncalled PTW wrapper names, seeding live references from `mod-data`. */
 export function xaAirR7mDeadPtwMapData(fns: unknown, ptwM: unknown, modData: unknown): unknown {
   if ((al_len(ptwM) === 0n)) {
@@ -1868,11 +1864,6 @@ export function xaAirR7mDeadPtwMapData(fns: unknown, ptwM: unknown, modData: unk
     const refM = xaAirR7mRefFns(fns, dref);
     return xaAirR7mDeadWrappers(fns, wrM, refM, new Map());
   }
-}
-
-/** Legacy 2-arg wrapper forwarding `nil` `mod-data`. */
-export function xaAirR7mDeadPtwMap(fns: unknown, ptwM: unknown): unknown {
-  return xaAirR7mDeadPtwMapData(fns, ptwM, null);
 }
 
 /** Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references. */
@@ -1895,11 +1886,6 @@ export function xaAirOptR5PostModData(fns: unknown, modData: unknown): unknown {
     modData
   );
   return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(xaAirOptR17RetParamFns(f2), null), modData);
-}
-
-/** Legacy 1-arg wrapper forwarding `nil` `mod-data`. */
-export function xaAirOptR5PostMod(fns: unknown): unknown {
-  return xaAirOptR5PostModData(fns, null);
 }
 
 /** Map `v -> u` for every `v = (l.fix.word x)` (`tag0`) where `x = (l.shl u 3)` and `u` has `sw-m[u] <= 36`. */
@@ -4652,36 +4638,28 @@ function xaAirR13sgRounds(fn: unknown, rem: bigint, hoistM: unknown): unknown {
                 )
             );
             const nblk = xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), niv, ntm, xaAirBlkAttrs(blk));
-            const cbIs = (
-              al_truthy(directF)
-                ? null
-                : (
-                  al_truthy(sinkS_2)
-                    ? [
-                      xaAirMkInst(
-                        [[scn, "i64"]],
-                        "l.shl",
-                        [[sym("var"), vnm], [sym("imm-i"), sk]],
-                        null,
-                        xaAirInstSrc(sins),
-                        null
-                      ),
-                      xaAirMkInst(
-                        xaAirInstDsts(ains),
-                        "l.add",
-                        [[sym("imm-i"), kv], [sym("var"), scn]],
-                        null,
-                        xaAirInstSrc(ains),
-                        null
-                      ),
-                      xaAirMkInst([[ccn, "b1"]], "l.ult", [[sym("var"), xaAirR4OneDst(ains)], nop], null, src0, null)
-                    ]
-                    : [
-                      ains,
-                      xaAirMkInst([[ccn, "b1"]], "l.ult", [[sym("var"), xaAirR4OneDst(ains)], nop], null, src0, null)
-                    ]
-                )
-            );
+            const cbIs = (al_truthy(directF) ? null : (al_truthy(sinkS_2) ? [
+              xaAirMkInst(
+                [[scn, "i64"]],
+                "l.shl",
+                [[sym("var"), vnm], [sym("imm-i"), sk]],
+                null,
+                xaAirInstSrc(sins),
+                null
+              ),
+              xaAirMkInst(
+                xaAirInstDsts(ains),
+                "l.add",
+                [[sym("imm-i"), kv], [sym("var"), scn]],
+                null,
+                xaAirInstSrc(ains),
+                null
+              ),
+              xaAirMkInst([[ccn, "b1"]], "l.ult", [[sym("var"), xaAirR4OneDst(ains)], nop], null, src0, null)
+            ] : [
+              ains,
+              xaAirMkInst([[ccn, "b1"]], "l.ult", [[sym("var"), xaAirR4OneDst(ains)], nop], null, src0, null)
+            ]));
             const cblk = (
               al_truthy(directF)
                 ? null
@@ -5462,18 +5440,6 @@ export function xaAirOptR13NonnegNeNegFn(fn: unknown): unknown {
   }
 }
 
-export function xaAirOptR13NonnegNeNegText(src: string): unknown {
-  const pr = xaAirParseStr(src);
-  if ((head(pr) === null)) {
-    throw new Error(tail(pr));
-  } else {
-    const m = tail(pr);
-    const f = head(xaAirModFuncs(m));
-    const f1 = xaAirOptR13NonnegNeNegFn(f);
-    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), [f1], xaAirModAttrs(m)));
-  }
-}
-
 // local
 function xaAirR14duHasFixP(fs: unknown): unknown {
   if ((fs === null)) {
@@ -5912,32 +5878,6 @@ export function xaAirOptR14DomUntagFn(fn: unknown): unknown {
   }
 }
 
-/** Direct AIR-L text harness for R14-2 soundness unit tests. */
-export function xaAirOptR14DomUntagText(src: string): unknown {
-  const pr = xaAirParseStr(src);
-  if ((head(pr) === null)) {
-    throw new Error(tail(pr));
-  } else {
-    const m = tail(pr);
-    const f = head(xaAirModFuncs(m));
-    const f1 = xaAirOptR14DomUntagFn(f);
-    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), [f1], xaAirModAttrs(m)));
-  }
-}
-
-/** Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests. */
-export function xaAirOptR13ScaleGuardText(src: string): unknown {
-  const pr = xaAirParseStr(src);
-  if ((head(pr) === null)) {
-    throw new Error(tail(pr));
-  } else {
-    const m = tail(pr);
-    const f = head(xaAirModFuncs(m));
-    const f1 = xaAirOptR13ScaleGuardFn(f);
-    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), [f1], xaAirModAttrs(m)));
-  }
-}
-
 export function xaAirOptR6PostFn(fn: unknown): unknown {
   const at = xaAirFnAttrs(fn);
   const wasmP = xaAirVHasAttrP(at, "tgt-wasm");
@@ -5970,9 +5910,11 @@ function xaAirOptR10PostModOne(fn: unknown): unknown {
   } else {
     const wasmP = xaAirVHasAttrP(xaAirFnAttrs(fn), "tgt-wasm");
     const f0 = xaAirOptR10ThreadHotUltFn(fn);
-    const f1 = (al_truthy(wasmP) ? f0 : xaAirOptR10SinkEdgeAluFn(f0));
-    const f2 = xaAirOptR13ScaleGuardFn(xaAirOptR11UntagCmpFn(f1));
-    return xaAirOptR17PostModFn(xaAirOptR13NonnegNeNegFn(f2));
+    const __th_1 = (al_truthy(wasmP) ? f0 : xaAirOptR10SinkEdgeAluFn(f0));
+    const __th_2 = xaAirOptR11UntagCmpFn(__th_1);
+    const __th_3 = xaAirOptR13ScaleGuardFn(__th_2);
+    const __th_4 = xaAirOptR13NonnegNeNegFn(__th_3);
+    return xaAirOptR17PostModFn(__th_4);
   }
 }
 
@@ -5993,40 +5935,6 @@ export function xaAirOptR6PostR4ufFn(fn: unknown): unknown {
     return fn;
   } else {
     return xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(u, 16n))));
-  }
-}
-
-/** Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`). */
-// local
-function xaAirOptR6PostFns(fns: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptR6PostFns(tail(fns), cons(xaAirOptR6PostFn(head(fns)), acc));
-  }
-}
-
-/** Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text. */
-export function xaAirOptR6PostAirStr(src: unknown): unknown {
-  const pr = xaAirParseStr(src);
-  if (al_truthy(xaAirErrP(pr))) {
-    return ("ERR:" + al_str(tail(pr)));
-  } else {
-    const m = tail(pr);
-    const fns1 = xaAirOptR6PostFns(xaAirModFuncs(m), null);
-    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), fns1, xaAirModAttrs(m)));
-  }
-}
-
-/** Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text. */
-export function xaAirOptR10PostAirStr(src: unknown): unknown {
-  const pr = xaAirParseStr(src);
-  if (al_truthy(xaAirErrP(pr))) {
-    return ("ERR:" + al_str(tail(pr)));
-  } else {
-    const m = tail(pr);
-    const fns1 = xaAirOptR10PostModFns(xaAirModFuncs(m), null);
-    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), fns1, xaAirModAttrs(m)));
   }
 }
 

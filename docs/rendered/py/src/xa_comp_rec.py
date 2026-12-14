@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 280 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 277 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -649,10 +649,6 @@ def xa_rec_code_parse(c):
 # Parsed field list `((key req canonT) ...)` of a record code (already sorted canonically).
 def xa_rec_code_fields(c):
     return xa_rec_p_fields(xa_rec_code_parse(c))
-
-# Open flag of a record code.
-def xa_rec_code_open_p(c):
-    return xa_rec_p_open(xa_rec_code_parse(c))
 
 # Runtime guard AST of record code `c` over variable `v` (Section 4.6): `mapp`, each required key present with
 # a valid value, each present optional key valid, and exactness for closed records. Only shadow-proof
@@ -4383,9 +4379,6 @@ def xa_air_ptw_post_fns_ro(fns, ro_fns, acc):
     else:
         return xa_air_ptw_post_fns_ro(tail(fns), ro_fns, cons(xa_air_opt_l_fn_post_ro(head(fns), ro_fns), acc))
 
-def xa_air_ptw_post_fns(fns, acc):
-    return xa_air_ptw_post_fns_ro(fns, None, acc)
-
 # Exact floor arithmetic right shift of signed 64-bit `w` by `k` in `0..63` (safe for negative BigInts).
 def xa_air_dp_sar_exact(w, k: int):
     if al_num_eq(k, 0):
@@ -4662,52 +4655,6 @@ def xa_be_x64_sw_fallthrough_ret(ir, pre_pro, pro, rest, fr, spill_m, cmod):
                     xa_append_fast(pfx, xa_append_fast(ret_seq, xa_append_fast(slow_hdr, tail1)))
                 )
                 return cons(ir1, cmod2)
-
-# Match `(l.add (l.shl x 3) 8*k)` where `x` is a narrow `l.sext`/`l.zext` to `i64` (source width <= 32, so |x| <= 2^32)
-# and |8*k| <= 2^40, so `(x << 3) + 8*k` cannot wrap signed 64-bit and `(l.sar ... 3)` folds cleanly to `(l.add x k)`.
-def xa_air_opt_l_match_sar3_add(a0, def_m, valtbl, blocks):
-    if (not al_eq(xa_air_v_op_tag(a0), sym("var"))):
-        return None
-    else:
-        da = def_m.get(xa_air_v_op_arg1(a0))
-        if (not (pairp(da) and
-            al_eq(head(da), sym("add-imm")) and
-            al_eq(xa_air_v_op_tag(nth(1, da)), sym("var")))):
-            return None
-        else:
-            k8 = nth(2, da)
-            ds = def_m.get(xa_air_v_op_arg1(nth(1, da)))
-            if (numberp(k8) and
-                (not f64p(k8)) and
-                al_num_eq((k8 % 8), 0) and
-                (k8 >= -1099511627776) and
-                (k8 <= 1099511627775) and
-                pairp(ds) and
-                al_eq(head(ds), sym("shl")) and
-                al_num_eq(nth(2, ds), 3) and
-                al_eq(xa_air_v_op_tag(nth(1, ds)), sym("var"))):
-                xnm = xa_air_v_op_arg1(nth(1, ds))
-                ent = valtbl.get(xnm)
-                dty = (str(nth(1, ent)) if (pairp(ent) and (not (nth(1, ent) is None))) else "")
-                dop = (str(nth(5, ent)) if (pairp(ent) and (not (nth(5, ent) is None))) else "")
-                site = (
-                    xa_air_opt_licm_site(xnm, valtbl, blocks)
-                    if (al_equal(dty, "i64") and (al_equal(dop, "l.sext") or al_equal(dop, "l.zext")))
-                    else None
-                )
-                sargs = (
-                    xa_air_inst_args(nth(1, site))
-                    if ((not (site is None)) and (not (nth(1, site) is None)))
-                    else None
-                )
-                src_op = (nth(1, sargs) if (pairp(sargs) and al_eq(xa_air_v_op_tag(head(sargs)), sym("imm-type")) and pairp(tail(sargs))) else (head(sargs) if pairp(sargs) else None))
-                sw = (0 if (src_op is None) else xa_air_opt_kb_width(xa_air_v_op_type(src_op, valtbl)))
-                if ((sw > 0) and (sw <= 32)):
-                    return cons(nth(1, ds), al_div(k8, 8))
-                else:
-                    return None
-            else:
-                return None
 
 # True when `a` is defined by `(l.add x y)` where one operand equals `b` and `srng` proves both `x, y >= 0`
 # with `hi(x) + hi(y) <= 2^63 - 1` (no unsigned 64-bit wrap), so `(l.ult a b)` is statically `'false`.

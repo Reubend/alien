@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 83 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -56,7 +56,6 @@ func alEqual(a, b any) bool { // structural equality
 }
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alShl(a, b int64) int64 { return int64(uint64(a) << (uint(b) & 63)) }
-func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -319,11 +318,6 @@ func xaAirM4bTrampStartPrefixIrBOpts(ddP any, sse41P any, acc any) any {
 		call("rt_find_export"),
 		cmpRi(0, 0),
 	)
-}
-
-// Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`.
-func xaAirM4bTrampStartPrefixIrB(acc any) any {
-	return xaAirM4bTrampStartPrefixIrBOpts(true, true, acc)
 }
 
 // Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue.
@@ -1568,11 +1562,6 @@ func xaAirM4bTrampCloIrCoreA(acc any) any {
 	)
 }
 
-// Segment A of `xa-air-m4b-tramp-clo-ir-opts`: emits `rt_call_clo` plus `rt_tail_guard`.
-func xaAirM4bTrampCloIrOptsA(acc any) any {
-	return xaAirRtEmitTailGuardX64Onto(xaAirM4bTrampCloIrCoreA(acc))
-}
-
 // Segment B of `xa-air-m4b-tramp-clo-ir-opts`: emits `rt_call_clo_vec`.
 func xaAirM4bTrampCloIrOptsB(acc any) any {
 	return xaAsm(
@@ -1653,19 +1642,9 @@ func xaAirM4bTrampCloIrOptsB(acc any) any {
 	)
 }
 
-// Emit default SysV M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` trampolines.
-func xaAirM4bTrampCloIr(acc any) any {
-	return xaAirM4bTrampCloIrOpts(acc, nil)
-}
-
 // Emit M4b structured unwind and error-trapping trampolines: `rt_catch_barrier`, `rt_unwind_return`, and `rt_b_xa_try`.
 func xaAirM4bTrampTryUnwindIr(acc any) any {
 	return xaAirM4bTrampTryUnwindIrOpts(acc, nil)
-}
-
-// Argument-order adapter of xa-air-m4b-tramp-try-unwind-ir-opts for `->>` pipelines.
-func xaAirM4bTrampTryUnwindIrOptsAcc(ffiP any, acc any) any {
-	return xaAirM4bTrampTryUnwindIrOpts(acc, ffiP)
 }
 
 // Emit the M4b unwind and try trampolines. ffi-p (relocatable objects with C FFI or --lib) also saves TC[70064]
@@ -2565,11 +2544,6 @@ func xaAirM4bTrampShaniOnlyIr(acc any) any {
 	)
 }
 
-// Emit M4b x86-64 CRC32C and SHA-NI trampolines together (kept for callers that need both).
-func xaAirM4bTrampShaniIr(acc any) any {
-	return xaAirM4bTrampShaniOnlyIr(xaRtCrc32cHwOnto(acc))
-}
-
 // Emit only `rt_clone_thread` (Linux `clone`), omitting `rt_sb_longjmp` and `rt_jit_invoke_tramp`.
 func xaAirM4bTrampCloneOnlyIr(acc any) any {
 	return xaAsm(
@@ -3248,15 +3222,6 @@ func xaRtFfiBmi2NeededPFns(fns any) any {
 	}
 }
 
-// Append the x86-64 BMI2 LEB128/ZigZag hardware leaf suite onto `base` if `rt-mod` includes any LEB128 core routine.
-func xaRtFfiBmi2MaybeAppend(base any, rtMod any) any {
-	if alTruthy(xaRtFfiBmi2NeededPFns(xaAirModFuncs(rtMod))) {
-		return xaAppendFast(base, xaRtFfiBmi2X64Ir())
-	} else {
-		return base
-	}
-}
-
 // Emit the x86-64 BMI1/BMI2 LEB128/ZigZag hardware leaf suite as an xa-asm IR list.
 func xaRtFfiBmi2X64Ir() any {
 	return reverse(
@@ -3320,33 +3285,6 @@ func xaAirM4bTrampDetectF16c(acc any) any {
 	)
 	b := xaAirM4bTrampFpxOverride("m4b_env_force_no_f16c", ".Lm4b_no_f16c", ".Lm4b_cpu_chk_avx2", a)
 	return xaAsm(b, movRi(0, 1), movRipr("rt_has_f16c", 0), label(".Lm4b_cpu_chk_avx2"))
-}
-
-// Env key that the emitted `rt_ffi_bmi2_probe` IR stores at `[rsp+0..)` before scanning envp, rebuilt from each
-// `mov-ri rax, imm` and the contiguous 4- or 1-byte rax store after it (self-test guard), or nil when not contiguous.
-func xaRtBmi2ProbeKey(ir any, imm any, acc any, n any) any {
-	if (ir == nil) {
-		return nil
-	} else {
-		ins := alHead(ir)
-		op := alHead(ins)
-		if ((op == 0) && alEqual(nth(1, ins), ".Lbmi2_env_lp")) {
-			return bytesConcat(reverse(acc))
-		} else if ((op == 4) && (nth(1, ins) == 0)) {
-			return xaRtBmi2ProbeKey(alTail(ir), nth(2, ins), acc, n)
-		} else if ((op == 136) && (nth(1, ins) == 4) && (nth(2, ins) == n) && (nth(3, ins) == 0)) {
-			return xaRtBmi2ProbeKey(
-				alTail(ir),
-				imm,
-				alCons(bytesByte((alShr(imm, 24) & 255)), alCons(bytesByte((alShr(imm, 16) & 255)), alCons(bytesByte((alShr(imm, 8) & 255)), alCons(bytesByte((imm & 255)), acc)))),
-				alWrap((n + 4)),
-			)
-		} else if ((op == 39) && (nth(1, ins) == 4) && (nth(2, ins) == n) && (nth(3, ins) == 0)) {
-			return xaRtBmi2ProbeKey(alTail(ir), imm, alCons(bytesByte((imm & 255)), acc), alWrap((n + 1)))
-		} else {
-			return xaRtBmi2ProbeKey(alTail(ir), imm, acc, n)
-		}
-	}
 }
 
 // Report whether target descriptor `td` enables the x86-64 Linux ELF zero-copy `c-str` leaf entry (`gs:` only).

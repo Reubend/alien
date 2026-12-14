@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -932,48 +932,6 @@ func xaFncapLetBndPeff(b any, notc any, bnd any, funs any) any {
 			}
 		} else {
 			return nil
-		}
-	}
-}
-
-// Extends `bnd` with parallel `let` bindings, preserving typed `(fn ... eff)` annotations when typechecking is enabled.
-func xaFncapBindLetBnds(bnds any, bnd any, notc any) any {
-	if (bnds == nil) {
-		return bnd
-	} else {
-		b := alHead(bnds)
-		if (pairp(b) && pairp(alTail(b))) {
-			nm := alStr(xaMacBndVar(b))
-			pe := xaFncapLetBndPeff(b, notc, bnd, alSym("no-funs"))
-			return xaFncapBindLetBnds(
-				alTail(bnds),
-				xaFncapPutBnd(nm, func() any { if (pe == nil) { return true }; return pe }(), bnd),
-				notc,
-			)
-		} else {
-			return xaFncapBindLetBnds(alTail(bnds), bnd, notc)
-		}
-	}
-}
-
-// Sequentially pushes `let*` initializer RHSs while extending `bnd` with explicit `(fn ... eff)` annotations when typechecking is enabled.
-func xaFncapPushLetstarEff(bnds any, bnd any, stk any, notc any) any {
-	if (bnds == nil) {
-		return alCons(bnd, stk)
-	} else {
-		b := alHead(bnds)
-		if ((pairp(b) == nil) || (pairp(alTail(b)) == nil)) {
-			return xaFncapPushLetstarEff(alTail(bnds), bnd, stk, notc)
-		} else {
-			s1 := alCons(alCons(nth(1, b), bnd), stk)
-			nm := alStr(xaMacBndVar(b))
-			pe := xaFncapLetBndPeff(b, notc, bnd, alSym("no-funs"))
-			return xaFncapPushLetstarEff(
-				alTail(bnds),
-				xaFncapPutBnd(nm, func() any { if (pe == nil) { return true }; return pe }(), bnd),
-				s1,
-				notc,
-			)
 		}
 	}
 }
@@ -3714,28 +3672,6 @@ func xaFncapInitInfoPar(names any, fncaps any, funs any, globs any, stypes any, 
 			nil,
 		)
 	}
-}
-
-// Scans all module functions to build initial capability records (adding bit 256 for `!dyn`, seeding effect-annotated
-// params in `bnd0`) and tracks uniqueness/typed-binder usage.
-func xaFncapInitInfo(names any, fncaps any, funs any, globs any, stypes any, tbl any, depnames any, hasu any, notc any) any {
-	fidx := xaFncapBuildIdx(stypes, nil)
-	r := xaFncapInitInfoSeq(
-		names,
-		fncaps,
-		funs,
-		globs,
-		stypes,
-		notc,
-		fidx,
-		func() any { if (tbl == nil) { return map[any]any{} }; return tbl }(),
-		depnames,
-		hasu,
-		map[any]any{},
-		nil,
-		nil,
-	)
-	return []any{nth(0, r), nth(1, r), nth(2, r)}
 }
 
 // Bitwise-ORs inferred capability masks from all direct and external `.xao2` dependencies into `mask`.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 115 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 110 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2317,11 +2317,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return xa_be_a64_peep_trap_rw(xs, dup_m, nullptr);
     }
   }
-}
-
-/// Public wrapper for signed range-check fusion with empty `copy-m`.
-[[nodiscard]] AlVal xa_be_a64_peep_fold_range(auto r, auto lo, auto r1, auto ref_m, auto flag_m, auto x16_ok_p) {
-  return xa_be_a64_peep_fold_range_cm(r, lo, r1, ref_m, flag_m, x16_ok_p, nullptr);
 }
 
 /// Record/intersect forward-only incoming edge state `(copy and slot ext const tag csig mvclr)` at local label `tgt`.
@@ -6158,35 +6153,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Single-pass O(n) local peephole optimizer over lowered AArch64 IR tracking copies, CSE, frame slots, Q-slots, extensions, and NZCV cmp-sig.
-/// With slot forwarding on (`safe-slot-min < 0`) a pre-scan fixes which registers may hold x29-derived addresses at each label.
-[[nodiscard]] AlVal xa_be_a64_peep_run(auto xs, auto info, auto safe_slot_min, [[maybe_unused]] auto has_jtbl_p, auto copy_m, auto and_m, auto slot_m, auto qslot_m, auto ext_m, auto cmp_sig, auto acc) {
-  return xa_be_a64_peep_run_r6(
-    xs,
-    std::vector<AlVal>{
-      al_nth(int64_t{0}, info),
-      al_nth(int64_t{1}, info),
-      al_nth(int64_t{2}, info),
-      AlMap{},
-      nullptr,
-      (!(al_truthy(xa_be_a64_peep_x16_ue_p(xs, nullptr)))),
-    },
-    safe_slot_min,
-    xa_be_a64_peep_fpd_env(xs, safe_slot_min),
-    int64_t{0},
-    copy_m,
-    and_m,
-    slot_m,
-    qslot_m,
-    ext_m,
-    al_cons(nullptr, nullptr),
-    cmp_sig,
-    nullptr,
-    AlMap{},
-    acc
-  );
-}
-
 /// Convert GPR index `0..28` to its 29-bit fixnum liveness bitmask (returns 0 for `x29`/`x30`/`x31`).
 [[nodiscard]] int64_t xa_be_a64_peep_gbit(int64_t r) {
   if ((r >= int64_t{0}) && (r <= int64_t{28})) {
@@ -7086,26 +7052,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Legacy single-ABI wrapper for `xa-be-a64-peep-split-blks-ex` (`raw-mv-p = nil`).
-[[nodiscard]] AlVal xa_be_a64_peep_split_blks(auto xs, auto bid, auto cur_rev, auto cur_nonlbl, auto seen_clr, auto buse, auto bdef, auto bl_use, auto trap_live, auto call_use_m, auto has_ladr, auto lbl_m, auto acc) {
-  return xa_be_a64_peep_split_blks_ex(
-    xs,
-    bid,
-    cur_rev,
-    cur_nonlbl,
-    seen_clr,
-    buse,
-    bdef,
-    bl_use,
-    trap_live,
-    call_use_m,
-    nullptr,
-    has_ladr,
-    lbl_m,
-    acc
-  );
-}
-
 /// True when `op` is a narrow load (`i8`/`i16`/`i32`, zero- or sign-extending) whose value fits in `[-2^31, 2^32 - 1]`,
 /// so `(val << 3)` never overflows signed 64-bit arithmetic and preserves all NZCV/sign-bit outcomes under `>> 3`.
 [[nodiscard]] AlVal xa_be_a64_post_narrow_ld_p(auto op) {
@@ -7143,47 +7089,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return trap_live;
   } else {
     return int64_t{536870911};
-  }
-}
-
-/// Rewrite one basic block's trailing `cset; cbz/cbnz` or `and-bm(1-bit); cbz/cbnz` when the temp reg is dead in `lout`.
-// local
-[[nodiscard]] AlVal xa_be_a64_post_rw_blk_tail(auto rev_ins, auto lout) {
-  if (!(al_is_pair(rev_ins) && al_is_pair(al_tail(rev_ins)))) {
-    return al_cons(nullptr, rev_ins);
-  } else {
-    const auto br = al_head(rev_ins);
-    const auto bop = al_head(br);
-    const auto prev = al_head(al_tail(rev_ins));
-    const auto pop = al_head(prev);
-    if (!(al_eq(bop, al_sym("cbz")) || al_eq(bop, al_sym("cbnz")))) {
-      return al_cons(nullptr, rev_ins);
-    } else {
-      const auto r = al_nth(int64_t{1}, br);
-      const auto tgt = al_nth(int64_t{2}, br);
-      const auto dead_p = ((r >= int64_t{0}) && (r <= int64_t{28}) && ((lout & xa_be_a64_peep_gbit(r)) == int64_t{0}));
-      if (al_truthy(dead_p) &&
-        al_eq(pop, al_sym("cset")) &&
-        al_equal(al_nth(int64_t{1}, prev), r) &&
-        (xa_be_a64_cc_code(al_nth(int64_t{2}, prev)) < int64_t{14})) {
-        const auto cc = al_if(al_eq(bop, al_sym("cbz")), [&]() { return xa_be_a64_invert_cc(al_nth(int64_t{2}, prev)); }, [&]() { return al_nth(int64_t{2}, prev); });
-        return al_cons(true, al_cons(al_list(al_sym("bcond"), cc, tgt), al_tail(al_tail(rev_ins))));
-      } else if (al_truthy(dead_p) &&
-        al_eq(pop, al_sym("and-bm")) &&
-        al_equal(al_nth(int64_t{1}, prev), r) &&
-        al_equal(al_nth(int64_t{4}, prev), int64_t{0}) &&
-        (al_nth(int64_t{2}, prev) < int64_t{31})) {
-        const auto bit = (al_fx_sub(int64_t{64}, al_nth(int64_t{3}, prev)) & int64_t{63});
-        return al_cons(true, al_cons(al_list(
-          (al_eq(bop, al_sym("cbz")) ? al_sym("tbz") : al_sym("tbnz")),
-          al_nth(int64_t{2}, prev),
-          bit,
-          tgt
-        ), al_tail(al_tail(rev_ins))));
-      } else {
-        return al_cons(nullptr, rev_ins);
-      }
-    }
   }
 }
 
@@ -8611,11 +8516,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     }
   }
-}
-
-/// Backward-compatible wrapper around `xa-be-a64-peep-post-live-ex` with empty `flag-m`.
-[[nodiscard]] AlVal xa_be_a64_peep_post_live(auto ir, auto ref_m) {
-  return xa_be_a64_peep_post_live_ex(ir, ref_m, nullptr);
 }
 
 /// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.

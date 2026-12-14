@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 209 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 189 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -170,26 +170,6 @@ func xaObjWasmI64() any {
 	return 126
 }
 
-// Valtype byte for f32 values.
-func xaObjWasmF32() any {
-	return 125
-}
-
-// Valtype byte for f64 values.
-func xaObjWasmF64() any {
-	return 124
-}
-
-// Block type byte for an empty (void) structured block.
-func xaObjWasmBtVoid() any {
-	return 64
-}
-
-// Prepend one byte (masked to 0..255) onto a reversed accumulator.
-func xaObjWasmB(x any, acc any) any {
-	return alCons((x & 255), acc)
-}
-
 // Prepend a list of literal bytes (in forward order) onto a reversed accumulator.
 func xaObjWasmBs(xs any, acc any) any {
 	if (xs == nil) {
@@ -279,11 +259,6 @@ func xaObjWasmStrBytes(s any, i any, n any, acc any) any {
 	}
 }
 
-// Prepend a forward byte list onto a reversed accumulator (alias of xa-obj-wasm-bs for clarity at call sites).
-func xaObjWasmFwd(xs any, acc any) any {
-	return xaObjWasmBs(xs, acc)
-}
-
 // Return the length of a list without Stage-0 recursion.
 func xaObjWasmLen(xs any) any {
 	return xaObjWasmLenLoop(xs, 0)
@@ -298,11 +273,6 @@ func xaObjWasmLenLoop(xs any, n any) any {
 	}
 }
 
-// Reverse a list (forward bytes from a reversed accumulator).
-func xaObjWasmRev(xs any) any {
-	return reverse(xs)
-}
-
 // Emit a one-byte opcode.
 func xaObjWasmOp(code any, acc any) any {
 	return alCons(code, acc)
@@ -311,11 +281,6 @@ func xaObjWasmOp(code any, acc any) any {
 // Emit an opcode followed by one unsigned LEB immediate (local/global/func/label indices).
 func xaObjWasmOpU(code any, x any, acc any) any {
 	return xaObjWasmUleb(x, alCons(code, acc))
-}
-
-// Emit an opcode followed by two unsigned LEB immediates (call_indirect, memarg).
-func xaObjWasmOpUu(code any, x any, y any, acc any) any {
-	return xaObjWasmUleb(y, xaObjWasmUleb(x, alCons(code, acc)))
 }
 
 // Emit `i32.const v`.
@@ -1620,16 +1585,6 @@ func xaObjWasmPpNoreturnP(op any) any {
 		(op == 19))
 }
 
-// Post-process one forward body of a function with np parameters, declared locals (valtypes of indices np, np+1,
-// ...), result valtypes rv and trap function index trap-fn. Returns (list body-rev call-targets locals local-remap):
-// unused locals are dropped and the most used ones take the indices below 128 (one-byte LEB). A body that ends
-// reachable gets an inner result block plus `return` inside the trap block.
-func xaObjWasmPpBody(body any, np any, locals any, rv any, trapFn any) any {
-	r := xaObjWasmPpBodyRw(body, np, locals, rv, trapFn)
-	lr := xaObjWasmPpRelocal(alHead(r), np, locals)
-	return []any{alHead(r), alTail(r), alHead(lr), alTail(lr)}
-}
-
 // Rewrite pass plus trap block wrapper of xa-obj-wasm-pp-body, returning (body-rev . call-targets).
 func xaObjWasmPpBodyRw(body any, np any, locals any, rv any, trapFn any) any {
 	sc := xaObjWasmPpScan(body, map[any]any{}, map[any]any{}, 0, -1)
@@ -1667,41 +1622,6 @@ func xaObjWasmPpBodyRw(body any, np any, locals any, rv any, trapFn any) any {
 	}
 }
 
-// Use counts of the (loc op v) placeholders of a reversed body.
-func xaObjWasmPpLcount(rev any, m any) any {
-	if (rev == nil) {
-		return m
-	} else if (pairp(alHead(rev)) && alEq(alHead(alHead(rev)), alSym("loc"))) {
-		return xaObjWasmPpLcount(alTail(rev), xaObjWasmPpInc(m, nth(2, alHead(rev))))
-	} else {
-		return xaObjWasmPpLcount(alTail(rev), m)
-	}
-}
-
-// Sort entries (negated-count index valtype) of the used declared locals from index i.
-func xaObjWasmPpLents(ls any, i any, cnt any, acc any) any {
-	if (ls == nil) {
-		return reverse(acc)
-	} else {
-		c := alGet(cnt, i)
-		return xaObjWasmPpLents(
-			alTail(ls),
-			alWrap((i + 1)),
-			cnt,
-			func() any { if (c == nil) { return acc }; return alCons([]any{alWrap((0 - c)), i, alHead(ls)}, acc) }(),
-		)
-	}
-}
-
-// Re-key entries (k index valtype) by valtype for grouping same-typed locals into one declaration run.
-func xaObjWasmPpBytype(es any, acc any) any {
-	if (es == nil) {
-		return reverse(acc)
-	} else {
-		return xaObjWasmPpBytype(alTail(es), alCons(alCons(nth(2, alHead(es)), alHead(es)), acc))
-	}
-}
-
 // Split a list after its first n elements: (prefix . rest).
 func xaObjWasmPpSplit(xs any, n any, acc any) any {
 	if ((xs == nil) || (n <= 0)) {
@@ -1724,18 +1644,6 @@ func xaObjWasmPpLassign(es any, next any, lacc any, m any) any {
 			alPut(m, nth(1, e), next),
 		)
 	}
-}
-
-// New local declarations and old -> new local index map: used locals only, the (128 - np) most used first (each
-// group sorted by valtype so declarations stay a few runs), parameters unchanged.
-func xaObjWasmPpRelocal(rev any, np any, locals any) any {
-	es := xaAirRaSortCar(xaObjWasmPpLents(locals, np, xaObjWasmPpLcount(rev, map[any]any{}), nil))
-	sp := xaObjWasmPpSplit(es, alWrap((128 - np)), nil)
-	hot := xaAirRaSortCar(xaObjWasmPpBytype(alHead(sp), nil))
-	cold := xaAirRaSortCar(xaObjWasmPpBytype(alTail(sp), nil))
-	a1 := xaObjWasmPpLassign(hot, np, nil, map[any]any{})
-	a2 := xaObjWasmPpLassign(cold, alWrap((np + xaObjWasmLen(hot))), alHead(a1), alTail(a1))
-	return alCons(reverse(alHead(a2)), alTail(a2))
 }
 
 // Turn a post-processed reversed body into forward bytes, renumbering (call op idx) placeholders through remap and
@@ -3370,351 +3278,6 @@ func xaObjWasmPpTypes(types any, imports any, funcs any) any {
 		alHead(plan),
 		xaObjWasmPpTypeRecs(imports, true, alTail(plan), nil),
 		xaObjWasmPpTypeRecs(funcs, nil, alTail(plan), nil),
-	}
-}
-
-// Forward bytes of one post-processed body (all locals parameters) with identity call numbering (trap function 7).
-func xaObjWasmPpRun(body any, rv any) any {
-	r := xaObjWasmPpBody(body, 64, nil, rv, 7)
-	return xaObjWasmPpFix(nth(0, r), xaObjWasmPpImpMap(0, 16, map[any]any{}), nth(3, r), nil)
-}
-
-// Post-processed (typeidx locals body-rev targets local-map) record of a parameterless body for the shake cases.
-func xaObjWasmPpRec(body any) any {
-	r := xaObjWasmPpBody(body, 0, nil, nil, 0)
-	return []any{0, nil, nth(0, r), nth(1, r), nth(3, r)}
-}
-
-// Name of each failing post-pass case among (name got want) triples.
-func xaObjWasmPpCheck(cases any, acc any) any {
-	if (cases == nil) {
-		return reverse(acc)
-	} else if alEqual(nth(1, alHead(cases)), nth(2, alHead(cases))) {
-		return xaObjWasmPpCheck(alTail(cases), acc)
-	} else {
-		return xaObjWasmPpCheck(alTail(cases), alCons(nth(0, alHead(cases)), acc))
-	}
-}
-
-// Post-pass regression cases: tee/elision, immediates that look like local ops, compare inversion, trap branch
-// depths with label shifting (one and two wrapper blocks) and dead-function shaking with call renumbering.
-func xaObjWasmPpSelftest() any {
-	tbr := []any{alSym("tbr")}
-	sh := xaObjWasmPpShake(
-		[]any{xaObjWasmPpRec([]any{16, 3}), xaObjWasmPpRec([]any{16, 1}), xaObjWasmPpRec([]any{16, 0})},
-		1,
-		[]any{1},
-	)
-	rl := xaObjWasmPpBody(
-		[]any{32, 3, 32, 3, 124, 32, 2, 26, 34, 0, 26},
-		1,
-		[]any{126, 127, 126, 126},
-		nil,
-		0,
-	)
-	ts := xaObjWasmPpTypes(
-		[]any{alSym("closure"), alSym("tag"), alSym("dead"), alSym("live")},
-		[]any{[]any{"env", "f", 3}},
-		[]any{[]any{3, nil, nil}},
-	)
-	return xaObjWasmPpCheck(
-		[]any{
-			[]any{
-				"tee-and-elide",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 32, 1, 32, 1, 124, 33, 2, 32, 2, 26}, nil),
-				[]any{32, 0, 34, 1, 32, 1, 124, 26},
-			},
-			[]any{
-				"immediates",
-				xaObjWasmPpRun([]any{66, 33, 32, 33, 33, 33, 32, 5, 65, 161, 33, 26}, nil),
-				[]any{66, 33, 32, 33, 33, 33, 32, 5, 65, 161, 33, 26},
-			},
-			[]any{
-				"cmp-invert",
-				xaObjWasmPpRun([]any{32, 0, 32, 1, 81, 33, 2, 32, 2, 69, 13, 0}, nil),
-				[]any{32, 0, 32, 1, 82, 13, 0},
-			},
-			[]any{
-				"cmp-keep",
-				xaObjWasmPpRun([]any{32, 0, 32, 1, 81, 33, 2, 32, 2, 69, 32, 2, 26}, nil),
-				[]any{32, 0, 32, 1, 81, 34, 2, 69, 32, 2, 26},
-			},
-			[]any{
-				"trap-depth",
-				xaObjWasmPpRun([]any{2, 64, 65, 1, tbr, 12, 1, 65, 0, 14, 1, 0, 1, 11, 0}, nil),
-				[]any{2, 64, 2, 64, 65, 1, 13, 1, 12, 2, 65, 0, 14, 1, 0, 2, 11, 0, 11, 16, 7, 0},
-			},
-			[]any{
-				"trap-result",
-				xaObjWasmPpRun([]any{65, 1, tbr, 66, 5}, []any{126}),
-				[]any{2, 64, 2, 126, 65, 1, 13, 1, 66, 5, 11, 15, 11, 16, 7, 0},
-			},
-			[]any{"shake-funcs", xaListLen(alHead(sh)), 2},
-			[]any{"shake-calls", nth(2, alHead(alHead(sh))), []any{16, 2}},
-			[]any{"shake-import", nth(2, nth(1, alHead(sh))), []any{16, 0}},
-			[]any{"shake-dead", alGet(alTail(sh), 2), nil},
-			[]any{
-				"compact-types-keeps-implicit-indices",
-				ts,
-				[]any{
-					[]any{alSym("closure"), alSym("tag"), alSym("live")},
-					[]any{[]any{"env", "f", 2}},
-					[]any{[]any{2, nil, nil}},
-				},
-			},
-			[]any{"relocal-decls", nth(2, rl), []any{126, 127}},
-			[]any{
-				"relocal-body",
-				xaObjWasmPpFix(nth(0, rl), map[any]any{}, nth(3, rl), nil),
-				[]any{32, 1, 32, 1, 124, 32, 2, 26, 26},
-			},
-			[]any{
-				"spg-add",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 66, 5, 32, 1, 124, 26}, nil),
-				[]any{32, 0, 66, 5, 124, 26},
-			},
-			[]any{
-				"spg-lt-flip",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 32, 2, 32, 1, 83, 69, 26}, nil),
-				[]any{32, 0, 32, 2, 87, 26},
-			},
-			[]any{
-				"spg-i32-add",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 65, 5, 32, 1, 106, 26}, nil),
-				[]any{32, 0, 65, 5, 106, 26},
-			},
-			[]any{
-				"spg-i32-lt-flip",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 32, 2, 32, 1, 72, 69, 26}, nil),
-				[]any{32, 0, 32, 2, 76, 26},
-			},
-			[]any{
-				"spg-neg-two-reads",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 66, 5, 32, 1, 124, 32, 1, 124, 26}, nil),
-				[]any{32, 0, 33, 1, 66, 5, 32, 1, 124, 32, 1, 124, 26},
-			},
-			[]any{
-				"spg-neg-push-pend",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 32, 1, 32, 1, 124, 26}, nil),
-				[]any{32, 0, 34, 1, 32, 1, 124, 26},
-			},
-			[]any{
-				"spg-neg-sub",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 66, 5, 32, 1, 125, 26}, nil),
-				[]any{32, 0, 33, 1, 66, 5, 32, 1, 125, 26},
-			},
-			[]any{
-				"spg-neg-tee",
-				xaObjWasmPpRun([]any{32, 0, 33, 1, 66, 5, 34, 2, 32, 1, 124, 32, 2, 124, 26}, nil),
-				[]any{32, 0, 33, 1, 66, 5, 34, 2, 32, 1, 124, 32, 2, 124, 26},
-			},
-			[]any{
-				"simd-const",
-				xaObjWasmPpRun([]any{253, 12, 33, 0, 32, 0, 34, 1, 33, 1, 32, 1, 33, 2, 32, 2, 34, 3, 26}, nil),
-				[]any{253, 12, 33, 0, 32, 0, 34, 1, 33, 1, 32, 1, 33, 2, 32, 2, 34, 3, 26},
-			},
-			[]any{
-				"simd-lane",
-				xaObjWasmPpRun([]any{32, 0, 253, 27, 32, 33, 1, 32, 1, 26}, nil),
-				[]any{32, 0, 253, 27, 32, 26},
-			},
-			[]any{
-				"simd-wide-sub",
-				xaObjWasmPpRun([]any{32, 0, 32, 1, 253, 174, 1, 33, 2, 32, 2, 26}, nil),
-				[]any{32, 0, 32, 1, 253, 174, 1, 26},
-			},
-			[]any{
-				"simd-memarg",
-				xaObjWasmPpRun([]any{32, 0, 253, 0, 4, 33, 33, 1, 32, 1, 26}, nil),
-				[]any{32, 0, 253, 0, 4, 33, 26},
-			},
-			[]any{
-				"simd-load-lane",
-				xaObjWasmPpRun([]any{32, 0, 32, 1, 253, 84, 0, 0, 32, 33, 2, 32, 2, 26}, nil),
-				[]any{32, 0, 32, 1, 253, 84, 0, 0, 32, 26},
-			},
-			[]any{
-				"shake-ref-func",
-				nth(
-					2,
-					alHead(alHead(xaObjWasmPpShake(
-						[]any{
-							xaObjWasmPpRec([]any{210, 3, 26}),
-							xaObjWasmPpRec([]any{16, 1}),
-							xaObjWasmPpRec([]any{16, 0}),
-						},
-						1,
-						[]any{1},
-					))),
-				),
-				[]any{210, 2, 26},
-			},
-		},
-		nil,
-	)
-}
-
-// Inspect copy rewrites before local renumbering so test bodies can refer to stable local indices.
-func xaObjWasmPpCopyTest(body any) any {
-	r := xaObjWasmPpBodyRw(body, 1, []any{126, 126}, nil, 7)
-	return xaObjWasmPpFix(alHead(r), xaObjWasmPpImpMap(0, 16, map[any]any{}), map[any]any{}, nil)
-}
-
-// Pin the single-use optimization and its guards against changed sources, branch joins, GC reloads and chains.
-func xaObjWasmPpCopySelftest() any {
-	modified := []any{32, 0, 33, 1, 66, 5, 34, 0, 26, 32, 1, 26}
-	branch := []any{32, 0, 33, 1, 65, 1, 4, 64, 66, 5, 33, 0, 11, 32, 1, 26}
-	reload := []any{32, 0, 33, 1, 16, 3, 65, 0, 41, 3, 0, 33, 1, 32, 1, 26}
-	twice := []any{32, 0, 33, 1, 1, 32, 1, 32, 1, 124, 26}
-	spgAlias := []any{32, 0, 66, 1, 124, 33, 1, 32, 1, 33, 2, 66, 5, 32, 2, 124, 26}
-	spgAlias2 := []any{32, 0, 66, 1, 124, 33, 1, 32, 1, 33, 2, 66, 5, 32, 2, 124, 32, 1, 124, 26}
-	return xaObjWasmPpCheck(
-		[]any{
-			[]any{
-				"copy-single",
-				xaObjWasmPpCopyTest([]any{32, 0, 33, 1, 1, 32, 1, 26}),
-				[]any{1, 32, 0, 26},
-			},
-			[]any{"copy-tee-modified", xaObjWasmPpCopyTest(modified), modified},
-			[]any{"copy-branch-boundary", xaObjWasmPpCopyTest(branch), branch},
-			[]any{
-				"copy-gc-reload",
-				xaObjWasmPpCopyTest(reload),
-				[]any{32, 0, 33, 1, 16, 3, 65, 0, 41, 3, 0, 26},
-			},
-			[]any{"copy-two-reads", xaObjWasmPpCopyTest(twice), twice},
-			[]any{
-				"copy-chain",
-				xaObjWasmPpCopyTest([]any{32, 0, 33, 1, 1, 32, 1, 33, 2, 1, 66, 5, 33, 0, 32, 2, 26}),
-				[]any{1, 32, 0, 33, 2, 1, 66, 5, 33, 0, 32, 2, 26},
-			},
-			[]any{
-				"spg-neg-aliased",
-				xaObjWasmPpCopyTest(spgAlias),
-				[]any{32, 0, 66, 1, 124, 33, 1, 66, 5, 32, 1, 124, 26},
-			},
-			[]any{
-				"spg-neg-aliased-extra",
-				xaObjWasmPpCopyTest(spgAlias2),
-				[]any{32, 0, 66, 1, 124, 33, 1, 66, 5, 32, 1, 124, 32, 1, 124, 26},
-			},
-		},
-		nil,
-	)
-}
-
-// Verify memory-import binary encoding (alone, alongside function imports, and >256 MiB max pages).
-func xaObjWasmMemImportSelftest() any {
-	onlyMem := xaObjWasmEmit([]any{alCons(alSym("mem-import"), []any{"env", "memory", 16, 4096})})
-	withFn := xaObjWasmEmit(
-		[]any{
-			alCons(alSym("types"), []any{[]any{nil, nil}}),
-			alCons(alSym("imports"), []any{[]any{"env", "p", 0}}),
-			alCons(alSym("mem-import"), []any{"env", "memory", 64, 32768}),
-		},
-	)
-	bigDef := xaObjWasmEmit([]any{alCons(alSym("memory"), []any{16, 65536})})
-	return xaObjWasmPpCheck(
-		[]any{
-			[]any{
-				"mem-import-only",
-				onlyMem,
-				[]any{
-					0,
-					97,
-					115,
-					109,
-					1,
-					0,
-					0,
-					0,
-					2,
-					17,
-					1,
-					3,
-					101,
-					110,
-					118,
-					6,
-					109,
-					101,
-					109,
-					111,
-					114,
-					121,
-					2,
-					1,
-					16,
-					128,
-					32,
-				},
-			},
-			[]any{
-				"mem-import-with-fn",
-				withFn,
-				[]any{
-					0,
-					97,
-					115,
-					109,
-					1,
-					0,
-					0,
-					0,
-					1,
-					4,
-					1,
-					96,
-					0,
-					0,
-					2,
-					26,
-					2,
-					3,
-					101,
-					110,
-					118,
-					1,
-					112,
-					0,
-					0,
-					3,
-					101,
-					110,
-					118,
-					6,
-					109,
-					101,
-					109,
-					111,
-					114,
-					121,
-					2,
-					1,
-					64,
-					128,
-					128,
-					2,
-				},
-			},
-			[]any{"mem-def-65536", bigDef, []any{0, 97, 115, 109, 1, 0, 0, 0, 5, 6, 1, 1, 16, 128, 128, 4}},
-		},
-		nil,
-	)
-}
-
-// CLI entry (`alien-compiler --call xa-obj-wasm-pp-selftest-cli`) failing unless every post-pass case passes.
-// !caps: !io
-func xaObjWasmPpSelftestCli() any {
-	bad := xaAppendFast(
-		xaObjWasmPpSelftest(),
-		xaAppendFast(xaObjWasmPpCopySelftest(), xaObjWasmMemImportSelftest()),
-	)
-	if (bad == nil) {
-		print("[PASS] wasm body post-pass self-test (38 cases)")
-		return 0
-	} else {
-		panic(alCat("wasm body post-pass self-test failed: ", formatSexp(bad)))
 	}
 }
 

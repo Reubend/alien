@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 224 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 223 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1690,27 +1690,6 @@ func xaBeWasmCallOpP(op any) any {
 // error before the engine could raise an uncatchable RangeError that skips every export-c cleanup.
 func xaBeWasmNativeReserve(nvars any) any {
 	return xaBeWasmAlign(alWrap((alWrap((10 * nvars)) + 128)), 16)
-}
-
-// True when instruction `ins` is a non-tail call that can grow the Wasm engine call stack (excludes bounded-depth
-// `nat-leaf` targets and noreturn runtime traps).
-// local
-func xaBeWasmCallNeedsNatP(ins any, mc any) any {
-	op := alStr(xaAirInstOp(ins))
-	if (!alTruthy(xaBeWasmCallOpP(op))) {
-		return nil
-	} else {
-		args := xaAirInstArgs(ins)
-		nm := func() any { if (alEqual(op, "call") || alEqual(op, "call.u") || alEqual(op, "call.rt")) { return xaAirVCalleeName(args) }; return nil }()
-		nl := alGet(mc, "nat-leaf")
-		return (!(stringp(nm) &&
-			(((!(nl == nil)) && (!(alGet(nl, nm) == nil))) ||
-				(alEqual(op, "call.rt") &&
-					(alTruthy(xaBeA64CspEvNoreturnP(nm)) ||
-						((alLen(nm) >= 8) &&
-							alEqual(alSub(nm, 0, 8), "rt_wasm_") &&
-							(!(alEqual(nm, "rt_wasm_retguard")))))))))
-	}
 }
 
 // Scan blocks `i..n-1` of a `nogc` function for bounded-depth `nat-leaf` eligibility given already-proven `ok-callees`:

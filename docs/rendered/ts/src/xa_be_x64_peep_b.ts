@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 175 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -144,24 +144,6 @@ export function xaBeX64PeepArm1112(ins: unknown, op: unknown, r1: unknown, refM:
       cons(ins, acc)
     );
   }
-}
-
-/** Backwards-compatible 9-argument entry point for direct selftests and callers without an initial `const-m`. */
-export function xaBeX64PeepRun(xs: unknown, refM: unknown, safeSlotMin: unknown, hasJtblP: unknown, copyM: unknown, andM: unknown, slotM: unknown, lastFlags: unknown, acc: unknown): unknown {
-  return xaBeX64PeepRunEx(
-    xs,
-    refM,
-    safeSlotMin,
-    hasJtblP,
-    copyM,
-    andM,
-    slotM,
-    null,
-    lastFlags,
-    null,
-    null,
-    acc
-  );
 }
 
 /** Scan all blocks of an AIR function and return `(has-switch-p . has-fp-get-p)` for peephole safety bounds. */
@@ -6318,10 +6300,5 @@ export function xaBeX64StAnalyzeX(origRev: unknown, afterJcc: unknown, acc: unkn
       }
     }
   }
-}
-
-/** 6-argument Mode 5 analyzer entrypoint (straight-line dead-slot check only). */
-export function xaBeX64StAnalyze(origRev: unknown, afterJcc: unknown, acc: unknown, entryLive: unknown, exitLive: unknown, refCnt: bigint): unknown {
-  return xaBeX64StAnalyzeX(origRev, afterJcc, acc, entryLive, exitLive, refCnt, null, null, 0n);
 }
 

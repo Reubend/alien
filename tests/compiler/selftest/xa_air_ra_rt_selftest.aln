@@ -1,0 +1,2401 @@
+;;; xa_air_ra_rt_selftest.aln -- AIR register-allocator & runtime linker selftests (evicted from src/)
+
+;; Flattens wave data, merges layered routine groups by name, and lowers them as one privileged AIR-L module.
+(def xa-air-rt-lower-mod-groups (mod-name target data-list routine-lists)
+  (let* ((dlist (xa-air-rt-flatten-data data-list nil))
+         (routines (xa-air-rt-merge-routine-groups routine-lists nil))
+         (forms (xa-append-fast dlist routines)))
+    (xa-air-rt-lower-mod mod-name forms target)))
+
+;; Returns the function-label map for the M4a core runtime plus the hand-assembled rt_gc_entry trampoline.
+(def xa-air-rt-core-fn-lbl-map ()
+  (let* ((m0 (xa-air-rt-build-fn-lbl-loop (xa-air-mod-funcs (xa-air-rt-core-mod "x86-64")) (map))))
+    (xa-sb-put "rt_gc_entry" (list "rt_gc_entry" nil 0) m0)))
+
+;; Builds function-lookup, alias-to-canonical, and always-kept rt_err_* maps for lowered runtime tree shaking.
+(def xa-air-rt-shake-build-rt-maps (fns fn-m alias-m always-acc)
+  (if (null fns)
+    (list fn-m alias-m always-acc)
+    (let* ((fn (car fns))
+           (nm (xa-air-fn-name fn))
+           (fn-m1 (xa-sb-put nm fn fn-m))
+           (alias-m1 (xa-air-rt-shake-reg-attr-aliases (xa-air-fn-attrs fn) nm (xa-sb-put nm nm alias-m)))
+           (alw1 (if (and (fx>= (len nm) 7) (equal (sub nm 0 7) "rt_err_"))
+                   (cons nm always-acc)
+                   always-acc)))
+      (xa-air-rt-shake-build-rt-maps (cdr fns) fn-m1 alias-m1 alw1))))
+
+;; Computes transitive reachability over lowered AIR runtime functions from the root worklist.
+(def xa-air-rt-shake-worklist (wl visited alias-m fn-m)
+  (if (null wl)
+    visited
+    (let* ((sym (car wl))
+           (rest (cdr wl))
+           (ch (if (stringp sym) (xa-sb-get sym alias-m) nil)))
+      (if (null ch)
+        (xa-air-rt-shake-worklist rest visited alias-m fn-m)
+        (let ((cname (cdr ch)))
+          (if (not (null (xa-sb-get cname visited)))
+            (xa-air-rt-shake-worklist rest visited alias-m fn-m)
+            (let* ((visited1 (xa-sb-put cname t visited))
+                   (fh (xa-sb-get cname fn-m))
+                   (blks (if (null fh) nil (xa-air-fn-blocks (cdr fh))))
+                   (refs (if (null blks) nil (xa-air-rt-shake-scan-blks blks 0 (xa-air-v-nblks blks) nil))))
+              (xa-air-rt-shake-worklist (xa-rev-prepend refs rest) visited1 alias-m fn-m))))))))
+
+;; Filters a runtime function list down to routines reached by the tree-shaker.
+(def xa-air-rt-shake-filter-fns (fns visited acc)
+  (if (null fns)
+    (reverse acc)
+    (let ((fn (car fns)))
+      (xa-air-rt-shake-filter-fns (cdr fns) visited
+        (if (null (xa-sb-get (xa-air-fn-name fn) visited)) acc (cons fn acc))))))
+
+;; Tree-shakes an already-lowered AIR runtime module against user-module references, core GC/error roots, and extra roots.
+(def xa-air-rt-shake-mod (user-mod rt-mod extra-roots)
+  (let* ((rt-fns (xa-air-mod-funcs rt-mod))
+         (maps (xa-air-rt-shake-build-rt-maps rt-fns (map) (map) nil))
+         (fn-m (nth 0 maps))
+         (alias-m (nth 1 maps))
+         (err-roots (nth 2 maps))
+         (core-roots (xa-air-rt-shake-core-roots))
+         (u-refs (if (null user-mod)
+                   nil
+                   (xa-air-rt-shake-scan-mod-fns (xa-air-mod-funcs user-mod) nil)))
+         (wl0 (xa-rev-prepend err-roots
+                (xa-rev-prepend core-roots
+                  (xa-rev-prepend extra-roots u-refs))))
+         (visited (xa-air-rt-shake-worklist wl0 (map) alias-m fn-m))
+         (kept-fns (xa-air-rt-shake-filter-fns rt-fns visited nil)))
+    (xa-air-mk-mod (xa-air-mod-name rt-mod) (xa-air-mod-data rt-mod) kept-fns (xa-air-mod-attrs rt-mod))))
+
+;; Give raw backend regression fixtures the same exact numeric leaves as the production runtime.
+(def xa-air-rt-link-fixture (user)
+  (let* ((rt (xa-air-rt-full-mod-and-lbl-map "x86-64")) (fns (xa-air-mod-funcs (car rt)))
+         (maps (xa-air-rt-shake-build-rt-maps fns (map) (map) nil))
+         (roots (xa-air-rt-shake-scan-mod-fns (xa-air-mod-funcs user) nil))
+         (live (xa-air-rt-shake-worklist roots (map) (nth 1 maps) (car maps)))
+         (kept (xa-air-l-fix-effects-opts (xa-air-rt-shake-filter-fns fns live nil) t)))
+    (cons (xa-air-mk-mod (xa-air-mod-name user) (xa-air-mod-data user)
+            (xa-append-fast (xa-air-mod-funcs user) kept)
+            (xa-air-mod-attrs user)) (cdr rt))))
+
+;; Checks that every function in a list is present in a target name map.
+(def xa-air-rt-fn-subset-p (fns target-m)
+  (cond
+    ((null fns) t)
+    ((null (xa-sb-get (xa-air-fn-name (car fns)) target-m)) nil)
+    (t (xa-air-rt-fn-subset-p (cdr fns) target-m))))
+
+;; True when IR instructions a, b are `(15 r lbl)` (lea-rip) then `(71 360 r)`: lbl becomes the gs:[360] landing pad
+;; that rt_sb_longjmp jumps to.
+(def xa-air-rt-m4b-pad-pair-p (a b)
+  (and (pairp a) (pairp b) (equal (car a) 15) (equal (car b) 71) (equal (nth 1 b) 360) (equal (nth 2 b) (nth 1 a))))
+
+;; Collects, in order, every rt_sb_longjmp landing-pad label the M4b x86-64 trampoline IR xs publishes in gs:[360].
+(def xa-air-rt-m4b-unwind-pads (xs acc)
+  (cond
+    ((or (null xs) (null (cdr xs))) (reverse acc))
+    ((xa-air-rt-m4b-pad-pair-p (car xs) (car (cdr xs)))
+     (xa-air-rt-m4b-unwind-pads (cdr (cdr xs)) (cons (nth 2 (car xs)) acc)))
+    (t (xa-air-rt-m4b-unwind-pads (cdr xs) acc))))
+
+;; Returns the IR instructions after the label `(0 lbl)` in xs, or nil when xs never defines lbl.
+(def xa-air-rt-m4b-after-label (xs lbl)
+  (cond
+    ((null xs) nil)
+    ((and (pairp (car xs)) (equal (car (car xs)) 0) (equal (nth 1 (car xs)) lbl)) (cdr xs))
+    (t (xa-air-rt-m4b-after-label (cdr xs) lbl))))
+
+;; True when the straight-line prefix xs of a landing pad (up to its first label, branch, call, ret or jmp-r) reloads
+;; each GC-root callee-saved register rbx/r14/r15 from an rbp frame slot (`(2 reg 5 off)`) and keeps it; flags r3/r14/r15
+;; record the reloads seen so far, and a later mov-rr / mov-ri / gs load into that register clears its flag.
+(def xa-air-rt-m4b-pad-reloads-p (xs r3 r14 r15)
+  (if (null xs)
+    nil
+    (let* ((ins (car xs))
+           (op (if (pairp ins) (car ins) -1))
+           (stop (or (equal op 0) (equal op 5) (equal op 7) (equal op 9) (equal op 21) (equal op 60)))
+           (ld (and (equal op 2) (equal (nth 2 ins) 5)))
+           (wr (or (equal op 1) (equal op 4) (equal op 70)))
+           (dst (if (or ld wr) (nth 1 ins) -1)))
+      (if stop
+        (and r3 r14 r15)
+        (xa-air-rt-m4b-pad-reloads-p (cdr xs)
+          (if (equal dst 3) ld r3)
+          (if (equal dst 14) ld r14)
+          (if (equal dst 15) ld r15))))))
+
+;; Returns the landing pads in lbls whose straight-line prefix in the trampoline IR ir reaches a call (or any branch)
+;; before reloading rbx/r14/r15 from the counted frame. rt_sb_longjmp restores the entry-time TC+376..392 copies,
+;; which no GC updates, and rt_gc_entry pushes those registers as roots.
+(def xa-air-rt-m4b-stale-pads (ir lbls acc)
+  (if (null lbls)
+    (reverse acc)
+    (xa-air-rt-m4b-stale-pads ir (cdr lbls)
+      (if (xa-air-rt-m4b-pad-reloads-p (xa-air-rt-m4b-after-label ir (car lbls)) nil nil nil)
+        acc
+        (cons (car lbls) acc)))))
+
+;; Verifies the full M4b merged runtime on x86-64 and aarch64, label-map parity, pre-shaken vs post-shaken soundness,
+;; that every x86-64 rt_sb_longjmp landing pad reloads its GC-updated rbx/r14/r15 before any call, that the JIT
+;; symbol list exports no raw-memory, --lib or PAL symbol, and that the BMI2 probe matches its ALIEN_NO_BMI2 key.
+(def xa-air-rt-m4b-selftest ()
+  (let* ((m-x64 (xa-air-rt-full-mod "x86-64"))
+         (m-a64 (xa-air-rt-full-mod "aarch64"))
+         (vx64 (xa-air-verify-mod-opts m-x64 t))
+         (va64 (xa-air-verify-mod-opts m-a64 t))
+         (e0 (if (car vx64) nil (cons (cat "x64 full verify failed: " (str (nth 1 vx64))) nil)))
+         (e1 (if (car va64) e0 (cons (cat "a64 full verify failed: " (str (nth 1 va64))) e0)))
+         (lmap (xa-air-rt-full-fn-lbl-map))
+         (lowered-lmap (xa-air-rt-add-tramp-lbls
+                         (xa-air-rt-build-fn-lbl-loop (xa-air-mod-funcs m-x64) (map))))
+         (e2 (if (and (equal lmap lowered-lmap)
+                      (equal (cdr (xa-sb-get "rt_b_sha256" lmap)) (list "rt_b_sha256" nil 1))
+                      (equal (cdr (xa-sb-get "rt_b_hmac_sha256" lmap)) (list "rt_b_hmac_sha256" nil 2))
+                      (equal (cdr (xa-sb-get "rt_b_funcall" lmap)) (list "rt_b_funcall" nil -1))
+                      (equal (cdr (xa-sb-get "rt_b_apply" lmap)) (list "rt_b_apply" nil -1))
+                      (equal (cdr (xa-sb-get "rt_b_xa_jit_sandbox" lmap)) (list "rt_b_xa_jit_sandbox" nil -1))
+                      (equal (cdr (xa-sb-get "rt_clone_thread" lmap)) (list "rt_clone_thread" nil 4))
+                      (equal (cdr (xa-sb-get "rt_jit_invoke_tramp" lmap)) (list "rt_jit_invoke_tramp" nil 7))
+                      (equal (cdr (xa-sb-get "rt_call_clo_vec" lmap)) (list "rt_call_clo_vec" nil 2))
+                      (equal (cdr (xa-sb-get "rt_lib_run_init_on_tc" lmap)) (list "rt_lib_run_init_on_tc" nil 1))
+                      (equal (cdr (xa-sb-get "xa_init_program" lmap)) (list "xa_init_program" nil 0))
+                      (equal (cdr (xa-sb-get "rt_aead_hw_probe" lmap)) (list "rt_aead_hw_probe" nil 1))
+                      (equal (cdr (xa-sb-get "rt_aead_aes128_ecb_hw" lmap)) (list "rt_aead_aes128_ecb_hw" nil 1))
+                      (equal (cdr (xa-sb-get "rt_aead_aes128_gcm_hw" lmap)) (list "rt_aead_aes128_gcm_hw" nil 1))
+                      (equal (cdr (xa-sb-get "rt_aead_aes256_gcm_hw" lmap)) (list "rt_aead_aes256_gcm_hw" nil 1))
+                      (equal (cdr (xa-sb-get "rt_aead_chacha20_avx2" lmap)) (list "rt_aead_chacha20_avx2" nil 1)))
+               e1
+               (cons "full fn-lbl-map check failed" e1)))
+         (shk-x64 (xa-air-rt-shake-mod nil m-x64 nil))
+         (shk-pr-x64 (xa-air-rt-shaken-mod-and-lbl-map-opts "x86-64" nil nil t))
+         (shkn-x64 (car shk-pr-x64))
+         (shk-a64 (xa-air-rt-shake-mod nil m-a64 nil))
+         (shkn-a64 (car (xa-air-rt-shaken-mod-and-lbl-map-opts "aarch64" nil nil t)))
+         (vshk-x64 (xa-air-verify-mod-opts shkn-x64 t))
+         (vshk-a64 (xa-air-verify-mod-opts shkn-a64 t))
+         (e3 (if (and (car vshk-x64)
+                      (car vshk-a64)
+                      (equal (cdr shk-pr-x64) lmap)
+                      (xa-air-rt-fn-subset-p (xa-air-mod-funcs shk-x64)
+                        (xa-air-rt-fn-names-map (xa-air-mod-funcs shkn-x64) (map)))
+                      (xa-air-rt-fn-subset-p (xa-air-mod-funcs shk-a64)
+                        (xa-air-rt-fn-names-map (xa-air-mod-funcs shkn-a64) (map))))
+               e2
+               (cons "shaken-mod parity/verify failed" e2)))
+         ;; Opus-1 R4 regression: both x86-64 unwind landing pads (rt_sb_catch, rt_try_catch) must reload rbx/r14/r15
+         ;; from their counted frame before the GC-capable rt_intern_buf / rt_b_vec calls.
+         (tramp-ir (xa-air-m4b-trampoline-ir))
+         (pads (xa-air-rt-m4b-unwind-pads tramp-ir nil))
+         (stale (xa-air-rt-m4b-stale-pads tramp-ir pads nil))
+         (e4 (cond
+               ((not (and (xa-air-rt-m4b-str-in-p "rt_sb_catch" pads) (xa-air-rt-m4b-str-in-p "rt_try_catch" pads)))
+                (cons (cat "m4b unwind landing pads not found: " (str pads)) e3))
+               ((null stale) e3)
+               (t (cons (cat "m4b unwind landing pads use stale TC+376..392 rbx/r14/r15: " (str stale)) e3))))
+         ;; R91 regression: no exported JIT symbol (hand-assembled leaves and RW globals included) may be skip-listed
+         ;; or name an `_ffi_` routine, so rt_jit_symtab never lets a JIT or Tier-1 sandbox unit link raw-memory code.
+         (leaks (xa-air-rt-jit-raw-leaks (xa-air-rt-jit-syms-from lmap) nil))
+         (e5a (if (null leaks) e4 (cons (cat "rt_jit_symtab exports raw-memory/--lib/PAL symbols: " (str leaks)) e4)))
+         ;; R93 regression: the scan flags every shape Phase 23's opus_r16 jit_symtab scan rejects (the
+         ;; `rt_{b,clo}_sys_fd_*_ptr` wildcard and `_ffi_`/`_pal_`/`_lib_` anywhere), not only skip-listed prefixes.
+         (probe (list "rt_b_sys_fd_pread_ptr" "rt_clo_sys_fd_writev_ptr" "rt_clo_pal_mmap" "rt_fbip_lib_init"
+                      "rt_w1x_ffi_peek" "rt_b_sys_fd_read" "rt_w1s_mmap_anon" "rt_calibrate_ptr"))
+         (plk (xa-air-rt-jit-raw-leaks probe nil))
+         (e5 (if (equal plk (list "rt_b_sys_fd_pread_ptr" "rt_clo_sys_fd_writev_ptr" "rt_clo_pal_mmap" "rt_fbip_lib_init"
+                                  "rt_w1x_ffi_peek"))
+               e5a
+               (cons (cat "xa-air-rt-jit-raw-leaks misses Phase 23 raw-symbol shapes: " (str plk)) e5a)))
+         ;; R91 regression: the BMI2 probe's stack copy of its env key must spell ALIEN_NO_BMI2= exactly.
+         (bkey (xa-rt-bmi2-probe-key (xa-rt-ffi-bmi2-x64-ir) 0 nil 0))
+         (e6 (if (equal bkey "ALIEN_NO_BMI2=")
+               e5
+               (cons (cat "rt_ffi_bmi2_probe env key is not ALIEN_NO_BMI2=: " (str bkey)) e5))))
+    (if (null e6)
+      (list t "xa-air-rt-m4b-selftest" (xa-list-len (xa-air-mod-funcs m-x64)))
+      (list nil "xa-air-rt-m4b-selftest" (reverse e6)))))
+
+;; JIT-exported names (in order) that `xa-air-rt-jit-raw-leak-p` flags; nil when `rt_jit_symtab` is clean.
+(def xa-air-rt-jit-raw-leaks (xs acc)
+  (if (null xs)
+    (reverse acc)
+    (let ((s (car xs)))
+      (xa-air-rt-jit-raw-leaks (cdr xs) (if (xa-air-rt-jit-raw-leak-p s) (cons s acc) acc)))))
+
+;; Whether JIT-exported name `s` reaches raw-memory, --lib or PAL code: a skip-listed name, any name containing the
+;; `_ffi_`, `_pal_` or `_lib_` marker (escaped namespaces such as `rt_fbip_ffi_*` or `rt_clo_pal_*` carry them too), or
+;; any raw-pointer FD routine or closure `rt_{b,clo}_sys_fd_*_ptr` (the Phase 23 opus_r16 jit_symtab scan's pattern).
+(def xa-air-rt-jit-raw-leak-p (s)
+  (or (xa-air-rt-jit-skip-key-p s)
+      (and (stringp s)
+           (or (fx>= (string-find s "_ffi_" 0) 0)
+               (fx>= (string-find s "_pal_" 0) 0)
+               (fx>= (string-find s "_lib_" 0) 0)
+               (and (or (fx= (string-find s "rt_b_sys_fd_" 0) 0) (fx= (string-find s "rt_clo_sys_fd_" 0) 0))
+                    (fx>= (len s) 4)
+                    (equal (sub s (fx- (len s) 4) (len s)) "_ptr"))))))
+
+;; Asserts that every GC/allocator routine carries noguard and never declares a GC-traced val SSA slot.
+(def xa-air-rt-check-gc-nogc-slots (fns names errs)
+  (if (null names)
+    errs
+    (let* ((nm (car names))
+           (fn (xa-air-rt-find-fn fns nm)))
+      (if (null fn)
+        (xa-air-rt-check-gc-nogc-slots fns (cdr names) (cons (cat "missing GC fn: " nm) errs))
+        (let* ((has-val (xa-air-rt-valtbl-has-val-p (xa-air-fn-valord fn) (xa-air-fn-valtbl fn)))
+               (has-ng (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "noguard"))
+               (e1 (if has-val (cons (cat "GC fn uses val type (N>0): " nm) errs) errs))
+               (e2 (if has-ng e1 (cons (cat "GC fn missing noguard: " nm) e1))))
+          (xa-air-rt-check-gc-nogc-slots fns (cdr names) e2))))))
+
+;; Checks whether a lowered function's SSA value table contains any GC-traced "val"-typed slot.
+(def xa-air-rt-valtbl-has-val-p (vord valtbl)
+  (if (null vord)
+    nil
+    (let* ((e (xa-sb-get (car vord) valtbl))
+           (ty (if (null e) nil (nth 1 (cdr e)))))
+      (if (and (stringp ty) (equal ty "val"))
+        t
+        (xa-air-rt-valtbl-has-val-p (cdr vord) valtbl)))))
+
+;; Checks whether any instruction in a block issues a direct call to a named target routine.
+(def xa-air-rt-insts-call-p (insts i n target)
+  (if (fx>= i n)
+    nil
+    (let* ((ins (xa-air-v-inst-at insts i))
+           (op (xa-air-inst-op ins))
+           (args (xa-air-inst-args ins)))
+      (if (and (equal op "call") (pairp args) (equal (car args) (list 'imm-sym target)))
+        t
+        (xa-air-rt-insts-call-p insts (fx+ i 1) n target)))))
+
+;; Checks whether any block in a function calls or tailcalls a named target routine.
+(def xa-air-rt-blks-call-p (blocks b nb target)
+  (if (fx>= b nb)
+    nil
+    (let* ((blk (xa-air-v-blk-at blocks b))
+           (insts (xa-air-blk-insts blk))
+           (tm (xa-air-blk-term blk))
+           (targs (if (null tm) nil (xa-air-term-args tm))))
+      (if (or (xa-air-rt-insts-call-p insts 0 (xa-air-v-ninsts insts) target)
+              (and (not (null tm))
+                   (equal (xa-air-term-op tm) "tailcall")
+                   (pairp targs)
+                   (equal (car targs) (list 'imm-sym target))))
+        t
+        (xa-air-rt-blks-call-p blocks (fx+ b 1) nb target)))))
+
+;; Reports whether a lowered AIR function directly calls or tailcalls a given target symbol.
+(def xa-air-rt-fn-calls-p (fn target)
+  (let ((blocks (xa-air-fn-blocks fn)))
+    (xa-air-rt-blks-call-p blocks 0 (xa-air-v-nblks blocks) target)))
+
+;; Returns the first non-void return operand found across a function's basic blocks.
+(def xa-air-rt-blks-ret-op (blocks b nb)
+  (if (fx>= b nb)
+    nil
+    (let* ((blk (xa-air-v-blk-at blocks b))
+           (tm (xa-air-blk-term blk))
+           (targs (if (null tm) nil (xa-air-term-args tm))))
+      (if (and (not (null tm)) (equal (xa-air-term-op tm) "ret") (pairp targs))
+        (car targs)
+        (xa-air-rt-blks-ret-op blocks (fx+ b 1) nb)))))
+
+;; Extracts the return operand of a single-return test function for selftest assertions.
+(def xa-air-rt-fn-ret-op (fn)
+  (let ((blocks (xa-air-fn-blocks fn)))
+    (xa-air-rt-blks-ret-op blocks 0 (xa-air-v-nblks blocks))))
+
+;; Selftest probe: lowers a one-routine module returning (arch-id) for the named target descriptor and reports
+;; whether it folded to the constant want (1 for AArch64 targets, 0 for x86-64).
+(def xa-air-rt-selftest-arch-td-p (tname want)
+  (let* ((m (xa-air-rt-lower-mod-groups "m4b_arch_td" (xa-tgt-lookup tname) nil
+              (list '((routine "f_arch_td" () -> (i64) (ret (arch-id)))))))
+         (f (xa-air-rt-find-fn (xa-air-mod-funcs m) "f_arch_td")))
+    (and (not (null f)) (equal (xa-air-rt-fn-ret-op f) (list 'imm-i want)))))
+
+;; Selftest group: verifies both core modules, their x86-64 print/parse roundtrip, the noguard GC slot
+;; invariant and the function-label map entries; returns the reversed error list.
+(def- xa-air-rt-selftest-core-checks (m-x64 m-a64)
+  (let* ((vx64 (xa-air-verify-mod-opts m-x64 t))
+         (va64 (xa-air-verify-mod-opts m-a64 t))
+         (e0 (if (car vx64) nil (cons (cat "x64 verify failed: " (str (nth 1 vx64))) nil)))
+         (e1 (if (car va64) e0 (cons (cat "a64 verify failed: " (str (nth 1 va64))) e0)))
+         (px64 (xa-air-parse-str (xa-air-print-mod m-x64)))
+         (e2 (if (car px64) e1 (cons (cat "x64 print/parse failed: " (str (cdr px64))) e1)))
+         (e3 (xa-air-rt-check-gc-nogc-slots (xa-air-mod-funcs m-x64)
+               (list "rt_alloc" "rt_alloc_slow" "rt_gc_copy" "rt_gc_scan_range"
+                     "rt_gc_scan_obj" "rt_gc_sweep_syms" "rt_gc_run" "rt_gc_grow_for")
+               e2))
+         (lmap (xa-air-rt-core-fn-lbl-map))
+         (e4 (if (and (equal (cdr (xa-sb-get "rt_b_cons" lmap)) (list "rt_b_cons" nil 2))
+                      (equal (cdr (xa-sb-get "rt_b_vec" lmap)) (list "rt_b_vec" nil -1))
+                      (equal (cdr (xa-sb-get "rt_b_not" lmap)) (list "rt_b_not" nil 1))
+                      (equal (cdr (xa-sb-get "rt_intern_buf" lmap)) (list "rt_intern_buf" nil 2))
+                      (equal (cdr (xa-sb-get "rt_err_type" lmap)) (list "rt_err_type" nil 0)))
+               e3
+               (cons "fn-lbl-map check failed" e3))))
+    e4))
+
+;; Selftest group: lowers target-specific impl with break, continue and shadowing for AArch64 and verifies it.
+(def- xa-air-rt-selftest-impl-check (e4)
+  ;; Target-specific impl & break/continue/shadowing test
+  (let* ((tmod
+           (xa-air-rt-lower-mod "t_impl"
+             '((routine "f_impl" ((n i64)) -> (i64)
+                 (attrs noguard)
+                 (let ((sum i64 0) (i i64 0))
+                   (while (< i n)
+                     (set! i (+ i 1))
+                     (let ((i i64 99))
+                       (set! i (+ i 1)))
+                     (if (== i 2) (continue))
+                     (if (> i 5) (break))
+                     (impl
+                       (x86-64 (set! sum (+ sum i)))
+                       (aarch64 (set! sum (+ sum (* i 2))))
+                       (portable (set! sum (+ sum i)))))
+                   (ret sum))))
+             "aarch64"))
+         (vt (xa-air-verify-mod-opts tmod t))
+         (e5 (if (car vt) e4 (cons (cat "t_impl verify failed: " (str (nth 1 vt))) e4))))
+    e5))
+
+;; Selftest group: the rt_gc_grow_for gc_entry and equal-branch set! regressions.
+(def- xa-air-rt-selftest-grow-eqset (m-x64 m-a64 e5)
+  ;; CRITICAL-1 regression: rt_gc_grow_for must call rt_gc_entry, never rt_gc_run directly
+  (let* ((grow-x64 (xa-air-rt-find-fn (xa-air-mod-funcs m-x64) "rt_gc_grow_for"))
+         (grow-a64 (xa-air-rt-find-fn (xa-air-mod-funcs m-a64) "rt_gc_grow_for"))
+         (e6 (if (and (not (null grow-x64))
+                      (not (null grow-a64))
+                      (xa-air-rt-fn-calls-p grow-x64 "rt_gc_entry")
+                      (not (xa-air-rt-fn-calls-p grow-x64 "rt_gc_run"))
+                      (xa-air-rt-fn-calls-p grow-a64 "rt_gc_entry")
+                      (not (xa-air-rt-fn-calls-p grow-a64 "rt_gc_run")))
+               e5
+               (cons "rt_gc_grow_for gc_entry check failed" e5)))
+         ;; HIGH-1 regression: equal-branch set! in k-if-else must preserve assigned value
+         (eqset-mod
+           (xa-air-rt-lower-mod "t_eq_set"
+             '((routine "f_eq_set" ((c i64) (y i64)) -> (i64)
+                 (let ((x i64 10))
+                   (if (!= c 0) (set! x y) (set! x y))
+                   (ret x))))
+             "x86-64"))
+         (veq (xa-air-verify-mod-opts eqset-mod t))
+         (eqset-fn (xa-air-rt-find-fn (xa-air-mod-funcs eqset-mod) "f_eq_set"))
+         (e7 (if (and (car veq)
+                      (not (null eqset-fn))
+                      (equal (xa-air-rt-fn-ret-op eqset-fn) (list 'var "y")))
+               e6
+               (cons "t_eq_set check failed" e6))))
+    e7))
+
+;; Selftest fixture: the M4b Alien-S v2 frontend data form and routines (memory, float, bit, atomic and
+;; closure ops) lowered for both targets by xa-air-rt-selftest-m4b-checks.
+(def- xa-air-rt-selftest-m4b-forms ()
+  '((data "d_m4b" "string" "m4b")
+    (routine "f_arch" () -> (i64)
+      (ret 999))
+    (routine "f_mem_jit" () -> (i64)
+      (let ((p ptr (alloca 64)))
+        (icache-flush (ptr->i64 p) 64)
+        (ret (ptr->i64 p))))
+    (routine "f_float" ((x i64) (a f64) (b f64)) -> (i64)
+      (let* ((c f64 (fadd (fsub (fmul a b) (fdiv a (f 2.0))) (fsqrt (f 9.0))))
+             (cf f64 (fma a b c))
+             (d f64 (fadd cf (i64->f64 x)))
+             (f32a f32 (f64->f32 a))
+             (f32b f32 (f64->f32 b))
+             (f32c f32 (f32-fma f32a f32b (f32-add (f32-sub f32a f32b) (f32-mul f32a (f32-div f32b (f64->f32 (f 2.0)))))))
+             (d2 f64 (fadd d (f32->f64 f32c)))
+             (ok b1 (and (f== d2 d2) (f!= d2 (f 0.0)) (f< (f 1.0) (f 2.0))
+                         (f<= (f 1.0) (f 1.0)) (f> (f 2.0) (f 1.0))
+                         (f>= (f 2.0) (f 2.0)) (f-ord d2 d2)))
+             (b64 i64 (f64->bits (bits->f64 (f64->bits d2))))
+             (b32 i32 (f32->bits (bits->f32 (f32->bits f32c)))))
+        (ret (+ (f64->i64 d2) b64 (zext i64 b32) (if ok 1 0)))))
+    (routine "f_bits" ((x i64) (y i64)) -> (i64)
+      (let* ((p i64 (popcnt x))
+             (l i64 (clz x))
+             (tz i64 (ctz x))
+             (sw i32 (bswap32 (trunc i32 x)))
+             (r1 i64 (rotr32 x 7))
+             (r2 i32 (rotr32 sw 5))
+             (mh i64 (mulh x y))
+             (umh i64 (umulh x y))
+             (cy i64 (cycles)))
+        (ret (+ p l tz (zext i64 sw) r1 (zext i64 r2) mh umh cy))))
+    (routine "f_atomics" ((x i64) (y i64)) -> (i64)
+      (let ((p ptr (alloca 64))
+            (acc i64 0)
+            (i i64 0))
+        (store-rel i64 p 0 10)
+        (let ((la i64 (load-acq i64 p 0))
+              (lv i64 (load-vol i64 p 0))
+              (xa i64 (xadd i64 p 0 5))
+              (xx i64 (xchg i64 p 0 20)))
+          (fence)
+          (spin-hint)
+          (while (< i 2)
+            (set! i (+ i 1))
+            (let-mv ((s i64) (ov1 b1)) (add-ovf x y)
+              (let-mv ((d i64) (ov2 b1)) (sub-ovf s y)
+                (let-mv ((m i64) (ov3 b1)) (mul-ovf d y)
+                  (let-mv ((old i64) (ok b1)) (cas i64 p 0 20 30)
+                    (set! acc (+ acc m old (if (and ov1 ov2 ov3 ok) 1 0))))))))
+          (ret (+ acc la lv xa xx)))))
+    (routine "f_clo" ((c val) (a val)) -> (val)
+      (let* ((self val (clo-self))
+             (r val (call-clo c self a)))
+        (tailcall-clo c r)))))
+
+;; Selftest group: lowers the M4b fixture merged with an override group on both targets and checks
+;; verification, routine merging and (arch-id) folding.
+(def- xa-air-rt-selftest-m4b-checks (e7)
+  (let* ((m4b-forms-a (xa-air-rt-selftest-m4b-forms))
+         (m4b-data (list (car m4b-forms-a)))
+         (m4b-r1 (cdr m4b-forms-a))
+         (m4b-r2
+           '((routine "f_arch" () -> (i64)
+               (ret (arch-id)))
+             (routine "f_merged_new" () -> (i64)
+               (ret 77))))
+         (m4b-x64 (xa-air-rt-lower-mod-groups "m4b_test" "x86-64" m4b-data (list m4b-r1 m4b-r2)))
+         (m4b-a64 (xa-air-rt-lower-mod-groups "m4b_test" "aarch64" m4b-data (list m4b-r1 m4b-r2)))
+         (vm4b-x64 (xa-air-verify-mod-opts m4b-x64 t))
+         (vm4b-a64 (xa-air-verify-mod-opts m4b-a64 t))
+         (e8 (if (car vm4b-x64) e7 (cons (cat "m4b x64 verify failed: " (str (nth 1 vm4b-x64))) e7)))
+         (e9 (if (car vm4b-a64) e8 (cons (cat "m4b a64 verify failed: " (str (nth 1 vm4b-a64))) e8)))
+         (arch-x64 (xa-air-rt-find-fn (xa-air-mod-funcs m4b-x64) "f_arch"))
+         (arch-a64 (xa-air-rt-find-fn (xa-air-mod-funcs m4b-a64) "f_arch"))
+         (new-x64 (xa-air-rt-find-fn (xa-air-mod-funcs m4b-x64) "f_merged_new"))
+         (e10 (if (and (equal (xa-list-len (xa-air-mod-funcs m4b-x64)) 7)
+                       (not (null arch-x64))
+                       (not (null arch-a64))
+                       (not (null new-x64))
+                       (equal (xa-air-rt-fn-ret-op arch-x64) (list 'imm-i 0))
+                       (equal (xa-air-rt-fn-ret-op arch-a64) (list 'imm-i 1))
+                       (equal (xa-air-rt-fn-ret-op new-x64) (list 'imm-i 77)))
+                e9
+                (cons "m4b merge/arch-id check failed" e9))))
+    e10))
+
+;; Selftest group: the non-b1 select regression, indexed routine-merge order and target-descriptor (arch-id).
+(def- xa-air-rt-selftest-misc-checks (e10)
+  ;; Regression: (select x 1 0) with non-b1 i64 condition must still fail AIR verification
+  (let* ((bad-sel-mod
+           (xa-air-rt-lower-mod "t_bad_sel"
+             '((routine "f_bad_sel" ((x i64)) -> (i64)
+                 (ret (select x 1 0))))
+             "x86-64"))
+         (vbad-sel (xa-air-verify-mod-opts bad-sel-mod t))
+         (e11 (if (null (car vbad-sel))
+                e10
+                (cons "non-b1 (select x 1 0) unexpectedly passed verification" e10)))
+         (merged (xa-air-rt-merge-routine-groups
+                   '(nil ((routine "b" 1) (routine a 2) "b" nil (routine "b" 3))
+                     ((routine "c" 4) (routine b 5) (extra form) (routine "c" 6))) nil))
+         (e12 (if (equal merged '((routine b 5) (routine a 2) "b" nil (routine "c" 6) (extra form)))
+                e11
+                (cons "indexed runtime merge changed declaration order or override semantics" e11)))
+         ;; (arch-id) follows the ISA of a target descriptor too: AArch64 objects (Apple, Android, aarch64-linux
+         ;; --lib) take the arm64 uapi encodings, x86-64 descriptors keep 0.
+         (e13 (if (and (xa-air-rt-selftest-arch-td-p "aarch64-apple-darwin" 1)
+                       (xa-air-rt-selftest-arch-td-p "aarch64-apple-ios" 1)
+                       (xa-air-rt-selftest-arch-td-p "aarch64-linux-android" 1)
+                       (xa-air-rt-selftest-arch-td-p "aarch64-linux" 1)
+                       (xa-air-rt-selftest-arch-td-p "x86-64-linux-android" 0)
+                       (xa-air-rt-selftest-arch-td-p "x86-64-linux" 0))
+                e12
+                (cons "(arch-id) ignored the ISA of a target descriptor" e12))))
+    e13))
+
+;; Self-test suite verifying M4a core and M4b Alien-S v2 lowering, print/parse roundtrip, noguard GC invariants, and regressions.
+(def xa-air-rt-selftest ()
+  (let* ((m-x64 (xa-air-rt-core-mod "x86-64"))
+         (m-a64 (xa-air-rt-core-mod "aarch64"))
+         (e13 (->> (xa-air-rt-selftest-core-checks m-x64 m-a64)
+                (xa-air-rt-selftest-impl-check)
+                (xa-air-rt-selftest-grow-eqset m-x64 m-a64)
+                (xa-air-rt-selftest-m4b-checks)
+                (xa-air-rt-selftest-misc-checks))))
+    (if (null e13)
+      (list t "xa-air-rt-selftest" (xa-list-len (xa-air-mod-funcs m-x64)))
+      (list nil "xa-air-rt-selftest" (reverse e13)))))
+
+;; vreg: (vec vid name rep-type)
+;; Constructs a virtual register record after normalizing its AIR representation type.
+(def xa-air-ra-mk-vreg (vid name rep-type)
+  (vec vid name (xa-air-ra-norm-rep rep-type)))
+
+;; mblk: (vec bid name cold-p params minsts succs edge-copies handler-p)
+;; Constructs a standard (non-handler) MIR basic block with its instructions stored as a vector.
+(def xa-air-ra-mk-mblk (bid name cold-p params minsts succs edge-copies)
+  (vec bid name cold-p params (xa-air-ra-to-vec minsts) succs edge-copies nil))
+
+;; Constructs a MIR basic block with an explicit catch-handler flag for must-spill enforcement.
+(def xa-air-ra-mk-mblk-h (bid name cold-p handler-p params minsts succs edge-copies)
+  (vec bid name cold-p params (xa-air-ra-to-vec minsts) succs edge-copies (not (null handler-p))))
+
+;; Constructs a MIR basic block whose normal successors `norm-succs` (ascending, a subset of `succs`) are given
+;; explicitly, for hand-built fixtures: `succs` minus `norm-succs` are abnormal catch edges, and slot 9 keeps the
+;; normal successors only when some successor is reached solely by such an edge.
+(def xa-air-ra-mk-mblk-hn (bid name cold-p handler-p params minsts succs norm-succs edge-copies catch-enters)
+  (cond
+    ((not (or (eq norm-succs succs) (xa-air-ra-iset-eq-p norm-succs succs)))
+     (xa-air-ra-mk-mblk-hca bid name cold-p handler-p params minsts succs edge-copies catch-enters norm-succs))
+    (t (xa-air-ra-mk-mblk-hc bid name cold-p handler-p params minsts succs edge-copies catch-enters))))
+
+;; Accessor for whether the function contains any safepoint (forcing a GC-counted frame).
+(def xa-air-ra-mfn-has-safepoint (f) (vec-ref f 4))
+
+;; Computes the linear block order for interval numbering with entry block 0 first and cold/unreachable blocks last.
+(def xa-air-ra-rpo-order (mfn)
+  (let ((blks (vec-ref mfn 3)))
+    (xa-air-ra-rpo-order-cv mfn (xa-air-ra-rpo-cold-vec-loop blks 0 (vec-len blks) nil))))
+
+;; AIR-L remat fixture: `+0.0` and `fmov`-immediate `f64` constants (k of them past the first two) live across two calls.
+(def xa-air-ra-bs-remat-f64-src (k)
+  (cat "(func rm_f64 ((x val) (w f64)) -> (f64) (attrs (effects read write alloc move hp trap div)) "
+       "(block entry ((x val) (w f64)) (= (z0 f64) (l.bitcast (type f64) (i 0))) "
+       "(= (z1 f64) (l.bitcast (type f64) (i 4607182418800017408))) "
+       (xa-air-ra-bs-rf64-defs 0 k "")
+       "(= (r1 val) (call g x)) (= (a0 f64) (l.fadd w z0)) (= (r2 val) (call g r1)) (= (b0 f64) (l.fmul a0 z1)) "
+       (xa-air-ra-bs-rf64-uses 0 k "") "(= (c f64) (l.fadd b" (str k) " z0)) (ret c)))"))
+
+;; Definitions `q<i> = 0.5 * (i + 2)` (exact `fmov` immediates for i < 14) for i in [i, k).
+(def xa-air-ra-bs-rf64-defs (i k acc)
+  (if (fx>= i k)
+    acc
+    (xa-air-ra-bs-rf64-defs (fx+ i 1) k
+      (cat acc "(= (q" (str i) " f64) (l.bitcast (type f64) (i " (str (xa-air-ra-bs-rf64-bits i)) "))) "))))
+
+;; IEEE-754 bits of `0.5 * (i + 2)` for 0 <= i < 14 (1.0 through 7.5).
+(def xa-air-ra-bs-rf64-bits (i)
+  (nth i (list 4607182418800017408 4609434218613702656 4611686018427387904 4612811918334230528 4613937818241073152
+               4615063718147915776 4616189618054758400 4617315517961601024 4617878467915022336 4618441417868443648
+               4619004367821864960 4619567317775286272 4620130267728707584 4620693217682128896)))
+
+;; Uses `b<i+1> = b<i> + q<i>` after the calls for i in [i, k).
+(def xa-air-ra-bs-rf64-uses (i k acc)
+  (if (fx>= i k)
+    acc
+    (xa-air-ra-bs-rf64-uses (fx+ i 1) k
+      (cat acc "(= (b" (str (fx+ i 1)) " f64) (l.fadd b" (str i) " q" (str i) ")) "))))
+
+;; True when no rematerializable `f64` constant of the final function `fn1` (allocation `ra1` of `mfn1`) lives in a
+;; stack slot.
+(def xa-air-ra-bs-rf64-none-left-p (fn1 mfn1 ra1 target)
+  (let ((sc (xa-air-ra-remat-scan-blks (xa-air-fn-blocks fn1) 0 (vec-len (xa-air-fn-blocks fn1))
+              (xa-air-ra-tgt-name target) (map) (map))))
+    (fx= (map-len (xa-air-ra-remat-spilled (vec-ref mfn1 2) 0 (vec-len (vec-ref mfn1 2)) (xa-air-ra-res-loc-map ra1)
+                    (nth 0 sc) (map) (map)))
+         0)))
+
+;; One target's `f64` remat check through the backend allocation `rm` (xa-be-x64-ra-remat / xa-be-a64-ra-remat):
+;; the function was split, the frame is strictly smaller than the unsplit allocation's, the post-RA checker accepts it
+;; and no cheap `f64` constant is left in a stack slot.
+(def xa-air-ra-bs-rf64-ok-p (air-fn mir0 rm target)
+  (let ((ra0 (xa-air-ra-allocate (nth 0 mir0) target))
+        (mfn1 (nth 0 (nth 1 rm)))
+        (ra1 (nth 2 rm)))
+    (and (not (eq (nth 0 rm) air-fn))
+         (fx< (xa-air-ra-res-total-frame-bytes ra1) (xa-air-ra-res-total-frame-bytes ra0))
+         (not (null (car (xa-air-ra-check-result mfn1 target ra1))))
+         (xa-air-ra-bs-rf64-none-left-p (nth 0 rm) mfn1 ra1 target))))
+
+;; Bench-suite group: x86-64 splits `+0.0` across calls before allocation (no callee-saved FP register), AArch64 keeps
+;; the two-constant fixture in callee-saved FP registers (unsplit) and rematerializes the spilled `fmov` immediates of
+;; the 12-constant fixture by the spill-driven retry, both with a clean post-RA check and a smaller frame.
+(def xa-air-ra-bs-remat-f64 (tx64 ta64)
+  (let ((f0 (cdr (xa-air-parse-func (car (xa-std-parse-lisp (xa-air-ra-bs-remat-f64-src 0))))))
+        (f12 (cdr (xa-air-parse-func (car (xa-std-parse-lisp (xa-air-ra-bs-remat-f64-src 12)))))))
+    (and (xa-air-ra-bs-rf64-ok-p f0 (xa-be-x64-build-mir f0 tx64) (xa-be-x64-ra-remat f0 nil t tx64 nil) tx64)
+         (eq (xa-air-ra-remat-presplit f0 ta64) f0)
+         (xa-air-ra-bs-rf64-ok-p f12 (xa-be-a64-build-mir-with-scan f12 ta64 nil)
+           (xa-be-a64-ra-remat f12 nil t ta64 nil) ta64))))
+
+;; AIR-L loop-coalescing fixture 1: four `val` accumulators updated through raw arithmetic and re-tagged with
+;; `l.fix.word`, so every update can stay in its loop parameter's register.
+(def xa-air-ra-bs-lc-src1 ()
+  (cat "(func lc ((n val) (i val) (a val) (b val) (c val)) -> (val) (attrs (effects div)) "
+       "(block entry ((n val) (i val) (a val) (b val) (c val)) (jump hd i a b c)) "
+       "(block hd ((i1 val) (a1 val) (b1 val) (c1 val)) (attrs loop-header) "
+       "(= (li i64) (l.val.bits i1)) (= (ln i64) (l.val.bits n)) (= (k b1) (l.lt li ln)) (br k body ex)) "
+       "(block body () (= (la i64) (l.val.bits a1)) (= (lb i64) (l.val.bits b1)) (= (lc i64) (l.val.bits c1)) "
+       "(= (ni i64) (l.add li (i 8))) (= (na i64) (l.add la li)) (= (nb i64) (l.xor lb (i 16))) "
+       "(= (nc i64) (l.sub lc (i 24))) (= (vc val) (l.fix.word nc) (attr tag0 t)) "
+       "(= (vb val) (l.fix.word nb) (attr tag0 t)) (= (va val) (l.fix.word na) (attr tag0 t)) "
+       "(= (vi val) (l.fix.word ni) (attr tag0 t)) (jump hd vi va vb vc)) "
+       "(block ex () (= (r1 i64) (l.val.bits a1)) (= (r2 i64) (l.val.bits b1)) (= (r3 i64) (l.add r1 r2)) "
+       "(= (r val) (l.fix.word r3)) (ret r)))"))
+
+;; AIR-L loop-coalescing fixture 2: a loop join whose parameter is fed by a hot fast path and two cold runtime calls (both
+;; results in the return register), so the edge weights, not the partner count, steer the parameter to the hot value.
+(def xa-air-ra-bs-lc-src2 ()
+  (cat "(func lj ((n val) (i val) (a val)) -> (val) (attrs (effects read write alloc move hp trap div)) "
+       "(block entry ((n val) (i val) (a val)) (jump hd i a)) "
+       "(block hd ((i1 val) (a1 val)) (attrs loop-header) "
+       "(= (li i64) (l.val.bits i1)) (= (ln i64) (l.val.bits n)) (= (k b1) (l.lt li ln)) (br k body ex)) "
+       "(block body () (= (la i64) (l.val.bits a1)) (= (sh i64) (l.shl la (i 1))) (= (ov b1) (l.lt sh la)) "
+       "(br ov cold1 chk)) "
+       "(block chk () (= (z b1) (l.eq sh (i 0))) (br z cold2 hot)) "
+       "(block hot () (= (vf val) (l.fix.word sh) (attr tag0 t)) (jump join vf)) "
+       "(block cold1 () (attrs cold) (= (vb val) (call.rt (sym rt_i64_to_val) sh)) (jump join vb)) "
+       "(block cold2 () (attrs cold) (= (vc val) (call.rt (sym rt_i64_to_val) la)) (jump join vc)) "
+       "(block join ((p val)) (= (lp i64) (l.val.bits p)) (= (na i64) (l.and lp (i 65528))) "
+       "(= (ni i64) (l.add li (i 8))) (= (va val) (l.fix.word na) (attr tag0 t)) "
+       "(= (vi val) (l.fix.word ni) (attr tag0 t)) (jump hd vi va)) "
+       "(block ex () (ret a1)))"))
+
+;; True when the vregs named `a` and `b` share one register in the backend allocation `rm` (`(air-fn mir-res ra-res)`).
+(def xa-air-ra-bs-lc-same-p (rm a b)
+  (let* ((vmap (nth 1 (nth 1 rm)))
+         (lm (xa-air-ra-res-loc-map (nth 2 rm)))
+         (la (get lm (xa-air-ra-vmap-get vmap a))))
+    (and (stringp la) (equal la (get lm (xa-air-ra-vmap-get vmap b))))))
+
+;; One target's loop-coalescing check of the backend allocation `rm` of a fixture: the post-RA checker accepts it,
+;; the allocator sees the loop, the hot loop blocks need at most `max-movs` register moves and (when `a` is a name) vregs `a` and `b` share a register.
+(def xa-air-ra-bs-lc-ok-p (rm target max-movs a b)
+  (let ((mfn (nth 0 (nth 1 rm)))
+        (res (nth 2 rm)))
+    (and (not (null (car (xa-air-ra-check-result mfn target res))))
+         (not (null (xa-air-ra-loop-depths (xa-air-ra-res-order res) (vec-ref mfn 3))))
+         (fx<= (nth 1 (xa-air-ra-loop-stats-res mfn res (xa-air-ra-ls-fw rm target))) max-movs)
+         (or (null a) (xa-air-ra-bs-lc-same-p rm a b)))))
+
+;; Bench-suite group: the loop accumulators of fixture 1 keep their registers across the backedge (x86-64: only the
+;; induction update, whose old value is still read, moves; AArch64: one move), and the join parameter of fixture 2
+;; shares the hot path's register (the moves go to the cold call edges) on both targets.
+(def xa-air-ra-bs-loop-coalesce (tx64 ta64)
+  (let ((f1 (cdr (xa-air-parse-func (car (xa-std-parse-lisp (xa-air-ra-bs-lc-src1))))))
+        (f2 (cdr (xa-air-parse-func (car (xa-std-parse-lisp (xa-air-ra-bs-lc-src2)))))))
+    (and (xa-air-ra-bs-lc-ok-p (xa-be-x64-ra-remat f1 nil t tx64 nil) tx64 2 nil nil)
+         (xa-air-ra-bs-lc-ok-p (xa-be-a64-ra-remat f1 nil t ta64 nil) ta64 1 nil nil)
+         (xa-air-ra-bs-lc-ok-p (xa-be-x64-ra-remat f2 nil t tx64 nil) tx64 2 "p" "sh")
+         (xa-air-ra-bs-lc-ok-p (xa-be-a64-ra-remat f2 nil t ta64 nil) ta64 4 "p" "sh"))))
+
+;; Loop depth of block `b` under the depth vector `dv` (nil: no loop), 0 for a cold block.
+(def xa-air-ra-ls-depth (blks dv b)
+  (if (or (null dv) (vec-ref (vec-ref blks b) 2)) 0 (i64-vec-ref dv b)))
+
+;; `(total . in-loop)` edge-copy moves of the resolved parallel copies `pcs` (`(bid succ movs)` entries).
+(def xa-air-ra-ls-edge-movs (pcs blks dv tot lp)
+  (if (null pcs)
+    (cons tot lp)
+    (let* ((pc (car pcs))
+           (k (xa-list-len (nth 2 pc)))
+           (in-p (and (fx> (xa-air-ra-ls-depth blks dv (nth 0 pc)) 0) (fx> (xa-air-ra-ls-depth blks dv (nth 1 pc)) 0))))
+      (xa-air-ra-ls-edge-movs (cdr pcs) blks dv (fx+ tot k) (if in-p (fx+ lp k) lp)))))
+
+;; Operands of `opnds` whose vreg lives in a stack slot of `loc-map`, added to `acc`.
+(def xa-air-ra-ls-slot-opnds (opnds loc-map acc)
+  (if (null opnds)
+    acc
+    (xa-air-ra-ls-slot-opnds (cdr opnds) loc-map
+      (if (xa-air-ra-any-slot-p (get loc-map (vec-ref (car opnds) 1))) (fx+ acc 1) acc))))
+
+;; Register moves operand constraints of `opnds` (uses, or defs with uses `uses`) need under `loc-map`: a fixed
+;; register other than the location, or a tied def away from its source.
+(def xa-air-ra-ls-con-movs (opnds uses loc-map acc)
+  (if (null opnds)
+    acc
+    (let* ((o (car opnds))
+           (con (vec-ref o 2))
+           (loc (get loc-map (vec-ref o 1)))
+           (k (cond
+                ((not (pairp con)) 0)
+                ((eq (car con) 'fixed) (if (equal loc (nth 1 con)) 0 1))
+                ((and (eq (car con) 'tied) (numberp (nth 1 con)) (fx< (nth 1 con) (xa-list-len uses)))
+                 (if (equal loc (get loc-map (vec-ref (nth (nth 1 con) uses) 1))) 0 1))
+                (t 0))))
+      (xa-air-ra-ls-con-movs (cdr opnds) uses loc-map (fx+ acc k)))))
+
+;; 1 when the single-def re-typing instruction `mi` (lowered to a register move) moves between two different
+;; locations under `lx` = `#(loc-map fw)`, else 0. An `l.fix.word` counts when `fw` is t (x86-64: two-address, so a
+;; different destination costs a move) or holds its def (AArch64: a proven tag makes it a plain move, else one `and`).
+(def xa-air-ra-ls-copy-mov (mi lx)
+  (let ((op (vec-ref mi 0))
+        (uses (vec-ref mi 1))
+        (defs (vec-ref mi 2))
+        (lm (vec-ref lx 0))
+        (fw (vec-ref lx 1)))
+    (if (and (pairp uses) (null (cdr uses)) (pairp defs) (null (cdr defs))
+             (or (xa-air-ra-copy-op-p op)
+                 (and (equal op "l.fix.word") (or (eq fw t) (and (not (null fw)) (has fw (vec-ref (car defs) 1))))))
+             (not (equal (get lm (vec-ref (car uses) 1)) (get lm (vec-ref (car defs) 1)))))
+      1
+      0)))
+
+;; `(moves . slot-refs)` of the instructions `minsts[i..n)` added to `acc`: constraint and copy moves, and stack-slot
+;; operand references (`lx` as in xa-air-ra-ls-copy-mov).
+(def xa-air-ra-ls-slot-insts (minsts i n lx acc)
+  (if (fx>= i n)
+    acc
+    (let* ((mi (vec-ref minsts i))
+           (uses (vec-ref mi 1))
+           (defs (vec-ref mi 2))
+           (lm (vec-ref lx 0))
+           (mv (fx+ (xa-air-ra-ls-copy-mov mi lx)
+                    (xa-air-ra-ls-con-movs defs uses lm (xa-air-ra-ls-con-movs uses uses lm 0)))))
+      (xa-air-ra-ls-slot-insts minsts (fx+ i 1) n lx
+        (cons (fx+ (car acc) mv)
+              (xa-air-ra-ls-slot-opnds defs lm (xa-air-ra-ls-slot-opnds uses lm (cdr acc))))))))
+
+;; `(moves . slot-refs)` (xa-air-ra-ls-slot-insts) inside the hot loop blocks of `ord`.
+(def xa-air-ra-ls-slot-refs (ord blks dv lx acc)
+  (if (null ord)
+    acc
+    (let ((b (car ord)))
+      (xa-air-ra-ls-slot-refs (cdr ord) blks dv lx
+        (if (fx> (xa-air-ra-ls-depth blks dv b) 0)
+          (let ((mis (vec-ref (vec-ref blks b) 4))) (xa-air-ra-ls-slot-insts mis 0 (vec-len mis) lx acc))
+          acc)))))
+
+;; Execution-weighted move cost of an allocation: every edge-copy move, constraint or copy move and stack-slot operand
+;; reference of `ord`'s blocks times its block's spill weight (xa-air-ra-w-blk-bw), with edge copies `pcs`.
+(def xa-air-ra-ls-wcost (ord blks dv lx pcs acc)
+  (cond
+    ((pairp pcs)
+     (let ((pc (car pcs)))
+       (xa-air-ra-ls-wcost ord blks dv lx (cdr pcs)
+         (fx+ acc (fx* (xa-list-len (nth 2 pc)) (xa-air-ra-w-blk-bw (vec-ref blks (nth 0 pc)) (nth 0 pc) dv))))))
+    ((null ord) acc)
+    (t
+     (let* ((b (car ord))
+            (blk (vec-ref blks b))
+            (mis (vec-ref blk 4))
+            (r (xa-air-ra-ls-slot-insts mis 0 (vec-len mis) lx (cons 0 0))))
+       (xa-air-ra-ls-wcost (cdr ord) blks dv lx nil
+         (fx+ acc (fx* (fx+ (car r) (cdr r)) (xa-air-ra-w-blk-bw blk b dv))))))))
+
+;; Vreg IDs (under the MIR name map `vmap`) of the `l.fix.word` definitions of `insts[i..n)` with a proven tag
+;; (`tag0`), added to `m`.
+(def xa-air-ra-ls-tag0-insts (insts i n vmap m)
+  (if (fx>= i n)
+    m
+    (let* ((ins (vec-ref insts i))
+           (dsts (xa-air-inst-dsts ins))
+           (vid (if (and (equal (str (xa-air-inst-op ins)) "l.fix.word") (pairp dsts)
+                         (xa-be-a64-attr-flag-p (xa-air-inst-attrs ins) "tag0"))
+                  (xa-air-ra-vmap-get vmap (nth 0 (car dsts)))
+                  nil)))
+      (xa-air-ra-ls-tag0-insts insts (fx+ i 1) n vmap (if (numberp vid) (put m vid t) m)))))
+
+;; xa-air-ra-ls-tag0-insts over every block of `blocks` from `b`.
+(def xa-air-ra-ls-tag0 (blocks b vmap m)
+  (if (fx>= b (vec-len blocks))
+    m
+    (let ((insts (xa-air-blk-insts (vec-ref blocks b))))
+      (xa-air-ra-ls-tag0 blocks (fx+ b 1) vmap (xa-air-ra-ls-tag0-insts insts 0 (vec-len insts) vmap m)))))
+
+;; Number of vregs `vregs[i..n)` placed in a stack slot.
+(def xa-air-ra-ls-n-slots (vregs i n loc-map acc)
+  (if (fx>= i n)
+    acc
+    (xa-air-ra-ls-n-slots vregs (fx+ i 1) n loc-map
+      (if (xa-air-ra-any-slot-p (get loc-map (vec-ref (vec-ref vregs i) 0))) (fx+ acc 1) acc))))
+
+;; Statistics `(edge-movs loop-movs loop-slot-refs slots callee-saves frame-bytes wcost)` of allocation `res` of `mfn`
+;; (MIR-level estimates: an instruction may count both a copy and a constraint move, and an operand per reference):
+;; all edge-copy moves; the register moves inside hot loop blocks (their outgoing edge copies, unmet fixed and tied
+;; constraints and re-typing copies between two registers); the stack-slot operand references there (reloads and spill
+;; stores); the stack-slot vregs; the callee-saved registers saved; the frame size; the weighted cost xa-air-ra-ls-wcost
+;; (`fw`: the `l.fix.word` move rule of xa-air-ra-ls-copy-mov).
+(def xa-air-ra-loop-stats-res (mfn res fw)
+  (let* ((blks (vec-ref mfn 3))
+         (vregs (vec-ref mfn 2))
+         (ord (xa-air-ra-res-order res))
+         (dv (xa-air-ra-loop-depths ord blks))
+         (lm (xa-air-ra-res-loc-map res))
+         (lx (vec lm fw))
+         (em (xa-air-ra-ls-edge-movs (xa-air-ra-res-parcopies res) blks dv 0 0))
+         (sr (xa-air-ra-ls-slot-refs ord blks dv lx (cons 0 0))))
+    (list (car em) (fx+ (cdr em) (car sr)) (cdr sr) (xa-air-ra-ls-n-slots vregs 0 (vec-len vregs) lm 0)
+          (fx+ (xa-list-len (xa-air-ra-res-saved-roots res))
+               (fx+ (xa-list-len (xa-air-ra-res-saved-rawsave res)) (xa-list-len (xa-air-ra-res-saved-fpsave res))))
+          (xa-air-ra-res-total-frame-bytes res)
+          (xa-air-ra-ls-wcost ord blks dv lx (xa-air-ra-res-parcopies res) 0))))
+
+;; Per-target statistics of AIR-L function `fn` through the backend rematerializing allocations.
+(def xa-air-ra-loop-stats-fn (fn tx ta)
+  (let ((rx (xa-be-x64-ra-remat fn nil nil tx nil))
+        (ra (xa-be-a64-ra-remat fn nil nil ta nil)))
+    (list (xa-air-fn-name fn)
+          (cons 'x64 (xa-air-ra-loop-stats-res (nth 0 (nth 1 rx)) (nth 2 rx) (xa-air-ra-ls-fw rx tx)))
+          (cons 'a64 (xa-air-ra-loop-stats-res (nth 0 (nth 1 ra)) (nth 2 ra) (xa-air-ra-ls-fw ra ta))))))
+
+;; The `l.fix.word` move rule (xa-air-ra-ls-copy-mov) of the backend allocation `rm` (`(air-fn mir-res ra-res)`) on
+;; `target`: t on x86-64, else the proven-tag definitions of its final function.
+(def xa-air-ra-ls-fw (rm target)
+  (if (equal (xa-air-ra-tgt-name target) "x86-64")
+    t
+    (xa-air-ra-ls-tag0 (xa-air-fn-blocks (nth 0 rm)) 0 (nth 1 (nth 1 rm)) (map))))
+
+;; Statistics of the `func` forms of `forms` whose names do not start with `xa-` (the embedded standard library).
+(def xa-air-ra-loop-stats-forms (forms tx ta acc)
+  (cond
+    ((null forms) (reverse acc))
+    ((and (pairp (car forms)) (equal (xa-air-ident-str (car (car forms))) "func")
+          (not (xa-air-ra-parcopy-starts-with-p (xa-air-ident-str (nth 1 (car forms))) "xa-")))
+     (let ((pr (xa-air-parse-func (car forms))))
+       (xa-air-ra-loop-stats-forms (cdr forms) tx ta
+         (cons (if (car pr)
+                 (xa-air-ra-loop-stats-fn (cdr pr) tx ta)
+                 (list (xa-air-ident-str (nth 1 (car forms))) 'error (cdr pr)))
+               acc))))
+    (t (xa-air-ra-loop-stats-forms (cdr forms) tx ta acc))))
+
+;; `--call xa-air-ra-loop-stats --aln-file-arg <air-l>`: per-function loop allocation statistics of an AIR-L module
+;; dump (`alien --emit-air-l`, or bare `func` forms), one `(name (x64 ...) (a64 ...))` entry each (fields as
+;; xa-air-ra-loop-stats-res), or `(name error msg)` for a function that does not parse.
+(def xa-air-ra-loop-stats (forms)
+  (let ((fs (cond
+              ((and (pairp forms) (pairp (car forms)) (equal (xa-air-ident-str (car (car forms))) "air-module"))
+               (cdr (car forms)))
+              ((pairp forms) forms)
+              (t nil))))
+    (xa-air-ra-loop-stats-forms fs (xa-air-ra-target-x64) (xa-air-ra-target-a64) nil)))
+
+;; Direct unit checks for fused-b1 zeroing, pwf_ ordering, x86-64 l.add const decay, and 32x/0.25x eviction bounds.
+(def xa-air-ra-weight-evict-selftest ()
+  (let* ((m0 (vec (vec "l.add" nil (list (vec 'def 0 'any)) nil 0)
+                  (vec "l.ult" (list (vec 'use 0 'any)) (list (vec 'def 1 'any)) nil 0)
+                  (vec "br" (list (vec 'use 1 'any)) nil nil 0)))
+         (m1 (vec (vec "l.add" (list (vec 'use 0 'any) (vec 'use 2 'any)) (list (vec 'def 3 'any)) nil 0)))
+         (m2 (vec (vec "l.add" (list (vec 'use 2 'any) (vec 'use 2 'any) (vec 'use 2 'any) (vec 'use 2 'any)) nil nil 0)
+                  (vec "l.eq" (list (vec 'use 0 'any)) (list (vec 'def 2 'any)) nil 0)
+                  (vec "br" (list (vec 'use 2 'any)) nil nil 0)))
+         (blks (vec (vec 0 "e" nil nil m0 (list 1) nil nil) (vec 1 "l" nil nil m1 (list 1 2) nil nil)
+                    (vec 2 "x" nil nil m2 nil nil nil)))
+         (vrs (vec (vec 0 "c0" "i64") (vec 1 "b0" "b1") (vec 2 "pwf_0" "b1") (vec 3 "t" "i64")))
+         (wx (xa-air-ra-compute-weights-tgt (list 0 1 2) blks vrs (vec 'ra-target "x86-64")))
+         (wa (xa-air-ra-compute-weights (list 0 1 2) blks vrs))
+         (wm300 (put (map) 0 300)) (wm500 (put (map) 0 500))
+         (e200 (cons 209 (cons (list (cons 10 209)) (vec 0 "i64" 10 209))))
+         (e400 (cons 409 (cons (list (cons 10 409)) (vec 0 "i64" 10 409)))))
+    (list (fx= (i64-vec-ref wx 0) 8) (fx= (i64-vec-ref wa 0) 130)
+          (fx= (i64-vec-ref wx 1) 0) (fx= (i64-vec-ref wa 1) 0) (fx= (i64-vec-ref wx 2) 20)
+          (fx= (xa-air-ra-evict-one-w e200 10 500 10 7876 200 wm300) -1)
+          (fx= (xa-air-ra-evict-one-w e400 10 500 10 7876 200 wm300) 738)
+          (fx= (xa-air-ra-evict-one-w e400 10 500 10 7876 200 wm500) -1)
+          (fx= (xa-air-ra-evict-one-w e400 10 500 10 2000 200 wm300) -1))))
+
+;; Build the final spill map with hole/partner reuse enabled (default x86-64/Wasm32 and selftests).
+(def xa-air-ra-lx-spill-homes (st allow-gc-p) (xa-air-ra-lx-spill-homes-opt st allow-gc-p t))
+
+;; Unit selftest for hole-aware GC spill reuse, GC/raw isolation, copy-class hull guard, cold eviction, and bucket verifier.
+(def xa-air-ra-spill-reuse-selftest ()
+  (let* ((h0 (vec 0 "val" 0 50 nil nil nil nil nil nil nil nil nil nil (list (cons 0 10) (cons 40 50)) nil))
+         (h1 (vec 1 "val" 15 30 nil nil nil nil nil nil nil nil nil nil (list (cons 15 30)) nil))
+         (h2 (vec 2 "i64" 15 30 nil nil nil nil nil nil nil nil nil nil (list (cons 15 30)) nil))
+         (r1 (xa-air-ra-lx-spill-homes (vec (map) nil (list h0 h1 h2) nil 0) t))
+         (c1 (vec 1 "val" 20 30 nil nil nil nil nil nil nil nil nil nil (list (cons 20 30)) 0))
+         (c2 (vec 2 "val" 15 35 nil nil nil nil nil nil nil nil nil nil (list (cons 15 35)) nil))
+         (r2 (xa-air-ra-lx-spill-homes (vec (map) nil (list h0 c1 c2) nil 0) t))
+         (wm90 (put (map) 0 90)) (wm100 (put (map) 0 100))
+         (e-sh (cons 29 (cons (list (cons 10 29)) (vec 0 "i64" 10 29 nil))))
+         (e-lg (cons 209 (cons (list (cons 10 209)) (vec 0 "i64" 10 209 nil))))
+         (e-ptr (cons 29 (cons (list (cons 10 29)) (vec 0 "ptr" 10 29 nil))))
+         (d-sh (xa-air-ra-evict-one-w e-sh 10 500 200 1000 200 wm90))
+         (d-lg (xa-air-ra-evict-one-w e-lg 10 500 200 1000 200 wm90))
+         (d-no (xa-air-ra-evict-one-w e-sh 10 500 200 1000 200 wm100))
+         (d-pt (xa-air-ra-evict-one-w e-ptr 10 500 200 1000 200 wm90))
+         (ov (vec 3 "i64" 35 45 nil nil nil nil nil nil nil nil nil nil (list (cons 35 45)) nil))
+         (tc (vec 4 "i64" 50 60 nil nil nil nil nil nil nil nil nil nil (list (cons 50 60)) nil)))
+    (list (and (fx= (vec-ref r1 1) 1) (fx= (vec-ref r1 2) 1)
+               (equal (get (vec-ref r1 0) 0) (list 'gc-slot 0))
+               (equal (get (vec-ref r1 0) 1) (list 'gc-slot 0))
+               (equal (get (vec-ref r1 0) 2) (list 'raw-slot 0)))
+          (and (fx= (vec-ref r2 1) 2) (fx= (vec-ref r2 2) 0)
+               (equal (get (vec-ref r2 0) 0) (list 'gc-slot 0))
+               (equal (get (vec-ref r2 0) 1) (list 'gc-slot 0))
+               (equal (get (vec-ref r2 0) 2) (list 'gc-slot 1)))
+          (and (fx> d-lg 0) (fx> d-sh d-lg) (fx= d-no -1) (fx= d-pt -1)
+               (null (xa-air-ra-chk-bucket-sorted (list h0 h1) nil '(raw-slot 0) (map) nil nil))
+               (pairp (xa-air-ra-chk-bucket-sorted (list h0 ov) nil '(raw-slot 0) (map) nil nil))
+               (pairp (xa-air-ra-chk-bucket-sorted (list h0 tc) nil '(raw-slot 0) (map) nil nil))
+               (null (xa-air-ra-chk-bucket-sorted (list h0 tc) nil '(raw-slot 0) (put (map) (cons 4 0) t) nil nil))))))
+
+;; Computes per-vreg loop-depth-weighted spill costs (dense vector when vid range allows, else map).
+(def xa-air-ra-compute-weights (order blks vregs)
+  (xa-air-ra-compute-weights-impl order blks vregs nil))
+
+;; Builds the `(ae-pos scrub-locs)` scrub plan for the fast allocator with one exact forward liveness pass per arena exit,
+;; so cold/catch siblings laid out after an exit never suppress its scrubs. All passes share one step budget linear in the
+;; function size (keeping the fallback allocator strictly O(N)); exits left once it runs out use the linear-span check.
+(def xa-air-ra-build-scrub-plan-fast (ae-list blks ord-rem blk-spans ivs loc-map target steps budget acc)
+  (xa-air-ra-build-scrub-plan-fast-cs ae-list blks ord-rem blk-spans ivs loc-map target (map) steps budget acc))
+
+;; Deterministic 50% `val` / 30% `i64` / 10% `f64` / 10% `simd` rep selector for synthetic stress benchmarks.
+(def xa-air-ra-gen-rep-for (idx)
+  (let ((m (fxmod idx 10)))
+    (cond
+      ((fx< m 5) "val")
+      ((fx< m 8) "i64")
+      ((fx= m 8) "f64")
+      (t "simd"))))
+
+;; Synthesizes a block's batch of typed virtual register descriptors for stress testing.
+(def xa-air-ra-gen-blk-vregs (vid count base-idx acc)
+  (if (fx<= count 0)
+    (reverse acc)
+    (let* ((rep (xa-air-ra-gen-rep-for (fx+ base-idx count)))
+           (vr (xa-air-ra-mk-vreg vid (cat "v" (str vid)) rep)))
+      (xa-air-ra-gen-blk-vregs (fx+ vid 1) (fx- count 1) base-idx (cons vr acc)))))
+
+;; Synthesizes mixed GC, call, arithmetic, flag-def, FP, SIMD, and arena enter/exit instructions for one stress block.
+(def xa-air-ra-gen-blk-insts (vids live-val live-i64 live-f64 live-simd bid in-arena acc)
+  (if (null vids)
+    (reverse acc)
+    (let* ((vid (car vids))
+           (rest (cdr vids))
+           (idx (fx+ bid vid))
+           (rep (xa-air-ra-gen-rep-for vid))
+           (is-last (null rest)))
+      (cond
+        ((and in-arena is-last (fx= (fxmod bid 10) 7))
+         (xa-air-ra-gen-blk-insts rest vid live-i64 live-f64 live-simd bid nil
+           (cons (xa-air-ra-mk-minst
+                   "h.arena.exit"
+                   (list (xa-air-ra-mk-use live-val 'any))
+                   (list (xa-air-ra-mk-def vid 'any))
+                   nil 33)
+                 acc)))
+        ((and (not in-arena) (null acc) (fx= (fxmod bid 10) 4))
+         (xa-air-ra-gen-blk-insts rest vid live-i64 live-f64 live-simd bid t
+           (cons (xa-air-ra-mk-minst
+                   "h.cons"
+                   (list (xa-air-ra-mk-use live-val 'any))
+                   (list (xa-air-ra-mk-def vid 'any))
+                   nil 1)
+                 (cons (xa-air-ra-mk-minst "h.arena.enter" nil nil nil 16) acc))))
+        ((equal rep "val")
+         (let ((is-call (fx= (fxmod idx 5) 0))
+               (is-sp (fx= (fxmod idx 3) 0)))
+           (xa-air-ra-gen-blk-insts rest
+             vid
+             live-i64
+             live-f64
+             live-simd
+             bid
+             in-arena
+             (cons
+               (xa-air-ra-mk-minst
+                 (cond
+                   (is-call "call")
+                   (is-sp "h.cons")
+                   (t "h.car"))
+                 (list (xa-air-ra-mk-use live-val 'any))
+                 (list (xa-air-ra-mk-def vid 'any))
+                 nil
+                 (cond
+                   (is-call 3)
+                   (is-sp 1)
+                   (t 0)))
+               acc))))
+        ((equal rep "i64")
+         ;; Emit l.add.ovf only if paired immediately as the last body inst before br (flag-use)
+         (let ((is-fdef (and is-last (fx= (fxmod bid 10) 4))))
+           (xa-air-ra-gen-blk-insts rest live-val vid live-f64 live-simd bid in-arena
+             (cons (xa-air-ra-mk-minst
+                     (if is-fdef "l.add.ovf" "l.add")
+                     (list (xa-air-ra-mk-use live-i64 'any))
+                     (list (xa-air-ra-mk-def vid 'any))
+                     nil
+                     (if is-fdef 4 0))
+                   acc))))
+        ((equal rep "f64")
+         (xa-air-ra-gen-blk-insts rest live-val live-i64 vid live-simd bid in-arena
+           (cons (xa-air-ra-mk-minst
+                   "l.fadd"
+                   (list (xa-air-ra-mk-use live-f64 'fp))
+                   (list (xa-air-ra-mk-def vid 'fp))
+                   nil 0)
+                 acc)))
+        (t
+         (xa-air-ra-gen-blk-insts rest live-val live-i64 live-f64 vid bid in-arena
+           (cons (xa-air-ra-mk-minst
+                   "v.add"
+                   (list (xa-air-ra-mk-use live-simd 'fp))
+                   (list (xa-air-ra-mk-def vid 'fp))
+                   nil 0)
+                 acc)))))))
+
+;; Generates a contiguous list of sequential vreg IDs for stress-block parameters or body defs.
+(def xa-air-ra-gen-vid-list ((start i64) (cnt i64) (acc xa-air-ra-iset)) -> xa-air-ra-iset
+  (if (fx<= cnt 0) (reverse acc) (xa-air-ra-gen-vid-list (fx+ start 1) (fx- cnt 1) (cons start acc))))
+
+;; Constructs a cyclic CFG with loops, diamonds, cold blocks, arena regions, and swapping edge copies for stress testing.
+(def xa-air-ra-gen-stress-loop (bid n-blks vpb next-vid live-val live-i64 live-f64 live-simd vreg-acc blk-acc)
+  (if (fx>= bid n-blks)
+    (xa-air-ra-mk-mfn
+      "stress_fn"
+      (xa-air-list-to-vec (reverse vreg-acc))
+      (xa-air-list-to-vec (reverse blk-acc))
+      t nil nil)
+    (let* ((is-entry (fx= bid 0))
+           (rem-blks (fx- n-blks bid))
+           (mod10 (fxmod bid 10))
+           (is-loop-hdr (and (not is-entry) (fx= mod10 2) (fx>= rem-blks 3)))
+           (is-loop-body (and (not is-entry) (fx= mod10 3) (fx>= bid 3)))
+           (is-diamond-split (and (not is-entry) (fx= mod10 4) (fx>= rem-blks 4)))
+           (is-diamond-join (and (not is-entry) (fx= mod10 7)))
+           (is-cold (and (not is-entry) (fx= mod10 9) (fx< (fx+ bid 1) n-blks)))
+           (n-params
+             (cond
+               (is-entry 4)
+               ((or is-loop-hdr is-diamond-join) 2)
+               (t 0)))
+           (n-body (xa-air-ra-max2 2 (fx- vpb n-params)))
+           (pvids (xa-air-ra-gen-vid-list next-vid n-params nil))
+           (bvids (xa-air-ra-gen-vid-list (fx+ next-vid n-params) n-body nil))
+           (p-vregs
+             (cond
+               (is-entry
+                (list (xa-air-ra-mk-vreg (nth 0 pvids) "p_val" "val")
+                      (xa-air-ra-mk-vreg (nth 1 pvids) "p_i64" "i64")
+                      (xa-air-ra-mk-vreg (nth 2 pvids) "p_f64" "f64")
+                      (xa-air-ra-mk-vreg (nth 3 pvids) "p_simd" "simd")))
+               ((fx= n-params 2)
+                (list (xa-air-ra-mk-vreg (nth 0 pvids) (cat "p" (str (nth 0 pvids))) "val")
+                      (xa-air-ra-mk-vreg (nth 1 pvids) (cat "p" (str (nth 1 pvids))) "val")))
+               (t nil)))
+           (b-vregs (xa-air-ra-gen-blk-vregs (fx+ next-vid n-params) n-body bid nil))
+           (lv0
+             (cond
+               (is-entry (nth 0 pvids))
+               ((fx= n-params 2) (nth 0 pvids))
+               (t live-val)))
+           (li0 (if is-entry (nth 1 pvids) live-i64))
+           (lf0 (if is-entry (nth 2 pvids) live-f64))
+           (ls0 (if is-entry (nth 3 pvids) live-simd))
+           (in-arena0 (fx= mod10 7))
+           (body-insts (xa-air-ra-gen-blk-insts bvids lv0 li0 lf0 ls0 bid in-arena0 nil))
+           (last-bvid (nth (fx- n-body 1) bvids))
+           (ret-inst (if (fx= (fx+ bid 1) n-blks)
+                       (list (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use lv0 'any)) nil nil 0))
+                       (list (xa-air-ra-mk-minst
+                               (if is-diamond-split "br" "jump")
+                               (list (xa-air-ra-mk-use last-bvid 'any))
+                               nil nil (if is-diamond-split 8 0)))))
+           (minsts (xa-append-fast body-insts ret-inst))
+           (next-bid (fx+ bid 1))
+           (succs
+             (cond
+               ((fx= next-bid n-blks) nil)
+               (is-loop-body (list (fx- bid 1) next-bid))
+               (is-diamond-split (list next-bid (fx+ bid 2)))
+               ((and (fx= mod10 5) (fx< (fx+ bid 2) n-blks)) (list (fx+ bid 2)))
+               (t (list next-bid))))
+           (ecs
+             (cond
+               (is-loop-body
+                (let* ((hdr-p0 (fx- next-vid vpb))
+                       (hdr-p1 (fx+ hdr-p0 1)))
+                  (list (list (fx- bid 1) (list (cons hdr-p0 hdr-p1) (cons hdr-p1 hdr-p0))))))
+               ((and (fx= (fxmod next-bid 10) 2) (fx<= (fx+ next-bid 3) n-blks))
+                (let* ((np0 (fx+ next-vid (fx+ n-params n-body)))
+                       (np1 (fx+ np0 1)))
+                  (list (list next-bid (list (cons np0 lv0) (cons np1 lv0))))))
+               ((and (fx= (fxmod next-bid 10) 7) (fx< next-bid n-blks))
+                (let* ((np0 (fx+ next-vid (fx+ n-params n-body)))
+                       (np1 (fx+ np0 1)))
+                  (list (list next-bid (list (cons np0 lv0) (cons np1 lv0))))))
+               ((and (fx= mod10 5) (fx< (fx+ bid 2) n-blks) (fx= (fxmod (fx+ bid 2) 10) 7))
+                (let* ((np0 (fx+ next-vid (fx+ n-params (fx+ n-body vpb))))
+                       (np1 (fx+ np0 1)))
+                  (list (list (fx+ bid 2) (list (cons np0 lv0) (cons np1 lv0))))))
+               (t nil)))
+           (blk (xa-air-ra-mk-mblk bid (cat "b" (str bid)) is-cold pvids minsts succs ecs))
+           (vreg-acc1 (xa-rev-prepend b-vregs (xa-rev-prepend p-vregs vreg-acc))))
+      (xa-air-ra-gen-stress-loop
+        (fx+ bid 1) n-blks vpb (fx+ next-vid (fx+ n-params n-body))
+        lv0 li0 lf0 ls0 vreg-acc1 (cons blk blk-acc)))))
+
+;; Builds a parameterized synthetic MIR stress function (minimum 6 blocks, 4 vregs/block) for benchmarking and verification.
+(def xa-air-ra-gen-stress-mfn (n-blks vregs-per-blk)
+  (let ((nb (xa-air-ra-max2 6 n-blks))
+        (vpb (xa-air-ra-max2 4 vregs-per-blk)))
+    (xa-air-ra-gen-stress-loop 0 nb vpb 0 0 1 2 3 nil nil)))
+
+;; Pure benchmark runner & self-test suite (covers all 12 audit fixes!)
+;; Sums the total sequentialized moves emitted across all resolved CFG edge parallel copies for benchmark stats.
+(def xa-air-ra-count-parcopy-movs (pcs acc)
+  (if (null pcs)
+    acc
+    (xa-air-ra-count-parcopy-movs (cdr pcs) (fx+ acc (xa-list-len (nth 2 (car pcs)))))))
+
+;; `v[i] = l.val.bits v[i-1]` for i in [i, n] (the copy chain of xa-air-ra-cc-chain-mfn), in order.
+(def xa-air-ra-cc-chain-insts (i n acc)
+  (if (fx> i n)
+    (reverse acc)
+    (xa-air-ra-cc-chain-insts (fx+ i 1) n
+      (cons (xa-air-ra-mk-minst "l.val.bits" (list (xa-air-ra-mk-use (fx- i 1) 'any)) (list (xa-air-ra-mk-def i 'any)) nil 0)
+            acc))))
+
+;; Vregs `0..n` of the copy-chain test function.
+(def xa-air-ra-cc-chain-vregs (i n acc)
+  (if (fx> i n)
+    (reverse acc)
+    (xa-air-ra-cc-chain-vregs (fx+ i 1) n (cons (xa-air-ra-mk-vreg i (cat "c" (number-to-string i)) "i64") acc))))
+
+;; Two-block function whose entry chains `n` pure copies off parameter 0 (each copy's class root lies one hop further
+;; away), the exit returning the last copy and the parameter: copy classes deeper than 64 hops must fall back to
+;; singletons in both the allocator and the checker.
+(def xa-air-ra-cc-chain-mfn (n)
+  (xa-air-ra-mk-mfn "cc_chain"
+    (xa-air-list-to-vec (xa-air-ra-cc-chain-vregs 0 n nil))
+    (xa-air-list-to-vec
+      (list (xa-air-ra-mk-mblk 0 "entry" nil (list 0)
+              (xa-air-list-to-vec (xa-append-fast (xa-air-ra-cc-chain-insts 1 n nil)
+                                    (list (xa-air-ra-mk-minst "jump" nil nil nil 0))))
+              (list 1) nil)
+            (xa-air-ra-mk-mblk 1 "exit" nil nil
+              (xa-air-list-to-vec
+                (list (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use n 'any) (xa-air-ra-mk-use 0 'any)) nil nil 0)))
+              nil nil)))
+    nil nil nil))
+
+;; True when the full allocation of the `n`-copy chain passes the checker on `target`.
+(def xa-air-ra-cc-chain-ok-p (n target)
+  (let ((mfn (xa-air-ra-cc-chain-mfn n)))
+    (not (null (nth 0 (xa-air-ra-check-result mfn target (xa-air-ra-allocate mfn target)))))))
+
+;; Compare both root walkers directly so the test cannot take the sparse dispatch in both arms.
+(def- xa-air-ra-ccd-parity-p (cand ds defs n expected)
+  (let* ((dense (xa-air-ra-sort-car (xa-air-ra-ccd-dense-roots cand ds defs n)))
+         (sparse-cnt (xa-air-ra-cc-count-list defs (xa-air-ra-cc-want ds cand (map))))
+         (sparse (xa-air-ra-sort-car (xa-air-ra-cc-roots-loop ds cand sparse-cnt nil))))
+    (and (equal dense sparse) (equal dense expected))))
+
+;; Build a chain rooted at 0. The 64th copy qualifies and the 65th must not get a root event.
+(def- xa-air-ra-ccd-test-chain ((d i64) cand ds expected)
+  (if (fx= d 0)
+    (xa-air-ra-ccd-parity-p cand ds (cons 0 ds) 66 expected)
+    (xa-air-ra-ccd-test-chain (fx- d 1) (put cand d (fx- d 1)) (cons d ds)
+      (if (fx<= d 64) (cons (cons d 0) expected) expected))))
+
+;; Exercise the hop boundary, a cycle, and links with redefined or missing sources.
+(def- xa-air-ra-ccd-test-p ()
+  (and (xa-air-ra-ccd-test-chain 65 (map) nil nil)
+       (xa-air-ra-ccd-parity-p (map 0 1 1 2 2 3 3 4 4 5 6 7 7 6 8 9)
+         '(0 1 2 3 4 6 7 8) '(0 1 2 3 4 5 5 6 7 8) 10 '((0 . 4) (1 . 4) (2 . 4) (3 . 4)))))
+
+;; Runs and verifies both `allocate` and `allocate-fast` on a MIR function and returns pass flags and frame metrics.
+(def xa-air-ra-bench-run (mfn target)
+  (let* ((r-full (xa-air-ra-allocate mfn target))
+         (c-full (xa-air-ra-check-result mfn target r-full))
+         (r-fast (xa-air-ra-allocate-fast mfn target))
+         (c-fast (xa-air-ra-check-result mfn target r-fast)))
+    (list
+      (nth 0 c-full)
+      (nth 0 c-fast)
+      (vec-len (vec-ref mfn 2))
+      (vec-len (vec-ref mfn 3))
+      (xa-air-ra-res-n-gc-slots r-full)
+      (xa-air-ra-res-n-gc-slots r-fast)
+      (xa-air-ra-res-raw-bytes r-full)
+      (xa-air-ra-count-parcopy-movs (xa-air-ra-res-parcopies r-full) 0)
+      (nth 1 c-full)
+      (nth 1 c-fast))))
+
+;; Executes a resolved sequential move list against a symbolic register/slot environment for parallel-copy testing.
+(def xa-air-ra-sim-parcopy-apply (movs env)
+  (if (null movs)
+    env
+    (let* ((m (car movs))
+           (dst (nth 1 m))
+           (src (nth 2 m))
+           (val (if (has env src) (get env src) src)))
+      (xa-air-ra-sim-parcopy-apply (cdr movs) (put env dst val)))))
+
+;; Populates distinct symbolic initial values for every location referenced by a parallel-copy test case.
+(def xa-air-ra-sim-init-env (copies env)
+  (if (null copies)
+    env
+    (let* ((p (car copies))
+           (d (car p))
+           (s (cdr p))
+           (e1 (if (has env d) env (put env d (cat "V_" (format-sexp d)))))
+           (e2 (if (has e1 s) e1 (put e1 s (cat "V_" (format-sexp s))))))
+      (xa-air-ra-sim-init-env (cdr copies) e2))))
+
+;; Checks that each parallel-copy destination ends up holding the exact initial symbolic value of its source.
+(def xa-air-ra-sim-verify-copies (copies init-env end-env)
+  (if (null copies)
+    t
+    (let* ((p (car copies))
+           (d (car p))
+           (s (cdr p))
+           (want (get init-env s))
+           (got (get end-env d)))
+      (if (equal want got)
+        (xa-air-ra-sim-verify-copies (cdr copies) init-env end-env)
+        nil))))
+
+;; Predicate asserting that a simulated parallel-copy move sequence contains no direct slot-to-slot moves.
+(def xa-air-ra-sim-no-mem2mem (movs)
+  (cond
+    ((null movs) t)
+    ((and (pairp (car movs)) (eq (car (car movs)) 'mov)
+          (xa-air-ra-parcopy-slot-p (nth 1 (car movs)))
+          (xa-air-ra-parcopy-slot-p (nth 2 (car movs))))
+     nil)
+    (t (xa-air-ra-sim-no-mem2mem (cdr movs)))))
+
+;; End-to-end oracle testing `xa-air-ra-resolve-parcopy` for error-free, mem-to-mem-free semantic equivalence.
+(def xa-air-ra-sim-parcopy-check-p (copies tmp-reg)
+  (let ((movs (xa-air-ra-resolve-parcopy copies tmp-reg)))
+    (if (and (pairp movs) (eq (car movs) 'err))
+      nil
+      (let* ((init-env (xa-air-ra-sim-init-env copies (map)))
+             (end-env (xa-air-ra-sim-parcopy-apply movs init-env)))
+        (and (xa-air-ra-sim-no-mem2mem movs)
+             (xa-air-ra-sim-verify-copies copies init-env end-env))))))
+
+;; Reuses a spill home for disjoint intervals but not for a touching interval; traced and raw homes never alias.
+(def xa-air-ra-spill-homes-test ()
+  (let* ((gc0 (vec 0 "val" 0 2))
+         (raw0 (vec 1 "i64" 1 2))
+         (gc1 (vec 2 "val" 2 4))
+         (gc2 (vec 3 "val" 3 4))
+         (simd0 (vec 4 "simd" 3 4))
+         (st (vec (map) nil (list gc1 simd0 gc2 raw0 gc0) nil 0))
+         (homes (xa-air-ra-lx-spill-homes st t))
+         (locs (vec-ref homes 0)))
+    (and (fx= (vec-ref homes 1) 2) (fx= (vec-ref homes 2) 1)
+         (fx= (get (vec-ref homes 3) 0) 16)
+         (equal (get locs 0) (get locs 3))
+         (not (equal (get locs 0) (get locs 2)))
+         (equal (get locs 1) (get locs 4))
+         (not (equal (get locs 0) (get locs 1))))))
+
+;; Builds a synthetic `nv`-vreg 3-block diamond/loop MIR function to verify multi-word bitmask liveness equals general.
+(def xa-air-ra-mk-liv-test-vregs (i nv acc)
+  (if (fx>= i nv)
+    (xa-air-list-to-vec (reverse acc))
+    (xa-air-ra-mk-liv-test-vregs (fx+ i 1) nv (cons (xa-air-ra-mk-vreg i (cat "v" (str i)) "i64") acc))))
+
+;; Verifies `xa-air-ra-liveness` matches `xa-air-ra-liveness-general` identically for `nv` vregs (covering 120- and 240-bit paths).
+(def xa-air-ra-liv-multi-ok-p (nv)
+  (let* ((hi (fx- nv 1))
+         (mid (fx/ nv 2))
+         (b0 (xa-air-ra-mk-mblk 0 "entry" nil (list 0)
+               (xa-air-list-to-vec
+                 (list (xa-air-ra-mk-minst "l.add" (list (xa-air-ra-mk-use 0 'any)) (list (xa-air-ra-mk-def mid 'any)) nil 0)
+                       (xa-air-ra-mk-minst "br" (list (xa-air-ra-mk-use mid 'any)) nil nil 0)))
+               (list 1 2) nil))
+         (b1 (xa-air-ra-mk-mblk 1 "loop" nil (list 1)
+               (xa-air-list-to-vec
+                 (list (xa-air-ra-mk-minst "l.add" (list (xa-air-ra-mk-use 1 'any) (xa-air-ra-mk-use mid 'any))
+                         (list (xa-air-ra-mk-def hi 'any)) nil 0)
+                       (xa-air-ra-mk-minst "br" (list (xa-air-ra-mk-use hi 'any)) nil nil 0)))
+               (list 1 2) (list (list 1 (list (cons 1 hi))))))
+         (b2 (xa-air-ra-mk-mblk 2 "done" nil nil
+               (xa-air-list-to-vec
+                 (list (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 0 'any) (xa-air-ra-mk-use hi 'any)) nil nil 0)))
+               nil nil))
+         (mfn (xa-air-ra-mk-mfn "liv_multi" (xa-air-ra-mk-liv-test-vregs 0 nv nil) (vec b0 b1 b2) nil nil nil))
+         (ord (list 0 1 2))
+         (lbm (xa-air-ra-liveness mfn ord 0))
+         (lgn (xa-air-ra-liveness-general mfn ord 0)))
+    (and (equal (nth 0 lbm) (nth 0 lgn)) (equal (nth 1 lbm) (nth 1 lgn)))))
+
+;; A clobber-only point inside a range is still interesting even when it clobbers only a reserved register.
+(def xa-air-ra-compact-crossing-test (target)
+  (let* ((clobs (list (cons 2 (xa-air-ra-tgt-reserved target))))
+         (xpc (xa-air-ra-xp-context nil nil clobs nil))
+         (xq (xa-air-ra-xq-context xpc (xa-air-ra-build-clob-map target nil nil clobs) target 4))
+         (next (vec-ref xq 5))
+         (kinds (vec-ref xq 2))
+         (masks (vec-ref xq 3)))
+    (and (equal (xa-air-ra-xq-ranges (list (cons 0 4)) next kinds masks 0 0) (cons 8 0))
+         (null (xa-air-ra-xq-ranges (list (cons 2 4)) next kinds masks 0 0)))))
+
+;; The `(ae-pos res-vids closing-rid)` descriptor of the arena exit that closes region `rid`, for self-tests.
+(def xa-air-ra-ae-with-rid (aes rid)
+  (cond
+    ((null aes) nil)
+    ((equal (nth 2 (car aes)) rid) (car aes))
+    (t (xa-air-ra-ae-with-rid (cdr aes) rid))))
+
+;; True when the scrub plan of arena exit `ae` covers the allocated location of every vreg id in `vids`, which is
+;; how a self-test asserts that a dead arena-born root is actually zeroed before the region is rewound.
+(def xa-air-ra-ae-scrubs-p (res ae vids)
+  (let ((entry (xa-air-ra-chk-ae-find (nth 0 ae) (xa-air-ra-res-scrub-plan res))))
+    (if (null entry)
+      nil
+      (xa-air-ra-ae-scrubs-locs-p (xa-air-ra-res-loc-map res) (nth 1 entry) vids))))
+
+;; Tail-recursive membership half of the arena-exit scrub assertion over a vreg id list.
+(def xa-air-ra-ae-scrubs-locs-p (loc-map locs vids)
+  (cond
+    ((null vids) t)
+    ((null (get loc-map (car vids))) nil)
+    ((not (xa-air-ra-in-list-p (get loc-map (car vids)) locs)) nil)
+    (t (xa-air-ra-ae-scrubs-locs-p loc-map locs (cdr vids)))))
+
+;; The cold handler block `hnd` (id `bid`) of the arena-edge fixtures, jumping to block `succ`.
+(def xa-air-ra-arena-edge-hnd (bid succ)
+  (xa-air-ra-mk-mblk-h bid "hnd" t t nil (list (xa-air-ra-mk-minst "jump" nil nil nil 0)) (list succ) nil))
+
+;; The returning exit block (id `bid`) of the arena-edge fixtures.
+(def xa-air-ra-arena-edge-ret (bid)
+  (xa-air-ra-mk-mblk bid "exit" nil nil (list (xa-air-ra-mk-minst "ret" nil nil nil 0)) nil nil))
+
+;; An arena-edge fixture `(mfn . blamed-block)` over `blocks`, with two spare val vregs.
+(def xa-air-ra-arena-edge-mfn (nm blocks blame)
+  (cons (xa-air-ra-mk-mfn nm (xa-air-list-to-vec (list (xa-air-ra-mk-vreg 0 "ev0" "val") (xa-air-ra-mk-vreg 1 "ev1" "val")))
+          (xa-air-list-to-vec blocks) t t nil)
+        blame))
+
+;; Hand-built MIR functions probing which edges into a snapshot-seeded handler `hnd` the region checks compare, as
+;; `(mfn . blamed-block)` (nil: accepted); each block lists its normal successors, the rest of its successors being
+;; abnormal catch edges. `"diamond"` and `"loop"` jump into `hnd` normally (one arm, one back edge) after its frame
+;; closed, `"open"` jumps in from inside the frame from a block with no call, `"reenter"` unwinds to `hnd` and then
+;; jumps there after closing the frame and opening a region, `"unreached"` merges two stacks into a handler only an
+;; unreachable `h.catch.enter` names, and `"m3"` / `"m4"` jump into `hnd` from inside its own open frame after
+;; opening a region (with and without a call). Accepted: `"closed"` unwinds from a block that closes the frame with
+;; the handler's stack restored, `"m1"` opens a region around the whole frame in one block, and `"m2"` opens a region
+;; after closing the frame, so each unwind edge's block exit stack differs from the handler's snapshot.
+(def xa-air-ra-arena-edge-fixture (which)
+  (let* ((ce (xa-air-ra-mk-minst "h.catch.enter" nil nil nil 65))
+         (cx (xa-air-ra-mk-minst "h.catch.exit" nil nil nil 129))
+         (ae (xa-air-ra-mk-minst "h.arena.enter" nil nil nil 16))
+         (ax (xa-air-ra-mk-minst "h.arena.exit" nil nil nil 33))
+         (call (xa-air-ra-mk-minst "call" nil nil nil 3))
+         (jmp (xa-air-ra-mk-minst "jump" nil nil nil 0))
+         (br (xa-air-ra-mk-minst "br" nil nil nil 0)))
+    (cond
+      ((equal which "diamond")
+       (xa-air-ra-arena-edge-mfn "arena_edge_diamond"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil (list ce call cx br) (list 1 2 3) (list 1 2) nil (list (cons 0 3)))
+               (xa-air-ra-mk-mblk 1 "left" nil nil (list ae jmp) (list 3) nil)
+               (xa-air-ra-mk-mblk 2 "right" nil nil (list jmp) (list 4) nil)
+               (xa-air-ra-arena-edge-hnd 3 4)
+               (xa-air-ra-arena-edge-ret 4))
+         3))
+      ((equal which "loop")
+       (xa-air-ra-arena-edge-mfn "arena_edge_loop"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil (list ce call cx jmp) (list 1 2) (list 2) nil (list (cons 0 1)))
+               (xa-air-ra-arena-edge-hnd 1 2)
+               (xa-air-ra-mk-mblk 2 "body" nil nil (list ae call br) (list 1 3) nil)
+               (xa-air-ra-arena-edge-ret 3))
+         1))
+      ((equal which "open")
+       (xa-air-ra-arena-edge-mfn "arena_edge_open"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil (list ce br) (list 1 2 3) (list 1 2) nil (list (cons 0 3)))
+               (xa-air-ra-mk-mblk 1 "left" nil nil (list ae jmp) (list 3) nil)
+               (xa-air-ra-mk-mblk 2 "right" nil nil (list cx jmp) (list 4) nil)
+               (xa-air-ra-arena-edge-hnd 3 4)
+               (xa-air-ra-arena-edge-ret 4))
+         3))
+      ((equal which "reenter")
+       (xa-air-ra-arena-edge-mfn "arena_edge_reenter"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil (list ce call cx ae jmp) (list 1) (list 1) nil (list (cons 0 1)))
+               (xa-air-ra-arena-edge-hnd 1 2)
+               (xa-air-ra-arena-edge-ret 2))
+         1))
+      ((equal which "unreached")
+       (xa-air-ra-arena-edge-mfn "arena_edge_unreached"
+         (list (xa-air-ra-mk-mblk 0 "entry" nil nil (list br) (list 1 2) nil)
+               (xa-air-ra-mk-mblk 1 "left" nil nil (list ae jmp) (list 3) nil)
+               (xa-air-ra-mk-mblk 2 "right" nil nil (list jmp) (list 3) nil)
+               (xa-air-ra-mk-mblk-h 3 "hnd" t t nil (list (xa-air-ra-mk-minst "ret" nil nil nil 0)) nil nil)
+               (xa-air-ra-mk-mblk-hn 4 "dead" nil nil nil (list ce jmp) (list 3) (list 3) nil (list (cons 0 3))))
+         3))
+      ((equal which "m3")
+       (xa-air-ra-arena-edge-mfn "arena_edge_m3"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil (list ce ae call jmp) (list 1) (list 1) nil (list (cons 0 1)))
+               (xa-air-ra-arena-edge-hnd 1 2)
+               (xa-air-ra-arena-edge-ret 2))
+         1))
+      ((equal which "m4")
+       (xa-air-ra-arena-edge-mfn "arena_edge_m4"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil (list ce ae jmp) (list 1) (list 1) nil (list (cons 0 1)))
+               (xa-air-ra-arena-edge-hnd 1 2)
+               (xa-air-ra-arena-edge-ret 2))
+         1))
+      ((equal which "m1")
+       (xa-air-ra-arena-edge-mfn "arena_edge_m1"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil (list ae ce call cx ax jmp) (list 1 2) (list 2) nil (list (cons 1 1)))
+               (xa-air-ra-mk-mblk-h 1 "hnd" t t nil (list ax jmp) (list 2) nil)
+               (xa-air-ra-arena-edge-ret 2))
+         nil))
+      ((equal which "m2")
+       (xa-air-ra-arena-edge-mfn "arena_edge_m2"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil (list ce call cx ae jmp) (list 1 2) (list 2) nil (list (cons 0 1)))
+               (xa-air-ra-arena-edge-hnd 1 3)
+               (xa-air-ra-mk-mblk 2 "b1" nil nil (list ax jmp) (list 3) nil)
+               (xa-air-ra-arena-edge-ret 3))
+         nil))
+      (t
+       (xa-air-ra-arena-edge-mfn "arena_edge_closed"
+         (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil
+                 (list ce ae
+                       (xa-air-ra-mk-minst "call" nil (list (xa-air-ra-mk-def 0 'any)) nil 3)
+                       (xa-air-ra-mk-minst "h.arena.exit" (list (xa-air-ra-mk-use 0 'any))
+                         (list (xa-air-ra-mk-def 1 'any)) nil 33)
+                       cx jmp)
+                 (list 1 2) (list 2) nil (list (cons 0 1)))
+               (xa-air-ra-arena-edge-hnd 1 2)
+               (xa-air-ra-mk-mblk 2 "join" nil nil (list (xa-air-ra-mk-minst "ret" nil nil nil 0)) nil nil))
+         nil)))))
+
+;; AIR source of arena-edge shape `which` (`"m1"` .. `"m4"` of xa-air-ra-arena-edge-fixture, and `"m5"`: a block
+;; inside the handler's open frame, with no catch edge of its own, opening a region and jumping into the handler) for
+;; the AIR-to-MIR bridge and the backend MIR builders, which derive each block's exact normal successors themselves.
+(def xa-air-ra-arena-edge-air (which)
+  (let ((hd "(func f ((x val)) -> (val) (attrs (effects alloc move hp trap) (caps)) (block entry ((x val)) ")
+        (tl " (block hnd () (attrs handler) (jump join)) (block join () (ret x)))"))
+    (cond
+      ((equal which "m1")
+       (cat hd "(h.arena.enter) (h.catch.enter (blk hnd)) (= (y val) (call.clo x)) (h.catch.exit)"
+         " (= (z val) (h.arena.exit y)) (jump join))"
+         " (block hnd () (attrs handler) (= (w val) (h.arena.exit x)) (jump join)) (block join () (ret x)))"))
+      ((equal which "m2")
+       (cat hd "(h.catch.enter (blk hnd)) (= (y val) (call.clo x)) (h.catch.exit) (h.arena.enter) (jump b1))"
+         " (block b1 () (= (z val) (h.arena.exit x)) (jump join))" tl))
+      ((equal which "m3")
+       (cat hd "(h.catch.enter (blk hnd)) (h.arena.enter) (= (y val) (call.clo x)) (jump hnd))" tl))
+      ((equal which "m5")
+       (cat hd "(h.catch.enter (blk hnd)) (jump b1)) (block b1 () (h.arena.enter) (jump hnd))" tl))
+      (t (cat hd "(h.catch.enter (blk hnd)) (h.arena.enter) (jump hnd))" tl)))))
+
+;; Allocates fixture `which` of xa-air-ra-arena-edge-fixture (prefix `fast-`: the fast allocator, `a64-`: AArch64,
+;; `air-`: the AIR form of xa-air-ra-arena-edge-air through the AIR-to-MIR bridge, else linear scan for x86-64) and
+;; returns the post-RA checker's `(ok-p errs)`; a fixture whose regions disagree raises the allocator's ambiguous
+;; arena-CFG refusal instead, which a regression test observes through `--call`.
+(def xa-air-ra-arena-edge-refusal (which)
+  (let* ((fast-p (and (fx> (len which) 5) (string-eq-at which 0 "fast-")))
+         (a64-p (and (fx> (len which) 4) (string-eq-at which 0 "a64-")))
+         (n0 (cond (fast-p (sub which 5 (len which))) (a64-p (sub which 4 (len which))) (t which)))
+         (air-p (and (fx> (len n0) 4) (string-eq-at n0 0 "air-")))
+         (name (if air-p (sub n0 4 (len n0)) n0))
+         (tgt (if a64-p (xa-air-ra-target-a64) (xa-air-ra-target-x64)))
+         (mfn (if air-p
+                (xa-air-ra-from-air-fn (cdr (xa-air-parse-func (car (xa-std-parse-lisp (xa-air-ra-arena-edge-air name)))))
+                  tgt)
+                (car (xa-air-ra-arena-edge-fixture name))))
+         (res (if fast-p (xa-air-ra-allocate-fast mfn tgt) (xa-air-ra-allocate mfn tgt))))
+    (xa-air-ra-check-result mfn tgt res)))
+
+;; The block the region probe blames for AIR arena-edge shape `which` (xa-air-ra-arena-edge-air) built by the
+;; AIR-to-MIR bridge for `target`, or nil when every edge agrees on its target's region stack.
+(def xa-air-ra-arena-edge-air-blame (which target)
+  (nth 2 (xa-air-ra-arena-cfg-probe
+           (xa-air-ra-mfn-blks
+             (xa-air-ra-from-air-fn (cdr (xa-air-parse-func (car (xa-std-parse-lisp (xa-air-ra-arena-edge-air which)))))
+               target)))))
+
+;; True when the region probe blames fixture `which`'s handler and the post-RA checker reports that ambiguity as an
+;; ordinary error; the allocator raises on the probe's verdict (xa-air-ra-compute-arena-cfg).
+(def xa-air-ra-arena-edge-refused-p (which target)
+  (let* ((fx (xa-air-ra-arena-edge-fixture which))
+         (chk (xa-air-ra-check-result (car fx) target nil)))
+    (and (not (null (cdr fx)))
+         (equal (nth 2 (xa-air-ra-arena-cfg-probe (xa-air-ra-mfn-blks (car fx)))) (cdr fx))
+         (null (nth 0 chk))
+         (equal (nth 1 chk) (list (cat "arena-cfg ambiguous region stack at block " (str (cdr fx))))))))
+
+;; Test helper converting a list of integer vreg IDs into `'any`-constrained MIR use or def operands.
+(def- xa-air-ra-t-opnds (kind vids acc)
+  (if (null vids)
+    (reverse acc)
+    (xa-air-ra-t-opnds kind (cdr vids)
+      (cons (if (eq kind 'use) (xa-air-ra-mk-use (car vids) 'any) (xa-air-ra-mk-def (car vids) 'any)) acc))))
+
+;; Test helper building a MIR instruction with `'any`-constrained use/def vid lists and zero clobbers.
+(def- xa-air-ra-t-mi (op uses defs flags)
+  (xa-air-ra-mk-minst op (xa-air-ra-t-opnds 'use uses nil) (xa-air-ra-t-opnds 'def defs nil) nil flags))
+
+;; Test helper building a dense vreg vector from a list of `(name . rep)` pairs numbered from `i`.
+(def- xa-air-ra-t-vregs (specs i acc)
+  (if (null specs)
+    (xa-air-list-to-vec (reverse acc))
+    (xa-air-ra-t-vregs (cdr specs) (fx+ i 1)
+      (cons (xa-air-ra-mk-vreg i (car (car specs)) (cdr (car specs))) acc))))
+
+;; Test helper copying an `ra-result` vector with slot `idx` replaced by `val` for negative-checker tests.
+(def- xa-air-ra-t-res-set-loop (r idx val i n acc)
+  (if (fx>= i n)
+    (xa-air-list-to-vec (reverse acc))
+    (xa-air-ra-t-res-set-loop r idx val (fx+ i 1) n (cons (if (fx= i idx) val (vec-ref r i)) acc))))
+
+;; Returns a copy of `ra-result` with slot `idx` replaced by `val` (preserving optional slot 17).
+(def- xa-air-ra-t-res-with (r idx val)
+  (xa-air-ra-t-res-set-loop r idx val 0 (vec-len r) nil))
+
+;; Self-test suite verifying arena-CFG conflict detection (unreachable catch-enter, normal edge to snapshotted
+;; handler in both BFS orders, same-block catch+branch into handler, exact target block reporting) and post-`h.catch.exit`
+;; arena-exit root scrubbing across x86-64 and AArch64 (both full and fast allocators).
+(def xa-air-ra-arena-audit-tests (tx64 ta64)
+  (let* ((vregs (xa-air-ra-t-vregs (list (cons "av0" "val") (cons "av1" "val") (cons "av2" "val") (cons "av3" "val")) 0 nil))
+         (br (xa-air-ra-t-mi "br" nil nil 0))
+         (ae-jmp (list (xa-air-ra-t-mi "h.arena.enter" nil nil 16) (xa-air-ra-t-mi "jump" nil nil 0)))
+         ;; 1. Unreachable block with h.catch.enter must never mask an ambiguous diamond into hjoin (block 3).
+         (m-dead-ce (xa-air-ra-mk-mfn "audit_dead_ce" vregs
+                      (xa-air-list-to-vec
+                        (list (xa-air-ra-mk-mblk 0 "entry" nil nil (list br) (list 1 2) nil)
+                              (xa-air-ra-mk-mblk 1 "left" nil nil ae-jmp (list 3) nil)
+                              (xa-air-ra-mk-mblk 2 "right" nil nil ae-jmp (list 3) nil)
+                              (xa-air-ra-mk-mblk-h 3 "hjoin" nil t nil
+                                (list (xa-air-ra-t-mi "h.arena.exit" (list 0) (list 1) 33)
+                                      (xa-air-ra-t-mi "ret" (list 1) nil 0))
+                                nil nil)
+                              (xa-air-ra-mk-mblk-hn 4 "dead_ce" nil nil nil
+                                (list (xa-air-ra-t-mi "h.catch.enter" nil nil 64)
+                                      (xa-air-ra-t-mi "ret" nil nil 0))
+                                (list 3) nil nil (list (cons 0 3)))))
+                      t t nil))
+         (dead-ce-bid (nth 2 (xa-air-ra-arena-cfg-probe (xa-air-ra-mfn-blks m-dead-ce))))
+         ;; 2. Normal jump into snapshotted handler with a different arena stack: rejected regardless of BFS order.
+         ;;    The catch block's only edge into the handler is its abnormal unwind edge.
+         (b-ce (xa-air-ra-mk-mblk-hn 1 "ce_blk" nil nil nil
+                 (list (xa-air-ra-t-mi "h.catch.enter" nil nil 64)
+                       (xa-air-ra-t-mi "call" nil (list 0) 3)
+                       (xa-air-ra-t-mi "h.catch.exit" nil nil 128)
+                       (xa-air-ra-t-mi "ret" (list 0) nil 0))
+                 (list 3) nil nil (list (cons 0 3))))
+         (b-bad (xa-air-ra-mk-mblk 2 "bad_norm" nil nil ae-jmp (list 3) nil))
+         (b-hnd (xa-air-ra-mk-mblk-h 3 "hblk" nil t nil (list (xa-air-ra-t-mi "ret" nil nil 0)) nil nil))
+         (m-ord12 (xa-air-ra-mk-mfn "audit_ord12" vregs
+                    (xa-air-list-to-vec (list (xa-air-ra-mk-mblk 0 "entry" nil nil (list br) (list 1 2) nil) b-ce b-bad b-hnd))
+                    t t nil))
+         (m-ord21 (xa-air-ra-mk-mfn "audit_ord21" vregs
+                    (xa-air-list-to-vec (list (xa-air-ra-mk-mblk 0 "entry" nil nil (list br) (list 2 1) nil) b-ce b-bad b-hnd))
+                    t t nil))
+         (ord12-bid (nth 2 (xa-air-ra-arena-cfg-probe (xa-air-ra-mfn-blks m-ord12))))
+         (ord21-bid (nth 2 (xa-air-ra-arena-cfg-probe (xa-air-ra-mfn-blks m-ord21))))
+         ;; 3. Same-block h.catch.enter + h.arena.enter + normal branch to hblk via AIR bridge (slot 9 norm-succs),
+         ;;    plus a separate normal jump into a snapshotted handler with a different arena stack via AIR bridge.
+         (air-norm "(func audit_inner_norm ((c b1)) -> (val)
+                      (attrs (effects alloc trap) (caps))
+                      (block entry ((c b1))
+                        (h.catch.enter (blk hblk))
+                        (h.arena.enter)
+                        (br c nout hblk))
+                      (block nout ()
+                        (= x (h.const (i 1)))
+                        (= ev (h.arena.exit x))
+                        (h.catch.exit)
+                        (ret ev))
+                      (block hblk () (attrs handler)
+                        (= r (h.const (i 2)))
+                        (ret r)))")
+         (air-jump "(func audit_jump_to_h ((c b1)) -> (val)
+                      (attrs (effects alloc trap) (caps))
+                      (block entry ((c b1))
+                        (br c ce_blk bad_jmp))
+                      (block ce_blk ()
+                        (h.catch.enter (blk hblk))
+                        (= x (h.const (i 1)))
+                        (h.catch.exit)
+                        (ret x))
+                      (block bad_jmp ()
+                        (h.arena.enter)
+                        (= y (h.const (i 2)))
+                        (jump hblk))
+                      (block hblk () (attrs handler)
+                        (= r (h.const (i 3)))
+                        (ret r)))")
+         (m-norm (xa-air-ra-from-air-fn (cdr (xa-air-parse-func (car (xa-std-parse-lisp air-norm)))) tx64))
+         (m-jump (xa-air-ra-from-air-fn (cdr (xa-air-parse-func (car (xa-std-parse-lisp air-jump)))) tx64))
+         (norm-bid (nth 2 (xa-air-ra-arena-cfg-probe (xa-air-ra-mfn-blks m-norm))))
+         (jump-bid (nth 2 (xa-air-ra-arena-cfg-probe (xa-air-ra-mfn-blks m-jump))))
+         (chk-norm (xa-air-ra-check-result m-norm tx64 nil))
+         (chk-jump (xa-air-ra-check-result m-jump tx64 nil))
+         ;; 4. Valid AIR: h.catch.exit followed by h.arena.exit in entry, where hblk uses arena-born v0.
+         ;;    Both full and fast RA on x86-64 and AArch64 must scrub v0 at entry's h.arena.exit.
+         (air-ce-ae "(func audit_ce_then_ae ((x val)) -> (val)
+                       (attrs (effects read write alloc move hp trap div sync) (caps dyn))
+                       (block entry ((x val))
+                         (h.arena.enter)
+                         (= (p0 ptr) (l.alloc (i 24) (i 6152)))
+                         (l.store (type val) p0 (i 8) x)
+                         (l.store (type val) p0 (i 16) x)
+                         (= (v0 val) (l.tag p0 (i 1)))
+                         (h.catch.enter (blk hblk))
+                         (= (v1 val) (call.clo x v0))
+                         (h.catch.exit)
+                         (= (v2 val) (h.arena.exit v1))
+                         (= (p3 ptr) (l.alloc (i 24) (i 6152)))
+                         (l.store (type val) p3 (i 8) v2)
+                         (l.store (type val) p3 (i 16) v2)
+                         (= (v3 val) (l.tag p3 (i 1)))
+                         (ret v3))
+                       (block hblk () (attrs handler)
+                         (= (pr ptr) (l.alloc (i 24) (i 6152)))
+                         (l.store (type val) pr (i 8) v0)
+                         (l.store (type val) pr (i 16) v0)
+                         (= (r0 val) (l.tag pr (i 1)))
+                         (= (r1 val) (h.arena.exit r0))
+                         (ret r1)))")
+         (af-ca (cdr (xa-air-parse-func (car (xa-std-parse-lisp air-ce-ae)))))
+         (mx-ca (xa-air-ra-from-air-fn af-ca tx64))
+         (ma-ca (xa-air-ra-from-air-fn af-ca ta64))
+         (rx-f (xa-air-ra-allocate mx-ca tx64))
+         (rx-q (xa-air-ra-allocate-fast mx-ca tx64))
+         (ra-f (xa-air-ra-allocate ma-ca ta64))
+         (ra-q (xa-air-ra-allocate-fast ma-ca ta64))
+         (aex-f (car (xa-air-ra-ivinfo-arena-exits (xa-air-ra-res-ivinfo rx-f))))
+         (aex-q (car (xa-air-ra-ivinfo-arena-exits (xa-air-ra-res-ivinfo rx-q))))
+         (aea-f (car (xa-air-ra-ivinfo-arena-exits (xa-air-ra-res-ivinfo ra-f))))
+         (aea-q (car (xa-air-ra-ivinfo-arena-exits (xa-air-ra-res-ivinfo ra-q))))
+         ;; Dropping v0's GC slot from entry's h.arena.exit scrub plan must be caught by xa-air-ra-check-result.
+         (sp0 (xa-air-ra-res-scrub-plan rx-f))
+         (bad-rx (xa-air-ra-t-res-with rx-f 12 (cons (list (nth 0 (car sp0)) nil) (cdr sp0)))))
+    (and (equal dead-ce-bid 3)
+         (equal ord12-bid 3)
+         (equal ord21-bid 3)
+         (equal norm-bid 2)
+         (equal jump-bid 3)
+         (null (nth 0 chk-norm))
+         (null (nth 0 chk-jump))
+         (car (xa-air-verify-fn af-ca nil (map)))
+         (nth 0 (xa-air-ra-check-result mx-ca tx64 rx-f))
+         (nth 0 (xa-air-ra-check-result mx-ca tx64 rx-q))
+         (nth 0 (xa-air-ra-check-result ma-ca ta64 ra-f))
+         (nth 0 (xa-air-ra-check-result ma-ca ta64 ra-q))
+         (null (nth 0 (xa-air-ra-check-result mx-ca tx64 bad-rx)))
+         ;; v0 has vid 2 in audit_ce_then_ae (0=x, 1=p0, 2=v0, 3=v1); entry's h.arena.exit must scrub v0 (and v1).
+         (xa-air-ra-ae-scrubs-p rx-f aex-f (list 2 3))
+         (xa-air-ra-ae-scrubs-p rx-q aex-q (list 2 3))
+         (xa-air-ra-ae-scrubs-p ra-f aea-f (list 2 3))
+         (xa-air-ra-ae-scrubs-p ra-q aea-q (list 2 3)))))
+
+;; Bench-suite group 1: hardened parallel-copy resolution (cycles, slot swaps, SIMD/FP partitioning, rejected
+;; inputs); returns the six pass flags `(pc1 pc2 pc3 simd-fp tmp-err dup-err)`.
+(def- xa-air-ra-bs-parcopy ()
+  ;; 1. Hardened Parallel Copy tests (cycles, slot swaps, SIMD/FP partitioning, error rejections)
+  (let* ((pc1 (xa-air-ra-sim-parcopy-check-p
+                (list (cons "rax" "rbx") (cons "rbx" "rax") (cons "rcx" "rax") (cons "rdx" "rdx"))
+                "r11"))
+         (pc2 (xa-air-ra-sim-parcopy-check-p
+                (list (cons "x0" "x1") (cons "x1" "x2") (cons "x2" "x0")
+                      (cons (list 'gc-slot 0) (list 'gc-slot 1))
+                      (cons (list 'gc-slot 1) (list 'gc-slot 0)))
+                "x16"))
+         (pc3 (xa-air-ra-sim-parcopy-check-p
+                (list (cons (list 'gc-slot 0) (list 'gc-slot 1))
+                      (cons (list 'gc-slot 1) (list 'gc-slot 0))
+                      (cons "xmm0" "xmm1") (cons "xmm1" "xmm0")
+                      (cons (list 'simd-slot 0) (list 'simd-slot 1))
+                      (cons (list 'simd-slot 1) (list 'simd-slot 0)))
+                "r11"))
+         (pc-a64-simd-fp-movs
+           (xa-air-ra-resolve-parcopy
+             (list (cons (list 'simd-slot 0) "d0") (cons "d0" "d1"))
+             "x16"))
+         (pc-a64-simd-fp-ok
+           (and (equal pc-a64-simd-fp-movs
+                       (list (list 'mov (list 'simd-slot 0) "d0")
+                             (list 'mov "d0" "d1")))
+                (xa-air-ra-sim-parcopy-check-p
+                  (list (cons (list 'simd-slot 0) "d0")
+                        (cons "d0" "d1")
+                        (cons "d1" "d0"))
+                  "x16")
+                (xa-air-ra-sim-parcopy-check-p
+                  (list (cons "d0" (list 'raw-slot 0))
+                        (cons (list 'raw-slot 0) (list 'raw-slot 1)))
+                  "x16")
+                (equal (xa-air-ra-resolve-parcopy
+                         (list (cons (list 'simd-slot 0) "xmm0") (cons "xmm0" "xmm1"))
+                         "r11")
+                       (list (list 'mov (list 'simd-slot 0) "xmm0")
+                             (list 'mov "xmm0" "xmm1")))))
+         (pc-err-tmp (eq (car (xa-air-ra-resolve-parcopy (list (cons "rax" "r11")) "r11")) 'err))
+         (pc-err-dup (eq (car (xa-air-ra-resolve-parcopy (list (cons "rax" "rbx") (cons "rax" "rcx")) "r11")) 'err)))
+    (list pc1 pc2 pc3 pc-a64-simd-fp-ok pc-err-tmp pc-err-dup)))
+
+;; Bench-suite groups 2 and 7: allocates the AIR-bridged `sum_loop` on both targets and checks that a forged R1
+;; violation is caught; returns `(bench-x64 bench-a64 neg-check)`.
+(def- xa-air-ra-bs-air-bridge (tx64 ta64)
+  ;; 2. AIR -> Mock-MIR bridge (loops, call.clo, imm-first shift, l.fcmp, h.case, catch)
+  (let* ((air-src "(func sum_loop ((xs val) (acc val)) -> (val)
+                     (attrs (effects alloc trap) (caps))
+                     (block entry ((xs val) (acc val))
+                       (= c (h.null? xs))
+                       (br c (done) (step)))
+                     (block done ()
+                       (ret acc))
+                     (block step ()
+                       (= hd (h.car xs))
+                       (= tl (h.cdr xs))
+                       (= s (h.add acc hd))
+                       (jump entry tl s)))")
+         (air-fn (cdr (xa-air-parse-func (car (xa-std-parse-lisp air-src)))))
+         (mfn-x64 (xa-air-ra-from-air-fn air-fn tx64))
+         (mfn-a64 (xa-air-ra-from-air-fn air-fn ta64))
+         (b-air-x64 (xa-air-ra-bench-run mfn-x64 tx64))
+         (b-air-a64 (xa-air-ra-bench-run mfn-a64 ta64))
+         ;; 7. Negative test: R1 violation caught by check-result
+         (r-x64 (xa-air-ra-allocate mfn-x64 tx64)))
+    (->> (xa-air-ra-t-res-with r-x64 3 (put (xa-air-ra-res-loc-map r-x64) 1 "rax"))
+      (xa-air-ra-check-result mfn-x64 tx64)
+      (list b-air-x64 b-air-a64))))
+
+;; Bench-suite group 3: nested arenas with a cold inner block must scrub only the inner-arena value at the first
+;; exit, under both the full and the fast allocator.
+(def- xa-air-ra-bs-arena-nested (tx64)
+  ;; 3. Nested arena + cold block + loop inside arena + outer-arena live val test (Fix 1)
+  ;;    v0: outer val live across whole fn
+  ;;    v1: outer-arena val (rid=1), v2: inner-arena val in cold blk after exit (rid=2)
+  ;;    v3: inner-arena exit output (reuses v2's slot if unguarded? must scrub v2, never scrub v0/v1!)
+  (let* ((avregs (xa-air-ra-t-vregs (list (cons "v_outer" "val") (cons "v_a1" "val") (cons "v_a2_cold" "val")
+                                          (cons "v_res2" "val") (cons "v_res1" "val")) 0 nil))
+         (ab0 (xa-air-ra-mk-mblk 0 "entry" nil (list 0)
+                (list (xa-air-ra-t-mi "h.arena.enter" nil nil 16)
+                      (xa-air-ra-t-mi "h.cons" (list 0) (list 1) 1)
+                      (xa-air-ra-t-mi "h.arena.enter" nil nil 16)
+                      (xa-air-ra-t-mi "br" (list 1) nil 0))
+                (list 2 1) nil))
+         (ab1 (xa-air-ra-mk-mblk 1 "inner_cold" t nil
+                (list (xa-air-ra-t-mi "h.cons" (list 1) (list 2) 1)
+                      (xa-air-ra-t-mi "call" nil nil 3)
+                      (xa-air-ra-t-mi "h.car" (list 2) nil 0)
+                      (xa-air-ra-t-mi "jump" nil nil 0))
+                (list 2) nil))
+         (ab2 (xa-air-ra-mk-mblk 2 "exits" nil nil
+                (list (xa-air-ra-t-mi "h.arena.exit" (list 1) (list 3) 33)
+                      (xa-air-ra-t-mi "h.arena.exit" (list 3) (list 4) 33)
+                      (xa-air-ra-t-mi "h.cons" (list 0 4) (list 4) 1)
+                      (xa-air-ra-t-mi "ret" (list 0 4) nil 0))
+                nil nil))
+         (amfn (xa-air-ra-mk-mfn "nested_arena_cold" avregs (xa-air-list-to-vec (list ab0 ab1 ab2)) t nil nil))
+         (ar-x64 (xa-air-ra-allocate amfn tx64))
+         (ac-x64 (xa-air-ra-check-result amfn tx64 ar-x64))
+         (ar-fast (xa-air-ra-allocate-fast amfn tx64))
+         (ac-fast (xa-air-ra-check-result amfn tx64 ar-fast))
+         ;; Verify v2's location IS scrubbed at first exit (ae-pos 14 or similar), and v0/v1 are NOT!
+         (v2-loc (get (xa-air-ra-res-loc-map ar-x64) 2))
+         (v0-loc (get (xa-air-ra-res-loc-map ar-x64) 0))
+         (v1-loc (get (xa-air-ra-res-loc-map ar-x64) 1))
+         (ae0-scrubs (nth 1 (nth 0 (xa-air-ra-res-scrub-plan ar-x64))))
+         (arena-nested-ok (and (nth 0 ac-x64) (nth 0 ac-fast)
+                               (xa-air-ra-in-list-p v2-loc ae0-scrubs)
+                               (not (xa-air-ra-in-list-p v0-loc ae0-scrubs))
+                               (not (xa-air-ra-in-list-p v1-loc ae0-scrubs)))))
+    arena-nested-ok))
+
+;; Bench-suite group 3b: arena-born values defined in a catch handler are scrubbed at the outer exit (with and
+;; without a catch-enter snapshot), and a region-stack mismatch at a join is refused.
+(def- xa-air-ra-bs-arena-handler (tx64 ta64)
+  ;; 3b. Catch handler block that defines its own arena-born value. The handler is entered with the region
+  ;;     stack snapshotted at its `h.catch.enter`, so hv0 (born in the entry block) and hvd (born inside the
+  ;;     handler) both belong to region 1 and both are dead at the outer exit, which must scrub them. Built a
+  ;;     second time with no catch-enter list, the hand-written-AIR shape no snapshot can seed: normal
+  ;;     successor propagation has to reach the handler there and tag hvd region 1 all the same, because a
+  ;;     handler left out of the region CFG gets no region at all and is never scrubbed.
+  (let* ((hvregs (xa-air-ra-t-vregs (list (cons "hv0" "val") (cons "hv_in" "val") (cons "hvd" "val") (cons "hv_t" "val")
+                                          (cons "hv_h" "val") (cons "hv_c" "val") (cons "hv_e" "val")) 0 nil))
+         (hb0-insts
+           (list (xa-air-ra-t-mi "h.arena.enter" nil nil 16)
+                 (xa-air-ra-t-mi "call" nil (list 0) 3)
+                 (xa-air-ra-t-mi "h.catch.enter" nil nil 64)
+                 (xa-air-ra-t-mi "call" nil (list 5) 3)
+                 (xa-air-ra-t-mi "call" (list 0 5) (list 1) 3)
+                 (xa-air-ra-t-mi "br" (list 1) nil 0)))
+         (hb1 (xa-air-ra-mk-mblk-h 1 "hblk" nil t (list 4)
+                (list (xa-air-ra-t-mi "call" nil (list 2) 3)
+                      (xa-air-ra-t-mi "call" (list 4) (list 3) 3)
+                      (xa-air-ra-t-mi "call" (list 2 3) (list 1) 3)
+                      (xa-air-ra-t-mi "jump" (list 1) nil 0))
+                (list 2) nil))
+         (hb2 (xa-air-ra-mk-mblk 2 "join" nil (list 1)
+                (list (xa-air-ra-t-mi "h.arena.exit" (list 1) (list 6) 33)
+                      (xa-air-ra-t-mi "ret" (list 6) nil 0))
+                nil nil))
+         (hmfn-ce (xa-air-ra-mk-mfn "arena_handler_def_ce" hvregs
+                    (xa-air-list-to-vec
+                      (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil hb0-insts (list 1 2) (list 2) nil (list (cons 2 1)))
+                            hb1 hb2))
+                    t t nil))
+         (hmfn-no (xa-air-ra-mk-mfn "arena_handler_def_no_ce" hvregs
+                    (xa-air-list-to-vec
+                      (list (xa-air-ra-mk-mblk-h 0 "entry" nil nil nil hb0-insts (list 1 2) nil)
+                            hb1 hb2))
+                    t t nil))
+         (hr-ce (xa-air-ra-allocate hmfn-ce tx64))
+         (hr-no (xa-air-ra-allocate hmfn-no tx64))
+         (hae-ce (xa-air-ra-ae-with-rid (xa-air-ra-ivinfo-arena-exits (xa-air-ra-res-ivinfo hr-ce)) 1))
+         (hae-no (xa-air-ra-ae-with-rid (xa-air-ra-ivinfo-arena-exits (xa-air-ra-res-ivinfo hr-no)) 1))
+         (arena-handler-ok
+           (and (nth 0 (xa-air-ra-check-result hmfn-ce tx64 hr-ce))
+                (nth 0 (xa-air-ra-check-result hmfn-no tx64 hr-no))
+                (not (null hae-ce))
+                (not (null hae-no))
+                (xa-air-ra-ae-scrubs-p hr-ce hae-ce (list 0 2))
+                (xa-air-ra-ae-scrubs-p hr-no hae-no (list 0 2))
+                (null (nth 2 (xa-air-ra-arena-cfg-probe (xa-air-ra-mfn-blks hmfn-ce))))
+                (null (nth 2 (xa-air-ra-arena-cfg-probe (xa-air-ra-mfn-blks hmfn-no))))
+                ;; A diamond opening a different region on each arm and joining: the join (block 3) is reached with two
+                ;; different region stacks, so no exit there has a determined closing region and the allocator
+                ;; must refuse the function instead of guessing one or widening every region into one. The
+                ;; refusal names the join (block 3), not the arm whose edge the scan met first.
+                (equal (nth 2 (xa-air-ra-arena-cfg-probe
+                                (xa-air-list-to-vec
+                                  (list (xa-air-ra-mk-mblk 0 "entry" nil nil
+                                          (list (xa-air-ra-mk-minst "br" nil nil nil 0))
+                                          (list 1 2) nil)
+                                        (xa-air-ra-mk-mblk 1 "left" nil nil
+                                          (list (xa-air-ra-mk-minst "h.arena.enter" nil nil nil 16)
+                                                (xa-air-ra-mk-minst "jump" nil nil nil 0))
+                                          (list 3) nil)
+                                        (xa-air-ra-mk-mblk 2 "right" nil nil
+                                          (list (xa-air-ra-mk-minst "h.arena.enter" nil nil nil 16)
+                                                (xa-air-ra-mk-minst "jump" nil nil nil 0))
+                                          (list 3) nil)
+                                        (xa-air-ra-mk-mblk 3 "join" nil (list 1)
+                                          (list (xa-air-ra-mk-minst "h.arena.exit" (list (xa-air-ra-mk-use 1 'any))
+                                                  (list (xa-air-ra-mk-def 6 'any)) nil 33)
+                                                (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 6 'any)) nil nil 0))
+                                          nil nil)))))
+                       3)
+                (xa-air-ra-arena-audit-tests tx64 ta64))))
+    arena-handler-ok))
+
+;; Bench-suite group 3c: normal edges into a snapshot-seeded handler are refused while unwind edges are accepted.
+(def- xa-air-ra-bs-arena-edge (tx64 ta64)
+  ;; 3c. Edges into a snapshot-seeded handler: only abnormal catch edges skip the region-stack comparison, and
+  ;;     a block's normal successors are exact (a handler can be both). Normal jumps, branches and back edges
+  ;;     into it, from inside its own open frame too (m3, m4, and m5 from a block with no catch edge of its
+  ;;     own), and a handler only an unreachable `h.catch.enter` names are refused, blaming the handler; unwind
+  ;;     edges whose block exit stack differs from the handler's snapshot (closed, m1, m2) are accepted,
+  ;;     hand-built and through the AIR bridge.
+  (let* ((arena-edge-ok
+           (and (xa-air-ra-arena-edge-refused-p "diamond" tx64)
+                (xa-air-ra-arena-edge-refused-p "loop" tx64)
+                (xa-air-ra-arena-edge-refused-p "open" ta64)
+                (xa-air-ra-arena-edge-refused-p "reenter" tx64)
+                (xa-air-ra-arena-edge-refused-p "unreached" ta64)
+                (xa-air-ra-arena-edge-refused-p "m3" tx64)
+                (xa-air-ra-arena-edge-refused-p "m4" ta64)
+                (equal (xa-air-ra-arena-edge-air-blame "m5" tx64) 2)
+                (equal (xa-air-ra-arena-edge-air-blame "m5" ta64) 2)
+                (null (xa-air-ra-arena-edge-air-blame "m2" tx64))
+                (equal (xa-air-ra-arena-edge-refusal "closed") (list t nil))
+                (equal (xa-air-ra-arena-edge-refusal "fast-closed") (list t nil))
+                (equal (xa-air-ra-arena-edge-refusal "a64-closed") (list t nil))
+                (equal (xa-air-ra-arena-edge-refusal "m1") (list t nil))
+                (equal (xa-air-ra-arena-edge-refusal "fast-m2") (list t nil))
+                (equal (xa-air-ra-arena-edge-refusal "air-m1") (list t nil))
+                (equal (xa-air-ra-arena-edge-refusal "a64-air-m2") (list t nil)))))
+    arena-edge-ok))
+
+;; Bench-suite group 4: a catch handler with non-parameter live-ins saves every callee-saved register and spills
+;; the handler live-in, on both targets and the fast allocator.
+(def- xa-air-ra-bs-catch (tx64 ta64)
+  ;; 4. Catch handler + unreachable block RPO + fixed/tied constraint lowering test (Fix 2 + Fix 3)
+  (let* ((air-catch "(func catch_test ((x val) (n i64)) -> (val)
+                       (attrs (effects alloc trap) (caps))
+                       (block entry ((x val) (n i64))
+                         (h.catch.enter (blk hblk))
+                         (= (sh i64) (l.shl (i 1) n))
+                         (= y (call.clo x sh))
+                         (h.catch.exit)
+                         (ret y))
+                       (block hblk () (attrs handler)
+                         (= r (h.cons x x))
+                         (ret r)))")
+         (af-catch (cdr (xa-air-parse-func (car (xa-std-parse-lisp air-catch)))))
+         (mc-x64 (xa-air-ra-from-air-fn af-catch tx64))
+         (mc-a64 (xa-air-ra-from-air-fn af-catch ta64))
+         (rc-x64 (xa-air-ra-allocate mc-x64 tx64))
+         (rc-a64 (xa-air-ra-allocate mc-a64 ta64))
+         (rc-fast (xa-air-ra-allocate-fast mc-x64 tx64))
+         (cc-x64 (xa-air-ra-check-result mc-x64 tx64 rc-x64))
+         (cc-a64 (xa-air-ra-check-result mc-a64 ta64 rc-a64))
+         (cc-fast (xa-air-ra-check-result mc-x64 tx64 rc-fast))
+         ;; Confirm R4 all callee-saved saved & non-param handler live-ins (x=0) spilled
+         (catch-ok (and (nth 0 cc-x64) (nth 0 cc-a64) (nth 0 cc-fast)
+                        (xa-air-ra-res-counted-p rc-x64)
+                        (fx= (xa-list-len (xa-air-ra-res-saved-roots rc-a64)) 4)
+                        (fx= (xa-list-len (xa-air-ra-res-saved-rawsave rc-a64)) 3)
+                        (fx= (xa-list-len (xa-air-ra-res-saved-fpsave rc-a64)) 8)
+                        (xa-air-ra-gc-slot-p (get (xa-air-ra-res-loc-map rc-x64) 0)))))
+    catch-ok))
+
+;; Bench-suite group 5: raw values live across a non-call safepoint spill to raw slots on x86-64.
+(def- xa-air-ra-bs-raw-sp (tx64 ta64)
+  ;; 5. Raw crossing non-call safepoint + noalloc leaf function test (Fix 5 + Fix 9)
+  (let* ((lvregs (xa-air-list-to-vec
+                   (list (xa-air-ra-mk-vreg 0 "a" "val")
+                         (xa-air-ra-mk-vreg 1 "b" "i64")
+                         (xa-air-ra-mk-vreg 2 "c" "f64"))))
+         (linsts (xa-air-list-to-vec
+                   (list (xa-air-ra-mk-minst "h.cons" (list (xa-air-ra-mk-use 0 'any)) (list (xa-air-ra-mk-def 0 'any)) nil 1)
+                         (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 0 'any) (xa-air-ra-mk-use 1 'any) (xa-air-ra-mk-use 2 'fp)) nil nil 0))))
+         (raw-sp-mfn (xa-air-ra-mk-mfn "raw_across_sp" lvregs
+                       (xa-air-list-to-vec (list (xa-air-ra-mk-mblk 0 "entry" nil (list 0 1 2) linsts nil nil)))
+                       t nil nil))
+         (rsp-x64 (xa-air-ra-allocate raw-sp-mfn tx64))
+         (rsp-a64 (xa-air-ra-allocate raw-sp-mfn ta64))
+         (raw-sp-ok (and (nth 0 (xa-air-ra-check-result raw-sp-mfn tx64 rsp-x64))
+                         (nth 0 (xa-air-ra-check-result raw-sp-mfn ta64 rsp-a64))
+                         ;; On x64 (no rawsave/fpsave), i64 and f64 crossing safepoint MUST spill to raw-slot!
+                         (xa-air-ra-raw-slot-p (get (xa-air-ra-res-loc-map rsp-x64) 1))
+                         (xa-air-ra-raw-slot-p (get (xa-air-ra-res-loc-map rsp-x64) 2)))))
+    raw-sp-ok))
+
+;; Bench-suite group 6: RPO linearization keeps entry first and appends the unreachable block.
+(def- xa-air-ra-bs-rpo ()
+  ;; 6. Unreachable block RPO order check (entry 0 MUST be first)
+  (let* ((unr-mfn (xa-air-ra-mk-mfn "unreach"
+                    (xa-air-list-to-vec (list (xa-air-ra-mk-vreg 0 "v0" "val")))
+                    (xa-air-list-to-vec
+                      (list (xa-air-ra-mk-mblk 0 "entry" nil (list 0) (list (xa-air-ra-mk-minst "jump" nil nil nil 0)) (list 2) nil)
+                            (xa-air-ra-mk-mblk 1 "dead" nil nil (list (xa-air-ra-mk-minst "ret" nil nil nil 0)) nil nil)
+                            (xa-air-ra-mk-mblk 2 "exit" nil nil (list (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 0 'any)) nil nil 0)) nil nil)))
+                    nil nil nil))
+         (unr-ord (xa-air-ra-rpo-order unr-mfn))
+         (rpo-ok (equal unr-ord (list 0 2 1))))
+    rpo-ok))
+
+;; Bench-suite group 8: l.alloca frame scan offsets plus allocation of the alloca function on both targets.
+(def- xa-air-ra-bs-alloca (tx64 ta64)
+  ;; 8. M4b l.alloca + l.icache.flush scan + RA check
+  (let* ((air-alloca "(func alloca_test ((n i64)) -> (i64)
+                        (attrs (effects sync) (caps))
+                        (block entry ((n i64))
+                          (= (b0 ptr) (l.alloca (i 24)))
+                          (= (b1 ptr) (l.alloca (i 8)))
+                          (= (a0 i64) (l.ptr.to.i64 b0))
+                          (l.icache.flush a0 n)
+                          (ret a0)))")
+         (af-alloca (cdr (xa-air-parse-func (car (xa-std-parse-lisp air-alloca)))))
+         (al-scan (xa-air-ra-scan-allocas af-alloca))
+         (al-tot (car al-scan))
+         (al-m (cdr al-scan))
+         (ma-x64 (xa-air-ra-from-air-fn af-alloca tx64))
+         (ma-a64 (xa-air-ra-from-air-fn af-alloca ta64))
+         (ba-x64 (xa-air-ra-bench-run ma-x64 tx64))
+         (ba-a64 (xa-air-ra-bench-run ma-a64 ta64))
+         (alloca-ok (and (fx= al-tot 48)
+                         (has al-m "b0") (fx= (get al-m "b0") 0)
+                         (has al-m "b1") (fx= (get al-m "b1") 32)
+                         (nth 0 ba-x64) (nth 1 ba-x64)
+                         (nth 0 ba-a64) (nth 1 ba-a64))))
+    alloca-ok))
+
+;; Bench-suite groups 10 and 12: cold tailcall ordering without call-crossing poisoning, then bitmask liveness
+;; parity with general liveness; returns `(tailcall-ok liveness-ok)`.
+(def- xa-air-ra-bs-tailcall (tx64)
+  ;; 10. tailcall cold RPO ordering & zero cross-call poisoning + raw-int in root reg when !counted-p
+  (let* ((air-tcall "(func tcall_fast ((x i64) (y i64) (cond b1)) -> (i64)
+                       (attrs (effects) (caps))
+                       (block entry ((x i64) (y i64) (cond b1))
+                         (br cond slow fast))
+                       (block slow ()
+                         (tailcall \"rt_slow\" x))
+                       (block fast ()
+                         (= (s i64) (l.add x y))
+                         (ret s)))")
+         (af-tc (cdr (xa-air-parse-func (car (xa-std-parse-lisp air-tcall)))))
+         (mtc-x64 (xa-air-ra-from-air-fn af-tc tx64))
+         (rtc-x64 (xa-air-ra-allocate mtc-x64 tx64))
+         (ctc-x64 (xa-air-ra-check-result mtc-x64 tx64 rtc-x64))
+         (tc-ord (xa-air-ra-res-order rtc-x64))
+         (tc-ivs (xa-air-ra-ivinfo-ivs (xa-air-ra-res-ivinfo rtc-x64)))
+         (tc-ok (and (nth 0 ctc-x64)
+                     (equal tc-ord (list 0 2 1))
+                     (null (xa-air-ra-ivinfo-calls (xa-air-ra-res-ivinfo rtc-x64)))
+                     (null (vec-ref (nth 1 tc-ivs) 5))))
+         ;; 12. Bitmask liveness == general liveness on multi-block CFG
+         (liv-bm (xa-air-ra-liveness mtc-x64 tc-ord 0))
+         (liv-gen (xa-air-ra-liveness-general mtc-x64 tc-ord 0))
+         (liv-eq-ok (and (equal (nth 0 liv-bm) (nth 0 liv-gen))
+                         (equal (nth 1 liv-bm) (nth 1 liv-gen))
+                         (xa-air-ra-liv-multi-ok-p 90)
+                         (xa-air-ra-liv-multi-ok-p 180))))
+    (list tc-ok liv-eq-ok)))
+
+;; Bench-suite group 11: a nogc call-crossing raw int gets a callee-saved root register, and the checker rejects
+;; the same plan when the frame is counted.
+(def- xa-air-ra-bs-raw-root (tx64)
+  ;; 11. nogc call-crossing raw-int gets rbx/r14/r15 on x64, and counted-p=t rejects raw-int in rbx
+  (let* ((ng-vregs (xa-air-list-to-vec
+                     (list (xa-air-ra-mk-vreg 0 "a" "i64")
+                           (xa-air-ra-mk-vreg 1 "b" "i64"))))
+         (ng-insts (xa-air-list-to-vec
+                     (list (xa-air-ra-mk-minst "call.rt"
+                             (list (xa-air-ra-mk-use 0 (list 'fixed "rdi")))
+                             (list (xa-air-ra-mk-def 0 (list 'fixed "rax")))
+                             (xa-air-ra-tgt-all-caller tx64)
+                             2)
+                           (xa-air-ra-mk-minst "l.add"
+                             (list (xa-air-ra-mk-use 0 'any) (xa-air-ra-mk-use 1 'any))
+                             (list (xa-air-ra-mk-def 0 'any))
+                             nil 0)
+                           (xa-air-ra-mk-minst "ret"
+                             (list (xa-air-ra-mk-use 0 (list 'fixed "rax")))
+                             nil nil 0))))
+         (ng-mfn (xa-air-ra-mk-mfn "nogc_raw_root" ng-vregs
+                   (xa-air-list-to-vec (list (xa-air-ra-mk-mblk 0 "entry" nil (list 0 1) ng-insts nil nil)))
+                   nil nil nil))
+         (rng-x64 (xa-air-ra-allocate ng-mfn tx64))
+         (cng-x64 (xa-air-ra-check-result ng-mfn tx64 rng-x64))
+         (loc-b (get (xa-air-ra-res-loc-map rng-x64) 1))
+         (bad-ng-res (vec 'ra-result 'full "x86-64" (xa-air-ra-res-loc-map rng-x64) (xa-air-ra-res-loc-vec rng-x64)
+                       t 1 (list (cons 0 loc-b)) nil nil 0 16 nil nil nil
+                       (xa-air-ra-res-order rng-x64) (xa-air-ra-res-ivinfo rng-x64)))
+         (neg-raw-root (xa-air-ra-check-result ng-mfn tx64 bad-ng-res))
+         (raw-root-ok (and (nth 0 cng-x64)
+                           (not (xa-air-ra-res-counted-p rng-x64))
+                           (stringp loc-b)
+                           (xa-air-ra-tgt-is-root-p tx64 loc-b)
+                           (xa-air-ra-in-list-p loc-b (xa-air-ra-res-saved-roots rng-x64))
+                           (null (nth 0 neg-raw-root)))))
+    raw-root-ok))
+
+;; AArch64 cold-safepoint call fixture (W13-A): a `val`, an `i64` and an `f64` live across one MIR instruction `op`
+;; with flags `fl` and clobbers `clobs`, all three consumed after it.
+(def- xa-air-ra-bs-csp-a64-mfn (op fl clobs)
+  (xa-air-ra-mk-mfn "csp_a64"
+    (xa-air-list-to-vec
+      (list (xa-air-ra-mk-vreg 0 "v" "val") (xa-air-ra-mk-vreg 1 "n" "i64") (xa-air-ra-mk-vreg 2 "d" "f64")
+            (xa-air-ra-mk-vreg 3 "r" "val") (xa-air-ra-mk-vreg 4 "s" "i64")))
+    (xa-air-list-to-vec
+      (list (xa-air-ra-mk-mblk 0 "entry" t (list 0 1 2)
+              (xa-air-list-to-vec
+                (list (xa-air-ra-mk-minst op nil (list (xa-air-ra-mk-def 3 (list 'fixed "x0"))) clobs fl)
+                      (xa-air-ra-mk-minst "l.add"
+                        (list (xa-air-ra-mk-use 0 'any) (xa-air-ra-mk-use 1 'any) (xa-air-ra-mk-use 2 'any)
+                              (xa-air-ra-mk-use 3 'any))
+                        (list (xa-air-ra-mk-def 4 'any)) nil 0)
+                      (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 4 (list 'fixed "x0"))) nil nil 0)))
+              nil nil)))
+    t nil nil))
+
+;; True when the post-RA checker rejects the allocation of the fixture with MIR instruction `op` / `fl` / `clobs`.
+(def- xa-air-ra-bs-csp-a64-rej-p (op fl clobs ta64)
+  (let ((m (xa-air-ra-bs-csp-a64-mfn op fl clobs)))
+    (null (nth 0 (xa-air-ra-check-result m ta64 (xa-air-ra-allocate m ta64))))))
+
+;; Bench-suite group (W13-A): an AArch64 cold-safepoint `call` (flags 259, no clobbers) keeps its three crossing values
+;; in caller-saved registers with GC (`val`) and raw (`i64`, `f64`) save slots in a counted frame and passes the
+;; post-RA checker, which rejects the flag on `call.clo`, on a call without its safepoint bit, on a call with clobbers
+;; and a GC save slot in a forged uncounted result.
+(def- xa-air-ra-bs-csp-a64 (ta64)
+  (let* ((mfn (xa-air-ra-bs-csp-a64-mfn "call" 259 nil))
+         (res (xa-air-ra-allocate mfn ta64))
+         (plan (xa-air-ra-res-save-plan res))
+         (ents (if (pairp plan) (cdr (car plan)) nil)))
+    (and (nth 0 (xa-air-ra-check-result mfn ta64 res))
+         (xa-air-ra-res-counted-p res)
+         (fx= (xa-list-len ents) 3)
+         (xa-air-ra-chk-ents-have-gc-p ents)
+         (xa-air-ra-bs-csp-a64-rej-p "call.clo" 259 nil ta64)
+         (xa-air-ra-bs-csp-a64-rej-p "call" 258 nil ta64)
+         (xa-air-ra-bs-csp-a64-rej-p "call" 259 '("x0") ta64)
+         (null (nth 0 (xa-air-ra-check-result mfn ta64 (xa-air-ra-t-res-with res 5 nil)))))))
+
+;; Bench-suite group 13: cold-safepoint plan checker accepts real plans and rejects forged raw-save plans; a nogc cold
+;; safepoint (flag 256 alone) keeps its frame uncounted, and a GC-capable one (flag 257) needs a counted frame.
+(def- xa-air-ra-bs-csp (tx64)
+  ;; 13. Cold-safepoint plan checker negatives: a negative raw save slot, and an uncounted plan (a val in a raw slot, a
+  ;; raw int in a root register) that is legal across a nogc cold safepoint but not once the same one may GC.
+  (let* ((cs-mfn (xa-air-ra-mk-mfn "csp_neg"
+                   (xa-air-list-to-vec (list (xa-air-ra-mk-vreg 0 "x" "i64") (xa-air-ra-mk-vreg 1 "p" "ptr")))
+                   (xa-air-list-to-vec
+                     (list (xa-air-ra-mk-mblk 0 "entry" nil (list 0)
+                             (xa-air-list-to-vec
+                               (list (xa-air-ra-mk-minst "l.alloc" nil (list (xa-air-ra-mk-def 1 'any)) '("rax" "rcx") 257)
+                                     (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 0 'any)) nil nil 0)))
+                             nil nil)))
+                   t nil nil))
+         (cs-res (xa-air-ra-allocate cs-mfn tx64))
+         (cs-reg (get (xa-air-ra-res-loc-map cs-res) 0))
+         (cs-bad (xa-air-ra-t-res-with (xa-air-ra-t-res-with cs-res 10 0) 17
+                   (list (cons 2 (list (list cs-reg (list 'raw-slot -5) 'raw-int))))))
+         (bs-mfn (xa-air-ra-bs-csp-bare-mfn 256))
+         (bs-res (xa-air-ra-allocate bs-mfn tx64))
+         (bs-bad (vec 'ra-result 'full "x86-64" (put (put (put (map) 0 (list 'raw-slot 0)) 1 "rbx") 2 "rax")
+                   (vec (list 'raw-slot 0) "rbx" "rax") nil 0 (list "rbx") nil nil 16 16 nil nil nil (list 0)
+                   (xa-air-ra-build-intervals-core bs-mfn (list 0) (vec nil) (vec nil) t) nil))
+         (csp-ok (and (nth 0 (xa-air-ra-check-result cs-mfn tx64 cs-res))
+                      (stringp cs-reg)
+                      (null (nth 0 (xa-air-ra-check-result cs-mfn tx64 cs-bad)))
+                      (nth 0 (xa-air-ra-check-result bs-mfn tx64 bs-res))
+                      (not (xa-air-ra-res-counted-p bs-res))
+                      (nth 0 (xa-air-ra-check-result bs-mfn tx64 bs-bad))
+                      ;; Flag 257 makes the frame counted even when the MIR summary (slot 4) misses the safepoint.
+                      (null (nth 0 (xa-air-ra-check-result (xa-air-ra-bs-csp-bare-mfn 257) tx64 bs-bad)))
+                      (xa-air-ra-bs-csp-uncounted-p (xa-air-ra-bs-csp-press-mfn 16 nil) (xa-air-ra-target-x64-nhr))
+                      (xa-air-ra-bs-csp-uncounted-p (xa-air-ra-bs-csp-press-mfn 16 t) (xa-air-ra-target-x64-nhr)))))
+    csp-ok))
+
+;; One-block function `v`, `n` live across an `l.alloc` cold safepoint with MIR flags `fl` and slot 4 clear.
+(def- xa-air-ra-bs-csp-bare-mfn (fl)
+  (xa-air-ra-mk-mfn "csp_bare"
+    (xa-air-list-to-vec
+      (list (xa-air-ra-mk-vreg 0 "v" "val") (xa-air-ra-mk-vreg 1 "n" "i64") (xa-air-ra-mk-vreg 2 "p" "ptr")))
+    (xa-air-list-to-vec
+      (list (xa-air-ra-mk-mblk 0 "entry" nil (list 0 1)
+              (xa-air-list-to-vec
+                (list (xa-air-ra-mk-minst "l.alloc" nil (list (xa-air-ra-mk-def 2 'any)) '("rax" "rcx") fl)
+                      (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 0 'any) (xa-air-ra-mk-use 1 'any)) nil nil 0)))
+              nil nil)))
+    nil nil nil))
+
+;; Vals `v0..v{n-1}` defined in order, then a nogc cold-block call (MIR flags 258) they all cross before `ret` reads
+;; them; `two-p` puts the `ret` in a second block. With more vals than GPRs some spill.
+(def- xa-air-ra-bs-csp-press-mfn (n two-p)
+  (let ((defs (xa-air-ra-bs-csp-insts 0 n 'def nil))
+        (csp (xa-air-ra-mk-minst "call.rt" nil nil nil 258))
+        (ret (xa-air-ra-mk-minst "ret" (xa-air-ra-bs-csp-insts 0 n 'use nil) nil nil 0)))
+    (xa-air-ra-mk-mfn "csp_press" (xa-air-list-to-vec (xa-air-ra-bs-csp-insts 0 n 'vreg nil))
+      (xa-air-list-to-vec
+        (if two-p
+          (list (xa-air-ra-mk-mblk 0 "entry" nil nil
+                  (xa-air-list-to-vec (xa-append-fast defs (list csp (xa-air-ra-mk-minst "jump" nil nil nil 0)))) (list 1) nil)
+                (xa-air-ra-mk-mblk 1 "exit" nil nil (xa-air-list-to-vec (list ret)) nil nil))
+          (list (xa-air-ra-mk-mblk 0 "entry" nil nil (xa-air-list-to-vec (xa-append-fast defs (list csp ret))) nil nil))))
+      nil nil nil)))
+
+;; Per val `i` in [i, n): its vreg, defining `h.const` or use operand (`kind` `'vreg`, `'def` or `'use`), in order.
+(def- xa-air-ra-bs-csp-insts (i n kind acc)
+  (if (fx>= i n)
+    (reverse acc)
+    (xa-air-ra-bs-csp-insts (fx+ i 1) n kind
+      (cons (cond
+              ((eq kind 'vreg) (xa-air-ra-mk-vreg i (cat "v" (str i)) "val"))
+              ((eq kind 'def) (xa-air-ra-mk-minst "h.const" nil (list (xa-air-ra-mk-def i 'any)) nil 0))
+              (t (xa-air-ra-mk-use i 'any)))
+            acc))))
+
+;; Both allocators keep `mfn` (nogc cold safepoints only) uncounted with no GC slot although vals spill, so the x86-64
+;; no-heap-regs target may keep `r12`/`r13` (a counted frame would need them pinned), and the checker accepts both.
+(def- xa-air-ra-bs-csp-uncounted-p (mfn tgt)
+  (let ((full (xa-air-ra-allocate mfn tgt))
+        (fast (xa-air-ra-allocate-fast mfn tgt)))
+    (and (not (xa-air-ra-res-counted-p full)) (fx= (xa-air-ra-res-n-gc-slots full) 0)
+         (xa-air-ra-bs-csp-raw-val-p 0 (vec-len (vec-ref mfn 2)) (xa-air-ra-res-loc-map full))
+         (nth 0 (xa-air-ra-check-result mfn tgt full))
+         (not (xa-air-ra-res-counted-p fast)) (fx= (xa-air-ra-res-n-gc-slots fast) 0)
+         (nth 0 (xa-air-ra-check-result mfn tgt fast)))))
+
+;; True when some vreg in [i, n) has a raw stack slot in `loc-map` (the pressure spilled a val).
+(def- xa-air-ra-bs-csp-raw-val-p (i n loc-map)
+  (cond
+    ((fx>= i n) nil)
+    ((xa-air-ra-raw-slot-p (get loc-map i)) t)
+    (t (xa-air-ra-bs-csp-raw-val-p (fx+ i 1) n loc-map))))
+
+;; Bench-suite fast-RA arena-exit scrubbing fixture (cold sibling laid out last); returns
+;; `(ok check-x64 check-a64)`.
+(def- xa-air-ra-bs-fast-ae (tx64 ta64)
+  ;; Fast RA arena-exit scrubbing (rev-4 R10 fixture): the exit block 1 jumps to block 3 while the cold sibling 2,
+  ;; which still reads arena-born v1, is laid out last (order 0 1 3 2). v1's linear span crosses the exit although
+  ;; no path from the exit reads it, so the old linear check left gc-slot 1 unscrubbed.
+  (let* ((fast-ae-mfn
+           (xa-air-ra-mk-mfn "fast_ae_cold"
+             (xa-air-list-to-vec
+               (list (xa-air-ra-mk-vreg 0 "a" "val") (xa-air-ra-mk-vreg 1 "b" "val") (xa-air-ra-mk-vreg 2 "r" "val")))
+             (xa-air-list-to-vec
+               (list (xa-air-ra-mk-mblk 0 "entry" nil nil
+                       (xa-air-list-to-vec
+                         (list (xa-air-ra-mk-minst "h.arena.enter" nil nil nil 16)
+                               (xa-air-ra-mk-minst "l.alloc" nil (list (xa-air-ra-mk-def 0 'any)) nil 257)
+                               (xa-air-ra-mk-minst "l.alloc" nil (list (xa-air-ra-mk-def 1 'any)) nil 257)
+                               (xa-air-ra-mk-minst "br" (list (xa-air-ra-mk-use 0 'any)) nil nil 0)))
+                       (list 1 2) nil)
+                     (xa-air-ra-mk-mblk 1 "mid" nil nil
+                       (xa-air-list-to-vec
+                         (list (xa-air-ra-mk-minst "h.arena.exit" (list (xa-air-ra-mk-use 0 'any)) (list (xa-air-ra-mk-def 2 'any)) nil 33)
+                               (xa-air-ra-mk-minst "jmp" nil nil nil 0)))
+                       (list 3) nil)
+                     (xa-air-ra-mk-mblk 2 "cold" t nil
+                       (xa-air-list-to-vec
+                         (list (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 1 'any)) nil nil 0)))
+                       nil nil)
+                     (xa-air-ra-mk-mblk 3 "exit" nil nil
+                       (xa-air-list-to-vec
+                         (list (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 2 'any)) nil nil 0)))
+                       nil nil)))
+             t nil nil))
+         (fast-ae-x64 (xa-air-ra-allocate-fast fast-ae-mfn tx64))
+         (fast-ae-a64 (xa-air-ra-allocate-fast fast-ae-mfn ta64))
+         (fast-ae-chk-x64 (xa-air-ra-check-result fast-ae-mfn tx64 fast-ae-x64))
+         (fast-ae-chk-a64 (xa-air-ra-check-result fast-ae-mfn ta64 fast-ae-a64))
+         ;; An exhausted step budget must degrade to exactly the linear-span plan (the strict O(N) fallback).
+         (fast-ae-iv (xa-air-ra-res-ivinfo fast-ae-x64))
+         (fast-ae-lin-plan (xa-air-ra-build-scrub-plan (xa-air-ra-ivinfo-arena-exits fast-ae-iv) (xa-air-ra-ivinfo-ivs fast-ae-iv)
+                             (xa-air-ra-res-loc-map fast-ae-x64) tx64 nil))
+         (fast-ae-b0-plan (xa-air-ra-build-scrub-plan-fast
+                            (xa-air-ra-ivinfo-arena-exits fast-ae-iv) (vec-ref fast-ae-mfn 3) (xa-air-ra-res-order fast-ae-x64)
+                            (xa-air-ra-ivinfo-blk-spans fast-ae-iv) (xa-air-ra-ivinfo-ivs fast-ae-iv) (xa-air-ra-res-loc-map fast-ae-x64)
+                            tx64 0 0 nil))
+         (fast-ae-ok (and (equal (xa-air-ra-res-order fast-ae-x64) (list 0 1 3 2))
+                          (equal (xa-air-ra-res-order fast-ae-a64) (list 0 1 3 2))
+                          (nth 0 fast-ae-chk-x64)
+                          (nth 0 fast-ae-chk-a64)
+                          (equal fast-ae-b0-plan fast-ae-lin-plan)
+                          (not (equal (xa-air-ra-res-scrub-plan fast-ae-x64) fast-ae-lin-plan)))))
+    (list fast-ae-ok fast-ae-chk-x64 fast-ae-chk-a64)))
+
+;; Bench-suite arena-CFG catch-handler snapshot fixture: the handler gets the outer region stack and the outer exit
+;; scrubs the dead outer-arena value on both allocators and targets.
+(def- xa-air-ra-bs-catch-arena-snap (tx64 ta64)
+  ;; Arena-CFG catch-handler snapshot (neon-3 R18 fixture): outer arena (rid 1) -> h.catch.enter (blk 4) ->
+  ;; inner arena (rid 2) in entry block 0. Handler 4 jumps straight to join 3 (distance 2) while normal path
+  ;; reaches 3 at distance 3; handler 4 must receive `(1)`, not `(2 1)`, so outer h.arena.exit in 3 gets
+  ;; closing-rid 1 and scrubs dead outer-arena v0 on both normal & fast RA across x64 & A64.
+  (let* ((ce-ar-mfn
+           (xa-air-ra-mk-mfn "catch_arena_snap"
+             (xa-air-list-to-vec
+               (list (xa-air-ra-mk-vreg 0 "d0" "val") (xa-air-ra-mk-vreg 1 "in_r" "val") (xa-air-ra-mk-vreg 2 "out_r" "val")))
+             (xa-air-list-to-vec
+               (list (xa-air-ra-mk-mblk-hn 0 "entry" nil nil nil
+                       (list (xa-air-ra-mk-minst "h.arena.enter" nil nil nil 16)
+                             (xa-air-ra-mk-minst "l.alloc" nil (list (xa-air-ra-mk-def 0 'any)) nil 257)
+                             (xa-air-ra-mk-minst "h.catch.enter" nil nil nil 65)
+                             (xa-air-ra-mk-minst "h.arena.enter" nil nil nil 16)
+                             (xa-air-ra-mk-minst "jump" nil nil nil 0))
+                       (list 1 4) (list 1) nil (list (cons 2 4)))
+                     (xa-air-ra-mk-mblk-hn 1 "inner_a" nil nil nil
+                       (list (xa-air-ra-mk-minst "call" nil nil nil 3)
+                             (xa-air-ra-mk-minst "jump" nil nil nil 0))
+                       (list 2 4) (list 2) nil nil)
+                     (xa-air-ra-mk-mblk-hn 2 "inner_b" nil nil nil
+                       (list (xa-air-ra-mk-minst "h.arena.exit" (list (xa-air-ra-mk-use 0 'any)) (list (xa-air-ra-mk-def 1 'any)) nil 33)
+                             (xa-air-ra-mk-minst "h.catch.exit" nil nil nil 129)
+                             (xa-air-ra-mk-minst "jump" nil nil nil 0))
+                       (list 3) (list 3) nil nil)
+                     (xa-air-ra-mk-mblk-hn 3 "join_exit" nil nil nil
+                       (list (xa-air-ra-mk-minst "h.arena.exit" (list (xa-air-ra-mk-use 1 'any)) (list (xa-air-ra-mk-def 2 'any)) nil 33)
+                             (xa-air-ra-mk-minst "ret" (list (xa-air-ra-mk-use 2 'any)) nil nil 0))
+                       nil nil nil nil)
+                     (xa-air-ra-mk-mblk-hn 4 "catch_h" t t nil
+                       (list (xa-air-ra-mk-minst "jump" nil nil nil 0))
+                       (list 3) (list 3) nil nil)))
+             t t nil))
+         (ce-ar-cfg (xa-air-ra-compute-arena-cfg (xa-air-ra-mfn-blks ce-ar-mfn) (xa-air-ra-lin-order ce-ar-mfn)))
+         (ce-ar-x64 (xa-air-ra-allocate ce-ar-mfn tx64))
+         (ce-ar-a64 (xa-air-ra-allocate ce-ar-mfn ta64))
+         (ce-ar-fx64 (xa-air-ra-allocate-fast ce-ar-mfn tx64))
+         (ce-ar-fa64 (xa-air-ra-allocate-fast ce-ar-mfn ta64))
+         (ce-ar-ok (and (equal (get (cdr ce-ar-cfg) 4) (list 1))
+                        (equal (get (cdr ce-ar-cfg) 3) (list 1))
+                        (nth 0 (xa-air-ra-check-result ce-ar-mfn tx64 ce-ar-x64))
+                        (nth 0 (xa-air-ra-check-result ce-ar-mfn ta64 ce-ar-a64))
+                        (nth 0 (xa-air-ra-check-result ce-ar-mfn tx64 ce-ar-fx64))
+                        (nth 0 (xa-air-ra-check-result ce-ar-mfn ta64 ce-ar-fa64))
+                        (xa-air-ra-in-list-p (get (xa-air-ra-res-loc-map ce-ar-x64) 0)
+                          (nth 1 (nth 1 (xa-air-ra-res-scrub-plan ce-ar-x64))))
+                        (xa-air-ra-in-list-p (get (xa-air-ra-res-loc-map ce-ar-a64) 0)
+                          (nth 1 (nth 1 (xa-air-ra-res-scrub-plan ce-ar-a64)))))))
+    ce-ar-ok))
+
+;; AIR-L fixture for the remat group: six fixnum, a nil and a negative constant all live across two calls.
+(def xa-air-ra-bs-remat-src ()
+  (cat "(func rm_hp ((x val)) -> (val) (attrs (effects read write alloc move hp trap div)) (block entry ((x val)) "
+       "(= (c1 val) (h.const (i 101)) (facts fix)) (= (c2 val) (h.const (i 102)) (facts fix)) "
+       "(= (c3 val) (h.const (i 103)) (facts fix)) (= (c4 val) (h.const (i 104)) (facts fix)) "
+       "(= (c5 val) (h.const (i 105)) (facts fix)) (= (c6 val) (h.const (i 106)) (facts fix)) "
+       "(= (c7 val) (h.const nil)) (= (c8 val) (h.const (i -7))) "
+       "(= (r1 val) (call g x)) (= (r2 val) (call g r1)) "
+       "(= (s1 val) (call g6 c1 c2 c3 c4 c5 c6)) (= (s2 val) (call g6 c7 c8 c1 c2 c3 r2)) "
+       "(= (s3 val) (call g6 c4 c5 c6 c7 c8 s1)) (= (s4 val) (call g6 s2 s3 c1 c2 c3 c4)) (ret s4)))"))
+
+;; One target's remat check: the chosen allocation is the split function, its frame is strictly smaller than the
+;; spilling allocation's, the post-RA checker accepts it, and no surviving `h.const` vreg lives in a stack slot.
+(def xa-air-ra-bs-remat-ok-p (air-fn mir0 rm target)
+  (let* ((ra0 (xa-air-ra-allocate (nth 0 mir0) target))
+         (fn1 (nth 0 rm))
+         (mfn1 (nth 0 (nth 1 rm)))
+         (ra1 (nth 2 rm))
+         (sc (xa-air-ra-remat-scan-blks (xa-air-fn-blocks fn1) 0 (vec-len (xa-air-fn-blocks fn1))
+               (xa-air-ra-tgt-name target) (map) (map)))
+         (left (xa-air-ra-remat-spilled (vec-ref mfn1 2) 0 (vec-len (vec-ref mfn1 2)) (xa-air-ra-res-loc-map ra1)
+                 (nth 0 sc) (map) (map))))
+    (and (not (eq fn1 air-fn))
+         (fx< (xa-air-ra-res-total-frame-bytes ra1) (xa-air-ra-res-total-frame-bytes ra0))
+         (fx< (xa-air-ra-res-n-gc-slots ra1) (xa-air-ra-res-n-gc-slots ra0))
+         (not (null (car (xa-air-ra-check-result mfn1 target ra1))))
+         (fx= (map-len left) 0))))
+
+;; AIR-L fixture whose six constants cross calls only in an intermediate block, so the pre-allocation split leaves
+;; them and the allocator's spills drive the rematerializing retry.
+(def xa-air-ra-bs-remat-src2 ()
+  (cat "(func rm_mid ((x val)) -> (val) (attrs (effects read write alloc move hp trap div)) (block entry ((x val)) "
+       "(= (c1 val) (h.const (i 11)) (facts fix)) (= (c2 val) (h.const (i 12)) (facts fix)) "
+       "(= (c3 val) (h.const (i 13)) (facts fix)) (= (c4 val) (h.const (i 14)) (facts fix)) "
+       "(= (c5 val) (h.const nil)) (= (c6 val) (h.const (i -3))) (jump (mid))) "
+       "(block mid () (= (r1 val) (call g x)) (= (r2 val) (call g r1)) (jump (use r2))) "
+       "(block use ((p val)) (= (s1 val) (call g6 c1 c2 c3 c4 c5 c6)) (= (s2 val) (call g2 p s1)) (ret s2)))"))
+
+;; The backends' rematerializing allocation (xa-be-x64-ra-remat / xa-be-a64-ra-remat) over the generic AIR -> MIR
+;; bridge: pre-allocation split, allocation, then one spill-driven retry kept when the frame is no larger.
+(def xa-air-ra-bs-remat-run (air-fn0 target)
+  (let* ((air-fn (xa-air-ra-remat-presplit air-fn0 target))
+         (mfn0 (xa-air-ra-from-air-fn air-fn target))
+         (ra0 (xa-air-ra-allocate mfn0 target))
+         (fn1 (xa-air-ra-remat-fn air-fn mfn0 ra0 target)))
+    (if (null fn1)
+      (list air-fn (list mfn0) ra0)
+      (let* ((mfn1 (xa-air-ra-from-air-fn fn1 target))
+             (ra1 (xa-air-ra-allocate mfn1 target)))
+        (if (xa-air-ra-remat-better-p ra0 ra1) (list fn1 (list mfn1) ra1) (list air-fn (list mfn0) ra0))))))
+
+;; Bench-suite group: constants live across calls on x86-64 and AArch64 are rematerialized at their uses, by the
+;; pre-allocation split (fixture 1) and by the spill-driven retry (fixture 2), removing GC slots with a clean post-RA
+;; check.
+(def xa-air-ra-bs-remat (tx64 ta64)
+  (let* ((f1 (cdr (xa-air-parse-func (car (xa-std-parse-lisp (xa-air-ra-bs-remat-src))))))
+         (f2 (cdr (xa-air-parse-func (car (xa-std-parse-lisp (xa-air-ra-bs-remat-src2)))))))
+    (and (xa-air-ra-bs-remat-ok-p f1 (list (xa-air-ra-from-air-fn f1 tx64)) (xa-air-ra-bs-remat-run f1 tx64) tx64)
+         (xa-air-ra-bs-remat-ok-p f1 (list (xa-air-ra-from-air-fn f1 ta64)) (xa-air-ra-bs-remat-run f1 ta64) ta64)
+         (eq (xa-air-ra-remat-presplit f2 tx64) f2)
+         (eq (xa-air-ra-remat-presplit f2 ta64) f2)
+         (xa-air-ra-bs-remat-ok-p f2 (list (xa-air-ra-from-air-fn f2 tx64)) (xa-air-ra-bs-remat-run f2 tx64) tx64)
+         (xa-air-ra-bs-remat-ok-p f2 (list (xa-air-ra-from-air-fn f2 ta64)) (xa-air-ra-bs-remat-run f2 ta64) ta64))))
+
+;; Self-test and benchmark suite covering parallel copies, AIR bridging, nested arenas, catch handlers, raw safepoints, RPO, allocas, tailcalls, copy chains, and 100-block stress.
+(def xa-air-ra-bench-suite ()
+  (let* ((tx64 (xa-air-ra-target-x64)) (ta64 (xa-air-ra-target-a64))
+         (pcs (xa-air-ra-bs-parcopy)) (pc1 (nth 0 pcs)) (pc2 (nth 1 pcs)) (pc3 (nth 2 pcs))
+         (pc-a64-simd-fp-ok (nth 3 pcs)) (pc-err-tmp (nth 4 pcs)) (pc-err-dup (nth 5 pcs))
+         (bridge (xa-air-ra-bs-air-bridge tx64 ta64))
+         (b-air-x64 (nth 0 bridge)) (b-air-a64 (nth 1 bridge)) (neg-chk (nth 2 bridge))
+         (arena-nested-ok (xa-air-ra-bs-arena-nested tx64))
+         (arena-handler-ok (xa-air-ra-bs-arena-handler tx64 ta64))
+         (arena-edge-ok (xa-air-ra-bs-arena-edge tx64 ta64))
+         (catch-ok (xa-air-ra-bs-catch tx64 ta64)) (raw-sp-ok (xa-air-ra-bs-raw-sp tx64 ta64))
+         (rpo-ok (xa-air-ra-bs-rpo)) (alloca-ok (xa-air-ra-bs-alloca tx64 ta64))
+         ;; 9. 100-block / 1000-vreg stress benchmark on BOTH targets
+         (stress (xa-air-ra-gen-stress-mfn 100 10))
+         (b-stress-x64 (xa-air-ra-bench-run stress tx64)) (b-stress-a64 (xa-air-ra-bench-run stress ta64))
+         (tcl (xa-air-ra-bs-tailcall tx64)) (tc-ok (nth 0 tcl)) (liv-eq-ok (nth 1 tcl))
+         (raw-root-ok (xa-air-ra-bs-raw-root tx64)) (csp-ok (xa-air-ra-bs-csp tx64)) (csp-a64-ok (xa-air-ra-bs-csp-a64 ta64))
+         ;; 64- and 65-deep pure-copy chains: allocator and checker agree on the 64-hop copy-class limit.
+         (cc-chain-ok (and (xa-air-ra-ccd-test-p)
+                           (xa-air-ra-cc-chain-ok-p 64 tx64) (xa-air-ra-cc-chain-ok-p 65 tx64)
+                           (xa-air-ra-cc-chain-ok-p 64 ta64) (xa-air-ra-cc-chain-ok-p 65 ta64)))
+         (fae (xa-air-ra-bs-fast-ae tx64 ta64)) (fast-ae-ok (nth 0 fae))
+         (fast-ae-chk-x64 (nth 1 fae)) (fast-ae-chk-a64 (nth 2 fae))
+         (ce-ar-ok (xa-air-ra-bs-catch-arena-snap tx64 ta64)) (remat-ok (xa-air-ra-bs-remat tx64 ta64))
+         (remat-f64-ok (xa-air-ra-bs-remat-f64 tx64 ta64)) (loop-co-ok (xa-air-ra-bs-loop-coalesce tx64 ta64)))
+    (list
+      (and pc1 pc2 pc3 pc-a64-simd-fp-ok pc-err-tmp pc-err-dup
+           (nth 0 b-air-x64) (nth 1 b-air-x64) (nth 0 b-air-a64) (nth 1 b-air-a64)
+           arena-nested-ok arena-handler-ok arena-edge-ok catch-ok raw-sp-ok rpo-ok
+           alloca-ok tc-ok raw-root-ok liv-eq-ok csp-ok csp-a64-ok cc-chain-ok fast-ae-ok ce-ar-ok remat-ok remat-f64-ok
+           loop-co-ok (xa-air-ra-spill-homes-test)
+           (xa-air-ra-compact-crossing-test tx64) (xa-air-ra-compact-crossing-test ta64)
+           (null (nth 0 neg-chk)) (nth 0 b-stress-x64) (nth 1 b-stress-x64) (nth 0 b-stress-a64) (nth 1 b-stress-a64))
+      (list 'parcopy pc1 pc2 pc3 pc-a64-simd-fp-ok pc-err-tmp pc-err-dup)
+      (list 'air-x64 (nth 0 b-air-x64) (nth 1 b-air-x64) (nth 4 b-air-x64))
+      (list 'air-a64 (nth 0 b-air-a64) (nth 1 b-air-a64) (nth 4 b-air-a64))
+      (list 'nested-arena arena-nested-ok) (list 'arena-handler arena-handler-ok) (list 'arena-edge arena-edge-ok)
+      (list 'catch catch-ok) (list 'raw-sp raw-sp-ok) (list 'rpo rpo-ok) (list 'alloca alloca-ok)
+      (list 'tailcall-rpo tc-ok) (list 'raw-root raw-root-ok) (list 'liv-bm-eq liv-eq-ok) (list 'cc-chain cc-chain-ok)
+      (list 'fast-ae fast-ae-ok fast-ae-chk-x64 fast-ae-chk-a64) (list 'catch-arena-snap ce-ar-ok)
+      (list 'remat remat-ok) (list 'remat-f64 remat-f64-ok) (list 'loop-coalesce loop-co-ok) (list 'csp-a64 csp-a64-ok)
+      (list 'neg-caught (null (nth 0 neg-chk))) (list 'stress-x64 b-stress-x64) (list 'stress-a64 b-stress-a64))))

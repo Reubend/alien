@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 224 fns, 0 structs | 21 effectful]
+// [Alien pure view (ts) | 221 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3473,30 +3473,6 @@ export function xaUmacIsPrunableCandP(f: unknown, cmap: unknown, dups: unknown):
   );
 }
 
-/** Collect only symbols present in `cmap` from an AST worklist without allocating a full-program symbol list. */
-export function xaUmacAllSymsInLoop(stk: unknown, cmap: unknown, out: unknown): unknown {
-  if ((stk === null)) {
-    return out;
-  } else {
-    const e = head(stk);
-    const rem = tail(stk);
-    if (symbolp(e)) {
-      const s = stringDowncase(al_str(e));
-      if (al_truthy(xaSbHasP(s, cmap))) {
-        return xaUmacAllSymsInLoop(rem, cmap, cons(s, out));
-      } else {
-        return xaUmacAllSymsInLoop(rem, cmap, out);
-      }
-    } else if (pairp(e)) {
-      return xaUmacAllSymsInLoop(cons(head(e), cons(tail(e), rem)), cmap, out);
-    } else if (vecp(e)) {
-      return xaUmacAllSymsInLoop(xaUmacPushVec(e, 0n, al_len(e), rem), cmap, out);
-    } else {
-      return xaUmacAllSymsInLoop(rem, cmap, out);
-    }
-  }
-}
-
 /** Seed liveness pruning with candidate symbols referenced anywhere outside prunable private macro helpers. */
 export function xaUmacCollectNoncandSyms(forms: unknown, cmap: unknown, dups: unknown, acc: unknown): unknown {
   if ((forms === null)) {
@@ -4482,11 +4458,6 @@ export function xaUmacPlanPassIf(forms: unknown, allowPre: unknown, ifm: unknown
   }
 }
 
-/** Plan one macro-expansion wave with no sibling interface metadata. */
-export function xaUmacPlanPassIn(forms: unknown, allowPre: unknown): unknown {
-  return xaUmacPlanPassIf(forms, allowPre, null);
-}
-
 /** Plan a standard macro-expansion wave with `__xam_p*` placeholder names disallowed. */
 export function xaUmacPlanPass(forms: unknown): unknown {
   return xaUmacPlanPassIf(forms, null, null);
@@ -4677,12 +4648,6 @@ export function xaUmacRunPassTryMpm(forms: unknown, startId: unknown, passNum: u
 /** @caps (!try !jit) */
 export function xaUmacRunPassTryCore(forms: unknown, startId: unknown, passNum: unknown, hset: unknown, left: unknown, seenAll: unknown, impUnqual: unknown): unknown {
   return xaUmacRunPassTryMpm(forms, startId, passNum, hset, left, seenAll, impUnqual, null);
-}
-
-/** Exception-safe (`xa-try`) variant of `xa-umac-run-pass-h` used by the compiler daemon so bad macros never crash the server. */
-/** @caps (!try !jit) */
-export function xaUmacRunPassTryH(forms: unknown, startId: unknown, passNum: unknown, hset: unknown, left: unknown): unknown {
-  return xaUmacRunPassTryCore(forms, startId, passNum, hset, left, null, null);
 }
 
 /**

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 133 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 132 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2839,10 +2839,5 @@ pub fn xa_acr_verify_post_ra_cfg_norm(fn_name: Val, insts: Val, jtbl_map: Val, r
 /// Normalize symbolic and mixed-opcode fixtures before using the numeric verifier (defaults to GS mode).
 pub fn xa_acr_verify_post_ra_cfg_opts(fn_name: Val, ir_list: Val, jtbl_map: Val) -> Val {
     xa_acr_verify_post_ra_cfg_norm(fn_name, xa_norm_insts(ir_list), jtbl_map, None)
-}
-
-/// Verify post-RA x86-64 machine CFG of one user function using fallback jump-table target discovery.
-pub fn xa_acr_verify_post_ra_cfg(fn_name: Val, ir_list: Val) -> Val {
-    xa_acr_verify_post_ra_cfg_opts(fn_name, ir_list, None)
 }
 

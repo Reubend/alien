@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1279,56 +1279,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     } else {
       return nullptr;
-    }
-  }
-}
-
-/// Extends `bnd` with parallel `let` bindings, preserving typed `(fn ... eff)` annotations when typechecking is enabled.
-[[nodiscard]] AlVal xa_fncap_bind_let_bnds(auto bnds, auto bnd, auto notc) {
-  if (al_is_null(bnds)) {
-    return bnd;
-  } else {
-    const auto b = al_head(bnds);
-    if (al_is_pair(b) && al_is_pair(al_tail(b))) {
-      const auto nm = al_str(xa_mac_bnd_var(b));
-      const auto pe = xa_fncap_let_bnd_peff(b, notc, bnd, al_sym("no-funs"));
-      return xa_fncap_bind_let_bnds(
-        al_tail(bnds),
-        xa_fncap_put_bnd(
-          nm,
-          al_if(al_is_null(pe), [&]() { return true; }, [&]() { return pe; }),
-          bnd
-        ),
-        notc
-      );
-    } else {
-      return xa_fncap_bind_let_bnds(al_tail(bnds), bnd, notc);
-    }
-  }
-}
-
-/// Sequentially pushes `let*` initializer RHSs while extending `bnd` with explicit `(fn ... eff)` annotations when typechecking is enabled.
-[[nodiscard]] AlVal xa_fncap_push_letstar_eff(auto bnds, auto bnd, auto stk, auto notc) {
-  if (al_is_null(bnds)) {
-    return al_cons(bnd, stk);
-  } else {
-    const auto b = al_head(bnds);
-    if (al_is_null(al_is_pair(b)) || al_is_null(al_is_pair(al_tail(b)))) {
-      return xa_fncap_push_letstar_eff(al_tail(bnds), bnd, stk, notc);
-    } else {
-      const auto s1 = al_cons(al_cons(al_nth(int64_t{1}, b), bnd), stk);
-      const auto nm = al_str(xa_mac_bnd_var(b));
-      const auto pe = xa_fncap_let_bnd_peff(b, notc, bnd, al_sym("no-funs"));
-      return xa_fncap_push_letstar_eff(
-        al_tail(bnds),
-        xa_fncap_put_bnd(
-          nm,
-          al_if(al_is_null(pe), [&]() { return true; }, [&]() { return pe; }),
-          bnd
-        ),
-        s1,
-        notc
-      );
     }
   }
 }
@@ -4553,28 +4503,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       nullptr
     );
   }
-}
-
-/// Scans all module functions to build initial capability records (adding bit 256 for `!dyn`, seeding effect-annotated
-/// params in `bnd0`) and tracks uniqueness/typed-binder usage.
-[[nodiscard]] AlVal xa_fncap_init_info(auto names, auto fncaps, auto funs, auto globs, auto stypes, auto tbl, auto depnames, auto hasu, auto notc) {
-  const auto fidx = xa_fncap_build_idx(stypes, nullptr);
-  const auto r = xa_fncap_init_info_seq(
-    names,
-    fncaps,
-    funs,
-    globs,
-    stypes,
-    notc,
-    fidx,
-    al_if(al_is_null(tbl), [&]() { return AlMap{}; }, [&]() { return tbl; }),
-    depnames,
-    hasu,
-    AlMap{},
-    nullptr,
-    nullptr
-  );
-  return al_list(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r), al_nth(int64_t{2}, r));
 }
 
 /// Bitwise-ORs inferred capability masks from all direct and external `.xao2` dependencies into `mask`.

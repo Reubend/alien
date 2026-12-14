@@ -10,6 +10,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import testkit :as tk)
 
 ;; Print PASS or fail immediately on a violated invariant.
 (def- p5-check ((name str) (ok bool)) -> bool !io
@@ -293,7 +294,7 @@
          (dd (p5-tool "LLVM_DWARFDUMP" "llvm-dwarfdump" "/opt/llvm/bin/llvm-dwarfdump"))
          (src (cat dir "/p5_leaf.aln")))
     (p5-check "native compiler and CLI available" (and (sh/file-p alien) (sh/file-p comp)))
-    (p5-check "xa-be-a64-leaf-selftest OK" (s/contains (p5-run (list comp "--call" "xa-be-a64-leaf-selftest")) "OK "))
+    (p5-check "xa-be-a64-leaf-selftest OK" (s/contains (p5-run (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-leaf-selftest")) "OK "))
     (write-file src (p5-source))
     (let ((linux-obj (p5-audit-target alien od dir src "aarch64-linux"))
           (mac-obj (p5-audit-target alien od dir src "aarch64-apple-darwin")))

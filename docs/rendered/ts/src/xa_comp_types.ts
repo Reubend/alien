@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 188 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3013,11 +3013,6 @@ export function xaGtypMkOrFinK(rs: unknown, optp: unknown, inf: unknown): unknow
       return u;
     }
   }
-}
-
-/** Finalizes canonicalized declared union members into `T`, `("or" ms)`, or their nullable `("?" ...)` wrapper. */
-export function xaGtypMkOrFin(rs: unknown, optp: unknown): unknown {
-  return xaGtypMkOrFinK(rs, optp, null);
 }
 
 /**

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 164 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 157 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -39,16 +39,6 @@ def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 a
     return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
-
-# True when leading byte `c0` can begin a special form dispatched by `xa-air-l-eval-call`.
-def xa_air_l_special_c0_p(c0):
-    return (
-        al_bool(al_num_eq(c0, 45)) or
-        (
-            al_bool((c0 >= 95)) and
-            (al_bool((c0 <= 119)) and al_bool(al_num_eq(((26174493 >> (al_wrap((c0 - 95)) & 63)) & 1), 1)))
-        )
-    )
 
 # Rewrite a closure call with more than 1030 arguments (past the register + 1024-qword call ABI) into
 # `(apply f (list a...))`, spelled with the shadow-proof `__xa_b_` builtin aliases.
@@ -2678,49 +2668,6 @@ def xa_air_l_params_add_nil_facts(dsts, acc):
         d = head(dsts)
         return xa_air_l_params_add_nil_facts(tail(dsts), cons([nth(0, d), nth(1, d), None], acc))
 
-# Register a basic block's SSA parameters into the function value table (`valtbl`) and definition-order
-# list (`valord`).
-def xa_air_l_reg_params_vt(params, blk_id, valtbl, valord_rev, vid):
-    if (params is None):
-        return [valtbl, valord_rev, vid]
-    else:
-        p = head(params)
-        pname = nth(0, p)
-        pty = nth(1, p)
-        pfacts = nth(2, p)
-        return xa_air_l_reg_params_vt(tail(params), blk_id, map_put(valtbl, pname, [vid, pty, pfacts, blk_id, -1, "param"]), cons(pname, valord_rev), al_wrap((vid + 1)))
-
-# Register an instruction's SSA destinations into the function value table and definition-order list.
-def xa_air_l_reg_dsts_vt(dsts, op, facts, blk_id, idx, valtbl, valord_rev, vid):
-    if (dsts is None):
-        return [valtbl, valord_rev, vid]
-    else:
-        d = head(dsts)
-        dname = nth(0, d)
-        dty = nth(1, d)
-        return xa_air_l_reg_dsts_vt(tail(dsts), op, facts, blk_id, idx, map_put(valtbl, dname, [vid, dty, facts, blk_id, idx, op]), cons(dname, valord_rev), al_wrap((vid + 1)))
-
-# Iterate over a block's instruction vector to populate `valtbl` and `valord`, inlining the common 0-dst and
-# 1-dst cases directly without tuple allocation and walking the air-inst spine once for dsts, op and facts.
-def xa_air_l_reg_insts_vt(insts, i, n, blk_id, valtbl, valord_rev, vid):
-    if (i >= n):
-        return [valtbl, valord_rev, vid]
-    else:
-        ins = al_vec_ref(insts, i)
-        dsts = xa_air_inst_dsts(ins)
-        if (dsts is None):
-            return xa_air_l_reg_insts_vt(insts, al_wrap((i + 1)), n, blk_id, valtbl, valord_rev, vid)
-        else:
-            op = xa_air_inst_op(ins)
-            facts = xa_air_inst_facts(ins)
-            if (tail(dsts) is None):
-                d = head(dsts)
-                dname = head(d)
-                return xa_air_l_reg_insts_vt(insts, al_wrap((i + 1)), n, blk_id, map_put(valtbl, dname, [vid, head(tail(d)), facts, blk_id, i, op]), cons(dname, valord_rev), al_wrap((vid + 1)))
-            else:
-                st = xa_air_l_reg_dsts_vt(dsts, op, facts, blk_id, i, valtbl, valord_rev, vid)
-                return xa_air_l_reg_insts_vt(insts, al_wrap((i + 1)), n, blk_id, nth(0, st), nth(1, st), nth(2, st))
-
 # Drain multi-destination instruction `dsts` into `!map` `valtbl` and `valord-rev`, then resume `xa-air-l-build-blks-u`.
 # local
 # !unique: valtbl: !map, blkidx: !map
@@ -2825,16 +2772,6 @@ def xa_air_l_emit_param_guards_loop(params, pguards, st, arg_acc):
         else:
             r = xa_air_l_emit_one_retguard_nonopt(pnm, gk, st)
             return xa_air_l_emit_param_guards_loop(tail(params), tail(pguards), tail(r), cons(head(r), arg_acc))
-
-# Map original parameter names to post-guard `body_0` SSA parameter names and construct `body_0`'s
-# block-parameter specs.
-def xa_air_l_bind_body_params_loop(params, bnames, env, bparams_acc):
-    if (params is None):
-        return cons(env, reverse(bparams_acc))
-    else:
-        pnm = nth(0, head(params))
-        bnm = head(bnames)
-        return xa_air_l_bind_body_params_loop(tail(params), tail(bnames), xa_sb_put(pnm, bnm, env), cons([bnm, "val", None], bparams_acc))
 
 # True when some parameter carries an imported `f64` fact (a closed-world elided guard); such a function keeps a
 # separate `body_0` self-tail-call header so the loop-carried f64 stays an unboxable block parameter.
@@ -3741,10 +3678,6 @@ def xa_air_l_fix_effects_opts(fns, priv_p):
     eff_m = xa_air_l_tarjan_outer(infos, head(maps), tail(maps), {}, {}, 0, None, {}, {})
     return xa_air_l_apply_effs(fns0, eff_m, None)
 
-# Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
-def xa_air_l_fix_effects(fns):
-    return xa_air_l_fix_effects_opts(fns, None)
-
 # Marshal one evaluated Alien `val` argument into its raw C-ABI AIR scalar for `call.ext`.
 def xa_air_l_ext_marshal_one(v, ty, st):
     if al_equal(ty, "i64"):
@@ -3975,8 +3908,4 @@ def xa_air_lower_mod_forms_ext(mod_name, forms0, top_fn_name, pure_clo_verified,
                 fns = xa_air_l_fix_effects_opts(fns0, None)
                 mattrs = ["target-independent"]
                 return xa_air_ok(xa_air_mk_mod(mn, data, fns, mattrs))
-
-# Internal wrapper forwarding module-form lowering with no external signatures.
-def xa_air_l_lower_mod_forms_opts(mod_name, forms, top_fn_name, pure_clo_verified):
-    return xa_air_lower_mod_forms_ext(mod_name, forms, top_fn_name, pure_clo_verified, None)
 

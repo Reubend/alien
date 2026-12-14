@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 224 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 223 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2240,27 +2240,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 /// error before the engine could raise an uncatchable RangeError that skips every export-c cleanup.
 [[nodiscard]] AlVal xa_be_wasm_native_reserve(auto nvars) {
   return xa_be_wasm_align(al_fx_add(al_fx_mul(int64_t{10}, nvars), int64_t{128}), int64_t{16});
-}
-
-/// True when instruction `ins` is a non-tail call that can grow the Wasm engine call stack (excludes bounded-depth
-/// `nat-leaf` targets and noreturn runtime traps).
-// local
-[[nodiscard]] AlVal xa_be_wasm_call_needs_nat_p(auto ins, auto mc) {
-  const auto op = al_str(xa_air_inst_op(ins));
-  if (!al_truthy(xa_be_wasm_call_op_p(op))) {
-    return nullptr;
-  } else {
-    const auto args = xa_air_inst_args(ins);
-    const auto nm = al_if((al_equal(op, "call") || al_equal(op, "call.u") || al_equal(op, "call.rt")), [&]() { return xa_air_v_callee_name(args); }, [&]() { return nullptr; });
-    const auto nl = al_get(mc, "nat-leaf");
-    return (!(al_is_str(nm) &&
-      (((!al_is_null(nl)) && (!(al_is_null(al_get(nl, nm))))) ||
-        (al_equal(op, "call.rt") &&
-          (al_truthy(xa_be_a64_csp_ev_noreturn_p(nm)) ||
-            ((al_len(nm) >= int64_t{8}) &&
-              al_equal(al_sub(nm, int64_t{0}, int64_t{8}), "rt_wasm_") &&
-              (!(al_equal(nm, "rt_wasm_retguard")))))))));
-  }
 }
 
 /// Scan blocks `i..n-1` of a `nogc` function for bounded-depth `nat-leaf` eligibility given already-proven `ok-callees`:

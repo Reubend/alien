@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 88 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -193,26 +193,6 @@ func xaR4xVmovqXm(acc any, xmm any, base any) any {
 // local
 func xaR4xVmovqXr(acc any, xmm any, r64 any) any {
 	return xaR4xVex(acc, 1, 1, 0, 0, 110, xmm, r64, -1)
-}
-
-// Emit VEX `vmovq [base], xmm` (`66 0F D6`, L=0, base != rsp/rbp/r12/r13).
-// local
-func xaR4xVmovqMx(acc any, base any, xmm any) any {
-	rInv := func() any { if (xmm >= 8) { return 0 }; return 128 }()
-	bInv := func() any { if (base >= 8) { return 0 }; return 32 }()
-	b1 := (rInv + 64 + bInv + 1)
-	return xaR4xRaw(acc, []any{196, b1, 121, 214, ((alMod(xmm, 8) * 8) + alMod(base, 8))})
-}
-
-// Emit legacy `movq xmm, [base]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
-// local
-func xaR4xMovqXm(acc any, xmm any, base any) any {
-	rex := xaR4xRex(xmm, base)
-	m := ((alMod(xmm, 8) * 8) + alMod(base, 8))
-	return xaR4xRaw(
-		acc,
-		func() any { if (rex == 0) { return []any{243, 15, 126, m} }; return []any{243, rex, 15, 126, m} }(),
-	)
 }
 
 // Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).

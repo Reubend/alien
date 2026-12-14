@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 193 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 191 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -658,55 +658,6 @@ def xa_air_opt_l_sl_seed_param_fix(ps, gp_m):
 # local
 def xa_air_opt_l_sl_params_fix_only_p(ps):
     return al_bool((not al_eq(xa_air_opt_l_sl_seed_param_fix(ps, {}), sym("reject"))))
-
-# Collect `l.fix.word` and fixnum `h.const` definitions across `insts[i..n-1]` into `gp`.
-# local
-def xa_air_opt_l_sl_fix_insts(insts, i, n, gp):
-    if (i >= n):
-        return gp
-    else:
-        ins = al_vec_ref(insts, i)
-        op0 = xa_air_inst_op(ins)
-        op = (op0 if stringp(op0) else str(op0))
-        dsts = xa_air_inst_dsts(ins)
-        args = xa_air_inst_args(ins)
-        d0 = (head(dsts) if (pairp(dsts) and (tail(dsts) is None)) else None)
-        dnm = (None if (d0 is None) else xa_air_v_dst_name(d0))
-        is_fx = (
-            (
-                True
-                if al_equal(op, "l.fix.word")
-                else (
-                    (
-                        (
-                            (
-                                xa_air_l_fixnum_fits(xa_air_v_op_arg1(head(args)))
-                                if numberp(xa_air_v_op_arg1(head(args)))
-                                else None
-                            )
-                            if al_eq(xa_air_v_op_tag(head(args)), sym("imm-i"))
-                            else None
-                        )
-                        if pairp(args)
-                        else None
-                    )
-                    if al_equal(op, "h.const")
-                    else None
-                )
-            )
-            if stringp(dnm)
-            else None
-        )
-        return xa_air_opt_l_sl_fix_insts(insts, al_wrap((i + 1)), n, (map_put(gp, dnm, True) if al_truthy(is_fx) else gp))
-
-# Collect `l.fix.word` and fixnum `h.const` definitions across `blks[b..nb-1]` into `gp`.
-# local
-def xa_air_opt_l_sl_fix_blks(blks, b, nb, gp):
-    if (b >= nb):
-        return gp
-    else:
-        insts = xa_air_blk_insts(al_vec_ref(blks, b))
-        return xa_air_opt_l_sl_fix_blks(blks, al_wrap((b + 1)), nb, xa_air_opt_l_sl_fix_insts(insts, 0, al_len(insts), gp))
 
 # Candidate descriptor `(list fn body-blk gp-m bits-insts)` for a straight-line pure helper, or nil.
 # local

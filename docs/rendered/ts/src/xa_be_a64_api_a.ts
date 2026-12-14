@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 163 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 152 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -51,38 +51,6 @@ function al_vec_ref(v: any, i: any): any { // negative i counts from the end; ou
   return (v instanceof Uint8Array || v instanceof Int32Array) ? BigInt(v[k]) : v[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Emit prologue, entry parameter setup, and lowered hot+cold blocks into one AArch64 IR list. */
-export function xaBeA64BlkHasFpGetP(insts: unknown, i: unknown, n: unknown): unknown {
-  if ((i >= n)) {
-    return null;
-  } else if (al_truthy((() => {
-    const op = xaAirInstOp(xaAirVInstAt(insts, i));
-    return (al_eq(op, sym("l.fp.get")) || al_equal(op, "l.fp.get"));
-  })())) {
-    return true;
-  } else {
-    return xaBeA64BlkHasFpGetP(insts, al_wrap((i + 1n)), n);
-  }
-}
-
-/** Scan all blocks of a function to report `(has-switch-p . has-fp-get-p)`. */
-export function xaBeA64FnHasJtblOrFpP(blks: unknown, i: unknown, n: unknown, hasSw: unknown, hasFp: unknown): unknown {
-  if ((i >= n)) {
-    return cons(hasSw, hasFp);
-  } else {
-    const blk = xaAirVBlkAt(blks, i);
-    const tm = xaAirBlkTerm(blk);
-    const sw1 = (
-      al_truthy(hasSw)
-        ? hasSw
-        : (al_bool((!(tm === null))) && al_equal(xaBeA64OpStr(xaAirTermOp(tm)), "switch"))
-    );
-    const insts = xaAirBlkInsts(blk);
-    const fp1 = (al_truthy(hasFp) ? hasFp : xaBeA64BlkHasFpGetP(insts, 0n, xaAirVNinsts(insts)));
-    return xaBeA64FnHasJtblOrFpP(blks, al_wrap((i + 1n)), n, sw1, fp1);
-  }
-}
 
 /** Check whether an AArch64 IR instruction accesses frame-pointer (`x29`) offsets below `limit` (or computes dynamic `x29` offsets). */
 export function xaBeA64InsFpBelowP(ins: unknown, limit: unknown): unknown {
@@ -268,146 +236,6 @@ export function xaBeA64CountGprArgsFast(args: unknown, g: unknown, valtbl: unkno
 /** Compute the 8-bit GPR argument register mask `((1 << min(g, 8)) - 1)` for a call's argument operands. */
 export function xaBeA64ArgsGprMask(args: unknown, valtbl: unknown): unknown {
   return al_wrap((al_wrap((1n << (xaBeA64CountGprArgsFast(args, 0n, valtbl) & 63n))) - 1n));
-}
-
-/** Single-pass per-block scanner collecting vreg use counts, frame staging/call/fp flags, and exact callee GPR masks. */
-export function xaBeA64ScanBlkAll(insts: unknown, i: unknown, n: unknown, valtbl: unknown, fnLblMap: unknown, mx: unknown, hc: unknown, hfp: unknown, umap: unknown, cmap: unknown): unknown {
-  if ((i >= n)) {
-    return [mx, hc, hfp, umap, cmap];
-  } else {
-    const ins = xaAirVInstAt(insts, i);
-    const args = xaAirInstArgs(ins);
-    const umap1 = xaBeA64CountOpsWl(args, umap);
-    const op = xaBeA64OpStr(xaAirInstOp(ins));
-    const c0 = ((al_len(op) > 0n) ? al_at(op, 0n) : 0n);
-    if ((c0 === 108n)) {
-      const c2 = ((al_len(op) > 2n) ? al_at(op, 2n) : 0n);
-      if (((c2 === 97n) && al_equal(op, "l.alloc"))) {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, true, hfp, umap1, xaBeA64CallUsePut(cmap, "rt_alloc", 1n));
-      } else if (((c2 === 97n) && al_equal(op, "l.alloc.fill"))) {
-        const cm1 = xaBeA64CallUsePut(xaBeA64CallUsePut(cmap, "rt_alloc", 1n), "rt_rem_slot", 3n);
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx, 1n), true, hfp, umap1, cm1);
-      } else if (((c2 === 115n) && al_equal(op, "l.store.wb"))) {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, true, hfp, umap1, xaBeA64CallUsePut(cmap, "rt_rem_slot", 3n));
-      } else if (((c2 === 109n) && al_equal(op, "l.memset"))) {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, true, hfp, umap1, cmap);
-      } else if (((c2 === 102n) && al_equal(op, "l.fp.get"))) {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, hc, true, umap1, cmap);
-      } else {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap);
-      }
-    } else if ((c0 === 99n)) {
-      if ((al_equal(op, "call") || al_equal(op, "call.u"))) {
-        const flbl = xaBeA64FnLbl(xaAirVCalleeName(args), fnLblMap);
-        const cm1 = xaBeA64CallUsePut(cmap, flbl, xaBeA64ArgsGprMask(tail(args), valtbl));
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, true, hfp, umap1, cm1);
-      } else if ((al_equal(op, "call.ext") || al_equal(op, "call.ext.raw"))) {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, true, hfp, umap1, cmap);
-      } else if (al_equal(op, "call.rt")) {
-        const rtName = xaAirVCalleeName(args);
-        const varP = (stringp(rtName) ? xaBeA64RtVariadicP(rtName) : null);
-        const need = (al_truthy(varP) ? xaBeA64Max2(0n, al_wrap((xaListLen(args) - 1n))) : 0n);
-        const cm1 = (
-          stringp(rtName)
-            ? xaBeA64CallUsePut(cmap, rtName, (al_truthy(varP) ? 3n : xaBeA64ArgsGprMask(tail(args), valtbl)))
-            : cmap
-        );
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx, need), true, hfp, umap1, cm1);
-      } else if (al_equal(op, "call.clo")) {
-        const need = xaBeA64Max2(0n, al_wrap((xaListLen(args) - 1n)));
-        const cm1 = xaBeA64CallUsePut(cmap, "rt_call_clo", 7n);
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx, need), true, hfp, umap1, cm1);
-      } else {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap);
-      }
-    } else if ((c0 === 104n)) {
-      if (al_equal(op, "h.mv.call")) {
-        const need = xaBeA64Max2(0n, al_wrap((xaListLen(args) - 1n)));
-        const cm1 = xaBeA64CallUsePut(cmap, "rt_call_clo", 7n);
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx, need), true, hfp, umap1, cm1);
-      } else if (al_equal(op, "h.arena.enter")) {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, true, hfp, umap1, xaBeA64CallUsePut(cmap, "rt_arena_enter", 0n));
-      } else if (al_equal(op, "h.arena.exit")) {
-        const mvP = al_bool((xaListLen(xaAirInstDsts(ins)) > 1n));
-        const need = (al_truthy(mvP) ? xaListLen(args) : 0n);
-        const cm1 = xaBeA64CallUsePut(cmap, (al_truthy(mvP) ? "rt_arena_exit_mv" : "rt_arena_exit"), (al_truthy(mvP) ? 0n : 1n));
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx, need), true, hfp, umap1, cm1);
-      } else if (al_equal(op, "h.clo.new")) {
-        const na = xaListLen(args);
-        if ((na > 1n)) {
-          const cm1 = xaBeA64CallUsePut(xaBeA64CallUsePut(cmap, "rt_alloc_clo", 15n), "rt_rem_slot", 3n);
-          return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx, na), true, hfp, umap1, cm1);
-        } else {
-          return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap);
-        }
-      } else if (al_equal(op, "h.catch.enter")) {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, true, hfp, umap1, cmap);
-      } else {
-        return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap);
-      }
-    } else {
-      return xaBeA64ScanBlkAll(insts, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap);
-    }
-  }
-}
-
-/** Single-pass function scanner returning `(list (list max-stage has-call has-sw has-fp) use-cnt-m call-use-m)`. */
-export function xaBeA64ScanFnAll(blks: unknown, i: unknown, n: unknown, valtbl: unknown, fnLblMap: unknown, mx: unknown, hc: unknown, hsw: unknown, hfp: unknown, umap: unknown, cmap: unknown): unknown {
-  if ((i >= n)) {
-    return [[mx, hc, hsw, hfp], umap, cmap];
-  } else {
-    const blk = xaAirVBlkAt(blks, i);
-    const insts = xaAirBlkInsts(blk);
-    const r1 = xaBeA64ScanBlkAll(insts, 0n, xaAirVNinsts(insts), valtbl, fnLblMap, mx, hc, hfp, umap, cmap);
-    const mx1 = nth(0n, r1);
-    const hc1 = nth(1n, r1);
-    const hfp1 = nth(2n, r1);
-    const um1 = nth(3n, r1);
-    const cm1 = nth(4n, r1);
-    const term = xaAirBlkTerm(blk);
-    if ((term === null)) {
-      return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx1, hc1, hsw, hfp1, um1, cm1);
-    } else {
-      const targs = xaAirTermArgs(term);
-      const um2 = xaBeA64CountOpsWl(targs, um1);
-      const tmOp = xaBeA64OpStr(xaAirTermOp(term));
-      const tc0 = ((al_len(tmOp) > 0n) ? al_at(tmOp, 0n) : 0n);
-      if ((tc0 === 116n)) {
-        if ((al_equal(tmOp, "tailcall") || al_equal(tmOp, "tailcall.u"))) {
-          const flbl = xaBeA64FnLbl(xaAirVCalleeName(targs), fnLblMap);
-          const cm2 = xaBeA64CallUsePut(cm1, flbl, xaBeA64ArgsGprMask(tail(targs), valtbl));
-          return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx1, hc1, hsw, hfp1, um2, cm2);
-        } else if (al_equal(tmOp, "tailcall.clo")) {
-          const tneed = xaBeA64Max2(0n, al_wrap((xaListLen(targs) - 1n)));
-          const cm2 = xaBeA64CallUsePut(cm1, "rt_call_clo", 7n);
-          return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx1, tneed), true, hsw, hfp1, um2, cm2);
-        } else if (al_equal(tmOp, "tailcall.rt")) {
-          const rtName = xaAirVCalleeName(targs);
-          const varP = (stringp(rtName) ? xaBeA64RtVariadicP(rtName) : null);
-          const tneed = (al_truthy(varP) ? xaBeA64Max2(0n, al_wrap((xaListLen(targs) - 1n))) : 0n);
-          const cm2 = (
-            stringp(rtName)
-              ? xaBeA64CallUsePut(cm1, rtName, (al_truthy(varP) ? 3n : xaBeA64ArgsGprMask(tail(targs), valtbl)))
-              : cm1
-          );
-          return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx1, tneed), true, hsw, hfp1, um2, cm2);
-        } else if (al_equal(tmOp, "trap")) {
-          const userP = (pairp(targs) && al_equal(xaBeA64OpStr(xaAirVOpArg1(head(targs))), "user"));
-          const tneed = (al_truthy(userP) ? xaBeA64Max2(0n, al_wrap((xaListLen(targs) - 1n))) : 0n);
-          const cm2 = (al_truthy(userP) ? xaBeA64CallUsePut(cm1, "rt_b_error", 3n) : cm1);
-          return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, xaBeA64Max2(mx1, tneed), (al_truthy(hc1) ? hc1 : userP), hsw, hfp1, um2, cm2);
-        } else {
-          return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx1, hc1, hsw, hfp1, um2, cm1);
-        }
-      } else if (((tc0 === 115n) && al_equal(tmOp, "switch"))) {
-        return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx1, hc1, true, hfp1, um2, cm1);
-      } else if (((tc0 === 104n) && al_equal(tmOp, "h.catch-ret"))) {
-        return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx1, true, hsw, hfp1, um2, xaBeA64CallUsePut(cm1, "rt_arena_unwind_to", 3n));
-      } else {
-        return xaBeA64ScanFnAll(blks, al_wrap((i + 1n)), n, valtbl, fnLblMap, mx1, hc1, hsw, hfp1, um2, cm1);
-      }
-    }
-  }
 }
 
 /** Scan `ir` for every `[x29, #off]` stack slot read and candidate non-GC store offsets; returns `'bail` if `x29` escapes. */
@@ -1301,11 +1129,6 @@ export function xaBeA64RcsSplitBlksEx(xs: unknown, bid: unknown, curRev: unknown
       }
     }
   }
-}
-
-/** Legacy wrapper for `xa-be-a64-rcs-split-blks-ex` (`raw-mv-p = nil`). */
-export function xaBeA64RcsSplitBlks(xs: unknown, bid: unknown, curRev: unknown, curNonlbl: unknown, seenClr: unknown, buse: unknown, bdef: unknown, csMask: unknown, callUseM: unknown, lblM: unknown, acc: unknown): unknown {
-  return xaBeA64RcsSplitBlksEx(xs, bid, curRev, curNonlbl, seenClr, buse, bdef, csMask, callUseM, null, lblM, acc);
 }
 
 /** Compute block `live-out` for callee-saved interference (masking out `cs-mask` on external tailcall exits). */
@@ -3399,11 +3222,6 @@ export function xaBeA64RemapCalleeSavedEx(ir0: unknown, fr: unknown, cloSelfVids
   }
 }
 
-/** Legacy wrapper for `xa-be-a64-remap-callee-saved-ex` (`raw-mv-p = nil`). */
-export function xaBeA64RemapCalleeSaved(ir: unknown, fr: unknown, cloSelfVids: unknown, hasFpGetP: unknown, callUseM: unknown): unknown {
-  return xaBeA64RemapCalleeSavedEx(ir, fr, cloSelfVids, hasFpGetP, callUseM, null);
-}
-
 /** Recognize a v31 pair store used only immediately after the canonical prologue's nil broadcast. */
 export function xaBeA64SwNilQuadP(ins: unknown): unknown {
   return (
@@ -4054,11 +3872,6 @@ export function xaBeA64SwCsReadsOkR6(rmask: unknown, csCopyM: unknown, renM: unk
   }
 }
 
-/** Check that every bit set in `rmask` within `x19..x25` (`66584576`) has a sunk copy in `cs-copy-m`. */
-export function xaBeA64SwCsReadsOkP(rmask: unknown, csCopyM: unknown, r: unknown): unknown {
-  return xaBeA64SwCsReadsOkR6(rmask, csCopyM, null, r);
-}
-
 /** Pick the first free guaranteed-dead entry scratch GPR from `pool` (`10..15, 8`) not set in `used-m`. */
 export function xaBeA64SwPickRen(pool: unknown, usedM: unknown): unknown {
   if ((pool === null)) {
@@ -4664,23 +4477,6 @@ export function xaBeA64SwSubstBodyR6(body: unknown, csCopyM: unknown, renM: unkn
   }
 }
 
-/** Forward-substitute `cs-copy-m` into a pure body while enforcing `forbid-wm` and `def1617` (compatibility wrapper). */
-export function xaBeA64SwSubstBodyEx(body: unknown, csCopyM: unknown, written: unknown, forbidWm: unknown, def1617: unknown, acc: unknown): unknown {
-  const r = xaBeA64SwSubstBodyR6(body, csCopyM, null, written, forbidWm, def1617, acc);
-  return [nth(0n, r), nth(1n, r), nth(2n, r), nth(3n, r)];
-}
-
-/** Forward-substitute `(cs-copy-m, ren-m)` into a clean exit body. */
-export function xaBeA64SwSubstExitBody(body: unknown, csCopyM: unknown, written: unknown, def1617: unknown, acc: unknown): unknown {
-  const r = xaBeA64SwSubstBodyR6(body, csCopyM, null, written, 536608768n, def1617, acc);
-  return cons(nth(0n, r), nth(1n, r));
-}
-
-/** Verify no `cs` register in `19..25` read by `rmask` maps to a source register already overwritten in `written`. */
-export function xaBeA64SwCsSrcsUnclobP(rmask: unknown, csCopyM: unknown, written: unknown, r: unknown): unknown {
-  return xaBeA64SwSrcsUnclobR6(rmask, csCopyM, null, written, r);
-}
-
 /**
  * Build a flat direct exit stub instruction list for `'ret`/`'tail`/`'trap` under `(cs-copy-m, ren-m, written, def1617)`.
  * Protects live renamed temp registers in `ren-m` and restores any remaining renamed `x0..x7` before exiting.
@@ -4859,11 +4655,6 @@ export function xaBeA64SwBuildStubR6(eb: unknown, csCopyM: unknown, renM: unknow
   } else {
     return xaBeA64SwBuildDirectStub(eb, csCopyM, renM, 0n, def1617);
   }
-}
-
-/** Materialize a frameless exit stub (compatibility wrapper without rename map). */
-export function xaBeA64SwBuildStub(eb: unknown, csCopyM: unknown, forbidWm: unknown, sunkMovs: unknown, def1617: unknown): unknown {
-  return xaBeA64SwBuildStubR6(eb, csCopyM, null, forbidWm, reverse(sunkMovs), def1617);
 }
 
 /** Strictly single-block proof that scratch `r` (`x16`/`x17`) is overwritten before being read in `xs` (never crosses labels/branches). */

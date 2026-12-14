@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 176 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -158,11 +158,6 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
-
-// Tests whether a lowercase name is one of the two Wave-T18 dyn names a definition, macro or type may not take.
-func xaTrdynReservedNameP(nm any) any {
-	return xaStrIn(nm, "dyn", "pack-dyn")
-}
 
 // Tests whether a datum is a list headed by the symbol named `nm` (case-insensitive).
 func xaTrdynHeadP(x any, nm any) any {

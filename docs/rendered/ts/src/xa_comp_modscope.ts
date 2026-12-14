@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 155 fns, 0 structs | 17 effectful]
+// [Alien pure view (ts) | 154 fns, 0 structs | 17 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -593,11 +593,6 @@ export function xaModPrivmetaSrcEx(privmap: unknown, aliases: unknown, modMetas:
       return [sym("__xa_mod_priv_meta"), pm, [sym("quote"), aliases]];
     }
   }
-}
-
-/** Write privacy and optional vector aliases only in the authenticated XME payload, never ordinary source text. */
-export function xaModPrivmetaSrc(privmap: unknown, aliases: unknown): unknown {
-  return xaModPrivmetaSrcEx(privmap, aliases, null);
 }
 
 /** `((name . owner) ...)` of a privacy map, in canonical key order. */

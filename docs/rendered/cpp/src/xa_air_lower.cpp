@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 244 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 238 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -843,11 +843,6 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
   return al_at_c<16>(al_at_c<4>(st));
 }
 
-/// Read whether the function currently being lowered is the synthetic top-level entry function.
-[[nodiscard]] AlVal xa_air_l_st_ismainp(auto st) {
-  return al_at_c<17>(al_at_c<4>(st));
-}
-
 /// Read the next sequential counter for naming lifted `lambda` functions.
 [[nodiscard]] AlVal xa_air_l_st_lamid(auto st) {
   return al_at_c<18>(al_at_c<4>(st));
@@ -954,46 +949,6 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
     nullptr,
     al_cons(fblk, al_at_c<3>(st)),
     al_at_c<4>(st),
-  };
-}
-
-/// Update both the next SSA value counter and the reserved-names map.
-[[nodiscard]] AlVal xa_air_l_st_set_vid(auto st, auto vid, auto used) {
-  const auto c = al_at_c<4>(st);
-  return std::vector<AlVal>{
-    vid,
-    al_at_c<1>(st),
-    al_at_c<2>(st),
-    al_at_c<3>(st),
-    std::vector<AlVal>{
-      al_at_c<0>(c),
-      al_at_c<1>(c),
-      al_at_c<2>(c),
-      al_at_c<3>(c),
-      al_at_c<4>(c),
-      al_at_c<5>(c),
-      al_at_c<6>(c),
-      al_at_c<7>(c),
-      used,
-      al_at_c<9>(c),
-      al_at_c<10>(c),
-      al_at_c<11>(c),
-      al_at_c<12>(c),
-      al_at_c<13>(c),
-      al_at_c<14>(c),
-      al_at_c<15>(c),
-      al_at_c<16>(c),
-      al_at_c<17>(c),
-      al_at_c<18>(c),
-      al_at_c<19>(c),
-      al_at_c<20>(c),
-      al_at_c<21>(c),
-      al_at_c<22>(c),
-      al_at_c<23>(c),
-      al_at_c<24>(c),
-      al_at_c<25>(c),
-      al_at_c<26>(c),
-    },
   };
 }
 
@@ -1189,43 +1144,6 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
       mut_keys,
       mut_vals,
       mut_id,
-      al_at_c<24>(c),
-      al_at_c<25>(c),
-      al_at_c<26>(c),
-    }
-  );
-}
-
-/// Update module-wide function signatures, lambda counter, and lifted lambda list.
-[[nodiscard]] AlVal xa_air_l_st_set_lam(auto st, auto fn_sigs, auto lam_id, auto lifted_fns) {
-  const auto c = al_at_c<4>(st);
-  return xa_air_l_st_with_cold(
-    st,
-    std::vector<AlVal>{
-      al_at_c<0>(c),
-      al_at_c<1>(c),
-      al_at_c<2>(c),
-      fn_sigs,
-      al_at_c<4>(c),
-      al_at_c<5>(c),
-      al_at_c<6>(c),
-      al_at_c<7>(c),
-      al_at_c<8>(c),
-      al_at_c<9>(c),
-      al_at_c<10>(c),
-      al_at_c<11>(c),
-      al_at_c<12>(c),
-      al_at_c<13>(c),
-      al_at_c<14>(c),
-      al_at_c<15>(c),
-      al_at_c<16>(c),
-      al_at_c<17>(c),
-      lam_id,
-      lifted_fns,
-      al_at_c<20>(c),
-      al_at_c<21>(c),
-      al_at_c<22>(c),
-      al_at_c<23>(c),
       al_at_c<24>(c),
       al_at_c<25>(c),
       al_at_c<26>(c),
@@ -2595,16 +2513,6 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
     const auto raws = al_head(al_tail(cr));
     const auto seen = al_tail(al_tail(cr));
     return xa_air_ok(xa_air_l_finalize_params_loop(raws, seen, int64_t{0}, nullptr, nullptr, nullptr));
-  }
-}
-
-/// Parse a parameter list and return only the `(ssa-params . guard-kinds)` projection.
-[[nodiscard]] AlVal xa_air_l_parse_params_loop(auto ps, [[maybe_unused]] auto seen, [[maybe_unused]] auto acc, [[maybe_unused]] auto gacc) {
-  const auto fr = xa_air_l_parse_params_full(ps);
-  if (al_truthy(xa_air_err_p(fr))) {
-    return fr;
-  } else {
-    return xa_air_ok(al_cons(al_nth(int64_t{0}, al_tail(fr)), al_nth(int64_t{1}, al_tail(fr))));
   }
 }
 
@@ -5348,34 +5256,6 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
     } else {
       const auto br = xa_air_l_bind_lex(nm, al_head(vnames), env, st);
       return xa_air_l_bind_mv_env_st(al_tail(vars), al_tail(vnames), al_head(br), al_tail(br));
-    }
-  }
-}
-
-/// Bind a list of `(name . ssa-var)` pairs directly into an immutable lexical environment.
-[[nodiscard]] AlVal xa_air_l_bind_parallel_env(auto pairs, auto env) {
-  if (al_is_null(pairs)) {
-    return env;
-  } else {
-    const auto p = al_head(pairs);
-    return xa_air_l_bind_parallel_env(al_tail(pairs), xa_sb_put(al_head(p), al_tail(p), env));
-  }
-}
-
-/// Bind target variable symbols to SSA value names directly into an immutable lexical environment.
-[[nodiscard]] AlVal xa_air_l_bind_mv_env(auto vars, auto vnames, auto env) {
-  if (al_is_null(vars)) {
-    return env;
-  } else {
-    const auto nm = xa_air_l_var_sym_str(al_head(vars));
-    if (al_is_null(nm)) {
-      return xa_air_l_bind_mv_env(al_tail(vars), al_tail(vnames), env);
-    } else {
-      return xa_air_l_bind_mv_env(
-        al_tail(vars),
-        al_tail(vnames),
-        xa_sb_put(nm, al_head(vnames), env)
-      );
     }
   }
 }

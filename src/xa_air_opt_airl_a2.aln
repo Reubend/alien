@@ -122,17 +122,6 @@
     (let ((br (xa-air-opt-l-coalesce-blk (vec-ref blocks b))))
       (xa-air-opt-l-coalesce-blks blocks (fx+ b 1) nb
         (cons (car br) acc) (or changed (cdr br))))))
-;; Standalone AIR-L allocation-coalescing pass on a function (preserves valtbl/valord/blkidx).
-(def xa-air-opt-l-coalesce (fn)
-  (let* ((blocks (xa-air-fn-blocks fn))
-         (cr (xa-air-opt-l-coalesce-blks blocks 0 (vec-len blocks) nil nil)))
-    (if (null (cdr cr))
-      fn
-      ;; Only inst attrs changed; valtbl/valord/blkidx remain identical
-      (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
-        (xa-air-fn-effects fn) (xa-air-fn-caps fn)
-        (car cr) (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
-        (xa-air-fn-attrs fn)))))
 ;; L-level Jump Threading, Unreachable Block Pruning & Effect-Safe DCE
 ;; Detects an empty, parameterless, non-entry/non-handler/non-loop-header jump-only block and returns its target 'blk-ref.
 (def xa-air-opt-l-passthru-target (blk)
@@ -472,9 +461,6 @@
                    (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk)
                      (xa-air-blk-params blk) (car ir) (car tr) (xa-air-blk-attrs blk)))))
       (xa-air-opt-l-thread-blks-opt blocks (fx+ b 1) nb pt-m cbr-m scan-insts-p (cons nblk acc) (or chg bchg)))))
-;; Applies instruction and terminator jump threading across every block in a function.
-(def xa-air-opt-l-thread-blks (blocks b nb pt-m cbr-m acc chg)
-  (xa-air-opt-l-thread-blks-opt blocks b nb pt-m cbr-m t acc chg))
 ;; Orchestrates AIR-L passthrough and boolean-select conditional jump threading, optionally skipping h.case scans.
 (def xa-air-opt-l-jump-thread-core-opt (blocks scan-insts-p)
   (let* ((nb (vec-len blocks))
@@ -487,10 +473,6 @@
 ;; Orchestrates AIR-L passthrough and boolean-select conditional jump threading over a block vector.
 (def xa-air-opt-l-jump-thread-core (blocks)
   (xa-air-opt-l-jump-thread-core-opt blocks t))
-;; Standalone AIR-L jump-threading pass on a function.
-(def xa-air-opt-l-jump-thread (fn)
-  (let ((tr (xa-air-opt-l-jump-thread-core (xa-air-fn-blocks fn))))
-    (if (null (cdr tr)) fn (xa-air-opt-rebuild-fn fn (car tr)))))
 ;; Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
 (def xa-air-opt-l-cfg-dce (fn)
   (let* ((blocks0 (xa-air-fn-blocks fn))
@@ -780,9 +762,6 @@
 ;; True when two boolean fact maps contain the exact same key set.
 (def xa-air-opt-l-sbpos-map-eq-p (m1 m2)
   (and (fx= (map-len m1) (map-len m2)) (xa-air-opt-l-sbpos-sub-p m1 m2)))
-;; Lattice bottom state: nothing known about TC[sandbox] or positive/fixnum SSA values.
-(def xa-air-opt-l-sbpos-bot ()
-  (list nil (map) (map) (map) (map)))
 ;; Lattice meet of two dataflow states (`'top` is the identity element).
 (def xa-air-opt-l-sbpos-meet (s1 s2)
   (cond
@@ -2757,44 +2736,6 @@
           (if (or (cdr tr) sc-chg)
             (xa-air-opt-l-sc-sr-cascade sc-blks sc-bi vt0 sc-rr has-hnd has-hcase t (fx- rem 1))
             (list sc-blks sc-bi t sc-rr)))))))
-;; Soundness self-test: `h.case` arms block unsound `(kind list)` / `(range 0 0)` IPA stamping, `dp-fast-sub` keeps
-;; fact-bearing `l.load` instructions, and `xa-air-opt-kb-mk` returns `nil` when aligned `lo` exceeds `i64_max`.
-(def xa-air-ipa2-soundness-st-p ()
-  (let* ((psrc (cat "(air-module st_ipa2_pl\n"
-                    "  (func callee ((x val)) -> (val) (attrs (effects read trap) (ipa-owner main))\n"
-                    "    (block entry ((x val)) (= (c val) (h.car x)) (ret c)))\n"
-                    "  (func main ((k val)) -> (val) (attrs (effects read trap) entry)\n"
-                    "    (block entry ((k val)) (= (v0 val) (h.const (i 42)) (facts fix))\n"
-                    "      (= (v1 val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym callee) v1))\n"
-                    "      (h.case k (((i 1) (arm_blk v0))) (default (arm_blk v0))) (jump (arm_blk v1)))\n"
-                    "    (block arm_blk ((p val)) (= (r1 val) (h.car p)) (ret r1))))"))
-         (lsrc (cat "(air-module st_ipa2_lr\n"
-                    "  (func callee ((x val (fix))) -> (val) (attrs (ipa-owner main))\n"
-                    "    (block entry ((x val (fix))) (ret x)))\n"
-                    "  (func main ((k val)) -> (val) (attrs (effects trap) entry)\n"
-                    "    (block entry ((k val)) (= (v0 val) (h.const (i 0)) (facts fix))\n"
-                    "      (= (v1 val) (h.const (i 999)) (facts fix)) (= (r0 val) (call (sym callee) v0))\n"
-                    "      (h.case k (((i 1) (arm_blk v1))) (default (arm_blk v1))) (ret r0))\n"
-                    "    (block arm_blk ((p val (fix))) (= (r1 val) (call (sym callee) p)) (ret r1))))"))
-         (pp (xa-air-parse-str psrc))
-         (lp (xa-air-parse-str lsrc))
-         (pfns (if (xa-air-err-p pp) nil (xa-air-ipa-plist-mod (xa-air-mod-funcs (cdr pp)) (map))))
-         (lfns (if (xa-air-err-p lp) nil (xa-air-ipa-len-range-l-mod (xa-air-mod-funcs (cdr lp)) nil)))
-         (pmain (if (and (pairp pfns) (pairp (cdr pfns))) (nth 1 pfns) nil))
-         (pblk (if (and (not (null pmain)) (fx>= (vec-len (xa-air-fn-blocks pmain)) 2))
-                 (vec-ref (xa-air-fn-blocks pmain) 1) nil))
-         (pfs (if (and (not (null pblk)) (pairp (xa-air-blk-params pblk)))
-                (xa-air-v-param-facts (car (xa-air-blk-params pblk))) nil))
-         (lcal (if (pairp lfns) (car lfns) nil))
-         (lfs (if (and (not (null lcal)) (pairp (xa-air-fn-params lcal)))
-                (xa-air-v-param-facts (car (xa-air-fn-params lcal))) nil))
-         (dp-keep (null (xa-air-opt-dp-fast-sub t "l.load" "i64"
-                          (list (list 'imm-type "i64") (list 'var "v") (list 'imm-i 3))
-                          (list (list "len-of" "v")) nil (map) (map) (map))))
-         (kb-ovf (null (xa-air-opt-kb-mk nil 0 -8 9223372036854775804 nil))))
-    (and (not (null pblk)) (null pfs)
-         (not (null lcal)) (null (xa-air-opt-kb-param-rng lfs))
-         dp-keep kb-ovf)))
 ;;; ============================================================================
 ;;; R2 raw-i64 unboxing guard helpers (Section D of xa_air_opt_r2.aln, kept here for the 3,000-LOC cap)
 ;;; ============================================================================

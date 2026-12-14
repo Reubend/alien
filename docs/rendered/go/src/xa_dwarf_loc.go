@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 116 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 package alien
 
@@ -1652,18 +1652,6 @@ func xaDwlFnLocsJtInv(s any, off any, fnlen any, n any, a64 any, jtRels any, inv
 	}
 }
 
-// Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
-// (fails closed on backward edges when loop invariance is unknown).
-func xaDwlFnLocsJt(s any, off any, fnlen any, n any, a64 any, jtRels any) any {
-	return xaDwlFnLocsJtInv(s, off, fnlen, n, a64, jtRels, 0, 0)
-}
-
-// Per-parameter ascending `(begin end home)` ranges (offsets in the function) of `n` parameters of the
-// function `[off, off+fnlen)` of `s`, or nil when its code does not decode.
-func xaDwlFnLocs(s any, off any, fnlen any, n any, a64 any) any {
-	return xaDwlFnLocsJt(s, off, fnlen, n, a64, nil)
-}
-
 // DWARF register number of hardware register `r`: on AArch64 x0..x30 map directly to 0..30; on x86-64
 // rax 0, rdx 1, rcx 2, rbx 3, rsi 4, rdi 5, rbp 6, rsp 7, r8-r15.
 func xaDwlDwreg(r any, a64 any) any {
@@ -1764,45 +1752,6 @@ func xaDwlFnParams(names any, ranges any, base any, pos any, loc any, acc any, a
 				alWrap((pos + alLen(ll))),
 				alCons(ll, loc),
 				alCons(alCons(alHead(names), pos), acc),
-				a64,
-			)
-		}
-	}
-}
-
-// Parameter information of the user records `fs` over the image `img` (mapped at `vb`), the function table `funs`
-// and the type table `ftypes`: `(start->entries . debug-loc-bytes)`.
-func xaDwlCuParams(fs any, funs any, ftypes any, img any, vb any, m any, pos any, loc any, a64 any) any {
-	if (fs == nil) {
-		return alCons(m, xaDwJoin(reverse(loc)))
-	} else {
-		f := alHead(fs)
-		rec := func() any { if (alTruthy(alAt(f, 3)) && (alAt(f, 6) == 0) && (!(alTruthy(xaDwlF64FnP(alAt(f, 2), ftypes))))) { return xaSbGetVal(alAt(f, 2), funs) }; return nil }()
-		names := func() any { if (rec == nil) { return nil }; return xaDwlParams(rec) }()
-		if (names == nil) {
-			return xaDwlCuParams(alTail(fs), funs, ftypes, img, vb, m, pos, loc, a64)
-		} else {
-			im := xaDwlFnInv(alAt(f, 2), rec, names)
-			rngs := xaDwlFnLocsJtInv(
-				img,
-				alWrap((alAt(f, 0) - vb)),
-				alWrap((alAt(f, 1) - alAt(f, 0))),
-				alLen(names),
-				a64,
-				nil,
-				alHead(im),
-				alTail(im),
-			)
-			r := xaDwlFnParams(names, rngs, alAt(f, 0), pos, loc, nil, a64)
-			return xaDwlCuParams(
-				alTail(fs),
-				funs,
-				ftypes,
-				img,
-				vb,
-				alPut(m, alAt(f, 0), alHead(r)),
-				alHead(alTail(r)),
-				alTail(alTail(r)),
 				a64,
 			)
 		}

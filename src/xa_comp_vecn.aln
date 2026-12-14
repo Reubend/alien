@@ -619,17 +619,6 @@
 (def xa-vecn-ptype-opt-p (pt)
   (and (stringp pt) (> (len pt) 4) (equal (sub pt 0 4) "opt:")))
 
-;; Every parameter of the already-walked (reversed) prefix sharing symbolic length `nm`, as
-;; `(symbol . nullable)` cells in source order. With a nullable parameter in the group one comparison
-;; against the leftmost one is not enough, because that one may itself be `nil`.
-(def xa-vecn-len-peers (rparams rptypes nm acc)
-  (cond
-    ((or (null rparams) (null rptypes)) acc)
-    ((equal (xa-vecn-ptype-sym (car rptypes)) nm)
-     (xa-vecn-len-peers (cdr rparams) (cdr rptypes) nm
-       (cons (cons (car rparams) (xa-vecn-ptype-opt-p (car rptypes))) acc)))
-    (t (xa-vecn-len-peers (cdr rparams) (cdr rptypes) nm acc))))
-
 ;; True when `popt` or any peer of the group is nullable, the case that needs the pairwise form.
 (def xa-vecn-peers-any-opt-p (popt peers)
   (cond
@@ -722,14 +711,6 @@
     (if (null own)
       nil
       (xa-vecn-occs-guards own (xa-vecn-prefix-occs rparams rptypes nil) nil))))
-
-;; Removes the parameter itself from its own peer group, so a repeated binder name never compares a value
-;; against itself and the leftmost remaining peer stays the anchor.
-(def xa-vecn-drop-self (peers psym acc)
-  (cond
-    ((null peers) (reverse acc))
-    ((equal (car (car peers)) psym) (xa-vecn-drop-self (cdr peers) psym acc))
-    (t (xa-vecn-drop-self (cdr peers) psym (cons (car peers) acc)))))
 
 ;; Conjoins a parameter's own type guard with its shared-length equality guard, keeping a single `and` so
 ;; the emitted entry block stays one check chain whichever of the two is present.

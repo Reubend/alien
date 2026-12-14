@@ -770,28 +770,6 @@
           (cat (if (null (cdr req)) (xa-tr-ty-show (car req)) (xa-trmp-tuple-show req))
             (cat " must implement supertrait " (cat (xa-tr-trait-disp slow ctx) (cat " required by " (nth 1 info))))))))))))
 
-;; Tests whether some registered impl target of a trait covers a required tuple structurally (impl variables of
-;; the requiring impl are opaque).
-(def xa-trmp-covered-p (req ips)
-  (cond
-    ((null ips) nil)
-    ((xa-trmp-pats-cover-p (car (car ips)) req) t)
-    (t (xa-trmp-covered-p req (cdr ips)))))
-
-;; Tests whether a pattern tuple covers a type tuple position by position.
-(def xa-trmp-pats-cover-p (pats tys)
-  (cond
-    ((null pats) (null tys))
-    ((null tys) nil)
-    ((eq (car (car pats)) 'v) (xa-trmp-pats-cover-p (cdr pats) (cdr tys)))
-    ((eq (car (car pats)) 'c)
-     (and (equal (xa-tr-ty-key (nth 1 (car pats))) (xa-tr-ty-key (car tys))) (xa-trmp-pats-cover-p (cdr pats) (cdr tys))))
-    (t
-     (let ((ty (car tys)))
-       (and (pairp ty) (xa-proper-list-p ty) (equal (xa-tr-ty-head ty) (nth 1 (car pats)))
-         (equal (xa-list-len (cdr ty)) (xa-list-len (cdr (cdr (car pats)))))
-         (xa-trmp-pats-cover-p (cdr pats) (cdr tys)))))))
-
 ;;; ---- pattern matching against concrete tuples ----------------------------------------
 
 ;; Parameterized impl records of a Wave-T15 trait, `((patterns ivars tydisp binds comp targets) ...)`.
@@ -868,10 +846,6 @@
 (def xa-trmp-wild-p (ty)
   (or (null ty) (eq ty 0)
     (and (symbolp ty) (xa-str-in (string-downcase (str ty)) "any" "__xat_w" "map" "vec" "list" "pvec"))))
-
-;; Element of a list of declared types, or nil past its end.
-(def xa-trmp-nth-ty (i tys)
-  (xa-nth-safe i tys))
 
 ;; Declared parameter types of a `((x T) ...)` / `(x ...)` binder list, nil for an untyped one.
 (def xa-trmp-ptys (ps acc)

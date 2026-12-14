@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 170 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 169 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2419,13 +2419,6 @@ def xa_mpat_dflt_exprs_loop(slots, acc):
         return xa_mpat_dflt_exprs_loop(tail(slots), cons(nth(1, head(slots)), acc))
     else:
         return xa_mpat_dflt_exprs_loop(tail(slots), acc)
-
-# Values of slots, without their tags.
-def xa_mpat_slot_vals(slots, acc):
-    if (slots is None):
-        return reverse(acc)
-    else:
-        return xa_mpat_slot_vals(tail(slots), cons(nth(1, head(slots)), acc))
 
 # Refined-alias marking for `xa-ref-desugar`: wraps the type of every type pattern that names a refined alias in
 # `(__xa_refined T)`, since refined aliases are erased to their base type before the checker sees the pattern.

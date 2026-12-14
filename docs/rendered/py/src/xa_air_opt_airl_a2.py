@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 207 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 202 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -255,26 +255,6 @@ def xa_air_opt_l_coalesce_blks(blocks, b, nb, acc, changed):
     else:
         br = xa_air_opt_l_coalesce_blk(al_vec_ref(blocks, b))
         return xa_air_opt_l_coalesce_blks(blocks, al_wrap((b + 1)), nb, cons(head(br), acc), (changed if al_truthy(changed) else tail(br)))
-
-# Standalone AIR-L allocation-coalescing pass on a function (preserves valtbl/valord/blkidx).
-def xa_air_opt_l_coalesce(fn):
-    blocks = xa_air_fn_blocks(fn)
-    cr = xa_air_opt_l_coalesce_blks(blocks, 0, al_len(blocks), None, None)
-    if (tail(cr) is None):
-        return fn
-    else:
-        return xa_air_mk_fn(
-            xa_air_fn_name(fn),
-            xa_air_fn_params(fn),
-            xa_air_fn_rets(fn),
-            xa_air_fn_effects(fn),
-            xa_air_fn_caps(fn),
-            head(cr),
-            xa_air_fn_valtbl(fn),
-            xa_air_fn_valord(fn),
-            xa_air_fn_blkidx(fn),
-            xa_air_fn_attrs(fn)
-        )
 
 # L-level Jump Threading, Unreachable Block Pruning & Effect-Safe DCE
 # Detects an empty, parameterless, non-entry/non-handler/non-loop-header jump-only block and returns its target 'blk-ref.
@@ -736,10 +716,6 @@ def xa_air_opt_l_thread_blks_opt(blocks, b, nb, pt_m, cbr_m, scan_insts_p, acc, 
         )
         return xa_air_opt_l_thread_blks_opt(blocks, al_wrap((b + 1)), nb, pt_m, cbr_m, scan_insts_p, cons(nblk, acc), (chg if al_truthy(chg) else bchg))
 
-# Applies instruction and terminator jump threading across every block in a function.
-def xa_air_opt_l_thread_blks(blocks, b, nb, pt_m, cbr_m, acc, chg):
-    return xa_air_opt_l_thread_blks_opt(blocks, b, nb, pt_m, cbr_m, True, acc, chg)
-
 # Orchestrates AIR-L passthrough and boolean-select conditional jump threading, optionally skipping h.case scans.
 def xa_air_opt_l_jump_thread_core_opt(blocks, scan_insts_p):
     nb = al_len(blocks)
@@ -754,14 +730,6 @@ def xa_air_opt_l_jump_thread_core_opt(blocks, scan_insts_p):
 # Orchestrates AIR-L passthrough and boolean-select conditional jump threading over a block vector.
 def xa_air_opt_l_jump_thread_core(blocks):
     return xa_air_opt_l_jump_thread_core_opt(blocks, True)
-
-# Standalone AIR-L jump-threading pass on a function.
-def xa_air_opt_l_jump_thread(fn):
-    tr = xa_air_opt_l_jump_thread_core(xa_air_fn_blocks(fn))
-    if (tail(tr) is None):
-        return fn
-    else:
-        return xa_air_opt_rebuild_fn(fn, head(tr))
 
 # Combined AIR-L CFG cleanup pass: jump threading -> unreachable block pruning -> reverse-RPO DCE.
 def xa_air_opt_l_cfg_dce(fn):
@@ -1552,10 +1520,6 @@ def xa_air_opt_l_sbpos_map_inter(m1, m2):
 # True when two boolean fact maps contain the exact same key set.
 def xa_air_opt_l_sbpos_map_eq_p(m1, m2):
     return (xa_air_opt_l_sbpos_sub_p(m1, m2) if al_num_eq(al_len(m1), al_len(m2)) else None)
-
-# Lattice bottom state: nothing known about TC[sandbox] or positive/fixnum SSA values.
-def xa_air_opt_l_sbpos_bot():
-    return [None, {}, {}, {}, {}]
 
 # Lattice meet of two dataflow states (`'top` is the identity element).
 def xa_air_opt_l_sbpos_meet(s1, s2):
@@ -4733,52 +4697,6 @@ def xa_air_opt_l_sc_sr_cascade(blks, blkidx, valtbl, rr, has_hnd, has_hcase, chg
                 return xa_air_opt_l_sc_sr_cascade(sc_blks, sc_bi, vt0, sc_rr, has_hnd, has_hcase, True, al_wrap((rem - 1)))
             else:
                 return [sc_blks, sc_bi, True, sc_rr]
-
-# Soundness self-test: `h.case` arms block unsound `(kind list)` / `(range 0 0)` IPA stamping, `dp-fast-sub` keeps
-# fact-bearing `l.load` instructions, and `xa-air-opt-kb-mk` returns `nil` when aligned `lo` exceeds `i64_max`.
-def xa_air_ipa2_soundness_st_p():
-    psrc = ("(air-module st_ipa2_pl\n" + "  (func callee ((x val)) -> (val) (attrs (effects read trap) (ipa-owner main))\n" + "    (block entry ((x val)) (= (c val) (h.car x)) (ret c)))\n" + "  (func main ((k val)) -> (val) (attrs (effects read trap) entry)\n" + "    (block entry ((k val)) (= (v0 val) (h.const (i 42)) (facts fix))\n" + "      (= (v1 val) (h.const nil) (facts (tag 7))) (= (r0 val) (call (sym callee) v1))\n" + "      (h.case k (((i 1) (arm_blk v0))) (default (arm_blk v0))) (jump (arm_blk v1)))\n" + "    (block arm_blk ((p val)) (= (r1 val) (h.car p)) (ret r1))))")
-    lsrc = ("(air-module st_ipa2_lr\n" + "  (func callee ((x val (fix))) -> (val) (attrs (ipa-owner main))\n" + "    (block entry ((x val (fix))) (ret x)))\n" + "  (func main ((k val)) -> (val) (attrs (effects trap) entry)\n" + "    (block entry ((k val)) (= (v0 val) (h.const (i 0)) (facts fix))\n" + "      (= (v1 val) (h.const (i 999)) (facts fix)) (= (r0 val) (call (sym callee) v0))\n" + "      (h.case k (((i 1) (arm_blk v1))) (default (arm_blk v1))) (ret r0))\n" + "    (block arm_blk ((p val (fix))) (= (r1 val) (call (sym callee) p)) (ret r1))))")
-    pp = xa_air_parse_str(psrc)
-    lp = xa_air_parse_str(lsrc)
-    pfns = (None if al_truthy(xa_air_err_p(pp)) else xa_air_ipa_plist_mod(xa_air_mod_funcs(tail(pp)), {}))
-    lfns = (
-        None
-        if al_truthy(xa_air_err_p(lp))
-        else xa_air_ipa_len_range_l_mod(xa_air_mod_funcs(tail(lp)), None)
-    )
-    pmain = (nth(1, pfns) if (pairp(pfns) and pairp(tail(pfns))) else None)
-    pblk = (
-        xa_air_fn_blocks(pmain)[1]
-        if ((not (pmain is None)) and (al_len(xa_air_fn_blocks(pmain)) >= 2))
-        else None
-    )
-    pfs = (
-        xa_air_v_param_facts(head(xa_air_blk_params(pblk)))
-        if ((not (pblk is None)) and pairp(xa_air_blk_params(pblk)))
-        else None
-    )
-    lcal = (head(lfns) if pairp(lfns) else None)
-    lfs = (
-        xa_air_v_param_facts(head(xa_air_fn_params(lcal)))
-        if ((not (lcal is None)) and pairp(xa_air_fn_params(lcal)))
-        else None
-    )
-    dp_keep = al_bool((xa_air_opt_dp_fast_sub(True, "l.load", "i64", [[sym("imm-type"), "i64"], [sym("var"), "v"], [sym("imm-i"), 3]], [["len-of", "v"]], None, {}, {}, {}) is None))
-    kb_ovf = al_bool((xa_air_opt_kb_mk(None, 0, -8, 9223372036854775804, None) is None))
-    return (
-        (
-            (
-                ((kb_ovf if al_truthy(dp_keep) else None) if (xa_air_opt_kb_param_rng(lfs) is None) else None)
-                if (not (lcal is None))
-                else None
-            )
-            if (pfs is None)
-            else None
-        )
-        if (not (pblk is None))
-        else None
-    )
 
 # Marks vars in `ops` (edge args included) into map `m`.
 def xa_air_r2u64_mark_ops(ops, m):

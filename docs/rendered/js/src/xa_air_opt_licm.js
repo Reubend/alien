@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 213 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -672,10 +672,6 @@ function xaAirOptLicmInvParams(params, k, latchArgs, preArgs, entryP, pre, block
  */
 function xaAirOptLicmMkCxEx(body, ovr, ps, valtbl, blocks, sp, mem, jumpP, merged, blkidx, call, hotCall, cstrCx) {
   return [body, ovr, ps, valtbl, blocks, sp, mem, jumpP, merged, blkidx, call, hotCall, cstrCx];
-}
-
-function xaAirOptLicmMkCx(body, ovr, ps, valtbl, blocks, sp, mem, jumpP, merged, blkidx, call, hotCall) {
-  return [body, ovr, ps, valtbl, blocks, sp, mem, jumpP, merged, blkidx, call, hotCall, null];
 }
 
 /** Name `vn` resolved through the merged-duplicate map (at most 64 hops, as xa-air-opt-subst-resolve). */
@@ -1597,25 +1593,6 @@ function xaAirOptLicmIota(i, n, acc) {
     return reverse(acc);
   } else {
     return xaAirOptLicmIota(al_wrap((i + 1n)), n, cons(i, acc));
-  }
-}
-
-/** Applies xa-air-opt-licm-fn to every function of an AIR-L module record (verification is the caller's job). */
-function xaAirOptLicmMod(lmod) {
-  return xaAirMkMod(
-    xaAirModName(lmod),
-    xaAirModData(lmod),
-    xaAirOptLicmFns(xaAirModFuncs(lmod), null),
-    xaAirModAttrs(lmod)
-  );
-}
-
-/** Tail-recursive function-list loop backing xa-air-opt-licm-mod. */
-function xaAirOptLicmFns(fns, acc) {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptLicmFns(tail(fns), cons(xaAirOptLicmFn(head(fns)), acc));
   }
 }
 
@@ -3058,26 +3035,6 @@ function xaAirOptLicmSinkFn(fn) {
     return fn;
   } else {
     return xaAirOptLicmSinkRun(fn, blocks, nb, reverse(nth(0n, st)), nth(2n, st));
-  }
-}
-
-/** Self-test assertion: nil on pass, the check name on failure. */
-function xaAirOptLicmStCheck(ok, name) {
-  if (al_truthy(ok)) {
-    return null;
-  } else {
-    return name;
-  }
-}
-
-/** Failing check names of a self-test result list, in order. */
-function xaAirOptLicmStFails(xs, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else if ((head(xs) === null)) {
-    return xaAirOptLicmStFails(tail(xs), acc);
-  } else {
-    return xaAirOptLicmStFails(tail(xs), cons(head(xs), acc));
   }
 }
 

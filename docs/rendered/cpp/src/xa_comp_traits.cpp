@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 259 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 258 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4208,17 +4208,6 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       );
     }
   );
-}
-
-/// Tests every function of a closure with `xa-tgx-linkable-p`.
-[[nodiscard]] AlVal xa_tgx_all_linkable_p(auto ks, auto dtab, auto privmap) {
-  if (al_is_null(ks)) {
-    return true;
-  } else if (al_truthy(xa_tgx_linkable_p(al_head(ks), al_tail(xa_avl_get(al_head(ks), dtab)), privmap))) {
-    return xa_tgx_all_linkable_p(al_tail(ks), dtab, privmap);
-  } else {
-    return nullptr;
-  }
 }
 
 /// Adds every name of a list to an AVL set.

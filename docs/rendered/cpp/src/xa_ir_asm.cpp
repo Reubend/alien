@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 221 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2822,11 +2822,6 @@ template <typename A = AlVal>
 /// Encodes a 64-bit x86-64 REX.W (`0x48`) prefix byte with `R` and `B` high-register bits and `X=0`.
 [[nodiscard]] int64_t xa_rex_w1(int64_t rhi, int64_t bhi) {
   return (int64_t{72} | (al_shl(rhi, int64_t{2}) | bhi));
-}
-
-/// Encodes an x86-64 REX prefix byte with configurable `W`, `R`, and `B` bits and `X=0`.
-[[nodiscard]] int64_t xa_rex_rb(int64_t w, int64_t rhi, int64_t bhi) {
-  return ((int64_t{64} | al_shl(w, int64_t{3})) | (al_shl(rhi, int64_t{2}) | bhi));
 }
 
 /// Encodes a 64-bit REX.W (`0x48`) prefix byte with only the `B` register-extension bit set.

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 342 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 340 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_aead_gcm_copy16/6, xa_aead_gcm_zhpow_to/2, xa_aead_gcm_zghash_k_pair/7, xa_aead_gcm_ztail11_stitched/4, xa_aead_gcm_ztail/3, xa_rt_aead_simd_needed_p/1, xa_rt_aead_simd_x64_ir/0, xa_rt_p384_x64_ir/0]).
 
@@ -223,10 +223,6 @@ xa_simd_zbcast(Acc, Z, Base, Disp) ->
 % local
 xa_simd_zbcastd(Acc, Z, Base, Disp) ->
     xa_simd_evm(Acc, 2, 1, 2, 0, 0, 88, Z, Base, Disp, 4, -1).
-
-% local
-xa_simd_zbcastq(Acc, Z, Base, Disp) ->
-    xa_simd_evm(Acc, 2, 1, 2, 1, 0, 89, Z, Base, Disp, 8, -1).
 
 % local
 xa_simd_zbcastqr(Acc, Z, X) ->
@@ -519,25 +515,6 @@ xa_simd_rorx(Acc, Dst, Src, Imm) ->
             240,
             xa_simd_modrm(Dst, Src),
             Imm
-        ]
-    ).
-
-% local
-xa_simd_andn(Acc, Dst, A, B) ->
-    xa_simd_emit(
-        Acc,
-        [
-            196,
-            (((case (Dst >= 8) of
-                true -> 0;
-                false -> 128
-            end + 64) + case (B >= 8) of
-                true -> 0;
-                false -> 32
-            end) + 2),
-            (128 + ((15 - A) * 8)),
-            242,
-            xa_simd_modrm(Dst, B)
         ]
     ).
 

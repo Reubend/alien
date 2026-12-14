@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 258 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2256,18 +2256,6 @@ function xaAirOptLoopSemitUrem(st: unknown, rd: unknown, c: bigint, fx: unknown)
   );
   const qd = xaAirOptLoopSemit(tail(q), "lv_qd", "i64", "l.mul", [head(q), [sym("imm-i"), c]], fx);
   return xaAirOptLoopSemit(tail(qd), "lv_rm", "i64", "l.sub", [rd, head(qd)], fx);
-}
-
-/**
- * BCE dispatch state `#(ok sm k ms)`: `sm` tests a short trip (`L' - B0 < mt*c`, L' of xa-air-opt-loop-leff) by the first
- * `k` instructions; the IV spans B0 to its last value below L', exactly `L' - 1 - ((L' - 1 - B0) mod c)` for any
- * constant positive stride c (power-of-two via bitmask, non-power-of-two via pure Granlund-Montgomery `l.umulh`),
- * else `L' - 1` (tagged: & -8). `ok` conjoins `B0 < L'`, `L' + c > L'`, `B0 >= 0` and `(L' - B0) & (c - 1) = 0` under
- * an `l.ne`/`l.eq` guard (`k = 0`, `incl = nil`), every group test (xa-air-opt-loop-gcond) free of signed overflow,
- * and the writable plan's probes (`wf`). Returns nil when a term cannot be materialized.
- */
-export function xaAirOptLoopBceCond(cks: unknown, fcks: unknown, wf: unknown, lp: unknown, iv: unknown, fx: unknown, dk: unknown): unknown {
-  return xaAirOptLoopBceCondEx(cks, fcks, wf, lp, iv, fx, dk, true);
 }
 
 export function xaAirOptLoopBceCondEx(cks: unknown, fcks: unknown, wf: unknown, lp: unknown, iv: unknown, fx: unknown, dk: unknown, trapOk: unknown): unknown {
@@ -4676,12 +4664,6 @@ export function xaAirOptLoopTook(kind: unknown, r: unknown, hdrs: unknown, fn: u
   }
 }
 
-/** Runs `kind` until no loop is left, the budget is spent or the function has grown past 600 blocks: (fn done count). */
-export function xaAirOptLoopPhase(kind: unknown, fn: unknown, done: unknown, cnt: bigint, left: bigint): unknown {
-  const r = xaAirOptLoopPhaseC(kind, fn, done, cnt, left, null);
-  return [nth(0n, r), nth(1n, r), nth(2n, r)];
-}
-
 /**
  * Function context of `fn` (xa-air-opt-loop-fcx), reusing `cache` `(fn0 . fx0)` when `fn` is still the very function
  * `fx0` was built for: a phase that rewrites nothing hands its context on, so a loop-carrying function whose loops no
@@ -4775,25 +4757,6 @@ export function xaAirOptLoopFn(fn: unknown): unknown {
     } else {
       return xaWordLoopPostOpt(f2);
     }
-  }
-}
-
-/** Applies xa-air-opt-loop-fn to every function of an AIR-L module record. */
-export function xaAirOptLoopMod(lmod: unknown): unknown {
-  return xaAirMkMod(
-    xaAirModName(lmod),
-    xaAirModData(lmod),
-    xaAirOptLoopFns(xaAirModFuncs(lmod), null),
-    xaAirModAttrs(lmod)
-  );
-}
-
-/** Tail-recursive function-list loop backing xa-air-opt-loop-mod. */
-export function xaAirOptLoopFns(fns: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptLoopFns(tail(fns), cons(xaAirOptLoopFn(head(fns)), acc));
   }
 }
 

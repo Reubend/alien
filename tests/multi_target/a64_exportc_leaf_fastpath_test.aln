@@ -6,6 +6,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import testkit :as tk)
 
 ;; Report a passing check or fail at the first distinct invariant.
 (def- alf-check ((name str) (ok bool)) -> bool !io
@@ -292,7 +293,7 @@
          (od (alf-tool "LLVM_OBJDUMP" "llvm-objdump" "/opt/llvm/bin/llvm-objdump"))
          (src (cat dir "/leaf.aln")))
     (alf-check "native compiler and CLI available" (and (sh/file-p alien) (sh/file-p comp)))
-    (alf-check "dual-proof mutation selftest" (s/contains (alf-run (list comp "--call" "xa-be-a64-leaf-selftest")) "OK "))
+    (alf-check "dual-proof mutation selftest" (s/contains (alf-run (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-leaf-selftest")) "OK "))
     (write-file src (alf-source))
     (let ((linux (alf-target alien od dir src "aarch64-linux" t "-O1")))
       (alf-targets '("aarch64-apple-darwin" "aarch64-apple-ios" "aarch64-apple-ios-sim" "aarch64-linux-android") alien od dir src)

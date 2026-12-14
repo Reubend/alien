@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 157 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 134 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -82,23 +82,6 @@ def xa_be_a64_peep_blk_live_out(succ_lbls, exit_live, ft_p, next_bid, lbl_m, lin
             return (m0 | (536346624 | (head(v) if pairp(v) else v)))
         else:
             return 536870911
-
-# Perform one backward sweep over `rev-blks` updating `lin-m`, returning `(changed-p . lin-m)`.
-def xa_be_a64_peep_live_sweep(rev_blks, lbl_m, lin_m, trap_live, call_use_m, changed):
-    if (rev_blks is None):
-        return cons(changed, lin_m)
-    else:
-        blk = head(rev_blks)
-        bid = nth(0, blk)
-        bu = nth(2, blk)
-        bd = nth(3, blk)
-        lout = xa_be_a64_peep_blk_live_out(nth(4, blk), nth(5, blk), nth(6, blk), al_wrap((bid + 1)), lbl_m, lin_m, trap_live, call_use_m)
-        nlin = ((lout & (536870911 ^ bd)) | bu)
-        old = lin_m.get(bid)
-        if ((not (old is None)) and al_num_eq(old, nlin)):
-            return xa_be_a64_peep_live_sweep(tail(rev_blks), lbl_m, lin_m, trap_live, call_use_m, changed)
-        else:
-            return xa_be_a64_peep_live_sweep(tail(rev_blks), lbl_m, map_put(lin_m, bid, nlin), trap_live, call_use_m, True)
 
 # Populate `lin-m` with conservative `ALL29` for every block when fixed-point iteration hits its cap.
 def xa_be_a64_peep_live_all29(rev_blks, lin_m):
@@ -1591,10 +1574,6 @@ def xa_be_a64_peep_dce_retarget_ex(ir, flag_m, call_use_m, raw_mv_p):
         )
         return xa_be_a64_peep_bwd_all(rblks1, lbl_m, lin_m, bl_use, trap_live, call_use_m, flag_m, None)
 
-# Legacy wrapper for `xa-be-a64-peep-dce-retarget-ex` (`raw-mv-p = nil`).
-def xa_be_a64_peep_dce_retarget(ir, flag_m, call_use_m):
-    return xa_be_a64_peep_dce_retarget_ex(ir, flag_m, call_use_m, None)
-
 # Fast pre-scan for `[x28+224]` MV-marker CFG pass: returns `(cons has-clr-p x28-escaped-p)`.
 def xa_be_a64_mv_prescan(xs, has_clr):
     if (xs is None):
@@ -1671,36 +1650,6 @@ def xa_be_a64_mv_nonfp_store_p(ins):
     else:
         return None
 
-# Step forward `mvclr` boolean across one block's forward instructions, returning `(cons mvclr-out new-fwd-insns)`.
-def xa_be_a64_mv_fwd_blk(insns, mv, sv_m, rewrite_p, acc):
-    if (insns is None):
-        return cons(mv, (reverse(acc) if al_truthy(rewrite_p) else None))
-    else:
-        ins = head(insns)
-        op = head(ins)
-        if (al_eq(op, sym("str-x")) and
-            al_equal(nth(1, ins), 31) and
-            al_equal(nth(2, ins), 28) and
-            al_equal(nth(3, ins), 224)):
-            if (al_truthy(rewrite_p) and al_truthy(mv)):
-                return xa_be_a64_mv_fwd_blk(tail(insns), True, sv_m, rewrite_p, acc)
-            else:
-                return xa_be_a64_mv_fwd_blk(tail(insns), True, sv_m, rewrite_p, (cons(ins, acc) if al_truthy(rewrite_p) else acc))
-        elif al_eq(op, sym("bl")):
-            tgt = nth(1, ins)
-            mv1 = al_or(
-                xa_be_a64_peep_rt_sv_p(tgt),
-                lambda: (
-                    al_bool((not (sv_m is None))) and
-                    (al_bool((not al_eq(sv_m, True))) and al_bool((tgt in sv_m)))
-                )
-            )
-            return xa_be_a64_mv_fwd_blk(tail(insns), mv1, sv_m, rewrite_p, (cons(ins, acc) if al_truthy(rewrite_p) else acc))
-        elif (al_eq(op, sym("blr")) or al_eq(op, sym("svc")) or al_truthy(xa_be_a64_mv_nonfp_store_p(ins))):
-            return xa_be_a64_mv_fwd_blk(tail(insns), None, sv_m, rewrite_p, (cons(ins, acc) if al_truthy(rewrite_p) else acc))
-        else:
-            return xa_be_a64_mv_fwd_blk(tail(insns), mv, sv_m, rewrite_p, (cons(ins, acc) if al_truthy(rewrite_p) else acc))
-
 # Check whether any leading `(lbl ...)` of `fwd` is marked in `bad-m`.
 def xa_be_a64_mv_leading_bad_p(fwd, bad_m):
     if ((fwd is None) or (not al_eq(head(head(fwd)), sym("lbl")))):
@@ -1709,46 +1658,6 @@ def xa_be_a64_mv_leading_bad_p(fwd, bad_m):
         return True
     else:
         return xa_be_a64_mv_leading_bad_p(tail(fwd), bad_m)
-
-# Build predecessor list map `bid -> (list pred-bid ...)` and conservative `no-opt-in` set for forward `mvclr` meet.
-def xa_be_a64_mv_build_preds(blks, lbl_m, bad_m, preds_m, bad_bids):
-    if (blks is None):
-        return cons(preds_m, bad_bids)
-    else:
-        blk = head(blks)
-        bid = nth(0, blk)
-        fwd = nth(1, blk)
-        succs = nth(2, blk)
-        ft_p = nth(3, blk)
-        bb0 = (
-            map_put(bad_bids, bid, True)
-            if (al_num_eq(bid, 0) or al_truthy(xa_be_a64_mv_leading_bad_p(fwd, bad_m)))
-            else bad_bids
-        )
-        pm1 = (
-            (lambda nb: map_put(preds_m, nb, cons(bid, preds_m.get(nb))))(al_wrap((bid + 1)))
-            if al_truthy(ft_p)
-            else preds_m
-        )
-        pm2 = (
-            (
-                lambda tbid:
-                    (pm1 if (tbid is None) else map_put(pm1, tbid, cons(bid, pm1.get(tbid))))
-            )(lbl_m.get(head(succs)))
-            if pairp(succs)
-            else pm1
-        )
-        return xa_be_a64_mv_build_preds(tail(blks), lbl_m, bad_m, pm2, bb0)
-
-# Compute forward block transfer summaries `(kill-p . gen-p)` for every block in `blks`.
-def xa_be_a64_mv_fwd_sum(blks, sv_m, acc):
-    if (blks is None):
-        return reverse(acc)
-    else:
-        blk = head(blks)
-        r0 = head(xa_be_a64_mv_fwd_blk(nth(1, blk), None, sv_m, None, None))
-        r1 = head(xa_be_a64_mv_fwd_blk(nth(1, blk), True, sv_m, None, None))
-        return xa_be_a64_mv_fwd_sum(tail(blks), sv_m, cons([nth(0, blk), r0, r1], acc))
 
 # Check whether all predecessors of `bid` currently have `out[pred] == t`.
 def xa_be_a64_mv_all_preds_t_p(ps, out_m):
@@ -1800,17 +1709,6 @@ def xa_be_a64_mv_fwd_solve(sums, preds_m, bad_bids, in_m, out_m, iters):
             return nth(1, r)
         else:
             return xa_be_a64_mv_fwd_solve(sums, preds_m, bad_bids, nth(1, r), nth(2, r), al_wrap((iters - 1)))
-
-# Rewrite all blocks using solved forward `mvclr` `in-m` to drop redundant `(str-x 31 28 224)`.
-def xa_be_a64_mv_fwd_rewrite(blks, in_m, sv_m, acc):
-    if (blks is None):
-        return reverse(acc)
-    else:
-        blk = head(blks)
-        bid = nth(0, blk)
-        res = xa_be_a64_mv_fwd_blk(nth(1, blk), al_bool((not (in_m.get(bid) is None))), sv_m, True, None)
-        nblk = [bid, tail(res), nth(2, blk), nth(3, blk), nth(4, blk)]
-        return xa_be_a64_mv_fwd_rewrite(tail(blks), in_m, sv_m, cons(nblk, acc))
 
 # Backward `[x28+224]` liveness transfer across one reversed instruction list; drops dead `(str-x 31 28 224)` when `rewrite-p`.
 def xa_be_a64_mv_bwd_blk(rev_insns, live, sv_m, rewrite_p, out):
@@ -1876,49 +1774,6 @@ def xa_be_a64_mv_bwd_lout(blk, lbl_m, lin_m):
                 return ft_live
             else:
                 return True
-
-# One backward sweep updating `[x28+224]` liveness `lin-m`, returning `(cons changed-p lin-m)`.
-def xa_be_a64_mv_bwd_sweep(rev_blks, lbl_m, lin_m, sv_m, chg):
-    if (rev_blks is None):
-        return cons(chg, lin_m)
-    else:
-        blk = head(rev_blks)
-        bid = nth(0, blk)
-        lout = xa_be_a64_mv_bwd_lout(blk, lbl_m, lin_m)
-        nlin = head(xa_be_a64_mv_bwd_blk(reverse(nth(1, blk)), lout, sv_m, None, None))
-        old = al_bool((not (lin_m.get(bid) is None)))
-        if al_eq(old, nlin):
-            return xa_be_a64_mv_bwd_sweep(tail(rev_blks), lbl_m, lin_m, sv_m, chg)
-        else:
-            return xa_be_a64_mv_bwd_sweep(tail(rev_blks), lbl_m, map_put(lin_m, bid, nlin), sv_m, True)
-
-# Solve backward `[x28+224]` liveness fixpoint (at most `iters` sweeps, falling back safely to nil -> all-live).
-def xa_be_a64_mv_bwd_solve(rev_blks, lbl_m, lin_m, sv_m, iters):
-    if (iters <= 0):
-        return None
-    else:
-        r = xa_be_a64_mv_bwd_sweep(rev_blks, lbl_m, lin_m, sv_m, None)
-        if (not al_truthy(head(r))):
-            return tail(r)
-        else:
-            return xa_be_a64_mv_bwd_solve(rev_blks, lbl_m, tail(r), sv_m, al_wrap((iters - 1)))
-
-# Rewrite all blocks backward dropping dead `(str-x 31 28 224)` and flatten back into one forward IR list.
-def xa_be_a64_mv_bwd_emit(rev_blks, lbl_m, lin_m, sv_m, acc):
-    if (rev_blks is None):
-        return acc
-    else:
-        blk = head(rev_blks)
-        lout = xa_be_a64_mv_bwd_lout(blk, lbl_m, lin_m)
-        res = xa_be_a64_mv_bwd_blk(reverse(nth(1, blk)), lout, sv_m, True, None)
-        return xa_be_a64_mv_bwd_emit(tail(rev_blks), lbl_m, lin_m, sv_m, xa_append_fast(tail(res), acc))
-
-# Flatten reversed block list back to forward IR without deleting any instructions (fallback on non-convergence).
-def xa_be_a64_mv_flatten_blks(rev_blks, acc):
-    if (rev_blks is None):
-        return acc
-    else:
-        return xa_be_a64_mv_flatten_blks(tail(rev_blks), xa_append_fast(nth(1, head(rev_blks)), acc))
 
 # Single-pass split for MV-clear CFG analysis storing reversed per-block instructions to avoid repeated `reverse`.
 # Each block is `(bid rev-insns succ-lbls ft-p term-kind)`.
@@ -2681,31 +2536,6 @@ def xa_be_a64_peephole_core_sv_bp(ir_list, safe_slot_min, has_jtbl_p, call_use_m
         ir3 = xa_be_a64_peep_dce_retarget_ex(ir2d, flag_m2, call_use_m, raw_mv_p)
         return xa_be_a64_peep_mvclr_opt(ir3, sv_m)
 
-# Run loop layout, jump-threading, label stripping, forward edge/const/tag/range peephole (with optional `sv-m`),
-# unreachable-block stripping, global 29-bit liveness DCE/retarget/fusion/movz-sinking, and CFG `[x28+224]` MV-clear DSE.
-# When `raw-mv-p` is true, suppresses single-GPR `ret1-m` folds and preserves `x1..x7` at every `(ret)`.
-def xa_be_a64_peephole_core_sv_ex(ir_list, safe_slot_min, has_jtbl_p, call_use_m, sv_m, raw_mv_p):
-    return xa_be_a64_peephole_core_sv_bp(ir_list, safe_slot_min, has_jtbl_p, call_use_m, sv_m, raw_mv_p, None)
-
-# Legacy wrapper for `xa-be-a64-peephole-core-sv-ex` (`raw-mv-p = nil`).
-def xa_be_a64_peephole_core_sv(ir_list, safe_slot_min, has_jtbl_p, call_use_m, sv_m):
-    return xa_be_a64_peephole_core_sv_ex(ir_list, safe_slot_min, has_jtbl_p, call_use_m, sv_m, None)
-
-# Run jump-threading, label stripping, local peephole, and global 29-bit liveness DCE/retarget/fusion (without final LDP/STP pairing).
-def xa_be_a64_peephole_core(ir_list, safe_slot_min, has_jtbl_p, call_use_m):
-    return xa_be_a64_peephole_core_sv(ir_list, safe_slot_min, has_jtbl_p, call_use_m, None)
-
-# Run jump-threading, label stripping, local peephole, global 29-bit liveness DCE/retarget/fusion, and LDP/STP pairing.
-def xa_be_a64_peephole_ex(ir_list, safe_slot_min, has_jtbl_p):
-    if (ir_list is None):
-        return ir_list
-    else:
-        return xa_be_a64_peep_pair_ldst(xa_be_a64_peephole_core(ir_list, safe_slot_min, has_jtbl_p, None), None)
-
-# Run the O(n) local AArch64 IR peephole optimizer before assembly.
-def xa_be_a64_peephole(ir_list):
-    return xa_be_a64_peephole_ex(ir_list, -1000000000, True)
-
 # Streaming & packed AArch64 assembler (fn-local ltbl, *-far external widening, NOP=0xd503201f)
 # Initialize a streaming per-function packed AArch64 assembler state `(pos gtbl acc rels widx sdefs)`.
 def xa_be_a64_stream_new(start_pos, seed_gtbl):
@@ -3422,10 +3252,6 @@ def xa_be_a64_par_merge_packed_parts(code_chunks, data_forms, bss_size, jit_note
     tot_bytes = (data_off + data_sz)
     return [cons(tot_bytes, reverse(r5)), tbl3, code_end, data_off, data_sz, dmemsz, jit_note_p, data_vaddr]
 
-# Link parallel-assembled AArch64 packed chunks into a static ELF64 image, optionally with the AIR JIT note.
-def xa_be_a64_par_merge_packed_opts(code_chunks, data_forms, bss_size, jit_note_p):
-    return xa_be_a64_par_merge_packed_bss(code_chunks, data_forms, bss_size, jit_note_p, 0, None)
-
 # Split allowlisted zero-fill buffers (runtime tables and `xa_qs_cells`) out of both runtime and user data.
 # local
 def xa_be_a64_link_split_data(rt_data, user_data):
@@ -3450,108 +3276,6 @@ def xa_be_a64_link_runtime_packed(code_chunks, rt_data, user_data, jit_note_p):
 def xa_be_a64_link_runtime_parts(code_chunks, rt_data, user_data, jit_note_p):
     sp = xa_be_a64_link_split_data(rt_data, user_data)
     return xa_be_a64_par_merge_packed_parts(code_chunks, nth(0, sp), 0, jit_note_p, nth(1, sp), nth(2, sp))
-
-# Apply the same runtime-buffer layout to ACR, leaving its extra data untouched.
-def xa_be_a64_link_acr_packed(code_chunks, rt_data, acr_and_user_data):
-    return xa_be_a64_link_runtime_packed(code_chunks, rt_data, acr_and_user_data, None)
-
-# Link parallel-assembled AArch64 packed code chunks, data forms, and BSS into a plain 2-PHDR static ELF64 image.
-def xa_be_a64_par_merge_packed(code_chunks, data_forms, bss_size):
-    return xa_be_a64_par_merge_packed_opts(code_chunks, data_forms, bss_size, None)
-
-# Single-segment compatibility wrapper (for origin/arm64-style form lists)
-# Translate raw AArch64 mnemonic aliases (`label`, `adr`, `ldr`, `add`, etc.) to internal IR forms.
-def xa_be_a64_norm_raw_form(f):
-    op = head(f)
-    __xar_case_k = op
-    if al_equal(__xar_case_k, sym("label")):
-        return [sym("lbl"), nth(1, f)]
-    elif al_equal(__xar_case_k, sym("adr")):
-        return [sym("adr-lbl"), nth(1, f), nth(2, f)]
-    elif al_equal(__xar_case_k, sym("adr-far")):
-        return [sym("adr-lbl"), nth(1, f), nth(2, f)]
-    elif al_equal(__xar_case_k, sym("u64-address")):
-        return [sym("u64-lbl"), nth(1, f), nth(2, f)]
-    elif al_equal(__xar_case_k, sym("cmp")):
-        return [sym("cmp-r"), nth(1, f), nth(2, f)]
-    elif al_equal(__xar_case_k, sym("add")):
-        return [sym("add-r"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("adds")):
-        return [sym("adds-r"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("sub")):
-        return [sym("sub-r"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("and")):
-        return [sym("and-r"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("orr")):
-        return [sym("orr-r"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("eor")):
-        return [sym("eor-r"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("ldr")):
-        return [sym("ldr-x"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("str")):
-        return [sym("str-x"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("ldrb")):
-        return [sym("ldr-b"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("strb")):
-        return [sym("str-b"), nth(1, f), nth(2, f), nth(3, f)]
-    elif al_equal(__xar_case_k, sym("movz")):
-        return [sym("movz"), nth(1, f), nth(2, f), 0]
-    elif al_equal(__xar_case_k, sym("movk")):
-        return [sym("movk"), nth(1, f), nth(2, f), al_div(nth(3, f), 16)]
-    else:
-        return f
-
-# Normalize a list of raw AArch64 assembly forms.
-def xa_be_a64_norm_raw_forms(fs, acc):
-    if (fs is None):
-        return reverse(acc)
-    else:
-        return xa_be_a64_norm_raw_forms(tail(fs), cons(xa_be_a64_norm_raw_form(head(fs)), acc))
-
-# Emit a minimal single-segment (RX) Linux AArch64 ELF64 binary from raw assembly forms (compatibility/tests).
-def xa_be_a64_emit_raw_elf(forms):
-    return xa_be_a64_emit_raw_elf_nfs(xa_be_a64_norm_raw_forms(forms, None))
-
-# Emit the single-segment raw ELF of already-normalized (internal-mnemonic) forms.
-def xa_be_a64_emit_raw_elf_nfs(nfs):
-    vbase = 4194304
-    code_off = 120
-    cinfo = xa_be_a64_layout_code_fixpoint(nfs, code_off, vbase)
-    sz = nth(0, cinfo)
-    lbls = nth(1, cinfo)
-    wforms = nth(2, cinfo)
-    entry = xa_be_a64_lookup_lbl("_start", lbls, True)
-    __th_1 = None
-    __th_2 = xa_be_a64_push_ehdr(entry, 1, __th_1)
-    __th_3 = xa_be_a64_push_phdr(5, 0, vbase, sz, sz, 65536, __th_2)
-    __th_4 = xa_be_a64_encode_loop(wforms, code_off, vbase, lbls, __th_3)
-    __th_5 = reverse(__th_4)
-    return cons(sz, __th_5)
-
-# Test support for tests/run_air_m5a_selftest.aln: compile the privileged `(air-module ...)` form that heads `forms`
-# (full RA, or the fast RA after a leading `(fast-ra)` form) and emit a raw ELF of the remaining raw driver forms
-# (which define `_start`) followed by the compiled code, which skips the raw-form normalization (its
-# `movz`/`movk` operands are already internal) and the module data records (f64 constant pools). Raises on a parse or
-# compile error.
-def xa_be_a64_emit_air_raw_elf(forms):
-    fast_p = al_equal(head(forms), [sym("fast-ra")])
-    fs = (tail(forms) if al_truthy(fast_p) else forms)
-    pr = xa_air_parse_mod(head(fs))
-    cr = (
-        xa_be_a64_compile_mod_opts(tail(pr), {}, xa_cmod_new(), fast_p, True)
-        if al_truthy(head(pr))
-        else xa_air_err(("parse: " + str(tail(pr))))
-    )
-    if al_truthy(xa_air_err_p(cr)):
-        raise RuntimeError(("xa-be-a64-emit-air-raw-elf: " + str(tail(cr))))
-    else:
-        return xa_be_a64_emit_raw_elf_nfs(xa_append_fast(
-            xa_be_a64_norm_raw_forms(tail(fs), None),
-            xa_append_fast(
-                xa_be_a64_neon_cat_irs(nth(0, tail(cr)), None),
-                xa_be_a64_x86data_to_a64_loop(reverse(xa_cmod_xcmdata(nth(1, tail(cr)))), None)
-            )
-        ))
 
 # Count `(cons all-refs uncond-b-refs)` per label across an AArch64 IR list (including inline data label refs).
 # local

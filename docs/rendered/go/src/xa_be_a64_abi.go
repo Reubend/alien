@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 190 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -121,16 +121,6 @@ func alLen(v any) int64 {
 		return 0
 	}
 }
-func alSub(s any, i, j int64) any {
-	switch x := s.(type) {
-	case string:
-		return x[i:j]
-	case []any:
-		return x[i:j]
-	default:
-		return nil
-	}
-}
 func alStr(x any) string {
 	switch v := x.(type) {
 	case string:
@@ -171,50 +161,6 @@ func alPut(m any, k, v any) any {
 	return m
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
-
-// Return the 38 caller-saved AArch64 registers (x0..x15, d0..d7, d16..d29) clobbered across calls.
-func xaBeA64CClobbers() XaBeA64StrList {
-	return []any{
-		"x0",
-		"x1",
-		"x2",
-		"x3",
-		"x4",
-		"x5",
-		"x6",
-		"x7",
-		"x8",
-		"x9",
-		"x10",
-		"x11",
-		"x12",
-		"x13",
-		"x14",
-		"x15",
-		"d0",
-		"d1",
-		"d2",
-		"d3",
-		"d4",
-		"d5",
-		"d6",
-		"d7",
-		"d16",
-		"d17",
-		"d18",
-		"d19",
-		"d20",
-		"d21",
-		"d22",
-		"d23",
-		"d24",
-		"d25",
-		"d26",
-		"d27",
-		"d28",
-		"d29",
-	}
-}
 
 // Identify runtime functions using the variadic `(x0=argc, x1=argv_ptr)` ABI rather than fixed arg regs.
 func xaBeA64RtVariadicP(rtName string) bool {
@@ -888,21 +834,6 @@ func xaBeA64RtFixedArity1G2(rtName any) any {
 	}
 }
 
-// Legacy alias forwarding to O(1) length-bucketed `xa-be-a64-rt-fixed-arity-1`.
-func xaBeA64RtFixedArity2(rtName any) any {
-	return xaBeA64RtFixedArity1(rtName)
-}
-
-// Build the AArch64 runtime ABI descriptor `(name arity variadic-p gc-p clobbers kind)`.
-func xaBeA64RtAbi(rtName any) any {
-	varP := xaBeA64RtVariadicP(rtName)
-	arity := func() any { if alTruthy(varP) { return -1 }; return xaBeA64RtFixedArity1(rtName) }()
-	gcP := (!alTruthy(xaBeA64RtNogcP(rtName)))
-	clobs := xaBeA64CClobbers()
-	kind := func() any { if alTruthy(varP) { return alSym("variadic") }; return alSym("fixed") }()
-	return []any{rtName, arity, varP, gcP, clobs, kind}
-}
-
 // Map an AArch64 GPR name (`"x0"`..`"x30"`, `"sp"`) to register number 0..31, or -1.
 func xaBeA64GprId(rname any) any {
 	if (!stringp(rname)) {
@@ -981,16 +912,6 @@ func xaBeA64FrCountedP(fr any) any {
 // Frame accessor: whether the leaf function omits `stp x29, x30` and stack frame allocation.
 func xaBeA64FrFramelessP(fr any) any {
 	return alAt(fr, 2)
-}
-
-// Frame accessor: number of RA-allocated GC spill slots plus saved callee-root slots.
-func xaBeA64FrNGcRa(fr any) any {
-	return alAt(fr, 3)
-}
-
-// Frame accessor: peak GC-rooted staging slots needed for variadic/closure calls, closures, or arena exits.
-func xaBeA64FrMaxStage(fr any) any {
-	return alAt(fr, 4)
 }
 
 // Frame accessor: total GC-scanned slots below `[x29 - 8]`, padded so `(1 + n-tot)` is even for 16B alignment.
@@ -1091,11 +1012,6 @@ func xaBeA64FrAllocaMap(fr any) any {
 // Frame accessor: byte offset below `x29` immediately after spills and optional profiler slot.
 func xaBeA64FrPosAfterProf(fr any) any {
 	return alAt(fr, 24)
-}
-
-// Frame accessor: pre-resolved `vname -> xloc` operand map built once per function.
-func xaBeA64FrXlocMap(fr any) any {
-	return alAt(fr, 25)
 }
 
 // Frame accessor: bytes of the Tier-2 outgoing argument area reserved below the frame (0 for hand-built frames), so
@@ -1261,21 +1177,6 @@ func xaBeA64MapSavedRegs(regs XaBeA64StrList, basePos int64, acc XaBeA64RegOffLi
 	}
 }
 
-// Count GPR versus FP/SIMD function parameters.
-func xaBeA64CountParamsKinds(params any, gcnt int64, fcnt int64) XaBeA64I64Pair {
-	if (params == nil) {
-		return alCons(gcnt, fcnt)
-	} else {
-		pty := xaAirVParamType(alHead(params))
-		rk := xaAirRaRepKind(xaAirRaNormRep(func() any { if (pty == nil) { return "val" }; return pty }()))
-		if (alEq(rk, alSym("fp")) || alEq(rk, alSym("simd"))) {
-			return xaBeA64CountParamsKinds(alTail(params), gcnt, alWrap((fcnt + 1)))
-		} else {
-			return xaBeA64CountParamsKinds(alTail(params), alWrap((gcnt + 1)), fcnt)
-		}
-	}
-}
-
 // Count GPR versus FP/SIMD arguments to detect register-ABI overflow (>8 GPR or >8 FPR).
 func xaBeA64CountArgsKinds(args any, gcnt int64, fcnt int64, valtbl any) XaBeA64I64Pair {
 	if (args == nil) {
@@ -1287,30 +1188,6 @@ func xaBeA64CountArgsKinds(args any, gcnt int64, fcnt int64, valtbl any) XaBeA64
 			return xaBeA64CountArgsKinds(alTail(args), gcnt, alWrap((fcnt + 1)), valtbl)
 		} else {
 			return xaBeA64CountArgsKinds(alTail(args), alWrap((gcnt + 1)), fcnt, valtbl)
-		}
-	}
-}
-
-// Scan all blocks and terminators to determine if the function makes any call (disqualifying frameless leaves).
-func xaBeA64FnHasAnyCallP(blks any, i any, n any) any {
-	if (i >= n) {
-		return nil
-	} else {
-		blk := xaAirVBlkAt(blks, i)
-		insts := xaAirBlkInsts(blk)
-		ni := xaAirVNinsts(insts)
-		term := xaAirBlkTerm(blk)
-		tmOp := func() any { if (term == nil) { return "" }; return alStr(xaAirTermOp(term)) }()
-		if (alTruthy(xaBeA64InstsHaveCallP(insts, 0, ni)) ||
-			alEqual(tmOp, "tailcall.clo") ||
-			alEqual(tmOp, "tailcall.rt") ||
-			alEqual(tmOp, "h.catch-ret") ||
-			(alEqual(tmOp, "trap") &&
-				pairp(xaAirTermArgs(term)) &&
-				alEqual(alStr(xaAirVOpArg1(alHead(xaAirTermArgs(term)))), "user"))) {
-			return true
-		} else {
-			return xaBeA64FnHasAnyCallP(blks, alWrap((i + 1)), n)
 		}
 	}
 }
@@ -1360,65 +1237,6 @@ func xaBeA64FnNoTcP(airFn any) any {
 	)
 }
 
-// Check whether a block contains any call, allocation, write barrier, arena, catch, or memset op.
-func xaBeA64InstsHaveCallP(insts any, i any, n any) any {
-	if (i >= n) {
-		return nil
-	} else {
-		ins := xaAirVInstAt(insts, i)
-		op := alStr(xaAirInstOp(ins))
-		args := xaAirInstArgs(ins)
-		if (alEqual(op, "call") ||
-			alEqual(op, "call.u") ||
-			alEqual(op, "call.clo") ||
-			alEqual(op, "call.rt") ||
-			alEqual(op, "call.ext") ||
-			alEqual(op, "call.ext.raw") ||
-			alEqual(op, "h.mv.call") ||
-			alEqual(op, "l.alloc") ||
-			alEqual(op, "l.alloc.fill") ||
-			alEqual(op, "l.store.wb") ||
-			alEqual(op, "h.arena.enter") ||
-			alEqual(op, "h.arena.exit") ||
-			alEqual(op, "h.catch.enter") ||
-			alEqual(op, "l.memset") ||
-			(alEqual(op, "h.clo.new") && (xaListLen(args) > 1))) {
-			return true
-		} else {
-			return xaBeA64InstsHaveCallP(insts, alWrap((i + 1)), n)
-		}
-	}
-}
-
-// Compute peak GC-rooted staging slots required by one instruction across a safepoint.
-func xaBeA64InstStageNeed(ins any) any {
-	op := alStr(xaAirInstOp(ins))
-	args := xaAirInstArgs(ins)
-	dsts := xaAirInstDsts(ins)
-	if (alEqual(op, "call.clo") || alEqual(op, "h.mv.call")) {
-		return xaBeA64Max2(0, alWrap((xaListLen(args) - 1)))
-	} else if alEqual(op, "call.rt") {
-		rtName := xaAirVCalleeName(args)
-		if (stringp(rtName) && alTruthy(xaBeA64RtVariadicP(rtName))) {
-			return xaBeA64Max2(0, alWrap((xaListLen(args) - 1)))
-		} else {
-			return 0
-		}
-	} else if alEqual(op, "h.arena.exit") {
-		if (xaListLen(dsts) > 1) {
-			return xaListLen(args)
-		} else {
-			return 0
-		}
-	} else if (alEqual(op, "h.clo.new") && (xaListLen(args) > 1)) {
-		return xaListLen(args)
-	} else if alEqual(op, "l.alloc.fill") {
-		return 1
-	} else {
-		return 0
-	}
-}
-
 // Compute GC-rooted staging slots required by `tailcall.clo`, variadic `tailcall.rt`, or user `trap`.
 func xaBeA64TermStageNeed(term any) any {
 	if (term == nil) {
@@ -1444,29 +1262,6 @@ func xaBeA64TermStageNeed(term any) any {
 		} else {
 			return 0
 		}
-	}
-}
-
-// Compute the maximum staging slot requirement across a block's instructions.
-func xaBeA64BlkMaxStage(insts any, i any, n any, mx any) any {
-	if (i >= n) {
-		return mx
-	} else {
-		need := xaBeA64InstStageNeed(xaAirVInstAt(insts, i))
-		return xaBeA64BlkMaxStage(insts, alWrap((i + 1)), n, xaBeA64Max2(mx, need))
-	}
-}
-
-// Compute the peak GC-rooted staging slot count across all blocks and terminators of a function.
-func xaBeA64FnMaxStage(blks any, i any, n any, mx any) any {
-	if (i >= n) {
-		return mx
-	} else {
-		blk := xaAirVBlkAt(blks, i)
-		insts := xaAirBlkInsts(blk)
-		m1 := xaBeA64BlkMaxStage(insts, 0, xaAirVNinsts(insts), mx)
-		m2 := xaBeA64TermStageNeed(xaAirBlkTerm(blk))
-		return xaBeA64FnMaxStage(blks, alWrap((i + 1)), n, xaBeA64Max2(m1, m2))
 	}
 }
 
@@ -1858,17 +1653,6 @@ func xaBeA64BuildFrameWithScan(airFn any, mfn any, raRes any, vrepM any, fscan a
 		xaBeA64CspCallSites(airFn, raRes),
 	}
 	return alPut(fr, 25, xaBeA64BuildXlocs(vregs, 0, nv, locMap, fr, nil))
-}
-
-// Compute the complete 16B-aligned AArch64 stack frame layout: counted GC area, callee-saved
-// roots/raw/FP regs, 16B SIMD + 8B raw spill offsets, tmp0..tmp3, prof slot, and l.alloca area.
-func xaBeA64BuildFrameOpts(airFn any, mfn any, raRes any, vrepM any, forceFrameP any) any {
-	return xaBeA64BuildFrameWithScan(airFn, mfn, raRes, vrepM, nil, forceFrameP)
-}
-
-// Build an AArch64 frame descriptor allowing optimistic frameless leaf emission.
-func xaBeA64BuildFrame(airFn any, mfn any, raRes any, vrepM any) any {
-	return xaBeA64BuildFrameOpts(airFn, mfn, raRes, vrepM, nil)
 }
 
 // Convert an RA location (reg name, gc-slot, raw/simd-slot, scratch/tmp) into a concrete AArch64 operand.
@@ -2280,40 +2064,6 @@ func xaBeA64EmitRawStrData(lbl any, payload any, cm any) any {
 	__th_3 := xaCmodEmitData([]any{0, lbl}, __th_2)
 	__th_4 := xaCmodEmitData([]any{48, payload}, __th_3)
 	return xaCmodEmitData([]any{49, (xaBeA64AlignUp((n + 1), 8) - n)}, __th_4)
-}
-
-// Self-test helper: a (data "rs" "raw" s) operand of every length n..0, materialized by xa-be-a64-load-const-reg and laid
-// out by the AArch64 data pipeline from an odd offset, must get an 8-aligned label and >= 1 NUL, and end 8-aligned.
-func xaBeA64RawStrAlignOkP(n any) any {
-	if (n < 0) {
-		return true
-	} else {
-		dm := xaSbPut("rs", []any{"raw", alSub("0123456789abcdefghijklmnopqrstuvwxyz", 0, n)}, map[any]any{})
-		st := xaBeA64LoadConstReg([]any{alSym("imm-data"), "rs"}, 0, nil, dm, []any{nil, nil, xaCmodNew()})
-		forms := xaBeA64X86dataToA64Loop(reverse(xaCmodXcmdata(nth(2, st))), nil)
-		lay := xaBeA64LayoutLoop(forms, 3, 0, nil, map[any]any{})
-		li := nth(1, forms)
-		if (alEq(alHead(li), alSym("lbl")) &&
-			(xaBeA64LookupLbl(nth(1, li), alTail(lay), nil) == 8) &&
-			(alHead(lay) == (8 + xaBeA64AlignUp((n + 1), 8)))) {
-			return xaBeA64RawStrAlignOkP((n - 1))
-		} else {
-			return nil
-		}
-	}
-}
-
-// Self-test helper: an xa-rt-data-bclo static closure record, converted and laid out like AArch64 .data from an odd
-// offset, must self-align to 8 (its tagged value is address + 4) and span exactly 40 bytes.
-func xaBeA64BcloAlignOkP() any {
-	lay := xaBeA64LayoutLoop(
-		xaBeA64X86dataToA64Loop(reverse(xaRtDataBclo("c", "f", 1, nil)), nil),
-		3,
-		0,
-		nil,
-		map[any]any{},
-	)
-	return ((xaBeA64LookupLbl("c", alTail(lay), nil) == 8) && (alHead(lay) == 48))
 }
 
 // Pack a list of bytes little-endian into 64-bit data words in the module data section.
@@ -2917,13 +2667,6 @@ func xaBeA64AllocConstFastP(args any) any {
 	}
 }
 
-// Lower one AIR instruction into an RA MIR instruction with safepoint/call/arena/catch flags and clobbers.
-func xaBeA64MirInst(ins any, vmap any, vrepM any, target any, allCallerClobs any) any {
-	opstr := xaBeA64OpStr(xaAirInstOp(ins))
-	c0 := func() any { if (alLen(opstr) > 0) { return alAt(opstr, 0) }; return 0 }()
-	return xaBeA64MirInstOp(ins, opstr, c0, vmap, vrepM, target, allCallerClobs)
-}
-
 // Build MIR defs for a normal non-call non-syscall instruction without loop allocation on 0/1 integer defs.
 // local
 func xaBeA64MirPlainDefs(defVids any, vrepM any) any {
@@ -3116,52 +2859,6 @@ func xaBeA64MirInstOp(ins any, opstr any, c0 any, vmap any, vrepM any, target an
 	}
 }
 
-// Collect `l.clo.self` destination vreg ids in one block so closure-self is captured from `x9` at entry.
-func xaBeA64CollectCloSelfInsts(insts any, i any, n any, vmap any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		ins := xaAirVInstAt(insts, i)
-		op := xaAirInstOp(ins)
-		if (alEq(op, alSym("l.clo.self")) || alEqual(op, "l.clo.self")) {
-			dvids := xaAirRaBridgeDstVids(xaAirInstDsts(ins), vmap, nil)
-			return xaBeA64CollectCloSelfInsts(insts, alWrap((i + 1)), n, vmap, xaRevPrepend(dvids, acc))
-		} else {
-			return xaBeA64CollectCloSelfInsts(insts, alWrap((i + 1)), n, vmap, acc)
-		}
-	}
-}
-
-// Scan all blocks for `l.clo.self` destinations to attach them to the entry block's live parameters.
-func xaBeA64CollectCloSelfBlks(blocks any, i any, n any, vmap any, acc any) any {
-	if (i >= n) {
-		return reverse(acc)
-	} else {
-		blk := xaAirVBlkAt(blocks, i)
-		insts := xaAirBlkInsts(blk)
-		acc1 := xaBeA64CollectCloSelfInsts(insts, 0, xaAirVNinsts(insts), vmap, acc)
-		return xaBeA64CollectCloSelfBlks(blocks, alWrap((i + 1)), n, vmap, acc1)
-	}
-}
-
-// Lower a block's AIR instructions into a list of RA MIR instructions.
-func xaBeA64MirInstsLoop(insts any, i any, n any, vmap any, vrepM any, target any, allCallerClobs any, acc any) any {
-	if (i >= n) {
-		return reverse(acc)
-	} else {
-		return xaBeA64MirInstsLoop(
-			insts,
-			alWrap((i + 1)),
-			n,
-			vmap,
-			vrepM,
-			target,
-			allCallerClobs,
-			alCons(xaBeA64MirInst(xaAirVInstAt(insts, i), vmap, vrepM, target, allCallerClobs), acc),
-		)
-	}
-}
-
 // Lower a block's AIR instructions into reversed RA MIR order while collecting flag bitmask (bit 512 for `h.case`)
 // and `l.clo.self` destination vreg ids in one pass.
 // local
@@ -3188,12 +2885,6 @@ func xaBeA64MirInstsRevCs(insts any, i any, n any, vmap any, vrepM any, target a
 			cs1,
 		)
 	}
-}
-
-// Lower a block's AIR instructions into reversed RA MIR order while OR-ing their safepoint/call/catch flag bitmask.
-func xaBeA64MirInstsRev(insts any, i any, n any, vmap any, vrepM any, target any, allCallerClobs any, acc any, fmask any) any {
-	r := xaBeA64MirInstsRevCs(insts, i, n, vmap, vrepM, target, allCallerClobs, acc, fmask, nil)
-	return alCons(alHead(r), alHead(alTail(r)))
 }
 
 // Lower all AIR blocks and terminators into RA MIR blocks while collecting `l.clo.self` vreg ids,
@@ -3292,38 +2983,6 @@ func xaBeA64MirBlocksLoopCs(blocks any, i any, n any, bmap any, bpvids any, vmap
 			fnLay,
 		)
 	}
-}
-
-// Lower all AIR blocks and terminators into RA MIR blocks, marking frame-retaining tailcalls
-// (`tailcall.clo`, variadic `tailcall.rt`) as safepoints and attaching abnormal catch edges.
-func xaBeA64MirBlocksLoop(blocks any, i any, n any, bmap any, bpvids any, vmap any, vrepM any, abnEdgesM any, target any, allCallerClobs any, cloSelfVids any, blkAcc any, spP any, catchP any) any {
-	res := xaBeA64MirBlocksLoopCs(
-		blocks,
-		i,
-		n,
-		bmap,
-		bpvids,
-		vmap,
-		vrepM,
-		abnEdgesM,
-		target,
-		allCallerClobs,
-		blkAcc,
-		spP,
-		catchP,
-		nil,
-		nil,
-	)
-	mblks0 := nth(0, res)
-	mblks := func() any {
-		if (pairp(cloSelfVids) && (nth(3, res) == nil) && (alLen(mblks0) > 0)) {
-			b0 := alVecRef(mblks0, 0)
-			return alPut(mblks0, 0, alPut(b0, 3, xaAppendFast(alVecRef(b0, 3), cloSelfVids)))
-		} else {
-			return mblks0
-		}
-	}()
-	return []any{mblks, nth(1, res), nth(2, res)}
 }
 
 // Fast pre-check for any `handler` block so catch-reachability worklist is skipped in non-catching functions.
@@ -3796,16 +3455,6 @@ func xaBeA64MirBlocksLoopScan(i any, n any, menv any, blkAcc any, bflags any, cs
 		mblk := func() any { if (abnSuccs == nil) { return xaAirRaMkMblkHc(i, bname, coldP, handlerP, params, minsts, succs, ecs, ceTargets) }; return xaAirRaMkMblkHca(i, bname, coldP, handlerP, params, minsts, succs, ecs, ceTargets, normSuccs) }()
 		return xaBeA64MirBlocksLoopScan(alWrap((i + 1)), n, menv, alCons(mblk, blkAcc), bf1, csAcc1, sc2)
 	}
-}
-
-// Build AArch64 MIR together with fused frame scan `(max-stage has-call has-sw has-fp)` and `call-use-m` in one pass.
-func xaBeA64BuildMirWithScan(airFn any, target any, fnLblMap any) any {
-	return xaBeA64BuildMirWithScanNhr(airFn, target, fnLblMap, nil)
-}
-
-// `xa-be-a64-build-mir-with-scan` with an NHR callee map `nhr-m`: direct calls to its members are not GC safepoints.
-func xaBeA64BuildMirWithScanNhr(airFn any, target any, fnLblMap any, nhrM any) any {
-	return xaBeA64BuildMirWithScanNhrCsp(airFn, target, fnLblMap, nhrM, true)
 }
 
 // `xa-be-a64-build-mir-with-scan-nhr` whose cold-block calls become cold safepoints only when the compile mode admits

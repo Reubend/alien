@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 169 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4117,15 +4117,6 @@ inline std::string al_string_downcase(std::string s) {
     );
   } else {
     return xa_mpat_dflt_exprs_loop(al_tail(slots), acc);
-  }
-}
-
-/// Values of slots, without their tags.
-[[nodiscard]] AlVal xa_mpat_slot_vals(auto slots, auto acc) {
-  if (al_is_null(slots)) {
-    return al_reverse(acc);
-  } else {
-    return xa_mpat_slot_vals(al_tail(slots), al_cons(al_nth(int64_t{1}, al_head(slots)), acc));
   }
 }
 

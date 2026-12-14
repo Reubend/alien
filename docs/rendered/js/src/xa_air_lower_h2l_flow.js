@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 236 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 232 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3368,27 +3368,6 @@ function xaAirH2lBceInbP(r, i, ml) {
 }
 
 /**
- * Relational step of one non-descriptor instruction: record a non-negative sum and mark a variable-index read proven
- * in bounds in the `inb` slot of `acc`. Returns `(ml . acc)`.
- */
-function xaAirH2lBceInst(op, ins, subst, valtbl, blocks, ml, acc) {
-  const ml1 = xaAirWproofLinAddOff(
-    op,
-    ins,
-    subst,
-    valtbl,
-    blocks,
-    xaAirH2lBceAddFact(op, ins, subst, valtbl, blocks, ml)
-  );
-  const vr = xaAirH2lBceVarRead(op, ins, subst, valtbl, blocks);
-  if (((!(vr === null)) && al_truthy(xaAirH2lBceInbP(head(vr), tail(vr), ml1)))) {
-    return cons(ml1, vecSet(acc, 1n, xaSbPut(head(head(xaAirInstDsts(ins))), true, al_vec_ref(acc, 1n))));
-  } else {
-    return cons(ml1, acc);
-  }
-}
-
-/**
  * Loop-header induction for block `b`: proves `ge0` obligations `(pred param arg)` and exact-unchanged-SSA linear
  * relation obligations `('lin pred param src fwd arg)` checked by `xa-air-h2l-bce-obl-fail`; `deny` blocks retries.
  */
@@ -4718,11 +4697,6 @@ function xaAirH2lFnCore(fn, fnBase, dataMap) {
   }
 }
 
-/** Legalize a standalone AIR-H function into AIR-L with an empty module data-kind map. */
-function xaAirH2lFn(fn) {
-  return xaAirH2lFnWithData(fn, new Map());
-}
-
 /** Legalize every function in a module from AIR-H to AIR-L in order. */
 function xaAirH2lFnsLoop(fns, dataMap, acc) {
   if ((fns === null)) {
@@ -4768,26 +4742,6 @@ function xaAirLowerToLModForms(modName, forms, topFnName) {
           return xaAirOk(lmod);
         }
       }
-    }
-  }
-}
-
-/** Public API: lower module forms to verified AIR-L using the default `xa_main` entry function name. */
-function xaAirLowerToLForms(modName, forms) {
-  return xaAirLowerToLModForms(modName, forms, "xa_main");
-}
-
-/** Public API: parse an ALIEN source string, lower and verify to AIR-L, and pretty-print as AIR text. */
-function xaAirLowerToLText(modName, src) {
-  if ((!stringp(src))) {
-    return xaAirErr("air-lower: expected string source");
-  } else {
-    const forms = xaStdParseLisp(src);
-    const lr = xaAirLowerToLForms(modName, forms);
-    if (al_truthy(xaAirErrP(lr))) {
-      return lr;
-    } else {
-      return xaAirOk(xaAirPrintMod(tail(lr)));
     }
   }
 }

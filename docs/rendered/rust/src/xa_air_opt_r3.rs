@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 300 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1353,11 +1353,6 @@ pub fn xa_air_r3_ptw_twins_map(fns: Val) -> Val {
     xa_air_r3_ptw_twins_loop(fns, xa_air_r3_ptw_wrap_map(fns, HashMap::new()), HashMap::new())
 }
 
-pub fn xa_air_r3ip_pwf_name_p(nm: Val) -> Val {
-    let n = nm.len();
-    (if (n >= 5) { string_eq_at(nm, al_wrap((n - 5)), "__pwf") } else { None })
-}
-
 // local
 fn xa_air_r3ip_insts_ok(iv: Vec<Val>, i: i64, n: i64, top: String) -> Val {
     if (i >= n) {
@@ -1644,11 +1639,6 @@ pub fn xa_air_opt_r2_post_mod_data(fns: Val, mod_data: Val) -> Val {
         let f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data);
         xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(f2), mod_data)
     }
-}
-
-/// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-pub fn xa_air_opt_r2_post_mod(fns: Val) -> Val {
-    xa_air_opt_r2_post_mod_data(fns, None)
 }
 
 // local
@@ -3606,10 +3596,6 @@ pub fn xa_air_opt_r3_prop_len_ret_fns_data(fns: Val, mod_data: Val) -> Val {
     let ptw_m = xa_air_r3_ptw_twins_map(fns);
     let bad0 = tail(xa_air_r3lp_scan_c_fns(fns, HashMap::new(), dref));
     xa_air_r3lp_rounds(fns, ptw_m, xa_air_r3lp_collect(fns, ptw_m, bad0, HashMap::new(), 6), dref, 6)
-}
-
-pub fn xa_air_opt_r3_prop_len_ret_fns(fns: Val) -> Val {
-    xa_air_opt_r3_prop_len_ret_fns_data(fns, None)
 }
 
 // local

@@ -219,10 +219,6 @@
            (xa-be-x64-save-raw-roots sraw)
            (xa-be-x64-emit-prof-entry fr)))))))
 
-;; Emit the standard guarded prologue with no extra entry aliases.
-(def xa-be-x64-emit-prologue (fn-lbl fr st)
-  (xa-be-x64-emit-prologue-opts fn-lbl nil nil fr st))
-
 ;; Restore callee-saved roots and tear down the rbp/rsp stack frame (no-op for frameless leaves).
 (def xa-be-x64-emit-epilogue (fr st)
   (cond
@@ -705,10 +701,6 @@
                     (xa-be-x64-load-op-gpr op-b 11 loc-map vmap fr nil data-map)
                     (xa-be-x64-emit (list 22 t0 11))
                     (xa-be-x64-emit (list 2 t0 5 tmp0)))))))))
-
-;; Emit an integer comparison into RFLAGS discarding any `test r, r` condition-code remapping.
-(def xa-be-x64-emit-cmp-flags (forbid op-a op-b loc-map vmap fr data-map st)
-  (cdr (xa-be-x64-emit-cmp-flags-cc nil forbid op-a op-b loc-map vmap fr data-map st)))
 
 ;; Emit integer comparison -> 0/1 in d-xloc
 (def xa-be-x64-emit-cmp-b1 (cc d-xloc op-a op-b loc-map vmap fr data-map st)

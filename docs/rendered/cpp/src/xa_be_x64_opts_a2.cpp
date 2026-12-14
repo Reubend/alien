@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 190 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 189 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1588,11 +1588,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
     return xa_be_x64_dss_scan_ex(al_tail(xs), gc_floor, safe_slot_min, used_m);
   }
-}
-
-/// Backwards-compatible 2-argument dead-slot-store scanner (bails on any negative `lea [rbp+off]`).
-[[nodiscard]] AlVal xa_be_x64_dss_scan(auto xs, auto used_m) {
-  return xa_be_x64_dss_scan_ex(xs, int64_t{0}, int64_t{-1000000000}, used_m);
 }
 
 /// Drop stores `(3 5 off r)` / `(142 5 off imm)` to raw/tmp slots strictly below `gc-floor` that are never read.

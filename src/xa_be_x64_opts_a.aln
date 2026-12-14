@@ -487,14 +487,6 @@
          nil))
       (else nil))))
 
-;; Extract the read GPR bitmask of a flag-free producer instruction (for 1-instruction commute hazard check).
-(def xa-be-x64-lv-prod-use-mask (ins)
-  (case (car ins)
-    ((1 2 14 38 56 135 143 245 261) (fxshl 1 (nth 2 ins)))
-    (145 (fxshl 1 (nth 3 ins)))
-    ((40 42 44 187 120 148 246 247) (fxor (fxshl 1 (nth 2 ins)) (fxshl 1 (nth 3 ins))))
-    (else 0)))
-
 ;; Fold `(14 r base disp)` into a directly following memory op `ins1` whose base is `r` (when `r` is dead after `ins1`,
 ;; even when `dst != r`), returning the folded memory op or nil.
 (def xa-be-x64-lv-fold-lea-mem (r base disp ins1)
@@ -1452,15 +1444,6 @@
                     (s1 (xa-be-x64-lv-sink-setcc-cold out-ir cold-first lbl-to-bid live-in-m)))
                (xa-be-x64-lv-sink-rot-loops s1 cold-first safe-slot-min lbl-to-bid live-in-m call-arity-m ret-mask)))))))))
 
-;; Backwards-compatible 5-argument liveness pass entry point (`mv-ret-p` inferred from TC ops only).
-(def xa-be-x64-liveness-opt-r2 (ir-list ref-m cold-first call-arity-m safe-slot-min) (xa-be-x64-liveness-opt-r3 ir-list ref-m cold-first call-arity-m safe-slot-min nil))
-
-;; Backwards-compatible 4-argument liveness pass entry point (spill-cache promotion disabled).
-(def xa-be-x64-liveness-opt-ex (ir-list ref-m cold-first call-arity-m) (xa-be-x64-liveness-opt-r2 ir-list ref-m cold-first call-arity-m nil))
-
-;; Backwards-compatible 1-argument liveness pass entry point.
-(def xa-be-x64-liveness-opt (ir-list) (xa-be-x64-liveness-opt-ex ir-list nil nil nil))
-
 ;; Copy the unchanged run up to `stop` onto the reversed edited prefix, only when an edit needs it.
 (def- xa-be-x64-br-flush (xs stop acc) (if (eq xs stop) acc (xa-be-x64-br-flush (cdr xs) stop (cons (car xs) acc))))
 
@@ -1561,10 +1544,6 @@
        (let ((blks (xa-air-fn-blocks air-fn)))
          (xa-be-x64-no-mv-fwd-blks-p blks 0 (xa-air-v-nblks blks)))))
 
-;; Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
-;; with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
-(def xa-be-x64-compact-raw-frame (ir air-fn fr noguard-p has-fp-get-p)
-  (xa-be-x64-compact-raw-frame-ex ir air-fn fr noguard-p has-fp-get-p nil))
 (def xa-be-x64-compact-raw-frame-ex (ir air-fn fr noguard-p has-fp-get-p sysv-self-ok-p)
   (let* ((ir0 (xa-be-x64-dedup-lea-r11 (xa-be-x64-strip-sv-nomv ir air-fn)))
          (no-tc-p (xa-air-v-has-attr-p (xa-air-fn-attrs air-fn) "no-tc"))

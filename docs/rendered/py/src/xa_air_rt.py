@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 155 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 150 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -77,13 +77,6 @@ def xa_air_rt_parse_ty(x):
     else:
         raise RuntimeError("xa-air-rt: type must be symbol, string or (vec ELEM LANES)")
 
-# Wraps a list of SSA variable names into (var name) AIR operands in original order.
-def xa_air_rt_rev_map_vars(vnames, acc):
-    if (vnames is None):
-        return reverse(acc)
-    else:
-        return xa_air_rt_rev_map_vars(tail(vnames), cons([sym("var"), head(vnames)], acc))
-
 # Tail-recursive equality membership check for small Stage-0 slot-ID and symbol lists.
 def xa_air_rt_in_list_p(x, xs):
     if (xs is None):
@@ -92,15 +85,6 @@ def xa_air_rt_in_list_p(x, xs):
         return True
     else:
         return xa_air_rt_in_list_p(x, tail(xs))
-
-# Removes all occurrences of a symbol from a list while preserving relative order.
-def xa_air_rt_del_sym_loop(xs, nm, acc):
-    if (xs is None):
-        return reverse(acc)
-    elif al_equal(head(xs), nm):
-        return xa_air_rt_del_sym_loop(tail(xs), nm, acc)
-    else:
-        return xa_air_rt_del_sym_loop(tail(xs), nm, cons(head(xs), acc))
 
 # Allocates a fresh 7-slot hot / 9-slot cold SSA lowering state for one Alien-S v2 routine.
 def xa_air_rt_mk_st(target, fn_sigs, fn_rets):
@@ -181,10 +165,6 @@ def xa_air_rt_st_target(st):
 # Returns the module-wide routine-name to return-type-list map for call lowering.
 def xa_air_rt_st_sigs(st):
     return st[3][6]
-
-# Returns the declared return-type list of the routine currently being lowered.
-def xa_air_rt_st_rets(st):
-    return st[3][7]
 
 # Returns the ordered list of in-scope lexical slot IDs eligible for join-point block parameters.
 def xa_air_rt_st_asids(st):
@@ -976,10 +956,6 @@ def xa_air_rt_sys_pal_name(sname):
         return "rt_pal_sys_enosys6"
     else:
         return "rt_pal_sys_enosys0"
-
-# Compatibility alias mapping a Linux syscall name to its PAL bridge routine on Apple or Windows targets.
-def xa_air_rt_apple_sys_pal_name(sname):
-    return xa_air_rt_sys_pal_name(sname)
 
 # Searches (impl ...) arms for the exact key string and returns its body list or nil.
 def xa_air_rt_find_impl_arm(arms, key):
@@ -3184,11 +3160,4 @@ def xa_air_rt_flatten_data(xs, acc):
             return xa_air_rt_flatten_data(tail(xs), xa_rev_prepend(x, acc))
         else:
             raise RuntimeError("xa-air-rt: invalid data-list item")
-
-# Flattens wave data, merges layered routine groups by name, and lowers them as one privileged AIR-L module.
-def xa_air_rt_lower_mod_groups(mod_name, target, data_list, routine_lists):
-    dlist = xa_air_rt_flatten_data(data_list, None)
-    routines = xa_air_rt_merge_routine_groups(routine_lists, None)
-    forms = xa_append_fast(dlist, routines)
-    return xa_air_rt_lower_mod(mod_name, forms, target)
 

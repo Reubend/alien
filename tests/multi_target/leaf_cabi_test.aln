@@ -49,6 +49,7 @@
 (import leaf_cabi_w4c :as w4c)
 (import leaf_cabi_w4d :as w4d)
 (import leaf_cabi_w4e :as w4e)
+(import testkit :as tk)
 
 ;; Record one check into (pass fail mand-skip opt-skip) counters and print PASS or FAIL.
 (def- lc-chk ((st (list i64)) (name str) (ok bool)) -> (list i64) !io
@@ -253,7 +254,7 @@
          (s8 (lc-chk s7 "2a regression: Win64 callbacks clear through rt_ffi_clear_last_err (2 per trampoline, 0 raw)"
                (and (fx= (at rw 0) 0) (fx= (lc-count (at rw 1) "(9 \"rt_ffi_clear_last_err\")" 0 0) 4)
                     (fx= (lc-count (at rw 1) "(150 70048 0)" 0 0) 0))))
-         (ra (lc-call comp "xa-be-a64-emit-callback-tramps" (cat "(" (lc-cbs) " t " (lc-td-a64-android) " nil)")))
+         (ra (lc-call (tk/resolve-selftest-compiler) "xa-be-a64-emit-callback-tramps" (cat "(" (lc-cbs) " t " (lc-td-a64-android) " nil)")))
          (s9 (lc-chk s8 "2a regression: AArch64 Android callbacks keep both balanced rt_lib_err_active clears"
                (and (fx= (at ra 0) 0) (fx= (lc-count (at ra 1) "(adr-lbl 17 \"rt_lib_err_active\")" 0 0) 4))))
          (rp (lc-call comp "xa-be-x64-leaf-patch-r15-err" "(() \"lc2_p\" 0 ())")))

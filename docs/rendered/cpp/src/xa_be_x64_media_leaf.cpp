@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 88 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -474,35 +474,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     xmm,
     r64,
     int64_t{-1}
-  );
-}
-
-/// Emit VEX `vmovq [base], xmm` (`66 0F D6`, L=0, base != rsp/rbp/r12/r13).
-// local
-[[nodiscard]] AlVal xa_r4x_vmovq_mx(auto acc, auto base, auto xmm) {
-  const auto r_inv = ((xmm >= int64_t{8}) ? int64_t{0} : int64_t{128});
-  const auto b_inv = ((base >= int64_t{8}) ? int64_t{0} : int64_t{32});
-  const auto b1 = (r_inv + int64_t{64} + b_inv + int64_t{1});
-  return xa_r4x_raw(
-    acc,
-    al_list(
-      int64_t{196},
-      b1,
-      int64_t{121},
-      int64_t{214},
-      ((al_mod(xmm, int64_t{8}) * int64_t{8}) + al_mod(base, int64_t{8}))
-    )
-  );
-}
-
-/// Emit legacy `movq xmm, [base]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
-// local
-[[nodiscard]] AlVal xa_r4x_movq_xm(auto acc, auto xmm, auto base) {
-  const auto rex = xa_r4x_rex(xmm, base);
-  const auto m = ((al_mod(xmm, int64_t{8}) * int64_t{8}) + al_mod(base, int64_t{8}));
-  return xa_r4x_raw(
-    acc,
-    al_if((rex == int64_t{0}), [&]() { return al_list(int64_t{243}, int64_t{15}, int64_t{126}, m); }, [&]() { return al_list(int64_t{243}, rex, int64_t{15}, int64_t{126}, m); })
   );
 }
 

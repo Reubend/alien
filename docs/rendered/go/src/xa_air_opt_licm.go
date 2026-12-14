@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -827,10 +827,6 @@ func xaAirOptLicmInvParams(params any, k int64, latchArgs any, preArgs any, entr
 // Loop context with optional immutable-string in-bounds context `cstr-cx` (`(cons ib-m slen-m)`).
 func xaAirOptLicmMkCxEx(body any, ovr any, ps any, valtbl any, blocks any, sp any, mem any, jumpP any, merged any, blkidx any, call any, hotCall any, cstrCx any) any {
 	return []any{body, ovr, ps, valtbl, blocks, sp, mem, jumpP, merged, blkidx, call, hotCall, cstrCx}
-}
-
-func xaAirOptLicmMkCx(body any, ovr any, ps any, valtbl any, blocks any, sp any, mem any, jumpP any, merged any, blkidx any, call any, hotCall any) any {
-	return []any{body, ovr, ps, valtbl, blocks, sp, mem, jumpP, merged, blkidx, call, hotCall, nil}
 }
 
 // Name `vn` resolved through the merged-duplicate map (at most 64 hops, as xa-air-opt-subst-resolve).
@@ -1861,25 +1857,6 @@ func xaAirOptLicmIota(i int64, n int64, acc any) any {
 		return reverse(acc)
 	} else {
 		return xaAirOptLicmIota(alWrap((i + 1)), n, alCons(i, acc))
-	}
-}
-
-// Applies xa-air-opt-licm-fn to every function of an AIR-L module record (verification is the caller's job).
-func xaAirOptLicmMod(lmod any) any {
-	return xaAirMkMod(
-		xaAirModName(lmod),
-		xaAirModData(lmod),
-		xaAirOptLicmFns(xaAirModFuncs(lmod), nil),
-		xaAirModAttrs(lmod),
-	)
-}
-
-// Tail-recursive function-list loop backing xa-air-opt-licm-mod.
-func xaAirOptLicmFns(fns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptLicmFns(alTail(fns), alCons(xaAirOptLicmFn(alHead(fns)), acc))
 	}
 }
 
@@ -3639,26 +3616,6 @@ func xaAirOptLicmSinkFn(fn any) any {
 		return fn
 	} else {
 		return xaAirOptLicmSinkRun(fn, blocks, nb, reverse(nth(0, st)), nth(2, st))
-	}
-}
-
-// Self-test assertion: nil on pass, the check name on failure.
-func xaAirOptLicmStCheck(ok any, name any) any {
-	if alTruthy(ok) {
-		return nil
-	} else {
-		return name
-	}
-}
-
-// Failing check names of a self-test result list, in order.
-func xaAirOptLicmStFails(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else if (alHead(xs) == nil) {
-		return xaAirOptLicmStFails(alTail(xs), acc)
-	} else {
-		return xaAirOptLicmStFails(alTail(xs), alCons(alHead(xs), acc))
 	}
 }
 

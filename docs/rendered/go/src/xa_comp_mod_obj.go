@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 213 fns, 0 structs | 24 effectful]
+// [Alien pure view (go) | 202 fns, 0 structs | 22 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -731,11 +731,6 @@ func xaObjX64CompileRtTd(funcs any, fnLblMap any, dataMap any, cmod any, raTgt a
 	)
 }
 
-// Compile a list of AIR-L functions to x86-64 peepholed IR lists, threading cmod.
-func xaObjX64CompileFns(funcs any, fnLblMap any, dataMap any, cmod any, acc any) any {
-	return xaObjX64CompileFnsTd(funcs, fnLblMap, dataMap, cmod, xaAirRaTargetX64(), nil, acc)
-}
-
 // Flatten a list of IR instruction lists into one forward IR list tail-recursively.
 func xaObjFlattenIrsRev(irs any, acc any) any {
 	if (irs == nil) {
@@ -743,23 +738,6 @@ func xaObjFlattenIrsRev(irs any, acc any) any {
 	} else {
 		return xaObjFlattenIrsRev(alTail(irs), xaRevPrepend(alHead(irs), acc))
 	}
-}
-
-// Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map and target td.
-func xaObjX64EmitTrampsTd(exps any, libPfx any, td any, fnLblMap any, acc any) any {
-	if (exps == nil) {
-		return xaObjFlattenIrsRev(reverse(acc), nil)
-	} else {
-		d := alHead(exps)
-		flbl := xaObjResolveFnLbl(xaFfiExpAlienFn(d), fnLblMap)
-		tir := xaBeX64EmitExportCTrampLblTd(d, libPfx, flbl, td)
-		return xaObjX64EmitTrampsTd(alTail(exps), libPfx, td, fnLblMap, alCons(tir, acc))
-	}
-}
-
-// Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-func xaObjX64EmitTramps(exps any, libPfx any, fnLblMap any, acc any) any {
-	return xaObjX64EmitTrampsTd(exps, libPfx, nil, fnLblMap, acc)
 }
 
 // Emit a GC-scannable 2-root prologue for tc-r15 mode (pushing tagged nil in slot -32 to preserve -40-slot*8 offsets).
@@ -810,11 +788,6 @@ func xaObjX64InitProgramIrFor(qmod0 any, rquos any, topFn any, tcR15P any) any {
 func xaObjX64InitProgramIrOpts(cmod any, topFn any, tcR15P any) any {
 	qmod0 := xaCmodUpd(cmod, _code, nil, _cold, nil)
 	return xaObjX64InitProgramIrFor(qmod0, reverse(xaCmodXcmquos(qmod0)), topFn, tcR15P)
-}
-
-// Emit x86-64 xa_init_program IR list for relocatable object builds, returning (cmod . ir-list).
-func xaObjX64InitProgramIr(cmod any, topFn any) any {
-	return xaObjX64InitProgramIrOpts(cmod, topFn, nil)
 }
 
 // Index all defined labels in normalized x86-64 IR into a map.
@@ -938,26 +911,6 @@ func xaObjA64EmitTrampsIndexed(exps any, libPfx any, tgtDesc any, fnLblMap any, 
 		pairp(exps),
 		acc,
 	)
-}
-
-// Preserve the general entry at call sites without matched AIR and MIR bodies.
-func xaObjA64EmitTrampsOpts(exps any, libPfx any, tgtDesc any, fnLblMap any, libP any, acc any) any {
-	return xaObjA64EmitTrampsIndexed(
-		exps,
-		libPfx,
-		tgtDesc,
-		fnLblMap,
-		libP,
-		nil,
-		((!(tgtDesc == nil)) &&
-			(alEqual(xaTgtOs(tgtDesc), "darwin") || alEqual(xaTgtOs(tgtDesc), "ios-sim"))),
-		acc,
-	)
-}
-
-// Emit AArch64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-func xaObjA64EmitTramps(exps any, libPfx any, tgtDesc any, fnLblMap any, acc any) any {
-	return xaObjA64EmitTrampsOpts(exps, libPfx, tgtDesc, fnLblMap, true, acc)
 }
 
 // Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
@@ -1278,12 +1231,6 @@ func xaObjA64IrsRtRefs(irs any, seen any, acc any) any {
 	}
 }
 
-// Collect external runtime references from user and runtime modules for conditional x86-64 leaf emission.
-// local
-func xaObjX64RtRefs(lmod any, rtMod any) any {
-	return xaAirRtShakeScanModFns(xaAirModFuncs(rtMod), xaAirRtShakeScanModFns(xaAirModFuncs(lmod), nil))
-}
-
 // Accumulate `(all-val-p . ffi-flt-p)` flags from one FFI type descriptor `ty`.
 // local
 func xaObjFfiTyStep(ty any, st any) any {
@@ -1550,37 +1497,6 @@ func xaObjX64CompactStubsLive(alts any, rtFns any, refM any, seen any, acc any) 
 		next := func() any { if alTruthy(emitP) { return xaAsm(acc, label(orig), jmp(alt)) }; return acc }()
 		seen1 := func() any { if alTruthy(emitP) { return xaSbPut(orig, true, seen) }; return seen }()
 		return xaObjX64CompactStubsLive(alTail(alts), rtFns, refM, seen1, next)
-	}
-}
-
-// Emit 1-instruction AArch64 branch stubs only for referenced, deduplicated compact alternatives present in `rt-fns`.
-// local
-func xaObjA64CompactStubsLive(alts any, rtFns any, refM any, seen any, acc any) any {
-	if (alts == nil) {
-		return acc
-	} else {
-		edge := alHead(alts)
-		orig := alHead(edge)
-		alt := alTail(edge)
-		emitP := alAnd(
-			(!(alTruthy(xaSbHasP(orig, seen)))),
-			func() any {
-				return alAnd(
-					xaSbHasP(orig, refM),
-					func() any {
-						return alAnd(
-							xaObjA64HasFnP(rtFns, alt),
-							func() any {
-								return (!(alTruthy(xaObjA64HasFnP(rtFns, orig))))
-							},
-						)
-					},
-				)
-			},
-		)
-		next := func() any { if alTruthy(emitP) { return alCons([]any{alSym("lbl"), orig}, alCons([]any{alSym("b"), alt}, acc)) }; return acc }()
-		seen1 := func() any { if alTruthy(emitP) { return xaSbPut(orig, true, seen) }; return seen }()
-		return xaObjA64CompactStubsLive(alTail(alts), rtFns, refM, seen1, next)
 	}
 }
 
@@ -3291,27 +3207,6 @@ func xaCompileAirObjOpts(forms any, tgtDesc any, outObjPath any, libP any, libPf
 	)
 }
 
-// Frontend, AIR-H lowering, and AIR-L optimization stage for object builds; returns only the minimized payload
-// `(cmod0p lmod top-fn fn-lbl-map data-map exps exts)` so `forms` and `hmod` die before target codegen.
-// !caps: (!io !fs-ro !try !jit)
-func xaObjPrepLmod(forms any, td any, libP any, pfx any, minos any, sdk any, capsStr any, shk any, o2 any, contracts any, tcMode any, allowStash any) any {
-	return xaObjPrepLmodFpc(
-		forms,
-		td,
-		libP,
-		pfx,
-		minos,
-		sdk,
-		capsStr,
-		shk,
-		o2,
-		contracts,
-		tcMode,
-		allowStash,
-		nil,
-	)
-}
-
 // Collect `xa-air-par-lower-chunk` results into `(funcs . data)`, propagating the first worker error in LPT bucket order if any.
 // local
 func xaObjCollectLowerRes(resVec any, i int64, n int64, faccRev any, daccRev any) any {
@@ -3699,18 +3594,6 @@ func xaObjNoLoopVecFns(fns any, acc any) any {
 	}
 }
 
-// Test hook (`--call xa-obj-wasm-nosimd-check-cli -- IN.air`): compile every function of the AIR-L module in IN.air
-// with the wasm32 backend under --wasm-no-simd, so an explicit SIMD op or a v128 value must fail closed.
-// !caps: (!io !fs-ro)
-func xaObjWasmNosimdCheckCli() any {
-	pr := xaAirParseMod(alHead(xaStdParseLisp(readFile(alHead(xaObjCliAfterDd(sysArgv()))))))
-	m := func() any { if alTruthy(xaAirErrP(pr)) { return func() any { panic(alTail(pr)) }() }; return alTail(pr) }()
-	mc := alPut(alPut(alPut(map[any]any{}, "nogc", map[any]any{}), "fns", map[any]any{}), "wo", alPut(map[any]any{}, "no-simd", true))
-	xaBeWasmCompileFns(xaAirModFuncs(m), nil, nil, true, mc, nil)
-	print("wasm32 --wasm-no-simd: compiled without SIMD")
-	return 0
-}
-
 // Dispatch object backend emission by ISA in tail position so `prep` drops before serialization completes.
 // !caps: (!fs-ro !exec !try)
 func xaObjFinishIsa(prep any, td any, libP any, pfx any, minos any, sdk any, nurseryBytes any, checkP any, shk any) any {
@@ -4095,11 +3978,6 @@ func xaObjCliParse(av any, opts any) any {
 			return xaDwarfObjCliOpt(a, rest, opts_2)
 		}
 	}
-}
-
-// Return the value of option `k` parsed by `xa-obj-cli-parse` over argv list `av`.
-func xaObjCliParseGet(av any, k any) any {
-	return alGet(xaObjCliParse(av, nil), k)
 }
 
 // Parse a plain decimal wasm32 page count in 1..65536, failing closed on any non-digit or out-of-range value.

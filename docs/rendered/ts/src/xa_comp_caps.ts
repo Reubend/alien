@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 176 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 173 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -832,39 +832,6 @@ export function xaFncapLetBndPeff(b: unknown, notc: unknown, bnd: unknown, funs:
       }
     } else {
       return null;
-    }
-  }
-}
-
-/** Extends `bnd` with parallel `let` bindings, preserving typed `(fn ... eff)` annotations when typechecking is enabled. */
-export function xaFncapBindLetBnds(bnds: unknown, bnd: unknown, notc: unknown): unknown {
-  if ((bnds === null)) {
-    return bnd;
-  } else {
-    const b = head(bnds);
-    if ((pairp(b) && pairp(tail(b)))) {
-      const nm = al_str(xaMacBndVar(b));
-      const pe = xaFncapLetBndPeff(b, notc, bnd, sym("no-funs"));
-      return xaFncapBindLetBnds(tail(bnds), xaFncapPutBnd(nm, ((pe === null) ? true : pe), bnd), notc);
-    } else {
-      return xaFncapBindLetBnds(tail(bnds), bnd, notc);
-    }
-  }
-}
-
-/** Sequentially pushes `let*` initializer RHSs while extending `bnd` with explicit `(fn ... eff)` annotations when typechecking is enabled. */
-export function xaFncapPushLetstarEff(bnds: unknown, bnd: unknown, stk: unknown, notc: unknown): unknown {
-  if ((bnds === null)) {
-    return cons(bnd, stk);
-  } else {
-    const b = head(bnds);
-    if (((pairp(b) === null) || (pairp(tail(b)) === null))) {
-      return xaFncapPushLetstarEff(tail(bnds), bnd, stk, notc);
-    } else {
-      const s1 = cons(cons(nth(1n, b), bnd), stk);
-      const nm = al_str(xaMacBndVar(b));
-      const pe = xaFncapLetBndPeff(b, notc, bnd, sym("no-funs"));
-      return xaFncapPushLetstarEff(tail(bnds), xaFncapPutBnd(nm, ((pe === null) ? true : pe), bnd), s1, notc);
     }
   }
 }
@@ -3222,16 +3189,6 @@ export function xaFncapInitInfoPar(names: unknown, fncaps: unknown, funs: unknow
   } else {
     return xaFncapInitInfoSeq(names, fncaps, funs, globs, stypes, notc, fidx, new Map(), null, 0n, new Map(), null, null);
   }
-}
-
-/**
- * Scans all module functions to build initial capability records (adding bit 256 for `!dyn`, seeding effect-annotated
- * params in `bnd0`) and tracks uniqueness/typed-binder usage.
- */
-export function xaFncapInitInfo(names: unknown, fncaps: unknown, funs: unknown, globs: unknown, stypes: unknown, tbl: unknown, depnames: unknown, hasu: unknown, notc: unknown): unknown {
-  const fidx = xaFncapBuildIdx(stypes, null);
-  const r = xaFncapInitInfoSeq(names, fncaps, funs, globs, stypes, notc, fidx, ((tbl === null) ? new Map() : tbl), depnames, hasu, new Map(), null, null);
-  return [nth(0n, r), nth(1n, r), nth(2n, r)];
 }
 
 /** Bitwise-ORs inferred capability masks from all direct and external `.xao2` dependencies into `mask`. */

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 65 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 56 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -94,84 +94,6 @@ def xa_be_x64_tramp_save_fprs(i, n, acc):
         return acc
     else:
         return xa_be_x64_tramp_save_fprs(al_wrap((i + 1)), n, cons([96, 4, al_wrap((48 + al_wrap((i * 8)))), i], acc))
-
-# Accumulate 61-bit fixnum range failures for i64/int/u64/c-ptr leaf-entry C arguments into r11 without
-# branching per argument; all C argument registers remain intact until the single guard branch completes.
-# local
-def xa_be_x64_tramp_leaf_cnt_i64(params, n):
-    if (params is None):
-        return n
-    else:
-        fty = xa_be_x64_param_fty(head(params))
-        return xa_be_x64_tramp_leaf_cnt_i64(tail(params), (al_wrap((n + 1)) if (al_equal(fty, "i64") or al_equal(fty, "int")) else n))
-
-# local
-def xa_be_x64_tramp_leaf_chk_loop(params, gi, use_bias, lslow, acc):
-    if (params is None):
-        return acc
-    else:
-        fty = xa_be_x64_param_fty(head(params))
-        reg = nth(gi, [7, 6, 2, 1, 8, 9])
-        if (al_truthy(use_bias) and (al_equal(fty, "i64") or al_equal(fty, "int"))):
-            __th_1 = acc
-            __th_2 = cons([148, 0, reg, 10, 0, 0], __th_1)
-            __th_3 = cons([35, 0, 61], __th_2)
-            __th_4 = cons([25, 11, 0], __th_3)
-            return xa_be_x64_tramp_leaf_chk_loop(tail(params), al_wrap((gi + 1)), use_bias, lslow, __th_4)
-        elif (al_equal(fty, "i64") or al_equal(fty, "int")):
-            __th_1 = acc
-            __th_2 = cons([1, 0, reg], __th_1)
-            __th_3 = cons([34, 0, 3], __th_2)
-            __th_4 = cons([36, 0, 3], __th_3)
-            __th_5 = cons([27, 0, reg], __th_4)
-            __th_6 = cons([25, 11, 0], __th_5)
-            return xa_be_x64_tramp_leaf_chk_loop(tail(params), al_wrap((gi + 1)), use_bias, lslow, __th_6)
-        elif (al_equal(fty, "u64") or al_equal(fty, "c-ptr")):
-            __th_1 = acc
-            __th_2 = cons([1, 0, reg], __th_1)
-            __th_3 = cons([35, 0, 60], __th_2)
-            __th_4 = cons([25, 11, 0], __th_3)
-            return xa_be_x64_tramp_leaf_chk_loop(tail(params), al_wrap((gi + 1)), use_bias, lslow, __th_4)
-        else:
-            return xa_be_x64_tramp_leaf_chk_loop(tail(params), al_wrap((gi + 1)), use_bias, lslow, acc)
-
-def xa_be_x64_tramp_leaf_chk_args(params, gi, lslow, acc):
-    use_bias = (al_bool(al_num_eq(gi, 0)) and al_bool((xa_be_x64_tramp_leaf_cnt_i64(params, 0) >= 2)))
-    acc0 = (cons([4, 10, 1152921504606846976], acc) if al_truthy(use_bias) else acc)
-    return xa_be_x64_tramp_leaf_chk_loop(params, gi, use_bias, lslow, acc0)
-
-# Tag range-checked leaf-entry C scalar arguments in place in the SysV GPRs (rdi..r9) exactly as the general
-# trampoline marshals them: integers become x << 3 fixnums (i32 sign- and u32 zero-extended from the low 32 bits),
-# a C _Bool becomes nil/t from its low byte only (r10/r11 scratch).
-def xa_be_x64_tramp_leaf_tag_args(params, gi, acc):
-    if (params is None):
-        return acc
-    else:
-        fty = xa_be_x64_param_fty(head(params))
-        reg = nth(gi, [7, 6, 2, 1, 8, 9])
-        if (al_equal(fty, "i64") or al_equal(fty, "int") or al_equal(fty, "u64") or al_equal(fty, "c-ptr")):
-            return xa_be_x64_tramp_leaf_tag_args(tail(params), al_wrap((gi + 1)), cons([34, reg, 3], acc))
-        elif al_equal(fty, "i32"):
-            __th_1 = acc
-            __th_2 = cons([145, 32, reg, reg], __th_1)
-            __th_3 = cons([34, reg, 3], __th_2)
-            return xa_be_x64_tramp_leaf_tag_args(tail(params), al_wrap((gi + 1)), __th_3)
-        elif al_equal(fty, "u32"):
-            __th_1 = acc
-            __th_2 = cons([56, reg, reg], __th_1)
-            __th_3 = cons([34, reg, 3], __th_2)
-            return xa_be_x64_tramp_leaf_tag_args(tail(params), al_wrap((gi + 1)), __th_3)
-        elif al_equal(fty, "bool"):
-            __th_1 = acc
-            __th_2 = cons([141, reg], __th_1)
-            __th_3 = cons([28, reg, reg], __th_2)
-            __th_4 = cons([4, 11, 7], __th_3)
-            __th_5 = cons([16, 10, "rt_val_t"], __th_4)
-            __th_6 = cons([76, "ne", 11, 10], __th_5)
-            __th_7 = cons([1, reg, 11], __th_6)
-            return xa_be_x64_tramp_leaf_tag_args(tail(params), al_wrap((gi + 1)), __th_7)
-        else:
-            raise RuntimeError(("xa-be-x64-tramp-leaf-tag-args: unsupported type: " + fty))
 
 # Load marshaled Alien val arguments from GC slots [rbp - 16 - idx*8] into Alien SysV GPR arg registers (and gs:[512..] if >6 args).
 def xa_be_x64_tramp_load_alien_args(idx, n, acc):
@@ -1838,10 +1760,6 @@ def xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, on_
     )(a23)
     return reverse(a24)
 
-# Emit Win64 C-ABI export-c / callback trampoline with default zero error sentinel.
-def xa_be_x64_emit_export_c_tramp_win64(c_sym, alien_fn, params, ret_ty):
-    return xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, 0)
-
 # Save 15 TC offsets into `[rdi - idx*8]` using `r11` for the shared outlined `__xa_x64_tramp_tc_save` helper.
 # local
 def xa_be_x64_tramp_save_tc_ptr(offs, idx, acc):
@@ -2021,10 +1939,6 @@ def xa_be_x64_tramp_sysv_entry_onto_opt(c_sym, tc_offs, base_off, tc_r15_p, out_
     __th_6 = xa_be_x64_tramp_catch_barrier_onto(c_sym, __th_5)
     return cons([0, l_body], __th_6)
 
-# Self-contained wrapper for `xa-be-x64-tramp-sysv-entry-onto-opt`.
-def xa_be_x64_tramp_sysv_entry_onto(c_sym, tc_offs, base_off, tc_r15_p, acc):
-    return xa_be_x64_tramp_sysv_entry_onto_opt(c_sym, tc_offs, base_off, tc_r15_p, None, acc)
-
 # Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
 # `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
 # guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
@@ -2140,10 +2054,6 @@ def xa_be_x64_tramp_sysv_exit_onto_opt(c_sym, tc_offs, base_off, outer_off, npar
     __th_8 = cons([71, 70040, 11], __th_7)
     __th_9 = cons([2, 10, 5, outer_off], __th_8)
     return cons([0, l_epi_ok], __th_9)
-
-# Self-contained wrapper for `xa-be-x64-tramp-sysv-exit-onto-opt`.
-def xa_be_x64_tramp_sysv_exit_onto(c_sym, tc_offs, base_off, outer_off, nparams, tc_r15_p, acc):
-    return xa_be_x64_tramp_sysv_exit_onto_opt(c_sym, tc_offs, base_off, outer_off, nparams, tc_r15_p, None, acc)
 
 # Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
 # guards `mov r15, 7` on `(not tc-r15-p)` in BOTH fast and reentrant catch arms so r15=TC is never clobbered.
@@ -2268,10 +2178,6 @@ def xa_be_x64_tramp_sysv_catch_onto_opt(c_sym, tc_offs, base_off, outer_off, tc_
     __th_8 = cons([71, 70040, 11], __th_7)
     __th_9 = cons([2, 10, 5, outer_off], __th_8)
     return cons([0, l_epi_er], __th_9)
-
-# Self-contained wrapper for `xa-be-x64-tramp-sysv-catch-onto-opt`.
-def xa_be_x64_tramp_sysv_catch_onto(c_sym, tc_offs, base_off, outer_off, tc_r15_p, acc):
-    return xa_be_x64_tramp_sysv_catch_onto_opt(c_sym, tc_offs, base_off, outer_off, tc_r15_p, None, acc)
 
 # Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`).
 def xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err, out_p):
@@ -2473,10 +2379,6 @@ def xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, alien_fn, params, ret_ty, t
 # Emit self-contained SysV x86-64 FFI v2 export-c / callback trampoline with explicit `:on-error` sentinel.
 def xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err):
     return xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err, None)
-
-# Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with default zero error sentinel.
-def xa_be_x64_emit_export_c_tramp_sysv_v2(c_sym, alien_fn, params, ret_ty, tc_r15_p):
-    return xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, alien_fn, params, ret_ty, tc_r15_p, 0)
 
 # Count GPR and FP parameters in an export-c parameter list (`c-bytes` consumes 2 GPR slots), returning (cons ng nf).
 def xa_be_x64_count_param_tys(params, ng, nf):

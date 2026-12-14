@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 229 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 228 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2222,27 +2222,6 @@ def xa_mac_seed_struct_meta(f, stbl):
     st1 = xa_avl_put(("__typ_decl:" + nstr), [None, ntparams, tparams], stbl)
     st2 = (st1 if (rk is None) else xa_avl_put(("__struct_raw:" + nstr), rk, st1))
     return xa_avl_put(nstr, cons(string_to_symbol(("__struct_" + nstr)), nf), st2)
-
-# Seeds the macro table with a sibling module's `__xa_data_meta` ADT tags and variants for separate `.xao` compilation,
-# failing closed when a different type already owns the same tag base (two units must never share a discriminant range).
-def xa_mac_seed_data_meta(f, stbl):
-    tname = nth(1, f)
-    base = nth(2, f)
-    owner = xa_avl_get(("__data_base:" + str(base)), stbl)
-    _bchk = (
-        True
-        if ((owner is None) or al_equal(tail(owner), tname))
-        else raise_err(("Data error: ADT tag base " + (str(base) + (" is shared by " + (tail(owner) + (" and " + tname))))))
-    )
-    vmeta = nth(3, f)
-    ntparams = (nth(4, f) if (pairp(tail(tail(tail(tail(f))))) and numberp(nth(4, f))) else 0)
-    tparams = (nth(5, f) if pairp(tail(tail(tail(tail(tail(f)))))) else None)
-    rawvars = (nth(6, f) if pairp(tail(tail(tail(tail(tail(tail(f))))))) else None)
-    __th_1 = stbl
-    __th_2 = xa_avl_put(("__data_base:" + str(base)), tname, __th_1)
-    __th_3 = xa_avl_put(("__data_type:" + tname), [tname, base, vmeta, ntparams, tparams, rawvars], __th_2)
-    __th_4 = xa_avl_put(("__typ_decl:" + tname), [True, ntparams, tparams], __th_3)
-    return xa_mac_data_put_vars(vmeta, tname, base, vmeta, __th_4)
 
 # Extracts the generic type-parameter list from either `__xa_struct_meta` or `__xa_data_meta`.
 def xa_mac_meta_tparams(f):

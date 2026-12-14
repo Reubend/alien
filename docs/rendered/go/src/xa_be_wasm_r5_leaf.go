@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 103 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 102 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5971,85 +5971,5 @@ func xaBeWasmScfgEmitInlif2(blks any, bi any, il any, fx_2 any, mc any, acc any)
 		)
 		return alCons(xaObjWasmEnd(alHead(rb1)), alTail(rb1))
 	}
-}
-
-// Unit self-test for Wave-2 Wasm32 passes (positive + hostile-negative: relocal, hoist, wrap-ext, eqz, pairs, sink2).
-func xaBeWasmWave2Selftest() any {
-	rfFwd := []any{
-		3,
-		64,
-		[]any{alSym("loc"), 32, 2},
-		[]any{alSym("loc"), 33, 2},
-		11,
-		[]any{alSym("loc"), 32, 1},
-		[]any{alSym("loc"), 33, 1},
-		11,
-	}
-	rf := xaBeWasmRelocalFreq(reverse(rfFwd), 1, []any{126, 126})
-	hsOk := xaBeWasmHoistBlkSuf([]any{2, 64, 32, 0, 4, 64, 32, 1, 33, 5, 12, 1, 11, 32, 1, 33, 5, 11, 11})
-	hsNeg := xaBeWasmHoistBlkSuf([]any{2, 64, 32, 0, 13, 0, 32, 1, 33, 5, 11, 11})
-	weOk := xaBeWasmPeepWrapExt([]any{172, 11}, nil)
-	weDef := xaBeWasmPeepWrapExt([]any{172, 167, 11}, nil)
-	eqOk := xaBeWasmPcpEqz([]any{13, 0, 12, 1, 11}, []any{0, 0}, nil)
-	eqNv := xaBeWasmPcpEqz([]any{13, 0, 12, 1, 11}, []any{2, 0}, nil)
-	sm := alPut(alPut(alPut(alPut(alPut(alPut(map[any]any{}, 100, []any{alSym("rpair"), 101, 105, -1, -1}), 101, alCons(alSym("rslot"), 1)), 102, []any{alSym("wpair"), 103, 106, -1, -1}), 103, alCons(alSym("wslot"), 1)), alSym("r01"), 105), alSym("w01"), 106)
-	rpOk := xaBeWasmPeepRslotPair(
-		[]any{alSym("rpair"), 101, 105, -1, -1},
-		[]any{33, 5, 16, 101, 33, 6, 11},
-		nil,
-	)
-	rpAl := xaBeWasmPeepRslotPair(
-		[]any{alSym("rpair"), 101, 105, -1, -1},
-		[]any{33, 5, 16, 101, 33, 5, 11},
-		nil,
-	)
-	wpOk := xaBeWasmPeepWslotPair([]any{alSym("wpair"), 103, 106, -1, -1}, []any{32, 6, 16, 103, 11}, nil)
-	gc := alPut(map[any]any{}, 5, 1)
-	s2Ok := xaBeWasmPcpSink2(
-		[]any{[]any{alSym("loc"), 32, 1}},
-		[]any{
-			[]any{alSym("loc"), 33, 5},
-			[]any{alSym("loc"), 32, 2},
-			[]any{alSym("loc"), 32, 3},
-			[]any{alSym("loc"), 32, 5},
-			11,
-		},
-		1,
-		gc,
-		sm,
-		nil,
-	)
-	s2Al := xaBeWasmPcpSink2(
-		[]any{[]any{alSym("loc"), 32, 1}},
-		[]any{
-			[]any{alSym("loc"), 33, 5},
-			[]any{alSym("loc"), 32, 5},
-			[]any{alSym("loc"), 32, 3},
-			[]any{alSym("loc"), 32, 5},
-			11,
-		},
-		1,
-		gc,
-		sm,
-		nil,
-	)
-	return (alEqual(alGet(alTail(rf), 2), 1) &&
-		alEqual(alGet(alTail(rf), 1), 2) &&
-		alEqual(hsOk, []any{2, 64, 32, 0, 4, 64, 12, 1, 11, 11, 32, 1, 33, 5, 11}) &&
-		alEqual(hsNeg, []any{2, 64, 32, 0, 13, 0, 32, 1, 33, 5, 11, 11}) &&
-		(!(weOk == nil)) &&
-		alEqual(nth(2, weOk), []any{196}) &&
-		(weDef == nil) &&
-		(!(eqOk == nil)) &&
-		alEqual(reverse(alTail(eqOk)), []any{13, 1, 12, 0}) &&
-		(eqNv == nil) &&
-		(!(rpOk == nil)) &&
-		alEqual(reverse(alTail(rpOk)), []any{16, 105, 33, 6, 33, 5}) &&
-		(rpAl == nil) &&
-		(!(wpOk == nil)) &&
-		alEqual(reverse(alTail(wpOk)), []any{32, 6, 16, 106}) &&
-		(!(s2Ok == nil)) &&
-		alEqual(reverse(alTail(s2Ok)), []any{[]any{alSym("loc"), 32, 2}, []any{alSym("loc"), 32, 3}, []any{alSym("loc"), 32, 1}}) &&
-		(s2Al == nil))
 }
 

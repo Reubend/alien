@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 111 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 106 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2176,12 +2176,6 @@ fn xa_r5x_pack1_i16(acc: Val, dst: Val, src: Val) -> Val {
     xa_r5x_vex(xa_r5x_vex(acc, 1, 0, 1, src, 107, dst, src, -1), 3, 1, 1, 0, 0, dst, dst, 216)
 }
 
-/// Pack 8x i32 in ymm `src` -> i16 + 128 (in xmm `c128`) -> u8 in low 64b of xmm `dst`, and store `vmovq [base + disp], dst`.
-// local
-fn xa_r5x_idct_store_row(acc: Val, src: Val, c128: Val, base: Val) -> Val {
-    xa_r5x_vmem(xa_r5x_vex(xa_r5x_vex(xa_r5x_pack1_i16(acc, src, src), 1, 0, 0, src, 253, src, c128, -1), 1, 0, 0, src, 103, src, src, -1), 1, 0, 1, 214, src, base, 0)
-}
-
 /// Pure-VEX 128-bit AVX2 8x8 i16 transpose [rsp + src-off] -> [rsp + dst-off] (zero legacy SSE2 transitions).
 // local
 fn xa_r5x_tr8x8_i16_vex(acc: Val, src_off: Val, dst_off: Val) -> Val {
@@ -2206,42 +2200,6 @@ fn xa_r5x_pack_i32_i16_vex(acc: Val, src_off: Val, dst_off: Val, r: Val) -> Val 
     }
 }
 
-/// Emit 8-column AVX2 FDCT 1D core (pure-VEX, NO vzeroupper; caller executes one vzeroupper at end of block/row).
-// local
-fn xa_r5x_fdct_8col_avx_novzu(acc: Val, in_off: Val, out_off: Val, p2: Val) -> Val {
-    let bias = (if al_truthy(&(p2)) { 16384 } else { 1024 });
-    let sh = (if al_truthy(&(p2)) { 15 } else { 11 });
-    let a0 = xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(acc, 1, 0, 2, 111, 0, 4, in_off), 1, 0, 2, 111, 1, 4, (in_off + 16)), 1, 0, 2, 111, 2, 4, (in_off + 32)), 1, 0, 2, 111, 3, 4, (in_off + 48)), 1, 0, 2, 111, 4, 4, (in_off + 64)), 1, 0, 2, 111, 5, 4, (in_off + 80)), 1, 0, 2, 111, 6, 4, (in_off + 96)), 1, 0, 2, 111, 7, 4, (in_off + 112));
-    let a1 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a0, 1, 0, 0, 0, 253, 8, 7, -1), 1, 0, 0, 1, 253, 9, 6, -1), 1, 0, 0, 2, 253, 10, 5, -1), 1, 0, 0, 3, 253, 11, 4, -1), 1, 0, 0, 0, 249, 0, 7, -1), 1, 0, 0, 1, 249, 1, 6, -1), 1, 0, 0, 2, 249, 2, 5, -1), 1, 0, 0, 3, 249, 3, 4, -1);
-    let a2 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a1, 1, 0, 0, 8, 253, 4, 11, -1), 1, 0, 0, 8, 249, 5, 11, -1), 1, 0, 0, 9, 253, 6, 10, -1), 1, 0, 0, 9, 249, 7, 10, -1);
-    let a3 = xa_r5x_vpair8(xa_r5x_vpair8(xa_r5x_vpair8(xa_r5x_vpair8(a2, 8, 4, 6, 15), 9, 7, 5, 15), 10, 3, 2, 15), 11, 1, 0, 15);
-    let a4 = xa_r5x_vex(xa_r5x_vsplat32(a3, 0, 0, xa_r5x_p16(1, 1)), 1, 0, 1, 8, 245, 0, 0, -1);
-    let a5 = xa_r5x_vex(xa_r5x_vsplat32(a4, 1, 0, xa_r5x_p16(1, -1)), 1, 0, 1, 8, 245, 1, 1, -1);
-    let a6 = if al_truthy(&(p2)) {
-        {
-            let b0 = xa_r5x_vsplat32(a5, 12, 0, 2);
-            xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(b0, 1, 0, 1, 0, 254, 0, 12, -1), 1, 0, 1, 1, 254, 1, 12, -1), 1, 0, 1, 0, 114, 4, 0, 2), 1, 0, 1, 1, 114, 4, 1, 2)
-        }
-    } else {
-        xa_r5x_vex(xa_r5x_vex(a5, 1, 0, 1, 0, 114, 6, 0, 2), 1, 0, 1, 1, 114, 6, 1, 2)
-    };
-    let a7 = xa_r5x_vsplat32(xa_asm(a6, vmovdqu_my(4, out_off, 0), vmovdqu_my(4, (out_off + 128), 1)), 12, 0, bias);
-    let a8 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vsplat32(a7, 2, 0, xa_r5x_p16(4433, 10703)), 1, 0, 1, 9, 245, 2, 2, -1), 1, 0, 1, 2, 254, 2, 12, -1), 1, 0, 1, 2, 114, 4, 2, sh);
-    let a9 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vsplat32(a8, 3, 0, xa_r5x_p16(-10704, 4433)), 1, 0, 1, 9, 245, 3, 3, -1), 1, 0, 1, 3, 254, 3, 12, -1), 1, 0, 1, 3, 114, 4, 3, sh);
-    let a10 = xa_asm(a9, vmovdqu_my(4, (out_off + 64), 2), vmovdqu_my(4, (out_off + 192), 3));
-    let a11 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vdot8(a10, 4, 10, xa_r5x_p16(-11363, 9633), 11, xa_r5x_p16(-6436, 2260)), 1, 0, 1, 4, 254, 4, 12, -1), 1, 0, 1, 4, 114, 4, 4, sh);
-    let a12 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vdot8(a11, 5, 10, xa_r5x_p16(9633, 2261), 11, xa_r5x_p16(-11362, 6437)), 1, 0, 1, 5, 254, 5, 12, -1), 1, 0, 1, 5, 114, 4, 5, sh);
-    let a13 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vdot8(a12, 6, 10, xa_r5x_p16(-6436, -11362), 11, xa_r5x_p16(-2259, 9633)), 1, 0, 1, 6, 254, 6, 12, -1), 1, 0, 1, 6, 114, 4, 6, sh);
-    let a14 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vdot8(a13, 7, 10, xa_r5x_p16(2260, 6437), 11, xa_r5x_p16(9633, 11363)), 1, 0, 1, 7, 254, 7, 12, -1), 1, 0, 1, 7, 114, 4, 7, sh);
-    xa_asm(
-        a14,
-        vmovdqu_my(4, (out_off + 224), 4),
-        vmovdqu_my(4, (out_off + 160), 5),
-        vmovdqu_my(4, (out_off + 96), 6),
-        vmovdqu_my(4, (out_off + 32), 7)
-    )
-}
-
 /// Emit 1-instruction `vpbroadcastd disp32(%rsp), %ymmN` (zero GPR clobber, zero GPR->XMM cross-domain stall).
 // local
 fn xa_r5x_vbcast_rsp(acc: Val, ymm: Val, disp: Val) -> Val {
@@ -2258,44 +2216,6 @@ fn xa_r5x_vbcast_rsp(acc: Val, ymm: Val, disp: Val) -> Val {
 // local
 fn xa_r5x_vdot8_rsp(acc: Val, dst: Val, p1: Val, off1: Val, p2: Val, off2: Val) -> Val {
     xa_r5x_vex(xa_r5x_vex(xa_r5x_vbcast_rsp(xa_r5x_vex(xa_r5x_vbcast_rsp(acc, 14, off1), 1, 0, 1, p1, 245, 14, 14, -1), 15, off2), 1, 0, 1, p2, 245, 15, 15, -1), 1, 0, 1, 14, 254, dst, 15, -1)
-}
-
-/// Emit pure-VEX 8-column AVX2 FDCT 1D core loading constants via 1-cycle vpbroadcastd [rsp+cbase] (zero cross-domain stalls).
-/// cbase holds 14x u32 constants: +0:(1,1), +4:(1,-1), +8:(4433,10703), +12:(-10704,4433), +16..44: 8 odd pairs,
-/// +48: bias_p1 (2048), +52: bias_p2 (16384), +56: 2.
-// local
-fn xa_r5x_fdct_8col_avx_fast(acc: Val, in_off: Val, out_off: Val, p2: Val, cbase: Val) -> Val {
-    let sh = (if al_truthy(&(p2)) { 15 } else { 11 });
-    let boff = (cbase + (if al_truthy(&(p2)) { 52 } else { 48 }));
-    let a0 = xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(acc, 1, 0, 2, 111, 0, 4, in_off), 1, 0, 2, 111, 1, 4, (in_off + 16)), 1, 0, 2, 111, 2, 4, (in_off + 32)), 1, 0, 2, 111, 3, 4, (in_off + 48)), 1, 0, 2, 111, 4, 4, (in_off + 64)), 1, 0, 2, 111, 5, 4, (in_off + 80)), 1, 0, 2, 111, 6, 4, (in_off + 96)), 1, 0, 2, 111, 7, 4, (in_off + 112));
-    let a1 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a0, 1, 0, 0, 0, 253, 8, 7, -1), 1, 0, 0, 1, 253, 9, 6, -1), 1, 0, 0, 2, 253, 10, 5, -1), 1, 0, 0, 3, 253, 11, 4, -1), 1, 0, 0, 0, 249, 0, 7, -1), 1, 0, 0, 1, 249, 1, 6, -1), 1, 0, 0, 2, 249, 2, 5, -1), 1, 0, 0, 3, 249, 3, 4, -1);
-    let a2 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a1, 1, 0, 0, 8, 253, 4, 11, -1), 1, 0, 0, 8, 249, 5, 11, -1), 1, 0, 0, 9, 253, 6, 10, -1), 1, 0, 0, 9, 249, 7, 10, -1);
-    let a3 = xa_r5x_vpair8(xa_r5x_vpair8(xa_r5x_vpair8(xa_r5x_vpair8(a2, 8, 4, 6, 15), 9, 7, 5, 15), 10, 3, 2, 15), 11, 1, 0, 15);
-    let a4 = xa_r5x_vex(xa_r5x_vbcast_rsp(a3, 0, cbase), 1, 0, 1, 8, 245, 0, 0, -1);
-    let a5 = xa_r5x_vex(xa_r5x_vbcast_rsp(a4, 1, (cbase + 4)), 1, 0, 1, 8, 245, 1, 1, -1);
-    let a6 = if al_truthy(&(p2)) {
-        {
-            let b0 = xa_r5x_vbcast_rsp(a5, 12, (cbase + 56));
-            xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(b0, 1, 0, 1, 0, 254, 0, 12, -1), 1, 0, 1, 1, 254, 1, 12, -1), 1, 0, 1, 0, 114, 4, 0, 2), 1, 0, 1, 1, 114, 4, 1, 2)
-        }
-    } else {
-        xa_r5x_vex(xa_r5x_vex(a5, 1, 0, 1, 0, 114, 6, 0, 2), 1, 0, 1, 1, 114, 6, 1, 2)
-    };
-    let a7 = xa_r5x_vbcast_rsp(xa_asm(a6, vmovdqu_my(4, out_off, 0), vmovdqu_my(4, (out_off + 128), 1)), 12, boff);
-    let a8 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vbcast_rsp(a7, 2, (cbase + 8)), 1, 0, 1, 9, 245, 2, 2, -1), 1, 0, 1, 2, 254, 2, 12, -1), 1, 0, 1, 2, 114, 4, 2, sh);
-    let a9 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vbcast_rsp(a8, 3, (cbase + 12)), 1, 0, 1, 9, 245, 3, 3, -1), 1, 0, 1, 3, 254, 3, 12, -1), 1, 0, 1, 3, 114, 4, 3, sh);
-    let a10 = xa_asm(a9, vmovdqu_my(4, (out_off + 64), 2), vmovdqu_my(4, (out_off + 192), 3));
-    let a11 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vdot8_rsp(a10, 4, 10, (cbase + 16), 11, (cbase + 20)), 1, 0, 1, 4, 254, 4, 12, -1), 1, 0, 1, 4, 114, 4, 4, sh);
-    let a12 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vdot8_rsp(a11, 5, 10, (cbase + 24), 11, (cbase + 28)), 1, 0, 1, 5, 254, 5, 12, -1), 1, 0, 1, 5, 114, 4, 5, sh);
-    let a13 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vdot8_rsp(a12, 6, 10, (cbase + 32), 11, (cbase + 36)), 1, 0, 1, 6, 254, 6, 12, -1), 1, 0, 1, 6, 114, 4, 6, sh);
-    let a14 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vdot8_rsp(a13, 7, 10, (cbase + 40), 11, (cbase + 44)), 1, 0, 1, 7, 254, 7, 12, -1), 1, 0, 1, 7, 114, 4, 7, sh);
-    xa_asm(
-        a14,
-        vmovdqu_my(4, (out_off + 224), 4),
-        vmovdqu_my(4, (out_off + 160), 5),
-        vmovdqu_my(4, (out_off + 96), 6),
-        vmovdqu_my(4, (out_off + 32), 7)
-    )
 }
 
 /// Emit IN-REGISTER 1D AVX2 FDCT core from transposed xmm0,2,4,6,8,9,10,11 (zero stack loads/stores!).
@@ -2927,43 +2847,6 @@ fn xa_r5x_jpeg_enc_row_onto(acc: Val) -> Val {
         mov_ri(0, 1),
         jmp(29)
     )))
-}
-
-/// Emit pure-VEX 8-column AVX2 IDCT 1D core loading constants via 1-cycle vpbroadcastd [rsp+cbase] (zero cross-domain stalls).
-/// cbase holds 14x u32 constants: +0..44: 12 IDCT pairs, +48: bias_p1 (1024), +52: bias_p2 (131072).
-// local
-fn xa_r5x_idct_8col_avx_fast(acc: Val, in_off: Val, out_off: Val, p2: Val, cbase: Val) -> Val {
-    let shift = (if al_truthy(&(p2)) { 18 } else { 11 });
-    let boff = (cbase + (if al_truthy(&(p2)) { 52 } else { 48 }));
-    let a0 = xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(xa_r5x_vmem(acc, 1, 0, 2, 111, 0, 4, in_off), 1, 0, 2, 111, 4, 4, (in_off + 64)), 1, 0, 2, 111, 1, 4, (in_off + 32)), 1, 0, 2, 111, 5, 4, (in_off + 96)), 1, 0, 2, 111, 2, 4, (in_off + 112)), 1, 0, 2, 111, 6, 4, (in_off + 80)), 1, 0, 2, 111, 3, 4, (in_off + 48)), 1, 0, 2, 111, 7, 4, (in_off + 16));
-    let a1 = xa_r5x_vpair8(xa_r5x_vpair8(xa_r5x_vpair8(xa_r5x_vpair8(a0, 0, 0, 4, 15), 1, 1, 5, 15), 2, 2, 6, 15), 3, 3, 7, 15);
-    let a2 = xa_r5x_vex(xa_r5x_vbcast_rsp(a1, 4, cbase), 1, 0, 1, 0, 245, 4, 4, -1);
-    let a3 = xa_r5x_vex(xa_r5x_vbcast_rsp(a2, 5, (cbase + 4)), 1, 0, 1, 0, 245, 5, 5, -1);
-    let a4 = xa_r5x_vex(xa_r5x_vbcast_rsp(a3, 6, (cbase + 8)), 1, 0, 1, 1, 245, 6, 6, -1);
-    let a5 = xa_r5x_vex(xa_r5x_vbcast_rsp(a4, 7, (cbase + 12)), 1, 0, 1, 1, 245, 7, 7, -1);
-    let a6 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a5, 1, 0, 1, 4, 254, 8, 7, -1), 1, 0, 1, 4, 250, 9, 7, -1), 1, 0, 1, 5, 254, 10, 6, -1), 1, 0, 1, 5, 250, 11, 6, -1);
-    let a7 = xa_r5x_vdot8_rsp(a6, 4, 2, (cbase + 16), 3, (cbase + 20));
-    let a8 = xa_r5x_vdot8_rsp(a7, 5, 2, (cbase + 24), 3, (cbase + 28));
-    let a9 = xa_r5x_vdot8_rsp(a8, 6, 2, (cbase + 32), 3, (cbase + 36));
-    let a10 = xa_r5x_vdot8_rsp(a9, 7, 2, (cbase + 40), 3, (cbase + 44));
-    let a11 = xa_r5x_vbcast_rsp(a10, 12, boff);
-    let a12 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a11, 1, 0, 1, 8, 254, 8, 12, -1), 1, 0, 1, 9, 254, 9, 12, -1), 1, 0, 1, 10, 254, 10, 12, -1), 1, 0, 1, 11, 254, 11, 12, -1);
-    let a13 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a12, 1, 0, 1, 8, 254, 0, 7, -1), 1, 0, 1, 8, 250, 1, 7, -1), 1, 0, 1, 10, 254, 2, 6, -1), 1, 0, 1, 10, 250, 3, 6, -1), 1, 0, 1, 0, 114, 4, 0, shift), 1, 0, 1, 1, 114, 4, 1, shift), 1, 0, 1, 2, 114, 4, 2, shift), 1, 0, 1, 3, 114, 4, 3, shift);
-    let a14 = xa_asm(
-        a13,
-        vmovdqu_my(4, out_off, 0),
-        vmovdqu_my(4, (out_off + 224), 1),
-        vmovdqu_my(4, (out_off + 32), 2),
-        vmovdqu_my(4, (out_off + 192), 3)
-    );
-    let a15 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a14, 1, 0, 1, 11, 254, 0, 5, -1), 1, 0, 1, 11, 250, 1, 5, -1), 1, 0, 1, 9, 254, 2, 4, -1), 1, 0, 1, 9, 250, 3, 4, -1), 1, 0, 1, 0, 114, 4, 0, shift), 1, 0, 1, 1, 114, 4, 1, shift), 1, 0, 1, 2, 114, 4, 2, shift), 1, 0, 1, 3, 114, 4, 3, shift);
-    xa_asm(
-        a15,
-        vmovdqu_my(4, (out_off + 64), 0),
-        vmovdqu_my(4, (out_off + 160), 1),
-        vmovdqu_my(4, (out_off + 96), 2),
-        vmovdqu_my(4, (out_off + 128), 3)
-    )
 }
 
 /// Emit IN-REGISTER 1D AVX2 IDCT core from 8 xmm inputs (i0..i7) -> packed i16 output rows in xmm0..xmm7 (zero stack!).
@@ -4288,51 +4171,6 @@ fn xa_r5x_vdot8(acc: Val, dst: Val, pa: Val, ca: Val, pb: Val, cb: Val) -> Val {
     let a0 = xa_r5x_vex(xa_r5x_vsplat32(acc, 14, 0, ca), 1, 0, 1, pa, 245, 14, 14, -1);
     let a1 = xa_r5x_vex(xa_r5x_vsplat32(a0, 15, 0, cb), 1, 0, 1, pb, 245, 15, 15, -1);
     xa_r5x_vex(a1, 1, 0, 1, 14, 254, dst, 15, -1)
-}
-
-/// Emit 8-column AVX2 IDCT 1D core (all 8 columns simultaneously in ymm; executes vzeroupper before returning).
-// local
-fn xa_r5x_idct_8col_avx(acc: Val, in_off: Val, out_off: Val, bias: Val, shift: Val) -> Val {
-    let a0 = xa_asm(
-        acc,
-        movdqu_xm(0, 4, in_off),
-        movdqu_xm(4, 4, (in_off + 64)),
-        movdqu_xm(1, 4, (in_off + 32)),
-        movdqu_xm(5, 4, (in_off + 96)),
-        movdqu_xm(2, 4, (in_off + 112)),
-        movdqu_xm(6, 4, (in_off + 80)),
-        movdqu_xm(3, 4, (in_off + 48)),
-        movdqu_xm(7, 4, (in_off + 16))
-    );
-    let a1 = xa_r5x_vpair8(xa_r5x_vpair8(xa_r5x_vpair8(xa_r5x_vpair8(a0, 0, 0, 4, 15), 1, 1, 5, 15), 2, 2, 6, 15), 3, 3, 7, 15);
-    let a2 = xa_r5x_vex(xa_r5x_vsplat32(a1, 4, 0, xa_r5x_p16(8192, 8192)), 1, 0, 1, 0, 245, 4, 4, -1);
-    let a3 = xa_r5x_vex(xa_r5x_vsplat32(a2, 5, 0, xa_r5x_p16(8192, -8192)), 1, 0, 1, 0, 245, 5, 5, -1);
-    let a4 = xa_r5x_vex(xa_r5x_vsplat32(a3, 6, 0, xa_r5x_p16(4433, -10704)), 1, 0, 1, 1, 245, 6, 6, -1);
-    let a5 = xa_r5x_vex(xa_r5x_vsplat32(a4, 7, 0, xa_r5x_p16(10703, 4433)), 1, 0, 1, 1, 245, 7, 7, -1);
-    let a6 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a5, 1, 0, 1, 4, 254, 8, 7, -1), 1, 0, 1, 4, 250, 9, 7, -1), 1, 0, 1, 5, 254, 10, 6, -1), 1, 0, 1, 5, 250, 11, 6, -1);
-    let a7 = xa_r5x_vdot8(a6, 4, 2, xa_r5x_p16(-11363, 9633), 3, xa_r5x_p16(-6436, 2260));
-    let a8 = xa_r5x_vdot8(a7, 5, 2, xa_r5x_p16(9633, 2261), 3, xa_r5x_p16(-11362, 6437));
-    let a9 = xa_r5x_vdot8(a8, 6, 2, xa_r5x_p16(-6436, -11362), 3, xa_r5x_p16(-2259, 9633));
-    let a10 = xa_r5x_vdot8(a9, 7, 2, xa_r5x_p16(2260, 6437), 3, xa_r5x_p16(9633, 11363));
-    let a11 = xa_r5x_vsplat32(a10, 12, 0, bias);
-    let a12 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a11, 1, 0, 1, 8, 254, 8, 12, -1), 1, 0, 1, 9, 254, 9, 12, -1), 1, 0, 1, 10, 254, 10, 12, -1), 1, 0, 1, 11, 254, 11, 12, -1);
-    let a13 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a12, 1, 0, 1, 8, 254, 0, 7, -1), 1, 0, 1, 8, 250, 1, 7, -1), 1, 0, 1, 10, 254, 2, 6, -1), 1, 0, 1, 10, 250, 3, 6, -1), 1, 0, 1, 0, 114, 4, 0, shift), 1, 0, 1, 1, 114, 4, 1, shift), 1, 0, 1, 2, 114, 4, 2, shift), 1, 0, 1, 3, 114, 4, 3, shift);
-    let a14 = xa_asm(
-        a13,
-        vmovdqu_my(4, out_off, 0),
-        vmovdqu_my(4, (out_off + 224), 1),
-        vmovdqu_my(4, (out_off + 32), 2),
-        vmovdqu_my(4, (out_off + 192), 3)
-    );
-    let a15 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(a14, 1, 0, 1, 11, 254, 0, 5, -1), 1, 0, 1, 11, 250, 1, 5, -1), 1, 0, 1, 9, 254, 2, 4, -1), 1, 0, 1, 9, 250, 3, 4, -1), 1, 0, 1, 0, 114, 4, 0, shift), 1, 0, 1, 1, 114, 4, 1, shift), 1, 0, 1, 2, 114, 4, 2, shift), 1, 0, 1, 3, 114, 4, 3, shift);
-    xa_asm(
-        a15,
-        vmovdqu_my(4, (out_off + 64), 0),
-        vmovdqu_my(4, (out_off + 160), 1),
-        vmovdqu_my(4, (out_off + 96), 2),
-        vmovdqu_my(4, (out_off + 128), 3),
-        vzeroupper()
-    )
 }
 
 /// Emit `rt_r5_idct8x8_hw(rdi=dp, rsi=stride4, rdx=cp, rcx=mode) -> rax=1` (or `rax=0` if any |c| > 1023).

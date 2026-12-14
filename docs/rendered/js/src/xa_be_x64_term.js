@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 132 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 129 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1832,58 +1832,6 @@ function xaBeX64FusibleBrKind(insts, ni, term, useCntM, airFn, ctx, fromBjoinP) 
           }
         } else {
           return 0n;
-        }
-      }
-    }
-  }
-}
-
-/** Check if a block's `br` consumes a single-use flag produced by the immediately preceding cmp/fcmp/ovf/cas op. */
-function xaBeX64FusibleBrP(insts, ni, term, useCntM) {
-  if (((ni <= 0n) ||
-    (term === null) ||
-    al_truthy((() => {
-      const top = xaAirTermOp(term);
-      return al_bool((!(al_equal((stringp(top) ? top : al_str(top)), "br"))));
-    })()))) {
-    return null;
-  } else {
-    const targs = xaAirTermArgs(term);
-    if (((targs === null) || (!(al_eq(xaAirVOpTag(head(targs)), sym("var")))))) {
-      return null;
-    } else {
-      const cname = xaAirVOpArg1(head(targs));
-      const uc = xaBeX64UseCnt(useCntM, cname);
-      if (((uc === null) || (!(uc === 1n)))) {
-        return null;
-      } else {
-        const lastIns = xaAirVInstAt(insts, al_wrap((ni - 1n)));
-        const lop0 = xaAirInstOp(lastIns);
-        const lop = (stringp(lop0) ? lop0 : al_str(lop0));
-        const ldsts = xaAirInstDsts(lastIns);
-        if ((al_truthy(xaBeX64CmpOpP(lop)) || al_equal(lop, "l.fcmp"))) {
-          return (
-            pairp(ldsts) &&
-            (al_bool((tail(ldsts) === null)) && al_equal(xaAirVDstName(head(ldsts)), cname))
-          );
-        } else if ((al_equal(lop, "l.add.ovf") ||
-          al_equal(lop, "l.sub.ovf") ||
-          al_equal(lop, "l.mul.ovf") ||
-          al_equal(lop, "l.add.c") ||
-          al_equal(lop, "l.sub.c"))) {
-          return (pairp(ldsts) && (pairp(tail(ldsts)) && al_equal(xaAirVDstName(nth(1n, ldsts)), cname)));
-        } else if (al_equal(lop, "l.cas")) {
-          return (
-            pairp(ldsts)
-              ? (
-                pairp(tail(ldsts))
-                  ? (al_equal(xaAirVDstName(nth(1n, ldsts)), cname) ? xaBeX64Cas64P(lastIns) : null)
-                  : null
-              )
-              : null
-          );
-        } else {
-          return null;
         }
       }
     }
@@ -3732,11 +3680,6 @@ function xaBeX64PartitionColdLoop(ord, blks, cm, hotAcc, coldAcc) {
   }
 }
 
-/** Partition RA block order with cold blocks deferred and no boolean-join cold overrides. */
-function xaBeX64PartitionColdOrder(ord, blks, hotAcc, coldAcc) {
-  return xaBeX64PartitionColdOrderEx(ord, blks, null, hotAcc, coldAcc);
-}
-
 /** Reserve one contiguous label range in block order, exactly as advancing xa-cmod-label once per block. */
 function xaBeX64ReserveBlkLbls(n, cmod) {
   const rest = tail(cmod);
@@ -4754,11 +4697,6 @@ function xaBeX64IrFirstPushi(xs) {
   } else {
     return xaBeX64IrFirstPushi(tail(xs));
   }
-}
-
-/** Run post-emission x86-64 IR verification with stack guard enforcement enabled. */
-function xaBeX64CheckIr(x86IrList, countedP, nGcSlots) {
-  return xaBeX64CheckIrOpts(x86IrList, countedP, nGcSlots, null);
 }
 
 /** True when a 64-bit `[rbp+off]` store is overwritten in straight-line safe code before any read, call, or branch. */

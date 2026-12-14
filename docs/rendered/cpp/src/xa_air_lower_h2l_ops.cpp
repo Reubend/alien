@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 145 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5812,11 +5812,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
   const auto st6 = xa_air_h2l_open_blk(jblk, al_list(al_list(f_res, "f64", nullptr)), nullptr, st5);
   return xa_air_h2l_st_set_f64map(st6, xa_sb_put(dst, f_res, xa_air_h2l_st_f64map(st6)));
-}
-
-/// Legacy wrapper for `xa-air-h2l-emit-f64-dyn-unboxed-ex` using general `rt_b_f64`.
-[[nodiscard]] AlVal xa_air_h2l_emit_f64_dyn_unboxed(auto num_op, auto dst, auto st) {
-  return xa_air_h2l_emit_f64_dyn_unboxed_ex(num_op, dst, nullptr, st);
 }
 
 /// True when `call.rt` target `rtn` always produces an integer or f64 value (never a string), so `(f64 x)` can use

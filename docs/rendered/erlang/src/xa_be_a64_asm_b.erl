@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 115 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 110 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_peep_fold_select_ex/7, xa_be_a64_peep_branch_select/3, xa_be_a64_peep_al_isect/3, xa_be_a64_peep_const_isect/3, xa_be_a64_peep_al_has_key_p/2, xa_be_a64_peep_al_del_key_loop/3, xa_be_a64_peep_al_del_key/2, xa_be_a64_peep_kt_kill/2, xa_be_a64_peep_kt_set/4, xa_be_a64_peep_tag_keep_cs/2, xa_be_a64_peep_kt_bl/1, xa_be_a64_peep_regs1617_ue_loop/4, xa_be_a64_peep_reg_ue_p/3, xa_be_a64_peep_x16_ue_p/2, xa_be_a64_peep_x16_dead_tail_p/3, xa_be_a64_peep_eval_cmp_cc/3, xa_be_a64_peep_range_skip_b/2, xa_be_a64_peep_fold_range_cm/7, xa_be_a64_peep_fold_tbnz63_range/5, xa_be_a64_peep_fold_swidth_range/5, xa_be_a64_peep_fold_ccmp/4, xa_be_a64_peep_dedup_traps/1, xa_be_a64_peep_fold_range/6, xa_be_a64_peep_record_edge/10, xa_be_a64_peep_refine_bcond/4, xa_be_a64_peep_run_r6/15, xa_be_a64_peep_run_loop/16, xa_be_a64_peep_run/11, xa_be_a64_peep_gbit/1, xa_be_a64_str_pfx_loop/4, xa_be_a64_str_pfx_p/2, xa_be_a64_peep_aligned8_lbl_p/1, xa_be_a64_peep_noreturn_trap_p/1, xa_be_a64_peep_bl_use/4, xa_be_a64_peep_live_ud/4, xa_be_a64_peep_pure_dce_p/1, xa_be_a64_peep_retargetable_p/1, xa_be_a64_peep_split_blks_ex/14, xa_be_a64_peep_split_blks/13, xa_be_a64_post_narrow_ld_p/1, xa_be_a64_post_x16_dead_blk_p/2, xa_be_a64_peep_has_post_live_p/1, xa_be_a64_peep_post_live_ex/3, xa_be_a64_peep_post_live/2, xa_be_a64_tramp_shared_helpers/0, xa_be_a64_tramp_save_tc_opt/4, xa_be_a64_tramp_rest_tc_opt/4]).
+-export([xa_be_a64_peep_fold_select_ex/7, xa_be_a64_peep_branch_select/3, xa_be_a64_peep_al_isect/3, xa_be_a64_peep_const_isect/3, xa_be_a64_peep_al_has_key_p/2, xa_be_a64_peep_al_del_key_loop/3, xa_be_a64_peep_al_del_key/2, xa_be_a64_peep_kt_kill/2, xa_be_a64_peep_kt_set/4, xa_be_a64_peep_tag_keep_cs/2, xa_be_a64_peep_kt_bl/1, xa_be_a64_peep_regs1617_ue_loop/4, xa_be_a64_peep_reg_ue_p/3, xa_be_a64_peep_x16_ue_p/2, xa_be_a64_peep_x16_dead_tail_p/3, xa_be_a64_peep_eval_cmp_cc/3, xa_be_a64_peep_range_skip_b/2, xa_be_a64_peep_fold_range_cm/7, xa_be_a64_peep_fold_tbnz63_range/5, xa_be_a64_peep_fold_swidth_range/5, xa_be_a64_peep_fold_ccmp/4, xa_be_a64_peep_dedup_traps/1, xa_be_a64_peep_record_edge/10, xa_be_a64_peep_refine_bcond/4, xa_be_a64_peep_run_r6/15, xa_be_a64_peep_run_loop/16, xa_be_a64_peep_gbit/1, xa_be_a64_str_pfx_loop/4, xa_be_a64_str_pfx_p/2, xa_be_a64_peep_aligned8_lbl_p/1, xa_be_a64_peep_noreturn_trap_p/1, xa_be_a64_peep_bl_use/4, xa_be_a64_peep_live_ud/4, xa_be_a64_peep_pure_dce_p/1, xa_be_a64_peep_retargetable_p/1, xa_be_a64_peep_split_blks_ex/14, xa_be_a64_post_narrow_ld_p/1, xa_be_a64_post_x16_dead_blk_p/2, xa_be_a64_peep_has_post_live_p/1, xa_be_a64_peep_post_live_ex/3, xa_be_a64_tramp_shared_helpers/0, xa_be_a64_tramp_save_tc_opt/4, xa_be_a64_tramp_rest_tc_opt/4]).
 
 %% Test whether static data label `lbl` names an immutable startup-initialized `.data` constant safe to read speculatively.
 % local
@@ -1810,10 +1810,6 @@ xa_be_a64_peep_dedup_traps(Xs) ->
                 false -> xa_be_a64_peep_trap_rw(Xs, DupM, nil)
             end
     end.
-
-%% Public wrapper for signed range-check fusion with empty `copy-m`.
-xa_be_a64_peep_fold_range(R, Lo, R1, RefM, FlagM, X16OkP) ->
-    xa_be_a64_peep_fold_range_cm(R, Lo, R1, RefM, FlagM, X16OkP, nil).
 
 %% Record/intersect forward-only incoming edge state `(copy and slot ext const tag csig mvclr)` at local label `tgt`.
 %% Strip `x16`/`x17` from every register-tracked map to preserve strict intra-block scratch register discipline.
@@ -5887,34 +5883,6 @@ xa_be_a64_peep_run_loop(Xs, RefM, FlagM, Ret1M, SafeSlotMin, HasJtblP, FpdEnv, F
         Acc
     ).
 
-%% Single-pass O(n) local peephole optimizer over lowered AArch64 IR tracking copies, CSE, frame slots, Q-slots, extensions, and NZCV cmp-sig.
-%% With slot forwarding on (`safe-slot-min < 0`) a pre-scan fixes which registers may hold x29-derived addresses at each label.
-xa_be_a64_peep_run(Xs, Info, SafeSlotMin, HasJtblP, CopyM, AndM, SlotM, QslotM, ExtM, CmpSig, Acc) ->
-    xa_be_a64_peep_run_r6(
-        Xs,
-        al_vec([
-            al_nth(0, Info),
-            al_nth(1, Info),
-            al_nth(2, Info),
-            #{},
-            nil,
-            (not al_truthy(xa_be_a64_peep_x16_ue_p(Xs, nil)))
-        ]),
-        SafeSlotMin,
-        xa_be_a64_peep_fpd_env(Xs, SafeSlotMin),
-        0,
-        CopyM,
-        AndM,
-        SlotM,
-        QslotM,
-        ExtM,
-        [nil],
-        CmpSig,
-        nil,
-        #{},
-        Acc
-    ).
-
 %% Convert GPR index `0..28` to its 29-bit fixnum liveness bitmask (returns 0 for `x29`/`x30`/`x31`).
 % -spec xa_be_a64_peep_gbit(integer()) -> integer().
 xa_be_a64_peep_gbit(R) ->
@@ -6453,25 +6421,6 @@ xa_be_a64_peep_split_blks_ex(Xs, Bid, CurRev, CurNonlbl, SeenClr, Buse, Bdef, Bl
             end
     end.
 
-%% Legacy single-ABI wrapper for `xa-be-a64-peep-split-blks-ex` (`raw-mv-p = nil`).
-xa_be_a64_peep_split_blks(Xs, Bid, CurRev, CurNonlbl, SeenClr, Buse, Bdef, BlUse, TrapLive, CallUseM, HasLadr, LblM, Acc) ->
-    xa_be_a64_peep_split_blks_ex(
-        Xs,
-        Bid,
-        CurRev,
-        CurNonlbl,
-        SeenClr,
-        Buse,
-        Bdef,
-        BlUse,
-        TrapLive,
-        CallUseM,
-        nil,
-        HasLadr,
-        LblM,
-        Acc
-    ).
-
 %% True when `op` is a narrow load (`i8`/`i16`/`i32`, zero- or sign-extending) whose value fits in `[-2^31, 2^32 - 1]`,
 %% so `(val << 3)` never overflows signed 64-bit arithmetic and preserves all NZCV/sign-bit outcomes under `>> 3`.
 xa_be_a64_post_narrow_ld_p(Op) ->
@@ -6504,52 +6453,6 @@ xa_be_a64_post_tgt_lin(Tgt, LblM, Lin, TrapLive) ->
             true -> TrapLive;
             false -> 536870911
         end
-    end.
-
-%% Rewrite one basic block's trailing `cset; cbz/cbnz` or `and-bm(1-bit); cbz/cbnz` when the temp reg is dead in `lout`.
-% local
-xa_be_a64_post_rw_blk_tail(RevIns, Lout) ->
-    case (not ((is_list(RevIns) andalso RevIns =/= []) andalso al_pairp(al_cdr(RevIns)))) of
-        true -> al_cons(nil, RevIns);
-        false ->
-            Br = al_car(RevIns),
-            Bop = al_car(Br),
-            Prev = al_car(al_cdr(RevIns)),
-            Pop = al_car(Prev),
-            case (not ((Bop =:= cbz) orelse (Bop =:= cbnz))) of
-                true -> al_cons(nil, RevIns);
-                false ->
-                    R = al_nth(1, Br),
-                    Tgt = al_nth(2, Br),
-                    DeadP = ((R >= 0) andalso (R =< 28) andalso ((Lout band xa_be_a64_peep_gbit(R)) =:= 0)),
-                    case (al_truthy(DeadP) andalso
-                        (Pop =:= cset) andalso
-                        (al_nth(1, Prev) =:= R) andalso
-                        (xa_be_a64_cc_code(al_nth(2, Prev)) < 14)) of
-                        true -> Cc = case (Bop =:= cbz) of
-                            true -> xa_be_a64_invert_cc(al_nth(2, Prev));
-                            false -> al_nth(2, Prev)
-                        end,
-                        [true | al_cons([bcond, Cc, Tgt], al_cdr(al_cdr(RevIns)))];
-                        false -> case (al_truthy(DeadP) andalso
-                            (Pop =:= 'and-bm') andalso
-                            (al_nth(1, Prev) =:= R) andalso
-                            (al_nth(4, Prev) =:= 0) andalso
-                            (al_nth(2, Prev) < 31)) of
-                            true -> Bit = (al_wrap((64 - al_nth(3, Prev))) band 63),
-                            [true | al_cons([
-    case (Bop =:= cbz) of
-        true -> tbz;
-        false -> tbnz
-    end,
-    al_nth(2, Prev),
-    Bit,
-    Tgt
-], al_cdr(al_cdr(RevIns)))];
-                            false -> al_cons(nil, RevIns)
-                        end
-                    end
-            end
     end.
 
 %% Validate and unscale one block's forward instruction list for `r` (replacing `8*k` compares/cmn/masks/bit-tests with `k`).
@@ -7739,10 +7642,6 @@ xa_be_a64_peep_post_live_ex(Ir, RefM, FlagM) ->
                     end
             end
     end.
-
-%% Backward-compatible wrapper around `xa-be-a64-peep-post-live-ex` with empty `flag-m`.
-xa_be_a64_peep_post_live(Ir, RefM) ->
-    xa_be_a64_peep_post_live_ex(Ir, RefM, nil).
 
 %% Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
 % local

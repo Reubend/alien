@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 212 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 201 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -388,11 +388,6 @@ func xaFfiAtomicParamTypeValidP(ty any) any {
 			alEqual(ty, "c-mut-bytes")))
 }
 
-// Return true when `ty` is a valid FFI parameter type (atomic or structured `c-fn` callback).
-func xaFfiParamTypeValidP(ty any) any {
-	return alOr(xaFfiAtomicParamTypeValidP(ty), func() any { return xaFfiCFnTyP(ty) })
-}
-
 // Return true when `ty` is in the closed FFI return type subset (excludes `c-str` and `c-fn`).
 func xaFfiRetTypeValidP(ty any) any {
 	return (stringp(ty) &&
@@ -572,11 +567,6 @@ func xaFfiParseParamsLoopOpts(ps any, seen any, acc any, ctx any, allowCfn any, 
 			}
 		}
 	}
-}
-
-// Parse and validate a typed FFI parameter list `((p0 ty0) ...)` into `((name . ffi-ty) ...)` (atomic types only).
-func xaFfiParseParamsLoop(ps any, seen any, acc any, ctx any) any {
-	return xaFfiParseParamsLoopOpts(ps, seen, acc, ctx, nil, nil)
 }
 
 // Return true when downcased name `low` is a special form, a definition or reader form, or a reserved keyword (`if`,
@@ -795,20 +785,6 @@ func xaFfiParseCallback(form any) any {
 			} else {
 				return []any{alSym("ffi-callback"), alStr(afnSym), params, rty}
 			}
-		}
-	}
-}
-
-// Tail-recursively count GPR and FPR arguments in a typed FFI parameter list.
-func xaFfiCountRegsLoop(params any, gpr any, fpr any) any {
-	if (params == nil) {
-		return alCons(gpr, fpr)
-	} else {
-		ty := alTail(alHead(params))
-		if alTruthy(xaFfiTypeIsFprP(ty)) {
-			return xaFfiCountRegsLoop(alTail(params), gpr, alWrap((fpr + 1)))
-		} else {
-			return xaFfiCountRegsLoop(alTail(params), alWrap((gpr + 1)), fpr)
 		}
 	}
 }
@@ -1253,11 +1229,6 @@ func xaFfiCheckExpParamsLoopOpts(ffiPs any, normPs any, rawPs any, idx any, csym
 			panic(alCat("FFI error in export-c ", alCat(csym, alCat(": parameter ", alCat(alStr(idx), alCat(" of ", alCat(afn, alCat(" is incompatible with FFI type ", fty))))))))
 		}
 	}
-}
-
-// Check every `(export-c ...)` parameter type against the target Alien function's normalized and raw types.
-func xaFfiCheckExpParamsLoop(ffiPs any, normPs any, rawPs any, idx any, csym any, afn any) any {
-	return xaFfiCheckExpParamsLoopOpts(ffiPs, normPs, rawPs, idx, csym, afn, nil)
 }
 
 // Detect optional-arity markers even when parsed as ordinary parameter names.
@@ -1715,15 +1686,6 @@ func xaFfiCollectCallbackMap(cmod any) any {
 	return alTail(xaFfiCollectCallbacksFull(cmod))
 }
 
-// Return the callback label for parsed callback `cb` from key map `cb-map`, or nil when unregistered.
-func xaFfiCbLabelOf(cb any, cbMap any) any {
-	if (cbMap == nil) {
-		return nil
-	} else {
-		return alGet(cbMap, xaFfiCbSigKey(nth(1, cb), nth(2, cb), nth(3, cb)))
-	}
-}
-
 // Convert internal `((name . ty) ...)` callback params into the frozen `((name ty) ...)` descriptor format.
 func xaFfiCbParams2list(ps any, acc any) any {
 	if (ps == nil) {
@@ -1770,11 +1732,6 @@ func xaFfiCheckCbParamsLoopOpts(ffiPs any, normPs any, rawPs any, idx any, afn a
 			panic(alCat("FFI error in ffi-callback ", alCat(afn, alCat(": parameter ", alCat(alStr(idx), alCat(" of ", alCat(afn, alCat(" is incompatible with FFI type ", fty))))))))
 		}
 	}
-}
-
-// Check every callback parameter type against the target Alien function's normalized and raw parameter types.
-func xaFfiCheckCbParamsLoop(ffiPs any, normPs any, rawPs any, idx any, afn any) any {
-	return xaFfiCheckCbParamsLoopOpts(ffiPs, normPs, rawPs, idx, afn, nil)
 }
 
 // Validate all collected callback descriptors against their target top-level Alien `def` functions.
@@ -2248,22 +2205,6 @@ func xaFfiCollectDecls(forms any) any {
 	return xaFfiCollectDeclsLoop(forms, nil, nil)
 }
 
-// Convert an ASCII string to uppercase for deterministic C header include guards.
-func xaFfiUpperAsciiLoop(s any, i any, n any, acc any) any {
-	if (i >= n) {
-		return acc
-	} else {
-		c := alAt(s, i)
-		ch := func() any { if ((c >= 97) && (c <= 122)) { return alSub("ABCDEFGHIJKLMNOPQRSTUVWXYZ", alWrap((c - 97)), alWrap((c - 96))) }; return alSub(s, i, alWrap((i + 1))) }()
-		return xaFfiUpperAsciiLoop(s, alWrap((i + 1)), n, alCat(acc, ch))
-	}
-}
-
-// Return the uppercase ASCII version of string `s`.
-func xaFfiUpperAscii(s any) any {
-	return xaFfiUpperAsciiLoop(s, 0, alLen(s), "")
-}
-
 // Map an FFI boundary type string to its C99 type spelling for `--emit-header`.
 func xaFfiTypeToC99(ty any) any {
 	if alEqual(ty, "i64") {
@@ -2604,11 +2545,6 @@ func xaFfiC99ParamsLoopCb(ps any, idx any, seen any, cbMap any, acc any) any {
 	}
 }
 
-// Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty).
-func xaFfiC99ParamsLoop(ps any, idx any, seen any, acc any) any {
-	return xaFfiC99ParamsLoopCb(ps, idx, seen, nil, acc)
-}
-
 // Generate a numbered callback typedef identifier, leaving user-exported names available unchanged.
 func xaFfiNextCbTypedef(pfx any, idx any, exports any) any {
 	nm := alCat(pfx, alCat("cb_", alCat(alStr(idx), "_t")))
@@ -2683,16 +2619,6 @@ func xaFfiEmitExportsLoopCbPfx(exps any, cbMap any, pfx any, acc any) any {
 		line := alCat(xaFfiC99Decl(retC, csym), alCat("(", alCat(psC, alCat(");", alCat(note, "\n")))))
 		return xaFfiEmitExportsLoopCbPfx(alTail(exps), cbMap, pfx, alCat(acc, line))
 	}
-}
-
-// Format all `(export-c ...)` entries into C99 function prototype lines, using `cb-map` for any callback typedefs.
-func xaFfiEmitExportsLoopCb(exps any, cbMap any, acc any) any {
-	return xaFfiEmitExportsLoopCbPfx(exps, cbMap, "", acc)
-}
-
-// Format all `(export-c ...)` entries into C99 function prototype lines.
-func xaFfiEmitExportsLoop(exps any, acc any) any {
-	return xaFfiEmitExportsLoopCb(exps, nil, acc)
 }
 
 // Concatenate a list of strings in order into a single string.

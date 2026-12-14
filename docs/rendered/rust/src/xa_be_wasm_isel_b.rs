@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 224 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 223 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1421,31 +1421,6 @@ pub fn xa_be_wasm_call_op_p(op: Val) -> Val {
 /// error before the engine could raise an uncatchable RangeError that skips every export-c cleanup.
 pub fn xa_be_wasm_native_reserve(nvars: Val) -> Val {
     xa_be_wasm_align(al_wrap((al_wrap((10 * nvars)) + 128)), 16)
-}
-
-/// True when instruction `ins` is a non-tail call that can grow the Wasm engine call stack (excludes bounded-depth
-/// `nat-leaf` targets and noreturn runtime traps).
-// local
-fn xa_be_wasm_call_needs_nat_p(ins: Val, mc: Val) -> Val {
-    let op = xa_air_inst_op(ins).to_string();
-    if (!al_truthy(&(xa_be_wasm_call_op_p(op)))) {
-        None
-    } else {
-        let args = xa_air_inst_args(ins);
-        let nm = if ((op == "call") || (op == "call.u") || (op == "call.rt")) {
-            xa_air_v_callee_name(args)
-        } else {
-            None
-        };
-        let nl = mc.get("nat-leaf");
-        (!(stringp(nm) &&
-            (((!nl.is_none()) && (!nl.get(nm).is_none())) ||
-                ((op == "call.rt") &&
-                    (al_truthy(&(xa_be_a64_csp_ev_noreturn_p(nm))) ||
-                        ((nm.len() >= 8) &&
-                            ((&nm[0..8] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_wasm_") &&
-                            (!(nm == "rt_wasm_retguard"))))))))
-    }
 }
 
 /// Scan blocks `i..n-1` of a `nogc` function for bounded-depth `nat-leaf` eligibility given already-proven `ok-callees`:

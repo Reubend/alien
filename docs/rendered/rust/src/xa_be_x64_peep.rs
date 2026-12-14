@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 142 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -412,19 +412,6 @@ fn xa_be_x64_peep_label_info_m(xs: Val, ref_m: Val, flag_m: Val, seen: Val, back
             }
         }
     }
-}
-
-/// Single-pass IR label scan collecting referenced labels, flag-discarding label entries, and backward/indirect
-/// targets (`back-m`), returning `(list ref-m flag-m back-m)` so forward-only labels can safely intersect `copy-m`.
-pub fn xa_be_x64_peep_label_info_ex(xs: Val, ref_m: Val, flag_m: Val, seen: Val, back_m: Val) -> Val {
-    let r = xa_be_x64_peep_label_info_r2(xs, ref_m, flag_m, seen, back_m, HashMap::new(), None);
-    vec![nth(0, r), nth(1, r), nth(2, r)]
-}
-
-/// Collect referenced labels and independently prove which label entries discard incoming flags.
-pub fn xa_be_x64_peep_label_info(xs: Val, ref_m: Val, flag_m: Val) -> Val {
-    let r = xa_be_x64_peep_label_info_ex(xs, ref_m, flag_m, HashMap::new(), HashMap::new());
-    cons(nth(0, r), nth(1, r))
 }
 
 /// Follow copy-m chains (max 4 hops) to find the canonical GPR holding the same value as r.
@@ -1003,16 +990,6 @@ pub fn xa_be_x64_peep_single_gpr_def_p(op: Val) -> Val {
     }
 }
 
-/// Return true if an x86-64 IR opcode is a bitwise logic op (`and`/`or`/`xor` reg or imm) that sets ZF/SF on its result.
-pub fn xa_be_x64_peep_logic_op_p(op: Val) -> Val {
-    ((op == 25) || ((op == 26) || ((op == 27) || ((op == 31) || ((op == 32) || (op == 33))))))
-}
-
-/// Return true if an x86-64 IR opcode is an `add`/`sub` reg or imm op that sets flags on its result.
-pub fn xa_be_x64_peep_addsub_op_p(op: Val) -> Val {
-    ((op == 11) || ((op == 12) || ((op == 23) || (op == 24))))
-}
-
 /// Fold `(14 r base disp)` + load OR scale-0 `lea-sib` consuming `r` and overwriting `r`.
 pub fn xa_be_x64_peep_fold_lea_load(ins: Val, ins1: Val) -> Val {
     let r = nth(1, ins);
@@ -1115,11 +1092,6 @@ pub fn xa_be_x64_peep_al_isect(a1: Val, a2: Val, acc: Val) -> Val {
     }
 }
 
-/// Intersect two `copy-m` alists, keeping only exact `(dst . src)` register equalities present in both.
-pub fn xa_be_x64_peep_copy_isect(cm1: Val, cm2: Val, acc: Val) -> Val {
-    xa_be_x64_peep_al_isect(cm1, cm2, acc)
-}
-
 /// Extract the back-edge map from a bare map/nil or the peephole configuration vector.
 pub fn xa_be_x64_peep_cfg_bm(cfg: Val) -> Val {
     if vecp(cfg) {
@@ -1148,11 +1120,6 @@ pub fn xa_be_x64_peep_record_edge_ex(tgt: Val, copy_m: Val, slot_m: Val, const_m
             ])
         }
     }
-}
-
-/// Backwards-compatible forward-edge recorder carrying `copy-m` only.
-pub fn xa_be_x64_peep_record_edge(tgt: Val, copy_m: Val, back_m: Val, edge_cm: Val) -> Val {
-    xa_be_x64_peep_record_edge_ex(tgt, copy_m, None, None, back_m, edge_cm)
 }
 
 /// Return true if key `r` is bound in constant-reg alist `al`.
@@ -3206,11 +3173,6 @@ pub fn xa_be_x64_sw_parse_leaf_cfg(root_lbl: Val, tails: Val, forbid_m: i64, win
     }
 }
 
-/// Convenience entry point indexing `ir` via `xa-be-x64-sw-local-tails` before `xa-be-x64-sw-parse-leaf-cfg`.
-pub fn xa_be_x64_sw_parse_leaf_cfg_ir(root_lbl: Val, ir: Val, forbid_m: i64, win64_p: Val) -> Val {
-    xa_be_x64_sw_parse_leaf_cfg(root_lbl, xa_be_x64_sw_local_tails(ir, HashMap::new()), forbid_m, win64_p)
-}
-
 // local
 fn xa_be_x64_sw_leaf_rmap(ord: Val, cmod: Val, m: Val) -> Val {
     if ord.is_none() {
@@ -4025,10 +3987,6 @@ pub fn xa_be_x64_pp_try_r2_ex3(ins: Val, r1: Val, lt_m: Val, ref_m: Val, st32_m:
     }
 }
 
-pub fn xa_be_x64_pp_try_r2_ex2(ins: Val, r1: Val, lt_m: Val, ref_m: Val, st32_m: Val, no_mv_ret_p: Val) -> Val {
-    xa_be_x64_pp_try_r2_ex3(ins, r1, lt_m, ref_m, st32_m, None, 0, no_mv_ret_p)
-}
-
 pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_ret_p: Val) -> Val {
     xa_be_x64_pp_try_r2_ex3(ins, r1, lt_m, ref_m, None, None, 0, no_mv_ret_p)
 }
@@ -4494,18 +4452,6 @@ fn xa_be_x64_pp_r2_adv_cnt(xs: Val, tail_2: Val, k: i64) -> i64 {
     } else {
         xa_be_x64_pp_r2_adv_cnt(tail(xs), tail_2, al_wrap((k + 1)))
     }
-}
-
-pub fn xa_be_x64_pp_r2_loop_ex2(xs: Val, lt_m: Val, ref_m: Val, st32_m: Val, single_ret_p: Val, acc: Val, chg: Val) -> Val {
-    xa_be_x64_pp_r2_loop_ex3(xs, lt_m, ref_m, st32_m, None, 0, single_ret_p, acc, chg)
-}
-
-pub fn xa_be_x64_pp_r2_loop_ex(xs: Val, lt_m: Val, ref_m: Val, single_ret_p: Val, acc: Val, chg: Val) -> Val {
-    xa_be_x64_pp_r2_loop_ex2(xs, lt_m, ref_m, None, single_ret_p, acc, chg)
-}
-
-pub fn xa_be_x64_pp_r2_loop(xs: Val, lt_m: Val, acc: Val, chg: Val) -> Val {
-    xa_be_x64_pp_r2_loop_ex(xs, lt_m, None, None, acc, chg)
 }
 
 // local
@@ -5255,19 +5201,6 @@ pub fn xa_be_x64_pp_r2_pass_ex4(ir: Val, no_mv_ret_p: Val, unref_ok_p: Val, hb_l
         let ir_hc = xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p);
         xa_be_x64_pp_hoist_bt_mask(ir_hc, no_mv_ret_p)
     }
-}
-
-pub fn xa_be_x64_pp_r2_pass_ex3(ir: Val, no_mv_ret_p: Val, unref_ok_p: Val) -> Val {
-    xa_be_x64_pp_r2_pass_ex4(ir, no_mv_ret_p, unref_ok_p, unref_ok_p)
-}
-
-/// Legacy wrappers default `unref-ok-p` to `nil` (fail-closed when EH/debug side-tables are unknown to caller).
-pub fn xa_be_x64_pp_r2_pass_ex(ir: Val, no_mv_ret_p: Val) -> Val {
-    xa_be_x64_pp_r2_pass_ex3(ir, no_mv_ret_p, None)
-}
-
-pub fn xa_be_x64_pp_r2_pass(ir: Val) -> Val {
-    xa_be_x64_pp_r2_pass_ex3(ir, None, None)
 }
 
 /// Match `[0..2 non-flag mov-rr/mov-ri] + (76 "ne"|"e" dst src)` after `(140 cc c) (141 c) (28 c c)` when post-cmov

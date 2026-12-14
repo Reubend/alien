@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 213 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -620,10 +620,6 @@ pub fn xa_air_opt_licm_inv_params(params: Val, k: i64, latch_args: Val, pre_args
 /// Loop context with optional immutable-string in-bounds context `cstr-cx` (`(cons ib-m slen-m)`).
 pub fn xa_air_opt_licm_mk_cx_ex(body: Val, ovr: Val, ps: Val, valtbl: Val, blocks: Val, sp: Val, mem: Val, jump_p: Val, merged: Val, blkidx: Val, call: Val, hot_call: Val, cstr_cx: Val) -> Val {
     vec![body, ovr, ps, valtbl, blocks, sp, mem, jump_p, merged, blkidx, call, hot_call, cstr_cx]
-}
-
-pub fn xa_air_opt_licm_mk_cx(body: Val, ovr: Val, ps: Val, valtbl: Val, blocks: Val, sp: Val, mem: Val, jump_p: Val, merged: Val, blkidx: Val, call: Val, hot_call: Val) -> Val {
-    vec![body, ovr, ps, valtbl, blocks, sp, mem, jump_p, merged, blkidx, call, hot_call, None]
 }
 
 /// Name `vn` resolved through the merged-duplicate map (at most 64 hops, as xa-air-opt-subst-resolve).
@@ -1519,25 +1515,6 @@ pub fn xa_air_opt_licm_iota(i: i64, n: i64, acc: Val) -> Val {
         reverse(acc)
     } else {
         xa_air_opt_licm_iota(al_wrap((i + 1)), n, cons(i, acc))
-    }
-}
-
-/// Applies xa-air-opt-licm-fn to every function of an AIR-L module record (verification is the caller's job).
-pub fn xa_air_opt_licm_mod(lmod: Val) -> Val {
-    xa_air_mk_mod(
-        xa_air_mod_name(lmod),
-        xa_air_mod_data(lmod),
-        xa_air_opt_licm_fns(xa_air_mod_funcs(lmod), None),
-        xa_air_mod_attrs(lmod)
-    )
-}
-
-/// Tail-recursive function-list loop backing xa-air-opt-licm-mod.
-pub fn xa_air_opt_licm_fns(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_licm_fns(tail(fns), cons(xa_air_opt_licm_fn(head(fns)), acc))
     }
 }
 
@@ -2916,26 +2893,6 @@ pub fn xa_air_opt_licm_sink_fn(fn_: Val) -> Val {
         fn_
     } else {
         xa_air_opt_licm_sink_run(fn_, blocks, nb, reverse(nth(0, st)), nth(2, st))
-    }
-}
-
-/// Self-test assertion: nil on pass, the check name on failure.
-pub fn xa_air_opt_licm_st_check(ok: Val, name: Val) -> Val {
-    if al_truthy(&(ok)) {
-        None
-    } else {
-        name
-    }
-}
-
-/// Failing check names of a self-test result list, in order.
-pub fn xa_air_opt_licm_st_fails(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else if head(xs).is_none() {
-        xa_air_opt_licm_st_fails(tail(xs), acc)
-    } else {
-        xa_air_opt_licm_st_fails(tail(xs), cons(head(xs), acc))
     }
 }
 

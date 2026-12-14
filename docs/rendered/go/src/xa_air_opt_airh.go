@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 178 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -784,34 +784,6 @@ func xaAirOptHOpShr1P(opnd any, shr1M any) any {
 			return xaAirOptPmapHasP(shr1M, xaAirVOpArg1(opnd))
 		},
 	)
-}
-
-// Intersects two string-keyed maps, retaining only keys present in both with equal values.
-func xaAirOptHInterSbLoop(keys any, m1 any, m2 any, acc any) any {
-	if (keys == nil) {
-		return acc
-	} else {
-		k := alHead(keys)
-		h1 := xaSbGet(k, m1)
-		h2 := xaSbGet(k, m2)
-		if ((!(h1 == nil)) && (!(h2 == nil)) && alEqual(alTail(h1), alTail(h2))) {
-			return xaAirOptHInterSbLoop(alTail(keys), m1, m2, alPut(acc, k, alTail(h1)))
-		} else {
-			return xaAirOptHInterSbLoop(alTail(keys), m1, m2, acc)
-		}
-	}
-}
-
-// Intersects two metadata maps (cint-m or shr1-m) at a CFG join, bailing out above xa-air-opt-join-limit.
-func xaAirOptHInterSb(m1 any, m2 any) any {
-	if ((alLen(m1) == 0) ||
-		(alLen(m2) == 0) ||
-		(alLen(m1) > xaAirOptJoinLimit()) ||
-		(alLen(m2) > xaAirOptJoinLimit())) {
-		return map[any]any{}
-	} else {
-		return xaAirOptHInterSbLoop(mapKeys(m1), m1, m2, map[any]any{})
-	}
 }
 
 // Intersects (cint-m . shr1-m) fixnum-range metadata pairs across all reachable predecessors.
@@ -2070,11 +2042,6 @@ func xaAirOptHFactsWithRpoMv(blocks any, blkidx any, mvM any) any {
 	}
 }
 
-// Executes AIR-H fact propagation and guard elimination over a block vector and applies deferred substs.
-func xaAirOptHFactsWithRpo(blocks any, blkidx any) any {
-	return xaAirOptHFactsWithRpoMv(blocks, blkidx, nil)
-}
-
 // Propagate facts where multiple blocks can contribute incoming facts or exceptional edges.
 // local
 func xaAirOptHFactsMulti(blocks any, blkidx any, nb int64, mvM any) any {
@@ -2119,22 +2086,6 @@ func xaAirOptHFactsMulti(blocks any, blkidx any, nb int64, mvM any) any {
 		}
 	} else {
 		return []any{blocks, nil, rpoPair}
-	}
-}
-
-// Runs AIR-H fact propagation over raw block arrays and returns `(blocks . changed-p)`.
-func xaAirOptHFactsCore(blocks any, blkidx any) any {
-	r := xaAirOptHFactsWithRpo(blocks, blkidx)
-	return alCons(nth(0, r), nth(1, r))
-}
-
-// Standalone AIR-H fact-propagation and redundant-check elimination pass on a function.
-func xaAirOptHFacts(fn any) any {
-	r := xaAirOptHFactsCore(xaAirFnBlocks(fn), xaAirFnBlkidx(fn))
-	if (alTail(r) == nil) {
-		return fn
-	} else {
-		return xaAirOptRebuildFn(fn, alHead(r))
 	}
 }
 
@@ -2556,12 +2507,6 @@ func xaAirOptHCfold(fn any) any {
 	} else {
 		return xaAirOptRebuildFn(fn, alHead(r))
 	}
-}
-
-// H-level DCE & unreachable block pruning
-// Prunes CFG-unreachable blocks and runs reverse-RPO effect-safe DCE on an AIR-H function.
-func xaAirOptHDce(fn any) any {
-	return xaAirOptDceFn(xaAirOptPruneUnreachable(fn))
 }
 
 // Bounded Leaf Inliner at AIR-H
@@ -4979,27 +4924,6 @@ func xaAirOptHTcDevirtFn(fn any, candMap any) any {
 	}
 }
 
-// Devirt every function in the module list before the main inliner runs, preserving list identity when unchanged.
-func xaAirOptHTcDevirtFnsLoop(fns any, orig any, candMap any, acc any, chg any) any {
-	if (fns == nil) {
-		if alTruthy(chg) {
-			return reverse(acc)
-		} else {
-			return orig
-		}
-	} else {
-		fn := alHead(fns)
-		nfn := xaAirOptHTcDevirtFn(fn, candMap)
-		return xaAirOptHTcDevirtFnsLoop(
-			alTail(fns),
-			orig,
-			candMap,
-			alCons(nfn, acc),
-			alOr(chg, func() any { return (!(alEq(nfn, fn))) }),
-		)
-	}
-}
-
 // At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
 // local
 func xaAirOptHInlineFoldOne(fn any) any {
@@ -5324,19 +5248,6 @@ func xaAirOptHKnownCloTargets(funcs any, targets any) any {
 	}
 }
 
-// Apply static dispatch before inlining so newly direct calls can also be spliced.
-func xaAirOptHKnownCloFns(funcs any, targets any, acc any) any {
-	if (funcs == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptHKnownCloFns(
-			alTail(funcs),
-			targets,
-			alCons(xaAirOptHKnownCloFn(alHead(funcs), targets), acc),
-		)
-	}
-}
-
 // Specialize static closures among local AIR-H definitions.
 func xaAirOptHKnownCloLocal(funcs any) any {
 	targets := xaAirOptHKnownCloTargets(funcs, map[any]any{})
@@ -5601,20 +5512,6 @@ func xaAirOptHFnWithLiterals(fn any, literals any) any {
 	} else {
 		return fn
 	}
-}
-
-// Optimizes an isolated function (after `-O2` SROA) without information about the module's data declarations.
-func xaAirOptHFn(fn any) any {
-	return xaAirOptHFnWithLiterals(xaAirOptSroaFn(fn), nil)
-}
-
-// Further AIR-H fact rounds over a CFG that the first round threaded, folded or pruned: a join that lost predecessors
-// gives its parameters the facts of the remaining edge arguments, so type tests that only now became decidable fold,
-// and cfold, pruning and DCE drop their dead tag-dispatch blocks (whose header or field loads on a now statically known
-// kind the AIR verifier rejects). Returns (blocks . changed).
-func xaAirOptHRefold(blocks any, blkidx any) any {
-	r := xaAirOptHRefoldLoop(blocks, blkidx, alWrap((alLen(blocks) + 2)), nil, nil, nil)
-	return alCons(nth(0, r), nth(1, r))
 }
 
 // One refold round (facts, cfold, pruning, DCE), repeated while its cfold turns a `br` into a `jump` (pruning only

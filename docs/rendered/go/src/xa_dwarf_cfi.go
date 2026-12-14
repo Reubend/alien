@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 143 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 142 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -969,11 +969,6 @@ func xaDwcStCsP(st any) any {
 // State `st` with callee-saved bitmask `m` (0..63).
 func xaDwcStWithCsm(st any, m any) any {
 	return ((st & 292733975779082239) | alWrap(alShl((m & 63), 52)))
-}
-
-// State `st` with all callee-saved registers marked saved (`on`) or cleared.
-func xaDwcStWithCs(st any, on any) any {
-	return xaDwcStWithCsm(st, func() any { if alTruthy(on) { return 63 }; return 0 }())
 }
 
 // Weak copy of a state.

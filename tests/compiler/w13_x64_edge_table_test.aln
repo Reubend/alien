@@ -15,6 +15,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -214,7 +215,7 @@
          (rb (sh/exec-cmd (list alien "--file" src "--out-elf" exe) ""))
          (f-b (ck (fx= (vec-ref rb 0) 0) "build hello_pure executable" (vec-ref rb 2)))
          (f-t (if (fx= f-b 0) (check-edge-table irv exe) 0))
-         (st (sh/exec-cmd (list comp "--call" "xa-w13-scaffold-selftest") ""))
+         (st (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-w13-scaffold-selftest") ""))
          (f-s (ck (and (fx= (vec-ref st 0) 0) (s/contains (vec-ref st 1) "t")) "compiler xa-w13-scaffold-selftest"
                 (cat (vec-ref st 1) (vec-ref st 2))))
          (f-e (check-ev-dumps comp irv src work))

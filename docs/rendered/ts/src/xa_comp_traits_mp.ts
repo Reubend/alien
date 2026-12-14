@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 237 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 234 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1272,56 +1272,6 @@ export function xaTrmpChkSuperList(sm: unknown, info: unknown, ctx: unknown): un
   }
 }
 
-/**
- * Tests whether some registered impl target of a trait covers a required tuple structurally (impl variables of
- * the requiring impl are opaque).
- */
-export function xaTrmpCoveredP(req: unknown, ips: unknown): unknown {
-  if ((ips === null)) {
-    return null;
-  } else if (al_truthy(xaTrmpPatsCoverP(head(head(ips)), req))) {
-    return true;
-  } else {
-    return xaTrmpCoveredP(req, tail(ips));
-  }
-}
-
-/** Tests whether a pattern tuple covers a type tuple position by position. */
-export function xaTrmpPatsCoverP(pats: unknown, tys: unknown): unknown {
-  if ((pats === null)) {
-    return al_bool((tys === null));
-  } else if ((tys === null)) {
-    return null;
-  } else if (al_eq(head(head(pats)), sym("v"))) {
-    return xaTrmpPatsCoverP(tail(pats), tail(tys));
-  } else if (al_eq(head(head(pats)), sym("c"))) {
-    return (
-      al_equal(xaTrTyKey(nth(1n, head(pats))), xaTrTyKey(head(tys)))
-        ? xaTrmpPatsCoverP(tail(pats), tail(tys))
-        : null
-    );
-  } else {
-    const ty = head(tys);
-    return (
-      pairp(ty)
-        ? (
-          al_truthy(xaProperListP(ty))
-            ? (
-              al_equal(xaTrTyHead(ty), nth(1n, head(pats)))
-                ? (
-                  al_equal(xaListLen(tail(ty)), xaListLen(tail(tail(head(pats)))))
-                    ? xaTrmpPatsCoverP(tail(pats), tail(tys))
-                    : null
-                )
-                : null
-            )
-            : null
-        )
-        : null
-    );
-  }
-}
-
 /** Parameterized impl records of a Wave-T15 trait, `((patterns ivars tydisp binds comp targets) ...)`. */
 export function xaTrmpPpOf(tlow: unknown, ctx: unknown): unknown {
   const h = xaAvlGet(("pp:" + tlow), ctx);
@@ -1450,11 +1400,6 @@ export function xaTrmpWildP(ty: unknown): unknown {
           )
       )
   );
-}
-
-/** Element of a list of declared types, or nil past its end. */
-export function xaTrmpNthTy(i: unknown, tys: unknown): unknown {
-  return xaNthSafe(i, tys);
 }
 
 /** Declared parameter types of a `((x T) ...)` / `(x ...)` binder list, nil for an untyped one. */

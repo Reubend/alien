@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -568,11 +568,6 @@ pub fn xa_nt_carrier_spec(f: Val) -> Val {
 /// True when a top-level form is a newtype carrier struct.
 pub fn xa_nt_carrier_p(f: Val) -> Val {
     (!xa_nt_carrier_spec(f).is_none())
-}
-
-/// The base type inside a carrier's marker.
-pub fn xa_nt_carrier_base(f: Val) -> Val {
-    nth(1, nth(1, xa_nt_carrier_spec(f)))
 }
 
 /// Validates a carrier's base and field name like the declaration it stands for (its header may be
@@ -1173,11 +1168,6 @@ pub fn xa_nt_code_name(c: Val) -> Val {
 /// Representation class letter of a nominal code.
 pub fn xa_nt_code_cls(c: Val) -> Val {
     (&c[(c.len() - 1)..c.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-}
-
-/// Internal raw type heads of Wave-T21 Pillar A, validated by their arguments.
-pub fn xa_nt_internal_type_head_p(hs: Val) -> Val {
-    xa_str_in(hs, "__xa_ntbase", "__xa_ntu", "__xa_ntb")
 }
 
 /// True for the two internal casts.

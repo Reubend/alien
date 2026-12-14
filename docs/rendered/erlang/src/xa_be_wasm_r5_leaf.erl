@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 103 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 102 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_wasm_r5_media_leaf_rec/1, xa_be_wasm_fn_has_f64_loadx_p/3, xa_be_wasm_f64x2_match_dist/6, xa_be_wasm_emit_f64x2_dist_preloop/4, xa_be_wasm_fill64_rec/1, xa_be_wasm_bulk_rt_overrides/0, xa_be_wasm_r5_png_overrides/0, xa_be_wasm_relocal_freq/3, xa_be_wasm_hoist_blk_suf/1, xa_be_wasm_rslot2_body/2, xa_be_wasm_rslot3_body/3, xa_be_wasm_wslot2_body/2, xa_be_wasm_wslot3_body/3, xa_be_wasm_stub_peep_map_ext/2, xa_be_wasm_peep_rslot_pair/3, xa_be_wasm_peep_wslot_pair/3, xa_be_wasm_peep_wrap_ext/2, xa_be_wasm_pcp_eqz/3, xa_be_wasm_pcp_sink2/6, xa_be_wasm_br_prefer_inv_p/2, xa_be_wasm_emit_br_select/7, xa_be_wasm_scfg_inlif2_try/7, xa_be_wasm_scfg_emit_inlif2/6, xa_be_wasm_wave2_selftest/0]).
+-export([xa_be_wasm_r5_media_leaf_rec/1, xa_be_wasm_fn_has_f64_loadx_p/3, xa_be_wasm_f64x2_match_dist/6, xa_be_wasm_emit_f64x2_dist_preloop/4, xa_be_wasm_fill64_rec/1, xa_be_wasm_bulk_rt_overrides/0, xa_be_wasm_r5_png_overrides/0, xa_be_wasm_relocal_freq/3, xa_be_wasm_hoist_blk_suf/1, xa_be_wasm_rslot2_body/2, xa_be_wasm_rslot3_body/3, xa_be_wasm_wslot2_body/2, xa_be_wasm_wslot3_body/3, xa_be_wasm_stub_peep_map_ext/2, xa_be_wasm_peep_rslot_pair/3, xa_be_wasm_peep_wslot_pair/3, xa_be_wasm_peep_wrap_ext/2, xa_be_wasm_pcp_eqz/3, xa_be_wasm_pcp_sink2/6, xa_be_wasm_br_prefer_inv_p/2, xa_be_wasm_emit_br_select/7, xa_be_wasm_scfg_inlif2_try/7, xa_be_wasm_scfg_emit_inlif2/6]).
 
 %% Emit a 0xFD-prefixed SIMD128 memory instruction with (align, offset) memarg.
 % local
@@ -5187,56 +5187,6 @@ xa_be_wasm_scfg_emit_inlif2(Blks, Bi, Il, Fx, Mc, Acc) ->
             ),
             al_cons(xa_obj_wasm_end(al_car(Rb1)), al_cdr(Rb1))
     end.
-
-%% Unit self-test for Wave-2 Wasm32 passes (positive + hostile-negative: relocal, hoist, wrap-ext, eqz, pairs, sink2).
-xa_be_wasm_wave2_selftest() ->
-    RfFwd = [3, 64, [loc, 32, 2], [loc, 33, 2], 11, [loc, 32, 1], [loc, 33, 1], 11],
-    Rf = xa_be_wasm_relocal_freq(lists:reverse(RfFwd), 1, [126, 126]),
-    HsOk = xa_be_wasm_hoist_blk_suf([2, 64, 32, 0, 4, 64, 32, 1, 33, 5, 12, 1, 11, 32, 1, 33, 5, 11, 11]),
-    HsNeg = xa_be_wasm_hoist_blk_suf([2, 64, 32, 0, 13, 0, 32, 1, 33, 5, 11, 11]),
-    WeOk = xa_be_wasm_peep_wrap_ext([172, 11], nil),
-    WeDef = xa_be_wasm_peep_wrap_ext([172, 167, 11], nil),
-    EqOk = xa_be_wasm_pcp_eqz([13, 0, 12, 1, 11], [0, 0], nil),
-    EqNv = xa_be_wasm_pcp_eqz([13, 0, 12, 1, 11], [2, 0], nil),
-    Sm = al_put(al_put(al_put(al_put(al_put(al_put(#{}, 100, [rpair, 101, 105, -1, -1]), 101, al_cons(rslot, 1)), 102, [wpair, 103, 106, -1, -1]), 103, al_cons(wslot, 1)), r01, 105), w01, 106),
-    RpOk = xa_be_wasm_peep_rslot_pair([rpair, 101, 105, -1, -1], [33, 5, 16, 101, 33, 6, 11], nil),
-    RpAl = xa_be_wasm_peep_rslot_pair([rpair, 101, 105, -1, -1], [33, 5, 16, 101, 33, 5, 11], nil),
-    WpOk = xa_be_wasm_peep_wslot_pair([wpair, 103, 106, -1, -1], [32, 6, 16, 103, 11], nil),
-    Gc = al_put(#{}, 5, 1),
-    S2Ok = xa_be_wasm_pcp_sink2(
-        [[loc, 32, 1]],
-        [[loc, 33, 5], [loc, 32, 2], [loc, 32, 3], [loc, 32, 5], 11],
-        1,
-        Gc,
-        Sm,
-        nil
-    ),
-    S2Al = xa_be_wasm_pcp_sink2(
-        [[loc, 32, 1]],
-        [[loc, 33, 5], [loc, 32, 5], [loc, 32, 3], [loc, 32, 5], 11],
-        1,
-        Gc,
-        Sm,
-        nil
-    ),
-    ((maps:get(2, al_cdr(Rf), nil) =:= 1) andalso
-        (maps:get(1, al_cdr(Rf), nil) =:= 2) andalso
-        (HsOk =:= [2, 64, 32, 0, 4, 64, 12, 1, 11, 11, 32, 1, 33, 5, 11]) andalso
-        (HsNeg =:= [2, 64, 32, 0, 13, 0, 32, 1, 33, 5, 11, 11]) andalso
-        (not (WeOk =:= nil orelse WeOk =:= [])) andalso
-        (al_nth(2, WeOk) =:= [196]) andalso
-        (WeDef =:= nil orelse WeDef =:= []) andalso
-        (not (EqOk =:= nil orelse EqOk =:= [])) andalso
-        (lists:reverse(al_cdr(EqOk)) =:= [13, 1, 12, 0]) andalso
-        (EqNv =:= nil orelse EqNv =:= []) andalso
-        (not (RpOk =:= nil orelse RpOk =:= [])) andalso
-        (lists:reverse(al_cdr(RpOk)) =:= [16, 105, 33, 6, 33, 5]) andalso
-        (RpAl =:= nil orelse RpAl =:= []) andalso
-        (not (WpOk =:= nil orelse WpOk =:= [])) andalso
-        (lists:reverse(al_cdr(WpOk)) =:= [32, 6, 16, 106]) andalso
-        (not (S2Ok =:= nil orelse S2Ok =:= [])) andalso
-        (lists:reverse(al_cdr(S2Ok)) =:= [[loc, 32, 2], [loc, 32, 3], [loc, 32, 1]]) andalso
-        (S2Al =:= nil orelse S2Al =:= [])).
 
 %% Alien semantics helpers
 

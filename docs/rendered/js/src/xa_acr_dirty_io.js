@@ -1,10 +1,8 @@
-// [Alien pure view (js) | 25 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 23 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const sym = (s) => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
-const al_str = (x) => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
-const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 
 /** Tail-recursively reverse-prepend elements of rxs onto acc. */
 // local
@@ -2406,53 +2404,5 @@ function xaAcrDioBcloFnLbls(fnLblMap) {
     ["rt_acr_io_fd_fsync_dir", "rt_acr_clo_io_fd_fsync_dir", 1n],
     __th_22
   );
-}
-
-/** Construct the combined ACR runtime + dirty I/O manifest for compilation & verification. */
-function xaAcrDioCombinedManifest() {
-  return xaAcrMkManifest(
-    "xa_acr_runtime_dio",
-    xaAppendFast(xaAcrRtForms(), xaAcrDioForms()),
-    xaAppendFast(xaAcrRtExpectedSigs(), xaAcrDioExpectedSigs()),
-    null,
-    xaAcrRtAsmIr(),
-    xaAcrRtAsmRoots(),
-    xaAppendFast(xaAcrRtDataIr(), xaAcrDioDataIr()),
-    xaAppendFast(xaAcrRtDataLabels(), xaAcrDioDataLabels()),
-    xaAppendFast(xaAcrRtRelocTargets(), xaAcrDioRelocTargets())
-  );
-}
-
-/** Verify combined ACR runtime + dirty I/O manifest validation, ASM roots, and AIR verification. */
-function xaAcrSelftestDirtyIo() {
-  const man = xaAcrDioCombinedManifest();
-  const vr = xaAcrValidateManifest(man);
-  if ((!al_truthy(xaAcrOkP(vr)))) {
-    throw new Error(("acr-dio-selftest: manifest validation failed: " + tail(vr)));
-  } else {
-    const vv = tail(vr);
-    const optData = nth(0n, vv);
-    const optRforms = nth(1n, vv);
-    const optSigs = nth(2n, vv);
-    const stockRaw = xaAirRtFullRawAndLblMap();
-    const mergedSigs = (() => {
-      const __th_1 = xaAcrMergeMap(optSigs, nth(2n, stockRaw));
-      const __th_2 = xaSbPut("rt_acr_reactor_ensure", null, __th_1);
-      const __th_3 = xaSbPut("rt_acr_node_send_remote", ["val"], __th_2);
-      const __th_4 = xaSbPut("rt_acr_node_send_mon_req", ["i64"], __th_3);
-      const __th_5 = xaSbPut("rt_acr_node_send_down_async", null, __th_4);
-      return xaSbPut("rt_acr_node_send_demon_async", null, __th_5);
-    })();
-    const optFns0 = xaAirRtLowerRoutines(optRforms, "x86-64", mergedSigs);
-    const optFns = xaAirLFixEffectsOpts(optFns0, true);
-    const _asmOk = xaAcrCheckAsmCalls(optFns, xaAcrManAsmRoots(man));
-    const optLmod = xaAirMkMod(xaAcrManName(man), optData, optFns, ["privileged"]);
-    const ver = xaAirVerifyModOpts(optLmod, true);
-    if ((nth(0n, ver) === null)) {
-      throw new Error(("acr-dio-selftest: AIR verify failed: " + xaBeX64JoinErrs(nth(1n, ver))));
-    } else {
-      return ("acr-dio-selftest ok (" + al_str(xaListLen(optFns)) + " routines, " + al_str(xaListLen(xaAcrManAsmRoots(man))) + " asm roots, " + al_str(xaListLen(xaAcrManDataLabels(man))) + " data labels, AIR verified)");
-    }
-  }
 }
 

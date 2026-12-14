@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 219 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -635,17 +635,6 @@ func xaAirR16dsPureOrLoadP(ins any) bool {
 				alEqual(op, "l.trunc") ||
 				alEqual(op, "h.const"))
 		}()))
-}
-
-// local
-func xaAirR16dsNostoreRangeP(iv []any, lo int64, hi int64) bool {
-	if (lo > hi) {
-		return true
-	} else if (!(alTruthy(xaAirR16dsPureOrLoadP(alVecRef(iv, lo))))) {
-		return nil
-	} else {
-		return xaAirR16dsNostoreRangeP(iv, alWrap((lo + 1)), hi)
-	}
 }
 
 // Recursively collect all SSA `var` names referenced anywhere in operand list `as`, descending into
@@ -2735,27 +2724,6 @@ func xaAirR16RefArgs(ref any) any {
 		return xaAirVOpArg2(ref)
 	} else {
 		return nil
-	}
-}
-
-// Direct AIR-L text wrapper for `xa-air-opt-r16-f64-divsqrt-slp-fn` (used by unit tests).
-func xaAirOptR16F64DivsqrtSlpText(txt string) string {
-	pr := xaAirParseStr(txt)
-	if (alHead(pr) == nil) {
-		panic(alTail(pr))
-	} else {
-		m := alTail(pr)
-		fns := xaAirModFuncs(m)
-		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), xaAirR16dsMapFns(fns, nil), xaAirModAttrs(m)))
-	}
-}
-
-// local
-func xaAirR16dsMapFns(fns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirR16dsMapFns(alTail(fns), alCons(xaAirOptR16F64DivsqrtSlpFn(alHead(fns)), acc))
 	}
 }
 
@@ -5643,15 +5611,6 @@ func xaAirR17spRwBlks(blks []any, b int64, nb int64, bi any, fset any, hnm strin
 	}
 }
 
-// local
-func xaAirR17spParamVars(ps any, acc any) any {
-	if (ps == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirR17spParamVars(alTail(ps), alCons([]any{alSym("var"), xaAirVParamName(alHead(ps))}, acc))
-	}
-}
-
 // Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 // local
 func xaAirR17spPreFacts(ps any, sm any, acc any) any {
@@ -6256,7 +6215,15 @@ func xaAirR18alScanCall(caller string, eqm any, p0lv int64, hdrOk any, as any, v
 		} else {
 			anm := func() any { if alEq(xaAirVOpTag(a0), alSym("var")) { return xaAirVOpArg1(a0) }; return "" }()
 			lv0 := func() any { if (alTruthy(hdrOk) && (alLen(anm) > 0)) { return xaAirR9alLenVal(xaAirVValFacts(anm, vt)) }; return -1 }()
-			lv := func() any { if (lv0 >= 0) { return lv0 }; return func() any { if (alTruthy(hdrOk) && (p0lv >= 0) && alHas(eqm, anm)) { return p0lv }; return -1 }() }()
+			lv := func() any {
+				if (lv0 >= 0) {
+					return lv0
+				} else if (alTruthy(hdrOk) && (p0lv >= 0) && alHas(eqm, anm)) {
+					return p0lv
+				} else {
+					return -1
+				}
+			}()
 			return xaAirR9alMerge(accM, cnm, lv)
 		}
 	}
@@ -7432,9 +7399,11 @@ func xaAirOptR18RangeFoldFn(fn any) any {
 			if (!(alTruthy(nth(2, r)))) {
 				return fn
 			} else {
-				b1 := xaAirOptApplySubstBlks(nth(0, r), 0, nb, nth(1, r), nil)
-				nf := xaAirOptRebuildFn(fn, b1)
-				return xaAirOptLCfgDce(xaAirOptLFnCore(nf))
+				__th_1 := nil
+				__th_2 := xaAirOptApplySubstBlks(nth(0, r), 0, nb, nth(1, r), __th_1)
+				__th_3 := xaAirOptRebuildFn(fn, __th_2)
+				__th_4 := xaAirOptLFnCore(__th_3)
+				return xaAirOptLCfgDce(__th_4)
 			}
 		}
 	}
@@ -7644,40 +7613,6 @@ func xaAirOptR18AlgSelFn(fn any) any {
 		} else {
 			return xaAirOptLFnCore(xaAirOptRebuildFn(fn, alHead(r)))
 		}
-	}
-}
-
-// Direct AIR-L text wrapper for `xa-air-opt-r18-post-r10-len-data` (tags functions `mod-local` like `xa-air-r7m-dead-ptw-text`).
-func xaAirOptR18PropLenText(txt string) string {
-	pr := xaAirParseStr(txt)
-	if (alHead(pr) == nil) {
-		panic(alTail(pr))
-	} else {
-		m := alTail(pr)
-		fns := xaAirR7mTagMl(xaAirModFuncs(m), nil)
-		out := xaAirOptR18PostR10LenData(fns, xaAirModData(m))
-		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), out, xaAirModAttrs(m)))
-	}
-}
-
-// Direct AIR-L text wrapper for `xa-air-opt-r17-post-mod-fn` (used by R17/R18 unit tests).
-func xaAirOptR17PostModText(txt string) string {
-	pr := xaAirParseStr(txt)
-	if (alHead(pr) == nil) {
-		panic(alTail(pr))
-	} else {
-		m := alTail(pr)
-		fns := xaAirModFuncs(m)
-		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), xaAirR17MapFns(fns, nil), xaAirModAttrs(m)))
-	}
-}
-
-// local
-func xaAirR17MapFns(fns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirR17MapFns(alTail(fns), alCons(xaAirOptR17PostModFn(alHead(fns)), acc))
 	}
 }
 

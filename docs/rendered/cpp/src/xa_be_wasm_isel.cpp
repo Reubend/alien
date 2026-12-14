@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2438,16 +2438,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     const auto r1 = xa_be_wasm_op(vop, xa_be_wasm_mem_vt(mty), nullptr, fx, al_tail(r0), al_head(r0));
     return al_cons(xa_be_wasm_store_ty_o(mty, xa_be_wasm_moff(off), al_head(r1)), al_tail(r1));
   }
-}
-
-/// Lower l.loadx: (type T) base idx scale off (delegates to outlined `x8`/`x4` stubs when available).
-[[nodiscard]] AlVal xa_be_wasm_emit_loadx(auto ins, auto fx, auto mc, auto acc) {
-  return xa_be_wasm_emit_loadx_diet(ins, fx, mc, acc);
-}
-
-/// Lower l.storex: (type T) base idx scale off val (delegates to outlined `x8`/`x4` stubs when available).
-[[nodiscard]] AlVal xa_be_wasm_emit_storex(auto ins, auto fx, auto mc, auto acc) {
-  return xa_be_wasm_emit_storex_diet(ins, fx, mc, acc);
 }
 
 /// Lower l.store.wb obj off v: single `rt_rem_slot` call (performs the store and records 2-gen/arena barriers).

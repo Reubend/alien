@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 190 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 185 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -163,11 +163,6 @@ func alPut(m any, k, v any) any {
 	return m
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
-
-// Keep the scaffolding readiness query until all SIMD128 lowering has moved to this shard.
-func xaBeWasmVecReadyP() any {
-	return nil
-}
 
 // Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation.
 // local
@@ -398,86 +393,6 @@ func xaBeWasmEmitVsdot(ins any, fx any, mc any, acc any) any {
 		)
 		return alCons(xaBeWasmSet(d0, 123, fx, xaObjWasmSimd(174, xaObjWasmSimd(174, od))), alTail(r0))
 	}
-}
-
-// Lower one zero-argument AIR-L SIMD test body with the ordinary function encoder and memory-check stub.
-func xaBeWasmSdotFixtureBytes(src any) any {
-	parsed := xaAirParseStr(src)
-	m := func() any { if alTruthy(xaAirErrP(parsed)) { return func() any { panic(alTail(parsed)) }() }; return alTail(parsed) }()
-	ok := xaAirVerifyModOpts(m, true)
-	fns := func() any { if alTruthy(alHead(ok)) { return xaAirModFuncs(m) }; return func() any { panic(xaAirDrvJoinErrs(nth(1, ok), "")) }() }()
-	infos := alPut(alPut(alPut(map[any]any{}, "rt_wasm_oob_trap", []any{0}), "rt_wasm_stack_trap", []any{0}), "__wasm_chk16_off", []any{2})
-	mc := alPut(alPut(map[any]any{}, "nogc", map[any]any{}), "fns", infos)
-	chk := nth(1, xaBeWasmStubBody("__wasm_chk16_off", mc))
-	return xaObjWasmEmit(
-		[]any{
-			alCons(alSym("types"), []any{[]any{nil, []any{126}}, []any{nil, nil}, []any{[]any{126, 126}, []any{127}}}),
-			alCons(alSym("imports"), []any{[]any{"host", "trap", 1}, []any{"host", "unused", 1}}),
-			alCons(alSym("funcs"), []any{[]any{2, nil, reverse(chk)}, xaBeWasmSimdFn(alHead(fns), 0, 0, mc)}),
-			alCons(alSym("memory"), []any{19, 19}),
-			alCons(alSym("globals"), xaBeWasmGlobals(1245184, 0, 0, mc)),
-			alCons(alSym("exports"), []any{[]any{"check", 0, 3}, []any{"memory", 2, 0}}),
-		},
-	)
-}
-
-// Use the production shaker and emitter for raw SIMD tests that require exact runtime fallbacks.
-// local
-// !caps: (!io !fs-ro !exec !try !jit)
-func xaBeWasmFpxFixtureBytes(src any) any {
-	parsed := xaAirParseStr(src)
-	raw := func() any { if alTruthy(xaAirErrP(parsed)) { return func() any { panic(alTail(parsed)) }() }; return alTail(parsed) }()
-	verified := xaAirM4bRequireVerified(xaAirVerifyModOpts(raw, true))
-	td := xaTgtLookup("wasm32-unknown-unknown")
-	p := xaObjPrepLmod(
-		[]any{
-			[]any{alSym("extern-c"), alSym("dummy"), "dummy", nil, alSym("->"), alSym("i64")},
-			[]any{alSym("def"), alSym("noop"), nil, alSym("!ffi"), []any{alSym("dummy")}},
-		},
-		td,
-		nil,
-		"",
-		nil,
-		nil,
-		"all",
-		true,
-		nil,
-		nil,
-		nil,
-		nil,
-	)
-	prepared := nth(1, p)
-	m := xaAirMkMod(
-		"fixture",
-		xaAirModData(prepared),
-		xaAppendFast(xaAirModFuncs(raw), xaAirModFuncs(prepared)),
-		alCons("privileged", xaAirModAttrs(prepared)),
-	)
-	return xaBeWasmCompileMod(
-		nth(0, p),
-		m,
-		nth(2, p),
-		nth(3, p),
-		nth(4, p),
-		nil,
-		"",
-		nil,
-		nth(6, p),
-		td,
-		65536,
-	)
-}
-
-// Write the signed-dot encoding fixture or a full-runtime FP regression fixture.
-// !caps: (!io !fs !exec !try !jit)
-func xaBeWasmSdotFixtureCli() any {
-	args := xaObjCliAfterDd(sysArgv())
-	src := readFile(alHead(args))
-	xaObjWriteFile(
-		nth(1, args),
-		func() any { if alTruthy(nth(2, args)) { return xaBeWasmFpxFixtureBytes(src) }; return xaBeWasmSdotFixtureBytes(src) }(),
-	)
-	return 0
 }
 
 // Resolve and validate wasm32 linear-memory limits and import mode, returning `(list init-pages max-pages import-p)`.
@@ -4252,9 +4167,11 @@ func xaBeWasmFoldMul2k1Fn(fn any) any {
 		n := alLen(insts)
 		uc := alTail(xaBeLeafUtScanInsts(insts, 0, n, map[any]any{}, map[any]any{}))
 		ni := xaAirListToVec(xaBeWasmFoldMul2k1Insts(insts, 0, n, map[any]any{}, uc, nil))
-		nblk := xaAirMkBlk(0, xaAirBlkName(blk), xaAirBlkParams(blk), ni, xaAirBlkTerm(blk), xaAirBlkAttrs(blk))
-		nblks := xaAirListToVec([]any{nblk})
-		return xaAirOptDceFn(xaAirOptRebuildFn(fn, nblks))
+		__th_1 := xaAirMkBlk(0, xaAirBlkName(blk), xaAirBlkParams(blk), ni, xaAirBlkTerm(blk), xaAirBlkAttrs(blk))
+		__th_2 := []any{__th_1}
+		__th_3 := xaAirListToVec(__th_2)
+		__th_4 := xaAirOptRebuildFn(fn, __th_3)
+		return xaAirOptDceFn(__th_4)
 	}
 }
 
@@ -4482,12 +4399,6 @@ func xaBeWasmLeafI64OrK(ps any, i any, seen any, kloc any, acc any) any {
 			return xaBeWasmLeafI64OrK(alTail(ps), alWrap((i + 1)), seen, kloc, acc)
 		}
 	}
-}
-
-// Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params onto `acc`; returns `(cons has-chk acc)`.
-// local
-func xaBeWasmLeafI64Or(ps any, i any, seen any, acc any) any {
-	return xaBeWasmLeafI64OrK(ps, i, seen, -1, acc)
 }
 
 // local

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 228 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -9865,10 +9865,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       );
     }
   }
-}
-
-[[nodiscard]] AlVal xa_air_r6m_rounds(auto fns, auto ptw_m, auto lp_m, auto dead_m, int64_t rem) {
-  return xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, AlMap{}, rem);
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

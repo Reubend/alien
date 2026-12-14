@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 230 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 227 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1171,11 +1171,6 @@ function xaBeA64PeepPostLoopEx(xs: unknown, refM: unknown, flagM: unknown, backM
       return xaBeA64PeepPostLoopEx(rest, refM, flagM, backM, x16OkP, xaBeA64PeepPostCpStep(ins, copyM), cons(ins, acc), chg);
     }
   }
-}
-
-/** Backward-compatible wrapper around `xa-be-a64-peep-post-loop-ex`. */
-export function xaBeA64PeepPostLoop(xs: unknown, flagM: unknown, acc: unknown): unknown {
-  return tail(xaBeA64PeepPostLoopEx(xs, null, flagM, new Map(), null, null, acc, null));
 }
 
 /** True when `xs` holds any late branch, compare, bit-test, `adds`/`subs`, `mul-add`, or shift-ALU opportunity. */
@@ -3520,17 +3515,6 @@ export function xaBeA64EvBrInP(iv: unknown, s: unknown, e: unknown): unknown {
   }
 }
 
-/** First index of iv[s, e) with opcode `op`, or -1. */
-export function xaBeA64OwnOpIn(iv: unknown, op: unknown, s: unknown, e: unknown): unknown {
-  if ((s >= e)) {
-    return -1n;
-  } else if (al_eq(head(al_at(iv, s)), op)) {
-    return s;
-  } else {
-    return xaBeA64OwnOpIn(iv, op, al_wrap((s + 1n)), e);
-  }
-}
-
 /**
  * Owners `ds` (marked by xa-be-a64-ev-mark-dups) with each duplicate extended over the unowned branches right after
  * it (`ms`: the owners before marking; no label between: the branches a pass appended to its copy), on `acc` (`pd`: the
@@ -4071,17 +4055,6 @@ export function xaBeA64EvSameRun(dv: unknown, j: unknown, n: unknown, o: unknown
     return j;
   } else {
     return xaBeA64EvSameRun(dv, al_wrap((j + 1n)), n, o);
-  }
-}
-
-/** Owner in `bv` of the nearest non-label instruction from `j` stepping by `d` (-1 or 1), or nil past either end. */
-export function xaBeA64EvNonlblOwner(iv: unknown, bv: unknown, j: unknown, d: unknown): unknown {
-  if (((j < 0n) || (j >= al_len(bv)))) {
-    return null;
-  } else if (al_eq(head(al_at(iv, j)), sym("lbl"))) {
-    return xaBeA64EvNonlblOwner(iv, bv, al_wrap((j + d)), d);
-  } else {
-    return al_at(bv, j);
   }
 }
 

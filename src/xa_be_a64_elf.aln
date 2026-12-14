@@ -32,21 +32,6 @@
              (fxor m0 (fxor 536346624 (if (pairp v) (car v) v)))))
           (t 536870911))))))
 
-;; Perform one backward sweep over `rev-blks` updating `lin-m`, returning `(changed-p . lin-m)`.
-(def xa-be-a64-peep-live-sweep (rev-blks lbl-m lin-m trap-live call-use-m changed)
-  (if (null rev-blks)
-    (cons changed lin-m)
-    (let* ((blk (car rev-blks))
-           (bid (nth 0 blk))
-           (bu (nth 2 blk))
-           (bd (nth 3 blk))
-           (lout (xa-be-a64-peep-blk-live-out (nth 4 blk) (nth 5 blk) (nth 6 blk) (fx+ bid 1) lbl-m lin-m trap-live call-use-m))
-           (nlin (fxor (fxand lout (fxxor 536870911 bd)) bu))
-           (old (get lin-m bid)))
-      (if (and (not (null old)) (fx= old nlin))
-        (xa-be-a64-peep-live-sweep (cdr rev-blks) lbl-m lin-m trap-live call-use-m changed)
-        (xa-be-a64-peep-live-sweep (cdr rev-blks) lbl-m (put lin-m bid nlin) trap-live call-use-m t)))))
-
 ;; Populate `lin-m` with conservative `ALL29` for every block when fixed-point iteration hits its cap.
 (def xa-be-a64-peep-live-all29 (rev-blks lin-m)
   (if (null rev-blks)
@@ -1090,10 +1075,6 @@
               (rblks1 (if ladr-p rev-blks (xa-be-a64-peep-sink-movz rev-blks lbl-m lin-m bl-use trap-live call-use-m))))
          (xa-be-a64-peep-bwd-all rblks1 lbl-m lin-m bl-use trap-live call-use-m flag-m nil))))))
 
-;; Legacy wrapper for `xa-be-a64-peep-dce-retarget-ex` (`raw-mv-p = nil`).
-(def xa-be-a64-peep-dce-retarget (ir flag-m call-use-m)
-  (xa-be-a64-peep-dce-retarget-ex ir flag-m call-use-m nil))
-
 ;; Fast pre-scan for `[x28+224]` MV-marker CFG pass: returns `(cons has-clr-p x28-escaped-p)`.
 (def xa-be-a64-mv-prescan (xs has-clr)
   (if (null xs)
@@ -1167,65 +1148,12 @@
       ((stp-off stp-d-off stp-q-off) (not (equal (nth 3 ins) 29)))
       (else nil))))
 
-;; Step forward `mvclr` boolean across one block's forward instructions, returning `(cons mvclr-out new-fwd-insns)`.
-(def xa-be-a64-mv-fwd-blk (insns mv sv-m rewrite-p acc)
-  (if (null insns)
-    (cons mv (if rewrite-p (reverse acc) nil))
-    (let* ((ins (car insns))
-           (op (car ins)))
-      (cond
-        ((and (eq op 'str-x) (equal (nth 1 ins) 31) (equal (nth 2 ins) 28) (equal (nth 3 ins) 224))
-         (if (and rewrite-p mv)
-           (xa-be-a64-mv-fwd-blk (cdr insns) t sv-m rewrite-p acc)
-           (xa-be-a64-mv-fwd-blk (cdr insns) t sv-m rewrite-p (if rewrite-p (cons ins acc) acc))))
-        ((eq op 'bl)
-         (let* ((tgt (nth 1 ins))
-                (mv1 (or (xa-be-a64-peep-rt-sv-p tgt)
-                         (and (not (null sv-m)) (not (eq sv-m t)) (has sv-m tgt)))))
-           (xa-be-a64-mv-fwd-blk (cdr insns) mv1 sv-m rewrite-p (if rewrite-p (cons ins acc) acc))))
-        ((or (eq op 'blr) (eq op 'svc) (xa-be-a64-mv-nonfp-store-p ins))
-         (xa-be-a64-mv-fwd-blk (cdr insns) nil sv-m rewrite-p (if rewrite-p (cons ins acc) acc)))
-        (t
-         (xa-be-a64-mv-fwd-blk (cdr insns) mv sv-m rewrite-p (if rewrite-p (cons ins acc) acc)))))))
-
 ;; Check whether any leading `(lbl ...)` of `fwd` is marked in `bad-m`.
 (def xa-be-a64-mv-leading-bad-p (fwd bad-m)
   (cond
     ((or (null fwd) (not (eq (car (car fwd)) 'lbl))) nil)
     ((has bad-m (nth 1 (car fwd))) t)
     (t (xa-be-a64-mv-leading-bad-p (cdr fwd) bad-m))))
-
-;; Build predecessor list map `bid -> (list pred-bid ...)` and conservative `no-opt-in` set for forward `mvclr` meet.
-(def xa-be-a64-mv-build-preds (blks lbl-m bad-m preds-m bad-bids)
-  (if (null blks)
-    (cons preds-m bad-bids)
-    (let* ((blk (car blks))
-           (bid (nth 0 blk))
-           (fwd (nth 1 blk))
-           (succs (nth 2 blk))
-           (ft-p (nth 3 blk))
-           (bb0 (if (or (fx= bid 0) (xa-be-a64-mv-leading-bad-p fwd bad-m))
-                  (put bad-bids bid t)
-                  bad-bids))
-           (pm1 (if ft-p
-                  (let ((nb (fx+ bid 1)))
-                    (put preds-m nb (cons bid (get preds-m nb))))
-                  preds-m))
-           (pm2 (if (pairp succs)
-                  (let ((tbid (get lbl-m (car succs))))
-                    (if (null tbid) pm1 (put pm1 tbid (cons bid (get pm1 tbid)))))
-                  pm1)))
-      (xa-be-a64-mv-build-preds (cdr blks) lbl-m bad-m pm2 bb0))))
-
-;; Compute forward block transfer summaries `(kill-p . gen-p)` for every block in `blks`.
-(def xa-be-a64-mv-fwd-sum (blks sv-m acc)
-  (if (null blks)
-    (reverse acc)
-    (let* ((blk (car blks))
-           (r0 (car (xa-be-a64-mv-fwd-blk (nth 1 blk) nil sv-m nil nil)))
-           (r1 (car (xa-be-a64-mv-fwd-blk (nth 1 blk) t sv-m nil nil))))
-      ;; `out(in) = (if in r1 r0)`
-      (xa-be-a64-mv-fwd-sum (cdr blks) sv-m (cons (list (nth 0 blk) r0 r1) acc)))))
 
 ;; Check whether all predecessors of `bid` currently have `out[pred] == t`.
 (def xa-be-a64-mv-all-preds-t-p (ps out-m)
@@ -1268,16 +1196,6 @@
       (if (not (nth 0 r))
         (nth 1 r)
         (xa-be-a64-mv-fwd-solve sums preds-m bad-bids (nth 1 r) (nth 2 r) (fx- iters 1))))))
-
-;; Rewrite all blocks using solved forward `mvclr` `in-m` to drop redundant `(str-x 31 28 224)`.
-(def xa-be-a64-mv-fwd-rewrite (blks in-m sv-m acc)
-  (if (null blks)
-    (reverse acc)
-    (let* ((blk (car blks))
-           (bid (nth 0 blk))
-           (res (xa-be-a64-mv-fwd-blk (nth 1 blk) (not (null (get in-m bid))) sv-m t nil))
-           (nblk (list bid (cdr res) (nth 2 blk) (nth 3 blk) (nth 4 blk))))
-      (xa-be-a64-mv-fwd-rewrite (cdr blks) in-m sv-m (cons nblk acc)))))
 
 ;; Backward `[x28+224]` liveness transfer across one reversed instruction list; drops dead `(str-x 31 28 224)` when `rewrite-p`.
 (def xa-be-a64-mv-bwd-blk (rev-insns live sv-m rewrite-p out)
@@ -1334,43 +1252,6 @@
                ((not (null tbid)) (or ft-live (xa-be-a64-mv-lin-p lin-m tbid)))
                ((xa-be-a64-peep-noreturn-trap-p (car succs)) ft-live)
                (t t)))))))))
-
-;; One backward sweep updating `[x28+224]` liveness `lin-m`, returning `(cons changed-p lin-m)`.
-(def xa-be-a64-mv-bwd-sweep (rev-blks lbl-m lin-m sv-m chg)
-  (if (null rev-blks)
-    (cons chg lin-m)
-    (let* ((blk (car rev-blks))
-           (bid (nth 0 blk))
-           (lout (xa-be-a64-mv-bwd-lout blk lbl-m lin-m))
-           (nlin (car (xa-be-a64-mv-bwd-blk (reverse (nth 1 blk)) lout sv-m nil nil)))
-           (old (not (null (get lin-m bid)))))
-      (if (eq old nlin)
-        (xa-be-a64-mv-bwd-sweep (cdr rev-blks) lbl-m lin-m sv-m chg)
-        (xa-be-a64-mv-bwd-sweep (cdr rev-blks) lbl-m (put lin-m bid nlin) sv-m t)))))
-
-;; Solve backward `[x28+224]` liveness fixpoint (at most `iters` sweeps, falling back safely to nil -> all-live).
-(def xa-be-a64-mv-bwd-solve (rev-blks lbl-m lin-m sv-m iters)
-  (if (fx<= iters 0)
-    nil
-    (let ((r (xa-be-a64-mv-bwd-sweep rev-blks lbl-m lin-m sv-m nil)))
-      (if (not (car r))
-        (cdr r)
-        (xa-be-a64-mv-bwd-solve rev-blks lbl-m (cdr r) sv-m (fx- iters 1))))))
-
-;; Rewrite all blocks backward dropping dead `(str-x 31 28 224)` and flatten back into one forward IR list.
-(def xa-be-a64-mv-bwd-emit (rev-blks lbl-m lin-m sv-m acc)
-  (if (null rev-blks)
-    acc
-    (let* ((blk (car rev-blks))
-           (lout (xa-be-a64-mv-bwd-lout blk lbl-m lin-m))
-           (res (xa-be-a64-mv-bwd-blk (reverse (nth 1 blk)) lout sv-m t nil)))
-      (xa-be-a64-mv-bwd-emit (cdr rev-blks) lbl-m lin-m sv-m (xa-append-fast (cdr res) acc)))))
-
-;; Flatten reversed block list back to forward IR without deleting any instructions (fallback on non-convergence).
-(def xa-be-a64-mv-flatten-blks (rev-blks acc)
-  (if (null rev-blks)
-    acc
-    (xa-be-a64-mv-flatten-blks (cdr rev-blks) (xa-append-fast (nth 1 (car rev-blks)) acc))))
 
 ;; Single-pass split for MV-clear CFG analysis storing reversed per-block instructions to avoid repeated `reverse`.
 ;; Each block is `(bid rev-insns succ-lbls ft-p term-kind)`.
@@ -1946,30 +1827,6 @@
            (flag-m2 (nth 1 (xa-be-a64-peep-label-info-ex ir2d (map) (map) (map) (map) (map))))
            (ir3 (xa-be-a64-peep-dce-retarget-ex ir2d flag-m2 call-use-m raw-mv-p)))
       (xa-be-a64-peep-mvclr-opt ir3 sv-m))))
-
-;; Run loop layout, jump-threading, label stripping, forward edge/const/tag/range peephole (with optional `sv-m`),
-;; unreachable-block stripping, global 29-bit liveness DCE/retarget/fusion/movz-sinking, and CFG `[x28+224]` MV-clear DSE.
-;; When `raw-mv-p` is true, suppresses single-GPR `ret1-m` folds and preserves `x1..x7` at every `(ret)`.
-(def xa-be-a64-peephole-core-sv-ex (ir-list safe-slot-min has-jtbl-p call-use-m sv-m raw-mv-p)
-  (xa-be-a64-peephole-core-sv-bp ir-list safe-slot-min has-jtbl-p call-use-m sv-m raw-mv-p nil))
-
-;; Legacy wrapper for `xa-be-a64-peephole-core-sv-ex` (`raw-mv-p = nil`).
-(def xa-be-a64-peephole-core-sv (ir-list safe-slot-min has-jtbl-p call-use-m sv-m)
-  (xa-be-a64-peephole-core-sv-ex ir-list safe-slot-min has-jtbl-p call-use-m sv-m nil))
-
-;; Run jump-threading, label stripping, local peephole, and global 29-bit liveness DCE/retarget/fusion (without final LDP/STP pairing).
-(def xa-be-a64-peephole-core (ir-list safe-slot-min has-jtbl-p call-use-m)
-  (xa-be-a64-peephole-core-sv ir-list safe-slot-min has-jtbl-p call-use-m nil))
-
-;; Run jump-threading, label stripping, local peephole, global 29-bit liveness DCE/retarget/fusion, and LDP/STP pairing.
-(def xa-be-a64-peephole-ex (ir-list safe-slot-min has-jtbl-p)
-  (if (null ir-list)
-    ir-list
-    (xa-be-a64-peep-pair-ldst (xa-be-a64-peephole-core ir-list safe-slot-min has-jtbl-p nil) nil)))
-
-;; Run the O(n) local AArch64 IR peephole optimizer before assembly.
-(def xa-be-a64-peephole (ir-list)
-  (xa-be-a64-peephole-ex ir-list -1000000000 t))
 
 ;; Streaming & packed AArch64 assembler (fn-local ltbl, *-far external widening, NOP=0xd503201f)
 ;; Initialize a streaming per-function packed AArch64 assembler state `(pos gtbl acc rels widx sdefs)`.
@@ -2657,10 +2514,6 @@
          (tot-bytes (+ data-off data-sz)))
     (vec (cons tot-bytes (reverse r5)) tbl3 code-end data-off data-sz dmemsz jit-note-p data-vaddr)))
 
-;; Link parallel-assembled AArch64 packed chunks into a static ELF64 image, optionally with the AIR JIT note.
-(def xa-be-a64-par-merge-packed-opts (code-chunks data-forms bss-size jit-note-p)
-  (xa-be-a64-par-merge-packed-bss code-chunks data-forms bss-size jit-note-p 0 nil))
-
 ;; Split allowlisted zero-fill buffers (runtime tables and `xa_qs_cells`) out of both runtime and user data.
 (def- xa-be-a64-link-split-data (rt-data user-data)
   (let* ((rs (xa-rt-bss-split rt-data 'lbl 'zeros))
@@ -2682,83 +2535,6 @@
 (def xa-be-a64-link-runtime-parts (code-chunks rt-data user-data jit-note-p)
   (let ((sp (xa-be-a64-link-split-data rt-data user-data)))
     (xa-be-a64-par-merge-packed-parts code-chunks (nth 0 sp) 0 jit-note-p (nth 1 sp) (nth 2 sp))))
-
-;; Apply the same runtime-buffer layout to ACR, leaving its extra data untouched.
-(def xa-be-a64-link-acr-packed (code-chunks rt-data acr-and-user-data)
-  (xa-be-a64-link-runtime-packed code-chunks rt-data acr-and-user-data nil))
-
-;; Link parallel-assembled AArch64 packed code chunks, data forms, and BSS into a plain 2-PHDR static ELF64 image.
-(def xa-be-a64-par-merge-packed (code-chunks data-forms bss-size)
-  (xa-be-a64-par-merge-packed-opts code-chunks data-forms bss-size nil))
-
-;; Single-segment compatibility wrapper (for origin/arm64-style form lists)
-;; Translate raw AArch64 mnemonic aliases (`label`, `adr`, `ldr`, `add`, etc.) to internal IR forms.
-(def xa-be-a64-norm-raw-form (f)
-  (let ((op (car f)))
-    (case op
-      (label (list 'lbl (nth 1 f)))
-      (adr (list 'adr-lbl (nth 1 f) (nth 2 f)))
-      (adr-far (list 'adr-lbl (nth 1 f) (nth 2 f)))
-      (u64-address (list 'u64-lbl (nth 1 f) (nth 2 f)))
-      (cmp (list 'cmp-r (nth 1 f) (nth 2 f)))
-      (add (list 'add-r (nth 1 f) (nth 2 f) (nth 3 f)))
-      (adds (list 'adds-r (nth 1 f) (nth 2 f) (nth 3 f)))
-      (sub (list 'sub-r (nth 1 f) (nth 2 f) (nth 3 f)))
-      (and (list 'and-r (nth 1 f) (nth 2 f) (nth 3 f)))
-      (orr (list 'orr-r (nth 1 f) (nth 2 f) (nth 3 f)))
-      (eor (list 'eor-r (nth 1 f) (nth 2 f) (nth 3 f)))
-      (ldr (list 'ldr-x (nth 1 f) (nth 2 f) (nth 3 f)))
-      (str (list 'str-x (nth 1 f) (nth 2 f) (nth 3 f)))
-      (ldrb (list 'ldr-b (nth 1 f) (nth 2 f) (nth 3 f)))
-      (strb (list 'str-b (nth 1 f) (nth 2 f) (nth 3 f)))
-      (movz (list 'movz (nth 1 f) (nth 2 f) 0))
-      (movk (list 'movk (nth 1 f) (nth 2 f) (/ (nth 3 f) 16)))
-      (else f))))
-
-;; Normalize a list of raw AArch64 assembly forms.
-(def xa-be-a64-norm-raw-forms (fs acc)
-  (if (null fs)
-    (reverse acc)
-    (xa-be-a64-norm-raw-forms (cdr fs) (cons (xa-be-a64-norm-raw-form (car fs)) acc))))
-
-;; Emit a minimal single-segment (RX) Linux AArch64 ELF64 binary from raw assembly forms (compatibility/tests).
-(def xa-be-a64-emit-raw-elf (forms)
-  (xa-be-a64-emit-raw-elf-nfs (xa-be-a64-norm-raw-forms forms nil)))
-
-;; Emit the single-segment raw ELF of already-normalized (internal-mnemonic) forms.
-(def xa-be-a64-emit-raw-elf-nfs (nfs)
-  (let* ((vbase 4194304)
-         (code-off 120)
-         (cinfo (xa-be-a64-layout-code-fixpoint nfs code-off vbase))
-         (sz (nth 0 cinfo))
-         (lbls (nth 1 cinfo))
-         (wforms (nth 2 cinfo))
-         (entry (xa-be-a64-lookup-lbl "_start" lbls t)))
-    (->> nil
-      (xa-be-a64-push-ehdr entry 1)
-      (xa-be-a64-push-phdr 5 0 vbase sz sz 65536)
-      (xa-be-a64-encode-loop wforms code-off vbase lbls)
-      reverse
-      (cons sz))))
-
-;; Test support for tests/run_air_m5a_selftest.aln: compile the privileged `(air-module ...)` form that heads `forms`
-;; (full RA, or the fast RA after a leading `(fast-ra)` form) and emit a raw ELF of the remaining raw driver forms
-;; (which define `_start`) followed by the compiled code, which skips the raw-form normalization (its
-;; `movz`/`movk` operands are already internal) and the module data records (f64 constant pools). Raises on a parse or
-;; compile error.
-(def xa-be-a64-emit-air-raw-elf (forms)
-  (let* ((fast-p (equal (car forms) (list 'fast-ra)))
-         (fs (if fast-p (cdr forms) forms))
-         (pr (xa-air-parse-mod (car fs)))
-         (cr (if (car pr)
-               (xa-be-a64-compile-mod-opts (cdr pr) (map) (xa-cmod-new) fast-p t)
-               (xa-air-err (cat "parse: " (str (cdr pr)))))))
-    (if (xa-air-err-p cr)
-      (error (cat "xa-be-a64-emit-air-raw-elf: " (str (cdr cr))))
-      (xa-be-a64-emit-raw-elf-nfs
-        (xa-append-fast (xa-be-a64-norm-raw-forms (cdr fs) nil)
-          (xa-append-fast (xa-be-a64-neon-cat-irs (nth 0 (cdr cr)) nil)
-            (xa-be-a64-x86data-to-a64-loop (reverse (xa-cmod-xcmdata (nth 1 (cdr cr)))) nil)))))))
 
 ;; Count `(cons all-refs uncond-b-refs)` per label across an AArch64 IR list (including inline data label refs).
 (def- xa-be-a64-rot-count-refs (xs all-m b-m)

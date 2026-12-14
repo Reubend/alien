@@ -1,41 +1,6 @@
-% [Alien pure view (erlang) | 163 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 152 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_blk_has_fp_get_p/3, xa_be_a64_fn_has_jtbl_or_fp_p/5, xa_be_a64_ins_fp_below_p/2, xa_be_a64_ir_uses_fp_below_p/2, xa_be_a64_patch_prologue_sub_sp/5, xa_be_a64_trim_frame/2, xa_be_a64_call_use_put/3, xa_be_a64_count_gpr_args_fast/3, xa_be_a64_args_gpr_mask/2, xa_be_a64_scan_blk_all/10, xa_be_a64_scan_fn_all/11, xa_be_a64_dss_scan/5, xa_be_a64_dss_any_dead_p/2, xa_be_a64_dss_filter/5, xa_be_a64_dead_slot_stores/4, xa_be_a64_rcs_build_saved/4, xa_be_a64_rcs_known_op_p/1, xa_be_a64_rcs_check/3, xa_be_a64_rcs_mask_sr/3, xa_be_a64_rcs_split_blks_ex/12, xa_be_a64_rcs_split_blks/11, xa_be_a64_rcs_blk_live_out/8, xa_be_a64_rcs_live_sweep/6, xa_be_a64_rcs_live_solve/6, xa_be_a64_rcs_ban_entry_live/3, xa_be_a64_rcs_upd_interf/7, xa_be_a64_rcs_interf_blk/5, xa_be_a64_rcs_interf_blks/7, xa_be_a64_rcs_pick_free/2, xa_be_a64_rcs_assign/5, xa_be_a64_rcs_r/2, xa_be_a64_rcs_subst_ins/2, xa_be_a64_rcs_rewrite/4, xa_be_a64_rcs_uses_fp_sp_lr_p/1, xa_be_a64_rcs_skip_subsp/1, xa_be_a64_rcs_can_strip_frame_p/2, xa_be_a64_rcs_strip_frame/3, xa_be_a64_tc_ovf_leaf_fwd/1, xa_be_a64_strip_sv_nomv/2, xa_air_fn_no_sv_clear_p/1, xa_be_x64_strip_sv_nomv/2, xa_air_ipa_mark_sv_nomv/1, xa_be_a64_remap_callee_saved_ex/6, xa_be_a64_remap_callee_saved/5, xa_be_a64_sw_nil_quad_p/1, xa_be_a64_sw_x16_pro_store_p/1, xa_be_a64_sw_take_nil_quads/2, xa_be_a64_sw_split_pro/8, xa_be_a64_sw_pure_info/1, xa_be_a64_sw_in_fn_lbl_p/1, xa_be_a64_sw_br_info/1, xa_be_a64_sw_map_src/3, xa_be_a64_sw_subst_r6/4, xa_be_a64_sw_cs_reads_ok_r6/4, xa_be_a64_sw_cs_reads_ok_p/3, xa_be_a64_sw_pick_ren/2, xa_be_a64_sw_ren_restores/3, xa_be_a64_sw_prefix_cands/8, xa_be_a64_sw_parse_epi/5, xa_be_a64_sw_collect_epi_lbls/2, xa_be_a64_sw_parse_exit_body/4, xa_be_a64_sw_scratch_dead_bl_p/3, xa_be_a64_sw_lbl_scratch_dead_p/3, xa_be_a64_sw_parse_split_exit/5, xa_be_a64_sw_collect_all_exits/3, xa_be_a64_sw_parse_exit2/7, xa_be_a64_sw_collect_exit2s/4, xa_be_a64_sw_parse_inv_split/7, xa_be_a64_sw_scan_exits/12, xa_be_a64_sw_srcs_unclob_r6/5, xa_be_a64_sw_ren_tr_mask/3, xa_be_a64_sw_exit_ren_restores/4, xa_be_a64_sw_ren_del_dst/3, xa_be_a64_sw_subst_body_r6/7, xa_be_a64_sw_subst_body_ex/6, xa_be_a64_sw_subst_exit_body/5, xa_be_a64_sw_cs_srcs_unclob_p/4, xa_be_a64_sw_build_direct_stub/5, xa_be_a64_sw_build_flat_steps/5, xa_be_a64_sw_build_steps/5, xa_be_a64_sw_build_stub_r6/6, xa_be_a64_sw_build_stub/5, xa_be_a64_sw_scratch_dead_p/3, xa_be_a64_sw_scan_prefix_r6/15, xa_be_a64_sw_emit_flat_steps/4, xa_be_a64_sw_emit_steps/6, xa_be_a64_sw_retarget_br/2, xa_be_a64_neon_w256_fn/1, xa_be_a64_neon_f32_quiet_fn/1]).
-
-%% Emit prologue, entry parameter setup, and lowered hot+cold blocks into one AArch64 IR list.
-xa_be_a64_blk_has_fp_get_p(Insts, I, N) ->
-    case (I >= N) of
-        true -> nil;
-        false -> case al_truthy(begin
-            Op = xa_air_inst_op(xa_air_v_inst_at(Insts, I)),
-            ((Op =:= 'l.fp.get') orelse (Op =:= "l.fp.get"))
-        end) of
-            true -> true;
-            false -> xa_be_a64_blk_has_fp_get_p(Insts, al_wrap((I + 1)), N)
-        end
-    end.
-
-%% Scan all blocks of a function to report `(has-switch-p . has-fp-get-p)`.
-xa_be_a64_fn_has_jtbl_or_fp_p(Blks, I, N, HasSw, HasFp) ->
-    case (I >= N) of
-        true -> al_cons(HasSw, HasFp);
-        false ->
-            Blk = xa_air_v_blk_at(Blks, I),
-            Tm = xa_air_blk_term(Blk),
-            Sw1 = case HasSw of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    ((not (Tm =:= nil orelse Tm =:= [])) andalso
-                        (xa_be_a64_op_str(xa_air_term_op(Tm)) =:= "switch"))
-            end,
-            Insts = xa_air_blk_insts(Blk),
-            Fp1 = case HasFp of
-                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                _ ->
-                    xa_be_a64_blk_has_fp_get_p(Insts, 0, xa_air_v_ninsts(Insts))
-            end,
-            xa_be_a64_fn_has_jtbl_or_fp_p(Blks, al_wrap((I + 1)), N, Sw1, Fp1)
-    end.
+-export([xa_be_a64_ins_fp_below_p/2, xa_be_a64_ir_uses_fp_below_p/2, xa_be_a64_patch_prologue_sub_sp/5, xa_be_a64_trim_frame/2, xa_be_a64_call_use_put/3, xa_be_a64_count_gpr_args_fast/3, xa_be_a64_args_gpr_mask/2, xa_be_a64_dss_scan/5, xa_be_a64_dss_any_dead_p/2, xa_be_a64_dss_filter/5, xa_be_a64_dead_slot_stores/4, xa_be_a64_rcs_build_saved/4, xa_be_a64_rcs_known_op_p/1, xa_be_a64_rcs_check/3, xa_be_a64_rcs_mask_sr/3, xa_be_a64_rcs_split_blks_ex/12, xa_be_a64_rcs_blk_live_out/8, xa_be_a64_rcs_live_sweep/6, xa_be_a64_rcs_live_solve/6, xa_be_a64_rcs_ban_entry_live/3, xa_be_a64_rcs_upd_interf/7, xa_be_a64_rcs_interf_blk/5, xa_be_a64_rcs_interf_blks/7, xa_be_a64_rcs_pick_free/2, xa_be_a64_rcs_assign/5, xa_be_a64_rcs_r/2, xa_be_a64_rcs_subst_ins/2, xa_be_a64_rcs_rewrite/4, xa_be_a64_rcs_uses_fp_sp_lr_p/1, xa_be_a64_rcs_skip_subsp/1, xa_be_a64_rcs_can_strip_frame_p/2, xa_be_a64_rcs_strip_frame/3, xa_be_a64_tc_ovf_leaf_fwd/1, xa_be_a64_strip_sv_nomv/2, xa_air_fn_no_sv_clear_p/1, xa_be_x64_strip_sv_nomv/2, xa_air_ipa_mark_sv_nomv/1, xa_be_a64_remap_callee_saved_ex/6, xa_be_a64_sw_nil_quad_p/1, xa_be_a64_sw_x16_pro_store_p/1, xa_be_a64_sw_take_nil_quads/2, xa_be_a64_sw_split_pro/8, xa_be_a64_sw_pure_info/1, xa_be_a64_sw_in_fn_lbl_p/1, xa_be_a64_sw_br_info/1, xa_be_a64_sw_map_src/3, xa_be_a64_sw_subst_r6/4, xa_be_a64_sw_cs_reads_ok_r6/4, xa_be_a64_sw_pick_ren/2, xa_be_a64_sw_ren_restores/3, xa_be_a64_sw_prefix_cands/8, xa_be_a64_sw_parse_epi/5, xa_be_a64_sw_collect_epi_lbls/2, xa_be_a64_sw_parse_exit_body/4, xa_be_a64_sw_scratch_dead_bl_p/3, xa_be_a64_sw_lbl_scratch_dead_p/3, xa_be_a64_sw_parse_split_exit/5, xa_be_a64_sw_collect_all_exits/3, xa_be_a64_sw_parse_exit2/7, xa_be_a64_sw_collect_exit2s/4, xa_be_a64_sw_parse_inv_split/7, xa_be_a64_sw_scan_exits/12, xa_be_a64_sw_srcs_unclob_r6/5, xa_be_a64_sw_ren_tr_mask/3, xa_be_a64_sw_exit_ren_restores/4, xa_be_a64_sw_ren_del_dst/3, xa_be_a64_sw_subst_body_r6/7, xa_be_a64_sw_build_direct_stub/5, xa_be_a64_sw_build_flat_steps/5, xa_be_a64_sw_build_steps/5, xa_be_a64_sw_build_stub_r6/6, xa_be_a64_sw_scratch_dead_p/3, xa_be_a64_sw_scan_prefix_r6/15, xa_be_a64_sw_emit_flat_steps/4, xa_be_a64_sw_emit_steps/6, xa_be_a64_sw_retarget_br/2, xa_be_a64_neon_w256_fn/1, xa_be_a64_neon_f32_quiet_fn/1]).
 
 %% Check whether an AArch64 IR instruction accesses frame-pointer (`x29`) offsets below `limit` (or computes dynamic `x29` offsets).
 xa_be_a64_ins_fp_below_p(Ins, Limit) ->
@@ -229,352 +194,6 @@ xa_be_a64_count_gpr_args_fast(Args, G, Valtbl) ->
 %% Compute the 8-bit GPR argument register mask `((1 << min(g, 8)) - 1)` for a call's argument operands.
 xa_be_a64_args_gpr_mask(Args, Valtbl) ->
     al_wrap((al_wrap((1 bsl (xa_be_a64_count_gpr_args_fast(Args, 0, Valtbl) band 63))) - 1)).
-
-%% Single-pass per-block scanner collecting vreg use counts, frame staging/call/fp flags, and exact callee GPR masks.
-xa_be_a64_scan_blk_all(Insts, I, N, Valtbl, FnLblMap, Mx, Hc, Hfp, Umap, Cmap) ->
-    case (I >= N) of
-        true -> [Mx, Hc, Hfp, Umap, Cmap];
-        false ->
-            Ins = xa_air_v_inst_at(Insts, I),
-            Args = xa_air_inst_args(Ins),
-            Umap1 = xa_be_a64_count_ops_wl(Args, Umap),
-            Op = xa_be_a64_op_str(xa_air_inst_op(Ins)),
-            C0 = case (al_len(Op) > 0) of
-                true -> al_at(Op, 0);
-                false -> 0
-            end,
-            case (C0 =:= 108) of
-                true -> C2 = case (al_len(Op) > 2) of
-                    true -> al_at(Op, 2);
-                    false -> 0
-                end,
-                case ((C2 =:= 97) andalso (Op =:= "l.alloc")) of
-                    true -> xa_be_a64_scan_blk_all(
-                        Insts,
-                        al_wrap((I + 1)),
-                        N,
-                        Valtbl,
-                        FnLblMap,
-                        Mx,
-                        true,
-                        Hfp,
-                        Umap1,
-                        xa_be_a64_call_use_put(Cmap, "rt_alloc", 1)
-                    );
-                    false -> case ((C2 =:= 97) andalso (Op =:= "l.alloc.fill")) of
-                        true -> Cm1 = xa_be_a64_call_use_put(xa_be_a64_call_use_put(Cmap, "rt_alloc", 1), "rt_rem_slot", 3),
-                        xa_be_a64_scan_blk_all(
-                            Insts,
-                            al_wrap((I + 1)),
-                            N,
-                            Valtbl,
-                            FnLblMap,
-                            xa_be_a64_max2(Mx, 1),
-                            true,
-                            Hfp,
-                            Umap1,
-                            Cm1
-                        );
-                        false -> case ((C2 =:= 115) andalso (Op =:= "l.store.wb")) of
-                            true -> xa_be_a64_scan_blk_all(
-                                Insts,
-                                al_wrap((I + 1)),
-                                N,
-                                Valtbl,
-                                FnLblMap,
-                                Mx,
-                                true,
-                                Hfp,
-                                Umap1,
-                                xa_be_a64_call_use_put(Cmap, "rt_rem_slot", 3)
-                            );
-                            false -> case ((C2 =:= 109) andalso (Op =:= "l.memset")) of
-                                true -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, true, Hfp, Umap1, Cmap);
-                                false -> case ((C2 =:= 102) andalso (Op =:= "l.fp.get")) of
-                                    true -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, Hc, true, Umap1, Cmap);
-                                    false -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, Hc, Hfp, Umap1, Cmap)
-                                end
-                            end
-                        end
-                    end
-                end;
-                false -> case (C0 =:= 99) of
-                    true -> case ((Op =:= "call") orelse (Op =:= "call.u")) of
-                        true -> Flbl = xa_be_a64_fn_lbl(xa_air_v_callee_name(Args), FnLblMap),
-                        Cm1_1 = xa_be_a64_call_use_put(Cmap, Flbl, xa_be_a64_args_gpr_mask(al_cdr(Args), Valtbl)),
-                        xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, true, Hfp, Umap1, Cm1_1);
-                        false -> case ((Op =:= "call.ext") orelse (Op =:= "call.ext.raw")) of
-                            true -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, true, Hfp, Umap1, Cmap);
-                            false -> case (Op =:= "call.rt") of
-                                true -> RtName = xa_air_v_callee_name(Args),
-                                VarP = case is_list(RtName) of true -> xa_be_a64_rt_variadic_p(RtName); false -> nil end,
-                                Need = case al_truthy(VarP) of
-                                    true -> xa_be_a64_max2(0, al_wrap((xa_list_len(Args) - 1)));
-                                    false -> 0
-                                end,
-                                Cm1_2 = case is_list(RtName) of
-                                    true ->
-                                        xa_be_a64_call_use_put(
-                                            Cmap,
-                                            RtName,
-                                            case al_truthy(VarP) of
-                                                true -> 3;
-                                                false -> xa_be_a64_args_gpr_mask(al_cdr(Args), Valtbl)
-                                            end
-                                        );
-                                    false -> Cmap
-                                end,
-                                xa_be_a64_scan_blk_all(
-                                    Insts,
-                                    al_wrap((I + 1)),
-                                    N,
-                                    Valtbl,
-                                    FnLblMap,
-                                    xa_be_a64_max2(Mx, Need),
-                                    true,
-                                    Hfp,
-                                    Umap1,
-                                    Cm1_2
-                                );
-                                false -> case (Op =:= "call.clo") of
-                                    true -> Need_1 = xa_be_a64_max2(0, al_wrap((xa_list_len(Args) - 1))),
-                                    Cm1_3 = xa_be_a64_call_use_put(Cmap, "rt_call_clo", 7),
-                                    xa_be_a64_scan_blk_all(
-                                        Insts,
-                                        al_wrap((I + 1)),
-                                        N,
-                                        Valtbl,
-                                        FnLblMap,
-                                        xa_be_a64_max2(Mx, Need_1),
-                                        true,
-                                        Hfp,
-                                        Umap1,
-                                        Cm1_3
-                                    );
-                                    false -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, Hc, Hfp, Umap1, Cmap)
-                                end
-                            end
-                        end
-                    end;
-                    false -> case (C0 =:= 104) of
-                        true -> case (Op =:= "h.mv.call") of
-                            true -> Need_2 = xa_be_a64_max2(0, al_wrap((xa_list_len(Args) - 1))),
-                            Cm1_4 = xa_be_a64_call_use_put(Cmap, "rt_call_clo", 7),
-                            xa_be_a64_scan_blk_all(
-                                Insts,
-                                al_wrap((I + 1)),
-                                N,
-                                Valtbl,
-                                FnLblMap,
-                                xa_be_a64_max2(Mx, Need_2),
-                                true,
-                                Hfp,
-                                Umap1,
-                                Cm1_4
-                            );
-                            false -> case (Op =:= "h.arena.enter") of
-                                true -> xa_be_a64_scan_blk_all(
-                                    Insts,
-                                    al_wrap((I + 1)),
-                                    N,
-                                    Valtbl,
-                                    FnLblMap,
-                                    Mx,
-                                    true,
-                                    Hfp,
-                                    Umap1,
-                                    xa_be_a64_call_use_put(Cmap, "rt_arena_enter", 0)
-                                );
-                                false -> case (Op =:= "h.arena.exit") of
-                                    true -> MvP = (xa_list_len(xa_air_inst_dsts(Ins)) > 1),
-                                    Need_3 = case al_truthy(MvP) of
-                                        true -> xa_list_len(Args);
-                                        false -> 0
-                                    end,
-                                    Cm1_5 = xa_be_a64_call_use_put(
-                                        Cmap,
-                                        case al_truthy(MvP) of
-                                            true -> "rt_arena_exit_mv";
-                                            false -> "rt_arena_exit"
-                                        end,
-                                        case al_truthy(MvP) of
-                                            true -> 0;
-                                            false -> 1
-                                        end
-                                    ),
-                                    xa_be_a64_scan_blk_all(
-                                        Insts,
-                                        al_wrap((I + 1)),
-                                        N,
-                                        Valtbl,
-                                        FnLblMap,
-                                        xa_be_a64_max2(Mx, Need_3),
-                                        true,
-                                        Hfp,
-                                        Umap1,
-                                        Cm1_5
-                                    );
-                                    false -> case (Op =:= "h.clo.new") of
-                                        true -> Na = xa_list_len(Args),
-                                        case (Na > 1) of
-                                            true ->
-                                                Cm1_6 = xa_be_a64_call_use_put(xa_be_a64_call_use_put(Cmap, "rt_alloc_clo", 15), "rt_rem_slot", 3),
-                                                xa_be_a64_scan_blk_all(
-                                                    Insts,
-                                                    al_wrap((I + 1)),
-                                                    N,
-                                                    Valtbl,
-                                                    FnLblMap,
-                                                    xa_be_a64_max2(Mx, Na),
-                                                    true,
-                                                    Hfp,
-                                                    Umap1,
-                                                    Cm1_6
-                                                );
-                                            false -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, Hc, Hfp, Umap1, Cmap)
-                                        end;
-                                        false -> case (Op =:= "h.catch.enter") of
-                                            true -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, true, Hfp, Umap1, Cmap);
-                                            false -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, Hc, Hfp, Umap1, Cmap)
-                                        end
-                                    end
-                                end
-                            end
-                        end;
-                        false -> xa_be_a64_scan_blk_all(Insts, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx, Hc, Hfp, Umap1, Cmap)
-                    end
-                end
-            end
-    end.
-
-%% Single-pass function scanner returning `(list (list max-stage has-call has-sw has-fp) use-cnt-m call-use-m)`.
-xa_be_a64_scan_fn_all(Blks, I, N, Valtbl, FnLblMap, Mx, Hc, Hsw, Hfp, Umap, Cmap) ->
-    case (I >= N) of
-        true -> [[Mx, Hc, Hsw, Hfp], Umap, Cmap];
-        false ->
-            Blk = xa_air_v_blk_at(Blks, I),
-            Insts = xa_air_blk_insts(Blk),
-            R1 = xa_be_a64_scan_blk_all(Insts, 0, xa_air_v_ninsts(Insts), Valtbl, FnLblMap, Mx, Hc, Hfp, Umap, Cmap),
-            Mx1 = al_nth(0, R1),
-            Hc1 = al_nth(1, R1),
-            Hfp1 = al_nth(2, R1),
-            Um1 = al_nth(3, R1),
-            Cm1 = al_nth(4, R1),
-            Term = xa_air_blk_term(Blk),
-            case (Term =:= nil orelse Term =:= []) of
-                true -> xa_be_a64_scan_fn_all(Blks, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx1, Hc1, Hsw, Hfp1, Um1, Cm1);
-                false ->
-                    Targs = xa_air_term_args(Term),
-                    Um2 = xa_be_a64_count_ops_wl(Targs, Um1),
-                    TmOp = xa_be_a64_op_str(xa_air_term_op(Term)),
-                    Tc0 = case (al_len(TmOp) > 0) of
-                        true -> al_at(TmOp, 0);
-                        false -> 0
-                    end,
-                    case (Tc0 =:= 116) of
-                        true -> case ((TmOp =:= "tailcall") orelse (TmOp =:= "tailcall.u")) of
-                            true -> Flbl = xa_be_a64_fn_lbl(xa_air_v_callee_name(Targs), FnLblMap),
-                            Cm2 = xa_be_a64_call_use_put(Cm1, Flbl, xa_be_a64_args_gpr_mask(al_cdr(Targs), Valtbl)),
-                            xa_be_a64_scan_fn_all(Blks, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx1, Hc1, Hsw, Hfp1, Um2, Cm2);
-                            false -> case (TmOp =:= "tailcall.clo") of
-                                true -> Tneed = xa_be_a64_max2(0, al_wrap((xa_list_len(Targs) - 1))),
-                                Cm2_1 = xa_be_a64_call_use_put(Cm1, "rt_call_clo", 7),
-                                xa_be_a64_scan_fn_all(
-                                    Blks,
-                                    al_wrap((I + 1)),
-                                    N,
-                                    Valtbl,
-                                    FnLblMap,
-                                    xa_be_a64_max2(Mx1, Tneed),
-                                    true,
-                                    Hsw,
-                                    Hfp1,
-                                    Um2,
-                                    Cm2_1
-                                );
-                                false -> case (TmOp =:= "tailcall.rt") of
-                                    true -> RtName = xa_air_v_callee_name(Targs),
-                                    VarP = case is_list(RtName) of true -> xa_be_a64_rt_variadic_p(RtName); false -> nil end,
-                                    Tneed_1 = case al_truthy(VarP) of
-                                        true -> xa_be_a64_max2(0, al_wrap((xa_list_len(Targs) - 1)));
-                                        false -> 0
-                                    end,
-                                    Cm2_2 = case is_list(RtName) of
-                                        true ->
-                                            xa_be_a64_call_use_put(
-                                                Cm1,
-                                                RtName,
-                                                case al_truthy(VarP) of
-                                                    true -> 3;
-                                                    false -> xa_be_a64_args_gpr_mask(al_cdr(Targs), Valtbl)
-                                                end
-                                            );
-                                        false -> Cm1
-                                    end,
-                                    xa_be_a64_scan_fn_all(
-                                        Blks,
-                                        al_wrap((I + 1)),
-                                        N,
-                                        Valtbl,
-                                        FnLblMap,
-                                        xa_be_a64_max2(Mx1, Tneed_1),
-                                        true,
-                                        Hsw,
-                                        Hfp1,
-                                        Um2,
-                                        Cm2_2
-                                    );
-                                    false -> case (TmOp =:= "trap") of
-                                        true -> UserP = ((is_list(Targs) andalso Targs =/= []) andalso
-                                            (xa_be_a64_op_str(xa_air_v_op_arg1(al_car(Targs))) =:= "user")),
-                                        Tneed_2 = case al_truthy(UserP) of
-                                            true -> xa_be_a64_max2(0, al_wrap((xa_list_len(Targs) - 1)));
-                                            false -> 0
-                                        end,
-                                        Cm2_3 = case al_truthy(UserP) of
-                                            true -> xa_be_a64_call_use_put(Cm1, "rt_b_error", 3);
-                                            false -> Cm1
-                                        end,
-                                        xa_be_a64_scan_fn_all(
-                                            Blks,
-                                            al_wrap((I + 1)),
-                                            N,
-                                            Valtbl,
-                                            FnLblMap,
-                                            xa_be_a64_max2(Mx1, Tneed_2),
-                                            case Hc1 of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> UserP end,
-                                            Hsw,
-                                            Hfp1,
-                                            Um2,
-                                            Cm2_3
-                                        );
-                                        false -> xa_be_a64_scan_fn_all(Blks, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx1, Hc1, Hsw, Hfp1, Um2, Cm1)
-                                    end
-                                end
-                            end
-                        end;
-                        false -> case ((Tc0 =:= 115) andalso (TmOp =:= "switch")) of
-                            true -> xa_be_a64_scan_fn_all(Blks, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx1, Hc1, true, Hfp1, Um2, Cm1);
-                            false -> case ((Tc0 =:= 104) andalso (TmOp =:= "h.catch-ret")) of
-                                true -> xa_be_a64_scan_fn_all(
-                                    Blks,
-                                    al_wrap((I + 1)),
-                                    N,
-                                    Valtbl,
-                                    FnLblMap,
-                                    Mx1,
-                                    true,
-                                    Hsw,
-                                    Hfp1,
-                                    Um2,
-                                    xa_be_a64_call_use_put(Cm1, "rt_arena_unwind_to", 3)
-                                );
-                                false -> xa_be_a64_scan_fn_all(Blks, al_wrap((I + 1)), N, Valtbl, FnLblMap, Mx1, Hc1, Hsw, Hfp1, Um2, Cm1)
-                            end
-                        end
-                    end
-            end
-    end.
 
 %% Scan `ir` for every `[x29, #off]` stack slot read and candidate non-GC store offsets; returns `'bail` if `x29` escapes.
 xa_be_a64_dss_scan(Xs, GcFloor, SafeSlotMin, UsedM, Cands) ->
@@ -1074,23 +693,6 @@ end band (536870911 bxor CsMask)),
                 )
             end
     end.
-
-%% Legacy wrapper for `xa-be-a64-rcs-split-blks-ex` (`raw-mv-p = nil`).
-xa_be_a64_rcs_split_blks(Xs, Bid, CurRev, CurNonlbl, SeenClr, Buse, Bdef, CsMask, CallUseM, LblM, Acc) ->
-    xa_be_a64_rcs_split_blks_ex(
-        Xs,
-        Bid,
-        CurRev,
-        CurNonlbl,
-        SeenClr,
-        Buse,
-        Bdef,
-        CsMask,
-        CallUseM,
-        nil,
-        LblM,
-        Acc
-    ).
 
 %% Compute block `live-out` for callee-saved interference (masking out `cs-mask` on external tailcall exits).
 xa_be_a64_rcs_blk_live_out(SuccLbls, ExitLive, FtP, NextBid, LblM, LinM, CsMask, CallUseM) ->
@@ -2574,10 +2176,6 @@ end),
             end
     end.
 
-%% Legacy wrapper for `xa-be-a64-remap-callee-saved-ex` (`raw-mv-p = nil`).
-xa_be_a64_remap_callee_saved(Ir, Fr, CloSelfVids, HasFpGetP, CallUseM) ->
-    xa_be_a64_remap_callee_saved_ex(Ir, Fr, CloSelfVids, HasFpGetP, CallUseM, nil).
-
 %% Recognize a v31 pair store used only immediately after the canonical prologue's nil broadcast.
 xa_be_a64_sw_nil_quad_p(Ins) ->
     ((al_car(Ins) =:= 'stp-q-off') andalso
@@ -2954,10 +2552,6 @@ xa_be_a64_sw_cs_reads_ok_r6(Rmask, CsCopyM, RenM, R) ->
             false -> xa_be_a64_sw_cs_reads_ok_r6(Rmask, CsCopyM, RenM, al_wrap((R + 1)))
         end
     end.
-
-%% Check that every bit set in `rmask` within `x19..x25` (`66584576`) has a sunk copy in `cs-copy-m`.
-xa_be_a64_sw_cs_reads_ok_p(Rmask, CsCopyM, R) ->
-    xa_be_a64_sw_cs_reads_ok_r6(Rmask, CsCopyM, nil, R).
 
 %% Pick the first free guaranteed-dead entry scratch GPR from `pool` (`10..15, 8`) not set in `used-m`.
 xa_be_a64_sw_pick_ren(Pool, UsedM) ->
@@ -3660,20 +3254,6 @@ xa_be_a64_sw_subst_body_r6(Body, CsCopyM, RenM, Written, ForbidWm, Def1617, Acc)
             end
     end.
 
-%% Forward-substitute `cs-copy-m` into a pure body while enforcing `forbid-wm` and `def1617` (compatibility wrapper).
-xa_be_a64_sw_subst_body_ex(Body, CsCopyM, Written, ForbidWm, Def1617, Acc) ->
-    R = xa_be_a64_sw_subst_body_r6(Body, CsCopyM, nil, Written, ForbidWm, Def1617, Acc),
-    [al_nth(0, R), al_nth(1, R), al_nth(2, R), al_nth(3, R)].
-
-%% Forward-substitute `(cs-copy-m, ren-m)` into a clean exit body.
-xa_be_a64_sw_subst_exit_body(Body, CsCopyM, Written, Def1617, Acc) ->
-    R = xa_be_a64_sw_subst_body_r6(Body, CsCopyM, nil, Written, 536608768, Def1617, Acc),
-    al_cons(al_nth(0, R), al_nth(1, R)).
-
-%% Verify no `cs` register in `19..25` read by `rmask` maps to a source register already overwritten in `written`.
-xa_be_a64_sw_cs_srcs_unclob_p(Rmask, CsCopyM, Written, R) ->
-    xa_be_a64_sw_srcs_unclob_r6(Rmask, CsCopyM, nil, Written, R).
-
 %% Build a flat direct exit stub instruction list for `'ret`/`'tail`/`'trap` under `(cs-copy-m, ren-m, written, def1617)`.
 %% Protects live renamed temp registers in `ren-m` and restores any remaining renamed `x0..x7` before exiting.
 xa_be_a64_sw_build_direct_stub(Eb, CsCopyM, RenM, Written, Def1617) ->
@@ -3881,10 +3461,6 @@ xa_be_a64_sw_build_stub_r6(Eb, CsCopyM, RenM, ForbidWm, RestoreMovs, Def1617) ->
             end
         end
     end.
-
-%% Materialize a frameless exit stub (compatibility wrapper without rename map).
-xa_be_a64_sw_build_stub(Eb, CsCopyM, ForbidWm, SunkMovs, Def1617) ->
-    xa_be_a64_sw_build_stub_r6(Eb, CsCopyM, nil, ForbidWm, lists:reverse(SunkMovs), Def1617).
 
 %% Strictly single-block proof that scratch `r` (`x16`/`x17`) is overwritten before being read in `xs` (never crosses labels/branches).
 xa_be_a64_sw_scratch_dead_p(Xs, R, Fuel) ->

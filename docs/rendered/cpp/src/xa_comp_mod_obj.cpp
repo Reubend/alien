@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 213 fns, 0 structs | 24 effectful]
+// [Alien pure view (cpp) | 202 fns, 0 structs | 22 effectful]
 
 #include <any>
 #include <cstddef>
@@ -473,7 +473,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
-inline AlVal al_print(const AlVal&) { return nullptr; }
 template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 inline std::string al_read_file(const std::string&) { return {}; }
 inline AlVal al_write_file(const std::string&, const std::string&) { return nullptr; }
@@ -489,7 +488,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_obj_init_rt_roots(auto cmod);
 [[nodiscard]] AlVal xa_obj_x64_compile_fns_td_ir(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto ra_tgt, auto td, auto check_p, auto acc);
 [[nodiscard]] AlVal xa_obj_a64_compile_fns_nhr(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto ra_tgt, auto nhr, auto check_p, auto acc);
-[[nodiscard]] AlVal xa_obj_prep_lmod_fpc(auto forms, auto td, auto lib_p, auto pfx, auto minos, auto sdk, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto allow_stash, auto fp_contract);
 [[nodiscard]] AlVal xa_obj_wasm_unspec_print_mod(auto lmod);
 [[nodiscard]] AlVal xa_obj_wasm_no_simd_p(auto td);
 [[nodiscard]] AlVal xa_obj_wasm_compact_p(auto td);
@@ -500,7 +498,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_compile_air_obj_opts_stash(auto forms, auto tgt_desc, auto out_obj_path, auto lib_p, auto lib_pfx, auto hdr_path, auto modmap_path, auto minos, auto sdk, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto nursery_bytes, auto allow_stash);
 [[nodiscard]] AlVal xa_compile_air_obj_opts_ir(auto forms, auto tgt_desc, auto out_obj_path, auto lib_p, auto lib_pfx, auto hdr_path, auto modmap_path, auto minos, auto sdk, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto nursery_bytes, auto allow_stash, auto check_p);
 [[nodiscard]] AlVal xa_compile_air_obj_opts_ir_fpc(auto forms, auto tgt_desc, auto out_obj_path, auto lib_p, auto lib_pfx, auto hdr_path, auto modmap_path, auto minos, auto sdk, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto nursery_bytes, auto allow_stash, auto check_p, auto fp_contract);
-[[nodiscard]] AlVal xa_obj_cli_after_dd(auto av);
 [[nodiscard]] AlVal xa_obj_cli_wasm_opt(auto a, auto rest, auto opts);
 [[nodiscard]] AlVal xa_compile_air_obj_cli_hosted(auto av);
 [[nodiscard]] AlVal xa_obj_cli_hosted_defaults();
@@ -1124,19 +1121,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
 }
 
-/// Compile a list of AIR-L functions to x86-64 peepholed IR lists, threading cmod.
-[[nodiscard]] AlVal xa_obj_x64_compile_fns(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto acc) {
-  return xa_obj_x64_compile_fns_td(
-    funcs,
-    fn_lbl_map,
-    data_map,
-    cmod,
-    xa_air_ra_target_x64(),
-    nullptr,
-    acc
-  );
-}
-
 /// Flatten a list of IR instruction lists into one forward IR list tail-recursively.
 [[nodiscard]] AlVal xa_obj_flatten_irs_rev(auto irs, auto acc) {
   if (al_is_null(irs)) {
@@ -1144,23 +1128,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     return xa_obj_flatten_irs_rev(al_tail(irs), xa_rev_prepend(al_head(irs), acc));
   }
-}
-
-/// Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map and target td.
-[[nodiscard]] AlVal xa_obj_x64_emit_tramps_td(auto exps, auto lib_pfx, auto td, auto fn_lbl_map, auto acc) {
-  if (al_is_null(exps)) {
-    return xa_obj_flatten_irs_rev(al_reverse(acc), nullptr);
-  } else {
-    const auto d = al_head(exps);
-    const auto flbl = xa_obj_resolve_fn_lbl(xa_ffi_exp_alien_fn(d), fn_lbl_map);
-    const auto tir = xa_be_x64_emit_export_c_tramp_lbl_td(d, lib_pfx, flbl, td);
-    return xa_obj_x64_emit_tramps_td(al_tail(exps), lib_pfx, td, fn_lbl_map, al_cons(tir, acc));
-  }
-}
-
-/// Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-[[nodiscard]] AlVal xa_obj_x64_emit_tramps(auto exps, auto lib_pfx, auto fn_lbl_map, auto acc) {
-  return xa_obj_x64_emit_tramps_td(exps, lib_pfx, nullptr, fn_lbl_map, acc);
 }
 
 /// Emit a GC-scannable 2-root prologue for tc-r15 mode (pushing tagged nil in slot -32 to preserve -40-slot*8 offsets).
@@ -1238,11 +1205,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     top_fn,
     tc_r15_p
   );
-}
-
-/// Emit x86-64 xa_init_program IR list for relocatable object builds, returning (cmod . ir-list).
-[[nodiscard]] AlVal xa_obj_x64_init_program_ir(auto cmod, auto top_fn) {
-  return xa_obj_x64_init_program_ir_opts(cmod, top_fn, nullptr);
 }
 
 /// Index all defined labels in normalized x86-64 IR into a map.
@@ -1388,26 +1350,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_is_pair(exps),
     acc
   );
-}
-
-/// Preserve the general entry at call sites without matched AIR and MIR bodies.
-[[nodiscard]] AlVal xa_obj_a64_emit_tramps_opts(auto exps, auto lib_pfx, auto tgt_desc, auto fn_lbl_map, auto lib_p, auto acc) {
-  return xa_obj_a64_emit_tramps_indexed(
-    exps,
-    lib_pfx,
-    tgt_desc,
-    fn_lbl_map,
-    lib_p,
-    nullptr,
-    ((!al_is_null(tgt_desc)) &&
-      (al_equal(xa_tgt_os(tgt_desc), "darwin") || al_equal(xa_tgt_os(tgt_desc), "ios-sim"))),
-    acc
-  );
-}
-
-/// Emit AArch64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-[[nodiscard]] AlVal xa_obj_a64_emit_tramps(auto exps, auto lib_pfx, auto tgt_desc, auto fn_lbl_map, auto acc) {
-  return xa_obj_a64_emit_tramps_opts(exps, lib_pfx, tgt_desc, fn_lbl_map, true, acc);
 }
 
 /// Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
@@ -1756,15 +1698,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Collect external runtime references from user and runtime modules for conditional x86-64 leaf emission.
-// local
-[[nodiscard]] AlVal xa_obj_x64_rt_refs(auto lmod, auto rt_mod) {
-  return xa_air_rt_shake_scan_mod_fns(
-    xa_air_mod_funcs(rt_mod),
-    xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(lmod), nullptr)
-  );
-}
-
 /// Accumulate `(all-val-p . ffi-flt-p)` flags from one FFI type descriptor `ty`.
 // local
 [[nodiscard]] AlVal xa_obj_ffi_ty_step(auto ty, auto st) {
@@ -2098,37 +2031,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto next = al_if(al_truthy(emit_p), [&]() { return xa_asm(acc, label(orig), jmp(alt)); }, [&]() { return acc; });
     const auto seen1 = al_if(al_truthy(emit_p), [&]() { return xa_sb_put(orig, true, seen); }, [&]() { return seen; });
     return xa_obj_x64_compact_stubs_live(al_tail(alts), rt_fns, ref_m, seen1, next);
-  }
-}
-
-/// Emit 1-instruction AArch64 branch stubs only for referenced, deduplicated compact alternatives present in `rt-fns`.
-// local
-[[nodiscard]] AlVal xa_obj_a64_compact_stubs_live(auto alts, auto rt_fns, auto ref_m, auto seen, auto acc) {
-  if (al_is_null(alts)) {
-    return acc;
-  } else {
-    const auto edge = al_head(alts);
-    const auto orig = al_head(edge);
-    const auto alt = al_tail(edge);
-    const auto emit_p = al_and(
-      (!(al_truthy(xa_sb_has_p(orig, seen)))),
-      [&]() -> AlVal {
-        return al_and(
-          xa_sb_has_p(orig, ref_m),
-          [&]() -> AlVal {
-            return al_and(
-              xa_obj_a64_has_fn_p(rt_fns, alt),
-              [&]() -> AlVal {
-                return (!(al_truthy(xa_obj_a64_has_fn_p(rt_fns, orig))));
-              }
-            );
-          }
-        );
-      }
-    );
-    const auto next = al_if(al_truthy(emit_p), [&]() { return al_cons(al_list(al_sym("lbl"), orig), al_cons(al_list(al_sym("b"), alt), acc)); }, [&]() { return acc; });
-    const auto seen1 = al_if(al_truthy(emit_p), [&]() { return xa_sb_put(orig, true, seen); }, [&]() { return seen; });
-    return xa_obj_a64_compact_stubs_live(al_tail(alts), rt_fns, ref_m, seen1, next);
   }
 }
 
@@ -4181,27 +4083,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
 }
 
-/// Frontend, AIR-H lowering, and AIR-L optimization stage for object builds; returns only the minimized payload
-/// `(cmod0p lmod top-fn fn-lbl-map data-map exps exts)` so `forms` and `hmod` die before target codegen.
-// effects: (!io !fs-ro !try !jit)
-[[nodiscard]] AlVal xa_obj_prep_lmod(auto forms, auto td, auto lib_p, auto pfx, auto minos, auto sdk, auto caps_str, auto shk, auto o2, auto contracts, auto tc_mode, auto allow_stash) {
-  return xa_obj_prep_lmod_fpc(
-    forms,
-    td,
-    lib_p,
-    pfx,
-    minos,
-    sdk,
-    caps_str,
-    shk,
-    o2,
-    contracts,
-    tc_mode,
-    allow_stash,
-    nullptr
-  );
-}
-
 /// Collect `xa-air-par-lower-chunk` results into `(funcs . data)`, propagating the first worker error in LPT bucket order if any.
 // local
 [[nodiscard]] AlVal xa_obj_collect_lower_res(auto res_vec, int64_t i, int64_t n, auto facc_rev, auto dacc_rev) {
@@ -4618,24 +4499,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Test hook (`--call xa-obj-wasm-nosimd-check-cli -- IN.air`): compile every function of the AIR-L module in IN.air
-/// with the wasm32 backend under --wasm-no-simd, so an explicit SIMD op or a v128 value must fail closed.
-// effects: (!io !fs-ro)
-[[nodiscard]] AlVal xa_obj_wasm_nosimd_check_cli() {
-  const auto pr = xa_air_parse_mod(al_head(xa_std_parse_lisp(al_read_file(al_head(xa_obj_cli_after_dd(al_sys_argv()))))));
-  const auto m = [&]() -> AlVal {
-    if (al_truthy(xa_air_err_p(pr))) {
-      throw std::runtime_error(al_str(al_tail(pr)));
-    } else {
-      return al_tail(pr);
-    }
-  }();
-  const auto mc = al_put(al_put(al_put(AlMap{}, "nogc", AlMap{}), "fns", AlMap{}), "wo", al_put(AlMap{}, "no-simd", true));
-  (void)(xa_be_wasm_compile_fns(xa_air_mod_funcs(m), nullptr, nullptr, true, mc, nullptr));
-  (void)(al_print("wasm32 --wasm-no-simd: compiled without SIMD"));
-  return int64_t{0};
-}
-
 /// Dispatch object backend emission by ISA in tail position so `prep` drops before serialization completes.
 // effects: (!fs-ro !exec !try)
 [[nodiscard]] AlVal xa_obj_finish_isa(auto prep, auto td, auto lib_p, auto pfx, auto minos, auto sdk, auto nursery_bytes, auto check_p, auto shk) {
@@ -5040,11 +4903,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       return xa_dwarf_obj_cli_opt(a, rest, opts_2);
     }
   }
-}
-
-/// Return the value of option `k` parsed by `xa-obj-cli-parse` over argv list `av`.
-[[nodiscard]] AlVal xa_obj_cli_parse_get(auto av, auto k) {
-  return al_get(xa_obj_cli_parse(av, nullptr), k);
 }
 
 /// Parse a plain decimal wasm32 page count in 1..65536, failing closed on any non-digit or out-of-range value.

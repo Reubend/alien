@@ -9,7 +9,6 @@
     ((equal (car ir) pat) t)
     (t (xa-be-a64-ir-has-exact-op-p (cdr ir) pat))))
 
-
 ;; Selftest helper: count occurrences of a given mnemonic in an AArch64 IR list.
 (def xa-be-a64-ir-count-op-loop (ir op acc)
   (cond
@@ -18,16 +17,9 @@
      (xa-be-a64-ir-count-op-loop (cdr ir) op (fx+ acc 1)))
     (t (xa-be-a64-ir-count-op-loop (cdr ir) op acc))))
 
-
 ;; Concatenate a module's per-function IR lists.
 (def xa-be-a64-neon-cat-irs (irs acc)
   (if (null irs) acc (xa-be-a64-neon-cat-irs (cdr irs) (xa-append-fast acc (car irs)))))
-
-
-;; Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC).
-(def xa-be-a64-emit-c-tramp-core (c-sym alien-fn params ret-ty lib-p tgt-desc)
-  (let ((lse-p (and (not (null tgt-desc)) (or (equal (xa-tgt-os tgt-desc) "darwin") (equal (xa-tgt-os tgt-desc) "ios-sim")))))
-    (xa-be-a64-emit-c-tramp-core-lse c-sym alien-fn params ret-ty lib-p tgt-desc lse-p)))
 
 ;; Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle.
 (def xa-be-a64-emit-export-c-tramp-lbl-opts-lse-out (export-decl lib-pfx tgt-desc alien-fn-lbl lib-p lse-p out-p)
@@ -69,11 +61,6 @@
 ;; Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle.
 (def xa-be-a64-emit-callback-tramps-lse (cbs lib-p tgt-desc fn-lbl-map lse-p)
   (xa-be-a64-emit-callback-tramps-loop cbs lib-p tgt-desc fn-lbl-map lse-p nil))
-
-;; Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors.
-(def xa-be-a64-emit-callback-tramps (cbs lib-p tgt-desc fn-lbl-map)
-  (let ((lse-p (and (not (null tgt-desc)) (or (equal (xa-tgt-os tgt-desc) "darwin") (equal (xa-tgt-os tgt-desc) "ios-sim")))))
-    (xa-be-a64-emit-callback-tramps-loop cbs lib-p tgt-desc fn-lbl-map lse-p nil)))
 
 ;; Emit an AArch64 C-ABI export trampoline using the export-decl's alien-fn name directly.
 (def xa-be-a64-emit-export-c-tramp (export-decl lib-pfx tgt-desc)
@@ -390,10 +377,6 @@
                (sst1 (xa-be-a64-stream-add-fn-ir fn-ir 0 sst)))
           (xa-be-a64-compile-fns-packed-loop-nhr (cdr funcs) fn-lbl-map data-map cmod1 fast-ra-p check-p target sst1 sv-m
             nhr))))))
-
-;; Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory.
-(def xa-be-a64-compile-fns-packed-loop (funcs fn-lbl-map data-map cmod fast-ra-p check-p target sst)
-  (xa-be-a64-compile-fns-packed-loop-sv funcs fn-lbl-map data-map cmod fast-ra-p check-p target sst nil))
 
 ;; Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk.
 (def xa-be-a64-par-compile-packed-chunk (task)
@@ -898,7 +881,3 @@
 ;; Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
 (def xa-be-a64-compile-mod-opts (air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p)
   (xa-be-a64-compile-mod-full-opts air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p t t))
-
-;; Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists.
-(def xa-be-a64-compile-mod (air-l-mod fn-lbl-map cmod fast-ra-p)
-  (xa-be-a64-compile-mod-opts air-l-mod fn-lbl-map cmod fast-ra-p nil))

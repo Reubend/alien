@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 253 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 245 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2596,11 +2596,6 @@ func xaAirIntRetEntriesEx(reps any, target any, rawMvP any, fretCap any, gidx an
 	}
 }
 
-// Legacy wrapper for xa-air-int-ret-entries-ex.
-func xaAirIntRetEntries(reps any, target any, gidx any, fidx any, acc any) any {
-	return xaAirIntRetEntriesEx(reps, target, nil, xaAirIntFpArgCount(target), gidx, fidx, acc)
-}
-
 // Layout `(args-vec rets-vec (n-fp-reg m-tier2 n-fp-ret))` of a signature under convention `conv` (`legacy`,
 // `raw-f64-v2`, `raw-mv`, or a list of conventions). SIMD params or Win64 keep legacy argument layout.
 func xaAirIntArgLayout(target any, conv any, preps any, rreps any) any {
@@ -2624,11 +2619,6 @@ func xaAirIntArgLayout(target any, conv any, preps any, rreps any) any {
 // Argument entry of position `pos` in layout `lay`.
 func xaAirIntArgSlot(lay any, pos any) any {
 	return alVecRef(nth(0, lay), pos)
-}
-
-// Result entry of position `pos` in layout `lay`.
-func xaAirIntRetSlot(lay any, pos any) any {
-	return alVecRef(nth(1, lay), pos)
 }
 
 // Number of Tier-2 outgoing/incoming stack slots in layout `lay` (0 when nil or legacy).
@@ -2953,26 +2943,6 @@ func xaAirDualAbiDescRecords(fns any, target any, acc any) any {
 				alCons(alSym("dropped-guards"), dropped),
 			}
 			return xaAirDualAbiDescRecords(alTail(fns), target, alCons(rec, acc))
-		}
-	}
-}
-
-// Extract the serialized `abi-desc` payload string from an XAO1 text object (XAO7 stays unmodified until W13-Z), or nil.
-func xaAirDualAbiDescExtract(xao7P any, obj any) any {
-	if ((!stringp(obj)) || alTruthy(xao7P)) {
-		return nil
-	} else {
-		p := stringFind(obj, "\n;; ABI-DESC ", 0)
-		if ((p == nil) || (p < 0)) {
-			return nil
-		} else {
-			s := alWrap((p + 13))
-			e := stringFind(obj, "\n", s)
-			if ((e == nil) || (e < 0)) {
-				return alSub(obj, s, alLen(obj))
-			} else {
-				return alSub(obj, s, e)
-			}
 		}
 	}
 }
@@ -4250,89 +4220,6 @@ func xaAirW13bPromoteMod(funcs any, dataKinds any) any {
 			abiM := xaAirW13bBuildAbiMap(funcs, v2m, rmvm, map[any]any{})
 			return xaAirW13bRwFns(funcs, v2m, rmvm, abiM, nil)
 		}
-	}
-}
-
-// Audit one runtime AIR function `fn` for B3 cold-sink eligibility from its actual AIR-L body:
-// (1) returns `()` (noreturn error routine), (2) never stores any parameter (or alias) into heap memory via
-// `l.store` / `l.store.wb`, (3) never returns a parameter via `ret`.
-func xaAirW13bAuditSinkFn(fn any) any {
-	if (!(pairp(fn) && alEq(alHead(fn), alSym("air-fn")) && (xaAirFnRets(fn) == nil))) {
-		return nil
-	} else {
-		pnames := xaAirW13bParamNameSet(xaAirFnParams(fn), map[any]any{})
-		blks := xaAirFnBlocks(fn)
-		return xaAirW13bAuditSinkBlks(blks, 0, alLen(blks), pnames)
-	}
-}
-
-// Collect parameter names of `params` into a map.
-func xaAirW13bParamNameSet(params any, acc any) any {
-	if (params == nil) {
-		return acc
-	} else {
-		return xaAirW13bParamNameSet(alTail(params), alPut(acc, alStr(xaAirVParamName(alHead(params))), true))
-	}
-}
-
-// Check all blocks of a candidate B3 sink AIR function: no heap store of a param/alias, no non-empty `ret`.
-func xaAirW13bAuditSinkBlks(blks any, b any, nb any, pset any) any {
-	if (b >= nb) {
-		return true
-	} else {
-		blk := alVecRef(blks, b)
-		insts := xaAirBlkInsts(blk)
-		tm := xaAirBlkTerm(blk)
-		top := alStr(xaAirTermOp(tm))
-		if (alEqual(top, "ret") && pairp(xaAirTermArgs(tm))) {
-			return nil
-		} else if (!(alTruthy(xaAirW13bAuditSinkInsts(insts, 0, alLen(insts), pset)))) {
-			return nil
-		} else {
-			return xaAirW13bAuditSinkBlks(blks, alWrap((b + 1)), nb, pset)
-		}
-	}
-}
-
-// Check one block's instructions for heap stores of any variable in `pset` (propagating aliases).
-func xaAirW13bAuditSinkInsts(insts any, i any, n any, pset any) any {
-	if (i >= n) {
-		return true
-	} else {
-		ins := alVecRef(insts, i)
-		op := alStr(xaAirInstOp(ins))
-		args := xaAirInstArgs(ins)
-		dsts := xaAirInstDsts(ins)
-		isStore := (alEqual(op, "l.store") || alEqual(op, "l.store.wb"))
-		valOp := func() any { if (alTruthy(isStore) && pairp(args) && pairp(alTail(args)) && pairp(alTail(alTail(args)))) { return nth(alWrap((xaListLen(args) - 1)), args) }; return nil }()
-		badStore := ((!(valOp == nil)) &&
-			alEq(xaAirVOpTag(valOp), alSym("var")) &&
-			alHas(pset, alStr(xaAirVOpArg1(valOp))))
-		isAlias := ((alEqual(op, "l.bitcast") || alEqual(op, "l.val.bits") || alEqual(op, "h.refine")) &&
-			pairp(args) &&
-			alEq(xaAirVOpTag(alHead(args)), alSym("var")) &&
-			alHas(pset, alStr(xaAirVOpArg1(alHead(args)))))
-		pset1 := func() any { if (alTruthy(isAlias) && pairp(dsts)) { return alPut(pset, alStr(xaAirVDstName(alHead(dsts))), true) }; return pset }()
-		if alTruthy(badStore) {
-			return nil
-		} else {
-			return xaAirW13bAuditSinkInsts(insts, alWrap((i + 1)), n, pset1)
-		}
-	}
-}
-
-// Audit every routine in `sinks` against its real AIR-L body in `rt-fm`, returning list of failing names.
-func xaAirW13bAuditSinkList(sinks any, rtFm any, errs any) any {
-	if (sinks == nil) {
-		return errs
-	} else {
-		s := alHead(sinks)
-		fn := func() any { if alHas(rtFm, s) { return alGet(rtFm, s) }; return nil }()
-		return xaAirW13bAuditSinkList(
-			alTail(sinks),
-			rtFm,
-			func() any { if ((!(fn == nil)) && alTruthy(xaAirW13bAuditSinkFn(fn))) { return errs }; return alCons(alCat("b3-sink-air-audit-failed:", s), errs) }(),
-		)
 	}
 }
 

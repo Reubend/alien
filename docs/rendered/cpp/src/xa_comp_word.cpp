@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 183 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1938,59 +1938,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_equal(rtn, "rt_mut_bytes_yuv420_to_rgba"));
     }
   );
-}
-
-/// True when both backend kits give runtime label `rtn` the fixed arity `n`.
-[[nodiscard]] AlVal xa_word_abi_arity_ok_p(auto rtn, auto n) {
-  return ((xa_be_x64_rt_fixed_arity_1(rtn) == n) && (xa_be_a64_rt_fixed_arity_1(rtn) == n));
-}
-
-/// Backend ABI regression check run by xa-be-x64-selftest: both kits give the range hashes arity 4, the float
-/// appends arity 2 and the IEEE-754 bit casts arity 1; raises on any mismatch.
-[[nodiscard]] AlVal xa_word_abi_selftest() {
-  if (al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_xxh32", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_xxh64", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_xxh64_low", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_strbuf_push_f64", int64_t{2})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_fbip_strbuf_push_f32", int64_t{2})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_f64_to_bits", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bits_to_f64", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_i64_popcnt", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_i64_ctz", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_i64_clz", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_i64_bit_raw", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_blake2b", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_blake2b_param", int64_t{5})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_sha1", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_hmac_sha1", int64_t{2})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_hmac_sha256_init", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_hmac_sha256_mac", int64_t{2})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_sha256_midstate", int64_t{1})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_sha256_from_midstate", int64_t{5})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_sha256_slice", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_bytes_modexp_ct", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_crc32_ieee_str", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_crc32_ieee_u8_vec", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_adler32_update", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_adler32_combine", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_u16_at", int64_t{2})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_u32_at", int64_t{2})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_u56_at", int64_t{2})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_set_u16", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_fbip_u8_vec_set_u16", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_set_u32", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_fbip_u8_vec_set_u32", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_set_u56", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_fbip_u8_vec_set_u56", int64_t{3})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_copy", int64_t{5})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_fbip_u8_vec_copy", int64_t{5})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_fill", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_fbip_u8_vec_fill", int64_t{4})) &&
-    al_truthy(xa_word_abi_arity_ok_p("rt_b_u8_vec_eq_range", int64_t{5}))) {
-    return true;
-  } else {
-    throw std::runtime_error(al_str("x64 selftest: word builtin runtime arity regression (range hashes 4, float appends 2, bit casts 1)"));
-  }
 }
 
 /// Byte width of an append routine (`rt_b_` or `rt_fbip_strbuf_push_uN`), or 0 for any other label.

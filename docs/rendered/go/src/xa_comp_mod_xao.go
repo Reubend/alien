@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 173 fns, 0 structs | 19 effectful]
+// [Alien pure view (go) | 172 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 package alien
 
@@ -2899,17 +2899,6 @@ func xaXaoChkIfitemsGrp(xs any, inGrp any, grpId any, grpT21 any, seenPre any) a
 // Validate that every XAO interface item is a well-formed `(xif-unit ...)`, `(xif-meta ...)`, `(xif-sig ...)`, or `(xif-ustd ...)` tuple.
 func xaXaoChkIfitems(xs any) any {
 	return xaXaoChkIfitemsGrp(xs, nil, nil, nil, nil)
-}
-
-// Drops `(xif-unit ...)` boundary items after group validation so downstream consumers see one flat item list.
-func xaXaoDropUnitItems(xs any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else if alTruthy(xaXifItemKindP(alHead(xs), "xif-unit")) {
-		return xaXaoDropUnitItems(alTail(xs), acc)
-	} else {
-		return xaXaoDropUnitItems(alTail(xs), alCons(alHead(xs), acc))
-	}
 }
 
 // Validate and unpack `(externs-alist [interface-items])`, failing closed on trailing forms or malformed items.

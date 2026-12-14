@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 105 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -992,69 +992,6 @@ function xaBeA64EmitFcmp2Br(pred, bid, tbref0, fbref0, nextBid, airFn, ctx, st) 
   }
 }
 
-/** Count vreg uses inside a `blk-ref` or `sw-arm` argument list without worklist consing. */
-// local
-function xaBeA64CountBargs(ops, m) {
-  if ((ops === null)) {
-    return m;
-  } else {
-    const op = head(ops);
-    if (al_eq(xaAirVOpTag(op), sym("var"))) {
-      const vn = xaAirVOpArg1(op);
-      const cnt = (m.get(vn) ?? null);
-      return xaBeA64CountBargs(tail(ops), mapPut(m, vn, ((cnt === null) ? 1n : al_wrap((cnt + 1n)))));
-    } else {
-      return xaBeA64CountBargs(tail(ops), m);
-    }
-  }
-}
-
-/** Direct traversal counting vreg uses across operands, block refs, and switch arms. */
-function xaBeA64CountOpsWl(wl, m) {
-  if ((wl === null)) {
-    return m;
-  } else {
-    const op = head(wl);
-    const rest = tail(wl);
-    const tag = xaAirVOpTag(op);
-    if (al_eq(tag, sym("var"))) {
-      const vn = xaAirVOpArg1(op);
-      const cnt = (m.get(vn) ?? null);
-      return xaBeA64CountOpsWl(rest, mapPut(m, vn, ((cnt === null) ? 1n : al_wrap((cnt + 1n)))));
-    } else if (al_eq(tag, sym("blk-ref"))) {
-      return xaBeA64CountOpsWl(rest, xaBeA64CountBargs(xaAirVOpArg2(op), m));
-    } else if (al_eq(tag, sym("sw-arm"))) {
-      return xaBeA64CountOpsWl(rest, xaBeA64CountBargs(xaAirVOpArg2(xaAirVOpArg2(op)), m));
-    } else {
-      return xaBeA64CountOpsWl(rest, m);
-    }
-  }
-}
-
-/** Accumulate vreg use counts across all instructions in a block. */
-function xaBeA64CountInstsUses(insts, i, n, m) {
-  if ((i >= n)) {
-    return m;
-  } else {
-    const ins = xaAirVInstAt(insts, i);
-    return xaBeA64CountInstsUses(insts, al_wrap((i + 1n)), n, xaBeA64CountOpsWl(xaAirInstArgs(ins), m));
-  }
-}
-
-/** Compute per-vreg use counts across a function to enable `tbz`/`tst`/`cbz`/compare+branch fusion. */
-function xaBeA64CountFnUsesBlks(blks, i, n, m) {
-  if ((i >= n)) {
-    return m;
-  } else {
-    const blk = xaAirVBlkAt(blks, i);
-    const insts = xaAirBlkInsts(blk);
-    const m1 = xaBeA64CountInstsUses(insts, 0n, xaAirVNinsts(insts), m);
-    const tm = xaAirBlkTerm(blk);
-    const m2 = ((tm === null) ? m1 : xaBeA64CountOpsWl(xaAirTermArgs(tm), m1));
-    return xaBeA64CountFnUsesBlks(blks, al_wrap((i + 1n)), n, m2);
-  }
-}
-
 /** Find the bit index `k` of a power-of-two unsigned integer, or nil if not a single set bit. */
 function xaBeA64Pow2BitLoop(u, k) {
   if ((k >= 64n)) {
@@ -1298,11 +1235,6 @@ function xaBeA64MatchTbzBrEx(insts, ni, term, useCntM, airFn, bmap, fromBjoinP) 
   }
 }
 
-/** Match a `tbz`/`tbnz`-fusible bit test and branch without edge-argument substitution context. */
-function xaBeA64MatchTbzBr(insts, ni, term, useCntM) {
-  return xaBeA64MatchTbzBrEx(insts, ni, term, useCntM, null, null, null);
-}
-
 /** Lower a matched single-bit mask+compare+branch directly into `tbz`/`tbnz`. */
 function xaBeA64LowerTbzBr(cc, srcOp, bit, bid, term, nextBid, airFn, ctx, st) {
   const targs = xaAirTermArgs(term);
@@ -1444,11 +1376,6 @@ function xaBeA64MatchTstBrEx(insts, ni, term, useCntM, ctx, airFn, fromBjoinP) {
   }
 }
 
-/** Match a `tst-bm`/`tst-r`-fusible mask test and branch without edge-argument substitution context. */
-function xaBeA64MatchTstBr(insts, ni, term, useCntM, ctx) {
-  return xaBeA64MatchTstBrEx(insts, ni, term, useCntM, ctx, null, null);
-}
-
 /** Lower a matched bitmask-test+branch into `tst-bm`/`tst-bm0`/`tst-r` followed by conditional branch. */
 function xaBeA64LowerTstBr(m, bid, term, nextBid, airFn, ctx, st) {
   const kind = nth(0n, m);
@@ -1503,63 +1430,6 @@ function xaBeA64LowerTstBr(m, bid, term, nextBid, airFn, ctx, st) {
       return xaBeA64EmitCcBr(cc, bid, tbref, fbref, nextBid, airFn, ctx, __th_4);
     }
   }
-}
-
-/** Check if a block's `br` consumes a single-use flag from the immediately preceding cmp/fcmp/ovf instruction. */
-function xaBeA64FusibleBrPEx(insts, ni, term, useCntM, airFn, bmap, fromBjoinP) {
-  if (((ni <= 0n) || (term === null) || (!(al_equal(xaBeA64OpStr(xaAirTermOp(term)), "br"))))) {
-    return null;
-  } else {
-    const targs = xaAirTermArgs(term);
-    if (((targs === null) || (!(al_eq(xaAirVOpTag(head(targs)), sym("var")))))) {
-      return null;
-    } else {
-      const cname = xaAirVOpArg1(head(targs));
-      const lastIns = xaAirVInstAt(insts, al_wrap((ni - 1n)));
-      const lop = xaBeA64OpStr(xaAirInstOp(lastIns));
-      const ldsts = xaAirInstDsts(lastIns);
-      if ((al_truthy(xaBeA64CmpOpP(lop)) || al_equal(lop, "l.fcmp"))) {
-        return (
-          pairp(ldsts)
-            ? (
-              (tail(ldsts) === null)
-                ? (
-                  al_equal(xaAirVDstName(head(ldsts)), cname)
-                    ? xaBeA64BrCondOnlyInTermP(cname, targs, useCntM, airFn, bmap, fromBjoinP)
-                    : null
-                )
-                : null
-            )
-            : null
-        );
-      } else if ((al_equal(lop, "l.add.ovf") ||
-        al_equal(lop, "l.sub.ovf") ||
-        al_equal(lop, "l.mul.ovf") ||
-        al_equal(lop, "l.add.c") ||
-        al_equal(lop, "l.sub.c"))) {
-        return (
-          pairp(ldsts)
-            ? (
-              pairp(tail(ldsts))
-                ? (
-                  al_equal(xaAirVDstName(nth(1n, ldsts)), cname)
-                    ? xaBeA64BrCondOnlyInTermP(cname, targs, useCntM, airFn, bmap, fromBjoinP)
-                    : null
-                )
-                : null
-            )
-            : null
-        );
-      } else {
-        return null;
-      }
-    }
-  }
-}
-
-/** Check whether a block's `br` is fusible with the preceding compare/ovf instruction without edge-arg substitution. */
-function xaBeA64FusibleBrP(insts, ni, term, useCntM) {
-  return xaBeA64FusibleBrPEx(insts, ni, term, useCntM, null, null, null);
 }
 
 /** Return the non-zero operand when a comparison tests against immediate 0 (eligible for `cbz`/`cbnz` fusion). */
@@ -2382,11 +2252,6 @@ function xaBeA64FusibleLoadExtKind(ins0, ins1, useCntM) {
       }
     }
   }
-}
-
-/** Check whether a sub-word `l.load*`/`l.loadx` immediately followed by a single-use `l.zext` can fuse into one zero-extending load. */
-function xaBeA64FusibleLoadZextP(ins0, ins1, useCntM) {
-  return al_eq(xaBeA64FusibleLoadExtKind(ins0, ins1, useCntM), sym("zext"));
 }
 
 /** Check whether an AIR type string represents a full 64-bit GPR value (`i64`, `val`, or `ptr`). */
@@ -3346,11 +3211,6 @@ function xaBeA64PartitionColdOrderEx(ord, blks, bjoinM, hotAcc, coldAcc) {
   }
 }
 
-/** Partition RA block order with cold blocks deferred and no boolean-join cold overrides. */
-function xaBeA64PartitionColdOrder(ord, blks, hotAcc, coldAcc) {
-  return xaBeA64PartitionColdOrderEx(ord, blks, null, hotAcc, coldAcc);
-}
-
 /** Reserve one contiguous integer label range for `n` blocks, avoiding `n` HAMT insertions. */
 function xaBeA64ReserveBlkLbls(n, cmod) {
   const rest = tail(cmod);
@@ -3369,16 +3229,6 @@ function xaBeA64BlockLabel(labels, bid) {
     }
   } else {
     return (labels.get(bid) ?? null);
-  }
-}
-
-/** Pre-allocate a unique local label for every block id in the function. */
-function xaBeA64AllocBlkLbls(i, n, lblMap, cmod) {
-  if ((i >= n)) {
-    return cons(lblMap, cmod);
-  } else {
-    const lp = xaCmodLabel(".Lb_", cmod);
-    return xaBeA64AllocBlkLbls(al_wrap((i + 1n)), n, mapPut(lblMap, i, head(lp)), tail(lp));
   }
 }
 
@@ -4858,10 +4708,5 @@ function xaBeA64CheckIrFull(a64IrList, countedP, nGcSlots, noguardP, minFrame) {
 /** Run post-emission structural verification on a compiled AArch64 IR function. */
 function xaBeA64CheckIrOpts(a64IrList, countedP, nGcSlots, noguardP) {
   return xaBeA64CheckIrFull(a64IrList, countedP, nGcSlots, noguardP, 0n);
-}
-
-/** Run post-emission AArch64 IR verification with stack-guard checking enabled. */
-function xaBeA64CheckIr(a64IrList, countedP, nGcSlots) {
-  return xaBeA64CheckIrOpts(a64IrList, countedP, nGcSlots, null);
 }
 

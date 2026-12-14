@@ -1,25 +1,6 @@
-% [Alien pure view (erlang) | 164 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 155 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_peep_nop_p/1, xa_be_a64_peep_al_get/2, xa_be_a64_peep_al_has_copy_p/2, xa_be_a64_peep_al_del_copy_loop/4, xa_be_a64_peep_al_del_copy/3, xa_be_a64_peep_al_has_and_p/2, xa_be_a64_peep_al_del_and_loop/3, xa_be_a64_peep_al_del_and/3, xa_be_a64_peep_al_has_slot_reg_p/2, xa_be_a64_peep_al_del_slot_reg_loop/3, xa_be_a64_peep_al_del_slot_reg/3, xa_be_a64_peep_al_has_slot_off_p/2, xa_be_a64_peep_al_del_slot_off_loop/3, xa_be_a64_peep_al_del_slot_off/3, xa_be_a64_peep_al_del_slot_overlap/4, xa_be_a64_peep_local_lbl_p/1, xa_be_a64_peep_count_refs/2, xa_be_a64_peep_first_nonlbl_tail/1, xa_be_a64_peep_first_nonlbl/1, xa_be_a64_peep_build_jmp_map_ex/4, xa_be_a64_peep_build_jmp_map/3, xa_be_a64_peep_resolve_jmp/3, xa_be_a64_peep_rewrite_jmps_ex/4, xa_be_a64_peep_rewrite_jmps/3, xa_be_a64_peep_thread_jmps/1, xa_be_a64_peep_strip_unref_lbls_loop/3, xa_be_a64_peep_has_unref_lbl_p/2, xa_be_a64_peep_strip_unref_lbls/2, xa_be_a64_peep_skip_unref_lbls/2, xa_be_a64_peep_flag_sink_p/1, xa_be_a64_peep_flag_reader_p/1, xa_be_a64_peep_flags_dead_next_p/3, xa_be_a64_peep_flags_dead_blk_p/3, xa_be_a64_peep_flags_dead_both_p/3, xa_be_a64_peep_ret1_body_p/3, xa_be_a64_peep_bump_ref/2, xa_be_a64_peep_label_info_ex/6, xa_be_a64_peep_label_info/4, xa_be_a64_peep_load_rx_info/1, xa_be_a64_peep_store_rx_info/1, xa_be_a64_peep_fp_rx_op_p/1, xa_be_a64_peep_load_wk/1, xa_be_a64_peep_fold_add_load/2, xa_be_a64_peep_invert_br/2, xa_be_a64_peep_br_tgt/1, xa_be_a64_peep_leading_lbl_p/2, xa_be_a64_peep_kills_gpr_p/2, xa_be_a64_peep_fold_mov_op/3, xa_be_a64_peep_not_reads_gpr_p/2, xa_be_a64_peep_gpr_dead_in_p/3, xa_be_a64_peep_fold_mov_mem/4, xa_be_a64_peep_try_retarget/2, xa_be_a64_peep_kills_fpr_p/2, xa_be_a64_peep_try_fp_retarget/2, xa_be_a64_peep_fold_add_add/2, xa_be_a64_peep_fold_mul_add_ex/3, xa_be_a64_peep_fold_mul_add/2, xa_be_a64_peep_sh_op/2, xa_be_a64_peep_sh_cmp_op/2, xa_be_a64_peep_fold_shift_alu_core/3, xa_be_a64_peep_fold_shift_alu_ex/3, xa_be_a64_peep_fold_shift_alu/2, xa_be_a64_peep_al_has_ext_p/2, xa_be_a64_peep_al_del_ext_loop/3, xa_be_a64_peep_al_del_ext/3, xa_be_a64_peep_movz_ext/2, xa_be_a64_peep_movn_ext/2, xa_be_a64_peep_cp_reg/2, xa_be_a64_peep_copy_prop/2, xa_be_a64_peep_copy_prop_fpd/3, xa_be_a64_peep_join_ext/2, xa_be_a64_peep_reg_ext/2, xa_be_a64_peep_op_ext/1, xa_be_a64_peep_ext_redundant_p/3, xa_be_a64_peep_mem_info/1, xa_be_a64_peep_try_pair_ldst/2, xa_be_a64_peep_pure_reg_mid_p/1, xa_be_a64_peep_mid_reads_p/2, xa_be_a64_peep_pair_ldst_ex/3, xa_be_a64_peep_pair_ldst/2, xa_be_a64_peep_single_gpr_def_p/1, xa_be_a64_peep_trim_acc_lbl/2, xa_be_a64_peep_fold_addr_rx/3, xa_be_a64_peep_fold_mov_cmp_br/4, xa_be_a64_peep_rt_sv_p/1, xa_be_a64_peep_csig_kill/2, xa_be_a64_peep_fpd_set/3, xa_be_a64_peep_fpd_src_p/2, xa_be_a64_peep_fpd_alu1_p/4, xa_be_a64_peep_fpd_lbl_in/2, xa_be_a64_peep_fpd_step/4, xa_be_a64_peep_fpd_store_hit_p/2, xa_be_a64_peep_fpd_esc_data_p/3, xa_be_a64_peep_fpd_escape_p/2, xa_be_a64_peep_fpd_addr_lbls/2, xa_be_a64_peep_fpd_join/3, xa_be_a64_peep_fpd_scan/5, xa_be_a64_peep_fpd_fix/4, xa_be_a64_peep_fpd_env/2, xa_be_a64_peep_fold_cset_bitop/4, xa_be_a64_peep_fold_cmp_1bit/6, xa_be_a64_peep_fold_tail_diamond/5, xa_be_a64_post_share_idx11_blk/4, xa_be_a64_post_b1_solve/4, xa_be_a64_post_rw_blk_tail_ex/6]).
-
-%% Peephole pass on lowered AArch64 IR list (tail-recursive, O(n)):
-%% Prunes redundant mov-rr/add-i/sub-i/b->lbl, inverts branch-over-branch, folds cmp-i 0 + bcond -> cbz/cbnz,
-%% folds add-i/sub-i + load offset, tracks copies/fp-slots (never xzr=31)/and-bm CSE across fallthrough labels.
-%% Prunes redundant mov-rr/add-i/sub-i/b->lbl, forwards fp-slot store->load, cancels inverse mov-rr.
-%% Identify algebraic no-op AArch64 IR instructions (`mov-rr r r`, `add-i/sub-i r r 0`) for pruning.
-xa_be_a64_peep_nop_p(Ins) ->
-    case (not (is_list(Ins) andalso Ins =/= [])) of
-        true -> nil;
-        false ->
-            Op = al_car(Ins),
-            case (Op =:= 'mov-rr') of
-                true -> (al_nth(1, Ins) =:= al_nth(2, Ins));
-                false -> case ((Op =:= 'add-i') orelse (Op =:= 'sub-i')) of
-                    true -> ((al_nth(1, Ins) =:= al_nth(2, Ins)) andalso (al_nth(3, Ins) =:= 0));
-                    false -> nil
-                end
-            end
-    end.
+-export([xa_be_a64_peep_al_get/2, xa_be_a64_peep_al_has_copy_p/2, xa_be_a64_peep_al_del_copy_loop/4, xa_be_a64_peep_al_del_copy/3, xa_be_a64_peep_al_has_and_p/2, xa_be_a64_peep_al_del_and_loop/3, xa_be_a64_peep_al_del_and/3, xa_be_a64_peep_al_has_slot_reg_p/2, xa_be_a64_peep_al_del_slot_reg_loop/3, xa_be_a64_peep_al_del_slot_reg/3, xa_be_a64_peep_al_has_slot_off_p/2, xa_be_a64_peep_al_del_slot_off_loop/3, xa_be_a64_peep_al_del_slot_off/3, xa_be_a64_peep_al_del_slot_overlap/4, xa_be_a64_peep_local_lbl_p/1, xa_be_a64_peep_count_refs/2, xa_be_a64_peep_first_nonlbl_tail/1, xa_be_a64_peep_build_jmp_map_ex/4, xa_be_a64_peep_resolve_jmp/3, xa_be_a64_peep_rewrite_jmps_ex/4, xa_be_a64_peep_thread_jmps/1, xa_be_a64_peep_strip_unref_lbls_loop/3, xa_be_a64_peep_has_unref_lbl_p/2, xa_be_a64_peep_strip_unref_lbls/2, xa_be_a64_peep_skip_unref_lbls/2, xa_be_a64_peep_flag_sink_p/1, xa_be_a64_peep_flag_reader_p/1, xa_be_a64_peep_flags_dead_next_p/3, xa_be_a64_peep_flags_dead_blk_p/3, xa_be_a64_peep_flags_dead_both_p/3, xa_be_a64_peep_ret1_body_p/3, xa_be_a64_peep_bump_ref/2, xa_be_a64_peep_label_info_ex/6, xa_be_a64_peep_load_rx_info/1, xa_be_a64_peep_store_rx_info/1, xa_be_a64_peep_fp_rx_op_p/1, xa_be_a64_peep_load_wk/1, xa_be_a64_peep_fold_add_load/2, xa_be_a64_peep_invert_br/2, xa_be_a64_peep_br_tgt/1, xa_be_a64_peep_leading_lbl_p/2, xa_be_a64_peep_kills_gpr_p/2, xa_be_a64_peep_fold_mov_op/3, xa_be_a64_peep_not_reads_gpr_p/2, xa_be_a64_peep_gpr_dead_in_p/3, xa_be_a64_peep_fold_mov_mem/4, xa_be_a64_peep_try_retarget/2, xa_be_a64_peep_kills_fpr_p/2, xa_be_a64_peep_try_fp_retarget/2, xa_be_a64_peep_fold_add_add/2, xa_be_a64_peep_fold_mul_add_ex/3, xa_be_a64_peep_sh_op/2, xa_be_a64_peep_sh_cmp_op/2, xa_be_a64_peep_fold_shift_alu_core/3, xa_be_a64_peep_fold_shift_alu_ex/3, xa_be_a64_peep_al_has_ext_p/2, xa_be_a64_peep_al_del_ext_loop/3, xa_be_a64_peep_al_del_ext/3, xa_be_a64_peep_movz_ext/2, xa_be_a64_peep_movn_ext/2, xa_be_a64_peep_cp_reg/2, xa_be_a64_peep_copy_prop_fpd/3, xa_be_a64_peep_join_ext/2, xa_be_a64_peep_reg_ext/2, xa_be_a64_peep_op_ext/1, xa_be_a64_peep_ext_redundant_p/3, xa_be_a64_peep_mem_info/1, xa_be_a64_peep_try_pair_ldst/2, xa_be_a64_peep_pure_reg_mid_p/1, xa_be_a64_peep_mid_reads_p/2, xa_be_a64_peep_pair_ldst_ex/3, xa_be_a64_peep_single_gpr_def_p/1, xa_be_a64_peep_trim_acc_lbl/2, xa_be_a64_peep_fold_addr_rx/3, xa_be_a64_peep_fold_mov_cmp_br/4, xa_be_a64_peep_rt_sv_p/1, xa_be_a64_peep_csig_kill/2, xa_be_a64_peep_fpd_set/3, xa_be_a64_peep_fpd_src_p/2, xa_be_a64_peep_fpd_alu1_p/4, xa_be_a64_peep_fpd_lbl_in/2, xa_be_a64_peep_fpd_step/4, xa_be_a64_peep_fpd_store_hit_p/2, xa_be_a64_peep_fpd_esc_data_p/3, xa_be_a64_peep_fpd_escape_p/2, xa_be_a64_peep_fpd_addr_lbls/2, xa_be_a64_peep_fpd_join/3, xa_be_a64_peep_fpd_scan/5, xa_be_a64_peep_fpd_fix/4, xa_be_a64_peep_fpd_env/2, xa_be_a64_peep_fold_cset_bitop/4, xa_be_a64_peep_fold_cmp_1bit/6, xa_be_a64_peep_fold_tail_diamond/5, xa_be_a64_post_share_idx11_blk/4, xa_be_a64_post_b1_solve/4, xa_be_a64_post_rw_blk_tail_ex/6]).
 
 %% Local 2-instruction peephole combiner: elides jump-to-next-label, forwards `[x29+off]` store->load
 %% (excluding XZR=31), and drops redundant/inverse `mov-rr` pairs.
@@ -252,14 +233,6 @@ xa_be_a64_peep_first_nonlbl_tail(Xs) ->
         end
     end.
 
-%% Return the first non-label instruction at or after the front of `xs`, or nil.
-xa_be_a64_peep_first_nonlbl(Xs) ->
-    Tl = xa_be_a64_peep_first_nonlbl_tail(Xs),
-    case (Tl =:= nil orelse Tl =:= []) of
-        true -> nil;
-        false -> al_car(Tl)
-    end.
-
 %% Map local labels whose first non-label instruction is `(b M)` to `M` in `jmp-m`, and local labels starting with
 %% `cbz`/`cbnz`/`tbz`/`tbnz` to `(op r bit-or-nil tgt fall-lbl)` in `cond-m`, while tracking fallthrough `(b L)` in one pass.
 xa_be_a64_peep_build_jmp_map_ex(Xs, JmpM, CondM, HasFt) ->
@@ -330,11 +303,6 @@ xa_be_a64_peep_build_jmp_map_ex(Xs, JmpM, CondM, HasFt) ->
                 end
             end
     end.
-
-%% Compatibility wrapper building `(jmp-m . has-ft)` for unconditional local jump threading.
-xa_be_a64_peep_build_jmp_map(Xs, JmpM, HasFt) ->
-    R = xa_be_a64_peep_build_jmp_map_ex(Xs, JmpM, #{}, HasFt),
-    al_cons(al_nth(0, R), al_nth(2, R)).
 
 %% Follow a local jump-threading chain up to `fuel` hops, stopping on cycles or non-threaded targets.
 xa_be_a64_peep_resolve_jmp(Lbl, JmpM, Fuel) ->
@@ -456,10 +424,6 @@ xa_be_a64_peep_rewrite_jmps_ex(Xs, JmpM, CondM, Acc) ->
                 _ -> xa_be_a64_peep_rewrite_jmps_ex(R1, JmpM, CondM, al_cons(Ins, Acc))
             end
     end.
-
-%% Rewrite local branch targets through `jmp-m` and drop fallthrough `(b L)` right before `(lbl L)`.
-xa_be_a64_peep_rewrite_jmps(Xs, JmpM, Acc) ->
-    xa_be_a64_peep_rewrite_jmps_ex(Xs, JmpM, nil, Acc).
 
 %% Thread local `L: b M` chains, known-condition `cbz`/`cbnz`/`tbz`/`tbnz` targets, and prune fallthrough `(b L)`.
 xa_be_a64_peep_thread_jmps(IrList) ->
@@ -880,11 +844,6 @@ xa_be_a64_peep_label_info_loop(Xs, RefM, FlagM, Fjmps, Ret1M, Seen, BackM) ->
 %% single-return labels (`ret1-m`), and back-edge/address-taken labels (`back-m`) in one linear pass.
 xa_be_a64_peep_label_info_ex(Xs, RefM, FlagM, Ret1M, Seen, BackM) ->
     xa_be_a64_peep_label_info_loop(Xs, RefM, FlagM, nil, Ret1M, Seen, BackM).
-
-%% Collect referenced labels (`ref-m`), labels discarding NZCV flags (`flag-m`), and single-return labels (`ret1-m`).
-xa_be_a64_peep_label_info(Xs, RefM, FlagM, Ret1M) ->
-    R = xa_be_a64_peep_label_info_ex(Xs, RefM, FlagM, Ret1M, #{}, #{}),
-    [al_nth(0, R), al_nth(1, R), al_nth(2, R)].
 
 %% Map an unscaled/scaled GPR or FP/SIMD load opcode to its register-offset opcode and log2 scale `(op . lsl-shift)`.
 xa_be_a64_peep_load_rx_info(Op) ->
@@ -1330,10 +1289,6 @@ xa_be_a64_peep_fold_mul_add_ex(Ins, Ins1, Rest) ->
             end
     end.
 
-%% Fold `(mul d rn rm)` + `(add-r/sub-r d ...)` overwriting `d` into single-instruction `madd`/`msub`.
-xa_be_a64_peep_fold_mul_add(Ins, Ins1) ->
-    xa_be_a64_peep_fold_mul_add_ex(Ins, Ins1, nil).
-
 %% Map unshifted 3-reg ALU/logical op + shift kind (`lsl`/`lsr`/`asr`) to shifted-register mnemonic.
 xa_be_a64_peep_sh_op(Op1, Sk) ->
     case Op1 of
@@ -1464,10 +1419,6 @@ xa_be_a64_peep_fold_shift_alu_ex(Ins, Ins1, Rest) ->
         false -> nil
     end.
 
-%% Fold constant shift (`ubfm`/`sbfm`) + overwriting 3-reg ALU/logical op into one shifted-register instruction.
-xa_be_a64_peep_fold_shift_alu(Ins, Ins1) ->
-    xa_be_a64_peep_fold_shift_alu_ex(Ins, Ins1, nil).
-
 %% Read-only presence check for register `r` in extension-knowledge alist.
 xa_be_a64_peep_al_has_ext_p(R, Al) ->
     case (Al =:= nil orelse Al =:= []) of
@@ -1544,10 +1495,6 @@ xa_be_a64_peep_cp_reg(R, CopyM) ->
                 false -> R
             end
     end.
-
-%% Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins` (`fpd` = 0 wrapper).
-xa_be_a64_peep_copy_prop(Ins, CopyM) ->
-    xa_be_a64_peep_copy_prop_fpd(Ins, CopyM, 0).
 
 %% Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins`, preserving stored value
 %% registers of frame stores (through `x29`, `x17` far-frame addresses, or any `fpd` x29-derived base) so cold-safepoint
@@ -3141,10 +3088,6 @@ xa_be_a64_peep_pair_ldst_ex(Xs, Acc, FpOnly) ->
         true -> xa_be_a64_peep_merge_epilogues(Xs4);
         false -> Xs4
     end.
-
-%% Linear post-peephole X/D/Q pairing across up to two pure register ops.
-xa_be_a64_peep_pair_ldst(Xs, Acc) ->
-    xa_be_a64_peep_pair_ldst_ex(Xs, Acc, nil).
 
 %% Emit each replacement in order and advance past its consumed instructions.
 % local

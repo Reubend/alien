@@ -9,6 +9,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns non-empty environment variable value or fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -220,17 +221,17 @@
 ;; Regression IR unit tests for `xa-air-opt-l-idx-fold-sar3` signed-overflow soundness (Sol M1):
 ;; rejects unbounded `i64` roots for scales 1/2/4 (`root = 0x7ffffffffffffff8` wrap hazard), allows scale 8 (mod 2^64
 ;; exact), and allows provably narrow `i32->i64` roots for scale 1.
-(def- check-ir-units-sar3 ((comp str)) -> i64 (!io !exec)
-  (let* ((s1-bad (sh/exec-cmd (list comp "--call" "xa-air-opt-l-idx-sar3-probe" "--args"
+(def- check-ir-units-sar3 ((comp str)) -> i64 (!io !fs-ro !exec)
+  (let* ((s1-bad (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-l-idx-sar3-probe" "--args"
                    "(\"(air-module m (func f ((b ptr) (r i64)) -> (i8) (attrs (effects read) loop-opt) (block b0 ((b ptr) (r i64)) (= (i0 i64) (l.sar r (i 3))) (= (s1 i64) (l.add r (i 8))) (= (i1 i64) (l.sar s1 (i 3))) (= (v0 i8) (l.loadx (type i8) b i0 (i 1) (i 0))) (= (v1 i8) (l.loadx (type i8) b i1 (i 1) (i 0))) (ret v1))))\")") ""))
-         (s4-bad (sh/exec-cmd (list comp "--call" "xa-air-opt-l-idx-sar3-probe" "--args"
+         (s4-bad (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-l-idx-sar3-probe" "--args"
                    "(\"(air-module m (func f ((b ptr) (r i64)) -> (i32) (attrs (effects read) loop-opt) (block b0 ((b ptr) (r i64)) (= (i0 i64) (l.sar r (i 3))) (= (s1 i64) (l.add r (i 8))) (= (i1 i64) (l.sar s1 (i 3))) (= (v0 i32) (l.loadx (type i32) b i0 (i 4) (i 0))) (= (v1 i32) (l.loadx (type i32) b i1 (i 4) (i 0))) (ret v1))))\")") ""))
-         (s8-ok  (sh/exec-cmd (list comp "--call" "xa-air-opt-l-idx-sar3-probe" "--args"
+         (s8-ok  (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-l-idx-sar3-probe" "--args"
                    "(\"(air-module m (func f ((b ptr) (r i64)) -> (i64) (attrs (effects read) loop-opt) (block b0 ((b ptr) (r i64)) (= (i0 i64) (l.sar r (i 3))) (= (s1 i64) (l.add r (i 8))) (= (i1 i64) (l.sar s1 (i 3))) (= (v0 i64) (l.loadx (type i64) b i0 (i 8) (i 0))) (= (v1 i64) (l.loadx (type i64) b i1 (i 8) (i 0))) (ret v1))))\")") ""))
-         (s1-nrw (sh/exec-cmd (list comp "--call" "xa-air-opt-l-idx-sar3-probe" "--args"
+         (s1-nrw (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-l-idx-sar3-probe" "--args"
                    "(\"(air-module m (func f ((b ptr) (r32 i32)) -> (i8) (attrs (effects read) loop-opt) (block b0 ((b ptr) (r32 i32)) (= (r i64) (l.zext (type i64) r32)) (= (i0 i64) (l.sar r (i 3))) (= (s1 i64) (l.add r (i 8))) (= (i1 i64) (l.sar s1 (i 3))) (= (v0 i8) (l.loadx (type i8) b i0 (i 1) (i 0))) (= (v1 i8) (l.loadx (type i8) b i1 (i 1) (i 0))) (ret v1))))\")") ""))
-         (ed-hit (sh/exec-cmd (list comp "--call" "xa-air-pwf-ptw-esc-data-probe" "--args" "(4 \"mod/fn\")") ""))
-         (ed-ovf (sh/exec-cmd (list comp "--call" "xa-air-pwf-ptw-esc-data-probe" "--args" "(4096 \"mod/fn\")") "")))
+         (ed-hit (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-pwf-ptw-esc-data-probe" "--args" "(4 \"mod/fn\")") ""))
+         (ed-ovf (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-pwf-ptw-esc-data-probe" "--args" "(4096 \"mod/fn\")") "")))
     (fx+ (ck (and (fx= (at s1-bad 0) 0) (s/contains (at s1-bad 1) "b i1 (i 1) (i 0)"))
              "IR-unit(SAR3-M1a): sar3-fold rejects unbounded root at scale 1" (at s1-bad 1))
          (fx+ (ck (and (fx= (at s4-bad 0) 0) (s/contains (at s4-bad 1) "b i1 (i 4) (i 0)"))

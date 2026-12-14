@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 178 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -650,34 +650,6 @@ function xaAirOptHOpSmallConstP(opnd, cintM) {
 /** Checks whether a 'var operand is known to come from a fixnum right-shift by 1..60 bits. */
 function xaAirOptHOpShr1P(opnd, shr1M) {
   return (al_eq(xaAirVOpTag(opnd), sym("var")) ? xaAirOptPmapHasP(shr1M, xaAirVOpArg1(opnd)) : null);
-}
-
-/** Intersects two string-keyed maps, retaining only keys present in both with equal values. */
-function xaAirOptHInterSbLoop(keys, m1, m2, acc) {
-  if ((keys === null)) {
-    return acc;
-  } else {
-    const k = head(keys);
-    const h1 = xaSbGet(k, m1);
-    const h2 = xaSbGet(k, m2);
-    if (((!(h1 === null)) && (!(h2 === null)) && al_equal(tail(h1), tail(h2)))) {
-      return xaAirOptHInterSbLoop(tail(keys), m1, m2, mapPut(acc, k, tail(h1)));
-    } else {
-      return xaAirOptHInterSbLoop(tail(keys), m1, m2, acc);
-    }
-  }
-}
-
-/** Intersects two metadata maps (cint-m or shr1-m) at a CFG join, bailing out above xa-air-opt-join-limit. */
-function xaAirOptHInterSb(m1, m2) {
-  if (((al_len(m1) === 0n) ||
-    (al_len(m2) === 0n) ||
-    (al_len(m1) > xaAirOptJoinLimit()) ||
-    (al_len(m2) > xaAirOptJoinLimit()))) {
-    return new Map();
-  } else {
-    return xaAirOptHInterSbLoop(mapKeys(m1), m1, m2, new Map());
-  }
 }
 
 /** Intersects (cint-m . shr1-m) fixnum-range metadata pairs across all reachable predecessors. */
@@ -1755,11 +1727,6 @@ function xaAirOptHFactsWithRpoMv(blocks, blkidx, mvM) {
   }
 }
 
-/** Executes AIR-H fact propagation and guard elimination over a block vector and applies deferred substs. */
-function xaAirOptHFactsWithRpo(blocks, blkidx) {
-  return xaAirOptHFactsWithRpoMv(blocks, blkidx, null);
-}
-
 /** Propagate facts where multiple blocks can contribute incoming facts or exceptional edges. */
 // local
 /** @param {bigint} nb */
@@ -1810,22 +1777,6 @@ function xaAirOptHFactsMulti(blocks, blkidx, nb, mvM) {
     ];
   } else {
     return [blocks, null, rpoPair];
-  }
-}
-
-/** Runs AIR-H fact propagation over raw block arrays and returns `(blocks . changed-p)`. */
-function xaAirOptHFactsCore(blocks, blkidx) {
-  const r = xaAirOptHFactsWithRpo(blocks, blkidx);
-  return cons(nth(0n, r), nth(1n, r));
-}
-
-/** Standalone AIR-H fact-propagation and redundant-check elimination pass on a function. */
-function xaAirOptHFacts(fn) {
-  const r = xaAirOptHFactsCore(xaAirFnBlocks(fn), xaAirFnBlkidx(fn));
-  if ((tail(r) === null)) {
-    return fn;
-  } else {
-    return xaAirOptRebuildFn(fn, head(r));
   }
 }
 
@@ -2160,14 +2111,6 @@ function xaAirOptHCfold(fn) {
   } else {
     return xaAirOptRebuildFn(fn, head(r));
   }
-}
-
-/**
- * H-level DCE & unreachable block pruning
- * Prunes CFG-unreachable blocks and runs reverse-RPO effect-safe DCE on an AIR-H function.
- */
-function xaAirOptHDce(fn) {
-  return xaAirOptDceFn(xaAirOptPruneUnreachable(fn));
 }
 
 /**
@@ -4172,21 +4115,6 @@ function xaAirOptHTcDevirtFn(fn, candMap) {
   }
 }
 
-/** Devirt every function in the module list before the main inliner runs, preserving list identity when unchanged. */
-function xaAirOptHTcDevirtFnsLoop(fns, orig, candMap, acc, chg) {
-  if ((fns === null)) {
-    if (al_truthy(chg)) {
-      return reverse(acc);
-    } else {
-      return orig;
-    }
-  } else {
-    const fn = head(fns);
-    const nfn = xaAirOptHTcDevirtFn(fn, candMap);
-    return xaAirOptHTcDevirtFnsLoop(tail(fns), orig, candMap, cons(nfn, acc), (al_truthy(chg) ? chg : al_bool((!(al_eq(nfn, fn))))));
-  }
-}
-
 /** At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions. */
 // local
 function xaAirOptHInlineFoldOne(fn) {
@@ -4481,15 +4409,6 @@ function xaAirOptHKnownCloTargets(funcs, targets) {
   }
 }
 
-/** Apply static dispatch before inlining so newly direct calls can also be spliced. */
-function xaAirOptHKnownCloFns(funcs, targets, acc) {
-  if ((funcs === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptHKnownCloFns(tail(funcs), targets, cons(xaAirOptHKnownCloFn(head(funcs), targets), acc));
-  }
-}
-
 /** Specialize static closures among local AIR-H definitions. */
 function xaAirOptHKnownCloLocal(funcs) {
   const targets = xaAirOptHKnownCloTargets(funcs, new Map());
@@ -4726,22 +4645,6 @@ function xaAirOptHFnWithLiterals(fn, literals) {
   } else {
     return fn;
   }
-}
-
-/** Optimizes an isolated function (after `-O2` SROA) without information about the module's data declarations. */
-function xaAirOptHFn(fn) {
-  return xaAirOptHFnWithLiterals(xaAirOptSroaFn(fn), null);
-}
-
-/**
- * Further AIR-H fact rounds over a CFG that the first round threaded, folded or pruned: a join that lost predecessors
- * gives its parameters the facts of the remaining edge arguments, so type tests that only now became decidable fold,
- * and cfold, pruning and DCE drop their dead tag-dispatch blocks (whose header or field loads on a now statically known
- * kind the AIR verifier rejects). Returns (blocks . changed).
- */
-function xaAirOptHRefold(blocks, blkidx) {
-  const r = xaAirOptHRefoldLoop(blocks, blkidx, al_wrap((al_len(blocks) + 2n)), null, null, null);
-  return cons(nth(0n, r), nth(1n, r));
 }
 
 /**

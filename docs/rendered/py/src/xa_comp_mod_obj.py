@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 213 fns, 0 structs | 24 effectful]
+# [Alien pure view (python) | 202 fns, 0 structs | 22 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -495,30 +495,12 @@ def xa_obj_x64_compile_fns_td_ir(funcs, fn_lbl_map, data_map, cmod, ra_tgt, td, 
 def xa_obj_x64_compile_rt_td(funcs, fn_lbl_map, data_map, cmod, ra_tgt, td):
     return xa_obj_x64_compile_fns_td_loop(funcs, fn_lbl_map, data_map, cmod, ra_tgt, td, None, xa_be_x64_compute_nogc_fns(funcs), xa_be_x64_mk_nhr_ctx(funcs, ra_tgt), xa_be_x64_fpx_user_table(), None, None)
 
-# Compile a list of AIR-L functions to x86-64 peepholed IR lists, threading cmod.
-def xa_obj_x64_compile_fns(funcs, fn_lbl_map, data_map, cmod, acc):
-    return xa_obj_x64_compile_fns_td(funcs, fn_lbl_map, data_map, cmod, xa_air_ra_target_x64(), None, acc)
-
 # Flatten a list of IR instruction lists into one forward IR list tail-recursively.
 def xa_obj_flatten_irs_rev(irs, acc):
     if (irs is None):
         return reverse(acc)
     else:
         return xa_obj_flatten_irs_rev(tail(irs), xa_rev_prepend(head(irs), acc))
-
-# Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map and target td.
-def xa_obj_x64_emit_tramps_td(exps, lib_pfx, td, fn_lbl_map, acc):
-    if (exps is None):
-        return xa_obj_flatten_irs_rev(reverse(acc), None)
-    else:
-        d = head(exps)
-        flbl = xa_obj_resolve_fn_lbl(xa_ffi_exp_alien_fn(d), fn_lbl_map)
-        tir = xa_be_x64_emit_export_c_tramp_lbl_td(d, lib_pfx, flbl, td)
-        return xa_obj_x64_emit_tramps_td(tail(exps), lib_pfx, td, fn_lbl_map, cons(tir, acc))
-
-# Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-def xa_obj_x64_emit_tramps(exps, lib_pfx, fn_lbl_map, acc):
-    return xa_obj_x64_emit_tramps_td(exps, lib_pfx, None, fn_lbl_map, acc)
 
 # Emit a GC-scannable 2-root prologue for tc-r15 mode (pushing tagged nil in slot -32 to preserve -40-slot*8 offsets).
 # A frame needing more GC slots than the walkers scan fails the compile (`xa-frame-slots-check`).
@@ -565,10 +547,6 @@ def xa_obj_x64_init_program_ir_for(qmod0, rquos, top_fn, tc_r15_p):
 def xa_obj_x64_init_program_ir_opts(cmod, top_fn, tc_r15_p):
     qmod0 = xa_cmod_upd(cmod, _code, None, _cold, None)
     return xa_obj_x64_init_program_ir_for(qmod0, reverse(xa_cmod_xcmquos(qmod0)), top_fn, tc_r15_p)
-
-# Emit x86-64 xa_init_program IR list for relocatable object builds, returning (cmod . ir-list).
-def xa_obj_x64_init_program_ir(cmod, top_fn):
-    return xa_obj_x64_init_program_ir_opts(cmod, top_fn, None)
 
 # Index all defined labels in normalized x86-64 IR into a map.
 def xa_obj_x64_collect_defs(insts, m):
@@ -639,17 +617,6 @@ def xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib
 # Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 def xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, acc):
     return xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, pairp(exps), acc)
-
-# Preserve the general entry at call sites without matched AIR and MIR bodies.
-def xa_obj_a64_emit_tramps_opts(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, acc):
-    return xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, None, (
-        al_bool((not (tgt_desc is None))) and
-        (al_equal(xa_tgt_os(tgt_desc), "darwin") or al_equal(xa_tgt_os(tgt_desc), "ios-sim"))
-    ), acc)
-
-# Emit AArch64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-def xa_obj_a64_emit_tramps(exps, lib_pfx, tgt_desc, fn_lbl_map, acc):
-    return xa_obj_a64_emit_tramps_opts(exps, lib_pfx, tgt_desc, fn_lbl_map, True, acc)
 
 # Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
 # placeholder that the runtime shaker kept because rt_pal_thread_spawn_tc is reachable).
@@ -896,14 +863,6 @@ def xa_obj_a64_irs_rt_refs(irs, seen, acc):
         r = xa_obj_a64_ir_rt_refs(head(irs), seen, acc)
         return xa_obj_a64_irs_rt_refs(tail(irs), head(r), tail(r))
 
-# Collect external runtime references from user and runtime modules for conditional x86-64 leaf emission.
-# local
-def xa_obj_x64_rt_refs(lmod, rt_mod):
-    return xa_air_rt_shake_scan_mod_fns(
-        xa_air_mod_funcs(rt_mod),
-        xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(lmod), None)
-    )
-
 # Accumulate `(all-val-p . ffi-flt-p)` flags from one FFI type descriptor `ty`.
 # local
 def xa_obj_ffi_ty_step(ty, st):
@@ -1116,32 +1075,6 @@ def xa_obj_x64_compact_stubs_live(alts, rt_fns, ref_m, seen, acc):
         next = (xa_asm(acc, label(orig), jmp(alt)) if al_truthy(emit_p) else acc)
         seen1 = (xa_sb_put(orig, True, seen) if al_truthy(emit_p) else seen)
         return xa_obj_x64_compact_stubs_live(tail(alts), rt_fns, ref_m, seen1, next)
-
-# Emit 1-instruction AArch64 branch stubs only for referenced, deduplicated compact alternatives present in `rt-fns`.
-# local
-def xa_obj_a64_compact_stubs_live(alts, rt_fns, ref_m, seen, acc):
-    if (alts is None):
-        return acc
-    else:
-        edge = head(alts)
-        orig = head(edge)
-        alt = tail(edge)
-        emit_p = (
-            (
-                (
-                    al_bool((not al_truthy(xa_obj_a64_has_fn_p(rt_fns, orig))))
-                    if al_truthy(xa_obj_a64_has_fn_p(rt_fns, alt))
-                    else None
-                )
-                if al_truthy(xa_sb_has_p(orig, ref_m))
-                else None
-            )
-            if (not al_truthy(xa_sb_has_p(orig, seen)))
-            else None
-        )
-        next = (cons([sym("lbl"), orig], cons([sym("b"), alt], acc)) if al_truthy(emit_p) else acc)
-        seen1 = (xa_sb_put(orig, True, seen) if al_truthy(emit_p) else seen)
-        return xa_obj_a64_compact_stubs_live(tail(alts), rt_fns, ref_m, seen1, next)
 
 # True when any `(impl ...)` arm in `arms` names `"static"` (differs between static ELF and Linux .o).
 # local
@@ -2618,12 +2551,6 @@ def xa_obj_modmap_name(lib_pfx, hdr_path):
 def xa_compile_air_obj_opts(forms, tgt_desc, out_obj_path, lib_p, lib_pfx, hdr_path, modmap_path, minos, sdk, caps_str, shk, o2, contracts, tc_mode, nursery_bytes):
     return xa_compile_air_obj_opts_stash(forms, tgt_desc, out_obj_path, lib_p, lib_pfx, hdr_path, modmap_path, minos, sdk, caps_str, shk, o2, contracts, tc_mode, nursery_bytes, None)
 
-# Frontend, AIR-H lowering, and AIR-L optimization stage for object builds; returns only the minimized payload
-# `(cmod0p lmod top-fn fn-lbl-map data-map exps exts)` so `forms` and `hmod` die before target codegen.
-# !caps: (!io !fs-ro !try !jit)
-def xa_obj_prep_lmod(forms, td, lib_p, pfx, minos, sdk, caps_str, shk, o2, contracts, tc_mode, allow_stash):
-    return xa_obj_prep_lmod_fpc(forms, td, lib_p, pfx, minos, sdk, caps_str, shk, o2, contracts, tc_mode, allow_stash, None)
-
 # Collect `xa-air-par-lower-chunk` results into `(funcs . data)`, propagating the first worker error in LPT bucket order if any.
 # local
 def xa_obj_collect_lower_res(res_vec, i: int, n: int, facc_rev, dacc_rev):
@@ -2944,17 +2871,6 @@ def xa_obj_no_loop_vec_fns(fns, acc):
             acc
         ))
 
-# Test hook (`--call xa-obj-wasm-nosimd-check-cli -- IN.air`): compile every function of the AIR-L module in IN.air
-# with the wasm32 backend under --wasm-no-simd, so an explicit SIMD op or a v128 value must fail closed.
-# !caps: (!io !fs-ro)
-def xa_obj_wasm_nosimd_check_cli():
-    pr = xa_air_parse_mod(head(xa_std_parse_lisp(read_file(head(xa_obj_cli_after_dd(sys_argv()))))))
-    m = (raise_err(tail(pr)) if al_truthy(xa_air_err_p(pr)) else tail(pr))
-    mc = map_put(map_put(map_put({}, "nogc", {}), "fns", {}), "wo", map_put({}, "no-simd", True))
-    xa_be_wasm_compile_fns(xa_air_mod_funcs(m), None, None, True, mc, None)
-    print("wasm32 --wasm-no-simd: compiled without SIMD")
-    return 0
-
 # Dispatch object backend emission by ISA in tail position so `prep` drops before serialization completes.
 # !caps: (!fs-ro !exec !try)
 def xa_obj_finish_isa(prep, td, lib_p, pfx, minos, sdk, nursery_bytes, check_p, shk):
@@ -3210,10 +3126,6 @@ def xa_obj_cli_parse(av, opts):
             return xa_obj_cli_wasm_opt(a, rest, opts_2)
         else:
             return xa_dwarf_obj_cli_opt(a, rest, opts_2)
-
-# Return the value of option `k` parsed by `xa-obj-cli-parse` over argv list `av`.
-def xa_obj_cli_parse_get(av, k):
-    return (xa_obj_cli_parse(av, None)).get(k)
 
 # Parse a plain decimal wasm32 page count in 1..65536, failing closed on any non-digit or out-of-range value.
 def xa_obj_cli_wasm_pages(raw, flag):

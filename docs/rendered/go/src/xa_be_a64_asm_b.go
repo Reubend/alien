@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 115 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 110 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1914,11 +1914,6 @@ func xaBeA64PeepDedupTraps(xs any) any {
 			return xaBeA64PeepTrapRw(xs, dupM, nil)
 		}
 	}
-}
-
-// Public wrapper for signed range-check fusion with empty `copy-m`.
-func xaBeA64PeepFoldRange(r any, lo any, r1 any, refM any, flagM any, x16OkP any) any {
-	return xaBeA64PeepFoldRangeCm(r, lo, r1, refM, flagM, x16OkP, nil)
 }
 
 // Record/intersect forward-only incoming edge state `(copy and slot ext const tag csig mvclr)` at local label `tgt`.
@@ -5521,35 +5516,6 @@ func xaBeA64PeepRunLoop(xs any, refM any, flagM any, ret1M any, safeSlotMin any,
 	)
 }
 
-// Single-pass O(n) local peephole optimizer over lowered AArch64 IR tracking copies, CSE, frame slots, Q-slots, extensions, and NZCV cmp-sig.
-// With slot forwarding on (`safe-slot-min < 0`) a pre-scan fixes which registers may hold x29-derived addresses at each label.
-func xaBeA64PeepRun(xs any, info any, safeSlotMin any, hasJtblP any, copyM any, andM any, slotM any, qslotM any, extM any, cmpSig any, acc any) any {
-	return xaBeA64PeepRunR6(
-		xs,
-		[]any{
-			nth(0, info),
-			nth(1, info),
-			nth(2, info),
-			map[any]any{},
-			nil,
-			(!(alTruthy(xaBeA64PeepX16UeP(xs, nil)))),
-		},
-		safeSlotMin,
-		xaBeA64PeepFpdEnv(xs, safeSlotMin),
-		0,
-		copyM,
-		andM,
-		slotM,
-		qslotM,
-		extM,
-		alCons(nil, nil),
-		cmpSig,
-		nil,
-		map[any]any{},
-		acc,
-	)
-}
-
 // Convert GPR index `0..28` to its 29-bit fixnum liveness bitmask (returns 0 for `x29`/`x30`/`x31`).
 func xaBeA64PeepGbit(r int64) int64 {
 	if ((r >= 0) && (r <= 28)) {
@@ -6228,26 +6194,6 @@ func xaBeA64PeepSplitBlksEx(xs any, bid any, curRev any, curNonlbl any, seenClr 
 	}
 }
 
-// Legacy single-ABI wrapper for `xa-be-a64-peep-split-blks-ex` (`raw-mv-p = nil`).
-func xaBeA64PeepSplitBlks(xs any, bid any, curRev any, curNonlbl any, seenClr any, buse any, bdef any, blUse any, trapLive any, callUseM any, hasLadr any, lblM any, acc any) any {
-	return xaBeA64PeepSplitBlksEx(
-		xs,
-		bid,
-		curRev,
-		curNonlbl,
-		seenClr,
-		buse,
-		bdef,
-		blUse,
-		trapLive,
-		callUseM,
-		nil,
-		hasLadr,
-		lblM,
-		acc,
-	)
-}
-
 // True when `op` is a narrow load (`i8`/`i16`/`i32`, zero- or sign-extending) whose value fits in `[-2^31, 2^32 - 1]`,
 // so `(val << 3)` never overflows signed 64-bit arithmetic and preserves all NZCV/sign-bit outcomes under `>> 3`.
 func xaBeA64PostNarrowLdP(op any) any {
@@ -6286,47 +6232,6 @@ func xaBeA64PostTgtLin(tgt any, lblM any, lin any, trapLive any) any {
 		return trapLive
 	} else {
 		return 536870911
-	}
-}
-
-// Rewrite one basic block's trailing `cset; cbz/cbnz` or `and-bm(1-bit); cbz/cbnz` when the temp reg is dead in `lout`.
-// local
-func xaBeA64PostRwBlkTail(revIns any, lout any) any {
-	if (!(pairp(revIns) && pairp(alTail(revIns)))) {
-		return alCons(nil, revIns)
-	} else {
-		br := alHead(revIns)
-		bop := alHead(br)
-		prev := alHead(alTail(revIns))
-		pop := alHead(prev)
-		if (!(alEq(bop, alSym("cbz")) || alEq(bop, alSym("cbnz")))) {
-			return alCons(nil, revIns)
-		} else {
-			r := nth(1, br)
-			tgt := nth(2, br)
-			deadP := ((r >= 0) && (r <= 28) && ((lout & xaBeA64PeepGbit(r)) == 0))
-			if (alTruthy(deadP) &&
-				alEq(pop, alSym("cset")) &&
-				alEqual(nth(1, prev), r) &&
-				(xaBeA64CcCode(nth(2, prev)) < 14)) {
-				cc := func() any { if alEq(bop, alSym("cbz")) { return xaBeA64InvertCc(nth(2, prev)) }; return nth(2, prev) }()
-				return alCons(true, alCons([]any{alSym("bcond"), cc, tgt}, alTail(alTail(revIns))))
-			} else if (alTruthy(deadP) &&
-				alEq(pop, alSym("and-bm")) &&
-				alEqual(nth(1, prev), r) &&
-				alEqual(nth(4, prev), 0) &&
-				(nth(2, prev) < 31)) {
-				bit := (alWrap((64 - nth(3, prev))) & 63)
-				return alCons(true, alCons([]any{
-					func() any { if alEq(bop, alSym("cbz")) { return alSym("tbz") }; return alSym("tbnz") }(),
-					nth(2, prev),
-					bit,
-					tgt,
-				}, alTail(alTail(revIns))))
-			} else {
-				return alCons(nil, revIns)
-			}
-		}
 	}
 }
 
@@ -7534,11 +7439,6 @@ func xaBeA64PeepPostLiveEx(ir any, refM any, flagM any) any {
 			}
 		}
 	}
-}
-
-// Backward-compatible wrapper around `xa-be-a64-peep-post-live-ex` with empty `flag-m`.
-func xaBeA64PeepPostLive(ir any, refM any) any {
-	return xaBeA64PeepPostLiveEx(ir, refM, nil)
 }
 
 // Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.

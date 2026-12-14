@@ -2111,13 +2111,6 @@
          (or (null (pairp hdr)) (null (xa-xif-hdr-has-effvar-p (cdr hdr))))
          (or (xa-tgx-pub-p f nm privmap) (> (string-find nm "/" 0) 0)))))
 
-;; Tests every function of a closure with `xa-tgx-linkable-p`.
-(def xa-tgx-all-linkable-p (ks dtab privmap)
-  (cond
-    ((null ks) t)
-    ((xa-tgx-linkable-p (car ks) (cdr (xa-avl-get (car ks) dtab)) privmap) (xa-tgx-all-linkable-p (cdr ks) dtab privmap))
-    (t nil)))
-
 ;; Adds every name of a list to an AVL set.
 (def xa-tgx-union (ks set)
   (if (null ks) set (xa-tgx-union (cdr ks) (xa-avl-put (car ks) t set))))

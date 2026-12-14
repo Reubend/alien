@@ -185,22 +185,10 @@
             (nth 2 bi)
             (cat "xclo_" fname)))))))
 
-;; Look up a compiled function's declared fixed arity in the function label table, or -1.
-(def xa-be-x64-fn-arity (fname fn-lbl-map)
-  (let ((h (if (null fn-lbl-map) nil (get fn-lbl-map fname))))
-    (if (null h) -1 (nth 2 h))))
-
 ;;; ============================================================================
 ;;; 1. §7.4 Runtime ABI Descriptors:
 ;;;    (list rt-name fixed-arity variadic-p gc-p clobbers entry-kind)
 ;;; ============================================================================
-
-;; Return all 25 caller-saved x86-64 registers (9 GPRs + 16 XMMs) clobbered
-;; across C/runtime ABI calls.
-(def xa-be-x64-c-clobbers () -> xa-be-x64-str-list
-  '("rax" "rcx" "rdx" "rsi" "rdi" "r8" "r9" "r10" "r11"
-    "xmm0" "xmm1" "xmm2" "xmm3" "xmm4" "xmm5" "xmm6" "xmm7"
-    "xmm8" "xmm9" "xmm10" "xmm11" "xmm12" "xmm13" "xmm14" "xmm15"))
 
 ;; Identify runtime entry points that use the variadic (argc, argv_ptr) ABI
 ;; instead of fixed SysV argument registers (O(1) char-bucketed dispatch).
@@ -568,16 +556,6 @@
                  (equal rt-name "rt_x64_detect_sse41") (equal rt-name "rt_x64_detect_sha_ni")) 0 -1))
     (else -1)))
 
-;; Build the runtime ABI descriptor (name, arity, variadic-p, gc-p, clobbers, kind)
-;; driving MIR safepoint flags and call.rt / tailcall.rt lowering.
-(def xa-be-x64-rt-abi (rt-name)
-  (let* ((var-p (xa-be-x64-rt-variadic-p rt-name))
-         (arity (if var-p -1 (xa-be-x64-rt-fixed-arity-1 rt-name)))
-         (gc-p (not (xa-be-x64-rt-nogc-p rt-name)))
-         (clobs (xa-be-x64-c-clobbers))
-         (kind (if var-p 'variadic 'fixed)))
-    (list rt-name arity var-p gc-p clobs kind)))
-
 ;;; ============================================================================
 ;;; 2. Registers, Locations, Frame Layout & Temp-Save Helpers
 ;;; ============================================================================
@@ -655,8 +633,6 @@
 (def xa-be-x64-fr-frameless-p (fr) (vec-ref fr 2))
 ;; Frame accessor: count of RA-assigned GC spill slots plus saved callee-root slots.
 (def xa-be-x64-fr-n-gc-ra (fr) (vec-ref fr 3))
-;; Frame accessor: peak GC-rooted call/closure/arena staging slots needed in this function.
-(def xa-be-x64-fr-max-stage (fr) (vec-ref fr 4))
 ;; Frame accessor: total GC-scanned qwords pushed below rbp (RA GC slots + staging slots).
 (def xa-be-x64-fr-n-tot (fr) (vec-ref fr 5))
 ;; Frame accessor: starting GC-slot index of the reusable call/closure staging area.
@@ -698,9 +674,6 @@
 (def xa-be-x64-fr-pos-after-prof (fr) (vec-ref fr 23))
 ;; Frame accessor: total bytes occupied by GC header and slots above the raw frame area.
 (def xa-be-x64-fr-top-used (fr) (vec-ref fr 24))
-;; Frame accessor: pre-resolved concrete x86-64 operands, a vector indexed by vreg id (xa-be-x64-build-xloc-vec) or an
-;; AIR vreg name -> operand map; read them through xa-be-x64-vreg-loc.
-(def xa-be-x64-fr-xloc-map (fr) (vec-ref fr 25))
 ;; Frame accessor: bytes of the Tier-2 outgoing argument area reserved below the frame (0 for hand-built frames), so
 ;; frame trimming and compaction never shrink it.
 (def xa-be-x64-fr-tier2-out-bytes (fr) (if (fx> (vec-len fr) 27) (vec-ref fr 27) 0))
@@ -881,11 +854,6 @@
         (xa-be-x64-count-args-kinds (cdr args) gcnt (fx+ fcnt 1) valtbl)
         (xa-be-x64-count-args-kinds (cdr args) (fx+ gcnt 1) fcnt valtbl)))))
 
-;; Return true if a call's arguments exceed x86-64's 6 GPR or 8 XMM argument registers.
-(def xa-be-x64-extra-args-need-p (args valtbl)
-  (let ((kc (xa-be-x64-count-args-kinds args 0 0 valtbl)))
-    (or (fx> (car kc) 6) (fx> (cdr kc) 8))))
-
 ;; Check whether a resolved parallel-copy sequence touches frame-relative scratch slots.
 (def xa-be-x64-movs-need-tmp-p (movs)
   (cond
@@ -906,65 +874,6 @@
     ((xa-be-x64-movs-need-tmp-p (nth 2 (car pcs))) t)
     (t (xa-be-x64-parcopies-need-tmp-p (cdr pcs)))))
 
-;; Scan all blocks to determine if any instruction or terminator can invoke a runtime/callee
-;; (disqualifying frameless leaf emission).
-(def xa-be-x64-fn-has-any-call-p (blks i n)
-  (if (fx>= i n)
-    nil
-    (let* ((blk (xa-air-v-blk-at blks i))
-           (insts (xa-air-blk-insts blk))
-           (ni (xa-air-v-ninsts insts))
-           (term (xa-air-blk-term blk))
-           (tm-op (if (null term) "" (str (xa-air-term-op term)))))
-      (if (or (xa-be-x64-insts-have-call-p insts 0 ni)
-              (equal tm-op "tailcall.clo")
-              (equal tm-op "tailcall.rt")
-              (equal tm-op "h.catch-ret")
-              (and (equal tm-op "trap")
-                   (pairp (xa-air-term-args term))
-                   (equal (str (xa-air-v-op-arg1 (car (xa-air-term-args term)))) "user")))
-        t
-        (xa-be-x64-fn-has-any-call-p blks (fx+ i 1) n)))))
-
-;; Check whether a block's instruction vector contains any call, allocation, WB, arena, catch, or memset op.
-(def xa-be-x64-insts-have-call-p (insts i n)
-  (if (fx>= i n)
-    nil
-    (let* ((ins (xa-air-v-inst-at insts i))
-           (op (str (xa-air-inst-op ins)))
-           (args (xa-air-inst-args ins)))
-      (if (or (equal op "call") (equal op "call.u") (equal op "call.clo")
-              (equal op "call.rt") (equal op "call.ext") (equal op "call.ext.raw")
-              (equal op "h.mv.call")
-              (equal op "l.alloc") (equal op "l.alloc.fill") (equal op "l.store.wb")
-              (equal op "h.arena.enter") (equal op "h.arena.exit")
-              (equal op "h.catch.enter") (equal op "l.memset")
-              (and (equal op "h.clo.new") (fx> (xa-list-len args) 1)))
-        t
-        (xa-be-x64-insts-have-call-p insts (fx+ i 1) n)))))
-
-;; Compute how many GC-rooted staging qwords one instruction needs across a safepoint
-;; (closure/variadic argv, multi-value arena exit, closure env capture, or alloc.fill).
-(def xa-be-x64-inst-stage-need (ins)
-  (let ((op (str (xa-air-inst-op ins)))
-        (args (xa-air-inst-args ins))
-        (dsts (xa-air-inst-dsts ins)))
-    (cond
-      ((or (equal op "call.clo") (equal op "h.mv.call"))
-       (xa-be-x64-max2 0 (fx- (xa-list-len args) 1)))
-      ((equal op "call.rt")
-       (let ((rt-name (xa-air-v-callee-name args)))
-         (if (and (stringp rt-name) (xa-be-x64-rt-variadic-p rt-name))
-           (xa-be-x64-max2 0 (fx- (xa-list-len args) 1))
-           0)))
-      ((equal op "h.arena.exit")
-       (if (fx> (xa-list-len dsts) 1) (xa-list-len args) 0))
-      ((and (equal op "h.clo.new") (fx> (xa-list-len args) 1))
-       ;; 1 slot for clo + (len args - 1) slots for env vals
-       (xa-list-len args))
-      ((equal op "l.alloc.fill") 1)
-      (t 0))))
-
 ;; Compute GC-rooted staging qwords required by tailcall.clo, variadic tailcall.rt, or user trap.
 (def xa-be-x64-term-stage-need (term)
   (if (null term)
@@ -983,13 +892,6 @@
            (xa-be-x64-max2 0 (fx- (xa-list-len args) 1))
            0))
         (t 0)))))
-
-;; Compute the maximum staging slot requirement across a single block's instructions.
-(def xa-be-x64-blk-max-stage (insts i n mx)
-  (if (fx>= i n)
-    mx
-    (let ((need (xa-be-x64-inst-stage-need (xa-air-v-inst-at insts i))))
-      (xa-be-x64-blk-max-stage insts (fx+ i 1) n (xa-be-x64-max2 mx need)))))
 
 ;; True when `l.cpu.has` arguments `args` name `avx2-fma`, which lowers to one load of a cached runtime flag (no CPUID,
 ;; so no fixed-register clobbers and no rbx save slot).
@@ -1060,16 +962,6 @@
               (xa-be-x64-term-may-use-tmp-p (xa-air-blk-term blk) valtbl nojt))
         t
         (xa-be-x64-fn-uses-tmp-p blks (fx+ i 1) n valtbl nojt)))))
-
-;; Compute the peak GC-rooted staging slot count across all blocks and terminators of a function.
-(def xa-be-x64-fn-max-stage (blks i n mx)
-  (if (fx>= i n)
-    mx
-    (let* ((blk (xa-air-v-blk-at blks i))
-           (insts (xa-air-blk-insts blk))
-           (m1 (xa-be-x64-blk-max-stage insts 0 (xa-air-v-ninsts insts) mx))
-           (m2 (xa-be-x64-term-stage-need (xa-air-blk-term blk))))
-      (xa-be-x64-fn-max-stage blks (fx+ i 1) n (xa-be-x64-max2 m1 m2)))))
 
 ;; Single-pass scan for (cons max-stage flags) over a block's instructions;
 ;; flags bits: 1=has-call, 2=has-alloca, 4=has-fp-get, 8=has-switch.
@@ -1345,10 +1237,6 @@
       tmp0-off tmp1-off tmp2-off tmp3-off raw-sub total-below vrep-m has-simd live-m
       prof-fid prof-off alloca-base-rbp-off alloca-offs-map
       pos-after-prof top-used xloc-map fscan-fl t2-out)))
-
-;; Build the default x86-64 frame descriptor using conservative frameless eligibility.
-(def xa-be-x64-build-frame (air-fn mfn ra-res vrep-m)
-  (xa-be-x64-build-frame-opts air-fn mfn ra-res vrep-m nil))
 
 ;; Convert RA loc -> concrete x64 operand:
 ;; (cons 'gpr id) | (cons 'xmm id) | (cons 'mem off) | (cons 'mem-simd off) | (cons 'mem-16tmp off)
@@ -1659,28 +1547,6 @@
       (xa-cmod-emit-data (list 0 lbl))
       (xa-cmod-emit-data (list 48 payload))
       (xa-cmod-emit-data (list 49 (fx- (xa-be-x64-align-up (fx+ n 1) 8) n))))))
-
-;; Self-test helper: a (data "rs" "raw" s) operand of every length n..0, materialized by xa-be-x64-load-const-reg and laid
-;; out from an odd offset, must get an 8-aligned label and >= 1 NUL, and end 8-aligned.
-(def xa-be-x64-raw-str-align-ok-p (n)
-  (if (fx< n 0)
-    t
-    (let* ((dm (put (map) "rs" (list "raw" (sub "0123456789abcdefghijklmnopqrstuvwxyz" 0 n))))
-           (st (xa-be-x64-load-const-reg (list 'imm-data "rs") 0 nil dm (list nil nil (xa-cmod-new))))
-           (items (reverse (xa-cmod-xcmdata (nth 2 st))))
-           (p1 (xa-pass1-loop items 3 0 nil))
-           (li (nth 1 items)))
-      (if (and (fx= (car li) 0)
-               (fx= (xa-lookup-label (nth 1 li) (cdr p1)) 8)
-               (fx= (car p1) (fx+ 8 (xa-be-x64-align-up (fx+ n 1) 8))))
-        (xa-be-x64-raw-str-align-ok-p (fx- n 1))
-        nil))))
-
-;; Self-test helper: an xa-rt-data-bclo static closure record laid out from an odd offset must self-align to 8 (its
-;; tagged value is address + 4) and span exactly 40 bytes.
-(def xa-be-x64-bclo-align-ok-p ()
-  (let ((p1 (xa-pass1-loop (reverse (xa-rt-data-bclo "c" "f" 1 nil)) 3 0 nil)))
-    (and (fx= (xa-lookup-label "c" (cdr p1)) 8) (fx= (car p1) 48))))
 
 ;; Pack a list of byte values little-endian into 64-bit data words in the module data section.
 (def xa-be-x64-emit-byte-list-data (xs cm)
@@ -2181,14 +2047,6 @@
     (xa-be-x64-mir-build-defs-loop dvids 0 vrep-m nil trets (xa-list-len trets)
       (if call-p (xa-air-ra-tgt-fp target) nil) call-p nil 0 0 nil lay)))
 
-;; Lower one AIR instruction to an RA MIR instruction with exact safepoint/call/arena/catch
-;; flags, hardware clobber sets, and fixed/tied operand constraints.
-(def xa-be-x64-mir-inst (ins vmap vrep-m target all-caller-clobs)
-  (let* ((op0 (xa-air-inst-op ins))
-         (opstr (if (stringp op0) op0 (str op0)))
-         (c0 (if (fx> (len opstr) 0) (byte opstr 0) 0)))
-    (xa-be-x64-mir-inst-op ins opstr c0 vmap vrep-m target all-caller-clobs nil)))
-
 ;; Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR).
 (def xa-be-x64-mir-l-clobbers-con (opstr (c2 i64) (con i64) raw-args all-caller-clobs)
   (let ((ukind (fxand con 7)))
@@ -2334,14 +2192,6 @@
                       nil
                       (xa-be-x64-mir-build-call-defs def-vids vrep-m target call-p lay))))
          (xa-air-ra-mk-minst opstr uses defs clobbers flags))))))
-
-;; Convert a block's AIR instructions into a list of RA MIR instructions.
-(def xa-be-x64-mir-insts-loop (insts i n vmap vrep-m target all-caller-clobs acc)
-  (if (fx>= i n)
-    (reverse acc)
-    (xa-be-x64-mir-insts-loop
-      insts (fx+ i 1) n vmap vrep-m target all-caller-clobs
-      (cons (xa-be-x64-mir-inst (xa-air-v-inst-at insts i) vmap vrep-m target all-caller-clobs) acc))))
 
 ;; Match adjacent fusible `(l.mul a b)` + `(l.umulh|l.mulh a b)` (same condition as `xa-be-x64-try-mul-mulh`) and
 ;; emit a 1-to-1 two-instruction MIR pair: `i` uses `(a, b)` and clobbers `rax`/`rdx` while `i+1` defines both

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 150 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -476,18 +476,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Wraps a list of SSA variable names into (var name) AIR operands in original order.
-[[nodiscard]] AlVal xa_air_rt_rev_map_vars(auto vnames, auto acc) {
-  if (al_is_null(vnames)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_rt_rev_map_vars(
-      al_tail(vnames),
-      al_cons(al_list(al_sym("var"), al_head(vnames)), acc)
-    );
-  }
-}
-
 /// Tail-recursive equality membership check for small Stage-0 slot-ID and symbol lists.
 [[nodiscard]] AlVal xa_air_rt_in_list_p(auto x, auto xs) {
   if (al_is_null(xs)) {
@@ -496,17 +484,6 @@ inline std::string al_string_downcase(std::string s) {
     return true;
   } else {
     return xa_air_rt_in_list_p(x, al_tail(xs));
-  }
-}
-
-/// Removes all occurrences of a symbol from a list while preserving relative order.
-[[nodiscard]] AlVal xa_air_rt_del_sym_loop(auto xs, auto nm, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else if (al_equal(al_head(xs), nm)) {
-    return xa_air_rt_del_sym_loop(al_tail(xs), nm, acc);
-  } else {
-    return xa_air_rt_del_sym_loop(al_tail(xs), nm, al_cons(al_head(xs), acc));
   }
 }
 
@@ -626,11 +603,6 @@ inline std::string al_string_downcase(std::string s) {
 /// Returns the module-wide routine-name to return-type-list map for call lowering.
 [[nodiscard]] AlVal xa_air_rt_st_sigs(auto st) {
   return al_at_c<6>(al_at_c<3>(st));
-}
-
-/// Returns the declared return-type list of the routine currently being lowered.
-[[nodiscard]] AlVal xa_air_rt_st_rets(auto st) {
-  return al_at_c<7>(al_at_c<3>(st));
 }
 
 /// Returns the ordered list of in-scope lexical slot IDs eligible for join-point block parameters.
@@ -1541,11 +1513,6 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     return "rt_pal_sys_enosys0";
   }
-}
-
-/// Compatibility alias mapping a Linux syscall name to its PAL bridge routine on Apple or Windows targets.
-[[nodiscard]] AlVal xa_air_rt_apple_sys_pal_name(auto sname) {
-  return xa_air_rt_sys_pal_name(sname);
 }
 
 /// Searches (impl ...) arms for the exact key string and returns its body list or nil.
@@ -5841,13 +5808,5 @@ inline std::string al_string_downcase(std::string s) {
       throw std::runtime_error(al_str("xa-air-rt: invalid data-list item"));
     }
   }
-}
-
-/// Flattens wave data, merges layered routine groups by name, and lowers them as one privileged AIR-L module.
-[[nodiscard]] AlVal xa_air_rt_lower_mod_groups(auto mod_name, auto target, auto data_list, auto routine_lists) {
-  const auto dlist = xa_air_rt_flatten_data(data_list, nullptr);
-  const auto routines = xa_air_rt_merge_routine_groups(routine_lists, nullptr);
-  const auto forms = xa_append_fast(dlist, routines);
-  return xa_air_rt_lower_mod(mod_name, forms, target);
 }
 

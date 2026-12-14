@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 180 fns, 0 structs | 10 effectful]
+% [Alien pure view (erlang) | 177 fns, 0 structs | 10 effectful]
 -module(alien_mod).
--export([xa_air_lean_code_loop/5, xa_air_lean_concat_rev/2, xa_air_lean_label_sets/3, xa_air_lean_str_ops/2, xa_air_lean_seed_ext/4, xa_dump_air_lean_core/2, xa_dump_air_lean_to/2, xa_dump_air_lean_o2_to/2, xa_air_compile_fns_tgt_loop/7, xa_air_compile_fns_loop/6, xa_air_par_compile_chunk_loop/10, xa_air_par_compile_chunk/1, xa_air_rr_deal_loop/4, xa_air_rr_build_chunks_loop/11, xa_air_split_chunks_rr/9, xa_air_strip_cmod_worker/2, xa_air_par_compile_fns/7, xa_air_par_rt_compile_one/8, xa_air_par_rt_lower_compile_loop/12, xa_air_par_rt_lower_compile_chunk/1, xa_air_rr_unchunk_loop/5, xa_air_rr_chunk_vecs_loop/3, xa_comp_tmpl_skip_to_sp/3, xa_comp_tmpl_words/4, xa_comp_tmpl_run_tail/5, xa_comp_tmpl_run_direct/6, xa_comp_tmpl_pieces/5, xa_comp_tmpl_shard/6, xa_comp_tmpl_index_loop/7, xa_comp_tmpl_index/1, xa_comp_tmpl_index_fast/2, xa_comp_tmpl_materialize_pieces/2, xa_comp_tmpl_defs/8, xa_comp_tmpl_code/9, xa_comp_tmpl_link_fast/7, xa_comp_rt_reg_entry_key_names/2, xa_comp_rt_reg_alias_keys/2, xa_comp_rt_full_fast_loop/4, xa_comp_rt_full_fast/0, xa_comp_rt_tmpl_starts/4, xa_comp_rt_tmpl_chunk_loop/9, xa_comp_rt_par_tmpl_chunk/1, xa_comp_rt_live_data_select/1, xa_comp_rt_build_tmpl_tasks/9, xa_air_par_lower_compile_rt/10, xa_air_par_vhl_list/4, xa_air_split_chunks_loop/13, xa_air_par_lower_chunk/1, xa_air_merge_lower_chunks/4, xa_air_top_fn_p/3, xa_air_split_top_fn/5, xa_air_split_top_defs/4, xa_air_compile_top_irs/6, xa_air_stream_irs/2, xa_air_merge_chunk_cmod/2, xa_air_append_chunk_code/3, xa_compile_air_a64_to_elf_full_prof/8, xa_compile_air_a64_to_elf_full/5, xa_compile_air_a64_to_elf_o0/1, xa_compile_air_a64_to_elf_packed/1, xa_compile_air_a64_to_elf_eval/1, xa_compile_air_a64_to_elf_o2/1, xa_compile_air_a64_to_elf/1, xa_air_m4b_data_tstr/3, xa_air_m4b_data_bclos/3, xa_air_m4b_data_z/3, xa_air_m4b_rt_shani_needed_p/1, xa_air_m4b_rt_data_scalars/1, xa_air_m4b_rt_data_cstrs/1, xa_rt_detect_avx512_onto/1, xa_rt_detect_calls_onto/2, xa_rt_detect_defs_onto/2, xa_rt_detect_sse41_onto/1, xa_rt_x64_detect_sse41_onto/1, xa_air_m4b_rt_jsym_strs/3, xa_air_m4b_rt_jsym_ents/3, xa_air_m4b_rt_symtab_onto/2, xa_asm_lbl/2, xa_air_m4b_collect_data_lbls/2, xa_air_m4b_collect_codeacc_lbls/2, xa_air_m4b_collect_udata_lbls/2, xa_air_m4b_rt_data_opts_tbl/3, xa_air_m4b_rt_data_opts/2, xa_air_m4b_rt_data_shaken_tbl/4, xa_air_m4b_rt_data_shaken/3, xa_air_m4b_rt_data_pal/0, xa_air_m4b_rt_data_pal_for/1, xa_m4b_data_objs_from_parts/4, xa_m4b_ir_top_labels/4, xa_m4b_sha256_hex/1, xa_m4b_jtbls_to_map/2, xa_m4b_fmt_user_mir_irs/6, xa_m4b_build_rt_air_v1/1, xa_m4b_apply_zero_stub_lbls/2, xa_m4b_verify_grounding/1]).
+-export([xa_air_lean_code_loop/5, xa_air_lean_concat_rev/2, xa_air_lean_label_sets/3, xa_air_lean_str_ops/2, xa_air_lean_seed_ext/4, xa_dump_air_lean_core/2, xa_dump_air_lean_to/2, xa_dump_air_lean_o2_to/2, xa_air_compile_fns_tgt_loop/7, xa_air_compile_fns_loop/6, xa_air_par_compile_chunk_loop/10, xa_air_par_compile_chunk/1, xa_air_rr_deal_loop/4, xa_air_rr_build_chunks_loop/11, xa_air_split_chunks_rr/9, xa_air_strip_cmod_worker/2, xa_air_par_compile_fns/7, xa_air_par_rt_compile_one/8, xa_air_par_rt_lower_compile_loop/12, xa_air_par_rt_lower_compile_chunk/1, xa_air_rr_unchunk_loop/5, xa_air_rr_chunk_vecs_loop/3, xa_comp_tmpl_skip_to_sp/3, xa_comp_tmpl_words/4, xa_comp_tmpl_run_tail/5, xa_comp_tmpl_run_direct/6, xa_comp_tmpl_pieces/5, xa_comp_tmpl_index/1, xa_comp_tmpl_index_fast/2, xa_comp_tmpl_materialize_pieces/2, xa_comp_tmpl_defs/8, xa_comp_tmpl_code/9, xa_comp_tmpl_link_fast/7, xa_comp_rt_reg_entry_key_names/2, xa_comp_rt_reg_alias_keys/2, xa_comp_rt_full_fast_loop/4, xa_comp_rt_full_fast/0, xa_comp_rt_tmpl_starts/4, xa_comp_rt_tmpl_chunk_loop/9, xa_comp_rt_par_tmpl_chunk/1, xa_comp_rt_live_data_select/1, xa_air_par_lower_compile_rt/10, xa_air_par_vhl_list/4, xa_air_split_chunks_loop/13, xa_air_par_lower_chunk/1, xa_air_merge_lower_chunks/4, xa_air_top_fn_p/3, xa_air_split_top_fn/5, xa_air_split_top_defs/4, xa_air_compile_top_irs/6, xa_air_stream_irs/2, xa_air_merge_chunk_cmod/2, xa_air_append_chunk_code/3, xa_compile_air_a64_to_elf_full_prof/8, xa_compile_air_a64_to_elf_full/5, xa_compile_air_a64_to_elf_o0/1, xa_compile_air_a64_to_elf_packed/1, xa_compile_air_a64_to_elf_eval/1, xa_compile_air_a64_to_elf_o2/1, xa_compile_air_a64_to_elf/1, xa_air_m4b_data_tstr/3, xa_air_m4b_data_bclos/3, xa_air_m4b_data_z/3, xa_air_m4b_rt_shani_needed_p/1, xa_air_m4b_rt_data_scalars/1, xa_air_m4b_rt_data_cstrs/1, xa_rt_detect_avx512_onto/1, xa_rt_detect_calls_onto/2, xa_rt_detect_defs_onto/2, xa_rt_detect_sse41_onto/1, xa_rt_x64_detect_sse41_onto/1, xa_air_m4b_rt_jsym_strs/3, xa_air_m4b_rt_jsym_ents/3, xa_air_m4b_rt_symtab_onto/2, xa_asm_lbl/2, xa_air_m4b_collect_data_lbls/2, xa_air_m4b_collect_codeacc_lbls/2, xa_air_m4b_collect_udata_lbls/2, xa_air_m4b_rt_data_opts_tbl/3, xa_air_m4b_rt_data_opts/2, xa_air_m4b_rt_data_shaken_tbl/4, xa_air_m4b_rt_data_shaken/3, xa_air_m4b_rt_data_pal/0, xa_air_m4b_rt_data_pal_for/1, xa_m4b_data_objs_from_parts/4, xa_m4b_ir_top_labels/4, xa_m4b_sha256_hex/1, xa_m4b_jtbls_to_map/2, xa_m4b_fmt_user_mir_irs/6, xa_m4b_build_rt_air_v1/1, xa_m4b_apply_zero_stub_lbls/2, xa_m4b_verify_grounding/1]).
 
 %% Compile each AIR-L function through the x86-64 backend as the shipped build does (peephole, normalize), returning
 %% the reversed list of per-function instruction chunks.
@@ -761,10 +761,6 @@ xa_comp_tmpl_shard_opts(Lut, Text, Shard, O1, O2, Fpre, O2P, LazyP) ->
             end
     end.
 
-%% Fast template shard decoder with the same record and feature metadata as the reference decoder.
-xa_comp_tmpl_shard(Lut, Text, Shard, O1, O2, Fpre) ->
-    xa_comp_tmpl_shard_opts(Lut, Text, Shard, O1, O2, Fpre, true, nil).
-
 %% Parse shard tables in order using `o2-p` and `lazy-p` flags.
 % local
 xa_comp_tmpl_index_opts(Lut, Texts, Shard, Subs, O1, O2, Fpre, O2P, LazyP) ->
@@ -786,10 +782,6 @@ xa_comp_tmpl_index_opts(Lut, Texts, Shard, Subs, O1, O2, Fpre, O2P, LazyP) ->
             )
         end
     end.
-
-%% Parse the shard tables in order with the single-pass decoders, numbering them as the record starts encode them.
-xa_comp_tmpl_index_loop(Lut, Texts, Shard, Subs, O1, O2, Fpre) ->
-    xa_comp_tmpl_index_opts(Lut, Texts, Shard, Subs, O1, O2, Fpre, true, nil).
 
 %% Fast drop-in replacement for `xa-air-m4b-tmpl-index`, including the computed feature precondition set.
 xa_comp_tmpl_index(Texts) ->
@@ -2302,25 +2294,6 @@ xa_comp_rt_live_data_select(Visited) ->
                 xa_air_m4b_static_pal_labels(Pal_1),
                 Visited,
                 nil
-            )
-    end.
-
-%% Build a vector of lean template-only RT worker tasks from round-robin buckets of start offsets.
-xa_comp_rt_build_tmpl_tasks(Bmap, K, Nworkers, Id0, IdStep, Cmodw, Tmpl, CollectBcP, Acc) ->
-    case (K >= Nworkers) of
-        true -> xa_air_list_to_vec(lists:reverse(Acc));
-        false ->
-            Task = [(Id0 + ((K + 1) * IdStep)), lists:reverse(xa_sb_get_val(K, Bmap)), Cmodw, Tmpl, CollectBcP],
-            xa_comp_rt_build_tmpl_tasks(
-                Bmap,
-                al_wrap((K + 1)),
-                Nworkers,
-                Id0,
-                IdStep,
-                Cmodw,
-                Tmpl,
-                CollectBcP,
-                al_cons(Task, Acc)
             )
     end.
 

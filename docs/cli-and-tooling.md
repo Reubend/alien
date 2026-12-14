@@ -66,7 +66,7 @@ If you already have a native `build/alien-compiler` (or set `BOOTSTRAP_BIN=/path
   - Builds all 16 native tools (`build/alien*`) and incrementally re-renders changed `.aln` files into [`docs/rendered/`](rendered/) (pass `NO_RENDER=1` to skip rendering).
 - **`make render-src`:** Incrementally re-renders changed modular `.aln` files (`src/xa_*.aln` excluding [`xa_compiler_all.aln`](../src/xa_compiler_all.aln), `tools/xa_*.aln`, `lib/*.aln`, `examples/*.aln`) into all 9 languages under [`docs/rendered/`](rendered/) via [`./tools/scripts/render-src.aln`](../tools/scripts/render-src.aln) (`RENDER_JOBS=4`; override with `$RENDER_LANGS` or `--langs`).
 - **`make compiler`:** Builds `build/alien-compiler` from [`src/xa_compiler_all.aln`](../src/xa_compiler_all.aln), verifying exact byte-for-byte **Stage-2 == Stage-3**. Uses a SHA-256-checked `.build_cache` entry when present; pass `NO_CACHE=1` to bypass the cache and re-verify the fixed point.
-- **`make build/alien-compiler-selftest`:** Builds the on-demand Linux selftest compiler (`build/alien-compiler-selftest`) by combining [`src/xa_compiler_all.aln`](../src/xa_compiler_all.aln) with the 7 compiler unit-selftest modules under `tests/compiler/selftest/` (keeping selftest fixtures out of the shipped `build/alien-compiler` binary and Stage-1/2/3 bootstrap). Built automatically by `make test`, `make check`, Linux `make test-mt`, `alien-test`, and `tk/resolve-selftest-compiler` (override with `SELFTEST_COMPILER=/path/to/bin`; on macOS, selftests dispatch via `tests/multi_target/darwin_portable_test.aln`).
+- **`make build/alien-compiler-selftest`:** Builds the on-demand Linux selftest compiler (`build/alien-compiler-selftest`) by combining [`src/xa_compiler_all.aln`](../src/xa_compiler_all.aln) with the 13 compiler unit-selftest modules under `tests/compiler/selftest/` (keeping selftest fixtures out of the shipped `build/alien-compiler` binary and Stage-1/2/3 bootstrap). Built automatically by `make test`, `make check`, Linux `make test-mt`, `alien-test`, and `tk/resolve-selftest-compiler` (override with `SELFTEST_COMPILER=/path/to/bin`; on macOS, selftests dispatch via `tests/multi_target/darwin_portable_test.aln`).
 - **`make compiler-fast`:** Incremental per-module `.xao` developer build (`build/alien-compiler-fast`) via `build/alien-link`. Uses `XAO_CACHE_DIR` (default `~/.cache/alien-xao`) and `XAO_WORKERS` (default `4`); `NO_CACHE=1` keeps linker intermediates in disposable scratch.
 - **`make tools`:** Builds all 16 self-hosted native tools: `alien`, `alien-link`, `alien-eval`, `alien-air-eval`, `alien-opt`, `alien-test`, `alien-lean`, `alien-verify`, `alien-render`, `alien-fuzz`, `alien-ir-verify`, `alien-fmt`, `alien-run`, `alien-runner`, `alien-mvc`, `alien-pkg`.
 - **`make assemble`:** Re-assembles [`src/xa_compiler_all.aln`](../src/xa_compiler_all.aln) from the 241 modules in `COMPILER_MODULES` (`221` core + `20` ACR; `~14 ms`). Run after editing any compiler module.
@@ -637,7 +637,7 @@ Across all CLI modes, `--json` emits a single-line JSON object containing:
 
 ## 4. Runtime Flags & Telemetry of Compiled Binaries
 
-Standalone ELF64 executables produced by Alien (for programs that do not define their own [`xa_cli_main`](../src/xa_comp_mod_mir.aln#L1393)) accept the following runtime flags directly:
+Standalone ELF64 executables produced by Alien (for programs that do not define their own [`xa_cli_main`](../src/xa_comp_mod_mir.aln#L1376)) accept the following runtime flags directly:
 
 - **`--call <fn>`:**
   - **Value / Range:** Exported function name

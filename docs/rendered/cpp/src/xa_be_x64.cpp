@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -575,12 +575,9 @@ using XaBeX64Alist = std::vector<std::pair<K, V>>;
 [[nodiscard]] AlVal xa_be_x64_norm_qval_take(auto k, auto rem, auto valstk, auto acc);
 [[nodiscard]] AlVal xa_be_x64_rt_fixed_arity_2(auto rt_name);
 [[nodiscard]] AlVal xa_be_x64_switch_jtbl_info(auto args, auto valtbl);
-[[nodiscard]] AlVal xa_be_x64_insts_have_call_p(auto insts, auto i, auto n);
 [[nodiscard]] XaBeX64I64List xa_be_x64_fr_xmm_cands(auto fr);
 [[nodiscard]] AlVal xa_be_x64_vec_to_list(auto v);
-[[nodiscard]] AlVal xa_be_x64_load_const_reg(auto op, auto reg, auto box_int_p, auto data_map, auto st);
 [[nodiscard]] AlVal xa_be_x64_vreg_loc_slow(auto vname, auto vid, auto loc_map, auto fr);
-[[nodiscard]] AlVal xa_be_x64_mir_inst_op(auto ins, auto opstr, auto c0, auto vmap, auto vrep_m, auto target, auto all_caller_clobs, auto nogc_fns);
 [[nodiscard]] AlVal xa_be_x64_insts_open_region_p(auto insts, auto i, auto n);
 [[nodiscard]] AlVal xa_be_x64_mir_cold_call(auto op, auto mi, auto nogc_only_p);
 [[nodiscard]] AlVal xa_be_x64_noreturn_rt_p(auto nm);
@@ -854,48 +851,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
       }
     }
   }
-}
-
-/// Look up a compiled function's declared fixed arity in the function label table, or -1.
-[[nodiscard]] AlVal xa_be_x64_fn_arity(auto fname, auto fn_lbl_map) {
-  const auto h = al_if(al_is_null(fn_lbl_map), [&]() { return nullptr; }, [&]() { return al_get(fn_lbl_map, fname); });
-  if (al_is_null(h)) {
-    return int64_t{-1};
-  } else {
-    return al_nth(int64_t{2}, h);
-  }
-}
-
-/// Return all 25 caller-saved x86-64 registers (9 GPRs + 16 XMMs) clobbered
-/// across C/runtime ABI calls.
-[[nodiscard]] XaBeX64StrList xa_be_x64_c_clobbers() {
-  return sexp(
-    "rax",
-    "rcx",
-    "rdx",
-    "rsi",
-    "rdi",
-    "r8",
-    "r9",
-    "r10",
-    "r11",
-    "xmm0",
-    "xmm1",
-    "xmm2",
-    "xmm3",
-    "xmm4",
-    "xmm5",
-    "xmm6",
-    "xmm7",
-    "xmm8",
-    "xmm9",
-    "xmm10",
-    "xmm11",
-    "xmm12",
-    "xmm13",
-    "xmm14",
-    "xmm15"
-  );
 }
 
 /// Identify runtime entry points that use the variadic (argc, argv_ptr) ABI
@@ -1842,17 +1797,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   return int64_t{-1};
 }
 
-/// Build the runtime ABI descriptor (name, arity, variadic-p, gc-p, clobbers, kind)
-/// driving MIR safepoint flags and call.rt / tailcall.rt lowering.
-[[nodiscard]] AlVal xa_be_x64_rt_abi(auto rt_name) {
-  const auto var_p = xa_be_x64_rt_variadic_p(al_narrow<std::string>(rt_name));
-  const auto arity = al_if(al_truthy(var_p), [&]() { return int64_t{-1}; }, [&]() { return xa_be_x64_rt_fixed_arity_1(rt_name); });
-  const auto gc_p = (!xa_be_x64_rt_nogc_p(al_narrow<std::string>(rt_name)));
-  const auto clobs = xa_be_x64_c_clobbers();
-  const auto kind = (al_truthy(var_p) ? al_sym("variadic") : al_sym("fixed"));
-  return al_list(rt_name, arity, var_p, gc_p, clobs, kind);
-}
-
 /// Map an x86-64 GPR name ("rax".."r15") to its hardware encoding index 0..15, or -1.
 [[nodiscard]] AlVal xa_be_x64_gpr_id(auto rname) {
   if (!al_is_str(rname)) {
@@ -2075,11 +2019,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   return al_at_c<3>(fr);
 }
 
-/// Frame accessor: peak GC-rooted call/closure/arena staging slots needed in this function.
-[[nodiscard]] AlVal xa_be_x64_fr_max_stage(auto fr) {
-  return al_at_c<4>(fr);
-}
-
 /// Frame accessor: total GC-scanned qwords pushed below rbp (RA GC slots + staging slots).
 [[nodiscard]] AlVal xa_be_x64_fr_n_tot(auto fr) {
   return al_at_c<5>(fr);
@@ -2179,12 +2118,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
 /// Frame accessor: total bytes occupied by GC header and slots above the raw frame area.
 [[nodiscard]] AlVal xa_be_x64_fr_top_used(auto fr) {
   return al_at_c<24>(fr);
-}
-
-/// Frame accessor: pre-resolved concrete x86-64 operands, a vector indexed by vreg id (xa-be-x64-build-xloc-vec) or an
-/// AIR vreg name -> operand map; read them through xa-be-x64-vreg-loc.
-[[nodiscard]] AlVal xa_be_x64_fr_xloc_map(auto fr) {
-  return al_at_c<25>(fr);
 }
 
 /// Frame accessor: bytes of the Tier-2 outgoing argument area reserved below the frame (0 for hand-built frames), so
@@ -2502,12 +2435,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   }
 }
 
-/// Return true if a call's arguments exceed x86-64's 6 GPR or 8 XMM argument registers.
-[[nodiscard]] AlVal xa_be_x64_extra_args_need_p(auto args, auto valtbl) {
-  const auto kc = xa_be_x64_count_args_kinds(args, int64_t{0}, int64_t{0}, valtbl);
-  return ((al_head(kc) > int64_t{6}) || (al_tail(kc) > int64_t{8}));
-}
-
 /// Check whether a resolved parallel-copy sequence touches frame-relative scratch slots.
 [[nodiscard]] AlVal xa_be_x64_movs_need_tmp_p(auto movs) {
   if (al_is_null(movs)) {
@@ -2547,91 +2474,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   }
 }
 
-/// Scan all blocks to determine if any instruction or terminator can invoke a runtime/callee
-/// (disqualifying frameless leaf emission).
-[[nodiscard]] AlVal xa_be_x64_fn_has_any_call_p(auto blks, auto i, auto n) {
-  if (i >= n) {
-    return nullptr;
-  } else {
-    const auto blk = xa_air_v_blk_at(blks, i);
-    const auto insts = xa_air_blk_insts(blk);
-    const auto ni = xa_air_v_ninsts(insts);
-    const auto term = xa_air_blk_term(blk);
-    const auto tm_op = al_if(al_is_null(term), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(term)); });
-    if (al_truthy(xa_be_x64_insts_have_call_p(insts, int64_t{0}, ni)) ||
-      al_equal(tm_op, "tailcall.clo") ||
-      al_equal(tm_op, "tailcall.rt") ||
-      al_equal(tm_op, "h.catch-ret") ||
-      (al_equal(tm_op, "trap") &&
-        al_is_pair(xa_air_term_args(term)) &&
-        al_equal(al_str(xa_air_v_op_arg1(al_head(xa_air_term_args(term)))), "user"))) {
-      return true;
-    } else {
-      return xa_be_x64_fn_has_any_call_p(blks, al_fx_add(i, int64_t{1}), n);
-    }
-  }
-}
-
-/// Check whether a block's instruction vector contains any call, allocation, WB, arena, catch, or memset op.
-[[nodiscard]] AlVal xa_be_x64_insts_have_call_p(auto insts, auto i, auto n) {
-  if (i >= n) {
-    return nullptr;
-  } else {
-    const auto ins = xa_air_v_inst_at(insts, i);
-    const auto op = al_str(xa_air_inst_op(ins));
-    const auto args = xa_air_inst_args(ins);
-    if (al_equal(op, "call") ||
-      al_equal(op, "call.u") ||
-      al_equal(op, "call.clo") ||
-      al_equal(op, "call.rt") ||
-      al_equal(op, "call.ext") ||
-      al_equal(op, "call.ext.raw") ||
-      al_equal(op, "h.mv.call") ||
-      al_equal(op, "l.alloc") ||
-      al_equal(op, "l.alloc.fill") ||
-      al_equal(op, "l.store.wb") ||
-      al_equal(op, "h.arena.enter") ||
-      al_equal(op, "h.arena.exit") ||
-      al_equal(op, "h.catch.enter") ||
-      al_equal(op, "l.memset") ||
-      (al_equal(op, "h.clo.new") && (xa_list_len(args) > int64_t{1}))) {
-      return true;
-    } else {
-      return xa_be_x64_insts_have_call_p(insts, al_fx_add(i, int64_t{1}), n);
-    }
-  }
-}
-
-/// Compute how many GC-rooted staging qwords one instruction needs across a safepoint
-/// (closure/variadic argv, multi-value arena exit, closure env capture, or alloc.fill).
-[[nodiscard]] AlVal xa_be_x64_inst_stage_need(auto ins) {
-  const auto op = al_str(xa_air_inst_op(ins));
-  const auto args = xa_air_inst_args(ins);
-  const auto dsts = xa_air_inst_dsts(ins);
-  if (al_equal(op, "call.clo") || al_equal(op, "h.mv.call")) {
-    return xa_be_x64_max2(int64_t{0}, al_fx_sub(xa_list_len(args), int64_t{1}));
-  } else if (al_equal(op, "call.rt")) {
-    const auto rt_name = xa_air_v_callee_name(args);
-    if (al_is_str(rt_name) && xa_be_x64_rt_variadic_p(rt_name)) {
-      return xa_be_x64_max2(int64_t{0}, al_fx_sub(xa_list_len(args), int64_t{1}));
-    } else {
-      return int64_t{0};
-    }
-  } else if (al_equal(op, "h.arena.exit")) {
-    if (xa_list_len(dsts) > int64_t{1}) {
-      return xa_list_len(args);
-    } else {
-      return int64_t{0};
-    }
-  } else if (al_equal(op, "h.clo.new") && (xa_list_len(args) > int64_t{1})) {
-    return xa_list_len(args);
-  } else if (al_equal(op, "l.alloc.fill")) {
-    return int64_t{1};
-  } else {
-    return int64_t{0};
-  }
-}
-
 /// Compute GC-rooted staging qwords required by tailcall.clo, variadic tailcall.rt, or user trap.
 [[nodiscard]] AlVal xa_be_x64_term_stage_need(auto term) {
   if (al_is_null(term)) {
@@ -2657,21 +2499,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     } else {
       return int64_t{0};
     }
-  }
-}
-
-/// Compute the maximum staging slot requirement across a single block's instructions.
-[[nodiscard]] AlVal xa_be_x64_blk_max_stage(auto insts, auto i, auto n, auto mx) {
-  if (i >= n) {
-    return mx;
-  } else {
-    const auto need = xa_be_x64_inst_stage_need(xa_air_v_inst_at(insts, i));
-    return xa_be_x64_blk_max_stage(
-      insts,
-      al_fx_add(i, int64_t{1}),
-      n,
-      xa_be_x64_max2(al_narrow<int64_t>(mx), need)
-    );
   }
 }
 
@@ -2832,19 +2659,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     } else {
       return xa_be_x64_fn_uses_tmp_p(blks, al_fx_add(i, int64_t{1}), n, valtbl, nojt);
     }
-  }
-}
-
-/// Compute the peak GC-rooted staging slot count across all blocks and terminators of a function.
-[[nodiscard]] AlVal xa_be_x64_fn_max_stage(auto blks, auto i, auto n, auto mx) {
-  if (i >= n) {
-    return mx;
-  } else {
-    const auto blk = xa_air_v_blk_at(blks, i);
-    const auto insts = xa_air_blk_insts(blk);
-    const auto m1 = xa_be_x64_blk_max_stage(insts, int64_t{0}, xa_air_v_ninsts(insts), mx);
-    const auto m2 = xa_be_x64_term_stage_need(xa_air_blk_term(blk));
-    return xa_be_x64_fn_max_stage(blks, al_fx_add(i, int64_t{1}), n, xa_be_x64_max2(m1, m2));
   }
 }
 
@@ -3339,11 +3153,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
   };
 }
 
-/// Build the default x86-64 frame descriptor using conservative frameless eligibility.
-[[nodiscard]] AlVal xa_be_x64_build_frame(auto air_fn, auto mfn, auto ra_res, auto vrep_m) {
-  return xa_be_x64_build_frame_opts(air_fn, mfn, ra_res, vrep_m, nullptr);
-}
-
 /// Convert RA loc -> concrete x64 operand:
 /// (cons 'gpr id) | (cons 'xmm id) | (cons 'mem off) | (cons 'mem-simd off) | (cons 'mem-16tmp off)
 [[nodiscard]] AlVal xa_be_x64_resolve_loc_typed(auto loc, auto simd_p, auto fr) {
@@ -3832,45 +3641,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     ),
     _x_th_4
   );
-}
-
-/// Self-test helper: a (data "rs" "raw" s) operand of every length n..0, materialized by xa-be-x64-load-const-reg and laid
-/// out from an odd offset, must get an 8-aligned label and >= 1 NUL, and end 8-aligned.
-[[nodiscard]] AlVal xa_be_x64_raw_str_align_ok_p(auto n) {
-  if (n < int64_t{0}) {
-    return true;
-  } else {
-    const auto dm = al_put(AlMap{}, "rs", al_list("raw", al_sub("0123456789abcdefghijklmnopqrstuvwxyz", int64_t{0}, n)));
-    const auto st = xa_be_x64_load_const_reg(
-      al_list(al_sym("imm-data"), "rs"),
-      int64_t{0},
-      nullptr,
-      dm,
-      al_list(nullptr, nullptr, xa_cmod_new())
-    );
-    const auto items = al_reverse(xa_cmod_xcmdata(al_nth(int64_t{2}, st)));
-    const auto p1 = xa_pass1_loop(items, int64_t{3}, int64_t{0}, nullptr);
-    const auto li = al_nth(int64_t{1}, items);
-    if ((al_head(li) == int64_t{0}) &&
-      (xa_lookup_label(al_nth(int64_t{1}, li), al_tail(p1)) == int64_t{8}) &&
-      (al_head(p1) == al_fx_add(int64_t{8}, xa_be_x64_align_up(al_fx_add(n, int64_t{1}), int64_t{8})))) {
-      return xa_be_x64_raw_str_align_ok_p(al_fx_sub(n, int64_t{1}));
-    } else {
-      return nullptr;
-    }
-  }
-}
-
-/// Self-test helper: an xa-rt-data-bclo static closure record laid out from an odd offset must self-align to 8 (its
-/// tagged value is address + 4) and span exactly 40 bytes.
-[[nodiscard]] AlVal xa_be_x64_bclo_align_ok_p() {
-  const auto p1 = xa_pass1_loop(
-    al_reverse(xa_rt_data_bclo("c", "f", int64_t{1}, nullptr)),
-    int64_t{3},
-    int64_t{0},
-    nullptr
-  );
-  return ((xa_lookup_label("c", al_tail(p1)) == int64_t{8}) && (al_head(p1) == int64_t{48}));
 }
 
 /// Pack a list of byte values little-endian into 64-bit data words in the module data section.
@@ -4819,15 +4589,6 @@ template <typename A = AlVal>
   );
 }
 
-/// Lower one AIR instruction to an RA MIR instruction with exact safepoint/call/arena/catch
-/// flags, hardware clobber sets, and fixed/tied operand constraints.
-[[nodiscard]] AlVal xa_be_x64_mir_inst(auto ins, auto vmap, auto vrep_m, auto target, auto all_caller_clobs) {
-  const auto op0 = xa_air_inst_op(ins);
-  const auto opstr = al_if(al_is_str(op0), [&]() { return op0; }, [&]() { return al_str(op0); });
-  const auto c0 = al_if((al_len(opstr) > int64_t{0}), [&]() { return al_at_c<0>(opstr); }, [&]() { return int64_t{0}; });
-  return xa_be_x64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs, nullptr);
-}
-
 /// Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR).
 [[nodiscard]] AlVal xa_be_x64_mir_l_clobbers_con(auto opstr, int64_t c2, int64_t con, auto raw_args, auto all_caller_clobs) {
   const auto ukind = (con & int64_t{7});
@@ -5224,24 +4985,6 @@ template <typename A = AlVal>
     }();
     const auto defs = al_if(al_is_null(def_vids), [&]() { return nullptr; }, [&]() { return xa_be_x64_mir_build_call_defs(def_vids, vrep_m, target, call_p, lay); });
     return xa_air_ra_mk_minst(opstr, uses, defs, clobbers, flags);
-  }
-}
-
-/// Convert a block's AIR instructions into a list of RA MIR instructions.
-[[nodiscard]] AlVal xa_be_x64_mir_insts_loop(auto insts, auto i, auto n, auto vmap, auto vrep_m, auto target, auto all_caller_clobs, auto acc) {
-  if (i >= n) {
-    return al_reverse(acc);
-  } else {
-    return xa_be_x64_mir_insts_loop(
-      insts,
-      al_fx_add(i, int64_t{1}),
-      n,
-      vmap,
-      vrep_m,
-      target,
-      all_caller_clobs,
-      al_cons(xa_be_x64_mir_inst(xa_air_v_inst_at(insts, i), vmap, vrep_m, target, all_caller_clobs), acc)
-    );
   }
 }
 

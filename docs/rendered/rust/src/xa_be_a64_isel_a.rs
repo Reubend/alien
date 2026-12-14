@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 134 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 128 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -139,27 +139,6 @@ pub fn xa_be_a64_save_raw_pairs(wk: Val, pairs: Val, st: Val) -> Val {
             }
         } else {
             xa_be_a64_save_raw_pairs(wk, tail(pairs), xa_be_a64_emit_store_off(wk, r0, 29, off0, 17, st))
-        }
-    }
-}
-
-/// Restore callee-saved root GPRs from counted GC slots, pairing adjacent loads into `ldp-off` when safe.
-pub fn xa_be_a64_restore_roots_counted(regs: Val, idx: Val, st: Val) -> Val {
-    if regs.is_none() {
-        st
-    } else {
-        let rid0 = xa_be_a64_gpr_id(head(regs));
-        let off0 = xa_be_a64_gc_slot_off(idx);
-        if pairp(tail(regs)) {
-            let rid1 = xa_be_a64_gpr_id(head(tail(regs)));
-            let off1 = xa_be_a64_gc_slot_off(al_wrap((idx + 1)));
-            if ((!(rid0 == rid1)) && (off1 >= -512) && (off1 <= 504) && ((off1 & 7) == 0)) {
-                xa_be_a64_restore_roots_counted(tail(tail(regs)), al_wrap((idx + 2)), xa_be_a64_emit(vec![sym("ldp-off"), rid1, rid0, 29, al_div(off1, 8)], st))
-            } else {
-                xa_be_a64_restore_roots_counted(tail(regs), al_wrap((idx + 1)), xa_be_a64_emit_load_off(sym("x"), rid0, 29, off0, 17, st))
-            }
-        } else {
-            xa_be_a64_restore_roots_counted(tail(regs), al_wrap((idx + 1)), xa_be_a64_emit_load_off(sym("x"), rid0, 29, off0, 17, st))
         }
     }
 }
@@ -1885,14 +1864,6 @@ pub fn xa_be_a64_emit_idx_addr(areg: Val, op_base: Val, op_idx: Val, op_sc: Val,
     }
 }
 
-/// Test whether an optional indexed-memory displacement operand is absent or immediate zero.
-pub fn xa_be_a64_zero_disp_p(op_disp: Val) -> Val {
-    (
-        op_disp.is_none() ||
-        (al_eq(xa_air_v_op_tag(op_disp), sym("imm-i")) && (xa_air_v_op_arg1(op_disp) == 0))
-    )
-}
-
 /// Extract an i32-bounded immediate displacement for indexed addressing, or nil if dynamic.
 pub fn xa_be_a64_disp_imm(op_disp: Val) -> Val {
     if op_disp.is_none() {
@@ -3192,11 +3163,6 @@ pub fn xa_be_a64_split_recv_dsts_ex(dsts: Val, loc_map: Val, vmap: Val, fr: Val,
     }
 }
 
-/// Partition call return destinations into GPR return lanes and `d0..d7` FP/SIMD parcopy pairs.
-pub fn xa_be_a64_split_recv_dsts(dsts: Val, loc_map: Val, vmap: Val, fr: Val, fidx: Val, gpr_ra: Val, gpr_xl: Val, gpr_live: Val, fp_pairs: Val) -> Val {
-    xa_be_a64_split_recv_dsts_ex(dsts, loc_map, vmap, fr, None, fidx, gpr_ra, gpr_xl, gpr_live, fp_pairs)
-}
-
 /// `l.fmin` / `l.fmax` (exact `(a < b) ? a : b` / `(a > b) ? a : b`, the select xa-air-opt-l-fminmax-fn fuses) as
 /// `fcmp a, b` + `fcsel d, a, b, mi|gt`: an unordered compare sets NZCV to 0011, so `mi` (N) is the ordered less-than
 /// and `gt` (Z=0 and N=V) the ordered greater-than, each picking `b` on NaN and on equal (signed-zero) operands
@@ -3256,11 +3222,6 @@ pub fn xa_be_a64_emit_recv_results_ex(dsts: Val, loc_map: Val, vmap: Val, fr: Va
             xa_be_a64_emit_mv_gpr_recv_core(gpr_ra, gpr_xl, gpr_live, fr, None, st1)
         }
     }
-}
-
-/// Lower single- or multi-value call return reception across both FPR and GPR/TC return lanes.
-pub fn xa_be_a64_emit_recv_results(dsts: Val, loc_map: Val, vmap: Val, fr: Val, st: Val) -> Val {
-    xa_be_a64_emit_recv_results_ex(dsts, loc_map, vmap, fr, None, st)
 }
 
 /// Compute the base pointer to GC-staged argv slots (or 0 when `argc == 0`) into `reg`.
@@ -3376,11 +3337,6 @@ pub fn xa_be_a64_emit_call_clo_ex(dsts: Val, args: Val, loc_map: Val, vmap: Val,
     }
 }
 
-/// Lower `call.clo` / `h.mv.call` using conservative full-MV reception when use counts are absent.
-pub fn xa_be_a64_emit_call_clo(dsts: Val, args: Val, loc_map: Val, vmap: Val, fr: Val, valtbl: Val, data_map: Val, st: Val) -> Val {
-    xa_be_a64_emit_call_clo_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, None, st)
-}
-
 /// Lower `call.rt` via GC-staged `(argc, argv)` for variadic runtime entries or fixed AAPCS64 register setup.
 pub fn xa_be_a64_emit_call_rt_ex(dsts: Val, args: Val, loc_map: Val, vmap: Val, fr: Val, valtbl: Val, data_map: Val, use_cnt_m: Val, st: Val) -> Val {
     let rt_name = xa_air_v_callee_name(args);
@@ -3410,11 +3366,6 @@ pub fn xa_be_a64_emit_call_rt_ex(dsts: Val, args: Val, loc_map: Val, vmap: Val, 
         };
         xa_be_a64_emit_recv_results_ex(dsts, loc_map, vmap, fr, use_cnt_m, st1)
     }
-}
-
-/// Lower `call.rt` using conservative full-MV reception when use counts are absent.
-pub fn xa_be_a64_emit_call_rt(dsts: Val, args: Val, loc_map: Val, vmap: Val, fr: Val, valtbl: Val, data_map: Val, st: Val) -> Val {
-    xa_be_a64_emit_call_rt_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, None, st)
 }
 
 /// Stage the arguments of a direct `call` / `call.u` instruction `ins` (operands `args`, callee first) into

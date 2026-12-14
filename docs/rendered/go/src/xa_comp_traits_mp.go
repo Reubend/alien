@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 237 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 234 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1395,59 +1395,6 @@ func xaTrmpChkSuperList(sm any, info any, ctx any) any {
 	}
 }
 
-// Tests whether some registered impl target of a trait covers a required tuple structurally (impl variables of
-// the requiring impl are opaque).
-func xaTrmpCoveredP(req any, ips any) any {
-	if (ips == nil) {
-		return nil
-	} else if alTruthy(xaTrmpPatsCoverP(alHead(alHead(ips)), req)) {
-		return true
-	} else {
-		return xaTrmpCoveredP(req, alTail(ips))
-	}
-}
-
-// Tests whether a pattern tuple covers a type tuple position by position.
-func xaTrmpPatsCoverP(pats any, tys any) any {
-	if (pats == nil) {
-		return (tys == nil)
-	} else if (tys == nil) {
-		return nil
-	} else if alEq(alHead(alHead(pats)), alSym("v")) {
-		return xaTrmpPatsCoverP(alTail(pats), alTail(tys))
-	} else if alEq(alHead(alHead(pats)), alSym("c")) {
-		return alAnd(
-			alEqual(xaTrTyKey(nth(1, alHead(pats))), xaTrTyKey(alHead(tys))),
-			func() any {
-				return xaTrmpPatsCoverP(alTail(pats), alTail(tys))
-			},
-		)
-	} else {
-		ty := alHead(tys)
-		return alAnd(
-			pairp(ty),
-			func() any {
-				return alAnd(
-					xaProperListP(ty),
-					func() any {
-						return alAnd(
-							alEqual(xaTrTyHead(ty), nth(1, alHead(pats))),
-							func() any {
-								return alAnd(
-									alEqual(xaListLen(alTail(ty)), xaListLen(alTail(alTail(alHead(pats))))),
-									func() any {
-										return xaTrmpPatsCoverP(alTail(pats), alTail(tys))
-									},
-								)
-							},
-						)
-					},
-				)
-			},
-		)
-	}
-}
-
 // Parameterized impl records of a Wave-T15 trait, `((patterns ivars tydisp binds comp targets) ...)`.
 func xaTrmpPpOf(tlow any, ctx any) any {
 	h := xaAvlGet(alCat("pp:", tlow), ctx)
@@ -1591,11 +1538,6 @@ func xaTrmpWildP(ty any) any {
 			)
 		},
 	)
-}
-
-// Element of a list of declared types, or nil past its end.
-func xaTrmpNthTy(i any, tys any) any {
-	return xaNthSafe(i, tys)
 }
 
 // Declared parameter types of a `((x T) ...)` / `(x ...)` binder list, nil for an untyped one.

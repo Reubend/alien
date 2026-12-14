@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 45 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -29,13 +29,6 @@ function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DC
 function al_idx(i) { // integer index (BigInt) -> JS Number for array/string access; a float index is an error as in Alien
   if (typeof i !== "bigint") throw new TypeError("index must be an integer");
   return Number(i);
-}
-function al_at(v, i) { // at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
-  if (v === null) return null;
-  const b = typeof v === "string" ? al_bytes(v) : v; // strings are byte strings (UTF-8)
-  const k = i < 0 ? b.length + al_idx(i) : al_idx(i);
-  if (k < 0 || k >= b.length) throw new Error("Index out of bounds");
-  return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
   if (v === null) return 0n;
@@ -273,16 +266,6 @@ function xaBeX64EmitCas64Core(d0Xloc, opBase, opOff, opOld, opNew, locMap, vmap,
     const __th_7 = xaBeX64Emit([2n, t0, 5n, tmp0], __th_6);
     return xaBeX64StoreGpr(d0Xloc, 0n, __th_7);
   }
-}
-
-/** Lower a single instruction for callers that do not already have its decoded opcode. */
-function xaBeX64LowerInst(ins, ipos, airFn, ctx, st) {
-  const op0 = xaAirInstOp(ins);
-  const opstr = (stringp(op0) ? op0 : al_str(op0));
-  const n = al_len(opstr);
-  const c0 = ((n > 0n) ? al_at(opstr, 0n) : 0n);
-  const c2 = ((n > 2n) ? al_at(opstr, 2n) : 0n);
-  return xaBeX64LowerInstOp(ins, ipos, airFn, ctx, st, opstr, c0, c2);
 }
 
 /** Dispatch on the first opcode byte without re-reading the AIR instruction in the block hot loop. */

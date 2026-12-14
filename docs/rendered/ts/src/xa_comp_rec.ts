@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 280 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 277 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -67,12 +67,6 @@ function al_div(a: any, b: any): any { // integers (BigInt): floored division (r
   }
   if (typeof a === "number" && typeof b === "number") return a / b;
   throw new TypeError("Cannot mix integer and float operands");
-}
-function al_mod(a: any, b: any): any { // integer floored modulo: result has the sign of b
-  if (typeof a !== "bigint" || typeof b !== "bigint") throw new TypeError("mod expects integer operands");
-  if (b === 0n) throw new Error("division by zero");
-  const m = a % b;
-  return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
 
@@ -818,11 +812,6 @@ export function xaRecCodeParse(c: unknown): unknown {
 /** Parsed field list `((key req canonT) ...)` of a record code (already sorted canonically). */
 export function xaRecCodeFields(c: unknown): unknown {
   return xaRecPFields(xaRecCodeParse(c));
-}
-
-/** Open flag of a record code. */
-export function xaRecCodeOpenP(c: unknown): unknown {
-  return xaRecPOpen(xaRecCodeParse(c));
 }
 
 /**
@@ -5053,10 +5042,6 @@ export function xaAirPtwPostFnsRo(fns: unknown, roFns: unknown, acc: unknown): u
   }
 }
 
-export function xaAirPtwPostFns(fns: unknown, acc: unknown): unknown {
-  return xaAirPtwPostFnsRo(fns, null, acc);
-}
-
 /** Exact floor arithmetic right shift of signed 64-bit `w` by `k` in `0..63` (safe for negative BigInts). */
 export function xaAirDpSarExact(w: unknown, k: bigint): unknown {
   if ((k === 0n)) {
@@ -5352,53 +5337,6 @@ export function xaBeX64SwFallthroughRet(ir: unknown, prePro: unknown, pro: unkno
         const tail1 = ((stubs === null) ? rem : xaAppendFast(rem, stubs));
         const ir1 = xaAppendFast(prePro, xaAppendFast(pfx, xaAppendFast(retSeq, xaAppendFast(slowHdr, tail1))));
         return cons(ir1, cmod2);
-      }
-    }
-  }
-}
-
-/**
- * Match `(l.add (l.shl x 3) 8*k)` where `x` is a narrow `l.sext`/`l.zext` to `i64` (source width <= 32, so |x| <= 2^32)
- * and |8*k| <= 2^40, so `(x << 3) + 8*k` cannot wrap signed 64-bit and `(l.sar ... 3)` folds cleanly to `(l.add x k)`.
- */
-export function xaAirOptLMatchSar3Add(a0: unknown, defM: unknown, valtbl: unknown, blocks: unknown): unknown {
-  if ((!(al_eq(xaAirVOpTag(a0), sym("var"))))) {
-    return null;
-  } else {
-    const da = (defM.get(xaAirVOpArg1(a0)) ?? null);
-    if ((!(pairp(da) && al_eq(head(da), sym("add-imm")) && al_eq(xaAirVOpTag(nth(1n, da)), sym("var"))))) {
-      return null;
-    } else {
-      const k8 = nth(2n, da);
-      const ds = (defM.get(xaAirVOpArg1(nth(1n, da))) ?? null);
-      if ((numberp(k8) &&
-        (!f64p(k8)) &&
-        (al_mod(k8, 8n) === 0n) &&
-        (k8 >= -1099511627776n) &&
-        (k8 <= 1099511627775n) &&
-        pairp(ds) &&
-        al_eq(head(ds), sym("shl")) &&
-        (nth(2n, ds) === 3n) &&
-        al_eq(xaAirVOpTag(nth(1n, ds)), sym("var")))) {
-        const xnm = xaAirVOpArg1(nth(1n, ds));
-        const ent = (valtbl.get(xnm) ?? null);
-        const dty = ((pairp(ent) && (!(nth(1n, ent) === null))) ? al_str(nth(1n, ent)) : "");
-        const dop = ((pairp(ent) && (!(nth(5n, ent) === null))) ? al_str(nth(5n, ent)) : "");
-        const site = (
-          (al_equal(dty, "i64") && (al_equal(dop, "l.sext") || al_equal(dop, "l.zext")))
-            ? xaAirOptLicmSite(xnm, valtbl, blocks)
-            : null
-        );
-        const sargs = (((!(site === null)) && (!(nth(1n, site) === null))) ? xaAirInstArgs(nth(1n, site)) : null);
-        const srcOp = ((pairp(sargs) && al_eq(xaAirVOpTag(head(sargs)), sym("imm-type")) && pairp(tail(sargs))) ? nth(1n, sargs) : (pairp(sargs) ? head(sargs) : null));
-        const sw = ((srcOp === null) ? 0n : xaAirOptKbWidth(xaAirVOpType(srcOp, valtbl)));
-        if (((sw > 0n) && (sw <= 32n))) {
-          return cons(nth(1n, ds), al_div(k8, 8n));
-        } else {
-          return null;
-        }
-      } else {
-        return null;
       }
     }
   }

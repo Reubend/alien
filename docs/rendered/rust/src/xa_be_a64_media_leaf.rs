@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 62 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 59 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2881,46 +2881,6 @@ fn xa_r5a_vp8_pred_sq(acc: Val) -> Val {
     let __th_161 = cons(vec![sym("cmp-r"), 7, 3], __th_160);
     let __th_162 = cons(vec![sym("bcond"), "lo", ".Lr5a_ps_tmr"], __th_161);
     cons(vec![sym("ret")], __th_162)
-}
-
-/// Helper emitting 1-row 4-byte store of `(r0 | r1<<8 | r2<<16 | r3<<24)` to [x1 + row*x2] for AArch64 4x4 VP8 pred.
-// local
-fn xa_r5a_p4_strow(r0: Val, r1: Val, r2: Val, r3: Val, row: Val, acc: Val) -> Val {
-    let a1 = {
-        let __th_1 = acc;
-        let __th_2 = cons(vec![sym("orr-r-lsl"), 15, r0, r1, 8], __th_1);
-        let __th_3 = cons(vec![sym("orr-r-lsl"), 15, 15, r2, 16], __th_2);
-        cons(vec![sym("orr-r-lsl"), 15, 15, r3, 24], __th_3)
-    };
-    if (row == 0) {
-        cons(vec![sym("str-w"), 15, 1, 0], a1)
-    } else {
-        cons(vec![sym("str-w"), 15, 1, 0], cons(vec![sym("add-r"), 1, 1, 2], a1))
-    }
-}
-
-/// Helper computing avg2(b[i], b[j]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-// local
-fn xa_r5a_p4_a2(rd: Val, i: Val, j: Val, acc: Val) -> Val {
-    let __th_1 = acc;
-    let __th_2 = cons(vec![sym("ldr-b"), rd, 31, i], __th_1);
-    let __th_3 = cons(vec![sym("ldr-b"), 14, 31, j], __th_2);
-    let __th_4 = cons(vec![sym("add-r"), rd, rd, 14], __th_3);
-    let __th_5 = cons(vec![sym("add-i"), rd, rd, 1], __th_4);
-    cons(vec![sym("ubfm"), rd, rd, 1, 63], __th_5)
-}
-
-/// Helper computing avg3(b[i], b[j], b[k]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-// local
-fn xa_r5a_p4_a3(rd: Val, i: Val, j: Val, k: Val, acc: Val) -> Val {
-    let __th_1 = acc;
-    let __th_2 = cons(vec![sym("ldr-b"), rd, 31, i], __th_1);
-    let __th_3 = cons(vec![sym("ldr-b"), 14, 31, j], __th_2);
-    let __th_4 = cons(vec![sym("ldr-b"), 15, 31, k], __th_3);
-    let __th_5 = cons(vec![sym("add-r-lsl"), rd, rd, 14, 1], __th_4);
-    let __th_6 = cons(vec![sym("add-r"), rd, rd, 15], __th_5);
-    let __th_7 = cons(vec![sym("add-i"), rd, rd, 2], __th_6);
-    cons(vec![sym("ubfm"), rd, rd, 2, 63], __th_7)
 }
 
 /// Emit exact RFC 6386 4x4 VP8 intra predictor `.Lr5a_p4(x0=mode, x1=dst, x2=stride, x3=flags)` part A: border + modes 0..4!

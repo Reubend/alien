@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 116 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 110 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -473,7 +473,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_rt_reg_entry_names(auto names, auto arity, auto acc);
 [[nodiscard]] AlVal xa_air_rt_full_data_forms_pal(auto pal);
 [[nodiscard]] AlVal xa_air_rt_fixnum_fits_p(auto n);
-[[nodiscard]] AlVal xa_air_rt_shake_core_roots();
 
 /// Identifies runtime builtins using the variadic ABI (arity = -1) in the function-label table.
 [[nodiscard]] AlVal xa_air_rt_variadic_rt_p(auto nm) {
@@ -541,12 +540,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     [[maybe_unused]] const auto _x_th_3 = xa_air_rt_reg_entry_aliases(xa_air_fn_attrs(fn), arity, _x_th_2);
     return xa_air_rt_build_fn_lbl_loop(al_tail(fns), _x_th_3);
   }
-}
-
-/// Returns the function-label map for the M4a core runtime plus the hand-assembled rt_gc_entry trampoline.
-[[nodiscard]] AlVal xa_air_rt_core_fn_lbl_map() {
-  const auto m0 = xa_air_rt_build_fn_lbl_loop(xa_air_mod_funcs(xa_air_rt_core_mod("x86-64")), AlMap{});
-  return xa_sb_put("rt_gc_entry", al_list("rt_gc_entry", nullptr, int64_t{0}), m0);
 }
 
 /// Flattens the static (data ...) forms of core, W1 (num/data/sys), W2 (sb/par), and PAL in merge order: the data
@@ -1591,16 +1584,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Records a referenced builtin closure label once if present in the builtin-closure table. Every table key
-/// starts with "rt_clo_", so a non-allocating prefix test rejects all other strings before any hashing.
-[[nodiscard]] AlVal xa_air_rt_add_bclo(auto lbl, auto tbl, auto seen, auto acc) {
-  if (al_is_str(lbl) && al_truthy(xa_air_rt_new_bclo_p(lbl, tbl, seen))) {
-    return al_cons(xa_sb_put(lbl, true, seen), al_cons(lbl, acc));
-  } else {
-    return al_cons(seen, acc);
-  }
-}
-
 /// Resolves a __xa_b_* or builtin name from h.clo.new to its canonical rt_clo_* label.
 [[nodiscard]] AlVal xa_air_rt_resolve_clo_lbl(auto cname) {
   const auto subnm = [&]() -> AlVal {
@@ -2529,82 +2512,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return xa_air_rt_shake_reg_attr_aliases(al_tail(attrs), canon, alias_m);
     }
   }
-}
-
-/// Builds function-lookup, alias-to-canonical, and always-kept rt_err_* maps for lowered runtime tree shaking.
-[[nodiscard]] AlVal xa_air_rt_shake_build_rt_maps(auto fns, auto fn_m, auto alias_m, auto always_acc) {
-  if (al_is_null(fns)) {
-    return al_list(fn_m, alias_m, always_acc);
-  } else {
-    const auto fn = al_head(fns);
-    const auto nm = xa_air_fn_name(fn);
-    const auto fn_m1 = xa_sb_put(nm, fn, fn_m);
-    const auto alias_m1 = xa_air_rt_shake_reg_attr_aliases(xa_air_fn_attrs(fn), nm, xa_sb_put(nm, nm, alias_m));
-    const auto alw1 = al_if(((al_len(nm) >= int64_t{7}) && al_equal(al_sub(nm, int64_t{0}, int64_t{7}), "rt_err_")), [&]() { return al_cons(nm, always_acc); }, [&]() { return always_acc; });
-    return xa_air_rt_shake_build_rt_maps(al_tail(fns), fn_m1, alias_m1, alw1);
-  }
-}
-
-/// Computes transitive reachability over lowered AIR runtime functions from the root worklist.
-[[nodiscard]] AlVal xa_air_rt_shake_worklist(auto wl, auto visited, auto alias_m, auto fn_m) {
-  if (al_is_null(wl)) {
-    return visited;
-  } else {
-    const auto sym = al_head(wl);
-    const auto rest = al_tail(wl);
-    const auto ch = al_if(al_is_str(sym), [&]() { return xa_sb_get(sym, alias_m); }, [&]() { return nullptr; });
-    if (al_is_null(ch)) {
-      return xa_air_rt_shake_worklist(rest, visited, alias_m, fn_m);
-    } else {
-      const auto cname = al_tail(ch);
-      if (!(al_is_null(xa_sb_get(cname, visited)))) {
-        return xa_air_rt_shake_worklist(rest, visited, alias_m, fn_m);
-      } else {
-        const auto visited1 = xa_sb_put(cname, true, visited);
-        const auto fh = xa_sb_get(cname, fn_m);
-        const auto blks = al_if(al_is_null(fh), [&]() { return nullptr; }, [&]() { return xa_air_fn_blocks(al_tail(fh)); });
-        const auto refs = al_if(al_is_null(blks), [&]() { return nullptr; }, [&]() { return xa_air_rt_shake_scan_blks(blks, int64_t{0}, xa_air_v_nblks(blks), nullptr); });
-        return xa_air_rt_shake_worklist(xa_rev_prepend(refs, rest), visited1, alias_m, fn_m);
-      }
-    }
-  }
-}
-
-/// Filters a runtime function list down to routines reached by the tree-shaker.
-[[nodiscard]] AlVal xa_air_rt_shake_filter_fns(auto fns, auto visited, auto acc) {
-  if (al_is_null(fns)) {
-    return al_reverse(acc);
-  } else {
-    const auto fn = al_head(fns);
-    return xa_air_rt_shake_filter_fns(
-      al_tail(fns),
-      visited,
-      al_if(al_is_null(xa_sb_get(xa_air_fn_name(fn), visited)), [&]() { return acc; }, [&]() { return al_cons(fn, acc); })
-    );
-  }
-}
-
-/// Tree-shakes an already-lowered AIR runtime module against user-module references, core GC/error roots, and extra roots.
-[[nodiscard]] AlVal xa_air_rt_shake_mod(auto user_mod, auto rt_mod, auto extra_roots) {
-  const auto rt_fns = xa_air_mod_funcs(rt_mod);
-  const auto maps = xa_air_rt_shake_build_rt_maps(rt_fns, AlMap{}, AlMap{}, nullptr);
-  const auto fn_m = al_nth(int64_t{0}, maps);
-  const auto alias_m = al_nth(int64_t{1}, maps);
-  const auto err_roots = al_nth(int64_t{2}, maps);
-  const auto core_roots = xa_air_rt_shake_core_roots();
-  const auto u_refs = al_if(al_is_null(user_mod), [&]() { return nullptr; }, [&]() { return xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(user_mod), nullptr); });
-  const auto wl0 = xa_rev_prepend(
-    err_roots,
-    xa_rev_prepend(core_roots, xa_rev_prepend(extra_roots, u_refs))
-  );
-  const auto visited = xa_air_rt_shake_worklist(wl0, AlMap{}, alias_m, fn_m);
-  const auto kept_fns = xa_air_rt_shake_filter_fns(rt_fns, visited, nullptr);
-  return xa_air_mk_mod(
-    xa_air_mod_name(rt_mod),
-    xa_air_mod_data(rt_mod),
-    kept_fns,
-    xa_air_mod_attrs(rt_mod)
-  );
 }
 
 /// Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.

@@ -1739,26 +1739,6 @@
          (st2 (if (null rk) st1 (xa-avl-put (cat "__struct_raw:" nstr) rk st1))))
     (xa-avl-put nstr (cons (sym (cat "__struct_" nstr)) nf) st2)))
 
-;; Seeds the macro table with a sibling module's `__xa_data_meta` ADT tags and variants for separate `.xao` compilation,
-;; failing closed when a different type already owns the same tag base (two units must never share a discriminant range).
-(def xa-mac-seed-data-meta (f stbl)
-  (let* ((tname (nth 1 f))
-         (base (nth 2 f))
-         (owner (xa-avl-get (cat "__data_base:" (str base)) stbl))
-         (_bchk (if (or (null owner) (equal (cdr owner) tname))
-                  t
-                  (error (cat "Data error: ADT tag base " (cat (str base) (cat " is shared by " (cat (cdr owner) (cat " and " tname))))))))
-         (vmeta (nth 3 f))
-         (ntparams (if (and (pairp (cdr (cdr (cdr (cdr f))))) (numberp (nth 4 f))) (nth 4 f) 0))
-         (tparams (if (pairp (cdr (cdr (cdr (cdr (cdr f)))))) (nth 5 f) nil))
-         (rawvars (if (pairp (cdr (cdr (cdr (cdr (cdr (cdr f))))))) (nth 6 f) nil)))
-    (->> stbl
-      (xa-avl-put (cat "__data_base:" (str base)) tname)
-      (xa-avl-put (cat "__data_type:" tname)
-        (list tname base vmeta ntparams tparams rawvars))
-      (xa-avl-put (cat "__typ_decl:" tname) (list t ntparams tparams))
-      (xa-mac-data-put-vars vmeta tname base vmeta))))
-
 ;; Extracts the generic type-parameter list from either `__xa_struct_meta` or `__xa_data_meta`.
 (def xa-mac-meta-tparams (f)
   (cond

@@ -6,6 +6,7 @@
 ;;; instruction-count reductions.
 
 (import str :as s)
+(import testkit :as tk)
 
 ;; Record a PASS/FAIL/SKIP check into state tuple (pass fail skip); converts SKIP to FAIL when `no-skip` is true.
 (def- p10-record ((st any) (tag str) (label str) (no-skip bool)) -> any !io
@@ -270,7 +271,7 @@
   (let* ((air (cat tmp "/p10_k.air"))
          (elf (cat tmp "/p10_k.elf"))
          (_w (write-file air (p10-air-kernel-mod)))
-         (rb (sys-exec (list "build/alien-compiler" "--call" "xa-be-a64-emit-air-raw-elf"
+         (rb (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-air-raw-elf"
                              "--aln-file-arg" air "--out-elf" elf) ""))
          (_ch (if (fx= (nth 0 rb) 0) (p10-sh (cat "chmod +x \"" elf "\"")) (list 0 "" "")))
          (built (fx= (nth 0 rb) 0))

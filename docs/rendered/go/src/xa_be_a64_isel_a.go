@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 134 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 128 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -321,39 +321,6 @@ func xaBeA64SaveRawPairs(wk any, pairs any, st any) any {
 			}
 		} else {
 			return xaBeA64SaveRawPairs(wk, alTail(pairs), xaBeA64EmitStoreOff(wk, r0, 29, off0, 17, st))
-		}
-	}
-}
-
-// Restore callee-saved root GPRs from counted GC slots, pairing adjacent loads into `ldp-off` when safe.
-func xaBeA64RestoreRootsCounted(regs any, idx any, st any) any {
-	if (regs == nil) {
-		return st
-	} else {
-		rid0 := xaBeA64GprId(alHead(regs))
-		off0 := xaBeA64GcSlotOff(idx)
-		if pairp(alTail(regs)) {
-			rid1 := xaBeA64GprId(alHead(alTail(regs)))
-			off1 := xaBeA64GcSlotOff(alWrap((idx + 1)))
-			if ((!(rid0 == rid1)) && (off1 >= -512) && (off1 <= 504) && ((off1 & 7) == 0)) {
-				return xaBeA64RestoreRootsCounted(
-					alTail(alTail(regs)),
-					alWrap((idx + 2)),
-					xaBeA64Emit([]any{alSym("ldp-off"), rid1, rid0, 29, alDiv(off1, 8)}, st),
-				)
-			} else {
-				return xaBeA64RestoreRootsCounted(
-					alTail(regs),
-					alWrap((idx + 1)),
-					xaBeA64EmitLoadOff(alSym("x"), rid0, 29, off0, 17, st),
-				)
-			}
-		} else {
-			return xaBeA64RestoreRootsCounted(
-				alTail(regs),
-				alWrap((idx + 1)),
-				xaBeA64EmitLoadOff(alSym("x"), rid0, 29, off0, 17, st),
-			)
 		}
 	}
 }
@@ -2247,11 +2214,6 @@ func xaBeA64EmitIdxAddr(areg any, opBase any, opIdx any, opSc any, opDisp any, l
 	}
 }
 
-// Test whether an optional indexed-memory displacement operand is absent or immediate zero.
-func xaBeA64ZeroDispP(opDisp any) any {
-	return ((opDisp == nil) || (alEq(xaAirVOpTag(opDisp), alSym("imm-i")) && (xaAirVOpArg1(opDisp) == 0)))
-}
-
 // Extract an i32-bounded immediate displacement for indexed addressing, or nil if dynamic.
 func xaBeA64DispImm(opDisp any) any {
 	if (opDisp == nil) {
@@ -3767,11 +3729,6 @@ func xaBeA64SplitRecvDstsEx(dsts any, locMap any, vmap any, fr any, useCntM any,
 	}
 }
 
-// Partition call return destinations into GPR return lanes and `d0..d7` FP/SIMD parcopy pairs.
-func xaBeA64SplitRecvDsts(dsts any, locMap any, vmap any, fr any, fidx any, gprRa any, gprXl any, gprLive any, fpPairs any) any {
-	return xaBeA64SplitRecvDstsEx(dsts, locMap, vmap, fr, nil, fidx, gprRa, gprXl, gprLive, fpPairs)
-}
-
 // `l.fmin` / `l.fmax` (exact `(a < b) ? a : b` / `(a > b) ? a : b`, the select xa-air-opt-l-fminmax-fn fuses) as
 // `fcmp a, b` + `fcsel d, a, b, mi|gt`: an unordered compare sets NZCV to 0011, so `mi` (N) is the ordered less-than
 // and `gt` (Z=0 and N=V) the ordered greater-than, each picking `b` on NaN and on equal (signed-zero) operands
@@ -3825,11 +3782,6 @@ func xaBeA64EmitRecvResultsEx(dsts any, locMap any, vmap any, fr any, useCntM an
 			return xaBeA64EmitMvGprRecvCore(gprRa, gprXl, gprLive, fr, nil, st1)
 		}
 	}
-}
-
-// Lower single- or multi-value call return reception across both FPR and GPR/TC return lanes.
-func xaBeA64EmitRecvResults(dsts any, locMap any, vmap any, fr any, st any) any {
-	return xaBeA64EmitRecvResultsEx(dsts, locMap, vmap, fr, nil, st)
 }
 
 // Compute the base pointer to GC-staged argv slots (or 0 when `argc == 0`) into `reg`.
@@ -3941,11 +3893,6 @@ func xaBeA64EmitCallCloEx(dsts any, args any, locMap any, vmap any, fr any, valt
 	}
 }
 
-// Lower `call.clo` / `h.mv.call` using conservative full-MV reception when use counts are absent.
-func xaBeA64EmitCallClo(dsts any, args any, locMap any, vmap any, fr any, valtbl any, dataMap any, st any) any {
-	return xaBeA64EmitCallCloEx(dsts, args, locMap, vmap, fr, valtbl, dataMap, nil, st)
-}
-
 // Lower `call.rt` via GC-staged `(argc, argv)` for variadic runtime entries or fixed AAPCS64 register setup.
 func xaBeA64EmitCallRtEx(dsts any, args any, locMap any, vmap any, fr any, valtbl any, dataMap any, useCntM any, st any) any {
 	rtName := xaAirVCalleeName(args)
@@ -3971,11 +3918,6 @@ func xaBeA64EmitCallRtEx(dsts any, args any, locMap any, vmap any, fr any, valtb
 		}()
 		return xaBeA64EmitRecvResultsEx(dsts, locMap, vmap, fr, useCntM, st1)
 	}
-}
-
-// Lower `call.rt` using conservative full-MV reception when use counts are absent.
-func xaBeA64EmitCallRt(dsts any, args any, locMap any, vmap any, fr any, valtbl any, dataMap any, st any) any {
-	return xaBeA64EmitCallRtEx(dsts, args, locMap, vmap, fr, valtbl, dataMap, nil, st)
 }
 
 // Stage the arguments of a direct `call` / `call.u` instruction `ins` (operands `args`, callee first) into

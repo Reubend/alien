@@ -7,6 +7,8 @@
 ;;; Usage: ./build/alien-run --lib-dir lib tests/multi_target/p7_wasm_loadx_memlim_test.aln
 
 ;; Trim trailing CR/LF characters from stdout.
+(import testkit :as tk)
+
 (def- p7w-trim ((s str)) -> str
   (let ((n (len s)))
     (if (and (> n 0) (or (= (byte s (- n 1)) 10) (= (byte s (- n 1)) 13)))
@@ -634,7 +636,7 @@
     (write-file air (p7w-air-fixture-src))
     (write-file js (p7w-js-harness))
     (p7w-exec-ok "airl fixture"
-      (list "./build/alien-compiler" "--call" "xa-be-wasm-airl-fixture-cli" "--" air air-w))
+      (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-airl-fixture-cli" "--" air air-w))
     (p7w-build-wasm "build w1" src lib-w nil "1")
     (p7w-build-wasm "build w2" src lib-w2 nil "2")
     (p7w-build-wasm "build w4" src lib-w4 nil "4")

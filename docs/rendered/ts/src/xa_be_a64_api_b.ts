@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 147 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1630,11 +1630,6 @@ export function xaBeA64ColdCallSwEx(ir: unknown, fr: unknown, cloSelfVids: unkno
   }
 }
 
-/** Legacy wrapper for `xa-be-a64-cold-call-sw-ex` (`raw-mv-p = nil`). */
-export function xaBeA64ColdCallSw(ir: unknown, fr: unknown, cloSelfVids: unknown, hasFpGetP: unknown, callUseM: unknown, cmod: unknown): unknown {
-  return xaBeA64ColdCallSwEx(ir, fr, cloSelfVids, hasFpGetP, callUseM, null, cmod);
-}
-
 /**
  * Early-exit AArch64 prologue shrink-wrapping: hoists pure entry checks, temp-renamed checks (`x10..x15, x8`),
  * framed-target prefix branches, direct/1-hop-split/2-way/inverted-split early exits, and pure entry loops above
@@ -1929,11 +1924,6 @@ export function xaBeA64EmitFnBodyEx(airLFn: unknown, raRes: unknown, locMap: unk
   const cold = reverse(nth(1n, st3));
   const irList = xaRevPrepend(nth(0n, st3), (al_truthy(evP) ? cons([sym("air-mark"), sym("cold")], cold) : cold));
   return cons(irList, xaDwsA64SaveMap(nth(2n, st3), xaDwsX64Map(st3)));
-}
-
-/** Emit one function's lowered AArch64 IR using default switch and bool-join settings. */
-export function xaBeA64EmitFnBody(airLFn: unknown, raRes: unknown, locMap: unknown, vmap: unknown, fr: unknown, target: unknown, cloSelfVids: unknown, fnLblMap: unknown, dataMap: unknown, blkLblMap: unknown, bmap: unknown, useCntM: unknown, emitOrd: unknown, cmod1: unknown): unknown {
-  return xaBeA64EmitFnBodyEx(airLFn, raRes, locMap, vmap, fr, target, cloSelfVids, fnLblMap, dataMap, blkLblMap, bmap, useCntM, null, emitOrd, true, cmod1, null);
 }
 
 /** Scan one AIR-L function's block terminators to check single-value return eligibility, returning `(cons ok-p tail-dep-lbls)`. */
@@ -4246,12 +4236,6 @@ function xaBeA64PostPeepEx(ir: unknown, callUseM: unknown, singleRetP: unknown, 
   }
 }
 
-/** Selftest-compatible 4-arg wrapper for `xa-be-a64-post-peep-ex`. */
-// local
-function xaBeA64PostPeep(ir: unknown, callUseM: unknown, singleRetP: unknown, rawMvP: unknown): unknown {
-  return xaBeA64PostPeepEx(ir, callUseM, singleRetP, rawMvP, 0n, null);
-}
-
 /** Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape. */
 // local
 function xaBeA64FmlsLane(is: unknown, i: unknown, k: unknown, ety: unknown, dst: unknown, off: unknown, baseD: unknown, uses: unknown): unknown {
@@ -4492,52 +4476,6 @@ export function xaBeA64RaRematNhrIpra(airFn00: unknown, fastRaP: unknown, checkP
       return [airFn, mir0, ra0];
     }
   }
-}
-
-/** `xa-be-a64-ra-remat` lowering direct calls to members of the NHR callee map `nhr-m` as non-safepoint calls. */
-export function xaBeA64RaRematNhr(airFn0: unknown, fastRaP: unknown, checkP: unknown, target: unknown, fnLblMap: unknown, nhrM: unknown): unknown {
-  return xaBeA64RaRematNhrIpra(airFn0, fastRaP, checkP, target, fnLblMap, nhrM, null, true);
-}
-
-/** MIR build plus allocation `(air-fn mir-res ra-res)` with optional AArch64 IPRA narrowed leaf call clobbers. */
-export function xaBeA64RaRematIpra(airFn0: unknown, fastRaP: unknown, checkP: unknown, target: unknown, fnLblMap: unknown, ipraM: unknown): unknown {
-  return xaBeA64RaRematNhrIpra(airFn0, fastRaP, checkP, target, fnLblMap, null, ipraM, true);
-}
-
-/**
- * MIR build plus allocation `(air-fn mir-res ra-res)`: small constants live across a safepoint are first cloned at
- * their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function is re-lowered once with the
- * spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no larger. The O(N) fast
- * allocator does neither.
- */
-export function xaBeA64RaRemat(airFn0: unknown, fastRaP: unknown, checkP: unknown, target: unknown, fnLblMap: unknown): unknown {
-  return xaBeA64RaRematIpra(airFn0, fastRaP, checkP, target, fnLblMap, null);
-}
-
-/** True when every RA remat fixture source rematerializes through both real backend MIR builders with a smaller frame. */
-export function xaBeA64RematStLoop(srcs: unknown, tx: unknown, ta: unknown): unknown {
-  if ((srcs === null)) {
-    return true;
-  } else {
-    const f = tail(xaAirParseFunc(head(xaStdParseLisp(head(srcs)))));
-    if ((al_truthy(xaAirRaBsRematOkP(f, xaBeX64BuildMir(f, tx), xaBeX64RaRemat(f, null, true, tx, null), tx)) &&
-      al_truthy(xaAirRaBsRematOkP(
-        f,
-        xaBeA64BuildMirWithScan(f, ta, null),
-        xaBeA64RaRemat(f, null, true, ta, null),
-        ta
-      )))) {
-      return xaBeA64RematStLoop(tail(srcs), tx, ta);
-    } else {
-      return null;
-    }
-  }
-}
-
-/** Backend-level remat gate (`--call xa-be-a64-remat-selftest`): `(t "remat" 2)` when both fixtures pass on both targets. */
-export function xaBeA64RematSelftest(): unknown {
-  const srcs = [xaAirRaBsRematSrc(), xaAirRaBsRematSrc2()];
-  return [xaBeA64RematStLoop(srcs, xaAirRaTargetX64(), xaAirRaTargetA64()), "remat", xaListLen(srcs)];
 }
 
 /** `xa-be-a64-compile-fn-with-tgt-sv` with no-heap-regs facts `nhr` and optional module IPRA state `ipra`. */
@@ -4810,11 +4748,6 @@ export function xaBeA64CompileFnOpts(airLFn: unknown, fnLblMap: unknown, dataMap
   return xaBeA64CompileFnWithTgt(airLFn, fnLblMap, dataMap, cmod, fastRaP, checkP, xaAirRaTargetA64());
 }
 
-/** Compile one AIR-L function to AArch64 IR with post-RA and post-emission checks enabled. */
-export function xaBeA64CompileFn(airLFn: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown): unknown {
-  return xaBeA64CompileFnOpts(airLFn, fnLblMap, dataMap, cmod, fastRaP, true);
-}
-
 /** Build a lookup map from AIR module `(data name kind payload)` declarations. */
 export function xaBeA64BuildDataMapLoop(entries: unknown, dm: unknown): unknown {
   if ((entries === null)) {
@@ -4853,11 +4786,6 @@ export function xaBeA64CompileModLoopWithTgt(funcs: unknown, fnLblMap: unknown, 
 /** Compile a list of AIR-L functions sequentially while hoisting the AArch64 RA target once. */
 export function xaBeA64CompileModLoopOpts(funcs: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, checkP: unknown, acc: unknown): unknown {
   return xaBeA64CompileModLoopWithTgt(funcs, fnLblMap, dataMap, cmod, fastRaP, checkP, xaAirRaTargetA64(), acc);
-}
-
-/** Compile a module's functions sequentially with post-RA and post-emission checks enabled. */
-export function xaBeA64CompileModLoop(funcs: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, fastRaP: unknown, acc: unknown): unknown {
-  return xaBeA64CompileModLoopOpts(funcs, fnLblMap, dataMap, cmod, fastRaP, true, acc);
 }
 
 /** Fork a clean per-worker `cmod` with a disjoint label-id base and empty local intern logs for parallel compilation. */

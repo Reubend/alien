@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 111 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 106 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2217,12 +2217,6 @@ function xaR5xPack1I16(acc: unknown, dst: unknown, src: unknown): unknown {
   return xaR5xVex(xaR5xVex(acc, 1n, 0n, 1n, src, 107n, dst, src, -1n), 3n, 1n, 1n, 0n, 0n, dst, dst, 216n);
 }
 
-/** Pack 8x i32 in ymm `src` -> i16 + 128 (in xmm `c128`) -> u8 in low 64b of xmm `dst`, and store `vmovq [base + disp], dst`. */
-// local
-function xaR5xIdctStoreRow(acc: unknown, src: unknown, c128: unknown, base: unknown): unknown {
-  return xaR5xVmem(xaR5xVex(xaR5xVex(xaR5xPack1I16(acc, src, src), 1n, 0n, 0n, src, 253n, src, c128, -1n), 1n, 0n, 0n, src, 103n, src, src, -1n), 1n, 0n, 1n, 214n, src, base, 0n);
-}
-
 /** Pure-VEX 128-bit AVX2 8x8 i16 transpose [rsp + src-off] -> [rsp + dst-off] (zero legacy SSE2 transitions). */
 // local
 function xaR5xTr8x8I16Vex(acc: unknown, srcOff: unknown, dstOff: unknown): unknown {
@@ -2247,42 +2241,6 @@ function xaR5xPackI32I16Vex(acc: unknown, srcOff: unknown, dstOff: unknown, r: u
   }
 }
 
-/** Emit 8-column AVX2 FDCT 1D core (pure-VEX, NO vzeroupper; caller executes one vzeroupper at end of block/row). */
-// local
-function xaR5xFdct8colAvxNovzu(acc: unknown, inOff: unknown, outOff: unknown, p2: unknown): unknown {
-  const bias = (al_truthy(p2) ? 16384n : 1024n);
-  const sh = (al_truthy(p2) ? 15n : 11n);
-  const a0 = xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(acc, 1n, 0n, 2n, 111n, 0n, 4n, inOff), 1n, 0n, 2n, 111n, 1n, 4n, (inOff + 16n)), 1n, 0n, 2n, 111n, 2n, 4n, (inOff + 32n)), 1n, 0n, 2n, 111n, 3n, 4n, (inOff + 48n)), 1n, 0n, 2n, 111n, 4n, 4n, (inOff + 64n)), 1n, 0n, 2n, 111n, 5n, 4n, (inOff + 80n)), 1n, 0n, 2n, 111n, 6n, 4n, (inOff + 96n)), 1n, 0n, 2n, 111n, 7n, 4n, (inOff + 112n));
-  const a1 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a0, 1n, 0n, 0n, 0n, 253n, 8n, 7n, -1n), 1n, 0n, 0n, 1n, 253n, 9n, 6n, -1n), 1n, 0n, 0n, 2n, 253n, 10n, 5n, -1n), 1n, 0n, 0n, 3n, 253n, 11n, 4n, -1n), 1n, 0n, 0n, 0n, 249n, 0n, 7n, -1n), 1n, 0n, 0n, 1n, 249n, 1n, 6n, -1n), 1n, 0n, 0n, 2n, 249n, 2n, 5n, -1n), 1n, 0n, 0n, 3n, 249n, 3n, 4n, -1n);
-  const a2 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a1, 1n, 0n, 0n, 8n, 253n, 4n, 11n, -1n), 1n, 0n, 0n, 8n, 249n, 5n, 11n, -1n), 1n, 0n, 0n, 9n, 253n, 6n, 10n, -1n), 1n, 0n, 0n, 9n, 249n, 7n, 10n, -1n);
-  const a3 = xaR5xVpair8(xaR5xVpair8(xaR5xVpair8(xaR5xVpair8(a2, 8n, 4n, 6n, 15n), 9n, 7n, 5n, 15n), 10n, 3n, 2n, 15n), 11n, 1n, 0n, 15n);
-  const a4 = xaR5xVex(xaR5xVsplat32(a3, 0n, 0n, xaR5xP16(1n, 1n)), 1n, 0n, 1n, 8n, 245n, 0n, 0n, -1n);
-  const a5 = xaR5xVex(xaR5xVsplat32(a4, 1n, 0n, xaR5xP16(1n, -1n)), 1n, 0n, 1n, 8n, 245n, 1n, 1n, -1n);
-  const a6 = (
-    al_truthy(p2)
-      ? (() => {
-        const b0 = xaR5xVsplat32(a5, 12n, 0n, 2n);
-        return xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(b0, 1n, 0n, 1n, 0n, 254n, 0n, 12n, -1n), 1n, 0n, 1n, 1n, 254n, 1n, 12n, -1n), 1n, 0n, 1n, 0n, 114n, 4n, 0n, 2n), 1n, 0n, 1n, 1n, 114n, 4n, 1n, 2n);
-      })()
-      : xaR5xVex(xaR5xVex(a5, 1n, 0n, 1n, 0n, 114n, 6n, 0n, 2n), 1n, 0n, 1n, 1n, 114n, 6n, 1n, 2n)
-  );
-  const a7 = xaR5xVsplat32(xaAsm(a6, vmovdquMy(4n, outOff, 0n), vmovdquMy(4n, (outOff + 128n), 1n)), 12n, 0n, bias);
-  const a8 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVsplat32(a7, 2n, 0n, xaR5xP16(4433n, 10703n)), 1n, 0n, 1n, 9n, 245n, 2n, 2n, -1n), 1n, 0n, 1n, 2n, 254n, 2n, 12n, -1n), 1n, 0n, 1n, 2n, 114n, 4n, 2n, sh);
-  const a9 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVsplat32(a8, 3n, 0n, xaR5xP16(-10704n, 4433n)), 1n, 0n, 1n, 9n, 245n, 3n, 3n, -1n), 1n, 0n, 1n, 3n, 254n, 3n, 12n, -1n), 1n, 0n, 1n, 3n, 114n, 4n, 3n, sh);
-  const a10 = xaAsm(a9, vmovdquMy(4n, (outOff + 64n), 2n), vmovdquMy(4n, (outOff + 192n), 3n));
-  const a11 = xaR5xVex(xaR5xVex(xaR5xVdot8(a10, 4n, 10n, xaR5xP16(-11363n, 9633n), 11n, xaR5xP16(-6436n, 2260n)), 1n, 0n, 1n, 4n, 254n, 4n, 12n, -1n), 1n, 0n, 1n, 4n, 114n, 4n, 4n, sh);
-  const a12 = xaR5xVex(xaR5xVex(xaR5xVdot8(a11, 5n, 10n, xaR5xP16(9633n, 2261n), 11n, xaR5xP16(-11362n, 6437n)), 1n, 0n, 1n, 5n, 254n, 5n, 12n, -1n), 1n, 0n, 1n, 5n, 114n, 4n, 5n, sh);
-  const a13 = xaR5xVex(xaR5xVex(xaR5xVdot8(a12, 6n, 10n, xaR5xP16(-6436n, -11362n), 11n, xaR5xP16(-2259n, 9633n)), 1n, 0n, 1n, 6n, 254n, 6n, 12n, -1n), 1n, 0n, 1n, 6n, 114n, 4n, 6n, sh);
-  const a14 = xaR5xVex(xaR5xVex(xaR5xVdot8(a13, 7n, 10n, xaR5xP16(2260n, 6437n), 11n, xaR5xP16(9633n, 11363n)), 1n, 0n, 1n, 7n, 254n, 7n, 12n, -1n), 1n, 0n, 1n, 7n, 114n, 4n, 7n, sh);
-  return xaAsm(
-    a14,
-    vmovdquMy(4n, (outOff + 224n), 4n),
-    vmovdquMy(4n, (outOff + 160n), 5n),
-    vmovdquMy(4n, (outOff + 96n), 6n),
-    vmovdquMy(4n, (outOff + 32n), 7n)
-  );
-}
-
 /** Emit 1-instruction `vpbroadcastd disp32(%rsp), %ymmN` (zero GPR clobber, zero GPR->XMM cross-domain stall). */
 // local
 function xaR5xVbcastRsp(acc: unknown, ymm: unknown, disp: unknown): unknown {
@@ -2299,46 +2257,6 @@ function xaR5xVbcastRsp(acc: unknown, ymm: unknown, disp: unknown): unknown {
 // local
 function xaR5xVdot8Rsp(acc: unknown, dst: unknown, p1: unknown, off1: unknown, p2: unknown, off2: unknown): unknown {
   return xaR5xVex(xaR5xVex(xaR5xVbcastRsp(xaR5xVex(xaR5xVbcastRsp(acc, 14n, off1), 1n, 0n, 1n, p1, 245n, 14n, 14n, -1n), 15n, off2), 1n, 0n, 1n, p2, 245n, 15n, 15n, -1n), 1n, 0n, 1n, 14n, 254n, dst, 15n, -1n);
-}
-
-/**
- * Emit pure-VEX 8-column AVX2 FDCT 1D core loading constants via 1-cycle vpbroadcastd [rsp+cbase] (zero cross-domain stalls).
- * cbase holds 14x u32 constants: +0:(1,1), +4:(1,-1), +8:(4433,10703), +12:(-10704,4433), +16..44: 8 odd pairs,
- * +48: bias_p1 (2048), +52: bias_p2 (16384), +56: 2.
- */
-// local
-function xaR5xFdct8colAvxFast(acc: unknown, inOff: unknown, outOff: unknown, p2: unknown, cbase: unknown): unknown {
-  const sh = (al_truthy(p2) ? 15n : 11n);
-  const boff = (cbase + (al_truthy(p2) ? 52n : 48n));
-  const a0 = xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(acc, 1n, 0n, 2n, 111n, 0n, 4n, inOff), 1n, 0n, 2n, 111n, 1n, 4n, (inOff + 16n)), 1n, 0n, 2n, 111n, 2n, 4n, (inOff + 32n)), 1n, 0n, 2n, 111n, 3n, 4n, (inOff + 48n)), 1n, 0n, 2n, 111n, 4n, 4n, (inOff + 64n)), 1n, 0n, 2n, 111n, 5n, 4n, (inOff + 80n)), 1n, 0n, 2n, 111n, 6n, 4n, (inOff + 96n)), 1n, 0n, 2n, 111n, 7n, 4n, (inOff + 112n));
-  const a1 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a0, 1n, 0n, 0n, 0n, 253n, 8n, 7n, -1n), 1n, 0n, 0n, 1n, 253n, 9n, 6n, -1n), 1n, 0n, 0n, 2n, 253n, 10n, 5n, -1n), 1n, 0n, 0n, 3n, 253n, 11n, 4n, -1n), 1n, 0n, 0n, 0n, 249n, 0n, 7n, -1n), 1n, 0n, 0n, 1n, 249n, 1n, 6n, -1n), 1n, 0n, 0n, 2n, 249n, 2n, 5n, -1n), 1n, 0n, 0n, 3n, 249n, 3n, 4n, -1n);
-  const a2 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a1, 1n, 0n, 0n, 8n, 253n, 4n, 11n, -1n), 1n, 0n, 0n, 8n, 249n, 5n, 11n, -1n), 1n, 0n, 0n, 9n, 253n, 6n, 10n, -1n), 1n, 0n, 0n, 9n, 249n, 7n, 10n, -1n);
-  const a3 = xaR5xVpair8(xaR5xVpair8(xaR5xVpair8(xaR5xVpair8(a2, 8n, 4n, 6n, 15n), 9n, 7n, 5n, 15n), 10n, 3n, 2n, 15n), 11n, 1n, 0n, 15n);
-  const a4 = xaR5xVex(xaR5xVbcastRsp(a3, 0n, cbase), 1n, 0n, 1n, 8n, 245n, 0n, 0n, -1n);
-  const a5 = xaR5xVex(xaR5xVbcastRsp(a4, 1n, (cbase + 4n)), 1n, 0n, 1n, 8n, 245n, 1n, 1n, -1n);
-  const a6 = (
-    al_truthy(p2)
-      ? (() => {
-        const b0 = xaR5xVbcastRsp(a5, 12n, (cbase + 56n));
-        return xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(b0, 1n, 0n, 1n, 0n, 254n, 0n, 12n, -1n), 1n, 0n, 1n, 1n, 254n, 1n, 12n, -1n), 1n, 0n, 1n, 0n, 114n, 4n, 0n, 2n), 1n, 0n, 1n, 1n, 114n, 4n, 1n, 2n);
-      })()
-      : xaR5xVex(xaR5xVex(a5, 1n, 0n, 1n, 0n, 114n, 6n, 0n, 2n), 1n, 0n, 1n, 1n, 114n, 6n, 1n, 2n)
-  );
-  const a7 = xaR5xVbcastRsp(xaAsm(a6, vmovdquMy(4n, outOff, 0n), vmovdquMy(4n, (outOff + 128n), 1n)), 12n, boff);
-  const a8 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVbcastRsp(a7, 2n, (cbase + 8n)), 1n, 0n, 1n, 9n, 245n, 2n, 2n, -1n), 1n, 0n, 1n, 2n, 254n, 2n, 12n, -1n), 1n, 0n, 1n, 2n, 114n, 4n, 2n, sh);
-  const a9 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVbcastRsp(a8, 3n, (cbase + 12n)), 1n, 0n, 1n, 9n, 245n, 3n, 3n, -1n), 1n, 0n, 1n, 3n, 254n, 3n, 12n, -1n), 1n, 0n, 1n, 3n, 114n, 4n, 3n, sh);
-  const a10 = xaAsm(a9, vmovdquMy(4n, (outOff + 64n), 2n), vmovdquMy(4n, (outOff + 192n), 3n));
-  const a11 = xaR5xVex(xaR5xVex(xaR5xVdot8Rsp(a10, 4n, 10n, (cbase + 16n), 11n, (cbase + 20n)), 1n, 0n, 1n, 4n, 254n, 4n, 12n, -1n), 1n, 0n, 1n, 4n, 114n, 4n, 4n, sh);
-  const a12 = xaR5xVex(xaR5xVex(xaR5xVdot8Rsp(a11, 5n, 10n, (cbase + 24n), 11n, (cbase + 28n)), 1n, 0n, 1n, 5n, 254n, 5n, 12n, -1n), 1n, 0n, 1n, 5n, 114n, 4n, 5n, sh);
-  const a13 = xaR5xVex(xaR5xVex(xaR5xVdot8Rsp(a12, 6n, 10n, (cbase + 32n), 11n, (cbase + 36n)), 1n, 0n, 1n, 6n, 254n, 6n, 12n, -1n), 1n, 0n, 1n, 6n, 114n, 4n, 6n, sh);
-  const a14 = xaR5xVex(xaR5xVex(xaR5xVdot8Rsp(a13, 7n, 10n, (cbase + 40n), 11n, (cbase + 44n)), 1n, 0n, 1n, 7n, 254n, 7n, 12n, -1n), 1n, 0n, 1n, 7n, 114n, 4n, 7n, sh);
-  return xaAsm(
-    a14,
-    vmovdquMy(4n, (outOff + 224n), 4n),
-    vmovdquMy(4n, (outOff + 160n), 5n),
-    vmovdquMy(4n, (outOff + 96n), 6n),
-    vmovdquMy(4n, (outOff + 32n), 7n)
-  );
 }
 
 /**
@@ -2974,45 +2892,6 @@ function xaR5xJpegEncRowOnto(acc: unknown): unknown {
     movRi(0n, 1n),
     jmp(29n)
   )));
-}
-
-/**
- * Emit pure-VEX 8-column AVX2 IDCT 1D core loading constants via 1-cycle vpbroadcastd [rsp+cbase] (zero cross-domain stalls).
- * cbase holds 14x u32 constants: +0..44: 12 IDCT pairs, +48: bias_p1 (1024), +52: bias_p2 (131072).
- */
-// local
-function xaR5xIdct8colAvxFast(acc: unknown, inOff: unknown, outOff: unknown, p2: unknown, cbase: unknown): unknown {
-  const shift = (al_truthy(p2) ? 18n : 11n);
-  const boff = (cbase + (al_truthy(p2) ? 52n : 48n));
-  const a0 = xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(xaR5xVmem(acc, 1n, 0n, 2n, 111n, 0n, 4n, inOff), 1n, 0n, 2n, 111n, 4n, 4n, (inOff + 64n)), 1n, 0n, 2n, 111n, 1n, 4n, (inOff + 32n)), 1n, 0n, 2n, 111n, 5n, 4n, (inOff + 96n)), 1n, 0n, 2n, 111n, 2n, 4n, (inOff + 112n)), 1n, 0n, 2n, 111n, 6n, 4n, (inOff + 80n)), 1n, 0n, 2n, 111n, 3n, 4n, (inOff + 48n)), 1n, 0n, 2n, 111n, 7n, 4n, (inOff + 16n));
-  const a1 = xaR5xVpair8(xaR5xVpair8(xaR5xVpair8(xaR5xVpair8(a0, 0n, 0n, 4n, 15n), 1n, 1n, 5n, 15n), 2n, 2n, 6n, 15n), 3n, 3n, 7n, 15n);
-  const a2 = xaR5xVex(xaR5xVbcastRsp(a1, 4n, cbase), 1n, 0n, 1n, 0n, 245n, 4n, 4n, -1n);
-  const a3 = xaR5xVex(xaR5xVbcastRsp(a2, 5n, (cbase + 4n)), 1n, 0n, 1n, 0n, 245n, 5n, 5n, -1n);
-  const a4 = xaR5xVex(xaR5xVbcastRsp(a3, 6n, (cbase + 8n)), 1n, 0n, 1n, 1n, 245n, 6n, 6n, -1n);
-  const a5 = xaR5xVex(xaR5xVbcastRsp(a4, 7n, (cbase + 12n)), 1n, 0n, 1n, 1n, 245n, 7n, 7n, -1n);
-  const a6 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a5, 1n, 0n, 1n, 4n, 254n, 8n, 7n, -1n), 1n, 0n, 1n, 4n, 250n, 9n, 7n, -1n), 1n, 0n, 1n, 5n, 254n, 10n, 6n, -1n), 1n, 0n, 1n, 5n, 250n, 11n, 6n, -1n);
-  const a7 = xaR5xVdot8Rsp(a6, 4n, 2n, (cbase + 16n), 3n, (cbase + 20n));
-  const a8 = xaR5xVdot8Rsp(a7, 5n, 2n, (cbase + 24n), 3n, (cbase + 28n));
-  const a9 = xaR5xVdot8Rsp(a8, 6n, 2n, (cbase + 32n), 3n, (cbase + 36n));
-  const a10 = xaR5xVdot8Rsp(a9, 7n, 2n, (cbase + 40n), 3n, (cbase + 44n));
-  const a11 = xaR5xVbcastRsp(a10, 12n, boff);
-  const a12 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a11, 1n, 0n, 1n, 8n, 254n, 8n, 12n, -1n), 1n, 0n, 1n, 9n, 254n, 9n, 12n, -1n), 1n, 0n, 1n, 10n, 254n, 10n, 12n, -1n), 1n, 0n, 1n, 11n, 254n, 11n, 12n, -1n);
-  const a13 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a12, 1n, 0n, 1n, 8n, 254n, 0n, 7n, -1n), 1n, 0n, 1n, 8n, 250n, 1n, 7n, -1n), 1n, 0n, 1n, 10n, 254n, 2n, 6n, -1n), 1n, 0n, 1n, 10n, 250n, 3n, 6n, -1n), 1n, 0n, 1n, 0n, 114n, 4n, 0n, shift), 1n, 0n, 1n, 1n, 114n, 4n, 1n, shift), 1n, 0n, 1n, 2n, 114n, 4n, 2n, shift), 1n, 0n, 1n, 3n, 114n, 4n, 3n, shift);
-  const a14 = xaAsm(
-    a13,
-    vmovdquMy(4n, outOff, 0n),
-    vmovdquMy(4n, (outOff + 224n), 1n),
-    vmovdquMy(4n, (outOff + 32n), 2n),
-    vmovdquMy(4n, (outOff + 192n), 3n)
-  );
-  const a15 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a14, 1n, 0n, 1n, 11n, 254n, 0n, 5n, -1n), 1n, 0n, 1n, 11n, 250n, 1n, 5n, -1n), 1n, 0n, 1n, 9n, 254n, 2n, 4n, -1n), 1n, 0n, 1n, 9n, 250n, 3n, 4n, -1n), 1n, 0n, 1n, 0n, 114n, 4n, 0n, shift), 1n, 0n, 1n, 1n, 114n, 4n, 1n, shift), 1n, 0n, 1n, 2n, 114n, 4n, 2n, shift), 1n, 0n, 1n, 3n, 114n, 4n, 3n, shift);
-  return xaAsm(
-    a15,
-    vmovdquMy(4n, (outOff + 64n), 0n),
-    vmovdquMy(4n, (outOff + 160n), 1n),
-    vmovdquMy(4n, (outOff + 96n), 2n),
-    vmovdquMy(4n, (outOff + 128n), 3n)
-  );
 }
 
 /** Emit IN-REGISTER 1D AVX2 IDCT core from 8 xmm inputs (i0..i7) -> packed i16 output rows in xmm0..xmm7 (zero stack!). */
@@ -4355,51 +4234,6 @@ function xaR5xVdot8(acc: unknown, dst: unknown, pa: unknown, ca: unknown, pb: un
   const a0 = xaR5xVex(xaR5xVsplat32(acc, 14n, 0n, ca), 1n, 0n, 1n, pa, 245n, 14n, 14n, -1n);
   const a1 = xaR5xVex(xaR5xVsplat32(a0, 15n, 0n, cb), 1n, 0n, 1n, pb, 245n, 15n, 15n, -1n);
   return xaR5xVex(a1, 1n, 0n, 1n, 14n, 254n, dst, 15n, -1n);
-}
-
-/** Emit 8-column AVX2 IDCT 1D core (all 8 columns simultaneously in ymm; executes vzeroupper before returning). */
-// local
-function xaR5xIdct8colAvx(acc: unknown, inOff: unknown, outOff: unknown, bias: unknown, shift: unknown): unknown {
-  const a0 = xaAsm(
-    acc,
-    movdquXm(0n, 4n, inOff),
-    movdquXm(4n, 4n, (inOff + 64n)),
-    movdquXm(1n, 4n, (inOff + 32n)),
-    movdquXm(5n, 4n, (inOff + 96n)),
-    movdquXm(2n, 4n, (inOff + 112n)),
-    movdquXm(6n, 4n, (inOff + 80n)),
-    movdquXm(3n, 4n, (inOff + 48n)),
-    movdquXm(7n, 4n, (inOff + 16n))
-  );
-  const a1 = xaR5xVpair8(xaR5xVpair8(xaR5xVpair8(xaR5xVpair8(a0, 0n, 0n, 4n, 15n), 1n, 1n, 5n, 15n), 2n, 2n, 6n, 15n), 3n, 3n, 7n, 15n);
-  const a2 = xaR5xVex(xaR5xVsplat32(a1, 4n, 0n, xaR5xP16(8192n, 8192n)), 1n, 0n, 1n, 0n, 245n, 4n, 4n, -1n);
-  const a3 = xaR5xVex(xaR5xVsplat32(a2, 5n, 0n, xaR5xP16(8192n, -8192n)), 1n, 0n, 1n, 0n, 245n, 5n, 5n, -1n);
-  const a4 = xaR5xVex(xaR5xVsplat32(a3, 6n, 0n, xaR5xP16(4433n, -10704n)), 1n, 0n, 1n, 1n, 245n, 6n, 6n, -1n);
-  const a5 = xaR5xVex(xaR5xVsplat32(a4, 7n, 0n, xaR5xP16(10703n, 4433n)), 1n, 0n, 1n, 1n, 245n, 7n, 7n, -1n);
-  const a6 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a5, 1n, 0n, 1n, 4n, 254n, 8n, 7n, -1n), 1n, 0n, 1n, 4n, 250n, 9n, 7n, -1n), 1n, 0n, 1n, 5n, 254n, 10n, 6n, -1n), 1n, 0n, 1n, 5n, 250n, 11n, 6n, -1n);
-  const a7 = xaR5xVdot8(a6, 4n, 2n, xaR5xP16(-11363n, 9633n), 3n, xaR5xP16(-6436n, 2260n));
-  const a8 = xaR5xVdot8(a7, 5n, 2n, xaR5xP16(9633n, 2261n), 3n, xaR5xP16(-11362n, 6437n));
-  const a9 = xaR5xVdot8(a8, 6n, 2n, xaR5xP16(-6436n, -11362n), 3n, xaR5xP16(-2259n, 9633n));
-  const a10 = xaR5xVdot8(a9, 7n, 2n, xaR5xP16(2260n, 6437n), 3n, xaR5xP16(9633n, 11363n));
-  const a11 = xaR5xVsplat32(a10, 12n, 0n, bias);
-  const a12 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a11, 1n, 0n, 1n, 8n, 254n, 8n, 12n, -1n), 1n, 0n, 1n, 9n, 254n, 9n, 12n, -1n), 1n, 0n, 1n, 10n, 254n, 10n, 12n, -1n), 1n, 0n, 1n, 11n, 254n, 11n, 12n, -1n);
-  const a13 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a12, 1n, 0n, 1n, 8n, 254n, 0n, 7n, -1n), 1n, 0n, 1n, 8n, 250n, 1n, 7n, -1n), 1n, 0n, 1n, 10n, 254n, 2n, 6n, -1n), 1n, 0n, 1n, 10n, 250n, 3n, 6n, -1n), 1n, 0n, 1n, 0n, 114n, 4n, 0n, shift), 1n, 0n, 1n, 1n, 114n, 4n, 1n, shift), 1n, 0n, 1n, 2n, 114n, 4n, 2n, shift), 1n, 0n, 1n, 3n, 114n, 4n, 3n, shift);
-  const a14 = xaAsm(
-    a13,
-    vmovdquMy(4n, outOff, 0n),
-    vmovdquMy(4n, (outOff + 224n), 1n),
-    vmovdquMy(4n, (outOff + 32n), 2n),
-    vmovdquMy(4n, (outOff + 192n), 3n)
-  );
-  const a15 = xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(xaR5xVex(a14, 1n, 0n, 1n, 11n, 254n, 0n, 5n, -1n), 1n, 0n, 1n, 11n, 250n, 1n, 5n, -1n), 1n, 0n, 1n, 9n, 254n, 2n, 4n, -1n), 1n, 0n, 1n, 9n, 250n, 3n, 4n, -1n), 1n, 0n, 1n, 0n, 114n, 4n, 0n, shift), 1n, 0n, 1n, 1n, 114n, 4n, 1n, shift), 1n, 0n, 1n, 2n, 114n, 4n, 2n, shift), 1n, 0n, 1n, 3n, 114n, 4n, 3n, shift);
-  return xaAsm(
-    a15,
-    vmovdquMy(4n, (outOff + 64n), 0n),
-    vmovdquMy(4n, (outOff + 160n), 1n),
-    vmovdquMy(4n, (outOff + 96n), 2n),
-    vmovdquMy(4n, (outOff + 128n), 3n),
-    vzeroupper()
-  );
 }
 
 /**

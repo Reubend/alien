@@ -1218,23 +1218,173 @@
                       (list "src/xa_air_rt_w1_data_siv.aln" "rt_ext_bytes_prescan_no_host_chk" "(== sub 64)")))))
     (if (null rerr) (xat-r2-tc-overlap-check root) rerr)))
 
-;; Phase 0 module-list parity (docs/REFACTORING-PLAN.md section 3.1): Makefile COMPILER_MODULES must equal, in order,
-;; xat-compiler-modules and every hardcoded copy; nil on success or when the checkout has no Makefile.
+;; True when non-comment line txt[pos..end) contains a bare (non-`$(...)`/`${...}`) occurrence of `var-name`.
+;; Only lines whose first non-whitespace byte is `#` are treated as comments, so mid-line `\#$(eval ...)` is scanned.
+(def- xat-ms-line-assigns-var-p (txt var-name pos end)
+  (let ((i (xat-ms-skip-hws txt pos end)))
+    (if (or (fx>= i end) (fx= (byte txt i) 35))
+      nil
+      (let ((line (sub txt i end)))
+        (xat-ms-line-bare-var-p line var-name (len var-name) 0 (len line))))))
+
+;; Count consecutive backslashes immediately before index `j` in `txt` (for Make `\` line-continuation detection).
+(def- xat-ms-trailing-bs (txt j acc)
+  (if (and (fx>= j 0) (fx= (byte txt j) 92))
+    (xat-ms-trailing-bs txt (fx- j 1) (fx+ acc 1))
+    acc))
+
+;; True when the line immediately preceding newline index `p` in `padded` ends with an odd count of backslashes.
+(def- xat-ms-prev-line-continued-p (padded p)
+  (if (fx<= p 0)
+    nil
+    (let* ((j0 (fx- p 1))
+           (j (if (and (fx>= j0 0) (fx= (byte padded j0) 13)) (fx- j0 1) j0)))
+      (fx= (fxand (xat-ms-trailing-bs padded j 0) 1) 1))))
+
+;; Scan `line` from `i` for a whole-word occurrence of `var-name` not immediately preceded by `$(` or `${`.
+(def- xat-ms-line-bare-var-p (line var-name vlen i n)
+  (let ((hit (string-find line var-name i)))
+    (if (fx< hit 0)
+      nil
+      (let* ((after (fx+ hit vlen))
+             (prev-ok (or (fx= hit 0) (not (xat-ms-ident-byte-p (byte line (fx- hit 1))))))
+             (next-ok (or (fx>= after n) (not (xat-ms-ident-byte-p (byte line after)))))
+             (is-ref (and (fx>= hit 2)
+                          (fx= (byte line (fx- hit 2)) 36)
+                          (or (fx= (byte line (fx- hit 1)) 40) (fx= (byte line (fx- hit 1)) 123)))))
+        (if (and prev-ok next-ok (not is-ref))
+          t
+          (xat-ms-line-bare-var-p line var-name vlen (fx+ hit 1) n))))))
+
+;; True when byte `c` is an ASCII identifier character (`A-Z`, `a-z`, `0-9`, `_`).
+(def- xat-ms-ident-byte-p (c)
+  (or (and (fx>= c 65) (fx<= c 90))
+      (and (fx>= c 97) (fx<= c 122))
+      (and (fx>= c 48) (fx<= c 57))
+      (fx= c 95)))
+
+;; Count non-comment Makefile lines containing a bare (non-`$(...)`) occurrence of `var-name` (catches `override`, `!=`, `+=`, `\#$(eval ...)`, etc.).
+(def- xat-ms-count-var-assigns (txt var-name pos n acc)
+  (if (fx>= pos n)
+    acc
+    (let* ((nl (bytes-find-byte txt pos 10))
+           (end (if (fx< nl 0) n nl))
+           (hit (xat-ms-line-assigns-var-p txt var-name pos end)))
+      (xat-ms-count-var-assigns txt var-name (fx+ end 1) n (if hit (fx+ acc 1) acc)))))
+
+;; Skip leading spaces and tabs in txt[i..end).
+(def- xat-ms-skip-hws (txt i end)
+  (if (and (fx< i end) (or (fx= (byte txt i) 32) (fx= (byte txt i) 9)))
+    (xat-ms-skip-hws txt (fx+ i 1) end)
+    i))
+
+;; Extract the ordered `COMPILER_SELFTEST_MODULES` relative paths from the Makefile's unique single-line
+;; `$(addprefix tests/compiler/selftest/xa_,...)`, or nil on missing/duplicate/continued/malformed assignments.
+(def- xat-ms-makefile-selftest-mods (txt)
+  (if (not (fx= (xat-ms-count-var-assigns txt "COMPILER_SELFTEST_MODULES" 0 (len txt) 0) 1))
+    nil
+    (let* ((padded (cat "\n" txt))
+           (pat "\nCOMPILER_SELFTEST_MODULES := $(addprefix tests/compiler/selftest/xa_,")
+           (p (string-find padded pat 0)))
+      (if (or (fx< p 0) (xat-ms-prev-line-continued-p padded p))
+        nil
+        (let* ((st (fx+ p (len pat)))
+               (en (bytes-find-byte padded st 41))
+               (nl (bytes-find-byte padded st 10))
+               (raw-end (if (fx< nl 0) (len padded) nl))
+               (line-end (if (and (fx>= nl 0) (fx> raw-end st) (fx= (byte padded (fx- raw-end 1)) 13)) (fx- raw-end 1) raw-end))
+               (trail (if (fx< en 0) line-end (xat-ms-skip-hws padded (fx+ en 1) line-end))))
+          (if (or (fx< en 0) (fx>= en line-end)
+                  (and (fx< trail line-end) (not (fx= (byte padded trail) 35))))
+            nil
+            (xat-ms-prefix-words (xat-ms-words padded st en nil) "tests/compiler/selftest/xa_" nil)))))))
+
+;; Prepend prefix to each word in xs, returning the resulting list in order.
+(def- xat-ms-prefix-words (xs pfx acc)
+  (if (null xs)
+    (reverse acc)
+    (xat-ms-prefix-words (cdr xs) pfx (cons (cat pfx (car xs)) acc))))
+
+;; Keep only strings in xs that begin with prefix pfx, preserving order.
+(def- xat-ms-filter-prefix (xs pfx acc)
+  (if (null xs)
+    (reverse acc)
+    (let ((s (car xs)))
+      (xat-ms-filter-prefix (cdr xs) pfx
+        (if (xat-startswith s pfx) (cons s acc) acc)))))
+
+;; Extract ordered selftest module paths from the first definition matching scope and name in defs, or nil.
+(def- xat-ms-selftest-mods-in (txt defs scope name)
+  (cond
+    ((null defs) nil)
+    ((not (and (equal (vec-ref (car defs) 0) scope) (equal (vec-ref (car defs) 1) name)))
+     (xat-ms-selftest-mods-in txt (cdr defs) scope name))
+    (t (let ((r (xa-std-parse-lisp-try (sub txt (vec-ref (car defs) 2) (vec-ref (car defs) 3)))))
+         (if (eq (vec-ref r 0) 'ok)
+           (xat-ms-filter-prefix (reverse (xat-collect-strs (car (vec-ref r 1)) nil)) "tests/compiler/selftest/" nil)
+           nil)))))
+
+;; Return ordered selftest module paths from `(def name ...)` at `scope` in source text `txt`, or nil.
+(def- xat-ms-def-selftest-mods (txt scope name)
+  (bind (defs err) (xat-sl-scan-defs txt) (if (null err) (xat-ms-selftest-mods-in txt defs scope name) nil)))
+
+;; Verify every selftest module path in `paths` exists on disk under `root`, returning the first missing error or nil.
+(def- xat-ms-selftest-check-files (root paths) !fs-ro
+  (cond
+    ((null paths) nil)
+    ((not (xat-stat-exists (xat-path-join root (car paths))))
+     (cat "COMPILER_SELFTEST_MODULES: missing file " (car paths)))
+    (t (xat-ms-selftest-check-files root (cdr paths)))))
+
+;; Check each `(rel-path scope def-name)` selftest list against Makefile order, returning the first mismatch.
+(def- xat-ms-selftest-check-all (root want srcs) !fs-ro
+  (if (null srcs)
+    nil
+    (let* ((sp (car srcs))
+           (rel (nth 0 sp))
+           (scope (nth 1 sp))
+           (dname (nth 2 sp))
+           (p (xat-path-join root rel))
+           (got (if (xat-stat-exists p) (xat-ms-def-selftest-mods (read-file p) scope dname) nil))
+           (d (if (null got) "list not found" (xat-ms-diff want got 0))))
+      (if (null d)
+        (xat-ms-selftest-check-all root want (cdr srcs))
+        (cat rel " (" dname "): " d)))))
+
+;; Verify Makefile COMPILER_SELFTEST_MODULES exists on disk and matches all hardcoded copies in exact order.
+(def- xat-phase0-selftest-modlist-sync (root mk-txt) !fs-ro
+  (let ((want (xat-ms-makefile-selftest-mods mk-txt)))
+    (if (null want)
+      "Makefile: single-line COMPILER_SELFTEST_MODULES := $(addprefix tests/compiler/selftest/xa_,...) not found"
+      (let ((f-err (xat-ms-selftest-check-files root want)))
+        (if (not (null f-err))
+          f-err
+          (xat-ms-selftest-check-all root want
+            (list (list "lib/testkit.aln" "(mod \"testkit\")" "selftest-inputs")
+                  (list "tools/xa_run_tests.aln" "top" "xrt-compiler-selftest-modules")
+                  (list "tools/self_test/xa_st_phases18plus.aln" "top" "xat-rg-selftest-modules"))))))))
+
+;; Phase 0 module-list parity (docs/REFACTORING-PLAN.md section 3.1): Makefile COMPILER_MODULES and
+;; COMPILER_SELFTEST_MODULES must equal, in order, every hardcoded copy; fails closed if Makefile is absent.
 (def xat-phase0-modlist-sync (root) !fs-ro
   (let ((mk (xat-path-join root "Makefile")))
     (if (not (xat-stat-exists mk))
-      nil
-      (let* ((want (xat-ms-makefile-mods (read-file mk)))
+      "Makefile: missing (cannot verify COMPILER_MODULES and COMPILER_SELFTEST_MODULES)"
+      (let* ((mk-txt (read-file mk))
+             (want (xat-ms-makefile-mods mk-txt))
              (self (if (null want) nil (xat-ms-diff want (xat-compiler-modules) 0))))
         (cond
           ((null want) "Makefile: single-line COMPILER_MODULES := $(addprefix src/xa_,...) not found")
           ((not (null self)) (cat "tools/xa_self_test.aln (xat-compiler-modules): " self))
           (t
-           (xat-ms-check-all root want
-             (list (cons "tools/xa_cli.aln" "xac-compiler-modules")
-                   (cons "tools/xa_run_tests.aln" "xrt-compiler-modules")
-                   (cons "tests/run_air_m5b_selftest.aln" "compiler-module-paths")
-                   (cons "tests/run_alien_s_num_selftest.aln" "compiler-modules")))))))))
+           (let ((c-err (xat-ms-check-all root want
+                          (list (cons "tools/xa_cli.aln" "xac-compiler-modules")
+                                (cons "tools/xa_run_tests.aln" "xrt-compiler-modules")
+                                (cons "tests/run_air_m5b_selftest.aln" "compiler-module-paths")
+                                (cons "tests/run_alien_s_num_selftest.aln" "compiler-modules")))))
+             (if (not (null c-err))
+               c-err
+               (xat-phase0-selftest-modlist-sync root mk-txt)))))))))
 
 ;; Wave-T18 Stage-0 source guard: compiler modules may not use record or type patterns, the four optional binding
 ;; forms, `pack-dyn` or a borrow type (exact symbols, so `&rest` / `&open` never trip it). Returns nil or a message.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 225 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 204 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -60,21 +60,6 @@ def xa_be_x64_leaf_int_fty_p(fty):
             )
         )
     )
-
-# Check an export-c signature against the leaf entry: at most 6 integer/pointer/bool params (all in rdi..r9) and an
-# i64/int/bool/void return; f64/f32/c-str params or returns keep the general trampoline.
-def xa_be_x64_leaf_sig_ok_p(params, ret_ty, n):
-    if (params is None):
-        return (
-            al_equal(ret_ty, "i64") or
-            (al_equal(ret_ty, "int") or (al_equal(ret_ty, "bool") or al_equal(ret_ty, "void")))
-        )
-    else:
-        fty = xa_be_x64_param_fty(head(params))
-        if ((n < 6) and (al_truthy(xa_be_x64_leaf_int_fty_p(fty)) or al_equal(fty, "bool"))):
-            return xa_be_x64_leaf_sig_ok_p(tail(params), ret_ty, al_wrap((n + 1)))
-        else:
-            return None
 
 # Return the SysV argument registers holding tagged fixnums once the leaf entry tagged the integer/pointer params
 # (bool params hold nil/t and are left out).
@@ -498,10 +483,6 @@ def xa_be_x64_leaf_mins_ok_p_opts(ins, lm, win64_p):
     else:
         return None
 
-# Check one SysV clone instruction against the register-only allowlist.
-def xa_be_x64_leaf_mins_ok_p(ins, lm):
-    return xa_be_x64_leaf_mins_ok_p_opts(ins, lm, None)
-
 # Report whether IR instruction ins reads the flags (jcc, cmovcc, setcc, adc, sbb).
 def xa_be_x64_leaf_flags_use_p(ins):
     return (xa_be_x64_leaf_in_p(head(ins), [5, 6, 29, 30, 76, 140]) if pairp(ins) else None)
@@ -714,15 +695,6 @@ def xa_be_x64_leaf_reads_reg_p(ins, r):
         return (al_equal(nth(1, ins), r) or al_equal(nth(2, ins), r))
     else:
         return True
-
-# Report whether any instruction of xs may read register r.
-def xa_be_x64_leaf_any_reads_p(xs, r):
-    if (xs is None):
-        return None
-    elif (pairp(head(xs)) and al_truthy(xa_be_x64_leaf_reads_reg_p(head(xs), r))):
-        return True
-    else:
-        return xa_be_x64_leaf_any_reads_p(tail(xs), r)
 
 # Report whether xs starts with the entry stack-overflow guard mov r11, gs:[504]; cmp rsp, r11; jbe rt_sb_stack_err.
 def xa_be_x64_leaf_stack_chk_p(xs):
@@ -1028,18 +1000,6 @@ def xa_be_x64_leaf_clone_ir_opts(u_ir, flbl, leaf_lbl, pfx, fixr, ret_ty, win64_
     else:
         return None
 
-# SysV wrapper for `xa-be-x64-leaf-clone-ir-opts`.
-def xa_be_x64_leaf_clone_ir(u_ir, flbl, leaf_lbl, pfx, fixr, ret_ty):
-    return xa_be_x64_leaf_clone_ir_opts(u_ir, flbl, leaf_lbl, pfx, fixr, ret_ty, None)
-
-# Emit a SysV x86-64 --lib export-c trampoline with explicit `:on-error` sentinel that tries the leaf path first.
-def xa_be_x64_emit_export_c_tramp_leaf_err(c_sym, alien_fn, params, ret_ty, on_err, clone):
-    return xa_be_x64_leaf_emit_tramp_td(c_sym, alien_fn, params, ret_ty, on_err, clone, None)
-
-# Emit a SysV x86-64 --lib export-c leaf-entry trampoline with default zero error sentinel.
-def xa_be_x64_emit_export_c_tramp_leaf(c_sym, alien_fn, params, ret_ty, clone):
-    return xa_be_x64_emit_export_c_tramp_leaf_err(c_sym, alien_fn, params, ret_ty, 0, clone)
-
 # Report whether target descriptor td takes the leaf entry: all x86-64 --lib targets (Linux SysV, Android tc-r15, Win64).
 def xa_be_x64_leaf_target_p(td):
     return (True if (td is None) else xa_tgt_x64_p(td))
@@ -1090,10 +1050,6 @@ def xa_be_x64_emit_export_c_tramps_loop_opt2(exps, lib_pfx, td, fn_lbl_map, idx,
         )
         return xa_be_x64_emit_export_c_tramps_loop_opt2(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, (used_out_p if al_truthy(used_out_p) else al_bool((lir is None))), cons(tir, acc))
 
-# Legacy wrapper for `xa-be-x64-emit-export-c-tramps-loop-opt`.
-def xa_be_x64_emit_export_c_tramps_loop(exps, lib_pfx, td, fn_lbl_map, idx, acc):
-    return xa_be_x64_emit_export_c_tramps_loop_opt(exps, lib_pfx, td, fn_lbl_map, idx, None, acc)
-
 # Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 # qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
 # outlined cold TC save/restore and `gs:` restore helpers across exports.
@@ -1110,460 +1066,6 @@ def xa_be_x64_emit_export_c_tramps_td_data(exps, lib_pfx, td, fn_lbl_map, lib_p,
 
 def xa_be_x64_emit_export_c_tramps_td(exps, lib_pfx, td, fn_lbl_map, lib_p, funcs, irs):
     return xa_be_x64_emit_export_c_tramps_td_data(exps, lib_pfx, td, fn_lbl_map, lib_p, funcs, irs, None)
-
-# Run the machine-level leaf clone of the self-test function "f" (clone label .Lleaf_t) with tagged registers fixr.
-def xa_be_x64_leaf_st_clone(ir, fixr, ret_ty):
-    return xa_be_x64_leaf_clone_ir(ir, "f", ".Lleaf_t", ".Llf_t_", fixr, ret_ty)
-
-# Run the AIR-L leaf proof on the first function of AIR module text src for FFI params and return type ret-ty.
-def xa_be_x64_leaf_st_air(src, params, ret_ty):
-    pr = xa_air_parse_str(src)
-    if al_truthy(xa_air_err_p(pr)):
-        raise RuntimeError(("xa-be-x64-leaf-selftest: AIR parse failed: " + str(tail(pr))))
-    else:
-        return xa_be_x64_leaf_air_ok_p(head(xa_air_mod_funcs(tail(pr))), params, ret_ty)
-
-# Self-test machine IR: the entry fixnum tag check of rdi, the body mid, then the cold trap block it guards.
-def xa_be_x64_leaf_st_ir(mid):
-    return xa_append_fast(
-        [[0, "f"], [13, 7, 7], [5, "ne", 9]],
-        xa_append_fast(
-            mid,
-            [
-                [0, 9],
-                [1, 6, 7],
-                [70, 11, 504],
-                [22, 4, 11],
-                [5, "be", "rt_sb_stack_err"],
-                [18, 5],
-                [1, 5, 4],
-                [9, "rt_err_i64_val"],
-                [75]
-            ]
-        )
-    )
-
-# Self-test AIR-L text: a two-parameter counted loop whose header parameters come from entry-args and step-tail.
-def xa_be_x64_leaf_st_loop_src(step_tail, entry_args):
-    return ("(air-module m (func f ((n val) (a val)) -> (val) (block entry ((n val) (a val)) (jump hd " + (entry_args + (")) (block hd ((bn val) (ba val)) (= (w i64) (l.val.bits bn)) (= (c b1) (l.le w (i 0))) (br c done step))" + (" (block step () (= (w2 i64) (l.sub w (i 8))) (= (n2 val) (l.fix.word w2)) " + (step_tail + ") (block done () (ret ba))))")))))
-
-# Self-test AIR-L function record defining w twice (the AIR parser already rejects that text, so build it directly).
-def xa_be_x64_leaf_st_redef_fn():
-    return xa_air_mk_fn(
-        "f",
-        [["x", "val", None]],
-        ["val"],
-        0,
-        0,
-        [
-            xa_air_mk_blk(
-                0,
-                "entry",
-                [["x", "val", None]],
-                [
-                    xa_air_mk_inst([["w", "i64"]], "l.val.bits", [[sym("var"), "x"]], None, None, None),
-                    xa_air_mk_inst([["w", "i64"]], "l.add", [[sym("var"), "w"], [sym("imm-i"), 8]], None, None, None),
-                    xa_air_mk_inst([["v", "val"]], "l.fix.word", [[sym("var"), "w"]], None, None, None)
-                ],
-                xa_air_mk_term("ret", [[sym("var"), "v"]], None, None),
-                None
-            )
-        ],
-        None,
-        None,
-        None,
-        None
-    )
-
-# Self-test AIR-L function record with two blocks named b1 (also built directly): entry jumps to b1 with its fixnum
-# argument; the first b1 traps, the second takes one parameter and returns it.
-def xa_be_x64_leaf_st_dup_blk_fn():
-    return xa_air_mk_fn(
-        "f",
-        [["x", "val", None]],
-        ["val"],
-        0,
-        0,
-        [
-            xa_air_mk_blk(
-                0,
-                "entry",
-                [["x", "val", None]],
-                None,
-                xa_air_mk_term("jump", [[sym("blk-ref"), "b1", [[sym("var"), "x"]]]], None, None),
-                None
-            ),
-            xa_air_mk_blk(
-                1,
-                "b1",
-                None,
-                None,
-                xa_air_mk_term("trap", [[sym("imm-sym"), "i64"], [sym("var"), "x"]], None, None),
-                None
-            ),
-            xa_air_mk_blk(
-                2,
-                "b1",
-                [["q", "val", None]],
-                None,
-                xa_air_mk_term("ret", [[sym("var"), "q"]], None, None),
-                None
-            )
-        ],
-        None,
-        None,
-        None,
-        None
-    )
-
-# Check each self-test case (name actual expected), raising on the first mismatch; returns the number checked.
-def xa_be_x64_leaf_st_loop(cases, n):
-    if (cases is None):
-        return n
-    elif al_equal(nth(1, head(cases)), nth(2, head(cases))):
-        return xa_be_x64_leaf_st_loop(tail(cases), al_wrap((n + 1)))
-    else:
-        raise RuntimeError(("xa-be-x64-leaf-selftest: case " + (nth(0, head(cases)) + (" got " + str(nth(1, head(cases)))))))
-
-# Built-in self-test of both leaf proofs on hand-built hostile inputs the backend never emits for real exports
-# (stores, calls, gs:, callee-saved or stack registers, external or entry branches, live traps, flags a dropped check
-# left that a later reader could see, a dropped stack guard's r11, colliding labels, raw immediates into val
-# parameters, non-val signatures, duplicate blocks, non-fixnum returns). Returns "OK <n>" or raises.
-def xa_be_x64_leaf_selftest():
-    trap = [
-        [0, 9],
-        [1, 6, 7],
-        [70, 11, 504],
-        [22, 4, 11],
-        [5, "be", "rt_sb_stack_err"],
-        [18, 5],
-        [1, 5, 4],
-        [9, "rt_err_i64_val"],
-        [75]
-    ]
-    head_2 = [[0, "f"], [13, 7, 7], [5, "ne", 9]]
-    good = xa_be_x64_leaf_st_ir([[14, 0, 7, 8], [150, 224, 0], [21]])
-    exp_good = [[0, ".Lleaf_t"], [14, 0, 7, 8], [36, 0, 3], [21]]
-    i64p = [cons("x", "i64")]
-    add1 = ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (l_0 i64) (l.val.bits x))" + (" (= (l_1 i64) (l.and l_0 (i 7))) (= (l_2 b1) (l.eq l_1 (i 0))) (br l_2 body_0 lb_1))" + (" (block lb_1 () (trap (sym i64) x)) (block body_0 () (= (l_4 i64) (l.add l_0 (i 8)))" + " (= (v3 val) (l.fix.word l_4)) (ret v3))))")))
-    retnil = ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v3 val) (h.const nil))" + " (ret v3))))")
-    rett = ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v3 val) (h.const t))" + " (ret v3))))")
-    ii = [cons("n", "i64"), cons("a", "i64")]
-    ib = [cons("n", "i64"), cons("a", "bool")]
-    cases = xa_append_fast(
-        xa_be_x64_leaf_selftest_cases_m(good, exp_good, trap, head_2),
-        xa_be_x64_leaf_selftest_cases_a(add1, retnil, rett, i64p, ii, ib)
-    )
-    return ("OK " + str(xa_be_x64_leaf_st_loop(cases, 0)))
-
-# Machine-IR leaf-clone test cases for `xa-be-x64-leaf-selftest` (names starting with `M-`).
-def xa_be_x64_leaf_selftest_cases_m(good, exp_good, trap, head_2):
-    return [
-        ["M-ok", xa_be_x64_leaf_st_clone(good, [7], "i64"), exp_good],
-        [
-            "M-ok-bool-ret",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[1, 0, 7], [21]]), [7], "bool"),
-            [[0, ".Lleaf_t"], [1, 0, 7], [10, 0, 7], [140, "ne", 0], [141, 0], [21]]
-        ],
-        [
-            "M-store",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [3, 4, 0, 7], [14, 0, 7, 8], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-call",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [9, "rt_x"], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-gs-load",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [70, 0, 8], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-gs-store",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [150, 216, 0], [21]]), [7], "i64"),
-            None
-        ],
-        ["M-rbx-write", xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[1, 3, 7], [21]]), [7], "i64"), None],
-        ["M-r12-read", xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[1, 0, 12], [21]]), [7], "i64"), None],
-        ["M-rsp", xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[12, 4, 8], [21]]), [7], "i64"), None],
-        [
-            "M-push",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [18, 7], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-ext-jcc",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [5, "e", "rt_foo"], [21]]), [7], "i64"),
-            None
-        ],
-        ["M-entry-loop", xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[7, "f"]]), [7], "i64"), None],
-        ["M-live-trap", xa_be_x64_leaf_st_clone(good, None, "i64"), None],
-        [
-            "M-flags-after-drop",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[76, "e", 0, 1], [21]]), [7], "i64"),
-            None
-        ],
-        ["M-fall-off", xa_be_x64_leaf_st_clone(xa_append_fast(head_2, [[14, 0, 7, 8]]), [7], "i64"), None],
-        [
-            "M-idiv",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [66, 1], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-sse",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [95, 0, 7, 0], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-other-rip",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[16, 0, "rt_other"], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-rt-val-t",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[16, 0, "rt_val_t"], [21]]), [7], "i64"),
-            [[0, ".Lleaf_t"], [16, 0, "rt_val_t"], [36, 0, 3], [21]]
-        ],
-        [
-            "M-short-jmp",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [8, 20], [0, 20], [14, 0, 7, 8], [21]]), [7], "i64"),
-            [[0, ".Lleaf_t"], [10, 7, 0], [7, ".Llf_t_20"], [0, ".Llf_t_20"], [14, 0, 7, 8], [36, 0, 3], [21]]
-        ],
-        [
-            "M-stack-guard",
-            xa_be_x64_leaf_st_clone(xa_append_fast(
-                [
-                    [0, "f"],
-                    [70, 11, 504],
-                    [22, 4, 11],
-                    [5, "be", "rt_sb_stack_err"],
-                    [13, 7, 7],
-                    [5, "ne", 9],
-                    [14, 0, 7, 8],
-                    [21]
-                ],
-                trap
-            ), [7], "i64"),
-            exp_good
-        ],
-        [
-            "M-copy-check",
-            xa_be_x64_leaf_st_clone(xa_append_fast([[0, "f"], [1, 0, 7], [13, 0, 7], [5, "ne", 9], [14, 0, 0, 8], [21]], trap), [7], "i64"),
-            [[0, ".Lleaf_t"], [1, 0, 7], [14, 0, 0, 8], [36, 0, 3], [21]]
-        ],
-        [
-            "M-killed-copy",
-            xa_be_x64_leaf_st_clone(xa_append_fast([[0, "f"], [1, 7, 6], [13, 7, 7], [5, "ne", 9], [14, 0, 7, 8], [21]], trap), [7], "i64"),
-            None
-        ],
-        [
-            "M-r11-guard",
-            xa_be_x64_leaf_st_clone(xa_append_fast(
-                [
-                    [0, "f"],
-                    [1, 11, 7],
-                    [70, 11, 504],
-                    [22, 4, 11],
-                    [5, "be", "rt_sb_stack_err"],
-                    [13, 11, 7],
-                    [5, "ne", 9],
-                    [14, 0, 7, 8],
-                    [21]
-                ],
-                trap
-            ), [7], "i64"),
-            None
-        ],
-        ["M-dup-label", xa_be_x64_leaf_st_clone(xa_append_fast(good, [[0, 9], [21]]), [7], "i64"), None],
-        ["M-wrong-entry", xa_be_x64_leaf_st_clone(cons([0, "g"], tail(good)), [7], "i64"), None],
-        [
-            "M-dead-after-ret",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[14, 0, 7, 8], [21], [9, "rt_x"], [51], [0, 30], [21]]), [7], "i64"),
-            [[0, ".Lleaf_t"], [14, 0, 7, 8], [36, 0, 3], [21], [51]]
-        ],
-        [
-            "M-flags-after-mov",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[1, 0, 7], [76, "e", 0, 1], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-flags-after-lea",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[14, 0, 7, 8], [140, "e", 0], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-flags-after-lbl",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[0, 20], [76, "e", 0, 1], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-flags-varshift",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[57, 0], [76, "e", 0, 1], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-flags-shift-of-live",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[36, 7, 3], [76, "o", 0, 1], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-flags-shift-count0",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[36, 7, 64], [140, "e", 0], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-flags-ror-partial",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[137, 0, 3], [140, "e", 0], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-flags-killed-ok",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[1, 0, 7], [22, 0, 1], [76, "e", 0, 1], [21]]), [7], "i64"),
-            [[0, ".Lleaf_t"], [1, 0, 7], [22, 0, 1], [76, "e", 0, 1], [36, 0, 3], [21]]
-        ],
-        [
-            "M-flags-sar-imul-ok",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[36, 7, 3], [37, 7, 6], [14, 0, 7, 8], [21]]), [7], "i64"),
-            [[0, ".Lleaf_t"], [36, 7, 3], [37, 7, 6], [14, 0, 7, 8], [36, 0, 3], [21]]
-        ],
-        [
-            "M-flags-jmp-ok",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[1, 0, 7], [7, 20], [51], [0, 20], [28, 7, 7], [76, "e", 0, 1], [21]]), [7], "i64"),
-            [
-                [0, ".Lleaf_t"],
-                [1, 0, 7],
-                [7, ".Llf_t_20"],
-                [51],
-                [0, ".Llf_t_20"],
-                [28, 7, 7],
-                [76, "e", 0, 1],
-                [36, 0, 3],
-                [21]
-            ]
-        ],
-        [
-            "M-flags-jmp-reader",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[1, 0, 7], [7, 20], [0, 20], [76, "e", 0, 1], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-flags-jmp-cycle",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[7, 20], [0, 20], [1, 0, 7], [7, 20]]), [7], "i64"),
-            None
-        ],
-        ["M-flags-jmp-out", xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[7, "rt_x"]]), [7], "i64"), None],
-        [
-            "M-stack-after-mov",
-            xa_be_x64_leaf_st_clone(xa_append_fast(
-                [[0, "f"], [1, 11, 7], [70, 11, 504], [22, 4, 11], [5, "be", "rt_sb_stack_err"], [1, 0, 11], [21]],
-                trap
-            ), [7], "i64"),
-            None
-        ],
-        [
-            "M-stack-r11-read",
-            xa_be_x64_leaf_st_clone(xa_append_fast(
-                [[0, "f"], [70, 11, 504], [22, 4, 11], [5, "be", "rt_sb_stack_err"], [1, 0, 11], [21]],
-                trap
-            ), [7], "i64"),
-            None
-        ],
-        [
-            "M-mixed-label",
-            xa_be_x64_leaf_st_clone(xa_be_x64_leaf_st_ir([[10, 7, 0], [5, "e", "9"], [14, 0, 7, 8], [21], [0, "9"], [21]]), [7], "i64"),
-            None
-        ],
-        [
-            "M-sse-reg-ok",
-            xa_be_x64_leaf_st_clone([[0, "f"], [86, 0, 1], [21]], None, "f64"),
-            [[0, ".Lleaf_t"], [86, 0, 1], [21]]
-        ],
-        [
-            "M-win64-rdi-bad",
-            xa_be_x64_leaf_clone_ir_opts([[0, "f"], [1, 0, 7], [21]], "f", ".Lleaf_t", ".Llf_t_", None, "i64", True),
-            None
-        ],
-        [
-            "M-win64-xmm6-bad",
-            xa_be_x64_leaf_clone_ir_opts([[0, "f"], [86, 0, 6], [21]], "f", ".Lleaf_t", ".Llf_t_", None, "f64", True),
-            None
-        ],
-        [
-            "M-win64-ok",
-            xa_be_x64_leaf_clone_ir_opts([[0, "f"], [86, 0, 1], [21]], "f", ".Lleaf_t", ".Llf_t_", None, "f64", True),
-            [[0, ".Lleaf_t"], [86, 0, 1], [21]]
-        ],
-        [
-            "M-dbg-transparent",
-            xa_be_x64_leaf_st_clone(xa_append_fast(
-                [[0, "f"], [0, "xdbg_f_0"], [13, 7, 7], [5, "ne", 9], [0, "xdbg_f_1"], [14, 0, 7, 8], [21]],
-                trap
-            ), [7], "i64"),
-            exp_good
-        ],
-        [
-            "M-stack-r11-def-ok",
-            xa_be_x64_leaf_st_clone(xa_append_fast(
-                [[0, "f"], [70, 11, 504], [22, 4, 11], [5, "be", "rt_sb_stack_err"], [4, 11, 0], [79, 0, 11], [21]],
-                trap
-            ), None, "f64"),
-            [[0, ".Lleaf_t"], [4, 11, 0], [79, 0, 11], [21]]
-        ]
-    ]
-
-# AIR-source leaf-verifier test cases for `xa-be-x64-leaf-selftest` (names starting with `A-`).
-def xa_be_x64_leaf_selftest_cases_a(add1, retnil, rett, i64p, ii, ib):
-    return [
-        ["A-add1", xa_be_x64_leaf_st_air(add1, i64p, "i64"), True],
-        [
-            "A-param-not-val",
-            xa_be_x64_leaf_st_air(("(air-module m (func f ((x i64)) -> (val) (block entry ((x i64)) (= (v val) (l.fix.word x))" + " (ret v))))"), i64p, "i64"),
-            None
-        ],
-        [
-            "A-ret-not-val",
-            xa_be_x64_leaf_st_air(("(air-module m (func f ((x val)) -> (i64) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (ret w))))"), i64p, "bool"),
-            None
-        ],
-        ["A-dup-block", xa_be_x64_leaf_air_ok_p(xa_be_x64_leaf_st_dup_blk_fn(), i64p, "i64"), None],
-        ["A-nil-ret-i64", xa_be_x64_leaf_st_air(retnil, i64p, "i64"), None],
-        ["A-nil-ret-bool", xa_be_x64_leaf_st_air(retnil, i64p, "bool"), True],
-        ["A-t-ret-bool", xa_be_x64_leaf_st_air(rett, i64p, "bool"), True],
-        [
-            "A-loop-fixpoint",
-            xa_be_x64_leaf_st_air(xa_be_x64_leaf_st_loop_src("(jump hd n2 ba)", "n a"), ii, "i64"),
-            True
-        ],
-        [
-            "A-loop-bool-src",
-            xa_be_x64_leaf_st_air(xa_be_x64_leaf_st_loop_src("(jump hd n2 ba)", "n a"), ib, "i64"),
-            None
-        ],
-        [
-            "A-raw-imm-src",
-            xa_be_x64_leaf_st_air(xa_be_x64_leaf_st_loop_src("(jump hd n2 ba)", "n (i 5)"), ii, "i64"),
-            None
-        ],
-        [
-            "A-entry-edge",
-            xa_be_x64_leaf_st_air(xa_be_x64_leaf_st_loop_src("(jump entry n2 ba)", "n a"), ii, "i64"),
-            None
-        ],
-        ["A-arity", xa_be_x64_leaf_st_air(add1, ii, "i64"), None],
-        [
-            "A-call",
-            xa_be_x64_leaf_st_air(("(air-module m (func f ((x val)) -> (val) (block entry ((x val))" + " (= (r val) (call.rt (sym rt_add2) x x)) (ret r))))"), i64p, "bool"),
-            None
-        ],
-        [
-            "A-div",
-            xa_be_x64_leaf_st_air(("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (= (q i64) (l.sdiv w (i 16))) (= (v val) (l.fix.word q)) (ret v))))"), i64p, "i64"),
-            None
-        ],
-        ["A-ssa-redef", xa_be_x64_leaf_air_ok_p(xa_be_x64_leaf_st_redef_fn(), i64p, "i64"), None]
-    ]
 
 # Emit a Win64 C-ABI 0-arg lifecycle wrapper saving all Win64 nonvol GPRs + xmm6..15 around call target and
 # preserving the caller's GetLastError value across the runtime call (design 5.2: every C-callable entrypoint).
@@ -1632,10 +1134,6 @@ def xa_be_x64_win64_life_wrap0(c_sym, rt_sym):
             )(cons([11, 4, 216], __th_1))
     )(a2)
     return reverse(a3)
-
-# Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
-def xa_be_x64_emit_tc_r15_lib_helpers():
-    return xa_be_x64_emit_posix_r15_lib_helpers()
 
 # Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`).
 def xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(lib_pfx, td, eb_p):
@@ -3216,17 +2714,9 @@ def xa_be_x64_tier2_dump_ev_tgt_data(afn, ninsts, tgt, xcmdata):
     ro_sec = (xa_be_x64_t2_fmt_rodata(ninsts, xcmdata) if (ob > 0) else "")
     return (" (ev 1 " + (afn_sec + (xa_be_t2_fmt_section(afn, tgt, ob, ec, cs) + (ro_sec + ")"))))
 
-# Text of the evidence element of one x86-64 `-v2` dump entry for AIR function `afn`, MIR `ninsts` and target `tgt`.
-def xa_be_x64_tier2_dump_ev_tgt(afn, ninsts, tgt):
-    return xa_be_x64_tier2_dump_ev_tgt_data(afn, ninsts, tgt, None)
-
 # Text of the evidence element of one x86-64 dump entry for AIR function `afn`, final MIR `ninsts` and `xcmdata`.
 def xa_be_x64_tier2_dump_ev_data(afn, ninsts, xcmdata):
     return xa_be_x64_tier2_dump_ev_tgt_data(afn, ninsts, xa_air_ra_target_x64(), xcmdata)
-
-# Text of the evidence element of one x86-64 dump entry for AIR function `afn` and its final MIR `ninsts`.
-def xa_be_x64_tier2_dump_ev(afn, ninsts):
-    return xa_be_x64_tier2_dump_ev_tgt_data(afn, ninsts, xa_air_ra_target_x64(), None)
 
 # Resolves the `i`-th destination `xloc` of a multi-dst `l.isa` instruction.
 # local
@@ -3393,13 +2883,6 @@ def xa_md_sse38(acc, opc3, dst, src):
     rex = xa_md_rex(dst, src)
     m = xa_md_modrm(dst, src)
     return xa_md_emit_bytes(acc, ([102, 15, 56, opc3, m] if al_num_eq(rex, 0) else [102, rex, 15, 56, opc3, m]))
-
-# Emit `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`).
-# local
-def xa_md_pclmul(acc, dst, src, imm):
-    rex = xa_md_rex(dst, src)
-    m = xa_md_modrm(dst, src)
-    return xa_md_emit_bytes(acc, ([102, 15, 58, 68, m, imm] if al_num_eq(rex, 0) else [102, rex, 15, 58, 68, m, imm]))
 
 # Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslld=0x72/6, psrldq=0x73/3).
 # local

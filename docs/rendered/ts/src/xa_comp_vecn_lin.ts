@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 120 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 119 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -219,11 +219,6 @@ export function xaVlinAdd(a: unknown, b: unknown): unknown {
 /** Computes a bounded affine difference for inference and entailment. */
 export function xaVlinSub(a: unknown, b: unknown): unknown {
   return xaVlinWorkSlot(xaVlinWorkAdd(xaVlinParts(a), xaVlinWorkScale(xaVlinParts(b), -1n)));
-}
-
-/** Computes a bounded affine multiple for length inference. */
-export function xaVlinScale(a: unknown, k: unknown): unknown {
-  return xaVlinWorkSlot(xaVlinWorkScale(xaVlinParts(a), k));
 }
 
 /** C7 keeps budget failures identical across the parser and canonicalizer. */

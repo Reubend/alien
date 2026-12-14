@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 72 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -703,16 +703,6 @@ inline std::string al_string_downcase(std::string s) {
   );
 }
 
-/// Runtime kind a singleton descriptor behaves as, so predicate narrowing and union partitioning keep
-/// treating `'get` as a `sym` (`nil` for every other type code).
-[[nodiscard]] AlVal xa_sym_kind(auto m) {
-  if (al_truthy(xa_sym_lit_p(m))) {
-    return "sym";
-  } else {
-    return nullptr;
-  }
-}
-
 /// Tests whether a string already occurs in a plain list of strings.
 [[nodiscard]] AlVal xa_sym_str_member_p(auto s, auto xs) {
   if (al_is_null(xs)) {
@@ -942,15 +932,6 @@ inline std::string al_string_downcase(std::string s) {
     al_list(al_sym("__xa_b_symbolp"), vsym),
     al_list(al_sym("__xa_b_eq"), vsym, al_list(al_sym("quote"), al_sym(nm)))
   );
-}
-
-/// Guard predicate for a normalized type code when (and only when) it is a singleton symbol descriptor.
-[[nodiscard]] AlVal xa_sym_guard_for(auto vsym, auto pt) {
-  if (al_truthy(xa_sym_lit_p(pt))) {
-    return xa_sym_guard_ast(vsym, xa_sym_lit_name(pt));
-  } else {
-    return nullptr;
-  }
 }
 
 /// Symbol name of a `(quote <sym>)` VALUE expression, or `nil` for every other expression, so an equality

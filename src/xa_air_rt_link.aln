@@ -56,11 +56,6 @@
         (xa-air-rt-reg-entry-aliases (xa-air-fn-attrs fn) arity)
         (xa-air-rt-build-fn-lbl-loop (cdr fns))))))
 
-;; Returns the function-label map for the M4a core runtime plus the hand-assembled rt_gc_entry trampoline.
-(def xa-air-rt-core-fn-lbl-map ()
-  (let* ((m0 (xa-air-rt-build-fn-lbl-loop (xa-air-mod-funcs (xa-air-rt-core-mod "x86-64")) (map))))
-    (xa-sb-put "rt_gc_entry" (list "rt_gc_entry" nil 0) m0)))
-
 ;; Flattens the static (data ...) forms of core, W1 (num/data/sys), W2 (sb/par), and PAL in merge order: the data
 ;; prefix of `xa-air-rt-full-merged-forms`, built without touching any routine form.
 (def xa-air-rt-full-data-forms ()
@@ -490,13 +485,6 @@
 (def xa-air-rt-new-bclo-p (lbl tbl seen)
   (and (fx>= (len lbl) 7) (fx= (char-code-at lbl 0) 114) (string-eq-at lbl 0 "rt_clo_")
        (xa-sb-has-p lbl tbl) (not (xa-sb-has-p lbl seen))))
-
-;; Records a referenced builtin closure label once if present in the builtin-closure table. Every table key
-;; starts with "rt_clo_", so a non-allocating prefix test rejects all other strings before any hashing.
-(def xa-air-rt-add-bclo (lbl tbl seen acc)
-  (if (and (stringp lbl) (xa-air-rt-new-bclo-p lbl tbl seen))
-    (cons (xa-sb-put lbl t seen) (cons lbl acc))
-    (cons seen acc)))
 
 ;; Resolves a __xa_b_* or builtin name from h.clo.new to its canonical rt_clo_* label.
 (def xa-air-rt-resolve-clo-lbl (cname)
@@ -1023,63 +1011,6 @@
         (xa-air-rt-shake-reg-attr-aliases (cdr attrs) canon
           (xa-air-rt-shake-collect-entry-names (cdr it) canon alias-m))
         (xa-air-rt-shake-reg-attr-aliases (cdr attrs) canon alias-m)))))
-
-;; Builds function-lookup, alias-to-canonical, and always-kept rt_err_* maps for lowered runtime tree shaking.
-(def xa-air-rt-shake-build-rt-maps (fns fn-m alias-m always-acc)
-  (if (null fns)
-    (list fn-m alias-m always-acc)
-    (let* ((fn (car fns))
-           (nm (xa-air-fn-name fn))
-           (fn-m1 (xa-sb-put nm fn fn-m))
-           (alias-m1 (xa-air-rt-shake-reg-attr-aliases (xa-air-fn-attrs fn) nm (xa-sb-put nm nm alias-m)))
-           (alw1 (if (and (fx>= (len nm) 7) (equal (sub nm 0 7) "rt_err_"))
-                   (cons nm always-acc)
-                   always-acc)))
-      (xa-air-rt-shake-build-rt-maps (cdr fns) fn-m1 alias-m1 alw1))))
-
-;; Computes transitive reachability over lowered AIR runtime functions from the root worklist.
-(def xa-air-rt-shake-worklist (wl visited alias-m fn-m)
-  (if (null wl)
-    visited
-    (let* ((sym (car wl))
-           (rest (cdr wl))
-           (ch (if (stringp sym) (xa-sb-get sym alias-m) nil)))
-      (if (null ch)
-        (xa-air-rt-shake-worklist rest visited alias-m fn-m)
-        (let ((cname (cdr ch)))
-          (if (not (null (xa-sb-get cname visited)))
-            (xa-air-rt-shake-worklist rest visited alias-m fn-m)
-            (let* ((visited1 (xa-sb-put cname t visited))
-                   (fh (xa-sb-get cname fn-m))
-                   (blks (if (null fh) nil (xa-air-fn-blocks (cdr fh))))
-                   (refs (if (null blks) nil (xa-air-rt-shake-scan-blks blks 0 (xa-air-v-nblks blks) nil))))
-              (xa-air-rt-shake-worklist (xa-rev-prepend refs rest) visited1 alias-m fn-m))))))))
-
-;; Filters a runtime function list down to routines reached by the tree-shaker.
-(def xa-air-rt-shake-filter-fns (fns visited acc)
-  (if (null fns)
-    (reverse acc)
-    (let ((fn (car fns)))
-      (xa-air-rt-shake-filter-fns (cdr fns) visited
-        (if (null (xa-sb-get (xa-air-fn-name fn) visited)) acc (cons fn acc))))))
-
-;; Tree-shakes an already-lowered AIR runtime module against user-module references, core GC/error roots, and extra roots.
-(def xa-air-rt-shake-mod (user-mod rt-mod extra-roots)
-  (let* ((rt-fns (xa-air-mod-funcs rt-mod))
-         (maps (xa-air-rt-shake-build-rt-maps rt-fns (map) (map) nil))
-         (fn-m (nth 0 maps))
-         (alias-m (nth 1 maps))
-         (err-roots (nth 2 maps))
-         (core-roots (xa-air-rt-shake-core-roots))
-         (u-refs (if (null user-mod)
-                   nil
-                   (xa-air-rt-shake-scan-mod-fns (xa-air-mod-funcs user-mod) nil)))
-         (wl0 (xa-rev-prepend err-roots
-                (xa-rev-prepend core-roots
-                  (xa-rev-prepend extra-roots u-refs))))
-         (visited (xa-air-rt-shake-worklist wl0 (map) alias-m fn-m))
-         (kept-fns (xa-air-rt-shake-filter-fns rt-fns visited nil)))
-    (xa-air-mk-mod (xa-air-mod-name rt-mod) (xa-air-mod-data rt-mod) kept-fns (xa-air-mod-attrs rt-mod))))
 
 ;; Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.
 (def xa-air-rt-raw-push-list (xs stk)

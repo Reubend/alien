@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 134 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 128 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -152,23 +152,6 @@ def xa_be_a64_save_raw_pairs(wk, pairs, st):
                 return xa_be_a64_save_raw_pairs(wk, tail(pairs), xa_be_a64_emit_store_off(wk, r0, 29, off0, 17, st))
         else:
             return xa_be_a64_save_raw_pairs(wk, tail(pairs), xa_be_a64_emit_store_off(wk, r0, 29, off0, 17, st))
-
-# Restore callee-saved root GPRs from counted GC slots, pairing adjacent loads into `ldp-off` when safe.
-def xa_be_a64_restore_roots_counted(regs, idx, st):
-    if (regs is None):
-        return st
-    else:
-        rid0 = xa_be_a64_gpr_id(head(regs))
-        off0 = xa_be_a64_gc_slot_off(idx)
-        if pairp(tail(regs)):
-            rid1 = xa_be_a64_gpr_id(head(tail(regs)))
-            off1 = xa_be_a64_gc_slot_off(al_wrap((idx + 1)))
-            if ((not al_num_eq(rid0, rid1)) and (off1 >= -512) and (off1 <= 504) and al_num_eq((off1 & 7), 0)):
-                return xa_be_a64_restore_roots_counted(tail(tail(regs)), al_wrap((idx + 2)), xa_be_a64_emit([sym("ldp-off"), rid1, rid0, 29, al_div(off1, 8)], st))
-            else:
-                return xa_be_a64_restore_roots_counted(tail(regs), al_wrap((idx + 1)), xa_be_a64_emit_load_off(sym("x"), rid0, 29, off0, 17, st))
-        else:
-            return xa_be_a64_restore_roots_counted(tail(regs), al_wrap((idx + 1)), xa_be_a64_emit_load_off(sym("x"), rid0, 29, off0, 17, st))
 
 # Restore raw callee-saved GPRs or FPRs from their frame slots, pairing adjacent GPR/FP loads via `ldp-off`/`ldp-d-off`.
 def xa_be_a64_restore_raw_pairs(wk, pairs, st):
@@ -1736,16 +1719,6 @@ def xa_be_a64_emit_idx_addr(areg, op_base, op_idx, op_sc, op_disp, loc_map, vmap
         )
         return xa_be_a64_emit_load_off(sym("x"), t0, 29, tmp1, 17, s5)
 
-# Test whether an optional indexed-memory displacement operand is absent or immediate zero.
-def xa_be_a64_zero_disp_p(op_disp):
-    return (
-        al_bool((op_disp is None)) or
-        (
-            al_eq(xa_air_v_op_tag(op_disp), sym("imm-i")) and
-            al_bool(al_num_eq(xa_air_v_op_arg1(op_disp), 0))
-        )
-    )
-
 # Extract an i32-bounded immediate displacement for indexed addressing, or nil if dynamic.
 def xa_be_a64_disp_imm(op_disp):
     if (op_disp is None):
@@ -3151,10 +3124,6 @@ def xa_be_a64_split_recv_dsts_ex(dsts, loc_map, vmap, fr, use_cnt_m, fidx, gpr_r
         else:
             return xa_be_a64_split_recv_dsts_ex(tail(dsts), loc_map, vmap, fr, use_cnt_m, fidx, cons(loc, gpr_ra), cons(xa_be_a64_resolve_loc(loc, fr), gpr_xl), cons(live_p, gpr_live), fp_pairs)
 
-# Partition call return destinations into GPR return lanes and `d0..d7` FP/SIMD parcopy pairs.
-def xa_be_a64_split_recv_dsts(dsts, loc_map, vmap, fr, fidx, gpr_ra, gpr_xl, gpr_live, fp_pairs):
-    return xa_be_a64_split_recv_dsts_ex(dsts, loc_map, vmap, fr, None, fidx, gpr_ra, gpr_xl, gpr_live, fp_pairs)
-
 # `l.fmin` / `l.fmax` (exact `(a < b) ? a : b` / `(a > b) ? a : b`, the select xa-air-opt-l-fminmax-fn fuses) as
 # `fcmp a, b` + `fcsel d, a, b, mi|gt`: an unordered compare sets NZCV to 0011, so `mi` (N) is the ordered less-than
 # and `gt` (Z=0 and N=V) the ordered greater-than, each picking `b` on NaN and on equal (signed-zero) operands
@@ -3207,10 +3176,6 @@ def xa_be_a64_emit_recv_results_ex(dsts, loc_map, vmap, fr, use_cnt_m, st):
                 return st1
         else:
             return xa_be_a64_emit_mv_gpr_recv_core(gpr_ra, gpr_xl, gpr_live, fr, None, st1)
-
-# Lower single- or multi-value call return reception across both FPR and GPR/TC return lanes.
-def xa_be_a64_emit_recv_results(dsts, loc_map, vmap, fr, st):
-    return xa_be_a64_emit_recv_results_ex(dsts, loc_map, vmap, fr, None, st)
 
 # Compute the base pointer to GC-staged argv slots (or 0 when `argc == 0`) into `reg`.
 def xa_be_a64_emit_argv_ptr(reg, argc, fr, st):
@@ -3342,10 +3307,6 @@ def xa_be_a64_emit_call_clo_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, 
         __th_2 = xa_be_a64_scrub_stage_slots(argc, fr, __th_1)
         return xa_be_a64_emit_recv_results_ex(dsts, loc_map, vmap, fr, use_cnt_m, __th_2)
 
-# Lower `call.clo` / `h.mv.call` using conservative full-MV reception when use counts are absent.
-def xa_be_a64_emit_call_clo(dsts, args, loc_map, vmap, fr, valtbl, data_map, st):
-    return xa_be_a64_emit_call_clo_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, None, st)
-
 # Lower `call.rt` via GC-staged `(argc, argv)` for variadic runtime entries or fixed AAPCS64 register setup.
 def xa_be_a64_emit_call_rt_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, use_cnt_m, st):
     rt_name = xa_air_v_callee_name(args)
@@ -3380,10 +3341,6 @@ def xa_be_a64_emit_call_rt_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, u
                 )(xa_be_a64_emit_fixed_args_setup(cargs, None, valtbl, loc_map, vmap, fr, data_map, __th_1))
         )(st0)
         return xa_be_a64_emit_recv_results_ex(dsts, loc_map, vmap, fr, use_cnt_m, st1)
-
-# Lower `call.rt` using conservative full-MV reception when use counts are absent.
-def xa_be_a64_emit_call_rt(dsts, args, loc_map, vmap, fr, valtbl, data_map, st):
-    return xa_be_a64_emit_call_rt_ex(dsts, args, loc_map, vmap, fr, valtbl, data_map, None, st)
 
 # Stage the arguments of a direct `call` / `call.u` instruction `ins` (operands `args`, callee first) into
 # `x0..x7` / `d0..d7` (+ Tier-1 `d16..d23` / Tier-2 `[sp + 8*j]` when `ins` carries `(attr abi ...)`).

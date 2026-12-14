@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 342 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 340 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -236,11 +236,6 @@ function xaSimdZbcast(acc, z, base, disp) {
 // local
 function xaSimdZbcastd(acc, z, base, disp) {
   return xaSimdEvm(acc, 2n, 1n, 2n, 0n, 0n, 88n, z, base, disp, 4n, -1n);
-}
-
-// local
-function xaSimdZbcastq(acc, z, base, disp) {
-  return xaSimdEvm(acc, 2n, 1n, 2n, 1n, 0n, 89n, z, base, disp, 8n, -1n);
 }
 
 // local
@@ -548,17 +543,6 @@ function xaSimdRorx(acc, dst, src, imm) {
     240n,
     xaSimdModrm(dst, src),
     imm
-  ]);
-}
-
-// local
-function xaSimdAndn(acc, dst, a, b) {
-  return xaSimdEmit(acc, [
-    196n,
-    (((dst >= 8n) ? 0n : 128n) + 64n + ((b >= 8n) ? 0n : 32n) + 2n),
-    (128n + ((15n - a) * 8n)),
-    242n,
-    xaSimdModrm(dst, b)
   ]);
 }
 

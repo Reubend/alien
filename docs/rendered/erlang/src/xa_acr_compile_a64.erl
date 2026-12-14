@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 70 fns, 0 structs | 14 effectful]
+% [Alien pure view (erlang) | 64 fns, 0 structs | 12 effectful]
 -module(alien_mod).
--export([xa_acr_a64_manifest_for/2, xa_acr_a64_manifest/1, xa_acr_verify_post_ra_cfg_a64_opts/3, xa_acr_verify_post_ra_cfg_a64/2, xa_acr_a64_par_compile_user_chunk/1, xa_acr_compile_user_forms_a64/6, xa_acr_compile_a64_elf_packed/1, xa_acr_compile_a64_elf_o2_packed/1, xa_acr_compile_a64_elf_coop_packed/1, xa_acr_compile_a64_elf_opts/7, xa_acr_lib_shutdown_gate_a64/3, xa_acr_a64_check_obj_target/1, xa_acr_compile_a64_obj_td/7, xa_acr_compile_a64_obj_td_fpc/8, xa_acr_compile_a64_obj_cli/0, xa_acr_selftest_a64/0]).
+-export([xa_acr_a64_manifest_for/2, xa_acr_a64_manifest/1, xa_acr_verify_post_ra_cfg_a64_opts/3, xa_acr_verify_post_ra_cfg_a64/2, xa_acr_a64_par_compile_user_chunk/1, xa_acr_compile_user_forms_a64/6, xa_acr_compile_a64_elf_packed/1, xa_acr_compile_a64_elf_o2_packed/1, xa_acr_compile_a64_elf_coop_packed/1, xa_acr_compile_a64_elf_opts/7, xa_acr_lib_shutdown_gate_a64/3, xa_acr_a64_check_obj_target/1, xa_acr_compile_a64_obj_td/7, xa_acr_compile_a64_obj_td_fpc/8, xa_acr_compile_a64_obj_cli/0]).
 
 %% Compare AArch64 labels in place, as on x86-64.
 % local
@@ -1929,80 +1929,6 @@ xa_acr_compile_a64_obj_cli() ->
         )
     ).
 
-%% Check that an AArch64 ASM IR list contains zero raw svc instructions.
-% local
-xa_acr_a64_ir_has_svc_p(Ir) ->
-    case (Ir =:= nil orelse Ir =:= []) of
-        true -> nil;
-        false -> case (al_pairp(al_car(Ir)) andalso (al_car(al_car(Ir)) =:= svc)) of
-            true -> true;
-            false -> xa_acr_a64_ir_has_svc_p(al_cdr(Ir))
-        end
-    end.
-
-%% True when AArch64 ASM IR contains an `msr TPIDR_EL0` or an svc preceded by `movz x8, #n` for n in nums.
-% local
-xa_acr_a64_ir_bad_android_p(Ir, Nums, Prev) ->
-    case (Ir =:= nil orelse Ir =:= []) of
-        true -> nil;
-        false -> case (al_pairp(al_car(Ir)) andalso (al_car(al_car(Ir)) =:= 'msr-tpidr')) of
-            true -> true;
-            false -> case (al_pairp(al_car(Ir)) andalso
-                (al_car(al_car(Ir)) =:= svc) andalso
-                (is_list(Prev) andalso Prev =/= []) andalso
-                (al_car(Prev) =:= movz) andalso
-                (al_nth(1, Prev) =:= 8) andalso
-                (not al_null(member(al_nth(2, Prev), Nums)))) of
-                true -> true;
-                false -> xa_acr_a64_ir_bad_android_p(al_cdr(Ir), Nums, al_car(Ir))
-            end
-        end
-    end.
-
-%% Check that Android uses permitted instructions and passes manifest and AIR verification.
-% local
-xa_acr_a64_st_android() ->
-    AndTd = xa_tgt_lookup("aarch64-linux-android"),
-    AndAsmIr = xa_acr_a64_full_asm_ir_for(AndTd),
-    _AndIr = case al_truthy(xa_acr_a64_ir_bad_android_p(AndAsmIr, [220, 435, 425, 426, 427, 441], nil)) of
-        true -> error("acr-a64-selftest: Android ACR ASM IR writes TPIDR_EL0 or issues a seccomp-blocked svc");
-        false -> true
-    end,
-    AndMan = xa_acr_a64_manifest_for(AndAsmIr, AndTd),
-    AndVr = xa_acr_validate_manifest(AndMan),
-    _AndOk = case (not al_truthy(xa_acr_ok_p(AndVr))) of
-        true -> error(("acr-a64-selftest: Android manifest failed: " ++ al_cdr(AndVr)));
-        false ->
-            Avv = al_cdr(AndVr),
-            Araw = xa_air_rt_full_raw_and_lbl_map(),
-            Asigs = xa_acr_merge_map(al_nth(2, Avv), al_nth(2, Araw)),
-            _Alv = xa_acr_a64_lower_and_verify_opt(AndMan, al_nth(0, Avv), al_nth(1, Avv), Asigs, AndTd),
-            true
-    end,
-    _AndOk.
-
-%% Check that Darwin uses no svc instructions and passes manifest and AIR verification.
-% local
-xa_acr_a64_st_darwin() ->
-    DarwinTd = xa_tgt_lookup("aarch64-apple-darwin"),
-    DarwinAsmIr = xa_acr_a64_full_asm_ir_for(DarwinTd),
-    _NoSvc = case al_truthy(xa_acr_a64_ir_has_svc_p(DarwinAsmIr)) of
-        true -> error("acr-a64-selftest: Apple ACR ASM IR must contain zero svc instructions");
-        false -> true
-    end,
-    DarwinMan = xa_acr_a64_manifest_for(DarwinAsmIr, DarwinTd),
-    DarwinVr = xa_acr_validate_manifest(DarwinMan),
-    _DOk = case (not al_truthy(xa_acr_ok_p(DarwinVr))) of
-        true -> error(("acr-a64-selftest: Darwin manifest failed: " ++ al_cdr(DarwinVr)));
-        false ->
-            Dvv = al_cdr(DarwinVr),
-            StockRaw = xa_air_rt_full_raw_and_lbl_map(),
-            Dsigs = xa_acr_merge_map(al_nth(2, Dvv), al_nth(2, StockRaw)),
-            _Dlv = xa_acr_a64_lower_and_verify_opt(DarwinMan, al_nth(0, Dvv), al_nth(1, Dvv), Dsigs, DarwinTd),
-            true
-    end,
-    _DOk.
-
 %% Check that polled CFGs verify and that poll bypasses fail closed.
 % local
 % !caps: !try
@@ -2124,104 +2050,6 @@ xa_acr_a64_st_cfg_cases() ->
         false -> true
     end.
 
-%% Check frame-byte accounting, max-frame patching, and object target acceptance.
-% local
-% !caps: !try
-xa_acr_a64_st_frame_guard() ->
-    FgIr = [
-        [lbl, "xfn_fg"],
-        ['ldr-x', 16, 28, 504],
-        ['cmp-sp', 31, 16],
-        [bcond, "ls", "rt_sb_stack_err"],
-        ['stp-pre', 29, 30, 31, -2],
-        ['mov-rr', 29, 31],
-        ['sub-i', 31, 31, 4095],
-        ['sub-i12', 31, 31, 2],
-        [bl, "rt_acr_poll"],
-        [ret]
-    ],
-    Fb = xa_acr_a64_user_frame_bytes(FgIr, 16),
-    ExpectedFb = (16 + (16 + (4095 + 8192))),
-    Mf = xa_acr_a64_max_frame(xa_acr_a64_max_frame(0, FgIr), [[ret]]),
-    Dn = xa_norm_insts(xa_acr_rt_data_ir()),
-    Pd = xa_acr_a64_patch_max_frame(Dn, 54321, nil),
-    Miss = al_try(fun() -> xa_acr_a64_patch_max_frame([[0, "acr_other"], [46, 0]], 1, nil) end),
-    MissNil = al_try(fun() -> xa_acr_a64_patch_max_frame(nil, 1, nil) end),
-    BadQ = al_try(fun() -> xa_acr_a64_patch_max_frame([[0, "acr_max_frame"], [0, "other"]], 1, nil) end),
-    BadExt = al_try(fun() -> xa_acr_a64_user_frame_bytes([['sub-ext', 31, 31, 16]], 16) end),
-    BadAext = al_try(fun() -> xa_acr_a64_user_frame_bytes([['add-ext', 31, 31, 16]], 16) end),
-    BadSubr = al_try(fun() -> xa_acr_a64_user_frame_bytes([['sub-r', 31, 31, 16]], 16) end),
-    BadSubsi = al_try(fun() -> xa_acr_a64_user_frame_bytes([['subs-i', 31, 31, 16]], 16) end),
-    BadSubsi12 = al_try(fun() -> xa_acr_a64_user_frame_bytes([['subs-i12', 31, 31, 1]], 16) end),
-    BadFlt = al_try(fun() -> xa_acr_a64_user_frame_bytes([['sub-i', 31, 31, 0.5]], 16) end),
-    BadNeg = al_try(fun() -> xa_acr_a64_user_frame_bytes([['sub-i', 31, 31, -16]], 16) end),
-    BadOvf = al_try(fun() -> xa_acr_a64_user_frame_bytes([['sub-i12', 31, 31, 1]], 1073741824) end),
-    OkAnd = al_try(fun() -> xa_acr_a64_check_obj_target("aarch64-linux-android") end),
-    OkAnd2 = al_try(fun() -> xa_acr_a64_check_obj_target("arm64-android") end),
-    BadX64 = al_try(fun() -> xa_acr_a64_check_obj_target("x86-64-linux") end),
-    BadWasm = al_try(fun() -> xa_acr_a64_check_obj_target("wasm32-wasi") end),
-    case (not ((is_tuple(OkAnd) andalso element(1, OkAnd) =:= al_vec) andalso
-        (al_at(OkAnd, 0) =:= ok) andalso
-        al_truthy(xa_tgt_android_p(al_at(OkAnd, 1))))) of
-        true -> error("acr-a64-selftest: aarch64-linux-android rejected by xa-acr-a64-check-obj-target");
-        false -> case (not ((is_tuple(OkAnd2) andalso element(1, OkAnd2) =:= al_vec) andalso
-            (al_at(OkAnd2, 0) =:= ok) andalso
-            al_truthy(xa_tgt_android_p(al_at(OkAnd2, 1))))) of
-            true -> error("acr-a64-selftest: arm64-android alias rejected by xa-acr-a64-check-obj-target");
-            false -> case ((is_tuple(BadX64) andalso element(1, BadX64) =:= al_vec) andalso (al_at(BadX64, 0) =:= ok)) of
-                true -> error("acr-a64-selftest: x86-64-linux accepted by xa-acr-a64-check-obj-target");
-                false -> case ((is_tuple(BadWasm) andalso element(1, BadWasm) =:= al_vec) andalso (al_at(BadWasm, 0) =:= ok)) of
-                    true -> error("acr-a64-selftest: wasm32-wasi accepted by xa-acr-a64-check-obj-target");
-                    false -> case (not (Fb =:= ExpectedFb)) of
-                        true -> error(("acr-a64-selftest: frame bytes " ++ (al_str(Fb) ++ (" != " ++ al_str(ExpectedFb)))));
-                        false -> case (not (Mf =:= ExpectedFb)) of
-                            true -> error(("acr-a64-selftest: max frame " ++ (al_str(Mf) ++ (" != " ++ al_str(ExpectedFb)))));
-                            false -> case (not al_truthy(xa_acr_c_quad_after_p(Pd, "acr_max_frame", 54321))) of
-                                true -> error("acr-a64-selftest: acr_max_frame was not patched");
-                                false -> case ((is_tuple(Miss) andalso element(1, Miss) =:= al_vec) andalso (al_at(Miss, 0) =:= ok)) of
-                                    true -> error("acr-a64-selftest: missing acr_max_frame label accepted");
-                                    false -> case ((is_tuple(MissNil) andalso element(1, MissNil) =:= al_vec) andalso (al_at(MissNil, 0) =:= ok)) of
-                                        true -> error("acr-a64-selftest: nil .data accepted");
-                                        false -> case ((is_tuple(BadQ) andalso element(1, BadQ) =:= al_vec) andalso (al_at(BadQ, 0) =:= ok)) of
-                                            true -> error("acr-a64-selftest: non-quad successor accepted");
-                                            false -> case ((is_tuple(BadExt) andalso element(1, BadExt) =:= al_vec) andalso (al_at(BadExt, 0) =:= ok)) of
-                                                true -> error("acr-a64-selftest: dynamic sub-ext sp update accepted");
-                                                false -> case ((is_tuple(BadAext) andalso element(1, BadAext) =:= al_vec) andalso (al_at(BadAext, 0) =:= ok)) of
-                                                    true -> error("acr-a64-selftest: dynamic add-ext sp update accepted");
-                                                    false -> case ((is_tuple(BadSubr) andalso element(1, BadSubr) =:= al_vec) andalso (al_at(BadSubr, 0) =:= ok)) of
-                                                        true -> error("acr-a64-selftest: dynamic sub-r sp update accepted");
-                                                        false -> case ((is_tuple(BadSubsi) andalso element(1, BadSubsi) =:= al_vec) andalso
-                                                            (al_at(BadSubsi, 0) =:= ok)) of
-                                                            true -> error("acr-a64-selftest: dynamic subs-i sp update accepted");
-                                                            false -> case ((is_tuple(BadSubsi12) andalso element(1, BadSubsi12) =:= al_vec) andalso
-                                                                (al_at(BadSubsi12, 0) =:= ok)) of
-                                                                true -> error("acr-a64-selftest: dynamic subs-i12 sp update accepted");
-                                                                false -> case ((is_tuple(BadFlt) andalso element(1, BadFlt) =:= al_vec) andalso (al_at(BadFlt, 0) =:= ok)) of
-                                                                    true -> error("acr-a64-selftest: fractional f64 immediate accepted");
-                                                                    false -> case ((is_tuple(BadNeg) andalso element(1, BadNeg) =:= al_vec) andalso (al_at(BadNeg, 0) =:= ok)) of
-                                                                        true -> error("acr-a64-selftest: negative sub-i immediate accepted");
-                                                                        false -> case ((is_tuple(BadOvf) andalso element(1, BadOvf) =:= al_vec) andalso (al_at(BadOvf, 0) =:= ok)) of
-                                                                            true -> error("acr-a64-selftest: >1GiB frame overflow accepted");
-                                                                            false -> true
-                                                                        end
-                                                                    end
-                                                                end
-                                                            end
-                                                        end
-                                                    end
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end.
-
 %% Verify AArch64 inline preemption fast-path acceptance and fail-closed mutation rejection.
 % local
 % !caps: !try
@@ -2328,38 +2156,6 @@ xa_acr_a64_st_inline_poll() ->
         ]
     ),
     true.
-
-%% Verify AArch64 ACR manifests and runtime lowering, then check CFG and frame guards.
-% !caps: (!jit !io !try)
-xa_acr_selftest_a64() ->
-    xa_acr_a64_st_android(),
-    xa_acr_a64_st_darwin(),
-    A64AsmIr = xa_acr_a64_full_asm_ir(),
-    Man = xa_acr_a64_manifest(A64AsmIr),
-    Vr = xa_acr_validate_manifest(Man),
-    case (not al_truthy(xa_acr_ok_p(Vr))) of
-        true -> error(("acr-a64-selftest: manifest validation failed: " ++ al_cdr(Vr)));
-        false ->
-            Vv = al_cdr(Vr),
-            OptData = al_nth(0, Vv),
-            OptRforms = al_nth(1, Vv),
-            OptSigs = al_nth(2, Vv),
-            StockRaw = xa_air_rt_full_raw_and_lbl_map(),
-            MergedSigs = xa_acr_merge_map(OptSigs, al_nth(2, StockRaw)),
-            OptFns0 = xa_air_rt_lower_routines(OptRforms, "aarch64", MergedSigs),
-            OptFns = xa_air_l_fix_effects_opts(OptFns0, true),
-            _AsmOk = xa_acr_a64_check_asm_calls(OptFns, xa_acr_man_asm_roots(Man)),
-            OptLmod = xa_air_mk_mod(xa_acr_man_name(Man), OptData, OptFns, ["privileged"]),
-            Ver = xa_air_verify_mod_opts(OptLmod, true),
-            case al_null(al_nth(0, Ver)) of
-                true -> error(("acr-a64-selftest: AIR verify failed: " ++ xa_be_a64_join_errs(al_nth(1, Ver))));
-                false ->
-                    _Cfg = xa_acr_a64_st_cfg_cases(),
-                    _Ip = xa_acr_a64_st_inline_poll(),
-                    _Frame = xa_acr_a64_st_frame_guard(),
-                    ("acr-a64-selftest ok (" ++ al_str(xa_list_len(OptFns)) ++ " aarch64 routines, " ++ al_str(xa_list_len(xa_acr_man_asm_roots(Man))) ++ " asm roots, CFG + frame-guard verified)")
-            end
-    end.
 
 %% Alien semantics helpers
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 229 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1728,27 +1728,6 @@ pub fn xa_air_l_cw_ctx_set(ctx: Val, i: Val, v: Val) -> Val {
     ]
 }
 
-/// Replace slot `i` (2 or 3) of the closed-world context with `v`, appending event `ev` to its event log when one is
-/// being recorded.
-pub fn xa_air_l_cw_ctx_set_logged(ctx: Val, i: Val, v: Val, ev: Val) -> Val {
-    let lg = ctx[7];
-    vec![
-        ctx[0],
-        ctx[1],
-        (if (i == 2) { v } else { ctx[2] }),
-        (if (i == 3) { v } else { ctx[3] }),
-        ctx[4],
-        ctx[5],
-        ctx[6],
-        (if lg.is_none() { None } else { cons(sym("log"), cons(ev, tail(lg))) }),
-        ctx[8],
-        ctx[9],
-        ctx[10],
-        ctx[11],
-        ctx[12]
-    ]
-}
-
 /// Mark candidate (or hypothesis-eligible helper) `nm` as escaped (used as a value, shadowed, or called with a
 /// mismatched arity). While logging inside `xa-air-l-cw-fix`, only records the event since `ctx[3]` is discarded.
 pub fn xa_air_l_cw_escape(nm: Val, ctx: Val) -> Val {
@@ -2186,31 +2165,6 @@ pub fn xa_air_l_cw_case_has_def(cls: Val) -> Val {
     }
 }
 
-/// Collect `(name rhs)` pairs of a `let` binding list via `xa-air-l-let-bind-name`, or `'bad` for a malformed binding.
-pub fn xa_air_l_cw_let_pairs(bs: Val, acc: Val) -> Val {
-    if bs.is_none() {
-        reverse(acc)
-    } else if (!pairp(bs)) {
-        sym("bad")
-    } else {
-        let b0 = xa_air_l_let_bind_name(head(bs));
-        if b0.is_none() {
-            sym("bad")
-        } else {
-            xa_air_l_cw_let_pairs(tail(bs), cons(b0, acc))
-        }
-    }
-}
-
-/// Project the names (`which` = 0) or right-hand sides (`which` = 1) of `(name rhs)` binding pairs.
-pub fn xa_air_l_cw_pair_col(ps: Val, which: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_l_cw_pair_col(tail(ps), which, cons(nth(which, head(ps)), acc))
-    }
-}
-
 /// Evaluate the next `let*` binding's right-hand side (bound by a `lets` frame), or queue the body once all are bound.
 pub fn xa_air_l_cw_lets_step(bs: Val, body: Val, env: Val, ks: Val, vs: Val, ctx: Val) -> Val {
     if bs.is_none() {
@@ -2287,14 +2241,6 @@ pub fn xa_air_l_cw_ev_call(hd: Val, args: Val, argc: Val, env: Val, ks: Val, vs:
             }
         }
     }
-}
-
-/// True when leading byte `c0` can begin a special form dispatched by `xa-air-l-cw-ev-list`.
-pub fn xa_air_l_cw_special_c0_p(c0: Val) -> Val {
-    (
-        (c0 == 45) ||
-        ((c0 >= 95) && ((c0 <= 119) && (((26174589 >> (al_wrap((c0 - 95)) & 63)) & 1) == 1)))
-    )
 }
 
 /// Element count of a proper list, or -1 for an improper one (xa-air-proper-list-p and xa-list-len in one pass).
@@ -4095,41 +4041,6 @@ pub fn xa_air_l_rcc_push_all(xs: Val, stk: Val) -> Val {
         xa_air_l_rcc_push_all(tail(xs), cons(head(xs), stk))
     } else {
         stk
-    }
-}
-
-/// Attach `(ptys . rty)` to the signature of every function with a raw parameter or a raw return.
-pub fn xa_air_l_rcc_attach(names: Val, pm: Val, rset: Val, arities: Val, fn_sigs: Val) -> Val {
-    if names.is_none() {
-        fn_sigs
-    } else {
-        let nm = head(names);
-        let sig = xa_sb_get_val(nm, fn_sigs);
-        let ptys0 = xa_sb_get_val(nm, pm);
-        let ptys = (if ptys0.is_none() { xa_air_l_n_vals(xa_sb_get_val(nm, arities), None) } else { ptys0 });
-        let rty = (if al_truthy(&(xa_sb_has_p(nm, rset))) { "f64" } else { "val" });
-        xa_air_l_rcc_attach(tail(names), pm, rset, arities, if ((!pairp(sig)) || (xa_list_len(sig) < 5)) {
-            fn_sigs
-        } else {
-            xa_sb_put(
-                nm,
-                vec![nth(0, sig), nth(1, sig), nth(2, sig), nth(3, sig), nth(4, sig), cons(ptys, rty)],
-                fn_sigs
-            )
-        })
-    }
-}
-
-/// Arity map of definitions.
-pub fn xa_air_l_rcc_arities(defs: Val, acc: Val) -> Val {
-    if defs.is_none() {
-        acc
-    } else {
-        xa_air_l_rcc_arities(tail(defs), if stringp(nth(0, head(defs))) {
-            xa_sb_put(nth(0, head(defs)), xa_list_len(nth(1, head(defs))), acc)
-        } else {
-            acc
-        })
     }
 }
 

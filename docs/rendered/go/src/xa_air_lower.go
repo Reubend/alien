@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 244 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 238 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -478,11 +478,6 @@ func xaAirLStPureclop(st any) any {
 	return alVecRef(alVecRef(st, 4), 16)
 }
 
-// Read whether the function currently being lowered is the synthetic top-level entry function.
-func xaAirLStIsmainp(st any) any {
-	return alVecRef(alVecRef(st, 4), 17)
-}
-
 // Read the next sequential counter for naming lifted `lambda` functions.
 func xaAirLStLamid(st any) any {
 	return alVecRef(alVecRef(st, 4), 18)
@@ -578,46 +573,6 @@ func xaAirLStSetBlk(st any, bname any, bparams any, binsts any, battrs any) any 
 // Prepend a closed raw block to the function's finished block list and clear the open block.
 func xaAirLStAddFblk(st any, fblk any) any {
 	return []any{alVecRef(st, 0), nil, nil, alCons(fblk, alVecRef(st, 3)), alVecRef(st, 4)}
-}
-
-// Update both the next SSA value counter and the reserved-names map.
-func xaAirLStSetVid(st any, vid any, used any) any {
-	c := alVecRef(st, 4)
-	return []any{
-		vid,
-		alVecRef(st, 1),
-		alVecRef(st, 2),
-		alVecRef(st, 3),
-		[]any{
-			alVecRef(c, 0),
-			alVecRef(c, 1),
-			alVecRef(c, 2),
-			alVecRef(c, 3),
-			alVecRef(c, 4),
-			alVecRef(c, 5),
-			alVecRef(c, 6),
-			alVecRef(c, 7),
-			used,
-			alVecRef(c, 9),
-			alVecRef(c, 10),
-			alVecRef(c, 11),
-			alVecRef(c, 12),
-			alVecRef(c, 13),
-			alVecRef(c, 14),
-			alVecRef(c, 15),
-			alVecRef(c, 16),
-			alVecRef(c, 17),
-			alVecRef(c, 18),
-			alVecRef(c, 19),
-			alVecRef(c, 20),
-			alVecRef(c, 21),
-			alVecRef(c, 22),
-			alVecRef(c, 23),
-			alVecRef(c, 24),
-			alVecRef(c, 25),
-			alVecRef(c, 26),
-		},
-	}
 }
 
 // Advance the hot SSA value counter without reallocating the cold state vector.
@@ -812,43 +767,6 @@ func xaAirLStSetMut(st any, mutKeys any, mutVals any, mutId any) any {
 			mutKeys,
 			mutVals,
 			mutId,
-			alVecRef(c, 24),
-			alVecRef(c, 25),
-			alVecRef(c, 26),
-		},
-	)
-}
-
-// Update module-wide function signatures, lambda counter, and lifted lambda list.
-func xaAirLStSetLam(st any, fnSigs any, lamId any, liftedFns any) any {
-	c := alVecRef(st, 4)
-	return xaAirLStWithCold(
-		st,
-		[]any{
-			alVecRef(c, 0),
-			alVecRef(c, 1),
-			alVecRef(c, 2),
-			fnSigs,
-			alVecRef(c, 4),
-			alVecRef(c, 5),
-			alVecRef(c, 6),
-			alVecRef(c, 7),
-			alVecRef(c, 8),
-			alVecRef(c, 9),
-			alVecRef(c, 10),
-			alVecRef(c, 11),
-			alVecRef(c, 12),
-			alVecRef(c, 13),
-			alVecRef(c, 14),
-			alVecRef(c, 15),
-			alVecRef(c, 16),
-			alVecRef(c, 17),
-			lamId,
-			liftedFns,
-			alVecRef(c, 20),
-			alVecRef(c, 21),
-			alVecRef(c, 22),
-			alVecRef(c, 23),
 			alVecRef(c, 24),
 			alVecRef(c, 25),
 			alVecRef(c, 26),
@@ -1922,16 +1840,6 @@ func xaAirLParseParamsFull(ps any) any {
 		raws := alHead(alTail(cr))
 		seen := alTail(alTail(cr))
 		return xaAirOk(xaAirLFinalizeParamsLoop(raws, seen, 0, nil, nil, nil))
-	}
-}
-
-// Parse a parameter list and return only the `(ssa-params . guard-kinds)` projection.
-func xaAirLParseParamsLoop(ps any, seen any, acc any, gacc any) any {
-	fr := xaAirLParseParamsFull(ps)
-	if alTruthy(xaAirErrP(fr)) {
-		return fr
-	} else {
-		return xaAirOk(alCons(nth(0, alTail(fr)), nth(1, alTail(fr))))
 	}
 }
 
@@ -4440,30 +4348,6 @@ func xaAirLBindMvEnvSt(vars any, vnames any, env any, st any) any {
 		} else {
 			br := xaAirLBindLex(nm, alHead(vnames), env, st)
 			return xaAirLBindMvEnvSt(alTail(vars), alTail(vnames), alHead(br), alTail(br))
-		}
-	}
-}
-
-// Bind a list of `(name . ssa-var)` pairs directly into an immutable lexical environment.
-func xaAirLBindParallelEnv(pairs any, env any) any {
-	if (pairs == nil) {
-		return env
-	} else {
-		p := alHead(pairs)
-		return xaAirLBindParallelEnv(alTail(pairs), xaSbPut(alHead(p), alTail(p), env))
-	}
-}
-
-// Bind target variable symbols to SSA value names directly into an immutable lexical environment.
-func xaAirLBindMvEnv(vars any, vnames any, env any) any {
-	if (vars == nil) {
-		return env
-	} else {
-		nm := xaAirLVarSymStr(alHead(vars))
-		if (nm == nil) {
-			return xaAirLBindMvEnv(alTail(vars), alTail(vnames), env)
-		} else {
-			return xaAirLBindMvEnv(alTail(vars), alTail(vnames), xaSbPut(nm, alHead(vnames), env))
 		}
 	}
 }

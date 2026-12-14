@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 143 fns, 0 structs | 5 effectful]
+// [Alien pure view (go) | 141 fns, 0 structs | 5 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -543,26 +543,6 @@ func xaCmodLibPrefix(mod any) any {
 		return nth(3, mo)
 	} else {
 		return ""
-	}
-}
-
-// Return the packed Apple LC_BUILD_VERSION minos value for `mod` (0 if unset).
-func xaCmodMinos(mod any) any {
-	mo := xaCmodMtOpts(mod)
-	if (pairp(mo) && numberp(nth(4, mo))) {
-		return nth(4, mo)
-	} else {
-		return 0
-	}
-}
-
-// Return the packed Apple LC_BUILD_VERSION sdk value for `mod` (0 = n/a if unset).
-func xaCmodSdkVer(mod any) any {
-	mo := xaCmodMtOpts(mod)
-	if (pairp(mo) && numberp(nth(5, mo))) {
-		return nth(5, mo)
-	} else {
-		return 0
 	}
 }
 

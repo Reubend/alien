@@ -477,10 +477,6 @@
 (def xa-rec-code-fields (c)
   (xa-rec-p-fields (xa-rec-code-parse c)))
 
-;; Open flag of a record code.
-(def xa-rec-code-open-p (c)
-  (xa-rec-p-open (xa-rec-code-parse c)))
-
 ;; Runtime guard AST of record code `c` over variable `v` (Section 4.6): `mapp`, each required key present with
 ;; a valid value, each present optional key valid, and exactness for closed records. Only shadow-proof
 ;; `__xa_b_*` aliases and the reserved `__air_rv` temporary are referenced.
@@ -2661,12 +2657,12 @@
   (if (null fns) (xa-air-list-to-vec (reverse acc))
     (xa-air-ptw-post-mk-tasks (cdr fns) ro-fns (cons (cons (car fns) ro-fns) acc))))
 (def xa-air-ptw-post-fns-ro (fns ro-fns acc)
-  (if (and (null acc) (fx>= (xa-list-len fns) 8))
-    (xa-be-x64-vec-to-list (pmap-vec xa-air-ptw-post-par-task (xa-air-ptw-post-mk-tasks fns ro-fns nil)))
-    (if (null fns) (reverse acc) (xa-air-ptw-post-fns-ro (cdr fns) ro-fns (cons (xa-air-opt-l-fn-post-ro (car fns) ro-fns) acc)))))
-
-(def xa-air-ptw-post-fns (fns acc)
-  (xa-air-ptw-post-fns-ro fns nil acc))
+  (cond
+    ((and (null acc) (fx>= (xa-list-len fns) 8))
+     (xa-be-x64-vec-to-list (pmap-vec xa-air-ptw-post-par-task (xa-air-ptw-post-mk-tasks fns ro-fns nil))))
+    ((null fns) (reverse acc))
+    (t
+     (xa-air-ptw-post-fns-ro (cdr fns) ro-fns (cons (xa-air-opt-l-fn-post-ro (car fns) ro-fns) acc)))))
 
 ;; Exact floor arithmetic right shift of signed 64-bit `w` by `k` in `0..63` (safe for negative BigInts).
 (def xa-air-dp-sar-exact (w (k i64))
@@ -2874,37 +2870,6 @@
                               (xa-append-fast slow-hdr tail1))))))
               (cons ir1 cmod2))))))))
 
-;; Match `(l.add (l.shl x 3) 8*k)` where `x` is a narrow `l.sext`/`l.zext` to `i64` (source width <= 32, so |x| <= 2^32)
-;; and |8*k| <= 2^40, so `(x << 3) + 8*k` cannot wrap signed 64-bit and `(l.sar ... 3)` folds cleanly to `(l.add x k)`.
-(def xa-air-opt-l-match-sar3-add (a0 def-m valtbl blocks)
-  (if (not (eq (xa-air-v-op-tag a0) 'var))
-    nil
-    (let ((da (get def-m (xa-air-v-op-arg1 a0))))
-      (if (not (and (pairp da) (eq (car da) 'add-imm) (eq (xa-air-v-op-tag (nth 1 da)) 'var)))
-        nil
-        (let ((k8 (nth 2 da))
-              (ds (get def-m (xa-air-v-op-arg1 (nth 1 da)))))
-          (if (and (numberp k8) (not (f64p k8)) (= (mod k8 8) 0)
-                   (>= k8 -1099511627776) (<= k8 1099511627775)
-                   (pairp ds) (eq (car ds) 'shl) (= (nth 2 ds) 3)
-                   (eq (xa-air-v-op-tag (nth 1 ds)) 'var))
-            (let* ((xnm (xa-air-v-op-arg1 (nth 1 ds)))
-                   (ent (get valtbl xnm))
-                   (dty (if (and (pairp ent) (not (null (nth 1 ent)))) (str (nth 1 ent)) ""))
-                   (dop (if (and (pairp ent) (not (null (nth 5 ent)))) (str (nth 5 ent)) ""))
-                   (site (if (and (equal dty "i64") (or (equal dop "l.sext") (equal dop "l.zext")))
-                           (xa-air-opt-licm-site xnm valtbl blocks) nil))
-                   (sargs (if (and (not (null site)) (not (null (nth 1 site)))) (xa-air-inst-args (nth 1 site)) nil))
-                   (src-op (cond
-                             ((and (pairp sargs) (eq (xa-air-v-op-tag (car sargs)) 'imm-type) (pairp (cdr sargs))) (nth 1 sargs))
-                             ((pairp sargs) (car sargs))
-                             (t nil)))
-                   (sw (if (null src-op) 0 (xa-air-opt-kb-width (xa-air-v-op-type src-op valtbl)))))
-              (if (and (fx> sw 0) (fx<= sw 32))
-                (cons (nth 1 ds) (/ k8 8))
-                nil))
-            nil))))))
-
 ;; True when `a` is defined by `(l.add x y)` where one operand equals `b` and `srng` proves both `x, y >= 0`
 ;; with `hi(x) + hi(y) <= 2^63 - 1` (no unsigned 64-bit wrap), so `(l.ult a b)` is statically `'false`.
 (def xa-air-dp-ult-nonneg-add-p (a b srng blocks valtbl)
@@ -2992,7 +2957,3 @@
       (equal op "l.add") (equal op "l.sub") (equal op "l.mul") (equal op "l.bitcast") (equal op "l.val.bits")
       (equal op "l.fix.word") (equal op "h.const") (equal op "v.add") (equal op "v.sub") (equal op "v.mul")
       (equal op "v.broadcast") (equal op "v.pack") (equal op "v.packh") (equal op "v.extract")))
-
-
-
-

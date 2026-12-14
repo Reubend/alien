@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 200 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -532,88 +532,6 @@ pub fn xa_air_opt_gvn_cands_blks_p(blocks: Val, b: Val, nb: Val, seen: Val, hi: 
         let insts = xa_air_blk_insts(al_vec_ref(blocks, b));
         let nseen = xa_air_opt_gvn_cands_insts(insts, 0, insts.len(), seen, hi);
         xa_air_opt_gvn_cands_blks_p(blocks, al_wrap((b + 1)), nb, nseen, hi)
-    }
-}
-
-/// Source blocks are visited once, with all of a source's edges processed together. A duplicate can only be
-/// the head of the predecessor list. Do not scan the accumulated fan-in of shared traps and switch targets.
-// local
-fn xa_air_opt_gvn_pred_add(s: Val, b: i64, m: Val) -> Val {
-    let prev = m.get(s);
-    if al_eq(prev, sym("handler")) {
-        m
-    } else if (pairp(prev) && (head(prev) == b)) {
-        m
-    } else {
-        map_put(m, s, cons(b, prev))
-    }
-}
-
-/// Records a source block's blk-ref and sw-arm targets during the single RPO visit to that source.
-// local
-fn xa_air_opt_l_spred_args(args: Val, b: i64, blkidx: Val, spred_m: Val) -> Val {
-    if args.is_none() {
-        spred_m
-    } else {
-        let a = head(args);
-        let tag = (if pairp(a) { head(a) } else { None });
-        let s = (if al_eq(tag, sym("blk-ref")) { blkidx.get(nth(1, a)) } else { (if al_eq(tag, sym("sw-arm")) { {
-            let bref = nth(2, a);
-            if (pairp(bref) && al_eq(head(bref), sym("blk-ref"))) {
-                blkidx.get(nth(1, bref))
-            } else {
-                None
-            }
-        } } else { None }) });
-        xa_air_opt_l_spred_args(tail(args), b, blkidx, (if s.is_none() { spred_m } else { xa_air_opt_gvn_pred_add(s, b, spred_m) }))
-    }
-}
-
-/// Marks body-level transfers because they do not execute the source block's normal exit.
-pub fn xa_air_opt_gvn_abnormal_args(args: Val, blkidx: Val, preds: Val) -> Val {
-    if args.is_none() {
-        preds
-    } else {
-        let a = head(args);
-        let ref_ = (if al_eq(xa_air_v_op_tag(a), sym("sw-arm")) { nth(2, a) } else { a });
-        let s = (if al_eq(xa_air_v_op_tag(ref_), sym("blk-ref")) { blkidx.get(nth(1, ref_)) } else { None });
-        xa_air_opt_gvn_abnormal_args(tail(args), blkidx, (if s.is_none() { preds } else { map_put(preds, s, sym("handler")) }))
-    }
-}
-
-/// Marks handler targets so they cannot inherit a source block's normal-exit state.
-/// h.case is a body-level dispatch outside the optimizer's normal RPO model; skip GVN for that function.
-pub fn xa_air_opt_gvn_body_preds(insts: Val, i: Val, n: Val, blkidx: Val, preds: Val) -> Val {
-    if (i >= n) {
-        preds
-    } else {
-        let ins = al_vec_ref(insts, i);
-        let op = xa_air_inst_op(ins);
-        if ((op == "h.case") || al_eq(op, sym("h.case"))) {
-            None
-        } else if ((op == "h.catch.enter") || al_eq(op, sym("h.catch.enter"))) {
-            xa_air_opt_gvn_body_preds(insts, al_wrap((i + 1)), n, blkidx, xa_air_opt_gvn_abnormal_args(xa_air_inst_args(ins), blkidx, preds))
-        } else {
-            xa_air_opt_gvn_body_preds(insts, al_wrap((i + 1)), n, blkidx, preds)
-        }
-    }
-}
-
-/// Builds predecessor lists from reachable blocks, rejecting unmodelled transfers in the same scan.
-pub fn xa_air_opt_gvn_preds(rpo: Val, blocks: Val, blkidx: Val, preds: Val) -> Val {
-    if (preds.is_none() || rpo.is_none()) {
-        preds
-    } else {
-        let b = head(rpo);
-        let blk = al_vec_ref(blocks, b);
-        let term = xa_air_blk_term(blk);
-        let p1 = if term.is_none() {
-            preds
-        } else {
-            xa_air_opt_l_spred_args(xa_air_term_args(term), b, blkidx, preds)
-        };
-        let insts = xa_air_blk_insts(blk);
-        xa_air_opt_gvn_preds(tail(rpo), blocks, blkidx, xa_air_opt_gvn_body_preds(insts, 0, insts.len(), blkidx, p1))
     }
 }
 
@@ -1217,19 +1135,6 @@ fn xa_air_opt_gvn_rpo_opt(rpo: Val, blocks: Vec<Val>, pred_m: Val, exit_m: Val, 
     }
 }
 
-/// Compatibility wrapper running GVN RPO walk with handler checks enabled.
-pub fn xa_air_opt_gvn_rpo(rpo: Val, blocks: Val, pred_m: Val, exit_m: Val, subst: Val, tests: Val, edits: Val, cfg_chg: Val, hi: Val, valtbl: Val) -> Val {
-    xa_air_opt_gvn_rpo_opt(rpo, blocks, pred_m, exit_m, subst, tests, if (edits.len() == 0) {
-        HashMap::new()
-    } else {
-        xa_air_copy_to_umap(map_keys(edits), edits, HashMap::new())
-    }, cfg_chg, hi, valtbl, true, if al_truthy(&(hi)) {
-        None
-    } else {
-        vec![HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new()]
-    })
-}
-
 /// In-place `!map` predecessor-edge builder for `xa-air-opt-gvn-preds-opt`; returns `nil` on `h.case`.
 // local
 // !unique: preds: !map
@@ -1365,13 +1270,6 @@ fn xa_air_opt_gvn_opt_aux_v(blocks: Val, blkidx: Val, rr_opt: Val, hi: Val, valt
 /// cfg-changed rpo-pair aux), preserving any RPO rebuilt here when edges did not change.
 pub fn xa_air_opt_gvn_opt_aux(blocks: Val, blkidx: Val, rr_opt: Val, hi: Val, valtbl: Val, has_hnd: Val, scan_body_p: Val) -> Val {
     xa_air_opt_gvn_opt_aux_v(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p, (!al_truthy(&(hi))))
-}
-
-/// Runs availability-driven GVN and branch folding with precomputed has-hnd and scan-body-p;
-/// returns (blocks changed cfg-changed rpo-pair) preserving any RPO rebuilt here when edges did not change.
-pub fn xa_air_opt_gvn_opt(blocks: Val, blkidx: Val, rr_opt: Val, hi: Val, valtbl: Val, has_hnd: Val, scan_body_p: Val) -> Val {
-    let r = xa_air_opt_gvn_opt_aux(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p);
-    vec![nth(0, r), nth(1, r), nth(2, r), nth(3, r)]
 }
 
 /// Jump threading over GVN facts (AIR-H and AIR-L)
@@ -2878,12 +2776,6 @@ fn xa_air_opt_gvn_jt_v(blocks: Val, blkidx: Val, rr_opt: Val, hi: Val, valtbl: V
 /// GVN followed by one jump-threading pass over its dataflow facts; returns (blocks changed cfg-changed rpo-pair).
 pub fn xa_air_opt_gvn_jt(blocks: Val, blkidx: Val, rr_opt: Val, hi: Val, valtbl: Val, has_hnd: Val, scan_body_p: Val) -> Val {
     xa_air_opt_gvn_jt_v(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p, (!al_truthy(&(hi))))
-}
-
-/// Runs availability-driven GVN and branch folding; returns (blocks changed cfg-changed rpo-pair).
-pub fn xa_air_opt_gvn(blocks: Val, blkidx: Val, rr_opt: Val, hi: Val, valtbl: Val) -> Val {
-    let nb = blocks.len();
-    xa_air_opt_gvn_opt(blocks, blkidx, rr_opt, hi, valtbl, (if (nb <= 1) { None } else { xa_air_opt_has_handler_p(blocks, 0, nb) }), true)
 }
 
 /// Records every incoming blk-ref edge count, and edge arguments only for blocks that declare block parameters.

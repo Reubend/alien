@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 222 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 221 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1608,10 +1608,6 @@ def xa_rex(w: int, r: int, x: int, b: int) -> int:
 # Encodes a 64-bit x86-64 REX.W (`0x48`) prefix byte with `R` and `B` high-register bits and `X=0`.
 def xa_rex_w1(rhi: int, bhi: int) -> int:
     return (72 | (al_wrap((rhi << 2)) | bhi))
-
-# Encodes an x86-64 REX prefix byte with configurable `W`, `R`, and `B` bits and `X=0`.
-def xa_rex_rb(w: int, rhi: int, bhi: int) -> int:
-    return ((64 | al_wrap((w << 3))) | (al_wrap((rhi << 2)) | bhi))
 
 # Encodes a 64-bit REX.W (`0x48`) prefix byte with only the `B` register-extension bit set.
 def xa_rex_b(bhi: int) -> int:

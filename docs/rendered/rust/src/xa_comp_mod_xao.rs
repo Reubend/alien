@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 173 fns, 0 structs | 19 effectful]
+// [Alien pure view (rust) | 172 fns, 0 structs | 19 effectful]
 // effects: sys-exec=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -2464,17 +2464,6 @@ pub fn xa_xao_chk_ifitems_grp(xs: Val, in_grp: Val, grp_id: Val, grp_t21: Val, s
 /// Validate that every XAO interface item is a well-formed `(xif-unit ...)`, `(xif-meta ...)`, `(xif-sig ...)`, or `(xif-ustd ...)` tuple.
 pub fn xa_xao_chk_ifitems(xs: Val) -> Val {
     xa_xao_chk_ifitems_grp(xs, None, None, None, None)
-}
-
-/// Drops `(xif-unit ...)` boundary items after group validation so downstream consumers see one flat item list.
-pub fn xa_xao_drop_unit_items(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else if al_truthy(&(xa_xif_item_kind_p(head(xs), "xif-unit"))) {
-        xa_xao_drop_unit_items(tail(xs), acc)
-    } else {
-        xa_xao_drop_unit_items(tail(xs), cons(head(xs), acc))
-    }
 }
 
 /// Validate and unpack `(externs-alist [interface-items])`, failing closed on trailing forms or malformed items.

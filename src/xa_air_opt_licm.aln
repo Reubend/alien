@@ -338,9 +338,6 @@
 (def xa-air-opt-licm-mk-cx-ex (body ovr ps valtbl blocks sp mem jump-p merged blkidx call hot-call cstr-cx)
   (vec body ovr ps valtbl blocks sp mem jump-p merged blkidx call hot-call cstr-cx))
 
-(def xa-air-opt-licm-mk-cx (body ovr ps valtbl blocks sp mem jump-p merged blkidx call hot-call)
-  (vec body ovr ps valtbl blocks sp mem jump-p merged blkidx call hot-call nil))
-
 ;; Name `vn` resolved through the merged-duplicate map (at most 64 hops, as xa-air-opt-subst-resolve).
 (def xa-air-opt-licm-resolve (vn merged (k i64))
   (if (or (fx>= k 64) (not (has merged vn)))
@@ -867,17 +864,6 @@
   (if (fx>= i n)
     (reverse acc)
     (xa-air-opt-licm-iota (fx+ i 1) n (cons i acc))))
-
-;; Applies xa-air-opt-licm-fn to every function of an AIR-L module record (verification is the caller's job).
-(def xa-air-opt-licm-mod (lmod)
-  (xa-air-mk-mod (xa-air-mod-name lmod) (xa-air-mod-data lmod)
-    (xa-air-opt-licm-fns (xa-air-mod-funcs lmod) nil) (xa-air-mod-attrs lmod)))
-
-;; Tail-recursive function-list loop backing xa-air-opt-licm-mod.
-(def xa-air-opt-licm-fns (fns acc)
-  (if (null fns)
-    (reverse acc)
-    (xa-air-opt-licm-fns (cdr fns) (cons (xa-air-opt-licm-fn (car fns)) acc))))
 
 ;;; ============================================================================
 ;;; 6b. Hoisted-Duplicate Merging & Register-Pressure Budget
@@ -1803,17 +1789,6 @@
 ;;; ============================================================================
 ;;; 7. Self-Test (xa-air-opt-licm-selftest, wired into xa-air-opt-selftest)
 ;;; ============================================================================
-
-;; Self-test assertion: nil on pass, the check name on failure.
-(def xa-air-opt-licm-st-check (ok name)
-  (if ok nil name))
-
-;; Failing check names of a self-test result list, in order.
-(def xa-air-opt-licm-st-fails (xs acc)
-  (cond
-    ((null xs) (reverse acc))
-    ((null (car xs)) (xa-air-opt-licm-st-fails (cdr xs) acc))
-    (t (xa-air-opt-licm-st-fails (cdr xs) (cons (car xs) acc)))))
 
 ;; Function record named `fname` in a module's function list, or nil.
 (def xa-air-opt-licm-st-find-fn-loop (fns fname)

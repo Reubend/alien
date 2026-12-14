@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 283 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 270 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -516,7 +516,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
-inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 [[nodiscard]] AlVal xa_air_h2l_emit_tvec_ref_chk(auto ek, auto rtn, auto x_op, auto i_op, auto known, auto const_k, auto known_fix, auto inb, auto dst, auto facts, auto attrs, auto st);
 [[nodiscard]] AlVal xa_air_h2l_tvec_trap_p(auto ek, auto rtn, auto known, auto attrs, auto dst, auto st);
@@ -551,8 +550,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_wproof_live_bodies(auto ks, auto acc);
 [[nodiscard]] AlVal xa_air_wproof_w3_cand_sites(auto ss, auto tw, auto gefs, auto cps, auto fi, auto em, auto nm);
 [[nodiscard]] AlVal xa_air_wproof_twins_of(auto fns, auto tw, auto live, auto acc);
-[[nodiscard]] AlVal xa_air_wproof_fn_pre_p(auto blocks, auto b, auto names, auto c, auto w);
-[[nodiscard]] AlVal xa_air_wproof_insts_pre(auto insts, auto i, auto n, auto names, auto c, auto w);
 [[nodiscard]] AlVal xa_air_wproof_final_loop(auto fns, auto dk, auto acc);
 [[nodiscard]] AlVal xa_air_wproof_facts_claim_p(auto fs);
 [[nodiscard]] AlVal xa_air_wproof_cert_facts(auto efs, auto i, auto all, auto fs);
@@ -612,7 +609,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 [[nodiscard]] AlVal xa_air_wproof_cert_in_p(auto fs);
 [[nodiscard]] AlVal xa_air_wproof_noesc_p(auto fi, auto b, auto insts, auto k, auto i);
 [[nodiscard]] AlVal xa_air_wproof_esc_p(auto ops, auto b, auto subst);
-[[nodiscard]] AlVal xa_air_wproof_succ_add(auto ps, auto x, auto acc);
 [[nodiscard]] std::vector<AlVal> xa_air_wproof_succs_v(auto preds, int64_t b, int64_t nb, std::vector<AlVal> sm);
 [[nodiscard]] AlVal xa_air_wproof_kf_p(auto fi, auto own, auto q, auto j, auto p, auto upto);
 [[nodiscard]] AlVal xa_air_wproof_join_args(auto fi, auto r);
@@ -2191,24 +2187,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// `(subst . lenof)` over every block of `blocks` from index `b`.
-[[nodiscard]] AlVal xa_air_wproof_scan_blks(auto blocks, auto b, auto nb, auto valtbl, auto subst, auto lenof) {
-  if (b >= nb) {
-    return al_cons(subst, lenof);
-  } else {
-    const auto insts = xa_air_blk_insts(al_vec_ref(blocks, b));
-    const auto s1 = xa_air_wproof_subst_insts(insts, int64_t{0}, al_len(insts), subst);
-    return xa_air_wproof_scan_blks(
-      blocks,
-      al_fx_add(b, int64_t{1}),
-      nb,
-      valtbl,
-      s1,
-      xa_air_wproof_lenof_insts(insts, int64_t{0}, al_len(insts), s1, valtbl, blocks, lenof)
-    );
-  }
-}
-
 /// Analysis record `(vec fn blocks valtbl subst lenof preds rpo idom ctx ws succs dag-rnv)` of an AIR-H function; the
 /// substitution, length map, dense successor vector, and DAG rank vector are computed once before any query.
 [[nodiscard]] AlVal xa_air_wproof_h_info(auto fn) {
@@ -2568,65 +2546,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return xa_air_wproof_site_facts_opt(fi, b, i, args, ins, lvl, true);
 }
 
-/// Call sites `(vec b i callee args)` of instructions `i..n-1` of block `b` whose callee is a module function in `names`
-/// (`call` / `call.u`).
-[[nodiscard]] AlVal xa_air_wproof_inst_sites(auto insts, auto i, auto n, auto b, auto names, auto acc) {
-  if (i >= n) {
-    return acc;
-  } else {
-    const auto ins = al_vec_ref(insts, i);
-    const auto op = al_str(xa_air_inst_op(ins));
-    const auto args = xa_air_inst_args(ins);
-    const auto cn = al_if((al_equal(op, "call") || al_equal(op, "call.u")), [&]() { return xa_air_v_callee_name(args); }, [&]() { return nullptr; });
-    return xa_air_wproof_inst_sites(
-      insts,
-      al_fx_add(i, int64_t{1}),
-      n,
-      b,
-      names,
-      [&]() -> AlVal {
-        if (al_is_str(cn) &&
-          al_truthy(xa_sb_has_p(cn, names)) &&
-          al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-sym"))) {
-          return al_cons(std::vector<AlVal>{b, i, cn, al_tail(args)}, acc);
-        } else {
-          return acc;
-        }
-      }()
-    );
-  }
-}
-
-/// Every direct call site of blocks `b..nb-1` (a terminator `tailcall` site has index -1).
-[[nodiscard]] AlVal xa_air_wproof_blk_sites(auto blocks, auto b, auto nb, auto names, auto acc) {
-  if (b >= nb) {
-    return al_reverse(acc);
-  } else {
-    const auto blk = al_vec_ref(blocks, b);
-    const auto insts = xa_air_blk_insts(blk);
-    const auto a1 = xa_air_wproof_inst_sites(insts, int64_t{0}, al_len(insts), b, names, acc);
-    const auto term = xa_air_blk_term(blk);
-    const auto top = al_if(al_is_null(term), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(term)); });
-    const auto targs = al_if(al_is_null(term), [&]() { return nullptr; }, [&]() { return xa_air_term_args(term); });
-    const auto cn = al_if((al_equal(top, "tailcall") || al_equal(top, "tailcall.u")), [&]() { return xa_air_v_callee_name(targs); }, [&]() { return nullptr; });
-    return xa_air_wproof_blk_sites(
-      blocks,
-      al_fx_add(b, int64_t{1}),
-      nb,
-      names,
-      [&]() -> AlVal {
-        if (al_is_str(cn) &&
-          al_truthy(xa_sb_has_p(cn, names)) &&
-          al_eq(xa_air_v_op_tag(al_head(targs)), al_sym("imm-sym"))) {
-          return al_cons(std::vector<AlVal>{b, int64_t{-1}, cn, al_tail(targs)}, a1);
-        } else {
-          return a1;
-        }
-      }()
-    );
-  }
-}
-
 /// Scan `insts[i..n)` collecting module call sites and witness-source bitmask (1: `h.num.eq`, 2: len ctor, 4: callee in `nm`).
 // local
 [[nodiscard]] AlVal xa_air_wproof_inst_sites_fl(auto insts, int64_t i, int64_t n, int64_t b, auto names, auto nm, auto acc, int64_t fl) {
@@ -2818,12 +2737,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }, acc)
     );
   }
-}
-
-/// Attach the W1/W2 facts of each site of `ss`: the solved `len-lin` facts, the raw `shape` atoms (only when the callee
-/// declares struct shape needs in `nm`), and every `shape` fact the callee needs whose atoms one argument contains.
-[[nodiscard]] AlVal xa_air_wproof_sites_facts(auto fi, auto ss, auto ins, auto nm, auto acc) {
-  return xa_air_wproof_sites_facts_fl(fi, ss, ins, nm, true, acc);
 }
 
 /// Candidate entry facts per callee: the intersection of the facts of every site that witnesses at least one, over
@@ -3629,18 +3542,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Map of the function names of `fns` -> function.
-[[nodiscard]] AlVal xa_air_wproof_fn_map(auto fns, auto acc) {
-  if (al_is_null(fns)) {
-    return acc;
-  } else {
-    return xa_air_wproof_fn_map(
-      al_tail(fns),
-      xa_sb_put(xa_air_fn_name(al_head(fns)), al_head(fns), acc)
-    );
-  }
-}
-
 /// Site lists `(caller . sites-with-facts)` of every function of `fns` (module function names `names`, callee `shape`
 /// needs `nm`).
 [[nodiscard]] AlVal xa_air_wproof_site_lists(auto fns, auto names, auto nm, auto acc) {
@@ -3653,122 +3554,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       nm,
       al_cons(al_cons(xa_air_fn_name(al_head(fns)), xa_air_wproof_fn_sites(al_head(fns), names, nm)), acc)
     );
-  }
-}
-
-/// True when AIR-H function list `fns` may hold a certifiable site: some function both calls a module function and
-/// holds a W1/W2 source (`h.num.eq`, `h.vec.new`, a vector constructor, a tagged allocation or a kind test). A false
-/// answer leaves the module untouched.
-[[nodiscard]] AlVal xa_air_wproof_pre_p(auto fns, auto names) {
-  if (al_is_null(fns)) {
-    return nullptr;
-  } else if (al_truthy(xa_air_wproof_fn_pre_p(
-    xa_air_fn_blocks(al_head(fns)),
-    int64_t{0},
-    names,
-    nullptr,
-    nullptr
-  ))) {
-    return true;
-  } else {
-    return xa_air_wproof_pre_p(al_tail(fns), names);
-  }
-}
-
-/// True when blocks `b..` of one function hold both a module call and a W1/W2 source (`c` and `w` seen so far).
-[[nodiscard]] AlVal xa_air_wproof_fn_pre_p(auto blocks, auto b, auto names, auto c, auto w) {
-  if (al_truthy(c) && al_truthy(w)) {
-    return true;
-  } else if (b >= al_len(blocks)) {
-    return nullptr;
-  } else {
-    const auto blk = al_vec_ref(blocks, b);
-    const auto insts = xa_air_blk_insts(blk);
-    const auto term = xa_air_blk_term(blk);
-    const auto tc = al_and(
-      (!al_is_null(term)),
-      [&]() -> AlVal {
-        return al_and(
-          al_equal(al_str(xa_air_term_op(term)), "tailcall"),
-          [&]() -> AlVal {
-            return xa_sb_has_p(xa_air_v_callee_name(xa_air_term_args(term)), names);
-          }
-        );
-      }
-    );
-    const auto r = xa_air_wproof_insts_pre(
-      insts,
-      int64_t{0},
-      al_len(insts),
-      names,
-      al_or(c, [&]() -> AlVal { return tc; }),
-      w
-    );
-    return xa_air_wproof_fn_pre_p(blocks, al_fx_add(b, int64_t{1}), names, al_head(r), al_tail(r));
-  }
-}
-
-/// `(call-seen . source-seen)` after instructions `i..n-1`.
-[[nodiscard]] AlVal xa_air_wproof_insts_pre(auto insts, auto i, auto n, auto names, auto c, auto w) {
-  if ((i >= n) || (al_truthy(c) && al_truthy(w))) {
-    return al_cons(c, w);
-  } else {
-    const auto ins = al_vec_ref(insts, i);
-    const auto op = al_str(xa_air_inst_op(ins));
-    const auto args = xa_air_inst_args(ins);
-    const auto c1 = al_or(
-      c,
-      [&]() -> AlVal {
-        return al_and(
-          al_equal(op, "call"),
-          [&]() -> AlVal {
-            return xa_sb_has_p(xa_air_v_callee_name(args), names);
-          }
-        );
-      }
-    );
-    const auto w1 = al_or(
-      w,
-      [&]() -> AlVal {
-        return al_or(
-          al_equal(op, "h.num.eq"),
-          [&]() -> AlVal {
-            return al_or(
-              al_equal(op, "h.vec.new"),
-              [&]() -> AlVal {
-                return al_or(
-                  al_equal(op, "l.tag"),
-                  [&]() -> AlVal {
-                    return al_or(
-                      al_equal(op, "h.is"),
-                      [&]() -> AlVal {
-                        return al_and(
-                          al_equal(op, "call.rt"),
-                          [&]() -> AlVal {
-                            return al_and(
-                              al_is_pair(args),
-                              [&]() -> AlVal {
-                                return al_and(
-                                  al_eq(xa_air_v_op_tag(al_head(args)), al_sym("imm-sym")),
-                                  [&]() -> AlVal {
-                                    return xa_air_wproof_make_rt_p(al_str(xa_air_v_op_arg1(al_head(args))));
-                                  }
-                                );
-                              }
-                            );
-                          }
-                        );
-                      }
-                    );
-                  }
-                );
-              }
-            );
-          }
-        );
-      }
-    );
-    return xa_air_wproof_insts_pre(insts, al_fx_add(i, int64_t{1}), n, names, c1, w1);
   }
 }
 
@@ -3807,26 +3592,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       dk,
       al_cons(xa_air_wproof_mark_final(xa_air_opt_h_fn_dk(al_head(fns), dk)), acc)
     );
-  }
-}
-
-/// Final AIR-H of every function, through the deterministic 16-way `pmap-vec` driver from 24 functions on.
-[[nodiscard]] AlVal xa_air_wproof_final_h(auto fns, auto dk) {
-  const auto n = xa_list_len(fns);
-  if (n < int64_t{24}) {
-    return xa_air_wproof_final_loop(fns, dk, nullptr);
-  } else {
-    const auto nw = ((n >= int64_t{128}) ? int64_t{16} : int64_t{8});
-    const auto res = al_pmap(xa_air_wproof_final_chunk, xa_air_opt_hl_split_loop(
-      fns,
-      int64_t{0},
-      nw,
-      al_fx_div(n, nw),
-      al_mod(n, nw),
-      dk,
-      nullptr
-    ));
-    return xa_air_opt_hl_merge_loop(res, int64_t{0}, al_len(res), nullptr);
   }
 }
 
@@ -6308,48 +6073,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Successor map (block index -> indices) inverted from the predecessor map of analysis record `fi`, blocks `b..nb-1`.
-[[nodiscard]] AlVal xa_air_wproof_succs(auto fi, auto b, auto nb, auto acc) {
-  if (b >= nb) {
-    return acc;
-  } else {
-    return xa_air_wproof_succs(
-      fi,
-      al_fx_add(b, int64_t{1}),
-      nb,
-      xa_air_wproof_succ_add(al_get(al_at_c<5>(fi), b), b, acc)
-    );
-  }
-}
-
-/// `acc` with block `x` added as a successor of every predecessor of `ps`.
-[[nodiscard]] AlVal xa_air_wproof_succ_add(auto ps, auto x, auto acc) {
-  if (al_is_null(ps)) {
-    return acc;
-  } else {
-    return xa_air_wproof_succ_add(
-      al_tail(ps),
-      x,
-      al_put(acc, al_head(ps), al_cons(x, al_get(acc, al_head(ps))))
-    );
-  }
-}
-
-/// Set (index -> t) of the blocks reachable through the neighbor map `nbr` from the work list `work`.
-[[nodiscard]] AlVal xa_air_wproof_reach(auto work, auto nbr, auto seen) {
-  if (al_is_null(work)) {
-    return seen;
-  } else if (al_has(seen, al_head(work))) {
-    return xa_air_wproof_reach(al_tail(work), nbr, seen);
-  } else {
-    return xa_air_wproof_reach(
-      xa_append_fast(al_get(nbr, al_head(work)), al_tail(work)),
-      nbr,
-      al_put(seen, al_head(work), true)
-    );
-  }
-}
-
 /// Adds block `x` as a successor of each predecessor in `ps` inside dense `!vec` `sm`.
 // local
 // !unique: sm: !vec, -> !vec
@@ -6518,21 +6241,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         }
       }
     }
-  }
-}
-
-/// True when every block of `ks` that can also reach the target (`bk`) is kill-free as a whole.
-[[nodiscard]] AlVal xa_air_wproof_mid_kf_p(auto fi, auto own, auto ks, auto bk) {
-  if (al_is_null(ks)) {
-    return true;
-  } else if (al_has(bk, al_head(ks)) &&
-    al_truthy([&]() -> AlVal {
-      const auto is = xa_air_blk_insts(al_vec_ref(al_at_c<1>(fi), al_head(ks)));
-      return (!(al_truthy(xa_air_wproof_kf_insts_p(fi, own, is, int64_t{0}, al_len(is)))));
-    }())) {
-    return nullptr;
-  } else {
-    return xa_air_wproof_mid_kf_p(fi, own, al_tail(ks), bk);
   }
 }
 

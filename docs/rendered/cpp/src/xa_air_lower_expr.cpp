@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 157 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -238,12 +238,6 @@ template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
     if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
     const int64_t m = x % y;
     return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
-  } else { (void)a; (void)b; return AlVal{}; }
-}
-template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a))) >> (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL);
   } else { (void)a; (void)b; return AlVal{}; }
 }
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
@@ -545,14 +539,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_l_s1_mark_hdr(auto raw_blks, auto plan);
 [[nodiscard]] AlVal xa_air_l_s1_mark_loop(auto bs, auto nm, auto acc);
 [[nodiscard]] AlVal xa_air_l_lower_ffi_cb(auto expr, auto in_tail, auto want_mv, auto kstk, auto st);
-
-/// True when leading byte `c0` can begin a special form dispatched by `xa-air-l-eval-call`.
-[[nodiscard]] AlVal xa_air_l_special_c0_p(auto c0) {
-  return ((c0 == int64_t{45}) ||
-    ((c0 >= int64_t{95}) &&
-      (c0 <= int64_t{119}) &&
-      ((al_shr(int64_t{26174493}, al_fx_sub(c0, int64_t{95})) & int64_t{1}) == int64_t{1})));
-}
 
 /// Rewrite a closure call with more than 1030 arguments (past the register + 1024-qword call ABI) into
 /// `(apply f (list a...))`, spelled with the shadow-proof `__xa_b_` builtin aliases.
@@ -4314,96 +4300,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Register a basic block's SSA parameters into the function value table (`valtbl`) and definition-order
-/// list (`valord`).
-[[nodiscard]] AlVal xa_air_l_reg_params_vt(auto params, auto blk_id, auto valtbl, auto valord_rev, auto vid) {
-  if (al_is_null(params)) {
-    return al_list(valtbl, valord_rev, vid);
-  } else {
-    const auto p = al_head(params);
-    const auto pname = al_nth(int64_t{0}, p);
-    const auto pty = al_nth(int64_t{1}, p);
-    const auto pfacts = al_nth(int64_t{2}, p);
-    return xa_air_l_reg_params_vt(
-      al_tail(params),
-      blk_id,
-      al_put(valtbl, pname, al_list(vid, pty, pfacts, blk_id, int64_t{-1}, "param")),
-      al_cons(pname, valord_rev),
-      al_fx_add(vid, int64_t{1})
-    );
-  }
-}
-
-/// Register an instruction's SSA destinations into the function value table and definition-order list.
-[[nodiscard]] AlVal xa_air_l_reg_dsts_vt(auto dsts, auto op, auto facts, auto blk_id, auto idx, auto valtbl, auto valord_rev, auto vid) {
-  if (al_is_null(dsts)) {
-    return al_list(valtbl, valord_rev, vid);
-  } else {
-    const auto d = al_head(dsts);
-    const auto dname = al_nth(int64_t{0}, d);
-    const auto dty = al_nth(int64_t{1}, d);
-    return xa_air_l_reg_dsts_vt(
-      al_tail(dsts),
-      op,
-      facts,
-      blk_id,
-      idx,
-      al_put(valtbl, dname, al_list(vid, dty, facts, blk_id, idx, op)),
-      al_cons(dname, valord_rev),
-      al_fx_add(vid, int64_t{1})
-    );
-  }
-}
-
-/// Iterate over a block's instruction vector to populate `valtbl` and `valord`, inlining the common 0-dst and
-/// 1-dst cases directly without tuple allocation and walking the air-inst spine once for dsts, op and facts.
-[[nodiscard]] AlVal xa_air_l_reg_insts_vt(auto insts, auto i, auto n, auto blk_id, auto valtbl, auto valord_rev, auto vid) {
-  if (i >= n) {
-    return al_list(valtbl, valord_rev, vid);
-  } else {
-    const auto ins = al_vec_ref(insts, i);
-    const auto dsts = xa_air_inst_dsts(ins);
-    if (al_is_null(dsts)) {
-      return xa_air_l_reg_insts_vt(
-        insts,
-        al_fx_add(i, int64_t{1}),
-        n,
-        blk_id,
-        valtbl,
-        valord_rev,
-        vid
-      );
-    } else {
-      const auto op = xa_air_inst_op(ins);
-      const auto facts = xa_air_inst_facts(ins);
-      if (al_is_null(al_tail(dsts))) {
-        const auto d = al_head(dsts);
-        const auto dname = al_head(d);
-        return xa_air_l_reg_insts_vt(
-          insts,
-          al_fx_add(i, int64_t{1}),
-          n,
-          blk_id,
-          al_put(valtbl, dname, al_list(vid, al_head(al_tail(d)), facts, blk_id, i, op)),
-          al_cons(dname, valord_rev),
-          al_fx_add(vid, int64_t{1})
-        );
-      } else {
-        const auto st = xa_air_l_reg_dsts_vt(dsts, op, facts, blk_id, i, valtbl, valord_rev, vid);
-        return xa_air_l_reg_insts_vt(
-          insts,
-          al_fx_add(i, int64_t{1}),
-          n,
-          blk_id,
-          al_nth(int64_t{0}, st),
-          al_nth(int64_t{1}, st),
-          al_nth(int64_t{2}, st)
-        );
-      }
-    }
-  }
-}
-
 /// Drain multi-destination instruction `dsts` into `!map` `valtbl` and `valord-rev`, then resume `xa-air-l-build-blks-u`.
 // local
 // !unique: valtbl: !map, blkidx: !map
@@ -4676,23 +4572,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_cons(al_head(r), arg_acc)
       );
     }
-  }
-}
-
-/// Map original parameter names to post-guard `body_0` SSA parameter names and construct `body_0`'s
-/// block-parameter specs.
-[[nodiscard]] AlVal xa_air_l_bind_body_params_loop(auto params, auto bnames, auto env, auto bparams_acc) {
-  if (al_is_null(params)) {
-    return al_cons(env, al_reverse(bparams_acc));
-  } else {
-    const auto pnm = al_nth(int64_t{0}, al_head(params));
-    const auto bnm = al_head(bnames);
-    return xa_air_l_bind_body_params_loop(
-      al_tail(params),
-      al_tail(bnames),
-      xa_sb_put(pnm, bnm, env),
-      al_cons(al_list(bnm, "val", nullptr), bparams_acc)
-    );
   }
 }
 
@@ -6065,11 +5944,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return xa_air_l_apply_effs(fns0, eff_m, nullptr);
 }
 
-/// Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
-[[nodiscard]] AlVal xa_air_l_fix_effects(auto fns) {
-  return xa_air_l_fix_effects_opts(fns, nullptr);
-}
-
 /// Marshal one evaluated Alien `val` argument into its raw C-ABI AIR scalar for `call.ext`.
 [[nodiscard]] AlVal xa_air_l_ext_marshal_one(auto v, auto ty, auto st) {
   if (al_equal(ty, "i64")) {
@@ -6503,10 +6377,5 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     }
   }
-}
-
-/// Internal wrapper forwarding module-form lowering with no external signatures.
-[[nodiscard]] AlVal xa_air_l_lower_mod_forms_opts(auto mod_name, auto forms, auto top_fn_name, auto pure_clo_verified) {
-  return xa_air_lower_mod_forms_ext(mod_name, forms, top_fn_name, pure_clo_verified, nullptr);
 }
 

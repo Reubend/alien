@@ -10,6 +10,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -229,7 +230,7 @@
          (adrv "(label \"_start\")\n(sub-i 31 31 4095)\n(sub-i 31 31 1)\n(add-i 28 31 2048)\n(bl \"xfn_ds_check\")\n(movz 8 93)\n(svc 0)\n")
          (xin (join-path work "ds_x64.aln")) (xelf (join-path work "ds_x64.elf"))
          (_x (write-file xin (cat mod xdrv)))
-         (xc (sh/exec-cmd (list comp "--call" "xa-be-x64-emit-air-raw-elf" "--aln-file-arg" xin "--out-elf" xelf) ""))
+         (xc (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-emit-air-raw-elf" "--aln-file-arg" xin "--out-elf" xelf) ""))
          (_ch (sh/exec-cmd (list "/bin/chmod" "+x" xelf) ""))
          (xr (if (fx= (vec-ref xc 0) 0) (sh/exec-cmd (list xelf) "") (vec 1 "" (vec-ref xc 2))))
          (f1 (ck (fx= (vec-ref xr 0) 42) "fixture x86-64: every v.div / v.sqrt lane == scalar (spills, xmm8..15, aliasing)"
@@ -257,7 +258,7 @@
 (def- fixture-a64-one ((comp str) (qemu str) (src str) (stem str) (lbl str)) -> i64 (!io !exec !fs)
   (let* ((in (cat stem ".aln")) (elf (cat stem ".elf"))
          (_w (write-file in src))
-         (c (sh/exec-cmd (list comp "--call" "xa-be-a64-emit-air-raw-elf" "--aln-file-arg" in "--out-elf" elf) ""))
+         (c (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-air-raw-elf" "--aln-file-arg" in "--out-elf" elf) ""))
          (r (if (fx= (vec-ref c 0) 0) (sh/exec-cmd (list qemu elf) "") (vec 1 "" (vec-ref c 2)))))
     (ck (fx= (vec-ref r 0) 42) (cat "fixture aarch64 (" (cat lbl "): every fdiv / fsqrt .2d lane == scalar"))
       (cat "rc=" (cat (str (vec-ref r 0)) (cat " " (vec-ref r 2)))))))

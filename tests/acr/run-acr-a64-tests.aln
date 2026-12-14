@@ -153,7 +153,8 @@
 ;; Run the AArch64 compiler selftest (xa-acr-selftest-a64).
 (def- run-a64-selftest ((tly Tally) (acr-comp str)) -> Tally (!io !fs-ro !exec)
   (let* ((t0 (sys-time-ns))
-         (sr (sh/exec-timeout 90 nil (list acr-comp "--call" "xa-acr-selftest-a64") ""))
+         (st-comp (tk/resolve-selftest-compiler))
+         (sr (sh/exec-timeout 90 nil (list st-comp "--call" "xa-acr-selftest-a64") ""))
          (t1 (sys-time-ns))
          (ms (if (> t1 t0) (/ (- t1 t0) 1000000) 0)))
     (if (fx= (at sr 0) 0)

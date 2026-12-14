@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 166 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -840,24 +840,6 @@ pub fn xa_be_x64_lv_retarget_rmw(ins: Val, r: Val, dst: Val) -> Val {
         }
         _ => {
             None
-        }
-    }
-}
-
-/// Extract the read GPR bitmask of a flag-free producer instruction (for 1-instruction commute hazard check).
-pub fn xa_be_x64_lv_prod_use_mask(ins: Val) -> Val {
-    match head(ins) {
-        1 | 2 | 14 | 38 | 56 | 135 | 143 | 245 | 261 => {
-            al_wrap((1 << (nth(2, ins) & 63)))
-        }
-        145 => {
-            al_wrap((1 << (nth(3, ins) & 63)))
-        }
-        40 | 42 | 44 | 187 | 120 | 148 | 246 | 247 => {
-            (al_wrap((1 << (nth(2, ins) & 63))) | al_wrap((1 << (nth(3, ins) & 63))))
-        }
-        _ => {
-            0
         }
     }
 }
@@ -2721,21 +2703,6 @@ pub fn xa_be_x64_liveness_opt_r3(ir_list: Val, ref_m: Val, cold_first: Val, call
     }
 }
 
-/// Backwards-compatible 5-argument liveness pass entry point (`mv-ret-p` inferred from TC ops only).
-pub fn xa_be_x64_liveness_opt_r2(ir_list: Val, ref_m: Val, cold_first: Val, call_arity_m: Val, safe_slot_min: Val) -> Val {
-    xa_be_x64_liveness_opt_r3(ir_list, ref_m, cold_first, call_arity_m, safe_slot_min, None)
-}
-
-/// Backwards-compatible 4-argument liveness pass entry point (spill-cache promotion disabled).
-pub fn xa_be_x64_liveness_opt_ex(ir_list: Val, ref_m: Val, cold_first: Val, call_arity_m: Val) -> Val {
-    xa_be_x64_liveness_opt_r2(ir_list, ref_m, cold_first, call_arity_m, None)
-}
-
-/// Backwards-compatible 1-argument liveness pass entry point.
-pub fn xa_be_x64_liveness_opt(ir_list: Val) -> Val {
-    xa_be_x64_liveness_opt_ex(ir_list, None, None, None)
-}
-
 /// Copy the unchanged run up to `stop` onto the reversed edited prefix, only when an edit needs it.
 // local
 fn xa_be_x64_br_flush(xs: Val, stop: Val, acc: Val) -> Val {
@@ -2900,12 +2867,6 @@ fn xa_be_x64_single_ret_fn_p(air_fn: Val) -> Val {
     } else {
         None
     }
-}
-
-/// Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
-/// with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
-pub fn xa_be_x64_compact_raw_frame(ir: Val, air_fn: Val, fr: Val, noguard_p: Val, has_fp_get_p: Val) -> Val {
-    xa_be_x64_compact_raw_frame_ex(ir, air_fn, fr, noguard_p, has_fp_get_p, None)
 }
 
 pub fn xa_be_x64_compact_raw_frame_ex(ir: Val, air_fn: Val, fr: Val, noguard_p: Val, has_fp_get_p: Val, sysv_self_ok_p: Val) -> Val {

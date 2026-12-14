@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 199 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4963,58 +4963,6 @@ func xaAirLInlCands(fns any, cnts any, acc any) any {
 	}
 }
 
-// True when every block in `fn` contains only call-free, write-free, alloc-free AIR-L instructions (for `pwf` `ro-m`).
-func xaAirLFnRoLeafP(fn any) any {
-	blks := xaAirFnBlocks(fn)
-	return alAnd(alEqual(xaAirFnCaps(fn), 0), func() any { return xaAirLRoBlksP(blks, 0, alLen(blks)) })
-}
-
-// Verify all instructions in `blocks[b..nb)` are call-free and write/alloc/move/hp/sync-free.
-// local
-func xaAirLRoBlksP(blocks []any, b int64, nb int64) any {
-	if (b >= nb) {
-		return true
-	} else {
-		blk := alVecRef(blocks, b)
-		insts := xaAirBlkInsts(blk)
-		tm := xaAirBlkTerm(blk)
-		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
-		if ((!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))) &&
-			(alEqual(top, "jump") ||
-				alEqual(top, "br") ||
-				alEqual(top, "switch") ||
-				alEqual(top, "trap") ||
-				alEqual(top, "ret") ||
-				alEqual(top, "ret.u") ||
-				alEqual(top, "unreachable")) &&
-			alTruthy(xaAirLRoInstsP(insts, 0, alLen(insts)))) {
-			return xaAirLRoBlksP(blocks, alWrap((b + 1)), nb)
-		} else {
-			return nil
-		}
-	}
-}
-
-// Verify all instructions in `insts[i..n)` are call-free and write/alloc/move/hp/sync-free.
-// local
-func xaAirLRoInstsP(insts []any, i int64, n int64) any {
-	if (i >= n) {
-		return true
-	} else {
-		ins := alVecRef(insts, i)
-		op := alStr(xaAirInstOp(ins))
-		info := xaAirOpInfo(op)
-		if ((!(info == nil)) &&
-			(!alTruthy(xaAirVAnyCallOpP(op))) &&
-			((nth(4, info) & 158) == 0) &&
-			((nth(5, info) & 193) == 0)) {
-			return xaAirLRoInstsP(insts, alWrap((i + 1)), n)
-		} else {
-			return nil
-		}
-	}
-}
-
 // Inline single-caller pure read-only AIR-L leaf loops into `-O2` callers right before PWF.
 func xaAirOptLInlineRoLoopFns(fns any) any {
 	cnts := xaAirOptLlCntFns(fns, map[any]any{})
@@ -5655,52 +5603,6 @@ func xaAirOptSfOpP(op any) bool {
 		alEqual(op, "l.xor") ||
 		alEqual(op, "l.add") ||
 		alEqual(op, "l.sub"))
-}
-
-// Selective single-block pre-scan: true only when some `l.shl _ (i 1..62)` dst is consumed by a factorable op in the same block.
-// local
-func xaAirOptSfScanInsts(insts []any, i int64, n int64, shlSet any) bool {
-	if (i >= n) {
-		return nil
-	} else {
-		ins := alVecRef(insts, i)
-		op := xaAirOptLicmOpstr(xaAirInstOp(ins))
-		dsts := xaAirInstDsts(ins)
-		args := xaAirInstArgs(ins)
-		hasShl := (!(shlSet == nil))
-		if (alEqual(op, "l.shl") &&
-			pairp(dsts) &&
-			(alTail(dsts) == nil) &&
-			(xaAirInstAttrs(ins) == nil) &&
-			(xaAirInstFacts(ins) == nil) &&
-			pairp(args) &&
-			pairp(alTail(args)) &&
-			alEq(xaAirVOpTag(nth(0, args)), alSym("var")) &&
-			alEq(xaAirVOpTag(nth(1, args)), alSym("imm-i")) &&
-			alTruthy(func() any {
-				k := xaAirVOpArg1(nth(1, args))
-				return (numberp(k) && (!f64p(k)) && (k >= 1) && (k <= 62))
-			}())) {
-			return xaAirOptSfScanInsts(
-				insts,
-				alWrap((i + 1)),
-				n,
-				alPut(func() any { if alTruthy(hasShl) { return shlSet }; return map[any]any{} }(), xaAirVDstName(alHead(dsts)), true),
-			)
-		} else if (alTruthy(hasShl) &&
-			pairp(args) &&
-			pairp(alTail(args)) &&
-			(alTruthy(xaAirOptSfOpP(op)) ||
-				alEqual(op, "l.sar") ||
-				alEqual(op, "l.eq") ||
-				alEqual(op, "l.ne")) &&
-			((alEq(xaAirVOpTag(nth(0, args)), alSym("var")) && alHas(shlSet, xaAirVOpArg1(nth(0, args)))) ||
-				(alEq(xaAirVOpTag(nth(1, args)), alSym("var")) && alHas(shlSet, xaAirVOpArg1(nth(1, args)))))) {
-			return true
-		} else {
-			return xaAirOptSfScanInsts(insts, alWrap((i + 1)), n, shlSet)
-		}
-	}
 }
 
 // Returns true when any block in `blocks[b..nb)` has an `l.shl` instruction (cross-block factoring candidate).

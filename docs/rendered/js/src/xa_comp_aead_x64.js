@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 283 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 279 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -65,12 +65,6 @@ function xaAeadStoreU32s(acc, tmp, off, ws) {
 // local
 function xaAeadLoadXmm128(acc, xmm, tmp, off, ws) {
   return xaAsm(xaAeadStoreU32s(acc, tmp, off, ws), movdquXm(xmm, 4n, off));
-}
-
-/** Materialize a 256-bit constant via instructions into `[rsp + off]` and load into `ymm` (clobbers `tmp`). */
-// local
-function xaAeadLoadYmm256(acc, ymm, tmp, off, ws) {
-  return xaAsm(xaAeadStoreU32s(acc, tmp, off, ws), vmovdquYm(ymm, 4n, off));
 }
 
 /** Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm). */
@@ -200,12 +194,6 @@ function xaAeadPor(acc, dst, src) {
   return xaAeadSse2(acc, 235n, dst, src);
 }
 
-/** Emit `vpshufb dst, src1, src2` (256-bit AVX2). */
-// local
-function xaAeadVpshufb(acc, dst, src1, src2) {
-  return xaAeadVex256(acc, 2n, src1, 0n, dst, src2, -1n);
-}
-
 /** Emit `vpshufd dst, src, imm8` (256-bit AVX2). */
 // local
 function xaAeadVpshufd(acc, dst, src, imm) {
@@ -313,12 +301,6 @@ function xaAeadAdcqM(acc, r, base, disp) {
 // local
 function xaAeadXorqM(acc, r, base, disp) {
   return xaAeadGm(acc, [51n], r, base, disp, null);
-}
-
-/** Emit unsigned `mul qword [base + disp]` (rdx:rax = rax * m64). */
-// local
-function xaAeadMulqM(acc, base, disp) {
-  return xaAeadGm(acc, [247n], 4n, base, disp, null);
 }
 
 /** Emit `imul r64, [base + disp]` (low 64 bits of the product). */
@@ -470,12 +452,6 @@ function xaAeadZst(acc, base, disp, z) {
 // local
 function xaAeadZxor(acc, dst, a, b) {
   return xaAeadZ3(acc, 1n, 0n, 239n, dst, a, b, -1n);
-}
-
-/** Emit `vpclmulqdq zmm_dst, zmm_a, zmm_b, imm8`. */
-// local
-function xaAeadZclmul(acc, dst, a, b, imm) {
-  return xaAeadZ3(acc, 3n, 0n, 68n, dst, a, b, imm);
 }
 
 /** Emit `vbroadcasti32x4 zmm, [rsp + off]` (the 16 bytes into all 4 lanes). */

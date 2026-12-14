@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 178 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -607,34 +607,6 @@ pub fn xa_air_opt_h_op_shr1_p(opnd: Val, shr1_m: Val) -> Val {
         xa_air_opt_pmap_has_p(shr1_m, xa_air_v_op_arg1(opnd))
     } else {
         None
-    }
-}
-
-/// Intersects two string-keyed maps, retaining only keys present in both with equal values.
-pub fn xa_air_opt_h_inter_sb_loop(keys: Val, m1: Val, m2: Val, acc: Val) -> Val {
-    if keys.is_none() {
-        acc
-    } else {
-        let k = head(keys);
-        let h1 = xa_sb_get(k, m1);
-        let h2 = xa_sb_get(k, m2);
-        if ((!h1.is_none()) && (!h2.is_none()) && (tail(h1) == tail(h2))) {
-            xa_air_opt_h_inter_sb_loop(tail(keys), m1, m2, map_put(acc, k, tail(h1)))
-        } else {
-            xa_air_opt_h_inter_sb_loop(tail(keys), m1, m2, acc)
-        }
-    }
-}
-
-/// Intersects two metadata maps (cint-m or shr1-m) at a CFG join, bailing out above xa-air-opt-join-limit.
-pub fn xa_air_opt_h_inter_sb(m1: Val, m2: Val) -> Val {
-    if ((m1.len() == 0) ||
-        (m2.len() == 0) ||
-        (m1.len() > xa_air_opt_join_limit()) ||
-        (m2.len() > xa_air_opt_join_limit())) {
-        HashMap::new()
-    } else {
-        xa_air_opt_h_inter_sb_loop(map_keys(m1), m1, m2, HashMap::new())
     }
 }
 
@@ -1751,11 +1723,6 @@ pub fn xa_air_opt_h_facts_with_rpo_mv(blocks: Val, blkidx: Val, mv_m: Val) -> Va
     }
 }
 
-/// Executes AIR-H fact propagation and guard elimination over a block vector and applies deferred substs.
-pub fn xa_air_opt_h_facts_with_rpo(blocks: Val, blkidx: Val) -> Val {
-    xa_air_opt_h_facts_with_rpo_mv(blocks, blkidx, None)
-}
-
 /// Propagate facts where multiple blocks can contribute incoming facts or exceptional edges.
 // local
 fn xa_air_opt_h_facts_multi(blocks: Val, blkidx: Val, nb: i64, mv_m: Val) -> Val {
@@ -1814,22 +1781,6 @@ fn xa_air_opt_h_facts_multi(blocks: Val, blkidx: Val, nb: i64, mv_m: Val) -> Val
         ]
     } else {
         vec![blocks, None, rpo_pair]
-    }
-}
-
-/// Runs AIR-H fact propagation over raw block arrays and returns `(blocks . changed-p)`.
-pub fn xa_air_opt_h_facts_core(blocks: Val, blkidx: Val) -> Val {
-    let r = xa_air_opt_h_facts_with_rpo(blocks, blkidx);
-    cons(nth(0, r), nth(1, r))
-}
-
-/// Standalone AIR-H fact-propagation and redundant-check elimination pass on a function.
-pub fn xa_air_opt_h_facts(fn_: Val) -> Val {
-    let r = xa_air_opt_h_facts_core(xa_air_fn_blocks(fn_), xa_air_fn_blkidx(fn_));
-    if tail(r).is_none() {
-        fn_
-    } else {
-        xa_air_opt_rebuild_fn(fn_, head(r))
     }
 }
 
@@ -2171,12 +2122,6 @@ pub fn xa_air_opt_h_cfold(fn_: Val) -> Val {
     } else {
         xa_air_opt_rebuild_fn(fn_, head(r))
     }
-}
-
-/// H-level DCE & unreachable block pruning
-/// Prunes CFG-unreachable blocks and runs reverse-RPO effect-safe DCE on an AIR-H function.
-pub fn xa_air_opt_h_dce(fn_: Val) -> Val {
-    xa_air_opt_dce_fn(xa_air_opt_prune_unreachable(fn_))
 }
 
 /// Bounded Leaf Inliner at AIR-H
@@ -4182,21 +4127,6 @@ pub fn xa_air_opt_h_tc_devirt_fn(fn_: Val, cand_map: Val) -> Val {
     }
 }
 
-/// Devirt every function in the module list before the main inliner runs, preserving list identity when unchanged.
-pub fn xa_air_opt_h_tc_devirt_fns_loop(fns: Val, orig: Val, cand_map: Val, acc: Val, chg: Val) -> Val {
-    if fns.is_none() {
-        if al_truthy(&(chg)) {
-            reverse(acc)
-        } else {
-            orig
-        }
-    } else {
-        let fn_ = head(fns);
-        let nfn = xa_air_opt_h_tc_devirt_fn(fn_, cand_map);
-        xa_air_opt_h_tc_devirt_fns_loop(tail(fns), orig, cand_map, cons(nfn, acc), (if al_truthy(&(chg)) { chg } else { (!(al_eq(nfn, fn_))) }))
-    }
-}
-
 /// At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
 // local
 fn xa_air_opt_h_inline_fold_one(fn_: Val) -> Val {
@@ -4507,15 +4437,6 @@ pub fn xa_air_opt_h_known_clo_targets(funcs: Val, targets: Val) -> Val {
     }
 }
 
-/// Apply static dispatch before inlining so newly direct calls can also be spliced.
-pub fn xa_air_opt_h_known_clo_fns(funcs: Val, targets: Val, acc: Val) -> Val {
-    if funcs.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_h_known_clo_fns(tail(funcs), targets, cons(xa_air_opt_h_known_clo_fn(head(funcs), targets), acc))
-    }
-}
-
 /// Specialize static closures among local AIR-H definitions.
 pub fn xa_air_opt_h_known_clo_local(funcs: Val) -> Val {
     let targets = xa_air_opt_h_known_clo_targets(funcs, HashMap::new());
@@ -4747,20 +4668,6 @@ pub fn xa_air_opt_h_fn_with_literals(fn_: Val, literals: Val) -> Val {
     } else {
         fn_
     }
-}
-
-/// Optimizes an isolated function (after `-O2` SROA) without information about the module's data declarations.
-pub fn xa_air_opt_h_fn(fn_: Val) -> Val {
-    xa_air_opt_h_fn_with_literals(xa_air_opt_sroa_fn(fn_), None)
-}
-
-/// Further AIR-H fact rounds over a CFG that the first round threaded, folded or pruned: a join that lost predecessors
-/// gives its parameters the facts of the remaining edge arguments, so type tests that only now became decidable fold,
-/// and cfold, pruning and DCE drop their dead tag-dispatch blocks (whose header or field loads on a now statically known
-/// kind the AIR verifier rejects). Returns (blocks . changed).
-pub fn xa_air_opt_h_refold(blocks: Val, blkidx: Val) -> Val {
-    let r = xa_air_opt_h_refold_loop(blocks, blkidx, al_wrap((blocks.len() + 2)), None, None, None);
-    cons(nth(0, r), nth(1, r))
 }
 
 /// One refold round (facts, cfold, pruning, DCE), repeated while its cfold turns a `br` into a `jump` (pruning only

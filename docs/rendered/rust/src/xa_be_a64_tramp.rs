@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 49 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 45 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -49,15 +49,6 @@ pub fn xa_be_a64_neon_cat_irs(irs: Val, acc: Val) -> Val {
     } else {
         xa_be_a64_neon_cat_irs(tail(irs), xa_append_fast(acc, head(irs)))
     }
-}
-
-/// Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC).
-pub fn xa_be_a64_emit_c_tramp_core(c_sym: Val, alien_fn: Val, params: Val, ret_ty: Val, lib_p: Val, tgt_desc: Val) -> Val {
-    let lse_p = (
-        (!tgt_desc.is_none()) &&
-        ((xa_tgt_os(tgt_desc) == "darwin") || (xa_tgt_os(tgt_desc) == "ios-sim"))
-    );
-    xa_be_a64_emit_c_tramp_core_lse(c_sym, alien_fn, params, ret_ty, lib_p, tgt_desc, lse_p)
 }
 
 /// Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle.
@@ -123,15 +114,6 @@ pub fn xa_be_a64_emit_callback_tramps_loop(cbs: Val, lib_p: Val, tgt_desc: Val, 
 
 /// Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle.
 pub fn xa_be_a64_emit_callback_tramps_lse(cbs: Val, lib_p: Val, tgt_desc: Val, fn_lbl_map: Val, lse_p: Val) -> Val {
-    xa_be_a64_emit_callback_tramps_loop(cbs, lib_p, tgt_desc, fn_lbl_map, lse_p, None)
-}
-
-/// Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors.
-pub fn xa_be_a64_emit_callback_tramps(cbs: Val, lib_p: Val, tgt_desc: Val, fn_lbl_map: Val) -> Val {
-    let lse_p = (
-        (!tgt_desc.is_none()) &&
-        ((xa_tgt_os(tgt_desc) == "darwin") || (xa_tgt_os(tgt_desc) == "ios-sim"))
-    );
     xa_be_a64_emit_callback_tramps_loop(cbs, lib_p, tgt_desc, fn_lbl_map, lse_p, None)
 }
 
@@ -530,11 +512,6 @@ pub fn xa_be_a64_compile_fns_packed_loop_nhr(funcs: Val, fn_lbl_map: Val, data_m
             xa_be_a64_compile_fns_packed_loop_nhr(tail(funcs), fn_lbl_map, data_map, cmod1, fast_ra_p, check_p, target, sst1, sv_m, nhr)
         }
     }
-}
-
-/// Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory.
-pub fn xa_be_a64_compile_fns_packed_loop(funcs: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, check_p: Val, target: Val, sst: Val) -> Val {
-    xa_be_a64_compile_fns_packed_loop_sv(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sst, None)
 }
 
 /// Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk.
@@ -1493,10 +1470,5 @@ pub fn xa_be_a64_compile_mod_full_opts(air_l_mod: Val, fn_lbl_map: Val, cmod: Va
 /// Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
 pub fn xa_be_a64_compile_mod_opts(air_l_mod: Val, fn_lbl_map: Val, cmod: Val, fast_ra_p: Val, allow_priv_p: Val) -> Val {
     xa_be_a64_compile_mod_full_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allow_priv_p, true, true)
-}
-
-/// Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists.
-pub fn xa_be_a64_compile_mod(air_l_mod: Val, fn_lbl_map: Val, cmod: Val, fast_ra_p: Val) -> Val {
-    xa_be_a64_compile_mod_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, None)
 }
 

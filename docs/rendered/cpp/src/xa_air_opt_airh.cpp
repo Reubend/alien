@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 178 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1147,34 +1147,6 @@ inline std::string al_string_downcase(std::string s) {
       return xa_air_opt_pmap_has_p(shr1_m, xa_air_v_op_arg1(opnd));
     }
   );
-}
-
-/// Intersects two string-keyed maps, retaining only keys present in both with equal values.
-[[nodiscard]] AlVal xa_air_opt_h_inter_sb_loop(auto keys, auto m1, auto m2, auto acc) {
-  if (al_is_null(keys)) {
-    return acc;
-  } else {
-    const auto k = al_head(keys);
-    const auto h1 = xa_sb_get(k, m1);
-    const auto h2 = xa_sb_get(k, m2);
-    if ((!al_is_null(h1)) && (!al_is_null(h2)) && al_equal(al_tail(h1), al_tail(h2))) {
-      return xa_air_opt_h_inter_sb_loop(al_tail(keys), m1, m2, al_put(acc, k, al_tail(h1)));
-    } else {
-      return xa_air_opt_h_inter_sb_loop(al_tail(keys), m1, m2, acc);
-    }
-  }
-}
-
-/// Intersects two metadata maps (cint-m or shr1-m) at a CFG join, bailing out above xa-air-opt-join-limit.
-[[nodiscard]] AlVal xa_air_opt_h_inter_sb(auto m1, auto m2) {
-  if ((al_len(m1) == int64_t{0}) ||
-    (al_len(m2) == int64_t{0}) ||
-    (al_len(m1) > xa_air_opt_join_limit()) ||
-    (al_len(m2) > xa_air_opt_join_limit())) {
-    return AlMap{};
-  } else {
-    return xa_air_opt_h_inter_sb_loop(al_map_keys(m1), m1, m2, AlMap{});
-  }
 }
 
 /// Intersects (cint-m . shr1-m) fixnum-range metadata pairs across all reachable predecessors.
@@ -2576,11 +2548,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Executes AIR-H fact propagation and guard elimination over a block vector and applies deferred substs.
-[[nodiscard]] AlVal xa_air_opt_h_facts_with_rpo(auto blocks, auto blkidx) {
-  return xa_air_opt_h_facts_with_rpo_mv(blocks, blkidx, nullptr);
-}
-
 /// Propagate facts where multiple blocks can contribute incoming facts or exceptional edges.
 // local
 [[nodiscard]] AlVal xa_air_opt_h_facts_multi(auto blocks, auto blkidx, int64_t nb, auto mv_m) {
@@ -2657,22 +2624,6 @@ inline std::string al_string_downcase(std::string s) {
     );
   } else {
     return al_list(blocks, nullptr, rpo_pair);
-  }
-}
-
-/// Runs AIR-H fact propagation over raw block arrays and returns `(blocks . changed-p)`.
-[[nodiscard]] AlVal xa_air_opt_h_facts_core(auto blocks, auto blkidx) {
-  const auto r = xa_air_opt_h_facts_with_rpo(blocks, blkidx);
-  return al_cons(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r));
-}
-
-/// Standalone AIR-H fact-propagation and redundant-check elimination pass on a function.
-[[nodiscard]] AlVal xa_air_opt_h_facts(auto fn) {
-  const auto r = xa_air_opt_h_facts_core(xa_air_fn_blocks(fn), xa_air_fn_blkidx(fn));
-  if (al_is_null(al_tail(r))) {
-    return fn;
-  } else {
-    return xa_air_opt_rebuild_fn(fn, al_head(r));
   }
 }
 
@@ -3196,12 +3147,6 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     return xa_air_opt_rebuild_fn(fn, al_head(r));
   }
-}
-
-/// H-level DCE & unreachable block pruning
-/// Prunes CFG-unreachable blocks and runs reverse-RPO effect-safe DCE on an AIR-H function.
-[[nodiscard]] AlVal xa_air_opt_h_dce(auto fn) {
-  return xa_air_opt_dce_fn(xa_air_opt_prune_unreachable(fn));
 }
 
 /// Bounded Leaf Inliner at AIR-H
@@ -5918,27 +5863,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Devirt every function in the module list before the main inliner runs, preserving list identity when unchanged.
-[[nodiscard]] AlVal xa_air_opt_h_tc_devirt_fns_loop(auto fns, auto orig, auto cand_map, auto acc, auto chg) {
-  if (al_is_null(fns)) {
-    if (al_truthy(chg)) {
-      return al_reverse(acc);
-    } else {
-      return orig;
-    }
-  } else {
-    const auto fn = al_head(fns);
-    const auto nfn = xa_air_opt_h_tc_devirt_fn(fn, cand_map);
-    return xa_air_opt_h_tc_devirt_fns_loop(
-      al_tail(fns),
-      orig,
-      cand_map,
-      al_cons(nfn, acc),
-      al_or(chg, [&]() -> AlVal { return (!(al_eq(nfn, fn))); })
-    );
-  }
-}
-
 /// At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
 // local
 [[nodiscard]] AlVal xa_air_opt_h_inline_fold_one(auto fn) {
@@ -6331,19 +6255,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Apply static dispatch before inlining so newly direct calls can also be spliced.
-[[nodiscard]] AlVal xa_air_opt_h_known_clo_fns(auto funcs, auto targets, auto acc) {
-  if (al_is_null(funcs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_opt_h_known_clo_fns(
-      al_tail(funcs),
-      targets,
-      al_cons(xa_air_opt_h_known_clo_fn(al_head(funcs), targets), acc)
-    );
-  }
-}
-
 /// Specialize static closures among local AIR-H definitions.
 [[nodiscard]] AlVal xa_air_opt_h_known_clo_local(auto funcs) {
   const auto targets = xa_air_opt_h_known_clo_targets(funcs, AlMap{});
@@ -6638,27 +6549,6 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     return fn;
   }
-}
-
-/// Optimizes an isolated function (after `-O2` SROA) without information about the module's data declarations.
-[[nodiscard]] AlVal xa_air_opt_h_fn(auto fn) {
-  return xa_air_opt_h_fn_with_literals(xa_air_opt_sroa_fn(fn), nullptr);
-}
-
-/// Further AIR-H fact rounds over a CFG that the first round threaded, folded or pruned: a join that lost predecessors
-/// gives its parameters the facts of the remaining edge arguments, so type tests that only now became decidable fold,
-/// and cfold, pruning and DCE drop their dead tag-dispatch blocks (whose header or field loads on a now statically known
-/// kind the AIR verifier rejects). Returns (blocks . changed).
-[[nodiscard]] AlVal xa_air_opt_h_refold(auto blocks, auto blkidx) {
-  const auto r = xa_air_opt_h_refold_loop(
-    blocks,
-    blkidx,
-    al_fx_add(al_len(blocks), int64_t{2}),
-    nullptr,
-    nullptr,
-    nullptr
-  );
-  return al_cons(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r));
 }
 
 /// One refold round (facts, cfold, pruning, DCE), repeated while its cfold turns a `br` into a `jump` (pruning only

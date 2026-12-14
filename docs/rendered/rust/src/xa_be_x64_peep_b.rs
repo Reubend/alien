@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 175 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -122,24 +122,6 @@ pub fn xa_be_x64_peep_arm_11_12(ins: Val, op: Val, r1: Val, ref_m: Val, safe_slo
             cons(ins, acc)
         )
     }
-}
-
-/// Backwards-compatible 9-argument entry point for direct selftests and callers without an initial `const-m`.
-pub fn xa_be_x64_peep_run(xs: Val, ref_m: Val, safe_slot_min: Val, has_jtbl_p: Val, copy_m: Val, and_m: Val, slot_m: Val, last_flags: Val, acc: Val) -> Val {
-    xa_be_x64_peep_run_ex(
-        xs,
-        ref_m,
-        safe_slot_min,
-        has_jtbl_p,
-        copy_m,
-        and_m,
-        slot_m,
-        None,
-        last_flags,
-        None,
-        None,
-        acc
-    )
 }
 
 /// Scan all blocks of an AIR function and return `(has-switch-p . has-fp-get-p)` for peephole safety bounds.
@@ -5924,10 +5906,5 @@ pub fn xa_be_x64_st_analyze_x(orig_rev: Val, after_jcc: Val, acc: Val, entry_liv
             }
         }
     }
-}
-
-/// 6-argument Mode 5 analyzer entrypoint (straight-line dead-slot check only).
-pub fn xa_be_x64_st_analyze(orig_rev: Val, after_jcc: Val, acc: Val, entry_live: Val, exit_live: Val, ref_cnt: i64) -> Val {
-    xa_be_x64_st_analyze_x(orig_rev, after_jcc, acc, entry_live, exit_live, ref_cnt, None, None, 0)
 }
 

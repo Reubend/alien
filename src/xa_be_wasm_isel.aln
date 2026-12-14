@@ -1113,14 +1113,6 @@
               (r1 (xa-be-wasm-op vop (xa-be-wasm-mem-vt mty) nil fx (cdr r0) (car r0))))
          (cons (xa-be-wasm-store-ty-o mty (xa-be-wasm-moff off) (car r1)) (cdr r1)))))))
 
-;; Lower l.loadx: (type T) base idx scale off (delegates to outlined `x8`/`x4` stubs when available).
-(def xa-be-wasm-emit-loadx (ins fx mc acc)
-  (xa-be-wasm-emit-loadx-diet ins fx mc acc))
-
-;; Lower l.storex: (type T) base idx scale off val (delegates to outlined `x8`/`x4` stubs when available).
-(def xa-be-wasm-emit-storex (ins fx mc acc)
-  (xa-be-wasm-emit-storex-diet ins fx mc acc))
-
 ;; Lower l.store.wb obj off v: single `rt_rem_slot` call (performs the store and records 2-gen/arena barriers).
 (def xa-be-wasm-emit-store-wb (ins fx mc acc)
   (let* ((args (xa-air-inst-args ins))

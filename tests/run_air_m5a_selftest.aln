@@ -61,7 +61,7 @@
   (let* ((aln (cat w "/" name ".aln"))
          (a64 (cat w "/" name ".a64"))
          (_w (write-file aln body))
-         (res (sh/exec-cmd (list comp "--call" "xa-be-a64-emit-raw-elf" "--aln-file-arg" aln "--out-elf" a64) "")))
+         (res (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-raw-elf" "--aln-file-arg" aln "--out-elf" a64) "")))
     (if (not (fx= (at res 0) 0))
       (progn
         (print (cat "FAIL: xa-be-a64-emit-raw-elf failed for " name " (rc=" (str (at res 0)) "): " (combined-out res)))
@@ -1091,7 +1091,7 @@
   (let* ((aln (cat w "/" name ".aln"))
          (a64 (cat w "/" name ".a64"))
          (_w (write-file aln src))
-         (res (sh/exec-cmd (list comp "--call" "xa-be-a64-emit-air-raw-elf" "--aln-file-arg" aln "--out-elf" a64) "")))
+         (res (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-air-raw-elf" "--aln-file-arg" aln "--out-elf" a64) "")))
     (cond
       ((not (fx= (at res 0) 0))
        (print (cat "FAIL: " name " xa-be-a64-emit-air-raw-elf failed (rc=" (str (at res 0)) "): " (combined-out res)))

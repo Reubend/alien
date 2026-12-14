@@ -191,10 +191,6 @@
     (call "rt_find_export")
     (cmp-ri 0 0))))
 
-;; Default segment B of `xa-air-m4b-tramp-start-prefix-ir` including `m4b_parse_cli_dashdash`.
-(def xa-air-m4b-tramp-start-prefix-ir-b (acc)
-  (xa-air-m4b-tramp-start-prefix-ir-b-opts t t acc))
-
 ;; Call the custom CLI and preserve its exit status, profiling and GC-stat epilogue.
 (def xa-air-m4b-tramp-start-custom-ir (acc)
   (xa-asm acc
@@ -1328,10 +1324,6 @@
     (label ".Lm4b_cclo_go")
     (jmp-r 11)))
 
-;; Segment A of `xa-air-m4b-tramp-clo-ir-opts`: emits `rt_call_clo` plus `rt_tail_guard`.
-(def xa-air-m4b-tramp-clo-ir-opts-a (acc)
-  (xa-air-rt-emit-tail-guard-x64-onto (xa-air-m4b-tramp-clo-ir-core-a acc)))
-
 ;; Segment B of `xa-air-m4b-tramp-clo-ir-opts`: emits `rt_call_clo_vec`.
 (def xa-air-m4b-tramp-clo-ir-opts-b (acc)
   (xa-asm acc
@@ -1410,17 +1402,9 @@
     (pop 5)
     (ret)))
 
-;; Emit default SysV M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` trampolines.
-(def xa-air-m4b-tramp-clo-ir (acc)
-  (xa-air-m4b-tramp-clo-ir-opts acc nil))
-
 ;; Emit M4b structured unwind and error-trapping trampolines: `rt_catch_barrier`, `rt_unwind_return`, and `rt_b_xa_try`.
 (def xa-air-m4b-tramp-try-unwind-ir (acc)
   (xa-air-m4b-tramp-try-unwind-ir-opts acc nil))
-
-;; Argument-order adapter of xa-air-m4b-tramp-try-unwind-ir-opts for `->>` pipelines.
-(def xa-air-m4b-tramp-try-unwind-ir-opts-acc (ffi-p acc)
-  (xa-air-m4b-tramp-try-unwind-ir-opts acc ffi-p))
 
 ;; Emit the M4b unwind and try trampolines. ffi-p (relocatable objects with C FFI or --lib) also saves TC[70064]
 ;; (ffi-cleanup-top) at try entry and, when the try catches a trap, unwinds the c-str buffers marshaled inside the
@@ -2250,10 +2234,6 @@
     (label ".Lm4b_shani_ret")
     (ret)))
 
-;; Emit M4b x86-64 CRC32C and SHA-NI trampolines together (kept for callers that need both).
-(def xa-air-m4b-tramp-shani-ir (acc)
-  (xa-air-m4b-tramp-shani-only-ir (xa-rt-crc32c-hw-onto acc)))
-
 ;; Emit only `rt_clone_thread` (Linux `clone`), omitting `rt_sb_longjmp` and `rt_jit_invoke_tramp`.
 (def xa-air-m4b-tramp-clone-only-ir (acc)
   (xa-asm acc
@@ -2656,12 +2636,6 @@
         t
         (xa-rt-ffi-bmi2-needed-p-fns (cdr fns))))))
 
-;; Append the x86-64 BMI2 LEB128/ZigZag hardware leaf suite onto `base` if `rt-mod` includes any LEB128 core routine.
-(def xa-rt-ffi-bmi2-maybe-append (base rt-mod)
-  (if (xa-rt-ffi-bmi2-needed-p-fns (xa-air-mod-funcs rt-mod))
-    (xa-append-fast base (xa-rt-ffi-bmi2-x64-ir))
-    base))
-
 ;; Emit the x86-64 BMI1/BMI2 LEB128/ZigZag hardware leaf suite as an xa-asm IR list.
 (def xa-rt-ffi-bmi2-x64-ir ()
   (reverse
@@ -2715,25 +2689,6 @@
       (mov-ri 0 1)
       (mov-ripr "rt_has_f16c" 0)
       (label ".Lm4b_cpu_chk_avx2"))))
-
-;; Env key that the emitted `rt_ffi_bmi2_probe` IR stores at `[rsp+0..)` before scanning envp, rebuilt from each
-;; `mov-ri rax, imm` and the contiguous 4- or 1-byte rax store after it (self-test guard), or nil when not contiguous.
-(def xa-rt-bmi2-probe-key (ir imm acc n)
-  (if (null ir)
-    nil
-    (let* ((ins (car ir))
-           (op (car ins)))
-      (cond
-        ((and (fx= op 0) (equal (nth 1 ins) ".Lbmi2_env_lp")) (bytes-concat (reverse acc)))
-        ((and (fx= op 4) (fx= (nth 1 ins) 0)) (xa-rt-bmi2-probe-key (cdr ir) (nth 2 ins) acc n))
-        ((and (fx= op 136) (fx= (nth 1 ins) 4) (fx= (nth 2 ins) n) (fx= (nth 3 ins) 0))
-         (xa-rt-bmi2-probe-key (cdr ir) imm
-           (cons (bytes-byte (fxand (fxshr imm 24) 255)) (cons (bytes-byte (fxand (fxshr imm 16) 255))
-             (cons (bytes-byte (fxand (fxshr imm 8) 255)) (cons (bytes-byte (fxand imm 255)) acc))))
-           (fx+ n 4)))
-        ((and (fx= op 39) (fx= (nth 1 ins) 4) (fx= (nth 2 ins) n) (fx= (nth 3 ins) 0))
-         (xa-rt-bmi2-probe-key (cdr ir) imm (cons (bytes-byte (fxand imm 255)) acc) (fx+ n 1)))
-        (t (xa-rt-bmi2-probe-key (cdr ir) imm acc n))))))
 
 ;;; ============================================================================
 ;;; Zero-Copy Borrowed c-str Leaf Trampoline Wrapper Emitter (x86-64 Linux --lib)

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 190 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 185 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -54,11 +54,6 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Keep the scaffolding readiness query until all SIMD128 lowering has moved to this shard. */
-function xaBeWasmVecReadyP() {
-  return null;
-}
 
 /** Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation. */
 // local
@@ -272,90 +267,6 @@ function xaBeWasmEmitVsdot(ins, fx, mc, acc) {
     const od = xaBeWasmSdotShufLocals(tv0, tv1, [4n, 5n, 6n, 7n, 12n, 13n, 14n, 15n, 20n, 21n, 22n, 23n, 28n, 29n, 30n, 31n], ev);
     return cons(xaBeWasmSet(d0, 123n, fx, xaObjWasmSimd(174n, xaObjWasmSimd(174n, od))), tail(r0));
   }
-}
-
-/** Lower one zero-argument AIR-L SIMD test body with the ordinary function encoder and memory-check stub. */
-function xaBeWasmSdotFixtureBytes(src) {
-  const parsed = xaAirParseStr(src);
-  const m = (al_truthy(xaAirErrP(parsed)) ? (() => { throw new Error(tail(parsed)); })() : tail(parsed));
-  const ok = xaAirVerifyModOpts(m, true);
-  const fns = (
-    al_truthy(head(ok))
-      ? xaAirModFuncs(m)
-      : (() => { throw new Error(xaAirDrvJoinErrs(nth(1n, ok), "")); })()
-  );
-  const infos = mapPut(mapPut(mapPut(new Map(), "rt_wasm_oob_trap", [0n]), "rt_wasm_stack_trap", [0n]), "__wasm_chk16_off", [2n]);
-  const mc = mapPut(mapPut(new Map(), "nogc", new Map()), "fns", infos);
-  const chk = nth(1n, xaBeWasmStubBody("__wasm_chk16_off", mc));
-  return xaObjWasmEmit(
-    [
-      cons(sym("types"), [[null, [126n]], [null, null], [[126n, 126n], [127n]]]),
-      cons(sym("imports"), [["host", "trap", 1n], ["host", "unused", 1n]]),
-      cons(sym("funcs"), [[2n, null, reverse(chk)], xaBeWasmSimdFn(head(fns), 0n, 0n, mc)]),
-      cons(sym("memory"), [19n, 19n]),
-      cons(sym("globals"), xaBeWasmGlobals(1245184n, 0n, 0n, mc)),
-      cons(sym("exports"), [["check", 0n, 3n], ["memory", 2n, 0n]])
-    ]
-  );
-}
-
-/** Use the production shaker and emitter for raw SIMD tests that require exact runtime fallbacks. */
-// local
-/** @caps (!io !fs-ro !exec !try !jit) */
-function xaBeWasmFpxFixtureBytes(src) {
-  const parsed = xaAirParseStr(src);
-  const raw = (al_truthy(xaAirErrP(parsed)) ? (() => { throw new Error(tail(parsed)); })() : tail(parsed));
-  const verified = xaAirM4bRequireVerified(xaAirVerifyModOpts(raw, true));
-  const td = xaTgtLookup("wasm32-unknown-unknown");
-  const p = xaObjPrepLmod(
-    [
-      [sym("extern-c"), sym("dummy"), "dummy", null, sym("->"), sym("i64")],
-      [sym("def"), sym("noop"), null, sym("!ffi"), [sym("dummy")]]
-    ],
-    td,
-    null,
-    "",
-    null,
-    null,
-    "all",
-    true,
-    null,
-    null,
-    null,
-    null
-  );
-  const prepared = nth(1n, p);
-  const m = xaAirMkMod(
-    "fixture",
-    xaAirModData(prepared),
-    xaAppendFast(xaAirModFuncs(raw), xaAirModFuncs(prepared)),
-    cons("privileged", xaAirModAttrs(prepared))
-  );
-  return xaBeWasmCompileMod(
-    nth(0n, p),
-    m,
-    nth(2n, p),
-    nth(3n, p),
-    nth(4n, p),
-    null,
-    "",
-    null,
-    nth(6n, p),
-    td,
-    65536n
-  );
-}
-
-/** Write the signed-dot encoding fixture or a full-runtime FP regression fixture. */
-/** @caps (!io !fs !exec !try !jit) */
-function xaBeWasmSdotFixtureCli() {
-  const args = xaObjCliAfterDd(sysArgv());
-  const src = readFile(head(args));
-  xaObjWriteFile(
-    nth(1n, args),
-    (al_truthy(nth(2n, args)) ? xaBeWasmFpxFixtureBytes(src) : xaBeWasmSdotFixtureBytes(src))
-  );
-  return 0n;
 }
 
 /**
@@ -3820,9 +3731,11 @@ function xaBeWasmFoldMul2k1Fn(fn) {
     const n = al_len(insts);
     const uc = tail(xaBeLeafUtScanInsts(insts, 0n, n, new Map(), new Map()));
     const ni = xaAirListToVec(xaBeWasmFoldMul2k1Insts(insts, 0n, n, new Map(), uc, null));
-    const nblk = xaAirMkBlk(0n, xaAirBlkName(blk), xaAirBlkParams(blk), ni, xaAirBlkTerm(blk), xaAirBlkAttrs(blk));
-    const nblks = xaAirListToVec([nblk]);
-    return xaAirOptDceFn(xaAirOptRebuildFn(fn, nblks));
+    const __th_1 = xaAirMkBlk(0n, xaAirBlkName(blk), xaAirBlkParams(blk), ni, xaAirBlkTerm(blk), xaAirBlkAttrs(blk));
+    const __th_2 = [__th_1];
+    const __th_3 = xaAirListToVec(__th_2);
+    const __th_4 = xaAirOptRebuildFn(fn, __th_3);
+    return xaAirOptDceFn(__th_4);
   }
 }
 
@@ -4093,12 +4006,6 @@ function xaBeWasmLeafI64OrK(ps, i, seen, kloc, acc) {
       return xaBeWasmLeafI64OrK(tail(ps), al_wrap((i + 1n)), seen, kloc, acc);
     }
   }
-}
-
-/** Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params onto `acc`; returns `(cons has-chk acc)`. */
-// local
-function xaBeWasmLeafI64Or(ps, i, seen, acc) {
-  return xaBeWasmLeafI64OrK(ps, i, seen, -1n, acc);
 }
 
 // local

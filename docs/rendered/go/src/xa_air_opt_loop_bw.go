@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 236 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 218 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2225,7 +2225,15 @@ func xaAirOptBwGBound(s any, h int64, cx any, gname any, acc any) any {
 			nil,
 			nil,
 		)
-		op2 := func() any { if (alEq(lk, true) || alEq(lk, alSym("ts"))) { return "l.shl" }; return func() any { if numberp(lk) { return "l.sub" }; return nil }() }()
+		op2 := func() any {
+			if (alEq(lk, true) || alEq(lk, alSym("ts"))) {
+				return "l.shl"
+			} else if numberp(lk) {
+				return "l.sub"
+			} else {
+				return nil
+			}
+		}()
 		if (op2 == nil) {
 			return alCons(alCons(ld, acc), []any{alSym("var"), gname})
 		} else {
@@ -2819,249 +2827,6 @@ func xaAirOptBwFn(fn any) any {
 		} else {
 			return xaAirOptBwTidy(r)
 		}
-	}
-}
-
-// Rebase arm `name` of a tagged f64 read at index word `w` against count `n`, entering `ld` (or the shared trap).
-func xaAirOptBwStRb(name any, w any, ld any) any {
-	return alCat("    (block ", name, " () (attrs cold)\n", "      (= (", name, "r i64) (l.sar ", w, " (i 3)))\n      (= (", name, "s i64) (l.add ", name, "r n))\n", "      (= (", name, "k b1) (l.ult ", name, "s n))\n      (= (", name, "o i64) (l.shl ", name, "s (i 3)))\n", "      (br ", name, "k (", ld, " ", name, "o) oob))\n")
-}
-
-// Read of lane word `w` of `v` in block `blk`: its check `cname`, then the load block `ld` (parameter `p`) holding `x`.
-func xaAirOptBwStRd(blk any, w any, cname any, ld any, p any, x any, body any) any {
-	return alCat("      (= (", cname, " b1) (l.ult ", w, " l))\n      (br ", cname, " (", ld, " ", w, ") ", blk, "rb))\n", xaAirOptBwStRb(alCat(blk, "rb"), w, ld), "    (block ", ld, " ((", p, " i64))\n      (= (", x, " f64) (l.loadx (type f64) v ", p, " (i 1) (i 11)))\n", body)
-}
-
-// Header and entry block of window fixture `name`: f64 vector `v`, fixnum base `b`, its word `w`, the count `n` and
-// the tagged bound `l`.
-func xaAirOptBwStHd(name any) any {
-	return alCat("  (func ", name, " ((v val ((kind f64-vec))) (b val (fix))) -> (f64)\n", "    (attrs (effects read trap noreturn) loop-opt)\n", "    (block entry ((v val ((kind f64-vec))) (b val (fix)))\n", "      (= (w i64) (l.val.bits b))\n      (= (n i64) (l.load (type i64) v (i 3)))\n", "      (= (l i64) (l.shl n (i 3)))\n")
-}
-
-// Window fixtures: `bw_xyz` reads lanes b, b+1, b+2 (versioned: two hot checks), `bw_two` lanes b, b+1 (kept: no
-// compare to save), `bw_desc` lanes b+2, b+1, b (versioned with a sign test), and `bw_join` lanes b, b+1, b+2 whose
-// middle read has a slow arm joining after the window, so the merge point must move past that join.
-func xaAirOptBwStSrc() any {
-	tl := "    (block oob () (attrs cold)\n      (trap (sym bounds))))\n"
-	return alCat(xaAirOptBwStHd("bw_xyz"), xaAirOptBwStRd("entry", "w", "c0", "ld0", "p0", "x0", "      (= (w1 i64) (l.add w (i 8)))\n"), xaAirOptBwStRd("ld0", "w1", "c1", "ld1", "p1", "x1", "      (= (w2 i64) (l.add w (i 16)))\n"), xaAirOptBwStRd(
-		"ld1",
-		"w2",
-		"c2",
-		"ld2",
-		"p2",
-		"x2",
-		"      (= (t0 f64) (l.fadd x1 x2))\n      (= (t1 f64) (l.fadd x0 t0))\n      (ret t1))\n",
-	), tl, xaAirOptBwStHd("bw_two"), xaAirOptBwStRd("entry", "w", "c0", "ld0", "p0", "x0", "      (= (w1 i64) (l.add w (i 8)))\n"), xaAirOptBwStRd(
-		"ld0",
-		"w1",
-		"c1",
-		"ld1",
-		"p1",
-		"x1",
-		"      (= (t1 f64) (l.fadd x0 x1))\n      (ret t1))\n",
-	), tl, xaAirOptBwStHd("bw_desc"), "      (= (w2 i64) (l.add w (i 16)))\n", xaAirOptBwStRd("entry", "w2", "c2", "ld2", "p2", "x2", "      (= (w1 i64) (l.add w (i 8)))\n"), xaAirOptBwStRd("ld2", "w1", "c1", "ld1", "p1", "x1", ""), xaAirOptBwStRd(
-		"ld1",
-		"w",
-		"c0",
-		"ld0",
-		"p0",
-		"x0",
-		"      (= (t0 f64) (l.fadd x1 x2))\n      (= (t1 f64) (l.fadd x0 t0))\n      (ret t1))\n",
-	), tl, xaAirOptBwStHd("bw_join"), xaAirOptBwStRd("entry", "w", "c0", "ld0", "p0", "x0", "      (= (w1 i64) (l.add w (i 8)))\n"), "      (= (c1 b1) (l.ult w1 l))\n      (br c1 (ld1 w1) sl1))\n", "    (block sl1 () (attrs cold)\n      (= (z f64) (l.bitcast (type f64) (i 0)))\n      (jump jn z))\n", "    (block ld1 ((p1 i64))\n      (= (x1 f64) (l.loadx (type f64) v p1 (i 1) (i 11)))\n      (= (w2 i64) (l.add w (i 16)))\n", xaAirOptBwStRd(
-		"ld1",
-		"w2",
-		"c2",
-		"ld2",
-		"p2",
-		"x2",
-		"      (= (t0 f64) (l.fadd x1 x2))\n      (jump jn t0))\n",
-	), "    (block jn ((y f64))\n      (= (t1 f64) (l.fadd x0 y))\n      (ret t1))\n", tl)
-}
-
-// Soundness fixtures, three-lane windows: `bw_rv` over a value with only a `(kind vec)` fact (a raw struct has no
-// length at +3), `bw_ft` whose first word is the `l.val.bits` of an `l.fix.word` without `tag0` (`and -8`, so not
-// the raw word `r` the other lanes add to) and `bw_ft0` the same with `tag0`, and `bw_pb` taking the bits of a value
-// that may be a pointer through two `l.val.bits` (a moving GC may change them in between, so no shared root).
-func xaAirOptBwStSrc2() any {
-	tl := "    (block oob () (attrs cold)\n      (trap (sym bounds))))\n"
-	nl := "      (= (n i64) (l.load (type i64) v (i 3)))\n      (= (l i64) (l.shl n (i 3)))\n"
-	return alCat(xaAirOptBwStFhd("bw_rv", "(v val ((kind vec))) (b val (fix))"), "      (= (w i64) (l.val.bits b))\n", nl, xaAirOptBwStLanes("w", "w"), tl, xaAirOptBwStFhd("bw_ft", "(v val ((kind f64-vec))) (r i64)"), "      (= (f val) (l.fix.word r))\n      (= (u i64) (l.val.bits f))\n", nl, xaAirOptBwStLanes("u", "r"), tl, xaAirOptBwStFhd("bw_ft0", "(v val ((kind f64-vec))) (r i64)"), "      (= (f val) (l.fix.word r) (attr tag0 t))\n      (= (u i64) (l.val.bits f))\n", nl, xaAirOptBwStLanes("u", "r"), tl, xaAirOptBwStFhd("bw_pb", "(v val ((kind f64-vec))) (q val)"), "      (= (u i64) (l.val.bits q))\n      (= (r i64) (l.val.bits q))\n", nl, xaAirOptBwStLanes("u", "r"), tl)
-}
-
-// Header and entry block line of fixture `name` with parameters `ps`.
-func xaAirOptBwStFhd(name any, ps any) any {
-	return alCat("  (func ", name, " (", ps, ") -> (f64)\n    (attrs (effects read trap noreturn) loop-opt)\n    (block entry (", ps, ")\n")
-}
-
-// Fixture `bw_ent` (Opus R113): the entry block is the header of a self-tail loop whose back edge passes `v` for `u`,
-// so `u` holds the caller's vector on the first trip. Lanes b and b+1 of `v` and lane b+2 of `u` must not form one
-// window, whose guard would test b+2 against `v`'s count and drop `u`'s own check.
-func xaAirOptBwStSrc3() any {
-	return alCat("  (func bw_ent ((v val ((kind f64-vec))) (u val ((kind f64-vec))) (b val (fix))) -> (f64)\n", "    (attrs (effects read trap div noreturn) loop-opt)\n", "    (block entry ((v val ((kind f64-vec))) (u val ((kind f64-vec))) (b val (fix)))\n", "      (= (w i64) (l.val.bits b))\n      (= (n i64) (l.load (type i64) v (i 3)))\n      (= (l i64) (l.shl n (i 3)))\n", xaAirOptBwStRd("entry", "w", "c0", "ld0", "p0", "x0", "      (= (w1 i64) (l.add w (i 8)))\n"), xaAirOptBwStRd("ld0", "w1", "c1", "ld1", "p1", "x1", "      (= (w2 i64) (l.add w (i 16)))\n"), "      (= (m i64) (l.load (type i64) u (i 3)))\n      (= (k i64) (l.shl m (i 3)))\n", "      (= (c2 b1) (l.ult w2 k))\n      (br c2 (ld2 w2) urb))\n", "    (block urb () (attrs cold)\n      (= (urbr i64) (l.sar w2 (i 3)))\n      (= (urbs i64) (l.add urbr m))\n", "      (= (urbk b1) (l.ult urbs m))\n      (= (urbo i64) (l.shl urbs (i 3)))\n      (br urbk (ld2 urbo) oob))\n", "    (block ld2 ((p2 i64))\n      (= (x2 f64) (l.loadx (type f64) u p2 (i 1) (i 11)))\n", "      (= (t0 f64) (l.fadd x1 x2))\n      (= (t1 f64) (l.fadd x0 t0))\n      (= (c3 b1) (l.lt w (i 0)))\n", "      (br c3 back done))\n    (block back ()\n      (jump entry v v b))\n    (block done ()\n      (ret t1))\n", "    (block oob () (attrs cold)\n      (trap (sym bounds))))\n")
-}
-
-// Diamond string float load steps `i`..7 at constant offsets 1+8*i (cold arms join with no shared trap block).
-func xaAirOptBwStAbsRds(i int64, acc any) any {
-	if (i >= 8) {
-		return acc
-	} else {
-		k := alStr(i)
-		return xaAirOptBwStAbsRds(
-			alWrap((i + 1)),
-			alCat(acc, "      (= (c", k, " b1) (l.ult (i ", alStr(alWrap((1 + alWrap((i * 8))))), ") n))\n", "      (br c", k, " ld", k, " sl", k, "))\n", "    (block ld", k, " ()\n      (= (x", k, " f64) (l.load (type f64) s (i ", alStr(alWrap((15 + alWrap((i * 8))))), ")))\n      (jump jn", k, " x", k, "))\n", "    (block sl", k, " () (attrs cold)\n      (= (z", k, " f64) (l.bitcast (type f64) (i 0)))\n      (jump jn", k, " z", k, "))\n", "    (block jn", k, " ((v", k, " f64))\n"),
-		)
-	}
-}
-
-// Fixture `bw_abs`: 8 diamond string float loads with no shared trap block before a branch into an absorbed return
-// block reading 7 live-out f64 values; `m = ld7` is the recheck fallback once `jn7` and `done` fail f64 crowding, so
-// `same-rset` must keep the absorbed block in `rl` for `zcheck-blks` to reject it before `jn0` versions the tail.
-func xaAirOptBwStSrc4() any {
-	return alCat("  (func bw_abs ((s val ((kind string)))) -> (f64)\n", "    (attrs (effects read) loop-opt)\n", "    (block entry ((s val ((kind string))))\n      (= (n i64) (l.load (type i64) s (i 6)))\n", xaAirOptBwStAbsRds(0, ""), "      (= (eq7 b1) (l.fcmp (sym oeq) v7 v7))\n      (br eq7 (done v7) alt))\n", "    (block alt ()\n      (= (za f64) (l.bitcast (type f64) (i 0)))\n      (jump done za))\n", "    (block done ((vy f64))\n", "      (= (s0 f64) (l.fadd v0 v1))\n      (= (s1 f64) (l.fadd s0 v2))\n      (= (s2 f64) (l.fadd s1 v3))\n", "      (= (s3 f64) (l.fadd s2 v4))\n      (= (s4 f64) (l.fadd s3 v5))\n      (= (s5 f64) (l.fadd s4 v6))\n", "      (= (s6 f64) (l.fadd s5 vy))\n      (ret s6)))\n")
-}
-
-// Blocks reading lane words `w0`, `w`+8 and `w`+16 of `v` from the entry block on and returning their sum.
-func xaAirOptBwStLanes(w0 any, w any) any {
-	return alCat(xaAirOptBwStRd(
-		"entry",
-		w0,
-		"c0",
-		"ld0",
-		"p0",
-		"x0",
-		alCat("      (= (w1 i64) (l.add ", w, " (i 8)))\n"),
-	), xaAirOptBwStRd(
-		"ld0",
-		"w1",
-		"c1",
-		"ld1",
-		"p1",
-		"x1",
-		alCat("      (= (w2 i64) (l.add ", w, " (i 16)))\n"),
-	), xaAirOptBwStRd(
-		"ld1",
-		"w2",
-		"c2",
-		"ld2",
-		"p2",
-		"x2",
-		"      (= (t0 f64) (l.fadd x1 x2))\n      (= (t1 f64) (l.fadd x0 t0))\n      (ret t1))\n",
-	))
-}
-
-// Unit checks: names holding the old separator spell distinct keys, a `(bits x)` root differs from an SSA name
-// spelled as its printed form, a merge parameter drops a `len-of` fact naming a region value that is no live-out, and
-// a `len-of` fact operand (`imm-fact`) counts as a use and is renamed.
-func xaAirOptBwStUnits() any {
-	s1 := []any{0, "c", nil, nil, "a|wt", alSym("w"), true, "b", 0, "l"}
-	s2 := []any{0, "c", nil, nil, "a", alSym("w"), true, "wt|b", 0, "l"}
-	s3 := []any{0, "c", nil, nil, "a", alSym("w"), true, []any{alSym("bits"), "x"}, 0, "l"}
-	s4 := []any{0, "c", nil, nil, "a", alSym("w"), true, alStr([]any{alSym("bits"), "x"}), 0, "l"}
-	dm := alPut(alPut(map[any]any{}, "x", true), "y", true)
-	mren := alPut(map[any]any{}, "y", []any{alSym("var"), "mpy"})
-	return []any{
-		xaAirOptLicmStCheck((!(alEqual(xaAirOptBwKey(s1), xaAirOptBwKey(s2)))), "bw-key-injective"),
-		xaAirOptLicmStCheck((!(alEqual(xaAirOptBwKey(s3), xaAirOptBwKey(s4)))), "bw-key-bits-root"),
-		xaAirOptLicmStCheck((!(alEqual(xaAirOptBwSkey(s3), xaAirOptBwSkey(s4)))), "bw-skey-bits-root"),
-		xaAirOptLicmStCheck(
-			alEqual(xaAirOptBwMergeFacts(
-				[]any{[]any{"len-of", "x"}, []any{"len-of", "y"}, []any{"len-of", "z"}},
-				mren,
-				dm,
-				nil,
-			), []any{[]any{"len-of", "y"}, []any{"len-of", "z"}}),
-			"bw-merge-drops-region-len-of",
-		),
-		xaAirOptLicmStCheck(
-			alEqual(xaAirOptBwOpUses([]any{alSym("imm-fact"), []any{"len-of", "x"}}, dm, nil), []any{"x"}),
-			"bw-imm-fact-use",
-		),
-		xaAirOptLicmStCheck(
-			alEqual(xaAirOptBwRenOp([]any{alSym("imm-fact"), []any{"len-of", "y"}}, mren, map[any]any{}), []any{alSym("imm-fact"), []any{"len-of", "mpy"}}),
-			"bw-imm-fact-ren",
-		),
-	}
-}
-
-// Count of `op` instructions in the non-cold blocks of function `fname` of module `m`, or -1 when it is missing.
-func xaAirOptBwStHot(m any, fname any, op any) any {
-	fn := xaAirOptLicmStFindFn(m, fname)
-	if (fn == nil) {
-		return -1
-	} else {
-		return xaAirOptBwStHotBlks(xaAirFnBlocks(fn), 0, op, 0)
-	}
-}
-
-// Loop of xa-air-opt-bw-st-hot over the blocks from `b`.
-func xaAirOptBwStHotBlks(blocks []any, b int64, op any, acc int64) any {
-	if (b >= alLen(blocks)) {
-		return acc
-	} else {
-		blk := alVecRef(blocks, b)
-		return xaAirOptBwStHotBlks(
-			blocks,
-			alWrap((b + 1)),
-			op,
-			func() any { if alTruthy(xaAirOptLicmTagP(xaAirBlkAttrs(blk), "cold")) { return acc }; return xaAirOptLoopStNopInsts(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), op, acc) }(),
-		)
-	}
-}
-
-// Module `m` with xa-air-opt-bw-fn applied to every function.
-func xaAirOptBwStMod(m any) any {
-	return xaAirMkMod(
-		xaAirModName(m),
-		xaAirModData(m),
-		xaAirOptBwStFns(xaAirModFuncs(m), nil),
-		xaAirModAttrs(m),
-	)
-}
-
-// xa-air-opt-bw-fn over the functions `fns`.
-func xaAirOptBwStFns(fns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptBwStFns(alTail(fns), alCons(xaAirOptBwFn(alHead(fns)), acc))
-	}
-}
-
-// Window self-test (part of xa-air-opt-lv-selftest): the fixtures verify before and after the pass, three reads keep
-// two hot checks (the head's and one guard), two reads stay as they were, a descending window adds a sign test, a
-// window whose slow arm joins later still verifies, the soundness fixtures (xa-air-opt-bw-st-src2) keep all three
-// checks but `bw_ft0`, `bw_ent` keeps all three (xa-air-opt-bw-st-src3), `bw_abs` rejects the invalid absorbed-exit
-// fallback and versions its 7-load tail to 3 hot checks (xa-air-opt-bw-st-src4), and the unit checks hold
-// (xa-air-opt-bw-st-units). Returns the failing check names.
-func xaAirOptBwSelftest() any {
-	pr := xaAirParseStr(alCat("(air-module bw_st (attrs privileged)\n", xaAirOptBwStSrc(), xaAirOptBwStSrc2(), xaAirOptBwStSrc3(), xaAirOptBwStSrc4(), ")\n"))
-	if alTruthy(xaAirErrP(pr)) {
-		return []any{alCat("bw-parse: ", alStr(alTail(pr)))}
-	} else {
-		m := xaAirOptBwStMod(alTail(pr))
-		return xaAirOptLicmStFails(
-			[]any{
-				xaAirOptLicmStCheck(
-					(!(alHead(xaAirVerifyModOpts(alTail(pr), true)) == nil)),
-					"bw-fixture-verify",
-				),
-				xaAirOptLicmStCheck((!(alHead(xaAirVerifyModOpts(m, true)) == nil)), "bw-out-verify"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(alTail(pr), "bw_xyz", "l.ult") == 3), "bw-xyz-before"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_xyz", "l.ult") == 2), "bw-xyz-two-hot-checks"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_two", "l.ult") == 2), "bw-two-kept"),
-				xaAirOptLicmStCheck((xaAirOptLoopStN(m, "bw_two", "l.ult") == 4), "bw-two-unversioned"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_desc", "l.ult") == 1), "bw-desc-one-ult"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_desc", "l.ge") == 1), "bw-desc-sign"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_join", "l.ult") == 2), "bw-join-versioned"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_rv", "l.ult") == 3), "bw-rv-kind-vec-kept"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_ft", "l.ult") == 3), "bw-ft-untagged-kept"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_ft0", "l.ult") == 2), "bw-ft0-tag0-versioned"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_pb", "l.ult") == 3), "bw-pb-pointer-bits-kept"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_ent", "l.ult") == 3), "bw-ent-entry-param-own-root"),
-				xaAirOptLicmStCheck((xaAirOptBwStHot(m, "bw_abs", "l.ult") == 3), "bw-abs-safe-tail-versioned"),
-			},
-			xaAirOptLicmStFails(xaAirOptBwStUnits(), nil),
-		)
 	}
 }
 
@@ -4043,53 +3808,6 @@ func xaAirOptLUnrollScanFn(fn any) any {
 		} else {
 			return xaAirOptSuApply(fn, plan, idom)
 		}
-	}
-}
-
-// Fixtures for scan-loop unrolling soundness & edge cases (name collision `g`/`ge`, 2x fallback, inverted `l.gt`, `l.alloca` reject).
-// local
-func xaAirOptSuStSrc() any {
-	return alCat("(air-module su_st (attrs privileged)\n", "  (func su_name_clash ((b i64)) -> (i64) (attrs (effects read div) noguard no-tc)\n", "    (block entry ((b i64)) (= (p ptr) (l.i64.to.ptr b)) (jump (hdr (i 0))))\n", "    (block hdr ((iv i64)) (attrs loop-header) (= (c b1) (l.le iv (i 256))) (br c body (dn (i -1))))\n", "    (block body () (= (g i64) (l.load (type i64) p iv)) (= (ge i64) (l.add g (i 1)))\n", "      (= (z b1) (l.eq ge (i 1))) (br z lat hit))\n", "    (block lat () (= (iv2 i64) (l.add iv (i 16))) (jump (hdr iv2)))\n", "    (block hit () (= (r1 i64) (l.add iv (i 1))) (jump (dn r1)))\n", "    (block dn ((r i64)) (ret r)))\n", "  (func su_u2_fb ((b i64)) -> (i64) (attrs (effects read div) noguard no-tc)\n", "    (block entry ((b i64)) (= (p ptr) (l.i64.to.ptr b)) (jump (hdr (i 0))))\n", "    (block hdr ((iv i64)) (attrs loop-header) (= (c b1) (l.le iv (i 320))) (br c body (dn (i -1))))\n", "    (block body () (= (q ptr) (l.ptr.add p iv)) (= (w i64) (l.load (type i64) q (i 24)))\n", "      (= (z b1) (l.eq w (i 0))) (br z lat hit))\n", "    (block lat () (= (iv2 i64) (l.add iv (i 40))) (jump (hdr iv2)))\n", "    (block hit () (= (r1 i64) (l.add iv (i 1))) (jump (dn r1)))\n", "    (block dn ((r i64)) (ret r)))\n", "  (func su_inv_gt ((b i64) (init i64)) -> (i64) (attrs (effects read div) noguard no-tc)\n", "    (block entry ((b i64) (init i64)) (= (p ptr) (l.i64.to.ptr b)) (jump (hdr init)))\n", "    (block hdr ((iv i64)) (attrs loop-header) (= (c b1) (l.gt iv (i 256))) (br c (dn (i -1)) body))\n", "    (block body () (= (w i64) (l.load (type i64) p iv)) (= (z b1) (l.eq w (i 0))) (br z lat hit))\n", "    (block lat () (= (iv2 i64) (l.add iv (i 16))) (jump (hdr iv2)))\n", "    (block hit () (= (r1 i64) (l.add iv (i 1))) (jump (dn r1)))\n", "    (block dn ((r i64)) (ret r)))\n", "  (func su_alloca_keep ((b i64)) -> (i64) (attrs (effects read div) noguard no-tc)\n", "    (block entry ((b i64)) (= (p ptr) (l.i64.to.ptr b)) (jump (hdr (i 0))))\n", "    (block hdr ((iv i64)) (attrs loop-header) (= (c b1) (l.le iv (i 256))) (br c body (dn (i -1))))\n", "    (block body () (= (sp ptr) (l.alloca (i 8))) (= (w i64) (l.load (type i64) p iv))\n", "      (= (pi i64) (l.ptr.to.i64 sp)) (= (o i64) (l.and w pi)) (= (z b1) (l.eq o (i 0))) (br z lat hit))\n", "    (block lat () (= (iv2 i64) (l.add iv (i 16))) (jump (hdr iv2)))\n", "    (block hit () (= (r1 i64) (l.add iv (i 1))) (jump (dn r1)))\n", "    (block dn ((r i64)) (ret r))))\n")
-}
-
-// Unit & IR checks for scan-loop unrolling (body var `g`/`ge` hygiene, 2x fallback, inverted `l.gt`, `l.alloca` reject).
-func xaAirOptSuSelftest() any {
-	pr := xaAirParseStr(xaAirOptSuStSrc())
-	if alTruthy(xaAirErrP(pr)) {
-		return []any{alCat("su-parse: ", alStr(alTail(pr)))}
-	} else {
-		m0 := alTail(pr)
-		v0 := xaAirVerifyModOpts(m0, true)
-		lo := xaAirOptLMod(m0)
-		m := func() any { if alTruthy(xaAirErrP(lo)) { return nil }; return alTail(lo) }()
-		v1 := func() any { if (m == nil) { return []any{nil, nil} }; return xaAirVerifyModOpts(m, true) }()
-		fCl := func() any { if (m == nil) { return nil }; return xaAirOptLicmStFindFn(m, "su_name_clash") }()
-		fU2 := func() any { if (m == nil) { return nil }; return xaAirOptLicmStFindFn(m, "su_u2_fb") }()
-		fInv := func() any { if (m == nil) { return nil }; return xaAirOptLicmStFindFn(m, "su_inv_gt") }()
-		fAl := func() any { if (m == nil) { return nil }; return xaAirOptLicmStFindFn(m, "su_alloca_keep") }()
-		return xaAirOptLicmStFails(
-			[]any{
-				xaAirOptLicmStCheck((!(alHead(v0) == nil)), "su-in-verify"),
-				xaAirOptLicmStCheck((!(alHead(v1) == nil)), "su-out-verify"),
-				xaAirOptLicmStCheck(
-					alAnd(fCl, func() any { return (xaAirOptLoopStN(m, "su_name_clash", "l.load") == 5) }),
-					"su-name-clash-u4",
-				),
-				xaAirOptLicmStCheck(
-					alAnd(fU2, func() any { return (xaAirOptLoopStN(m, "su_u2_fb", "l.load") == 3) }),
-					"su-u2-fallback",
-				),
-				xaAirOptLicmStCheck(
-					alAnd(fInv, func() any { return (xaAirOptLoopStN(m, "su_inv_gt", "l.load") == 5) }),
-					"su-inv-gt-u4",
-				),
-				xaAirOptLicmStCheck(
-					alAnd(fAl, func() any { return (xaAirOptLoopStN(m, "su_alloca_keep", "l.load") == 1) }),
-					"su-alloca-kept",
-				),
-			},
-			nil,
-		)
 	}
 }
 

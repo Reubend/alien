@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 168 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 167 fns, 0 structs | 0 effectful]
 // effects: pmap=2
 package alien
 
@@ -3073,12 +3073,6 @@ func xaUqCheckFunsPar(names any, funs any, utbl any, globs any, stypes any, sb a
 	} else {
 		return xaUqCheckFunsFast(names, funs, utbl, globs, stypes, sawHasu, hasuMap, upset)
 	}
-}
-
-// Runs affine/linear uniqueness and `with-arena` purity checking on every function body, verifying `!T`
-// return annotations.
-func xaUqCheckFunsLoop(names any, funs any, utbl any, globs any, stypes any) any {
-	return xaUqCheckFunsPar(names, funs, utbl, globs, stypes, true)
 }
 
 // Runs affine/linear uniqueness and `with-arena` purity checking across top-level expressions.

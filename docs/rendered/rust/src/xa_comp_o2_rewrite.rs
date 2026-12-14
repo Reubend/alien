@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 178 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2000,11 +2000,6 @@ pub fn xa_o2_f64abi_all_f64_loop(stk: Val, kenv: Val, tenv: Val, ftypes: Val, st
     }
 }
 
-/// Verifies every expression in an argument list evaluates to an unboxed `f64` under `$f64` ABI rules.
-pub fn xa_o2_f64abi_all_f64_p(args: Val, kenv: Val, tenv: Val, ftypes: Val, stypes: Val, funs: Val, fn_: Val, curset: Val) -> Val {
-    xa_o2_f64abi_all_f64_loop(args, kenv, tenv, ftypes, stypes, funs, fn_, curset)
-}
-
 /// Verifies a vector or struct type is boxed (not a raw-f64/raw-i64 struct) so `vec-ref`/`at` stays
 /// allocation-free in `$f64` bodies.
 pub fn xa_o2_f64abi_nonraw_vec_p(at: Val, stypes: Val, hasraw: Val) -> Val {
@@ -3539,15 +3534,6 @@ fn xa_air_r1_lh_unbox_arg(a: Val, pnm: Val, rnm: Val, def_m: Val, pfx: Val, vt: 
             None
         );
         vec![vec![sym("var"), t1], cons(i1, cons(i0, ex_acc)), map_put(map_put(taken, t0, true), t1, true)]
-    }
-}
-
-// local
-fn xa_air_r1_lh_rep_nth(xs: Val, i: i64, ti: i64, nv: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_r1_lh_rep_nth(tail(xs), al_wrap((i + 1)), ti, nv, cons((if (i == ti) { nv } else { head(xs) }), acc))
     }
 }
 

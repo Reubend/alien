@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 150 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -101,15 +101,6 @@ export function xaAirRtParseTy(x: unknown): unknown {
   }
 }
 
-/** Wraps a list of SSA variable names into (var name) AIR operands in original order. */
-export function xaAirRtRevMapVars(vnames: unknown, acc: unknown): unknown {
-  if ((vnames === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirRtRevMapVars(tail(vnames), cons([sym("var"), head(vnames)], acc));
-  }
-}
-
 /** Tail-recursive equality membership check for small Stage-0 slot-ID and symbol lists. */
 export function xaAirRtInListP(x: unknown, xs: unknown): unknown {
   if ((xs === null)) {
@@ -118,17 +109,6 @@ export function xaAirRtInListP(x: unknown, xs: unknown): unknown {
     return true;
   } else {
     return xaAirRtInListP(x, tail(xs));
-  }
-}
-
-/** Removes all occurrences of a symbol from a list while preserving relative order. */
-export function xaAirRtDelSymLoop(xs: unknown, nm: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else if (al_equal(head(xs), nm)) {
-    return xaAirRtDelSymLoop(tail(xs), nm, acc);
-  } else {
-    return xaAirRtDelSymLoop(tail(xs), nm, cons(head(xs), acc));
   }
 }
 
@@ -238,11 +218,6 @@ export function xaAirRtStTarget(st: unknown): unknown {
 /** Returns the module-wide routine-name to return-type-list map for call lowering. */
 export function xaAirRtStSigs(st: unknown): unknown {
   return al_vec_ref(al_vec_ref(st, 3n), 6n);
-}
-
-/** Returns the declared return-type list of the routine currently being lowered. */
-export function xaAirRtStRets(st: unknown): unknown {
-  return al_vec_ref(al_vec_ref(st, 3n), 7n);
 }
 
 /** Returns the ordered list of in-scope lexical slot IDs eligible for join-point block parameters. */
@@ -1179,11 +1154,6 @@ export function xaAirRtSysPalName(sname: unknown): unknown {
   } else {
     return "rt_pal_sys_enosys0";
   }
-}
-
-/** Compatibility alias mapping a Linux syscall name to its PAL bridge routine on Apple or Windows targets. */
-export function xaAirRtAppleSysPalName(sname: unknown): unknown {
-  return xaAirRtSysPalName(sname);
 }
 
 /** Searches (impl ...) arms for the exact key string and returns its body list or nil. */
@@ -3623,13 +3593,5 @@ export function xaAirRtFlattenData(xs: unknown, acc: unknown): unknown {
       throw new Error("xa-air-rt: invalid data-list item");
     }
   }
-}
-
-/** Flattens wave data, merges layered routine groups by name, and lowers them as one privileged AIR-L module. */
-export function xaAirRtLowerModGroups(modName: unknown, target: unknown, dataList: unknown, routineLists: unknown): unknown {
-  const dlist = xaAirRtFlattenData(dataList, null);
-  const routines = xaAirRtMergeRoutineGroups(routineLists, null);
-  const forms = xaAppendFast(dlist, routines);
-  return xaAirRtLowerMod(modName, forms, target);
 }
 

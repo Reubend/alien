@@ -165,11 +165,6 @@
   (or (and (xa-sym-lit-p t1) (equal t2 "sym"))
     (and (equal t1 "sym") (xa-sym-lit-p t2))))
 
-;; Runtime kind a singleton descriptor behaves as, so predicate narrowing and union partitioning keep
-;; treating `'get` as a `sym` (`nil` for every other type code).
-(def xa-sym-kind (m)
-  (if (xa-sym-lit-p m) "sym" nil))
-
 ;; Tests whether a string already occurs in a plain list of strings.
 (def xa-sym-str-member-p (s xs)
   (cond
@@ -338,10 +333,6 @@
   (list 'and
     (list '__xa_b_symbolp vsym)
     (list '__xa_b_eq vsym (list 'quote (string-to-symbol nm)))))
-
-;; Guard predicate for a normalized type code when (and only when) it is a singleton symbol descriptor.
-(def xa-sym-guard-for (vsym pt)
-  (if (xa-sym-lit-p pt) (xa-sym-guard-ast vsym (xa-sym-lit-name pt)) nil))
 
 ;;; ============================================================================
 ;;; 4. Flow-Sensitive `(eq x 'name)` / `(equal x 'name)` Narrowing

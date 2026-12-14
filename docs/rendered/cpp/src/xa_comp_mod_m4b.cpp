@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 221 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 219 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3837,36 +3837,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       wmap,
       al_cons(al_cons(al_if(al_is_null(w0), [&]() { return xa_air_hfn_weight(af); }, [&]() { return w0; }), f), acc)
     );
-  }
-}
-
-/// Find the bucket index in `[0, k)` with minimum current load (breaking ties by smallest index).
-[[nodiscard]] AlVal xa_air_lpt_min_idx(auto loads, auto i, auto k, auto best_i, auto best_v) {
-  if (i >= k) {
-    return best_i;
-  } else {
-    const auto v = al_vec_ref(loads, i);
-    if (v < best_v) {
-      return xa_air_lpt_min_idx(loads, al_fx_add(i, int64_t{1}), k, i, v);
-    } else {
-      return xa_air_lpt_min_idx(loads, al_fx_add(i, int64_t{1}), k, best_i, best_v);
-    }
-  }
-}
-
-/// Greedily assign descending weighted items to the lightest of `k` buckets (deterministic LPT scheduling).
-[[nodiscard]] AlVal xa_air_lpt_assign(auto witems, auto loads, auto bmap, auto k) {
-  if (al_is_null(witems)) {
-    return al_cons(loads, bmap);
-  } else {
-    const auto wi = al_head(witems);
-    const auto w = al_head(wi);
-    const auto it = al_tail(wi);
-    const auto bi = xa_air_lpt_min_idx(loads, int64_t{1}, k, int64_t{0}, al_at_c<0>(loads));
-    const auto nloads = al_vec_set(loads, bi, al_fx_add(al_vec_ref(loads, bi), w));
-    const auto cur = xa_sb_get_val(bi, bmap);
-    const auto nbmap = xa_sb_put(bi, al_cons(it, cur), bmap);
-    return xa_air_lpt_assign(al_tail(witems), nloads, nbmap, k);
   }
 }
 

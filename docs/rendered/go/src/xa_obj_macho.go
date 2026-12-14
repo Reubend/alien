@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 80 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -249,16 +249,6 @@ func xaMachoSecBase(ord any, dataAddr any, bssAddr any) any {
 	} else {
 		panic(alCat("xa-obj-macho-emit: invalid section ordinal: ", alStr(ord)))
 	}
-}
-
-// Push a single unsigned byte onto a reversed byte accumulator.
-func xaMachoPushU8(v any, acc any) any {
-	return alCons((v & 255), acc)
-}
-
-// Push a 16-bit little-endian integer onto a reversed byte accumulator.
-func xaMachoPushU16(v any, acc any) any {
-	return alCons((alShr(v, 8) & 255), alCons((v & 255), acc))
 }
 
 // Push a 32-bit little-endian integer onto a reversed byte accumulator.

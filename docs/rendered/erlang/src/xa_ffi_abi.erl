@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 212 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 201 fns, 0 structs | 1 effectful]
 -module(alien_mod).
--export([xa_ffi_mk_extern/4, xa_ffi_mk_export/4, xa_ffi_mk_export_err/5, xa_ffi_ext_alien_name/1, xa_ffi_ext_c_sym/1, xa_ffi_ext_params/1, xa_ffi_ext_ret/1, xa_ffi_exp_c_sym/1, xa_ffi_exp_alien_fn/1, xa_ffi_exp_params/1, xa_ffi_exp_ret/1, xa_ffi_exp_on_error/1, xa_ffi_c_ident_start_p/1, xa_ffi_c_ident_cont_p/1, xa_ffi_c_ident_loop/3, xa_ffi_c_ident_p/1, xa_ffi_internal_sym_prefix/2, xa_ffi_check_c_symbol_namespace/1, xa_ffi_lib_prefix_valid_p/1, xa_ffi_list_len_loop/2, xa_ffi_list_len/1, xa_ffi_str_in_p/2, xa_ffi_type_tok/1, xa_ffi_atomic_param_type_valid_p/1, xa_ffi_param_type_valid_p/1, xa_ffi_ret_type_valid_p/1, xa_ffi_c_fn_params/1, xa_ffi_c_fn_ret/1, xa_ffi_raw_c_fn_form_p/1, xa_ffi_type_is_fpr_p/1, xa_ffi_type_to_alien_norm/1, xa_ffi_raw_type_atom/1, xa_ffi_alien_type_compat_p/4, xa_ffi_parse_c_fn_type/2, xa_ffi_parse_params_loop_opts/6, xa_ffi_parse_params_loop/4, xa_ffi_special_form_name_p/1, xa_ffi_parse_extern/1, xa_ffi_on_error_ret_valid_p/1, xa_ffi_on_error_in_range_p/2, xa_ffi_parse_export_on_error/3, xa_ffi_parse_export/1, xa_ffi_parse_callback/1, xa_ffi_count_regs_loop/3, xa_ffi_check_abi_regs/3, xa_ffi_lifecycle_names_core/1, xa_ffi_eb_rt_roots/0, xa_ffi_tgt_has_eb_host_p/1, xa_ffi_lifecycle_names/1, xa_ffi_lifecycle_names_for_tgt/2, xa_ffi_norm_sym/2, xa_ffi_type_eq_p/2, xa_ffi_param_types_eq_p/2, xa_ffi_sigs_equal_p/4, xa_ffi_internal_prefix/1, xa_ffi_libc_reserved_p/1, xa_ffi_export_reserved_why/2, xa_ffi_lifecycle_reserved_loop/1, xa_ffi_lib_prefix_reserved_why/1, xa_ffi_seed_sym_map/4, xa_ffi_validate_externs_loop/5, xa_ffi_cli_obj_val_flag_p/1, xa_ffi_cli_strict_c_abi_after_dd_p/2, xa_ffi_cli_strict_c_abi_p/0, xa_ffi_strict_i64_narrow_p/3, xa_ffi_strict_i64_err/4, xa_ffi_check_exp_params_loop_opts/7, xa_ffi_check_exp_params_loop/6, xa_ffi_optional_param_p/1, xa_ffi_fixed_target_p/3, xa_ffi_validate_exports_loop/10, xa_ffi_check_denied_caps_loop/3, xa_ffi_param_types_key_loop/2, xa_ffi_sig_type_key/2, xa_ffi_cb_sig_key/3, xa_ffi_cb_sanitize_fn/1, xa_ffi_head_is_p/2, xa_ffi_cb_names_loop/3, xa_ffi_cb_encode/1, xa_ffi_cb_canon_p/1, xa_ffi_split_loop/6, xa_ffi_split/2, xa_ffi_cb_zip_loop/3, xa_ffi_cb_decode/1, xa_ffi_push_list_ltr/2, xa_ffi_push_any/2, xa_ffi_cb_has_p/1, xa_ffi_cb_rw_expr/2, xa_ffi_cb_rw_bnds/3, xa_ffi_cb_rw_clauses/4, xa_ffi_cb_rw_list/3, xa_ffi_append_tail/2, xa_ffi_append_tail_loop/2, xa_ffi_cb_rewrite_body/1, xa_ffi_collect_cbs_loop/4, xa_ffi_push_any_ltr/2, xa_ffi_cmod_all_exprs_loop/3, xa_ffi_collect_callbacks_full/1, xa_ffi_cmod_cb_used_p/1, xa_ffi_collect_callbacks_forms/1, xa_ffi_collect_callback_map/1, xa_ffi_cb_label_of/2, xa_ffi_cb_params_2list/2, xa_ffi_cb_descs_frozen/2, xa_ffi_check_cb_params_loop_opts/6, xa_ffi_check_cb_params_loop/5, xa_ffi_validate_callbacks_loop/7, xa_ffi_has_c_fn_param_p/1, xa_ffi_extern_params_map_loop/2, xa_ffi_first_class_extern_err/2, xa_ffi_cb_mismatch_err/5, xa_ffi_cb_cond_results/3, xa_ffi_cb_prove_loop/3, xa_ffi_check_ext_call_args/5, xa_ffi_cb_env_bind_loop/5, xa_ffi_cb_env_unbind_params/2, xa_ffi_push_env_exprs/3, xa_ffi_check_cb_target_local/2, xa_ffi_check_cb_calls_loop/2, xa_ffi_push_case_bodies/3, xa_ffi_list_len_ok_p/1, xa_ffi_cmod_env_items_loop/3, xa_ffi_cb_body_env/1, xa_ffi_check_callback_call_sites/3, xa_ffi_last_elem/1, xa_ffi_check_callbacks_early/1, xa_ffi_validate_mod/1, xa_ffi_collect_decls_loop/3, xa_ffi_collect_decls/1, xa_ffi_upper_ascii_loop/4, xa_ffi_upper_ascii/1, xa_ffi_type_to_c99/1, xa_ffi_c_keyword_p/1, xa_ffi_c_stdint_name_p/1, xa_ffi_c_header_reserved_p/1, xa_ffi_sanitize_param_loop/4, xa_ffi_c_param_name/2, xa_ffi_c99_decl/2, xa_ffi_c99_dedup_param_k/3, xa_ffi_c99_dedup_param/3, xa_ffi_type_to_c99_with_cb/2, xa_ffi_c99_params_loop_cb/5, xa_ffi_c99_params_loop/4, xa_ffi_next_cb_typedef/3, xa_ffi_collect_cb_typedefs_params/6, xa_ffi_collect_cb_typedefs_decls/6, xa_ffi_emit_exports_loop_cb_pfx/4, xa_ffi_emit_exports_loop_cb/3, xa_ffi_emit_exports_loop/2, xa_ffi_join_strs/2, xa_ffi_header_export_names/2, xa_ffi_emit_header_for_tgt_opts/5, xa_ffi_emit_header_for_tgt/4, xa_ffi_emit_header_ext/3, xa_ffi_emit_header/2, xa_ffi_c_fn_ty_p/1, xa_ffi_param_ty_of/1, xa_ffi_type_size/1, xa_ffi_align_up/2, xa_ffi_classify_win64_at/4, xa_ffi_classify_win64_loop/3, xa_ffi_classify_indep8_loop/7, xa_ffi_classify_apple_a64_loop/7, xa_ffi_classify_args/3, xa_ffi_modulemap_path_safe_p/3, xa_ffi_modulemap_name_valid_p/1, xa_ffi_emit_modulemap/2, xa_ffi_collect_callbacks/1, xa_ffi_cstr_rt_map/1, xa_ffi_cstr_rt_fix_p/1, xa_ffi_cstr_rt_bail_p/1, xa_ffi_cstr_air_closure_ok/5]).
+-export([xa_ffi_mk_extern/4, xa_ffi_mk_export/4, xa_ffi_mk_export_err/5, xa_ffi_ext_alien_name/1, xa_ffi_ext_c_sym/1, xa_ffi_ext_params/1, xa_ffi_ext_ret/1, xa_ffi_exp_c_sym/1, xa_ffi_exp_alien_fn/1, xa_ffi_exp_params/1, xa_ffi_exp_ret/1, xa_ffi_exp_on_error/1, xa_ffi_c_ident_start_p/1, xa_ffi_c_ident_cont_p/1, xa_ffi_c_ident_loop/3, xa_ffi_c_ident_p/1, xa_ffi_internal_sym_prefix/2, xa_ffi_check_c_symbol_namespace/1, xa_ffi_lib_prefix_valid_p/1, xa_ffi_list_len_loop/2, xa_ffi_list_len/1, xa_ffi_str_in_p/2, xa_ffi_type_tok/1, xa_ffi_atomic_param_type_valid_p/1, xa_ffi_ret_type_valid_p/1, xa_ffi_c_fn_params/1, xa_ffi_c_fn_ret/1, xa_ffi_raw_c_fn_form_p/1, xa_ffi_type_is_fpr_p/1, xa_ffi_type_to_alien_norm/1, xa_ffi_raw_type_atom/1, xa_ffi_alien_type_compat_p/4, xa_ffi_parse_c_fn_type/2, xa_ffi_parse_params_loop_opts/6, xa_ffi_special_form_name_p/1, xa_ffi_parse_extern/1, xa_ffi_on_error_ret_valid_p/1, xa_ffi_on_error_in_range_p/2, xa_ffi_parse_export_on_error/3, xa_ffi_parse_export/1, xa_ffi_parse_callback/1, xa_ffi_check_abi_regs/3, xa_ffi_lifecycle_names_core/1, xa_ffi_eb_rt_roots/0, xa_ffi_tgt_has_eb_host_p/1, xa_ffi_lifecycle_names/1, xa_ffi_lifecycle_names_for_tgt/2, xa_ffi_norm_sym/2, xa_ffi_type_eq_p/2, xa_ffi_param_types_eq_p/2, xa_ffi_sigs_equal_p/4, xa_ffi_internal_prefix/1, xa_ffi_libc_reserved_p/1, xa_ffi_export_reserved_why/2, xa_ffi_lifecycle_reserved_loop/1, xa_ffi_lib_prefix_reserved_why/1, xa_ffi_seed_sym_map/4, xa_ffi_validate_externs_loop/5, xa_ffi_cli_obj_val_flag_p/1, xa_ffi_cli_strict_c_abi_after_dd_p/2, xa_ffi_cli_strict_c_abi_p/0, xa_ffi_strict_i64_narrow_p/3, xa_ffi_strict_i64_err/4, xa_ffi_check_exp_params_loop_opts/7, xa_ffi_optional_param_p/1, xa_ffi_fixed_target_p/3, xa_ffi_validate_exports_loop/10, xa_ffi_check_denied_caps_loop/3, xa_ffi_param_types_key_loop/2, xa_ffi_sig_type_key/2, xa_ffi_cb_sig_key/3, xa_ffi_cb_sanitize_fn/1, xa_ffi_head_is_p/2, xa_ffi_cb_names_loop/3, xa_ffi_cb_encode/1, xa_ffi_cb_canon_p/1, xa_ffi_split_loop/6, xa_ffi_split/2, xa_ffi_cb_zip_loop/3, xa_ffi_cb_decode/1, xa_ffi_push_list_ltr/2, xa_ffi_push_any/2, xa_ffi_cb_has_p/1, xa_ffi_cb_rw_expr/2, xa_ffi_cb_rw_bnds/3, xa_ffi_cb_rw_clauses/4, xa_ffi_cb_rw_list/3, xa_ffi_append_tail/2, xa_ffi_append_tail_loop/2, xa_ffi_cb_rewrite_body/1, xa_ffi_collect_cbs_loop/4, xa_ffi_push_any_ltr/2, xa_ffi_cmod_all_exprs_loop/3, xa_ffi_collect_callbacks_full/1, xa_ffi_cmod_cb_used_p/1, xa_ffi_collect_callbacks_forms/1, xa_ffi_collect_callback_map/1, xa_ffi_cb_params_2list/2, xa_ffi_cb_descs_frozen/2, xa_ffi_check_cb_params_loop_opts/6, xa_ffi_validate_callbacks_loop/7, xa_ffi_has_c_fn_param_p/1, xa_ffi_extern_params_map_loop/2, xa_ffi_first_class_extern_err/2, xa_ffi_cb_mismatch_err/5, xa_ffi_cb_cond_results/3, xa_ffi_cb_prove_loop/3, xa_ffi_check_ext_call_args/5, xa_ffi_cb_env_bind_loop/5, xa_ffi_cb_env_unbind_params/2, xa_ffi_push_env_exprs/3, xa_ffi_check_cb_target_local/2, xa_ffi_check_cb_calls_loop/2, xa_ffi_push_case_bodies/3, xa_ffi_list_len_ok_p/1, xa_ffi_cmod_env_items_loop/3, xa_ffi_cb_body_env/1, xa_ffi_check_callback_call_sites/3, xa_ffi_last_elem/1, xa_ffi_check_callbacks_early/1, xa_ffi_validate_mod/1, xa_ffi_collect_decls_loop/3, xa_ffi_collect_decls/1, xa_ffi_type_to_c99/1, xa_ffi_c_keyword_p/1, xa_ffi_c_stdint_name_p/1, xa_ffi_c_header_reserved_p/1, xa_ffi_sanitize_param_loop/4, xa_ffi_c_param_name/2, xa_ffi_c99_decl/2, xa_ffi_c99_dedup_param_k/3, xa_ffi_c99_dedup_param/3, xa_ffi_type_to_c99_with_cb/2, xa_ffi_c99_params_loop_cb/5, xa_ffi_next_cb_typedef/3, xa_ffi_collect_cb_typedefs_params/6, xa_ffi_collect_cb_typedefs_decls/6, xa_ffi_emit_exports_loop_cb_pfx/4, xa_ffi_join_strs/2, xa_ffi_header_export_names/2, xa_ffi_emit_header_for_tgt_opts/5, xa_ffi_emit_header_for_tgt/4, xa_ffi_emit_header_ext/3, xa_ffi_emit_header/2, xa_ffi_c_fn_ty_p/1, xa_ffi_param_ty_of/1, xa_ffi_type_size/1, xa_ffi_align_up/2, xa_ffi_classify_win64_at/4, xa_ffi_classify_win64_loop/3, xa_ffi_classify_indep8_loop/7, xa_ffi_classify_apple_a64_loop/7, xa_ffi_classify_args/3, xa_ffi_modulemap_path_safe_p/3, xa_ffi_modulemap_name_valid_p/1, xa_ffi_emit_modulemap/2, xa_ffi_collect_callbacks/1, xa_ffi_cstr_rt_map/1, xa_ffi_cstr_rt_fix_p/1, xa_ffi_cstr_rt_bail_p/1, xa_ffi_cstr_air_closure_ok/5]).
 
 %% Construct a normalized extern-c declaration record: (extern-c alien-name c-sym params-typed ret-type).
 xa_ffi_mk_extern(AlienName, CSym, ParamsTyped, RetType) ->
@@ -194,14 +194,6 @@ xa_ffi_atomic_param_type_valid_p(Ty) ->
             (Ty =:= "c-str") orelse
             (Ty =:= "c-bytes") orelse
             (Ty =:= "c-mut-bytes"))).
-
-%% Return true when `ty` is a valid FFI parameter type (atomic or structured `c-fn` callback).
-xa_ffi_param_type_valid_p(Ty) ->
-    case xa_ffi_atomic_param_type_valid_p(Ty) of
-        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-        _ ->
-            xa_ffi_c_fn_ty_p(Ty)
-    end.
 
 %% Return true when `ty` is in the closed FFI return type subset (excludes `c-str` and `c-fn`).
 xa_ffi_ret_type_valid_p(Ty) ->
@@ -398,10 +390,6 @@ xa_ffi_parse_params_loop_opts(Ps, Seen, Acc, Ctx, AllowCfn, InCfn) ->
                     end
             end
     end.
-
-%% Parse and validate a typed FFI parameter list `((p0 ty0) ...)` into `((name . ffi-ty) ...)` (atomic types only).
-xa_ffi_parse_params_loop(Ps, Seen, Acc, Ctx) ->
-    xa_ffi_parse_params_loop_opts(Ps, Seen, Acc, Ctx, nil, nil).
 
 %% Return true when downcased name `low` is a special form, a definition or reader form, or a reserved keyword (`if`,
 %% `let`, `quote`, `lambda`, `setq`, `while`, `def`, `defmacro`, `match`, `fn`, ...): such a form is dispatched before
@@ -640,18 +628,6 @@ xa_ffi_parse_callback(Form) ->
                         end
                     end
                 end
-            end
-    end.
-
-%% Tail-recursively count GPR and FPR arguments in a typed FFI parameter list.
-xa_ffi_count_regs_loop(Params, Gpr, Fpr) ->
-    case (Params =:= nil orelse Params =:= []) of
-        true -> al_cons(Gpr, Fpr);
-        false ->
-            Ty = al_cdr(al_car(Params)),
-            case al_truthy(xa_ffi_type_is_fpr_p(Ty)) of
-                true -> xa_ffi_count_regs_loop(al_cdr(Params), Gpr, al_wrap((Fpr + 1)));
-                false -> xa_ffi_count_regs_loop(al_cdr(Params), al_wrap((Gpr + 1)), Fpr)
             end
     end.
 
@@ -1097,10 +1073,6 @@ xa_ffi_check_exp_params_loop_opts(FfiPs, NormPs, RawPs, Idx, Csym, Afn, StrictP)
                 end
             end
     end.
-
-%% Check every `(export-c ...)` parameter type against the target Alien function's normalized and raw types.
-xa_ffi_check_exp_params_loop(FfiPs, NormPs, RawPs, Idx, Csym, Afn) ->
-    xa_ffi_check_exp_params_loop_opts(FfiPs, NormPs, RawPs, Idx, Csym, Afn, nil).
 
 %% Detect optional-arity markers even when parsed as ordinary parameter names.
 xa_ffi_optional_param_p(Ps) ->
@@ -1577,13 +1549,6 @@ xa_ffi_collect_callbacks_forms(Forms) ->
 xa_ffi_collect_callback_map(Cmod) ->
     al_cdr(xa_ffi_collect_callbacks_full(Cmod)).
 
-%% Return the callback label for parsed callback `cb` from key map `cb-map`, or nil when unregistered.
-xa_ffi_cb_label_of(Cb, CbMap) ->
-    case (CbMap =:= nil orelse CbMap =:= []) of
-        true -> nil;
-        false -> maps:get(xa_ffi_cb_sig_key(al_nth(1, Cb), al_nth(2, Cb), al_nth(3, Cb)), CbMap, nil)
-    end.
-
 %% Convert internal `((name . ty) ...)` callback params into the frozen `((name ty) ...)` descriptor format.
 xa_ffi_cb_params_2list(Ps, Acc) ->
     case (Ps =:= nil orelse Ps =:= []) of
@@ -1639,10 +1604,6 @@ xa_ffi_check_cb_params_loop_opts(FfiPs, NormPs, RawPs, Idx, Afn, StrictP) ->
                 end
             end
     end.
-
-%% Check every callback parameter type against the target Alien function's normalized and raw parameter types.
-xa_ffi_check_cb_params_loop(FfiPs, NormPs, RawPs, Idx, Afn) ->
-    xa_ffi_check_cb_params_loop_opts(FfiPs, NormPs, RawPs, Idx, Afn, nil).
 
 %% Validate all collected callback descriptors against their target top-level Alien `def` functions.
 xa_ffi_validate_callbacks_loop(Cbs, Mod, Isa, Funs, Ftypes, Stypes, Utbl) ->
@@ -2194,23 +2155,6 @@ xa_ffi_collect_decls_loop(Forms, Exts, Exps) ->
 xa_ffi_collect_decls(Forms) ->
     xa_ffi_collect_decls_loop(Forms, nil, nil).
 
-%% Convert an ASCII string to uppercase for deterministic C header include guards.
-xa_ffi_upper_ascii_loop(S, I, N, Acc) ->
-    case (I >= N) of
-        true -> Acc;
-        false ->
-            C = al_at(S, I),
-            Ch = case ((C >= 97) andalso (C =< 122)) of
-                true -> al_sub("ABCDEFGHIJKLMNOPQRSTUVWXYZ", al_wrap((C - 97)), al_wrap((C - 96)));
-                false -> al_sub(S, I, al_wrap((I + 1)))
-            end,
-            xa_ffi_upper_ascii_loop(S, al_wrap((I + 1)), N, (Acc ++ Ch))
-    end.
-
-%% Return the uppercase ASCII version of string `s`.
-xa_ffi_upper_ascii(S) ->
-    xa_ffi_upper_ascii_loop(S, 0, al_len(S), "").
-
 %% Map an FFI boundary type string to its C99 type spelling for `--emit-header`.
 xa_ffi_type_to_c99(Ty) ->
     case (Ty =:= "i64") of
@@ -2558,10 +2502,6 @@ xa_ffi_c99_params_loop_cb(Ps, Idx, Seen, CbMap, Acc) ->
             xa_ffi_c99_params_loop_cb(al_cdr(Ps), al_wrap((Idx + 1)), Nseen, CbMap, Nacc)
     end.
 
-%% Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty).
-xa_ffi_c99_params_loop(Ps, Idx, Seen, Acc) ->
-    xa_ffi_c99_params_loop_cb(Ps, Idx, Seen, nil, Acc).
-
 %% Generate a numbered callback typedef identifier, leaving user-exported names available unchanged.
 xa_ffi_next_cb_typedef(Pfx, Idx, Exports) ->
     Nm = (Pfx ++ ("cb_" ++ (al_str(Idx) ++ "_t"))),
@@ -2645,14 +2585,6 @@ xa_ffi_emit_exports_loop_cb_pfx(Exps, CbMap, Pfx, Acc) ->
             Line = (xa_ffi_c99_decl(RetC, Csym) ++ ("(" ++ (PsC ++ (");" ++ (Note ++ "\n"))))),
             xa_ffi_emit_exports_loop_cb_pfx(al_cdr(Exps), CbMap, Pfx, (Acc ++ Line))
     end.
-
-%% Format all `(export-c ...)` entries into C99 function prototype lines, using `cb-map` for any callback typedefs.
-xa_ffi_emit_exports_loop_cb(Exps, CbMap, Acc) ->
-    xa_ffi_emit_exports_loop_cb_pfx(Exps, CbMap, "", Acc).
-
-%% Format all `(export-c ...)` entries into C99 function prototype lines.
-xa_ffi_emit_exports_loop(Exps, Acc) ->
-    xa_ffi_emit_exports_loop_cb(Exps, nil, Acc).
 
 %% Concatenate a list of strings in order into a single string.
 xa_ffi_join_strs(Xs, Acc) ->

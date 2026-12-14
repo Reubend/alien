@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 180 fns, 0 structs | 10 effectful]
+// [Alien pure view (go) | 177 fns, 0 structs | 10 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -900,11 +900,6 @@ func xaCompTmplShardOpts(lut any, text any, shard any, o1 any, o2 any, fpre any,
 	}
 }
 
-// Fast template shard decoder with the same record and feature metadata as the reference decoder.
-func xaCompTmplShard(lut any, text any, shard any, o1 any, o2 any, fpre any) any {
-	return xaCompTmplShardOpts(lut, text, shard, o1, o2, fpre, true, nil)
-}
-
 // Parse shard tables in order using `o2-p` and `lazy-p` flags.
 // local
 func xaCompTmplIndexOpts(lut any, texts any, shard any, subs any, o1 any, o2 any, fpre any, o2P any, lazyP any) any {
@@ -926,11 +921,6 @@ func xaCompTmplIndexOpts(lut any, texts any, shard any, subs any, o1 any, o2 any
 			lazyP,
 		)
 	}
-}
-
-// Parse the shard tables in order with the single-pass decoders, numbering them as the record starts encode them.
-func xaCompTmplIndexLoop(lut any, texts any, shard any, subs any, o1 any, o2 any, fpre any) any {
-	return xaCompTmplIndexOpts(lut, texts, shard, subs, o1, o2, fpre, true, nil)
 }
 
 // Fast drop-in replacement for `xa-air-m4b-tmpl-index`, including the computed feature precondition set.
@@ -2441,26 +2431,6 @@ func xaCompRtLiveDataSelect(visited any) any {
 	} else {
 		pal := xaAirRtPalData()
 		return xaAirRtLiveDataForms(xaAirRtFullDataFormsPal(pal), xaAirM4bStaticPalLabels(pal), visited, nil)
-	}
-}
-
-// Build a vector of lean template-only RT worker tasks from round-robin buckets of start offsets.
-func xaCompRtBuildTmplTasks(bmap any, k any, nworkers any, id0 any, idStep any, cmodw any, tmpl any, collectBcP any, acc any) any {
-	if (k >= nworkers) {
-		return xaAirListToVec(reverse(acc))
-	} else {
-		task := []any{(id0 + ((k + 1) * idStep)), reverse(xaSbGetVal(k, bmap)), cmodw, tmpl, collectBcP}
-		return xaCompRtBuildTmplTasks(
-			bmap,
-			alWrap((k + 1)),
-			nworkers,
-			id0,
-			idStep,
-			cmodw,
-			tmpl,
-			collectBcP,
-			alCons(task, acc),
-		)
 	}
 }
 

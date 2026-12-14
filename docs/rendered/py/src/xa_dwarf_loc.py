@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 119 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 116 fns, 0 structs | 0 effectful]
 # effects: pmap=1
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1210,16 +1210,6 @@ def xa_dwl_fn_locs_jt_inv(s, off, fnlen, n, a64, jt_rels, inv_mask, mut_mask):
                 else:
                     return xa_dwl_emit_sweep(decs, s, off, tgts, im, None, None, xa_dwl_emit_init(n, None), a64)
 
-# Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
-# (fails closed on backward edges when loop invariance is unknown).
-def xa_dwl_fn_locs_jt(s, off, fnlen, n, a64, jt_rels):
-    return xa_dwl_fn_locs_jt_inv(s, off, fnlen, n, a64, jt_rels, 0, 0)
-
-# Per-parameter ascending `(begin end home)` ranges (offsets in the function) of `n` parameters of the
-# function `[off, off+fnlen)` of `s`, or nil when its code does not decode.
-def xa_dwl_fn_locs(s, off, fnlen, n, a64):
-    return xa_dwl_fn_locs_jt(s, off, fnlen, n, a64, None)
-
 # DWARF register number of hardware register `r`: on AArch64 x0..x30 map directly to 0..30; on x86-64
 # rax 0, rdx 1, rcx 2, rbx 3, rsi 4, rdi 5, rbp 6, rsp 7, r8-r15.
 def xa_dwl_dwreg(r, a64):
@@ -1292,29 +1282,6 @@ def xa_dwl_fn_params(names, ranges, base, pos, loc, acc, a64):
         else:
             ll = xa_dwl_loclist(rs, base, None, a64, None)
             return xa_dwl_fn_params(tail(names), tail(ranges), base, al_wrap((pos + al_len(ll))), cons(ll, loc), cons(cons(head(names), pos), acc), a64)
-
-# Parameter information of the user records `fs` over the image `img` (mapped at `vb`), the function table `funs`
-# and the type table `ftypes`: `(start->entries . debug-loc-bytes)`.
-def xa_dwl_cu_params(fs, funs, ftypes, img, vb, m, pos, loc, a64):
-    if (fs is None):
-        return cons(m, xa_dw_join(reverse(loc)))
-    else:
-        f = head(fs)
-        rec = (
-            xa_sb_get_val(al_at(f, 2), funs)
-            if (al_truthy(al_at(f, 3)) and
-                al_num_eq(al_at(f, 6), 0) and
-                (not al_truthy(xa_dwl_f64_fn_p(al_at(f, 2), ftypes))))
-            else None
-        )
-        names = (None if (rec is None) else xa_dwl_params(rec))
-        if (names is None):
-            return xa_dwl_cu_params(tail(fs), funs, ftypes, img, vb, m, pos, loc, a64)
-        else:
-            im = xa_dwl_fn_inv(al_at(f, 2), rec, names)
-            rngs = xa_dwl_fn_locs_jt_inv(img, al_wrap((al_at(f, 0) - vb)), al_wrap((al_at(f, 1) - al_at(f, 0))), al_len(names), a64, None, head(im), tail(im))
-            r = xa_dwl_fn_params(names, rngs, al_at(f, 0), pos, loc, None, a64)
-            return xa_dwl_cu_params(tail(fs), funs, ftypes, img, vb, map_put(m, al_at(f, 0), head(r)), head(tail(r)), tail(tail(r)), a64)
 
 # DWARF 4 location expression bytes for local variable type `vty` (`"val"`, `"i64"`, `"f64"`, `"b1"`, or
 # `"struct:*"`/`"data:*"`) at resolved location `xloc` (`(gpr . r)`, `(xmm . r)`, `(fpr . r)`, or `(mem . fp-off)`).

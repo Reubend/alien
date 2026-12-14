@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 58 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -313,11 +313,6 @@ export function xaBeX64EmitPrologueOpts(fnLbl: unknown, aliases: unknown, noguar
     const __th_2 = xaBeX64SaveRawRoots(sraw, __th_1);
     return xaBeX64EmitProfEntry(fr, __th_2);
   }
-}
-
-/** Emit the standard guarded prologue with no extra entry aliases. */
-export function xaBeX64EmitPrologue(fnLbl: unknown, fr: unknown, st: unknown): unknown {
-  return xaBeX64EmitPrologueOpts(fnLbl, null, null, fr, st);
 }
 
 /** Restore callee-saved roots and tear down the rbp/rsp stack frame (no-op for frameless leaves). */
@@ -975,11 +970,6 @@ export function xaBeX64EmitCmpFlagsCc(cc0: unknown, forbid: unknown, opA0: unkno
       })()
     );
   }
-}
-
-/** Emit an integer comparison into RFLAGS discarding any `test r, r` condition-code remapping. */
-export function xaBeX64EmitCmpFlags(forbid: unknown, opA: unknown, opB: unknown, locMap: unknown, vmap: unknown, fr: unknown, dataMap: unknown, st: unknown): unknown {
-  return tail(xaBeX64EmitCmpFlagsCc(null, forbid, opA, opB, locMap, vmap, fr, dataMap, st));
 }
 
 /** Emit integer comparison -> 0/1 in d-xloc */

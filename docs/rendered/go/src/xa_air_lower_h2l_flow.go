@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 236 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 232 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4187,25 +4187,6 @@ func xaAirH2lBceInbP(r any, i any, ml any) any {
 	)
 }
 
-// Relational step of one non-descriptor instruction: record a non-negative sum and mark a variable-index read proven
-// in bounds in the `inb` slot of `acc`. Returns `(ml . acc)`.
-func xaAirH2lBceInst(op any, ins any, subst any, valtbl any, blocks any, ml any, acc any) any {
-	ml1 := xaAirWproofLinAddOff(
-		op,
-		ins,
-		subst,
-		valtbl,
-		blocks,
-		xaAirH2lBceAddFact(op, ins, subst, valtbl, blocks, ml),
-	)
-	vr := xaAirH2lBceVarRead(op, ins, subst, valtbl, blocks)
-	if ((!(vr == nil)) && alTruthy(xaAirH2lBceInbP(alHead(vr), alTail(vr), ml1))) {
-		return alCons(ml1, vecSet(acc, 1, xaSbPut(alHead(alHead(xaAirInstDsts(ins))), true, alVecRef(acc, 1))))
-	} else {
-		return alCons(ml1, acc)
-	}
-}
-
 // Loop-header induction for block `b`: proves `ge0` obligations `(pred param arg)` and exact-unchanged-SSA linear
 // relation obligations `('lin pred param src fwd arg)` checked by `xa-air-h2l-bce-obl-fail`; `deny` blocks retries.
 func xaAirH2lBceInduct(b any, blocks any, predsM any, subst any, valtbl any, ends any, deny any, ml any, obl any) any {
@@ -5760,11 +5741,6 @@ func xaAirH2lFnCore(fn any, fnBase any, dataMap any) any {
 	}
 }
 
-// Legalize a standalone AIR-H function into AIR-L with an empty module data-kind map.
-func xaAirH2lFn(fn any) any {
-	return xaAirH2lFnWithData(fn, map[any]any{})
-}
-
 // Legalize every function in a module from AIR-H to AIR-L in order.
 func xaAirH2lFnsLoop(fns any, dataMap any, acc any) any {
 	if (fns == nil) {
@@ -5811,26 +5787,6 @@ func xaAirLowerToLModForms(modName any, forms any, topFnName any) any {
 					return xaAirOk(lmod)
 				}
 			}
-		}
-	}
-}
-
-// Public API: lower module forms to verified AIR-L using the default `xa_main` entry function name.
-func xaAirLowerToLForms(modName any, forms any) any {
-	return xaAirLowerToLModForms(modName, forms, "xa_main")
-}
-
-// Public API: parse an ALIEN source string, lower and verify to AIR-L, and pretty-print as AIR text.
-func xaAirLowerToLText(modName any, src any) any {
-	if (!stringp(src)) {
-		return xaAirErr("air-lower: expected string source")
-	} else {
-		forms := xaStdParseLisp(src)
-		lr := xaAirLowerToLForms(modName, forms)
-		if alTruthy(xaAirErrP(lr)) {
-			return lr
-		} else {
-			return xaAirOk(xaAirPrintMod(alTail(lr)))
 		}
 	}
 }

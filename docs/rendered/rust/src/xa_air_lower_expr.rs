@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 157 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -19,14 +19,6 @@ fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truth
 fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); let k = if i < 0 { (s.len() as i64) + i } else { i }; s[k as usize].clone() }
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// True when leading byte `c0` can begin a special form dispatched by `xa-air-l-eval-call`.
-pub fn xa_air_l_special_c0_p(c0: Val) -> Val {
-    (
-        (c0 == 45) ||
-        ((c0 >= 95) && ((c0 <= 119) && (((26174493 >> (al_wrap((c0 - 95)) & 63)) & 1) == 1)))
-    )
-}
 
 /// Rewrite a closure call with more than 1030 arguments (past the register + 1024-qword call ABI) into
 /// `(apply f (list a...))`, spelled with the shadow-proof `__xa_b_` builtin aliases.
@@ -2980,57 +2972,6 @@ pub fn xa_air_l_params_add_nil_facts(dsts: Val, acc: Val) -> Val {
     }
 }
 
-/// Register a basic block's SSA parameters into the function value table (`valtbl`) and definition-order
-/// list (`valord`).
-pub fn xa_air_l_reg_params_vt(params: Val, blk_id: Val, valtbl: Val, valord_rev: Val, vid: Val) -> Val {
-    if params.is_none() {
-        vec![valtbl, valord_rev, vid]
-    } else {
-        let p = head(params);
-        let pname = nth(0, p);
-        let pty = nth(1, p);
-        let pfacts = nth(2, p);
-        xa_air_l_reg_params_vt(tail(params), blk_id, map_put(valtbl, pname, vec![vid, pty, pfacts, blk_id, -1, "param"]), cons(pname, valord_rev), al_wrap((vid + 1)))
-    }
-}
-
-/// Register an instruction's SSA destinations into the function value table and definition-order list.
-pub fn xa_air_l_reg_dsts_vt(dsts: Val, op: Val, facts: Val, blk_id: Val, idx: Val, valtbl: Val, valord_rev: Val, vid: Val) -> Val {
-    if dsts.is_none() {
-        vec![valtbl, valord_rev, vid]
-    } else {
-        let d = head(dsts);
-        let dname = nth(0, d);
-        let dty = nth(1, d);
-        xa_air_l_reg_dsts_vt(tail(dsts), op, facts, blk_id, idx, map_put(valtbl, dname, vec![vid, dty, facts, blk_id, idx, op]), cons(dname, valord_rev), al_wrap((vid + 1)))
-    }
-}
-
-/// Iterate over a block's instruction vector to populate `valtbl` and `valord`, inlining the common 0-dst and
-/// 1-dst cases directly without tuple allocation and walking the air-inst spine once for dsts, op and facts.
-pub fn xa_air_l_reg_insts_vt(insts: Val, i: Val, n: Val, blk_id: Val, valtbl: Val, valord_rev: Val, vid: Val) -> Val {
-    if (i >= n) {
-        vec![valtbl, valord_rev, vid]
-    } else {
-        let ins = al_vec_ref(insts, i);
-        let dsts = xa_air_inst_dsts(ins);
-        if dsts.is_none() {
-            xa_air_l_reg_insts_vt(insts, al_wrap((i + 1)), n, blk_id, valtbl, valord_rev, vid)
-        } else {
-            let op = xa_air_inst_op(ins);
-            let facts = xa_air_inst_facts(ins);
-            if tail(dsts).is_none() {
-                let d = head(dsts);
-                let dname = head(d);
-                xa_air_l_reg_insts_vt(insts, al_wrap((i + 1)), n, blk_id, map_put(valtbl, dname, vec![vid, head(tail(d)), facts, blk_id, i, op]), cons(dname, valord_rev), al_wrap((vid + 1)))
-            } else {
-                let st = xa_air_l_reg_dsts_vt(dsts, op, facts, blk_id, i, valtbl, valord_rev, vid);
-                xa_air_l_reg_insts_vt(insts, al_wrap((i + 1)), n, blk_id, nth(0, st), nth(1, st), nth(2, st))
-            }
-        }
-    }
-}
-
 /// Drain multi-destination instruction `dsts` into `!map` `valtbl` and `valord-rev`, then resume `xa-air-l-build-blks-u`.
 // local
 // !unique: valtbl: !map, blkidx: !map
@@ -3164,18 +3105,6 @@ pub fn xa_air_l_emit_param_guards_loop(params: Val, pguards: Val, st: Val, arg_a
             let r = xa_air_l_emit_one_retguard_nonopt(pnm, gk, st);
             xa_air_l_emit_param_guards_loop(tail(params), tail(pguards), tail(r), cons(head(r), arg_acc))
         }
-    }
-}
-
-/// Map original parameter names to post-guard `body_0` SSA parameter names and construct `body_0`'s
-/// block-parameter specs.
-pub fn xa_air_l_bind_body_params_loop(params: Val, bnames: Val, env: Val, bparams_acc: Val) -> Val {
-    if params.is_none() {
-        cons(env, reverse(bparams_acc))
-    } else {
-        let pnm = nth(0, head(params));
-        let bnm = head(bnames);
-        xa_air_l_bind_body_params_loop(tail(params), tail(bnames), xa_sb_put(pnm, bnm, env), cons(vec![bnm, "val", None], bparams_acc))
     }
 }
 
@@ -4186,11 +4115,6 @@ pub fn xa_air_l_fix_effects_opts(fns: Val, priv_p: Val) -> Val {
     xa_air_l_apply_effs(fns0, eff_m, None)
 }
 
-/// Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
-pub fn xa_air_l_fix_effects(fns: Val) -> Val {
-    xa_air_l_fix_effects_opts(fns, None)
-}
-
 /// Marshal one evaluated Alien `val` argument into its raw C-ABI AIR scalar for `call.ext`.
 pub fn xa_air_l_ext_marshal_one(v: Val, ty: Val, st: Val) -> Val {
     if (ty == "i64") {
@@ -4535,10 +4459,5 @@ pub fn xa_air_lower_mod_forms_ext(mod_name: Val, forms0: Val, top_fn_name: Val, 
             }
         }
     }
-}
-
-/// Internal wrapper forwarding module-form lowering with no external signatures.
-pub fn xa_air_l_lower_mod_forms_opts(mod_name: Val, forms: Val, top_fn_name: Val, pure_clo_verified: Val) -> Val {
-    xa_air_lower_mod_forms_ext(mod_name, forms, top_fn_name, pure_clo_verified, None)
 }
 

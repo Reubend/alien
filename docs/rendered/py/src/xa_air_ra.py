@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 313 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 276 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1030,11 +1030,6 @@ def xa_air_ra_target_a64():
         "d29"
     ], ["d8", "d9", "d10", "d11", "d12", "d13", "d14", "d15"], ["x26", "x27", "x28", "x29", "x30", "sp", "x18"], ["x16", "x17"], 16, ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"], ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"])
 
-# vreg: (vec vid name rep-type)
-# Constructs a virtual register record after normalizing its AIR representation type.
-def xa_air_ra_mk_vreg(vid, name, rep_type):
-    return [vid, name, xa_air_ra_norm_rep(rep_type)]
-
 # Accessor for the dense integer virtual register ID.
 def xa_air_ra_vreg_id(v):
     return v[0]
@@ -1070,24 +1065,6 @@ def xa_air_ra_minst_clobbers(mi):
 def xa_air_ra_minst_flags(mi):
     return mi[4]
 
-# mblk: (vec bid name cold-p params minsts succs edge-copies handler-p)
-# Constructs a standard (non-handler) MIR basic block with its instructions stored as a vector.
-def xa_air_ra_mk_mblk(bid, name, cold_p, params, minsts, succs, edge_copies):
-    return [bid, name, cold_p, params, xa_air_ra_to_vec(minsts), succs, edge_copies, None]
-
-# Constructs a MIR basic block with an explicit catch-handler flag for must-spill enforcement.
-def xa_air_ra_mk_mblk_h(bid, name, cold_p, handler_p, params, minsts, succs, edge_copies):
-    return [
-        bid,
-        name,
-        cold_p,
-        params,
-        xa_air_ra_to_vec(minsts),
-        succs,
-        edge_copies,
-        al_bool((not (handler_p is None)))
-    ]
-
 # Constructs a MIR basic block with an explicit catch-handler flag and optional `h.catch.enter` target list
 # `((inst-idx . handler-bid) ...)` so arena-CFG analysis snapshots each handler's entry stack at `h.catch.enter`.
 # Every successor of a block built here is a normal successor; one with abnormal catch edges uses
@@ -1116,15 +1093,6 @@ def xa_air_ra_mk_mblk_hc(bid, name, cold_p, handler_p, params, minsts, succs, ed
             edge_copies,
             al_bool((not (handler_p is None)))
         ]
-
-# Constructs a MIR basic block whose normal successors `norm-succs` (ascending, a subset of `succs`) are given
-# explicitly, for hand-built fixtures: `succs` minus `norm-succs` are abnormal catch edges, and slot 9 keeps the
-# normal successors only when some successor is reached solely by such an edge.
-def xa_air_ra_mk_mblk_hn(bid, name, cold_p, handler_p, params, minsts, succs, norm_succs, edge_copies, catch_enters):
-    if (not (al_eq(norm_succs, succs) or al_truthy(xa_air_ra_iset_eq_p(norm_succs, succs)))):
-        return xa_air_ra_mk_mblk_hca(bid, name, cold_p, handler_p, params, minsts, succs, edge_copies, catch_enters, norm_succs)
-    else:
-        return xa_air_ra_mk_mblk_hc(bid, name, cold_p, handler_p, params, minsts, succs, edge_copies, catch_enters)
 
 # Constructs a MIR basic block carrying both `catch-enters` and the exact normal successor list `norm-succs`
 # (excluding abnormal catch-unwind edges) whenever abnormal edges are present on the block.
@@ -1192,10 +1160,6 @@ def xa_air_ra_mfn_vregs(f):
 # Accessor for the MIR function's MIR basic block vector.
 def xa_air_ra_mfn_blks(f):
     return f[3]
-
-# Accessor for whether the function contains any safepoint (forcing a GC-counted frame).
-def xa_air_ra_mfn_has_safepoint(f):
-    return f[4]
 
 # Canonicalizes AIR value types (including narrow ints, f32/f64, and vector forms) to allocator rep strings.
 # Already-canonical lowercase spellings (the common case) return without allocating a downcased copy.
@@ -2092,19 +2056,6 @@ def xa_air_ra_rpo_cold_vec_loop(blks, i, n, acc):
     else:
         return xa_air_ra_rpo_cold_vec_loop(blks, al_wrap((i + 1)), n, cons(xa_air_ra_rpo_cold_blk_p(al_vec_ref(blks, i)), acc))
 
-# Orders DFS successors with cold blocks pushed first so reverse postorder places hot paths before cold paths
-# (`cold-v` holds the precomputed per-block cold predicate).
-def xa_air_ra_rpo_split_succs(succs, cold_v, hot_acc, cold_acc):
-    if (succs is None):
-        return xa_append_fast(reverse(cold_acc), reverse(hot_acc))
-    else:
-        s = head(succs)
-        cold_p = ((al_vec_ref(cold_v, s) if (s < al_len(cold_v)) else None) if (s >= 0) else None)
-        if al_truthy(cold_p):
-            return xa_air_ra_rpo_split_succs(tail(succs), cold_v, hot_acc, cons(s, cold_acc))
-        else:
-            return xa_air_ra_rpo_split_succs(tail(succs), cold_v, cons(s, hot_acc), cold_acc)
-
 # Block-id sets for the DFS walks: a fixnum bitmask when the function has at most 60 blocks, else a persistent
 # i64-vec of 32-bit words (an update copies only nblks/32 words, no map node).
 def xa_air_ra_bset_new(nblks):
@@ -2241,11 +2192,6 @@ def xa_air_ra_rpo_unreached_loop(i, nblks, blks, cold_v, heads, vis, acc):
         return xa_air_ra_rpo_unreached_loop(al_wrap((i + 1)), nblks, blks, cold_v, heads, head(res), xa_append_fast(acc, tail(res)))
     else:
         return xa_air_ra_rpo_unreached_loop(al_wrap((i + 1)), nblks, blks, cold_v, heads, vis, acc)
-
-# Computes the linear block order for interval numbering with entry block 0 first and cold/unreachable blocks last.
-def xa_air_ra_rpo_order(mfn):
-    blks = mfn[3]
-    return xa_air_ra_rpo_order_cv(mfn, xa_air_ra_rpo_cold_vec_loop(blks, 0, al_len(blks), None))
 
 # In-place block set of `nblks` (more than 60) blocks holding block 0.
 # local
@@ -3086,9 +3032,6 @@ def xa_air_ra_lx_pick_free_cs_u(cands, active, rs, s, cm, cx, used: int, vid):
         else:
             return r
 
-def xa_air_ra_lx_pick_free_cs(cands, active, rs, s, cm, cx, st, vid):
-    return xa_air_ra_lx_pick_free_cs_u(cands, active, rs, s, cm, cx, st[4], vid)
-
 # True when the AIR-L instruction `op dsts args` is an `f64` constant (`(l.bitcast (type f64) (i bits))`) that one
 # register instruction rebuilds on `tname`, cheaper than a stack reload: `+0.0` (all bits clear, never `-0.0`) on both
 # targets (x86-64 `pxor`, AArch64 `movi`) and on AArch64 every `fmov` 8-bit immediate (0.5, 1.0, -1.25, ...).
@@ -3241,362 +3184,6 @@ def xa_air_ra_a64_hint_kind(op, c):
             return 0
     else:
         return 0
-
-# AIR-L remat fixture: `+0.0` and `fmov`-immediate `f64` constants (k of them past the first two) live across two calls.
-def xa_air_ra_bs_remat_f64_src(k):
-    return ("(func rm_f64 ((x val) (w f64)) -> (f64) (attrs (effects read write alloc move hp trap div)) " + "(block entry ((x val) (w f64)) (= (z0 f64) (l.bitcast (type f64) (i 0))) " + "(= (z1 f64) (l.bitcast (type f64) (i 4607182418800017408))) " + xa_air_ra_bs_rf64_defs(0, k, "") + "(= (r1 val) (call g x)) (= (a0 f64) (l.fadd w z0)) (= (r2 val) (call g r1)) (= (b0 f64) (l.fmul a0 z1)) " + xa_air_ra_bs_rf64_uses(0, k, "") + "(= (c f64) (l.fadd b" + str(k) + " z0)) (ret c)))")
-
-# Definitions `q<i> = 0.5 * (i + 2)` (exact `fmov` immediates for i < 14) for i in [i, k).
-def xa_air_ra_bs_rf64_defs(i, k, acc):
-    if (i >= k):
-        return acc
-    else:
-        return xa_air_ra_bs_rf64_defs(al_wrap((i + 1)), k, (acc + "(= (q" + str(i) + " f64) (l.bitcast (type f64) (i " + str(xa_air_ra_bs_rf64_bits(i)) + "))) "))
-
-# IEEE-754 bits of `0.5 * (i + 2)` for 0 <= i < 14 (1.0 through 7.5).
-def xa_air_ra_bs_rf64_bits(i):
-    return nth(
-        i,
-        [
-            4607182418800017408,
-            4609434218613702656,
-            4611686018427387904,
-            4612811918334230528,
-            4613937818241073152,
-            4615063718147915776,
-            4616189618054758400,
-            4617315517961601024,
-            4617878467915022336,
-            4618441417868443648,
-            4619004367821864960,
-            4619567317775286272,
-            4620130267728707584,
-            4620693217682128896
-        ]
-    )
-
-# Uses `b<i+1> = b<i> + q<i>` after the calls for i in [i, k).
-def xa_air_ra_bs_rf64_uses(i, k, acc):
-    if (i >= k):
-        return acc
-    else:
-        return xa_air_ra_bs_rf64_uses(al_wrap((i + 1)), k, (acc + "(= (b" + str(al_wrap((i + 1))) + " f64) (l.fadd b" + str(i) + " q" + str(i) + ")) "))
-
-# True when no rematerializable `f64` constant of the final function `fn1` (allocation `ra1` of `mfn1`) lives in a
-# stack slot.
-def xa_air_ra_bs_rf64_none_left_p(fn1, mfn1, ra1, target):
-    sc = xa_air_ra_remat_scan_blks(
-        xa_air_fn_blocks(fn1),
-        0,
-        al_len(xa_air_fn_blocks(fn1)),
-        xa_air_ra_tgt_name(target),
-        {},
-        {}
-    )
-    return al_bool(al_num_eq(al_len(xa_air_ra_remat_spilled(mfn1[2], 0, al_len(mfn1[2]), xa_air_ra_res_loc_map(ra1), nth(0, sc), {}, {})), 0))
-
-# One target's `f64` remat check through the backend allocation `rm` (xa-be-x64-ra-remat / xa-be-a64-ra-remat):
-# the function was split, the frame is strictly smaller than the unsplit allocation's, the post-RA checker accepts it
-# and no cheap `f64` constant is left in a stack slot.
-def xa_air_ra_bs_rf64_ok_p(air_fn, mir0, rm, target):
-    ra0 = xa_air_ra_allocate(nth(0, mir0), target)
-    mfn1 = nth(0, nth(1, rm))
-    ra1 = nth(2, rm)
-    return (
-        (
-            (
-                xa_air_ra_bs_rf64_none_left_p(nth(0, rm), mfn1, ra1, target)
-                if (not (head(xa_air_ra_check_result(mfn1, target, ra1)) is None))
-                else None
-            )
-            if (xa_air_ra_res_total_frame_bytes(ra1) < xa_air_ra_res_total_frame_bytes(ra0))
-            else None
-        )
-        if (not al_eq(nth(0, rm), air_fn))
-        else None
-    )
-
-# Bench-suite group: x86-64 splits `+0.0` across calls before allocation (no callee-saved FP register), AArch64 keeps
-# the two-constant fixture in callee-saved FP registers (unsplit) and rematerializes the spilled `fmov` immediates of
-# the 12-constant fixture by the spill-driven retry, both with a clean post-RA check and a smaller frame.
-def xa_air_ra_bs_remat_f64(tx64, ta64):
-    f0 = tail(xa_air_parse_func(head(xa_std_parse_lisp(xa_air_ra_bs_remat_f64_src(0)))))
-    f12 = tail(xa_air_parse_func(head(xa_std_parse_lisp(xa_air_ra_bs_remat_f64_src(12)))))
-    return (
-        (
-            xa_air_ra_bs_rf64_ok_p(f12, xa_be_a64_build_mir_with_scan(f12, ta64, None), xa_be_a64_ra_remat(f12, None, True, ta64, None), ta64)
-            if al_eq(xa_air_ra_remat_presplit(f0, ta64), f0)
-            else None
-        )
-        if al_truthy(xa_air_ra_bs_rf64_ok_p(f0, xa_be_x64_build_mir(f0, tx64), xa_be_x64_ra_remat(f0, None, True, tx64, None), tx64))
-        else None
-    )
-
-# AIR-L loop-coalescing fixture 1: four `val` accumulators updated through raw arithmetic and re-tagged with
-# `l.fix.word`, so every update can stay in its loop parameter's register.
-def xa_air_ra_bs_lc_src1():
-    return ("(func lc ((n val) (i val) (a val) (b val) (c val)) -> (val) (attrs (effects div)) " + "(block entry ((n val) (i val) (a val) (b val) (c val)) (jump hd i a b c)) " + "(block hd ((i1 val) (a1 val) (b1 val) (c1 val)) (attrs loop-header) " + "(= (li i64) (l.val.bits i1)) (= (ln i64) (l.val.bits n)) (= (k b1) (l.lt li ln)) (br k body ex)) " + "(block body () (= (la i64) (l.val.bits a1)) (= (lb i64) (l.val.bits b1)) (= (lc i64) (l.val.bits c1)) " + "(= (ni i64) (l.add li (i 8))) (= (na i64) (l.add la li)) (= (nb i64) (l.xor lb (i 16))) " + "(= (nc i64) (l.sub lc (i 24))) (= (vc val) (l.fix.word nc) (attr tag0 t)) " + "(= (vb val) (l.fix.word nb) (attr tag0 t)) (= (va val) (l.fix.word na) (attr tag0 t)) " + "(= (vi val) (l.fix.word ni) (attr tag0 t)) (jump hd vi va vb vc)) " + "(block ex () (= (r1 i64) (l.val.bits a1)) (= (r2 i64) (l.val.bits b1)) (= (r3 i64) (l.add r1 r2)) " + "(= (r val) (l.fix.word r3)) (ret r)))")
-
-# AIR-L loop-coalescing fixture 2: a loop join whose parameter is fed by a hot fast path and two cold runtime calls (both
-# results in the return register), so the edge weights, not the partner count, steer the parameter to the hot value.
-def xa_air_ra_bs_lc_src2():
-    return ("(func lj ((n val) (i val) (a val)) -> (val) (attrs (effects read write alloc move hp trap div)) " + "(block entry ((n val) (i val) (a val)) (jump hd i a)) " + "(block hd ((i1 val) (a1 val)) (attrs loop-header) " + "(= (li i64) (l.val.bits i1)) (= (ln i64) (l.val.bits n)) (= (k b1) (l.lt li ln)) (br k body ex)) " + "(block body () (= (la i64) (l.val.bits a1)) (= (sh i64) (l.shl la (i 1))) (= (ov b1) (l.lt sh la)) " + "(br ov cold1 chk)) " + "(block chk () (= (z b1) (l.eq sh (i 0))) (br z cold2 hot)) " + "(block hot () (= (vf val) (l.fix.word sh) (attr tag0 t)) (jump join vf)) " + "(block cold1 () (attrs cold) (= (vb val) (call.rt (sym rt_i64_to_val) sh)) (jump join vb)) " + "(block cold2 () (attrs cold) (= (vc val) (call.rt (sym rt_i64_to_val) la)) (jump join vc)) " + "(block join ((p val)) (= (lp i64) (l.val.bits p)) (= (na i64) (l.and lp (i 65528))) " + "(= (ni i64) (l.add li (i 8))) (= (va val) (l.fix.word na) (attr tag0 t)) " + "(= (vi val) (l.fix.word ni) (attr tag0 t)) (jump hd vi va)) " + "(block ex () (ret a1)))")
-
-# True when the vregs named `a` and `b` share one register in the backend allocation `rm` (`(air-fn mir-res ra-res)`).
-def xa_air_ra_bs_lc_same_p(rm, a, b):
-    vmap = nth(1, nth(1, rm))
-    lm = xa_air_ra_res_loc_map(nth(2, rm))
-    la = lm.get(xa_air_ra_vmap_get(vmap, a))
-    return (stringp(la) and al_equal(la, lm.get(xa_air_ra_vmap_get(vmap, b))))
-
-# One target's loop-coalescing check of the backend allocation `rm` of a fixture: the post-RA checker accepts it,
-# the allocator sees the loop, the hot loop blocks need at most `max-movs` register moves and (when `a` is a name) vregs `a` and `b` share a register.
-def xa_air_ra_bs_lc_ok_p(rm, target, max_movs, a, b):
-    mfn = nth(0, nth(1, rm))
-    res = nth(2, rm)
-    return (
-        (
-            (
-                (True if (a is None) else xa_air_ra_bs_lc_same_p(rm, a, b))
-                if (nth(1, xa_air_ra_loop_stats_res(mfn, res, xa_air_ra_ls_fw(rm, target))) <= max_movs)
-                else None
-            )
-            if (not (xa_air_ra_loop_depths(xa_air_ra_res_order(res), mfn[3]) is None))
-            else None
-        )
-        if (not (head(xa_air_ra_check_result(mfn, target, res)) is None))
-        else None
-    )
-
-# Bench-suite group: the loop accumulators of fixture 1 keep their registers across the backedge (x86-64: only the
-# induction update, whose old value is still read, moves; AArch64: one move), and the join parameter of fixture 2
-# shares the hot path's register (the moves go to the cold call edges) on both targets.
-def xa_air_ra_bs_loop_coalesce(tx64, ta64):
-    f1 = tail(xa_air_parse_func(head(xa_std_parse_lisp(xa_air_ra_bs_lc_src1()))))
-    f2 = tail(xa_air_parse_func(head(xa_std_parse_lisp(xa_air_ra_bs_lc_src2()))))
-    return (
-        (
-            (
-                xa_air_ra_bs_lc_ok_p(xa_be_a64_ra_remat(f2, None, True, ta64, None), ta64, 4, "p", "sh")
-                if al_truthy(xa_air_ra_bs_lc_ok_p(xa_be_x64_ra_remat(f2, None, True, tx64, None), tx64, 2, "p", "sh"))
-                else None
-            )
-            if al_truthy(xa_air_ra_bs_lc_ok_p(xa_be_a64_ra_remat(f1, None, True, ta64, None), ta64, 1, None, None))
-            else None
-        )
-        if al_truthy(xa_air_ra_bs_lc_ok_p(xa_be_x64_ra_remat(f1, None, True, tx64, None), tx64, 2, None, None))
-        else None
-    )
-
-# Loop depth of block `b` under the depth vector `dv` (nil: no loop), 0 for a cold block.
-def xa_air_ra_ls_depth(blks, dv, b):
-    if ((dv is None) or al_truthy((al_vec_ref(blks, b))[2])):
-        return 0
-    else:
-        return al_vec_ref(dv, b)
-
-# `(total . in-loop)` edge-copy moves of the resolved parallel copies `pcs` (`(bid succ movs)` entries).
-def xa_air_ra_ls_edge_movs(pcs, blks, dv, tot, lp):
-    if (pcs is None):
-        return cons(tot, lp)
-    else:
-        pc = head(pcs)
-        k = xa_list_len(nth(2, pc))
-        in_p = (
-            al_bool((xa_air_ra_ls_depth(blks, dv, nth(0, pc)) > 0)) and
-            al_bool((xa_air_ra_ls_depth(blks, dv, nth(1, pc)) > 0))
-        )
-        return xa_air_ra_ls_edge_movs(tail(pcs), blks, dv, al_wrap((tot + k)), (al_wrap((lp + k)) if al_truthy(in_p) else lp))
-
-# Operands of `opnds` whose vreg lives in a stack slot of `loc-map`, added to `acc`.
-def xa_air_ra_ls_slot_opnds(opnds, loc_map, acc):
-    if (opnds is None):
-        return acc
-    else:
-        return xa_air_ra_ls_slot_opnds(tail(opnds), loc_map, (al_wrap((acc + 1)) if al_truthy(xa_air_ra_any_slot_p(loc_map.get(head(opnds)[1]))) else acc))
-
-# Register moves operand constraints of `opnds` (uses, or defs with uses `uses`) need under `loc-map`: a fixed
-# register other than the location, or a tied def away from its source.
-def xa_air_ra_ls_con_movs(opnds, uses, loc_map, acc):
-    if (opnds is None):
-        return acc
-    else:
-        o = head(opnds)
-        con = o[2]
-        loc = loc_map.get(o[1])
-        k = (0 if (not pairp(con)) else ((0 if al_equal(loc, nth(1, con)) else 1) if al_eq(head(con), sym("fixed")) else ((0 if al_equal(loc, loc_map.get((nth(nth(1, con), uses))[1])) else 1) if (al_eq(head(con), sym("tied")) and numberp(nth(1, con)) and (nth(1, con) < xa_list_len(uses))) else 0)))
-        return xa_air_ra_ls_con_movs(tail(opnds), uses, loc_map, al_wrap((acc + k)))
-
-# 1 when the single-def re-typing instruction `mi` (lowered to a register move) moves between two different
-# locations under `lx` = `#(loc-map fw)`, else 0. An `l.fix.word` counts when `fw` is t (x86-64: two-address, so a
-# different destination costs a move) or holds its def (AArch64: a proven tag makes it a plain move, else one `and`).
-def xa_air_ra_ls_copy_mov(mi, lx):
-    op = mi[0]
-    uses = mi[1]
-    defs = mi[2]
-    lm = lx[0]
-    fw = lx[1]
-    if (pairp(uses) and
-        (tail(uses) is None) and
-        pairp(defs) and
-        (tail(defs) is None) and
-        (al_truthy(xa_air_ra_copy_op_p(op)) or
-            (al_equal(op, "l.fix.word") and
-                (al_eq(fw, True) or ((not (fw is None)) and (head(defs)[1] in fw))))) and
-        (not al_equal(lm.get(head(uses)[1]), lm.get(head(defs)[1])))):
-        return 1
-    else:
-        return 0
-
-# `(moves . slot-refs)` of the instructions `minsts[i..n)` added to `acc`: constraint and copy moves, and stack-slot
-# operand references (`lx` as in xa-air-ra-ls-copy-mov).
-def xa_air_ra_ls_slot_insts(minsts, i, n, lx, acc):
-    if (i >= n):
-        return acc
-    else:
-        mi = al_vec_ref(minsts, i)
-        uses = mi[1]
-        defs = mi[2]
-        lm = lx[0]
-        mv = al_wrap((xa_air_ra_ls_copy_mov(mi, lx) + xa_air_ra_ls_con_movs(defs, uses, lm, xa_air_ra_ls_con_movs(uses, uses, lm, 0))))
-        return xa_air_ra_ls_slot_insts(minsts, al_wrap((i + 1)), n, lx, cons(
-            al_wrap((head(acc) + mv)),
-            xa_air_ra_ls_slot_opnds(defs, lm, xa_air_ra_ls_slot_opnds(uses, lm, tail(acc)))
-        ))
-
-# `(moves . slot-refs)` (xa-air-ra-ls-slot-insts) inside the hot loop blocks of `ord`.
-def xa_air_ra_ls_slot_refs(ord, blks, dv, lx, acc):
-    if (ord is None):
-        return acc
-    else:
-        b = head(ord)
-        return xa_air_ra_ls_slot_refs(tail(ord), blks, dv, lx, (
-            (lambda mis: xa_air_ra_ls_slot_insts(mis, 0, al_len(mis), lx, acc))((al_vec_ref(blks, b))[4])
-            if (xa_air_ra_ls_depth(blks, dv, b) > 0)
-            else acc
-        ))
-
-# Execution-weighted move cost of an allocation: every edge-copy move, constraint or copy move and stack-slot operand
-# reference of `ord`'s blocks times its block's spill weight (xa-air-ra-w-blk-bw), with edge copies `pcs`.
-def xa_air_ra_ls_wcost(ord, blks, dv, lx, pcs, acc):
-    if pairp(pcs):
-        pc = head(pcs)
-        return xa_air_ra_ls_wcost(ord, blks, dv, lx, tail(pcs), al_wrap((acc + al_wrap((xa_list_len(nth(2, pc)) * xa_air_ra_w_blk_bw(al_vec_ref(blks, nth(0, pc)), nth(0, pc), dv))))))
-    elif (ord is None):
-        return acc
-    else:
-        b = head(ord)
-        blk = al_vec_ref(blks, b)
-        mis = blk[4]
-        r = xa_air_ra_ls_slot_insts(mis, 0, al_len(mis), lx, cons(0, 0))
-        return xa_air_ra_ls_wcost(tail(ord), blks, dv, lx, None, al_wrap((acc + al_wrap((al_wrap((head(r) + tail(r))) * xa_air_ra_w_blk_bw(blk, b, dv))))))
-
-# Vreg IDs (under the MIR name map `vmap`) of the `l.fix.word` definitions of `insts[i..n)` with a proven tag
-# (`tag0`), added to `m`.
-def xa_air_ra_ls_tag0_insts(insts, i, n, vmap, m):
-    if (i >= n):
-        return m
-    else:
-        ins = al_vec_ref(insts, i)
-        dsts = xa_air_inst_dsts(ins)
-        vid = (
-            xa_air_ra_vmap_get(vmap, nth(0, head(dsts)))
-            if (al_equal(str(xa_air_inst_op(ins)), "l.fix.word") and
-                pairp(dsts) and
-                al_truthy(xa_be_a64_attr_flag_p(xa_air_inst_attrs(ins), "tag0")))
-            else None
-        )
-        return xa_air_ra_ls_tag0_insts(insts, al_wrap((i + 1)), n, vmap, (map_put(m, vid, True) if numberp(vid) else m))
-
-# xa-air-ra-ls-tag0-insts over every block of `blocks` from `b`.
-def xa_air_ra_ls_tag0(blocks, b, vmap, m):
-    if (b >= al_len(blocks)):
-        return m
-    else:
-        insts = xa_air_blk_insts(al_vec_ref(blocks, b))
-        return xa_air_ra_ls_tag0(blocks, al_wrap((b + 1)), vmap, xa_air_ra_ls_tag0_insts(insts, 0, al_len(insts), vmap, m))
-
-# Number of vregs `vregs[i..n)` placed in a stack slot.
-def xa_air_ra_ls_n_slots(vregs, i, n, loc_map, acc):
-    if (i >= n):
-        return acc
-    else:
-        return xa_air_ra_ls_n_slots(vregs, al_wrap((i + 1)), n, loc_map, (
-            al_wrap((acc + 1))
-            if al_truthy(xa_air_ra_any_slot_p(loc_map.get((al_vec_ref(vregs, i))[0])))
-            else acc
-        ))
-
-# Statistics `(edge-movs loop-movs loop-slot-refs slots callee-saves frame-bytes wcost)` of allocation `res` of `mfn`
-# (MIR-level estimates: an instruction may count both a copy and a constraint move, and an operand per reference):
-# all edge-copy moves; the register moves inside hot loop blocks (their outgoing edge copies, unmet fixed and tied
-# constraints and re-typing copies between two registers); the stack-slot operand references there (reloads and spill
-# stores); the stack-slot vregs; the callee-saved registers saved; the frame size; the weighted cost xa-air-ra-ls-wcost
-# (`fw`: the `l.fix.word` move rule of xa-air-ra-ls-copy-mov).
-def xa_air_ra_loop_stats_res(mfn, res, fw):
-    blks = mfn[3]
-    vregs = mfn[2]
-    ord = xa_air_ra_res_order(res)
-    dv = xa_air_ra_loop_depths(ord, blks)
-    lm = xa_air_ra_res_loc_map(res)
-    lx = [lm, fw]
-    em = xa_air_ra_ls_edge_movs(xa_air_ra_res_parcopies(res), blks, dv, 0, 0)
-    sr = xa_air_ra_ls_slot_refs(ord, blks, dv, lx, cons(0, 0))
-    return [
-        head(em),
-        al_wrap((tail(em) + head(sr))),
-        tail(sr),
-        xa_air_ra_ls_n_slots(vregs, 0, al_len(vregs), lm, 0),
-        al_wrap((xa_list_len(xa_air_ra_res_saved_roots(res)) + al_wrap((xa_list_len(xa_air_ra_res_saved_rawsave(res)) + xa_list_len(xa_air_ra_res_saved_fpsave(res)))))),
-        xa_air_ra_res_total_frame_bytes(res),
-        xa_air_ra_ls_wcost(ord, blks, dv, lx, xa_air_ra_res_parcopies(res), 0)
-    ]
-
-# Per-target statistics of AIR-L function `fn` through the backend rematerializing allocations.
-def xa_air_ra_loop_stats_fn(fn, tx, ta):
-    rx = xa_be_x64_ra_remat(fn, None, None, tx, None)
-    ra = xa_be_a64_ra_remat(fn, None, None, ta, None)
-    return [
-        xa_air_fn_name(fn),
-        cons(sym("x64"), xa_air_ra_loop_stats_res(nth(0, nth(1, rx)), nth(2, rx), xa_air_ra_ls_fw(rx, tx))),
-        cons(sym("a64"), xa_air_ra_loop_stats_res(nth(0, nth(1, ra)), nth(2, ra), xa_air_ra_ls_fw(ra, ta)))
-    ]
-
-# The `l.fix.word` move rule (xa-air-ra-ls-copy-mov) of the backend allocation `rm` (`(air-fn mir-res ra-res)`) on
-# `target`: t on x86-64, else the proven-tag definitions of its final function.
-def xa_air_ra_ls_fw(rm, target):
-    if al_equal(xa_air_ra_tgt_name(target), "x86-64"):
-        return True
-    else:
-        return xa_air_ra_ls_tag0(xa_air_fn_blocks(nth(0, rm)), 0, nth(1, nth(1, rm)), {})
-
-# Statistics of the `func` forms of `forms` whose names do not start with `xa-` (the embedded standard library).
-def xa_air_ra_loop_stats_forms(forms, tx, ta, acc):
-    if (forms is None):
-        return reverse(acc)
-    elif (pairp(head(forms)) and
-        al_equal(xa_air_ident_str(head(head(forms))), "func") and
-        (not al_truthy(xa_air_ra_parcopy_starts_with_p(xa_air_ident_str(nth(1, head(forms))), "xa-")))):
-        pr = xa_air_parse_func(head(forms))
-        return xa_air_ra_loop_stats_forms(tail(forms), tx, ta, cons(
-            (
-                xa_air_ra_loop_stats_fn(tail(pr), tx, ta)
-                if al_truthy(head(pr))
-                else [xa_air_ident_str(nth(1, head(forms))), sym("error"), tail(pr)]
-            ),
-            acc
-        ))
-    else:
-        return xa_air_ra_loop_stats_forms(tail(forms), tx, ta, acc)
-
-# `--call xa-air-ra-loop-stats --aln-file-arg <air-l>`: per-function loop allocation statistics of an AIR-L module
-# dump (`alien --emit-air-l`, or bare `func` forms), one `(name (x64 ...) (a64 ...))` entry each (fields as
-# xa-air-ra-loop-stats-res), or `(name error msg)` for a function that does not parse.
-def xa_air_ra_loop_stats(forms):
-    fs = (tail(head(forms)) if (pairp(forms) and
-        pairp(head(forms)) and
-        al_equal(xa_air_ident_str(head(head(forms))), "air-module")) else (forms if pairp(forms) else None))
-    return xa_air_ra_loop_stats_forms(fs, xa_air_ra_target_x64(), xa_air_ra_target_a64(), None)
 
 # Updates `(child . depth)` in alist `al` to keep the maximum enclosing loop depth for `child`.
 # local
@@ -4297,60 +3884,4 @@ def xa_air_ra_evict_one_w(ent, s: int, hot_end: int, iv_len: int, iv_d: int, iv_
         return ow
     else:
         return -1
-
-# Direct unit checks for fused-b1 zeroing, pwf_ ordering, x86-64 l.add const decay, and 32x/0.25x eviction bounds.
-def xa_air_ra_weight_evict_selftest():
-    m0 = [
-        ["l.add", None, [[sym("def"), 0, sym("any")]], None, 0],
-        ["l.ult", [[sym("use"), 0, sym("any")]], [[sym("def"), 1, sym("any")]], None, 0],
-        ["br", [[sym("use"), 1, sym("any")]], None, None, 0]
-    ]
-    m1 = [
-        [
-            "l.add",
-            [[sym("use"), 0, sym("any")], [sym("use"), 2, sym("any")]],
-            [[sym("def"), 3, sym("any")]],
-            None,
-            0
-        ]
-    ]
-    m2 = [
-        [
-            "l.add",
-            [
-                [sym("use"), 2, sym("any")],
-                [sym("use"), 2, sym("any")],
-                [sym("use"), 2, sym("any")],
-                [sym("use"), 2, sym("any")]
-            ],
-            None,
-            None,
-            0
-        ],
-        ["l.eq", [[sym("use"), 0, sym("any")]], [[sym("def"), 2, sym("any")]], None, 0],
-        ["br", [[sym("use"), 2, sym("any")]], None, None, 0]
-    ]
-    blks = [
-        [0, "e", None, None, m0, [1], None, None],
-        [1, "l", None, None, m1, [1, 2], None, None],
-        [2, "x", None, None, m2, None, None, None]
-    ]
-    vrs = [[0, "c0", "i64"], [1, "b0", "b1"], [2, "pwf_0", "b1"], [3, "t", "i64"]]
-    wx = xa_air_ra_compute_weights_tgt([0, 1, 2], blks, vrs, [sym("ra-target"), "x86-64"])
-    wa = xa_air_ra_compute_weights([0, 1, 2], blks, vrs)
-    wm300 = map_put({}, 0, 300)
-    wm500 = map_put({}, 0, 500)
-    e200 = cons(209, cons([cons(10, 209)], [0, "i64", 10, 209]))
-    e400 = cons(409, cons([cons(10, 409)], [0, "i64", 10, 409]))
-    return [
-        al_bool(al_num_eq(wx[0], 8)),
-        al_bool(al_num_eq(wa[0], 130)),
-        al_bool(al_num_eq(wx[1], 0)),
-        al_bool(al_num_eq(wa[1], 0)),
-        al_bool(al_num_eq(wx[2], 20)),
-        al_bool(al_num_eq(xa_air_ra_evict_one_w(e200, 10, 500, 10, 7876, 200, wm300), -1)),
-        al_bool(al_num_eq(xa_air_ra_evict_one_w(e400, 10, 500, 10, 7876, 200, wm300), 738)),
-        al_bool(al_num_eq(xa_air_ra_evict_one_w(e400, 10, 500, 10, 7876, 200, wm500), -1)),
-        al_bool(al_num_eq(xa_air_ra_evict_one_w(e400, 10, 500, 10, 2000, 200, wm300), -1))
-    ]
 

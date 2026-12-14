@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 224 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 223 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1441,33 +1441,6 @@ function xaBeWasmCallOpP(op) {
  */
 function xaBeWasmNativeReserve(nvars) {
   return xaBeWasmAlign(al_wrap((al_wrap((10n * nvars)) + 128n)), 16n);
-}
-
-/**
- * True when instruction `ins` is a non-tail call that can grow the Wasm engine call stack (excludes bounded-depth
- * `nat-leaf` targets and noreturn runtime traps).
- */
-// local
-function xaBeWasmCallNeedsNatP(ins, mc) {
-  const op = al_str(xaAirInstOp(ins));
-  if ((!al_truthy(xaBeWasmCallOpP(op)))) {
-    return null;
-  } else {
-    const args = xaAirInstArgs(ins);
-    const nm = (
-      (al_equal(op, "call") || al_equal(op, "call.u") || al_equal(op, "call.rt"))
-        ? xaAirVCalleeName(args)
-        : null
-    );
-    const nl = (mc.get("nat-leaf") ?? null);
-    return al_bool((!(stringp(nm) &&
-      (((!(nl === null)) && (!((nl.get(nm) ?? null) === null))) ||
-        (al_equal(op, "call.rt") &&
-          (al_truthy(xaBeA64CspEvNoreturnP(nm)) ||
-            ((al_len(nm) >= 8n) &&
-              al_equal(al_sub(nm, 0n, 8n), "rt_wasm_") &&
-              (!(al_equal(nm, "rt_wasm_retguard"))))))))));
-  }
 }
 
 /**

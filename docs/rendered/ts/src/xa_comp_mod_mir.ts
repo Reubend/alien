@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 180 fns, 0 structs | 10 effectful]
+// [Alien pure view (ts) | 177 fns, 0 structs | 10 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -689,11 +689,6 @@ function xaCompTmplShardOpts(lut: unknown, text: unknown, shard: unknown, o1: un
   }
 }
 
-/** Fast template shard decoder with the same record and feature metadata as the reference decoder. */
-export function xaCompTmplShard(lut: unknown, text: unknown, shard: unknown, o1: unknown, o2: unknown, fpre: unknown): unknown {
-  return xaCompTmplShardOpts(lut, text, shard, o1, o2, fpre, true, null);
-}
-
 /** Parse shard tables in order using `o2-p` and `lazy-p` flags. */
 // local
 function xaCompTmplIndexOpts(lut: unknown, texts: unknown, shard: unknown, subs: unknown, o1: unknown, o2: unknown, fpre: unknown, o2P: unknown, lazyP: unknown): unknown {
@@ -705,11 +700,6 @@ function xaCompTmplIndexOpts(lut: unknown, texts: unknown, shard: unknown, subs:
     const r = xaCompTmplShardOpts(lut, head(texts), shard, o1, o2, fpre, o2P, lazyP);
     return xaCompTmplIndexOpts(lut, tail(texts), al_wrap((shard + 1n)), cons(head(r), subs), nth(1n, r), nth(2n, r), nth(3n, r), o2P, lazyP);
   }
-}
-
-/** Parse the shard tables in order with the single-pass decoders, numbering them as the record starts encode them. */
-export function xaCompTmplIndexLoop(lut: unknown, texts: unknown, shard: unknown, subs: unknown, o1: unknown, o2: unknown, fpre: unknown): unknown {
-  return xaCompTmplIndexOpts(lut, texts, shard, subs, o1, o2, fpre, true, null);
 }
 
 /** Fast drop-in replacement for `xa-air-m4b-tmpl-index`, including the computed feature precondition set. */
@@ -1853,16 +1843,6 @@ export function xaCompRtLiveDataSelect(visited: unknown): unknown {
   } else {
     const pal = xaAirRtPalData();
     return xaAirRtLiveDataForms(xaAirRtFullDataFormsPal(pal), xaAirM4bStaticPalLabels(pal), visited, null);
-  }
-}
-
-/** Build a vector of lean template-only RT worker tasks from round-robin buckets of start offsets. */
-export function xaCompRtBuildTmplTasks(bmap: unknown, k: unknown, nworkers: unknown, id0: unknown, idStep: unknown, cmodw: unknown, tmpl: unknown, collectBcP: unknown, acc: unknown): unknown {
-  if ((k >= nworkers)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    const task = [(id0 + ((k + 1n) * idStep)), reverse(xaSbGetVal(k, bmap)), cmodw, tmpl, collectBcP];
-    return xaCompRtBuildTmplTasks(bmap, al_wrap((k + 1n)), nworkers, id0, idStep, cmodw, tmpl, collectBcP, cons(task, acc));
   }
 }
 

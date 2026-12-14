@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 153 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -695,22 +695,6 @@ export function xaAirLFfiInlineP(rtName: unknown): unknown {
         )
       )
     )
-  );
-}
-
-/**
- * Shared helper: convert the fixnum-sum result `(sum . st)` from `xa-air-l-emit-ffi-addr-guard` into a
- * cap-ffi-tagged raw foreign pointer; returns `(ptr-var . st)` for the open fast block.
- */
-export function xaAirLEmitFfiAddrPtr(gr: unknown): unknown {
-  const addr = xaAirLEmit1("ffa", "i64", "l.shr", [[sym("var"), head(gr)], [sym("imm-i"), 3n]], tail(gr));
-  return xaAirLEmit1Attrs(
-    "ffp",
-    "ptr",
-    "l.i64.to.ptr",
-    [[sym("var"), head(addr)]],
-    [["cap", "ffi"]],
-    tail(addr)
   );
 }
 
@@ -2115,11 +2099,6 @@ export function xaAirLPlanBuiltinOpts(fnName: unknown, argc: unknown, args: unkn
   }
 }
 
-/** Plan a builtin call with `pure-clo-ok` disabled. */
-export function xaAirLPlanBuiltin(fnName: unknown, argc: unknown, args: unknown, env: unknown, fnSigs: unknown, inTail: unknown, wantMv: unknown): unknown {
-  return xaAirLPlanBuiltinOpts(fnName, argc, args, env, fnSigs, inTail, wantMv, null);
-}
-
 /**
  * Resolve a symbol call following Lisp-1 precedence: `__xa_b_` aliases, lexical bindings (closure call),
  * user functions, then builtins.
@@ -2188,11 +2167,6 @@ export function xaAirLPlanCallOpts(fnName: unknown, argc: unknown, args: unknown
   }
 }
 
-/** Plan a symbol call with `pure-clo-ok` disabled. */
-export function xaAirLPlanCall(fnName: unknown, argc: unknown, args: unknown, env: unknown, fnSigs: unknown, inTail: unknown, wantMv: unknown): unknown {
-  return xaAirLPlanCallOpts(fnName, argc, args, env, fnSigs, inTail, wantMv, null);
-}
-
 /**
  * Lower one `->>` pipeline step by planning the step callee with the threaded value appended as its
  * final argument.
@@ -2218,18 +2192,6 @@ export function xaAirLEvalThreadStep(step: unknown, lastV: unknown, env: unknown
         return xaAirLEvalArgsLast(explicitArgs, [lastV], env, tag, data, kstk, st);
       }
     }
-  }
-}
-
-/**
- * Push all elements of a list onto an iterative AST scan worklist, optionally pairing each with an extra
- * tag/context.
- */
-export function xaAirLPushListItems(xs: unknown, itemTag: unknown, extra: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaAirLPushListItems(tail(xs), itemTag, extra, cons(((itemTag === null) ? head(xs) : [head(xs), extra]), acc));
   }
 }
 
@@ -2370,83 +2332,6 @@ export function xaAirLPushCaseBnd(cls: unknown, bnd: unknown, acc: unknown): unk
       return xaAirLPushCaseBnd(tail(cls), bnd, xaAirLPushBoundAll(tail(cl), bnd, acc));
     }
   }
-}
-
-/** Walk expressions tracking lexical shadowing to find outer mutable-variable keys written by `__xa_setq`. */
-export function xaAirLCollectMkeysLoop(stk: unknown, env: unknown, seen: unknown, accRev: unknown): unknown {
-  if ((stk === null)) {
-    return reverse(accRev);
-  } else {
-    const it = head(stk);
-    const rem = tail(stk);
-    const e = nth(0n, it);
-    const bnd = nth(1n, it);
-    if ((!(pairp(e) && al_truthy(xaAirProperListP(e))))) {
-      return xaAirLCollectMkeysLoop(rem, env, seen, accRev);
-    } else if ((!symbolp(head(e)))) {
-      return xaAirLCollectMkeysLoop(xaAirLPushBoundAll(e, bnd, rem), env, seen, accRev);
-    } else {
-      const hn = symbolToString(head(e));
-      const args = tail(e);
-      if ((al_equal(hn, "quote") || al_equal(hn, "lambda") || al_equal(hn, "__xa_vec_lit"))) {
-        return xaAirLCollectMkeysLoop(rem, env, seen, accRev);
-      } else if (al_equal(hn, "__xa_setq")) {
-        const nm = ((pairp(args) && symbolp(head(args))) ? symbolToString(head(args)) : null);
-        const vh = (((!(nm === null)) && (xaSbHasP(nm, bnd) === null)) ? xaSbGetVal(nm, env) : null);
-        const mkey = ((pairp(vh) && al_eq(head(vh), sym("mut"))) ? nth(1n, vh) : null);
-        const addP = (al_bool((!(mkey === null))) && al_bool((xaSbHasP(mkey, seen) === null)));
-        const nseen = (al_truthy(addP) ? xaSbPut(mkey, true, seen) : seen);
-        const nacc = (al_truthy(addP) ? cons(mkey, accRev) : accRev);
-        const nstk = (pairp(tail(args)) ? cons([nth(1n, args), bnd], rem) : rem);
-        return xaAirLCollectMkeysLoop(nstk, env, nseen, nacc);
-      } else if ((al_equal(hn, "let") || al_equal(hn, "let*"))) {
-        if (((args === null) || (!al_truthy(xaAirProperListP(head(args)))))) {
-          return xaAirLCollectMkeysLoop(rem, env, seen, accRev);
-        } else {
-          const seqP = al_equal(hn, "let*");
-          const pr = xaAirLPushLetBnd(head(args), seqP, bnd, rem);
-          const nbnd = (al_truthy(seqP) ? head(pr) : xaAirLBindLetNames(head(args), bnd));
-          return xaAirLCollectMkeysLoop(xaAirLPushBoundAll(tail(args), nbnd, tail(pr)), env, seen, accRev);
-        }
-      } else if ((al_equal(hn, "mv-let") || al_equal(hn, "bind"))) {
-        if (((args === null) || (tail(args) === null) || (!al_truthy(xaAirProperListP(head(args)))))) {
-          return xaAirLCollectMkeysLoop(rem, env, seen, accRev);
-        } else {
-          const nbnd = xaAirLBindSymNames(head(args), bnd);
-          const s1 = cons([nth(1n, args), bnd], rem);
-          return xaAirLCollectMkeysLoop(xaAirLPushBoundAll(tail(tail(args)), nbnd, s1), env, seen, accRev);
-        }
-      } else if (al_equal(hn, "case")) {
-        const nstk = (pairp(args) ? cons([head(args), bnd], xaAirLPushCaseBnd(tail(args), bnd, rem)) : rem);
-        return xaAirLCollectMkeysLoop(nstk, env, seen, accRev);
-      } else if (al_equal(hn, "cond")) {
-        return xaAirLCollectMkeysLoop(xaAirLPushCondBnd(args, bnd, rem), env, seen, accRev);
-      } else {
-        return xaAirLCollectMkeysLoop(xaAirLPushBoundAll(args, bnd, rem), env, seen, accRev);
-      }
-    }
-  }
-}
-
-/** Deduplicate and append mutable-variable keys while preserving first-seen order. */
-export function xaAirLUnionMkeysLoop(xs: unknown, seen: unknown, accRev: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(accRev);
-  } else {
-    const k = head(xs);
-    if (al_truthy(xaSbHasP(k, seen))) {
-      return xaAirLUnionMkeysLoop(tail(xs), seen, accRev);
-    } else {
-      return xaAirLUnionMkeysLoop(tail(xs), xaSbPut(k, true, seen), cons(k, accRev));
-    }
-  }
-}
-
-/** Collect the ordered union of outer mutable-variable keys and any keys mutated within a list of expressions. */
-export function xaAirLCollectSetqMkeys(exprs: unknown, env: unknown, outerMkeys: unknown): unknown {
-  const initStk = xaAirLPushBoundAll(exprs, new Map(), null);
-  const found = xaAirLCollectMkeysLoop(initStk, env, new Map(), null);
-  return xaAirLUnionMkeysLoop(found, new Map(), reverse(xaAirLUnionMkeysLoop(outerMkeys, new Map(), null)));
 }
 
 /**

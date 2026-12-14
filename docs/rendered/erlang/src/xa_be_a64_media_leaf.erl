@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 62 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 59 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_a64_r4_media_leaf_ir/2, xa_be_a64_swap_rel_cc/1, xa_be_a64_pp_fold_shift_cmp_l/9, xa_be_a64_pp_fold_mul_one/8, xa_be_a64_pp_fold_mov_memrx/9, xa_be_a64_pp_ext_rule_w2/8, xa_be_a64_pp_ext_multi/8, xa_be_a64_pp_clean_rev_mov/1, xa_be_a64_pp_gap1_load/3, xa_be_a64_pp_fold_dead_fp_st/2, xa_be_a64_cd_jsrc/4, xa_be_a64_cold_diam_info/7, xa_be_a64_cd_check_jumps/13, xa_be_a64_lh_check_entries/12, xa_be_a64_pp_hoist_seg_base/6, xa_r5a_vp8_p0_row_onto/1, xa_r5a_vp8_lpf_plane_onto/1, xa_r5a_vp8_res_onto/1]).
 
@@ -3091,42 +3091,6 @@ xa_r5a_vp8_pred_sq(Acc) ->
     _Th161 = al_cons(['cmp-r', 7, 3], _Th160),
     _Th162 = al_cons([bcond, "lo", ".Lr5a_ps_tmr"], _Th161),
     al_cons([ret], _Th162).
-
-%% Helper emitting 1-row 4-byte store of `(r0 | r1<<8 | r2<<16 | r3<<24)` to [x1 + row*x2] for AArch64 4x4 VP8 pred.
-% local
-xa_r5a_p4_strow(R0, R1, R2, R3, Row, Acc) ->
-    A1 = begin
-        _Th1 = Acc,
-        _Th2 = al_cons(['orr-r-lsl', 15, R0, R1, 8], _Th1),
-        _Th3 = al_cons(['orr-r-lsl', 15, 15, R2, 16], _Th2),
-        al_cons(['orr-r-lsl', 15, 15, R3, 24], _Th3)
-    end,
-    case (Row == 0) of
-        true -> al_cons(['str-w', 15, 1, 0], A1);
-        false -> [['str-w', 15, 1, 0] | al_cons(['add-r', 1, 1, 2], A1)]
-    end.
-
-%% Helper computing avg2(b[i], b[j]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-% local
-xa_r5a_p4_a2(Rd, I, J, Acc) ->
-    _Th1 = Acc,
-    _Th2 = al_cons(['ldr-b', Rd, 31, I], _Th1),
-    _Th3 = al_cons(['ldr-b', 14, 31, J], _Th2),
-    _Th4 = al_cons(['add-r', Rd, Rd, 14], _Th3),
-    _Th5 = al_cons(['add-i', Rd, Rd, 1], _Th4),
-    al_cons([ubfm, Rd, Rd, 1, 63], _Th5).
-
-%% Helper computing avg3(b[i], b[j], b[k]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-% local
-xa_r5a_p4_a3(Rd, I, J, K, Acc) ->
-    _Th1 = Acc,
-    _Th2 = al_cons(['ldr-b', Rd, 31, I], _Th1),
-    _Th3 = al_cons(['ldr-b', 14, 31, J], _Th2),
-    _Th4 = al_cons(['ldr-b', 15, 31, K], _Th3),
-    _Th5 = al_cons(['add-r-lsl', Rd, Rd, 14, 1], _Th4),
-    _Th6 = al_cons(['add-r', Rd, Rd, 15], _Th5),
-    _Th7 = al_cons(['add-i', Rd, Rd, 2], _Th6),
-    al_cons([ubfm, Rd, Rd, 2, 63], _Th7).
 
 %% Emit exact RFC 6386 4x4 VP8 intra predictor `.Lr5a_p4(x0=mode, x1=dst, x2=stride, x3=flags)` part A: border + modes 0..4!
 % local

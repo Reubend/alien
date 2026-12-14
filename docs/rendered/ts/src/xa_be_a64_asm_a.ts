@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 155 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -65,28 +65,6 @@ function al_mod(a: any, b: any): any { // integer floored modulo: result has the
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/**
- * Peephole pass on lowered AArch64 IR list (tail-recursive, O(n)):
- * Prunes redundant mov-rr/add-i/sub-i/b->lbl, inverts branch-over-branch, folds cmp-i 0 + bcond -> cbz/cbnz,
- * folds add-i/sub-i + load offset, tracks copies/fp-slots (never xzr=31)/and-bm CSE across fallthrough labels.
- * Prunes redundant mov-rr/add-i/sub-i/b->lbl, forwards fp-slot store->load, cancels inverse mov-rr.
- * Identify algebraic no-op AArch64 IR instructions (`mov-rr r r`, `add-i/sub-i r r 0`) for pruning.
- */
-export function xaBeA64PeepNopP(ins: unknown): unknown {
-  if ((!pairp(ins))) {
-    return null;
-  } else {
-    const op = head(ins);
-    if (al_eq(op, sym("mov-rr"))) {
-      return al_equal(nth(1n, ins), nth(2n, ins));
-    } else if ((al_eq(op, sym("add-i")) || al_eq(op, sym("sub-i")))) {
-      return (al_equal(nth(1n, ins), nth(2n, ins)) && al_equal(nth(3n, ins), 0n));
-    } else {
-      return null;
-    }
-  }
-}
 
 /**
  * Local 2-instruction peephole combiner: elides jump-to-next-label, forwards `[x29+off]` store->load
@@ -345,16 +323,6 @@ export function xaBeA64PeepFirstNonlblTail(xs: unknown): unknown {
   }
 }
 
-/** Return the first non-label instruction at or after the front of `xs`, or nil. */
-export function xaBeA64PeepFirstNonlbl(xs: unknown): unknown {
-  const tl = xaBeA64PeepFirstNonlblTail(xs);
-  if ((tl === null)) {
-    return null;
-  } else {
-    return head(tl);
-  }
-}
-
 /**
  * Map local labels whose first non-label instruction is `(b M)` to `M` in `jmp-m`, and local labels starting with
  * `cbz`/`cbnz`/`tbz`/`tbnz` to `(op r bit-or-nil tgt fall-lbl)` in `cond-m`, while tracking fallthrough `(b L)` in one pass.
@@ -411,12 +379,6 @@ export function xaBeA64PeepBuildJmpMapEx(xs: unknown, jmpM: unknown, condM: unkn
       return xaBeA64PeepBuildJmpMapEx(r1, jmpM, condM, hasFt);
     }
   }
-}
-
-/** Compatibility wrapper building `(jmp-m . has-ft)` for unconditional local jump threading. */
-export function xaBeA64PeepBuildJmpMap(xs: unknown, jmpM: unknown, hasFt: unknown): unknown {
-  const r = xaBeA64PeepBuildJmpMapEx(xs, jmpM, new Map(), hasFt);
-  return cons(nth(0n, r), nth(2n, r));
 }
 
 /** Follow a local jump-threading chain up to `fuel` hops, stopping on cycles or non-threaded targets. */
@@ -525,11 +487,6 @@ export function xaBeA64PeepRewriteJmpsEx(xs: unknown, jmpM: unknown, condM: unkn
       }
     }
   }
-}
-
-/** Rewrite local branch targets through `jmp-m` and drop fallthrough `(b L)` right before `(lbl L)`. */
-export function xaBeA64PeepRewriteJmps(xs: unknown, jmpM: unknown, acc: unknown): unknown {
-  return xaBeA64PeepRewriteJmpsEx(xs, jmpM, null, acc);
 }
 
 /** Thread local `L: b M` chains, known-condition `cbz`/`cbnz`/`tbz`/`tbnz` targets, and prune fallthrough `(b L)`. */
@@ -1016,12 +973,6 @@ function xaBeA64PeepLabelInfoLoop(xs: unknown, refM: unknown, flagM: unknown, fj
  */
 export function xaBeA64PeepLabelInfoEx(xs: unknown, refM: unknown, flagM: unknown, ret1M: unknown, seen: unknown, backM: unknown): unknown {
   return xaBeA64PeepLabelInfoLoop(xs, refM, flagM, null, ret1M, seen, backM);
-}
-
-/** Collect referenced labels (`ref-m`), labels discarding NZCV flags (`flag-m`), and single-return labels (`ret1-m`). */
-export function xaBeA64PeepLabelInfo(xs: unknown, refM: unknown, flagM: unknown, ret1M: unknown): unknown {
-  const r = xaBeA64PeepLabelInfoEx(xs, refM, flagM, ret1M, new Map(), new Map());
-  return [nth(0n, r), nth(1n, r), nth(2n, r)];
 }
 
 /** Map an unscaled/scaled GPR or FP/SIMD load opcode to its register-offset opcode and log2 scale `(op . lsl-shift)`. */
@@ -2282,11 +2233,6 @@ export function xaBeA64PeepFoldMulAddEx(ins: unknown, ins1: unknown, rest: unkno
   }
 }
 
-/** Fold `(mul d rn rm)` + `(add-r/sub-r d ...)` overwriting `d` into single-instruction `madd`/`msub`. */
-export function xaBeA64PeepFoldMulAdd(ins: unknown, ins1: unknown): unknown {
-  return xaBeA64PeepFoldMulAddEx(ins, ins1, null);
-}
-
 /** Map unshifted 3-reg ALU/logical op + shift kind (`lsl`/`lsr`/`asr`) to shifted-register mnemonic. */
 export function xaBeA64PeepShOp(op1: unknown, sk: unknown): unknown {
   switch (op1) {
@@ -2499,11 +2445,6 @@ export function xaBeA64PeepFoldShiftAluEx(ins: unknown, ins1: unknown, rest: unk
   }
 }
 
-/** Fold constant shift (`ubfm`/`sbfm`) + overwriting 3-reg ALU/logical op into one shifted-register instruction. */
-export function xaBeA64PeepFoldShiftAlu(ins: unknown, ins1: unknown): unknown {
-  return xaBeA64PeepFoldShiftAluEx(ins, ins1, null);
-}
-
 /** Read-only presence check for register `r` in extension-knowledge alist. */
 export function xaBeA64PeepAlHasExtP(r: unknown, al: unknown): unknown {
   if ((al === null)) {
@@ -2586,11 +2527,6 @@ export function xaBeA64PeepCpReg(r: unknown, copyM: unknown): unknown {
       return r;
     }
   }
-}
-
-/** Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins` (`fpd` = 0 wrapper). */
-export function xaBeA64PeepCopyProp(ins: unknown, copyM: unknown): unknown {
-  return xaBeA64PeepCopyPropFpd(ins, copyM, 0n);
 }
 
 /**
@@ -4716,11 +4652,6 @@ export function xaBeA64PeepPairLdstEx(xs: unknown, acc: unknown, fpOnly: unknown
   } else {
     return xs4;
   }
-}
-
-/** Linear post-peephole X/D/Q pairing across up to two pure register ops. */
-export function xaBeA64PeepPairLdst(xs: unknown, acc: unknown): unknown {
-  return xaBeA64PeepPairLdstEx(xs, acc, null);
 }
 
 /** Emit each replacement in order and advance past its consumed instructions. */

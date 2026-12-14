@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 143 fns, 0 structs | 5 effectful]
+// [Alien pure view (rust) | 141 fns, 0 structs | 5 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -385,26 +385,6 @@ pub fn xa_cmod_lib_prefix(mod_: Val) -> Val {
         nth(3, mo)
     } else {
         ""
-    }
-}
-
-/// Return the packed Apple LC_BUILD_VERSION minos value for `mod` (0 if unset).
-pub fn xa_cmod_minos(mod_: Val) -> Val {
-    let mo = xa_cmod_mt_opts(mod_);
-    if (pairp(mo) && numberp(nth(4, mo))) {
-        nth(4, mo)
-    } else {
-        0
-    }
-}
-
-/// Return the packed Apple LC_BUILD_VERSION sdk value for `mod` (0 = n/a if unset).
-pub fn xa_cmod_sdk_ver(mod_: Val) -> Val {
-    let mo = xa_cmod_mt_opts(mod_);
-    if (pairp(mo) && numberp(nth(5, mo))) {
-        nth(5, mo)
-    } else {
-        0
     }
 }
 

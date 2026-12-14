@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 228 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -6350,10 +6350,6 @@ export function xaAirR6mRoundsData(fns: unknown, ptwM: unknown, lpM: unknown, de
       return xaAirR6mRoundsData((al_truthy(tail(r2)) ? head(r2) : f1), ptwM, lpM, deadM, dref, al_wrap((rem - 1n)));
     }
   }
-}
-
-export function xaAirR6mRounds(fns: unknown, ptwM: unknown, lpM: unknown, deadM: unknown, rem: bigint): unknown {
-  return xaAirR6mRoundsData(fns, ptwM, lpM, deadM, new Map(), rem);
 }
 
 /** True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site). */

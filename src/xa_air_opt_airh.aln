@@ -357,24 +357,6 @@
   (and (eq (xa-air-v-op-tag opnd) 'var)
        (xa-air-opt-pmap-has-p shr1-m (xa-air-v-op-arg1 opnd))))
 
-;; Intersects two string-keyed maps, retaining only keys present in both with equal values.
-(def xa-air-opt-h-inter-sb-loop (keys m1 m2 acc)
-  (if (null keys)
-    acc
-    (let* ((k (car keys))
-           (h1 (xa-sb-get k m1))
-           (h2 (xa-sb-get k m2)))
-      (if (and (not (null h1)) (not (null h2)) (equal (cdr h1) (cdr h2)))
-        (xa-air-opt-h-inter-sb-loop (cdr keys) m1 m2 (put acc k (cdr h1)))
-        (xa-air-opt-h-inter-sb-loop (cdr keys) m1 m2 acc)))))
-
-;; Intersects two metadata maps (cint-m or shr1-m) at a CFG join, bailing out above xa-air-opt-join-limit.
-(def xa-air-opt-h-inter-sb (m1 m2)
-  (if (or (fx= (map-len m1) 0) (fx= (map-len m2) 0)
-          (fx> (map-len m1) (xa-air-opt-join-limit)) (fx> (map-len m2) (xa-air-opt-join-limit)))
-    (map)
-    (xa-air-opt-h-inter-sb-loop (map-keys m1) m1 m2 (map))))
-
 ;; Intersects (cint-m . shr1-m) fixnum-range metadata pairs across all reachable predecessors.
 (def xa-air-opt-h-inter-preds-meta (rpreds exits cur)
   (if (null rpreds)
@@ -1137,10 +1119,6 @@
       ((fx= nb 1) (xa-air-opt-h-facts-one blocks mv-m))
       (t (xa-air-opt-h-facts-multi blocks blkidx nb mv-m)))))
 
-;; Executes AIR-H fact propagation and guard elimination over a block vector and applies deferred substs.
-(def xa-air-opt-h-facts-with-rpo (blocks blkidx)
-  (xa-air-opt-h-facts-with-rpo-mv blocks blkidx nil))
-
 ;; Propagate facts where multiple blocks can contribute incoming facts or exceptional edges.
 (def- xa-air-opt-h-facts-multi (blocks blkidx (nb i64) mv-m)
   (let* ((has-hnd (xa-air-opt-has-handler-p blocks 0 nb))
@@ -1170,16 +1148,6 @@
         ;; With full RPO coverage every dominated use already saw the substitution.
         (list (if (or (not has-subst) all-vis) next (xa-air-opt-apply-subst-blks next 0 nb subst nil)) t rpo-pair))
       (list blocks nil rpo-pair))))
-
-;; Runs AIR-H fact propagation over raw block arrays and returns `(blocks . changed-p)`.
-(def xa-air-opt-h-facts-core (blocks blkidx)
-  (let ((r (xa-air-opt-h-facts-with-rpo blocks blkidx)))
-    (cons (nth 0 r) (nth 1 r))))
-
-;; Standalone AIR-H fact-propagation and redundant-check elimination pass on a function.
-(def xa-air-opt-h-facts (fn)
-  (let ((r (xa-air-opt-h-facts-core (xa-air-fn-blocks fn) (xa-air-fn-blkidx fn))))
-    (if (null (cdr r)) fn (xa-air-opt-rebuild-fn fn (car r)))))
 
 ;; H-level Constant Folding & Branch Simplification
 ;; Resolves an AIR-H operand to a tagged constant (nil, case-folded sym, or 61-bit fix) from immediates or cval-m.
@@ -1427,11 +1395,6 @@
 (def xa-air-opt-h-cfold (fn)
   (let ((r (xa-air-opt-h-cfold-core (xa-air-fn-blocks fn) (xa-air-fn-blkidx fn))))
     (if (null (cdr r)) fn (xa-air-opt-rebuild-fn fn (car r)))))
-
-;; H-level DCE & unreachable block pruning
-;; Prunes CFG-unreachable blocks and runs reverse-RPO effect-safe DCE on an AIR-H function.
-(def xa-air-opt-h-dce (fn)
-  (xa-air-opt-dce-fn (xa-air-opt-prune-unreachable fn)))
 
 ;; Bounded Leaf Inliner at AIR-H
 ;; True when `fn` carries a wproof-pinned or finalized attribute that inlining must never inline or mutate.
@@ -2609,15 +2572,6 @@
            (dr (xa-air-opt-h-tc-devirt-fn-loop blocks 0 nb (xa-air-fn-name fn) cc (xa-air-fn-rets fn) cand-map used 0 nil nil)))
       (if (null (nth 1 dr)) fn (xa-air-opt-rebuild-fn fn (nth 0 dr))))))
 
-;; Devirt every function in the module list before the main inliner runs, preserving list identity when unchanged.
-(def xa-air-opt-h-tc-devirt-fns-loop (fns orig cand-map acc chg)
-  (if (null fns)
-    (if chg (reverse acc) orig)
-    (let* ((fn (car fns))
-           (nfn (xa-air-opt-h-tc-devirt-fn fn cand-map)))
-      (xa-air-opt-h-tc-devirt-fns-loop (cdr fns) orig cand-map
-        (cons nfn acc) (or chg (not (eq nfn fn)))))))
-
 ;; At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions.
 (def- xa-air-opt-h-inline-fold-one (fn)
   (let* ((f1 (xa-air-opt-h-fn-with-literals fn nil)) (bs (xa-air-fn-blocks f1)) (nb (vec-len bs)))
@@ -2789,12 +2743,6 @@
           (put targets (xa-air-fn-name fn) fn)
           targets)))))
 
-;; Apply static dispatch before inlining so newly direct calls can also be spliced.
-(def xa-air-opt-h-known-clo-fns (funcs targets acc)
-  (if (null funcs) (reverse acc)
-    (xa-air-opt-h-known-clo-fns (cdr funcs) targets
-      (cons (xa-air-opt-h-known-clo-fn (car funcs) targets) acc))))
-
 ;; Specialize static closures among local AIR-H definitions.
 (def xa-air-opt-h-known-clo-local (funcs)
   (let ((targets (xa-air-opt-h-known-clo-targets funcs (map))))
@@ -2923,18 +2871,6 @@
       ((or (cdr pt) (nth 1 fr) (nth 1 gv) pre-chg (cdr cr) (nth 2 pr) (cdr dr))
        (xa-air-opt-rebuild-fn-bi fn (car dr) (nth 1 pr)))
       (t fn))))
-
-;; Optimizes an isolated function (after `-O2` SROA) without information about the module's data declarations.
-(def xa-air-opt-h-fn (fn)
-  (xa-air-opt-h-fn-with-literals (xa-air-opt-sroa-fn fn) nil))
-
-;; Further AIR-H fact rounds over a CFG that the first round threaded, folded or pruned: a join that lost predecessors
-;; gives its parameters the facts of the remaining edge arguments, so type tests that only now became decidable fold,
-;; and cfold, pruning and DCE drop their dead tag-dispatch blocks (whose header or field loads on a now statically known
-;; kind the AIR verifier rejects). Returns (blocks . changed).
-(def xa-air-opt-h-refold (blocks blkidx)
-  (let ((r (xa-air-opt-h-refold-loop blocks blkidx (fx+ (vec-len blocks) 2) nil nil nil)))
-    (cons (nth 0 r) (nth 1 r))))
 
 ;; One refold round (facts, cfold, pruning, DCE), repeated while its cfold turns a `br` into a `jump` (pruning only
 ;; follows such a fold): a join that fold strips of a predecessor gets its new facts from the next round's fact pass.

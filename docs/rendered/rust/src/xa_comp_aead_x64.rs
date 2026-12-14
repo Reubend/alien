@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 283 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 279 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -46,12 +46,6 @@ fn xa_aead_store_u32s(acc: Val, tmp: Val, off: Val, ws: Val) -> Val {
 // local
 fn xa_aead_load_xmm128(acc: Val, xmm: Val, tmp: Val, off: Val, ws: Val) -> Val {
     xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), movdqu_xm(xmm, 4, off))
-}
-
-/// Materialize a 256-bit constant via instructions into `[rsp + off]` and load into `ymm` (clobbers `tmp`).
-// local
-fn xa_aead_load_ymm256(acc: Val, ymm: Val, tmp: Val, off: Val, ws: Val) -> Val {
-    xa_asm(xa_aead_store_u32s(acc, tmp, off, ws), vmovdqu_ym(ymm, 4, off))
 }
 
 /// Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm).
@@ -185,12 +179,6 @@ fn xa_aead_por(acc: Val, dst: Val, src: Val) -> Val {
     xa_aead_sse2(acc, 235, dst, src)
 }
 
-/// Emit `vpshufb dst, src1, src2` (256-bit AVX2).
-// local
-fn xa_aead_vpshufb(acc: Val, dst: Val, src1: Val, src2: Val) -> Val {
-    xa_aead_vex256(acc, 2, src1, 0, dst, src2, -1)
-}
-
 /// Emit `vpshufd dst, src, imm8` (256-bit AVX2).
 // local
 fn xa_aead_vpshufd(acc: Val, dst: Val, src: Val, imm: Val) -> Val {
@@ -294,12 +282,6 @@ fn xa_aead_adcq_m(acc: Val, r: Val, base: Val, disp: Val) -> Val {
 // local
 fn xa_aead_xorq_m(acc: Val, r: Val, base: Val, disp: Val) -> Val {
     xa_aead_gm(acc, vec![51], r, base, disp, None)
-}
-
-/// Emit unsigned `mul qword [base + disp]` (rdx:rax = rax * m64).
-// local
-fn xa_aead_mulq_m(acc: Val, base: Val, disp: Val) -> Val {
-    xa_aead_gm(acc, vec![247], 4, base, disp, None)
 }
 
 /// Emit `imul r64, [base + disp]` (low 64 bits of the product).
@@ -451,12 +433,6 @@ fn xa_aead_zst(acc: Val, base: Val, disp: Val, z: Val) -> Val {
 // local
 fn xa_aead_zxor(acc: Val, dst: Val, a: Val, b: Val) -> Val {
     xa_aead_z3(acc, 1, 0, 239, dst, a, b, -1)
-}
-
-/// Emit `vpclmulqdq zmm_dst, zmm_a, zmm_b, imm8`.
-// local
-fn xa_aead_zclmul(acc: Val, dst: Val, a: Val, b: Val, imm: Val) -> Val {
-    xa_aead_z3(acc, 3, 0, 68, dst, a, b, imm)
 }
 
 /// Emit `vbroadcasti32x4 zmm, [rsp + off]` (the 16 bytes into all 4 lanes).

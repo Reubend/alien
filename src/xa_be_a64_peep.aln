@@ -619,10 +619,6 @@
         (t (xa-be-a64-peep-post-loop-ex rest ref-m flag-m back-m x16-ok-p
              (xa-be-a64-peep-post-cp-step ins copy-m) (cons ins acc) chg))))))
 
-;; Backward-compatible wrapper around `xa-be-a64-peep-post-loop-ex`.
-(def xa-be-a64-peep-post-loop (xs flag-m acc)
-  (cdr (xa-be-a64-peep-post-loop-ex xs nil flag-m (map) nil nil acc nil)))
-
 ;; True when `xs` holds any late branch, compare, bit-test, `adds`/`subs`, `mul-add`, or shift-ALU opportunity.
 (def xa-be-a64-peep-has-cmp0-br-p (xs)
   (cond
@@ -1775,10 +1771,6 @@
 (def xa-be-a64-ev-br-in-p (iv s e)
   (cond ((fx>= s e) nil) ((xa-be-a64-ev-br-p (at iv s)) t) (t (xa-be-a64-ev-br-in-p iv (fx+ s 1) e))))
 
-;; First index of iv[s, e) with opcode `op`, or -1.
-(def xa-be-a64-own-op-in (iv op s e)
-  (cond ((fx>= s e) -1) ((eq (car (at iv s)) op) s) (t (xa-be-a64-own-op-in iv op (fx+ s 1) e))))
-
 ;; Owners `ds` (marked by xa-be-a64-ev-mark-dups) with each duplicate extended over the unowned branches right after
 ;; it (`ms`: the owners before marking; no label between: the branches a pass appended to its copy), on `acc` (`pd`: the
 ;; duplicate the open copy continues).
@@ -2067,13 +2059,6 @@
 ;; End of the run of owners equal to `o` in dv[j, n).
 (def xa-be-a64-ev-same-run (dv j n o)
   (if (or (fx>= j n) (not (equal (at dv j) o))) j (xa-be-a64-ev-same-run dv (fx+ j 1) n o)))
-
-;; Owner in `bv` of the nearest non-label instruction from `j` stepping by `d` (-1 or 1), or nil past either end.
-(def xa-be-a64-ev-nonlbl-owner (iv bv j d)
-  (cond
-    ((or (fx< j 0) (fx>= j (vec-len bv))) nil)
-    ((eq (car (at iv j)) 'lbl) (xa-be-a64-ev-nonlbl-owner iv bv (fx+ j d) d))
-    (t (at bv j))))
 
 ;; `acc` with v[s, e) pushed in order.
 (def xa-be-a64-ev-push-range (v s e acc)

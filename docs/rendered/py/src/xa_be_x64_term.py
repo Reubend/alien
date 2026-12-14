@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 132 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 129 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1658,53 +1658,6 @@ def xa_be_x64_fusible_br_kind(insts, ni, term, use_cnt_m, air_fn, ctx, from_bjoi
                         return 0
                 else:
                     return 0
-
-# Check if a block's `br` consumes a single-use flag produced by the immediately preceding cmp/fcmp/ovf/cas op.
-def xa_be_x64_fusible_br_p(insts, ni, term, use_cnt_m):
-    if ((ni <= 0) or
-        (term is None) or
-        al_truthy((
-            lambda top:
-                al_bool((not al_equal((top if stringp(top) else str(top)), "br")))
-        )(xa_air_term_op(term)))):
-        return None
-    else:
-        targs = xa_air_term_args(term)
-        if ((targs is None) or (not al_eq(xa_air_v_op_tag(head(targs)), sym("var")))):
-            return None
-        else:
-            cname = xa_air_v_op_arg1(head(targs))
-            uc = xa_be_x64_use_cnt(use_cnt_m, cname)
-            if ((uc is None) or (not al_num_eq(uc, 1))):
-                return None
-            else:
-                last_ins = xa_air_v_inst_at(insts, al_wrap((ni - 1)))
-                lop0 = xa_air_inst_op(last_ins)
-                lop = (lop0 if stringp(lop0) else str(lop0))
-                ldsts = xa_air_inst_dsts(last_ins)
-                if (al_truthy(xa_be_x64_cmp_op_p(lop)) or al_equal(lop, "l.fcmp")):
-                    return (
-                        pairp(ldsts) and
-                        (al_bool((tail(ldsts) is None)) and al_equal(xa_air_v_dst_name(head(ldsts)), cname))
-                    )
-                elif (al_equal(lop, "l.add.ovf") or
-                    al_equal(lop, "l.sub.ovf") or
-                    al_equal(lop, "l.mul.ovf") or
-                    al_equal(lop, "l.add.c") or
-                    al_equal(lop, "l.sub.c")):
-                    return (pairp(ldsts) and (pairp(tail(ldsts)) and al_equal(xa_air_v_dst_name(nth(1, ldsts)), cname)))
-                elif al_equal(lop, "l.cas"):
-                    return (
-                        (
-                            (xa_be_x64_cas64_p(last_ins) if al_equal(xa_air_v_dst_name(nth(1, ldsts)), cname) else None)
-                            if pairp(tail(ldsts))
-                            else None
-                        )
-                        if pairp(ldsts)
-                        else None
-                    )
-                else:
-                    return None
 
 # Lower a fused `l.and` + `l.eq`/`l.ne 0` + `br` sequence directly into x86-64 `test` and conditional jump.
 def xa_be_x64_lower_fused_and_br(bid, prev_ins, last_ins, term, next_bid, air_fn, ctx, st):
@@ -3509,10 +3462,6 @@ def xa_be_x64_partition_cold_loop(ord, blks, cm, hot_acc, cold_acc):
         else:
             return xa_be_x64_partition_cold_loop(tail(ord), blks, cm, cons(bid, hot_acc), cold_acc)
 
-# Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-def xa_be_x64_partition_cold_order(ord, blks, hot_acc, cold_acc):
-    return xa_be_x64_partition_cold_order_ex(ord, blks, None, hot_acc, cold_acc)
-
 # Reserve one contiguous label range in block order, exactly as advancing xa-cmod-label once per block.
 def xa_be_x64_reserve_blk_lbls(n, cmod):
     rest = tail(cmod)
@@ -4158,10 +4107,6 @@ def xa_be_x64_ir_first_pushi(xs):
         return nth(1, head(xs))
     else:
         return xa_be_x64_ir_first_pushi(tail(xs))
-
-# Run post-emission x86-64 IR verification with stack guard enforcement enabled.
-def xa_be_x64_check_ir(x86_ir_list, counted_p, n_gc_slots):
-    return xa_be_x64_check_ir_opts(x86_ir_list, counted_p, n_gc_slots, None)
 
 # True when a 64-bit `[rbp+off]` store is overwritten in straight-line safe code before any read, call, or branch.
 # local

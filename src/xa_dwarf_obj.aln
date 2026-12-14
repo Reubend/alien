@@ -280,12 +280,6 @@
          (at dies 1)
          (append head-rels (at dies 2)))))
 
-;; One compile unit at `.debug_info` offset `base` with optional parameter map `pm`.
-(def xa-dwo-cu-info-pm (fs name comp-dir ranges-off line-off base pm)
-  (let ((r (xa-dwo-cu-info fs name comp-dir ranges-off line-off base
-             (if (null pm) nil (vec pm nil nil nil "" nil nil)) (xa-dw-strtab-new))))
-    (cons (at r 0) (at r 2))))
-
 ;; Line-program rows with relocations: like `xa-dw-line-rows`, tracking byte position `pos` so every sequence
 ;; start's address operand gets a `.text` relocation, and emitting statement rows `ss` when present.
 (def xa-dwo-line-rows (fs ss st pos acc rel)

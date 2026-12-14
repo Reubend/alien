@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 125 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 123 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2071,12 +2071,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-[[nodiscard]] AlVal xa_dws_match_ir(auto xs, auto dm, auto vm, auto a64, auto seq, auto acc, auto last_def) {
-  const auto r = xa_dws_match_ir_ex(xs, dm, vm, a64, seq, acc, last_def);
-  return al_cons(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r));
-}
-
 /// Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
 [[nodiscard]] AlVal xa_dws_a64_dst_reg(auto ins) {
   if ((!al_is_pair(ins)) ||
@@ -2435,11 +2429,6 @@ inline std::string al_read_file(const std::string&) { return {}; }
       return xa_dws_a64_fused_walk(pairs, by_reg, nullptr, int64_t{0}, a64, last_def);
     }
   }
-}
-
-/// Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
-[[nodiscard]] AlVal xa_dws_a64_recover_fused(auto pairs, auto rem_dm, auto vm, auto last_def) {
-  return xa_dws_recover_fused(pairs, rem_dm, vm, last_def, nullptr, true);
 }
 
 /// Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).

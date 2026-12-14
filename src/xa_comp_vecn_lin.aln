@@ -119,10 +119,6 @@
 (def xa-vlin-sub (a b)
   (xa-vlin-work-slot (xa-vlin-work-add (xa-vlin-parts a) (xa-vlin-work-scale (xa-vlin-parts b) -1))))
 
-;; Computes a bounded affine multiple for length inference.
-(def xa-vlin-scale (a k)
-  (xa-vlin-work-slot (xa-vlin-work-scale (xa-vlin-parts a) k)))
-
 ;; C7 keeps budget failures identical across the parser and canonicalizer.
 (def xa-vlin-budget-error (expr)
   (error (cat "Type error: length " (cat (xa-std-format-sexp expr) " exceeds the length budget"))))

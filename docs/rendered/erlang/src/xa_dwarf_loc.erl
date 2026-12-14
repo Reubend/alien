@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 119 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 116 fns, 0 structs | 0 effectful]
 % effects: pmap=1
 -module(alien_mod).
--export([xa_dwl_param_name/1, xa_dwl_f64_type_p/1, xa_dwl_f64_fn_p/2, xa_dwl_any_f64_p/1, xa_dwl_params/1, xa_dwl_params_loop/2, xa_dwl_inv_all_mask/1, xa_dwl_param_idx/3, xa_dwl_sh_add_pat/2, xa_dwl_sh_add_list/2, xa_dwl_inv_push_exprs/3, xa_dwl_inv_push_let/4, xa_dwl_inv_push_letstar/3, xa_dwl_inv_push_case/3, xa_dwl_inv_push_cond/3, xa_dwl_inv_check_call/5, xa_dwl_inv_walk/5, xa_dwl_fn_inv/3, xa_dwl_call_mask/0, xa_dwl_call_mask_a64/0, xa_dwl_bit/1, xa_dwl_a64_bit/1, xa_dwl_a64_w1/1, xa_dwl_reg/2, xa_dwl_rm/2, xa_dwl_opreg/2, xa_dwl_rm_write/2, xa_dwl_effect/3, xa_dwl_eff_pfx/3, xa_dwl_eff_alu/3, xa_dwl_eff_grp/4, xa_dwl_eff_1b/3, xa_dwl_eff_op/4, xa_dwl_eff_0f/4, xa_dwl_eff_a64_br/1, xa_dwl_eff_a64_imm/1, xa_dwl_eff_a64_reg/1, xa_dwl_eff_a64_ldst/1, xa_dwl_eff_a64_fp/1, xa_dwl_effect_a64/1, xa_dwl_decode_all/6, xa_dwl_x64_rbp_disp/5, xa_dwl_x64_fp_mov/4, xa_dwl_a64_fp_mem_ops/4, xa_dwl_slot_add/3, xa_dwl_slot_kill_rng/4, xa_dwl_slot_kill_inst/9, xa_dwl_slots_inter/3, xa_dwl_slot_has_p/2, xa_dwl_df_init_ps/5, xa_dwl_df_init/3, xa_dwl_ps_kill_varying/4, xa_dwl_st_kill_varying/2, xa_dwl_ps_meet/4, xa_dwl_st_meet/2, xa_dwl_apply_spills/3, xa_dwl_apply_loads/4, xa_dwl_step_one_p/13, xa_dwl_step_ps/14, xa_dwl_step_inst/7, xa_dwl_df_edge/4, xa_dwl_df_edges/6, xa_dwl_x64_pause_p/5, xa_dwl_df_sweep/12, xa_dwl_df_fix/10, xa_dwl_low/2, xa_dwl_not/2, xa_dwl_cs_pref_mask/1, xa_dwl_home_valid_p/2, xa_dwl_pick_home/3, xa_dwl_emit_step/7, xa_dwl_emit_init/2, xa_dwl_emit_finish/2, xa_dwl_emit_sweep/9, xa_dwl_jt_rel_list/4, xa_dwl_target_counts/2, xa_dwl_fn_locs_jt_inv/8, xa_dwl_fn_locs_jt/6, xa_dwl_fn_locs/5, xa_dwl_dwreg/2, xa_dwl_ptr_type_p/1, xa_dwl_expr/2, xa_dwl_expr_ptr/2, xa_dwl_home_expr/3, xa_dwl_loclist/5, xa_dwl_fn_params/7, xa_dwl_cu_params/9, xa_dwl_local_expr/3, xa_dwl_s8/1, xa_dwl_s32/2, xa_dwl_x64_pfx/4, xa_dwl_x64_fp_store_p/5, xa_dwl_x64_rbp_hit_p/8, xa_dwl_a64_fp_store_p/5, xa_dwl_a64_track_x1617/4, xa_dwl_fp_write_mask_x64/3, xa_dwl_fp_write_mask_a64/1, xa_dwl_prev_map/6, xa_dwl_inst_writes_loc_p/5, xa_dwl_jt_addrs/5, xa_dwl_add_jt_targets/4, xa_dwl_nofall_set/5, xa_dwl_frame_teardown_p/2, xa_dwl_local_end_off/10, xa_dwl_a64_prev_x1617/6, xa_dwl_mem_written_p/11, xa_dwl_find_fn_entry/2, xa_dwl_one_loclist/5, xa_dwl_try_one_var/10, xa_dwl_collect_raw_vars/11, xa_dwl_clip_outer/5, xa_dwl_resolve_shadows/3, xa_dwl_emit_var_locs/6, xa_dwl_fn_vars/13, xa_dwl_param_loc_rels/6, xa_dwl_param_type_key/1, xa_dwl_fn_ptypes/2, xa_dwl_fn_params_rel/10, xa_dwl_cu_all/15]).
+-export([xa_dwl_param_name/1, xa_dwl_f64_type_p/1, xa_dwl_f64_fn_p/2, xa_dwl_any_f64_p/1, xa_dwl_params/1, xa_dwl_params_loop/2, xa_dwl_inv_all_mask/1, xa_dwl_param_idx/3, xa_dwl_sh_add_pat/2, xa_dwl_sh_add_list/2, xa_dwl_inv_push_exprs/3, xa_dwl_inv_push_let/4, xa_dwl_inv_push_letstar/3, xa_dwl_inv_push_case/3, xa_dwl_inv_push_cond/3, xa_dwl_inv_check_call/5, xa_dwl_inv_walk/5, xa_dwl_fn_inv/3, xa_dwl_call_mask/0, xa_dwl_call_mask_a64/0, xa_dwl_bit/1, xa_dwl_a64_bit/1, xa_dwl_a64_w1/1, xa_dwl_reg/2, xa_dwl_rm/2, xa_dwl_opreg/2, xa_dwl_rm_write/2, xa_dwl_effect/3, xa_dwl_eff_pfx/3, xa_dwl_eff_alu/3, xa_dwl_eff_grp/4, xa_dwl_eff_1b/3, xa_dwl_eff_op/4, xa_dwl_eff_0f/4, xa_dwl_eff_a64_br/1, xa_dwl_eff_a64_imm/1, xa_dwl_eff_a64_reg/1, xa_dwl_eff_a64_ldst/1, xa_dwl_eff_a64_fp/1, xa_dwl_effect_a64/1, xa_dwl_decode_all/6, xa_dwl_x64_rbp_disp/5, xa_dwl_x64_fp_mov/4, xa_dwl_a64_fp_mem_ops/4, xa_dwl_slot_add/3, xa_dwl_slot_kill_rng/4, xa_dwl_slot_kill_inst/9, xa_dwl_slots_inter/3, xa_dwl_slot_has_p/2, xa_dwl_df_init_ps/5, xa_dwl_df_init/3, xa_dwl_ps_kill_varying/4, xa_dwl_st_kill_varying/2, xa_dwl_ps_meet/4, xa_dwl_st_meet/2, xa_dwl_apply_spills/3, xa_dwl_apply_loads/4, xa_dwl_step_one_p/13, xa_dwl_step_ps/14, xa_dwl_step_inst/7, xa_dwl_df_edge/4, xa_dwl_df_edges/6, xa_dwl_x64_pause_p/5, xa_dwl_df_sweep/12, xa_dwl_df_fix/10, xa_dwl_low/2, xa_dwl_not/2, xa_dwl_cs_pref_mask/1, xa_dwl_home_valid_p/2, xa_dwl_pick_home/3, xa_dwl_emit_step/7, xa_dwl_emit_init/2, xa_dwl_emit_finish/2, xa_dwl_emit_sweep/9, xa_dwl_jt_rel_list/4, xa_dwl_target_counts/2, xa_dwl_fn_locs_jt_inv/8, xa_dwl_dwreg/2, xa_dwl_ptr_type_p/1, xa_dwl_expr/2, xa_dwl_expr_ptr/2, xa_dwl_home_expr/3, xa_dwl_loclist/5, xa_dwl_fn_params/7, xa_dwl_local_expr/3, xa_dwl_s8/1, xa_dwl_s32/2, xa_dwl_x64_pfx/4, xa_dwl_x64_fp_store_p/5, xa_dwl_x64_rbp_hit_p/8, xa_dwl_a64_fp_store_p/5, xa_dwl_a64_track_x1617/4, xa_dwl_fp_write_mask_x64/3, xa_dwl_fp_write_mask_a64/1, xa_dwl_prev_map/6, xa_dwl_inst_writes_loc_p/5, xa_dwl_jt_addrs/5, xa_dwl_add_jt_targets/4, xa_dwl_nofall_set/5, xa_dwl_frame_teardown_p/2, xa_dwl_local_end_off/10, xa_dwl_a64_prev_x1617/6, xa_dwl_mem_written_p/11, xa_dwl_find_fn_entry/2, xa_dwl_one_loclist/5, xa_dwl_try_one_var/10, xa_dwl_collect_raw_vars/11, xa_dwl_clip_outer/5, xa_dwl_resolve_shadows/3, xa_dwl_emit_var_locs/6, xa_dwl_fn_vars/13, xa_dwl_param_loc_rels/6, xa_dwl_param_type_key/1, xa_dwl_fn_ptypes/2, xa_dwl_fn_params_rel/10, xa_dwl_cu_all/15]).
 
 %% Name of one parameter spec (a symbol, or `(name type ...)`), or nil for `&`-markers and destructuring patterns.
 xa_dwl_param_name(P) ->
@@ -1639,16 +1639,6 @@ xa_dwl_fn_locs_jt_inv(S, Off, Fnlen, N, A64, JtRels, InvMask, MutMask) ->
             end
     end.
 
-%% Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
-%% (fails closed on backward edges when loop invariance is unknown).
-xa_dwl_fn_locs_jt(S, Off, Fnlen, N, A64, JtRels) ->
-    xa_dwl_fn_locs_jt_inv(S, Off, Fnlen, N, A64, JtRels, 0, 0).
-
-%% Per-parameter ascending `(begin end home)` ranges (offsets in the function) of `n` parameters of the
-%% function `[off, off+fnlen)` of `s`, or nil when its code does not decode.
-xa_dwl_fn_locs(S, Off, Fnlen, N, A64) ->
-    xa_dwl_fn_locs_jt(S, Off, Fnlen, N, A64, nil).
-
 %% DWARF register number of hardware register `r`: on AArch64 x0..x30 map directly to 0..30; on x86-64
 %% rax 0, rdx 1, rcx 2, rbx 3, rsi 4, rdi 5, rbp 6, rsp 7, r8-r15.
 xa_dwl_dwreg(R, A64) ->
@@ -1757,52 +1747,6 @@ xa_dwl_fn_params(Names, Ranges, Base, Pos, Loc, Acc, A64) ->
                         al_wrap((Pos + al_len(Ll))),
                         al_cons(Ll, Loc),
                         al_cons(al_cons(al_car(Names), Pos), Acc),
-                        A64
-                    )
-            end
-    end.
-
-%% Parameter information of the user records `fs` over the image `img` (mapped at `vb`), the function table `funs`
-%% and the type table `ftypes`: `(start->entries . debug-loc-bytes)`.
-xa_dwl_cu_params(Fs, Funs, Ftypes, Img, Vb, M, Pos, Loc, A64) ->
-    case (Fs =:= nil orelse Fs =:= []) of
-        true -> al_cons(M, xa_dw_join(lists:reverse(Loc)));
-        false ->
-            F = al_car(Fs),
-            Rec = case (al_truthy(al_at(F, 3)) andalso
-                (al_at(F, 6) =:= 0) andalso
-                (not al_truthy(xa_dwl_f64_fn_p(al_at(F, 2), Ftypes)))) of
-                true -> xa_sb_get_val(al_at(F, 2), Funs);
-                false -> nil
-            end,
-            Names = case (Rec =:= nil orelse Rec =:= []) of
-                true -> nil;
-                false -> xa_dwl_params(Rec)
-            end,
-            case (Names =:= nil orelse Names =:= []) of
-                true -> xa_dwl_cu_params(al_cdr(Fs), Funs, Ftypes, Img, Vb, M, Pos, Loc, A64);
-                false ->
-                    Im = xa_dwl_fn_inv(al_at(F, 2), Rec, Names),
-                    Rngs = xa_dwl_fn_locs_jt_inv(
-                        Img,
-                        al_wrap((al_at(F, 0) - Vb)),
-                        al_wrap((al_at(F, 1) - al_at(F, 0))),
-                        al_len(Names),
-                        A64,
-                        nil,
-                        al_car(Im),
-                        al_cdr(Im)
-                    ),
-                    R = xa_dwl_fn_params(Names, Rngs, al_at(F, 0), Pos, Loc, nil, A64),
-                    xa_dwl_cu_params(
-                        al_cdr(Fs),
-                        Funs,
-                        Ftypes,
-                        Img,
-                        Vb,
-                        al_put(M, al_at(F, 0), al_car(R)),
-                        al_car(al_cdr(R)),
-                        al_cdr(al_cdr(R)),
                         A64
                     )
             end

@@ -10,6 +10,8 @@
 ;;; flat) and mm-alloc drives rt_wasm_sys_mmap/munmap directly (merge orders, splits, tail return, zeroing, a random model).
 
 ;; Drive the user CLI with target, optimization level, and any extra flags.
+(import testkit :as tk)
+
 (def- w3-compile-opts ((src str) (out str) (target str) (opt str) (extra (list str))) -> (list any) !exec
   (sys-exec (append (list "./build/alien" "--target" target opt "--file" src "--out-obj" out)
                     extra) ""))
@@ -840,8 +842,8 @@
     (write-file js (w3-js))
     (w3-ok "encoder build" (sys-exec (list "./build/alien-compiler" "--call" "xa-obj-wasm-selftest-cli" "--" (cat dir "/encoder.wasm")) ""))
     (w3-ok "optimizer fixture build"
-      (sys-exec (list "./build/alien-compiler" "--call" "xa-be-wasm-opt-selftest-cli" "--" (cat dir "/optimizer.wasm")) ""))
-    (print (w3-ok "post-pass self-test" (sys-exec (list "./build/alien-compiler" "--call" "xa-obj-wasm-pp-selftest-cli") "")))
+      (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-opt-selftest-cli" "--" (cat dir "/optimizer.wasm")) ""))
+    (print (w3-ok "post-pass self-test" (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-obj-wasm-pp-selftest-cli") "")))
     (w3-ok "native O1 build" (sys-exec (list "./build/alien" "--file" src "-O1" "--out-elf" native1) ""))
     (w3-ok "native O2 build" (sys-exec (list "./build/alien" "--file" src "-O2" "--out-elf" native2) ""))
     (let ((want (w3-ok "native O1 run" (sys-exec (list native1) ""))))

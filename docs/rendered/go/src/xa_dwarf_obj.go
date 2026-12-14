@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 79 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 78 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -662,21 +662,6 @@ func xaDwoCuInfo(fs any, name any, compDir any, rangesOff any, lineOff any, base
 		alAt(dies, 1),
 		append(headRels, alAt(dies, 2)),
 	}
-}
-
-// One compile unit at `.debug_info` offset `base` with optional parameter map `pm`.
-func xaDwoCuInfoPm(fs any, name any, compDir any, rangesOff any, lineOff any, base any, pm any) any {
-	r := xaDwoCuInfo(
-		fs,
-		name,
-		compDir,
-		rangesOff,
-		lineOff,
-		base,
-		func() any { if (pm == nil) { return nil }; return []any{pm, nil, nil, nil, "", nil, nil} }(),
-		xaDwStrtabNew(),
-	)
-	return alCons(alAt(r, 0), alAt(r, 2))
 }
 
 // Line-program rows with relocations: like `xa-dw-line-rows`, tracking byte position `pos` so every sequence

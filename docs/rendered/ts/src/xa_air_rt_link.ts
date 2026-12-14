@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 116 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 110 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -139,12 +139,6 @@ export function xaAirRtBuildFnLblLoop(fns: unknown, acc: unknown): unknown {
     const __th_3 = xaAirRtRegEntryAliases(xaAirFnAttrs(fn), arity, __th_2);
     return xaAirRtBuildFnLblLoop(tail(fns), __th_3);
   }
-}
-
-/** Returns the function-label map for the M4a core runtime plus the hand-assembled rt_gc_entry trampoline. */
-export function xaAirRtCoreFnLblMap(): unknown {
-  const m0 = xaAirRtBuildFnLblLoop(xaAirModFuncs(xaAirRtCoreMod("x86-64")), new Map());
-  return xaSbPut("rt_gc_entry", ["rt_gc_entry", null, 0n], m0);
 }
 
 /**
@@ -993,18 +987,6 @@ export function xaAirRtNewBcloP(lbl: unknown, tbl: unknown, seen: unknown): unkn
   );
 }
 
-/**
- * Records a referenced builtin closure label once if present in the builtin-closure table. Every table key
- * starts with "rt_clo_", so a non-allocating prefix test rejects all other strings before any hashing.
- */
-export function xaAirRtAddBclo(lbl: unknown, tbl: unknown, seen: unknown, acc: unknown): unknown {
-  if ((stringp(lbl) && al_truthy(xaAirRtNewBcloP(lbl, tbl, seen)))) {
-    return cons(xaSbPut(lbl, true, seen), cons(lbl, acc));
-  } else {
-    return cons(seen, acc);
-  }
-}
-
 /** Resolves a __xa_b_* or builtin name from h.clo.new to its canonical rt_clo_* label. */
 export function xaAirRtResolveCloLbl(cname: unknown): unknown {
   const subnm = (
@@ -1835,74 +1817,6 @@ export function xaAirRtShakeRegAttrAliases(attrs: unknown, canon: unknown, alias
       return xaAirRtShakeRegAttrAliases(tail(attrs), canon, aliasM);
     }
   }
-}
-
-/** Builds function-lookup, alias-to-canonical, and always-kept rt_err_* maps for lowered runtime tree shaking. */
-export function xaAirRtShakeBuildRtMaps(fns: unknown, fnM: unknown, aliasM: unknown, alwaysAcc: unknown): unknown {
-  if ((fns === null)) {
-    return [fnM, aliasM, alwaysAcc];
-  } else {
-    const fn = head(fns);
-    const nm = xaAirFnName(fn);
-    const fnM1 = xaSbPut(nm, fn, fnM);
-    const aliasM1 = xaAirRtShakeRegAttrAliases(xaAirFnAttrs(fn), nm, xaSbPut(nm, nm, aliasM));
-    const alw1 = (
-      ((al_len(nm) >= 7n) && al_equal(al_sub(nm, 0n, 7n), "rt_err_"))
-        ? cons(nm, alwaysAcc)
-        : alwaysAcc
-    );
-    return xaAirRtShakeBuildRtMaps(tail(fns), fnM1, aliasM1, alw1);
-  }
-}
-
-/** Computes transitive reachability over lowered AIR runtime functions from the root worklist. */
-export function xaAirRtShakeWorklist(wl: unknown, visited: unknown, aliasM: unknown, fnM: unknown): unknown {
-  if ((wl === null)) {
-    return visited;
-  } else {
-    const sym_2 = head(wl);
-    const rest = tail(wl);
-    const ch = (stringp(sym_2) ? xaSbGet(sym_2, aliasM) : null);
-    if ((ch === null)) {
-      return xaAirRtShakeWorklist(rest, visited, aliasM, fnM);
-    } else {
-      const cname = tail(ch);
-      if ((!(xaSbGet(cname, visited) === null))) {
-        return xaAirRtShakeWorklist(rest, visited, aliasM, fnM);
-      } else {
-        const visited1 = xaSbPut(cname, true, visited);
-        const fh = xaSbGet(cname, fnM);
-        const blks = ((fh === null) ? null : xaAirFnBlocks(tail(fh)));
-        const refs = ((blks === null) ? null : xaAirRtShakeScanBlks(blks, 0n, xaAirVNblks(blks), null));
-        return xaAirRtShakeWorklist(xaRevPrepend(refs, rest), visited1, aliasM, fnM);
-      }
-    }
-  }
-}
-
-/** Filters a runtime function list down to routines reached by the tree-shaker. */
-export function xaAirRtShakeFilterFns(fns: unknown, visited: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    const fn = head(fns);
-    return xaAirRtShakeFilterFns(tail(fns), visited, ((xaSbGet(xaAirFnName(fn), visited) === null) ? acc : cons(fn, acc)));
-  }
-}
-
-/** Tree-shakes an already-lowered AIR runtime module against user-module references, core GC/error roots, and extra roots. */
-export function xaAirRtShakeMod(userMod: unknown, rtMod: unknown, extraRoots: unknown): unknown {
-  const rtFns = xaAirModFuncs(rtMod);
-  const maps = xaAirRtShakeBuildRtMaps(rtFns, new Map(), new Map(), null);
-  const fnM = nth(0n, maps);
-  const aliasM = nth(1n, maps);
-  const errRoots = nth(2n, maps);
-  const coreRoots = xaAirRtShakeCoreRoots();
-  const uRefs = ((userMod === null) ? null : xaAirRtShakeScanModFns(xaAirModFuncs(userMod), null));
-  const wl0 = xaRevPrepend(errRoots, xaRevPrepend(coreRoots, xaRevPrepend(extraRoots, uRefs)));
-  const visited = xaAirRtShakeWorklist(wl0, new Map(), aliasM, fnM);
-  const keptFns = xaAirRtShakeFilterFns(rtFns, visited, null);
-  return xaAirMkMod(xaAirModName(rtMod), xaAirModData(rtMod), keptFns, xaAirModAttrs(rtMod));
 }
 
 /** Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack. */

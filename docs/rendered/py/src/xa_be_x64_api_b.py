@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 228 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 216 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -779,13 +779,6 @@ def xa_be_x64_map_or_nil(m):
         return None
     else:
         return m
-
-# MIR build (with the `nogc-fns` callee set) plus allocation `(air-fn mir-res ra-res)`: small constants live across a
-# safepoint are first cloned at their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function
-# is re-lowered once with the spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no
-# larger. The O(N) fast allocator does neither.
-def xa_be_x64_ra_remat(air_fn0, fast_ra_p, check_p, target, nogc_fns):
-    return xa_be_x64_ra_remat_ipra(air_fn0, fast_ra_p, check_p, target, nogc_fns, None, None)
 
 # xa-be-x64-ra-remat with the raw leaf call clobbers narrowed by `ipra-m` (callee name -> clobbered GPR mask) and
 # optional `fn-lbl-map` for exact self-tailcall label resolution. A function holding a dual-width AVX2 select
@@ -2406,143 +2399,6 @@ def xa_be_x64_r15b_move_mv_reset(ir, lead, acc):
     else:
         return xa_be_x64_r15b_move_mv_reset(tail(ir), None, cons(head(ir), acc))
 
-# xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
-# local
-def xa_be_x64_r15b_st_ok(ir):
-    return xa_be_x64_r15b_ir_ok_p(ir, True, xa_be_x64_r15b_lbls(ir, {}), None, None)
-
-# Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
-def xa_be_x64_r15b_selftest():
-    g = [[0, "f"], [70, 11, 504], [22, 4, 11], [5, "be", "rt_sb_stack_err"], [150, 224, 0]]
-    body = [[0, ".L1"], [1, 15, 7], [5, "ne", ".L1"], [21]]
-    mv = xa_be_x64_r15b_move_mv_reset([[0, "f"], [0, "f_alias"], [191], [1, 15, 7], [150, 224, 0], [21], [150, 224, 0], [21]], True, None)
-    cs = [
-        cons("r15b-guard-prefix-ok", xa_be_x64_r15b_st_ok(append(g, body))),
-        cons(
-            "r15b-call-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [9, "rt_x"])))))
-        ),
-        cons(
-            "r15b-syscall-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [53])))))
-        ),
-        cons(
-            "r15b-indirect-jump-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [60, 11])))))
-        ),
-        cons(
-            "r15b-late-tc-op-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [150, 224, 0])))))
-        ),
-        cons(
-            "r15b-prefix-r15-write-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(cons([0, "f"], cons([70, 15, 504], body))))))
-        ),
-        cons(
-            "r15b-external-jump-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [5, "e", "rt_prim_oob"])))))
-        ),
-        cons(
-            "r15b-undefined-label-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [7, ".Lnowhere"])))))
-        ),
-        cons(
-            "r15b-reentry-into-prefix-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, [7, "f"])))))
-        ),
-        cons(
-            "r15b-reset-before-entry-loop-label",
-            al_equal(xa_be_x64_r15b_move_mv_reset([[0, "f"], [191], [0, 1], [150, 224, 0], [21]], True, None), [[0, "f"], [150, 224, 0], [191], [0, 1], [21]])
-        ),
-        cons(
-            "r15b-raw-frame-save-ok",
-            xa_be_x64_r15b_frame_ok_p([
-                [0, "f"],
-                [150, 224, 0],
-                [18, 5],
-                [1, 5, 4],
-                [20, 9],
-                [12, 4, 40],
-                [3, 5, -16, 3],
-                [3, 5, -24, 15],
-                [1, 15, 7]
-            ])
-        ),
-        cons(
-            "r15b-frameless-push-rejected",
-            (
-                al_bool((not al_truthy(xa_be_x64_r15b_frame_ok_p([[0, "f"], [18, 3], [18, 15], [1, 15, 7]]))))
-                if al_truthy(xa_be_x64_r15b_uses_r15_p([[0, "f"], [18, 3], [18, 15], [1, 15, 7]]))
-                else None
-            )
-        ),
-        cons(
-            "r15b-reentry-into-guard-branch-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok([
-                [0, "f"],
-                [70, 11, 504],
-                [22, 4, 11],
-                [0, ".Lg"],
-                [5, "be", "rt_sb_stack_err"],
-                [0, ".L1"],
-                [1, 15, 7],
-                [7, ".Lg"],
-                [21]
-            ]))))
-        ),
-        cons(
-            "r15b-prefix-back-jump-bounce-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_st_ok([[0, "f"], [150, 224, 0], [0, ".Lp"], [5, "e", "f"], [0, ".L1"], [1, 15, 7], [7, ".Lp"], [21]]))))
-        ),
-        cons(
-            "r15b-duplicate-or-missing-sub-rejected",
-            (
-                (
-                    (
-                        al_bool((not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [3, 5, -16, 15]])))) and
-                        al_bool((not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -8, 15]]))))
-                    )
-                    if al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 15]]))
-                    else None
-                )
-                if (not al_truthy(xa_be_x64_r15b_frame_ok_p([[18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [3, 5, -16, 3], [3, 5, -16, 15]])))
-                else None
-            )
-        ),
-        cons(
-            "r15b-late-r15-save-rejected",
-            al_bool((not al_truthy(xa_be_x64_r15b_frame_ok_p([[0, "f"], [18, 5], [1, 5, 4], [20, 9], [12, 4, 40], [1, 3, 7], [3, 5, -24, 15]]))))
-        ),
-        cons(
-            "r15b-has-reset",
-            (
-                al_bool((not al_truthy(xa_be_x64_r15b_has_mv_reset_p(body))))
-                if al_truthy(xa_be_x64_r15b_has_mv_reset_p(g))
-                else None
-            )
-        ),
-        cons(
-            "r15b-reset-moved-after-entry-labels",
-            al_equal(mv, [[0, "f"], [0, "f_alias"], [150, 224, 0], [191], [1, 15, 7], [21], [21]])
-        )
-    ]
-    return xa_be_x64_r15b_st_fails(cs, None)
-
-# Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
-# local
-def xa_be_x64_r15b_st_with(g, body, ins):
-    return append(g, cons(head(body), cons(head(tail(body)), cons(ins, tail(tail(body))))))
-
-# Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
-# local
-def xa_be_x64_r15b_st_fails(cs, acc):
-    if (cs is None):
-        return reverse(acc)
-    elif al_truthy(tail(head(cs))):
-        return xa_be_x64_r15b_st_fails(tail(cs), acc)
-    else:
-        return xa_be_x64_r15b_st_fails(tail(cs), cons(head(head(cs)), acc))
-
 # True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
 # code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
 # local
@@ -2956,17 +2812,9 @@ def xa_be_x64_compile_mod_loop_tgt_sv(funcs, fn_lbl_map, data_map, cmod, fast_ra
     nhr_ctx = xa_be_x64_mk_nhr_ctx(funcs, target)
     return xa_be_x64_compile_mod_loop_facts(funcs, xa_be_x64_fpx_label_map(fn_lbl_map), data_map, cmod, fast_ra_p, check_p, target, sv_m, xa_be_x64_compute_nogc_fns(funcs), nhr_ctx, (None if al_truthy(fast_ra_p) else xa_be_x64_ipra_init(funcs, nhr_ctx)), acc)
 
-# Compile every function in an AIR-L module sequentially using a hoisted target descriptor.
-def xa_be_x64_compile_mod_loop_tgt(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, acc):
-    return xa_be_x64_compile_mod_loop_tgt_sv(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, None, acc)
-
 # Compile every function in an AIR-L module sequentially while threading updated cmod intern tables.
 def xa_be_x64_compile_mod_loop_opts(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, acc):
     return xa_be_x64_compile_mod_loop_tgt_sv(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, xa_air_ra_target_x64(), xa_be_x64_compute_sv_lbls(funcs, fn_lbl_map), acc)
-
-# Compile a module's function list with post-RA and post-emission checks enabled.
-def xa_be_x64_compile_mod_loop(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, acc):
-    return xa_be_x64_compile_mod_loop_opts(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, True, acc)
 
 # Verify and compile an entire AIR-L module to x86-64 IR lists with explicit privilege, check, and `keep-call-trap-p` flags.
 def xa_be_x64_compile_mod_full_opts_ex(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allow_priv_p, verify_p, check_p, keep_call_trap_p):
@@ -2988,68 +2836,6 @@ def xa_be_x64_compile_mod_full_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allo
 # Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
 def xa_be_x64_compile_mod_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allow_priv_p):
     return xa_be_x64_compile_mod_full_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allow_priv_p, True, True)
-
-# Public entry point to verify and compile a standard (non-privileged) AIR-L module to x86-64 IR.
-def xa_be_x64_compile_mod(air_l_mod, fn_lbl_map, cmod, fast_ra_p):
-    return xa_be_x64_compile_mod_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, None)
-
-# Emit a verified AIR-L fixture as ELF64 so tests can inspect the module
-# backend (exercising module-wide nogc propagation).
-# !caps: (!io !fs-rw)
-def xa_be_x64_nogc_fixture_cli():
-    args = xa_obj_cli_after_dd(sys_argv())
-    parsed = xa_air_parse_str(read_file(head(args)))
-    md = (raise_err(tail(parsed)) if al_truthy(xa_air_err_p(parsed)) else tail(parsed))
-    cm = xa_cmod_new()
-    r = xa_be_x64_compile_mod_opts(md, {}, cm, None, True)
-    irs = (raise_err(tail(r)) if al_truthy(xa_air_err_p(r)) else head(tail(r)))
-    code = xa_norm_insts(xa_obj_flatten_irs_rev(irs, None))
-    defs = xa_obj_x64_collect_defs(code, {})
-    exts = xa_obj_x64_collect_exts(code, defs, {}, None)
-    obj = xa_emit_x64_obj_bundle(code, None, 0, None, exts, None)
-    xa_obj_write_file(head(tail(args)), xa_obj_elf_emit(obj))
-    return 0
-
-# Compile an AIR-L module form + raw x86-64 driver + data forms into a standalone Linux x86-64 ELF64 binary.
-def xa_be_x64_emit_air_raw_elf(forms):
-    pr = xa_air_parse_mod(head(forms))
-    unit = (
-        xa_air_rt_link_fixture(tail(pr))
-        if (al_truthy(head(pr)) and al_truthy(nth(3, forms)))
-        else cons(tail(pr), {})
-    )
-    cr = (
-        xa_be_x64_compile_mod_opts(head(unit), tail(unit), xa_cmod_new(), None, True)
-        if al_truthy(head(pr))
-        else xa_air_err(("parse: " + str(tail(pr))))
-    )
-    if al_truthy(xa_air_err_p(cr)):
-        raise RuntimeError(("xa-be-x64-emit-air-raw-elf: " + str(tail(cr))))
-    else:
-        drv = xa_norm_insts(head(tail(forms)))
-        dat = xa_append_fast(
-            xa_norm_insts(nth(2, forms)),
-            xa_norm_insts(reverse(xa_cmod_xcmdata(nth(1, tail(cr)))))
-        )
-        code = xa_append_fast(drv, xa_norm_insts(xa_obj_flatten_irs_rev(nth(0, tail(cr)), None)))
-        return xa_emit_elf_packed(code, dat, 0)
-
-# Build the external-symbol map (host runtime name -> absolute address) from the `rt_jit_symtab` alist.
-def xa_be_x64_jit_ext_tbl(symalist, tbl):
-    if (symalist is None):
-        return tbl
-    else:
-        ent = head(symalist)
-        return xa_be_x64_jit_ext_tbl(tail(symalist), map_put(tbl, head(ent), tail(ent)))
-
-# Seed the assembler's global label table with host symbols not shadowed by a unit-local label, so a forward
-# reference to a local definition can never be pre-bound to a same-named runtime address.
-def xa_be_x64_jit_seed_tbl(symalist, local_lbls, tbl):
-    if (symalist is None):
-        return tbl
-    else:
-        ent = head(symalist)
-        return xa_be_x64_jit_seed_tbl(tail(symalist), local_lbls, (tbl if (head(ent) in local_lbls) else xa_lbl_put(head(ent), tail(ent), tbl)))
 
 # Look up an external host symbol address, failing closed on names missing from `rt_jit_symtab`.
 def xa_be_x64_jit_lookup_ext(sym_2, ext_tbl):

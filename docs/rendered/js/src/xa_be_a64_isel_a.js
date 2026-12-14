@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 134 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 128 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -168,27 +168,6 @@ function xaBeA64SaveRawPairs(wk, pairs, st) {
       }
     } else {
       return xaBeA64SaveRawPairs(wk, tail(pairs), xaBeA64EmitStoreOff(wk, r0, 29n, off0, 17n, st));
-    }
-  }
-}
-
-/** Restore callee-saved root GPRs from counted GC slots, pairing adjacent loads into `ldp-off` when safe. */
-function xaBeA64RestoreRootsCounted(regs, idx, st) {
-  if ((regs === null)) {
-    return st;
-  } else {
-    const rid0 = xaBeA64GprId(head(regs));
-    const off0 = xaBeA64GcSlotOff(idx);
-    if (pairp(tail(regs))) {
-      const rid1 = xaBeA64GprId(head(tail(regs)));
-      const off1 = xaBeA64GcSlotOff(al_wrap((idx + 1n)));
-      if (((!(rid0 === rid1)) && (off1 >= -512n) && (off1 <= 504n) && ((off1 & 7n) === 0n))) {
-        return xaBeA64RestoreRootsCounted(tail(tail(regs)), al_wrap((idx + 2n)), xaBeA64Emit([sym("ldp-off"), rid1, rid0, 29n, al_div(off1, 8n)], st));
-      } else {
-        return xaBeA64RestoreRootsCounted(tail(regs), al_wrap((idx + 1n)), xaBeA64EmitLoadOff(sym("x"), rid0, 29n, off0, 17n, st));
-      }
-    } else {
-      return xaBeA64RestoreRootsCounted(tail(regs), al_wrap((idx + 1n)), xaBeA64EmitLoadOff(sym("x"), rid0, 29n, off0, 17n, st));
     }
   }
 }
@@ -1763,14 +1742,6 @@ function xaBeA64EmitIdxAddr(areg, opBase, opIdx, opSc, opDisp, locMap, vmap, fr,
   }
 }
 
-/** Test whether an optional indexed-memory displacement operand is absent or immediate zero. */
-function xaBeA64ZeroDispP(opDisp) {
-  return (
-    al_bool((opDisp === null)) ||
-    (al_eq(xaAirVOpTag(opDisp), sym("imm-i")) && al_bool((xaAirVOpArg1(opDisp) === 0n)))
-  );
-}
-
 /** Extract an i32-bounded immediate displacement for indexed addressing, or nil if dynamic. */
 function xaBeA64DispImm(opDisp) {
   if ((opDisp === null)) {
@@ -3081,11 +3052,6 @@ function xaBeA64SplitRecvDstsEx(dsts, locMap, vmap, fr, useCntM, fidx, gprRa, gp
   }
 }
 
-/** Partition call return destinations into GPR return lanes and `d0..d7` FP/SIMD parcopy pairs. */
-function xaBeA64SplitRecvDsts(dsts, locMap, vmap, fr, fidx, gprRa, gprXl, gprLive, fpPairs) {
-  return xaBeA64SplitRecvDstsEx(dsts, locMap, vmap, fr, null, fidx, gprRa, gprXl, gprLive, fpPairs);
-}
-
 /**
  * `l.fmin` / `l.fmax` (exact `(a < b) ? a : b` / `(a > b) ? a : b`, the select xa-air-opt-l-fminmax-fn fuses) as
  * `fcmp a, b` + `fcsel d, a, b, mi|gt`: an unordered compare sets NZCV to 0011, so `mi` (N) is the ordered less-than
@@ -3136,11 +3102,6 @@ function xaBeA64EmitRecvResultsEx(dsts, locMap, vmap, fr, useCntM, st) {
       return xaBeA64EmitMvGprRecvCore(gprRa, gprXl, gprLive, fr, null, st1);
     }
   }
-}
-
-/** Lower single- or multi-value call return reception across both FPR and GPR/TC return lanes. */
-function xaBeA64EmitRecvResults(dsts, locMap, vmap, fr, st) {
-  return xaBeA64EmitRecvResultsEx(dsts, locMap, vmap, fr, null, st);
 }
 
 /** Compute the base pointer to GC-staged argv slots (or 0 when `argc == 0`) into `reg`. */
@@ -3256,11 +3217,6 @@ function xaBeA64EmitCallCloEx(dsts, args, locMap, vmap, fr, valtbl, dataMap, use
   }
 }
 
-/** Lower `call.clo` / `h.mv.call` using conservative full-MV reception when use counts are absent. */
-function xaBeA64EmitCallClo(dsts, args, locMap, vmap, fr, valtbl, dataMap, st) {
-  return xaBeA64EmitCallCloEx(dsts, args, locMap, vmap, fr, valtbl, dataMap, null, st);
-}
-
 /** Lower `call.rt` via GC-staged `(argc, argv)` for variadic runtime entries or fixed AAPCS64 register setup. */
 function xaBeA64EmitCallRtEx(dsts, args, locMap, vmap, fr, valtbl, dataMap, useCntM, st) {
   const rtName = xaAirVCalleeName(args);
@@ -3290,11 +3246,6 @@ function xaBeA64EmitCallRtEx(dsts, args, locMap, vmap, fr, valtbl, dataMap, useC
     })();
     return xaBeA64EmitRecvResultsEx(dsts, locMap, vmap, fr, useCntM, st1);
   }
-}
-
-/** Lower `call.rt` using conservative full-MV reception when use counts are absent. */
-function xaBeA64EmitCallRt(dsts, args, locMap, vmap, fr, valtbl, dataMap, st) {
-  return xaBeA64EmitCallRtEx(dsts, args, locMap, vmap, fr, valtbl, dataMap, null, st);
 }
 
 /**

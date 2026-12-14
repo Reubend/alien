@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 178 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3598,11 +3598,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Verifies every expression in an argument list evaluates to an unboxed `f64` under `$f64` ABI rules.
-[[nodiscard]] AlVal xa_o2_f64abi_all_f64_p(auto args, auto kenv, auto tenv, auto ftypes, auto stypes, auto funs, auto fn, auto curset) {
-  return xa_o2_f64abi_all_f64_loop(args, kenv, tenv, ftypes, stypes, funs, fn, curset);
-}
-
 /// Verifies a vector or struct type is boxed (not a raw-f64/raw-i64 struct) so `vec-ref`/`at` stays
 /// allocation-free in `$f64` bodies.
 [[nodiscard]] AlVal xa_o2_f64abi_nonraw_vec_p(auto at, auto stypes, auto hasraw) {
@@ -5514,21 +5509,6 @@ inline std::string al_string_downcase(std::string s) {
       al_list(al_sym("var"), t1),
       al_cons(i1, al_cons(i0, ex_acc)),
       al_put(al_put(taken, t0, true), t1, true)
-    );
-  }
-}
-
-// local
-[[nodiscard]] AlVal xa_air_r1_lh_rep_nth(auto xs, int64_t i, int64_t ti, auto nv, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_r1_lh_rep_nth(
-      al_tail(xs),
-      al_fx_add(i, int64_t{1}),
-      ti,
-      nv,
-      al_cons(al_if((i == ti), [&]() { return nv; }, [&]() { return al_head(xs); }), acc)
     );
   }
 }

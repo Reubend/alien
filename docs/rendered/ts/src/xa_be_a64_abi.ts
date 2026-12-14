@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 190 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -41,10 +41,6 @@ function al_len(v: any): any { // len: nil -> 0n, strings are byte strings (UTF-
   if (v === null) return 0n;
   return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
 }
-function al_sub(s: any, i: any, j: any): any { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
-  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
-  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
-}
 function al_vec_ref(v: any, i: any): any { // negative i counts from the end; out of range is an error
   const k = i < 0 ? v.length + al_idx(i) : al_idx(i);
   if (k < 0 || k >= v.length) throw new Error("Index out of bounds");
@@ -57,50 +53,6 @@ function al_mod(a: any, b: any): any { // integer floored modulo: result has the
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** Return the 38 caller-saved AArch64 registers (x0..x15, d0..d7, d16..d29) clobbered across calls. */
-export function xaBeA64CClobbers(): XaBeA64StrList {
-  return [
-    "x0",
-    "x1",
-    "x2",
-    "x3",
-    "x4",
-    "x5",
-    "x6",
-    "x7",
-    "x8",
-    "x9",
-    "x10",
-    "x11",
-    "x12",
-    "x13",
-    "x14",
-    "x15",
-    "d0",
-    "d1",
-    "d2",
-    "d3",
-    "d4",
-    "d5",
-    "d6",
-    "d7",
-    "d16",
-    "d17",
-    "d18",
-    "d19",
-    "d20",
-    "d21",
-    "d22",
-    "d23",
-    "d24",
-    "d25",
-    "d26",
-    "d27",
-    "d28",
-    "d29"
-  ];
-}
 
 /** Identify runtime functions using the variadic `(x0=argc, x1=argv_ptr)` ABI rather than fixed arg regs. */
 export function xaBeA64RtVariadicP(rtName: string): boolean {
@@ -1033,21 +985,6 @@ function xaBeA64RtFixedArity1G2(rtName: unknown): unknown {
   }
 }
 
-/** Legacy alias forwarding to O(1) length-bucketed `xa-be-a64-rt-fixed-arity-1`. */
-export function xaBeA64RtFixedArity2(rtName: unknown): unknown {
-  return xaBeA64RtFixedArity1(rtName);
-}
-
-/** Build the AArch64 runtime ABI descriptor `(name arity variadic-p gc-p clobbers kind)`. */
-export function xaBeA64RtAbi(rtName: unknown): unknown {
-  const varP = xaBeA64RtVariadicP(rtName);
-  const arity = (al_truthy(varP) ? -1n : xaBeA64RtFixedArity1(rtName));
-  const gcP = al_bool((!al_truthy(xaBeA64RtNogcP(rtName))));
-  const clobs = xaBeA64CClobbers();
-  const kind = (al_truthy(varP) ? sym("variadic") : sym("fixed"));
-  return [rtName, arity, varP, gcP, clobs, kind];
-}
-
 /** Map an AArch64 GPR name (`"x0"`..`"x30"`, `"sp"`) to register number 0..31, or -1. */
 export function xaBeA64GprId(rname: unknown): unknown {
   if ((!stringp(rname))) {
@@ -1128,16 +1065,6 @@ export function xaBeA64FrCountedP(fr: unknown): unknown {
 /** Frame accessor: whether the leaf function omits `stp x29, x30` and stack frame allocation. */
 export function xaBeA64FrFramelessP(fr: unknown): unknown {
   return al_at(fr, 2n);
-}
-
-/** Frame accessor: number of RA-allocated GC spill slots plus saved callee-root slots. */
-export function xaBeA64FrNGcRa(fr: unknown): unknown {
-  return al_at(fr, 3n);
-}
-
-/** Frame accessor: peak GC-rooted staging slots needed for variadic/closure calls, closures, or arena exits. */
-export function xaBeA64FrMaxStage(fr: unknown): unknown {
-  return al_at(fr, 4n);
 }
 
 /** Frame accessor: total GC-scanned slots below `[x29 - 8]`, padded so `(1 + n-tot)` is even for 16B alignment. */
@@ -1238,11 +1165,6 @@ export function xaBeA64FrAllocaMap(fr: unknown): unknown {
 /** Frame accessor: byte offset below `x29` immediately after spills and optional profiler slot. */
 export function xaBeA64FrPosAfterProf(fr: unknown): unknown {
   return al_at(fr, 24n);
-}
-
-/** Frame accessor: pre-resolved `vname -> xloc` operand map built once per function. */
-export function xaBeA64FrXlocMap(fr: unknown): unknown {
-  return al_at(fr, 25n);
 }
 
 /**
@@ -1414,21 +1336,6 @@ export function xaBeA64MapSavedRegs(regs: XaBeA64StrList, basePos: bigint, acc: 
   }
 }
 
-/** Count GPR versus FP/SIMD function parameters. */
-export function xaBeA64CountParamsKinds(params: unknown, gcnt: bigint, fcnt: bigint): XaBeA64I64Pair {
-  if ((params === null)) {
-    return cons(gcnt, fcnt);
-  } else {
-    const pty = xaAirVParamType(head(params));
-    const rk = xaAirRaRepKind(xaAirRaNormRep(((pty === null) ? "val" : pty)));
-    if ((al_eq(rk, sym("fp")) || al_eq(rk, sym("simd")))) {
-      return xaBeA64CountParamsKinds(tail(params), gcnt, al_wrap((fcnt + 1n)));
-    } else {
-      return xaBeA64CountParamsKinds(tail(params), al_wrap((gcnt + 1n)), fcnt);
-    }
-  }
-}
-
 /** Count GPR versus FP/SIMD arguments to detect register-ABI overflow (>8 GPR or >8 FPR). */
 export function xaBeA64CountArgsKinds(args: unknown, gcnt: bigint, fcnt: bigint, valtbl: unknown): XaBeA64I64Pair {
   if ((args === null)) {
@@ -1440,30 +1347,6 @@ export function xaBeA64CountArgsKinds(args: unknown, gcnt: bigint, fcnt: bigint,
       return xaBeA64CountArgsKinds(tail(args), gcnt, al_wrap((fcnt + 1n)), valtbl);
     } else {
       return xaBeA64CountArgsKinds(tail(args), al_wrap((gcnt + 1n)), fcnt, valtbl);
-    }
-  }
-}
-
-/** Scan all blocks and terminators to determine if the function makes any call (disqualifying frameless leaves). */
-export function xaBeA64FnHasAnyCallP(blks: unknown, i: unknown, n: unknown): unknown {
-  if ((i >= n)) {
-    return null;
-  } else {
-    const blk = xaAirVBlkAt(blks, i);
-    const insts = xaAirBlkInsts(blk);
-    const ni = xaAirVNinsts(insts);
-    const term = xaAirBlkTerm(blk);
-    const tmOp = ((term === null) ? "" : al_str(xaAirTermOp(term)));
-    if ((al_truthy(xaBeA64InstsHaveCallP(insts, 0n, ni)) ||
-      al_equal(tmOp, "tailcall.clo") ||
-      al_equal(tmOp, "tailcall.rt") ||
-      al_equal(tmOp, "h.catch-ret") ||
-      (al_equal(tmOp, "trap") &&
-        pairp(xaAirTermArgs(term)) &&
-        al_equal(al_str(xaAirVOpArg1(head(xaAirTermArgs(term)))), "user")))) {
-      return true;
-    } else {
-      return xaBeA64FnHasAnyCallP(blks, al_wrap((i + 1n)), n);
     }
   }
 }
@@ -1512,65 +1395,6 @@ export function xaBeA64FnNoTcP(airFn: unknown): unknown {
   );
 }
 
-/** Check whether a block contains any call, allocation, write barrier, arena, catch, or memset op. */
-export function xaBeA64InstsHaveCallP(insts: unknown, i: unknown, n: unknown): unknown {
-  if ((i >= n)) {
-    return null;
-  } else {
-    const ins = xaAirVInstAt(insts, i);
-    const op = al_str(xaAirInstOp(ins));
-    const args = xaAirInstArgs(ins);
-    if ((al_equal(op, "call") ||
-      al_equal(op, "call.u") ||
-      al_equal(op, "call.clo") ||
-      al_equal(op, "call.rt") ||
-      al_equal(op, "call.ext") ||
-      al_equal(op, "call.ext.raw") ||
-      al_equal(op, "h.mv.call") ||
-      al_equal(op, "l.alloc") ||
-      al_equal(op, "l.alloc.fill") ||
-      al_equal(op, "l.store.wb") ||
-      al_equal(op, "h.arena.enter") ||
-      al_equal(op, "h.arena.exit") ||
-      al_equal(op, "h.catch.enter") ||
-      al_equal(op, "l.memset") ||
-      (al_equal(op, "h.clo.new") && (xaListLen(args) > 1n)))) {
-      return true;
-    } else {
-      return xaBeA64InstsHaveCallP(insts, al_wrap((i + 1n)), n);
-    }
-  }
-}
-
-/** Compute peak GC-rooted staging slots required by one instruction across a safepoint. */
-export function xaBeA64InstStageNeed(ins: unknown): unknown {
-  const op = al_str(xaAirInstOp(ins));
-  const args = xaAirInstArgs(ins);
-  const dsts = xaAirInstDsts(ins);
-  if ((al_equal(op, "call.clo") || al_equal(op, "h.mv.call"))) {
-    return xaBeA64Max2(0n, al_wrap((xaListLen(args) - 1n)));
-  } else if (al_equal(op, "call.rt")) {
-    const rtName = xaAirVCalleeName(args);
-    if ((stringp(rtName) && al_truthy(xaBeA64RtVariadicP(rtName)))) {
-      return xaBeA64Max2(0n, al_wrap((xaListLen(args) - 1n)));
-    } else {
-      return 0n;
-    }
-  } else if (al_equal(op, "h.arena.exit")) {
-    if ((xaListLen(dsts) > 1n)) {
-      return xaListLen(args);
-    } else {
-      return 0n;
-    }
-  } else if ((al_equal(op, "h.clo.new") && (xaListLen(args) > 1n))) {
-    return xaListLen(args);
-  } else if (al_equal(op, "l.alloc.fill")) {
-    return 1n;
-  } else {
-    return 0n;
-  }
-}
-
 /** Compute GC-rooted staging slots required by `tailcall.clo`, variadic `tailcall.rt`, or user `trap`. */
 export function xaBeA64TermStageNeed(term: unknown): unknown {
   if ((term === null)) {
@@ -1596,29 +1420,6 @@ export function xaBeA64TermStageNeed(term: unknown): unknown {
     } else {
       return 0n;
     }
-  }
-}
-
-/** Compute the maximum staging slot requirement across a block's instructions. */
-export function xaBeA64BlkMaxStage(insts: unknown, i: unknown, n: unknown, mx: unknown): unknown {
-  if ((i >= n)) {
-    return mx;
-  } else {
-    const need = xaBeA64InstStageNeed(xaAirVInstAt(insts, i));
-    return xaBeA64BlkMaxStage(insts, al_wrap((i + 1n)), n, xaBeA64Max2(mx, need));
-  }
-}
-
-/** Compute the peak GC-rooted staging slot count across all blocks and terminators of a function. */
-export function xaBeA64FnMaxStage(blks: unknown, i: unknown, n: unknown, mx: unknown): unknown {
-  if ((i >= n)) {
-    return mx;
-  } else {
-    const blk = xaAirVBlkAt(blks, i);
-    const insts = xaAirBlkInsts(blk);
-    const m1 = xaBeA64BlkMaxStage(insts, 0n, xaAirVNinsts(insts), mx);
-    const m2 = xaBeA64TermStageNeed(xaAirBlkTerm(blk));
-    return xaBeA64FnMaxStage(blks, al_wrap((i + 1n)), n, xaBeA64Max2(m1, m2));
   }
 }
 
@@ -2035,19 +1836,6 @@ export function xaBeA64BuildFrameWithScan(airFn: unknown, mfn: unknown, raRes: u
   return mapPut(fr, 25n, xaBeA64BuildXlocs(vregs, 0n, nv, locMap, fr, null));
 }
 
-/**
- * Compute the complete 16B-aligned AArch64 stack frame layout: counted GC area, callee-saved
- * roots/raw/FP regs, 16B SIMD + 8B raw spill offsets, tmp0..tmp3, prof slot, and l.alloca area.
- */
-export function xaBeA64BuildFrameOpts(airFn: unknown, mfn: unknown, raRes: unknown, vrepM: unknown, forceFrameP: unknown): unknown {
-  return xaBeA64BuildFrameWithScan(airFn, mfn, raRes, vrepM, null, forceFrameP);
-}
-
-/** Build an AArch64 frame descriptor allowing optimistic frameless leaf emission. */
-export function xaBeA64BuildFrame(airFn: unknown, mfn: unknown, raRes: unknown, vrepM: unknown): unknown {
-  return xaBeA64BuildFrameOpts(airFn, mfn, raRes, vrepM, null);
-}
-
 /** Convert an RA location (reg name, gc-slot, raw/simd-slot, scratch/tmp) into a concrete AArch64 operand. */
 export function xaBeA64ResolveLocTyped(loc: unknown, simdP: unknown, fr: unknown): unknown {
   if (stringp(loc)) {
@@ -2443,44 +2231,6 @@ export function xaBeA64EmitRawStrData(lbl: unknown, payload: unknown, cm: unknow
   const __th_3 = xaCmodEmitData([0n, lbl], __th_2);
   const __th_4 = xaCmodEmitData([48n, payload], __th_3);
   return xaCmodEmitData([49n, (xaBeA64AlignUp((n + 1n), 8n) - n)], __th_4);
-}
-
-/**
- * Self-test helper: a (data "rs" "raw" s) operand of every length n..0, materialized by xa-be-a64-load-const-reg and laid
- * out by the AArch64 data pipeline from an odd offset, must get an 8-aligned label and >= 1 NUL, and end 8-aligned.
- */
-export function xaBeA64RawStrAlignOkP(n: unknown): unknown {
-  if ((n < 0n)) {
-    return true;
-  } else {
-    const dm = xaSbPut("rs", ["raw", al_sub("0123456789abcdefghijklmnopqrstuvwxyz", 0n, n)], new Map());
-    const st = xaBeA64LoadConstReg([sym("imm-data"), "rs"], 0n, null, dm, [null, null, xaCmodNew()]);
-    const forms = xaBeA64X86dataToA64Loop(reverse(xaCmodXcmdata(nth(2n, st))), null);
-    const lay = xaBeA64LayoutLoop(forms, 3n, 0n, null, new Map());
-    const li = nth(1n, forms);
-    if ((al_eq(head(li), sym("lbl")) &&
-      (xaBeA64LookupLbl(nth(1n, li), tail(lay), null) === 8n) &&
-      (head(lay) === (8n + xaBeA64AlignUp((n + 1n), 8n))))) {
-      return xaBeA64RawStrAlignOkP((n - 1n));
-    } else {
-      return null;
-    }
-  }
-}
-
-/**
- * Self-test helper: an xa-rt-data-bclo static closure record, converted and laid out like AArch64 .data from an odd
- * offset, must self-align to 8 (its tagged value is address + 4) and span exactly 40 bytes.
- */
-export function xaBeA64BcloAlignOkP(): unknown {
-  const lay = xaBeA64LayoutLoop(
-    xaBeA64X86dataToA64Loop(reverse(xaRtDataBclo("c", "f", 1n, null)), null),
-    3n,
-    0n,
-    null,
-    new Map()
-  );
-  return (al_bool((xaBeA64LookupLbl("c", tail(lay), null) === 8n)) && al_bool((head(lay) === 48n)));
 }
 
 /** Pack a list of bytes little-endian into 64-bit data words in the module data section. */
@@ -2980,13 +2730,6 @@ export function xaBeA64AllocConstFastP(args: unknown): unknown {
   }
 }
 
-/** Lower one AIR instruction into an RA MIR instruction with safepoint/call/arena/catch flags and clobbers. */
-export function xaBeA64MirInst(ins: unknown, vmap: unknown, vrepM: unknown, target: unknown, allCallerClobs: unknown): unknown {
-  const opstr = xaBeA64OpStr(xaAirInstOp(ins));
-  const c0 = ((al_len(opstr) > 0n) ? al_at(opstr, 0n) : 0n);
-  return xaBeA64MirInstOp(ins, opstr, c0, vmap, vrepM, target, allCallerClobs);
-}
-
 /** Build MIR defs for a normal non-call non-syscall instruction without loop allocation on 0/1 integer defs. */
 // local
 function xaBeA64MirPlainDefs(defVids: unknown, vrepM: unknown): unknown {
@@ -3170,43 +2913,6 @@ function xaBeA64MirInstOp(ins: unknown, opstr: unknown, c0: unknown, vmap: unkno
   }
 }
 
-/** Collect `l.clo.self` destination vreg ids in one block so closure-self is captured from `x9` at entry. */
-export function xaBeA64CollectCloSelfInsts(insts: unknown, i: unknown, n: unknown, vmap: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    const ins = xaAirVInstAt(insts, i);
-    const op = xaAirInstOp(ins);
-    if ((al_eq(op, sym("l.clo.self")) || al_equal(op, "l.clo.self"))) {
-      const dvids = xaAirRaBridgeDstVids(xaAirInstDsts(ins), vmap, null);
-      return xaBeA64CollectCloSelfInsts(insts, al_wrap((i + 1n)), n, vmap, xaRevPrepend(dvids, acc));
-    } else {
-      return xaBeA64CollectCloSelfInsts(insts, al_wrap((i + 1n)), n, vmap, acc);
-    }
-  }
-}
-
-/** Scan all blocks for `l.clo.self` destinations to attach them to the entry block's live parameters. */
-export function xaBeA64CollectCloSelfBlks(blocks: unknown, i: unknown, n: unknown, vmap: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return reverse(acc);
-  } else {
-    const blk = xaAirVBlkAt(blocks, i);
-    const insts = xaAirBlkInsts(blk);
-    const acc1 = xaBeA64CollectCloSelfInsts(insts, 0n, xaAirVNinsts(insts), vmap, acc);
-    return xaBeA64CollectCloSelfBlks(blocks, al_wrap((i + 1n)), n, vmap, acc1);
-  }
-}
-
-/** Lower a block's AIR instructions into a list of RA MIR instructions. */
-export function xaBeA64MirInstsLoop(insts: unknown, i: unknown, n: unknown, vmap: unknown, vrepM: unknown, target: unknown, allCallerClobs: unknown, acc: unknown): unknown {
-  if ((i >= n)) {
-    return reverse(acc);
-  } else {
-    return xaBeA64MirInstsLoop(insts, al_wrap((i + 1n)), n, vmap, vrepM, target, allCallerClobs, cons(xaBeA64MirInst(xaAirVInstAt(insts, i), vmap, vrepM, target, allCallerClobs), acc));
-  }
-}
-
 /**
  * Lower a block's AIR instructions into reversed RA MIR order while collecting flag bitmask (bit 512 for `h.case`)
  * and `l.clo.self` destination vreg ids in one pass.
@@ -3228,12 +2934,6 @@ function xaBeA64MirInstsRevCs(insts: unknown, i: unknown, n: unknown, vmap: unkn
     const extra = (((c0 === 104n) && al_equal(op, "h.case")) ? 512n : 0n);
     return xaBeA64MirInstsRevCs(insts, al_wrap((i + 1n)), n, vmap, vrepM, target, allCallerClobs, cons(mi, acc), (fmask | (xaAirRaMinstFlags(mi) | extra)), cs1);
   }
-}
-
-/** Lower a block's AIR instructions into reversed RA MIR order while OR-ing their safepoint/call/catch flag bitmask. */
-export function xaBeA64MirInstsRev(insts: unknown, i: unknown, n: unknown, vmap: unknown, vrepM: unknown, target: unknown, allCallerClobs: unknown, acc: unknown, fmask: unknown): unknown {
-  const r = xaBeA64MirInstsRevCs(insts, i, n, vmap, vrepM, target, allCallerClobs, acc, fmask, null);
-  return cons(head(r), head(tail(r)));
 }
 
 /**
@@ -3328,24 +3028,6 @@ function xaBeA64MirBlocksLoopCs(blocks: unknown, i: unknown, n: unknown, bmap: u
     );
     return xaBeA64MirBlocksLoopCs(blocks, al_wrap((i + 1n)), n, bmap, bpvids, vmap, vrepM, abnEdgesM, target, allCallerClobs, cons(mblk, blkAcc), (al_truthy(spP) ? spP : blkSp), (al_truthy(catchP) ? catchP : blkCatch), csAcc1, fnLay);
   }
-}
-
-/**
- * Lower all AIR blocks and terminators into RA MIR blocks, marking frame-retaining tailcalls
- * (`tailcall.clo`, variadic `tailcall.rt`) as safepoints and attaching abnormal catch edges.
- */
-export function xaBeA64MirBlocksLoop(blocks: unknown, i: unknown, n: unknown, bmap: unknown, bpvids: unknown, vmap: unknown, vrepM: unknown, abnEdgesM: unknown, target: unknown, allCallerClobs: unknown, cloSelfVids: unknown, blkAcc: unknown, spP: unknown, catchP: unknown): unknown {
-  const res = xaBeA64MirBlocksLoopCs(blocks, i, n, bmap, bpvids, vmap, vrepM, abnEdgesM, target, allCallerClobs, blkAcc, spP, catchP, null, null);
-  const mblks0 = nth(0n, res);
-  const mblks = (
-    (pairp(cloSelfVids) && (nth(3n, res) === null) && (al_len(mblks0) > 0n))
-      ? (() => {
-        const b0 = al_vec_ref(mblks0, 0n);
-        return mapPut(mblks0, 0n, mapPut(b0, 3n, xaAppendFast(al_vec_ref(b0, 3n), cloSelfVids)));
-      })()
-      : mblks0
-  );
-  return [mblks, nth(1n, res), nth(2n, res)];
 }
 
 /** Fast pre-check for any `handler` block so catch-reachability worklist is skipped in non-catching functions. */
@@ -3762,16 +3444,6 @@ function xaBeA64MirBlocksLoopScan(i: unknown, n: unknown, menv: unknown, blkAcc:
     );
     return xaBeA64MirBlocksLoopScan(al_wrap((i + 1n)), n, menv, cons(mblk, blkAcc), bf1, csAcc1, sc2);
   }
-}
-
-/** Build AArch64 MIR together with fused frame scan `(max-stage has-call has-sw has-fp)` and `call-use-m` in one pass. */
-export function xaBeA64BuildMirWithScan(airFn: unknown, target: unknown, fnLblMap: unknown): unknown {
-  return xaBeA64BuildMirWithScanNhr(airFn, target, fnLblMap, null);
-}
-
-/** `xa-be-a64-build-mir-with-scan` with an NHR callee map `nhr-m`: direct calls to its members are not GC safepoints. */
-export function xaBeA64BuildMirWithScanNhr(airFn: unknown, target: unknown, fnLblMap: unknown, nhrM: unknown): unknown {
-  return xaBeA64BuildMirWithScanNhrCsp(airFn, target, fnLblMap, nhrM, true);
 }
 
 /**

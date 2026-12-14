@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 116 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1413,22 +1413,6 @@ export function xaDwlFnLocsJtInv(s: unknown, off: unknown, fnlen: unknown, n: un
 }
 
 /**
- * Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
- * (fails closed on backward edges when loop invariance is unknown).
- */
-export function xaDwlFnLocsJt(s: unknown, off: unknown, fnlen: unknown, n: unknown, a64: unknown, jtRels: unknown): unknown {
-  return xaDwlFnLocsJtInv(s, off, fnlen, n, a64, jtRels, 0n, 0n);
-}
-
-/**
- * Per-parameter ascending `(begin end home)` ranges (offsets in the function) of `n` parameters of the
- * function `[off, off+fnlen)` of `s`, or nil when its code does not decode.
- */
-export function xaDwlFnLocs(s: unknown, off: unknown, fnlen: unknown, n: unknown, a64: unknown): unknown {
-  return xaDwlFnLocsJt(s, off, fnlen, n, a64, null);
-}
-
-/**
  * DWARF register number of hardware register `r`: on AArch64 x0..x30 map directly to 0..30; on x86-64
  * rax 0, rdx 1, rcx 2, rbx 3, rsi 4, rdi 5, rbp 6, rsp 7, r8-r15.
  */
@@ -1514,34 +1498,6 @@ export function xaDwlFnParams(names: unknown, ranges: unknown, base: unknown, po
     } else {
       const ll = xaDwlLoclist(rs, base, null, a64, null);
       return xaDwlFnParams(tail(names), tail(ranges), base, al_wrap((pos + al_len(ll))), cons(ll, loc), cons(cons(head(names), pos), acc), a64);
-    }
-  }
-}
-
-/**
- * Parameter information of the user records `fs` over the image `img` (mapped at `vb`), the function table `funs`
- * and the type table `ftypes`: `(start->entries . debug-loc-bytes)`.
- */
-export function xaDwlCuParams(fs: unknown, funs: unknown, ftypes: unknown, img: unknown, vb: unknown, m: unknown, pos: unknown, loc: unknown, a64: unknown): unknown {
-  if ((fs === null)) {
-    return cons(m, xaDwJoin(reverse(loc)));
-  } else {
-    const f = head(fs);
-    const rec = (
-      (al_truthy(al_at(f, 3n)) &&
-        (al_at(f, 6n) === 0n) &&
-        (!(al_truthy(xaDwlF64FnP(al_at(f, 2n), ftypes)))))
-        ? xaSbGetVal(al_at(f, 2n), funs)
-        : null
-    );
-    const names = ((rec === null) ? null : xaDwlParams(rec));
-    if ((names === null)) {
-      return xaDwlCuParams(tail(fs), funs, ftypes, img, vb, m, pos, loc, a64);
-    } else {
-      const im = xaDwlFnInv(al_at(f, 2n), rec, names);
-      const rngs = xaDwlFnLocsJtInv(img, al_wrap((al_at(f, 0n) - vb)), al_wrap((al_at(f, 1n) - al_at(f, 0n))), al_len(names), a64, null, head(im), tail(im));
-      const r = xaDwlFnParams(names, rngs, al_at(f, 0n), pos, loc, null, a64);
-      return xaDwlCuParams(tail(fs), funs, ftypes, img, vb, mapPut(m, al_at(f, 0n), head(r)), head(tail(r)), tail(tail(r)), a64);
     }
   }
 }

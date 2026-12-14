@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 190 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 189 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -961,11 +961,6 @@ func xaBeX64DssScanEx(xs any, gcFloor any, safeSlotMin any, usedM any) any {
 			return xaBeX64DssScanEx(alTail(xs), gcFloor, safeSlotMin, usedM)
 		}
 	}
-}
-
-// Backwards-compatible 2-argument dead-slot-store scanner (bails on any negative `lea [rbp+off]`).
-func xaBeX64DssScan(xs any, usedM any) any {
-	return xaBeX64DssScanEx(xs, 0, -1000000000, usedM)
 }
 
 // Drop stores `(3 5 off r)` / `(142 5 off imm)` to raw/tmp slots strictly below `gc-floor` that are never read.

@@ -1300,17 +1300,6 @@
           (xa-gtyp-build-ft2-norm (cdr ks) ft2 gidx has-gen st0
             (put acc fn (vec (xa-list-len ptypes) ptypes rt hasc allnil))))))))
 
-;; Pre-indexes raw signatures once for this checker invocation, including cross-module signatures.
-(def xa-gtyp-index-raws (keys st0 acc)
-  (if (null keys)
-    acc
-    (let* ((k (car keys))
-           (n (len k))
-           (a1 (if (and (fx>= n 6) (string-eq-at k 0 " ?gfn:"))
-                 (xa-sb-put (sub k 6 n) (get st0 k) acc)
-                 acc)))
-      (xa-gtyp-index-raws (cdr keys) st0 a1))))
-
 ;; Runs postorder return inference and bottom-flag discovery before checking each definition.
 ;; The sandbox keeps the original order of every charged inference, probe, and body check. A module with generics
 ;; also records its mutation sets (for generic re-checks) and its nominal effect-claim table in `st0`.

@@ -6,26 +6,6 @@
 ;;; 8. Public Compilation API (compile-fn & compile-mod)
 ;;; ============================================================================
 
-;; Emit prologue, entry parameter setup, and lowered hot+cold blocks into one AArch64 IR list.
-(def xa-be-a64-blk-has-fp-get-p (insts i n)
-  (cond
-    ((fx>= i n) nil)
-    ((let ((op (xa-air-inst-op (xa-air-v-inst-at insts i))))
-       (or (eq op 'l.fp.get) (equal op "l.fp.get")))
-     t)
-    (t (xa-be-a64-blk-has-fp-get-p insts (fx+ i 1) n))))
-
-;; Scan all blocks of a function to report `(has-switch-p . has-fp-get-p)`.
-(def xa-be-a64-fn-has-jtbl-or-fp-p (blks i n has-sw has-fp)
-  (if (fx>= i n)
-    (cons has-sw has-fp)
-    (let* ((blk (xa-air-v-blk-at blks i))
-           (tm (xa-air-blk-term blk))
-           (sw1 (or has-sw (and (not (null tm)) (equal (xa-be-a64-op-str (xa-air-term-op tm)) "switch"))))
-           (insts (xa-air-blk-insts blk))
-           (fp1 (or has-fp (xa-be-a64-blk-has-fp-get-p insts 0 (xa-air-v-ninsts insts)))))
-      (xa-be-a64-fn-has-jtbl-or-fp-p blks (fx+ i 1) n sw1 fp1))))
-
 ;; Check whether an AArch64 IR instruction accesses frame-pointer (`x29`) offsets below `limit` (or computes dynamic `x29` offsets).
 (def xa-be-a64-ins-fp-below-p (ins limit)
   (if (not (pairp ins))
@@ -112,130 +92,6 @@
 ;; Compute the 8-bit GPR argument register mask `((1 << min(g, 8)) - 1)` for a call's argument operands.
 (def xa-be-a64-args-gpr-mask (args valtbl)
   (fx- (fxshl 1 (xa-be-a64-count-gpr-args-fast args 0 valtbl)) 1))
-
-;; Single-pass per-block scanner collecting vreg use counts, frame staging/call/fp flags, and exact callee GPR masks.
-(def xa-be-a64-scan-blk-all (insts i n valtbl fn-lbl-map mx hc hfp umap cmap)
-  (if (fx>= i n)
-    (list mx hc hfp umap cmap)
-    (let* ((ins (xa-air-v-inst-at insts i))
-           (args (xa-air-inst-args ins))
-           (umap1 (xa-be-a64-count-ops-wl args umap))
-           (op (xa-be-a64-op-str (xa-air-inst-op ins)))
-           (c0 (if (fx> (len op) 0) (char-code-at op 0) 0)))
-      (cond
-        ((fx= c0 108)
-         (let ((c2 (if (fx> (len op) 2) (char-code-at op 2) 0)))
-           (cond
-             ((and (fx= c2 97) (equal op "l.alloc"))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx t hfp umap1
-                (xa-be-a64-call-use-put cmap "rt_alloc" 1)))
-             ((and (fx= c2 97) (equal op "l.alloc.fill"))
-              (let ((cm1 (xa-be-a64-call-use-put (xa-be-a64-call-use-put cmap "rt_alloc" 1) "rt_rem_slot" 3)))
-                (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx 1) t hfp umap1 cm1)))
-             ((and (fx= c2 115) (equal op "l.store.wb"))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx t hfp umap1
-                (xa-be-a64-call-use-put cmap "rt_rem_slot" 3)))
-             ((and (fx= c2 109) (equal op "l.memset"))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx t hfp umap1 cmap))
-             ((and (fx= c2 102) (equal op "l.fp.get"))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx hc t umap1 cmap))
-             (t (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx hc hfp umap1 cmap)))))
-        ((fx= c0 99)
-         (cond
-           ((or (equal op "call") (equal op "call.u"))
-            (let* ((flbl (xa-be-a64-fn-lbl (xa-air-v-callee-name args) fn-lbl-map))
-                   (cm1 (xa-be-a64-call-use-put cmap flbl (xa-be-a64-args-gpr-mask (cdr args) valtbl))))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx t hfp umap1 cm1)))
-           ((or (equal op "call.ext") (equal op "call.ext.raw"))
-            (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx t hfp umap1 cmap))
-           ((equal op "call.rt")
-            (let* ((rt-name (xa-air-v-callee-name args))
-                   (var-p (and (stringp rt-name) (xa-be-a64-rt-variadic-p rt-name)))
-                   (need (if var-p (xa-be-a64-max2 0 (fx- (xa-list-len args) 1)) 0))
-                   (cm1 (if (stringp rt-name)
-                          (xa-be-a64-call-use-put cmap rt-name (if var-p 3 (xa-be-a64-args-gpr-mask (cdr args) valtbl)))
-                          cmap)))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx need) t hfp umap1 cm1)))
-           ((equal op "call.clo")
-            (let ((need (xa-be-a64-max2 0 (fx- (xa-list-len args) 1)))
-                  (cm1 (xa-be-a64-call-use-put cmap "rt_call_clo" 7)))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx need) t hfp umap1 cm1)))
-           (t (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx hc hfp umap1 cmap))))
-        ((fx= c0 104)
-         (cond
-           ((equal op "h.mv.call")
-            (let ((need (xa-be-a64-max2 0 (fx- (xa-list-len args) 1)))
-                  (cm1 (xa-be-a64-call-use-put cmap "rt_call_clo" 7)))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx need) t hfp umap1 cm1)))
-           ((equal op "h.arena.enter")
-            (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx t hfp umap1
-              (xa-be-a64-call-use-put cmap "rt_arena_enter" 0)))
-           ((equal op "h.arena.exit")
-            (let* ((mv-p (fx> (xa-list-len (xa-air-inst-dsts ins)) 1))
-                   (need (if mv-p (xa-list-len args) 0))
-                   (cm1 (xa-be-a64-call-use-put cmap (if mv-p "rt_arena_exit_mv" "rt_arena_exit") (if mv-p 0 1))))
-              (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx need) t hfp umap1 cm1)))
-           ((equal op "h.clo.new")
-            (let ((na (xa-list-len args)))
-              (if (fx> na 1)
-                (let ((cm1 (xa-be-a64-call-use-put (xa-be-a64-call-use-put cmap "rt_alloc_clo" 15) "rt_rem_slot" 3)))
-                  (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx na) t hfp umap1 cm1))
-                (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx hc hfp umap1 cmap))))
-           ((equal op "h.catch.enter")
-            (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx t hfp umap1 cmap))
-           (t (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx hc hfp umap1 cmap))))
-        (t (xa-be-a64-scan-blk-all insts (fx+ i 1) n valtbl fn-lbl-map mx hc hfp umap1 cmap))))))
-
-;; Single-pass function scanner returning `(list (list max-stage has-call has-sw has-fp) use-cnt-m call-use-m)`.
-(def xa-be-a64-scan-fn-all (blks i n valtbl fn-lbl-map mx hc hsw hfp umap cmap)
-  (if (fx>= i n)
-    (list (list mx hc hsw hfp) umap cmap)
-    (let* ((blk (xa-air-v-blk-at blks i))
-           (insts (xa-air-blk-insts blk))
-           (r1 (xa-be-a64-scan-blk-all insts 0 (xa-air-v-ninsts insts) valtbl fn-lbl-map mx hc hfp umap cmap))
-           (mx1 (nth 0 r1))
-           (hc1 (nth 1 r1))
-           (hfp1 (nth 2 r1))
-           (um1 (nth 3 r1))
-           (cm1 (nth 4 r1))
-           (term (xa-air-blk-term blk)))
-      (if (null term)
-        (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map mx1 hc1 hsw hfp1 um1 cm1)
-        (let* ((targs (xa-air-term-args term))
-               (um2 (xa-be-a64-count-ops-wl targs um1))
-               (tm-op (xa-be-a64-op-str (xa-air-term-op term)))
-               (tc0 (if (fx> (len tm-op) 0) (char-code-at tm-op 0) 0)))
-          (cond
-            ((fx= tc0 116)
-             (cond
-               ((or (equal tm-op "tailcall") (equal tm-op "tailcall.u"))
-                (let* ((flbl (xa-be-a64-fn-lbl (xa-air-v-callee-name targs) fn-lbl-map))
-                       (cm2 (xa-be-a64-call-use-put cm1 flbl (xa-be-a64-args-gpr-mask (cdr targs) valtbl))))
-                  (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map mx1 hc1 hsw hfp1 um2 cm2)))
-               ((equal tm-op "tailcall.clo")
-                (let ((tneed (xa-be-a64-max2 0 (fx- (xa-list-len targs) 1)))
-                      (cm2 (xa-be-a64-call-use-put cm1 "rt_call_clo" 7)))
-                  (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx1 tneed) t hsw hfp1 um2 cm2)))
-               ((equal tm-op "tailcall.rt")
-                (let* ((rt-name (xa-air-v-callee-name targs))
-                       (var-p (and (stringp rt-name) (xa-be-a64-rt-variadic-p rt-name)))
-                       (tneed (if var-p (xa-be-a64-max2 0 (fx- (xa-list-len targs) 1)) 0))
-                       (cm2 (if (stringp rt-name)
-                              (xa-be-a64-call-use-put cm1 rt-name (if var-p 3 (xa-be-a64-args-gpr-mask (cdr targs) valtbl)))
-                              cm1)))
-                  (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx1 tneed) t hsw hfp1 um2 cm2)))
-               ((equal tm-op "trap")
-                (let* ((user-p (and (pairp targs) (equal (xa-be-a64-op-str (xa-air-v-op-arg1 (car targs))) "user")))
-                       (tneed (if user-p (xa-be-a64-max2 0 (fx- (xa-list-len targs) 1)) 0))
-                       (cm2 (if user-p (xa-be-a64-call-use-put cm1 "rt_b_error" 3) cm1)))
-                  (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map (xa-be-a64-max2 mx1 tneed) (or hc1 user-p) hsw hfp1 um2 cm2)))
-               (t (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map mx1 hc1 hsw hfp1 um2 cm1))))
-            ((and (fx= tc0 115) (equal tm-op "switch"))
-             (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map mx1 hc1 t hfp1 um2 cm1))
-            ((and (fx= tc0 104) (equal tm-op "h.catch-ret"))
-             (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map mx1 t hsw hfp1 um2
-               (xa-be-a64-call-use-put cm1 "rt_arena_unwind_to" 3)))
-            (t (xa-be-a64-scan-fn-all blks (fx+ i 1) n valtbl fn-lbl-map mx1 hc1 hsw hfp1 um2 cm1))))))))
 
 ;; Scan `ir` for every `[x29, #off]` stack slot read and candidate non-GC store offsets; returns `'bail` if `x29` escapes.
 (def xa-be-a64-dss-scan (xs gc-floor safe-slot-min used-m cands)
@@ -541,10 +397,6 @@
                        ((or (eq op 'bl) (eq op 'blr)) nil)
                        (t seen-clr))))
            (xa-be-a64-rcs-split-blks-ex r1 bid (cons ins cur-rev) t sc1 buse1 bdef1 cs-mask call-use-m raw-mv-p lbl-m acc)))))))
-
-;; Legacy wrapper for `xa-be-a64-rcs-split-blks-ex` (`raw-mv-p = nil`).
-(def xa-be-a64-rcs-split-blks (xs bid cur-rev cur-nonlbl seen-clr buse bdef cs-mask call-use-m lbl-m acc)
-  (xa-be-a64-rcs-split-blks-ex xs bid cur-rev cur-nonlbl seen-clr buse bdef cs-mask call-use-m nil lbl-m acc))
 
 ;; Compute block `live-out` for callee-saved interference (masking out `cs-mask` on external tailcall exits).
 (def xa-be-a64-rcs-blk-live-out (succ-lbls exit-live ft-p next-bid lbl-m lin-m cs-mask call-use-m)
@@ -1369,10 +1221,6 @@
                                 (xa-be-a64-rcs-strip-frame ir-rw nil nil)
                                 ir-rw))))))))))))))))
 
-;; Legacy wrapper for `xa-be-a64-remap-callee-saved-ex` (`raw-mv-p = nil`).
-(def xa-be-a64-remap-callee-saved (ir fr clo-self-vids has-fp-get-p call-use-m)
-  (xa-be-a64-remap-callee-saved-ex ir fr clo-self-vids has-fp-get-p call-use-m nil))
-
 ;; Recognize a v31 pair store used only immediately after the canonical prologue's nil broadcast.
 (def xa-be-a64-sw-nil-quad-p (ins)
   (and (eq (car ins) 'stp-q-off) (equal (nth 1 ins) 31) (equal (nth 2 ins) 31)
@@ -1593,10 +1441,6 @@
           (or (null ren-m) (not (has ren-m r))))
      nil)
     (t (xa-be-a64-sw-cs-reads-ok-r6 rmask cs-copy-m ren-m (fx+ r 1)))))
-
-;; Check that every bit set in `rmask` within `x19..x25` (`66584576`) has a sunk copy in `cs-copy-m`.
-(def xa-be-a64-sw-cs-reads-ok-p (rmask cs-copy-m r)
-  (xa-be-a64-sw-cs-reads-ok-r6 rmask cs-copy-m nil r))
 
 ;; Pick the first free guaranteed-dead entry scratch GPR from `pool` (`10..15, 8`) not set in `used-m`.
 (def xa-be-a64-sw-pick-ren (pool used-m)
@@ -1970,20 +1814,6 @@
                  (xa-be-a64-sw-subst-body-r6 (cdr body) cs-copy-m rm1 written forbid-wm d1617 acc)
                  (xa-be-a64-sw-subst-body-r6 (cdr body) cs-copy-m rm1 (fxor written wm) forbid-wm d1617 (cons rw acc)))))))))))
 
-;; Forward-substitute `cs-copy-m` into a pure body while enforcing `forbid-wm` and `def1617` (compatibility wrapper).
-(def xa-be-a64-sw-subst-body-ex (body cs-copy-m written forbid-wm def1617 acc)
-  (let ((r (xa-be-a64-sw-subst-body-r6 body cs-copy-m nil written forbid-wm def1617 acc)))
-    (list (nth 0 r) (nth 1 r) (nth 2 r) (nth 3 r))))
-
-;; Forward-substitute `(cs-copy-m, ren-m)` into a clean exit body.
-(def xa-be-a64-sw-subst-exit-body (body cs-copy-m written def1617 acc)
-  (let ((r (xa-be-a64-sw-subst-body-r6 body cs-copy-m nil written 536608768 def1617 acc)))
-    (cons (nth 0 r) (nth 1 r))))
-
-;; Verify no `cs` register in `19..25` read by `rmask` maps to a source register already overwritten in `written`.
-(def xa-be-a64-sw-cs-srcs-unclob-p (rmask cs-copy-m written r)
-  (xa-be-a64-sw-srcs-unclob-r6 rmask cs-copy-m nil written r))
-
 ;; Build a flat direct exit stub instruction list for `'ret`/`'tail`/`'trap` under `(cs-copy-m, ren-m, written, def1617)`.
 ;; Protects live renamed temp registers in `ren-m` and restores any remaining renamed `x0..x7` before exiting.
 (def xa-be-a64-sw-build-direct-stub (eb cs-copy-m ren-m written def1617)
@@ -2105,10 +1935,6 @@
        (let ((sts (xa-be-a64-sw-build-steps (nth 2 eb) cs-copy-m ren-m def1617 nil)))
          (if (null sts) nil (list 'inv-split (nth 1 eb) sts restore-movs))))
       (t (xa-be-a64-sw-build-direct-stub eb cs-copy-m ren-m 0 def1617)))))
-
-;; Materialize a frameless exit stub (compatibility wrapper without rename map).
-(def xa-be-a64-sw-build-stub (eb cs-copy-m forbid-wm sunk-movs def1617)
-  (xa-be-a64-sw-build-stub-r6 eb cs-copy-m nil forbid-wm (reverse sunk-movs) def1617))
 
 ;; Strictly single-block proof that scratch `r` (`x16`/`x17`) is overwritten before being read in `xs` (never crosses labels/branches).
 (def xa-be-a64-sw-scratch-dead-p (xs r fuel)

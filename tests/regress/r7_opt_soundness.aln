@@ -155,10 +155,16 @@
          (not (r7-has out "(br c0 _r17rl_0 _r17rl_0)"))
          (r7-verify-out comp out))))
 
+;; Resolve SELFTEST_COMPILER from the environment, falling back to `(tool-bin "alien-compiler-selftest")`.
+(def- r7-selftest-bin () -> str (!exec !fs-ro)
+  (let* ((r (sys-exec (list "printenv" "SELFTEST_COMPILER") ""))
+         (raw (if (fx= (car r) 0) (r7-trim-nl (nth 1 r)) "")))
+    (if (fx> (len raw) 0) raw (tool-bin "alien-compiler-selftest"))))
+
 ;; Run all 5 r7 soundness checks inside a clean scratch directory and return their verdicts.
 (def main () -> (list bool) (!exec !fs-ro !fs-rw)
   (let* ((alien (tool-bin "alien"))
-         (comp (tool-bin "alien-compiler"))
+         (comp (r7-selftest-bin))
          (mk (sys-exec (list "mktemp" "-d" "/tmp/alien-r7-snd.XXXXXXXX") "")))
     (if (not (fx= (car mk) 0))
       (error "mktemp failed")

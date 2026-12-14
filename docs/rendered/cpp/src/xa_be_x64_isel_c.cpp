@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 45 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -189,30 +189,6 @@ template <typename T> inline bool al_is_null(const T& x) {
   else { (void)x; return false; }
 }
 template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
-template <typename R, typename T> inline R al_narrow(T&& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_same_v<D, R>) return static_cast<T&&>(x);
-  else if constexpr (std::is_same_v<D, std::nullptr_t>) { (void)x; return R{}; }
-  else if constexpr (requires { typename R::value_type; std::declval<const R&>().has_value(); *std::declval<const R&>(); }) {
-    if constexpr (requires { x.is_null(); }) return x.is_null() ? R{} : R(al_narrow<typename R::value_type>(static_cast<T&&>(x)));
-    else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? R(al_narrow<typename R::value_type>(*x)) : R{};
-    else return R(al_narrow<typename R::value_type>(static_cast<T&&>(x)));
-  } else if constexpr (requires { x.template try_as<R>(); }) {
-    if (const auto* p = x.template try_as<R>()) return *p;
-    if constexpr (requires { R(static_cast<T&&>(x)); }) return R(static_cast<T&&>(x));
-    else return R{};
-  } else if constexpr (requires { R(static_cast<T&&>(x)); }) return R(static_cast<T&&>(x));
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_narrow<R>(*x) : R{};
-  else if constexpr (!std::is_pointer_v<D> && requires { static_cast<bool>(x); *x; }) return static_cast<bool>(x) ? al_narrow<R>(*x) : R{};
-  else if constexpr (!std::is_same_v<R, std::string> && !std::is_same_v<D, std::string> &&
-                     requires { typename R::value_type; std::declval<R&>().push_back(std::declval<typename R::value_type>()); } &&
-                     requires { x.begin(); x.end(); x.size(); }) {
-    R out;
-    if constexpr (requires { out.reserve(x.size()); }) out.reserve(x.size());
-    for (const auto& e : x) out.push_back(al_narrow<typename R::value_type>(e));
-    return out;
-  } else { (void)x; return R{}; }
-}
 template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
 template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
@@ -338,13 +314,6 @@ template <typename T> inline bool al_is_pair(const T& x) {
   if constexpr (requires { x.head; x.tail; } || requires { x.first; x.second; }) { (void)x; return true; }
   else if constexpr (requires { x.empty(); } && !std::is_same_v<D, std::string>) return !x.empty();
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_pair(*x);
-  else { (void)x; return false; }
-}
-template <typename T> inline bool al_is_str(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_same_v<D, std::string> || std::is_same_v<D, const char*> || std::is_same_v<D, std::string_view>) { (void)x; return true; }
-  else if constexpr (requires { x.is_str(); }) return x.is_str();
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_str(*x);
   else { (void)x; return false; }
 }
 template <typename T> inline bool al_is_int(const T& x) {
@@ -490,7 +459,6 @@ inline std::string al_string_downcase(std::string s) {
 
 [[nodiscard]] AlVal xa_be_x64_wide_abi_blks(auto blks, auto b, auto nb, auto valtbl);
 [[nodiscard]] AlVal xa_be_x64_wide_abi_insts(auto insts, auto i, auto n, auto valtbl);
-[[nodiscard]] AlVal xa_be_x64_lower_inst_op(auto ins, auto ipos, auto air_fn, std::vector<AlVal> ctx, auto st, auto opstr, auto c0, auto c2);
 [[nodiscard]] AlVal xa_be_x64_lower_inst_op_lr(auto ins, auto ipos, auto air_fn, auto ctx, auto st, auto opstr, auto c0, auto c2, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, auto has_d0, auto d0, auto d0_ty, auto d0_xloc);
 [[nodiscard]] AlVal xa_be_x64_lower_inst_op_lb(auto ins, auto ipos, auto air_fn, auto ctx, auto st, auto opstr, auto c0, auto c2, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, auto has_d0, auto d0, auto d0_ty, auto d0_xloc);
 [[nodiscard]] AlVal xa_be_x64_lower_inst_op_lc(auto ins, auto ipos, auto air_fn, auto ctx, auto st, auto opstr, auto c0, auto c2, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, auto has_d0, auto d0, auto d0_ty, auto d0_xloc);
@@ -746,25 +714,6 @@ inline std::string al_string_downcase(std::string s) {
     [[maybe_unused]] const auto _x_th_7 = xa_be_x64_emit(al_list(int64_t{2}, t0, int64_t{5}, tmp0), _x_th_6);
     return xa_be_x64_store_gpr(d0_xloc, int64_t{0}, _x_th_7);
   }
-}
-
-/// Lower a single instruction for callers that do not already have its decoded opcode.
-[[nodiscard]] AlVal xa_be_x64_lower_inst(auto ins, auto ipos, auto air_fn, auto ctx, auto st) {
-  const auto op0 = xa_air_inst_op(ins);
-  const auto opstr = al_if(al_is_str(op0), [&]() { return op0; }, [&]() { return al_str(op0); });
-  const auto n = al_len(opstr);
-  const auto c0 = al_if((n > int64_t{0}), [&]() { return al_at_c<0>(opstr); }, [&]() { return int64_t{0}; });
-  const auto c2 = al_if((n > int64_t{2}), [&]() { return al_at_c<2>(opstr); }, [&]() { return int64_t{0}; });
-  return xa_be_x64_lower_inst_op(
-    ins,
-    ipos,
-    air_fn,
-    al_narrow<std::vector<AlVal>>(ctx),
-    st,
-    opstr,
-    c0,
-    c2
-  );
 }
 
 /// Dispatch on the first opcode byte without re-reading the AIR instruction in the block hot loop.

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 190 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 185 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -20,11 +20,6 @@ fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); l
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Keep the scaffolding readiness query until all SIMD128 lowering has moved to this shard.
-pub fn xa_be_wasm_vec_ready_p() -> Val {
-    None
-}
 
 /// Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation.
 // local
@@ -249,94 +244,6 @@ pub fn xa_be_wasm_emit_vsdot(ins: Val, fx: Val, mc: Val, acc: Val) -> Val {
         let od = xa_be_wasm_sdot_shuf_locals(tv0, tv1, vec![4, 5, 6, 7, 12, 13, 14, 15, 20, 21, 22, 23, 28, 29, 30, 31], ev);
         cons(xa_be_wasm_set(d0, 123, fx, xa_obj_wasm_simd(174, xa_obj_wasm_simd(174, od))), tail(r0))
     }
-}
-
-/// Lower one zero-argument AIR-L SIMD test body with the ordinary function encoder and memory-check stub.
-pub fn xa_be_wasm_sdot_fixture_bytes(src: Val) -> Val {
-    let parsed = xa_air_parse_str(src);
-    let m = (if al_truthy(&(xa_air_err_p(parsed))) { panic!("{}", tail(parsed)) } else { tail(parsed) });
-    let ok = xa_air_verify_mod_opts(m, true);
-    let fns = if al_truthy(&(head(ok))) {
-        xa_air_mod_funcs(m)
-    } else {
-        panic!("{}", xa_air_drv_join_errs(nth(1, ok), ""))
-    };
-    let infos = map_put(map_put(map_put(HashMap::new(), "rt_wasm_oob_trap", vec![0]), "rt_wasm_stack_trap", vec![0]), "__wasm_chk16_off", vec![2]);
-    let mc = map_put(map_put(HashMap::new(), "nogc", HashMap::new()), "fns", infos);
-    let chk = nth(1, xa_be_wasm_stub_body("__wasm_chk16_off", mc));
-    xa_obj_wasm_emit(
-        vec![
-            cons(sym("types"), vec![vec![None, vec![126]], vec![None, None], vec![vec![126, 126], vec![127]]]),
-            cons(sym("imports"), vec![vec!["host", "trap", 1], vec!["host", "unused", 1]]),
-            cons(sym("funcs"), vec![vec![2, None, reverse(chk)], xa_be_wasm_simd_fn(head(fns), 0, 0, mc)]),
-            cons(sym("memory"), vec![19, 19]),
-            cons(sym("globals"), xa_be_wasm_globals(1245184, 0, 0, mc)),
-            cons(sym("exports"), vec![vec!["check", 0, 3], vec!["memory", 2, 0]])
-        ]
-    )
-}
-
-/// Use the production shaker and emitter for raw SIMD tests that require exact runtime fallbacks.
-// local
-// !caps: (!io !fs-ro !exec !try !jit)
-fn xa_be_wasm_fpx_fixture_bytes(src: Val) -> Val {
-    let parsed = xa_air_parse_str(src);
-    let raw = (if al_truthy(&(xa_air_err_p(parsed))) { panic!("{}", tail(parsed)) } else { tail(parsed) });
-    let verified = xa_air_m4b_require_verified(xa_air_verify_mod_opts(raw, true));
-    let td = xa_tgt_lookup("wasm32-unknown-unknown");
-    let p = xa_obj_prep_lmod(
-        vec![
-            vec![sym("extern-c"), sym("dummy"), "dummy", None, sym("->"), sym("i64")],
-            vec![sym("def"), sym("noop"), None, sym("!ffi"), vec![sym("dummy")]]
-        ],
-        td,
-        None,
-        "",
-        None,
-        None,
-        "all",
-        true,
-        None,
-        None,
-        None,
-        None
-    );
-    let prepared = nth(1, p);
-    let m = xa_air_mk_mod(
-        "fixture",
-        xa_air_mod_data(prepared),
-        xa_append_fast(xa_air_mod_funcs(raw), xa_air_mod_funcs(prepared)),
-        cons("privileged", xa_air_mod_attrs(prepared))
-    );
-    xa_be_wasm_compile_mod(
-        nth(0, p),
-        m,
-        nth(2, p),
-        nth(3, p),
-        nth(4, p),
-        None,
-        "",
-        None,
-        nth(6, p),
-        td,
-        65536
-    )
-}
-
-/// Write the signed-dot encoding fixture or a full-runtime FP regression fixture.
-// !caps: (!io !fs !exec !try !jit)
-pub fn xa_be_wasm_sdot_fixture_cli() -> Val {
-    let args = xa_obj_cli_after_dd(sys_argv());
-    let src = read_file(head(args));
-    xa_obj_write_file(
-        nth(1, args),
-        if al_truthy(&(nth(2, args))) {
-            xa_be_wasm_fpx_fixture_bytes(src)
-        } else {
-            xa_be_wasm_sdot_fixture_bytes(src)
-        }
-    );
-    0
 }
 
 /// Resolve and validate wasm32 linear-memory limits and import mode, returning `(list init-pages max-pages import-p)`.
@@ -3858,7 +3765,7 @@ fn xa_be_wasm_fold_mul2k1_fn(fn_: Val) -> Val {
         let n = insts.len();
         let uc = tail(xa_be_leaf_ut_scan_insts(insts, 0, n, HashMap::new(), HashMap::new()));
         let ni = xa_air_list_to_vec(xa_be_wasm_fold_mul2k1_insts(insts, 0, n, HashMap::new(), uc, None));
-        let nblk = xa_air_mk_blk(
+        let __th_1 = xa_air_mk_blk(
             0,
             xa_air_blk_name(blk),
             xa_air_blk_params(blk),
@@ -3866,8 +3773,10 @@ fn xa_be_wasm_fold_mul2k1_fn(fn_: Val) -> Val {
             xa_air_blk_term(blk),
             xa_air_blk_attrs(blk)
         );
-        let nblks = xa_air_list_to_vec(vec![nblk]);
-        xa_air_opt_dce_fn(xa_air_opt_rebuild_fn(fn_, nblks))
+        let __th_2 = vec![__th_1];
+        let __th_3 = xa_air_list_to_vec(__th_2);
+        let __th_4 = xa_air_opt_rebuild_fn(fn_, __th_3);
+        xa_air_opt_dce_fn(__th_4)
     }
 }
 
@@ -4131,12 +4040,6 @@ fn xa_be_wasm_leaf_i64_or_k(ps: Val, i: Val, seen: Val, kloc: Val, acc: Val) -> 
             xa_be_wasm_leaf_i64_or_k(tail(ps), al_wrap((i + 1)), seen, kloc, acc)
         }
     }
-}
-
-/// Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params onto `acc`; returns `(cons has-chk acc)`.
-// local
-fn xa_be_wasm_leaf_i64_or(ps: Val, i: Val, seen: Val, acc: Val) -> Val {
-    xa_be_wasm_leaf_i64_or_k(ps, i, seen, -1, acc)
 }
 
 // local

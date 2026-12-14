@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 213 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -667,10 +667,6 @@ export function xaAirOptLicmInvParams(params: unknown, k: bigint, latchArgs: unk
  */
 export function xaAirOptLicmMkCxEx(body: unknown, ovr: unknown, ps: unknown, valtbl: unknown, blocks: unknown, sp: unknown, mem: unknown, jumpP: unknown, merged: unknown, blkidx: unknown, call: unknown, hotCall: unknown, cstrCx: unknown): unknown {
   return [body, ovr, ps, valtbl, blocks, sp, mem, jumpP, merged, blkidx, call, hotCall, cstrCx];
-}
-
-export function xaAirOptLicmMkCx(body: unknown, ovr: unknown, ps: unknown, valtbl: unknown, blocks: unknown, sp: unknown, mem: unknown, jumpP: unknown, merged: unknown, blkidx: unknown, call: unknown, hotCall: unknown): unknown {
-  return [body, ovr, ps, valtbl, blocks, sp, mem, jumpP, merged, blkidx, call, hotCall, null];
 }
 
 /** Name `vn` resolved through the merged-duplicate map (at most 64 hops, as xa-air-opt-subst-resolve). */
@@ -1583,25 +1579,6 @@ export function xaAirOptLicmIota(i: bigint, n: bigint, acc: unknown): unknown {
     return reverse(acc);
   } else {
     return xaAirOptLicmIota(al_wrap((i + 1n)), n, cons(i, acc));
-  }
-}
-
-/** Applies xa-air-opt-licm-fn to every function of an AIR-L module record (verification is the caller's job). */
-export function xaAirOptLicmMod(lmod: unknown): unknown {
-  return xaAirMkMod(
-    xaAirModName(lmod),
-    xaAirModData(lmod),
-    xaAirOptLicmFns(xaAirModFuncs(lmod), null),
-    xaAirModAttrs(lmod)
-  );
-}
-
-/** Tail-recursive function-list loop backing xa-air-opt-licm-mod. */
-export function xaAirOptLicmFns(fns: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptLicmFns(tail(fns), cons(xaAirOptLicmFn(head(fns)), acc));
   }
 }
 
@@ -3002,26 +2979,6 @@ export function xaAirOptLicmSinkFn(fn: unknown): unknown {
     return fn;
   } else {
     return xaAirOptLicmSinkRun(fn, blocks, nb, reverse(nth(0n, st)), nth(2n, st));
-  }
-}
-
-/** Self-test assertion: nil on pass, the check name on failure. */
-export function xaAirOptLicmStCheck(ok: unknown, name: unknown): unknown {
-  if (al_truthy(ok)) {
-    return null;
-  } else {
-    return name;
-  }
-}
-
-/** Failing check names of a self-test result list, in order. */
-export function xaAirOptLicmStFails(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else if ((head(xs) === null)) {
-    return xaAirOptLicmStFails(tail(xs), acc);
-  } else {
-    return xaAirOptLicmStFails(tail(xs), cons(head(xs), acc));
   }
 }
 

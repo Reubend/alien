@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 208 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1228,11 +1228,6 @@ func xaModRwTopListU(globalDecls any, partial any, forms any, env any, stk any, 
 	}
 }
 
-// Explicit-stack Pass 2 of module expansion returning only the rewritten forms.
-func xaModRwTopList(globalDecls any, partial any, forms any, env any, stk any, acc any) any {
-	return alHead(xaModRwTopListU(globalDecls, partial, forms, env, stk, acc))
-}
-
 // Records every non-exported `mod/name` symbol of one module into the module-privacy map.
 func xaModPrivKeysLoop(ks any, mname any, expmap any, acc any) any {
 	if (ks == nil) {
@@ -2077,17 +2072,6 @@ func xaExpandModulesWithModsOpt(forms any, outerTypes any, seedMods any, partial
 	return alHead(xaExpandModulesWithModsExt(forms, outerTypes, seedMods, nil, partial))
 }
 
-// Flatten modules with outer and imported types available for field syntax; `partial` defers local/import
-// collisions only during isolated Phase-1 XIF discovery before sibling types arrive.
-func xaExpandModulesWithTypesOpt(forms any, outerTypes any, partial any) any {
-	return xaExpandModulesWithModsOpt(forms, outerTypes, nil, partial)
-}
-
-// Flatten modules with the outer type namespace available for field syntax, not member qualification.
-func xaExpandModulesWithTypes(forms any, outerTypes any) any {
-	return xaExpandModulesWithTypesOpt(forms, outerTypes, nil)
-}
-
 // Standalone module expansion has no sibling XIF metadata.
 func xaExpandModules(forms any) any {
 	return xaExpandModulesIf(forms, nil)
@@ -2453,11 +2437,6 @@ func xaModChkPrivLoopEx(stk any, privmap any, ownmod any, chkTypesP any) any {
 	}
 }
 
-// Wrapper for `xa-mod-chk-priv-loop-ex` with type-annotation privacy enforcement enabled.
-func xaModChkPrivLoop(stk any, privmap any, ownmod any) any {
-	return xaModChkPrivLoopEx(stk, privmap, ownmod, true)
-}
-
 // Rejects top-level `(export ...)` declarations that try to re-export a private module-qualified symbol (impl helpers
 // and specializations included, through `xa-mod-priv-hit`).
 func xaModChkExportPriv(syms any, privmap any) any {
@@ -2499,11 +2478,6 @@ func xaModChkDefunPrivInEx(f any, privmap any, ownmod any, chkTypesP any) any {
 	s1 := func() any { if (!(alTail(sp) == nil)) { return alCons(alTail(sp), s0) }; return s0 }()
 	s2 := xaRevPrependSafe(nth(4, sig), s1)
 	return xaModChkPrivLoopEx(s2, privmap, ownmod, chkTypesP)
-}
-
-// Wrapper for `xa-mod-chk-defun-priv-in-ex` with type-annotation privacy enforcement enabled.
-func xaModChkDefunPrivIn(f any, privmap any, ownmod any) any {
-	return xaModChkDefunPrivInEx(f, privmap, ownmod, true)
 }
 
 // Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`.

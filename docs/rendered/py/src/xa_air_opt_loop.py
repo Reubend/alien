@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 262 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 258 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1901,15 +1901,6 @@ def xa_air_opt_loop_semit_urem(st, rd, c: int, fx):
     )
     qd = xa_air_opt_loop_semit(tail(q), "lv_qd", "i64", "l.mul", [head(q), [sym("imm-i"), c]], fx)
     return xa_air_opt_loop_semit(tail(qd), "lv_rm", "i64", "l.sub", [rd, head(qd)], fx)
-
-# BCE dispatch state `#(ok sm k ms)`: `sm` tests a short trip (`L' - B0 < mt*c`, L' of xa-air-opt-loop-leff) by the first
-# `k` instructions; the IV spans B0 to its last value below L', exactly `L' - 1 - ((L' - 1 - B0) mod c)` for any
-# constant positive stride c (power-of-two via bitmask, non-power-of-two via pure Granlund-Montgomery `l.umulh`),
-# else `L' - 1` (tagged: & -8). `ok` conjoins `B0 < L'`, `L' + c > L'`, `B0 >= 0` and `(L' - B0) & (c - 1) = 0` under
-# an `l.ne`/`l.eq` guard (`k = 0`, `incl = nil`), every group test (xa-air-opt-loop-gcond) free of signed overflow,
-# and the writable plan's probes (`wf`). Returns nil when a term cannot be materialized.
-def xa_air_opt_loop_bce_cond(cks, fcks, wf, lp, iv, fx, dk):
-    return xa_air_opt_loop_bce_cond_ex(cks, fcks, wf, lp, iv, fx, dk, True)
 
 def xa_air_opt_loop_bce_cond_ex(cks, fcks, wf, lp, iv, fx, dk, trap_ok):
     am = dk[2]
@@ -3992,11 +3983,6 @@ def xa_air_opt_loop_took(kind, r, hdrs, fn, fx, done, key):
     else:
         return [head(r), xa_air_opt_loop_mark(kind, tail(r), map_put(done, key, True)), True]
 
-# Runs `kind` until no loop is left, the budget is spent or the function has grown past 600 blocks: (fn done count).
-def xa_air_opt_loop_phase(kind, fn, done, cnt: int, left: int):
-    r = xa_air_opt_loop_phase_c(kind, fn, done, cnt, left, None)
-    return [nth(0, r), nth(1, r), nth(2, r)]
-
 # Function context of `fn` (xa-air-opt-loop-fcx), reusing `cache` `(fn0 . fx0)` when `fn` is still the very function
 # `fx0` was built for: a phase that rewrites nothing hands its context on, so a loop-carrying function whose loops no
 # phase transforms builds its CFG, RPO and dominator tables once instead of once per phase.
@@ -4079,22 +4065,6 @@ def xa_air_opt_loop_fn(fn):
             return f1
         else:
             return xa_word_loop_post_opt(f2)
-
-# Applies xa-air-opt-loop-fn to every function of an AIR-L module record.
-def xa_air_opt_loop_mod(lmod):
-    return xa_air_mk_mod(
-        xa_air_mod_name(lmod),
-        xa_air_mod_data(lmod),
-        xa_air_opt_loop_fns(xa_air_mod_funcs(lmod), None),
-        xa_air_mod_attrs(lmod)
-    )
-
-# Tail-recursive function-list loop backing xa-air-opt-loop-mod.
-def xa_air_opt_loop_fns(fns, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_loop_fns(tail(fns), cons(xa_air_opt_loop_fn(head(fns)), acc))
 
 # Unwrap loop-invariant header params and single-predecessor block params to their canonical incoming operand (depth <= 8).
 def xa_air_opt_lv_mmt_unwrap_inv(op, lp, fx, d: int):

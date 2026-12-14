@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 193 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 191 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_l_demanded_mask_fn/1, xa_air_opt_l_sl_fix_guard/3, xa_air_opt_l_inline_straight_mod/1, xa_air_opt_l_ic_push_vec/4, xa_air_opt_l_ic_incnts/5, xa_air_opt_l_ic_has_hcase_p/3, xa_air_opt_l_ifconv_fn/1, xa_air_opt_l_af_s60_p/1, xa_air_opt_l_af_fdef_blks/4, xa_air_opt_l_af_var_imm/1, xa_air_opt_l_af_var_ublk/4, xa_air_opt_l_af_sort_arms/2, xa_air_opt_l_af_targets_safe_p/4, xa_air_opt_l_alg_fold_fn/1, xa_air_opt_loop_eq_to_u/8]).
 
@@ -783,79 +783,6 @@ xa_air_opt_l_sl_seed_param_fix(Ps, GpM) ->
 % local
 xa_air_opt_l_sl_params_fix_only_p(Ps) ->
     (not (xa_air_opt_l_sl_seed_param_fix(Ps, #{}) =:= reject)).
-
-%% Collect `l.fix.word` and fixnum `h.const` definitions across `insts[i..n-1]` into `gp`.
-% local
-xa_air_opt_l_sl_fix_insts(Insts, I, N, Gp) ->
-    case (I >= N) of
-        true -> Gp;
-        false ->
-            Ins = al_at(Insts, I),
-            Op0 = xa_air_inst_op(Ins),
-            Op = case is_list(Op0) of
-                true -> Op0;
-                false -> al_str(Op0)
-            end,
-            Dsts = xa_air_inst_dsts(Ins),
-            Args = xa_air_inst_args(Ins),
-            D0 = case ((is_list(Dsts) andalso Dsts =/= []) andalso al_null(al_cdr(Dsts))) of
-                true -> al_car(Dsts);
-                false -> nil
-            end,
-            Dnm = case (D0 =:= nil orelse D0 =:= []) of
-                true -> nil;
-                false -> xa_air_v_dst_name(D0)
-            end,
-            IsFx = case is_list(Dnm) of
-                true ->
-                    case (Op =:= "l.fix.word") of
-                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                        _ ->
-                            case (Op =:= "h.const") of
-                                true ->
-                                    case (is_list(Args) andalso Args =/= []) of
-                                        true ->
-                                            case (xa_air_v_op_tag(al_car(Args)) =:= 'imm-i') of
-                                                true ->
-                                                    case is_number(xa_air_v_op_arg1(al_car(Args))) of
-                                                        true ->
-                                                            xa_air_l_fixnum_fits(xa_air_v_op_arg1(al_car(Args)));
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end
-                    end;
-                false -> nil
-            end,
-            xa_air_opt_l_sl_fix_insts(
-                Insts,
-                al_wrap((I + 1)),
-                N,
-                case al_truthy(IsFx) of
-                    true -> al_put(Gp, Dnm, true);
-                    false -> Gp
-                end
-            )
-    end.
-
-%% Collect `l.fix.word` and fixnum `h.const` definitions across `blks[b..nb-1]` into `gp`.
-% local
-xa_air_opt_l_sl_fix_blks(Blks, B, Nb, Gp) ->
-    case (B >= Nb) of
-        true -> Gp;
-        false ->
-            Insts = xa_air_blk_insts(al_at(Blks, B)),
-            xa_air_opt_l_sl_fix_blks(
-                Blks,
-                al_wrap((B + 1)),
-                Nb,
-                xa_air_opt_l_sl_fix_insts(Insts, 0, al_len(Insts), Gp)
-            )
-    end.
 
 %% Candidate descriptor `(list fn body-blk gp-m bits-insts)` for a straight-line pure helper, or nil.
 % local

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 244 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 238 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -364,11 +364,6 @@ export function xaAirLStPureclop(st: unknown): unknown {
   return al_vec_ref(al_vec_ref(st, 4n), 16n);
 }
 
-/** Read whether the function currently being lowered is the synthetic top-level entry function. */
-export function xaAirLStIsmainp(st: unknown): unknown {
-  return al_vec_ref(al_vec_ref(st, 4n), 17n);
-}
-
 /** Read the next sequential counter for naming lifted `lambda` functions. */
 export function xaAirLStLamid(st: unknown): unknown {
   return al_vec_ref(al_vec_ref(st, 4n), 18n);
@@ -470,46 +465,6 @@ export function xaAirLStSetBlk(st: unknown, bname: unknown, bparams: unknown, bi
 /** Prepend a closed raw block to the function's finished block list and clear the open block. */
 export function xaAirLStAddFblk(st: unknown, fblk: unknown): unknown {
   return [al_vec_ref(st, 0n), null, null, cons(fblk, al_vec_ref(st, 3n)), al_vec_ref(st, 4n)];
-}
-
-/** Update both the next SSA value counter and the reserved-names map. */
-export function xaAirLStSetVid(st: unknown, vid: unknown, used: unknown): unknown {
-  const c = al_vec_ref(st, 4n);
-  return [
-    vid,
-    al_vec_ref(st, 1n),
-    al_vec_ref(st, 2n),
-    al_vec_ref(st, 3n),
-    [
-      al_vec_ref(c, 0n),
-      al_vec_ref(c, 1n),
-      al_vec_ref(c, 2n),
-      al_vec_ref(c, 3n),
-      al_vec_ref(c, 4n),
-      al_vec_ref(c, 5n),
-      al_vec_ref(c, 6n),
-      al_vec_ref(c, 7n),
-      used,
-      al_vec_ref(c, 9n),
-      al_vec_ref(c, 10n),
-      al_vec_ref(c, 11n),
-      al_vec_ref(c, 12n),
-      al_vec_ref(c, 13n),
-      al_vec_ref(c, 14n),
-      al_vec_ref(c, 15n),
-      al_vec_ref(c, 16n),
-      al_vec_ref(c, 17n),
-      al_vec_ref(c, 18n),
-      al_vec_ref(c, 19n),
-      al_vec_ref(c, 20n),
-      al_vec_ref(c, 21n),
-      al_vec_ref(c, 22n),
-      al_vec_ref(c, 23n),
-      al_vec_ref(c, 24n),
-      al_vec_ref(c, 25n),
-      al_vec_ref(c, 26n)
-    ]
-  ];
 }
 
 /** Advance the hot SSA value counter without reallocating the cold state vector. */
@@ -698,40 +653,6 @@ export function xaAirLStSetMut(st: unknown, mutKeys: unknown, mutVals: unknown, 
     mutKeys,
     mutVals,
     mutId,
-    al_vec_ref(c, 24n),
-    al_vec_ref(c, 25n),
-    al_vec_ref(c, 26n)
-  ]);
-}
-
-/** Update module-wide function signatures, lambda counter, and lifted lambda list. */
-export function xaAirLStSetLam(st: unknown, fnSigs: unknown, lamId: unknown, liftedFns: unknown): unknown {
-  const c = al_vec_ref(st, 4n);
-  return xaAirLStWithCold(st, [
-    al_vec_ref(c, 0n),
-    al_vec_ref(c, 1n),
-    al_vec_ref(c, 2n),
-    fnSigs,
-    al_vec_ref(c, 4n),
-    al_vec_ref(c, 5n),
-    al_vec_ref(c, 6n),
-    al_vec_ref(c, 7n),
-    al_vec_ref(c, 8n),
-    al_vec_ref(c, 9n),
-    al_vec_ref(c, 10n),
-    al_vec_ref(c, 11n),
-    al_vec_ref(c, 12n),
-    al_vec_ref(c, 13n),
-    al_vec_ref(c, 14n),
-    al_vec_ref(c, 15n),
-    al_vec_ref(c, 16n),
-    al_vec_ref(c, 17n),
-    lamId,
-    liftedFns,
-    al_vec_ref(c, 20n),
-    al_vec_ref(c, 21n),
-    al_vec_ref(c, 22n),
-    al_vec_ref(c, 23n),
     al_vec_ref(c, 24n),
     al_vec_ref(c, 25n),
     al_vec_ref(c, 26n)
@@ -2015,16 +1936,6 @@ export function xaAirLParseParamsFull(ps: unknown): unknown {
     const raws = head(tail(cr));
     const seen = tail(tail(cr));
     return xaAirOk(xaAirLFinalizeParamsLoop(raws, seen, 0n, null, null, null));
-  }
-}
-
-/** Parse a parameter list and return only the `(ssa-params . guard-kinds)` projection. */
-export function xaAirLParseParamsLoop(ps: unknown, seen: unknown, acc: unknown, gacc: unknown): unknown {
-  const fr = xaAirLParseParamsFull(ps);
-  if (al_truthy(xaAirErrP(fr))) {
-    return fr;
-  } else {
-    return xaAirOk(cons(nth(0n, tail(fr)), nth(1n, tail(fr))));
   }
 }
 
@@ -4374,30 +4285,6 @@ export function xaAirLBindMvEnvSt(vars: unknown, vnames: unknown, env: unknown, 
     } else {
       const br = xaAirLBindLex(nm, head(vnames), env, st);
       return xaAirLBindMvEnvSt(tail(vars), tail(vnames), head(br), tail(br));
-    }
-  }
-}
-
-/** Bind a list of `(name . ssa-var)` pairs directly into an immutable lexical environment. */
-export function xaAirLBindParallelEnv(pairs: unknown, env: unknown): unknown {
-  if ((pairs === null)) {
-    return env;
-  } else {
-    const p = head(pairs);
-    return xaAirLBindParallelEnv(tail(pairs), xaSbPut(head(p), tail(p), env));
-  }
-}
-
-/** Bind target variable symbols to SSA value names directly into an immutable lexical environment. */
-export function xaAirLBindMvEnv(vars: unknown, vnames: unknown, env: unknown): unknown {
-  if ((vars === null)) {
-    return env;
-  } else {
-    const nm = xaAirLVarSymStr(head(vars));
-    if ((nm === null)) {
-      return xaAirLBindMvEnv(tail(vars), tail(vnames), env);
-    } else {
-      return xaAirLBindMvEnv(tail(vars), tail(vnames), xaSbPut(nm, head(vnames), env));
     }
   }
 }

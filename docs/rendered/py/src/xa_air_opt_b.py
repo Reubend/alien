@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 203 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 199 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3890,51 +3890,6 @@ def xa_air_l_inl_cands(fns, cnts, acc):
         )
         return xa_air_l_inl_cands(tail(fns), cnts, (map_put(acc, nm, cons(fn, ni)) if ((ni >= 0) and (al_num_eq(sites, 1) or (ni <= 40))) else acc))
 
-# True when every block in `fn` contains only call-free, write-free, alloc-free AIR-L instructions (for `pwf` `ro-m`).
-def xa_air_l_fn_ro_leaf_p(fn):
-    blks = xa_air_fn_blocks(fn)
-    return (xa_air_l_ro_blks_p(blks, 0, al_len(blks)) if al_equal(xa_air_fn_caps(fn), 0) else None)
-
-# Verify all instructions in `blocks[b..nb)` are call-free and write/alloc/move/hp/sync-free.
-# local
-def xa_air_l_ro_blks_p(blocks: list[Any], b: int, nb: int):
-    if (b >= nb):
-        return True
-    else:
-        blk = al_vec_ref(blocks, b)
-        insts = xa_air_blk_insts(blk)
-        tm = xa_air_blk_term(blk)
-        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
-        if ((not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))) and
-            (al_equal(top, "jump") or
-                al_equal(top, "br") or
-                al_equal(top, "switch") or
-                al_equal(top, "trap") or
-                al_equal(top, "ret") or
-                al_equal(top, "ret.u") or
-                al_equal(top, "unreachable")) and
-            al_truthy(xa_air_l_ro_insts_p(insts, 0, al_len(insts)))):
-            return xa_air_l_ro_blks_p(blocks, al_wrap((b + 1)), nb)
-        else:
-            return None
-
-# Verify all instructions in `insts[i..n)` are call-free and write/alloc/move/hp/sync-free.
-# local
-def xa_air_l_ro_insts_p(insts: list[Any], i: int, n: int):
-    if (i >= n):
-        return True
-    else:
-        ins = al_vec_ref(insts, i)
-        op = str(xa_air_inst_op(ins))
-        info = xa_air_op_info(op)
-        if ((not (info is None)) and
-            (not al_truthy(xa_air_v_any_call_op_p(op))) and
-            al_num_eq((nth(4, info) & 158), 0) and
-            al_num_eq((nth(5, info) & 193), 0)):
-            return xa_air_l_ro_insts_p(insts, al_wrap((i + 1)), n)
-        else:
-            return None
-
 # Inline single-caller pure read-only AIR-L leaf loops into `-O2` callers right before PWF.
 def xa_air_opt_l_inline_ro_loop_fns(fns):
     cnts = xa_air_opt_ll_cnt_fns(fns, {})
@@ -4473,46 +4428,6 @@ def xa_air_opt_sf_op_p(op) -> bool:
             (al_equal(op, "l.xor") or (al_equal(op, "l.add") or al_equal(op, "l.sub")))
         )
     )
-
-# Selective single-block pre-scan: true only when some `l.shl _ (i 1..62)` dst is consumed by a factorable op in the same block.
-# local
-def xa_air_opt_sf_scan_insts(insts: list[Any], i: int, n: int, shl_set) -> bool:
-    if (i >= n):
-        return None
-    else:
-        ins = al_vec_ref(insts, i)
-        op = xa_air_opt_licm_opstr(xa_air_inst_op(ins))
-        dsts = xa_air_inst_dsts(ins)
-        args = xa_air_inst_args(ins)
-        has_shl = al_bool((not (shl_set is None)))
-        if (al_equal(op, "l.shl") and
-            pairp(dsts) and
-            (tail(dsts) is None) and
-            (xa_air_inst_attrs(ins) is None) and
-            (xa_air_inst_facts(ins) is None) and
-            pairp(args) and
-            pairp(tail(args)) and
-            al_eq(xa_air_v_op_tag(nth(0, args)), sym("var")) and
-            al_eq(xa_air_v_op_tag(nth(1, args)), sym("imm-i")) and
-            al_truthy((
-                lambda k:
-                    (numberp(k) and (al_bool((not f64p(k))) and (al_bool((k >= 1)) and al_bool((k <= 62)))))
-            )(xa_air_v_op_arg1(nth(1, args))))):
-            return xa_air_opt_sf_scan_insts(insts, al_wrap((i + 1)), n, map_put((shl_set if al_truthy(has_shl) else {}), xa_air_v_dst_name(head(dsts)), True))
-        elif (al_truthy(has_shl) and
-            pairp(args) and
-            pairp(tail(args)) and
-            (al_truthy(xa_air_opt_sf_op_p(op)) or
-                al_equal(op, "l.sar") or
-                al_equal(op, "l.eq") or
-                al_equal(op, "l.ne")) and
-            ((al_eq(xa_air_v_op_tag(nth(0, args)), sym("var")) and
-                    (xa_air_v_op_arg1(nth(0, args)) in shl_set)) or
-                (al_eq(xa_air_v_op_tag(nth(1, args)), sym("var")) and
-                    (xa_air_v_op_arg1(nth(1, args)) in shl_set)))):
-            return True
-        else:
-            return xa_air_opt_sf_scan_insts(insts, al_wrap((i + 1)), n, shl_set)
 
 # Returns true when any block in `blocks[b..nb)` has an `l.shl` instruction (cross-block factoring candidate).
 # local

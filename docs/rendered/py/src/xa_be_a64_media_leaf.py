@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 62 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 59 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3354,46 +3354,6 @@ def xa_r5a_vp8_pred_sq(acc):
     __th_161 = cons([sym("cmp-r"), 7, 3], __th_160)
     __th_162 = cons([sym("bcond"), "lo", ".Lr5a_ps_tmr"], __th_161)
     return cons([sym("ret")], __th_162)
-
-# Helper emitting 1-row 4-byte store of `(r0 | r1<<8 | r2<<16 | r3<<24)` to [x1 + row*x2] for AArch64 4x4 VP8 pred.
-# local
-def xa_r5a_p4_strow(r0, r1, r2, r3, row, acc):
-    a1 = (
-        lambda __th_1:
-            (
-                lambda __th_2:
-                    (
-                        lambda __th_3:
-                            cons([sym("orr-r-lsl"), 15, 15, r3, 24], __th_3)
-                    )(cons([sym("orr-r-lsl"), 15, 15, r2, 16], __th_2))
-            )(cons([sym("orr-r-lsl"), 15, r0, r1, 8], __th_1))
-    )(acc)
-    if al_num_eq(row, 0):
-        return cons([sym("str-w"), 15, 1, 0], a1)
-    else:
-        return cons([sym("str-w"), 15, 1, 0], cons([sym("add-r"), 1, 1, 2], a1))
-
-# Helper computing avg2(b[i], b[j]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-# local
-def xa_r5a_p4_a2(rd, i, j, acc):
-    __th_1 = acc
-    __th_2 = cons([sym("ldr-b"), rd, 31, i], __th_1)
-    __th_3 = cons([sym("ldr-b"), 14, 31, j], __th_2)
-    __th_4 = cons([sym("add-r"), rd, rd, 14], __th_3)
-    __th_5 = cons([sym("add-i"), rd, rd, 1], __th_4)
-    return cons([sym("ubfm"), rd, rd, 1, 63], __th_5)
-
-# Helper computing avg3(b[i], b[j], b[k]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-# local
-def xa_r5a_p4_a3(rd, i, j, k, acc):
-    __th_1 = acc
-    __th_2 = cons([sym("ldr-b"), rd, 31, i], __th_1)
-    __th_3 = cons([sym("ldr-b"), 14, 31, j], __th_2)
-    __th_4 = cons([sym("ldr-b"), 15, 31, k], __th_3)
-    __th_5 = cons([sym("add-r-lsl"), rd, rd, 14, 1], __th_4)
-    __th_6 = cons([sym("add-r"), rd, rd, 15], __th_5)
-    __th_7 = cons([sym("add-i"), rd, rd, 2], __th_6)
-    return cons([sym("ubfm"), rd, rd, 2, 63], __th_7)
 
 # Emit exact RFC 6386 4x4 VP8 intra predictor `.Lr5a_p4(x0=mode, x1=dst, x2=stride, x3=flags)` part A: border + modes 0..4!
 # local

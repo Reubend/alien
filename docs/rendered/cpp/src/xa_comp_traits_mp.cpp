@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 237 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 234 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -449,7 +449,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_trmp_mentions_cps_p(auto ty, auto cps);
 [[nodiscard]] AlVal xa_trmp_ty_mentions_p(auto stk, auto nm);
 [[nodiscard]] AlVal xa_trmp_chk_super_list(auto sm, auto info, auto ctx);
-[[nodiscard]] AlVal xa_trmp_pats_cover_p(auto pats, auto tys);
 [[nodiscard]] AlVal xa_trmp_pp_of(auto tlow, auto ctx);
 [[nodiscard]] AlVal xa_trmp_closed_tuple_p(auto tys);
 [[nodiscard]] AlVal xa_trmp_match_pimpl(auto tys, auto pps);
@@ -1960,59 +1959,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Tests whether some registered impl target of a trait covers a required tuple structurally (impl variables of
-/// the requiring impl are opaque).
-[[nodiscard]] AlVal xa_trmp_covered_p(auto req, auto ips) {
-  if (al_is_null(ips)) {
-    return nullptr;
-  } else if (al_truthy(xa_trmp_pats_cover_p(al_head(al_head(ips)), req))) {
-    return true;
-  } else {
-    return xa_trmp_covered_p(req, al_tail(ips));
-  }
-}
-
-/// Tests whether a pattern tuple covers a type tuple position by position.
-[[nodiscard]] AlVal xa_trmp_pats_cover_p(auto pats, auto tys) {
-  if (al_is_null(pats)) {
-    return al_is_null(tys);
-  } else if (al_is_null(tys)) {
-    return nullptr;
-  } else if (al_eq(al_head(al_head(pats)), al_sym("v"))) {
-    return xa_trmp_pats_cover_p(al_tail(pats), al_tail(tys));
-  } else if (al_eq(al_head(al_head(pats)), al_sym("c"))) {
-    return al_and(
-      al_equal(xa_tr_ty_key(al_nth(int64_t{1}, al_head(pats))), xa_tr_ty_key(al_head(tys))),
-      [&]() -> AlVal {
-        return xa_trmp_pats_cover_p(al_tail(pats), al_tail(tys));
-      }
-    );
-  } else {
-    const auto ty = al_head(tys);
-    return al_and(
-      al_is_pair(ty),
-      [&]() -> AlVal {
-        return al_and(
-          xa_proper_list_p(ty),
-          [&]() -> AlVal {
-            return al_and(
-              al_equal(xa_tr_ty_head(ty), al_nth(int64_t{1}, al_head(pats))),
-              [&]() -> AlVal {
-                return al_and(
-                  al_equal(xa_list_len(al_tail(ty)), xa_list_len(al_tail(al_tail(al_head(pats))))),
-                  [&]() -> AlVal {
-                    return xa_trmp_pats_cover_p(al_tail(pats), al_tail(tys));
-                  }
-                );
-              }
-            );
-          }
-        );
-      }
-    );
-  }
-}
-
 /// Parameterized impl records of a Wave-T15 trait, `((patterns ivars tydisp binds comp targets) ...)`.
 [[nodiscard]] AlVal xa_trmp_pp_of(auto tlow, auto ctx) {
   const auto h = xa_avl_get(al_cat("pp:", tlow), ctx);
@@ -2164,11 +2110,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       );
     }
   );
-}
-
-/// Element of a list of declared types, or nil past its end.
-[[nodiscard]] AlVal xa_trmp_nth_ty(auto i, auto tys) {
-  return xa_nth_safe(i, tys);
 }
 
 /// Declared parameter types of a `((x T) ...)` / `(x ...)` binder list, nil for an untyped one.

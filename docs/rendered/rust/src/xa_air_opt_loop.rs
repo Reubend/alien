@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 258 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2210,16 +2210,6 @@ fn xa_air_opt_loop_semit_urem(st: Val, rd: Val, c: i64, fx: Val) -> Val {
     };
     let qd = xa_air_opt_loop_semit(tail(q), "lv_qd", "i64", "l.mul", vec![head(q), vec![sym("imm-i"), c]], fx);
     xa_air_opt_loop_semit(tail(qd), "lv_rm", "i64", "l.sub", vec![rd, head(qd)], fx)
-}
-
-/// BCE dispatch state `#(ok sm k ms)`: `sm` tests a short trip (`L' - B0 < mt*c`, L' of xa-air-opt-loop-leff) by the first
-/// `k` instructions; the IV spans B0 to its last value below L', exactly `L' - 1 - ((L' - 1 - B0) mod c)` for any
-/// constant positive stride c (power-of-two via bitmask, non-power-of-two via pure Granlund-Montgomery `l.umulh`),
-/// else `L' - 1` (tagged: & -8). `ok` conjoins `B0 < L'`, `L' + c > L'`, `B0 >= 0` and `(L' - B0) & (c - 1) = 0` under
-/// an `l.ne`/`l.eq` guard (`k = 0`, `incl = nil`), every group test (xa-air-opt-loop-gcond) free of signed overflow,
-/// and the writable plan's probes (`wf`). Returns nil when a term cannot be materialized.
-pub fn xa_air_opt_loop_bce_cond(cks: Val, fcks: Val, wf: Val, lp: Val, iv: Val, fx: Val, dk: Val) -> Val {
-    xa_air_opt_loop_bce_cond_ex(cks, fcks, wf, lp, iv, fx, dk, true)
 }
 
 pub fn xa_air_opt_loop_bce_cond_ex(cks: Val, fcks: Val, wf: Val, lp: Val, iv: Val, fx: Val, dk: Val, trap_ok: Val) -> Val {
@@ -4625,12 +4615,6 @@ pub fn xa_air_opt_loop_took(kind: Val, r: Val, hdrs: Val, fn_: Val, fx: Val, don
     }
 }
 
-/// Runs `kind` until no loop is left, the budget is spent or the function has grown past 600 blocks: (fn done count).
-pub fn xa_air_opt_loop_phase(kind: Val, fn_: Val, done: Val, cnt: i64, left: i64) -> Val {
-    let r = xa_air_opt_loop_phase_c(kind, fn_, done, cnt, left, None);
-    vec![nth(0, r), nth(1, r), nth(2, r)]
-}
-
 /// Function context of `fn` (xa-air-opt-loop-fcx), reusing `cache` `(fn0 . fx0)` when `fn` is still the very function
 /// `fx0` was built for: a phase that rewrites nothing hands its context on, so a loop-carrying function whose loops no
 /// phase transforms builds its CFG, RPO and dominator tables once instead of once per phase.
@@ -4720,25 +4704,6 @@ pub fn xa_air_opt_loop_fn(fn_: Val) -> Val {
         } else {
             xa_word_loop_post_opt(f2)
         }
-    }
-}
-
-/// Applies xa-air-opt-loop-fn to every function of an AIR-L module record.
-pub fn xa_air_opt_loop_mod(lmod: Val) -> Val {
-    xa_air_mk_mod(
-        xa_air_mod_name(lmod),
-        xa_air_mod_data(lmod),
-        xa_air_opt_loop_fns(xa_air_mod_funcs(lmod), None),
-        xa_air_mod_attrs(lmod)
-    )
-}
-
-/// Tail-recursive function-list loop backing xa-air-opt-loop-mod.
-pub fn xa_air_opt_loop_fns(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_loop_fns(tail(fns), cons(xa_air_opt_loop_fn(head(fns)), acc))
     }
 }
 

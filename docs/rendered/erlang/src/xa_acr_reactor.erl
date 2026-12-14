@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 41 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 36 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_acr_reactor_concat/1, xa_acr_reactor_data_ir/0, xa_acr_reactor_data_labels/0, xa_acr_uring_data_ir/0, xa_acr_uring_data_labels/0, xa_acr_uring_split_data/1, xa_acr_reactor_reloc_targets/0, xa_acr_reactor_x64_asm_ir/0, xa_acr_reactor_a64_asm_ir/0, xa_acr_android_blocked_stub_p/1, xa_acr_reactor_x64_asm_ir_android/0, xa_acr_reactor_a64_asm_ir_android/0, xa_acr_reactor_asm_roots/1, xa_acr_reactor_apple_expected_sigs/0, xa_acr_reactor_apple_forms_for/1, xa_acr_reactor_apple_sigs_for/1, xa_acr_reactor_forms/0, xa_acr_reactor_expected_sigs/0, xa_acr_reactor_bclo_fn_lbls/1, xa_acr_reactor_manifest_for/1, xa_acr_reactor_manifest/0, xa_acr_selftest_reactor/0]).
+-export([xa_acr_reactor_concat/1, xa_acr_reactor_data_ir/0, xa_acr_reactor_data_labels/0, xa_acr_uring_data_ir/0, xa_acr_uring_data_labels/0, xa_acr_uring_split_data/1, xa_acr_reactor_reloc_targets/0, xa_acr_reactor_x64_asm_ir/0, xa_acr_reactor_a64_asm_ir/0, xa_acr_android_blocked_stub_p/1, xa_acr_reactor_x64_asm_ir_android/0, xa_acr_reactor_a64_asm_ir_android/0, xa_acr_reactor_asm_roots/1, xa_acr_reactor_apple_expected_sigs/0, xa_acr_reactor_apple_forms_for/1, xa_acr_reactor_apple_sigs_for/1, xa_acr_reactor_forms/0, xa_acr_reactor_expected_sigs/0, xa_acr_reactor_bclo_fn_lbls/1, xa_acr_reactor_manifest_for/1]).
 
 %% Tail-recursively reverse-prepend elements of rxs onto acc.
 % local
@@ -1310,118 +1310,6 @@ xa_acr_reactor_manifest_for(Target) ->
         xa_acr_reactor_reloc_targets()
     ).
 
-%% Construct the default x86-64 standalone reactor manifest.
-xa_acr_reactor_manifest() ->
-    xa_acr_reactor_manifest_for("x86-64").
-
-%% Collect label names defined by (lbl "name") forms in an AArch64 ASM IR list.
-% local
-xa_acr_reactor_a64_lbls(Insts, Acc) ->
-    case (Insts =:= nil orelse Insts =:= []) of
-        true -> Acc;
-        false ->
-            Ins = al_car(Insts),
-            case ((is_list(Ins) andalso Ins =/= []) andalso
-                (al_car(Ins) =:= lbl) andalso
-                al_pairp(al_cdr(Ins)) andalso
-                is_list(al_nth(1, Ins))) of
-                true -> xa_acr_reactor_a64_lbls(al_cdr(Insts), xa_sb_put(al_nth(1, Ins), true, Acc));
-                false -> xa_acr_reactor_a64_lbls(al_cdr(Insts), Acc)
-            end
-    end.
-
-%% Verify every ASM root label is present in lbls-map.
-% local
-xa_acr_reactor_check_lbls(Roots, LblsMap) ->
-    case (Roots =:= nil orelse Roots =:= []) of
-        true -> true;
-        false -> case al_null(xa_sb_get(al_car(al_car(Roots)), LblsMap)) of
-            true -> error(("acr-reactor-selftest: missing aarch64 ASM root: " ++ al_car(al_car(Roots))));
-            false -> xa_acr_reactor_check_lbls(al_cdr(Roots), LblsMap)
-        end
-    end.
-
-%% Add ACR core runtime routine return signatures needed when lowering acr-reactor standalone.
-% local
-xa_acr_reactor_rt_dep_sigs(Sigs) ->
-    _Th1 = Sigs,
-    _Th2 = xa_sb_put("rt_acr_current_actor", ["i64"], _Th1),
-    _Th3 = xa_sb_put("rt_acr_park_wait_io", nil, _Th2),
-    _Th4 = xa_sb_put("rt_acr_poll_slow", nil, _Th3),
-    _Th5 = xa_sb_put("rt_acr_wake_from_io", nil, _Th4),
-    _Th6 = xa_sb_put("rt_acr_desc_release", nil, _Th5),
-    _Th7 = xa_sb_put("rt_acr_ctx_switch", nil, _Th6),
-    _Th8 = xa_sb_put("rt_acr_finish_handoff", nil, _Th7),
-    _Th9 = xa_sb_put("rt_acr_tbl_lookup", ["i64"], _Th8),
-    _Th10 = xa_sb_put("rt_acr_deliver_msg", ["i64"], _Th9),
-    _Th11 = xa_sb_put("rt_acr_ensure_sched", nil, _Th10),
-    _Th12 = xa_sb_put("rt_acr_conn_alloc", ["i64"], _Th11),
-    _Th13 = xa_sb_put("rt_acr_conn_close", nil, _Th12),
-    _Th14 = xa_sb_put("rt_acr_conn_release", nil, _Th13),
-    _Th15 = xa_sb_put("rt_acr_rmon_add", ["i64"], _Th14),
-    _Th16 = xa_sb_put("rt_acr_rmon_handle_down", nil, _Th15),
-    _Th17 = xa_sb_put("rt_acr_rmon_flush_node_gen", nil, _Th16),
-    _Th18 = xa_sb_put("rt_acr_rwatch_attach", ["i64"], _Th17),
-    _Th19 = xa_sb_put("rt_acr_rwatch_remove", nil, _Th18),
-    _Th20 = xa_sb_put("rt_acr_rwatch_purge_conn", nil, _Th19),
-    _Th21 = xa_sb_put("rt_w2p_tcl_reserve", ["i64"], _Th20),
-    _Th22 = xa_sb_put("rt_w2p_cpend_claim", ["i64"], _Th21),
-    _Th23 = xa_sb_put("rt_acr_parse_env_u64", ["i64"], _Th22),
-    _Th24 = xa_sb_put("rt_acr_now_ns", ["i64"], _Th23),
-    _Th25 = xa_sb_put("rt_acr_parse_sim_seed", ["i64"], _Th24),
-    _Th26 = xa_sb_put("rt_acr_claim_worker_wake_ex", ["i64"], _Th25),
-    _Th27 = xa_sb_put("rt_acr_signal_worker", nil, _Th26),
-    _Th28 = xa_sb_put("rt_acr_signal_sleeping_peer", nil, _Th27),
-    _Th29 = xa_sb_put("rt_acr_wake_batch_on_worker", ["i64"], _Th28),
-    _Th30 = xa_sb_put("rt_acr_dio_stat_fd", ["i64"], _Th29),
-    _Th31 = xa_sb_put("rt_acr_dio_detach_cstr", ["i64", "i64"], _Th30),
-    _Th32 = xa_sb_put("rt_acr_pagesz", ["i64"], _Th31),
-    xa_sb_put("rt_acr_madvise", ["i64"], _Th32).
-
-%% Verify reactor manifest validation, dual-arch (x86-64 & aarch64) Alien-S v2 lowering,
-%% ASM root signatures, AArch64 ASM labels, bclo mappings, and privileged AIR verification.
-xa_acr_selftest_reactor() ->
-    ManX64 = xa_acr_reactor_manifest_for("x86-64"),
-    ManA64 = xa_acr_reactor_manifest_for("aarch64"),
-    Vr = xa_acr_validate_manifest(ManX64),
-    case (not al_truthy(xa_acr_ok_p(Vr))) of
-        true -> error(("acr-reactor-selftest: x64 manifest validation failed: " ++ al_cdr(Vr)));
-        false ->
-            Vv = al_cdr(Vr),
-            OptData = al_nth(0, Vv),
-            OptRforms = al_nth(1, Vv),
-            OptSigs = al_nth(2, Vv),
-            Bmap = xa_acr_reactor_bclo_fn_lbls(#{}),
-            BUl = xa_sb_get("__acr_b_unix_listen", Bmap),
-            BUc = xa_sb_get("__acr_b_unix_close", Bmap),
-            A64Lbls = xa_acr_reactor_a64_lbls(xa_acr_man_extra_asm_ir(ManA64), #{}),
-            _A64Ok = xa_acr_reactor_check_lbls(xa_acr_man_asm_roots(ManA64), A64Lbls),
-            case (not ((al_cdr(BUl) =:= ["rt_acr_unix_listen", "rt_acr_clo_unix_listen", 1]) andalso
-                (al_cdr(BUc) =:= ["rt_acr_unix_close", "rt_acr_clo_unix_close", 1]))) of
-                true -> error("acr-reactor-selftest: bclo-fn-lbls mismatch");
-                false ->
-                    StockRaw = xa_air_rt_full_raw_and_lbl_map(),
-                    MergedSigs = xa_acr_reactor_rt_dep_sigs(xa_acr_merge_map(OptSigs, al_nth(2, StockRaw))),
-                    FnsX640 = xa_air_rt_lower_routines(OptRforms, "x86-64", MergedSigs),
-                    FnsX64 = xa_air_l_fix_effects_opts(FnsX640, true),
-                    _AsmX64 = xa_acr_check_asm_calls(FnsX64, xa_acr_man_asm_roots(ManX64)),
-                    ModX64 = xa_air_mk_mod("xa_acr_reactor_x64", OptData, FnsX64, ["privileged"]),
-                    VerX64 = xa_air_verify_mod_opts(ModX64, true),
-                    FnsA640 = xa_air_rt_lower_routines(OptRforms, "aarch64", MergedSigs),
-                    FnsA64 = xa_air_l_fix_effects_opts(FnsA640, true),
-                    _AsmA64 = xa_acr_check_asm_calls(FnsA64, xa_acr_man_asm_roots(ManA64)),
-                    ModA64 = xa_air_mk_mod("xa_acr_reactor_a64", OptData, FnsA64, ["privileged"]),
-                    VerA64 = xa_air_verify_mod_opts(ModA64, true),
-                    case al_null(al_nth(0, VerX64)) of
-                        true -> error(("acr-reactor-selftest: x86-64 AIR verify failed: " ++ xa_be_x64_join_errs(al_nth(1, VerX64))));
-                        false -> case al_null(al_nth(0, VerA64)) of
-                            true -> error(("acr-reactor-selftest: aarch64 AIR verify failed: " ++ xa_be_x64_join_errs(al_nth(1, VerA64))));
-                            false -> ("acr-reactor-selftest ok (" ++ al_str(xa_list_len(FnsX64)) ++ " routines, " ++ al_str(xa_list_len(xa_acr_man_asm_roots(ManX64))) ++ " dual-arch asm roots, " ++ al_str(xa_list_len(xa_acr_man_data_labels(ManX64))) ++ " data labels, x86-64+aarch64 AIR verified)")
-                        end
-                    end
-            end
-    end.
-
 %% Alien semantics helpers
 
 al_truthy(nil) -> false;
@@ -1449,11 +1337,4 @@ al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
 al_str(X) when is_atom(X) -> atom_to_list(X);
 al_str(X) when is_list(X) -> X;
 al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
-
-al_pairp([_ | _]) -> true;
-al_pairp(_) -> false.
-
-al_null(nil) -> true;
-al_null([]) -> true;
-al_null(_) -> false.
 

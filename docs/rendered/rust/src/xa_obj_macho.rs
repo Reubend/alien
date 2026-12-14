@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 80 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -79,16 +79,6 @@ pub fn xa_macho_sec_base(ord: Val, data_addr: Val, bss_addr: Val) -> Val {
     } else {
         panic!("{}", concat("xa-obj-macho-emit: invalid section ordinal: ", ord.to_string()));
     }
-}
-
-/// Push a single unsigned byte onto a reversed byte accumulator.
-pub fn xa_macho_push_u8(v: Val, acc: Val) -> Val {
-    cons((v & 255), acc)
-}
-
-/// Push a 16-bit little-endian integer onto a reversed byte accumulator.
-pub fn xa_macho_push_u16(v: Val, acc: Val) -> Val {
-    cons(((v >> 8) & 255), cons((v & 255), acc))
 }
 
 /// Push a 32-bit little-endian integer onto a reversed byte accumulator.

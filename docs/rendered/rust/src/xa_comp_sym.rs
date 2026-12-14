@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 72 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -272,16 +272,6 @@ pub fn xa_sym_mono_compat_p(t1: Val, t2: Val) -> Val {
     )
 }
 
-/// Runtime kind a singleton descriptor behaves as, so predicate narrowing and union partitioning keep
-/// treating `'get` as a `sym` (`nil` for every other type code).
-pub fn xa_sym_kind(m: Val) -> Val {
-    if al_truthy(&(xa_sym_lit_p(m))) {
-        "sym"
-    } else {
-        None
-    }
-}
-
 /// Tests whether a string already occurs in a plain list of strings.
 pub fn xa_sym_str_member_p(s: Val, xs: Val) -> Val {
     if xs.is_none() {
@@ -513,15 +503,6 @@ pub fn xa_sym_guard_ast(vsym: Val, nm: Val) -> Val {
         vec![sym("__xa_b_symbolp"), vsym],
         vec![sym("__xa_b_eq"), vsym, vec![sym("quote"), string_to_symbol(nm)]]
     ]
-}
-
-/// Guard predicate for a normalized type code when (and only when) it is a singleton symbol descriptor.
-pub fn xa_sym_guard_for(vsym: Val, pt: Val) -> Val {
-    if al_truthy(&(xa_sym_lit_p(pt))) {
-        xa_sym_guard_ast(vsym, xa_sym_lit_name(pt))
-    } else {
-        None
-    }
 }
 
 /// Symbol name of a `(quote <sym>)` VALUE expression, or `nil` for every other expression, so an equality

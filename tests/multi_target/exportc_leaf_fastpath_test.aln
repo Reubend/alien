@@ -19,6 +19,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Record one check result into a (pass . fail) counter pair and print its PASS/FAIL line.
 (def lfp-check ((st (pair i64 i64)) (name str) (ok bool)) -> (pair i64 i64) !io
@@ -223,7 +224,7 @@
          (_w (write-file src (lfp-lib-src)))
          (gcc (sh/which "gcc"))
          (objdump (sh/which "objdump"))
-         (u1 (lfp-run "leaf proof selftest" (list (cat alien "-compiler") "--call" "xa-be-x64-leaf-selftest")))
+         (u1 (lfp-run "leaf proof selftest" (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-leaf-selftest")))
          (stu (lfp-check (cons 0 0) "U1-leaf-proof-selftest-hostile-ir" (and (fx= (nth 0 u1) 0) (s/contains (nth 1 u1) "OK"))))
          (r0 (lfp-run "compile x86-64 --lib" (list alien "--target" "x86-64-linux" "--out-obj" obj "--lib" "--file" src)))
          (st0 (lfp-check stu "C0-x86-64-lib-obj-compiles" (fx= (nth 0 r0) 0)))

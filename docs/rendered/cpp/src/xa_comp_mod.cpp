@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 143 fns, 0 structs | 5 effectful]
+// [Alien pure view (cpp) | 141 fns, 0 structs | 5 effectful]
 
 #include <any>
 #include <cstddef>
@@ -886,26 +886,6 @@ using XaCompPred = std::function<bool(A)>;
     return al_nth(int64_t{3}, mo);
   } else {
     return "";
-  }
-}
-
-/// Return the packed Apple LC_BUILD_VERSION minos value for `mod` (0 if unset).
-[[nodiscard]] AlVal xa_cmod_minos(auto mod) {
-  const auto mo = xa_cmod_mt_opts(mod);
-  if (al_is_pair(mo) && al_is_int(al_nth(int64_t{4}, mo))) {
-    return al_nth(int64_t{4}, mo);
-  } else {
-    return int64_t{0};
-  }
-}
-
-/// Return the packed Apple LC_BUILD_VERSION sdk value for `mod` (0 = n/a if unset).
-[[nodiscard]] AlVal xa_cmod_sdk_ver(auto mod) {
-  const auto mo = xa_cmod_mt_opts(mod);
-  if (al_is_pair(mo) && al_is_int(al_nth(int64_t{5}, mo))) {
-    return al_nth(int64_t{5}, mo);
-  } else {
-    return int64_t{0};
   }
 }
 

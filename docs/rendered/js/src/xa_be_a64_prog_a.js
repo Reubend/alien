@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 67 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 63 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -350,11 +350,6 @@ function xaBeA64RtDataGlobalsBaseTgt(tgtDesc, minos) {
   return xaAppendFast(xaBeA64RtDataGlobalsBaseCore(), xaBeA64RtDataHwTail(tgtDesc, minos));
 }
 
-/** Emit core RW runtime data layout with default Linux/Android conservative HW flags (probed at startup). */
-function xaBeA64RtDataGlobalsBase() {
-  return xaBeA64RtDataGlobalsBaseTgt(null, null);
-}
-
 /**
  * Emit the core RW runtime data layout: GC-scanned static root slots (`rt_static_roots_start..end`),
  * symbol/actor/peer/unix-fd tables, thread-pool state, and CLI option globals.
@@ -582,14 +577,6 @@ function xaBeA64RtDataGlobalsBaseCore() {
   ];
 }
 
-/** Emit core runtime globals followed by an empty `rt_jit_symtab` terminator. */
-function xaBeA64RtDataGlobals() {
-  return xaAppendFast(
-    xaBeA64RtDataGlobalsBase(),
-    [[sym("lbl"), "rt_jit_symtab"], [sym("u64"), 0n], [sym("u64"), 0n]]
-  );
-}
-
 /** Emit NUL-terminated C string names for every exported symbol in `rt_jit_symtab`. */
 function xaBeA64RtJsymStrsLoop(syms, idx, acc) {
   if ((syms === null)) {
@@ -714,11 +701,6 @@ function xaBeA64RtDataPal(appleP) {
 /** Assemble static runtime `.data` forms for a given builtin closure set without JIT symbols. */
 function xaBeA64RtDataFor(bcloRefs) {
   return xaBeA64RtDataForOpts(bcloRefs, null);
-}
-
-/** Assemble minimal static runtime `.data` forms with no extra builtin closures or JIT symbols. */
-function xaBeA64RtData() {
-  return xaBeA64RtDataFor(null);
 }
 
 /**
@@ -2807,14 +2789,6 @@ function xaBeA64TrampSbIrOptsCpu(shaniP, crc32cP, cpuDetP) {
 /** Emit AArch64 JIT/sandbox invocation and unwind trampolines plus optional hardware SHA-256 and CRC32C leaves. */
 function xaBeA64TrampSbIrOpts(shaniP, crc32cP) {
   return xaBeA64TrampSbIrOptsCpu(shaniP, crc32cP, true);
-}
-
-/**
- * Emit AArch64 JIT/sandbox invocation and unwind trampolines (`rt_jit_invoke_tramp`, `rt_sb_catch_a64`,
- * `rt_sb_longjmp`) plus hardware SHA-256, CRC32C, and CPU feature detection.
- */
-function xaBeA64TrampSbIr() {
-  return xaBeA64TrampSbIrOpts(true, true);
 }
 
 /** Part 1 of 4 of the `xa-be-a64-tramp-sb-ir` instruction list (concatenated in order), starting at: rt_jit_invoke_tramp(x0=entry, x1=argc, x2=argv_i, x3=sb_mode, x4=fuel... */

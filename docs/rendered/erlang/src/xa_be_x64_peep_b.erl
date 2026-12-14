@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 177 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 175 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_peep_arm_11_12/14, xa_be_x64_peep_run/9, xa_be_x64_fn_has_jtbl_or_fp_p/5, xa_be_x64_blk_has_fp_get_p/3, xa_be_x64_peep_collect_data_lbls/3, xa_be_x64_collect_blk_arities/5, xa_be_x64_collect_fn_arities/5, xa_be_x64_parcopy_fpo/1, xa_be_x64_resolve_parcopy_fr/2, xa_be_x64_pp_ext_pass/1, xa_be_x64_framed_raw_opt/2, xa_be_x64_lv_fold_add_sib/4, xa_be_x64_lv_fold_shl_add/4, xa_be_x64_lv_fold_leasib/3, xa_be_x64_lv_shl_cmp_chain/9, xa_be_x64_peep_cold_clobs/3, xa_be_x64_peep_kill_mask/3, xa_be_x64_trap_call_only_p/1, xa_be_x64_peep_keep_call_trap/2, xa_be_x64_avx_v256_bin/4, xa_be_x64_avx_sc_bin/3, xa_be_x64_avx_v256_bcast/3, xa_be_x64_avx_v256_bcast_imm/4, xa_be_x64_avx_aff_half/1, xa_be_x64_avx_step2/5, xa_be_x64_avx_scale_y/3, xa_be_x64_avx_fn_ok_p/4, xa_be_x64_avx_match_latch/2, xa_be_x64_avx_aff_comb/3, xa_be_x64_avx_analyze/2, xa_be_x64_lf_count_refs/3, xa_be_x64_lf_analyze/5, xa_be_x64_chk_avx2_int_ok/2, xa_be_x64_st_analyze_x/9, xa_be_x64_st_analyze/6]).
+-export([xa_be_x64_peep_arm_11_12/14, xa_be_x64_fn_has_jtbl_or_fp_p/5, xa_be_x64_blk_has_fp_get_p/3, xa_be_x64_peep_collect_data_lbls/3, xa_be_x64_collect_blk_arities/5, xa_be_x64_collect_fn_arities/5, xa_be_x64_parcopy_fpo/1, xa_be_x64_resolve_parcopy_fr/2, xa_be_x64_pp_ext_pass/1, xa_be_x64_framed_raw_opt/2, xa_be_x64_lv_fold_add_sib/4, xa_be_x64_lv_fold_shl_add/4, xa_be_x64_lv_fold_leasib/3, xa_be_x64_lv_shl_cmp_chain/9, xa_be_x64_peep_cold_clobs/3, xa_be_x64_peep_kill_mask/3, xa_be_x64_trap_call_only_p/1, xa_be_x64_peep_keep_call_trap/2, xa_be_x64_avx_v256_bin/4, xa_be_x64_avx_sc_bin/3, xa_be_x64_avx_v256_bcast/3, xa_be_x64_avx_v256_bcast_imm/4, xa_be_x64_avx_aff_half/1, xa_be_x64_avx_step2/5, xa_be_x64_avx_scale_y/3, xa_be_x64_avx_fn_ok_p/4, xa_be_x64_avx_match_latch/2, xa_be_x64_avx_aff_comb/3, xa_be_x64_avx_analyze/2, xa_be_x64_lf_count_refs/3, xa_be_x64_lf_analyze/5, xa_be_x64_chk_avx2_int_ok/2, xa_be_x64_st_analyze_x/9]).
 
 %% `(11 d k)` / `(12 d k)` add-ri/sub-ri arm.
 xa_be_x64_peep_arm_11_12(Ins, Op, R1, RefM, SafeSlotMin, HasJtblP, CopyM, AndM, SlotM, ConstM, LastFlags, BackM, EdgeCm, Acc) ->
@@ -130,23 +130,6 @@ xa_be_x64_peep_arm_11_12(Ins, Op, R1, RefM, SafeSlotMin, HasJtblP, CopyM, AndM, 
             )
         end
     end.
-
-%% Backwards-compatible 9-argument entry point for direct selftests and callers without an initial `const-m`.
-xa_be_x64_peep_run(Xs, RefM, SafeSlotMin, HasJtblP, CopyM, AndM, SlotM, LastFlags, Acc) ->
-    xa_be_x64_peep_run_ex(
-        Xs,
-        RefM,
-        SafeSlotMin,
-        HasJtblP,
-        CopyM,
-        AndM,
-        SlotM,
-        nil,
-        LastFlags,
-        nil,
-        nil,
-        Acc
-    ).
 
 %% Scan all blocks of an AIR function and return `(has-switch-p . has-fp-get-p)` for peephole safety bounds.
 xa_be_x64_fn_has_jtbl_or_fp_p(Blks, I, N, HasSw, HasFp) ->
@@ -7074,11 +7057,6 @@ end)))),
                     end
             end
     end.
-
-%% 6-argument Mode 5 analyzer entrypoint (straight-line dead-slot check only).
-% -spec xa_be_x64_st_analyze(any(), any(), any(), any(), any(), integer()) -> any().
-xa_be_x64_st_analyze(OrigRev, AfterJcc, Acc, EntryLive, ExitLive, RefCnt) ->
-    xa_be_x64_st_analyze_x(OrigRev, AfterJcc, Acc, EntryLive, ExitLive, RefCnt, nil, nil, 0).
 
 %% Alien semantics helpers
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 218 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 213 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -460,7 +460,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_opt_licm_need_set(auto insts, auto need);
 [[nodiscard]] AlVal xa_air_opt_licm_commit(auto pre, auto bids, auto dd, auto opt, auto bm, auto cx, auto gs);
 [[nodiscard]] AlVal xa_air_opt_licm_vec_to_list(auto v, int64_t i, auto acc);
-[[nodiscard]] AlVal xa_air_opt_licm_fns(auto fns, auto acc);
 [[nodiscard]] AlVal xa_air_opt_licm_dedupe(auto kept, auto seen, auto subst, auto groups, auto acc);
 [[nodiscard]] AlVal xa_air_opt_licm_dst_names(auto us, auto groups, auto acc);
 [[nodiscard]] AlVal xa_air_opt_licm_name_set(auto names, auto m);
@@ -1205,24 +1204,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     call,
     hot_call,
     cstr_cx,
-  };
-}
-
-[[nodiscard]] AlVal xa_air_opt_licm_mk_cx(auto body, auto ovr, auto ps, auto valtbl, auto blocks, auto sp, auto mem, auto jump_p, auto merged, auto blkidx, auto call, auto hot_call) {
-  return std::vector<AlVal>{
-    body,
-    ovr,
-    ps,
-    valtbl,
-    blocks,
-    sp,
-    mem,
-    jump_p,
-    merged,
-    blkidx,
-    call,
-    hot_call,
-    nullptr,
   };
 }
 
@@ -2381,25 +2362,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_reverse(acc);
   } else {
     return xa_air_opt_licm_iota(al_fx_add(i, int64_t{1}), n, al_cons(i, acc));
-  }
-}
-
-/// Applies xa-air-opt-licm-fn to every function of an AIR-L module record (verification is the caller's job).
-[[nodiscard]] AlVal xa_air_opt_licm_mod(auto lmod) {
-  return xa_air_mk_mod(
-    xa_air_mod_name(lmod),
-    xa_air_mod_data(lmod),
-    xa_air_opt_licm_fns(xa_air_mod_funcs(lmod), nullptr),
-    xa_air_mod_attrs(lmod)
-  );
-}
-
-/// Tail-recursive function-list loop backing xa-air-opt-licm-mod.
-[[nodiscard]] AlVal xa_air_opt_licm_fns(auto fns, auto acc) {
-  if (al_is_null(fns)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_opt_licm_fns(al_tail(fns), al_cons(xa_air_opt_licm_fn(al_head(fns)), acc));
   }
 }
 
@@ -4349,26 +4311,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_reverse(al_nth(int64_t{0}, st)),
       al_nth(int64_t{2}, st)
     );
-  }
-}
-
-/// Self-test assertion: nil on pass, the check name on failure.
-[[nodiscard]] AlVal xa_air_opt_licm_st_check(auto ok, auto name) {
-  if (al_truthy(ok)) {
-    return nullptr;
-  } else {
-    return name;
-  }
-}
-
-/// Failing check names of a self-test result list, in order.
-[[nodiscard]] AlVal xa_air_opt_licm_st_fails(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return al_reverse(acc);
-  } else if (al_is_null(al_head(xs))) {
-    return xa_air_opt_licm_st_fails(al_tail(xs), acc);
-  } else {
-    return xa_air_opt_licm_st_fails(al_tail(xs), al_cons(al_head(xs), acc));
   }
 }
 

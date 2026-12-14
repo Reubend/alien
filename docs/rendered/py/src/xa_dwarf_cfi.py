@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 143 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 142 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -730,10 +730,6 @@ def xa_dwc_st_cs_p(st):
 # State `st` with callee-saved bitmask `m` (0..63).
 def xa_dwc_st_with_csm(st, m):
     return ((st & 292733975779082239) | al_wrap(((m & 63) << 52)))
-
-# State `st` with all callee-saved registers marked saved (`on`) or cleared.
-def xa_dwc_st_with_cs(st, on):
-    return xa_dwc_st_with_csm(st, (63 if al_truthy(on) else 0))
 
 # Weak copy of a state.
 def xa_dwc_st_weak(st):

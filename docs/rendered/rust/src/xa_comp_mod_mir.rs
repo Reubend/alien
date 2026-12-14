@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 180 fns, 0 structs | 10 effectful]
+// [Alien pure view (rust) | 177 fns, 0 structs | 10 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -644,11 +644,6 @@ fn xa_comp_tmpl_shard_opts(lut: Val, text: Val, shard: Val, o1: Val, o2: Val, fp
     }
 }
 
-/// Fast template shard decoder with the same record and feature metadata as the reference decoder.
-pub fn xa_comp_tmpl_shard(lut: Val, text: Val, shard: Val, o1: Val, o2: Val, fpre: Val) -> Val {
-    xa_comp_tmpl_shard_opts(lut, text, shard, o1, o2, fpre, true, None)
-}
-
 /// Parse shard tables in order using `o2-p` and `lazy-p` flags.
 // local
 fn xa_comp_tmpl_index_opts(lut: Val, texts: Val, shard: Val, subs: Val, o1: Val, o2: Val, fpre: Val, o2_p: Val, lazy_p: Val) -> Val {
@@ -660,11 +655,6 @@ fn xa_comp_tmpl_index_opts(lut: Val, texts: Val, shard: Val, subs: Val, o1: Val,
         let r = xa_comp_tmpl_shard_opts(lut, head(texts), shard, o1, o2, fpre, o2_p, lazy_p);
         xa_comp_tmpl_index_opts(lut, tail(texts), al_wrap((shard + 1)), cons(head(r), subs), nth(1, r), nth(2, r), nth(3, r), o2_p, lazy_p)
     }
-}
-
-/// Parse the shard tables in order with the single-pass decoders, numbering them as the record starts encode them.
-pub fn xa_comp_tmpl_index_loop(lut: Val, texts: Val, shard: Val, subs: Val, o1: Val, o2: Val, fpre: Val) -> Val {
-    xa_comp_tmpl_index_opts(lut, texts, shard, subs, o1, o2, fpre, true, None)
 }
 
 /// Fast drop-in replacement for `xa-air-m4b-tmpl-index`, including the computed feature precondition set.
@@ -1832,16 +1822,6 @@ pub fn xa_comp_rt_live_data_select(visited: Val) -> Val {
             visited,
             None
         )
-    }
-}
-
-/// Build a vector of lean template-only RT worker tasks from round-robin buckets of start offsets.
-pub fn xa_comp_rt_build_tmpl_tasks(bmap: Val, k: Val, nworkers: Val, id0: Val, id_step: Val, cmodw: Val, tmpl: Val, collect_bc_p: Val, acc: Val) -> Val {
-    if (k >= nworkers) {
-        xa_air_list_to_vec(reverse(acc))
-    } else {
-        let task = vec![(id0 + ((k + 1) * id_step)), reverse(xa_sb_get_val(k, bmap)), cmodw, tmpl, collect_bc_p];
-        xa_comp_rt_build_tmpl_tasks(bmap, al_wrap((k + 1)), nworkers, id0, id_step, cmodw, tmpl, collect_bc_p, cons(task, acc))
     }
 }
 

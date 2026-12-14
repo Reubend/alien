@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 213 fns, 0 structs | 24 effectful]
+// [Alien pure view (ts) | 202 fns, 0 structs | 22 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -564,11 +564,6 @@ export function xaObjX64CompileRtTd(funcs: unknown, fnLblMap: unknown, dataMap: 
   return xaObjX64CompileFnsTdLoop(funcs, fnLblMap, dataMap, cmod, raTgt, td, null, xaBeX64ComputeNogcFns(funcs), xaBeX64MkNhrCtx(funcs, raTgt), xaBeX64FpxUserTable(), null, null);
 }
 
-/** Compile a list of AIR-L functions to x86-64 peepholed IR lists, threading cmod. */
-export function xaObjX64CompileFns(funcs: unknown, fnLblMap: unknown, dataMap: unknown, cmod: unknown, acc: unknown): unknown {
-  return xaObjX64CompileFnsTd(funcs, fnLblMap, dataMap, cmod, xaAirRaTargetX64(), null, acc);
-}
-
 /** Flatten a list of IR instruction lists into one forward IR list tail-recursively. */
 export function xaObjFlattenIrsRev(irs: unknown, acc: unknown): unknown {
   if ((irs === null)) {
@@ -576,23 +571,6 @@ export function xaObjFlattenIrsRev(irs: unknown, acc: unknown): unknown {
   } else {
     return xaObjFlattenIrsRev(tail(irs), xaRevPrepend(head(irs), acc));
   }
-}
-
-/** Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map and target td. */
-export function xaObjX64EmitTrampsTd(exps: unknown, libPfx: unknown, td: unknown, fnLblMap: unknown, acc: unknown): unknown {
-  if ((exps === null)) {
-    return xaObjFlattenIrsRev(reverse(acc), null);
-  } else {
-    const d = head(exps);
-    const flbl = xaObjResolveFnLbl(xaFfiExpAlienFn(d), fnLblMap);
-    const tir = xaBeX64EmitExportCTrampLblTd(d, libPfx, flbl, td);
-    return xaObjX64EmitTrampsTd(tail(exps), libPfx, td, fnLblMap, cons(tir, acc));
-  }
-}
-
-/** Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map. */
-export function xaObjX64EmitTramps(exps: unknown, libPfx: unknown, fnLblMap: unknown, acc: unknown): unknown {
-  return xaObjX64EmitTrampsTd(exps, libPfx, null, fnLblMap, acc);
 }
 
 /**
@@ -645,11 +623,6 @@ export function xaObjX64InitProgramIrFor(qmod0: unknown, rquos: unknown, topFn: 
 export function xaObjX64InitProgramIrOpts(cmod: unknown, topFn: unknown, tcR15P: unknown): unknown {
   const qmod0 = xaCmodUpd(cmod, _code, null, _cold, null);
   return xaObjX64InitProgramIrFor(qmod0, reverse(xaCmodXcmquos(qmod0)), topFn, tcR15P);
-}
-
-/** Emit x86-64 xa_init_program IR list for relocatable object builds, returning (cmod . ir-list). */
-export function xaObjX64InitProgramIr(cmod: unknown, topFn: unknown): unknown {
-  return xaObjX64InitProgramIrOpts(cmod, topFn, null);
 }
 
 /** Index all defined labels in normalized x86-64 IR into a map. */
@@ -724,19 +697,6 @@ export function xaObjA64EmitTrampsIndexedLoop(exps: unknown, libPfx: unknown, tg
 /** Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers. */
 export function xaObjA64EmitTrampsIndexed(exps: unknown, libPfx: unknown, tgtDesc: unknown, fnLblMap: unknown, libP: unknown, idx: unknown, lseP: unknown, acc: unknown): unknown {
   return xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, pairp(exps), acc);
-}
-
-/** Preserve the general entry at call sites without matched AIR and MIR bodies. */
-export function xaObjA64EmitTrampsOpts(exps: unknown, libPfx: unknown, tgtDesc: unknown, fnLblMap: unknown, libP: unknown, acc: unknown): unknown {
-  return xaObjA64EmitTrampsIndexed(exps, libPfx, tgtDesc, fnLblMap, libP, null, (
-    al_bool((!(tgtDesc === null))) &&
-    (al_equal(xaTgtOs(tgtDesc), "darwin") || al_equal(xaTgtOs(tgtDesc), "ios-sim"))
-  ), acc);
-}
-
-/** Emit AArch64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map. */
-export function xaObjA64EmitTramps(exps: unknown, libPfx: unknown, tgtDesc: unknown, fnLblMap: unknown, acc: unknown): unknown {
-  return xaObjA64EmitTrampsOpts(exps, libPfx, tgtDesc, fnLblMap, true, acc);
 }
 
 /**
@@ -1028,12 +988,6 @@ function xaObjA64IrsRtRefs(irs: unknown, seen: unknown, acc: unknown): unknown {
   }
 }
 
-/** Collect external runtime references from user and runtime modules for conditional x86-64 leaf emission. */
-// local
-function xaObjX64RtRefs(lmod: unknown, rtMod: unknown): unknown {
-  return xaAirRtShakeScanModFns(xaAirModFuncs(rtMod), xaAirRtShakeScanModFns(xaAirModFuncs(lmod), null));
-}
-
 /** Accumulate `(all-val-p . ffi-flt-p)` flags from one FFI type descriptor `ty`. */
 // local
 function xaObjFfiTyStep(ty: unknown, st: unknown): unknown {
@@ -1280,34 +1234,6 @@ function xaObjX64CompactStubsLive(alts: unknown, rtFns: unknown, refM: unknown, 
     const next = (al_truthy(emitP) ? xaAsm(acc, label(orig), jmp(alt)) : acc);
     const seen1 = (al_truthy(emitP) ? xaSbPut(orig, true, seen) : seen);
     return xaObjX64CompactStubsLive(tail(alts), rtFns, refM, seen1, next);
-  }
-}
-
-/** Emit 1-instruction AArch64 branch stubs only for referenced, deduplicated compact alternatives present in `rt-fns`. */
-// local
-function xaObjA64CompactStubsLive(alts: unknown, rtFns: unknown, refM: unknown, seen: unknown, acc: unknown): unknown {
-  if ((alts === null)) {
-    return acc;
-  } else {
-    const edge = head(alts);
-    const orig = head(edge);
-    const alt = tail(edge);
-    const emitP = (
-      (!(al_truthy(xaSbHasP(orig, seen))))
-        ? (
-          al_truthy(xaSbHasP(orig, refM))
-            ? (
-              al_truthy(xaObjA64HasFnP(rtFns, alt))
-                ? al_bool((!(al_truthy(xaObjA64HasFnP(rtFns, orig)))))
-                : null
-            )
-            : null
-        )
-        : null
-    );
-    const next = (al_truthy(emitP) ? cons([sym("lbl"), orig], cons([sym("b"), alt], acc)) : acc);
-    const seen1 = (al_truthy(emitP) ? xaSbPut(orig, true, seen) : seen);
-    return xaObjA64CompactStubsLive(tail(alts), rtFns, refM, seen1, next);
   }
 }
 
@@ -2747,15 +2673,6 @@ export function xaCompileAirObjOpts(forms: unknown, tgtDesc: unknown, outObjPath
   return xaCompileAirObjOptsStash(forms, tgtDesc, outObjPath, libP, libPfx, hdrPath, modmapPath, minos, sdk, capsStr, shk, o2, contracts, tcMode, nurseryBytes, null);
 }
 
-/**
- * Frontend, AIR-H lowering, and AIR-L optimization stage for object builds; returns only the minimized payload
- * `(cmod0p lmod top-fn fn-lbl-map data-map exps exts)` so `forms` and `hmod` die before target codegen.
- */
-/** @caps (!io !fs-ro !try !jit) */
-export function xaObjPrepLmod(forms: unknown, td: unknown, libP: unknown, pfx: unknown, minos: unknown, sdk: unknown, capsStr: unknown, shk: unknown, o2: unknown, contracts: unknown, tcMode: unknown, allowStash: unknown): unknown {
-  return xaObjPrepLmodFpc(forms, td, libP, pfx, minos, sdk, capsStr, shk, o2, contracts, tcMode, allowStash, null);
-}
-
 /** Collect `xa-air-par-lower-chunk` results into `(funcs . data)`, propagating the first worker error in LPT bucket order if any. */
 // local
 function xaObjCollectLowerRes(resVec: unknown, i: bigint, n: bigint, faccRev: unknown, daccRev: unknown): unknown {
@@ -3096,20 +3013,6 @@ export function xaObjNoLoopVecFns(fns: unknown, acc: unknown): unknown {
   }
 }
 
-/**
- * Test hook (`--call xa-obj-wasm-nosimd-check-cli -- IN.air`): compile every function of the AIR-L module in IN.air
- * with the wasm32 backend under --wasm-no-simd, so an explicit SIMD op or a v128 value must fail closed.
- */
-/** @caps (!io !fs-ro) */
-export function xaObjWasmNosimdCheckCli(): unknown {
-  const pr = xaAirParseMod(head(xaStdParseLisp(readFile(head(xaObjCliAfterDd(sysArgv()))))));
-  const m = (al_truthy(xaAirErrP(pr)) ? (() => { throw new Error(tail(pr)); })() : tail(pr));
-  const mc = mapPut(mapPut(mapPut(new Map(), "nogc", new Map()), "fns", new Map()), "wo", mapPut(new Map(), "no-simd", true));
-  xaBeWasmCompileFns(xaAirModFuncs(m), null, null, true, mc, null);
-  print("wasm32 --wasm-no-simd: compiled without SIMD");
-  return 0n;
-}
-
 /** Dispatch object backend emission by ISA in tail position so `prep` drops before serialization completes. */
 /** @caps (!fs-ro !exec !try) */
 export function xaObjFinishIsa(prep: unknown, td: unknown, libP: unknown, pfx: unknown, minos: unknown, sdk: unknown, nurseryBytes: unknown, checkP: unknown, shk: unknown): unknown {
@@ -3407,11 +3310,6 @@ export function xaObjCliParse(av: unknown, opts: unknown): unknown {
       return xaDwarfObjCliOpt(a, rest, opts_2);
     }
   }
-}
-
-/** Return the value of option `k` parsed by `xa-obj-cli-parse` over argv list `av`. */
-export function xaObjCliParseGet(av: unknown, k: unknown): unknown {
-  return ((xaObjCliParse(av, null)).get(k) ?? null);
 }
 
 /** Parse a plain decimal wasm32 page count in 1..65536, failing closed on any non-digit or out-of-range value. */

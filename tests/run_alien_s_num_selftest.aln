@@ -498,7 +498,12 @@
          (comp-all (sh/path-join work-dir "xa_compiler_all.aln"))
          (st-src (sh/path-join work-dir "num_selftest_all.aln"))
          (st-bin (sh/path-join work-dir "num_selftest"))
-         (_w (write-file st-src (cat (read-file comp-all) (read-file "tests/alien_s_num_selftest.aln"))))
+         (_w (write-file st-src (cat (read-file comp-all)
+                                     "\n" (read-file "tests/compiler/selftest/xa_air_ra_rt_selftest.aln")
+                                     "\n" (read-file "tests/compiler/selftest/xa_air_opt_selftest_c.aln")
+                                     "\n" (read-file "tests/compiler/selftest/xa_air_opt_selftest_d.aln")
+                                     "\n" (read-file "tests/compiler/selftest/xa_be_misc_selftest.aln")
+                                     "\n" (read-file "tests/alien_s_num_selftest.aln"))))
          (cr (tk/compile-aln comp "x86-64" nil st-src st-bin)))
     (if (not (fx= (at cr 0) 0))
       (progn

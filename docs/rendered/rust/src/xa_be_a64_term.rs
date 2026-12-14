@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 105 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -970,69 +970,6 @@ pub fn xa_be_a64_emit_fcmp2_br(pred: Val, bid: Val, tbref0: Val, fbref0: Val, ne
     }
 }
 
-/// Count vreg uses inside a `blk-ref` or `sw-arm` argument list without worklist consing.
-// local
-fn xa_be_a64_count_bargs(ops: Val, m: Val) -> Val {
-    if ops.is_none() {
-        m
-    } else {
-        let op = head(ops);
-        if al_eq(xa_air_v_op_tag(op), sym("var")) {
-            let vn = xa_air_v_op_arg1(op);
-            let cnt = m.get(vn);
-            xa_be_a64_count_bargs(tail(ops), map_put(m, vn, (if cnt.is_none() { 1 } else { al_wrap((cnt + 1)) })))
-        } else {
-            xa_be_a64_count_bargs(tail(ops), m)
-        }
-    }
-}
-
-/// Direct traversal counting vreg uses across operands, block refs, and switch arms.
-pub fn xa_be_a64_count_ops_wl(wl: Val, m: Val) -> Val {
-    if wl.is_none() {
-        m
-    } else {
-        let op = head(wl);
-        let rest = tail(wl);
-        let tag = xa_air_v_op_tag(op);
-        if al_eq(tag, sym("var")) {
-            let vn = xa_air_v_op_arg1(op);
-            let cnt = m.get(vn);
-            xa_be_a64_count_ops_wl(rest, map_put(m, vn, (if cnt.is_none() { 1 } else { al_wrap((cnt + 1)) })))
-        } else if al_eq(tag, sym("blk-ref")) {
-            xa_be_a64_count_ops_wl(rest, xa_be_a64_count_bargs(xa_air_v_op_arg2(op), m))
-        } else if al_eq(tag, sym("sw-arm")) {
-            xa_be_a64_count_ops_wl(rest, xa_be_a64_count_bargs(xa_air_v_op_arg2(xa_air_v_op_arg2(op)), m))
-        } else {
-            xa_be_a64_count_ops_wl(rest, m)
-        }
-    }
-}
-
-/// Accumulate vreg use counts across all instructions in a block.
-pub fn xa_be_a64_count_insts_uses(insts: Val, i: Val, n: Val, m: Val) -> Val {
-    if (i >= n) {
-        m
-    } else {
-        let ins = xa_air_v_inst_at(insts, i);
-        xa_be_a64_count_insts_uses(insts, al_wrap((i + 1)), n, xa_be_a64_count_ops_wl(xa_air_inst_args(ins), m))
-    }
-}
-
-/// Compute per-vreg use counts across a function to enable `tbz`/`tst`/`cbz`/compare+branch fusion.
-pub fn xa_be_a64_count_fn_uses_blks(blks: Val, i: Val, n: Val, m: Val) -> Val {
-    if (i >= n) {
-        m
-    } else {
-        let blk = xa_air_v_blk_at(blks, i);
-        let insts = xa_air_blk_insts(blk);
-        let m1 = xa_be_a64_count_insts_uses(insts, 0, xa_air_v_ninsts(insts), m);
-        let tm = xa_air_blk_term(blk);
-        let m2 = (if tm.is_none() { m1 } else { xa_be_a64_count_ops_wl(xa_air_term_args(tm), m1) });
-        xa_be_a64_count_fn_uses_blks(blks, al_wrap((i + 1)), n, m2)
-    }
-}
-
 /// Find the bit index `k` of a power-of-two unsigned integer, or nil if not a single set bit.
 pub fn xa_be_a64_pow2_bit_loop(u: Val, k: Val) -> Val {
     if (k >= 64) {
@@ -1284,11 +1221,6 @@ pub fn xa_be_a64_match_tbz_br_ex(insts: Val, ni: Val, term: Val, use_cnt_m: Val,
     }
 }
 
-/// Match a `tbz`/`tbnz`-fusible bit test and branch without edge-argument substitution context.
-pub fn xa_be_a64_match_tbz_br(insts: Val, ni: Val, term: Val, use_cnt_m: Val) -> Val {
-    xa_be_a64_match_tbz_br_ex(insts, ni, term, use_cnt_m, None, None, None)
-}
-
 /// Lower a matched single-bit mask+compare+branch directly into `tbz`/`tbnz`.
 pub fn xa_be_a64_lower_tbz_br(cc: Val, src_op: Val, bit: Val, bid: Val, term: Val, next_bid: Val, air_fn: Val, ctx: Val, st: Val) -> Val {
     let targs = xa_air_term_args(term);
@@ -1430,11 +1362,6 @@ pub fn xa_be_a64_match_tst_br_ex(insts: Val, ni: Val, term: Val, use_cnt_m: Val,
     }
 }
 
-/// Match a `tst-bm`/`tst-r`-fusible mask test and branch without edge-argument substitution context.
-pub fn xa_be_a64_match_tst_br(insts: Val, ni: Val, term: Val, use_cnt_m: Val, ctx: Val) -> Val {
-    xa_be_a64_match_tst_br_ex(insts, ni, term, use_cnt_m, ctx, None, None)
-}
-
 /// Lower a matched bitmask-test+branch into `tst-bm`/`tst-bm0`/`tst-r` followed by conditional branch.
 pub fn xa_be_a64_lower_tst_br(m: Val, bid: Val, term: Val, next_bid: Val, air_fn: Val, ctx: Val, st: Val) -> Val {
     let kind = nth(0, m);
@@ -1497,63 +1424,6 @@ pub fn xa_be_a64_lower_tst_br(m: Val, bid: Val, term: Val, next_bid: Val, air_fn
             xa_be_a64_emit_cc_br(cc, bid, tbref, fbref, next_bid, air_fn, ctx, __th_4)
         }
     }
-}
-
-/// Check if a block's `br` consumes a single-use flag from the immediately preceding cmp/fcmp/ovf instruction.
-pub fn xa_be_a64_fusible_br_p_ex(insts: Val, ni: Val, term: Val, use_cnt_m: Val, air_fn: Val, bmap: Val, from_bjoin_p: Val) -> Val {
-    if ((ni <= 0) || term.is_none() || (!(xa_be_a64_op_str(xa_air_term_op(term)) == "br"))) {
-        None
-    } else {
-        let targs = xa_air_term_args(term);
-        if (targs.is_none() || (!(al_eq(xa_air_v_op_tag(head(targs)), sym("var"))))) {
-            None
-        } else {
-            let cname = xa_air_v_op_arg1(head(targs));
-            let last_ins = xa_air_v_inst_at(insts, al_wrap((ni - 1)));
-            let lop = xa_be_a64_op_str(xa_air_inst_op(last_ins));
-            let ldsts = xa_air_inst_dsts(last_ins);
-            if (al_truthy(&(xa_be_a64_cmp_op_p(lop))) || (lop == "l.fcmp")) {
-                if pairp(ldsts) {
-                    if tail(ldsts).is_none() {
-                        if (xa_air_v_dst_name(head(ldsts)) == cname) {
-                            xa_be_a64_br_cond_only_in_term_p(cname, targs, use_cnt_m, air_fn, bmap, from_bjoin_p)
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            } else if ((lop == "l.add.ovf") ||
-                (lop == "l.sub.ovf") ||
-                (lop == "l.mul.ovf") ||
-                (lop == "l.add.c") ||
-                (lop == "l.sub.c")) {
-                if pairp(ldsts) {
-                    if pairp(tail(ldsts)) {
-                        if (xa_air_v_dst_name(nth(1, ldsts)) == cname) {
-                            xa_be_a64_br_cond_only_in_term_p(cname, targs, use_cnt_m, air_fn, bmap, from_bjoin_p)
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        }
-    }
-}
-
-/// Check whether a block's `br` is fusible with the preceding compare/ovf instruction without edge-arg substitution.
-pub fn xa_be_a64_fusible_br_p(insts: Val, ni: Val, term: Val, use_cnt_m: Val) -> Val {
-    xa_be_a64_fusible_br_p_ex(insts, ni, term, use_cnt_m, None, None, None)
 }
 
 /// Return the non-zero operand when a comparison tests against immediate 0 (eligible for `cbz`/`cbnz` fusion).
@@ -2385,11 +2255,6 @@ pub fn xa_be_a64_fusible_load_ext_kind(ins0: Val, ins1: Val, use_cnt_m: Val) -> 
             }
         }
     }
-}
-
-/// Check whether a sub-word `l.load*`/`l.loadx` immediately followed by a single-use `l.zext` can fuse into one zero-extending load.
-pub fn xa_be_a64_fusible_load_zext_p(ins0: Val, ins1: Val, use_cnt_m: Val) -> Val {
-    al_eq(xa_be_a64_fusible_load_ext_kind(ins0, ins1, use_cnt_m), sym("zext"))
 }
 
 /// Check whether an AIR type string represents a full 64-bit GPR value (`i64`, `val`, or `ptr`).
@@ -3360,11 +3225,6 @@ pub fn xa_be_a64_partition_cold_order_ex(ord: Val, blks: Val, bjoin_m: Val, hot_
     }
 }
 
-/// Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-pub fn xa_be_a64_partition_cold_order(ord: Val, blks: Val, hot_acc: Val, cold_acc: Val) -> Val {
-    xa_be_a64_partition_cold_order_ex(ord, blks, None, hot_acc, cold_acc)
-}
-
 /// Reserve one contiguous integer label range for `n` blocks, avoiding `n` HAMT insertions.
 pub fn xa_be_a64_reserve_blk_lbls(n: Val, cmod: Val) -> Val {
     let rest = tail(cmod);
@@ -3383,16 +3243,6 @@ pub fn xa_be_a64_block_label(labels: Val, bid: Val) -> Val {
         }
     } else {
         labels.get(bid)
-    }
-}
-
-/// Pre-allocate a unique local label for every block id in the function.
-pub fn xa_be_a64_alloc_blk_lbls(i: Val, n: Val, lbl_map: Val, cmod: Val) -> Val {
-    if (i >= n) {
-        cons(lbl_map, cmod)
-    } else {
-        let lp = xa_cmod_label(".Lb_", cmod);
-        xa_be_a64_alloc_blk_lbls(al_wrap((i + 1)), n, map_put(lbl_map, i, head(lp)), tail(lp))
     }
 }
 
@@ -4416,10 +4266,5 @@ pub fn xa_be_a64_check_ir_full(a64_ir_list: Val, counted_p: Val, n_gc_slots: Val
 /// Run post-emission structural verification on a compiled AArch64 IR function.
 pub fn xa_be_a64_check_ir_opts(a64_ir_list: Val, counted_p: Val, n_gc_slots: Val, noguard_p: Val) -> Val {
     xa_be_a64_check_ir_full(a64_ir_list, counted_p, n_gc_slots, noguard_p, 0)
-}
-
-/// Run post-emission AArch64 IR verification with stack-guard checking enabled.
-pub fn xa_be_a64_check_ir(a64_ir_list: Val, counted_p: Val, n_gc_slots: Val) -> Val {
-    xa_be_a64_check_ir_opts(a64_ir_list, counted_p, n_gc_slots, None)
 }
 

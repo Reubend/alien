@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 103 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 102 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1734,26 +1734,6 @@ pub fn xa_gtyp_build_ft2_norm(ks: Val, ft2: Val, gidx: Val, has_gen: Val, st0: V
             let allnil = xa_gtyp_all_any_p(ptypes);
             xa_gtyp_build_ft2_norm(tail(ks), ft2, gidx, has_gen, st0, map_put(acc, fn_, vec![xa_list_len(ptypes), ptypes, rt, hasc, allnil]))
         }
-    }
-}
-
-/// Pre-indexes raw signatures once for this checker invocation, including cross-module signatures.
-pub fn xa_gtyp_index_raws(keys: Val, st0: Val, acc: Val) -> Val {
-    if keys.is_none() {
-        acc
-    } else {
-        let k = head(keys);
-        let n = k.len();
-        let a1 = if ((n >= 6) && al_truthy(&(string_eq_at(k, 0, " ?gfn:")))) {
-            xa_sb_put(
-                (&k[6..n] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
-                st0.get(k),
-                acc
-            )
-        } else {
-            acc
-        };
-        xa_gtyp_index_raws(tail(keys), st0, a1)
     }
 }
 

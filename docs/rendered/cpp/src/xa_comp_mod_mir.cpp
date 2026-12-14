@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 180 fns, 0 structs | 10 effectful]
+// [Alien pure view (cpp) | 177 fns, 0 structs | 10 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1385,11 +1385,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Fast template shard decoder with the same record and feature metadata as the reference decoder.
-[[nodiscard]] AlVal xa_comp_tmpl_shard(auto lut, auto text, auto shard, auto o1, auto o2, auto fpre) {
-  return xa_comp_tmpl_shard_opts(lut, text, shard, o1, o2, fpre, true, nullptr);
-}
-
 /// Parse shard tables in order using `o2-p` and `lazy-p` flags.
 // local
 [[nodiscard]] AlVal xa_comp_tmpl_index_opts(auto lut, auto texts, auto shard, auto subs, auto o1, auto o2, auto fpre, auto o2_p, auto lazy_p) {
@@ -1419,11 +1414,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       lazy_p
     );
   }
-}
-
-/// Parse the shard tables in order with the single-pass decoders, numbering them as the record starts encode them.
-[[nodiscard]] AlVal xa_comp_tmpl_index_loop(auto lut, auto texts, auto shard, auto subs, auto o1, auto o2, auto fpre) {
-  return xa_comp_tmpl_index_opts(lut, texts, shard, subs, o1, o2, fpre, true, nullptr);
 }
 
 /// Fast drop-in replacement for `xa-air-m4b-tmpl-index`, including the computed feature precondition set.
@@ -3371,32 +3361,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       xa_air_m4b_static_pal_labels(pal),
       visited,
       nullptr
-    );
-  }
-}
-
-/// Build a vector of lean template-only RT worker tasks from round-robin buckets of start offsets.
-[[nodiscard]] AlVal xa_comp_rt_build_tmpl_tasks(auto bmap, auto k, auto nworkers, auto id0, auto id_step, auto cmodw, auto tmpl, auto collect_bc_p, auto acc) {
-  if (k >= nworkers) {
-    return xa_air_list_to_vec(al_reverse(acc));
-  } else {
-    const auto task = al_list(
-      (id0 + ((k + int64_t{1}) * id_step)),
-      al_reverse(xa_sb_get_val(k, bmap)),
-      cmodw,
-      tmpl,
-      collect_bc_p
-    );
-    return xa_comp_rt_build_tmpl_tasks(
-      bmap,
-      al_fx_add(k, int64_t{1}),
-      nworkers,
-      id0,
-      id_step,
-      cmodw,
-      tmpl,
-      collect_bc_p,
-      al_cons(task, acc)
     );
   }
 }

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 133 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 130 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -126,17 +126,6 @@ export function xaBeA64Max2(a: bigint, b: bigint): bigint {
     return a;
   } else {
     return b;
-  }
-}
-
-/** Fast O(1) AIR opcode symbol extractor avoiding string allocation when already a symbol. */
-export function xaBeA64OpSym(op: unknown): unknown {
-  if (symbolp(op)) {
-    return op;
-  } else if (stringp(op)) {
-    return stringToSymbol(op);
-  } else {
-    return stringToSymbol(al_str(op));
   }
 }
 
@@ -347,16 +336,6 @@ export function xaBeA64CloLbl(fname: unknown, fnLblMap: unknown): unknown {
         return ("xclo_" + fname);
       }
     }
-  }
-}
-
-/** Look up a compiled function's declared fixed arity in the label map, or -1. */
-export function xaBeA64FnArity(fname: unknown, fnLblMap: unknown): unknown {
-  const h = ((fnLblMap === null) ? null : (fnLblMap.get(fname) ?? null));
-  if ((h === null)) {
-    return -1n;
-  } else {
-    return nth(2n, h);
   }
 }
 
@@ -3319,29 +3298,6 @@ export function xaBeA64AlignPad(pos: unknown, align: unknown): unknown {
   } else {
     return al_wrap((align - rem));
   }
-}
-
-/** Test whether an assembler form is a data/directive item rather than an executable instruction. */
-export function xaBeA64DataFormP(op: unknown): unknown {
-  return (
-    al_eq(op, sym("lbl")) ||
-    (
-      al_eq(op, sym("align8")) ||
-      (
-        al_eq(op, sym("align16")) ||
-        (
-          al_eq(op, sym("align32")) ||
-          (
-            al_eq(op, sym("u64")) ||
-            (
-              al_eq(op, sym("u64-lbl")) ||
-              (al_eq(op, sym("addr")) || (al_eq(op, sym("bytes")) || al_eq(op, sym("zeros"))))
-            )
-          )
-        )
-      )
-    )
-  );
 }
 
 /** Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order). */

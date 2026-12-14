@@ -24,6 +24,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns a non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -175,8 +176,8 @@
     (fx+ (fx+ f1 f2) (fx+ f3 fa))))
 
 ;; The RA self-test and benchmark suite passes with its rematerialization and loop-coalescing groups.
-(def- check-suite ((comp str)) -> i64 (!io !exec)
-  (let* ((r (sh/exec-cmd (list comp "--call" "xa-air-ra-bench-suite") ""))
+(def- check-suite ((comp str)) -> i64 (!io !fs-ro !exec)
+  (let* ((r (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-ra-bench-suite") ""))
          (out (s/rstrip-nl (at r 1))))
     (report (and (fx= (at r 0) 0) (s/starts-with out "(t ") (s/contains out "(remat t)")
                  (s/contains out "(remat-f64 t)") (s/contains out "(loop-coalesce t)"))
@@ -234,7 +235,7 @@
   (let ((r (sh/exec-cmd (list alien "-O2" "--emit-air-l" "--file" src "--out" dump) "")))
     (if (not (fx= (at r 0) 0))
       (report nil "emit-air-l -O2" (cat (at r 1) (at r 2)))
-      (let* ((q (sh/exec-cmd (list comp "--call" "xa-air-ra-loop-stats" "--aln-file-arg" dump) ""))
+      (let* ((q (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-ra-loop-stats" "--aln-file-arg" dump) ""))
              (tp (if (fx= (at q 0) 0) (try-parse-lisp (s/rstrip-nl (at q 1))) nil))
              (p (if (and (vecp tp) (equal (str (at tp 0)) "ok") (pairp (at tp 1))) (car (at tp 1)) nil)))
         (if (not (pairp p))

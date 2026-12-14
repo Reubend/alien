@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 155 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -20,26 +20,6 @@ fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); l
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
-
-/// Peephole pass on lowered AArch64 IR list (tail-recursive, O(n)):
-/// Prunes redundant mov-rr/add-i/sub-i/b->lbl, inverts branch-over-branch, folds cmp-i 0 + bcond -> cbz/cbnz,
-/// folds add-i/sub-i + load offset, tracks copies/fp-slots (never xzr=31)/and-bm CSE across fallthrough labels.
-/// Prunes redundant mov-rr/add-i/sub-i/b->lbl, forwards fp-slot store->load, cancels inverse mov-rr.
-/// Identify algebraic no-op AArch64 IR instructions (`mov-rr r r`, `add-i/sub-i r r 0`) for pruning.
-pub fn xa_be_a64_peep_nop_p(ins: Val) -> Val {
-    if (!pairp(ins)) {
-        None
-    } else {
-        let op = head(ins);
-        if al_eq(op, sym("mov-rr")) {
-            (nth(1, ins) == nth(2, ins))
-        } else if (al_eq(op, sym("add-i")) || al_eq(op, sym("sub-i"))) {
-            ((nth(1, ins) == nth(2, ins)) && (nth(3, ins) == 0))
-        } else {
-            None
-        }
-    }
-}
 
 /// Local 2-instruction peephole combiner: elides jump-to-next-label, forwards `[x29+off]` store->load
 /// (excluding XZR=31), and drops redundant/inverse `mov-rr` pairs.
@@ -264,16 +244,6 @@ pub fn xa_be_a64_peep_first_nonlbl_tail(xs: Val) -> Val {
     }
 }
 
-/// Return the first non-label instruction at or after the front of `xs`, or nil.
-pub fn xa_be_a64_peep_first_nonlbl(xs: Val) -> Val {
-    let tl = xa_be_a64_peep_first_nonlbl_tail(xs);
-    if tl.is_none() {
-        None
-    } else {
-        head(tl)
-    }
-}
-
 /// Map local labels whose first non-label instruction is `(b M)` to `M` in `jmp-m`, and local labels starting with
 /// `cbz`/`cbnz`/`tbz`/`tbnz` to `(op r bit-or-nil tgt fall-lbl)` in `cond-m`, while tracking fallthrough `(b L)` in one pass.
 pub fn xa_be_a64_peep_build_jmp_map_ex(xs: Val, jmp_m: Val, cond_m: Val, has_ft: Val) -> Val {
@@ -328,12 +298,6 @@ pub fn xa_be_a64_peep_build_jmp_map_ex(xs: Val, jmp_m: Val, cond_m: Val, has_ft:
             xa_be_a64_peep_build_jmp_map_ex(r1, jmp_m, cond_m, has_ft)
         }
     }
-}
-
-/// Compatibility wrapper building `(jmp-m . has-ft)` for unconditional local jump threading.
-pub fn xa_be_a64_peep_build_jmp_map(xs: Val, jmp_m: Val, has_ft: Val) -> Val {
-    let r = xa_be_a64_peep_build_jmp_map_ex(xs, jmp_m, HashMap::new(), has_ft);
-    cons(nth(0, r), nth(2, r))
 }
 
 /// Follow a local jump-threading chain up to `fuel` hops, stopping on cycles or non-threaded targets.
@@ -454,11 +418,6 @@ pub fn xa_be_a64_peep_rewrite_jmps_ex(xs: Val, jmp_m: Val, cond_m: Val, acc: Val
             xa_be_a64_peep_rewrite_jmps_ex(r1, jmp_m, cond_m, cons(ins, acc))
         }
     }
-}
-
-/// Rewrite local branch targets through `jmp-m` and drop fallthrough `(b L)` right before `(lbl L)`.
-pub fn xa_be_a64_peep_rewrite_jmps(xs: Val, jmp_m: Val, acc: Val) -> Val {
-    xa_be_a64_peep_rewrite_jmps_ex(xs, jmp_m, None, acc)
 }
 
 /// Thread local `L: b M` chains, known-condition `cbz`/`cbnz`/`tbz`/`tbnz` targets, and prune fallthrough `(b L)`.
@@ -853,12 +812,6 @@ fn xa_be_a64_peep_label_info_loop(xs: Val, ref_m: Val, flag_m: Val, fjmps: Val, 
 /// single-return labels (`ret1-m`), and back-edge/address-taken labels (`back-m`) in one linear pass.
 pub fn xa_be_a64_peep_label_info_ex(xs: Val, ref_m: Val, flag_m: Val, ret1_m: Val, seen: Val, back_m: Val) -> Val {
     xa_be_a64_peep_label_info_loop(xs, ref_m, flag_m, None, ret1_m, seen, back_m)
-}
-
-/// Collect referenced labels (`ref-m`), labels discarding NZCV flags (`flag-m`), and single-return labels (`ret1-m`).
-pub fn xa_be_a64_peep_label_info(xs: Val, ref_m: Val, flag_m: Val, ret1_m: Val) -> Val {
-    let r = xa_be_a64_peep_label_info_ex(xs, ref_m, flag_m, ret1_m, HashMap::new(), HashMap::new());
-    vec![nth(0, r), nth(1, r), nth(2, r)]
 }
 
 /// Map an unscaled/scaled GPR or FP/SIMD load opcode to its register-offset opcode and log2 scale `(op . lsl-shift)`.
@@ -1358,11 +1311,6 @@ pub fn xa_be_a64_peep_fold_mul_add_ex(ins: Val, ins1: Val, rest: Val) -> Val {
     }
 }
 
-/// Fold `(mul d rn rm)` + `(add-r/sub-r d ...)` overwriting `d` into single-instruction `madd`/`msub`.
-pub fn xa_be_a64_peep_fold_mul_add(ins: Val, ins1: Val) -> Val {
-    xa_be_a64_peep_fold_mul_add_ex(ins, ins1, None)
-}
-
 /// Map unshifted 3-reg ALU/logical op + shift kind (`lsl`/`lsr`/`asr`) to shifted-register mnemonic.
 pub fn xa_be_a64_peep_sh_op(op1: Val, sk: Val) -> Val {
     let __xar_case_k = op1;
@@ -1514,11 +1462,6 @@ pub fn xa_be_a64_peep_fold_shift_alu_ex(ins: Val, ins1: Val, rest: Val) -> Val {
     }
 }
 
-/// Fold constant shift (`ubfm`/`sbfm`) + overwriting 3-reg ALU/logical op into one shifted-register instruction.
-pub fn xa_be_a64_peep_fold_shift_alu(ins: Val, ins1: Val) -> Val {
-    xa_be_a64_peep_fold_shift_alu_ex(ins, ins1, None)
-}
-
 /// Read-only presence check for register `r` in extension-knowledge alist.
 pub fn xa_be_a64_peep_al_has_ext_p(r: Val, al: Val) -> Val {
     if al.is_none() {
@@ -1599,11 +1542,6 @@ pub fn xa_be_a64_peep_cp_reg(r: Val, copy_m: Val) -> Val {
             r
         }
     }
-}
-
-/// Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins` (`fpd` = 0 wrapper).
-pub fn xa_be_a64_peep_copy_prop(ins: Val, copy_m: Val) -> Val {
-    xa_be_a64_peep_copy_prop_fpd(ins, copy_m, 0)
 }
 
 /// Forward-propagate active register copies from `copy-m` into read-only GPR operands of `ins`, preserving stored value
@@ -3215,11 +3153,6 @@ pub fn xa_be_a64_peep_pair_ldst_ex(xs: Val, acc: Val, fp_only: Val) -> Val {
     } else {
         xs4
     }
-}
-
-/// Linear post-peephole X/D/Q pairing across up to two pure register ops.
-pub fn xa_be_a64_peep_pair_ldst(xs: Val, acc: Val) -> Val {
-    xa_be_a64_peep_pair_ldst_ex(xs, acc, None)
 }
 
 /// Emit each replacement in order and advance past its consumed instructions.

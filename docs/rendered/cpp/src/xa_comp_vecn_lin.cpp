@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 120 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 119 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -611,11 +611,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Computes a bounded affine difference for inference and entailment.
 [[nodiscard]] AlVal xa_vlin_sub(auto a, auto b) {
   return xa_vlin_work_slot(xa_vlin_work_add(xa_vlin_parts(a), xa_vlin_work_scale(xa_vlin_parts(b), int64_t{-1})));
-}
-
-/// Computes a bounded affine multiple for length inference.
-[[nodiscard]] AlVal xa_vlin_scale(auto a, auto k) {
-  return xa_vlin_work_slot(xa_vlin_work_scale(xa_vlin_parts(a), k));
 }
 
 /// C7 keeps budget failures identical across the parser and canonicalizer.

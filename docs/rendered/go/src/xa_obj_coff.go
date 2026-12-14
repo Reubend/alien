@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 149 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 145 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1107,11 +1107,6 @@ func xaObjCoffProcDwRels(rels any, secSz any, patchM any, acc any) any {
 	}
 }
 
-// Public entry point for validating and lowering DWARF relocations `(off ty tgt addend)` against section size `sec-sz`.
-func xaObjCoffDwRelsCheck(rels any, secSz any) any {
-	return xaObjCoffProcDwRels(rels, secSz, map[any]any{}, nil)
-}
-
 // Build all 8 DWARF 4 section records for Win64 COFF from assembled `.text`/`.data`, ObjBundle symbols, `-g` spec
 // and optional `extra` (`#(xdbg-tbl dctx funs ftypes)` for locals, statement lines, inlined frames and structs).
 // Returns a list of 8 records `(name payload patch-map relocs align-chars)` for `.debug_abbrev`..`.debug_str`.
@@ -1310,16 +1305,6 @@ func xaBeLeafCountRegs(params any, ng any, nf any) any {
 	} else {
 		return xaBeLeafCountRegs(alTail(params), alWrap((ng + 1)), nf)
 	}
-}
-
-// True when AIR operand `o` is `(var name)`.
-func xaBeLeafOpVarP(o any) any {
-	return (pairp(o) && alEq(alHead(o), alSym("var")) && pairp(alTail(o)) && stringp(nth(1, o)))
-}
-
-// True when AIR operand `o` is `(imm-i v)`.
-func xaBeLeafOpImmiP(o any, v any) any {
-	return (pairp(o) && alEq(alHead(o), alSym("imm-i")) && alEqual(nth(1, o), v))
 }
 
 // True when AIR operand `o` is `(imm-type ty)`.
@@ -2076,11 +2061,6 @@ func xaBeA64LeafCompileCloneOpts(lfn any, flbl any, cSym any, ps any, rt any, un
 			)
 		}
 	}
-}
-
-// Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection.
-func xaBeA64LeafCompileClone(lfn any, flbl any, cSym any, ps any, rt any) any {
-	return xaBeA64LeafCompileCloneOpts(lfn, flbl, cSym, ps, rt, nil)
 }
 
 // Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers.

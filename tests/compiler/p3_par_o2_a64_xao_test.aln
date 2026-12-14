@@ -15,6 +15,7 @@
 (import str :as s)
 (import sh :as sh)
 (import sjson :as sj)
+(import testkit :as tk)
 
 ;; Print one test result line and return 1 on failure, 0 on pass.
 (def- report ((ok bool) (label str) (detail str)) -> i64 !io
@@ -95,7 +96,7 @@
 (def- check-air-det ((wd str)) -> i64 (!io !fs !exec)
   (let* ((air-p (cat wd "/det40.air"))
          (_w (write-file air-p (mk-air-mod-loop 0 40 nil)))
-         (r (run-timed (list "./build/alien-compiler" "--call" "xa-air-opt-par-det-check-str" "--file-arg" air-p)))
+         (r (run-timed (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-par-det-check-str" "--file-arg" air-p)))
          (out (trim-nl (at r 1)))
          (ok (and (fx= (at r 0) 0) (or (equal out "OK") (equal out "\"OK\"")))))
     (report ok "AIR-H, fused H->L & AIR-L seq vs forced-parallel LPT parity (40 fns)"

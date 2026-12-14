@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 178 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2781,11 +2781,6 @@ func xaO2F64abiAllF64Loop(stk any, kenv any, tenv any, ftypes any, stypes any, f
 	}
 }
 
-// Verifies every expression in an argument list evaluates to an unboxed `f64` under `$f64` ABI rules.
-func xaO2F64abiAllF64P(args any, kenv any, tenv any, ftypes any, stypes any, funs any, fn any, curset any) any {
-	return xaO2F64abiAllF64Loop(args, kenv, tenv, ftypes, stypes, funs, fn, curset)
-}
-
 // Verifies a vector or struct type is boxed (not a raw-f64/raw-i64 struct) so `vec-ref`/`at` stays
 // allocation-free in `$f64` bodies.
 func xaO2F64abiNonrawVecP(at any, stypes any, hasraw any) any {
@@ -4459,21 +4454,6 @@ func xaAirR1LhUnboxArg(a any, pnm any, rnm any, defM any, pfx any, vt any, taken
 			alCons(i1, alCons(i0, exAcc)),
 			alPut(alPut(taken, t0, true), t1, true),
 		}
-	}
-}
-
-// local
-func xaAirR1LhRepNth(xs any, i int64, ti int64, nv any, acc any) any {
-	if (xs == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirR1LhRepNth(
-			alTail(xs),
-			alWrap((i + 1)),
-			ti,
-			nv,
-			alCons(func() any { if (i == ti) { return nv }; return alHead(xs) }(), acc),
-		)
 	}
 }
 

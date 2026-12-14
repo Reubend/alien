@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 258 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -553,7 +553,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_loop_lin_small_p(auto ts);
 [[nodiscard]] AlVal xa_air_opt_loop_lin1(auto a, auto b, auto lp, auto iv, auto fx, int64_t d);
 [[nodiscard]] AlVal xa_air_opt_loop_op2(auto ck, auto op, auto a, auto b, auto st, auto fx);
-[[nodiscard]] AlVal xa_air_opt_loop_bce_cond_ex(auto cks, auto fcks, auto wf, auto lp, auto iv, auto fx, auto dk, auto trap_ok);
 [[nodiscard]] AlVal xa_air_opt_loop_dset_insts(auto insts, int64_t i, int64_t n, auto m);
 [[nodiscard]] AlVal xa_air_opt_loop_dset(auto ds, auto m);
 [[nodiscard]] AlVal xa_air_opt_loop_uses_params(auto ps, auto defs, auto acc);
@@ -597,8 +596,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_loop_by_size(auto ls, auto fx, int64_t h, auto acc);
 [[nodiscard]] AlVal xa_air_opt_loop_ins_desc(auto x, auto ps, auto acc);
 [[nodiscard]] AlVal xa_air_opt_loop_took(auto kind, auto r, auto hdrs, auto fn, auto fx, auto done, auto key);
-[[nodiscard]] AlVal xa_air_opt_loop_phase_c(auto kind, auto fn, auto done, int64_t cnt, int64_t left, auto cache);
-[[nodiscard]] AlVal xa_air_opt_loop_fns(auto fns, auto acc);
 [[nodiscard]] AlVal xa_air_opt_lv_mmt_val_pair_p(auto u, auto v, auto lp, auto fx);
 
 /// True when the function carries the `loop-opt` attribute that enables this pass.
@@ -3531,16 +3528,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_list(rd, al_head(qd)),
     fx
   );
-}
-
-/// BCE dispatch state `#(ok sm k ms)`: `sm` tests a short trip (`L' - B0 < mt*c`, L' of xa-air-opt-loop-leff) by the first
-/// `k` instructions; the IV spans B0 to its last value below L', exactly `L' - 1 - ((L' - 1 - B0) mod c)` for any
-/// constant positive stride c (power-of-two via bitmask, non-power-of-two via pure Granlund-Montgomery `l.umulh`),
-/// else `L' - 1` (tagged: & -8). `ok` conjoins `B0 < L'`, `L' + c > L'`, `B0 >= 0` and `(L' - B0) & (c - 1) = 0` under
-/// an `l.ne`/`l.eq` guard (`k = 0`, `incl = nil`), every group test (xa-air-opt-loop-gcond) free of signed overflow,
-/// and the writable plan's probes (`wf`). Returns nil when a term cannot be materialized.
-[[nodiscard]] AlVal xa_air_opt_loop_bce_cond(auto cks, auto fcks, auto wf, auto lp, auto iv, auto fx, auto dk) {
-  return xa_air_opt_loop_bce_cond_ex(cks, fcks, wf, lp, iv, fx, dk, true);
 }
 
 [[nodiscard]] AlVal xa_air_opt_loop_bce_cond_ex(auto cks, auto fcks, auto wf, auto lp, auto iv, auto fx, auto dk, [[maybe_unused]] auto trap_ok) {
@@ -7066,12 +7053,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Runs `kind` until no loop is left, the budget is spent or the function has grown past 600 blocks: (fn done count).
-[[nodiscard]] AlVal xa_air_opt_loop_phase(auto kind, auto fn, auto done, int64_t cnt, int64_t left) {
-  const auto r = xa_air_opt_loop_phase_c(kind, fn, done, cnt, left, nullptr);
-  return al_list(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r), al_nth(int64_t{2}, r));
-}
-
 /// Function context of `fn` (xa-air-opt-loop-fcx), reusing `cache` `(fn0 . fx0)` when `fn` is still the very function
 /// `fx0` was built for: a phase that rewrites nothing hands its context on, so a loop-carrying function whose loops no
 /// phase transforms builds its CFG, RPO and dominator tables once instead of once per phase.
@@ -7214,25 +7195,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else {
       return xa_word_loop_post_opt(f2);
     }
-  }
-}
-
-/// Applies xa-air-opt-loop-fn to every function of an AIR-L module record.
-[[nodiscard]] AlVal xa_air_opt_loop_mod(auto lmod) {
-  return xa_air_mk_mod(
-    xa_air_mod_name(lmod),
-    xa_air_mod_data(lmod),
-    xa_air_opt_loop_fns(xa_air_mod_funcs(lmod), nullptr),
-    xa_air_mod_attrs(lmod)
-  );
-}
-
-/// Tail-recursive function-list loop backing xa-air-opt-loop-mod.
-[[nodiscard]] AlVal xa_air_opt_loop_fns(auto fns, auto acc) {
-  if (al_is_null(fns)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_opt_loop_fns(al_tail(fns), al_cons(xa_air_opt_loop_fn(al_head(fns)), acc));
   }
 }
 

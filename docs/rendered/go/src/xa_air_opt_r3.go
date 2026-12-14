@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 300 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1728,11 +1728,6 @@ func xaAirR3PtwTwinsMap(fns any) any {
 	return xaAirR3PtwTwinsLoop(fns, xaAirR3PtwWrapMap(fns, map[any]any{}), map[any]any{})
 }
 
-func xaAirR3ipPwfNameP(nm any) any {
-	n := alLen(nm)
-	return alAnd((n >= 5), func() any { return stringEqAt(nm, alWrap((n - 5)), "__pwf") })
-}
-
 // local
 func xaAirR3ipInstsOk(iv []any, i int64, n int64, top string) any {
 	if (i >= n) {
@@ -2001,11 +1996,6 @@ func xaAirOptR2PostModData(fns any, modData any) any {
 		f2 := xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)
 		return xaAirOptR4PostModData(xaAirR2ParMap(f2), modData)
 	}
-}
-
-// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-func xaAirOptR2PostMod(fns any) any {
-	return xaAirOptR2PostModData(fns, nil)
 }
 
 // local
@@ -3978,10 +3968,6 @@ func xaAirOptR3PropLenRetFnsData(fns any, modData any) any {
 	ptwM := xaAirR3PtwTwinsMap(fns)
 	bad0 := alTail(xaAirR3lpScanCFns(fns, map[any]any{}, dref))
 	return xaAirR3lpRounds(fns, ptwM, xaAirR3lpCollect(fns, ptwM, bad0, map[any]any{}, 6), dref, 6)
-}
-
-func xaAirOptR3PropLenRetFns(fns any) any {
-	return xaAirOptR3PropLenRetFnsData(fns, nil)
 }
 
 // local

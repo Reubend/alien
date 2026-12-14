@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 175 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -617,24 +617,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_cons(ins, acc)
     );
   }
-}
-
-/// Backwards-compatible 9-argument entry point for direct selftests and callers without an initial `const-m`.
-[[nodiscard]] AlVal xa_be_x64_peep_run(auto xs, auto ref_m, auto safe_slot_min, auto has_jtbl_p, auto copy_m, auto and_m, auto slot_m, auto last_flags, auto acc) {
-  return xa_be_x64_peep_run_ex(
-    xs,
-    ref_m,
-    safe_slot_min,
-    has_jtbl_p,
-    copy_m,
-    and_m,
-    slot_m,
-    nullptr,
-    last_flags,
-    nullptr,
-    nullptr,
-    acc
-  );
 }
 
 /// Scan all blocks of an AIR function and return `(has-switch-p . has-fp-get-p)` for peephole safety bounds.
@@ -8668,20 +8650,5 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     }
   }
-}
-
-/// 6-argument Mode 5 analyzer entrypoint (straight-line dead-slot check only).
-[[nodiscard]] AlVal xa_be_x64_st_analyze(auto orig_rev, auto after_jcc, auto acc, auto entry_live, auto exit_live, int64_t ref_cnt) {
-  return xa_be_x64_st_analyze_x(
-    orig_rev,
-    after_jcc,
-    acc,
-    entry_live,
-    exit_live,
-    ref_cnt,
-    nullptr,
-    nullptr,
-    int64_t{0}
-  );
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 167 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2772,57 +2772,6 @@ func xaBeX64EmitFnBodySvTd(airLFn any, raRes any, locMap any, vmap any, fr any, 
 	)
 }
 
-// Emit prologue, entry parameter setup, and lowered hot+cold blocks into one x86-64 IR instruction list with optional `sv-m`.
-func xaBeX64EmitFnBodySv(airLFn any, raRes any, locMap any, vmap any, fr any, fnLblMap any, dataMap any, fnLbl any, entryAliases any, noguardP any, blkLblMap any, bmap any, useCntM any, bjoinM any, emitOrd any, target any, cloSelfVids any, cmod1 any, svM any) any {
-	return xaBeX64EmitFnBodySvTd(
-		airLFn,
-		raRes,
-		locMap,
-		vmap,
-		fr,
-		fnLblMap,
-		dataMap,
-		fnLbl,
-		entryAliases,
-		noguardP,
-		blkLblMap,
-		bmap,
-		useCntM,
-		bjoinM,
-		emitOrd,
-		target,
-		cloSelfVids,
-		cmod1,
-		svM,
-		nil,
-	)
-}
-
-// Emit prologue, entry parameter setup, and lowered hot+cold blocks into one x86-64 IR instruction list.
-func xaBeX64EmitFnBodyEx(airLFn any, raRes any, locMap any, vmap any, fr any, fnLblMap any, dataMap any, fnLbl any, entryAliases any, noguardP any, blkLblMap any, bmap any, useCntM any, bjoinM any, emitOrd any, target any, cloSelfVids any, cmod1 any) any {
-	return xaBeX64EmitFnBodySv(
-		airLFn,
-		raRes,
-		locMap,
-		vmap,
-		fr,
-		fnLblMap,
-		dataMap,
-		fnLbl,
-		entryAliases,
-		noguardP,
-		blkLblMap,
-		bmap,
-		useCntM,
-		bjoinM,
-		emitOrd,
-		target,
-		cloSelfVids,
-		cmod1,
-		nil,
-	)
-}
-
 // Split a counted frame's IR at the end of its prologue: entry labels, optional stack guard, push rbp,
 // mov rbp, rsp, push-i N-TOT, the saved-root pushes ROOTS, exactly N-TOT - |ROOTS| nil pushes, then an optional
 // sub rsp. Returns (reversed-prefix-with-push-i-of-|ROOTS| raw-sub rest), or nil for any other shape.
@@ -3301,30 +3250,6 @@ func xaBeX64GcdSetCount(xs any, k any, c any, acc any) any {
 	} else {
 		return xaBeX64GcdSetCount(alTail(xs), k, c, alCons(alHead(xs), acc))
 	}
-}
-
-// Emit a function body via `xa-be-x64-emit-fn-body-ex` with boolean-join jump threading disabled.
-func xaBeX64EmitFnBody(airLFn any, raRes any, locMap any, vmap any, fr any, fnLblMap any, dataMap any, fnLbl any, entryAliases any, noguardP any, blkLblMap any, bmap any, useCntM any, emitOrd any, target any, cloSelfVids any, cmod1 any) any {
-	return xaBeX64EmitFnBodyEx(
-		airLFn,
-		raRes,
-		locMap,
-		vmap,
-		fr,
-		fnLblMap,
-		dataMap,
-		fnLbl,
-		entryAliases,
-		noguardP,
-		blkLblMap,
-		bmap,
-		useCntM,
-		nil,
-		emitOrd,
-		target,
-		cloSelfVids,
-		cmod1,
-	)
 }
 
 // local

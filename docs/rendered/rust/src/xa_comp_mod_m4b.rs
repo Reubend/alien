@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 221 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 219 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2513,36 +2513,6 @@ fn xa_air_weight_hfns_orig_loop(hfns: Val, wmap: Val, acc: Val) -> Val {
         let af = (if al_eq(head(f), sym("ptw-l")) { tail(f) } else { f });
         let w0 = wmap.get(xa_air_fn_name(af));
         xa_air_weight_hfns_orig_loop(tail(hfns), wmap, cons(cons((if w0.is_none() { xa_air_hfn_weight(af) } else { w0 }), f), acc))
-    }
-}
-
-/// Find the bucket index in `[0, k)` with minimum current load (breaking ties by smallest index).
-pub fn xa_air_lpt_min_idx(loads: Val, i: Val, k: Val, best_i: Val, best_v: Val) -> Val {
-    if (i >= k) {
-        best_i
-    } else {
-        let v = al_vec_ref(loads, i);
-        if (v < best_v) {
-            xa_air_lpt_min_idx(loads, al_wrap((i + 1)), k, i, v)
-        } else {
-            xa_air_lpt_min_idx(loads, al_wrap((i + 1)), k, best_i, best_v)
-        }
-    }
-}
-
-/// Greedily assign descending weighted items to the lightest of `k` buckets (deterministic LPT scheduling).
-pub fn xa_air_lpt_assign(witems: Val, loads: Val, bmap: Val, k: Val) -> Val {
-    if witems.is_none() {
-        cons(loads, bmap)
-    } else {
-        let wi = head(witems);
-        let w = head(wi);
-        let it = tail(wi);
-        let bi = xa_air_lpt_min_idx(loads, 1, k, 0, loads[0]);
-        let nloads = i64_vec_set(loads, bi, al_wrap((al_vec_ref(loads, bi) + w)));
-        let cur = xa_sb_get_val(bi, bmap);
-        let nbmap = xa_sb_put(bi, cons(it, cur), bmap);
-        xa_air_lpt_assign(tail(witems), nloads, nbmap, k)
     }
 }
 

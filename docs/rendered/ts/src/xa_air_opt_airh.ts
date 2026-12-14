@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 188 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 178 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -652,34 +652,6 @@ export function xaAirOptHOpSmallConstP(opnd: unknown, cintM: unknown): unknown {
 /** Checks whether a 'var operand is known to come from a fixnum right-shift by 1..60 bits. */
 export function xaAirOptHOpShr1P(opnd: unknown, shr1M: unknown): unknown {
   return (al_eq(xaAirVOpTag(opnd), sym("var")) ? xaAirOptPmapHasP(shr1M, xaAirVOpArg1(opnd)) : null);
-}
-
-/** Intersects two string-keyed maps, retaining only keys present in both with equal values. */
-export function xaAirOptHInterSbLoop(keys: unknown, m1: unknown, m2: unknown, acc: unknown): unknown {
-  if ((keys === null)) {
-    return acc;
-  } else {
-    const k = head(keys);
-    const h1 = xaSbGet(k, m1);
-    const h2 = xaSbGet(k, m2);
-    if (((!(h1 === null)) && (!(h2 === null)) && al_equal(tail(h1), tail(h2)))) {
-      return xaAirOptHInterSbLoop(tail(keys), m1, m2, mapPut(acc, k, tail(h1)));
-    } else {
-      return xaAirOptHInterSbLoop(tail(keys), m1, m2, acc);
-    }
-  }
-}
-
-/** Intersects two metadata maps (cint-m or shr1-m) at a CFG join, bailing out above xa-air-opt-join-limit. */
-export function xaAirOptHInterSb(m1: unknown, m2: unknown): unknown {
-  if (((al_len(m1) === 0n) ||
-    (al_len(m2) === 0n) ||
-    (al_len(m1) > xaAirOptJoinLimit()) ||
-    (al_len(m2) > xaAirOptJoinLimit()))) {
-    return new Map();
-  } else {
-    return xaAirOptHInterSbLoop(mapKeys(m1), m1, m2, new Map());
-  }
 }
 
 /** Intersects (cint-m . shr1-m) fixnum-range metadata pairs across all reachable predecessors. */
@@ -1756,11 +1728,6 @@ export function xaAirOptHFactsWithRpoMv(blocks: unknown, blkidx: unknown, mvM: u
   }
 }
 
-/** Executes AIR-H fact propagation and guard elimination over a block vector and applies deferred substs. */
-export function xaAirOptHFactsWithRpo(blocks: unknown, blkidx: unknown): unknown {
-  return xaAirOptHFactsWithRpoMv(blocks, blkidx, null);
-}
-
 /** Propagate facts where multiple blocks can contribute incoming facts or exceptional edges. */
 // local
 function xaAirOptHFactsMulti(blocks: unknown, blkidx: unknown, nb: bigint, mvM: unknown): unknown {
@@ -1810,22 +1777,6 @@ function xaAirOptHFactsMulti(blocks: unknown, blkidx: unknown, nb: bigint, mvM: 
     ];
   } else {
     return [blocks, null, rpoPair];
-  }
-}
-
-/** Runs AIR-H fact propagation over raw block arrays and returns `(blocks . changed-p)`. */
-export function xaAirOptHFactsCore(blocks: unknown, blkidx: unknown): unknown {
-  const r = xaAirOptHFactsWithRpo(blocks, blkidx);
-  return cons(nth(0n, r), nth(1n, r));
-}
-
-/** Standalone AIR-H fact-propagation and redundant-check elimination pass on a function. */
-export function xaAirOptHFacts(fn: unknown): unknown {
-  const r = xaAirOptHFactsCore(xaAirFnBlocks(fn), xaAirFnBlkidx(fn));
-  if ((tail(r) === null)) {
-    return fn;
-  } else {
-    return xaAirOptRebuildFn(fn, head(r));
   }
 }
 
@@ -2160,14 +2111,6 @@ export function xaAirOptHCfold(fn: unknown): unknown {
   } else {
     return xaAirOptRebuildFn(fn, head(r));
   }
-}
-
-/**
- * H-level DCE & unreachable block pruning
- * Prunes CFG-unreachable blocks and runs reverse-RPO effect-safe DCE on an AIR-H function.
- */
-export function xaAirOptHDce(fn: unknown): unknown {
-  return xaAirOptDceFn(xaAirOptPruneUnreachable(fn));
 }
 
 /**
@@ -4170,21 +4113,6 @@ export function xaAirOptHTcDevirtFn(fn: unknown, candMap: unknown): unknown {
   }
 }
 
-/** Devirt every function in the module list before the main inliner runs, preserving list identity when unchanged. */
-export function xaAirOptHTcDevirtFnsLoop(fns: unknown, orig: unknown, candMap: unknown, acc: unknown, chg: unknown): unknown {
-  if ((fns === null)) {
-    if (al_truthy(chg)) {
-      return reverse(acc);
-    } else {
-      return orig;
-    }
-  } else {
-    const fn = head(fns);
-    const nfn = xaAirOptHTcDevirtFn(fn, candMap);
-    return xaAirOptHTcDevirtFnsLoop(tail(fns), orig, candMap, cons(nfn, acc), (al_truthy(chg) ? chg : al_bool((!(al_eq(nfn, fn))))));
-  }
-}
-
 /** At -O2 (`loop-opt`), fold + simplify single-pred block params/merges on changed functions. */
 // local
 function xaAirOptHInlineFoldOne(fn: unknown): unknown {
@@ -4479,15 +4407,6 @@ export function xaAirOptHKnownCloTargets(funcs: unknown, targets: unknown): unkn
   }
 }
 
-/** Apply static dispatch before inlining so newly direct calls can also be spliced. */
-export function xaAirOptHKnownCloFns(funcs: unknown, targets: unknown, acc: unknown): unknown {
-  if ((funcs === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptHKnownCloFns(tail(funcs), targets, cons(xaAirOptHKnownCloFn(head(funcs), targets), acc));
-  }
-}
-
 /** Specialize static closures among local AIR-H definitions. */
 export function xaAirOptHKnownCloLocal(funcs: unknown): unknown {
   const targets = xaAirOptHKnownCloTargets(funcs, new Map());
@@ -4724,22 +4643,6 @@ export function xaAirOptHFnWithLiterals(fn: unknown, literals: unknown): unknown
   } else {
     return fn;
   }
-}
-
-/** Optimizes an isolated function (after `-O2` SROA) without information about the module's data declarations. */
-export function xaAirOptHFn(fn: unknown): unknown {
-  return xaAirOptHFnWithLiterals(xaAirOptSroaFn(fn), null);
-}
-
-/**
- * Further AIR-H fact rounds over a CFG that the first round threaded, folded or pruned: a join that lost predecessors
- * gives its parameters the facts of the remaining edge arguments, so type tests that only now became decidable fold,
- * and cfold, pruning and DCE drop their dead tag-dispatch blocks (whose header or field loads on a now statically known
- * kind the AIR verifier rejects). Returns (blocks . changed).
- */
-export function xaAirOptHRefold(blocks: unknown, blkidx: unknown): unknown {
-  const r = xaAirOptHRefoldLoop(blocks, blkidx, al_wrap((al_len(blocks) + 2n)), null, null, null);
-  return cons(nth(0n, r), nth(1n, r));
 }
 
 /**

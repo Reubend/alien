@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 176 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -697,33 +697,6 @@ def xa_fncap_let_bnd_peff(b, notc, bnd, funs):
                 return None
         else:
             return None
-
-# Extends `bnd` with parallel `let` bindings, preserving typed `(fn ... eff)` annotations when typechecking is enabled.
-def xa_fncap_bind_let_bnds(bnds, bnd, notc):
-    if (bnds is None):
-        return bnd
-    else:
-        b = head(bnds)
-        if (pairp(b) and pairp(tail(b))):
-            nm = str(xa_mac_bnd_var(b))
-            pe = xa_fncap_let_bnd_peff(b, notc, bnd, sym("no-funs"))
-            return xa_fncap_bind_let_bnds(tail(bnds), xa_fncap_put_bnd(nm, (True if (pe is None) else pe), bnd), notc)
-        else:
-            return xa_fncap_bind_let_bnds(tail(bnds), bnd, notc)
-
-# Sequentially pushes `let*` initializer RHSs while extending `bnd` with explicit `(fn ... eff)` annotations when typechecking is enabled.
-def xa_fncap_push_letstar_eff(bnds, bnd, stk, notc):
-    if (bnds is None):
-        return cons(bnd, stk)
-    else:
-        b = head(bnds)
-        if ((pairp(b) is None) or (pairp(tail(b)) is None)):
-            return xa_fncap_push_letstar_eff(tail(bnds), bnd, stk, notc)
-        else:
-            s1 = cons(cons(nth(1, b), bnd), stk)
-            nm = str(xa_mac_bnd_var(b))
-            pe = xa_fncap_let_bnd_peff(b, notc, bnd, sym("no-funs"))
-            return xa_fncap_push_letstar_eff(tail(bnds), xa_fncap_put_bnd(nm, (True if (pe is None) else pe), bnd), s1, notc)
 
 # Effect carried by a parameter whose EFFECT-POLYMORPHIC callbacks sit INSIDE a container
 # (`(list (fn (A) R !e))`, `(map K (fn (A) R !e))`, `(tuple i64 (fn (A) R !e))`), so an effectful function
@@ -2629,13 +2602,6 @@ def xa_fncap_init_info_par(names, fncaps, funs, globs, stypes, notc, fidx, sb):
         return xa_fncap_merge_init_vec(rv, 0, al_len(rv), {}, None, 0, {}, None, None, fncaps, funs, globs, stypes, notc, fidx)
     else:
         return xa_fncap_init_info_seq(names, fncaps, funs, globs, stypes, notc, fidx, {}, None, 0, {}, None, None)
-
-# Scans all module functions to build initial capability records (adding bit 256 for `!dyn`, seeding effect-annotated
-# params in `bnd0`) and tracks uniqueness/typed-binder usage.
-def xa_fncap_init_info(names, fncaps, funs, globs, stypes, tbl, depnames, hasu, notc):
-    fidx = xa_fncap_build_idx(stypes, None)
-    r = xa_fncap_init_info_seq(names, fncaps, funs, globs, stypes, notc, fidx, ({} if (tbl is None) else tbl), depnames, hasu, {}, None, None)
-    return [nth(0, r), nth(1, r), nth(2, r)]
 
 # Bitwise-ORs inferred capability masks from all direct and external `.xao2` dependencies into `mask`.
 def xa_fncap_merge_deps(deps, info, globs, mask):

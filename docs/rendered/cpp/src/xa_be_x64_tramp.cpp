@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 65 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 56 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -350,7 +350,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-[[nodiscard]] AlVal xa_be_x64_param_fty(auto p);
 [[nodiscard]] AlVal xa_be_x64_emit_export_c_tramp_sysv_v2_err(auto c_sym, auto alien_fn, auto params, auto ret_ty, auto tc_r15_p, auto on_err);
 [[nodiscard]] AlVal xa_be_x64_count_param_tys(auto params, auto ng, auto nf);
 [[nodiscard]] AlVal xa_be_x64_tramp_catch_barrier_onto(auto c_sym, auto acc);
@@ -448,127 +447,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       n,
       al_cons(al_list(int64_t{96}, int64_t{4}, al_fx_add(int64_t{48}, al_fx_mul(i, int64_t{8})), i), acc)
     );
-  }
-}
-
-/// Accumulate 61-bit fixnum range failures for i64/int/u64/c-ptr leaf-entry C arguments into r11 without
-/// branching per argument; all C argument registers remain intact until the single guard branch completes.
-// local
-[[nodiscard]] AlVal xa_be_x64_tramp_leaf_cnt_i64(auto params, auto n) {
-  if (al_is_null(params)) {
-    return n;
-  } else {
-    const auto fty = xa_be_x64_param_fty(al_head(params));
-    return xa_be_x64_tramp_leaf_cnt_i64(
-      al_tail(params),
-      al_if((al_equal(fty, "i64") || al_equal(fty, "int")), [&]() { return al_fx_add(n, int64_t{1}); }, [&]() { return n; })
-    );
-  }
-}
-
-// local
-[[nodiscard]] AlVal xa_be_x64_tramp_leaf_chk_loop(auto params, auto gi, auto use_bias, auto lslow, auto acc) {
-  if (al_is_null(params)) {
-    return acc;
-  } else {
-    const auto fty = xa_be_x64_param_fty(al_head(params));
-    const auto reg = al_nth(gi, sexp(int64_t{7}, int64_t{6}, int64_t{2}, int64_t{1}, int64_t{8}, int64_t{9}));
-    if (al_truthy(use_bias) && (al_equal(fty, "i64") || al_equal(fty, "int"))) {
-      [[maybe_unused]] const auto _x_th_1 = acc;
-      [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{148}, int64_t{0}, reg, int64_t{10}, int64_t{0}, int64_t{0}), _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{35}, int64_t{0}, int64_t{61}), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{25}, int64_t{11}, int64_t{0}), _x_th_3);
-      return xa_be_x64_tramp_leaf_chk_loop(
-        al_tail(params),
-        al_fx_add(gi, int64_t{1}),
-        use_bias,
-        lslow,
-        _x_th_4
-      );
-    } else if (al_equal(fty, "i64") || al_equal(fty, "int")) {
-      [[maybe_unused]] const auto _x_th_1 = acc;
-      [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{1}, int64_t{0}, reg), _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{34}, int64_t{0}, int64_t{3}), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{36}, int64_t{0}, int64_t{3}), _x_th_3);
-      [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(int64_t{27}, int64_t{0}, reg), _x_th_4);
-      [[maybe_unused]] const auto _x_th_6 = al_cons(al_list(int64_t{25}, int64_t{11}, int64_t{0}), _x_th_5);
-      return xa_be_x64_tramp_leaf_chk_loop(
-        al_tail(params),
-        al_fx_add(gi, int64_t{1}),
-        use_bias,
-        lslow,
-        _x_th_6
-      );
-    } else if (al_equal(fty, "u64") || al_equal(fty, "c-ptr")) {
-      [[maybe_unused]] const auto _x_th_1 = acc;
-      [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{1}, int64_t{0}, reg), _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{35}, int64_t{0}, int64_t{60}), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{25}, int64_t{11}, int64_t{0}), _x_th_3);
-      return xa_be_x64_tramp_leaf_chk_loop(
-        al_tail(params),
-        al_fx_add(gi, int64_t{1}),
-        use_bias,
-        lslow,
-        _x_th_4
-      );
-    } else {
-      return xa_be_x64_tramp_leaf_chk_loop(
-        al_tail(params),
-        al_fx_add(gi, int64_t{1}),
-        use_bias,
-        lslow,
-        acc
-      );
-    }
-  }
-}
-
-[[nodiscard]] AlVal xa_be_x64_tramp_leaf_chk_args(auto params, auto gi, auto lslow, auto acc) {
-  const auto use_bias = ((gi == int64_t{0}) && (xa_be_x64_tramp_leaf_cnt_i64(params, int64_t{0}) >= int64_t{2}));
-  const auto acc0 = al_if(al_truthy(use_bias), [&]() { return al_cons(al_list(int64_t{4}, int64_t{10}, int64_t{1152921504606846976LL}), acc); }, [&]() { return acc; });
-  return xa_be_x64_tramp_leaf_chk_loop(params, gi, use_bias, lslow, acc0);
-}
-
-/// Tag range-checked leaf-entry C scalar arguments in place in the SysV GPRs (rdi..r9) exactly as the general
-/// trampoline marshals them: integers become x << 3 fixnums (i32 sign- and u32 zero-extended from the low 32 bits),
-/// a C _Bool becomes nil/t from its low byte only (r10/r11 scratch).
-[[nodiscard]] AlVal xa_be_x64_tramp_leaf_tag_args(auto params, auto gi, auto acc) {
-  if (al_is_null(params)) {
-    return acc;
-  } else {
-    const auto fty = xa_be_x64_param_fty(al_head(params));
-    const auto reg = al_nth(gi, sexp(int64_t{7}, int64_t{6}, int64_t{2}, int64_t{1}, int64_t{8}, int64_t{9}));
-    if (al_equal(fty, "i64") ||
-      al_equal(fty, "int") ||
-      al_equal(fty, "u64") ||
-      al_equal(fty, "c-ptr")) {
-      return xa_be_x64_tramp_leaf_tag_args(
-        al_tail(params),
-        al_fx_add(gi, int64_t{1}),
-        al_cons(al_list(int64_t{34}, reg, int64_t{3}), acc)
-      );
-    } else if (al_equal(fty, "i32")) {
-      [[maybe_unused]] const auto _x_th_1 = acc;
-      [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{145}, int64_t{32}, reg, reg), _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{34}, reg, int64_t{3}), _x_th_2);
-      return xa_be_x64_tramp_leaf_tag_args(al_tail(params), al_fx_add(gi, int64_t{1}), _x_th_3);
-    } else if (al_equal(fty, "u32")) {
-      [[maybe_unused]] const auto _x_th_1 = acc;
-      [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{56}, reg, reg), _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{34}, reg, int64_t{3}), _x_th_2);
-      return xa_be_x64_tramp_leaf_tag_args(al_tail(params), al_fx_add(gi, int64_t{1}), _x_th_3);
-    } else if (al_equal(fty, "bool")) {
-      [[maybe_unused]] const auto _x_th_1 = acc;
-      [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(int64_t{141}, reg), _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(int64_t{28}, reg, reg), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(int64_t{4}, int64_t{11}, int64_t{7}), _x_th_3);
-      [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(int64_t{16}, int64_t{10}, "rt_val_t"), _x_th_4);
-      [[maybe_unused]] const auto _x_th_6 = al_cons(al_list(int64_t{76}, "ne", int64_t{11}, int64_t{10}), _x_th_5);
-      [[maybe_unused]] const auto _x_th_7 = al_cons(al_list(int64_t{1}, reg, int64_t{11}), _x_th_6);
-      return xa_be_x64_tramp_leaf_tag_args(al_tail(params), al_fx_add(gi, int64_t{1}), _x_th_7);
-    } else {
-      throw std::runtime_error(al_str(al_cat("xa-be-x64-tramp-leaf-tag-args: unsupported type: ", fty)));
-    }
   }
 }
 
@@ -2273,11 +2151,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return al_reverse(a24);
 }
 
-/// Emit Win64 C-ABI export-c / callback trampoline with default zero error sentinel.
-[[nodiscard]] AlVal xa_be_x64_emit_export_c_tramp_win64(auto c_sym, auto alien_fn, auto params, auto ret_ty) {
-  return xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, int64_t{0});
-}
-
 /// Save 15 TC offsets into `[rdi - idx*8]` using `r11` for the shared outlined `__xa_x64_tramp_tc_save` helper.
 // local
 [[nodiscard]] AlVal xa_be_x64_tramp_save_tc_ptr(auto offs, auto idx, auto acc) {
@@ -2445,11 +2318,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return al_cons(al_list(int64_t{0}, l_body), _x_th_6);
 }
 
-/// Self-contained wrapper for `xa-be-x64-tramp-sysv-entry-onto-opt`.
-[[nodiscard]] AlVal xa_be_x64_tramp_sysv_entry_onto(auto c_sym, auto tc_offs, auto base_off, auto tc_r15_p, auto acc) {
-  return xa_be_x64_tramp_sysv_entry_onto_opt(c_sym, tc_offs, base_off, tc_r15_p, nullptr, acc);
-}
-
 /// Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
 /// `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
 /// guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
@@ -2507,20 +2375,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   [[maybe_unused]] const auto _x_th_8 = al_cons(al_list(int64_t{71}, int64_t{70040}, int64_t{11}), _x_th_7);
   [[maybe_unused]] const auto _x_th_9 = al_cons(al_list(int64_t{2}, int64_t{10}, int64_t{5}, outer_off), _x_th_8);
   return al_cons(al_list(int64_t{0}, l_epi_ok), _x_th_9);
-}
-
-/// Self-contained wrapper for `xa-be-x64-tramp-sysv-exit-onto-opt`.
-[[nodiscard]] AlVal xa_be_x64_tramp_sysv_exit_onto(auto c_sym, auto tc_offs, auto base_off, auto outer_off, auto nparams, auto tc_r15_p, auto acc) {
-  return xa_be_x64_tramp_sysv_exit_onto_opt(
-    c_sym,
-    tc_offs,
-    base_off,
-    outer_off,
-    nparams,
-    tc_r15_p,
-    nullptr,
-    acc
-  );
 }
 
 /// Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
@@ -2589,19 +2443,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   [[maybe_unused]] const auto _x_th_8 = al_cons(al_list(int64_t{71}, int64_t{70040}, int64_t{11}), _x_th_7);
   [[maybe_unused]] const auto _x_th_9 = al_cons(al_list(int64_t{2}, int64_t{10}, int64_t{5}, outer_off), _x_th_8);
   return al_cons(al_list(int64_t{0}, l_epi_er), _x_th_9);
-}
-
-/// Self-contained wrapper for `xa-be-x64-tramp-sysv-catch-onto-opt`.
-[[nodiscard]] AlVal xa_be_x64_tramp_sysv_catch_onto(auto c_sym, auto tc_offs, auto base_off, auto outer_off, auto tc_r15_p, auto acc) {
-  return xa_be_x64_tramp_sysv_catch_onto_opt(
-    c_sym,
-    tc_offs,
-    base_off,
-    outer_off,
-    tc_r15_p,
-    nullptr,
-    acc
-  );
 }
 
 /// Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`).
@@ -2815,18 +2656,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     tc_r15_p,
     on_err,
     nullptr
-  );
-}
-
-/// Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with default zero error sentinel.
-[[nodiscard]] AlVal xa_be_x64_emit_export_c_tramp_sysv_v2(auto c_sym, auto alien_fn, auto params, auto ret_ty, auto tc_r15_p) {
-  return xa_be_x64_emit_export_c_tramp_sysv_v2_err(
-    c_sym,
-    alien_fn,
-    params,
-    ret_ty,
-    tc_r15_p,
-    int64_t{0}
   );
 }
 

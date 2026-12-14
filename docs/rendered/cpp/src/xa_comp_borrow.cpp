@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 58 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 57 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -565,17 +565,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return xa_bor_mk_slot(xa_bor_base(rawt));
   } else {
     return nullptr;
-  }
-}
-
-/// True when a uniqueness list holds at least one borrow slot.
-[[nodiscard]] AlVal xa_bor_any_p(auto pu) {
-  if (al_is_null(pu)) {
-    return nullptr;
-  } else if (al_truthy(xa_bor_slot_p(al_head(pu)))) {
-    return true;
-  } else {
-    return xa_bor_any_p(al_tail(pu));
   }
 }
 

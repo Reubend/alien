@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 215 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 206 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -779,9 +779,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return ext_m;
   } else {
     const auto ins = al_vec_ref(iv, i);
-    const auto e1 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, ext_m);
-    const auto e2 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, e1);
-    return xa_air_r9td_mark_ext_iv(iv, al_fx_add(i, int64_t{1}), n, b, db_m, e2);
+    [[maybe_unused]] const auto _x_th_1 = ext_m;
+    [[maybe_unused]] const auto _x_th_2 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, _x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, _x_th_2);
+    return xa_air_r9td_mark_ext_iv(iv, al_fx_add(i, int64_t{1}), n, b, db_m, _x_th_3);
   }
 }
 
@@ -2796,11 +2797,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   return xa_air_r9al_rounds(fns, ptw_m, esc_m, dead2, int64_t{4});
 }
 
-/// Legacy 3-arg wrapper forwarding `nil` `mod-data` for callers without module data payloads.
-[[nodiscard]] AlVal xa_air_opt_r9_prop_arg_len_fns(auto fns, auto ptw_m, auto dead_m) {
-  return xa_air_opt_r9_prop_arg_len_fns_data(fns, ptw_m, dead_m, nullptr);
-}
-
 /// Collect dead uncalled PTW wrapper names, seeding live references from `mod-data`.
 [[nodiscard]] AlVal xa_air_r7m_dead_ptw_map_data(auto fns, auto ptw_m, auto mod_data) {
   if (al_len(ptw_m) == int64_t{0}) {
@@ -2811,11 +2807,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto ref_m = xa_air_r7m_ref_fns(fns, dref);
     return xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, AlMap{});
   }
-}
-
-/// Legacy 2-arg wrapper forwarding `nil` `mod-data`.
-[[nodiscard]] AlVal xa_air_r7m_dead_ptw_map(auto fns, auto ptw_m) {
-  return xa_air_r7m_dead_ptw_map_data(fns, ptw_m, nullptr);
 }
 
 /// Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
@@ -2841,11 +2832,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_air_opt_r10_post_mod_fns(xa_air_opt_r17_ret_param_fns(f2), nullptr),
     mod_data
   );
-}
-
-/// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-[[nodiscard]] AlVal xa_air_opt_r5_post_mod(auto fns) {
-  return xa_air_opt_r5_post_mod_data(fns, nullptr);
 }
 
 /// Map `v -> u` for every `v = (l.fix.word x)` (`tag0`) where `x = (l.shl u 3)` and `u` has `sw-m[u] <= 36`.
@@ -8027,18 +8013,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-[[nodiscard]] AlVal xa_air_opt_r13_nonneg_ne_neg_text(std::string src) {
-  const auto pr = xa_air_parse_str(src);
-  if (al_is_null(al_head(pr))) {
-    throw std::runtime_error(al_str(al_tail(pr)));
-  } else {
-    const auto m = al_tail(pr);
-    const auto f = al_head(xa_air_mod_funcs(m));
-    const auto f1 = xa_air_opt_r13_nonneg_ne_neg_fn(f);
-    return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), al_list(f1), xa_air_mod_attrs(m)));
-  }
-}
-
 // local
 [[nodiscard]] AlVal xa_air_r14du_has_fix_p(auto fs) {
   if (al_is_null(fs)) {
@@ -8774,32 +8748,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Direct AIR-L text harness for R14-2 soundness unit tests.
-[[nodiscard]] AlVal xa_air_opt_r14_dom_untag_text(std::string src) {
-  const auto pr = xa_air_parse_str(src);
-  if (al_is_null(al_head(pr))) {
-    throw std::runtime_error(al_str(al_tail(pr)));
-  } else {
-    const auto m = al_tail(pr);
-    const auto f = al_head(xa_air_mod_funcs(m));
-    const auto f1 = xa_air_opt_r14_dom_untag_fn(f);
-    return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), al_list(f1), xa_air_mod_attrs(m)));
-  }
-}
-
-/// Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests.
-[[nodiscard]] AlVal xa_air_opt_r13_scale_guard_text(std::string src) {
-  const auto pr = xa_air_parse_str(src);
-  if (al_is_null(al_head(pr))) {
-    throw std::runtime_error(al_str(al_tail(pr)));
-  } else {
-    const auto m = al_tail(pr);
-    const auto f = al_head(xa_air_mod_funcs(m));
-    const auto f1 = xa_air_opt_r13_scale_guard_fn(f);
-    return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), al_list(f1), xa_air_mod_attrs(m)));
-  }
-}
-
 [[nodiscard]] AlVal xa_air_opt_r6_post_fn(auto fn) {
   const auto at = xa_air_fn_attrs(fn);
   const auto wasm_p = xa_air_v_has_attr_p(at, "tgt-wasm");
@@ -8832,9 +8780,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   } else {
     const auto wasm_p = xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "tgt-wasm");
     const auto f0 = xa_air_opt_r10_thread_hot_ult_fn(fn);
-    const auto f1 = al_if(al_truthy(wasm_p), [&]() { return f0; }, [&]() { return xa_air_opt_r10_sink_edge_alu_fn(f0); });
-    const auto f2 = xa_air_opt_r13_scale_guard_fn(xa_air_opt_r11_untag_cmp_fn(f1));
-    return xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2));
+    [[maybe_unused]] const auto _x_th_1 = al_if(al_truthy(wasm_p), [&]() { return f0; }, [&]() { return xa_air_opt_r10_sink_edge_alu_fn(f0); });
+    [[maybe_unused]] const auto _x_th_2 = xa_air_opt_r11_untag_cmp_fn(_x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_air_opt_r13_scale_guard_fn(_x_th_2);
+    [[maybe_unused]] const auto _x_th_4 = xa_air_opt_r13_nonneg_ne_neg_fn(_x_th_3);
+    return xa_air_opt_r17_post_mod_fn(_x_th_4);
   }
 }
 
@@ -8858,40 +8808,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     return fn;
   } else {
     return xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, int64_t{16}))));
-  }
-}
-
-/// Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
-// local
-[[nodiscard]] AlVal xa_air_opt_r6_post_fns(auto fns, auto acc) {
-  if (al_is_null(fns)) {
-    return al_reverse(acc);
-  } else {
-    return xa_air_opt_r6_post_fns(al_tail(fns), al_cons(xa_air_opt_r6_post_fn(al_head(fns)), acc));
-  }
-}
-
-/// Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
-[[nodiscard]] AlVal xa_air_opt_r6_post_air_str(auto src) {
-  const auto pr = xa_air_parse_str(src);
-  if (al_truthy(xa_air_err_p(pr))) {
-    return al_cat("ERR:", al_str(al_tail(pr)));
-  } else {
-    const auto m = al_tail(pr);
-    const auto fns1 = xa_air_opt_r6_post_fns(xa_air_mod_funcs(m), nullptr);
-    return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)));
-  }
-}
-
-/// Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
-[[nodiscard]] AlVal xa_air_opt_r10_post_air_str(auto src) {
-  const auto pr = xa_air_parse_str(src);
-  if (al_truthy(xa_air_err_p(pr))) {
-    return al_cat("ERR:", al_str(al_tail(pr)));
-  } else {
-    const auto m = al_tail(pr);
-    const auto fns1 = xa_air_opt_r10_post_mod_fns(xa_air_mod_funcs(m), nullptr);
-    return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)));
   }
 }
 

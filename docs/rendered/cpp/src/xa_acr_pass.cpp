@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 133 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 132 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4055,10 +4055,5 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Normalize symbolic and mixed-opcode fixtures before using the numeric verifier (defaults to GS mode).
 [[nodiscard]] AlVal xa_acr_verify_post_ra_cfg_opts(auto fn_name, auto ir_list, auto jtbl_map) {
   return xa_acr_verify_post_ra_cfg_norm(fn_name, xa_norm_insts(ir_list), jtbl_map, nullptr);
-}
-
-/// Verify post-RA x86-64 machine CFG of one user function using fallback jump-table target discovery.
-[[nodiscard]] AlVal xa_acr_verify_post_ra_cfg(auto fn_name, auto ir_list) {
-  return xa_acr_verify_post_ra_cfg_opts(fn_name, ir_list, nullptr);
 }
 

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 208 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 200 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -557,69 +557,6 @@ def xa_air_opt_gvn_cands_blks_p(blocks, b, nb, seen, hi):
         nseen = xa_air_opt_gvn_cands_insts(insts, 0, al_len(insts), seen, hi)
         return xa_air_opt_gvn_cands_blks_p(blocks, al_wrap((b + 1)), nb, nseen, hi)
 
-# Source blocks are visited once, with all of a source's edges processed together. A duplicate can only be
-# the head of the predecessor list. Do not scan the accumulated fan-in of shared traps and switch targets.
-# local
-def xa_air_opt_gvn_pred_add(s, b: int, m):
-    prev = m.get(s)
-    if al_eq(prev, sym("handler")):
-        return m
-    elif (pairp(prev) and al_num_eq(head(prev), b)):
-        return m
-    else:
-        return map_put(m, s, cons(b, prev))
-
-# Records a source block's blk-ref and sw-arm targets during the single RPO visit to that source.
-# local
-def xa_air_opt_l_spred_args(args, b: int, blkidx, spred_m):
-    if (args is None):
-        return spred_m
-    else:
-        a = head(args)
-        tag = (head(a) if pairp(a) else None)
-        s = (blkidx.get(nth(1, a)) if al_eq(tag, sym("blk-ref")) else ((
-            lambda bref:
-                (blkidx.get(nth(1, bref)) if (pairp(bref) and al_eq(head(bref), sym("blk-ref"))) else None)
-        )(nth(2, a)) if al_eq(tag, sym("sw-arm")) else None))
-        return xa_air_opt_l_spred_args(tail(args), b, blkidx, (spred_m if (s is None) else xa_air_opt_gvn_pred_add(s, b, spred_m)))
-
-# Marks body-level transfers because they do not execute the source block's normal exit.
-def xa_air_opt_gvn_abnormal_args(args, blkidx, preds):
-    if (args is None):
-        return preds
-    else:
-        a = head(args)
-        ref = (nth(2, a) if al_eq(xa_air_v_op_tag(a), sym("sw-arm")) else a)
-        s = (blkidx.get(nth(1, ref)) if al_eq(xa_air_v_op_tag(ref), sym("blk-ref")) else None)
-        return xa_air_opt_gvn_abnormal_args(tail(args), blkidx, (preds if (s is None) else map_put(preds, s, sym("handler"))))
-
-# Marks handler targets so they cannot inherit a source block's normal-exit state.
-# h.case is a body-level dispatch outside the optimizer's normal RPO model; skip GVN for that function.
-def xa_air_opt_gvn_body_preds(insts, i, n, blkidx, preds):
-    if (i >= n):
-        return preds
-    else:
-        ins = al_vec_ref(insts, i)
-        op = xa_air_inst_op(ins)
-        if (al_equal(op, "h.case") or al_eq(op, sym("h.case"))):
-            return None
-        elif (al_equal(op, "h.catch.enter") or al_eq(op, sym("h.catch.enter"))):
-            return xa_air_opt_gvn_body_preds(insts, al_wrap((i + 1)), n, blkidx, xa_air_opt_gvn_abnormal_args(xa_air_inst_args(ins), blkidx, preds))
-        else:
-            return xa_air_opt_gvn_body_preds(insts, al_wrap((i + 1)), n, blkidx, preds)
-
-# Builds predecessor lists from reachable blocks, rejecting unmodelled transfers in the same scan.
-def xa_air_opt_gvn_preds(rpo, blocks, blkidx, preds):
-    if ((preds is None) or (rpo is None)):
-        return preds
-    else:
-        b = head(rpo)
-        blk = al_vec_ref(blocks, b)
-        term = xa_air_blk_term(blk)
-        p1 = (preds if (term is None) else xa_air_opt_l_spred_args(xa_air_term_args(term), b, blkidx, preds))
-        insts = xa_air_blk_insts(blk)
-        return xa_air_opt_gvn_preds(tail(rpo), blocks, blkidx, xa_air_opt_gvn_body_preds(insts, 0, al_len(insts), blkidx, p1))
-
 # Records a value and its guaranteed facts so reuse cannot discard a stronger SSA fact.
 def xa_air_opt_gvn_def(dst, facts):
     return [xa_air_v_dst_name(dst), xa_air_v_dst_type(dst), facts]
@@ -1156,10 +1093,6 @@ def xa_air_opt_gvn_rpo_opt(rpo, blocks: list[Any], pred_m, exit_m, subst, tests,
                     else edits
                 ), (cfg_chg if al_truthy(cfg_chg) else al_bool((not al_eq(nterm, term)))), hi, valtbl, has_hnd, nvctx)
 
-# Compatibility wrapper running GVN RPO walk with handler checks enabled.
-def xa_air_opt_gvn_rpo(rpo, blocks, pred_m, exit_m, subst, tests, edits, cfg_chg, hi, valtbl):
-    return xa_air_opt_gvn_rpo_opt(rpo, blocks, pred_m, exit_m, subst, tests, ({} if al_num_eq(al_len(edits), 0) else xa_air_copy_to_umap(map_keys(edits), edits, {})), cfg_chg, hi, valtbl, True, (None if al_truthy(hi) else [{}, {}, {}, {}]))
-
 # In-place `!map` predecessor-edge builder for `xa-air-opt-gvn-preds-opt`; returns `nil` on `h.case`.
 # local
 # !unique: preds: !map
@@ -1268,12 +1201,6 @@ def xa_air_opt_gvn_opt_aux_v(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_b
 # cfg-changed rpo-pair aux), preserving any RPO rebuilt here when edges did not change.
 def xa_air_opt_gvn_opt_aux(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p):
     return xa_air_opt_gvn_opt_aux_v(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p, al_bool((not al_truthy(hi))))
-
-# Runs availability-driven GVN and branch folding with precomputed has-hnd and scan-body-p;
-# returns (blocks changed cfg-changed rpo-pair) preserving any RPO rebuilt here when edges did not change.
-def xa_air_opt_gvn_opt(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p):
-    r = xa_air_opt_gvn_opt_aux(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p)
-    return [nth(0, r), nth(1, r), nth(2, r), nth(3, r)]
 
 # Jump threading over GVN facts (AIR-H and AIR-L)
 # A join instruction can be bypassed only when it is pure and non-trapping: zero effects, zero op flags (rejecting
@@ -2592,11 +2519,6 @@ def xa_air_opt_gvn_jt_v(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p
 # GVN followed by one jump-threading pass over its dataflow facts; returns (blocks changed cfg-changed rpo-pair).
 def xa_air_opt_gvn_jt(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p):
     return xa_air_opt_gvn_jt_v(blocks, blkidx, rr_opt, hi, valtbl, has_hnd, scan_body_p, al_bool((not al_truthy(hi))))
-
-# Runs availability-driven GVN and branch folding; returns (blocks changed cfg-changed rpo-pair).
-def xa_air_opt_gvn(blocks, blkidx, rr_opt, hi, valtbl):
-    nb = al_len(blocks)
-    return xa_air_opt_gvn_opt(blocks, blkidx, rr_opt, hi, valtbl, (None if (nb <= 1) else xa_air_opt_has_handler_p(blocks, 0, nb)), True)
 
 # Records every incoming blk-ref edge count, and edge arguments only for blocks that declare block parameters.
 # Unified in-place `!map` scan of reachable blocks in RPO collecting incoming edge lists/counts and abnormal/catch info.

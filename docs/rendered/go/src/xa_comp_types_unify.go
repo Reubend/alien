@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3422,17 +3422,6 @@ func xaGtypInvRecheckPush(name any, mode any, as any, bs any, subst any, rem any
 		return alCons(alCons(alSym("xa-gtyp-inv-recheck"), []any{name, mode, as, bs}), rem)
 	} else {
 		return rem
-	}
-}
-
-// Tests whether any type in `ts` dereferences to an unbound unification variable.
-func xaGtypAnyOpenUvP(ts any, subst any) any {
-	if (ts == nil) {
-		return nil
-	} else if alTruthy(xaGtypOpenUvP(xaGtypDeref(alHead(ts), subst))) {
-		return true
-	} else {
-		return xaGtypAnyOpenUvP(alTail(ts), subst)
 	}
 }
 

@@ -3,6 +3,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import testkit :as tk)
 
 ;; Compile this complete AIR-L call graph together so direct-call GC facts can cross functions.
 (def- w5c-air () -> str
@@ -154,7 +155,7 @@ int main(void) {
          (cc (sh/which "cc"))
          (lim (sh/which "timeout")))
     (write-file air (w5c-air))
-    (w5c-run (list "build/alien-compiler" "--call" "xa-be-x64-nogc-fixture-cli" "--" air obj))
+    (w5c-run (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-nogc-fixture-cli" "--" air obj))
     (if (null od)
       (print "[SKIP] frame disassembly: objdump not found")
       (progn

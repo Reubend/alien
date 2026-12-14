@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 164 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 135 fns, 0 structs | 1 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -201,14 +201,6 @@ def xa_obj_sym_size(s):
 def xa_obj_sym_kind(s):
     return head(tail(tail(tail(tail(s)))))
 
-# Return the optional human-readable display name of a symbol definition record, falling back to its internal name.
-def xa_obj_sym_display_name(s):
-    t5 = tail(tail(tail(tail(tail(s)))))
-    if pairp(t5):
-        return head(t5)
-    else:
-        return head(s)
-
 # Map a relocation target label to its object-file symbol name: numeric AIR block labels (catch-return handlers,
 # jump-table arms) become local `.Lxa_blk_<n>` symbols, string labels keep their name.
 def xa_obj_lbl_name(lbl):
@@ -402,13 +394,6 @@ def xa_obj_elf_push_bytes_list(xs, acc):
     else:
         return xa_obj_elf_push_bytes_list(tail(xs), cons((head(xs) & 255), acc))
 
-# Normalize raw section payload (list of byte ints, binary string, or vec) into a reversed byte accumulator.
-def xa_obj_elf_push_vec_loop(v, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        return xa_obj_elf_push_vec_loop(v, al_wrap((i + 1)), n, cons((al_vec_ref(v, i) & 255), acc))
-
 # Return the byte length of a section payload (list, string, or vec).
 def xa_obj_elf_payload_len(p):
     if (p is None):
@@ -421,19 +406,6 @@ def xa_obj_elf_payload_len(p):
         return al_len(p)
     else:
         raise RuntimeError("xa-obj-elf-emit: section payload must be byte list, string, or vec")
-
-# Append a section payload (list, string, or vec) onto reversed byte accumulator.
-def xa_obj_elf_push_payload(p, acc):
-    if (p is None):
-        return acc
-    elif pairp(p):
-        return xa_obj_elf_push_bytes_list(p, acc)
-    elif stringp(p):
-        return xa_obj_elf_push_str_loop(p, 0, al_len(p), acc)
-    elif vecp(p):
-        return xa_obj_elf_push_vec_loop(p, 0, al_len(p), acc)
-    else:
-        raise RuntimeError("xa-obj-elf-emit: unsupported section payload")
 
 # Round n up to a multiple of align (power of two).
 def xa_obj_elf_align(n, align):
@@ -448,17 +420,6 @@ def xa_obj_elf_sec_shndx(sec):
         return 2
     elif (al_eq(sec, sym("bss")) or al_equal(sec, "bss")):
         return 3
-    else:
-        raise RuntimeError(("xa-obj-elf-emit: invalid section " + str(sec)))
-
-# Return byte size of section sec from (text-sz data-sz bss-sz).
-def xa_obj_elf_sec_size(sec, text_sz, data_sz, bss_sz):
-    if (al_eq(sec, sym("text")) or al_equal(sec, "text")):
-        return text_sz
-    elif (al_eq(sec, sym("data")) or al_equal(sec, "data")):
-        return data_sz
-    elif (al_eq(sec, sym("bss")) or al_equal(sec, "bss")):
-        return bss_sz
     else:
         raise RuntimeError(("xa-obj-elf-emit: invalid section " + str(sec)))
 
@@ -507,17 +468,6 @@ def xa_obj_elf_sort_str_runs(runs):
     else:
         return xa_obj_elf_sort_str_runs(xa_obj_elf_merge_str_runs(runs, None))
 
-# Insert string into sorted unique list using xa-str-cmp.
-def xa_obj_elf_insert_sorted(s, xs, acc):
-    if (xs is None):
-        return xa_rev_prepend(acc, [s])
-    elif al_equal(s, head(xs)):
-        return xa_rev_prepend(acc, xs)
-    elif (xa_str_cmp(s, head(xs)) < 0):
-        return xa_rev_prepend(acc, cons(s, xs))
-    else:
-        return xa_obj_elf_insert_sorted(s, tail(xs), cons(head(xs), acc))
-
 # Deduplicate and sort external symbol name strings deterministically in O(N log N) time.
 def xa_obj_elf_sort_unique_strs(xs, acc):
     s = xa_obj_elf_sort_str_runs(xa_obj_elf_singletons(xs, None))
@@ -525,40 +475,6 @@ def xa_obj_elf_sort_unique_strs(xs, acc):
         return s
     else:
         return xa_obj_elf_merge_strs(s, acc, None)
-
-# Build a lookup map of local-defs (name -> sym-rec) and validate section bounds.
-def xa_obj_elf_index_locals(defs, text_sz, data_sz, bss_sz, m):
-    if (defs is None):
-        return m
-    else:
-        d = head(defs)
-        nm = xa_obj_sym_name(d)
-        sec = xa_obj_sym_sec(d)
-        off = xa_obj_sym_off(d)
-        sz = xa_obj_sym_size(d)
-        lim = xa_obj_elf_sec_size(sec, text_sz, data_sz, bss_sz)
-        if ((off < 0) or (off > lim) or (sz < 0) or ((off + sz) > lim)):
-            raise RuntimeError(("xa-obj-elf-emit: local symbol out of section bounds: " + nm))
-        else:
-            return xa_obj_elf_index_locals(tail(defs), text_sz, data_sz, bss_sz, map_put(m, nm, d))
-
-# Validate global-defs for duplicates and section bounds, returning a set map of global names.
-def xa_obj_elf_check_globals(defs, text_sz, data_sz, bss_sz, seen):
-    if (defs is None):
-        return seen
-    else:
-        d = head(defs)
-        nm = xa_obj_sym_name(d)
-        sec = xa_obj_sym_sec(d)
-        off = xa_obj_sym_off(d)
-        sz = xa_obj_sym_size(d)
-        lim = xa_obj_elf_sec_size(sec, text_sz, data_sz, bss_sz)
-        if (nm in seen):
-            raise RuntimeError(("xa-obj-elf-emit: duplicate global symbol: " + nm))
-        elif ((off < 0) or (off > lim) or (sz < 0) or ((off + sz) > lim)):
-            raise RuntimeError(("xa-obj-elf-emit: global symbol out of section bounds: " + nm))
-        else:
-            return xa_obj_elf_check_globals(tail(defs), text_sz, data_sz, bss_sz, map_put(seen, nm, True))
 
 # Scan bytes [i..n) of string `s` to verify no embedded NUL byte appears in an object symbol name.
 # local
@@ -589,128 +505,6 @@ def xa_obj_elf_check_exts(exts, gseen):
     else:
         return xa_obj_elf_check_exts(tail(exts), gseen)
 
-# Intern a symbol name into the .strtab builder state (off-map . (next-off . rev-bytes)).
-def xa_obj_elf_strtab_add(s, st):
-    om = head(st)
-    hit = om.get(s)
-    if (not (hit is None)):
-        return cons(hit, st)
-    else:
-        rest = tail(st)
-        off = head(rest)
-        rbytes = tail(rest)
-        nbytes = xa_obj_elf_push_cstr(s, rbytes)
-        noff = al_wrap((off + al_wrap((al_len(s) + 1))))
-        return cons(off, cons(map_put(om, s, off), cons(noff, nbytes)))
-
-# Intern a symbol name into the chunked .strtab state (off-map next-off blk nblk done).
-def xa_obj_elf_strtab_add_blk(s, st):
-    om = nth(0, st)
-    hit = om.get(s)
-    if (not (hit is None)):
-        return cons(hit, st)
-    else:
-        off = nth(1, st)
-        blk0 = nth(2, st)
-        n0 = nth(3, st)
-        done0 = nth(4, st)
-        flush = al_bool((n0 >= 1024))
-        blk = (None if al_truthy(flush) else blk0)
-        n = (0 if al_truthy(flush) else n0)
-        done = (xa_obj_elf_close_blk(blk0, done0) if al_truthy(flush) else done0)
-        blk1 = cons(bytes_byte(0), cons(s, blk))
-        noff = al_wrap((off + al_wrap((al_len(s) + 1))))
-        return cons(off, [map_put(om, s, off), noff, blk1, al_wrap((n + 2)), done])
-
-# Finalize a chunked .strtab builder state into one flat byte string.
-def xa_obj_elf_strtab_finish(st):
-    return xa_obj_elf_join_done(xa_obj_elf_close_blk(nth(2, st), nth(4, st)))
-
-# Finalize a bounded-block chunk writer state (blk nblk done) into one flat byte string.
-def xa_obj_elf_blk_finish(st):
-    return xa_obj_elf_join_done(xa_obj_elf_close_blk(nth(0, st), nth(2, st)))
-
-# Encode one 24-byte Elf64_Sym entry onto reversed byte accumulator.
-def xa_obj_elf_push_sym(st_name, st_info, st_other, st_shndx, st_value, st_size, acc):
-    __th_1 = acc
-    __th_2 = xa_obj_elf_push_u32(st_name, __th_1)
-    __th_3 = cons((st_info & 255), __th_2)
-    __th_4 = cons((st_other & 255), __th_3)
-    __th_5 = xa_obj_elf_push_u16(st_shndx, __th_4)
-    __th_6 = xa_obj_elf_push_u64(st_value, __th_5)
-    return xa_obj_elf_push_u64(st_size, __th_6)
-
-# Append one 24-byte Elf64_Sym entry onto a bounded-block chunk writer state (blk nblk done).
-def xa_obj_elf_symblk_push(st_name, st_info, st_other, st_shndx, st_value, st_size, sym_st):
-    blk0 = nth(0, sym_st)
-    n0 = nth(1, sym_st)
-    done0 = nth(2, sym_st)
-    flush = al_bool((n0 >= 512))
-    blk = (None if al_truthy(flush) else blk0)
-    n = (0 if al_truthy(flush) else n0)
-    done = (xa_obj_elf_close_blk(blk0, done0) if al_truthy(flush) else done0)
-    w1 = ((st_info & 255) | (al_wrap(((st_other & 255) << 8)) | al_wrap(((st_shndx & 65535) << 16))))
-    blk1 = cons(
-        xa_obj_elf_u64_str(st_size),
-        cons(
-            xa_obj_elf_u64_str(st_value),
-            cons(bytes_u32(w1), cons(bytes_u32((st_name & 4294967295)), blk))
-        )
-    )
-    return [blk1, al_wrap((n + 1)), done]
-
-# Append local or global defined symbols to chunked .symtab and .strtab, returning (sym-st . str-st).
-def xa_obj_elf_emit_def_syms_blk(defs, bind, sym_st, str_st):
-    if (defs is None):
-        return cons(sym_st, str_st)
-    else:
-        d = head(defs)
-        nm = (xa_obj_sym_display_name(d) if al_num_eq(bind, 0) else xa_obj_sym_name(d))
-        shndx = xa_obj_elf_sec_shndx(xa_obj_sym_sec(d))
-        off = xa_obj_sym_off(d)
-        sz = xa_obj_sym_size(d)
-        stt = xa_obj_elf_sym_type(xa_obj_sym_kind(d))
-        info = (al_wrap((bind << 4)) | stt)
-        sr = xa_obj_elf_strtab_add_blk(nm, str_st)
-        nsym = xa_obj_elf_symblk_push(head(sr), info, 0, shndx, off, sz, sym_st)
-        return xa_obj_elf_emit_def_syms_blk(tail(defs), bind, nsym, tail(sr))
-
-# Append undefined external symbols to chunked .symtab and .strtab, recording name -> symtab index.
-def xa_obj_elf_emit_ext_syms_blk(exts, idx, ext_idx_m, sym_st, str_st):
-    if (exts is None):
-        return [ext_idx_m, sym_st, str_st]
-    else:
-        nm = head(exts)
-        sr = xa_obj_elf_strtab_add_blk(nm, str_st)
-        nsym = xa_obj_elf_symblk_push(head(sr), 16, 0, 0, 0, 0, sym_st)
-        return xa_obj_elf_emit_ext_syms_blk(tail(exts), al_wrap((idx + 1)), map_put(ext_idx_m, nm, idx), nsym, tail(sr))
-
-# Append local or global defined symbols to .symtab and .strtab, returning (rev-sym-bytes . strtab-st).
-def xa_obj_elf_emit_def_syms(defs, bind, sym_acc, str_st):
-    if (defs is None):
-        return cons(sym_acc, str_st)
-    else:
-        d = head(defs)
-        nm = (xa_obj_sym_display_name(d) if al_num_eq(bind, 0) else xa_obj_sym_name(d))
-        shndx = xa_obj_elf_sec_shndx(xa_obj_sym_sec(d))
-        off = xa_obj_sym_off(d)
-        sz = xa_obj_sym_size(d)
-        stt = xa_obj_elf_sym_type(xa_obj_sym_kind(d))
-        info = (al_wrap((bind << 4)) | stt)
-        sr = xa_obj_elf_strtab_add(nm, str_st)
-        nsym = xa_obj_elf_push_sym(head(sr), info, 0, shndx, off, sz, sym_acc)
-        return xa_obj_elf_emit_def_syms(tail(defs), bind, nsym, tail(sr))
-
-# Append undefined external symbols to .symtab and .strtab, recording name -> symtab index.
-def xa_obj_elf_emit_ext_syms(exts, idx, ext_idx_m, sym_acc, str_st):
-    if (exts is None):
-        return [ext_idx_m, sym_acc, str_st]
-    else:
-        nm = head(exts)
-        sr = xa_obj_elf_strtab_add(nm, str_st)
-        nsym = xa_obj_elf_push_sym(head(sr), 16, 0, 0, 0, 0, sym_acc)
-        return xa_obj_elf_emit_ext_syms(tail(exts), al_wrap((idx + 1)), map_put(ext_idx_m, nm, idx), nsym, tail(sr))
-
 # Encode one 24-byte Elf64_Rela entry onto reversed byte accumulator.
 def xa_obj_elf_push_rela(r_off, sym_idx, r_type, r_addend, acc):
     r_info = ((sym_idx * 4294967296) + r_type)
@@ -718,24 +512,6 @@ def xa_obj_elf_push_rela(r_off, sym_idx, r_type, r_addend, acc):
     __th_2 = xa_obj_elf_push_u64(r_off, __th_1)
     __th_3 = xa_obj_elf_push_u64(r_info, __th_2)
     return xa_obj_elf_push_u64(r_addend, __th_3)
-
-# Append one 24-byte Elf64_Rela entry onto a bounded-block chunk writer state (blk nblk done).
-def xa_obj_elf_relablk_push(r_off, sym_idx, r_type, r_addend, rela_st):
-    blk0 = nth(0, rela_st)
-    n0 = nth(1, rela_st)
-    done0 = nth(2, rela_st)
-    flush = al_bool((n0 >= 512))
-    blk = (None if al_truthy(flush) else blk0)
-    n = (0 if al_truthy(flush) else n0)
-    done = (xa_obj_elf_close_blk(blk0, done0) if al_truthy(flush) else done0)
-    blk1 = cons(
-        xa_obj_elf_u64_str(r_addend),
-        cons(
-            bytes_u32((sym_idx & 4294967295)),
-            cons(bytes_u32((r_type & 4294967295)), cons(xa_obj_elf_u64_str(r_off), blk))
-        )
-    )
-    return [blk1, al_wrap((n + 1)), done]
 
 # Fail-closed check that addend fits within small PIC signed 32-bit range (±2 GiB).
 def xa_obj_elf_chk_pic_addend(a, ctx):
@@ -805,138 +581,6 @@ def xa_obj_elf_emit_x64_treloc(r, text_sz, local_m, ext_idx_m, acc):
     d = xa_obj_elf_decode_x64_treloc(r, text_sz, local_m, ext_idx_m)
     return xa_obj_elf_push_rela(nth(0, d), nth(1, d), nth(2, d), nth(3, d), acc)
 
-# Validate and resolve one AArch64 .text relocation record into (off sym-idx r-type r-addend).
-def xa_obj_elf_decode_a64_treloc(r, text_sz, local_m, ext_idx_m):
-    off = xa_obj_tr_off(r)
-    kind = xa_obj_tr_kind(r)
-    skind = xa_obj_tr_skind(r)
-    sname = xa_obj_tr_sname(r)
-    addend = xa_obj_tr_addend(r)
-    if ((off < 0) or ((off + 4) > text_sz) or (not al_num_eq((off & 3), 0))):
-        raise RuntimeError(("xa-obj-elf-emit: AArch64 text reloc offset invalid/unaligned: " + str(off)))
-    elif (al_eq(kind, sym("a64-call26")) or
-        al_equal(kind, "a64-call26") or
-        al_eq(kind, sym("a64-jump26")) or
-        al_equal(kind, "a64-jump26")):
-        rtype = (283 if (al_eq(kind, sym("a64-call26")) or al_equal(kind, "a64-call26")) else 282)
-        if (al_eq(skind, sym("ext")) or al_equal(skind, "ext")):
-            sidx = xa_obj_elf_resolve_ext(sname, ext_idx_m)
-            xa_obj_elf_chk_pic_addend(addend, sname)
-            return [off, sidx, rtype, addend]
-        else:
-            lr = xa_obj_elf_resolve_local(skind, sname, local_m)
-            ra = (tail(lr) + addend)
-            xa_obj_elf_chk_pic_addend(ra, sname)
-            return [off, head(lr), rtype, ra]
-    elif (al_eq(kind, sym("a64-adrp")) or
-        al_equal(kind, "a64-adrp") or
-        al_eq(kind, sym("a64-add-lo12")) or
-        al_equal(kind, "a64-add-lo12") or
-        al_eq(kind, sym("a64-ldst64-lo12")) or
-        al_equal(kind, "a64-ldst64-lo12") or
-        al_eq(kind, sym("a64-ldst32-lo12")) or
-        al_equal(kind, "a64-ldst32-lo12") or
-        al_eq(kind, sym("a64-ldst16-lo12")) or
-        al_equal(kind, "a64-ldst16-lo12") or
-        al_eq(kind, sym("a64-ldst8-lo12")) or
-        al_equal(kind, "a64-ldst8-lo12")):
-        lr = xa_obj_elf_resolve_local(skind, sname, local_m)
-        sidx = head(lr)
-        ra = (tail(lr) + addend)
-        rtype = (275 if (al_eq(kind, sym("a64-adrp")) or al_equal(kind, "a64-adrp")) else (277 if (al_eq(kind, sym("a64-add-lo12")) or al_equal(kind, "a64-add-lo12")) else ((
-            raise_err(("xa-obj-elf-emit: misaligned 8B target for a64-ldst64-lo12: " + sname))
-            if (not al_num_eq((ra & 7), 0))
-            else 286
-        ) if (al_eq(kind, sym("a64-ldst64-lo12")) or al_equal(kind, "a64-ldst64-lo12")) else ((
-            raise_err(("xa-obj-elf-emit: misaligned 4B target for a64-ldst32-lo12: " + sname))
-            if (not al_num_eq((ra & 3), 0))
-            else 285
-        ) if (al_eq(kind, sym("a64-ldst32-lo12")) or al_equal(kind, "a64-ldst32-lo12")) else ((
-            raise_err(("xa-obj-elf-emit: misaligned 2B target for a64-ldst16-lo12: " + sname))
-            if (not al_num_eq((ra & 1), 0))
-            else 284
-        ) if (al_eq(kind, sym("a64-ldst16-lo12")) or al_equal(kind, "a64-ldst16-lo12")) else 278)))))
-        xa_obj_elf_chk_pic_addend(ra, sname)
-        return [off, sidx, rtype, ra]
-    else:
-        raise RuntimeError(("xa-obj-elf-emit: unsupported AArch64 text reloc kind: " + str(kind)))
-
-# Encode one AArch64 .text relocation record onto reversed .rela.text byte accumulator.
-def xa_obj_elf_emit_a64_treloc(r, text_sz, local_m, ext_idx_m, acc):
-    d = xa_obj_elf_decode_a64_treloc(r, text_sz, local_m, ext_idx_m)
-    return xa_obj_elf_push_rela(nth(0, d), nth(1, d), nth(2, d), nth(3, d), acc)
-
-# Encode all .text relocations into reversed .rela.text byte list.
-def xa_obj_elf_emit_trelocs(trelocs, is_x64, text_sz, local_m, ext_idx_m, acc):
-    if (trelocs is None):
-        return acc
-    else:
-        nacc = (
-            xa_obj_elf_emit_x64_treloc(head(trelocs), text_sz, local_m, ext_idx_m, acc)
-            if al_truthy(is_x64)
-            else xa_obj_elf_emit_a64_treloc(head(trelocs), text_sz, local_m, ext_idx_m, acc)
-        )
-        return xa_obj_elf_emit_trelocs(tail(trelocs), is_x64, text_sz, local_m, ext_idx_m, nacc)
-
-# Stream all .text relocations into a flat .rela.text byte string in bounded 512-entry blocks.
-def xa_obj_elf_emit_trelocs_str(trelocs, is_x64, text_sz, local_m, ext_idx_m, rela_st):
-    if (trelocs is None):
-        return xa_obj_elf_blk_finish(rela_st)
-    else:
-        d = (
-            xa_obj_elf_decode_x64_treloc(head(trelocs), text_sz, local_m, ext_idx_m)
-            if al_truthy(is_x64)
-            else xa_obj_elf_decode_a64_treloc(head(trelocs), text_sz, local_m, ext_idx_m)
-        )
-        nst = xa_obj_elf_relablk_push(nth(0, d), nth(1, d), nth(2, d), nth(3, d), rela_st)
-        return xa_obj_elf_emit_trelocs_str(tail(trelocs), is_x64, text_sz, local_m, ext_idx_m, nst)
-
-# Encode all .data 64-bit pointer relocations into reversed .rela.data byte list.
-def xa_obj_elf_emit_drelocs(drelocs, rtype, data_sz, local_m, ext_idx_m, acc):
-    if (drelocs is None):
-        return acc
-    else:
-        r = head(drelocs)
-        off = xa_obj_dr_off(r)
-        skind = xa_obj_dr_skind(r)
-        sname = xa_obj_dr_sname(r)
-        addend = xa_obj_dr_addend(r)
-        if ((off < 0) or ((off + 8) > data_sz)):
-            raise RuntimeError(("xa-obj-elf-emit: data reloc offset out of bounds: " + str(off)))
-        else:
-            nacc = (
-                xa_obj_elf_push_rela(off, xa_obj_elf_resolve_ext(sname, ext_idx_m), rtype, addend, acc)
-                if (al_eq(skind, sym("ext")) or al_equal(skind, "ext"))
-                else (
-                    lambda lr:
-                        xa_obj_elf_push_rela(off, head(lr), rtype, (tail(lr) + addend), acc)
-                )(xa_obj_elf_resolve_local(skind, sname, local_m))
-            )
-            return xa_obj_elf_emit_drelocs(tail(drelocs), rtype, data_sz, local_m, ext_idx_m, nacc)
-
-# Stream all .data 64-bit pointer relocations into a flat .rela.data byte string in bounded 512-entry blocks.
-def xa_obj_elf_emit_drelocs_str(drelocs, rtype, data_sz, local_m, ext_idx_m, rela_st):
-    if (drelocs is None):
-        return xa_obj_elf_blk_finish(rela_st)
-    else:
-        r = head(drelocs)
-        off = xa_obj_dr_off(r)
-        skind = xa_obj_dr_skind(r)
-        sname = xa_obj_dr_sname(r)
-        addend = xa_obj_dr_addend(r)
-        if ((off < 0) or ((off + 8) > data_sz)):
-            raise RuntimeError(("xa-obj-elf-emit: data reloc offset out of bounds: " + str(off)))
-        else:
-            nst = (
-                xa_obj_elf_relablk_push(off, xa_obj_elf_resolve_ext(sname, ext_idx_m), rtype, addend, rela_st)
-                if (al_eq(skind, sym("ext")) or al_equal(skind, "ext"))
-                else (
-                    lambda lr:
-                        xa_obj_elf_relablk_push(off, head(lr), rtype, (tail(lr) + addend), rela_st)
-                )(xa_obj_elf_resolve_local(skind, sname, local_m))
-            )
-            return xa_obj_elf_emit_drelocs_str(tail(drelocs), rtype, data_sz, local_m, ext_idx_m, nst)
-
 # Encode the 64-byte Elf64_Ehdr for ET_REL onto reversed byte accumulator.
 def xa_obj_elf_push_ehdr(e_machine, shoff, shnum, shstrndx, acc):
     __th_1 = acc
@@ -991,36 +635,6 @@ def xa_obj_elf_private_lbl_p(nm):
         )
     )
 
-# Filter out local-defs whose internal names are already exported in global-defs, plus private .L* labels,
-# so .symtab has no duplicate LOCAL+GLOBAL entries or trampoline label bloat.
-def xa_obj_elf_filter_locals(defs, gseen, acc):
-    if (defs is None):
-        return reverse(acc)
-    else:
-        d = head(defs)
-        nm = xa_obj_sym_name(d)
-        return xa_obj_elf_filter_locals(tail(defs), gseen, (acc if ((nm in gseen) or al_truthy(xa_obj_elf_private_lbl_p(nm))) else cons(d, acc)))
-
-# True for a `func` symbol in .text that names a code entry (not a `.L*` block or private label).
-def xa_obj_elf_entry_func_p(d):
-    nm = xa_obj_sym_name(d)
-    return (
-        al_bool(al_num_eq(xa_obj_elf_sym_type(xa_obj_sym_kind(d)), 2)) and
-        (
-            al_bool(al_num_eq(xa_obj_elf_sec_shndx(xa_obj_sym_sec(d)), 1)) and
-            (stringp(nm) and al_bool((not ((al_len(nm) >= 1) and al_num_eq(al_at(nm, 0), 46)))))
-        )
-    )
-
-# Offsets of the code-entry `func` symbols of `defs`, prepended to `acc`.
-def xa_obj_elf_func_offs(defs, acc):
-    if (defs is None):
-        return acc
-    elif al_truthy(xa_obj_elf_entry_func_p(head(defs))):
-        return xa_obj_elf_func_offs(tail(defs), cons(xa_obj_sym_off(head(defs)), acc))
-    else:
-        return xa_obj_elf_func_offs(tail(defs), acc)
-
 # Merge two ascending integer lists, dropping duplicates.
 def xa_obj_elf_merge_ints(a, b, acc):
     if (a is None):
@@ -1071,34 +685,6 @@ def xa_obj_elf_next_map(starts, end, m):
         return map_put(m, head(starts), end)
     else:
         return xa_obj_elf_next_map(tail(starts), end, map_put(m, head(starts), head(tail(starts))))
-
-# `defs` with every zero-size code-entry `func` symbol sized up to the next code entry (or the end of .text), the
-# extent its DWARF `DW_AT_high_pc` covers; when `explicit-m` names a symbol, its exact non-padded size wins.
-def xa_obj_elf_size_funcs_ex(defs, nxt, explicit_m, acc):
-    if (defs is None):
-        return reverse(acc)
-    else:
-        d = head(defs)
-        nm = xa_obj_sym_name(d)
-        ex = (explicit_m.get(nm) if ((not (explicit_m is None)) and (nm in explicit_m)) else None)
-        nx = (
-            nxt.get(xa_obj_sym_off(d))
-            if ((ex is None) and al_equal(xa_obj_sym_size(d), 0) and al_truthy(xa_obj_elf_entry_func_p(d)))
-            else None
-        )
-        nsz = (ex if numberp(ex) else ((nx - xa_obj_sym_off(d)) if (numberp(nx) and (nx > xa_obj_sym_off(d))) else None))
-        return xa_obj_elf_size_funcs_ex(tail(defs), nxt, explicit_m, cons(
-            (
-                xa_append_fast([nth(0, d), nth(1, d), nth(2, d), nsz, nth(4, d)], tail(tail(tail(tail(tail(d))))))
-                if numberp(nsz)
-                else d
-            ),
-            acc
-        ))
-
-# Backwards-compatible wrapper sizing zero-size code-entry `func` symbols without an explicit size override map.
-def xa_obj_elf_size_funcs(defs, nxt, acc):
-    return xa_obj_elf_size_funcs_ex(defs, nxt, None, acc)
 
 # True when a symbol/reloc section tag denotes `.bss`.
 # local

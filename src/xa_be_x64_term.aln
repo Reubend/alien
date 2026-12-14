@@ -1156,37 +1156,6 @@
                     0))
                  (t 0))))))))))
 
-;; Check if a block's `br` consumes a single-use flag produced by the immediately preceding cmp/fcmp/ovf/cas op.
-(def xa-be-x64-fusible-br-p (insts ni term use-cnt-m)
-  (if (or (fx<= ni 0) (null term)
-          (let ((top (xa-air-term-op term)))
-            (not (equal (if (stringp top) top (str top)) "br"))))
-    nil
-    (let ((targs (xa-air-term-args term)))
-      (if (or (null targs) (not (eq (xa-air-v-op-tag (car targs)) 'var)))
-        nil
-        (let* ((cname (xa-air-v-op-arg1 (car targs)))
-               (uc (xa-be-x64-use-cnt use-cnt-m cname)))
-          (if (or (null uc) (not (fx= uc 1)))
-            nil
-            (let* ((last-ins (xa-air-v-inst-at insts (fx- ni 1)))
-                   (lop0 (xa-air-inst-op last-ins))
-                   (lop (if (stringp lop0) lop0 (str lop0)))
-                   (ldsts (xa-air-inst-dsts last-ins)))
-              (cond
-                ((or (xa-be-x64-cmp-op-p lop) (equal lop "l.fcmp"))
-                 (and (pairp ldsts) (null (cdr ldsts))
-                      (equal (xa-air-v-dst-name (car ldsts)) cname)))
-                ((or (equal lop "l.add.ovf") (equal lop "l.sub.ovf") (equal lop "l.mul.ovf")
-                     (equal lop "l.add.c") (equal lop "l.sub.c"))
-                 (and (pairp ldsts) (pairp (cdr ldsts))
-                      (equal (xa-air-v-dst-name (nth 1 ldsts)) cname)))
-                ((equal lop "l.cas")
-                 (and (pairp ldsts) (pairp (cdr ldsts))
-                      (equal (xa-air-v-dst-name (nth 1 ldsts)) cname)
-                      (xa-be-x64-cas64-p last-ins)))
-                (t nil)))))))))
-
 ;; Lower a fused `l.and` + `l.eq`/`l.ne 0` + `br` sequence directly into x86-64 `test` and conditional jump.
 (def xa-be-x64-lower-fused-and-br (bid prev-ins last-ins term next-bid air-fn ctx st)
   (let* ((targs (xa-air-term-args term))
@@ -2396,10 +2365,6 @@
         (xa-be-x64-partition-cold-loop (cdr ord) blks cm hot-acc (cons bid cold-acc))
         (xa-be-x64-partition-cold-loop (cdr ord) blks cm (cons bid hot-acc) cold-acc)))))
 
-;; Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-(def xa-be-x64-partition-cold-order (ord blks hot-acc cold-acc)
-  (xa-be-x64-partition-cold-order-ex ord blks nil hot-acc cold-acc))
-
 ;; Reserve one contiguous label range in block order, exactly as advancing xa-cmod-label once per block.
 (def xa-be-x64-reserve-blk-lbls (n cmod)
   (let* ((rest (cdr cmod))
@@ -2742,10 +2707,6 @@
     ((fx= (car (car xs)) 20) (nth 1 (car xs)))
     (t (xa-be-x64-ir-first-pushi (cdr xs)))))
 
-;; Run post-emission x86-64 IR verification with stack guard enforcement enabled.
-(def xa-be-x64-check-ir (x86-ir-list counted-p n-gc-slots)
-  (xa-be-x64-check-ir-opts x86-ir-list counted-p n-gc-slots nil))
-
 ;; True when a 64-bit `[rbp+off]` store is overwritten in straight-line safe code before any read, call, or branch.
 (def- xa-be-x64-up-dead-rbp-st-p (off xs (fuel i64))
   (if (or (null xs) (fx<= fuel 0)) nil
@@ -2996,4 +2957,3 @@
                        ((and (fx< esc-lim 0) (not (xa-be-x64-up-esc-rbp-p ir esc-lim))) esc-lim)
                        (t 0))))
       (xa-be-x64-up-walk ir smin nil nil nil))))
-

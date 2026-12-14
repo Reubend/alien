@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 90 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 
 #include <any>
@@ -1706,36 +1706,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Builds the CFG and runs region verification with optional arena-kill checking.
-[[nodiscard]] AlVal xa_air_v_check_regions_ext(auto fn, auto ordered_vars, auto check_arena_p, auto errs) {
-  const auto blocks = xa_air_fn_blocks(fn);
-  const auto nb = xa_air_v_nblks(blocks);
-  const auto blkidx = xa_air_fn_blkidx(fn);
-  const auto cfg = xa_air_v_build_cfg_loop(
-    blocks,
-    int64_t{0},
-    nb,
-    blkidx,
-    AlMap{},
-    AlMap{},
-    AlMap{},
-    AlMap{},
-    AlMap{}
-  );
-  return xa_air_v_check_regions_cfg(
-    fn,
-    ordered_vars,
-    check_arena_p,
-    al_nth(int64_t{1}, cfg),
-    errs
-  );
-}
-
-/// Runs full catch/arena region and arena-kill verification on a function.
-[[nodiscard]] AlVal xa_air_v_check_regions(auto fn, auto ordered_vars, auto errs) {
-  return xa_air_v_check_regions_ext(fn, ordered_vars, true, errs);
-}
-
 /// Tests whether any var operand in an argument list is present in a taint or tracking map.
 [[nodiscard]] AlVal xa_air_v_args_any_in_map_p(auto args, auto m) {
   if (al_is_null(args)) {
@@ -2180,20 +2150,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Tests whether a block's instruction sequence contains any non-tail call instruction.
-[[nodiscard]] AlVal xa_air_v_blk_has_catch_call_p(auto insts, auto i, auto n) {
-  if (i >= n) {
-    return nullptr;
-  } else {
-    const auto opstr = al_str(xa_air_inst_op(xa_air_v_inst_at(insts, i)));
-    if (al_truthy(xa_air_v_any_call_op_p(opstr))) {
-      return true;
-    } else {
-      return xa_air_v_blk_has_catch_call_p(insts, al_fx_add(i, int64_t{1}), n);
-    }
-  }
-}
-
 /// Forward must-analysis worklist computing provably young entry and exit sets across reachable blocks.
 [[nodiscard]] AlVal xa_air_v_young_df_loop(auto wl, auto in_wl, auto blocks, auto succs_m, auto in_edges_m, auto yin_m, auto yout_m, auto valtbl, auto hptrs, auto fn_map, auto priv_p, auto ordered_vars) {
   if (al_is_null(wl)) {
@@ -2406,137 +2362,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Reports Rule P1 violations when an instruction or terminator reads a raw ptr poisoned by a safepoint.
-[[nodiscard]] AlVal xa_air_v_check_p1_vars(auto vars, auto poisoned, auto emit_p, auto fn_name, auto blk_name, auto src, auto errs) {
-  if (al_is_null(emit_p) || al_is_null(vars)) {
-    return errs;
-  } else {
-    const auto vn = al_head(vars);
-    if (!(al_truthy(xa_sb_has_p(vn, poisoned)))) {
-      return xa_air_v_check_p1_vars(al_tail(vars), poisoned, emit_p, fn_name, blk_name, src, errs);
-    } else {
-      return xa_air_v_check_p1_vars(
-        al_tail(vars),
-        poisoned,
-        emit_p,
-        fn_name,
-        blk_name,
-        src,
-        xa_air_v_push_err(
-          errs,
-          fn_name,
-          blk_name,
-          src,
-          al_cat("Rule P1 violation: ptr ", al_cat(al_str(vn), " used after a safepoint"))
-        )
-      );
-    }
-  }
-}
-
-/// Reports Rule P1 violations when a live heap ptr is passed to a safepointing external or closure call.
-[[nodiscard]] AlVal xa_air_v_check_p1_call_ptrs(auto vars, auto defd, auto emit_p, auto opstr, auto fn_name, auto blk_name, auto src, auto errs) {
-  if (al_is_null(emit_p) || al_is_null(vars)) {
-    return errs;
-  } else {
-    const auto vn = al_head(vars);
-    if (!(al_truthy(xa_sb_has_p(vn, defd)))) {
-      return xa_air_v_check_p1_call_ptrs(
-        al_tail(vars),
-        defd,
-        emit_p,
-        opstr,
-        fn_name,
-        blk_name,
-        src,
-        errs
-      );
-    } else {
-      return xa_air_v_check_p1_call_ptrs(
-        al_tail(vars),
-        defd,
-        emit_p,
-        opstr,
-        fn_name,
-        blk_name,
-        src,
-        xa_air_v_push_err(
-          errs,
-          fn_name,
-          blk_name,
-          src,
-          xa_cat4(
-            "Rule P1 violation: live heap ptr ",
-            al_str(vn),
-            " passed to safepointing ",
-            opstr
-          )
-        )
-      );
-    }
-  }
-}
-
-/// Marks all currently live ptr variables in defd as poisoned upon crossing a GC safepoint.
-[[nodiscard]] AlVal xa_air_v_poison_all(auto keys, auto defd, auto poisoned) {
-  if (al_is_null(keys)) {
-    return poisoned;
-  } else {
-    const auto k = al_head(keys);
-    if (!(al_truthy(xa_sb_has_p(k, defd)))) {
-      return xa_air_v_poison_all(al_tail(keys), defd, poisoned);
-    } else {
-      return xa_air_v_poison_all(al_tail(keys), defd, xa_sb_put(k, true, poisoned));
-    }
-  }
-}
-
-/// Records newly defined ptr-typed instruction destinations into the live defd set.
-[[nodiscard]] AlVal xa_air_v_add_ptr_dsts(auto dsts, auto defd) {
-  if (al_is_null(dsts)) {
-    return defd;
-  } else {
-    const auto d = al_head(dsts);
-    const auto nd = al_if(al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr")), [&]() { return xa_sb_put(xa_air_v_dst_name(d), true, defd); }, [&]() { return defd; });
-    return xa_air_v_add_ptr_dsts(al_tail(dsts), nd);
-  }
-}
-
-/// Propagates safepoint poisoning to ptr destinations derived from already-poisoned operands.
-[[nodiscard]] AlVal xa_air_v_poison_ptr_dsts(auto dsts, auto poisoned) {
-  if (al_is_null(dsts)) {
-    return poisoned;
-  } else {
-    const auto d = al_head(dsts);
-    const auto np = al_if(al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr")), [&]() { return xa_sb_put(xa_air_v_dst_name(d), true, poisoned); }, [&]() { return poisoned; });
-    return xa_air_v_poison_ptr_dsts(al_tail(dsts), np);
-  }
-}
-
-/// Rule P1 pseudo-root standing for every memory word that may hold a stored raw ptr: a safepoint poisons it like a
-/// live SSA ptr, and a ptr reloaded from memory afterwards inherits that poison ("(mem)" is never an AIR SSA name).
-[[nodiscard]] AlVal xa_air_v_p1_mem_key() {
-  return "(mem)";
-}
-
-/// True when a store or atomic writes a live SSA ptr (a member of `defd`) into memory.
-[[nodiscard]] AlVal xa_air_v_p1_stores_ptr_p(auto opstr, auto args, auto defd) {
-  return al_and(
-    xa_air_v_ptr_mem_store_op_p(opstr),
-    [&]() -> AlVal {
-      return [&]() -> AlVal {
-        const auto v = xa_air_v_last_arg(args);
-        return al_and(
-          al_eq(xa_air_v_op_tag(v), al_sym("var")),
-          [&]() -> AlVal {
-            return xa_sb_has_p(xa_air_v_op_arg1(v), defd);
-          }
-        );
-      }();
-    }
-  );
-}
-
 /// True iff every block in vector `blks[i..n)` already holds vector-form instructions.
 // local
 [[nodiscard]] bool xa_air_v_p1_blks_vec_p(auto blks, int64_t i, int64_t n) {
@@ -2657,102 +2482,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
         errs
       );
     }
-  }
-}
-
-/// Transfers live and poisoned ptr status from CFG edge arguments to successor block parameters.
-[[nodiscard]] AlVal xa_air_v_p1_edge_params(auto arg_ops, auto params, auto dout, auto pout, auto dacc, auto pacc) {
-  if (al_is_null(arg_ops) || al_is_null(params)) {
-    return al_cons(dacc, pacc);
-  } else {
-    const auto aop = al_head(arg_ops);
-    const auto pname = xa_air_v_param_name(al_head(params));
-    if (al_eq(xa_air_v_op_tag(aop), al_sym("var"))) {
-      const auto anm = xa_air_v_op_arg1(aop);
-      const auto d2 = al_if((!(al_truthy(xa_sb_has_p(anm, dout)))), [&]() { return dacc; }, [&]() { return xa_sb_put(pname, true, dacc); });
-      const auto p2 = al_if((!(al_truthy(xa_sb_has_p(anm, pout)))), [&]() { return pacc; }, [&]() { return xa_sb_put(pname, true, pacc); });
-      return xa_air_v_p1_edge_params(al_tail(arg_ops), al_tail(params), dout, pout, d2, p2);
-    } else {
-      return xa_air_v_p1_edge_params(al_tail(arg_ops), al_tail(params), dout, pout, dacc, pacc);
-    }
-  }
-}
-
-/// Propagates Rule P1 defd and poisoned sets along outgoing CFG edges, enqueuing successors on growth.
-[[nodiscard]] AlVal xa_air_v_p1_prop_edges(auto edges, auto dout, auto pout, auto blocks, auto din_m, auto pin_m, auto wl, auto in_wl, auto ordered_vars) {
-  if (al_is_null(edges)) {
-    return al_list(din_m, pin_m, wl, in_wl);
-  } else {
-    const auto ed = al_head(edges);
-    const auto tb = al_head(ed);
-    const auto arg_ops = al_nth(int64_t{1}, ed);
-    const auto tblk = xa_air_v_blk_at(blocks, tb);
-    const auto tparams = xa_air_blk_params(tblk);
-    const auto dclean = xa_air_v_set_del_params(tparams, dout);
-    const auto pclean = xa_air_v_set_del_params(tparams, pout);
-    const auto ep = xa_air_v_p1_edge_params(arg_ops, tparams, dout, pout, dclean, pclean);
-    const auto edge_d = al_head(ep);
-    const auto edge_p = al_tail(ep);
-    const auto old_dh = xa_sb_get(tb, din_m);
-    const auto old_ph = xa_sb_get(tb, pin_m);
-    const auto seen_p = (!al_is_null(old_dh));
-    const auto new_d = al_if(al_is_null(seen_p), [&]() { return edge_d; }, [&]() { return xa_air_v_set_union(al_tail(old_dh), edge_d, ordered_vars); });
-    const auto new_p = al_if(al_is_null(seen_p), [&]() { return edge_p; }, [&]() { return xa_air_v_set_union(al_tail(old_ph), edge_p, ordered_vars); });
-    const auto changed = al_or(
-      al_is_null(seen_p),
-      [&]() -> AlVal {
-        return al_or(
-          xa_air_v_set_grew_p(al_tail(old_dh), new_d),
-          [&]() -> AlVal {
-            return xa_air_v_set_grew_p(al_tail(old_ph), new_p);
-          }
-        );
-      }
-    );
-    const auto wp = al_if(al_truthy(changed), [&]() { return xa_air_v_wl_push(tb, wl, in_wl); }, [&]() { return al_cons(wl, in_wl); });
-    return xa_air_v_p1_prop_edges(
-      al_tail(edges),
-      dout,
-      pout,
-      blocks,
-      xa_sb_put(tb, new_d, din_m),
-      xa_sb_put(tb, new_p, pin_m),
-      al_head(wp),
-      al_tail(wp),
-      ordered_vars
-    );
-  }
-}
-
-/// Propagates mid-block catch/call Rule P1 states (with live ptrs poisoned) to handler targets.
-[[nodiscard]] AlVal xa_air_v_p1_prop_handlers(auto hstates, auto blkidx, auto blocks, auto din_m, auto pin_m, auto wl, auto in_wl, auto ordered_vars) {
-  if (al_is_null(hstates)) {
-    return al_list(din_m, pin_m, wl, in_wl);
-  } else {
-    const auto hs = al_head(hstates);
-    const auto raw = al_head(hs);
-    const auto hedges = al_if((al_is_pair(raw) && al_is_pair(al_head(raw)) && al_is_int(al_head(al_head(raw)))), [&]() { return raw; }, [&]() { return xa_air_v_inst_handler_edges_args(raw, blkidx, nullptr); });
-    const auto res = xa_air_v_p1_prop_edges(
-      hedges,
-      al_nth(int64_t{1}, hs),
-      al_nth(int64_t{2}, hs),
-      blocks,
-      din_m,
-      pin_m,
-      wl,
-      in_wl,
-      ordered_vars
-    );
-    return xa_air_v_p1_prop_handlers(
-      al_tail(hstates),
-      blkidx,
-      blocks,
-      al_head(res),
-      al_nth(int64_t{1}, res),
-      al_nth(int64_t{2}, res),
-      al_nth(int64_t{3}, res),
-      ordered_vars
-    );
   }
 }
 
@@ -4004,20 +3733,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Seeds the entry block's Rule P1 live-pointer set with any ptr-typed function or entry-block parameters.
-[[nodiscard]] AlVal xa_air_v_seed_ptr_params(auto params, auto valtbl, auto acc) {
-  if (al_is_null(params)) {
-    return acc;
-  } else {
-    const auto p = al_head(params);
-    const auto nm = xa_air_v_param_name(p);
-    const auto ty = xa_air_v_param_type(p);
-    const auto vty = xa_air_v_val_type(nm, valtbl);
-    const auto nacc = al_if((al_truthy(xa_air_v_type_is_p(ty, "ptr")) || al_truthy(xa_air_v_type_is_p(vty, "ptr"))), [&]() { return xa_sb_put(nm, true, acc); }, [&]() { return acc; });
-    return xa_air_v_seed_ptr_params(al_tail(params), valtbl, nacc);
-  }
-}
-
 /// Runs Rule P1 safepoint checking and/or l.alloc -> init -> l.tag verification as gated by flags.
 [[nodiscard]] AlVal xa_air_v_check_p1_and_alloc_ext(auto fn, auto rpo_num, auto rstack_m, auto data_map, auto fn_map, auto priv_p, auto ordered_vars, auto do_p1, auto do_alloc, auto errs) {
   const auto blocks = xa_air_fn_blocks(fn);
@@ -4058,22 +3773,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       e1
     );
   }
-}
-
-/// Runs both Rule P1 and allocation-lifecycle verification unconditionally on a function.
-[[nodiscard]] AlVal xa_air_v_check_p1_and_alloc(auto fn, auto rpo_num, auto rstack_m, auto fn_map, auto priv_p, auto ordered_vars, auto errs) {
-  return xa_air_v_check_p1_and_alloc_ext(
-    fn,
-    rpo_num,
-    rstack_m,
-    AlMap{},
-    fn_map,
-    priv_p,
-    ordered_vars,
-    true,
-    true,
-    errs
-  );
 }
 
 /// Tests whether an SSA variable or its h.refine root has been consumed by an in-place reuse op.
@@ -4675,14 +4374,5 @@ template <typename C> inline auto al_reverse(const C& xs) {
     fn_name,
     errs
   );
-}
-
-/// Counts root SSA uses and runs full consume-on-reuse verification on a function.
-[[nodiscard]] AlVal xa_air_v_check_consume(auto fn, auto rpo_num, auto rstack_m, auto ordered_vars, auto errs) {
-  const auto blocks = xa_air_fn_blocks(fn);
-  const auto nb = xa_air_v_nblks(blocks);
-  const auto valtbl = xa_air_fn_valtbl(fn);
-  const auto uses_m = xa_air_v_count_fn_uses(blocks, int64_t{0}, nb, valtbl, AlMap{});
-  return xa_air_v_check_consume_uses(fn, rpo_num, rstack_m, ordered_vars, uses_m, errs);
 }
 

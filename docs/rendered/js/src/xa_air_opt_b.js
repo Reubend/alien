@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 199 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4186,60 +4186,6 @@ function xaAirLInlCands(fns, cnts, acc) {
   }
 }
 
-/** True when every block in `fn` contains only call-free, write-free, alloc-free AIR-L instructions (for `pwf` `ro-m`). */
-function xaAirLFnRoLeafP(fn) {
-  const blks = xaAirFnBlocks(fn);
-  return (al_equal(xaAirFnCaps(fn), 0n) ? xaAirLRoBlksP(blks, 0n, al_len(blks)) : null);
-}
-
-/** Verify all instructions in `blocks[b..nb)` are call-free and write/alloc/move/hp/sync-free. */
-// local
-/** @param {readonly unknown[]} blocks @param {bigint} b @param {bigint} nb */
-function xaAirLRoBlksP(blocks, b, nb) {
-  if ((b >= nb)) {
-    return true;
-  } else {
-    const blk = al_vec_ref(blocks, b);
-    const insts = xaAirBlkInsts(blk);
-    const tm = xaAirBlkTerm(blk);
-    const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
-    if (((!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))) &&
-      (al_equal(top, "jump") ||
-        al_equal(top, "br") ||
-        al_equal(top, "switch") ||
-        al_equal(top, "trap") ||
-        al_equal(top, "ret") ||
-        al_equal(top, "ret.u") ||
-        al_equal(top, "unreachable")) &&
-      al_truthy(xaAirLRoInstsP(insts, 0n, al_len(insts))))) {
-      return xaAirLRoBlksP(blocks, al_wrap((b + 1n)), nb);
-    } else {
-      return null;
-    }
-  }
-}
-
-/** Verify all instructions in `insts[i..n)` are call-free and write/alloc/move/hp/sync-free. */
-// local
-/** @param {readonly unknown[]} insts @param {bigint} i @param {bigint} n */
-function xaAirLRoInstsP(insts, i, n) {
-  if ((i >= n)) {
-    return true;
-  } else {
-    const ins = al_vec_ref(insts, i);
-    const op = al_str(xaAirInstOp(ins));
-    const info = xaAirOpInfo(op);
-    if (((!(info === null)) &&
-      (!al_truthy(xaAirVAnyCallOpP(op))) &&
-      ((nth(4n, info) & 158n) === 0n) &&
-      ((nth(5n, info) & 193n) === 0n))) {
-      return xaAirLRoInstsP(insts, al_wrap((i + 1n)), n);
-    } else {
-      return null;
-    }
-  }
-}
-
 /** Inline single-caller pure read-only AIR-L leaf loops into `-O2` callers right before PWF. */
 function xaAirOptLInlineRoLoopFns(fns) {
   const cnts = xaAirOptLlCntFns(fns, new Map());
@@ -4836,48 +4782,6 @@ function xaAirOptSfOpP(op) {
       (al_equal(op, "l.xor") || (al_equal(op, "l.add") || al_equal(op, "l.sub")))
     )
   );
-}
-
-/** Selective single-block pre-scan: true only when some `l.shl _ (i 1..62)` dst is consumed by a factorable op in the same block. */
-// local
-/** @param {readonly unknown[]} insts @param {bigint} i @param {bigint} n @returns {boolean} */
-function xaAirOptSfScanInsts(insts, i, n, shlSet) {
-  if ((i >= n)) {
-    return null;
-  } else {
-    const ins = al_vec_ref(insts, i);
-    const op = xaAirOptLicmOpstr(xaAirInstOp(ins));
-    const dsts = xaAirInstDsts(ins);
-    const args = xaAirInstArgs(ins);
-    const hasShl = al_bool((!(shlSet === null)));
-    if ((al_equal(op, "l.shl") &&
-      pairp(dsts) &&
-      (tail(dsts) === null) &&
-      (xaAirInstAttrs(ins) === null) &&
-      (xaAirInstFacts(ins) === null) &&
-      pairp(args) &&
-      pairp(tail(args)) &&
-      al_eq(xaAirVOpTag(nth(0n, args)), sym("var")) &&
-      al_eq(xaAirVOpTag(nth(1n, args)), sym("imm-i")) &&
-      al_truthy((() => {
-        const k = xaAirVOpArg1(nth(1n, args));
-        return (numberp(k) && (al_bool((!f64p(k))) && (al_bool((k >= 1n)) && al_bool((k <= 62n)))));
-      })()))) {
-      return xaAirOptSfScanInsts(insts, al_wrap((i + 1n)), n, mapPut((al_truthy(hasShl) ? shlSet : new Map()), xaAirVDstName(head(dsts)), true));
-    } else if ((al_truthy(hasShl) &&
-      pairp(args) &&
-      pairp(tail(args)) &&
-      (al_truthy(xaAirOptSfOpP(op)) ||
-        al_equal(op, "l.sar") ||
-        al_equal(op, "l.eq") ||
-        al_equal(op, "l.ne")) &&
-      ((al_eq(xaAirVOpTag(nth(0n, args)), sym("var")) && shlSet.has(xaAirVOpArg1(nth(0n, args)))) ||
-        (al_eq(xaAirVOpTag(nth(1n, args)), sym("var")) && shlSet.has(xaAirVOpArg1(nth(1n, args))))))) {
-      return true;
-    } else {
-      return xaAirOptSfScanInsts(insts, al_wrap((i + 1n)), n, shlSet);
-    }
-  }
 }
 
 /** Returns true when any block in `blocks[b..nb)` has an `l.shl` instruction (cross-block factoring candidate). */

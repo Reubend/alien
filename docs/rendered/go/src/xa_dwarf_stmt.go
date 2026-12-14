@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 125 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 123 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1617,12 +1617,6 @@ func xaDwsMatchIrEx(xs any, dm any, vm any, a64 any, seq any, acc any, lastDef a
 	}
 }
 
-// Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-func xaDwsMatchIr(xs any, dm any, vm any, a64 any, seq any, acc any, lastDef any) any {
-	r := xaDwsMatchIrEx(xs, dm, vm, a64, seq, acc, lastDef)
-	return alCons(nth(0, r), nth(1, r))
-}
-
 // Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
 func xaDwsA64DstReg(ins any) any {
 	if ((!pairp(ins)) || (!pairp(alTail(ins))) || (!(numberp(nth(1, ins))))) {
@@ -1958,11 +1952,6 @@ func xaDwsRecoverFused(pairs any, remDm any, vm any, lastDef any, rlocs any, a64
 			return xaDwsA64FusedWalk(pairs, byReg, nil, 0, a64, lastDef)
 		}
 	}
-}
-
-// Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
-func xaDwsA64RecoverFused(pairs any, remDm any, vm any, lastDef any) any {
-	return xaDwsRecoverFused(pairs, remDm, vm, lastDef, nil, true)
 }
 
 // Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).

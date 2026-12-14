@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 224 fns, 0 structs | 21 effectful]
+// [Alien pure view (js) | 221 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3474,30 +3474,6 @@ function xaUmacIsPrunableCandP(f, cmap, dups) {
   );
 }
 
-/** Collect only symbols present in `cmap` from an AST worklist without allocating a full-program symbol list. */
-function xaUmacAllSymsInLoop(stk, cmap, out) {
-  if ((stk === null)) {
-    return out;
-  } else {
-    const e = head(stk);
-    const rem = tail(stk);
-    if (symbolp(e)) {
-      const s = stringDowncase(al_str(e));
-      if (al_truthy(xaSbHasP(s, cmap))) {
-        return xaUmacAllSymsInLoop(rem, cmap, cons(s, out));
-      } else {
-        return xaUmacAllSymsInLoop(rem, cmap, out);
-      }
-    } else if (pairp(e)) {
-      return xaUmacAllSymsInLoop(cons(head(e), cons(tail(e), rem)), cmap, out);
-    } else if (vecp(e)) {
-      return xaUmacAllSymsInLoop(xaUmacPushVec(e, 0n, al_len(e), rem), cmap, out);
-    } else {
-      return xaUmacAllSymsInLoop(rem, cmap, out);
-    }
-  }
-}
-
 /** Seed liveness pruning with candidate symbols referenced anywhere outside prunable private macro helpers. */
 function xaUmacCollectNoncandSyms(forms, cmap, dups, acc) {
   if ((forms === null)) {
@@ -4483,11 +4459,6 @@ function xaUmacPlanPassIf(forms, allowPre, ifm) {
   }
 }
 
-/** Plan one macro-expansion wave with no sibling interface metadata. */
-function xaUmacPlanPassIn(forms, allowPre) {
-  return xaUmacPlanPassIf(forms, allowPre, null);
-}
-
 /** Plan a standard macro-expansion wave with `__xam_p*` placeholder names disallowed. */
 function xaUmacPlanPass(forms) {
   return xaUmacPlanPassIf(forms, null, null);
@@ -4678,12 +4649,6 @@ function xaUmacRunPassTryMpm(forms, startId, passNum, hset, left, seenAll, impUn
 /** @caps (!try !jit) */
 function xaUmacRunPassTryCore(forms, startId, passNum, hset, left, seenAll, impUnqual) {
   return xaUmacRunPassTryMpm(forms, startId, passNum, hset, left, seenAll, impUnqual, null);
-}
-
-/** Exception-safe (`xa-try`) variant of `xa-umac-run-pass-h` used by the compiler daemon so bad macros never crash the server. */
-/** @caps (!try !jit) */
-function xaUmacRunPassTryH(forms, startId, passNum, hset, left) {
-  return xaUmacRunPassTryCore(forms, startId, passNum, hset, left, null, null);
 }
 
 /**

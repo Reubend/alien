@@ -1231,10 +1231,6 @@
 (def xa-rex-w1 ((rhi i64) (bhi i64)) -> i64
   (fxor 72 (fxor (fxshl rhi 2) bhi)))
 
-;; Encodes an x86-64 REX prefix byte with configurable `W`, `R`, and `B` bits and `X=0`.
-(def xa-rex-rb ((w i64) (rhi i64) (bhi i64)) -> i64
-  (fxor (fxor 64 (fxshl w 3)) (fxor (fxshl rhi 2) bhi)))
-
 ;; Encodes a 64-bit REX.W (`0x48`) prefix byte with only the `B` register-extension bit set.
 (def xa-rex-b ((bhi i64)) -> i64 (fxor 72 bhi))
 
@@ -1785,7 +1781,6 @@
                  acc
                  (cons ins acc)))
                (else (cons ins acc))))
-
 
 ;; Primary O2 streaming peephole emitter adding label branch-fallthrough elimination, base forwarding, and lea folding.
 ;; EFLAGS-visible rewrites (zero-imm ALU elision, add/sub/shl/sar folds) lazily inspect `rem` for a flag-killing next instruction.

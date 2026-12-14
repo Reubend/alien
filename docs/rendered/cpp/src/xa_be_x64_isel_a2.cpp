@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 75 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3137,21 +3137,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto st6 = al_if((tot > int64_t{0}), [&]() { return xa_be_x64_emit(al_list(int64_t{11}, int64_t{4}, tot), st5); }, [&]() { return st5; });
     return xa_be_x64_emit_recv_c_ret(dsts, loc_map, vmap, fr, st6);
   }
-}
-
-/// Lower call.ext.raw: pure SysV C-ABI call with zero gs:, hp/hl, or TC[70056] access.
-[[nodiscard]] AlVal xa_be_x64_emit_call_ext_raw(auto dsts, auto args, auto loc_map, auto vmap, auto fr, auto valtbl, auto data_map, auto st) {
-  return xa_be_x64_emit_call_ext_raw_td(
-    dsts,
-    args,
-    loc_map,
-    vmap,
-    fr,
-    valtbl,
-    data_map,
-    nullptr,
-    st
-  );
 }
 
 /// Emit pre-call host gs: swap for SysV call.ext (saving Alien TC at [rsp+fp-off+16] and skipping when host gs is 0

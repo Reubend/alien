@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 74 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 72 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -428,16 +428,6 @@ func xaSymMonoCompatP(t1 any, t2 any) any {
 	)
 }
 
-// Runtime kind a singleton descriptor behaves as, so predicate narrowing and union partitioning keep
-// treating `'get` as a `sym` (`nil` for every other type code).
-func xaSymKind(m any) any {
-	if alTruthy(xaSymLitP(m)) {
-		return "sym"
-	} else {
-		return nil
-	}
-}
-
 // Tests whether a string already occurs in a plain list of strings.
 func xaSymStrMemberP(s any, xs any) any {
 	if (xs == nil) {
@@ -662,15 +652,6 @@ func xaSymGuardAst(vsym any, nm any) any {
 		alSym("and"),
 		[]any{alSym("__xa_b_symbolp"), vsym},
 		[]any{alSym("__xa_b_eq"), vsym, []any{alSym("quote"), alSym(nm)}},
-	}
-}
-
-// Guard predicate for a normalized type code when (and only when) it is a singleton symbol descriptor.
-func xaSymGuardFor(vsym any, pt any) any {
-	if alTruthy(xaSymLitP(pt)) {
-		return xaSymGuardAst(vsym, xaSymLitName(pt))
-	} else {
-		return nil
 	}
 }
 

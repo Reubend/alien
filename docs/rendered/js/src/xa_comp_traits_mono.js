@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 228 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2683,30 +2683,6 @@ function xaMacSeedStructMeta(f, stbl) {
   const st1 = xaAvlPut(("__typ_decl:" + nstr), [null, ntparams, tparams], stbl);
   const st2 = ((rk === null) ? st1 : xaAvlPut(("__struct_raw:" + nstr), rk, st1));
   return xaAvlPut(nstr, cons(stringToSymbol(("__struct_" + nstr)), nf), st2);
-}
-
-/**
- * Seeds the macro table with a sibling module's `__xa_data_meta` ADT tags and variants for separate `.xao` compilation,
- * failing closed when a different type already owns the same tag base (two units must never share a discriminant range).
- */
-function xaMacSeedDataMeta(f, stbl) {
-  const tname = nth(1n, f);
-  const base = nth(2n, f);
-  const owner = xaAvlGet(("__data_base:" + al_str(base)), stbl);
-  const _bchk = (
-    ((owner === null) || al_equal(tail(owner), tname))
-      ? true
-      : (() => { throw new Error(("Data error: ADT tag base " + (al_str(base) + (" is shared by " + (tail(owner) + (" and " + tname)))))); })()
-  );
-  const vmeta = nth(3n, f);
-  const ntparams = ((pairp(tail(tail(tail(tail(f))))) && numberp(nth(4n, f))) ? nth(4n, f) : 0n);
-  const tparams = (pairp(tail(tail(tail(tail(tail(f)))))) ? nth(5n, f) : null);
-  const rawvars = (pairp(tail(tail(tail(tail(tail(tail(f))))))) ? nth(6n, f) : null);
-  const __th_1 = stbl;
-  const __th_2 = xaAvlPut(("__data_base:" + al_str(base)), tname, __th_1);
-  const __th_3 = xaAvlPut(("__data_type:" + tname), [tname, base, vmeta, ntparams, tparams, rawvars], __th_2);
-  const __th_4 = xaAvlPut(("__typ_decl:" + tname), [true, ntparams, tparams], __th_3);
-  return xaMacDataPutVars(vmeta, tname, base, vmeta, __th_4);
 }
 
 /** Extracts the generic type-parameter list from either `__xa_struct_meta` or `__xa_data_meta`. */

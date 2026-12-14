@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 103 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 102 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -5419,85 +5419,5 @@ function xaBeWasmScfgEmitInlif2(blks, bi, il, fx_2, mc, acc) {
     );
     return cons(xaObjWasmEnd(head(rb1)), tail(rb1));
   }
-}
-
-/** Unit self-test for Wave-2 Wasm32 passes (positive + hostile-negative: relocal, hoist, wrap-ext, eqz, pairs, sink2). */
-function xaBeWasmWave2Selftest() {
-  const rfFwd = [
-    3n,
-    64n,
-    [sym("loc"), 32n, 2n],
-    [sym("loc"), 33n, 2n],
-    11n,
-    [sym("loc"), 32n, 1n],
-    [sym("loc"), 33n, 1n],
-    11n
-  ];
-  const rf = xaBeWasmRelocalFreq(reverse(rfFwd), 1n, [126n, 126n]);
-  const hsOk = xaBeWasmHoistBlkSuf([2n, 64n, 32n, 0n, 4n, 64n, 32n, 1n, 33n, 5n, 12n, 1n, 11n, 32n, 1n, 33n, 5n, 11n, 11n]);
-  const hsNeg = xaBeWasmHoistBlkSuf([2n, 64n, 32n, 0n, 13n, 0n, 32n, 1n, 33n, 5n, 11n, 11n]);
-  const weOk = xaBeWasmPeepWrapExt([172n, 11n], null);
-  const weDef = xaBeWasmPeepWrapExt([172n, 167n, 11n], null);
-  const eqOk = xaBeWasmPcpEqz([13n, 0n, 12n, 1n, 11n], [0n, 0n], null);
-  const eqNv = xaBeWasmPcpEqz([13n, 0n, 12n, 1n, 11n], [2n, 0n], null);
-  const sm = mapPut(mapPut(mapPut(mapPut(mapPut(mapPut(new Map(), 100n, [sym("rpair"), 101n, 105n, -1n, -1n]), 101n, cons(sym("rslot"), 1n)), 102n, [sym("wpair"), 103n, 106n, -1n, -1n]), 103n, cons(sym("wslot"), 1n)), sym("r01"), 105n), sym("w01"), 106n);
-  const rpOk = xaBeWasmPeepRslotPair([sym("rpair"), 101n, 105n, -1n, -1n], [33n, 5n, 16n, 101n, 33n, 6n, 11n], null);
-  const rpAl = xaBeWasmPeepRslotPair([sym("rpair"), 101n, 105n, -1n, -1n], [33n, 5n, 16n, 101n, 33n, 5n, 11n], null);
-  const wpOk = xaBeWasmPeepWslotPair([sym("wpair"), 103n, 106n, -1n, -1n], [32n, 6n, 16n, 103n, 11n], null);
-  const gc = mapPut(new Map(), 5n, 1n);
-  const s2Ok = xaBeWasmPcpSink2([[sym("loc"), 32n, 1n]], [[sym("loc"), 33n, 5n], [sym("loc"), 32n, 2n], [sym("loc"), 32n, 3n], [sym("loc"), 32n, 5n], 11n], 1n, gc, sm, null);
-  const s2Al = xaBeWasmPcpSink2([[sym("loc"), 32n, 1n]], [[sym("loc"), 33n, 5n], [sym("loc"), 32n, 5n], [sym("loc"), 32n, 3n], [sym("loc"), 32n, 5n], 11n], 1n, gc, sm, null);
-  return (
-    al_equal((tail(rf).get(2n) ?? null), 1n) &&
-    (
-      al_equal((tail(rf).get(1n) ?? null), 2n) &&
-      (
-        al_equal(hsOk, [2n, 64n, 32n, 0n, 4n, 64n, 12n, 1n, 11n, 11n, 32n, 1n, 33n, 5n, 11n]) &&
-        (
-          al_equal(hsNeg, [2n, 64n, 32n, 0n, 13n, 0n, 32n, 1n, 33n, 5n, 11n, 11n]) &&
-          (
-            al_bool((!(weOk === null))) &&
-            (
-              al_equal(nth(2n, weOk), [196n]) &&
-              (
-                al_bool((weDef === null)) &&
-                (
-                  al_bool((!(eqOk === null))) &&
-                  (
-                    al_equal(reverse(tail(eqOk)), [13n, 1n, 12n, 0n]) &&
-                    (
-                      al_bool((eqNv === null)) &&
-                      (
-                        al_bool((!(rpOk === null))) &&
-                        (
-                          al_equal(reverse(tail(rpOk)), [16n, 105n, 33n, 6n, 33n, 5n]) &&
-                          (
-                            al_bool((rpAl === null)) &&
-                            (
-                              al_bool((!(wpOk === null))) &&
-                              (
-                                al_equal(reverse(tail(wpOk)), [32n, 6n, 16n, 106n]) &&
-                                (
-                                  al_bool((!(s2Ok === null))) &&
-                                  (
-                                    al_equal(reverse(tail(s2Ok)), [[sym("loc"), 32n, 2n], [sym("loc"), 32n, 3n], [sym("loc"), 32n, 1n]]) &&
-                                    al_bool((s2Al === null))
-                                  )
-                                )
-                              )
-                            )
-                          )
-                        )
-                      )
-                    )
-                  )
-                )
-              )
-            )
-          )
-        )
-      )
-    )
-  );
 }
 

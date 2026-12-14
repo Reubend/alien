@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 191 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -756,55 +756,6 @@ function xaAirOptLSlSeedParamFix(ps, gpM) {
 // local
 function xaAirOptLSlParamsFixOnlyP(ps) {
   return al_bool((!(al_eq(xaAirOptLSlSeedParamFix(ps, new Map()), sym("reject")))));
-}
-
-/** Collect `l.fix.word` and fixnum `h.const` definitions across `insts[i..n-1]` into `gp`. */
-// local
-function xaAirOptLSlFixInsts(insts, i, n, gp) {
-  if ((i >= n)) {
-    return gp;
-  } else {
-    const ins = al_vec_ref(insts, i);
-    const op0 = xaAirInstOp(ins);
-    const op = (stringp(op0) ? op0 : al_str(op0));
-    const dsts = xaAirInstDsts(ins);
-    const args = xaAirInstArgs(ins);
-    const d0 = ((pairp(dsts) && (tail(dsts) === null)) ? head(dsts) : null);
-    const dnm = ((d0 === null) ? null : xaAirVDstName(d0));
-    const isFx = (
-      stringp(dnm)
-        ? (
-          al_equal(op, "l.fix.word")
-            ? true
-            : (
-              al_equal(op, "h.const")
-                ? (
-                  pairp(args)
-                    ? (
-                      al_eq(xaAirVOpTag(head(args)), sym("imm-i"))
-                        ? (numberp(xaAirVOpArg1(head(args))) ? xaAirLFixnumFits(xaAirVOpArg1(head(args))) : null)
-                        : null
-                    )
-                    : null
-                )
-                : null
-            )
-        )
-        : null
-    );
-    return xaAirOptLSlFixInsts(insts, al_wrap((i + 1n)), n, (al_truthy(isFx) ? mapPut(gp, dnm, true) : gp));
-  }
-}
-
-/** Collect `l.fix.word` and fixnum `h.const` definitions across `blks[b..nb-1]` into `gp`. */
-// local
-function xaAirOptLSlFixBlks(blks, b, nb, gp) {
-  if ((b >= nb)) {
-    return gp;
-  } else {
-    const insts = xaAirBlkInsts(al_vec_ref(blks, b));
-    return xaAirOptLSlFixBlks(blks, al_wrap((b + 1n)), nb, xaAirOptLSlFixInsts(insts, 0n, al_len(insts), gp));
-  }
 }
 
 /** Candidate descriptor `(list fn body-blk gp-m bits-insts)` for a straight-line pure helper, or nil. */

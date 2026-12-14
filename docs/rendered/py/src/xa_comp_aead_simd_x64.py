@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 342 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 340 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -182,10 +182,6 @@ def xa_simd_zbcast(acc, z, base, disp):
 # local
 def xa_simd_zbcastd(acc, z, base, disp):
     return xa_simd_evm(acc, 2, 1, 2, 0, 0, 88, z, base, disp, 4, -1)
-
-# local
-def xa_simd_zbcastq(acc, z, base, disp):
-    return xa_simd_evm(acc, 2, 1, 2, 1, 0, 89, z, base, disp, 8, -1)
 
 # local
 def xa_simd_zbcastqr(acc, z, x):
@@ -437,16 +433,6 @@ def xa_simd_rorx(acc, dst, src, imm):
         240,
         xa_simd_modrm(dst, src),
         imm
-    ])
-
-# local
-def xa_simd_andn(acc, dst, a, b):
-    return xa_simd_emit(acc, [
-        196,
-        ((0 if (dst >= 8) else 128) + 64 + (0 if (b >= 8) else 32) + 2),
-        (128 + ((15 - a) * 8)),
-        242,
-        xa_simd_modrm(dst, b)
     ])
 
 # local

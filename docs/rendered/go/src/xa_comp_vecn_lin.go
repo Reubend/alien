@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 120 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 119 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -312,11 +312,6 @@ func xaVlinAdd(a any, b any) any {
 // Computes a bounded affine difference for inference and entailment.
 func xaVlinSub(a any, b any) any {
 	return xaVlinWorkSlot(xaVlinWorkAdd(xaVlinParts(a), xaVlinWorkScale(xaVlinParts(b), -1)))
-}
-
-// Computes a bounded affine multiple for length inference.
-func xaVlinScale(a any, k any) any {
-	return xaVlinWorkSlot(xaVlinWorkScale(xaVlinParts(a), k))
 }
 
 // C7 keeps budget failures identical across the parser and canonicalizer.

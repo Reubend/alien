@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 180 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -714,11 +714,6 @@ func xaNtCarrierP(f any) any {
 	return (!(xaNtCarrierSpec(f) == nil))
 }
 
-// The base type inside a carrier's marker.
-func xaNtCarrierBase(f any) any {
-	return nth(1, nth(1, xaNtCarrierSpec(f)))
-}
-
 // Validates a carrier's base and field name like the declaration it stands for (its header may be
 // module-qualified by now); returns it.
 func xaNtChkCarrier(f any) any {
@@ -1354,11 +1349,6 @@ func xaNtCodeName(c any) any {
 // Representation class letter of a nominal code.
 func xaNtCodeCls(c any) any {
 	return alSub(c, (alLen(c) - 1), alLen(c))
-}
-
-// Internal raw type heads of Wave-T21 Pillar A, validated by their arguments.
-func xaNtInternalTypeHeadP(hs any) any {
-	return xaStrIn(hs, "__xa_ntbase", "__xa_ntu", "__xa_ntb")
 }
 
 // True for the two internal casts.

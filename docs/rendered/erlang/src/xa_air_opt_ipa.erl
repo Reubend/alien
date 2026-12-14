@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 228 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 222 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_ipa_loop_opt_p/1, xa_air_ipa_has_handler_p/3, xa_air_ipa_callee_ok_p/2, xa_air_ipa_call_ok_p/2, xa_air_ipa_origin_name/1, xa_air_ipa_strip_clone_attrs/2, xa_air_ipa_twin_attrs/1, xa_air_ipa_clone_attrs/3, xa_air_ipa_drop_bmask/2, xa_air_ipa_fresh_name/3, xa_air_ipa_val_caps_ok_p/2, xa_air_ipa_ops_all_val_p/2, xa_air_ipa_ops_ref_p/2, xa_air_ipa_ops_ref_except_p/4, xa_air_ipa_repeat/3, xa_air_ipa_get_cnt/2, xa_air_ipa_clo_origin/3, xa_air_ipa_add_inc_ops/2, xa_air_ipa_collect_inc/4, xa_air_ipa_edges_all_in_p/3, xa_air_ipa_seed_bp/5, xa_air_ipa_seed_blks/5, xa_air_ipa_prune_bp/5, xa_air_ipa_alias_gfp/4, xa_air_ipa_hof_aliases/2, xa_air_ipa_hof_cls_inst/10, xa_air_ipa_hof_cls_insts/12, xa_air_ipa_hof_edge_ok_p/3, xa_air_ipa_hof_branch_ok_p/4, xa_air_ipa_hof_cls_term/12, xa_air_ipa_has_invoke_p/2, xa_air_ipa_hof_scan_blks/13, xa_air_ipa_hof_analyze/3, xa_air_ipa_drop_alias_params/3, xa_air_ipa_drop_alias_args/4, xa_air_ipa_hof_rw_blk_ref/6, xa_air_ipa_hof_rw_term_ops/7, xa_air_ipa_hof_rw_insts/10, xa_air_ipa_hof_rw_blks/14, xa_air_ipa_hof_clone/7, xa_air_ipa_pick_hof_arg/5, xa_air_ipa_get_lam_tgt/5, xa_air_ipa_get_hof_spec/8, xa_air_ipa_hof_rw_call/4, xa_air_ipa_hof_rw_tail/4, xa_air_ipa_hof_caller_insts/8, xa_air_ipa_hof_caller_blks/8, xa_air_ipa_drop_dead_clo_insts/6, xa_air_ipa_drop_dead_clo_blks/6, xa_air_ipa_top_init_p/1, xa_air_ipa_blks_clo_new_p/3, xa_air_ipa_insts_clo_new_p/3, xa_air_ipa_hof_caller/2, xa_air_ipa_spec_hof_loop/5, xa_air_ipa_spec_hof/2, xa_air_opt_h_inline_update_cands/5, xa_air_opt_h_inline_has_site_p/5, xa_air_opt_h_inline_insts_site_p/5, xa_air_sroa_bx_rt_p/1, xa_air_sroa_bx_use_class/2, xa_air_sroa_bx_def_f64_p/4, xa_air_sroa_bx_region_op_p/1, xa_air_sroa_bx_param_f64s/2, xa_air_sroa_bx_param_names/2, xa_air_sroa_bx_raw_def_p/3, xa_air_sroa_bx_scan_insts/5, xa_air_sroa_bx_scan/6, xa_air_sroa_bx_bad_ops/2, xa_air_sroa_bx_dep/3, xa_air_sroa_bx_pinned_p/1, xa_air_sroa_bx_pinned_params/2, xa_air_sroa_bx_use_insts/4, xa_air_sroa_bx_use_edge/3, xa_air_sroa_bx_use_term/3, xa_air_sroa_bx_uses/5, xa_air_sroa_bx_close/4, xa_air_sroa_bx_seeds/3, xa_air_sroa_bx_root/3, xa_air_sroa_bx_proven_p/2, xa_air_sroa_bx_raw_p/2, xa_air_sroa_bx_chase/4, xa_air_sroa_bx_plan_ub/4, xa_air_sroa_bx_plan_bx/4, xa_air_sroa_bx_flat_put/3, xa_air_sroa_bx_flat_one/5, xa_air_sroa_bx_flatten/3, xa_air_sroa_bx_loads_insts/4, xa_air_sroa_bx_loads/4, xa_air_sroa_bx_win_ok_p/2, xa_air_sroa_bx_walk/9, xa_air_sroa_bx_check_loads/6, xa_air_sroa_bx_prune_loop/4, xa_air_sroa_bx_prune_loads/4, xa_air_sroa_bx_nuse/2, xa_air_sroa_bx_count_ops/3, xa_air_sroa_bx_inst_args/3, xa_air_sroa_bx_count_insts/7, xa_air_sroa_bx_count/7, xa_air_sroa_bx_src/3, xa_air_sroa_bx_deletable_p/4, xa_air_sroa_bx_dead_seeds/6, xa_air_sroa_bx_dead/5, xa_air_sroa_bx_dels/4, xa_air_sroa_bx_rw_insts/7, xa_air_sroa_bx_rw_blocks/7, xa_air_sroa_bx_apply/4, xa_air_sroa_bx_has_box_insts/3, xa_air_sroa_bx_has_box_p/3, xa_air_sroa_bx_raw_box_op/4, xa_air_sroa_bx_canon_insts/6, xa_air_sroa_bx_canon_blks/6, xa_air_sroa_bx_canon/1, xa_air_sroa_bx_fn/2, xa_air_ipa_st_src_a/0, xa_air_ipa_st_src_b/0, xa_air_ipa_selftest/0, xa_air_opt_l_sbpos_split_cands/8, xa_air_opt_par_any_loop_opt_p/1, xa_air_opt_par_merge_runs_idx/1, xa_air_opt_par_lpt_buckets/2, xa_air_opt_par_merge_res/1, xa_air_opt_par_strip_idx/2, xa_air_opt_par_tag_all/4, xa_air_opt_par_mk_tasks/3, xa_air_opt_par_h_worker/1, xa_air_opt_par_h_fns_opts/5, xa_air_opt_par_h_fns/3, xa_air_opt_par_l_worker/1, xa_air_opt_par_l_fns_opts/3, xa_air_opt_par_l_fns/1, xa_air_opt_par_tc_devirt_fns/3, xa_air_opt_par_known_clo_fns/2, xa_air_opt_par_sroa_clo_fns/2, xa_air_opt_par_det_check_str/1, xa_air_opt_gvn_ref_root/2, xa_air_opt_gvn_key_ref/6, xa_air_opt_gvn_track_vdef/6, xa_air_opt_gvn_vpred_info/4, xa_air_opt_gvn_vpred_lookup/2, xa_air_opt_gvn_vpred_edge/3, xa_air_opt_gvn_only_vpreds/1, xa_air_opt_gvn_edge_dead_p/2, xa_air_opt_gvn_live_preds/5, xa_air_opt_gvn_in_rest/4, xa_air_opt_gvn_preds_ok_p/2, xa_air_opt_gvn_in_multi/3, xa_air_opt_l_sr_len_load_fit61_p/2, xa_air_opt_l_sr_cmp_attrs_ok_p/1, xa_air_opt_shl3_build_bad/1, xa_air_opt_l_sr_cmp_shl3/10, xa_air_opt_collapse_same_br/1, xa_air_opt_dp_srng_fit61_p/2, xa_air_opt_dp_cmp_shl3/6, xa_air_opt_dp_track_i64/6, xa_air_opt_dp_sub104_edge/2, xa_air_opt_l_can_cascade_p/3, xa_air_opt_l_post_dce_cascade/6, xa_be_x64_r11_ext_clobber_p/2, xa_be_x64_fwd_imm_ovf_stores/2, xa_be_x64_tc_ovf_leaf_fwd/1, xa_air_ipa_fix_args_ok_p/6, xa_air_ipa_fix_fresh_name/3, xa_air_ipa_fix_make_clone/3, xa_air_opt_h_inline_const_args/3, xa_air_ipa_spec_fixnum/1]).
+-export([xa_air_ipa_loop_opt_p/1, xa_air_ipa_has_handler_p/3, xa_air_ipa_callee_ok_p/2, xa_air_ipa_call_ok_p/2, xa_air_ipa_origin_name/1, xa_air_ipa_strip_clone_attrs/2, xa_air_ipa_twin_attrs/1, xa_air_ipa_clone_attrs/3, xa_air_ipa_drop_bmask/2, xa_air_ipa_fresh_name/3, xa_air_ipa_val_caps_ok_p/2, xa_air_ipa_ops_all_val_p/2, xa_air_ipa_ops_ref_p/2, xa_air_ipa_ops_ref_except_p/4, xa_air_ipa_get_cnt/2, xa_air_ipa_clo_origin/3, xa_air_ipa_add_inc_ops/2, xa_air_ipa_collect_inc/4, xa_air_ipa_edges_all_in_p/3, xa_air_ipa_seed_bp/5, xa_air_ipa_seed_blks/5, xa_air_ipa_prune_bp/5, xa_air_ipa_alias_gfp/4, xa_air_ipa_hof_aliases/2, xa_air_ipa_hof_cls_inst/10, xa_air_ipa_hof_cls_insts/12, xa_air_ipa_hof_edge_ok_p/3, xa_air_ipa_hof_branch_ok_p/4, xa_air_ipa_hof_cls_term/12, xa_air_ipa_has_invoke_p/2, xa_air_ipa_hof_scan_blks/13, xa_air_ipa_hof_analyze/3, xa_air_ipa_drop_alias_params/3, xa_air_ipa_drop_alias_args/4, xa_air_ipa_hof_rw_blk_ref/6, xa_air_ipa_hof_rw_term_ops/7, xa_air_ipa_hof_rw_insts/10, xa_air_ipa_hof_rw_blks/14, xa_air_ipa_hof_clone/7, xa_air_ipa_pick_hof_arg/5, xa_air_ipa_get_lam_tgt/5, xa_air_ipa_get_hof_spec/8, xa_air_ipa_hof_rw_call/4, xa_air_ipa_hof_rw_tail/4, xa_air_ipa_hof_caller_insts/8, xa_air_ipa_hof_caller_blks/8, xa_air_ipa_drop_dead_clo_insts/6, xa_air_ipa_drop_dead_clo_blks/6, xa_air_ipa_top_init_p/1, xa_air_ipa_blks_clo_new_p/3, xa_air_ipa_insts_clo_new_p/3, xa_air_ipa_hof_caller/2, xa_air_ipa_spec_hof_loop/5, xa_air_ipa_spec_hof/2, xa_air_opt_h_inline_update_cands/5, xa_air_opt_h_inline_has_site_p/5, xa_air_opt_h_inline_insts_site_p/5, xa_air_sroa_bx_rt_p/1, xa_air_sroa_bx_use_class/2, xa_air_sroa_bx_def_f64_p/4, xa_air_sroa_bx_region_op_p/1, xa_air_sroa_bx_param_f64s/2, xa_air_sroa_bx_param_names/2, xa_air_sroa_bx_raw_def_p/3, xa_air_sroa_bx_scan_insts/5, xa_air_sroa_bx_scan/6, xa_air_sroa_bx_bad_ops/2, xa_air_sroa_bx_dep/3, xa_air_sroa_bx_pinned_p/1, xa_air_sroa_bx_pinned_params/2, xa_air_sroa_bx_use_insts/4, xa_air_sroa_bx_use_edge/3, xa_air_sroa_bx_use_term/3, xa_air_sroa_bx_uses/5, xa_air_sroa_bx_close/4, xa_air_sroa_bx_seeds/3, xa_air_sroa_bx_root/3, xa_air_sroa_bx_proven_p/2, xa_air_sroa_bx_raw_p/2, xa_air_sroa_bx_chase/4, xa_air_sroa_bx_plan_ub/4, xa_air_sroa_bx_plan_bx/4, xa_air_sroa_bx_flat_put/3, xa_air_sroa_bx_flat_one/5, xa_air_sroa_bx_flatten/3, xa_air_sroa_bx_loads_insts/4, xa_air_sroa_bx_loads/4, xa_air_sroa_bx_win_ok_p/2, xa_air_sroa_bx_walk/9, xa_air_sroa_bx_check_loads/6, xa_air_sroa_bx_prune_loop/4, xa_air_sroa_bx_prune_loads/4, xa_air_sroa_bx_nuse/2, xa_air_sroa_bx_count_ops/3, xa_air_sroa_bx_inst_args/3, xa_air_sroa_bx_count_insts/7, xa_air_sroa_bx_count/7, xa_air_sroa_bx_src/3, xa_air_sroa_bx_deletable_p/4, xa_air_sroa_bx_dead_seeds/6, xa_air_sroa_bx_dead/5, xa_air_sroa_bx_dels/4, xa_air_sroa_bx_rw_insts/7, xa_air_sroa_bx_rw_blocks/7, xa_air_sroa_bx_apply/4, xa_air_sroa_bx_has_box_insts/3, xa_air_sroa_bx_has_box_p/3, xa_air_sroa_bx_raw_box_op/4, xa_air_sroa_bx_canon_insts/6, xa_air_sroa_bx_canon_blks/6, xa_air_sroa_bx_canon/1, xa_air_sroa_bx_fn/2, xa_air_opt_l_sbpos_split_cands/8, xa_air_opt_par_any_loop_opt_p/1, xa_air_opt_par_merge_runs_idx/1, xa_air_opt_par_lpt_buckets/2, xa_air_opt_par_merge_res/1, xa_air_opt_par_strip_idx/2, xa_air_opt_par_tag_all/4, xa_air_opt_par_mk_tasks/3, xa_air_opt_par_h_worker/1, xa_air_opt_par_h_fns_opts/5, xa_air_opt_par_h_fns/3, xa_air_opt_par_l_worker/1, xa_air_opt_par_l_fns_opts/3, xa_air_opt_par_tc_devirt_fns/3, xa_air_opt_par_known_clo_fns/2, xa_air_opt_par_sroa_clo_fns/2, xa_air_opt_gvn_ref_root/2, xa_air_opt_gvn_key_ref/6, xa_air_opt_gvn_track_vdef/6, xa_air_opt_gvn_vpred_info/4, xa_air_opt_gvn_vpred_lookup/2, xa_air_opt_gvn_vpred_edge/3, xa_air_opt_gvn_only_vpreds/1, xa_air_opt_gvn_edge_dead_p/2, xa_air_opt_gvn_live_preds/5, xa_air_opt_gvn_in_rest/4, xa_air_opt_gvn_preds_ok_p/2, xa_air_opt_gvn_in_multi/3, xa_air_opt_l_sr_len_load_fit61_p/2, xa_air_opt_l_sr_cmp_attrs_ok_p/1, xa_air_opt_shl3_build_bad/1, xa_air_opt_l_sr_cmp_shl3/10, xa_air_opt_collapse_same_br/1, xa_air_opt_dp_srng_fit61_p/2, xa_air_opt_dp_cmp_shl3/6, xa_air_opt_dp_track_i64/6, xa_air_opt_dp_sub104_edge/2, xa_air_opt_l_can_cascade_p/3, xa_air_opt_l_post_dce_cascade/6, xa_be_x64_r11_ext_clobber_p/2, xa_be_x64_fwd_imm_ovf_stores/2, xa_be_x64_tc_ovf_leaf_fwd/1, xa_air_ipa_fix_args_ok_p/6, xa_air_ipa_fix_fresh_name/3, xa_air_ipa_fix_make_clone/3, xa_air_opt_h_inline_const_args/3, xa_air_ipa_spec_fixnum/1]).
 
 %% True when `fn` carries the `-O2` `loop-opt` attribute.
 xa_air_ipa_loop_opt_p(Fn) ->
@@ -246,14 +246,6 @@ xa_air_ipa_ops_ref_except_p(Ops, I, Skip, Vset) ->
                 false -> xa_air_ipa_ops_ref_except_p(al_cdr(Ops), al_wrap((I + 1)), Skip, Vset)
             end
         end
-    end.
-
-%% Builds a list of `n` copies of `v`.
-% -spec xa_air_ipa_repeat(integer(), any(), any()) -> any().
-xa_air_ipa_repeat(N, V, Acc) ->
-    case (N =< 0) of
-        true -> Acc;
-        false -> xa_air_ipa_repeat(al_wrap((N - 1)), V, al_cons(V, Acc))
     end.
 
 %% Gets the integer count for `k` in map `m`, defaulting to 0.
@@ -2692,125 +2684,6 @@ xa_air_sroa_bx_fn(Fn0, Dk) ->
             end
     end.
 
-%% Self-test IR fixture part 1: looping HOF called with a capturing lambda (specialized), a zero-capture
-%% function (specialized), a non-`loop-opt` caller (untouched), and a wrong-arity HOF (untouched).
-xa_air_ipa_st_src_a() ->
-    Lo = "    (attrs (effects read write alloc move hp trap div) loop-opt)\n",
-    Nolo = "    (attrs (effects read write alloc move hp trap div))\n",
-    ("  (func hof_loop ((f val) (n i64) (acc val)) -> (val)\n" ++ Lo ++ "    (block entry ((f val) (n i64) (acc val))\n      (jump hd f (i 0) acc))\n" ++ "    (block hd ((fp val) (i i64) (a val))\n      (attrs loop-header)\n" ++ "      (= (c b1) (l.lt i n))\n      (br c bd ex))\n" ++ "    (block bd ()\n      (= (iv val) (l.fix.word i))\n" ++ "      (= (r val) (call.rt (sym rt_b_funcall) fp a iv))\n" ++ "      (= (i1 i64) (l.add i (i 1)))\n      (jump hd fp i1 r))\n" ++ "    (block ex ()\n      (ret a)))\n" ++ "  (func hof_bad_arity ((f val) (a val)) -> (val)\n" ++ Lo ++ "    (block entry ((f val) (a val))\n      (= (r val) (call.rt (sym rt_b_funcall) f a a))\n      (ret r)))\n" ++ "  (func lam_cap ((a val) (x val)) -> (val)\n    (attrs (effects read trap))\n" ++ "    (block entry ((a val) (x val))\n      (= (s val) (l.clo.self))\n" ++ "      (= (k val) (l.load (type val) s (i 36)))\n      (= (m val) (h.fx.mul x k))\n" ++ "      (= (y val) (h.fx.add a m))\n      (ret y)))\n" ++ "  (func fn_add ((a val) (x val)) -> (val)\n    (attrs (effects trap))\n" ++ "    (block entry ((a val) (x val))\n      (= (y val) (h.fx.add a x))\n      (ret y)))\n" ++ "  (func fn_one ((a val)) -> (val)\n    (attrs (effects trap))\n" ++ "    (block entry ((a val))\n      (ret a)))\n" ++ "  (func call_hof_cap ((n i64) (k val)) -> (val)\n" ++ Lo ++ "    (block entry ((n i64) (k val))\n      (= (c val) (h.clo.new (sym lam_cap) k))\n" ++ "      (= (z val) (h.const (i 0)))\n      (tailcall (sym hof_loop) c n z)))\n" ++ "  (func call_hof_fn ((n i64)) -> (val)\n" ++ Lo ++ "    (block entry ((n i64))\n      (= (c val) (h.clo.new (sym fn_add)))\n" ++ "      (= (z val) (h.const (i 0)))\n      (= (r val) (call (sym hof_loop) c n z))\n      (ret r)))\n" ++ "  (func call_hof_noattr ((n i64)) -> (val)\n" ++ Nolo ++ "    (block entry ((n i64))\n      (= (c val) (h.clo.new (sym fn_add)))\n" ++ "      (= (z val) (h.const (i 0)))\n      (= (r val) (call (sym hof_loop) c n z))\n      (ret r)))\n" ++ "  (func call_hof_arity ((a val)) -> (val)\n" ++ Lo ++ "    (block entry ((a val))\n      (= (c val) (h.clo.new (sym fn_one)))\n" ++ "      (= (r val) (call (sym hof_bad_arity) c a))\n      (ret r)))\n").
-
-%% Self-test IR fixture part 2: cyclic fresh-aggregate returners (raw-i64-struct and pair), a mixed-shape
-%% returner (kept), a `-O2` loop consumer (0 alloc after SROA), an escaping caller (kept), and non-`loop-opt` (kept).
-xa_air_ipa_st_src_b() ->
-    Lo = "    (attrs (effects read write alloc move hp trap div) loop-opt)\n",
-    Nolo = "    (attrs (effects read write alloc move hp trap div))\n",
-    ("  (func mk_pt_loop ((a i64) (b i64)) -> (val)\n" ++ Lo ++ "    (block entry ((a i64) (b i64))\n      (jump lp a b (i 2)))\n" ++ "    (block lp ((x i64) (y i64) (k i64))\n      (attrs loop-header)\n" ++ "      (= (z b1) (l.eq k (i 0)))\n      (br z dn bd))\n" ++ "    (block bd ()\n      (= (x1 i64) (l.add x (i 1)))\n      (= (y1 i64) (l.add y (i 2)))\n" ++ "      (= (k1 i64) (l.sub k (i 1)))\n      (jump lp x1 y1 k1))\n" ++ "    (block dn ()\n      (= (s val) (h.const (sym __struct_pt)))\n" ++ "      (= (p ptr) (l.alloc (i 32) (i 8344)))\n      (l.store (type val) p (i 8) s)\n" ++ "      (l.store (type i64) p (i 16) x)\n      (l.store (type i64) p (i 24) y)\n" ++ "      (= (r val) (l.tag p (i 5)))\n      (ret r)))\n" ++ "  (func mk_pair_loop ((a val) (b val)) -> (val)\n" ++ Lo ++ "    (block entry ((a val) (b val))\n      (jump lp a b (i 1)))\n" ++ "    (block lp ((x val) (y val) (k i64))\n      (attrs loop-header)\n" ++ "      (= (z b1) (l.eq k (i 0)))\n      (br z dn bd))\n" ++ "    (block bd ()\n      (= (k1 i64) (l.sub k (i 1)))\n      (jump lp y x k1))\n" ++ "    (block dn ()\n      (= (c val) (h.cons x y))\n      (ret c)))\n" ++ "  (func mk_mixed ((f b1) (a val) (b val)) -> (val)\n" ++ Lo ++ "    (block entry ((f b1) (a val) (b val))\n      (br f t1 t2))\n" ++ "    (block t1 ()\n      (= (c val) (h.cons a b))\n      (ret c))\n" ++ "    (block t2 ()\n      (= (v val) (h.vec.new a b))\n      (ret v)))\n" ++ "  (func use_pt ((a i64) (b i64)) -> (val)\n" ++ Lo ++ "    (block entry ((a i64) (b i64))\n      (= (r val) (call (sym mk_pt_loop) a b))\n" ++ "      (= (x i64) (l.load (type i64) r (i 11)))\n      (= (y i64) (l.load (type i64) r (i 19)))\n" ++ "      (= (z i64) (l.add x y))\n      (= (zv val) (l.fix.word z))\n      (ret zv)))\n" ++ "  (func use_pair ((a val) (b val)) -> (val)\n" ++ Lo ++ "    (block entry ((a val) (b val))\n      (= (r val) (call (sym mk_pair_loop) a b))\n" ++ "      (= (x val) (h.car r))\n      (ret x)))\n" ++ "  (func use_pt_esc ((a i64) (b i64)) -> (val)\n" ++ Lo ++ "    (block entry ((a i64) (b i64))\n      (= (r val) (call (sym mk_pt_loop) a b))\n      (ret r)))\n" ++ "  (func use_pt_noattr ((a i64) (b i64)) -> (val)\n" ++ Nolo ++ "    (block entry ((a i64) (b i64))\n      (= (r val) (call (sym mk_pt_loop) a b))\n" ++ "      (= (x i64) (l.load (type i64) r (i 11)))\n      (= (xv val) (l.fix.word x))\n      (ret xv)))\n" ++ "  (func use_mixed ((f b1) (a val) (b val)) -> (val)\n" ++ Lo ++ "    (block entry ((f b1) (a val) (b val))\n      (= (r val) (call (sym mk_mixed) f a b))\n      (ret r))))\n").
-
-%% Runs the IPA self-test: checks HOF specialization, return-value SROA, gating, arity safety, `ipa-owner`,
-%% mode-attr propagation (`no-loop-vec`, `acr-preempt`), `bmask` stripping, and AIR verifier, then the return-slot
-%% fixtures (`xa-air-ipa-ret-selftest`). Returns nil on success or a list of failing check names.
-xa_air_ipa_selftest() ->
-    Pr = xa_air_parse_str(("(air-module st_ipa\n" ++ (xa_air_ipa_st_src_a() ++ xa_air_ipa_st_src_b()))),
-    case al_truthy(xa_air_err_p(Pr)) of
-        true -> [("ipa-parse: " ++ al_str(al_cdr(Pr)))];
-        false ->
-            M0 = al_cdr(Pr),
-            F1 = xa_air_ipa_spec_hof(xa_air_mod_funcs(M0), #{}),
-            F2 = xa_air_ipa_ret_sroa(F1, #{}),
-            F3 = xa_air_sroa_st_map(F2, nil),
-            M = xa_air_mk_mod(xa_air_mod_name(M0), xa_air_mod_data(M0), F3, xa_air_mod_attrs(M0)),
-            V0 = xa_air_verify_mod(M0),
-            V1 = xa_air_verify_mod(M),
-            H1 = xa_air_opt_licm_st_find_fn(M, "__ipa_hof_1"),
-            L0 = xa_air_opt_licm_st_find_fn(M, "__ipa_lam_0"),
-            R0 = xa_air_opt_licm_st_find_fn(M, "__ipa_ret_0"),
-            Ma = xa_air_ipa_clone_attrs(["entry"], ["loop-opt", "no-loop-vec", "acr-preempt"], "orig_fn"),
-            Bm = xa_air_ipa_drop_bmask([["bmask", 3], ["pure", true]], nil),
-            xa_air_opt_licm_st_fails(
-                [
-                    xa_air_opt_licm_st_check((not al_null(al_car(V0))), "ipa-fixture-verify"),
-                    xa_air_opt_licm_st_check((not al_null(al_car(V1))), "ipa-out-verify"),
-                    xa_air_opt_licm_st_check(
-                        (xa_air_sroa_st_n(M, "call_hof_cap", "h.clo.new") =:= 0),
-                        "ipa-hof-cap-clo-gone"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        (xa_air_sroa_st_n(M, "call_hof_fn", "h.clo.new") =:= 0),
-                        "ipa-hof-fn-clo-gone"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        (xa_air_sroa_st_n(M, "__ipa_hof_1", "call.rt") =:= 0),
-                        "ipa-hof-spec1-direct"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        (xa_air_sroa_st_n(M, "__ipa_hof_2", "call.rt") =:= 0),
-                        "ipa-hof-spec2-direct"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        (xa_air_sroa_st_n(M, "call_hof_noattr", "h.clo.new") =:= 1),
-                        "ipa-hof-noattr-kept"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        (xa_air_sroa_st_n(M, "call_hof_arity", "h.clo.new") =:= 1),
-                        "ipa-hof-wrong-arity-kept"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        ((xa_air_sroa_st_n(M, "use_pt", "l.alloc") =:= 0) andalso
-                            (xa_air_sroa_st_n(M, "__ipa_ret_0", "l.alloc") =:= 0)),
-                        "ipa-ret-pt-zero-alloc"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        ((xa_air_sroa_st_n(M, "use_pair", "h.cons") =:= 0) andalso
-                            (xa_air_sroa_st_n(M, "__ipa_ret_1", "h.cons") =:= 0)),
-                        "ipa-ret-pair-zero-alloc"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        (xa_air_sroa_st_n(M, "use_pt_esc", "l.alloc") =:= 0),
-                        "ipa-ret-esc-not-rewritten"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        (xa_air_opt_licm_st_find_fn(M, "use_pt_noattr") =:= xa_air_opt_licm_st_find_fn(M0, "use_pt_noattr")),
-                        "ipa-ret-noattr-untouched"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        al_null(xa_air_opt_licm_st_find_fn(M, "__ipa_ret_2")),
-                        "ipa-ret-mixed-not-cloned"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        ((not (H1 =:= nil orelse H1 =:= [])) andalso
-                            (xa_air_v_get_attr(xa_air_fn_attrs(H1), "ipa-owner") =:= al_cons(true, "hof_loop")) andalso
-                            (not (L0 =:= nil orelse L0 =:= [])) andalso
-                            (xa_air_v_get_attr(xa_air_fn_attrs(L0), "ipa-owner") =:= al_cons(true, "lam_cap")) andalso
-                            (not (R0 =:= nil orelse R0 =:= [])) andalso
-                            (xa_air_v_get_attr(xa_air_fn_attrs(R0), "ipa-owner") =:= al_cons(true, "mk_pt_loop"))),
-                        "ipa-owner-attrs"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        case al_truthy(xa_air_opt_licm_tag_p(Ma, "loop-opt")) of
-                            true ->
-                                case al_truthy(xa_air_opt_licm_tag_p(Ma, "no-loop-vec")) of
-                                    true ->
-                                        case al_truthy(xa_air_opt_licm_tag_p(Ma, "acr-preempt")) of
-                                            true ->
-                                                ((not al_truthy(xa_air_opt_licm_tag_p(Ma, "entry"))) andalso
-                                                    (xa_air_v_get_attr(Ma, "ipa-owner") =:= al_cons(true, "orig_fn")));
-                                            false -> nil
-                                        end;
-                                    false -> nil
-                                end;
-                            false -> nil
-                        end,
-                        "ipa-clone-mode-attrs"
-                    ),
-                    xa_air_opt_licm_st_check(
-                        (al_null(xa_air_v_get_attr(Bm, "bmask")) andalso (not al_null(xa_air_v_get_attr(Bm, "pure")))),
-                        "ipa-drop-bmask"
-                    )
-                ],
-                xa_air_ipa_ret_selftest()
-            )
-    end.
-
 %% Blocks of `rpo` (in order) passing the cheap tests both sandbox peelings (try-split-loop / -hdr) require: non-entry,
 %% `sb == nil` entry state, >= 2 non-handler preds mixing `sb` states (pred-sb-mix), <= 8 insts ending in `br`. Both
 %% skip every other block, so walking only these finds the same first match without per-block name-clash scans.
@@ -3076,10 +2949,6 @@ xa_air_opt_par_l_fns_opts(Fns, MinN, MinW) ->
             end
     end.
 
-%% Deterministic LPT parallel AIR-L per-function pass (sequential below 24 functions or 200 inst weight).
-xa_air_opt_par_l_fns(Fns) ->
-    xa_air_opt_par_l_fns_opts(Fns, 24, 200).
-
 %% Zero-alloc check whether `blocks[b..nb-1]` has any `tailcall`/`tailcall.u` into `cand-map` (excluding `self`).
 % local
 % -spec xa_air_opt_par_has_tc_site_p(any(), integer(), integer(), any(), any()) -> any().
@@ -3233,59 +3102,6 @@ xa_air_opt_par_sroa_clo_fns(Fns, Dk) ->
                 nil,
                 nil
             )
-    end.
-
-%% Determinism self-check entry: compare sequential vs forced-parallel AIR-H, fused H->L, and AIR-L passes.
-xa_air_opt_par_det_check_str(Src) ->
-    Pr = xa_air_parse_str(Src),
-    case al_truthy(xa_air_err_p(Pr)) of
-        true -> ("ERR:parse:" ++ al_str(al_cdr(Pr)));
-        false ->
-            Hmod = al_cdr(Pr),
-            Mname = xa_air_mod_name(Hmod),
-            Mdata = xa_air_mod_data(Hmod),
-            Mattrs = xa_air_mod_attrs(Hmod),
-            Dk = xa_air_h2l_build_data_kinds(Mdata, #{}),
-            Kinds = xa_air_opt_h_inline_build_data_kinds(Mdata, #{}),
-            Lits = maps:get('literal-vecs', Kinds, nil),
-            Hfns = xa_air_mod_funcs(Hmod),
-            HsS = xa_air_print_mod(xa_air_mk_mod(Mname, Mdata, xa_air_opt_h_fns_loop(Hfns, Lits, Dk, nil), Mattrs)),
-            Hp = xa_air_opt_par_h_fns_opts(Hfns, Lits, Dk, 2, 1),
-            HpS = xa_air_print_mod(xa_air_mk_mod(Mname, Mdata, Hp, Mattrs)),
-            HlsS = xa_air_print_mod(xa_air_mk_mod(Mname, Mdata, xa_air_opt_hl_fns_opts(Hfns, Dk, Mdata, 999999, 999999), Mattrs)),
-            HlpS = xa_air_print_mod(xa_air_mk_mod(Mname, Mdata, xa_air_opt_hl_fns_opts(Hfns, Dk, Mdata, 2, 1), Mattrs)),
-            Hlr = xa_air_h2l_mod(xa_air_mk_mod(Mname, Mdata, Hp, Mattrs)),
-            case (not (HsS =:= HpS)) of
-                true -> "ERR:airh-mismatch";
-                false -> case (not (HlsS =:= HlpS)) of
-                    true -> "ERR:hl-mismatch";
-                    false -> case al_truthy(xa_air_err_p(Hlr)) of
-                        true -> ("ERR:h2l:" ++ al_str(al_cdr(Hlr)));
-                        false -> Lmod = al_cdr(Hlr),
-                        Lfns = xa_air_mod_funcs(Lmod),
-                        LsS = xa_air_print_mod(
-                            xa_air_mk_mod(
-                                xa_air_mod_name(Lmod),
-                                xa_air_mod_data(Lmod),
-                                xa_air_opt_l_fns_loop(Lfns, nil),
-                                xa_air_mod_attrs(Lmod)
-                            )
-                        ),
-                        LpS = xa_air_print_mod(
-                            xa_air_mk_mod(
-                                xa_air_mod_name(Lmod),
-                                xa_air_mod_data(Lmod),
-                                xa_air_opt_par_l_fns_opts(Lfns, 2, 1),
-                                xa_air_mod_attrs(Lmod)
-                            )
-                        ),
-                        case (LsS =:= LpS) of
-                            true -> "OK";
-                            false -> "ERR:airl-mismatch"
-                        end
-                    end
-                end
-            end
     end.
 
 %% Resolves an SSA `val` name through `ref-m` (`h.refine` alias root map) to its underlying root name.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 217 fns, 0 structs | 22 effectful]
+# [Alien pure view (python) | 212 fns, 0 structs | 22 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -230,12 +230,6 @@ def xa_air_m4b_select_rt_tmpl_alts(index, u_refs, roots, bclo_tbl, prep, compact
 # Template-only runtime selection for a static x86-64 compile using the default standalone JIT alias set.
 def xa_air_m4b_select_rt_tmpl(index, u_refs, roots, bclo_tbl, prep, compact_p):
     return xa_air_m4b_select_rt_tmpl_alts(index, u_refs, roots, bclo_tbl, prep, compact_p, (xa_air_rt_standalone_jit_alts() if al_truthy(compact_p) else None), True)
-
-# M4b Stage 2 from pre-scanned user runtime refs: shake (or keep whole for JIT hosts) and lower-compile the runtime,
-# stream trampolines + compat/stubs from offset 176 (or 272 when `jit-note-p` reserves the AIR JIT ELF note), and
-# collect `rt_jit_symtab` entries; returns (cmod sst bclo-refs jit-syms cli-main-p rt-kept).
-def xa_air_m4b_stage2_rt_from_refs(u_refs, cmod0b, uses_jit_p, bclo_refs0, has_quos_p, jit_note_p, compact_p):
-    return xa_air_m4b_stage2_rt_prep_tbl(u_refs, cmod0b, uses_jit_p, bclo_refs0, has_quos_p, jit_note_p, None, compact_p, None)
 
 # Link the selected runtime, reusing the fused wave's prepared index, trampolines, roots and data when available.
 # A JIT ELF note moves the code offset, so its link must rebuild the trampoline stream.
@@ -2397,10 +2391,6 @@ def xa_compile_air_m4b_cmod_elf_plan(cmod0, prof, chk):
         hmod = (raise_err(tail(lr)) if al_truthy(xa_air_err_p(lr)) else tail(lr))
         return xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, None, chk)
 
-# Optimize the shared AIR-H module, then generate its runtime, user code, and ELF data.
-def xa_air_m4b_finish_hmod(cmod0, top_fn, prof, inline_p, no_inl, hmod):
-    return xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, None, None)
-
 # Verify the fully optimized module before emission and request post-RA checks for every user function.
 def xa_air_m4b_finish_hmod_ir(cmod0, top_fn, prof, inline_p, no_inl, hmod, verify_ir):
     return xa_air_m4b_finish_hmod_chk(cmod0, top_fn, prof, inline_p, no_inl, hmod, verify_ir, None)
@@ -4434,40 +4424,6 @@ def xa_air_opt_l_sink_cmp_sel(insts: list[Any], i: int, n: int, acc, chg):
                 return xa_air_opt_l_sink_cmp_sel(insts, al_wrap((i + 2)), n, cons(ins, cons(head(prev_acc), cons(i1, tail(prev_acc)))), True)
             else:
                 return xa_air_opt_l_sink_cmp_sel(insts, al_wrap((i + 2)), n, cons(ins, cons(i1, prev_acc)), True)
-
-# Direct AIR-L regression probe for `xa-air-opt-l-idx-fold-sar3` overflow soundness: parses `src`, runs
-# `xa-air-opt-l-idx-disp-fn`, and returns the printed AIR-L of its first function.
-def xa_air_opt_l_idx_sar3_probe(src):
-    pr = xa_air_parse_str(src)
-    if al_truthy(xa_air_err_p(pr)):
-        return ("PARSE-ERR:" + tail(pr))
-    else:
-        __th_1 = pr
-        __th_2 = tail(__th_1)
-        __th_3 = xa_air_mod_funcs(__th_2)
-        __th_4 = head(__th_3)
-        __th_5 = xa_air_opt_l_idx_disp_fn(__th_4)
-        return xa_air_print_fn(__th_5)
-
-# Build a list of `n` zeros prepended to `tail` for `xa-air-pwf-ptw-esc-data-probe`.
-# local
-def xa_air_pwf_ptw_esc_mklist(n: int, tail_2):
-    if (n <= 0):
-        return tail_2
-    else:
-        return xa_air_pwf_ptw_esc_mklist(al_wrap((n - 1)), cons(0, tail_2))
-
-# Direct regression probe for `xa-air-pwf-ptw-esc-data`: returns `'overflow` on a `n`-element quoted list or
-# whether symbol `target` is marked escaped in a small quoted table.
-def xa_air_pwf_ptw_esc_data_probe(n, target):
-    xs = xa_air_pwf_ptw_esc_mklist(n, [target])
-    r = xa_air_pwf_ptw_esc_data([["d0", "list", xs]], {})
-    if al_eq(r, sym("overflow")):
-        return sym("overflow")
-    elif (target in r):
-        return sym("escaped")
-    else:
-        return sym("missed")
 
 # Collect deduplicated `rt_clo_*` references across `lmod` and `cmod` reusing an already-built `bclo-tbl`.
 # local

@@ -95,23 +95,6 @@
         (xa-be-a64-save-raw-pairs wk (cdr pairs)
           (xa-be-a64-emit-store-off wk r0 29 off0 17 st))))))
 
-;; Restore callee-saved root GPRs from counted GC slots, pairing adjacent loads into `ldp-off` when safe.
-(def xa-be-a64-restore-roots-counted (regs idx st)
-  (if (null regs)
-    st
-    (let ((rid0 (xa-be-a64-gpr-id (car regs)))
-          (off0 (xa-be-a64-gc-slot-off idx)))
-      (if (pairp (cdr regs))
-        (let ((rid1 (xa-be-a64-gpr-id (car (cdr regs))))
-              (off1 (xa-be-a64-gc-slot-off (fx+ idx 1))))
-          (if (and (not (fx= rid0 rid1)) (fx>= off1 -512) (fx<= off1 504) (fx= (fxand off1 7) 0))
-            (xa-be-a64-restore-roots-counted (cdr (cdr regs)) (fx+ idx 2)
-              (xa-be-a64-emit (list 'ldp-off rid1 rid0 29 (/ off1 8)) st))
-            (xa-be-a64-restore-roots-counted (cdr regs) (fx+ idx 1)
-              (xa-be-a64-emit-load-off 'x rid0 29 off0 17 st))))
-        (xa-be-a64-restore-roots-counted (cdr regs) (fx+ idx 1)
-          (xa-be-a64-emit-load-off 'x rid0 29 off0 17 st))))))
-
 ;; Restore raw callee-saved GPRs or FPRs from their frame slots, pairing adjacent GPR/FP loads via `ldp-off`/`ldp-d-off`.
 (def xa-be-a64-restore-raw-pairs (wk pairs st)
   (if (null pairs)
@@ -1358,12 +1341,6 @@
                    s4)))
         (xa-be-a64-emit-load-off 'x t0 29 tmp1 17 s5)))))
 
-;; Test whether an optional indexed-memory displacement operand is absent or immediate zero.
-(def xa-be-a64-zero-disp-p (op-disp)
-  (or (null op-disp)
-      (and (eq (xa-air-v-op-tag op-disp) 'imm-i)
-           (fx= (xa-air-v-op-arg1 op-disp) 0))))
-
 ;; Extract an i32-bounded immediate displacement for indexed addressing, or nil if dynamic.
 (def xa-be-a64-disp-imm (op-disp)
   (cond
@@ -2326,10 +2303,6 @@
         (xa-be-a64-split-recv-dsts-ex (cdr dsts) loc-map vmap fr use-cnt-m fidx
           (cons loc gpr-ra) (cons (xa-be-a64-resolve-loc loc fr) gpr-xl) (cons live-p gpr-live) fp-pairs)))))
 
-;; Partition call return destinations into GPR return lanes and `d0..d7` FP/SIMD parcopy pairs.
-(def xa-be-a64-split-recv-dsts (dsts loc-map vmap fr fidx gpr-ra gpr-xl gpr-live fp-pairs)
-  (xa-be-a64-split-recv-dsts-ex dsts loc-map vmap fr nil fidx gpr-ra gpr-xl gpr-live fp-pairs))
-
 ;; `l.fmin` / `l.fmax` (exact `(a < b) ? a : b` / `(a > b) ? a : b`, the select xa-air-opt-l-fminmax-fn fuses) as
 ;; `fcmp a, b` + `fcsel d, a, b, mi|gt`: an unordered compare sets NZCV to 0011, so `mi` (N) is the ordered less-than
 ;; and `gt` (Z=0 and N=V) the ordered greater-than, each picking `b` on NaN and on equal (signed-zero) operands
@@ -2370,10 +2343,6 @@
         ((fx= ng 0) st1)
         ((fx= ng 1) (if (car gpr-live) (xa-be-a64-store-gpr (car gpr-xl) 0 st1) st1))
         (t (xa-be-a64-emit-mv-gpr-recv-core gpr-ra gpr-xl gpr-live fr nil st1))))))
-
-;; Lower single- or multi-value call return reception across both FPR and GPR/TC return lanes.
-(def xa-be-a64-emit-recv-results (dsts loc-map vmap fr st)
-  (xa-be-a64-emit-recv-results-ex dsts loc-map vmap fr nil st))
 
 ;; Compute the base pointer to GC-staged argv slots (or 0 when `argc == 0`) into `reg`.
 (def xa-be-a64-emit-argv-ptr (reg argc fr st)
@@ -2458,10 +2427,6 @@
           (xa-be-a64-scrub-stage-slots argc fr)
           (xa-be-a64-emit-recv-results-ex dsts loc-map vmap fr use-cnt-m))))))
 
-;; Lower `call.clo` / `h.mv.call` using conservative full-MV reception when use counts are absent.
-(def xa-be-a64-emit-call-clo (dsts args loc-map vmap fr valtbl data-map st)
-  (xa-be-a64-emit-call-clo-ex dsts args loc-map vmap fr valtbl data-map nil st))
-
 ;; Lower `call.rt` via GC-staged `(argc, argv)` for variadic runtime entries or fixed AAPCS64 register setup.
 (def xa-be-a64-emit-call-rt-ex (dsts args loc-map vmap fr valtbl data-map use-cnt-m st)
   (let* ((rt-name (xa-air-v-callee-name args))
@@ -2484,10 +2449,6 @@
                    (xa-be-a64-emit-fixed-args-setup cargs nil valtbl loc-map vmap fr data-map)
                    (xa-be-a64-emit (list 'bl rt-name)))))
         (xa-be-a64-emit-recv-results-ex dsts loc-map vmap fr use-cnt-m st1)))))
-
-;; Lower `call.rt` using conservative full-MV reception when use counts are absent.
-(def xa-be-a64-emit-call-rt (dsts args loc-map vmap fr valtbl data-map st)
-  (xa-be-a64-emit-call-rt-ex dsts args loc-map vmap fr valtbl data-map nil st))
 
 ;; Stage the arguments of a direct `call` / `call.u` instruction `ins` (operands `args`, callee first) into
 ;; `x0..x7` / `d0..d7` (+ Tier-1 `d16..d23` / Tier-2 `[sp + 8*j]` when `ins` carries `(attr abi ...)`).

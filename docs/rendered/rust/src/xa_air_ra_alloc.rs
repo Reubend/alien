@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 263 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 256 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1276,228 +1276,6 @@ pub fn xa_air_ra_lx_spill_homes_opt(st: Val, allow_gc_p: Val, hole_ok: Val) -> V
     }
 }
 
-/// Build the final spill map with hole/partner reuse enabled (default x86-64/Wasm32 and selftests).
-pub fn xa_air_ra_lx_spill_homes(st: Val, allow_gc_p: Val) -> Val {
-    xa_air_ra_lx_spill_homes_opt(st, allow_gc_p, true)
-}
-
-/// Unit selftest for hole-aware GC spill reuse, GC/raw isolation, copy-class hull guard, cold eviction, and bucket verifier.
-pub fn xa_air_ra_spill_reuse_selftest() -> Val {
-    let h0 = vec![
-        0,
-        "val",
-        0,
-        50,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        vec![cons(0, 10), cons(40, 50)],
-        None
-    ];
-    let h1 = vec![
-        1,
-        "val",
-        15,
-        30,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        vec![cons(15, 30)],
-        None
-    ];
-    let h2 = vec![
-        2,
-        "i64",
-        15,
-        30,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        vec![cons(15, 30)],
-        None
-    ];
-    let r1 = xa_air_ra_lx_spill_homes(vec![HashMap::new(), None, vec![h0, h1, h2], None, 0], true);
-    let c1 = vec![
-        1,
-        "val",
-        20,
-        30,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        vec![cons(20, 30)],
-        0
-    ];
-    let c2 = vec![
-        2,
-        "val",
-        15,
-        35,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        vec![cons(15, 35)],
-        None
-    ];
-    let r2 = xa_air_ra_lx_spill_homes(vec![HashMap::new(), None, vec![h0, c1, c2], None, 0], true);
-    let wm90 = map_put(HashMap::new(), 0, 90);
-    let wm100 = map_put(HashMap::new(), 0, 100);
-    let e_sh = cons(29, cons(vec![cons(10, 29)], vec![0, "i64", 10, 29, None]));
-    let e_lg = cons(209, cons(vec![cons(10, 209)], vec![0, "i64", 10, 209, None]));
-    let e_ptr = cons(29, cons(vec![cons(10, 29)], vec![0, "ptr", 10, 29, None]));
-    let d_sh = xa_air_ra_evict_one_w(e_sh, 10, 500, 200, 1000, 200, wm90);
-    let d_lg = xa_air_ra_evict_one_w(e_lg, 10, 500, 200, 1000, 200, wm90);
-    let d_no = xa_air_ra_evict_one_w(e_sh, 10, 500, 200, 1000, 200, wm100);
-    let d_pt = xa_air_ra_evict_one_w(e_ptr, 10, 500, 200, 1000, 200, wm90);
-    let ov = vec![
-        3,
-        "i64",
-        35,
-        45,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        vec![cons(35, 45)],
-        None
-    ];
-    let tc = vec![
-        4,
-        "i64",
-        50,
-        60,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        None,
-        vec![cons(50, 60)],
-        None
-    ];
-    vec![
-        (
-            (r1[1] == 1) &&
-            (
-                (r1[2] == 1) &&
-                (
-                    (r1[0].get(0) == vec![sym("gc-slot"), 0]) &&
-                    ((r1[0].get(1) == vec![sym("gc-slot"), 0]) && (r1[0].get(2) == vec![sym("raw-slot"), 0]))
-                )
-            )
-        ),
-        (
-            (r2[1] == 2) &&
-            (
-                (r2[2] == 0) &&
-                (
-                    (r2[0].get(0) == vec![sym("gc-slot"), 0]) &&
-                    ((r2[0].get(1) == vec![sym("gc-slot"), 0]) && (r2[0].get(2) == vec![sym("gc-slot"), 1]))
-                )
-            )
-        ),
-        (
-            (d_lg > 0) &&
-            (
-                (d_sh > d_lg) &&
-                (
-                    (d_no == -1) &&
-                    (
-                        (d_pt == -1) &&
-                        (
-                            (xa_air_ra_chk_bucket_sorted(
-                                vec![h0, h1],
-                                None,
-                                vec![sym("raw-slot"), 0],
-                                HashMap::new(),
-                                None,
-                                None
-                            )).is_none() &&
-                            (
-                                pairp(
-                                    xa_air_ra_chk_bucket_sorted(
-                                        vec![h0, ov],
-                                        None,
-                                        vec![sym("raw-slot"), 0],
-                                        HashMap::new(),
-                                        None,
-                                        None
-                                    )
-                                ) &&
-                                (
-                                    pairp(
-                                        xa_air_ra_chk_bucket_sorted(
-                                            vec![h0, tc],
-                                            None,
-                                            vec![sym("raw-slot"), 0],
-                                            HashMap::new(),
-                                            None,
-                                            None
-                                        )
-                                    ) &&
-                                    (xa_air_ra_chk_bucket_sorted(
-                                        vec![h0, tc],
-                                        None,
-                                        vec![sym("raw-slot"), 0],
-                                        map_put(HashMap::new(), cons(4, 0), true),
-                                        None,
-                                        None
-                                    )).is_none()
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    ]
-}
-
 /// Adds `delta` to `vid`'s accumulated spill weight in `wm`.
 pub fn xa_air_ra_w_add(vid: Val, delta: Val, wm: Val) -> Val {
     let cur = wm.get(vid);
@@ -1706,11 +1484,6 @@ pub fn xa_air_ra_w_dense_len(vregs: Val, i: Val, n: Val, hi: Val) -> Val {
             -1
         }
     }
-}
-
-/// Computes per-vreg loop-depth-weighted spill costs (dense vector when vid range allows, else map).
-pub fn xa_air_ra_compute_weights(order: Val, blks: Val, vregs: Val) -> Val {
-    xa_air_ra_compute_weights_impl(order, blks, vregs, None)
 }
 
 /// Target-aware spill weights (adds x86-64 cheap pure-immediate `l.add` constant decay on x86-64).
@@ -2160,22 +1933,6 @@ pub fn xa_air_ra_lx_cand_idx(r: Val, idx_m: Val, cmask: Val) -> Val {
     }
 }
 
-/// Linear-scan allocation step honoring must-spill, fixed hints, tied coalescing, edge-copy partners, entry-parameter
-/// preferences, free registers and density eviction, in that order. A `val` live where the integer values outnumber the
-/// registers raws may use inside a loop (xa-air-ra-raw-hot-p) takes pool 9 (root registers first) and accepts only root
-/// registers from its hints, leaving the caller-saved registers to the raws; any other `val` of a raw-copied class
-/// (xa-air-ra-lx-raw-copied) accepts only caller-saved hints, so a root register never spreads to it along an edge copy.
-/// Copies `src[i..n)` into `!vec` `dst`.
-// local
-// !unique: dst: !vec, -> !vec
-fn xa_air_ra_copy_uvec(src: Val, i: i64, n: i64, dst: Vec<Val>) -> Vec<Val> {
-    if (i >= n) {
-        dst
-    } else {
-        xa_air_ra_copy_uvec(src, al_wrap((i + 1)), n, vec_set(dst, i, al_vec_ref(src, i)))
-    }
-}
-
 /// Copies `src[i..n)` (`i64-vec` or `vec`) into `!i64-vec` `dst`.
 // local
 // !unique: dst: !i64-vec, -> !i64-vec
@@ -2617,28 +2374,6 @@ fn xa_air_ra_ls_run(sorted_ivs: Val, cx: Val, target: Val, wst: Val) -> Val {
     let ord_ivs = xa_air_ra_prio_same_start(sorted_ivs, None);
     let st = xa_air_ra_ls_loop_u(ord_ivs, cx, HashMap::new(), xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)), None, wst, 0, vec![-1; (n) as usize]);
     xa_air_ra_lx_refill_spills(ord_ivs, cx, st)
-}
-
-/// Drives the linear-scan allocator across all intervals sorted by start position.
-pub fn xa_air_ra_ls_loop(sorted_ivs: Val, cx: Val, st: Val) -> Val {
-    if sorted_ivs.is_none() {
-        st
-    } else {
-        xa_air_ra_ls_loop(tail(sorted_ivs), cx, xa_air_ra_ls_step(head(sorted_ivs), cx, st))
-    }
-}
-
-/// Initial linear-scan state for `target` (one empty occupancy list per numbered register) with weight slot `wst`.
-pub fn xa_air_ra_lx_init_st(target: Val, wst: Val) -> Val {
-    let n = xa_air_ra_tgt_reg_names(target).len();
-    vec![
-        HashMap::new(),
-        xa_air_list_to_vec(xa_air_ra_lx_nils(n, None)),
-        None,
-        wst,
-        0,
-        vec![-1; (n) as usize]
-    ]
 }
 
 /// A list of `n` nils.
@@ -3292,13 +3027,6 @@ pub fn xa_air_ra_build_scrub_plan_fast_cs(ae_list: Val, blks: Val, ord_rem: Val,
         let scrub_locs = xa_air_ra_scrub_locs_for_ae(ivs, closing_rid, res_vids, live_locs, loc_map, target, HashMap::new(), None);
         xa_air_ra_build_scrub_plan_fast_cs(tail(ae_list), blks, (if ord1.is_none() { ord_rem } else { ord1 }), blk_spans, ivs, loc_map, target, cstk_in, steps1, budget, cons(vec![ae_pos, scrub_locs], acc))
     }
-}
-
-/// Builds the `(ae-pos scrub-locs)` scrub plan for the fast allocator with one exact forward liveness pass per arena exit,
-/// so cold/catch siblings laid out after an exit never suppress its scrubs. All passes share one step budget linear in the
-/// function size (keeping the fallback allocator strictly O(N)); exits left once it runs out use the linear-span check.
-pub fn xa_air_ra_build_scrub_plan_fast(ae_list: Val, blks: Val, ord_rem: Val, blk_spans: Val, ivs: Val, loc_map: Val, target: Val, steps: Val, budget: Val, acc: Val) -> Val {
-    xa_air_ra_build_scrub_plan_fast_cs(ae_list, blks, ord_rem, blk_spans, ivs, loc_map, target, HashMap::new(), steps, budget, acc)
 }
 
 /// Resolve edge-copies on all blocks using loc-map, tagging SIMD slots for class-safe cycle breaking

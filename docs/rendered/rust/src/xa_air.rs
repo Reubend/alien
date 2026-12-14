@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 296 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 293 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
@@ -1090,11 +1090,6 @@ pub fn xa_tgt_sym_pfx(td: Val) -> Val {
     nth(4, td)
 }
 
-/// Return the Mach-O LC_BUILD_VERSION platform ID (0 non-Apple, 1 macOS, 2 iOS, 7 iOS-sim).
-pub fn xa_tgt_macho_plat(td: Val) -> Val {
-    nth(5, td)
-}
-
 /// Return the bitmask of capabilities denied at compile time on this target.
 pub fn xa_tgt_caps_deny(td: Val) -> Val {
     nth(6, td)
@@ -1177,11 +1172,6 @@ pub fn xa_tgt_wasm_p(td: Val) -> Val {
 /// Return true when target descriptor represents WASI Preview 1 (wasm32-wasi).
 pub fn xa_tgt_wasi_p(td: Val) -> Val {
     (nth(2, td) == "wasi")
-}
-
-/// Return true when target descriptor emits ELF64 relocatable objects.
-pub fn xa_tgt_elf_p(td: Val) -> Val {
-    (nth(3, td) == "elf64")
 }
 
 /// Return true when target descriptor emits PE/COFF x86-64 relocatable objects.
@@ -4156,11 +4146,6 @@ pub fn xa_air_v_check_unique_blks_uses(blocks: Val, b: Val, nb: Val, in_edges_m:
         };
         xa_air_v_check_unique_blks_uses(blocks, al_wrap((b + 1)), nb, in_edges_m, valtbl, uses_m, fn_name, e1)
     }
-}
-
-/// Convenience wrapper invoking xa-air-v-check-unique-blks-uses with an empty use-count map.
-pub fn xa_air_v_check_unique_blks(blocks: Val, b: Val, nb: Val, in_edges_m: Val, valtbl: Val, fn_name: Val, errs: Val) -> Val {
-    xa_air_v_check_unique_blks_uses(blocks, b, nb, in_edges_m, valtbl, HashMap::new(), fn_name, errs)
 }
 
 /// Find the data label recorded for the identical source datum object `src` in bucket `ents`, scanning at most `lim`

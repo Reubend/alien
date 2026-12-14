@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 260 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 251 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -546,57 +546,6 @@ export function xaAirOptLoopLsrInvGp(lp: unknown, fx_2: unknown): bigint {
         return xaAirOptLoopLsrCountGp(mapKeys(lh), lp, fx_2, new Map());
       }
     }
-  }
-}
-
-/** Applies `xa-air-m4b-opt-l-fn-pre` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`). */
-// local
-function xaAirOptR4M4bPreLoop(fns: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptR4M4bPreLoop(tail(fns), cons(xaAirM4bOptLFnPre(head(fns)), acc));
-  }
-}
-
-/** Applies `xa-air-m4b-opt-l-fn-post-ro` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`). */
-// local
-function xaAirOptR4M4bPostLoop(fns: unknown, roFns: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirOptR4M4bPostLoop(tail(fns), roFns, cons(xaAirM4bOptLFnPostRo(head(fns), roFns), acc));
-  }
-}
-
-/**
- * Debugging entry (`alien-compiler --call xa-air-opt-ptw-order-dump --file-arg f.air`): dumps `(std-pre m4b-pre std-post m4b-post)`
- * printed AIR-L strings to verify shift-factoring pass order and parity across both the standard and M4b pipelines.
- */
-export function xaAirOptPtwOrderDump(src: unknown): unknown {
-  const pr = xaAirParseStr(src);
-  if (al_truthy(xaAirErrP(pr))) {
-    return tail(pr);
-  } else {
-    const m = tail(pr);
-    const nm = xaAirModName(m);
-    const md = xaAirModData(m);
-    const at = xaAirModAttrs(m);
-    const fns0 = xaAirOptKdModPass(xaAirModFuncs(m), md);
-    const sp = xaAirOptLFnsPreLoop(fns0, null);
-    const mp = xaAirOptR4M4bPreLoop(fns0, null);
-    const so = xaAirPtwPostFnsData(xaAirPtwModPassSafe(sp, md), md);
-    const m0 = xaAirIpaSvnmPromoteX64(xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(xaAirPtwModPassSafe(mp, md), md)));
-    const mo = xaAirOptR2PostModData(
-      xaAirOptLInlineStraightMod(xaAirOptR4M4bPostLoop(m0, xaAirPwfRoFns(m0, new Map()), null)),
-      md
-    );
-    return [
-      xaAirPrintMod(xaAirMkMod(nm, md, sp, at)),
-      xaAirPrintMod(xaAirMkMod(nm, md, mp, at)),
-      xaAirPrintMod(xaAirMkMod(nm, md, so, at)),
-      xaAirPrintMod(xaAirMkMod(nm, md, mo, at))
-    ];
   }
 }
 
@@ -3493,11 +3442,7 @@ function xaAirR19veMatchInner(fn: unknown, blks: readonly unknown[], nb: bigint,
           ? xaAirVHasAttrP(xaAirBlkAttrs(al_vec_ref(blks, nxt0)), "loop-header")
           : null
       );
-      const inPre = (
-        al_truthy(isHin0)
-          ? -1n
-          : (((!(nxt0 === null)) && (xaListLen((predsM.get(nxt0) ?? null)) === 1n)) ? nxt0 : -1n)
-      );
+      const inPre = (al_truthy(isHin0) ? -1n : (((!(nxt0 === null)) && (xaListLen((predsM.get(nxt0) ?? null)) === 1n)) ? nxt0 : -1n));
       const hIn = (al_truthy(isHin0) ? nxt0 : ((inPre >= 0n) ? (() => {
         const tp = xaAirBlkTerm(al_vec_ref(blks, inPre));
         if (((!(tp === null)) &&
@@ -4633,40 +4578,6 @@ export function xaAirR20RfEdgeRm(b: bigint, blks: readonly unknown[], bi: unknow
   }
 }
 
-/** Direct AIR-L text wrapper for `xa-air-opt-r16-inl-leaf-pwf-fns` (tags functions `mod-local` and runs full AIR verifier). */
-export function xaAirR19InlPwfText(txt: string): string {
-  const pr = xaAirParseStr(txt);
-  if ((head(pr) === null)) {
-    throw new Error(tail(pr));
-  } else {
-    const m = tail(pr);
-    const fns = xaAirR7mTagMl(xaAirModFuncs(m), null);
-    const out = xaAirOptR16InlLeafPwfFns(fns, xaAirR3PtwTwinsMap(fns));
-    const nm = xaAirMkMod(xaAirModName(m), xaAirModData(m), out, xaAirModAttrs(m));
-    const vr = xaAirVerifyMod(nm);
-    if (al_truthy(head(vr))) {
-      return xaAirPrintMod(nm);
-    } else {
-      throw new Error(xaAirDrvJoinErrs(nth(1n, vr), ""));
-    }
-  }
-}
-
-/** Fail-closed AIR-L module verifier wrapper for unit tests: returns `"OK"` iff `txt` parses and passes `xa-air-verify-mod`. */
-export function xaAirR19VerifyText(txt: string): string {
-  const pr = xaAirParseStr(txt);
-  if ((head(pr) === null)) {
-    return ("PARSE-ERR:" + al_str(tail(pr)));
-  } else {
-    const vr = xaAirVerifyMod(tail(pr));
-    if (al_truthy(head(vr))) {
-      return "OK";
-    } else {
-      return ("VERIFY-ERR:" + xaAirDrvJoinErrs(nth(1n, vr), ""));
-    }
-  }
-}
-
 /**
  * Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
  * divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
@@ -4844,200 +4755,6 @@ export function xaAirOptKdDivRw(ins: unknown, opstr: unknown, drw: unknown): unk
     } else {
       return null;
     }
-  }
-}
-
-/** Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed. */
-// local
-function xaAirOptKdRemStN(m: unknown, f: unknown, op: unknown): unknown {
-  if ((m === null)) {
-    return -1n;
-  } else {
-    return xaAirOptLoopStN(m, f, op);
-  }
-}
-
-/** True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs. */
-// local
-function xaAirOptKdUmagicOk(d: unknown, xmax: unknown, xs: unknown): unknown {
-  const mg = xaAirOptKdUmagic(d, xmax, 0n, 18446744073709551616n);
-  return (
-    (!(mg === null))
-      ? xaAirOptKdUmagicPts(d, tail(mg), xaAirOptKbPow2(al_wrap((64n + head(mg)))), xs)
-      : null
-  );
-}
-
-/** True when floor(x*m / p) = floor(x/d) for every x in xs. */
-// local
-function xaAirOptKdUmagicPts(d: unknown, m: unknown, p: unknown, xs: unknown): unknown {
-  return (
-    (xs === null)
-      ? true
-      : (
-        (al_div((head(xs) * m), p) === al_div(head(xs), d))
-          ? xaAirOptKdUmagicPts(d, m, p, tail(xs))
-          : null
-      )
-  );
-}
-
-/**
- * AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
- * `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
- * fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
- */
-export function xaAirOptKdRemSelftest(): unknown {
-  const src = ("(air-module kr_st\n" + "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n" + "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n" + "      (= (o i64) (l.add r a)) (ret o)))\n" + "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n" + "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n" + "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n" + "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n" + "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n" + "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n" + "      (= (o i64) (l.add r q)) (ret o)))\n" + "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n" + "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n" + "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n");
-  const pr = xaAirParseStr(src);
-  if (al_truthy(xaAirErrP(pr))) {
-    return [("kr-parse: " + al_str(tail(pr)))];
-  } else {
-    const m0 = tail(pr);
-    const lo = xaAirOptLMod(m0);
-    const m = (al_truthy(xaAirErrP(lo)) ? null : tail(lo));
-    const v1 = ((m === null) ? [null, null] : xaAirVerifyModOpts(m, true));
-    return xaAirOptLicmStFails(
-      [
-        xaAirOptLicmStCheck(al_bool((!(head(v1) === null))), "kr-out-verify"),
-        xaAirOptLicmStCheck(
-          (
-            al_bool((xaAirOptKdRemStN(m, "kr_rem_var", "l.urem") === 1n)) &&
-            (
-              al_bool((xaAirOptKdRemStN(m, "kr_rem_var", "l.srem") === 0n)) &&
-              al_bool((xaAirOptKdRemStN(m, "kr_rem_var", "l.sar") === 0n))
-            )
-          ),
-          "kr-rem-var-urem-floor-fix-folded"
-        ),
-        xaAirOptLicmStCheck(
-          (
-            al_bool((xaAirOptKdRemStN(m, "kr_rem_const", "l.umulh") === 1n)) &&
-            (
-              al_bool((xaAirOptKdRemStN(m, "kr_rem_const", "l.srem") === 0n)) &&
-              (
-                al_bool((xaAirOptKdRemStN(m, "kr_rem_const", "l.urem") === 0n)) &&
-                (
-                  al_bool((xaAirOptKdRemStN(m, "kr_rem_const", "l.mulh") === 0n)) &&
-                  (
-                    al_bool((xaAirOptKdRemStN(m, "kr_rem_const", "l.sar") === 0n)) &&
-                    al_bool((xaAirOptKdRemStN(m, "kr_rem_const", "l.shr") === 0n))
-                  )
-                )
-              )
-            )
-          ),
-          "kr-rem-const-bounded-magic"
-        ),
-        xaAirOptLicmStCheck(
-          (
-            al_bool((xaAirOptKdRemStN(m, "kr_div_wide", "l.umulh") === 1n)) &&
-            (
-              al_bool((xaAirOptKdRemStN(m, "kr_div_wide", "l.sdiv") === 0n)) &&
-              (
-                al_bool((xaAirOptKdRemStN(m, "kr_div_wide", "l.udiv") === 0n)) &&
-                (
-                  al_bool((xaAirOptKdRemStN(m, "kr_div_wide", "l.sub") === 0n)) &&
-                  al_bool((xaAirOptKdRemStN(m, "kr_div_wide", "l.add") === 0n))
-                )
-              )
-            )
-          ),
-          "kr-div-wide-fixup-free-magic"
-        ),
-        xaAirOptLicmStCheck(
-          (
-            al_bool((xaAirOptKdRemStN(m, "kr_rem_signed", "l.umulh") === 0n)) &&
-            al_bool((xaAirOptKdRemStN(m, "kr_rem_signed", "l.urem") === 0n))
-          ),
-          "kr-rem-unbounded-stays-signed"
-        ),
-        xaAirOptLicmStCheck(
-          (
-            (xaAirOptKdRemStN(m, "kr_name_clash", "l.srem") === 0n)
-              ? (
-                (xaAirOptKdRemStN(m, "kr_name_clash", "l.shr") >= 1n)
-                  ? (
-                    (!(xaAirOptKdDrw("l.srem", null, cons(0n, 9n), cons(100n, 100n), "r", mapPut(new Map(), "_kdu_q_r", true)) === null))
-                      ? (
-                        (nth(
-                          5n,
-                          xaAirOptKdDrw("l.srem", null, cons(0n, 9n), cons(100n, 100n), "r", mapPut(new Map(), "_kdu_q_r", true))
-                        ) === null)
-                          ? nth(
-                            5n,
-                            xaAirOptKdDrw("l.srem", null, cons(0n, 9n), cons(100n, 100n), "r", mapPut(new Map(), "x", true))
-                          )
-                          : null
-                      )
-                      : null
-                  )
-                  : null
-              )
-              : null
-          ),
-          "kr-temp-name-clash-falls-back"
-        ),
-        xaAirOptLicmStCheck(
-          (
-            al_bool((xaAirOptKdRemStN(m, "kr_small", "l.umulh") === 0n)) &&
-            (
-              al_bool((xaAirOptKdRemStN(m, "kr_small", "l.mulh") === 0n)) &&
-              (
-                al_bool((xaAirOptKdRemStN(m, "kr_small", "l.srem") === 0n)) &&
-                (
-                  al_bool((xaAirOptKdRemStN(m, "kr_small", "l.sdiv") === 0n)) &&
-                  (
-                    al_bool((xaAirOptKdRemStN(m, "kr_small", "l.urem") === 0n)) &&
-                    al_bool((xaAirOptKdRemStN(m, "kr_small", "l.udiv") === 0n))
-                  )
-                )
-              )
-            )
-          ),
-          "kr-dividend-below-divisor-folds"
-        ),
-        xaAirOptLicmStCheck(
-          (() => {
-            const w63 = 9223372036854775807n;
-            return (
-              al_equal(head(xaAirOptKdUmagic(100n, 1023n, 0n, 18446744073709551616n)), 0n)
-                ? (
-                  al_truthy(xaAirOptKdUmagicOk(100n, 1023n, [0n, 99n, 100n, 101n, 1023n]))
-                    ? (
-                      al_truthy(xaAirOptKdUmagicOk(7n, 1152921504606846975n, [0n, 6n, 7n, 8n, 1152921504606846975n]))
-                        ? (
-                          al_truthy(xaAirOptKdUmagicOk(100n, w63, [0n, 99n, 100n, (w63 - 1n), w63]))
-                            ? (
-                              (xaAirOptKdUmagic((w63 - 1n), w63, 0n, 18446744073709551616n) === null)
-                                ? (
-                                  al_truthy(xaAirOptKdUmagicOk(3n, w63, [0n, 2n, 3n, (w63 - 1n), w63]))
-                                    ? al_bool((tail(xaAirOptKdUmagic(100n, w63, 0n, 18446744073709551616n)) >= 9223372036854775808n))
-                                    : null
-                                )
-                                : null
-                            )
-                            : null
-                        )
-                        : null
-                    )
-                    : null
-                )
-                : null
-            );
-          })(),
-          "kr-umagic-exact-at-bounds"
-        ),
-        xaAirOptLicmStCheck(
-          (
-            al_bool((xaAirOptKdRemStN(m, "kr_rem_negd", "l.umulh") === 0n)) &&
-            al_bool((xaAirOptKdRemStN(m, "kr_rem_negd", "l.urem") === 0n))
-          ),
-          "kr-rem-neg-divisor-stays-signed"
-        )
-      ],
-      null
-    );
   }
 }
 
@@ -5518,40 +5235,38 @@ function xaAirR17cuDropLh(at: unknown, acc: unknown): unknown {
 function xaAirR17cuRwOuter(blks: readonly unknown[], b: bigint, nb: bigint, hbid: bigint, hnm: string, bset: unknown, exitRef: unknown, b0Nm: string, acc: unknown): unknown {
   if ((b >= nb)) {
     return reverse(acc);
+  } else if (bset.has(b)) {
+    return xaAirR17cuRwOuter(blks, al_wrap((b + 1n)), nb, hbid, hnm, bset, exitRef, b0Nm, acc);
+  } else if ((b === hbid)) {
+    const blk = al_vec_ref(blks, b);
+    return xaAirR17cuRwOuter(blks, al_wrap((b + 1n)), nb, hbid, hnm, bset, exitRef, b0Nm, cons(
+      xaAirMkBlk(
+        0n,
+        xaAirBlkName(blk),
+        xaAirBlkParams(blk),
+        [],
+        xaAirMkTerm("jump", [exitRef], null, null),
+        xaAirR17cuDropLh(xaAirBlkAttrs(blk), null)
+      ),
+      acc
+    ));
   } else {
-    if (bset.has(b)) {
-      return xaAirR17cuRwOuter(blks, al_wrap((b + 1n)), nb, hbid, hnm, bset, exitRef, b0Nm, acc);
-    } else if ((b === hbid)) {
-      const blk = al_vec_ref(blks, b);
-      return xaAirR17cuRwOuter(blks, al_wrap((b + 1n)), nb, hbid, hnm, bset, exitRef, b0Nm, cons(
-        xaAirMkBlk(
-          0n,
-          xaAirBlkName(blk),
-          xaAirBlkParams(blk),
-          [],
-          xaAirMkTerm("jump", [exitRef], null, null),
-          xaAirR17cuDropLh(xaAirBlkAttrs(blk), null)
-        ),
-        acc
-      ));
-    } else {
-      const blk = al_vec_ref(blks, b);
-      const tm = xaAirBlkTerm(blk);
-      const ntm = (
-        (tm === null)
-          ? null
-          : xaAirMkTerm(
-            xaAirTermOp(tm),
-            xaAirR17cuRenOps(xaAirTermArgs(tm), new Map(), hnm, b0Nm, null, null),
-            xaAirTermSrc(tm),
-            xaAirTermAttrs(tm)
-          )
-      );
-      return xaAirR17cuRwOuter(blks, al_wrap((b + 1n)), nb, hbid, hnm, bset, exitRef, b0Nm, cons(
-        xaAirMkBlk(0n, xaAirBlkName(blk), xaAirBlkParams(blk), xaAirBlkInsts(blk), ntm, xaAirBlkAttrs(blk)),
-        acc
-      ));
-    }
+    const blk = al_vec_ref(blks, b);
+    const tm = xaAirBlkTerm(blk);
+    const ntm = (
+      (tm === null)
+        ? null
+        : xaAirMkTerm(
+          xaAirTermOp(tm),
+          xaAirR17cuRenOps(xaAirTermArgs(tm), new Map(), hnm, b0Nm, null, null),
+          xaAirTermSrc(tm),
+          xaAirTermAttrs(tm)
+        )
+    );
+    return xaAirR17cuRwOuter(blks, al_wrap((b + 1n)), nb, hbid, hnm, bset, exitRef, b0Nm, cons(
+      xaAirMkBlk(0n, xaAirBlkName(blk), xaAirBlkParams(blk), xaAirBlkInsts(blk), ntm, xaAirBlkAttrs(blk)),
+      acc
+    ));
   }
 }
 

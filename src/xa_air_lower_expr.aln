@@ -1,12 +1,6 @@
 ;;; xa_air_lower_expr.aln
 ;;; Lower expressions through the continuation machine, then finalize functions and summaries.
 
-;; True when leading byte `c0` can begin a special form dispatched by `xa-air-l-eval-call`.
-(def xa-air-l-special-c0-p (c0)
-  (or (fx= c0 45)
-      (and (fx>= c0 95) (fx<= c0 119)
-           (fx= (fxand (fxshr 26174493 (fx- c0 95)) 1) 1))))
-
 ;; Rewrite a closure call with more than 1030 arguments (past the register + 1024-qword call ABI) into
 ;; `(apply f (list a...))`, spelled with the shadow-proof `__xa_b_` builtin aliases.
 (def xa-air-l-wide-call-form (fexpr args)
@@ -1941,56 +1935,6 @@
 ;;; 5b. Function Finalization (blk-id / valtbl / valord / blkidx)
 ;;; ============================================================================
 
-;; Register a basic block's SSA parameters into the function value table (`valtbl`) and definition-order
-;; list (`valord`).
-(def xa-air-l-reg-params-vt (params blk-id valtbl valord-rev vid)
-  (if (null params)
-    (list valtbl valord-rev vid)
-    (let* ((p (car params))
-           (pname (nth 0 p))
-           (pty (nth 1 p))
-           (pfacts (nth 2 p)))
-      (xa-air-l-reg-params-vt (cdr params) blk-id
-        (put valtbl pname (list vid pty pfacts blk-id -1 "param"))
-        (cons pname valord-rev)
-        (fx+ vid 1)))))
-
-;; Register an instruction's SSA destinations into the function value table and definition-order list.
-(def xa-air-l-reg-dsts-vt (dsts op facts blk-id idx valtbl valord-rev vid)
-  (if (null dsts)
-    (list valtbl valord-rev vid)
-    (let* ((d (car dsts))
-           (dname (nth 0 d))
-           (dty (nth 1 d)))
-      (xa-air-l-reg-dsts-vt (cdr dsts) op facts blk-id idx
-        (put valtbl dname (list vid dty facts blk-id idx op))
-        (cons dname valord-rev)
-        (fx+ vid 1)))))
-
-;; Iterate over a block's instruction vector to populate `valtbl` and `valord`, inlining the common 0-dst and
-;; 1-dst cases directly without tuple allocation and walking the air-inst spine once for dsts, op and facts.
-(def xa-air-l-reg-insts-vt (insts i n blk-id valtbl valord-rev vid)
-  (if (fx>= i n)
-    (list valtbl valord-rev vid)
-    (let* ((ins (vec-ref insts i))
-           (dsts (xa-air-inst-dsts ins)))
-      (cond
-        ((null dsts)
-         (xa-air-l-reg-insts-vt insts (fx+ i 1) n blk-id valtbl valord-rev vid))
-        (t
-         (let ((op (xa-air-inst-op ins))
-               (facts (xa-air-inst-facts ins)))
-           (if (null (cdr dsts))
-             (let* ((d (car dsts))
-                    (dname (car d)))
-               (xa-air-l-reg-insts-vt insts (fx+ i 1) n blk-id
-                 (put valtbl dname (list vid (car (cdr d)) facts blk-id i op))
-                 (cons dname valord-rev)
-                 (fx+ vid 1)))
-             (let ((st (xa-air-l-reg-dsts-vt dsts op facts blk-id i valtbl valord-rev vid)))
-               (xa-air-l-reg-insts-vt insts (fx+ i 1) n blk-id
-                 (nth 0 st) (nth 1 st) (nth 2 st))))))))))
-
 ;; Drain multi-destination instruction `dsts` into `!map` `valtbl` and `valord-rev`, then resume `xa-air-l-build-blks-u`.
 (def- xa-air-l-build-blks-md (raw-blks (blk-id i64) lh-tgt blk-acc (cur-b i64) insts (i i64) (ni i64) dsts iop ifacts (valtbl !map) valord-rev (vid i64) (blkidx !map))
   (if (pairp dsts)
@@ -2089,17 +2033,6 @@
         (t
          (let ((r (xa-air-l-emit-one-retguard-nonopt pnm gk st)))
            (xa-air-l-emit-param-guards-loop (cdr params) (cdr pguards) (cdr r) (cons (car r) arg-acc))))))))
-
-;; Map original parameter names to post-guard `body_0` SSA parameter names and construct `body_0`'s
-;; block-parameter specs.
-(def xa-air-l-bind-body-params-loop (params bnames env bparams-acc)
-  (if (null params)
-    (cons env (reverse bparams-acc))
-    (let ((pnm (nth 0 (car params)))
-          (bnm (car bnames)))
-      (xa-air-l-bind-body-params-loop (cdr params) (cdr bnames)
-        (xa-sb-put pnm bnm env)
-        (cons (list bnm "val" nil) bparams-acc)))))
 
 ;; True when some parameter carries an imported `f64` fact (a closed-world elided guard); such a function keeps a
 ;; separate `body_0` self-tail-call header so the loop-carried f64 stays an unboxable block parameter.
@@ -2821,10 +2754,6 @@
          (eff-m (xa-air-l-tarjan-outer infos (car maps) (cdr maps) (map) (map) 0 nil (map) (map))))
     (xa-air-l-apply-effs fns0 eff-m nil)))
 
-;; Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
-(def xa-air-l-fix-effects (fns)
-  (xa-air-l-fix-effects-opts fns nil))
-
 ;;; ============================================================================
 ;;; 7. Public Entry Points (AST -> AIR-H)
 ;;; ============================================================================
@@ -2993,7 +2922,3 @@
                      (fns (xa-air-l-fix-effects-opts fns0 nil))
                      (mattrs (list "target-independent")))
                 (xa-air-ok (xa-air-mk-mod mn data fns mattrs))))))))))
-
-;; Internal wrapper forwarding module-form lowering with no external signatures.
-(def xa-air-l-lower-mod-forms-opts (mod-name forms top-fn-name pure-clo-verified)
-  (xa-air-lower-mod-forms-ext mod-name forms top-fn-name pure-clo-verified nil))

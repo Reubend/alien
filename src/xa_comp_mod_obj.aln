@@ -320,28 +320,11 @@
     (xa-be-x64-compute-nogc-fns funcs) (xa-be-x64-mk-nhr-ctx funcs ra-tgt)
     (xa-be-x64-fpx-user-table) nil nil))
 
-;; Compile a list of AIR-L functions to x86-64 peepholed IR lists, threading cmod.
-(def xa-obj-x64-compile-fns (funcs fn-lbl-map data-map cmod acc)
-  (xa-obj-x64-compile-fns-td funcs fn-lbl-map data-map cmod (xa-air-ra-target-x64) nil acc))
-
 ;; Flatten a list of IR instruction lists into one forward IR list tail-recursively.
 (def xa-obj-flatten-irs-rev (irs acc)
   (if (null irs)
     (reverse acc)
     (xa-obj-flatten-irs-rev (cdr irs) (xa-rev-prepend (car irs) acc))))
-
-;; Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map and target td.
-(def xa-obj-x64-emit-tramps-td (exps lib-pfx td fn-lbl-map acc)
-  (if (null exps)
-    (xa-obj-flatten-irs-rev (reverse acc) nil)
-    (let* ((d (car exps))
-           (flbl (xa-obj-resolve-fn-lbl (xa-ffi-exp-alien-fn d) fn-lbl-map))
-           (tir (xa-be-x64-emit-export-c-tramp-lbl-td d lib-pfx flbl td)))
-      (xa-obj-x64-emit-tramps-td (cdr exps) lib-pfx td fn-lbl-map (cons tir acc)))))
-
-;; Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-(def xa-obj-x64-emit-tramps (exps lib-pfx fn-lbl-map acc)
-  (xa-obj-x64-emit-tramps-td exps lib-pfx nil fn-lbl-map acc))
 
 ;; Emit a GC-scannable 2-root prologue for tc-r15 mode (pushing tagged nil in slot -32 to preserve -40-slot*8 offsets).
 ;; A frame needing more GC slots than the walkers scan fails the compile (`xa-frame-slots-check`).
@@ -393,10 +376,6 @@
 (def xa-obj-x64-init-program-ir-opts (cmod top-fn tc-r15-p)
   (let ((qmod0 (xa-cmod-upd cmod :code nil :cold nil)))
     (xa-obj-x64-init-program-ir-for qmod0 (reverse (xa-cmod-xcmquos qmod0)) top-fn tc-r15-p)))
-
-;; Emit x86-64 xa_init_program IR list for relocatable object builds, returning (cmod . ir-list).
-(def xa-obj-x64-init-program-ir (cmod top-fn)
-  (xa-obj-x64-init-program-ir-opts cmod top-fn nil))
 
 ;; Index all defined labels in normalized x86-64 IR into a map.
 (def xa-obj-x64-collect-defs (insts m)
@@ -452,14 +431,6 @@
 ;; Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 (def xa-obj-a64-emit-tramps-indexed (exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p acc)
   (xa-obj-a64-emit-tramps-indexed-loop exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p (pairp exps) acc))
-
-;; Preserve the general entry at call sites without matched AIR and MIR bodies.
-(def xa-obj-a64-emit-tramps-opts (exps lib-pfx tgt-desc fn-lbl-map lib-p acc)
-  (xa-obj-a64-emit-tramps-indexed exps lib-pfx tgt-desc fn-lbl-map lib-p nil (and (not (null tgt-desc)) (or (equal (xa-tgt-os tgt-desc) "darwin") (equal (xa-tgt-os tgt-desc) "ios-sim"))) acc))
-
-;; Emit AArch64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-(def xa-obj-a64-emit-tramps (exps lib-pfx tgt-desc fn-lbl-map acc)
-  (xa-obj-a64-emit-tramps-opts exps lib-pfx tgt-desc fn-lbl-map t acc))
 
 ;; Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
 ;; placeholder that the runtime shaker kept because rt_pal_thread_spawn_tc is reachable).
@@ -631,11 +602,6 @@
     (let ((r (xa-obj-a64-ir-rt-refs (car irs) seen acc)))
       (xa-obj-a64-irs-rt-refs (cdr irs) (car r) (cdr r)))))
 
-;; Collect external runtime references from user and runtime modules for conditional x86-64 leaf emission.
-(def- xa-obj-x64-rt-refs (lmod rt-mod)
-  (xa-air-rt-shake-scan-mod-fns (xa-air-mod-funcs rt-mod)
-    (xa-air-rt-shake-scan-mod-fns (xa-air-mod-funcs lmod) nil)))
-
 ;; Accumulate `(all-val-p . ffi-flt-p)` flags from one FFI type descriptor `ty`.
 (def- xa-obj-ffi-ty-step (ty st)
   (let ((s (if (stringp ty) ty (str ty))))
@@ -781,21 +747,6 @@
            (next (if emit-p (xa-asm acc (label orig) (jmp alt)) acc))
            (seen1 (if emit-p (xa-sb-put orig t seen) seen)))
       (xa-obj-x64-compact-stubs-live (cdr alts) rt-fns ref-m seen1 next))))
-
-;; Emit 1-instruction AArch64 branch stubs only for referenced, deduplicated compact alternatives present in `rt-fns`.
-(def- xa-obj-a64-compact-stubs-live (alts rt-fns ref-m seen acc)
-  (if (null alts)
-    acc
-    (let* ((edge (car alts))
-           (orig (car edge))
-           (alt (cdr edge))
-           (emit-p (and (not (xa-sb-has-p orig seen))
-                        (xa-sb-has-p orig ref-m)
-                        (xa-obj-a64-has-fn-p rt-fns alt)
-                        (not (xa-obj-a64-has-fn-p rt-fns orig))))
-           (next (if emit-p (cons (list 'lbl orig) (cons (list 'b alt) acc)) acc))
-           (seen1 (if emit-p (xa-sb-put orig t seen) seen)))
-      (xa-obj-a64-compact-stubs-live (cdr alts) rt-fns ref-m seen1 next))))
 
 ;; True when any `(impl ...)` arm in `arms` names `"static"` (differs between static ELF and Linux .o).
 (def- xa-obj-x64-impl-static-arm-p (arms)
@@ -1697,11 +1648,6 @@
   (xa-compile-air-obj-opts-stash forms tgt-desc out-obj-path lib-p lib-pfx hdr-path modmap-path minos sdk caps-str shk o2
     contracts tc-mode nursery-bytes nil))
 
-;; Frontend, AIR-H lowering, and AIR-L optimization stage for object builds; returns only the minimized payload
-;; `(cmod0p lmod top-fn fn-lbl-map data-map exps exts)` so `forms` and `hmod` die before target codegen.
-(def xa-obj-prep-lmod (forms td lib-p pfx minos sdk caps-str shk o2 contracts tc-mode allow-stash) (!io !fs-ro !try !jit)
-  (xa-obj-prep-lmod-fpc forms td lib-p pfx minos sdk caps-str shk o2 contracts tc-mode allow-stash nil))
-
 ;; Collect `xa-air-par-lower-chunk` results into `(funcs . data)`, propagating the first worker error in LPT bucket order if any.
 (def- xa-obj-collect-lower-res (res-vec (i i64) (n i64) facc-rev dacc-rev)
   (if (fx>= i n)
@@ -1895,16 +1841,6 @@
                 (cons "no-loop-vec" (xa-air-fn-attrs f)))
               acc)))))
 
-;; Test hook (`--call xa-obj-wasm-nosimd-check-cli -- IN.air`): compile every function of the AIR-L module in IN.air
-;; with the wasm32 backend under --wasm-no-simd, so an explicit SIMD op or a v128 value must fail closed.
-(def xa-obj-wasm-nosimd-check-cli () (!io !fs-ro)
-  (let* ((pr (xa-air-parse-mod (car (xa-std-parse-lisp (read-file (car (xa-obj-cli-after-dd (sys-argv))))))))
-         (m (if (xa-air-err-p pr) (error (cdr pr)) (cdr pr)))
-         (mc (put (put (put (map) "nogc" (map)) "fns" (map)) "wo" (put (map) "no-simd" t))))
-    (xa-be-wasm-compile-fns (xa-air-mod-funcs m) nil nil t mc nil)
-    (print "wasm32 --wasm-no-simd: compiled without SIMD")
-    0))
-
 ;; Dispatch object backend emission by ISA in tail position so `prep` drops before serialization completes.
 (def xa-obj-finish-isa (prep td lib-p pfx minos sdk nursery-bytes check-p shk) (!fs-ro !exec !try)
   (let ((isa (xa-tgt-isa td)))
@@ -2073,10 +2009,6 @@
           ((equal a "--mod-cache-comp-fp") (xa-obj-cli-parse (cdr rest) (put opts "mod-cache-comp-fp" (car rest))))
           ((and (fx> (len a) 7) (equal (sub a 0 7) "--wasm-")) (xa-obj-cli-wasm-opt a rest opts))
           (t (xa-dwarf-obj-cli-opt a rest opts)))))))
-
-;; Return the value of option `k` parsed by `xa-obj-cli-parse` over argv list `av`.
-(def xa-obj-cli-parse-get (av k)
-  (get (xa-obj-cli-parse av nil) k))
 
 ;; Parse a plain decimal wasm32 page count in 1..65536, failing closed on any non-digit or out-of-range value.
 (def xa-obj-cli-wasm-pages (raw flag)
@@ -2628,4 +2560,3 @@
            (if (xa-mpm-alpha-eq (xa-norm-vec-lits ref) (xa-norm-vec-lits chk))
              txt
              (xa-mpm-reject "module-preserving expansion differs from the flattened reference expansion"))))))))
-

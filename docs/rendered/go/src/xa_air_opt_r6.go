@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 215 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 206 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -435,9 +435,10 @@ func xaAirR9tdMarkExtIv(iv []any, i int64, n int64, b int64, dbM any, extM any) 
 		return extM
 	} else {
 		ins := alVecRef(iv, i)
-		e1 := xaAirR9tdMarkExtArgs(xaAirInstArgs(ins), b, dbM, extM)
-		e2 := xaAirR9tdMarkExtFacts(xaAirInstFacts(ins), b, dbM, e1)
-		return xaAirR9tdMarkExtIv(iv, alWrap((i + 1)), n, b, dbM, e2)
+		__th_1 := extM
+		__th_2 := xaAirR9tdMarkExtArgs(xaAirInstArgs(ins), b, dbM, __th_1)
+		__th_3 := xaAirR9tdMarkExtFacts(xaAirInstFacts(ins), b, dbM, __th_2)
+		return xaAirR9tdMarkExtIv(iv, alWrap((i + 1)), n, b, dbM, __th_3)
 	}
 }
 
@@ -2191,11 +2192,6 @@ func xaAirOptR9PropArgLenFnsData(fns any, ptwM any, deadM any, modData any) any 
 	return xaAirR9alRounds(fns, ptwM, escM, dead2, 4)
 }
 
-// Legacy 3-arg wrapper forwarding `nil` `mod-data` for callers without module data payloads.
-func xaAirOptR9PropArgLenFns(fns any, ptwM any, deadM any) any {
-	return xaAirOptR9PropArgLenFnsData(fns, ptwM, deadM, nil)
-}
-
 // Collect dead uncalled PTW wrapper names, seeding live references from `mod-data`.
 func xaAirR7mDeadPtwMapData(fns any, ptwM any, modData any) any {
 	if (alLen(ptwM) == 0) {
@@ -2206,11 +2202,6 @@ func xaAirR7mDeadPtwMapData(fns any, ptwM any, modData any) any {
 		refM := xaAirR7mRefFns(fns, dref)
 		return xaAirR7mDeadWrappers(fns, wrM, refM, map[any]any{})
 	}
-}
-
-// Legacy 2-arg wrapper forwarding `nil` `mod-data`.
-func xaAirR7mDeadPtwMap(fns any, ptwM any) any {
-	return xaAirR7mDeadPtwMapData(fns, ptwM, nil)
 }
 
 // Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
@@ -2233,11 +2224,6 @@ func xaAirOptR5PostModData(fns any, modData any) any {
 		modData,
 	)
 	return xaAirOptR18PostR10LenData(xaAirOptR10PostModFns(xaAirOptR17RetParamFns(f2), nil), modData)
-}
-
-// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-func xaAirOptR5PostMod(fns any) any {
-	return xaAirOptR5PostModData(fns, nil)
 }
 
 // Map `v -> u` for every `v = (l.fix.word x)` (`tag0`) where `x = (l.shl u 3)` and `u` has `sw-m[u] <= 36`.
@@ -6534,18 +6520,6 @@ func xaAirOptR13NonnegNeNegFn(fn any) any {
 	}
 }
 
-func xaAirOptR13NonnegNeNegText(src string) any {
-	pr := xaAirParseStr(src)
-	if (alHead(pr) == nil) {
-		panic(alTail(pr))
-	} else {
-		m := alTail(pr)
-		f := alHead(xaAirModFuncs(m))
-		f1 := xaAirOptR13NonnegNeNegFn(f)
-		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), []any{f1}, xaAirModAttrs(m)))
-	}
-}
-
 // local
 func xaAirR14duHasFixP(fs any) any {
 	if (fs == nil) {
@@ -7185,32 +7159,6 @@ func xaAirOptR14DomUntagFn(fn any) any {
 	}
 }
 
-// Direct AIR-L text harness for R14-2 soundness unit tests.
-func xaAirOptR14DomUntagText(src string) any {
-	pr := xaAirParseStr(src)
-	if (alHead(pr) == nil) {
-		panic(alTail(pr))
-	} else {
-		m := alTail(pr)
-		f := alHead(xaAirModFuncs(m))
-		f1 := xaAirOptR14DomUntagFn(f)
-		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), []any{f1}, xaAirModAttrs(m)))
-	}
-}
-
-// Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests.
-func xaAirOptR13ScaleGuardText(src string) any {
-	pr := xaAirParseStr(src)
-	if (alHead(pr) == nil) {
-		panic(alTail(pr))
-	} else {
-		m := alTail(pr)
-		f := alHead(xaAirModFuncs(m))
-		f1 := xaAirOptR13ScaleGuardFn(f)
-		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), []any{f1}, xaAirModAttrs(m)))
-	}
-}
-
 func xaAirOptR6PostFn(fn any) any {
 	at := xaAirFnAttrs(fn)
 	wasmP := xaAirVHasAttrP(at, "tgt-wasm")
@@ -7243,9 +7191,11 @@ func xaAirOptR10PostModOne(fn any) any {
 	} else {
 		wasmP := xaAirVHasAttrP(xaAirFnAttrs(fn), "tgt-wasm")
 		f0 := xaAirOptR10ThreadHotUltFn(fn)
-		f1 := func() any { if alTruthy(wasmP) { return f0 }; return xaAirOptR10SinkEdgeAluFn(f0) }()
-		f2 := xaAirOptR13ScaleGuardFn(xaAirOptR11UntagCmpFn(f1))
-		return xaAirOptR17PostModFn(xaAirOptR13NonnegNeNegFn(f2))
+		__th_1 := func() any { if alTruthy(wasmP) { return f0 }; return xaAirOptR10SinkEdgeAluFn(f0) }()
+		__th_2 := xaAirOptR11UntagCmpFn(__th_1)
+		__th_3 := xaAirOptR13ScaleGuardFn(__th_2)
+		__th_4 := xaAirOptR13NonnegNeNegFn(__th_3)
+		return xaAirOptR17PostModFn(__th_4)
 	}
 }
 
@@ -7266,40 +7216,6 @@ func xaAirOptR6PostR4ufFn(fn any) any {
 		return fn
 	} else {
 		return xaAirOptLCfgDce(xaAirOptR3WinGuardFn(xaAirOptR4I32Sar3Fn(xaAirR2jLoop(u, 16))))
-	}
-}
-
-// Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
-// local
-func xaAirOptR6PostFns(fns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptR6PostFns(alTail(fns), alCons(xaAirOptR6PostFn(alHead(fns)), acc))
-	}
-}
-
-// Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
-func xaAirOptR6PostAirStr(src any) any {
-	pr := xaAirParseStr(src)
-	if alTruthy(xaAirErrP(pr)) {
-		return alCat("ERR:", alStr(alTail(pr)))
-	} else {
-		m := alTail(pr)
-		fns1 := xaAirOptR6PostFns(xaAirModFuncs(m), nil)
-		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), fns1, xaAirModAttrs(m)))
-	}
-}
-
-// Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
-func xaAirOptR10PostAirStr(src any) any {
-	pr := xaAirParseStr(src)
-	if alTruthy(xaAirErrP(pr)) {
-		return alCat("ERR:", alStr(alTail(pr)))
-	} else {
-		m := alTail(pr)
-		fns1 := xaAirOptR10PostModFns(xaAirModFuncs(m), nil)
-		return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), fns1, xaAirModAttrs(m)))
 	}
 }
 

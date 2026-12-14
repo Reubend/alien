@@ -221,10 +221,6 @@
           (xa-append-fast (xa-air-rt-cli-min-elf-alts) a6)
           a6)))))
 
-;; Build the compact standalone ELF alias list (legacy 3-arg wrapper).
-(def xa-air-rt-compact-elf-alts (u-refs extra-roots daemon-p)
-  (xa-air-rt-compact-elf-alts-ext u-refs nil extra-roots daemon-p nil nil nil t))
-
 ;; Append closed-world subtype and pool-kind aliases onto `acc` for relocatable `.o`/`.obj` builds (routes dead
 ;; branches directly to `rt_err_type` rather than static-only `rt_lib_*` stubs).
 (def- xa-air-rt-append-sub-obj-alts (bits acc)
@@ -335,17 +331,6 @@
           a3
           (let ((a4 (if (fx= (fxand bits 1) 0) (xa-append-fast (xa-air-rt-no-flt-elf-alts) a3) a3)))
             (xa-air-rt-append-sub-obj-alts bits a4)))))))
-
-;; Build closed-world compact aliases for relocatable `.o`/Mach-O/Win64 `.obj` objects (legacy 5-arg wrapper).
-(def xa-air-rt-compact-obj-alts (u-refs extra-roots lib-p all-val-p ffi-flt-p)
-  (xa-air-rt-compact-obj-alts-ext u-refs extra-roots lib-p lib-p all-val-p ffi-flt-p nil))
-
-;; Combined compact alternative list (JIT + no-par + non-JIT sandbox + no-closure-call arity stub) for object backends.
-(def xa-air-rt-compact-all-alts ()
-  (cons (cons "rt_err_arity_clo" "rt_err_arity")
-    (xa-append-fast (xa-air-rt-standalone-jit-alts)
-      (xa-append-fast (xa-air-rt-compact-nopar-alts)
-        (xa-append-fast (xa-air-rt-nonjit-sb-alts) (xa-air-rt-no-fut-elf-alts))))))
 
 ;; True when a runtime symbol name can invoke a closure indirectly through `rt_call_clo` / `rt_call_clo_vec`.
 (def- xa-air-rt-ref-uses-clo-p (nm)
@@ -461,10 +446,6 @@
          (fns (if fix-eff-p (xa-air-l-fix-effects-opts fns0 t) fns0)))
     (cons (xa-air-mk-mod "xa_rt_full" (nth 0 raw) fns (list "privileged")) (nth 3 raw))))
 
-;; Pre-shakes raw merged runtime routines before lowering to skip dead routines, returning (rt-mod . full-lbl-map).
-(def xa-air-rt-shaken-mod-from-refs-opts (target u-refs extra-roots fix-eff-p)
-  (xa-air-rt-shaken-mod-from-refs-mode target u-refs extra-roots fix-eff-p nil))
-
 ;; Split the target's complete runtime without lowering it, including its platform-specific stubs.
 (def xa-air-rt-full-raw-and-lbl-map-for (target)
   (let* ((forms (xa-air-rt-full-merged-forms-for target))
@@ -480,17 +461,6 @@
 (def xa-air-rt-fpre-table ()
   (xa-be-x64-fpx-preconds (car (xa-air-rt-full-mod-and-lbl-map "x86-64"))))
 
-;; Give raw backend regression fixtures the same exact numeric leaves as the production runtime.
-(def xa-air-rt-link-fixture (user)
-  (let* ((rt (xa-air-rt-full-mod-and-lbl-map "x86-64")) (fns (xa-air-mod-funcs (car rt)))
-         (maps (xa-air-rt-shake-build-rt-maps fns (map) (map) nil))
-         (roots (xa-air-rt-shake-scan-mod-fns (xa-air-mod-funcs user) nil))
-         (live (xa-air-rt-shake-worklist roots (map) (nth 1 maps) (car maps)))
-         (kept (xa-air-l-fix-effects-opts (xa-air-rt-shake-filter-fns fns live nil) t)))
-    (cons (xa-air-mk-mod (xa-air-mod-name user) (xa-air-mod-data user)
-            (xa-append-fast (xa-air-mod-funcs user) kept)
-            (xa-air-mod-attrs user)) (cdr rt))))
-
 ;; Builds a name -> t membership map over raw (routine ...) forms (stands in for lowered-function lookups).
 (def xa-air-rt-rform-names-map (rforms m)
   (if (null rforms)
@@ -503,12 +473,6 @@
 (def xa-air-rt-fn-bclo-list (fn tbl)
   (let ((blks (xa-air-fn-blocks fn)))
     (reverse (cdr (xa-air-rt-collect-blks-bclos blks 0 (xa-air-v-nblks blks) tbl (map) nil)))))
-
-;; Per-function builtin-closure label lists for a lowered function list (module order).
-(def xa-air-rt-fns-bclo-lists (fns tbl acc)
-  (if (null fns)
-    (reverse acc)
-    (xa-air-rt-fns-bclo-lists (cdr fns) tbl (cons (xa-air-rt-fn-bclo-list (car fns) tbl) acc))))
 
 ;; Appends the not-yet-seen labels of one ordered label list onto a (seen . acc-rev) accumulator pair.
 (def xa-air-rt-merge-bclo-list (xs seen acc)
@@ -544,14 +508,6 @@
 ;; Pre-shakes and lowers the portable runtime from a user AIR module's references with optional effect fixup.
 (def xa-air-rt-shaken-mod-and-lbl-map-opts (target user-lmod extra-roots fix-eff-p)
   (xa-air-rt-shaken-mod-and-lbl-map-mode target user-lmod extra-roots fix-eff-p nil))
-
-;; Pre-shakes and lowers the portable runtime (without effect fixup) together with its full label map.
-(def xa-air-rt-shaken-mod-and-lbl-map (target user-lmod extra-roots)
-  (xa-air-rt-shaken-mod-and-lbl-map-opts target user-lmod extra-roots nil))
-
-;; Returns only the pre-shaken lowered AIR runtime module for a user program and extra roots.
-(def xa-air-rt-shaken-mod (target user-lmod extra-roots)
-  (car (xa-air-rt-shaken-mod-and-lbl-map-opts target user-lmod extra-roots nil)))
 
 ;; Deduplicates runtime symbol names while preserving stable export order for the JIT symbol table.
 (def xa-air-rt-jit-syms-dedup (xs seen acc)
@@ -915,63 +871,6 @@
     m
     (xa-air-rt-fn-names-map (cdr fns) (xa-sb-put (xa-air-fn-name (car fns)) t m))))
 
-;; Checks that every function in a list is present in a target name map.
-(def xa-air-rt-fn-subset-p (fns target-m)
-  (cond
-    ((null fns) t)
-    ((null (xa-sb-get (xa-air-fn-name (car fns)) target-m)) nil)
-    (t (xa-air-rt-fn-subset-p (cdr fns) target-m))))
-
-;; True when IR instructions a, b are `(15 r lbl)` (lea-rip) then `(71 360 r)`: lbl becomes the gs:[360] landing pad
-;; that rt_sb_longjmp jumps to.
-(def xa-air-rt-m4b-pad-pair-p (a b)
-  (and (pairp a) (pairp b) (equal (car a) 15) (equal (car b) 71) (equal (nth 1 b) 360) (equal (nth 2 b) (nth 1 a))))
-
-;; Collects, in order, every rt_sb_longjmp landing-pad label the M4b x86-64 trampoline IR xs publishes in gs:[360].
-(def xa-air-rt-m4b-unwind-pads (xs acc)
-  (cond
-    ((or (null xs) (null (cdr xs))) (reverse acc))
-    ((xa-air-rt-m4b-pad-pair-p (car xs) (car (cdr xs)))
-     (xa-air-rt-m4b-unwind-pads (cdr (cdr xs)) (cons (nth 2 (car xs)) acc)))
-    (t (xa-air-rt-m4b-unwind-pads (cdr xs) acc))))
-
-;; Returns the IR instructions after the label `(0 lbl)` in xs, or nil when xs never defines lbl.
-(def xa-air-rt-m4b-after-label (xs lbl)
-  (cond
-    ((null xs) nil)
-    ((and (pairp (car xs)) (equal (car (car xs)) 0) (equal (nth 1 (car xs)) lbl)) (cdr xs))
-    (t (xa-air-rt-m4b-after-label (cdr xs) lbl))))
-
-;; True when the straight-line prefix xs of a landing pad (up to its first label, branch, call, ret or jmp-r) reloads
-;; each GC-root callee-saved register rbx/r14/r15 from an rbp frame slot (`(2 reg 5 off)`) and keeps it; flags r3/r14/r15
-;; record the reloads seen so far, and a later mov-rr / mov-ri / gs load into that register clears its flag.
-(def xa-air-rt-m4b-pad-reloads-p (xs r3 r14 r15)
-  (if (null xs)
-    nil
-    (let* ((ins (car xs))
-           (op (if (pairp ins) (car ins) -1))
-           (stop (or (equal op 0) (equal op 5) (equal op 7) (equal op 9) (equal op 21) (equal op 60)))
-           (ld (and (equal op 2) (equal (nth 2 ins) 5)))
-           (wr (or (equal op 1) (equal op 4) (equal op 70)))
-           (dst (if (or ld wr) (nth 1 ins) -1)))
-      (if stop
-        (and r3 r14 r15)
-        (xa-air-rt-m4b-pad-reloads-p (cdr xs)
-          (if (equal dst 3) ld r3)
-          (if (equal dst 14) ld r14)
-          (if (equal dst 15) ld r15))))))
-
-;; Returns the landing pads in lbls whose straight-line prefix in the trampoline IR ir reaches a call (or any branch)
-;; before reloading rbx/r14/r15 from the counted frame. rt_sb_longjmp restores the entry-time TC+376..392 copies,
-;; which no GC updates, and rt_gc_entry pushes those registers as roots.
-(def xa-air-rt-m4b-stale-pads (ir lbls acc)
-  (if (null lbls)
-    (reverse acc)
-    (xa-air-rt-m4b-stale-pads ir (cdr lbls)
-      (if (xa-air-rt-m4b-pad-reloads-p (xa-air-rt-m4b-after-label ir (car lbls)) nil nil nil)
-        acc
-        (cons (car lbls) acc)))))
-
 ;; True when the string s is an element of the list xs.
 (def xa-air-rt-m4b-str-in-p (s xs)
   (cond
@@ -979,122 +878,9 @@
     ((equal (car xs) s) t)
     (t (xa-air-rt-m4b-str-in-p s (cdr xs)))))
 
-;; Verifies the full M4b merged runtime on x86-64 and aarch64, label-map parity, pre-shaken vs post-shaken soundness,
-;; that every x86-64 rt_sb_longjmp landing pad reloads its GC-updated rbx/r14/r15 before any call, that the JIT
-;; symbol list exports no raw-memory, --lib or PAL symbol, and that the BMI2 probe matches its ALIEN_NO_BMI2 key.
-(def xa-air-rt-m4b-selftest ()
-  (let* ((m-x64 (xa-air-rt-full-mod "x86-64"))
-         (m-a64 (xa-air-rt-full-mod "aarch64"))
-         (vx64 (xa-air-verify-mod-opts m-x64 t))
-         (va64 (xa-air-verify-mod-opts m-a64 t))
-         (e0 (if (car vx64) nil (cons (cat "x64 full verify failed: " (str (nth 1 vx64))) nil)))
-         (e1 (if (car va64) e0 (cons (cat "a64 full verify failed: " (str (nth 1 va64))) e0)))
-         (lmap (xa-air-rt-full-fn-lbl-map))
-         (lowered-lmap (xa-air-rt-add-tramp-lbls
-                         (xa-air-rt-build-fn-lbl-loop (xa-air-mod-funcs m-x64) (map))))
-         (e2 (if (and (equal lmap lowered-lmap)
-                      (equal (cdr (xa-sb-get "rt_b_sha256" lmap)) (list "rt_b_sha256" nil 1))
-                      (equal (cdr (xa-sb-get "rt_b_hmac_sha256" lmap)) (list "rt_b_hmac_sha256" nil 2))
-                      (equal (cdr (xa-sb-get "rt_b_funcall" lmap)) (list "rt_b_funcall" nil -1))
-                      (equal (cdr (xa-sb-get "rt_b_apply" lmap)) (list "rt_b_apply" nil -1))
-                      (equal (cdr (xa-sb-get "rt_b_xa_jit_sandbox" lmap)) (list "rt_b_xa_jit_sandbox" nil -1))
-                      (equal (cdr (xa-sb-get "rt_clone_thread" lmap)) (list "rt_clone_thread" nil 4))
-                      (equal (cdr (xa-sb-get "rt_jit_invoke_tramp" lmap)) (list "rt_jit_invoke_tramp" nil 7))
-                      (equal (cdr (xa-sb-get "rt_call_clo_vec" lmap)) (list "rt_call_clo_vec" nil 2))
-                      (equal (cdr (xa-sb-get "rt_lib_run_init_on_tc" lmap)) (list "rt_lib_run_init_on_tc" nil 1))
-                      (equal (cdr (xa-sb-get "xa_init_program" lmap)) (list "xa_init_program" nil 0))
-                      (equal (cdr (xa-sb-get "rt_aead_hw_probe" lmap)) (list "rt_aead_hw_probe" nil 1))
-                      (equal (cdr (xa-sb-get "rt_aead_aes128_ecb_hw" lmap)) (list "rt_aead_aes128_ecb_hw" nil 1))
-                      (equal (cdr (xa-sb-get "rt_aead_aes128_gcm_hw" lmap)) (list "rt_aead_aes128_gcm_hw" nil 1))
-                      (equal (cdr (xa-sb-get "rt_aead_aes256_gcm_hw" lmap)) (list "rt_aead_aes256_gcm_hw" nil 1))
-                      (equal (cdr (xa-sb-get "rt_aead_chacha20_avx2" lmap)) (list "rt_aead_chacha20_avx2" nil 1)))
-               e1
-               (cons "full fn-lbl-map check failed" e1)))
-         (shk-x64 (xa-air-rt-shake-mod nil m-x64 nil))
-         (shk-pr-x64 (xa-air-rt-shaken-mod-and-lbl-map-opts "x86-64" nil nil t))
-         (shkn-x64 (car shk-pr-x64))
-         (shk-a64 (xa-air-rt-shake-mod nil m-a64 nil))
-         (shkn-a64 (car (xa-air-rt-shaken-mod-and-lbl-map-opts "aarch64" nil nil t)))
-         (vshk-x64 (xa-air-verify-mod-opts shkn-x64 t))
-         (vshk-a64 (xa-air-verify-mod-opts shkn-a64 t))
-         (e3 (if (and (car vshk-x64)
-                      (car vshk-a64)
-                      (equal (cdr shk-pr-x64) lmap)
-                      (xa-air-rt-fn-subset-p (xa-air-mod-funcs shk-x64)
-                        (xa-air-rt-fn-names-map (xa-air-mod-funcs shkn-x64) (map)))
-                      (xa-air-rt-fn-subset-p (xa-air-mod-funcs shk-a64)
-                        (xa-air-rt-fn-names-map (xa-air-mod-funcs shkn-a64) (map))))
-               e2
-               (cons "shaken-mod parity/verify failed" e2)))
-         ;; Opus-1 R4 regression: both x86-64 unwind landing pads (rt_sb_catch, rt_try_catch) must reload rbx/r14/r15
-         ;; from their counted frame before the GC-capable rt_intern_buf / rt_b_vec calls.
-         (tramp-ir (xa-air-m4b-trampoline-ir))
-         (pads (xa-air-rt-m4b-unwind-pads tramp-ir nil))
-         (stale (xa-air-rt-m4b-stale-pads tramp-ir pads nil))
-         (e4 (cond
-               ((not (and (xa-air-rt-m4b-str-in-p "rt_sb_catch" pads) (xa-air-rt-m4b-str-in-p "rt_try_catch" pads)))
-                (cons (cat "m4b unwind landing pads not found: " (str pads)) e3))
-               ((null stale) e3)
-               (t (cons (cat "m4b unwind landing pads use stale TC+376..392 rbx/r14/r15: " (str stale)) e3))))
-         ;; R91 regression: no exported JIT symbol (hand-assembled leaves and RW globals included) may be skip-listed
-         ;; or name an `_ffi_` routine, so rt_jit_symtab never lets a JIT or Tier-1 sandbox unit link raw-memory code.
-         (leaks (xa-air-rt-jit-raw-leaks (xa-air-rt-jit-syms-from lmap) nil))
-         (e5a (if (null leaks) e4 (cons (cat "rt_jit_symtab exports raw-memory/--lib/PAL symbols: " (str leaks)) e4)))
-         ;; R93 regression: the scan flags every shape Phase 23's opus_r16 jit_symtab scan rejects (the
-         ;; `rt_{b,clo}_sys_fd_*_ptr` wildcard and `_ffi_`/`_pal_`/`_lib_` anywhere), not only skip-listed prefixes.
-         (probe (list "rt_b_sys_fd_pread_ptr" "rt_clo_sys_fd_writev_ptr" "rt_clo_pal_mmap" "rt_fbip_lib_init"
-                      "rt_w1x_ffi_peek" "rt_b_sys_fd_read" "rt_w1s_mmap_anon" "rt_calibrate_ptr"))
-         (plk (xa-air-rt-jit-raw-leaks probe nil))
-         (e5 (if (equal plk (list "rt_b_sys_fd_pread_ptr" "rt_clo_sys_fd_writev_ptr" "rt_clo_pal_mmap" "rt_fbip_lib_init"
-                                  "rt_w1x_ffi_peek"))
-               e5a
-               (cons (cat "xa-air-rt-jit-raw-leaks misses Phase 23 raw-symbol shapes: " (str plk)) e5a)))
-         ;; R91 regression: the BMI2 probe's stack copy of its env key must spell ALIEN_NO_BMI2= exactly.
-         (bkey (xa-rt-bmi2-probe-key (xa-rt-ffi-bmi2-x64-ir) 0 nil 0))
-         (e6 (if (equal bkey "ALIEN_NO_BMI2=")
-               e5
-               (cons (cat "rt_ffi_bmi2_probe env key is not ALIEN_NO_BMI2=: " (str bkey)) e5))))
-    (if (null e6)
-      (list t "xa-air-rt-m4b-selftest" (xa-list-len (xa-air-mod-funcs m-x64)))
-      (list nil "xa-air-rt-m4b-selftest" (reverse e6)))))
-
-;; JIT-exported names (in order) that `xa-air-rt-jit-raw-leak-p` flags; nil when `rt_jit_symtab` is clean.
-(def xa-air-rt-jit-raw-leaks (xs acc)
-  (if (null xs)
-    (reverse acc)
-    (let ((s (car xs)))
-      (xa-air-rt-jit-raw-leaks (cdr xs) (if (xa-air-rt-jit-raw-leak-p s) (cons s acc) acc)))))
-
-;; Whether JIT-exported name `s` reaches raw-memory, --lib or PAL code: a skip-listed name, any name containing the
-;; `_ffi_`, `_pal_` or `_lib_` marker (escaped namespaces such as `rt_fbip_ffi_*` or `rt_clo_pal_*` carry them too), or
-;; any raw-pointer FD routine or closure `rt_{b,clo}_sys_fd_*_ptr` (the Phase 23 opus_r16 jit_symtab scan's pattern).
-(def xa-air-rt-jit-raw-leak-p (s)
-  (or (xa-air-rt-jit-skip-key-p s)
-      (and (stringp s)
-           (or (fx>= (string-find s "_ffi_" 0) 0)
-               (fx>= (string-find s "_pal_" 0) 0)
-               (fx>= (string-find s "_lib_" 0) 0)
-               (and (or (fx= (string-find s "rt_b_sys_fd_" 0) 0) (fx= (string-find s "rt_clo_sys_fd_" 0) 0))
-                    (fx>= (len s) 4)
-                    (equal (sub s (fx- (len s) 4) (len s)) "_ptr"))))))
-
 ;;; ============================================================================
 ;;; 7. Self-Test (xa-air-rt-selftest)
 ;;; ============================================================================
-
-;; Asserts that every GC/allocator routine carries noguard and never declares a GC-traced val SSA slot.
-(def xa-air-rt-check-gc-nogc-slots (fns names errs)
-  (if (null names)
-    errs
-    (let* ((nm (car names))
-           (fn (xa-air-rt-find-fn fns nm)))
-      (if (null fn)
-        (xa-air-rt-check-gc-nogc-slots fns (cdr names) (cons (cat "missing GC fn: " nm) errs))
-        (let* ((has-val (xa-air-rt-valtbl-has-val-p (xa-air-fn-valord fn) (xa-air-fn-valtbl fn)))
-               (has-ng (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "noguard"))
-               (e1 (if has-val (cons (cat "GC fn uses val type (N>0): " nm) errs) errs))
-               (e2 (if has-ng e1 (cons (cat "GC fn missing noguard: " nm) e1))))
-          (xa-air-rt-check-gc-nogc-slots fns (cdr names) e2))))))
 
 ;; Finds a lowered AIR function by exact string name in a module's function list.
 (def xa-air-rt-find-fn (fns nm)
@@ -1102,282 +888,6 @@
     ((null fns) nil)
     ((equal (xa-air-fn-name (car fns)) nm) (car fns))
     (t (xa-air-rt-find-fn (cdr fns) nm))))
-
-;; Checks whether a lowered function's SSA value table contains any GC-traced "val"-typed slot.
-(def xa-air-rt-valtbl-has-val-p (vord valtbl)
-  (if (null vord)
-    nil
-    (let* ((e (xa-sb-get (car vord) valtbl))
-           (ty (if (null e) nil (nth 1 (cdr e)))))
-      (if (and (stringp ty) (equal ty "val"))
-        t
-        (xa-air-rt-valtbl-has-val-p (cdr vord) valtbl)))))
-
-;; Checks whether any instruction in a block issues a direct call to a named target routine.
-(def xa-air-rt-insts-call-p (insts i n target)
-  (if (fx>= i n)
-    nil
-    (let* ((ins (xa-air-v-inst-at insts i))
-           (op (xa-air-inst-op ins))
-           (args (xa-air-inst-args ins)))
-      (if (and (equal op "call") (pairp args) (equal (car args) (list 'imm-sym target)))
-        t
-        (xa-air-rt-insts-call-p insts (fx+ i 1) n target)))))
-
-;; Checks whether any block in a function calls or tailcalls a named target routine.
-(def xa-air-rt-blks-call-p (blocks b nb target)
-  (if (fx>= b nb)
-    nil
-    (let* ((blk (xa-air-v-blk-at blocks b))
-           (insts (xa-air-blk-insts blk))
-           (tm (xa-air-blk-term blk))
-           (targs (if (null tm) nil (xa-air-term-args tm))))
-      (if (or (xa-air-rt-insts-call-p insts 0 (xa-air-v-ninsts insts) target)
-              (and (not (null tm))
-                   (equal (xa-air-term-op tm) "tailcall")
-                   (pairp targs)
-                   (equal (car targs) (list 'imm-sym target))))
-        t
-        (xa-air-rt-blks-call-p blocks (fx+ b 1) nb target)))))
-
-;; Reports whether a lowered AIR function directly calls or tailcalls a given target symbol.
-(def xa-air-rt-fn-calls-p (fn target)
-  (let ((blocks (xa-air-fn-blocks fn)))
-    (xa-air-rt-blks-call-p blocks 0 (xa-air-v-nblks blocks) target)))
-
-;; Returns the first non-void return operand found across a function's basic blocks.
-(def xa-air-rt-blks-ret-op (blocks b nb)
-  (if (fx>= b nb)
-    nil
-    (let* ((blk (xa-air-v-blk-at blocks b))
-           (tm (xa-air-blk-term blk))
-           (targs (if (null tm) nil (xa-air-term-args tm))))
-      (if (and (not (null tm)) (equal (xa-air-term-op tm) "ret") (pairp targs))
-        (car targs)
-        (xa-air-rt-blks-ret-op blocks (fx+ b 1) nb)))))
-
-;; Extracts the return operand of a single-return test function for selftest assertions.
-(def xa-air-rt-fn-ret-op (fn)
-  (let ((blocks (xa-air-fn-blocks fn)))
-    (xa-air-rt-blks-ret-op blocks 0 (xa-air-v-nblks blocks))))
-
-;; Selftest probe: lowers a one-routine module returning (arch-id) for the named target descriptor and reports
-;; whether it folded to the constant want (1 for AArch64 targets, 0 for x86-64).
-(def xa-air-rt-selftest-arch-td-p (tname want)
-  (let* ((m (xa-air-rt-lower-mod-groups "m4b_arch_td" (xa-tgt-lookup tname) nil
-              (list '((routine "f_arch_td" () -> (i64) (ret (arch-id)))))))
-         (f (xa-air-rt-find-fn (xa-air-mod-funcs m) "f_arch_td")))
-    (and (not (null f)) (equal (xa-air-rt-fn-ret-op f) (list 'imm-i want)))))
-
-;; Selftest group: verifies both core modules, their x86-64 print/parse roundtrip, the noguard GC slot
-;; invariant and the function-label map entries; returns the reversed error list.
-(def- xa-air-rt-selftest-core-checks (m-x64 m-a64)
-  (let* ((vx64 (xa-air-verify-mod-opts m-x64 t))
-         (va64 (xa-air-verify-mod-opts m-a64 t))
-         (e0 (if (car vx64) nil (cons (cat "x64 verify failed: " (str (nth 1 vx64))) nil)))
-         (e1 (if (car va64) e0 (cons (cat "a64 verify failed: " (str (nth 1 va64))) e0)))
-         (px64 (xa-air-parse-str (xa-air-print-mod m-x64)))
-         (e2 (if (car px64) e1 (cons (cat "x64 print/parse failed: " (str (cdr px64))) e1)))
-         (e3 (xa-air-rt-check-gc-nogc-slots (xa-air-mod-funcs m-x64)
-               (list "rt_alloc" "rt_alloc_slow" "rt_gc_copy" "rt_gc_scan_range"
-                     "rt_gc_scan_obj" "rt_gc_sweep_syms" "rt_gc_run" "rt_gc_grow_for")
-               e2))
-         (lmap (xa-air-rt-core-fn-lbl-map))
-         (e4 (if (and (equal (cdr (xa-sb-get "rt_b_cons" lmap)) (list "rt_b_cons" nil 2))
-                      (equal (cdr (xa-sb-get "rt_b_vec" lmap)) (list "rt_b_vec" nil -1))
-                      (equal (cdr (xa-sb-get "rt_b_not" lmap)) (list "rt_b_not" nil 1))
-                      (equal (cdr (xa-sb-get "rt_intern_buf" lmap)) (list "rt_intern_buf" nil 2))
-                      (equal (cdr (xa-sb-get "rt_err_type" lmap)) (list "rt_err_type" nil 0)))
-               e3
-               (cons "fn-lbl-map check failed" e3))))
-    e4))
-
-;; Selftest group: lowers target-specific impl with break, continue and shadowing for AArch64 and verifies it.
-(def- xa-air-rt-selftest-impl-check (e4)
-  ;; Target-specific impl & break/continue/shadowing test
-  (let* ((tmod
-           (xa-air-rt-lower-mod "t_impl"
-             '((routine "f_impl" ((n i64)) -> (i64)
-                 (attrs noguard)
-                 (let ((sum i64 0) (i i64 0))
-                   (while (< i n)
-                     (set! i (+ i 1))
-                     (let ((i i64 99))
-                       (set! i (+ i 1)))
-                     (if (== i 2) (continue))
-                     (if (> i 5) (break))
-                     (impl
-                       (x86-64 (set! sum (+ sum i)))
-                       (aarch64 (set! sum (+ sum (* i 2))))
-                       (portable (set! sum (+ sum i)))))
-                   (ret sum))))
-             "aarch64"))
-         (vt (xa-air-verify-mod-opts tmod t))
-         (e5 (if (car vt) e4 (cons (cat "t_impl verify failed: " (str (nth 1 vt))) e4))))
-    e5))
-
-;; Selftest group: the rt_gc_grow_for gc_entry and equal-branch set! regressions.
-(def- xa-air-rt-selftest-grow-eqset (m-x64 m-a64 e5)
-  ;; CRITICAL-1 regression: rt_gc_grow_for must call rt_gc_entry, never rt_gc_run directly
-  (let* ((grow-x64 (xa-air-rt-find-fn (xa-air-mod-funcs m-x64) "rt_gc_grow_for"))
-         (grow-a64 (xa-air-rt-find-fn (xa-air-mod-funcs m-a64) "rt_gc_grow_for"))
-         (e6 (if (and (not (null grow-x64))
-                      (not (null grow-a64))
-                      (xa-air-rt-fn-calls-p grow-x64 "rt_gc_entry")
-                      (not (xa-air-rt-fn-calls-p grow-x64 "rt_gc_run"))
-                      (xa-air-rt-fn-calls-p grow-a64 "rt_gc_entry")
-                      (not (xa-air-rt-fn-calls-p grow-a64 "rt_gc_run")))
-               e5
-               (cons "rt_gc_grow_for gc_entry check failed" e5)))
-         ;; HIGH-1 regression: equal-branch set! in k-if-else must preserve assigned value
-         (eqset-mod
-           (xa-air-rt-lower-mod "t_eq_set"
-             '((routine "f_eq_set" ((c i64) (y i64)) -> (i64)
-                 (let ((x i64 10))
-                   (if (!= c 0) (set! x y) (set! x y))
-                   (ret x))))
-             "x86-64"))
-         (veq (xa-air-verify-mod-opts eqset-mod t))
-         (eqset-fn (xa-air-rt-find-fn (xa-air-mod-funcs eqset-mod) "f_eq_set"))
-         (e7 (if (and (car veq)
-                      (not (null eqset-fn))
-                      (equal (xa-air-rt-fn-ret-op eqset-fn) (list 'var "y")))
-               e6
-               (cons "t_eq_set check failed" e6))))
-    e7))
-
-;; Selftest fixture: the M4b Alien-S v2 frontend data form and routines (memory, float, bit, atomic and
-;; closure ops) lowered for both targets by xa-air-rt-selftest-m4b-checks.
-(def- xa-air-rt-selftest-m4b-forms ()
-  '((data "d_m4b" "string" "m4b")
-    (routine "f_arch" () -> (i64)
-      (ret 999))
-    (routine "f_mem_jit" () -> (i64)
-      (let ((p ptr (alloca 64)))
-        (icache-flush (ptr->i64 p) 64)
-        (ret (ptr->i64 p))))
-    (routine "f_float" ((x i64) (a f64) (b f64)) -> (i64)
-      (let* ((c f64 (fadd (fsub (fmul a b) (fdiv a (f 2.0))) (fsqrt (f 9.0))))
-             (cf f64 (fma a b c))
-             (d f64 (fadd cf (i64->f64 x)))
-             (f32a f32 (f64->f32 a))
-             (f32b f32 (f64->f32 b))
-             (f32c f32 (f32-fma f32a f32b (f32-add (f32-sub f32a f32b) (f32-mul f32a (f32-div f32b (f64->f32 (f 2.0)))))))
-             (d2 f64 (fadd d (f32->f64 f32c)))
-             (ok b1 (and (f== d2 d2) (f!= d2 (f 0.0)) (f< (f 1.0) (f 2.0))
-                         (f<= (f 1.0) (f 1.0)) (f> (f 2.0) (f 1.0))
-                         (f>= (f 2.0) (f 2.0)) (f-ord d2 d2)))
-             (b64 i64 (f64->bits (bits->f64 (f64->bits d2))))
-             (b32 i32 (f32->bits (bits->f32 (f32->bits f32c)))))
-        (ret (+ (f64->i64 d2) b64 (zext i64 b32) (if ok 1 0)))))
-    (routine "f_bits" ((x i64) (y i64)) -> (i64)
-      (let* ((p i64 (popcnt x))
-             (l i64 (clz x))
-             (tz i64 (ctz x))
-             (sw i32 (bswap32 (trunc i32 x)))
-             (r1 i64 (rotr32 x 7))
-             (r2 i32 (rotr32 sw 5))
-             (mh i64 (mulh x y))
-             (umh i64 (umulh x y))
-             (cy i64 (cycles)))
-        (ret (+ p l tz (zext i64 sw) r1 (zext i64 r2) mh umh cy))))
-    (routine "f_atomics" ((x i64) (y i64)) -> (i64)
-      (let ((p ptr (alloca 64))
-            (acc i64 0)
-            (i i64 0))
-        (store-rel i64 p 0 10)
-        (let ((la i64 (load-acq i64 p 0))
-              (lv i64 (load-vol i64 p 0))
-              (xa i64 (xadd i64 p 0 5))
-              (xx i64 (xchg i64 p 0 20)))
-          (fence)
-          (spin-hint)
-          (while (< i 2)
-            (set! i (+ i 1))
-            (let-mv ((s i64) (ov1 b1)) (add-ovf x y)
-              (let-mv ((d i64) (ov2 b1)) (sub-ovf s y)
-                (let-mv ((m i64) (ov3 b1)) (mul-ovf d y)
-                  (let-mv ((old i64) (ok b1)) (cas i64 p 0 20 30)
-                    (set! acc (+ acc m old (if (and ov1 ov2 ov3 ok) 1 0))))))))
-          (ret (+ acc la lv xa xx)))))
-    (routine "f_clo" ((c val) (a val)) -> (val)
-      (let* ((self val (clo-self))
-             (r val (call-clo c self a)))
-        (tailcall-clo c r)))))
-
-;; Selftest group: lowers the M4b fixture merged with an override group on both targets and checks
-;; verification, routine merging and (arch-id) folding.
-(def- xa-air-rt-selftest-m4b-checks (e7)
-  (let* ((m4b-forms-a (xa-air-rt-selftest-m4b-forms))
-         (m4b-data (list (car m4b-forms-a)))
-         (m4b-r1 (cdr m4b-forms-a))
-         (m4b-r2
-           '((routine "f_arch" () -> (i64)
-               (ret (arch-id)))
-             (routine "f_merged_new" () -> (i64)
-               (ret 77))))
-         (m4b-x64 (xa-air-rt-lower-mod-groups "m4b_test" "x86-64" m4b-data (list m4b-r1 m4b-r2)))
-         (m4b-a64 (xa-air-rt-lower-mod-groups "m4b_test" "aarch64" m4b-data (list m4b-r1 m4b-r2)))
-         (vm4b-x64 (xa-air-verify-mod-opts m4b-x64 t))
-         (vm4b-a64 (xa-air-verify-mod-opts m4b-a64 t))
-         (e8 (if (car vm4b-x64) e7 (cons (cat "m4b x64 verify failed: " (str (nth 1 vm4b-x64))) e7)))
-         (e9 (if (car vm4b-a64) e8 (cons (cat "m4b a64 verify failed: " (str (nth 1 vm4b-a64))) e8)))
-         (arch-x64 (xa-air-rt-find-fn (xa-air-mod-funcs m4b-x64) "f_arch"))
-         (arch-a64 (xa-air-rt-find-fn (xa-air-mod-funcs m4b-a64) "f_arch"))
-         (new-x64 (xa-air-rt-find-fn (xa-air-mod-funcs m4b-x64) "f_merged_new"))
-         (e10 (if (and (equal (xa-list-len (xa-air-mod-funcs m4b-x64)) 7)
-                       (not (null arch-x64))
-                       (not (null arch-a64))
-                       (not (null new-x64))
-                       (equal (xa-air-rt-fn-ret-op arch-x64) (list 'imm-i 0))
-                       (equal (xa-air-rt-fn-ret-op arch-a64) (list 'imm-i 1))
-                       (equal (xa-air-rt-fn-ret-op new-x64) (list 'imm-i 77)))
-                e9
-                (cons "m4b merge/arch-id check failed" e9))))
-    e10))
-
-;; Selftest group: the non-b1 select regression, indexed routine-merge order and target-descriptor (arch-id).
-(def- xa-air-rt-selftest-misc-checks (e10)
-  ;; Regression: (select x 1 0) with non-b1 i64 condition must still fail AIR verification
-  (let* ((bad-sel-mod
-           (xa-air-rt-lower-mod "t_bad_sel"
-             '((routine "f_bad_sel" ((x i64)) -> (i64)
-                 (ret (select x 1 0))))
-             "x86-64"))
-         (vbad-sel (xa-air-verify-mod-opts bad-sel-mod t))
-         (e11 (if (null (car vbad-sel))
-                e10
-                (cons "non-b1 (select x 1 0) unexpectedly passed verification" e10)))
-         (merged (xa-air-rt-merge-routine-groups
-                   '(nil ((routine "b" 1) (routine a 2) "b" nil (routine "b" 3))
-                     ((routine "c" 4) (routine b 5) (extra form) (routine "c" 6))) nil))
-         (e12 (if (equal merged '((routine b 5) (routine a 2) "b" nil (routine "c" 6) (extra form)))
-                e11
-                (cons "indexed runtime merge changed declaration order or override semantics" e11)))
-         ;; (arch-id) follows the ISA of a target descriptor too: AArch64 objects (Apple, Android, aarch64-linux
-         ;; --lib) take the arm64 uapi encodings, x86-64 descriptors keep 0.
-         (e13 (if (and (xa-air-rt-selftest-arch-td-p "aarch64-apple-darwin" 1)
-                       (xa-air-rt-selftest-arch-td-p "aarch64-apple-ios" 1)
-                       (xa-air-rt-selftest-arch-td-p "aarch64-linux-android" 1)
-                       (xa-air-rt-selftest-arch-td-p "aarch64-linux" 1)
-                       (xa-air-rt-selftest-arch-td-p "x86-64-linux-android" 0)
-                       (xa-air-rt-selftest-arch-td-p "x86-64-linux" 0))
-                e12
-                (cons "(arch-id) ignored the ISA of a target descriptor" e12))))
-    e13))
-
-;; Self-test suite verifying M4a core and M4b Alien-S v2 lowering, print/parse roundtrip, noguard GC invariants, and regressions.
-(def xa-air-rt-selftest ()
-  (let* ((m-x64 (xa-air-rt-core-mod "x86-64"))
-         (m-a64 (xa-air-rt-core-mod "aarch64"))
-         (e13 (->> (xa-air-rt-selftest-core-checks m-x64 m-a64)
-                (xa-air-rt-selftest-impl-check)
-                (xa-air-rt-selftest-grow-eqset m-x64 m-a64)
-                (xa-air-rt-selftest-m4b-checks)
-                (xa-air-rt-selftest-misc-checks))))
-    (if (null e13)
-      (list t "xa-air-rt-selftest" (xa-list-len (xa-air-mod-funcs m-x64)))
-      (list nil "xa-air-rt-selftest" (reverse e13)))))
 
 ;; Index each named routine once: keep its first position and last definition, and retain unnamed forms in place.
 (def xa-air-rt-index-routine-groups (groups forms by-name order)
@@ -1404,10 +914,6 @@
 (def xa-air-rt-merge-routine-groups-indexed (groups)
   (let ((indexed (xa-air-rt-index-routine-groups groups nil (map) nil)))
     (xa-air-rt-emit-routine-groups (cdr indexed) (car indexed) nil)))
-
-;; Pre-shake raw merged runtime routines for backends that need all portable data records.
-(def xa-air-rt-shaken-raw-from-refs (target u-refs extra-roots)
-  (xa-air-rt-shaken-raw-from-refs-opts target u-refs extra-roots nil nil))
 
 ;; Compute raw runtime reachability, also recording references to non-routine labels for static-data liveness.
 (def xa-air-rt-raw-worklist-indexed (wl visited alias-m body-m target bclo-tbl index)

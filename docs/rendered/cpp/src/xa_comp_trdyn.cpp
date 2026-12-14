@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 176 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -495,11 +495,6 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_trdyn_canon_elems(auto xs, auto acc);
 [[nodiscard]] AlVal xa_trdyn_canon1(auto x);
 [[nodiscard]] AlVal xa_trdyn_canon_args(auto xs, auto acc);
-
-/// Tests whether a lowercase name is one of the two Wave-T18 dyn names a definition, macro or type may not take.
-[[nodiscard]] AlVal xa_trdyn_reserved_name_p(auto nm) {
-  return xa_str_in(nm, "dyn", "pack-dyn");
-}
 
 /// Tests whether a datum is a list headed by the symbol named `nm` (case-insensitive).
 [[nodiscard]] AlVal xa_trdyn_head_p(auto x, auto nm) {

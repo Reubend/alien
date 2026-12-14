@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 199 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4319,58 +4319,6 @@ fn xa_air_l_inl_cands(fns: Val, cnts: Val, acc: Val) -> Val {
     }
 }
 
-/// True when every block in `fn` contains only call-free, write-free, alloc-free AIR-L instructions (for `pwf` `ro-m`).
-pub fn xa_air_l_fn_ro_leaf_p(fn_: Val) -> Val {
-    let blks = xa_air_fn_blocks(fn_);
-    (if (xa_air_fn_caps(fn_) == 0) { xa_air_l_ro_blks_p(blks, 0, blks.len()) } else { None })
-}
-
-/// Verify all instructions in `blocks[b..nb)` are call-free and write/alloc/move/hp/sync-free.
-// local
-fn xa_air_l_ro_blks_p(blocks: Vec<Val>, b: i64, nb: i64) -> Val {
-    if (b >= nb) {
-        true
-    } else {
-        let blk = al_vec_ref(blocks, b);
-        let insts = xa_air_blk_insts(blk);
-        let tm = xa_air_blk_term(blk);
-        let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
-        if ((!(al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))))) &&
-            ((top == "jump") ||
-                (top == "br") ||
-                (top == "switch") ||
-                (top == "trap") ||
-                (top == "ret") ||
-                (top == "ret.u") ||
-                (top == "unreachable")) &&
-            al_truthy(&(xa_air_l_ro_insts_p(insts, 0, insts.len())))) {
-            xa_air_l_ro_blks_p(blocks, al_wrap((b + 1)), nb)
-        } else {
-            None
-        }
-    }
-}
-
-/// Verify all instructions in `insts[i..n)` are call-free and write/alloc/move/hp/sync-free.
-// local
-fn xa_air_l_ro_insts_p(insts: Vec<Val>, i: i64, n: i64) -> Val {
-    if (i >= n) {
-        true
-    } else {
-        let ins = al_vec_ref(insts, i);
-        let op = xa_air_inst_op(ins).to_string();
-        let info = xa_air_op_info(op);
-        if ((!info.is_none()) &&
-            (!al_truthy(&(xa_air_v_any_call_op_p(op)))) &&
-            ((nth(4, info) & 158) == 0) &&
-            ((nth(5, info) & 193) == 0)) {
-            xa_air_l_ro_insts_p(insts, al_wrap((i + 1)), n)
-        } else {
-            None
-        }
-    }
-}
-
 /// Inline single-caller pure read-only AIR-L leaf loops into `-O2` callers right before PWF.
 pub fn xa_air_opt_l_inline_ro_loop_fns(fns: Val) -> Val {
     let cnts = xa_air_opt_ll_cnt_fns(fns, HashMap::new());
@@ -4978,46 +4926,6 @@ fn xa_air_opt_sf_op_p(op: Val) -> bool {
         (op == "l.or") ||
         ((op == "l.and") || ((op == "l.xor") || ((op == "l.add") || (op == "l.sub"))))
     )
-}
-
-/// Selective single-block pre-scan: true only when some `l.shl _ (i 1..62)` dst is consumed by a factorable op in the same block.
-// local
-fn xa_air_opt_sf_scan_insts(insts: Vec<Val>, i: i64, n: i64, shl_set: Val) -> bool {
-    if (i >= n) {
-        None
-    } else {
-        let ins = al_vec_ref(insts, i);
-        let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
-        let dsts = xa_air_inst_dsts(ins);
-        let args = xa_air_inst_args(ins);
-        let has_shl = (!shl_set.is_none());
-        if ((op == "l.shl") &&
-            pairp(dsts) &&
-            tail(dsts).is_none() &&
-            xa_air_inst_attrs(ins).is_none() &&
-            xa_air_inst_facts(ins).is_none() &&
-            pairp(args) &&
-            pairp(tail(args)) &&
-            al_eq(xa_air_v_op_tag(nth(0, args)), sym("var")) &&
-            al_eq(xa_air_v_op_tag(nth(1, args)), sym("imm-i")) &&
-            al_truthy(&({
-                let k = xa_air_v_op_arg1(nth(1, args));
-                (numberp(k) && ((!f64p(k)) && ((k >= 1) && (k <= 62))))
-            }))) {
-            xa_air_opt_sf_scan_insts(insts, al_wrap((i + 1)), n, map_put((if al_truthy(&(has_shl)) { shl_set } else { HashMap::new() }), xa_air_v_dst_name(head(dsts)), true))
-        } else if (al_truthy(&(has_shl)) &&
-            pairp(args) &&
-            pairp(tail(args)) &&
-            (al_truthy(&(xa_air_opt_sf_op_p(op))) || (op == "l.sar") || (op == "l.eq") || (op == "l.ne")) &&
-            ((al_eq(xa_air_v_op_tag(nth(0, args)), sym("var")) &&
-                    shl_set.contains_key(xa_air_v_op_arg1(nth(0, args)))) ||
-                (al_eq(xa_air_v_op_tag(nth(1, args)), sym("var")) &&
-                    shl_set.contains_key(xa_air_v_op_arg1(nth(1, args)))))) {
-            true
-        } else {
-            xa_air_opt_sf_scan_insts(insts, al_wrap((i + 1)), n, shl_set)
-        }
-    }
 }
 
 /// Returns true when any block in `blocks[b..nb)` has an `l.shl` instruction (cross-block factoring candidate).

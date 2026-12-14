@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 175 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -271,24 +271,6 @@ func xaBeX64PeepArm1112(ins any, op any, r1 any, refM any, safeSlotMin any, hasJ
 			alCons(ins, acc),
 		)
 	}
-}
-
-// Backwards-compatible 9-argument entry point for direct selftests and callers without an initial `const-m`.
-func xaBeX64PeepRun(xs any, refM any, safeSlotMin any, hasJtblP any, copyM any, andM any, slotM any, lastFlags any, acc any) any {
-	return xaBeX64PeepRunEx(
-		xs,
-		refM,
-		safeSlotMin,
-		hasJtblP,
-		copyM,
-		andM,
-		slotM,
-		nil,
-		lastFlags,
-		nil,
-		nil,
-		acc,
-	)
 }
 
 // Scan all blocks of an AIR function and return `(has-switch-p . has-fp-get-p)` for peephole safety bounds.
@@ -6904,10 +6886,5 @@ func xaBeX64StAnalyzeX(origRev any, afterJcc any, acc any, entryLive any, exitLi
 			}
 		}
 	}
-}
-
-// 6-argument Mode 5 analyzer entrypoint (straight-line dead-slot check only).
-func xaBeX64StAnalyze(origRev any, afterJcc any, acc any, entryLive any, exitLive any, refCnt int64) any {
-	return xaBeX64StAnalyzeX(origRev, afterJcc, acc, entryLive, exitLive, refCnt, nil, nil, 0)
 }
 

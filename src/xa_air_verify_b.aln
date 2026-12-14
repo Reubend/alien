@@ -483,18 +483,6 @@
         (cons rstack-m
           (xa-air-v-arena-emit-blks blocks 0 nb rstack-m (car ares) (cdr ares) ordered-vars blkidx fn-name e2))))))
 
-;; Builds the CFG and runs region verification with optional arena-kill checking.
-(def xa-air-v-check-regions-ext (fn ordered-vars check-arena-p errs)
-  (let* ((blocks (xa-air-fn-blocks fn))
-         (nb (xa-air-v-nblks blocks))
-         (blkidx (xa-air-fn-blkidx fn))
-         (cfg (xa-air-v-build-cfg-loop blocks 0 nb blkidx (map) (map) (map) (map) (map))))
-    (xa-air-v-check-regions-cfg fn ordered-vars check-arena-p (nth 1 cfg) errs)))
-
-;; Runs full catch/arena region and arena-kill verification on a function.
-(def xa-air-v-check-regions (fn ordered-vars errs)
-  (xa-air-v-check-regions-ext fn ordered-vars t errs))
-
 ;;; ============================================================================
 ;;; Section 6: Heap-Ptr Taint, Young Recomputation & Write Barrier Check
 ;;; ============================================================================
@@ -724,15 +712,6 @@
              (xa-air-v-young-meet-in (cdr in-edges) bparams yout-m ordered-vars
                (xa-air-v-set-inter acc edge-y ordered-vars) t))))))))
 
-;; Tests whether a block's instruction sequence contains any non-tail call instruction.
-(def xa-air-v-blk-has-catch-call-p (insts i n)
-  (if (fx>= i n)
-    nil
-    (let ((opstr (str (xa-air-inst-op (xa-air-v-inst-at insts i)))))
-      (if (xa-air-v-any-call-op-p opstr)
-        t
-        (xa-air-v-blk-has-catch-call-p insts (fx+ i 1) n)))))
-
 ;; Forward must-analysis worklist computing provably young entry and exit sets across reachable blocks.
 (def xa-air-v-young-df-loop (wl in-wl blocks succs-m in-edges-m yin-m yout-m valtbl hptrs fn-map priv-p ordered-vars)
   (if (null wl)
@@ -811,67 +790,6 @@
 ;;; Section 7: Rule P1 (ptr across safepoint) & Alloc -> Init -> Tag
 ;;; ============================================================================
 
-;; Reports Rule P1 violations when an instruction or terminator reads a raw ptr poisoned by a safepoint.
-(def xa-air-v-check-p1-vars (vars poisoned emit-p fn-name blk-name src errs)
-  (if (or (null emit-p) (null vars))
-    errs
-    (let ((vn (car vars)))
-      (if (not (xa-sb-has-p vn poisoned))
-        (xa-air-v-check-p1-vars (cdr vars) poisoned emit-p fn-name blk-name src errs)
-        (xa-air-v-check-p1-vars (cdr vars) poisoned emit-p fn-name blk-name src
-          (xa-air-v-push-err errs fn-name blk-name src
-            (cat "Rule P1 violation: ptr " (cat (str vn) " used after a safepoint"))))))))
-
-;; Reports Rule P1 violations when a live heap ptr is passed to a safepointing external or closure call.
-(def xa-air-v-check-p1-call-ptrs (vars defd emit-p opstr fn-name blk-name src errs)
-  (if (or (null emit-p) (null vars))
-    errs
-    (let ((vn (car vars)))
-      (if (not (xa-sb-has-p vn defd))
-        (xa-air-v-check-p1-call-ptrs (cdr vars) defd emit-p opstr fn-name blk-name src errs)
-        (xa-air-v-check-p1-call-ptrs (cdr vars) defd emit-p opstr fn-name blk-name src
-          (xa-air-v-push-err errs fn-name blk-name src
-            (xa-cat4 "Rule P1 violation: live heap ptr " (str vn) " passed to safepointing " opstr)))))))
-
-;; Marks all currently live ptr variables in defd as poisoned upon crossing a GC safepoint.
-(def xa-air-v-poison-all (keys defd poisoned)
-  (if (null keys)
-    poisoned
-    (let ((k (car keys)))
-      (if (not (xa-sb-has-p k defd))
-        (xa-air-v-poison-all (cdr keys) defd poisoned)
-        (xa-air-v-poison-all (cdr keys) defd (xa-sb-put k t poisoned))))))
-
-;; Records newly defined ptr-typed instruction destinations into the live defd set.
-(def xa-air-v-add-ptr-dsts (dsts defd)
-  (if (null dsts)
-    defd
-    (let* ((d (car dsts))
-           (nd (if (xa-air-v-type-is-p (xa-air-v-dst-type d) "ptr")
-                 (xa-sb-put (xa-air-v-dst-name d) t defd)
-                 defd)))
-      (xa-air-v-add-ptr-dsts (cdr dsts) nd))))
-
-;; Propagates safepoint poisoning to ptr destinations derived from already-poisoned operands.
-(def xa-air-v-poison-ptr-dsts (dsts poisoned)
-  (if (null dsts)
-    poisoned
-    (let* ((d (car dsts))
-           (np (if (xa-air-v-type-is-p (xa-air-v-dst-type d) "ptr")
-                 (xa-sb-put (xa-air-v-dst-name d) t poisoned)
-                 poisoned)))
-      (xa-air-v-poison-ptr-dsts (cdr dsts) np))))
-
-;; Rule P1 pseudo-root standing for every memory word that may hold a stored raw ptr: a safepoint poisons it like a
-;; live SSA ptr, and a ptr reloaded from memory afterwards inherits that poison ("(mem)" is never an AIR SSA name).
-(def xa-air-v-p1-mem-key () "(mem)")
-
-;; True when a store or atomic writes a live SSA ptr (a member of `defd`) into memory.
-(def xa-air-v-p1-stores-ptr-p (opstr args defd)
-  (and (xa-air-v-ptr-mem-store-op-p opstr)
-       (let ((v (xa-air-v-last-arg args)))
-         (and (eq (xa-air-v-op-tag v) 'var) (xa-sb-has-p (xa-air-v-op-arg1 v) defd)))))
-
 ;; True iff every block in vector `blks[i..n)` already holds vector-form instructions.
 (def- xa-air-v-p1-blks-vec-p (blks (i i64) (n i64)) -> bool
   (cond
@@ -918,59 +836,6 @@
                        (i64-vec-set (i64-vec-make nb 0) 0 1)
                        (i64-vec-set (i64-vec-make nb 0) 0 1))))
             (xa-air-v-p1-bs-emit blocks 0 nb rpo-num (nth 0 df) (nth 1 df) (nth 2 df) ctx errs)))))))
-
-;; Transfers live and poisoned ptr status from CFG edge arguments to successor block parameters.
-(def xa-air-v-p1-edge-params (arg-ops params dout pout dacc pacc)
-  (if (or (null arg-ops) (null params))
-    (cons dacc pacc)
-    (let* ((aop (car arg-ops))
-           (pname (xa-air-v-param-name (car params))))
-      (if (eq (xa-air-v-op-tag aop) 'var)
-        (let* ((anm (xa-air-v-op-arg1 aop))
-               (d2 (if (not (xa-sb-has-p anm dout)) dacc (xa-sb-put pname t dacc)))
-               (p2 (if (not (xa-sb-has-p anm pout)) pacc (xa-sb-put pname t pacc))))
-          (xa-air-v-p1-edge-params (cdr arg-ops) (cdr params) dout pout d2 p2))
-        (xa-air-v-p1-edge-params (cdr arg-ops) (cdr params) dout pout dacc pacc)))))
-
-;; Propagates Rule P1 defd and poisoned sets along outgoing CFG edges, enqueuing successors on growth.
-(def xa-air-v-p1-prop-edges (edges dout pout blocks din-m pin-m wl in-wl ordered-vars)
-  (if (null edges)
-    (list din-m pin-m wl in-wl)
-    (let* ((ed (car edges))
-           (tb (car ed))
-           (arg-ops (nth 1 ed))
-           (tblk (xa-air-v-blk-at blocks tb))
-           (tparams (xa-air-blk-params tblk))
-           (dclean (xa-air-v-set-del-params tparams dout))
-           (pclean (xa-air-v-set-del-params tparams pout))
-           (ep (xa-air-v-p1-edge-params arg-ops tparams dout pout dclean pclean))
-           (edge-d (car ep))
-           (edge-p (cdr ep))
-           (old-dh (xa-sb-get tb din-m))
-           (old-ph (xa-sb-get tb pin-m))
-           (seen-p (not (null old-dh)))
-           (new-d (if (null seen-p) edge-d (xa-air-v-set-union (cdr old-dh) edge-d ordered-vars)))
-           (new-p (if (null seen-p) edge-p (xa-air-v-set-union (cdr old-ph) edge-p ordered-vars)))
-           (changed (or (null seen-p)
-                        (xa-air-v-set-grew-p (cdr old-dh) new-d)
-                        (xa-air-v-set-grew-p (cdr old-ph) new-p)))
-           (wp (if changed (xa-air-v-wl-push tb wl in-wl) (cons wl in-wl))))
-      (xa-air-v-p1-prop-edges (cdr edges) dout pout blocks
-        (xa-sb-put tb new-d din-m)
-        (xa-sb-put tb new-p pin-m)
-        (car wp) (cdr wp) ordered-vars))))
-
-;; Propagates mid-block catch/call Rule P1 states (with live ptrs poisoned) to handler targets.
-(def xa-air-v-p1-prop-handlers (hstates blkidx blocks din-m pin-m wl in-wl ordered-vars)
-  (if (null hstates)
-    (list din-m pin-m wl in-wl)
-    (let* ((hs (car hstates))
-           (raw (car hs))
-           (hedges (if (and (pairp raw) (pairp (car raw)) (numberp (car (car raw))))
-                     raw
-                     (xa-air-v-inst-handler-edges-args raw blkidx nil)))
-           (res (xa-air-v-p1-prop-edges hedges (nth 1 hs) (nth 2 hs) blocks din-m pin-m wl in-wl ordered-vars)))
-      (xa-air-v-p1-prop-handlers (cdr hstates) blkidx blocks (car res) (nth 1 res) (nth 2 res) (nth 3 res) ordered-vars))))
 
 ;; Determines whether a tailcall terminator may trigger GC, honoring callee effects and privileged nogc.
 (def xa-air-v-tailcall-safepoint-p (term fn-map priv-p)
@@ -1504,19 +1369,6 @@
             fn-name bname (xa-air-term-src term) e1))
         (xa-air-v-alloc-emit-blks blocks (fx+ b 1) nb rpo-num rstack-m uin-m valtbl data-map fn-map priv-p ordered-vars fn-name e1)))))
 
-;; Seeds the entry block's Rule P1 live-pointer set with any ptr-typed function or entry-block parameters.
-(def xa-air-v-seed-ptr-params (params valtbl acc)
-  (if (null params)
-    acc
-    (let* ((p (car params))
-           (nm (xa-air-v-param-name p))
-           (ty (xa-air-v-param-type p))
-           (vty (xa-air-v-val-type nm valtbl))
-           (nacc (if (or (xa-air-v-type-is-p ty "ptr") (xa-air-v-type-is-p vty "ptr"))
-                   (xa-sb-put nm t acc)
-                   acc)))
-      (xa-air-v-seed-ptr-params (cdr params) valtbl nacc))))
-
 ;; Runs Rule P1 safepoint checking and/or l.alloc -> init -> l.tag verification as gated by flags.
 (def xa-air-v-check-p1-and-alloc-ext (fn rpo-num rstack-m data-map fn-map priv-p ordered-vars do-p1 do-alloc errs)
   (let* ((blocks (xa-air-fn-blocks fn))
@@ -1532,10 +1384,6 @@
       (let ((uin-m (xa-air-v-alloc-df-loop (list 0) (xa-sb-put 0 t (map)) blocks blkidx rstack-m
                      (xa-sb-put 0 (map) (map)) valtbl data-map fn-map priv-p ordered-vars)))
         (xa-air-v-alloc-emit-blks blocks 0 nb rpo-num rstack-m uin-m valtbl data-map fn-map priv-p ordered-vars fn-name e1)))))
-
-;; Runs both Rule P1 and allocation-lifecycle verification unconditionally on a function.
-(def xa-air-v-check-p1-and-alloc (fn rpo-num rstack-m fn-map priv-p ordered-vars errs)
-  (xa-air-v-check-p1-and-alloc-ext fn rpo-num rstack-m (map) fn-map priv-p ordered-vars t t errs))
 
 ;;; ============================================================================
 ;;; Section 8: Consume-on-Reuse (Unique Required, Same-Inst, Refine Chain, Catch)
@@ -1750,11 +1598,3 @@
          (cin-m (xa-air-v-consume-df-loop (list 0) (xa-sb-put 0 t (map)) blocks blkidx rstack-m
                   (xa-sb-put 0 (map) (map)) valtbl ordered-vars)))
     (xa-air-v-consume-emit-blks blocks 0 nb rpo-num rstack-m cin-m valtbl blkidx uses-m fn-name errs)))
-
-;; Counts root SSA uses and runs full consume-on-reuse verification on a function.
-(def xa-air-v-check-consume (fn rpo-num rstack-m ordered-vars errs)
-  (let* ((blocks (xa-air-fn-blocks fn))
-         (nb (xa-air-v-nblks blocks))
-         (valtbl (xa-air-fn-valtbl fn))
-         (uses-m (xa-air-v-count-fn-uses blocks 0 nb valtbl (map))))
-    (xa-air-v-check-consume-uses fn rpo-num rstack-m ordered-vars uses-m errs)))

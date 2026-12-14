@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 219 fns, 0 structs | 0 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -656,17 +656,6 @@ fn xa_air_r16ds_pure_or_load_p(ins: Val) -> bool {
         }
     } else {
         None
-    }
-}
-
-// local
-fn xa_air_r16ds_nostore_range_p(iv: Vec<Val>, lo: i64, hi: i64) -> bool {
-    if (lo > hi) {
-        true
-    } else if (!(al_truthy(&(xa_air_r16ds_pure_or_load_p(al_vec_ref(iv, lo)))))) {
-        None
-    } else {
-        xa_air_r16ds_nostore_range_p(iv, al_wrap((lo + 1)), hi)
     }
 }
 
@@ -2591,34 +2580,6 @@ fn xa_air_r16_ref_args(ref_: Val) -> Val {
         xa_air_v_op_arg2(ref_)
     } else {
         None
-    }
-}
-
-/// Direct AIR-L text wrapper for `xa-air-opt-r16-f64-divsqrt-slp-fn` (used by unit tests).
-pub fn xa_air_opt_r16_f64_divsqrt_slp_text(txt: String) -> String {
-    let pr = xa_air_parse_str(txt);
-    if head(pr).is_none() {
-        panic!("{}", tail(pr));
-    } else {
-        let m = tail(pr);
-        let fns = xa_air_mod_funcs(m);
-        xa_air_print_mod(
-            xa_air_mk_mod(
-                xa_air_mod_name(m),
-                xa_air_mod_data(m),
-                xa_air_r16ds_map_fns(fns, None),
-                xa_air_mod_attrs(m)
-            )
-        )
-    }
-}
-
-// local
-fn xa_air_r16ds_map_fns(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_r16ds_map_fns(tail(fns), cons(xa_air_opt_r16_f64_divsqrt_slp_fn(head(fns)), acc))
     }
 }
 
@@ -4908,15 +4869,6 @@ fn xa_air_r17sp_rw_blks(blks: Vec<Val>, b: i64, nb: i64, bi: Val, fset: Val, hnm
     }
 }
 
-// local
-fn xa_air_r17sp_param_vars(ps: Val, acc: Val) -> Val {
-    if ps.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_r17sp_param_vars(tail(ps), cons(vec![sym("var"), xa_air_v_param_name(head(ps))], acc))
-    }
-}
-
 /// Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent.
 // local
 fn xa_air_r17sp_pre_facts(ps: Val, sm: Val, acc: Val) -> Val {
@@ -5473,11 +5425,7 @@ fn xa_air_r18al_scan_call(caller: String, eqm: Val, p0lv: i64, hdr_ok: Val, as_:
             } else {
                 -1
             };
-            let lv = if (lv0 >= 0) {
-                lv0
-            } else {
-                (if (al_truthy(&(hdr_ok)) && (p0lv >= 0) && eqm.contains_key(anm)) { p0lv } else { -1 })
-            };
+            let lv = (if (lv0 >= 0) { lv0 } else { (if (al_truthy(&(hdr_ok)) && (p0lv >= 0) && eqm.contains_key(anm)) { p0lv } else { -1 }) });
             xa_air_r9al_merge(acc_m, cnm, lv)
         }
     }
@@ -6477,9 +6425,11 @@ pub fn xa_air_opt_r18_range_fold_fn(fn_: Val) -> Val {
             if (!(al_truthy(&(nth(2, r))))) {
                 fn_
             } else {
-                let b1 = xa_air_opt_apply_subst_blks(nth(0, r), 0, nb, nth(1, r), None);
-                let nf = xa_air_opt_rebuild_fn(fn_, b1);
-                xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(nf))
+                let __th_1 = None;
+                let __th_2 = xa_air_opt_apply_subst_blks(nth(0, r), 0, nb, nth(1, r), __th_1);
+                let __th_3 = xa_air_opt_rebuild_fn(fn_, __th_2);
+                let __th_4 = xa_air_opt_l_fn_core(__th_3);
+                xa_air_opt_l_cfg_dce(__th_4)
             }
         }
     }
@@ -6683,47 +6633,6 @@ pub fn xa_air_opt_r18_alg_sel_fn(fn_: Val) -> Val {
         } else {
             xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn_, head(r)))
         }
-    }
-}
-
-/// Direct AIR-L text wrapper for `xa-air-opt-r18-post-r10-len-data` (tags functions `mod-local` like `xa-air-r7m-dead-ptw-text`).
-pub fn xa_air_opt_r18_prop_len_text(txt: String) -> String {
-    let pr = xa_air_parse_str(txt);
-    if head(pr).is_none() {
-        panic!("{}", tail(pr));
-    } else {
-        let m = tail(pr);
-        let fns = xa_air_r7m_tag_ml(xa_air_mod_funcs(m), None);
-        let out = xa_air_opt_r18_post_r10_len_data(fns, xa_air_mod_data(m));
-        xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), out, xa_air_mod_attrs(m)))
-    }
-}
-
-/// Direct AIR-L text wrapper for `xa-air-opt-r17-post-mod-fn` (used by R17/R18 unit tests).
-pub fn xa_air_opt_r17_post_mod_text(txt: String) -> String {
-    let pr = xa_air_parse_str(txt);
-    if head(pr).is_none() {
-        panic!("{}", tail(pr));
-    } else {
-        let m = tail(pr);
-        let fns = xa_air_mod_funcs(m);
-        xa_air_print_mod(
-            xa_air_mk_mod(
-                xa_air_mod_name(m),
-                xa_air_mod_data(m),
-                xa_air_r17_map_fns(fns, None),
-                xa_air_mod_attrs(m)
-            )
-        )
-    }
-}
-
-// local
-fn xa_air_r17_map_fns(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_r17_map_fns(tail(fns), cons(xa_air_opt_r17_post_mod_fn(head(fns)), acc))
     }
 }
 

@@ -53,13 +53,6 @@
 ;; Return the larger of two fixnums; used to compute peak frame staging slots.
 (def xa-be-a64-max2 ((a i64) (b i64)) -> i64 (if (fx>= a b) a b))
 
-;; Fast O(1) AIR opcode symbol extractor avoiding string allocation when already a symbol.
-(def xa-be-a64-op-sym (op)
-  (cond
-    ((symbolp op) op)
-    ((stringp op) (string-to-symbol op))
-    (t (string-to-symbol (str op)))))
-
 ;; Fast AIR opcode string extractor using zero-alloc `symbol-to-string` when already a symbol.
 (def xa-be-a64-op-str (op)
   (cond
@@ -199,11 +192,6 @@
           (if (not (null bi))
             (nth 2 bi)
             (cat "xclo_" fname)))))))
-
-;; Look up a compiled function's declared fixed arity in the label map, or -1.
-(def xa-be-a64-fn-arity (fname fn-lbl-map)
-  (let ((h (if (null fn-lbl-map) nil (get fn-lbl-map fname))))
-    (if (null h) -1 (nth 2 h))))
 
 ;; Tail-recursively copy elements of a vector into a list.
 (def (xa-be-a64-vec-to-list-loop a) ((v (vec a)) (i i64) (n i64) (acc (list a))) -> (list a)
@@ -1509,11 +1497,6 @@
                (fxand pos (fx- align 1))
                (fxmod pos align))))
     (if (fx= rem 0) 0 (fx- align rem))))
-
-;; Test whether an assembler form is a data/directive item rather than an executable instruction.
-(def xa-be-a64-data-form-p (op)
-  (or (eq op 'lbl) (eq op 'align8) (eq op 'align16) (eq op 'align32)
-      (eq op 'u64) (eq op 'u64-lbl) (eq op 'addr) (eq op 'bytes) (eq op 'zeros)))
 
 ;; Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).
 (def- xa-be-a64-push-nops-enc (n acc)

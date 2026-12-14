@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 105 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1181,75 +1181,6 @@ func xaBeA64EmitFcmp2Br(pred any, bid any, tbref0 any, fbref0 any, nextBid any, 
 	}
 }
 
-// Count vreg uses inside a `blk-ref` or `sw-arm` argument list without worklist consing.
-// local
-func xaBeA64CountBargs(ops any, m any) any {
-	if (ops == nil) {
-		return m
-	} else {
-		op := alHead(ops)
-		if alEq(xaAirVOpTag(op), alSym("var")) {
-			vn := xaAirVOpArg1(op)
-			cnt := alGet(m, vn)
-			return xaBeA64CountBargs(
-				alTail(ops),
-				alPut(m, vn, func() any { if (cnt == nil) { return 1 }; return alWrap((cnt + 1)) }()),
-			)
-		} else {
-			return xaBeA64CountBargs(alTail(ops), m)
-		}
-	}
-}
-
-// Direct traversal counting vreg uses across operands, block refs, and switch arms.
-func xaBeA64CountOpsWl(wl any, m any) any {
-	if (wl == nil) {
-		return m
-	} else {
-		op := alHead(wl)
-		rest := alTail(wl)
-		tag := xaAirVOpTag(op)
-		if alEq(tag, alSym("var")) {
-			vn := xaAirVOpArg1(op)
-			cnt := alGet(m, vn)
-			return xaBeA64CountOpsWl(
-				rest,
-				alPut(m, vn, func() any { if (cnt == nil) { return 1 }; return alWrap((cnt + 1)) }()),
-			)
-		} else if alEq(tag, alSym("blk-ref")) {
-			return xaBeA64CountOpsWl(rest, xaBeA64CountBargs(xaAirVOpArg2(op), m))
-		} else if alEq(tag, alSym("sw-arm")) {
-			return xaBeA64CountOpsWl(rest, xaBeA64CountBargs(xaAirVOpArg2(xaAirVOpArg2(op)), m))
-		} else {
-			return xaBeA64CountOpsWl(rest, m)
-		}
-	}
-}
-
-// Accumulate vreg use counts across all instructions in a block.
-func xaBeA64CountInstsUses(insts any, i any, n any, m any) any {
-	if (i >= n) {
-		return m
-	} else {
-		ins := xaAirVInstAt(insts, i)
-		return xaBeA64CountInstsUses(insts, alWrap((i + 1)), n, xaBeA64CountOpsWl(xaAirInstArgs(ins), m))
-	}
-}
-
-// Compute per-vreg use counts across a function to enable `tbz`/`tst`/`cbz`/compare+branch fusion.
-func xaBeA64CountFnUsesBlks(blks any, i any, n any, m any) any {
-	if (i >= n) {
-		return m
-	} else {
-		blk := xaAirVBlkAt(blks, i)
-		insts := xaAirBlkInsts(blk)
-		m1 := xaBeA64CountInstsUses(insts, 0, xaAirVNinsts(insts), m)
-		tm := xaAirBlkTerm(blk)
-		m2 := func() any { if (tm == nil) { return m1 }; return xaBeA64CountOpsWl(xaAirTermArgs(tm), m1) }()
-		return xaBeA64CountFnUsesBlks(blks, alWrap((i + 1)), n, m2)
-	}
-}
-
 // Find the bit index `k` of a power-of-two unsigned integer, or nil if not a single set bit.
 func xaBeA64Pow2BitLoop(u any, k any) any {
 	if (k >= 64) {
@@ -1501,11 +1432,6 @@ func xaBeA64MatchTbzBrEx(insts any, ni any, term any, useCntM any, airFn any, bm
 	}
 }
 
-// Match a `tbz`/`tbnz`-fusible bit test and branch without edge-argument substitution context.
-func xaBeA64MatchTbzBr(insts any, ni any, term any, useCntM any) any {
-	return xaBeA64MatchTbzBrEx(insts, ni, term, useCntM, nil, nil, nil)
-}
-
 // Lower a matched single-bit mask+compare+branch directly into `tbz`/`tbnz`.
 func xaBeA64LowerTbzBr(cc any, srcOp any, bit any, bid any, term any, nextBid any, airFn any, ctx any, st any) any {
 	targs := xaAirTermArgs(term)
@@ -1632,11 +1558,6 @@ func xaBeA64MatchTstBrEx(insts any, ni any, term any, useCntM any, ctx any, airF
 	}
 }
 
-// Match a `tst-bm`/`tst-r`-fusible mask test and branch without edge-argument substitution context.
-func xaBeA64MatchTstBr(insts any, ni any, term any, useCntM any, ctx any) any {
-	return xaBeA64MatchTstBrEx(insts, ni, term, useCntM, ctx, nil, nil)
-}
-
 // Lower a matched bitmask-test+branch into `tst-bm`/`tst-bm0`/`tst-r` followed by conditional branch.
 func xaBeA64LowerTstBr(m any, bid any, term any, nextBid any, airFn any, ctx any, st any) any {
 	kind := nth(0, m)
@@ -1687,69 +1608,6 @@ func xaBeA64LowerTstBr(m any, bid any, term any, nextBid any, airFn any, ctx any
 			return xaBeA64EmitCcBr(cc, bid, tbref, fbref, nextBid, airFn, ctx, __th_4)
 		}
 	}
-}
-
-// Check if a block's `br` consumes a single-use flag from the immediately preceding cmp/fcmp/ovf instruction.
-func xaBeA64FusibleBrPEx(insts any, ni any, term any, useCntM any, airFn any, bmap any, fromBjoinP any) any {
-	if ((ni <= 0) || (term == nil) || (!(alEqual(xaBeA64OpStr(xaAirTermOp(term)), "br")))) {
-		return nil
-	} else {
-		targs := xaAirTermArgs(term)
-		if ((targs == nil) || (!(alEq(xaAirVOpTag(alHead(targs)), alSym("var"))))) {
-			return nil
-		} else {
-			cname := xaAirVOpArg1(alHead(targs))
-			lastIns := xaAirVInstAt(insts, alWrap((ni - 1)))
-			lop := xaBeA64OpStr(xaAirInstOp(lastIns))
-			ldsts := xaAirInstDsts(lastIns)
-			if (alTruthy(xaBeA64CmpOpP(lop)) || alEqual(lop, "l.fcmp")) {
-				return alAnd(
-					pairp(ldsts),
-					func() any {
-						return alAnd(
-							(alTail(ldsts) == nil),
-							func() any {
-								return alAnd(
-									alEqual(xaAirVDstName(alHead(ldsts)), cname),
-									func() any {
-										return xaBeA64BrCondOnlyInTermP(cname, targs, useCntM, airFn, bmap, fromBjoinP)
-									},
-								)
-							},
-						)
-					},
-				)
-			} else if (alEqual(lop, "l.add.ovf") ||
-				alEqual(lop, "l.sub.ovf") ||
-				alEqual(lop, "l.mul.ovf") ||
-				alEqual(lop, "l.add.c") ||
-				alEqual(lop, "l.sub.c")) {
-				return alAnd(
-					pairp(ldsts),
-					func() any {
-						return alAnd(
-							pairp(alTail(ldsts)),
-							func() any {
-								return alAnd(
-									alEqual(xaAirVDstName(nth(1, ldsts)), cname),
-									func() any {
-										return xaBeA64BrCondOnlyInTermP(cname, targs, useCntM, airFn, bmap, fromBjoinP)
-									},
-								)
-							},
-						)
-					},
-				)
-			} else {
-				return nil
-			}
-		}
-	}
-}
-
-// Check whether a block's `br` is fusible with the preceding compare/ovf instruction without edge-arg substitution.
-func xaBeA64FusibleBrP(insts any, ni any, term any, useCntM any) any {
-	return xaBeA64FusibleBrPEx(insts, ni, term, useCntM, nil, nil, nil)
 }
 
 // Return the non-zero operand when a comparison tests against immediate 0 (eligible for `cbz`/`cbnz` fusion).
@@ -2585,11 +2443,6 @@ func xaBeA64FusibleLoadExtKind(ins0 any, ins1 any, useCntM any) any {
 			}
 		}
 	}
-}
-
-// Check whether a sub-word `l.load*`/`l.loadx` immediately followed by a single-use `l.zext` can fuse into one zero-extending load.
-func xaBeA64FusibleLoadZextP(ins0 any, ins1 any, useCntM any) any {
-	return alEq(xaBeA64FusibleLoadExtKind(ins0, ins1, useCntM), alSym("zext"))
 }
 
 // Check whether an AIR type string represents a full 64-bit GPR value (`i64`, `val`, or `ptr`).
@@ -3664,11 +3517,6 @@ func xaBeA64PartitionColdOrderEx(ord any, blks any, bjoinM any, hotAcc any, cold
 	}
 }
 
-// Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-func xaBeA64PartitionColdOrder(ord any, blks any, hotAcc any, coldAcc any) any {
-	return xaBeA64PartitionColdOrderEx(ord, blks, nil, hotAcc, coldAcc)
-}
-
 // Reserve one contiguous integer label range for `n` blocks, avoiding `n` HAMT insertions.
 func xaBeA64ReserveBlkLbls(n any, cmod any) any {
 	rest := alTail(cmod)
@@ -3687,16 +3535,6 @@ func xaBeA64BlockLabel(labels any, bid any) any {
 		}
 	} else {
 		return alGet(labels, bid)
-	}
-}
-
-// Pre-allocate a unique local label for every block id in the function.
-func xaBeA64AllocBlkLbls(i any, n any, lblMap any, cmod any) any {
-	if (i >= n) {
-		return alCons(lblMap, cmod)
-	} else {
-		lp := xaCmodLabel(".Lb_", cmod)
-		return xaBeA64AllocBlkLbls(alWrap((i + 1)), n, alPut(lblMap, i, alHead(lp)), alTail(lp))
 	}
 }
 
@@ -4752,10 +4590,5 @@ func xaBeA64CheckIrFull(a64IrList any, countedP any, nGcSlots any, noguardP any,
 // Run post-emission structural verification on a compiled AArch64 IR function.
 func xaBeA64CheckIrOpts(a64IrList any, countedP any, nGcSlots any, noguardP any) any {
 	return xaBeA64CheckIrFull(a64IrList, countedP, nGcSlots, noguardP, 0)
-}
-
-// Run post-emission AArch64 IR verification with stack-guard checking enabled.
-func xaBeA64CheckIr(a64IrList any, countedP any, nGcSlots any) any {
-	return xaBeA64CheckIrOpts(a64IrList, countedP, nGcSlots, nil)
 }
 

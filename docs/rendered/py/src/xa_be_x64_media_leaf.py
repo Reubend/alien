@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 90 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 88 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -124,21 +124,6 @@ def xa_r4x_vmovq_xm(acc, xmm, base):
 # local
 def xa_r4x_vmovq_xr(acc, xmm, r64):
     return xa_r4x_vex(acc, 1, 1, 0, 0, 110, xmm, r64, -1)
-
-# Emit VEX `vmovq [base], xmm` (`66 0F D6`, L=0, base != rsp/rbp/r12/r13).
-# local
-def xa_r4x_vmovq_mx(acc, base, xmm):
-    r_inv = (0 if (xmm >= 8) else 128)
-    b_inv = (0 if (base >= 8) else 32)
-    b1 = (r_inv + 64 + b_inv + 1)
-    return xa_r4x_raw(acc, [196, b1, 121, 214, (((xmm % 8) * 8) + (base % 8))])
-
-# Emit legacy `movq xmm, [base]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
-# local
-def xa_r4x_movq_xm(acc, xmm, base):
-    rex = xa_r4x_rex(xmm, base)
-    m = (((xmm % 8) * 8) + (base % 8))
-    return xa_r4x_raw(acc, ([243, 15, 126, m] if al_num_eq(rex, 0) else [243, rex, 15, 126, m]))
 
 # Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 # local

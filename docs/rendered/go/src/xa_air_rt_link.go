@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 116 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 110 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -228,12 +228,6 @@ func xaAirRtBuildFnLblLoop(fns any, acc any) any {
 		__th_3 := xaAirRtRegEntryAliases(xaAirFnAttrs(fn), arity, __th_2)
 		return xaAirRtBuildFnLblLoop(alTail(fns), __th_3)
 	}
-}
-
-// Returns the function-label map for the M4a core runtime plus the hand-assembled rt_gc_entry trampoline.
-func xaAirRtCoreFnLblMap() any {
-	m0 := xaAirRtBuildFnLblLoop(xaAirModFuncs(xaAirRtCoreMod("x86-64")), map[any]any{})
-	return xaSbPut("rt_gc_entry", []any{"rt_gc_entry", nil, 0}, m0)
 }
 
 // Flattens the static (data ...) forms of core, W1 (num/data/sys), W2 (sb/par), and PAL in merge order: the data
@@ -1092,16 +1086,6 @@ func xaAirRtNewBcloP(lbl any, tbl any, seen any) any {
 	)
 }
 
-// Records a referenced builtin closure label once if present in the builtin-closure table. Every table key
-// starts with "rt_clo_", so a non-allocating prefix test rejects all other strings before any hashing.
-func xaAirRtAddBclo(lbl any, tbl any, seen any, acc any) any {
-	if (stringp(lbl) && alTruthy(xaAirRtNewBcloP(lbl, tbl, seen))) {
-		return alCons(xaSbPut(lbl, true, seen), alCons(lbl, acc))
-	} else {
-		return alCons(seen, acc)
-	}
-}
-
 // Resolves a __xa_b_* or builtin name from h.clo.new to its canonical rt_clo_* label.
 func xaAirRtResolveCloLbl(cname any) any {
 	subnm := func() any { if ((alLen(cname) >= 7) && alEqual(alSub(cname, 0, 7), "__xa_b_")) { return alSub(cname, 7, alLen(cname)) }; return cname }()
@@ -1922,74 +1906,6 @@ func xaAirRtShakeRegAttrAliases(attrs any, canon any, aliasM any) any {
 			return xaAirRtShakeRegAttrAliases(alTail(attrs), canon, aliasM)
 		}
 	}
-}
-
-// Builds function-lookup, alias-to-canonical, and always-kept rt_err_* maps for lowered runtime tree shaking.
-func xaAirRtShakeBuildRtMaps(fns any, fnM any, aliasM any, alwaysAcc any) any {
-	if (fns == nil) {
-		return []any{fnM, aliasM, alwaysAcc}
-	} else {
-		fn := alHead(fns)
-		nm := xaAirFnName(fn)
-		fnM1 := xaSbPut(nm, fn, fnM)
-		aliasM1 := xaAirRtShakeRegAttrAliases(xaAirFnAttrs(fn), nm, xaSbPut(nm, nm, aliasM))
-		alw1 := func() any { if ((alLen(nm) >= 7) && alEqual(alSub(nm, 0, 7), "rt_err_")) { return alCons(nm, alwaysAcc) }; return alwaysAcc }()
-		return xaAirRtShakeBuildRtMaps(alTail(fns), fnM1, aliasM1, alw1)
-	}
-}
-
-// Computes transitive reachability over lowered AIR runtime functions from the root worklist.
-func xaAirRtShakeWorklist(wl any, visited any, aliasM any, fnM any) any {
-	if (wl == nil) {
-		return visited
-	} else {
-		sym := alHead(wl)
-		rest := alTail(wl)
-		ch := func() any { if stringp(sym) { return xaSbGet(sym, aliasM) }; return nil }()
-		if (ch == nil) {
-			return xaAirRtShakeWorklist(rest, visited, aliasM, fnM)
-		} else {
-			cname := alTail(ch)
-			if (!(xaSbGet(cname, visited) == nil)) {
-				return xaAirRtShakeWorklist(rest, visited, aliasM, fnM)
-			} else {
-				visited1 := xaSbPut(cname, true, visited)
-				fh := xaSbGet(cname, fnM)
-				blks := func() any { if (fh == nil) { return nil }; return xaAirFnBlocks(alTail(fh)) }()
-				refs := func() any { if (blks == nil) { return nil }; return xaAirRtShakeScanBlks(blks, 0, xaAirVNblks(blks), nil) }()
-				return xaAirRtShakeWorklist(xaRevPrepend(refs, rest), visited1, aliasM, fnM)
-			}
-		}
-	}
-}
-
-// Filters a runtime function list down to routines reached by the tree-shaker.
-func xaAirRtShakeFilterFns(fns any, visited any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		fn := alHead(fns)
-		return xaAirRtShakeFilterFns(
-			alTail(fns),
-			visited,
-			func() any { if (xaSbGet(xaAirFnName(fn), visited) == nil) { return acc }; return alCons(fn, acc) }(),
-		)
-	}
-}
-
-// Tree-shakes an already-lowered AIR runtime module against user-module references, core GC/error roots, and extra roots.
-func xaAirRtShakeMod(userMod any, rtMod any, extraRoots any) any {
-	rtFns := xaAirModFuncs(rtMod)
-	maps := xaAirRtShakeBuildRtMaps(rtFns, map[any]any{}, map[any]any{}, nil)
-	fnM := nth(0, maps)
-	aliasM := nth(1, maps)
-	errRoots := nth(2, maps)
-	coreRoots := xaAirRtShakeCoreRoots()
-	uRefs := func() any { if (userMod == nil) { return nil }; return xaAirRtShakeScanModFns(xaAirModFuncs(userMod), nil) }()
-	wl0 := xaRevPrepend(errRoots, xaRevPrepend(coreRoots, xaRevPrepend(extraRoots, uRefs)))
-	visited := xaAirRtShakeWorklist(wl0, map[any]any{}, aliasM, fnM)
-	keptFns := xaAirRtShakeFilterFns(rtFns, visited, nil)
-	return xaAirMkMod(xaAirModName(rtMod), xaAirModData(rtMod), keptFns, xaAirModAttrs(rtMod))
 }
 
 // Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.

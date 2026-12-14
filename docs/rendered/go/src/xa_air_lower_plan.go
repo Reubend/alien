@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 153 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -944,26 +944,6 @@ func xaAirLFfiInlineP(rtName any) any {
 		alEqual(rtName, "rt_ffi_write_u32_be") ||
 		alEqual(rtName, "rt_ffi_read_u64_be") ||
 		alEqual(rtName, "rt_ffi_write_u64_be"))
-}
-
-// Shared helper: convert the fixnum-sum result `(sum . st)` from `xa-air-l-emit-ffi-addr-guard` into a
-// cap-ffi-tagged raw foreign pointer; returns `(ptr-var . st)` for the open fast block.
-func xaAirLEmitFfiAddrPtr(gr any) any {
-	addr := xaAirLEmit1(
-		"ffa",
-		"i64",
-		"l.shr",
-		[]any{[]any{alSym("var"), alHead(gr)}, []any{alSym("imm-i"), 3}},
-		alTail(gr),
-	)
-	return xaAirLEmit1Attrs(
-		"ffp",
-		"ptr",
-		"l.i64.to.ptr",
-		[]any{[]any{alSym("var"), alHead(addr)}},
-		[]any{[]any{"cap", "ffi"}},
-		alTail(addr),
-	)
 }
 
 // Shared helper: from `(sum wp wo st)` produced by `xa-air-l-emit-ffi-addr-guard`, emit base `ptr`
@@ -2674,11 +2654,6 @@ func xaAirLPlanBuiltinOpts(fnName any, argc any, args any, env any, fnSigs any, 
 	}
 }
 
-// Plan a builtin call with `pure-clo-ok` disabled.
-func xaAirLPlanBuiltin(fnName any, argc any, args any, env any, fnSigs any, inTail any, wantMv any) any {
-	return xaAirLPlanBuiltinOpts(fnName, argc, args, env, fnSigs, inTail, wantMv, nil)
-}
-
 // Resolve a symbol call following Lisp-1 precedence: `__xa_b_` aliases, lexical bindings (closure call),
 // user functions, then builtins.
 func xaAirLPlanCallOpts(fnName any, argc any, args any, env any, fnSigs any, inTail any, wantMv any, pureCloOk any) any {
@@ -2745,11 +2720,6 @@ func xaAirLPlanCallOpts(fnName any, argc any, args any, env any, fnSigs any, inT
 	}
 }
 
-// Plan a symbol call with `pure-clo-ok` disabled.
-func xaAirLPlanCall(fnName any, argc any, args any, env any, fnSigs any, inTail any, wantMv any) any {
-	return xaAirLPlanCallOpts(fnName, argc, args, env, fnSigs, inTail, wantMv, nil)
-}
-
 // Lower one `->>` pipeline step by planning the step callee with the threaded value appended as its
 // final argument.
 func xaAirLEvalThreadStep(step any, lastV any, env any, inTail any, wantMv any, kstk any, st any) any {
@@ -2798,21 +2768,6 @@ func xaAirLEvalThreadStep(step any, lastV any, env any, inTail any, wantMv any, 
 				return xaAirLEvalArgsLast(explicitArgs, []any{lastV}, env, tag, data, kstk, st)
 			}
 		}
-	}
-}
-
-// Push all elements of a list onto an iterative AST scan worklist, optionally pairing each with an extra
-// tag/context.
-func xaAirLPushListItems(xs any, itemTag any, extra any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaAirLPushListItems(
-			alTail(xs),
-			itemTag,
-			extra,
-			alCons(func() any { if (itemTag == nil) { return alHead(xs) }; return []any{alHead(xs), extra} }(), acc),
-		)
 	}
 }
 
@@ -2968,87 +2923,6 @@ func xaAirLPushCaseBnd(cls any, bnd any, acc any) any {
 			return xaAirLPushCaseBnd(alTail(cls), bnd, xaAirLPushBoundAll(alTail(cl), bnd, acc))
 		}
 	}
-}
-
-// Walk expressions tracking lexical shadowing to find outer mutable-variable keys written by `__xa_setq`.
-func xaAirLCollectMkeysLoop(stk any, env any, seen any, accRev any) any {
-	if (stk == nil) {
-		return reverse(accRev)
-	} else {
-		it := alHead(stk)
-		rem := alTail(stk)
-		e := nth(0, it)
-		bnd := nth(1, it)
-		if (!(pairp(e) && alTruthy(xaAirProperListP(e)))) {
-			return xaAirLCollectMkeysLoop(rem, env, seen, accRev)
-		} else if (!symbolp(alHead(e))) {
-			return xaAirLCollectMkeysLoop(xaAirLPushBoundAll(e, bnd, rem), env, seen, accRev)
-		} else {
-			hn := alStr(alHead(e))
-			args := alTail(e)
-			if (alEqual(hn, "quote") || alEqual(hn, "lambda") || alEqual(hn, "__xa_vec_lit")) {
-				return xaAirLCollectMkeysLoop(rem, env, seen, accRev)
-			} else if alEqual(hn, "__xa_setq") {
-				nm := func() any { if (pairp(args) && symbolp(alHead(args))) { return alStr(alHead(args)) }; return nil }()
-				vh := func() any { if ((!(nm == nil)) && (xaSbHasP(nm, bnd) == nil)) { return xaSbGetVal(nm, env) }; return nil }()
-				mkey := func() any { if (pairp(vh) && alEq(alHead(vh), alSym("mut"))) { return nth(1, vh) }; return nil }()
-				addP := ((!(mkey == nil)) && (xaSbHasP(mkey, seen) == nil))
-				nseen := func() any { if alTruthy(addP) { return xaSbPut(mkey, true, seen) }; return seen }()
-				nacc := func() any { if alTruthy(addP) { return alCons(mkey, accRev) }; return accRev }()
-				nstk := func() any { if pairp(alTail(args)) { return alCons([]any{nth(1, args), bnd}, rem) }; return rem }()
-				return xaAirLCollectMkeysLoop(nstk, env, nseen, nacc)
-			} else if (alEqual(hn, "let") || alEqual(hn, "let*")) {
-				if ((args == nil) || (!alTruthy(xaAirProperListP(alHead(args))))) {
-					return xaAirLCollectMkeysLoop(rem, env, seen, accRev)
-				} else {
-					seqP := alEqual(hn, "let*")
-					pr := xaAirLPushLetBnd(alHead(args), seqP, bnd, rem)
-					nbnd := func() any { if alTruthy(seqP) { return alHead(pr) }; return xaAirLBindLetNames(alHead(args), bnd) }()
-					return xaAirLCollectMkeysLoop(xaAirLPushBoundAll(alTail(args), nbnd, alTail(pr)), env, seen, accRev)
-				}
-			} else if (alEqual(hn, "mv-let") || alEqual(hn, "bind")) {
-				if ((args == nil) || (alTail(args) == nil) || (!alTruthy(xaAirProperListP(alHead(args))))) {
-					return xaAirLCollectMkeysLoop(rem, env, seen, accRev)
-				} else {
-					nbnd := xaAirLBindSymNames(alHead(args), bnd)
-					s1 := alCons([]any{nth(1, args), bnd}, rem)
-					return xaAirLCollectMkeysLoop(xaAirLPushBoundAll(alTail(alTail(args)), nbnd, s1), env, seen, accRev)
-				}
-			} else if alEqual(hn, "case") {
-				nstk := func() any { if pairp(args) { return alCons([]any{alHead(args), bnd}, xaAirLPushCaseBnd(alTail(args), bnd, rem)) }; return rem }()
-				return xaAirLCollectMkeysLoop(nstk, env, seen, accRev)
-			} else if alEqual(hn, "cond") {
-				return xaAirLCollectMkeysLoop(xaAirLPushCondBnd(args, bnd, rem), env, seen, accRev)
-			} else {
-				return xaAirLCollectMkeysLoop(xaAirLPushBoundAll(args, bnd, rem), env, seen, accRev)
-			}
-		}
-	}
-}
-
-// Deduplicate and append mutable-variable keys while preserving first-seen order.
-func xaAirLUnionMkeysLoop(xs any, seen any, accRev any) any {
-	if (xs == nil) {
-		return reverse(accRev)
-	} else {
-		k := alHead(xs)
-		if alTruthy(xaSbHasP(k, seen)) {
-			return xaAirLUnionMkeysLoop(alTail(xs), seen, accRev)
-		} else {
-			return xaAirLUnionMkeysLoop(alTail(xs), xaSbPut(k, true, seen), alCons(k, accRev))
-		}
-	}
-}
-
-// Collect the ordered union of outer mutable-variable keys and any keys mutated within a list of expressions.
-func xaAirLCollectSetqMkeys(exprs any, env any, outerMkeys any) any {
-	initStk := xaAirLPushBoundAll(exprs, map[any]any{}, nil)
-	found := xaAirLCollectMkeysLoop(initStk, env, map[any]any{}, nil)
-	return xaAirLUnionMkeysLoop(
-		found,
-		map[any]any{},
-		reverse(xaAirLUnionMkeysLoop(outerMkeys, map[any]any{}, nil)),
-	)
 }
 
 // Queue `->>` step symbols and subexpressions paired with the current lexical bound-name set for

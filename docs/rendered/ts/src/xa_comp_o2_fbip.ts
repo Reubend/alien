@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 140 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 136 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3721,63 +3721,5 @@ export function xaAirOptR1BceWinFn(fn: unknown): unknown {
       }
     }
   }
-}
-
-/** Verify a single-function AIR text passes `xa-air-verify-mod` both before and after the selected pass (`'cs` or `'u2`). */
-// local
-function xaAirR1StPassOkP(src: unknown, modName: unknown, kind: unknown): unknown {
-  const p = xaAirParseStr(src);
-  const m0 = (al_truthy(xaAirErrP(p)) ? null : tail(p));
-  const v0 = ((m0 === null) ? null : xaAirVerifyMod(m0));
-  const f0 = ((m0 === null) ? null : head(xaAirModFuncs(m0)));
-  const f1 = ((f0 === null) ? null : (al_eq(kind, sym("cs")) ? xaAirOptLColdSinkFn(f0) : head(xaAirOptUiv2FnEx(f0))));
-  const v1 = ((f1 === null) ? null : xaAirVerifyMod(xaAirMkMod(modName, null, [f1], null)));
-  return (
-    al_bool((!(v0 === null))) &&
-    (
-      al_bool((!(head(v0) === null))) &&
-      (al_bool((!(v1 === null))) && al_bool((!(head(v1) === null))))
-    )
-  );
-}
-
-/** Check `xa-air-opt-l-cold-sink-fn` preserves leading `h.refine` prefixes and skips defs consumed by pinned ops. */
-export function xaAirR1StCsPinOkP(): unknown {
-  const s1 = ("(air-module r2_cs_pin1\n" + "  (func f_cs1 ((v val) (n i64) (c0 b1)) -> (i64)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((v val) (n i64) (c0 b1)) (jump (hdr (i 0))))\n" + "    (block hdr ((i i64)) (attrs loop-header)\n" + "      (= (k i64) (l.add i (i 12345))) (= (cc b1) (l.lt i n)) (br cc body ex_chk))\n" + "    (block body () (= (i1 i64) (l.add i (i 1))) (jump (hdr i1)))\n" + "    (block ex_chk () (br c0 ex_ref ex_alt))\n" + "    (block ex_ref () (= (vr val) (h.refine v (fact (kind vec))))\n" + "      (= (ln i64) (l.load (type i64) vr (i 3))) (= (r i64) (l.add k ln)) (ret r))\n" + "    (block ex_alt () (ret (i 0)))))\n");
-  const s2 = ("(air-module r2_cs_pin2\n" + "  (func f_cs2 ((n i64) (c0 b1)) -> (i64)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((n i64) (c0 b1)) (jump (hdr (i 0))))\n" + "    (block hdr ((i i64)) (attrs loop-header)\n" + "      (= (k i64) (l.shl i (i 3))) (= (kv val) (l.fix.word k) (attr tag0 t))\n" + "      (= (cc b1) (l.lt i n)) (br cc body ex_chk))\n" + "    (block body () (= (i1 i64) (l.add i (i 1))) (jump (hdr i1)))\n" + "    (block ex_chk () (br c0 ex_ref ex_alt))\n" + "    (block ex_ref () (= (kr val) (h.refine kv (fact fix)))\n" + "      (= (kb i64) (l.val.bits kr)) (ret kb))\n" + "    (block ex_alt () (ret (i 0)))))\n");
-  return (
-    al_truthy(xaAirR1StPassOkP(s1, "r2_cs_pin1", sym("cs")))
-      ? xaAirR1StPassOkP(s2, "r2_cs_pin2", sym("cs"))
-      : null
-  );
-}
-
-/** Check `xa-air-opt-uiv2-fn-ex` preserves leading `h.refine` on exits/headers and rejects pinned uses of unboxed params. */
-export function xaAirR1StUiv2PinOkP(): unknown {
-  const s1 = ("(air-module r2_u2_pin1\n" + "  (func f_u21 ((v val) (n val (fix)) (c0 b1)) -> (val)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((v val) (n val (fix)) (c0 b1)) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n" + "    (block hdr ((bi val (fix))) (attrs loop-header)\n" + "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body ex_chk))\n" + "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n" + "    (block ex_chk () (br c0 ex_ref ex_alt))\n" + "    (block ex_ref () (= (vr val) (h.refine v (fact (kind vec)))) (= (ln i64) (l.load (type i64) vr (i 3))) (ret bi))\n" + "    (block ex_alt () (ret n))))\n");
-  const s2 = ("(air-module r2_u2_pin2\n" + "  (func f_u22 ((v val) (n val (fix))) -> (val)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((v val) (n val (fix))) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n" + "    (block hdr ((bi val (fix))) (attrs loop-header)\n" + "      (= (vr val) (h.refine v (fact (kind vec))))\n" + "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body done))\n" + "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n" + "    (block done () (ret n))))\n");
-  const s3 = ("(air-module r2_u2_pin3\n" + "  (func f_u23 ((n val (fix)) (c0 b1)) -> (val)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((n val (fix)) (c0 b1)) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n" + "    (block hdr ((bi val (fix))) (attrs loop-header)\n" + "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body ex_chk))\n" + "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n" + "    (block ex_chk () (br c0 ex_ref ex_alt))\n" + "    (block ex_ref () (= (br1 val) (h.refine bi (fact fix))) (ret br1))\n" + "    (block ex_alt () (ret n))))\n");
-  return (
-    al_truthy(xaAirR1StPassOkP(s1, "r2_u2_pin1", sym("u2")))
-      ? (
-        al_truthy(xaAirR1StPassOkP(s2, "r2_u2_pin2", sym("u2")))
-          ? xaAirR1StPassOkP(s3, "r2_u2_pin3", sym("u2"))
-          : null
-      )
-      : null
-  );
-}
-
-/** Check `xa-air-pwf-chain-inst-p` rejects pinned `h.refine` ops from straight-line PWF store-chain cloning. */
-export function xaAirR1StPwfPinOkP(): unknown {
-  const refIns = xaAirMkInst(
-    [["r", "val"]],
-    "h.refine",
-    [[sym("var"), "v"], [sym("imm-fact"), "fix"]],
-    null,
-    null,
-    null
-  );
-  return al_bool((!al_truthy(xaAirPwfChainInstP(refIns))));
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 65 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 56 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -203,96 +203,6 @@ func xaBeX64TrampSaveFprs(i any, n any, acc any) any {
 			n,
 			alCons([]any{96, 4, alWrap((48 + alWrap((i * 8)))), i}, acc),
 		)
-	}
-}
-
-// Accumulate 61-bit fixnum range failures for i64/int/u64/c-ptr leaf-entry C arguments into r11 without
-// branching per argument; all C argument registers remain intact until the single guard branch completes.
-// local
-func xaBeX64TrampLeafCntI64(params any, n any) any {
-	if (params == nil) {
-		return n
-	} else {
-		fty := xaBeX64ParamFty(alHead(params))
-		return xaBeX64TrampLeafCntI64(
-			alTail(params),
-			func() any { if (alEqual(fty, "i64") || alEqual(fty, "int")) { return alWrap((n + 1)) }; return n }(),
-		)
-	}
-}
-
-// local
-func xaBeX64TrampLeafChkLoop(params any, gi any, useBias any, lslow any, acc any) any {
-	if (params == nil) {
-		return acc
-	} else {
-		fty := xaBeX64ParamFty(alHead(params))
-		reg := nth(gi, []any{7, 6, 2, 1, 8, 9})
-		if (alTruthy(useBias) && (alEqual(fty, "i64") || alEqual(fty, "int"))) {
-			__th_1 := acc
-			__th_2 := alCons([]any{148, 0, reg, 10, 0, 0}, __th_1)
-			__th_3 := alCons([]any{35, 0, 61}, __th_2)
-			__th_4 := alCons([]any{25, 11, 0}, __th_3)
-			return xaBeX64TrampLeafChkLoop(alTail(params), alWrap((gi + 1)), useBias, lslow, __th_4)
-		} else if (alEqual(fty, "i64") || alEqual(fty, "int")) {
-			__th_1 := acc
-			__th_2 := alCons([]any{1, 0, reg}, __th_1)
-			__th_3 := alCons([]any{34, 0, 3}, __th_2)
-			__th_4 := alCons([]any{36, 0, 3}, __th_3)
-			__th_5 := alCons([]any{27, 0, reg}, __th_4)
-			__th_6 := alCons([]any{25, 11, 0}, __th_5)
-			return xaBeX64TrampLeafChkLoop(alTail(params), alWrap((gi + 1)), useBias, lslow, __th_6)
-		} else if (alEqual(fty, "u64") || alEqual(fty, "c-ptr")) {
-			__th_1 := acc
-			__th_2 := alCons([]any{1, 0, reg}, __th_1)
-			__th_3 := alCons([]any{35, 0, 60}, __th_2)
-			__th_4 := alCons([]any{25, 11, 0}, __th_3)
-			return xaBeX64TrampLeafChkLoop(alTail(params), alWrap((gi + 1)), useBias, lslow, __th_4)
-		} else {
-			return xaBeX64TrampLeafChkLoop(alTail(params), alWrap((gi + 1)), useBias, lslow, acc)
-		}
-	}
-}
-
-func xaBeX64TrampLeafChkArgs(params any, gi any, lslow any, acc any) any {
-	useBias := ((gi == 0) && (xaBeX64TrampLeafCntI64(params, 0) >= 2))
-	acc0 := func() any { if alTruthy(useBias) { return alCons([]any{4, 10, 1152921504606846976}, acc) }; return acc }()
-	return xaBeX64TrampLeafChkLoop(params, gi, useBias, lslow, acc0)
-}
-
-// Tag range-checked leaf-entry C scalar arguments in place in the SysV GPRs (rdi..r9) exactly as the general
-// trampoline marshals them: integers become x << 3 fixnums (i32 sign- and u32 zero-extended from the low 32 bits),
-// a C _Bool becomes nil/t from its low byte only (r10/r11 scratch).
-func xaBeX64TrampLeafTagArgs(params any, gi any, acc any) any {
-	if (params == nil) {
-		return acc
-	} else {
-		fty := xaBeX64ParamFty(alHead(params))
-		reg := nth(gi, []any{7, 6, 2, 1, 8, 9})
-		if (alEqual(fty, "i64") || alEqual(fty, "int") || alEqual(fty, "u64") || alEqual(fty, "c-ptr")) {
-			return xaBeX64TrampLeafTagArgs(alTail(params), alWrap((gi + 1)), alCons([]any{34, reg, 3}, acc))
-		} else if alEqual(fty, "i32") {
-			__th_1 := acc
-			__th_2 := alCons([]any{145, 32, reg, reg}, __th_1)
-			__th_3 := alCons([]any{34, reg, 3}, __th_2)
-			return xaBeX64TrampLeafTagArgs(alTail(params), alWrap((gi + 1)), __th_3)
-		} else if alEqual(fty, "u32") {
-			__th_1 := acc
-			__th_2 := alCons([]any{56, reg, reg}, __th_1)
-			__th_3 := alCons([]any{34, reg, 3}, __th_2)
-			return xaBeX64TrampLeafTagArgs(alTail(params), alWrap((gi + 1)), __th_3)
-		} else if alEqual(fty, "bool") {
-			__th_1 := acc
-			__th_2 := alCons([]any{141, reg}, __th_1)
-			__th_3 := alCons([]any{28, reg, reg}, __th_2)
-			__th_4 := alCons([]any{4, 11, 7}, __th_3)
-			__th_5 := alCons([]any{16, 10, "rt_val_t"}, __th_4)
-			__th_6 := alCons([]any{76, "ne", 11, 10}, __th_5)
-			__th_7 := alCons([]any{1, reg, 11}, __th_6)
-			return xaBeX64TrampLeafTagArgs(alTail(params), alWrap((gi + 1)), __th_7)
-		} else {
-			panic(alCat("xa-be-x64-tramp-leaf-tag-args: unsupported type: ", fty))
-		}
 	}
 }
 
@@ -1928,11 +1838,6 @@ func xaBeX64EmitExportCTrampWin64Err(cSym any, alienFn any, params any, retTy an
 	return reverse(a24)
 }
 
-// Emit Win64 C-ABI export-c / callback trampoline with default zero error sentinel.
-func xaBeX64EmitExportCTrampWin64(cSym any, alienFn any, params any, retTy any) any {
-	return xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, 0)
-}
-
 // Save 15 TC offsets into `[rdi - idx*8]` using `r11` for the shared outlined `__xa_x64_tramp_tc_save` helper.
 // local
 func xaBeX64TrampSaveTcPtr(offs any, idx any, acc any) any {
@@ -2066,11 +1971,6 @@ func xaBeX64TrampSysvEntryOntoOpt(cSym any, tcOffs any, baseOff any, tcR15P any,
 	return alCons([]any{0, lBody}, __th_6)
 }
 
-// Self-contained wrapper for `xa-be-x64-tramp-sysv-entry-onto-opt`.
-func xaBeX64TrampSysvEntryOnto(cSym any, tcOffs any, baseOff any, tcR15P any, acc any) any {
-	return xaBeX64TrampSysvEntryOntoOpt(cSym, tcOffs, baseOff, tcR15P, nil, acc)
-}
-
 // Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
 // `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
 // guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
@@ -2128,11 +2028,6 @@ func xaBeX64TrampSysvExitOntoOpt(cSym any, tcOffs any, baseOff any, outerOff any
 	__th_8 := alCons([]any{71, 70040, 11}, __th_7)
 	__th_9 := alCons([]any{2, 10, 5, outerOff}, __th_8)
 	return alCons([]any{0, lEpiOk}, __th_9)
-}
-
-// Self-contained wrapper for `xa-be-x64-tramp-sysv-exit-onto-opt`.
-func xaBeX64TrampSysvExitOnto(cSym any, tcOffs any, baseOff any, outerOff any, nparams any, tcR15P any, acc any) any {
-	return xaBeX64TrampSysvExitOntoOpt(cSym, tcOffs, baseOff, outerOff, nparams, tcR15P, nil, acc)
 }
 
 // Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
@@ -2201,11 +2096,6 @@ func xaBeX64TrampSysvCatchOntoOpt(cSym any, tcOffs any, baseOff any, outerOff an
 	__th_8 := alCons([]any{71, 70040, 11}, __th_7)
 	__th_9 := alCons([]any{2, 10, 5, outerOff}, __th_8)
 	return alCons([]any{0, lEpiEr}, __th_9)
-}
-
-// Self-contained wrapper for `xa-be-x64-tramp-sysv-catch-onto-opt`.
-func xaBeX64TrampSysvCatchOnto(cSym any, tcOffs any, baseOff any, outerOff any, tcR15P any, acc any) any {
-	return xaBeX64TrampSysvCatchOntoOpt(cSym, tcOffs, baseOff, outerOff, tcR15P, nil, acc)
 }
 
 // Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`).
@@ -2362,11 +2252,6 @@ func xaBeX64EmitExportCTrampSysvV2Opt(cSym any, alienFn any, params any, retTy a
 // Emit self-contained SysV x86-64 FFI v2 export-c / callback trampoline with explicit `:on-error` sentinel.
 func xaBeX64EmitExportCTrampSysvV2Err(cSym any, alienFn any, params any, retTy any, tcR15P any, onErr any) any {
 	return xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, onErr, nil)
-}
-
-// Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with default zero error sentinel.
-func xaBeX64EmitExportCTrampSysvV2(cSym any, alienFn any, params any, retTy any, tcR15P any) any {
-	return xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, 0)
 }
 
 // Count GPR and FP parameters in an export-c parameter list (`c-bytes` consumes 2 GPR slots), returning (cons ng nf).

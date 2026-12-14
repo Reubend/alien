@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 67 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 63 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -333,11 +333,6 @@ pub fn xa_be_a64_rt_data_globals_base_tgt(tgt_desc: Val, minos: Val) -> Val {
     xa_append_fast(xa_be_a64_rt_data_globals_base_core(), xa_be_a64_rt_data_hw_tail(tgt_desc, minos))
 }
 
-/// Emit core RW runtime data layout with default Linux/Android conservative HW flags (probed at startup).
-pub fn xa_be_a64_rt_data_globals_base() -> Val {
-    xa_be_a64_rt_data_globals_base_tgt(None, None)
-}
-
 /// Emit the core RW runtime data layout: GC-scanned static root slots (`rt_static_roots_start..end`),
 /// symbol/actor/peer/unix-fd tables, thread-pool state, and CLI option globals.
 // local
@@ -563,14 +558,6 @@ fn xa_be_a64_rt_data_globals_base_core() -> Val {
     ]
 }
 
-/// Emit core runtime globals followed by an empty `rt_jit_symtab` terminator.
-pub fn xa_be_a64_rt_data_globals() -> Val {
-    xa_append_fast(
-        xa_be_a64_rt_data_globals_base(),
-        vec![vec![sym("lbl"), "rt_jit_symtab"], vec![sym("u64"), 0], vec![sym("u64"), 0]]
-    )
-}
-
 /// Emit NUL-terminated C string names for every exported symbol in `rt_jit_symtab`.
 pub fn xa_be_a64_rt_jsym_strs_loop(syms: Val, idx: Val, acc: Val) -> Val {
     if syms.is_none() {
@@ -704,11 +691,6 @@ pub fn xa_be_a64_rt_data_pal(apple_p: Val) -> Val {
 /// Assemble static runtime `.data` forms for a given builtin closure set without JIT symbols.
 pub fn xa_be_a64_rt_data_for(bclo_refs: Val) -> Val {
     xa_be_a64_rt_data_for_opts(bclo_refs, None)
-}
-
-/// Assemble minimal static runtime `.data` forms with no extra builtin closures or JIT symbols.
-pub fn xa_be_a64_rt_data() -> Val {
-    xa_be_a64_rt_data_for(None)
 }
 
 /// Emit the Linux AArch64 `_start` entrypoint and raw CLI helpers: parses `--gc-size`/`--sandbox-worker`,
@@ -2797,12 +2779,6 @@ pub fn xa_be_a64_tramp_sb_ir_opts_cpu(shani_p: Val, crc32c_p: Val, cpu_det_p: Va
 /// Emit AArch64 JIT/sandbox invocation and unwind trampolines plus optional hardware SHA-256 and CRC32C leaves.
 pub fn xa_be_a64_tramp_sb_ir_opts(shani_p: Val, crc32c_p: Val) -> Val {
     xa_be_a64_tramp_sb_ir_opts_cpu(shani_p, crc32c_p, true)
-}
-
-/// Emit AArch64 JIT/sandbox invocation and unwind trampolines (`rt_jit_invoke_tramp`, `rt_sb_catch_a64`,
-/// `rt_sb_longjmp`) plus hardware SHA-256, CRC32C, and CPU feature detection.
-pub fn xa_be_a64_tramp_sb_ir() -> Val {
-    xa_be_a64_tramp_sb_ir_opts(true, true)
 }
 
 /// Part 1 of 4 of the `xa-be-a64-tramp-sb-ir` instruction list (concatenated in order), starting at: rt_jit_invoke_tramp(x0=entry, x1=argc, x2=argv_i, x3=sb_mode, x4=fuel...

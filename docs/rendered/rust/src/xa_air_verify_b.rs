@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 106 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 90 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -682,30 +682,6 @@ pub fn xa_air_v_check_regions_cfg(fn_: Val, ordered_vars: Val, check_arena_p: Va
     }
 }
 
-/// Builds the CFG and runs region verification with optional arena-kill checking.
-pub fn xa_air_v_check_regions_ext(fn_: Val, ordered_vars: Val, check_arena_p: Val, errs: Val) -> Val {
-    let blocks = xa_air_fn_blocks(fn_);
-    let nb = xa_air_v_nblks(blocks);
-    let blkidx = xa_air_fn_blkidx(fn_);
-    let cfg = xa_air_v_build_cfg_loop(
-        blocks,
-        0,
-        nb,
-        blkidx,
-        HashMap::new(),
-        HashMap::new(),
-        HashMap::new(),
-        HashMap::new(),
-        HashMap::new()
-    );
-    xa_air_v_check_regions_cfg(fn_, ordered_vars, check_arena_p, nth(1, cfg), errs)
-}
-
-/// Runs full catch/arena region and arena-kill verification on a function.
-pub fn xa_air_v_check_regions(fn_: Val, ordered_vars: Val, errs: Val) -> Val {
-    xa_air_v_check_regions_ext(fn_, ordered_vars, true, errs)
-}
-
 /// Tests whether any var operand in an argument list is present in a taint or tracking map.
 pub fn xa_air_v_args_any_in_map_p(args: Val, m: Val) -> Val {
     if args.is_none() {
@@ -1049,20 +1025,6 @@ pub fn xa_air_v_young_meet_in(in_edges: Val, bparams: Val, yout_m: Val, ordered_
     }
 }
 
-/// Tests whether a block's instruction sequence contains any non-tail call instruction.
-pub fn xa_air_v_blk_has_catch_call_p(insts: Val, i: Val, n: Val) -> Val {
-    if (i >= n) {
-        None
-    } else {
-        let opstr = (xa_air_inst_op(xa_air_v_inst_at(insts, i))).to_string();
-        if al_truthy(&(xa_air_v_any_call_op_p(opstr))) {
-            true
-        } else {
-            xa_air_v_blk_has_catch_call_p(insts, al_wrap((i + 1)), n)
-        }
-    }
-}
-
 /// Forward must-analysis worklist computing provably young entry and exit sets across reachable blocks.
 pub fn xa_air_v_young_df_loop(wl: Val, in_wl: Val, blocks: Val, succs_m: Val, in_edges_m: Val, yin_m: Val, yout_m: Val, valtbl: Val, hptrs: Val, fn_map: Val, priv_p: Val, ordered_vars: Val) -> Val {
     if wl.is_none() {
@@ -1169,112 +1131,6 @@ pub fn xa_air_v_check_young_and_wb(fn_: Val, rpo: Val, rpo_num: Val, succs_m: Va
     xa_air_v_young_emit_blks(blocks, 0, nb, rpo_num, head(dfres), valtbl, hptrs, fn_map, priv_p, fn_name, errs)
 }
 
-/// Reports Rule P1 violations when an instruction or terminator reads a raw ptr poisoned by a safepoint.
-pub fn xa_air_v_check_p1_vars(vars: Val, poisoned: Val, emit_p: Val, fn_name: Val, blk_name: Val, src: Val, errs: Val) -> Val {
-    if (emit_p.is_none() || vars.is_none()) {
-        errs
-    } else {
-        let vn = head(vars);
-        if (!(al_truthy(&(xa_sb_has_p(vn, poisoned))))) {
-            xa_air_v_check_p1_vars(tail(vars), poisoned, emit_p, fn_name, blk_name, src, errs)
-        } else {
-            xa_air_v_check_p1_vars(tail(vars), poisoned, emit_p, fn_name, blk_name, src, xa_air_v_push_err(
-                errs,
-                fn_name,
-                blk_name,
-                src,
-                concat("Rule P1 violation: ptr ", concat(vn.to_string(), " used after a safepoint"))
-            ))
-        }
-    }
-}
-
-/// Reports Rule P1 violations when a live heap ptr is passed to a safepointing external or closure call.
-pub fn xa_air_v_check_p1_call_ptrs(vars: Val, defd: Val, emit_p: Val, opstr: Val, fn_name: Val, blk_name: Val, src: Val, errs: Val) -> Val {
-    if (emit_p.is_none() || vars.is_none()) {
-        errs
-    } else {
-        let vn = head(vars);
-        if (!(al_truthy(&(xa_sb_has_p(vn, defd))))) {
-            xa_air_v_check_p1_call_ptrs(tail(vars), defd, emit_p, opstr, fn_name, blk_name, src, errs)
-        } else {
-            xa_air_v_check_p1_call_ptrs(tail(vars), defd, emit_p, opstr, fn_name, blk_name, src, xa_air_v_push_err(
-                errs,
-                fn_name,
-                blk_name,
-                src,
-                xa_cat4("Rule P1 violation: live heap ptr ", vn.to_string(), " passed to safepointing ", opstr)
-            ))
-        }
-    }
-}
-
-/// Marks all currently live ptr variables in defd as poisoned upon crossing a GC safepoint.
-pub fn xa_air_v_poison_all(keys: Val, defd: Val, poisoned: Val) -> Val {
-    if keys.is_none() {
-        poisoned
-    } else {
-        let k = head(keys);
-        if (!(al_truthy(&(xa_sb_has_p(k, defd))))) {
-            xa_air_v_poison_all(tail(keys), defd, poisoned)
-        } else {
-            xa_air_v_poison_all(tail(keys), defd, xa_sb_put(k, true, poisoned))
-        }
-    }
-}
-
-/// Records newly defined ptr-typed instruction destinations into the live defd set.
-pub fn xa_air_v_add_ptr_dsts(dsts: Val, defd: Val) -> Val {
-    if dsts.is_none() {
-        defd
-    } else {
-        let d = head(dsts);
-        let nd = if al_truthy(&(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr"))) {
-            xa_sb_put(xa_air_v_dst_name(d), true, defd)
-        } else {
-            defd
-        };
-        xa_air_v_add_ptr_dsts(tail(dsts), nd)
-    }
-}
-
-/// Propagates safepoint poisoning to ptr destinations derived from already-poisoned operands.
-pub fn xa_air_v_poison_ptr_dsts(dsts: Val, poisoned: Val) -> Val {
-    if dsts.is_none() {
-        poisoned
-    } else {
-        let d = head(dsts);
-        let np = if al_truthy(&(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr"))) {
-            xa_sb_put(xa_air_v_dst_name(d), true, poisoned)
-        } else {
-            poisoned
-        };
-        xa_air_v_poison_ptr_dsts(tail(dsts), np)
-    }
-}
-
-/// Rule P1 pseudo-root standing for every memory word that may hold a stored raw ptr: a safepoint poisons it like a
-/// live SSA ptr, and a ptr reloaded from memory afterwards inherits that poison ("(mem)" is never an AIR SSA name).
-pub fn xa_air_v_p1_mem_key() -> Val {
-    "(mem)"
-}
-
-/// True when a store or atomic writes a live SSA ptr (a member of `defd`) into memory.
-pub fn xa_air_v_p1_stores_ptr_p(opstr: Val, args: Val, defd: Val) -> Val {
-    if al_truthy(&(xa_air_v_ptr_mem_store_op_p(opstr))) {
-        {
-            let v = xa_air_v_last_arg(args);
-            if al_eq(xa_air_v_op_tag(v), sym("var")) {
-                xa_sb_has_p(xa_air_v_op_arg1(v), defd)
-            } else {
-                None
-            }
-        }
-    } else {
-        None
-    }
-}
-
 /// True iff every block in vector `blks[i..n)` already holds vector-form instructions.
 // local
 fn xa_air_v_p1_blks_vec_p(blks: Val, i: i64, n: i64) -> bool {
@@ -1360,71 +1216,6 @@ pub fn xa_air_v_p1_run(fn_: Val, rpo_num: Val, rstack_m: Val, fn_map: Val, priv_
             );
             xa_air_v_p1_bs_emit(blocks, 0, nb, rpo_num, nth(0, df), nth(1, df), nth(2, df), ctx, errs)
         }
-    }
-}
-
-/// Transfers live and poisoned ptr status from CFG edge arguments to successor block parameters.
-pub fn xa_air_v_p1_edge_params(arg_ops: Val, params: Val, dout: Val, pout: Val, dacc: Val, pacc: Val) -> Val {
-    if (arg_ops.is_none() || params.is_none()) {
-        cons(dacc, pacc)
-    } else {
-        let aop = head(arg_ops);
-        let pname = xa_air_v_param_name(head(params));
-        if al_eq(xa_air_v_op_tag(aop), sym("var")) {
-            let anm = xa_air_v_op_arg1(aop);
-            let d2 = (if (!(al_truthy(&(xa_sb_has_p(anm, dout))))) { dacc } else { xa_sb_put(pname, true, dacc) });
-            let p2 = (if (!(al_truthy(&(xa_sb_has_p(anm, pout))))) { pacc } else { xa_sb_put(pname, true, pacc) });
-            xa_air_v_p1_edge_params(tail(arg_ops), tail(params), dout, pout, d2, p2)
-        } else {
-            xa_air_v_p1_edge_params(tail(arg_ops), tail(params), dout, pout, dacc, pacc)
-        }
-    }
-}
-
-/// Propagates Rule P1 defd and poisoned sets along outgoing CFG edges, enqueuing successors on growth.
-pub fn xa_air_v_p1_prop_edges(edges: Val, dout: Val, pout: Val, blocks: Val, din_m: Val, pin_m: Val, wl: Val, in_wl: Val, ordered_vars: Val) -> Val {
-    if edges.is_none() {
-        vec![din_m, pin_m, wl, in_wl]
-    } else {
-        let ed = head(edges);
-        let tb = head(ed);
-        let arg_ops = nth(1, ed);
-        let tblk = xa_air_v_blk_at(blocks, tb);
-        let tparams = xa_air_blk_params(tblk);
-        let dclean = xa_air_v_set_del_params(tparams, dout);
-        let pclean = xa_air_v_set_del_params(tparams, pout);
-        let ep = xa_air_v_p1_edge_params(arg_ops, tparams, dout, pout, dclean, pclean);
-        let edge_d = head(ep);
-        let edge_p = tail(ep);
-        let old_dh = xa_sb_get(tb, din_m);
-        let old_ph = xa_sb_get(tb, pin_m);
-        let seen_p = (!old_dh.is_none());
-        let new_d = (if seen_p.is_none() { edge_d } else { xa_air_v_set_union(tail(old_dh), edge_d, ordered_vars) });
-        let new_p = (if seen_p.is_none() { edge_p } else { xa_air_v_set_union(tail(old_ph), edge_p, ordered_vars) });
-        let changed = if seen_p.is_none() {
-            true
-        } else {
-            al_or(xa_air_v_set_grew_p(tail(old_dh), new_d), || xa_air_v_set_grew_p(tail(old_ph), new_p))
-        };
-        let wp = (if al_truthy(&(changed)) { xa_air_v_wl_push(tb, wl, in_wl) } else { cons(wl, in_wl) });
-        xa_air_v_p1_prop_edges(tail(edges), dout, pout, blocks, xa_sb_put(tb, new_d, din_m), xa_sb_put(tb, new_p, pin_m), head(wp), tail(wp), ordered_vars)
-    }
-}
-
-/// Propagates mid-block catch/call Rule P1 states (with live ptrs poisoned) to handler targets.
-pub fn xa_air_v_p1_prop_handlers(hstates: Val, blkidx: Val, blocks: Val, din_m: Val, pin_m: Val, wl: Val, in_wl: Val, ordered_vars: Val) -> Val {
-    if hstates.is_none() {
-        vec![din_m, pin_m, wl, in_wl]
-    } else {
-        let hs = head(hstates);
-        let raw = head(hs);
-        let hedges = if (pairp(raw) && pairp(head(raw)) && numberp(head(head(raw)))) {
-            raw
-        } else {
-            xa_air_v_inst_handler_edges_args(raw, blkidx, None)
-        };
-        let res = xa_air_v_p1_prop_edges(hedges, nth(1, hs), nth(2, hs), blocks, din_m, pin_m, wl, in_wl, ordered_vars);
-        xa_air_v_p1_prop_handlers(tail(hstates), blkidx, blocks, head(res), nth(1, res), nth(2, res), nth(3, res), ordered_vars)
     }
 }
 
@@ -2381,24 +2172,6 @@ pub fn xa_air_v_alloc_emit_blks(blocks: Val, b: Val, nb: Val, rpo_num: Val, rsta
     }
 }
 
-/// Seeds the entry block's Rule P1 live-pointer set with any ptr-typed function or entry-block parameters.
-pub fn xa_air_v_seed_ptr_params(params: Val, valtbl: Val, acc: Val) -> Val {
-    if params.is_none() {
-        acc
-    } else {
-        let p = head(params);
-        let nm = xa_air_v_param_name(p);
-        let ty = xa_air_v_param_type(p);
-        let vty = xa_air_v_val_type(nm, valtbl);
-        let nacc = if (al_truthy(&(xa_air_v_type_is_p(ty, "ptr"))) || al_truthy(&(xa_air_v_type_is_p(vty, "ptr")))) {
-            xa_sb_put(nm, true, acc)
-        } else {
-            acc
-        };
-        xa_air_v_seed_ptr_params(tail(params), valtbl, nacc)
-    }
-}
-
 /// Runs Rule P1 safepoint checking and/or l.alloc -> init -> l.tag verification as gated by flags.
 pub fn xa_air_v_check_p1_and_alloc_ext(fn_: Val, rpo_num: Val, rstack_m: Val, data_map: Val, fn_map: Val, priv_p: Val, ordered_vars: Val, do_p1: Val, do_alloc: Val, errs: Val) -> Val {
     let blocks = xa_air_fn_blocks(fn_);
@@ -2417,11 +2190,6 @@ pub fn xa_air_v_check_p1_and_alloc_ext(fn_: Val, rpo_num: Val, rstack_m: Val, da
         let uin_m = xa_air_v_alloc_df_loop(vec![0], xa_sb_put(0, true, HashMap::new()), blocks, blkidx, rstack_m, xa_sb_put(0, HashMap::new(), HashMap::new()), valtbl, data_map, fn_map, priv_p, ordered_vars);
         xa_air_v_alloc_emit_blks(blocks, 0, nb, rpo_num, rstack_m, uin_m, valtbl, data_map, fn_map, priv_p, ordered_vars, fn_name, e1)
     }
-}
-
-/// Runs both Rule P1 and allocation-lifecycle verification unconditionally on a function.
-pub fn xa_air_v_check_p1_and_alloc(fn_: Val, rpo_num: Val, rstack_m: Val, fn_map: Val, priv_p: Val, ordered_vars: Val, errs: Val) -> Val {
-    xa_air_v_check_p1_and_alloc_ext(fn_, rpo_num, rstack_m, HashMap::new(), fn_map, priv_p, ordered_vars, true, true, errs)
 }
 
 /// Tests whether an SSA variable or its h.refine root has been consumed by an in-place reuse op.
@@ -2749,14 +2517,5 @@ pub fn xa_air_v_check_consume_uses(fn_: Val, rpo_num: Val, rstack_m: Val, ordere
     let fn_name = xa_air_fn_name(fn_);
     let cin_m = xa_air_v_consume_df_loop(vec![0], xa_sb_put(0, true, HashMap::new()), blocks, blkidx, rstack_m, xa_sb_put(0, HashMap::new(), HashMap::new()), valtbl, ordered_vars);
     xa_air_v_consume_emit_blks(blocks, 0, nb, rpo_num, rstack_m, cin_m, valtbl, blkidx, uses_m, fn_name, errs)
-}
-
-/// Counts root SSA uses and runs full consume-on-reuse verification on a function.
-pub fn xa_air_v_check_consume(fn_: Val, rpo_num: Val, rstack_m: Val, ordered_vars: Val, errs: Val) -> Val {
-    let blocks = xa_air_fn_blocks(fn_);
-    let nb = xa_air_v_nblks(blocks);
-    let valtbl = xa_air_fn_valtbl(fn_);
-    let uses_m = xa_air_v_count_fn_uses(blocks, 0, nb, valtbl, HashMap::new());
-    xa_air_v_check_consume_uses(fn_, rpo_num, rstack_m, ordered_vars, uses_m, errs)
 }
 

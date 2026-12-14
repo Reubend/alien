@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 260 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 251 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -489,55 +489,6 @@ pub fn xa_air_opt_loop_lsr_inv_gp(lp: Val, fx: Val) -> i64 {
                 xa_air_opt_loop_lsr_count_gp(map_keys(lh), lp, fx, HashMap::new())
             }
         }
-    }
-}
-
-/// Applies `xa-air-m4b-opt-l-fn-pre` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
-// local
-fn xa_air_opt_r4_m4b_pre_loop(fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_r4_m4b_pre_loop(tail(fns), cons(xa_air_m4b_opt_l_fn_pre(head(fns)), acc))
-    }
-}
-
-/// Applies `xa-air-m4b-opt-l-fn-post-ro` to each function in `fns` (used by `xa-air-opt-ptw-order-dump`).
-// local
-fn xa_air_opt_r4_m4b_post_loop(fns: Val, ro_fns: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
-    } else {
-        xa_air_opt_r4_m4b_post_loop(tail(fns), ro_fns, cons(xa_air_m4b_opt_l_fn_post_ro(head(fns), ro_fns), acc))
-    }
-}
-
-/// Debugging entry (`alien-compiler --call xa-air-opt-ptw-order-dump --file-arg f.air`): dumps `(std-pre m4b-pre std-post m4b-post)`
-/// printed AIR-L strings to verify shift-factoring pass order and parity across both the standard and M4b pipelines.
-pub fn xa_air_opt_ptw_order_dump(src: Val) -> Val {
-    let pr = xa_air_parse_str(src);
-    if al_truthy(&(xa_air_err_p(pr))) {
-        tail(pr)
-    } else {
-        let m = tail(pr);
-        let nm = xa_air_mod_name(m);
-        let md = xa_air_mod_data(m);
-        let at = xa_air_mod_attrs(m);
-        let fns0 = xa_air_opt_kd_mod_pass(xa_air_mod_funcs(m), md);
-        let sp = xa_air_opt_l_fns_pre_loop(fns0, None);
-        let mp = xa_air_opt_r4_m4b_pre_loop(fns0, None);
-        let so = xa_air_ptw_post_fns_data(xa_air_ptw_mod_pass_safe(sp, md), md);
-        let m0 = xa_air_ipa_svnm_promote_x64(xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(xa_air_ptw_mod_pass_safe(mp, md), md)));
-        let mo = xa_air_opt_r2_post_mod_data(
-            xa_air_opt_l_inline_straight_mod(xa_air_opt_r4_m4b_post_loop(m0, xa_air_pwf_ro_fns(m0, HashMap::new()), None)),
-            md
-        );
-        vec![
-            xa_air_print_mod(xa_air_mk_mod(nm, md, sp, at)),
-            xa_air_print_mod(xa_air_mk_mod(nm, md, mp, at)),
-            xa_air_print_mod(xa_air_mk_mod(nm, md, so, at)),
-            xa_air_print_mod(xa_air_mk_mod(nm, md, mo, at))
-        ]
     }
 }
 
@@ -3573,11 +3524,7 @@ fn xa_air_r19ve_match_inner(fn_: Val, blks: Vec<Val>, nb: i64, vt: Val, bi: Val,
             } else {
                 None
             };
-            let in_pre = if al_truthy(&(is_hin0)) {
-                -1
-            } else {
-                (if ((!nxt0.is_none()) && (xa_list_len(preds_m.get(nxt0)) == 1)) { nxt0 } else { -1 })
-            };
+            let in_pre = (if al_truthy(&(is_hin0)) { -1 } else { (if ((!nxt0.is_none()) && (xa_list_len(preds_m.get(nxt0)) == 1)) { nxt0 } else { -1 }) });
             let h_in = (if al_truthy(&(is_hin0)) { nxt0 } else { (if (in_pre >= 0) { {
                 let tp = xa_air_blk_term(al_vec_ref(blks, in_pre));
                 if ((!tp.is_none()) &&
@@ -4782,40 +4729,6 @@ pub fn xa_air_r20_rf_edge_rm(b: i64, blks: Vec<Val>, bi: Val, preds_m: Val, def_
     }
 }
 
-/// Direct AIR-L text wrapper for `xa-air-opt-r16-inl-leaf-pwf-fns` (tags functions `mod-local` and runs full AIR verifier).
-pub fn xa_air_r19_inl_pwf_text(txt: String) -> String {
-    let pr = xa_air_parse_str(txt);
-    if head(pr).is_none() {
-        panic!("{}", tail(pr));
-    } else {
-        let m = tail(pr);
-        let fns = xa_air_r7m_tag_ml(xa_air_mod_funcs(m), None);
-        let out = xa_air_opt_r16_inl_leaf_pwf_fns(fns, xa_air_r3_ptw_twins_map(fns));
-        let nm = xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), out, xa_air_mod_attrs(m));
-        let vr = xa_air_verify_mod(nm);
-        if al_truthy(&(head(vr))) {
-            xa_air_print_mod(nm)
-        } else {
-            panic!("{}", xa_air_drv_join_errs(nth(1, vr), ""));
-        }
-    }
-}
-
-/// Fail-closed AIR-L module verifier wrapper for unit tests: returns `"OK"` iff `txt` parses and passes `xa-air-verify-mod`.
-pub fn xa_air_r19_verify_text(txt: String) -> String {
-    let pr = xa_air_parse_str(txt);
-    if head(pr).is_none() {
-        concat("PARSE-ERR:", tail(pr).to_string())
-    } else {
-        let vr = xa_air_verify_mod(tail(pr));
-        if al_truthy(&(head(vr))) {
-            "OK"
-        } else {
-            concat("VERIFY-ERR:", xa_air_drv_join_errs(nth(1, vr), ""))
-        }
-    }
-}
-
 /// Division rewrite record `(op t u32-p a_hi d-or-nil names-ok)` for `xa-air-opt-kd-div-rw`: d is the constant
 /// divisor when interval `rb` is a point, and names-ok is true when none of the multiply-high temporaries
 /// `_kdu_q_<dn>`, `_kdu_h_<dn>`, `_kdu_p_<dn>` already names a value in `valtbl` (distinct prefixes and the unique
@@ -5006,198 +4919,6 @@ pub fn xa_air_opt_kd_div_rw(ins: Val, opstr: Val, drw: Val) -> Val {
         } else {
             None
         }
-    }
-}
-
-/// Count of `op` instructions in function `f` of optimized module `m`, or -1 when optimization failed.
-// local
-fn xa_air_opt_kd_rem_st_n(m: Val, f: Val, op: Val) -> Val {
-    if m.is_none() {
-        -1
-    } else {
-        xa_air_opt_loop_st_n(m, f, op)
-    }
-}
-
-/// True when `xa-air-opt-kd-umagic` finds a magic for (d, xmax) and floor(x*m / 2^(64+s)) = floor(x/d) at each x in xs.
-// local
-fn xa_air_opt_kd_umagic_ok(d: Val, xmax: Val, xs: Val) -> Val {
-    let mg = xa_air_opt_kd_umagic(d, xmax, 0, 18446744073709551616i128);
-    if (!mg.is_none()) {
-        xa_air_opt_kd_umagic_pts(d, tail(mg), xa_air_opt_kb_pow2(al_wrap((64 + head(mg)))), xs)
-    } else {
-        None
-    }
-}
-
-/// True when floor(x*m / p) = floor(x/d) for every x in xs.
-// local
-fn xa_air_opt_kd_umagic_pts(d: Val, m: Val, p: Val, xs: Val) -> Val {
-    if xs.is_none() {
-        true
-    } else {
-        if (al_div((head(xs) * m), p) == al_div(head(xs), d)) {
-            xa_air_opt_kd_umagic_pts(d, m, p, tail(xs))
-        } else {
-            None
-        }
-    }
-}
-
-/// AIR-L self-test for range-proven remainder narrowing and bounded-dividend magic (`xa-air-opt-kd-rem-st`,
-/// `xa-air-opt-kd-div-rw`): non-negative `l.srem` by a positive variable divisor becomes `l.urem` with its floor sign
-/// fix folded; constant divisors become a fixup-free `l.umulh` sequence; unbounded or negative-divisor forms stay signed.
-pub fn xa_air_opt_kd_rem_selftest() -> Val {
-    let src = concat("(air-module kr_st\n", "  (func kr_rem_var ((x i64) (y i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64) (y i64)) (= (m i64) (l.and x (i 4095))) (= (b i64) (l.and y (i 255)))\n", "      (= (d i64) (l.add b (i 1))) (= (r i64) (l.srem m d)) (= (a i64) (l.sar r (i 63)))\n", "      (= (o i64) (l.add r a)) (ret o)))\n", "  (func kr_rem_const ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n", "      (= (a i64) (l.sar r (i 63))) (= (k i64) (l.and a (i 100))) (= (o i64) (l.add r k)) (ret o)))\n", "  (func kr_div_wide ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 1152921504606846975))) (= (q i64) (l.sdiv m (i 7))) (ret q)))\n", "  (func kr_rem_signed ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (r i64) (l.srem x (i 100))) (ret r)))\n", "  (func kr_rem_negd ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i -7))) (ret r)))\n", "  (func kr_small ((x i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64)) (= (m i64) (l.and x (i 63))) (= (r i64) (l.srem m (i 100))) (= (q i64) (l.sdiv m (i 100)))\n", "      (= (o i64) (l.add r q)) (ret o)))\n", "  (func kr_name_clash ((x i64) (_kdu_q_r i64)) -> (i64) (attrs (effects div trap) loop-opt)\n", "    (block e ((x i64) (_kdu_q_r i64)) (= (m i64) (l.and x (i 4095))) (= (r i64) (l.srem m (i 100)))\n", "      (= (o i64) (l.add r _kdu_q_r)) (ret o))))\n");
-    let pr = xa_air_parse_str(src);
-    if al_truthy(&(xa_air_err_p(pr))) {
-        vec![concat("kr-parse: ", tail(pr).to_string())]
-    } else {
-        let m0 = tail(pr);
-        let lo = xa_air_opt_l_mod(m0);
-        let m = (if al_truthy(&(xa_air_err_p(lo))) { None } else { tail(lo) });
-        let v1 = (if m.is_none() { vec![None, None] } else { xa_air_verify_mod_opts(m, true) });
-        xa_air_opt_licm_st_fails(
-            vec![
-                xa_air_opt_licm_st_check((!head(v1).is_none()), "kr-out-verify"),
-                xa_air_opt_licm_st_check(
-                    (
-                        (xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.urem") == 1) &&
-                        (
-                            (xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.srem") == 0) &&
-                            (xa_air_opt_kd_rem_st_n(m, "kr_rem_var", "l.sar") == 0)
-                        )
-                    ),
-                    "kr-rem-var-urem-floor-fix-folded"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.umulh") == 1) &&
-                        (
-                            (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.srem") == 0) &&
-                            (
-                                (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.urem") == 0) &&
-                                (
-                                    (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.mulh") == 0) &&
-                                    (
-                                        (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.sar") == 0) &&
-                                        (xa_air_opt_kd_rem_st_n(m, "kr_rem_const", "l.shr") == 0)
-                                    )
-                                )
-                            )
-                        )
-                    ),
-                    "kr-rem-const-bounded-magic"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.umulh") == 1) &&
-                        (
-                            (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.sdiv") == 0) &&
-                            (
-                                (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.udiv") == 0) &&
-                                (
-                                    (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.sub") == 0) &&
-                                    (xa_air_opt_kd_rem_st_n(m, "kr_div_wide", "l.add") == 0)
-                                )
-                            )
-                        )
-                    ),
-                    "kr-div-wide-fixup-free-magic"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (xa_air_opt_kd_rem_st_n(m, "kr_rem_signed", "l.umulh") == 0) &&
-                        (xa_air_opt_kd_rem_st_n(m, "kr_rem_signed", "l.urem") == 0)
-                    ),
-                    "kr-rem-unbounded-stays-signed"
-                ),
-                xa_air_opt_licm_st_check(
-                    if (xa_air_opt_kd_rem_st_n(m, "kr_name_clash", "l.srem") == 0) {
-                        if (xa_air_opt_kd_rem_st_n(m, "kr_name_clash", "l.shr") >= 1) {
-                            if (!((xa_air_opt_kd_drw("l.srem", None, cons(0, 9), cons(100, 100), "r", map_put(HashMap::new(), "_kdu_q_r", true))).is_none())) {
-                                if (nth(
-                                        5,
-                                        xa_air_opt_kd_drw("l.srem", None, cons(0, 9), cons(100, 100), "r", map_put(HashMap::new(), "_kdu_q_r", true))
-                                    )).is_none() {
-                                    nth(
-                                        5,
-                                        xa_air_opt_kd_drw("l.srem", None, cons(0, 9), cons(100, 100), "r", map_put(HashMap::new(), "x", true))
-                                    )
-                                } else {
-                                    None
-                                }
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    },
-                    "kr-temp-name-clash-falls-back"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.umulh") == 0) &&
-                        (
-                            (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.mulh") == 0) &&
-                            (
-                                (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.srem") == 0) &&
-                                (
-                                    (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.sdiv") == 0) &&
-                                    (
-                                        (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.urem") == 0) &&
-                                        (xa_air_opt_kd_rem_st_n(m, "kr_small", "l.udiv") == 0)
-                                    )
-                                )
-                            )
-                        )
-                    ),
-                    "kr-dividend-below-divisor-folds"
-                ),
-                xa_air_opt_licm_st_check(
-                    {
-                        let w63 = 9223372036854775807;
-                        if (head(xa_air_opt_kd_umagic(100, 1023, 0, 18446744073709551616i128)) == 0) {
-                            if al_truthy(&(xa_air_opt_kd_umagic_ok(100, 1023, vec![0, 99, 100, 101, 1023]))) {
-                                if al_truthy(&(xa_air_opt_kd_umagic_ok(7, 1152921504606846975, vec![0, 6, 7, 8, 1152921504606846975]))) {
-                                    if al_truthy(&(xa_air_opt_kd_umagic_ok(100, w63, vec![0, 99, 100, (w63 - 1), w63]))) {
-                                        if (xa_air_opt_kd_umagic((w63 - 1), w63, 0, 18446744073709551616i128)).is_none() {
-                                            if al_truthy(&(xa_air_opt_kd_umagic_ok(3, w63, vec![0, 2, 3, (w63 - 1), w63]))) {
-                                                (tail(xa_air_opt_kd_umagic(100, w63, 0, 18446744073709551616i128)) >= 9223372036854775808i128)
-                                            } else {
-                                                None
-                                            }
-                                        } else {
-                                            None
-                                        }
-                                    } else {
-                                        None
-                                    }
-                                } else {
-                                    None
-                                }
-                            } else {
-                                None
-                            }
-                        } else {
-                            None
-                        }
-                    },
-                    "kr-umagic-exact-at-bounds"
-                ),
-                xa_air_opt_licm_st_check(
-                    (
-                        (xa_air_opt_kd_rem_st_n(m, "kr_rem_negd", "l.umulh") == 0) &&
-                        (xa_air_opt_kd_rem_st_n(m, "kr_rem_negd", "l.urem") == 0)
-                    ),
-                    "kr-rem-neg-divisor-stays-signed"
-                )
-            ],
-            None
-        )
     }
 }
 
@@ -5693,47 +5414,45 @@ fn xa_air_r17cu_drop_lh(at: Val, acc: Val) -> Val {
 fn xa_air_r17cu_rw_outer(blks: Vec<Val>, b: i64, nb: i64, hbid: i64, hnm: String, bset: Val, exit_ref: Val, b0_nm: String, acc: Val) -> Val {
     if (b >= nb) {
         reverse(acc)
+    } else if bset.contains_key(b) {
+        xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, acc)
+    } else if (b == hbid) {
+        let blk = al_vec_ref(blks, b);
+        xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, cons(
+            xa_air_mk_blk(
+                0,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                vec![],
+                xa_air_mk_term("jump", vec![exit_ref], None, None),
+                xa_air_r17cu_drop_lh(xa_air_blk_attrs(blk), None)
+            ),
+            acc
+        ))
     } else {
-        if bset.contains_key(b) {
-            xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, acc)
-        } else if (b == hbid) {
-            let blk = al_vec_ref(blks, b);
-            xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, cons(
-                xa_air_mk_blk(
-                    0,
-                    xa_air_blk_name(blk),
-                    xa_air_blk_params(blk),
-                    vec![],
-                    xa_air_mk_term("jump", vec![exit_ref], None, None),
-                    xa_air_r17cu_drop_lh(xa_air_blk_attrs(blk), None)
-                ),
-                acc
-            ))
+        let blk = al_vec_ref(blks, b);
+        let tm = xa_air_blk_term(blk);
+        let ntm = if tm.is_none() {
+            None
         } else {
-            let blk = al_vec_ref(blks, b);
-            let tm = xa_air_blk_term(blk);
-            let ntm = if tm.is_none() {
-                None
-            } else {
-                xa_air_mk_term(
-                    xa_air_term_op(tm),
-                    xa_air_r17cu_ren_ops(xa_air_term_args(tm), HashMap::new(), hnm, b0_nm, None, None),
-                    xa_air_term_src(tm),
-                    xa_air_term_attrs(tm)
-                )
-            };
-            xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, cons(
-                xa_air_mk_blk(
-                    0,
-                    xa_air_blk_name(blk),
-                    xa_air_blk_params(blk),
-                    xa_air_blk_insts(blk),
-                    ntm,
-                    xa_air_blk_attrs(blk)
-                ),
-                acc
-            ))
-        }
+            xa_air_mk_term(
+                xa_air_term_op(tm),
+                xa_air_r17cu_ren_ops(xa_air_term_args(tm), HashMap::new(), hnm, b0_nm, None, None),
+                xa_air_term_src(tm),
+                xa_air_term_attrs(tm)
+            )
+        };
+        xa_air_r17cu_rw_outer(blks, al_wrap((b + 1)), nb, hbid, hnm, bset, exit_ref, b0_nm, cons(
+            xa_air_mk_blk(
+                0,
+                xa_air_blk_name(blk),
+                xa_air_blk_params(blk),
+                xa_air_blk_insts(blk),
+                ntm,
+                xa_air_blk_attrs(blk)
+            ),
+            acc
+        ))
     }
 }
 

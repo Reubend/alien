@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 236 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 232 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5135,25 +5135,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Relational step of one non-descriptor instruction: record a non-negative sum and mark a variable-index read proven
-/// in bounds in the `inb` slot of `acc`. Returns `(ml . acc)`.
-[[nodiscard]] AlVal xa_air_h2l_bce_inst(auto op, auto ins, auto subst, auto valtbl, auto blocks, auto ml, auto acc) {
-  const auto ml1 = xa_air_wproof_lin_add_off(
-    op,
-    ins,
-    subst,
-    valtbl,
-    blocks,
-    xa_air_h2l_bce_add_fact(op, ins, subst, valtbl, blocks, ml)
-  );
-  const auto vr = xa_air_h2l_bce_var_read(op, ins, subst, valtbl, blocks);
-  if ((!al_is_null(vr)) && al_truthy(xa_air_h2l_bce_inb_p(al_head(vr), al_tail(vr), ml1))) {
-    return al_cons(ml1, al_vec_set(acc, int64_t{1}, xa_sb_put(al_head(al_head(xa_air_inst_dsts(ins))), true, al_at_c<1>(acc))));
-  } else {
-    return al_cons(ml1, acc);
-  }
-}
-
 /// Loop-header induction for block `b`: proves `ge0` obligations `(pred param arg)` and exact-unchanged-SSA linear
 /// relation obligations `('lin pred param src fwd arg)` checked by `xa-air-h2l-bce-obl-fail`; `deny` blocks retries.
 [[nodiscard]] AlVal xa_air_h2l_bce_induct(auto b, auto blocks, auto preds_m, auto subst, auto valtbl, auto ends, auto deny, auto ml, auto obl) {
@@ -6975,11 +6956,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Legalize a standalone AIR-H function into AIR-L with an empty module data-kind map.
-[[nodiscard]] AlVal xa_air_h2l_fn(auto fn) {
-  return xa_air_h2l_fn_with_data(fn, AlMap{});
-}
-
 /// Legalize every function in a module from AIR-H to AIR-L in order.
 [[nodiscard]] AlVal xa_air_h2l_fns_loop(auto fns, auto data_map, auto acc) {
   if (al_is_null(fns)) {
@@ -7030,26 +7006,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return xa_air_ok(lmod);
         }
       }
-    }
-  }
-}
-
-/// Public API: lower module forms to verified AIR-L using the default `xa_main` entry function name.
-[[nodiscard]] AlVal xa_air_lower_to_l_forms(auto mod_name, auto forms) {
-  return xa_air_lower_to_l_mod_forms(mod_name, forms, "xa_main");
-}
-
-/// Public API: parse an ALIEN source string, lower and verify to AIR-L, and pretty-print as AIR text.
-[[nodiscard]] AlVal xa_air_lower_to_l_text(auto mod_name, auto src) {
-  if (!al_is_str(src)) {
-    return xa_air_err("air-lower: expected string source");
-  } else {
-    const auto forms = xa_std_parse_lisp(src);
-    const auto lr = xa_air_lower_to_l_forms(mod_name, forms);
-    if (al_truthy(xa_air_err_p(lr))) {
-      return lr;
-    } else {
-      return xa_air_ok(xa_air_print_mod(al_tail(lr)));
     }
   }
 }

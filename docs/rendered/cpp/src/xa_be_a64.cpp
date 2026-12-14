@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 133 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 130 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -609,17 +609,6 @@ using XaBeA64Alist = std::vector<std::pair<K, V>>;
   }
 }
 
-/// Fast O(1) AIR opcode symbol extractor avoiding string allocation when already a symbol.
-[[nodiscard]] AlVal xa_be_a64_op_sym(auto op) {
-  if (al_is_sym(op)) {
-    return op;
-  } else if (al_is_str(op)) {
-    return al_sym(op);
-  } else {
-    return al_sym(al_str(op));
-  }
-}
-
 /// Fast AIR opcode string extractor using zero-alloc `symbol-to-string` when already a symbol.
 [[nodiscard]] AlVal xa_be_a64_op_str(auto op) {
   if (al_is_str(op)) {
@@ -856,16 +845,6 @@ template <typename Tk = AlVal, typename Tv = AlVal>
         return al_cat("xclo_", fname);
       }
     }
-  }
-}
-
-/// Look up a compiled function's declared fixed arity in the label map, or -1.
-[[nodiscard]] AlVal xa_be_a64_fn_arity(auto fname, auto fn_lbl_map) {
-  const auto h = al_if(al_is_null(fn_lbl_map), [&]() { return nullptr; }, [&]() { return al_get(fn_lbl_map, fname); });
-  if (al_is_null(h)) {
-    return int64_t{-1};
-  } else {
-    return al_nth(int64_t{2}, h);
   }
 }
 
@@ -3189,19 +3168,6 @@ template <typename A = AlVal>
   } else {
     return al_fx_sub(align, rem);
   }
-}
-
-/// Test whether an assembler form is a data/directive item rather than an executable instruction.
-[[nodiscard]] AlVal xa_be_a64_data_form_p(auto op) {
-  return (al_eq(op, al_sym("lbl")) ||
-    al_eq(op, al_sym("align8")) ||
-    al_eq(op, al_sym("align16")) ||
-    al_eq(op, al_sym("align32")) ||
-    al_eq(op, al_sym("u64")) ||
-    al_eq(op, al_sym("u64-lbl")) ||
-    al_eq(op, al_sym("addr")) ||
-    al_eq(op, al_sym("bytes")) ||
-    al_eq(op, al_sym("zeros")));
 }
 
 /// Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).

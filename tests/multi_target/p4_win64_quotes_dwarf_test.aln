@@ -5,6 +5,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import testkit :as tk)
 
 ;; Return the first existing executable among candidate paths, or "".
 (def first-exe (paths) -> str !fs-ro
@@ -431,11 +432,11 @@
                    (chk (and c-ok a-ok m-ok)
                      "static-quote Win64 COFF drops dead rt_b_cons (kept for eager pair quotes) while keeping f64/BigInt/symbol initializers"
                      (cat "c-ok=" (str c-ok) " a-ok=" (str a-ok) " m-ok=" (str m-ok)))))))
-         (rok (sh/exec-cmd (list comp "--call" "xa-obj-coff-dw-rels-check" "--args" "(((0 1 text 4) (8 10 line 2)) 12)") ""))
-         (roob1 (sh/exec-cmd (list comp "--call" "xa-obj-coff-dw-rels-check" "--args" "(((6 1 text 0)) 12)") ""))
-         (roob2 (sh/exec-cmd (list comp "--call" "xa-obj-coff-dw-rels-check" "--args" "(((-1 10 line 0)) 12)") ""))
-         (rbadty (sh/exec-cmd (list comp "--call" "xa-obj-coff-dw-rels-check" "--args" "(((0 99 line 0)) 12)") ""))
-         (rwrap (sh/exec-cmd (list comp "--call" "xa-obj-coff-dw-rels-check" "--args" "(((1152921504606846972 1 text 0)) 12)") ""))
+         (rok (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-coff-dw-rels-check" "--args" "(((0 1 text 4) (8 10 line 2)) 12)") ""))
+         (roob1 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-coff-dw-rels-check" "--args" "(((6 1 text 0)) 12)") ""))
+         (roob2 (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-coff-dw-rels-check" "--args" "(((-1 10 line 0)) 12)") ""))
+         (rbadty (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-coff-dw-rels-check" "--args" "(((0 99 line 0)) 12)") ""))
+         (rwrap (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-coff-dw-rels-check" "--args" "(((1152921504606846972 1 text 0)) 12)") ""))
          (c2 (chk (and (fx= (at rok 0) 0)
                        (not (fx= (at roob1 0) 0)) (s/contains (cat (at roob1 1) (at roob1 2)) "out of bounds")
                        (not (fx= (at roob2 0) 0)) (s/contains (cat (at roob2 1) (at roob2 2)) "out of bounds")

@@ -1662,13 +1662,6 @@
 (def xa-xao-chk-ifitems (xs)
   (xa-xao-chk-ifitems-grp xs nil nil nil nil))
 
-;; Drops `(xif-unit ...)` boundary items after group validation so downstream consumers see one flat item list.
-(def xa-xao-drop-unit-items (xs acc)
-  (cond
-    ((null xs) (reverse acc))
-    ((xa-xif-item-kind-p (car xs) "xif-unit") (xa-xao-drop-unit-items (cdr xs) acc))
-    (t (xa-xao-drop-unit-items (cdr xs) (cons (car xs) acc)))))
-
 ;; Validate and unpack `(externs-alist [interface-items])`, failing closed on trailing forms or malformed items.
 (def xa-xao-unpack-extforms (extforms)
   (cond

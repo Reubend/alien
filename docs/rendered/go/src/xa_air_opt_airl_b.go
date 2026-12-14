@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 200 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -726,110 +726,6 @@ func xaAirOptGvnCandsBlksP(blocks any, b any, nb any, seen any, hi any) any {
 	}
 }
 
-// Source blocks are visited once, with all of a source's edges processed together. A duplicate can only be
-// the head of the predecessor list. Do not scan the accumulated fan-in of shared traps and switch targets.
-// local
-func xaAirOptGvnPredAdd(s any, b int64, m any) any {
-	prev := alGet(m, s)
-	if alEq(prev, alSym("handler")) {
-		return m
-	} else if (pairp(prev) && (alHead(prev) == b)) {
-		return m
-	} else {
-		return alPut(m, s, alCons(b, prev))
-	}
-}
-
-// Records a source block's blk-ref and sw-arm targets during the single RPO visit to that source.
-// local
-func xaAirOptLSpredArgs(args any, b int64, blkidx any, spredM any) any {
-	if (args == nil) {
-		return spredM
-	} else {
-		a := alHead(args)
-		tag := func() any { if pairp(a) { return alHead(a) }; return nil }()
-		s := func() any {
-			if alEq(tag, alSym("blk-ref")) {
-				return alGet(blkidx, nth(1, a))
-			} else if alEq(tag, alSym("sw-arm")) {
-				bref := nth(2, a)
-				if (pairp(bref) && alEq(alHead(bref), alSym("blk-ref"))) {
-					return alGet(blkidx, nth(1, bref))
-				} else {
-					return nil
-				}
-			} else {
-				return nil
-			}
-		}()
-		return xaAirOptLSpredArgs(
-			alTail(args),
-			b,
-			blkidx,
-			func() any { if (s == nil) { return spredM }; return xaAirOptGvnPredAdd(s, b, spredM) }(),
-		)
-	}
-}
-
-// Marks body-level transfers because they do not execute the source block's normal exit.
-func xaAirOptGvnAbnormalArgs(args any, blkidx any, preds any) any {
-	if (args == nil) {
-		return preds
-	} else {
-		a := alHead(args)
-		ref := func() any { if alEq(xaAirVOpTag(a), alSym("sw-arm")) { return nth(2, a) }; return a }()
-		s := func() any { if alEq(xaAirVOpTag(ref), alSym("blk-ref")) { return alGet(blkidx, nth(1, ref)) }; return nil }()
-		return xaAirOptGvnAbnormalArgs(
-			alTail(args),
-			blkidx,
-			func() any { if (s == nil) { return preds }; return alPut(preds, s, alSym("handler")) }(),
-		)
-	}
-}
-
-// Marks handler targets so they cannot inherit a source block's normal-exit state.
-// h.case is a body-level dispatch outside the optimizer's normal RPO model; skip GVN for that function.
-func xaAirOptGvnBodyPreds(insts any, i any, n any, blkidx any, preds any) any {
-	if (i >= n) {
-		return preds
-	} else {
-		ins := alVecRef(insts, i)
-		op := xaAirInstOp(ins)
-		if (alEqual(op, "h.case") || alEq(op, alSym("h.case"))) {
-			return nil
-		} else if (alEqual(op, "h.catch.enter") || alEq(op, alSym("h.catch.enter"))) {
-			return xaAirOptGvnBodyPreds(
-				insts,
-				alWrap((i + 1)),
-				n,
-				blkidx,
-				xaAirOptGvnAbnormalArgs(xaAirInstArgs(ins), blkidx, preds),
-			)
-		} else {
-			return xaAirOptGvnBodyPreds(insts, alWrap((i + 1)), n, blkidx, preds)
-		}
-	}
-}
-
-// Builds predecessor lists from reachable blocks, rejecting unmodelled transfers in the same scan.
-func xaAirOptGvnPreds(rpo any, blocks any, blkidx any, preds any) any {
-	if ((preds == nil) || (rpo == nil)) {
-		return preds
-	} else {
-		b := alHead(rpo)
-		blk := alVecRef(blocks, b)
-		term := xaAirBlkTerm(blk)
-		p1 := func() any { if (term == nil) { return preds }; return xaAirOptLSpredArgs(xaAirTermArgs(term), b, blkidx, preds) }()
-		insts := xaAirBlkInsts(blk)
-		return xaAirOptGvnPreds(
-			alTail(rpo),
-			blocks,
-			blkidx,
-			xaAirOptGvnBodyPreds(insts, 0, alLen(insts), blkidx, p1),
-		)
-	}
-}
-
 // Records a value and its guaranteed facts so reuse cannot discard a stronger SSA fact.
 func xaAirOptGvnDef(dst any, facts any) any {
 	return []any{xaAirVDstName(dst), xaAirVDstType(dst), facts}
@@ -1541,24 +1437,6 @@ func xaAirOptGvnRpoOpt(rpo any, blocks []any, predM any, exitM any, subst any, t
 	}
 }
 
-// Compatibility wrapper running GVN RPO walk with handler checks enabled.
-func xaAirOptGvnRpo(rpo any, blocks any, predM any, exitM any, subst any, tests any, edits any, cfgChg any, hi any, valtbl any) any {
-	return xaAirOptGvnRpoOpt(
-		rpo,
-		blocks,
-		predM,
-		exitM,
-		subst,
-		tests,
-		func() any { if (alLen(edits) == 0) { return map[any]any{} }; return xaAirCopyToUmap(mapKeys(edits), edits, map[any]any{}) }(),
-		cfgChg,
-		hi,
-		valtbl,
-		true,
-		func() any { if alTruthy(hi) { return nil }; return []any{map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}} }(),
-	)
-}
-
 // In-place `!map` predecessor-edge builder for `xa-air-opt-gvn-preds-opt`; returns `nil` on `h.case`.
 // local
 // !unique: preds: !map
@@ -1785,13 +1663,6 @@ func xaAirOptGvnOptAuxV(blocks any, blkidx any, rrOpt any, hi any, valtbl any, h
 // cfg-changed rpo-pair aux), preserving any RPO rebuilt here when edges did not change.
 func xaAirOptGvnOptAux(blocks any, blkidx any, rrOpt any, hi any, valtbl any, hasHnd any, scanBodyP any) any {
 	return xaAirOptGvnOptAuxV(blocks, blkidx, rrOpt, hi, valtbl, hasHnd, scanBodyP, (!alTruthy(hi)))
-}
-
-// Runs availability-driven GVN and branch folding with precomputed has-hnd and scan-body-p;
-// returns (blocks changed cfg-changed rpo-pair) preserving any RPO rebuilt here when edges did not change.
-func xaAirOptGvnOpt(blocks any, blkidx any, rrOpt any, hi any, valtbl any, hasHnd any, scanBodyP any) any {
-	r := xaAirOptGvnOptAux(blocks, blkidx, rrOpt, hi, valtbl, hasHnd, scanBodyP)
-	return []any{nth(0, r), nth(1, r), nth(2, r), nth(3, r)}
 }
 
 // Jump threading over GVN facts (AIR-H and AIR-L)
@@ -3706,20 +3577,6 @@ func xaAirOptGvnJtV(blocks any, blkidx any, rrOpt any, hi any, valtbl any, hasHn
 // GVN followed by one jump-threading pass over its dataflow facts; returns (blocks changed cfg-changed rpo-pair).
 func xaAirOptGvnJt(blocks any, blkidx any, rrOpt any, hi any, valtbl any, hasHnd any, scanBodyP any) any {
 	return xaAirOptGvnJtV(blocks, blkidx, rrOpt, hi, valtbl, hasHnd, scanBodyP, (!alTruthy(hi)))
-}
-
-// Runs availability-driven GVN and branch folding; returns (blocks changed cfg-changed rpo-pair).
-func xaAirOptGvn(blocks any, blkidx any, rrOpt any, hi any, valtbl any) any {
-	nb := alLen(blocks)
-	return xaAirOptGvnOpt(
-		blocks,
-		blkidx,
-		rrOpt,
-		hi,
-		valtbl,
-		func() any { if (nb <= 1) { return nil }; return xaAirOptHasHandlerP(blocks, 0, nb) }(),
-		true,
-	)
 }
 
 // Records every incoming blk-ref edge count, and edge arguments only for blocks that declare block parameters.

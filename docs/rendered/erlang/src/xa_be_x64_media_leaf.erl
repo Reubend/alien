@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 90 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 88 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_x64_r4_media_leaf_ir/1, xa_rt_crc32c_fast_onto/1, xa_x64_crc32_ieee_ir/0, xa_r5x_vp8l_dec_onto/1, xa_r5x_jpeg_prog_ac_onto/1, xa_r5x_vp8_res_onto/1, xa_r5x_vp8_idct_onto/1, xa_r5x_vp8_row_res_onto/1, xa_r5x_jpeg_prog_dc_onto/1, xa_r5x_vp8_row_recon_onto/1, xa_r5x_jpeg_prog_safe_onto/1, xa_r5x_vp8_p0_row_onto/1, xa_r5x_vp8_lpf_plane_onto/1]).
 
@@ -171,33 +171,6 @@ xa_r4x_vmovq_xm(Acc, Xmm, Base) ->
 % local
 xa_r4x_vmovq_xr(Acc, Xmm, R64) ->
     xa_r4x_vex(Acc, 1, 1, 0, 0, 110, Xmm, R64, -1).
-
-%% Emit VEX `vmovq [base], xmm` (`66 0F D6`, L=0, base != rsp/rbp/r12/r13).
-% local
-xa_r4x_vmovq_mx(Acc, Base, Xmm) ->
-    RInv = case (Xmm >= 8) of
-        true -> 0;
-        false -> 128
-    end,
-    BInv = case (Base >= 8) of
-        true -> 0;
-        false -> 32
-    end,
-    B1 = (((RInv + 64) + BInv) + 1),
-    xa_r4x_raw(Acc, [196, B1, 121, 214, ((al_mod(Xmm, 8) * 8) + al_mod(Base, 8))]).
-
-%% Emit legacy `movq xmm, [base]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
-% local
-xa_r4x_movq_xm(Acc, Xmm, Base) ->
-    Rex = xa_r4x_rex(Xmm, Base),
-    M = ((al_mod(Xmm, 8) * 8) + al_mod(Base, 8)),
-    xa_r4x_raw(
-        Acc,
-        case (Rex == 0) of
-            true -> [243, 15, 126, M];
-            false -> [243, Rex, 15, 126, M]
-        end
-    ).
 
 %% Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 % local

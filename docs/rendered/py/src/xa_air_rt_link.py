@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 116 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 110 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -119,11 +119,6 @@ def xa_air_rt_build_fn_lbl_loop(fns, acc):
         __th_2 = xa_sb_put(nm, [nm, None, arity], __th_1)
         __th_3 = xa_air_rt_reg_entry_aliases(xa_air_fn_attrs(fn), arity, __th_2)
         return xa_air_rt_build_fn_lbl_loop(tail(fns), __th_3)
-
-# Returns the function-label map for the M4a core runtime plus the hand-assembled rt_gc_entry trampoline.
-def xa_air_rt_core_fn_lbl_map():
-    m0 = xa_air_rt_build_fn_lbl_loop(xa_air_mod_funcs(xa_air_rt_core_mod("x86-64")), {})
-    return xa_sb_put("rt_gc_entry", ["rt_gc_entry", None, 0], m0)
 
 # Flattens the static (data ...) forms of core, W1 (num/data/sys), W2 (sb/par), and PAL in merge order: the data
 # prefix of `xa-air-rt-full-merged-forms`, built without touching any routine form.
@@ -947,14 +942,6 @@ def xa_air_rt_new_bclo_p(lbl, tbl, seen):
         else None
     )
 
-# Records a referenced builtin closure label once if present in the builtin-closure table. Every table key
-# starts with "rt_clo_", so a non-allocating prefix test rejects all other strings before any hashing.
-def xa_air_rt_add_bclo(lbl, tbl, seen, acc):
-    if (stringp(lbl) and al_truthy(xa_air_rt_new_bclo_p(lbl, tbl, seen))):
-        return cons(xa_sb_put(lbl, True, seen), cons(lbl, acc))
-    else:
-        return cons(seen, acc)
-
 # Resolves a __xa_b_* or builtin name from h.clo.new to its canonical rt_clo_* label.
 def xa_air_rt_resolve_clo_lbl(cname):
     subnm = (
@@ -1664,65 +1651,6 @@ def xa_air_rt_shake_reg_attr_aliases(attrs, canon, alias_m):
             return xa_air_rt_shake_reg_attr_aliases(tail(attrs), canon, xa_air_rt_shake_collect_entry_names(tail(it), canon, alias_m))
         else:
             return xa_air_rt_shake_reg_attr_aliases(tail(attrs), canon, alias_m)
-
-# Builds function-lookup, alias-to-canonical, and always-kept rt_err_* maps for lowered runtime tree shaking.
-def xa_air_rt_shake_build_rt_maps(fns, fn_m, alias_m, always_acc):
-    if (fns is None):
-        return [fn_m, alias_m, always_acc]
-    else:
-        fn = head(fns)
-        nm = xa_air_fn_name(fn)
-        fn_m1 = xa_sb_put(nm, fn, fn_m)
-        alias_m1 = xa_air_rt_shake_reg_attr_aliases(xa_air_fn_attrs(fn), nm, xa_sb_put(nm, nm, alias_m))
-        alw1 = (
-            cons(nm, always_acc)
-            if ((al_len(nm) >= 7) and al_equal(al_sub(nm, 0, 7), "rt_err_"))
-            else always_acc
-        )
-        return xa_air_rt_shake_build_rt_maps(tail(fns), fn_m1, alias_m1, alw1)
-
-# Computes transitive reachability over lowered AIR runtime functions from the root worklist.
-def xa_air_rt_shake_worklist(wl, visited, alias_m, fn_m):
-    if (wl is None):
-        return visited
-    else:
-        sym_2 = head(wl)
-        rest = tail(wl)
-        ch = (xa_sb_get(sym_2, alias_m) if stringp(sym_2) else None)
-        if (ch is None):
-            return xa_air_rt_shake_worklist(rest, visited, alias_m, fn_m)
-        else:
-            cname = tail(ch)
-            if (not (xa_sb_get(cname, visited) is None)):
-                return xa_air_rt_shake_worklist(rest, visited, alias_m, fn_m)
-            else:
-                visited1 = xa_sb_put(cname, True, visited)
-                fh = xa_sb_get(cname, fn_m)
-                blks = (None if (fh is None) else xa_air_fn_blocks(tail(fh)))
-                refs = (None if (blks is None) else xa_air_rt_shake_scan_blks(blks, 0, xa_air_v_nblks(blks), None))
-                return xa_air_rt_shake_worklist(xa_rev_prepend(refs, rest), visited1, alias_m, fn_m)
-
-# Filters a runtime function list down to routines reached by the tree-shaker.
-def xa_air_rt_shake_filter_fns(fns, visited, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        fn = head(fns)
-        return xa_air_rt_shake_filter_fns(tail(fns), visited, (acc if (xa_sb_get(xa_air_fn_name(fn), visited) is None) else cons(fn, acc)))
-
-# Tree-shakes an already-lowered AIR runtime module against user-module references, core GC/error roots, and extra roots.
-def xa_air_rt_shake_mod(user_mod, rt_mod, extra_roots):
-    rt_fns = xa_air_mod_funcs(rt_mod)
-    maps = xa_air_rt_shake_build_rt_maps(rt_fns, {}, {}, None)
-    fn_m = nth(0, maps)
-    alias_m = nth(1, maps)
-    err_roots = nth(2, maps)
-    core_roots = xa_air_rt_shake_core_roots()
-    u_refs = (None if (user_mod is None) else xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(user_mod), None))
-    wl0 = xa_rev_prepend(err_roots, xa_rev_prepend(core_roots, xa_rev_prepend(extra_roots, u_refs)))
-    visited = xa_air_rt_shake_worklist(wl0, {}, alias_m, fn_m)
-    kept_fns = xa_air_rt_shake_filter_fns(rt_fns, visited, None)
-    return xa_air_mk_mod(xa_air_mod_name(rt_mod), xa_air_mod_data(rt_mod), kept_fns, xa_air_mod_attrs(rt_mod))
 
 # Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.
 def xa_air_rt_raw_push_list(xs, stk):

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 172 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2595,15 +2595,6 @@ def xa_gtyp_inv_recheck_push(name, mode, as_, bs, subst, rem):
         return cons(cons(sym("xa-gtyp-inv-recheck"), [name, mode, as_, bs]), rem)
     else:
         return rem
-
-# Tests whether any type in `ts` dereferences to an unbound unification variable.
-def xa_gtyp_any_open_uv_p(ts, subst):
-    if (ts is None):
-        return None
-    elif al_truthy(xa_gtyp_open_uv_p(xa_gtyp_deref(head(ts), subst))):
-        return True
-    else:
-        return xa_gtyp_any_open_uv_p(tail(ts), subst)
 
 # True when any invariant (`'strict`) or contravariant (`'contra`) argument position of two same-head generic
 # applications disagrees structurally (or pairs gradual `any` with an effect-claiming type), excluding nominal

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 180 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -330,51 +330,6 @@ function xaBeX64CloLbl(fname, fnLblMap) {
       }
     }
   }
-}
-
-/** Look up a compiled function's declared fixed arity in the function label table, or -1. */
-function xaBeX64FnArity(fname, fnLblMap) {
-  const h = ((fnLblMap === null) ? null : (fnLblMap.get(fname) ?? null));
-  if ((h === null)) {
-    return -1n;
-  } else {
-    return nth(2n, h);
-  }
-}
-
-/**
- * Return all 25 caller-saved x86-64 registers (9 GPRs + 16 XMMs) clobbered
- * across C/runtime ABI calls.
- */
-/** @returns {XaBeX64StrList} */
-function xaBeX64CClobbers() {
-  return [
-    "rax",
-    "rcx",
-    "rdx",
-    "rsi",
-    "rdi",
-    "r8",
-    "r9",
-    "r10",
-    "r11",
-    "xmm0",
-    "xmm1",
-    "xmm2",
-    "xmm3",
-    "xmm4",
-    "xmm5",
-    "xmm6",
-    "xmm7",
-    "xmm8",
-    "xmm9",
-    "xmm10",
-    "xmm11",
-    "xmm12",
-    "xmm13",
-    "xmm14",
-    "xmm15"
-  ];
 }
 
 /**
@@ -1461,19 +1416,6 @@ function xaBeX64RtFixedArity2(rtName) {
   }
 }
 
-/**
- * Build the runtime ABI descriptor (name, arity, variadic-p, gc-p, clobbers, kind)
- * driving MIR safepoint flags and call.rt / tailcall.rt lowering.
- */
-function xaBeX64RtAbi(rtName) {
-  const varP = xaBeX64RtVariadicP(rtName);
-  const arity = (al_truthy(varP) ? -1n : xaBeX64RtFixedArity1(rtName));
-  const gcP = al_bool((!al_truthy(xaBeX64RtNogcP(rtName))));
-  const clobs = xaBeX64CClobbers();
-  const kind = (al_truthy(varP) ? sym("variadic") : sym("fixed"));
-  return [rtName, arity, varP, gcP, clobs, kind];
-}
-
 /** Map an x86-64 GPR name ("rax".."r15") to its hardware encoding index 0..15, or -1. */
 function xaBeX64GprId(rname) {
   if ((!stringp(rname))) {
@@ -1697,11 +1639,6 @@ function xaBeX64FrNGcRa(fr) {
   return al_vec_ref(fr, 3n);
 }
 
-/** Frame accessor: peak GC-rooted call/closure/arena staging slots needed in this function. */
-function xaBeX64FrMaxStage(fr) {
-  return al_vec_ref(fr, 4n);
-}
-
 /** Frame accessor: total GC-scanned qwords pushed below rbp (RA GC slots + staging slots). */
 function xaBeX64FrNTot(fr) {
   return al_vec_ref(fr, 5n);
@@ -1803,14 +1740,6 @@ function xaBeX64FrPosAfterProf(fr) {
 /** Frame accessor: total bytes occupied by GC header and slots above the raw frame area. */
 function xaBeX64FrTopUsed(fr) {
   return al_vec_ref(fr, 24n);
-}
-
-/**
- * Frame accessor: pre-resolved concrete x86-64 operands, a vector indexed by vreg id (xa-be-x64-build-xloc-vec) or an
- * AIR vreg name -> operand map; read them through xa-be-x64-vreg-loc.
- */
-function xaBeX64FrXlocMap(fr) {
-  return al_vec_ref(fr, 25n);
 }
 
 /**
@@ -2108,12 +2037,6 @@ function xaBeX64CountArgsKinds(args, gcnt, fcnt, valtbl) {
   }
 }
 
-/** Return true if a call's arguments exceed x86-64's 6 GPR or 8 XMM argument registers. */
-function xaBeX64ExtraArgsNeedP(args, valtbl) {
-  const kc = xaBeX64CountArgsKinds(args, 0n, 0n, valtbl);
-  return (al_bool((head(kc) > 6n)) || al_bool((tail(kc) > 8n)));
-}
-
 /** Check whether a resolved parallel-copy sequence touches frame-relative scratch slots. */
 function xaBeX64MovsNeedTmpP(movs) {
   if ((movs === null)) {
@@ -2173,95 +2096,6 @@ function xaBeX64ParcopiesNeedTmpP(pcs) {
   }
 }
 
-/**
- * Scan all blocks to determine if any instruction or terminator can invoke a runtime/callee
- * (disqualifying frameless leaf emission).
- */
-function xaBeX64FnHasAnyCallP(blks, i, n) {
-  if ((i >= n)) {
-    return null;
-  } else {
-    const blk = xaAirVBlkAt(blks, i);
-    const insts = xaAirBlkInsts(blk);
-    const ni = xaAirVNinsts(insts);
-    const term = xaAirBlkTerm(blk);
-    const tmOp = ((term === null) ? "" : al_str(xaAirTermOp(term)));
-    if ((al_truthy(xaBeX64InstsHaveCallP(insts, 0n, ni)) ||
-      al_equal(tmOp, "tailcall.clo") ||
-      al_equal(tmOp, "tailcall.rt") ||
-      al_equal(tmOp, "h.catch-ret") ||
-      (al_equal(tmOp, "trap") &&
-        pairp(xaAirTermArgs(term)) &&
-        al_equal(al_str(xaAirVOpArg1(head(xaAirTermArgs(term)))), "user")))) {
-      return true;
-    } else {
-      return xaBeX64FnHasAnyCallP(blks, al_wrap((i + 1n)), n);
-    }
-  }
-}
-
-/** Check whether a block's instruction vector contains any call, allocation, WB, arena, catch, or memset op. */
-function xaBeX64InstsHaveCallP(insts, i, n) {
-  if ((i >= n)) {
-    return null;
-  } else {
-    const ins = xaAirVInstAt(insts, i);
-    const op = al_str(xaAirInstOp(ins));
-    const args = xaAirInstArgs(ins);
-    if ((al_equal(op, "call") ||
-      al_equal(op, "call.u") ||
-      al_equal(op, "call.clo") ||
-      al_equal(op, "call.rt") ||
-      al_equal(op, "call.ext") ||
-      al_equal(op, "call.ext.raw") ||
-      al_equal(op, "h.mv.call") ||
-      al_equal(op, "l.alloc") ||
-      al_equal(op, "l.alloc.fill") ||
-      al_equal(op, "l.store.wb") ||
-      al_equal(op, "h.arena.enter") ||
-      al_equal(op, "h.arena.exit") ||
-      al_equal(op, "h.catch.enter") ||
-      al_equal(op, "l.memset") ||
-      (al_equal(op, "h.clo.new") && (xaListLen(args) > 1n)))) {
-      return true;
-    } else {
-      return xaBeX64InstsHaveCallP(insts, al_wrap((i + 1n)), n);
-    }
-  }
-}
-
-/**
- * Compute how many GC-rooted staging qwords one instruction needs across a safepoint
- * (closure/variadic argv, multi-value arena exit, closure env capture, or alloc.fill).
- */
-function xaBeX64InstStageNeed(ins) {
-  const op = al_str(xaAirInstOp(ins));
-  const args = xaAirInstArgs(ins);
-  const dsts = xaAirInstDsts(ins);
-  if ((al_equal(op, "call.clo") || al_equal(op, "h.mv.call"))) {
-    return xaBeX64Max2(0n, al_wrap((xaListLen(args) - 1n)));
-  } else if (al_equal(op, "call.rt")) {
-    const rtName = xaAirVCalleeName(args);
-    if ((stringp(rtName) && al_truthy(xaBeX64RtVariadicP(rtName)))) {
-      return xaBeX64Max2(0n, al_wrap((xaListLen(args) - 1n)));
-    } else {
-      return 0n;
-    }
-  } else if (al_equal(op, "h.arena.exit")) {
-    if ((xaListLen(dsts) > 1n)) {
-      return xaListLen(args);
-    } else {
-      return 0n;
-    }
-  } else if ((al_equal(op, "h.clo.new") && (xaListLen(args) > 1n))) {
-    return xaListLen(args);
-  } else if (al_equal(op, "l.alloc.fill")) {
-    return 1n;
-  } else {
-    return 0n;
-  }
-}
-
 /** Compute GC-rooted staging qwords required by tailcall.clo, variadic tailcall.rt, or user trap. */
 function xaBeX64TermStageNeed(term) {
   if ((term === null)) {
@@ -2287,16 +2121,6 @@ function xaBeX64TermStageNeed(term) {
     } else {
       return 0n;
     }
-  }
-}
-
-/** Compute the maximum staging slot requirement across a single block's instructions. */
-function xaBeX64BlkMaxStage(insts, i, n, mx) {
-  if ((i >= n)) {
-    return mx;
-  } else {
-    const need = xaBeX64InstStageNeed(xaAirVInstAt(insts, i));
-    return xaBeX64BlkMaxStage(insts, al_wrap((i + 1n)), n, xaBeX64Max2(mx, need));
   }
 }
 
@@ -2594,19 +2418,6 @@ function xaBeX64FnUsesTmpP(blks, i, n, valtbl, nojt) {
     } else {
       return xaBeX64FnUsesTmpP(blks, al_wrap((i + 1n)), n, valtbl, nojt);
     }
-  }
-}
-
-/** Compute the peak GC-rooted staging slot count across all blocks and terminators of a function. */
-function xaBeX64FnMaxStage(blks, i, n, mx) {
-  if ((i >= n)) {
-    return mx;
-  } else {
-    const blk = xaAirVBlkAt(blks, i);
-    const insts = xaAirBlkInsts(blk);
-    const m1 = xaBeX64BlkMaxStage(insts, 0n, xaAirVNinsts(insts), mx);
-    const m2 = xaBeX64TermStageNeed(xaAirBlkTerm(blk));
-    return xaBeX64FnMaxStage(blks, al_wrap((i + 1n)), n, xaBeX64Max2(m1, m2));
   }
 }
 
@@ -2980,11 +2791,6 @@ function xaBeX64BuildFrameOpts(airFn, mfn, raRes, vrepM, framelessMode) {
     fscanFl,
     t2Out
   ];
-}
-
-/** Build the default x86-64 frame descriptor using conservative frameless eligibility. */
-function xaBeX64BuildFrame(airFn, mfn, raRes, vrepM) {
-  return xaBeX64BuildFrameOpts(airFn, mfn, raRes, vrepM, null);
 }
 
 /**
@@ -3453,38 +3259,6 @@ function xaBeX64EmitRawStrData(lbl, payload, cm) {
   const __th_3 = xaCmodEmitData([0n, lbl], __th_2);
   const __th_4 = xaCmodEmitData([48n, payload], __th_3);
   return xaCmodEmitData([49n, al_wrap((xaBeX64AlignUp(al_wrap((n + 1n)), 8n) - n))], __th_4);
-}
-
-/**
- * Self-test helper: a (data "rs" "raw" s) operand of every length n..0, materialized by xa-be-x64-load-const-reg and laid
- * out from an odd offset, must get an 8-aligned label and >= 1 NUL, and end 8-aligned.
- */
-function xaBeX64RawStrAlignOkP(n) {
-  if ((n < 0n)) {
-    return true;
-  } else {
-    const dm = mapPut(new Map(), "rs", ["raw", al_sub("0123456789abcdefghijklmnopqrstuvwxyz", 0n, n)]);
-    const st = xaBeX64LoadConstReg([sym("imm-data"), "rs"], 0n, null, dm, [null, null, xaCmodNew()]);
-    const items = reverse(xaCmodXcmdata(nth(2n, st)));
-    const p1 = xaPass1Loop(items, 3n, 0n, null);
-    const li = nth(1n, items);
-    if (((head(li) === 0n) &&
-      (xaLookupLabel(nth(1n, li), tail(p1)) === 8n) &&
-      (head(p1) === al_wrap((8n + xaBeX64AlignUp(al_wrap((n + 1n)), 8n)))))) {
-      return xaBeX64RawStrAlignOkP(al_wrap((n - 1n)));
-    } else {
-      return null;
-    }
-  }
-}
-
-/**
- * Self-test helper: an xa-rt-data-bclo static closure record laid out from an odd offset must self-align to 8 (its
- * tagged value is address + 4) and span exactly 40 bytes.
- */
-function xaBeX64BcloAlignOkP() {
-  const p1 = xaPass1Loop(reverse(xaRtDataBclo("c", "f", 1n, null)), 3n, 0n, null);
-  return (al_bool((xaLookupLabel("c", tail(p1)) === 8n)) && al_bool((head(p1) === 48n)));
 }
 
 /** Pack a list of byte values little-endian into 64-bit data words in the module data section. */
@@ -4205,17 +3979,6 @@ function xaBeX64MirBuildCallDefs(dvids, vrepM, target, callP, lay) {
   return xaBeX64MirBuildDefsLoop(dvids, 0n, vrepM, null, trets, xaListLen(trets), (al_truthy(callP) ? xaAirRaTgtFp(target) : null), callP, null, 0n, 0n, null, lay);
 }
 
-/**
- * Lower one AIR instruction to an RA MIR instruction with exact safepoint/call/arena/catch
- * flags, hardware clobber sets, and fixed/tied operand constraints.
- */
-function xaBeX64MirInst(ins, vmap, vrepM, target, allCallerClobs) {
-  const op0 = xaAirInstOp(ins);
-  const opstr = (stringp(op0) ? op0 : al_str(op0));
-  const c0 = ((al_len(opstr) > 0n) ? al_at(opstr, 0n) : 0n);
-  return xaBeX64MirInstOp(ins, opstr, c0, vmap, vrepM, target, allCallerClobs, null);
-}
-
 /** Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR). */
 /** @param {bigint} c2 @param {bigint} con */
 function xaBeX64MirLClobbersCon(opstr, c2, con, rawArgs, allCallerClobs) {
@@ -4447,15 +4210,6 @@ function xaBeX64MirInstOp(ins, opstr, c0, vmap, vrepM, target, allCallerClobs, n
     })() : ((vrepM === null) ? xaBeX64MirAddUsesNofixedInt(useArgs, vmap, null) : xaBeX64MirAddUsesNofixed(useArgs, vmap, vrepM, null)));
     const defs = ((defVids === null) ? null : xaBeX64MirBuildCallDefs(defVids, vrepM, target, callP, lay));
     return xaAirRaMkMinst(opstr, uses, defs, clobbers, flags);
-  }
-}
-
-/** Convert a block's AIR instructions into a list of RA MIR instructions. */
-function xaBeX64MirInstsLoop(insts, i, n, vmap, vrepM, target, allCallerClobs, acc) {
-  if ((i >= n)) {
-    return reverse(acc);
-  } else {
-    return xaBeX64MirInstsLoop(insts, al_wrap((i + 1n)), n, vmap, vrepM, target, allCallerClobs, cons(xaBeX64MirInst(xaAirVInstAt(insts, i), vmap, vrepM, target, allCallerClobs), acc));
   }
 }
 

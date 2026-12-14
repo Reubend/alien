@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 156 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 142 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -375,17 +375,6 @@ def xa_be_x64_peep_label_info_m(xs, ref_m, flag_m, seen, back_m, pred_m, prev_in
             return xa_be_x64_peep_label_info_m(rest, (ref_m if (l in ref_m) else map_put(ref_m, l, True)), flag_m, seen, map_put(back_m, l, True), pred1, None)
         else:
             return xa_be_x64_peep_label_info_m(rest, ref_m, flag_m, seen, back_m, pred_m, ins)
-
-# Single-pass IR label scan collecting referenced labels, flag-discarding label entries, and backward/indirect
-# targets (`back-m`), returning `(list ref-m flag-m back-m)` so forward-only labels can safely intersect `copy-m`.
-def xa_be_x64_peep_label_info_ex(xs, ref_m, flag_m, seen, back_m):
-    r = xa_be_x64_peep_label_info_r2(xs, ref_m, flag_m, seen, back_m, {}, None)
-    return [nth(0, r), nth(1, r), nth(2, r)]
-
-# Collect referenced labels and independently prove which label entries discard incoming flags.
-def xa_be_x64_peep_label_info(xs, ref_m, flag_m):
-    r = xa_be_x64_peep_label_info_ex(xs, ref_m, flag_m, {}, {})
-    return cons(nth(0, r), nth(1, r))
 
 # Follow copy-m chains (max 4 hops) to find the canonical GPR holding the same value as r.
 def xa_be_x64_peep_copy_root(r, copy_m, fuel):
@@ -836,26 +825,6 @@ def xa_be_x64_peep_single_gpr_def_p(op):
     else:
         return None
 
-# Return true if an x86-64 IR opcode is a bitwise logic op (`and`/`or`/`xor` reg or imm) that sets ZF/SF on its result.
-def xa_be_x64_peep_logic_op_p(op):
-    return (
-        al_bool(al_num_eq(op, 25)) or
-        (
-            al_bool(al_num_eq(op, 26)) or
-            (
-                al_bool(al_num_eq(op, 27)) or
-                (al_bool(al_num_eq(op, 31)) or (al_bool(al_num_eq(op, 32)) or al_bool(al_num_eq(op, 33))))
-            )
-        )
-    )
-
-# Return true if an x86-64 IR opcode is an `add`/`sub` reg or imm op that sets flags on its result.
-def xa_be_x64_peep_addsub_op_p(op):
-    return (
-        al_bool(al_num_eq(op, 11)) or
-        (al_bool(al_num_eq(op, 12)) or (al_bool(al_num_eq(op, 23)) or al_bool(al_num_eq(op, 24))))
-    )
-
 # Fold `(14 r base disp)` + load OR scale-0 `lea-sib` consuming `r` and overwriting `r`.
 def xa_be_x64_peep_fold_lea_load(ins, ins1):
     r = nth(1, ins)
@@ -951,10 +920,6 @@ def xa_be_x64_peep_al_isect(a1, a2, acc):
         else:
             return xa_be_x64_peep_al_isect(tail(a1), a2, acc)
 
-# Intersect two `copy-m` alists, keeping only exact `(dst . src)` register equalities present in both.
-def xa_be_x64_peep_copy_isect(cm1, cm2, acc):
-    return xa_be_x64_peep_al_isect(cm1, cm2, acc)
-
 # Extract the back-edge map from a bare map/nil or the peephole configuration vector.
 def xa_be_x64_peep_cfg_bm(cfg):
     if vecp(cfg):
@@ -979,10 +944,6 @@ def xa_be_x64_peep_record_edge_ex(tgt, copy_m, slot_m, const_m, back_m, edge_cm)
                 xa_be_x64_peep_al_isect(head(tail(prev)), slot_m, None),
                 xa_be_x64_peep_al_isect(nth(2, prev), const_m, None)
             ])
-
-# Backwards-compatible forward-edge recorder carrying `copy-m` only.
-def xa_be_x64_peep_record_edge(tgt, copy_m, back_m, edge_cm):
-    return xa_be_x64_peep_record_edge_ex(tgt, copy_m, None, None, back_m, edge_cm)
 
 # Return true if key `r` is bound in constant-reg alist `al`.
 def xa_be_x64_peep_al_has_const_p(r, al):
@@ -2942,10 +2903,6 @@ def xa_be_x64_sw_parse_leaf_cfg(root_lbl, tails, forbid_m: int, win64_p):
     else:
         return xa_be_x64_sw_leaf_wl([root_lbl], tails, 48, 360, (61496 | forbid_m), 0, None, {})
 
-# Convenience entry point indexing `ir` via `xa-be-x64-sw-local-tails` before `xa-be-x64-sw-parse-leaf-cfg`.
-def xa_be_x64_sw_parse_leaf_cfg_ir(root_lbl, ir, forbid_m: int, win64_p):
-    return xa_be_x64_sw_parse_leaf_cfg(root_lbl, xa_be_x64_sw_local_tails(ir, {}), forbid_m, win64_p)
-
 # local
 def xa_be_x64_sw_leaf_rmap(ord, cmod, m):
     if (ord is None):
@@ -3803,9 +3760,6 @@ def xa_be_x64_pp_try_r2_ex3(ins, r1, lt_m, ref_m, st32_m, lpos_m, cur_i: int, no
     else:
         return None
 
-def xa_be_x64_pp_try_r2_ex2(ins, r1, lt_m, ref_m, st32_m, no_mv_ret_p):
-    return xa_be_x64_pp_try_r2_ex3(ins, r1, lt_m, ref_m, st32_m, None, 0, no_mv_ret_p)
-
 def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
     return xa_be_x64_pp_try_r2_ex3(ins, r1, lt_m, ref_m, None, None, 0, no_mv_ret_p)
 
@@ -4268,15 +4222,6 @@ def xa_be_x64_pp_r2_adv_cnt(xs, tail_2, k: int) -> int:
         return k
     else:
         return xa_be_x64_pp_r2_adv_cnt(tail(xs), tail_2, al_wrap((k + 1)))
-
-def xa_be_x64_pp_r2_loop_ex2(xs, lt_m, ref_m, st32_m, single_ret_p, acc, chg):
-    return xa_be_x64_pp_r2_loop_ex3(xs, lt_m, ref_m, st32_m, None, 0, single_ret_p, acc, chg)
-
-def xa_be_x64_pp_r2_loop_ex(xs, lt_m, ref_m, single_ret_p, acc, chg):
-    return xa_be_x64_pp_r2_loop_ex2(xs, lt_m, ref_m, None, single_ret_p, acc, chg)
-
-def xa_be_x64_pp_r2_loop(xs, lt_m, acc, chg):
-    return xa_be_x64_pp_r2_loop_ex(xs, lt_m, None, None, acc, chg)
 
 # local
 def xa_be_x64_hb_pure_op_p(op: int):
@@ -4968,16 +4913,6 @@ def xa_be_x64_pp_r2_pass_ex4(ir, no_mv_ret_p, unref_ok_p, hb_lbl_ok_p):
         ir_hb = xa_be_x64_pp_r2_hdr_bounce_loop(ir_mid, no_mv_ret_p, hb_lbl_ok_p, {}, 4)
         ir_hc = xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p)
         return xa_be_x64_pp_hoist_bt_mask(ir_hc, no_mv_ret_p)
-
-def xa_be_x64_pp_r2_pass_ex3(ir, no_mv_ret_p, unref_ok_p):
-    return xa_be_x64_pp_r2_pass_ex4(ir, no_mv_ret_p, unref_ok_p, unref_ok_p)
-
-# Legacy wrappers default `unref-ok-p` to `nil` (fail-closed when EH/debug side-tables are unknown to caller).
-def xa_be_x64_pp_r2_pass_ex(ir, no_mv_ret_p):
-    return xa_be_x64_pp_r2_pass_ex3(ir, no_mv_ret_p, None)
-
-def xa_be_x64_pp_r2_pass(ir):
-    return xa_be_x64_pp_r2_pass_ex3(ir, None, None)
 
 # Match `[0..2 non-flag mov-rr/mov-ri] + (76 "ne"|"e" dst src)` after `(140 cc c) (141 c) (28 c c)` when post-cmov
 # flags are dead; returns `(cons rev-emitted rest)` or nil.

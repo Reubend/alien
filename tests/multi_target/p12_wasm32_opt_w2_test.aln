@@ -1,6 +1,7 @@
 #!/usr/bin/env alien-run
 ;;; Run from the repository root. Set ALIEN_WASM_BASELINE to a pre-wave CLI for matched size and timing.
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Run a preflighted tool, preserving diagnostics if it fails.
 (def- p12-run ((args (list str))) -> str !exec
@@ -234,8 +235,8 @@
          (compare (fx> (len baseline) 0))
          (base (if compare (list (p12-build baseline dir "base" src (list "-O2"))) nil)))
     ;; The synthetic post-pass cases pin both local and signature removal independently of the runtime size.
-    (print (p12-run (list "./build/alien-compiler" "--call" "xa-obj-wasm-pp-selftest-cli")))
-    (p12-run (list "./build/alien-compiler" "--call" "xa-be-wasm-simd-selftest-cli" "--" simd))
+    (print (p12-run (list (tk/resolve-selftest-compiler) "--call" "xa-obj-wasm-pp-selftest-cli")))
+    (p12-run (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-simd-selftest-cli" "--" simd))
     (p12-size (p12-wasi-build cli dir "hello" hello-src)
       (if compare (p12-wasi-build baseline dir "base-hello" hello-src) nil))
     (p12-size (p12-build cli dir "hello-lib" hello-src (list "-O2"))

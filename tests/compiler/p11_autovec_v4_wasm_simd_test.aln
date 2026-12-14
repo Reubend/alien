@@ -7,6 +7,7 @@
 ;;; Usage: [ALIEN=...] [COMPILER=...] [EVAL=...] [IRV=...] ./tests/compiler/p11_autovec_v4_wasm_simd_test.aln [work-dir]
 
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns a non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -350,8 +351,8 @@
 ;; Builds the all-op SIMD128 fixture (every lowered v.* op on every lane shape) and checks it in Node and Bun.
 (def- check-simd-fixture ((comp str) (work str) (js str)) -> i64 (!io !exec !fs)
   (let* ((fxw (join-path work "simd_fixture.wasm"))
-         (b (sh/exec-cmd (list comp "--call" "xa-be-wasm-simd-selftest-cli" "--" fxw) ""))
-         (pp (sh/exec-cmd (list comp "--call" "xa-obj-wasm-pp-selftest-cli") ""))
+         (b (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-simd-selftest-cli" "--" fxw) ""))
+         (pp (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-wasm-pp-selftest-cli") ""))
          (f0 (fx+ (report (fx= (vec-ref b 0) 0) "SIMD128 fixture build (xa-be-wasm-simd-selftest-cli)")
                   (report (and (fx= (vec-ref pp 0) 0) (fx>= (string-find (vec-ref pp 1) "[PASS]" 0) 0))
                     "wasm post-pass SIMD128 immediates (xa-obj-wasm-pp-selftest-cli)"))))

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 280 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 277 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -58,7 +58,6 @@ func alEqual(a, b any) bool { // structural equality
 	}
 }
 func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
-func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
@@ -916,11 +915,6 @@ func xaRecCodeParse(c any) any {
 // Parsed field list `((key req canonT) ...)` of a record code (already sorted canonically).
 func xaRecCodeFields(c any) any {
 	return xaRecPFields(xaRecCodeParse(c))
-}
-
-// Open flag of a record code.
-func xaRecCodeOpenP(c any) any {
-	return xaRecPOpen(xaRecCodeParse(c))
 }
 
 // Runtime guard AST of record code `c` over variable `v` (Section 4.6): `mapp`, each required key present with
@@ -5847,10 +5841,6 @@ func xaAirPtwPostFnsRo(fns any, roFns any, acc any) any {
 	}
 }
 
-func xaAirPtwPostFns(fns any, acc any) any {
-	return xaAirPtwPostFnsRo(fns, nil, acc)
-}
-
 // Exact floor arithmetic right shift of signed 64-bit `w` by `k` in `0..63` (safe for negative BigInts).
 func xaAirDpSarExact(w any, k int64) any {
 	if (k == 0) {
@@ -6153,55 +6143,6 @@ func xaBeX64SwFallthroughRet(ir any, prePro any, pro any, rest any, fr any, spil
 				tail1 := func() any { if (stubs == nil) { return rem }; return xaAppendFast(rem, stubs) }()
 				ir1 := xaAppendFast(prePro, xaAppendFast(pfx, xaAppendFast(retSeq, xaAppendFast(slowHdr, tail1))))
 				return alCons(ir1, cmod2)
-			}
-		}
-	}
-}
-
-// Match `(l.add (l.shl x 3) 8*k)` where `x` is a narrow `l.sext`/`l.zext` to `i64` (source width <= 32, so |x| <= 2^32)
-// and |8*k| <= 2^40, so `(x << 3) + 8*k` cannot wrap signed 64-bit and `(l.sar ... 3)` folds cleanly to `(l.add x k)`.
-func xaAirOptLMatchSar3Add(a0 any, defM any, valtbl any, blocks any) any {
-	if (!(alEq(xaAirVOpTag(a0), alSym("var")))) {
-		return nil
-	} else {
-		da := alGet(defM, xaAirVOpArg1(a0))
-		if (!(pairp(da) && alEq(alHead(da), alSym("add-imm")) && alEq(xaAirVOpTag(nth(1, da)), alSym("var")))) {
-			return nil
-		} else {
-			k8 := nth(2, da)
-			ds := alGet(defM, xaAirVOpArg1(nth(1, da)))
-			if (numberp(k8) &&
-				(!f64p(k8)) &&
-				(alMod(k8, 8) == 0) &&
-				(k8 >= -1099511627776) &&
-				(k8 <= 1099511627775) &&
-				pairp(ds) &&
-				alEq(alHead(ds), alSym("shl")) &&
-				(nth(2, ds) == 3) &&
-				alEq(xaAirVOpTag(nth(1, ds)), alSym("var"))) {
-				xnm := xaAirVOpArg1(nth(1, ds))
-				ent := alGet(valtbl, xnm)
-				dty := func() any { if (pairp(ent) && (!(nth(1, ent) == nil))) { return alStr(nth(1, ent)) }; return "" }()
-				dop := func() any { if (pairp(ent) && (!(nth(5, ent) == nil))) { return alStr(nth(5, ent)) }; return "" }()
-				site := func() any { if (alEqual(dty, "i64") && (alEqual(dop, "l.sext") || alEqual(dop, "l.zext"))) { return xaAirOptLicmSite(xnm, valtbl, blocks) }; return nil }()
-				sargs := func() any { if ((!(site == nil)) && (!(nth(1, site) == nil))) { return xaAirInstArgs(nth(1, site)) }; return nil }()
-				srcOp := func() any {
-					if (pairp(sargs) && alEq(xaAirVOpTag(alHead(sargs)), alSym("imm-type")) && pairp(alTail(sargs))) {
-						return nth(1, sargs)
-					} else if pairp(sargs) {
-						return alHead(sargs)
-					} else {
-						return nil
-					}
-				}()
-				sw := func() any { if (srcOp == nil) { return 0 }; return xaAirOptKbWidth(xaAirVOpType(srcOp, valtbl)) }()
-				if ((sw > 0) && (sw <= 32)) {
-					return alCons(nth(1, ds), alDiv(k8, 8))
-				} else {
-					return nil
-				}
-			} else {
-				return nil
 			}
 		}
 	}

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 105 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 104 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xa_be_a64_emit_sp_addr/3, xa_be_a64_ffi_norm_ty/1, xa_be_a64_ffi_param_ty/1, xa_be_a64_ffi_canon_params_loop/3, xa_be_a64_find_extern_params/2, xa_be_a64_ext_arg_tys_loop/4, xa_be_a64_classify_args/3, xa_be_a64_stack_arg_bytes_loop/3, xa_be_a64_emit_ext_stack_args_loop/10, xa_be_a64_ext_reg_pairs_loop/6, xa_be_a64_emit_ext_reg_args/7, xa_be_a64_emit_call_ext/11, xa_be_a64_emit_scrub_list/3, xa_be_a64_find_scrub_locs/2, xa_be_a64_move_stage_to_dsts/7, xa_be_a64_emit_arena_exit/9, xa_be_a64_emit_catch_enter/4, xa_be_a64_emit_fpr_binop/11, xa_be_a64_op_fpr_reg/4, xa_be_a64_emit_fma_op/11, xa_be_a64_emit_fma/10, xa_be_a64_emit_fcvt/9, xa_be_a64_emit_fcmp_flags/7, xa_be_a64_fcmp_single_cc/1, xa_be_a64_emit_fcmp/8, xa_be_a64_minos_major/1, xa_be_a64_mt_opts_with_lse/2, xa_be_a64_mt_opts_with_dotprod/2, xa_be_a64_cmod_with_dotprod/2, xa_be_a64_cmod_with_lse/2, xa_be_a64_use_lse_p/1, xa_be_a64_cli_lse_after_dd_p/3, xa_be_a64_cli_lse_p/0, xa_be_a64_cli_dotprod_p/0, xa_be_a64_use_dotprod_p/1, xa_be_a64_emit_atomic/9, xa_be_a64_vec_info/1, xa_be_a64_v_arr_of/1, xa_be_a64_v_mem_wk/1, xa_be_a64_v_src/7, xa_be_a64_v_dst_reg/2, xa_be_a64_v_put/4, xa_be_a64_op_gpr_reg/4, xa_be_a64_v_addr/7, xa_be_a64_emit_v_load/8, xa_be_a64_emit_v_store/7, xa_be_a64_emit_v_pack/10, xa_be_a64_emit_v_broadcast/8, xa_be_a64_simd_lane_step/7, xa_be_a64_simd_lane_loop/8, xa_be_a64_emit_v_lane_op/11, xa_be_a64_v_chk_inst/4, xa_be_a64_v_wide_ty_p/1, xa_be_a64_v_wide_ops_p/2, xa_be_a64_v_neon_mn/2, xa_be_a64_v_op_arr/2, xa_be_a64_emit_v_neon_minmax/10, xa_be_a64_emit_v_neon_bin/10, xa_be_a64_emit_v_neon_un/9, xa_be_a64_emit_v_neon_fma/11, xa_be_a64_emit_v_widen/8, xa_be_a64_emit_v_extract/10, xa_be_a64_v_mask_fold_loop/4, xa_be_a64_emit_v_movemask/8, xa_be_a64_emit_v_neon_reduce/8, xa_be_a64_simd_red_float_step/5, xa_be_a64_simd_red_float_loop/8, xa_be_a64_simd_red_int_loop/8, xa_be_a64_emit_v_reduce/8, xa_be_a64_sys_num/1, xa_be_a64_cmp_op_p/1, xa_be_a64_cmp_op_cc/1, xa_be_a64_emit_select_csel/11, xa_be_a64_emit_select_fcsel/9, xa_be_a64_sel_arm_kind/4, xa_be_a64_emit_memcpy_unroll/3, xa_be_a64_fold_trunc_imm/2, xa_be_a64_lower_inst/5, xa_be_a64_lower_inst_op/7, xa_be_a64_imm_pow2_k62/1, xa_be_a64_emit_mul_ovf_core/14]).
+-export([xa_be_a64_emit_sp_addr/3, xa_be_a64_ffi_norm_ty/1, xa_be_a64_ffi_param_ty/1, xa_be_a64_ffi_canon_params_loop/3, xa_be_a64_find_extern_params/2, xa_be_a64_ext_arg_tys_loop/4, xa_be_a64_classify_args/3, xa_be_a64_stack_arg_bytes_loop/3, xa_be_a64_emit_ext_stack_args_loop/10, xa_be_a64_ext_reg_pairs_loop/6, xa_be_a64_emit_ext_reg_args/7, xa_be_a64_emit_call_ext/11, xa_be_a64_emit_scrub_list/3, xa_be_a64_find_scrub_locs/2, xa_be_a64_move_stage_to_dsts/7, xa_be_a64_emit_arena_exit/9, xa_be_a64_emit_catch_enter/4, xa_be_a64_emit_fpr_binop/11, xa_be_a64_op_fpr_reg/4, xa_be_a64_emit_fma_op/11, xa_be_a64_emit_fma/10, xa_be_a64_emit_fcvt/9, xa_be_a64_emit_fcmp_flags/7, xa_be_a64_fcmp_single_cc/1, xa_be_a64_emit_fcmp/8, xa_be_a64_minos_major/1, xa_be_a64_mt_opts_with_lse/2, xa_be_a64_mt_opts_with_dotprod/2, xa_be_a64_cmod_with_dotprod/2, xa_be_a64_cmod_with_lse/2, xa_be_a64_use_lse_p/1, xa_be_a64_cli_lse_after_dd_p/3, xa_be_a64_cli_lse_p/0, xa_be_a64_cli_dotprod_p/0, xa_be_a64_use_dotprod_p/1, xa_be_a64_emit_atomic/9, xa_be_a64_vec_info/1, xa_be_a64_v_arr_of/1, xa_be_a64_v_mem_wk/1, xa_be_a64_v_src/7, xa_be_a64_v_dst_reg/2, xa_be_a64_v_put/4, xa_be_a64_op_gpr_reg/4, xa_be_a64_v_addr/7, xa_be_a64_emit_v_load/8, xa_be_a64_emit_v_store/7, xa_be_a64_emit_v_pack/10, xa_be_a64_emit_v_broadcast/8, xa_be_a64_simd_lane_step/7, xa_be_a64_simd_lane_loop/8, xa_be_a64_emit_v_lane_op/11, xa_be_a64_v_chk_inst/4, xa_be_a64_v_wide_ty_p/1, xa_be_a64_v_wide_ops_p/2, xa_be_a64_v_neon_mn/2, xa_be_a64_v_op_arr/2, xa_be_a64_emit_v_neon_minmax/10, xa_be_a64_emit_v_neon_bin/10, xa_be_a64_emit_v_neon_un/9, xa_be_a64_emit_v_neon_fma/11, xa_be_a64_emit_v_widen/8, xa_be_a64_emit_v_extract/10, xa_be_a64_v_mask_fold_loop/4, xa_be_a64_emit_v_movemask/8, xa_be_a64_emit_v_neon_reduce/8, xa_be_a64_simd_red_float_step/5, xa_be_a64_simd_red_float_loop/8, xa_be_a64_simd_red_int_loop/8, xa_be_a64_emit_v_reduce/8, xa_be_a64_sys_num/1, xa_be_a64_cmp_op_p/1, xa_be_a64_cmp_op_cc/1, xa_be_a64_emit_select_csel/11, xa_be_a64_emit_select_fcsel/9, xa_be_a64_sel_arm_kind/4, xa_be_a64_emit_memcpy_unroll/3, xa_be_a64_fold_trunc_imm/2, xa_be_a64_lower_inst_op/7, xa_be_a64_imm_pow2_k62/1, xa_be_a64_emit_mul_ovf_core/14]).
 
 %% Materialize `sp + off` into GPR rd (using `add rd, sp, #0` for off 0 since `mov` from sp needs the add form).
 xa_be_a64_emit_sp_addr(Rd, Off, St) ->
@@ -3503,15 +3503,6 @@ xa_be_a64_fold_trunc_imm(V, Wty) ->
         end
     end.
 
-%% Main per-instruction AArch64 lowering dispatcher for callers without a pre-decoded opcode.
-xa_be_a64_lower_inst(Ins, Ipos, AirFn, Ctx, St) ->
-    Opstr = xa_be_a64_op_str(xa_air_inst_op(Ins)),
-    C0 = case (al_len(Opstr) > 0) of
-        true -> al_at(Opstr, 0);
-        false -> 0
-    end,
-    xa_be_a64_lower_inst_op(Ins, Ipos, AirFn, Ctx, St, Opstr, C0).
-
 %% Select the private pre-RA packed negative product, preserving the scalar operand and NaN order.
 % local
 xa_be_a64_lower_fmls(Ins, Ctx, St) ->
@@ -4704,9 +4695,10 @@ end of
                                 true -> Dx_1;
                                 false -> 30
                             end,
-                            S0_1 = xa_be_a64_load_op_fpr_typed(al_car(Args), "f64", Tx_1, LocMap, Vmap, Fr, DataMap, St),
-                            S1_1 = xa_be_a64_emit([Aop, Tx_1, Tx_1], S0_1),
-                            xa_be_a64_store_fpr(D0Xloc, Tx_1, Fr, S1_1);
+                            _Th1_2 = St,
+                            _Th2_2 = xa_be_a64_load_op_fpr_typed(al_car(Args), "f64", Tx_1, LocMap, Vmap, Fr, DataMap, _Th1_2),
+                            _Th3_2 = xa_be_a64_emit([Aop, Tx_1, Tx_1], _Th2_2),
+                            xa_be_a64_store_fpr(D0Xloc, Tx_1, Fr, _Th3_2);
                             false -> case (Opstr =:= "l.fma") of
                                 true -> xa_be_a64_emit_fma(
                                     D0Xloc,
@@ -4800,15 +4792,15 @@ end of
                     false -> 16
                 end,
                 St1 = xa_be_a64_load_op_gpr(SrcOp, RD_1, LocMap, Vmap, Fr, nil, DataMap, St),
-                _Th1_2 = case (not (Sty =:= "b1")) of
+                _Th1_3 = case (not (Sty =:= "b1")) of
                     true -> xa_be_a64_wrap_reg_width(RD_1, Sty, nil, St1);
                     false -> case al_truthy(xa_air_opt_l_cmp_result_p(SrcOp, Valtbl)) of
                         true -> St1;
                         false -> xa_be_a64_emit(['and-bm', RD_1, RD_1, 0, 0], St1)
                     end
                 end,
-                _Th2_2 = xa_be_a64_wrap_reg_width(RD_1, al_str(D0Ty), true, _Th1_2),
-                xa_be_a64_store_gpr(D0Xloc, RD_1, _Th2_2);
+                _Th2_3 = xa_be_a64_wrap_reg_width(RD_1, al_str(D0Ty), true, _Th1_3),
+                xa_be_a64_store_gpr(D0Xloc, RD_1, _Th2_3);
             false -> error(("Unsupported AIR-L instruction in xa_be_a64: " ++ Opstr))
         end;
         _ -> xa_be_a64_lower_inst_op_g5(St, Opstr, Args, Dsts, DataMap, LocMap, Vmap, Fr, Valtbl, D0Ty, D0Xloc)

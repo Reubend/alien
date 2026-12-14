@@ -171,7 +171,7 @@
          (src (join-path work "corpus.aln"))
          (_w (write-file src (corpus-src)))
          (fails (fx+ (check-call st-comp "xa-air-opt-selftest")
-                  (fx+ (fx+ (check-call comp "xa-air-ra-bench-suite") (check-call comp "xa-be-a64-remat-selftest"))
+                  (fx+ (fx+ (check-call (tk/resolve-selftest-compiler) "xa-air-ra-bench-suite") (check-call (tk/resolve-selftest-compiler) "xa-be-a64-remat-selftest"))
                     (fx+ (check-ir alien src work) (check-runs comp ev src work))))))
     (if (fx= fails 0)
       (progn (print "mt6_licm_remat_test: PASS") 0)

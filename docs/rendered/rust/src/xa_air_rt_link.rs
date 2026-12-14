@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 116 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 110 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -108,12 +108,6 @@ pub fn xa_air_rt_build_fn_lbl_loop(fns: Val, acc: Val) -> Val {
         let __th_3 = xa_air_rt_reg_entry_aliases(xa_air_fn_attrs(fn_), arity, __th_2);
         xa_air_rt_build_fn_lbl_loop(tail(fns), __th_3)
     }
-}
-
-/// Returns the function-label map for the M4a core runtime plus the hand-assembled rt_gc_entry trampoline.
-pub fn xa_air_rt_core_fn_lbl_map() -> Val {
-    let m0 = xa_air_rt_build_fn_lbl_loop(xa_air_mod_funcs(xa_air_rt_core_mod("x86-64")), HashMap::new());
-    xa_sb_put("rt_gc_entry", vec!["rt_gc_entry", None, 0], m0)
 }
 
 /// Flattens the static (data ...) forms of core, W1 (num/data/sys), W2 (sb/par), and PAL in merge order: the data
@@ -966,16 +960,6 @@ pub fn xa_air_rt_new_bclo_p(lbl: Val, tbl: Val, seen: Val) -> Val {
     }
 }
 
-/// Records a referenced builtin closure label once if present in the builtin-closure table. Every table key
-/// starts with "rt_clo_", so a non-allocating prefix test rejects all other strings before any hashing.
-pub fn xa_air_rt_add_bclo(lbl: Val, tbl: Val, seen: Val, acc: Val) -> Val {
-    if (stringp(lbl) && al_truthy(&(xa_air_rt_new_bclo_p(lbl, tbl, seen)))) {
-        cons(xa_sb_put(lbl, true, seen), cons(lbl, acc))
-    } else {
-        cons(seen, acc)
-    }
-}
-
 /// Resolves a __xa_b_* or builtin name from h.clo.new to its canonical rt_clo_* label.
 pub fn xa_air_rt_resolve_clo_lbl(cname: Val) -> Val {
     let subnm = if ((cname.len() >= 7) &&
@@ -1797,83 +1781,6 @@ pub fn xa_air_rt_shake_reg_attr_aliases(attrs: Val, canon: Val, alias_m: Val) ->
             xa_air_rt_shake_reg_attr_aliases(tail(attrs), canon, alias_m)
         }
     }
-}
-
-/// Builds function-lookup, alias-to-canonical, and always-kept rt_err_* maps for lowered runtime tree shaking.
-pub fn xa_air_rt_shake_build_rt_maps(fns: Val, fn_m: Val, alias_m: Val, always_acc: Val) -> Val {
-    if fns.is_none() {
-        vec![fn_m, alias_m, always_acc]
-    } else {
-        let fn_ = head(fns);
-        let nm = xa_air_fn_name(fn_);
-        let fn_m1 = xa_sb_put(nm, fn_, fn_m);
-        let alias_m1 = xa_air_rt_shake_reg_attr_aliases(xa_air_fn_attrs(fn_), nm, xa_sb_put(nm, nm, alias_m));
-        let alw1 = if ((nm.len() >= 7) &&
-                ((&nm[0..7] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "rt_err_")) {
-            cons(nm, always_acc)
-        } else {
-            always_acc
-        };
-        xa_air_rt_shake_build_rt_maps(tail(fns), fn_m1, alias_m1, alw1)
-    }
-}
-
-/// Computes transitive reachability over lowered AIR runtime functions from the root worklist.
-pub fn xa_air_rt_shake_worklist(wl: Val, visited: Val, alias_m: Val, fn_m: Val) -> Val {
-    if wl.is_none() {
-        visited
-    } else {
-        let sym_2 = head(wl);
-        let rest = tail(wl);
-        let ch = (if stringp(sym_2) { xa_sb_get(sym_2, alias_m) } else { None });
-        if ch.is_none() {
-            xa_air_rt_shake_worklist(rest, visited, alias_m, fn_m)
-        } else {
-            let cname = tail(ch);
-            if (!((xa_sb_get(cname, visited)).is_none())) {
-                xa_air_rt_shake_worklist(rest, visited, alias_m, fn_m)
-            } else {
-                let visited1 = xa_sb_put(cname, true, visited);
-                let fh = xa_sb_get(cname, fn_m);
-                let blks = (if fh.is_none() { None } else { xa_air_fn_blocks(tail(fh)) });
-                let refs = if blks.is_none() {
-                    None
-                } else {
-                    xa_air_rt_shake_scan_blks(blks, 0, xa_air_v_nblks(blks), None)
-                };
-                xa_air_rt_shake_worklist(xa_rev_prepend(refs, rest), visited1, alias_m, fn_m)
-            }
-        }
-    }
-}
-
-/// Filters a runtime function list down to routines reached by the tree-shaker.
-pub fn xa_air_rt_shake_filter_fns(fns: Val, visited: Val, acc: Val) -> Val {
-    if fns.is_none() {
-        reverse(acc)
-    } else {
-        let fn_ = head(fns);
-        xa_air_rt_shake_filter_fns(tail(fns), visited, (if (xa_sb_get(xa_air_fn_name(fn_), visited)).is_none() { acc } else { cons(fn_, acc) }))
-    }
-}
-
-/// Tree-shakes an already-lowered AIR runtime module against user-module references, core GC/error roots, and extra roots.
-pub fn xa_air_rt_shake_mod(user_mod: Val, rt_mod: Val, extra_roots: Val) -> Val {
-    let rt_fns = xa_air_mod_funcs(rt_mod);
-    let maps = xa_air_rt_shake_build_rt_maps(rt_fns, HashMap::new(), HashMap::new(), None);
-    let fn_m = nth(0, maps);
-    let alias_m = nth(1, maps);
-    let err_roots = nth(2, maps);
-    let core_roots = xa_air_rt_shake_core_roots();
-    let u_refs = if user_mod.is_none() {
-        None
-    } else {
-        xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(user_mod), None)
-    };
-    let wl0 = xa_rev_prepend(err_roots, xa_rev_prepend(core_roots, xa_rev_prepend(extra_roots, u_refs)));
-    let visited = xa_air_rt_shake_worklist(wl0, HashMap::new(), alias_m, fn_m);
-    let kept_fns = xa_air_rt_shake_filter_fns(rt_fns, visited, None);
-    xa_air_mk_mod(xa_air_mod_name(rt_mod), xa_air_mod_data(rt_mod), kept_fns, xa_air_mod_attrs(rt_mod))
 }
 
 /// Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.

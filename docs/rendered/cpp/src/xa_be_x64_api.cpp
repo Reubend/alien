@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 167 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3794,57 +3794,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Emit prologue, entry parameter setup, and lowered hot+cold blocks into one x86-64 IR instruction list with optional `sv-m`.
-[[nodiscard]] AlVal xa_be_x64_emit_fn_body_sv(auto air_l_fn, auto ra_res, auto loc_map, auto vmap, auto fr, auto fn_lbl_map, auto data_map, auto fn_lbl, auto entry_aliases, auto noguard_p, auto blk_lbl_map, auto bmap, auto use_cnt_m, auto bjoin_m, auto emit_ord, auto target, auto clo_self_vids, auto cmod1, auto sv_m) {
-  return xa_be_x64_emit_fn_body_sv_td(
-    air_l_fn,
-    ra_res,
-    loc_map,
-    vmap,
-    fr,
-    fn_lbl_map,
-    data_map,
-    fn_lbl,
-    entry_aliases,
-    noguard_p,
-    blk_lbl_map,
-    bmap,
-    use_cnt_m,
-    bjoin_m,
-    emit_ord,
-    target,
-    clo_self_vids,
-    cmod1,
-    sv_m,
-    nullptr
-  );
-}
-
-/// Emit prologue, entry parameter setup, and lowered hot+cold blocks into one x86-64 IR instruction list.
-[[nodiscard]] AlVal xa_be_x64_emit_fn_body_ex(auto air_l_fn, auto ra_res, auto loc_map, auto vmap, auto fr, auto fn_lbl_map, auto data_map, auto fn_lbl, auto entry_aliases, auto noguard_p, auto blk_lbl_map, auto bmap, auto use_cnt_m, auto bjoin_m, auto emit_ord, auto target, auto clo_self_vids, auto cmod1) {
-  return xa_be_x64_emit_fn_body_sv(
-    air_l_fn,
-    ra_res,
-    loc_map,
-    vmap,
-    fr,
-    fn_lbl_map,
-    data_map,
-    fn_lbl,
-    entry_aliases,
-    noguard_p,
-    blk_lbl_map,
-    bmap,
-    use_cnt_m,
-    bjoin_m,
-    emit_ord,
-    target,
-    clo_self_vids,
-    cmod1,
-    nullptr
-  );
-}
-
 /// Split a counted frame's IR at the end of its prologue: entry labels, optional stack guard, push rbp,
 /// mov rbp, rsp, push-i N-TOT, the saved-root pushes ROOTS, exactly N-TOT - |ROOTS| nil pushes, then an optional
 /// sub rsp. Returns (reversed-prefix-with-push-i-of-|ROOTS| raw-sub rest), or nil for any other shape.
@@ -4388,30 +4337,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   } else {
     return xa_be_x64_gcd_set_count(al_tail(xs), k, c, al_cons(al_head(xs), acc));
   }
-}
-
-/// Emit a function body via `xa-be-x64-emit-fn-body-ex` with boolean-join jump threading disabled.
-[[nodiscard]] AlVal xa_be_x64_emit_fn_body(auto air_l_fn, auto ra_res, auto loc_map, auto vmap, auto fr, auto fn_lbl_map, auto data_map, auto fn_lbl, auto entry_aliases, auto noguard_p, auto blk_lbl_map, auto bmap, auto use_cnt_m, auto emit_ord, auto target, auto clo_self_vids, auto cmod1) {
-  return xa_be_x64_emit_fn_body_ex(
-    air_l_fn,
-    ra_res,
-    loc_map,
-    vmap,
-    fr,
-    fn_lbl_map,
-    data_map,
-    fn_lbl,
-    entry_aliases,
-    noguard_p,
-    blk_lbl_map,
-    bmap,
-    use_cnt_m,
-    nullptr,
-    emit_ord,
-    target,
-    clo_self_vids,
-    cmod1
-  );
 }
 
 // local

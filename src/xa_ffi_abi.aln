@@ -130,11 +130,6 @@
            (equal ty "c-bytes")
            (equal ty "c-mut-bytes"))))
 
-;; Return true when `ty` is a valid FFI parameter type (atomic or structured `c-fn` callback).
-(def xa-ffi-param-type-valid-p (ty)
-  (or (xa-ffi-atomic-param-type-valid-p ty)
-      (xa-ffi-c-fn-ty-p ty)))
-
 ;; Return true when `ty` is in the closed FFI return type subset (excludes `c-str` and `c-fn`).
 (def xa-ffi-ret-type-valid-p (ty)
   (and (stringp ty)
@@ -269,10 +264,6 @@
                   (error (cat "FFI error in " (cat ctx (cat ": invalid FFI parameter type " (str raw-ty))))))
                  (t
                   (xa-ffi-parse-params-loop-opts (cdr ps) (cons pnm seen) (cons (cons pnm ty) acc) ctx allow-cfn in-cfn)))))))))))
-
-;; Parse and validate a typed FFI parameter list `((p0 ty0) ...)` into `((name . ffi-ty) ...)` (atomic types only).
-(def xa-ffi-parse-params-loop (ps seen acc ctx)
-  (xa-ffi-parse-params-loop-opts ps seen acc ctx nil nil))
 
 ;; Return true when downcased name `low` is a special form, a definition or reader form, or a reserved keyword (`if`,
 ;; `let`, `quote`, `lambda`, `setq`, `while`, `def`, `defmacro`, `match`, `fn`, ...): such a form is dispatched before
@@ -428,15 +419,6 @@
               (error (cat "FFI error in " (cat ctx (cat ": invalid FFI return type " (str raw-ret))))))
              (t
               (list 'ffi-callback (str afn-sym) params rty)))))))))
-
-;; Tail-recursively count GPR and FPR arguments in a typed FFI parameter list.
-(def xa-ffi-count-regs-loop (params gpr fpr)
-  (if (null params)
-    (cons gpr fpr)
-    (let ((ty (cdr (car params))))
-      (if (xa-ffi-type-is-fpr-p ty)
-        (xa-ffi-count-regs-loop (cdr params) gpr (fx+ fpr 1))
-        (xa-ffi-count-regs-loop (cdr params) (fx+ gpr 1) fpr)))))
 
 ;; Enforce FFI v2 C ABI parameter limits (0..16 parameters on all targets).
 (def xa-ffi-check-abi-regs (params isa ctx)
@@ -692,10 +674,6 @@
         (t
          (error (cat "FFI error in export-c "
                   (cat csym (cat ": parameter " (cat (str idx) (cat " of " (cat afn (cat " is incompatible with FFI type " fty)))))))))))))
-
-;; Check every `(export-c ...)` parameter type against the target Alien function's normalized and raw types.
-(def xa-ffi-check-exp-params-loop (ffi-ps norm-ps raw-ps idx csym afn)
-  (xa-ffi-check-exp-params-loop-opts ffi-ps norm-ps raw-ps idx csym afn nil))
 
 ;; Detect optional-arity markers even when parsed as ordinary parameter names.
 (def xa-ffi-optional-param-p (ps)
@@ -1023,12 +1001,6 @@
 (def xa-ffi-collect-callback-map (cmod)
   (cdr (xa-ffi-collect-callbacks-full cmod)))
 
-;; Return the callback label for parsed callback `cb` from key map `cb-map`, or nil when unregistered.
-(def xa-ffi-cb-label-of (cb cb-map)
-  (if (null cb-map)
-    nil
-    (get cb-map (xa-ffi-cb-sig-key (nth 1 cb) (nth 2 cb) (nth 3 cb)))))
-
 ;; Convert internal `((name . ty) ...)` callback params into the frozen `((name ty) ...)` descriptor format.
 (def xa-ffi-cb-params-2list (ps acc)
   (if (null ps)
@@ -1062,10 +1034,6 @@
         (t
          (error (cat "FFI error in ffi-callback "
                   (cat afn (cat ": parameter " (cat (str idx) (cat " of " (cat afn (cat " is incompatible with FFI type " fty)))))))))))))
-
-;; Check every callback parameter type against the target Alien function's normalized and raw parameter types.
-(def xa-ffi-check-cb-params-loop (ffi-ps norm-ps raw-ps idx afn)
-  (xa-ffi-check-cb-params-loop-opts ffi-ps norm-ps raw-ps idx afn nil))
 
 ;; Validate all collected callback descriptors against their target top-level Alien `def` functions.
 (def xa-ffi-validate-callbacks-loop (cbs mod isa funs ftypes stypes utbl)
@@ -1407,20 +1375,6 @@
 (def xa-ffi-collect-decls (forms)
   (xa-ffi-collect-decls-loop forms nil nil))
 
-;; Convert an ASCII string to uppercase for deterministic C header include guards.
-(def xa-ffi-upper-ascii-loop (s i n acc)
-  (if (fx>= i n)
-    acc
-    (let* ((c (at s i))
-           (ch (if (and (fx>= c 97) (fx<= c 122))
-                 (sub "ABCDEFGHIJKLMNOPQRSTUVWXYZ" (fx- c 97) (fx- c 96))
-                 (sub s i (fx+ i 1)))))
-      (xa-ffi-upper-ascii-loop s (fx+ i 1) n (cat acc ch)))))
-
-;; Return the uppercase ASCII version of string `s`.
-(def xa-ffi-upper-ascii (s)
-  (xa-ffi-upper-ascii-loop s 0 (len s) ""))
-
 ;; Map an FFI boundary type string to its C99 type spelling for `--emit-header`.
 (def xa-ffi-type-to-c99 (ty)
   (cond
@@ -1551,10 +1505,6 @@
            (nacc (if (fx= idx 0) decl (cat acc (cat ", " decl)))))
       (xa-ffi-c99-params-loop-cb (cdr ps) (fx+ idx 1) nseen cb-map nacc))))
 
-;; Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty).
-(def xa-ffi-c99-params-loop (ps idx seen acc)
-  (xa-ffi-c99-params-loop-cb ps idx seen nil acc))
-
 ;; Generate a numbered callback typedef identifier, leaving user-exported names available unchanged.
 (def xa-ffi-next-cb-typedef (pfx idx exports)
   (let ((nm (cat pfx (cat "cb_" (cat (str idx) "_t")))))
@@ -1609,14 +1559,6 @@
                    (cat " /* returns " (cat (str on-err) (cat " on runtime/lifecycle error; inspect " (cat pfx "alien_last_error() */"))))))
            (line (cat (xa-ffi-c99-decl ret-c csym) (cat "(" (cat ps-c (cat ");" (cat note "\n")))))))
       (xa-ffi-emit-exports-loop-cb-pfx (cdr exps) cb-map pfx (cat acc line)))))
-
-;; Format all `(export-c ...)` entries into C99 function prototype lines, using `cb-map` for any callback typedefs.
-(def xa-ffi-emit-exports-loop-cb (exps cb-map acc)
-  (xa-ffi-emit-exports-loop-cb-pfx exps cb-map "" acc))
-
-;; Format all `(export-c ...)` entries into C99 function prototype lines.
-(def xa-ffi-emit-exports-loop (exps acc)
-  (xa-ffi-emit-exports-loop-cb exps nil acc))
 
 ;; Concatenate a list of strings in order into a single string.
 (def xa-ffi-join-strs (xs acc)

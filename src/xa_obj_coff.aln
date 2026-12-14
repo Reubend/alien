@@ -723,10 +723,6 @@
            (pm1 (if (fx= ty 1) (xa-obj-coff-patch-u64 patch-m off add) (xa-obj-coff-patch-u32 patch-m off add))))
       (xa-obj-coff-proc-dw-rels (cdr rels) sec-sz pm1 (cons (list off sidx rtype) acc)))))
 
-;; Public entry point for validating and lowering DWARF relocations `(off ty tgt addend)` against section size `sec-sz`.
-(def xa-obj-coff-dw-rels-check (rels sec-sz)
-  (xa-obj-coff-proc-dw-rels rels sec-sz (map) nil))
-
 ;; Build all 8 DWARF 4 section records for Win64 COFF from assembled `.text`/`.data`, ObjBundle symbols, `-g` spec
 ;; and optional `extra` (`#(xdbg-tbl dctx funs ftypes)` for locals, statement lines, inlined frames and structs).
 ;; Returns a list of 8 records `(name payload patch-map relocs align-chars)` for `.debug_abbrev`..`.debug_str`.
@@ -863,14 +859,6 @@
     ((equal (xa-be-x64-param-fty (car params)) "f64")
      (xa-be-leaf-count-regs (cdr params) ng (fx+ nf 1)))
     (t (xa-be-leaf-count-regs (cdr params) (fx+ ng 1) nf))))
-
-;; True when AIR operand `o` is `(var name)`.
-(def xa-be-leaf-op-var-p (o)
-  (and (pairp o) (eq (car o) 'var) (pairp (cdr o)) (stringp (nth 1 o))))
-
-;; True when AIR operand `o` is `(imm-i v)`.
-(def xa-be-leaf-op-immi-p (o v)
-  (and (pairp o) (eq (car o) 'imm-i) (equal (nth 1 o) v)))
 
 ;; True when AIR operand `o` is `(imm-type ty)`.
 (def xa-be-leaf-op-ty-p (o ty)
@@ -1258,10 +1246,6 @@
         (if (not (null (xa-cmod-xcmdata cm-out)))
           nil
           (xa-be-a64-leaf-clone-fp ir flbl c-sym (if untag-p nil (xa-be-a64-leaf-fix-regs ps 0 nil)) (car rc) (cdr rc) rt))))))
-
-;; Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection.
-(def xa-be-a64-leaf-compile-clone (lfn flbl c-sym ps rt)
-  (xa-be-a64-leaf-compile-clone-opts lfn flbl c-sym ps rt nil))
 
 ;; Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers.
 (def xa-be-a64-leaf-compile-clone-tags (lfn flbl c-sym ps tags)
@@ -2347,4 +2331,3 @@
       (let ((lfn (xa-be-leaf-untag-air (car hit) params ret-ty)))
         (if (null lfn) nil (xa-be-a64-leaf-compile-clone-opts lfn flbl c-sym params "void" t)))
       nil)))
-

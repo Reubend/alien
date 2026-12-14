@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 228 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2576,32 +2576,6 @@ pub fn xa_mac_seed_struct_meta(f: Val, stbl: Val) -> Val {
     let st1 = xa_avl_put(concat("__typ_decl:", nstr), vec![None, ntparams, tparams], stbl);
     let st2 = (if rk.is_none() { st1 } else { xa_avl_put(concat("__struct_raw:", nstr), rk, st1) });
     xa_avl_put(nstr, cons(string_to_symbol(concat("__struct_", nstr)), nf), st2)
-}
-
-/// Seeds the macro table with a sibling module's `__xa_data_meta` ADT tags and variants for separate `.xao` compilation,
-/// failing closed when a different type already owns the same tag base (two units must never share a discriminant range).
-pub fn xa_mac_seed_data_meta(f: Val, stbl: Val) -> Val {
-    let tname = nth(1, f);
-    let base = nth(2, f);
-    let owner = xa_avl_get(concat("__data_base:", base.to_string()), stbl);
-    let _bchk = if (owner.is_none() || (tail(owner) == tname)) {
-        true
-    } else {
-        panic!("{}", concat("Data error: ADT tag base ", concat(base.to_string(), concat(" is shared by ", concat(tail(owner), concat(" and ", tname))))))
-    };
-    let vmeta = nth(3, f);
-    let ntparams = (if (pairp(tail(tail(tail(tail(f))))) && numberp(nth(4, f))) { nth(4, f) } else { 0 });
-    let tparams = (if pairp(tail(tail(tail(tail(tail(f)))))) { nth(5, f) } else { None });
-    let rawvars = (if pairp(tail(tail(tail(tail(tail(tail(f))))))) { nth(6, f) } else { None });
-    let __th_1 = stbl;
-    let __th_2 = xa_avl_put(concat("__data_base:", base.to_string()), tname, __th_1);
-    let __th_3 = xa_avl_put(
-        concat("__data_type:", tname),
-        vec![tname, base, vmeta, ntparams, tparams, rawvars],
-        __th_2
-    );
-    let __th_4 = xa_avl_put(concat("__typ_decl:", tname), vec![true, ntparams, tparams], __th_3);
-    xa_mac_data_put_vars(vmeta, tname, base, vmeta, __th_4)
 }
 
 /// Extracts the generic type-parameter list from either `__xa_struct_meta` or `__xa_data_meta`.

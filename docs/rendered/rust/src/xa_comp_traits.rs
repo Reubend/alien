@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 259 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 258 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3101,17 +3101,6 @@ pub fn xa_tgx_linkable_p(nm: Val, f: Val, privmap: Val) -> Val {
         } else {
             None
         }
-    } else {
-        None
-    }
-}
-
-/// Tests every function of a closure with `xa-tgx-linkable-p`.
-pub fn xa_tgx_all_linkable_p(ks: Val, dtab: Val, privmap: Val) -> Val {
-    if ks.is_none() {
-        true
-    } else if al_truthy(&(xa_tgx_linkable_p(head(ks), tail(xa_avl_get(head(ks), dtab)), privmap))) {
-        xa_tgx_all_linkable_p(tail(ks), dtab, privmap)
     } else {
         None
     }

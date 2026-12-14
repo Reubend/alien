@@ -108,13 +108,6 @@
     ((xa-bor-type-p rawt) (xa-bor-mk-slot (xa-bor-base rawt)))
     (t nil)))
 
-;; True when a uniqueness list holds at least one borrow slot.
-(def xa-bor-any-p (pu)
-  (cond
-    ((null pu) nil)
-    ((xa-bor-slot-p (car pu)) t)
-    (t (xa-bor-any-p (cdr pu)))))
-
 ;; 60-bit borrow mask of a uniqueness list: bit `i` set for a borrow slot at parameter index `i < 60`. A borrow at
 ;; index 60 or above is checked inside its unit but never published (a cross-unit caller then consumes, which is
 ;; sound).

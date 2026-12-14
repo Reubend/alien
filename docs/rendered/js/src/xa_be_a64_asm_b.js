@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 115 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 110 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1831,11 +1831,6 @@ function xaBeA64PeepDedupTraps(xs) {
   }
 }
 
-/** Public wrapper for signed range-check fusion with empty `copy-m`. */
-function xaBeA64PeepFoldRange(r, lo, r1, refM, flagM, x16OkP) {
-  return xaBeA64PeepFoldRangeCm(r, lo, r1, refM, flagM, x16OkP, null);
-}
-
 /**
  * Record/intersect forward-only incoming edge state `(copy and slot ext const tag csig mvclr)` at local label `tgt`.
  * Strip `x16`/`x17` from every register-tracked map to preserve strict intra-block scratch register discipline.
@@ -3574,21 +3569,6 @@ function xaBeA64PeepRunLoop(xs, refM, flagM, ret1M, safeSlotMin, hasJtblP, fpdEn
   ], safeSlotMin, fpdEnv, fpd, copyM, andM, slotM0, qslotM0, extM, cons(null, null), cmpSig, mvclrP, new Map(), acc);
 }
 
-/**
- * Single-pass O(n) local peephole optimizer over lowered AArch64 IR tracking copies, CSE, frame slots, Q-slots, extensions, and NZCV cmp-sig.
- * With slot forwarding on (`safe-slot-min < 0`) a pre-scan fixes which registers may hold x29-derived addresses at each label.
- */
-function xaBeA64PeepRun(xs, info, safeSlotMin, hasJtblP, copyM, andM, slotM, qslotM, extM, cmpSig, acc) {
-  return xaBeA64PeepRunR6(xs, [
-    nth(0n, info),
-    nth(1n, info),
-    nth(2n, info),
-    new Map(),
-    null,
-    al_bool((!(al_truthy(xaBeA64PeepX16UeP(xs, null)))))
-  ], safeSlotMin, xaBeA64PeepFpdEnv(xs, safeSlotMin), 0n, copyM, andM, slotM, qslotM, extM, cons(null, null), cmpSig, null, new Map(), acc);
-}
-
 /** Convert GPR index `0..28` to its 29-bit fixnum liveness bitmask (returns 0 for `x29`/`x30`/`x31`). */
 /** @param {bigint} r @returns {bigint} */
 function xaBeA64PeepGbit(r) {
@@ -4929,11 +4909,6 @@ function xaBeA64PeepSplitBlksEx(xs, bid, curRev, curNonlbl, seenClr, buse, bdef,
   }
 }
 
-/** Legacy single-ABI wrapper for `xa-be-a64-peep-split-blks-ex` (`raw-mv-p = nil`). */
-function xaBeA64PeepSplitBlks(xs, bid, curRev, curNonlbl, seenClr, buse, bdef, blUse, trapLive, callUseM, hasLadr, lblM, acc) {
-  return xaBeA64PeepSplitBlksEx(xs, bid, curRev, curNonlbl, seenClr, buse, bdef, blUse, trapLive, callUseM, null, hasLadr, lblM, acc);
-}
-
 /**
  * True when `op` is a narrow load (`i8`/`i16`/`i32`, zero- or sign-extending) whose value fits in `[-2^31, 2^32 - 1]`,
  * so `(val << 3)` never overflows signed 64-bit arithmetic and preserves all NZCV/sign-bit outcomes under `>> 3`.
@@ -4994,48 +4969,6 @@ function xaBeA64PostTgtLin(tgt, lblM, lin, trapLive) {
     return trapLive;
   } else {
     return 536870911n;
-  }
-}
-
-/** Rewrite one basic block's trailing `cset; cbz/cbnz` or `and-bm(1-bit); cbz/cbnz` when the temp reg is dead in `lout`. */
-// local
-function xaBeA64PostRwBlkTail(revIns, lout) {
-  if ((!(pairp(revIns) && pairp(tail(revIns))))) {
-    return cons(null, revIns);
-  } else {
-    const br = head(revIns);
-    const bop = head(br);
-    const prev = head(tail(revIns));
-    const pop = head(prev);
-    if ((!(al_eq(bop, sym("cbz")) || al_eq(bop, sym("cbnz"))))) {
-      return cons(null, revIns);
-    } else {
-      const r = nth(1n, br);
-      const tgt = nth(2n, br);
-      const deadP = (al_bool((r >= 0n)) && (al_bool((r <= 28n)) && al_bool(((lout & xaBeA64PeepGbit(r)) === 0n))));
-      if ((al_truthy(deadP) &&
-        al_eq(pop, sym("cset")) &&
-        al_equal(nth(1n, prev), r) &&
-        (xaBeA64CcCode(nth(2n, prev)) < 14n))) {
-        const cc = (al_eq(bop, sym("cbz")) ? xaBeA64InvertCc(nth(2n, prev)) : nth(2n, prev));
-        return cons(true, cons([sym("bcond"), cc, tgt], tail(tail(revIns))));
-      } else if ((al_truthy(deadP) &&
-        al_eq(pop, sym("and-bm")) &&
-        al_equal(nth(1n, prev), r) &&
-        al_equal(nth(4n, prev), 0n) &&
-        (nth(2n, prev) < 31n))) {
-        const bit = (al_wrap((64n - nth(3n, prev))) & 63n);
-        return cons(
-          true,
-          cons(
-            [(al_eq(bop, sym("cbz")) ? sym("tbz") : sym("tbnz")), nth(2n, prev), bit, tgt],
-            tail(tail(revIns))
-          )
-        );
-      } else {
-        return cons(null, revIns);
-      }
-    }
   }
 }
 
@@ -6025,11 +5958,6 @@ function xaBeA64PeepPostLiveEx(ir, refM, flagM) {
       }
     }
   }
-}
-
-/** Backward-compatible wrapper around `xa-be-a64-peep-post-live-ex` with empty `flag-m`. */
-function xaBeA64PeepPostLive(ir, refM) {
-  return xaBeA64PeepPostLiveEx(ir, refM, null);
 }
 
 /** Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper. */

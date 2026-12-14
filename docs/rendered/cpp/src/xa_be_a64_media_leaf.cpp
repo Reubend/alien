@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 62 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 59 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3868,46 +3868,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   [[maybe_unused]] const auto _x_th_161 = al_cons(sexp(al_sym("cmp-r"), int64_t{7}, int64_t{3}), _x_th_160);
   [[maybe_unused]] const auto _x_th_162 = al_cons(sexp(al_sym("bcond"), "lo", ".Lr5a_ps_tmr"), _x_th_161);
   return al_cons(sexp(al_sym("ret")), _x_th_162);
-}
-
-/// Helper emitting 1-row 4-byte store of `(r0 | r1<<8 | r2<<16 | r3<<24)` to [x1 + row*x2] for AArch64 4x4 VP8 pred.
-// local
-[[nodiscard]] AlVal xa_r5a_p4_strow(auto r0, auto r1, auto r2, auto r3, auto row, auto acc) {
-  const auto a1 = [&]() -> AlVal {
-    [[maybe_unused]] const auto _x_th_1 = acc;
-    [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(al_sym("orr-r-lsl"), int64_t{15}, r0, r1, int64_t{8}), _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(al_sym("orr-r-lsl"), int64_t{15}, int64_t{15}, r2, int64_t{16}), _x_th_2);
-    return al_cons(al_list(al_sym("orr-r-lsl"), int64_t{15}, int64_t{15}, r3, int64_t{24}), _x_th_3);
-  }();
-  if (row == int64_t{0}) {
-    return al_cons(sexp(al_sym("str-w"), int64_t{15}, int64_t{1}, int64_t{0}), a1);
-  } else {
-    return al_cons(sexp(al_sym("str-w"), int64_t{15}, int64_t{1}, int64_t{0}), al_cons(sexp(al_sym("add-r"), int64_t{1}, int64_t{1}, int64_t{2}), a1));
-  }
-}
-
-/// Helper computing avg2(b[i], b[j]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-// local
-[[nodiscard]] AlVal xa_r5a_p4_a2(auto rd, auto i, auto j, auto acc) {
-  [[maybe_unused]] const auto _x_th_1 = acc;
-  [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(al_sym("ldr-b"), rd, int64_t{31}, i), _x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(al_sym("ldr-b"), int64_t{14}, int64_t{31}, j), _x_th_2);
-  [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(al_sym("add-r"), rd, rd, int64_t{14}), _x_th_3);
-  [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(al_sym("add-i"), rd, rd, int64_t{1}), _x_th_4);
-  return al_cons(al_list(al_sym("ubfm"), rd, rd, int64_t{1}, int64_t{63}), _x_th_5);
-}
-
-/// Helper computing avg3(b[i], b[j], b[k]) -> rd from 13-byte border at [sp+0..12] (clobbers x14, x15).
-// local
-[[nodiscard]] AlVal xa_r5a_p4_a3(auto rd, auto i, auto j, auto k, auto acc) {
-  [[maybe_unused]] const auto _x_th_1 = acc;
-  [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(al_sym("ldr-b"), rd, int64_t{31}, i), _x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(al_sym("ldr-b"), int64_t{14}, int64_t{31}, j), _x_th_2);
-  [[maybe_unused]] const auto _x_th_4 = al_cons(al_list(al_sym("ldr-b"), int64_t{15}, int64_t{31}, k), _x_th_3);
-  [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(al_sym("add-r-lsl"), rd, rd, int64_t{14}, int64_t{1}), _x_th_4);
-  [[maybe_unused]] const auto _x_th_6 = al_cons(al_list(al_sym("add-r"), rd, rd, int64_t{15}), _x_th_5);
-  [[maybe_unused]] const auto _x_th_7 = al_cons(al_list(al_sym("add-i"), rd, rd, int64_t{2}), _x_th_6);
-  return al_cons(al_list(al_sym("ubfm"), rd, rd, int64_t{2}, int64_t{63}), _x_th_7);
 }
 
 /// Emit exact RFC 6386 4x4 VP8 intra predictor `.Lr5a_p4(x0=mode, x1=dst, x2=stride, x3=flags)` part A: border + modes 0..4!

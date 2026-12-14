@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 105 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 104 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3313,13 +3313,6 @@ func xaBeA64FoldTruncImm(v any, wty any) any {
 	}
 }
 
-// Main per-instruction AArch64 lowering dispatcher for callers without a pre-decoded opcode.
-func xaBeA64LowerInst(ins any, ipos any, airFn any, ctx any, st any) any {
-	opstr := xaBeA64OpStr(xaAirInstOp(ins))
-	c0 := func() any { if (alLen(opstr) > 0) { return alAt(opstr, 0) }; return 0 }()
-	return xaBeA64LowerInstOp(ins, ipos, airFn, ctx, st, opstr, c0)
-}
-
 // Select the private pre-RA packed negative product, preserving the scalar operand and NaN order.
 // local
 func xaBeA64LowerFmls(ins any, ctx any, st any) any {
@@ -4334,9 +4327,10 @@ func xaBeA64LowerInstOpG4(ins any, st any, opstr any, args any, dsts any, dataMa
 			}()
 			dx := xaBeA64OpFprId(d0Xloc)
 			tx := func() any { if (dx >= 0) { return dx }; return 30 }()
-			s0 := xaBeA64LoadOpFprTyped(alHead(args), "f64", tx, locMap, vmap, fr, dataMap, st)
-			s1 := xaBeA64Emit([]any{aop, tx, tx}, s0)
-			return xaBeA64StoreFpr(d0Xloc, tx, fr, s1)
+			__th_1 := st
+			__th_2 := xaBeA64LoadOpFprTyped(alHead(args), "f64", tx, locMap, vmap, fr, dataMap, __th_1)
+			__th_3 := xaBeA64Emit([]any{aop, tx, tx}, __th_2)
+			return xaBeA64StoreFpr(d0Xloc, tx, fr, __th_3)
 		} else if alEqual(opstr, "l.fma") {
 			return xaBeA64EmitFma(
 				d0Xloc,

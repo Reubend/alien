@@ -120,12 +120,6 @@
   (xa-air-m4b-select-rt-tmpl-alts index u-refs roots bclo-tbl prep compact-p
     (if compact-p (xa-air-rt-standalone-jit-alts) nil) t))
 
-;; M4b Stage 2 from pre-scanned user runtime refs: shake (or keep whole for JIT hosts) and lower-compile the runtime,
-;; stream trampolines + compat/stubs from offset 176 (or 272 when `jit-note-p` reserves the AIR JIT ELF note), and
-;; collect `rt_jit_symtab` entries; returns (cmod sst bclo-refs jit-syms cli-main-p rt-kept).
-(def xa-air-m4b-stage2-rt-from-refs (u-refs cmod0b uses-jit-p bclo-refs0 has-quos-p jit-note-p compact-p)
-  (xa-air-m4b-stage2-rt-prep-tbl u-refs cmod0b uses-jit-p bclo-refs0 has-quos-p jit-note-p nil compact-p nil))
-
 ;; Link the selected runtime, reusing the fused wave's prepared index, trampolines, roots and data when available.
 ;; A JIT ELF note moves the code offset, so its link must rebuild the trampoline stream.
 (def xa-air-m4b-stage2-rt-prep (u-refs cmod0b uses-jit-p bclo-refs0 has-quos-p jit-note-p prep compact-p)
@@ -1484,10 +1478,6 @@
               (hmod (if (xa-air-err-p lr) (error (cdr lr)) (cdr lr))))
          (xa-air-m4b-finish-hmod-chk cmod0 top-fn prof inline-p no-inl hmod nil chk))))))
 
-;; Optimize the shared AIR-H module, then generate its runtime, user code, and ELF data.
-(def xa-air-m4b-finish-hmod (cmod0 top-fn prof inline-p no-inl hmod)
-  (xa-air-m4b-finish-hmod-chk cmod0 top-fn prof inline-p no-inl hmod nil nil))
-
 ;; Verify the fully optimized module before emission and request post-RA checks for every user function.
 (def xa-air-m4b-finish-hmod-ir (cmod0 top-fn prof inline-p no-inl hmod verify-ir)
   (xa-air-m4b-finish-hmod-chk cmod0 top-fn prof inline-p no-inl hmod verify-ir nil))
@@ -2616,33 +2606,6 @@
             (xa-air-opt-l-sink-cmp-sel insts (fx+ i 2) n (cons ins (cons (car prev-acc) (cons i1 (cdr prev-acc)))) t)
             (xa-air-opt-l-sink-cmp-sel insts (fx+ i 2) n (cons ins (cons i1 prev-acc)) t)))))))
 
-;; Direct AIR-L regression probe for `xa-air-opt-l-idx-fold-sar3` overflow soundness: parses `src`, runs
-;; `xa-air-opt-l-idx-disp-fn`, and returns the printed AIR-L of its first function.
-(def xa-air-opt-l-idx-sar3-probe (src)
-  (let ((pr (xa-air-parse-str src)))
-    (if (xa-air-err-p pr)
-      (cat "PARSE-ERR:" (cdr pr))
-      (->> pr
-        cdr
-        xa-air-mod-funcs
-        car
-        xa-air-opt-l-idx-disp-fn
-        xa-air-print-fn))))
-
-;; Build a list of `n` zeros prepended to `tail` for `xa-air-pwf-ptw-esc-data-probe`.
-(def- xa-air-pwf-ptw-esc-mklist ((n i64) tail)
-  (if (fx<= n 0) tail (xa-air-pwf-ptw-esc-mklist (fx- n 1) (cons 0 tail))))
-
-;; Direct regression probe for `xa-air-pwf-ptw-esc-data`: returns `'overflow` on a `n`-element quoted list or
-;; whether symbol `target` is marked escaped in a small quoted table.
-(def xa-air-pwf-ptw-esc-data-probe (n target)
-  (let* ((xs (xa-air-pwf-ptw-esc-mklist n (list target)))
-         (r (xa-air-pwf-ptw-esc-data (list (list "d0" "list" xs)) (map))))
-    (cond
-      ((eq r 'overflow) 'overflow)
-      ((has r target) 'escaped)
-      (t 'missed))))
-
 ;;; ============================================================================
 ;;; Overlapped Cold-Compile Drivers (Parallel bclo-tbl, Speculative hrel, Small-Mod Par)
 ;;; ============================================================================
@@ -2993,4 +2956,3 @@
          (priv-p (xa-air-v-has-attr-p (xa-air-mod-attrs hmod1) "privileged"))
          (lfns (xa-air-l-fix-effects-opts f5 priv-p)))
     (cons (xa-air-mk-mod (xa-air-mod-name hmod1) mod-data lfns (xa-air-mod-attrs hmod1)) bclo-tbl)))
-

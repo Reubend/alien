@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 196 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -253,45 +253,6 @@ def xa_be_x64_clo_lbl(fname, fn_lbl_map):
                 return nth(2, bi)
             else:
                 return ("xclo_" + fname)
-
-# Look up a compiled function's declared fixed arity in the function label table, or -1.
-def xa_be_x64_fn_arity(fname, fn_lbl_map):
-    h = (None if (fn_lbl_map is None) else fn_lbl_map.get(fname))
-    if (h is None):
-        return -1
-    else:
-        return nth(2, h)
-
-# Return all 25 caller-saved x86-64 registers (9 GPRs + 16 XMMs) clobbered
-# across C/runtime ABI calls.
-def xa_be_x64_c_clobbers() -> XaBeX64StrList:
-    return [
-        "rax",
-        "rcx",
-        "rdx",
-        "rsi",
-        "rdi",
-        "r8",
-        "r9",
-        "r10",
-        "r11",
-        "xmm0",
-        "xmm1",
-        "xmm2",
-        "xmm3",
-        "xmm4",
-        "xmm5",
-        "xmm6",
-        "xmm7",
-        "xmm8",
-        "xmm9",
-        "xmm10",
-        "xmm11",
-        "xmm12",
-        "xmm13",
-        "xmm14",
-        "xmm15"
-    ]
 
 # Identify runtime entry points that use the variadic (argc, argv_ptr) ABI
 # instead of fixed SysV argument registers (O(1) char-bucketed dispatch).
@@ -1180,16 +1141,6 @@ def xa_be_x64_rt_fixed_arity_2(rt_name):
     else:
         return -1
 
-# Build the runtime ABI descriptor (name, arity, variadic-p, gc-p, clobbers, kind)
-# driving MIR safepoint flags and call.rt / tailcall.rt lowering.
-def xa_be_x64_rt_abi(rt_name):
-    var_p = xa_be_x64_rt_variadic_p(rt_name)
-    arity = (-1 if al_truthy(var_p) else xa_be_x64_rt_fixed_arity_1(rt_name))
-    gc_p = al_bool((not al_truthy(xa_be_x64_rt_nogc_p(rt_name))))
-    clobs = xa_be_x64_c_clobbers()
-    kind = (sym("variadic") if al_truthy(var_p) else sym("fixed"))
-    return [rt_name, arity, var_p, gc_p, clobs, kind]
-
 # Map an x86-64 GPR name ("rax".."r15") to its hardware encoding index 0..15, or -1.
 def xa_be_x64_gpr_id(rname):
     if (not stringp(rname)):
@@ -1341,10 +1292,6 @@ def xa_be_x64_fr_frameless_p(fr):
 def xa_be_x64_fr_n_gc_ra(fr):
     return fr[3]
 
-# Frame accessor: peak GC-rooted call/closure/arena staging slots needed in this function.
-def xa_be_x64_fr_max_stage(fr):
-    return fr[4]
-
 # Frame accessor: total GC-scanned qwords pushed below rbp (RA GC slots + staging slots).
 def xa_be_x64_fr_n_tot(fr):
     return fr[5]
@@ -1425,11 +1372,6 @@ def xa_be_x64_fr_pos_after_prof(fr):
 # Frame accessor: total bytes occupied by GC header and slots above the raw frame area.
 def xa_be_x64_fr_top_used(fr):
     return fr[24]
-
-# Frame accessor: pre-resolved concrete x86-64 operands, a vector indexed by vreg id (xa-be-x64-build-xloc-vec) or an
-# AIR vreg name -> operand map; read them through xa-be-x64-vreg-loc.
-def xa_be_x64_fr_xloc_map(fr):
-    return fr[25]
 
 # Frame accessor: bytes of the Tier-2 outgoing argument area reserved below the frame (0 for hand-built frames), so
 # frame trimming and compaction never shrink it.
@@ -1666,11 +1608,6 @@ def xa_be_x64_count_args_kinds(args, gcnt: int, fcnt: int, valtbl) -> XaBeX64I64
         else:
             return xa_be_x64_count_args_kinds(tail(args), al_wrap((gcnt + 1)), fcnt, valtbl)
 
-# Return true if a call's arguments exceed x86-64's 6 GPR or 8 XMM argument registers.
-def xa_be_x64_extra_args_need_p(args, valtbl):
-    kc = xa_be_x64_count_args_kinds(args, 0, 0, valtbl)
-    return (al_bool((head(kc) > 6)) or al_bool((tail(kc) > 8)))
-
 # Check whether a resolved parallel-copy sequence touches frame-relative scratch slots.
 def xa_be_x64_movs_need_tmp_p(movs):
     if (movs is None):
@@ -1725,81 +1662,6 @@ def xa_be_x64_parcopies_need_tmp_p(pcs):
     else:
         return xa_be_x64_parcopies_need_tmp_p(tail(pcs))
 
-# Scan all blocks to determine if any instruction or terminator can invoke a runtime/callee
-# (disqualifying frameless leaf emission).
-def xa_be_x64_fn_has_any_call_p(blks, i, n):
-    if (i >= n):
-        return None
-    else:
-        blk = xa_air_v_blk_at(blks, i)
-        insts = xa_air_blk_insts(blk)
-        ni = xa_air_v_ninsts(insts)
-        term = xa_air_blk_term(blk)
-        tm_op = ("" if (term is None) else str(xa_air_term_op(term)))
-        if (al_truthy(xa_be_x64_insts_have_call_p(insts, 0, ni)) or
-            al_equal(tm_op, "tailcall.clo") or
-            al_equal(tm_op, "tailcall.rt") or
-            al_equal(tm_op, "h.catch-ret") or
-            (al_equal(tm_op, "trap") and
-                pairp(xa_air_term_args(term)) and
-                al_equal(str(xa_air_v_op_arg1(head(xa_air_term_args(term)))), "user"))):
-            return True
-        else:
-            return xa_be_x64_fn_has_any_call_p(blks, al_wrap((i + 1)), n)
-
-# Check whether a block's instruction vector contains any call, allocation, WB, arena, catch, or memset op.
-def xa_be_x64_insts_have_call_p(insts, i, n):
-    if (i >= n):
-        return None
-    else:
-        ins = xa_air_v_inst_at(insts, i)
-        op = str(xa_air_inst_op(ins))
-        args = xa_air_inst_args(ins)
-        if (al_equal(op, "call") or
-            al_equal(op, "call.u") or
-            al_equal(op, "call.clo") or
-            al_equal(op, "call.rt") or
-            al_equal(op, "call.ext") or
-            al_equal(op, "call.ext.raw") or
-            al_equal(op, "h.mv.call") or
-            al_equal(op, "l.alloc") or
-            al_equal(op, "l.alloc.fill") or
-            al_equal(op, "l.store.wb") or
-            al_equal(op, "h.arena.enter") or
-            al_equal(op, "h.arena.exit") or
-            al_equal(op, "h.catch.enter") or
-            al_equal(op, "l.memset") or
-            (al_equal(op, "h.clo.new") and (xa_list_len(args) > 1))):
-            return True
-        else:
-            return xa_be_x64_insts_have_call_p(insts, al_wrap((i + 1)), n)
-
-# Compute how many GC-rooted staging qwords one instruction needs across a safepoint
-# (closure/variadic argv, multi-value arena exit, closure env capture, or alloc.fill).
-def xa_be_x64_inst_stage_need(ins):
-    op = str(xa_air_inst_op(ins))
-    args = xa_air_inst_args(ins)
-    dsts = xa_air_inst_dsts(ins)
-    if (al_equal(op, "call.clo") or al_equal(op, "h.mv.call")):
-        return xa_be_x64_max2(0, al_wrap((xa_list_len(args) - 1)))
-    elif al_equal(op, "call.rt"):
-        rt_name = xa_air_v_callee_name(args)
-        if (stringp(rt_name) and al_truthy(xa_be_x64_rt_variadic_p(rt_name))):
-            return xa_be_x64_max2(0, al_wrap((xa_list_len(args) - 1)))
-        else:
-            return 0
-    elif al_equal(op, "h.arena.exit"):
-        if (xa_list_len(dsts) > 1):
-            return xa_list_len(args)
-        else:
-            return 0
-    elif (al_equal(op, "h.clo.new") and (xa_list_len(args) > 1)):
-        return xa_list_len(args)
-    elif al_equal(op, "l.alloc.fill"):
-        return 1
-    else:
-        return 0
-
 # Compute GC-rooted staging qwords required by tailcall.clo, variadic tailcall.rt, or user trap.
 def xa_be_x64_term_stage_need(term):
     if (term is None):
@@ -1822,14 +1684,6 @@ def xa_be_x64_term_stage_need(term):
                 return 0
         else:
             return 0
-
-# Compute the maximum staging slot requirement across a single block's instructions.
-def xa_be_x64_blk_max_stage(insts, i, n, mx):
-    if (i >= n):
-        return mx
-    else:
-        need = xa_be_x64_inst_stage_need(xa_air_v_inst_at(insts, i))
-        return xa_be_x64_blk_max_stage(insts, al_wrap((i + 1)), n, xa_be_x64_max2(mx, need))
 
 # True when `l.cpu.has` arguments `args` name `avx2-fma`, which lowers to one load of a cached runtime flag (no CPUID,
 # so no fixed-register clobbers and no rbx save slot).
@@ -2115,17 +1969,6 @@ def xa_be_x64_fn_uses_tmp_p(blks, i, n, valtbl, nojt):
             return True
         else:
             return xa_be_x64_fn_uses_tmp_p(blks, al_wrap((i + 1)), n, valtbl, nojt)
-
-# Compute the peak GC-rooted staging slot count across all blocks and terminators of a function.
-def xa_be_x64_fn_max_stage(blks, i, n, mx):
-    if (i >= n):
-        return mx
-    else:
-        blk = xa_air_v_blk_at(blks, i)
-        insts = xa_air_blk_insts(blk)
-        m1 = xa_be_x64_blk_max_stage(insts, 0, xa_air_v_ninsts(insts), mx)
-        m2 = xa_be_x64_term_stage_need(xa_air_blk_term(blk))
-        return xa_be_x64_fn_max_stage(blks, al_wrap((i + 1)), n, xa_be_x64_max2(m1, m2))
 
 # Single-pass scan for (cons max-stage flags) over a block's instructions;
 # flags bits: 1=has-call, 2=has-alloca, 4=has-fp-get, 8=has-switch.
@@ -2465,10 +2308,6 @@ def xa_be_x64_build_frame_opts(air_fn, mfn, ra_res, vrep_m, frameless_mode):
         fscan_fl,
         t2_out
     ]
-
-# Build the default x86-64 frame descriptor using conservative frameless eligibility.
-def xa_be_x64_build_frame(air_fn, mfn, ra_res, vrep_m):
-    return xa_be_x64_build_frame_opts(air_fn, mfn, ra_res, vrep_m, None)
 
 # Convert RA loc -> concrete x64 operand:
 # (cons 'gpr id) | (cons 'xmm id) | (cons 'mem off) | (cons 'mem-simd off) | (cons 'mem-16tmp off)
@@ -2846,30 +2685,6 @@ def xa_be_x64_emit_raw_str_data(lbl, payload, cm):
     __th_3 = xa_cmod_emit_data([0, lbl], __th_2)
     __th_4 = xa_cmod_emit_data([48, payload], __th_3)
     return xa_cmod_emit_data([49, al_wrap((xa_be_x64_align_up(al_wrap((n + 1)), 8) - n))], __th_4)
-
-# Self-test helper: a (data "rs" "raw" s) operand of every length n..0, materialized by xa-be-x64-load-const-reg and laid
-# out from an odd offset, must get an 8-aligned label and >= 1 NUL, and end 8-aligned.
-def xa_be_x64_raw_str_align_ok_p(n):
-    if (n < 0):
-        return True
-    else:
-        dm = map_put({}, "rs", ["raw", al_sub("0123456789abcdefghijklmnopqrstuvwxyz", 0, n)])
-        st = xa_be_x64_load_const_reg([sym("imm-data"), "rs"], 0, None, dm, [None, None, xa_cmod_new()])
-        items = reverse(xa_cmod_xcmdata(nth(2, st)))
-        p1 = xa_pass1_loop(items, 3, 0, None)
-        li = nth(1, items)
-        if (al_num_eq(head(li), 0) and
-            al_num_eq(xa_lookup_label(nth(1, li), tail(p1)), 8) and
-            al_num_eq(head(p1), al_wrap((8 + xa_be_x64_align_up(al_wrap((n + 1)), 8))))):
-            return xa_be_x64_raw_str_align_ok_p(al_wrap((n - 1)))
-        else:
-            return None
-
-# Self-test helper: an xa-rt-data-bclo static closure record laid out from an odd offset must self-align to 8 (its
-# tagged value is address + 4) and span exactly 40 bytes.
-def xa_be_x64_bclo_align_ok_p():
-    p1 = xa_pass1_loop(reverse(xa_rt_data_bclo("c", "f", 1, None)), 3, 0, None)
-    return (al_bool(al_num_eq(xa_lookup_label("c", tail(p1)), 8)) and al_bool(al_num_eq(head(p1), 48)))
 
 # Pack a list of byte values little-endian into 64-bit data words in the module data section.
 def xa_be_x64_emit_byte_list_data(xs, cm):
@@ -3483,14 +3298,6 @@ def xa_be_x64_mir_build_call_defs(dvids, vrep_m, target, call_p, lay):
     trets = (xa_air_ra_tgt_rets(target) if al_truthy(call_p) else None)
     return xa_be_x64_mir_build_defs_loop(dvids, 0, vrep_m, None, trets, xa_list_len(trets), (xa_air_ra_tgt_fp(target) if al_truthy(call_p) else None), call_p, None, 0, 0, None, lay)
 
-# Lower one AIR instruction to an RA MIR instruction with exact safepoint/call/arena/catch
-# flags, hardware clobber sets, and fixed/tied operand constraints.
-def xa_be_x64_mir_inst(ins, vmap, vrep_m, target, all_caller_clobs):
-    op0 = xa_air_inst_op(ins)
-    opstr = (op0 if stringp(op0) else str(op0))
-    c0 = (al_at(opstr, 0) if (al_len(opstr) > 0) else 0)
-    return xa_be_x64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs, None)
-
 # Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR).
 def xa_be_x64_mir_l_clobbers_con(opstr, c2: int, con: int, raw_args, all_caller_clobs):
     ukind = (con & 7)
@@ -3732,13 +3539,6 @@ def xa_be_x64_mir_inst_op(ins, opstr, c0, vmap, vrep_m, target, all_caller_clobs
             else xa_be_x64_mir_build_call_defs(def_vids, vrep_m, target, call_p, lay)
         )
         return xa_air_ra_mk_minst(opstr, uses, defs, clobbers, flags)
-
-# Convert a block's AIR instructions into a list of RA MIR instructions.
-def xa_be_x64_mir_insts_loop(insts, i, n, vmap, vrep_m, target, all_caller_clobs, acc):
-    if (i >= n):
-        return reverse(acc)
-    else:
-        return xa_be_x64_mir_insts_loop(insts, al_wrap((i + 1)), n, vmap, vrep_m, target, all_caller_clobs, cons(xa_be_x64_mir_inst(xa_air_v_inst_at(insts, i), vmap, vrep_m, target, all_caller_clobs), acc))
 
 # Match adjacent fusible `(l.mul a b)` + `(l.umulh|l.mulh a b)` (same condition as `xa-be-x64-try-mul-mulh`) and
 # emit a 1-to-1 two-instruction MIR pair: `i` uses `(a, b)` and clobbers `rax`/`rdx` while `i+1` defines both

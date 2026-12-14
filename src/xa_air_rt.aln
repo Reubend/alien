@@ -35,25 +35,12 @@
        (if (xa-air-err-p r) (error (cdr r)) (cdr r))))
     (t (error "xa-air-rt: type must be symbol, string or (vec ELEM LANES)"))))
 
-;; Wraps a list of SSA variable names into (var name) AIR operands in original order.
-(def xa-air-rt-rev-map-vars (vnames acc)
-  (if (null vnames)
-    (reverse acc)
-    (xa-air-rt-rev-map-vars (cdr vnames) (cons (list 'var (car vnames)) acc))))
-
 ;; Tail-recursive equality membership check for small Stage-0 slot-ID and symbol lists.
 (def xa-air-rt-in-list-p (x xs)
   (cond
     ((null xs) nil)
     ((equal x (car xs)) t)
     (t (xa-air-rt-in-list-p x (cdr xs)))))
-
-;; Removes all occurrences of a symbol from a list while preserving relative order.
-(def xa-air-rt-del-sym-loop (xs nm acc)
-  (cond
-    ((null xs) (reverse acc))
-    ((equal (car xs) nm) (xa-air-rt-del-sym-loop (cdr xs) nm acc))
-    (t (xa-air-rt-del-sym-loop (cdr xs) nm (cons (car xs) acc)))))
 
 ;;; ============================================================================
 ;;; 1. State Vector (7-slot hot + 9-slot cold) & Low-Level SSA Block/Value Builders
@@ -120,8 +107,6 @@
 (def xa-air-rt-st-target (st) (vec-ref (vec-ref st 3) 5))
 ;; Returns the module-wide routine-name to return-type-list map for call lowering.
 (def xa-air-rt-st-sigs (st) (vec-ref (vec-ref st 3) 6))
-;; Returns the declared return-type list of the routine currently being lowered.
-(def xa-air-rt-st-rets (st) (vec-ref (vec-ref st 3) 7))
 ;; Returns the ordered list of in-scope lexical slot IDs eligible for join-point block parameters.
 (def xa-air-rt-st-asids (st) (vec-ref (vec-ref st 3) 8))
 
@@ -654,10 +639,6 @@
     ((equal sname "io_uring_setup") "rt_pal_sys_enosys2")
     ((equal sname "io_uring_enter") "rt_pal_sys_enosys6")
     (t "rt_pal_sys_enosys0")))
-
-;; Compatibility alias mapping a Linux syscall name to its PAL bridge routine on Apple or Windows targets.
-(def xa-air-rt-apple-sys-pal-name (sname)
-  (xa-air-rt-sys-pal-name sname))
 
 ;; Searches (impl ...) arms for the exact key string and returns its body list or nil.
 (def xa-air-rt-find-impl-arm (arms key)
@@ -2767,10 +2748,3 @@
         ((pairp x)
          (xa-air-rt-flatten-data (cdr xs) (xa-rev-prepend x acc)))
         (t (error "xa-air-rt: invalid data-list item"))))))
-
-;; Flattens wave data, merges layered routine groups by name, and lowers them as one privileged AIR-L module.
-(def xa-air-rt-lower-mod-groups (mod-name target data-list routine-lists)
-  (let* ((dlist (xa-air-rt-flatten-data data-list nil))
-         (routines (xa-air-rt-merge-routine-groups routine-lists nil))
-         (forms (xa-append-fast dlist routines)))
-    (xa-air-rt-lower-mod mod-name forms target)))

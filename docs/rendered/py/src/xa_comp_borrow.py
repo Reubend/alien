@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 58 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 57 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -154,15 +154,6 @@ def xa_bor_param_slot(rawt):
         return xa_bor_mk_slot(xa_bor_base(rawt))
     else:
         return None
-
-# True when a uniqueness list holds at least one borrow slot.
-def xa_bor_any_p(pu):
-    if (pu is None):
-        return None
-    elif al_truthy(xa_bor_slot_p(head(pu))):
-        return True
-    else:
-        return xa_bor_any_p(tail(pu))
 
 # 60-bit borrow mask of a uniqueness list: bit `i` set for a borrow slot at parameter index `i < 60`. A borrow at
 # index 60 or above is checked inside its unit but never published (a cross-unit caller then consumes, which is

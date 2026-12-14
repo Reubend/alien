@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 120 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 119 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -199,11 +199,6 @@ pub fn xa_vlin_add(a: Val, b: Val) -> Val {
 /// Computes a bounded affine difference for inference and entailment.
 pub fn xa_vlin_sub(a: Val, b: Val) -> Val {
     xa_vlin_work_slot(xa_vlin_work_add(xa_vlin_parts(a), xa_vlin_work_scale(xa_vlin_parts(b), -1)))
-}
-
-/// Computes a bounded affine multiple for length inference.
-pub fn xa_vlin_scale(a: Val, k: Val) -> Val {
-    xa_vlin_work_slot(xa_vlin_work_scale(xa_vlin_parts(a), k))
 }
 
 /// C7 keeps budget failures identical across the parser and canonicalizer.

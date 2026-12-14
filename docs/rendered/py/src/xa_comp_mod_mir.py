@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 180 fns, 0 structs | 10 effectful]
+# [Alien pure view (python) | 177 fns, 0 structs | 10 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -598,10 +598,6 @@ def xa_comp_tmpl_shard_opts(lut, text, shard, o1, o2, fpre, o2_p, lazy_p):
             )
             return [[text, dict_2, pcs, lk], head(recs), tail(recs), tail(features)]
 
-# Fast template shard decoder with the same record and feature metadata as the reference decoder.
-def xa_comp_tmpl_shard(lut, text, shard, o1, o2, fpre):
-    return xa_comp_tmpl_shard_opts(lut, text, shard, o1, o2, fpre, True, None)
-
 # Parse shard tables in order using `o2-p` and `lazy-p` flags.
 # local
 def xa_comp_tmpl_index_opts(lut, texts, shard, subs, o1, o2, fpre, o2_p, lazy_p):
@@ -612,10 +608,6 @@ def xa_comp_tmpl_index_opts(lut, texts, shard, subs, o1, o2, fpre, o2_p, lazy_p)
     else:
         r = xa_comp_tmpl_shard_opts(lut, head(texts), shard, o1, o2, fpre, o2_p, lazy_p)
         return xa_comp_tmpl_index_opts(lut, tail(texts), al_wrap((shard + 1)), cons(head(r), subs), nth(1, r), nth(2, r), nth(3, r), o2_p, lazy_p)
-
-# Parse the shard tables in order with the single-pass decoders, numbering them as the record starts encode them.
-def xa_comp_tmpl_index_loop(lut, texts, shard, subs, o1, o2, fpre):
-    return xa_comp_tmpl_index_opts(lut, texts, shard, subs, o1, o2, fpre, True, None)
 
 # Fast drop-in replacement for `xa-air-m4b-tmpl-index`, including the computed feature precondition set.
 def xa_comp_tmpl_index(texts):
@@ -1619,14 +1611,6 @@ def xa_comp_rt_live_data_select(visited):
             visited,
             None
         )
-
-# Build a vector of lean template-only RT worker tasks from round-robin buckets of start offsets.
-def xa_comp_rt_build_tmpl_tasks(bmap, k, nworkers, id0, id_step, cmodw, tmpl, collect_bc_p, acc):
-    if (k >= nworkers):
-        return xa_air_list_to_vec(reverse(acc))
-    else:
-        task = [(id0 + ((k + 1) * id_step)), reverse(xa_sb_get_val(k, bmap)), cmodw, tmpl, collect_bc_p]
-        return xa_comp_rt_build_tmpl_tasks(bmap, al_wrap((k + 1)), nworkers, id0, id_step, cmodw, tmpl, collect_bc_p, cons(task, acc))
 
 # Lower raw runtime routines and compile them like `xa-air-par-compile-fns` (identical code, IDs and chunking),
 # preferring fast template-only workers when every routine hits the template table and falling back lazily otherwise.

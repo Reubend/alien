@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 253 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 245 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2120,11 +2120,6 @@ pub fn xa_air_int_ret_entries_ex(reps: Val, target: Val, raw_mv_p: Val, fret_cap
     }
 }
 
-/// Legacy wrapper for xa-air-int-ret-entries-ex.
-pub fn xa_air_int_ret_entries(reps: Val, target: Val, gidx: Val, fidx: Val, acc: Val) -> Val {
-    xa_air_int_ret_entries_ex(reps, target, None, xa_air_int_fp_arg_count(target), gidx, fidx, acc)
-}
-
 /// Layout `(args-vec rets-vec (n-fp-reg m-tier2 n-fp-ret))` of a signature under convention `conv` (`legacy`,
 /// `raw-f64-v2`, `raw-mv`, or a list of conventions). SIMD params or Win64 keep legacy argument layout.
 pub fn xa_air_int_arg_layout(target: Val, conv: Val, preps: Val, rreps: Val) -> Val {
@@ -2155,11 +2150,6 @@ pub fn xa_air_int_arg_layout(target: Val, conv: Val, preps: Val, rreps: Val) -> 
 /// Argument entry of position `pos` in layout `lay`.
 pub fn xa_air_int_arg_slot(lay: Val, pos: Val) -> Val {
     al_vec_ref(nth(0, lay), pos)
-}
-
-/// Result entry of position `pos` in layout `lay`.
-pub fn xa_air_int_ret_slot(lay: Val, pos: Val) -> Val {
-    al_vec_ref(nth(1, lay), pos)
 }
 
 /// Number of Tier-2 outgoing/incoming stack slots in layout `lay` (0 when nil or legacy).
@@ -2450,26 +2440,6 @@ pub fn xa_air_dual_abi_desc_records(fns: Val, target: Val, acc: Val) -> Val {
                 cons(sym("dropped-guards"), dropped)
             ];
             xa_air_dual_abi_desc_records(tail(fns), target, cons(rec, acc))
-        }
-    }
-}
-
-/// Extract the serialized `abi-desc` payload string from an XAO1 text object (XAO7 stays unmodified until W13-Z), or nil.
-pub fn xa_air_dual_abi_desc_extract(xao7_p: Val, obj: Val) -> Val {
-    if ((!stringp(obj)) || al_truthy(&(xao7_p))) {
-        None
-    } else {
-        let p = string_find(obj, "\n;; ABI-DESC ", 0);
-        if (p.is_none() || (p < 0)) {
-            None
-        } else {
-            let s = al_wrap((p + 13));
-            let e = string_find(obj, "\n", s);
-            if (e.is_none() || (e < 0)) {
-                (&obj[s..obj.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-            } else {
-                (&obj[s..e] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
-            }
         }
     }
 }
@@ -3634,107 +3604,6 @@ pub fn xa_air_w13b_promote_mod(funcs: Val, data_kinds: Val) -> Val {
     }
 }
 
-/// Audit one runtime AIR function `fn` for B3 cold-sink eligibility from its actual AIR-L body:
-/// (1) returns `()` (noreturn error routine), (2) never stores any parameter (or alias) into heap memory via
-/// `l.store` / `l.store.wb`, (3) never returns a parameter via `ret`.
-pub fn xa_air_w13b_audit_sink_fn(fn_: Val) -> Val {
-    if (!(pairp(fn_) && al_eq(head(fn_), sym("air-fn")) && xa_air_fn_rets(fn_).is_none())) {
-        None
-    } else {
-        let pnames = xa_air_w13b_param_name_set(xa_air_fn_params(fn_), HashMap::new());
-        let blks = xa_air_fn_blocks(fn_);
-        xa_air_w13b_audit_sink_blks(blks, 0, blks.len(), pnames)
-    }
-}
-
-/// Collect parameter names of `params` into a map.
-pub fn xa_air_w13b_param_name_set(params: Val, acc: Val) -> Val {
-    if params.is_none() {
-        acc
-    } else {
-        xa_air_w13b_param_name_set(tail(params), map_put(acc, xa_air_v_param_name(head(params)).to_string(), true))
-    }
-}
-
-/// Check all blocks of a candidate B3 sink AIR function: no heap store of a param/alias, no non-empty `ret`.
-pub fn xa_air_w13b_audit_sink_blks(blks: Val, b: Val, nb: Val, pset: Val) -> Val {
-    if (b >= nb) {
-        true
-    } else {
-        let blk = al_vec_ref(blks, b);
-        let insts = xa_air_blk_insts(blk);
-        let tm = xa_air_blk_term(blk);
-        let top = xa_air_term_op(tm).to_string();
-        if ((top == "ret") && pairp(xa_air_term_args(tm))) {
-            None
-        } else if (!(al_truthy(&(xa_air_w13b_audit_sink_insts(insts, 0, insts.len(), pset))))) {
-            None
-        } else {
-            xa_air_w13b_audit_sink_blks(blks, al_wrap((b + 1)), nb, pset)
-        }
-    }
-}
-
-/// Check one block's instructions for heap stores of any variable in `pset` (propagating aliases).
-pub fn xa_air_w13b_audit_sink_insts(insts: Val, i: Val, n: Val, pset: Val) -> Val {
-    if (i >= n) {
-        true
-    } else {
-        let ins = al_vec_ref(insts, i);
-        let op = xa_air_inst_op(ins).to_string();
-        let args = xa_air_inst_args(ins);
-        let dsts = xa_air_inst_dsts(ins);
-        let is_store = ((op == "l.store") || (op == "l.store.wb"));
-        let val_op = if (al_truthy(&(is_store)) && pairp(args) && pairp(tail(args)) && pairp(tail(tail(args)))) {
-            nth(al_wrap((xa_list_len(args) - 1)), args)
-        } else {
-            None
-        };
-        let bad_store = (
-            (!val_op.is_none()) &&
-            (
-                al_eq(xa_air_v_op_tag(val_op), sym("var")) &&
-                pset.contains_key(xa_air_v_op_arg1(val_op).to_string())
-            )
-        );
-        let is_alias = (
-            ((op == "l.bitcast") || ((op == "l.val.bits") || (op == "h.refine"))) &&
-            (
-                pairp(args) &&
-                (
-                    al_eq(xa_air_v_op_tag(head(args)), sym("var")) &&
-                    pset.contains_key(xa_air_v_op_arg1(head(args)).to_string())
-                )
-            )
-        );
-        let pset1 = if (al_truthy(&(is_alias)) && pairp(dsts)) {
-            map_put(pset, xa_air_v_dst_name(head(dsts)).to_string(), true)
-        } else {
-            pset
-        };
-        if al_truthy(&(bad_store)) {
-            None
-        } else {
-            xa_air_w13b_audit_sink_insts(insts, al_wrap((i + 1)), n, pset1)
-        }
-    }
-}
-
-/// Audit every routine in `sinks` against its real AIR-L body in `rt-fm`, returning list of failing names.
-pub fn xa_air_w13b_audit_sink_list(sinks: Val, rt_fm: Val, errs: Val) -> Val {
-    if sinks.is_none() {
-        errs
-    } else {
-        let s = head(sinks);
-        let fn_ = (if rt_fm.contains_key(s) { rt_fm.get(s) } else { None });
-        xa_air_w13b_audit_sink_list(tail(sinks), rt_fm, if ((!fn_.is_none()) && al_truthy(&(xa_air_w13b_audit_sink_fn(fn_)))) {
-            errs
-        } else {
-            cons(concat("b3-sink-air-audit-failed:", s), errs)
-        })
-    }
-}
-
 /// SSA variable name of operand `o`, or nil.
 // local
 fn xa_air_vsum_var(o: Val) -> Val {
@@ -4794,15 +4663,11 @@ fn xa_air_r2u_step_of(arg: Val, is_val: Val, iv_bits: Val, def_m: Val) -> Val {
     } else {
         let v0 = xa_air_v_op_arg1(arg);
         let ins0 = def_m.get(v0);
-        let v1 = if (al_truthy(&(is_val)) &&
-                (!ins0.is_none()) &&
-                (xa_air_inst_op(ins0).to_string() == "l.fix.word") &&
-                pairp(xa_air_inst_args(ins0)) &&
-                al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins0))), sym("var"))) {
-            xa_air_v_op_arg1(head(xa_air_inst_args(ins0)))
-        } else {
-            (if al_truthy(&(is_val)) { None } else { v0 })
-        };
+        let v1 = (if (al_truthy(&(is_val)) &&
+            (!ins0.is_none()) &&
+            (xa_air_inst_op(ins0).to_string() == "l.fix.word") &&
+            pairp(xa_air_inst_args(ins0)) &&
+            al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins0))), sym("var"))) { xa_air_v_op_arg1(head(xa_air_inst_args(ins0))) } else { (if al_truthy(&(is_val)) { None } else { v0 }) });
         let ins1 = (if v1.is_none() { None } else { def_m.get(v1) });
         if ins1.is_none() {
             None

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 213 fns, 0 structs | 24 effectful]
+% [Alien pure view (erlang) | 202 fns, 0 structs | 22 effectful]
 -module(alien_mod).
--export([xa_obj_parse_ver_parts/5, xa_obj_parse_ver/1, xa_obj_export_fn_names/2, xa_obj_export_c_syms/2, xa_obj_cb_fn_names/2, xa_air_prep_cmod_mt/7, xa_air_prep_cmod_mt_stash/8, xa_obj_rt_extra_roots/3, xa_obj_rt_extra_roots_opts/4, xa_obj_rt_roots_for/4, xa_obj_allowed_exts/1, xa_obj_allowed_exts_td/2, xa_obj_str_set_loop/2, xa_obj_extern_c_syms/2, xa_obj_check_exts/2, xa_obj_check_extern_collisions/2, xa_obj_x64_check_dup_labels/3, xa_obj_a64_check_dup_labels/3, xa_obj_pair_key_set/2, xa_obj_a64_label_set/2, xa_obj_init_rt_roots_for/2, xa_obj_init_rt_roots/1, xa_obj_resolve_fn_lbl/2, xa_obj_pick_entry_lbl/1, xa_obj_x64_compile_fns_td/7, xa_obj_x64_compile_fns_td_ir/8, xa_obj_x64_compile_rt_td/6, xa_obj_x64_compile_fns/5, xa_obj_flatten_irs_rev/2, xa_obj_x64_emit_tramps_td/5, xa_obj_x64_emit_tramps/4, xa_obj_x64_pro_r15/2, xa_obj_x64_epi_r15/1, xa_obj_x64_init_program_ir_for/4, xa_obj_x64_init_program_ir_opts/3, xa_obj_x64_init_program_ir/2, xa_obj_x64_collect_defs/2, xa_obj_x64_collect_exts/4, xa_obj_a64_compile_fns/6, xa_obj_a64_compile_fns_nhr/8, xa_obj_a64_emit_tramps_indexed_loop/9, xa_obj_a64_emit_tramps_indexed/8, xa_obj_a64_emit_tramps_opts/6, xa_obj_a64_emit_tramps/5, xa_obj_a64_has_fn_p/2, xa_obj_a64_apple_pthread_swap/2, xa_obj_x64_android_pthread_swap/2, xa_obj_a64_darwin_main_roots/3, xa_obj_a64_strip_clone_loop/2, xa_obj_a64_rt_tramps_shaken/8, xa_obj_a64_rt_tramps_opts/5, xa_obj_a64_rt_tramps/2, xa_obj_norm_cb_params_loop/2, xa_obj_norm_cbs_for_x64_loop/2, xa_obj_sa_anchor_p/3, xa_obj_ir_insert_after/4, xa_obj_x64_standalone_cb_enter_ir/1, xa_obj_x64_sa_anchor_data/0, xa_obj_a64_sa_anchor_data/0, xa_obj_x64_sa_anchor_main/2, xa_obj_a64_sa_anchor_main/1, xa_obj_finish_x64/12, xa_obj_a64_jit_roots/2, xa_obj_a64_irs_label_set/2, xa_obj_a64_jit_syms/5, xa_obj_a64_build_ir/13, xa_obj_a64_build_bundle/7, xa_obj_finish_a64/14, xa_obj_last_slash_loop/3, xa_obj_path_basename/1, xa_obj_strip_trail_us/1, xa_obj_sanitize_modname_loop/4, xa_obj_path_comps_loop/4, xa_obj_drop_common/2, xa_obj_dotdot_loop/2, xa_obj_join_comps/2, xa_obj_abs_path_p/1, xa_obj_norm_dots_loop/2, xa_obj_abs_comps/2, xa_obj_modmap_hdr_ref/3, xa_obj_safe_cwd/0, xa_obj_modname_ok_p/1, xa_obj_modmap_name/2, xa_compile_air_obj_opts/15, xa_obj_prep_lmod/12, xa_obj_prep_lmod_fpc/13, xa_obj_wasm_no_simd_p/1, xa_obj_wasm_compact_p/1, xa_obj_add_fn_attr_mod/2, xa_obj_add_fn_attr_fns/3, xa_obj_no_loop_vec_mod/1, xa_obj_no_loop_vec_fns/2, xa_obj_wasm_nosimd_check_cli/0, xa_obj_finish_isa/9, xa_compile_air_obj_opts_stash/16, xa_compile_air_obj_opts_ir/17, xa_compile_air_obj_opts_ir_fpc/18, xa_compile_air_obj/13, xa_obj_cli_after_dd/1, xa_cli_verify_ir_p/0, xa_obj_split_lines_loop/5, xa_obj_read_forms_loop/2, xa_obj_cli_parse/2, xa_obj_cli_parse_get/2, xa_obj_cli_wasm_pages/2, xa_obj_cli_wasm_stack_kib/2, xa_obj_cli_wasm_opt/3, xa_obj_main_nursery_bytes/1, xa_obj_main_nursery_bytes_td/2, xa_compile_air_obj_cli/0, xa_tgt_with_tc_r15/1, xa_tgt_with_win64_leaf_tier2/1, xa_obj_cli_hosted_defaults/0, xa_compile_air_obj_cli_opts/1, xa_umac_std_def_names/2, xa_umac_scratch_roots/3, xa_umac_scratch_shake/3, xa_mpm_reject/1, xa_mpm_head/1, xa_mpm_split_body/3, xa_mpm_macro_names/2, xa_mpm_chk_export_syms/2, xa_mpm_chk_headers/2, xa_mpm_export_set/2, xa_mpm_put_syms/2, xa_mpm_def_names/2, xa_mpm_chk_exports_kept/3, xa_mpm_chk_no_decls/1, xa_mpm_body_prep/1, xa_mpm_body_post/2, xa_mpm_flat_prep/1, xa_mpm_flat_post/2, xa_mpm_sym_set_loop/2, xa_mpm_chk_wave_syms_loop/2, xa_mpm_run_waves/3, xa_mpm_flatten/1, xa_mpm_mg_span/1, xa_mpm_digits_end/3, xa_mpm_canon_loop/4, xa_mpm_tokens_eq/2, xa_mpm_alpha_eq/2, xa_mpm_unwrap/2, xa_mpm_chk_mod_shape/2, xa_mpm_chk_deps/1, xa_mpm_butlast/2, xa_mpm_last/1, xa_expand_module_private_macros_source/1]).
+-export([xa_obj_parse_ver_parts/5, xa_obj_parse_ver/1, xa_obj_export_fn_names/2, xa_obj_export_c_syms/2, xa_obj_cb_fn_names/2, xa_air_prep_cmod_mt/7, xa_air_prep_cmod_mt_stash/8, xa_obj_rt_extra_roots/3, xa_obj_rt_extra_roots_opts/4, xa_obj_rt_roots_for/4, xa_obj_allowed_exts/1, xa_obj_allowed_exts_td/2, xa_obj_str_set_loop/2, xa_obj_extern_c_syms/2, xa_obj_check_exts/2, xa_obj_check_extern_collisions/2, xa_obj_x64_check_dup_labels/3, xa_obj_a64_check_dup_labels/3, xa_obj_pair_key_set/2, xa_obj_a64_label_set/2, xa_obj_init_rt_roots_for/2, xa_obj_init_rt_roots/1, xa_obj_resolve_fn_lbl/2, xa_obj_pick_entry_lbl/1, xa_obj_x64_compile_fns_td/7, xa_obj_x64_compile_fns_td_ir/8, xa_obj_x64_compile_rt_td/6, xa_obj_flatten_irs_rev/2, xa_obj_x64_pro_r15/2, xa_obj_x64_epi_r15/1, xa_obj_x64_init_program_ir_for/4, xa_obj_x64_init_program_ir_opts/3, xa_obj_x64_collect_defs/2, xa_obj_x64_collect_exts/4, xa_obj_a64_compile_fns/6, xa_obj_a64_compile_fns_nhr/8, xa_obj_a64_emit_tramps_indexed_loop/9, xa_obj_a64_emit_tramps_indexed/8, xa_obj_a64_has_fn_p/2, xa_obj_a64_apple_pthread_swap/2, xa_obj_x64_android_pthread_swap/2, xa_obj_a64_darwin_main_roots/3, xa_obj_a64_strip_clone_loop/2, xa_obj_a64_rt_tramps_shaken/8, xa_obj_a64_rt_tramps_opts/5, xa_obj_a64_rt_tramps/2, xa_obj_norm_cb_params_loop/2, xa_obj_norm_cbs_for_x64_loop/2, xa_obj_sa_anchor_p/3, xa_obj_ir_insert_after/4, xa_obj_x64_standalone_cb_enter_ir/1, xa_obj_x64_sa_anchor_data/0, xa_obj_a64_sa_anchor_data/0, xa_obj_x64_sa_anchor_main/2, xa_obj_a64_sa_anchor_main/1, xa_obj_finish_x64/12, xa_obj_a64_jit_roots/2, xa_obj_a64_irs_label_set/2, xa_obj_a64_jit_syms/5, xa_obj_a64_build_ir/13, xa_obj_a64_build_bundle/7, xa_obj_finish_a64/14, xa_obj_last_slash_loop/3, xa_obj_path_basename/1, xa_obj_strip_trail_us/1, xa_obj_sanitize_modname_loop/4, xa_obj_path_comps_loop/4, xa_obj_drop_common/2, xa_obj_dotdot_loop/2, xa_obj_join_comps/2, xa_obj_abs_path_p/1, xa_obj_norm_dots_loop/2, xa_obj_abs_comps/2, xa_obj_modmap_hdr_ref/3, xa_obj_safe_cwd/0, xa_obj_modname_ok_p/1, xa_obj_modmap_name/2, xa_compile_air_obj_opts/15, xa_obj_prep_lmod_fpc/13, xa_obj_wasm_no_simd_p/1, xa_obj_wasm_compact_p/1, xa_obj_add_fn_attr_mod/2, xa_obj_add_fn_attr_fns/3, xa_obj_no_loop_vec_mod/1, xa_obj_no_loop_vec_fns/2, xa_obj_finish_isa/9, xa_compile_air_obj_opts_stash/16, xa_compile_air_obj_opts_ir/17, xa_compile_air_obj_opts_ir_fpc/18, xa_compile_air_obj/13, xa_obj_cli_after_dd/1, xa_cli_verify_ir_p/0, xa_obj_split_lines_loop/5, xa_obj_read_forms_loop/2, xa_obj_cli_parse/2, xa_obj_cli_wasm_pages/2, xa_obj_cli_wasm_stack_kib/2, xa_obj_cli_wasm_opt/3, xa_obj_main_nursery_bytes/1, xa_obj_main_nursery_bytes_td/2, xa_compile_air_obj_cli/0, xa_tgt_with_tc_r15/1, xa_tgt_with_win64_leaf_tier2/1, xa_obj_cli_hosted_defaults/0, xa_compile_air_obj_cli_opts/1, xa_umac_std_def_names/2, xa_umac_scratch_roots/3, xa_umac_scratch_shake/3, xa_mpm_reject/1, xa_mpm_head/1, xa_mpm_split_body/3, xa_mpm_macro_names/2, xa_mpm_chk_export_syms/2, xa_mpm_chk_headers/2, xa_mpm_export_set/2, xa_mpm_put_syms/2, xa_mpm_def_names/2, xa_mpm_chk_exports_kept/3, xa_mpm_chk_no_decls/1, xa_mpm_body_prep/1, xa_mpm_body_post/2, xa_mpm_flat_prep/1, xa_mpm_flat_post/2, xa_mpm_sym_set_loop/2, xa_mpm_chk_wave_syms_loop/2, xa_mpm_run_waves/3, xa_mpm_flatten/1, xa_mpm_mg_span/1, xa_mpm_digits_end/3, xa_mpm_canon_loop/4, xa_mpm_tokens_eq/2, xa_mpm_alpha_eq/2, xa_mpm_unwrap/2, xa_mpm_chk_mod_shape/2, xa_mpm_chk_deps/1, xa_mpm_butlast/2, xa_mpm_last/1, xa_expand_module_private_macros_source/1]).
 
 %% Parse a dotted major.minor[.patch] Apple version string into packed Mach-O LC_BUILD_VERSION u32 (0 if nil/empty).
 xa_obj_parse_ver_parts(S, I, N, Cur, Parts) ->
@@ -584,31 +584,12 @@ xa_obj_x64_compile_rt_td(Funcs, FnLblMap, DataMap, Cmod, RaTgt, Td) ->
         nil
     ).
 
-%% Compile a list of AIR-L functions to x86-64 peepholed IR lists, threading cmod.
-xa_obj_x64_compile_fns(Funcs, FnLblMap, DataMap, Cmod, Acc) ->
-    xa_obj_x64_compile_fns_td(Funcs, FnLblMap, DataMap, Cmod, xa_air_ra_target_x64(), nil, Acc).
-
 %% Flatten a list of IR instruction lists into one forward IR list tail-recursively.
 xa_obj_flatten_irs_rev(Irs, Acc) ->
     case (Irs =:= nil orelse Irs =:= []) of
         true -> lists:reverse(Acc);
         false -> xa_obj_flatten_irs_rev(al_cdr(Irs), xa_rev_prepend(al_car(Irs), Acc))
     end.
-
-%% Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map and target td.
-xa_obj_x64_emit_tramps_td(Exps, LibPfx, Td, FnLblMap, Acc) ->
-    case (Exps =:= nil orelse Exps =:= []) of
-        true -> xa_obj_flatten_irs_rev(lists:reverse(Acc), nil);
-        false ->
-            D = al_car(Exps),
-            Flbl = xa_obj_resolve_fn_lbl(xa_ffi_exp_alien_fn(D), FnLblMap),
-            Tir = xa_be_x64_emit_export_c_tramp_lbl_td(D, LibPfx, Flbl, Td),
-            xa_obj_x64_emit_tramps_td(al_cdr(Exps), LibPfx, Td, FnLblMap, al_cons(Tir, Acc))
-    end.
-
-%% Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-xa_obj_x64_emit_tramps(Exps, LibPfx, FnLblMap, Acc) ->
-    xa_obj_x64_emit_tramps_td(Exps, LibPfx, nil, FnLblMap, Acc).
 
 %% Emit a GC-scannable 2-root prologue for tc-r15 mode (pushing tagged nil in slot -32 to preserve -40-slot*8 offsets).
 %% A frame needing more GC slots than the walkers scan fails the compile (`xa-frame-slots-check`).
@@ -670,10 +651,6 @@ xa_obj_x64_init_program_ir_for(Qmod0, Rquos, TopFn, TcR15P) ->
 xa_obj_x64_init_program_ir_opts(Cmod, TopFn, TcR15P) ->
     Qmod0 = xa_cmod_upd(Cmod, ':code', nil, ':cold', nil),
     xa_obj_x64_init_program_ir_for(Qmod0, lists:reverse(xa_cmod_xcmquos(Qmod0)), TopFn, TcR15P).
-
-%% Emit x86-64 xa_init_program IR list for relocatable object builds, returning (cmod . ir-list).
-xa_obj_x64_init_program_ir(Cmod, TopFn) ->
-    xa_obj_x64_init_program_ir_opts(Cmod, TopFn, nil).
 
 %% Index all defined labels in normalized x86-64 IR into a map.
 xa_obj_x64_collect_defs(Insts, M) ->
@@ -793,24 +770,6 @@ xa_obj_a64_emit_tramps_indexed(Exps, LibPfx, TgtDesc, FnLblMap, LibP, Idx, LseP,
         (is_list(Exps) andalso Exps =/= []),
         Acc
     ).
-
-%% Preserve the general entry at call sites without matched AIR and MIR bodies.
-xa_obj_a64_emit_tramps_opts(Exps, LibPfx, TgtDesc, FnLblMap, LibP, Acc) ->
-    xa_obj_a64_emit_tramps_indexed(
-        Exps,
-        LibPfx,
-        TgtDesc,
-        FnLblMap,
-        LibP,
-        nil,
-        ((not (TgtDesc =:= nil orelse TgtDesc =:= [])) andalso
-            ((xa_tgt_os(TgtDesc) =:= "darwin") orelse (xa_tgt_os(TgtDesc) =:= "ios-sim"))),
-        Acc
-    ).
-
-%% Emit AArch64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-xa_obj_a64_emit_tramps(Exps, LibPfx, TgtDesc, FnLblMap, Acc) ->
-    xa_obj_a64_emit_tramps_opts(Exps, LibPfx, TgtDesc, FnLblMap, true, Acc).
 
 %% Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
 %% placeholder that the runtime shaker kept because rt_pal_thread_spawn_tc is reachable).
@@ -1123,14 +1082,6 @@ xa_obj_a64_irs_rt_refs(Irs, Seen, Acc) ->
             xa_obj_a64_irs_rt_refs(al_cdr(Irs), al_car(R), al_cdr(R))
     end.
 
-%% Collect external runtime references from user and runtime modules for conditional x86-64 leaf emission.
-% local
-xa_obj_x64_rt_refs(Lmod, RtMod) ->
-    xa_air_rt_shake_scan_mod_fns(
-        xa_air_mod_funcs(RtMod),
-        xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(Lmod), nil)
-    ).
-
 %% Accumulate `(all-val-p . ffi-flt-p)` flags from one FFI type descriptor `ty`.
 % local
 xa_obj_ffi_ty_step(Ty, St) ->
@@ -1403,39 +1354,6 @@ xa_obj_x64_compact_stubs_live(Alts, RtFns, RefM, Seen, Acc) ->
                 false -> Seen
             end,
             xa_obj_x64_compact_stubs_live(al_cdr(Alts), RtFns, RefM, Seen1, Next)
-    end.
-
-%% Emit 1-instruction AArch64 branch stubs only for referenced, deduplicated compact alternatives present in `rt-fns`.
-% local
-xa_obj_a64_compact_stubs_live(Alts, RtFns, RefM, Seen, Acc) ->
-    case (Alts =:= nil orelse Alts =:= []) of
-        true -> Acc;
-        false ->
-            Edge = al_car(Alts),
-            Orig = al_car(Edge),
-            Alt = al_cdr(Edge),
-            EmitP = case (not al_truthy(xa_sb_has_p(Orig, Seen))) of
-                true ->
-                    case al_truthy(xa_sb_has_p(Orig, RefM)) of
-                        true ->
-                            case al_truthy(xa_obj_a64_has_fn_p(RtFns, Alt)) of
-                                true ->
-                                    (not al_truthy(xa_obj_a64_has_fn_p(RtFns, Orig)));
-                                false -> nil
-                            end;
-                        false -> nil
-                    end;
-                false -> nil
-            end,
-            Next = case al_truthy(EmitP) of
-                true -> [[lbl, Orig] | al_cons([b, Alt], Acc)];
-                false -> Acc
-            end,
-            Seen1 = case al_truthy(EmitP) of
-                true -> xa_sb_put(Orig, true, Seen);
-                false -> Seen
-            end,
-            xa_obj_a64_compact_stubs_live(al_cdr(Alts), RtFns, RefM, Seen1, Next)
     end.
 
 %% True when any `(impl ...)` arm in `arms` names `"static"` (differs between static ELF and Linux .o).
@@ -3400,26 +3318,6 @@ xa_compile_air_obj_opts(Forms, TgtDesc, OutObjPath, LibP, LibPfx, HdrPath, Modma
         nil
     ).
 
-%% Frontend, AIR-H lowering, and AIR-L optimization stage for object builds; returns only the minimized payload
-%% `(cmod0p lmod top-fn fn-lbl-map data-map exps exts)` so `forms` and `hmod` die before target codegen.
-% !caps: (!io !fs-ro !try !jit)
-xa_obj_prep_lmod(Forms, Td, LibP, Pfx, Minos, Sdk, CapsStr, Shk, O2, Contracts, TcMode, AllowStash) ->
-    xa_obj_prep_lmod_fpc(
-        Forms,
-        Td,
-        LibP,
-        Pfx,
-        Minos,
-        Sdk,
-        CapsStr,
-        Shk,
-        O2,
-        Contracts,
-        TcMode,
-        AllowStash,
-        nil
-    ).
-
 %% Collect `xa-air-par-lower-chunk` results into `(funcs . data)`, propagating the first worker error in LPT bucket order if any.
 % local
 % -spec xa_obj_collect_lower_res(any(), integer(), integer(), any(), any()) -> any().
@@ -3826,20 +3724,6 @@ xa_obj_no_loop_vec_fns(Fns, Acc) ->
                 ), Acc)
             )
     end.
-
-%% Test hook (`--call xa-obj-wasm-nosimd-check-cli -- IN.air`): compile every function of the AIR-L module in IN.air
-%% with the wasm32 backend under --wasm-no-simd, so an explicit SIMD op or a v128 value must fail closed.
-% !caps: (!io !fs-ro)
-xa_obj_wasm_nosimd_check_cli() ->
-    Pr = xa_air_parse_mod(al_car(xa_std_parse_lisp(read_file(al_car(xa_obj_cli_after_dd(sys_argv())))))),
-    M = case al_truthy(xa_air_err_p(Pr)) of
-        true -> error(al_cdr(Pr));
-        false -> al_cdr(Pr)
-    end,
-    Mc = al_put(al_put(al_put(#{}, "nogc", #{}), "fns", #{}), "wo", al_put(#{}, "no-simd", true)),
-    xa_be_wasm_compile_fns(xa_air_mod_funcs(M), nil, nil, true, Mc, nil),
-    print("wasm32 --wasm-no-simd: compiled without SIMD"),
-    0.
 
 %% Dispatch object backend emission by ISA in tail position so `prep` drops before serialization completes.
 % !caps: (!fs-ro !exec !try)
@@ -4267,10 +4151,6 @@ xa_obj_cli_parse(Av, Opts) ->
                 end
             end
     end.
-
-%% Return the value of option `k` parsed by `xa-obj-cli-parse` over argv list `av`.
-xa_obj_cli_parse_get(Av, K) ->
-    maps:get(K, xa_obj_cli_parse(Av, nil), nil).
 
 %% Parse a plain decimal wasm32 page count in 1..65536, failing closed on any non-digit or out-of-range value.
 xa_obj_cli_wasm_pages(Raw, Flag) ->

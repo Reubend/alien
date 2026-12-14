@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 165 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -632,32 +632,6 @@ func xaBeX64PeepholeSvEx(irList any, fr any, hasJtblP any, hasFpGetP any, cmodIn
 		p4n := xaBeX64DropNoopTmpsave(p4x, fr, safeSlotMin, hasFpGetP)
 		return xaBeX64DeadSlotStores(p4n, fr, safeSlotMin, hasFpGetP)
 	}
-}
-
-// Backwards-compatible 9-argument peephole entry point (`mv-ret-p` inferred from TC ops only).
-func xaBeX64PeepholeSv(irList any, fr any, hasJtblP any, hasFpGetP any, cmodIn any, cmodOut any, coldFirst any, callArityM any, svM any) any {
-	return xaBeX64PeepholeSvEx(
-		irList,
-		fr,
-		hasJtblP,
-		hasFpGetP,
-		cmodIn,
-		cmodOut,
-		coldFirst,
-		callArityM,
-		svM,
-		nil,
-	)
-}
-
-// Backwards-compatible 8-argument peephole entry point without module-wide `sv-m`.
-func xaBeX64PeepholeEx(irList any, fr any, hasJtblP any, hasFpGetP any, cmodIn any, cmodOut any, coldFirst any, callArityM any) any {
-	return xaBeX64PeepholeSv(irList, fr, hasJtblP, hasFpGetP, cmodIn, cmodOut, coldFirst, callArityM, nil)
-}
-
-// Run the x86 peephole with label and frame-slot facts gathered for this function.
-func xaBeX64Peephole(irList any, fr any, hasJtblP any, hasFpGetP any) any {
-	return xaBeX64PeepholeEx(irList, fr, hasJtblP, hasFpGetP, nil, nil, nil, nil)
 }
 
 // Check whether any instruction in `ir` addresses `[rbp + disp]` with `disp < limit` (O(1) jump-table dispatch).
@@ -1449,11 +1423,6 @@ func xaBeX64RemapCalleeSavedEx(ir0 any, fr any, cloSelfVids any, hasFpGetP any, 
 			}
 		}
 	}
-}
-
-// Backwards-compatible 5-argument callee-saved remapper entry point (`mv-ret-p` inferred from TC ops only).
-func xaBeX64RemapCalleeSaved(ir any, fr any, cloSelfVids any, hasFpGetP any, callArityM any) any {
-	return xaBeX64RemapCalleeSavedEx(ir, fr, cloSelfVids, hasFpGetP, callArityM, nil)
 }
 
 // Return `(cons rmask wmask)` of GPRs read/written by a pure/load/cmp instruction allowed in shrink-wrap hoisted
@@ -3092,109 +3061,6 @@ func xaBeX64SwFallback(ir any, prePro any, pro any, rest any, fr any, spillM any
 	}
 }
 
-// Rotation pin: `(t t t t t)` for header-loaded slot kept, exit-only store sunk, and `mov`/`lea rbp` escapes fail closed.
-func xaBeX64LrSelftest() any {
-	a := []any{
-		[]any{18, 5},
-		[]any{1, 5, 4},
-		[]any{20, 0},
-		[]any{12, 4, 32},
-		[]any{3, 5, -24, 7},
-		[]any{4, 6, 10},
-		[]any{4, 0, 0},
-		[]any{0, 1},
-		[]any{2, 2, 5, -24},
-		[]any{11, 2, 1},
-		[]any{3, 5, -24, 2},
-		[]any{22, 2, 6},
-		[]any{5, "ge", 2},
-		[]any{11, 0, 1},
-		[]any{7, 1},
-		[]any{0, 2},
-		[]any{1, 4, 5},
-		[]any{19, 5},
-		[]any{21},
-	}
-	b := []any{
-		[]any{18, 5},
-		[]any{1, 5, 4},
-		[]any{20, 0},
-		[]any{12, 4, 32},
-		[]any{4, 6, 10},
-		[]any{4, 0, 0},
-		[]any{0, 1},
-		[]any{1, 2, 7},
-		[]any{11, 2, 1},
-		[]any{3, 5, -24, 2},
-		[]any{22, 2, 6},
-		[]any{5, "ge", 2},
-		[]any{11, 0, 1},
-		[]any{11, 7, 1},
-		[]any{7, 1},
-		[]any{0, 2},
-		[]any{2, 0, 5, -24},
-		[]any{1, 4, 5},
-		[]any{19, 5},
-		[]any{21},
-	}
-	c := []any{
-		[]any{18, 5},
-		[]any{1, 5, 4},
-		[]any{20, 0},
-		[]any{12, 4, 32},
-		[]any{1, 10, 5},
-		[]any{4, 6, 10},
-		[]any{4, 0, 0},
-		[]any{0, 1},
-		[]any{3, 5, -24, 7},
-		[]any{22, 7, 6},
-		[]any{5, "ge", 2},
-		[]any{2, 8, 10, -24},
-		[]any{23, 0, 8},
-		[]any{11, 7, 1},
-		[]any{7, 1},
-		[]any{0, 2},
-		[]any{1, 4, 5},
-		[]any{19, 5},
-		[]any{21},
-	}
-	d := []any{
-		[]any{18, 5},
-		[]any{1, 5, 4},
-		[]any{20, 0},
-		[]any{12, 4, 32},
-		[]any{14, 10, 5, -8},
-		[]any{4, 6, 10},
-		[]any{4, 0, 0},
-		[]any{0, 1},
-		[]any{3, 5, -24, 7},
-		[]any{22, 7, 6},
-		[]any{5, "ge", 2},
-		[]any{2, 8, 10, -16},
-		[]any{23, 0, 8},
-		[]any{11, 7, 1},
-		[]any{7, 1},
-		[]any{0, 2},
-		[]any{1, 4, 5},
-		[]any{19, 5},
-		[]any{21},
-	}
-	ra := xaBeX64LivenessOptR3(a, xaBeX64CollectRefLbls(a, map[any]any{}), nil, nil, -1000000000, nil)
-	rb := xaBeX64LivenessOptR3(b, xaBeX64CollectRefLbls(b, map[any]any{}), nil, nil, -1000000000, nil)
-	rc := xaBeX64LivenessOptR3(c, xaBeX64CollectRefLbls(c, map[any]any{}), nil, nil, -1000000000, nil)
-	rd := xaBeX64LivenessOptR3(d, xaBeX64CollectRefLbls(d, map[any]any{}), nil, nil, -1000000000, nil)
-	return []any{
-		(member([]any{0, ".Llrx_1"}, ra) == nil),
-		(!(member(
-			[]any{5, "l", ".Llrb_1"},
-			member([]any{3, 5, -24, 2}, alTail(member([]any{3, 5, -24, 2}, ra))),
-		) == nil)),
-		alEqual(alHead(alTail(member([]any{0, ".Llrx_1"}, rb))), []any{3, 5, -24, 2}),
-		(member([]any{0, ".Llrx_1"}, rc) == nil),
-		(member([]any{0, ".Llrx_1"}, rd) == nil),
-	}
-}
-
 // Early-exit prologue shrink-wrapping with optional single-value 1-call fast-return mini-frame outlining: hoist
 // straight-line pure entry checks and direct or 1-hop split early-exit branches above `push rbp`, outlining eligible
 // single-value 1-call fast-return continuations with a minimal zero-callee-save counted GC frame.
@@ -3275,11 +3141,6 @@ func xaBeX64ShrinkWrapEx(ir any, airLFn any, fr any, fnLbl any, noguardP any, sv
 		airLFn,
 		fr,
 	)
-}
-
-// Backwards-compatible 5-argument entry point for early-exit prologue shrink-wrapping.
-func xaBeX64ShrinkWrap(ir any, fr any, fnLbl any, noguardP any, cmod any) any {
-	return xaBeX64ShrinkWrapEx(ir, nil, fr, fnLbl, noguardP, nil, nil, cmod)
 }
 
 // Collect the label set of the maximal trailing all-cold suffix of `ord` (non-entry `(attrs cold)` blocks only;

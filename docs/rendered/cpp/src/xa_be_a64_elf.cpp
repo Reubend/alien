@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 134 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -491,7 +491,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_a64_peep_bwd_fuse2_g2(auto ins, auto ins1, auto d_dead1, auto rest, auto flag_m, auto ft_fdead, auto op, auto op1, auto d);
 [[nodiscard]] AlVal xa_be_a64_peep_bwd_fuse2_g3(auto ins, auto ins1, auto d_dead1, auto op, auto op1, auto d);
 [[nodiscard]] AlVal xa_be_a64_par_merge_packed_parts(auto code_chunks, auto data_forms, auto bss_size, auto jit_note_p, auto rt_bss_size, auto rt_bss_labels);
-[[nodiscard]] AlVal xa_be_a64_emit_raw_elf_nfs(auto nfs);
 
 /// Read a block's 29-bit live-in mask from either a dense `i64-vec` or sparse map (`0` when unset/oob).
 // local
@@ -532,49 +531,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       return (m0 | (int64_t{536346624} | al_if(al_is_pair(v), [&]() { return al_head(v); }, [&]() { return v; })));
     } else {
       return int64_t{536870911};
-    }
-  }
-}
-
-/// Perform one backward sweep over `rev-blks` updating `lin-m`, returning `(changed-p . lin-m)`.
-[[nodiscard]] AlVal xa_be_a64_peep_live_sweep(auto rev_blks, auto lbl_m, auto lin_m, auto trap_live, auto call_use_m, auto changed) {
-  if (al_is_null(rev_blks)) {
-    return al_cons(changed, lin_m);
-  } else {
-    const auto blk = al_head(rev_blks);
-    const auto bid = al_nth(int64_t{0}, blk);
-    const auto bu = al_nth(int64_t{2}, blk);
-    const auto bd = al_nth(int64_t{3}, blk);
-    const auto lout = xa_be_a64_peep_blk_live_out(
-      al_nth(int64_t{4}, blk),
-      al_nth(int64_t{5}, blk),
-      al_nth(int64_t{6}, blk),
-      al_fx_add(bid, int64_t{1}),
-      lbl_m,
-      lin_m,
-      trap_live,
-      call_use_m
-    );
-    const auto nlin = ((lout & (int64_t{536870911} ^ bd)) | bu);
-    const auto old = al_get(lin_m, bid);
-    if ((!al_is_null(old)) && (old == nlin)) {
-      return xa_be_a64_peep_live_sweep(
-        al_tail(rev_blks),
-        lbl_m,
-        lin_m,
-        trap_live,
-        call_use_m,
-        changed
-      );
-    } else {
-      return xa_be_a64_peep_live_sweep(
-        al_tail(rev_blks),
-        lbl_m,
-        al_put(lin_m, bid, nlin),
-        trap_live,
-        call_use_m,
-        true
-      );
     }
   }
 }
@@ -2745,11 +2701,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Legacy wrapper for `xa-be-a64-peep-dce-retarget-ex` (`raw-mv-p = nil`).
-[[nodiscard]] AlVal xa_be_a64_peep_dce_retarget(auto ir, auto flag_m, auto call_use_m) {
-  return xa_be_a64_peep_dce_retarget_ex(ir, flag_m, call_use_m, nullptr);
-}
-
 /// Fast pre-scan for `[x28+224]` MV-marker CFG pass: returns `(cons has-clr-p x28-escaped-p)`.
 [[nodiscard]] AlVal xa_be_a64_mv_prescan(auto xs, auto has_clr) {
   if (al_is_null(xs)) {
@@ -2936,65 +2887,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Step forward `mvclr` boolean across one block's forward instructions, returning `(cons mvclr-out new-fwd-insns)`.
-[[nodiscard]] AlVal xa_be_a64_mv_fwd_blk(auto insns, auto mv, auto sv_m, auto rewrite_p, auto acc) {
-  if (al_is_null(insns)) {
-    return al_cons(mv, al_if(al_truthy(rewrite_p), [&]() { return al_reverse(acc); }, [&]() { return nullptr; }));
-  } else {
-    const auto ins = al_head(insns);
-    const auto op = al_head(ins);
-    if (al_eq(op, al_sym("str-x")) &&
-      al_equal(al_nth(int64_t{1}, ins), int64_t{31}) &&
-      al_equal(al_nth(int64_t{2}, ins), int64_t{28}) &&
-      al_equal(al_nth(int64_t{3}, ins), int64_t{224})) {
-      if (al_truthy(rewrite_p) && al_truthy(mv)) {
-        return xa_be_a64_mv_fwd_blk(al_tail(insns), true, sv_m, rewrite_p, acc);
-      } else {
-        return xa_be_a64_mv_fwd_blk(
-          al_tail(insns),
-          true,
-          sv_m,
-          rewrite_p,
-          al_if(al_truthy(rewrite_p), [&]() { return al_cons(ins, acc); }, [&]() { return acc; })
-        );
-      }
-    } else if (al_eq(op, al_sym("bl"))) {
-      const auto tgt = al_nth(int64_t{1}, ins);
-      const auto mv1 = al_or(
-        xa_be_a64_peep_rt_sv_p(tgt),
-        [&]() -> AlVal {
-          return ((!al_is_null(sv_m)) && (!(al_eq(sv_m, true))) && al_has(sv_m, tgt));
-        }
-      );
-      return xa_be_a64_mv_fwd_blk(
-        al_tail(insns),
-        mv1,
-        sv_m,
-        rewrite_p,
-        al_if(al_truthy(rewrite_p), [&]() { return al_cons(ins, acc); }, [&]() { return acc; })
-      );
-    } else if (al_eq(op, al_sym("blr")) ||
-      al_eq(op, al_sym("svc")) ||
-      al_truthy(xa_be_a64_mv_nonfp_store_p(ins))) {
-      return xa_be_a64_mv_fwd_blk(
-        al_tail(insns),
-        nullptr,
-        sv_m,
-        rewrite_p,
-        al_if(al_truthy(rewrite_p), [&]() { return al_cons(ins, acc); }, [&]() { return acc; })
-      );
-    } else {
-      return xa_be_a64_mv_fwd_blk(
-        al_tail(insns),
-        mv,
-        sv_m,
-        rewrite_p,
-        al_if(al_truthy(rewrite_p), [&]() { return al_cons(ins, acc); }, [&]() { return acc; })
-      );
-    }
-  }
-}
-
 /// Check whether any leading `(lbl ...)` of `fwd` is marked in `bad-m`.
 [[nodiscard]] AlVal xa_be_a64_mv_leading_bad_p(auto fwd, auto bad_m) {
   if (al_is_null(fwd) || (!(al_eq(al_head(al_head(fwd)), al_sym("lbl"))))) {
@@ -3003,57 +2895,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return true;
   } else {
     return xa_be_a64_mv_leading_bad_p(al_tail(fwd), bad_m);
-  }
-}
-
-/// Build predecessor list map `bid -> (list pred-bid ...)` and conservative `no-opt-in` set for forward `mvclr` meet.
-[[nodiscard]] AlVal xa_be_a64_mv_build_preds(auto blks, auto lbl_m, auto bad_m, auto preds_m, auto bad_bids) {
-  if (al_is_null(blks)) {
-    return al_cons(preds_m, bad_bids);
-  } else {
-    const auto blk = al_head(blks);
-    const auto bid = al_nth(int64_t{0}, blk);
-    const auto fwd = al_nth(int64_t{1}, blk);
-    const auto succs = al_nth(int64_t{2}, blk);
-    const auto ft_p = al_nth(int64_t{3}, blk);
-    const auto bb0 = al_if(((bid == int64_t{0}) || al_truthy(xa_be_a64_mv_leading_bad_p(fwd, bad_m))), [&]() { return al_put(bad_bids, bid, true); }, [&]() { return bad_bids; });
-    const auto pm1 = [&]() -> AlVal {
-      if (al_truthy(ft_p)) {
-        const auto nb = al_fx_add(bid, int64_t{1});
-        return al_put(preds_m, nb, al_cons(bid, al_get(preds_m, nb)));
-      } else {
-        return preds_m;
-      }
-    }();
-    const auto pm2 = [&]() -> AlVal {
-      if (al_is_pair(succs)) {
-        const auto tbid = al_get(lbl_m, al_head(succs));
-        if (al_is_null(tbid)) {
-          return pm1;
-        } else {
-          return al_put(pm1, tbid, al_cons(bid, al_get(pm1, tbid)));
-        }
-      } else {
-        return pm1;
-      }
-    }();
-    return xa_be_a64_mv_build_preds(al_tail(blks), lbl_m, bad_m, pm2, bb0);
-  }
-}
-
-/// Compute forward block transfer summaries `(kill-p . gen-p)` for every block in `blks`.
-[[nodiscard]] AlVal xa_be_a64_mv_fwd_sum(auto blks, auto sv_m, auto acc) {
-  if (al_is_null(blks)) {
-    return al_reverse(acc);
-  } else {
-    const auto blk = al_head(blks);
-    const auto r0 = al_head(xa_be_a64_mv_fwd_blk(al_nth(int64_t{1}, blk), nullptr, sv_m, nullptr, nullptr));
-    const auto r1 = al_head(xa_be_a64_mv_fwd_blk(al_nth(int64_t{1}, blk), true, sv_m, nullptr, nullptr));
-    return xa_be_a64_mv_fwd_sum(
-      al_tail(blks),
-      sv_m,
-      al_cons(al_list(al_nth(int64_t{0}, blk), r0, r1), acc)
-    );
   }
 }
 
@@ -3141,31 +2982,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_fx_sub(iters, int64_t{1})
       );
     }
-  }
-}
-
-/// Rewrite all blocks using solved forward `mvclr` `in-m` to drop redundant `(str-x 31 28 224)`.
-[[nodiscard]] AlVal xa_be_a64_mv_fwd_rewrite(auto blks, auto in_m, auto sv_m, auto acc) {
-  if (al_is_null(blks)) {
-    return al_reverse(acc);
-  } else {
-    const auto blk = al_head(blks);
-    const auto bid = al_nth(int64_t{0}, blk);
-    const auto res = xa_be_a64_mv_fwd_blk(
-      al_nth(int64_t{1}, blk),
-      (!(al_is_null(al_get(in_m, bid)))),
-      sv_m,
-      true,
-      nullptr
-    );
-    const auto nblk = al_list(
-      bid,
-      al_tail(res),
-      al_nth(int64_t{2}, blk),
-      al_nth(int64_t{3}, blk),
-      al_nth(int64_t{4}, blk)
-    );
-    return xa_be_a64_mv_fwd_rewrite(al_tail(blks), in_m, sv_m, al_cons(nblk, acc));
   }
 }
 
@@ -3297,68 +3113,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
         return true;
       }
     }
-  }
-}
-
-/// One backward sweep updating `[x28+224]` liveness `lin-m`, returning `(cons changed-p lin-m)`.
-[[nodiscard]] AlVal xa_be_a64_mv_bwd_sweep(auto rev_blks, auto lbl_m, auto lin_m, auto sv_m, auto chg) {
-  if (al_is_null(rev_blks)) {
-    return al_cons(chg, lin_m);
-  } else {
-    const auto blk = al_head(rev_blks);
-    const auto bid = al_nth(int64_t{0}, blk);
-    const auto lout = xa_be_a64_mv_bwd_lout(blk, lbl_m, lin_m);
-    const auto nlin = al_head(xa_be_a64_mv_bwd_blk(al_reverse(al_nth(int64_t{1}, blk)), lout, sv_m, nullptr, nullptr));
-    const auto old = (!(al_is_null(al_get(lin_m, bid))));
-    if (al_eq(old, nlin)) {
-      return xa_be_a64_mv_bwd_sweep(al_tail(rev_blks), lbl_m, lin_m, sv_m, chg);
-    } else {
-      return xa_be_a64_mv_bwd_sweep(al_tail(rev_blks), lbl_m, al_put(lin_m, bid, nlin), sv_m, true);
-    }
-  }
-}
-
-/// Solve backward `[x28+224]` liveness fixpoint (at most `iters` sweeps, falling back safely to nil -> all-live).
-[[nodiscard]] AlVal xa_be_a64_mv_bwd_solve(auto rev_blks, auto lbl_m, auto lin_m, auto sv_m, auto iters) {
-  if (iters <= int64_t{0}) {
-    return nullptr;
-  } else {
-    const auto r = xa_be_a64_mv_bwd_sweep(rev_blks, lbl_m, lin_m, sv_m, nullptr);
-    if (!al_truthy(al_head(r))) {
-      return al_tail(r);
-    } else {
-      return xa_be_a64_mv_bwd_solve(rev_blks, lbl_m, al_tail(r), sv_m, al_fx_sub(iters, int64_t{1}));
-    }
-  }
-}
-
-/// Rewrite all blocks backward dropping dead `(str-x 31 28 224)` and flatten back into one forward IR list.
-[[nodiscard]] AlVal xa_be_a64_mv_bwd_emit(auto rev_blks, auto lbl_m, auto lin_m, auto sv_m, auto acc) {
-  if (al_is_null(rev_blks)) {
-    return acc;
-  } else {
-    const auto blk = al_head(rev_blks);
-    const auto lout = xa_be_a64_mv_bwd_lout(blk, lbl_m, lin_m);
-    const auto res = xa_be_a64_mv_bwd_blk(al_reverse(al_nth(int64_t{1}, blk)), lout, sv_m, true, nullptr);
-    return xa_be_a64_mv_bwd_emit(
-      al_tail(rev_blks),
-      lbl_m,
-      lin_m,
-      sv_m,
-      xa_append_fast(al_tail(res), acc)
-    );
-  }
-}
-
-/// Flatten reversed block list back to forward IR without deleting any instructions (fallback on non-convergence).
-[[nodiscard]] AlVal xa_be_a64_mv_flatten_blks(auto rev_blks, auto acc) {
-  if (al_is_null(rev_blks)) {
-    return acc;
-  } else {
-    return xa_be_a64_mv_flatten_blks(
-      al_tail(rev_blks),
-      xa_append_fast(al_nth(int64_t{1}, al_head(rev_blks)), acc)
-    );
   }
 }
 
@@ -4491,55 +4245,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto ir3 = xa_be_a64_peep_dce_retarget_ex(ir2d, flag_m2, call_use_m, raw_mv_p);
     return xa_be_a64_peep_mvclr_opt(ir3, sv_m);
   }
-}
-
-/// Run loop layout, jump-threading, label stripping, forward edge/const/tag/range peephole (with optional `sv-m`),
-/// unreachable-block stripping, global 29-bit liveness DCE/retarget/fusion/movz-sinking, and CFG `[x28+224]` MV-clear DSE.
-/// When `raw-mv-p` is true, suppresses single-GPR `ret1-m` folds and preserves `x1..x7` at every `(ret)`.
-[[nodiscard]] AlVal xa_be_a64_peephole_core_sv_ex(auto ir_list, auto safe_slot_min, auto has_jtbl_p, auto call_use_m, auto sv_m, auto raw_mv_p) {
-  return xa_be_a64_peephole_core_sv_bp(
-    ir_list,
-    safe_slot_min,
-    has_jtbl_p,
-    call_use_m,
-    sv_m,
-    raw_mv_p,
-    nullptr
-  );
-}
-
-/// Legacy wrapper for `xa-be-a64-peephole-core-sv-ex` (`raw-mv-p = nil`).
-[[nodiscard]] AlVal xa_be_a64_peephole_core_sv(auto ir_list, auto safe_slot_min, auto has_jtbl_p, auto call_use_m, auto sv_m) {
-  return xa_be_a64_peephole_core_sv_ex(
-    ir_list,
-    safe_slot_min,
-    has_jtbl_p,
-    call_use_m,
-    sv_m,
-    nullptr
-  );
-}
-
-/// Run jump-threading, label stripping, local peephole, and global 29-bit liveness DCE/retarget/fusion (without final LDP/STP pairing).
-[[nodiscard]] AlVal xa_be_a64_peephole_core(auto ir_list, auto safe_slot_min, auto has_jtbl_p, auto call_use_m) {
-  return xa_be_a64_peephole_core_sv(ir_list, safe_slot_min, has_jtbl_p, call_use_m, nullptr);
-}
-
-/// Run jump-threading, label stripping, local peephole, global 29-bit liveness DCE/retarget/fusion, and LDP/STP pairing.
-[[nodiscard]] AlVal xa_be_a64_peephole_ex(auto ir_list, auto safe_slot_min, auto has_jtbl_p) {
-  if (al_is_null(ir_list)) {
-    return ir_list;
-  } else {
-    return xa_be_a64_peep_pair_ldst(
-      xa_be_a64_peephole_core(ir_list, safe_slot_min, has_jtbl_p, nullptr),
-      nullptr
-    );
-  }
-}
-
-/// Run the O(n) local AArch64 IR peephole optimizer before assembly.
-[[nodiscard]] AlVal xa_be_a64_peephole(auto ir_list) {
-  return xa_be_a64_peephole_ex(ir_list, int64_t{-1000000000}, true);
 }
 
 /// Streaming & packed AArch64 assembler (fn-local ltbl, *-far external widening, NOP=0xd503201f)
@@ -6077,18 +5782,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   };
 }
 
-/// Link parallel-assembled AArch64 packed chunks into a static ELF64 image, optionally with the AIR JIT note.
-[[nodiscard]] AlVal xa_be_a64_par_merge_packed_opts(auto code_chunks, auto data_forms, auto bss_size, auto jit_note_p) {
-  return xa_be_a64_par_merge_packed_bss(
-    code_chunks,
-    data_forms,
-    bss_size,
-    jit_note_p,
-    int64_t{0},
-    nullptr
-  );
-}
-
 /// Split allowlisted zero-fill buffers (runtime tables and `xa_qs_cells`) out of both runtime and user data.
 // local
 [[nodiscard]] AlVal xa_be_a64_link_split_data(auto rt_data, auto user_data) {
@@ -6125,177 +5818,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_nth(int64_t{1}, sp),
     al_nth(int64_t{2}, sp)
   );
-}
-
-/// Apply the same runtime-buffer layout to ACR, leaving its extra data untouched.
-[[nodiscard]] AlVal xa_be_a64_link_acr_packed(auto code_chunks, auto rt_data, auto acr_and_user_data) {
-  return xa_be_a64_link_runtime_packed(code_chunks, rt_data, acr_and_user_data, nullptr);
-}
-
-/// Link parallel-assembled AArch64 packed code chunks, data forms, and BSS into a plain 2-PHDR static ELF64 image.
-[[nodiscard]] AlVal xa_be_a64_par_merge_packed(auto code_chunks, auto data_forms, auto bss_size) {
-  return xa_be_a64_par_merge_packed_opts(code_chunks, data_forms, bss_size, nullptr);
-}
-
-/// Single-segment compatibility wrapper (for origin/arm64-style form lists)
-/// Translate raw AArch64 mnemonic aliases (`label`, `adr`, `ldr`, `add`, etc.) to internal IR forms.
-[[nodiscard]] AlVal xa_be_a64_norm_raw_form(auto f) {
-  const auto op = al_head(f);
-  const auto xar_case_k = op;
-  if (al_equal(xar_case_k, al_sym("label"))) {
-    return al_list(al_sym("lbl"), al_nth(int64_t{1}, f));
-  } else if (al_equal(xar_case_k, al_sym("adr"))) {
-    return al_list(al_sym("adr-lbl"), al_nth(int64_t{1}, f), al_nth(int64_t{2}, f));
-  } else if (al_equal(xar_case_k, al_sym("adr-far"))) {
-    return al_list(al_sym("adr-lbl"), al_nth(int64_t{1}, f), al_nth(int64_t{2}, f));
-  } else if (al_equal(xar_case_k, al_sym("u64-address"))) {
-    return al_list(al_sym("u64-lbl"), al_nth(int64_t{1}, f), al_nth(int64_t{2}, f));
-  } else if (al_equal(xar_case_k, al_sym("cmp"))) {
-    return al_list(al_sym("cmp-r"), al_nth(int64_t{1}, f), al_nth(int64_t{2}, f));
-  } else if (al_equal(xar_case_k, al_sym("add"))) {
-    return al_list(
-      al_sym("add-r"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("adds"))) {
-    return al_list(
-      al_sym("adds-r"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("sub"))) {
-    return al_list(
-      al_sym("sub-r"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("and"))) {
-    return al_list(
-      al_sym("and-r"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("orr"))) {
-    return al_list(
-      al_sym("orr-r"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("eor"))) {
-    return al_list(
-      al_sym("eor-r"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("ldr"))) {
-    return al_list(
-      al_sym("ldr-x"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("str"))) {
-    return al_list(
-      al_sym("str-x"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("ldrb"))) {
-    return al_list(
-      al_sym("ldr-b"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("strb"))) {
-    return al_list(
-      al_sym("str-b"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_nth(int64_t{3}, f)
-    );
-  } else if (al_equal(xar_case_k, al_sym("movz"))) {
-    return al_list(al_sym("movz"), al_nth(int64_t{1}, f), al_nth(int64_t{2}, f), int64_t{0});
-  } else if (al_equal(xar_case_k, al_sym("movk"))) {
-    return al_list(
-      al_sym("movk"),
-      al_nth(int64_t{1}, f),
-      al_nth(int64_t{2}, f),
-      al_div(al_nth(int64_t{3}, f), int64_t{16})
-    );
-  } else {
-    return f;
-  }
-}
-
-/// Normalize a list of raw AArch64 assembly forms.
-[[nodiscard]] AlVal xa_be_a64_norm_raw_forms(auto fs, auto acc) {
-  if (al_is_null(fs)) {
-    return al_reverse(acc);
-  } else {
-    return xa_be_a64_norm_raw_forms(
-      al_tail(fs),
-      al_cons(xa_be_a64_norm_raw_form(al_head(fs)), acc)
-    );
-  }
-}
-
-/// Emit a minimal single-segment (RX) Linux AArch64 ELF64 binary from raw assembly forms (compatibility/tests).
-[[nodiscard]] AlVal xa_be_a64_emit_raw_elf(auto forms) {
-  return xa_be_a64_emit_raw_elf_nfs(xa_be_a64_norm_raw_forms(forms, nullptr));
-}
-
-/// Emit the single-segment raw ELF of already-normalized (internal-mnemonic) forms.
-[[nodiscard]] AlVal xa_be_a64_emit_raw_elf_nfs(auto nfs) {
-  const auto vbase = int64_t{4194304};
-  const auto code_off = int64_t{120};
-  const auto cinfo = xa_be_a64_layout_code_fixpoint(nfs, code_off, vbase);
-  const auto sz = al_nth(int64_t{0}, cinfo);
-  const auto lbls = al_nth(int64_t{1}, cinfo);
-  const auto wforms = al_nth(int64_t{2}, cinfo);
-  const auto entry = xa_be_a64_lookup_lbl("_start", lbls, true);
-  [[maybe_unused]] const auto _x_th_1 = nullptr;
-  [[maybe_unused]] const auto _x_th_2 = xa_be_a64_push_ehdr(entry, int64_t{1}, _x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = xa_be_a64_push_phdr(int64_t{5}, int64_t{0}, vbase, sz, sz, int64_t{65536}, _x_th_2);
-  [[maybe_unused]] const auto _x_th_4 = xa_be_a64_encode_loop(wforms, code_off, vbase, lbls, _x_th_3);
-  [[maybe_unused]] const auto _x_th_5 = al_reverse(_x_th_4);
-  return al_cons(sz, _x_th_5);
-}
-
-/// Test support for tests/run_air_m5a_selftest.aln: compile the privileged `(air-module ...)` form that heads `forms`
-/// (full RA, or the fast RA after a leading `(fast-ra)` form) and emit a raw ELF of the remaining raw driver forms
-/// (which define `_start`) followed by the compiled code, which skips the raw-form normalization (its
-/// `movz`/`movk` operands are already internal) and the module data records (f64 constant pools). Raises on a parse or
-/// compile error.
-[[nodiscard]] AlVal xa_be_a64_emit_air_raw_elf(auto forms) {
-  const auto fast_p = al_equal(al_head(forms), al_list(al_sym("fast-ra")));
-  const auto fs = al_if(al_truthy(fast_p), [&]() { return al_tail(forms); }, [&]() { return forms; });
-  const auto pr = xa_air_parse_mod(al_head(fs));
-  const auto cr = al_if(al_truthy(al_head(pr)), [&]() { return xa_be_a64_compile_mod_opts(al_tail(pr), AlMap{}, xa_cmod_new(), fast_p, true); }, [&]() { return xa_air_err(al_cat("parse: ", al_str(al_tail(pr)))); });
-  if (al_truthy(xa_air_err_p(cr))) {
-    throw std::runtime_error(al_str(al_cat("xa-be-a64-emit-air-raw-elf: ", al_str(al_tail(cr)))));
-  } else {
-    return xa_be_a64_emit_raw_elf_nfs(
-      xa_append_fast(
-        xa_be_a64_norm_raw_forms(al_tail(fs), nullptr),
-        xa_append_fast(
-          xa_be_a64_neon_cat_irs(al_nth(int64_t{0}, al_tail(cr)), nullptr),
-          xa_be_a64_x86data_to_a64_loop(
-            al_reverse(xa_cmod_xcmdata(al_nth(int64_t{1}, al_tail(cr)))),
-            nullptr
-          )
-        )
-      )
-    );
-  }
 }
 
 /// Count `(cons all-refs uncond-b-refs)` per label across an AArch64 IR list (including inline data label refs).

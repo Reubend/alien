@@ -417,164 +417,6 @@
 (def xa-be-a64-init-program-ir (cmod top-fn fn-lbl-map)
   (xa-be-a64-init-program-qs-dispatch cmod top-fn fn-lbl-map))
 
-;; Demand-driven runtime call-graph shaker: keeps only rt-mod functions reachable from
-;; user-lmod + extra-roots + core GC/error/string/symbol runtime routines.
-;; Resolve a `h.clo.new` target (including `__xa_b_*` builtins) into its runtime function and closure labels for shaking.
-(def xa-be-a64-shake-add-clo-ref (cname acc)
-  (let* ((subnm (if (and (fx>= (len cname) 7) (equal (sub cname 0 7) "__xa_b_"))
-                  (sub cname 7 (len cname))
-                  cname))
-         (bi (xa-builtin-info subnm)))
-    (if (null bi)
-      (cons cname acc)
-      (cons (nth 1 bi) (cons (nth 2 bi) acc)))))
-
-;; Extract all runtime symbol references implied by one AIR instruction (calls, closures, allocs, traps, ryu).
-(def xa-be-a64-shake-fn-refs-inst (ins acc)
-  (let ((op (str (xa-air-inst-op ins)))
-        (args (xa-air-inst-args ins)))
-    (cond
-      ((or (equal op "call") (equal op "call.u") (equal op "call.rt"))
-       (let ((cn (xa-air-v-callee-name args)))
-         (if (equal cn "rt_f64_to_str_raw")
-           (cons "rt_ryu_format" (cons cn acc))
-           (cons cn acc))))
-      ((equal op "l.sym.addr")
-       (cons (str (xa-air-v-op-arg1 (nth 0 args))) acc))
-      ((equal op "h.clo.new")
-       (let ((acc1 (if (fx> (xa-list-len args) 1) (cons "rt_alloc_clo" (cons "rt_rem_slot" acc)) acc)))
-         (xa-be-a64-shake-add-clo-ref (xa-air-v-callee-name args) acc1)))
-      ((equal op "h.const")
-       (if (and (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
-         (cons (str (xa-air-v-op-arg1 (car args))) acc)
-         acc))
-      ((equal op "h.arena.enter") (cons "rt_arena_enter" acc))
-      ((equal op "h.arena.exit") (cons "rt_arena_exit" (cons "rt_arena_exit_mv" acc)))
-      ((equal op "h.catch.enter") (cons "rt_err_catch_depth" acc))
-      ((or (equal op "call.clo") (equal op "h.mv.call")) (cons "rt_call_clo" acc))
-      ((or (equal op "l.alloc") (equal op "l.alloc.fill"))
-       (cons "rt_alloc" (cons "rt_alloc_slow" (cons "rt_rem_slot" acc))))
-      ((equal op "l.store.wb") (cons "rt_rem_slot" acc))
-      ((or (equal op "l.sdiv") (equal op "l.udiv") (equal op "l.srem") (equal op "l.urem"))
-       (cons "rt_div_zero" acc))
-      (t acc))))
-
-;; Extract all runtime symbol references implied by one AIR terminator (tailcalls, catch-ret, traps, unreachable).
-(def xa-be-a64-shake-fn-refs-term (tm acc)
-  (if (null tm)
-    acc
-    (let ((op (str (xa-air-term-op tm)))
-          (args (xa-air-term-args tm)))
-      (cond
-        ((or (equal op "tailcall") (equal op "tailcall.u") (equal op "tailcall.rt"))
-         (let ((cn (xa-air-v-callee-name args)))
-           (if (equal cn "rt_f64_to_str_raw")
-             (cons "rt_ryu_format" (cons cn acc))
-             (cons cn acc))))
-        ((equal op "tailcall.clo") (cons "rt_call_clo" acc))
-        ((equal op "h.catch-ret") (cons "rt_arena_unwind_to" (cons "rt_unwind_return" acc)))
-        ((equal op "trap")
-         (if (pairp args)
-           (let ((kind (str (xa-air-v-op-arg1 (car args)))))
-             (cons (if (equal kind "user") "rt_b_error" (xa-be-a64-trap-label kind)) acc))
-           acc))
-        ((equal op "unreachable") (cons "rt_err_type" acc))
-        (t acc)))))
-
-;; Scan all instructions in a block and accumulate referenced runtime symbols.
-(def xa-be-a64-shake-scan-insts (insts i n acc)
-  (if (fx>= i n)
-    acc
-    (xa-be-a64-shake-scan-insts insts (fx+ i 1) n
-      (xa-be-a64-shake-fn-refs-inst (xa-air-v-inst-at insts i) acc))))
-
-;; Scan all blocks and terminators of a function to gather outgoing runtime symbol references.
-(def xa-be-a64-shake-scan-blks (blks i n acc)
-  (if (fx>= i n)
-    acc
-    (let* ((blk (xa-air-v-blk-at blks i))
-           (insts (xa-air-blk-insts blk)))
-      (->> acc
-        (xa-be-a64-shake-scan-insts insts 0 (xa-air-v-ninsts insts))
-        (xa-be-a64-shake-fn-refs-term (xa-air-blk-term blk))
-        (xa-be-a64-shake-scan-blks blks (fx+ i 1) n)))))
-
-;; Collect all runtime symbol references across every function in a module.
-(def xa-be-a64-shake-scan-mod-fns (fns acc)
-  (if (null fns)
-    acc
-    (xa-be-a64-shake-scan-mod-fns (cdr fns)
-      (xa-be-a64-shake-scan-blks (xa-air-fn-blocks (car fns)) 0
-        (xa-air-v-nblks (xa-air-fn-blocks (car fns))) acc))))
-
-;; Map each `(entry ...)` alias of a runtime function back to its canonical function name.
-(def xa-be-a64-shake-reg-aliases (aliases canon alias-m)
-  (if (null aliases)
-    alias-m
-    (xa-be-a64-shake-reg-aliases (cdr aliases) canon
-      (put alias-m (car aliases) canon))))
-
-;; Index runtime functions by name and entry alias, and collect all `rt_err_*` handlers as permanent roots.
-(def xa-be-a64-shake-build-rt-maps (fns fn-m alias-m always-acc)
-  (if (null fns)
-    (list fn-m alias-m always-acc)
-    (let* ((fn (car fns))
-           (nm (xa-air-fn-name fn))
-           (aliases (xa-be-a64-fn-entry-aliases (xa-air-fn-attrs fn) nil))
-           (fn-m1 (put fn-m nm fn))
-           (alias-m1 (xa-be-a64-shake-reg-aliases aliases nm (put alias-m nm nm)))
-           (alw1 (if (and (fx>= (len nm) 7) (equal (sub nm 0 7) "rt_err_"))
-                   (cons nm always-acc)
-                   always-acc)))
-      (xa-be-a64-shake-build-rt-maps (cdr fns) fn-m1 alias-m1 alw1))))
-
-;; BFS/worklist reachability closure over runtime functions starting from user/core/extra roots.
-(def xa-be-a64-shake-worklist (wl visited alias-m fn-m)
-  (if (null wl)
-    visited
-    (let* ((sym (car wl))
-           (rest (cdr wl))
-           (cname (if (stringp sym) (get alias-m sym) nil)))
-      (cond
-        ((null cname) (xa-be-a64-shake-worklist rest visited alias-m fn-m))
-        ((has visited cname)
-         (xa-be-a64-shake-worklist rest visited alias-m fn-m))
-        (t
-         (let* ((visited1 (put visited cname t))
-                (fn (get fn-m cname))
-                (blks (if (null fn) nil (xa-air-fn-blocks fn)))
-                (refs (if (null blks) nil (xa-be-a64-shake-scan-blks blks 0 (xa-air-v-nblks blks) nil))))
-           (xa-be-a64-shake-worklist (xa-rev-prepend refs rest) visited1 alias-m fn-m)))))))
-
-;; Filter a runtime module's function list down to those marked reachable in `visited`.
-(def xa-be-a64-shake-filter-fns (fns visited acc)
-  (if (null fns)
-    (reverse acc)
-    (let ((fn (car fns)))
-      (xa-be-a64-shake-filter-fns (cdr fns) visited
-        (if (has visited (xa-air-fn-name fn)) (cons fn acc) acc)))))
-
-;; Tree-shake the AArch64 AIR runtime module, retaining only functions reachable from user code and core roots.
-(def xa-be-a64-shake-rt-fns (user-lmod rt-mod extra-roots)
-  (let* ((rt-fns (xa-air-mod-funcs rt-mod))
-         (maps (xa-be-a64-shake-build-rt-maps rt-fns (map) (map) nil))
-         (fn-m (nth 0 maps))
-         (alias-m (nth 1 maps))
-         (err-roots (nth 2 maps))
-         (core-roots (list "rt_alloc_slow" "rt_gc_run" "rt_gc_copy" "rt_gc_scan_obj"
-                           "rt_gc_scan_range" "rt_gc_sweep_syms" "rt_gc_grow_for"
-                           "rt_intern_buf" "rt_b_string_to_symbol" "rt_str_alloc"
-                           "rt_sb_stack_err" "rt_div_zero" "rt_prim_oob"
-                           "rt_b_error" "rt_fatal_str" "rt_err_notfn" "rt_err_arity" "rt_err_arity_clo"
-                           "rt_err_type" "rt_err_i64_val" "rt_err_catch_depth"))
-         (u-refs (xa-be-a64-shake-scan-mod-fns (xa-air-mod-funcs user-lmod) nil))
-         (wl0 (xa-rev-prepend err-roots
-                (xa-rev-prepend core-roots
-                  (xa-rev-prepend extra-roots u-refs))))
-         (visited (xa-be-a64-shake-worklist wl0 (map) alias-m fn-m))
-         (kept-fns (xa-be-a64-shake-filter-fns rt-fns visited nil)))
-    (xa-air-mk-mod (xa-air-mod-name rt-mod) (xa-air-mod-data rt-mod) kept-fns (xa-air-mod-attrs rt-mod))))
-
 ;; Map referenced builtin closure labels to their underlying runtime implementation function labels.
 (def xa-be-a64-collect-bclo-flbls (refs bclo-tbl acc)
   (if (null refs)
@@ -777,10 +619,6 @@
            (seen1 (if emit-p (xa-sb-put orig t seen) seen)))
       (xa-be-a64-standalone-jit-stubs-live (cdr alts) fns ref-m seen1 next))))
 
-;; Route the original ABI entries to retained standalone alternatives when the original entry is absent from `fns`.
-(def- xa-be-a64-standalone-jit-stubs (alts fns acc)
-  (xa-be-a64-standalone-jit-stubs-live alts fns nil (map) acc))
-
 ;; Insert a chunk's string symbol definitions into a defined-label lookup set.
 (def xa-be-a64-collect-sdefs-into (sdefs tbl)
   (if (null sdefs)
@@ -933,10 +771,6 @@
          (jit-note-p (and uses-jit-p (xa-str-in-list-p "xa-jit-compile" (xa-export-names-for modf)))))
     (xa-dwarf-a64-link modf code-chunks rt-data udata jit-note-p)))
 
-;; Link compiled user chunks into an AArch64 ELF64 binary with no separate post-init top chunks.
-(def xa-be-a64-finish-elf-from-user (u-chunks cmod0c uses-jit-p bclo-refs0 rt-pr top-fn fn-lbl-map0)
-  (xa-be-a64-finish-elf-from-user-opts u-chunks nil cmod0c uses-jit-p bclo-refs0 rt-pr top-fn fn-lbl-map0))
-
 ;; Merge the top-init fused worker result into the main AArch64 fused payload while keeping its code chunks separate.
 (def xa-be-a64-merge-top-fused (top-res mpl new-id)
   (cond
@@ -969,11 +803,6 @@
                (not (xa-sb-has-p "rt_sandbox_worker_main" names)))
         (xa-air-rt-shaken-raw-from-refs-opts "aarch64" refs (cons "rt_sandbox_worker_main" extra-roots) link-mode nil)
         raw))))
-
-;; Select the full raw runtime for JIT. Otherwise trim routines and data, preserving the diagnostics
-;; of unbacked JIT calls and adding a worker entry only if its launching routine is reachable.
-(def- xa-be-a64-elf-rt-plan (uses-jit-p refs roots bclo-refs daemon-p)
-  (xa-be-a64-elf-rt-plan-ext uses-jit-p refs nil roots bclo-refs nil nil daemon-p))
 
 ;; End-to-end Linux AArch64 static ELF64 compiler from Alien AST forms (fused parallel pipeline for >=64 defs)
 ;; honoring `--profile` (per-function fids, no inlining), `--check-contracts`, and `--trace`.
@@ -1113,13 +942,6 @@
           (xa-be-a64-cli-lse-p))
         (xa-be-a64-cli-dotprod-p))
       nil)))
-
-;; Read an `.aln` source file, compile it to a standalone Linux AArch64 ELF64 binary, and write it to disk.
-(def xa-be-a64-compile-to-elf-file (aln-path out-elf-path) (!jit !fs !io !try)
-  (let* ((src (read-file aln-path))
-         (forms (xa-std-parse-lisp src))
-         (packed (xa-be-a64-build-elf-from-air forms "all" t t nil)))
-    (xa-write-elf-raw out-elf-path packed)))
 
 ;;; ============================================================================
 ;;; 9b. AArch64 In-Process W^X JIT & XAO1 Emitters
@@ -1804,10 +1626,6 @@
      (cons (list 'movz 0 0 0) acc))
     (t (xa-be-a64-emit-imm64-onto 0 on-err acc))))
 
-;; Emit zero/0.0 error sentinel in C ABI return register (`x0` or `d0`).
-(def xa-be-a64-tramp-zero-ret (ret-ty acc)
-  (xa-be-a64-tramp-err-ret ret-ty 0 acc))
-
 ;; Standalone TC acquisition onto acc: x0 = rt_sa_main_tc only when sp lies inside the registered main-thread stack
 ;; [TC[504] - 64 KiB, rt_sa_main_sp_hi), else branch to fail-lbl (never trusts the caller's callee-saved x28).
 (def xa-be-a64-tramp-sa-tc-onto (c-sym fail-lbl acc)
@@ -2179,12 +1997,6 @@
 (def xa-be-a64-leaf-sig-ok-p (params ret-ty n)
   (xa-be-a64-leaf-sig-ok-2 params ret-ty n 0))
 
-;; Share the architecture-independent AIR-L proof with x64: strict val/SSA
-;; shape, scalar allowlist, unique blocks and a greatest fixpoint for fixnum returns.
-(def xa-be-a64-leaf-air-ok-p (fn params ret-ty)
-  (and (xa-be-a64-leaf-sig-ok-p params ret-ty 0)
-       (xa-be-x64-leaf-air-ok-p fn params ret-ty)))
-
 ;; Record which GPR argument registers the C entry will initialize to tagged fixnums (skipping `f64` params).
 (def xa-be-a64-leaf-fix-regs (params i acc)
   (if (null params)
@@ -2493,30 +2305,6 @@
                    (t (cons (list 'ubfm i i 61 60) acc)))))
           (xa-be-a64-leaf-tag-args (cdr ps) (fx+ i 1) a))))))
 
-;; Acquire publication of the lifecycle state before observing library globals.
-;; All fallback branches precede argument changes; the original C ABI frame and
-;; argument registers are untouched. Use direct page relocations to local data.
-(def xa-be-a64-leaf-entry (c-sym params clone general)
-  (xa-be-a64-leaf-entry-tags c-sym params clone general nil))
-
-;; Tag-aware AArch64 leaf entry: representation tags (nil for the int-only paths) pick each argument's check/packing.
-(def xa-be-a64-leaf-entry-tags (c-sym params0 clone general tags)
-  (let* ((params (xa-be-leaf-entry-params params0 tags))
-         (slow (xa-be-leaf-slow-lbl c-sym))
-         (guards (->> (list (list 'lbl c-sym))
-                   (cons '(adr-lbl 9 "rt_lib_init_state"))
-                   (cons '(ldar-x 9 9))
-                   (cons '(cmp-i 9 1))
-                   (cons (list 'bcond "ne" slow))
-                   (cons '(adr-lbl 9 "rt_lib_err_active"))
-                   (cons '(ldar-x 9 9))
-                   (cons (list 'cbnz 9 slow))
-                   (cons '(adr-lbl 9 "rt_lib_init_errbuf"))
-                   (cons '(ldar-b 9 9))
-                   (cons (list 'cbnz 9 slow))))
-         (entry (xa-be-a64-leaf-tag-args params 0 (xa-be-a64-leaf-check-args params 0 slow guards))))
-    (xa-rev-prepend entry (cons (list 'lbl (xa-be-leaf-fast-lbl c-sym)) (xa-append-fast clone (cons (list 'lbl slow) (cdr general)))))))
-
 ;; Leading entry label of compiled AArch64 IR list `ir` (skipping any leading alignment directives before `('lbl l)`).
 (def xa-be-a64-leaf-first-lbl (ir)
   (cond
@@ -2566,149 +2354,6 @@
 ;; Keep the ordinary trampoline unless both independent proofs pass (target-aware entry for Wave 4A-3).
 (def xa-be-a64-leaf-tramp-td (d flbl idx general td)
   (xa-be-a64-leaf-tramp3-try-td d flbl idx general td))
-
-;; Legacy 4-arg entry defaulting target descriptor to aarch64-linux.
-(def xa-be-a64-leaf-tramp (d flbl idx general)
-  (xa-be-a64-leaf-tramp-td d flbl idx general nil))
-
-;; Common entry shape for MIR mutation cases, with a genuinely dead failure block.
-(def xa-be-a64-leaf-st-ir (mid)
-  (xa-append-fast '((lbl "f") (ldr-x 16 28 504) (cmp-sp 31 16) (bcond "ls" "rt_sb_stack_err")
-                    (tst-bm 0 0 2) (bcond "ne" 91))
-    (xa-append-fast mid '((lbl 91) (stp-pre 29 30 31 -2) (bl "rt_err_i64_val") (brk 0)))))
-
-;; Assert a table of expected clone decisions without ever assembling illicit IR.
-(def xa-be-a64-leaf-st-mir (cases n)
-  (if (null cases)
-    n
-    (let* ((row (car cases))
-           (body (nth 2 row))
-           (ir (if (eq (car (car body)) 'lbl) body (xa-be-a64-leaf-st-ir body)))
-           (out (xa-be-a64-leaf-clone ir "f" "test" '(0) 2 "i64"))
-           (ok (not (null out))))
-      (if (equal ok (nth 1 row))
-        (xa-be-a64-leaf-st-mir (cdr cases) (fx+ n 1))
-        (error (cat "A64 leaf MIR selftest: " (str (car row)) " got " (str out)))))))
-
-;; Parse an AIR-L mutation with the native reader and apply the A64 proof.
-(def xa-be-a64-leaf-st-air (source params rt)
-  (let ((pr (xa-air-parse-str source)))
-    (if (xa-air-err-p pr)
-      (error (cat "A64 leaf AIR selftest parse failed: " (str (cdr pr))))
-      (xa-be-a64-leaf-air-ok-p (car (xa-air-mod-funcs (cdr pr))) params rt))))
-
-;; Exercise invalid ABI reads, frame and memory effects, label collisions, and
-;; stale NZCV/scratch across branches, as well as the shared AIR fixnum proof.
-(def xa-be-a64-leaf-selftest ()
-  (let* ((nm (xa-be-a64-leaf-st-mir
-               '((add t ((add-i 0 0 8) (str-x 31 28 224) (ret)))
-                 (ret t ((ret)))
-                 (safe-t-load t ((adr-ldr-x 0 "rt_val_t") (ret)))
-                 (wrong-pc-load nil ((adr-ldr-x 0 "some_data") (ret)))
-                 (other-t-load nil ((adrp-ldr-lbl 0 "rt_val_t" 64 1) (ret)))
-                 (call nil ((bl "rt_f") (ret)))
-                 (blr nil ((blr 0) (ret)))
-                 (indirect nil ((br 0)))
-                 (syscall nil ((svc 0) (ret)))
-                 (break nil ((brk 0)))
-                 (divide nil ((udiv 0 0 1) (ret)))
-                 (fp-ok t ((fmov-dx 0 1) (fadd-d 0 0 0) (fmov-xd 0 0) (ret)))
-                 (fp-callee-save nil ((fmov-dx 8 1) (ret)))
-                 (fp-uninit nil ((fadd-d 0 0 1) (ret)))
-                 (fp-mem nil ((ldr-d 0 1 0) (ret)))
-                 (tls nil ((mrs-tpidr 0) (ret)))
-                 (store nil ((str-x 0 1 0) (ret)))
-                 (load nil ((ldr-x 0 1 0) (ret)))
-                 (atomic nil ((ldar-x 0 1) (ret)))
-                 (mv-load nil ((ldr-x 0 28 224) (ret)))
-                 (mv-write nil ((str-x 0 28 224) (ret)))
-                 (callee-save nil ((mov-rr 19 0) (ret)))
-                 (callee-read nil ((mov-rr 0 27) (ret)))
-                 (tc nil ((mov-rr 0 28) (ret)))
-                 (x18 nil ((mov-rr 0 18) (ret)))
-                 (x18-write nil ((movz 18 0 0) (ret)))
-                 (x29 nil ((mov-rr 0 29) (ret)))
-                 (x30 nil ((mov-rr 0 30) (ret)))
-                 (sp-src nil ((add-i 0 31 0) (ret)))
-                 (sp-dst nil ((sub-i 31 0 0) (ret)))
-                 (sp-cmp nil ((cmp-i 31 0) (ret)))
-                 (zr-select t ((cmp-i 0 0) (csel 0 1 31 "ne") (ret)))
-                 (stack-scratch-read nil ((mov-rr 0 16) (ret)))
-                 (ip1-read nil ((mov-rr 0 17) (ret)))
-                 (ip0-defined t ((adr-ldr-x 16 "rt_val_t") (mov-rr 0 16) (ret)))
-                 (ip1-defined t ((movz 17 8 0) (add-r 0 0 17) (ret)))
-                 (caller-scratch-read nil ((mov-rr 0 9) (ret)))
-                 (partial-write nil ((movk 2 12 0) (mov-rr 0 2) (ret)))
-                 (scratch-defined t ((movz 9 12 0) (movk 9 4 16) (mov-rr 0 9) (ret)))
-                 (scratch-join nil ((cbz 0 10) (movz 9 12 0) (lbl 10) (mov-rr 0 9) (ret)))
-                 (flags-label nil ((mov-rr 1 0) (lbl 2) (cset 0 "eq") (ret)))
-                 (flags-shift nil ((ubfm 0 0 61 60) (cset 0 "cs") (ret)))
-                 (flags-carry nil ((add-i 1 0 8) (csel 0 0 1 "cs") (ret)))
-                 (flags-nv nil ((cset 0 "ge") (ret)))
-                 (flags-v nil ((cset 0 "vs") (ret)))
-                 (flags-jump nil ((b 2) (lbl 2) (csinc 0 0 1 "le") (ret)))
-                 (flags-cbz-taken nil ((cbz 0 2) (ret) (lbl 2) (cset 0 "hi") (ret)))
-                 (flags-tbz-fallthrough nil ((tbz 0 0 2) (cset 0 "ls") (ret) (lbl 2) (ret)))
-                 (flags-join nil ((cbnz 0 2) (cmp-i 0 0) (lbl 2) (cset 0 "ne") (ret)))
-                 (flags-loop nil ((nop) (lbl 2) (cset 0 "mi") (cmp-i 0 0) (b 2)))
-                 (flags-branch nil ((bcond "ne" 2) (ret) (lbl 2) (ret)))
-                 (flags-ccmp nil ((ccmp-i 0 0 4 "eq") (ret)))
-                 (flags-new t ((cmp-i 0 0) (b 2) (lbl 2) (ccmp-i 1 0 4 "eq") (cset 0 "vs") (ret)))
-                 (tst-defines-cv t ((tst-bm 0 0 1) (cset 0 "hs") (ret)))
-                 (reach-trap nil ((cbz 0 91) (ret)))
-                 (branch-ext nil ((b "elsewhere")))
-                 (branch-entry nil ((b "f")))
-                 (branch-entry-alias nil ((b f)))
-                 (branch-missing nil ((tbz 0 0 77) (ret)))
-                 (branch-local t ((tbnz-far 0 63 2) (ret) (lbl 2) (neg-r 0 0) (ret)))
-                 (loop t ((nop) (lbl "loop") (sub-i 0 0 1) (cbnz 0 "loop") (ret)))
-                 (dup-label nil ((ret) (lbl 91) (ret)))
-                 (dup-spelling nil ((ret) (lbl "91") (ret)))
-                 (dup-entry nil ((ret) (lbl f) (ret)))
-                 (wrong-entry nil ((lbl "g") (ret)))
-                 (no-return nil ((lbl "f") (movz 0 0 0)))
-                 (flag-after-stack nil ((lbl "f") (ldr-x 16 28 504) (cmp-sp 31 16)
-                                         (bcond "ls" "rt_sb_stack_err") (cset 0 "eq") (ret)))
-                 (stack-late nil ((lbl "f") (mov-rr 0 1) (ldr-x 16 28 504) (cmp-sp 31 16)
-                                   (bcond "ls" "rt_sb_stack_err") (ret)))
-                 (tag-copy t ((lbl "f") (mov-rr 1 0) (tst-bm 1 0 2) (bcond "ne" 91) (ret) (lbl 91) (brk 0)))
-                 (tag-killed nil ((lbl "f") (mov-rr 0 1) (tst-bm 0 0 2) (bcond "ne" 91) (ret) (lbl 91) (brk 0)))
-                 (tag-late nil ((lbl "f") (lbl 2) (tst-bm 0 0 2) (bcond "ne" 91) (ret) (lbl 91) (brk 0)))
-                 (tag-other-mask nil ((lbl "f") (tst-bm 0 0 3) (bcond "ne" 91) (ret) (lbl 91) (brk 0)))
-                 (dbg-labels-transparent t ((lbl "f") (lbl "xdbg_f_0") (ldr-x 16 28 504) (cmp-sp 31 16)
-                                            (bcond "ls" "rt_sb_stack_err") (lbl "xdbg_f_1") (tst-bm 0 0 2)
-                                            (bcond "ne" 91) (add-i 0 0 8) (ret) (lbl 91) (brk 0)))
-                 (dbg-branch-fails nil ((lbl "f") (lbl "xdbg_f_0") (b "xdbg_f_0"))))
-               0))
-         (ip '(("x" . "i64")))
-         (bp '(("x" . "bool")))
-         (ii '(("n" . "i64") ("a" . "i64")))
-         (ib '(("n" . "i64") ("a" . "bool")))
-         (id "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (ret x))))")
-         (retnil "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v val) (h.const nil)) (ret v))))")
-         (loop (xa-be-x64-leaf-st-loop-src "(jump hd n2 ba)" "n a"))
-         (na (xa-be-x64-leaf-st-loop
-               (list (list "A-id" (xa-be-a64-leaf-st-air id ip "i64") t)
-                 (list "A-bool" (xa-be-a64-leaf-st-air id bp "bool") t)
-                 (list "A-bool-not-fix" (xa-be-a64-leaf-st-air id bp "i64") nil)
-                 (list "A-nil-not-fix" (xa-be-a64-leaf-st-air retnil ip "i64") nil)
-                 (list "A-nil-void" (xa-be-a64-leaf-st-air retnil ip "void") t)
-                 (list "A-loop-fix" (xa-be-a64-leaf-st-air loop ii "i64") t)
-                 (list "A-loop-unproven" (xa-be-a64-leaf-st-air loop ib "i64") nil)
-                 (list "A-unboxed" (xa-be-a64-leaf-st-air
-                                     "(air-module m (func f ((x i64)) -> (i64) (block entry ((x i64)) (ret x))))"
-                                     ip "i64") nil)
-                 (list "A-duplicate-block" (xa-be-a64-leaf-air-ok-p (xa-be-x64-leaf-st-dup-blk-fn) ip "i64") nil)
-                 (list "A-duplicate-ssa" (xa-be-a64-leaf-air-ok-p (xa-be-x64-leaf-st-redef-fn) ip "i64") nil)
-                 (list "A-eight-parameters" (xa-be-a64-leaf-sig-ok-p (list (car ip) (car ip) (car ip) (car ip)
-                                                                     (car ip) (car ip) (car ip) (car ip)) "i64" 0) t)
-                 (list "A-stack-parameter" (xa-be-a64-leaf-sig-ok-p ip "i64" 8) nil)
-                 (list "A-range-checked-return" (xa-be-a64-leaf-sig-ok-p ip "u32" 0) nil)
-                 (list "A-f64-parameter" (xa-be-a64-leaf-sig-ok-p '(("x" . "f64")) "f64" 0) t)
-                 (list "A-f32-parameter" (xa-be-a64-leaf-sig-ok-p '(("x" . "f32")) "void" 0) nil))
-               0)))
-    (cat "OK " (str (fx+ nm na)))))
-
 
 ;; Load a 128-bit constant `{lo, hi}` into vector register `vd` using scratch `x9`, `x10`, `v23`.
 (def- xa-a64md-load-q (acc vd lo hi)

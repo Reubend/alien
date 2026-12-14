@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 342 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 340 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -275,11 +275,6 @@ func xaSimdZbcast(acc any, z any, base any, disp any) any {
 // local
 func xaSimdZbcastd(acc any, z any, base any, disp any) any {
 	return xaSimdEvm(acc, 2, 1, 2, 0, 0, 88, z, base, disp, 4, -1)
-}
-
-// local
-func xaSimdZbcastq(acc any, z any, base any, disp any) any {
-	return xaSimdEvm(acc, 2, 1, 2, 1, 0, 89, z, base, disp, 8, -1)
 }
 
 // local
@@ -622,20 +617,6 @@ func xaSimdRorx(acc any, dst any, src any, imm any) any {
 			240,
 			xaSimdModrm(dst, src),
 			imm,
-		},
-	)
-}
-
-// local
-func xaSimdAndn(acc any, dst any, a any, b any) any {
-	return xaSimdEmit(
-		acc,
-		[]any{
-			196,
-			(func() any { if (dst >= 8) { return 0 }; return 128 }() + 64 + func() any { if (b >= 8) { return 0 }; return 32 }() + 2),
-			(128 + ((15 - a) * 8)),
-			242,
-			xaSimdModrm(dst, b),
 		},
 	)
 }

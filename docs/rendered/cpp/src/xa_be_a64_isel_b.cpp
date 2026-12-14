@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 105 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 104 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -450,7 +450,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] AlVal xa_be_a64_op_gpr_reg(auto op, auto loc_map, auto vmap, auto fr);
 [[nodiscard]] AlVal xa_be_a64_v_wide_ty_p(auto ty);
 [[nodiscard]] AlVal xa_be_a64_v_wide_ops_p(auto ops, auto valtbl);
-[[nodiscard]] AlVal xa_be_a64_lower_inst_op(auto ins, auto ipos, auto air_fn, auto ctx, auto st, auto opstr, auto c0);
 [[nodiscard]] AlVal xa_be_a64_lower_inst_portable(auto ins, auto ipos, auto air_fn, auto ctx, auto st, auto opstr, auto c0);
 [[nodiscard]] AlVal xa_be_a64_lower_inst_op_low(auto ins, auto ipos, auto ctx, auto st, auto opstr, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, auto d0, auto d0_ty, auto d0_xloc);
 [[nodiscard]] AlVal xa_be_a64_lower_inst_op_g2(auto ins, auto ipos, auto ctx, auto st, auto opstr, auto args, auto dsts, auto data_map, auto loc_map, auto vmap, auto fr, auto valtbl, auto d0, auto d0_ty, auto d0_xloc);
@@ -4147,13 +4146,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Main per-instruction AArch64 lowering dispatcher for callers without a pre-decoded opcode.
-[[nodiscard]] AlVal xa_be_a64_lower_inst(auto ins, auto ipos, auto air_fn, auto ctx, auto st) {
-  const auto opstr = xa_be_a64_op_str(xa_air_inst_op(ins));
-  const auto c0 = al_if((al_len(opstr) > int64_t{0}), [&]() { return al_at_c<0>(opstr); }, [&]() { return int64_t{0}; });
-  return xa_be_a64_lower_inst_op(ins, ipos, air_fn, ctx, st, opstr, c0);
-}
-
 /// Select the private pre-RA packed negative product, preserving the scalar operand and NaN order.
 // local
 [[nodiscard]] AlVal xa_be_a64_lower_fmls(auto ins, auto ctx, auto st) {
@@ -5570,9 +5562,19 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
           }();
           const auto dx = xa_be_a64_op_fpr_id(d0_xloc);
           const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return int64_t{30}; });
-          const auto s0 = xa_be_a64_load_op_fpr_typed(al_head(args), "f64", tx, loc_map, vmap, fr, data_map, st);
-          const auto s1 = xa_be_a64_emit(al_list(aop, tx, tx), s0);
-          return xa_be_a64_store_fpr(d0_xloc, tx, fr, s1);
+          [[maybe_unused]] const auto _x_th_1 = st;
+          [[maybe_unused]] const auto _x_th_2 = xa_be_a64_load_op_fpr_typed(
+            al_head(args),
+            "f64",
+            tx,
+            loc_map,
+            vmap,
+            fr,
+            data_map,
+            _x_th_1
+          );
+          [[maybe_unused]] const auto _x_th_3 = xa_be_a64_emit(al_list(aop, tx, tx), _x_th_2);
+          return xa_be_a64_store_fpr(d0_xloc, tx, fr, _x_th_3);
         } else if (al_equal(opstr, "l.fma")) {
           return xa_be_a64_emit_fma(
             d0_xloc,

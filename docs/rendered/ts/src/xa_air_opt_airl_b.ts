@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 200 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -638,88 +638,6 @@ export function xaAirOptGvnCandsBlksP(blocks: unknown, b: unknown, nb: unknown, 
   }
 }
 
-/**
- * Source blocks are visited once, with all of a source's edges processed together. A duplicate can only be
- * the head of the predecessor list. Do not scan the accumulated fan-in of shared traps and switch targets.
- */
-// local
-function xaAirOptGvnPredAdd(s: unknown, b: bigint, m: unknown): unknown {
-  const prev = (m.get(s) ?? null);
-  if (al_eq(prev, sym("handler"))) {
-    return m;
-  } else if ((pairp(prev) && (head(prev) === b))) {
-    return m;
-  } else {
-    return mapPut(m, s, cons(b, prev));
-  }
-}
-
-/** Records a source block's blk-ref and sw-arm targets during the single RPO visit to that source. */
-// local
-function xaAirOptLSpredArgs(args: unknown, b: bigint, blkidx: unknown, spredM: unknown): unknown {
-  if ((args === null)) {
-    return spredM;
-  } else {
-    const a = head(args);
-    const tag = (pairp(a) ? head(a) : null);
-    const s = (al_eq(tag, sym("blk-ref")) ? (blkidx.get(nth(1n, a)) ?? null) : (al_eq(tag, sym("sw-arm")) ? (() => {
-      const bref = nth(2n, a);
-      if ((pairp(bref) && al_eq(head(bref), sym("blk-ref")))) {
-        return (blkidx.get(nth(1n, bref)) ?? null);
-      } else {
-        return null;
-      }
-    })() : null));
-    return xaAirOptLSpredArgs(tail(args), b, blkidx, ((s === null) ? spredM : xaAirOptGvnPredAdd(s, b, spredM)));
-  }
-}
-
-/** Marks body-level transfers because they do not execute the source block's normal exit. */
-export function xaAirOptGvnAbnormalArgs(args: unknown, blkidx: unknown, preds: unknown): unknown {
-  if ((args === null)) {
-    return preds;
-  } else {
-    const a = head(args);
-    const ref = (al_eq(xaAirVOpTag(a), sym("sw-arm")) ? nth(2n, a) : a);
-    const s = (al_eq(xaAirVOpTag(ref), sym("blk-ref")) ? (blkidx.get(nth(1n, ref)) ?? null) : null);
-    return xaAirOptGvnAbnormalArgs(tail(args), blkidx, ((s === null) ? preds : mapPut(preds, s, sym("handler"))));
-  }
-}
-
-/**
- * Marks handler targets so they cannot inherit a source block's normal-exit state.
- * h.case is a body-level dispatch outside the optimizer's normal RPO model; skip GVN for that function.
- */
-export function xaAirOptGvnBodyPreds(insts: unknown, i: unknown, n: unknown, blkidx: unknown, preds: unknown): unknown {
-  if ((i >= n)) {
-    return preds;
-  } else {
-    const ins = al_vec_ref(insts, i);
-    const op = xaAirInstOp(ins);
-    if ((al_equal(op, "h.case") || al_eq(op, sym("h.case")))) {
-      return null;
-    } else if ((al_equal(op, "h.catch.enter") || al_eq(op, sym("h.catch.enter")))) {
-      return xaAirOptGvnBodyPreds(insts, al_wrap((i + 1n)), n, blkidx, xaAirOptGvnAbnormalArgs(xaAirInstArgs(ins), blkidx, preds));
-    } else {
-      return xaAirOptGvnBodyPreds(insts, al_wrap((i + 1n)), n, blkidx, preds);
-    }
-  }
-}
-
-/** Builds predecessor lists from reachable blocks, rejecting unmodelled transfers in the same scan. */
-export function xaAirOptGvnPreds(rpo: unknown, blocks: unknown, blkidx: unknown, preds: unknown): unknown {
-  if (((preds === null) || (rpo === null))) {
-    return preds;
-  } else {
-    const b = head(rpo);
-    const blk = al_vec_ref(blocks, b);
-    const term = xaAirBlkTerm(blk);
-    const p1 = ((term === null) ? preds : xaAirOptLSpredArgs(xaAirTermArgs(term), b, blkidx, preds));
-    const insts = xaAirBlkInsts(blk);
-    return xaAirOptGvnPreds(tail(rpo), blocks, blkidx, xaAirOptGvnBodyPreds(insts, 0n, al_len(insts), blkidx, p1));
-  }
-}
-
 /** Records a value and its guaranteed facts so reuse cannot discard a stronger SSA fact. */
 export function xaAirOptGvnDef(dst: unknown, facts: unknown): unknown {
   return [xaAirVDstName(dst), xaAirVDstType(dst), facts];
@@ -1320,11 +1238,6 @@ function xaAirOptGvnRpoOpt(rpo: unknown, blocks: readonly unknown[], predM: unkn
   }
 }
 
-/** Compatibility wrapper running GVN RPO walk with handler checks enabled. */
-export function xaAirOptGvnRpo(rpo: unknown, blocks: unknown, predM: unknown, exitM: unknown, subst: unknown, tests: unknown, edits: unknown, cfgChg: unknown, hi: unknown, valtbl: unknown): unknown {
-  return xaAirOptGvnRpoOpt(rpo, blocks, predM, exitM, subst, tests, ((al_len(edits) === 0n) ? new Map() : xaAirCopyToUmap(mapKeys(edits), edits, new Map())), cfgChg, hi, valtbl, true, (al_truthy(hi) ? null : [new Map(), new Map(), new Map(), new Map()]));
-}
-
 /** In-place `!map` predecessor-edge builder for `xa-air-opt-gvn-preds-opt`; returns `nil` on `h.case`. */
 // local
 /** @unique preds: !map */
@@ -1449,15 +1362,6 @@ function xaAirOptGvnOptAuxV(blocks: unknown, blkidx: unknown, rrOpt: unknown, hi
  */
 export function xaAirOptGvnOptAux(blocks: unknown, blkidx: unknown, rrOpt: unknown, hi: unknown, valtbl: unknown, hasHnd: unknown, scanBodyP: unknown): unknown {
   return xaAirOptGvnOptAuxV(blocks, blkidx, rrOpt, hi, valtbl, hasHnd, scanBodyP, al_bool((!al_truthy(hi))));
-}
-
-/**
- * Runs availability-driven GVN and branch folding with precomputed has-hnd and scan-body-p;
- * returns (blocks changed cfg-changed rpo-pair) preserving any RPO rebuilt here when edges did not change.
- */
-export function xaAirOptGvnOpt(blocks: unknown, blkidx: unknown, rrOpt: unknown, hi: unknown, valtbl: unknown, hasHnd: unknown, scanBodyP: unknown): unknown {
-  const r = xaAirOptGvnOptAux(blocks, blkidx, rrOpt, hi, valtbl, hasHnd, scanBodyP);
-  return [nth(0n, r), nth(1n, r), nth(2n, r), nth(3n, r)];
 }
 
 /**
@@ -2964,12 +2868,6 @@ function xaAirOptGvnJtV(blocks: unknown, blkidx: unknown, rrOpt: unknown, hi: un
 /** GVN followed by one jump-threading pass over its dataflow facts; returns (blocks changed cfg-changed rpo-pair). */
 export function xaAirOptGvnJt(blocks: unknown, blkidx: unknown, rrOpt: unknown, hi: unknown, valtbl: unknown, hasHnd: unknown, scanBodyP: unknown): unknown {
   return xaAirOptGvnJtV(blocks, blkidx, rrOpt, hi, valtbl, hasHnd, scanBodyP, al_bool((!al_truthy(hi))));
-}
-
-/** Runs availability-driven GVN and branch folding; returns (blocks changed cfg-changed rpo-pair). */
-export function xaAirOptGvn(blocks: unknown, blkidx: unknown, rrOpt: unknown, hi: unknown, valtbl: unknown): unknown {
-  const nb = al_len(blocks);
-  return xaAirOptGvnOpt(blocks, blkidx, rrOpt, hi, valtbl, ((nb <= 1n) ? null : xaAirOptHasHandlerP(blocks, 0n, nb)), true);
 }
 
 /**

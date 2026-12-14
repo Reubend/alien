@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 117 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 105 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_bref_var_pairs/6, xa_be_a64_bref_edge_movs/3, xa_be_a64_const_edge_args/7, xa_be_a64_edge_has_const_p/1, xa_be_a64_emit_edge_copies_movs/5, xa_be_a64_emit_edge_copies/5, xa_be_a64_emit_jump_to_bref/6, xa_be_a64_load_imm_typed_args/6, xa_be_a64_partition_ret_args/5, xa_be_a64_typed_reg_pairs/7, xa_be_a64_store_mv_extra_typed/7, xa_be_a64_emit_ret/5, xa_be_a64_store_mv_extra/8, xa_be_a64_mv_reg_pairs_typed/7, xa_be_a64_emit_mv_fwd_epilogue/2, xa_be_a64_retguard_code/1, xa_be_a64_emit_tailcall_clo/5, xa_be_a64_emit_switch_arms/9, xa_be_a64_switch_masked_p/4, xa_be_a64_switch_masked_loop/4, xa_be_a64_jtbl_prep_arms/7, xa_be_a64_emit_jtbl_data/5, xa_be_a64_emit_jtbl_tramps/5, xa_be_a64_emit_switch_jtbl/6, xa_be_a64_mk_cond_br/3, xa_be_a64_emit_cond_br_core/9, xa_be_a64_emit_cc_br/8, xa_be_a64_emit_z_br/9, xa_be_a64_emit_fcmp2_br/8, xa_be_a64_count_ops_wl/2, xa_be_a64_count_insts_uses/4, xa_be_a64_count_fn_uses_blks/4, xa_be_a64_pow2_bit_loop/2, xa_be_a64_pow2_bit/1, xa_be_a64_type_bit_width/1, xa_be_a64_bref_var_count_loop/3, xa_be_a64_bref_subst_safe_loop/3, xa_be_a64_bref_subst_safe_p/4, xa_be_a64_bref_subst_args/4, xa_be_a64_bref_subst/3, xa_be_a64_br_cond_only_in_term_p/6, xa_be_a64_match_tbz_br_ex/7, xa_be_a64_match_tbz_br/4, xa_be_a64_lower_tbz_br/9, xa_be_a64_match_tst_br_ex/7, xa_be_a64_match_tst_br/5, xa_be_a64_lower_tst_br/7, xa_be_a64_fusible_br_p_ex/7, xa_be_a64_fusible_br_p/4, xa_be_a64_cmp_zero_arg/2, xa_be_a64_match_shift_cmp_br_ex/7, xa_be_a64_lower_shift_cmp_br/7, xa_be_a64_lower_fused_br/7, xa_be_a64_emit_trap_call/3, xa_be_a64_emit_trap_call_cold/3, xa_be_a64_trap_label/1, xa_be_a64_lower_term/6, xa_be_a64_collect_handler_params/7, xa_be_a64_emit_handler_entry/3, xa_be_a64_bool_join_info/3, xa_be_a64_build_bool_joins/5, xa_be_a64_resolve_bref/3, xa_be_a64_norm_term_bjoin/2, xa_be_a64_fusible_load_ext_kind/3, xa_be_a64_fusible_load_zext_p/3, xa_be_a64_ty64_p/1, xa_be_a64_shifted_alu_op/2, xa_be_a64_match_cmp_select/6, xa_be_a64_emit_fused_cmp_select/5, xa_be_a64_match_ubfx/6, xa_be_a64_u64_shr/2, xa_be_a64_match_and_shr_ubfx/6, xa_be_a64_match_shl_rsh_bfx/7, xa_be_a64_emit_fused_bfx/3, xa_be_a64_emit_fused_ubfx/3, xa_be_a64_alu_imm_1insn_p/2, xa_be_a64_match_shift_alu/6, xa_be_a64_emit_fused_shift_alu/3, xa_be_a64_match_mul_addsub/6, xa_be_a64_emit_fused_mul_addsub/3, xa_be_a64_lower_blk_insts/7, xa_be_a64_try_rotate/6, xa_be_a64_lower_blks_loop/4, xa_be_a64_ev_mark/3, xa_be_a64_partition_cold_order_ex/5, xa_be_a64_partition_cold_order/4, xa_be_a64_reserve_blk_lbls/2, xa_be_a64_block_label/2, xa_be_a64_alloc_blk_lbls/4, xa_be_a64_chk_fx_p/1, xa_be_a64_chk_reg31_p/1, xa_be_a64_chk_gpr30_p/1, xa_be_a64_chk_cc_p/1, xa_be_a64_chk_one_inst/3, xa_be_a64_chk_v_arr_p/2, xa_be_a64_chk_v_lane_p/2, xa_be_a64_chk_neg_fp_p/1, xa_be_a64_ir_uses_neg_fp_p/1, xa_be_a64_chk_update_x16/2, xa_be_a64_chk_pow2/2, xa_be_a64_chk_rep_bm/4, xa_be_a64_chk_decode_bm/3, xa_be_a64_chk_update_x17/2, xa_be_a64_chk_guard_tail_p/5, xa_be_a64_chk_guard_at_p/2, xa_be_a64_chk_scan_loop/12, xa_be_a64_chk_local_refs/3, xa_be_a64_check_ir_full/5, xa_be_a64_check_ir_opts/4, xa_be_a64_check_ir/3]).
+-export([xa_be_a64_bref_var_pairs/6, xa_be_a64_bref_edge_movs/3, xa_be_a64_const_edge_args/7, xa_be_a64_edge_has_const_p/1, xa_be_a64_emit_edge_copies_movs/5, xa_be_a64_emit_edge_copies/5, xa_be_a64_emit_jump_to_bref/6, xa_be_a64_load_imm_typed_args/6, xa_be_a64_partition_ret_args/5, xa_be_a64_typed_reg_pairs/7, xa_be_a64_store_mv_extra_typed/7, xa_be_a64_emit_ret/5, xa_be_a64_store_mv_extra/8, xa_be_a64_mv_reg_pairs_typed/7, xa_be_a64_emit_mv_fwd_epilogue/2, xa_be_a64_retguard_code/1, xa_be_a64_emit_tailcall_clo/5, xa_be_a64_emit_switch_arms/9, xa_be_a64_switch_masked_p/4, xa_be_a64_switch_masked_loop/4, xa_be_a64_jtbl_prep_arms/7, xa_be_a64_emit_jtbl_data/5, xa_be_a64_emit_jtbl_tramps/5, xa_be_a64_emit_switch_jtbl/6, xa_be_a64_mk_cond_br/3, xa_be_a64_emit_cond_br_core/9, xa_be_a64_emit_cc_br/8, xa_be_a64_emit_z_br/9, xa_be_a64_emit_fcmp2_br/8, xa_be_a64_pow2_bit_loop/2, xa_be_a64_pow2_bit/1, xa_be_a64_type_bit_width/1, xa_be_a64_bref_var_count_loop/3, xa_be_a64_bref_subst_safe_loop/3, xa_be_a64_bref_subst_safe_p/4, xa_be_a64_bref_subst_args/4, xa_be_a64_bref_subst/3, xa_be_a64_br_cond_only_in_term_p/6, xa_be_a64_match_tbz_br_ex/7, xa_be_a64_lower_tbz_br/9, xa_be_a64_match_tst_br_ex/7, xa_be_a64_lower_tst_br/7, xa_be_a64_cmp_zero_arg/2, xa_be_a64_match_shift_cmp_br_ex/7, xa_be_a64_lower_shift_cmp_br/7, xa_be_a64_lower_fused_br/7, xa_be_a64_emit_trap_call/3, xa_be_a64_emit_trap_call_cold/3, xa_be_a64_trap_label/1, xa_be_a64_lower_term/6, xa_be_a64_collect_handler_params/7, xa_be_a64_emit_handler_entry/3, xa_be_a64_bool_join_info/3, xa_be_a64_build_bool_joins/5, xa_be_a64_resolve_bref/3, xa_be_a64_norm_term_bjoin/2, xa_be_a64_fusible_load_ext_kind/3, xa_be_a64_ty64_p/1, xa_be_a64_shifted_alu_op/2, xa_be_a64_match_cmp_select/6, xa_be_a64_emit_fused_cmp_select/5, xa_be_a64_match_ubfx/6, xa_be_a64_u64_shr/2, xa_be_a64_match_and_shr_ubfx/6, xa_be_a64_match_shl_rsh_bfx/7, xa_be_a64_emit_fused_bfx/3, xa_be_a64_emit_fused_ubfx/3, xa_be_a64_alu_imm_1insn_p/2, xa_be_a64_match_shift_alu/6, xa_be_a64_emit_fused_shift_alu/3, xa_be_a64_match_mul_addsub/6, xa_be_a64_emit_fused_mul_addsub/3, xa_be_a64_lower_blk_insts/7, xa_be_a64_try_rotate/6, xa_be_a64_lower_blks_loop/4, xa_be_a64_ev_mark/3, xa_be_a64_partition_cold_order_ex/5, xa_be_a64_reserve_blk_lbls/2, xa_be_a64_block_label/2, xa_be_a64_chk_fx_p/1, xa_be_a64_chk_reg31_p/1, xa_be_a64_chk_gpr30_p/1, xa_be_a64_chk_cc_p/1, xa_be_a64_chk_one_inst/3, xa_be_a64_chk_v_arr_p/2, xa_be_a64_chk_v_lane_p/2, xa_be_a64_chk_neg_fp_p/1, xa_be_a64_ir_uses_neg_fp_p/1, xa_be_a64_chk_update_x16/2, xa_be_a64_chk_pow2/2, xa_be_a64_chk_rep_bm/4, xa_be_a64_chk_decode_bm/3, xa_be_a64_chk_update_x17/2, xa_be_a64_chk_guard_tail_p/5, xa_be_a64_chk_guard_at_p/2, xa_be_a64_chk_scan_loop/12, xa_be_a64_chk_local_refs/3, xa_be_a64_check_ir_full/5, xa_be_a64_check_ir_opts/4]).
 
 %% Collect `(dst-param-loc . src-arg-loc)` parallel-copy pairs for variable arguments on a CFG edge.
 xa_be_a64_bref_var_pairs(Bparams, ArgOps, Vmap, LocMap, VrepM, Acc) ->
@@ -1161,86 +1161,6 @@ xa_be_a64_emit_fcmp2_br(Pred, Bid, Tbref0, Fbref0, NextBid, AirFn, Ctx, St) ->
         false -> S2
     end.
 
-%% Count vreg uses inside a `blk-ref` or `sw-arm` argument list without worklist consing.
-% local
-xa_be_a64_count_bargs(Ops, M) ->
-    case (Ops =:= nil orelse Ops =:= []) of
-        true -> M;
-        false ->
-            Op = al_car(Ops),
-            case (xa_air_v_op_tag(Op) =:= var) of
-                true ->
-                    Vn = xa_air_v_op_arg1(Op),
-                    Cnt = maps:get(Vn, M, nil),
-                    xa_be_a64_count_bargs(
-                        al_cdr(Ops),
-                        al_put(M, Vn, case (Cnt =:= nil orelse Cnt =:= []) of
-                            true -> 1;
-                            false -> al_wrap((Cnt + 1))
-                        end)
-                    );
-                false -> xa_be_a64_count_bargs(al_cdr(Ops), M)
-            end
-    end.
-
-%% Direct traversal counting vreg uses across operands, block refs, and switch arms.
-xa_be_a64_count_ops_wl(Wl, M) ->
-    case (Wl =:= nil orelse Wl =:= []) of
-        true -> M;
-        false ->
-            Op = al_car(Wl),
-            Rest = al_cdr(Wl),
-            Tag = xa_air_v_op_tag(Op),
-            case (Tag =:= var) of
-                true -> Vn = xa_air_v_op_arg1(Op),
-                Cnt = maps:get(Vn, M, nil),
-                xa_be_a64_count_ops_wl(
-                    Rest,
-                    al_put(M, Vn, case (Cnt =:= nil orelse Cnt =:= []) of
-                        true -> 1;
-                        false -> al_wrap((Cnt + 1))
-                    end)
-                );
-                false -> case (Tag =:= 'blk-ref') of
-                    true -> xa_be_a64_count_ops_wl(Rest, xa_be_a64_count_bargs(xa_air_v_op_arg2(Op), M));
-                    false -> case (Tag =:= 'sw-arm') of
-                        true -> xa_be_a64_count_ops_wl(Rest, xa_be_a64_count_bargs(xa_air_v_op_arg2(xa_air_v_op_arg2(Op)), M));
-                        false -> xa_be_a64_count_ops_wl(Rest, M)
-                    end
-                end
-            end
-    end.
-
-%% Accumulate vreg use counts across all instructions in a block.
-xa_be_a64_count_insts_uses(Insts, I, N, M) ->
-    case (I >= N) of
-        true -> M;
-        false ->
-            Ins = xa_air_v_inst_at(Insts, I),
-            xa_be_a64_count_insts_uses(
-                Insts,
-                al_wrap((I + 1)),
-                N,
-                xa_be_a64_count_ops_wl(xa_air_inst_args(Ins), M)
-            )
-    end.
-
-%% Compute per-vreg use counts across a function to enable `tbz`/`tst`/`cbz`/compare+branch fusion.
-xa_be_a64_count_fn_uses_blks(Blks, I, N, M) ->
-    case (I >= N) of
-        true -> M;
-        false ->
-            Blk = xa_air_v_blk_at(Blks, I),
-            Insts = xa_air_blk_insts(Blk),
-            M1 = xa_be_a64_count_insts_uses(Insts, 0, xa_air_v_ninsts(Insts), M),
-            Tm = xa_air_blk_term(Blk),
-            M2 = case (Tm =:= nil orelse Tm =:= []) of
-                true -> M1;
-                false -> xa_be_a64_count_ops_wl(xa_air_term_args(Tm), M1)
-            end,
-            xa_be_a64_count_fn_uses_blks(Blks, al_wrap((I + 1)), N, M2)
-    end.
-
 %% Find the bit index `k` of a power-of-two unsigned integer, or nil if not a single set bit.
 xa_be_a64_pow2_bit_loop(U, K) ->
     case (K >= 64) of
@@ -1512,10 +1432,6 @@ xa_be_a64_match_tbz_br_ex(Insts, Ni, Term, UseCntM, AirFn, Bmap, FromBjoinP) ->
             end
     end.
 
-%% Match a `tbz`/`tbnz`-fusible bit test and branch without edge-argument substitution context.
-xa_be_a64_match_tbz_br(Insts, Ni, Term, UseCntM) ->
-    xa_be_a64_match_tbz_br_ex(Insts, Ni, Term, UseCntM, nil, nil, nil).
-
 %% Lower a matched single-bit mask+compare+branch directly into `tbz`/`tbnz`.
 xa_be_a64_lower_tbz_br(Cc, SrcOp, Bit, Bid, Term, NextBid, AirFn, Ctx, St) ->
     Targs = xa_air_term_args(Term),
@@ -1656,10 +1572,6 @@ xa_be_a64_match_tst_br_ex(Insts, Ni, Term, UseCntM, Ctx, AirFn, FromBjoinP) ->
             end
     end.
 
-%% Match a `tst-bm`/`tst-r`-fusible mask test and branch without edge-argument substitution context.
-xa_be_a64_match_tst_br(Insts, Ni, Term, UseCntM, Ctx) ->
-    xa_be_a64_match_tst_br_ex(Insts, Ni, Term, UseCntM, Ctx, nil, nil).
-
 %% Lower a matched bitmask-test+branch into `tst-bm`/`tst-bm0`/`tst-r` followed by conditional branch.
 xa_be_a64_lower_tst_br(M, Bid, Term, NextBid, AirFn, Ctx, St) ->
     Kind = al_nth(0, M),
@@ -1730,63 +1642,6 @@ xa_be_a64_lower_tst_br(M, Bid, Term, NextBid, AirFn, Ctx, St) ->
                 end
             end
     end.
-
-%% Check if a block's `br` consumes a single-use flag from the immediately preceding cmp/fcmp/ovf instruction.
-xa_be_a64_fusible_br_p_ex(Insts, Ni, Term, UseCntM, AirFn, Bmap, FromBjoinP) ->
-    case ((Ni =< 0) orelse
-        (Term =:= nil orelse Term =:= []) orelse
-        (not (xa_be_a64_op_str(xa_air_term_op(Term)) =:= "br"))) of
-        true -> nil;
-        false ->
-            Targs = xa_air_term_args(Term),
-            case ((Targs =:= nil orelse Targs =:= []) orelse (not (xa_air_v_op_tag(al_car(Targs)) =:= var))) of
-                true -> nil;
-                false ->
-                    Cname = xa_air_v_op_arg1(al_car(Targs)),
-                    LastIns = xa_air_v_inst_at(Insts, al_wrap((Ni - 1))),
-                    Lop = xa_be_a64_op_str(xa_air_inst_op(LastIns)),
-                    Ldsts = xa_air_inst_dsts(LastIns),
-                    case (al_truthy(xa_be_a64_cmp_op_p(Lop)) orelse (Lop =:= "l.fcmp")) of
-                        true -> case (is_list(Ldsts) andalso Ldsts =/= []) of
-                            true ->
-                                case al_null(al_cdr(Ldsts)) of
-                                    true ->
-                                        case (xa_air_v_dst_name(al_car(Ldsts)) =:= Cname) of
-                                            true ->
-                                                xa_be_a64_br_cond_only_in_term_p(Cname, Targs, UseCntM, AirFn, Bmap, FromBjoinP);
-                                            false -> nil
-                                        end;
-                                    false -> nil
-                                end;
-                            false -> nil
-                        end;
-                        false -> case ((Lop =:= "l.add.ovf") orelse
-                            (Lop =:= "l.sub.ovf") orelse
-                            (Lop =:= "l.mul.ovf") orelse
-                            (Lop =:= "l.add.c") orelse
-                            (Lop =:= "l.sub.c")) of
-                            true -> case (is_list(Ldsts) andalso Ldsts =/= []) of
-                                true ->
-                                    case al_pairp(al_cdr(Ldsts)) of
-                                        true ->
-                                            case (xa_air_v_dst_name(al_nth(1, Ldsts)) =:= Cname) of
-                                                true ->
-                                                    xa_be_a64_br_cond_only_in_term_p(Cname, Targs, UseCntM, AirFn, Bmap, FromBjoinP);
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end;
-                            false -> nil
-                        end
-                    end
-            end
-    end.
-
-%% Check whether a block's `br` is fusible with the preceding compare/ovf instruction without edge-arg substitution.
-xa_be_a64_fusible_br_p(Insts, Ni, Term, UseCntM) ->
-    xa_be_a64_fusible_br_p_ex(Insts, Ni, Term, UseCntM, nil, nil, nil).
 
 %% Return the non-zero operand when a comparison tests against immediate 0 (eligible for `cbz`/`cbnz` fusion).
 xa_be_a64_cmp_zero_arg(OpA, OpB) ->
@@ -2751,10 +2606,6 @@ xa_be_a64_fusible_load_ext_kind(Ins0, Ins1, UseCntM) ->
                     end
             end
     end.
-
-%% Check whether a sub-word `l.load*`/`l.loadx` immediately followed by a single-use `l.zext` can fuse into one zero-extending load.
-xa_be_a64_fusible_load_zext_p(Ins0, Ins1, UseCntM) ->
-    (xa_be_a64_fusible_load_ext_kind(Ins0, Ins1, UseCntM) =:= zext).
 
 %% Check whether an AIR type string represents a full 64-bit GPR value (`i64`, `val`, or `ptr`).
 xa_be_a64_ty64_p(Ty) ->
@@ -3997,10 +3848,6 @@ xa_be_a64_partition_cold_order_ex(Ord, Blks, BjoinM, HotAcc, ColdAcc) ->
             end
     end.
 
-%% Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-xa_be_a64_partition_cold_order(Ord, Blks, HotAcc, ColdAcc) ->
-    xa_be_a64_partition_cold_order_ex(Ord, Blks, nil, HotAcc, ColdAcc).
-
 %% Reserve one contiguous integer label range for `n` blocks, avoiding `n` HAMT insertions.
 xa_be_a64_reserve_blk_lbls(N, Cmod) ->
     Rest = al_cdr(Cmod),
@@ -4017,15 +3864,6 @@ xa_be_a64_block_label(Labels, Bid) ->
                 false -> al_wrap((Labels + Bid))
             end;
         false -> maps:get(Bid, Labels, nil)
-    end.
-
-%% Pre-allocate a unique local label for every block id in the function.
-xa_be_a64_alloc_blk_lbls(I, N, LblMap, Cmod) ->
-    case (I >= N) of
-        true -> al_cons(LblMap, Cmod);
-        false ->
-            Lp = xa_cmod_label(".Lb_", Cmod),
-            xa_be_a64_alloc_blk_lbls(al_wrap((I + 1)), N, al_put(LblMap, I, al_car(Lp)), al_cdr(Lp))
     end.
 
 %% Check that an IR immediate operand is an exact fixnum (rejecting floats and out-of-range BigInts).
@@ -4924,10 +4762,6 @@ xa_be_a64_check_ir_full(A64IrList, CountedP, NGcSlots, NoguardP, MinFrame) ->
 %% Run post-emission structural verification on a compiled AArch64 IR function.
 xa_be_a64_check_ir_opts(A64IrList, CountedP, NGcSlots, NoguardP) ->
     xa_be_a64_check_ir_full(A64IrList, CountedP, NGcSlots, NoguardP, 0).
-
-%% Run post-emission AArch64 IR verification with stack-guard checking enabled.
-xa_be_a64_check_ir(A64IrList, CountedP, NGcSlots) ->
-    xa_be_a64_check_ir_opts(A64IrList, CountedP, NGcSlots, nil).
 
 %% Alien semantics helpers
 

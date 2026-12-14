@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 142 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -631,19 +631,6 @@ func xaBeX64PeepLabelInfoM(xs any, refM any, flagM any, seen any, backM any, pre
 	}
 }
 
-// Single-pass IR label scan collecting referenced labels, flag-discarding label entries, and backward/indirect
-// targets (`back-m`), returning `(list ref-m flag-m back-m)` so forward-only labels can safely intersect `copy-m`.
-func xaBeX64PeepLabelInfoEx(xs any, refM any, flagM any, seen any, backM any) any {
-	r := xaBeX64PeepLabelInfoR2(xs, refM, flagM, seen, backM, map[any]any{}, nil)
-	return []any{nth(0, r), nth(1, r), nth(2, r)}
-}
-
-// Collect referenced labels and independently prove which label entries discard incoming flags.
-func xaBeX64PeepLabelInfo(xs any, refM any, flagM any) any {
-	r := xaBeX64PeepLabelInfoEx(xs, refM, flagM, map[any]any{}, map[any]any{})
-	return alCons(nth(0, r), nth(1, r))
-}
-
 // Follow copy-m chains (max 4 hops) to find the canonical GPR holding the same value as r.
 func xaBeX64PeepCopyRoot(r any, copyM any, fuel any) any {
 	if ((copyM == nil) || (fuel <= 0)) {
@@ -1191,16 +1178,6 @@ func xaBeX64PeepSingleGprDefP(op any) any {
 	}
 }
 
-// Return true if an x86-64 IR opcode is a bitwise logic op (`and`/`or`/`xor` reg or imm) that sets ZF/SF on its result.
-func xaBeX64PeepLogicOpP(op any) any {
-	return ((op == 25) || (op == 26) || (op == 27) || (op == 31) || (op == 32) || (op == 33))
-}
-
-// Return true if an x86-64 IR opcode is an `add`/`sub` reg or imm op that sets flags on its result.
-func xaBeX64PeepAddsubOpP(op any) any {
-	return ((op == 11) || (op == 12) || (op == 23) || (op == 24))
-}
-
 // Fold `(14 r base disp)` + load OR scale-0 `lea-sib` consuming `r` and overwriting `r`.
 func xaBeX64PeepFoldLeaLoad(ins any, ins1 any) any {
 	r := nth(1, ins)
@@ -1303,11 +1280,6 @@ func xaBeX64PeepAlIsect(a1 any, a2 any, acc any) any {
 	}
 }
 
-// Intersect two `copy-m` alists, keeping only exact `(dst . src)` register equalities present in both.
-func xaBeX64PeepCopyIsect(cm1 any, cm2 any, acc any) any {
-	return xaBeX64PeepAlIsect(cm1, cm2, acc)
-}
-
 // Extract the back-edge map from a bare map/nil or the peephole configuration vector.
 func xaBeX64PeepCfgBm(cfg any) any {
 	if vecp(cfg) {
@@ -1336,11 +1308,6 @@ func xaBeX64PeepRecordEdgeEx(tgt any, copyM any, slotM any, constM any, backM an
 			})
 		}
 	}
-}
-
-// Backwards-compatible forward-edge recorder carrying `copy-m` only.
-func xaBeX64PeepRecordEdge(tgt any, copyM any, backM any, edgeCm any) any {
-	return xaBeX64PeepRecordEdgeEx(tgt, copyM, nil, nil, backM, edgeCm)
 }
 
 // Return true if key `r` is bound in constant-reg alist `al`.
@@ -4884,11 +4851,6 @@ func xaBeX64SwParseLeafCfg(rootLbl any, tails any, forbidM int64, win64P any) an
 	}
 }
 
-// Convenience entry point indexing `ir` via `xa-be-x64-sw-local-tails` before `xa-be-x64-sw-parse-leaf-cfg`.
-func xaBeX64SwParseLeafCfgIr(rootLbl any, ir any, forbidM int64, win64P any) any {
-	return xaBeX64SwParseLeafCfg(rootLbl, xaBeX64SwLocalTails(ir, map[any]any{}), forbidM, win64P)
-}
-
 // local
 func xaBeX64SwLeafRmap(ord any, cmod any, m any) any {
 	if (ord == nil) {
@@ -5759,10 +5721,6 @@ func xaBeX64PpTryR2Ex3(ins any, r1 any, ltM any, refM any, st32M any, lposM any,
 	}
 }
 
-func xaBeX64PpTryR2Ex2(ins any, r1 any, ltM any, refM any, st32M any, noMvRetP any) any {
-	return xaBeX64PpTryR2Ex3(ins, r1, ltM, refM, st32M, nil, 0, noMvRetP)
-}
-
 func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 	return xaBeX64PpTryR2Ex3(ins, r1, ltM, refM, nil, nil, 0, noMvRetP)
 }
@@ -6191,18 +6149,6 @@ func xaBeX64PpR2AdvCnt(xs any, tail any, k int64) int64 {
 	} else {
 		return xaBeX64PpR2AdvCnt(alTail(xs), tail, alWrap((k + 1)))
 	}
-}
-
-func xaBeX64PpR2LoopEx2(xs any, ltM any, refM any, st32M any, singleRetP any, acc any, chg any) any {
-	return xaBeX64PpR2LoopEx3(xs, ltM, refM, st32M, nil, 0, singleRetP, acc, chg)
-}
-
-func xaBeX64PpR2LoopEx(xs any, ltM any, refM any, singleRetP any, acc any, chg any) any {
-	return xaBeX64PpR2LoopEx2(xs, ltM, refM, nil, singleRetP, acc, chg)
-}
-
-func xaBeX64PpR2Loop(xs any, ltM any, acc any, chg any) any {
-	return xaBeX64PpR2LoopEx(xs, ltM, nil, nil, acc, chg)
 }
 
 // local
@@ -6949,19 +6895,6 @@ func xaBeX64PpR2PassEx4(ir any, noMvRetP any, unrefOkP any, hbLblOkP any) any {
 		irHc := xaBeX64PpHoistCmovConsts(irHb, noMvRetP)
 		return xaBeX64PpHoistBtMask(irHc, noMvRetP)
 	}
-}
-
-func xaBeX64PpR2PassEx3(ir any, noMvRetP any, unrefOkP any) any {
-	return xaBeX64PpR2PassEx4(ir, noMvRetP, unrefOkP, unrefOkP)
-}
-
-// Legacy wrappers default `unref-ok-p` to `nil` (fail-closed when EH/debug side-tables are unknown to caller).
-func xaBeX64PpR2PassEx(ir any, noMvRetP any) any {
-	return xaBeX64PpR2PassEx3(ir, noMvRetP, nil)
-}
-
-func xaBeX64PpR2Pass(ir any) any {
-	return xaBeX64PpR2PassEx3(ir, nil, nil)
 }
 
 // Match `[0..2 non-flag mov-rr/mov-ri] + (76 "ne"|"e" dst src)` after `(140 cc c) (141 c) (28 c c)` when post-cmov

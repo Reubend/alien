@@ -309,6 +309,14 @@
         (wh-check-wasms name bin wasi-js (cdr ws) want)
         (error (cat "wasm32_hoist_fixword_vpair_soundness: " name " mismatch: got " got " want " want))))))
 
+;; Resolve SELFTEST_COMPILER from the environment, defaulting to `./build/alien-compiler-selftest`.
+(def- wh-selftest-bin () -> str !exec
+  (let* ((r (sys-exec (list "printenv" "SELFTEST_COMPILER") ""))
+         (raw (if (fx= (car r) 0) (cadr r) ""))
+         (n (len raw))
+         (v (if (and (fx> n 0) (fx= (at raw (fx- n 1)) 10)) (sub raw 0 (fx- n 1)) raw)))
+    (if (fx> (len v) 0) v "./build/alien-compiler-selftest")))
+
 ;; Run all raw-AIR and E2E differential checks inside `dir`.
 (def- wh-run-all ((dir str)) -> i64 (!io !fs !exec)
   (let* ((air-p (cat dir "/sound.air"))
@@ -324,7 +332,7 @@
     (write-file air-j (wh-air-js))
     (write-file wasi-j (wh-wasi-js))
     (write-file e2e-p (wh-e2e-src))
-    (wh-exec-ok "compile air" (list "./build/alien-compiler" "--call" "xa-be-wasm-airl-fixture-cli" "--" air-p air-w))
+    (wh-exec-ok "compile air" (list (wh-selftest-bin) "--call" "xa-be-wasm-airl-fixture-cli" "--" air-p air-w))
     (wh-exec-ok "compile x64 -O2" (list "./build/alien" "-O2" "--file" e2e-p "--out-elf" e2e-elf))
     (wh-exec-ok "compile wasm default"
       (list "./build/alien" "-O2" "--target" "wasm32-wasi" "--gc-size" "65536" "--file" e2e-p "--out-obj" e2e-w1))

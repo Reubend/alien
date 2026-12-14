@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 49 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 45 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -460,13 +460,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC).
-[[nodiscard]] AlVal xa_be_a64_emit_c_tramp_core(auto c_sym, auto alien_fn, auto params, auto ret_ty, auto lib_p, auto tgt_desc) {
-  const auto lse_p = ((!al_is_null(tgt_desc)) &&
-    (al_equal(xa_tgt_os(tgt_desc), "darwin") || al_equal(xa_tgt_os(tgt_desc), "ios-sim")));
-  return xa_be_a64_emit_c_tramp_core_lse(c_sym, alien_fn, params, ret_ty, lib_p, tgt_desc, lse_p);
-}
-
 /// Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle.
 [[nodiscard]] AlVal xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out(auto export_decl, [[maybe_unused]] auto lib_pfx, auto tgt_desc, auto alien_fn_lbl, auto lib_p, auto lse_p, auto out_p) {
   const auto c_sym = xa_ffi_exp_c_sym(export_decl);
@@ -552,13 +545,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 /// Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle.
 [[nodiscard]] AlVal xa_be_a64_emit_callback_tramps_lse(auto cbs, auto lib_p, auto tgt_desc, auto fn_lbl_map, auto lse_p) {
-  return xa_be_a64_emit_callback_tramps_loop(cbs, lib_p, tgt_desc, fn_lbl_map, lse_p, nullptr);
-}
-
-/// Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors.
-[[nodiscard]] AlVal xa_be_a64_emit_callback_tramps(auto cbs, auto lib_p, auto tgt_desc, auto fn_lbl_map) {
-  const auto lse_p = ((!al_is_null(tgt_desc)) &&
-    (al_equal(xa_tgt_os(tgt_desc), "darwin") || al_equal(xa_tgt_os(tgt_desc), "ios-sim")));
   return xa_be_a64_emit_callback_tramps_loop(cbs, lib_p, tgt_desc, fn_lbl_map, lse_p, nullptr);
 }
 
@@ -1180,21 +1166,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       );
     }
   }
-}
-
-/// Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory.
-[[nodiscard]] AlVal xa_be_a64_compile_fns_packed_loop(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto sst) {
-  return xa_be_a64_compile_fns_packed_loop_sv(
-    funcs,
-    fn_lbl_map,
-    data_map,
-    cmod,
-    fast_ra_p,
-    check_p,
-    target,
-    sst,
-    nullptr
-  );
 }
 
 /// Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk.
@@ -2253,10 +2224,5 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     true,
     true
   );
-}
-
-/// Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists.
-[[nodiscard]] AlVal xa_be_a64_compile_mod(auto air_l_mod, auto fn_lbl_map, auto cmod, auto fast_ra_p) {
-  return xa_be_a64_compile_mod_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, nullptr);
 }
 

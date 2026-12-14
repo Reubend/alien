@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 197 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 195 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2174,27 +2174,6 @@ def xa_proper_list_p(xs):
     else:
         return None
 
-# Validates generic type parameters on `struct`/`data` headers, rejecting non-symbols, `!`, `/`, builtins, and dups.
-def xa_parse_tparams_loop(ps, nstr, seen, acc):
-    if (ps is None):
-        return reverse(acc)
-    else:
-        p = head(ps)
-        if (symbolp(p) is None):
-            raise RuntimeError(("Type error: invalid type parameter " + (str(p) + (" in " + nstr))))
-        else:
-            raw = str(p)
-            low = string_downcase(raw)
-            if (al_equal(al_len(raw), 0) or
-                al_equal(al_at(raw, 0), 33) or
-                (string_find(raw, "/", 0) >= 0) or
-                al_truthy(xa_prim_type_name_p(low))):
-                raise RuntimeError(("Type error: invalid type parameter " + (raw + (" in " + nstr))))
-            elif (not (xa_sb_has_p(low, seen) is None)):
-                raise RuntimeError(("Type error: duplicate type parameter " + (low + (" in " + nstr))))
-            else:
-                return xa_parse_tparams_loop(tail(ps), nstr, xa_avl_put(low, True, seen), cons(low, acc))
-
 # Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 # parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 # builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -2230,15 +2209,6 @@ def xa_parse_tparams_ord_loop(ps, nstr, seen_tp, seen_eff, acc):
                 raise RuntimeError(("Type error: duplicate type parameter " + (low + (" in " + nstr))))
             else:
                 return xa_parse_tparams_ord_loop(tail(ps), nstr, xa_avl_put(low, True, seen_tp), seen_eff, cons(low, acc))
-
-# Keeps only the generic type parameters of an ordered header parameter list.
-def xa_hdr_tparams_only(ps, acc):
-    if (ps is None):
-        return reverse(acc)
-    elif al_equal(al_at(head(ps), 0), 33):
-        return xa_hdr_tparams_only(tail(ps), acc)
-    else:
-        return xa_hdr_tparams_only(tail(ps), cons(head(ps), acc))
 
 # Keeps only the effect parameters of an ordered header parameter list, without their `!` prefix.
 def xa_hdr_effparams_only(ps, acc):

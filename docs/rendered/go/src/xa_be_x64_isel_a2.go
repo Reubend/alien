@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 75 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2339,11 +2339,6 @@ func xaBeX64EmitCallExtRawTd(dsts any, args any, locMap any, vmap any, fr any, v
 		st6 := func() any { if (tot > 0) { return xaBeX64Emit([]any{11, 4, tot}, st5) }; return st5 }()
 		return xaBeX64EmitRecvCRet(dsts, locMap, vmap, fr, st6)
 	}
-}
-
-// Lower call.ext.raw: pure SysV C-ABI call with zero gs:, hp/hl, or TC[70056] access.
-func xaBeX64EmitCallExtRaw(dsts any, args any, locMap any, vmap any, fr any, valtbl any, dataMap any, st any) any {
-	return xaBeX64EmitCallExtRawTd(dsts, args, locMap, vmap, fr, valtbl, dataMap, nil, st)
 }
 
 // Emit pre-call host gs: swap for SysV call.ext (saving Alien TC at [rsp+fp-off+16] and skipping when host gs is 0

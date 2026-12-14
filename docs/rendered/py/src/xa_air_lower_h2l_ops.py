@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 146 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 145 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3324,10 +3324,6 @@ def xa_air_h2l_emit_f64_dyn_unboxed_ex(num_op, dst, num_only_p, st):
     st5 = xa_air_h2l_close_blk(xa_air_h2l_jump_term(jblk, [head(uvr)], src), tail(uvr))
     st6 = xa_air_h2l_open_blk(jblk, [[f_res, "f64", None]], None, st5)
     return xa_air_h2l_st_set_f64map(st6, xa_sb_put(dst, f_res, xa_air_h2l_st_f64map(st6)))
-
-# Legacy wrapper for `xa-air-h2l-emit-f64-dyn-unboxed-ex` using general `rt_b_f64`.
-def xa_air_h2l_emit_f64_dyn_unboxed(num_op, dst, st):
-    return xa_air_h2l_emit_f64_dyn_unboxed_ex(num_op, dst, None, st)
 
 # True when `call.rt` target `rtn` always produces an integer or f64 value (never a string), so `(f64 x)` can use
 # `rt_b_f64_i64` / `rt_f64_from_i64_u` without pulling `rt_f64_parse_str` into the binary.

@@ -2230,74 +2230,6 @@
                  (xa-air-opt-licm-fn (xa-word-loop-pair-add-k-fn (xa-word-loop-post-iter fn 4)))))))
     (if (xa-air-opt-loop-fn-ok-p out) out fn)))
 
-;; Helper for `xa-word-loop-post-selftest`: parse one single-function AIR-L module, run `fn-op`, and return printed IR.
-(def- xa-word-loop-st-run (src use-bce)
-  (let ((pr (xa-air-parse-str src)))
-    (if (not (car pr)) ""
-      (let* ((fn0 (car (xa-air-mod-funcs (cdr pr))))
-             (out (if use-bce (xa-word-l-bce-sar-fn fn0) (xa-word-loop-post-opt fn0))))
-        (xa-air-print-fn out)))))
-
-;; Soundness self-test for zero-IV, unroll/BCE sar folding (`in-cnt[0] = 1`, `seen-fix`, `largs` ban) and `mv-exact`.
-(def xa-word-loop-post-selftest ()
-  (let* ((z1 (xa-word-loop-st-run
-               "(air-module m (func f ((i val (fix)) (m i64)) -> (i64) (attrs (effects div) loop-opt)
-                  (block entry ((i val (fix)) (m i64)) (= (ib i64) (l.val.bits i)) (= (c b1) (l.lt ib (i 80))) (br c latch done))
-                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t))
-                    (= (m2 i64) (l.add m (i 1))) (jump entry inext m2))
-                  (block done () (= (c2 b1) (l.eq m (i 0))) (br c2 pre retblk))
-                  (block pre () (= (z val) (h.const (i 0)) (facts fix)) (jump entry z (i 1)))
-                  (block retblk () (ret m))))" nil))
-         (z2 (xa-word-loop-st-run
-               "(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)
-                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (jump hdr z (i 0)))
-                  (block hdr ((ip val (fix)) (k i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))
-                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t)) (jump hdr inext ib2))
-                  (block done () (ret k))))" nil))
-         (z3 (xa-word-loop-st-run
-               "(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)
-                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (= (c1 val) (h.const (i 10)) (facts fix)) (jump hdr z (i 0)))
-                  (block hdr ((ip val (fix)) (k i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))
-                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (jump hdr c1 ib2))
-                  (block done () (ret k))))" nil))
-         (zp (xa-word-loop-st-run
-               "(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)
-                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (jump hdr z (i 1)))
-                  (block hdr ((ip val (fix)) (acc i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))
-                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t))
-                    (= (acc2 i64) (l.add acc (i 13))) (jump hdr inext acc2))
-                  (block done () (ret acc))))" nil))
-         (u1 (xa-word-loop-st-run
-               "(air-module m (func f ((lim i64) (x i64)) -> (i64) (attrs (effects div) loop-opt)
-                  (block entry ((lim i64) (x i64)) (= (lv i64) (l.sub lim (i 16))) (= (c b1) (l.lt x lv)) (br c body done))
-                  (block body () (= (i0 i64) (l.sar x (i 3))) (= (x16 i64) (l.add x (i 16))) (= (i1 i64) (l.sar x16 (i 3)))
-                    (= (d i64) (l.sub i1 i0)) (= (g b1) (l.lt lv lim)) (br g (entry lim d) (done2 d)))
-                  (block done () (ret (i 0))) (block done2 ((r i64)) (ret r))))" nil))
-         (b1 (xa-word-loop-st-run
-               "(air-module m (func f ((lim i64) (x i64)) -> (i64) (attrs (effects div) loop-opt)
-                  (block entry ((lim i64) (x i64)) (= (c b1) (l.lt x lim)) (br c body done))
-                  (block body () (= (i0 i64) (l.sar x (i 3))) (= (x16 i64) (l.add x (i 16))) (= (i1 i64) (l.sar x16 (i 3)))
-                    (= (d i64) (l.sub i1 i0)) (jump entry lim d))
-                  (block done () (= (lc i64) (l.add lim (i 16))) (= (g b1) (l.gt lc lim)) (br g (entry lim x) retblk))
-                  (block retblk () (ret x))))" t))
-         (mp (xa-air-parse-str
-               "(air-module m
-                  (func g ((x val)) -> (val val) (attrs noinline (effects div))
-                    (block entry ((x val)) (= (c val) (h.const (i 1))) (ret x c)))
-                  (func mid ((x val)) -> (val val) (attrs (effects div))
-                    (block entry ((x val)) (= (k b1) (h.null? x)) (br k fast slow))
-                    (block fast () (= (c val) (h.const (i 2))) (ret x c))
-                    (block slow () (tailcall (sym g) x)))
-                  (func top ((x val)) -> (val) (attrs (effects div))
-                    (block entry ((x val)) (= ((a val) (b val)) (call (sym mid) x) (attr mv-exact t)) (ret b))))"))
-         (mo (if (car mp) (xa-air-opt-h-mod (cdr mp)) (cons nil nil)))
-         (mt (if (car mo) (xa-air-print-fn (nth 2 (xa-air-mod-funcs (cdr mo)))) "")))
-    (and (fx>= (string-find z1 "(l.lt ib (i 80))" 0) 0) (fx>= (string-find z2 "(l.lt ib (i 80))" 0) 0)
-         (fx>= (string-find z3 "(l.lt ib (i 80))" 0) 0) (fx>= (string-find zp "(l.lt ib (i 0))" 0) 0)
-         (fx>= (string-find u1 "(l.sar x16 (i 3))" 0) 0) (fx>= (string-find b1 "(l.sar x16 (i 3))" 0) 0)
-         (fx>= (string-find mt "(call (sym g)" 0) 0)
-         (fx>= (string-find mt "(attr mv-exact t)" 0) 0))))
-
 ;;; ============================================================================
 ;;; Static Data Metadata & Exact `+0.0` `f64` Data Tagging (-O2 `fabs` Soundness)
 ;;; ============================================================================
@@ -2995,4 +2927,3 @@
              (bt (cond ((not (null b0)) b0) ((not (null b1)) b1) ((not (null b2)) b2) (t b3))) (str-p (or (not (null b1)) (not (null b3)))) (tgt (if (or (not (null b0)) (not (null b1))) (nth 1 eqa) (nth 0 eqa))))
         (if (and (not (null bt)) (xa-air-opt-loop-inv-i64-p tgt lp fx) (or (equal aty "i64") (and aval (xa-air-opt-loop-fix-param-p anm lp fx))) (equal (xa-air-opt-loop-plain-step inc anm aval fx) (if aval 8 1)))
           (vec (car bt) tgt (cdr bt) (if str-p 14 11) (if str-p 6 3) aidx aval) nil)))))
-

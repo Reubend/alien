@@ -237,16 +237,6 @@
   (let ((mo (xa-cmod-mt-opts mod)))
     (if (and (pairp mo) (stringp (nth 3 mo))) (nth 3 mo) "")))
 
-;; Return the packed Apple LC_BUILD_VERSION minos value for `mod` (0 if unset).
-(def xa-cmod-minos (mod)
-  (let ((mo (xa-cmod-mt-opts mod)))
-    (if (and (pairp mo) (numberp (nth 4 mo))) (nth 4 mo) 0)))
-
-;; Return the packed Apple LC_BUILD_VERSION sdk value for `mod` (0 = n/a if unset).
-(def xa-cmod-sdk-ver (mod)
-  (let ((mo (xa-cmod-mt-opts mod)))
-    (if (and (pairp mo) (numberp (nth 5 mo))) (nth 5 mo) 0)))
-
 ;; Return `mt-opts` with slot 7 (`strict-c-abi`) set when `strict-p` is non-nil, preserving slots 0..6; else `mo` unchanged.
 (def xa-mt-opts-with-strict-c-abi (mo strict-p)
   (if (null strict-p)

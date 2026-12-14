@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 185 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 183 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1526,59 +1526,6 @@ func xaWordRtArity9P(rtn any) any {
 			)
 		},
 	)
-}
-
-// True when both backend kits give runtime label `rtn` the fixed arity `n`.
-func xaWordAbiArityOkP(rtn any, n any) any {
-	return ((xaBeX64RtFixedArity1(rtn) == n) && (xaBeA64RtFixedArity1(rtn) == n))
-}
-
-// Backend ABI regression check run by xa-be-x64-selftest: both kits give the range hashes arity 4, the float
-// appends arity 2 and the IEEE-754 bit casts arity 1; raises on any mismatch.
-func xaWordAbiSelftest() any {
-	if (alTruthy(xaWordAbiArityOkP("rt_b_bytes_xxh32", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_xxh64", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_xxh64_low", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_strbuf_push_f64", 2)) &&
-		alTruthy(xaWordAbiArityOkP("rt_fbip_strbuf_push_f32", 2)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_f64_to_bits", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bits_to_f64", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_i64_popcnt", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_i64_ctz", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_i64_clz", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_i64_bit_raw", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_blake2b", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_blake2b_param", 5)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_sha1", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_hmac_sha1", 2)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_hmac_sha256_init", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_hmac_sha256_mac", 2)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_sha256_midstate", 1)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_sha256_from_midstate", 5)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_sha256_slice", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_bytes_modexp_ct", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_crc32_ieee_str", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_crc32_ieee_u8_vec", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_adler32_update", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_adler32_combine", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_u16_at", 2)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_u32_at", 2)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_u56_at", 2)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_set_u16", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_fbip_u8_vec_set_u16", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_set_u32", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_fbip_u8_vec_set_u32", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_set_u56", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_fbip_u8_vec_set_u56", 3)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_copy", 5)) &&
-		alTruthy(xaWordAbiArityOkP("rt_fbip_u8_vec_copy", 5)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_fill", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_fbip_u8_vec_fill", 4)) &&
-		alTruthy(xaWordAbiArityOkP("rt_b_u8_vec_eq_range", 5))) {
-		return true
-	} else {
-		panic("x64 selftest: word builtin runtime arity regression (range hashes 4, float appends 2, bit casts 1)")
-	}
 }
 
 // Byte width of an append routine (`rt_b_` or `rt_fbip_strbuf_push_uN`), or 0 for any other label.

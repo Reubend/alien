@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 105 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1732,83 +1732,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Count vreg uses inside a `blk-ref` or `sw-arm` argument list without worklist consing.
-// local
-[[nodiscard]] AlVal xa_be_a64_count_bargs(auto ops, auto m) {
-  if (al_is_null(ops)) {
-    return m;
-  } else {
-    const auto op = al_head(ops);
-    if (al_eq(xa_air_v_op_tag(op), al_sym("var"))) {
-      const auto vn = xa_air_v_op_arg1(op);
-      const auto cnt = al_get(m, vn);
-      return xa_be_a64_count_bargs(
-        al_tail(ops),
-        al_put(m, vn, al_if(al_is_null(cnt), [&]() { return int64_t{1}; }, [&]() { return al_fx_add(cnt, int64_t{1}); }))
-      );
-    } else {
-      return xa_be_a64_count_bargs(al_tail(ops), m);
-    }
-  }
-}
-
-/// Direct traversal counting vreg uses across operands, block refs, and switch arms.
-[[nodiscard]] AlVal xa_be_a64_count_ops_wl(auto wl, auto m) {
-  if (al_is_null(wl)) {
-    return m;
-  } else {
-    const auto op = al_head(wl);
-    const auto rest = al_tail(wl);
-    const auto tag = xa_air_v_op_tag(op);
-    if (al_eq(tag, al_sym("var"))) {
-      const auto vn = xa_air_v_op_arg1(op);
-      const auto cnt = al_get(m, vn);
-      return xa_be_a64_count_ops_wl(
-        rest,
-        al_put(m, vn, al_if(al_is_null(cnt), [&]() { return int64_t{1}; }, [&]() { return al_fx_add(cnt, int64_t{1}); }))
-      );
-    } else if (al_eq(tag, al_sym("blk-ref"))) {
-      return xa_be_a64_count_ops_wl(rest, xa_be_a64_count_bargs(xa_air_v_op_arg2(op), m));
-    } else if (al_eq(tag, al_sym("sw-arm"))) {
-      return xa_be_a64_count_ops_wl(
-        rest,
-        xa_be_a64_count_bargs(xa_air_v_op_arg2(xa_air_v_op_arg2(op)), m)
-      );
-    } else {
-      return xa_be_a64_count_ops_wl(rest, m);
-    }
-  }
-}
-
-/// Accumulate vreg use counts across all instructions in a block.
-[[nodiscard]] AlVal xa_be_a64_count_insts_uses(auto insts, auto i, auto n, auto m) {
-  if (i >= n) {
-    return m;
-  } else {
-    const auto ins = xa_air_v_inst_at(insts, i);
-    return xa_be_a64_count_insts_uses(
-      insts,
-      al_fx_add(i, int64_t{1}),
-      n,
-      xa_be_a64_count_ops_wl(xa_air_inst_args(ins), m)
-    );
-  }
-}
-
-/// Compute per-vreg use counts across a function to enable `tbz`/`tst`/`cbz`/compare+branch fusion.
-[[nodiscard]] AlVal xa_be_a64_count_fn_uses_blks(auto blks, auto i, auto n, auto m) {
-  if (i >= n) {
-    return m;
-  } else {
-    const auto blk = xa_air_v_blk_at(blks, i);
-    const auto insts = xa_air_blk_insts(blk);
-    const auto m1 = xa_be_a64_count_insts_uses(insts, int64_t{0}, xa_air_v_ninsts(insts), m);
-    const auto tm = xa_air_blk_term(blk);
-    const auto m2 = al_if(al_is_null(tm), [&]() { return m1; }, [&]() { return xa_be_a64_count_ops_wl(xa_air_term_args(tm), m1); });
-    return xa_be_a64_count_fn_uses_blks(blks, al_fx_add(i, int64_t{1}), n, m2);
-  }
-}
-
 /// Find the bit index `k` of a power-of-two unsigned integer, or nil if not a single set bit.
 [[nodiscard]] AlVal xa_be_a64_pow2_bit_loop(auto u, auto k) {
   if (k >= int64_t{64}) {
@@ -2079,11 +2002,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Match a `tbz`/`tbnz`-fusible bit test and branch without edge-argument substitution context.
-[[nodiscard]] AlVal xa_be_a64_match_tbz_br(auto insts, auto ni, auto term, auto use_cnt_m) {
-  return xa_be_a64_match_tbz_br_ex(insts, ni, term, use_cnt_m, nullptr, nullptr, nullptr);
-}
-
 /// Lower a matched single-bit mask+compare+branch directly into `tbz`/`tbnz`.
 [[nodiscard]] AlVal xa_be_a64_lower_tbz_br(auto cc, auto src_op, auto bit, auto bid, auto term, auto next_bid, auto air_fn, auto ctx, auto st) {
   const auto targs = xa_air_term_args(term);
@@ -2237,11 +2155,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Match a `tst-bm`/`tst-r`-fusible mask test and branch without edge-argument substitution context.
-[[nodiscard]] AlVal xa_be_a64_match_tst_br(auto insts, auto ni, auto term, auto use_cnt_m, auto ctx) {
-  return xa_be_a64_match_tst_br_ex(insts, ni, term, use_cnt_m, ctx, nullptr, nullptr);
-}
-
 /// Lower a matched bitmask-test+branch into `tst-bm`/`tst-bm0`/`tst-r` followed by conditional branch.
 [[nodiscard]] AlVal xa_be_a64_lower_tst_br(auto m, auto bid, auto term, auto next_bid, auto air_fn, auto ctx, auto st) {
   const auto kind = al_nth(int64_t{0}, m);
@@ -2292,71 +2205,6 @@ inline std::string al_string_downcase(std::string s) {
       return xa_be_a64_emit_cc_br(cc, bid, tbref, fbref, next_bid, air_fn, ctx, _x_th_4);
     }
   }
-}
-
-/// Check if a block's `br` consumes a single-use flag from the immediately preceding cmp/fcmp/ovf instruction.
-[[nodiscard]] AlVal xa_be_a64_fusible_br_p_ex(auto insts, auto ni, auto term, auto use_cnt_m, auto air_fn, auto bmap, auto from_bjoin_p) {
-  if ((ni <= int64_t{0}) ||
-    al_is_null(term) ||
-    (!(al_equal(xa_be_a64_op_str(xa_air_term_op(term)), "br")))) {
-    return nullptr;
-  } else {
-    const auto targs = xa_air_term_args(term);
-    if (al_is_null(targs) || (!(al_eq(xa_air_v_op_tag(al_head(targs)), al_sym("var"))))) {
-      return nullptr;
-    } else {
-      const auto cname = xa_air_v_op_arg1(al_head(targs));
-      const auto last_ins = xa_air_v_inst_at(insts, al_fx_sub(ni, int64_t{1}));
-      const auto lop = xa_be_a64_op_str(xa_air_inst_op(last_ins));
-      const auto ldsts = xa_air_inst_dsts(last_ins);
-      if (al_truthy(xa_be_a64_cmp_op_p(lop)) || al_equal(lop, "l.fcmp")) {
-        return al_and(
-          al_is_pair(ldsts),
-          [&]() -> AlVal {
-            return al_and(
-              al_is_null(al_tail(ldsts)),
-              [&]() -> AlVal {
-                return al_and(
-                  al_equal(xa_air_v_dst_name(al_head(ldsts)), cname),
-                  [&]() -> AlVal {
-                    return xa_be_a64_br_cond_only_in_term_p(cname, targs, use_cnt_m, air_fn, bmap, from_bjoin_p);
-                  }
-                );
-              }
-            );
-          }
-        );
-      } else if (al_equal(lop, "l.add.ovf") ||
-        al_equal(lop, "l.sub.ovf") ||
-        al_equal(lop, "l.mul.ovf") ||
-        al_equal(lop, "l.add.c") ||
-        al_equal(lop, "l.sub.c")) {
-        return al_and(
-          al_is_pair(ldsts),
-          [&]() -> AlVal {
-            return al_and(
-              al_is_pair(al_tail(ldsts)),
-              [&]() -> AlVal {
-                return al_and(
-                  al_equal(xa_air_v_dst_name(al_nth(int64_t{1}, ldsts)), cname),
-                  [&]() -> AlVal {
-                    return xa_be_a64_br_cond_only_in_term_p(cname, targs, use_cnt_m, air_fn, bmap, from_bjoin_p);
-                  }
-                );
-              }
-            );
-          }
-        );
-      } else {
-        return nullptr;
-      }
-    }
-  }
-}
-
-/// Check whether a block's `br` is fusible with the preceding compare/ovf instruction without edge-arg substitution.
-[[nodiscard]] AlVal xa_be_a64_fusible_br_p(auto insts, auto ni, auto term, auto use_cnt_m) {
-  return xa_be_a64_fusible_br_p_ex(insts, ni, term, use_cnt_m, nullptr, nullptr, nullptr);
 }
 
 /// Return the non-zero operand when a comparison tests against immediate 0 (eligible for `cbz`/`cbnz` fusion).
@@ -3397,11 +3245,6 @@ inline std::string al_string_downcase(std::string s) {
       }
     }
   }
-}
-
-/// Check whether a sub-word `l.load*`/`l.loadx` immediately followed by a single-use `l.zext` can fuse into one zero-extending load.
-[[nodiscard]] AlVal xa_be_a64_fusible_load_zext_p(auto ins0, auto ins1, auto use_cnt_m) {
-  return al_eq(xa_be_a64_fusible_load_ext_kind(ins0, ins1, use_cnt_m), al_sym("zext"));
 }
 
 /// Check whether an AIR type string represents a full 64-bit GPR value (`i64`, `val`, or `ptr`).
@@ -4700,11 +4543,6 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-[[nodiscard]] AlVal xa_be_a64_partition_cold_order(auto ord, auto blks, auto hot_acc, auto cold_acc) {
-  return xa_be_a64_partition_cold_order_ex(ord, blks, nullptr, hot_acc, cold_acc);
-}
-
 /// Reserve one contiguous integer label range for `n` blocks, avoiding `n` HAMT insertions.
 [[nodiscard]] AlVal xa_be_a64_reserve_blk_lbls(auto n, auto cmod) {
   const auto rest = al_tail(cmod);
@@ -4723,21 +4561,6 @@ inline std::string al_string_downcase(std::string s) {
     }
   } else {
     return al_get(labels, bid);
-  }
-}
-
-/// Pre-allocate a unique local label for every block id in the function.
-[[nodiscard]] AlVal xa_be_a64_alloc_blk_lbls(auto i, auto n, auto lbl_map, auto cmod) {
-  if (i >= n) {
-    return al_cons(lbl_map, cmod);
-  } else {
-    const auto lp = xa_cmod_label(".Lb_", cmod);
-    return xa_be_a64_alloc_blk_lbls(
-      al_fx_add(i, int64_t{1}),
-      n,
-      al_put(lbl_map, i, al_head(lp)),
-      al_tail(lp)
-    );
   }
 }
 
@@ -5907,10 +5730,5 @@ inline std::string al_string_downcase(std::string s) {
 /// Run post-emission structural verification on a compiled AArch64 IR function.
 [[nodiscard]] AlVal xa_be_a64_check_ir_opts(auto a64_ir_list, auto counted_p, auto n_gc_slots, auto noguard_p) {
   return xa_be_a64_check_ir_full(a64_ir_list, counted_p, n_gc_slots, noguard_p, int64_t{0});
-}
-
-/// Run post-emission AArch64 IR verification with stack-guard checking enabled.
-[[nodiscard]] AlVal xa_be_a64_check_ir(auto a64_ir_list, auto counted_p, auto n_gc_slots) {
-  return xa_be_a64_check_ir_opts(a64_ir_list, counted_p, n_gc_slots, nullptr);
 }
 

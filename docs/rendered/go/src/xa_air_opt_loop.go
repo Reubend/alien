@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 262 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 258 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2709,16 +2709,6 @@ func xaAirOptLoopSemitUrem(st any, rd any, c int64, fx any) any {
 		fx,
 	)
 	return xaAirOptLoopSemit(alTail(qd), "lv_rm", "i64", "l.sub", []any{rd, alHead(qd)}, fx)
-}
-
-// BCE dispatch state `#(ok sm k ms)`: `sm` tests a short trip (`L' - B0 < mt*c`, L' of xa-air-opt-loop-leff) by the first
-// `k` instructions; the IV spans B0 to its last value below L', exactly `L' - 1 - ((L' - 1 - B0) mod c)` for any
-// constant positive stride c (power-of-two via bitmask, non-power-of-two via pure Granlund-Montgomery `l.umulh`),
-// else `L' - 1` (tagged: & -8). `ok` conjoins `B0 < L'`, `L' + c > L'`, `B0 >= 0` and `(L' - B0) & (c - 1) = 0` under
-// an `l.ne`/`l.eq` guard (`k = 0`, `incl = nil`), every group test (xa-air-opt-loop-gcond) free of signed overflow,
-// and the writable plan's probes (`wf`). Returns nil when a term cannot be materialized.
-func xaAirOptLoopBceCond(cks any, fcks any, wf any, lp any, iv any, fx any, dk any) any {
-	return xaAirOptLoopBceCondEx(cks, fcks, wf, lp, iv, fx, dk, true)
 }
 
 func xaAirOptLoopBceCondEx(cks any, fcks any, wf any, lp any, iv any, fx any, dk any, trapOk any) any {
@@ -5542,12 +5532,6 @@ func xaAirOptLoopTook(kind any, r any, hdrs any, fn any, fx any, done any, key a
 	}
 }
 
-// Runs `kind` until no loop is left, the budget is spent or the function has grown past 600 blocks: (fn done count).
-func xaAirOptLoopPhase(kind any, fn any, done any, cnt int64, left int64) any {
-	r := xaAirOptLoopPhaseC(kind, fn, done, cnt, left, nil)
-	return []any{nth(0, r), nth(1, r), nth(2, r)}
-}
-
 // Function context of `fn` (xa-air-opt-loop-fcx), reusing `cache` `(fn0 . fx0)` when `fn` is still the very function
 // `fx0` was built for: a phase that rewrites nothing hands its context on, so a loop-carrying function whose loops no
 // phase transforms builds its CFG, RPO and dominator tables once instead of once per phase.
@@ -5646,25 +5630,6 @@ func xaAirOptLoopFn(fn any) any {
 		} else {
 			return xaWordLoopPostOpt(f2)
 		}
-	}
-}
-
-// Applies xa-air-opt-loop-fn to every function of an AIR-L module record.
-func xaAirOptLoopMod(lmod any) any {
-	return xaAirMkMod(
-		xaAirModName(lmod),
-		xaAirModData(lmod),
-		xaAirOptLoopFns(xaAirModFuncs(lmod), nil),
-		xaAirModAttrs(lmod),
-	)
-}
-
-// Tail-recursive function-list loop backing xa-air-opt-loop-mod.
-func xaAirOptLoopFns(fns any, acc any) any {
-	if (fns == nil) {
-		return reverse(acc)
-	} else {
-		return xaAirOptLoopFns(alTail(fns), alCons(xaAirOptLoopFn(alHead(fns)), acc))
 	}
 }
 

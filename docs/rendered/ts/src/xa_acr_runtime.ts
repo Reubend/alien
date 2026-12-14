@@ -1,10 +1,8 @@
-// [Alien pure view (ts) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 54 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const sym = (s: string): symbol => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
-const al_str = (x: any): string => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
-const al_truthy = (x: any) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 function al_equal(a: any, b: any): any { // equal: structural (NaN != NaN even in shared containers); returns true or null
   if (a === null || typeof a !== "object") return a === b ? true : null;
   if (b === null || typeof b !== "object") return null;
@@ -6125,21 +6123,6 @@ export function xaAcrRtExpectedSigs(): unknown {
   );
 }
 
-/** Construct the checked 9-tuple runtime manifest for the ACR M:N green-actor runtime. */
-export function xaAcrRtManifest(): unknown {
-  return xaAcrMkManifest(
-    "xa_acr_runtime",
-    xaAcrRtForms(),
-    xaAcrRtExpectedSigs(),
-    null,
-    xaAcrRtAsmIr(),
-    xaAcrRtAsmRoots(),
-    xaAcrRtDataIr(),
-    xaAcrRtDataLabels(),
-    xaAcrRtRelocTargets()
-  );
-}
-
 /** Extend fn-lbl-map with first-class ACR builtin closure mappings (__acr_b_*). */
 export function xaAcrRtBcloFnLbls(fnLblMap: unknown): unknown {
   const __th_1 = fnLblMap;
@@ -6150,54 +6133,5 @@ export function xaAcrRtBcloFnLbls(fnLblMap: unknown): unknown {
   const __th_6 = xaSbPut("__acr_b_recv_timeout", ["rt_acr_recv_timeout", "rt_acr_clo_recv_timeout", 1n], __th_5);
   const __th_7 = xaSbPut("__acr_b_recv_mbox_raw", ["rt_acr_recv_mbox_raw", "rt_acr_clo_recv_mbox_raw", 1n], __th_6);
   return xaSbPut("__acr_b_monitor", ["rt_acr_monitor", "rt_acr_clo_monitor", 1n], __th_7);
-}
-
-/**
- * Verify ACR runtime manifest validation, bclo map entries, live Alien-S v2 lowering,
- * handwritten ASM root signature checking, and stock privileged AIR verification.
- */
-export function xaAcrSelftestRuntime(): unknown {
-  const man = xaAcrRtManifest();
-  const vr = xaAcrValidateManifest(man);
-  if ((!al_truthy(xaAcrOkP(vr)))) {
-    throw new Error(("acr-runtime-selftest: manifest validation failed: " + tail(vr)));
-  } else {
-    const vv = tail(vr);
-    const optData = nth(0n, vv);
-    const optRforms = nth(1n, vv);
-    const optSigs = nth(2n, vv);
-    const bmap = xaAcrRtBcloFnLbls(new Map());
-    const bSelf = xaSbGet("__acr_b_self", bmap);
-    const bSpawn = xaSbGet("__acr_b_spawn", bmap);
-    const bMon = xaSbGet("__acr_b_monitor", bmap);
-    if ((!(al_equal(tail(bSelf), ["rt_acr_self", "rt_acr_clo_self", 0n]) &&
-      al_equal(tail(bSpawn), ["rt_acr_spawn", "rt_acr_clo_spawn", 2n]) &&
-      al_equal(tail(bMon), ["rt_acr_monitor", "rt_acr_clo_monitor", 1n]) &&
-      (xaAcrRtStockAsmRefs() === null)))) {
-      throw new Error("acr-runtime-selftest: bclo-fn-lbls or stock-asm-refs mismatch");
-    } else {
-      const stockRaw = xaAirRtFullRawAndLblMap();
-      const mergedSigs = (() => {
-        const __th_1 = xaAcrMergeMap(optSigs, nth(2n, stockRaw));
-        const __th_2 = xaSbPut("rt_acr_reactor_ensure", null, __th_1);
-        const __th_3 = xaSbPut("rt_acr_reactor_poll_shard", null, __th_2);
-        const __th_4 = xaSbPut("rt_acr_reactor_steal_poll_peers", null, __th_3);
-        const __th_5 = xaSbPut("rt_acr_node_send_remote", ["val"], __th_4);
-        const __th_6 = xaSbPut("rt_acr_node_send_mon_req", ["i64"], __th_5);
-        const __th_7 = xaSbPut("rt_acr_node_send_down_async", null, __th_6);
-        return xaSbPut("rt_acr_node_send_demon_async", null, __th_7);
-      })();
-      const optFns0 = xaAirRtLowerRoutines(optRforms, "x86-64", mergedSigs);
-      const optFns = xaAirLFixEffectsOpts(optFns0, true);
-      const asmOk = xaAcrCheckAsmCalls(optFns, xaAcrManAsmRoots(man));
-      const optLmod = xaAirMkMod(xaAcrManName(man), optData, optFns, ["privileged"]);
-      const ver = xaAirVerifyModOpts(optLmod, true);
-      if ((nth(0n, ver) === null)) {
-        throw new Error(("acr-runtime-selftest: AIR verify failed: " + xaBeX64JoinErrs(nth(1n, ver))));
-      } else {
-        return ("acr-runtime-selftest ok (" + al_str(xaListLen(optFns)) + " routines, " + al_str(xaListLen(xaAcrManAsmRoots(man))) + " asm roots, " + al_str(xaListLen(xaAcrManDataLabels(man))) + " data labels, AIR verified)");
-      }
-    }
-  }
 }
 

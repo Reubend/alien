@@ -161,8 +161,6 @@
 (def xa-air-l-st-pguards (st) (cdr (vec-ref (vec-ref st 4) 15)))
 ;; Read whether closures in this module are statically verified pure (omitting `dyn` caps on calls).
 (def xa-air-l-st-pureclop (st) (vec-ref (vec-ref st 4) 16))
-;; Read whether the function currently being lowered is the synthetic top-level entry function.
-(def xa-air-l-st-ismainp (st) (vec-ref (vec-ref st 4) 17))
 ;; Read the next sequential counter for naming lifted `lambda` functions.
 (def xa-air-l-st-lamid (st) (vec-ref (vec-ref st 4) 18))
 ;; Read the reversed list of lifted `lambda` AIR functions accumulated across the module.
@@ -205,17 +203,6 @@
 ;; Prepend a closed raw block to the function's finished block list and clear the open block.
 (def xa-air-l-st-add-fblk (st fblk)
   (vec (vec-ref st 0) nil nil (cons fblk (vec-ref st 3)) (vec-ref st 4)))
-
-;; Update both the next SSA value counter and the reserved-names map.
-(def xa-air-l-st-set-vid (st vid used)
-  (let ((c (vec-ref st 4)))
-    (vec vid (vec-ref st 1) (vec-ref st 2) (vec-ref st 3)
-      (vec (vec-ref c 0) (vec-ref c 1) (vec-ref c 2) (vec-ref c 3)
-        (vec-ref c 4) (vec-ref c 5) (vec-ref c 6) (vec-ref c 7)
-        used (vec-ref c 9) (vec-ref c 10) (vec-ref c 11)
-        (vec-ref c 12) (vec-ref c 13) (vec-ref c 14) (vec-ref c 15)
-        (vec-ref c 16) (vec-ref c 17) (vec-ref c 18) (vec-ref c 19)
-        (vec-ref c 20) (vec-ref c 21) (vec-ref c 22) (vec-ref c 23) (vec-ref c 24) (vec-ref c 25) (vec-ref c 26)))))
 
 ;; Advance the hot SSA value counter without reallocating the cold state vector.
 (def xa-air-l-st-set-vid-only (st vid)
@@ -312,17 +299,6 @@
         (vec-ref c 12) (vec-ref c 13) (vec-ref c 14) (vec-ref c 15)
         (vec-ref c 16) (vec-ref c 17) (vec-ref c 18) (vec-ref c 19)
         (vec-ref c 20) mut-keys mut-vals mut-id (vec-ref c 24) (vec-ref c 25) (vec-ref c 26)))))
-
-;; Update module-wide function signatures, lambda counter, and lifted lambda list.
-(def xa-air-l-st-set-lam (st fn-sigs lam-id lifted-fns)
-  (let ((c (vec-ref st 4)))
-    (xa-air-l-st-with-cold st
-      (vec (vec-ref c 0) (vec-ref c 1) (vec-ref c 2) fn-sigs
-        (vec-ref c 4) (vec-ref c 5) (vec-ref c 6) (vec-ref c 7)
-        (vec-ref c 8) (vec-ref c 9) (vec-ref c 10) (vec-ref c 11)
-        (vec-ref c 12) (vec-ref c 13) (vec-ref c 14) (vec-ref c 15)
-        (vec-ref c 16) (vec-ref c 17) lam-id lifted-fns
-        (vec-ref c 20) (vec-ref c 21) (vec-ref c 22) (vec-ref c 23) (vec-ref c 24) (vec-ref c 25) (vec-ref c 26)))))
 
 ;; Construct a fresh per-function lowering state for a lifted `lambda` while sharing module data and
 ;; lambda counters.
@@ -820,13 +796,6 @@
       (let* ((raws (car (cdr cr)))
              (seen (cdr (cdr cr))))
         (xa-air-ok (xa-air-l-finalize-params-loop raws seen 0 nil nil nil))))))
-
-;; Parse a parameter list and return only the `(ssa-params . guard-kinds)` projection.
-(def xa-air-l-parse-params-loop (ps seen acc gacc)
-  (let ((fr (xa-air-l-parse-params-full ps)))
-    (if (xa-air-err-p fr)
-      fr
-      (xa-air-ok (cons (nth 0 (cdr fr)) (nth 1 (cdr fr)))))))
 
 ;; Parse a single `!cap` symbol into its capability bitmask, rejecting removed `!pure` and unknown caps.
 (def xa-air-l-parse-one-cap (sym)
@@ -2297,22 +2266,6 @@
         (xa-air-l-bind-mv-env-st (cdr vars) (cdr vnames) env st)
         (let ((br (xa-air-l-bind-lex nm (car vnames) env st)))
           (xa-air-l-bind-mv-env-st (cdr vars) (cdr vnames) (car br) (cdr br)))))))
-
-;; Bind a list of `(name . ssa-var)` pairs directly into an immutable lexical environment.
-(def xa-air-l-bind-parallel-env (pairs env)
-  (if (null pairs)
-    env
-    (let ((p (car pairs)))
-      (xa-air-l-bind-parallel-env (cdr pairs) (xa-sb-put (car p) (cdr p) env)))))
-
-;; Bind target variable symbols to SSA value names directly into an immutable lexical environment.
-(def xa-air-l-bind-mv-env (vars vnames env)
-  (if (null vars)
-    env
-    (let ((nm (xa-air-l-var-sym-str (car vars))))
-      (if (null nm)
-        (xa-air-l-bind-mv-env (cdr vars) (cdr vnames) env)
-        (xa-air-l-bind-mv-env (cdr vars) (cdr vnames) (xa-sb-put nm (car vnames) env))))))
 
 ;; Collect `(var <ssa>)` branch arguments for an ordered list of active mutable-variable keys.
 (def xa-air-l-mut-blk-args-keys (mkeys mvals acc)

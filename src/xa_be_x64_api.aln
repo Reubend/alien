@@ -1394,14 +1394,6 @@
       (and (not (xa-be-x64-fr-counted-p fr)) (not (xa-be-x64-fr-frameless-p fr)) (not (eq ir-clean0 ir-dead)))
       (cdr fx-res))))
 
-;; Emit prologue, entry parameter setup, and lowered hot+cold blocks into one x86-64 IR instruction list with optional `sv-m`.
-(def xa-be-x64-emit-fn-body-sv (air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m bjoin-m emit-ord target clo-self-vids cmod1 sv-m)
-  (xa-be-x64-emit-fn-body-sv-td air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m bjoin-m emit-ord target clo-self-vids cmod1 sv-m nil))
-
-;; Emit prologue, entry parameter setup, and lowered hot+cold blocks into one x86-64 IR instruction list.
-(def xa-be-x64-emit-fn-body-ex (air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m bjoin-m emit-ord target clo-self-vids cmod1)
-  (xa-be-x64-emit-fn-body-sv air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m bjoin-m emit-ord target clo-self-vids cmod1 nil))
-
 ;; Split a counted frame's IR at the end of its prologue: entry labels, optional stack guard, push rbp,
 ;; mov rbp, rsp, push-i N-TOT, the saved-root pushes ROOTS, exactly N-TOT - |ROOTS| nil pushes, then an optional
 ;; sub rsp. Returns (reversed-prefix-with-push-i-of-|ROOTS| raw-sub rest), or nil for any other shape.
@@ -1645,10 +1637,6 @@
     ((null xs) (reverse acc))
     ((equal (car xs) (list 20 k)) (xa-rev-prepend acc (cons (list 20 c) (cdr xs))))
     (t (xa-be-x64-gcd-set-count (cdr xs) k c (cons (car xs) acc)))))
-
-;; Emit a function body via `xa-be-x64-emit-fn-body-ex` with boolean-join jump threading disabled.
-(def xa-be-x64-emit-fn-body (air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m emit-ord target clo-self-vids cmod1)
-  (xa-be-x64-emit-fn-body-ex air-l-fn ra-res loc-map vmap fr fn-lbl-map data-map fn-lbl entry-aliases noguard-p blk-lbl-map bmap use-cnt-m nil emit-ord target clo-self-vids cmod1))
 
 ;; ============================================================================
 ;; R18-4B: Repeated 64-Bit `bt-rr` Mask Hoisting (`xa-be-x64-pp-hoist-bt-mask`)
@@ -1927,33 +1915,47 @@
   (cond
     ((fx<= fuel 0) nil)
     ((null xs) (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1))))
-    (t (let* ((ins (car xs)) (op (car ins)))
-         (cond
-           ((equal ins '(18 5)) (if want-epi nil (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))))
-           ((and (not want-epi) (fx= op 9)) nil)
-           ((let ((em (xa-be-x64-crf-match-epi xs saves))) (not (null em)))
-            (if (not want-epi) nil
-              (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))))
-           ((fx= op 21)
-            (if want-epi nil (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))))
-           ((and (or (fx= op 7) (fx= op 8)) (has tails (nth 1 ins)))
-            (let ((lbl (nth 1 ins)))
-              (if (has seen lbl)
-                (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))
-                (xa-be-x64-crf-exits-wl (get tails lbl) wl (put seen lbl t) tails saves want-epi (fx- fuel 1)))))
-           ((or (fx= op 7) (fx= op 8) (fx= op 75))
-            (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1))))
-           ((and (or (fx= op 5) (fx= op 6)) (has tails (nth 2 ins)))
-            (let ((lbl (nth 2 ins)))
-              (if (has seen lbl)
-                (xa-be-x64-crf-exits-wl (cdr xs) wl seen tails saves want-epi (fx- fuel 1))
-                (xa-be-x64-crf-exits-wl (cdr xs) (cons (get tails lbl) wl) (put seen lbl t) tails saves want-epi (fx- fuel 1)))))
-           ((fx= op 0)
-            (let ((lbl (nth 1 ins)))
-              (if (has seen lbl)
-                (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))
-                (xa-be-x64-crf-exits-wl (cdr xs) wl (put seen lbl t) tails saves want-epi (fx- fuel 1)))))
-           (t (xa-be-x64-crf-exits-wl (cdr xs) wl seen tails saves want-epi (fx- fuel 1))))))))
+    (t
+     (let* ((ins (car xs))
+            (op (car ins)))
+       (cond
+         ((equal ins '(18 5))
+          (cond
+            (want-epi nil)
+            ((null wl) t)
+            (t
+             (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))))
+         ((and (not want-epi) (fx= op 9)) nil)
+         ((let ((em (xa-be-x64-crf-match-epi xs saves))) (not (null em)))
+          (cond
+            ((not want-epi) nil)
+            ((null wl) t)
+            (t
+             (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))))
+         ((fx= op 21)
+          (cond
+            (want-epi nil)
+            ((null wl) t)
+            (t
+             (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))))
+         ((and (or (fx= op 7) (fx= op 8)) (has tails (nth 1 ins)))
+          (let ((lbl (nth 1 ins)))
+            (if (has seen lbl)
+              (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))
+              (xa-be-x64-crf-exits-wl (get tails lbl) wl (put seen lbl t) tails saves want-epi (fx- fuel 1)))))
+         ((or (fx= op 7) (fx= op 8) (fx= op 75))
+          (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1))))
+         ((and (or (fx= op 5) (fx= op 6)) (has tails (nth 2 ins)))
+          (let ((lbl (nth 2 ins)))
+            (if (has seen lbl)
+              (xa-be-x64-crf-exits-wl (cdr xs) wl seen tails saves want-epi (fx- fuel 1))
+              (xa-be-x64-crf-exits-wl (cdr xs) (cons (get tails lbl) wl) (put seen lbl t) tails saves want-epi (fx- fuel 1)))))
+         ((fx= op 0)
+          (let ((lbl (nth 1 ins)))
+            (if (has seen lbl)
+              (if (null wl) t (xa-be-x64-crf-exits-wl (car wl) (cdr wl) seen tails saves want-epi (fx- fuel 1)))
+              (xa-be-x64-crf-exits-wl (cdr xs) wl (put seen lbl t) tails saves want-epi (fx- fuel 1)))))
+         (t (xa-be-x64-crf-exits-wl (cdr xs) wl seen tails saves want-epi (fx- fuel 1))))))))
 
 ;; Find the instruction tail immediately after the matched prologue `(18 5) ...`, or nil.
 (def- xa-be-x64-crf-after-pro (xs)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 203 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 199 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -541,8 +541,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_air_opt_l_fmm_all_in(auto blocks, int64_t b, int64_t nb, auto name, int64_t k, auto acc);
 [[nodiscard]] AlVal xa_air_opt_l_fmm_steps(auto ops, auto r, int64_t k0, auto blocks, auto blkidx, auto valtbl, auto acc);
 [[nodiscard]] AlVal xa_air_opt_l_fmm_var_names(auto ops, auto acc);
-[[nodiscard]] AlVal xa_air_l_ro_blks_p(std::vector<AlVal> blocks, int64_t b, int64_t nb);
-[[nodiscard]] AlVal xa_air_l_ro_insts_p(std::vector<AlVal> insts, int64_t i, int64_t n);
 [[nodiscard]] AlVal xa_air_opt_licm_small_hot_loop(auto bids, auto bm, auto blocks, int64_t nb, int64_t ni, int64_t tot);
 [[nodiscard]] bool xa_air_opt_licm_vars_has_p(auto vs, auto dn, auto msub);
 [[nodiscard]] int64_t xa_air_opt_licm_vars_cnt(auto vs, auto dn, auto msub, int64_t cnt, int64_t lim);
@@ -6054,63 +6052,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when every block in `fn` contains only call-free, write-free, alloc-free AIR-L instructions (for `pwf` `ro-m`).
-[[nodiscard]] AlVal xa_air_l_fn_ro_leaf_p(auto fn) {
-  const auto blks = xa_air_fn_blocks(fn);
-  return al_and(
-    al_equal(xa_air_fn_caps(fn), int64_t{0}),
-    [&]() -> AlVal {
-      return xa_air_l_ro_blks_p(blks, int64_t{0}, al_len(blks));
-    }
-  );
-}
-
-/// Verify all instructions in `blocks[b..nb)` are call-free and write/alloc/move/hp/sync-free.
-// local
-[[nodiscard]] AlVal xa_air_l_ro_blks_p(std::vector<AlVal> blocks, int64_t b, int64_t nb) {
-  if (b >= nb) {
-    return true;
-  } else {
-    const auto blk = al_vec_ref(blocks, b);
-    const auto insts = xa_air_blk_insts(blk);
-    const auto tm = xa_air_blk_term(blk);
-    const auto top = al_if(al_is_null(tm), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(tm)); });
-    if ((!(al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")))) &&
-      (al_equal(top, "jump") ||
-        al_equal(top, "br") ||
-        al_equal(top, "switch") ||
-        al_equal(top, "trap") ||
-        al_equal(top, "ret") ||
-        al_equal(top, "ret.u") ||
-        al_equal(top, "unreachable")) &&
-      al_truthy(xa_air_l_ro_insts_p(insts, int64_t{0}, al_len(insts)))) {
-      return xa_air_l_ro_blks_p(blocks, al_fx_add(b, int64_t{1}), nb);
-    } else {
-      return nullptr;
-    }
-  }
-}
-
-/// Verify all instructions in `insts[i..n)` are call-free and write/alloc/move/hp/sync-free.
-// local
-[[nodiscard]] AlVal xa_air_l_ro_insts_p(std::vector<AlVal> insts, int64_t i, int64_t n) {
-  if (i >= n) {
-    return true;
-  } else {
-    const auto ins = al_vec_ref(insts, i);
-    const auto op = al_str(xa_air_inst_op(ins));
-    const auto info = xa_air_op_info(op);
-    if ((!al_is_null(info)) &&
-      (!al_truthy(xa_air_v_any_call_op_p(op))) &&
-      ((al_nth(int64_t{4}, info) & int64_t{158}) == int64_t{0}) &&
-      ((al_nth(int64_t{5}, info) & int64_t{193}) == int64_t{0})) {
-      return xa_air_l_ro_insts_p(insts, al_fx_add(i, int64_t{1}), n);
-    } else {
-      return nullptr;
-    }
-  }
-}
-
 /// Inline single-caller pure read-only AIR-L leaf loops into `-O2` callers right before PWF.
 [[nodiscard]] AlVal xa_air_opt_l_inline_ro_loop_fns(auto fns) {
   const auto cnts = xa_air_opt_ll_cnt_fns(fns, AlMap{});
@@ -6812,54 +6753,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_equal(op, "l.xor") ||
     al_equal(op, "l.add") ||
     al_equal(op, "l.sub"));
-}
-
-/// Selective single-block pre-scan: true only when some `l.shl _ (i 1..62)` dst is consumed by a factorable op in the same block.
-// local
-[[nodiscard]] bool xa_air_opt_sf_scan_insts(std::vector<AlVal> insts, int64_t i, int64_t n, auto shl_set) {
-  if (i >= n) {
-    return false;
-  } else {
-    const auto ins = al_vec_ref(insts, i);
-    const auto op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
-    const auto dsts = xa_air_inst_dsts(ins);
-    const auto args = xa_air_inst_args(ins);
-    const auto has_shl = (!al_is_null(shl_set));
-    if (al_equal(op, "l.shl") &&
-      al_is_pair(dsts) &&
-      al_is_null(al_tail(dsts)) &&
-      al_is_null(xa_air_inst_attrs(ins)) &&
-      al_is_null(xa_air_inst_facts(ins)) &&
-      al_is_pair(args) &&
-      al_is_pair(al_tail(args)) &&
-      al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, args)), al_sym("var")) &&
-      al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, args)), al_sym("imm-i")) &&
-      al_truthy([&]() -> AlVal {
-        const auto k = xa_air_v_op_arg1(al_nth(int64_t{1}, args));
-        return (al_is_int(k) && (!al_is_f64(k)) && (k >= int64_t{1}) && (k <= int64_t{62}));
-      }())) {
-      return xa_air_opt_sf_scan_insts(
-        insts,
-        al_fx_add(i, int64_t{1}),
-        n,
-        al_put(al_if(al_truthy(has_shl), [&]() { return shl_set; }, [&]() { return AlMap{}; }), xa_air_v_dst_name(al_head(dsts)), true)
-      );
-    } else if (al_truthy(has_shl) &&
-      al_is_pair(args) &&
-      al_is_pair(al_tail(args)) &&
-      (xa_air_opt_sf_op_p(op) ||
-        al_equal(op, "l.sar") ||
-        al_equal(op, "l.eq") ||
-        al_equal(op, "l.ne")) &&
-      ((al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, args)), al_sym("var")) &&
-          al_has(shl_set, xa_air_v_op_arg1(al_nth(int64_t{0}, args)))) ||
-        (al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, args)), al_sym("var")) &&
-          al_has(shl_set, xa_air_v_op_arg1(al_nth(int64_t{1}, args)))))) {
-      return true;
-    } else {
-      return xa_air_opt_sf_scan_insts(insts, al_fx_add(i, int64_t{1}), n, shl_set);
-    }
-  }
 }
 
 /// Returns true when any block in `blocks[b..nb)` has an `l.shl` instruction (cross-block factoring candidate).

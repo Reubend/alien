@@ -1467,26 +1467,6 @@
     ((pairp xs) (xa-proper-list-p (cdr xs)))
     (t nil)))
 
-;; Validates generic type parameters on `struct`/`data` headers, rejecting non-symbols, `!`, `/`, builtins, and dups.
-(def xa-parse-tparams-loop (ps nstr seen acc)
-  (if (null ps)
-    (reverse acc)
-    (let ((p (car ps)))
-      (if (null (symbolp p))
-        (error (cat "Type error: invalid type parameter " (cat (str p) (cat " in " nstr))))
-        (let* ((raw (str p))
-               (low (string-downcase raw)))
-          (cond
-            ((or (equal (len raw) 0)
-               (equal (at raw 0) 33)
-               (>= (string-find raw "/" 0) 0)
-               (xa-prim-type-name-p low))
-             (error (cat "Type error: invalid type parameter " (cat raw (cat " in " nstr)))))
-            ((not (null (xa-sb-has-p low seen)))
-             (error (cat "Type error: duplicate type parameter " (cat low (cat " in " nstr)))))
-            (t
-             (xa-parse-tparams-loop (cdr ps) nstr (xa-avl-put low t seen) (cons low acc)))))))))
-
 ;; Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 ;; parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 ;; builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -1521,13 +1501,6 @@
              (error (cat "Type error: duplicate type parameter " (cat low (cat " in " nstr)))))
             (t
              (xa-parse-tparams-ord-loop (cdr ps) nstr (xa-avl-put low t seen_tp) seen_eff (cons low acc)))))))))
-
-;; Keeps only the generic type parameters of an ordered header parameter list.
-(def xa-hdr-tparams-only (ps acc)
-  (cond
-    ((null ps) (reverse acc))
-    ((equal (at (car ps) 0) 33) (xa-hdr-tparams-only (cdr ps) acc))
-    (t (xa-hdr-tparams-only (cdr ps) (cons (car ps) acc)))))
 
 ;; Keeps only the effect parameters of an ordered header parameter list, without their `!` prefix.
 (def xa-hdr-effparams-only (ps acc)

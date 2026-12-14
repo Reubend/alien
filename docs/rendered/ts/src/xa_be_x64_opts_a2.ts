@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 190 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 189 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -852,11 +852,6 @@ export function xaBeX64DssScanEx(xs: unknown, gcFloor: unknown, safeSlotMin: unk
       }
     }
   }
-}
-
-/** Backwards-compatible 2-argument dead-slot-store scanner (bails on any negative `lea [rbp+off]`). */
-export function xaBeX64DssScan(xs: unknown, usedM: unknown): unknown {
-  return xaBeX64DssScanEx(xs, 0n, -1000000000n, usedM);
 }
 
 /** Drop stores `(3 5 off r)` / `(142 5 off imm)` to raw/tmp slots strictly below `gc-floor` that are never read. */

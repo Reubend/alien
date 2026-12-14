@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 22 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 21 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -10,33 +10,6 @@ type AlPair struct {
 }
 
 func alSym(s string) AlSym { return AlSym(s) }
-func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
-func alStr(x any) string {
-	switch v := x.(type) {
-	case string:
-		return v
-	case int64:
-		if v == 0 { return "0" }
-		neg := v < 0
-		var u uint64
-		if neg { u = uint64(-v) } else { u = uint64(v) }
-		var buf [20]byte
-		i := len(buf)
-		for u > 0 { i--; buf[i] = byte('0' + u%10); u /= 10 }
-		if neg { i--; buf[i] = '-' }
-		return string(buf[i:])
-	case int:
-		return alStr(int64(v))
-	case bool:
-		if v { return "t" }
-		return "nil"
-	case nil:
-		return "nil"
-	default:
-		return ""
-	}
-}
-func alCat(parts ...any) string { out := ""; for _, p := range parts { if s, ok := p.(string); ok { out += s } }; return out }
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
@@ -3750,48 +3723,5 @@ func xaAcrParBcloFnLbls(fnLblMap any) any {
 	__th_5 := xaSbPut("__acr_b_pmap_vec", []any{"rt_acr_pmap_vec", "rt_acr_clo_pmap_vec", 2}, __th_4)
 	__th_6 := xaSbPut("__acr_b_pfold", []any{"rt_acr_pfold", "rt_acr_clo_pfold", 4}, __th_5)
 	return xaSbPut("__acr_b_par_run", []any{"rt_acr_par_run", "rt_acr_clo_par_run", 1}, __th_6)
-}
-
-// Verify combined ACR runtime + structured parallelism manifest validation and AIR verification.
-func xaAcrSelftestPar() any {
-	man := xaAcrMkManifest(
-		"xa_acr_runtime_par",
-		xaAppendFast(xaAcrRtForms(), xaAcrParForms()),
-		xaAppendFast(xaAcrRtExpectedSigs(), xaAcrParExpectedSigs()),
-		nil,
-		xaAcrRtAsmIr(),
-		xaAcrRtAsmRoots(),
-		xaAppendFast(xaAcrRtDataIr(), xaAcrParDataIr()),
-		xaAppendFast(xaAcrRtDataLabels(), xaAcrParDataLabels()),
-		xaAppendFast(xaAcrRtRelocTargets(), xaAcrParRelocTargets()),
-	)
-	vr := xaAcrValidateManifest(man)
-	if (!alTruthy(xaAcrOkP(vr))) {
-		panic(alCat("acr-par-selftest: manifest validation failed: ", alTail(vr)))
-	} else {
-		vv := alTail(vr)
-		optData := nth(0, vv)
-		optRforms := nth(1, vv)
-		optSigs := nth(2, vv)
-		stockRaw := xaAirRtFullRawAndLblMap()
-		mergedSigs := func() any {
-			__th_1 := xaAcrMergeMap(optSigs, nth(2, stockRaw))
-			__th_2 := xaSbPut("rt_acr_reactor_ensure", nil, __th_1)
-			__th_3 := xaSbPut("rt_acr_node_send_remote", []any{"val"}, __th_2)
-			__th_4 := xaSbPut("rt_acr_node_send_mon_req", []any{"i64"}, __th_3)
-			__th_5 := xaSbPut("rt_acr_node_send_down_async", nil, __th_4)
-			return xaSbPut("rt_acr_node_send_demon_async", nil, __th_5)
-		}()
-		optFns0 := xaAirRtLowerRoutines(optRforms, "x86-64", mergedSigs)
-		optFns := xaAirLFixEffectsOpts(optFns0, true)
-		_asmOk := xaAcrCheckAsmCalls(optFns, xaAcrManAsmRoots(man))
-		optLmod := xaAirMkMod(xaAcrManName(man), optData, optFns, []any{"privileged"})
-		ver := xaAirVerifyModOpts(optLmod, true)
-		if (nth(0, ver) == nil) {
-			panic(alCat("acr-par-selftest: AIR verify failed: ", xaBeX64JoinErrs(nth(1, ver))))
-		} else {
-			return alCat("acr-par-selftest ok (", alStr(xaListLen(optFns)), " routines, ", alStr(xaListLen(xaAcrParDataLabels())), " par data labels, AIR verified)")
-		}
-	}
 }
 

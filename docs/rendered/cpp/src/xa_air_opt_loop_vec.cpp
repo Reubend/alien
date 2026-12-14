@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 195 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 189 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -518,10 +518,6 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_air_opt_lv_emit_mmt_build(auto fn, auto fx, auto lp, auto iv, auto spec, auto dk, auto pr, auto mdst, auto msrcs, auto conds, auto ms);
 [[nodiscard]] AlVal xa_air_opt_lv_refs_in_or_trap_p(auto refs, auto body, auto blocks, auto blkidx);
 [[nodiscard]] AlVal xa_air_opt_lv_done_vhs(auto done, auto vhs);
-[[nodiscard]] AlVal xa_air_opt_lv_st_fmm(auto name, auto win, auto exit);
-[[nodiscard]] AlVal xa_air_opt_lv_st_fn(auto name, auto body, auto back);
-[[nodiscard]] AlVal xa_air_opt_lv_st_sar_ovf_ok_p();
-[[nodiscard]] AlVal xa_air_opt_lv_st_vsum_dom_ok_p();
 [[nodiscard]] AlVal xa_air_opt_loop_idx_sar_u_base(auto a, auto iv, auto fx);
 [[nodiscard]] AlVal xa_air_opt_loop_lin_sar_u(auto x, auto iv, auto fx);
 [[nodiscard]] AlVal xa_air_s3_collect_insts(std::vector<AlVal> insts, int64_t i, int64_t n, auto def_m);
@@ -8024,111 +8020,6 @@ inline std::string al_string_downcase(std::string s) {
       );
     }
   }
-}
-
-/// Map fixtures over a loop-carried `dst`: `lp_fcarry` stores on every iteration (vectorized), `lp_fcond` skips the
-/// store on odd `i` and `lp_fswap` hands another vector back to the header (both must stay scalar).
-[[nodiscard]] AlVal xa_air_opt_lv_st_src() {
-  return al_cat(xa_air_opt_lv_st_fn("lp_fcarry", "      (jump st))\n", "(hdr mv i2)"), xa_air_opt_lv_st_fn(
-    "lp_fcond",
-    "      (= (bt i64) (l.and i (i 1)))\n      (= (on b1) (l.eq bt (i 0)))\n      (br on st (lat dv)))\n",
-    "(hdr mv i2)"
-  ), xa_air_opt_lv_st_fn("lp_fswap", "      (jump st))\n", "(hdr a i2)"), xa_air_opt_lv_st_fn(
-    "lp_fslow",
-    al_cat("      (= (el i64) (l.load (type i64) e (i 3)))\n      (= (ok b1) (l.ult i el))\n      (br ok st slow))\n", "    (block slow () (attrs cold)\n      (= (r val) (call.rt (sym rt_b_vec_ref) e e))\n      (jump st))\n"),
-    "(hdr mv i2)"
-  ), xa_air_opt_lv_st_fmm("lp_amin", "(lat x a)", "      (ret cv)))\n"), xa_air_opt_lv_st_fmm(
-    "lp_fcache",
-    "(lat x nl)",
-    al_cat("      (= (cb i64) (l.val.bits cv))\n      (= (cn b1) (l.eq cb (i 7)))\n      (br cn rebox back))\n", "    (block rebox ()\n      (= (p ptr) (l.alloc (i 16) (i 4312)))\n      (l.store (type f64) p (i 8) acc)\n", "      (= (bx val) (l.tag p (i 5)))\n      (ret bx))\n    (block back ()\n      (ret cv)))\n")
-  ));
-}
-
-/// One 3-block `f64` minimum fixture named `name` whose winning edge is the block reference text `win` (the other edge
-/// keeps the accumulator and the second value `cv`, entered as the box `b` the accumulator loads) and whose exit block
-/// `done` holds the text `exit`.
-[[nodiscard]] AlVal xa_air_opt_lv_st_fmm(auto name, auto win, auto exit) {
-  return al_cat("  (func ", name, " ((a val ((kind f64-vec))) (n i64) (b val ((kind f64)))) -> (val)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((a val ((kind f64-vec))) (n i64) (b val ((kind f64))))\n", "      (= (b0 f64) (l.load (type f64) b (i 3)))\n", "      (jump (hdr (i 0) b0 b)))\n", "    (block hdr ((i i64) (acc f64) (cv val)) (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n", "      (br c body done))\n", "    (block body ()\n", "      (= (x f64) (l.loadx (type f64) a i (i 8) (i 11)))\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (= (lt b1) (l.fcmp (sym olt) x acc))\n", "      (= (nl val) (h.const nil))\n", "      (br lt ", win, " (lat acc cv)))\n", "    (block lat ((m f64) (cc val))\n", "      (jump (hdr i2 m cc)))\n", "    (block done ()\n", exit);
-}
-
-/// One `dst[i] = a[i] * k` fixture named `name` (with a spare generic vector `e`): the `body` block text runs after
-/// the header guard, block `st` stores and jumps to the latch `lat`, whose back edge is the block reference text
-/// `back`.
-[[nodiscard]] AlVal xa_air_opt_lv_st_fn(auto name, auto body, auto back) {
-  return al_cat("  (func ", name, " ((d val ((kind f64-vec))) (a val ((kind f64-vec))) (e val ((kind vec))) (n i64) (k f64)) -> (val)\n", "    (attrs (effects read write alloc move hp trap div) loop-opt)\n", "    (block entry ((d val ((kind f64-vec))) (a val ((kind f64-vec))) (e val ((kind vec))) (n i64) (k f64))\n", "      (jump (hdr d (i 0))))\n", "    (block hdr ((dv val ((kind f64-vec))) (i i64)) (attrs loop-header)\n", "      (= (c b1) (l.lt i n))\n", "      (br c body done))\n", "    (block body ()\n", body, "    (block st ()\n", "      (= (xa f64) (l.loadx (type f64) a i (i 8) (i 11)))\n", "      (= (xm f64) (l.fmul xa k))\n", "      (l.storex (type f64) dv i (i 8) (i 11) xm)\n", "      (jump (lat dv)))\n", "    (block lat ((mv val ((kind f64-vec))))\n", "      (= (i2 i64) (l.add i (i 1)))\n", "      (jump ", back, "))\n", "    (block done ()\n", "      (ret dv)))\n");
-}
-
-/// Carried-`dst` map (a dual-width `f64` map whose stripped form is the 2-lane loop), cold-call map, second-value
-/// min/max, and soundness guard checks over the transformed loop self-test module `m`: nil when all pass, else
-/// failures.
-[[nodiscard]] AlVal xa_air_opt_lv_st_checks(auto m) {
-  return xa_air_opt_licm_st_fails(
-    al_list(
-      xa_air_opt_licm_st_check(
-        al_and(
-          (xa_air_opt_loop_st_n(m, "lp_fcarry", "v.mul") == int64_t{2}),
-          [&]() -> AlVal {
-            return xa_air_opt_lv_st_dual_ok(m, "lp_fcarry", int64_t{2}, int64_t{1});
-          }
-        ),
-        "loop-vec-carried-map"
-      ),
-      xa_air_opt_licm_st_check(
-        (xa_air_opt_loop_st_n(m, "lp_fcond", "v.mul") == int64_t{0}),
-        "loop-vec-cond-store-kept"
-      ),
-      xa_air_opt_licm_st_check(
-        (xa_air_opt_loop_st_n(m, "lp_fswap", "v.mul") == int64_t{0}),
-        "loop-vec-swapped-dst-kept"
-      ),
-      xa_air_opt_licm_st_check(
-        (xa_air_opt_loop_st_n(m, "lp_fslow", "v.mul") == int64_t{0}),
-        "loop-vec-cold-call-kept"
-      ),
-      xa_air_opt_licm_st_check(
-        (xa_air_opt_loop_st_n(m, "lp_amin", "v.min") == int64_t{0}),
-        "loop-vec-fmm-carry-kept"
-      ),
-      xa_air_opt_licm_st_check(
-        (xa_air_opt_loop_st_n(m, "lp_fcache", "v.min") == int64_t{1}),
-        "loop-vec-fmm-cache"
-      ),
-      xa_air_opt_licm_st_check(xa_air_opt_lv_st_sar_ovf_ok_p(), "loop-sar-u-ovf-kept"),
-      xa_air_opt_licm_st_check(xa_air_opt_lv_st_vsum_dom_ok_p(), "vsum-jump-dom-kept")
-    ),
-    nullptr
-  );
-}
-
-/// Verify `xa-air-opt-loop-fn` does not BCE-version `(l.sub (l.sar (l.add x 80) 3) base)` where `x + 80` can wrap.
-// local
-[[nodiscard]] AlVal xa_air_opt_lv_st_sar_ovf_ok_p() {
-  const auto s = "(air-module m (func f ((v val ((kind u8-vec))) (i0 val (fix)) (lim val (fix)) (base i64)) -> (i64) (attrs loop-opt) (block entry ((v val ((kind u8-vec))) (i0 val (fix)) (lim val (fix)) (base i64)) (= (ln i64) (l.load (type i64) v (i 3))) (jump hdr i0 (i 0))) (block hdr ((bi val (fix)) (acc i64)) (attrs loop-header) (= (x i64) (l.val.bits bi)) (= (lm i64) (l.val.bits lim)) (= (c b1) (l.lt x lm)) (br c bd done)) (block bd () (= (x1 i64) (l.add x (i 80))) (= (u1 i64) (l.sar x1 (i 3))) (= (idx i64) (l.sub u1 base)) (= (ok b1) (l.ult idx ln)) (br ok rd oob)) (block rd () (= (b i8) (l.loadx (type i8) v idx (i 1) (i 11))) (= (bu i64) (l.zext (type i64) b)) (= (nacc i64) (l.add acc bu)) (= (nx i64) (l.add x (i 8))) (= (nbi val) (l.fix.word nx) (attr tag0 t)) (jump hdr nbi nacc)) (block oob () (attrs cold) (trap (sym bounds))) (block done () (ret acc))))";
-  const auto m0 = al_tail(xa_air_parse_mod(al_head(xa_std_parse_lisp(s))));
-  const auto f1 = xa_air_opt_loop_fn(al_head(xa_air_mod_funcs(m0)));
-  return (xa_air_opt_loop_st_count(
-    xa_air_fn_blocks(f1),
-    int64_t{0},
-    al_len(xa_air_fn_blocks(f1)),
-    al_sym("loop-header"),
-    int64_t{0}
-  ) == int64_t{1});
-}
-
-/// Verify `xa-air-opt-licm-vsum-fn` does not clone a `jump` exit block when the post-loop block uses header/exit defs.
-// local
-[[nodiscard]] AlVal xa_air_opt_lv_st_vsum_dom_ok_p() {
-  const auto s = "(air-module m (func f ((v val ((kind u8-vec))) (n i64) (acc0 i64)) -> (i64) (attrs (effects read write alloc move hp trap div) loop-opt) (block entry ((v val ((kind u8-vec))) (n i64) (acc0 i64)) (jump hdr (i 0) acc0)) (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.ge i n)) (br c ex bd)) (block ex () (= (ev i64) (l.add acc (i 7))) (jump after)) (block after () (= (out i64) (l.add ev i)) (ret out)) (block bd () (= (s val) (call.rt (sym rt_b_u8_vec_sum) v)) (= (sw i64) (l.val.bits s)) (= (su i64) (l.sar sw (i 3))) (= (nacc i64) (l.add acc su)) (= (ni i64) (l.add i (i 1))) (jump hdr ni nacc))))";
-  const auto m0 = al_tail(xa_air_parse_mod(al_head(xa_std_parse_lisp(s))));
-  const auto f0 = al_head(xa_air_mod_funcs(m0));
-  const auto f1 = xa_air_opt_licm_vsum_fn(f0);
-  const auto m1 = xa_air_mk_mod(
-    xa_air_mod_name(m0),
-    xa_air_mod_attrs(m0),
-    xa_air_mod_data(m0),
-    al_list(f1)
-  );
-  return al_and(al_eq(f1, f0), [&]() -> AlVal { return al_head(xa_air_verify_mod(m1)); });
 }
 
 /// Top-level `'u` linear form `(1 nil nil q+c)` for `(l.sar (l.add|l.sub X (8*q)) 3)` or that shift plus/minus a small

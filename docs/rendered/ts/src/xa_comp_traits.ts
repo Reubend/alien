@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 259 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 258 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3318,17 +3318,6 @@ export function xaTgxLinkableP(nm: unknown, f: unknown, privmap: unknown): unkno
       )
       : null
   );
-}
-
-/** Tests every function of a closure with `xa-tgx-linkable-p`. */
-export function xaTgxAllLinkableP(ks: unknown, dtab: unknown, privmap: unknown): unknown {
-  if ((ks === null)) {
-    return true;
-  } else if (al_truthy(xaTgxLinkableP(head(ks), tail(xaAvlGet(head(ks), dtab)), privmap))) {
-    return xaTgxAllLinkableP(tail(ks), dtab, privmap);
-  } else {
-    return null;
-  }
 }
 
 /** Adds every name of a list to an AVL set. */

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 253 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 245 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -2177,11 +2177,6 @@ export function xaAirIntRetEntriesEx(reps: unknown, target: unknown, rawMvP: unk
   }
 }
 
-/** Legacy wrapper for xa-air-int-ret-entries-ex. */
-export function xaAirIntRetEntries(reps: unknown, target: unknown, gidx: unknown, fidx: unknown, acc: unknown): unknown {
-  return xaAirIntRetEntriesEx(reps, target, null, xaAirIntFpArgCount(target), gidx, fidx, acc);
-}
-
 /**
  * Layout `(args-vec rets-vec (n-fp-reg m-tier2 n-fp-ret))` of a signature under convention `conv` (`legacy`,
  * `raw-f64-v2`, `raw-mv`, or a list of conventions). SIMD params or Win64 keep legacy argument layout.
@@ -2213,11 +2208,6 @@ export function xaAirIntArgLayout(target: unknown, conv: unknown, preps: unknown
 /** Argument entry of position `pos` in layout `lay`. */
 export function xaAirIntArgSlot(lay: unknown, pos: unknown): unknown {
   return al_vec_ref(nth(0n, lay), pos);
-}
-
-/** Result entry of position `pos` in layout `lay`. */
-export function xaAirIntRetSlot(lay: unknown, pos: unknown): unknown {
-  return al_vec_ref(nth(1n, lay), pos);
 }
 
 /** Number of Tier-2 outgoing/incoming stack slots in layout `lay` (0 when nil or legacy). */
@@ -2498,26 +2488,6 @@ export function xaAirDualAbiDescRecords(fns: unknown, target: unknown, acc: unkn
         cons(sym("dropped-guards"), dropped)
       ];
       return xaAirDualAbiDescRecords(tail(fns), target, cons(rec, acc));
-    }
-  }
-}
-
-/** Extract the serialized `abi-desc` payload string from an XAO1 text object (XAO7 stays unmodified until W13-Z), or nil. */
-export function xaAirDualAbiDescExtract(xao7P: unknown, obj: unknown): unknown {
-  if (((!stringp(obj)) || al_truthy(xao7P))) {
-    return null;
-  } else {
-    const p = stringFind(obj, "\n;; ABI-DESC ", 0n);
-    if (((p === null) || (p < 0n))) {
-      return null;
-    } else {
-      const s = al_wrap((p + 13n));
-      const e = stringFind(obj, "\n", s);
-      if (((e === null) || (e < 0n))) {
-        return al_sub(obj, s, al_len(obj));
-      } else {
-        return al_sub(obj, s, e);
-      }
     }
   }
 }
@@ -3651,106 +3621,6 @@ export function xaAirW13bPromoteMod(funcs: unknown, dataKinds: unknown): unknown
   }
 }
 
-/**
- * Audit one runtime AIR function `fn` for B3 cold-sink eligibility from its actual AIR-L body:
- * (1) returns `()` (noreturn error routine), (2) never stores any parameter (or alias) into heap memory via
- * `l.store` / `l.store.wb`, (3) never returns a parameter via `ret`.
- */
-export function xaAirW13bAuditSinkFn(fn: unknown): unknown {
-  if ((!(pairp(fn) && al_eq(head(fn), sym("air-fn")) && (xaAirFnRets(fn) === null)))) {
-    return null;
-  } else {
-    const pnames = xaAirW13bParamNameSet(xaAirFnParams(fn), new Map());
-    const blks = xaAirFnBlocks(fn);
-    return xaAirW13bAuditSinkBlks(blks, 0n, al_len(blks), pnames);
-  }
-}
-
-/** Collect parameter names of `params` into a map. */
-export function xaAirW13bParamNameSet(params: unknown, acc: unknown): unknown {
-  if ((params === null)) {
-    return acc;
-  } else {
-    return xaAirW13bParamNameSet(tail(params), mapPut(acc, al_str(xaAirVParamName(head(params))), true));
-  }
-}
-
-/** Check all blocks of a candidate B3 sink AIR function: no heap store of a param/alias, no non-empty `ret`. */
-export function xaAirW13bAuditSinkBlks(blks: unknown, b: unknown, nb: unknown, pset: unknown): unknown {
-  if ((b >= nb)) {
-    return true;
-  } else {
-    const blk = al_vec_ref(blks, b);
-    const insts = xaAirBlkInsts(blk);
-    const tm = xaAirBlkTerm(blk);
-    const top = al_str(xaAirTermOp(tm));
-    if ((al_equal(top, "ret") && pairp(xaAirTermArgs(tm)))) {
-      return null;
-    } else if ((!(al_truthy(xaAirW13bAuditSinkInsts(insts, 0n, al_len(insts), pset))))) {
-      return null;
-    } else {
-      return xaAirW13bAuditSinkBlks(blks, al_wrap((b + 1n)), nb, pset);
-    }
-  }
-}
-
-/** Check one block's instructions for heap stores of any variable in `pset` (propagating aliases). */
-export function xaAirW13bAuditSinkInsts(insts: unknown, i: unknown, n: unknown, pset: unknown): unknown {
-  if ((i >= n)) {
-    return true;
-  } else {
-    const ins = al_vec_ref(insts, i);
-    const op = al_str(xaAirInstOp(ins));
-    const args = xaAirInstArgs(ins);
-    const dsts = xaAirInstDsts(ins);
-    const isStore = (al_equal(op, "l.store") || al_equal(op, "l.store.wb"));
-    const valOp = (
-      (al_truthy(isStore) && pairp(args) && pairp(tail(args)) && pairp(tail(tail(args))))
-        ? nth(al_wrap((xaListLen(args) - 1n)), args)
-        : null
-    );
-    const badStore = (
-      al_bool((!(valOp === null))) &&
-      (al_eq(xaAirVOpTag(valOp), sym("var")) && al_bool(pset.has(al_str(xaAirVOpArg1(valOp)))))
-    );
-    const isAlias = (
-      (al_equal(op, "l.bitcast") || (al_equal(op, "l.val.bits") || al_equal(op, "h.refine"))) &&
-      (
-        pairp(args) &&
-        (
-          al_eq(xaAirVOpTag(head(args)), sym("var")) &&
-          al_bool(pset.has(al_str(xaAirVOpArg1(head(args)))))
-        )
-      )
-    );
-    const pset1 = (
-      (al_truthy(isAlias) && pairp(dsts))
-        ? mapPut(pset, al_str(xaAirVDstName(head(dsts))), true)
-        : pset
-    );
-    if (al_truthy(badStore)) {
-      return null;
-    } else {
-      return xaAirW13bAuditSinkInsts(insts, al_wrap((i + 1n)), n, pset1);
-    }
-  }
-}
-
-/** Audit every routine in `sinks` against its real AIR-L body in `rt-fm`, returning list of failing names. */
-export function xaAirW13bAuditSinkList(sinks: unknown, rtFm: unknown, errs: unknown): unknown {
-  if ((sinks === null)) {
-    return errs;
-  } else {
-    const s = head(sinks);
-    const fn = (rtFm.has(s) ? (rtFm.get(s) ?? null) : null);
-    return xaAirW13bAuditSinkList(tail(sinks), rtFm, (
-      ((!(fn === null)) && al_truthy(xaAirW13bAuditSinkFn(fn)))
-        ? errs
-        : cons(("b3-sink-air-audit-failed:" + s), errs)
-    ));
-  }
-}
-
 /** SSA variable name of operand `o`, or nil. */
 // local
 function xaAirVsumVar(o: unknown): unknown {
@@ -4778,15 +4648,11 @@ function xaAirR2uStepOf(arg: unknown, isVal: unknown, ivBits: unknown, defM: unk
   } else {
     const v0 = xaAirVOpArg1(arg);
     const ins0 = (defM.get(v0) ?? null);
-    const v1 = (
-      (al_truthy(isVal) &&
-        (!(ins0 === null)) &&
-        al_equal(al_str(xaAirInstOp(ins0)), "l.fix.word") &&
-        pairp(xaAirInstArgs(ins0)) &&
-        al_eq(xaAirVOpTag(head(xaAirInstArgs(ins0))), sym("var")))
-        ? xaAirVOpArg1(head(xaAirInstArgs(ins0)))
-        : (al_truthy(isVal) ? null : v0)
-    );
+    const v1 = ((al_truthy(isVal) &&
+      (!(ins0 === null)) &&
+      al_equal(al_str(xaAirInstOp(ins0)), "l.fix.word") &&
+      pairp(xaAirInstArgs(ins0)) &&
+      al_eq(xaAirVOpTag(head(xaAirInstArgs(ins0))), sym("var"))) ? xaAirVOpArg1(head(xaAirInstArgs(ins0))) : (al_truthy(isVal) ? null : v0));
     const ins1 = ((v1 === null) ? null : (defM.get(v1) ?? null));
     if ((ins1 === null)) {
       return null;

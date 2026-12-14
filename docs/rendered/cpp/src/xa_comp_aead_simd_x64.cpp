@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 342 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 340 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -674,24 +674,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     base,
     disp,
     int64_t{4},
-    int64_t{-1}
-  );
-}
-
-// local
-[[nodiscard]] AlVal xa_simd_zbcastq(auto acc, auto z, auto base, auto disp) {
-  return xa_simd_evm(
-    acc,
-    int64_t{2},
-    int64_t{1},
-    int64_t{2},
-    int64_t{1},
-    int64_t{0},
-    int64_t{89},
-    z,
-    base,
-    disp,
-    int64_t{8},
     int64_t{-1}
   );
 }
@@ -1471,20 +1453,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{240},
       xa_simd_modrm(dst, src),
       imm
-    )
-  );
-}
-
-// local
-[[nodiscard]] AlVal xa_simd_andn(auto acc, auto dst, auto a, auto b) {
-  return xa_simd_emit(
-    acc,
-    al_list(
-      int64_t{196},
-      (((dst >= int64_t{8}) ? int64_t{0} : int64_t{128}) + int64_t{64} + ((b >= int64_t{8}) ? int64_t{0} : int64_t{32}) + int64_t{2}),
-      (int64_t{128} + ((int64_t{15} - a) * int64_t{8})),
-      int64_t{242},
-      xa_simd_modrm(dst, b)
     )
   );
 }

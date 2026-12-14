@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 143 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 142 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -863,11 +863,6 @@ function xaDwcStCsP(st) {
 /** State `st` with callee-saved bitmask `m` (0..63). */
 function xaDwcStWithCsm(st, m) {
   return ((st & 292733975779082239n) | al_wrap(((m & 63n) << 52n)));
-}
-
-/** State `st` with all callee-saved registers marked saved (`on`) or cleared. */
-function xaDwcStWithCs(st, on) {
-  return xaDwcStWithCsm(st, (al_truthy(on) ? 63n : 0n));
 }
 
 /** Weak copy of a state. */

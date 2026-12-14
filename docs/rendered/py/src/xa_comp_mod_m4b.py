@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 221 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 219 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2256,31 +2256,6 @@ def xa_air_weight_hfns_orig_loop(hfns, wmap, acc):
         af = (tail(f) if al_eq(head(f), sym("ptw-l")) else f)
         w0 = wmap.get(xa_air_fn_name(af))
         return xa_air_weight_hfns_orig_loop(tail(hfns), wmap, cons(cons((xa_air_hfn_weight(af) if (w0 is None) else w0), f), acc))
-
-# Find the bucket index in `[0, k)` with minimum current load (breaking ties by smallest index).
-def xa_air_lpt_min_idx(loads, i, k, best_i, best_v):
-    if (i >= k):
-        return best_i
-    else:
-        v = al_vec_ref(loads, i)
-        if (v < best_v):
-            return xa_air_lpt_min_idx(loads, al_wrap((i + 1)), k, i, v)
-        else:
-            return xa_air_lpt_min_idx(loads, al_wrap((i + 1)), k, best_i, best_v)
-
-# Greedily assign descending weighted items to the lightest of `k` buckets (deterministic LPT scheduling).
-def xa_air_lpt_assign(witems, loads, bmap, k):
-    if (witems is None):
-        return cons(loads, bmap)
-    else:
-        wi = head(witems)
-        w = head(wi)
-        it = tail(wi)
-        bi = xa_air_lpt_min_idx(loads, 1, k, 0, loads[0])
-        nloads = i64_vec_set(loads, bi, al_wrap((al_vec_ref(loads, bi) + w)))
-        cur = xa_sb_get_val(bi, bmap)
-        nbmap = xa_sb_put(bi, cons(it, cur), bmap)
-        return xa_air_lpt_assign(tail(witems), nloads, nbmap, k)
 
 # Collect non-empty LPT buckets as `(load . forward-items)` pairs for heaviest-first work-stealing ordering.
 def xa_air_lpt_collect(loads, bmap, i, k, acc):

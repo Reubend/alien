@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 45 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -364,16 +364,6 @@ func xaBeX64EmitCas64Core(d0Xloc any, opBase any, opOff any, opOld any, opNew an
 		__th_7 := xaBeX64Emit([]any{2, t0, 5, tmp0}, __th_6)
 		return xaBeX64StoreGpr(d0Xloc, 0, __th_7)
 	}
-}
-
-// Lower a single instruction for callers that do not already have its decoded opcode.
-func xaBeX64LowerInst(ins any, ipos any, airFn any, ctx any, st any) any {
-	op0 := xaAirInstOp(ins)
-	opstr := func() any { if stringp(op0) { return op0 }; return alStr(op0) }()
-	n := alLen(opstr)
-	c0 := func() any { if (n > 0) { return alAt(opstr, 0) }; return 0 }()
-	c2 := func() any { if (n > 2) { return alAt(opstr, 2) }; return 0 }()
-	return xaBeX64LowerInstOp(ins, ipos, airFn, ctx, st, opstr, c0, c2)
 }
 
 // Dispatch on the first opcode byte without re-reading the AIR instruction in the block hot loop.

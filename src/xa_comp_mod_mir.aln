@@ -418,10 +418,6 @@
             (list (vec text dict pcs lk)
                   (car recs) (cdr recs) (cdr features))))))))
 
-;; Fast template shard decoder with the same record and feature metadata as the reference decoder.
-(def xa-comp-tmpl-shard (lut text shard o1 o2 fpre)
-  (xa-comp-tmpl-shard-opts lut text shard o1 o2 fpre t nil))
-
 ;; Parse shard tables in order using `o2-p` and `lazy-p` flags.
 (def- xa-comp-tmpl-index-opts (lut texts shard subs o1 o2 fpre o2-p lazy-p)
   (cond
@@ -430,10 +426,6 @@
     (t
      (let ((r (xa-comp-tmpl-shard-opts lut (car texts) shard o1 o2 fpre o2-p lazy-p)))
        (xa-comp-tmpl-index-opts lut (cdr texts) (fx+ shard 1) (cons (car r) subs) (nth 1 r) (nth 2 r) (nth 3 r) o2-p lazy-p)))))
-
-;; Parse the shard tables in order with the single-pass decoders, numbering them as the record starts encode them.
-(def xa-comp-tmpl-index-loop (lut texts shard subs o1 o2 fpre)
-  (xa-comp-tmpl-index-opts lut texts shard subs o1 o2 fpre t nil))
 
 ;; Fast drop-in replacement for `xa-air-m4b-tmpl-index`, including the computed feature precondition set.
 (def xa-comp-tmpl-index (texts)
@@ -997,15 +989,6 @@
       (reverse (car s8))
       (let ((pal (xa-air-rt-pal-data)))
         (xa-air-rt-live-data-forms (xa-air-rt-full-data-forms-pal pal) (xa-air-m4b-static-pal-labels pal) visited nil)))))
-
-;; Build a vector of lean template-only RT worker tasks from round-robin buckets of start offsets.
-(def xa-comp-rt-build-tmpl-tasks (bmap k nworkers id0 id-step cmodw tmpl collect-bc-p acc)
-  (if (fx>= k nworkers)
-    (xa-air-list-to-vec (reverse acc))
-    (let ((task (list (+ id0 (* (+ k 1) id-step))
-                      (reverse (xa-sb-get-val k bmap))
-                      cmodw tmpl collect-bc-p)))
-      (xa-comp-rt-build-tmpl-tasks bmap (fx+ k 1) nworkers id0 id-step cmodw tmpl collect-bc-p (cons task acc)))))
 
 ;; Lower raw runtime routines and compile them like `xa-air-par-compile-fns` (identical code, IDs and chunking),
 ;; preferring fast template-only workers when every routine hits the template table and falling back lazily otherwise.

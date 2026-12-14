@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 219 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -589,17 +589,6 @@ function xaAirR16dsPureOrLoadP(ins: unknown): boolean {
       )
       : null
   );
-}
-
-// local
-function xaAirR16dsNostoreRangeP(iv: readonly unknown[], lo: bigint, hi: bigint): boolean {
-  if ((lo > hi)) {
-    return true;
-  } else if ((!(al_truthy(xaAirR16dsPureOrLoadP(al_vec_ref(iv, lo)))))) {
-    return null;
-  } else {
-    return xaAirR16dsNostoreRangeP(iv, al_wrap((lo + 1n)), hi);
-  }
 }
 
 /**
@@ -2442,27 +2431,6 @@ function xaAirR16RefArgs(ref: unknown): unknown {
     return xaAirVOpArg2(ref);
   } else {
     return null;
-  }
-}
-
-/** Direct AIR-L text wrapper for `xa-air-opt-r16-f64-divsqrt-slp-fn` (used by unit tests). */
-export function xaAirOptR16F64DivsqrtSlpText(txt: string): string {
-  const pr = xaAirParseStr(txt);
-  if ((head(pr) === null)) {
-    throw new Error(tail(pr));
-  } else {
-    const m = tail(pr);
-    const fns = xaAirModFuncs(m);
-    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), xaAirR16dsMapFns(fns, null), xaAirModAttrs(m)));
-  }
-}
-
-// local
-function xaAirR16dsMapFns(fns: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirR16dsMapFns(tail(fns), cons(xaAirOptR16F64DivsqrtSlpFn(head(fns)), acc));
   }
 }
 
@@ -4739,15 +4707,6 @@ function xaAirR17spRwBlks(blks: readonly unknown[], b: bigint, nb: bigint, bi: u
   }
 }
 
-// local
-function xaAirR17spParamVars(ps: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirR17spParamVars(tail(ps), cons([sym("var"), xaAirVParamName(head(ps))], acc));
-  }
-}
-
 /** Rewrite `len-of`/`len-lin` peer facts on renamed preheader params, keeping 2-element shape when facts are absent. */
 // local
 function xaAirR17spPreFacts(ps: unknown, sm: unknown, acc: unknown): unknown {
@@ -6252,9 +6211,11 @@ export function xaAirOptR18RangeFoldFn(fn: unknown): unknown {
       if ((!(al_truthy(nth(2n, r))))) {
         return fn;
       } else {
-        const b1 = xaAirOptApplySubstBlks(nth(0n, r), 0n, nb, nth(1n, r), null);
-        const nf = xaAirOptRebuildFn(fn, b1);
-        return xaAirOptLCfgDce(xaAirOptLFnCore(nf));
+        const __th_1 = null;
+        const __th_2 = xaAirOptApplySubstBlks(nth(0n, r), 0n, nb, nth(1n, r), __th_1);
+        const __th_3 = xaAirOptRebuildFn(fn, __th_2);
+        const __th_4 = xaAirOptLFnCore(__th_3);
+        return xaAirOptLCfgDce(__th_4);
       }
     }
   }
@@ -6448,40 +6409,6 @@ export function xaAirOptR18AlgSelFn(fn: unknown): unknown {
     } else {
       return xaAirOptLFnCore(xaAirOptRebuildFn(fn, head(r)));
     }
-  }
-}
-
-/** Direct AIR-L text wrapper for `xa-air-opt-r18-post-r10-len-data` (tags functions `mod-local` like `xa-air-r7m-dead-ptw-text`). */
-export function xaAirOptR18PropLenText(txt: string): string {
-  const pr = xaAirParseStr(txt);
-  if ((head(pr) === null)) {
-    throw new Error(tail(pr));
-  } else {
-    const m = tail(pr);
-    const fns = xaAirR7mTagMl(xaAirModFuncs(m), null);
-    const out = xaAirOptR18PostR10LenData(fns, xaAirModData(m));
-    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), out, xaAirModAttrs(m)));
-  }
-}
-
-/** Direct AIR-L text wrapper for `xa-air-opt-r17-post-mod-fn` (used by R17/R18 unit tests). */
-export function xaAirOptR17PostModText(txt: string): string {
-  const pr = xaAirParseStr(txt);
-  if ((head(pr) === null)) {
-    throw new Error(tail(pr));
-  } else {
-    const m = tail(pr);
-    const fns = xaAirModFuncs(m);
-    return xaAirPrintMod(xaAirMkMod(xaAirModName(m), xaAirModData(m), xaAirR17MapFns(fns, null), xaAirModAttrs(m)));
-  }
-}
-
-// local
-function xaAirR17MapFns(fns: unknown, acc: unknown): unknown {
-  if ((fns === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirR17MapFns(tail(fns), cons(xaAirOptR17PostModFn(head(fns)), acc));
   }
 }
 

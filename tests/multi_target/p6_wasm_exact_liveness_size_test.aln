@@ -5,6 +5,8 @@
 ;;; Usage: ./build/alien-run --lib-dir lib tests/multi_target/p6_wasm_exact_liveness_size_test.aln
 
 ;; Trim trailing CR/LF characters from stdout.
+(import testkit :as tk)
+
 (def- p6w-trim ((s str)) -> str
   (let ((n (len s)))
     (if (and (> n 0) (or (= (byte s (- n 1)) 10) (= (byte s (- n 1)) 13)))
@@ -370,7 +372,7 @@
     (write-file runner (p6w-wasi-js))
     (write-file inspect (p6w-inspect-js))
     ;; 0. Compiler-internal M1 prev-bool peephole + M2 strict immutable dedup unit self-test
-    (let ((st (p6w-exec-ok "p4+p6 selftest" (list "./build/alien-compiler" "--call" "xa-be-wasm-p4-selftest-cli"))))
+    (let ((st (p6w-exec-ok "p4+p6 selftest" (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-p4-selftest-cli"))))
       (if (< (string-find st "[PASS]" 0) 0)
         (error (cat "p6_wasm_exact_liveness_size_test: compiler selftest missing [PASS]: " st))
         0))

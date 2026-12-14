@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 103 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 102 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2471,18 +2471,6 @@ func xaGtypBuildFt2Norm(ks any, ft2 any, gidx any, hasGen any, st0 any, acc any)
 				alPut(acc, fn, []any{xaListLen(ptypes), ptypes, rt, hasc, allnil}),
 			)
 		}
-	}
-}
-
-// Pre-indexes raw signatures once for this checker invocation, including cross-module signatures.
-func xaGtypIndexRaws(keys any, st0 any, acc any) any {
-	if (keys == nil) {
-		return acc
-	} else {
-		k := alHead(keys)
-		n := alLen(k)
-		a1 := func() any { if ((n >= 6) && alTruthy(stringEqAt(k, 0, " ?gfn:"))) { return xaSbPut(alSub(k, 6, n), alGet(st0, k), acc) }; return acc }()
-		return xaGtypIndexRaws(alTail(keys), st0, a1)
 	}
 }
 

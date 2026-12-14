@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 190 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 189 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -640,10 +640,6 @@ def xa_be_x64_dss_scan_ex(xs, gc_floor, safe_slot_min, used_m):
                 return xa_be_x64_dss_scan_ex(tail(xs), gc_floor, safe_slot_min, used_m)
         else:
             return xa_be_x64_dss_scan_ex(tail(xs), gc_floor, safe_slot_min, used_m)
-
-# Backwards-compatible 2-argument dead-slot-store scanner (bails on any negative `lea [rbp+off]`).
-def xa_be_x64_dss_scan(xs, used_m):
-    return xa_be_x64_dss_scan_ex(xs, 0, -1000000000, used_m)
 
 # Drop stores `(3 5 off r)` / `(142 5 off imm)` to raw/tmp slots strictly below `gc-floor` that are never read.
 def xa_be_x64_dss_filter(xs, gc_floor, safe_slot_min, used_m, acc):

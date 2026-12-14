@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 170 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1903,16 +1903,6 @@ func xaBeWasmEmitStore(ins any, fx any, mc any, acc any) any {
 		r1 := xaBeWasmOp(vop, xaBeWasmMemVt(mty), nil, fx, alTail(r0), alHead(r0))
 		return alCons(xaBeWasmStoreTyO(mty, xaBeWasmMoff(off), alHead(r1)), alTail(r1))
 	}
-}
-
-// Lower l.loadx: (type T) base idx scale off (delegates to outlined `x8`/`x4` stubs when available).
-func xaBeWasmEmitLoadx(ins any, fx any, mc any, acc any) any {
-	return xaBeWasmEmitLoadxDiet(ins, fx, mc, acc)
-}
-
-// Lower l.storex: (type T) base idx scale off val (delegates to outlined `x8`/`x4` stubs when available).
-func xaBeWasmEmitStorex(ins any, fx any, mc any, acc any) any {
-	return xaBeWasmEmitStorexDiet(ins, fx, mc, acc)
 }
 
 // Lower l.store.wb obj off v: single `rt_rem_slot` call (performs the store and records 2-gen/arena barriers).

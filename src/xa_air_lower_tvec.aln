@@ -672,15 +672,6 @@
       (xa-air-wproof-scan-lenof-blks blocks (fx+ b 1) nb valtbl subst
         (xa-air-wproof-lenof-insts insts 0 (vec-len insts) subst valtbl blocks lenof)))))
 
-;; `(subst . lenof)` over every block of `blocks` from index `b`.
-(def xa-air-wproof-scan-blks (blocks b nb valtbl subst lenof)
-  (if (fx>= b nb)
-    (cons subst lenof)
-    (let* ((insts (xa-air-blk-insts (vec-ref blocks b)))
-           (s1 (xa-air-wproof-subst-insts insts 0 (vec-len insts) subst)))
-      (xa-air-wproof-scan-blks blocks (fx+ b 1) nb valtbl s1
-        (xa-air-wproof-lenof-insts insts 0 (vec-len insts) s1 valtbl blocks lenof)))))
-
 ;; Analysis record `(vec fn blocks valtbl subst lenof preds rpo idom ctx ws succs dag-rnv)` of an AIR-H function; the
 ;; substitution, length map, dense successor vector, and DAG rank vector are computed once before any query.
 (def xa-air-wproof-h-info (fn)
@@ -847,36 +838,6 @@
 ;;; Module-wide certification
 ;;; ----------------------------------------------------------------------------
 
-;; Call sites `(vec b i callee args)` of instructions `i..n-1` of block `b` whose callee is a module function in `names`
-;; (`call` / `call.u`).
-(def xa-air-wproof-inst-sites (insts i n b names acc)
-  (if (fx>= i n)
-    acc
-    (let* ((ins (vec-ref insts i))
-           (op (str (xa-air-inst-op ins)))
-           (args (xa-air-inst-args ins))
-           (cn (if (or (equal op "call") (equal op "call.u")) (xa-air-v-callee-name args) nil)))
-      (xa-air-wproof-inst-sites insts (fx+ i 1) n b names
-        (if (and (stringp cn) (xa-sb-has-p cn names) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
-          (cons (vec b i cn (cdr args)) acc)
-          acc)))))
-
-;; Every direct call site of blocks `b..nb-1` (a terminator `tailcall` site has index -1).
-(def xa-air-wproof-blk-sites (blocks b nb names acc)
-  (if (fx>= b nb)
-    (reverse acc)
-    (let* ((blk (vec-ref blocks b))
-           (insts (xa-air-blk-insts blk))
-           (a1 (xa-air-wproof-inst-sites insts 0 (vec-len insts) b names acc))
-           (term (xa-air-blk-term blk))
-           (top (if (null term) "" (str (xa-air-term-op term))))
-           (targs (if (null term) nil (xa-air-term-args term)))
-           (cn (if (or (equal top "tailcall") (equal top "tailcall.u")) (xa-air-v-callee-name targs) nil)))
-      (xa-air-wproof-blk-sites blocks (fx+ b 1) nb names
-        (if (and (stringp cn) (xa-sb-has-p cn names) (eq (xa-air-v-op-tag (car targs)) 'imm-sym))
-          (cons (vec b -1 cn (cdr targs)) a1)
-          a1)))))
-
 ;; Scan `insts[i..n)` collecting module call sites and witness-source bitmask (1: `h.num.eq`, 2: len ctor, 4: callee in `nm`).
 (def- xa-air-wproof-inst-sites-fl (insts (i i64) (n i64) (b i64) names nm acc (fl i64))
   (if (fx>= i n)
@@ -957,11 +918,6 @@
         (cons (vec (vec-ref s 0) (vec-ref s 1) (vec-ref s 2) (vec-ref s 3)
                 (if (null cneeds) fs (xa-air-wproof-facts-union fs (xa-air-wproof-shape-up cneeds fs nil))))
           acc)))))
-
-;; Attach the W1/W2 facts of each site of `ss`: the solved `len-lin` facts, the raw `shape` atoms (only when the callee
-;; declares struct shape needs in `nm`), and every `shape` fact the callee needs whose atoms one argument contains.
-(def xa-air-wproof-sites-facts (fi ss ins nm acc)
-  (xa-air-wproof-sites-facts-fl fi ss ins nm t acc))
 
 ;; Candidate entry facts per callee: the intersection of the facts of every site that witnesses at least one, over
 ;; the site lists `sl` (`(caller . sites)`), into `em` (callee -> facts).
@@ -1365,10 +1321,6 @@
      (xa-air-wproof-twins-of (cdr fns) tw live (cons (xa-air-wproof-mk-twin (car fns) (get tw (xa-air-fn-name (car fns)))) acc)))
     (t (xa-air-wproof-twins-of (cdr fns) tw live acc))))
 
-;; Map of the function names of `fns` -> function.
-(def xa-air-wproof-fn-map (fns acc)
-  (if (null fns) acc (xa-air-wproof-fn-map (cdr fns) (xa-sb-put (xa-air-fn-name (car fns)) (car fns) acc))))
-
 ;; Site lists `(caller . sites-with-facts)` of every function of `fns` (module function names `names`, callee `shape`
 ;; needs `nm`).
 (def xa-air-wproof-site-lists (fns names nm acc)
@@ -1380,42 +1332,6 @@
 ;;; ----------------------------------------------------------------------------
 ;;; Certifier entry, funnel gate and H2L consumer
 ;;; ----------------------------------------------------------------------------
-
-;; True when AIR-H function list `fns` may hold a certifiable site: some function both calls a module function and
-;; holds a W1/W2 source (`h.num.eq`, `h.vec.new`, a vector constructor, a tagged allocation or a kind test). A false
-;; answer leaves the module untouched.
-(def xa-air-wproof-pre-p (fns names)
-  (cond
-    ((null fns) nil)
-    ((xa-air-wproof-fn-pre-p (xa-air-fn-blocks (car fns)) 0 names nil nil) t)
-    (t (xa-air-wproof-pre-p (cdr fns) names))))
-
-;; True when blocks `b..` of one function hold both a module call and a W1/W2 source (`c` and `w` seen so far).
-(def xa-air-wproof-fn-pre-p (blocks b names c w)
-  (cond
-    ((and c w) t)
-    ((fx>= b (vec-len blocks)) nil)
-    (t
-     (let* ((blk (vec-ref blocks b))
-            (insts (xa-air-blk-insts blk))
-            (term (xa-air-blk-term blk))
-            (tc (and (not (null term)) (equal (str (xa-air-term-op term)) "tailcall")
-                     (xa-sb-has-p (xa-air-v-callee-name (xa-air-term-args term)) names)))
-            (r (xa-air-wproof-insts-pre insts 0 (vec-len insts) names (or c tc) w)))
-       (xa-air-wproof-fn-pre-p blocks (fx+ b 1) names (car r) (cdr r))))))
-
-;; `(call-seen . source-seen)` after instructions `i..n-1`.
-(def xa-air-wproof-insts-pre (insts i n names c w)
-  (if (or (fx>= i n) (and c w))
-    (cons c w)
-    (let* ((ins (vec-ref insts i))
-           (op (str (xa-air-inst-op ins)))
-           (args (xa-air-inst-args ins))
-           (c1 (or c (and (equal op "call") (xa-sb-has-p (xa-air-v-callee-name args) names))))
-           (w1 (or w (equal op "h.num.eq") (equal op "h.vec.new") (equal op "l.tag") (equal op "h.is")
-                   (and (equal op "call.rt") (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym)
-                        (xa-air-wproof-make-rt-p (str (xa-air-v-op-arg1 (car args))))))))
-      (xa-air-wproof-insts-pre insts (fx+ i 1) n names c1 w1))))
 
 ;; Mark an optimized AIR-H function final (`h-final`), so the per-function pipeline lowers exactly the certified text.
 (def xa-air-wproof-mark-final (fn)
@@ -1434,15 +1350,6 @@
   (if (null fns)
     (reverse acc)
     (xa-air-wproof-final-loop (cdr fns) dk (cons (xa-air-wproof-mark-final (xa-air-opt-h-fn-dk (car fns) dk)) acc))))
-
-;; Final AIR-H of every function, through the deterministic 16-way `pmap-vec` driver from 24 functions on.
-(def xa-air-wproof-final-h (fns dk)
-  (let ((n (xa-list-len fns)))
-    (if (fx< n 24)
-      (xa-air-wproof-final-loop fns dk nil)
-      (let* ((nw (if (fx>= n 128) 16 8))
-             (res (pmap-vec xa-air-wproof-final-chunk (xa-air-opt-hl-split-loop fns 0 nw (fx/ n nw) (fxmod n nw) dk nil))))
-        (xa-air-opt-hl-merge-loop res 0 (vec-len res) nil)))))
 
 ;; W3 rounds starting from Stage-A `sl-w` and `tw0`, computing site lists only for twins not already in `sl-w`.
 ;; When `k` hits 0, still populate `sl` for any twins newly picked in the final round so their call sites retarget.
@@ -2594,21 +2501,6 @@
     ((xa-air-wproof-kf-inst-p fi own insts i) (xa-air-wproof-kf-insts-p fi own insts (fx+ i 1) n))
     (t nil)))
 
-;; Successor map (block index -> indices) inverted from the predecessor map of analysis record `fi`, blocks `b..nb-1`.
-(def xa-air-wproof-succs (fi b nb acc)
-  (if (fx>= b nb) acc (xa-air-wproof-succs fi (fx+ b 1) nb (xa-air-wproof-succ-add (get (vec-ref fi 5) b) b acc))))
-
-;; `acc` with block `x` added as a successor of every predecessor of `ps`.
-(def xa-air-wproof-succ-add (ps x acc)
-  (if (null ps) acc (xa-air-wproof-succ-add (cdr ps) x (put acc (car ps) (cons x (get acc (car ps)))))))
-
-;; Set (index -> t) of the blocks reachable through the neighbor map `nbr` from the work list `work`.
-(def xa-air-wproof-reach (work nbr seen)
-  (cond
-    ((null work) seen)
-    ((has seen (car work)) (xa-air-wproof-reach (cdr work) nbr seen))
-    (t (xa-air-wproof-reach (xa-append-fast (get nbr (car work)) (cdr work)) nbr (put seen (car work) t)))))
-
 ;; Adds block `x` as a successor of each predecessor in `ps` inside dense `!vec` `sm`.
 (def- xa-air-wproof-succ-add-v (ps (x i64) (sm !vec)) -> !vec
   (if (null ps)
@@ -2691,15 +2583,6 @@
                        (xa-air-wproof-kf-insts-p fi own pis 0 pn)
                        (xa-air-wproof-mid-kf-v fi own (cdr fwr)
                          (xa-air-wproof-reach-m (get (vec-ref fi 5) p) (vec-ref fi 5) (i64-vec-make nb 0)))))))))))))
-
-;; True when every block of `ks` that can also reach the target (`bk`) is kill-free as a whole.
-(def xa-air-wproof-mid-kf-p (fi own ks bk)
-  (cond
-    ((null ks) t)
-    ((and (has bk (car ks))
-          (let ((is (xa-air-blk-insts (vec-ref (vec-ref fi 1) (car ks))))) (not (xa-air-wproof-kf-insts-p fi own is 0 (vec-len is)))))
-     nil)
-    (t (xa-air-wproof-mid-kf-p fi own (cdr ks) bk))))
 
 ;; `(positions . own)` of the witness origins in the operand chains of `ops`: the `(b . i)` of every defining
 ;; non-`h.const` instruction (through refine/check substitution, operands and AIR-L join arguments), `own` the roots

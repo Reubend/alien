@@ -5,10 +5,6 @@
 ;;; Wave-T18 Pillar B2: object-safe dyn existentials (docs/WAVE-T18-DESIGN.md Section 4)
 ;;; ============================================================================
 
-;; Tests whether a lowercase name is one of the two Wave-T18 dyn names a definition, macro or type may not take.
-(def xa-trdyn-reserved-name-p (nm)
-  (xa-str-in nm "dyn" "pack-dyn"))
-
 ;;; ---- dyn specs and their nominal types (Section 4.1) -------------------------------------
 ;;; Pass A rewrites every `(dyn spec)` type to the nominal type of an unnameable metadata-only struct
 ;;; `" dyn:<trait>"` applied to the trait's effect arguments in header order (`(| dyn:source| !fs)`), so the

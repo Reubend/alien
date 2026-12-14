@@ -87,18 +87,6 @@
 (def- xa-r4x-vmovq-xr (acc xmm r64)
   (xa-r4x-vex acc 1 1 0 0 110 xmm r64 -1))
 
-;; Emit VEX `vmovq [base], xmm` (`66 0F D6`, L=0, base != rsp/rbp/r12/r13).
-(def- xa-r4x-vmovq-mx (acc base xmm)
-  (let* ((r-inv (if (>= xmm 8) 0 128))
-         (b-inv (if (>= base 8) 0 32))
-         (b1 (+ r-inv 64 b-inv 1)))
-    (xa-r4x-raw acc (list 196 b1 121 214 (+ (* (mod xmm 8) 8) (mod base 8))))))
-
-;; Emit legacy `movq xmm, [base]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
-(def- xa-r4x-movq-xm (acc xmm base)
-  (let ((rex (xa-r4x-rex xmm base)) (m (+ (* (mod xmm 8) 8) (mod base 8))))
-    (xa-r4x-raw acc (if (= rex 0) (list 243 15 126 m) (list 243 rex 15 126 m)))))
-
 ;; Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).
 (def- xa-r4x-movq-mx (acc base xmm)
   (let ((rex (xa-r4x-rex xmm base)) (m (+ (* (mod xmm 8) 8) (mod base 8))))
@@ -2321,8 +2309,6 @@
       (mov-rr 3 7) (mov-mr32 3 0 1) (shr-ri 1 32) (add-rr 3 15) (mov-mr32 3 0 1)
       (add-rr 3 15) (mov-mr32 3 0 2) (shr-ri 2 32) (add-rr 3 15) (mov-mr32 3 0 2)
       (ret))))
-
-
 
 ;; Emit `Lr5v_vp8_row_recon` (bit16=1,bit17=1,bit18=1 in rt_r5_vp8_lpf_hw):
 ;; Reconstructs an ENTIRE macroblock row (mb_x = 0..r5_done-1) of Y (kind=0), U (kind=1), or V (kind=2) in ONE call!

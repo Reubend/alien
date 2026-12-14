@@ -140,15 +140,6 @@
            (xa-be-x64-emit (list 2 t0 5 tmp0))
            (xa-be-x64-store-gpr d0-xloc 0)))))))
 
-;; Lower a single instruction for callers that do not already have its decoded opcode.
-(def xa-be-x64-lower-inst (ins ipos air-fn ctx st)
-  (let* ((op0 (xa-air-inst-op ins))
-         (opstr (if (stringp op0) op0 (str op0)))
-         (n (len opstr))
-         (c0 (if (fx> n 0) (byte opstr 0) 0))
-         (c2 (if (fx> n 2) (byte opstr 2) 0)))
-    (xa-be-x64-lower-inst-op ins ipos air-fn ctx st opstr c0 c2)))
-
 ;; Dispatch on the first opcode byte without re-reading the AIR instruction in the block hot loop.
 (def xa-be-x64-lower-inst-op (ins ipos air-fn (ctx vec) st opstr c0 c2)
   (let* ((args (xa-air-inst-args ins))
@@ -1442,4 +1433,3 @@
 ;; Build sequential integer list `[start, start + cnt)` in forward order.
 (def- xa-be-x64-st-512-seq ((start i64) (cnt i64) acc)
   (if (fx<= cnt 0) (reverse acc) (xa-be-x64-st-512-seq (fx+ start 1) (fx- cnt 1) (cons start acc))))
-

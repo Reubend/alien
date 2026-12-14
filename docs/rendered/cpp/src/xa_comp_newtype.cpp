@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 180 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1087,11 +1087,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return (!al_is_null(xa_nt_carrier_spec(f)));
 }
 
-/// The base type inside a carrier's marker.
-[[nodiscard]] AlVal xa_nt_carrier_base(auto f) {
-  return al_nth(int64_t{1}, al_nth(int64_t{1}, xa_nt_carrier_spec(f)));
-}
-
 /// Validates a carrier's base and field name like the declaration it stands for (its header may be
 /// module-qualified by now); returns it.
 [[nodiscard]] AlVal xa_nt_chk_carrier(auto f) {
@@ -1808,11 +1803,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Representation class letter of a nominal code.
 [[nodiscard]] AlVal xa_nt_code_cls(auto c) {
   return al_sub(c, (al_len(c) - int64_t{1}), al_len(c));
-}
-
-/// Internal raw type heads of Wave-T21 Pillar A, validated by their arguments.
-[[nodiscard]] AlVal xa_nt_internal_type_head_p(auto hs) {
-  return xa_str_in(hs, "__xa_ntbase", "__xa_ntu", "__xa_ntb");
 }
 
 /// True for the two internal casts.

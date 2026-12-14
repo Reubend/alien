@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 213 fns, 0 structs | 24 effectful]
+// [Alien pure view (rust) | 202 fns, 0 structs | 22 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -542,11 +542,6 @@ pub fn xa_obj_x64_compile_rt_td(funcs: Val, fn_lbl_map: Val, data_map: Val, cmod
     xa_obj_x64_compile_fns_td_loop(funcs, fn_lbl_map, data_map, cmod, ra_tgt, td, None, xa_be_x64_compute_nogc_fns(funcs), xa_be_x64_mk_nhr_ctx(funcs, ra_tgt), xa_be_x64_fpx_user_table(), None, None)
 }
 
-/// Compile a list of AIR-L functions to x86-64 peepholed IR lists, threading cmod.
-pub fn xa_obj_x64_compile_fns(funcs: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, acc: Val) -> Val {
-    xa_obj_x64_compile_fns_td(funcs, fn_lbl_map, data_map, cmod, xa_air_ra_target_x64(), None, acc)
-}
-
 /// Flatten a list of IR instruction lists into one forward IR list tail-recursively.
 pub fn xa_obj_flatten_irs_rev(irs: Val, acc: Val) -> Val {
     if irs.is_none() {
@@ -554,23 +549,6 @@ pub fn xa_obj_flatten_irs_rev(irs: Val, acc: Val) -> Val {
     } else {
         xa_obj_flatten_irs_rev(tail(irs), xa_rev_prepend(head(irs), acc))
     }
-}
-
-/// Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map and target td.
-pub fn xa_obj_x64_emit_tramps_td(exps: Val, lib_pfx: Val, td: Val, fn_lbl_map: Val, acc: Val) -> Val {
-    if exps.is_none() {
-        xa_obj_flatten_irs_rev(reverse(acc), None)
-    } else {
-        let d = head(exps);
-        let flbl = xa_obj_resolve_fn_lbl(xa_ffi_exp_alien_fn(d), fn_lbl_map);
-        let tir = xa_be_x64_emit_export_c_tramp_lbl_td(d, lib_pfx, flbl, td);
-        xa_obj_x64_emit_tramps_td(tail(exps), lib_pfx, td, fn_lbl_map, cons(tir, acc))
-    }
-}
-
-/// Emit x86-64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-pub fn xa_obj_x64_emit_tramps(exps: Val, lib_pfx: Val, fn_lbl_map: Val, acc: Val) -> Val {
-    xa_obj_x64_emit_tramps_td(exps, lib_pfx, None, fn_lbl_map, acc)
 }
 
 /// Emit a GC-scannable 2-root prologue for tc-r15 mode (pushing tagged nil in slot -32 to preserve -40-slot*8 offsets).
@@ -629,11 +607,6 @@ pub fn xa_obj_x64_init_program_ir_for(qmod0: Val, rquos: Val, top_fn: Val, tc_r1
 pub fn xa_obj_x64_init_program_ir_opts(cmod: Val, top_fn: Val, tc_r15_p: Val) -> Val {
     let qmod0 = xa_cmod_upd(cmod, _code, None, _cold, None);
     xa_obj_x64_init_program_ir_for(qmod0, reverse(xa_cmod_xcmquos(qmod0)), top_fn, tc_r15_p)
-}
-
-/// Emit x86-64 xa_init_program IR list for relocatable object builds, returning (cmod . ir-list).
-pub fn xa_obj_x64_init_program_ir(cmod: Val, top_fn: Val) -> Val {
-    xa_obj_x64_init_program_ir_opts(cmod, top_fn, None)
 }
 
 /// Index all defined labels in normalized x86-64 IR into a map.
@@ -718,19 +691,6 @@ pub fn xa_obj_a64_emit_tramps_indexed_loop(exps: Val, lib_pfx: Val, tgt_desc: Va
 /// Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 pub fn xa_obj_a64_emit_tramps_indexed(exps: Val, lib_pfx: Val, tgt_desc: Val, fn_lbl_map: Val, lib_p: Val, idx: Val, lse_p: Val, acc: Val) -> Val {
     xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, pairp(exps), acc)
-}
-
-/// Preserve the general entry at call sites without matched AIR and MIR bodies.
-pub fn xa_obj_a64_emit_tramps_opts(exps: Val, lib_pfx: Val, tgt_desc: Val, fn_lbl_map: Val, lib_p: Val, acc: Val) -> Val {
-    xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, None, (
-        (!tgt_desc.is_none()) &&
-        ((xa_tgt_os(tgt_desc) == "darwin") || (xa_tgt_os(tgt_desc) == "ios-sim"))
-    ), acc)
-}
-
-/// Emit AArch64 export-c trampolines for all exports using resolved AIR function labels from fn-lbl-map.
-pub fn xa_obj_a64_emit_tramps(exps: Val, lib_pfx: Val, tgt_desc: Val, fn_lbl_map: Val, acc: Val) -> Val {
-    xa_obj_a64_emit_tramps_opts(exps, lib_pfx, tgt_desc, fn_lbl_map, true, acc)
 }
 
 /// Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
@@ -1022,15 +982,6 @@ fn xa_obj_a64_irs_rt_refs(irs: Val, seen: Val, acc: Val) -> Val {
     }
 }
 
-/// Collect external runtime references from user and runtime modules for conditional x86-64 leaf emission.
-// local
-fn xa_obj_x64_rt_refs(lmod: Val, rt_mod: Val) -> Val {
-    xa_air_rt_shake_scan_mod_fns(
-        xa_air_mod_funcs(rt_mod),
-        xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(lmod), None)
-    )
-}
-
 /// Accumulate `(all-val-p . ffi-flt-p)` flags from one FFI type descriptor `ty`.
 // local
 fn xa_obj_ffi_ty_step(ty: Val, st: Val) -> Val {
@@ -1277,38 +1228,6 @@ fn xa_obj_x64_compact_stubs_live(alts: Val, rt_fns: Val, ref_m: Val, seen: Val, 
         let next = (if al_truthy(&(emit_p)) { xa_asm(acc, label(orig), jmp(alt)) } else { acc });
         let seen1 = (if al_truthy(&(emit_p)) { xa_sb_put(orig, true, seen) } else { seen });
         xa_obj_x64_compact_stubs_live(tail(alts), rt_fns, ref_m, seen1, next)
-    }
-}
-
-/// Emit 1-instruction AArch64 branch stubs only for referenced, deduplicated compact alternatives present in `rt-fns`.
-// local
-fn xa_obj_a64_compact_stubs_live(alts: Val, rt_fns: Val, ref_m: Val, seen: Val, acc: Val) -> Val {
-    if alts.is_none() {
-        acc
-    } else {
-        let edge = head(alts);
-        let orig = head(edge);
-        let alt = tail(edge);
-        let emit_p = if (!(al_truthy(&(xa_sb_has_p(orig, seen))))) {
-            if al_truthy(&(xa_sb_has_p(orig, ref_m))) {
-                if al_truthy(&(xa_obj_a64_has_fn_p(rt_fns, alt))) {
-                    (!(al_truthy(&(xa_obj_a64_has_fn_p(rt_fns, orig)))))
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        let next = if al_truthy(&(emit_p)) {
-            cons(vec![sym("lbl"), orig], cons(vec![sym("b"), alt], acc))
-        } else {
-            acc
-        };
-        let seen1 = (if al_truthy(&(emit_p)) { xa_sb_put(orig, true, seen) } else { seen });
-        xa_obj_a64_compact_stubs_live(tail(alts), rt_fns, ref_m, seen1, next)
     }
 }
 
@@ -2885,13 +2804,6 @@ pub fn xa_compile_air_obj_opts(forms: Val, tgt_desc: Val, out_obj_path: Val, lib
     xa_compile_air_obj_opts_stash(forms, tgt_desc, out_obj_path, lib_p, lib_pfx, hdr_path, modmap_path, minos, sdk, caps_str, shk, o2, contracts, tc_mode, nursery_bytes, None)
 }
 
-/// Frontend, AIR-H lowering, and AIR-L optimization stage for object builds; returns only the minimized payload
-/// `(cmod0p lmod top-fn fn-lbl-map data-map exps exts)` so `forms` and `hmod` die before target codegen.
-// !caps: (!io !fs-ro !try !jit)
-pub fn xa_obj_prep_lmod(forms: Val, td: Val, lib_p: Val, pfx: Val, minos: Val, sdk: Val, caps_str: Val, shk: Val, o2: Val, contracts: Val, tc_mode: Val, allow_stash: Val) -> Val {
-    xa_obj_prep_lmod_fpc(forms, td, lib_p, pfx, minos, sdk, caps_str, shk, o2, contracts, tc_mode, allow_stash, None)
-}
-
 /// Collect `xa-air-par-lower-chunk` results into `(funcs . data)`, propagating the first worker error in LPT bucket order if any.
 // local
 fn xa_obj_collect_lower_res(res_vec: Val, i: i64, n: i64, facc_rev: Val, dacc_rev: Val) -> Val {
@@ -3241,18 +3153,6 @@ pub fn xa_obj_no_loop_vec_fns(fns: Val, acc: Val) -> Val {
     }
 }
 
-/// Test hook (`--call xa-obj-wasm-nosimd-check-cli -- IN.air`): compile every function of the AIR-L module in IN.air
-/// with the wasm32 backend under --wasm-no-simd, so an explicit SIMD op or a v128 value must fail closed.
-// !caps: (!io !fs-ro)
-pub fn xa_obj_wasm_nosimd_check_cli() -> Val {
-    let pr = xa_air_parse_mod(head(xa_std_parse_lisp(read_file(head(xa_obj_cli_after_dd(sys_argv()))))));
-    let m = (if al_truthy(&(xa_air_err_p(pr))) { panic!("{}", tail(pr)) } else { tail(pr) });
-    let mc = map_put(map_put(map_put(HashMap::new(), "nogc", HashMap::new()), "fns", HashMap::new()), "wo", map_put(HashMap::new(), "no-simd", true));
-    xa_be_wasm_compile_fns(xa_air_mod_funcs(m), None, None, true, mc, None);
-    print("wasm32 --wasm-no-simd: compiled without SIMD");
-    0
-}
-
 /// Dispatch object backend emission by ISA in tail position so `prep` drops before serialization completes.
 // !caps: (!fs-ro !exec !try)
 pub fn xa_obj_finish_isa(prep: Val, td: Val, lib_p: Val, pfx: Val, minos: Val, sdk: Val, nursery_bytes: Val, check_p: Val, shk: Val) -> Val {
@@ -3552,11 +3452,6 @@ pub fn xa_obj_cli_parse(av: Val, opts: Val) -> Val {
             xa_dwarf_obj_cli_opt(a, rest, opts_2)
         }
     }
-}
-
-/// Return the value of option `k` parsed by `xa-obj-cli-parse` over argv list `av`.
-pub fn xa_obj_cli_parse_get(av: Val, k: Val) -> Val {
-    (xa_obj_cli_parse(av, None)).get(k)
 }
 
 /// Parse a plain decimal wasm32 page count in 1..65536, failing closed on any non-digit or out-of-range value.

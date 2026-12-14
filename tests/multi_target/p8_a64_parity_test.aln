@@ -5,6 +5,7 @@
 ;;; fused load+sext + cold OOB traps, iOS --minos CRC32 gating, and export-c leaf fastpath across Linux/Android/Darwin.
 
 (import str :as s)
+(import testkit :as tk)
 
 ;; Record a pass/fail/skip check result into state tuple (pass fail skip).
 (def- p8-record ((st any) (tag str) (label str)) -> any !io
@@ -242,7 +243,7 @@
                        "(movz 8 94 0)\n"
                        "(svc 0)\n"))
          (_w (write-file air-file air-src))
-         (rc (sys-exec (list "build/alien-compiler" "--call" "xa-be-a64-emit-air-raw-elf"
+         (rc (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-air-raw-elf"
                              "--aln-file-arg" air-file "--out-elf" elf-file) ""))
          (s0 (p8-check st "compile AIR-L NEON v.cmpgt/v.fma module to AArch64 ELF" (fx= (nth 0 rc) 0) (nth 2 rc))))
     (if (not (fx= (nth 0 rc) 0))

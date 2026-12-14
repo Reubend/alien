@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 254 fns, 0 structs | 32 effectful]
+// [Alien pure view (go) | 243 fns, 0 structs | 32 effectful]
 // effects: sys-exec=2, xa-jit-call=1, io=5
 package alien
 
@@ -1519,14 +1519,6 @@ func xaTrmKeepImpls(mod any) any {
 	}
 }
 
-// Public shake roots of a module plus every lowered impl method it defines, private (`def-`) impls included.
-func xaTrmPubImplRoots(mod any) any {
-	return xaAppendFast(
-		xaShakeCollectPub(xaCmodXcmfunord(mod), xaCmodXcmlocals(mod), nil),
-		xaTrmImplRoots(xaCmodXcmfunord(mod), nil),
-	)
-}
-
 // Check whether a form's head symbol (case-insensitively) matches one of the names in `names`.
 func xaXifHeadInP(f any, names any) any {
 	if (pairp(f) && symbolp(alHead(f))) {
@@ -2293,12 +2285,6 @@ func xaXifSigLinesT21(defs any, stypes any, isgen any, seen any, acc any, t21p a
 			}
 		}
 	}
-}
-
-// Emit deduplicated `S` signature lines for a list of function definitions into an XIF1 accumulator.
-func xaXifSigLines(defs any, stypes any, isgen any, seen any, acc any) any {
-	r := xaXifSigLinesT21(defs, stypes, isgen, seen, acc, nil)
-	return alCons(nth(0, r), nth(1, r))
 }
 
 // Tests that a `def`/`defun` form is a proper list with a header, a proper parameter list (`()` included), and a body
@@ -3876,34 +3862,6 @@ func xaLeanCollectIrRaw(insts any, pos any, vbase any, tbl any, acc any) any {
 	}
 }
 
-// Collect Lean 4 `RawEncCheck` items for VEX/SIMD, SHA-NI, SIB, and extended runtime instructions emitted by the shared runtime.
-func xaLeanCollectRtVexLoop(insts any, pos any, vbase any, tbl any, acc any) any {
-	if (insts == nil) {
-		return acc
-	} else {
-		ins := alHead(insts)
-		sz := xaInstSize(ins, pos)
-		op := alHead(ins)
-		if (((op >= 106) && (op <= 135)) ||
-			(op == 142) ||
-			((op >= 151) && (op <= 163)) ||
-			((op >= 40) && (op <= 45)) ||
-			(op == 187) ||
-			(op == 188) ||
-			(op == 190) ||
-			(op == 196) ||
-			(op == 197) ||
-			(op == 210) ||
-			(op == 211)) {
-			va := alWrap((vbase + pos))
-			nacc := xaLeanInstChecks(ins, va, tbl, acc)
-			return xaLeanCollectRtVexLoop(alTail(insts), alWrap((pos + sz)), vbase, tbl, nacc)
-		} else {
-			return xaLeanCollectRtVexLoop(alTail(insts), alWrap((pos + sz)), vbase, tbl, acc)
-		}
-	}
-}
-
 // Format a non-empty list of Lean 4 check terms as an indented `[ ... ]` list literal.
 func xaLeanFmtItemsLoop(items any, first any, acc any) any {
 	if (items == nil) {
@@ -4131,27 +4089,6 @@ func xaCheckEncSizes(codeinsts any) any {
 	tbl1 := nth(1, rel)
 	rcode := nth(2, rel)
 	return xaCheckEncSizesLoop(rcode, codeoff, codeend, tbl1, 0)
-}
-
-// Hex texts of the x86-64 encodings of code-IR instructions `insts` laid out from address 0 (label alist `lbls`), one
-// per instruction: the encoder side of the linker length-decoder tiling self-test (tests/compiler/w13c_abi_entry_test).
-func xaIrEncTileHex(insts any, lbls any) any {
-	return xaIrEncTileLoop(insts, 0, lbls, nil)
-}
-
-// Encoding loop of xa-ir-enc-tile-hex at address `pos`.
-func xaIrEncTileLoop(insts any, pos any, lbls any, acc any) any {
-	if (insts == nil) {
-		return reverse(acc)
-	} else {
-		chs := reverse(xaEncInstRaw(alHead(insts), pos, lbls, nil))
-		return xaIrEncTileLoop(
-			alTail(insts),
-			alWrap((pos + xaEncChunksLen(chs, 0))),
-			lbls,
-			alCons(xaChunksToHexSafe(chs), acc),
-		)
-	}
 }
 
 // SHA-256 round constants.
@@ -4425,31 +4362,6 @@ func xaXifAbiEntryWsym(m any) any {
 	return alCat("__air_w_", alCat(xaXifAbiEntryH16(m), alCat("_", nth(1, m))))
 }
 
-// Record of a finalized worker of `name` in provider module `prov`: its kind, ordered parameter and result reps,
-// dropped guards `(I FACT)`, the importer-visible target triple and semantic options, and the provider object hash.
-func xaXifAbiEntryMk(name any, prov any, kind any, params any, rets any, dropped any, target any, opts any, obj any) any {
-	m0 := []any{
-		alSym("abi-entry"),
-		name,
-		"",
-		[]any{alSym("abi"), 1},
-		[]any{alSym("provider"), prov},
-		[]any{alSym("target"), target},
-		[]any{alSym("opts"), opts},
-		[]any{alSym("obj"), obj},
-		[]any{alSym("worker-kind"), alSym(kind)},
-		alCons(alSym("params"), params),
-		alCons(alSym("rets"), rets),
-		alCons(alSym("dropped-guards"), dropped),
-	}
-	return alCons(alSym("abi-entry"), alCons(name, alCons(xaXifAbiEntryWsym(m0), alTail(alTail(alTail(m0))))))
-}
-
-// XIF1 metadata line of record `m`.
-func xaXifAbiEntryLine(m any) any {
-	return alCat("M ", alCat(xaXifEscLine(xaStdFormatSexp(m)), "\n"))
-}
-
 // True when every element of `xs` is a rep symbol (`val`, `i64`, `f64`).
 func xaXifAbiRepsP(xs any) any {
 	if (xs == nil) {
@@ -4719,145 +4631,6 @@ func xaXifAbiAnyP(items any) any {
 		return true
 	} else {
 		return xaXifAbiAnyP(alTail(items))
-	}
-}
-
-// XIF1 `abi-entry` self-test: SHA-256 known answers (empty, `abc`, the 56-byte two-block vector, 64 `a`s), a built
-// record validates and its alias carries the recomputed `<h16>` (independent of `obj`, dependent on the provider), tampered or foreign-version records are invalid,
-// and the stale filter drops exactly the invalid records. Returns the failing labels (nil when all pass).
-func xaXifAbiEntrySelftest() any {
-	obj := "0000000000000000000000000000000000000000000000000000000000000000"
-	r := xaXifAbiEntryMk(
-		"rows",
-		"m1",
-		"unchecked",
-		[]any{alSym("val"), alSym("val"), alSym("val")},
-		[]any{alSym("val")},
-		[]any{[]any{0, []any{alSym("len-lin"), 1, []any{1, 1}}}},
-		"x86_64-linux",
-		"o2",
-		obj,
-	)
-	r2 := xaXifAbiEntryMk(
-		"rows",
-		"m2",
-		"unchecked",
-		[]any{alSym("val"), alSym("val"), alSym("val")},
-		[]any{alSym("val")},
-		[]any{[]any{0, []any{alSym("len-lin"), 1, []any{1, 1}}}},
-		"x86_64-linux",
-		"o2",
-		obj,
-	)
-	badName := alCons(alSym("abi-entry"), alCons("other", alTail(alTail(r))))
-	badAbi := xaXifAbiStSet(r, "abi", []any{alSym("abi"), 2})
-	badW64V2 := xaXifAbiEntryMk(
-		"k",
-		"m1",
-		"raw-f64-v2",
-		[]any{alSym("f64"), alSym("f64")},
-		[]any{alSym("f64")},
-		nil,
-		"x86_64-pc-windows-msvc",
-		"o2",
-		obj,
-	)
-	badX64Mv := xaXifAbiEntryMk(
-		"k",
-		"m1",
-		"raw-mv",
-		[]any{alSym("i64")},
-		[]any{alSym("i64"), alSym("i64"), alSym("i64"), alSym("i64"), alSym("i64")},
-		nil,
-		"x86_64-linux",
-		"o2",
-		obj,
-	)
-	badW64Mvf := xaXifAbiEntryMk(
-		"k",
-		"m1",
-		"raw-mv",
-		[]any{alSym("f64")},
-		[]any{
-			alSym("f64"),
-			alSym("f64"),
-			alSym("f64"),
-			alSym("f64"),
-			alSym("f64"),
-			alSym("f64"),
-			alSym("f64"),
-		},
-		nil,
-		"x86_64-pc-windows-msvc",
-		"o2",
-		obj,
-	)
-	wkStr0 := xaXifAbiStSet(r, "worker-kind", []any{alSym("worker-kind"), "unchecked"})
-	wkStr := alCons(alSym("abi-entry"), alCons("rows", alCons(xaXifAbiEntryWsym(wkStr0), alTail(alTail(alTail(wkStr0))))))
-	wkExt0 := xaXifAbiStSet(r, "worker-kind", []any{alSym("worker-kind"), alSym("unchecked"), alSym("extra")})
-	wkExt := alCons(alSym("abi-entry"), alCons("rows", alCons(xaXifAbiEntryWsym(wkExt0), alTail(alTail(alTail(wkExt0))))))
-	items := []any{
-		[]any{alSym("xif-meta"), r},
-		[]any{alSym("xif-sig"), "f", 1, nil},
-		[]any{alSym("xif-meta"), badName},
-		[]any{alSym("xif-meta"), badAbi},
-	}
-	cs := []any{
-		alCons("sha-empty", alEqual(xaXifSha256Hex(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")),
-		alCons("sha-abc", alEqual(xaXifSha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")),
-		alCons("sha-2blk", alEqual(xaXifSha256Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"), "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")),
-		alCons("sha-64a", alEqual(xaXifSha256Hex("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb")),
-		alCons("valid", xaXifAbiEntryValidP(r)),
-		alCons("alias", alEqual(nth(2, r), alCat("__air_w_", alCat(xaXifAbiEntryH16(r), "_rows")))),
-		alCons("obj-free-h16", alEqual(xaXifAbiEntryH16(r), xaXifAbiEntryH16(
-			xaXifAbiStSet(
-				r,
-				"obj",
-				[]any{alSym("obj"), "1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f"},
-			),
-		))),
-		alCons("provider-h16", alAnd(xaXifAbiEntryValidP(r2), func() any { return (!(alEqual(nth(2, r), nth(2, r2)))) })),
-		alCons("no-provider", (!(alTruthy(xaXifAbiEntryValidP(xaXifAbiStSet(r, "provider", []any{alSym("provider"), ""})))))),
-		alCons("tampered", (!alTruthy(xaXifAbiEntryValidP(badName)))),
-		alCons("version", (!alTruthy(xaXifAbiEntryValidP(badAbi)))),
-		alCons("win64-v2", (!alTruthy(xaXifAbiEntryValidP(badW64V2)))),
-		alCons("x64-mv5g", (!alTruthy(xaXifAbiEntryValidP(badX64Mv)))),
-		alCons("win64-mv7f", (!alTruthy(xaXifAbiEntryValidP(badW64Mvf)))),
-		alCons("wk-str", (!alTruthy(xaXifAbiEntryValidP(wkStr)))),
-		alCons("wk-extra", (!alTruthy(xaXifAbiEntryValidP(wkExt)))),
-		alCons("stale", alEqual(xaXifAbiEntryStaleItems(items), []any{alHead(items), nth(1, items)})),
-		alCons("no-records-eq", func() any {
-			xs := []any{[]any{alSym("xif-sig"), "f", 1, nil}}
-			return alEq(xaXifAbiEntryStaleItems(xs), xs)
-		}()),
-	}
-	return xaXifAbiStFails(cs, nil)
-}
-
-// Record `m` with its field `k` replaced by `f`.
-func xaXifAbiStSet(m any, k any, f any) any {
-	return alCons(alHead(m), alCons(nth(1, m), alCons(nth(2, m), xaXifAbiStSetLoop(alTail(alTail(alTail(m))), k, f, nil))))
-}
-
-// Field replacement loop of xa-xif-abi-st-set.
-func xaXifAbiStSetLoop(fs any, k any, f any, acc any) any {
-	if (fs == nil) {
-		return reverse(acc)
-	} else if alTruthy(xaXifAbiFieldP(alHead(fs), k)) {
-		return xaXifAbiStSetLoop(alTail(fs), k, f, alCons(f, acc))
-	} else {
-		return xaXifAbiStSetLoop(alTail(fs), k, f, alCons(alHead(fs), acc))
-	}
-}
-
-// Labels of the failing `(label . ok)` cases of `cs`.
-func xaXifAbiStFails(cs any, acc any) any {
-	if (cs == nil) {
-		return reverse(acc)
-	} else if alTruthy(alTail(alHead(cs))) {
-		return xaXifAbiStFails(alTail(cs), acc)
-	} else {
-		return xaXifAbiStFails(alTail(cs), alCons(alHead(alHead(cs)), acc))
 	}
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 303 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 300 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1349,11 +1349,6 @@ export function xaAirR3PtwTwinsMap(fns: unknown): unknown {
   return xaAirR3PtwTwinsLoop(fns, xaAirR3PtwWrapMap(fns, new Map()), new Map());
 }
 
-export function xaAirR3ipPwfNameP(nm: unknown): unknown {
-  const n = al_len(nm);
-  return ((n >= 5n) ? stringEqAt(nm, al_wrap((n - 5n)), "__pwf") : null);
-}
-
 // local
 function xaAirR3ipInstsOk(iv: readonly unknown[], i: bigint, n: bigint, top: string): unknown {
   if ((i >= n)) {
@@ -1619,11 +1614,6 @@ export function xaAirOptR2PostModData(fns: unknown, modData: unknown): unknown {
     const f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData);
     return xaAirOptR4PostModData(xaAirR2ParMap(f2), modData);
   }
-}
-
-/** Legacy 1-arg wrapper forwarding `nil` `mod-data`. */
-export function xaAirOptR2PostMod(fns: unknown): unknown {
-  return xaAirOptR2PostModData(fns, null);
 }
 
 // local
@@ -3509,10 +3499,6 @@ export function xaAirOptR3PropLenRetFnsData(fns: unknown, modData: unknown): unk
   const ptwM = xaAirR3PtwTwinsMap(fns);
   const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), dref));
   return xaAirR3lpRounds(fns, ptwM, xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n), dref, 6n);
-}
-
-export function xaAirOptR3PropLenRetFns(fns: unknown): unknown {
-  return xaAirOptR3PropLenRetFnsData(fns, null);
 }
 
 // local

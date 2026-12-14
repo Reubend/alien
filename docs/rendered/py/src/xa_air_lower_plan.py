@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 160 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 153 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -641,19 +641,6 @@ def xa_air_l_ffi_inline_p(rt_name):
                 )
             )
         )
-    )
-
-# Shared helper: convert the fixnum-sum result `(sum . st)` from `xa-air-l-emit-ffi-addr-guard` into a
-# cap-ffi-tagged raw foreign pointer; returns `(ptr-var . st)` for the open fast block.
-def xa_air_l_emit_ffi_addr_ptr(gr):
-    addr = xa_air_l_emit1("ffa", "i64", "l.shr", [[sym("var"), head(gr)], [sym("imm-i"), 3]], tail(gr))
-    return xa_air_l_emit1_attrs(
-        "ffp",
-        "ptr",
-        "l.i64.to.ptr",
-        [[sym("var"), head(addr)]],
-        [["cap", "ffi"]],
-        tail(addr)
     )
 
 # Shared helper: from `(sum wp wo st)` produced by `xa-air-l-emit-ffi-addr-guard`, emit base `ptr`
@@ -2015,10 +2002,6 @@ def xa_air_l_plan_builtin_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_
         else:
             return xa_air_err(("air-lower: unknown function " + fn_name))
 
-# Plan a builtin call with `pure-clo-ok` disabled.
-def xa_air_l_plan_builtin(fn_name, argc, args, env, fn_sigs, in_tail, want_mv):
-    return xa_air_l_plan_builtin_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv, None)
-
 # Resolve a symbol call following Lisp-1 precedence: `__xa_b_` aliases, lexical bindings (closure call),
 # user functions, then builtins.
 def xa_air_l_plan_call_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv, pure_clo_ok):
@@ -2081,10 +2064,6 @@ def xa_air_l_plan_call_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv,
         else:
             return xa_air_l_plan_builtin_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv, pure_clo_ok)
 
-# Plan a symbol call with `pure-clo-ok` disabled.
-def xa_air_l_plan_call(fn_name, argc, args, env, fn_sigs, in_tail, want_mv):
-    return xa_air_l_plan_call_opts(fn_name, argc, args, env, fn_sigs, in_tail, want_mv, None)
-
 # Lower one `->>` pipeline step by planning the step callee with the threaded value appended as its
 # final argument.
 def xa_air_l_eval_thread_step(step, last_v, env, in_tail, want_mv, kstk, st):
@@ -2106,14 +2085,6 @@ def xa_air_l_eval_thread_step(step, last_v, env, in_tail, want_mv, kstk, st):
                 return xa_air_l_eval_args_last(cons(hd, explicit_args), [last_v], env, sym("call-clo"), data, kstk, st)
             else:
                 return xa_air_l_eval_args_last(explicit_args, [last_v], env, tag, data, kstk, st)
-
-# Push all elements of a list onto an iterative AST scan worklist, optionally pairing each with an extra
-# tag/context.
-def xa_air_l_push_list_items(xs, item_tag, extra, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_air_l_push_list_items(tail(xs), item_tag, extra, cons((head(xs) if (item_tag is None) else [head(xs), extra]), acc))
 
 # Queue pair children of `xs` while validating proper-list termination in one pass, returning `orig` if improper.
 # local
@@ -2226,73 +2197,6 @@ def xa_air_l_push_case_bnd(cls, bnd, acc):
             return xa_air_l_push_case_bnd(tail(cls), bnd, acc)
         else:
             return xa_air_l_push_case_bnd(tail(cls), bnd, xa_air_l_push_bound_all(tail(cl), bnd, acc))
-
-# Walk expressions tracking lexical shadowing to find outer mutable-variable keys written by `__xa_setq`.
-def xa_air_l_collect_mkeys_loop(stk, env, seen, acc_rev):
-    if (stk is None):
-        return reverse(acc_rev)
-    else:
-        it = head(stk)
-        rem = tail(stk)
-        e = nth(0, it)
-        bnd = nth(1, it)
-        if (not (pairp(e) and al_truthy(xa_air_proper_list_p(e)))):
-            return xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev)
-        elif (not symbolp(head(e))):
-            return xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(e, bnd, rem), env, seen, acc_rev)
-        else:
-            hn = symbol_to_string(head(e))
-            args = tail(e)
-            if (al_equal(hn, "quote") or al_equal(hn, "lambda") or al_equal(hn, "__xa_vec_lit")):
-                return xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev)
-            elif al_equal(hn, "__xa_setq"):
-                nm = (symbol_to_string(head(args)) if (pairp(args) and symbolp(head(args))) else None)
-                vh = (xa_sb_get_val(nm, env) if ((not (nm is None)) and (xa_sb_has_p(nm, bnd) is None)) else None)
-                mkey = (nth(1, vh) if (pairp(vh) and al_eq(head(vh), sym("mut"))) else None)
-                add_p = (al_bool((not (mkey is None))) and al_bool((xa_sb_has_p(mkey, seen) is None)))
-                nseen = (xa_sb_put(mkey, True, seen) if al_truthy(add_p) else seen)
-                nacc = (cons(mkey, acc_rev) if al_truthy(add_p) else acc_rev)
-                nstk = (cons([nth(1, args), bnd], rem) if pairp(tail(args)) else rem)
-                return xa_air_l_collect_mkeys_loop(nstk, env, nseen, nacc)
-            elif (al_equal(hn, "let") or al_equal(hn, "let*")):
-                if ((args is None) or (not al_truthy(xa_air_proper_list_p(head(args))))):
-                    return xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev)
-                else:
-                    seq_p = al_equal(hn, "let*")
-                    pr = xa_air_l_push_let_bnd(head(args), seq_p, bnd, rem)
-                    nbnd = (head(pr) if al_truthy(seq_p) else xa_air_l_bind_let_names(head(args), bnd))
-                    return xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(tail(args), nbnd, tail(pr)), env, seen, acc_rev)
-            elif (al_equal(hn, "mv-let") or al_equal(hn, "bind")):
-                if ((args is None) or (tail(args) is None) or (not al_truthy(xa_air_proper_list_p(head(args))))):
-                    return xa_air_l_collect_mkeys_loop(rem, env, seen, acc_rev)
-                else:
-                    nbnd = xa_air_l_bind_sym_names(head(args), bnd)
-                    s1 = cons([nth(1, args), bnd], rem)
-                    return xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(tail(tail(args)), nbnd, s1), env, seen, acc_rev)
-            elif al_equal(hn, "case"):
-                nstk = (cons([head(args), bnd], xa_air_l_push_case_bnd(tail(args), bnd, rem)) if pairp(args) else rem)
-                return xa_air_l_collect_mkeys_loop(nstk, env, seen, acc_rev)
-            elif al_equal(hn, "cond"):
-                return xa_air_l_collect_mkeys_loop(xa_air_l_push_cond_bnd(args, bnd, rem), env, seen, acc_rev)
-            else:
-                return xa_air_l_collect_mkeys_loop(xa_air_l_push_bound_all(args, bnd, rem), env, seen, acc_rev)
-
-# Deduplicate and append mutable-variable keys while preserving first-seen order.
-def xa_air_l_union_mkeys_loop(xs, seen, acc_rev):
-    if (xs is None):
-        return reverse(acc_rev)
-    else:
-        k = head(xs)
-        if al_truthy(xa_sb_has_p(k, seen)):
-            return xa_air_l_union_mkeys_loop(tail(xs), seen, acc_rev)
-        else:
-            return xa_air_l_union_mkeys_loop(tail(xs), xa_sb_put(k, True, seen), cons(k, acc_rev))
-
-# Collect the ordered union of outer mutable-variable keys and any keys mutated within a list of expressions.
-def xa_air_l_collect_setq_mkeys(exprs, env, outer_mkeys):
-    init_stk = xa_air_l_push_bound_all(exprs, {}, None)
-    found = xa_air_l_collect_mkeys_loop(init_stk, env, {}, None)
-    return xa_air_l_union_mkeys_loop(found, {}, reverse(xa_air_l_union_mkeys_loop(outer_mkeys, {}, None)))
 
 # Queue `->>` step symbols and subexpressions paired with the current lexical bound-name set for
 # free-variable analysis.

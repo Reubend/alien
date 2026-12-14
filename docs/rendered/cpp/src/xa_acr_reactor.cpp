@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 41 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 36 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -165,8 +165,6 @@ struct AlPair {
   template <typename A, typename B>
   operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
 };
-
-using AlMap = std::unordered_map<AlVal, AlVal>;
 
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
@@ -2547,123 +2545,5 @@ template <typename C> inline auto al_reverse(const C& xs) {
     xa_append_fast(xa_acr_reactor_data_labels(), xa_acr_uring_data_labels()),
     xa_acr_reactor_reloc_targets()
   );
-}
-
-/// Construct the default x86-64 standalone reactor manifest.
-[[nodiscard]] AlVal xa_acr_reactor_manifest() {
-  return xa_acr_reactor_manifest_for("x86-64");
-}
-
-/// Collect label names defined by (lbl "name") forms in an AArch64 ASM IR list.
-// local
-[[nodiscard]] AlVal xa_acr_reactor_a64_lbls(auto insts, auto acc) {
-  if (al_is_null(insts)) {
-    return acc;
-  } else {
-    const auto ins = al_head(insts);
-    if (al_is_pair(ins) &&
-      al_eq(al_head(ins), al_sym("lbl")) &&
-      al_is_pair(al_tail(ins)) &&
-      al_is_str(al_nth(int64_t{1}, ins))) {
-      return xa_acr_reactor_a64_lbls(al_tail(insts), xa_sb_put(al_nth(int64_t{1}, ins), true, acc));
-    } else {
-      return xa_acr_reactor_a64_lbls(al_tail(insts), acc);
-    }
-  }
-}
-
-/// Verify every ASM root label is present in lbls-map.
-// local
-[[nodiscard]] AlVal xa_acr_reactor_check_lbls(auto roots, auto lbls_map) {
-  if (al_is_null(roots)) {
-    return true;
-  } else if (al_is_null(xa_sb_get(al_head(al_head(roots)), lbls_map))) {
-    throw std::runtime_error(al_str(al_cat("acr-reactor-selftest: missing aarch64 ASM root: ", al_head(al_head(roots)))));
-  } else {
-    return xa_acr_reactor_check_lbls(al_tail(roots), lbls_map);
-  }
-}
-
-/// Add ACR core runtime routine return signatures needed when lowering acr-reactor standalone.
-// local
-[[nodiscard]] AlVal xa_acr_reactor_rt_dep_sigs(auto sigs) {
-  [[maybe_unused]] const auto _x_th_1 = sigs;
-  [[maybe_unused]] const auto _x_th_2 = xa_sb_put("rt_acr_current_actor", al_list("i64"), _x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = xa_sb_put("rt_acr_park_wait_io", nullptr, _x_th_2);
-  [[maybe_unused]] const auto _x_th_4 = xa_sb_put("rt_acr_poll_slow", nullptr, _x_th_3);
-  [[maybe_unused]] const auto _x_th_5 = xa_sb_put("rt_acr_wake_from_io", nullptr, _x_th_4);
-  [[maybe_unused]] const auto _x_th_6 = xa_sb_put("rt_acr_desc_release", nullptr, _x_th_5);
-  [[maybe_unused]] const auto _x_th_7 = xa_sb_put("rt_acr_ctx_switch", nullptr, _x_th_6);
-  [[maybe_unused]] const auto _x_th_8 = xa_sb_put("rt_acr_finish_handoff", nullptr, _x_th_7);
-  [[maybe_unused]] const auto _x_th_9 = xa_sb_put("rt_acr_tbl_lookup", al_list("i64"), _x_th_8);
-  [[maybe_unused]] const auto _x_th_10 = xa_sb_put("rt_acr_deliver_msg", al_list("i64"), _x_th_9);
-  [[maybe_unused]] const auto _x_th_11 = xa_sb_put("rt_acr_ensure_sched", nullptr, _x_th_10);
-  [[maybe_unused]] const auto _x_th_12 = xa_sb_put("rt_acr_conn_alloc", al_list("i64"), _x_th_11);
-  [[maybe_unused]] const auto _x_th_13 = xa_sb_put("rt_acr_conn_close", nullptr, _x_th_12);
-  [[maybe_unused]] const auto _x_th_14 = xa_sb_put("rt_acr_conn_release", nullptr, _x_th_13);
-  [[maybe_unused]] const auto _x_th_15 = xa_sb_put("rt_acr_rmon_add", al_list("i64"), _x_th_14);
-  [[maybe_unused]] const auto _x_th_16 = xa_sb_put("rt_acr_rmon_handle_down", nullptr, _x_th_15);
-  [[maybe_unused]] const auto _x_th_17 = xa_sb_put("rt_acr_rmon_flush_node_gen", nullptr, _x_th_16);
-  [[maybe_unused]] const auto _x_th_18 = xa_sb_put("rt_acr_rwatch_attach", al_list("i64"), _x_th_17);
-  [[maybe_unused]] const auto _x_th_19 = xa_sb_put("rt_acr_rwatch_remove", nullptr, _x_th_18);
-  [[maybe_unused]] const auto _x_th_20 = xa_sb_put("rt_acr_rwatch_purge_conn", nullptr, _x_th_19);
-  [[maybe_unused]] const auto _x_th_21 = xa_sb_put("rt_w2p_tcl_reserve", al_list("i64"), _x_th_20);
-  [[maybe_unused]] const auto _x_th_22 = xa_sb_put("rt_w2p_cpend_claim", al_list("i64"), _x_th_21);
-  [[maybe_unused]] const auto _x_th_23 = xa_sb_put("rt_acr_parse_env_u64", al_list("i64"), _x_th_22);
-  [[maybe_unused]] const auto _x_th_24 = xa_sb_put("rt_acr_now_ns", al_list("i64"), _x_th_23);
-  [[maybe_unused]] const auto _x_th_25 = xa_sb_put("rt_acr_parse_sim_seed", al_list("i64"), _x_th_24);
-  [[maybe_unused]] const auto _x_th_26 = xa_sb_put("rt_acr_claim_worker_wake_ex", al_list("i64"), _x_th_25);
-  [[maybe_unused]] const auto _x_th_27 = xa_sb_put("rt_acr_signal_worker", nullptr, _x_th_26);
-  [[maybe_unused]] const auto _x_th_28 = xa_sb_put("rt_acr_signal_sleeping_peer", nullptr, _x_th_27);
-  [[maybe_unused]] const auto _x_th_29 = xa_sb_put("rt_acr_wake_batch_on_worker", al_list("i64"), _x_th_28);
-  [[maybe_unused]] const auto _x_th_30 = xa_sb_put("rt_acr_dio_stat_fd", al_list("i64"), _x_th_29);
-  [[maybe_unused]] const auto _x_th_31 = xa_sb_put("rt_acr_dio_detach_cstr", al_list("i64", "i64"), _x_th_30);
-  [[maybe_unused]] const auto _x_th_32 = xa_sb_put("rt_acr_pagesz", al_list("i64"), _x_th_31);
-  return xa_sb_put("rt_acr_madvise", al_list("i64"), _x_th_32);
-}
-
-/// Verify reactor manifest validation, dual-arch (x86-64 & aarch64) Alien-S v2 lowering,
-/// ASM root signatures, AArch64 ASM labels, bclo mappings, and privileged AIR verification.
-[[nodiscard]] AlVal xa_acr_selftest_reactor() {
-  const auto man_x64 = xa_acr_reactor_manifest_for("x86-64");
-  const auto man_a64 = xa_acr_reactor_manifest_for("aarch64");
-  const auto vr = xa_acr_validate_manifest(man_x64);
-  if (!al_truthy(xa_acr_ok_p(vr))) {
-    throw std::runtime_error(al_str(al_cat("acr-reactor-selftest: x64 manifest validation failed: ", al_tail(vr))));
-  } else {
-    const auto vv = al_tail(vr);
-    const auto opt_data = al_nth(int64_t{0}, vv);
-    const auto opt_rforms = al_nth(int64_t{1}, vv);
-    const auto opt_sigs = al_nth(int64_t{2}, vv);
-    const auto bmap = xa_acr_reactor_bclo_fn_lbls(AlMap{});
-    const auto b_ul = xa_sb_get("__acr_b_unix_listen", bmap);
-    const auto b_uc = xa_sb_get("__acr_b_unix_close", bmap);
-    const auto a64_lbls = xa_acr_reactor_a64_lbls(xa_acr_man_extra_asm_ir(man_a64), AlMap{});
-    [[maybe_unused]] const auto _a64_ok = xa_acr_reactor_check_lbls(xa_acr_man_asm_roots(man_a64), a64_lbls);
-    if (!(al_equal(al_tail(b_ul), al_list("rt_acr_unix_listen", "rt_acr_clo_unix_listen", int64_t{1})) &&
-      al_equal(al_tail(b_uc), al_list("rt_acr_unix_close", "rt_acr_clo_unix_close", int64_t{1})))) {
-      throw std::runtime_error(al_str("acr-reactor-selftest: bclo-fn-lbls mismatch"));
-    } else {
-      const auto stock_raw = xa_air_rt_full_raw_and_lbl_map();
-      const auto merged_sigs = xa_acr_reactor_rt_dep_sigs(xa_acr_merge_map(opt_sigs, al_nth(int64_t{2}, stock_raw)));
-      const auto fns_x640 = xa_air_rt_lower_routines(opt_rforms, "x86-64", merged_sigs);
-      const auto fns_x64 = xa_air_l_fix_effects_opts(fns_x640, true);
-      [[maybe_unused]] const auto _asm_x64 = xa_acr_check_asm_calls(fns_x64, xa_acr_man_asm_roots(man_x64));
-      const auto mod_x64 = xa_air_mk_mod("xa_acr_reactor_x64", opt_data, fns_x64, al_list("privileged"));
-      const auto ver_x64 = xa_air_verify_mod_opts(mod_x64, true);
-      const auto fns_a640 = xa_air_rt_lower_routines(opt_rforms, "aarch64", merged_sigs);
-      const auto fns_a64 = xa_air_l_fix_effects_opts(fns_a640, true);
-      [[maybe_unused]] const auto _asm_a64 = xa_acr_check_asm_calls(fns_a64, xa_acr_man_asm_roots(man_a64));
-      const auto mod_a64 = xa_air_mk_mod("xa_acr_reactor_a64", opt_data, fns_a64, al_list("privileged"));
-      const auto ver_a64 = xa_air_verify_mod_opts(mod_a64, true);
-      if (al_is_null(al_nth(int64_t{0}, ver_x64))) {
-        throw std::runtime_error(al_str(al_cat("acr-reactor-selftest: x86-64 AIR verify failed: ", xa_be_x64_join_errs(al_nth(int64_t{1}, ver_x64)))));
-      } else if (al_is_null(al_nth(int64_t{0}, ver_a64))) {
-        throw std::runtime_error(al_str(al_cat("acr-reactor-selftest: aarch64 AIR verify failed: ", xa_be_x64_join_errs(al_nth(int64_t{1}, ver_a64)))));
-      } else {
-        return al_cat("acr-reactor-selftest ok (", al_str(xa_list_len(fns_x64)), " routines, ", al_str(xa_list_len(xa_acr_man_asm_roots(man_x64))), " dual-arch asm roots, ", al_str(xa_list_len(xa_acr_man_data_labels(man_x64))), " data labels, x86-64+aarch64 AIR verified)");
-      }
-    }
-  }
 }
 

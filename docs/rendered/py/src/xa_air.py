@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 296 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 293 fns, 0 structs | 0 effectful]
 # effects: pmap=3
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -971,10 +971,6 @@ def xa_tgt_obj_fmt(td):
 def xa_tgt_sym_pfx(td):
     return nth(4, td)
 
-# Return the Mach-O LC_BUILD_VERSION platform ID (0 non-Apple, 1 macOS, 2 iOS, 7 iOS-sim).
-def xa_tgt_macho_plat(td):
-    return nth(5, td)
-
 # Return the bitmask of capabilities denied at compile time on this target.
 def xa_tgt_caps_deny(td):
     return nth(6, td)
@@ -1043,10 +1039,6 @@ def xa_tgt_wasm_p(td):
 # Return true when target descriptor represents WASI Preview 1 (wasm32-wasi).
 def xa_tgt_wasi_p(td):
     return al_equal(nth(2, td), "wasi")
-
-# Return true when target descriptor emits ELF64 relocatable objects.
-def xa_tgt_elf_p(td):
-    return al_equal(nth(3, td), "elf64")
 
 # Return true when target descriptor emits PE/COFF x86-64 relocatable objects.
 def xa_tgt_coff_p(td):
@@ -3630,10 +3622,6 @@ def xa_air_v_check_unique_blks_uses(blocks, b, nb, in_edges_m, valtbl, uses_m, f
             else xa_air_v_check_unique_edges_loop(ies, bparams, valtbl, blocks, uses_m, fn_name, bname, errs)
         )
         return xa_air_v_check_unique_blks_uses(blocks, al_wrap((b + 1)), nb, in_edges_m, valtbl, uses_m, fn_name, e1)
-
-# Convenience wrapper invoking xa-air-v-check-unique-blks-uses with an empty use-count map.
-def xa_air_v_check_unique_blks(blocks, b, nb, in_edges_m, valtbl, fn_name, errs):
-    return xa_air_v_check_unique_blks_uses(blocks, b, nb, in_edges_m, valtbl, {}, fn_name, errs)
 
 # Find the data label recorded for the identical source datum object `src` in bucket `ents`, scanning at most `lim`
 # recent entries to stay linear on pathological identical-content tables, or nil.

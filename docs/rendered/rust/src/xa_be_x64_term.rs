@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 132 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 129 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1756,55 +1756,6 @@ pub fn xa_be_x64_fusible_br_kind(insts: Val, ni: Val, term: Val, use_cnt_m: Val,
                     }
                 } else {
                     0
-                }
-            }
-        }
-    }
-}
-
-/// Check if a block's `br` consumes a single-use flag produced by the immediately preceding cmp/fcmp/ovf/cas op.
-pub fn xa_be_x64_fusible_br_p(insts: Val, ni: Val, term: Val, use_cnt_m: Val) -> Val {
-    if ((ni <= 0) ||
-        term.is_none() ||
-        al_truthy(&({
-            let top = xa_air_term_op(term);
-            (!((if stringp(top) { top } else { top.to_string() }) == "br"))
-        }))) {
-        None
-    } else {
-        let targs = xa_air_term_args(term);
-        if (targs.is_none() || (!(al_eq(xa_air_v_op_tag(head(targs)), sym("var"))))) {
-            None
-        } else {
-            let cname = xa_air_v_op_arg1(head(targs));
-            let uc = xa_be_x64_use_cnt(use_cnt_m, cname);
-            if (uc.is_none() || (!(uc == 1))) {
-                None
-            } else {
-                let last_ins = xa_air_v_inst_at(insts, al_wrap((ni - 1)));
-                let lop0 = xa_air_inst_op(last_ins);
-                let lop = (if stringp(lop0) { lop0 } else { lop0.to_string() });
-                let ldsts = xa_air_inst_dsts(last_ins);
-                if (al_truthy(&(xa_be_x64_cmp_op_p(lop))) || (lop == "l.fcmp")) {
-                    (pairp(ldsts) && (tail(ldsts).is_none() && (xa_air_v_dst_name(head(ldsts)) == cname)))
-                } else if ((lop == "l.add.ovf") ||
-                    (lop == "l.sub.ovf") ||
-                    (lop == "l.mul.ovf") ||
-                    (lop == "l.add.c") ||
-                    (lop == "l.sub.c")) {
-                    (pairp(ldsts) && (pairp(tail(ldsts)) && (xa_air_v_dst_name(nth(1, ldsts)) == cname)))
-                } else if (lop == "l.cas") {
-                    if pairp(ldsts) {
-                        if pairp(tail(ldsts)) {
-                            (if (xa_air_v_dst_name(nth(1, ldsts)) == cname) { xa_be_x64_cas64_p(last_ins) } else { None })
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
                 }
             }
         }
@@ -3695,11 +3646,6 @@ fn xa_be_x64_partition_cold_loop(ord: Val, blks: Val, cm: Val, hot_acc: Val, col
     }
 }
 
-/// Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-pub fn xa_be_x64_partition_cold_order(ord: Val, blks: Val, hot_acc: Val, cold_acc: Val) -> Val {
-    xa_be_x64_partition_cold_order_ex(ord, blks, None, hot_acc, cold_acc)
-}
-
 /// Reserve one contiguous label range in block order, exactly as advancing xa-cmod-label once per block.
 pub fn xa_be_x64_reserve_blk_lbls(n: Val, cmod: Val) -> Val {
     let rest = tail(cmod);
@@ -4432,11 +4378,6 @@ pub fn xa_be_x64_ir_first_pushi(xs: Val) -> Val {
     } else {
         xa_be_x64_ir_first_pushi(tail(xs))
     }
-}
-
-/// Run post-emission x86-64 IR verification with stack guard enforcement enabled.
-pub fn xa_be_x64_check_ir(x86_ir_list: Val, counted_p: Val, n_gc_slots: Val) -> Val {
-    xa_be_x64_check_ir_opts(x86_ir_list, counted_p, n_gc_slots, None)
 }
 
 /// True when a 64-bit `[rbp+off]` store is overwritten in straight-line safe code before any read, call, or branch.

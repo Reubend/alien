@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 217 fns, 0 structs | 22 effectful]
+// [Alien pure view (js) | 212 fns, 0 structs | 22 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -247,15 +247,6 @@ function xaAirM4bSelectRtTmplAlts(index, uRefs, roots, bcloTbl, prep, compactP, 
 /** Template-only runtime selection for a static x86-64 compile using the default standalone JIT alias set. */
 function xaAirM4bSelectRtTmpl(index, uRefs, roots, bcloTbl, prep, compactP) {
   return xaAirM4bSelectRtTmplAlts(index, uRefs, roots, bcloTbl, prep, compactP, (al_truthy(compactP) ? xaAirRtStandaloneJitAlts() : null), true);
-}
-
-/**
- * M4b Stage 2 from pre-scanned user runtime refs: shake (or keep whole for JIT hosts) and lower-compile the runtime,
- * stream trampolines + compat/stubs from offset 176 (or 272 when `jit-note-p` reserves the AIR JIT ELF note), and
- * collect `rt_jit_symtab` entries; returns (cmod sst bclo-refs jit-syms cli-main-p rt-kept).
- */
-function xaAirM4bStage2RtFromRefs(uRefs, cmod0b, usesJitP, bcloRefs0, hasQuosP, jitNoteP, compactP) {
-  return xaAirM4bStage2RtPrepTbl(uRefs, cmod0b, usesJitP, bcloRefs0, hasQuosP, jitNoteP, null, compactP, null);
 }
 
 /**
@@ -2460,11 +2451,6 @@ function xaCompileAirM4bCmodElfPlan(cmod0, prof, chk) {
   }
 }
 
-/** Optimize the shared AIR-H module, then generate its runtime, user code, and ELF data. */
-function xaAirM4bFinishHmod(cmod0, topFn, prof, inlineP, noInl, hmod) {
-  return xaAirM4bFinishHmodChk(cmod0, topFn, prof, inlineP, noInl, hmod, null, null);
-}
-
 /** Verify the fully optimized module before emission and request post-RA checks for every user function. */
 function xaAirM4bFinishHmodIr(cmod0, topFn, prof, inlineP, noInl, hmod, verifyIr) {
   return xaAirM4bFinishHmodChk(cmod0, topFn, prof, inlineP, noInl, hmod, verifyIr, null);
@@ -4659,51 +4645,6 @@ function xaAirOptLSinkCmpSel(insts, i, n, acc, chg) {
         return xaAirOptLSinkCmpSel(insts, al_wrap((i + 2n)), n, cons(ins, cons(i1, prevAcc)), true);
       }
     }
-  }
-}
-
-/**
- * Direct AIR-L regression probe for `xa-air-opt-l-idx-fold-sar3` overflow soundness: parses `src`, runs
- * `xa-air-opt-l-idx-disp-fn`, and returns the printed AIR-L of its first function.
- */
-function xaAirOptLIdxSar3Probe(src) {
-  const pr = xaAirParseStr(src);
-  if (al_truthy(xaAirErrP(pr))) {
-    return ("PARSE-ERR:" + tail(pr));
-  } else {
-    const __th_1 = pr;
-    const __th_2 = tail(__th_1);
-    const __th_3 = xaAirModFuncs(__th_2);
-    const __th_4 = head(__th_3);
-    const __th_5 = xaAirOptLIdxDispFn(__th_4);
-    return xaAirPrintFn(__th_5);
-  }
-}
-
-/** Build a list of `n` zeros prepended to `tail` for `xa-air-pwf-ptw-esc-data-probe`. */
-// local
-/** @param {bigint} n */
-function xaAirPwfPtwEscMklist(n, tail_2) {
-  if ((n <= 0n)) {
-    return tail_2;
-  } else {
-    return xaAirPwfPtwEscMklist(al_wrap((n - 1n)), cons(0n, tail_2));
-  }
-}
-
-/**
- * Direct regression probe for `xa-air-pwf-ptw-esc-data`: returns `'overflow` on a `n`-element quoted list or
- * whether symbol `target` is marked escaped in a small quoted table.
- */
-function xaAirPwfPtwEscDataProbe(n, target) {
-  const xs = xaAirPwfPtwEscMklist(n, [target]);
-  const r = xaAirPwfPtwEscData([["d0", "list", xs]], new Map());
-  if (al_eq(r, sym("overflow"))) {
-    return sym("overflow");
-  } else if (r.has(target)) {
-    return sym("escaped");
-  } else {
-    return sym("missed");
   }
 }
 

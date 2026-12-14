@@ -879,7 +879,7 @@
            (cw2 (sh/exec-cmd (list alien "--compiler" comp "--target" "wasm32-wasi" "-O2" "--file" src-p "--out-obj" w2) ""))
            (st-comp (tk/resolve-selftest-compiler))
            (csa (sh/exec-cmd (list st-comp "--call" "xa-be-a64-air-elf-cli" "--" sa-air sa-bin) ""))
-           (csw (sh/exec-cmd (list comp "--call" "xa-be-wasm-sdot-fixture-cli" "--" sw-air sw-bin "fp16") ""))
+           (csw (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-sdot-fixture-cli" "--" sw-air sw-bin "fp16") ""))
            (exp (cdr r1))
            (f0 (fx+ (ck (and (fx= (at rair 0) 0) (s/contains zfn "lv-avx2") (s/contains zfn "(v i32 8)"))
                         "C1 AIR-L retains (attrs lv-avx2) on unrolled dual-width fill" zfn)

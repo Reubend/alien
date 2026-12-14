@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 163 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 152 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -176,39 +176,6 @@ func alDel(m any, k any) map[any]any {
 	out := make(map[any]any, len(mp))
 	for mk, mv := range mp { if mk != k { out[mk] = mv } }
 	return out
-}
-
-// Emit prologue, entry parameter setup, and lowered hot+cold blocks into one AArch64 IR list.
-func xaBeA64BlkHasFpGetP(insts any, i any, n any) any {
-	if (i >= n) {
-		return nil
-	} else if alTruthy(func() any {
-		op := xaAirInstOp(xaAirVInstAt(insts, i))
-		return (alEq(op, alSym("l.fp.get")) || alEqual(op, "l.fp.get"))
-	}()) {
-		return true
-	} else {
-		return xaBeA64BlkHasFpGetP(insts, alWrap((i + 1)), n)
-	}
-}
-
-// Scan all blocks of a function to report `(has-switch-p . has-fp-get-p)`.
-func xaBeA64FnHasJtblOrFpP(blks any, i any, n any, hasSw any, hasFp any) any {
-	if (i >= n) {
-		return alCons(hasSw, hasFp)
-	} else {
-		blk := xaAirVBlkAt(blks, i)
-		tm := xaAirBlkTerm(blk)
-		sw1 := alOr(
-			hasSw,
-			func() any {
-				return ((!(tm == nil)) && alEqual(xaBeA64OpStr(xaAirTermOp(tm)), "switch"))
-			},
-		)
-		insts := xaAirBlkInsts(blk)
-		fp1 := alOr(hasFp, func() any { return xaBeA64BlkHasFpGetP(insts, 0, xaAirVNinsts(insts)) })
-		return xaBeA64FnHasJtblOrFpP(blks, alWrap((i + 1)), n, sw1, fp1)
-	}
 }
 
 // Check whether an AArch64 IR instruction accesses frame-pointer (`x29`) offsets below `limit` (or computes dynamic `x29` offsets).
@@ -394,309 +361,6 @@ func xaBeA64CountGprArgsFast(args any, g any, valtbl any) any {
 // Compute the 8-bit GPR argument register mask `((1 << min(g, 8)) - 1)` for a call's argument operands.
 func xaBeA64ArgsGprMask(args any, valtbl any) any {
 	return alWrap((alWrap(alShl(1, xaBeA64CountGprArgsFast(args, 0, valtbl))) - 1))
-}
-
-// Single-pass per-block scanner collecting vreg use counts, frame staging/call/fp flags, and exact callee GPR masks.
-func xaBeA64ScanBlkAll(insts any, i any, n any, valtbl any, fnLblMap any, mx any, hc any, hfp any, umap any, cmap any) any {
-	if (i >= n) {
-		return []any{mx, hc, hfp, umap, cmap}
-	} else {
-		ins := xaAirVInstAt(insts, i)
-		args := xaAirInstArgs(ins)
-		umap1 := xaBeA64CountOpsWl(args, umap)
-		op := xaBeA64OpStr(xaAirInstOp(ins))
-		c0 := func() any { if (alLen(op) > 0) { return alAt(op, 0) }; return 0 }()
-		if (c0 == 108) {
-			c2 := func() any { if (alLen(op) > 2) { return alAt(op, 2) }; return 0 }()
-			if ((c2 == 97) && alEqual(op, "l.alloc")) {
-				return xaBeA64ScanBlkAll(
-					insts,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					mx,
-					true,
-					hfp,
-					umap1,
-					xaBeA64CallUsePut(cmap, "rt_alloc", 1),
-				)
-			} else if ((c2 == 97) && alEqual(op, "l.alloc.fill")) {
-				cm1 := xaBeA64CallUsePut(xaBeA64CallUsePut(cmap, "rt_alloc", 1), "rt_rem_slot", 3)
-				return xaBeA64ScanBlkAll(
-					insts,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					xaBeA64Max2(mx, 1),
-					true,
-					hfp,
-					umap1,
-					cm1,
-				)
-			} else if ((c2 == 115) && alEqual(op, "l.store.wb")) {
-				return xaBeA64ScanBlkAll(
-					insts,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					mx,
-					true,
-					hfp,
-					umap1,
-					xaBeA64CallUsePut(cmap, "rt_rem_slot", 3),
-				)
-			} else if ((c2 == 109) && alEqual(op, "l.memset")) {
-				return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, true, hfp, umap1, cmap)
-			} else if ((c2 == 102) && alEqual(op, "l.fp.get")) {
-				return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, hc, true, umap1, cmap)
-			} else {
-				return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap)
-			}
-		} else if (c0 == 99) {
-			if (alEqual(op, "call") || alEqual(op, "call.u")) {
-				flbl := xaBeA64FnLbl(xaAirVCalleeName(args), fnLblMap)
-				cm1 := xaBeA64CallUsePut(cmap, flbl, xaBeA64ArgsGprMask(alTail(args), valtbl))
-				return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, true, hfp, umap1, cm1)
-			} else if (alEqual(op, "call.ext") || alEqual(op, "call.ext.raw")) {
-				return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, true, hfp, umap1, cmap)
-			} else if alEqual(op, "call.rt") {
-				rtName := xaAirVCalleeName(args)
-				varP := alAnd(stringp(rtName), func() any { return xaBeA64RtVariadicP(rtName) })
-				need := func() any { if alTruthy(varP) { return xaBeA64Max2(0, alWrap((xaListLen(args) - 1))) }; return 0 }()
-				cm1 := func() any {
-					if stringp(rtName) {
-						return xaBeA64CallUsePut(
-							cmap,
-							rtName,
-							func() any { if alTruthy(varP) { return 3 }; return xaBeA64ArgsGprMask(alTail(args), valtbl) }(),
-						)
-					} else {
-						return cmap
-					}
-				}()
-				return xaBeA64ScanBlkAll(
-					insts,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					xaBeA64Max2(mx, need),
-					true,
-					hfp,
-					umap1,
-					cm1,
-				)
-			} else if alEqual(op, "call.clo") {
-				need := xaBeA64Max2(0, alWrap((xaListLen(args) - 1)))
-				cm1 := xaBeA64CallUsePut(cmap, "rt_call_clo", 7)
-				return xaBeA64ScanBlkAll(
-					insts,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					xaBeA64Max2(mx, need),
-					true,
-					hfp,
-					umap1,
-					cm1,
-				)
-			} else {
-				return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap)
-			}
-		} else if (c0 == 104) {
-			if alEqual(op, "h.mv.call") {
-				need := xaBeA64Max2(0, alWrap((xaListLen(args) - 1)))
-				cm1 := xaBeA64CallUsePut(cmap, "rt_call_clo", 7)
-				return xaBeA64ScanBlkAll(
-					insts,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					xaBeA64Max2(mx, need),
-					true,
-					hfp,
-					umap1,
-					cm1,
-				)
-			} else if alEqual(op, "h.arena.enter") {
-				return xaBeA64ScanBlkAll(
-					insts,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					mx,
-					true,
-					hfp,
-					umap1,
-					xaBeA64CallUsePut(cmap, "rt_arena_enter", 0),
-				)
-			} else if alEqual(op, "h.arena.exit") {
-				mvP := (xaListLen(xaAirInstDsts(ins)) > 1)
-				need := func() any { if alTruthy(mvP) { return xaListLen(args) }; return 0 }()
-				cm1 := xaBeA64CallUsePut(
-					cmap,
-					func() any { if alTruthy(mvP) { return "rt_arena_exit_mv" }; return "rt_arena_exit" }(),
-					func() any { if alTruthy(mvP) { return 0 }; return 1 }(),
-				)
-				return xaBeA64ScanBlkAll(
-					insts,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					xaBeA64Max2(mx, need),
-					true,
-					hfp,
-					umap1,
-					cm1,
-				)
-			} else if alEqual(op, "h.clo.new") {
-				na := xaListLen(args)
-				if (na > 1) {
-					cm1 := xaBeA64CallUsePut(xaBeA64CallUsePut(cmap, "rt_alloc_clo", 15), "rt_rem_slot", 3)
-					return xaBeA64ScanBlkAll(
-						insts,
-						alWrap((i + 1)),
-						n,
-						valtbl,
-						fnLblMap,
-						xaBeA64Max2(mx, na),
-						true,
-						hfp,
-						umap1,
-						cm1,
-					)
-				} else {
-					return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap)
-				}
-			} else if alEqual(op, "h.catch.enter") {
-				return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, true, hfp, umap1, cmap)
-			} else {
-				return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap)
-			}
-		} else {
-			return xaBeA64ScanBlkAll(insts, alWrap((i + 1)), n, valtbl, fnLblMap, mx, hc, hfp, umap1, cmap)
-		}
-	}
-}
-
-// Single-pass function scanner returning `(list (list max-stage has-call has-sw has-fp) use-cnt-m call-use-m)`.
-func xaBeA64ScanFnAll(blks any, i any, n any, valtbl any, fnLblMap any, mx any, hc any, hsw any, hfp any, umap any, cmap any) any {
-	if (i >= n) {
-		return []any{[]any{mx, hc, hsw, hfp}, umap, cmap}
-	} else {
-		blk := xaAirVBlkAt(blks, i)
-		insts := xaAirBlkInsts(blk)
-		r1 := xaBeA64ScanBlkAll(insts, 0, xaAirVNinsts(insts), valtbl, fnLblMap, mx, hc, hfp, umap, cmap)
-		mx1 := nth(0, r1)
-		hc1 := nth(1, r1)
-		hfp1 := nth(2, r1)
-		um1 := nth(3, r1)
-		cm1 := nth(4, r1)
-		term := xaAirBlkTerm(blk)
-		if (term == nil) {
-			return xaBeA64ScanFnAll(blks, alWrap((i + 1)), n, valtbl, fnLblMap, mx1, hc1, hsw, hfp1, um1, cm1)
-		} else {
-			targs := xaAirTermArgs(term)
-			um2 := xaBeA64CountOpsWl(targs, um1)
-			tmOp := xaBeA64OpStr(xaAirTermOp(term))
-			tc0 := func() any { if (alLen(tmOp) > 0) { return alAt(tmOp, 0) }; return 0 }()
-			if (tc0 == 116) {
-				if (alEqual(tmOp, "tailcall") || alEqual(tmOp, "tailcall.u")) {
-					flbl := xaBeA64FnLbl(xaAirVCalleeName(targs), fnLblMap)
-					cm2 := xaBeA64CallUsePut(cm1, flbl, xaBeA64ArgsGprMask(alTail(targs), valtbl))
-					return xaBeA64ScanFnAll(blks, alWrap((i + 1)), n, valtbl, fnLblMap, mx1, hc1, hsw, hfp1, um2, cm2)
-				} else if alEqual(tmOp, "tailcall.clo") {
-					tneed := xaBeA64Max2(0, alWrap((xaListLen(targs) - 1)))
-					cm2 := xaBeA64CallUsePut(cm1, "rt_call_clo", 7)
-					return xaBeA64ScanFnAll(
-						blks,
-						alWrap((i + 1)),
-						n,
-						valtbl,
-						fnLblMap,
-						xaBeA64Max2(mx1, tneed),
-						true,
-						hsw,
-						hfp1,
-						um2,
-						cm2,
-					)
-				} else if alEqual(tmOp, "tailcall.rt") {
-					rtName := xaAirVCalleeName(targs)
-					varP := alAnd(stringp(rtName), func() any { return xaBeA64RtVariadicP(rtName) })
-					tneed := func() any { if alTruthy(varP) { return xaBeA64Max2(0, alWrap((xaListLen(targs) - 1))) }; return 0 }()
-					cm2 := func() any {
-						if stringp(rtName) {
-							return xaBeA64CallUsePut(
-								cm1,
-								rtName,
-								func() any { if alTruthy(varP) { return 3 }; return xaBeA64ArgsGprMask(alTail(targs), valtbl) }(),
-							)
-						} else {
-							return cm1
-						}
-					}()
-					return xaBeA64ScanFnAll(
-						blks,
-						alWrap((i + 1)),
-						n,
-						valtbl,
-						fnLblMap,
-						xaBeA64Max2(mx1, tneed),
-						true,
-						hsw,
-						hfp1,
-						um2,
-						cm2,
-					)
-				} else if alEqual(tmOp, "trap") {
-					userP := (pairp(targs) && alEqual(xaBeA64OpStr(xaAirVOpArg1(alHead(targs))), "user"))
-					tneed := func() any { if alTruthy(userP) { return xaBeA64Max2(0, alWrap((xaListLen(targs) - 1))) }; return 0 }()
-					cm2 := func() any { if alTruthy(userP) { return xaBeA64CallUsePut(cm1, "rt_b_error", 3) }; return cm1 }()
-					return xaBeA64ScanFnAll(
-						blks,
-						alWrap((i + 1)),
-						n,
-						valtbl,
-						fnLblMap,
-						xaBeA64Max2(mx1, tneed),
-						alOr(hc1, func() any { return userP }),
-						hsw,
-						hfp1,
-						um2,
-						cm2,
-					)
-				} else {
-					return xaBeA64ScanFnAll(blks, alWrap((i + 1)), n, valtbl, fnLblMap, mx1, hc1, hsw, hfp1, um2, cm1)
-				}
-			} else if ((tc0 == 115) && alEqual(tmOp, "switch")) {
-				return xaBeA64ScanFnAll(blks, alWrap((i + 1)), n, valtbl, fnLblMap, mx1, hc1, true, hfp1, um2, cm1)
-			} else if ((tc0 == 104) && alEqual(tmOp, "h.catch-ret")) {
-				return xaBeA64ScanFnAll(
-					blks,
-					alWrap((i + 1)),
-					n,
-					valtbl,
-					fnLblMap,
-					mx1,
-					true,
-					hsw,
-					hfp1,
-					um2,
-					xaBeA64CallUsePut(cm1, "rt_arena_unwind_to", 3),
-				)
-			} else {
-				return xaBeA64ScanFnAll(blks, alWrap((i + 1)), n, valtbl, fnLblMap, mx1, hc1, hsw, hfp1, um2, cm1)
-			}
-		}
-	}
 }
 
 // Scan `ir` for every `[x29, #off]` stack slot read and candidate non-GC store offsets; returns `'bail` if `x29` escapes.
@@ -1243,24 +907,6 @@ func xaBeA64RcsSplitBlksEx(xs any, bid any, curRev any, curNonlbl any, seenClr a
 			)
 		}
 	}
-}
-
-// Legacy wrapper for `xa-be-a64-rcs-split-blks-ex` (`raw-mv-p = nil`).
-func xaBeA64RcsSplitBlks(xs any, bid any, curRev any, curNonlbl any, seenClr any, buse any, bdef any, csMask any, callUseM any, lblM any, acc any) any {
-	return xaBeA64RcsSplitBlksEx(
-		xs,
-		bid,
-		curRev,
-		curNonlbl,
-		seenClr,
-		buse,
-		bdef,
-		csMask,
-		callUseM,
-		nil,
-		lblM,
-		acc,
-	)
 }
 
 // Compute block `live-out` for callee-saved interference (masking out `cs-mask` on external tailcall exits).
@@ -2711,11 +2357,6 @@ func xaBeA64RemapCalleeSavedEx(ir0 any, fr any, cloSelfVids any, hasFpGetP any, 
 	}
 }
 
-// Legacy wrapper for `xa-be-a64-remap-callee-saved-ex` (`raw-mv-p = nil`).
-func xaBeA64RemapCalleeSaved(ir any, fr any, cloSelfVids any, hasFpGetP any, callUseM any) any {
-	return xaBeA64RemapCalleeSavedEx(ir, fr, cloSelfVids, hasFpGetP, callUseM, nil)
-}
-
 // Recognize a v31 pair store used only immediately after the canonical prologue's nil broadcast.
 func xaBeA64SwNilQuadP(ins any) any {
 	return (alEq(alHead(ins), alSym("stp-q-off")) &&
@@ -3129,11 +2770,6 @@ func xaBeA64SwCsReadsOkR6(rmask any, csCopyM any, renM any, r any) any {
 	} else {
 		return xaBeA64SwCsReadsOkR6(rmask, csCopyM, renM, alWrap((r + 1)))
 	}
-}
-
-// Check that every bit set in `rmask` within `x19..x25` (`66584576`) has a sunk copy in `cs-copy-m`.
-func xaBeA64SwCsReadsOkP(rmask any, csCopyM any, r any) any {
-	return xaBeA64SwCsReadsOkR6(rmask, csCopyM, nil, r)
 }
 
 // Pick the first free guaranteed-dead entry scratch GPR from `pool` (`10..15, 8`) not set in `used-m`.
@@ -3788,23 +3424,6 @@ func xaBeA64SwSubstBodyR6(body any, csCopyM any, renM any, written any, forbidWm
 	}
 }
 
-// Forward-substitute `cs-copy-m` into a pure body while enforcing `forbid-wm` and `def1617` (compatibility wrapper).
-func xaBeA64SwSubstBodyEx(body any, csCopyM any, written any, forbidWm any, def1617 any, acc any) any {
-	r := xaBeA64SwSubstBodyR6(body, csCopyM, nil, written, forbidWm, def1617, acc)
-	return []any{nth(0, r), nth(1, r), nth(2, r), nth(3, r)}
-}
-
-// Forward-substitute `(cs-copy-m, ren-m)` into a clean exit body.
-func xaBeA64SwSubstExitBody(body any, csCopyM any, written any, def1617 any, acc any) any {
-	r := xaBeA64SwSubstBodyR6(body, csCopyM, nil, written, 536608768, def1617, acc)
-	return alCons(nth(0, r), nth(1, r))
-}
-
-// Verify no `cs` register in `19..25` read by `rmask` maps to a source register already overwritten in `written`.
-func xaBeA64SwCsSrcsUnclobP(rmask any, csCopyM any, written any, r any) any {
-	return xaBeA64SwSrcsUnclobR6(rmask, csCopyM, nil, written, r)
-}
-
 // Build a flat direct exit stub instruction list for `'ret`/`'tail`/`'trap` under `(cs-copy-m, ren-m, written, def1617)`.
 // Protects live renamed temp registers in `ren-m` and restores any remaining renamed `x0..x7` before exiting.
 func xaBeA64SwBuildDirectStub(eb any, csCopyM any, renM any, written any, def1617 any) any {
@@ -4021,11 +3640,6 @@ func xaBeA64SwBuildStubR6(eb any, csCopyM any, renM any, forbidWm any, restoreMo
 	} else {
 		return xaBeA64SwBuildDirectStub(eb, csCopyM, renM, 0, def1617)
 	}
-}
-
-// Materialize a frameless exit stub (compatibility wrapper without rename map).
-func xaBeA64SwBuildStub(eb any, csCopyM any, forbidWm any, sunkMovs any, def1617 any) any {
-	return xaBeA64SwBuildStubR6(eb, csCopyM, nil, forbidWm, reverse(sunkMovs), def1617)
 }
 
 // Strictly single-block proof that scratch `r` (`x16`/`x17`) is overwritten before being read in `xs` (never crosses labels/branches).

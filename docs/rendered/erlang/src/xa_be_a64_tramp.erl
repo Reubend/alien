@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 49 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 45 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_ir_has_exact_op_p/2, xa_be_a64_ir_count_op_loop/3, xa_be_a64_neon_cat_irs/2, xa_be_a64_emit_c_tramp_core/6, xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out/7, xa_be_a64_emit_export_c_tramp_lbl_opts_lse/6, xa_be_a64_emit_export_c_tramp_lbl_opts/5, xa_be_a64_emit_export_c_tramp_lbl/4, xa_be_a64_emit_callback_tramps_loop/6, xa_be_a64_emit_callback_tramps_lse/5, xa_be_a64_emit_callback_tramps/4, xa_be_a64_emit_export_c_tramp/3, xa_be_a64_emit_lib_lifecycle_wrappers_opt/2, xa_be_a64_emit_lib_lifecycle_wrappers/1, xa_be_a64_emit_pthread_start_tramp/0, xa_be_a64_emit_darwin_main_sized/3, xa_be_a64_emit_darwin_main/2, xa_be_a64_emit_linux_c_main/2, xa_be_a64_compile_mod_par/6, xa_be_a64_compile_fns_packed_loop_sv/9, xa_be_a64_compile_fns_packed_loop_nhr/10, xa_be_a64_compile_fns_packed_loop/8, xa_be_a64_par_compile_packed_chunk/1, xa_be_a64_par_merge_packed_res/14, xa_be_a64_compile_mod_packed_par/6, xa_be_a64_compile_mod_packed_par_nhr/7, xa_be_a64_compile_full_rt_packed/5, xa_be_a64_ast_sv_builtin_p/1, xa_be_a64_ast_sv_push_cond/3, xa_be_a64_ast_sv_push_case/3, xa_be_a64_ast_sv_push_all/3, xa_be_a64_ast_sv_expr_loop/4, xa_be_a64_ast_sv_init/5, xa_be_a64_compute_ast_sv_lbls/3, xa_be_a64_split_fused_chunks_loop/13, xa_be_a64_dedup_refs_loop/3, xa_be_a64_par_fused_chunk_loop/17, xa_be_a64_par_fused_chunk/1, xa_be_a64_par_merge_fused_res/17, xa_be_a64_compile_mod_par_opts/7, xa_be_a64_compile_mod_full_opts/7, xa_be_a64_compile_mod_opts/5, xa_be_a64_compile_mod/4]).
+-export([xa_be_a64_ir_has_exact_op_p/2, xa_be_a64_ir_count_op_loop/3, xa_be_a64_neon_cat_irs/2, xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out/7, xa_be_a64_emit_export_c_tramp_lbl_opts_lse/6, xa_be_a64_emit_export_c_tramp_lbl_opts/5, xa_be_a64_emit_export_c_tramp_lbl/4, xa_be_a64_emit_callback_tramps_loop/6, xa_be_a64_emit_callback_tramps_lse/5, xa_be_a64_emit_export_c_tramp/3, xa_be_a64_emit_lib_lifecycle_wrappers_opt/2, xa_be_a64_emit_lib_lifecycle_wrappers/1, xa_be_a64_emit_pthread_start_tramp/0, xa_be_a64_emit_darwin_main_sized/3, xa_be_a64_emit_darwin_main/2, xa_be_a64_emit_linux_c_main/2, xa_be_a64_compile_mod_par/6, xa_be_a64_compile_fns_packed_loop_sv/9, xa_be_a64_compile_fns_packed_loop_nhr/10, xa_be_a64_par_compile_packed_chunk/1, xa_be_a64_par_merge_packed_res/14, xa_be_a64_compile_mod_packed_par/6, xa_be_a64_compile_mod_packed_par_nhr/7, xa_be_a64_compile_full_rt_packed/5, xa_be_a64_ast_sv_builtin_p/1, xa_be_a64_ast_sv_push_cond/3, xa_be_a64_ast_sv_push_case/3, xa_be_a64_ast_sv_push_all/3, xa_be_a64_ast_sv_expr_loop/4, xa_be_a64_ast_sv_init/5, xa_be_a64_compute_ast_sv_lbls/3, xa_be_a64_split_fused_chunks_loop/13, xa_be_a64_dedup_refs_loop/3, xa_be_a64_par_fused_chunk_loop/17, xa_be_a64_par_fused_chunk/1, xa_be_a64_par_merge_fused_res/17, xa_be_a64_compile_mod_par_opts/7, xa_be_a64_compile_mod_full_opts/7, xa_be_a64_compile_mod_opts/5]).
 
 %% Selftest helper: check whether an AArch64 IR list contains an instruction matching an exact tuple.
 xa_be_a64_ir_has_exact_op_p(Ir, Pat) ->
@@ -28,12 +28,6 @@ xa_be_a64_neon_cat_irs(Irs, Acc) ->
         true -> Acc;
         false -> xa_be_a64_neon_cat_irs(al_cdr(Irs), xa_append_fast(Acc, al_car(Irs)))
     end.
-
-%% Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC).
-xa_be_a64_emit_c_tramp_core(CSym, AlienFn, Params, RetTy, LibP, TgtDesc) ->
-    LseP = ((not (TgtDesc =:= nil orelse TgtDesc =:= [])) andalso
-        ((xa_tgt_os(TgtDesc) =:= "darwin") orelse (xa_tgt_os(TgtDesc) =:= "ios-sim"))),
-    xa_be_a64_emit_c_tramp_core_lse(CSym, AlienFn, Params, RetTy, LibP, TgtDesc, LseP).
 
 %% Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle.
 xa_be_a64_emit_export_c_tramp_lbl_opts_lse_out(ExportDecl, LibPfx, TgtDesc, AlienFnLbl, LibP, LseP, OutP) ->
@@ -111,12 +105,6 @@ xa_be_a64_emit_callback_tramps_loop(Cbs, LibP, TgtDesc, FnLblMap, LseP, Acc) ->
 
 %% Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle.
 xa_be_a64_emit_callback_tramps_lse(Cbs, LibP, TgtDesc, FnLblMap, LseP) ->
-    xa_be_a64_emit_callback_tramps_loop(Cbs, LibP, TgtDesc, FnLblMap, LseP, nil).
-
-%% Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors.
-xa_be_a64_emit_callback_tramps(Cbs, LibP, TgtDesc, FnLblMap) ->
-    LseP = ((not (TgtDesc =:= nil orelse TgtDesc =:= [])) andalso
-        ((xa_tgt_os(TgtDesc) =:= "darwin") orelse (xa_tgt_os(TgtDesc) =:= "ios-sim"))),
     xa_be_a64_emit_callback_tramps_loop(Cbs, LibP, TgtDesc, FnLblMap, LseP, nil).
 
 %% Emit an AArch64 C-ABI export trampoline using the export-decl's alien-fn name directly.
@@ -535,20 +523,6 @@ xa_be_a64_compile_fns_packed_loop_nhr(Funcs, FnLblMap, DataMap, Cmod, FastRaP, C
                     )
             end
     end.
-
-%% Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory.
-xa_be_a64_compile_fns_packed_loop(Funcs, FnLblMap, DataMap, Cmod, FastRaP, CheckP, Target, Sst) ->
-    xa_be_a64_compile_fns_packed_loop_sv(
-        Funcs,
-        FnLblMap,
-        DataMap,
-        Cmod,
-        FastRaP,
-        CheckP,
-        Target,
-        Sst,
-        nil
-    ).
 
 %% Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk.
 xa_be_a64_par_compile_packed_chunk(Task) ->
@@ -1573,10 +1547,6 @@ xa_be_a64_compile_mod_full_opts(AirLMod, FnLblMap, Cmod, FastRaP, AllowPrivP, Ve
 %% Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
 xa_be_a64_compile_mod_opts(AirLMod, FnLblMap, Cmod, FastRaP, AllowPrivP) ->
     xa_be_a64_compile_mod_full_opts(AirLMod, FnLblMap, Cmod, FastRaP, AllowPrivP, true, true).
-
-%% Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists.
-xa_be_a64_compile_mod(AirLMod, FnLblMap, Cmod, FastRaP) ->
-    xa_be_a64_compile_mod_opts(AirLMod, FnLblMap, Cmod, FastRaP, nil).
 
 %% Alien semantics helpers
 

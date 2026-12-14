@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 132 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 129 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2715,66 +2715,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Check if a block's `br` consumes a single-use flag produced by the immediately preceding cmp/fcmp/ovf/cas op.
-[[nodiscard]] AlVal xa_be_x64_fusible_br_p(auto insts, auto ni, auto term, auto use_cnt_m) {
-  if ((ni <= int64_t{0}) ||
-    al_is_null(term) ||
-    al_truthy([&]() -> AlVal {
-      const auto top = xa_air_term_op(term);
-      return (!(al_equal(al_if(al_is_str(top), [&]() { return top; }, [&]() { return al_str(top); }), "br")));
-    }())) {
-    return nullptr;
-  } else {
-    const auto targs = xa_air_term_args(term);
-    if (al_is_null(targs) || (!(al_eq(xa_air_v_op_tag(al_head(targs)), al_sym("var"))))) {
-      return nullptr;
-    } else {
-      const auto cname = xa_air_v_op_arg1(al_head(targs));
-      const auto uc = xa_be_x64_use_cnt(use_cnt_m, cname);
-      if (al_is_null(uc) || (!(uc == int64_t{1}))) {
-        return nullptr;
-      } else {
-        const auto last_ins = xa_air_v_inst_at(insts, al_fx_sub(ni, int64_t{1}));
-        const auto lop0 = xa_air_inst_op(last_ins);
-        const auto lop = al_if(al_is_str(lop0), [&]() { return lop0; }, [&]() { return al_str(lop0); });
-        const auto ldsts = xa_air_inst_dsts(last_ins);
-        if (al_truthy(xa_be_x64_cmp_op_p(lop)) || al_equal(lop, "l.fcmp")) {
-          return (al_is_pair(ldsts) &&
-            al_is_null(al_tail(ldsts)) &&
-            al_equal(xa_air_v_dst_name(al_head(ldsts)), cname));
-        } else if (al_equal(lop, "l.add.ovf") ||
-          al_equal(lop, "l.sub.ovf") ||
-          al_equal(lop, "l.mul.ovf") ||
-          al_equal(lop, "l.add.c") ||
-          al_equal(lop, "l.sub.c")) {
-          return (al_is_pair(ldsts) &&
-            al_is_pair(al_tail(ldsts)) &&
-            al_equal(xa_air_v_dst_name(al_nth(int64_t{1}, ldsts)), cname));
-        } else if (al_equal(lop, "l.cas")) {
-          return al_and(
-            al_is_pair(ldsts),
-            [&]() -> AlVal {
-              return al_and(
-                al_is_pair(al_tail(ldsts)),
-                [&]() -> AlVal {
-                  return al_and(
-                    al_equal(xa_air_v_dst_name(al_nth(int64_t{1}, ldsts)), cname),
-                    [&]() -> AlVal {
-                      return xa_be_x64_cas64_p(last_ins);
-                    }
-                  );
-                }
-              );
-            }
-          );
-        } else {
-          return nullptr;
-        }
-      }
-    }
-  }
-}
-
 /// Lower a fused `l.and` + `l.eq`/`l.ne 0` + `br` sequence directly into x86-64 `test` and conditional jump.
 [[nodiscard]] AlVal xa_be_x64_lower_fused_and_br(auto bid, auto prev_ins, auto last_ins, auto term, auto next_bid, auto air_fn, auto ctx, auto st) {
   const auto targs = xa_air_term_args(term);
@@ -5141,11 +5081,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Partition RA block order with cold blocks deferred and no boolean-join cold overrides.
-[[nodiscard]] AlVal xa_be_x64_partition_cold_order(auto ord, auto blks, auto hot_acc, auto cold_acc) {
-  return xa_be_x64_partition_cold_order_ex(ord, blks, nullptr, hot_acc, cold_acc);
-}
-
 /// Reserve one contiguous label range in block order, exactly as advancing xa-cmod-label once per block.
 [[nodiscard]] AlVal xa_be_x64_reserve_blk_lbls(auto n, auto cmod) {
   const auto rest = al_tail(cmod);
@@ -6255,11 +6190,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return xa_be_x64_ir_first_pushi(al_tail(xs));
   }
-}
-
-/// Run post-emission x86-64 IR verification with stack guard enforcement enabled.
-[[nodiscard]] AlVal xa_be_x64_check_ir(auto x86_ir_list, auto counted_p, auto n_gc_slots) {
-  return xa_be_x64_check_ir_opts(x86_ir_list, counted_p, n_gc_slots, nullptr);
 }
 
 /// True when a 64-bit `[rbp+off]` store is overwritten in straight-line safe code before any read, call, or branch.

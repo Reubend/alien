@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 228 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -7991,10 +7991,6 @@ func xaAirR6mRoundsData(fns any, ptwM any, lpM any, deadM any, dref any, rem int
 			)
 		}
 	}
-}
-
-func xaAirR6mRounds(fns any, ptwM any, lpM any, deadM any, rem int64) any {
-	return xaAirR6mRoundsData(fns, ptwM, lpM, deadM, map[any]any{}, rem)
 }
 
 // True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

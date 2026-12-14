@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 155 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 150 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -101,15 +101,6 @@ function xaAirRtParseTy(x) {
   }
 }
 
-/** Wraps a list of SSA variable names into (var name) AIR operands in original order. */
-function xaAirRtRevMapVars(vnames, acc) {
-  if ((vnames === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirRtRevMapVars(tail(vnames), cons([sym("var"), head(vnames)], acc));
-  }
-}
-
 /** Tail-recursive equality membership check for small Stage-0 slot-ID and symbol lists. */
 function xaAirRtInListP(x, xs) {
   if ((xs === null)) {
@@ -118,17 +109,6 @@ function xaAirRtInListP(x, xs) {
     return true;
   } else {
     return xaAirRtInListP(x, tail(xs));
-  }
-}
-
-/** Removes all occurrences of a symbol from a list while preserving relative order. */
-function xaAirRtDelSymLoop(xs, nm, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else if (al_equal(head(xs), nm)) {
-    return xaAirRtDelSymLoop(tail(xs), nm, acc);
-  } else {
-    return xaAirRtDelSymLoop(tail(xs), nm, cons(head(xs), acc));
   }
 }
 
@@ -238,11 +218,6 @@ function xaAirRtStTarget(st) {
 /** Returns the module-wide routine-name to return-type-list map for call lowering. */
 function xaAirRtStSigs(st) {
   return al_vec_ref(al_vec_ref(st, 3n), 6n);
-}
-
-/** Returns the declared return-type list of the routine currently being lowered. */
-function xaAirRtStRets(st) {
-  return al_vec_ref(al_vec_ref(st, 3n), 7n);
 }
 
 /** Returns the ordered list of in-scope lexical slot IDs eligible for join-point block parameters. */
@@ -1179,11 +1154,6 @@ function xaAirRtSysPalName(sname) {
   } else {
     return "rt_pal_sys_enosys0";
   }
-}
-
-/** Compatibility alias mapping a Linux syscall name to its PAL bridge routine on Apple or Windows targets. */
-function xaAirRtAppleSysPalName(sname) {
-  return xaAirRtSysPalName(sname);
 }
 
 /** Searches (impl ...) arms for the exact key string and returns its body list or nil. */
@@ -3623,13 +3593,5 @@ function xaAirRtFlattenData(xs, acc) {
       throw new Error("xa-air-rt: invalid data-list item");
     }
   }
-}
-
-/** Flattens wave data, merges layered routine groups by name, and lowers them as one privileged AIR-L module. */
-function xaAirRtLowerModGroups(modName, target, dataList, routineLists) {
-  const dlist = xaAirRtFlattenData(dataList, null);
-  const routines = xaAirRtMergeRoutineGroups(routineLists, null);
-  const forms = xaAppendFast(dlist, routines);
-  return xaAirRtLowerMod(modName, forms, target);
 }
 

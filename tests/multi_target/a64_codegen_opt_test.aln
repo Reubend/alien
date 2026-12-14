@@ -5,6 +5,7 @@
 ;;; encoding, ldp/stp pairing, and multi-threaded QEMU contention parity.
 
 (import str :as s)
+(import testkit :as tk)
 
 ;; Record a pass/fail/skip check result into state tuple (pass fail skip).
 (def- ac-record ((st any) (tag str) (label str)) -> any !io
@@ -60,7 +61,7 @@
                         "(ldsetal-x 1 2 3)\n(ldsetal-w 1 2 3)\n(ldclral-x 1 2 3)\n(ldclral-w 1 2 3)\n"
                         "(fmsub-d 0 1 2 3)\n(fmsub-s 0 1 2 3)\n(ret)\n"))
            (_w (write-file ir-file ir-src))
-           (r (sys-exec (list "build/alien-compiler" "--call" "xa-be-a64-emit-raw-elf-nfs"
+           (r (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-raw-elf-nfs"
                               "--aln-file-arg" ir-file "--out-elf" probe) ""))
            (s0 (ac-check st "emit LSE + fmsub encoding probe ELF" (fx= (nth 0 r) 0) (nth 2 r))))
       (if (not (fx= (nth 0 r) 0))
@@ -134,7 +135,7 @@
                    "(movz 8 94 0)\n"
                    "(svc 0)\n"))
          (_w (write-file air-file air))
-         (r (sys-exec (list "build/alien-compiler" "--call" "xa-be-a64-emit-air-raw-elf"
+         (r (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-air-raw-elf"
                             "--aln-file-arg" air-file "--out-elf" elf) ""))
          (s0 (ac-check st "compile AIR-L l.fmsub (f64 + f32) to AArch64 ELF" (fx= (nth 0 r) 0) (nth 2 r))))
     (if (not (fx= (nth 0 r) 0))
@@ -183,9 +184,9 @@
          (_w1 (write-file mod-file (ac-fmsub-air-mod nil)))
          (_w2 (write-file x64-fma-in (cat (ac-fmsub-air-mod t) drv "((\"label\" \"rt_has_avx2_fma\") (\"quad-data\" 1))\nt\n")))
          (_w3 (write-file x64-sse-in (cat sse-mod drv "((\"label\" \"rt_has_avx2_fma\") (\"quad-data\" 0))\nt\n")))
-         (r1 (sys-exec (list "build/alien-compiler" "--call" "xa-be-x64-emit-air-raw-elf"
+         (r1 (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-emit-air-raw-elf"
                              "--aln-file-arg" x64-fma-in "--out-elf" x64-fma-elf) ""))
-         (r2 (sys-exec (list "build/alien-compiler" "--call" "xa-be-x64-emit-air-raw-elf"
+         (r2 (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-emit-air-raw-elf"
                              "--aln-file-arg" x64-sse-in "--out-elf" x64-sse-elf) ""))
          (s0 (ac-check st "compile AIR-L l.fmsub to x86-64 ELF (FMA3 + SSE2 paths)"
                (and (fx= (nth 0 r1) 0) (fx= (nth 0 r2) 0)) (cat (nth 2 r1) " " (nth 2 r2))))

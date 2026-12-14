@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 263 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 256 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1598,179 +1598,6 @@ func xaAirRaLxSpillHomesOpt(st any, allowGcP any, holeOk any) any {
 	}
 }
 
-// Build the final spill map with hole/partner reuse enabled (default x86-64/Wasm32 and selftests).
-func xaAirRaLxSpillHomes(st any, allowGcP any) any {
-	return xaAirRaLxSpillHomesOpt(st, allowGcP, true)
-}
-
-// Unit selftest for hole-aware GC spill reuse, GC/raw isolation, copy-class hull guard, cold eviction, and bucket verifier.
-func xaAirRaSpillReuseSelftest() any {
-	h0 := []any{
-		0,
-		"val",
-		0,
-		50,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		[]any{alCons(0, 10), alCons(40, 50)},
-		nil,
-	}
-	h1 := []any{
-		1,
-		"val",
-		15,
-		30,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		[]any{alCons(15, 30)},
-		nil,
-	}
-	h2 := []any{
-		2,
-		"i64",
-		15,
-		30,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		[]any{alCons(15, 30)},
-		nil,
-	}
-	r1 := xaAirRaLxSpillHomes([]any{map[any]any{}, nil, []any{h0, h1, h2}, nil, 0}, true)
-	c1 := []any{
-		1,
-		"val",
-		20,
-		30,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		[]any{alCons(20, 30)},
-		0,
-	}
-	c2 := []any{
-		2,
-		"val",
-		15,
-		35,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		[]any{alCons(15, 35)},
-		nil,
-	}
-	r2 := xaAirRaLxSpillHomes([]any{map[any]any{}, nil, []any{h0, c1, c2}, nil, 0}, true)
-	wm90 := alPut(map[any]any{}, 0, 90)
-	wm100 := alPut(map[any]any{}, 0, 100)
-	eSh := alCons(29, alCons([]any{alCons(10, 29)}, []any{0, "i64", 10, 29, nil}))
-	eLg := alCons(209, alCons([]any{alCons(10, 209)}, []any{0, "i64", 10, 209, nil}))
-	ePtr := alCons(29, alCons([]any{alCons(10, 29)}, []any{0, "ptr", 10, 29, nil}))
-	dSh := xaAirRaEvictOneW(eSh, 10, 500, 200, 1000, 200, wm90)
-	dLg := xaAirRaEvictOneW(eLg, 10, 500, 200, 1000, 200, wm90)
-	dNo := xaAirRaEvictOneW(eSh, 10, 500, 200, 1000, 200, wm100)
-	dPt := xaAirRaEvictOneW(ePtr, 10, 500, 200, 1000, 200, wm90)
-	ov := []any{
-		3,
-		"i64",
-		35,
-		45,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		[]any{alCons(35, 45)},
-		nil,
-	}
-	tc := []any{
-		4,
-		"i64",
-		50,
-		60,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		[]any{alCons(50, 60)},
-		nil,
-	}
-	return []any{
-		((alVecRef(r1, 1) == 1) &&
-			(alVecRef(r1, 2) == 1) &&
-			alEqual(alGet(alVecRef(r1, 0), 0), []any{alSym("gc-slot"), 0}) &&
-			alEqual(alGet(alVecRef(r1, 0), 1), []any{alSym("gc-slot"), 0}) &&
-			alEqual(alGet(alVecRef(r1, 0), 2), []any{alSym("raw-slot"), 0})),
-		((alVecRef(r2, 1) == 2) &&
-			(alVecRef(r2, 2) == 0) &&
-			alEqual(alGet(alVecRef(r2, 0), 0), []any{alSym("gc-slot"), 0}) &&
-			alEqual(alGet(alVecRef(r2, 0), 1), []any{alSym("gc-slot"), 0}) &&
-			alEqual(alGet(alVecRef(r2, 0), 2), []any{alSym("gc-slot"), 1})),
-		((dLg > 0) &&
-			(dSh > dLg) &&
-			(dNo == -1) &&
-			(dPt == -1) &&
-			(xaAirRaChkBucketSorted([]any{h0, h1}, nil, []any{alSym("raw-slot"), 0}, map[any]any{}, nil, nil) == nil) &&
-			pairp(xaAirRaChkBucketSorted([]any{h0, ov}, nil, []any{alSym("raw-slot"), 0}, map[any]any{}, nil, nil)) &&
-			pairp(xaAirRaChkBucketSorted([]any{h0, tc}, nil, []any{alSym("raw-slot"), 0}, map[any]any{}, nil, nil)) &&
-			(xaAirRaChkBucketSorted(
-				[]any{h0, tc},
-				nil,
-				[]any{alSym("raw-slot"), 0},
-				alPut(map[any]any{}, alCons(4, 0), true),
-				nil,
-				nil,
-			) == nil)),
-	}
-}
-
 // Adds `delta` to `vid`'s accumulated spill weight in `wm`.
 func xaAirRaWAdd(vid any, delta any, wm any) any {
 	cur := alGet(wm, vid)
@@ -2013,11 +1840,6 @@ func xaAirRaWDenseLen(vregs any, i any, n any, hi any) any {
 			return -1
 		}
 	}
-}
-
-// Computes per-vreg loop-depth-weighted spill costs (dense vector when vid range allows, else map).
-func xaAirRaComputeWeights(order any, blks any, vregs any) any {
-	return xaAirRaComputeWeightsImpl(order, blks, vregs, nil)
 }
 
 // Target-aware spill weights (adds x86-64 cheap pure-immediate `l.add` constant decay on x86-64).
@@ -2512,22 +2334,6 @@ func xaAirRaLxCandIdx(r any, idxM any, cmask any) any {
 		} else {
 			return -1
 		}
-	}
-}
-
-// Linear-scan allocation step honoring must-spill, fixed hints, tied coalescing, edge-copy partners, entry-parameter
-// preferences, free registers and density eviction, in that order. A `val` live where the integer values outnumber the
-// registers raws may use inside a loop (xa-air-ra-raw-hot-p) takes pool 9 (root registers first) and accepts only root
-// registers from its hints, leaving the caller-saved registers to the raws; any other `val` of a raw-copied class
-// (xa-air-ra-lx-raw-copied) accepts only caller-saved hints, so a root register never spreads to it along an edge copy.
-// Copies `src[i..n)` into `!vec` `dst`.
-// local
-// !unique: dst: !vec, -> !vec
-func xaAirRaCopyUvec(src any, i int64, n int64, dst []any) []any {
-	if (i >= n) {
-		return dst
-	} else {
-		return xaAirRaCopyUvec(src, alWrap((i + 1)), n, vecSet(dst, i, alVecRef(src, i)))
 	}
 }
 
@@ -3278,21 +3084,6 @@ func xaAirRaLsRun(sortedIvs any, cx any, target any, wst any) any {
 		i64VecMake(n, -1),
 	)
 	return xaAirRaLxRefillSpills(ordIvs, cx, st)
-}
-
-// Drives the linear-scan allocator across all intervals sorted by start position.
-func xaAirRaLsLoop(sortedIvs any, cx any, st any) any {
-	if (sortedIvs == nil) {
-		return st
-	} else {
-		return xaAirRaLsLoop(alTail(sortedIvs), cx, xaAirRaLsStep(alHead(sortedIvs), cx, st))
-	}
-}
-
-// Initial linear-scan state for `target` (one empty occupancy list per numbered register) with weight slot `wst`.
-func xaAirRaLxInitSt(target any, wst any) any {
-	n := alLen(xaAirRaTgtRegNames(target))
-	return []any{map[any]any{}, xaAirListToVec(xaAirRaLxNils(n, nil)), nil, wst, 0, i64VecMake(n, -1)}
 }
 
 // A list of `n` nils.
@@ -4102,25 +3893,6 @@ func xaAirRaBuildScrubPlanFastCs(aeList any, blks any, ordRem any, blkSpans any,
 			alCons([]any{aePos, scrubLocs}, acc),
 		)
 	}
-}
-
-// Builds the `(ae-pos scrub-locs)` scrub plan for the fast allocator with one exact forward liveness pass per arena exit,
-// so cold/catch siblings laid out after an exit never suppress its scrubs. All passes share one step budget linear in the
-// function size (keeping the fallback allocator strictly O(N)); exits left once it runs out use the linear-span check.
-func xaAirRaBuildScrubPlanFast(aeList any, blks any, ordRem any, blkSpans any, ivs any, locMap any, target any, steps any, budget any, acc any) any {
-	return xaAirRaBuildScrubPlanFastCs(
-		aeList,
-		blks,
-		ordRem,
-		blkSpans,
-		ivs,
-		locMap,
-		target,
-		map[any]any{},
-		steps,
-		budget,
-		acc,
-	)
 }
 
 // Resolve edge-copies on all blocks using loc-map, tagging SIMD slots for class-safe cycle breaking

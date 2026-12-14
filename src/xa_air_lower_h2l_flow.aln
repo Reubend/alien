@@ -2158,15 +2158,6 @@
                    (m (xa-air-h2l-bce-minlen r ml)))
                (and (numberp k) (numberp m) (fx<= k m)))))))
 
-;; Relational step of one non-descriptor instruction: record a non-negative sum and mark a variable-index read proven
-;; in bounds in the `inb` slot of `acc`. Returns `(ml . acc)`.
-(def xa-air-h2l-bce-inst (op ins subst valtbl blocks ml acc)
-  (let* ((ml1 (xa-air-wproof-lin-add-off op ins subst valtbl blocks (xa-air-h2l-bce-add-fact op ins subst valtbl blocks ml)))
-         (vr (xa-air-h2l-bce-var-read op ins subst valtbl blocks)))
-    (if (and (not (null vr)) (xa-air-h2l-bce-inb-p (car vr) (cdr vr) ml1))
-      (cons ml1 (vec-set acc 1 (xa-sb-put (car (car (xa-air-inst-dsts ins))) t (vec-ref acc 1))))
-      (cons ml1 acc))))
-
 ;; Loop-header induction for block `b`: proves `ge0` obligations `(pred param arg)` and exact-unchanged-SSA linear
 ;; relation obligations `('lin pred param src fwd arg)` checked by `xa-air-h2l-bce-obl-fail`; `deny` blocks retries.
 (def xa-air-h2l-bce-induct (b blocks preds-m subst valtbl ends deny ml obl)
@@ -2946,10 +2937,6 @@
             (xa-air-list-to-vec (nth 0 bi))
             (nth 1 bi) (nth 2 bi) (nth 3 bi) (xa-dws-h2l-remap-locals (xa-air-fn-attrs fn) (xa-air-h2l-st-f64map st2))))))))
 
-;; Legalize a standalone AIR-H function into AIR-L with an empty module data-kind map.
-(def xa-air-h2l-fn (fn)
-  (xa-air-h2l-fn-with-data fn (map)))
-
 ;; Legalize every function in a module from AIR-H to AIR-L in order.
 (def xa-air-h2l-fns-loop (fns data-map acc)
   (if (null fns)
@@ -2983,17 +2970,3 @@
                 (if (null (car vr2))
                   (xa-air-err (xa-air-l-join-errs (nth 1 vr2) ""))
                   (xa-air-ok lmod))))))))))
-
-;; Public API: lower module forms to verified AIR-L using the default `xa_main` entry function name.
-(def xa-air-lower-to-l-forms (mod-name forms)
-  (xa-air-lower-to-l-mod-forms mod-name forms "xa_main"))
-
-;; Public API: parse an ALIEN source string, lower and verify to AIR-L, and pretty-print as AIR text.
-(def xa-air-lower-to-l-text (mod-name src)
-  (if (not (stringp src))
-    (xa-air-err "air-lower: expected string source")
-    (let* ((forms (xa-std-parse-lisp src))
-           (lr (xa-air-lower-to-l-forms mod-name forms)))
-      (if (xa-air-err-p lr)
-        lr
-        (xa-air-ok (xa-air-print-mod (cdr lr)))))))

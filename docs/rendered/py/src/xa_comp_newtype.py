@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 182 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -499,10 +499,6 @@ def xa_nt_carrier_spec(f):
 # True when a top-level form is a newtype carrier struct.
 def xa_nt_carrier_p(f):
     return al_bool((not (xa_nt_carrier_spec(f) is None)))
-
-# The base type inside a carrier's marker.
-def xa_nt_carrier_base(f):
-    return nth(1, nth(1, xa_nt_carrier_spec(f)))
 
 # Validates a carrier's base and field name like the declaration it stands for (its header may be
 # module-qualified by now); returns it.
@@ -1005,10 +1001,6 @@ def xa_nt_code_name(c):
 # Representation class letter of a nominal code.
 def xa_nt_code_cls(c):
     return al_sub(c, (al_len(c) - 1), al_len(c))
-
-# Internal raw type heads of Wave-T21 Pillar A, validated by their arguments.
-def xa_nt_internal_type_head_p(hs):
-    return xa_str_in(hs, "__xa_ntbase", "__xa_ntu", "__xa_ntb")
 
 # True for the two internal casts.
 def xa_nt_cast_head_p(hn):

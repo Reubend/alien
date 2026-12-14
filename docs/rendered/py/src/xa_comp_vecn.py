@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 79 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 77 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -756,17 +756,6 @@ def xa_vecn_len_eq_guard(psym, anchor):
 def xa_vecn_ptype_opt_p(pt):
     return (stringp(pt) and (al_bool((al_len(pt) > 4)) and al_equal(al_sub(pt, 0, 4), "opt:")))
 
-# Every parameter of the already-walked (reversed) prefix sharing symbolic length `nm`, as
-# `(symbol . nullable)` cells in source order. With a nullable parameter in the group one comparison
-# against the leftmost one is not enough, because that one may itself be `nil`.
-def xa_vecn_len_peers(rparams, rptypes, nm, acc):
-    if ((rparams is None) or (rptypes is None)):
-        return acc
-    elif al_equal(xa_vecn_ptype_sym(head(rptypes)), nm):
-        return xa_vecn_len_peers(tail(rparams), tail(rptypes), nm, cons(cons(head(rparams), xa_vecn_ptype_opt_p(head(rptypes))), acc))
-    else:
-        return xa_vecn_len_peers(tail(rparams), tail(rptypes), nm, acc)
-
 # True when `popt` or any peer of the group is nullable, the case that needs the pairwise form.
 def xa_vecn_peers_any_opt_p(popt, peers):
     if (not (popt is None)):
@@ -879,16 +868,6 @@ def xa_vecn_param_len_guard(psym, pt, rparams, rptypes):
         return None
     else:
         return xa_vecn_occs_guards(own, xa_vecn_prefix_occs(rparams, rptypes, None), None)
-
-# Removes the parameter itself from its own peer group, so a repeated binder name never compares a value
-# against itself and the leftmost remaining peer stays the anchor.
-def xa_vecn_drop_self(peers, psym, acc):
-    if (peers is None):
-        return reverse(acc)
-    elif al_equal(head(head(peers)), psym):
-        return xa_vecn_drop_self(tail(peers), psym, acc)
-    else:
-        return xa_vecn_drop_self(tail(peers), psym, cons(head(peers), acc))
 
 # Conjoins a parameter's own type guard with its shared-length equality guard, keeping a single `and` so
 # the emitted entry block stays one check chain whichever of the two is present.

@@ -599,7 +599,6 @@
     (data "acr_d_err_pfx" "string" "Error: ")
     (data "acr_d_nl" "string" "\n")))
 
-
 ;; Emit minor-GC block transfer helper used by rt_acr_park_evac.
 (def- xa-acr-rt-abi-park-gc-move ()
   '(
@@ -2915,19 +2914,6 @@
 ;;; 5. Public Manifest, Builtin Closure Map & Self-Test Exports
 ;;; ============================================================================
 
-;; Construct the checked 9-tuple runtime manifest for the ACR M:N green-actor runtime.
-(def xa-acr-rt-manifest ()
-  (xa-acr-mk-manifest
-    "xa_acr_runtime"
-    (xa-acr-rt-forms)
-    (xa-acr-rt-expected-sigs)
-    nil
-    (xa-acr-rt-asm-ir)
-    (xa-acr-rt-asm-roots)
-    (xa-acr-rt-data-ir)
-    (xa-acr-rt-data-labels)
-    (xa-acr-rt-reloc-targets)))
-
 ;; Extend fn-lbl-map with first-class ACR builtin closure mappings (__acr_b_*).
 (def xa-acr-rt-bclo-fn-lbls (fn-lbl-map)
   (->> fn-lbl-map
@@ -2938,44 +2924,3 @@
     (xa-sb-put "__acr_b_recv_timeout" (list "rt_acr_recv_timeout" "rt_acr_clo_recv_timeout" 1))
     (xa-sb-put "__acr_b_recv_mbox_raw" (list "rt_acr_recv_mbox_raw" "rt_acr_clo_recv_mbox_raw" 1))
     (xa-sb-put "__acr_b_monitor" (list "rt_acr_monitor" "rt_acr_clo_monitor" 1))))
-
-;; Verify ACR runtime manifest validation, bclo map entries, live Alien-S v2 lowering,
-;; handwritten ASM root signature checking, and stock privileged AIR verification.
-(def xa-acr-selftest-runtime ()
-  (let* ((man (xa-acr-rt-manifest))
-         (vr (xa-acr-validate-manifest man)))
-    (if (not (xa-acr-ok-p vr))
-      (error (cat "acr-runtime-selftest: manifest validation failed: " (cdr vr)))
-      (let* ((vv (cdr vr))
-             (opt-data (nth 0 vv))
-             (opt-rforms (nth 1 vv))
-             (opt-sigs (nth 2 vv))
-             (bmap (xa-acr-rt-bclo-fn-lbls (map)))
-             (b-self (xa-sb-get "__acr_b_self" bmap))
-             (b-spawn (xa-sb-get "__acr_b_spawn" bmap))
-             (b-mon (xa-sb-get "__acr_b_monitor" bmap)))
-        (if (not (and (equal (cdr b-self) (list "rt_acr_self" "rt_acr_clo_self" 0))
-                      (equal (cdr b-spawn) (list "rt_acr_spawn" "rt_acr_clo_spawn" 2))
-                      (equal (cdr b-mon) (list "rt_acr_monitor" "rt_acr_clo_monitor" 1))
-                      (null (xa-acr-rt-stock-asm-refs))))
-          (error "acr-runtime-selftest: bclo-fn-lbls or stock-asm-refs mismatch")
-          (let* ((stock-raw (xa-air-rt-full-raw-and-lbl-map))
-                 (merged-sigs (->> (xa-acr-merge-map opt-sigs (nth 2 stock-raw))
-                                (xa-sb-put "rt_acr_reactor_ensure" nil)
-                                (xa-sb-put "rt_acr_reactor_poll_shard" nil)
-                                (xa-sb-put "rt_acr_reactor_steal_poll_peers" nil)
-                                (xa-sb-put "rt_acr_node_send_remote" (list "val"))
-                                (xa-sb-put "rt_acr_node_send_mon_req" (list "i64"))
-                                (xa-sb-put "rt_acr_node_send_down_async" nil)
-                                (xa-sb-put "rt_acr_node_send_demon_async" nil)))
-                 (opt-fns0 (xa-air-rt-lower-routines opt-rforms "x86-64" merged-sigs))
-                 (opt-fns (xa-air-l-fix-effects-opts opt-fns0 t))
-                 (asm-ok (xa-acr-check-asm-calls opt-fns (xa-acr-man-asm-roots man)))
-                 (opt-lmod (xa-air-mk-mod (xa-acr-man-name man) opt-data opt-fns (list "privileged")))
-                 (ver (xa-air-verify-mod-opts opt-lmod t)))
-            (if (null (nth 0 ver))
-              (error (cat "acr-runtime-selftest: AIR verify failed: " (xa-be-x64-join-errs (nth 1 ver))))
-              (cat "acr-runtime-selftest ok ("
-                (str (xa-list-len opt-fns)) " routines, "
-                (str (xa-list-len (xa-acr-man-asm-roots man))) " asm roots, "
-                (str (xa-list-len (xa-acr-man-data-labels man))) " data labels, AIR verified)"))))))))

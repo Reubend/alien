@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 229 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 228 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -6551,10 +6551,6 @@ pub fn xa_air_r6m_rounds_data(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, dref
             xa_air_r6m_rounds_data((if al_truthy(&(tail(r2))) { head(r2) } else { f1 }), ptw_m, lp_m, dead_m, dref, al_wrap((rem - 1)))
         }
     }
-}
-
-pub fn xa_air_r6m_rounds(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, rem: i64) -> Val {
-    xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, HashMap::new(), rem)
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

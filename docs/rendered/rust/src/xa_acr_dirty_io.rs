@@ -1,18 +1,4 @@
-// [Alien pure view (rust) | 25 fns, 0 structs | 0 effectful]
-// Alien semantics helpers used below
-// al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
-// al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
-// al_vec_ref(v, i): negative i counts from the end, out of range is an error
-// al_map_get_or(m, k, d): lookup preserving nil; al_map_fold(fn, init, m): unordered entry fold; al_vec_get_or(v, i, d): safe indexed get; al_list_head_or(xs, d): head or default
-pub trait AlienTruthy { fn is_alien_truthy(&self) -> bool; } // nil is the only false value
-impl AlienTruthy for bool { fn is_alien_truthy(&self) -> bool { *self } }
-impl<T> AlienTruthy for Option<T> { fn is_alien_truthy(&self) -> bool { self.is_some() } } // nil is spelled None
-impl<T> AlienTruthy for Vec<T> { fn is_alien_truthy(&self) -> bool { true } } // an empty vec is true in Alien
-impl<T> AlienTruthy for [T] { fn is_alien_truthy(&self) -> bool { true } }
-impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> bool { (**self).is_alien_truthy() } }
-macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
-alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
-fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+// [Alien pure view (rust) | 23 fns, 0 structs | 0 effectful]
 
 /// Tail-recursively reverse-prepend elements of rxs onto acc.
 // local
@@ -2664,53 +2650,5 @@ pub fn xa_acr_dio_bclo_fn_lbls(fn_lbl_map: Val) -> Val {
         vec!["rt_acr_io_fd_fsync_dir", "rt_acr_clo_io_fd_fsync_dir", 1],
         __th_22
     )
-}
-
-/// Construct the combined ACR runtime + dirty I/O manifest for compilation & verification.
-pub fn xa_acr_dio_combined_manifest() -> Val {
-    xa_acr_mk_manifest(
-        "xa_acr_runtime_dio",
-        xa_append_fast(xa_acr_rt_forms(), xa_acr_dio_forms()),
-        xa_append_fast(xa_acr_rt_expected_sigs(), xa_acr_dio_expected_sigs()),
-        None,
-        xa_acr_rt_asm_ir(),
-        xa_acr_rt_asm_roots(),
-        xa_append_fast(xa_acr_rt_data_ir(), xa_acr_dio_data_ir()),
-        xa_append_fast(xa_acr_rt_data_labels(), xa_acr_dio_data_labels()),
-        xa_append_fast(xa_acr_rt_reloc_targets(), xa_acr_dio_reloc_targets())
-    )
-}
-
-/// Verify combined ACR runtime + dirty I/O manifest validation, ASM roots, and AIR verification.
-pub fn xa_acr_selftest_dirty_io() -> Val {
-    let man = xa_acr_dio_combined_manifest();
-    let vr = xa_acr_validate_manifest(man);
-    if (!al_truthy(&(xa_acr_ok_p(vr)))) {
-        panic!("{}", concat("acr-dio-selftest: manifest validation failed: ", tail(vr)));
-    } else {
-        let vv = tail(vr);
-        let opt_data = nth(0, vv);
-        let opt_rforms = nth(1, vv);
-        let opt_sigs = nth(2, vv);
-        let stock_raw = xa_air_rt_full_raw_and_lbl_map();
-        let merged_sigs = {
-            let __th_1 = xa_acr_merge_map(opt_sigs, nth(2, stock_raw));
-            let __th_2 = xa_sb_put("rt_acr_reactor_ensure", None, __th_1);
-            let __th_3 = xa_sb_put("rt_acr_node_send_remote", vec!["val"], __th_2);
-            let __th_4 = xa_sb_put("rt_acr_node_send_mon_req", vec!["i64"], __th_3);
-            let __th_5 = xa_sb_put("rt_acr_node_send_down_async", None, __th_4);
-            xa_sb_put("rt_acr_node_send_demon_async", None, __th_5)
-        };
-        let opt_fns0 = xa_air_rt_lower_routines(opt_rforms, "x86-64", merged_sigs);
-        let opt_fns = xa_air_l_fix_effects_opts(opt_fns0, true);
-        let _asm_ok = xa_acr_check_asm_calls(opt_fns, xa_acr_man_asm_roots(man));
-        let opt_lmod = xa_air_mk_mod(xa_acr_man_name(man), opt_data, opt_fns, vec!["privileged"]);
-        let ver = xa_air_verify_mod_opts(opt_lmod, true);
-        if (nth(0, ver)).is_none() {
-            panic!("{}", concat("acr-dio-selftest: AIR verify failed: ", xa_be_x64_join_errs(nth(1, ver))));
-        } else {
-            concat("acr-dio-selftest ok (", xa_list_len(opt_fns).to_string(), " routines, ", xa_list_len(xa_acr_man_asm_roots(man)).to_string(), " asm roots, ", xa_list_len(xa_acr_man_data_labels(man)).to_string(), " data labels, AIR verified)")
-        }
-    }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 103 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 102 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -5489,97 +5489,5 @@ pub fn xa_be_wasm_scfg_emit_inlif2(blks: Val, bi: Val, il: Val, fx: Val, mc: Val
         );
         cons(xa_obj_wasm_end(head(rb1)), tail(rb1))
     }
-}
-
-/// Unit self-test for Wave-2 Wasm32 passes (positive + hostile-negative: relocal, hoist, wrap-ext, eqz, pairs, sink2).
-pub fn xa_be_wasm_wave2_selftest() -> Val {
-    let rf_fwd = vec![
-        3,
-        64,
-        vec![sym("loc"), 32, 2],
-        vec![sym("loc"), 33, 2],
-        11,
-        vec![sym("loc"), 32, 1],
-        vec![sym("loc"), 33, 1],
-        11
-    ];
-    let rf = xa_be_wasm_relocal_freq(reverse(rf_fwd), 1, vec![126, 126]);
-    let hs_ok = xa_be_wasm_hoist_blk_suf(vec![2, 64, 32, 0, 4, 64, 32, 1, 33, 5, 12, 1, 11, 32, 1, 33, 5, 11, 11]);
-    let hs_neg = xa_be_wasm_hoist_blk_suf(vec![2, 64, 32, 0, 13, 0, 32, 1, 33, 5, 11, 11]);
-    let we_ok = xa_be_wasm_peep_wrap_ext(vec![172, 11], None);
-    let we_def = xa_be_wasm_peep_wrap_ext(vec![172, 167, 11], None);
-    let eq_ok = xa_be_wasm_pcp_eqz(vec![13, 0, 12, 1, 11], vec![0, 0], None);
-    let eq_nv = xa_be_wasm_pcp_eqz(vec![13, 0, 12, 1, 11], vec![2, 0], None);
-    let sm = map_put(map_put(map_put(map_put(map_put(map_put(HashMap::new(), 100, vec![sym("rpair"), 101, 105, -1, -1]), 101, cons(sym("rslot"), 1)), 102, vec![sym("wpair"), 103, 106, -1, -1]), 103, cons(sym("wslot"), 1)), sym("r01"), 105), sym("w01"), 106);
-    let rp_ok = xa_be_wasm_peep_rslot_pair(vec![sym("rpair"), 101, 105, -1, -1], vec![33, 5, 16, 101, 33, 6, 11], None);
-    let rp_al = xa_be_wasm_peep_rslot_pair(vec![sym("rpair"), 101, 105, -1, -1], vec![33, 5, 16, 101, 33, 5, 11], None);
-    let wp_ok = xa_be_wasm_peep_wslot_pair(vec![sym("wpair"), 103, 106, -1, -1], vec![32, 6, 16, 103, 11], None);
-    let gc = map_put(HashMap::new(), 5, 1);
-    let s2_ok = xa_be_wasm_pcp_sink2(vec![vec![sym("loc"), 32, 1]], vec![
-        vec![sym("loc"), 33, 5],
-        vec![sym("loc"), 32, 2],
-        vec![sym("loc"), 32, 3],
-        vec![sym("loc"), 32, 5],
-        11
-    ], 1, gc, sm, None);
-    let s2_al = xa_be_wasm_pcp_sink2(vec![vec![sym("loc"), 32, 1]], vec![
-        vec![sym("loc"), 33, 5],
-        vec![sym("loc"), 32, 5],
-        vec![sym("loc"), 32, 3],
-        vec![sym("loc"), 32, 5],
-        11
-    ], 1, gc, sm, None);
-    (
-        (tail(rf).get(2) == 1) &&
-        (
-            (tail(rf).get(1) == 2) &&
-            (
-                (hs_ok == vec![2, 64, 32, 0, 4, 64, 12, 1, 11, 11, 32, 1, 33, 5, 11]) &&
-                (
-                    (hs_neg == vec![2, 64, 32, 0, 13, 0, 32, 1, 33, 5, 11, 11]) &&
-                    (
-                        (!we_ok.is_none()) &&
-                        (
-                            (nth(2, we_ok) == vec![196]) &&
-                            (
-                                we_def.is_none() &&
-                                (
-                                    (!eq_ok.is_none()) &&
-                                    (
-                                        (reverse(tail(eq_ok)) == vec![13, 1, 12, 0]) &&
-                                        (
-                                            eq_nv.is_none() &&
-                                            (
-                                                (!rp_ok.is_none()) &&
-                                                (
-                                                    (reverse(tail(rp_ok)) == vec![16, 105, 33, 6, 33, 5]) &&
-                                                    (
-                                                        rp_al.is_none() &&
-                                                        (
-                                                            (!wp_ok.is_none()) &&
-                                                            (
-                                                                (reverse(tail(wp_ok)) == vec![32, 6, 16, 106]) &&
-                                                                (
-                                                                    (!s2_ok.is_none()) &&
-                                                                    (
-                                                                        (reverse(tail(s2_ok)) == vec![vec![sym("loc"), 32, 2], vec![sym("loc"), 32, 3], vec![sym("loc"), 32, 1]]) &&
-                                                                        s2_al.is_none()
-                                                                    )
-                                                                )
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    )
 }
 

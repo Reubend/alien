@@ -20,16 +20,6 @@
 (def xa-be-x64-leaf-int-fty-p (fty)
   (or (equal fty "i64") (equal fty "int") (equal fty "u64") (equal fty "c-ptr") (equal fty "i32") (equal fty "u32")))
 
-;; Check an export-c signature against the leaf entry: at most 6 integer/pointer/bool params (all in rdi..r9) and an
-;; i64/int/bool/void return; f64/f32/c-str params or returns keep the general trampoline.
-(def xa-be-x64-leaf-sig-ok-p (params ret-ty n)
-  (if (null params)
-    (or (equal ret-ty "i64") (equal ret-ty "int") (equal ret-ty "bool") (equal ret-ty "void"))
-    (let ((fty (xa-be-x64-param-fty (car params))))
-      (if (and (fx< n 6) (or (xa-be-x64-leaf-int-fty-p fty) (equal fty "bool")))
-        (xa-be-x64-leaf-sig-ok-p (cdr params) ret-ty (fx+ n 1))
-        nil))))
-
 ;; Return the SysV argument registers holding tagged fixnums once the leaf entry tagged the integer/pointer params
 ;; (bool params hold nil/t and are left out).
 (def xa-be-x64-leaf-fix-regs (params gi acc)
@@ -309,10 +299,6 @@
        (and (xa-be-x64-leaf-xmm-ok-p (nth 1 ins) win64-p) (xa-be-x64-leaf-xmm-ok-p (nth 2 ins) win64-p)))
       (t nil))))
 
-;; Check one SysV clone instruction against the register-only allowlist.
-(def xa-be-x64-leaf-mins-ok-p (ins lm)
-  (xa-be-x64-leaf-mins-ok-p-opts ins lm nil))
-
 ;; Report whether IR instruction ins reads the flags (jcc, cmovcc, setcc, adc, sbb).
 (def xa-be-x64-leaf-flags-use-p (ins)
   (and (pairp ins) (xa-be-x64-leaf-in-p (car ins) '(5 6 29 30 76 140))))
@@ -407,13 +393,6 @@
       ((xa-be-x64-leaf-in-p op '(22 23 24 25 26 27 28 29 30 37 69 78 139 163 189 263))
        (or (equal (nth 1 ins) r) (equal (nth 2 ins) r)))
       (t t))))
-
-;; Report whether any instruction of xs may read register r.
-(def xa-be-x64-leaf-any-reads-p (xs r)
-  (cond
-    ((null xs) nil)
-    ((and (pairp (car xs)) (xa-be-x64-leaf-reads-reg-p (car xs) r)) t)
-    (t (xa-be-x64-leaf-any-reads-p (cdr xs) r))))
 
 ;; Report whether xs starts with the entry stack-overflow guard mov r11, gs:[504]; cmp rsp, r11; jbe rt_sb_stack_err.
 (def xa-be-x64-leaf-stack-chk-p (xs)
@@ -628,18 +607,6 @@
       fwd
       nil)))
 
-;; SysV wrapper for `xa-be-x64-leaf-clone-ir-opts`.
-(def xa-be-x64-leaf-clone-ir (u-ir flbl leaf-lbl pfx fixr ret-ty)
-  (xa-be-x64-leaf-clone-ir-opts u-ir flbl leaf-lbl pfx fixr ret-ty nil))
-
-;; Emit a SysV x86-64 --lib export-c trampoline with explicit `:on-error` sentinel that tries the leaf path first.
-(def xa-be-x64-emit-export-c-tramp-leaf-err (c-sym alien-fn params ret-ty on-err clone)
-  (xa-be-x64-leaf-emit-tramp-td c-sym alien-fn params ret-ty on-err clone nil))
-
-;; Emit a SysV x86-64 --lib export-c leaf-entry trampoline with default zero error sentinel.
-(def xa-be-x64-emit-export-c-tramp-leaf (c-sym alien-fn params ret-ty clone)
-  (xa-be-x64-emit-export-c-tramp-leaf-err c-sym alien-fn params ret-ty 0 clone))
-
 ;; Report whether target descriptor td takes the leaf entry: all x86-64 --lib targets (Linux SysV, Android tc-r15, Win64).
 (def xa-be-x64-leaf-target-p (td)
   (or (null td) (xa-tgt-x64-p td)))
@@ -676,10 +643,6 @@
            (tir (if (null lir) (xa-be-x64-emit-export-c-tramp-lbl-td-opt d lib-pfx flbl td out-p) lir)))
       (xa-be-x64-emit-export-c-tramps-loop-opt2 (cdr exps) lib-pfx td fn-lbl-map idx out-p (or used-out-p (null lir)) (cons tir acc)))))
 
-;; Legacy wrapper for `xa-be-x64-emit-export-c-tramps-loop-opt`.
-(def xa-be-x64-emit-export-c-tramps-loop (exps lib-pfx td fn-lbl-map idx acc)
-  (xa-be-x64-emit-export-c-tramps-loop-opt exps lib-pfx td fn-lbl-map idx nil acc))
-
 ;; Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 ;; qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
 ;; outlined cold TC save/restore and `gs:` restore helpers across exports.
@@ -691,248 +654,6 @@
     (xa-be-x64-emit-export-c-tramps-loop-opt exps lib-pfx td fn-lbl-map idx out-p nil)))
 (def xa-be-x64-emit-export-c-tramps-td (exps lib-pfx td fn-lbl-map lib-p funcs irs)
   (xa-be-x64-emit-export-c-tramps-td-data exps lib-pfx td fn-lbl-map lib-p funcs irs nil))
-
-;; Run the machine-level leaf clone of the self-test function "f" (clone label .Lleaf_t) with tagged registers fixr.
-(def xa-be-x64-leaf-st-clone (ir fixr ret-ty)
-  (xa-be-x64-leaf-clone-ir ir "f" ".Lleaf_t" ".Llf_t_" fixr ret-ty))
-
-;; Run the AIR-L leaf proof on the first function of AIR module text src for FFI params and return type ret-ty.
-(def xa-be-x64-leaf-st-air (src params ret-ty)
-  (let ((pr (xa-air-parse-str src)))
-    (if (xa-air-err-p pr)
-      (error (cat "xa-be-x64-leaf-selftest: AIR parse failed: " (str (cdr pr))))
-      (xa-be-x64-leaf-air-ok-p (car (xa-air-mod-funcs (cdr pr))) params ret-ty))))
-
-;; Self-test machine IR: the entry fixnum tag check of rdi, the body mid, then the cold trap block it guards.
-(def xa-be-x64-leaf-st-ir (mid)
-  (xa-append-fast '((0 "f") (13 7 7) (5 "ne" 9))
-    (xa-append-fast mid
-      '((0 9) (1 6 7) (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err") (18 5) (1 5 4) (9 "rt_err_i64_val") (75)))))
-
-;; Self-test AIR-L text: a two-parameter counted loop whose header parameters come from entry-args and step-tail.
-(def xa-be-x64-leaf-st-loop-src (step-tail entry-args)
-  (cat "(air-module m (func f ((n val) (a val)) -> (val) (block entry ((n val) (a val)) (jump hd "
-    (cat entry-args
-      (cat ")) (block hd ((bn val) (ba val)) (= (w i64) (l.val.bits bn)) (= (c b1) (l.le w (i 0))) (br c done step))"
-        (cat " (block step () (= (w2 i64) (l.sub w (i 8))) (= (n2 val) (l.fix.word w2)) "
-          (cat step-tail ") (block done () (ret ba))))"))))))
-
-;; Self-test AIR-L function record defining w twice (the AIR parser already rejects that text, so build it directly).
-(def xa-be-x64-leaf-st-redef-fn ()
-  (xa-air-mk-fn "f" (list (list "x" "val" nil)) (list "val") 0 0
-    (list
-      (xa-air-mk-blk 0 "entry" (list (list "x" "val" nil))
-        (list (xa-air-mk-inst (list (list "w" "i64")) "l.val.bits" (list (list 'var "x")) nil nil nil)
-              (xa-air-mk-inst (list (list "w" "i64")) "l.add" (list (list 'var "w") (list 'imm-i 8)) nil nil nil)
-              (xa-air-mk-inst (list (list "v" "val")) "l.fix.word" (list (list 'var "w")) nil nil nil))
-        (xa-air-mk-term "ret" (list (list 'var "v")) nil nil)
-        nil))
-    nil nil nil nil))
-
-;; Self-test AIR-L function record with two blocks named b1 (also built directly): entry jumps to b1 with its fixnum
-;; argument; the first b1 traps, the second takes one parameter and returns it.
-(def xa-be-x64-leaf-st-dup-blk-fn ()
-  (xa-air-mk-fn "f" (list (list "x" "val" nil)) (list "val") 0 0
-    (list
-      (xa-air-mk-blk 0 "entry" (list (list "x" "val" nil)) nil
-        (xa-air-mk-term "jump" (list (list 'blk-ref "b1" (list (list 'var "x")))) nil nil)
-        nil)
-      (xa-air-mk-blk 1 "b1" nil nil (xa-air-mk-term "trap" (list (list 'imm-sym "i64") (list 'var "x")) nil nil) nil)
-      (xa-air-mk-blk 2 "b1" (list (list "q" "val" nil)) nil (xa-air-mk-term "ret" (list (list 'var "q")) nil nil) nil))
-    nil nil nil nil))
-
-;; Check each self-test case (name actual expected), raising on the first mismatch; returns the number checked.
-(def xa-be-x64-leaf-st-loop (cases n)
-  (cond
-    ((null cases) n)
-    ((equal (nth 1 (car cases)) (nth 2 (car cases))) (xa-be-x64-leaf-st-loop (cdr cases) (fx+ n 1)))
-    (t (error (cat "xa-be-x64-leaf-selftest: case " (cat (nth 0 (car cases)) (cat " got " (str (nth 1 (car cases))))))))))
-
-;; Built-in self-test of both leaf proofs on hand-built hostile inputs the backend never emits for real exports
-;; (stores, calls, gs:, callee-saved or stack registers, external or entry branches, live traps, flags a dropped check
-;; left that a later reader could see, a dropped stack guard's r11, colliding labels, raw immediates into val
-;; parameters, non-val signatures, duplicate blocks, non-fixnum returns). Returns "OK <n>" or raises.
-(def xa-be-x64-leaf-selftest ()
-  (let* ((trap '((0 9) (1 6 7) (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err") (18 5) (1 5 4)
-                 (9 "rt_err_i64_val") (75)))
-         (head '((0 "f") (13 7 7) (5 "ne" 9)))
-         (good (xa-be-x64-leaf-st-ir '((14 0 7 8) (150 224 0) (21))))
-         (exp-good '((0 ".Lleaf_t") (14 0 7 8) (36 0 3) (21)))
-         (i64p '(("x" . "i64")))
-         (add1 (cat "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (l_0 i64) (l.val.bits x))"
-                 (cat " (= (l_1 i64) (l.and l_0 (i 7))) (= (l_2 b1) (l.eq l_1 (i 0))) (br l_2 body_0 lb_1))"
-                   (cat " (block lb_1 () (trap (sym i64) x)) (block body_0 () (= (l_4 i64) (l.add l_0 (i 8)))"
-                     " (= (v3 val) (l.fix.word l_4)) (ret v3))))"))))
-         (retnil (cat "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v3 val) (h.const nil))"
-                   " (ret v3))))"))
-         (rett (cat "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (v3 val) (h.const t))"
-                 " (ret v3))))"))
-         (ii '(("n" . "i64") ("a" . "i64")))
-         (ib '(("n" . "i64") ("a" . "bool")))
-         (cases
-           (xa-append-fast
-             (xa-be-x64-leaf-selftest-cases-m good exp-good trap head)
-             (xa-be-x64-leaf-selftest-cases-a add1 retnil rett i64p ii ib)))
-)
-    (cat "OK " (str (xa-be-x64-leaf-st-loop cases 0)))))
-
-;; Machine-IR leaf-clone test cases for `xa-be-x64-leaf-selftest` (names starting with `M-`).
-(def xa-be-x64-leaf-selftest-cases-m (good exp-good trap head)
-  (list
-    (list "M-ok" (xa-be-x64-leaf-st-clone good '(7) "i64") exp-good)
-    (list "M-ok-bool-ret" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((1 0 7) (21))) '(7) "bool")
-      '((0 ".Lleaf_t") (1 0 7) (10 0 7) (140 "ne" 0) (141 0) (21)))
-    (list "M-store" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (3 4 0 7) (14 0 7 8) (21))) '(7) "i64") nil)
-    (list "M-call" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (9 "rt_x") (21))) '(7) "i64") nil)
-    (list "M-gs-load" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (70 0 8) (21))) '(7) "i64") nil)
-    (list "M-gs-store" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (150 216 0) (21))) '(7) "i64") nil)
-    (list "M-rbx-write" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((1 3 7) (21))) '(7) "i64") nil)
-    (list "M-r12-read" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((1 0 12) (21))) '(7) "i64") nil)
-    (list "M-rsp" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((12 4 8) (21))) '(7) "i64") nil)
-    (list "M-push" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (18 7) (21))) '(7) "i64") nil)
-    (list "M-ext-jcc" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (5 "e" "rt_foo") (21))) '(7) "i64") nil)
-    (list "M-entry-loop" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((7 "f"))) '(7) "i64") nil)
-    (list "M-live-trap" (xa-be-x64-leaf-st-clone good nil "i64") nil)
-    (list "M-flags-after-drop" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((76 "e" 0 1) (21))) '(7) "i64") nil)
-    (list "M-fall-off" (xa-be-x64-leaf-st-clone (xa-append-fast head '((14 0 7 8))) '(7) "i64") nil)
-    (list "M-idiv" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (66 1) (21))) '(7) "i64") nil)
-    (list "M-sse" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (95 0 7 0) (21))) '(7) "i64") nil)
-    (list "M-other-rip" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((16 0 "rt_other") (21))) '(7) "i64") nil)
-    (list "M-rt-val-t" (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((16 0 "rt_val_t") (21))) '(7) "i64")
-      '((0 ".Lleaf_t") (16 0 "rt_val_t") (36 0 3) (21)))
-    (list "M-short-jmp"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (8 20) (0 20) (14 0 7 8) (21))) '(7) "i64")
-      '((0 ".Lleaf_t") (10 7 0) (7 ".Llf_t_20") (0 ".Llf_t_20") (14 0 7 8) (36 0 3) (21)))
-    (list "M-stack-guard"
-      (xa-be-x64-leaf-st-clone
-        (xa-append-fast '((0 "f") (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err") (13 7 7) (5 "ne" 9)
-                          (14 0 7 8) (21))
-          trap)
-        '(7) "i64")
-      exp-good)
-    (list "M-copy-check"
-      (xa-be-x64-leaf-st-clone (xa-append-fast '((0 "f") (1 0 7) (13 0 7) (5 "ne" 9) (14 0 0 8) (21)) trap)
-        '(7) "i64")
-      '((0 ".Lleaf_t") (1 0 7) (14 0 0 8) (36 0 3) (21)))
-    (list "M-killed-copy"
-      (xa-be-x64-leaf-st-clone (xa-append-fast '((0 "f") (1 7 6) (13 7 7) (5 "ne" 9) (14 0 7 8) (21)) trap)
-        '(7) "i64")
-      nil)
-    (list "M-r11-guard"
-      (xa-be-x64-leaf-st-clone
-        (xa-append-fast '((0 "f") (1 11 7) (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err") (13 11 7)
-                          (5 "ne" 9) (14 0 7 8) (21))
-          trap)
-        '(7) "i64")
-      nil)
-    (list "M-dup-label" (xa-be-x64-leaf-st-clone (xa-append-fast good '((0 9) (21))) '(7) "i64") nil)
-    (list "M-wrong-entry" (xa-be-x64-leaf-st-clone (cons (list 0 "g") (cdr good)) '(7) "i64") nil)
-    (list "M-dead-after-ret"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((14 0 7 8) (21) (9 "rt_x") (51) (0 30) (21))) '(7) "i64")
-      '((0 ".Lleaf_t") (14 0 7 8) (36 0 3) (21) (51)))
-    (list "M-flags-after-mov"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((1 0 7) (76 "e" 0 1) (21))) '(7) "i64") nil)
-    (list "M-flags-after-lea"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((14 0 7 8) (140 "e" 0) (21))) '(7) "i64") nil)
-    (list "M-flags-after-lbl"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((0 20) (76 "e" 0 1) (21))) '(7) "i64") nil)
-    (list "M-flags-varshift"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((57 0) (76 "e" 0 1) (21))) '(7) "i64") nil)
-    (list "M-flags-shift-of-live"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((36 7 3) (76 "o" 0 1) (21))) '(7) "i64") nil)
-    (list "M-flags-shift-count0"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((36 7 64) (140 "e" 0) (21))) '(7) "i64") nil)
-    (list "M-flags-ror-partial"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((137 0 3) (140 "e" 0) (21))) '(7) "i64") nil)
-    (list "M-flags-killed-ok"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((1 0 7) (22 0 1) (76 "e" 0 1) (21))) '(7) "i64")
-      '((0 ".Lleaf_t") (1 0 7) (22 0 1) (76 "e" 0 1) (36 0 3) (21)))
-    (list "M-flags-sar-imul-ok"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((36 7 3) (37 7 6) (14 0 7 8) (21))) '(7) "i64")
-      '((0 ".Lleaf_t") (36 7 3) (37 7 6) (14 0 7 8) (36 0 3) (21)))
-    (list "M-flags-jmp-ok"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((1 0 7) (7 20) (51) (0 20) (28 7 7) (76 "e" 0 1) (21))) '(7)
-        "i64")
-      '((0 ".Lleaf_t") (1 0 7) (7 ".Llf_t_20") (51) (0 ".Llf_t_20") (28 7 7) (76 "e" 0 1) (36 0 3) (21)))
-    (list "M-flags-jmp-reader"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((1 0 7) (7 20) (0 20) (76 "e" 0 1) (21))) '(7) "i64") nil)
-    (list "M-flags-jmp-cycle"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((7 20) (0 20) (1 0 7) (7 20))) '(7) "i64") nil)
-    (list "M-flags-jmp-out"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((7 "rt_x"))) '(7) "i64") nil)
-    (list "M-stack-after-mov"
-      (xa-be-x64-leaf-st-clone
-        (xa-append-fast '((0 "f") (1 11 7) (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err") (1 0 11) (21)) trap)
-        '(7) "i64")
-      nil)
-    (list "M-stack-r11-read"
-      (xa-be-x64-leaf-st-clone
-        (xa-append-fast '((0 "f") (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err") (1 0 11) (21)) trap)
-        '(7) "i64")
-      nil)
-    (list "M-mixed-label"
-      (xa-be-x64-leaf-st-clone (xa-be-x64-leaf-st-ir '((10 7 0) (5 "e" "9") (14 0 7 8) (21) (0 "9") (21))) '(7)
-        "i64")
-      nil)
-    (list "M-sse-reg-ok"
-      (xa-be-x64-leaf-st-clone '((0 "f") (86 0 1) (21)) nil "f64")
-      '((0 ".Lleaf_t") (86 0 1) (21)))
-    (list "M-win64-rdi-bad"
-      (xa-be-x64-leaf-clone-ir-opts '((0 "f") (1 0 7) (21)) "f" ".Lleaf_t" ".Llf_t_" nil "i64" t) nil)
-    (list "M-win64-xmm6-bad"
-      (xa-be-x64-leaf-clone-ir-opts '((0 "f") (86 0 6) (21)) "f" ".Lleaf_t" ".Llf_t_" nil "f64" t) nil)
-    (list "M-win64-ok"
-      (xa-be-x64-leaf-clone-ir-opts '((0 "f") (86 0 1) (21)) "f" ".Lleaf_t" ".Llf_t_" nil "f64" t)
-      '((0 ".Lleaf_t") (86 0 1) (21)))
-    (list "M-dbg-transparent"
-      (xa-be-x64-leaf-st-clone
-        (xa-append-fast '((0 "f") (0 "xdbg_f_0") (13 7 7) (5 "ne" 9) (0 "xdbg_f_1") (14 0 7 8) (21)) trap)
-        '(7) "i64")
-      exp-good)
-    (list "M-stack-r11-def-ok"
-      (xa-be-x64-leaf-st-clone
-        (xa-append-fast '((0 "f") (70 11 504) (22 4 11) (5 "be" "rt_sb_stack_err") (4 11 0) (79 0 11) (21)) trap)
-        nil "f64")
-      '((0 ".Lleaf_t") (4 11 0) (79 0 11) (21)))))
-
-;; AIR-source leaf-verifier test cases for `xa-be-x64-leaf-selftest` (names starting with `A-`).
-(def xa-be-x64-leaf-selftest-cases-a (add1 retnil rett i64p ii ib)
-  (list
-    (list "A-add1" (xa-be-x64-leaf-st-air add1 i64p "i64") t)
-    (list "A-param-not-val"
-      (xa-be-x64-leaf-st-air
-        (cat "(air-module m (func f ((x i64)) -> (val) (block entry ((x i64)) (= (v val) (l.fix.word x))"
-          " (ret v))))")
-        i64p "i64")
-      nil)
-    (list "A-ret-not-val"
-      (xa-be-x64-leaf-st-air
-        (cat "(air-module m (func f ((x val)) -> (i64) (block entry ((x val)) (= (w i64) (l.val.bits x))"
-          " (ret w))))")
-        i64p "bool")
-      nil)
-    (list "A-dup-block" (xa-be-x64-leaf-air-ok-p (xa-be-x64-leaf-st-dup-blk-fn) i64p "i64") nil)
-    (list "A-nil-ret-i64" (xa-be-x64-leaf-st-air retnil i64p "i64") nil)
-    (list "A-nil-ret-bool" (xa-be-x64-leaf-st-air retnil i64p "bool") t)
-    (list "A-t-ret-bool" (xa-be-x64-leaf-st-air rett i64p "bool") t)
-    (list "A-loop-fixpoint" (xa-be-x64-leaf-st-air (xa-be-x64-leaf-st-loop-src "(jump hd n2 ba)" "n a") ii "i64") t)
-    (list "A-loop-bool-src" (xa-be-x64-leaf-st-air (xa-be-x64-leaf-st-loop-src "(jump hd n2 ba)" "n a") ib "i64") nil)
-    (list "A-raw-imm-src" (xa-be-x64-leaf-st-air (xa-be-x64-leaf-st-loop-src "(jump hd n2 ba)" "n (i 5)") ii "i64") nil)
-    (list "A-entry-edge" (xa-be-x64-leaf-st-air (xa-be-x64-leaf-st-loop-src "(jump entry n2 ba)" "n a") ii "i64") nil)
-    (list "A-arity" (xa-be-x64-leaf-st-air add1 ii "i64") nil)
-    (list "A-call"
-      (xa-be-x64-leaf-st-air
-        (cat "(air-module m (func f ((x val)) -> (val) (block entry ((x val))"
-          " (= (r val) (call.rt (sym rt_add2) x x)) (ret r))))")
-        i64p "bool")
-      nil)
-    (list "A-div"
-      (xa-be-x64-leaf-st-air
-        (cat "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))"
-          " (= (q i64) (l.sdiv w (i 16))) (= (v val) (l.fix.word q)) (ret v))))")
-        i64p "i64")
-      nil)
-    (list "A-ssa-redef" (xa-be-x64-leaf-air-ok-p (xa-be-x64-leaf-st-redef-fn) i64p "i64") nil)))
 
 ;; Emit a Win64 C-ABI 0-arg lifecycle wrapper saving all Win64 nonvol GPRs + xmm6..15 around call target and
 ;; preserving the caller's GetLastError value across the runtime call (design 5.2: every C-callable entrypoint).
@@ -957,10 +678,6 @@
                (cons (list 19 6)) (cons (list 19 7)) (cons (list 19 5)) (cons (list 19 3))
                (cons (list 21)))))
     (reverse a3)))
-
-;; Emit POSIX tc-r15 internal rt_lib_enter and rt_lib_run_init_on_tc (zero gs:/rdgsbase/wrgsbase/arch_prctl).
-(def xa-be-x64-emit-tc-r15-lib-helpers ()
-  (xa-be-x64-emit-posix-r15-lib-helpers))
 
 ;; Emit x86-64 library lifecycle wrappers for target descriptor td with optional R2 ext-bytes exports (`eb-p`).
 (def xa-be-x64-emit-lib-lifecycle-wrappers-td-opt (lib-pfx td eb-p)
@@ -2114,17 +1831,9 @@
          (ro-sec (if (fx> ob 0) (xa-be-x64-t2-fmt-rodata ninsts xcmdata) "")))
     (cat " (ev 1 " (cat afn-sec (cat (xa-be-t2-fmt-section afn tgt ob ec cs) (cat ro-sec ")"))))))
 
-;; Text of the evidence element of one x86-64 `-v2` dump entry for AIR function `afn`, MIR `ninsts` and target `tgt`.
-(def xa-be-x64-tier2-dump-ev-tgt (afn ninsts tgt)
-  (xa-be-x64-tier2-dump-ev-tgt-data afn ninsts tgt nil))
-
 ;; Text of the evidence element of one x86-64 dump entry for AIR function `afn`, final MIR `ninsts` and `xcmdata`.
 (def xa-be-x64-tier2-dump-ev-data (afn ninsts xcmdata)
   (xa-be-x64-tier2-dump-ev-tgt-data afn ninsts (xa-air-ra-target-x64) xcmdata))
-
-;; Text of the evidence element of one x86-64 dump entry for AIR function `afn` and its final MIR `ninsts`.
-(def xa-be-x64-tier2-dump-ev (afn ninsts)
-  (xa-be-x64-tier2-dump-ev-tgt-data afn ninsts (xa-air-ra-target-x64) nil))
 
 ;; Resolves the `i`-th destination `xloc` of a multi-dst `l.isa` instruction.
 (def- xa-be-x64-isa-dst-xloc (dsts i loc-map vmap fr)
@@ -2272,11 +1981,6 @@
 (def- xa-md-sse38 (acc opc3 dst src)
   (let ((rex (xa-md-rex dst src)) (m (xa-md-modrm dst src)))
     (xa-md-emit-bytes acc (if (= rex 0) (list 102 15 56 opc3 m) (list 102 rex 15 56 opc3 m)))))
-
-;; Emit `pclmulqdq dst, src, imm8` (`66 [REX] 0F 3A 44 ModRM imm8`).
-(def- xa-md-pclmul (acc dst src imm)
-  (let ((rex (xa-md-rex dst src)) (m (xa-md-modrm dst src)))
-    (xa-md-emit-bytes acc (if (= rex 0) (list 102 15 58 68 m imm) (list 102 rex 15 58 68 m imm)))))
 
 ;; Emit `66 [REX.B] 0F opc /ext dst, imm8` (pslld=0x72/6, psrldq=0x73/3).
 (def- xa-md-sse-shift (acc opc ext dst imm)

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 180 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 178 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2085,11 +2085,6 @@ function xaO2F64abiAllF64Loop(stk, kenv, tenv, ftypes, stypes, funs, fn, curset)
   }
 }
 
-/** Verifies every expression in an argument list evaluates to an unboxed `f64` under `$f64` ABI rules. */
-function xaO2F64abiAllF64P(args, kenv, tenv, ftypes, stypes, funs, fn, curset) {
-  return xaO2F64abiAllF64Loop(args, kenv, tenv, ftypes, stypes, funs, fn, curset);
-}
-
 /**
  * Verifies a vector or struct type is boxed (not a raw-f64/raw-i64 struct) so `vec-ref`/`at` stays
  * allocation-free in `$f64` bodies.
@@ -3586,16 +3581,6 @@ function xaAirR1LhUnboxArg(a, pnm, rnm, defM, pfx, vt, taken, exAcc) {
     const i0 = xaAirMkInst([[t0, "i64"]], "l.val.bits", [a], null, null, null);
     const i1 = xaAirMkInst([[t1, "i64"]], "l.sar", [[sym("var"), t0], [sym("imm-i"), 3n]], null, null, null);
     return [[sym("var"), t1], cons(i1, cons(i0, exAcc)), mapPut(mapPut(taken, t0, true), t1, true)];
-  }
-}
-
-// local
-/** @param {bigint} i @param {bigint} ti */
-function xaAirR1LhRepNth(xs, i, ti, nv, acc) {
-  if ((xs === null)) {
-    return reverse(acc);
-  } else {
-    return xaAirR1LhRepNth(tail(xs), al_wrap((i + 1n)), ti, nv, cons(((i === ti) ? nv : head(xs)), acc));
   }
 }
 

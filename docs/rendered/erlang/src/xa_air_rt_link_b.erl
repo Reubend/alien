@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 95 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 62 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_refs_use_try_p/1, xa_air_rt_refs_use_sym_p/1, xa_air_rt_compact_elf_alts_ext/8, xa_air_rt_compact_elf_alts/3, xa_air_rt_compact_obj_alts_ext/7, xa_air_rt_compact_obj_alts/5, xa_air_rt_compact_all_alts/0, xa_air_rt_refs_use_par_p/1, xa_air_rt_standalone_jit_aliases/3, xa_air_rt_shaken_raw_from_refs_opts/5, xa_air_rt_shaken_mod_from_refs_mode/5, xa_air_rt_shaken_mod_from_refs_opts/4, xa_air_rt_full_raw_and_lbl_map_for/1, xa_air_rt_full_raw_and_lbl_map/0, xa_air_rt_fpre_table/0, xa_air_rt_link_fixture/1, xa_air_rt_rform_names_map/2, xa_air_rt_fn_bclo_list/2, xa_air_rt_fns_bclo_lists/3, xa_air_rt_merge_bclo_list/3, xa_air_rt_merge_fn_bclo_lists/3, xa_air_rt_bclo_refs_from_fn_lists/4, xa_air_rt_shaken_mod_and_lbl_map_mode/5, xa_air_rt_shaken_mod_and_lbl_map_opts/4, xa_air_rt_shaken_mod_and_lbl_map/3, xa_air_rt_shaken_mod/3, xa_air_rt_jit_syms_dedup/3, xa_air_rt_emit_tail_guard_x64_onto/1, xa_air_rt_raw_fd_ptr_sym_p/1, xa_air_rt_jit_skip_key_p/1, xa_air_rt_jit_filter_keys/2, xa_air_rt_jit_syms_from/1, xa_air_rt_jit_syms/0, xa_air_rt_jit_syms_x64/2, xa_air_rt_jit_ref_p/1, xa_air_rt_any_jit_ref_p/1, xa_air_rt_jit_fn_name_p/1, xa_air_rt_any_jit_fn_p/1, xa_air_rt_mod_uses_jit_p/1, xa_air_rt_filter_defined_syms/3, xa_air_rt_fn_names_map/2, xa_air_rt_fn_subset_p/2, xa_air_rt_m4b_pad_pair_p/2, xa_air_rt_m4b_unwind_pads/2, xa_air_rt_m4b_after_label/2, xa_air_rt_m4b_pad_reloads_p/4, xa_air_rt_m4b_stale_pads/3, xa_air_rt_m4b_str_in_p/2, xa_air_rt_m4b_selftest/0, xa_air_rt_jit_raw_leaks/2, xa_air_rt_jit_raw_leak_p/1, xa_air_rt_check_gc_nogc_slots/3, xa_air_rt_find_fn/2, xa_air_rt_valtbl_has_val_p/2, xa_air_rt_insts_call_p/4, xa_air_rt_blks_call_p/4, xa_air_rt_fn_calls_p/2, xa_air_rt_blks_ret_op/3, xa_air_rt_fn_ret_op/1, xa_air_rt_selftest_arch_td_p/2, xa_air_rt_selftest/0, xa_air_rt_index_routine_groups/4, xa_air_rt_emit_routine_groups/3, xa_air_rt_merge_routine_groups_indexed/1, xa_air_rt_shaken_raw_from_refs/3, xa_air_rt_raw_worklist_indexed/7, xa_air_rt_raw_live_data/3, xa_air_rt_live_data_forms/4, xa_air_rt_static_data_items/4, xa_air_rt_live_data_items/4, xa_air_rt_bclo_refs_from_lists/2, xa_air_rt_named_forms/1, xa_air_rt_index_forms_by_name/2, xa_air_rt_names_to_forms/3]).
+-export([xa_air_rt_refs_use_try_p/1, xa_air_rt_refs_use_sym_p/1, xa_air_rt_compact_elf_alts_ext/8, xa_air_rt_compact_obj_alts_ext/7, xa_air_rt_refs_use_par_p/1, xa_air_rt_standalone_jit_aliases/3, xa_air_rt_shaken_raw_from_refs_opts/5, xa_air_rt_shaken_mod_from_refs_mode/5, xa_air_rt_full_raw_and_lbl_map_for/1, xa_air_rt_full_raw_and_lbl_map/0, xa_air_rt_fpre_table/0, xa_air_rt_rform_names_map/2, xa_air_rt_fn_bclo_list/2, xa_air_rt_merge_bclo_list/3, xa_air_rt_merge_fn_bclo_lists/3, xa_air_rt_bclo_refs_from_fn_lists/4, xa_air_rt_shaken_mod_and_lbl_map_mode/5, xa_air_rt_shaken_mod_and_lbl_map_opts/4, xa_air_rt_jit_syms_dedup/3, xa_air_rt_emit_tail_guard_x64_onto/1, xa_air_rt_raw_fd_ptr_sym_p/1, xa_air_rt_jit_skip_key_p/1, xa_air_rt_jit_filter_keys/2, xa_air_rt_jit_syms_from/1, xa_air_rt_jit_syms/0, xa_air_rt_jit_syms_x64/2, xa_air_rt_jit_ref_p/1, xa_air_rt_any_jit_ref_p/1, xa_air_rt_jit_fn_name_p/1, xa_air_rt_any_jit_fn_p/1, xa_air_rt_mod_uses_jit_p/1, xa_air_rt_filter_defined_syms/3, xa_air_rt_fn_names_map/2, xa_air_rt_m4b_str_in_p/2, xa_air_rt_find_fn/2, xa_air_rt_index_routine_groups/4, xa_air_rt_emit_routine_groups/3, xa_air_rt_merge_routine_groups_indexed/1, xa_air_rt_raw_worklist_indexed/7, xa_air_rt_raw_live_data/3, xa_air_rt_live_data_forms/4, xa_air_rt_static_data_items/4, xa_air_rt_live_data_items/4, xa_air_rt_bclo_refs_from_lists/2, xa_air_rt_named_forms/1, xa_air_rt_index_forms_by_name/2, xa_air_rt_names_to_forms/3]).
 
 %% Accumulate upper capability bits (raws, pvec, map, pfold, pmapv, pmap, jit-sb, cli-gen) for symbol `nm`.
 % local
@@ -451,10 +451,6 @@ xa_air_rt_compact_elf_alts_ext(URefs, UAll, ExtraRoots, DaemonP, Cmod, CliMainP,
             end
     end.
 
-%% Build the compact standalone ELF alias list (legacy 3-arg wrapper).
-xa_air_rt_compact_elf_alts(URefs, ExtraRoots, DaemonP) ->
-    xa_air_rt_compact_elf_alts_ext(URefs, nil, ExtraRoots, DaemonP, nil, nil, nil, true).
-
 %% Append closed-world subtype and pool-kind aliases onto `acc` for relocatable `.o`/`.obj` builds (routes dead
 %% branches directly to `rt_err_type` rather than static-only `rt_lib_*` stubs).
 % local
@@ -706,20 +702,6 @@ xa_air_rt_compact_obj_alts_ext(URefs, ExtraRoots, LibP, HasFfi, AllValP, FfiFltP
                     xa_air_rt_append_sub_obj_alts(Bits, A4)
             end
     end.
-
-%% Build closed-world compact aliases for relocatable `.o`/Mach-O/Win64 `.obj` objects (legacy 5-arg wrapper).
-xa_air_rt_compact_obj_alts(URefs, ExtraRoots, LibP, AllValP, FfiFltP) ->
-    xa_air_rt_compact_obj_alts_ext(URefs, ExtraRoots, LibP, LibP, AllValP, FfiFltP, nil).
-
-%% Combined compact alternative list (JIT + no-par + non-JIT sandbox + no-closure-call arity stub) for object backends.
-xa_air_rt_compact_all_alts() ->
-    al_cons(al_cons("rt_err_arity_clo", "rt_err_arity"), xa_append_fast(
-    xa_air_rt_standalone_jit_alts(),
-    xa_append_fast(
-        xa_air_rt_compact_nopar_alts(),
-        xa_append_fast(xa_air_rt_nonjit_sb_alts(), xa_air_rt_no_fut_elf_alts())
-    )
-)).
 
 %% True when a runtime symbol name can invoke a closure indirectly through `rt_call_clo` / `rt_call_clo_vec`.
 % local
@@ -995,10 +977,6 @@ xa_air_rt_shaken_mod_from_refs_mode(Target, URefs, ExtraRoots, FixEffP, LinkMode
     end,
     al_cons(xa_air_mk_mod("xa_rt_full", al_nth(0, Raw), Fns, ["privileged"]), al_nth(3, Raw)).
 
-%% Pre-shakes raw merged runtime routines before lowering to skip dead routines, returning (rt-mod . full-lbl-map).
-xa_air_rt_shaken_mod_from_refs_opts(Target, URefs, ExtraRoots, FixEffP) ->
-    xa_air_rt_shaken_mod_from_refs_mode(Target, URefs, ExtraRoots, FixEffP, nil).
-
 %% Split the target's complete runtime without lowering it, including its platform-specific stubs.
 xa_air_rt_full_raw_and_lbl_map_for(Target) ->
     Forms = xa_air_rt_full_merged_forms_for(Target),
@@ -1013,21 +991,6 @@ xa_air_rt_full_raw_and_lbl_map() ->
 %% Analyze feature preconditions over the entire x86-64 runtime, never an individually compiled routine.
 xa_air_rt_fpre_table() ->
     xa_be_x64_fpx_preconds(al_car(xa_air_rt_full_mod_and_lbl_map("x86-64"))).
-
-%% Give raw backend regression fixtures the same exact numeric leaves as the production runtime.
-xa_air_rt_link_fixture(User) ->
-    Rt = xa_air_rt_full_mod_and_lbl_map("x86-64"),
-    Fns = xa_air_mod_funcs(al_car(Rt)),
-    Maps = xa_air_rt_shake_build_rt_maps(Fns, #{}, #{}, nil),
-    Roots = xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(User), nil),
-    Live = xa_air_rt_shake_worklist(Roots, #{}, al_nth(1, Maps), al_car(Maps)),
-    Kept = xa_air_l_fix_effects_opts(xa_air_rt_shake_filter_fns(Fns, Live, nil), true),
-    al_cons(xa_air_mk_mod(
-    xa_air_mod_name(User),
-    xa_air_mod_data(User),
-    xa_append_fast(xa_air_mod_funcs(User), Kept),
-    xa_air_mod_attrs(User)
-), al_cdr(Rt)).
 
 %% Builds a name -> t membership map over raw (routine ...) forms (stands in for lowered-function lookups).
 xa_air_rt_rform_names_map(Rforms, M) ->
@@ -1049,13 +1012,6 @@ xa_air_rt_rform_names_map(Rforms, M) ->
 xa_air_rt_fn_bclo_list(Fn, Tbl) ->
     Blks = xa_air_fn_blocks(Fn),
     lists:reverse(al_cdr(xa_air_rt_collect_blks_bclos(Blks, 0, xa_air_v_nblks(Blks), Tbl, #{}, nil))).
-
-%% Per-function builtin-closure label lists for a lowered function list (module order).
-xa_air_rt_fns_bclo_lists(Fns, Tbl, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_air_rt_fns_bclo_lists(al_cdr(Fns), Tbl, al_cons(xa_air_rt_fn_bclo_list(al_car(Fns), Tbl), Acc))
-    end.
 
 %% Appends the not-yet-seen labels of one ordered label list onto a (seen . acc-rev) accumulator pair.
 xa_air_rt_merge_bclo_list(Xs, Seen, Acc) ->
@@ -1103,14 +1059,6 @@ xa_air_rt_shaken_mod_and_lbl_map_mode(Target, UserLmod, ExtraRoots, FixEffP, Lin
 %% Pre-shakes and lowers the portable runtime from a user AIR module's references with optional effect fixup.
 xa_air_rt_shaken_mod_and_lbl_map_opts(Target, UserLmod, ExtraRoots, FixEffP) ->
     xa_air_rt_shaken_mod_and_lbl_map_mode(Target, UserLmod, ExtraRoots, FixEffP, nil).
-
-%% Pre-shakes and lowers the portable runtime (without effect fixup) together with its full label map.
-xa_air_rt_shaken_mod_and_lbl_map(Target, UserLmod, ExtraRoots) ->
-    xa_air_rt_shaken_mod_and_lbl_map_opts(Target, UserLmod, ExtraRoots, nil).
-
-%% Returns only the pre-shaken lowered AIR runtime module for a user program and extra roots.
-xa_air_rt_shaken_mod(Target, UserLmod, ExtraRoots) ->
-    al_car(xa_air_rt_shaken_mod_and_lbl_map_opts(Target, UserLmod, ExtraRoots, nil)).
 
 %% Deduplicates runtime symbol names while preserving stable export order for the JIT symbol table.
 xa_air_rt_jit_syms_dedup(Xs, Seen, Acc) ->
@@ -1754,115 +1702,6 @@ xa_air_rt_fn_names_map(Fns, M) ->
         false -> xa_air_rt_fn_names_map(al_cdr(Fns), xa_sb_put(xa_air_fn_name(al_car(Fns)), true, M))
     end.
 
-%% Checks that every function in a list is present in a target name map.
-xa_air_rt_fn_subset_p(Fns, TargetM) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> true;
-        false -> case al_null(xa_sb_get(xa_air_fn_name(al_car(Fns)), TargetM)) of
-            true -> nil;
-            false -> xa_air_rt_fn_subset_p(al_cdr(Fns), TargetM)
-        end
-    end.
-
-%% True when IR instructions a, b are `(15 r lbl)` (lea-rip) then `(71 360 r)`: lbl becomes the gs:[360] landing pad
-%% that rt_sb_longjmp jumps to.
-xa_air_rt_m4b_pad_pair_p(A, B) ->
-    ((is_list(A) andalso A =/= []) andalso
-        (is_list(B) andalso B =/= []) andalso
-        (al_car(A) =:= 15) andalso
-        (al_car(B) =:= 71) andalso
-        (al_nth(1, B) =:= 360) andalso
-        (al_nth(2, B) =:= al_nth(1, A))).
-
-%% Collects, in order, every rt_sb_longjmp landing-pad label the M4b x86-64 trampoline IR xs publishes in gs:[360].
-xa_air_rt_m4b_unwind_pads(Xs, Acc) ->
-    case ((Xs =:= nil orelse Xs =:= []) orelse al_null(al_cdr(Xs))) of
-        true -> lists:reverse(Acc);
-        false -> case al_truthy(xa_air_rt_m4b_pad_pair_p(al_car(Xs), al_car(al_cdr(Xs)))) of
-            true -> xa_air_rt_m4b_unwind_pads(al_cdr(al_cdr(Xs)), al_cons(al_nth(2, al_car(Xs)), Acc));
-            false -> xa_air_rt_m4b_unwind_pads(al_cdr(Xs), Acc)
-        end
-    end.
-
-%% Returns the IR instructions after the label `(0 lbl)` in xs, or nil when xs never defines lbl.
-xa_air_rt_m4b_after_label(Xs, Lbl) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (al_pairp(al_car(Xs)) andalso
-            (al_car(al_car(Xs)) =:= 0) andalso
-            (al_nth(1, al_car(Xs)) =:= Lbl)) of
-            true -> al_cdr(Xs);
-            false -> xa_air_rt_m4b_after_label(al_cdr(Xs), Lbl)
-        end
-    end.
-
-%% True when the straight-line prefix xs of a landing pad (up to its first label, branch, call, ret or jmp-r) reloads
-%% each GC-root callee-saved register rbx/r14/r15 from an rbp frame slot (`(2 reg 5 off)`) and keeps it; flags r3/r14/r15
-%% record the reloads seen so far, and a later mov-rr / mov-ri / gs load into that register clears its flag.
-xa_air_rt_m4b_pad_reloads_p(Xs, R3, R14, R15) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false ->
-            Ins = al_car(Xs),
-            Op = case (is_list(Ins) andalso Ins =/= []) of
-                true -> al_car(Ins);
-                false -> -1
-            end,
-            Stop = ((Op =:= 0) orelse
-                (Op =:= 5) orelse
-                (Op =:= 7) orelse
-                (Op =:= 9) orelse
-                (Op =:= 21) orelse
-                (Op =:= 60)),
-            Ld = ((Op =:= 2) andalso (al_nth(2, Ins) =:= 5)),
-            Wr = ((Op =:= 1) orelse (Op =:= 4) orelse (Op =:= 70)),
-            Dst = case (al_truthy(Ld) orelse al_truthy(Wr)) of
-                true -> al_nth(1, Ins);
-                false -> -1
-            end,
-            case al_truthy(Stop) of
-                true ->
-                    case al_truthy(R3) of
-                        true ->
-                            case al_truthy(R14) of true -> R15; false -> nil end;
-                        false -> nil
-                    end;
-                false ->
-                    xa_air_rt_m4b_pad_reloads_p(
-                        al_cdr(Xs),
-                        case (Dst =:= 3) of
-                            true -> Ld;
-                            false -> R3
-                        end,
-                        case (Dst =:= 14) of
-                            true -> Ld;
-                            false -> R14
-                        end,
-                        case (Dst =:= 15) of
-                            true -> Ld;
-                            false -> R15
-                        end
-                    )
-            end
-    end.
-
-%% Returns the landing pads in lbls whose straight-line prefix in the trampoline IR ir reaches a call (or any branch)
-%% before reloading rbx/r14/r15 from the counted frame. rt_sb_longjmp restores the entry-time TC+376..392 copies,
-%% which no GC updates, and rt_gc_entry pushes those registers as roots.
-xa_air_rt_m4b_stale_pads(Ir, Lbls, Acc) ->
-    case (Lbls =:= nil orelse Lbls =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            xa_air_rt_m4b_stale_pads(
-                Ir,
-                al_cdr(Lbls),
-                case al_truthy(xa_air_rt_m4b_pad_reloads_p(xa_air_rt_m4b_after_label(Ir, al_car(Lbls)), nil, nil, nil)) of
-                    true -> Acc;
-                    false -> al_cons(al_car(Lbls), Acc)
-                end
-            )
-    end.
-
 %% True when the string s is an element of the list xs.
 xa_air_rt_m4b_str_in_p(S, Xs) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -1873,166 +1712,6 @@ xa_air_rt_m4b_str_in_p(S, Xs) ->
         end
     end.
 
-%% Verifies the full M4b merged runtime on x86-64 and aarch64, label-map parity, pre-shaken vs post-shaken soundness,
-%% that every x86-64 rt_sb_longjmp landing pad reloads its GC-updated rbx/r14/r15 before any call, that the JIT
-%% symbol list exports no raw-memory, --lib or PAL symbol, and that the BMI2 probe matches its ALIEN_NO_BMI2 key.
-xa_air_rt_m4b_selftest() ->
-    MX64 = xa_air_rt_full_mod("x86-64"),
-    MA64 = xa_air_rt_full_mod("aarch64"),
-    Vx64 = xa_air_verify_mod_opts(MX64, true),
-    Va64 = xa_air_verify_mod_opts(MA64, true),
-    E0 = case al_truthy(al_car(Vx64)) of
-        true -> nil;
-        false -> [("x64 full verify failed: " ++ al_str(al_nth(1, Vx64)))]
-    end,
-    E1 = case al_truthy(al_car(Va64)) of
-        true -> E0;
-        false -> al_cons(("a64 full verify failed: " ++ al_str(al_nth(1, Va64))), E0)
-    end,
-    Lmap = xa_air_rt_full_fn_lbl_map(),
-    LoweredLmap = xa_air_rt_add_tramp_lbls(xa_air_rt_build_fn_lbl_loop(xa_air_mod_funcs(MX64), #{})),
-    E2 = case ((Lmap =:= LoweredLmap) andalso
-        (al_cdr(xa_sb_get("rt_b_sha256", Lmap)) =:= ["rt_b_sha256", nil, 1]) andalso
-        (al_cdr(xa_sb_get("rt_b_hmac_sha256", Lmap)) =:= ["rt_b_hmac_sha256", nil, 2]) andalso
-        (al_cdr(xa_sb_get("rt_b_funcall", Lmap)) =:= ["rt_b_funcall", nil, -1]) andalso
-        (al_cdr(xa_sb_get("rt_b_apply", Lmap)) =:= ["rt_b_apply", nil, -1]) andalso
-        (al_cdr(xa_sb_get("rt_b_xa_jit_sandbox", Lmap)) =:= ["rt_b_xa_jit_sandbox", nil, -1]) andalso
-        (al_cdr(xa_sb_get("rt_clone_thread", Lmap)) =:= ["rt_clone_thread", nil, 4]) andalso
-        (al_cdr(xa_sb_get("rt_jit_invoke_tramp", Lmap)) =:= ["rt_jit_invoke_tramp", nil, 7]) andalso
-        (al_cdr(xa_sb_get("rt_call_clo_vec", Lmap)) =:= ["rt_call_clo_vec", nil, 2]) andalso
-        (al_cdr(xa_sb_get("rt_lib_run_init_on_tc", Lmap)) =:= ["rt_lib_run_init_on_tc", nil, 1]) andalso
-        (al_cdr(xa_sb_get("xa_init_program", Lmap)) =:= ["xa_init_program", nil, 0]) andalso
-        (al_cdr(xa_sb_get("rt_aead_hw_probe", Lmap)) =:= ["rt_aead_hw_probe", nil, 1]) andalso
-        (al_cdr(xa_sb_get("rt_aead_aes128_ecb_hw", Lmap)) =:= ["rt_aead_aes128_ecb_hw", nil, 1]) andalso
-        (al_cdr(xa_sb_get("rt_aead_aes128_gcm_hw", Lmap)) =:= ["rt_aead_aes128_gcm_hw", nil, 1]) andalso
-        (al_cdr(xa_sb_get("rt_aead_aes256_gcm_hw", Lmap)) =:= ["rt_aead_aes256_gcm_hw", nil, 1]) andalso
-        (al_cdr(xa_sb_get("rt_aead_chacha20_avx2", Lmap)) =:= ["rt_aead_chacha20_avx2", nil, 1])) of
-        true -> E1;
-        false -> al_cons("full fn-lbl-map check failed", E1)
-    end,
-    ShkX64 = xa_air_rt_shake_mod(nil, MX64, nil),
-    ShkPrX64 = xa_air_rt_shaken_mod_and_lbl_map_opts("x86-64", nil, nil, true),
-    ShknX64 = al_car(ShkPrX64),
-    ShkA64 = xa_air_rt_shake_mod(nil, MA64, nil),
-    ShknA64 = al_car(xa_air_rt_shaken_mod_and_lbl_map_opts("aarch64", nil, nil, true)),
-    VshkX64 = xa_air_verify_mod_opts(ShknX64, true),
-    VshkA64 = xa_air_verify_mod_opts(ShknA64, true),
-    E3 = case (al_truthy(al_car(VshkX64)) andalso
-        al_truthy(al_car(VshkA64)) andalso
-        (al_cdr(ShkPrX64) =:= Lmap) andalso
-        al_truthy(xa_air_rt_fn_subset_p(
-            xa_air_mod_funcs(ShkX64),
-            xa_air_rt_fn_names_map(xa_air_mod_funcs(ShknX64), #{})
-        )) andalso
-        al_truthy(xa_air_rt_fn_subset_p(
-            xa_air_mod_funcs(ShkA64),
-            xa_air_rt_fn_names_map(xa_air_mod_funcs(ShknA64), #{})
-        ))) of
-        true -> E2;
-        false -> al_cons("shaken-mod parity/verify failed", E2)
-    end,
-    TrampIr = xa_air_m4b_trampoline_ir(),
-    Pads = xa_air_rt_m4b_unwind_pads(TrampIr, nil),
-    Stale = xa_air_rt_m4b_stale_pads(TrampIr, Pads, nil),
-    E4 = case (not (al_truthy(xa_air_rt_m4b_str_in_p("rt_sb_catch", Pads)) andalso
-        al_truthy(xa_air_rt_m4b_str_in_p("rt_try_catch", Pads)))) of
-        true -> al_cons(("m4b unwind landing pads not found: " ++ al_str(Pads)), E3);
-        false -> case (Stale =:= nil orelse Stale =:= []) of
-            true -> E3;
-            false -> al_cons(("m4b unwind landing pads use stale TC+376..392 rbx/r14/r15: " ++ al_str(Stale)), E3)
-        end
-    end,
-    Leaks = xa_air_rt_jit_raw_leaks(xa_air_rt_jit_syms_from(Lmap), nil),
-    E5a = case (Leaks =:= nil orelse Leaks =:= []) of
-        true -> E4;
-        false -> al_cons(("rt_jit_symtab exports raw-memory/--lib/PAL symbols: " ++ al_str(Leaks)), E4)
-    end,
-    Probe = [
-        "rt_b_sys_fd_pread_ptr",
-        "rt_clo_sys_fd_writev_ptr",
-        "rt_clo_pal_mmap",
-        "rt_fbip_lib_init",
-        "rt_w1x_ffi_peek",
-        "rt_b_sys_fd_read",
-        "rt_w1s_mmap_anon",
-        "rt_calibrate_ptr"
-    ],
-    Plk = xa_air_rt_jit_raw_leaks(Probe, nil),
-    E5 = case (Plk =:= [
-        "rt_b_sys_fd_pread_ptr",
-        "rt_clo_sys_fd_writev_ptr",
-        "rt_clo_pal_mmap",
-        "rt_fbip_lib_init",
-        "rt_w1x_ffi_peek"
-    ]) of
-        true -> E5a;
-        false -> al_cons(("xa-air-rt-jit-raw-leaks misses Phase 23 raw-symbol shapes: " ++ al_str(Plk)), E5a)
-    end,
-    Bkey = xa_rt_bmi2_probe_key(xa_rt_ffi_bmi2_x64_ir(), 0, nil, 0),
-    E6 = case (Bkey =:= "ALIEN_NO_BMI2=") of
-        true -> E5;
-        false -> al_cons(("rt_ffi_bmi2_probe env key is not ALIEN_NO_BMI2=: " ++ al_str(Bkey)), E5)
-    end,
-    case (E6 =:= nil orelse E6 =:= []) of
-        true -> [true, "xa-air-rt-m4b-selftest", xa_list_len(xa_air_mod_funcs(MX64))];
-        false -> [nil, "xa-air-rt-m4b-selftest", lists:reverse(E6)]
-    end.
-
-%% JIT-exported names (in order) that `xa-air-rt-jit-raw-leak-p` flags; nil when `rt_jit_symtab` is clean.
-xa_air_rt_jit_raw_leaks(Xs, Acc) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            S = al_car(Xs),
-            xa_air_rt_jit_raw_leaks(
-                al_cdr(Xs),
-                case al_truthy(xa_air_rt_jit_raw_leak_p(S)) of
-                    true -> al_cons(S, Acc);
-                    false -> Acc
-                end
-            )
-    end.
-
-%% Whether JIT-exported name `s` reaches raw-memory, --lib or PAL code: a skip-listed name, any name containing the
-%% `_ffi_`, `_pal_` or `_lib_` marker (escaped namespaces such as `rt_fbip_ffi_*` or `rt_clo_pal_*` carry them too), or
-%% any raw-pointer FD routine or closure `rt_{b,clo}_sys_fd_*_ptr` (the Phase 23 opus_r16 jit_symtab scan's pattern).
-xa_air_rt_jit_raw_leak_p(S) ->
-    case xa_air_rt_jit_skip_key_p(S) of
-        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-        _ ->
-            (is_list(S) andalso
-                ((string_find(S, "_ffi_", 0) >= 0) orelse
-                    (string_find(S, "_pal_", 0) >= 0) orelse
-                    (string_find(S, "_lib_", 0) >= 0) orelse
-                    (((string_find(S, "rt_b_sys_fd_", 0) =:= 0) orelse (string_find(S, "rt_clo_sys_fd_", 0) =:= 0)) andalso
-                        (al_len(S) >= 4) andalso
-                        (al_sub(S, al_wrap((al_len(S) - 4)), al_len(S)) =:= "_ptr"))))
-    end.
-
-%% Asserts that every GC/allocator routine carries noguard and never declares a GC-traced val SSA slot.
-xa_air_rt_check_gc_nogc_slots(Fns, Names, Errs) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Errs;
-        false ->
-            Nm = al_car(Names),
-            Fn = xa_air_rt_find_fn(Fns, Nm),
-            case (Fn =:= nil orelse Fn =:= []) of
-                true -> xa_air_rt_check_gc_nogc_slots(Fns, al_cdr(Names), al_cons(("missing GC fn: " ++ Nm), Errs));
-                false ->
-                    HasVal = xa_air_rt_valtbl_has_val_p(xa_air_fn_valord(Fn), xa_air_fn_valtbl(Fn)),
-                    HasNg = xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "noguard"),
-                    E1 = case al_truthy(HasVal) of
-                        true -> al_cons(("GC fn uses val type (N>0): " ++ Nm), Errs);
-                        false -> Errs
-                    end,
-                    E2 = case al_truthy(HasNg) of
-                        true -> E1;
-                        false -> al_cons(("GC fn missing noguard: " ++ Nm), E1)
-                    end,
-                    xa_air_rt_check_gc_nogc_slots(Fns, al_cdr(Names), E2)
-            end
-    end.
-
 %% Finds a lowered AIR function by exact string name in a module's function list.
 xa_air_rt_find_fn(Fns, Nm) ->
     case (Fns =:= nil orelse Fns =:= []) of
@@ -2041,458 +1720,6 @@ xa_air_rt_find_fn(Fns, Nm) ->
             true -> al_car(Fns);
             false -> xa_air_rt_find_fn(al_cdr(Fns), Nm)
         end
-    end.
-
-%% Checks whether a lowered function's SSA value table contains any GC-traced "val"-typed slot.
-xa_air_rt_valtbl_has_val_p(Vord, Valtbl) ->
-    case (Vord =:= nil orelse Vord =:= []) of
-        true -> nil;
-        false ->
-            E = xa_sb_get(al_car(Vord), Valtbl),
-            Ty = case (E =:= nil orelse E =:= []) of
-                true -> nil;
-                false -> al_nth(1, al_cdr(E))
-            end,
-            case (is_list(Ty) andalso (Ty =:= "val")) of
-                true -> true;
-                false -> xa_air_rt_valtbl_has_val_p(al_cdr(Vord), Valtbl)
-            end
-    end.
-
-%% Checks whether any instruction in a block issues a direct call to a named target routine.
-xa_air_rt_insts_call_p(Insts, I, N, Target) ->
-    case (I >= N) of
-        true -> nil;
-        false ->
-            Ins = xa_air_v_inst_at(Insts, I),
-            Op = xa_air_inst_op(Ins),
-            Args = xa_air_inst_args(Ins),
-            case ((Op =:= "call") andalso
-                (is_list(Args) andalso Args =/= []) andalso
-                (al_car(Args) =:= ['imm-sym', Target])) of
-                true -> true;
-                false -> xa_air_rt_insts_call_p(Insts, al_wrap((I + 1)), N, Target)
-            end
-    end.
-
-%% Checks whether any block in a function calls or tailcalls a named target routine.
-xa_air_rt_blks_call_p(Blocks, B, Nb, Target) ->
-    case (B >= Nb) of
-        true -> nil;
-        false ->
-            Blk = xa_air_v_blk_at(Blocks, B),
-            Insts = xa_air_blk_insts(Blk),
-            Tm = xa_air_blk_term(Blk),
-            Targs = case (Tm =:= nil orelse Tm =:= []) of
-                true -> nil;
-                false -> xa_air_term_args(Tm)
-            end,
-            case (al_truthy(xa_air_rt_insts_call_p(Insts, 0, xa_air_v_ninsts(Insts), Target)) orelse
-                ((not (Tm =:= nil orelse Tm =:= [])) andalso
-                    (xa_air_term_op(Tm) =:= "tailcall") andalso
-                    (is_list(Targs) andalso Targs =/= []) andalso
-                    (al_car(Targs) =:= ['imm-sym', Target]))) of
-                true -> true;
-                false -> xa_air_rt_blks_call_p(Blocks, al_wrap((B + 1)), Nb, Target)
-            end
-    end.
-
-%% Reports whether a lowered AIR function directly calls or tailcalls a given target symbol.
-xa_air_rt_fn_calls_p(Fn, Target) ->
-    Blocks = xa_air_fn_blocks(Fn),
-    xa_air_rt_blks_call_p(Blocks, 0, xa_air_v_nblks(Blocks), Target).
-
-%% Returns the first non-void return operand found across a function's basic blocks.
-xa_air_rt_blks_ret_op(Blocks, B, Nb) ->
-    case (B >= Nb) of
-        true -> nil;
-        false ->
-            Blk = xa_air_v_blk_at(Blocks, B),
-            Tm = xa_air_blk_term(Blk),
-            Targs = case (Tm =:= nil orelse Tm =:= []) of
-                true -> nil;
-                false -> xa_air_term_args(Tm)
-            end,
-            case ((not (Tm =:= nil orelse Tm =:= [])) andalso
-                (xa_air_term_op(Tm) =:= "ret") andalso
-                (is_list(Targs) andalso Targs =/= [])) of
-                true -> al_car(Targs);
-                false -> xa_air_rt_blks_ret_op(Blocks, al_wrap((B + 1)), Nb)
-            end
-    end.
-
-%% Extracts the return operand of a single-return test function for selftest assertions.
-xa_air_rt_fn_ret_op(Fn) ->
-    Blocks = xa_air_fn_blocks(Fn),
-    xa_air_rt_blks_ret_op(Blocks, 0, xa_air_v_nblks(Blocks)).
-
-%% Selftest probe: lowers a one-routine module returning (arch-id) for the named target descriptor and reports
-%% whether it folded to the constant want (1 for AArch64 targets, 0 for x86-64).
-xa_air_rt_selftest_arch_td_p(Tname, Want) ->
-    M = xa_air_rt_lower_mod_groups(
-        "m4b_arch_td",
-        xa_tgt_lookup(Tname),
-        nil,
-        [[[routine, "f_arch_td", nil, '->', [i64], [ret, ['arch-id']]]]]
-    ),
-    F = xa_air_rt_find_fn(xa_air_mod_funcs(M), "f_arch_td"),
-    ((not (F =:= nil orelse F =:= [])) andalso (xa_air_rt_fn_ret_op(F) =:= ['imm-i', Want])).
-
-%% Selftest group: verifies both core modules, their x86-64 print/parse roundtrip, the noguard GC slot
-%% invariant and the function-label map entries; returns the reversed error list.
-% local
-xa_air_rt_selftest_core_checks(MX64, MA64) ->
-    Vx64 = xa_air_verify_mod_opts(MX64, true),
-    Va64 = xa_air_verify_mod_opts(MA64, true),
-    E0 = case al_truthy(al_car(Vx64)) of
-        true -> nil;
-        false -> [("x64 verify failed: " ++ al_str(al_nth(1, Vx64)))]
-    end,
-    E1 = case al_truthy(al_car(Va64)) of
-        true -> E0;
-        false -> al_cons(("a64 verify failed: " ++ al_str(al_nth(1, Va64))), E0)
-    end,
-    Px64 = xa_air_parse_str(xa_air_print_mod(MX64)),
-    E2 = case al_truthy(al_car(Px64)) of
-        true -> E1;
-        false -> al_cons(("x64 print/parse failed: " ++ al_str(al_cdr(Px64))), E1)
-    end,
-    E3 = xa_air_rt_check_gc_nogc_slots(
-        xa_air_mod_funcs(MX64),
-        [
-            "rt_alloc",
-            "rt_alloc_slow",
-            "rt_gc_copy",
-            "rt_gc_scan_range",
-            "rt_gc_scan_obj",
-            "rt_gc_sweep_syms",
-            "rt_gc_run",
-            "rt_gc_grow_for"
-        ],
-        E2
-    ),
-    Lmap = xa_air_rt_core_fn_lbl_map(),
-    E4 = case ((al_cdr(xa_sb_get("rt_b_cons", Lmap)) =:= ["rt_b_cons", nil, 2]) andalso
-        (al_cdr(xa_sb_get("rt_b_vec", Lmap)) =:= ["rt_b_vec", nil, -1]) andalso
-        (al_cdr(xa_sb_get("rt_b_not", Lmap)) =:= ["rt_b_not", nil, 1]) andalso
-        (al_cdr(xa_sb_get("rt_intern_buf", Lmap)) =:= ["rt_intern_buf", nil, 2]) andalso
-        (al_cdr(xa_sb_get("rt_err_type", Lmap)) =:= ["rt_err_type", nil, 0])) of
-        true -> E3;
-        false -> al_cons("fn-lbl-map check failed", E3)
-    end,
-    E4.
-
-%% Selftest group: lowers target-specific impl with break, continue and shadowing for AArch64 and verifies it.
-% local
-xa_air_rt_selftest_impl_check(E4) ->
-    Tmod = xa_air_rt_lower_mod(
-        "t_impl",
-        [
-            [
-                routine,
-                "f_impl",
-                [[n, i64]],
-                '->',
-                [i64],
-                [attrs, noguard],
-                [
-                    'let',
-                    [[sum, i64, 0], [i, i64, 0]],
-                    [
-                        while,
-                        ['<', i, n],
-                        ['set!', i, ['+', i, 1]],
-                        ['let', [[i, i64, 99]], ['set!', i, ['+', i, 1]]],
-                        ['if', ['==', i, 2], [continue]],
-                        ['if', ['>', i, 5], [break]],
-                        [
-                            impl,
-                            ['x86-64', ['set!', sum, ['+', sum, i]]],
-                            [aarch64, ['set!', sum, ['+', sum, ['*', i, 2]]]],
-                            [portable, ['set!', sum, ['+', sum, i]]]
-                        ]
-                    ],
-                    [ret, sum]
-                ]
-            ]
-        ],
-        "aarch64"
-    ),
-    Vt = xa_air_verify_mod_opts(Tmod, true),
-    E5 = case al_truthy(al_car(Vt)) of
-        true -> E4;
-        false -> al_cons(("t_impl verify failed: " ++ al_str(al_nth(1, Vt))), E4)
-    end,
-    E5.
-
-%% Selftest group: the rt_gc_grow_for gc_entry and equal-branch set! regressions.
-% local
-xa_air_rt_selftest_grow_eqset(MX64, MA64, E5) ->
-    GrowX64 = xa_air_rt_find_fn(xa_air_mod_funcs(MX64), "rt_gc_grow_for"),
-    GrowA64 = xa_air_rt_find_fn(xa_air_mod_funcs(MA64), "rt_gc_grow_for"),
-    E6 = case ((not (GrowX64 =:= nil orelse GrowX64 =:= [])) andalso
-        (not (GrowA64 =:= nil orelse GrowA64 =:= [])) andalso
-        al_truthy(xa_air_rt_fn_calls_p(GrowX64, "rt_gc_entry")) andalso
-        (not al_truthy(xa_air_rt_fn_calls_p(GrowX64, "rt_gc_run"))) andalso
-        al_truthy(xa_air_rt_fn_calls_p(GrowA64, "rt_gc_entry")) andalso
-        (not al_truthy(xa_air_rt_fn_calls_p(GrowA64, "rt_gc_run")))) of
-        true -> E5;
-        false -> al_cons("rt_gc_grow_for gc_entry check failed", E5)
-    end,
-    EqsetMod = xa_air_rt_lower_mod(
-        "t_eq_set",
-        [
-            [
-                routine,
-                "f_eq_set",
-                [[c, i64], [y, i64]],
-                '->',
-                [i64],
-                ['let', [[x, i64, 10]], ['if', ['!=', c, 0], ['set!', x, y], ['set!', x, y]], [ret, x]]
-            ]
-        ],
-        "x86-64"
-    ),
-    Veq = xa_air_verify_mod_opts(EqsetMod, true),
-    EqsetFn = xa_air_rt_find_fn(xa_air_mod_funcs(EqsetMod), "f_eq_set"),
-    E7 = case (al_truthy(al_car(Veq)) andalso
-        (not (EqsetFn =:= nil orelse EqsetFn =:= [])) andalso
-        (xa_air_rt_fn_ret_op(EqsetFn) =:= [var, "y"])) of
-        true -> E6;
-        false -> al_cons("t_eq_set check failed", E6)
-    end,
-    E7.
-
-%% Selftest fixture: the M4b Alien-S v2 frontend data form and routines (memory, float, bit, atomic and
-%% closure ops) lowered for both targets by xa-air-rt-selftest-m4b-checks.
-% local
-xa_air_rt_selftest_m4b_forms() ->
-    [
-        [data, "d_m4b", "string", "m4b"],
-        [routine, "f_arch", nil, '->', [i64], [ret, 999]],
-        [
-            routine,
-            "f_mem_jit",
-            nil,
-            '->',
-            [i64],
-            ['let', [[p, ptr, [alloca, 64]]], ['icache-flush', ['ptr->i64', p], 64], [ret, ['ptr->i64', p]]]
-        ],
-        [
-            routine,
-            "f_float",
-            [[x, i64], [a, f64], [b, f64]],
-            '->',
-            [i64],
-            [
-                'let*',
-                [
-                    [c, f64, [fadd, [fsub, [fmul, a, b], [fdiv, a, [f, 2.0]]], [fsqrt, [f, 9.0]]]],
-                    [cf, f64, [fma, a, b, c]],
-                    [d, f64, [fadd, cf, ['i64->f64', x]]],
-                    [f32a, f32, ['f64->f32', a]],
-                    [f32b, f32, ['f64->f32', b]],
-                    [
-                        f32c,
-                        f32,
-                        [
-                            'f32-fma',
-                            f32a,
-                            f32b,
-                            ['f32-add', ['f32-sub', f32a, f32b], ['f32-mul', f32a, ['f32-div', f32b, ['f64->f32', [f, 2.0]]]]]
-                        ]
-                    ],
-                    [d2, f64, [fadd, d, ['f32->f64', f32c]]],
-                    [
-                        ok,
-                        b1,
-                        [
-                            'and',
-                            ['f==', d2, d2],
-                            ['f!=', d2, [f, 0.0]],
-                            ['f<', [f, 1.0], [f, 2.0]],
-                            ['f<=', [f, 1.0], [f, 1.0]],
-                            ['f>', [f, 2.0], [f, 1.0]],
-                            ['f>=', [f, 2.0], [f, 2.0]],
-                            ['f-ord', d2, d2]
-                        ]
-                    ],
-                    [b64, i64, ['f64->bits', ['bits->f64', ['f64->bits', d2]]]],
-                    [b32, i32, ['f32->bits', ['bits->f32', ['f32->bits', f32c]]]]
-                ],
-                [ret, ['+', ['f64->i64', d2], b64, [zext, i64, b32], ['if', ok, 1, 0]]]
-            ]
-        ],
-        [
-            routine,
-            "f_bits",
-            [[x, i64], [y, i64]],
-            '->',
-            [i64],
-            [
-                'let*',
-                [
-                    [p, i64, [popcnt, x]],
-                    [l, i64, [clz, x]],
-                    [tz, i64, [ctz, x]],
-                    [sw, i32, [bswap32, [trunc, i32, x]]],
-                    [r1, i64, [rotr32, x, 7]],
-                    [r2, i32, [rotr32, sw, 5]],
-                    [mh, i64, [mulh, x, y]],
-                    [umh, i64, [umulh, x, y]],
-                    [cy, i64, [cycles]]
-                ],
-                [ret, ['+', p, l, tz, [zext, i64, sw], r1, [zext, i64, r2], mh, umh, cy]]
-            ]
-        ],
-        [
-            routine,
-            "f_atomics",
-            [[x, i64], [y, i64]],
-            '->',
-            [i64],
-            [
-                'let',
-                [[p, ptr, [alloca, 64]], [acc, i64, 0], [i, i64, 0]],
-                ['store-rel', i64, p, 0, 10],
-                [
-                    'let',
-                    [
-                        [la, i64, ['load-acq', i64, p, 0]],
-                        [lv, i64, ['load-vol', i64, p, 0]],
-                        [xa, i64, [xadd, i64, p, 0, 5]],
-                        [xx, i64, [xchg, i64, p, 0, 20]]
-                    ],
-                    [fence],
-                    ['spin-hint'],
-                    [
-                        while,
-                        ['<', i, 2],
-                        ['set!', i, ['+', i, 1]],
-                        [
-                            'let-mv',
-                            [[s, i64], [ov1, b1]],
-                            ['add-ovf', x, y],
-                            [
-                                'let-mv',
-                                [[d, i64], [ov2, b1]],
-                                ['sub-ovf', s, y],
-                                [
-                                    'let-mv',
-                                    [[m, i64], [ov3, b1]],
-                                    ['mul-ovf', d, y],
-                                    [
-                                        'let-mv',
-                                        [[old, i64], [ok, b1]],
-                                        [cas, i64, p, 0, 20, 30],
-                                        ['set!', acc, ['+', acc, m, old, ['if', ['and', ov1, ov2, ov3, ok], 1, 0]]]
-                                    ]
-                                ]
-                            ]
-                        ]
-                    ],
-                    [ret, ['+', acc, la, lv, xa, xx]]
-                ]
-            ]
-        ],
-        [
-            routine,
-            "f_clo",
-            [[c, val], [a, val]],
-            '->',
-            [val],
-            ['let*', [[self, val, ['clo-self']], [r, val, ['call-clo', c, self, a]]], ['tailcall-clo', c, r]]
-        ]
-    ].
-
-%% Selftest group: lowers the M4b fixture merged with an override group on both targets and checks
-%% verification, routine merging and (arch-id) folding.
-% local
-xa_air_rt_selftest_m4b_checks(E7) ->
-    M4bFormsA = xa_air_rt_selftest_m4b_forms(),
-    M4bData = [al_car(M4bFormsA)],
-    M4bR1 = al_cdr(M4bFormsA),
-    M4bR2 = [
-        [routine, "f_arch", nil, '->', [i64], [ret, ['arch-id']]],
-        [routine, "f_merged_new", nil, '->', [i64], [ret, 77]]
-    ],
-    M4bX64 = xa_air_rt_lower_mod_groups("m4b_test", "x86-64", M4bData, [M4bR1, M4bR2]),
-    M4bA64 = xa_air_rt_lower_mod_groups("m4b_test", "aarch64", M4bData, [M4bR1, M4bR2]),
-    Vm4bX64 = xa_air_verify_mod_opts(M4bX64, true),
-    Vm4bA64 = xa_air_verify_mod_opts(M4bA64, true),
-    E8 = case al_truthy(al_car(Vm4bX64)) of
-        true -> E7;
-        false -> al_cons(("m4b x64 verify failed: " ++ al_str(al_nth(1, Vm4bX64))), E7)
-    end,
-    E9 = case al_truthy(al_car(Vm4bA64)) of
-        true -> E8;
-        false -> al_cons(("m4b a64 verify failed: " ++ al_str(al_nth(1, Vm4bA64))), E8)
-    end,
-    ArchX64 = xa_air_rt_find_fn(xa_air_mod_funcs(M4bX64), "f_arch"),
-    ArchA64 = xa_air_rt_find_fn(xa_air_mod_funcs(M4bA64), "f_arch"),
-    NewX64 = xa_air_rt_find_fn(xa_air_mod_funcs(M4bX64), "f_merged_new"),
-    E10 = case ((xa_list_len(xa_air_mod_funcs(M4bX64)) =:= 7) andalso
-        (not (ArchX64 =:= nil orelse ArchX64 =:= [])) andalso
-        (not (ArchA64 =:= nil orelse ArchA64 =:= [])) andalso
-        (not (NewX64 =:= nil orelse NewX64 =:= [])) andalso
-        (xa_air_rt_fn_ret_op(ArchX64) =:= ['imm-i', 0]) andalso
-        (xa_air_rt_fn_ret_op(ArchA64) =:= ['imm-i', 1]) andalso
-        (xa_air_rt_fn_ret_op(NewX64) =:= ['imm-i', 77])) of
-        true -> E9;
-        false -> al_cons("m4b merge/arch-id check failed", E9)
-    end,
-    E10.
-
-%% Selftest group: the non-b1 select regression, indexed routine-merge order and target-descriptor (arch-id).
-% local
-xa_air_rt_selftest_misc_checks(E10) ->
-    BadSelMod = xa_air_rt_lower_mod(
-        "t_bad_sel",
-        [[routine, "f_bad_sel", [[x, i64]], '->', [i64], [ret, [select, x, 1, 0]]]],
-        "x86-64"
-    ),
-    VbadSel = xa_air_verify_mod_opts(BadSelMod, true),
-    E11 = case al_null(al_car(VbadSel)) of
-        true -> E10;
-        false -> al_cons("non-b1 (select x 1 0) unexpectedly passed verification", E10)
-    end,
-    Merged = xa_air_rt_merge_routine_groups(
-        [
-            nil,
-            [[routine, "b", 1], [routine, a, 2], "b", nil, [routine, "b", 3]],
-            [[routine, "c", 4], [routine, b, 5], [extra, form], [routine, "c", 6]]
-        ],
-        nil
-    ),
-    E12 = case (Merged =:= [[routine, b, 5], [routine, a, 2], "b", nil, [routine, "c", 6], [extra, form]]) of
-        true -> E11;
-        false -> al_cons("indexed runtime merge changed declaration order or override semantics", E11)
-    end,
-    E13 = case (al_truthy(xa_air_rt_selftest_arch_td_p("aarch64-apple-darwin", 1)) andalso
-        al_truthy(xa_air_rt_selftest_arch_td_p("aarch64-apple-ios", 1)) andalso
-        al_truthy(xa_air_rt_selftest_arch_td_p("aarch64-linux-android", 1)) andalso
-        al_truthy(xa_air_rt_selftest_arch_td_p("aarch64-linux", 1)) andalso
-        al_truthy(xa_air_rt_selftest_arch_td_p("x86-64-linux-android", 0)) andalso
-        al_truthy(xa_air_rt_selftest_arch_td_p("x86-64-linux", 0))) of
-        true -> E12;
-        false -> al_cons("(arch-id) ignored the ISA of a target descriptor", E12)
-    end,
-    E13.
-
-%% Self-test suite verifying M4a core and M4b Alien-S v2 lowering, print/parse roundtrip, noguard GC invariants, and regressions.
-xa_air_rt_selftest() ->
-    MX64 = xa_air_rt_core_mod("x86-64"),
-    MA64 = xa_air_rt_core_mod("aarch64"),
-    E13 = begin
-        _Th1 = xa_air_rt_selftest_core_checks(MX64, MA64),
-        _Th2 = xa_air_rt_selftest_impl_check(_Th1),
-        _Th3 = xa_air_rt_selftest_grow_eqset(MX64, MA64, _Th2),
-        _Th4 = xa_air_rt_selftest_m4b_checks(_Th3),
-        xa_air_rt_selftest_misc_checks(_Th4)
-    end,
-    case (E13 =:= nil orelse E13 =:= []) of
-        true -> [true, "xa-air-rt-selftest", xa_list_len(xa_air_mod_funcs(MX64))];
-        false -> [nil, "xa-air-rt-selftest", lists:reverse(E13)]
     end.
 
 %% Index each named routine once: keep its first position and last definition, and retain unnamed forms in place.
@@ -2532,10 +1759,6 @@ xa_air_rt_emit_routine_groups(Order, ByName, Acc) ->
 xa_air_rt_merge_routine_groups_indexed(Groups) ->
     Indexed = xa_air_rt_index_routine_groups(Groups, nil, #{}, nil),
     xa_air_rt_emit_routine_groups(al_cdr(Indexed), al_car(Indexed), nil).
-
-%% Pre-shake raw merged runtime routines for backends that need all portable data records.
-xa_air_rt_shaken_raw_from_refs(Target, URefs, ExtraRoots) ->
-    xa_air_rt_shaken_raw_from_refs_opts(Target, URefs, ExtraRoots, nil, nil).
 
 %% Compute raw runtime reachability, also recording references to non-routine labels for static-data liveness.
 xa_air_rt_raw_worklist_indexed(Wl, Visited, AliasM, BodyM, Target, BcloTbl, Index) ->
@@ -2730,9 +1953,6 @@ al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
 
-al_wrap(X) when is_integer(X) ->
-    ((X + (1 bsl 60)) band ((1 bsl 61) - 1)) - (1 bsl 60).
-
 al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
 al_put({al_vec, L}, I, V) ->
     Len = length(L),
@@ -2764,12 +1984,6 @@ al_car(_) -> nil.
 
 al_cdr([_ | T]) -> T;
 al_cdr(_) -> nil.
-
-al_str(X) when is_integer(X) -> integer_to_list(X);
-al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
-al_str(X) when is_atom(X) -> atom_to_list(X);
-al_str(X) when is_list(X) -> X;
-al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
 
 al_pairp([_ | _]) -> true;
 al_pairp(_) -> false.

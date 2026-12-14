@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 197 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 195 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3020,31 +3020,6 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
   }
 }
 
-/// Validates generic type parameters on `struct`/`data` headers, rejecting non-symbols, `!`, `/`, builtins, and dups.
-[[nodiscard]] AlVal xa_parse_tparams_loop(auto ps, auto nstr, auto seen, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else {
-    const auto p = al_head(ps);
-    if (al_is_null(al_is_sym(p))) {
-      throw std::runtime_error(al_str(al_cat("Type error: invalid type parameter ", al_cat(al_str(p), al_cat(" in ", nstr)))));
-    } else {
-      const auto raw = al_str(p);
-      const auto low = al_string_downcase(raw);
-      if (al_equal(al_len(raw), int64_t{0}) ||
-        al_equal(al_at_c<0>(raw), int64_t{33}) ||
-        (al_string_find(raw, "/", int64_t{0}) >= int64_t{0}) ||
-        al_truthy(xa_prim_type_name_p(low))) {
-        throw std::runtime_error(al_str(al_cat("Type error: invalid type parameter ", al_cat(raw, al_cat(" in ", nstr)))));
-      } else if (!(al_is_null(xa_sb_has_p(low, seen)))) {
-        throw std::runtime_error(al_str(al_cat("Type error: duplicate type parameter ", al_cat(low, al_cat(" in ", nstr)))));
-      } else {
-        return xa_parse_tparams_loop(al_tail(ps), nstr, xa_avl_put(low, true, seen), al_cons(low, acc));
-      }
-    }
-  }
-}
-
 /// Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
 /// parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
 /// builtin type names, concrete capabilities such as `!io` as binders, and duplicates in either namespace.
@@ -3097,17 +3072,6 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         );
       }
     }
-  }
-}
-
-/// Keeps only the generic type parameters of an ordered header parameter list.
-[[nodiscard]] AlVal xa_hdr_tparams_only(auto ps, auto acc) {
-  if (al_is_null(ps)) {
-    return al_reverse(acc);
-  } else if (al_equal(al_at_c<0>(al_head(ps)), int64_t{33})) {
-    return xa_hdr_tparams_only(al_tail(ps), acc);
-  } else {
-    return xa_hdr_tparams_only(al_tail(ps), al_cons(al_head(ps), acc));
   }
 }
 

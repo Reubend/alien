@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 60 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 58 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -268,10 +268,6 @@ def xa_be_x64_emit_prologue_opts(fn_lbl, aliases, noguard_p, fr, st):
         __th_1 = (xa_be_x64_emit([12, 4, raw_sub], st2) if (raw_sub > 0) else st2)
         __th_2 = xa_be_x64_save_raw_roots(sraw, __th_1)
         return xa_be_x64_emit_prof_entry(fr, __th_2)
-
-# Emit the standard guarded prologue with no extra entry aliases.
-def xa_be_x64_emit_prologue(fn_lbl, fr, st):
-    return xa_be_x64_emit_prologue_opts(fn_lbl, None, None, fr, st)
 
 # Restore callee-saved roots and tear down the rbp/rsp stack frame (no-op for frameless leaves).
 def xa_be_x64_emit_epilogue(fr, st):
@@ -944,10 +940,6 @@ def xa_be_x64_emit_cmp_flags_cc(cc0, forbid, op_a0, op_b0, loc_map, vmap, fr, da
                     )(xa_be_x64_emit([3, 5, tmp0, t0], __th_1))
             )(st)
         )
-
-# Emit an integer comparison into RFLAGS discarding any `test r, r` condition-code remapping.
-def xa_be_x64_emit_cmp_flags(forbid, op_a, op_b, loc_map, vmap, fr, data_map, st):
-    return tail(xa_be_x64_emit_cmp_flags_cc(None, forbid, op_a, op_b, loc_map, vmap, fr, data_map, st))
 
 # Emit integer comparison -> 0/1 in d-xloc
 def xa_be_x64_emit_cmp_b1(cc, d_xloc, op_a, op_b, loc_map, vmap, fr, data_map, st):

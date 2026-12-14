@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 58 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -276,11 +276,6 @@ pub fn xa_be_x64_emit_prologue_opts(fn_lbl: Val, aliases: Val, noguard_p: Val, f
         let __th_2 = xa_be_x64_save_raw_roots(sraw, __th_1);
         xa_be_x64_emit_prof_entry(fr, __th_2)
     }
-}
-
-/// Emit the standard guarded prologue with no extra entry aliases.
-pub fn xa_be_x64_emit_prologue(fn_lbl: Val, fr: Val, st: Val) -> Val {
-    xa_be_x64_emit_prologue_opts(fn_lbl, None, None, fr, st)
 }
 
 /// Restore callee-saved roots and tear down the rbp/rsp stack frame (no-op for frameless leaves).
@@ -966,11 +961,6 @@ pub fn xa_be_x64_emit_cmp_flags_cc(cc0: Val, forbid: Val, op_a0: Val, op_b0: Val
             }
         )
     }
-}
-
-/// Emit an integer comparison into RFLAGS discarding any `test r, r` condition-code remapping.
-pub fn xa_be_x64_emit_cmp_flags(forbid: Val, op_a: Val, op_b: Val, loc_map: Val, vmap: Val, fr: Val, data_map: Val, st: Val) -> Val {
-    tail(xa_be_x64_emit_cmp_flags_cc(None, forbid, op_a, op_b, loc_map, vmap, fr, data_map, st))
 }
 
 /// Emit integer comparison -> 0/1 in d-xloc

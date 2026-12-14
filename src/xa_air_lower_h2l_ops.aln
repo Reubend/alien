@@ -1843,10 +1843,6 @@
          (st6 (xa-air-h2l-open-blk jblk (list (list f_res "f64" nil)) nil st5)))
     (xa-air-h2l-st-set-f64map st6 (xa-sb-put dst f_res (xa-air-h2l-st-f64map st6)))))
 
-;; Legacy wrapper for `xa-air-h2l-emit-f64-dyn-unboxed-ex` using general `rt_b_f64`.
-(def xa-air-h2l-emit-f64-dyn-unboxed (num-op dst st)
-  (xa-air-h2l-emit-f64-dyn-unboxed-ex num-op dst nil st))
-
 ;; True when `call.rt` target `rtn` always produces an integer or f64 value (never a string), so `(f64 x)` can use
 ;; `rt_b_f64_i64` / `rt_f64_from_i64_u` without pulling `rt_f64_parse_str` into the binary.
 (def- xa-air-h2l-rt-num-ret-p (rtn)
@@ -2992,4 +2988,3 @@
       (xa-air-mk-inst dsts (xa-air-inst-op ins) args (xa-air-inst-facts ins) (xa-air-inst-src ins)
         (cons (list "fxuse" t) (xa-air-inst-attrs ins)))
       ins)))
-

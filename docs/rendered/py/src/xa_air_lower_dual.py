@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 253 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 245 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1850,10 +1850,6 @@ def xa_air_int_ret_entries_ex(reps, target, raw_mv_p, fret_cap, gidx, fidx, acc)
         else:
             return xa_air_int_ret_entries_ex(tail(reps), target, raw_mv_p, fret_cap, al_wrap((gidx + 1)), fidx, cons([sym("mv-root"), al_wrap((gidx - xa_list_len(trets)))], acc))
 
-# Legacy wrapper for xa-air-int-ret-entries-ex.
-def xa_air_int_ret_entries(reps, target, gidx, fidx, acc):
-    return xa_air_int_ret_entries_ex(reps, target, None, xa_air_int_fp_arg_count(target), gidx, fidx, acc)
-
 # Layout `(args-vec rets-vec (n-fp-reg m-tier2 n-fp-ret))` of a signature under convention `conv` (`legacy`,
 # `raw-f64-v2`, `raw-mv`, or a list of conventions). SIMD params or Win64 keep legacy argument layout.
 def xa_air_int_arg_layout(target, conv, preps, rreps):
@@ -1882,10 +1878,6 @@ def xa_air_int_arg_layout(target, conv, preps, rreps):
 # Argument entry of position `pos` in layout `lay`.
 def xa_air_int_arg_slot(lay, pos):
     return al_vec_ref(nth(0, lay), pos)
-
-# Result entry of position `pos` in layout `lay`.
-def xa_air_int_ret_slot(lay, pos):
-    return al_vec_ref(nth(1, lay), pos)
 
 # Number of Tier-2 outgoing/incoming stack slots in layout `lay` (0 when nil or legacy).
 def xa_air_int_tier2_count(lay):
@@ -2127,22 +2119,6 @@ def xa_air_dual_abi_desc_records(fns, target, acc):
                 cons(sym("dropped-guards"), dropped)
             ]
             return xa_air_dual_abi_desc_records(tail(fns), target, cons(rec, acc))
-
-# Extract the serialized `abi-desc` payload string from an XAO1 text object (XAO7 stays unmodified until W13-Z), or nil.
-def xa_air_dual_abi_desc_extract(xao7_p, obj):
-    if ((not stringp(obj)) or al_truthy(xao7_p)):
-        return None
-    else:
-        p = string_find(obj, "\n;; ABI-DESC ", 0)
-        if ((p is None) or (p < 0)):
-            return None
-        else:
-            s = al_wrap((p + 13))
-            e = string_find(obj, "\n", s)
-            if ((e is None) or (e < 0)):
-                return al_sub(obj, s, al_len(obj))
-            else:
-                return al_sub(obj, s, e)
 
 # XAO object `obj` (XAO1 text or XAO7 bytes per `xao7-p`) of module `cmod` extended with one `(abi-desc ...)` record per
 # finalized, verified `"closed-world"` worker of AIR-L module `lmod`; XAO7 is left unmodified until W13-Z adds the named
@@ -3145,95 +3121,6 @@ def xa_air_w13b_promote_mod(funcs, data_kinds):
             abi_m = xa_air_w13b_build_abi_map(funcs, v2m, rmvm, {})
             return xa_air_w13b_rw_fns(funcs, v2m, rmvm, abi_m, None)
 
-# Audit one runtime AIR function `fn` for B3 cold-sink eligibility from its actual AIR-L body:
-# (1) returns `()` (noreturn error routine), (2) never stores any parameter (or alias) into heap memory via
-# `l.store` / `l.store.wb`, (3) never returns a parameter via `ret`.
-def xa_air_w13b_audit_sink_fn(fn):
-    if (not (pairp(fn) and al_eq(head(fn), sym("air-fn")) and (xa_air_fn_rets(fn) is None))):
-        return None
-    else:
-        pnames = xa_air_w13b_param_name_set(xa_air_fn_params(fn), {})
-        blks = xa_air_fn_blocks(fn)
-        return xa_air_w13b_audit_sink_blks(blks, 0, al_len(blks), pnames)
-
-# Collect parameter names of `params` into a map.
-def xa_air_w13b_param_name_set(params, acc):
-    if (params is None):
-        return acc
-    else:
-        return xa_air_w13b_param_name_set(tail(params), map_put(acc, str(xa_air_v_param_name(head(params))), True))
-
-# Check all blocks of a candidate B3 sink AIR function: no heap store of a param/alias, no non-empty `ret`.
-def xa_air_w13b_audit_sink_blks(blks, b, nb, pset):
-    if (b >= nb):
-        return True
-    else:
-        blk = al_vec_ref(blks, b)
-        insts = xa_air_blk_insts(blk)
-        tm = xa_air_blk_term(blk)
-        top = str(xa_air_term_op(tm))
-        if (al_equal(top, "ret") and pairp(xa_air_term_args(tm))):
-            return None
-        elif (not al_truthy(xa_air_w13b_audit_sink_insts(insts, 0, al_len(insts), pset))):
-            return None
-        else:
-            return xa_air_w13b_audit_sink_blks(blks, al_wrap((b + 1)), nb, pset)
-
-# Check one block's instructions for heap stores of any variable in `pset` (propagating aliases).
-def xa_air_w13b_audit_sink_insts(insts, i, n, pset):
-    if (i >= n):
-        return True
-    else:
-        ins = al_vec_ref(insts, i)
-        op = str(xa_air_inst_op(ins))
-        args = xa_air_inst_args(ins)
-        dsts = xa_air_inst_dsts(ins)
-        is_store = (al_equal(op, "l.store") or al_equal(op, "l.store.wb"))
-        val_op = (
-            nth(al_wrap((xa_list_len(args) - 1)), args)
-            if (al_truthy(is_store) and pairp(args) and pairp(tail(args)) and pairp(tail(tail(args))))
-            else None
-        )
-        bad_store = (
-            al_bool((not (val_op is None))) and
-            (
-                al_eq(xa_air_v_op_tag(val_op), sym("var")) and
-                al_bool((str(xa_air_v_op_arg1(val_op)) in pset))
-            )
-        )
-        is_alias = (
-            (al_equal(op, "l.bitcast") or (al_equal(op, "l.val.bits") or al_equal(op, "h.refine"))) and
-            (
-                pairp(args) and
-                (
-                    al_eq(xa_air_v_op_tag(head(args)), sym("var")) and
-                    al_bool((str(xa_air_v_op_arg1(head(args))) in pset))
-                )
-            )
-        )
-        pset1 = (
-            map_put(pset, str(xa_air_v_dst_name(head(dsts))), True)
-            if (al_truthy(is_alias) and pairp(dsts))
-            else pset
-        )
-        if al_truthy(bad_store):
-            return None
-        else:
-            return xa_air_w13b_audit_sink_insts(insts, al_wrap((i + 1)), n, pset1)
-
-# Audit every routine in `sinks` against its real AIR-L body in `rt-fm`, returning list of failing names.
-def xa_air_w13b_audit_sink_list(sinks, rt_fm, errs):
-    if (sinks is None):
-        return errs
-    else:
-        s = head(sinks)
-        fn = (rt_fm.get(s) if (s in rt_fm) else None)
-        return xa_air_w13b_audit_sink_list(tail(sinks), rt_fm, (
-            errs
-            if ((not (fn is None)) and al_truthy(xa_air_w13b_audit_sink_fn(fn)))
-            else cons(("b3-sink-air-audit-failed:" + s), errs)
-        ))
-
 # SSA variable name of operand `o`, or nil.
 # local
 def xa_air_vsum_var(o):
@@ -4183,15 +4070,11 @@ def xa_air_r2u_step_of(arg, is_val, iv_bits, def_m):
     else:
         v0 = xa_air_v_op_arg1(arg)
         ins0 = def_m.get(v0)
-        v1 = (
-            xa_air_v_op_arg1(head(xa_air_inst_args(ins0)))
-            if (al_truthy(is_val) and
-                (not (ins0 is None)) and
-                al_equal(str(xa_air_inst_op(ins0)), "l.fix.word") and
-                pairp(xa_air_inst_args(ins0)) and
-                al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins0))), sym("var")))
-            else (None if al_truthy(is_val) else v0)
-        )
+        v1 = (xa_air_v_op_arg1(head(xa_air_inst_args(ins0))) if (al_truthy(is_val) and
+            (not (ins0 is None)) and
+            al_equal(str(xa_air_inst_op(ins0)), "l.fix.word") and
+            pairp(xa_air_inst_args(ins0)) and
+            al_eq(xa_air_v_op_tag(head(xa_air_inst_args(ins0))), sym("var"))) else (None if al_truthy(is_val) else v0))
         ins1 = (None if (v1 is None) else def_m.get(v1))
         if (ins1 is None):
             return None

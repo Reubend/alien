@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 221 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1887,11 +1887,6 @@ pub fn xa_rex(w: i64, r: i64, x: i64, b: i64) -> i64 {
 /// Encodes a 64-bit x86-64 REX.W (`0x48`) prefix byte with `R` and `B` high-register bits and `X=0`.
 pub fn xa_rex_w1(rhi: i64, bhi: i64) -> i64 {
     (72 | (al_wrap((rhi << 2)) | bhi))
-}
-
-/// Encodes an x86-64 REX prefix byte with configurable `W`, `R`, and `B` bits and `X=0`.
-pub fn xa_rex_rb(w: i64, rhi: i64, bhi: i64) -> i64 {
-    ((64 | al_wrap((w << 3))) | (al_wrap((rhi << 2)) | bhi))
 }
 
 /// Encodes a 64-bit REX.W (`0x48`) prefix byte with only the `B` register-extension bit set.

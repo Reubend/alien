@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 237 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 234 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1086,50 +1086,6 @@ def xa_trmp_chk_super_list(sm, info, ctx):
         else:
             raise RuntimeError(("Impl error: " + (("type " if (tail(req) is None) else "types ") + ((xa_tr_ty_show(head(req)) if (tail(req) is None) else xa_trmp_tuple_show(req)) + (" must implement supertrait " + (xa_tr_trait_disp(slow, ctx) + (" required by " + nth(1, info))))))))
 
-# Tests whether some registered impl target of a trait covers a required tuple structurally (impl variables of
-# the requiring impl are opaque).
-def xa_trmp_covered_p(req, ips):
-    if (ips is None):
-        return None
-    elif al_truthy(xa_trmp_pats_cover_p(head(head(ips)), req)):
-        return True
-    else:
-        return xa_trmp_covered_p(req, tail(ips))
-
-# Tests whether a pattern tuple covers a type tuple position by position.
-def xa_trmp_pats_cover_p(pats, tys):
-    if (pats is None):
-        return al_bool((tys is None))
-    elif (tys is None):
-        return None
-    elif al_eq(head(head(pats)), sym("v")):
-        return xa_trmp_pats_cover_p(tail(pats), tail(tys))
-    elif al_eq(head(head(pats)), sym("c")):
-        return (
-            xa_trmp_pats_cover_p(tail(pats), tail(tys))
-            if al_equal(xa_tr_ty_key(nth(1, head(pats))), xa_tr_ty_key(head(tys)))
-            else None
-        )
-    else:
-        ty = head(tys)
-        return (
-            (
-                (
-                    (
-                        xa_trmp_pats_cover_p(tail(pats), tail(tys))
-                        if al_equal(xa_list_len(tail(ty)), xa_list_len(tail(tail(head(pats)))))
-                        else None
-                    )
-                    if al_equal(xa_tr_ty_head(ty), nth(1, head(pats)))
-                    else None
-                )
-                if al_truthy(xa_proper_list_p(ty))
-                else None
-            )
-            if pairp(ty)
-            else None
-        )
-
 # Parameterized impl records of a Wave-T15 trait, `((patterns ivars tydisp binds comp targets) ...)`.
 def xa_trmp_pp_of(tlow, ctx):
     h = xa_avl_get(("pp:" + tlow), ctx)
@@ -1234,10 +1190,6 @@ def xa_trmp_wild_p(ty):
             )
         )
     )
-
-# Element of a list of declared types, or nil past its end.
-def xa_trmp_nth_ty(i, tys):
-    return xa_nth_safe(i, tys)
 
 # Declared parameter types of a `((x T) ...)` / `(x ...)` binder list, nil for an untyped one.
 def xa_trmp_ptys(ps, acc):

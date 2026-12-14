@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 79 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 77 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -974,21 +974,6 @@ function xaVecnPtypeOptP(pt) {
   return (stringp(pt) && (al_bool((al_len(pt) > 4n)) && al_equal(al_sub(pt, 0n, 4n), "opt:")));
 }
 
-/**
- * Every parameter of the already-walked (reversed) prefix sharing symbolic length `nm`, as
- * `(symbol . nullable)` cells in source order. With a nullable parameter in the group one comparison
- * against the leftmost one is not enough, because that one may itself be `nil`.
- */
-function xaVecnLenPeers(rparams, rptypes, nm, acc) {
-  if (((rparams === null) || (rptypes === null))) {
-    return acc;
-  } else if (al_equal(xaVecnPtypeSym(head(rptypes)), nm)) {
-    return xaVecnLenPeers(tail(rparams), tail(rptypes), nm, cons(cons(head(rparams), xaVecnPtypeOptP(head(rptypes))), acc));
-  } else {
-    return xaVecnLenPeers(tail(rparams), tail(rptypes), nm, acc);
-  }
-}
-
 /** True when `popt` or any peer of the group is nullable, the case that needs the pairwise form. */
 function xaVecnPeersAnyOptP(popt, peers) {
   if ((!(popt === null))) {
@@ -1134,20 +1119,6 @@ function xaVecnParamLenGuard(psym, pt, rparams, rptypes) {
     return null;
   } else {
     return xaVecnOccsGuards(own, xaVecnPrefixOccs(rparams, rptypes, null), null);
-  }
-}
-
-/**
- * Removes the parameter itself from its own peer group, so a repeated binder name never compares a value
- * against itself and the leftmost remaining peer stays the anchor.
- */
-function xaVecnDropSelf(peers, psym, acc) {
-  if ((peers === null)) {
-    return reverse(acc);
-  } else if (al_equal(head(head(peers)), psym)) {
-    return xaVecnDropSelf(tail(peers), psym, acc);
-  } else {
-    return xaVecnDropSelf(tail(peers), psym, cons(head(peers), acc));
   }
 }
 

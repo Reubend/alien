@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 120 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 119 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -188,10 +188,6 @@ def xa_vlin_add(a, b):
 # Computes a bounded affine difference for inference and entailment.
 def xa_vlin_sub(a, b):
     return xa_vlin_work_slot(xa_vlin_work_add(xa_vlin_parts(a), xa_vlin_work_scale(xa_vlin_parts(b), -1)))
-
-# Computes a bounded affine multiple for length inference.
-def xa_vlin_scale(a, k):
-    return xa_vlin_work_slot(xa_vlin_work_scale(xa_vlin_parts(a), k))
 
 # C7 keeps budget failures identical across the parser and canonicalizer.
 def xa_vlin_budget_error(expr):

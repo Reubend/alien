@@ -630,10 +630,6 @@
                (outf (if (null curmod) nf (list '__xa_mod_top curmod nf))))
           (xa-mod-rw-top-list-u global-decls partial (cdr forms) env stk (cons outf acc)))))))
 
-;; Explicit-stack Pass 2 of module expansion returning only the rewritten forms.
-(def xa-mod-rw-top-list (global-decls partial forms env stk acc)
-  (car (xa-mod-rw-top-list-u global-decls partial forms env stk acc)))
-
 ;; Records every non-exported `mod/name` symbol of one module into the module-privacy map.
 (def xa-mod-priv-keys-loop (ks mname expmap acc)
   (if (null ks)
@@ -1156,15 +1152,6 @@
 (def xa-expand-modules-with-mods-opt (forms outer-types seed-mods partial)
   (car (xa-expand-modules-with-mods-ext forms outer-types seed-mods nil partial)))
 
-;; Flatten modules with outer and imported types available for field syntax; `partial` defers local/import
-;; collisions only during isolated Phase-1 XIF discovery before sibling types arrive.
-(def xa-expand-modules-with-types-opt (forms outer-types partial)
-  (xa-expand-modules-with-mods-opt forms outer-types nil partial))
-
-;; Flatten modules with the outer type namespace available for field syntax, not member qualification.
-(def xa-expand-modules-with-types (forms outer-types)
-  (xa-expand-modules-with-types-opt forms outer-types nil))
-
 ;; Standalone module expansion has no sibling XIF metadata.
 (def xa-expand-modules (forms)
   (xa-expand-modules-if forms nil))
@@ -1421,10 +1408,6 @@
                   (xa-mod-chk-priv-loop-ex (cons hd (xa-rev-prepend-safe args rem)) privmap ownmod chk-types-p))))
              (xa-mod-chk-priv-loop-ex (cons hd (xa-rev-prepend-safe args rem)) privmap ownmod chk-types-p))))))))
 
-;; Wrapper for `xa-mod-chk-priv-loop-ex` with type-annotation privacy enforcement enabled.
-(def xa-mod-chk-priv-loop (stk privmap ownmod)
-  (xa-mod-chk-priv-loop-ex stk privmap ownmod t))
-
 ;; Rejects top-level `(export ...)` declarations that try to re-export a private module-qualified symbol (impl helpers
 ;; and specializations included, through `xa-mod-priv-hit`).
 (def xa-mod-chk-export-priv (syms privmap)
@@ -1453,10 +1436,6 @@
          (s1 (if (not (null (cdr sp))) (cons (cdr sp) s0) s0))
          (s2 (xa-rev-prepend-safe (nth 4 sig) s1)))
     (xa-mod-chk-priv-loop-ex s2 privmap ownmod chk-types-p)))
-
-;; Wrapper for `xa-mod-chk-defun-priv-in-ex` with type-annotation privacy enforcement enabled.
-(def xa-mod-chk-defun-priv-in (f privmap ownmod)
-  (xa-mod-chk-defun-priv-in-ex f privmap ownmod t))
 
 ;; Scans expanded forms for `__xa_mod_priv_meta` and `__xa_mod_top` markers to recover `privmap` and `authcounts`.
 (def xa-mod-find-privmeta (forms hasmeta privmap hasauth authcounts)

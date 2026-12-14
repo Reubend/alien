@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 190 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 185 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -504,8 +504,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else { (void)xs; return {}; }
 }
 inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
-inline std::string al_read_file(const std::string&) { return {}; }
-inline std::vector<std::string> al_sys_argv() { return {}; }
 
 [[nodiscard]] AlVal xa_be_wasm_init_heap_pages(auto mc);
 [[nodiscard]] AlVal xa_be_wasm_env_import_p(auto imps, auto field);
@@ -517,11 +515,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] AlVal xa_be_wasm_g_leaf_err();
 [[nodiscard]] AlVal xa_be_wasm_gen_export_leaf(auto csym, auto pvts, auto rvt, auto ps, auto wle, auto ret, auto mc);
 [[nodiscard]] AlVal xa_be_wasm_shake_own_data(auto xs, auto ref_final, auto has_thunks, auto acc);
-
-/// Keep the scaffolding readiness query until all SIMD128 lowering has moved to this shard.
-[[nodiscard]] AlVal xa_be_wasm_vec_ready_p() {
-  return nullptr;
-}
 
 /// Select the exact fused helper at the AIR precision; subtraction is a distinct operation, not a negation.
 // local
@@ -875,111 +868,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       xa_obj_wasm_simd(int64_t{174}, xa_obj_wasm_simd(int64_t{174}, od))
     ), al_tail(r0));
   }
-}
-
-/// Lower one zero-argument AIR-L SIMD test body with the ordinary function encoder and memory-check stub.
-[[nodiscard]] AlVal xa_be_wasm_sdot_fixture_bytes(auto src) {
-  const auto parsed = xa_air_parse_str(src);
-  const auto m = [&]() -> AlVal {
-    if (al_truthy(xa_air_err_p(parsed))) {
-      throw std::runtime_error(al_str(al_tail(parsed)));
-    } else {
-      return al_tail(parsed);
-    }
-  }();
-  const auto ok = xa_air_verify_mod_opts(m, true);
-  const auto fns = [&]() -> AlVal {
-    if (al_truthy(al_head(ok))) {
-      return xa_air_mod_funcs(m);
-    } else {
-      throw std::runtime_error(al_str(xa_air_drv_join_errs(al_nth(int64_t{1}, ok), "")));
-    }
-  }();
-  const auto infos = al_put(al_put(al_put(AlMap{}, "rt_wasm_oob_trap", sexp(int64_t{0})), "rt_wasm_stack_trap", sexp(int64_t{0})), "__wasm_chk16_off", sexp(int64_t{2}));
-  const auto mc = al_put(al_put(AlMap{}, "nogc", AlMap{}), "fns", infos);
-  const auto chk = al_nth(int64_t{1}, xa_be_wasm_stub_body("__wasm_chk16_off", mc));
-  return xa_obj_wasm_emit(
-    al_list(
-      al_cons(al_sym("types"), sexp(
-        sexp(nullptr, sexp(int64_t{126})),
-        sexp(nullptr, nullptr),
-        sexp(sexp(int64_t{126}, int64_t{126}), sexp(int64_t{127}))
-      )),
-      al_cons(al_sym("imports"), sexp(sexp("host", "trap", int64_t{1}), sexp("host", "unused", int64_t{1}))),
-      al_cons(al_sym("funcs"), al_list(
-        al_list(int64_t{2}, nullptr, al_reverse(chk)),
-        xa_be_wasm_simd_fn(al_head(fns), int64_t{0}, int64_t{0}, mc)
-      )),
-      al_cons(al_sym("memory"), sexp(int64_t{19}, int64_t{19})),
-      al_cons(al_sym("globals"), xa_be_wasm_globals(int64_t{1245184}, int64_t{0}, int64_t{0}, mc)),
-      al_cons(al_sym("exports"), sexp(sexp("check", int64_t{0}, int64_t{3}), sexp("memory", int64_t{2}, int64_t{0})))
-    )
-  );
-}
-
-/// Use the production shaker and emitter for raw SIMD tests that require exact runtime fallbacks.
-// local
-// effects: (!io !fs-ro !exec !try !jit)
-[[nodiscard]] AlVal xa_be_wasm_fpx_fixture_bytes(auto src) {
-  const auto parsed = xa_air_parse_str(src);
-  const auto raw = [&]() -> AlVal {
-    if (al_truthy(xa_air_err_p(parsed))) {
-      throw std::runtime_error(al_str(al_tail(parsed)));
-    } else {
-      return al_tail(parsed);
-    }
-  }();
-  const auto verified = xa_air_m4b_require_verified(xa_air_verify_mod_opts(raw, true));
-  const auto td = xa_tgt_lookup("wasm32-unknown-unknown");
-  const auto p = xa_obj_prep_lmod(
-    sexp(
-      sexp(al_sym("extern-c"), al_sym("dummy"), "dummy", nullptr, al_sym("->"), al_sym("i64")),
-      sexp(al_sym("def"), al_sym("noop"), nullptr, al_sym("!ffi"), sexp(al_sym("dummy")))
-    ),
-    td,
-    nullptr,
-    "",
-    nullptr,
-    nullptr,
-    "all",
-    true,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr
-  );
-  const auto prepared = al_nth(int64_t{1}, p);
-  const auto m = xa_air_mk_mod(
-    "fixture",
-    xa_air_mod_data(prepared),
-    xa_append_fast(xa_air_mod_funcs(raw), xa_air_mod_funcs(prepared)),
-    al_cons("privileged", xa_air_mod_attrs(prepared))
-  );
-  return xa_be_wasm_compile_mod(
-    al_nth(int64_t{0}, p),
-    m,
-    al_nth(int64_t{2}, p),
-    al_nth(int64_t{3}, p),
-    al_nth(int64_t{4}, p),
-    nullptr,
-    "",
-    nullptr,
-    al_nth(int64_t{6}, p),
-    td,
-    int64_t{65536}
-  );
-}
-
-/// Write the signed-dot encoding fixture or a full-runtime FP regression fixture.
-// effects: (!io !fs !exec !try !jit)
-[[nodiscard]] AlVal xa_be_wasm_sdot_fixture_cli() {
-  const auto args = xa_obj_cli_after_dd(al_sys_argv());
-  const auto src = al_read_file(al_head(args));
-  (void)(xa_obj_write_file(
-    al_nth(int64_t{1}, args),
-    al_if(al_truthy(al_nth(int64_t{2}, args)), [&]() { return xa_be_wasm_fpx_fixture_bytes(src); }, [&]() { return xa_be_wasm_sdot_fixture_bytes(src); })
-  ));
-  return int64_t{0};
 }
 
 /// Resolve and validate wasm32 linear-memory limits and import mode, returning `(list init-pages max-pages import-p)`.
@@ -5108,7 +4996,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto n = al_len(insts);
     const auto uc = al_tail(xa_be_leaf_ut_scan_insts(insts, int64_t{0}, n, AlMap{}, AlMap{}));
     const auto ni = xa_air_list_to_vec(xa_be_wasm_fold_mul2k1_insts(insts, int64_t{0}, n, AlMap{}, uc, nullptr));
-    const auto nblk = xa_air_mk_blk(
+    [[maybe_unused]] const auto _x_th_1 = xa_air_mk_blk(
       int64_t{0},
       xa_air_blk_name(blk),
       xa_air_blk_params(blk),
@@ -5116,8 +5004,10 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       xa_air_blk_term(blk),
       xa_air_blk_attrs(blk)
     );
-    const auto nblks = xa_air_list_to_vec(al_list(nblk));
-    return xa_air_opt_dce_fn(xa_air_opt_rebuild_fn(fn, nblks));
+    [[maybe_unused]] const auto _x_th_2 = al_list(_x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_air_list_to_vec(_x_th_2);
+    [[maybe_unused]] const auto _x_th_4 = xa_air_opt_rebuild_fn(fn, _x_th_3);
+    return xa_air_opt_dce_fn(_x_th_4);
   }
 }
 
@@ -5360,12 +5250,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       return xa_be_wasm_leaf_i64_or_k(al_tail(ps), al_fx_add(i, int64_t{1}), seen, kloc, acc);
     }
   }
-}
-
-/// Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params onto `acc`; returns `(cons has-chk acc)`.
-// local
-[[nodiscard]] AlVal xa_be_wasm_leaf_i64_or(auto ps, auto i, auto seen, auto acc) {
-  return xa_be_wasm_leaf_i64_or_k(ps, i, seen, int64_t{-1}, acc);
 }
 
 // local

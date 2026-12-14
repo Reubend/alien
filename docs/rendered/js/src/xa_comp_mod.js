@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 143 fns, 0 structs | 5 effectful]
+// [Alien pure view (js) | 141 fns, 0 structs | 5 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -413,26 +413,6 @@ function xaCmodLibPrefix(mod) {
     return nth(3n, mo);
   } else {
     return "";
-  }
-}
-
-/** Return the packed Apple LC_BUILD_VERSION minos value for `mod` (0 if unset). */
-function xaCmodMinos(mod) {
-  const mo = xaCmodMtOpts(mod);
-  if ((pairp(mo) && numberp(nth(4n, mo)))) {
-    return nth(4n, mo);
-  } else {
-    return 0n;
-  }
-}
-
-/** Return the packed Apple LC_BUILD_VERSION sdk value for `mod` (0 = n/a if unset). */
-function xaCmodSdkVer(mod) {
-  const mo = xaCmodMtOpts(mod);
-  if ((pairp(mo) && numberp(nth(5n, mo)))) {
-    return nth(5n, mo);
-  } else {
-    return 0n;
   }
 }
 

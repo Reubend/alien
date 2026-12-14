@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 215 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 206 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -263,9 +263,10 @@ def xa_air_r9td_mark_ext_iv(iv: list[Any], i: int, n: int, b: int, db_m, ext_m):
         return ext_m
     else:
         ins = al_vec_ref(iv, i)
-        e1 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, ext_m)
-        e2 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, e1)
-        return xa_air_r9td_mark_ext_iv(iv, al_wrap((i + 1)), n, b, db_m, e2)
+        __th_1 = ext_m
+        __th_2 = xa_air_r9td_mark_ext_args(xa_air_inst_args(ins), b, db_m, __th_1)
+        __th_3 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(ins), b, db_m, __th_2)
+        return xa_air_r9td_mark_ext_iv(iv, al_wrap((i + 1)), n, b, db_m, __th_3)
 
 # local
 def xa_air_r9td_ext_blks(blks: list[Any], b: int, nb: int, db_m, ext_m):
@@ -1716,10 +1717,6 @@ def xa_air_opt_r9_prop_arg_len_fns_data(fns, ptw_m, dead_m, mod_data):
     dead2 = xa_air_r9al_dead_priv(fns, ptw_m, xa_air_r7m_ref_fns(fns, dref), dead_m)
     return xa_air_r9al_rounds(fns, ptw_m, esc_m, dead2, 4)
 
-# Legacy 3-arg wrapper forwarding `nil` `mod-data` for callers without module data payloads.
-def xa_air_opt_r9_prop_arg_len_fns(fns, ptw_m, dead_m):
-    return xa_air_opt_r9_prop_arg_len_fns_data(fns, ptw_m, dead_m, None)
-
 # Collect dead uncalled PTW wrapper names, seeding live references from `mod-data`.
 def xa_air_r7m_dead_ptw_map_data(fns, ptw_m, mod_data):
     if al_num_eq(al_len(ptw_m), 0):
@@ -1729,10 +1726,6 @@ def xa_air_r7m_dead_ptw_map_data(fns, ptw_m, mod_data):
         dref = ({} if (mod_data is None) else xa_air_ipa2_scan_data(mod_data, {}))
         ref_m = xa_air_r7m_ref_fns(fns, dref)
         return xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, {})
-
-# Legacy 2-arg wrapper forwarding `nil` `mod-data`.
-def xa_air_r7m_dead_ptw_map(fns, ptw_m):
-    return xa_air_r7m_dead_ptw_map_data(fns, ptw_m, None)
 
 # Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 def xa_air_opt_r5_post_mod_data(fns, mod_data):
@@ -1761,10 +1754,6 @@ def xa_air_opt_r5_post_mod_data(fns, mod_data):
         xa_air_opt_r10_post_mod_fns(xa_air_opt_r17_ret_param_fns(f2), None),
         mod_data
     )
-
-# Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-def xa_air_opt_r5_post_mod(fns):
-    return xa_air_opt_r5_post_mod_data(fns, None)
 
 # Map `v -> u` for every `v = (l.fix.word x)` (`tag0`) where `x = (l.shl u 3)` and `u` has `sw-m[u] <= 36`.
 # local
@@ -4241,50 +4230,42 @@ def xa_air_r13sg_rounds(fn, rem: int, hoist_m):
                             )
                         )
                         nblk = xa_air_mk_blk(b, xa_air_blk_name(blk), xa_air_blk_params(blk), niv, ntm, xa_air_blk_attrs(blk))
-                        cb_is = (
-                            None
-                            if al_truthy(direct_f)
-                            else (
-                                [
-                                    xa_air_mk_inst(
-                                        [[scn, "i64"]],
-                                        "l.shl",
-                                        [[sym("var"), vnm], [sym("imm-i"), sk]],
-                                        None,
-                                        xa_air_inst_src(sins),
-                                        None
-                                    ),
-                                    xa_air_mk_inst(
-                                        xa_air_inst_dsts(ains),
-                                        "l.add",
-                                        [[sym("imm-i"), kv], [sym("var"), scn]],
-                                        None,
-                                        xa_air_inst_src(ains),
-                                        None
-                                    ),
-                                    xa_air_mk_inst(
-                                        [[ccn, "b1"]],
-                                        "l.ult",
-                                        [[sym("var"), xa_air_r4_one_dst(ains)], nop],
-                                        None,
-                                        src0,
-                                        None
-                                    )
-                                ]
-                                if al_truthy(sink_s_2)
-                                else [
-                                    ains,
-                                    xa_air_mk_inst(
-                                        [[ccn, "b1"]],
-                                        "l.ult",
-                                        [[sym("var"), xa_air_r4_one_dst(ains)], nop],
-                                        None,
-                                        src0,
-                                        None
-                                    )
-                                ]
+                        cb_is = (None if al_truthy(direct_f) else ([
+                            xa_air_mk_inst(
+                                [[scn, "i64"]],
+                                "l.shl",
+                                [[sym("var"), vnm], [sym("imm-i"), sk]],
+                                None,
+                                xa_air_inst_src(sins),
+                                None
+                            ),
+                            xa_air_mk_inst(
+                                xa_air_inst_dsts(ains),
+                                "l.add",
+                                [[sym("imm-i"), kv], [sym("var"), scn]],
+                                None,
+                                xa_air_inst_src(ains),
+                                None
+                            ),
+                            xa_air_mk_inst(
+                                [[ccn, "b1"]],
+                                "l.ult",
+                                [[sym("var"), xa_air_r4_one_dst(ains)], nop],
+                                None,
+                                src0,
+                                None
                             )
-                        )
+                        ] if al_truthy(sink_s_2) else [
+                            ains,
+                            xa_air_mk_inst(
+                                [[ccn, "b1"]],
+                                "l.ult",
+                                [[sym("var"), xa_air_r4_one_dst(ains)], nop],
+                                None,
+                                src0,
+                                None
+                            )
+                        ]))
                         cblk = (
                             None
                             if al_truthy(direct_f)
@@ -5013,16 +4994,6 @@ def xa_air_opt_r13_nonneg_ne_neg_fn(fn):
         else:
             return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(f1))
 
-def xa_air_opt_r13_nonneg_ne_neg_text(src: str):
-    pr = xa_air_parse_str(src)
-    if (head(pr) is None):
-        raise RuntimeError(tail(pr))
-    else:
-        m = tail(pr)
-        f = head(xa_air_mod_funcs(m))
-        f1 = xa_air_opt_r13_nonneg_ne_neg_fn(f)
-        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), [f1], xa_air_mod_attrs(m)))
-
 # local
 def xa_air_r14du_has_fix_p(fs):
     if (fs is None):
@@ -5431,28 +5402,6 @@ def xa_air_opt_r14_dom_untag_fn(fn):
                         else:
                             return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, xa_air_r2_apply_edits(blks, 0, nb, head(wr), None))))
 
-# Direct AIR-L text harness for R14-2 soundness unit tests.
-def xa_air_opt_r14_dom_untag_text(src: str):
-    pr = xa_air_parse_str(src)
-    if (head(pr) is None):
-        raise RuntimeError(tail(pr))
-    else:
-        m = tail(pr)
-        f = head(xa_air_mod_funcs(m))
-        f1 = xa_air_opt_r14_dom_untag_fn(f)
-        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), [f1], xa_air_mod_attrs(m)))
-
-# Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests.
-def xa_air_opt_r13_scale_guard_text(src: str):
-    pr = xa_air_parse_str(src)
-    if (head(pr) is None):
-        raise RuntimeError(tail(pr))
-    else:
-        m = tail(pr)
-        f = head(xa_air_mod_funcs(m))
-        f1 = xa_air_opt_r13_scale_guard_fn(f)
-        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), [f1], xa_air_mod_attrs(m)))
-
 def xa_air_opt_r6_post_fn(fn):
     at = xa_air_fn_attrs(fn)
     wasm_p = xa_air_v_has_attr_p(at, "tgt-wasm")
@@ -5483,9 +5432,11 @@ def xa_air_opt_r10_post_mod_one(fn):
     else:
         wasm_p = xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "tgt-wasm")
         f0 = xa_air_opt_r10_thread_hot_ult_fn(fn)
-        f1 = (f0 if al_truthy(wasm_p) else xa_air_opt_r10_sink_edge_alu_fn(f0))
-        f2 = xa_air_opt_r13_scale_guard_fn(xa_air_opt_r11_untag_cmp_fn(f1))
-        return xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2))
+        __th_1 = (f0 if al_truthy(wasm_p) else xa_air_opt_r10_sink_edge_alu_fn(f0))
+        __th_2 = xa_air_opt_r11_untag_cmp_fn(__th_1)
+        __th_3 = xa_air_opt_r13_scale_guard_fn(__th_2)
+        __th_4 = xa_air_opt_r13_nonneg_ne_neg_fn(__th_3)
+        return xa_air_opt_r17_post_mod_fn(__th_4)
 
 def xa_air_opt_r10_post_mod_fns(fns, acc):
     if ((acc is None) and (xa_list_len(fns) >= 8)):
@@ -5502,32 +5453,4 @@ def xa_air_opt_r6_post_r4uf_fn(fn):
         return fn
     else:
         return xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(u, 16))))
-
-# Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
-# local
-def xa_air_opt_r6_post_fns(fns, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_r6_post_fns(tail(fns), cons(xa_air_opt_r6_post_fn(head(fns)), acc))
-
-# Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
-def xa_air_opt_r6_post_air_str(src):
-    pr = xa_air_parse_str(src)
-    if al_truthy(xa_air_err_p(pr)):
-        return ("ERR:" + str(tail(pr)))
-    else:
-        m = tail(pr)
-        fns1 = xa_air_opt_r6_post_fns(xa_air_mod_funcs(m), None)
-        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)))
-
-# Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
-def xa_air_opt_r10_post_air_str(src):
-    pr = xa_air_parse_str(src)
-    if al_truthy(xa_air_err_p(pr)):
-        return ("ERR:" + str(tail(pr)))
-    else:
-        m = tail(pr)
-        fns1 = xa_air_opt_r10_post_mod_fns(xa_air_mod_funcs(m), None)
-        return xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(m), xa_air_mod_data(m), fns1, xa_air_mod_attrs(m)))
 

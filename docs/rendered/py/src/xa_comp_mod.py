@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 143 fns, 0 structs | 5 effectful]
+# [Alien pure view (python) | 141 fns, 0 structs | 5 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -354,22 +354,6 @@ def xa_cmod_lib_prefix(mod):
         return nth(3, mo)
     else:
         return ""
-
-# Return the packed Apple LC_BUILD_VERSION minos value for `mod` (0 if unset).
-def xa_cmod_minos(mod):
-    mo = xa_cmod_mt_opts(mod)
-    if (pairp(mo) and numberp(nth(4, mo))):
-        return nth(4, mo)
-    else:
-        return 0
-
-# Return the packed Apple LC_BUILD_VERSION sdk value for `mod` (0 = n/a if unset).
-def xa_cmod_sdk_ver(mod):
-    mo = xa_cmod_mt_opts(mod)
-    if (pairp(mo) and numberp(nth(5, mo))):
-        return nth(5, mo)
-    else:
-        return 0
 
 # Return `mt-opts` with slot 7 (`strict-c-abi`) set when `strict-p` is non-nil, preserving slots 0..6; else `mo` unchanged.
 def xa_mt_opts_with_strict_c_abi(mo, strict_p):

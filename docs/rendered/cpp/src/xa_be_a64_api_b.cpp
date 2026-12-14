@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 157 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 147 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2498,19 +2498,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Legacy wrapper for `xa-be-a64-cold-call-sw-ex` (`raw-mv-p = nil`).
-[[nodiscard]] AlVal xa_be_a64_cold_call_sw(auto ir, auto fr, auto clo_self_vids, auto has_fp_get_p, auto call_use_m, auto cmod) {
-  return xa_be_a64_cold_call_sw_ex(
-    ir,
-    fr,
-    clo_self_vids,
-    has_fp_get_p,
-    call_use_m,
-    nullptr,
-    cmod
-  );
-}
-
 /// Early-exit AArch64 prologue shrink-wrapping: hoists pure entry checks, temp-renamed checks (`x10..x15, x8`),
 /// framed-target prefix branches, direct/1-hop-split/2-way/inverted-split early exits, and pure entry loops above
 /// `stp x29, x30, [sp, #-16]!` while keeping exact 16-byte `sp` alignment and `BTBL` backtraces on trap stubs.
@@ -2931,29 +2918,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_if(al_truthy(ev_p), [&]() { return al_cons(al_list(al_sym("air-mark"), al_sym("cold")), cold); }, [&]() { return cold; })
   );
   return al_cons(ir_list, xa_dws_a64_save_map(al_nth(int64_t{2}, st3), xa_dws_x64_map(st3)));
-}
-
-/// Emit one function's lowered AArch64 IR using default switch and bool-join settings.
-[[nodiscard]] AlVal xa_be_a64_emit_fn_body(auto air_l_fn, auto ra_res, auto loc_map, auto vmap, auto fr, auto target, auto clo_self_vids, auto fn_lbl_map, auto data_map, auto blk_lbl_map, auto bmap, auto use_cnt_m, auto emit_ord, auto cmod1) {
-  return xa_be_a64_emit_fn_body_ex(
-    air_l_fn,
-    ra_res,
-    loc_map,
-    vmap,
-    fr,
-    target,
-    clo_self_vids,
-    fn_lbl_map,
-    data_map,
-    blk_lbl_map,
-    bmap,
-    use_cnt_m,
-    nullptr,
-    emit_ord,
-    true,
-    cmod1,
-    nullptr
-  );
 }
 
 /// Scan one AIR-L function's block terminators to check single-value return eligibility, returning `(cons ok-p tail-dep-lbls)`.
@@ -5472,12 +5436,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Selftest-compatible 4-arg wrapper for `xa-be-a64-post-peep-ex`.
-// local
-[[nodiscard]] AlVal xa_be_a64_post_peep(auto ir, auto call_use_m, auto single_ret_p, auto raw_mv_p) {
-  return xa_be_a64_post_peep_ex(ir, call_use_m, single_ret_p, raw_mv_p, int64_t{0}, nullptr);
-}
-
 /// Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 // local
 [[nodiscard]] AlVal xa_be_a64_fmls_lane(auto is, auto i, auto k, auto ety, auto dst, auto off, auto base_d, auto uses) {
@@ -5811,77 +5769,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return al_list(air_fn, mir0, ra0);
     }
   }
-}
-
-/// `xa-be-a64-ra-remat` lowering direct calls to members of the NHR callee map `nhr-m` as non-safepoint calls.
-[[nodiscard]] AlVal xa_be_a64_ra_remat_nhr(auto air_fn0, auto fast_ra_p, auto check_p, auto target, auto fn_lbl_map, auto nhr_m) {
-  return xa_be_a64_ra_remat_nhr_ipra(
-    air_fn0,
-    fast_ra_p,
-    check_p,
-    target,
-    fn_lbl_map,
-    nhr_m,
-    nullptr,
-    true
-  );
-}
-
-/// MIR build plus allocation `(air-fn mir-res ra-res)` with optional AArch64 IPRA narrowed leaf call clobbers.
-[[nodiscard]] AlVal xa_be_a64_ra_remat_ipra(auto air_fn0, auto fast_ra_p, auto check_p, auto target, auto fn_lbl_map, auto ipra_m) {
-  return xa_be_a64_ra_remat_nhr_ipra(
-    air_fn0,
-    fast_ra_p,
-    check_p,
-    target,
-    fn_lbl_map,
-    nullptr,
-    ipra_m,
-    true
-  );
-}
-
-/// MIR build plus allocation `(air-fn mir-res ra-res)`: small constants live across a safepoint are first cloned at
-/// their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function is re-lowered once with the
-/// spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no larger. The O(N) fast
-/// allocator does neither.
-[[nodiscard]] AlVal xa_be_a64_ra_remat(auto air_fn0, auto fast_ra_p, auto check_p, auto target, auto fn_lbl_map) {
-  return xa_be_a64_ra_remat_ipra(air_fn0, fast_ra_p, check_p, target, fn_lbl_map, nullptr);
-}
-
-/// True when every RA remat fixture source rematerializes through both real backend MIR builders with a smaller frame.
-[[nodiscard]] AlVal xa_be_a64_remat_st_loop(auto srcs, auto tx, auto ta) {
-  if (al_is_null(srcs)) {
-    return true;
-  } else {
-    const auto f = al_tail(xa_air_parse_func(al_head(xa_std_parse_lisp(al_head(srcs)))));
-    if (al_truthy(xa_air_ra_bs_remat_ok_p(
-        f,
-        xa_be_x64_build_mir(f, tx),
-        xa_be_x64_ra_remat(f, nullptr, true, tx, nullptr),
-        tx
-      )) &&
-      al_truthy(xa_air_ra_bs_remat_ok_p(
-        f,
-        xa_be_a64_build_mir_with_scan(f, ta, nullptr),
-        xa_be_a64_ra_remat(f, nullptr, true, ta, nullptr),
-        ta
-      ))) {
-      return xa_be_a64_remat_st_loop(al_tail(srcs), tx, ta);
-    } else {
-      return nullptr;
-    }
-  }
-}
-
-/// Backend-level remat gate (`--call xa-be-a64-remat-selftest`): `(t "remat" 2)` when both fixtures pass on both targets.
-[[nodiscard]] AlVal xa_be_a64_remat_selftest() {
-  const auto srcs = al_list(xa_air_ra_bs_remat_src(), xa_air_ra_bs_remat_src2());
-  return al_list(
-    xa_be_a64_remat_st_loop(srcs, xa_air_ra_target_x64(), xa_air_ra_target_a64()),
-    "remat",
-    xa_list_len(srcs)
-  );
 }
 
 /// `xa-be-a64-compile-fn-with-tgt-sv` with no-heap-regs facts `nhr` and optional module IPRA state `ipra`.
@@ -6423,11 +6310,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Compile one AIR-L function to AArch64 IR with post-RA and post-emission checks enabled.
-[[nodiscard]] AlVal xa_be_a64_compile_fn(auto air_l_fn, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p) {
-  return xa_be_a64_compile_fn_opts(air_l_fn, fn_lbl_map, data_map, cmod, fast_ra_p, true);
-}
-
 /// Build a lookup map from AIR module `(data name kind payload)` declarations.
 [[nodiscard]] AlVal xa_be_a64_build_data_map_loop(auto entries, auto dm) {
   if (al_is_null(entries)) {
@@ -6508,11 +6390,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     xa_air_ra_target_a64(),
     acc
   );
-}
-
-/// Compile a module's functions sequentially with post-RA and post-emission checks enabled.
-[[nodiscard]] AlVal xa_be_a64_compile_mod_loop(auto funcs, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto acc) {
-  return xa_be_a64_compile_mod_loop_opts(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, true, acc);
 }
 
 /// Fork a clean per-worker `cmod` with a disjoint label-id base and empty local intern logs for parallel compilation.

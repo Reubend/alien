@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 88 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -142,23 +142,6 @@ function xaR4xVmovqXm(acc: unknown, xmm: unknown, base: unknown): unknown {
 // local
 function xaR4xVmovqXr(acc: unknown, xmm: unknown, r64: unknown): unknown {
   return xaR4xVex(acc, 1n, 1n, 0n, 0n, 110n, xmm, r64, -1n);
-}
-
-/** Emit VEX `vmovq [base], xmm` (`66 0F D6`, L=0, base != rsp/rbp/r12/r13). */
-// local
-function xaR4xVmovqMx(acc: unknown, base: unknown, xmm: unknown): unknown {
-  const rInv = ((xmm >= 8n) ? 0n : 128n);
-  const bInv = ((base >= 8n) ? 0n : 32n);
-  const b1 = (rInv + 64n + bInv + 1n);
-  return xaR4xRaw(acc, [196n, b1, 121n, 214n, ((al_mod(xmm, 8n) * 8n) + al_mod(base, 8n))]);
-}
-
-/** Emit legacy `movq xmm, [base]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13). */
-// local
-function xaR4xMovqXm(acc: unknown, xmm: unknown, base: unknown): unknown {
-  const rex = xaR4xRex(xmm, base);
-  const m = ((al_mod(xmm, 8n) * 8n) + al_mod(base, 8n));
-  return xaR4xRaw(acc, ((rex === 0n) ? [243n, 15n, 126n, m] : [243n, rex, 15n, 126n, m]));
 }
 
 /** Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13). */

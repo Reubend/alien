@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 283 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 270 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_h2l_tvec_kind_str/1, xa_air_h2l_tvec_subtag/1, xa_air_h2l_tvec_scale/1, xa_air_h2l_tvec_ety/1, xa_air_h2l_tvec_float_p/1, xa_air_h2l_packed_set_kind/1, xa_air_h2l_tvec_len_kind/1, xa_air_h2l_tvec_ref_kind/7, xa_air_h2l_tvec_bits_idx_p/1, xa_air_h2l_emit_tvec_ref/12, xa_air_h2l_emit_tvec_ref_chk/12, xa_air_h2l_emit_tvec_ref_trap/12, xa_air_h2l_close_trap_call/5, xa_air_h2l_emit_tvec_ref_join/12, xa_air_h2l_emit_packed_set/7, xa_air_wproof_tbl_key/0, xa_air_wproof_tbl/1, xa_air_wproof_twin_name/1, xa_air_wproof_worker_sym_p/1, xa_air_wproof_partner/1, xa_air_wproof_k_ok_p/1, xa_air_wproof_c_ok_p/1, xa_air_wproof_ins_term/4, xa_air_wproof_canon_loop/3, xa_air_wproof_lin_canon/2, xa_air_wproof_coef/2, xa_air_wproof_solve_terms/6, xa_air_wproof_solve_at/4, xa_air_wproof_fact_mem_p/2, xa_air_wproof_facts_and/3, xa_air_wproof_facts_sub_p/2, xa_air_wproof_facts_union/2, xa_air_wproof_pos_map/3, xa_air_wproof_solve_rel/5, xa_air_wproof_solve_rels/4, xa_air_wproof_rel_eq_p/2, xa_air_wproof_rel_mem_p/2, xa_air_wproof_rels_and/3, xa_air_wproof_rels_union/2, xa_air_wproof_named_fact/2, xa_air_wproof_named_terms/3, xa_air_wproof_subst_insts/4, xa_air_wproof_lenof_insts/7, xa_air_wproof_scan_blks/6, xa_air_wproof_h_info/1, xa_air_wproof_h_eval/2, xa_air_wproof_safe_rt_p/1, xa_air_wproof_make_rt_p/1, xa_air_wproof_safe_inst_p/1, xa_air_wproof_safe_insts_p/3, xa_air_wproof_h_cond_rels/3, xa_air_wproof_edge_truth/2, xa_air_wproof_edge_rels/4, xa_air_wproof_preds_rels/7, xa_air_wproof_rels_walk/4, xa_air_wproof_h_ctor_rel/2, xa_air_wproof_ctor_rels/6, xa_air_wproof_arg_roots/3, xa_air_wproof_site_facts/6, xa_air_wproof_inst_sites/6, xa_air_wproof_blk_sites/5, xa_air_wproof_fn_sites/3, xa_air_wproof_sites_facts/5, xa_air_wproof_entry_facts/2, xa_air_wproof_entry_sites/2, xa_air_wproof_back_id_p/6, xa_air_wproof_edges_to/3, xa_air_wproof_args_id_p/3, xa_air_wproof_fact_fits_p/2, xa_air_wproof_term_idxs/2, xa_air_wproof_idxs_fit_p/2, xa_air_wproof_fit_facts/3, xa_air_wproof_mk_twin/2, xa_air_wproof_twin_facts/1, xa_air_wproof_ninsts/1, xa_air_wproof_ninsts_loop/3, xa_air_wproof_entry/5, xa_air_wproof_trial_p/3, xa_air_wproof_loop_kernel_p/1, xa_air_wproof_has_loop_p/2, xa_air_wproof_has_call_p/2, xa_air_wproof_pick_twins/5, xa_air_wproof_w3_facts/5, xa_air_wproof_peer_ren/4, xa_air_wproof_term_idx_free_p/2, xa_air_wproof_site_key/2, xa_air_wproof_retarget/7, xa_air_wproof_wits/3, xa_air_wproof_all_sites/4, xa_air_wproof_subst_of/1, xa_air_wproof_param_alias/5, xa_air_wproof_alias_ps/4, xa_air_wproof_alias_root/5, xa_air_wproof_targets/3, xa_air_wproof_map_targets/3, xa_air_wproof_live/3, xa_air_wproof_live_bodies/2, xa_air_wproof_assemble/6, xa_air_wproof_w3_cands/5, xa_air_wproof_w3_cand_sites/7, xa_air_wproof_twins_of/4, xa_air_wproof_fn_map/2, xa_air_wproof_site_lists/4, xa_air_wproof_pre_p/2, xa_air_wproof_fn_pre_p/5, xa_air_wproof_insts_pre/6, xa_air_wproof_mark_final/1, xa_air_wproof_final_chunk/1, xa_air_wproof_final_loop/3, xa_air_wproof_final_h/2, xa_air_wproof_certify_fns/2, xa_air_wproof_certify_fns_opt/2, xa_air_wproof_claim_p/1, xa_air_wproof_params_claim_p/1, xa_air_wproof_facts_claim_p/1, xa_air_wproof_strip_facts/2, xa_air_wproof_reparam/5, xa_air_wproof_cert_facts/4, xa_air_wproof_drop_final/2, xa_air_wproof_reshape/2, xa_air_wproof_strip_ps/1, xa_air_wproof_strip_raw/1, xa_air_wproof_raw_claim_p/1, xa_air_wproof_insts_claim_p/1, xa_air_wproof_strip_insts/2, xa_air_wproof_strip_raw_loop/2, xa_air_wproof_vec_with/3, xa_air_wproof_vec_with_loop/5, xa_air_wproof_refs_cert_p/3, xa_air_wproof_refs_blks/5, xa_air_wproof_refs_insts/5, xa_air_wproof_cert_callee_p/3, xa_air_wproof_gate/2, xa_air_wproof_retarget_fn/2, xa_air_wproof_rt_blks/6, xa_air_wproof_rt_insts/7, xa_air_wproof_rt_args/2, xa_air_wproof_clause/4, xa_air_wproof_op_names/2, xa_air_wproof_seed_terms/2, xa_air_wproof_seed_cert/3, xa_air_wproof_assoc/2, xa_air_wproof_lin_put_off/4, xa_air_wproof_lin_add_off/6, xa_air_wproof_off_ub/4, xa_air_wproof_off_ub_one/4, xa_air_wproof_vec_subtag_p/1, xa_air_wproof_l_pdefs/4, xa_air_wproof_l_pdef_ps/4, xa_air_wproof_l_edges/4, xa_air_wproof_l_edge_ops/3, xa_air_wproof_l_info/1, xa_air_wproof_fi_at/2, xa_air_wproof_fi_ws/2, xa_air_wproof_l_tag0_p/4, xa_air_wproof_l_tag0_edge_p/4, xa_air_wproof_l_bits_of_p/3, xa_air_wproof_l_def/2, xa_air_wproof_rt_name/1, xa_air_wproof_imm_p/2, xa_air_wproof_l_def_blk/2, xa_air_wproof_l_vec_p/4, xa_air_wproof_l_vec_kind_p/2, xa_air_wproof_l_subtag_edge_p/4, xa_air_wproof_l_fix_p/2, xa_air_wproof_l_fix_eds_p/3, xa_air_wproof_l_fix_def_p/1, xa_air_wproof_l_noovf_p/3, xa_air_wproof_l_noovf_at/4, xa_air_wproof_l_false_edge_p/4, xa_air_wproof_nf_add/3, xa_air_wproof_nf_scale/3, xa_air_wproof_nf_scale_ts/4, xa_air_wproof_l_eval/3, xa_air_wproof_l_ev/3, xa_air_wproof_l_iev/3, xa_air_wproof_l_eval_mul/4, xa_air_wproof_l_eval_param/3, xa_air_wproof_l_eval_eds/6, xa_air_wproof_l_ieval/3, xa_air_wproof_l_ieval_add/4, xa_air_wproof_l_ieval_mul/3, xa_air_wproof_small_nf_p/1, xa_air_wproof_small_ts_p/2, xa_air_wproof_l_cond_rels/3, xa_air_wproof_l_join_rels/3, xa_air_wproof_l_join_eds/6, xa_air_wproof_l_cmp_rels/3, xa_air_wproof_l_diff_rel/2, xa_air_wproof_l_ctor_rel/2, xa_air_wproof_clause_of/1, xa_air_wproof_drop_clause/2, xa_air_wproof_wit_facts/2, xa_air_wproof_l_site_ok_p/6, xa_air_wproof_l_site/7, xa_air_wproof_worker_call_p/3, xa_air_wproof_fn_workers/2, xa_air_wproof_calls_of/1, xa_air_wproof_attr_tail/2, xa_air_wproof_names_set/2, xa_air_wproof_l_has_sites_p/2, xa_air_wproof_l_has_blks/4, xa_air_wproof_l_has_insts/4, xa_air_wproof_l_insts/9, xa_air_wproof_l_blks/7, xa_air_wproof_l_run/3, xa_air_wproof_l_check/1, xa_air_wproof_u2_ops/4, xa_air_wproof_u2_blks/6, xa_air_wproof_u2_insts/5, xa_air_wproof_verify_fns/3, xa_air_wproof_twin_map/2, xa_air_wproof_xchk/4, xa_air_wproof_triples/4, xa_air_wproof_triples_insts/3, xa_air_wproof_verify_mod/2, xa_air_wproof_verify_xmod/3, xa_air_wproof_cert_left_p/1, xa_air_wproof_cert_in_p/1, xa_air_wproof_kf_inst_p/4, xa_air_wproof_noesc_p/5, xa_air_wproof_esc_p/3, xa_air_wproof_kf_insts_p/5, xa_air_wproof_succs/4, xa_air_wproof_succ_add/3, xa_air_wproof_reach/3, xa_air_wproof_kf_p/6, xa_air_wproof_mid_kf_p/4, xa_air_wproof_anchors/6, xa_air_wproof_join_args/2, xa_air_wproof_nth_args/3, xa_air_wproof_def_pos/2, xa_air_wproof_dst_idx/3, xa_air_wproof_dsts_have_p/2, xa_air_wproof_ops_kf_p/5, xa_air_wproof_poss_kf_p/5, xa_air_wproof_shape_p/1, xa_air_wproof_any_shape_p/1, xa_air_wproof_cooked/2, xa_air_wproof_w_atom/3, xa_air_wproof_sym_of/2, xa_air_wproof_int_of/2, xa_air_wproof_obj_atoms/2, xa_air_wproof_alloc_atoms/3, xa_air_wproof_store_atoms/6, xa_air_wproof_drop_pfx/3, xa_air_wproof_uses_p/2, xa_air_wproof_vec_count/1, xa_air_wproof_atom_tail/2, xa_air_wproof_atom_mem_p/2, xa_air_wproof_atoms_sub_p/2, xa_air_wproof_atoms_union/2, xa_air_wproof_cond_atoms/4, xa_air_wproof_eq_atom/4, xa_air_wproof_probe/3]).
+-export([xa_air_h2l_tvec_kind_str/1, xa_air_h2l_tvec_subtag/1, xa_air_h2l_tvec_scale/1, xa_air_h2l_tvec_ety/1, xa_air_h2l_tvec_float_p/1, xa_air_h2l_packed_set_kind/1, xa_air_h2l_tvec_len_kind/1, xa_air_h2l_tvec_ref_kind/7, xa_air_h2l_tvec_bits_idx_p/1, xa_air_h2l_emit_tvec_ref/12, xa_air_h2l_emit_tvec_ref_chk/12, xa_air_h2l_emit_tvec_ref_trap/12, xa_air_h2l_close_trap_call/5, xa_air_h2l_emit_tvec_ref_join/12, xa_air_h2l_emit_packed_set/7, xa_air_wproof_tbl_key/0, xa_air_wproof_tbl/1, xa_air_wproof_twin_name/1, xa_air_wproof_worker_sym_p/1, xa_air_wproof_partner/1, xa_air_wproof_k_ok_p/1, xa_air_wproof_c_ok_p/1, xa_air_wproof_ins_term/4, xa_air_wproof_canon_loop/3, xa_air_wproof_lin_canon/2, xa_air_wproof_coef/2, xa_air_wproof_solve_terms/6, xa_air_wproof_solve_at/4, xa_air_wproof_fact_mem_p/2, xa_air_wproof_facts_and/3, xa_air_wproof_facts_sub_p/2, xa_air_wproof_facts_union/2, xa_air_wproof_pos_map/3, xa_air_wproof_solve_rel/5, xa_air_wproof_solve_rels/4, xa_air_wproof_rel_eq_p/2, xa_air_wproof_rel_mem_p/2, xa_air_wproof_rels_and/3, xa_air_wproof_rels_union/2, xa_air_wproof_named_fact/2, xa_air_wproof_named_terms/3, xa_air_wproof_subst_insts/4, xa_air_wproof_lenof_insts/7, xa_air_wproof_h_info/1, xa_air_wproof_h_eval/2, xa_air_wproof_safe_rt_p/1, xa_air_wproof_make_rt_p/1, xa_air_wproof_safe_inst_p/1, xa_air_wproof_safe_insts_p/3, xa_air_wproof_h_cond_rels/3, xa_air_wproof_edge_truth/2, xa_air_wproof_edge_rels/4, xa_air_wproof_preds_rels/7, xa_air_wproof_rels_walk/4, xa_air_wproof_h_ctor_rel/2, xa_air_wproof_ctor_rels/6, xa_air_wproof_arg_roots/3, xa_air_wproof_site_facts/6, xa_air_wproof_fn_sites/3, xa_air_wproof_entry_facts/2, xa_air_wproof_entry_sites/2, xa_air_wproof_back_id_p/6, xa_air_wproof_edges_to/3, xa_air_wproof_args_id_p/3, xa_air_wproof_fact_fits_p/2, xa_air_wproof_term_idxs/2, xa_air_wproof_idxs_fit_p/2, xa_air_wproof_fit_facts/3, xa_air_wproof_mk_twin/2, xa_air_wproof_twin_facts/1, xa_air_wproof_ninsts/1, xa_air_wproof_ninsts_loop/3, xa_air_wproof_entry/5, xa_air_wproof_trial_p/3, xa_air_wproof_loop_kernel_p/1, xa_air_wproof_has_loop_p/2, xa_air_wproof_has_call_p/2, xa_air_wproof_pick_twins/5, xa_air_wproof_w3_facts/5, xa_air_wproof_peer_ren/4, xa_air_wproof_term_idx_free_p/2, xa_air_wproof_site_key/2, xa_air_wproof_retarget/7, xa_air_wproof_wits/3, xa_air_wproof_all_sites/4, xa_air_wproof_subst_of/1, xa_air_wproof_param_alias/5, xa_air_wproof_alias_ps/4, xa_air_wproof_alias_root/5, xa_air_wproof_targets/3, xa_air_wproof_map_targets/3, xa_air_wproof_live/3, xa_air_wproof_live_bodies/2, xa_air_wproof_assemble/6, xa_air_wproof_w3_cands/5, xa_air_wproof_w3_cand_sites/7, xa_air_wproof_twins_of/4, xa_air_wproof_site_lists/4, xa_air_wproof_mark_final/1, xa_air_wproof_final_chunk/1, xa_air_wproof_final_loop/3, xa_air_wproof_certify_fns/2, xa_air_wproof_certify_fns_opt/2, xa_air_wproof_claim_p/1, xa_air_wproof_params_claim_p/1, xa_air_wproof_facts_claim_p/1, xa_air_wproof_strip_facts/2, xa_air_wproof_reparam/5, xa_air_wproof_cert_facts/4, xa_air_wproof_drop_final/2, xa_air_wproof_reshape/2, xa_air_wproof_strip_ps/1, xa_air_wproof_strip_raw/1, xa_air_wproof_raw_claim_p/1, xa_air_wproof_insts_claim_p/1, xa_air_wproof_strip_insts/2, xa_air_wproof_strip_raw_loop/2, xa_air_wproof_vec_with/3, xa_air_wproof_vec_with_loop/5, xa_air_wproof_refs_cert_p/3, xa_air_wproof_refs_blks/5, xa_air_wproof_refs_insts/5, xa_air_wproof_cert_callee_p/3, xa_air_wproof_gate/2, xa_air_wproof_retarget_fn/2, xa_air_wproof_rt_blks/6, xa_air_wproof_rt_insts/7, xa_air_wproof_rt_args/2, xa_air_wproof_clause/4, xa_air_wproof_op_names/2, xa_air_wproof_seed_terms/2, xa_air_wproof_seed_cert/3, xa_air_wproof_assoc/2, xa_air_wproof_lin_put_off/4, xa_air_wproof_lin_add_off/6, xa_air_wproof_off_ub/4, xa_air_wproof_off_ub_one/4, xa_air_wproof_vec_subtag_p/1, xa_air_wproof_l_pdefs/4, xa_air_wproof_l_pdef_ps/4, xa_air_wproof_l_edges/4, xa_air_wproof_l_edge_ops/3, xa_air_wproof_l_info/1, xa_air_wproof_fi_at/2, xa_air_wproof_fi_ws/2, xa_air_wproof_l_tag0_p/4, xa_air_wproof_l_tag0_edge_p/4, xa_air_wproof_l_bits_of_p/3, xa_air_wproof_l_def/2, xa_air_wproof_rt_name/1, xa_air_wproof_imm_p/2, xa_air_wproof_l_def_blk/2, xa_air_wproof_l_vec_p/4, xa_air_wproof_l_vec_kind_p/2, xa_air_wproof_l_subtag_edge_p/4, xa_air_wproof_l_fix_p/2, xa_air_wproof_l_fix_eds_p/3, xa_air_wproof_l_fix_def_p/1, xa_air_wproof_l_noovf_p/3, xa_air_wproof_l_noovf_at/4, xa_air_wproof_l_false_edge_p/4, xa_air_wproof_nf_add/3, xa_air_wproof_nf_scale/3, xa_air_wproof_nf_scale_ts/4, xa_air_wproof_l_eval/3, xa_air_wproof_l_ev/3, xa_air_wproof_l_iev/3, xa_air_wproof_l_eval_mul/4, xa_air_wproof_l_eval_param/3, xa_air_wproof_l_eval_eds/6, xa_air_wproof_l_ieval/3, xa_air_wproof_l_ieval_add/4, xa_air_wproof_l_ieval_mul/3, xa_air_wproof_small_nf_p/1, xa_air_wproof_small_ts_p/2, xa_air_wproof_l_cond_rels/3, xa_air_wproof_l_join_rels/3, xa_air_wproof_l_join_eds/6, xa_air_wproof_l_cmp_rels/3, xa_air_wproof_l_diff_rel/2, xa_air_wproof_l_ctor_rel/2, xa_air_wproof_clause_of/1, xa_air_wproof_drop_clause/2, xa_air_wproof_wit_facts/2, xa_air_wproof_l_site_ok_p/6, xa_air_wproof_l_site/7, xa_air_wproof_worker_call_p/3, xa_air_wproof_fn_workers/2, xa_air_wproof_calls_of/1, xa_air_wproof_attr_tail/2, xa_air_wproof_names_set/2, xa_air_wproof_l_has_sites_p/2, xa_air_wproof_l_has_blks/4, xa_air_wproof_l_has_insts/4, xa_air_wproof_l_insts/9, xa_air_wproof_l_blks/7, xa_air_wproof_l_run/3, xa_air_wproof_l_check/1, xa_air_wproof_u2_ops/4, xa_air_wproof_u2_blks/6, xa_air_wproof_u2_insts/5, xa_air_wproof_verify_fns/3, xa_air_wproof_twin_map/2, xa_air_wproof_xchk/4, xa_air_wproof_triples/4, xa_air_wproof_triples_insts/3, xa_air_wproof_verify_mod/2, xa_air_wproof_verify_xmod/3, xa_air_wproof_cert_left_p/1, xa_air_wproof_cert_in_p/1, xa_air_wproof_kf_inst_p/4, xa_air_wproof_noesc_p/5, xa_air_wproof_esc_p/3, xa_air_wproof_kf_insts_p/5, xa_air_wproof_kf_p/6, xa_air_wproof_anchors/6, xa_air_wproof_join_args/2, xa_air_wproof_nth_args/3, xa_air_wproof_def_pos/2, xa_air_wproof_dst_idx/3, xa_air_wproof_dsts_have_p/2, xa_air_wproof_ops_kf_p/5, xa_air_wproof_poss_kf_p/5, xa_air_wproof_shape_p/1, xa_air_wproof_any_shape_p/1, xa_air_wproof_cooked/2, xa_air_wproof_w_atom/3, xa_air_wproof_sym_of/2, xa_air_wproof_int_of/2, xa_air_wproof_obj_atoms/2, xa_air_wproof_alloc_atoms/3, xa_air_wproof_store_atoms/6, xa_air_wproof_drop_pfx/3, xa_air_wproof_uses_p/2, xa_air_wproof_vec_count/1, xa_air_wproof_atom_tail/2, xa_air_wproof_atom_mem_p/2, xa_air_wproof_atoms_sub_p/2, xa_air_wproof_atoms_union/2, xa_air_wproof_cond_atoms/4, xa_air_wproof_eq_atom/4, xa_air_wproof_probe/3]).
 
 %% Element kind name string for packed vector kind tag ('f64 'f32 'i64 'i32 'u8).
 xa_air_h2l_tvec_kind_str(Ek) ->
@@ -1156,23 +1156,6 @@ xa_air_wproof_scan_lenof_blks(Blocks, B, Nb, Valtbl, Subst, Lenof) ->
             )
     end.
 
-%% `(subst . lenof)` over every block of `blocks` from index `b`.
-xa_air_wproof_scan_blks(Blocks, B, Nb, Valtbl, Subst, Lenof) ->
-    case (B >= Nb) of
-        true -> al_cons(Subst, Lenof);
-        false ->
-            Insts = xa_air_blk_insts(al_at(Blocks, B)),
-            S1 = xa_air_wproof_subst_insts(Insts, 0, al_len(Insts), Subst),
-            xa_air_wproof_scan_blks(
-                Blocks,
-                al_wrap((B + 1)),
-                Nb,
-                Valtbl,
-                S1,
-                xa_air_wproof_lenof_insts(Insts, 0, al_len(Insts), S1, Valtbl, Blocks, Lenof)
-            )
-    end.
-
 %% Analysis record `(vec fn blocks valtbl subst lenof preds rpo idom ctx ws succs dag-rnv)` of an AIR-H function; the
 %% substitution, length map, dense successor vector, and DAG rank vector are computed once before any query.
 xa_air_wproof_h_info(Fn) ->
@@ -1520,69 +1503,6 @@ xa_air_wproof_site_facts_opt(Fi, B, I, Args, Ins, Lvl, NeedShapeP) ->
 xa_air_wproof_site_facts(Fi, B, I, Args, Ins, Lvl) ->
     xa_air_wproof_site_facts_opt(Fi, B, I, Args, Ins, Lvl, true).
 
-%% Call sites `(vec b i callee args)` of instructions `i..n-1` of block `b` whose callee is a module function in `names`
-%% (`call` / `call.u`).
-xa_air_wproof_inst_sites(Insts, I, N, B, Names, Acc) ->
-    case (I >= N) of
-        true -> Acc;
-        false ->
-            Ins = al_at(Insts, I),
-            Op = al_str(xa_air_inst_op(Ins)),
-            Args = xa_air_inst_args(Ins),
-            Cn = case ((Op =:= "call") orelse (Op =:= "call.u")) of
-                true -> xa_air_v_callee_name(Args);
-                false -> nil
-            end,
-            xa_air_wproof_inst_sites(
-                Insts,
-                al_wrap((I + 1)),
-                N,
-                B,
-                Names,
-                case (is_list(Cn) andalso
-                    al_truthy(xa_sb_has_p(Cn, Names)) andalso
-                    (xa_air_v_op_tag(al_car(Args)) =:= 'imm-sym')) of
-                    true -> al_cons(al_vec([B, I, Cn, al_cdr(Args)]), Acc);
-                    false -> Acc
-                end
-            )
-    end.
-
-%% Every direct call site of blocks `b..nb-1` (a terminator `tailcall` site has index -1).
-xa_air_wproof_blk_sites(Blocks, B, Nb, Names, Acc) ->
-    case (B >= Nb) of
-        true -> lists:reverse(Acc);
-        false ->
-            Blk = al_at(Blocks, B),
-            Insts = xa_air_blk_insts(Blk),
-            A1 = xa_air_wproof_inst_sites(Insts, 0, al_len(Insts), B, Names, Acc),
-            Term = xa_air_blk_term(Blk),
-            Top = case (Term =:= nil orelse Term =:= []) of
-                true -> "";
-                false -> al_str(xa_air_term_op(Term))
-            end,
-            Targs = case (Term =:= nil orelse Term =:= []) of
-                true -> nil;
-                false -> xa_air_term_args(Term)
-            end,
-            Cn = case ((Top =:= "tailcall") orelse (Top =:= "tailcall.u")) of
-                true -> xa_air_v_callee_name(Targs);
-                false -> nil
-            end,
-            xa_air_wproof_blk_sites(
-                Blocks,
-                al_wrap((B + 1)),
-                Nb,
-                Names,
-                case (is_list(Cn) andalso
-                    al_truthy(xa_sb_has_p(Cn, Names)) andalso
-                    (xa_air_v_op_tag(al_car(Targs)) =:= 'imm-sym')) of
-                    true -> al_cons(al_vec([B, -1, Cn, al_cdr(Targs)]), A1);
-                    false -> A1
-                end
-            )
-    end.
-
 %% Scan `insts[i..n)` collecting module call sites and witness-source bitmask (1: `h.num.eq`, 2: len ctor, 4: callee in `nm`).
 % local
 % -spec xa_air_wproof_inst_sites_fl(any(), integer(), integer(), integer(), any(), any(), any(), integer()) -> any().
@@ -1783,11 +1703,6 @@ xa_air_wproof_sites_facts_fl(Fi, Ss, Ins, Nm, HasLen, Acc) ->
                 ]), Acc)
             )
     end.
-
-%% Attach the W1/W2 facts of each site of `ss`: the solved `len-lin` facts, the raw `shape` atoms (only when the callee
-%% declares struct shape needs in `nm`), and every `shape` fact the callee needs whose atoms one argument contains.
-xa_air_wproof_sites_facts(Fi, Ss, Ins, Nm, Acc) ->
-    xa_air_wproof_sites_facts_fl(Fi, Ss, Ins, Nm, true, Acc).
 
 %% Candidate entry facts per callee: the intersection of the facts of every site that witnesses at least one, over
 %% the site lists `sl` (`(caller . sites)`), into `em` (callee -> facts).
@@ -2551,13 +2466,6 @@ xa_air_wproof_twins_of(Fns, Tw, Live, Acc) ->
         end
     end.
 
-%% Map of the function names of `fns` -> function.
-xa_air_wproof_fn_map(Fns, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> Acc;
-        false -> xa_air_wproof_fn_map(al_cdr(Fns), xa_sb_put(xa_air_fn_name(al_car(Fns)), al_car(Fns), Acc))
-    end.
-
 %% Site lists `(caller . sites-with-facts)` of every function of `fns` (module function names `names`, callee `shape`
 %% needs `nm`).
 xa_air_wproof_site_lists(Fns, Names, Nm, Acc) ->
@@ -2570,97 +2478,6 @@ xa_air_wproof_site_lists(Fns, Names, Nm, Acc) ->
                 Nm,
                 al_cons(al_cons(xa_air_fn_name(al_car(Fns)), xa_air_wproof_fn_sites(al_car(Fns), Names, Nm)), Acc)
             )
-    end.
-
-%% True when AIR-H function list `fns` may hold a certifiable site: some function both calls a module function and
-%% holds a W1/W2 source (`h.num.eq`, `h.vec.new`, a vector constructor, a tagged allocation or a kind test). A false
-%% answer leaves the module untouched.
-xa_air_wproof_pre_p(Fns, Names) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> nil;
-        false -> case al_truthy(xa_air_wproof_fn_pre_p(xa_air_fn_blocks(al_car(Fns)), 0, Names, nil, nil)) of
-            true -> true;
-            false -> xa_air_wproof_pre_p(al_cdr(Fns), Names)
-        end
-    end.
-
-%% True when blocks `b..` of one function hold both a module call and a W1/W2 source (`c` and `w` seen so far).
-xa_air_wproof_fn_pre_p(Blocks, B, Names, C, W) ->
-    case (al_truthy(C) andalso al_truthy(W)) of
-        true -> true;
-        false -> case (B >= al_len(Blocks)) of
-            true -> nil;
-            false -> Blk = al_at(Blocks, B),
-            Insts = xa_air_blk_insts(Blk),
-            Term = xa_air_blk_term(Blk),
-            Tc = case (not (Term =:= nil orelse Term =:= [])) of
-                true ->
-                    case (al_str(xa_air_term_op(Term)) =:= "tailcall") of
-                        true ->
-                            xa_sb_has_p(xa_air_v_callee_name(xa_air_term_args(Term)), Names);
-                        false -> nil
-                    end;
-                false -> nil
-            end,
-            R = xa_air_wproof_insts_pre(
-                Insts,
-                0,
-                al_len(Insts),
-                Names,
-                case C of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> Tc end,
-                W
-            ),
-            xa_air_wproof_fn_pre_p(Blocks, al_wrap((B + 1)), Names, al_car(R), al_cdr(R))
-        end
-    end.
-
-%% `(call-seen . source-seen)` after instructions `i..n-1`.
-xa_air_wproof_insts_pre(Insts, I, N, Names, C, W) ->
-    case ((I >= N) orelse (al_truthy(C) andalso al_truthy(W))) of
-        true -> al_cons(C, W);
-        false ->
-            Ins = al_at(Insts, I),
-            Op = al_str(xa_air_inst_op(Ins)),
-            Args = xa_air_inst_args(Ins),
-            C1 = case C of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    case (Op =:= "call") of true -> xa_sb_has_p(xa_air_v_callee_name(Args), Names); false -> nil end
-            end,
-            W1 = case W of
-                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
-                _ ->
-                    case (Op =:= "h.num.eq") of
-                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
-                        _ ->
-                            case (Op =:= "h.vec.new") of
-                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
-                                _ ->
-                                    case (Op =:= "l.tag") of
-                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
-                                        _ ->
-                                            case (Op =:= "h.is") of
-                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
-                                                _ ->
-                                                    case (Op =:= "call.rt") of
-                                                        true ->
-                                                            case (is_list(Args) andalso Args =/= []) of
-                                                                true ->
-                                                                    case (xa_air_v_op_tag(al_car(Args)) =:= 'imm-sym') of
-                                                                        true ->
-                                                                            xa_air_wproof_make_rt_p(al_str(xa_air_v_op_arg1(al_car(Args))));
-                                                                        false -> nil
-                                                                    end;
-                                                                false -> nil
-                                                            end;
-                                                        false -> nil
-                                                    end
-                                            end
-                                    end
-                            end
-                    end
-            end,
-            xa_air_wproof_insts_pre(Insts, al_wrap((I + 1)), N, Names, C1, W1)
     end.
 
 %% Mark an optimized AIR-H function final (`h-final`), so the per-function pipeline lowers exactly the certified text.
@@ -2696,23 +2513,6 @@ xa_air_wproof_final_loop(Fns, Dk, Acc) ->
                 Dk,
                 al_cons(xa_air_wproof_mark_final(xa_air_opt_h_fn_dk(al_car(Fns), Dk)), Acc)
             )
-    end.
-
-%% Final AIR-H of every function, through the deterministic 16-way `pmap-vec` driver from 24 functions on.
-xa_air_wproof_final_h(Fns, Dk) ->
-    N = xa_list_len(Fns),
-    case (N < 24) of
-        true -> xa_air_wproof_final_loop(Fns, Dk, nil);
-        false ->
-            Nw = case (N >= 128) of
-                true -> 16;
-                false -> 8
-            end,
-            Res = pmap_vec(
-                fun xa_air_wproof_final_chunk/1,
-                xa_air_opt_hl_split_loop(Fns, 0, Nw, al_wrap(al_div(N, Nw)), al_mod(N, Nw), Dk, nil)
-            ),
-            xa_air_opt_hl_merge_loop(Res, 0, al_len(Res), nil)
     end.
 
 %% W3 rounds starting from Stage-A `sl-w` and `tw0`, computing site lists only for twins not already in `sl-w`.
@@ -5118,45 +4918,6 @@ xa_air_wproof_kf_insts_p(Fi, Own, Insts, I, N) ->
         end
     end.
 
-%% Successor map (block index -> indices) inverted from the predecessor map of analysis record `fi`, blocks `b..nb-1`.
-xa_air_wproof_succs(Fi, B, Nb, Acc) ->
-    case (B >= Nb) of
-        true -> Acc;
-        false ->
-            xa_air_wproof_succs(
-                Fi,
-                al_wrap((B + 1)),
-                Nb,
-                xa_air_wproof_succ_add(maps:get(B, al_at(Fi, 5), nil), B, Acc)
-            )
-    end.
-
-%% `acc` with block `x` added as a successor of every predecessor of `ps`.
-xa_air_wproof_succ_add(Ps, X, Acc) ->
-    case (Ps =:= nil orelse Ps =:= []) of
-        true -> Acc;
-        false ->
-            xa_air_wproof_succ_add(
-                al_cdr(Ps),
-                X,
-                al_put(Acc, al_car(Ps), al_cons(X, maps:get(al_car(Ps), Acc, nil)))
-            )
-    end.
-
-%% Set (index -> t) of the blocks reachable through the neighbor map `nbr` from the work list `work`.
-xa_air_wproof_reach(Work, Nbr, Seen) ->
-    case (Work =:= nil orelse Work =:= []) of
-        true -> Seen;
-        false -> case maps:is_key(al_car(Work), Seen) of
-            true -> xa_air_wproof_reach(al_cdr(Work), Nbr, Seen);
-            false -> xa_air_wproof_reach(
-                xa_append_fast(maps:get(al_car(Work), Nbr, nil), al_cdr(Work)),
-                Nbr,
-                al_put(Seen, al_car(Work), true)
-            )
-        end
-    end.
-
 %% Adds block `x` as a successor of each predecessor in `ps` inside dense `!vec` `sm`.
 % local
 % !unique: Sm: !vec, -> !vec
@@ -5312,20 +5073,6 @@ xa_air_wproof_kf_p(Fi, Own, Q, J, P, Upto) ->
                             end
                     end
             end
-    end.
-
-%% True when every block of `ks` that can also reach the target (`bk`) is kill-free as a whole.
-xa_air_wproof_mid_kf_p(Fi, Own, Ks, Bk) ->
-    case (Ks =:= nil orelse Ks =:= []) of
-        true -> true;
-        false -> case (maps:is_key(al_car(Ks), Bk) andalso
-            al_truthy(begin
-                Is = xa_air_blk_insts(al_at(al_at(Fi, 1), al_car(Ks))),
-                (not al_truthy(xa_air_wproof_kf_insts_p(Fi, Own, Is, 0, al_len(Is))))
-            end)) of
-            true -> nil;
-            false -> xa_air_wproof_mid_kf_p(Fi, Own, al_cdr(Ks), Bk)
-        end
     end.
 
 %% `(positions . own)` of the witness origins in the operand chains of `ops`: the `(b . i)` of every defining

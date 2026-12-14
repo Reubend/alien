@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 25 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 23 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_acr_dio_data_ir/0, xa_acr_dio_data_labels/0, xa_acr_dio_reloc_targets/0, xa_acr_dio_forms/0, xa_acr_dio_expected_sigs/0, xa_acr_dio_bclo_fn_lbls/1, xa_acr_dio_combined_manifest/0, xa_acr_selftest_dirty_io/0]).
+-export([xa_acr_dio_data_ir/0, xa_acr_dio_data_labels/0, xa_acr_dio_reloc_targets/0, xa_acr_dio_forms/0, xa_acr_dio_expected_sigs/0, xa_acr_dio_bclo_fn_lbls/1]).
 
 %% Tail-recursively reverse-prepend elements of rxs onto acc.
 % local
@@ -1913,63 +1913,7 @@ xa_acr_dio_bclo_fn_lbls(FnLblMap) ->
         _Th22
     ).
 
-%% Construct the combined ACR runtime + dirty I/O manifest for compilation & verification.
-xa_acr_dio_combined_manifest() ->
-    xa_acr_mk_manifest(
-        "xa_acr_runtime_dio",
-        xa_append_fast(xa_acr_rt_forms(), xa_acr_dio_forms()),
-        xa_append_fast(xa_acr_rt_expected_sigs(), xa_acr_dio_expected_sigs()),
-        nil,
-        xa_acr_rt_asm_ir(),
-        xa_acr_rt_asm_roots(),
-        xa_append_fast(xa_acr_rt_data_ir(), xa_acr_dio_data_ir()),
-        xa_append_fast(xa_acr_rt_data_labels(), xa_acr_dio_data_labels()),
-        xa_append_fast(xa_acr_rt_reloc_targets(), xa_acr_dio_reloc_targets())
-    ).
-
-%% Verify combined ACR runtime + dirty I/O manifest validation, ASM roots, and AIR verification.
-xa_acr_selftest_dirty_io() ->
-    Man = xa_acr_dio_combined_manifest(),
-    Vr = xa_acr_validate_manifest(Man),
-    case (not al_truthy(xa_acr_ok_p(Vr))) of
-        true -> error(("acr-dio-selftest: manifest validation failed: " ++ al_cdr(Vr)));
-        false ->
-            Vv = al_cdr(Vr),
-            OptData = al_nth(0, Vv),
-            OptRforms = al_nth(1, Vv),
-            OptSigs = al_nth(2, Vv),
-            StockRaw = xa_air_rt_full_raw_and_lbl_map(),
-            MergedSigs = begin
-                _Th1 = xa_acr_merge_map(OptSigs, al_nth(2, StockRaw)),
-                _Th2 = xa_sb_put("rt_acr_reactor_ensure", nil, _Th1),
-                _Th3 = xa_sb_put("rt_acr_node_send_remote", ["val"], _Th2),
-                _Th4 = xa_sb_put("rt_acr_node_send_mon_req", ["i64"], _Th3),
-                _Th5 = xa_sb_put("rt_acr_node_send_down_async", nil, _Th4),
-                xa_sb_put("rt_acr_node_send_demon_async", nil, _Th5)
-            end,
-            OptFns0 = xa_air_rt_lower_routines(OptRforms, "x86-64", MergedSigs),
-            OptFns = xa_air_l_fix_effects_opts(OptFns0, true),
-            _AsmOk = xa_acr_check_asm_calls(OptFns, xa_acr_man_asm_roots(Man)),
-            OptLmod = xa_air_mk_mod(xa_acr_man_name(Man), OptData, OptFns, ["privileged"]),
-            Ver = xa_air_verify_mod_opts(OptLmod, true),
-            case al_null(al_nth(0, Ver)) of
-                true -> error(("acr-dio-selftest: AIR verify failed: " ++ xa_be_x64_join_errs(al_nth(1, Ver))));
-                false -> ("acr-dio-selftest ok (" ++ al_str(xa_list_len(OptFns)) ++ " routines, " ++ al_str(xa_list_len(xa_acr_man_asm_roots(Man))) ++ " asm roots, " ++ al_str(xa_list_len(xa_acr_man_data_labels(Man))) ++ " data labels, AIR verified)")
-            end
-    end.
-
 %% Alien semantics helpers
-
-al_truthy(nil) -> false;
-al_truthy(false) -> false;
-al_truthy(_) -> true.
-
-al_nth(I, L) when is_list(L), I >= 0 ->
-    case I < length(L) of
-        true -> lists:nth(I + 1, L);
-        false -> nil
-    end;
-al_nth(_, _) -> nil.
 
 al_cons(H, nil) -> [H];
 al_cons(H, T) -> [H | T].
@@ -1979,14 +1923,4 @@ al_car(_) -> nil.
 
 al_cdr([_ | T]) -> T;
 al_cdr(_) -> nil.
-
-al_str(X) when is_integer(X) -> integer_to_list(X);
-al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
-al_str(X) when is_atom(X) -> atom_to_list(X);
-al_str(X) when is_list(X) -> X;
-al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
-
-al_null(nil) -> true;
-al_null([]) -> true;
-al_null(_) -> false.
 

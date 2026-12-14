@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 67 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 63 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_cmod_set_data/2, xa_be_a64_cmod_reset_code/1, xa_be_a64_x86data_to_a64_loop/2, xa_be_a64_flatten_irs/2, xa_be_a64_rt_str_data/2, xa_be_a64_rt_cstr_data/2, xa_be_a64_rt_packed_cstr_data/2, xa_be_a64_rt_bclo_data_loop/4, xa_be_a64_rt_data_strs/0, xa_be_a64_rt_data_globals_base_tgt/2, xa_be_a64_rt_data_globals_base/0, xa_be_a64_rt_data_globals/0, xa_be_a64_rt_jsym_strs_loop/3, xa_be_a64_rt_jsym_ents_loop/3, xa_be_a64_rt_jit_symtab_data/1, xa_be_a64_rt_data_for_opts_tgt/4, xa_be_a64_rt_data_for_opts/2, xa_be_a64_rt_data_pal/1, xa_be_a64_rt_data_for/1, xa_be_a64_rt_data/0, xa_be_a64_tramp_start_ir/0, xa_be_a64_tramp_start_ir_opts_dd/2, xa_be_a64_tramp_start_ir_opts/1, xa_be_a64_tramp_core_ir/0, xa_be_a64_tramp_try_ir/0, xa_be_a64_tramp_try_ir_opts/1, xa_be_a64_tramp_try_ffi_unwind/0, xa_be_a64_tramp_try_ir_a/0, xa_be_a64_tramp_try_ir_b/0, xa_be_a64_tramp_try_ir_c/0, xa_be_a64_tramp_sb_raw_ir/4, xa_be_a64_tramp_sb_ir_opts_cpu/3, xa_be_a64_tramp_sb_ir_opts/2, xa_be_a64_tramp_sb_ir/0]).
+-export([xa_be_a64_cmod_set_data/2, xa_be_a64_cmod_reset_code/1, xa_be_a64_x86data_to_a64_loop/2, xa_be_a64_flatten_irs/2, xa_be_a64_rt_str_data/2, xa_be_a64_rt_cstr_data/2, xa_be_a64_rt_packed_cstr_data/2, xa_be_a64_rt_bclo_data_loop/4, xa_be_a64_rt_data_strs/0, xa_be_a64_rt_data_globals_base_tgt/2, xa_be_a64_rt_jsym_strs_loop/3, xa_be_a64_rt_jsym_ents_loop/3, xa_be_a64_rt_jit_symtab_data/1, xa_be_a64_rt_data_for_opts_tgt/4, xa_be_a64_rt_data_for_opts/2, xa_be_a64_rt_data_pal/1, xa_be_a64_rt_data_for/1, xa_be_a64_tramp_start_ir/0, xa_be_a64_tramp_start_ir_opts_dd/2, xa_be_a64_tramp_start_ir_opts/1, xa_be_a64_tramp_core_ir/0, xa_be_a64_tramp_try_ir/0, xa_be_a64_tramp_try_ir_opts/1, xa_be_a64_tramp_try_ffi_unwind/0, xa_be_a64_tramp_try_ir_a/0, xa_be_a64_tramp_try_ir_b/0, xa_be_a64_tramp_try_ir_c/0, xa_be_a64_tramp_sb_raw_ir/4, xa_be_a64_tramp_sb_ir_opts_cpu/3, xa_be_a64_tramp_sb_ir_opts/2]).
 
 %% Update cmod :data slot (index 16) cleanly without forward macro xa-cmod-upd
 xa_be_a64_cmod_set_data(Mod, Dacc) ->
@@ -304,10 +304,6 @@ xa_be_a64_rt_data_hw_tail(TgtDesc, Minos) ->
 xa_be_a64_rt_data_globals_base_tgt(TgtDesc, Minos) ->
     xa_append_fast(xa_be_a64_rt_data_globals_base_core(), xa_be_a64_rt_data_hw_tail(TgtDesc, Minos)).
 
-%% Emit core RW runtime data layout with default Linux/Android conservative HW flags (probed at startup).
-xa_be_a64_rt_data_globals_base() ->
-    xa_be_a64_rt_data_globals_base_tgt(nil, nil).
-
 %% Emit the core RW runtime data layout: GC-scanned static root slots (`rt_static_roots_start..end`),
 %% symbol/actor/peer/unix-fd tables, thread-pool state, and CLI option globals.
 % local
@@ -532,10 +528,6 @@ xa_be_a64_rt_data_globals_base_core() ->
         [zeros, 16]
     ].
 
-%% Emit core runtime globals followed by an empty `rt_jit_symtab` terminator.
-xa_be_a64_rt_data_globals() ->
-    xa_append_fast(xa_be_a64_rt_data_globals_base(), [[lbl, "rt_jit_symtab"], [u64, 0], [u64, 0]]).
-
 %% Emit NUL-terminated C string names for every exported symbol in `rt_jit_symtab`.
 xa_be_a64_rt_jsym_strs_loop(Syms, Idx, Acc) ->
     case (Syms =:= nil orelse Syms =:= []) of
@@ -654,10 +646,6 @@ xa_be_a64_rt_data_pal(AppleP) ->
 %% Assemble static runtime `.data` forms for a given builtin closure set without JIT symbols.
 xa_be_a64_rt_data_for(BcloRefs) ->
     xa_be_a64_rt_data_for_opts(BcloRefs, nil).
-
-%% Assemble minimal static runtime `.data` forms with no extra builtin closures or JIT symbols.
-xa_be_a64_rt_data() ->
-    xa_be_a64_rt_data_for(nil).
 
 %% Emit the Linux AArch64 `_start` entrypoint and raw CLI helpers: parses `--gc-size`/`--sandbox-worker`,
 %% mmaps TC (`x28`/TPIDR_EL0) and 4 MiB nursery, runs `xa_init_program`, and dispatches `xa-cli-main` or `--call`/`--jit-aln`/`--bench`/`--gc-stats`.
@@ -2737,11 +2725,6 @@ xa_be_a64_tramp_sb_ir_opts_cpu(ShaniP, Crc32cP, CpuDetP) ->
 %% Emit AArch64 JIT/sandbox invocation and unwind trampolines plus optional hardware SHA-256 and CRC32C leaves.
 xa_be_a64_tramp_sb_ir_opts(ShaniP, Crc32cP) ->
     xa_be_a64_tramp_sb_ir_opts_cpu(ShaniP, Crc32cP, true).
-
-%% Emit AArch64 JIT/sandbox invocation and unwind trampolines (`rt_jit_invoke_tramp`, `rt_sb_catch_a64`,
-%% `rt_sb_longjmp`) plus hardware SHA-256, CRC32C, and CPU feature detection.
-xa_be_a64_tramp_sb_ir() ->
-    xa_be_a64_tramp_sb_ir_opts(true, true).
 
 %% Part 1 of 4 of the `xa-be-a64-tramp-sb-ir` instruction list (concatenated in order), starting at: rt_jit_invoke_tramp(x0=entry, x1=argc, x2=argv_i, x3=sb_mode, x4=fuel...
 % local

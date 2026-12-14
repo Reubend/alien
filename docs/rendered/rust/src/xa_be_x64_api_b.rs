@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 228 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 216 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -863,14 +863,6 @@ pub fn xa_be_x64_map_or_nil(m: Val) -> Val {
     } else {
         m
     }
-}
-
-/// MIR build (with the `nogc-fns` callee set) plus allocation `(air-fn mir-res ra-res)`: small constants live across a
-/// safepoint are first cloned at their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function
-/// is re-lowered once with the spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no
-/// larger. The O(N) fast allocator does neither.
-pub fn xa_be_x64_ra_remat(air_fn0: Val, fast_ra_p: Val, check_p: Val, target: Val, nogc_fns: Val) -> Val {
-    xa_be_x64_ra_remat_ipra(air_fn0, fast_ra_p, check_p, target, nogc_fns, None, None)
 }
 
 /// xa-be-x64-ra-remat with the raw leaf call clobbers narrowed by `ipra-m` (callee name -> clobbered GPR mask) and
@@ -2658,195 +2650,6 @@ fn xa_be_x64_r15b_move_mv_reset(ir: Val, lead: Val, acc: Val) -> Val {
     }
 }
 
-/// xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
-// local
-fn xa_be_x64_r15b_st_ok(ir: Val) -> Val {
-    xa_be_x64_r15b_ir_ok_p(ir, true, xa_be_x64_r15b_lbls(ir, HashMap::new()), None, None)
-}
-
-/// Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
-pub fn xa_be_x64_r15b_selftest() -> Val {
-    let g = vec![
-        vec![0, "f"],
-        vec![70, 11, 504],
-        vec![22, 4, 11],
-        vec![5, "be", "rt_sb_stack_err"],
-        vec![150, 224, 0]
-    ];
-    let body = vec![vec![0, ".L1"], vec![1, 15, 7], vec![5, "ne", ".L1"], vec![21]];
-    let mv = xa_be_x64_r15b_move_mv_reset(vec![
-        vec![0, "f"],
-        vec![0, "f_alias"],
-        vec![191],
-        vec![1, 15, 7],
-        vec![150, 224, 0],
-        vec![21],
-        vec![150, 224, 0],
-        vec![21]
-    ], true, None);
-    let cs = vec![
-        cons("r15b-guard-prefix-ok", xa_be_x64_r15b_st_ok(append(g, body))),
-        cons(
-            "r15b-call-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, vec![9, "rt_x"]))))))
-        ),
-        cons(
-            "r15b-syscall-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, vec![53]))))))
-        ),
-        cons(
-            "r15b-indirect-jump-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, vec![60, 11]))))))
-        ),
-        cons(
-            "r15b-late-tc-op-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, vec![150, 224, 0]))))))
-        ),
-        cons(
-            "r15b-prefix-r15-write-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(cons(vec![0, "f"], cons(vec![70, 15, 504], body)))))))
-        ),
-        cons(
-            "r15b-external-jump-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, vec![5, "e", "rt_prim_oob"]))))))
-        ),
-        cons(
-            "r15b-undefined-label-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, vec![7, ".Lnowhere"]))))))
-        ),
-        cons(
-            "r15b-reentry-into-prefix-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(xa_be_x64_r15b_st_with(g, body, vec![7, "f"]))))))
-        ),
-        cons(
-            "r15b-reset-before-entry-loop-label",
-            (xa_be_x64_r15b_move_mv_reset(vec![vec![0, "f"], vec![191], vec![0, 1], vec![150, 224, 0], vec![21]], true, None) == vec![vec![0, "f"], vec![150, 224, 0], vec![191], vec![0, 1], vec![21]])
-        ),
-        cons(
-            "r15b-raw-frame-save-ok",
-            xa_be_x64_r15b_frame_ok_p(vec![
-                vec![0, "f"],
-                vec![150, 224, 0],
-                vec![18, 5],
-                vec![1, 5, 4],
-                vec![20, 9],
-                vec![12, 4, 40],
-                vec![3, 5, -16, 3],
-                vec![3, 5, -24, 15],
-                vec![1, 15, 7]
-            ])
-        ),
-        cons(
-            "r15b-frameless-push-rejected",
-            if al_truthy(&(xa_be_x64_r15b_uses_r15_p(vec![vec![0, "f"], vec![18, 3], vec![18, 15], vec![1, 15, 7]]))) {
-                (!(al_truthy(&(xa_be_x64_r15b_frame_ok_p(vec![vec![0, "f"], vec![18, 3], vec![18, 15], vec![1, 15, 7]])))))
-            } else {
-                None
-            }
-        ),
-        cons(
-            "r15b-reentry-into-guard-branch-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(vec![
-                vec![0, "f"],
-                vec![70, 11, 504],
-                vec![22, 4, 11],
-                vec![0, ".Lg"],
-                vec![5, "be", "rt_sb_stack_err"],
-                vec![0, ".L1"],
-                vec![1, 15, 7],
-                vec![7, ".Lg"],
-                vec![21]
-            ])))))
-        ),
-        cons(
-            "r15b-prefix-back-jump-bounce-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_st_ok(vec![
-                vec![0, "f"],
-                vec![150, 224, 0],
-                vec![0, ".Lp"],
-                vec![5, "e", "f"],
-                vec![0, ".L1"],
-                vec![1, 15, 7],
-                vec![7, ".Lp"],
-                vec![21]
-            ])))))
-        ),
-        cons(
-            "r15b-duplicate-or-missing-sub-rejected",
-            if (!(al_truthy(&(xa_be_x64_r15b_frame_ok_p(vec![
-                    vec![18, 5],
-                    vec![1, 5, 4],
-                    vec![20, 9],
-                    vec![12, 4, 40],
-                    vec![3, 5, -16, 3],
-                    vec![3, 5, -16, 15]
-                ]))))) {
-                if al_truthy(&(xa_be_x64_r15b_frame_ok_p(vec![vec![18, 5], vec![1, 5, 4], vec![20, 9], vec![12, 4, 40], vec![3, 5, -16, 15]]))) {
-                    (
-                        (!(al_truthy(&(xa_be_x64_r15b_frame_ok_p(vec![vec![18, 5], vec![1, 5, 4], vec![20, 9], vec![3, 5, -16, 15]]))))) &&
-                        (!(al_truthy(&(xa_be_x64_r15b_frame_ok_p(vec![vec![18, 5], vec![1, 5, 4], vec![20, 9], vec![12, 4, 40], vec![3, 5, -8, 15]])))))
-                    )
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        ),
-        cons(
-            "r15b-late-r15-save-rejected",
-            (!(al_truthy(&(xa_be_x64_r15b_frame_ok_p(vec![
-                vec![0, "f"],
-                vec![18, 5],
-                vec![1, 5, 4],
-                vec![20, 9],
-                vec![12, 4, 40],
-                vec![1, 3, 7],
-                vec![3, 5, -24, 15]
-            ])))))
-        ),
-        cons(
-            "r15b-has-reset",
-            if al_truthy(&(xa_be_x64_r15b_has_mv_reset_p(g))) {
-                (!al_truthy(&(xa_be_x64_r15b_has_mv_reset_p(body))))
-            } else {
-                None
-            }
-        ),
-        cons(
-            "r15b-reset-moved-after-entry-labels",
-            (mv == vec![
-                vec![0, "f"],
-                vec![0, "f_alias"],
-                vec![150, 224, 0],
-                vec![191],
-                vec![1, 15, 7],
-                vec![21],
-                vec![21]
-            ])
-        )
-    ];
-    xa_be_x64_r15b_st_fails(cs, None)
-}
-
-/// Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
-// local
-fn xa_be_x64_r15b_st_with(g: Val, body: Val, ins: Val) -> Val {
-    append(g, cons(head(body), cons(head(tail(body)), cons(ins, tail(tail(body))))))
-}
-
-/// Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
-// local
-fn xa_be_x64_r15b_st_fails(cs: Val, acc: Val) -> Val {
-    if cs.is_none() {
-        reverse(acc)
-    } else if al_truthy(&(tail(head(cs)))) {
-        xa_be_x64_r15b_st_fails(tail(cs), acc)
-    } else {
-        xa_be_x64_r15b_st_fails(tail(cs), cons(head(head(cs)), acc))
-    }
-}
-
 /// True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
 /// code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
 // local
@@ -3305,19 +3108,9 @@ pub fn xa_be_x64_compile_mod_loop_tgt_sv(funcs: Val, fn_lbl_map: Val, data_map: 
     xa_be_x64_compile_mod_loop_facts(funcs, xa_be_x64_fpx_label_map(fn_lbl_map), data_map, cmod, fast_ra_p, check_p, target, sv_m, xa_be_x64_compute_nogc_fns(funcs), nhr_ctx, (if al_truthy(&(fast_ra_p)) { None } else { xa_be_x64_ipra_init(funcs, nhr_ctx) }), acc)
 }
 
-/// Compile every function in an AIR-L module sequentially using a hoisted target descriptor.
-pub fn xa_be_x64_compile_mod_loop_tgt(funcs: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, check_p: Val, target: Val, acc: Val) -> Val {
-    xa_be_x64_compile_mod_loop_tgt_sv(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, None, acc)
-}
-
 /// Compile every function in an AIR-L module sequentially while threading updated cmod intern tables.
 pub fn xa_be_x64_compile_mod_loop_opts(funcs: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, check_p: Val, acc: Val) -> Val {
     xa_be_x64_compile_mod_loop_tgt_sv(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, xa_air_ra_target_x64(), xa_be_x64_compute_sv_lbls(funcs, fn_lbl_map), acc)
-}
-
-/// Compile a module's function list with post-RA and post-emission checks enabled.
-pub fn xa_be_x64_compile_mod_loop(funcs: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, acc: Val) -> Val {
-    xa_be_x64_compile_mod_loop_opts(funcs, fn_lbl_map, data_map, cmod, fast_ra_p, true, acc)
 }
 
 /// Verify and compile an entire AIR-L module to x86-64 IR lists with explicit privilege, check, and `keep-call-trap-p` flags.
@@ -3347,76 +3140,6 @@ pub fn xa_be_x64_compile_mod_full_opts(air_l_mod: Val, fn_lbl_map: Val, cmod: Va
 /// Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission.
 pub fn xa_be_x64_compile_mod_opts(air_l_mod: Val, fn_lbl_map: Val, cmod: Val, fast_ra_p: Val, allow_priv_p: Val) -> Val {
     xa_be_x64_compile_mod_full_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, allow_priv_p, true, true)
-}
-
-/// Public entry point to verify and compile a standard (non-privileged) AIR-L module to x86-64 IR.
-pub fn xa_be_x64_compile_mod(air_l_mod: Val, fn_lbl_map: Val, cmod: Val, fast_ra_p: Val) -> Val {
-    xa_be_x64_compile_mod_opts(air_l_mod, fn_lbl_map, cmod, fast_ra_p, None)
-}
-
-/// Emit a verified AIR-L fixture as ELF64 so tests can inspect the module
-/// backend (exercising module-wide nogc propagation).
-// !caps: (!io !fs-rw)
-pub fn xa_be_x64_nogc_fixture_cli() -> Val {
-    let args = xa_obj_cli_after_dd(sys_argv());
-    let parsed = xa_air_parse_str(read_file(head(args)));
-    let md = (if al_truthy(&(xa_air_err_p(parsed))) { panic!("{}", tail(parsed)) } else { tail(parsed) });
-    let cm = xa_cmod_new();
-    let r = xa_be_x64_compile_mod_opts(md, HashMap::new(), cm, None, true);
-    let irs = (if al_truthy(&(xa_air_err_p(r))) { panic!("{}", tail(r)) } else { head(tail(r)) });
-    let code = xa_norm_insts(xa_obj_flatten_irs_rev(irs, None));
-    let defs = xa_obj_x64_collect_defs(code, HashMap::new());
-    let exts = xa_obj_x64_collect_exts(code, defs, HashMap::new(), None);
-    let obj = xa_emit_x64_obj_bundle(code, None, 0, None, exts, None);
-    xa_obj_write_file(head(tail(args)), xa_obj_elf_emit(obj));
-    0
-}
-
-/// Compile an AIR-L module form + raw x86-64 driver + data forms into a standalone Linux x86-64 ELF64 binary.
-pub fn xa_be_x64_emit_air_raw_elf(forms: Val) -> Val {
-    let pr = xa_air_parse_mod(head(forms));
-    let unit = if (al_truthy(&(head(pr))) && al_truthy(&(nth(3, forms)))) {
-        xa_air_rt_link_fixture(tail(pr))
-    } else {
-        cons(tail(pr), HashMap::new())
-    };
-    let cr = if al_truthy(&(head(pr))) {
-        xa_be_x64_compile_mod_opts(head(unit), tail(unit), xa_cmod_new(), None, true)
-    } else {
-        xa_air_err(concat("parse: ", tail(pr).to_string()))
-    };
-    if al_truthy(&(xa_air_err_p(cr))) {
-        panic!("{}", concat("xa-be-x64-emit-air-raw-elf: ", tail(cr).to_string()));
-    } else {
-        let drv = xa_norm_insts(head(tail(forms)));
-        let dat = xa_append_fast(
-            xa_norm_insts(nth(2, forms)),
-            xa_norm_insts(reverse(xa_cmod_xcmdata(nth(1, tail(cr)))))
-        );
-        let code = xa_append_fast(drv, xa_norm_insts(xa_obj_flatten_irs_rev(nth(0, tail(cr)), None)));
-        xa_emit_elf_packed(code, dat, 0)
-    }
-}
-
-/// Build the external-symbol map (host runtime name -> absolute address) from the `rt_jit_symtab` alist.
-pub fn xa_be_x64_jit_ext_tbl(symalist: Val, tbl: Val) -> Val {
-    if symalist.is_none() {
-        tbl
-    } else {
-        let ent = head(symalist);
-        xa_be_x64_jit_ext_tbl(tail(symalist), map_put(tbl, head(ent), tail(ent)))
-    }
-}
-
-/// Seed the assembler's global label table with host symbols not shadowed by a unit-local label, so a forward
-/// reference to a local definition can never be pre-bound to a same-named runtime address.
-pub fn xa_be_x64_jit_seed_tbl(symalist: Val, local_lbls: Val, tbl: Val) -> Val {
-    if symalist.is_none() {
-        tbl
-    } else {
-        let ent = head(symalist);
-        xa_be_x64_jit_seed_tbl(tail(symalist), local_lbls, (if local_lbls.contains_key(head(ent)) { tbl } else { xa_lbl_put(head(ent), tail(ent), tbl) }))
-    }
 }
 
 /// Look up an external host symbol address, failing closed on names missing from `rt_jit_symtab`.

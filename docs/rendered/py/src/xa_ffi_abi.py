@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 212 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 201 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -226,10 +226,6 @@ def xa_ffi_atomic_param_type_valid_p(ty):
         )
     )
 
-# Return true when `ty` is a valid FFI parameter type (atomic or structured `c-fn` callback).
-def xa_ffi_param_type_valid_p(ty):
-    return al_or(xa_ffi_atomic_param_type_valid_p(ty), lambda: xa_ffi_c_fn_ty_p(ty))
-
 # Return true when `ty` is in the closed FFI return type subset (excludes `c-str` and `c-fn`).
 def xa_ffi_ret_type_valid_p(ty):
     return (
@@ -397,10 +393,6 @@ def xa_ffi_parse_params_loop_opts(ps, seen, acc, ctx, allow_cfn, in_cfn):
                     raise RuntimeError(("FFI error in " + (ctx + (": invalid FFI parameter type " + str(raw_ty)))))
                 else:
                     return xa_ffi_parse_params_loop_opts(tail(ps), cons(pnm, seen), cons(cons(pnm, ty), acc), ctx, allow_cfn, in_cfn)
-
-# Parse and validate a typed FFI parameter list `((p0 ty0) ...)` into `((name . ffi-ty) ...)` (atomic types only).
-def xa_ffi_parse_params_loop(ps, seen, acc, ctx):
-    return xa_ffi_parse_params_loop_opts(ps, seen, acc, ctx, None, None)
 
 # Return true when downcased name `low` is a special form, a definition or reader form, or a reserved keyword (`if`,
 # `let`, `quote`, `lambda`, `setq`, `while`, `def`, `defmacro`, `match`, `fn`, ...): such a form is dispatched before
@@ -604,17 +596,6 @@ def xa_ffi_parse_callback(form):
                 raise RuntimeError(("FFI error in " + (ctx + (": invalid FFI return type " + str(raw_ret)))))
             else:
                 return [sym("ffi-callback"), str(afn_sym), params, rty]
-
-# Tail-recursively count GPR and FPR arguments in a typed FFI parameter list.
-def xa_ffi_count_regs_loop(params, gpr, fpr):
-    if (params is None):
-        return cons(gpr, fpr)
-    else:
-        ty = tail(head(params))
-        if al_truthy(xa_ffi_type_is_fpr_p(ty)):
-            return xa_ffi_count_regs_loop(tail(params), gpr, al_wrap((fpr + 1)))
-        else:
-            return xa_ffi_count_regs_loop(tail(params), al_wrap((gpr + 1)), fpr)
 
 # Enforce FFI v2 C ABI parameter limits (0..16 parameters on all targets).
 def xa_ffi_check_abi_regs(params, isa, ctx):
@@ -992,10 +973,6 @@ def xa_ffi_check_exp_params_loop_opts(ffi_ps, norm_ps, raw_ps, idx, csym, afn, s
             return xa_ffi_check_exp_params_loop_opts(tail(ffi_ps), (tail(norm_ps) if pairp(norm_ps) else None), (tail(raw_ps) if pairp(raw_ps) else None), al_wrap((idx + 1)), csym, afn, strict_p)
         else:
             raise RuntimeError(("FFI error in export-c " + (csym + (": parameter " + (str(idx) + (" of " + (afn + (" is incompatible with FFI type " + fty))))))))
-
-# Check every `(export-c ...)` parameter type against the target Alien function's normalized and raw types.
-def xa_ffi_check_exp_params_loop(ffi_ps, norm_ps, raw_ps, idx, csym, afn):
-    return xa_ffi_check_exp_params_loop_opts(ffi_ps, norm_ps, raw_ps, idx, csym, afn, None)
 
 # Detect optional-arity markers even when parsed as ordinary parameter names.
 def xa_ffi_optional_param_p(ps):
@@ -1395,13 +1372,6 @@ def xa_ffi_collect_callbacks_forms(forms):
 def xa_ffi_collect_callback_map(cmod):
     return tail(xa_ffi_collect_callbacks_full(cmod))
 
-# Return the callback label for parsed callback `cb` from key map `cb-map`, or nil when unregistered.
-def xa_ffi_cb_label_of(cb, cb_map):
-    if (cb_map is None):
-        return None
-    else:
-        return cb_map.get(xa_ffi_cb_sig_key(nth(1, cb), nth(2, cb), nth(3, cb)))
-
 # Convert internal `((name . ty) ...)` callback params into the frozen `((name ty) ...)` descriptor format.
 def xa_ffi_cb_params_2list(ps, acc):
     if (ps is None):
@@ -1432,10 +1402,6 @@ def xa_ffi_check_cb_params_loop_opts(ffi_ps, norm_ps, raw_ps, idx, afn, strict_p
             return xa_ffi_check_cb_params_loop_opts(tail(ffi_ps), (tail(norm_ps) if pairp(norm_ps) else None), (tail(raw_ps) if pairp(raw_ps) else None), al_wrap((idx + 1)), afn, strict_p)
         else:
             raise RuntimeError(("FFI error in ffi-callback " + (afn + (": parameter " + (str(idx) + (" of " + (afn + (" is incompatible with FFI type " + fty))))))))
-
-# Check every callback parameter type against the target Alien function's normalized and raw parameter types.
-def xa_ffi_check_cb_params_loop(ffi_ps, norm_ps, raw_ps, idx, afn):
-    return xa_ffi_check_cb_params_loop_opts(ffi_ps, norm_ps, raw_ps, idx, afn, None)
 
 # Validate all collected callback descriptors against their target top-level Alien `def` functions.
 def xa_ffi_validate_callbacks_loop(cbs, mod, isa, funs, ftypes, stypes, utbl):
@@ -1814,23 +1780,6 @@ def xa_ffi_collect_decls_loop(forms, exts, exps):
 def xa_ffi_collect_decls(forms):
     return xa_ffi_collect_decls_loop(forms, None, None)
 
-# Convert an ASCII string to uppercase for deterministic C header include guards.
-def xa_ffi_upper_ascii_loop(s, i, n, acc):
-    if (i >= n):
-        return acc
-    else:
-        c = al_at(s, i)
-        ch = (
-            al_sub("ABCDEFGHIJKLMNOPQRSTUVWXYZ", al_wrap((c - 97)), al_wrap((c - 96)))
-            if ((c >= 97) and (c <= 122))
-            else al_sub(s, i, al_wrap((i + 1)))
-        )
-        return xa_ffi_upper_ascii_loop(s, al_wrap((i + 1)), n, (acc + ch))
-
-# Return the uppercase ASCII version of string `s`.
-def xa_ffi_upper_ascii(s):
-    return xa_ffi_upper_ascii_loop(s, 0, al_len(s), "")
-
 # Map an FFI boundary type string to its C99 type spelling for `--emit-header`.
 def xa_ffi_type_to_c99(ty):
     if al_equal(ty, "i64"):
@@ -2131,10 +2080,6 @@ def xa_ffi_c99_params_loop_cb(ps, idx, seen, cb_map, acc):
         nacc = (decl if al_num_eq(idx, 0) else (acc + (", " + decl)))
         return xa_ffi_c99_params_loop_cb(tail(ps), al_wrap((idx + 1)), nseen, cb_map, nacc)
 
-# Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty).
-def xa_ffi_c99_params_loop(ps, idx, seen, acc):
-    return xa_ffi_c99_params_loop_cb(ps, idx, seen, None, acc)
-
 # Generate a numbered callback typedef identifier, leaving user-exported names available unchanged.
 def xa_ffi_next_cb_typedef(pfx, idx, exports):
     nm = (pfx + ("cb_" + (str(idx) + "_t")))
@@ -2201,14 +2146,6 @@ def xa_ffi_emit_exports_loop_cb_pfx(exps, cb_map, pfx, acc):
         )
         line = (xa_ffi_c99_decl(ret_c, csym) + ("(" + (ps_c + (");" + (note + "\n")))))
         return xa_ffi_emit_exports_loop_cb_pfx(tail(exps), cb_map, pfx, (acc + line))
-
-# Format all `(export-c ...)` entries into C99 function prototype lines, using `cb-map` for any callback typedefs.
-def xa_ffi_emit_exports_loop_cb(exps, cb_map, acc):
-    return xa_ffi_emit_exports_loop_cb_pfx(exps, cb_map, "", acc)
-
-# Format all `(export-c ...)` entries into C99 function prototype lines.
-def xa_ffi_emit_exports_loop(exps, acc):
-    return xa_ffi_emit_exports_loop_cb(exps, None, acc)
 
 # Concatenate a list of strings in order into a single string.
 def xa_ffi_join_strs(xs, acc):

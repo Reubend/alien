@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 224 fns, 0 structs | 21 effectful]
+// [Alien pure view (go) | 221 fns, 0 structs | 20 effectful]
 // effects: xa-jit-call=2
 package alien
 
@@ -3304,30 +3304,6 @@ func xaUmacIsPrunableCandP(f any, cmap any, dups any) any {
 	return ((!(nm == nil)) && (!(xaAvlGet(nm, cmap) == nil)) && (xaAvlGet(nm, dups) == nil))
 }
 
-// Collect only symbols present in `cmap` from an AST worklist without allocating a full-program symbol list.
-func xaUmacAllSymsInLoop(stk any, cmap any, out any) any {
-	if (stk == nil) {
-		return out
-	} else {
-		e := alHead(stk)
-		rem := alTail(stk)
-		if symbolp(e) {
-			s := stringDowncase(alStr(e))
-			if alTruthy(xaSbHasP(s, cmap)) {
-				return xaUmacAllSymsInLoop(rem, cmap, alCons(s, out))
-			} else {
-				return xaUmacAllSymsInLoop(rem, cmap, out)
-			}
-		} else if pairp(e) {
-			return xaUmacAllSymsInLoop(alCons(alHead(e), alCons(alTail(e), rem)), cmap, out)
-		} else if vecp(e) {
-			return xaUmacAllSymsInLoop(xaUmacPushVec(e, 0, alLen(e), rem), cmap, out)
-		} else {
-			return xaUmacAllSymsInLoop(rem, cmap, out)
-		}
-	}
-}
-
 // Seed liveness pruning with candidate symbols referenced anywhere outside prunable private macro helpers.
 func xaUmacCollectNoncandSyms(forms any, cmap any, dups any, acc any) any {
 	if (forms == nil) {
@@ -4524,11 +4500,6 @@ func xaUmacPlanPassIf(forms any, allowPre any, ifm any) any {
 	}
 }
 
-// Plan one macro-expansion wave with no sibling interface metadata.
-func xaUmacPlanPassIn(forms any, allowPre any) any {
-	return xaUmacPlanPassIf(forms, allowPre, nil)
-}
-
 // Plan a standard macro-expansion wave with `__xam_p*` placeholder names disallowed.
 func xaUmacPlanPass(forms any) any {
 	return xaUmacPlanPassIf(forms, nil, nil)
@@ -4786,12 +4757,6 @@ func xaUmacRunPassTryMpm(forms any, startId any, passNum any, hset any, left any
 // !caps: (!try !jit)
 func xaUmacRunPassTryCore(forms any, startId any, passNum any, hset any, left any, seenAll any, impUnqual any) any {
 	return xaUmacRunPassTryMpm(forms, startId, passNum, hset, left, seenAll, impUnqual, nil)
-}
-
-// Exception-safe (`xa-try`) variant of `xa-umac-run-pass-h` used by the compiler daemon so bad macros never crash the server.
-// !caps: (!try !jit)
-func xaUmacRunPassTryH(forms any, startId any, passNum any, hset any, left any) any {
-	return xaUmacRunPassTryCore(forms, startId, passNum, hset, left, nil, nil)
 }
 
 // macro-time helper copies (`<mod>/__xa_mh_<name>`, see xa-mod-rw-def-copy) only serve the macro program: drop them

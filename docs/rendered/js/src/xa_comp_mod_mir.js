@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 180 fns, 0 structs | 10 effectful]
+// [Alien pure view (js) | 177 fns, 0 structs | 10 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -689,11 +689,6 @@ function xaCompTmplShardOpts(lut, text, shard, o1, o2, fpre, o2P, lazyP) {
   }
 }
 
-/** Fast template shard decoder with the same record and feature metadata as the reference decoder. */
-function xaCompTmplShard(lut, text, shard, o1, o2, fpre) {
-  return xaCompTmplShardOpts(lut, text, shard, o1, o2, fpre, true, null);
-}
-
 /** Parse shard tables in order using `o2-p` and `lazy-p` flags. */
 // local
 function xaCompTmplIndexOpts(lut, texts, shard, subs, o1, o2, fpre, o2P, lazyP) {
@@ -705,11 +700,6 @@ function xaCompTmplIndexOpts(lut, texts, shard, subs, o1, o2, fpre, o2P, lazyP) 
     const r = xaCompTmplShardOpts(lut, head(texts), shard, o1, o2, fpre, o2P, lazyP);
     return xaCompTmplIndexOpts(lut, tail(texts), al_wrap((shard + 1n)), cons(head(r), subs), nth(1n, r), nth(2n, r), nth(3n, r), o2P, lazyP);
   }
-}
-
-/** Parse the shard tables in order with the single-pass decoders, numbering them as the record starts encode them. */
-function xaCompTmplIndexLoop(lut, texts, shard, subs, o1, o2, fpre) {
-  return xaCompTmplIndexOpts(lut, texts, shard, subs, o1, o2, fpre, true, null);
 }
 
 /** Fast drop-in replacement for `xa-air-m4b-tmpl-index`, including the computed feature precondition set. */
@@ -1853,16 +1843,6 @@ function xaCompRtLiveDataSelect(visited) {
   } else {
     const pal = xaAirRtPalData();
     return xaAirRtLiveDataForms(xaAirRtFullDataFormsPal(pal), xaAirM4bStaticPalLabels(pal), visited, null);
-  }
-}
-
-/** Build a vector of lean template-only RT worker tasks from round-robin buckets of start offsets. */
-function xaCompRtBuildTmplTasks(bmap, k, nworkers, id0, idStep, cmodw, tmpl, collectBcP, acc) {
-  if ((k >= nworkers)) {
-    return xaAirListToVec(reverse(acc));
-  } else {
-    const task = [(id0 + ((k + 1n) * idStep)), reverse(xaSbGetVal(k, bmap)), cmodw, tmpl, collectBcP];
-    return xaCompRtBuildTmplTasks(bmap, al_wrap((k + 1n)), nworkers, id0, idStep, cmodw, tmpl, collectBcP, cons(task, acc));
   }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 259 fns, 0 structs | 3 effectful]
+// [Alien pure view (js) | 258 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3318,17 +3318,6 @@ function xaTgxLinkableP(nm, f, privmap) {
       )
       : null
   );
-}
-
-/** Tests every function of a closure with `xa-tgx-linkable-p`. */
-function xaTgxAllLinkableP(ks, dtab, privmap) {
-  if ((ks === null)) {
-    return true;
-  } else if (al_truthy(xaTgxLinkableP(head(ks), tail(xaAvlGet(head(ks), dtab)), privmap))) {
-    return xaTgxAllLinkableP(tail(ks), dtab, privmap);
-  } else {
-    return null;
-  }
 }
 
 /** Adds every name of a list to an AVL set. */

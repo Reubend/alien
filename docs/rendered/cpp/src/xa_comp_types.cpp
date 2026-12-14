@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 189 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 188 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3843,11 +3843,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return u;
     }
   }
-}
-
-/// Finalizes canonicalized declared union members into `T`, `("or" ms)`, or their nullable `("?" ...)` wrapper.
-[[nodiscard]] AlVal xa_gtyp_mk_or_fin(auto rs, auto optp) {
-  return xa_gtyp_mk_or_fin_k(rs, optp, nullptr);
 }
 
 /// Maximum member count of one canonical closed union; it bounds the member-by-member search the unifier

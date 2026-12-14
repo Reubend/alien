@@ -919,10 +919,6 @@
                          (xa-append-fast pre-pro
                            (xa-be-a64-ccsw-emit-items items fr pro nil cs-gc cs-raw remap-m cold-live-m nil)))))))))))))))
 
-;; Legacy wrapper for `xa-be-a64-cold-call-sw-ex` (`raw-mv-p = nil`).
-(def xa-be-a64-cold-call-sw (ir fr clo-self-vids has-fp-get-p call-use-m cmod)
-  (xa-be-a64-cold-call-sw-ex ir fr clo-self-vids has-fp-get-p call-use-m nil cmod))
-
 ;; Early-exit AArch64 prologue shrink-wrapping: hoists pure entry checks, temp-renamed checks (`x10..x15, x8`),
 ;; framed-target prefix branches, direct/1-hop-split/2-way/inverted-split early exits, and pure entry loops above
 ;; `stp x29, x30, [sp, #-16]!` while keeping exact 16-byte `sp` alignment and `BTBL` backtraces on trap stubs.
@@ -1107,11 +1103,6 @@
          (cold (reverse (nth 1 st3)))
          (ir-list (xa-rev-prepend (nth 0 st3) (if ev-p (cons (list 'air-mark 'cold) cold) cold))))
     (cons ir-list (xa-dws-a64-save-map (nth 2 st3) (xa-dws-x64-map st3)))))
-
-;; Emit one function's lowered AArch64 IR using default switch and bool-join settings.
-(def xa-be-a64-emit-fn-body (air-l-fn ra-res loc-map vmap fr target clo-self-vids fn-lbl-map data-map blk-lbl-map bmap use-cnt-m emit-ord cmod1)
-  (xa-be-a64-emit-fn-body-ex air-l-fn ra-res loc-map vmap fr target clo-self-vids fn-lbl-map data-map blk-lbl-map bmap use-cnt-m nil emit-ord t cmod1
-    nil))
 
 ;; Scan one AIR-L function's block terminators to check single-value return eligibility, returning `(cons ok-p tail-dep-lbls)`.
 (def xa-be-a64-sv-scan-blks (blks i n fn-lbl-map deps)
@@ -2110,10 +2101,6 @@
                       lm4 (map) 477626369 call-use-m 8))))
         (xa-be-a64-pp-hoist-seg-base ir6 lm4 li4 call-use-m single-ret-p raw-mv-p)))))
 
-;; Selftest-compatible 4-arg wrapper for `xa-be-a64-post-peep-ex`.
-(def- xa-be-a64-post-peep (ir call-use-m single-ret-p raw-mv-p)
-  (xa-be-a64-post-peep-ex ir call-use-m single-ret-p raw-mv-p 0 nil))
-
 ;; Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 (def- xa-be-a64-fmls-lane (is i k ety dst off base-d uses)
   (let* ((ia (vec-ref is i)) (ib (vec-ref is (fx+ i 1))) (ic (vec-ref is (fx+ i 2)))
@@ -2238,36 +2225,6 @@
       (let* ((mir1 (xa-be-a64-ipra-apply (xa-be-a64-build-mir-with-scan-nhr-csp fn1 target fn-lbl-map nhr-m csp-on) fn1 ipra-m))
              (ra1 (xa-air-ra-allocate-opts (nth 0 mir1) target check-p)))
         (if (xa-air-ra-remat-better-p ra0 ra1) (list fn1 mir1 ra1) (list air-fn mir0 ra0))))))
-
-;; `xa-be-a64-ra-remat` lowering direct calls to members of the NHR callee map `nhr-m` as non-safepoint calls.
-(def xa-be-a64-ra-remat-nhr (air-fn0 fast-ra-p check-p target fn-lbl-map nhr-m)
-  (xa-be-a64-ra-remat-nhr-ipra air-fn0 fast-ra-p check-p target fn-lbl-map nhr-m nil t))
-
-;; MIR build plus allocation `(air-fn mir-res ra-res)` with optional AArch64 IPRA narrowed leaf call clobbers.
-(def xa-be-a64-ra-remat-ipra (air-fn0 fast-ra-p check-p target fn-lbl-map ipra-m)
-  (xa-be-a64-ra-remat-nhr-ipra air-fn0 fast-ra-p check-p target fn-lbl-map nil ipra-m t))
-
-;; MIR build plus allocation `(air-fn mir-res ra-res)`: small constants live across a safepoint are first cloned at
-;; their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function is re-lowered once with the
-;; spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no larger. The O(N) fast
-;; allocator does neither.
-(def xa-be-a64-ra-remat (air-fn0 fast-ra-p check-p target fn-lbl-map)
-  (xa-be-a64-ra-remat-ipra air-fn0 fast-ra-p check-p target fn-lbl-map nil))
-
-;; True when every RA remat fixture source rematerializes through both real backend MIR builders with a smaller frame.
-(def xa-be-a64-remat-st-loop (srcs tx ta)
-  (if (null srcs)
-    t
-    (let ((f (cdr (xa-air-parse-func (car (xa-std-parse-lisp (car srcs)))))))
-      (if (and (xa-air-ra-bs-remat-ok-p f (xa-be-x64-build-mir f tx) (xa-be-x64-ra-remat f nil t tx nil) tx)
-               (xa-air-ra-bs-remat-ok-p f (xa-be-a64-build-mir-with-scan f ta nil) (xa-be-a64-ra-remat f nil t ta nil) ta))
-        (xa-be-a64-remat-st-loop (cdr srcs) tx ta)
-        nil))))
-
-;; Backend-level remat gate (`--call xa-be-a64-remat-selftest`): `(t "remat" 2)` when both fixtures pass on both targets.
-(def xa-be-a64-remat-selftest ()
-  (let ((srcs (list (xa-air-ra-bs-remat-src) (xa-air-ra-bs-remat-src2))))
-    (list (xa-be-a64-remat-st-loop srcs (xa-air-ra-target-x64) (xa-air-ra-target-a64)) "remat" (xa-list-len srcs))))
 
 ;; `xa-be-a64-compile-fn-with-tgt-sv` with no-heap-regs facts `nhr` and optional module IPRA state `ipra`.
 (def xa-be-a64-compile-fn-with-tgt-sv-nhr-ipra (air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nhr ipra)
@@ -2435,10 +2392,6 @@
 (def xa-be-a64-compile-fn-opts (air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p)
   (xa-be-a64-compile-fn-with-tgt air-l-fn fn-lbl-map data-map cmod fast-ra-p check-p (xa-air-ra-target-a64)))
 
-;; Compile one AIR-L function to AArch64 IR with post-RA and post-emission checks enabled.
-(def xa-be-a64-compile-fn (air-l-fn fn-lbl-map data-map cmod fast-ra-p)
-  (xa-be-a64-compile-fn-opts air-l-fn fn-lbl-map data-map cmod fast-ra-p t))
-
 ;; Build a lookup map from AIR module `(data name kind payload)` declarations.
 (def xa-be-a64-build-data-map-loop (entries dm)
   (if (null entries)
@@ -2470,10 +2423,6 @@
 ;; Compile a list of AIR-L functions sequentially while hoisting the AArch64 RA target once.
 (def xa-be-a64-compile-mod-loop-opts (funcs fn-lbl-map data-map cmod fast-ra-p check-p acc)
   (xa-be-a64-compile-mod-loop-with-tgt funcs fn-lbl-map data-map cmod fast-ra-p check-p (xa-air-ra-target-a64) acc))
-
-;; Compile a module's functions sequentially with post-RA and post-emission checks enabled.
-(def xa-be-a64-compile-mod-loop (funcs fn-lbl-map data-map cmod fast-ra-p acc)
-  (xa-be-a64-compile-mod-loop-opts funcs fn-lbl-map data-map cmod fast-ra-p t acc))
 
 ;; Fork a clean per-worker `cmod` with a disjoint label-id base and empty local intern logs for parallel compilation.
 (def xa-be-a64-cmod-chunk-init (mod base-id)
@@ -2607,5 +2556,3 @@
     m
     (let ((k (xa-be-a64-ev-pos-key (at ov j))))
       (xa-be-a64-ev-hot-blks ov (fx+ j 1) n (if (pairp k) (put m (car k) t) m)))))
-
-

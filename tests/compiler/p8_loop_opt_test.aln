@@ -752,9 +752,9 @@
     (report ok (cat "lsr-cost: " label) (cat (str n) (cat " x " (cat pat (cat " in block " bname)))))))
 
 ;; Runs `xa-air-opt-loop-dump` on `src-txt` via `comp` and returns the dumped AIR-L string (or "" on failure).
-(def- dump-loop-air ((comp str) (in-path str) (src-txt str)) -> str (!fs !exec)
+(def- dump-loop-air ((comp str) (in-path str) (src-txt str)) -> str (!io !fs !exec)
   (let* ((_w (write-file in-path src-txt))
-         (dr (sh/exec-cmd (list comp "--call" "xa-air-opt-loop-dump" "--file-arg" in-path) ""))
+         (dr (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-loop-dump" "--file-arg" in-path) ""))
          (raw (s/rstrip-nl (at dr 1))))
     (if (and (fx= (at dr 0) 0) (fx>= (len raw) 2) (fx= (byte raw 0) 34))
       (car (parse-lisp raw))
@@ -830,7 +830,7 @@
 (def- check-ptw-sf-order ((comp str) (work str)) -> i64 (!io !fs !exec)
   (let* ((in-p (join-path work "ptw_sf_order_in.air"))
          (_w (write-file in-p (ptw-sf-order-air-src)))
-         (dr (sh/exec-cmd (list comp "--call" "xa-air-opt-ptw-order-dump" "--file-arg" in-p) ""))
+         (dr (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-air-opt-ptw-order-dump" "--file-arg" in-p) ""))
          (raw (s/rstrip-nl (at dr 1)))
          (res (if (and (fx= (at dr 0) 0) (fx>= (len raw) 2) (fx= (byte raw 0) 40)) (car (parse-lisp raw)) nil)))
     (if (not (and (pairp res) (fx= (len res) 4)))

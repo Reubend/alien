@@ -1826,10 +1826,6 @@
     ((null (cdr rs)) (if optp (xa-gtyp-mk-opt (car rs)) (car rs)))
     (t (let ((u (if inf (list "or" rs 'inf) (list "or" rs)))) (if optp (xa-gtyp-mk-opt u) u)))))
 
-;; Finalizes canonicalized declared union members into `T`, `("or" ms)`, or their nullable `("?" ...)` wrapper.
-(def xa-gtyp-mk-or-fin (rs optp)
-  (xa-gtyp-mk-or-fin-k rs optp nil))
-
 ;; Maximum member count of one canonical closed union; it bounds the member-by-member search the unifier
 ;; runs for union subtyping.
 (def xa-gtyp-or-lim () 32)
@@ -2982,4 +2978,3 @@
     ((null evs) nil)
     ((and (pairp (car evs)) (equal (car (car evs)) "euv")) t)
     (t (xa-gtyp-evars-has-euv-p (cdr evs)))))
-

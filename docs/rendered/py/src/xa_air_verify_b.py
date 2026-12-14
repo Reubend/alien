@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 106 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 90 fns, 0 structs | 0 effectful]
 # effects: pmap=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -593,18 +593,6 @@ def xa_air_v_check_regions_cfg(fn, ordered_vars, check_arena_p, succs_m, errs):
             xa_air_v_arena_emit_blks(blocks, 0, nb, rstack_m, head(ares), tail(ares), ordered_vars, blkidx, fn_name, e2)
         )
 
-# Builds the CFG and runs region verification with optional arena-kill checking.
-def xa_air_v_check_regions_ext(fn, ordered_vars, check_arena_p, errs):
-    blocks = xa_air_fn_blocks(fn)
-    nb = xa_air_v_nblks(blocks)
-    blkidx = xa_air_fn_blkidx(fn)
-    cfg = xa_air_v_build_cfg_loop(blocks, 0, nb, blkidx, {}, {}, {}, {}, {})
-    return xa_air_v_check_regions_cfg(fn, ordered_vars, check_arena_p, nth(1, cfg), errs)
-
-# Runs full catch/arena region and arena-kill verification on a function.
-def xa_air_v_check_regions(fn, ordered_vars, errs):
-    return xa_air_v_check_regions_ext(fn, ordered_vars, True, errs)
-
 # Tests whether any var operand in an argument list is present in a taint or tracking map.
 def xa_air_v_args_any_in_map_p(args, m):
     if (args is None):
@@ -899,17 +887,6 @@ def xa_air_v_young_meet_in(in_edges, bparams, yout_m, ordered_vars, acc, has_any
             else:
                 return xa_air_v_young_meet_in(tail(in_edges), bparams, yout_m, ordered_vars, xa_air_v_set_inter(acc, edge_y, ordered_vars), True)
 
-# Tests whether a block's instruction sequence contains any non-tail call instruction.
-def xa_air_v_blk_has_catch_call_p(insts, i, n):
-    if (i >= n):
-        return None
-    else:
-        opstr = str(xa_air_inst_op(xa_air_v_inst_at(insts, i)))
-        if al_truthy(xa_air_v_any_call_op_p(opstr)):
-            return True
-        else:
-            return xa_air_v_blk_has_catch_call_p(insts, al_wrap((i + 1)), n)
-
 # Forward must-analysis worklist computing provably young entry and exit sets across reachable blocks.
 def xa_air_v_young_df_loop(wl, in_wl, blocks, succs_m, in_edges_m, yin_m, yout_m, valtbl, hptrs, fn_map, priv_p, ordered_vars):
     if (wl is None):
@@ -1000,93 +977,6 @@ def xa_air_v_check_young_and_wb(fn, rpo, rpo_num, succs_m, in_edges_m, hptrs, fn
     dfres = xa_air_v_young_df_loop(head(winit), tail(winit), blocks, succs_m, in_edges_m, {}, {}, valtbl, hptrs, fn_map, priv_p, ordered_vars)
     return xa_air_v_young_emit_blks(blocks, 0, nb, rpo_num, head(dfres), valtbl, hptrs, fn_map, priv_p, fn_name, errs)
 
-# Reports Rule P1 violations when an instruction or terminator reads a raw ptr poisoned by a safepoint.
-def xa_air_v_check_p1_vars(vars, poisoned, emit_p, fn_name, blk_name, src, errs):
-    if ((emit_p is None) or (vars is None)):
-        return errs
-    else:
-        vn = head(vars)
-        if (not al_truthy(xa_sb_has_p(vn, poisoned))):
-            return xa_air_v_check_p1_vars(tail(vars), poisoned, emit_p, fn_name, blk_name, src, errs)
-        else:
-            return xa_air_v_check_p1_vars(tail(vars), poisoned, emit_p, fn_name, blk_name, src, xa_air_v_push_err(
-                errs,
-                fn_name,
-                blk_name,
-                src,
-                ("Rule P1 violation: ptr " + (str(vn) + " used after a safepoint"))
-            ))
-
-# Reports Rule P1 violations when a live heap ptr is passed to a safepointing external or closure call.
-def xa_air_v_check_p1_call_ptrs(vars, defd, emit_p, opstr, fn_name, blk_name, src, errs):
-    if ((emit_p is None) or (vars is None)):
-        return errs
-    else:
-        vn = head(vars)
-        if (not al_truthy(xa_sb_has_p(vn, defd))):
-            return xa_air_v_check_p1_call_ptrs(tail(vars), defd, emit_p, opstr, fn_name, blk_name, src, errs)
-        else:
-            return xa_air_v_check_p1_call_ptrs(tail(vars), defd, emit_p, opstr, fn_name, blk_name, src, xa_air_v_push_err(
-                errs,
-                fn_name,
-                blk_name,
-                src,
-                xa_cat4("Rule P1 violation: live heap ptr ", str(vn), " passed to safepointing ", opstr)
-            ))
-
-# Marks all currently live ptr variables in defd as poisoned upon crossing a GC safepoint.
-def xa_air_v_poison_all(keys, defd, poisoned):
-    if (keys is None):
-        return poisoned
-    else:
-        k = head(keys)
-        if (not al_truthy(xa_sb_has_p(k, defd))):
-            return xa_air_v_poison_all(tail(keys), defd, poisoned)
-        else:
-            return xa_air_v_poison_all(tail(keys), defd, xa_sb_put(k, True, poisoned))
-
-# Records newly defined ptr-typed instruction destinations into the live defd set.
-def xa_air_v_add_ptr_dsts(dsts, defd):
-    if (dsts is None):
-        return defd
-    else:
-        d = head(dsts)
-        nd = (
-            xa_sb_put(xa_air_v_dst_name(d), True, defd)
-            if al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr"))
-            else defd
-        )
-        return xa_air_v_add_ptr_dsts(tail(dsts), nd)
-
-# Propagates safepoint poisoning to ptr destinations derived from already-poisoned operands.
-def xa_air_v_poison_ptr_dsts(dsts, poisoned):
-    if (dsts is None):
-        return poisoned
-    else:
-        d = head(dsts)
-        np = (
-            xa_sb_put(xa_air_v_dst_name(d), True, poisoned)
-            if al_truthy(xa_air_v_type_is_p(xa_air_v_dst_type(d), "ptr"))
-            else poisoned
-        )
-        return xa_air_v_poison_ptr_dsts(tail(dsts), np)
-
-# Rule P1 pseudo-root standing for every memory word that may hold a stored raw ptr: a safepoint poisons it like a
-# live SSA ptr, and a ptr reloaded from memory afterwards inherits that poison ("(mem)" is never an AIR SSA name).
-def xa_air_v_p1_mem_key():
-    return "(mem)"
-
-# True when a store or atomic writes a live SSA ptr (a member of `defd`) into memory.
-def xa_air_v_p1_stores_ptr_p(opstr, args, defd):
-    return (
-        (
-            lambda v:
-                (xa_sb_has_p(xa_air_v_op_arg1(v), defd) if al_eq(xa_air_v_op_tag(v), sym("var")) else None)
-        )(xa_air_v_last_arg(args))
-        if al_truthy(xa_air_v_ptr_mem_store_op_p(opstr))
-        else None
-    )
-
 # True iff every block in vector `blks[i..n)` already holds vector-form instructions.
 # local
 def xa_air_v_p1_blks_vec_p(blks, i: int, n: int) -> bool:
@@ -1167,67 +1057,6 @@ def xa_air_v_p1_run(fn, rpo_num, rstack_m, fn_map, priv_p, errs):
                 i64_vec_set(([0] * nb), 0, 1)
             )
             return xa_air_v_p1_bs_emit(blocks, 0, nb, rpo_num, nth(0, df), nth(1, df), nth(2, df), ctx, errs)
-
-# Transfers live and poisoned ptr status from CFG edge arguments to successor block parameters.
-def xa_air_v_p1_edge_params(arg_ops, params, dout, pout, dacc, pacc):
-    if ((arg_ops is None) or (params is None)):
-        return cons(dacc, pacc)
-    else:
-        aop = head(arg_ops)
-        pname = xa_air_v_param_name(head(params))
-        if al_eq(xa_air_v_op_tag(aop), sym("var")):
-            anm = xa_air_v_op_arg1(aop)
-            d2 = (dacc if (not al_truthy(xa_sb_has_p(anm, dout))) else xa_sb_put(pname, True, dacc))
-            p2 = (pacc if (not al_truthy(xa_sb_has_p(anm, pout))) else xa_sb_put(pname, True, pacc))
-            return xa_air_v_p1_edge_params(tail(arg_ops), tail(params), dout, pout, d2, p2)
-        else:
-            return xa_air_v_p1_edge_params(tail(arg_ops), tail(params), dout, pout, dacc, pacc)
-
-# Propagates Rule P1 defd and poisoned sets along outgoing CFG edges, enqueuing successors on growth.
-def xa_air_v_p1_prop_edges(edges, dout, pout, blocks, din_m, pin_m, wl, in_wl, ordered_vars):
-    if (edges is None):
-        return [din_m, pin_m, wl, in_wl]
-    else:
-        ed = head(edges)
-        tb = head(ed)
-        arg_ops = nth(1, ed)
-        tblk = xa_air_v_blk_at(blocks, tb)
-        tparams = xa_air_blk_params(tblk)
-        dclean = xa_air_v_set_del_params(tparams, dout)
-        pclean = xa_air_v_set_del_params(tparams, pout)
-        ep = xa_air_v_p1_edge_params(arg_ops, tparams, dout, pout, dclean, pclean)
-        edge_d = head(ep)
-        edge_p = tail(ep)
-        old_dh = xa_sb_get(tb, din_m)
-        old_ph = xa_sb_get(tb, pin_m)
-        seen_p = al_bool((not (old_dh is None)))
-        new_d = (edge_d if (seen_p is None) else xa_air_v_set_union(tail(old_dh), edge_d, ordered_vars))
-        new_p = (edge_p if (seen_p is None) else xa_air_v_set_union(tail(old_ph), edge_p, ordered_vars))
-        changed = (
-            True
-            if (seen_p is None)
-            else al_or(
-                xa_air_v_set_grew_p(tail(old_dh), new_d),
-                lambda: xa_air_v_set_grew_p(tail(old_ph), new_p)
-            )
-        )
-        wp = (xa_air_v_wl_push(tb, wl, in_wl) if al_truthy(changed) else cons(wl, in_wl))
-        return xa_air_v_p1_prop_edges(tail(edges), dout, pout, blocks, xa_sb_put(tb, new_d, din_m), xa_sb_put(tb, new_p, pin_m), head(wp), tail(wp), ordered_vars)
-
-# Propagates mid-block catch/call Rule P1 states (with live ptrs poisoned) to handler targets.
-def xa_air_v_p1_prop_handlers(hstates, blkidx, blocks, din_m, pin_m, wl, in_wl, ordered_vars):
-    if (hstates is None):
-        return [din_m, pin_m, wl, in_wl]
-    else:
-        hs = head(hstates)
-        raw = head(hs)
-        hedges = (
-            raw
-            if (pairp(raw) and pairp(head(raw)) and numberp(head(head(raw))))
-            else xa_air_v_inst_handler_edges_args(raw, blkidx, None)
-        )
-        res = xa_air_v_p1_prop_edges(hedges, nth(1, hs), nth(2, hs), blocks, din_m, pin_m, wl, in_wl, ordered_vars)
-        return xa_air_v_p1_prop_handlers(tail(hstates), blkidx, blocks, head(res), nth(1, res), nth(2, res), nth(3, res), ordered_vars)
 
 # Determines whether a tailcall terminator may trigger GC, honoring callee effects and privileged nogc.
 def xa_air_v_tailcall_safepoint_p(term, fn_map, priv_p):
@@ -2106,22 +1935,6 @@ def xa_air_v_alloc_emit_blks(blocks, b, nb, rpo_num, rstack_m, uin_m, valtbl, da
         else:
             return xa_air_v_alloc_emit_blks(blocks, al_wrap((b + 1)), nb, rpo_num, rstack_m, uin_m, valtbl, data_map, fn_map, priv_p, ordered_vars, fn_name, e1)
 
-# Seeds the entry block's Rule P1 live-pointer set with any ptr-typed function or entry-block parameters.
-def xa_air_v_seed_ptr_params(params, valtbl, acc):
-    if (params is None):
-        return acc
-    else:
-        p = head(params)
-        nm = xa_air_v_param_name(p)
-        ty = xa_air_v_param_type(p)
-        vty = xa_air_v_val_type(nm, valtbl)
-        nacc = (
-            xa_sb_put(nm, True, acc)
-            if (al_truthy(xa_air_v_type_is_p(ty, "ptr")) or al_truthy(xa_air_v_type_is_p(vty, "ptr")))
-            else acc
-        )
-        return xa_air_v_seed_ptr_params(tail(params), valtbl, nacc)
-
 # Runs Rule P1 safepoint checking and/or l.alloc -> init -> l.tag verification as gated by flags.
 def xa_air_v_check_p1_and_alloc_ext(fn, rpo_num, rstack_m, data_map, fn_map, priv_p, ordered_vars, do_p1, do_alloc, errs):
     blocks = xa_air_fn_blocks(fn)
@@ -2135,10 +1948,6 @@ def xa_air_v_check_p1_and_alloc_ext(fn, rpo_num, rstack_m, data_map, fn_map, pri
     else:
         uin_m = xa_air_v_alloc_df_loop([0], xa_sb_put(0, True, {}), blocks, blkidx, rstack_m, xa_sb_put(0, {}, {}), valtbl, data_map, fn_map, priv_p, ordered_vars)
         return xa_air_v_alloc_emit_blks(blocks, 0, nb, rpo_num, rstack_m, uin_m, valtbl, data_map, fn_map, priv_p, ordered_vars, fn_name, e1)
-
-# Runs both Rule P1 and allocation-lifecycle verification unconditionally on a function.
-def xa_air_v_check_p1_and_alloc(fn, rpo_num, rstack_m, fn_map, priv_p, ordered_vars, errs):
-    return xa_air_v_check_p1_and_alloc_ext(fn, rpo_num, rstack_m, {}, fn_map, priv_p, ordered_vars, True, True, errs)
 
 # Tests whether an SSA variable or its h.refine root has been consumed by an in-place reuse op.
 def xa_air_v_var_consumed_p(vn, consumed, valtbl, blocks):
@@ -2424,12 +2233,4 @@ def xa_air_v_check_consume_uses(fn, rpo_num, rstack_m, ordered_vars, uses_m, err
     fn_name = xa_air_fn_name(fn)
     cin_m = xa_air_v_consume_df_loop([0], xa_sb_put(0, True, {}), blocks, blkidx, rstack_m, xa_sb_put(0, {}, {}), valtbl, ordered_vars)
     return xa_air_v_consume_emit_blks(blocks, 0, nb, rpo_num, rstack_m, cin_m, valtbl, blkidx, uses_m, fn_name, errs)
-
-# Counts root SSA uses and runs full consume-on-reuse verification on a function.
-def xa_air_v_check_consume(fn, rpo_num, rstack_m, ordered_vars, errs):
-    blocks = xa_air_fn_blocks(fn)
-    nb = xa_air_v_nblks(blocks)
-    valtbl = xa_air_fn_valtbl(fn)
-    uses_m = xa_air_v_count_fn_uses(blocks, 0, nb, valtbl, {})
-    return xa_air_v_check_consume_uses(fn, rpo_num, rstack_m, ordered_vars, uses_m, errs)
 

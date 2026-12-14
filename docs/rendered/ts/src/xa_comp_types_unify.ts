@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 171 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3091,17 +3091,6 @@ export function xaGtypInvRecheckPush(name: unknown, mode: unknown, as: unknown, 
     return cons(cons(sym("xa-gtyp-inv-recheck"), [name, mode, as, bs]), rem);
   } else {
     return rem;
-  }
-}
-
-/** Tests whether any type in `ts` dereferences to an unbound unification variable. */
-export function xaGtypAnyOpenUvP(ts: unknown, subst: unknown): unknown {
-  if ((ts === null)) {
-    return null;
-  } else if (al_truthy(xaGtypOpenUvP(xaGtypDeref(head(ts), subst)))) {
-    return true;
-  } else {
-    return xaGtypAnyOpenUvP(tail(ts), subst);
   }
 }
 

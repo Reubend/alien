@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 133 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 132 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3231,10 +3231,5 @@ func xaAcrVerifyPostRaCfgNorm(fnName any, insts any, jtblMap any, r15P any) any 
 // Normalize symbolic and mixed-opcode fixtures before using the numeric verifier (defaults to GS mode).
 func xaAcrVerifyPostRaCfgOpts(fnName any, irList any, jtblMap any) any {
 	return xaAcrVerifyPostRaCfgNorm(fnName, xaNormInsts(irList), jtblMap, nil)
-}
-
-// Verify post-RA x86-64 machine CFG of one user function using fallback jump-table target discovery.
-func xaAcrVerifyPostRaCfg(fnName any, irList any) any {
-	return xaAcrVerifyPostRaCfgOpts(fnName, irList, nil)
 }
 

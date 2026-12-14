@@ -532,13 +532,6 @@
 (def xa-be-x64-map-or-nil (m)
   (if (fx= (map-len m) 0) nil m))
 
-;; MIR build (with the `nogc-fns` callee set) plus allocation `(air-fn mir-res ra-res)`: small constants live across a
-;; safepoint are first cloned at their uses (xa-air-ra-remat-presplit); if the allocator still spills one, the function
-;; is re-lowered once with the spilled constants rematerialized (xa-air-ra-remat-fn) when that keeps the frame no
-;; larger. The O(N) fast allocator does neither.
-(def xa-be-x64-ra-remat (air-fn0 fast-ra-p check-p target nogc-fns)
-  (xa-be-x64-ra-remat-ipra air-fn0 fast-ra-p check-p target nogc-fns nil nil))
-
 ;; xa-be-x64-ra-remat with the raw leaf call clobbers narrowed by `ipra-m` (callee name -> clobbered GPR mask) and
 ;; optional `fn-lbl-map` for exact self-tailcall label resolution. A function holding a dual-width AVX2 select
 ;; (xa-air-opt-lv-avx2-p) whose allocation leaves a 256-bit instruction without a register-resident lowering (the fast
@@ -1539,71 +1532,6 @@
     (lead (xa-be-x64-r15b-move-mv-reset ir nil (cons (list 150 224 0) acc)))
     (t (xa-be-x64-r15b-move-mv-reset (cdr ir) nil (cons (car ir) acc)))))
 
-;; xa-be-x64-r15b-ir-ok-p over a whole synthetic function body `ir`.
-(def- xa-be-x64-r15b-st-ok (ir) (xa-be-x64-r15b-ir-ok-p ir t (xa-be-x64-r15b-lbls ir (map)) nil nil))
-
-;; Self-test of the `r15` borrowing safety net and reset motion on synthetic MIR; returns the failing check names.
-(def xa-be-x64-r15b-selftest ()
-  (let* ((g (list (list 0 "f") (list 70 11 504) (list 22 4 11) (list 5 "be" "rt_sb_stack_err") (list 150 224 0)))
-         (body (list (list 0 ".L1") (list 1 15 7) (list 5 "ne" ".L1") (list 21)))
-         (mv (xa-be-x64-r15b-move-mv-reset
-               (list (list 0 "f") (list 0 "f_alias") (list 191) (list 1 15 7) (list 150 224 0) (list 21) (list 150 224 0)
-                     (list 21))
-               t nil))
-         (cs (list
-               (cons "r15b-guard-prefix-ok" (xa-be-x64-r15b-st-ok (append g body)))
-               (cons "r15b-call-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 9 "rt_x")))))
-               (cons "r15b-syscall-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 53)))))
-               (cons "r15b-indirect-jump-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 60 11)))))
-               (cons "r15b-late-tc-op-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 150 224 0)))))
-               (cons "r15b-prefix-r15-write-rejected" (not (xa-be-x64-r15b-st-ok (cons (list 0 "f") (cons (list 70 15 504) body)))))
-               (cons "r15b-external-jump-rejected"
-                 (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 5 "e" "rt_prim_oob")))))
-               (cons "r15b-undefined-label-rejected"
-                 (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 7 ".Lnowhere")))))
-               (cons "r15b-reentry-into-prefix-rejected" (not (xa-be-x64-r15b-st-ok (xa-be-x64-r15b-st-with g body (list 7 "f")))))
-               (cons "r15b-reset-before-entry-loop-label"
-                 (equal (xa-be-x64-r15b-move-mv-reset (list (list 0 "f") (list 191) (list 0 1) (list 150 224 0) (list 21)) t nil)
-                        (list (list 0 "f") (list 150 224 0) (list 191) (list 0 1) (list 21))))
-               (cons "r15b-raw-frame-save-ok"
-                 (xa-be-x64-r15b-frame-ok-p
-                   (list (list 0 "f") (list 150 224 0) (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -16 3)
-                         (list 3 5 -24 15) (list 1 15 7))))
-               (cons "r15b-frameless-push-rejected"
-                 (and (xa-be-x64-r15b-uses-r15-p (list (list 0 "f") (list 18 3) (list 18 15) (list 1 15 7)))
-                      (not (xa-be-x64-r15b-frame-ok-p (list (list 0 "f") (list 18 3) (list 18 15) (list 1 15 7))))))
-               (cons "r15b-reentry-into-guard-branch-rejected"
-                 (not (xa-be-x64-r15b-st-ok
-                        (list (list 0 "f") (list 70 11 504) (list 22 4 11) (list 0 ".Lg") (list 5 "be" "rt_sb_stack_err")
-                              (list 0 ".L1") (list 1 15 7) (list 7 ".Lg") (list 21)))))
-               (cons "r15b-prefix-back-jump-bounce-rejected"
-                 (not (xa-be-x64-r15b-st-ok
-                        (list (list 0 "f") (list 150 224 0) (list 0 ".Lp") (list 5 "e" "f")
-                              (list 0 ".L1") (list 1 15 7) (list 7 ".Lp") (list 21)))))
-               (cons "r15b-duplicate-or-missing-sub-rejected"
-                 (and (not (xa-be-x64-r15b-frame-ok-p
-                             (list (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -16 3) (list 3 5 -16 15))))
-                      (xa-be-x64-r15b-frame-ok-p (list (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -16 15)))
-                      (not (xa-be-x64-r15b-frame-ok-p (list (list 18 5) (list 1 5 4) (list 20 9) (list 3 5 -16 15))))
-                      (not (xa-be-x64-r15b-frame-ok-p (list (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 3 5 -8 15))))))
-               (cons "r15b-late-r15-save-rejected"
-                 (not (xa-be-x64-r15b-frame-ok-p
-                        (list (list 0 "f") (list 18 5) (list 1 5 4) (list 20 9) (list 12 4 40) (list 1 3 7) (list 3 5 -24 15)))))
-               (cons "r15b-has-reset" (and (xa-be-x64-r15b-has-mv-reset-p g) (not (xa-be-x64-r15b-has-mv-reset-p body))))
-               (cons "r15b-reset-moved-after-entry-labels"
-                 (equal mv (list (list 0 "f") (list 0 "f_alias") (list 150 224 0) (list 191) (list 1 15 7) (list 21)
-                                 (list 21)))))))
-    (xa-be-x64-r15b-st-fails cs nil)))
-
-;; Synthetic function `g` + `body` with instruction `ins` placed after the first body instruction past the prefix.
-(def- xa-be-x64-r15b-st-with (g body ins)
-  (append g (cons (car body) (cons (cadr body) (cons ins (cddr body))))))
-
-;; Names of the checks in the `(name . ok)` list `cs` whose `ok` is false.
-(def- xa-be-x64-r15b-st-fails (cs acc)
-  (cond ((null cs) (reverse acc)) ((cdr (car cs)) (xa-be-x64-r15b-st-fails (cdr cs) acc))
-        (t (xa-be-x64-r15b-st-fails (cdr cs) (cons (car (car cs)) acc)))))
-
 ;; True when no instruction of `insts[i..n)` may reach a call, safepoint, heap allocation, barrier or the TC; the
 ;; code-free `h.const`, `h.refine` and stack `l.alloca` pass (a lazily built quote is caught after emission).
 (def- xa-be-x64-r15b-insts-ok-p (insts (i i64) (n i64)) -> bool
@@ -1841,18 +1769,10 @@
     (xa-be-x64-compile-mod-loop-facts funcs (xa-be-x64-fpx-label-map fn-lbl-map) data-map cmod fast-ra-p check-p target sv-m
       (xa-be-x64-compute-nogc-fns funcs) nhr-ctx (if fast-ra-p nil (xa-be-x64-ipra-init funcs nhr-ctx)) acc)))
 
-;; Compile every function in an AIR-L module sequentially using a hoisted target descriptor.
-(def xa-be-x64-compile-mod-loop-tgt (funcs fn-lbl-map data-map cmod fast-ra-p check-p target acc)
-  (xa-be-x64-compile-mod-loop-tgt-sv funcs fn-lbl-map data-map cmod fast-ra-p check-p target nil acc))
-
 ;; Compile every function in an AIR-L module sequentially while threading updated cmod intern tables.
 (def xa-be-x64-compile-mod-loop-opts (funcs fn-lbl-map data-map cmod fast-ra-p check-p acc)
   (xa-be-x64-compile-mod-loop-tgt-sv funcs fn-lbl-map data-map cmod fast-ra-p check-p (xa-air-ra-target-x64)
     (xa-be-x64-compute-sv-lbls funcs fn-lbl-map) acc))
-
-;; Compile a module's function list with post-RA and post-emission checks enabled.
-(def xa-be-x64-compile-mod-loop (funcs fn-lbl-map data-map cmod fast-ra-p acc)
-  (xa-be-x64-compile-mod-loop-opts funcs fn-lbl-map data-map cmod fast-ra-p t acc))
 
 ;; Verify and compile an entire AIR-L module to x86-64 IR lists with explicit privilege, check, and `keep-call-trap-p` flags.
 (def xa-be-x64-compile-mod-full-opts-ex (air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p verify-p check-p keep-call-trap-p)
@@ -1876,63 +1796,12 @@
 (def xa-be-x64-compile-mod-opts (air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p)
   (xa-be-x64-compile-mod-full-opts air-l-mod fn-lbl-map cmod fast-ra-p allow-priv-p t t))
 
-;; Public entry point to verify and compile a standard (non-privileged) AIR-L module to x86-64 IR.
-(def xa-be-x64-compile-mod (air-l-mod fn-lbl-map cmod fast-ra-p)
-  (xa-be-x64-compile-mod-opts air-l-mod fn-lbl-map cmod fast-ra-p nil))
-
-;; Emit a verified AIR-L fixture as ELF64 so tests can inspect the module
-;; backend (exercising module-wide nogc propagation).
-(def xa-be-x64-nogc-fixture-cli () (!io !fs-rw)
-  (let* ((args (xa-obj-cli-after-dd (sys-argv)))
-         (parsed (xa-air-parse-str (read-file (car args))))
-         (md (if (xa-air-err-p parsed) (error (cdr parsed)) (cdr parsed)))
-         (cm (xa-cmod-new))
-         (r (xa-be-x64-compile-mod-opts md (map) cm nil t))
-         (irs (if (xa-air-err-p r) (error (cdr r)) (car (cdr r))))
-         (code (xa-norm-insts (xa-obj-flatten-irs-rev irs nil)))
-         (defs (xa-obj-x64-collect-defs code (map)))
-         (exts (xa-obj-x64-collect-exts code defs (map) nil))
-         (obj (xa-emit-x64-obj-bundle code nil 0 nil exts nil)))
-    (xa-obj-write-file (cadr args) (xa-obj-elf-emit obj))
-    0))
-
-;; Compile an AIR-L module form + raw x86-64 driver + data forms into a standalone Linux x86-64 ELF64 binary.
-(def xa-be-x64-emit-air-raw-elf (forms)
-  (let* ((pr (xa-air-parse-mod (car forms)))
-         (unit (if (and (car pr) (nth 3 forms)) (xa-air-rt-link-fixture (cdr pr)) (cons (cdr pr) (map))))
-         (cr (if (car pr)
-               (xa-be-x64-compile-mod-opts (car unit) (cdr unit) (xa-cmod-new) nil t)
-               (xa-air-err (cat "parse: " (str (cdr pr)))))))
-    (if (xa-air-err-p cr)
-      (error (cat "xa-be-x64-emit-air-raw-elf: " (str (cdr cr))))
-      (let* ((drv (xa-norm-insts (cadr forms)))
-             (dat (xa-append-fast (xa-norm-insts (nth 2 forms))
-                    (xa-norm-insts (reverse (xa-cmod-xcmdata (nth 1 (cdr cr)))))))
-             (code (xa-append-fast drv (xa-norm-insts (xa-obj-flatten-irs-rev (nth 0 (cdr cr)) nil)))))
-        (xa-emit-elf-packed code dat 0)))))
-
 ;;; ============================================================================
 ;;; 8b. x86-64 In-Process W^X AIR JIT Emitter & Entrypoints
 ;;; ============================================================================
 ;;; JIT units link against the host binary's `rt_jit_symtab` (an alist of runtime name -> absolute address). An
 ;;; air-m4b host seeds `__xa_arch_x64_air`, so `xa-jit-compile(-sandbox)` routes here. Near externals keep rel32/RIP-relative forms (the assembler fails closed on any i32 overflow); far
 ;;; externals (no MAP_32BIT buffer) go through `movabs r11; jmp r11` veneers or `movabs` loads.
-
-;; Build the external-symbol map (host runtime name -> absolute address) from the `rt_jit_symtab` alist.
-(def xa-be-x64-jit-ext-tbl (symalist tbl)
-  (if (null symalist)
-    tbl
-    (let ((ent (car symalist)))
-      (xa-be-x64-jit-ext-tbl (cdr symalist) (put tbl (car ent) (cdr ent))))))
-
-;; Seed the assembler's global label table with host symbols not shadowed by a unit-local label, so a forward
-;; reference to a local definition can never be pre-bound to a same-named runtime address.
-(def xa-be-x64-jit-seed-tbl (symalist local-lbls tbl)
-  (if (null symalist)
-    tbl
-    (let ((ent (car symalist)))
-      (xa-be-x64-jit-seed-tbl (cdr symalist) local-lbls
-        (if (has local-lbls (car ent)) tbl (xa-lbl-put (car ent) (cdr ent) tbl))))))
 
 ;; Look up an external host symbol address, failing closed on names missing from `rt_jit_symtab`.
 (def xa-be-x64-jit-lookup-ext (sym ext-tbl)

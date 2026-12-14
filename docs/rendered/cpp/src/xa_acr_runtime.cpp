@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 54 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -166,8 +166,6 @@ struct AlPair {
   operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
 };
 
-using AlMap = std::unordered_map<AlVal, AlVal>;
-
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
@@ -188,7 +186,6 @@ template <typename T> inline bool al_is_null(const T& x) {
   else if constexpr (std::is_pointer_v<std::remove_cv_t<std::remove_reference_t<T>>>) return x == nullptr;
   else { (void)x; return false; }
 }
-template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
@@ -13035,21 +13032,6 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
   );
 }
 
-/// Construct the checked 9-tuple runtime manifest for the ACR M:N green-actor runtime.
-[[nodiscard]] AlVal xa_acr_rt_manifest() {
-  return xa_acr_mk_manifest(
-    "xa_acr_runtime",
-    xa_acr_rt_forms(),
-    xa_acr_rt_expected_sigs(),
-    nullptr,
-    xa_acr_rt_asm_ir(),
-    xa_acr_rt_asm_roots(),
-    xa_acr_rt_data_ir(),
-    xa_acr_rt_data_labels(),
-    xa_acr_rt_reloc_targets()
-  );
-}
-
 /// Extend fn-lbl-map with first-class ACR builtin closure mappings (__acr_b_*).
 [[nodiscard]] AlVal xa_acr_rt_bclo_fn_lbls(auto fn_lbl_map) {
   [[maybe_unused]] const auto _x_th_1 = fn_lbl_map;
@@ -13088,52 +13070,5 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
     al_list("rt_acr_monitor", "rt_acr_clo_monitor", int64_t{1}),
     _x_th_7
   );
-}
-
-/// Verify ACR runtime manifest validation, bclo map entries, live Alien-S v2 lowering,
-/// handwritten ASM root signature checking, and stock privileged AIR verification.
-[[nodiscard]] AlVal xa_acr_selftest_runtime() {
-  const auto man = xa_acr_rt_manifest();
-  const auto vr = xa_acr_validate_manifest(man);
-  if (!al_truthy(xa_acr_ok_p(vr))) {
-    throw std::runtime_error(al_str(al_cat("acr-runtime-selftest: manifest validation failed: ", al_tail(vr))));
-  } else {
-    const auto vv = al_tail(vr);
-    const auto opt_data = al_nth(int64_t{0}, vv);
-    const auto opt_rforms = al_nth(int64_t{1}, vv);
-    const auto opt_sigs = al_nth(int64_t{2}, vv);
-    const auto bmap = xa_acr_rt_bclo_fn_lbls(AlMap{});
-    const auto b_self = xa_sb_get("__acr_b_self", bmap);
-    const auto b_spawn = xa_sb_get("__acr_b_spawn", bmap);
-    const auto b_mon = xa_sb_get("__acr_b_monitor", bmap);
-    if (!(al_equal(al_tail(b_self), al_list("rt_acr_self", "rt_acr_clo_self", int64_t{0})) &&
-      al_equal(al_tail(b_spawn), al_list("rt_acr_spawn", "rt_acr_clo_spawn", int64_t{2})) &&
-      al_equal(al_tail(b_mon), al_list("rt_acr_monitor", "rt_acr_clo_monitor", int64_t{1})) &&
-      al_is_null(xa_acr_rt_stock_asm_refs()))) {
-      throw std::runtime_error(al_str("acr-runtime-selftest: bclo-fn-lbls or stock-asm-refs mismatch"));
-    } else {
-      const auto stock_raw = xa_air_rt_full_raw_and_lbl_map();
-      const auto merged_sigs = [&]() -> AlVal {
-        [[maybe_unused]] const auto _x_th_1 = xa_acr_merge_map(opt_sigs, al_nth(int64_t{2}, stock_raw));
-        [[maybe_unused]] const auto _x_th_2 = xa_sb_put("rt_acr_reactor_ensure", nullptr, _x_th_1);
-        [[maybe_unused]] const auto _x_th_3 = xa_sb_put("rt_acr_reactor_poll_shard", nullptr, _x_th_2);
-        [[maybe_unused]] const auto _x_th_4 = xa_sb_put("rt_acr_reactor_steal_poll_peers", nullptr, _x_th_3);
-        [[maybe_unused]] const auto _x_th_5 = xa_sb_put("rt_acr_node_send_remote", al_list("val"), _x_th_4);
-        [[maybe_unused]] const auto _x_th_6 = xa_sb_put("rt_acr_node_send_mon_req", al_list("i64"), _x_th_5);
-        [[maybe_unused]] const auto _x_th_7 = xa_sb_put("rt_acr_node_send_down_async", nullptr, _x_th_6);
-        return xa_sb_put("rt_acr_node_send_demon_async", nullptr, _x_th_7);
-      }();
-      const auto opt_fns0 = xa_air_rt_lower_routines(opt_rforms, "x86-64", merged_sigs);
-      const auto opt_fns = xa_air_l_fix_effects_opts(opt_fns0, true);
-      const auto asm_ok = xa_acr_check_asm_calls(opt_fns, xa_acr_man_asm_roots(man));
-      const auto opt_lmod = xa_air_mk_mod(xa_acr_man_name(man), opt_data, opt_fns, al_list("privileged"));
-      const auto ver = xa_air_verify_mod_opts(opt_lmod, true);
-      if (al_is_null(al_nth(int64_t{0}, ver))) {
-        throw std::runtime_error(al_str(al_cat("acr-runtime-selftest: AIR verify failed: ", xa_be_x64_join_errs(al_nth(int64_t{1}, ver)))));
-      } else {
-        return al_cat("acr-runtime-selftest ok (", al_str(xa_list_len(opt_fns)), " routines, ", al_str(xa_list_len(xa_acr_man_asm_roots(man))), " asm roots, ", al_str(xa_list_len(xa_acr_man_data_labels(man))), " data labels, AIR verified)");
-      }
-    }
-  }
 }
 

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 116 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 110 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_rt_variadic_rt_p/1, xa_air_rt_reg_entry_aliases/3, xa_air_rt_reg_entry_names/3, xa_air_rt_build_fn_lbl_loop/2, xa_air_rt_core_fn_lbl_map/0, xa_air_rt_full_data_forms/0, xa_air_rt_full_data_forms_pal/1, xa_air_rt_full_merged_forms/0, xa_air_rt_add_tramp_lbls/1, xa_air_rt_target_x64_sysv_p/1, xa_air_rt_target_a64_hw_aead_p/1, xa_air_rt_target_x64_sysv_bmi2_p/1, xa_air_rt_full_merged_forms_for/1, xa_air_rt_full_mod/1, xa_air_rt_full_mod_and_lbl_map/1, xa_air_rt_hdr_lbl_loop/2, xa_air_rt_full_fn_lbl_map/0, xa_air_rt_bclo_add_specs/2, xa_air_rt_bclo_table/0, xa_air_rt_simd_fact/1, xa_air_rt_new_bclo_p/3, xa_air_rt_add_bclo/4, xa_air_rt_resolve_clo_lbl/1, xa_air_rt_push_vec_elems/4, xa_air_rt_air_tag_sym_p/1, xa_air_rt_scan_list_bclos/5, xa_air_rt_scan_sexp_bclos/4, xa_air_rt_collect_insts_bclos/6, xa_air_rt_collect_blks_bclos/6, xa_air_rt_collect_fns_bclos/4, xa_air_rt_collect_bclo_refs/2, xa_air_rt_trap_label/1, xa_air_rt_shake_add_clo_ref/2, xa_air_fpx_soft_helper/3, xa_air_rt_shake_fn_refs_inst/2, xa_air_rt_shake_fn_refs_term/2, xa_air_rt_shake_scan_insts/4, xa_air_rt_shake_scan_blks/4, xa_air_rt_shake_scan_mod_fns/2, xa_air_rt_qflags_to_roots/3, xa_air_rt_scan_quos_roots/3, xa_air_rt_scan_mod_data_roots/3, xa_air_rt_scan_fns_immf_p/1, xa_air_rt_shake_collect_entry_names/3, xa_air_rt_shake_reg_attr_aliases/3, xa_air_rt_shake_build_rt_maps/4, xa_air_rt_shake_worklist/4, xa_air_rt_shake_filter_fns/3, xa_air_rt_shake_mod/3, xa_air_rt_raw_push_list/2, xa_air_rt_raw_push_let_inits/2, xa_air_rt_raw_scan_body/4, xa_air_rt_raw_build_maps_and_lbls/6, xa_air_rt_raw_build_maps/5, xa_air_rt_raw_worklist/6, xa_air_rt_raw_filter_forms/3, xa_air_rt_static_target_p/1, xa_air_rt_pal_data_label_set/2, xa_air_rt_pal_ffi_str_p/1, xa_air_rt_pal_nonffi_label_set/2, xa_air_rt_drop_pal_data/4, xa_air_rt_shake_core_roots/0, xa_air_rt_compact_core_roots/0, xa_air_rt_compact_lib_core_roots/0, xa_air_rt_tramp_deps/2, xa_air_rt_standalone_jit_alts/0, xa_air_rt_nonjit_sb_alts/0, xa_air_rt_compact_nopar_alts/0, xa_air_rt_zero_stub_alts/0, xa_air_rt_refs_use_apply_p/1, xa_air_rt_r5_split_fns/1]).
+-export([xa_air_rt_variadic_rt_p/1, xa_air_rt_reg_entry_aliases/3, xa_air_rt_reg_entry_names/3, xa_air_rt_build_fn_lbl_loop/2, xa_air_rt_full_data_forms/0, xa_air_rt_full_data_forms_pal/1, xa_air_rt_full_merged_forms/0, xa_air_rt_add_tramp_lbls/1, xa_air_rt_target_x64_sysv_p/1, xa_air_rt_target_a64_hw_aead_p/1, xa_air_rt_target_x64_sysv_bmi2_p/1, xa_air_rt_full_merged_forms_for/1, xa_air_rt_full_mod/1, xa_air_rt_full_mod_and_lbl_map/1, xa_air_rt_hdr_lbl_loop/2, xa_air_rt_full_fn_lbl_map/0, xa_air_rt_bclo_add_specs/2, xa_air_rt_bclo_table/0, xa_air_rt_simd_fact/1, xa_air_rt_new_bclo_p/3, xa_air_rt_resolve_clo_lbl/1, xa_air_rt_push_vec_elems/4, xa_air_rt_air_tag_sym_p/1, xa_air_rt_scan_list_bclos/5, xa_air_rt_scan_sexp_bclos/4, xa_air_rt_collect_insts_bclos/6, xa_air_rt_collect_blks_bclos/6, xa_air_rt_collect_fns_bclos/4, xa_air_rt_collect_bclo_refs/2, xa_air_rt_trap_label/1, xa_air_rt_shake_add_clo_ref/2, xa_air_fpx_soft_helper/3, xa_air_rt_shake_fn_refs_inst/2, xa_air_rt_shake_fn_refs_term/2, xa_air_rt_shake_scan_insts/4, xa_air_rt_shake_scan_blks/4, xa_air_rt_shake_scan_mod_fns/2, xa_air_rt_qflags_to_roots/3, xa_air_rt_scan_quos_roots/3, xa_air_rt_scan_mod_data_roots/3, xa_air_rt_scan_fns_immf_p/1, xa_air_rt_shake_collect_entry_names/3, xa_air_rt_shake_reg_attr_aliases/3, xa_air_rt_raw_push_list/2, xa_air_rt_raw_push_let_inits/2, xa_air_rt_raw_scan_body/4, xa_air_rt_raw_build_maps_and_lbls/6, xa_air_rt_raw_build_maps/5, xa_air_rt_raw_worklist/6, xa_air_rt_raw_filter_forms/3, xa_air_rt_static_target_p/1, xa_air_rt_pal_data_label_set/2, xa_air_rt_pal_ffi_str_p/1, xa_air_rt_pal_nonffi_label_set/2, xa_air_rt_drop_pal_data/4, xa_air_rt_shake_core_roots/0, xa_air_rt_compact_core_roots/0, xa_air_rt_compact_lib_core_roots/0, xa_air_rt_tramp_deps/2, xa_air_rt_standalone_jit_alts/0, xa_air_rt_nonjit_sb_alts/0, xa_air_rt_compact_nopar_alts/0, xa_air_rt_zero_stub_alts/0, xa_air_rt_refs_use_apply_p/1, xa_air_rt_r5_split_fns/1]).
 
 %% Identifies runtime builtins using the variadic ABI (arity = -1) in the function-label table.
 xa_air_rt_variadic_rt_p(Nm) ->
@@ -64,11 +64,6 @@ xa_air_rt_build_fn_lbl_loop(Fns, Acc) ->
             _Th3 = xa_air_rt_reg_entry_aliases(xa_air_fn_attrs(Fn), Arity, _Th2),
             xa_air_rt_build_fn_lbl_loop(al_cdr(Fns), _Th3)
     end.
-
-%% Returns the function-label map for the M4a core runtime plus the hand-assembled rt_gc_entry trampoline.
-xa_air_rt_core_fn_lbl_map() ->
-    M0 = xa_air_rt_build_fn_lbl_loop(xa_air_mod_funcs(xa_air_rt_core_mod("x86-64")), #{}),
-    xa_sb_put("rt_gc_entry", ["rt_gc_entry", nil, 0], M0).
 
 %% Flattens the static (data ...) forms of core, W1 (num/data/sys), W2 (sb/par), and PAL in merge order: the data
 %% prefix of `xa-air-rt-full-merged-forms`, built without touching any routine form.
@@ -918,14 +913,6 @@ xa_air_rt_new_bclo_p(Lbl, Tbl, Seen) ->
                 false -> nil
             end;
         false -> nil
-    end.
-
-%% Records a referenced builtin closure label once if present in the builtin-closure table. Every table key
-%% starts with "rt_clo_", so a non-allocating prefix test rejects all other strings before any hashing.
-xa_air_rt_add_bclo(Lbl, Tbl, Seen, Acc) ->
-    case (is_list(Lbl) andalso al_truthy(xa_air_rt_new_bclo_p(Lbl, Tbl, Seen))) of
-        true -> [xa_sb_put(Lbl, true, Seen) | al_cons(Lbl, Acc)];
-        false -> al_cons(Seen, Acc)
     end.
 
 %% Resolves a __xa_b_* or builtin name from h.clo.new to its canonical rt_clo_* label.
@@ -1863,88 +1850,6 @@ xa_air_rt_shake_reg_attr_aliases(Attrs, Canon, AliasM) ->
                 false -> xa_air_rt_shake_reg_attr_aliases(al_cdr(Attrs), Canon, AliasM)
             end
     end.
-
-%% Builds function-lookup, alias-to-canonical, and always-kept rt_err_* maps for lowered runtime tree shaking.
-xa_air_rt_shake_build_rt_maps(Fns, FnM, AliasM, AlwaysAcc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> [FnM, AliasM, AlwaysAcc];
-        false ->
-            Fn = al_car(Fns),
-            Nm = xa_air_fn_name(Fn),
-            FnM1 = xa_sb_put(Nm, Fn, FnM),
-            AliasM1 = xa_air_rt_shake_reg_attr_aliases(xa_air_fn_attrs(Fn), Nm, xa_sb_put(Nm, Nm, AliasM)),
-            Alw1 = case ((al_len(Nm) >= 7) andalso (al_sub(Nm, 0, 7) =:= "rt_err_")) of
-                true -> al_cons(Nm, AlwaysAcc);
-                false -> AlwaysAcc
-            end,
-            xa_air_rt_shake_build_rt_maps(al_cdr(Fns), FnM1, AliasM1, Alw1)
-    end.
-
-%% Computes transitive reachability over lowered AIR runtime functions from the root worklist.
-xa_air_rt_shake_worklist(Wl, Visited, AliasM, FnM) ->
-    case (Wl =:= nil orelse Wl =:= []) of
-        true -> Visited;
-        false ->
-            Sym = al_car(Wl),
-            Rest = al_cdr(Wl),
-            Ch = case is_list(Sym) of
-                true -> xa_sb_get(Sym, AliasM);
-                false -> nil
-            end,
-            case (Ch =:= nil orelse Ch =:= []) of
-                true -> xa_air_rt_shake_worklist(Rest, Visited, AliasM, FnM);
-                false ->
-                    Cname = al_cdr(Ch),
-                    case (not al_null(xa_sb_get(Cname, Visited))) of
-                        true -> xa_air_rt_shake_worklist(Rest, Visited, AliasM, FnM);
-                        false ->
-                            Visited1 = xa_sb_put(Cname, true, Visited),
-                            Fh = xa_sb_get(Cname, FnM),
-                            Blks = case (Fh =:= nil orelse Fh =:= []) of
-                                true -> nil;
-                                false -> xa_air_fn_blocks(al_cdr(Fh))
-                            end,
-                            Refs = case (Blks =:= nil orelse Blks =:= []) of
-                                true -> nil;
-                                false -> xa_air_rt_shake_scan_blks(Blks, 0, xa_air_v_nblks(Blks), nil)
-                            end,
-                            xa_air_rt_shake_worklist(xa_rev_prepend(Refs, Rest), Visited1, AliasM, FnM)
-                    end
-            end
-    end.
-
-%% Filters a runtime function list down to routines reached by the tree-shaker.
-xa_air_rt_shake_filter_fns(Fns, Visited, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> lists:reverse(Acc);
-        false ->
-            Fn = al_car(Fns),
-            xa_air_rt_shake_filter_fns(
-                al_cdr(Fns),
-                Visited,
-                case al_null(xa_sb_get(xa_air_fn_name(Fn), Visited)) of
-                    true -> Acc;
-                    false -> al_cons(Fn, Acc)
-                end
-            )
-    end.
-
-%% Tree-shakes an already-lowered AIR runtime module against user-module references, core GC/error roots, and extra roots.
-xa_air_rt_shake_mod(UserMod, RtMod, ExtraRoots) ->
-    RtFns = xa_air_mod_funcs(RtMod),
-    Maps = xa_air_rt_shake_build_rt_maps(RtFns, #{}, #{}, nil),
-    FnM = al_nth(0, Maps),
-    AliasM = al_nth(1, Maps),
-    ErrRoots = al_nth(2, Maps),
-    CoreRoots = xa_air_rt_shake_core_roots(),
-    URefs = case (UserMod =:= nil orelse UserMod =:= []) of
-        true -> nil;
-        false -> xa_air_rt_shake_scan_mod_fns(xa_air_mod_funcs(UserMod), nil)
-    end,
-    Wl0 = xa_rev_prepend(ErrRoots, xa_rev_prepend(CoreRoots, xa_rev_prepend(ExtraRoots, URefs))),
-    Visited = xa_air_rt_shake_worklist(Wl0, #{}, AliasM, FnM),
-    KeptFns = xa_air_rt_shake_filter_fns(RtFns, Visited, nil),
-    xa_air_mk_mod(xa_air_mod_name(RtMod), xa_air_mod_data(RtMod), KeptFns, xa_air_mod_attrs(RtMod)).
 
 %% Pushes a list of raw Alien-S v2 AST subforms onto the pre-lowering reachability scan stack.
 xa_air_rt_raw_push_list(Xs, Stk) ->

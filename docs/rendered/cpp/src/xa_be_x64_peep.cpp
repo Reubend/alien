@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 156 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 142 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1047,19 +1047,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Single-pass IR label scan collecting referenced labels, flag-discarding label entries, and backward/indirect
-/// targets (`back-m`), returning `(list ref-m flag-m back-m)` so forward-only labels can safely intersect `copy-m`.
-[[nodiscard]] AlVal xa_be_x64_peep_label_info_ex(auto xs, auto ref_m, auto flag_m, auto seen, auto back_m) {
-  const auto r = xa_be_x64_peep_label_info_r2(xs, ref_m, flag_m, seen, back_m, AlMap{}, nullptr);
-  return al_list(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r), al_nth(int64_t{2}, r));
-}
-
-/// Collect referenced labels and independently prove which label entries discard incoming flags.
-[[nodiscard]] AlVal xa_be_x64_peep_label_info(auto xs, auto ref_m, auto flag_m) {
-  const auto r = xa_be_x64_peep_label_info_ex(xs, ref_m, flag_m, AlMap{}, AlMap{});
-  return al_cons(al_nth(int64_t{0}, r), al_nth(int64_t{1}, r));
-}
-
 /// Follow copy-m chains (max 4 hops) to find the canonical GPR holding the same value as r.
 [[nodiscard]] AlVal xa_be_x64_peep_copy_root(auto r, auto copy_m, auto fuel) {
   if (al_is_null(copy_m) || (fuel <= int64_t{0})) {
@@ -1870,21 +1857,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return nullptr;
 }
 
-/// Return true if an x86-64 IR opcode is a bitwise logic op (`and`/`or`/`xor` reg or imm) that sets ZF/SF on its result.
-[[nodiscard]] AlVal xa_be_x64_peep_logic_op_p(auto op) {
-  return ((op == int64_t{25}) ||
-    (op == int64_t{26}) ||
-    (op == int64_t{27}) ||
-    (op == int64_t{31}) ||
-    (op == int64_t{32}) ||
-    (op == int64_t{33}));
-}
-
-/// Return true if an x86-64 IR opcode is an `add`/`sub` reg or imm op that sets flags on its result.
-[[nodiscard]] AlVal xa_be_x64_peep_addsub_op_p(auto op) {
-  return ((op == int64_t{11}) || (op == int64_t{12}) || (op == int64_t{23}) || (op == int64_t{24}));
-}
-
 /// Fold `(14 r base disp)` + load OR scale-0 `lea-sib` consuming `r` and overwriting `r`.
 [[nodiscard]] AlVal xa_be_x64_peep_fold_lea_load(auto ins, auto ins1) {
   const auto r = al_nth(int64_t{1}, ins);
@@ -1994,11 +1966,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Intersect two `copy-m` alists, keeping only exact `(dst . src)` register equalities present in both.
-[[nodiscard]] AlVal xa_be_x64_peep_copy_isect(auto cm1, auto cm2, auto acc) {
-  return xa_be_x64_peep_al_isect(cm1, cm2, acc);
-}
-
 /// Extract the back-edge map from a bare map/nil or the peephole configuration vector.
 [[nodiscard]] AlVal xa_be_x64_peep_cfg_bm(auto cfg) {
   if (al_is_vec(cfg)) {
@@ -2029,11 +1996,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ));
     }
   }
-}
-
-/// Backwards-compatible forward-edge recorder carrying `copy-m` only.
-[[nodiscard]] AlVal xa_be_x64_peep_record_edge(auto tgt, auto copy_m, auto back_m, auto edge_cm) {
-  return xa_be_x64_peep_record_edge_ex(tgt, copy_m, nullptr, nullptr, back_m, edge_cm);
 }
 
 /// Return true if key `r` is bound in constant-reg alist `al`.
@@ -5968,16 +5930,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Convenience entry point indexing `ir` via `xa-be-x64-sw-local-tails` before `xa-be-x64-sw-parse-leaf-cfg`.
-[[nodiscard]] AlVal xa_be_x64_sw_parse_leaf_cfg_ir(auto root_lbl, auto ir, int64_t forbid_m, auto win64_p) {
-  return xa_be_x64_sw_parse_leaf_cfg(
-    root_lbl,
-    xa_be_x64_sw_local_tails(ir, AlMap{}),
-    forbid_m,
-    win64_p
-  );
-}
-
 // local
 [[nodiscard]] AlVal xa_be_x64_sw_leaf_rmap(auto ord, auto cmod, auto m) {
   if (al_is_null(ord)) {
@@ -6995,10 +6947,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-[[nodiscard]] AlVal xa_be_x64_pp_try_r2_ex2(auto ins, auto r1, auto lt_m, auto ref_m, auto st32_m, auto no_mv_ret_p) {
-  return xa_be_x64_pp_try_r2_ex3(ins, r1, lt_m, ref_m, st32_m, nullptr, int64_t{0}, no_mv_ret_p);
-}
-
 [[nodiscard]] AlVal xa_be_x64_pp_try_r2_ex(auto ins, auto r1, auto lt_m, auto ref_m, auto no_mv_ret_p) {
   return xa_be_x64_pp_try_r2_ex3(ins, r1, lt_m, ref_m, nullptr, nullptr, int64_t{0}, no_mv_ret_p);
 }
@@ -7572,28 +7520,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     return xa_be_x64_pp_r2_adv_cnt(al_tail(xs), tail, al_fx_add(k, int64_t{1}));
   }
-}
-
-[[nodiscard]] AlVal xa_be_x64_pp_r2_loop_ex2(auto xs, auto lt_m, auto ref_m, auto st32_m, auto single_ret_p, auto acc, auto chg) {
-  return xa_be_x64_pp_r2_loop_ex3(
-    xs,
-    lt_m,
-    ref_m,
-    st32_m,
-    nullptr,
-    int64_t{0},
-    single_ret_p,
-    acc,
-    chg
-  );
-}
-
-[[nodiscard]] AlVal xa_be_x64_pp_r2_loop_ex(auto xs, auto lt_m, auto ref_m, auto single_ret_p, auto acc, auto chg) {
-  return xa_be_x64_pp_r2_loop_ex2(xs, lt_m, ref_m, nullptr, single_ret_p, acc, chg);
-}
-
-[[nodiscard]] AlVal xa_be_x64_pp_r2_loop(auto xs, auto lt_m, auto acc, auto chg) {
-  return xa_be_x64_pp_r2_loop_ex(xs, lt_m, nullptr, nullptr, acc, chg);
 }
 
 // local
@@ -8572,19 +8498,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto ir_hc = xa_be_x64_pp_hoist_cmov_consts(ir_hb, no_mv_ret_p);
     return xa_be_x64_pp_hoist_bt_mask(ir_hc, no_mv_ret_p);
   }
-}
-
-[[nodiscard]] AlVal xa_be_x64_pp_r2_pass_ex3(auto ir, auto no_mv_ret_p, auto unref_ok_p) {
-  return xa_be_x64_pp_r2_pass_ex4(ir, no_mv_ret_p, unref_ok_p, unref_ok_p);
-}
-
-/// Legacy wrappers default `unref-ok-p` to `nil` (fail-closed when EH/debug side-tables are unknown to caller).
-[[nodiscard]] AlVal xa_be_x64_pp_r2_pass_ex(auto ir, auto no_mv_ret_p) {
-  return xa_be_x64_pp_r2_pass_ex3(ir, no_mv_ret_p, nullptr);
-}
-
-[[nodiscard]] AlVal xa_be_x64_pp_r2_pass(auto ir) {
-  return xa_be_x64_pp_r2_pass_ex3(ir, nullptr, nullptr);
 }
 
 /// Match `[0..2 non-flag mov-rr/mov-ri] + (76 "ne"|"e" dst src)` after `(140 cc c) (141 c) (28 c c)` when post-cmov

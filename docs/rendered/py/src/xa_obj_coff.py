@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 149 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 145 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -898,10 +898,6 @@ def xa_obj_coff_proc_dw_rels(rels, sec_sz, patch_m, acc):
         )
         return xa_obj_coff_proc_dw_rels(tail(rels), sec_sz, pm1, cons([off, sidx, rtype], acc))
 
-# Public entry point for validating and lowering DWARF relocations `(off ty tgt addend)` against section size `sec-sz`.
-def xa_obj_coff_dw_rels_check(rels, sec_sz):
-    return xa_obj_coff_proc_dw_rels(rels, sec_sz, {}, None)
-
 # Build all 8 DWARF 4 section records for Win64 COFF from assembled `.text`/`.data`, ObjBundle symbols, `-g` spec
 # and optional `extra` (`#(xdbg-tbl dctx funs ftypes)` for locals, statement lines, inlined frames and structs).
 # Returns a list of 8 records `(name payload patch-map relocs align-chars)` for `.debug_abbrev`..`.debug_str`.
@@ -1072,14 +1068,6 @@ def xa_be_leaf_count_regs(params, ng, nf):
         return xa_be_leaf_count_regs(tail(params), ng, al_wrap((nf + 1)))
     else:
         return xa_be_leaf_count_regs(tail(params), al_wrap((ng + 1)), nf)
-
-# True when AIR operand `o` is `(var name)`.
-def xa_be_leaf_op_var_p(o):
-    return (pairp(o) and (al_eq(head(o), sym("var")) and (pairp(tail(o)) and stringp(nth(1, o)))))
-
-# True when AIR operand `o` is `(imm-i v)`.
-def xa_be_leaf_op_immi_p(o, v):
-    return (pairp(o) and (al_eq(head(o), sym("imm-i")) and al_equal(nth(1, o), v)))
 
 # True when AIR operand `o` is `(imm-type ty)`.
 def xa_be_leaf_op_ty_p(o, ty):
@@ -1739,10 +1727,6 @@ def xa_be_a64_leaf_compile_clone_opts(lfn, flbl, c_sym, ps, rt, untag_p):
                 tail(rc),
                 rt
             )
-
-# Compile an unboxed AArch64 AIR-L leaf candidate `lfn` and verify/clone it; returns nil on any rejection.
-def xa_be_a64_leaf_compile_clone(lfn, flbl, c_sym, ps, rt):
-    return xa_be_a64_leaf_compile_clone_opts(lfn, flbl, c_sym, ps, rt, None)
 
 # Compile a unified AArch64 AIR-L clone with `ret-conv = nil` and tag-derived tagged-argument registers.
 def xa_be_a64_leaf_compile_clone_tags(lfn, flbl, c_sym, ps, tags):

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 79 fns, 0 structs | 6 effectful]
+// [Alien pure view (cpp) | 78 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1075,21 +1075,6 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     al_at_c<1>(dies),
     al_append(head_rels, al_at_c<2>(dies)),
   };
-}
-
-/// One compile unit at `.debug_info` offset `base` with optional parameter map `pm`.
-[[nodiscard]] AlVal xa_dwo_cu_info_pm(auto fs, auto name, auto comp_dir, auto ranges_off, auto line_off, auto base, auto pm) {
-  const auto r = xa_dwo_cu_info(
-    fs,
-    name,
-    comp_dir,
-    ranges_off,
-    line_off,
-    base,
-    al_if(al_is_null(pm), [&]() { return nullptr; }, [&]() { return std::vector<AlVal>{pm, nullptr, nullptr, nullptr, "", nullptr, nullptr}; }),
-    xa_dw_strtab_new()
-  );
-  return al_cons(al_at_c<0>(r), al_at_c<2>(r));
 }
 
 /// Line-program rows with relocations: like `xa-dw-line-rows`, tracking byte position `pos` so every sequence

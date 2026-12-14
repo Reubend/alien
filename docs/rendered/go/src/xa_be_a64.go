@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 133 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 130 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -234,17 +234,6 @@ func xaBeA64Max2(a int64, b int64) int64 {
 	}
 }
 
-// Fast O(1) AIR opcode symbol extractor avoiding string allocation when already a symbol.
-func xaBeA64OpSym(op any) any {
-	if symbolp(op) {
-		return op
-	} else if stringp(op) {
-		return alSym(op)
-	} else {
-		return alSym(alStr(op))
-	}
-}
-
 // Fast AIR opcode string extractor using zero-alloc `symbol-to-string` when already a symbol.
 func xaBeA64OpStr(op any) any {
 	if stringp(op) {
@@ -460,16 +449,6 @@ func xaBeA64CloLbl(fname any, fnLblMap any) any {
 				return alCat("xclo_", fname)
 			}
 		}
-	}
-}
-
-// Look up a compiled function's declared fixed arity in the label map, or -1.
-func xaBeA64FnArity(fname any, fnLblMap any) any {
-	h := func() any { if (fnLblMap == nil) { return nil }; return alGet(fnLblMap, fname) }()
-	if (h == nil) {
-		return -1
-	} else {
-		return nth(2, h)
 	}
 }
 
@@ -2531,19 +2510,6 @@ func xaBeA64AlignPad(pos any, align any) any {
 	} else {
 		return alWrap((align - rem))
 	}
-}
-
-// Test whether an assembler form is a data/directive item rather than an executable instruction.
-func xaBeA64DataFormP(op any) any {
-	return (alEq(op, alSym("lbl")) ||
-		alEq(op, alSym("align8")) ||
-		alEq(op, alSym("align16")) ||
-		alEq(op, alSym("align32")) ||
-		alEq(op, alSym("u64")) ||
-		alEq(op, alSym("u64-lbl")) ||
-		alEq(op, alSym("addr")) ||
-		alEq(op, alSym("bytes")) ||
-		alEq(op, alSym("zeros")))
 }
 
 // Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).

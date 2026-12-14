@@ -2,6 +2,7 @@
 ;;; Exercise opt-in contraction, explicit FMA maps, and scalar remainders with distinguishable rounding.
 
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Generate an affine vector map; shifting the source index sends the loop through SLP.
 (def- kernel ((name str) (expr str) (offset bool)) -> str
@@ -182,7 +183,7 @@
 (def- raw-fmls-case ((comp str) (qemu str) (wd str) (ety str) (stride i64) (base i64)) -> i64 (!io !exec !fs)
   (let* ((src (cat wd "/fmls-" ety ".aln")) (exe (cat wd "/fmls-" ety ".elf"))
          (_ (write-file src (raw-fmls-fixture ety stride)))
-         (b (sh/exec-cmd (list comp "--call" "xa-be-a64-emit-air-raw-elf" "--aln-file-arg" src "--out-elf" exe) "")))
+         (b (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-air-raw-elf" "--aln-file-arg" src "--out-elf" exe) "")))
     (if (not (fx= (at b 0) 0)) (check nil (cat "AArch64 raw FMLS " ety " build") (cat (at b 1) (at b 2)))
       (let ((r (sh/exec-cmd (list qemu "-cpu" "cortex-a53" exe) "")))
         (check (and (fx= (at r 0) 42) (fx= (raw-fmls-count (read-file exe) 120 base 0) 1))
@@ -234,13 +235,13 @@
          (c1 (check (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (not (equal b1 b2)) (fx= (fx- n1 n2) 1))
                "ACR aarch64-apple-darwin -O2 --fp-contract=fast vs off emits distinct Mach-O with +1 contracted FMADD"
                (cat "rc=" (str (at r1 0)) "/" (str (at r2 0)) " fmadd=" (str n1) "/" (str n2) " " (at r1 2) " " (at r2 2))))
-         (p0-parse (sh/exec-cmd (list comp "--call" "xa-obj-cli-parse-get"
+         (p0-parse (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-cli-parse-get"
                                   "--args" "((\"--target\" \"aarch64-apple-darwin\") \"fp-contract\")"
                                   "--" "--fp-contract=fast") ""))
-         (pf-parse (sh/exec-cmd (list comp "--call" "xa-obj-cli-parse-get"
+         (pf-parse (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-cli-parse-get"
                                   "--args" "((\"--target\" \"aarch64-apple-darwin\" \"--fp-contract=fast\") \"fp-contract\")"
                                   "--" "--fp-contract=off") ""))
-         (po-parse (sh/exec-cmd (list comp "--call" "xa-obj-cli-parse-get"
+         (po-parse (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-obj-cli-parse-get"
                                   "--args" "((\"--target\" \"aarch64-apple-darwin\" \"--fp-contract=off\") \"fp-contract\")"
                                   "--" "--fp-contract=fast") ""))
          (c2 (check (and (fx= (at p0-parse 0) 0) (fx= (at pf-parse 0) 0) (fx= (at po-parse 0) 0)

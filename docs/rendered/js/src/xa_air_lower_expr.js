@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 164 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 157 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -57,17 +57,6 @@ function al_mod(a, b) { // integer floored modulo: result has the sign of b
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
-
-/** True when leading byte `c0` can begin a special form dispatched by `xa-air-l-eval-call`. */
-function xaAirLSpecialC0P(c0) {
-  return (
-    al_bool((c0 === 45n)) ||
-    (
-      al_bool((c0 >= 95n)) &&
-      (al_bool((c0 <= 119n)) && al_bool((((26174493n >> (al_wrap((c0 - 95n)) & 63n)) & 1n) === 1n)))
-    )
-  );
-}
 
 /**
  * Rewrite a closure call with more than 1030 arguments (past the register + 1024-qword call ABI) into
@@ -2853,61 +2842,6 @@ function xaAirLParamsAddNilFacts(dsts, acc) {
   }
 }
 
-/**
- * Register a basic block's SSA parameters into the function value table (`valtbl`) and definition-order
- * list (`valord`).
- */
-function xaAirLRegParamsVt(params, blkId, valtbl, valordRev, vid) {
-  if ((params === null)) {
-    return [valtbl, valordRev, vid];
-  } else {
-    const p = head(params);
-    const pname = nth(0n, p);
-    const pty = nth(1n, p);
-    const pfacts = nth(2n, p);
-    return xaAirLRegParamsVt(tail(params), blkId, mapPut(valtbl, pname, [vid, pty, pfacts, blkId, -1n, "param"]), cons(pname, valordRev), al_wrap((vid + 1n)));
-  }
-}
-
-/** Register an instruction's SSA destinations into the function value table and definition-order list. */
-function xaAirLRegDstsVt(dsts, op, facts, blkId, idx, valtbl, valordRev, vid) {
-  if ((dsts === null)) {
-    return [valtbl, valordRev, vid];
-  } else {
-    const d = head(dsts);
-    const dname = nth(0n, d);
-    const dty = nth(1n, d);
-    return xaAirLRegDstsVt(tail(dsts), op, facts, blkId, idx, mapPut(valtbl, dname, [vid, dty, facts, blkId, idx, op]), cons(dname, valordRev), al_wrap((vid + 1n)));
-  }
-}
-
-/**
- * Iterate over a block's instruction vector to populate `valtbl` and `valord`, inlining the common 0-dst and
- * 1-dst cases directly without tuple allocation and walking the air-inst spine once for dsts, op and facts.
- */
-function xaAirLRegInstsVt(insts, i, n, blkId, valtbl, valordRev, vid) {
-  if ((i >= n)) {
-    return [valtbl, valordRev, vid];
-  } else {
-    const ins = al_vec_ref(insts, i);
-    const dsts = xaAirInstDsts(ins);
-    if ((dsts === null)) {
-      return xaAirLRegInstsVt(insts, al_wrap((i + 1n)), n, blkId, valtbl, valordRev, vid);
-    } else {
-      const op = xaAirInstOp(ins);
-      const facts = xaAirInstFacts(ins);
-      if ((tail(dsts) === null)) {
-        const d = head(dsts);
-        const dname = head(d);
-        return xaAirLRegInstsVt(insts, al_wrap((i + 1n)), n, blkId, mapPut(valtbl, dname, [vid, head(tail(d)), facts, blkId, i, op]), cons(dname, valordRev), al_wrap((vid + 1n)));
-      } else {
-        const st = xaAirLRegDstsVt(dsts, op, facts, blkId, i, valtbl, valordRev, vid);
-        return xaAirLRegInstsVt(insts, al_wrap((i + 1n)), n, blkId, nth(0n, st), nth(1n, st), nth(2n, st));
-      }
-    }
-  }
-}
-
 /** Drain multi-destination instruction `dsts` into `!map` `valtbl` and `valord-rev`, then resume `xa-air-l-build-blks-u`. */
 // local
 /** @param {bigint} blkId @param {bigint} curB @param {bigint} i @param {bigint} ni @param {ReadonlyMap<unknown, unknown>} valtbl @param {bigint} vid @param {ReadonlyMap<unknown, unknown>} blkidx @unique valtbl: !map, blkidx: !map */
@@ -3029,20 +2963,6 @@ function xaAirLEmitParamGuardsLoop(params, pguards, st, argAcc) {
       const r = xaAirLEmitOneRetguardNonopt(pnm, gk, st);
       return xaAirLEmitParamGuardsLoop(tail(params), tail(pguards), tail(r), cons(head(r), argAcc));
     }
-  }
-}
-
-/**
- * Map original parameter names to post-guard `body_0` SSA parameter names and construct `body_0`'s
- * block-parameter specs.
- */
-function xaAirLBindBodyParamsLoop(params, bnames, env, bparamsAcc) {
-  if ((params === null)) {
-    return cons(env, reverse(bparamsAcc));
-  } else {
-    const pnm = nth(0n, head(params));
-    const bnm = head(bnames);
-    return xaAirLBindBodyParamsLoop(tail(params), tail(bnames), xaSbPut(pnm, bnm, env), cons([bnm, "val", null], bparamsAcc));
   }
 }
 
@@ -4067,11 +3987,6 @@ function xaAirLFixEffectsOpts(fns, privP) {
   return xaAirLApplyEffs(fns0, effM, null);
 }
 
-/** Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions. */
-function xaAirLFixEffects(fns) {
-  return xaAirLFixEffectsOpts(fns, null);
-}
-
 /** Marshal one evaluated Alien `val` argument into its raw C-ABI AIR scalar for `call.ext`. */
 function xaAirLExtMarshalOne(v, ty, st) {
   if (al_equal(ty, "i64")) {
@@ -4321,10 +4236,5 @@ function xaAirLowerModFormsExt(modName, forms0, topFnName, pureCloVerified, extS
       }
     }
   }
-}
-
-/** Internal wrapper forwarding module-form lowering with no external signatures. */
-function xaAirLLowerModFormsOpts(modName, forms, topFnName, pureCloVerified) {
-  return xaAirLowerModFormsExt(modName, forms, topFnName, pureCloVerified, null);
 }
 

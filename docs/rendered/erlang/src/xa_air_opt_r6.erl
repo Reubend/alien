@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 215 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 206 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_r9bm_emit/4, xa_air_opt_r9_tail_dup_fn/1, xa_air_opt_r9_untag_mparam_fn/1, xa_air_opt_r9_loadx_fast_fn/1, xa_air_opt_r9_prop_arg_len_fns_data/4, xa_air_opt_r9_prop_arg_len_fns/3, xa_air_r7m_dead_ptw_map_data/3, xa_air_r7m_dead_ptw_map/2, xa_air_opt_r5_post_mod_data/2, xa_air_opt_r5_post_mod/1, xa_air_opt_r10_unbox_fix_mparam_fn/1, xa_air_opt_r10_thread_hot_ult_fn/1, xa_air_opt_r10_sink_edge_alu_fn/1, xa_air_opt_r11_untag_cmp_fn/1, xa_air_opt_r11_i32_sext_shl_fn/1, xa_air_opt_r12_unbox_fix_sel_fn/1, xa_air_opt_r12_unbox_nil_mparam_fn/1, xa_air_opt_r13_scale_guard_fn/1, xa_air_opt_r13_nonneg_ne_neg_fn/1, xa_air_opt_r13_nonneg_ne_neg_text/1, xa_air_opt_r14_dom_untag_fn/1, xa_air_opt_r14_dom_untag_text/1, xa_air_opt_r13_scale_guard_text/1, xa_air_opt_r6_post_fn/1, xa_air_opt_r10_post_mod_fns/2, xa_air_opt_r6_post_r4uf_fn/1, xa_air_opt_r6_post_air_str/1, xa_air_opt_r10_post_air_str/1]).
+-export([xa_air_r9bm_emit/4, xa_air_opt_r9_tail_dup_fn/1, xa_air_opt_r9_untag_mparam_fn/1, xa_air_opt_r9_loadx_fast_fn/1, xa_air_opt_r9_prop_arg_len_fns_data/4, xa_air_r7m_dead_ptw_map_data/3, xa_air_opt_r5_post_mod_data/2, xa_air_opt_r10_unbox_fix_mparam_fn/1, xa_air_opt_r10_thread_hot_ult_fn/1, xa_air_opt_r10_sink_edge_alu_fn/1, xa_air_opt_r11_untag_cmp_fn/1, xa_air_opt_r11_i32_sext_shl_fn/1, xa_air_opt_r12_unbox_fix_sel_fn/1, xa_air_opt_r12_unbox_nil_mparam_fn/1, xa_air_opt_r13_scale_guard_fn/1, xa_air_opt_r13_nonneg_ne_neg_fn/1, xa_air_opt_r14_dom_untag_fn/1, xa_air_opt_r6_post_fn/1, xa_air_opt_r10_post_mod_fns/2, xa_air_opt_r6_post_r4uf_fn/1]).
 
 % local
 % -spec xa_air_r9bm_chk(integer(), integer(), integer(), integer(), integer(), any()) -> any().
@@ -231,9 +231,10 @@ xa_air_r9td_mark_ext_iv(Iv, I, N, B, DbM, ExtM) ->
         true -> ExtM;
         false ->
             Ins = al_at(Iv, I),
-            E1 = xa_air_r9td_mark_ext_args(xa_air_inst_args(Ins), B, DbM, ExtM),
-            E2 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(Ins), B, DbM, E1),
-            xa_air_r9td_mark_ext_iv(Iv, al_wrap((I + 1)), N, B, DbM, E2)
+            _Th1 = ExtM,
+            _Th2 = xa_air_r9td_mark_ext_args(xa_air_inst_args(Ins), B, DbM, _Th1),
+            _Th3 = xa_air_r9td_mark_ext_facts(xa_air_inst_facts(Ins), B, DbM, _Th2),
+            xa_air_r9td_mark_ext_iv(Iv, al_wrap((I + 1)), N, B, DbM, _Th3)
     end.
 
 % local
@@ -1957,10 +1958,6 @@ xa_air_opt_r9_prop_arg_len_fns_data(Fns, PtwM, DeadM, ModData) ->
     Dead2 = xa_air_r9al_dead_priv(Fns, PtwM, xa_air_r7m_ref_fns(Fns, Dref), DeadM),
     xa_air_r9al_rounds(Fns, PtwM, EscM, Dead2, 4).
 
-%% Legacy 3-arg wrapper forwarding `nil` `mod-data` for callers without module data payloads.
-xa_air_opt_r9_prop_arg_len_fns(Fns, PtwM, DeadM) ->
-    xa_air_opt_r9_prop_arg_len_fns_data(Fns, PtwM, DeadM, nil).
-
 %% Collect dead uncalled PTW wrapper names, seeding live references from `mod-data`.
 xa_air_r7m_dead_ptw_map_data(Fns, PtwM, ModData) ->
     case (al_len(PtwM) =:= 0) of
@@ -1974,10 +1971,6 @@ xa_air_r7m_dead_ptw_map_data(Fns, PtwM, ModData) ->
             RefM = xa_air_r7m_ref_fns(Fns, Dref),
             xa_air_r7m_dead_wrappers(Fns, WrM, RefM, #{})
     end.
-
-%% Legacy 2-arg wrapper forwarding `nil` `mod-data`.
-xa_air_r7m_dead_ptw_map(Fns, PtwM) ->
-    xa_air_r7m_dead_ptw_map_data(Fns, PtwM, nil).
 
 %% Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 xa_air_opt_r5_post_mod_data(Fns, ModData) ->
@@ -2017,10 +2010,6 @@ xa_air_opt_r5_post_mod_data(Fns, ModData) ->
         xa_air_opt_r10_post_mod_fns(xa_air_opt_r17_ret_param_fns(F2), nil),
         ModData
     ).
-
-%% Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-xa_air_opt_r5_post_mod(Fns) ->
-    xa_air_opt_r5_post_mod_data(Fns, nil).
 
 %% Map `v -> u` for every `v = (l.fix.word x)` (`tag0`) where `x = (l.shl u 3)` and `u` has `sw-m[u] <= 36`.
 % local
@@ -4927,11 +4916,10 @@ xa_air_r13_uses_dom_p(Blks, K, Nb, SkipB, DomB, Nm, Idom) ->
 xa_air_r13sg_find_def(Iv, I, N, Nm) ->
     case (I >= N) of
         true -> -1;
-        false ->
-            case (xa_air_r4_one_dst(al_at(Iv, I)) =:= Nm) of
-                true -> I;
-                false -> xa_air_r13sg_find_def(Iv, al_wrap((I + 1)), N, Nm)
-            end
+        false -> case (xa_air_r4_one_dst(al_at(Iv, I)) =:= Nm) of
+            true -> I;
+            false -> xa_air_r13sg_find_def(Iv, al_wrap((I + 1)), N, Nm)
+        end
     end.
 
 % local
@@ -5378,34 +5366,31 @@ xa_air_r13sg_rounds(Fn, Rem, HoistM) ->
                                             Nblk = xa_air_mk_blk(B, xa_air_blk_name(Blk), xa_air_blk_params(Blk), Niv, Ntm, xa_air_blk_attrs(Blk)),
                                             CbIs = case al_truthy(DirectF) of
                                                 true -> nil;
-                                                false ->
-                                                    case al_truthy(SinkS_1) of
-                                                        true ->
-                                                            [
-                                                                xa_air_mk_inst(
-                                                                    [[Scn, "i64"]],
-                                                                    "l.shl",
-                                                                    [[var, Vnm], ['imm-i', Sk]],
-                                                                    nil,
-                                                                    xa_air_inst_src(Sins),
-                                                                    nil
-                                                                ),
-                                                                xa_air_mk_inst(
-                                                                    xa_air_inst_dsts(Ains),
-                                                                    "l.add",
-                                                                    [['imm-i', Kv], [var, Scn]],
-                                                                    nil,
-                                                                    xa_air_inst_src(Ains),
-                                                                    nil
-                                                                ),
-                                                                xa_air_mk_inst([[Ccn, "b1"]], "l.ult", [[var, xa_air_r4_one_dst(Ains)], Nop], nil, Src0, nil)
-                                                            ];
-                                                        false ->
-                                                            [
-                                                                Ains,
-                                                                xa_air_mk_inst([[Ccn, "b1"]], "l.ult", [[var, xa_air_r4_one_dst(Ains)], Nop], nil, Src0, nil)
-                                                            ]
-                                                    end
+                                                false -> case al_truthy(SinkS_1) of
+                                                    true -> [
+                                                        xa_air_mk_inst(
+                                                            [[Scn, "i64"]],
+                                                            "l.shl",
+                                                            [[var, Vnm], ['imm-i', Sk]],
+                                                            nil,
+                                                            xa_air_inst_src(Sins),
+                                                            nil
+                                                        ),
+                                                        xa_air_mk_inst(
+                                                            xa_air_inst_dsts(Ains),
+                                                            "l.add",
+                                                            [['imm-i', Kv], [var, Scn]],
+                                                            nil,
+                                                            xa_air_inst_src(Ains),
+                                                            nil
+                                                        ),
+                                                        xa_air_mk_inst([[Ccn, "b1"]], "l.ult", [[var, xa_air_r4_one_dst(Ains)], Nop], nil, Src0, nil)
+                                                    ];
+                                                    false -> [
+                                                        Ains,
+                                                        xa_air_mk_inst([[Ccn, "b1"]], "l.ult", [[var, xa_air_r4_one_dst(Ains)], Nop], nil, Src0, nil)
+                                                    ]
+                                                end
                                             end,
                                             Cblk = case al_truthy(DirectF) of
                                                 true -> nil;
@@ -6165,11 +6150,10 @@ xa_air_r13bp_var_uses_ok_p(Blks, K, Nb, H, Bb, Ob, ObSpP, Pnm, Idom) ->
 xa_air_r13bp_ps_uses_ok_p(Ps, Blks, Nb, H, Bb, Ob, ObSpP, Idom) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> true;
-        false ->
-            case al_truthy(xa_air_r13bp_var_uses_ok_p(Blks, 0, Nb, H, Bb, Ob, ObSpP, xa_air_v_param_name(al_car(Ps)), Idom)) of
-                true -> xa_air_r13bp_ps_uses_ok_p(al_cdr(Ps), Blks, Nb, H, Bb, Ob, ObSpP, Idom);
-                false -> nil
-            end
+        false -> case al_truthy(xa_air_r13bp_var_uses_ok_p(Blks, 0, Nb, H, Bb, Ob, ObSpP, xa_air_v_param_name(al_car(Ps)), Idom)) of
+            true -> xa_air_r13bp_ps_uses_ok_p(al_cdr(Ps), Blks, Nb, H, Bb, Ob, ObSpP, Idom);
+            false -> nil
+        end
     end.
 
 % local
@@ -6201,37 +6185,35 @@ xa_air_r13bp_mk_ps(Ps, Idx, Vt, Tk, Nps, SubM, Vops) ->
 xa_air_r13bp_dom_sub_blks(Blks, B, Nb, Bb, Idom, SubM, Ed) ->
     case (B >= Nb) of
         true -> Ed;
-        false ->
-            case (not al_truthy(xa_air_r13_dom_p(Idom, Bb, B, Nb))) of
-                true -> xa_air_r13bp_dom_sub_blks(Blks, al_wrap((B + 1)), Nb, Bb, Idom, SubM, Ed);
+        false -> case (not al_truthy(xa_air_r13_dom_p(Idom, Bb, B, Nb))) of
+            true -> xa_air_r13bp_dom_sub_blks(Blks, al_wrap((B + 1)), Nb, Bb, Idom, SubM, Ed);
+            false -> Blk = case maps:is_key(B, Ed) of
+                true -> maps:get(B, Ed, nil);
+                false -> al_at(Blks, B)
+            end,
+            Iv = xa_air_blk_insts(Blk),
+            Tm = xa_air_blk_term(Blk),
+            Niv = xa_air_r2rl_sub_insts(Iv, SubM),
+            Ntm = case (Tm =:= nil orelse Tm =:= []) of
+                true -> nil;
                 false ->
-                    Blk = case maps:is_key(B, Ed) of
-                        true -> maps:get(B, Ed, nil);
-                        false -> al_at(Blks, B)
-                    end,
-                    Iv = xa_air_blk_insts(Blk),
-                    Tm = xa_air_blk_term(Blk),
-                    Niv = xa_air_r2rl_sub_insts(Iv, SubM),
-                    Ntm = case (Tm =:= nil orelse Tm =:= []) of
-                        true -> nil;
-                        false ->
-                            xa_air_mk_term(
-                                xa_air_term_op(Tm),
-                                xa_air_opt_subst_ops(xa_air_term_args(Tm), SubM, nil),
-                                xa_air_term_src(Tm),
-                                xa_air_term_attrs(Tm)
-                            )
-                    end,
-                    xa_air_r13bp_dom_sub_blks(
-                        Blks,
-                        al_wrap((B + 1)),
-                        Nb,
-                        Bb,
-                        Idom,
-                        SubM,
-                        al_put(Ed, B, xa_air_mk_blk(B, xa_air_blk_name(Blk), xa_air_blk_params(Blk), Niv, Ntm, xa_air_blk_attrs(Blk)))
+                    xa_air_mk_term(
+                        xa_air_term_op(Tm),
+                        xa_air_opt_subst_ops(xa_air_term_args(Tm), SubM, nil),
+                        xa_air_term_src(Tm),
+                        xa_air_term_attrs(Tm)
                     )
-            end
+            end,
+            xa_air_r13bp_dom_sub_blks(
+                Blks,
+                al_wrap((B + 1)),
+                Nb,
+                Bb,
+                Idom,
+                SubM,
+                al_put(Ed, B, xa_air_mk_blk(B, xa_air_blk_name(Blk), xa_air_blk_params(Blk), Niv, Ntm, xa_air_blk_attrs(Blk)))
+            )
+        end
     end.
 
 % local
@@ -6400,18 +6382,6 @@ xa_air_opt_r13_nonneg_ne_neg_fn(Fn) ->
                 true -> Fn;
                 false -> xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(F1))
             end
-    end.
-
-% -spec xa_air_opt_r13_nonneg_ne_neg_text(string()) -> any().
-xa_air_opt_r13_nonneg_ne_neg_text(Src) ->
-    Pr = xa_air_parse_str(Src),
-    case al_null(al_car(Pr)) of
-        true -> error(al_cdr(Pr));
-        false ->
-            M = al_cdr(Pr),
-            F = al_car(xa_air_mod_funcs(M)),
-            F1 = xa_air_opt_r13_nonneg_ne_neg_fn(F),
-            xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), [F1], xa_air_mod_attrs(M)))
     end.
 
 % local
@@ -7048,32 +7018,6 @@ xa_air_opt_r14_dom_untag_fn(Fn) ->
             end
     end.
 
-%% Direct AIR-L text harness for R14-2 soundness unit tests.
-% -spec xa_air_opt_r14_dom_untag_text(string()) -> any().
-xa_air_opt_r14_dom_untag_text(Src) ->
-    Pr = xa_air_parse_str(Src),
-    case al_null(al_car(Pr)) of
-        true -> error(al_cdr(Pr));
-        false ->
-            M = al_cdr(Pr),
-            F = al_car(xa_air_mod_funcs(M)),
-            F1 = xa_air_opt_r14_dom_untag_fn(F),
-            xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), [F1], xa_air_mod_attrs(M)))
-    end.
-
-%% Direct AIR-L text harness for R13-1/R15-A scale-guard soundness unit tests.
-% -spec xa_air_opt_r13_scale_guard_text(string()) -> any().
-xa_air_opt_r13_scale_guard_text(Src) ->
-    Pr = xa_air_parse_str(Src),
-    case al_null(al_car(Pr)) of
-        true -> error(al_cdr(Pr));
-        false ->
-            M = al_cdr(Pr),
-            F = al_car(xa_air_mod_funcs(M)),
-            F1 = xa_air_opt_r13_scale_guard_fn(F),
-            xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), [F1], xa_air_mod_attrs(M)))
-    end.
-
 xa_air_opt_r6_post_fn(Fn) ->
     At = xa_air_fn_attrs(Fn),
     WasmP = xa_air_v_has_attr_p(At, "tgt-wasm"),
@@ -7108,22 +7052,23 @@ xa_air_opt_r10_post_mod_one(Fn) ->
         false ->
             WasmP = xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "tgt-wasm"),
             F0 = xa_air_opt_r10_thread_hot_ult_fn(Fn),
-            F1 = case al_truthy(WasmP) of
+            _Th1 = case al_truthy(WasmP) of
                 true -> F0;
                 false -> xa_air_opt_r10_sink_edge_alu_fn(F0)
             end,
-            F2 = xa_air_opt_r13_scale_guard_fn(xa_air_opt_r11_untag_cmp_fn(F1)),
-            xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(F2))
+            _Th2 = xa_air_opt_r11_untag_cmp_fn(_Th1),
+            _Th3 = xa_air_opt_r13_scale_guard_fn(_Th2),
+            _Th4 = xa_air_opt_r13_nonneg_ne_neg_fn(_Th3),
+            xa_air_opt_r17_post_mod_fn(_Th4)
     end.
 
 xa_air_opt_r10_post_mod_fns(Fns, Acc) ->
     case ((Acc =:= nil orelse Acc =:= []) andalso (xa_list_len(Fns) >= 8)) of
         true -> xa_be_x64_vec_to_list(pmap_vec(fun xa_air_opt_r10_post_mod_one/1, xa_air_list_to_vec(Fns)));
-        false ->
-            case (Fns =:= nil orelse Fns =:= []) of
-                true -> lists:reverse(Acc);
-                false -> xa_air_opt_r10_post_mod_fns(al_cdr(Fns), al_cons(xa_air_opt_r10_post_mod_one(al_car(Fns)), Acc))
-            end
+        false -> case (Fns =:= nil orelse Fns =:= []) of
+            true -> lists:reverse(Acc);
+            false -> xa_air_opt_r10_post_mod_fns(al_cdr(Fns), al_cons(xa_air_opt_r10_post_mod_one(al_car(Fns)), Acc))
+        end
     end.
 
 %% Post-`r4-unbox-fix-param` cleanup: re-run `untag-affine` + `i32-sar3` + `win-guard` on unboxed functions!
@@ -7132,36 +7077,6 @@ xa_air_opt_r6_post_r4uf_fn(Fn) ->
     case (U =:= Fn) of
         true -> Fn;
         false -> xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(U, 16))))
-    end.
-
-%% Apply `xa-air-opt-r6-post-fn` to each function in `fns` (used by `xa-air-opt-r6-post-air-str`).
-% local
-xa_air_opt_r6_post_fns(Fns, Acc) ->
-    case (Fns =:= nil orelse Fns =:= []) of
-        true -> lists:reverse(Acc);
-        false -> xa_air_opt_r6_post_fns(al_cdr(Fns), al_cons(xa_air_opt_r6_post_fn(al_car(Fns)), Acc))
-    end.
-
-%% Parse an AIR-L module string, run `xa-air-opt-r6-post-fn` on every function, and return the printed AIR-L text.
-xa_air_opt_r6_post_air_str(Src) ->
-    Pr = xa_air_parse_str(Src),
-    case al_truthy(xa_air_err_p(Pr)) of
-        true -> ("ERR:" ++ al_str(al_cdr(Pr)));
-        false ->
-            M = al_cdr(Pr),
-            Fns1 = xa_air_opt_r6_post_fns(xa_air_mod_funcs(M), nil),
-            xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), Fns1, xa_air_mod_attrs(M)))
-    end.
-
-%% Parse an AIR-L module string, run `xa-air-opt-r10-post-mod-fns` on its functions, and return the printed AIR-L text.
-xa_air_opt_r10_post_air_str(Src) ->
-    Pr = xa_air_parse_str(Src),
-    case al_truthy(xa_air_err_p(Pr)) of
-        true -> ("ERR:" ++ al_str(al_cdr(Pr)));
-        false ->
-            M = al_cdr(Pr),
-            Fns1 = xa_air_opt_r10_post_mod_fns(xa_air_mod_funcs(M), nil),
-            xa_air_print_mod(xa_air_mk_mod(xa_air_mod_name(M), xa_air_mod_data(M), Fns1, xa_air_mod_attrs(M)))
     end.
 
 %% Alien semantics helpers

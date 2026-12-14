@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 259 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 258 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2736,15 +2736,6 @@ def xa_tgx_linkable_p(nm, f, privmap):
         if al_truthy(xa_proper_list_p(ps))
         else None
     )
-
-# Tests every function of a closure with `xa-tgx-linkable-p`.
-def xa_tgx_all_linkable_p(ks, dtab, privmap):
-    if (ks is None):
-        return True
-    elif al_truthy(xa_tgx_linkable_p(head(ks), tail(xa_avl_get(head(ks), dtab)), privmap)):
-        return xa_tgx_all_linkable_p(tail(ks), dtab, privmap)
-    else:
-        return None
 
 # Adds every name of a list to an AVL set.
 def xa_tgx_union(ks, set_2):

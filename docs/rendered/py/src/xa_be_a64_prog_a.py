@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 67 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 63 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -296,10 +296,6 @@ def xa_be_a64_rt_data_hw_tail(tgt_desc, minos):
 def xa_be_a64_rt_data_globals_base_tgt(tgt_desc, minos):
     return xa_append_fast(xa_be_a64_rt_data_globals_base_core(), xa_be_a64_rt_data_hw_tail(tgt_desc, minos))
 
-# Emit core RW runtime data layout with default Linux/Android conservative HW flags (probed at startup).
-def xa_be_a64_rt_data_globals_base():
-    return xa_be_a64_rt_data_globals_base_tgt(None, None)
-
 # Emit the core RW runtime data layout: GC-scanned static root slots (`rt_static_roots_start..end`),
 # symbol/actor/peer/unix-fd tables, thread-pool state, and CLI option globals.
 # local
@@ -524,13 +520,6 @@ def xa_be_a64_rt_data_globals_base_core():
         [sym("zeros"), 16]
     ]
 
-# Emit core runtime globals followed by an empty `rt_jit_symtab` terminator.
-def xa_be_a64_rt_data_globals():
-    return xa_append_fast(
-        xa_be_a64_rt_data_globals_base(),
-        [[sym("lbl"), "rt_jit_symtab"], [sym("u64"), 0], [sym("u64"), 0]]
-    )
-
 # Emit NUL-terminated C string names for every exported symbol in `rt_jit_symtab`.
 def xa_be_a64_rt_jsym_strs_loop(syms, idx, acc):
     if (syms is None):
@@ -646,10 +635,6 @@ def xa_be_a64_rt_data_pal(apple_p):
 # Assemble static runtime `.data` forms for a given builtin closure set without JIT symbols.
 def xa_be_a64_rt_data_for(bclo_refs):
     return xa_be_a64_rt_data_for_opts(bclo_refs, None)
-
-# Assemble minimal static runtime `.data` forms with no extra builtin closures or JIT symbols.
-def xa_be_a64_rt_data():
-    return xa_be_a64_rt_data_for(None)
 
 # Emit the Linux AArch64 `_start` entrypoint and raw CLI helpers: parses `--gc-size`/`--sandbox-worker`,
 # mmaps TC (`x28`/TPIDR_EL0) and 4 MiB nursery, runs `xa_init_program`, and dispatches `xa-cli-main` or `--call`/`--jit-aln`/`--bench`/`--gc-stats`.
@@ -2702,11 +2687,6 @@ def xa_be_a64_tramp_sb_ir_opts_cpu(shani_p, crc32c_p, cpu_det_p):
 # Emit AArch64 JIT/sandbox invocation and unwind trampolines plus optional hardware SHA-256 and CRC32C leaves.
 def xa_be_a64_tramp_sb_ir_opts(shani_p, crc32c_p):
     return xa_be_a64_tramp_sb_ir_opts_cpu(shani_p, crc32c_p, True)
-
-# Emit AArch64 JIT/sandbox invocation and unwind trampolines (`rt_jit_invoke_tramp`, `rt_sb_catch_a64`,
-# `rt_sb_longjmp`) plus hardware SHA-256, CRC32C, and CPU feature detection.
-def xa_be_a64_tramp_sb_ir():
-    return xa_be_a64_tramp_sb_ir_opts(True, True)
 
 # Part 1 of 4 of the `xa-be-a64-tramp-sb-ir` instruction list (concatenated in order), starting at: rt_jit_invoke_tramp(x0=entry, x1=argc, x2=argv_i, x3=sb_mode, x4=fuel...
 # local

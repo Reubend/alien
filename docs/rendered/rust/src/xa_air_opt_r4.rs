@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 213 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -6369,11 +6369,6 @@ pub fn xa_air_opt_r4_post_mod_data(fns: Val, mod_data: Val) -> Val {
         xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(fns))),
         mod_data
     )
-}
-
-/// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-pub fn xa_air_opt_r4_post_mod(fns: Val) -> Val {
-    xa_air_opt_r4_post_mod_data(fns, None)
 }
 
 // local

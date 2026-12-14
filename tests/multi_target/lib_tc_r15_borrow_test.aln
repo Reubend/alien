@@ -11,6 +11,7 @@
 
 (import sh :as sh)
 (import str :as s)
+(import testkit :as tk)
 
 ;; Run `argv` with a 180 s timeout and no stdin; returns `(rc stdout stderr)`.
 (def- run-cmd (argv) (!fs-ro !exec) (sh/exec-timeout 180 nil argv ""))
@@ -84,7 +85,7 @@
 
 ;; Part C: `xa-be-x64-r15b-selftest` returns nil and the `-g` object's scalar SHA-256 routine borrows `r15` too.
 (def- part-c ((dir str) (src str)) -> i64 (!io !fs-ro !exec)
-  (let* ((st (run-cmd (list "./build/alien-compiler" "--call" "xa-be-x64-r15b-selftest")))
+  (let* ((st (run-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-r15b-selftest")))
          (f0 (check "r15 borrow safety-net self-test" (and (fx= (at st 0) 0) (equal (s/trim (at st 1)) "nil"))
                (cat (at st 1) (at st 2))))
          (od (sh/which "objdump")))

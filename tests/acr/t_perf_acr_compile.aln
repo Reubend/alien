@@ -2,6 +2,7 @@
 ;;; Run: build/alien-run --lib-dir lib tests/acr/t_perf_acr_compile.aln (make test-acr runs it after run-acr-tests.aln)
 
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Abort with a descriptive error if ok is falsy.
 (def- assert-ok ((label str) ok)
@@ -95,9 +96,10 @@
       (cat acc "(def- f" (str i) " ((x i64)) -> i64 (fx+ x " (str i) "))\n"))))
 
 ;; Verify post-RA CFG verifier soundness (x86-64 and AArch64 selftests + negative reject fixtures).
-(def- check-cfg-and-rejects ((wd str)) -> bool (!exec)
-  (let* ((s1 (run-ok "selftest-all" (list "build/alien-compiler" "--call" "xa-acr-selftest-all" "--args" "()")))
-         (s2 (run-ok "selftest-a64" (list "build/alien-compiler" "--call" "xa-acr-selftest-a64" "--args" "()"))))
+(def- check-cfg-and-rejects ((wd str)) -> bool (!io !fs-ro !exec)
+  (let* ((st-comp (tk/resolve-selftest-compiler))
+         (s1 (run-ok "selftest-all" (list st-comp "--call" "xa-acr-selftest-all" "--args" "()")))
+         (s2 (run-ok "selftest-a64" (list st-comp "--call" "xa-acr-selftest-a64" "--args" "()"))))
     (assert-ok "selftest-all ok" (str-has-p s1 "acr-selftest-all ok"))
     (assert-ok "selftest-a64 ok" (str-has-p s2 "acr-a64-selftest ok"))
     (run-expect-fail "reject-jit-x64"

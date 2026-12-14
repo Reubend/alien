@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 119 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 116 fns, 0 structs | 0 effectful]
 // effects: pmap=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1375,18 +1375,6 @@ pub fn xa_dwl_fn_locs_jt_inv(s: Val, off: Val, fnlen: Val, n: Val, a64: Val, jt_
     }
 }
 
-/// Per-parameter ascending `(begin end home)` ranges of `n` parameters across all basic blocks of `[off, off+fnlen)`
-/// (fails closed on backward edges when loop invariance is unknown).
-pub fn xa_dwl_fn_locs_jt(s: Val, off: Val, fnlen: Val, n: Val, a64: Val, jt_rels: Val) -> Val {
-    xa_dwl_fn_locs_jt_inv(s, off, fnlen, n, a64, jt_rels, 0, 0)
-}
-
-/// Per-parameter ascending `(begin end home)` ranges (offsets in the function) of `n` parameters of the
-/// function `[off, off+fnlen)` of `s`, or nil when its code does not decode.
-pub fn xa_dwl_fn_locs(s: Val, off: Val, fnlen: Val, n: Val, a64: Val) -> Val {
-    xa_dwl_fn_locs_jt(s, off, fnlen, n, a64, None)
-}
-
 /// DWARF register number of hardware register `r`: on AArch64 x0..x30 map directly to 0..30; on x86-64
 /// rax 0, rdx 1, rcx 2, rbx 3, rsi 4, rdi 5, rbp 6, rsp 7, r8-r15.
 pub fn xa_dwl_dwreg(r: Val, a64: Val) -> Val {
@@ -1469,32 +1457,6 @@ pub fn xa_dwl_fn_params(names: Val, ranges: Val, base: Val, pos: Val, loc: Val, 
         } else {
             let ll = xa_dwl_loclist(rs, base, None, a64, None);
             xa_dwl_fn_params(tail(names), tail(ranges), base, al_wrap((pos + ll.len())), cons(ll, loc), cons(cons(head(names), pos), acc), a64)
-        }
-    }
-}
-
-/// Parameter information of the user records `fs` over the image `img` (mapped at `vb`), the function table `funs`
-/// and the type table `ftypes`: `(start->entries . debug-loc-bytes)`.
-pub fn xa_dwl_cu_params(fs: Val, funs: Val, ftypes: Val, img: Val, vb: Val, m: Val, pos: Val, loc: Val, a64: Val) -> Val {
-    if fs.is_none() {
-        cons(m, xa_dw_join(reverse(loc)))
-    } else {
-        let f = head(fs);
-        let rec = if (al_truthy(&(al_at(f, 3))) &&
-                (al_at(f, 6) == 0) &&
-                (!(al_truthy(&(xa_dwl_f64_fn_p(al_at(f, 2), ftypes)))))) {
-            xa_sb_get_val(al_at(f, 2), funs)
-        } else {
-            None
-        };
-        let names = (if rec.is_none() { None } else { xa_dwl_params(rec) });
-        if names.is_none() {
-            xa_dwl_cu_params(tail(fs), funs, ftypes, img, vb, m, pos, loc, a64)
-        } else {
-            let im = xa_dwl_fn_inv(al_at(f, 2), rec, names);
-            let rngs = xa_dwl_fn_locs_jt_inv(img, al_wrap((al_at(f, 0) - vb)), al_wrap((al_at(f, 1) - al_at(f, 0))), names.len(), a64, None, head(im), tail(im));
-            let r = xa_dwl_fn_params(names, rngs, al_at(f, 0), pos, loc, None, a64);
-            xa_dwl_cu_params(tail(fs), funs, ftypes, img, vb, map_put(m, al_at(f, 0), head(r)), head(tail(r)), tail(tail(r)), a64)
         }
     }
 }

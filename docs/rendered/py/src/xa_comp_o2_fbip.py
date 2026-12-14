@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 140 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 136 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3279,58 +3279,4 @@ def xa_air_opt_r1_bce_win_fn(fn):
                 ex = reverse(nth(3, r))
                 fblks = (mblks if (ex is None) else xa_air_opt_l_append_blks(mblks, 0, nb, ex, None))
                 return xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, fblks))
-
-# Verify a single-function AIR text passes `xa-air-verify-mod` both before and after the selected pass (`'cs` or `'u2`).
-# local
-def xa_air_r1_st_pass_ok_p(src, mod_name, kind):
-    p = xa_air_parse_str(src)
-    m0 = (None if al_truthy(xa_air_err_p(p)) else tail(p))
-    v0 = (None if (m0 is None) else xa_air_verify_mod(m0))
-    f0 = (None if (m0 is None) else head(xa_air_mod_funcs(m0)))
-    f1 = (None if (f0 is None) else (xa_air_opt_l_cold_sink_fn(f0) if al_eq(kind, sym("cs")) else head(xa_air_opt_uiv2_fn_ex(f0))))
-    v1 = (None if (f1 is None) else xa_air_verify_mod(xa_air_mk_mod(mod_name, None, [f1], None)))
-    return (
-        al_bool((not (v0 is None))) and
-        (
-            al_bool((not (head(v0) is None))) and
-            (al_bool((not (v1 is None))) and al_bool((not (head(v1) is None))))
-        )
-    )
-
-# Check `xa-air-opt-l-cold-sink-fn` preserves leading `h.refine` prefixes and skips defs consumed by pinned ops.
-def xa_air_r1_st_cs_pin_ok_p():
-    s1 = ("(air-module r2_cs_pin1\n" + "  (func f_cs1 ((v val) (n i64) (c0 b1)) -> (i64)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((v val) (n i64) (c0 b1)) (jump (hdr (i 0))))\n" + "    (block hdr ((i i64)) (attrs loop-header)\n" + "      (= (k i64) (l.add i (i 12345))) (= (cc b1) (l.lt i n)) (br cc body ex_chk))\n" + "    (block body () (= (i1 i64) (l.add i (i 1))) (jump (hdr i1)))\n" + "    (block ex_chk () (br c0 ex_ref ex_alt))\n" + "    (block ex_ref () (= (vr val) (h.refine v (fact (kind vec))))\n" + "      (= (ln i64) (l.load (type i64) vr (i 3))) (= (r i64) (l.add k ln)) (ret r))\n" + "    (block ex_alt () (ret (i 0)))))\n")
-    s2 = ("(air-module r2_cs_pin2\n" + "  (func f_cs2 ((n i64) (c0 b1)) -> (i64)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((n i64) (c0 b1)) (jump (hdr (i 0))))\n" + "    (block hdr ((i i64)) (attrs loop-header)\n" + "      (= (k i64) (l.shl i (i 3))) (= (kv val) (l.fix.word k) (attr tag0 t))\n" + "      (= (cc b1) (l.lt i n)) (br cc body ex_chk))\n" + "    (block body () (= (i1 i64) (l.add i (i 1))) (jump (hdr i1)))\n" + "    (block ex_chk () (br c0 ex_ref ex_alt))\n" + "    (block ex_ref () (= (kr val) (h.refine kv (fact fix)))\n" + "      (= (kb i64) (l.val.bits kr)) (ret kb))\n" + "    (block ex_alt () (ret (i 0)))))\n")
-    return (
-        xa_air_r1_st_pass_ok_p(s2, "r2_cs_pin2", sym("cs"))
-        if al_truthy(xa_air_r1_st_pass_ok_p(s1, "r2_cs_pin1", sym("cs")))
-        else None
-    )
-
-# Check `xa-air-opt-uiv2-fn-ex` preserves leading `h.refine` on exits/headers and rejects pinned uses of unboxed params.
-def xa_air_r1_st_uiv2_pin_ok_p():
-    s1 = ("(air-module r2_u2_pin1\n" + "  (func f_u21 ((v val) (n val (fix)) (c0 b1)) -> (val)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((v val) (n val (fix)) (c0 b1)) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n" + "    (block hdr ((bi val (fix))) (attrs loop-header)\n" + "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body ex_chk))\n" + "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n" + "    (block ex_chk () (br c0 ex_ref ex_alt))\n" + "    (block ex_ref () (= (vr val) (h.refine v (fact (kind vec)))) (= (ln i64) (l.load (type i64) vr (i 3))) (ret bi))\n" + "    (block ex_alt () (ret n))))\n")
-    s2 = ("(air-module r2_u2_pin2\n" + "  (func f_u22 ((v val) (n val (fix))) -> (val)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((v val) (n val (fix))) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n" + "    (block hdr ((bi val (fix))) (attrs loop-header)\n" + "      (= (vr val) (h.refine v (fact (kind vec))))\n" + "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body done))\n" + "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n" + "    (block done () (ret n))))\n")
-    s3 = ("(air-module r2_u2_pin3\n" + "  (func f_u23 ((n val (fix)) (c0 b1)) -> (val)\n" + "    (attrs (effects read trap div noreturn) loop-opt)\n" + "    (block entry ((n val (fix)) (c0 b1)) (= (z val) (h.const (i 0)) (facts fix)) (jump (hdr z)))\n" + "    (block hdr ((bi val (fix))) (attrs loop-header)\n" + "      (= (ib i64) (l.val.bits bi)) (= (nb i64) (l.val.bits n)) (= (cc b1) (l.lt ib nb)) (br cc body ex_chk))\n" + "    (block body () (= (i8 i64) (l.add ib (i 8))) (= (ni val) (l.fix.word i8) (attr tag0 t)) (jump (hdr ni)))\n" + "    (block ex_chk () (br c0 ex_ref ex_alt))\n" + "    (block ex_ref () (= (br1 val) (h.refine bi (fact fix))) (ret br1))\n" + "    (block ex_alt () (ret n))))\n")
-    return (
-        (
-            xa_air_r1_st_pass_ok_p(s3, "r2_u2_pin3", sym("u2"))
-            if al_truthy(xa_air_r1_st_pass_ok_p(s2, "r2_u2_pin2", sym("u2")))
-            else None
-        )
-        if al_truthy(xa_air_r1_st_pass_ok_p(s1, "r2_u2_pin1", sym("u2")))
-        else None
-    )
-
-# Check `xa-air-pwf-chain-inst-p` rejects pinned `h.refine` ops from straight-line PWF store-chain cloning.
-def xa_air_r1_st_pwf_pin_ok_p():
-    ref_ins = xa_air_mk_inst(
-        [["r", "val"]],
-        "h.refine",
-        [[sym("var"), "v"], [sym("imm-fact"), "fix"]],
-        None,
-        None,
-        None
-    )
-    return al_bool((not al_truthy(xa_air_pwf_chain_inst_p(ref_ins))))
 

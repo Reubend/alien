@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 155 fns, 0 structs | 17 effectful]
+# [Alien pure view (python) | 154 fns, 0 structs | 17 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -487,10 +487,6 @@ def xa_mod_privmeta_src_ex(privmap, aliases, mod_metas):
             return [sym("__xa_mod_priv_meta"), pm]
         else:
             return [sym("__xa_mod_priv_meta"), pm, [sym("quote"), aliases]]
-
-# Write privacy and optional vector aliases only in the authenticated XME payload, never ordinary source text.
-def xa_mod_privmeta_src(privmap, aliases):
-    return xa_mod_privmeta_src_ex(privmap, aliases, None)
 
 # `((name . owner) ...)` of a privacy map, in canonical key order.
 def xa_mod_priv_alist(ks, privmap, acc):

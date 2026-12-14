@@ -1,7 +1,7 @@
 ;; regress: modes=o1,o2,gc64k,noa64
 ;; a262ae14 arena-CFG refusal, live through the allocators: each MIR fixture of `xa-air-ra-arena-edge-fixture`
 ;; (src/xa_air_ra.aln), hand-built or (`air-`) lowered from AIR by the AIR-to-MIR bridge, is allocated by
-;; `./build/alien-compiler --call xa-air-ra-arena-edge-refusal`. Only abnormal catch edges skip the region-stack
+;; `./build/alien-compiler-selftest --call xa-air-ra-arena-edge-refusal`. Only abnormal catch edges skip the region-stack
 ;; check: a normal jump, branch or back edge into a snapshot-seeded handler with another region stack (after its
 ;; frame closed, or from inside it, m3 and m4, also from a block with no catch edge of its own, open and m5), and a
 ;; merge into a handler only an unreachable `h.catch.enter` names, must make linear scan (x86-64, AArch64) and the
@@ -18,11 +18,9 @@
          (v (if (and (fx> n 0) (fx= (at raw (fx- n 1)) 10)) (sub raw 0 (fx- n 1)) raw)))
     (if (fx> (len v) 0) v fallback)))
 
-;; Output of `./build/alien-compiler(-selftest) --call entry --arg which`, as `(rc . stdout+stderr)`.
+;; Output of `./build/alien-compiler-selftest --call entry --arg which`, as `(rc . stdout+stderr)`.
 (def- run-entry ((entry str) (which str)) -> list !exec
-  (let* ((bin (if (equal entry "xa-be-x64-arena-edge-refusal")
-                (env-bin-or "SELFTEST_COMPILER" "./build/alien-compiler-selftest")
-                (env-bin-or "ALIEN_COMPILER" "./build/alien-compiler")))
+  (let* ((bin (env-bin-or "SELFTEST_COMPILER" "./build/alien-compiler-selftest"))
          (r (sys-exec (list bin "--call" entry "--arg" which) "")))
     (cons (car r) (cat (cadr r) (nth 2 r)))))
 

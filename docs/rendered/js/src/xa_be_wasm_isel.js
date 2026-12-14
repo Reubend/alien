@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 172 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 170 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1739,16 +1739,6 @@ function xaBeWasmEmitStore(ins, fx, mc, acc) {
     const r1 = xaBeWasmOp(vop, xaBeWasmMemVt(mty), null, fx, tail(r0), head(r0));
     return cons(xaBeWasmStoreTyO(mty, xaBeWasmMoff(off), head(r1)), tail(r1));
   }
-}
-
-/** Lower l.loadx: (type T) base idx scale off (delegates to outlined `x8`/`x4` stubs when available). */
-function xaBeWasmEmitLoadx(ins, fx, mc, acc) {
-  return xaBeWasmEmitLoadxDiet(ins, fx, mc, acc);
-}
-
-/** Lower l.storex: (type T) base idx scale off val (delegates to outlined `x8`/`x4` stubs when available). */
-function xaBeWasmEmitStorex(ins, fx, mc, acc) {
-  return xaBeWasmEmitStorexDiet(ins, fx, mc, acc);
 }
 
 /** Lower l.store.wb obj off v: single `rt_rem_slot` call (performs the store and records 2-gen/arena barriers). */

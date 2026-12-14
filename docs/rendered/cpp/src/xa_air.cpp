@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 296 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 293 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 
 #include <any>
@@ -1712,11 +1712,6 @@ template <typename A = AlVal, typename B = AlVal>
   return al_nth(int64_t{4}, td);
 }
 
-/// Return the Mach-O LC_BUILD_VERSION platform ID (0 non-Apple, 1 macOS, 2 iOS, 7 iOS-sim).
-[[nodiscard]] AlVal xa_tgt_macho_plat(auto td) {
-  return al_nth(int64_t{5}, td);
-}
-
 /// Return the bitmask of capabilities denied at compile time on this target.
 [[nodiscard]] AlVal xa_tgt_caps_deny(auto td) {
   return al_nth(int64_t{6}, td);
@@ -1807,11 +1802,6 @@ template <typename A = AlVal, typename B = AlVal>
 /// Return true when target descriptor represents WASI Preview 1 (wasm32-wasi).
 [[nodiscard]] AlVal xa_tgt_wasi_p(auto td) {
   return al_equal(al_nth(int64_t{2}, td), "wasi");
-}
-
-/// Return true when target descriptor emits ELF64 relocatable objects.
-[[nodiscard]] AlVal xa_tgt_elf_p(auto td) {
-  return al_equal(al_nth(int64_t{3}, td), "elf64");
 }
 
 /// Return true when target descriptor emits PE/COFF x86-64 relocatable objects.
@@ -5246,20 +5236,6 @@ template <typename A = AlVal>
       e1
     );
   }
-}
-
-/// Convenience wrapper invoking xa-air-v-check-unique-blks-uses with an empty use-count map.
-[[nodiscard]] AlVal xa_air_v_check_unique_blks(auto blocks, auto b, auto nb, auto in_edges_m, auto valtbl, auto fn_name, auto errs) {
-  return xa_air_v_check_unique_blks_uses(
-    blocks,
-    b,
-    nb,
-    in_edges_m,
-    valtbl,
-    AlMap{},
-    fn_name,
-    errs
-  );
 }
 
 /// Find the data label recorded for the identical source datum object `src` in bucket `ents`, scanning at most `lim`

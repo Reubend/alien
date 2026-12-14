@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 46 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 45 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -231,16 +231,6 @@ pub fn xa_be_x64_emit_cas64_core(d0_xloc: Val, op_base: Val, op_off: Val, op_old
         let __th_7 = xa_be_x64_emit(vec![2, t0, 5, tmp0], __th_6);
         xa_be_x64_store_gpr(d0_xloc, 0, __th_7)
     }
-}
-
-/// Lower a single instruction for callers that do not already have its decoded opcode.
-pub fn xa_be_x64_lower_inst(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st: Val) -> Val {
-    let op0 = xa_air_inst_op(ins);
-    let opstr = (if stringp(op0) { op0 } else { op0.to_string() });
-    let n = opstr.len();
-    let c0 = (if (n > 0) { al_at(opstr, 0) } else { 0 });
-    let c2 = (if (n > 2) { al_at(opstr, 2) } else { 0 });
-    xa_be_x64_lower_inst_op(ins, ipos, air_fn, ctx, st, opstr, c0, c2)
 }
 
 /// Dispatch on the first opcode byte without re-reading the AIR instruction in the block hot loop.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 82 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 80 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -547,16 +547,6 @@ inline std::string al_bytes_u64(int64_t) { return std::string(8, '\0'); }
   } else {
     throw std::runtime_error(al_str(al_cat("xa-obj-macho-emit: invalid section ordinal: ", al_str(ord))));
   }
-}
-
-/// Push a single unsigned byte onto a reversed byte accumulator.
-[[nodiscard]] AlVal xa_macho_push_u8(auto v, auto acc) {
-  return al_cons((v & int64_t{255}), acc);
-}
-
-/// Push a 16-bit little-endian integer onto a reversed byte accumulator.
-[[nodiscard]] AlVal xa_macho_push_u16(auto v, auto acc) {
-  return al_cons((al_shr(v, int64_t{8}) & int64_t{255}), al_cons((v & int64_t{255}), acc));
 }
 
 /// Push a 32-bit little-endian integer onto a reversed byte accumulator.

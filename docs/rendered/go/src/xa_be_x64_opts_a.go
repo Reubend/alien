@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 166 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1077,21 +1077,6 @@ func xaBeX64LvRetargetRmw(ins any, r any, dst any) any {
 		}
 	default:
 		return nil
-	}
-}
-
-// Extract the read GPR bitmask of a flag-free producer instruction (for 1-instruction commute hazard check).
-func xaBeX64LvProdUseMask(ins any) any {
-	__xar_case_k := alHead(ins)
-	switch __xar_case_k {
-	case 1, 2, 14, 38, 56, 135, 143, 245, 261:
-		return alWrap(alShl(1, nth(2, ins)))
-	case 145:
-		return alWrap(alShl(1, nth(3, ins)))
-	case 40, 42, 44, 187, 120, 148, 246, 247:
-		return (alWrap(alShl(1, nth(2, ins))) | alWrap(alShl(1, nth(3, ins))))
-	default:
-		return 0
 	}
 }
 
@@ -3095,21 +3080,6 @@ func xaBeX64LivenessOptR3(irList any, refM any, coldFirst any, callArityM any, s
 	}
 }
 
-// Backwards-compatible 5-argument liveness pass entry point (`mv-ret-p` inferred from TC ops only).
-func xaBeX64LivenessOptR2(irList any, refM any, coldFirst any, callArityM any, safeSlotMin any) any {
-	return xaBeX64LivenessOptR3(irList, refM, coldFirst, callArityM, safeSlotMin, nil)
-}
-
-// Backwards-compatible 4-argument liveness pass entry point (spill-cache promotion disabled).
-func xaBeX64LivenessOptEx(irList any, refM any, coldFirst any, callArityM any) any {
-	return xaBeX64LivenessOptR2(irList, refM, coldFirst, callArityM, nil)
-}
-
-// Backwards-compatible 1-argument liveness pass entry point.
-func xaBeX64LivenessOpt(irList any) any {
-	return xaBeX64LivenessOptEx(irList, nil, nil, nil)
-}
-
 // Copy the unchanged run up to `stop` onto the reversed edited prefix, only when an edit needs it.
 // local
 func xaBeX64BrFlush(xs any, stop any, acc any) any {
@@ -3281,12 +3251,6 @@ func xaBeX64SingleRetFnP(airFn any) any {
 			}()
 		},
 	)
-}
-
-// Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
-// with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
-func xaBeX64CompactRawFrame(ir any, airFn any, fr any, noguardP any, hasFpGetP any) any {
-	return xaBeX64CompactRawFrameEx(ir, airFn, fr, noguardP, hasFpGetP, nil)
 }
 
 func xaBeX64CompactRawFrameEx(ir any, airFn any, fr any, noguardP any, hasFpGetP any, sysvSelfOkP any) any {

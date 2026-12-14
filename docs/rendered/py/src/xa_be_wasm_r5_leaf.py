@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 103 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 102 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -5230,74 +5230,4 @@ def xa_be_wasm_scfg_emit_inlif2(blks, bi, il, fx, mc, acc):
             head(rb0)
         )
         return cons(xa_obj_wasm_end(head(rb1)), tail(rb1))
-
-# Unit self-test for Wave-2 Wasm32 passes (positive + hostile-negative: relocal, hoist, wrap-ext, eqz, pairs, sink2).
-def xa_be_wasm_wave2_selftest():
-    rf_fwd = [3, 64, [sym("loc"), 32, 2], [sym("loc"), 33, 2], 11, [sym("loc"), 32, 1], [sym("loc"), 33, 1], 11]
-    rf = xa_be_wasm_relocal_freq(reverse(rf_fwd), 1, [126, 126])
-    hs_ok = xa_be_wasm_hoist_blk_suf([2, 64, 32, 0, 4, 64, 32, 1, 33, 5, 12, 1, 11, 32, 1, 33, 5, 11, 11])
-    hs_neg = xa_be_wasm_hoist_blk_suf([2, 64, 32, 0, 13, 0, 32, 1, 33, 5, 11, 11])
-    we_ok = xa_be_wasm_peep_wrap_ext([172, 11], None)
-    we_def = xa_be_wasm_peep_wrap_ext([172, 167, 11], None)
-    eq_ok = xa_be_wasm_pcp_eqz([13, 0, 12, 1, 11], [0, 0], None)
-    eq_nv = xa_be_wasm_pcp_eqz([13, 0, 12, 1, 11], [2, 0], None)
-    sm = map_put(map_put(map_put(map_put(map_put(map_put({}, 100, [sym("rpair"), 101, 105, -1, -1]), 101, cons(sym("rslot"), 1)), 102, [sym("wpair"), 103, 106, -1, -1]), 103, cons(sym("wslot"), 1)), sym("r01"), 105), sym("w01"), 106)
-    rp_ok = xa_be_wasm_peep_rslot_pair([sym("rpair"), 101, 105, -1, -1], [33, 5, 16, 101, 33, 6, 11], None)
-    rp_al = xa_be_wasm_peep_rslot_pair([sym("rpair"), 101, 105, -1, -1], [33, 5, 16, 101, 33, 5, 11], None)
-    wp_ok = xa_be_wasm_peep_wslot_pair([sym("wpair"), 103, 106, -1, -1], [32, 6, 16, 103, 11], None)
-    gc = map_put({}, 5, 1)
-    s2_ok = xa_be_wasm_pcp_sink2([[sym("loc"), 32, 1]], [[sym("loc"), 33, 5], [sym("loc"), 32, 2], [sym("loc"), 32, 3], [sym("loc"), 32, 5], 11], 1, gc, sm, None)
-    s2_al = xa_be_wasm_pcp_sink2([[sym("loc"), 32, 1]], [[sym("loc"), 33, 5], [sym("loc"), 32, 5], [sym("loc"), 32, 3], [sym("loc"), 32, 5], 11], 1, gc, sm, None)
-    return (
-        al_equal(tail(rf).get(2), 1) and
-        (
-            al_equal(tail(rf).get(1), 2) and
-            (
-                al_equal(hs_ok, [2, 64, 32, 0, 4, 64, 12, 1, 11, 11, 32, 1, 33, 5, 11]) and
-                (
-                    al_equal(hs_neg, [2, 64, 32, 0, 13, 0, 32, 1, 33, 5, 11, 11]) and
-                    (
-                        al_bool((not (we_ok is None))) and
-                        (
-                            al_equal(nth(2, we_ok), [196]) and
-                            (
-                                al_bool((we_def is None)) and
-                                (
-                                    al_bool((not (eq_ok is None))) and
-                                    (
-                                        al_equal(reverse(tail(eq_ok)), [13, 1, 12, 0]) and
-                                        (
-                                            al_bool((eq_nv is None)) and
-                                            (
-                                                al_bool((not (rp_ok is None))) and
-                                                (
-                                                    al_equal(reverse(tail(rp_ok)), [16, 105, 33, 6, 33, 5]) and
-                                                    (
-                                                        al_bool((rp_al is None)) and
-                                                        (
-                                                            al_bool((not (wp_ok is None))) and
-                                                            (
-                                                                al_equal(reverse(tail(wp_ok)), [32, 6, 16, 106]) and
-                                                                (
-                                                                    al_bool((not (s2_ok is None))) and
-                                                                    (
-                                                                        al_equal(reverse(tail(s2_ok)), [[sym("loc"), 32, 2], [sym("loc"), 32, 3], [sym("loc"), 32, 1]]) and
-                                                                        al_bool((s2_al is None))
-                                                                    )
-                                                                )
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    )
 

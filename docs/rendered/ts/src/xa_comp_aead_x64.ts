@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 283 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 279 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -65,12 +65,6 @@ function xaAeadStoreU32s(acc: unknown, tmp: unknown, off: unknown, ws: unknown):
 // local
 function xaAeadLoadXmm128(acc: unknown, xmm: unknown, tmp: unknown, off: unknown, ws: unknown): unknown {
   return xaAsm(xaAeadStoreU32s(acc, tmp, off, ws), movdquXm(xmm, 4n, off));
-}
-
-/** Materialize a 256-bit constant via instructions into `[rsp + off]` and load into `ymm` (clobbers `tmp`). */
-// local
-function xaAeadLoadYmm256(acc: unknown, ymm: unknown, tmp: unknown, off: unknown, ws: unknown): unknown {
-  return xaAsm(xaAeadStoreU32s(acc, tmp, off, ws), vmovdquYm(ymm, 4n, off));
 }
 
 /** Compute optional REX prefix (0 when unnecessary) for two register indices (reg, rm). */
@@ -200,12 +194,6 @@ function xaAeadPor(acc: unknown, dst: unknown, src: unknown): unknown {
   return xaAeadSse2(acc, 235n, dst, src);
 }
 
-/** Emit `vpshufb dst, src1, src2` (256-bit AVX2). */
-// local
-function xaAeadVpshufb(acc: unknown, dst: unknown, src1: unknown, src2: unknown): unknown {
-  return xaAeadVex256(acc, 2n, src1, 0n, dst, src2, -1n);
-}
-
 /** Emit `vpshufd dst, src, imm8` (256-bit AVX2). */
 // local
 function xaAeadVpshufd(acc: unknown, dst: unknown, src: unknown, imm: unknown): unknown {
@@ -313,12 +301,6 @@ function xaAeadAdcqM(acc: unknown, r: unknown, base: unknown, disp: unknown): un
 // local
 function xaAeadXorqM(acc: unknown, r: unknown, base: unknown, disp: unknown): unknown {
   return xaAeadGm(acc, [51n], r, base, disp, null);
-}
-
-/** Emit unsigned `mul qword [base + disp]` (rdx:rax = rax * m64). */
-// local
-function xaAeadMulqM(acc: unknown, base: unknown, disp: unknown): unknown {
-  return xaAeadGm(acc, [247n], 4n, base, disp, null);
 }
 
 /** Emit `imul r64, [base + disp]` (low 64 bits of the product). */
@@ -470,12 +452,6 @@ function xaAeadZst(acc: unknown, base: unknown, disp: unknown, z: unknown): unkn
 // local
 function xaAeadZxor(acc: unknown, dst: unknown, a: unknown, b: unknown): unknown {
   return xaAeadZ3(acc, 1n, 0n, 239n, dst, a, b, -1n);
-}
-
-/** Emit `vpclmulqdq zmm_dst, zmm_a, zmm_b, imm8`. */
-// local
-function xaAeadZclmul(acc: unknown, dst: unknown, a: unknown, b: unknown, imm: unknown): unknown {
-  return xaAeadZ3(acc, 3n, 0n, 68n, dst, a, b, imm);
 }
 
 /** Emit `vbroadcasti32x4 zmm, [rsp + off]` (the 16 bytes into all 4 lanes). */

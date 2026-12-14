@@ -387,10 +387,6 @@
         (211 (if (or (fx= (nth 1 ins) 5) (fx= (nth 2 ins) 5)) 'bail (xa-be-x64-dss-scan-ex (cdr xs) gc-floor safe-slot-min used-m)))
         (else (xa-be-x64-dss-scan-ex (cdr xs) gc-floor safe-slot-min used-m))))))
 
-;; Backwards-compatible 2-argument dead-slot-store scanner (bails on any negative `lea [rbp+off]`).
-(def xa-be-x64-dss-scan (xs used-m)
-  (xa-be-x64-dss-scan-ex xs 0 -1000000000 used-m))
-
 ;; Drop stores `(3 5 off r)` / `(142 5 off imm)` to raw/tmp slots strictly below `gc-floor` that are never read.
 (def xa-be-x64-dss-filter (xs gc-floor safe-slot-min used-m acc)
   (if (null xs)

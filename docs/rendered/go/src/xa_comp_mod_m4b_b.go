@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 217 fns, 0 structs | 22 effectful]
+// [Alien pure view (go) | 212 fns, 0 structs | 22 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -357,23 +357,6 @@ func xaAirM4bSelectRtTmpl(index any, uRefs any, roots any, bcloTbl any, prep any
 		compactP,
 		func() any { if alTruthy(compactP) { return xaAirRtStandaloneJitAlts() }; return nil }(),
 		true,
-	)
-}
-
-// M4b Stage 2 from pre-scanned user runtime refs: shake (or keep whole for JIT hosts) and lower-compile the runtime,
-// stream trampolines + compat/stubs from offset 176 (or 272 when `jit-note-p` reserves the AIR JIT ELF note), and
-// collect `rt_jit_symtab` entries; returns (cmod sst bclo-refs jit-syms cli-main-p rt-kept).
-func xaAirM4bStage2RtFromRefs(uRefs any, cmod0b any, usesJitP any, bcloRefs0 any, hasQuosP any, jitNoteP any, compactP any) any {
-	return xaAirM4bStage2RtPrepTbl(
-		uRefs,
-		cmod0b,
-		usesJitP,
-		bcloRefs0,
-		hasQuosP,
-		jitNoteP,
-		nil,
-		compactP,
-		nil,
 	)
 }
 
@@ -2782,11 +2765,6 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 	}
 }
 
-// Optimize the shared AIR-H module, then generate its runtime, user code, and ELF data.
-func xaAirM4bFinishHmod(cmod0 any, topFn any, prof any, inlineP any, noInl any, hmod any) any {
-	return xaAirM4bFinishHmodChk(cmod0, topFn, prof, inlineP, noInl, hmod, nil, nil)
-}
-
 // Verify the fully optimized module before emission and request post-RA checks for every user function.
 func xaAirM4bFinishHmodIr(cmod0 any, topFn any, prof any, inlineP any, noInl any, hmod any, verifyIr any) any {
 	return xaAirM4bFinishHmodChk(cmod0, topFn, prof, inlineP, noInl, hmod, verifyIr, nil)
@@ -5170,46 +5148,6 @@ func xaAirOptLSinkCmpSel(insts []any, i int64, n int64, acc any, chg any) any {
 				return xaAirOptLSinkCmpSel(insts, alWrap((i + 2)), n, alCons(ins, alCons(i1, prevAcc)), true)
 			}
 		}
-	}
-}
-
-// Direct AIR-L regression probe for `xa-air-opt-l-idx-fold-sar3` overflow soundness: parses `src`, runs
-// `xa-air-opt-l-idx-disp-fn`, and returns the printed AIR-L of its first function.
-func xaAirOptLIdxSar3Probe(src any) any {
-	pr := xaAirParseStr(src)
-	if alTruthy(xaAirErrP(pr)) {
-		return alCat("PARSE-ERR:", alTail(pr))
-	} else {
-		__th_1 := pr
-		__th_2 := alTail(__th_1)
-		__th_3 := xaAirModFuncs(__th_2)
-		__th_4 := alHead(__th_3)
-		__th_5 := xaAirOptLIdxDispFn(__th_4)
-		return xaAirPrintFn(__th_5)
-	}
-}
-
-// Build a list of `n` zeros prepended to `tail` for `xa-air-pwf-ptw-esc-data-probe`.
-// local
-func xaAirPwfPtwEscMklist(n int64, tail any) any {
-	if (n <= 0) {
-		return tail
-	} else {
-		return xaAirPwfPtwEscMklist(alWrap((n - 1)), alCons(0, tail))
-	}
-}
-
-// Direct regression probe for `xa-air-pwf-ptw-esc-data`: returns `'overflow` on a `n`-element quoted list or
-// whether symbol `target` is marked escaped in a small quoted table.
-func xaAirPwfPtwEscDataProbe(n any, target any) any {
-	xs := xaAirPwfPtwEscMklist(n, []any{target})
-	r := xaAirPwfPtwEscData([]any{[]any{"d0", "list", xs}}, map[any]any{})
-	if alEq(r, alSym("overflow")) {
-		return alSym("overflow")
-	} else if alHas(r, target) {
-		return alSym("escaped")
-	} else {
-		return alSym("missed")
 	}
 }
 

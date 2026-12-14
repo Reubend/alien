@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 212 fns, 0 structs | 1 effectful]
+// [Alien pure view (js) | 201 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -273,11 +273,6 @@ function xaFfiAtomicParamTypeValidP(ty) {
   );
 }
 
-/** Return true when `ty` is a valid FFI parameter type (atomic or structured `c-fn` callback). */
-function xaFfiParamTypeValidP(ty) {
-  return al_or(xaFfiAtomicParamTypeValidP(ty), () => xaFfiCFnTyP(ty));
-}
-
 /** Return true when `ty` is in the closed FFI return type subset (excludes `c-str` and `c-fn`). */
 function xaFfiRetTypeValidP(ty) {
   return (
@@ -469,11 +464,6 @@ function xaFfiParseParamsLoopOpts(ps, seen, acc, ctx, allowCfn, inCfn) {
       }
     }
   }
-}
-
-/** Parse and validate a typed FFI parameter list `((p0 ty0) ...)` into `((name . ffi-ty) ...)` (atomic types only). */
-function xaFfiParseParamsLoop(ps, seen, acc, ctx) {
-  return xaFfiParseParamsLoopOpts(ps, seen, acc, ctx, null, null);
 }
 
 /**
@@ -695,20 +685,6 @@ function xaFfiParseCallback(form) {
       } else {
         return [sym("ffi-callback"), al_str(afnSym), params, rty];
       }
-    }
-  }
-}
-
-/** Tail-recursively count GPR and FPR arguments in a typed FFI parameter list. */
-function xaFfiCountRegsLoop(params, gpr, fpr) {
-  if ((params === null)) {
-    return cons(gpr, fpr);
-  } else {
-    const ty = tail(head(params));
-    if (al_truthy(xaFfiTypeIsFprP(ty))) {
-      return xaFfiCountRegsLoop(tail(params), gpr, al_wrap((fpr + 1n)));
-    } else {
-      return xaFfiCountRegsLoop(tail(params), al_wrap((gpr + 1n)), fpr);
     }
   }
 }
@@ -1141,11 +1117,6 @@ function xaFfiCheckExpParamsLoopOpts(ffiPs, normPs, rawPs, idx, csym, afn, stric
       throw new Error(("FFI error in export-c " + (csym + (": parameter " + (al_str(idx) + (" of " + (afn + (" is incompatible with FFI type " + fty))))))));
     }
   }
-}
-
-/** Check every `(export-c ...)` parameter type against the target Alien function's normalized and raw types. */
-function xaFfiCheckExpParamsLoop(ffiPs, normPs, rawPs, idx, csym, afn) {
-  return xaFfiCheckExpParamsLoopOpts(ffiPs, normPs, rawPs, idx, csym, afn, null);
 }
 
 /** Detect optional-arity markers even when parsed as ordinary parameter names. */
@@ -1611,15 +1582,6 @@ function xaFfiCollectCallbackMap(cmod) {
   return tail(xaFfiCollectCallbacksFull(cmod));
 }
 
-/** Return the callback label for parsed callback `cb` from key map `cb-map`, or nil when unregistered. */
-function xaFfiCbLabelOf(cb, cbMap) {
-  if ((cbMap === null)) {
-    return null;
-  } else {
-    return (cbMap.get(xaFfiCbSigKey(nth(1n, cb), nth(2n, cb), nth(3n, cb))) ?? null);
-  }
-}
-
 /** Convert internal `((name . ty) ...)` callback params into the frozen `((name ty) ...)` descriptor format. */
 function xaFfiCbParams2list(ps, acc) {
   if ((ps === null)) {
@@ -1658,11 +1620,6 @@ function xaFfiCheckCbParamsLoopOpts(ffiPs, normPs, rawPs, idx, afn, strictP) {
       throw new Error(("FFI error in ffi-callback " + (afn + (": parameter " + (al_str(idx) + (" of " + (afn + (" is incompatible with FFI type " + fty))))))));
     }
   }
-}
-
-/** Check every callback parameter type against the target Alien function's normalized and raw parameter types. */
-function xaFfiCheckCbParamsLoop(ffiPs, normPs, rawPs, idx, afn) {
-  return xaFfiCheckCbParamsLoopOpts(ffiPs, normPs, rawPs, idx, afn, null);
 }
 
 /** Validate all collected callback descriptors against their target top-level Alien `def` functions. */
@@ -2096,26 +2053,6 @@ function xaFfiCollectDecls(forms) {
   return xaFfiCollectDeclsLoop(forms, null, null);
 }
 
-/** Convert an ASCII string to uppercase for deterministic C header include guards. */
-function xaFfiUpperAsciiLoop(s, i, n, acc) {
-  if ((i >= n)) {
-    return acc;
-  } else {
-    const c = al_at(s, i);
-    const ch = (
-      ((c >= 97n) && (c <= 122n))
-        ? al_sub("ABCDEFGHIJKLMNOPQRSTUVWXYZ", al_wrap((c - 97n)), al_wrap((c - 96n)))
-        : al_sub(s, i, al_wrap((i + 1n)))
-    );
-    return xaFfiUpperAsciiLoop(s, al_wrap((i + 1n)), n, (acc + ch));
-  }
-}
-
-/** Return the uppercase ASCII version of string `s`. */
-function xaFfiUpperAscii(s) {
-  return xaFfiUpperAsciiLoop(s, 0n, al_len(s), "");
-}
-
 /** Map an FFI boundary type string to its C99 type spelling for `--emit-header`. */
 function xaFfiTypeToC99(ty) {
   if (al_equal(ty, "i64")) {
@@ -2442,11 +2379,6 @@ function xaFfiC99ParamsLoopCb(ps, idx, seen, cbMap, acc) {
   }
 }
 
-/** Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty). */
-function xaFfiC99ParamsLoop(ps, idx, seen, acc) {
-  return xaFfiC99ParamsLoopCb(ps, idx, seen, null, acc);
-}
-
 /** Generate a numbered callback typedef identifier, leaving user-exported names available unchanged. */
 function xaFfiNextCbTypedef(pfx, idx, exports) {
   const nm = (pfx + ("cb_" + (al_str(idx) + "_t")));
@@ -2520,16 +2452,6 @@ function xaFfiEmitExportsLoopCbPfx(exps, cbMap, pfx, acc) {
     const line = (xaFfiC99Decl(retC, csym) + ("(" + (psC + (");" + (note + "\n")))));
     return xaFfiEmitExportsLoopCbPfx(tail(exps), cbMap, pfx, (acc + line));
   }
-}
-
-/** Format all `(export-c ...)` entries into C99 function prototype lines, using `cb-map` for any callback typedefs. */
-function xaFfiEmitExportsLoopCb(exps, cbMap, acc) {
-  return xaFfiEmitExportsLoopCbPfx(exps, cbMap, "", acc);
-}
-
-/** Format all `(export-c ...)` entries into C99 function prototype lines. */
-function xaFfiEmitExportsLoop(exps, acc) {
-  return xaFfiEmitExportsLoopCb(exps, null, acc);
 }
 
 /** Concatenate a list of strings in order into a single string. */

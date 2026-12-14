@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 105 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 104 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2821,12 +2821,6 @@ def xa_be_a64_fold_trunc_imm(v, wty):
     else:
         return v
 
-# Main per-instruction AArch64 lowering dispatcher for callers without a pre-decoded opcode.
-def xa_be_a64_lower_inst(ins, ipos, air_fn, ctx, st):
-    opstr = xa_be_a64_op_str(xa_air_inst_op(ins))
-    c0 = (al_at(opstr, 0) if (al_len(opstr) > 0) else 0)
-    return xa_be_a64_lower_inst_op(ins, ipos, air_fn, ctx, st, opstr, c0)
-
 # Select the private pre-RA packed negative product, preserving the scalar operand and NaN order.
 # local
 def xa_be_a64_lower_fmls(ins, ctx, st):
@@ -3654,9 +3648,10 @@ def xa_be_a64_lower_inst_op_g4(ins, st, opstr, args, dsts, data_map, loc_map, vm
             aop = (sym("frintm-d") if al_equal(opstr, "l.ffloor") else (sym("frintp-d") if al_equal(opstr, "l.fceil") else sym("frintz-d")))
             dx = xa_be_a64_op_fpr_id(d0_xloc)
             tx = (dx if (dx >= 0) else 30)
-            s0 = xa_be_a64_load_op_fpr_typed(head(args), "f64", tx, loc_map, vmap, fr, data_map, st)
-            s1 = xa_be_a64_emit([aop, tx, tx], s0)
-            return xa_be_a64_store_fpr(d0_xloc, tx, fr, s1)
+            __th_1 = st
+            __th_2 = xa_be_a64_load_op_fpr_typed(head(args), "f64", tx, loc_map, vmap, fr, data_map, __th_1)
+            __th_3 = xa_be_a64_emit([aop, tx, tx], __th_2)
+            return xa_be_a64_store_fpr(d0_xloc, tx, fr, __th_3)
         elif al_equal(opstr, "l.fma"):
             return xa_be_a64_emit_fma(d0_xloc, d0_ty, nth(0, args), nth(1, args), nth(2, args), loc_map, vmap, fr, data_map, st)
         elif al_equal(opstr, "l.fmsub"):

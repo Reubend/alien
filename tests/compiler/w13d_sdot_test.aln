@@ -77,7 +77,7 @@
               "((\"label\" \"_start\") (\"sub-ri\" 4 512) (\"mov-ri\" 0 158) (\"mov-ri\" 7 4097) (\"mov-rr\" 6 4) (\"syscall\") "
               "(\"call\" \"xfn_dot_check\") (\"mov-rr\" 7 0) (\"mov-ri\" 0 60) (\"syscall\") " driver-tail ")\n()\n"
               (if link "t\n" ""))))
-         (c (report (cat label " build") (sh/exec-cmd (list comp "--call" "xa-be-x64-emit-air-raw-elf"
+         (c (report (cat label " build") (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-x64-emit-air-raw-elf"
                     "--aln-file-arg" p "--out-elf" elf) "") 0)))
     (cond
       ((not (fx= c 0)) c)
@@ -221,7 +221,7 @@
          (main (s/replace-all (s/replace-all src "half_check" "main") "(ret code)"
                    "(= (exit-word i64) (l.shl code (i 3))) (ret exit-word)"))
          (_ (write-file air main))
-         (c (report "wasm32 FP16 and vector FMA build" (sh/exec-cmd (list comp "--call" "xa-be-wasm-sdot-fixture-cli" "--" air bin "fp16") "") 0)))
+         (c (report "wasm32 FP16 and vector FMA build" (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-sdot-fixture-cli" "--" air bin "fp16") "") 0)))
     (if (not (fx= c 0)) c
       (progn
         (write-file js (cat "const b = require('fs').readFileSync(process.argv[2]);\n"
@@ -234,7 +234,7 @@
 ;; Verify end-to-end SIMD128 execution and pin both cross-half shuffle masks as emitted bytes.
 (def- wasm ((comp str) (wd str) (air str)) -> i64 (!io !exec !fs)
   (let* ((bin (cat wd "/dot.wasm")) (js (cat wd "/dot.js"))
-         (c (report "wasm32 signed dot build" (sh/exec-cmd (list comp "--call" "xa-be-wasm-sdot-fixture-cli" "--" air bin) "") 0)))
+         (c (report "wasm32 signed dot build" (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-be-wasm-sdot-fixture-cli" "--" air bin) "") 0)))
     (if (not (fx= c 0)) c
       (progn
         (write-file js (cat "const b = require('fs').readFileSync(process.argv[2]);\n"

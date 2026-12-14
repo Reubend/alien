@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 211 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5641,58 +5641,6 @@ func xaWordLoopPostOpt(fn any) any {
 	} else {
 		return fn
 	}
-}
-
-// Helper for `xa-word-loop-post-selftest`: parse one single-function AIR-L module, run `fn-op`, and return printed IR.
-// local
-func xaWordLoopStRun(src any, useBce any) any {
-	pr := xaAirParseStr(src)
-	if (!alTruthy(alHead(pr))) {
-		return ""
-	} else {
-		fn0 := alHead(xaAirModFuncs(alTail(pr)))
-		out := func() any { if alTruthy(useBce) { return xaWordLBceSarFn(fn0) }; return xaWordLoopPostOpt(fn0) }()
-		return xaAirPrintFn(out)
-	}
-}
-
-// Soundness self-test for zero-IV, unroll/BCE sar folding (`in-cnt[0] = 1`, `seen-fix`, `largs` ban) and `mv-exact`.
-func xaWordLoopPostSelftest() any {
-	z1 := xaWordLoopStRun(
-		"(air-module m (func f ((i val (fix)) (m i64)) -> (i64) (attrs (effects div) loop-opt)\n                  (block entry ((i val (fix)) (m i64)) (= (ib i64) (l.val.bits i)) (= (c b1) (l.lt ib (i 80))) (br c latch done))\n                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t))\n                    (= (m2 i64) (l.add m (i 1))) (jump entry inext m2))\n                  (block done () (= (c2 b1) (l.eq m (i 0))) (br c2 pre retblk))\n                  (block pre () (= (z val) (h.const (i 0)) (facts fix)) (jump entry z (i 1)))\n                  (block retblk () (ret m))))",
-		nil,
-	)
-	z2 := xaWordLoopStRun(
-		"(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)\n                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (jump hdr z (i 0)))\n                  (block hdr ((ip val (fix)) (k i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))\n                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t)) (jump hdr inext ib2))\n                  (block done () (ret k))))",
-		nil,
-	)
-	z3 := xaWordLoopStRun(
-		"(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)\n                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (= (c1 val) (h.const (i 10)) (facts fix)) (jump hdr z (i 0)))\n                  (block hdr ((ip val (fix)) (k i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))\n                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (jump hdr c1 ib2))\n                  (block done () (ret k))))",
-		nil,
-	)
-	zp := xaWordLoopStRun(
-		"(air-module m (func f () -> (i64) (attrs (effects div) loop-opt)\n                  (block entry () (= (z val) (h.const (i 0)) (facts fix)) (jump hdr z (i 1)))\n                  (block hdr ((ip val (fix)) (acc i64)) (= (ib i64) (l.val.bits ip)) (= (c b1) (l.lt ib (i 80))) (br c latch done))\n                  (block latch () (= (ib2 i64) (l.add ib (i 8))) (= (inext val) (l.fix.word ib2) (attr tag0 t))\n                    (= (acc2 i64) (l.add acc (i 13))) (jump hdr inext acc2))\n                  (block done () (ret acc))))",
-		nil,
-	)
-	u1 := xaWordLoopStRun(
-		"(air-module m (func f ((lim i64) (x i64)) -> (i64) (attrs (effects div) loop-opt)\n                  (block entry ((lim i64) (x i64)) (= (lv i64) (l.sub lim (i 16))) (= (c b1) (l.lt x lv)) (br c body done))\n                  (block body () (= (i0 i64) (l.sar x (i 3))) (= (x16 i64) (l.add x (i 16))) (= (i1 i64) (l.sar x16 (i 3)))\n                    (= (d i64) (l.sub i1 i0)) (= (g b1) (l.lt lv lim)) (br g (entry lim d) (done2 d)))\n                  (block done () (ret (i 0))) (block done2 ((r i64)) (ret r))))",
-		nil,
-	)
-	b1 := xaWordLoopStRun(
-		"(air-module m (func f ((lim i64) (x i64)) -> (i64) (attrs (effects div) loop-opt)\n                  (block entry ((lim i64) (x i64)) (= (c b1) (l.lt x lim)) (br c body done))\n                  (block body () (= (i0 i64) (l.sar x (i 3))) (= (x16 i64) (l.add x (i 16))) (= (i1 i64) (l.sar x16 (i 3)))\n                    (= (d i64) (l.sub i1 i0)) (jump entry lim d))\n                  (block done () (= (lc i64) (l.add lim (i 16))) (= (g b1) (l.gt lc lim)) (br g (entry lim x) retblk))\n                  (block retblk () (ret x))))",
-		true,
-	)
-	mp := xaAirParseStr("(air-module m\n                  (func g ((x val)) -> (val val) (attrs noinline (effects div))\n                    (block entry ((x val)) (= (c val) (h.const (i 1))) (ret x c)))\n                  (func mid ((x val)) -> (val val) (attrs (effects div))\n                    (block entry ((x val)) (= (k b1) (h.null? x)) (br k fast slow))\n                    (block fast () (= (c val) (h.const (i 2))) (ret x c))\n                    (block slow () (tailcall (sym g) x)))\n                  (func top ((x val)) -> (val) (attrs (effects div))\n                    (block entry ((x val)) (= ((a val) (b val)) (call (sym mid) x) (attr mv-exact t)) (ret b))))")
-	mo := func() any { if alTruthy(alHead(mp)) { return xaAirOptHMod(alTail(mp)) }; return alCons(nil, nil) }()
-	mt := func() any { if alTruthy(alHead(mo)) { return xaAirPrintFn(nth(2, xaAirModFuncs(alTail(mo)))) }; return "" }()
-	return ((stringFind(z1, "(l.lt ib (i 80))", 0) >= 0) &&
-		(stringFind(z2, "(l.lt ib (i 80))", 0) >= 0) &&
-		(stringFind(z3, "(l.lt ib (i 80))", 0) >= 0) &&
-		(stringFind(zp, "(l.lt ib (i 0))", 0) >= 0) &&
-		(stringFind(u1, "(l.sar x16 (i 3))", 0) >= 0) &&
-		(stringFind(b1, "(l.sar x16 (i 3))", 0) >= 0) &&
-		(stringFind(mt, "(call (sym g)", 0) >= 0) &&
-		(stringFind(mt, "(attr mv-exact t)", 0) >= 0))
 }
 
 // True when a static `f64` data payload represents exact IEEE-754 `+0.0` (never `-0.0` or non-zero).

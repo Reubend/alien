@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 296 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 293 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 package alien
 
@@ -1274,11 +1274,6 @@ func xaTgtSymPfx(td any) any {
 	return nth(4, td)
 }
 
-// Return the Mach-O LC_BUILD_VERSION platform ID (0 non-Apple, 1 macOS, 2 iOS, 7 iOS-sim).
-func xaTgtMachoPlat(td any) any {
-	return nth(5, td)
-}
-
 // Return the bitmask of capabilities denied at compile time on this target.
 func xaTgtCapsDeny(td any) any {
 	return nth(6, td)
@@ -1364,11 +1359,6 @@ func xaTgtWasmP(td any) any {
 // Return true when target descriptor represents WASI Preview 1 (wasm32-wasi).
 func xaTgtWasiP(td any) any {
 	return alEqual(nth(2, td), "wasi")
-}
-
-// Return true when target descriptor emits ELF64 relocatable objects.
-func xaTgtElfP(td any) any {
-	return alEqual(nth(3, td), "elf64")
 }
 
 // Return true when target descriptor emits PE/COFF x86-64 relocatable objects.
@@ -4545,11 +4535,6 @@ func xaAirVCheckUniqueBlksUses(blocks any, b any, nb any, inEdgesM any, valtbl a
 		e1 := func() any { if ((b == 0) || (ies == nil)) { return errs }; return xaAirVCheckUniqueEdgesLoop(ies, bparams, valtbl, blocks, usesM, fnName, bname, errs) }()
 		return xaAirVCheckUniqueBlksUses(blocks, alWrap((b + 1)), nb, inEdgesM, valtbl, usesM, fnName, e1)
 	}
-}
-
-// Convenience wrapper invoking xa-air-v-check-unique-blks-uses with an empty use-count map.
-func xaAirVCheckUniqueBlks(blocks any, b any, nb any, inEdgesM any, valtbl any, fnName any, errs any) any {
-	return xaAirVCheckUniqueBlksUses(blocks, b, nb, inEdgesM, valtbl, map[any]any{}, fnName, errs)
 }
 
 // Find the data label recorded for the identical source datum object `src` in bucket `ents`, scanning at most `lim`

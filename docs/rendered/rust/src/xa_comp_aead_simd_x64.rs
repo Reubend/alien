@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 342 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 340 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -222,11 +222,6 @@ fn xa_simd_zbcast(acc: Val, z: Val, base: Val, disp: Val) -> Val {
 // local
 fn xa_simd_zbcastd(acc: Val, z: Val, base: Val, disp: Val) -> Val {
     xa_simd_evm(acc, 2, 1, 2, 0, 0, 88, z, base, disp, 4, -1)
-}
-
-// local
-fn xa_simd_zbcastq(acc: Val, z: Val, base: Val, disp: Val) -> Val {
-    xa_simd_evm(acc, 2, 1, 2, 1, 0, 89, z, base, disp, 8, -1)
 }
 
 // local
@@ -546,17 +541,6 @@ fn xa_simd_rorx(acc: Val, dst: Val, src: Val, imm: Val) -> Val {
         240,
         xa_simd_modrm(dst, src),
         imm
-    ])
-}
-
-// local
-fn xa_simd_andn(acc: Val, dst: Val, a: Val, b: Val) -> Val {
-    xa_simd_emit(acc, vec![
-        196,
-        ((if (dst >= 8) { 0 } else { 128 }) + 64 + (if (b >= 8) { 0 } else { 32 }) + 2),
-        (128 + ((15 - a) * 8)),
-        242,
-        xa_simd_modrm(dst, b)
     ])
 }
 

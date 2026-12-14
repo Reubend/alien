@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 58 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -424,11 +424,6 @@ func xaBeX64EmitPrologueOpts(fnLbl any, aliases any, noguardP any, fr any, st an
 		__th_2 := xaBeX64SaveRawRoots(sraw, __th_1)
 		return xaBeX64EmitProfEntry(fr, __th_2)
 	}
-}
-
-// Emit the standard guarded prologue with no extra entry aliases.
-func xaBeX64EmitPrologue(fnLbl any, fr any, st any) any {
-	return xaBeX64EmitPrologueOpts(fnLbl, nil, nil, fr, st)
 }
 
 // Restore callee-saved roots and tear down the rbp/rsp stack frame (no-op for frameless leaves).
@@ -1122,11 +1117,6 @@ func xaBeX64EmitCmpFlagsCc(cc0 any, forbid any, opA0 any, opB0 any, locMap any, 
 			return xaBeX64Emit([]any{2, t0, 5, tmp0}, __th_5)
 		}())
 	}
-}
-
-// Emit an integer comparison into RFLAGS discarding any `test r, r` condition-code remapping.
-func xaBeX64EmitCmpFlags(forbid any, opA any, opB any, locMap any, vmap any, fr any, dataMap any, st any) any {
-	return alTail(xaBeX64EmitCmpFlagsCc(nil, forbid, opA, opB, locMap, vmap, fr, dataMap, st))
 }
 
 // Emit integer comparison -> 0/1 in d-xloc

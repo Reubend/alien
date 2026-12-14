@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 253 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 245 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -524,11 +524,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
   else return AlVal(xs);
 }
-inline int64_t al_string_find(const std::string& s, const std::string& pat, int64_t start) {
-  if (start < 0 || static_cast<std::size_t>(start) > s.size()) return -1;
-  const auto pos = s.find(pat, static_cast<std::size_t>(start));
-  return pos == std::string::npos ? -1 : static_cast<int64_t>(pos);
-}
 inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string& pat) {
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
@@ -615,9 +610,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_air_w13b_verify_abi_blks(auto blks, auto b, auto nb, auto fm);
 [[nodiscard]] AlVal xa_air_w13b_verify_abi_insts(auto insts, auto i, auto n, auto fm);
 [[nodiscard]] AlVal xa_air_w13b_verify_abi_site(auto site, auto args, auto dsts, auto fm);
-[[nodiscard]] AlVal xa_air_w13b_param_name_set(auto params, auto acc);
-[[nodiscard]] AlVal xa_air_w13b_audit_sink_blks(auto blks, auto b, auto nb, auto pset);
-[[nodiscard]] AlVal xa_air_w13b_audit_sink_insts(auto insts, auto i, auto n, auto pset);
 [[nodiscard]] AlVal xa_air_licm_facts_dom_all_p(auto need, auto have, auto vn, int64_t pre, auto blocks, auto blkidx, auto preds_m, auto idom, auto valtbl);
 [[nodiscard]] AlVal xa_air_vsum_ro_insts_p(std::vector<AlVal> is, int64_t i, int64_t n);
 [[nodiscard]] AlVal xa_air_vsum_retarget_ops(auto ops, auto old_nm, auto new_nm, auto acc);
@@ -3296,19 +3288,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Legacy wrapper for xa-air-int-ret-entries-ex.
-[[nodiscard]] AlVal xa_air_int_ret_entries(auto reps, auto target, auto gidx, auto fidx, auto acc) {
-  return xa_air_int_ret_entries_ex(
-    reps,
-    target,
-    nullptr,
-    xa_air_int_fp_arg_count(target),
-    gidx,
-    fidx,
-    acc
-  );
-}
-
 /// Layout `(args-vec rets-vec (n-fp-reg m-tier2 n-fp-ret))` of a signature under convention `conv` (`legacy`,
 /// `raw-f64-v2`, `raw-mv`, or a list of conventions). SIMD params or Win64 keep legacy argument layout.
 [[nodiscard]] AlVal xa_air_int_arg_layout(auto target, auto conv, auto preps, auto rreps) {
@@ -3358,11 +3337,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// Argument entry of position `pos` in layout `lay`.
 [[nodiscard]] AlVal xa_air_int_arg_slot(auto lay, auto pos) {
   return al_vec_ref(al_nth(int64_t{0}, lay), pos);
-}
-
-/// Result entry of position `pos` in layout `lay`.
-[[nodiscard]] AlVal xa_air_int_ret_slot(auto lay, auto pos) {
-  return al_vec_ref(al_nth(int64_t{1}, lay), pos);
 }
 
 /// Number of Tier-2 outgoing/incoming stack slots in layout `lay` (0 when nil or legacy).
@@ -3711,26 +3685,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_cons(al_sym("dropped-guards"), dropped)
       );
       return xa_air_dual_abi_desc_records(al_tail(fns), target, al_cons(rec, acc));
-    }
-  }
-}
-
-/// Extract the serialized `abi-desc` payload string from an XAO1 text object (XAO7 stays unmodified until W13-Z), or nil.
-[[nodiscard]] AlVal xa_air_dual_abi_desc_extract(auto xao7_p, auto obj) {
-  if ((!al_is_str(obj)) || al_truthy(xao7_p)) {
-    return nullptr;
-  } else {
-    const auto p = al_string_find(obj, "\n;; ABI-DESC ", int64_t{0});
-    if (al_is_null(p) || (p < int64_t{0})) {
-      return nullptr;
-    } else {
-      const auto s = al_fx_add(p, int64_t{13});
-      const auto e = al_string_find(obj, "\n", s);
-      if (al_is_null(e) || (e < int64_t{0})) {
-        return al_sub(obj, s, al_len(obj));
-      } else {
-        return al_sub(obj, s, e);
-      }
     }
   }
 }
@@ -5313,101 +5267,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       const auto abi_m = xa_air_w13b_build_abi_map(funcs, v2m, rmvm, AlMap{});
       return xa_air_w13b_rw_fns(funcs, v2m, rmvm, abi_m, nullptr);
     }
-  }
-}
-
-/// Audit one runtime AIR function `fn` for B3 cold-sink eligibility from its actual AIR-L body:
-/// (1) returns `()` (noreturn error routine), (2) never stores any parameter (or alias) into heap memory via
-/// `l.store` / `l.store.wb`, (3) never returns a parameter via `ret`.
-[[nodiscard]] AlVal xa_air_w13b_audit_sink_fn(auto fn) {
-  if (!(al_is_pair(fn) && al_eq(al_head(fn), al_sym("air-fn")) && al_is_null(xa_air_fn_rets(fn)))) {
-    return nullptr;
-  } else {
-    const auto pnames = xa_air_w13b_param_name_set(xa_air_fn_params(fn), AlMap{});
-    const auto blks = xa_air_fn_blocks(fn);
-    return xa_air_w13b_audit_sink_blks(blks, int64_t{0}, al_len(blks), pnames);
-  }
-}
-
-/// Collect parameter names of `params` into a map.
-[[nodiscard]] AlVal xa_air_w13b_param_name_set(auto params, auto acc) {
-  if (al_is_null(params)) {
-    return acc;
-  } else {
-    return xa_air_w13b_param_name_set(
-      al_tail(params),
-      al_put(acc, al_str(xa_air_v_param_name(al_head(params))), true)
-    );
-  }
-}
-
-/// Check all blocks of a candidate B3 sink AIR function: no heap store of a param/alias, no non-empty `ret`.
-[[nodiscard]] AlVal xa_air_w13b_audit_sink_blks(auto blks, auto b, auto nb, auto pset) {
-  if (b >= nb) {
-    return true;
-  } else {
-    const auto blk = al_vec_ref(blks, b);
-    const auto insts = xa_air_blk_insts(blk);
-    const auto tm = xa_air_blk_term(blk);
-    const auto top = al_str(xa_air_term_op(tm));
-    if (al_equal(top, "ret") && al_is_pair(xa_air_term_args(tm))) {
-      return nullptr;
-    } else if (!(al_truthy(xa_air_w13b_audit_sink_insts(insts, int64_t{0}, al_len(insts), pset)))) {
-      return nullptr;
-    } else {
-      return xa_air_w13b_audit_sink_blks(blks, al_fx_add(b, int64_t{1}), nb, pset);
-    }
-  }
-}
-
-/// Check one block's instructions for heap stores of any variable in `pset` (propagating aliases).
-[[nodiscard]] AlVal xa_air_w13b_audit_sink_insts(auto insts, auto i, auto n, auto pset) {
-  if (i >= n) {
-    return true;
-  } else {
-    const auto ins = al_vec_ref(insts, i);
-    const auto op = al_str(xa_air_inst_op(ins));
-    const auto args = xa_air_inst_args(ins);
-    const auto dsts = xa_air_inst_dsts(ins);
-    const auto is_store = (al_equal(op, "l.store") || al_equal(op, "l.store.wb"));
-    const auto val_op = [&]() -> AlVal {
-      if (al_truthy(is_store) &&
-        al_is_pair(args) &&
-        al_is_pair(al_tail(args)) &&
-        al_is_pair(al_tail(al_tail(args)))) {
-        return al_nth(al_fx_sub(xa_list_len(args), int64_t{1}), args);
-      } else {
-        return nullptr;
-      }
-    }();
-    const auto bad_store = ((!al_is_null(val_op)) &&
-      al_eq(xa_air_v_op_tag(val_op), al_sym("var")) &&
-      al_has(pset, al_str(xa_air_v_op_arg1(val_op))));
-    const auto is_alias = ((al_equal(op, "l.bitcast") || al_equal(op, "l.val.bits") || al_equal(op, "h.refine")) &&
-      al_is_pair(args) &&
-      al_eq(xa_air_v_op_tag(al_head(args)), al_sym("var")) &&
-      al_has(pset, al_str(xa_air_v_op_arg1(al_head(args)))));
-    const auto pset1 = al_if((al_truthy(is_alias) && al_is_pair(dsts)), [&]() { return al_put(pset, al_str(xa_air_v_dst_name(al_head(dsts))), true); }, [&]() { return pset; });
-    if (al_truthy(bad_store)) {
-      return nullptr;
-    } else {
-      return xa_air_w13b_audit_sink_insts(insts, al_fx_add(i, int64_t{1}), n, pset1);
-    }
-  }
-}
-
-/// Audit every routine in `sinks` against its real AIR-L body in `rt-fm`, returning list of failing names.
-[[nodiscard]] AlVal xa_air_w13b_audit_sink_list(auto sinks, auto rt_fm, auto errs) {
-  if (al_is_null(sinks)) {
-    return errs;
-  } else {
-    const auto s = al_head(sinks);
-    const auto fn = al_if(al_has(rt_fm, s), [&]() { return al_get(rt_fm, s); }, [&]() { return nullptr; });
-    return xa_air_w13b_audit_sink_list(
-      al_tail(sinks),
-      rt_fm,
-      al_if(((!al_is_null(fn)) && al_truthy(xa_air_w13b_audit_sink_fn(fn))), [&]() { return errs; }, [&]() { return al_cons(al_cat("b3-sink-air-audit-failed:", s), errs); })
-    );
   }
 }
 

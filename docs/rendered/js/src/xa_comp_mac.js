@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 197 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 195 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2518,31 +2518,6 @@ function xaProperListP(xs) {
   }
 }
 
-/** Validates generic type parameters on `struct`/`data` headers, rejecting non-symbols, `!`, `/`, builtins, and dups. */
-function xaParseTparamsLoop(ps, nstr, seen, acc) {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else {
-    const p = head(ps);
-    if ((symbolp(p) === null)) {
-      throw new Error(("Type error: invalid type parameter " + (al_str(p) + (" in " + nstr))));
-    } else {
-      const raw = al_str(p);
-      const low = stringDowncase(raw);
-      if ((al_equal(al_len(raw), 0n) ||
-        al_equal(al_at(raw, 0n), 33n) ||
-        (stringFind(raw, "/", 0n) >= 0n) ||
-        al_truthy(xaPrimTypeNameP(low)))) {
-        throw new Error(("Type error: invalid type parameter " + (raw + (" in " + nstr))));
-      } else if ((!(xaSbHasP(low, seen) === null))) {
-        throw new Error(("Type error: duplicate type parameter " + (low + (" in " + nstr))));
-      } else {
-        return xaParseTparamsLoop(tail(ps), nstr, xaAvlPut(low, true, seen), cons(low, acc));
-      }
-    }
-  }
-}
-
 /**
  * Validates the parameters of a `struct`/`data`/`type` header in declaration order, accepting generic type
  * parameters and `!e` effect parameters (kept with their `!` prefix) while rejecting `/`-qualified names,
@@ -2583,17 +2558,6 @@ function xaParseTparamsOrdLoop(ps, nstr, seen_tp, seen_eff, acc) {
         return xaParseTparamsOrdLoop(tail(ps), nstr, xaAvlPut(low, true, seen_tp), seen_eff, cons(low, acc));
       }
     }
-  }
-}
-
-/** Keeps only the generic type parameters of an ordered header parameter list. */
-function xaHdrTparamsOnly(ps, acc) {
-  if ((ps === null)) {
-    return reverse(acc);
-  } else if (al_equal(al_at(head(ps), 0n), 33n)) {
-    return xaHdrTparamsOnly(tail(ps), acc);
-  } else {
-    return xaHdrTparamsOnly(tail(ps), cons(head(ps), acc));
   }
 }
 

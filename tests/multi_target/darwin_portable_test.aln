@@ -215,6 +215,10 @@
            "\n" (read-file "tests/compiler/selftest/xa_air_selftest.aln")
            "\n" (read-file "tests/compiler/selftest/xa_air_opt_selftest_a.aln")
            "\n" (read-file "tests/compiler/selftest/xa_air_opt_selftest_b.aln")
+           "\n" (read-file "tests/compiler/selftest/xa_air_opt_selftest_c.aln")
+           "\n" (read-file "tests/compiler/selftest/xa_air_opt_selftest_d.aln")
+           "\n" (read-file "tests/compiler/selftest/xa_air_ra_rt_selftest.aln")
+           "\n" (read-file "tests/compiler/selftest/xa_be_misc_selftest.aln")
            "\n;; Run pure compiler verifier and optimizer tests without Linux executables.\n"
            "(def xa-cli-main () -> i64 !io\n"
            "  (let ((v (xa-air-m4a-selftest)) (o (xa-air-opt-selftest)))\n"

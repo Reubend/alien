@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 229 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 228 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -5803,9 +5803,6 @@ def xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, dref, rem: int):
             return f1
         else:
             return xa_air_r6m_rounds_data((head(r2) if al_truthy(tail(r2)) else f1), ptw_m, lp_m, dead_m, dref, al_wrap((rem - 1)))
-
-def xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, rem: int):
-    return xa_air_r6m_rounds_data(fns, ptw_m, lp_m, dead_m, {}, rem)
 
 # True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 def xa_air_opt_nonuser_trap_p(top, tas):

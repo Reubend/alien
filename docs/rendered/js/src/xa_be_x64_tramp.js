@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 65 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 56 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -107,97 +107,6 @@ function xaBeX64TrampSaveFprs(i, n, acc) {
     return acc;
   } else {
     return xaBeX64TrampSaveFprs(al_wrap((i + 1n)), n, cons([96n, 4n, al_wrap((48n + al_wrap((i * 8n)))), i], acc));
-  }
-}
-
-/**
- * Accumulate 61-bit fixnum range failures for i64/int/u64/c-ptr leaf-entry C arguments into r11 without
- * branching per argument; all C argument registers remain intact until the single guard branch completes.
- */
-// local
-function xaBeX64TrampLeafCntI64(params, n) {
-  if ((params === null)) {
-    return n;
-  } else {
-    const fty = xaBeX64ParamFty(head(params));
-    return xaBeX64TrampLeafCntI64(tail(params), ((al_equal(fty, "i64") || al_equal(fty, "int")) ? al_wrap((n + 1n)) : n));
-  }
-}
-
-// local
-function xaBeX64TrampLeafChkLoop(params, gi, useBias, lslow, acc) {
-  if ((params === null)) {
-    return acc;
-  } else {
-    const fty = xaBeX64ParamFty(head(params));
-    const reg = nth(gi, [7n, 6n, 2n, 1n, 8n, 9n]);
-    if ((al_truthy(useBias) && (al_equal(fty, "i64") || al_equal(fty, "int")))) {
-      const __th_1 = acc;
-      const __th_2 = cons([148n, 0n, reg, 10n, 0n, 0n], __th_1);
-      const __th_3 = cons([35n, 0n, 61n], __th_2);
-      const __th_4 = cons([25n, 11n, 0n], __th_3);
-      return xaBeX64TrampLeafChkLoop(tail(params), al_wrap((gi + 1n)), useBias, lslow, __th_4);
-    } else if ((al_equal(fty, "i64") || al_equal(fty, "int"))) {
-      const __th_1 = acc;
-      const __th_2 = cons([1n, 0n, reg], __th_1);
-      const __th_3 = cons([34n, 0n, 3n], __th_2);
-      const __th_4 = cons([36n, 0n, 3n], __th_3);
-      const __th_5 = cons([27n, 0n, reg], __th_4);
-      const __th_6 = cons([25n, 11n, 0n], __th_5);
-      return xaBeX64TrampLeafChkLoop(tail(params), al_wrap((gi + 1n)), useBias, lslow, __th_6);
-    } else if ((al_equal(fty, "u64") || al_equal(fty, "c-ptr"))) {
-      const __th_1 = acc;
-      const __th_2 = cons([1n, 0n, reg], __th_1);
-      const __th_3 = cons([35n, 0n, 60n], __th_2);
-      const __th_4 = cons([25n, 11n, 0n], __th_3);
-      return xaBeX64TrampLeafChkLoop(tail(params), al_wrap((gi + 1n)), useBias, lslow, __th_4);
-    } else {
-      return xaBeX64TrampLeafChkLoop(tail(params), al_wrap((gi + 1n)), useBias, lslow, acc);
-    }
-  }
-}
-
-function xaBeX64TrampLeafChkArgs(params, gi, lslow, acc) {
-  const useBias = (al_bool((gi === 0n)) && al_bool((xaBeX64TrampLeafCntI64(params, 0n) >= 2n)));
-  const acc0 = (al_truthy(useBias) ? cons([4n, 10n, 1152921504606846976n], acc) : acc);
-  return xaBeX64TrampLeafChkLoop(params, gi, useBias, lslow, acc0);
-}
-
-/**
- * Tag range-checked leaf-entry C scalar arguments in place in the SysV GPRs (rdi..r9) exactly as the general
- * trampoline marshals them: integers become x << 3 fixnums (i32 sign- and u32 zero-extended from the low 32 bits),
- * a C _Bool becomes nil/t from its low byte only (r10/r11 scratch).
- */
-function xaBeX64TrampLeafTagArgs(params, gi, acc) {
-  if ((params === null)) {
-    return acc;
-  } else {
-    const fty = xaBeX64ParamFty(head(params));
-    const reg = nth(gi, [7n, 6n, 2n, 1n, 8n, 9n]);
-    if ((al_equal(fty, "i64") || al_equal(fty, "int") || al_equal(fty, "u64") || al_equal(fty, "c-ptr"))) {
-      return xaBeX64TrampLeafTagArgs(tail(params), al_wrap((gi + 1n)), cons([34n, reg, 3n], acc));
-    } else if (al_equal(fty, "i32")) {
-      const __th_1 = acc;
-      const __th_2 = cons([145n, 32n, reg, reg], __th_1);
-      const __th_3 = cons([34n, reg, 3n], __th_2);
-      return xaBeX64TrampLeafTagArgs(tail(params), al_wrap((gi + 1n)), __th_3);
-    } else if (al_equal(fty, "u32")) {
-      const __th_1 = acc;
-      const __th_2 = cons([56n, reg, reg], __th_1);
-      const __th_3 = cons([34n, reg, 3n], __th_2);
-      return xaBeX64TrampLeafTagArgs(tail(params), al_wrap((gi + 1n)), __th_3);
-    } else if (al_equal(fty, "bool")) {
-      const __th_1 = acc;
-      const __th_2 = cons([141n, reg], __th_1);
-      const __th_3 = cons([28n, reg, reg], __th_2);
-      const __th_4 = cons([4n, 11n, 7n], __th_3);
-      const __th_5 = cons([16n, 10n, "rt_val_t"], __th_4);
-      const __th_6 = cons([76n, "ne", 11n, 10n], __th_5);
-      const __th_7 = cons([1n, reg, 11n], __th_6);
-      return xaBeX64TrampLeafTagArgs(tail(params), al_wrap((gi + 1n)), __th_7);
-    } else {
-      throw new Error(("xa-be-x64-tramp-leaf-tag-args: unsupported type: " + fty));
-    }
   }
 }
 
@@ -1679,11 +1588,6 @@ function xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) {
   return reverse(a24);
 }
 
-/** Emit Win64 C-ABI export-c / callback trampoline with default zero error sentinel. */
-function xaBeX64EmitExportCTrampWin64(cSym, alienFn, params, retTy) {
-  return xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, 0n);
-}
-
 /** Save 15 TC offsets into `[rdi - idx*8]` using `r11` for the shared outlined `__xa_x64_tramp_tc_save` helper. */
 // local
 function xaBeX64TrampSaveTcPtr(offs, idx, acc) {
@@ -1820,11 +1724,6 @@ function xaBeX64TrampSysvEntryOntoOpt(cSym, tcOffs, baseOff, tcR15P, outP, acc) 
   return cons([0n, lBody], __th_6);
 }
 
-/** Self-contained wrapper for `xa-be-x64-tramp-sysv-entry-onto-opt`. */
-function xaBeX64TrampSysvEntryOnto(cSym, tcOffs, baseOff, tcR15P, acc) {
-  return xaBeX64TrampSysvEntryOntoOpt(cSym, tcOffs, baseOff, tcR15P, null, acc);
-}
-
 /**
  * Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
  * `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
@@ -1884,11 +1783,6 @@ function xaBeX64TrampSysvExitOntoOpt(cSym, tcOffs, baseOff, outerOff, nparams, t
   const __th_8 = cons([71n, 70040n, 11n], __th_7);
   const __th_9 = cons([2n, 10n, 5n, outerOff], __th_8);
   return cons([0n, lEpiOk], __th_9);
-}
-
-/** Self-contained wrapper for `xa-be-x64-tramp-sysv-exit-onto-opt`. */
-function xaBeX64TrampSysvExitOnto(cSym, tcOffs, baseOff, outerOff, nparams, tcR15P, acc) {
-  return xaBeX64TrampSysvExitOntoOpt(cSym, tcOffs, baseOff, outerOff, nparams, tcR15P, null, acc);
 }
 
 /**
@@ -1959,11 +1853,6 @@ function xaBeX64TrampSysvCatchOntoOpt(cSym, tcOffs, baseOff, outerOff, tcR15P, o
   const __th_8 = cons([71n, 70040n, 11n], __th_7);
   const __th_9 = cons([2n, 10n, 5n, outerOff], __th_8);
   return cons([0n, lEpiEr], __th_9);
-}
-
-/** Self-contained wrapper for `xa-be-x64-tramp-sysv-catch-onto-opt`. */
-function xaBeX64TrampSysvCatchOnto(cSym, tcOffs, baseOff, outerOff, tcR15P, acc) {
-  return xaBeX64TrampSysvCatchOntoOpt(cSym, tcOffs, baseOff, outerOff, tcR15P, null, acc);
 }
 
 /** Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`). */
@@ -2096,11 +1985,6 @@ function xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, 
 /** Emit self-contained SysV x86-64 FFI v2 export-c / callback trampoline with explicit `:on-error` sentinel. */
 function xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr) {
   return xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, onErr, null);
-}
-
-/** Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with default zero error sentinel. */
-function xaBeX64EmitExportCTrampSysvV2(cSym, alienFn, params, retTy, tcR15P) {
-  return xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, 0n);
 }
 
 /** Count GPR and FP parameters in an export-c parameter list (`c-bytes` consumes 2 GPR slots), returning (cons ng nf). */

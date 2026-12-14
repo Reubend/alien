@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 170 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 169 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2789,15 +2789,6 @@ function xaMpatDfltExprsLoop(slots, acc) {
     return xaMpatDfltExprsLoop(tail(slots), cons(nth(1n, head(slots)), acc));
   } else {
     return xaMpatDfltExprsLoop(tail(slots), acc);
-  }
-}
-
-/** Values of slots, without their tags. */
-function xaMpatSlotVals(slots, acc) {
-  if ((slots === null)) {
-    return reverse(acc);
-  } else {
-    return xaMpatSlotVals(tail(slots), cons(nth(1n, head(slots)), acc));
   }
 }
 

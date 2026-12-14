@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 125 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 123 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1340,12 +1340,6 @@ pub fn xa_dws_match_ir_ex(xs: Val, dm: Val, vm: Val, a64: Val, seq: Val, acc: Va
     }
 }
 
-/// Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-pub fn xa_dws_match_ir(xs: Val, dm: Val, vm: Val, a64: Val, seq: Val, acc: Val, last_def: Val) -> Val {
-    let r = xa_dws_match_ir_ex(xs, dm, vm, a64, seq, acc, last_def);
-    cons(nth(0, r), nth(1, r))
-}
-
 /// Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
 pub fn xa_dws_a64_dst_reg(ins: Val) -> Val {
     if ((!pairp(ins)) || (!pairp(tail(ins))) || (!(numberp(nth(1, ins))))) {
@@ -1675,11 +1669,6 @@ pub fn xa_dws_recover_fused(pairs: Val, rem_dm: Val, vm: Val, last_def: Val, rlo
             xa_dws_a64_fused_walk(pairs, by_reg, None, 0, a64, last_def)
         }
     }
-}
-
-/// Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
-pub fn xa_dws_a64_recover_fused(pairs: Val, rem_dm: Val, vm: Val, last_def: Val) -> Val {
-    xa_dws_recover_fused(pairs, rem_dm, vm, last_def, None, true)
 }
 
 /// Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).

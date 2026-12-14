@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 180 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 178 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1798,10 +1798,6 @@ def xa_o2_f64abi_all_f64_loop(stk, kenv, tenv, ftypes, stypes, funs, fn, curset)
                 else:
                     return None
 
-# Verifies every expression in an argument list evaluates to an unboxed `f64` under `$f64` ABI rules.
-def xa_o2_f64abi_all_f64_p(args, kenv, tenv, ftypes, stypes, funs, fn, curset):
-    return xa_o2_f64abi_all_f64_loop(args, kenv, tenv, ftypes, stypes, funs, fn, curset)
-
 # Verifies a vector or struct type is boxed (not a raw-f64/raw-i64 struct) so `vec-ref`/`at` stays
 # allocation-free in `$f64` bodies.
 def xa_o2_f64abi_nonraw_vec_p(at, stypes, hasraw):
@@ -3096,13 +3092,6 @@ def xa_air_r1_lh_unbox_arg(a, pnm, rnm, def_m, pfx, vt, taken, ex_acc):
         i0 = xa_air_mk_inst([[t0, "i64"]], "l.val.bits", [a], None, None, None)
         i1 = xa_air_mk_inst([[t1, "i64"]], "l.sar", [[sym("var"), t0], [sym("imm-i"), 3]], None, None, None)
         return [[sym("var"), t1], cons(i1, cons(i0, ex_acc)), map_put(map_put(taken, t0, True), t1, True)]
-
-# local
-def xa_air_r1_lh_rep_nth(xs, i: int, ti: int, nv, acc):
-    if (xs is None):
-        return reverse(acc)
-    else:
-        return xa_air_r1_lh_rep_nth(tail(xs), al_wrap((i + 1)), ti, nv, cons((nv if al_num_eq(i, ti) else head(xs)), acc))
 
 # Rewrite every `blk-ref` to `hnm` for unboxed slot map `rmap` (`pi -> rnm`, `pmap`: `pnm -> rnm`).
 # local

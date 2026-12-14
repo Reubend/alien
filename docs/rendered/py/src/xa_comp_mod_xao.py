@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 173 fns, 0 structs | 19 effectful]
+# [Alien pure view (python) | 172 fns, 0 structs | 19 effectful]
 # effects: sys-exec=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -2142,15 +2142,6 @@ def xa_xao_chk_ifitems_grp(xs, in_grp, grp_id, grp_t21, seen_pre):
 # Validate that every XAO interface item is a well-formed `(xif-unit ...)`, `(xif-meta ...)`, `(xif-sig ...)`, or `(xif-ustd ...)` tuple.
 def xa_xao_chk_ifitems(xs):
     return xa_xao_chk_ifitems_grp(xs, None, None, None, None)
-
-# Drops `(xif-unit ...)` boundary items after group validation so downstream consumers see one flat item list.
-def xa_xao_drop_unit_items(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    elif al_truthy(xa_xif_item_kind_p(head(xs), "xif-unit")):
-        return xa_xao_drop_unit_items(tail(xs), acc)
-    else:
-        return xa_xao_drop_unit_items(tail(xs), cons(head(xs), acc))
 
 # Validate and unpack `(externs-alist [interface-items])`, failing closed on trailing forms or malformed items.
 def xa_xao_unpack_extforms(extforms):

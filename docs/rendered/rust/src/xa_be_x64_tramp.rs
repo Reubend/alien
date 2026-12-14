@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 65 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 56 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -90,93 +90,6 @@ pub fn xa_be_x64_tramp_save_fprs(i: Val, n: Val, acc: Val) -> Val {
         acc
     } else {
         xa_be_x64_tramp_save_fprs(al_wrap((i + 1)), n, cons(vec![96, 4, al_wrap((48 + al_wrap((i * 8)))), i], acc))
-    }
-}
-
-/// Accumulate 61-bit fixnum range failures for i64/int/u64/c-ptr leaf-entry C arguments into r11 without
-/// branching per argument; all C argument registers remain intact until the single guard branch completes.
-// local
-fn xa_be_x64_tramp_leaf_cnt_i64(params: Val, n: Val) -> Val {
-    if params.is_none() {
-        n
-    } else {
-        let fty = xa_be_x64_param_fty(head(params));
-        xa_be_x64_tramp_leaf_cnt_i64(tail(params), (if ((fty == "i64") || (fty == "int")) { al_wrap((n + 1)) } else { n }))
-    }
-}
-
-// local
-fn xa_be_x64_tramp_leaf_chk_loop(params: Val, gi: Val, use_bias: Val, lslow: Val, acc: Val) -> Val {
-    if params.is_none() {
-        acc
-    } else {
-        let fty = xa_be_x64_param_fty(head(params));
-        let reg = nth(gi, vec![7, 6, 2, 1, 8, 9]);
-        if (al_truthy(&(use_bias)) && ((fty == "i64") || (fty == "int"))) {
-            let __th_1 = acc;
-            let __th_2 = cons(vec![148, 0, reg, 10, 0, 0], __th_1);
-            let __th_3 = cons(vec![35, 0, 61], __th_2);
-            let __th_4 = cons(vec![25, 11, 0], __th_3);
-            xa_be_x64_tramp_leaf_chk_loop(tail(params), al_wrap((gi + 1)), use_bias, lslow, __th_4)
-        } else if ((fty == "i64") || (fty == "int")) {
-            let __th_1 = acc;
-            let __th_2 = cons(vec![1, 0, reg], __th_1);
-            let __th_3 = cons(vec![34, 0, 3], __th_2);
-            let __th_4 = cons(vec![36, 0, 3], __th_3);
-            let __th_5 = cons(vec![27, 0, reg], __th_4);
-            let __th_6 = cons(vec![25, 11, 0], __th_5);
-            xa_be_x64_tramp_leaf_chk_loop(tail(params), al_wrap((gi + 1)), use_bias, lslow, __th_6)
-        } else if ((fty == "u64") || (fty == "c-ptr")) {
-            let __th_1 = acc;
-            let __th_2 = cons(vec![1, 0, reg], __th_1);
-            let __th_3 = cons(vec![35, 0, 60], __th_2);
-            let __th_4 = cons(vec![25, 11, 0], __th_3);
-            xa_be_x64_tramp_leaf_chk_loop(tail(params), al_wrap((gi + 1)), use_bias, lslow, __th_4)
-        } else {
-            xa_be_x64_tramp_leaf_chk_loop(tail(params), al_wrap((gi + 1)), use_bias, lslow, acc)
-        }
-    }
-}
-
-pub fn xa_be_x64_tramp_leaf_chk_args(params: Val, gi: Val, lslow: Val, acc: Val) -> Val {
-    let use_bias = ((gi == 0) && (xa_be_x64_tramp_leaf_cnt_i64(params, 0) >= 2));
-    let acc0 = (if al_truthy(&(use_bias)) { cons(vec![4, 10, 1152921504606846976], acc) } else { acc });
-    xa_be_x64_tramp_leaf_chk_loop(params, gi, use_bias, lslow, acc0)
-}
-
-/// Tag range-checked leaf-entry C scalar arguments in place in the SysV GPRs (rdi..r9) exactly as the general
-/// trampoline marshals them: integers become x << 3 fixnums (i32 sign- and u32 zero-extended from the low 32 bits),
-/// a C _Bool becomes nil/t from its low byte only (r10/r11 scratch).
-pub fn xa_be_x64_tramp_leaf_tag_args(params: Val, gi: Val, acc: Val) -> Val {
-    if params.is_none() {
-        acc
-    } else {
-        let fty = xa_be_x64_param_fty(head(params));
-        let reg = nth(gi, vec![7, 6, 2, 1, 8, 9]);
-        if ((fty == "i64") || (fty == "int") || (fty == "u64") || (fty == "c-ptr")) {
-            xa_be_x64_tramp_leaf_tag_args(tail(params), al_wrap((gi + 1)), cons(vec![34, reg, 3], acc))
-        } else if (fty == "i32") {
-            let __th_1 = acc;
-            let __th_2 = cons(vec![145, 32, reg, reg], __th_1);
-            let __th_3 = cons(vec![34, reg, 3], __th_2);
-            xa_be_x64_tramp_leaf_tag_args(tail(params), al_wrap((gi + 1)), __th_3)
-        } else if (fty == "u32") {
-            let __th_1 = acc;
-            let __th_2 = cons(vec![56, reg, reg], __th_1);
-            let __th_3 = cons(vec![34, reg, 3], __th_2);
-            xa_be_x64_tramp_leaf_tag_args(tail(params), al_wrap((gi + 1)), __th_3)
-        } else if (fty == "bool") {
-            let __th_1 = acc;
-            let __th_2 = cons(vec![141, reg], __th_1);
-            let __th_3 = cons(vec![28, reg, reg], __th_2);
-            let __th_4 = cons(vec![4, 11, 7], __th_3);
-            let __th_5 = cons(vec![16, 10, "rt_val_t"], __th_4);
-            let __th_6 = cons(vec![76, "ne", 11, 10], __th_5);
-            let __th_7 = cons(vec![1, reg, 11], __th_6);
-            xa_be_x64_tramp_leaf_tag_args(tail(params), al_wrap((gi + 1)), __th_7)
-        } else {
-            panic!("{}", concat("xa-be-x64-tramp-leaf-tag-args: unsupported type: ", fty));
-        }
     }
 }
 
@@ -1644,11 +1557,6 @@ pub fn xa_be_x64_emit_export_c_tramp_win64_err(c_sym: Val, alien_fn: Val, params
     reverse(a24)
 }
 
-/// Emit Win64 C-ABI export-c / callback trampoline with default zero error sentinel.
-pub fn xa_be_x64_emit_export_c_tramp_win64(c_sym: Val, alien_fn: Val, params: Val, ret_ty: Val) -> Val {
-    xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, 0)
-}
-
 /// Save 15 TC offsets into `[rdi - idx*8]` using `r11` for the shared outlined `__xa_x64_tramp_tc_save` helper.
 // local
 fn xa_be_x64_tramp_save_tc_ptr(offs: Val, idx: Val, acc: Val) -> Val {
@@ -1783,11 +1691,6 @@ pub fn xa_be_x64_tramp_sysv_entry_onto_opt(c_sym: Val, tc_offs: Val, base_off: V
     cons(vec![0, l_body], __th_6)
 }
 
-/// Self-contained wrapper for `xa-be-x64-tramp-sysv-entry-onto-opt`.
-pub fn xa_be_x64_tramp_sysv_entry_onto(c_sym: Val, tc_offs: Val, base_off: Val, tc_r15_p: Val, acc: Val) -> Val {
-    xa_be_x64_tramp_sysv_entry_onto_opt(c_sym, tc_offs, base_off, tc_r15_p, None, acc)
-}
-
 /// Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
 /// `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
 /// guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
@@ -1845,11 +1748,6 @@ pub fn xa_be_x64_tramp_sysv_exit_onto_opt(c_sym: Val, tc_offs: Val, base_off: Va
     let __th_8 = cons(vec![71, 70040, 11], __th_7);
     let __th_9 = cons(vec![2, 10, 5, outer_off], __th_8);
     cons(vec![0, l_epi_ok], __th_9)
-}
-
-/// Self-contained wrapper for `xa-be-x64-tramp-sysv-exit-onto-opt`.
-pub fn xa_be_x64_tramp_sysv_exit_onto(c_sym: Val, tc_offs: Val, base_off: Val, outer_off: Val, nparams: Val, tc_r15_p: Val, acc: Val) -> Val {
-    xa_be_x64_tramp_sysv_exit_onto_opt(c_sym, tc_offs, base_off, outer_off, nparams, tc_r15_p, None, acc)
 }
 
 /// Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
@@ -1918,11 +1816,6 @@ pub fn xa_be_x64_tramp_sysv_catch_onto_opt(c_sym: Val, tc_offs: Val, base_off: V
     let __th_8 = cons(vec![71, 70040, 11], __th_7);
     let __th_9 = cons(vec![2, 10, 5, outer_off], __th_8);
     cons(vec![0, l_epi_er], __th_9)
-}
-
-/// Self-contained wrapper for `xa-be-x64-tramp-sysv-catch-onto-opt`.
-pub fn xa_be_x64_tramp_sysv_catch_onto(c_sym: Val, tc_offs: Val, base_off: Val, outer_off: Val, tc_r15_p: Val, acc: Val) -> Val {
-    xa_be_x64_tramp_sysv_catch_onto_opt(c_sym, tc_offs, base_off, outer_off, tc_r15_p, None, acc)
 }
 
 /// Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`).
@@ -2055,11 +1948,6 @@ pub fn xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym: Val, alien_fn: Val, para
 /// Emit self-contained SysV x86-64 FFI v2 export-c / callback trampoline with explicit `:on-error` sentinel.
 pub fn xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym: Val, alien_fn: Val, params: Val, ret_ty: Val, tc_r15_p: Val, on_err: Val) -> Val {
     xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err, None)
-}
-
-/// Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with default zero error sentinel.
-pub fn xa_be_x64_emit_export_c_tramp_sysv_v2(c_sym: Val, alien_fn: Val, params: Val, ret_ty: Val, tc_r15_p: Val) -> Val {
-    xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, alien_fn, params, ret_ty, tc_r15_p, 0)
 }
 
 /// Count GPR and FP parameters in an export-c parameter list (`c-bytes` consumes 2 GPR slots), returning (cons ng nf).

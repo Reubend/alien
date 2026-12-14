@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 166 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -683,18 +683,6 @@ def xa_be_x64_lv_retarget_rmw(ins, r, dst):
             return None
     else:
         return None
-
-# Extract the read GPR bitmask of a flag-free producer instruction (for 1-instruction commute hazard check).
-def xa_be_x64_lv_prod_use_mask(ins):
-    __xar_case_k = head(ins)
-    if al_equal(__xar_case_k, 1) or al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 14) or al_equal(__xar_case_k, 38) or al_equal(__xar_case_k, 56) or al_equal(__xar_case_k, 135) or al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245) or al_equal(__xar_case_k, 261):
-        return al_wrap((1 << (nth(2, ins) & 63)))
-    elif al_equal(__xar_case_k, 145):
-        return al_wrap((1 << (nth(3, ins) & 63)))
-    elif al_equal(__xar_case_k, 40) or al_equal(__xar_case_k, 42) or al_equal(__xar_case_k, 44) or al_equal(__xar_case_k, 187) or al_equal(__xar_case_k, 120) or al_equal(__xar_case_k, 148) or al_equal(__xar_case_k, 246) or al_equal(__xar_case_k, 247):
-        return (al_wrap((1 << (nth(2, ins) & 63))) | al_wrap((1 << (nth(3, ins) & 63))))
-    else:
-        return 0
 
 # Fold `(14 r base disp)` into a directly following memory op `ins1` whose base is `r` (when `r` is dead after `ins1`,
 # even when `dst != r`), returning the folded memory op or nil.
@@ -2325,18 +2313,6 @@ def xa_be_x64_liveness_opt_r3(ir_list, ref_m, cold_first, call_arity_m, safe_slo
                     ret_mask
                 )
 
-# Backwards-compatible 5-argument liveness pass entry point (`mv-ret-p` inferred from TC ops only).
-def xa_be_x64_liveness_opt_r2(ir_list, ref_m, cold_first, call_arity_m, safe_slot_min):
-    return xa_be_x64_liveness_opt_r3(ir_list, ref_m, cold_first, call_arity_m, safe_slot_min, None)
-
-# Backwards-compatible 4-argument liveness pass entry point (spill-cache promotion disabled).
-def xa_be_x64_liveness_opt_ex(ir_list, ref_m, cold_first, call_arity_m):
-    return xa_be_x64_liveness_opt_r2(ir_list, ref_m, cold_first, call_arity_m, None)
-
-# Backwards-compatible 1-argument liveness pass entry point.
-def xa_be_x64_liveness_opt(ir_list):
-    return xa_be_x64_liveness_opt_ex(ir_list, None, None, None)
-
 # Copy the unchanged run up to `stop` onto the reversed edited prefix, only when an edit needs it.
 # local
 def xa_be_x64_br_flush(xs, stop, acc):
@@ -2468,11 +2444,6 @@ def xa_be_x64_single_ret_fn_p(air_fn):
         if (xa_list_len(xa_air_fn_rets(air_fn)) <= 1)
         else None
     )
-
-# Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
-# with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
-def xa_be_x64_compact_raw_frame(ir, air_fn, fr, noguard_p, has_fp_get_p):
-    return xa_be_x64_compact_raw_frame_ex(ir, air_fn, fr, noguard_p, has_fp_get_p, None)
 
 def xa_be_x64_compact_raw_frame_ex(ir, air_fn, fr, noguard_p, has_fp_get_p, sysv_self_ok_p):
     ir0 = xa_be_x64_dedup_lea_r11(xa_be_x64_strip_sv_nomv(ir, air_fn))

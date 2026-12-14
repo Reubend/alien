@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 90 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 88 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -138,23 +138,6 @@ fn xa_r4x_vmovq_xm(acc: Val, xmm: Val, base: Val) -> Val {
 // local
 fn xa_r4x_vmovq_xr(acc: Val, xmm: Val, r64: Val) -> Val {
     xa_r4x_vex(acc, 1, 1, 0, 0, 110, xmm, r64, -1)
-}
-
-/// Emit VEX `vmovq [base], xmm` (`66 0F D6`, L=0, base != rsp/rbp/r12/r13).
-// local
-fn xa_r4x_vmovq_mx(acc: Val, base: Val, xmm: Val) -> Val {
-    let r_inv = (if (xmm >= 8) { 0 } else { 128 });
-    let b_inv = (if (base >= 8) { 0 } else { 32 });
-    let b1 = (r_inv + 64 + b_inv + 1);
-    xa_r4x_raw(acc, vec![196, b1, 121, 214, ((al_mod(xmm, 8) * 8) + al_mod(base, 8))])
-}
-
-/// Emit legacy `movq xmm, [base]` (`F3 [REX] 0F 7E`, base != rsp/rbp/r12/r13).
-// local
-fn xa_r4x_movq_xm(acc: Val, xmm: Val, base: Val) -> Val {
-    let rex = xa_r4x_rex(xmm, base);
-    let m = ((al_mod(xmm, 8) * 8) + al_mod(base, 8));
-    xa_r4x_raw(acc, (if (rex == 0) { vec![243, 15, 126, m] } else { vec![243, rex, 15, 126, m] }))
 }
 
 /// Emit legacy `movq [base], xmm` (`66 [REX] 0F D6`, base != rsp/rbp/r12/r13).

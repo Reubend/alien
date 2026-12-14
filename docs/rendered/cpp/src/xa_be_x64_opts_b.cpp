@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 165 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -409,12 +409,6 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
   if constexpr (requires { a.insert(a.end(), b.begin(), b.end()); }) a.insert(a.end(), b.begin(), b.end());
   else { (void)b; }
   return a;
-}
-template <typename X, typename C> inline bool al_member(const X& x, const C& xs) {
-  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
-    for (const auto& e : xs) { if (al_equal(x, e)) return true; }
-    return false;
-  } else { (void)x; (void)xs; return false; }
 }
 template <typename C> inline int64_t al_len(const C& c) {
   using D = std::decay_t<C>;
@@ -1081,51 +1075,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto p4n = xa_be_x64_drop_noop_tmpsave(p4x, fr, safe_slot_min, has_fp_get_p);
     return xa_be_x64_dead_slot_stores(p4n, fr, safe_slot_min, has_fp_get_p);
   }
-}
-
-/// Backwards-compatible 9-argument peephole entry point (`mv-ret-p` inferred from TC ops only).
-[[nodiscard]] AlVal xa_be_x64_peephole_sv(auto ir_list, auto fr, auto has_jtbl_p, auto has_fp_get_p, auto cmod_in, auto cmod_out, auto cold_first, auto call_arity_m, auto sv_m) {
-  return xa_be_x64_peephole_sv_ex(
-    ir_list,
-    fr,
-    has_jtbl_p,
-    has_fp_get_p,
-    cmod_in,
-    cmod_out,
-    cold_first,
-    call_arity_m,
-    sv_m,
-    nullptr
-  );
-}
-
-/// Backwards-compatible 8-argument peephole entry point without module-wide `sv-m`.
-[[nodiscard]] AlVal xa_be_x64_peephole_ex(auto ir_list, auto fr, auto has_jtbl_p, auto has_fp_get_p, auto cmod_in, auto cmod_out, auto cold_first, auto call_arity_m) {
-  return xa_be_x64_peephole_sv(
-    ir_list,
-    fr,
-    has_jtbl_p,
-    has_fp_get_p,
-    cmod_in,
-    cmod_out,
-    cold_first,
-    call_arity_m,
-    nullptr
-  );
-}
-
-/// Run the x86 peephole with label and frame-slot facts gathered for this function.
-[[nodiscard]] AlVal xa_be_x64_peephole(auto ir_list, auto fr, auto has_jtbl_p, auto has_fp_get_p) {
-  return xa_be_x64_peephole_ex(
-    ir_list,
-    fr,
-    has_jtbl_p,
-    has_fp_get_p,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr
-  );
 }
 
 /// Check whether any instruction in `ir` addresses `[rbp + disp]` with `disp < limit` (O(1) jump-table dispatch).
@@ -2664,18 +2613,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     }
   }
-}
-
-/// Backwards-compatible 5-argument callee-saved remapper entry point (`mv-ret-p` inferred from TC ops only).
-[[nodiscard]] AlVal xa_be_x64_remap_callee_saved(auto ir, auto fr, auto clo_self_vids, auto has_fp_get_p, auto call_arity_m) {
-  return xa_be_x64_remap_callee_saved_ex(
-    ir,
-    fr,
-    clo_self_vids,
-    has_fp_get_p,
-    call_arity_m,
-    nullptr
-  );
 }
 
 /// Return `(cons rmask wmask)` of GPRs read/written by a pure/load/cmp instruction allowed in shrink-wrap hoisted
@@ -4713,134 +4650,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Rotation pin: `(t t t t t)` for header-loaded slot kept, exit-only store sunk, and `mov`/`lea rbp` escapes fail closed.
-[[nodiscard]] AlVal xa_be_x64_lr_selftest() {
-  const auto a = sexp(
-    sexp(int64_t{18}, int64_t{5}),
-    sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-    sexp(int64_t{20}, int64_t{0}),
-    sexp(int64_t{12}, int64_t{4}, int64_t{32}),
-    sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{7}),
-    sexp(int64_t{4}, int64_t{6}, int64_t{10}),
-    sexp(int64_t{4}, int64_t{0}, int64_t{0}),
-    sexp(int64_t{0}, int64_t{1}),
-    sexp(int64_t{2}, int64_t{2}, int64_t{5}, int64_t{-24}),
-    sexp(int64_t{11}, int64_t{2}, int64_t{1}),
-    sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}),
-    sexp(int64_t{22}, int64_t{2}, int64_t{6}),
-    sexp(int64_t{5}, "ge", int64_t{2}),
-    sexp(int64_t{11}, int64_t{0}, int64_t{1}),
-    sexp(int64_t{7}, int64_t{1}),
-    sexp(int64_t{0}, int64_t{2}),
-    sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-    sexp(int64_t{19}, int64_t{5}),
-    sexp(int64_t{21})
-  );
-  const auto b = sexp(
-    sexp(int64_t{18}, int64_t{5}),
-    sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-    sexp(int64_t{20}, int64_t{0}),
-    sexp(int64_t{12}, int64_t{4}, int64_t{32}),
-    sexp(int64_t{4}, int64_t{6}, int64_t{10}),
-    sexp(int64_t{4}, int64_t{0}, int64_t{0}),
-    sexp(int64_t{0}, int64_t{1}),
-    sexp(int64_t{1}, int64_t{2}, int64_t{7}),
-    sexp(int64_t{11}, int64_t{2}, int64_t{1}),
-    sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}),
-    sexp(int64_t{22}, int64_t{2}, int64_t{6}),
-    sexp(int64_t{5}, "ge", int64_t{2}),
-    sexp(int64_t{11}, int64_t{0}, int64_t{1}),
-    sexp(int64_t{11}, int64_t{7}, int64_t{1}),
-    sexp(int64_t{7}, int64_t{1}),
-    sexp(int64_t{0}, int64_t{2}),
-    sexp(int64_t{2}, int64_t{0}, int64_t{5}, int64_t{-24}),
-    sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-    sexp(int64_t{19}, int64_t{5}),
-    sexp(int64_t{21})
-  );
-  const auto c = sexp(
-    sexp(int64_t{18}, int64_t{5}),
-    sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-    sexp(int64_t{20}, int64_t{0}),
-    sexp(int64_t{12}, int64_t{4}, int64_t{32}),
-    sexp(int64_t{1}, int64_t{10}, int64_t{5}),
-    sexp(int64_t{4}, int64_t{6}, int64_t{10}),
-    sexp(int64_t{4}, int64_t{0}, int64_t{0}),
-    sexp(int64_t{0}, int64_t{1}),
-    sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{7}),
-    sexp(int64_t{22}, int64_t{7}, int64_t{6}),
-    sexp(int64_t{5}, "ge", int64_t{2}),
-    sexp(int64_t{2}, int64_t{8}, int64_t{10}, int64_t{-24}),
-    sexp(int64_t{23}, int64_t{0}, int64_t{8}),
-    sexp(int64_t{11}, int64_t{7}, int64_t{1}),
-    sexp(int64_t{7}, int64_t{1}),
-    sexp(int64_t{0}, int64_t{2}),
-    sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-    sexp(int64_t{19}, int64_t{5}),
-    sexp(int64_t{21})
-  );
-  const auto d = sexp(
-    sexp(int64_t{18}, int64_t{5}),
-    sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-    sexp(int64_t{20}, int64_t{0}),
-    sexp(int64_t{12}, int64_t{4}, int64_t{32}),
-    sexp(int64_t{14}, int64_t{10}, int64_t{5}, int64_t{-8}),
-    sexp(int64_t{4}, int64_t{6}, int64_t{10}),
-    sexp(int64_t{4}, int64_t{0}, int64_t{0}),
-    sexp(int64_t{0}, int64_t{1}),
-    sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{7}),
-    sexp(int64_t{22}, int64_t{7}, int64_t{6}),
-    sexp(int64_t{5}, "ge", int64_t{2}),
-    sexp(int64_t{2}, int64_t{8}, int64_t{10}, int64_t{-16}),
-    sexp(int64_t{23}, int64_t{0}, int64_t{8}),
-    sexp(int64_t{11}, int64_t{7}, int64_t{1}),
-    sexp(int64_t{7}, int64_t{1}),
-    sexp(int64_t{0}, int64_t{2}),
-    sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-    sexp(int64_t{19}, int64_t{5}),
-    sexp(int64_t{21})
-  );
-  const auto ra = xa_be_x64_liveness_opt_r3(
-    a,
-    xa_be_x64_collect_ref_lbls(a, AlMap{}),
-    nullptr,
-    nullptr,
-    int64_t{-1000000000},
-    nullptr
-  );
-  const auto rb = xa_be_x64_liveness_opt_r3(
-    b,
-    xa_be_x64_collect_ref_lbls(b, AlMap{}),
-    nullptr,
-    nullptr,
-    int64_t{-1000000000},
-    nullptr
-  );
-  const auto rc = xa_be_x64_liveness_opt_r3(
-    c,
-    xa_be_x64_collect_ref_lbls(c, AlMap{}),
-    nullptr,
-    nullptr,
-    int64_t{-1000000000},
-    nullptr
-  );
-  const auto rd = xa_be_x64_liveness_opt_r3(
-    d,
-    xa_be_x64_collect_ref_lbls(d, AlMap{}),
-    nullptr,
-    nullptr,
-    int64_t{-1000000000},
-    nullptr
-  );
-  return al_list(
-    al_is_null(al_member(sexp(int64_t{0}, ".Llrx_1"), ra)),
-    (!(al_is_null(al_member(sexp(int64_t{5}, "l", ".Llrb_1"), al_member(sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}), al_tail(al_member(sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2}), ra))))))),
-    al_equal(al_head(al_tail(al_member(sexp(int64_t{0}, ".Llrx_1"), rb))), sexp(int64_t{3}, int64_t{5}, int64_t{-24}, int64_t{2})),
-    al_is_null(al_member(sexp(int64_t{0}, ".Llrx_1"), rc)),
-    al_is_null(al_member(sexp(int64_t{0}, ".Llrx_1"), rd))
-  );
-}
-
 /// Early-exit prologue shrink-wrapping with optional single-value 1-call fast-return mini-frame outlining: hoist
 /// straight-line pure entry checks and direct or 1-hop split early-exit branches above `push rbp`, outlining eligible
 /// single-value 1-call fast-return continuations with a minimal zero-callee-save counted GC frame.
@@ -4942,11 +4751,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     air_l_fn,
     fr
   );
-}
-
-/// Backwards-compatible 5-argument entry point for early-exit prologue shrink-wrapping.
-[[nodiscard]] AlVal xa_be_x64_shrink_wrap(auto ir, auto fr, auto fn_lbl, auto noguard_p, auto cmod) {
-  return xa_be_x64_shrink_wrap_ex(ir, nullptr, fr, fn_lbl, noguard_p, nullptr, nullptr, cmod);
 }
 
 /// Collect the label set of the maximal trailing all-cold suffix of `ord` (non-entry `(attrs cold)` blocks only;

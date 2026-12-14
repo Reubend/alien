@@ -33,10 +33,6 @@
               (km1 (if (null const-m) nil (xa-be-x64-peep-al-del-const d const-m nil))))
          (xa-be-x64-peep-run-ex r1 ref-m safe-slot-min has-jtbl-p cm1 am1 sm1 km1 nil back-m edge-cm (cons ins acc)))))))
 
-;; Backwards-compatible 9-argument entry point for direct selftests and callers without an initial `const-m`.
-(def xa-be-x64-peep-run (xs ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m last-flags acc)
-  (xa-be-x64-peep-run-ex xs ref-m safe-slot-min has-jtbl-p copy-m and-m slot-m nil last-flags nil nil acc))
-
 ;; Scan all blocks of an AIR function and return `(has-switch-p . has-fp-get-p)` for peephole safety bounds.
 (def xa-be-x64-fn-has-jtbl-or-fp-p (blks i n has-sw has-fp)
   (if (fx>= i n)
@@ -2990,7 +2986,3 @@
                          (mode (if (and (not (null u1)) (equal u0 u1)) (xa-be-x64-st-pick-mode u0) nil)))
                     (if (null mode) nil
                       (list kind cnt lim idx-r copy-r want-st tgd (if (fx= nl 8) 2 1) base (car (car lds)) vs mode (xa-be-x64-avx-inv-reg-mask (nth 1 u0) 0)))))))))))))
-
-;; 6-argument Mode 5 analyzer entrypoint (straight-line dead-slot check only).
-(def xa-be-x64-st-analyze (orig-rev after-jcc acc entry-live exit-live (ref-cnt i64))
-  (xa-be-x64-st-analyze-x orig-rev after-jcc acc entry-live exit-live ref-cnt nil nil 0))

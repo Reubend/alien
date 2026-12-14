@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 103 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 102 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3182,18 +3182,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         al_put(acc, fn, std::vector<AlVal>{xa_list_len(ptypes), ptypes, rt, hasc, allnil})
       );
     }
-  }
-}
-
-/// Pre-indexes raw signatures once for this checker invocation, including cross-module signatures.
-[[nodiscard]] AlVal xa_gtyp_index_raws(auto keys, auto st0, auto acc) {
-  if (al_is_null(keys)) {
-    return acc;
-  } else {
-    const auto k = al_head(keys);
-    const auto n = al_len(k);
-    const auto a1 = al_if(((n >= int64_t{6}) && al_string_eq_at(k, int64_t{0}, " ?gfn:")), [&]() { return xa_sb_put(al_sub(k, int64_t{6}, n), al_get(st0, k), acc); }, [&]() { return acc; });
-    return xa_gtyp_index_raws(al_tail(keys), st0, a1);
   }
 }
 

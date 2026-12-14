@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 49 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 45 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -88,15 +88,6 @@ function xaBeA64NeonCatIrs(irs, acc) {
   }
 }
 
-/** Emit an AArch64 C-ABI entry trampoline using target-default LSE (Darwin/iOS-sim on, else LL/SC). */
-function xaBeA64EmitCTrampCore(cSym, alienFn, params, retTy, libP, tgtDesc) {
-  const lseP = (
-    al_bool((!(tgtDesc === null))) &&
-    (al_equal(xaTgtOs(tgtDesc), "darwin") || al_equal(xaTgtOs(tgtDesc), "ios-sim"))
-  );
-  return xaBeA64EmitCTrampCoreLse(cSym, alienFn, params, retTy, libP, tgtDesc, lseP);
-}
-
 /** Emit an AArch64 C-ABI export trampoline with explicit lib-p, resolved AIR label, LSE toggle, and outlining toggle. */
 function xaBeA64EmitExportCTrampLblOptsLseOut(exportDecl, libPfx, tgtDesc, alienFnLbl, libP, lseP, outP) {
   const cSym = xaFfiExpCSym(exportDecl);
@@ -146,15 +137,6 @@ function xaBeA64EmitCallbackTrampsLoop(cbs, libP, tgtDesc, fnLblMap, lseP, acc) 
 
 /** Emit AArch64 static internal-linkage C-ABI callback trampolines with explicit LSE toggle. */
 function xaBeA64EmitCallbackTrampsLse(cbs, libP, tgtDesc, fnLblMap, lseP) {
-  return xaBeA64EmitCallbackTrampsLoop(cbs, libP, tgtDesc, fnLblMap, lseP, null);
-}
-
-/** Emit AArch64 static internal-linkage C-ABI callback trampolines for all ffi-callback descriptors. */
-function xaBeA64EmitCallbackTramps(cbs, libP, tgtDesc, fnLblMap) {
-  const lseP = (
-    al_bool((!(tgtDesc === null))) &&
-    (al_equal(xaTgtOs(tgtDesc), "darwin") || al_equal(xaTgtOs(tgtDesc), "ios-sim"))
-  );
   return xaBeA64EmitCallbackTrampsLoop(cbs, libP, tgtDesc, fnLblMap, lseP, null);
 }
 
@@ -555,11 +537,6 @@ function xaBeA64CompileFnsPackedLoopNhr(funcs, fnLblMap, dataMap, cmod, fastRaP,
       return xaBeA64CompileFnsPackedLoopNhr(tail(funcs), fnLblMap, dataMap, cmod1, fastRaP, checkP, target, sst1, svM, nhr);
     }
   }
-}
-
-/** Compile and immediately stream-assemble functions into one packed `i64-vec` code chunk to bound peak memory. */
-function xaBeA64CompileFnsPackedLoop(funcs, fnLblMap, dataMap, cmod, fastRaP, checkP, target, sst) {
-  return xaBeA64CompileFnsPackedLoopSv(funcs, fnLblMap, dataMap, cmod, fastRaP, checkP, target, sst, null);
 }
 
 /** Worker entry point compiling and stream-assembling a chunk of functions into a packed code chunk. */
@@ -1502,10 +1479,5 @@ function xaBeA64CompileModFullOpts(airLMod, fnLblMap, cmod, fastRaP, allowPrivP,
 /** Verify and compile an AIR-L module with checks enabled and configurable privileged-op permission. */
 function xaBeA64CompileModOpts(airLMod, fnLblMap, cmod, fastRaP, allowPrivP) {
   return xaBeA64CompileModFullOpts(airLMod, fnLblMap, cmod, fastRaP, allowPrivP, true, true);
-}
-
-/** Public entry point to verify and compile a standard AIR-L module to AArch64 IR lists. */
-function xaBeA64CompileMod(airLMod, fnLblMap, cmod, fastRaP) {
-  return xaBeA64CompileModOpts(airLMod, fnLblMap, cmod, fastRaP, null);
 }
 

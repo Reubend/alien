@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 103 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 102 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1872,22 +1872,6 @@ export function xaGtypBuildFt2Norm(ks: unknown, ft2: unknown, gidx: unknown, has
       const allnil = xaGtypAllAnyP(ptypes);
       return xaGtypBuildFt2Norm(tail(ks), ft2, gidx, hasGen, st0, mapPut(acc, fn, [xaListLen(ptypes), ptypes, rt, hasc, allnil]));
     }
-  }
-}
-
-/** Pre-indexes raw signatures once for this checker invocation, including cross-module signatures. */
-export function xaGtypIndexRaws(keys: unknown, st0: unknown, acc: unknown): unknown {
-  if ((keys === null)) {
-    return acc;
-  } else {
-    const k = head(keys);
-    const n = al_len(k);
-    const a1 = (
-      ((n >= 6n) && al_truthy(stringEqAt(k, 0n, " ?gfn:")))
-        ? xaSbPut(al_sub(k, 6n, n), (st0.get(k) ?? null), acc)
-        : acc
-    );
-    return xaGtypIndexRaws(tail(keys), st0, a1);
   }
 }
 

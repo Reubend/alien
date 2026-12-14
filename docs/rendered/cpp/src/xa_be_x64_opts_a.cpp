@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 171 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 166 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -476,7 +476,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_be_x64_lv_rw_setcc(auto ins, auto rem, auto o0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask);
 [[nodiscard]] AlVal xa_be_x64_lv_rw_mov(auto ins, auto rem, auto o0, auto o0_op, auto l0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask);
 [[nodiscard]] AlVal xa_be_x64_lv_rw_mov_subst(auto o0, auto o0_op, auto r, auto s, auto r_dead_p);
-[[nodiscard]] AlVal xa_be_x64_compact_raw_frame_ex(auto ir, auto air_fn, auto fr, auto noguard_p, auto has_fp_get_p, auto sysv_self_ok_p);
 [[nodiscard]] AlVal xa_be_x64_xs_bwd(auto rev, auto live, auto out, auto outl);
 [[nodiscard]] AlVal xa_be_x64_lv_fold_const_swap(auto ins, auto op, auto rem, auto o0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask);
 [[nodiscard]] AlVal xa_be_x64_lv_rw_lea(auto ins, auto rem, auto o0, auto o0_op, auto l0, auto out, auto out_lives, auto lbl_to_bid, auto live_in_m, auto call_arity_m, auto ret_mask);
@@ -2265,44 +2264,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }
   return nullptr;
-}
-
-/// Extract the read GPR bitmask of a flag-free producer instruction (for 1-instruction commute hazard check).
-[[nodiscard]] AlVal xa_be_x64_lv_prod_use_mask(auto ins) {
-  const auto xar_case_k = al_head(ins);
-  if (al_is_int(xar_case_k)) {
-    switch (al_int(xar_case_k)) {
-      case int64_t{1}:
-      case int64_t{2}:
-      case int64_t{14}:
-      case int64_t{38}:
-      case int64_t{56}:
-      case int64_t{135}:
-      case int64_t{143}:
-      case int64_t{245}:
-      case int64_t{261}:
-      {
-        return al_shl(int64_t{1}, al_nth(int64_t{2}, ins));
-      }
-      case int64_t{145}:
-      {
-        return al_shl(int64_t{1}, al_nth(int64_t{3}, ins));
-      }
-      case int64_t{40}:
-      case int64_t{42}:
-      case int64_t{44}:
-      case int64_t{187}:
-      case int64_t{120}:
-      case int64_t{148}:
-      case int64_t{246}:
-      case int64_t{247}:
-      {
-        return (al_shl(int64_t{1}, al_nth(int64_t{2}, ins)) | al_shl(int64_t{1}, al_nth(int64_t{3}, ins)));
-      }
-      default: break;
-    }
-  }
-  return int64_t{0};
 }
 
 /// Fold `(14 r base disp)` into a directly following memory op `ins1` whose base is `r` (when `r` is dead after `ins1`,
@@ -5114,28 +5075,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Backwards-compatible 5-argument liveness pass entry point (`mv-ret-p` inferred from TC ops only).
-[[nodiscard]] AlVal xa_be_x64_liveness_opt_r2(auto ir_list, auto ref_m, auto cold_first, auto call_arity_m, auto safe_slot_min) {
-  return xa_be_x64_liveness_opt_r3(
-    ir_list,
-    ref_m,
-    cold_first,
-    call_arity_m,
-    safe_slot_min,
-    nullptr
-  );
-}
-
-/// Backwards-compatible 4-argument liveness pass entry point (spill-cache promotion disabled).
-[[nodiscard]] AlVal xa_be_x64_liveness_opt_ex(auto ir_list, auto ref_m, auto cold_first, auto call_arity_m) {
-  return xa_be_x64_liveness_opt_r2(ir_list, ref_m, cold_first, call_arity_m, nullptr);
-}
-
-/// Backwards-compatible 1-argument liveness pass entry point.
-[[nodiscard]] AlVal xa_be_x64_liveness_opt(auto ir_list) {
-  return xa_be_x64_liveness_opt_ex(ir_list, nullptr, nullptr, nullptr);
-}
-
 /// Copy the unchanged run up to `stop` onto the reversed edited prefix, only when an edit needs it.
 // local
 [[nodiscard]] AlVal xa_be_x64_br_flush(auto xs, auto stop, auto acc) {
@@ -5350,12 +5289,6 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }();
     }
   );
-}
-
-/// Replace rbp-framed prologue/epilogue in spill-free uncounted functions (`no-tc`+`noguard`, or call/trap-free leaves)
-/// with compact push/pop, and strip redundant `gs:[224]` clears on verified `"sv-nomv"` functions.
-[[nodiscard]] AlVal xa_be_x64_compact_raw_frame(auto ir, auto air_fn, auto fr, auto noguard_p, auto has_fp_get_p) {
-  return xa_be_x64_compact_raw_frame_ex(ir, air_fn, fr, noguard_p, has_fp_get_p, nullptr);
 }
 
 [[nodiscard]] AlVal xa_be_x64_compact_raw_frame_ex(auto ir, auto air_fn, auto fr, auto noguard_p, auto has_fp_get_p, auto sysv_self_ok_p) {

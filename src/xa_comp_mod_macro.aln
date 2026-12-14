@@ -1960,22 +1960,6 @@
          (not (null (xa-avl-get nm cmap)))
          (null (xa-avl-get nm dups)))))
 
-;; Collect only symbols present in `cmap` from an AST worklist without allocating a full-program symbol list.
-(def xa-umac-all-syms-in-loop (stk cmap out)
-  (if (null stk)
-    out
-    (let ((e (car stk))
-          (rem (cdr stk)))
-      (cond
-        ((symbolp e)
-         (let ((s (string-downcase (str e))))
-           (if (xa-sb-has-p s cmap)
-             (xa-umac-all-syms-in-loop rem cmap (cons s out))
-             (xa-umac-all-syms-in-loop rem cmap out))))
-        ((pairp e) (xa-umac-all-syms-in-loop (cons (car e) (cons (cdr e) rem)) cmap out))
-        ((vecp e) (xa-umac-all-syms-in-loop (xa-umac-push-vec e 0 (len e) rem) cmap out))
-        (t (xa-umac-all-syms-in-loop rem cmap out))))))
-
 ;; Seed liveness pruning with candidate symbols referenced anywhere outside prunable private macro helpers.
 (def xa-umac-collect-noncand-syms (forms cmap dups acc)
   (if (null forms)
@@ -2494,10 +2478,6 @@
              (bundle (xa-umac-build-bundle (nth 0 pi) (nth 1 pi) (nth 5 pi) (nth 6 pi) (nth 7 pi) (nth 8 pi) (nth 10 pi))))
         (cons t (list bundle (nth 2 pi) (nth 3 pi) (nth 4 pi) (nth 1 pi)))))))
 
-;; Plan one macro-expansion wave with no sibling interface metadata.
-(def xa-umac-plan-pass-in (forms allow-pre)
-  (xa-umac-plan-pass-if forms allow-pre nil))
-
 ;; Plan a standard macro-expansion wave with `__xam_p*` placeholder names disallowed.
 (def xa-umac-plan-pass (forms)
   (xa-umac-plan-pass-if forms nil nil))
@@ -2622,10 +2602,6 @@
 ;; imports `imp-unqual` across every wave and on the final post-expansion forms for daemon/JIT builds.
 (def xa-umac-run-pass-try-core (forms start-id pass-num hset left seen-all imp-unqual) (!try !jit)
   (xa-umac-run-pass-try-mpm forms start-id pass-num hset left seen-all imp-unqual nil))
-
-;; Exception-safe (`xa-try`) variant of `xa-umac-run-pass-h` used by the compiler daemon so bad macros never crash the server.
-(def xa-umac-run-pass-try-h (forms start-id pass-num hset left) (!try !jit)
-  (xa-umac-run-pass-try-core forms start-id pass-num hset left nil nil))
 
 ;; macro-time helper copies (`<mod>/__xa_mh_<name>`, see xa-mod-rw-def-copy) only serve the macro program: drop them
 ;; from the expanded program so the run-time code is exactly the module's own definitions

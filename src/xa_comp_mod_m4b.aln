@@ -1514,28 +1514,6 @@
            (w0 (get wmap (xa-air-fn-name af))))
       (xa-air-weight-hfns-orig-loop (cdr hfns) wmap (cons (cons (if (null w0) (xa-air-hfn-weight af) w0) f) acc)))))
 
-;; Find the bucket index in `[0, k)` with minimum current load (breaking ties by smallest index).
-(def xa-air-lpt-min-idx (loads i k best-i best-v)
-  (if (fx>= i k)
-    best-i
-    (let ((v (i64-vec-ref loads i)))
-      (if (fx< v best-v)
-        (xa-air-lpt-min-idx loads (fx+ i 1) k i v)
-        (xa-air-lpt-min-idx loads (fx+ i 1) k best-i best-v)))))
-
-;; Greedily assign descending weighted items to the lightest of `k` buckets (deterministic LPT scheduling).
-(def xa-air-lpt-assign (witems loads bmap k)
-  (if (null witems)
-    (cons loads bmap)
-    (let* ((wi (car witems))
-           (w (car wi))
-           (it (cdr wi))
-           (bi (xa-air-lpt-min-idx loads 1 k 0 (i64-vec-ref loads 0)))
-           (nloads (i64-vec-set loads bi (fx+ (i64-vec-ref loads bi) w)))
-           (cur (xa-sb-get-val bi bmap))
-           (nbmap (xa-sb-put bi (cons it cur) bmap)))
-      (xa-air-lpt-assign (cdr witems) nloads nbmap k))))
-
 ;; Collect non-empty LPT buckets as `(load . forward-items)` pairs for heaviest-first work-stealing ordering.
 (def xa-air-lpt-collect (loads bmap i k acc)
   (if (fx>= i k)

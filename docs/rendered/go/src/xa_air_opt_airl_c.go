@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 191 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -901,70 +901,6 @@ func xaAirOptLSlSeedParamFix(ps any, gpM any) any {
 // local
 func xaAirOptLSlParamsFixOnlyP(ps any) any {
 	return (!(alEq(xaAirOptLSlSeedParamFix(ps, map[any]any{}), alSym("reject"))))
-}
-
-// Collect `l.fix.word` and fixnum `h.const` definitions across `insts[i..n-1]` into `gp`.
-// local
-func xaAirOptLSlFixInsts(insts any, i any, n any, gp any) any {
-	if (i >= n) {
-		return gp
-	} else {
-		ins := alVecRef(insts, i)
-		op0 := xaAirInstOp(ins)
-		op := func() any { if stringp(op0) { return op0 }; return alStr(op0) }()
-		dsts := xaAirInstDsts(ins)
-		args := xaAirInstArgs(ins)
-		d0 := func() any { if (pairp(dsts) && (alTail(dsts) == nil)) { return alHead(dsts) }; return nil }()
-		dnm := func() any { if (d0 == nil) { return nil }; return xaAirVDstName(d0) }()
-		isFx := alAnd(
-			stringp(dnm),
-			func() any {
-				return alOr(
-					alEqual(op, "l.fix.word"),
-					func() any {
-						return alAnd(
-							alEqual(op, "h.const"),
-							func() any {
-								return alAnd(
-									pairp(args),
-									func() any {
-										return alAnd(
-											alEq(xaAirVOpTag(alHead(args)), alSym("imm-i")),
-											func() any {
-												return alAnd(
-													numberp(xaAirVOpArg1(alHead(args))),
-													func() any {
-														return xaAirLFixnumFits(xaAirVOpArg1(alHead(args)))
-													},
-												)
-											},
-										)
-									},
-								)
-							},
-						)
-					},
-				)
-			},
-		)
-		return xaAirOptLSlFixInsts(
-			insts,
-			alWrap((i + 1)),
-			n,
-			func() any { if alTruthy(isFx) { return alPut(gp, dnm, true) }; return gp }(),
-		)
-	}
-}
-
-// Collect `l.fix.word` and fixnum `h.const` definitions across `blks[b..nb-1]` into `gp`.
-// local
-func xaAirOptLSlFixBlks(blks any, b any, nb any, gp any) any {
-	if (b >= nb) {
-		return gp
-	} else {
-		insts := xaAirBlkInsts(alVecRef(blks, b))
-		return xaAirOptLSlFixBlks(blks, alWrap((b + 1)), nb, xaAirOptLSlFixInsts(insts, 0, alLen(insts), gp))
-	}
 }
 
 // Candidate descriptor `(list fn body-blk gp-m bits-insts)` for a straight-line pure helper, or nil.

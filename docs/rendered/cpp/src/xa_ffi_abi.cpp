@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 212 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 201 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -718,11 +718,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       al_equal(ty, "c-mut-bytes")));
 }
 
-/// Return true when `ty` is a valid FFI parameter type (atomic or structured `c-fn` callback).
-[[nodiscard]] AlVal xa_ffi_param_type_valid_p(auto ty) {
-  return al_or(xa_ffi_atomic_param_type_valid_p(ty), [&]() -> AlVal { return xa_ffi_c_fn_ty_p(ty); });
-}
-
 /// Return true when `ty` is in the closed FFI return type subset (excludes `c-str` and `c-fn`).
 [[nodiscard]] AlVal xa_ffi_ret_type_valid_p(auto ty) {
   return (al_is_str(ty) &&
@@ -919,11 +914,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       }
     }
   }
-}
-
-/// Parse and validate a typed FFI parameter list `((p0 ty0) ...)` into `((name . ffi-ty) ...)` (atomic types only).
-[[nodiscard]] AlVal xa_ffi_parse_params_loop(auto ps, auto seen, auto acc, auto ctx) {
-  return xa_ffi_parse_params_loop_opts(ps, seen, acc, ctx, nullptr, nullptr);
 }
 
 /// Return true when downcased name `low` is a special form, a definition or reader form, or a reserved keyword (`if`,
@@ -1142,20 +1132,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       } else {
         return al_list(al_sym("ffi-callback"), al_str(afn_sym), params, rty);
       }
-    }
-  }
-}
-
-/// Tail-recursively count GPR and FPR arguments in a typed FFI parameter list.
-[[nodiscard]] AlVal xa_ffi_count_regs_loop(auto params, auto gpr, auto fpr) {
-  if (al_is_null(params)) {
-    return al_cons(gpr, fpr);
-  } else {
-    const auto ty = al_tail(al_head(params));
-    if (al_truthy(xa_ffi_type_is_fpr_p(ty))) {
-      return xa_ffi_count_regs_loop(al_tail(params), gpr, al_fx_add(fpr, int64_t{1}));
-    } else {
-      return xa_ffi_count_regs_loop(al_tail(params), al_fx_add(gpr, int64_t{1}), fpr);
     }
   }
 }
@@ -1617,11 +1593,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       throw std::runtime_error(al_str(al_cat("FFI error in export-c ", al_cat(csym, al_cat(": parameter ", al_cat(al_str(idx), al_cat(" of ", al_cat(afn, al_cat(" is incompatible with FFI type ", fty)))))))));
     }
   }
-}
-
-/// Check every `(export-c ...)` parameter type against the target Alien function's normalized and raw types.
-[[nodiscard]] AlVal xa_ffi_check_exp_params_loop(auto ffi_ps, auto norm_ps, auto raw_ps, auto idx, auto csym, auto afn) {
-  return xa_ffi_check_exp_params_loop_opts(ffi_ps, norm_ps, raw_ps, idx, csym, afn, nullptr);
 }
 
 /// Detect optional-arity markers even when parsed as ordinary parameter names.
@@ -2129,19 +2100,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   return al_tail(xa_ffi_collect_callbacks_full(cmod));
 }
 
-/// Return the callback label for parsed callback `cb` from key map `cb-map`, or nil when unregistered.
-[[nodiscard]] AlVal xa_ffi_cb_label_of(auto cb, auto cb_map) {
-  if (al_is_null(cb_map)) {
-    return nullptr;
-  } else {
-    return al_get(cb_map, xa_ffi_cb_sig_key(
-      al_nth(int64_t{1}, cb),
-      al_nth(int64_t{2}, cb),
-      al_nth(int64_t{3}, cb)
-    ));
-  }
-}
-
 /// Convert internal `((name . ty) ...)` callback params into the frozen `((name ty) ...)` descriptor format.
 [[nodiscard]] AlVal xa_ffi_cb_params_2list(auto ps, auto acc) {
   if (al_is_null(ps)) {
@@ -2196,11 +2154,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       throw std::runtime_error(al_str(al_cat("FFI error in ffi-callback ", al_cat(afn, al_cat(": parameter ", al_cat(al_str(idx), al_cat(" of ", al_cat(afn, al_cat(" is incompatible with FFI type ", fty)))))))));
     }
   }
-}
-
-/// Check every callback parameter type against the target Alien function's normalized and raw parameter types.
-[[nodiscard]] AlVal xa_ffi_check_cb_params_loop(auto ffi_ps, auto norm_ps, auto raw_ps, auto idx, auto afn) {
-  return xa_ffi_check_cb_params_loop_opts(ffi_ps, norm_ps, raw_ps, idx, afn, nullptr);
 }
 
 /// Validate all collected callback descriptors against their target top-level Alien `def` functions.
@@ -2773,22 +2726,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   return xa_ffi_collect_decls_loop(forms, nullptr, nullptr);
 }
 
-/// Convert an ASCII string to uppercase for deterministic C header include guards.
-[[nodiscard]] AlVal xa_ffi_upper_ascii_loop(auto s, auto i, auto n, auto acc) {
-  if (i >= n) {
-    return acc;
-  } else {
-    const auto c = al_at(s, i);
-    const auto ch = al_if(((c >= int64_t{97}) && (c <= int64_t{122})), [&]() { return al_sub("ABCDEFGHIJKLMNOPQRSTUVWXYZ", al_fx_sub(c, int64_t{97}), al_fx_sub(c, int64_t{96})); }, [&]() { return al_sub(s, i, al_fx_add(i, int64_t{1})); });
-    return xa_ffi_upper_ascii_loop(s, al_fx_add(i, int64_t{1}), n, al_cat(acc, ch));
-  }
-}
-
-/// Return the uppercase ASCII version of string `s`.
-[[nodiscard]] AlVal xa_ffi_upper_ascii(auto s) {
-  return xa_ffi_upper_ascii_loop(s, int64_t{0}, al_len(s), "");
-}
-
 /// Map an FFI boundary type string to its C99 type spelling for `--emit-header`.
 [[nodiscard]] AlVal xa_ffi_type_to_c99(auto ty) {
   if (al_equal(ty, "i64")) {
@@ -3133,11 +3070,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Format a typed FFI parameter list into a C99 parameter list string (emitting `"void"` when empty).
-[[nodiscard]] AlVal xa_ffi_c99_params_loop(auto ps, auto idx, auto seen, auto acc) {
-  return xa_ffi_c99_params_loop_cb(ps, idx, seen, nullptr, acc);
-}
-
 /// Generate a numbered callback typedef identifier, leaving user-exported names available unchanged.
 [[nodiscard]] AlVal xa_ffi_next_cb_typedef(auto pfx, auto idx, auto exports) {
   const auto nm = al_cat(pfx, al_cat("cb_", al_cat(al_str(idx), "_t")));
@@ -3226,16 +3158,6 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     const auto line = al_cat(xa_ffi_c99_decl(ret_c, csym), al_cat("(", al_cat(ps_c, al_cat(");", al_cat(note, "\n")))));
     return xa_ffi_emit_exports_loop_cb_pfx(al_tail(exps), cb_map, pfx, al_cat(acc, line));
   }
-}
-
-/// Format all `(export-c ...)` entries into C99 function prototype lines, using `cb-map` for any callback typedefs.
-[[nodiscard]] AlVal xa_ffi_emit_exports_loop_cb(auto exps, auto cb_map, auto acc) {
-  return xa_ffi_emit_exports_loop_cb_pfx(exps, cb_map, "", acc);
-}
-
-/// Format all `(export-c ...)` entries into C99 function prototype lines.
-[[nodiscard]] AlVal xa_ffi_emit_exports_loop(auto exps, auto acc) {
-  return xa_ffi_emit_exports_loop_cb(exps, nullptr, acc);
 }
 
 /// Concatenate a list of strings in order into a single string.

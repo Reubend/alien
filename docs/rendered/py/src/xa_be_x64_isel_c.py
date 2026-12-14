@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 46 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 45 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -31,9 +31,6 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
         return True
     if hasattr(a, "__dataclass_fields__"): return True if all(al_equal(getattr(a, f), getattr(b, f)) is True for f in a.__dataclass_fields__) else None
     return True if (a is b or a == b) else None
-def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
-    if v is None: return None
-    return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
 def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
@@ -246,15 +243,6 @@ def xa_be_x64_emit_cas64_core(d0_xloc, op_base, op_off, op_old, op_new, loc_map,
         __th_6 = xa_be_x64_emit([74, 11, 0, t0], __th_5)
         __th_7 = xa_be_x64_emit([2, t0, 5, tmp0], __th_6)
         return xa_be_x64_store_gpr(d0_xloc, 0, __th_7)
-
-# Lower a single instruction for callers that do not already have its decoded opcode.
-def xa_be_x64_lower_inst(ins, ipos, air_fn, ctx, st):
-    op0 = xa_air_inst_op(ins)
-    opstr = (op0 if stringp(op0) else str(op0))
-    n = al_len(opstr)
-    c0 = (al_at(opstr, 0) if (n > 0) else 0)
-    c2 = (al_at(opstr, 2) if (n > 2) else 0)
-    return xa_be_x64_lower_inst_op(ins, ipos, air_fn, ctx, st, opstr, c0, c2)
 
 # Dispatch on the first opcode byte without re-reading the AIR instruction in the block hot loop.
 def xa_be_x64_lower_inst_op(ins, ipos, air_fn, ctx: list[Any], st, opstr, c0, c2):

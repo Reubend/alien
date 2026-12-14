@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 164 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 135 fns, 0 structs | 1 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -205,16 +205,6 @@ pub fn xa_obj_sym_size(s: Val) -> Val {
 /// Return the symbol kind (func or obj) of a symbol definition record.
 pub fn xa_obj_sym_kind(s: Val) -> Val {
     head(tail(tail(tail(tail(s)))))
-}
-
-/// Return the optional human-readable display name of a symbol definition record, falling back to its internal name.
-pub fn xa_obj_sym_display_name(s: Val) -> Val {
-    let t5 = tail(tail(tail(tail(tail(s)))));
-    if pairp(t5) {
-        head(t5)
-    } else {
-        head(s)
-    }
 }
 
 /// Map a relocation target label to its object-file symbol name: numeric AIR block labels (catch-return handlers,
@@ -454,15 +444,6 @@ pub fn xa_obj_elf_push_bytes_list(xs: Val, acc: Val) -> Val {
     }
 }
 
-/// Normalize raw section payload (list of byte ints, binary string, or vec) into a reversed byte accumulator.
-pub fn xa_obj_elf_push_vec_loop(v: Val, i: Val, n: Val, acc: Val) -> Val {
-    if (i >= n) {
-        acc
-    } else {
-        xa_obj_elf_push_vec_loop(v, al_wrap((i + 1)), n, cons((al_vec_ref(v, i) & 255), acc))
-    }
-}
-
 /// Return the byte length of a section payload (list, string, or vec).
 pub fn xa_obj_elf_payload_len(p: Val) -> Val {
     if p.is_none() {
@@ -475,21 +456,6 @@ pub fn xa_obj_elf_payload_len(p: Val) -> Val {
         p.len()
     } else {
         panic!("{}", "xa-obj-elf-emit: section payload must be byte list, string, or vec");
-    }
-}
-
-/// Append a section payload (list, string, or vec) onto reversed byte accumulator.
-pub fn xa_obj_elf_push_payload(p: Val, acc: Val) -> Val {
-    if p.is_none() {
-        acc
-    } else if pairp(p) {
-        xa_obj_elf_push_bytes_list(p, acc)
-    } else if stringp(p) {
-        xa_obj_elf_push_str_loop(p, 0, p.len(), acc)
-    } else if vecp(p) {
-        xa_obj_elf_push_vec_loop(p, 0, p.len(), acc)
-    } else {
-        panic!("{}", "xa-obj-elf-emit: unsupported section payload");
     }
 }
 
@@ -507,19 +473,6 @@ pub fn xa_obj_elf_sec_shndx(sec: Val) -> Val {
         2
     } else if (al_eq(sec, sym("bss")) || (sec == "bss")) {
         3
-    } else {
-        panic!("{}", concat("xa-obj-elf-emit: invalid section ", sec.to_string()));
-    }
-}
-
-/// Return byte size of section sec from (text-sz data-sz bss-sz).
-pub fn xa_obj_elf_sec_size(sec: Val, text_sz: Val, data_sz: Val, bss_sz: Val) -> Val {
-    if (al_eq(sec, sym("text")) || (sec == "text")) {
-        text_sz
-    } else if (al_eq(sec, sym("data")) || (sec == "data")) {
-        data_sz
-    } else if (al_eq(sec, sym("bss")) || (sec == "bss")) {
-        bss_sz
     } else {
         panic!("{}", concat("xa-obj-elf-emit: invalid section ", sec.to_string()));
     }
@@ -579,19 +532,6 @@ fn xa_obj_elf_sort_str_runs(runs: Val) -> Val {
     }
 }
 
-/// Insert string into sorted unique list using xa-str-cmp.
-pub fn xa_obj_elf_insert_sorted(s: Val, xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        xa_rev_prepend(acc, vec![s])
-    } else if (s == head(xs)) {
-        xa_rev_prepend(acc, xs)
-    } else if (xa_str_cmp(s, head(xs)) < 0) {
-        xa_rev_prepend(acc, cons(s, xs))
-    } else {
-        xa_obj_elf_insert_sorted(s, tail(xs), cons(head(xs), acc))
-    }
-}
-
 /// Deduplicate and sort external symbol name strings deterministically in O(N log N) time.
 pub fn xa_obj_elf_sort_unique_strs(xs: Val, acc: Val) -> Val {
     let s = xa_obj_elf_sort_str_runs(xa_obj_elf_singletons(xs, None));
@@ -599,46 +539,6 @@ pub fn xa_obj_elf_sort_unique_strs(xs: Val, acc: Val) -> Val {
         s
     } else {
         xa_obj_elf_merge_strs(s, acc, None)
-    }
-}
-
-/// Build a lookup map of local-defs (name -> sym-rec) and validate section bounds.
-pub fn xa_obj_elf_index_locals(defs: Val, text_sz: Val, data_sz: Val, bss_sz: Val, m: Val) -> Val {
-    if defs.is_none() {
-        m
-    } else {
-        let d = head(defs);
-        let nm = xa_obj_sym_name(d);
-        let sec = xa_obj_sym_sec(d);
-        let off = xa_obj_sym_off(d);
-        let sz = xa_obj_sym_size(d);
-        let lim = xa_obj_elf_sec_size(sec, text_sz, data_sz, bss_sz);
-        if ((off < 0) || (off > lim) || (sz < 0) || ((off + sz) > lim)) {
-            panic!("{}", concat("xa-obj-elf-emit: local symbol out of section bounds: ", nm));
-        } else {
-            xa_obj_elf_index_locals(tail(defs), text_sz, data_sz, bss_sz, map_put(m, nm, d))
-        }
-    }
-}
-
-/// Validate global-defs for duplicates and section bounds, returning a set map of global names.
-pub fn xa_obj_elf_check_globals(defs: Val, text_sz: Val, data_sz: Val, bss_sz: Val, seen: Val) -> Val {
-    if defs.is_none() {
-        seen
-    } else {
-        let d = head(defs);
-        let nm = xa_obj_sym_name(d);
-        let sec = xa_obj_sym_sec(d);
-        let off = xa_obj_sym_off(d);
-        let sz = xa_obj_sym_size(d);
-        let lim = xa_obj_elf_sec_size(sec, text_sz, data_sz, bss_sz);
-        if seen.contains_key(nm) {
-            panic!("{}", concat("xa-obj-elf-emit: duplicate global symbol: ", nm));
-        } else if ((off < 0) || (off > lim) || (sz < 0) || ((off + sz) > lim)) {
-            panic!("{}", concat("xa-obj-elf-emit: global symbol out of section bounds: ", nm));
-        } else {
-            xa_obj_elf_check_globals(tail(defs), text_sz, data_sz, bss_sz, map_put(seen, nm, true))
-        }
     }
 }
 
@@ -676,144 +576,6 @@ pub fn xa_obj_elf_check_exts(exts: Val, gseen: Val) -> Val {
     }
 }
 
-/// Intern a symbol name into the .strtab builder state (off-map . (next-off . rev-bytes)).
-pub fn xa_obj_elf_strtab_add(s: Val, st: Val) -> Val {
-    let om = head(st);
-    let hit = om.get(s);
-    if (!hit.is_none()) {
-        cons(hit, st)
-    } else {
-        let rest = tail(st);
-        let off = head(rest);
-        let rbytes = tail(rest);
-        let nbytes = xa_obj_elf_push_cstr(s, rbytes);
-        let noff = al_wrap((off + al_wrap((s.len() + 1))));
-        cons(off, cons(map_put(om, s, off), cons(noff, nbytes)))
-    }
-}
-
-/// Intern a symbol name into the chunked .strtab state (off-map next-off blk nblk done).
-pub fn xa_obj_elf_strtab_add_blk(s: Val, st: Val) -> Val {
-    let om = nth(0, st);
-    let hit = om.get(s);
-    if (!hit.is_none()) {
-        cons(hit, st)
-    } else {
-        let off = nth(1, st);
-        let blk0 = nth(2, st);
-        let n0 = nth(3, st);
-        let done0 = nth(4, st);
-        let flush = (n0 >= 1024);
-        let blk = (if al_truthy(&(flush)) { None } else { blk0 });
-        let n = (if al_truthy(&(flush)) { 0 } else { n0 });
-        let done = (if al_truthy(&(flush)) { xa_obj_elf_close_blk(blk0, done0) } else { done0 });
-        let blk1 = cons(bytes_byte(0), cons(s, blk));
-        let noff = al_wrap((off + al_wrap((s.len() + 1))));
-        cons(off, vec![map_put(om, s, off), noff, blk1, al_wrap((n + 2)), done])
-    }
-}
-
-/// Finalize a chunked .strtab builder state into one flat byte string.
-pub fn xa_obj_elf_strtab_finish(st: Val) -> Val {
-    xa_obj_elf_join_done(xa_obj_elf_close_blk(nth(2, st), nth(4, st)))
-}
-
-/// Finalize a bounded-block chunk writer state (blk nblk done) into one flat byte string.
-pub fn xa_obj_elf_blk_finish(st: Val) -> Val {
-    xa_obj_elf_join_done(xa_obj_elf_close_blk(nth(0, st), nth(2, st)))
-}
-
-/// Encode one 24-byte Elf64_Sym entry onto reversed byte accumulator.
-pub fn xa_obj_elf_push_sym(st_name: Val, st_info: Val, st_other: Val, st_shndx: Val, st_value: Val, st_size: Val, acc: Val) -> Val {
-    let __th_1 = acc;
-    let __th_2 = xa_obj_elf_push_u32(st_name, __th_1);
-    let __th_3 = cons((st_info & 255), __th_2);
-    let __th_4 = cons((st_other & 255), __th_3);
-    let __th_5 = xa_obj_elf_push_u16(st_shndx, __th_4);
-    let __th_6 = xa_obj_elf_push_u64(st_value, __th_5);
-    xa_obj_elf_push_u64(st_size, __th_6)
-}
-
-/// Append one 24-byte Elf64_Sym entry onto a bounded-block chunk writer state (blk nblk done).
-pub fn xa_obj_elf_symblk_push(st_name: Val, st_info: Val, st_other: Val, st_shndx: Val, st_value: Val, st_size: Val, sym_st: Val) -> Val {
-    let blk0 = nth(0, sym_st);
-    let n0 = nth(1, sym_st);
-    let done0 = nth(2, sym_st);
-    let flush = (n0 >= 512);
-    let blk = (if al_truthy(&(flush)) { None } else { blk0 });
-    let n = (if al_truthy(&(flush)) { 0 } else { n0 });
-    let done = (if al_truthy(&(flush)) { xa_obj_elf_close_blk(blk0, done0) } else { done0 });
-    let w1 = ((st_info & 255) | (al_wrap(((st_other & 255) << 8)) | al_wrap(((st_shndx & 65535) << 16))));
-    let blk1 = cons(
-        xa_obj_elf_u64_str(st_size),
-        cons(
-            xa_obj_elf_u64_str(st_value),
-            cons(bytes_u32(w1), cons(bytes_u32((st_name & 4294967295)), blk))
-        )
-    );
-    vec![blk1, al_wrap((n + 1)), done]
-}
-
-/// Append local or global defined symbols to chunked .symtab and .strtab, returning (sym-st . str-st).
-pub fn xa_obj_elf_emit_def_syms_blk(defs: Val, bind: Val, sym_st: Val, str_st: Val) -> Val {
-    if defs.is_none() {
-        cons(sym_st, str_st)
-    } else {
-        let d = head(defs);
-        let nm = (if (bind == 0) { xa_obj_sym_display_name(d) } else { xa_obj_sym_name(d) });
-        let shndx = xa_obj_elf_sec_shndx(xa_obj_sym_sec(d));
-        let off = xa_obj_sym_off(d);
-        let sz = xa_obj_sym_size(d);
-        let stt = xa_obj_elf_sym_type(xa_obj_sym_kind(d));
-        let info = (al_wrap((bind << 4)) | stt);
-        let sr = xa_obj_elf_strtab_add_blk(nm, str_st);
-        let nsym = xa_obj_elf_symblk_push(head(sr), info, 0, shndx, off, sz, sym_st);
-        xa_obj_elf_emit_def_syms_blk(tail(defs), bind, nsym, tail(sr))
-    }
-}
-
-/// Append undefined external symbols to chunked .symtab and .strtab, recording name -> symtab index.
-pub fn xa_obj_elf_emit_ext_syms_blk(exts: Val, idx: Val, ext_idx_m: Val, sym_st: Val, str_st: Val) -> Val {
-    if exts.is_none() {
-        vec![ext_idx_m, sym_st, str_st]
-    } else {
-        let nm = head(exts);
-        let sr = xa_obj_elf_strtab_add_blk(nm, str_st);
-        let nsym = xa_obj_elf_symblk_push(head(sr), 16, 0, 0, 0, 0, sym_st);
-        xa_obj_elf_emit_ext_syms_blk(tail(exts), al_wrap((idx + 1)), map_put(ext_idx_m, nm, idx), nsym, tail(sr))
-    }
-}
-
-/// Append local or global defined symbols to .symtab and .strtab, returning (rev-sym-bytes . strtab-st).
-pub fn xa_obj_elf_emit_def_syms(defs: Val, bind: Val, sym_acc: Val, str_st: Val) -> Val {
-    if defs.is_none() {
-        cons(sym_acc, str_st)
-    } else {
-        let d = head(defs);
-        let nm = (if (bind == 0) { xa_obj_sym_display_name(d) } else { xa_obj_sym_name(d) });
-        let shndx = xa_obj_elf_sec_shndx(xa_obj_sym_sec(d));
-        let off = xa_obj_sym_off(d);
-        let sz = xa_obj_sym_size(d);
-        let stt = xa_obj_elf_sym_type(xa_obj_sym_kind(d));
-        let info = (al_wrap((bind << 4)) | stt);
-        let sr = xa_obj_elf_strtab_add(nm, str_st);
-        let nsym = xa_obj_elf_push_sym(head(sr), info, 0, shndx, off, sz, sym_acc);
-        xa_obj_elf_emit_def_syms(tail(defs), bind, nsym, tail(sr))
-    }
-}
-
-/// Append undefined external symbols to .symtab and .strtab, recording name -> symtab index.
-pub fn xa_obj_elf_emit_ext_syms(exts: Val, idx: Val, ext_idx_m: Val, sym_acc: Val, str_st: Val) -> Val {
-    if exts.is_none() {
-        vec![ext_idx_m, sym_acc, str_st]
-    } else {
-        let nm = head(exts);
-        let sr = xa_obj_elf_strtab_add(nm, str_st);
-        let nsym = xa_obj_elf_push_sym(head(sr), 16, 0, 0, 0, 0, sym_acc);
-        xa_obj_elf_emit_ext_syms(tail(exts), al_wrap((idx + 1)), map_put(ext_idx_m, nm, idx), nsym, tail(sr))
-    }
-}
-
 /// Encode one 24-byte Elf64_Rela entry onto reversed byte accumulator.
 pub fn xa_obj_elf_push_rela(r_off: Val, sym_idx: Val, r_type: Val, r_addend: Val, acc: Val) -> Val {
     let r_info = ((sym_idx * 4294967296) + r_type);
@@ -821,25 +583,6 @@ pub fn xa_obj_elf_push_rela(r_off: Val, sym_idx: Val, r_type: Val, r_addend: Val
     let __th_2 = xa_obj_elf_push_u64(r_off, __th_1);
     let __th_3 = xa_obj_elf_push_u64(r_info, __th_2);
     xa_obj_elf_push_u64(r_addend, __th_3)
-}
-
-/// Append one 24-byte Elf64_Rela entry onto a bounded-block chunk writer state (blk nblk done).
-pub fn xa_obj_elf_relablk_push(r_off: Val, sym_idx: Val, r_type: Val, r_addend: Val, rela_st: Val) -> Val {
-    let blk0 = nth(0, rela_st);
-    let n0 = nth(1, rela_st);
-    let done0 = nth(2, rela_st);
-    let flush = (n0 >= 512);
-    let blk = (if al_truthy(&(flush)) { None } else { blk0 });
-    let n = (if al_truthy(&(flush)) { 0 } else { n0 });
-    let done = (if al_truthy(&(flush)) { xa_obj_elf_close_blk(blk0, done0) } else { done0 });
-    let blk1 = cons(
-        xa_obj_elf_u64_str(r_addend),
-        cons(
-            bytes_u32((sym_idx & 4294967295)),
-            cons(bytes_u32((r_type & 4294967295)), cons(xa_obj_elf_u64_str(r_off), blk))
-        )
-    );
-    vec![blk1, al_wrap((n + 1)), done]
 }
 
 /// Fail-closed check that addend fits within small PIC signed 32-bit range (±2 GiB).
@@ -922,152 +665,6 @@ pub fn xa_obj_elf_emit_x64_treloc(r: Val, text_sz: Val, local_m: Val, ext_idx_m:
     xa_obj_elf_push_rela(nth(0, d), nth(1, d), nth(2, d), nth(3, d), acc)
 }
 
-/// Validate and resolve one AArch64 .text relocation record into (off sym-idx r-type r-addend).
-pub fn xa_obj_elf_decode_a64_treloc(r: Val, text_sz: Val, local_m: Val, ext_idx_m: Val) -> Val {
-    let off = xa_obj_tr_off(r);
-    let kind = xa_obj_tr_kind(r);
-    let skind = xa_obj_tr_skind(r);
-    let sname = xa_obj_tr_sname(r);
-    let addend = xa_obj_tr_addend(r);
-    if ((off < 0) || ((off + 4) > text_sz) || (!((off & 3) == 0))) {
-        panic!("{}", concat("xa-obj-elf-emit: AArch64 text reloc offset invalid/unaligned: ", off.to_string()));
-    } else if (al_eq(kind, sym("a64-call26")) ||
-        (kind == "a64-call26") ||
-        al_eq(kind, sym("a64-jump26")) ||
-        (kind == "a64-jump26")) {
-        let rtype = (if (al_eq(kind, sym("a64-call26")) || (kind == "a64-call26")) { 283 } else { 282 });
-        if (al_eq(skind, sym("ext")) || (skind == "ext")) {
-            let sidx = xa_obj_elf_resolve_ext(sname, ext_idx_m);
-            xa_obj_elf_chk_pic_addend(addend, sname);
-            vec![off, sidx, rtype, addend]
-        } else {
-            let lr = xa_obj_elf_resolve_local(skind, sname, local_m);
-            let ra = (tail(lr) + addend);
-            xa_obj_elf_chk_pic_addend(ra, sname);
-            vec![off, head(lr), rtype, ra]
-        }
-    } else if (al_eq(kind, sym("a64-adrp")) ||
-        (kind == "a64-adrp") ||
-        al_eq(kind, sym("a64-add-lo12")) ||
-        (kind == "a64-add-lo12") ||
-        al_eq(kind, sym("a64-ldst64-lo12")) ||
-        (kind == "a64-ldst64-lo12") ||
-        al_eq(kind, sym("a64-ldst32-lo12")) ||
-        (kind == "a64-ldst32-lo12") ||
-        al_eq(kind, sym("a64-ldst16-lo12")) ||
-        (kind == "a64-ldst16-lo12") ||
-        al_eq(kind, sym("a64-ldst8-lo12")) ||
-        (kind == "a64-ldst8-lo12")) {
-        let lr = xa_obj_elf_resolve_local(skind, sname, local_m);
-        let sidx = head(lr);
-        let ra = (tail(lr) + addend);
-        let rtype = (if (al_eq(kind, sym("a64-adrp")) || (kind == "a64-adrp")) { 275 } else { (if (al_eq(kind, sym("a64-add-lo12")) || (kind == "a64-add-lo12")) { 277 } else { (if (al_eq(kind, sym("a64-ldst64-lo12")) || (kind == "a64-ldst64-lo12")) { if (!((ra & 7) == 0)) {
-            panic!("{}", concat("xa-obj-elf-emit: misaligned 8B target for a64-ldst64-lo12: ", sname))
-        } else {
-            286
-        } } else { (if (al_eq(kind, sym("a64-ldst32-lo12")) || (kind == "a64-ldst32-lo12")) { if (!((ra & 3) == 0)) {
-            panic!("{}", concat("xa-obj-elf-emit: misaligned 4B target for a64-ldst32-lo12: ", sname))
-        } else {
-            285
-        } } else { (if (al_eq(kind, sym("a64-ldst16-lo12")) || (kind == "a64-ldst16-lo12")) { if (!((ra & 1) == 0)) {
-            panic!("{}", concat("xa-obj-elf-emit: misaligned 2B target for a64-ldst16-lo12: ", sname))
-        } else {
-            284
-        } } else { 278 }) }) }) }) });
-        xa_obj_elf_chk_pic_addend(ra, sname);
-        vec![off, sidx, rtype, ra]
-    } else {
-        panic!("{}", concat("xa-obj-elf-emit: unsupported AArch64 text reloc kind: ", kind.to_string()));
-    }
-}
-
-/// Encode one AArch64 .text relocation record onto reversed .rela.text byte accumulator.
-pub fn xa_obj_elf_emit_a64_treloc(r: Val, text_sz: Val, local_m: Val, ext_idx_m: Val, acc: Val) -> Val {
-    let d = xa_obj_elf_decode_a64_treloc(r, text_sz, local_m, ext_idx_m);
-    xa_obj_elf_push_rela(nth(0, d), nth(1, d), nth(2, d), nth(3, d), acc)
-}
-
-/// Encode all .text relocations into reversed .rela.text byte list.
-pub fn xa_obj_elf_emit_trelocs(trelocs: Val, is_x64: Val, text_sz: Val, local_m: Val, ext_idx_m: Val, acc: Val) -> Val {
-    if trelocs.is_none() {
-        acc
-    } else {
-        let nacc = if al_truthy(&(is_x64)) {
-            xa_obj_elf_emit_x64_treloc(head(trelocs), text_sz, local_m, ext_idx_m, acc)
-        } else {
-            xa_obj_elf_emit_a64_treloc(head(trelocs), text_sz, local_m, ext_idx_m, acc)
-        };
-        xa_obj_elf_emit_trelocs(tail(trelocs), is_x64, text_sz, local_m, ext_idx_m, nacc)
-    }
-}
-
-/// Stream all .text relocations into a flat .rela.text byte string in bounded 512-entry blocks.
-pub fn xa_obj_elf_emit_trelocs_str(trelocs: Val, is_x64: Val, text_sz: Val, local_m: Val, ext_idx_m: Val, rela_st: Val) -> Val {
-    if trelocs.is_none() {
-        xa_obj_elf_blk_finish(rela_st)
-    } else {
-        let d = if al_truthy(&(is_x64)) {
-            xa_obj_elf_decode_x64_treloc(head(trelocs), text_sz, local_m, ext_idx_m)
-        } else {
-            xa_obj_elf_decode_a64_treloc(head(trelocs), text_sz, local_m, ext_idx_m)
-        };
-        let nst = xa_obj_elf_relablk_push(nth(0, d), nth(1, d), nth(2, d), nth(3, d), rela_st);
-        xa_obj_elf_emit_trelocs_str(tail(trelocs), is_x64, text_sz, local_m, ext_idx_m, nst)
-    }
-}
-
-/// Encode all .data 64-bit pointer relocations into reversed .rela.data byte list.
-pub fn xa_obj_elf_emit_drelocs(drelocs: Val, rtype: Val, data_sz: Val, local_m: Val, ext_idx_m: Val, acc: Val) -> Val {
-    if drelocs.is_none() {
-        acc
-    } else {
-        let r = head(drelocs);
-        let off = xa_obj_dr_off(r);
-        let skind = xa_obj_dr_skind(r);
-        let sname = xa_obj_dr_sname(r);
-        let addend = xa_obj_dr_addend(r);
-        if ((off < 0) || ((off + 8) > data_sz)) {
-            panic!("{}", concat("xa-obj-elf-emit: data reloc offset out of bounds: ", off.to_string()));
-        } else {
-            let nacc = if (al_eq(skind, sym("ext")) || (skind == "ext")) {
-                xa_obj_elf_push_rela(off, xa_obj_elf_resolve_ext(sname, ext_idx_m), rtype, addend, acc)
-            } else {
-                {
-                    let lr = xa_obj_elf_resolve_local(skind, sname, local_m);
-                    xa_obj_elf_push_rela(off, head(lr), rtype, (tail(lr) + addend), acc)
-                }
-            };
-            xa_obj_elf_emit_drelocs(tail(drelocs), rtype, data_sz, local_m, ext_idx_m, nacc)
-        }
-    }
-}
-
-/// Stream all .data 64-bit pointer relocations into a flat .rela.data byte string in bounded 512-entry blocks.
-pub fn xa_obj_elf_emit_drelocs_str(drelocs: Val, rtype: Val, data_sz: Val, local_m: Val, ext_idx_m: Val, rela_st: Val) -> Val {
-    if drelocs.is_none() {
-        xa_obj_elf_blk_finish(rela_st)
-    } else {
-        let r = head(drelocs);
-        let off = xa_obj_dr_off(r);
-        let skind = xa_obj_dr_skind(r);
-        let sname = xa_obj_dr_sname(r);
-        let addend = xa_obj_dr_addend(r);
-        if ((off < 0) || ((off + 8) > data_sz)) {
-            panic!("{}", concat("xa-obj-elf-emit: data reloc offset out of bounds: ", off.to_string()));
-        } else {
-            let nst = if (al_eq(skind, sym("ext")) || (skind == "ext")) {
-                xa_obj_elf_relablk_push(off, xa_obj_elf_resolve_ext(sname, ext_idx_m), rtype, addend, rela_st)
-            } else {
-                {
-                    let lr = xa_obj_elf_resolve_local(skind, sname, local_m);
-                    xa_obj_elf_relablk_push(off, head(lr), rtype, (tail(lr) + addend), rela_st)
-                }
-            };
-            xa_obj_elf_emit_drelocs_str(tail(drelocs), rtype, data_sz, local_m, ext_idx_m, nst)
-        }
-    }
-}
-
 /// Encode the 64-byte Elf64_Ehdr for ET_REL onto reversed byte accumulator.
 pub fn xa_obj_elf_push_ehdr(e_machine: Val, shoff: Val, shnum: Val, shstrndx: Val, acc: Val) -> Val {
     let __th_1 = acc;
@@ -1124,45 +721,6 @@ pub fn xa_obj_elf_private_lbl_p(nm: Val) -> Val {
             )
         )
     )
-}
-
-/// Filter out local-defs whose internal names are already exported in global-defs, plus private .L* labels,
-/// so .symtab has no duplicate LOCAL+GLOBAL entries or trampoline label bloat.
-pub fn xa_obj_elf_filter_locals(defs: Val, gseen: Val, acc: Val) -> Val {
-    if defs.is_none() {
-        reverse(acc)
-    } else {
-        let d = head(defs);
-        let nm = xa_obj_sym_name(d);
-        xa_obj_elf_filter_locals(tail(defs), gseen, if (gseen.contains_key(nm) || al_truthy(&(xa_obj_elf_private_lbl_p(nm)))) {
-            acc
-        } else {
-            cons(d, acc)
-        })
-    }
-}
-
-/// True for a `func` symbol in .text that names a code entry (not a `.L*` block or private label).
-pub fn xa_obj_elf_entry_func_p(d: Val) -> Val {
-    let nm = xa_obj_sym_name(d);
-    (
-        (xa_obj_elf_sym_type(xa_obj_sym_kind(d)) == 2) &&
-        (
-            (xa_obj_elf_sec_shndx(xa_obj_sym_sec(d)) == 1) &&
-            (stringp(nm) && (!((nm.len() >= 1) && (al_at(nm, 0) == 46))))
-        )
-    )
-}
-
-/// Offsets of the code-entry `func` symbols of `defs`, prepended to `acc`.
-pub fn xa_obj_elf_func_offs(defs: Val, acc: Val) -> Val {
-    if defs.is_none() {
-        acc
-    } else if al_truthy(&(xa_obj_elf_entry_func_p(head(defs)))) {
-        xa_obj_elf_func_offs(tail(defs), cons(xa_obj_sym_off(head(defs)), acc))
-    } else {
-        xa_obj_elf_func_offs(tail(defs), acc)
-    }
 }
 
 /// Merge two ascending integer lists, dropping duplicates.
@@ -1225,44 +783,6 @@ pub fn xa_obj_elf_next_map(starts: Val, end: Val, m: Val) -> Val {
     } else {
         xa_obj_elf_next_map(tail(starts), end, map_put(m, head(starts), head(tail(starts))))
     }
-}
-
-/// `defs` with every zero-size code-entry `func` symbol sized up to the next code entry (or the end of .text), the
-/// extent its DWARF `DW_AT_high_pc` covers; when `explicit-m` names a symbol, its exact non-padded size wins.
-pub fn xa_obj_elf_size_funcs_ex(defs: Val, nxt: Val, explicit_m: Val, acc: Val) -> Val {
-    if defs.is_none() {
-        reverse(acc)
-    } else {
-        let d = head(defs);
-        let nm = xa_obj_sym_name(d);
-        let ex = if ((!explicit_m.is_none()) && explicit_m.contains_key(nm)) {
-            explicit_m.get(nm)
-        } else {
-            None
-        };
-        let nx = if (ex.is_none() && (xa_obj_sym_size(d) == 0) && al_truthy(&(xa_obj_elf_entry_func_p(d)))) {
-            nxt.get(xa_obj_sym_off(d))
-        } else {
-            None
-        };
-        let nsz = (if numberp(ex) { ex } else { (if (numberp(nx) && (nx > xa_obj_sym_off(d))) { (nx - xa_obj_sym_off(d)) } else { None }) });
-        xa_obj_elf_size_funcs_ex(tail(defs), nxt, explicit_m, cons(
-            if numberp(nsz) {
-                xa_append_fast(
-                    vec![nth(0, d), nth(1, d), nth(2, d), nsz, nth(4, d)],
-                    tail(tail(tail(tail(tail(d)))))
-                )
-            } else {
-                d
-            },
-            acc
-        ))
-    }
-}
-
-/// Backwards-compatible wrapper sizing zero-size code-entry `func` symbols without an explicit size override map.
-pub fn xa_obj_elf_size_funcs(defs: Val, nxt: Val, acc: Val) -> Val {
-    xa_obj_elf_size_funcs_ex(defs, nxt, None, acc)
 }
 
 /// True when a symbol/reloc section tag denotes `.bss`.

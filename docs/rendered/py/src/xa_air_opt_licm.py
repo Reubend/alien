@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 218 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 213 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -561,9 +561,6 @@ def xa_air_opt_licm_inv_params(params, k: int, latch_args, pre_args, entry_p, pr
 # Loop context with optional immutable-string in-bounds context `cstr-cx` (`(cons ib-m slen-m)`).
 def xa_air_opt_licm_mk_cx_ex(body, ovr, ps, valtbl, blocks, sp, mem, jump_p, merged, blkidx, call, hot_call, cstr_cx):
     return [body, ovr, ps, valtbl, blocks, sp, mem, jump_p, merged, blkidx, call, hot_call, cstr_cx]
-
-def xa_air_opt_licm_mk_cx(body, ovr, ps, valtbl, blocks, sp, mem, jump_p, merged, blkidx, call, hot_call):
-    return [body, ovr, ps, valtbl, blocks, sp, mem, jump_p, merged, blkidx, call, hot_call, None]
 
 # Name `vn` resolved through the merged-duplicate map (at most 64 hops, as xa-air-opt-subst-resolve).
 def xa_air_opt_licm_resolve(vn, merged, k: int):
@@ -1362,22 +1359,6 @@ def xa_air_opt_licm_iota(i: int, n: int, acc):
         return reverse(acc)
     else:
         return xa_air_opt_licm_iota(al_wrap((i + 1)), n, cons(i, acc))
-
-# Applies xa-air-opt-licm-fn to every function of an AIR-L module record (verification is the caller's job).
-def xa_air_opt_licm_mod(lmod):
-    return xa_air_mk_mod(
-        xa_air_mod_name(lmod),
-        xa_air_mod_data(lmod),
-        xa_air_opt_licm_fns(xa_air_mod_funcs(lmod), None),
-        xa_air_mod_attrs(lmod)
-    )
-
-# Tail-recursive function-list loop backing xa-air-opt-licm-mod.
-def xa_air_opt_licm_fns(fns, acc):
-    if (fns is None):
-        return reverse(acc)
-    else:
-        return xa_air_opt_licm_fns(tail(fns), cons(xa_air_opt_licm_fn(head(fns)), acc))
 
 # Merge key of a hoisted instruction: opcode, preheader operands (GVN fragments, xa-air-opt-gvn-arith-key), result
 # type, facts and attributes; nil (never merged) when an operand is neither a variable nor a plain immediate.
@@ -2534,22 +2515,6 @@ def xa_air_opt_licm_sink_fn(fn):
         return fn
     else:
         return xa_air_opt_licm_sink_run(fn, blocks, nb, reverse(nth(0, st)), nth(2, st))
-
-# Self-test assertion: nil on pass, the check name on failure.
-def xa_air_opt_licm_st_check(ok, name):
-    if al_truthy(ok):
-        return None
-    else:
-        return name
-
-# Failing check names of a self-test result list, in order.
-def xa_air_opt_licm_st_fails(xs, acc):
-    if (xs is None):
-        return reverse(acc)
-    elif (head(xs) is None):
-        return xa_air_opt_licm_st_fails(tail(xs), acc)
-    else:
-        return xa_air_opt_licm_st_fails(tail(xs), cons(head(xs), acc))
 
 # Function record named `fname` in a module's function list, or nil.
 def xa_air_opt_licm_st_find_fn_loop(fns, fname):

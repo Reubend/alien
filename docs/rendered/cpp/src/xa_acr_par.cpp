@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 22 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 21 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -8,7 +8,6 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <unordered_map>
@@ -186,7 +185,6 @@ template <typename T> inline bool al_is_null(const T& x) {
   else if constexpr (std::is_pointer_v<std::remove_cv_t<std::remove_reference_t<T>>>) return x == nullptr;
   else { (void)x; return false; }
 }
-template <typename T> inline bool al_truthy(const T& x) { return !al_is_null(x); }
 template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
   using DT = std::decay_t<T>;
   if constexpr (requires { t.begin(); t.end(); t.size(); typename DT::value_type; requires !std::is_same_v<DT, std::string>; }) {
@@ -214,50 +212,6 @@ template <typename C> inline auto al_tail(const C& xs) {
     auto it = xs.begin(); ++it;
     return D(it, xs.end());
   } else { (void)xs; return AlVal{}; }
-}
-template <typename T> inline int64_t al_int(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) return static_cast<int64_t>(x);
-  else if constexpr (std::is_floating_point_v<D>) return static_cast<int64_t>(x);
-  else if constexpr (std::is_same_v<D, std::string>) return x.empty() ? int64_t{0} : static_cast<int64_t>(std::stoll(x));
-  else if constexpr (std::is_same_v<D, AlVal>) return x.is_str() ? (x.sv.empty() ? int64_t{0} : static_cast<int64_t>(std::stoll(x.sv))) : static_cast<int64_t>(x);
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_int(*x) : 0;
-  else { (void)x; return 0; }
-}
-template <typename T> inline std::string al_str(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_same_v<D, std::string>) return x;
-  else if constexpr (std::is_array_v<std::remove_reference_t<T>> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_reference_t<T>>>, char>) return std::string(x);
-  else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return x ? std::string(x) : std::string{};
-  else if constexpr (std::is_same_v<D, std::string_view>) return std::string(x);
-  else if constexpr (std::is_same_v<D, bool>) return x ? "t" : "nil";
-  else if constexpr (std::is_integral_v<D>) return std::to_string(static_cast<int64_t>(x));
-  else if constexpr (std::is_floating_point_v<D>) return std::to_string(static_cast<double>(x));
-  else if constexpr (requires { x.name; requires std::is_same_v<std::decay_t<decltype(x.name)>, std::string>; }) return x.name;
-  else if constexpr (std::is_same_v<D, AlVal>) return x.is_int() ? std::to_string(x.iv) : (x.is_f64() ? std::to_string(x.fv) : (x.kind == AlVal::Kind::Bool ? std::string("t") : (x.is_null() ? std::string("nil") : x.sv)));
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_str(*x) : std::string("nil");
-  else { (void)x; return {}; }
-}
-template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
-  using D = std::decay_t<C>;
-  const int64_t raw = al_int(idx);
-  if constexpr (std::is_same_v<D, std::string> || std::is_same_v<D, std::string_view>) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t k = raw < 0 ? raw + n : raw;
-    if (k < 0 || k >= n) throw std::out_of_range("al_at");
-    return static_cast<int64_t>(static_cast<unsigned char>(c[static_cast<std::size_t>(k)]));
-  } else if constexpr (requires { c.size(); c[std::size_t{0}]; typename D::value_type; }) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t k = raw < 0 ? raw + n : raw;
-    if (k < 0 || k >= n) throw std::out_of_range("al_at");
-    return c[static_cast<std::size_t>(k)];
-  } else { (void)c; (void)raw; return AlVal{}; }
-}
-template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
-template <typename... Args> inline std::string al_cat(const Args&... args) {
-  std::string out;
-  (out.append(al_str(args)), ...);
-  return out;
 }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
@@ -4847,48 +4801,5 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_list("rt_acr_par_run", "rt_acr_clo_par_run", int64_t{1}),
     _x_th_6
   );
-}
-
-/// Verify combined ACR runtime + structured parallelism manifest validation and AIR verification.
-[[nodiscard]] AlVal xa_acr_selftest_par() {
-  const auto man = xa_acr_mk_manifest(
-    "xa_acr_runtime_par",
-    xa_append_fast(xa_acr_rt_forms(), xa_acr_par_forms()),
-    xa_append_fast(xa_acr_rt_expected_sigs(), xa_acr_par_expected_sigs()),
-    nullptr,
-    xa_acr_rt_asm_ir(),
-    xa_acr_rt_asm_roots(),
-    xa_append_fast(xa_acr_rt_data_ir(), xa_acr_par_data_ir()),
-    xa_append_fast(xa_acr_rt_data_labels(), xa_acr_par_data_labels()),
-    xa_append_fast(xa_acr_rt_reloc_targets(), xa_acr_par_reloc_targets())
-  );
-  const auto vr = xa_acr_validate_manifest(man);
-  if (!al_truthy(xa_acr_ok_p(vr))) {
-    throw std::runtime_error(al_str(al_cat("acr-par-selftest: manifest validation failed: ", al_tail(vr))));
-  } else {
-    const auto vv = al_tail(vr);
-    const auto opt_data = al_nth(int64_t{0}, vv);
-    const auto opt_rforms = al_nth(int64_t{1}, vv);
-    const auto opt_sigs = al_nth(int64_t{2}, vv);
-    const auto stock_raw = xa_air_rt_full_raw_and_lbl_map();
-    const auto merged_sigs = [&]() -> AlVal {
-      [[maybe_unused]] const auto _x_th_1 = xa_acr_merge_map(opt_sigs, al_nth(int64_t{2}, stock_raw));
-      [[maybe_unused]] const auto _x_th_2 = xa_sb_put("rt_acr_reactor_ensure", nullptr, _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = xa_sb_put("rt_acr_node_send_remote", al_list("val"), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = xa_sb_put("rt_acr_node_send_mon_req", al_list("i64"), _x_th_3);
-      [[maybe_unused]] const auto _x_th_5 = xa_sb_put("rt_acr_node_send_down_async", nullptr, _x_th_4);
-      return xa_sb_put("rt_acr_node_send_demon_async", nullptr, _x_th_5);
-    }();
-    const auto opt_fns0 = xa_air_rt_lower_routines(opt_rforms, "x86-64", merged_sigs);
-    const auto opt_fns = xa_air_l_fix_effects_opts(opt_fns0, true);
-    [[maybe_unused]] const auto _asm_ok = xa_acr_check_asm_calls(opt_fns, xa_acr_man_asm_roots(man));
-    const auto opt_lmod = xa_air_mk_mod(xa_acr_man_name(man), opt_data, opt_fns, al_list("privileged"));
-    const auto ver = xa_air_verify_mod_opts(opt_lmod, true);
-    if (al_is_null(al_nth(int64_t{0}, ver))) {
-      throw std::runtime_error(al_str(al_cat("acr-par-selftest: AIR verify failed: ", xa_be_x64_join_errs(al_nth(int64_t{1}, ver)))));
-    } else {
-      return al_cat("acr-par-selftest ok (", al_str(xa_list_len(opt_fns)), " routines, ", al_str(xa_list_len(xa_acr_par_data_labels())), " par data labels, AIR verified)");
-    }
-  }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 package alien
 
@@ -7299,11 +7299,6 @@ func xaAirOptR4PostModData(fns any, modData any) any {
 		xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns))),
 		modData,
 	)
-}
-
-// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-func xaAirOptR4PostMod(fns any) any {
-	return xaAirOptR4PostModData(fns, nil)
 }
 
 // local

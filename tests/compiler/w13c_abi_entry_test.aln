@@ -26,6 +26,7 @@
 
 (import str :as s)
 (import sh :as sh)
+(import testkit :as tk)
 
 ;; Returns a non-empty environment variable value or the fallback.
 (def- env-or ((name str) (fallback str)) -> str !exec
@@ -287,13 +288,22 @@
 (def- tile-script ((comp str)) -> str
   (string-join (tile-ops 0 comp nil) ""))
 
+;; Single-quote s for POSIX sh (`'` -> `'\''`).
+(def- sh-single-quote ((s str)) -> str
+  (cat "'" (cat (s/replace-all s "'" "'\\''") "'")))
+
 ;; Script lines of opcodes `op..214`.
 (def- tile-ops ((op i64) (comp str) (acc list)) -> list
+  (let ((qcomp (sh-single-quote comp)))
+    (tile-ops-loop op qcomp acc)))
+
+;; Tail-recursive body of `tile-ops` with pre-quoted compiler path `qcomp`.
+(def- tile-ops-loop ((op i64) (qcomp str) (acc list)) -> list
   (cond
     ((fx> op 214) (reverse acc))
-    ((or (and (fx>= op 46) (fx<= op 50)) (fx= op 182)) (tile-ops (fx+ op 1) comp acc))
-    (t (tile-ops (fx+ op 1) comp (cons (cat "n=0\nfor a in" (cat (tile-args op (tile-shapes) "") (cat "; do [ $n -ge 6 ] && break; if o=$("
-              (cat comp " --call xa-ir-enc-tile-hex --args \"$a\" 2>/dev/null); then echo \"$o\"; n=$((n+1)); fi; done\n")))) acc)))))
+    ((or (and (fx>= op 46) (fx<= op 50)) (fx= op 182)) (tile-ops-loop (fx+ op 1) qcomp acc))
+    (t (tile-ops-loop (fx+ op 1) qcomp (cons (cat "n=0\nfor a in" (cat (tile-args op (tile-shapes) "") (cat "; do [ $n -ge 6 ] && break; if o=$("
+              (cat qcomp " --call xa-ir-enc-tile-hex --args \"$a\" 2>/dev/null); then echo \"$o\"; n=$((n+1)); fi; done\n")))) acc)))))
 
 ;; Single-quoted `--args` words of opcode `op` with each shape of `ss`.
 (def- tile-args ((op i64) (ss list) (acc str)) -> str
@@ -303,12 +313,16 @@
 
 ;; Tile cases: every encodable shape of every opcode, and `k` one-byte `ret`s followed by `align16` (k = 0..15).
 (def- tile-data ((comp str) (work str)) -> list (!io !fs !exec)
-  (let* ((sp (join-path work "tile.sh"))
-         (_w (write-file sp (tile-script comp)))
+  (let* ((st-comp (tk/resolve-selftest-compiler))
+         (sp (join-path work "tile.sh"))
+         (_w (write-file sp (tile-script st-comp)))
          (r (sh/exec-cmd (list "timeout" "1800" "sh" sp) ""))
          (cs (tile-lines (s/split-lines (at r 1)) nil)))
-    (print (cat "[INFO] encoder tiling: " (cat (str (len cs)) " encoded opcode shapes")))
-    (tile-pads comp 0 cs)))
+    (if (fx= (len cs) 0)
+      (error (cat "w13c_abi_entry_test: encoder tiling produced 0 encoded opcode shapes (comp=" st-comp ")"))
+      (progn
+        (print (cat "[INFO] encoder tiling: " (cat (str (len cs)) " encoded opcode shapes")))
+        (tile-pads st-comp 0 cs)))))
 
 ;; Parsed hex lists of the script output lines `ls`.
 (def- tile-lines ((ls list) (acc list)) -> list
@@ -318,7 +332,7 @@
       (tile-lines (cdr ls) (if (and (eq (at r 0) 'ok) (pairp (at r 1)) (pairp (car (at r 1)))) (cons (car (at r 1)) acc) acc)))))
 
 ;; `cs` plus the `align16` padding cases after `k..15` one-byte instructions.
-(def- tile-pads ((comp str) (k i64) (cs list)) -> list (!exec)
+(def- tile-pads ((comp str) (k i64) (cs list)) -> list (!io !fs-ro !exec)
   (if (fx> k 15)
     cs
     (let ((r (sh/exec-cmd (list comp "--call" "xa-ir-enc-tile-hex" "--args" (format-sexp (list (rets k (list (list 51))) nil))) "")))
@@ -329,8 +343,8 @@
   (if (fx<= k 0) acc (rets (fx- k 1) (cons (list 21) acc))))
 
 ;; `(label text want)` interface vetting cases around one record the compiler builds.
-(def- iface-data ((comp str)) -> list (!exec)
-  (let* ((r (sh/exec-cmd (list comp "--call" "xa-xif-abi-entry-mk" "--args"
+(def- iface-data ((comp str)) -> list (!io !fs-ro !exec)
+  (let* ((r (sh/exec-cmd (list (tk/resolve-selftest-compiler) "--call" "xa-xif-abi-entry-mk" "--args"
                            "(\"rows\" \"m1\" \"unchecked\" (val val) (val) ((0 (len-lin 1 (1 1)))) \"x86_64-linux\" \"o2\" \"00000000000000000000000000000000000000000000000000000000000000ab\")") ""))
          (rec (s/trim (at r 1)))
          (up (s/replace-all rec "(abi-entry " "(ABI-ENTRY "))
@@ -372,7 +386,7 @@
          (comp (env-or "COMPILER" "build/alien-compiler"))
          (link (env-or "LINK" "build/alien-link"))
          (_m (sh/mkdir-p work))
-         (r1 (sh/exec-cmd (list "timeout" "300" comp "--call" "xa-xif-abi-entry-selftest") ""))
+         (r1 (sh/exec-cmd (list "timeout" "300" (tk/resolve-selftest-compiler) "--call" "xa-xif-abi-entry-selftest") ""))
          (f1 (report (and (fx= (at r1 0) 0) (equal (s/trim (at r1 1)) "nil")) "XIF1 abi-entry records and SHA-256"
                (cat (at r1 1) (at r1 2))))
          (f2 (check-linker alien link comp work))

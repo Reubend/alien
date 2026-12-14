@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 280 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 277 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -224,16 +224,6 @@ template <typename A, typename B> inline auto al_div(const A& a, const B& b) {
     if (x == (-9223372036854775807LL - 1) && y == -1) return static_cast<int64_t>(-9223372036854775807LL - 1);
     const int64_t q = x / y, r = x % y;
     return (r != 0 && ((x < 0) != (y < 0))) ? (q - 1) : q;
-  } else { (void)a; (void)b; return AlVal{}; }
-}
-template <typename A, typename B> inline auto al_mod(const A& a, const B& b) {
-  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
-  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
-    const int64_t x = static_cast<int64_t>(a), y = static_cast<int64_t>(b);
-    if (y == 0) throw std::runtime_error("modulo by zero");
-    if (x == (-9223372036854775807LL - 1) && y == -1) return int64_t{0};
-    const int64_t m = x % y;
-    return (m != 0 && ((m < 0) != (y < 0))) ? (m + y) : m;
   } else { (void)a; (void)b; return AlVal{}; }
 }
 template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
@@ -1371,11 +1361,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 /// Parsed field list `((key req canonT) ...)` of a record code (already sorted canonically).
 [[nodiscard]] AlVal xa_rec_code_fields(auto c) {
   return xa_rec_p_fields(xa_rec_code_parse(c));
-}
-
-/// Open flag of a record code.
-[[nodiscard]] AlVal xa_rec_code_open_p(auto c) {
-  return xa_rec_p_open(xa_rec_code_parse(c));
 }
 
 /// Runtime guard AST of record code `c` over variable `v` (Section 4.6): `mapp`, each required key present with
@@ -6697,10 +6682,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-[[nodiscard]] AlVal xa_air_ptw_post_fns(auto fns, auto acc) {
-  return xa_air_ptw_post_fns_ro(fns, nullptr, acc);
-}
-
 /// Exact floor arithmetic right shift of signed 64-bit `w` by `k` in `0..63` (safe for negative BigInts).
 [[nodiscard]] AlVal xa_air_dp_sar_exact(auto w, int64_t k) {
   if (k == int64_t{0}) {
@@ -7058,59 +7039,6 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           xa_append_fast(pfx, xa_append_fast(ret_seq, xa_append_fast(slow_hdr, tail1)))
         );
         return al_cons(ir1, cmod2);
-      }
-    }
-  }
-}
-
-/// Match `(l.add (l.shl x 3) 8*k)` where `x` is a narrow `l.sext`/`l.zext` to `i64` (source width <= 32, so |x| <= 2^32)
-/// and |8*k| <= 2^40, so `(x << 3) + 8*k` cannot wrap signed 64-bit and `(l.sar ... 3)` folds cleanly to `(l.add x k)`.
-[[nodiscard]] AlVal xa_air_opt_l_match_sar3_add(auto a0, auto def_m, auto valtbl, auto blocks) {
-  if (!(al_eq(xa_air_v_op_tag(a0), al_sym("var")))) {
-    return nullptr;
-  } else {
-    const auto da = al_get(def_m, xa_air_v_op_arg1(a0));
-    if (!(al_is_pair(da) &&
-      al_eq(al_head(da), al_sym("add-imm")) &&
-      al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, da)), al_sym("var")))) {
-      return nullptr;
-    } else {
-      const auto k8 = al_nth(int64_t{2}, da);
-      const auto ds = al_get(def_m, xa_air_v_op_arg1(al_nth(int64_t{1}, da)));
-      if (al_is_int(k8) &&
-        (!al_is_f64(k8)) &&
-        (al_mod(k8, int64_t{8}) == int64_t{0}) &&
-        (k8 >= int64_t{-1099511627776LL}) &&
-        (k8 <= int64_t{1099511627775LL}) &&
-        al_is_pair(ds) &&
-        al_eq(al_head(ds), al_sym("shl")) &&
-        (al_nth(int64_t{2}, ds) == int64_t{3}) &&
-        al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, ds)), al_sym("var"))) {
-        const auto xnm = xa_air_v_op_arg1(al_nth(int64_t{1}, ds));
-        const auto ent = al_get(valtbl, xnm);
-        const auto dty = al_if((al_is_pair(ent) && (!(al_is_null(al_nth(int64_t{1}, ent))))), [&]() { return al_str(al_nth(int64_t{1}, ent)); }, [&]() { return ""; });
-        const auto dop = al_if((al_is_pair(ent) && (!(al_is_null(al_nth(int64_t{5}, ent))))), [&]() { return al_str(al_nth(int64_t{5}, ent)); }, [&]() { return ""; });
-        const auto site = al_if((al_equal(dty, "i64") && (al_equal(dop, "l.sext") || al_equal(dop, "l.zext"))), [&]() { return xa_air_opt_licm_site(xnm, valtbl, blocks); }, [&]() { return nullptr; });
-        const auto sargs = al_if(((!al_is_null(site)) && (!(al_is_null(al_nth(int64_t{1}, site))))), [&]() { return xa_air_inst_args(al_nth(int64_t{1}, site)); }, [&]() { return nullptr; });
-        const auto src_op = [&]() -> AlVal {
-          if (al_is_pair(sargs) &&
-            al_eq(xa_air_v_op_tag(al_head(sargs)), al_sym("imm-type")) &&
-            al_is_pair(al_tail(sargs))) {
-            return al_nth(int64_t{1}, sargs);
-          } else if (al_is_pair(sargs)) {
-            return al_head(sargs);
-          } else {
-            return nullptr;
-          }
-        }();
-        const auto sw = al_if(al_is_null(src_op), [&]() { return int64_t{0}; }, [&]() { return xa_air_opt_kb_width(xa_air_v_op_type(src_op, valtbl)); });
-        if ((sw > int64_t{0}) && (sw <= int64_t{32})) {
-          return al_cons(al_nth(int64_t{1}, ds), al_div(k8, int64_t{8}));
-        } else {
-          return nullptr;
-        }
-      } else {
-        return nullptr;
       }
     }
   }

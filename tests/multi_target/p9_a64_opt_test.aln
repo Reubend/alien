@@ -7,6 +7,7 @@
 ;;; -O1/-O2/GC64K/x86-64/alien-eval, disassembly checks, and ELF + Mach-O + Android object validity.
 
 (import str :as s)
+(import testkit :as tk)
 
 ;; Record a pass/fail/skip check result into state tuple (pass fail skip).
 (def- p9-record ((st any) (tag str) (label str)) -> any !io
@@ -147,7 +148,7 @@
   (let* ((air-file (cat tmp "/fcmp.aln"))
          (elf (cat tmp "/fcmp.elf"))
          (_w (write-file air-file (p9-fcmp-air)))
-         (r (sys-exec (list "build/alien-compiler" "--call" "xa-be-a64-emit-air-raw-elf"
+         (r (sys-exec (list (tk/resolve-selftest-compiler) "--call" "xa-be-a64-emit-air-raw-elf"
                             "--aln-file-arg" air-file "--out-elf" elf) ""))
          (s0 (p9-check st "compile 14-predicate x 81-pair l.fcmp probe to AArch64 ELF" (fx= (nth 0 r) 0) (nth 2 r))))
     (if (not (fx= (nth 0 r) 0))

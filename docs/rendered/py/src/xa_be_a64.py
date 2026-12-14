@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 133 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 130 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -100,15 +100,6 @@ def xa_be_a64_max2(a: int, b: int) -> int:
         return a
     else:
         return b
-
-# Fast O(1) AIR opcode symbol extractor avoiding string allocation when already a symbol.
-def xa_be_a64_op_sym(op):
-    if symbolp(op):
-        return op
-    elif stringp(op):
-        return string_to_symbol(op)
-    else:
-        return string_to_symbol(str(op))
 
 # Fast AIR opcode string extractor using zero-alloc `symbol-to-string` when already a symbol.
 def xa_be_a64_op_str(op):
@@ -278,14 +269,6 @@ def xa_be_a64_clo_lbl(fname, fn_lbl_map):
                 return nth(2, bi)
             else:
                 return ("xclo_" + fname)
-
-# Look up a compiled function's declared fixed arity in the label map, or -1.
-def xa_be_a64_fn_arity(fname, fn_lbl_map):
-    h = (None if (fn_lbl_map is None) else fn_lbl_map.get(fname))
-    if (h is None):
-        return -1
-    else:
-        return nth(2, h)
 
 # Tail-recursively copy elements of a vector into a list.
 def xa_be_a64_vec_to_list_loop[A](v: list[A], i: int, n: int, acc: list[A]) -> list[A]:
@@ -2022,28 +2005,6 @@ def xa_be_a64_align_pad(pos, align):
         return 0
     else:
         return al_wrap((align - rem))
-
-# Test whether an assembler form is a data/directive item rather than an executable instruction.
-def xa_be_a64_data_form_p(op):
-    return (
-        al_eq(op, sym("lbl")) or
-        (
-            al_eq(op, sym("align8")) or
-            (
-                al_eq(op, sym("align16")) or
-                (
-                    al_eq(op, sym("align32")) or
-                    (
-                        al_eq(op, sym("u64")) or
-                        (
-                            al_eq(op, sym("u64-lbl")) or
-                            (al_eq(op, sym("addr")) or (al_eq(op, sym("bytes")) or al_eq(op, sym("zeros"))))
-                        )
-                    )
-                )
-            )
-        )
-    )
 
 # Push `n` AArch64 `nop` (`0xd503201f`) 4-byte chunks onto `acc` (in reverse order).
 # local

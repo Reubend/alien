@@ -575,8 +575,6 @@
       (xa-air-r3-ptw-twins-loop (cdr fns) wm (if ok (put acc nm t) acc)))))
 (def xa-air-r3-ptw-twins-map (fns)
   (xa-air-r3-ptw-twins-loop fns (xa-air-r3-ptw-wrap-map fns (map)) (map)))
-(def xa-air-r3ip-pwf-name-p (nm)
-  (let ((n (len nm))) (and (fx>= n 5) (string-eq-at nm (fx- n 5) "__pwf"))))
 (def- xa-air-r3ip-insts-ok ((iv vec) (i i64) (n i64) (top str))
   (if (fx>= i n) t
     (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (info (xa-air-op-info op)) (as (xa-air-inst-args ins)))
@@ -686,8 +684,6 @@
     (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
            (f2 (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data f1 mod-data) mod-data)))
       (xa-air-opt-r4-post-mod-data (xa-air-r2-par-map f2) mod-data))))
-;; Legacy 1-arg wrapper forwarding `nil` `mod-data`.
-(def xa-air-opt-r2-post-mod (fns) (xa-air-opt-r2-post-mod-data fns nil))
 (def- xa-air-opt-r2-post-mod-loop (fns acc)
   (if (null fns) (reverse acc)
     (xa-air-opt-r2-post-mod-loop (cdr fns) (cons (xa-air-opt-r2-post-fn (car fns)) acc))))
@@ -1405,7 +1401,6 @@
          (ptw-m (xa-air-r3-ptw-twins-map fns))
          (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) dref))))
     (xa-air-r3lp-rounds fns ptw-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6) dref 6)))
-(def xa-air-opt-r3-prop-len-ret-fns (fns) (xa-air-opt-r3-prop-len-ret-fns-data fns nil))
 (def- xa-air-r3lp-map-fns (fns lp-m acc chg)
   (if (null fns) (cons (if chg (reverse acc) nil) chg)
     (let* ((f0 (car fns)) (f1 (xa-air-r3lp-rw-fn f0 lp-m)))
