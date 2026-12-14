@@ -280,7 +280,7 @@
            (p8 (cond
                  ((fx= n 8) opaque8)
                  ((fx> n 8) (sub opaque8 0 8))
-                 (t (cat opaque8 (sub "\x00\x00\x00\x00\x00\x00\x00\x00" 0 (fx- 8 n)))))))
+                 (t (cat opaque8 (sub (cat (bytes-u32 0) (bytes-u32 0)) 0 (fx- 8 n)))))))
       (acr-h2-encode-frame 6 (if ack 1 0) 0 p8)))
 
   ;; Build a GOAWAY frame carrying last-stream-id, error-code, and optional debug bytes.

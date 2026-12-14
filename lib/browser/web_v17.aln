@@ -497,15 +497,16 @@
 
   ;; Exact 2D device-pixel viewport membership under §11.2.1 pixel-center sample (excludes trailing partial edge).
   (def v17-dev-px-in-viewport? ((vd ViewportDesc) (ix i64) (iy i64)) -> bool
-    (if (or (not (viewportdesc-ok vd))
-            (fx< ix 0) (fx>= ix (viewportdesc-backing-w vd))
-            (fx< iy 0) (fx>= iy (viewportdesc-backing-h vd)))
-      nil
-      (let* ((dq (viewportdesc-eff-dpr-q4 vd))
-             (vx-q16 (fx/ (fx* (fx+ (fx* ix 2) 1) 524288) dq))
-             (vy-q16 (fx/ (fx* (fx+ (fx* iy 2) 1) 524288) dq)))
-        (and (fx< vx-q16 (fx* (viewportdesc-w-css vd) 65536))
-             (fx< vy-q16 (fx* (viewportdesc-h-css vd) 65536))))))
+    (let ((dq (viewportdesc-eff-dpr-q4 vd)))
+      (if (or (not (viewportdesc-ok vd))
+              (fx<= dq 0)
+              (fx< ix 0) (fx>= ix (viewportdesc-backing-w vd))
+              (fx< iy 0) (fx>= iy (viewportdesc-backing-h vd)))
+        nil
+        (let* ((vx-q16 (fx/ (fx* (fx+ (fx* ix 2) 1) 524288) dq))
+               (vy-q16 (fx/ (fx* (fx+ (fx* iy 2) 1) 524288) dq)))
+          (and (fx< vx-q16 (fx* (viewportdesc-w-css vd) 65536))
+               (fx< vy-q16 (fx* (viewportdesc-h-css vd) 65536)))))))
 
   ;; --- 4. Viewport-Clipped Chrome & Modal Isolation (`#76 sec-chrome-non-occlude-v17-ok`) ---
 

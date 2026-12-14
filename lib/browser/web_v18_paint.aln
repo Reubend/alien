@@ -325,9 +325,18 @@
                 ((and (fx> bl 0) (fx< lx bl) (fx> ly (fx- rh bl))) (in-corner-q16? (fx- bl lx) (fx- ly (fx- rh bl)) bl))
                 (t t))))))))
 
-  ;; Overlap-safe reverse row shift (dst-y > src-y) for upward scroll-shift pixel reuse.
-  (def v18-shift-rows-down! ((buf !u8-vec) (stride i64) (sy i64) (dy i64) (rem i64)) -> !u8-vec
+  ;; Unchecked inner loop for `v18-shift-rows-down!` after entry bounds validation.
+  (def- shift-rows-down-go! ((buf !u8-vec) (stride i64) (sy i64) (dy i64) (rem i64)) -> !u8-vec
     (if (fx<= rem 0) buf
       (let* ((k (fx- rem 1))
              ((b1 !u8-vec) (u8-vec-blit-2d buf (fx* (fx+ dy k) stride) stride buf (fx* (fx+ sy k) stride) stride stride 1)))
-        (v18-shift-rows-down! b1 stride sy dy k)))))
+        (shift-rows-down-go! b1 stride sy dy k))))
+
+  ;; Overlap-safe reverse row shift (dst-y > src-y) for upward scroll-shift pixel reuse (bounds-checked at entry).
+  (def v18-shift-rows-down! ((buf !u8-vec) (stride i64) (sy i64) (dy i64) (rem i64)) -> !u8-vec
+    (if (or (fx<= rem 0) (fx<= stride 0) (fx< sy 0) (fx< dy 0))
+      buf
+      (let ((max-rows (fx/ (u8-vec-len buf) stride)))
+        (if (or (fx> rem max-rows) (fx> sy (fx- max-rows rem)) (fx> dy (fx- max-rows rem)))
+          buf
+          (shift-rows-down-go! buf stride sy dy rem))))))

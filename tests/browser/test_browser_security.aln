@@ -6793,6 +6793,7 @@ endstream endobj
          (p (check (and (w17/viewportdesc-ok vd1) (= (w17/viewportdesc-backing-w vd1) 1600) (= (w17/viewportdesc-backing-h vd1) 1200)) "v17-vp-2x-backing" p0))
          (p (check (w17/v17-dev-px-in-viewport? vd1 1599 1199) "v17-vp-dev-px-in" p))
          (p (check (not (w17/v17-dev-px-in-viewport? vd1 1600 1200)) "v17-vp-dev-px-oob" p))
+         (p (check (not (w17/v17-dev-px-in-viewport? (w17/make-viewportdesc t 100 100 0 100 100) 10 10)) "v17-vp-dev-px-zero-dpr-fail-closed" p))
          (p (check (not (w17/viewportdesc-ok (w17/v17-viewport-desc 0 600 16))) "v17-vp-zero-w-fail" p))
          (p (check (= (w17/v17-clamp-zindex 99999999) 1000000) "v17-zindex-clamp-hi" p))
          (p (check (= (w17/v17-clamp-zindex -99999999) -1000000) "v17-zindex-clamp-lo" p))

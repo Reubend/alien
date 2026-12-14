@@ -291,7 +291,27 @@
   (def- decode-cps-go ((s str) (i i64) (n i64) (cnt i64) (acc (list i64))) -> (vec i64)
     (car (decode-cps-pair s i n cnt acc)))
 
-  (def- resolve-go ((cps (vec i64)) (i i64) (n i64) (st BidiStack) (acc (list i64))) -> (vec i64)
+  ;; Single O(N) stack pass computing UAX #9 X5c first-strong RTL direction (1 = RTL, 0 = LTR) for every FSI index.
+  ;; `stk` holds open isolate scopes: >= 0 is an unresolved FSI index, -1 is LRI/RLI or an already-resolved FSI.
+  (def- compute-fsi-dirs-go ((cps (vec i64)) (i i64) (n i64) (stk (list i64)) (out !u8-vec)) -> u8-vec
+    (if (fx>= i n)
+      out
+      (let ((cls (v18-bidi-class (at cps i))))
+        (cond
+          ((fx= cls (BIDI-CLS-FSI))
+           (compute-fsi-dirs-go cps (fx+ i 1) n (cons i stk) out))
+          ((or (fx= cls (BIDI-CLS-LRI)) (fx= cls (BIDI-CLS-RLI)))
+           (compute-fsi-dirs-go cps (fx+ i 1) n (cons -1 stk) out))
+          ((fx= cls (BIDI-CLS-PDI))
+           (compute-fsi-dirs-go cps (fx+ i 1) n (if (null stk) nil (cdr stk)) out))
+          ((and (not (null stk)) (fx>= (car stk) 0)
+                (or (fx= cls (BIDI-CLS-R)) (fx= cls (BIDI-CLS-AL))))
+           (compute-fsi-dirs-go cps (fx+ i 1) n (cons -1 (cdr stk)) (u8-vec-set out (car stk) 1)))
+          ((and (not (null stk)) (fx>= (car stk) 0) (fx= cls (BIDI-CLS-L)))
+           (compute-fsi-dirs-go cps (fx+ i 1) n (cons -1 (cdr stk)) out))
+          (t (compute-fsi-dirs-go cps (fx+ i 1) n stk out))))))
+
+  (def- resolve-go ((cps (vec i64)) (i i64) (n i64) (st BidiStack) (fsi-dirs (? u8-vec)) (acc (list i64))) -> (vec i64)
     (if (fx>= i n)
       (list-i64-to-vec (reverse acc))
       (let* ((cp (at cps i))
@@ -300,17 +320,18 @@
              (lv (bidientry-level top))
              (ovr (bidientry-ovr top)))
         (cond
-          ((fx= cls (BIDI-CLS-LRE)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-embed st nil nil) (cons lv acc)))
-          ((fx= cls (BIDI-CLS-RLE)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-embed st t nil) (cons lv acc)))
-          ((fx= cls (BIDI-CLS-LRO)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-embed st nil t) (cons lv acc)))
-          ((fx= cls (BIDI-CLS-RLO)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-embed st t t) (cons lv acc)))
-          ((fx= cls (BIDI-CLS-PDF)) (resolve-go cps (fx+ i 1) n (v18-bidi-pop-pdf st) (cons lv acc)))
-          ((fx= cls (BIDI-CLS-LRI)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-isolate st nil) (cons lv acc)))
-          ((fx= cls (BIDI-CLS-RLI)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-isolate st t) (cons lv acc)))
+          ((fx= cls (BIDI-CLS-LRE)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-embed st nil nil) fsi-dirs (cons lv acc)))
+          ((fx= cls (BIDI-CLS-RLE)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-embed st t nil) fsi-dirs (cons lv acc)))
+          ((fx= cls (BIDI-CLS-LRO)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-embed st nil t) fsi-dirs (cons lv acc)))
+          ((fx= cls (BIDI-CLS-RLO)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-embed st t t) fsi-dirs (cons lv acc)))
+          ((fx= cls (BIDI-CLS-PDF)) (resolve-go cps (fx+ i 1) n (v18-bidi-pop-pdf st) fsi-dirs (cons lv acc)))
+          ((fx= cls (BIDI-CLS-LRI)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-isolate st nil) fsi-dirs (cons lv acc)))
+          ((fx= cls (BIDI-CLS-RLI)) (resolve-go cps (fx+ i 1) n (v18-bidi-push-isolate st t) fsi-dirs (cons lv acc)))
           ((fx= cls (BIDI-CLS-FSI))
-           (let ((fsi-rtl? (first-strong-rtl-go cps (fx+ i 1) n 0 t)))
-             (resolve-go cps (fx+ i 1) n (v18-bidi-push-isolate st fsi-rtl?) (cons lv acc))))
-          ((fx= cls (BIDI-CLS-PDI)) (resolve-go cps (fx+ i 1) n (v18-bidi-pop-pdi st) (cons lv acc)))
+           (let* ((fd (if (null fsi-dirs) (compute-fsi-dirs-go cps i n nil (u8-vec-make n 0)) fsi-dirs))
+                  (fsi-rtl? (fx= (u8-vec-ref fd i) 1)))
+             (resolve-go cps (fx+ i 1) n (v18-bidi-push-isolate st fsi-rtl?) fd (cons lv acc))))
+          ((fx= cls (BIDI-CLS-PDI)) (resolve-go cps (fx+ i 1) n (v18-bidi-pop-pdi st) fsi-dirs (cons lv acc)))
           (t
            ;; I1/I2 resolved level under active override or strong/number class.
            (let* ((eff (cond ((fx= ovr 1) (BIDI-CLS-L)) ((fx= ovr 2) (BIDI-CLS-R)) (t cls)))
@@ -320,12 +341,12 @@
                          ((and (not odd?) (fx= eff (BIDI-CLS-AN))) (fx+ lv 2))
                          ((and odd? (or (fx= eff (BIDI-CLS-L)) (fx= eff (BIDI-CLS-EN)) (fx= eff (BIDI-CLS-AN)))) (fx+ lv 1))
                          (t lv))))
-             (resolve-go cps (fx+ i 1) n st (cons (if (fx> rlv 127) 127 rlv) acc))))))))
+             (resolve-go cps (fx+ i 1) n st fsi-dirs (cons (if (fx> rlv 127) 127 rlv) acc))))))))
 
   ;; Resolve per-codepoint embedding levels for UTF-8 string `s` (bounded to 16,384 codepoints).
   (def v18-bidi-resolve-levels ((s str) (base-rtl bool)) -> (vec i64)
     (let ((cps (decode-cps-go s 0 (len s) 0 nil)))
-      (resolve-go cps 0 (len cps) (v18-bidi-stack-new base-rtl) nil)))
+      (resolve-go cps 0 (len cps) (v18-bidi-stack-new base-rtl) nil nil)))
 
   ;; Clamp caller-supplied bidi level to [0, 127] so L2 passes stay strictly O(127 * runs) bounded.
   (def- clamp-lv ((lv i64)) -> i64
@@ -431,7 +452,7 @@
           (if overflow?
             s
             (let* ((rtl? (or base-rtl (first-strong-rtl-go cps 0 (len cps) 0 nil)))
-                   (lvs (resolve-go cps 0 (len cps) (v18-bidi-stack-new rtl?) nil))
+                   (lvs (resolve-go cps 0 (len cps) (v18-bidi-stack-new rtl?) nil nil))
                    (runs (v18-bidi-reorder-runs lvs)))
               (emit-runs! cps runs (strbuf-new n))))))))
 
