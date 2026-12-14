@@ -124,9 +124,16 @@
            (z100 (cat z64 (cat z16 (cat z16 (bytes-u32 0))))))
       (cat z100 (cat "ustar" (cat nul (cat "00" (cat z64 (cat z7 z7))))))))
 
-  ;; Build the constant 16-byte USTAR uid+gid zero fields ("0000000\0" repeated twice).
-  (defmacro tar-uid-gid ()
-    (let ((z7 (cat "0000000" (bytes-byte 0)))) (cat z7 z7)))
+  ;; Build a constant 356-byte USTAR tail (typeflag + 188-byte middle + 167 NULs) for zero-prefix headers.
+  (defmacro tar-tail-block (tf-byte)
+    (let* ((nul (bytes-byte 0))
+           (z7 (cat "0000000" nul))
+           (z16 (cat (bytes-u64 0) (bytes-u64 0)))
+           (z64 (cat (cat z16 z16) (cat z16 z16)))
+           (z100 (cat z64 (cat z16 (cat z16 (bytes-u32 0)))))
+           (mid (cat z100 (cat "ustar" (cat nul (cat "00" (cat z64 (cat z7 z7)))))))
+           (z167 (cat z64 (cat z64 (cat z16 (cat z16 (cat (bytes-u32 0) (cat nul (cat nul nul)))))))))
+      (cat (bytes-byte tf-byte) (cat mid z167))))
 
   ;; Appends k NUL bytes (0 <= k <= 1024) directly onto sb without allocating a slice string.
   (def- push-zeros! ((sb !strbuf) (k i64)) -> !strbuf
@@ -274,6 +281,44 @@
       (or (and (fx= slen 1) (fx= (byte p seg-start) 46))
           (and (fx= slen 2) (fx= (byte p seg-start) 46) (fx= (byte p (fx+ seg-start 1)) 46)))))
 
+  ;; 8-byte SWAR scan verifying every byte in p[i .. n) is printable ASCII (0x20..0x7E) and not '\\' (0x5C).
+  (def- path-ascii-safe? ((p str) (i i64) (n i64)) -> bool
+    (cond
+      ((fx<= (fx+ i 8) n)
+       (let* ((w (bytes-u64-at p i))
+              (hi8 (u64 9259542123273814144))
+              (one8 (u64 72340172838076673))
+              (xbs (u64-xor w (u64 6655295901103053916)))
+              (bad (u64-or (u64-or (u64-and w hi8) (u64-and (u64- w (u64 2314885530818453536)) hi8))
+                           (u64-or (u64-and (u64+ w one8) hi8)
+                                   (u64-and (u64-and (u64- xbs one8) (u64-not xbs)) hi8)))))
+         (if (u64= bad 0) (path-ascii-safe? p (fx+ i 8) n) nil)))
+      ((fx>= i n) t)
+      (t (let ((b (byte p i)))
+           (if (and (fx>= b 32) (fx< b 127) (not (fx= b 92)))
+             (path-ascii-safe? p (fx+ i 1) n)
+             nil)))))
+
+  ;; AVX2 slash-skipping segment validator verifying p[seg .. n) has no empty ("//") or "." / ".." segments.
+  (def- path-segs-ok? ((p str) (seg i64) (n i64)) -> bool
+    (if (fx>= seg n)
+      t
+      (let ((sl (bytes-find-byte-in p seg n 47)))
+        (cond
+          ((fx< sl 0) (not (dot-segment? p seg n)))
+          ((or (fx= sl seg) (dot-segment? p seg sl)) nil)
+          (t (path-segs-ok? p (fx+ sl 1) n))))))
+
+  ;; Zero-alloc ASCII fast check for archive-validate-path; returns t iff path is guaranteed safe pure ASCII.
+  (def- path-ascii-valid? ((path str)) -> bool
+    (let ((n (len path)))
+      (and (fx> n 0) (fx<= n (max-path-bytes))
+           (let ((b0 (byte path 0)))
+             (and (not (fx= b0 47)) (not (fx= b0 92))
+                  (not (and (fx>= n 2) (ascii-alpha? b0) (fx= (byte path 1) 58)))))
+           (path-ascii-safe? path 0 n)
+           (path-segs-ok? path 0 n))))
+
   ;; Scans every byte and '/'-separated component of p, skipping redundant UTF-8 checks on pure ASCII paths.
   (def- path-scan ((p str) (i i64) (n i64) (seg-start i64) (has-hi bool)) -> (res/Result str str)
     (if (fx>= i n)
@@ -300,21 +345,25 @@
   ;; Validates an archive member path, returning (Ok path) or (Err "archive: unsafe path: ...").
   ;; Rejects empty/overlong paths, leading / or \, drive prefixes, backslashes, controls/NUL, //, ., .., and bad UTF-8.
   (def archive-validate-path ((path str)) -> (res/Result str str)
-    (let ((n (len path)))
-      (cond
-        ((fx= n 0) (res/Err "archive: unsafe path: empty path"))
-        ((fx> n (max-path-bytes)) (res/Err "archive: unsafe path: path exceeds 4096 bytes"))
-        ((or (fx= (byte path 0) 47) (fx= (byte path 0) 92))
-         (res/Err (cat "archive: unsafe path: leading slash or backslash: " path)))
-        ((and (fx>= n 2) (ascii-alpha? (byte path 0)) (fx= (byte path 1) 58))
-         (res/Err (cat "archive: unsafe path: drive prefix: " path)))
-        (t (path-scan path 0 n 0 nil)))))
+    (if (path-ascii-valid? path)
+      (res/Ok path)
+      (let ((n (len path)))
+        (cond
+          ((fx= n 0) (res/Err "archive: unsafe path: empty path"))
+          ((fx> n (max-path-bytes)) (res/Err "archive: unsafe path: path exceeds 4096 bytes"))
+          ((or (fx= (byte path 0) 47) (fx= (byte path 0) 92))
+           (res/Err (cat "archive: unsafe path: leading slash or backslash: " path)))
+          ((and (fx>= n 2) (ascii-alpha? (byte path 0)) (fx= (byte path 1) 58))
+           (res/Err (cat "archive: unsafe path: drive prefix: " path)))
+          (t (path-scan path 0 n 0 nil))))))
 
   ;; Returns t iff path passes all Zip-Slip and path-safety checks (allowed single trailing '/' for directories).
   (def archive-safe-path? ((path str)) -> bool
-    (match (archive-validate-path path)
-      ((res/Ok _) t)
-      ((res/Err _) nil)))
+    (if (path-ascii-valid? path)
+      t
+      (match (archive-validate-path path)
+        ((res/Ok _) t)
+        ((res/Err _) nil))))
 
   ;; Validates a path for kind ('file or 'dir), rejecting trailing '/' on files and stripping one trailing '/' on dirs.
   (def- validate-entry-path ((path str) (kind sym)) -> (res/Result str str)
@@ -391,22 +440,28 @@
                        (fxor (fxshl (fxand (fxshr ,v ,s2) 7) 16)
                              (fxshl (fxand (fxshr ,v ,s3) 7) 24))))))
 
-  ;; Appends 7 zero-padded ASCII octal digits + NUL (8 B) in 2 strbuf-push-u32! writes.
+  ;; Appends 7 zero-padded ASCII octal digits + NUL (8 B) in 1 inline strbuf-push-u64! write (54-bit fixnum).
   (def- push-octal7-nul! ((sb !strbuf) (v i64)) -> !strbuf
-    (let ((w0 (pack-oct4 v 18 15 12 9))
-          (w1 (fxor 3158064 (fxor (fxand (fxshr v 6) 7)
-                                  (fxor (fxshl (fxand (fxshr v 3) 7) 8)
-                                        (fxshl (fxand v 7) 16))))))
-      (strbuf-push-u32! (strbuf-push-u32! sb w0) w1)))
+    (let ((w (fxor 13563782407139376
+                   (fxor (fxand (fxshr v 18) 7)
+                         (fxor (fxshl (fxand (fxshr v 15) 7) 8)
+                               (fxor (fxshl (fxand (fxshr v 12) 7) 16)
+                                     (fxor (fxshl (fxand (fxshr v 9) 7) 24)
+                                           (fxor (fxshl (fxand (fxshr v 6) 7) 32)
+                                                 (fxor (fxshl (fxand (fxshr v 3) 7) 40)
+                                                       (fxshl (fxand v 7) 48))))))))))
+      (strbuf-push-u64! sb w)))
 
-  ;; Appends 11 zero-padded ASCII octal digits + NUL (12 B) in 3 strbuf-push-u32! writes.
+  ;; Appends 11 zero-padded ASCII octal digits + NUL (12 B) in 3 inline strbuf-push-u32! writes (fast zero path).
   (def- push-octal11-nul! ((sb !strbuf) (v i64)) -> !strbuf
-    (let ((w0 (pack-oct4 v 30 27 24 21))
-          (w1 (pack-oct4 v 18 15 12 9))
-          (w2 (fxor 3158064 (fxor (fxand (fxshr v 6) 7)
-                                  (fxor (fxshl (fxand (fxshr v 3) 7) 8)
-                                        (fxshl (fxand v 7) 16))))))
-      (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! sb w0) w1) w2)))
+    (if (fx= v 0)
+      (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! sb 808464432) 808464432) 3158064)
+      (let ((w0 (pack-oct4 v 30 27 24 21))
+            (w1 (pack-oct4 v 18 15 12 9))
+            (w2 (fxor 3158064 (fxor (fxand (fxshr v 6) 7)
+                                    (fxor (fxshl (fxand (fxshr v 3) 7) 8)
+                                          (fxshl (fxand v 7) 16))))))
+        (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! sb w0) w1) w2))))
 
   ;; Appends 6 zero-padded ASCII octal digits + NUL + space (8 B) in 2 strbuf-push-u32! writes.
   (def- push-octal6-nul-sp! ((sb !strbuf) (v i64)) -> !strbuf
@@ -421,31 +476,55 @@
         (strbuf-push-slice! sb s 0 w)
         (push-zeros! (if (fx= n 0) sb (strbuf-push-str! sb s)) (fx- w n)))))
 
-  ;; Unsigned byte sum over s[i .. n) for TAR header checksum computation, 32 bytes/step SWAR with all-zero fast skip.
-  (def- sum-u8-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
+  ;; Sums the 8 unsigned bytes of one u64 word in O(1) SWAR arithmetic.
+  (def- sum-u8-word ((w int)) -> i64
+    (let* ((m (u64 71777214294589695))
+           (p (u64+ (u64-and w m) (u64-and (u64-shr w 8) m)))
+           (q (u64+ p (u64-shr p 32))))
+      (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535))))
+
+  ;; Unsigned byte sum over an exact 32-byte-aligned 512-byte TAR header block with 32B all-zero fast-skip.
+  (def- sum-u8-512 ((s str) (i i64) (end i64) (acc i64)) -> i64
+    (if (fx>= i end)
+      acc
+      (let ((w0 (bytes-u64-at s i)) (w1 (bytes-u64-at s (fx+ i 8)))
+            (w2 (bytes-u64-at s (fx+ i 16))) (w3 (bytes-u64-at s (fx+ i 24))))
+        (if (u64= (u64-or (u64-or w0 w1) (u64-or w2 w3)) 0)
+          (sum-u8-512 s (fx+ i 32) end acc)
+          (let* ((m (u64 71777214294589695))
+                 (ev (u64+ (u64+ (u64-and w0 m) (u64-and w1 m)) (u64+ (u64-and w2 m) (u64-and w3 m))))
+                 (od (u64+ (u64+ (u64-and (u64-shr w0 8) m) (u64-and (u64-shr w1 8) m))
+                           (u64+ (u64-and (u64-shr w2 8) m) (u64-and (u64-shr w3 8) m))))
+                 (p (u64+ ev od))
+                 (q (u64+ p (u64-shr p 32))))
+            (sum-u8-512 s (fx+ i 32) end (fx+ acc (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535)))))))))
+
+  ;; Unsigned byte sum over short slices (< 32 bytes, e.g. USTAR filenames) starting at 8-byte SWAR.
+  (def- sum-u8-short ((s str) (i i64) (n i64) (acc i64)) -> i64
     (cond
-      ((fx<= (fx+ i 32) n)
-       (let ((w0 (bytes-u64-at s i)) (w1 (bytes-u64-at s (fx+ i 8)))
-             (w2 (bytes-u64-at s (fx+ i 16))) (w3 (bytes-u64-at s (fx+ i 24))))
-         (if (u64= (u64-or (u64-or w0 w1) (u64-or w2 w3)) 0)
-           (sum-u8-loop s (fx+ i 32) n acc)
-           (let* ((m (u64 71777214294589695))
-                  (ev (u64+ (u64+ (u64-and w0 m) (u64-and w1 m)) (u64+ (u64-and w2 m) (u64-and w3 m))))
-                  (od (u64+ (u64+ (u64-and (u64-shr w0 8) m) (u64-and (u64-shr w1 8) m))
-                            (u64+ (u64-and (u64-shr w2 8) m) (u64-and (u64-shr w3 8) m))))
-                  (p (u64+ ev od))
-                  (q (u64+ p (u64-shr p 32))))
-             (sum-u8-loop s (fx+ i 32) n (fx+ acc (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535))))))))
       ((fx<= (fx+ i 8) n)
        (let ((w0 (bytes-u64-at s i)))
          (if (u64= w0 0)
-           (sum-u8-loop s (fx+ i 8) n acc)
-           (let* ((m (u64 71777214294589695))
-                  (p (u64+ (u64-and w0 m) (u64-and (u64-shr w0 8) m)))
-                  (q (u64+ p (u64-shr p 32))))
-             (sum-u8-loop s (fx+ i 8) n (fx+ acc (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535))))))))
+           (sum-u8-short s (fx+ i 8) n acc)
+           (sum-u8-short s (fx+ i 8) n (fx+ acc (sum-u8-word w0))))))
       ((fx>= i n) acc)
-      (else (sum-u8-loop s (fx+ i 1) n (fx+ acc (byte s i))))))
+      (t (sum-u8-short s (fx+ i 1) n (fx+ acc (byte s i))))))
+
+  ;; Unsigned byte sum over s[i .. n) for TAR header checksum computation, 32 bytes/step SWAR with all-zero fast skip.
+  (def- sum-u8-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
+    (if (fx<= (fx+ i 32) n)
+      (let ((w0 (bytes-u64-at s i)) (w1 (bytes-u64-at s (fx+ i 8)))
+            (w2 (bytes-u64-at s (fx+ i 16))) (w3 (bytes-u64-at s (fx+ i 24))))
+        (if (u64= (u64-or (u64-or w0 w1) (u64-or w2 w3)) 0)
+          (sum-u8-loop s (fx+ i 32) n acc)
+          (let* ((m (u64 71777214294589695))
+                 (ev (u64+ (u64+ (u64-and w0 m) (u64-and w1 m)) (u64+ (u64-and w2 m) (u64-and w3 m))))
+                 (od (u64+ (u64+ (u64-and (u64-shr w0 8) m) (u64-and (u64-shr w1 8) m))
+                           (u64+ (u64-and (u64-shr w2 8) m) (u64-and (u64-shr w3 8) m))))
+                 (p (u64+ ev od))
+                 (q (u64+ p (u64-shr p 32))))
+            (sum-u8-loop s (fx+ i 32) n (fx+ acc (u64->fx (u64-and (u64+ q (u64-shr q 16)) 65535)))))))
+      (sum-u8-short s i n acc)))
 
   ;; Signed byte sum over s[i .. n) (bytes >= 128 treated as b - 256) for legacy TAR checksum verification.
   (def- sum-i8-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
@@ -455,25 +534,38 @@
         (sum-i8-loop s (fx+ i 1) n (fx+ acc (if (fx>= b 128) (fx- b 256) b))))))
 
   ;; Appends a 512-byte POSIX USTAR header block with computed octal checksum directly onto sb.
-  ;; Fixed bytes sum to 2591: 2255 fixed header bytes + 336 ('0' * 7 for 12-bit mode).
+  ;; Uses inline u64 mode/uid/gid stores, zero-mtime shortcut, and one 356-byte tail copy when prefix is empty.
   (def- tar-push-header! ((sb !strbuf) (name str) (prefix str) (mode i64) (size i64) (mtime i64) (typeflag i64))
     -> !strbuf
     (let* ((m (fxand mode 4095))
-           (msum (fx+ (fx+ (fxand (fxshr m 9) 7) (fxand (fxshr m 6) 7))
-                      (fx+ (fxand (fxshr m 3) 7) (fxand m 7))))
-           (chk (fx+ (fx+ 2591 (fx+ typeflag msum))
-                     (fx+ (fx+ (sum-u8-loop name 0 (imin (len name) 100) 0)
-                               (if (fx= (len prefix) 0) 0 (sum-u8-loop prefix 0 (imin (len prefix) 155) 0)))
-                          (fx+ (sum-octal11 size) (sum-octal11 mtime)))))
+           (nlen (imin (len name) 100))
+           (plen (len prefix))
+           (nsum (if (fx< nlen 32) (sum-u8-short name 0 nlen 0) (sum-u8-loop name 0 nlen 0)))
+           (base-chk (if (and (fx= m 420) (fx= mtime 0) (fx= typeflag 48))
+                       3181
+                       (let ((msum (if (fx= m 420) 14
+                                     (fx+ (fx+ (fxand (fxshr m 9) 7) (fxand (fxshr m 6) 7))
+                                          (fx+ (fxand (fxshr m 3) 7) (fxand m 7)))))
+                             (mtsum (if (fx= mtime 0) 528 (sum-octal11 mtime))))
+                         (fx+ (fx+ 2591 (fx+ typeflag msum)) mtsum))))
+           (chk (fx+ (fx+ base-chk nsum)
+                     (fx+ (if (fx= plen 0) 0 (sum-u8-loop prefix 0 (imin plen 155) 0))
+                          (sum-octal11 size))))
            ((s1 !strbuf) (push-padded-nul! sb name 100))
-           ((s2 !strbuf) (strbuf-push-str! (push-octal7-nul! s1 m) (tar-uid-gid)))
-           ((s3 !strbuf) (push-octal11-nul! s2 size))
-           ((s4 !strbuf) (push-octal11-nul! s3 mtime))
-           ((s5 !strbuf) (push-octal6-nul-sp! s4 chk))
-           ((s6 !strbuf) (strbuf-push-str! (strbuf-push-byte! s5 typeflag) (tar-mid-block))))
-      (if (fx= (len prefix) 0)
-        (push-zeros! s6 167)
-        (push-zeros! (push-padded-nul! s6 prefix 155) 12))))
+           ((s2 !strbuf) (if (fx= m 420) (strbuf-push-u64! s1 14694106130296880) (push-octal7-nul! s1 m)))
+           ((s3 !strbuf) (strbuf-push-u64! (strbuf-push-u64! s2 13563782407139376) 13563782407139376))
+           ((s4 !strbuf) (push-octal11-nul! s3 size))
+           ((s5 !strbuf) (if (fx= mtime 0)
+                           (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u32! s4 808464432) 808464432) 3158064)
+                           (push-octal11-nul! s4 mtime)))
+           ((s6 !strbuf) (push-octal6-nul-sp! s5 chk)))
+      (if (fx= plen 0)
+        (cond
+          ((fx= typeflag 48) (strbuf-push-str! s6 (tar-tail-block 48)))
+          ((fx= typeflag 53) (strbuf-push-str! s6 (tar-tail-block 53)))
+          ((fx= typeflag 120) (strbuf-push-str! s6 (tar-tail-block 120)))
+          (t (push-zeros! (strbuf-push-str! (strbuf-push-byte! s6 typeflag) (tar-mid-block)) 167)))
+        (push-zeros! (push-padded-nul! (strbuf-push-str! (strbuf-push-byte! s6 typeflag) (tar-mid-block)) prefix 155) 12))))
 
   ;; Searches for a '/' split index k in wire-path so prefix = [0..k) (1..155 B) and name = [k+1..n) (1..100 B).
   (def- tar-find-split ((p str) (k i64) (lo i64)) -> i64
@@ -500,27 +592,36 @@
         (ascii-fallback-loop s (fx+ i 1) lim (strbuf-push-byte! sb (if (and (fx>= b 32) (fx< b 127)) b 95))))))
 
   ;; Builds a <= 100 B ASCII fallback name preserving trailing '/' for directories and guaranteed path-safe.
-  (def- tar-fallback-name ((wire-path str) (is-dir bool)) -> str
+  ;; Skips byte-by-byte strbuf copy when wire-path is already pure ASCII.
+  (def- tar-fallback-name ((wire-path str) (is-dir bool) (non-ascii bool)) -> str
     (let* ((n (len wire-path))
            (cand
-             (if is-dir
-               (cat (ascii-fallback-loop wire-path 0 (imin 99 (fx- n 1)) (strbuf-new 100)) "/")
-               (ascii-fallback-loop wire-path 0 (imin 100 n) (strbuf-new 100)))))
-      (match (validate-entry-path cand (if is-dir 'dir 'file))
-        ((res/Ok _) cand)
-        ((res/Err _) (if is-dir "pax_entry/" "pax_entry")))))
+             (cond
+               ((not non-ascii)
+                (if is-dir (cat (sub wire-path 0 (imin 99 (fx- n 1))) "/") (sub wire-path 0 (imin 100 n))))
+               (is-dir
+                (cat (ascii-fallback-loop wire-path 0 (imin 99 (fx- n 1)) (strbuf-new 100)) "/"))
+               (t
+                (ascii-fallback-loop wire-path 0 (imin 100 n) (strbuf-new 100))))))
+      (if (and (not non-ascii) (or is-dir (not (ends-with-slash? cand))) (path-segs-ok? cand 0 (len cand)))
+        cand
+        (match (validate-entry-path cand (if is-dir 'dir 'file))
+          ((res/Ok _) cand)
+          ((res/Err _) (if is-dir "pax_entry/" "pax_entry"))))))
 
-  ;; Fixed-point length calculation for a PAX record "<len> <key>=<val>\n".
+  ;; Fixed-point length calculation for a PAX record "<len> <key>=<val>\n" without allocating strings.
   (def- pax-len-fix ((blen i64) (d i64)) -> i64
     (let* ((tot (fx+ blen d))
-           (d2 (len (str tot))))
+           (d2 (dec-digits tot)))
       (if (fx= d2 d) tot (pax-len-fix blen d2))))
 
-  ;; Formats one POSIX.1-2001 PAX extended header record "<len> <key>=<val>\n".
-  (def- pax-record ((key str) (val str)) -> str
-    (let* ((body (cat " " key "=" val "\n"))
-           (tot (pax-len-fix (len body) (len (str (fx+ (len body) 1))))))
-      (cat (str tot) body)))
+  ;; Appends one POSIX.1-2001 PAX extended header record "<len> <key>=<val>\n" directly onto sb (zero temp strings).
+  (def- pax-push-record! ((sb !strbuf) (key str) (val str)) -> !strbuf
+    (let* ((blen (fx+ (fx+ (len key) (len val)) 3))
+           (tot (pax-len-fix blen (dec-digits (fx+ blen 1))))
+           ((s1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb tot) 32))
+           ((s2 !strbuf) (strbuf-push-byte! (strbuf-push-str! s1 key) 61)))
+      (strbuf-push-byte! (strbuf-push-str! s2 val) 10)))
 
   ;; Rounds non-negative byte length sz up to the next 512-byte tar block boundary.
   (def- tar-pad-len ((sz i64)) -> i64
@@ -537,18 +638,18 @@
     (let ((blen (fx+ (fx+ klen vlen) 3)))
       (pax-len-fix blen (dec-digits (fx+ blen 1)))))
 
-  ;; Exact byte length of one validated entry in a TAR archive (zero allocations on standard USTAR entries).
-  (def- tar-entry-bytes ((e ArchiveEntry) (canon str)) -> i64
+  ;; Exact byte length of one validated entry in a TAR archive (uses known-ascii flag to skip redundant scans).
+  (def- tar-entry-bytes ((e ArchiveEntry) (canon str) (known-ascii bool)) -> i64
     (let* ((is-dir (eq (archiveentry-kind e) 'dir))
            (wlen (if is-dir (fx+ (len canon) 1) (len canon)))
            (sz (len (archiveentry-data e)))
            (mtime (archiveentry-mtime e))
-           (base-len (fx+ 512 (fx+ sz (tar-pad-len sz)))))
-      (if (and (fx<= wlen 100) (not (has-non-ascii? canon))
+           (base-len (fx+ 512 (fx+ sz (tar-pad-len sz))))
+           (non-ascii (if known-ascii nil (has-non-ascii? canon))))
+      (if (and (fx<= wlen 100) (not non-ascii)
                (<= sz (max-ustar-octal)) (>= mtime 0) (<= mtime (max-ustar-octal)))
         base-len
         (let* ((wire-path (if is-dir (cat canon "/") canon))
-               (non-ascii (has-non-ascii? wire-path))
                (big-size (> sz (max-ustar-octal)))
                (pax-mtime (or (< mtime 0) (> mtime (max-ustar-octal))))
                (sp (if (and (not non-ascii) (fx> wlen 100) (fx<= wlen 255) (not big-size) (not pax-mtime))
@@ -562,19 +663,35 @@
                                   (if pax-mtime (pax-rec-len 5 (len (str mtime))) 0)))))
               (fx+ (fx+ 512 (fx+ psz (tar-pad-len psz))) base-len)))))))
 
-  ;; Pass 1 of tar-pack: validates every entry in order and computes exact total output bytes (<= 64 MiB).
-  (def- tar-measure ((es (list ArchiveEntry)) (tot i64)) -> (res/Result i64 str)
+  ;; Pass 1 of tar-pack: validates every entry and returns signed exact output bytes (> 0 iff all paths are pure ASCII).
+  ;; Avoids res/Ok boxing and redundant has-non-ascii? scans on ASCII file entries.
+  (def- tar-measure ((es (list ArchiveEntry)) (tot i64) (all-ascii bool)) -> (res/Result i64 str)
     (if (null es)
-      (res/Ok tot)
-      (let ((e (car es)))
-        (bind-ok ((canon (validate-encode-entry e)))
-          (let ((elen (tar-entry-bytes e canon)))
+      (res/Ok (if all-ascii tot (fx- 0 tot)))
+      (let* ((e (car es))
+             (kind (archiveentry-kind e))
+             (p (archiveentry-path e))
+             (mode (archiveentry-mode e)))
+        (if (and (eq kind 'file) (>= mode 0) (<= mode 2097151)
+                 (path-ascii-valid? p) (not (ends-with-slash? p)))
+          (let* ((wlen (len p))
+                 (sz (len (archiveentry-data e)))
+                 (mtime (archiveentry-mtime e))
+                 (elen (if (and (fx<= wlen 100) (<= sz (max-ustar-octal)) (>= mtime 0) (<= mtime (max-ustar-octal)))
+                         (fx+ 512 (fx+ sz (tar-pad-len sz)))
+                         (tar-entry-bytes e p t))))
             (if (> elen (fx- (max-output-bytes) tot))
               (res/Err "archive: output exceeds 64 MiB limit")
-              (tar-measure (cdr es) (fx+ tot elen))))))))
+              (tar-measure (cdr es) (fx+ tot elen) all-ascii)))
+          (bind-ok ((canon (validate-encode-entry e)))
+            (let ((elen (tar-entry-bytes e canon nil)))
+              (if (> elen (fx- (max-output-bytes) tot))
+                (res/Err "archive: output exceeds 64 MiB limit")
+                (tar-measure (cdr es) (fx+ tot elen) nil))))))))
 
   ;; Writes one already-validated entry (optional PAX header, USTAR header, payload, padding) directly onto sb.
-  (def- tar-emit-entry! ((sb !strbuf) (e ArchiveEntry)) -> !strbuf
+  ;; Skips has-non-ascii? when all-ascii was already proved by tar-measure, and streams PAX records directly into sb.
+  (def- tar-emit-entry! ((sb !strbuf) (e ArchiveEntry) (all-ascii bool)) -> !strbuf
     (let* ((is-dir (eq (archiveentry-kind e) 'dir))
            (raw-p (archiveentry-path e))
            (wire-path (if is-dir (if (ends-with-slash? raw-p) raw-p (cat raw-p "/")) raw-p))
@@ -584,13 +701,13 @@
            (pad-len (tar-pad-len sz))
            (mode (fxand (archiveentry-mode e) 4095))
            (mtime (archiveentry-mtime e))
-           (tf (if is-dir 53 48)))
-      (if (and (fx<= wlen 100) (not (has-non-ascii? wire-path))
+           (tf (if is-dir 53 48))
+           (non-ascii (if all-ascii nil (has-non-ascii? wire-path))))
+      (if (and (fx<= wlen 100) (not non-ascii)
                (<= sz (max-ustar-octal)) (>= mtime 0) (<= mtime (max-ustar-octal)))
         (let (((s1 !strbuf) (tar-push-header! sb wire-path "" mode sz mtime tf)))
           (push-zeros! (if (fx= sz 0) s1 (strbuf-push-str! s1 data)) pad-len))
-        (let* ((non-ascii (has-non-ascii? wire-path))
-               (big-size (> sz (max-ustar-octal)))
+        (let* ((big-size (> sz (max-ustar-octal)))
                (pax-mtime (or (< mtime 0) (> mtime (max-ustar-octal))))
                (ustar-mtime (if pax-mtime 0 mtime))
                (ustar-sz (if big-size 0 sz))
@@ -600,29 +717,35 @@
                (need-path (and need-pax (or non-ascii (fx> wlen 100))))
                ((s1 !strbuf)
                 (if need-pax
-                  (let* ((pax-data (cat (if need-path (pax-record "path" wire-path) "")
-                                        (if big-size (pax-record "size" (str sz)) "")
-                                        (if pax-mtime (pax-record "mtime" (str mtime)) "")))
-                         (psz (len pax-data))
-                         (hname (if need-path (tar-fallback-name wire-path is-dir) wire-path))
+                  (let* ((sz-s (if big-size (str sz) ""))
+                         (mt-s (if pax-mtime (str mtime) ""))
+                         (psz (fx+ (if need-path (pax-rec-len 4 wlen) 0)
+                                   (fx+ (if big-size (pax-rec-len 4 (len sz-s)) 0)
+                                        (if pax-mtime (pax-rec-len 5 (len mt-s)) 0))))
+                         (hname (if need-path (tar-fallback-name wire-path is-dir non-ascii) wire-path))
                          ((p1 !strbuf) (tar-push-header! sb "PaxHeader/entry" "" 420 psz 0 120))
-                         ((p2 !strbuf) (push-zeros! (strbuf-push-str! p1 pax-data) (tar-pad-len psz))))
-                    (tar-push-header! p2 hname "" mode ustar-sz ustar-mtime tf))
+                         ((p2 !strbuf) (if need-path (pax-push-record! p1 "path" wire-path) p1))
+                         ((p3 !strbuf) (if big-size (pax-push-record! p2 "size" sz-s) p2))
+                         ((p4 !strbuf) (if pax-mtime (pax-push-record! p3 "mtime" mt-s) p3))
+                         ((p5 !strbuf) (push-zeros! p4 (tar-pad-len psz))))
+                    (tar-push-header! p5 hname "" mode ustar-sz ustar-mtime tf))
                   (tar-push-header! sb (if (null sp) wire-path (cdr sp)) (if (null sp) "" (car sp))
                                     mode ustar-sz ustar-mtime tf))))
           (push-zeros! (if (fx= sz 0) s1 (strbuf-push-str! s1 data)) pad-len)))))
 
   ;; Pass 2 of tar-pack: writes all validated entries and EOF zero blocks into one exact-sized !strbuf.
-  (def- tar-write-loop ((es (list ArchiveEntry)) (sb !strbuf)) -> !strbuf
+  (def- tar-write-loop ((es (list ArchiveEntry)) (sb !strbuf) (all-ascii bool)) -> !strbuf
     (if (null es)
       (strbuf-push-str! sb (tar-zero-block))
-      (tar-write-loop (cdr es) (tar-emit-entry! sb (car es)))))
+      (tar-write-loop (cdr es) (tar-emit-entry! sb (car es) all-ascii) all-ascii)))
 
   ;; Packs a list of ArchiveEntry values into a POSIX USTAR/PAX .tar byte string with two-zero-block EOF.
   ;; Enforces archive-safe-path? on every entry and emits USTAR prefix or PAX 'x' headers when needed.
   (def tar-pack ((entries (list ArchiveEntry))) -> (res/Result str str)
-    (bind-ok ((tot (tar-measure entries 1024)))
-      (let (((sb !strbuf) (tar-write-loop entries (strbuf-new tot))))
+    (bind-ok ((signed-tot (tar-measure entries 1024 t)))
+      (let* ((all-ascii (fx> signed-tot 0))
+             (tot (if all-ascii signed-tot (fx- 0 signed-tot)))
+             ((sb !strbuf) (tar-write-loop entries (strbuf-new tot) all-ascii)))
         (res/Ok (strbuf-to-str sb)))))
 
   ;; Extracts a NUL-terminated ASCII/UTF-8 substring from s[start .. end).
@@ -729,19 +852,57 @@
         ((fx>= b0 128) (res/Err "archive: tar invalid base-256 field"))
         (t (tar-octal-skip s start end allow-empty)))))
 
-  ;; Verifies a 512-byte TAR header octal checksum against both unsigned and signed byte sums.
+  ;; Fast zero-alloc 8-byte TAR octal parser (0o644 shortcut + 7-digit SWAR); returns -1 for fallback.
+  (def- tar-oct8-fast ((raw str) (off i64)) -> i64
+    (let ((w (bytes-u64-at raw off)))
+      (cond
+        ((u64= w (u64 14694106130296880)) 420)
+        ((u64= (u64-and w (u64 16138923012894816504)) (u64 13563782407139376))
+         (octal-word7 (u64->fx (u64-and w (u64 72057594037927935)))))
+        (t -1))))
+
+  ;; Fast zero-alloc 12-byte TAR octal parser (zero shortcut + 11-digit SWAR); returns -1 for fallback.
+  (def- tar-oct12-fast ((raw str) (off i64)) -> i64
+    (let ((w0 (bytes-u64-at raw off))
+          (w1 (bytes-u32-at raw (fx+ off 8))))
+      (cond
+        ((and (u64= w0 (u64 3472328296227680304)) (fx= w1 3158064)) 0)
+        ((and (u64= (u64-and w0 (u64 17940362863843014904)) (u64 3472328296227680304))
+              (fx= (fxand w1 3757635832) 3158064))
+         (let* ((x (u64->fx (u64-and w0 (u64 506381209866536711))))
+                (hi (fxor (fxor (fxshl (fxand x 7) 21) (fxshl (fxand (fxshr x 8) 7) 18))
+                          (fxor (fxor (fxshl (fxand (fxshr x 16) 7) 15) (fxshl (fxand (fxshr x 24) 7) 12))
+                                (fxor (fxor (fxshl (fxand (fxshr x 32) 7) 9) (fxshl (fxand (fxshr x 40) 7) 6))
+                                      (fxor (fxshl (fxand (fxshr x 48) 7) 3) (fxand (fxshr x 56) 7))))))
+                (lo (fxor (fxshl (fxand w1 7) 6)
+                          (fxor (fxshl (fxand (fxshr w1 8) 7) 3) (fxand (fxshr w1 16) 7)))))
+           (fxor (fxshl hi 9) lo)))
+        (t -1))))
+
+  ;; Verifies a 512-byte TAR header octal checksum against both unsigned and signed byte sums (fallback path).
   (def- tar-check-chksum ((raw str) (pos i64)) -> (res/Result bool str)
     (match (tar-octal-skip raw (fx+ pos 148) (fx+ pos 156) nil)
       ((res/Err _e) (res/Err "archive: tar invalid checksum field"))
       ((res/Ok stored)
-       (let* ((u1 (sum-u8-loop raw pos (fx+ pos 148) 0))
-              (u2 (sum-u8-loop raw (fx+ pos 156) (fx+ pos 512) 0))
-              (usum (fx+ (fx+ u1 256) u2)))
+       (let* ((w (bytes-u64-at raw (fx+ pos 148)))
+              (usum (fx+ (fx- (sum-u8-512 raw pos (fx+ pos 512) 0) (sum-u8-word w)) 256)))
          (if (or (fx= stored usum)
                  (fx= stored (fx+ 256 (fx+ (sum-i8-loop raw pos (fx+ pos 148) 0)
                                            (sum-i8-loop raw (fx+ pos 156) (fx+ pos 512) 0)))))
            (res/Ok t)
            (res/Err "archive: tar header checksum mismatch"))))))
+
+  ;; Zero-alloc fast path for standard 6-digit+NUL+space TAR header checksum verification using aligned 512B SWAR.
+  (def- tar-chksum-fast? ((raw str) (pos i64)) -> bool
+    (let ((w (bytes-u64-at raw (fx+ pos 148))))
+      (if (u64= (u64-and w (u64 18446736346945485048)) (u64 2305895992738721840))
+        (let* ((x (u64->fx (u64-and w (u64 506381209866536711))))
+               (stored (fxor (fxor (fxshl (fxand x 7) 15) (fxshl (fxand (fxshr x 8) 7) 12))
+                             (fxor (fxor (fxshl (fxand (fxshr x 16) 7) 9) (fxshl (fxand (fxshr x 24) 7) 6))
+                                   (fxor (fxshl (fxand (fxshr x 32) 7) 3) (fxand (fxshr x 40) 7)))))
+               (usum (fx+ (fx- (sum-u8-512 raw pos (fx+ pos 512) 0) (sum-u8-word w)) 256)))
+          (fx= stored usum))
+        nil)))
 
   ;; Parses a strict non-negative 61-bit decimal integer in s[i .. end) with exact overflow guard.
   (def- parse-dec-nonneg ((s str) (i i64) (end i64) (acc i64) (digits i64)) -> (res/Result i64 str)
@@ -885,116 +1046,155 @@
   ;; Pending PAX/GNU extended header overrides carried between TAR blocks.
   (struct TarExt (gpax PaxMeta) (npax PaxMeta) (has-npax bool) (gnu-name str) (has-gnu bool) (gcnt i64))
 
-  ;; Empty initial extended-header state for tar-unpack-opts.
-  (def- tar-ext0 () -> TarExt
-    (make-tarext (pax-empty) (pax-empty) nil "" nil 0))
+  ;; Action returned by cold tar-decode-slow back to tar-decode-loop so tar-decode-loop stays strictly direct self-recursive (O(1) Wasm32 stack).
+  ;; act=0: extended header consumed (advance to nxt with ext2); act=1: commit entry (canon, kind, data-off, sz, mode, mt) with ext2.
+  (struct TarSlowAct (act i64) (nxt i64) (ext2 (? TarExt)) (canon str) (kind sym) (sz i64) (mode i64) (mt i64))
 
-  ;; Decodes TAR headers and payloads starting at pos, enforcing limits, checksums, PAX/GNU overrides, and EOF.
-  (def- tar-decode-loop ((raw str) (pos i64) (lim TarLimits) (ext TarExt) (seen (!map str bool))
+  ;; Cold EOF verification split out of tar-decode-loop so the hot loop stays compact.
+  (def- tar-decode-eof ((raw str) (pos i64) (n i64) (ext (? TarExt)) (acc (list ArchiveEntry)))
+    -> (res/Result (list ArchiveEntry) str)
+    (let ((has-npax (if (null ext) nil (tarext-has-npax ext)))
+          (has-gnu (if (null ext) nil (tarext-has-gnu ext))))
+      (cond
+        (has-npax (res/Err "archive: tar dangling PAX extended header"))
+        (has-gnu (res/Err "archive: tar dangling GNU longname header"))
+        ((fx> (fx+ pos 1024) n) (res/Err "archive: tar truncated EOF (expected two zero blocks)"))
+        ((not (all-zero-loop raw (fx+ pos 512) (fx+ pos 1024)))
+         (res/Err "archive: tar corrupt EOF (expected two zero blocks)"))
+        ((not (all-zero-loop raw (fx+ pos 1024) n))
+         (res/Err "archive: tar trailing non-zero data after EOF"))
+        (t (res/Ok (reverse acc))))))
+
+  ;; Cold non-recursive handler for PAX ('x'/'g'), GNU longname ('L'), PAX-overridden entries, and unsupported typeflags.
+  (def- tar-decode-slow ((raw str) (pos i64) (mk i64) (tf i64) (mode i64) (h-size i64) (h-mtime i64)
+                         (lim TarLimits) (ext (? TarExt)))
+    -> (res/Result TarSlowAct str)
+    (let* ((n (tarlimits-n lim)) (max-e (tarlimits-max-e lim)) (data-off (fx+ pos 512))
+           (gpax (if (null ext) (pax-empty) (tarext-gpax ext)))
+           (npax (if (null ext) (pax-empty) (tarext-npax ext)))
+           (has-npax (if (null ext) nil (tarext-has-npax ext)))
+           (gnu-name (if (null ext) "" (tarext-gnu-name ext)))
+           (has-gnu (if (null ext) nil (tarext-has-gnu ext)))
+           (gcnt (if (null ext) 0 (tarext-gcnt ext))))
+      (cond
+        ((fx= tf 120)
+         (cond
+           ((or has-npax has-gnu) (res/Err "archive: tar stacked extended header"))
+           ((fx> h-size (max-pax-bytes)) (res/Err "archive: tar PAX header exceeds size limit"))
+           (t (let ((nxt (fx+ data-off (fx+ h-size (tar-pad-len h-size)))))
+                (if (fx> nxt n)
+                  (res/Err "archive: tar truncated PAX payload")
+                  (bind-ok ((pm (parse-pax-records raw data-off (fx+ data-off h-size) (pax-empty) nil)))
+                    (res/Ok (make-tarslowact 0 nxt (make-tarext gpax pm t "" nil gcnt) "" 'file 0 0 0))))))))
+        ((fx= tf 103)
+         (cond
+           ((or has-npax has-gnu) (res/Err "archive: tar global PAX inside per-file header"))
+           ((fx> gcnt max-e) (res/Err "archive: tar global PAX header count exceeds max-entries"))
+           ((fx> h-size (max-pax-bytes)) (res/Err "archive: tar global PAX header exceeds size limit"))
+           (t (let ((nxt (fx+ data-off (fx+ h-size (tar-pad-len h-size)))))
+                (if (fx> nxt n)
+                  (res/Err "archive: tar truncated global PAX payload")
+                  (bind-ok ((gpm (parse-pax-records raw data-off (fx+ data-off h-size) (pax-empty) t)))
+                    (res/Ok (make-tarslowact 0 nxt (make-tarext (pax-merge gpax gpm) (pax-empty) nil "" nil (fx+ gcnt 1))
+                                             "" 'file 0 0 0))))))))
+        ((fx= tf 76)
+         (cond
+           ((or has-npax has-gnu) (res/Err "archive: tar stacked GNU longname header"))
+           ((or (fx= h-size 0) (fx> h-size (fx+ (max-path-bytes) 1)))
+            (res/Err "archive: tar GNU longname exceeds size limit"))
+           (t (let ((nxt (fx+ data-off (fx+ h-size (tar-pad-len h-size)))))
+                (if (fx> nxt n)
+                  (res/Err "archive: tar truncated GNU longname payload")
+                  (let* ((end-nm (fx+ data-off h-size))
+                         (trim-end (if (fx= (byte raw (fx- end-nm 1)) 0) (fx- end-nm 1) end-nm))
+                         (gnm (sub raw data-off trim-end)))
+                    (res/Ok (make-tarslowact 0 nxt (make-tarext gpax (pax-empty) nil gnm t gcnt) "" 'file 0 0 0))))))))
+        ((or (fx= tf 48) (fx= tf 0) (fx= tf 53))
+         (let* ((epax (if has-npax (pax-merge gpax npax) gpax))
+                (raw-path (cond
+                            ((paxmeta-has-path epax) (paxmeta-path epax))
+                            (has-gnu gnu-name)
+                            (t (tar-header-path raw pos (fx= mk 1)))))
+                (sz (if (paxmeta-has-size epax) (paxmeta-size epax) h-size))
+                (mt (if (paxmeta-has-mtime epax) (paxmeta-mtime epax) h-mtime))
+                (kind (if (or (fx= tf 53) (and (fx= tf 0) (fx= sz 0) (ends-with-slash? raw-path))) 'dir 'file))
+                (ext2 (if (fx= gcnt 0) nil (make-tarext gpax (pax-empty) nil "" nil gcnt))))
+           (cond
+             ((not (fx= (byte raw (fx+ pos 157)) 0))
+              (res/Err "archive: tar unexpected linkname on non-link entry"))
+             ((and (paxmeta-has-size epax) (not (fx= h-size 0)) (not (fx= h-size sz)))
+              (res/Err "archive: tar PAX/USTAR size mismatch"))
+             ((and (eq kind 'file) (path-ascii-valid? raw-path) (not (ends-with-slash? raw-path)))
+              (res/Ok (make-tarslowact 1 data-off ext2 raw-path kind sz mode mt)))
+             (t
+              (bind-ok ((canon (validate-entry-path raw-path kind)))
+                (res/Ok (make-tarslowact 1 data-off ext2 canon kind sz mode mt)))))))
+        (t (res/Err (cat "archive: tar unsupported entry typeflag: " (str tf)))))))
+
+  ;; Cold non-recursive fallback for headers failing fast checksum or fast octal parsing.
+  (def- tar-decode-hdr-slow ((raw str) (pos i64) (chk-ok bool) (lim TarLimits) (ext (? TarExt)))
+    -> (res/Result TarSlowAct str)
+    (bind-ok ((_ok (if chk-ok (res/Ok t) (tar-check-chksum raw pos))))
+      (let ((mk (tar-magic-kind raw pos)))
+        (if (fx= mk 0)
+          (res/Err "archive: tar unsupported header magic")
+          (bind-ok ((mode (parse-tar-num raw (fx+ pos 100) (fx+ pos 108) t nil))
+                    (h-size (parse-tar-num raw (fx+ pos 124) (fx+ pos 136) t nil))
+                    (h-mtime (parse-tar-num raw (fx+ pos 136) (fx+ pos 148) t t)))
+            (tar-decode-slow raw pos mk (byte raw (fx+ pos 156)) mode h-size h-mtime lim ext))))))
+
+  ;; Expands an in-place limit, single-lookup HAMT duplicate, and payload slice step inside tar-decode-loop (O(1) Wasm32 stack).
+  (defmacro tar-commit-step (raw data-off lim ext2 seen cnt tot acc canon kind sz mode mt)
+    `(cond
+       ((and (eq ,kind 'dir) (not (fx= ,sz 0))) (res/Err "archive: directory entry must have empty payload"))
+       ((fx>= ,cnt max-e) (res/Err "archive: entry count exceeds max-entries"))
+       ((> ,sz max-eb) (res/Err "archive: entry size exceeds max-entry-bytes"))
+       ((> ,sz (fx- max-tb ,tot)) (res/Err "archive: total size exceeds max-total-bytes"))
+       (t
+        (let (((seen2 (!map str bool)) (if rej-dup (put ,seen ,canon t) ,seen)))
+          (cond
+            ((and rej-dup (fx= (map-len seen2) ,cnt)) (res/Err (cat "archive: duplicate path: " ,canon)))
+            ((> ,sz (fx- n ,data-off)) (res/Err "archive: tar truncated entry payload"))
+            (t
+             (let ((nxt (fx+ ,data-off (fx+ ,sz (tar-pad-len ,sz)))))
+               (if (fx> nxt n)
+                 (res/Err "archive: tar truncated entry payload")
+                 (let* ((payload (if (fx= ,sz 0) "" (sub ,raw ,data-off (fx+ ,data-off ,sz))))
+                        (ent (make-archiveentry ,canon ,kind payload (fxand ,mode 4095) ,mt)))
+                   (tar-decode-loop ,raw nxt ,lim ,ext2 seen2 (fx+ ,cnt 1) (fx+ ,tot ,sz) (cons ent ,acc)))))))))))
+
+  ;; Strictly direct self-tail-recursive TAR decode loop (O(1) stack on Wasm32 --wasm-no-tail-call, 0 res/Ok on fast USTAR).
+  (def- tar-decode-loop ((raw str) (pos i64) (lim TarLimits) (ext (? TarExt)) (seen (!map str bool))
                          (cnt i64) (tot i64) (acc (list ArchiveEntry)))
     -> (res/Result (list ArchiveEntry) str)
     (let ((n (tarlimits-n lim)) (max-e (tarlimits-max-e lim)) (max-eb (tarlimits-max-eb lim))
-          (max-tb (tarlimits-max-tb lim)) (rej-dup (tarlimits-rej-dup lim))
-          (gpax (tarext-gpax ext)) (npax (tarext-npax ext)) (has-npax (tarext-has-npax ext))
-          (gnu-name (tarext-gnu-name ext)) (has-gnu (tarext-has-gnu ext)) (gcnt (tarext-gcnt ext)))
+          (max-tb (tarlimits-max-tb lim)) (rej-dup (tarlimits-rej-dup lim)))
       (cond
         ((fx= pos n) (res/Err "archive: tar missing EOF zero blocks"))
         ((fx> (fx+ pos 512) n) (res/Err "archive: tar truncated header"))
         ((and (fx= (byte raw pos) 0) (all-zero-loop raw pos (fx+ pos 512)))
-         (cond
-           (has-npax (res/Err "archive: tar dangling PAX extended header"))
-           (has-gnu (res/Err "archive: tar dangling GNU longname header"))
-           ((fx> (fx+ pos 1024) n) (res/Err "archive: tar truncated EOF (expected two zero blocks)"))
-           ((not (all-zero-loop raw (fx+ pos 512) (fx+ pos 1024)))
-            (res/Err "archive: tar corrupt EOF (expected two zero blocks)"))
-           ((not (all-zero-loop raw (fx+ pos 1024) n))
-            (res/Err "archive: tar trailing non-zero data after EOF"))
-           (t (res/Ok (reverse acc)))))
+         (tar-decode-eof raw pos n ext acc))
         (t
-         (bind-ok ((_ok (tar-check-chksum raw pos)))
-           (let ((mk (tar-magic-kind raw pos)))
-             (if (fx= mk 0)
-               (res/Err "archive: tar unsupported header magic")
-               (bind-ok ((mode (parse-tar-num raw (fx+ pos 100) (fx+ pos 108) t nil))
-                         (h-size (parse-tar-num raw (fx+ pos 124) (fx+ pos 136) t nil))
-                         (h-mtime (parse-tar-num raw (fx+ pos 136) (fx+ pos 148) t t)))
-                 (let ((tf (byte raw (fx+ pos 156)))
-                       (data-off (fx+ pos 512)))
-                   (cond
-                     ((fx= tf 120)
-                      (cond
-                        ((or has-npax has-gnu) (res/Err "archive: tar stacked extended header"))
-                        ((fx> h-size (max-pax-bytes)) (res/Err "archive: tar PAX header exceeds size limit"))
-                        (t (let ((nxt (fx+ data-off (fx+ h-size (tar-pad-len h-size)))))
-                             (if (fx> nxt n)
-                               (res/Err "archive: tar truncated PAX payload")
-                               (bind-ok ((pm (parse-pax-records raw data-off (fx+ data-off h-size) (pax-empty) nil)))
-                                 (tar-decode-loop raw nxt lim (make-tarext gpax pm t "" nil gcnt) seen cnt tot acc)))))))
-                     ((fx= tf 103)
-                      (cond
-                        ((or has-npax has-gnu) (res/Err "archive: tar global PAX inside per-file header"))
-                        ((fx> gcnt max-e) (res/Err "archive: tar global PAX header count exceeds max-entries"))
-                        ((fx> h-size (max-pax-bytes)) (res/Err "archive: tar global PAX header exceeds size limit"))
-                        (t (let ((nxt (fx+ data-off (fx+ h-size (tar-pad-len h-size)))))
-                             (if (fx> nxt n)
-                               (res/Err "archive: tar truncated global PAX payload")
-                               (bind-ok ((gpm (parse-pax-records raw data-off (fx+ data-off h-size) (pax-empty) t)))
-                                 (tar-decode-loop raw nxt lim (make-tarext (pax-merge gpax gpm) (pax-empty) nil "" nil (fx+ gcnt 1))
-                                                  seen cnt tot acc)))))))
-                     ((fx= tf 76)
-                      (cond
-                        ((or has-npax has-gnu) (res/Err "archive: tar stacked GNU longname header"))
-                        ((or (fx= h-size 0) (fx> h-size (fx+ (max-path-bytes) 1)))
-                         (res/Err "archive: tar GNU longname exceeds size limit"))
-                        (t (let ((nxt (fx+ data-off (fx+ h-size (tar-pad-len h-size)))))
-                             (if (fx> nxt n)
-                               (res/Err "archive: tar truncated GNU longname payload")
-                               (let* ((end-nm (fx+ data-off h-size))
-                                      (trim-end (if (fx= (byte raw (fx- end-nm 1)) 0) (fx- end-nm 1) end-nm))
-                                      (gnm (sub raw data-off trim-end)))
-                                 (tar-decode-loop raw nxt lim (make-tarext gpax (pax-empty) nil gnm t gcnt) seen cnt tot acc)))))))
-                     ((or (fx= tf 48) (fx= tf 0) (fx= tf 53))
-                      (let* ((epax (if has-npax (pax-merge gpax npax) gpax))
-                             (raw-path (cond
-                                         ((paxmeta-has-path epax) (paxmeta-path epax))
-                                         (has-gnu gnu-name)
-                                         (t (tar-header-path raw pos (fx= mk 1)))))
-                             (sz (if (paxmeta-has-size epax) (paxmeta-size epax) h-size))
-                             (mt (if (paxmeta-has-mtime epax) (paxmeta-mtime epax) h-mtime))
-                             (kind (if (or (fx= tf 53)
-                                           (and (fx= tf 0) (fx= sz 0) (ends-with-slash? raw-path)))
-                                     'dir
-                                     'file)))
-                        (cond
-                          ((not (fx= (byte raw (fx+ pos 157)) 0))
-                           (res/Err "archive: tar unexpected linkname on non-link entry"))
-                          ((and (paxmeta-has-size epax) (not (fx= h-size 0)) (not (fx= h-size sz)))
-                           (res/Err "archive: tar PAX/USTAR size mismatch"))
-                          (t
-                           (bind-ok ((canon (validate-entry-path raw-path kind)))
-                             (cond
-                               ((and (eq kind 'dir) (not (fx= sz 0)))
-                                (res/Err "archive: directory entry must have empty payload"))
-                               ((fx>= cnt max-e)
-                                (res/Err "archive: entry count exceeds max-entries"))
-                               ((> sz max-eb)
-                                (res/Err "archive: entry size exceeds max-entry-bytes"))
-                               ((> sz (fx- max-tb tot))
-                                (res/Err "archive: total size exceeds max-total-bytes"))
-                               ((and rej-dup (has seen canon))
-                                (res/Err (cat "archive: duplicate path: " canon)))
-                               ((> sz (fx- n data-off))
-                                (res/Err "archive: tar truncated entry payload"))
-                               (t
-                                (let ((nxt (fx+ data-off (fx+ sz (tar-pad-len sz)))))
-                                  (if (fx> nxt n)
-                                    (res/Err "archive: tar truncated entry payload")
-                                    (let* ((payload (if (fx= sz 0) "" (sub raw data-off (fx+ data-off sz))))
-                                           (ent (make-archiveentry canon kind payload (fxand mode 4095) mt))
-                                           ((seen2 (!map str bool)) (if rej-dup (put seen canon t) seen))
-                                           (ext2 (if (or has-npax has-gnu) (make-tarext gpax (pax-empty) nil "" nil gcnt) ext)))
-                                      (tar-decode-loop raw nxt lim ext2 seen2 (fx+ cnt 1) (fx+ tot sz) (cons ent acc))))))))))))
-                     (t (res/Err (cat "archive: tar unsupported entry typeflag: " (str tf))))))))))))))
+         (let* ((chk-fast (tar-chksum-fast? raw pos))
+                (mk (if chk-fast (tar-magic-kind raw pos) 0))
+                (mode (if (fx> mk 0) (tar-oct8-fast raw (fx+ pos 100)) -1))
+                (h-size (if (fx>= mode 0) (tar-oct12-fast raw (fx+ pos 124)) -1))
+                (h-mtime (if (fx>= h-size 0) (tar-oct12-fast raw (fx+ pos 136)) -1))
+                (tf (if (fx>= h-mtime 0) (byte raw (fx+ pos 156)) -1)))
+           (if (and (fx>= tf 0) (null ext) (fx= tf 48) (fx= (byte raw (fx+ pos 157)) 0))
+             (let ((raw-path (tar-header-path raw pos (fx= mk 1)))
+                   (data-off (fx+ pos 512)))
+               (if (and (path-ascii-valid? raw-path) (not (ends-with-slash? raw-path)))
+                 (tar-commit-step raw data-off lim nil seen cnt tot acc raw-path 'file h-size mode h-mtime)
+                 (bind-ok ((canon (validate-entry-path raw-path 'file)))
+                   (tar-commit-step raw data-off lim nil seen cnt tot acc canon 'file h-size mode h-mtime))))
+             (bind-ok ((st (if (fx>= tf 0)
+                             (tar-decode-slow raw pos mk tf mode h-size h-mtime lim ext)
+                             (tar-decode-hdr-slow raw pos chk-fast lim ext))))
+               (if (fx= (tarslowact-act st) 0)
+                 (tar-decode-loop raw (tarslowact-nxt st) lim (tarslowact-ext2 st) seen cnt tot acc)
+                 (tar-commit-step raw (tarslowact-nxt st) lim (tarslowact-ext2 st) seen cnt tot acc
+                   (tarslowact-canon st) (tarslowact-kind st) (tarslowact-sz st) (tarslowact-mode st) (tarslowact-mt st))))))))))
 
   ;; Unpacks a POSIX USTAR/PAX .tar byte string using explicit security and size limits.
   (def tar-unpack-opts ((raw str) (opts ArchiveUnpackOpts)) -> (res/Result (list ArchiveEntry) str)
@@ -1008,7 +1208,7 @@
         ((not (fx= (fxand n 511) 0)) (res/Err "archive: tar size is not a multiple of 512 bytes"))
         ((fx< n 1024) (res/Err "archive: tar truncated EOF (expected two zero blocks)"))
         (t (let (((seen0 (!map str bool)) (make-map)))
-             (tar-decode-loop raw 0 (make-tarlimits n max-e max-eb max-tb rej-dup) (tar-ext0) seen0 0 0 nil))))))
+             (tar-decode-loop raw 0 (make-tarlimits n max-e max-eb max-tb rej-dup) nil seen0 0 0 nil))))))
 
   ;; Unpacks a POSIX USTAR/PAX .tar byte string with default limits (rejecting duplicates and unsafe paths).
   (def tar-unpack ((raw str)) -> (res/Result (list ArchiveEntry) str)
@@ -1016,11 +1216,13 @@
 
   ;; Packs entries into a gzip-compressed .tar.gz archive at explicit DEFLATE level 0..9.
   (def targz-pack-level ((entries (list ArchiveEntry)) (level i64)) -> (res/Result str str)
-    (bind-ok ((tot (tar-measure entries 1024)))
-      (if (> tot (max-deflate-input-bytes))
-        (res/Err "archive: output exceeds 64 MiB limit")
-        (let (((sb !strbuf) (tar-write-loop entries (strbuf-new tot))))
-          (res/Ok (z/gzip-compress-level (strbuf-to-str sb) level))))))
+    (bind-ok ((signed-tot (tar-measure entries 1024 t)))
+      (let* ((all-ascii (fx> signed-tot 0))
+             (tot (if all-ascii signed-tot (fx- 0 signed-tot))))
+        (if (> tot (max-deflate-input-bytes))
+          (res/Err "archive: output exceeds 64 MiB limit")
+          (let (((sb !strbuf) (tar-write-loop entries (strbuf-new tot) all-ascii)))
+            (res/Ok (z/gzip-compress-level (strbuf-to-str sb) level)))))))
 
   ;; Packs entries into a gzip-compressed .tar.gz archive at default DEFLATE level 6.
   (def targz-pack ((entries (list ArchiveEntry))) -> (res/Result str str)

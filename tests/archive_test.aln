@@ -1062,6 +1062,56 @@
       (ck-err-str "zip-pack rejects traversal ../ ahead of batch deflate" "unsafe path"
         (arc/zip-pack (list (arc/archive-file "ok.txt" "x") (arc/archive-file "C:bad" "y")))))))
 
+;; Checks SWAR path-ascii-safe? at every byte lane 0..8 for control, DEL, backslash, printable, and UTF-8 bytes.
+(def- swar-path-lane-ok? ((pos i64)) -> bool
+  (if (fx>= pos 9)
+    t
+    (let* ((pre (rep "a" pos))
+           (suf (rep "z" (fx- 16 pos)))
+           (p-ok (cat pre " [~]" suf))
+           (p-ctl (cat pre (bytes-byte 31) suf))
+           (p-nul (cat pre (bytes-byte 0) suf))
+           (p-del (cat pre (bytes-byte 127) suf))
+           (p-bs (cat pre "\\" suf))
+           (p-utf8 (cat pre (bytes-byte 195) (bytes-byte 169) suf))
+           (p-badu (cat pre (bytes-byte 255) suf)))
+      (and (arc/archive-safe-path? p-ok)
+           (not (arc/archive-safe-path? p-ctl))
+           (not (arc/archive-safe-path? p-nul))
+           (not (arc/archive-safe-path? p-del))
+           (not (arc/archive-safe-path? p-bs))
+           (arc/archive-safe-path? p-utf8)
+           (not (arc/archive-safe-path? p-badu))
+           (swar-path-lane-ok? (fx+ pos 1))))))
+
+;; Exercises SWAR path lanes, PAX fallback-name truncation boundaries, mixed ASCII+UTF-8 tar, and ext-reset + dup checks.
+(def- t-tar-swar-boundaries ((tl Tally)) -> Tally
+  (let* ((trunc-slash (cat (rep "a" 99) "/leaf.txt"))
+         (trunc-dot (cat (rep "a" 98) "/.hidden/leaf.txt"))
+         (trunc-dotdot (cat (rep "a" 97) "/..x/leaf.txt"))
+         (utf8-name (cat "dir/caf" (bytes-byte 195) (bytes-byte 169) ".txt"))
+         (mix-es (list (arc/archive-file-meta trunc-slash "s" 493 123456)
+                       (arc/archive-file-meta trunc-dot "d" 0 0)
+                       (arc/archive-file-meta trunc-dotdot "dd" 4095 8589934591)
+                       (arc/archive-file-meta utf8-name "u8" 420 0)
+                       (arc/archive-file "after-pax.txt" "plain")))
+         (mix-raw (unwrap-str (arc/tar-pack mix-es)))
+         (dup-pax-es (list (arc/archive-file trunc-slash "a") (arc/archive-file trunc-slash "b")))
+         (dup-pax-raw (unwrap-str (arc/tar-pack dup-pax-es))))
+    (->> tl
+      (ck "SWAR path-ascii-safe? exact at all byte lanes 0..8" (swar-path-lane-ok? 0))
+      (ck "SWAR path-segs-ok? rejects empty and traversal segments"
+        (and (not (arc/archive-safe-path? "a//b"))
+             (not (arc/archive-safe-path? "a/./b"))
+             (not (arc/archive-safe-path? "a/../b"))
+             (not (arc/archive-safe-path? "a/.."))
+             (not (arc/archive-safe-path? "a/."))
+             (arc/archive-safe-path? "a/b.txt")))
+      (ck-ok-ents "SWAR tar-pack/unpack PAX truncation + UTF-8 + ext-reset + extreme mode/mtime"
+        mix-es (arc/tar-unpack mix-raw))
+      (ck-err-ents "tar-unpack single-lookup !map rejects duplicate PAX path" "duplicate path"
+        (arc/tar-unpack dup-pax-raw)))))
+
 ;; Runs all pure archive tests and returns "ALL_TESTS_PASSED <count>" or "FAIL: <labels>".
 (def main () -> str
   (let* ((t0 (make-tally 0 nil))
@@ -1077,7 +1127,8 @@
                (t-r44-zipalign-and-pax-keys)
                (t-zip-init-caps-hardening)
                (t-tar-stack-safety)
-               (t-multi-entry-reuse-and-swar))))
+               (t-multi-entry-reuse-and-swar)
+               (t-tar-swar-boundaries))))
     (if (null (tally-fails t1))
       (cat "ALL_TESTS_PASSED " (str (tally-n t1)))
       (cat "FAIL (" (str (length (tally-fails t1))) "/" (str (tally-n t1)) "): "
