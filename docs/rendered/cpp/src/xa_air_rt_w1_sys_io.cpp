@@ -10473,7 +10473,10 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
             sexp(
               al_sym("if"),
               sexp(al_sym("!="), al_sym("s0"), int64_t{0}),
-              sexp(al_sym("ret"), al_sym("s0"))
+              sexp(
+                al_sym("ret"),
+                sexp(al_sym("call"), "rt_w1s_shm_accept", al_sym("s0"), al_sym("deadline_ns"))
+              )
             )
           ),
           sexp(al_sym("spin-hint")),
@@ -10500,12 +10503,115 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
           ),
           sexp(
             al_sym("if"),
+            sexp(al_sym("!="), al_sym("s1"), int64_t{0}),
             sexp(
-              al_sym("or"),
-              sexp(al_sym("!="), al_sym("s1"), int64_t{0}),
-              sexp(al_sym("<"), al_sym("deadline_ns"), int64_t{0})
-            ),
-            sexp(al_sym("ret"), al_sym("s1"))
+              al_sym("ret"),
+              sexp(al_sym("call"), "rt_w1s_shm_accept", al_sym("s1"), al_sym("deadline_ns"))
+            )
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("<"), al_sym("deadline_ns"), int64_t{0}),
+            sexp(al_sym("ret"), int64_t{0})
+          )
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(al_sym(">="), al_sym("spin_iters"), int64_t{4000}),
+          sexp(
+            al_sym("let"),
+            sexp(sexp(al_sym("t0"), al_sym("i64"), sexp(al_sym("call"), "rt_w1s_now_ns"))),
+            sexp(
+              al_sym("if"),
+              sexp(al_sym(">="), al_sym("t0"), int64_t{0}),
+              sexp(
+                al_sym("if"),
+                sexp(al_sym(">="), al_sym("t0"), al_sym("deadline_ns")),
+                sexp(al_sym("ret"), int64_t{0}),
+                sexp(
+                  al_sym("let*"),
+                  sexp(
+                    sexp(
+                      al_sym("spin_dl"),
+                      al_sym("i64"),
+                      sexp(al_sym("+"), al_sym("t0"), int64_t{4000000})
+                    ),
+                    sexp(
+                      al_sym("cap_dl"),
+                      al_sym("i64"),
+                      sexp(
+                        al_sym("if"),
+                        sexp(al_sym("<"), al_sym("spin_dl"), al_sym("deadline_ns")),
+                        al_sym("spin_dl"),
+                        al_sym("deadline_ns")
+                      )
+                    ),
+                    sexp(al_sym("keep"), al_sym("i64"), int64_t{1})
+                  ),
+                  sexp(
+                    al_sym("while"),
+                    sexp(al_sym("=="), al_sym("keep"), int64_t{1}),
+                    sexp(
+                      al_sym("let"),
+                      sexp(sexp(al_sym("k"), al_sym("i64"), int64_t{0})),
+                      sexp(
+                        al_sym("while"),
+                        sexp(al_sym("<"), al_sym("k"), int64_t{4096}),
+                        sexp(
+                          al_sym("let"),
+                          sexp(
+                            sexp(
+                              al_sym("sk"),
+                              al_sym("i64"),
+                              sexp(
+                                al_sym("call"),
+                                "rt_w1s_shm_classify",
+                                al_sym("bp"),
+                                al_sym("want"),
+                                sexp(
+                                  al_sym("zext"),
+                                  al_sym("i64"),
+                                  sexp(al_sym("load-acq"), al_sym("i32"), al_sym("bp"), int64_t{44})
+                                )
+                              )
+                            )
+                          ),
+                          sexp(
+                            al_sym("if"),
+                            sexp(al_sym("!="), al_sym("sk"), int64_t{0}),
+                            sexp(
+                              al_sym("ret"),
+                              sexp(al_sym("call"), "rt_w1s_shm_accept", al_sym("sk"), al_sym("deadline_ns"))
+                            )
+                          )
+                        ),
+                        sexp(al_sym("spin-hint")),
+                        sexp(al_sym("set!"), al_sym("k"), sexp(al_sym("+"), al_sym("k"), int64_t{1}))
+                      )
+                    ),
+                    sexp(
+                      al_sym("let"),
+                      sexp(sexp(al_sym("tn"), al_sym("i64"), sexp(al_sym("call"), "rt_w1s_now_ns"))),
+                      sexp(
+                        al_sym("if"),
+                        sexp(al_sym("<"), al_sym("tn"), int64_t{0}),
+                        sexp(al_sym("set!"), al_sym("keep"), int64_t{0}),
+                        sexp(
+                          al_sym("if"),
+                          sexp(al_sym(">="), al_sym("tn"), al_sym("deadline_ns")),
+                          sexp(al_sym("ret"), int64_t{0}),
+                          sexp(
+                            al_sym("if"),
+                            sexp(al_sym(">="), al_sym("tn"), al_sym("cap_dl")),
+                            sexp(al_sym("set!"), al_sym("keep"), int64_t{0})
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
           )
         ),
         sexp(
@@ -10549,7 +10655,10 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
                   int64_t{52},
                   sexp(al_sym("trunc"), al_sym("i32"), int64_t{0})
                 ),
-                sexp(al_sym("ret"), al_sym("s2"))
+                sexp(
+                  al_sym("ret"),
+                  sexp(al_sym("call"), "rt_w1s_shm_accept", al_sym("s2"), al_sym("deadline_ns"))
+                )
               )
             ),
             sexp(
@@ -10641,7 +10750,10 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
                   sexp(
                     al_sym("if"),
                     sexp(al_sym("!="), al_sym("s3"), int64_t{0}),
-                    sexp(al_sym("ret"), al_sym("s3"))
+                    sexp(
+                      al_sym("ret"),
+                      sexp(al_sym("call"), "rt_w1s_shm_accept", al_sym("s3"), al_sym("deadline_ns"))
+                    )
                   )
                 ),
                 sexp(
@@ -10663,10 +10775,40 @@ template <typename C1, typename C2> inline auto al_append(C1 a, const C2& b) {
   );
 }
 
-/// Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 3 routines.
+/// Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 4 routines.
 // local
 [[nodiscard]] AlVal xa_air_rt_w1s_unix_routines_part_08() {
   return sexp(
+    sexp(
+      al_sym("routine"),
+      "rt_w1s_shm_accept",
+      sexp(sexp(al_sym("st"), al_sym("i64")), sexp(al_sym("deadline_ns"), al_sym("i64"))),
+      al_sym("->"),
+      sexp(al_sym("i64")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("and"),
+          sexp(al_sym("!="), al_sym("st"), int64_t{0}),
+          sexp(al_sym(">"), al_sym("deadline_ns"), int64_t{0})
+        ),
+        sexp(
+          al_sym("let"),
+          sexp(sexp(al_sym("now"), al_sym("i64"), sexp(al_sym("call"), "rt_w1s_now_ns"))),
+          sexp(
+            al_sym("if"),
+            sexp(
+              al_sym("and"),
+              sexp(al_sym(">="), al_sym("now"), int64_t{0}),
+              sexp(al_sym(">="), al_sym("now"), al_sym("deadline_ns"))
+            ),
+            sexp(al_sym("ret"), int64_t{0})
+          )
+        )
+      ),
+      sexp(al_sym("ret"), al_sym("st"))
+    ),
     sexp(
       al_sym("routine"),
       "rt_w1s_shm_call_finish",

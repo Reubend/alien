@@ -3956,7 +3956,7 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                     [
                         'let',
                         [[s0, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
-                        ['if', ['!=', s0, 0], [ret, s0]]
+                        ['if', ['!=', s0, 0], [ret, [call, "rt_w1s_shm_accept", s0, deadline_ns]]]
                     ],
                     ['spin-hint'],
                     ['set!', spin, ['+', spin, 1]]
@@ -3964,7 +3964,62 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                 [
                     'let',
                     [[s1, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
-                    ['if', ['or', ['!=', s1, 0], ['<', deadline_ns, 0]], [ret, s1]]
+                    ['if', ['!=', s1, 0], [ret, [call, "rt_w1s_shm_accept", s1, deadline_ns]]],
+                    ['if', ['<', deadline_ns, 0], [ret, 0]]
+                ],
+                [
+                    'if',
+                    ['>=', spin_iters, 4000],
+                    [
+                        'let',
+                        [[t0, i64, [call, "rt_w1s_now_ns"]]],
+                        [
+                            'if',
+                            ['>=', t0, 0],
+                            [
+                                'if',
+                                ['>=', t0, deadline_ns],
+                                [ret, 0],
+                                [
+                                    'let*',
+                                    [
+                                        [spin_dl, i64, ['+', t0, 4000000]],
+                                        [cap_dl, i64, ['if', ['<', spin_dl, deadline_ns], spin_dl, deadline_ns]],
+                                        [keep, i64, 1]
+                                    ],
+                                    [
+                                        while,
+                                        ['==', keep, 1],
+                                        [
+                                            'let',
+                                            [[k, i64, 0]],
+                                            [
+                                                while,
+                                                ['<', k, 4096],
+                                                [
+                                                    'let',
+                                                    [[sk, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
+                                                    ['if', ['!=', sk, 0], [ret, [call, "rt_w1s_shm_accept", sk, deadline_ns]]]
+                                                ],
+                                                ['spin-hint'],
+                                                ['set!', k, ['+', k, 1]]
+                                            ]
+                                        ],
+                                        [
+                                            'let',
+                                            [[tn, i64, [call, "rt_w1s_now_ns"]]],
+                                            [
+                                                'if',
+                                                ['<', tn, 0],
+                                                ['set!', keep, 0],
+                                                ['if', ['>=', tn, deadline_ns], [ret, 0], ['if', ['>=', tn, cap_dl], ['set!', keep, 0]]]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
                 ],
                 [
                     while,
@@ -3977,7 +4032,15 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                             [rs, i64, [zext, i64, ['load-acq', i32, bp, 44]]],
                             [s2, i64, [call, "rt_w1s_shm_classify", bp, want, rs]]
                         ],
-                        ['if', ['!=', s2, 0], [progn, ['store-rel', i32, bp, 52, [trunc, i32, 0]], [ret, s2]]],
+                        [
+                            'if',
+                            ['!=', s2, 0],
+                            [
+                                progn,
+                                ['store-rel', i32, bp, 52, [trunc, i32, 0]],
+                                [ret, [call, "rt_w1s_shm_accept", s2, deadline_ns]]
+                            ]
+                        ],
                         [
                             'let',
                             [[now, i64, [call, "rt_w1s_now_ns"]]],
@@ -3997,7 +4060,7 @@ xa_air_rt_w1s_unix_routines_part_07() ->
                                 [
                                     'let',
                                     [[s3, i64, [call, "rt_w1s_shm_classify", bp, want, [zext, i64, ['load-acq', i32, bp, 44]]]]],
-                                    ['if', ['!=', s3, 0], [ret, s3]]
+                                    ['if', ['!=', s3, 0], [ret, [call, "rt_w1s_shm_accept", s3, deadline_ns]]]
                                 ],
                                 ['if', ['!=', [call, "rt_w1s_shm_peer_dead", fd1], 0], [ret, 3]]
                             ]
@@ -4009,10 +4072,28 @@ xa_air_rt_w1s_unix_routines_part_07() ->
         ]
     ].
 
-%% Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 3 routines.
+%% Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 4 routines.
 % local
 xa_air_rt_w1s_unix_routines_part_08() ->
     [
+        [
+            routine,
+            "rt_w1s_shm_accept",
+            [[st, i64], [deadline_ns, i64]],
+            '->',
+            [i64],
+            [attrs, noguard],
+            [
+                'if',
+                ['and', ['!=', st, 0], ['>', deadline_ns, 0]],
+                [
+                    'let',
+                    [[now, i64, [call, "rt_w1s_now_ns"]]],
+                    ['if', ['and', ['>=', now, 0], ['>=', now, deadline_ns]], [ret, 0]]
+                ]
+            ],
+            [ret, st]
+        ],
         [
             routine,
             "rt_w1s_shm_call_finish",

@@ -3044,9 +3044,10 @@ static inline void rt_fp8_tune_entry(RtState *st, RtFp8LtEngine *eng, CUstream s
          *  - <= 5e11 FLOPs (e.g. 4096^3): 10-rep pre-warm + 1+6 batched screen + top-4 head-to-head median of 3
          *    batched timings (16 reps, always including first_i, replacing first_i only on >= 0.4% gain when
          *    first_i records a valid positive median; falls back to fastest valid finalist if first_i fails).
-         *  - > 5e11 FLOPs (8192^3 / 8192x28672): 1+1 screen + top-4 head-to-head median of 3 (always including
-         *    first_i, replacing first_i only on >= 0.3% gain when first_i records a valid positive median) so
-         *    Blackwell GPUs stay cool while picking faster kernels. */
+         *  - > 5e11 FLOPs (8192^3 / 8192x28672): ultra-lean top-8 candidate 1+1 screen + optional top-3
+         *    head-to-head median of 3 across first_i and up to 2 challengers strictly faster than first_i
+         *    (skipped when first_i wins Pass 1; otherwise replaces first_i only on >= 0.3% gain, 0.997x)
+         *    so Blackwell GPUs stay cool while picking faster kernels. */
         uint64_t deadline = rt_fp8_now_ns() + RT_FP8_LT_TUNE_BUDGET_NS;
         int best_i = first_i;
         float best_ms = 1e30f;
@@ -3151,12 +3152,16 @@ static inline void rt_fp8_tune_entry(RtState *st, RtFp8LtEngine *eng, CUstream s
                 best_i = first_i;
             }
         } else {
-            /* Two-pass low-TDP sweep for > 5e11 FLOPs:
-             *  Pass 1: 1 warmup + 1 timed screen across candidates, tracking the top-4 finalists.
-             *  Pass 2: head-to-head median-of-3 on top-4 finalists (always including first_i) in
-             *          matched thermal state, replacing first_i only on >= 0.3% gain (0.997x) when
-             *          first_i records a valid positive median. */
-            for (int i = first_i; i < cnt; ++i) {
+            /* Ultra-lean low-TDP sweep for > 5e11 FLOPs (e.g. 8192^3 / 8192x28672):
+             *  Pass 1: 1 warmup + 1 timed screen across top-8 candidates, recording first_i's screen time
+             *          and tracking up to 2 challengers strictly faster than first_i.
+             *  Pass 2: only if a challenger beat first_i in Pass 1, run head-to-head median-of-3
+             *          (overall top-3 finalists: first_i + up to 2 fastest challengers), replacing first_i
+             *          only on >= 0.3% gain (0.997x). When first_i is already #1 in Pass 1, skips Pass 2
+             *          completely so Blackwell stays cool. */
+            int lim_cnt = cnt > 8 ? 8 : cnt;
+            float first_scr_ms = 1e30f;
+            for (int i = first_i; i < lim_cnt; ++i) {
                 if (hs[i].state != CUBLAS_STATUS_SUCCESS || hs[i].workspace_size > RT_FP8_LT_WORKSPACE_BYTES) continue;
                 if (hs[i].workspace_size && !eager_ws) continue;
                 if (i > first_i && rt_fp8_now_ns() > deadline) break;
@@ -3177,8 +3182,9 @@ static inline void rt_fp8_tune_entry(RtState *st, RtFp8LtEngine *eng, CUstream s
                     st->cu.cuEventElapsedTime(&ms, eng->ev_start, eng->ev_stop) != CUDA_SUCCESS ||
                     !(ms > 0.0f && isfinite(ms)))
                     continue;
-                if (n_top < 4 || ms < top_ms[n_top - 1]) {
-                    int pos = n_top < 4 ? n_top++ : 3;
+                if (i == first_i) first_scr_ms = ms;
+                if (n_top < 3 || ms < top_ms[n_top - 1]) {
+                    int pos = n_top < 3 ? n_top++ : 2;
                     while (pos > 0 && ms < top_ms[pos - 1]) {
                         top_ms[pos] = top_ms[pos - 1];
                         top_i[pos] = top_i[pos - 1];
@@ -3188,44 +3194,48 @@ static inline void rt_fp8_tune_entry(RtState *st, RtFp8LtEngine *eng, CUstream s
                     top_i[pos] = i;
                 }
             }
-            bool has_first = false;
-            for (int k = 0; k < n_top; ++k) if (top_i[k] == first_i) has_first = true;
-            if (!has_first) {
-                if (n_top < 4) top_i[n_top++] = first_i;
-                else top_i[3] = first_i;
-            }
-            for (int k = 0; k < n_top; ++k) {
-                int ci = top_i[k];
-                if (ci < 0) continue;
-                void *ws = hs[ci].workspace_size ? eager_ws : NULL;
-                if (lt->matmul(lt->handle, hit->op, &alpha, (const void *)(uintptr_t)lt_a_ptr, hit->la,
-                               (const void *)(uintptr_t)lt_b_ptr, hit->lb, &zero_beta, c_arg, hit->lc,
-                               (void *)(uintptr_t)tune_d, hit->ld, &hs[ci].algo, ws, hs[ci].workspace_size,
-                               stream) != CUBLAS_STATUS_SUCCESS)
-                    continue;
-                float ms_s[3];
-                bool ok_c = true;
-                for (int s = 0; ok_c && s < 3; ++s) {
-                    if (st->cu.cuEventRecord(eng->ev_start, stream) != CUDA_SUCCESS ||
-                        lt->matmul(lt->handle, hit->op, &alpha, (const void *)(uintptr_t)lt_a_ptr, hit->la,
+            bool need_h2h = (n_top > 0 && top_i[0] != first_i &&
+                             (first_scr_ms >= 1e29f || top_ms[0] < first_scr_ms * 0.997f));
+            if (need_h2h) {
+                bool has_first = false;
+                for (int k = 0; k < n_top; ++k) if (top_i[k] == first_i) has_first = true;
+                if (!has_first) {
+                    if (n_top < 3) top_i[n_top++] = first_i;
+                    else top_i[2] = first_i;
+                }
+                for (int k = 0; k < n_top; ++k) {
+                    int ci = top_i[k];
+                    if (ci < 0) continue;
+                    void *ws = hs[ci].workspace_size ? eager_ws : NULL;
+                    if (lt->matmul(lt->handle, hit->op, &alpha, (const void *)(uintptr_t)lt_a_ptr, hit->la,
                                    (const void *)(uintptr_t)lt_b_ptr, hit->lb, &zero_beta, c_arg, hit->lc,
                                    (void *)(uintptr_t)tune_d, hit->ld, &hs[ci].algo, ws, hs[ci].workspace_size,
-                                   stream) != CUBLAS_STATUS_SUCCESS ||
-                        st->cu.cuEventRecord(eng->ev_stop, stream) != CUDA_SUCCESS ||
-                        st->cu.cuEventSynchronize(eng->ev_stop) != CUDA_SUCCESS ||
-                        st->cu.cuEventElapsedTime(&ms_s[s], eng->ev_start, eng->ev_stop) != CUDA_SUCCESS ||
-                        !(ms_s[s] > 0.0f && isfinite(ms_s[s])))
-                        ok_c = false;
+                                   stream) != CUBLAS_STATUS_SUCCESS)
+                        continue;
+                    float ms_s[3];
+                    bool ok_c = true;
+                    for (int s = 0; ok_c && s < 3; ++s) {
+                        if (st->cu.cuEventRecord(eng->ev_start, stream) != CUDA_SUCCESS ||
+                            lt->matmul(lt->handle, hit->op, &alpha, (const void *)(uintptr_t)lt_a_ptr, hit->la,
+                                       (const void *)(uintptr_t)lt_b_ptr, hit->lb, &zero_beta, c_arg, hit->lc,
+                                       (void *)(uintptr_t)tune_d, hit->ld, &hs[ci].algo, ws, hs[ci].workspace_size,
+                                       stream) != CUBLAS_STATUS_SUCCESS ||
+                            st->cu.cuEventRecord(eng->ev_stop, stream) != CUDA_SUCCESS ||
+                            st->cu.cuEventSynchronize(eng->ev_stop) != CUDA_SUCCESS ||
+                            st->cu.cuEventElapsedTime(&ms_s[s], eng->ev_start, eng->ev_stop) != CUDA_SUCCESS ||
+                            !(ms_s[s] > 0.0f && isfinite(ms_s[s])))
+                            ok_c = false;
+                    }
+                    if (!ok_c) continue;
+                    if (ms_s[0] > ms_s[1]) { float t = ms_s[0]; ms_s[0] = ms_s[1]; ms_s[1] = t; }
+                    if (ms_s[1] > ms_s[2]) { float t = ms_s[1]; ms_s[1] = ms_s[2]; ms_s[2] = t; }
+                    if (ms_s[0] > ms_s[1]) { float t = ms_s[0]; ms_s[0] = ms_s[1]; ms_s[1] = t; }
+                    if (ci == first_i && ms_s[1] > 0.0f) first_ms = ms_s[1];
+                    if (ms_s[1] > 0.0f && ms_s[1] < best_ms) { best_ms = ms_s[1]; best_i = ci; }
                 }
-                if (!ok_c) continue;
-                if (ms_s[0] > ms_s[1]) { float t = ms_s[0]; ms_s[0] = ms_s[1]; ms_s[1] = t; }
-                if (ms_s[1] > ms_s[2]) { float t = ms_s[1]; ms_s[1] = ms_s[2]; ms_s[2] = t; }
-                if (ms_s[0] > ms_s[1]) { float t = ms_s[0]; ms_s[0] = ms_s[1]; ms_s[1] = t; }
-                if (ci == first_i && ms_s[1] > 0.0f) first_ms = ms_s[1];
-                if (ms_s[1] > 0.0f && ms_s[1] < best_ms) { best_ms = ms_s[1]; best_i = ci; }
-            }
-            if (best_i != first_i && first_ms < 1e29f && !(best_ms < first_ms * 0.997f)) {
-                best_i = first_i;
+                if (best_i != first_i && first_ms < 1e29f && !(best_ms < first_ms * 0.997f)) {
+                    best_i = first_i;
+                }
             }
         }
         if (best_i >= 0) {

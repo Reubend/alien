@@ -474,11 +474,33 @@ static bool rt_shm_serve_loop(RtState *st, int cli_fd, volatile sig_atomic_t *st
         uint32_t last_seq = st->shm_last_req_seq;
         uint32_t cur_seq = atomic_load_explicit(&hdr->req_seq, memory_order_acquire);
 
-        /* Phase 1: bounded pause-spin before parking. TSan parks immediately. */
+        /* Phase 1: bounded pause-spin before parking. TSan parks immediately.
+         * After the fast counter burst, spin up to 4 ms wall-clock (checked every 4096 iters)
+         * so AArch64 (1-cycle yield) and x86-64 alike avoid futex wakeup latency on sub-4ms RPC gaps. */
         for (int i = 0; i < RT_SHM_SPIN_ITERS && cur_seq == last_seq && !*stop_flag; ++i) {
             rt_cpu_relax();
             cur_seq = atomic_load_explicit(&hdr->req_seq, memory_order_acquire);
         }
+#if !defined(RT_HAS_TSAN)
+        if (cur_seq == last_seq && !(*stop_flag)) {
+            struct timespec ts0;
+            if (clock_gettime(CLOCK_MONOTONIC, &ts0) == 0) {
+                uint64_t spin_end = (uint64_t)ts0.tv_sec * UINT64_C(1000000000) +
+                                    (uint64_t)ts0.tv_nsec + UINT64_C(4000000);
+                while (cur_seq == last_seq && !(*stop_flag)) {
+                    for (int k = 0; k < 4096 && cur_seq == last_seq && !*stop_flag; ++k) {
+                        rt_cpu_relax();
+                        cur_seq = atomic_load_explicit(&hdr->req_seq, memory_order_acquire);
+                    }
+                    if (cur_seq != last_seq || *stop_flag) break;
+                    struct timespec tsn;
+                    if (clock_gettime(CLOCK_MONOTONIC, &tsn) != 0) break;
+                    uint64_t now_ns = (uint64_t)tsn.tv_sec * UINT64_C(1000000000) + (uint64_t)tsn.tv_nsec;
+                    if (now_ns >= spin_end) break;
+                }
+            }
+        }
+#endif
 
         /* Phase 2: futex sleep in 50 ms increments so client death or SIGTERM exits cleanly. */
         while (cur_seq == last_seq && !(*stop_flag)) {

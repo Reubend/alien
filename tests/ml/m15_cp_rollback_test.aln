@@ -2003,9 +2003,64 @@
     (print "  [PASS] Group 2e: Pending-collective (shared + per-PG comm_stream) zero-reuse, C-rt lane/abort & world=2 rollback OK")
     t))
 
+;; Tests partial 0 < k-a1 < L retention, clean teardown, and tail OOM rollback (single rank, auto AC).
+(def- run-partial-a1-case! ((launcher str) (env-file str) (tmpdir str)) -> bool (!io !fs !fs-ro !net !exec !try)
+  (let* ((ev-log (sh/path-join tmpdir "ev_part_a1.log"))
+         (call-log (sh/path-join tmpdir "calls_part_a1.log"))
+         ;; small-cp-model L=2 (world=1, bf16=nil): need-base=10304 B, a1-lb=4096 B -> vram_free=30720 gives k-a1=1.
+         (sess (start-mock-sess! launcher env-file ev-log call-log
+                                 (list "ALIEN_ML_MOCK_CUDA_VRAM_FREE=30720")))
+         (mesh (cp/cp-init-mesh! sess 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_part_a1"))
+         (eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 1)))
+         (info (cp/cp-engine-info eng)))
+    (check (cat "G2-part-a1 retain==t got=" (str (get info "retain"))) (eq (get info "retain") t))
+    (check (cat "G2-part-a1 a1-layers==1 (0 < k-a1 < L=2) got=" (str (get info "a1-layers")))
+           (fx= (get info "a1-layers") 1))
+    (cp/cp-engine-free! eng)
+    (check-pt-res! sess "G2-part-a1 post-free" 0)
+    (check-ev-lifo! ev-log "G2-part-a1 post-free" 8)
+    (cp/cp-destroy-mesh! sess mesh)
+    (stop-mock-sess! sess "G2-part-a1")
+    ;; Tail OOM rollback under partial k-a1=1: find total alloc count for a1-layers=1, fail last alloc (logits).
+    (let* ((c0 (count-mock-calls call-log "cuMemAlloc_v2"))
+           (ev2 (sh/path-join tmpdir "ev_part_a1_rb.log"))
+           (cl2 (sh/path-join tmpdir "calls_part_a1_rb.log"))
+           (s2 (start-mock-sess! launcher env-file ev2 cl2
+                                 (list "ALIEN_ML_MOCK_CUDA_VRAM_FREE=30720"
+                                       (cat "ALIEN_ML_MOCK_CUDA_FAIL_ALLOC_NTH=" (str c0)))))
+           (m2 (cp/cp-init-mesh! s2 0 1 1 1 1 (pick-free-port! launcher) "m15_rb_part_a1_rb"))
+           (r2 (xa-try (lambda () (cp/cp-engine-new! s2 m2 (small-cp-model) (small-cp-opts 1))))))
+      (check "G2-part-a1-rb throws on tail OOM" (eq (vec-ref r2 0) 'err))
+      (check (cat "G2-part-a1-rb err has ERR_OOM got=" (str (vec-ref r2 1)))
+             (s/contains (str (vec-ref r2 1)) "ERR_OOM"))
+      (check-pt-res! s2 "G2-part-a1-rb post-rollback" 0)
+      (check-ev-lifo! ev2 "G2-part-a1-rb post-rollback" 8)
+      (cp/cp-destroy-mesh! s2 m2)
+      (stop-mock-sess! s2 "G2-part-a1-rb"))
+    t))
+
+;; Worker for world=2 asymmetric VRAM partial-a1 consensus over real TCP world-pg (r0 wants k-a1=2, r1 wants 1 -> min=1).
+(def- run-g4-part-a1-worker! ((launcher str) (rk i64) (pt-num i64) (pdir str))
+  -> i64 (!io !fs !fs-ro !net !exec !try)
+  (let* ((sess (must (cat "g4pa r" (str rk)) (rt/rt-start-device launcher "cuda" 0)))
+         (mesh (init-tcp-dp2-mesh! sess rk pt-num "m15_g4_part_a1"))
+         (eng (cp/cp-engine-new! sess mesh (small-cp-model) (small-cp-opts 2)))
+         (info (cp/cp-engine-info eng)))
+    (check (cat "G4-part-a1 r" (str rk) " retain==t") (eq (get info "retain") t))
+    (check (cat "G4-part-a1 r" (str rk) " consensus a1-layers==1 got=" (str (get info "a1-layers")))
+           (fx= (get info "a1-layers") 1))
+    (cp/cp-engine-free! eng)
+    (check-pt-res! sess (cat "G4-part-a1 r" (str rk) " post-free") 0)
+    (cp/cp-destroy-mesh! sess mesh)
+    (rt/rt-stop sess)
+    (if (fx= rk 0) (sh/write-atomic (sh/path-join pdir "g4_part_a1.ok") "ok\n" 384) nil)
+    0))
+
 ;; Spawns Group 2d (world=2 TP=2 mock-NCCL cp-engine-free!), Group 2e (pending-collective), and Group 4.
 (def- run-group4-nccl-suites! ((self-bin str) (launcher str) (env-file str) (tmpdir str))
-  -> bool (!io !fs !fs-ro !exec !try)
+  -> bool (!io !fs !fs-ro !net !exec !try)
+  (sh/write-atomic env-file "" 384)
+  (run-partial-a1-case! launcher env-file tmpdir)
   (sh/write-atomic env-file "" 384)
   (run-g2d-nccl-case! self-bin launcher tmpdir "G2d-nccl-d1" (pick-free-port! launcher)
     (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=1") "ring free ev")
@@ -2015,7 +2070,7 @@
     (list "ALIEN_ML_MOCK_CUDA_FAIL_EVENT_DESTROY_NTH=10") "cp free ev-ready")
   (run-g2d-nccl-case! self-bin launcher tmpdir "G2d-nccl-sync-nth3" (pick-free-port! launcher)
     (list "MOCK_FAIL_SYNC_NTH=3") "")
-  (print "  [PASS] Group 2d: 4/4 world=2 TP=2 mock-NCCL cp-engine-free! cases (10-ev LIFO + single-SYNC + 0 leaks) OK")
+  (print "  [PASS] Group 2d: 4/4 world=2 TP=2 mock-NCCL cp-engine-free! + partial k-a1 retention/rollback cases OK")
   (run-group2e-pending! self-bin launcher env-file tmpdir)
   ;; Group 4: Legacy NCCL dist_nccl_preflight exact last-slot boundary (Cases 4a, 4b, and 4c pad-free).
   (sh/write-atomic env-file "" 384)
@@ -2034,7 +2089,13 @@
                       (append e1 (list "MOCK_FAIL_FREE_NTH=4" "MOCK_FAIL_FREE_COUNT=2"))
                       (append ex (list "--mode" "double")))
     (check "G4d result marker written" (sh/file-p (sh/path-join pdir "g4_double.ok")))
-    (print "  [PASS] Group 4: Legacy NCCL dist_nccl_preflight last-slot (0-free, -1-slot, pad-free, double-free) OK")
+    ;; Asymmetric VRAM partial-a1 consensus over real TCP world=2 (need-base=10304, a1-lb=4096): r0 wants 2, r1 wants 1.
+    (run-worker-pair! "G4-part-a1" self-bin launcher "g4-part-a1"
+                      (list "ALIEN_ML_MOCK_CUDA_VRAM_FREE=40960")
+                      (list "ALIEN_ML_MOCK_CUDA_VRAM_FREE=30720")
+                      (list "--dir" pdir))
+    (check "G4-part-a1 result marker written" (sh/file-p (sh/path-join pdir "g4_part_a1.ok")))
+    (print "  [PASS] Group 4: Legacy NCCL dist_nccl_preflight last-slot + world=2 partial k-a1 consensus OK")
     t))
 
 ;; ---------------------------------------------------------------------------
@@ -2083,6 +2144,8 @@
        (run-g4-nccl-preflight-worker! launcher rk pt-num (arg-get args "--nccl-log" "") pdir))
       ((equal wmode "g4-pad-free")
        (run-g4-pad-free-worker! launcher rk pt-num (arg-get args "--nccl-log" "") pdir (arg-get args "--mode" "pad")))
+      ((equal wmode "g4-part-a1")
+       (run-g4-part-a1-worker! launcher rk pt-num pdir))
       ((null (sh/which "cc"))
        (progn
          (tk/skip-suite! "m15_cp_rollback_test" "cc not found (needed for mock CUDA/cuBLAS/NCCL drivers)")

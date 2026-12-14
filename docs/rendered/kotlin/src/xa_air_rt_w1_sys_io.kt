@@ -5570,7 +5570,11 @@ private fun xaAirRtW1sUnixRoutinesPart07(): Any? {
                                 )
                             )
                         ),
-                        listOf("if", listOf("!=", "s0", 0L), listOf("ret", "s0"))
+                        listOf(
+                            "if",
+                            listOf("!=", "s0", 0L),
+                            listOf("ret", listOf("call", "rt_w1s_shm_accept", "s0", "deadline_ns"))
+                        )
                     ),
                     listOf("spin-hint"),
                     listOf("set!", "spin", listOf("+", "spin", 1L))
@@ -5592,8 +5596,88 @@ private fun xaAirRtW1sUnixRoutinesPart07(): Any? {
                     ),
                     listOf(
                         "if",
-                        listOf("or", listOf("!=", "s1", 0L), listOf("<", "deadline_ns", 0L)),
-                        listOf("ret", "s1")
+                        listOf("!=", "s1", 0L),
+                        listOf("ret", listOf("call", "rt_w1s_shm_accept", "s1", "deadline_ns"))
+                    ),
+                    listOf("if", listOf("<", "deadline_ns", 0L), listOf("ret", 0L))
+                ),
+                listOf(
+                    "if",
+                    listOf(">=", "spin_iters", 4000L),
+                    listOf(
+                        "let",
+                        listOf(listOf("t0", "i64", listOf("call", "rt_w1s_now_ns"))),
+                        listOf(
+                            "if",
+                            listOf(">=", "t0", 0L),
+                            listOf(
+                                "if",
+                                listOf(">=", "t0", "deadline_ns"),
+                                listOf("ret", 0L),
+                                listOf(
+                                    "let*",
+                                    listOf(
+                                        listOf("spin_dl", "i64", listOf("+", "t0", 4000000L)),
+                                        listOf(
+                                            "cap_dl",
+                                            "i64",
+                                            listOf("if", listOf("<", "spin_dl", "deadline_ns"), "spin_dl", "deadline_ns")
+                                        ),
+                                        listOf("keep", "i64", 1L)
+                                    ),
+                                    listOf(
+                                        "while",
+                                        listOf("==", "keep", 1L),
+                                        listOf(
+                                            "let",
+                                            listOf(listOf("k", "i64", 0L)),
+                                            listOf(
+                                                "while",
+                                                listOf("<", "k", 4096L),
+                                                listOf(
+                                                    "let",
+                                                    listOf(
+                                                        listOf(
+                                                            "sk",
+                                                            "i64",
+                                                            listOf(
+                                                                "call",
+                                                                "rt_w1s_shm_classify",
+                                                                "bp",
+                                                                "want",
+                                                                listOf("zext", "i64", listOf("load-acq", "i32", "bp", 44L))
+                                                            )
+                                                        )
+                                                    ),
+                                                    listOf(
+                                                        "if",
+                                                        listOf("!=", "sk", 0L),
+                                                        listOf("ret", listOf("call", "rt_w1s_shm_accept", "sk", "deadline_ns"))
+                                                    )
+                                                ),
+                                                listOf("spin-hint"),
+                                                listOf("set!", "k", listOf("+", "k", 1L))
+                                            )
+                                        ),
+                                        listOf(
+                                            "let",
+                                            listOf(listOf("tn", "i64", listOf("call", "rt_w1s_now_ns"))),
+                                            listOf(
+                                                "if",
+                                                listOf("<", "tn", 0L),
+                                                listOf("set!", "keep", 0L),
+                                                listOf(
+                                                    "if",
+                                                    listOf(">=", "tn", "deadline_ns"),
+                                                    listOf("ret", 0L),
+                                                    listOf("if", listOf(">=", "tn", "cap_dl"), listOf("set!", "keep", 0L))
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
                     )
                 ),
                 listOf(
@@ -5613,7 +5697,7 @@ private fun xaAirRtW1sUnixRoutinesPart07(): Any? {
                             listOf(
                                 "progn",
                                 listOf("store-rel", "i32", "bp", 52L, listOf("trunc", "i32", 0L)),
-                                listOf("ret", "s2")
+                                listOf("ret", listOf("call", "rt_w1s_shm_accept", "s2", "deadline_ns"))
                             )
                         ),
                         listOf(
@@ -5660,7 +5744,11 @@ private fun xaAirRtW1sUnixRoutinesPart07(): Any? {
                                             )
                                         )
                                     ),
-                                    listOf("if", listOf("!=", "s3", 0L), listOf("ret", "s3"))
+                                    listOf(
+                                        "if",
+                                        listOf("!=", "s3", 0L),
+                                        listOf("ret", listOf("call", "rt_w1s_shm_accept", "s3", "deadline_ns"))
+                                    )
                                 ),
                                 listOf("if", listOf("!=", listOf("call", "rt_w1s_shm_peer_dead", "fd1"), 0L), listOf("ret", 3L))
                             )
@@ -5673,9 +5761,31 @@ private fun xaAirRtW1sUnixRoutinesPart07(): Any? {
     )
 }
 
-// Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 3 routines.
+// Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 4 routines.
 private fun xaAirRtW1sUnixRoutinesPart08(): Any? {
     return listOf(
+        listOf(
+            "routine",
+            "rt_w1s_shm_accept",
+            listOf(listOf("st", "i64"), listOf("deadline_ns", "i64")),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard"),
+            listOf(
+                "if",
+                listOf("and", listOf("!=", "st", 0L), listOf(">", "deadline_ns", 0L)),
+                listOf(
+                    "let",
+                    listOf(listOf("now", "i64", listOf("call", "rt_w1s_now_ns"))),
+                    listOf(
+                        "if",
+                        listOf("and", listOf(">=", "now", 0L), listOf(">=", "now", "deadline_ns")),
+                        listOf("ret", 0L)
+                    )
+                )
+            ),
+            listOf("ret", "st")
+        ),
         listOf(
             "routine",
             "rt_w1s_shm_call_finish",

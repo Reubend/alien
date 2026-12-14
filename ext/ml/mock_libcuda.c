@@ -2110,6 +2110,15 @@ CUresult cuTensorMapEncodeTiled(
     return CUDA_SUCCESS;
 }
 
+CUresult cuMemGetInfo_v2(size_t *free_out, size_t *total_out) {
+    mock_log_call("cuMemGetInfo_v2");
+    const char *vf = getenv("ALIEN_ML_MOCK_CUDA_VRAM_FREE");
+    size_t free_b = (vf && vf[0]) ? (size_t)strtoull(vf, NULL, 10) : 0u;
+    if (free_out) *free_out = free_b;
+    if (total_out) *total_out = free_b;
+    return CUDA_SUCCESS;
+}
+
 #ifdef ALIEN_ML_MOCK_WITH_HOST_ALLOC
 /* Opt-in page-locked host allocations (malloc-backed), refused mid-capture like cuMemFree_v2. */
 CUresult cuMemHostAlloc(void **pp, size_t bytesize, unsigned int Flags) {

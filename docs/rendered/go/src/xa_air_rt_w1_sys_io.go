@@ -8433,7 +8433,14 @@ func xaAirRtW1sUnixRoutinesPart07() any {
 								},
 							},
 						},
-						[]any{alSym("if"), []any{alSym("!="), alSym("s0"), 0}, []any{alSym("ret"), alSym("s0")}},
+						[]any{
+							alSym("if"),
+							[]any{alSym("!="), alSym("s0"), 0},
+							[]any{
+								alSym("ret"),
+								[]any{alSym("call"), "rt_w1s_shm_accept", alSym("s0"), alSym("deadline_ns")},
+							},
+						},
 					},
 					[]any{alSym("spin-hint")},
 					[]any{alSym("set!"), alSym("spin"), []any{alSym("+"), alSym("spin"), 1}},
@@ -8455,12 +8462,103 @@ func xaAirRtW1sUnixRoutinesPart07() any {
 					},
 					[]any{
 						alSym("if"),
+						[]any{alSym("!="), alSym("s1"), 0},
 						[]any{
-							alSym("or"),
-							[]any{alSym("!="), alSym("s1"), 0},
-							[]any{alSym("<"), alSym("deadline_ns"), 0},
+							alSym("ret"),
+							[]any{alSym("call"), "rt_w1s_shm_accept", alSym("s1"), alSym("deadline_ns")},
 						},
-						[]any{alSym("ret"), alSym("s1")},
+					},
+					[]any{alSym("if"), []any{alSym("<"), alSym("deadline_ns"), 0}, []any{alSym("ret"), 0}},
+				},
+				[]any{
+					alSym("if"),
+					[]any{alSym(">="), alSym("spin_iters"), 4000},
+					[]any{
+						alSym("let"),
+						[]any{[]any{alSym("t0"), alSym("i64"), []any{alSym("call"), "rt_w1s_now_ns"}}},
+						[]any{
+							alSym("if"),
+							[]any{alSym(">="), alSym("t0"), 0},
+							[]any{
+								alSym("if"),
+								[]any{alSym(">="), alSym("t0"), alSym("deadline_ns")},
+								[]any{alSym("ret"), 0},
+								[]any{
+									alSym("let*"),
+									[]any{
+										[]any{alSym("spin_dl"), alSym("i64"), []any{alSym("+"), alSym("t0"), 4000000}},
+										[]any{
+											alSym("cap_dl"),
+											alSym("i64"),
+											[]any{
+												alSym("if"),
+												[]any{alSym("<"), alSym("spin_dl"), alSym("deadline_ns")},
+												alSym("spin_dl"),
+												alSym("deadline_ns"),
+											},
+										},
+										[]any{alSym("keep"), alSym("i64"), 1},
+									},
+									[]any{
+										alSym("while"),
+										[]any{alSym("=="), alSym("keep"), 1},
+										[]any{
+											alSym("let"),
+											[]any{[]any{alSym("k"), alSym("i64"), 0}},
+											[]any{
+												alSym("while"),
+												[]any{alSym("<"), alSym("k"), 4096},
+												[]any{
+													alSym("let"),
+													[]any{
+														[]any{
+															alSym("sk"),
+															alSym("i64"),
+															[]any{
+																alSym("call"),
+																"rt_w1s_shm_classify",
+																alSym("bp"),
+																alSym("want"),
+																[]any{alSym("zext"), alSym("i64"), []any{alSym("load-acq"), alSym("i32"), alSym("bp"), 44}},
+															},
+														},
+													},
+													[]any{
+														alSym("if"),
+														[]any{alSym("!="), alSym("sk"), 0},
+														[]any{
+															alSym("ret"),
+															[]any{alSym("call"), "rt_w1s_shm_accept", alSym("sk"), alSym("deadline_ns")},
+														},
+													},
+												},
+												[]any{alSym("spin-hint")},
+												[]any{alSym("set!"), alSym("k"), []any{alSym("+"), alSym("k"), 1}},
+											},
+										},
+										[]any{
+											alSym("let"),
+											[]any{[]any{alSym("tn"), alSym("i64"), []any{alSym("call"), "rt_w1s_now_ns"}}},
+											[]any{
+												alSym("if"),
+												[]any{alSym("<"), alSym("tn"), 0},
+												[]any{alSym("set!"), alSym("keep"), 0},
+												[]any{
+													alSym("if"),
+													[]any{alSym(">="), alSym("tn"), alSym("deadline_ns")},
+													[]any{alSym("ret"), 0},
+													[]any{
+														alSym("if"),
+														[]any{alSym(">="), alSym("tn"), alSym("cap_dl")},
+														[]any{alSym("set!"), alSym("keep"), 0},
+													},
+												},
+											},
+										},
+									},
+								},
+							},
+						},
 					},
 				},
 				[]any{
@@ -8488,7 +8586,10 @@ func xaAirRtW1sUnixRoutinesPart07() any {
 							[]any{
 								alSym("progn"),
 								[]any{alSym("store-rel"), alSym("i32"), alSym("bp"), 52, []any{alSym("trunc"), alSym("i32"), 0}},
-								[]any{alSym("ret"), alSym("s2")},
+								[]any{
+									alSym("ret"),
+									[]any{alSym("call"), "rt_w1s_shm_accept", alSym("s2"), alSym("deadline_ns")},
+								},
 							},
 						},
 						[]any{
@@ -8555,7 +8656,14 @@ func xaAirRtW1sUnixRoutinesPart07() any {
 											},
 										},
 									},
-									[]any{alSym("if"), []any{alSym("!="), alSym("s3"), 0}, []any{alSym("ret"), alSym("s3")}},
+									[]any{
+										alSym("if"),
+										[]any{alSym("!="), alSym("s3"), 0},
+										[]any{
+											alSym("ret"),
+											[]any{alSym("call"), "rt_w1s_shm_accept", alSym("s3"), alSym("deadline_ns")},
+										},
+									},
 								},
 								[]any{
 									alSym("if"),
@@ -8572,10 +8680,40 @@ func xaAirRtW1sUnixRoutinesPart07() any {
 	}
 }
 
-// Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 3 routines.
+// Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 4 routines.
 // local
 func xaAirRtW1sUnixRoutinesPart08() any {
 	return []any{
+		[]any{
+			alSym("routine"),
+			"rt_w1s_shm_accept",
+			[]any{[]any{alSym("st"), alSym("i64")}, []any{alSym("deadline_ns"), alSym("i64")}},
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{
+				alSym("if"),
+				[]any{
+					alSym("and"),
+					[]any{alSym("!="), alSym("st"), 0},
+					[]any{alSym(">"), alSym("deadline_ns"), 0},
+				},
+				[]any{
+					alSym("let"),
+					[]any{[]any{alSym("now"), alSym("i64"), []any{alSym("call"), "rt_w1s_now_ns"}}},
+					[]any{
+						alSym("if"),
+						[]any{
+							alSym("and"),
+							[]any{alSym(">="), alSym("now"), 0},
+							[]any{alSym(">="), alSym("now"), alSym("deadline_ns")},
+						},
+						[]any{alSym("ret"), 0},
+					},
+				},
+			},
+			[]any{alSym("ret"), alSym("st")},
+		},
 		[]any{
 			alSym("routine"),
 			"rt_w1s_shm_call_finish",

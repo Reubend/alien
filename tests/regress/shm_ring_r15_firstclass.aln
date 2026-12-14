@@ -28,8 +28,45 @@
   (let ((img (read-file p)))
     (list (bytes-u32-at img 32) (bytes-u32-at img 36) (sub img 64 (fx+ 64 n)))))
 
+;; Spins until monotonic time reaches target-ns.
+(def- busy-until (target-ns) !io
+  (if (fx>= (sys-time-ns) target-ns) t (busy-until target-ns)))
+
+;; Polls req_seq on fd until it reaches 1 or deadline-ns passes.
+(def- wait-req1 (fd deadline-ns) (!io !fs-ro)
+  (let ((w (fd-pread fd 4 32)))
+    (cond
+      ((and (stringp w) (fx= (len w) 4) (fx= (bytes-u32-at w 0) 1)) t)
+      ((fx>= (sys-time-ns) deadline-ns) nil)
+      (t (wait-req1 fd deadline-ns)))))
+
+;; Publishes a late reply ("OK 3 LATE\n", resp_seq=1) 2.5 ms after req_seq=1 (past 1 ms timeout, before 4 ms spin cap).
+(def- late-responder (p parent) (!io !fs !fs-ro !actors)
+  (let* ((fd (fd-open p 2 384))
+         (saw (wait-req1 fd (fx+ (sys-time-ns) 2000000000))))
+    (if saw
+      (progn
+        (busy-until (fx+ (sys-time-ns) 2500000))
+        (fd-pwrite fd "OK 3 LATE\n" 32768)
+        (fd-pwrite fd (bytes-u32 10) 48)
+        (fd-pwrite fd (bytes-u32 1) 44)))
+    (fd-close fd)
+    (send parent (list 'late-done saw))))
+
+;; Publishes a fast reply ("OK 5 FAST\n", resp_seq=1) as soon as req_seq=1 lands (verifies on-time accept).
+(def- fast-responder (p parent) (!io !fs !fs-ro !actors)
+  (let* ((fd (fd-open p 2 384))
+         (saw (wait-req1 fd (fx+ (sys-time-ns) 2000000000))))
+    (if saw
+      (progn
+        (fd-pwrite fd "OK 5 FAST\n" 32768)
+        (fd-pwrite fd (bytes-u32 10) 48)
+        (fd-pwrite fd (bytes-u32 1) 44)))
+    (fd-close fd)
+    (send parent (list 'fast-done saw))))
+
 ;; Runs every check and returns their verdicts.
-(def main () (!io !fs !fs-ro !net !try !dyn)
+(def main () (!io !fs !fs-ro !net !try !dyn !actors)
   (let* ((att shm-ring-attach)
          (cal shm-ring-call)
          (clo shm-ring-close)
@@ -51,6 +88,27 @@
          (p-cl (put-ring "cl" (ring-image 2 1 0 0)))
          (p-busy (put-ring "busy" (ring-image 2 0 5 4)))
          (p-cseq (put-ring "cseq" (ring-image 2 0 0 2147483648)))
+         ;; Deadline-edge + late-reply regression (timeout_ms = 1 ms; peer publishes reply at +2.5 ms,
+         ;; strictly inside the 4 ms adaptive spin cap): call must time out (nil), never accept the late
+         ;; reply, and stay poisoned even after resp_seq = 1 lands on the ring.
+         (p-dl (put-ring "dl1" (ring-image 2 0 0 0)))
+         (h-dl (funcall att p-dl))
+         (me (self))
+         (_sp (spawn late-responder (list p-dl me)))
+         (td0 (sys-time-ns))
+         (r-dl1 (funcall cal h-dl "V1 3 DL01" 1))
+         (dt-dl1 (fx/ (fx- (sys-time-ns) td0) 1000000))
+         (late-msg (recv))
+         (dl-rs (bytes-u32-at (read-file p-dl) 44))
+         (r-dl2 (funcall cal h-dl "V1 4 DL02" 3000))
+         (c-dl (funcall clo h-dl))
+         ;; On-time reply regression: peer publishes immediately within a 2000 ms timeout; call must accept.
+         (p-ok (put-ring "ok2" (ring-image 2 0 0 0)))
+         (h-ok (funcall att p-ok))
+         (_sp2 (spawn fast-responder (list p-ok me)))
+         (r-ok (funcall cal h-ok "V1 5 FAST" 2000))
+         (fast-msg (recv))
+         (c-ok (funcall clo h-ok))
          (a-v1 (funcall att p-v1))
          (a-cl (funcall att p-cl))
          (a-busy (funcall att p-busy))
@@ -59,10 +117,16 @@
          (_u2 (xa-try (lambda () (sys-unlink p-v1))))
          (_u3 (xa-try (lambda () (sys-unlink p-cl))))
          (_u4 (xa-try (lambda () (sys-unlink p-busy))))
-         (_u5 (xa-try (lambda () (sys-unlink p-cseq)))))
+         (_u5 (xa-try (lambda () (sys-unlink p-cseq))))
+         (_u6 (xa-try (lambda () (sys-unlink p-dl))))
+         (_u7 (xa-try (lambda () (sys-unlink p-ok)))))
     (list ok-h1 (null r-big) (equal st0 (list 0 0 (rb-loop (bytes-byte 0) 9)))
           (null r-t0) (equal st1 (list 1 9 "V1 1 PING"))
           (null r-poison) (fx< dt-ms 2000) (equal st2 st1)
           (eq c1 t) (null c2) (null h1b)
           (null a-v1) (null a-cl) (null a-busy) (null a-cseq)
-          (null (shm-ring-close 0)) (null (funcall clo 31)))))
+          (null (shm-ring-close 0)) (null (funcall clo 31))
+          (and (numberp h-dl) (fx> h-dl 0)) (null r-dl1) (fx< dt-dl1 200)
+          (equal late-msg (list 'late-done t)) (fx= dl-rs 1) (null r-dl2) (eq c-dl t)
+          (and (numberp h-ok) (fx> h-ok 0)) (equal r-ok "OK 5 FAST\n")
+          (equal fast-msg (list 'fast-done t)) (eq c-ok t))))

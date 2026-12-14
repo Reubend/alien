@@ -12653,6 +12653,7 @@ typedef struct {
     CUfunction fn_fwd_bf16_bshd_b256;
     CUfunction fn_fwd_cg2_bhsd;
     CUfunction fn_fwd_cg2_bshd;
+    CUfunction fn_fwd_cg2_fp8_bhsd;
     CUfunction fn_fwd_fp8_bhsd;
     CUfunction fn_fwd_fp8_bhsd_b256;
     CUfunction fn_bwd_bf16_bhsd;
@@ -12674,12 +12675,19 @@ typedef struct {
     uint64_t launches_bwd_bf16;
     uint64_t launches_fwd_b256;
     uint64_t launches_fwd_cg2;
+    uint64_t launches_fwd_fp8_cg2;
 } RtFlashFa4State;
 
 static inline uint64_t rt_fa4_sm100_cg2_launches(const RtState *st) {
     const RtFlashB128State *bs = st ? (const RtFlashB128State *)st->flash_b128_state : NULL;
     const RtFlashFa4State *fs = bs ? (const RtFlashFa4State *)bs->fa4_state : NULL;
     return fs ? fs->launches_fwd_cg2 : (uint64_t)0;
+}
+
+static inline uint64_t rt_fa4_sm100_fp8_cg2_launches(const RtState *st) {
+    const RtFlashB128State *bs = st ? (const RtFlashB128State *)st->flash_b128_state : NULL;
+    const RtFlashFa4State *fs = bs ? (const RtFlashFa4State *)bs->fa4_state : NULL;
+    return fs ? fs->launches_fwd_fp8_cg2 : (uint64_t)0;
 }
 
 static inline void rt_fa4_sm100_info(
@@ -12804,7 +12812,7 @@ static inline bool rt_fa4_sm100_prepare(RtState *st) {
 
     bool cg2_ok = false;
     CUmodule cg2_mod = NULL;
-    CUfunction f_cg2_bhsd = NULL, f_cg2_bshd = NULL;
+    CUfunction f_cg2_bhsd = NULL, f_cg2_bshd = NULL, f_cg2_fp8_bhsd = NULL;
     if (fs->fn_launch_ex && st->cu.max_smem_per_block_optin >= RT_FA4_CG2_SMEM_FWD_BF16 &&
         st->cu.cuModuleLoadDataEx(&cg2_mod, RT_FLASH_FA4_CG2_SM100_PTX, 0, NULL, NULL) == CUDA_SUCCESS && cg2_mod) {
         if (st->cu.cuModuleGetFunction(&f_cg2_bhsd, cg2_mod, "fa4_fwd_cg2_bf16_bhsd_d128") == CUDA_SUCCESS &&
@@ -12812,11 +12820,17 @@ static inline bool rt_fa4_sm100_prepare(RtState *st) {
             fs->fn_set_attr(f_cg2_bhsd, RT_FA4_ATTR_MAX_DYN_SMEM, RT_FA4_CG2_SMEM_FWD_BF16) == CUDA_SUCCESS &&
             fs->fn_set_attr(f_cg2_bshd, RT_FA4_ATTR_MAX_DYN_SMEM, RT_FA4_CG2_SMEM_FWD_BF16) == CUDA_SUCCESS) {
             cg2_ok = true;
+            /* Resolve optional FP8 CG2 symbol independently so a missing FP8 symbol never disables BF16 CG2. */
+            if (st->cu.cuModuleGetFunction(&f_cg2_fp8_bhsd, cg2_mod, "fa4_fwd_cg2_fp8_bhsd_d128") != CUDA_SUCCESS ||
+                fs->fn_set_attr(f_cg2_fp8_bhsd, RT_FA4_ATTR_MAX_DYN_SMEM, RT_FA4_CG2_SMEM_FWD_FP8) != CUDA_SUCCESS) {
+                f_cg2_fp8_bhsd = NULL;
+            }
         } else {
             (void)st->cu.cuModuleUnload(cg2_mod);
             cg2_mod = NULL;
             f_cg2_bhsd = NULL;
             f_cg2_bshd = NULL;
+            f_cg2_fp8_bhsd = NULL;
         }
     }
 
@@ -12828,6 +12842,7 @@ static inline bool rt_fa4_sm100_prepare(RtState *st) {
     fs->fn_fwd_bf16_bshd_b256 = f1_256;
     fs->fn_fwd_cg2_bhsd       = f_cg2_bhsd;
     fs->fn_fwd_cg2_bshd       = f_cg2_bshd;
+    fs->fn_fwd_cg2_fp8_bhsd   = f_cg2_fp8_bhsd;
     fs->fn_fwd_fp8_bhsd       = f2;
     fs->fn_fwd_fp8_bhsd_b256  = f2_256;
     fs->fn_bwd_bf16_bhsd      = f3;
@@ -12958,7 +12973,8 @@ static inline int rt_fa4_sm100_try_bf16_fwd(
     char *errcode, char *errbuf, size_t errsz
 ) {
     if (d != 128 || sq < 128 || sk < 1 || b < 1 || hq < 1 || hkv < 1 || (hq % hkv) != 0) return 0;
-    if (!(scale > 0.0f) || !isfinite(scale) || !isfinite(scale * 1.4426950408889634f)) return 0;
+    /* Require >= 1e-37f (> FLT_MIN) so FTZ PTX never flushes scale*log2(e) to 0.0f (-Inf * 0.0f = NaN). */
+    if (!(scale >= 1e-37f) || !isfinite(scale) || !isfinite(scale * 1.4426950408889634f)) return 0;
     if (!q || !k || !v || !o) return 0;
     if ((((uint64_t)q | (uint64_t)k | (uint64_t)v | (uint64_t)o) & 15ULL) != 0ULL) return 0;
     if ((((uint64_t)lse | (uint64_t)norm) & 3ULL) != 0ULL) return 0;
@@ -13065,13 +13081,58 @@ static inline int rt_fa4_sm100_try_fp8_fwd(
     char *errcode, char *errbuf, size_t errsz
 ) {
     if (d != 128 || sq < 1 || sk < 16 || b < 1 || hq < 1 || hkv < 1 || (hq % hkv) != 0) return 0;
-    if (!(qk_scale > 0.0f) || !isfinite(qk_scale) || !isfinite(qk_scale * 1.4426950408889634f) || !isfinite(v_scale)) return 0;
+    /* Require >= 1e-37f (> FLT_MIN) so FTZ PTX never flushes qk_scale*log2(e) to 0.0f (-Inf * 0.0f = NaN). */
+    if (!(qk_scale >= 1e-37f) || !isfinite(qk_scale) || !isfinite(qk_scale * 1.4426950408889634f) || !isfinite(v_scale)) return 0;
     if (!q || !k || !v || !o) return 0;
     if ((((uint64_t)q | (uint64_t)k | (uint64_t)v | (uint64_t)o) & 15ULL) != 0ULL) return 0;
     if (((uint64_t)lse & 3ULL) != 0ULL) return 0;
     if (!rt_fa4_sm100_prepare(st)) return 0;
     RtFlashFa4State *fs = rt_fa4_sm100_get_state(st, false);
     if (!fs || !fs->ready) return 0;
+
+    int64_t nwork_cg2 = 0;
+    if (!st->deterministic && fs->cg2_ready && fs->fn_fwd_cg2_fp8_bhsd && sk >= 128 &&
+        rt_fa4_checked_nwork(b, hq, sq, 512, &nwork_cg2) &&
+        rt_fa4_cg2_enabled(sq, nwork_cg2)) {
+        int l2p = (sk >= 16384) ? RT_FA4_TMAP_L2_128B : 0;
+        RtFa4TensorMap tmq_c, tmk_c, tmv_c;
+        if (rt_fa4_cg2_encode_fp8_tmap(fs->fn_tmap_encode, &tmq_c, q, b, hq,  sq, 128u, 128u, RT_FA4_TMAP_SWIZZLE_128B, l2p) &&
+            rt_fa4_cg2_encode_fp8_tmap(fs->fn_tmap_encode, &tmk_c, k, b, hkv, sk, 128u,  64u, RT_FA4_TMAP_SWIZZLE_128B, l2p) &&
+            rt_fa4_cg2_encode_fp8_tmap(fs->fn_tmap_encode, &tmv_c, v, b, hkv, sk,  64u, 128u, RT_FA4_CG2_TMAP_SWIZZLE_64B, l2p)) {
+            int64_t max_cl = (int64_t)(fs->num_sms / 2);
+            if (max_cl < 1) max_cl = 1;
+            unsigned int gcl = (unsigned int)((nwork_cg2 < max_cl) ? nwork_cg2 : max_cl);
+            RtFa4Cg2LaunchAttr attr;
+            memset(&attr, 0, sizeof(attr));
+            attr.id = RT_FA4_CG2_LAUNCH_ATTR_CLUSTER_DIM;
+            attr.value.cluster_dim.x = 2u;
+            attr.value.cluster_dim.y = 1u;
+            attr.value.cluster_dim.z = 1u;
+            RtFa4Cg2LaunchConfig cfg;
+            memset(&cfg, 0, sizeof(cfg));
+            cfg.gx = gcl * 2u; cfg.gy = 1u; cfg.gz = 1u;
+            cfg.bx = 384u;     cfg.by = 1u; cfg.bz = 1u;
+            cfg.smem = (unsigned int)RT_FA4_CG2_SMEM_FWD_FP8;
+            cfg.stream = st->cu.stream;
+            cfg.attrs = &attr;
+            cfg.nattrs = 1u;
+            void *cg2_params[] = {
+                &tmq_c, &tmk_c, &tmv_c, &q, &k, &v, &o, &lse,
+                &b, &hq, &hkv, &sq, &sk, &qk_scale, &v_scale, &causal
+            };
+            CUresult cr = fs->fn_launch_ex(&cfg, fs->fn_fwd_cg2_fp8_bhsd, cg2_params, NULL);
+            if (cr != CUDA_SUCCESS) {
+                rt_cgraph_mark_failed(st);
+                if (errcode) strcpy(errcode, "ERR_CUDA");
+                if (errbuf && errsz) snprintf(errbuf, errsz, "FA4 sm_100 CG2 FP8 fwd launch failed: %d", (int)cr);
+                return -1;
+            }
+            fs->launches_fwd_fp8++;
+            fs->launches_fwd_fp8_cg2++;
+            st->cuda_launches++;
+            return 1;
+        }
+    }
 
     int64_t nwork_pairs = 0, nwork_b128 = 0;
     bool pairs_ok = rt_fa4_checked_nwork(b, hq, sq, 256, &nwork_pairs);
@@ -13128,7 +13189,8 @@ static inline int rt_fa4_sm100_try_bf16_bwd(
     const char *bwd_env = getenv("ALIEN_ML_FA4_BWD");
     if (bwd_env && strcmp(bwd_env, "0") == 0) return 0;
     if (d != 128 || sq < 1 || sk < 1 || b < 1 || hq < 1 || hkv < 1 || (hq % hkv) != 0) return 0;
-    if (!(scale > 0.0f) || !isfinite(scale) || !isfinite(scale * 1.4426950408889634f)) return 0;
+    /* Require >= 1e-37f (> FLT_MIN) so FTZ PTX never flushes scale*log2(e) to 0.0f (-Inf * 0.0f = NaN). */
+    if (!(scale >= 1e-37f) || !isfinite(scale) || !isfinite(scale * 1.4426950408889634f)) return 0;
     if (!q || !k || !v || !dout || !norm || !delta || !dq || !dk || !dv) return 0;
     if ((((uint64_t)q | (uint64_t)k | (uint64_t)v | (uint64_t)dout |
           (uint64_t)dq | (uint64_t)dk | (uint64_t)dv) & 15ULL) != 0ULL) return 0;

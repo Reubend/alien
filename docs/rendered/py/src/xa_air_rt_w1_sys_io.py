@@ -5873,7 +5873,11 @@ def xa_air_rt_w1s_unix_routines_part_07():
                                 ]
                             ]
                         ],
-                        [sym("if"), [sym("!="), sym("s0"), 0], [sym("ret"), sym("s0")]]
+                        [
+                            sym("if"),
+                            [sym("!="), sym("s0"), 0],
+                            [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("s0"), sym("deadline_ns")]]
+                        ]
                     ],
                     [sym("spin-hint")],
                     [sym("set!"), sym("spin"), [sym("+"), sym("spin"), 1]]
@@ -5895,8 +5899,88 @@ def xa_air_rt_w1s_unix_routines_part_07():
                     ],
                     [
                         sym("if"),
-                        [sym("or"), [sym("!="), sym("s1"), 0], [sym("<"), sym("deadline_ns"), 0]],
-                        [sym("ret"), sym("s1")]
+                        [sym("!="), sym("s1"), 0],
+                        [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("s1"), sym("deadline_ns")]]
+                    ],
+                    [sym("if"), [sym("<"), sym("deadline_ns"), 0], [sym("ret"), 0]]
+                ],
+                [
+                    sym("if"),
+                    [sym(">="), sym("spin_iters"), 4000],
+                    [
+                        sym("let"),
+                        [[sym("t0"), sym("i64"), [sym("call"), "rt_w1s_now_ns"]]],
+                        [
+                            sym("if"),
+                            [sym(">="), sym("t0"), 0],
+                            [
+                                sym("if"),
+                                [sym(">="), sym("t0"), sym("deadline_ns")],
+                                [sym("ret"), 0],
+                                [
+                                    sym("let*"),
+                                    [
+                                        [sym("spin_dl"), sym("i64"), [sym("+"), sym("t0"), 4000000]],
+                                        [
+                                            sym("cap_dl"),
+                                            sym("i64"),
+                                            [sym("if"), [sym("<"), sym("spin_dl"), sym("deadline_ns")], sym("spin_dl"), sym("deadline_ns")]
+                                        ],
+                                        [sym("keep"), sym("i64"), 1]
+                                    ],
+                                    [
+                                        sym("while"),
+                                        [sym("=="), sym("keep"), 1],
+                                        [
+                                            sym("let"),
+                                            [[sym("k"), sym("i64"), 0]],
+                                            [
+                                                sym("while"),
+                                                [sym("<"), sym("k"), 4096],
+                                                [
+                                                    sym("let"),
+                                                    [
+                                                        [
+                                                            sym("sk"),
+                                                            sym("i64"),
+                                                            [
+                                                                sym("call"),
+                                                                "rt_w1s_shm_classify",
+                                                                sym("bp"),
+                                                                sym("want"),
+                                                                [sym("zext"), sym("i64"), [sym("load-acq"), sym("i32"), sym("bp"), 44]]
+                                                            ]
+                                                        ]
+                                                    ],
+                                                    [
+                                                        sym("if"),
+                                                        [sym("!="), sym("sk"), 0],
+                                                        [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("sk"), sym("deadline_ns")]]
+                                                    ]
+                                                ],
+                                                [sym("spin-hint")],
+                                                [sym("set!"), sym("k"), [sym("+"), sym("k"), 1]]
+                                            ]
+                                        ],
+                                        [
+                                            sym("let"),
+                                            [[sym("tn"), sym("i64"), [sym("call"), "rt_w1s_now_ns"]]],
+                                            [
+                                                sym("if"),
+                                                [sym("<"), sym("tn"), 0],
+                                                [sym("set!"), sym("keep"), 0],
+                                                [
+                                                    sym("if"),
+                                                    [sym(">="), sym("tn"), sym("deadline_ns")],
+                                                    [sym("ret"), 0],
+                                                    [sym("if"), [sym(">="), sym("tn"), sym("cap_dl")], [sym("set!"), sym("keep"), 0]]
+                                                ]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
                     ]
                 ],
                 [
@@ -5916,7 +6000,7 @@ def xa_air_rt_w1s_unix_routines_part_07():
                             [
                                 sym("progn"),
                                 [sym("store-rel"), sym("i32"), sym("bp"), 52, [sym("trunc"), sym("i32"), 0]],
-                                [sym("ret"), sym("s2")]
+                                [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("s2"), sym("deadline_ns")]]
                             ]
                         ],
                         [
@@ -5963,7 +6047,11 @@ def xa_air_rt_w1s_unix_routines_part_07():
                                             ]
                                         ]
                                     ],
-                                    [sym("if"), [sym("!="), sym("s3"), 0], [sym("ret"), sym("s3")]]
+                                    [
+                                        sym("if"),
+                                        [sym("!="), sym("s3"), 0],
+                                        [sym("ret"), [sym("call"), "rt_w1s_shm_accept", sym("s3"), sym("deadline_ns")]]
+                                    ]
                                 ],
                                 [sym("if"), [sym("!="), [sym("call"), "rt_w1s_shm_peer_dead", sym("fd1")], 0], [sym("ret"), 3]]
                             ]
@@ -5975,10 +6063,32 @@ def xa_air_rt_w1s_unix_routines_part_07():
         ]
     ]
 
-# Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 3 routines.
+# Part 8 of the xa-air-rt-w1s-unix-routines Alien-S routine bundle: 4 routines.
 # local
 def xa_air_rt_w1s_unix_routines_part_08():
     return [
+        [
+            sym("routine"),
+            "rt_w1s_shm_accept",
+            [[sym("st"), sym("i64")], [sym("deadline_ns"), sym("i64")]],
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard")],
+            [
+                sym("if"),
+                [sym("and"), [sym("!="), sym("st"), 0], [sym(">"), sym("deadline_ns"), 0]],
+                [
+                    sym("let"),
+                    [[sym("now"), sym("i64"), [sym("call"), "rt_w1s_now_ns"]]],
+                    [
+                        sym("if"),
+                        [sym("and"), [sym(">="), sym("now"), 0], [sym(">="), sym("now"), sym("deadline_ns")]],
+                        [sym("ret"), 0]
+                    ]
+                ]
+            ],
+            [sym("ret"), sym("st")]
+        ],
         [
             sym("routine"),
             "rt_w1s_shm_call_finish",
