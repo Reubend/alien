@@ -3275,6 +3275,56 @@
          (p (check rx-ok "js-regex-affine-seen-pike-vm-parity-and-budget" p)))
     p))
 
+;; Verify O(N) ES6 for-of desugaring, CSS :is() empty-arm budget charging, and forged-struct OOB seals
+;; across web_canvas2d, web_v16_fx, and js_regex.
+(def test-es6-for-of-and-forged-struct-seals ((p0 i64)) -> i64 !io
+  (let* (;; 1. ES6 desugar nested rejected for-of stays O(N) (no O(N^2) rescan in try-for-of).
+         (js-bomb (cat (rep-str "for(var x of (" 2000 (strbuf-new 32768)) "1" (rep-str "),1){}" 2000 (strbuf-new 16384))))
+         (t0 (sys-time-ns))
+         (er (es6/v18-es6-desugar js-bomb))
+         (ms (fx/ (fx- (sys-time-ns) t0) 1000000))
+         (p (check (and (match er ((res/Ok _) t) (_ nil)) (fx< ms 250))
+                   (cat "es6-for-of-linear-psep-index (" (str ms) " ms)") p0))
+         ;; Valid for-of still desugars cleanly while top-level comma in header stays rejected.
+         (p (check (and (match (es6/v18-es6-desugar "for (let x of [1,2,3]) { sum += x; }")
+                          ((res/Ok s) (fx>= (string-find s "for(var __v18i" 0) 0)) (_ nil))
+                        (match (es6/v18-es6-desugar "for (var x of a, b) { y = x; }")
+                          ((res/Ok s) (fx< (string-find s "__v18a" 0) 0)) (_ nil)))
+                   "es6-for-of-valid-and-comma-header-parity" p))
+         ;; 2. CSS :is() empty comma-separated arms consume step budget and cannot match past 256 empty arms.
+         (sel-bomb (cat ":is(" (rep-str "," 400 (strbuf-new 512)) "div)"))
+         (sel-ok (match (h5/html-parse "<!doctype html><html><body><div></div></body></html>")
+                   ((res/Ok doc) (not (wsel/h5-matches-selector? doc 4 sel-bomb)))
+                   ((res/Err _) nil)))
+         (p (check sel-ok "web-v16-sel-empty-comma-arms-charge-budget" p))
+         ;; 3. Forged CanvasStateV16 with short rgba fails closed without OOB across draw & readback APIs.
+         (bad-c (c2d/make-canvasstatev16 1 1 1 16 16 (u8-vec-make 0 0) nil "https://a.test"
+                                         255 255 16 255 (w16fx/v16-mat-id) nil 0 0 nil 0 0 0 0 0 nil))
+         (p (check (and (res/err-p (c2d/canvas2d-fill-rect bad-c 0 0 4 4 1))
+                        (res/err-p (c2d/canvas2d-clear-rect bad-c 0 0 4 4 1))
+                        (res/err-p (c2d/canvas2d-get-image-data bad-c 0 0 4 4))
+                        (res/err-p (c2d/canvas2d-to-data-url-bmp bad-c)))
+                   "web-canvas2d-forged-short-rgba-fails-closed" p))
+         ;; 4. Forged FilterLayerV16 with short/misaligned buffers fails closed across all 4 filter layer ops.
+         (bad-ly (w16fx/make-filterlayerv16 0 0 10 10 (u8-vec-make 5 0) (u8-vec-make 0 0) t))
+         (sp (w16fx/make-filterspecv16 t 1 2 50 100 100))
+         (p (check (and (fx= (u8-vec-len (w16fx/filterlayerv16-rgba (w16fx/v16-filter-layer-paint-rect bad-ly 0 0 5 5 255))) 5)
+                        (fx= (u8-vec-len (w16fx/filterlayerv16-rgba (w16fx/v16-filter-layer-merge-child bad-ly bad-ly))) 5)
+                        (fx= (u8-vec-len (w16fx/filterlayerv16-rgba (w16fx/v16-filter-layer-run-ops bad-ly sp 16))) 5)
+                        (fx= (u8-vec-len (w16fx/v16-filter-layer-composite-fb! (u8-vec-make 400 0) 10 10 bad-ly)) 400))
+                   "web-v16-fx-forged-filterlayer-fails-closed" p))
+         ;; 5. Forged RxProg (negative ClearSlots, ngroups > 8, missing Save(0/1), >128 insts) fails closed.
+         (rx-neg (rx/make-rxprog (vec (rx/make-rxinst 10 -1 2 "" nil) (rx/make-rxinst 0 0 0 "" nil)) 0 nil nil nil))
+         (rx-ng (rx/make-rxprog (vec (rx/make-rxinst 0 0 0 "" nil)) 100 nil nil nil))
+         (rx-ng-neg (rx/make-rxprog (vec (rx/make-rxinst 0 0 0 "" nil)) -3 nil nil nil))
+         (p (check (and (res/err-p (rx/rx-exec-from rx-neg "abc" 0 1000))
+                        (res/err-p (rx/rx-exec-from rx-ng "abc" 0 1000))
+                        (res/err-p (rx/rx-exec-from rx-ng-neg "abc" 0 1000))
+                        (res/err-p (rx/rx-match-all rx-ng "abc"))
+                        (res/err-p (rx/rx-replace rx-ng "abc" "x")))
+                   "js-regex-forged-rxprog-fails-closed" p)))
+    p))
+
 ;; main.
 (def main () -> i64 (!io !try)
   (let* ((p1 (test-css 0))
@@ -3297,7 +3347,7 @@
          (p20 (test-blit2d-overflow-and-bounds p19))
          (p21 (test-v9-media-forms-find-hardening p20))
          (p22 (test-v13-r218d-seals (test-v12-r218b-seals (test-v12-audit-regressions p21))))
-         (p23 (test-linear-vec-and-a11y-o1-stack-seals (test-js-media-dos-and-wasm-stack-seals (test-deep-wasm-stack-and-i61-seals (test-css-nest-url-mq4-grid-seals (test-webkit-parity-swarm (test-r730-browser-seals (test-r677-browser-seals (test-r627-browser-seals (test-r493-wasm-stack-and-v18-seals (test-r536-wasm-stack-seals (test-r504-audit-seals (test-r444-audit-seals (test-core-audit-seals (test-sec-hardening-seals (test-v17-audit-seals (test-v16-fx-dom-canvas (test-v16-legacy-grid-media p22)))))))))))))))))))
+         (p23 (test-es6-for-of-and-forged-struct-seals (test-linear-vec-and-a11y-o1-stack-seals (test-js-media-dos-and-wasm-stack-seals (test-deep-wasm-stack-and-i61-seals (test-css-nest-url-mq4-grid-seals (test-webkit-parity-swarm (test-r730-browser-seals (test-r677-browser-seals (test-r627-browser-seals (test-r493-wasm-stack-and-v18-seals (test-r536-wasm-stack-seals (test-r504-audit-seals (test-r444-audit-seals (test-core-audit-seals (test-sec-hardening-seals (test-v17-audit-seals (test-v16-fx-dom-canvas (test-v16-legacy-grid-media p22))))))))))))))))))))
     (if (< p23 0)
       (error "FAIL: test_browser_regress failed")
       (progn (print (cat "[PASS] test_browser_regress: " (str p23) "/" (str p23) " regression checks PASSED\n")) 0))))

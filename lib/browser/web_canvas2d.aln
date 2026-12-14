@@ -68,10 +68,13 @@
     (cx i64) (cy i64) (sx i64) (sy i64) (has-pt bool))
 
   (def- c2d-check-ok? ((cnt i64) (c CanvasStateV16) (tpx i64) (nops i64) (nrpx i64) (nsegs i64) (is-rd i64)) -> bool
-    (and (fx>= cnt 0) (fx<= cnt 8) (fx>= tpx 0) (fx<= tpx 2097152) (fx>= nops 0) (fx<= nops 1024)
-         (fx>= nrpx 0) (fx<= nrpx 4194304) (fx>= nsegs 0) (fx<= nsegs 4096)
-         (fx= (vs/sec-canvas2d-v16-ok cnt (canvasstatev16-w c) (canvasstatev16-h c) tpx nops nrpx nsegs
-                (len (canvasstatev16-stack c)) (canvasstatev16-lw-q4 c) is-rd (if (canvasstatev16-tainted c) 1 0)) 1)))
+    (let ((cw (canvasstatev16-w c)) (ch (canvasstatev16-h c)))
+      (and (fx>= cw 1) (fx<= cw 1024) (fx>= ch 1) (fx<= ch 1024)
+           (fx>= (u8-vec-len (canvasstatev16-rgba c)) (fxshl (fx* cw ch) 2))
+           (fx>= cnt 0) (fx<= cnt 8) (fx>= tpx 0) (fx<= tpx 2097152) (fx>= nops 0) (fx<= nops 1024)
+           (fx>= nrpx 0) (fx<= nrpx 4194304) (fx>= nsegs 0) (fx<= nsegs 4096)
+           (fx= (vs/sec-canvas2d-v16-ok cnt cw ch tpx nops nrpx nsegs
+                  (len (canvasstatev16-stack c)) (canvasstatev16-lw-q4 c) is-rd (if (canvasstatev16-tainted c) 1 0)) 1))))
 
   (def- coord-ok? ((v i64)) -> bool (and (fx>= v -1048576) (fx<= v 1048576)))
 
@@ -683,14 +686,16 @@
 
   ;; Uncompressed 32-bit BGRA BMP data URL (ZERO PNG/Deflate import!), gated on tainted == 0, w*h <= 65536 & turn budget!
   (def canvas2d-to-data-url-bmp ((c CanvasStateV16)) -> (res/Result (pair CanvasStateV16 str) str)
-    (let* ((w (canvasstatev16-w c)) (h (canvasstatev16-h c)) (area (fx* w h)))
+    (let ((w (canvasstatev16-w c)) (h (canvasstatev16-h c)))
       (cond
         ((canvasstatev16-tainted c) (res/Err "ERR_SECURITY: tainted canvas"))
-        ((fx> area 65536) (res/Err "ERR_LIMIT: toDataURL exceeds 65536 px"))
-        ((not (c2d-check-ok? 1 c area (fx+ (canvasstatev16-ops c) 1) (fx+ (canvasstatev16-raster-px c) area) (canvasstatev16-segs c) 1))
+        ((or (fx< w 1) (fx> w 1024) (fx< h 1) (fx> h 1024) (fx> (fx* w h) 65536))
+         (res/Err "ERR_LIMIT: toDataURL exceeds 65536 px"))
+        ((not (c2d-check-ok? 1 c (fx* w h) (fx+ (canvasstatev16-ops c) 1) (fx+ (canvasstatev16-raster-px c) (fx* w h)) (canvasstatev16-segs c) 1))
          (res/Err "ERR_LIMIT: canvas toDataURL budget exceeded"))
         (t
-         (let* ((pbytes (fxshl area 2))
+         (let* ((area (fx* w h))
+                (pbytes (fxshl area 2))
                 (fbytes (fx+ 54 pbytes))
                 ((b0 !u8-vec) (u8-vec-make fbytes 0))
                 ((b1 !u8-vec) (u8-vec-set (u8-vec-set b0 0 66) 1 77))

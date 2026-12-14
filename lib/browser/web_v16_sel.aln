@@ -450,7 +450,7 @@
              (arm (trim (sub s i end)))
              (parts (if (fx= (len arm) 0) nil (parse-complex-go arm 0 (len arm) 0 nil))))
         (if (null parts)
-          (if (fx< cm 0) (cons nil rem) (match-sel-list? doc nid s (fx+ cm 1) n depth rem))
+          (if (fx< cm 0) (cons nil (fx- rem 1)) (match-sel-list? doc nid s (fx+ cm 1) n depth (fx- rem 1)))
           (let ((pr (match-parts? doc nid parts depth rem)))
             (cond
               ((car pr) pr)

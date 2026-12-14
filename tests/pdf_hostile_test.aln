@@ -767,7 +767,13 @@
                    (let ((tb (pw/font-width-table 0 (pw/new-writer))))
                      (if (fx> (length (pl/wrap-lines tb 1.0e306 1.0e306 "hello world")) 2) "OK" "OVERFLOWED"))) b)
           (check "nested FlateDecode chain bomb capped before 32 MiB expansion" "pdf: decoded stream exceeds limit"
-                 (lambda () -> str (full-read nested-flate-pdf lim)) b))))
+                 (lambda () -> str (full-read nested-flate-pdf lim)) b)
+          (check "overlapping CMap bfrange bomb obeys 100k cumulative budget" "OK"
+                 (lambda () -> str
+                   (let* ((cmap (cat "beginbfrange\n" (rep "<000000><01869E><0041>\n" 40) "<01869F><01869F><005A>\nendbfrange\n"))
+                          (m (tx/parse-cmap cmap)))
+                     (if (and (fx<= (len m) 100000) (not (has m 100000))) "OK" "BUDGET_BYPASSED")))
+                 (fx* b 60)))))
 
 ;; Entry point.
 ;; Runs every hostile case under a per-case budget in ns.

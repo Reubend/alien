@@ -759,22 +759,35 @@
   ;; Layout: `[0=stor, 1=eo, 2=ewin, 3=nebits, 4=nbits, 5=offs, 6=rng, 7=val, 8=ext, 9=rem, 10=err, 11=0, 12..12+stor=bytes]`
   ;; ===========================================================================
 
-  ;; Copy reversed list `xs` into `st[idx..]` stepping by `delta` (`-1` or `+1`).
-  (def- encf-fill-list ((st !i64-vec) (xs (list i64)) (idx i64) (delta i64)) -> !i64-vec
-    (if (null xs) st (encf-fill-list (i64-vec-set st idx (car xs)) (cdr xs) (fx+ idx delta) delta)))
+  ;; Maximum safe storage size accepted by fast encoder/decoder conversion wrappers.
+  (def- EC-FAST-MAX-STOR () -> i64 65536)
 
-  ;; Convert an immutable `EcEnc` into a zero-alloc unique `!i64-vec` fast encoder state.
+  ;; Copy reversed list `xs` into `st[idx..]` stepping by `delta` (`-1` or `+1`), stopping before any OOB write.
+  (def- encf-fill-list ((st !i64-vec) (xs (list i64)) (idx i64) (delta i64) (lim i64)) -> !i64-vec
+    (cond
+      ((null xs) st)
+      ((or (fx< idx 12) (fx>= idx lim)) (i64-vec-set st 10 1))
+      (t (encf-fill-list (i64-vec-set st idx (car xs)) (cdr xs) (fx+ idx delta) delta lim))))
+
+  ;; Convert an immutable `EcEnc` into a zero-alloc unique `!i64-vec` fast encoder state (clamping forged bounds fail-closed).
   (def ec-encf-from-enc ((e EcEnc)) -> !i64-vec
-    (let* ((stor (ecenc-storage e))
-           (offs (ecenc-offs e))
-           (eo (ecenc-end-offs e))
-           ((s0 !i64-vec) (i64-vec-make (fx+ 12 stor) 0))
+    (let* ((raw-stor (ecenc-storage e))
+           (raw-offs (ecenc-offs e))
+           (raw-eo (ecenc-end-offs e))
+           (bad-bounds (or (fx< raw-stor 0) (fx> raw-stor (EC-FAST-MAX-STOR))
+                           (fx< raw-offs 0) (fx> raw-offs raw-stor)
+                           (fx< raw-eo 0) (fx> raw-eo raw-stor)))
+           (stor (cond ((fx< raw-stor 0) 0) ((fx> raw-stor (EC-FAST-MAX-STOR)) (EC-FAST-MAX-STOR)) (t raw-stor)))
+           (offs (cond ((fx< raw-offs 0) 0) ((fx> raw-offs stor) stor) (t raw-offs)))
+           (eo (cond ((fx< raw-eo 0) 0) ((fx> raw-eo stor) stor) (t raw-eo)))
+           (lim (fx+ 12 stor))
+           ((s0 !i64-vec) (i64-vec-make lim 0))
            ((s1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set s0 0 stor) 1 eo) 2 (ecenc-end-window e)) 3 (ecenc-nend-bits e)))
            ((s2 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set s1 4 (ecenc-nbits-total e)) 5 offs) 6 (ecenc-rng e)) 7 (ecenc-val e)))
-           ((s3 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set s2 8 (ecenc-ext e)) 9 (ecenc-rem e)) 10 (if (ecenc-error e) 1 0)))
-           ((s4 !i64-vec) (if (fx> offs 0) (i64-vec-set s3 12 (ecenc-first-byte e)) s3))
-           ((s5 !i64-vec) (if (fx> offs 1) (encf-fill-list s4 (ecenc-front-rev e) (fx+ 11 offs) -1) s4)))
-      (if (fx> eo 0) (encf-fill-list s5 (ecenc-tail-rev e) (fx- (fx+ 12 stor) eo) 1) s5)))
+           ((s3 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set s2 8 (ecenc-ext e)) 9 (ecenc-rem e)) 10 (if (or bad-bounds (ecenc-error e)) 1 0)))
+           ((s4 !i64-vec) (if (and (fx> offs 0) (fx> stor 0)) (i64-vec-set s3 12 (ecenc-first-byte e)) s3))
+           ((s5 !i64-vec) (if (fx> offs 1) (encf-fill-list s4 (ecenc-front-rev e) (fx+ 11 offs) -1 lim) s4)))
+      (if (fx> eo 0) (encf-fill-list s5 (ecenc-tail-rev e) (fx- lim eo) 1 lim) s5)))
 
   ;; Build `front-rev` list from `st[13..12+offs)`.
   (def- encf-read-front ((st i64-vec) (i i64) (lim i64) (acc (list i64))) -> (list i64)
@@ -784,17 +797,27 @@
   (def- encf-read-tail ((st i64-vec) (i i64) (lo i64) (acc (list i64))) -> (list i64)
     (if (fx< i lo) acc (encf-read-tail st (fx- i 1) lo (cons (i64-vec-ref st i) acc))))
 
-  ;; Convert a fast encoder `i64-vec` back into an immutable `EcEnc`.
+  ;; Convert a fast encoder `i64-vec` back into an immutable `EcEnc` (returns an error-flagged EcEnc on malformed state).
   (def ec-encf-to-enc ((st i64-vec)) -> EcEnc
-    (let* ((stor (i64-vec-ref st 0))
-           (eo (i64-vec-ref st 1))
-           (offs (i64-vec-ref st 5))
-           (fb (if (fx> offs 0) (i64-vec-ref st 12) 0))
-           (fr (if (fx> offs 1) (encf-read-front st 13 (fx+ 12 offs) nil) nil))
-           (tr (if (fx> eo 0) (encf-read-tail st (fx+ 11 stor) (fx- (fx+ 12 stor) eo) nil) nil)))
-      (make-ecenc stor fb fr tr eo (i64-vec-ref st 2) (i64-vec-ref st 3) (i64-vec-ref st 4)
-                  offs (i64-vec-ref st 6) (i64-vec-ref st 7) (i64-vec-ref st 8) (i64-vec-ref st 9)
-                  (not (fx= (i64-vec-ref st 10) 0)))))
+    (let ((vlen (i64-vec-len st)))
+      (if (fx< vlen 12)
+        (make-ecenc 0 0 nil nil 0 0 0 0 0 0 0 0 -1 t)
+        (let* ((max-stor (fx- vlen 12))
+               (raw-stor (i64-vec-ref st 0))
+               (raw-eo (i64-vec-ref st 1))
+               (raw-offs (i64-vec-ref st 5))
+               (bad (or (fx< raw-stor 0) (fx> raw-stor max-stor)
+                        (fx< raw-offs 0) (fx> raw-offs raw-stor)
+                        (fx< raw-eo 0) (fx> raw-eo raw-stor)))
+               (stor (cond ((fx< raw-stor 0) 0) ((fx> raw-stor max-stor) max-stor) (t raw-stor)))
+               (offs (cond ((fx< raw-offs 0) 0) ((fx> raw-offs stor) stor) (t raw-offs)))
+               (eo (cond ((fx< raw-eo 0) 0) ((fx> raw-eo stor) stor) (t raw-eo)))
+               (fb (if (and (fx> offs 0) (fx> stor 0)) (i64-vec-ref st 12) 0))
+               (fr (if (fx> offs 1) (encf-read-front st 13 (fx+ 12 offs) nil) nil))
+               (tr (if (fx> eo 0) (encf-read-tail st (fx+ 11 stor) (fx- (fx+ 12 stor) eo) nil) nil)))
+          (make-ecenc stor fb fr tr eo (i64-vec-ref st 2) (i64-vec-ref st 3) (i64-vec-ref st 4)
+                      offs (i64-vec-ref st 6) (i64-vec-ref st 7) (i64-vec-ref st 8) (i64-vec-ref st 9)
+                      (or bad (not (fx= (i64-vec-ref st 10) 0))))))))
 
   ;; Whole bits consumed by `EcEncFast`.
   (def ec-encf-tell ((st i64-vec)) -> i64
@@ -948,20 +971,24 @@
   ;; Layout: `[0=base, 1=stor, 2=eo, 3=ewin, 4=nebits, 5=nbits, 6=offs, 7=rng, 8=val, 9=ext, 10=rem, 11=sym, 12=err, 13..=user]`
   ;; ===========================================================================
 
-  ;; Convert immutable `EcDec` into a unique `!i64-vec` of length `13 + extra` for zero-alloc decoding.
+  ;; Convert immutable `EcDec` into a unique `!i64-vec` of length `13 + extra` for zero-alloc decoding (clamps forged extra).
   (def ec-decf-from-dec ((d EcDec) (extra i64)) -> !i64-vec
-    (let* (((s0 !i64-vec) (i64-vec-make (fx+ 13 extra) 0))
+    (let* ((bad-extra (or (fx< extra 0) (fx> extra (EC-FAST-MAX-STOR))))
+           (ex (cond ((fx< extra 0) 0) ((fx> extra (EC-FAST-MAX-STOR)) (EC-FAST-MAX-STOR)) (t extra)))
+           ((s0 !i64-vec) (i64-vec-make (fx+ 13 ex) 0))
            ((s1 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set s0 0 (ecdec-base d)) 1 (ecdec-storage d)) 2 (ecdec-end-offs d)) 3 (ecdec-end-window d)))
            ((s2 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set s1 4 (ecdec-nend-bits d)) 5 (ecdec-nbits-total d)) 6 (ecdec-offs d)) 7 (ecdec-rng d)))
            ((s3 !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set s2 8 (ecdec-val d)) 9 (ecdec-ext d)) 10 (ecdec-rem d))))
-      (i64-vec-set s3 12 (if (ecdec-error d) 1 0))))
+      (i64-vec-set s3 12 (if (or bad-extra (ecdec-error d)) 1 0))))
 
-  ;; Convert `EcDecFast` back into an immutable `EcDec` over `buf`.
+  ;; Convert `EcDecFast` back into an immutable `EcDec` over `buf` (returns an error-flagged EcDec on short state).
   (def ec-decf-to-dec ((buf str) (st i64-vec)) -> EcDec
-    (make-ecdec buf (i64-vec-ref st 0) (i64-vec-ref st 1) (i64-vec-ref st 2) (i64-vec-ref st 3)
-                (i64-vec-ref st 4) (i64-vec-ref st 5) (i64-vec-ref st 6) (i64-vec-ref st 7)
-                (i64-vec-ref st 8) (i64-vec-ref st 9) (i64-vec-ref st 10)
-                (not (fx= (i64-vec-ref st 12) 0))))
+    (if (fx< (i64-vec-len st) 13)
+      (make-ecdec buf 0 0 0 0 0 0 0 0 0 0 0 t)
+      (make-ecdec buf (i64-vec-ref st 0) (i64-vec-ref st 1) (i64-vec-ref st 2) (i64-vec-ref st 3)
+                  (i64-vec-ref st 4) (i64-vec-ref st 5) (i64-vec-ref st 6) (i64-vec-ref st 7)
+                  (i64-vec-ref st 8) (i64-vec-ref st 9) (i64-vec-ref st 10)
+                  (not (fx= (i64-vec-ref st 12) 0)))))
 
   ;; In-place renormalization loop for `EcDecFast`.
   (def- decf-norm ((buf str) (st !i64-vec) (base i64) (stor i64) (nbits i64) (offs i64)

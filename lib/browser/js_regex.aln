@@ -289,7 +289,7 @@
           (atom-slot-range (cdr xs) lo hi)))))
 
   (def- clear-slots-go ((sl (vec i64)) (k i64) (hi i64)) -> (vec i64)
-    (if (or (fx> k hi) (fx>= k (len sl))) sl
+    (if (or (fx< k 0) (fx> k hi) (fx>= k (len sl))) sl
       (clear-slots-go (vec-set sl k -1) (fx+ k 1) hi)))
 
   ;; Apply ?, *, + (kind: 0=?, 1=*, 2=+) to atom [a0..a1) in `st`; clears nested captures on repeat!
@@ -677,6 +677,11 @@
     (if (fx> i ng) out
       (build-groups-go sl (fx+ i 1) ng (vec-set out i (cons (at sl (fx* i 2)) (at sl (fx+ (fx* i 2) 1)))))))
 
+  ;; True when an RxProg obeys the 1..128 state cap and 0..8 capture-group cap (blocks forged-struct OOB/OOM).
+  (def- rxprog-valid? ((p RxProg)) -> bool
+    (let ((ni (len (rxprog-insts p))) (ng (rxprog-ngroups p)))
+      (and (fx>= ni 1) (fx<= ni (RX-MAX-STATES)) (fx>= ng 0) (fx<= ng (RX-MAX-GROUPS)))))
+
   ;; Fast internal Pike VM search on already-validated UTF-8 `s` with pre-built search inst vector `iv`.
   (def- rx-exec-from-pre ((p RxProg) (iv (vec RxInst)) (s str) (n i64) (from i64) (rem-budget i64)) -> (res/Result RxMatch str)
     (cond
@@ -694,14 +699,18 @@
             (let ((bsl (car pr)) (stps (cdr pr)))
               (if (null bsl)
                 (res/Ok (make-rxmatch nil -1 -1 (vec) stps))
-                (let* ((ng (rxprog-ngroups p))
-                       (gs (build-groups-go bsl 0 ng (vec-make (fx+ ng 1) (cons -1 -1)))))
-                  (res/Ok (make-rxmatch t (at bsl 0) (at bsl 1) gs stps)))))))))))
+                (let* ((ms (at bsl 0)) (me (at bsl 1))
+                       (ng (rxprog-ngroups p)))
+                  (if (or (fx< ms 0) (fx< me ms) (fx> me n) (fx< ng 0) (fx> ng (RX-MAX-GROUPS)))
+                    (res/Err "RangeError: invalid RegExp match bounds")
+                    (let ((gs (build-groups-go bsl 0 ng (vec-make (fx+ ng 1) (cons -1 -1)))))
+                      (res/Ok (make-rxmatch t ms me gs stps)))))))))))))
 
   ;; Execute single linear-time Pike VM search on `s` starting at UTF-8 byte offset `from` under `rem-budget`.
   (def rx-exec-from ((p RxProg) (s str) (from i64) (rem-budget i64)) -> (res/Result RxMatch str)
     (let ((n (len s)))
       (cond
+        ((not (rxprog-valid? p)) (res/Err "RangeError: invalid RegExp program"))
         ((fx> n (RX-MAX-INPUT-BYTES)) (res/Err "RangeError: RegExp input exceeds 65536 bytes"))
         ((not (rx-valid-utf8? s)) (res/Err "RangeError: invalid UTF-8 in RegExp input"))
         ((or (fx< from 0) (fx> from n)) (res/Ok (make-rxmatch nil -1 -1 (vec) 0)))
@@ -746,6 +755,7 @@
               ((fx> step-cap (RX-MAX-GLOBAL-STEPS)) (RX-MAX-GLOBAL-STEPS))
               (t step-cap))))
       (cond
+        ((not (rxprog-valid? p)) (res/Err "RangeError: invalid RegExp program"))
         ((fx> (len s) (RX-MAX-INPUT-BYTES)) (res/Err "RangeError: RegExp input exceeds 65536 bytes"))
         ((not (rx-valid-utf8? s)) (res/Err "RangeError: invalid UTF-8 in RegExp input"))
         (t
@@ -845,6 +855,7 @@
               ((fx> step-cap (RX-MAX-GLOBAL-STEPS)) (RX-MAX-GLOBAL-STEPS))
               (t step-cap))))
       (cond
+        ((not (rxprog-valid? p)) (res/Err "RangeError: invalid RegExp program"))
         ((fx> (len s) (RX-MAX-INPUT-BYTES)) (res/Err "RangeError: RegExp input exceeds 65536 bytes"))
         ((not (and (rx-valid-utf8? s) (rx-valid-utf8? repl))) (res/Err "RangeError: invalid UTF-8 in RegExp replace"))
         (t (replace-go p (make-search-insts p) s repl 0 (len s) cap 0 0 0 (strbuf-new (len s)))))))

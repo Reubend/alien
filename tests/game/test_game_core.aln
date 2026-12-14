@@ -159,6 +159,9 @@
       ;; ag-pack-f64-vec is bit-preserving so non-canonical -0.0 and NaN both fail closed on restore validation.
       ((not (fx= (f64-vec-len (gcore/ag-read-f64-vec-chk (strbuf-to-str (gcore/ag-pack-f64-vec (strbuf-new 8) (f64-vec-make 1 -0.0) 0 1)) 0 1 1 -1.0 1.0)) 0)) 636)
       ((not (fx= (f64-vec-len (gcore/ag-read-f64-vec-chk (strbuf-to-str (gcore/ag-pack-f64-vec (strbuf-new 8) (f64-vec-make 1 nan) 0 1)) 0 1 1 -1.0 1.0)) 0)) 637)
+      ;; ag-pack-u8-vec and ag-pack-f64-vec clamp out-of-range slice bounds without trapping OOB.
+      ((not (fx= (strbuf-len (gcore/ag-pack-u8-vec (strbuf-new 4) (u8-vec-make 2 0) -3 10)) 2)) 643)
+      ((not (fx= (strbuf-len (gcore/ag-pack-f64-vec (strbuf-new 8) (f64-vec-make 1 1.0) -2 10)) 8)) 644)
       ;; collide.aln large finite radii (>= 1e155) must not suffer false-negative r^2 overflow
       ((not (gcol/circle-circle-hit? 0.0 0.0 1.0e200 0.0 0.0 1.0e200)) 627)
       ((gcol/circle-circle-hit? 0.0 0.0 1.0e200 3.0e200 0.0 1.0e200) 628)

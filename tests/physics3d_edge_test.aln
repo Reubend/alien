@@ -154,7 +154,11 @@
        (fx= (c/p3d-next-pow2 -8 16) 16)
        (fx= (c/p3d-next-pow2 1 1152921504606846975) 576460752303423488)
        (r/err-p (c/p3d-flat-sap (f64-vec-make 0 0.0) (i32-vec-make 0 0) (f64-vec-make 0 0.0) -1 16 16 0))
-       (r/err-p (c/p3d-flat-sap (f64-vec-make 0 0.0) (i32-vec-make 0 0) (f64-vec-make 0 0.0) 4 16 16 0))))
+       (r/err-p (c/p3d-flat-sap (f64-vec-make 0 0.0) (i32-vec-make 0 0) (f64-vec-make 0 0.0) 4 16 16 0))
+       (fx= (i32-vec-len (c/p3d-build-cspan (i32-vec-make 0 0) (i32-vec-make 0 0) 0 4)) 0)
+       (fx= (i64-vec-len (c/p3d-build-chash (i64-vec-make 2 0) (i32-vec-from-list '(1 2 0 0)) 0 1 15 16)) 2)
+       (fx= (f64-vec-len (c/p3d-build-cdata-run (f64-vec-make 0 0.0) (i32-vec-make 0 0) (f64-vec-make 0 0.0)
+                                                (f64-vec-make 0 0.0) 0 (f64-vec-make 0 0.0) 4)) 0)))
 ;; Verify sheared admitted unit-quat Box-Box SAT detects real collisions and exported p3d-pgs-* fail closed on forged bounds.
 (def- sheared-sat-and-pgs-ok? () -> bool
   (let* ((y 0.04) (x 0.706) (eps 9.0e-11)
