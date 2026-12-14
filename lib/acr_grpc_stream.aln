@@ -1107,43 +1107,48 @@
                              (gc-complete-stream st1 sid (car st-msg) (cdr st-msg) (map))))
                           (t st1))))))))))))))
 
-  ;; Adjust every active stream send window by delta, reporting whether any exceeds 2^31 - 1 (RFC 9113 Section 6.9.2).
-  (def- gc-adjust-wins ((ss (map i64 GcStream)) (ks (list i64)) (delta i64) (over bool))
-      -> (pair (map i64 GcStream) bool)
+  ;; Maximum send window across active (non-done) client streams (or -2^32 when none are active).
+  (def- gc-max-win ((ss (map i64 GcStream)) (ks (list i64)) (best i64)) -> i64
     (if (null ks)
-      (cons ss over)
+      best
+      (let ((s (get ss (car ks))))
+        (if (gcstream-done s)
+          (gc-max-win ss (cdr ks) best)
+          (let ((w (gcstream-send-win s)))
+            (gc-max-win ss (cdr ks) (if (fx> w best) w best)))))))
+
+  ;; Adjust every active stream send window by delta in one linear pass (overflow already checked against peak).
+  (def- gc-adjust-wins ((ss (map i64 GcStream)) (ks (list i64)) (delta i64)) -> (map i64 GcStream)
+    (if (null ks)
+      ss
       (let* ((sid (car ks))
              (s (get ss sid)))
         (if (gcstream-done s)
-          (gc-adjust-wins ss (cdr ks) delta over)
-          (let ((nw (fx+ (gcstream-send-win s) delta)))
-            (gc-adjust-wins (put ss sid (gcstream-with-send-win s nw)) (cdr ks) delta (or over (fx> nw 2147483647))))))))
+          (gc-adjust-wins ss (cdr ks) delta)
+          (gc-adjust-wins (put ss sid (gcstream-with-send-win s (fx+ (gcstream-send-win s) delta))) (cdr ks) delta)))))
 
-  ;; Apply and validate peer SETTINGS entries from off (RFC 9113 Section 6.5.2), returning (cons err-code st).
-  (def- gc-settings-loop ((st GcConn) (p str) (off i64)) -> (pair i64 GcConn)
-    (if (fx>= off (len p))
-      (cons 0 st)
-      (let ((id (gc/rd-u16 p off))
-            (v (gc/rd-u32 p (fx+ off 2)))
-            (next (fx+ off 6)))
-        (cond
-          ((fx= id 1) (gc-settings-loop (gcconn-with-enc st (h2/acr-h2-hpack-set-proto-max (gcconn-enc st) v)) p next))
-          ((and (fx= id 2) (not (fx= v 0))) (cons 1 st))
-          ((fx= id 3) (gc-settings-loop (gcconn-with-peer-max-streams st v) p next))
-          ((fx= id 4)
-           (if (fx> v 2147483647)
-             (cons 3 st)
-             (let* ((delta (fx- v (gcconn-peer-init-win st)))
-                    (ss (gcconn-streams st))
-                    (adj (gc-adjust-wins ss (map-keys ss) delta nil)))
-               (if (cdr adj)
-                 (cons 3 st)
-                 (gc-settings-loop (gcconn-with-peer-init-win (gcconn-with-streams st (car adj)) v) p next)))))
-          ((fx= id 5)
-           (if (or (fx< v 16384) (fx> v 16777215))
-             (cons 1 st)
-             (gc-settings-loop (gcconn-with-peer-max-frame st v) p next)))
-          (t (gc-settings-loop st p next))))))
+  ;; Apply and validate peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning (cons err-code st).
+  (def- gc-settings-loop ((st GcConn) (p str) (_off i64)) -> (pair i64 GcConn)
+    (let* ((ss (gcconn-streams st))
+           (old-iw (gcconn-peer-init-win st))
+           (mw (if (gc/grpc-settings-has-iws-p p 0 (len p)) (gc-max-win ss (map-keys ss) -4294967296) -4294967296))
+           (res (gc/grpc-parse-settings p old-iw mw (gcconn-peer-max-frame st) (gcconn-peer-max-streams st) t))
+           (err (gc/grpcsettings-err res)))
+      (if (not (fx= err 0))
+        (cons err st)
+        (let* ((enc0 (gcconn-enc st))
+               (enc1 (if (gc/grpcsettings-has-ht res)
+                       (h2/acr-h2-hpack-set-proto-max (h2/acr-h2-hpack-set-proto-max enc0 (gc/grpcsettings-min-ht res))
+                         (gc/grpcsettings-ht res))
+                       enc0))
+               (iw (gc/grpcsettings-iw res))
+               (delta (fx- iw old-iw))
+               (ss1 (if (fx= delta 0) ss (gc-adjust-wins ss (map-keys ss) delta))))
+          (cons 0 (gcconn-with-peer-max-streams
+                    (gcconn-with-peer-max-frame
+                      (gcconn-with-peer-init-win (gcconn-with-streams (gcconn-with-enc st enc1) ss1) iw)
+                      (gc/grpcsettings-mf res))
+                    (gc/grpcsettings-ms res)))))))
 
   ;; Handle WINDOW_UPDATE enforcing RFC 9113 Section 6.9.1 zero-increment and 2^31 - 1 overflow rules.
   (def- gc-on-window-update ((st GcConn) (sid i64) (inc i64)) -> (? GcConn) (!io !actors !try)

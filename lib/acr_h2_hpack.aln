@@ -41,9 +41,11 @@
     (HpackStrOk (val str) (next-pos i64))
     (HpackStrErr (detail str)))
 
-  ;; RFC 7541 HPACK dynamic table state (newest entry at head of entries list) with cached Huffman table.
+  ;; RFC 7541 HPACK dynamic table state stored as an O(1)-indexed sequence map [tail..head) (head - 1 is newest).
   (struct HpackCtx
-    (entries (list (pair str str)))
+    (table (map i64 (pair str str)))
+    (tail i64)
+    (head i64)
     (size i64)
     (max-size i64)
     (proto-max-size i64)
@@ -617,33 +619,44 @@
   (def- hpack-entry-size ((name str) (val str)) -> i64
     (fx+ (fx+ (len name) (len val)) 32))
 
+  ;; Collect dynamic table entries from seq up to head - 1 into newest-first list acc.
+  (def- hpack-entries-loop ((tbl (map i64 (pair str str))) (seq i64) (head i64)
+                            (acc (list (pair str str)))) -> (list (pair str str))
+    (if (fx>= seq head)
+      acc
+      (hpack-entries-loop tbl (fx+ seq 1) head (cons (get tbl seq) acc))))
+
+  ;; Return dynamic table entries in newest-first RFC 7541 order.
+  (def hpackctx-entries ((ctx HpackCtx)) -> (list (pair str str))
+    (hpack-entries-loop (hpackctx-table ctx) (hpackctx-tail ctx) (hpackctx-head ctx) nil))
+
   ;; Construct a fresh HPACK context with the given initial and protocol max dynamic table size (clamped >= 0).
   (def acr-h2-hpack-new ((max-table-size i64)) -> HpackCtx
     (let ((msz (if (fx< max-table-size 0) 0 max-table-size)))
-      (make-hpackctx nil 0 msz msz (build-huff-table) -1 (hpack-index-names 61 (map)))))
+      (make-hpackctx (map) 0 0 0 msz msz (build-huff-table) -1 (hpack-index-names 61 (map)))))
 
-  ;; Drop the oldest (last) entry from a non-empty dynamic table entry list.
-  (def- drop-last-entry ((xs (list (pair str str))) (acc (list (pair str str)))) -> (pair (list (pair str str)) (pair str str))
-    (if (null (cdr xs))
-      (cons (reverse acc) (car xs))
-      (drop-last-entry (cdr xs) (cons (car xs) acc))))
-
-  ;; Evict oldest entries until dynamic table size fits within target-max.
-  (def- hpack-evict ((entries (list (pair str str))) (sz i64) (target-max i64)) -> (pair (list (pair str str)) i64)
-    (if (or (fx<= sz target-max) (null entries))
-      (cons entries sz)
-      (let* ((dropped (drop-last-entry entries nil))
-             (rest (car dropped))
-             (last-e (cdr dropped))
-             (esz (hpack-entry-size (car last-e) (cdr last-e))))
-        (hpack-evict rest (fx- sz esz) target-max))))
+  ;; Evict oldest entries in O(1) per evicted entry until dynamic table size fits within target-max;
+  ;; emptying the table resets sequence indices to 0 in O(1) to prevent O(N^2) churn and 61-bit growth.
+  (def- hpack-evict ((tbl (map i64 (pair str str))) (tail i64) (head i64) (sz i64) (target-max i64))
+      -> (values (map i64 (pair str str)) i64 i64 i64)
+    (cond
+      ((or (fx<= target-max 0) (fx>= tail head)) (values (map) 0 0 0))
+      ((fx<= sz target-max) (values tbl tail head sz))
+      (t
+       (let* ((old (get tbl tail))
+              (esz (hpack-entry-size (car old) (cdr old)))
+              (ntail (fx+ tail 1)))
+         (if (fx>= ntail head)
+           (values (map) 0 0 0)
+           (hpack-evict (del tbl tail) ntail head (fx- sz esz) target-max))))))
 
   ;; Update the HPACK context's active max dynamic table size (clamped >= 0), evicting entries as needed.
   (def acr-h2-hpack-set-max-size ((ctx HpackCtx) (new-max i64)) -> HpackCtx
-    (let* ((nm (if (fx< new-max 0) 0 new-max))
-           (ev (hpack-evict (hpackctx-entries ctx) (hpackctx-size ctx) nm)))
-      (make-hpackctx (car ev) (cdr ev) nm (hpackctx-proto-max-size ctx) (hpackctx-huff ctx)
-        (hpackctx-pending-upd ctx) (hpackctx-static-names ctx))))
+    (let ((nm (if (fx< new-max 0) 0 new-max)))
+      (bind ((tbl (map i64 (pair str str))) (tail i64) (head i64) (sz i64))
+            (hpack-evict (hpackctx-table ctx) (hpackctx-tail ctx) (hpackctx-head ctx) (hpackctx-size ctx) nm)
+        (make-hpackctx tbl tail head sz nm (hpackctx-proto-max-size ctx) (hpackctx-huff ctx)
+          (hpackctx-pending-upd ctx) (hpackctx-static-names ctx)))))
 
   ;; Apply a peer SETTINGS_HEADER_TABLE_SIZE to an encoder context (clamped >= 0); a shrink evicts entries and
   ;; queues the RFC 7541 Section 4.2 dynamic table size update for the next header block.
@@ -651,35 +664,36 @@
     (let* ((pm (if (fx< proto-max 0) 0 proto-max))
            (old-max (hpackctx-max-size ctx))
            (eff-max (fx-min old-max pm))
-           (ev (hpack-evict (hpackctx-entries ctx) (hpackctx-size ctx) eff-max))
            (pend (if (fx= eff-max old-max) (hpackctx-pending-upd ctx) eff-max)))
-      (make-hpackctx (car ev) (cdr ev) eff-max pm (hpackctx-huff ctx) pend (hpackctx-static-names ctx))))
+      (bind ((tbl (map i64 (pair str str))) (tail i64) (head i64) (sz i64))
+            (hpack-evict (hpackctx-table ctx) (hpackctx-tail ctx) (hpackctx-head ctx) (hpackctx-size ctx) eff-max)
+        (make-hpackctx tbl tail head sz eff-max pm (hpackctx-huff ctx) pend (hpackctx-static-names ctx)))))
 
-  ;; Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4.
+  ;; Insert (name . val) at the front of the HPACK dynamic table per RFC 7541 Section 4.4 in amortized O(1).
   (def- hpack-insert ((ctx HpackCtx) (name str) (val str)) -> HpackCtx
     (let ((esz (hpack-entry-size name val))
           (msz (hpackctx-max-size ctx))
           (pmsz (hpackctx-proto-max-size ctx))
           (ht (hpackctx-huff ctx)))
       (if (fx> esz msz)
-        (make-hpackctx nil 0 msz pmsz ht (hpackctx-pending-upd ctx) (hpackctx-static-names ctx))
-        (let ((ev (hpack-evict (hpackctx-entries ctx) (hpackctx-size ctx) (fx- msz esz))))
-          (make-hpackctx (cons (cons name val) (car ev)) (fx+ (cdr ev) esz) msz pmsz ht
+        (make-hpackctx (map) 0 0 0 msz pmsz ht (hpackctx-pending-upd ctx) (hpackctx-static-names ctx))
+        (bind ((tbl (map i64 (pair str str))) (tail i64) (head i64) (sz i64))
+              (hpack-evict (hpackctx-table ctx) (hpackctx-tail ctx) (hpackctx-head ctx) (hpackctx-size ctx) (fx- msz esz))
+          (make-hpackctx (put tbl head (cons name val)) tail (fx+ head 1) (fx+ sz esz) msz pmsz ht
             (hpackctx-pending-upd ctx) (hpackctx-static-names ctx))))))
 
-  ;; Fetch entry at 0-based offset k in a list of (name . val) pairs, or nil if out of range.
-  (def- list-nth-entry ((xs (list (pair str str))) (k i64)) -> (? (pair str str))
-    (cond
-      ((null xs) nil)
-      ((fx= k 0) (car xs))
-      (t (list-nth-entry (cdr xs) (fx- k 1)))))
-
-  ;; Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables.
+  ;; Look up 1-based HPACK index across static (1..61) and dynamic (62..) tables in O(1).
   (def- hpack-table-get ((ctx HpackCtx) (idx i64)) -> (? (pair str str))
     (cond
       ((fx<= idx 0) nil)
       ((fx<= idx 61) (at (hpack-static-entries) idx))
-      (t (list-nth-entry (hpackctx-entries ctx) (fx- idx 62)))))
+      (t
+       (let* ((rel (fx- idx 62))
+              (head (hpackctx-head ctx))
+              (tail (hpackctx-tail ctx)))
+         (if (fx>= rel (fx- head tail))
+           nil
+           (get (hpackctx-table ctx) (fx- (fx- head 1) rel)))))))
 
   ;; Check only the selected name's contiguous entries (at most seven, for :status).
   (def- hpack-static-exact ((name str) (val str) (idx i64)) -> i64
@@ -691,16 +705,17 @@
           ((equal (cdr entry) val) idx)
           (t (hpack-static-exact name val (fx+ idx 1)))))))
 
-  ;; Search dynamic table entries starting at index idx for exact or name-only match.
-  (def- hpack-find-dynamic ((xs (list (pair str str))) (name str) (val str) (idx i64) (name-idx i64)) -> (pair i64 bool)
-    (if (null xs)
+  ;; Search dynamic table entries from seq down to tail (newest first) for exact or name-only match.
+  (def- hpack-find-dynamic ((tbl (map i64 (pair str str))) (seq i64) (tail i64)
+                            (name str) (val str) (idx i64) (name-idx i64)) -> (pair i64 bool)
+    (if (fx< seq tail)
       (cons name-idx nil)
-      (let ((e (car xs)))
+      (let ((e (get tbl seq)))
         (if (equal (car e) name)
           (if (equal (cdr e) val)
             (cons idx t)
-            (hpack-find-dynamic (cdr xs) name val (fx+ idx 1) (if (fx= name-idx 0) idx name-idx)))
-          (hpack-find-dynamic (cdr xs) name val (fx+ idx 1) name-idx)))))
+            (hpack-find-dynamic tbl (fx- seq 1) tail name val (fx+ idx 1) (if (fx= name-idx 0) idx name-idx)))
+          (hpack-find-dynamic tbl (fx- seq 1) tail name val (fx+ idx 1) name-idx)))))
 
   ;; Search static then dynamic table for (name . val), returning (cons index exact-match-p).
   (def- hpack-find ((ctx HpackCtx) (name str) (val str)) -> (pair i64 bool)
@@ -708,7 +723,7 @@
            (exact (if (fx= first 0) 0 (hpack-static-exact name val first))))
       (if (fx> exact 0)
         (cons exact t)
-        (hpack-find-dynamic (hpackctx-entries ctx) name val 62 first))))
+        (hpack-find-dynamic (hpackctx-table ctx) (fx- (hpackctx-head ctx) 1) (hpackctx-tail ctx) name val 62 first))))
 
   ;; Add the HPACK literal's prefix and body to the reverse wire list without copying the body.
   (def- hpack-encode-str ((ht H2HuffTable) (s str) (use-huffman bool) (acc (list str))) -> (list str)
@@ -748,8 +763,9 @@
     (let ((pend (hpackctx-pending-upd ctx)))
       (if (fx< pend 0)
         (hpack-encode-loop ctx headers use-huffman nil)
-        (let ((ctx1 (make-hpackctx (hpackctx-entries ctx) (hpackctx-size ctx) (hpackctx-max-size ctx)
-                      (hpackctx-proto-max-size ctx) (hpackctx-huff ctx) -1 (hpackctx-static-names ctx))))
+        (let ((ctx1 (make-hpackctx (hpackctx-table ctx) (hpackctx-tail ctx) (hpackctx-head ctx)
+                      (hpackctx-size ctx) (hpackctx-max-size ctx) (hpackctx-proto-max-size ctx)
+                      (hpackctx-huff ctx) -1 (hpackctx-static-names ctx))))
           (hpack-encode-loop ctx1 headers use-huffman
             (list (acr-h2-hpack-int-encode pend 32 5)))))))
 

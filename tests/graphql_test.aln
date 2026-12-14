@@ -624,6 +624,28 @@
                 ((res/Ok s) (match (g/gql-parse-opts s o) ((res/Ok d2) (g/gql-equal? doc d2)) (_ nil)))
                 (_ nil))))))))
 
+;; Appends n copies of "fragment F on Q{...A}\n" into sb.
+(def- dup-frag-lines ((n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb)
+    (dup-frag-lines (fx- n 1) (strbuf-push-str! sb "fragment F on Q{...A}\n"))))
+
+;; Counts validation errors containing needle.
+(def- count-errs-with ((errs (list str)) (needle str) (acc i64)) -> i64
+  (if (null errs) acc
+    (count-errs-with (cdr errs) needle (if (fx>= (string-find (car errs) needle 0) 0) (fx+ acc 1) acc))))
+
+;; Verifies duplicate-fragment cycle union stays O(V + E) and preserves cycle detection across all duplicates.
+(def- dup-frag-cycle-tests () -> bool
+  (let ((src (cat "query{...F}\nfragment F on Q{...B}\n"
+                  (dup-frag-lines 1998 (strbuf-new 48000))
+                  "fragment F on Q{...F}\nfragment B on Q{a}\n")))
+    (match (g/gql-parse src)
+      ((res/Err _) nil)
+      ((res/Ok doc)
+       (let ((errs (g/gql-validate doc)))
+         (and (fx= (count-errs-with errs "[UniqueFragmentNames]" 0) 1999)
+              (fx= (count-errs-with errs "[NoFragmentCycles]" 0) 1)))))))
+
 ;; Runs every group and names the first failing one.
 (def main () -> str
   (cond
@@ -640,4 +662,5 @@
     ((not (limit-tests)) "FAIL: limits")
     ((not (ceiling-tests)) "FAIL: nesting ceiling and wide documents")
     ((not (deep-input-obj-tests)) "FAIL: deep input object O(1)-stack print/equal/validate")
+    ((not (dup-frag-cycle-tests)) "FAIL: duplicate fragment cycle-info-union linear regression")
     (t "ALL_TESTS_PASSED")))

@@ -1452,38 +1452,41 @@
                                      sid s1)))
                          (if es (gs-dispatch st1 sid s1) st1))))))))))))))
 
-  ;; Add delta to every stream send window, reporting whether any exceeds 2^31 - 1.
-  (def- gs-adjust-wins ((ss (map i64 GsStream)) (ks (list i64)) (delta i64) (over bool)) -> (pair (map i64 GsStream) bool)
+  ;; Maximum send window across active server streams (or -2^32 when none are open).
+  (def- gs-max-win ((ss (map i64 GsStream)) (ks (list i64)) (best i64)) -> i64
     (if (null ks)
-      (cons ss over)
+      best
+      (let ((w (gsstream-send-win (get ss (car ks)))))
+        (gs-max-win ss (cdr ks) (if (fx> w best) w best)))))
+
+  ;; Add delta to every stream send window in one linear pass (overflow already checked against peak).
+  (def- gs-adjust-wins ((ss (map i64 GsStream)) (ks (list i64)) (delta i64)) -> (map i64 GsStream)
+    (if (null ks)
+      ss
       (let* ((s (get ss (car ks)))
              (nw (fx+ (gsstream-send-win s) delta)))
-        (gs-adjust-wins (put ss (car ks) (gsstream-with-send-win s nw)) (cdr ks) delta (or over (fx> nw 2147483647))))))
+        (gs-adjust-wins (put ss (car ks) (gsstream-with-send-win s nw)) (cdr ks) delta))))
 
-  ;; Apply SETTINGS entries from off (RFC 9113 Section 6.5.2), returning the first error code or 0.
-  (def- (gs-settings-loop !e) ((st (GsConn !e)) (p str) (off i64)) -> (GsSet !e) !e
-    (if (fx>= off (len p))
-      (make-gsset 0 st)
-      (let ((id (gc/rd-u16 p off))
-            (v (gc/rd-u32 p (fx+ off 2)))
-            (next (fx+ off 6)))
-        (cond
-          ((fx= id 1) (gs-settings-loop (gsconn-with-enc st (h2/acr-h2-hpack-set-proto-max (gsconn-enc st) v)) p next))
-          ((and (fx= id 2) (fx> v 1)) (make-gsset 1 st))
-          ((fx= id 4)
-           (if (fx> v 2147483647)
-             (make-gsset 3 st)
-             (let* ((delta (fx- v (gsconn-peer-init-win st)))
-                    (ss (gsconn-streams st))
-                    (adj (gs-adjust-wins ss (map-keys ss) delta nil)))
-               (if (cdr adj)
-                 (make-gsset 3 st)
-                 (gs-settings-loop (gsconn-with-peer-init-win (gsconn-with-streams st (car adj)) v) p next)))))
-          ((fx= id 5)
-           (if (or (fx< v 16384) (fx> v 16777215))
-             (make-gsset 1 st)
-             (gs-settings-loop (gsconn-with-peer-max-frame st v) p next)))
-          (t (gs-settings-loop st p next))))))
+  ;; Apply peer SETTINGS in O(K + M) (RFC 9113 Section 6.5.2/6.5.3), returning the first error code or 0.
+  (def- (gs-settings-loop !e) ((st (GsConn !e)) (p str) (_off i64)) -> (GsSet !e) !e
+    (let* ((ss (gsconn-streams st))
+           (old-iw (gsconn-peer-init-win st))
+           (mw (if (gc/grpc-settings-has-iws-p p 0 (len p)) (gs-max-win ss (map-keys ss) -4294967296) -4294967296))
+           (res (gc/grpc-parse-settings p old-iw mw (gsconn-peer-max-frame st) 0 nil))
+           (err (gc/grpcsettings-err res)))
+      (if (not (fx= err 0))
+        (make-gsset err st)
+        (let* ((enc0 (gsconn-enc st))
+               (enc1 (if (gc/grpcsettings-has-ht res)
+                       (h2/acr-h2-hpack-set-proto-max (h2/acr-h2-hpack-set-proto-max enc0 (gc/grpcsettings-min-ht res))
+                         (gc/grpcsettings-ht res))
+                       enc0))
+               (iw (gc/grpcsettings-iw res))
+               (delta (fx- iw old-iw))
+               (ss1 (if (fx= delta 0) ss (gs-adjust-wins ss (map-keys ss) delta))))
+          (make-gsset 0 (gsconn-with-peer-max-frame
+                          (gsconn-with-peer-init-win (gsconn-with-streams (gsconn-with-enc st enc1) ss1) iw)
+                          (gc/grpcsettings-mf res)))))))
 
   ;; True for a stream ID that is still idle: every even ID (the server never pushes) and every odd ID
   ;; above the highest one the client opened (RFC 9113 Sections 5.1 and 5.1.1).

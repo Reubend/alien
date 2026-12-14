@@ -10,7 +10,9 @@
     GsReqHdrs make-gsreqhdrs gsreqhdrs-err gsreqhdrs-pseudo gsreqhdrs-headers
     GsFlood gs-flood-new gs-flood-ctl gs-flood-open gs-flood-reset
     gs-parse-hdrs gs-req-hdrs gs-hdr-clen gs-hpack-decode strip-headers strip-data chunks-len
-    header-frames status-pairs resp-pairs call-headers parse-status grpc-path-ok)
+    header-frames status-pairs resp-pairs call-headers parse-status grpc-path-ok
+    GrpcSettings grpcsettings-err grpcsettings-has-ht grpcsettings-ht grpcsettings-min-ht
+    grpcsettings-iw grpcsettings-mf grpcsettings-ms grpc-settings-has-iws-p grpc-parse-settings)
   (import acr_h2 :as h2)
   (import http1_lex :as h1x)
 
@@ -658,4 +660,53 @@
 
   ;; True for a non-empty HTTP/2 :path beginning with '/' and holding only visible ASCII bytes.
   (def grpc-path-ok ((path str)) -> bool
-    (and (fx> (len path) 0) (fx= (byte path 0) 47) (path-ok-loop path 0 (len path)))))
+    (and (fx> (len path) 0) (fx= (byte path 0) 47) (path-ok-loop path 0 (len path))))
+
+  ;; Summary of one validated RFC 9113 SETTINGS frame applied in O(K + M) instead of O(K * M).
+  (struct GrpcSettings
+    (err i64)
+    (has-ht bool)
+    (ht i64)
+    (min-ht i64)
+    (iw i64)
+    (mf i64)
+    (ms i64))
+
+  ;; Return t iff SETTINGS payload p[off..n) contains any SETTINGS_INITIAL_WINDOW_SIZE (id 4) entry.
+  (def grpc-settings-has-iws-p ((p str) (off i64) (n i64)) -> bool
+    (cond
+      ((fx>= off n) nil)
+      ((fx= (rd-u16 p off) 4) t)
+      (t (grpc-settings-has-iws-p p (fx+ off 6) n))))
+
+  ;; Single-pass RFC 9113 Section 6.5.2/6.5.3 SETTINGS validator checking in-order window overflow
+  ;; against max-win and tracking min HEADER_TABLE_SIZE so callers adjust streams and HPACK once.
+  (def- parse-settings-go ((p str) (off i64) (n i64) (old-iw i64) (max-win i64) (from-server bool)
+                          (has-ht bool) (ht i64) (min-ht i64) (iw i64) (mf i64) (ms i64)) -> GrpcSettings
+    (if (fx>= off n)
+      (make-grpcsettings 0 has-ht ht min-ht iw mf ms)
+      (let ((id (rd-u16 p off))
+            (v (rd-u32 p (fx+ off 2)))
+            (next (fx+ off 6)))
+        (cond
+          ((fx= id 1)
+           (parse-settings-go p next n old-iw max-win from-server t v (if has-ht (imin min-ht v) v) iw mf ms))
+          ((fx= id 2)
+           (if (if from-server (not (fx= v 0)) (fx> v 1))
+             (make-grpcsettings 1 nil 0 0 iw mf ms)
+             (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht iw mf ms)))
+          ((fx= id 3)
+           (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht iw mf v))
+          ((fx= id 4)
+           (if (or (fx> v 2147483647) (fx> (fx+ max-win (fx- v old-iw)) 2147483647))
+             (make-grpcsettings 3 nil 0 0 iw mf ms)
+             (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht v mf ms)))
+          ((fx= id 5)
+           (if (or (fx< v 16384) (fx> v 16777215))
+             (make-grpcsettings 1 nil 0 0 iw mf ms)
+             (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht iw v ms)))
+          (t (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht iw mf ms))))))
+
+  ;; Validate SETTINGS payload p in O(K), checking intermediate INITIAL_WINDOW_SIZE overflow against max-win.
+  (def grpc-parse-settings ((p str) (old-iw i64) (max-win i64) (old-mf i64) (old-ms i64) (from-server bool)) -> GrpcSettings
+    (parse-settings-go p 0 (len p) old-iw max-win from-server nil 0 0 old-iw old-mf old-ms)))
