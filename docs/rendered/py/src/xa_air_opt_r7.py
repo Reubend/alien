@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 160 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 166 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1587,13 +1587,12 @@ def xa_air_r16ds_pack_d2_scan(iv: list[Any], i: int, n: int, dm, um, ext_m, vt, 
 def xa_air_r16ds_pack_d2_emit(iv: list[Any], i: int, n: int, del_m, rep_m, acc):
     if (i >= n):
         return xa_air_list_to_vec(reverse(acc))
+    elif (i in del_m):
+        return xa_air_r16ds_pack_d2_emit(iv, al_wrap((i + 1)), n, del_m, rep_m, acc)
+    elif (i in rep_m):
+        return xa_air_r16ds_pack_d2_emit(iv, al_wrap((i + 1)), n, del_m, rep_m, xa_append_fast(reverse(rep_m.get(i)), acc))
     else:
-        if (i in del_m):
-            return xa_air_r16ds_pack_d2_emit(iv, al_wrap((i + 1)), n, del_m, rep_m, acc)
-        elif (i in rep_m):
-            return xa_air_r16ds_pack_d2_emit(iv, al_wrap((i + 1)), n, del_m, rep_m, xa_append_fast(reverse(rep_m.get(i)), acc))
-        else:
-            return xa_air_r16ds_pack_d2_emit(iv, al_wrap((i + 1)), n, del_m, rep_m, cons(al_vec_ref(iv, i), acc))
+        return xa_air_r16ds_pack_d2_emit(iv, al_wrap((i + 1)), n, del_m, rep_m, cons(al_vec_ref(iv, i), acc))
 
 # local
 def xa_air_r16ds_pack_d2(iv: list[Any], ext_m, vt, taken):
@@ -1919,16 +1918,82 @@ def xa_air_r16a4_widen_iv(iv: list[Any], ext_m, vt, taken, rem: int, cnt: int):
             r = xa_air_r16a4_widen_one(iv, head(pr), tail(pr), vt, taken)
             return xa_air_r16a4_widen_iv(head(r), ext_m, vt, tail(r), al_wrap((rem - 1)), al_wrap((cnt + 1)))
 
-# Collision-free fresh renaming of every SSA var defined in `ps`/`iv` via `xa-air-opt-loop-fresh-blk`!
+# Rewrite one `len-lin` peer term list `(c v) ...` through SSA renaming map `sm`.
 # local
-def xa_air_r16a4_ren_ps(ps, sfx: str, idx: int, vt, taken, sm, acc):
+def xa_air_r16a4_ren_ll_terms(terms, sm, acc):
+    if (terms is None):
+        return reverse(acc)
+    else:
+        tm = head(terms)
+        v = nth(1, tm)
+        r = sm.get(v)
+        v1 = (head(tail(r)) if (pairp(r) and al_eq(head(r), sym("var"))) else v)
+        return xa_air_r16a4_ren_ll_terms(tail(terms), sm, cons([nth(0, tm), v1], acc))
+
+# Rewrite peer-referencing facts (`len-of` and `len-lin`) through SSA renaming map `sm`.
+# local
+def xa_air_r16a4_ren_fact(f, sm):
+    if (not pairp(f)):
+        return f
+    elif (al_equal(head(f), "len-of") and pairp(tail(f))):
+        r = sm.get(nth(1, f))
+        if (pairp(r) and al_eq(head(r), sym("var"))):
+            return ["len-of", head(tail(r))]
+        else:
+            return f
+    elif (al_equal(head(f), "len-lin") and pairp(tail(f)) and pairp(tail(tail(f)))):
+        return cons("len-lin", cons(nth(1, f), xa_air_r16a4_ren_ll_terms(tail(tail(f)), sm, None)))
+    else:
+        return f
+
+# Rewrite every fact in `fs` through SSA renaming map `sm`.
+# local
+def xa_air_r16a4_ren_facts(fs, sm, acc):
+    if (fs is None):
+        return reverse(acc)
+    else:
+        return xa_air_r16a4_ren_facts(tail(fs), sm, cons(xa_air_r16a4_ren_fact(head(fs), sm), acc))
+
+# Rewrite operands in `ops` through `sm`, including `imm-fact` payloads (`h.refine`).
+# local
+def xa_air_r16a4_ren_ops(ops, sm, acc):
+    if (ops is None):
+        return reverse(acc)
+    else:
+        op = head(ops)
+        op1 = (
+            [sym("imm-fact"), xa_air_r16a4_ren_fact(xa_air_v_op_arg1(op), sm)]
+            if al_eq(xa_air_v_op_tag(op), sym("imm-fact"))
+            else xa_air_opt_subst_op(op, sm)
+        )
+        return xa_air_r16a4_ren_ops(tail(ops), sm, cons(op1, acc))
+
+# Pass 1 of parameter renaming: allocate fresh names and populate `sm` for all parameters first.
+# local
+def xa_air_r16a4_ren_ps_names(ps, sfx: str, idx: int, vt, taken, sm, acc):
     if (ps is None):
         return [reverse(acc), sm, taken]
     else:
         p = head(ps)
         nm = xa_air_v_param_name(p)
         nn = xa_air_opt_loop_fresh_blk((nm + sfx), "", idx, vt, taken)
-        return xa_air_r16a4_ren_ps(tail(ps), sfx, al_wrap((idx + 1)), vt, map_put(taken, nn, True), map_put(sm, nm, [sym("var"), nn]), cons([nn, xa_air_v_param_type(p), xa_air_v_param_facts(p)], acc))
+        return xa_air_r16a4_ren_ps_names(tail(ps), sfx, al_wrap((idx + 1)), vt, map_put(taken, nn, True), map_put(sm, nm, [sym("var"), nn]), cons([nn, xa_air_v_param_type(p), xa_air_v_param_facts(p)], acc))
+
+# Pass 2 of parameter renaming: rewrite every parameter's relational facts through the complete `sm`.
+# local
+def xa_air_r16a4_ren_ps_facts(ps, sm, acc):
+    if (ps is None):
+        return reverse(acc)
+    else:
+        p = head(ps)
+        fs = nth(2, p)
+        return xa_air_r16a4_ren_ps_facts(tail(ps), sm, cons([nth(0, p), nth(1, p), (None if (fs is None) else xa_air_r16a4_ren_facts(fs, sm, None))], acc))
+
+# Collision-free fresh renaming of every SSA var defined in `ps`/`iv` (including `len-of`/`len-lin` facts).
+# local
+def xa_air_r16a4_ren_ps(ps, sfx: str, idx: int, vt, taken, sm, acc):
+    r1 = xa_air_r16a4_ren_ps_names(ps, sfx, idx, vt, taken, sm, acc)
+    return [xa_air_r16a4_ren_ps_facts(nth(0, r1), nth(1, r1), None), nth(1, r1), nth(2, r1)]
 
 # local
 def xa_air_r16a4_ren_ds(ds, sfx: str, idx: int, vt, taken, sm, acc):
@@ -1946,14 +2011,16 @@ def xa_air_r16a4_ren_iv(iv: list[Any], i: int, n: int, sfx: str, vt, taken, sm, 
         return [xa_air_list_to_vec(reverse(acc)), sm, taken]
     else:
         ins = al_vec_ref(iv, i)
-        as1 = xa_air_opt_subst_ops(xa_air_inst_args(ins), sm, None)
+        as1 = xa_air_r16a4_ren_ops(xa_air_inst_args(ins), sm, None)
+        fs0 = xa_air_inst_facts(ins)
+        fs1 = (None if (fs0 is None) else xa_air_r16a4_ren_facts(fs0, sm, None))
         dr = xa_air_r16a4_ren_ds(xa_air_inst_dsts(ins), sfx, i, vt, taken, sm, None)
         return xa_air_r16a4_ren_iv(iv, al_wrap((i + 1)), n, sfx, vt, nth(2, dr), nth(1, dr), cons(
             xa_air_mk_inst(
                 nth(0, dr),
                 xa_air_inst_op(ins),
                 as1,
-                xa_air_inst_facts(ins),
+                fs1,
                 xa_air_inst_src(ins),
                 xa_air_inst_attrs(ins)
             ),
@@ -2240,23 +2307,22 @@ def xa_air_r17hl_hot_cost_wl(wl, hbid: int, blks: list[Any], bi, lset) -> int:
                 (not al_truthy(xa_air_r17hl_plain_blk_p(blk))) or
                 (not al_truthy(xa_air_r17hl_no_call_p(iv, 0, ni)))):
                 return xa_air_r17hl_hot_cost_wl(rest, hbid, blks, bi, lset)
+            elif (al_equal(top, "jump") and
+                al_num_eq(xa_list_len(tas), 1) and
+                al_eq(xa_air_v_op_tag(head(tas)), sym("blk-ref"))):
+                ti = bi.get(str(xa_air_v_op_arg1(head(tas))))
+                return xa_air_r17hl_hot_cost_wl((rest if (ti is None) else cons([ti, al_wrap((hops - 1)), al_wrap((acc + ni))], rest)), hbid, blks, bi, lset)
+            elif (al_equal(top, "br") and
+                al_num_eq(xa_list_len(tas), 3) and
+                al_eq(xa_air_v_op_tag(nth(1, tas)), sym("blk-ref")) and
+                al_eq(xa_air_v_op_tag(nth(2, tas)), sym("blk-ref"))):
+                t1 = bi.get(str(xa_air_v_op_arg1(nth(1, tas))))
+                t2 = bi.get(str(xa_air_v_op_arg1(nth(2, tas))))
+                w1 = (rest if (t2 is None) else cons([t2, al_wrap((hops - 1)), al_wrap((acc + ni))], rest))
+                w2 = (w1 if (t1 is None) else cons([t1, al_wrap((hops - 1)), al_wrap((acc + ni))], w1))
+                return xa_air_r17hl_hot_cost_wl(w2, hbid, blks, bi, lset)
             else:
-                if (al_equal(top, "jump") and
-                    al_num_eq(xa_list_len(tas), 1) and
-                    al_eq(xa_air_v_op_tag(head(tas)), sym("blk-ref"))):
-                    ti = bi.get(str(xa_air_v_op_arg1(head(tas))))
-                    return xa_air_r17hl_hot_cost_wl((rest if (ti is None) else cons([ti, al_wrap((hops - 1)), al_wrap((acc + ni))], rest)), hbid, blks, bi, lset)
-                elif (al_equal(top, "br") and
-                    al_num_eq(xa_list_len(tas), 3) and
-                    al_eq(xa_air_v_op_tag(nth(1, tas)), sym("blk-ref")) and
-                    al_eq(xa_air_v_op_tag(nth(2, tas)), sym("blk-ref"))):
-                    t1 = bi.get(str(xa_air_v_op_arg1(nth(1, tas))))
-                    t2 = bi.get(str(xa_air_v_op_arg1(nth(2, tas))))
-                    w1 = (rest if (t2 is None) else cons([t2, al_wrap((hops - 1)), al_wrap((acc + ni))], rest))
-                    w2 = (w1 if (t1 is None) else cons([t1, al_wrap((hops - 1)), al_wrap((acc + ni))], w1))
-                    return xa_air_r17hl_hot_cost_wl(w2, hbid, blks, bi, lset)
-                else:
-                    return xa_air_r17hl_hot_cost_wl(rest, hbid, blks, bi, lset)
+                return xa_air_r17hl_hot_cost_wl(rest, hbid, blks, bi, lset)
 
 # local
 def xa_air_r17hl_hot_cost(bid: int, hbid: int, blks: list[Any], bi, lset, hops: int, acc: int) -> int:

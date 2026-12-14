@@ -258,7 +258,7 @@ private fun xavAmirAdrCdLoad(ins: List<Any?>, op: Long, st: XaiAmirSt, cd: Long,
                     143L, 245L -> {
                         2L
                     }
-                    135L -> {
+                    135L, 261L -> {
                         4L
                     }
                     else -> {
@@ -758,7 +758,7 @@ private fun xavAmirAdrCdStep(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, cd: 
                 return (if ((cd and clr) == 0L) cd else cd and (clr xor -1L)) or (setA or setP)
             }
         }
-        2L, 38L, 135L, 143L, 245L -> {
+        2L, 38L, 135L, 143L, 245L, 261L -> {
             return xavAmirAdrCdLoad(ins, op, st, cd, rw shr 16L)
         }
         72L, 73L, 74L -> {

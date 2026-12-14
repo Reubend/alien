@@ -329,6 +329,7 @@ function xavAmirAdrCdLoad(ins: readonly unknown[], op: bigint, st: XaiAmirSt, cd
           return 2n;
         }
         case 135n:
+        case 261n:
         {
           return 4n;
         }
@@ -839,6 +840,7 @@ function xavAmirAdrCdStep(ins: readonly unknown[], prevIns: unknown, st: XaiAmir
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return xavAmirAdrCdLoad(ins, op, st, cd, (rw >> 16n));
     }

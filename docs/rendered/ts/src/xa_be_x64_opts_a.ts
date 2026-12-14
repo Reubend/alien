@@ -4542,7 +4542,14 @@ function xaBeX64LvHasPriorSpillP(r: unknown, off: unknown, rem: unknown, fuel: b
       (op === 22n) ||
       (op === 28n) ||
       (op === 263n) ||
-      (((op === 1n) || (op === 2n) || (op === 4n) || (op === 14n) || (op === 38n) || (op === 135n)) &&
+      (((op === 1n) ||
+          (op === 2n) ||
+          (op === 4n) ||
+          (op === 14n) ||
+          (op === 38n) ||
+          (op === 135n) ||
+          (op === 245n) ||
+          (op === 261n)) &&
         (!(nth(1n, x) === r))))) {
       return xaBeX64LvHasPriorSpillP(r, off, tail(rem), al_wrap((fuel - 1n)));
     } else {

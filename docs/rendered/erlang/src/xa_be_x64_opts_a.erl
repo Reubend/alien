@@ -3400,7 +3400,9 @@ xa_be_x64_lv_has_prior_spill_p(R, Off, Rem, Fuel) ->
                             (Op =:= 4) orelse
                             (Op =:= 14) orelse
                             (Op =:= 38) orelse
-                            (Op =:= 135)) andalso
+                            (Op =:= 135) orelse
+                            (Op =:= 245) orelse
+                            (Op =:= 261)) andalso
                         (not (al_nth(1, X) =:= R)))) of
                     true -> xa_be_x64_lv_has_prior_spill_p(R, Off, al_cdr(Rem), al_wrap((Fuel - 1)));
                     false -> nil

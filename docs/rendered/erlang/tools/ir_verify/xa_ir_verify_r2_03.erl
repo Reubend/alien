@@ -265,7 +265,7 @@ xav_amir_adr_cd_load(Ins, Op, St, Cd, Wmask) ->
             true -> W = case Op of
                 38 -> 1;
                 AlCase_1 when AlCase_1 =:= 143; AlCase_1 =:= 245 -> 2;
-                135 -> 4;
+                AlCase_2 when AlCase_2 =:= 135; AlCase_2 =:= 261 -> 4;
                 _ -> 8
             end,
             case ((not al_truthy(xav_fpm_bare_p(Fpm))) andalso
@@ -669,7 +669,7 @@ xav_amir_adr_cd_step(Ins, PrevIns, St, Cd, Rw, CodeLbls) ->
     false -> (Cd band (Clr_1 bxor -1))
 end bor (SetA bor SetP))
         end;
-        AlCase_4 when AlCase_4 =:= 2; AlCase_4 =:= 38; AlCase_4 =:= 135; AlCase_4 =:= 143; AlCase_4 =:= 245 -> xav_amir_adr_cd_load(Ins, Op, St, Cd, (Rw bsr 16));
+        AlCase_4 when AlCase_4 =:= 2; AlCase_4 =:= 38; AlCase_4 =:= 135; AlCase_4 =:= 143; AlCase_4 =:= 245; AlCase_4 =:= 261 -> xav_amir_adr_cd_load(Ins, Op, St, Cd, (Rw bsr 16));
         AlCase_5 when AlCase_5 =:= 72; AlCase_5 =:= 73; AlCase_5 =:= 74 -> xav_amir_adr_cd_rmw(Ins, Op, St, Cd, (Rw bsr 16));
         19 -> xav_amir_adr_cd_pop(Ins, St, Cd);
         AlCase_6 when AlCase_6 =:= 11; AlCase_6 =:= 12; AlCase_6 =:= 14; AlCase_6 =:= 32; AlCase_6 =:= 33; AlCase_6 =:= 34; AlCase_6 =:= 35; AlCase_6 =:= 36 -> xav_amir_adr_cd_add_lea(Ins, PrevIns, Op, St, Cd, CodeLbls);

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 166 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1684,14 +1684,12 @@ function xaAirR16dsPackD2Scan(iv: readonly unknown[], i: bigint, n: bigint, dm: 
 function xaAirR16dsPackD2Emit(iv: readonly unknown[], i: bigint, n: bigint, delM: unknown, repM: unknown, acc: unknown): unknown {
   if ((i >= n)) {
     return xaAirListToVec(reverse(acc));
+  } else if (delM.has(i)) {
+    return xaAirR16dsPackD2Emit(iv, al_wrap((i + 1n)), n, delM, repM, acc);
+  } else if (repM.has(i)) {
+    return xaAirR16dsPackD2Emit(iv, al_wrap((i + 1n)), n, delM, repM, xaAppendFast(reverse((repM.get(i) ?? null)), acc));
   } else {
-    if (delM.has(i)) {
-      return xaAirR16dsPackD2Emit(iv, al_wrap((i + 1n)), n, delM, repM, acc);
-    } else if (repM.has(i)) {
-      return xaAirR16dsPackD2Emit(iv, al_wrap((i + 1n)), n, delM, repM, xaAppendFast(reverse((repM.get(i) ?? null)), acc));
-    } else {
-      return xaAirR16dsPackD2Emit(iv, al_wrap((i + 1n)), n, delM, repM, cons(al_vec_ref(iv, i), acc));
-    }
+    return xaAirR16dsPackD2Emit(iv, al_wrap((i + 1n)), n, delM, repM, cons(al_vec_ref(iv, i), acc));
   }
 }
 
@@ -2053,17 +2051,95 @@ function xaAirR16a4WidenIv(iv: readonly unknown[], extM: unknown, vt: unknown, t
   }
 }
 
-/** Collision-free fresh renaming of every SSA var defined in `ps`/`iv` via `xa-air-opt-loop-fresh-blk`! */
+/** Rewrite one `len-lin` peer term list `(c v) ...` through SSA renaming map `sm`. */
 // local
-function xaAirR16a4RenPs(ps: unknown, sfx: string, idx: bigint, vt: unknown, taken: unknown, sm: unknown, acc: unknown): unknown {
+function xaAirR16a4RenLlTerms(terms: unknown, sm: unknown, acc: unknown): unknown {
+  if ((terms === null)) {
+    return reverse(acc);
+  } else {
+    const tm = head(terms);
+    const v = nth(1n, tm);
+    const r = (sm.get(v) ?? null);
+    const v1 = ((pairp(r) && al_eq(head(r), sym("var"))) ? head(tail(r)) : v);
+    return xaAirR16a4RenLlTerms(tail(terms), sm, cons([nth(0n, tm), v1], acc));
+  }
+}
+
+/** Rewrite peer-referencing facts (`len-of` and `len-lin`) through SSA renaming map `sm`. */
+// local
+function xaAirR16a4RenFact(f: unknown, sm: unknown): unknown {
+  if ((!pairp(f))) {
+    return f;
+  } else if ((al_equal(head(f), "len-of") && pairp(tail(f)))) {
+    const r = (sm.get(nth(1n, f)) ?? null);
+    if ((pairp(r) && al_eq(head(r), sym("var")))) {
+      return ["len-of", head(tail(r))];
+    } else {
+      return f;
+    }
+  } else if ((al_equal(head(f), "len-lin") && pairp(tail(f)) && pairp(tail(tail(f))))) {
+    return cons("len-lin", cons(nth(1n, f), xaAirR16a4RenLlTerms(tail(tail(f)), sm, null)));
+  } else {
+    return f;
+  }
+}
+
+/** Rewrite every fact in `fs` through SSA renaming map `sm`. */
+// local
+function xaAirR16a4RenFacts(fs: unknown, sm: unknown, acc: unknown): unknown {
+  if ((fs === null)) {
+    return reverse(acc);
+  } else {
+    return xaAirR16a4RenFacts(tail(fs), sm, cons(xaAirR16a4RenFact(head(fs), sm), acc));
+  }
+}
+
+/** Rewrite operands in `ops` through `sm`, including `imm-fact` payloads (`h.refine`). */
+// local
+function xaAirR16a4RenOps(ops: unknown, sm: unknown, acc: unknown): unknown {
+  if ((ops === null)) {
+    return reverse(acc);
+  } else {
+    const op = head(ops);
+    const op1 = (
+      al_eq(xaAirVOpTag(op), sym("imm-fact"))
+        ? [sym("imm-fact"), xaAirR16a4RenFact(xaAirVOpArg1(op), sm)]
+        : xaAirOptSubstOp(op, sm)
+    );
+    return xaAirR16a4RenOps(tail(ops), sm, cons(op1, acc));
+  }
+}
+
+/** Pass 1 of parameter renaming: allocate fresh names and populate `sm` for all parameters first. */
+// local
+function xaAirR16a4RenPsNames(ps: unknown, sfx: string, idx: bigint, vt: unknown, taken: unknown, sm: unknown, acc: unknown): unknown {
   if ((ps === null)) {
     return [reverse(acc), sm, taken];
   } else {
     const p = head(ps);
     const nm = xaAirVParamName(p);
     const nn = xaAirOptLoopFreshBlk((nm + sfx), "", idx, vt, taken);
-    return xaAirR16a4RenPs(tail(ps), sfx, al_wrap((idx + 1n)), vt, mapPut(taken, nn, true), mapPut(sm, nm, [sym("var"), nn]), cons([nn, xaAirVParamType(p), xaAirVParamFacts(p)], acc));
+    return xaAirR16a4RenPsNames(tail(ps), sfx, al_wrap((idx + 1n)), vt, mapPut(taken, nn, true), mapPut(sm, nm, [sym("var"), nn]), cons([nn, xaAirVParamType(p), xaAirVParamFacts(p)], acc));
   }
+}
+
+/** Pass 2 of parameter renaming: rewrite every parameter's relational facts through the complete `sm`. */
+// local
+function xaAirR16a4RenPsFacts(ps: unknown, sm: unknown, acc: unknown): unknown {
+  if ((ps === null)) {
+    return reverse(acc);
+  } else {
+    const p = head(ps);
+    const fs = nth(2n, p);
+    return xaAirR16a4RenPsFacts(tail(ps), sm, cons([nth(0n, p), nth(1n, p), ((fs === null) ? null : xaAirR16a4RenFacts(fs, sm, null))], acc));
+  }
+}
+
+/** Collision-free fresh renaming of every SSA var defined in `ps`/`iv` (including `len-of`/`len-lin` facts). */
+// local
+function xaAirR16a4RenPs(ps: unknown, sfx: string, idx: bigint, vt: unknown, taken: unknown, sm: unknown, acc: unknown): unknown {
+  const r1 = xaAirR16a4RenPsNames(ps, sfx, idx, vt, taken, sm, acc);
+  return [xaAirR16a4RenPsFacts(nth(0n, r1), nth(1n, r1), null), nth(1n, r1), nth(2n, r1)];
 }
 
 // local
@@ -2084,17 +2160,12 @@ function xaAirR16a4RenIv(iv: readonly unknown[], i: bigint, n: bigint, sfx: stri
     return [xaAirListToVec(reverse(acc)), sm, taken];
   } else {
     const ins = al_vec_ref(iv, i);
-    const as1 = xaAirOptSubstOps(xaAirInstArgs(ins), sm, null);
+    const as1 = xaAirR16a4RenOps(xaAirInstArgs(ins), sm, null);
+    const fs0 = xaAirInstFacts(ins);
+    const fs1 = ((fs0 === null) ? null : xaAirR16a4RenFacts(fs0, sm, null));
     const dr = xaAirR16a4RenDs(xaAirInstDsts(ins), sfx, i, vt, taken, sm, null);
     return xaAirR16a4RenIv(iv, al_wrap((i + 1n)), n, sfx, vt, nth(2n, dr), nth(1n, dr), cons(
-      xaAirMkInst(
-        nth(0n, dr),
-        xaAirInstOp(ins),
-        as1,
-        xaAirInstFacts(ins),
-        xaAirInstSrc(ins),
-        xaAirInstAttrs(ins)
-      ),
+      xaAirMkInst(nth(0n, dr), xaAirInstOp(ins), as1, fs1, xaAirInstSrc(ins), xaAirInstAttrs(ins)),
       acc
     ));
   }
@@ -2394,24 +2465,22 @@ function xaAirR17hlHotCostWl(wl: unknown, hbid: bigint, blks: readonly unknown[]
         (!al_truthy(xaAirR17hlPlainBlkP(blk))) ||
         (!(al_truthy(xaAirR17hlNoCallP(iv, 0n, ni)))))) {
         return xaAirR17hlHotCostWl(rest, hbid, blks, bi, lset);
+      } else if ((al_equal(top, "jump") &&
+        (xaListLen(tas) === 1n) &&
+        al_eq(xaAirVOpTag(head(tas)), sym("blk-ref")))) {
+        const ti = (bi.get(al_str(xaAirVOpArg1(head(tas)))) ?? null);
+        return xaAirR17hlHotCostWl(((ti === null) ? rest : cons([ti, al_wrap((hops - 1n)), al_wrap((acc + ni))], rest)), hbid, blks, bi, lset);
+      } else if ((al_equal(top, "br") &&
+        (xaListLen(tas) === 3n) &&
+        al_eq(xaAirVOpTag(nth(1n, tas)), sym("blk-ref")) &&
+        al_eq(xaAirVOpTag(nth(2n, tas)), sym("blk-ref")))) {
+        const t1 = (bi.get(al_str(xaAirVOpArg1(nth(1n, tas)))) ?? null);
+        const t2 = (bi.get(al_str(xaAirVOpArg1(nth(2n, tas)))) ?? null);
+        const w1 = ((t2 === null) ? rest : cons([t2, al_wrap((hops - 1n)), al_wrap((acc + ni))], rest));
+        const w2 = ((t1 === null) ? w1 : cons([t1, al_wrap((hops - 1n)), al_wrap((acc + ni))], w1));
+        return xaAirR17hlHotCostWl(w2, hbid, blks, bi, lset);
       } else {
-        if ((al_equal(top, "jump") &&
-          (xaListLen(tas) === 1n) &&
-          al_eq(xaAirVOpTag(head(tas)), sym("blk-ref")))) {
-          const ti = (bi.get(al_str(xaAirVOpArg1(head(tas)))) ?? null);
-          return xaAirR17hlHotCostWl(((ti === null) ? rest : cons([ti, al_wrap((hops - 1n)), al_wrap((acc + ni))], rest)), hbid, blks, bi, lset);
-        } else if ((al_equal(top, "br") &&
-          (xaListLen(tas) === 3n) &&
-          al_eq(xaAirVOpTag(nth(1n, tas)), sym("blk-ref")) &&
-          al_eq(xaAirVOpTag(nth(2n, tas)), sym("blk-ref")))) {
-          const t1 = (bi.get(al_str(xaAirVOpArg1(nth(1n, tas)))) ?? null);
-          const t2 = (bi.get(al_str(xaAirVOpArg1(nth(2n, tas)))) ?? null);
-          const w1 = ((t2 === null) ? rest : cons([t2, al_wrap((hops - 1n)), al_wrap((acc + ni))], rest));
-          const w2 = ((t1 === null) ? w1 : cons([t1, al_wrap((hops - 1n)), al_wrap((acc + ni))], w1));
-          return xaAirR17hlHotCostWl(w2, hbid, blks, bi, lset);
-        } else {
-          return xaAirR17hlHotCostWl(rest, hbid, blks, bi, lset);
-        }
+        return xaAirR17hlHotCostWl(rest, hbid, blks, bi, lset);
       }
     }
   }

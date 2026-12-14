@@ -1615,7 +1615,9 @@ xa_be_x64_sw_trap_body_p(Xs, K, R11DefP) ->
                                     (Op =:= 14) orelse
                                     (Op =:= 38) orelse
                                     (Op =:= 135) orelse
-                                    (Op =:= 143)) andalso
+                                    (Op =:= 143) orelse
+                                    (Op =:= 245) orelse
+                                    (Op =:= 261)) andalso
                                 (al_nth(1, Ins) =:= 11) andalso
                                 (not (al_nth(2, Ins) =:= 11))) orelse
                             ((Op =:= 163) andalso (al_nth(1, Ins) =:= 11) andalso (al_nth(2, Ins) =:= 11))) of
@@ -4525,7 +4527,12 @@ xa_be_x64_ccw_cold_gcs_ok_p(Xs, GcFloor, ExtraHi, WrM, MaxK, CurHdr) ->
                                 end,
                                 CurHdr
                             );
-                            false -> case (((Op =:= 2) orelse (Op =:= 38) orelse (Op =:= 135) orelse (Op =:= 143)) andalso
+                            false -> case (((Op =:= 2) orelse
+                                    (Op =:= 38) orelse
+                                    (Op =:= 135) orelse
+                                    (Op =:= 143) orelse
+                                    (Op =:= 245) orelse
+                                    (Op =:= 261)) andalso
                                 (al_nth(2, Ins) =:= 5) andalso
                                 (al_nth(3, Ins) >= GcFloor) andalso
                                 (al_nth(3, Ins) < ExtraHi)) of

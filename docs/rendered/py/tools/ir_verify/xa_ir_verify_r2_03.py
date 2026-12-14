@@ -267,7 +267,7 @@ def xav_amir_adr_cd_load(ins: list[Any], op: int, st: XaiAmirSt, cd: int, wmask:
         else:
             return (cd & (clr ^ -1))
     elif (be is None):
-        w = (lambda __xar_k: (1 if al_equal(__xar_k, 38) else (2 if al_equal(__xar_k, 143) or al_equal(__xar_k, 245) else (4 if al_equal(__xar_k, 135) else 8))))(op)
+        w = (lambda __xar_k: (1 if al_equal(__xar_k, 38) else (2 if al_equal(__xar_k, 143) or al_equal(__xar_k, 245) else (4 if al_equal(__xar_k, 135) or al_equal(__xar_k, 261) else 8))))(op)
         if ((not al_truthy(xav_fpm_bare_p(fpm))) and
             al_truthy(xav_amir_tcb_any_word_p(xav_i2(ins), xav_i3(ins), w, fpm))):
             return ((cd & (clr ^ -1)) | al_wrap(((wmask & 65487) << 21)))
@@ -587,7 +587,7 @@ def xav_amir_adr_cd_step(ins: list[Any], prev_ins, st: XaiAmirSt, cd: int, rw: i
             )
             set_p = (0 if al_num_eq((xav_cd_ptr60(cd) & sb), 0) else al_wrap((db << 37)))
             return ((cd if al_num_eq((cd & clr), 0) else (cd & (clr ^ -1))) | (set_a | set_p))
-    elif al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 38) or al_equal(__xar_case_k, 135) or al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245):
+    elif al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 38) or al_equal(__xar_case_k, 135) or al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245) or al_equal(__xar_case_k, 261):
         return xav_amir_adr_cd_load(ins, op, st, cd, (rw >> 16))
     elif al_equal(__xar_case_k, 72) or al_equal(__xar_case_k, 73) or al_equal(__xar_case_k, 74):
         return xav_amir_adr_cd_rmw(ins, op, st, cd, (rw >> 16))

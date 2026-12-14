@@ -232,7 +232,7 @@ private func xavAmirAdrCdLoad(_ ins: [Any], _ op: Int64, _ st: XaiAmirSt, _ cd: 
                 return 1
             case 143, 245:
                 return 2
-            case 135:
+            case 135, 261:
                 return 4
             default:
                 return 8
@@ -622,7 +622,7 @@ private func xavAmirAdrCdStep(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ 
             let setP = ((xavCdPtr60(cd) & sb) == 0 ? 0 : db << 37)
             return (((cd & clr) == 0 ? cd : cd & (clr ^ -1))) | (setA | setP)
         }
-    case 2, 38, 135, 143, 245:
+    case 2, 38, 135, 143, 245, 261:
         return xavAmirAdrCdLoad(ins, op, st, cd, rw >> 16)
     case 72, 73, 74:
         return xavAmirAdrCdRmw(ins, op, st, cd, rw >> 16)

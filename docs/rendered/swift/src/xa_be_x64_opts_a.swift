@@ -3094,7 +3094,8 @@ private func xaBeX64LvHasPriorSpillP(_ r: Any?, _ off: Any?, _ rem: Any?, _ fuel
             op == 22 ||
             op == 28 ||
             op == 263 ||
-            ((op == 1 || op == 2 || op == 4 || op == 14 || op == 38 || op == 135) && !(nth(1, x) == r))) {
+            ((op == 1 || op == 2 || op == 4 || op == 14 || op == 38 || op == 135 || op == 245 || op == 261) &&
+                !(nth(1, x) == r))) {
             return xaBeX64LvHasPriorSpillP(r, off, rem.1, fuel - 1)
         } else {
             return nil

@@ -3276,7 +3276,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           (op == int64_t{14}) ||
           (op == int64_t{38}) ||
           (op == int64_t{135}) ||
-          (op == int64_t{143})) &&
+          (op == int64_t{143}) ||
+          (op == int64_t{245}) ||
+          (op == int64_t{261})) &&
         (al_nth(int64_t{1}, ins) == int64_t{11}) &&
         (!(al_nth(int64_t{2}, ins) == int64_t{11}))) ||
       ((op == int64_t{163}) &&
@@ -6726,7 +6728,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_if((k > max_k), [&]() { return k; }, [&]() { return max_k; }),
         cur_hdr
       );
-    } else if (((op == int64_t{2}) || (op == int64_t{38}) || (op == int64_t{135}) || (op == int64_t{143})) &&
+    } else if (((op == int64_t{2}) ||
+        (op == int64_t{38}) ||
+        (op == int64_t{135}) ||
+        (op == int64_t{143}) ||
+        (op == int64_t{245}) ||
+        (op == int64_t{261})) &&
       (al_nth(int64_t{2}, ins) == int64_t{5}) &&
       (al_nth(int64_t{3}, ins) >= gc_floor) &&
       (al_nth(int64_t{3}, ins) < extra_hi)) {

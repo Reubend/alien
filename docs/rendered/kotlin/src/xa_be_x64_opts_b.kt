@@ -1801,7 +1801,14 @@ fun xaBeX64SwTrapBodyP(xs: Any?, k: Any?, r11DefP: Any?): Any? {
                 return xaBeX64SwTrapBodyP(xs.second, k - 1L, true)
             }
             (((op == 4L || op == 15L || op == 16L || op == 70L) && nth(1L, ins) == 11L) ||
-                ((op == 1L || op == 2L || op == 14L || op == 38L || op == 135L || op == 143L) &&
+                ((op == 1L ||
+                        op == 2L ||
+                        op == 14L ||
+                        op == 38L ||
+                        op == 135L ||
+                        op == 143L ||
+                        op == 245L ||
+                        op == 261L) &&
                     nth(1L, ins) == 11L &&
                     !(nth(2L, ins) == 11L)) ||
                 (op == 163L && nth(1L, ins) == 11L && nth(2L, ins) == 11L)) -> {
@@ -4664,7 +4671,7 @@ fun xaBeX64CcwColdGcsOkP(xs: Any?, gcFloor: Any?, extraHi: Any?, wrM: Any?, maxK
                     curHdr
                 )
             }
-            ((op == 2L || op == 38L || op == 135L || op == 143L) &&
+            ((op == 2L || op == 38L || op == 135L || op == 143L || op == 245L || op == 261L) &&
                 nth(2L, ins) == 5L &&
                 nth(3L, ins) >= gcFloor &&
                 nth(3L, ins) < extraHi) -> {

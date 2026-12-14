@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 160 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 166 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1531,7 +1531,7 @@ func xaAirR16dsUsesInMapP(us any, mp any) bool {
 	} else if alHas(mp, alHead(us)) {
 		return xaAirR16dsUsesInMapP(alTail(us), mp)
 	} else {
-		panic("non-exhaustive")
+		return nil
 	}
 }
 
@@ -1860,21 +1860,19 @@ func xaAirR16dsPackD2Scan(iv []any, i int64, n int64, dm any, um any, extM any, 
 func xaAirR16dsPackD2Emit(iv []any, i int64, n int64, delM any, repM any, acc any) any {
 	if (i >= n) {
 		return xaAirListToVec(reverse(acc))
+	} else if alHas(delM, i) {
+		return xaAirR16dsPackD2Emit(iv, alWrap((i + 1)), n, delM, repM, acc)
+	} else if alHas(repM, i) {
+		return xaAirR16dsPackD2Emit(
+			iv,
+			alWrap((i + 1)),
+			n,
+			delM,
+			repM,
+			xaAppendFast(reverse(alGet(repM, i)), acc),
+		)
 	} else {
-		if alHas(delM, i) {
-			return xaAirR16dsPackD2Emit(iv, alWrap((i + 1)), n, delM, repM, acc)
-		} else if alHas(repM, i) {
-			return xaAirR16dsPackD2Emit(
-				iv,
-				alWrap((i + 1)),
-				n,
-				delM,
-				repM,
-				xaAppendFast(reverse(alGet(repM, i)), acc),
-			)
-		} else {
-			return xaAirR16dsPackD2Emit(iv, alWrap((i + 1)), n, delM, repM, alCons(alVecRef(iv, i), acc))
-		}
+		return xaAirR16dsPackD2Emit(iv, alWrap((i + 1)), n, delM, repM, alCons(alVecRef(iv, i), acc))
 	}
 }
 
@@ -2290,16 +2288,71 @@ func xaAirR16a4WidenIv(iv []any, extM any, vt any, taken any, rem int64, cnt int
 	}
 }
 
-// Collision-free fresh renaming of every SSA var defined in `ps`/`iv` via `xa-air-opt-loop-fresh-blk`!
+// Rewrite one `len-lin` peer term list `(c v) ...` through SSA renaming map `sm`.
 // local
-func xaAirR16a4RenPs(ps any, sfx string, idx int64, vt any, taken any, sm any, acc any) any {
+func xaAirR16a4RenLlTerms(terms any, sm any, acc any) any {
+	if (terms == nil) {
+		return reverse(acc)
+	} else {
+		tm := alHead(terms)
+		v := nth(1, tm)
+		r := alGet(sm, v)
+		v1 := func() any { if (pairp(r) && alEq(alHead(r), alSym("var"))) { return alHead(alTail(r)) }; return v }()
+		return xaAirR16a4RenLlTerms(alTail(terms), sm, alCons([]any{nth(0, tm), v1}, acc))
+	}
+}
+
+// Rewrite peer-referencing facts (`len-of` and `len-lin`) through SSA renaming map `sm`.
+// local
+func xaAirR16a4RenFact(f any, sm any) any {
+	if (!pairp(f)) {
+		return f
+	} else if (alEqual(alHead(f), "len-of") && pairp(alTail(f))) {
+		r := alGet(sm, nth(1, f))
+		if (pairp(r) && alEq(alHead(r), alSym("var"))) {
+			return []any{"len-of", alHead(alTail(r))}
+		} else {
+			return f
+		}
+	} else if (alEqual(alHead(f), "len-lin") && pairp(alTail(f)) && pairp(alTail(alTail(f)))) {
+		return alCons("len-lin", alCons(nth(1, f), xaAirR16a4RenLlTerms(alTail(alTail(f)), sm, nil)))
+	} else {
+		return f
+	}
+}
+
+// Rewrite every fact in `fs` through SSA renaming map `sm`.
+// local
+func xaAirR16a4RenFacts(fs any, sm any, acc any) any {
+	if (fs == nil) {
+		return reverse(acc)
+	} else {
+		return xaAirR16a4RenFacts(alTail(fs), sm, alCons(xaAirR16a4RenFact(alHead(fs), sm), acc))
+	}
+}
+
+// Rewrite operands in `ops` through `sm`, including `imm-fact` payloads (`h.refine`).
+// local
+func xaAirR16a4RenOps(ops any, sm any, acc any) any {
+	if (ops == nil) {
+		return reverse(acc)
+	} else {
+		op := alHead(ops)
+		op1 := func() any { if alEq(xaAirVOpTag(op), alSym("imm-fact")) { return []any{alSym("imm-fact"), xaAirR16a4RenFact(xaAirVOpArg1(op), sm)} }; return xaAirOptSubstOp(op, sm) }()
+		return xaAirR16a4RenOps(alTail(ops), sm, alCons(op1, acc))
+	}
+}
+
+// Pass 1 of parameter renaming: allocate fresh names and populate `sm` for all parameters first.
+// local
+func xaAirR16a4RenPsNames(ps any, sfx string, idx int64, vt any, taken any, sm any, acc any) any {
 	if (ps == nil) {
 		return []any{reverse(acc), sm, taken}
 	} else {
 		p := alHead(ps)
 		nm := xaAirVParamName(p)
 		nn := xaAirOptLoopFreshBlk(alCat(nm, sfx), "", idx, vt, taken)
-		return xaAirR16a4RenPs(
+		return xaAirR16a4RenPsNames(
 			alTail(ps),
 			sfx,
 			alWrap((idx + 1)),
@@ -2309,6 +2362,33 @@ func xaAirR16a4RenPs(ps any, sfx string, idx int64, vt any, taken any, sm any, a
 			alCons([]any{nn, xaAirVParamType(p), xaAirVParamFacts(p)}, acc),
 		)
 	}
+}
+
+// Pass 2 of parameter renaming: rewrite every parameter's relational facts through the complete `sm`.
+// local
+func xaAirR16a4RenPsFacts(ps any, sm any, acc any) any {
+	if (ps == nil) {
+		return reverse(acc)
+	} else {
+		p := alHead(ps)
+		fs := nth(2, p)
+		return xaAirR16a4RenPsFacts(
+			alTail(ps),
+			sm,
+			alCons([]any{
+				nth(0, p),
+				nth(1, p),
+				func() any { if (fs == nil) { return nil }; return xaAirR16a4RenFacts(fs, sm, nil) }(),
+			}, acc),
+		)
+	}
+}
+
+// Collision-free fresh renaming of every SSA var defined in `ps`/`iv` (including `len-of`/`len-lin` facts).
+// local
+func xaAirR16a4RenPs(ps any, sfx string, idx int64, vt any, taken any, sm any, acc any) any {
+	r1 := xaAirR16a4RenPsNames(ps, sfx, idx, vt, taken, sm, acc)
+	return []any{xaAirR16a4RenPsFacts(nth(0, r1), nth(1, r1), nil), nth(1, r1), nth(2, r1)}
 }
 
 // local
@@ -2337,7 +2417,9 @@ func xaAirR16a4RenIv(iv []any, i int64, n int64, sfx string, vt any, taken any, 
 		return []any{xaAirListToVec(reverse(acc)), sm, taken}
 	} else {
 		ins := alVecRef(iv, i)
-		as1 := xaAirOptSubstOps(xaAirInstArgs(ins), sm, nil)
+		as1 := xaAirR16a4RenOps(xaAirInstArgs(ins), sm, nil)
+		fs0 := xaAirInstFacts(ins)
+		fs1 := func() any { if (fs0 == nil) { return nil }; return xaAirR16a4RenFacts(fs0, sm, nil) }()
 		dr := xaAirR16a4RenDs(xaAirInstDsts(ins), sfx, i, vt, taken, sm, nil)
 		return xaAirR16a4RenIv(
 			iv,
@@ -2347,14 +2429,7 @@ func xaAirR16a4RenIv(iv []any, i int64, n int64, sfx string, vt any, taken any, 
 			vt,
 			nth(2, dr),
 			nth(1, dr),
-			alCons(xaAirMkInst(
-				nth(0, dr),
-				xaAirInstOp(ins),
-				as1,
-				xaAirInstFacts(ins),
-				xaAirInstSrc(ins),
-				xaAirInstAttrs(ins),
-			), acc),
+			alCons(xaAirMkInst(nth(0, dr), xaAirInstOp(ins), as1, fs1, xaAirInstSrc(ins), xaAirInstAttrs(ins)), acc),
 		)
 	}
 }
@@ -2684,30 +2759,28 @@ func xaAirR17hlHotCostWl(wl any, hbid int64, blks []any, bi any, lset any) int64
 				(!alTruthy(xaAirR17hlPlainBlkP(blk))) ||
 				(!(alTruthy(xaAirR17hlNoCallP(iv, 0, ni))))) {
 				return xaAirR17hlHotCostWl(rest, hbid, blks, bi, lset)
+			} else if (alEqual(top, "jump") &&
+				(xaListLen(tas) == 1) &&
+				alEq(xaAirVOpTag(alHead(tas)), alSym("blk-ref"))) {
+				ti := alGet(bi, alStr(xaAirVOpArg1(alHead(tas))))
+				return xaAirR17hlHotCostWl(
+					func() any { if (ti == nil) { return rest }; return alCons([]any{ti, alWrap((hops - 1)), alWrap((acc + ni))}, rest) }(),
+					hbid,
+					blks,
+					bi,
+					lset,
+				)
+			} else if (alEqual(top, "br") &&
+				(xaListLen(tas) == 3) &&
+				alEq(xaAirVOpTag(nth(1, tas)), alSym("blk-ref")) &&
+				alEq(xaAirVOpTag(nth(2, tas)), alSym("blk-ref"))) {
+				t1 := alGet(bi, alStr(xaAirVOpArg1(nth(1, tas))))
+				t2 := alGet(bi, alStr(xaAirVOpArg1(nth(2, tas))))
+				w1 := func() any { if (t2 == nil) { return rest }; return alCons([]any{t2, alWrap((hops - 1)), alWrap((acc + ni))}, rest) }()
+				w2 := func() any { if (t1 == nil) { return w1 }; return alCons([]any{t1, alWrap((hops - 1)), alWrap((acc + ni))}, w1) }()
+				return xaAirR17hlHotCostWl(w2, hbid, blks, bi, lset)
 			} else {
-				if (alEqual(top, "jump") &&
-					(xaListLen(tas) == 1) &&
-					alEq(xaAirVOpTag(alHead(tas)), alSym("blk-ref"))) {
-					ti := alGet(bi, alStr(xaAirVOpArg1(alHead(tas))))
-					return xaAirR17hlHotCostWl(
-						func() any { if (ti == nil) { return rest }; return alCons([]any{ti, alWrap((hops - 1)), alWrap((acc + ni))}, rest) }(),
-						hbid,
-						blks,
-						bi,
-						lset,
-					)
-				} else if (alEqual(top, "br") &&
-					(xaListLen(tas) == 3) &&
-					alEq(xaAirVOpTag(nth(1, tas)), alSym("blk-ref")) &&
-					alEq(xaAirVOpTag(nth(2, tas)), alSym("blk-ref"))) {
-					t1 := alGet(bi, alStr(xaAirVOpArg1(nth(1, tas))))
-					t2 := alGet(bi, alStr(xaAirVOpArg1(nth(2, tas))))
-					w1 := func() any { if (t2 == nil) { return rest }; return alCons([]any{t2, alWrap((hops - 1)), alWrap((acc + ni))}, rest) }()
-					w2 := func() any { if (t1 == nil) { return w1 }; return alCons([]any{t1, alWrap((hops - 1)), alWrap((acc + ni))}, w1) }()
-					return xaAirR17hlHotCostWl(w2, hbid, blks, bi, lset)
-				} else {
-					return xaAirR17hlHotCostWl(rest, hbid, blks, bi, lset)
-				}
+				return xaAirR17hlHotCostWl(rest, hbid, blks, bi, lset)
 			}
 		}
 	}
@@ -3895,7 +3968,15 @@ func xaAirR17spIvHiMap(blks []any, b int64, nb int64, bi any, predsM any, defM a
 			fb := alGet(bi, alStr(xaAirVOpArg1(nth(2, tas))))
 			isGe := alAnd(alEqual(cop, "l.ge"), func() any { return xaAirR17sfSoleEdgeP(b, fb, tb, predsM) })
 			isLt := alAnd(alEqual(cop, "l.lt"), func() any { return xaAirR17sfSoleEdgeP(b, tb, fb, predsM) })
-			gb := func() any { if alTruthy(isGe) { return fb }; return func() any { if alTruthy(isLt) { return tb }; return -1 }() }()
+			gb := func() any {
+				if alTruthy(isGe) {
+					return fb
+				} else if alTruthy(isLt) {
+					return tb
+				} else {
+					return -1
+				}
+			}()
 			m1 := func() any {
 				if ((alTruthy(isGe) || alTruthy(isLt)) &&
 					(xaListLen(cas) == 2) &&

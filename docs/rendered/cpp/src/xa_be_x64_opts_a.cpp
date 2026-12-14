@@ -6006,7 +6006,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           (op == int64_t{4}) ||
           (op == int64_t{14}) ||
           (op == int64_t{38}) ||
-          (op == int64_t{135})) &&
+          (op == int64_t{135}) ||
+          (op == int64_t{245}) ||
+          (op == int64_t{261})) &&
         (!(al_nth(int64_t{1}, x) == r)))) {
       return xa_be_x64_lv_has_prior_spill_p(r, off, al_tail(rem), al_fx_sub(fuel, int64_t{1}));
     } else {

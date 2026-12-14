@@ -1563,7 +1563,7 @@ func xaBeX64SwTrapBodyP(_ xs: Any?, _ k: Any?, _ r11DefP: Any?) -> Any? {
         } else if r11DefP != nil {
             return xaBeX64SwTrapBodyP(xs.1, k - 1, true)
         } else if (((op == 4 || op == 15 || op == 16 || op == 70) && nth(1, ins) == 11) ||
-            ((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143) &&
+            ((op == 1 || op == 2 || op == 14 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) &&
                 nth(1, ins) == 11 &&
                 !(nth(2, ins) == 11)) ||
             (op == 163 && nth(1, ins) == 11 && nth(2, ins) == 11)) {
@@ -4244,7 +4244,7 @@ func xaBeX64CcwColdGcsOkP(_ xs: Any?, _ gcFloor: Any?, _ extraHi: Any?, _ wrM: A
                 (k > maxK ? k : maxK),
                 curHdr
             )
-        } else if ((op == 2 || op == 38 || op == 135 || op == 143) &&
+        } else if ((op == 2 || op == 38 || op == 135 || op == 143 || op == 245 || op == 261) &&
             nth(2, ins) == 5 &&
             nth(3, ins) >= gcFloor &&
             nth(3, ins) < extraHi) {

@@ -3578,7 +3578,14 @@ private fun xaBeX64LvHasPriorSpillP(r: Any?, off: Any?, rem: Any?, fuel: Long): 
                 op == 22L ||
                 op == 28L ||
                 op == 263L ||
-                ((op == 1L || op == 2L || op == 4L || op == 14L || op == 38L || op == 135L) &&
+                ((op == 1L ||
+                        op == 2L ||
+                        op == 4L ||
+                        op == 14L ||
+                        op == 38L ||
+                        op == 135L ||
+                        op == 245L ||
+                        op == 261L) &&
                     !(nth(1L, x) == r))) -> {
                 return xaBeX64LvHasPriorSpillP(r, off, rem.second, fuel - 1L)
             }

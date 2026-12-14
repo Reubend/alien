@@ -2855,7 +2855,9 @@ def xa_be_x64_lv_has_prior_spill_p(r, off, rem, fuel: int):
                     al_num_eq(op, 4) or
                     al_num_eq(op, 14) or
                     al_num_eq(op, 38) or
-                    al_num_eq(op, 135)) and
+                    al_num_eq(op, 135) or
+                    al_num_eq(op, 245) or
+                    al_num_eq(op, 261)) and
                 (not al_num_eq(nth(1, x), r)))):
             return xa_be_x64_lv_has_prior_spill_p(r, off, tail(rem), al_wrap((fuel - 1)))
         else:

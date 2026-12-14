@@ -340,7 +340,7 @@ func xavAmirAdrCdLoad(ins []any, op int64, st XaiAmirSt, cd int64, wmask int64) 
 				return 1
 			case 143, 245:
 				return 2
-			case 135:
+			case 135, 261:
 				return 4
 			default:
 				return 8
@@ -738,7 +738,7 @@ func xavAmirAdrCdStep(ins []any, prevIns any, st XaiAmirSt, cd int64, rw int64, 
 			setP := func() any { if ((xavCdPtr60(cd) & sb) == 0) { return 0 }; return alWrap(alShl(db, 37)) }()
 			return (func() any { if ((cd & clr) == 0) { return cd }; return (cd & (clr ^ -1)) }() | (setA | setP))
 		}
-	case 2, 38, 135, 143, 245:
+	case 2, 38, 135, 143, 245, 261:
 		return xavAmirAdrCdLoad(ins, op, st, cd, alShr(rw, 16))
 	case 72, 73, 74:
 		return xavAmirAdrCdRmw(ins, op, st, cd, alShr(rw, 16))

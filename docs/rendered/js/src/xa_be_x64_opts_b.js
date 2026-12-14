@@ -2523,7 +2523,14 @@ function xaBeX64SwTrapBodyP(xs, k, r11DefP) {
     } else if (al_truthy(r11DefP)) {
       return xaBeX64SwTrapBodyP(tail(xs), al_wrap((k - 1n)), true);
     } else if (((((op === 4n) || (op === 15n) || (op === 16n) || (op === 70n)) && (nth(1n, ins) === 11n)) ||
-      (((op === 1n) || (op === 2n) || (op === 14n) || (op === 38n) || (op === 135n) || (op === 143n)) &&
+      (((op === 1n) ||
+          (op === 2n) ||
+          (op === 14n) ||
+          (op === 38n) ||
+          (op === 135n) ||
+          (op === 143n) ||
+          (op === 245n) ||
+          (op === 261n)) &&
         (nth(1n, ins) === 11n) &&
         (!(nth(2n, ins) === 11n))) ||
       ((op === 163n) && (nth(1n, ins) === 11n) && (nth(2n, ins) === 11n)))) {
@@ -4827,7 +4834,12 @@ function xaBeX64CcwColdGcsOkP(xs, gcFloor, extraHi, wrM, maxK, curHdr) {
       const off = nth(2n, ins);
       const k = al_wrap((al_wrap(al_div(al_wrap((0n - off)), 8n)) - 1n));
       return xaBeX64CcwColdGcsOkP(tail(xs), gcFloor, extraHi, mapPut(wrM, off, true), ((k > maxK) ? k : maxK), curHdr);
-    } else if ((((op === 2n) || (op === 38n) || (op === 135n) || (op === 143n)) &&
+    } else if ((((op === 2n) ||
+        (op === 38n) ||
+        (op === 135n) ||
+        (op === 143n) ||
+        (op === 245n) ||
+        (op === 261n)) &&
       (nth(2n, ins) === 5n) &&
       (nth(3n, ins) >= gcFloor) &&
       (nth(3n, ins) < extraHi))) {

@@ -1477,7 +1477,9 @@ def xa_be_x64_sw_trap_body_p(xs, k, r11_def_p):
                     al_num_eq(op, 14) or
                     al_num_eq(op, 38) or
                     al_num_eq(op, 135) or
-                    al_num_eq(op, 143)) and
+                    al_num_eq(op, 143) or
+                    al_num_eq(op, 245) or
+                    al_num_eq(op, 261)) and
                 al_num_eq(nth(1, ins), 11) and
                 (not al_num_eq(nth(2, ins), 11))) or
             (al_num_eq(op, 163) and al_num_eq(nth(1, ins), 11) and al_num_eq(nth(2, ins), 11))):
@@ -3395,7 +3397,12 @@ def xa_be_x64_ccw_cold_gcs_ok_p(xs, gc_floor, extra_hi, wr_m, max_k, cur_hdr):
             off = nth(2, ins)
             k = al_wrap((al_wrap((al_wrap((0 - off)) // 8)) - 1))
             return xa_be_x64_ccw_cold_gcs_ok_p(tail(xs), gc_floor, extra_hi, map_put(wr_m, off, True), (k if (k > max_k) else max_k), cur_hdr)
-        elif ((al_num_eq(op, 2) or al_num_eq(op, 38) or al_num_eq(op, 135) or al_num_eq(op, 143)) and
+        elif ((al_num_eq(op, 2) or
+                al_num_eq(op, 38) or
+                al_num_eq(op, 135) or
+                al_num_eq(op, 143) or
+                al_num_eq(op, 245) or
+                al_num_eq(op, 261)) and
             al_num_eq(nth(2, ins), 5) and
             (nth(3, ins) >= gc_floor) and
             (nth(3, ins) < extra_hi)):

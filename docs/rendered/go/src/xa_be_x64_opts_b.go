@@ -1850,7 +1850,14 @@ func xaBeX64SwTrapBodyP(xs any, k any, r11DefP any) any {
 		} else if alTruthy(r11DefP) {
 			return xaBeX64SwTrapBodyP(alTail(xs), alWrap((k - 1)), true)
 		} else if ((((op == 4) || (op == 15) || (op == 16) || (op == 70)) && (nth(1, ins) == 11)) ||
-			(((op == 1) || (op == 2) || (op == 14) || (op == 38) || (op == 135) || (op == 143)) &&
+			(((op == 1) ||
+					(op == 2) ||
+					(op == 14) ||
+					(op == 38) ||
+					(op == 135) ||
+					(op == 143) ||
+					(op == 245) ||
+					(op == 261)) &&
 				(nth(1, ins) == 11) &&
 				(!(nth(2, ins) == 11))) ||
 			((op == 163) && (nth(1, ins) == 11) && (nth(2, ins) == 11))) {
@@ -4698,7 +4705,7 @@ func xaBeX64CcwColdGcsOkP(xs any, gcFloor any, extraHi any, wrM any, maxK any, c
 				func() any { if (k > maxK) { return k }; return maxK }(),
 				curHdr,
 			)
-		} else if (((op == 2) || (op == 38) || (op == 135) || (op == 143)) &&
+		} else if (((op == 2) || (op == 38) || (op == 135) || (op == 143) || (op == 245) || (op == 261)) &&
 			(nth(2, ins) == 5) &&
 			(nth(3, ins) >= gcFloor) &&
 			(nth(3, ins) < extraHi)) {

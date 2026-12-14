@@ -677,6 +677,7 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
           return int64_t{2};
         }
         case int64_t{135}:
+        case int64_t{261}:
         {
           return int64_t{4};
         }
@@ -1448,6 +1449,7 @@ inline AlVal al_unquote_splice(AlVal x) { return x; }
       case int64_t{135}:
       case int64_t{143}:
       case int64_t{245}:
+      case int64_t{261}:
       {
         return xav_amir_adr_cd_load(ins, op, st, cd, al_shr(rw, int64_t{16}));
       }

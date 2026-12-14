@@ -3312,7 +3312,14 @@ fn xa_be_x64_lv_has_prior_spill_p(r: Val, off: Val, rem: Val, fuel: i64) -> Val 
             (op == 22) ||
             (op == 28) ||
             (op == 263) ||
-            (((op == 1) || (op == 2) || (op == 4) || (op == 14) || (op == 38) || (op == 135)) &&
+            (((op == 1) ||
+                    (op == 2) ||
+                    (op == 4) ||
+                    (op == 14) ||
+                    (op == 38) ||
+                    (op == 135) ||
+                    (op == 245) ||
+                    (op == 261)) &&
                 (!(nth(1, x) == r)))) {
             xa_be_x64_lv_has_prior_spill_p(r, off, tail(rem), al_wrap((fuel - 1)))
         } else {

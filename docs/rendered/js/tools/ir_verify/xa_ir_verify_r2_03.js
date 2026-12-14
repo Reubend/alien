@@ -342,6 +342,7 @@ function xavAmirAdrCdLoad(ins, op, st, cd, wmask) {
           return 2n;
         }
         case 135n:
+        case 261n:
         {
           return 4n;
         }
@@ -858,6 +859,7 @@ function xavAmirAdrCdStep(ins, prevIns, st, cd, rw, codeLbls) {
     case 135n:
     case 143n:
     case 245n:
+    case 261n:
     {
       return xavAmirAdrCdLoad(ins, op, st, cd, (rw >> 16n));
     }

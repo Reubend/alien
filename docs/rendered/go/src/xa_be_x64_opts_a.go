@@ -3686,7 +3686,14 @@ func xaBeX64LvHasPriorSpillP(r any, off any, rem any, fuel int64) any {
 			(op == 22) ||
 			(op == 28) ||
 			(op == 263) ||
-			(((op == 1) || (op == 2) || (op == 4) || (op == 14) || (op == 38) || (op == 135)) &&
+			(((op == 1) ||
+					(op == 2) ||
+					(op == 4) ||
+					(op == 14) ||
+					(op == 38) ||
+					(op == 135) ||
+					(op == 245) ||
+					(op == 261)) &&
 				(!(nth(1, x) == r)))) {
 			return xaBeX64LvHasPriorSpillP(r, off, alTail(rem), alWrap((fuel - 1)))
 		} else {

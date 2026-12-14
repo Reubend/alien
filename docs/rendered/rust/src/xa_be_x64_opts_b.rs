@@ -1717,7 +1717,14 @@ pub fn xa_be_x64_sw_trap_body_p(xs: Val, k: Val, r11_def_p: Val) -> Val {
         } else if al_truthy(&(r11_def_p)) {
             xa_be_x64_sw_trap_body_p(tail(xs), al_wrap((k - 1)), true)
         } else if ((((op == 4) || (op == 15) || (op == 16) || (op == 70)) && (nth(1, ins) == 11)) ||
-            (((op == 1) || (op == 2) || (op == 14) || (op == 38) || (op == 135) || (op == 143)) &&
+            (((op == 1) ||
+                    (op == 2) ||
+                    (op == 14) ||
+                    (op == 38) ||
+                    (op == 135) ||
+                    (op == 143) ||
+                    (op == 245) ||
+                    (op == 261)) &&
                 (nth(1, ins) == 11) &&
                 (!(nth(2, ins) == 11))) ||
             ((op == 163) && (nth(1, ins) == 11) && (nth(2, ins) == 11))) {
@@ -3893,7 +3900,7 @@ pub fn xa_be_x64_ccw_cold_gcs_ok_p(xs: Val, gc_floor: Val, extra_hi: Val, wr_m: 
             let off = nth(2, ins);
             let k = al_wrap((al_wrap(al_div(al_wrap((0 - off)), 8)) - 1));
             xa_be_x64_ccw_cold_gcs_ok_p(tail(xs), gc_floor, extra_hi, map_put(wr_m, off, true), (if (k > max_k) { k } else { max_k }), cur_hdr)
-        } else if (((op == 2) || (op == 38) || (op == 135) || (op == 143)) &&
+        } else if (((op == 2) || (op == 38) || (op == 135) || (op == 143) || (op == 245) || (op == 261)) &&
             (nth(2, ins) == 5) &&
             (nth(3, ins) >= gc_floor) &&
             (nth(3, ins) < extra_hi)) {

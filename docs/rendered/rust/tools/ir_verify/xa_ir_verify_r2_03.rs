@@ -285,7 +285,7 @@ fn xav_amir_adr_cd_load(ins: Vec<Val>, op: i64, st: XaiAmirSt, cd: i64, wmask: i
                 143 | 245 => {
                     2
                 }
-                135 => {
+                135 | 261 => {
                     4
                 }
                 _ => {
@@ -669,7 +669,7 @@ fn xav_amir_adr_cd_step(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, cd: i64, rw
                 ((if ((cd & clr) == 0) { cd } else { (cd & (clr ^ -1)) }) | (set_a | set_p))
             }
         }
-        2 | 38 | 135 | 143 | 245 => {
+        2 | 38 | 135 | 143 | 245 | 261 => {
             xav_amir_adr_cd_load(ins, op, st, cd, (rw >> 16))
         }
         72 | 73 | 74 => {
