@@ -7000,7 +7000,7 @@
         (list "--strict-types" "--caps" "none") oracle-marker (all-modes))
       (run-pure-a64-marker repo-dir alien tmp-dir "sparse_direct" "tests/sparse_direct_test.aln" oracle-marker)
       (run-modes repo-dir alien "sparse_direct relay-closure forgeries fail closed --caps none" "tests/sparse_direct_forgery_test.aln"
-        (list "--caps" "none") "SPARSE_DIRECT_FORGERY_OK cases=7" (all-modes))
+        (list "--caps" "none") "SPARSE_DIRECT_FORGERY_OK cases=13" (all-modes))
       (run-peak-live-modes repo-dir alien "sparse_direct_edge 52,000 hostile/wide-int trials, 0 raises"
         "tests/sparse_direct_edge_test.aln" (list "--strict-types" "--caps" "none")
         "SPARSE_DIRECT_EDGE_OK trials=52000" 67108864 (list 'o2 'o2gc))

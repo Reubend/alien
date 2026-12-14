@@ -1356,7 +1356,7 @@
               (perm (sparsecholfactor-perm fac)) (invp (perm-inv-fast perm (i32-vec-make n 0) 0 n))
               (lp (sp/cscmatrix-indptr lcsc))
               (li (sp/cscmatrix-indices lcsc)) (lx (sp/cscmatrix-data lcsc)))
-         (if (and (fx> m 1) (fx> n 0) (fx<= (fx* n m) (hard-max-nnz)) (multi-rhs-ok bs 0 m n))
+         (if (and (fx> m 1) (fx> n 0) (fx<= (fx* n m) (hard-max-nnz)) (fx<= (fx* 8 m) (hard-max-nnz)) (multi-rhs-ok bs 0 m n))
            (chol-multi-block perm invp lp li lx bs m n canon)
            (chol-multi-loop perm lp li lx bs 0 m n nil))))))
 

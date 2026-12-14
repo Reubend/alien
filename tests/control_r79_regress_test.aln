@@ -674,12 +674,34 @@
          (pts4 (ss/ctrl-bode sys4 w4 l))
          ;; Scalar DARE with B = 0 at the smallest subnormal scale: rho(A - B K) = 0.5 exactly.
          (dsub (lqr/ctrl-dare (f64-vec-from-list (list 0.5)) (f64-vec-from-list (list 0.0))
-                 (f64-vec-from-list (list 5.0e-324)) (f64-vec-from-list (list 1.0e-323)) 1 1 l)))
+                 (f64-vec-from-list (list 5.0e-324)) (f64-vec-from-list (list 1.0e-323)) 1 1 l))
+         ;; Block ZOH c2d at n=6 with A=1e308, dt=1e-308 (finite A*dt=1.0) must match n<6 and not falsely overflow.
+         (ss6x (must (ss/ctrl-ss-new (f64-vec-make 36 1.0e308) (f64-vec-make 6 0.0) (f64-vec-make 6 1.0) (f64-vec-make 1 0.0) 6 1 1 l)))
+         (c6x (ss/ctrl-c2d ss6x 1.0e-308 l))
+         (c6x-ref (must (cn/mat-expm-core (f64-vec-make 36 1.0) 6)))
+         ;; Direct exported ctrl-c2d-zoh-block / ctrl-bode-tri-sweep / ctrl-bode-hess-lu-piv must reject bad args safely.
+         (zoh-neg (cn/ctrl-c2d-zoh-block (f64-vec-from-list (list 1.0 0.0 0.0 1.0)) (f64-vec-from-list (list 1.0 0.0)) -10.0 2 1))
+         (zoh-nan (cn/ctrl-c2d-zoh-block (f64-vec-from-list (list (f64/ 0.0 0.0) 0.0 0.0 1.0)) (f64-vec-from-list (list 1.0 0.0)) 1.0 2 1))
+         (zoh-wrap (cn/ctrl-c2d-zoh-block (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 1.0 1073741824 1))
+         (tri-bad (cn/ctrl-bode-tri-sweep (cn/ctrl-bode-build-tri (f64-vec-make 0 0.0) 0)
+                    (f64-vec-make 6 1.0) (f64-vec-make 2 1.0) (f64-vec-make 3 0.0)
+                    (cn/ctrl-bode-build-sp (f64-vec-make 4 1.0) (f64-vec-make 2 1.0) 2 1 1)
+                    (f64-vec-from-list (list 1.0)) 2 3 1 0 1 1.0 1.0))
+         (hess-bad (cn/ctrl-bode-hess-lu-piv (f64-vec-make 10 1.0) 3 6 0 1.0e-12)))
     (and (check (err? (ss/ctrl-bode-point sys2 1.4142135623730951 l)) "blk2 resonance point must refuse")
          (check (err? (ss/ctrl-bode sys2 w2 l)) "blk2 resonance sweep must refuse")
          (check (match pts4 ((r/Ok v) (fx= (len v) 2)) ((r/Err _e) nil)) "1e-150 tridiagonal Bode resolved by dense LU")
          (check (match dsub ((r/Ok d) (not (f64< (lqr/dareresult-rho-bound d) 0.5))) ((r/Err _e) t))
-           "subnormal DARE rho-bound must not undercut rho(A-BK) = 0.5"))))
+           "subnormal DARE rho-bound must not undercut rho(A-BK) = 0.5")
+         (check (match c6x
+                  ((r/Ok ds) (f64< (cn/mat-norm-inf (cn/mat-sub (ss/statespace-a ds) c6x-ref) 6 6) 1.0e-11))
+                  ((r/Err _e) nil))
+           "c2d n=6 1e308*1e-308 must succeed and match expm(1.0*ones)")
+         (check (err? zoh-neg) "ctrl-c2d-zoh-block rejects negative dt")
+         (check (err? zoh-nan) "ctrl-c2d-zoh-block rejects NaN in A")
+         (check (err? zoh-wrap) "ctrl-c2d-zoh-block rejects 61-bit wrapping dims")
+         (check (fx= (car tri-bad) 0) "ctrl-bode-tri-sweep declines invalid empty BodeTri safely")
+         (check (fx= (f64-vec-len hess-bad) 10) "ctrl-bode-hess-lu-piv rejects undersized ws/oflg safely"))))
 
 ;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635/R821/Swing164 control regressions across native modes and AArch64.
 (def main () -> str

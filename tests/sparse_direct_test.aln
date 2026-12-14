@@ -968,7 +968,19 @@
         ((not sub-err) (r/Err "r821 subnormal asymmetric matrix accepted"))
         (t (r/Ok "r821-supernode-edges-ok"))))))
 
-;; Verifies Swing-164 seals: 6-GPR backwards counts-col on disconnected/dense graphs, COO row-OOR priority & dup overflow, and unsealed caller factor MEDIUM-4 rejection.
+;; Fills COO triplets for a 65x65 SELL-12 test matrix whose row 0 is empty and rows 1..64 alternate degrees 9/10 in cols 1..10.
+(def- fill-sell12-empty-coo ((r i64) (n i64) (c i64) (deg i64) (k i64) (rs !i64-vec) (cs !i64-vec) (vs !f64-vec))
+    -> (tuple i64-vec i64-vec f64-vec)
+  (cond
+    ((fx>= r n) (vec rs cs vs))
+    ((fx= r 0) (fill-sell12-empty-coo 1 n 0 9 k rs cs vs))
+    ((fx>= c deg) (fill-sell12-empty-coo (fx+ r 1) n 0 (if (fx= deg 9) 10 9) k rs cs vs))
+    (t (fill-sell12-empty-coo r n (fx+ c 1) deg (fx+ k 1)
+         (i64-vec-set rs k r) (i64-vec-set cs k (fx+ c 1))
+         (f64-vec-set vs k (f64+ 1.0 (f64* 0.1 (f64 c))))))))
+
+;; Verifies Swing-164 seals: 6-GPR backwards counts-col on disconnected/dense graphs, COO row-OOR priority & dup overflow,
+;; unsealed caller factor MEDIUM-4 rejection, and SELL-12 empty-row isolation against +Inf in untouched column 0.
 (def- test-swing164-sparse-seals () -> (r/Result str str)
   (let-result ((a24 (sp/csr-from-dense 24 24 (fill-dense-spd-r821 (f64-vec-make 576 0.0) 0 0 24)))
                (f24 (sd/sparse-chol-factor a24))
@@ -976,7 +988,9 @@
                (x24 (sd/sparse-chol-solve f24 b24))
                (xm24 (sd/sparse-chol-solve-multi f24 (vec b24 b24 b24 b24)))
                (cc24 (amd/sparse-chol-counts a24))
-               (nnz24 (amd/sparse-chol-nnz a24)))
+               (nnz24 (amd/sparse-chol-nnz a24))
+               (s-coo (r/Ok (fill-sell12-empty-coo 0 65 0 0 0 (i64-vec-make 608 0) (i64-vec-make 608 0) (f64-vec-make 608 0.0))))
+               (a65 (sp/csr-from-coo 65 65 (at s-coo 0) (at s-coo 1) (at s-coo 2))))
     (let* (;; Row-OOR must beat col-OOR in 6-GPR check-rows-count-both even when col-OOR appears first!
            (rc-err (match (sp/csr-from-coo 3 3 (i64-vec-from-list (list 0 9)) (i64-vec-from-list (list 9 0))
                             (f64-vec-from-list (list 1.0 1.0)))
@@ -990,7 +1004,12 @@
                     (i32-vec-from-list (list 0 0 1)) (f64-vec-from-list (list 2.0 1.0 2.0))))
            (bad-fac (sd/make-sparsecholfactor 2 (i32-vec-from-list (list 0 1)) (i32-vec-from-list (list 0 1)) bad-l 3 'none))
            (m4-err (match (sd/sparse-chol-solve bad-fac (f64-vec-from-list (list 1.0 1.0)))
-                     ((r/Err _e) t) ((r/Ok _x) nil))))
+                     ((r/Err _e) t) ((r/Ok _x) nil)))
+           ;; SELL-12 SpOp with empty row 0 must yield exact 0.0 (never NaN) even when x[0] is +Inf!
+           (op65 (sc/build-spop a65))
+           (xinf (f64-vec-set (f64-vec-make 65 2.0) 0 (f64/ 1.0 0.0)))
+           (y65 (sc/spop-apply-fresh op65 xinf))
+           (y65-r0 (f64-vec-ref y65 0)))
       (cond
         ((not (and (fx= nnz24 300) (fx= (i32-vec-ref cc24 0) 24) (fx= (i32-vec-ref cc24 23) 1)))
          (r/Err "swing164 backwards counts-col mismatch on dense 24x24"))
@@ -999,6 +1018,8 @@
         ((not rc-err) (r/Err "swing164 COO row-OOR priority regressed"))
         ((not ov-err) (r/Err "swing164 COO duplicate overflow not rejected"))
         ((not m4-err) (r/Err "swing164 unsealed caller-built duplicate-row L accepted (MEDIUM-4)"))
+        ((not (and (f64= y65-r0 0.0) (sc/vec-finite-p y65)))
+         (r/Err "swing164 SELL-12 empty row contaminated by +Inf in untouched col 0"))
         (t (r/Ok "swing164-sparse-seals-ok"))))))
 
 ;; Main test entrypoint: runs all exact oracles and hashes deterministic transcript with SHA-256.
